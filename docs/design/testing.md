@@ -244,20 +244,62 @@ named or when a second-account configuration is present; they are not part of an
 
 ### On Windows
 
-Development on Windows is not supported yet: `scripts/check.sh` and the native tests are Linux only. The notes
-below are what worked once.
+The duo runs natively on Windows (`scripts/coop_harness/windows.py`); first set up 2026-11-28 on Windows 10.
+You can build the plugin and run the duo, scenarios and `profile` there. `scripts/check.sh` and the native tests
+are still Linux only.
 
-Since 2026-11-01 the duo also runs on Windows, natively (`scripts/coop_harness/windows.py`). Setup:
-- Python 3.12 with `psutil`.
-- The `clang+llvm-*-x86_64-pc-windows-msvc` release unpacked into `build/toolchains/LLVM`.
-- Visual Studio's build tools; `scripts/xmake-msvc.sh` from Git Bash.
+**What you need**
 
-Both games run as the user, on the user's Steam, in 960x540 windows side by side, with `bBackgroundMouse` set so
-they do not grab the cursor.
+- Git for Windows: run everything in Git Bash.
+- xmake 2.8.5 or later, and Visual Studio 2022 Build Tools ("Desktop development with C++": the Windows SDK and CRT).
+- Python 3.12 with `psutil` (`python -m pip install psutil`). Type `python`, not `python3`: on Windows `python3`
+  opens the Microsoft Store.
+- 7-Zip in `C:\Program Files\7-Zip` (the harness unpacks CrashLoggerSSE with it; Windows' own `tar` can't).
+- Steam, running, with Skyrim Special Edition 1.7.104.
 
-**Unlike Linux:**
-- Both games share the user's `Documents/My Games/Skyrim Special Edition` (INIs, saves, SKSE and crash logs) and
-  `Plugins.txt`. Skyrim reads them from the user's known folders, so there is no prefix per game.
+**Setup, once**
+
+1. LLVM and the plugin: [the README](../../README.md#on-windows).
+2. If Skyrim is not in Steam's default folder, point `~/.config/skyrimcoop/paths.env` at your library:
+   `SKYRIM_STEAM_LIBRARY=D:\SteamLibrary\steamapps\common`.
+3. SKSE 2.3.1 and Address Library v13 come from Nexus (no direct links). Put them in `build/runtime-vendor/1.7.104/`:
+
+   ```
+   skse64_loader.exe
+   skse64_1_7_104.dll
+   Data/Scripts/*.pex                                (from the SKSE archive)
+   Data/SKSE/Plugins/versionlib-1-7-104-0.bin        (Address Library, "All in one" for 1.7.104)
+   ```
+
+   With a Nexus Premium key, [SkyrimModSync](https://github.com/blockheads/SkyrimModSync) can download both: a
+   `modlist.json` with SKSE (mod 30379, file 795992, `"folder": "skse64_2_03_01"`, `"root": ["skse64_loader.exe",
+   "skse64_1_7_104.dll"]`) and Address Library (mod 32444, file 795954); `sms setup --key-stdin`, then
+   `sms host --no-upload --output pack.json`, which downloads them and turns them on in your game folder (stop it
+   once it says `serving`). Copy the four kinds of files above out of the game folder, then `sms disable` puts the
+   game back as it was.
+
+**Run**
+
+```bash
+python scripts/coop_test.py duo --keep-running    # both games, the guest joins the host (about 40 s)
+python scripts/coop_test.py scenario <name>       # a scenario on the running games
+python scripts/coop_test.py profile --load wolves=15
+python scripts/coop_test.py stop
+```
+
+The games run past your desktop's right edge, still rendering, and ignore your keyboard and mouse: the harness
+moves each window there once it is up (Skyrim pulls an off-screen place in its INI back onto a monitor), and test
+builds drop DirectInput's device input when `SKYRIMCOOP_IGNORE_DEVICES=1`, set for every game but the one `play`
+hands you. `--visible` puts them side by side on screen instead (still ignoring your input).
+
+**Unlike Linux**
+
+- Both games run as you, on your Steam account. There is no duo queue (`duo_lock` needs `flock`), so run one duo
+  at a time.
+- They share your `Documents/My Games/Skyrim Special Edition` (INIs, saves, SKSE and crash logs) and
+  `Plugins.txt`, since Skyrim reads those from your user folders: there is no prefix per game. The harness rewrites
+  your `Skyrim.ini` and `SkyrimPrefs.ini` each launch (window, mouse, volume). Until 2026-11-28 a line-ending bug
+  doubled their blank lines each time; if a duo takes minutes to boot, check those files' sizes.
 - A crash log belongs to the game that is gone when it settles (`build/coop-test/crash-owners.json`).
 - Each game is the process recorded at launch (`prefix-<game>/game.json`).
 - The `xdotool` input actions, `watch`, `screenshot` and the two-account flows are Linux only.
