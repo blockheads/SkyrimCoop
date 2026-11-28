@@ -253,8 +253,9 @@ You can build the plugin, run `scripts/check.sh` (since 2026-11-28: the native t
 - Git for Windows: run everything in Git Bash.
 - xmake 2.8.5 or later, and Visual Studio 2022 Build Tools ("Desktop development with C++": the Windows SDK and CRT).
 - Python 3.12 with the scripts' packages (`pyproject.toml`): `python -m pip install "mcp<2" lz4 Pillow psutil ruff`.
-  Type `python`, not `python3`: on Windows `python3` opens the Microsoft Store. Without `mcp` the `skyrim-coop` MCP
-  server does not start.
+  Type `python`, not `python3`: on Windows `python3` opens the Microsoft Store. That also stops the `skyrim-coop` MCP
+  server (`.mcp.json` runs `python3`; Claude Code says `CONNECTION_CLOSED`): override it for your checkout with
+  `claude mcp add --scope local skyrim-coop -- python scripts/coop_mcp.py`.
 - 7-Zip in `C:\Program Files\7-Zip` (the harness unpacks CrashLoggerSSE with it; Windows' own `tar` can't).
 - Steam, running, with Skyrim Special Edition 1.7.104.
 
