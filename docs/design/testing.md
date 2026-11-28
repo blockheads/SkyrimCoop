@@ -368,6 +368,10 @@ python3 scripts/coop_test.py profile --route whiterun --seconds 60 --budget p95=
 - `--route whiterun` walks one console route through the window (the guest follows); it also works on the vanilla
   stand-in (`vanilla_start`), so the same run with and without our plugin tells the machine from us.
 - `--budget` fails the run over the given frame percentiles or stalls a minute. The MCP's `profile` tool runs the same.
+- For memory and CPU as players have them, boot the duo with `SKYRIMCOOP_GRAPH_CHECK=0 coop_test.py duo`: the
+  harness's graph stream check (`harness/TestHarness/GraphStreamCheck.cpp`) keeps every streamed actor's graph
+  states as text and never forgets an actor, about 300 MB a game after a 3-minute Whiterun walk (2026-11-28). With it
+  off, `graph_stream` answers with an error, so scenarios that compare graphs fail instead of passing unchecked.
 
 | Section | From |
 |---|---|
