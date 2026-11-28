@@ -485,9 +485,6 @@ class Runtime:
         (PLUGINS / LOADER.name).unlink(missing_ok=True)
         (PLUGINS / VANILLA_HARNESS.name).unlink(missing_ok=True)
 
-    def place_window(ctx, *, _game=None):
-        """Windows moves a game's window off the desktop here; Linux's off-screen display needs nothing."""
-
     def ensure_virtual_display(ctx, *, _game=None):
         """Starts an off-screen X server for the game unless one is already running. The GPU still
         renders (Vulkan presents to it); only the window is invisible. Prefers Xorg's dummy driver,
@@ -693,7 +690,6 @@ class Runtime:
         status = ctx.wait_for("Waiting for the plugin heartbeat (SKSE loaded our DLL)", _game.read_status,
                           args.boot_timeout, launcher, _game=_game)
         log(f"Plugin alive in Skyrim (Windows PID {status['pid']})")
-        ctx.place_window(_game=_game)
         if main_menu:
             ctx.wait_for("Waiting for the main menu", lambda: ((_game.read_status() or {}).get("game") or {}).get("main_menu"), args.world_timeout, launcher, _game=_game)
             return launcher

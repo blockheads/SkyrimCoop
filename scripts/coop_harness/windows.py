@@ -5,8 +5,6 @@ and Plugins.txt are the user's own. Each game's process is the PID recorded at l
 """
 import _winapi
 import contextlib
-import ctypes
-from ctypes import wintypes
 import json
 import os
 import shutil
@@ -50,26 +48,6 @@ def psutil():
     return psutil
 
 
-def off_screen_x():
-    """Just past the right edge of every monitor (the virtual screen), where a window renders unseen."""
-    metrics = ctypes.windll.user32.GetSystemMetrics
-    return metrics(76) + metrics(78) + 100  # SM_XVIRTUALSCREEN + SM_CXVIRTUALSCREEN
-
-
-def process_windows(pid):
-    """The visible top-level windows of a process."""
-    user32, found = ctypes.windll.user32, []
-
-    def visit(hwnd, _):
-        owner = wintypes.DWORD()
-        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
-        if owner.value == pid and user32.IsWindowVisible(hwnd):
-            found.append(hwnd)
-        return True
-    user32.EnumWindows(ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)(visit), 0)
-    return found
-
-
 def link(source, target):
     """target names source: a symlink (Developer Mode), else a hard link (files) or junction (folders)."""
     try:
@@ -108,18 +86,6 @@ class WindowsRuntime(Runtime):
 
     def ensure_virtual_display(ctx, *, _game=None):
         pass
-
-    def place_window(ctx, *, _game=None):
-        """A game not shown (`--visible`, `play`) moves past the desktop's right edge: it keeps rendering, unseen."""
-        _game = ctx.game(_game)
-        if ctx.shown(_game=_game) or not (process := ctx.recorded_process(_game)):
-            return
-        windows = ctx.wait_for(f"{_game.name or 'host'}: the game's window", lambda: process_windows(process.pid), 60,
-                               _game=_game)
-        x = off_screen_x() + (WINDOW_SIZE[0] if _game.name else 0)
-        for hwnd in windows:  # SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE
-            ctypes.windll.user32.SetWindowPos(hwnd, None, x, 0, 0, 0, 0x1 | 0x4 | 0x10)
-        log(f"[{_game.name or 'host'}] window off-screen at x={x} (--visible shows it)")
 
     def setup_display(ctx):
         raise ctx.failure("Windows shows the games in windows: no off-screen display to set up")
@@ -278,8 +244,7 @@ class WindowsRuntime(Runtime):
                              "Controls": {"bBackgroundMouse": "1"},
                              "Camera": {"fAutoVanityModeDelay": "1000000"},
                              "Interface": {"bShowTutorials": "0"}})
-        # Read at the game's start: the games launch one after the other, each at its own place (Skyrim pulls a place
-        # off every monitor back onto one, so place_window moves a game that is not shown).
+        # Read at the game's start: the games launch one after the other, side by side on the desktop.
         width, height = WINDOW_SIZE
         # bFreebiesSeen: the main menu's Anniversary Edition box (52156) while unseen; `coc` takes it, empty and
         # unanswerable, into the world (docs/re/systems/message-boxes.md).

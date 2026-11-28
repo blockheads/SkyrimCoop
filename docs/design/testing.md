@@ -289,10 +289,10 @@ python scripts/coop_test.py profile --load wolves=15
 python scripts/coop_test.py stop
 ```
 
-The games run past your desktop's right edge, still rendering, and ignore your keyboard and mouse: the harness
-moves each window there once it is up (Skyrim pulls an off-screen place in its INI back onto a monitor), and test
-builds drop DirectInput's device input when `SKYRIMCOOP_IGNORE_DEVICES=1`, set for every game but the one `play`
-hands you. `--visible` puts them side by side on screen instead (still ignoring your input).
+The games show side by side on your desktop (960x540 each, host on the left) so you can watch them, and ignore your
+keyboard and mouse: test builds drop DirectInput's device input when `SKYRIMCOOP_IGNORE_DEVICES=1`, which the
+harness sets for every game but the one `play` hands you (`SKYRIMCOOP_IGNORE_DEVICES=0` before a command gives
+them your input).
 
 **Unlike Linux**
 
