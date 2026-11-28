@@ -155,7 +155,7 @@ SCENARIO("A host load makes the chosen save's character the engine's, as loading
     auto& host = Party::Engine(party.Host());
     // A modded game's save: the engine's character is {id, modded}, both from the name (35749 compares both).
     const std::string cChosen = "Save12_0BADF00D_1_4C79646961_WhiterunWorld_000030_20261108213000_1_1";
-    host.CharacterModded = true;
+    host.GameModded = host.CharacterModded = true;
     host.CharacterId = 0x0BADF00D; // the playthrough the host plays: its own saves are named with it
     Save(party, cChosen);
     party.As(party.Host(), [&] { CHECK_FALSE(host.PlayerLoads(cChosen)); });
@@ -166,6 +166,26 @@ SCENARIO("A host load makes the chosen save's character the engine's, as loading
     CHECK(host.CharacterModded);
     party.Frame();
     CHECK(host.LoadList() == std::vector<std::string>{cChosen});
+}
+
+SCENARIO("A host load of a save named unmodded in a modded game, then a quicksave: the character gets the game's flag",
+         "[load]")
+{
+    // The 2026-11-28 host crash: the name's flag (0) as the pair's made the next save's MakeSaveName (35749) add a
+    // catalogue entry under Save_Impl's pointer (save-game.md, The modded flag is half the character).
+    Party party(1, Plugins);
+    auto& host = Party::Engine(party.Host());
+    host.GameModded = host.CharacterModded = true;
+    host.CharacterId = 0x0BADF00D;
+    const std::string cChosen = "Save12_0BADF00D_0_4C79646961_WhiterunWorld_000030_20261108213000_1_1";
+    Save(party, cChosen);
+    party.As(party.Host(), [&] { CHECK_FALSE(host.PlayerLoads(cChosen)); });
+    party.Until([&] { return host.Loaded.size() == 1 && party.Host().GetTransport().IsOnline(); },
+                "the host loads the chosen save under the scratch name");
+    CHECK(host.CharacterId == 0x0BADF00D);
+    CHECK(host.CharacterModded == host.GameModded);
+    party.As(party.Host(), [&] { CHECK(host.Quicksaves("Quicksave0_0BADF00D_1")); });
+    CHECK(host.SaveImplFreedReads == 0);
 }
 
 SCENARIO("A guest's own loads are refused with a chat reason, including internal-looking names", "[load]")

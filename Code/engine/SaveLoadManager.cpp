@@ -5,6 +5,7 @@
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <Interface/UI.h>
+#include <TES.h>
 #include <join/SaveService.h>
 #include <VersionDb.h>
 #include <core/World.h>
@@ -91,12 +92,16 @@ std::filesystem::path BGSSaveLoadManager::SaveFilePath(const char* apName) noexc
     return path;
 }
 
-void BGSSaveLoadManager::SetCurrentCharacter(uint32_t aCharacterId, bool aModded) noexcept
+void BGSSaveLoadManager::SetCurrentCharacter(uint32_t aCharacterId) noexcept
 {
-    // The engine's {id, modded} pair (CommonLibSSE-NG currentCharacterID, currentCharacterModded).
+    // The engine's {id, modded} pair (CommonLibSSE-NG currentCharacterID, currentCharacterModded); the flag as
+    // MakeSaveName (35749) computes it: TESDataHandler 441528 with the player's flag.
     using TSetCurrent = void(BGSSaveLoadManager*, const uint32_t*);
+    using TIsGameModded = bool(ModManager*, bool);
     POINTER_SKYRIMSE(TSetCurrent, s_setCurrent, 35751);
-    const uint32_t cPair[2]{aCharacterId, aModded ? 1u : 0u};
+    POINTER_SKYRIMSE(TIsGameModded, s_isGameModded, 441528);
+    ModManager* pData = ModManager::Get();
+    const uint32_t cPair[2]{aCharacterId, pData && s_isGameModded(pData, true) ? 1u : 0u};
     s_setCurrent(this, cPair);
 }
 
