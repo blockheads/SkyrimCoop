@@ -32,4 +32,5 @@ def set_ini(path, values):
                 end += 1
             else:
                 lines[found] = f"{key}={value}"
-    path.write_text("\r\n".join(lines) + "\r\n")
+    # newline="": Windows text mode would turn each \r\n into \r\r\n, read back as two lines (blank lines double a write)
+    path.write_text("\r\n".join(lines) + "\r\n", newline="")
