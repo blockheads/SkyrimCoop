@@ -108,7 +108,6 @@ every other section needs the duo.
 **Found by the full run of 2026-11-28**
 
 - [A guest crash in `unequipall` after a reload](#a-guest-crash-in-unequipall-after-a-reload): small
-- [A host crash in the attack cone hook](#a-host-crash-in-the-attack-cone-hook): small
 - [A player's combat flag on, its copy's off](#a-players-combat-flag-on-its-copys-off): small
 - [A merchant's barter line never offered to a guest](#a-merchants-barter-line-never-offered-to-a-guest): small
 - [The guest's chat misses a refused start](#the-guests-chat-misses-a-refused-start): small
@@ -557,8 +556,7 @@ The full run of 2026-11-22 on dev `aa723513`, then a shuffled rerun of each fail
   `guest-theft-at-bar-bounty` passed its steps and failed its end comparison on a coin and a wine bottle.
 - 2026-11-28, dev `087613325` (after ee07e6d6c): `guest-crime-flags` 2 of 2, the same timeout. `guest-ivarstead-fine-mouse`,
   `-fine-mouse-sweep` and `-jail-mouse` 2 of 2 each: "the guard naturally arrests the party" timed out after 20 s, the
-  guest left 200 units from its baseline (one run of `-sweep` crashed the host first: [A host crash in the attack
-  cone hook](#a-host-crash-in-the-attack-cone-hook)). `guest-murder-party-alarm`: "the host is unseen in the guest
+  guest left 200 units from its baseline (one run of `-sweep` crashed the host first in the attack cone hook, fixed). `guest-murder-party-alarm`: "the host is unseen in the guest
   theft control" once, then a lock order inversion tagged ours on the host (`+0x8185a5 > +0x11d4493` against
   `+0x11d394e > +0x818c83`). So the theft control still fails after ee07e6d6c.
 
@@ -1139,20 +1137,6 @@ Agent task: read which owner frees the guest player's worn list across a reload 
 apply) and why the console line waits 10 s first.
 
 Size: small. Needs: IDA, the duo (`guest_keeps_own_state_on_reload`, heap history on), then GameTests.
-
-### A host crash in the attack cone hook
-
-`guest-ivarstead-fine-mouse-sweep`, 1 of 3 runs: the host crashed on an AI job thread, Harrald (`19DEB`) swinging an
-iron dagger in a UseWeapon procedure: `HookInAttackCone` (`Combat/RidersPassThrough.cpp`, 47297) ->
-`HitRules::RideTogether` -> `PartyOf` (`Combat/HitOwnership.h:15`) -> `ActorExtension::IsLocalPlayer`, a read at
-`0x490`. Read from the code: `PartyOf` checks the actor for null but not its extension; `Actor::GetExtension` returns
-null for an actor that is neither a `Character` form nor the player. Not read: which target the cone was asked about.
-Crash log: the host prefix's `crash-2026-11-28-05-25-43.log`. The hook came with 5fc86cd97 (riders pass through).
-
-Agent task: find the target with no extension, guard `PartyOf` (or the hook) for it, and add a GameTests case of an
-NPC's swing at such a target.
-
-Size: small. Needs: IDA, then GameTests.
 
 ### A player's combat flag on, its copy's off
 

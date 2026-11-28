@@ -1,0 +1,9 @@
+time	op	id	rva	item
+2026-11-28T14:53:22Z	read	34458	0x5cf6d0	{"name": "sub_1405CF6D0"}
+2026-11-28T14:53:26Z	read	47297	0x867ca0	{"name": "Actor::IsInAttackCone"}
+2026-11-28T14:53:32Z	read		0x493270	{"name": "sub_140491990"}
+2026-11-28T14:53:58Z	comment		0x867eb5	{"addr": "0x140867eb5", "comment": "The target (a2) is any TESObjectREFR, not only an actor: used as an Actor only when formType == 62 (Character), for the dead-actor cone. Callers pass object targets (UseWeapon procedure 0x1404932b8, MagicCaster 0x1405cf792)."}
+2026-11-28T14:53:58Z	comment		0x4932b8	{"addr": "0x1404932b8", "comment": "UseWeapon procedure's strike check: the target (rdx) may be a non-actor reference (a UseWeapon package's target object)."}
+2026-11-28T14:53:58Z	comment		0x5cf792	{"addr": "0x1405cf792", "comment": "MagicCaster target pick: a2 is any reference in range, actor or not."}
+2026-11-28T14:53:58Z	local	47297	0x867ca0	{"func_addr": "0x140867ca0", "old": "a2", "new": "pTargetRef"}
+2026-11-28T14:53:58Z	local	47297	0x867ca0	{"func_addr": "0x140867ca0", "old": "v15", "new": "pTargetActor"}

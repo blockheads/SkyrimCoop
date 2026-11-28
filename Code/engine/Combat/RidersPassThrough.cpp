@@ -10,15 +10,16 @@
 namespace
 {
 // Actor::IsInAttackCone (47297): is aTarget within the attack's hit cone. PickSwingTarget (47272) and the sweep
-// perk's loop (38603) take only actors it passes; 47272 skips the attacker's own mount itself.
-using TInAttackCone = bool(Actor* apAttacker, Actor* apTarget, const float* apFrom, const float* apTo, void* apAttackData,
+// perk's loop (38603) take only actors it passes; 47272 skips the attacker's own mount itself. aTarget is any reference
+// (a UseWeapon package's activator): the engine reads it as an actor only at form type 62.
+using TInAttackCone = bool(Actor* apAttacker, TESObjectREFR* apTarget, const float* apFrom, const float* apTo, void* apAttackData,
                            float aConeMult, float* apAngle, bool aIgnoreAngleOffset);
 TInAttackCone* RealInAttackCone = nullptr;
 
-bool HookInAttackCone(Actor* apAttacker, Actor* apTarget, const float* apFrom, const float* apTo, void* apAttackData, float aConeMult,
+bool HookInAttackCone(Actor* apAttacker, TESObjectREFR* apTarget, const float* apFrom, const float* apTo, void* apAttackData, float aConeMult,
                       float* apAngle, bool aIgnoreAngleOffset)
 {
-    if (HitRules::RideTogether(apTarget, apAttacker))
+    if (HitRules::RideTogether(Cast<Actor>(apTarget), apAttacker))
         return false;
     return RealInAttackCone(apAttacker, apTarget, apFrom, apTo, apAttackData, aConeMult, apAngle, aIgnoreAngleOffset);
 }
