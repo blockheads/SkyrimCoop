@@ -17,3 +17,4 @@
 
 # Custom for the project to build
 *.sh text eol=lf
+scripts/py text eol=lf

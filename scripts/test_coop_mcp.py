@@ -408,6 +408,7 @@ class Together(unittest.TestCase):
         self.assertNotIn("at", keys[1])
         self.assertEqual(game_module.SCHEDULE.landed["frame"], 9)
 
+    @unittest.skipIf(game_module.WINDOWS, "netem and the duo lock are Linux only")
     def test_line_delay_needs_the_duo(self):
         class Ctx(TogetherActions):
             def __init__(self):
@@ -462,6 +463,7 @@ class Profile(unittest.TestCase):
         self.assertEqual((result["ok"], result["folder"], result["summary"]), (False, folder, "# this run"))
 
 
+@unittest.skipIf(game_module.WINDOWS, "no duo lock on Windows")
 class DuoRefusal(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory()

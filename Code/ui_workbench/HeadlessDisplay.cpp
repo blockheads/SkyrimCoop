@@ -1,5 +1,14 @@
 #include "HeadlessDisplay.h"
 
+#ifdef _WIN32
+// Windows renders a hidden GLFW window off-screen as it is: nothing to start.
+HeadlessDisplay::~HeadlessDisplay() = default;
+
+bool HeadlessDisplay::Start()
+{
+    return true;
+}
+#else
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
@@ -43,3 +52,4 @@ bool HeadlessDisplay::Start()
     setenv("LIBGL_ALWAYS_SOFTWARE", "1", 0);
     return true;
 }
+#endif

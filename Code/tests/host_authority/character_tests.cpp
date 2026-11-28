@@ -639,10 +639,10 @@ TEST_CASE("Party tether: a player joining outdoors out of the host's grid is sen
     CHECK(cTravels[0]->Position == glm::vec3(100.f, 100.f, 0.f));
 
     // Two cells away, in its loaded grid: stays.
-    AnnounceCharacterRequest near = host;
-    near.SessionId = session.CharacterId(kOtherPeer);
-    near.Position = glm::vec3(2 * 4096.f + 100.f, 100.f, 0.f);
-    session.Receive(kOtherPeer, near);
+    AnnounceCharacterRequest nearby = host;
+    nearby.SessionId = session.CharacterId(kOtherPeer);
+    nearby.Position = glm::vec3(2 * 4096.f + 100.f, 100.f, 0.f);
+    session.Receive(kOtherPeer, nearby);
     CHECK(session.SentTo<NotifyPartyTravel>(kOtherPeer).empty());
 }
 

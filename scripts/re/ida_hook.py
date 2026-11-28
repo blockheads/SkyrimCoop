@@ -33,6 +33,17 @@ def git(root, *arguments):
     return subprocess.run(["git", "-C", str(root), *arguments], capture_output=True, text=True).stdout.strip()
 
 
+def process_alive(pid):
+    """Whether a process runs: /proc on Linux, psutil on Windows (no /proc; os.kill(pid, 0) would end it)."""
+    if sys.platform == "win32":
+        try:
+            import psutil
+        except ImportError:
+            return True  # can't tell: keep the instance
+        return psutil.pid_exists(int(pid))
+    return Path(f"/proc/{pid}").exists()
+
+
 class Checkout:
     """The session's checkout: its branch's journal and the shared database every checkout uses."""
 
@@ -70,7 +81,7 @@ class Checkout:
         except (OSError, json.JSONDecodeError):
             return {}
         return {key: value.get("idb_path", "") for key, value in registered.items()
-                if not value.get("pid") or Path(f"/proc/{value['pid']}").exists()}  # a killed IDA stays listed
+                if not value.get("pid") or process_alive(value["pid"])}  # a killed IDA stays listed
 
     def shared_instance(self):
         return next((key for key, path in self.instances().items() if path and Path(path).resolve() == self.database), None)

@@ -320,7 +320,7 @@ def watch_counter(ctx, push=False):
                 return plays
             copy = ctx.copy_of("client", session)
             def on_stream():
-                actors = (ctx.game("client").rpc({"cmd": "graph_stream"}, timeout=10) or {}).get("actors", [])
+                actors = ctx.graph_stream(ctx.game("client"), {}).get("actors", [])
                 return any(a["form"] == copy and a["on_stream"] for a in actors)
             ctx.wait_for("[host] Lucan's arms are crossed", host_plays(COUNTER_CROSSED), 120)
             # A copy arriving mid-loop starts from a sync point (graph-input-stream.md, Sync points).

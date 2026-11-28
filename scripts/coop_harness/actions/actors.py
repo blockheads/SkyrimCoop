@@ -228,7 +228,7 @@ class ActorsActions:
         # Its owner on the graph stream: what the copy replays, the turn's load included.
         ctx.wait_for(f"[host] {npc:X} recorded on its graph stream", lambda: any(
             actor["form"] == npc and actor["role"] == "owner"
-            for actor in (ctx.game("").rpc({"cmd": "graph_stream"}, timeout=10) or {}).get("actors", [])), 15)
+            for actor in ctx.graph_stream(ctx.game(""), {}).get("actors", [])), 15)
         player, at = ctx.local_player("")["position"], ctx.host_npc_state(npc)["position"]
         away = math.degrees(math.atan2(at[0] - player[0], at[1] - player[1])) % 360  # z: 0 north, 90 east
         ctx.console_on("", f"{npc:08X}.setangle z {away:.1f}")  # its back to the host's player

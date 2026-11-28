@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# The scripts' Python: python3, but python in Git Bash, where python3 is the Microsoft Store's stub.
+case "$OSTYPE" in msys* | cygwin*) exec python "$@" ;; esac
+exec python3 "$@"
