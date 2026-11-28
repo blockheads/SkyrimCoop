@@ -128,7 +128,7 @@ Input: keyboard 0x13 'XButton' press; menus ContainerMenu (ContainerMenu lists 5
   class's `ProcessEvent` (vtable slot 1). `SendEvent` stops at the first sink returning 1. The production hook on
   `SendEvent` (the chat) is left alone; `Stop` puts the slots back before a hot reload.
 - The sinks on 1.6.1170, in order: `ConsoleHotkeyManager`, `MenuControls`, `PlayerControls`, one of SKSE's,
-  `BGSMoviePlayer`. Names from RTTI (`engine/Rtti.h`); another module's sink by its module.
+  `BGSMoviePlayer`. Names from RTTI (`engine/RttiClassName.h`); another module's sink by its module.
 - An item menu (container, inventory, barter, gift) drops keys while its lists slide in:
   `InventoryLists_mc.currentState` (`InventoryLists.as`) 1 or 2 shown, 3-5 sliding. Every sink passes the key on
   either way: the drop is in the menu's Flash. Seen 2026-10-21: R (Take All) at state 5 took nothing.
