@@ -1,4 +1,4 @@
-#include <Rtti.h>
+#include <RttiClassName.h>
 
 #include <windows.h>
 

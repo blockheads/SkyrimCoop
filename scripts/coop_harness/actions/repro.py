@@ -130,8 +130,52 @@ def duo_home():
     return (Path(common).parent / "build/coop-test").resolve() if common else TEST_HOME
 
 
+# Windows has no shared queue (duo_lock needs flock): the process that claimed the duo owns it until its duo_stop or
+# its end, and no other process may drive or stop those games.
+WINDOWS_HOLD = "windows-hold.json"
+
+
+def windows_holder(home):
+    """The live process holding the duo on Windows ({pid, created, what}), or None."""
+    import psutil
+    try:
+        holder = json.loads((Path(home) / WINDOWS_HOLD).read_text())
+        if psutil.Process(holder["pid"]).create_time() == holder["created"]:
+            return holder
+    except (OSError, ValueError, KeyError, TypeError, psutil.Error):
+        pass
+    return None
+
+
+def held_here(holder):
+    """Whether this process, or one it descends from, is the holder."""
+    import psutil
+    me = psutil.Process()
+    return holder["pid"] in {me.pid, *(parent.pid for parent in me.parents())}
+
+
+def windows_claim(home, what):
+    """Takes the Windows hold, or keeps this process's (or an ancestor's); refused while another process holds it."""
+    import psutil
+    if holder := windows_holder(home):
+        if not held_here(holder):
+            raise TestFailure(f"the duo is held by process {holder['pid']} ({holder.get('what')}): one duo at a time "
+                              "on Windows, free at its duo_stop or when that process ends")
+        return "holder"
+    Path(home).mkdir(parents=True, exist_ok=True)
+    me = psutil.Process()
+    (Path(home) / WINDOWS_HOLD).write_text(json.dumps({"pid": me.pid, "created": me.create_time(), "what": what}))
+    return "holder"
+
+
+def windows_refuse_other(home, doing):
+    """Refuses `doing` while a process other than this one (or its ancestors) holds the Windows duo."""
+    if (holder := windows_holder(home)) and not held_here(holder):
+        raise TestFailure(f"{doing}: not ours, process {holder['pid']} holds the duo ({holder.get('what')})")
+
+
 class ReproActions:
-    # --- The duo's lock (coop_harness/duo_lock.py): none on Windows, one machine per duo there ---
+    # --- The duo's lock (coop_harness/duo_lock.py); on Windows the hold above (no queue) ---
 
     def duo_lock(ctx, name=None):
         if WINDOWS:
@@ -149,8 +193,10 @@ class ReproActions:
         """Holds the shared duo (or joins this checkout's hold), waiting up to wait_seconds in the queue. capped: an
         interactive hold, which the first in line takes after its cap (duo_lock.over_cap)."""
         from ..duo_lock import DuoBusy
+        if WINDOWS:
+            return windows_claim(duo_home(), what)
         if not (lock := ctx.duo_lock(owner)):
-            return "no lock on Windows"
+            return None
         try:
             # mcp_reload keeps a running server's duo_lock module: one loaded before the cap takes no `capped`.
             extra = {"capped": capped} if "capped" in inspect.signature(lock.acquire).parameters else {}
@@ -161,6 +207,14 @@ class ReproActions:
     def duo_free(ctx, owner, summary):
         """Stops the duo, checks none of its Skyrims is left and frees the hold with a log line. Only a queue place:
         leaves the queue. Refused otherwise unless this process holds it: never stop a duo someone else started."""
+        if WINDOWS:
+            try:
+                windows_refuse_other(duo_home(), "duo_stop")
+            except TestFailure as error:
+                raise ctx.failure(str(error)) from None
+            ctx.stop_duo()
+            (duo_home() / WINDOWS_HOLD).unlink(missing_ok=True)
+            return "freed"
         lock = ctx.duo_lock(owner)
         if lock and lock.role == "queued":
             number = lock.poll_place()
@@ -253,6 +307,13 @@ class ReproActions:
             time.sleep(every)
         return changes
 
+    def graph_stream(ctx, game, request, timeout=10):
+        """A game's graph_stream reply; fails at once when the check is off there (SKYRIMCOOP_GRAPH_CHECK=0)."""
+        reply = game.rpc({"cmd": "graph_stream", **request}, timeout=timeout) or {}
+        if reply.get("ok") is False:
+            raise ctx.failure(f"[{game.name or 'host'}] graph_stream: {reply.get('error')}")
+        return reply
+
     def graph_stream_check(ctx, seconds=60.0):
         """The graph input stream's live check (docs/design/graph-input-stream.md): every streamed copy's graph states,
         hashed after each update by its owner's update index, against its owner's, from both games for `seconds`: the
@@ -327,7 +388,7 @@ class ReproActions:
             return (game.rpc({"cmd": "graph_stream", "states_at": {"form": form, "update": update}}, timeout=10) or {}).get("handled")
 
         def step():
-            taken = {game: (game.rpc({"cmd": "graph_stream", "take": True}, timeout=10) or {}).get("actors", []) for game in (host, guest)}
+            taken = {game: ctx.graph_stream(game, {"take": True}).get("actors", []) for game in (host, guest)}
             # Each direction: an owner's game and the game its copy is on; actors keyed by direction (session ids repeat).
             for way, (owning, copying) in enumerate(((host, guest), (guest, host))):
                 for actor in taken[owning]:

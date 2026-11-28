@@ -20,6 +20,7 @@ from .common import (
     DLL,
     GAME,
     PLUGINS,
+    RUNTIME_VENDOR,
     SKSE_DIR,
     STEAM_GAME,
     TEST_HOME,
@@ -28,7 +29,9 @@ from .common import (
 )
 from .runtime import Runtime
 from .utilities import (
+    keep_files,
     log,
+    restore_files,
     set_ini,
 )
 
@@ -36,6 +39,8 @@ if (seven_zip := os.path.expandvars(r"%ProgramFiles%\7-Zip")) and os.path.exists
     os.environ["PATH"] += os.pathsep + seven_zip
 GAME_EXE = "SkyrimSE.exe"
 CRASH_OWNERS = TEST_HOME / "crash-owners.json"
+# The user's own INIs, which the games share: kept at the first launch, put back once no test game runs.
+USER_INIS, KEPT_INIS = ("Skyrim.ini", "SkyrimPrefs.ini"), TEST_HOME / "user-inis"
 STARTED = time.time()
 
 
@@ -99,6 +104,8 @@ class WindowsRuntime(Runtime):
         if _game.name:
             env["SKYRIMCOOP_INSTANCE"] = _game.name
         env["TRACY_PORT"] = str(_game.tracy_port)
+        # The games share the user's desktop: deaf to its keyboard and mouse unless the user sets this to 0
+        env.setdefault("SKYRIMCOOP_IGNORE_DEVICES", "1")
         return env
 
     def recorded_process(ctx, _game):
@@ -146,6 +153,8 @@ class WindowsRuntime(Runtime):
         if ctx.prefix_processes(_game=_game):
             return False
         (_game.prefix / "game.json").unlink(missing_ok=True)  # stopped, not crashed
+        if not any(ctx.recorded_process(game) for game in ctx.games):
+            restore_files(_game.my_games, USER_INIS, KEPT_INIS)
         return True
 
     def process_memory(ctx, pid):
@@ -166,6 +175,11 @@ class WindowsRuntime(Runtime):
             print("Game memory: " + ", ".join(f"{mb}MB" for mb in sorted(sizes)))
 
     def check_prerequisites(ctx):
+        # Staging copies these, so name a missing one before it does (SKSE and Address Library come from Nexus).
+        sources = [SKSE_DIR / "skse64_loader.exe", SKSE_DIR / SKSE_DLL_NAME, ADDRESS_LIBRARY / VERSIONLIB_NAME]
+        if missing := [str(path) for path in sources if not path.exists()]:
+            raise ctx.failure("Missing:\n  " + "\n  ".join(missing) + f"\nPut SKSE 2.3.1 and Address Library v13 "
+                              f"in {RUNTIME_VENDOR} (docs/design/testing.md, On Windows).")
         ctx.ensure_duo_game()
         required = [GAME / GAME_EXE, GAME / "skse64_loader.exe", PLUGINS / VERSIONLIB_NAME, DLL]
         missing = [str(path) for path in required if not path.exists()]
@@ -225,6 +239,10 @@ class WindowsRuntime(Runtime):
         _game.prefix.mkdir(parents=True, exist_ok=True)
         _game.my_games.mkdir(parents=True, exist_ok=True)
         skyrim_ini, prefs_ini = _game.my_games / "Skyrim.ini", _game.my_games / "SkyrimPrefs.ini"
+        for ini in (skyrim_ini, prefs_ini):  # an INI inflated by the old line-ending bug shrinks before it is kept
+            if ini.exists() and not KEPT_INIS.exists():
+                set_ini(ini, {})
+        keep_files(_game.my_games, USER_INIS, KEPT_INIS)
         if not skyrim_ini.exists():
             shutil.copy(_game.install / "Skyrim_Default.ini", skyrim_ini)
         if not prefs_ini.exists():
@@ -235,9 +253,12 @@ class WindowsRuntime(Runtime):
                              "Controls": {"bBackgroundMouse": "1"},
                              "Camera": {"fAutoVanityModeDelay": "1000000"},
                              "Interface": {"bShowTutorials": "0"}})
-        # Read at the game's start: the games launch one after the other, each at its own place.
+        # Read at the game's start: the games launch one after the other, side by side on the desktop.
         width, height = WINDOW_SIZE
-        set_ini(prefs_ini, {"Display": {"bFull Screen": "0", "bBorderless": "0",
+        # bFreebiesSeen: the main menu's Anniversary Edition box (52156) while unseen; `coc` takes it, empty and
+        # unanswerable, into the world (docs/re/systems/message-boxes.md).
+        set_ini(prefs_ini, {"General": {"bFreebiesSeen": "1"},
+                            "Display": {"bFull Screen": "0", "bBorderless": "0",
                                         "iSize W": str(width), "iSize H": str(height),
                                         "iLocation X": str(width if _game.name else 0), "iLocation Y": "0"},
                             "AudioMenu": {"fAudioMasterVolume": "0.0000"},

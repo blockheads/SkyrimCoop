@@ -1,5 +1,5 @@
 #include "Breadcrumbs.h"
-#include <Rtti.h>
+#include <RttiClassName.h>
 
 #include <windows.h>
 

@@ -15,12 +15,14 @@ if is_plat("windows") then
     includes("plugin")
 end
 
--- The host's rules and the message encoding, natively (scripts/xmake-linux.sh).
-if is_plat("linux") then
+-- The native tests: on Linux (scripts/xmake-linux.sh), or on Windows in their own config (windows_tests, set by
+-- COOP_MSVC_TESTS=1 scripts/xmake-msvc.sh). Never in the plugin's config.
+local native_tests = is_plat("linux") or has_config("windows_tests")
+if native_tests then
     includes("tests")
 end
 
 includes("ui_models")
-if is_plat("linux") then
+if native_tests then
     includes("ui_workbench")
 end

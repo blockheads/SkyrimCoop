@@ -125,7 +125,7 @@ struct Workbench final : Rml::EventListener
         JoinDocument = nullptr;
         for (const char* pName : {"party.rml", "chat.rml", "join.rml", "death.rml"})
         {
-            auto* pDocument = Context->LoadDocument((Directory / pName).string());
+            auto* pDocument = Context->LoadDocument((Directory / pName).generic_string());
             if (!pDocument)
                 return false;
             pDocument->Show();
@@ -440,7 +440,7 @@ int Run(GLFWwindow* apWindow, const Options& acOptions)
         std::sort(app.Fixtures.begin(), app.Fixtures.end());
         if (error || app.Fixtures.empty())
         {
-            std::fprintf(stderr, "No fixtures in %s/fixtures\n", app.Directory.c_str());
+            std::fprintf(stderr, "No fixtures in %s/fixtures\n", app.Directory.string().c_str());
             Rml::Shutdown();
             return 1;
         }
@@ -495,7 +495,7 @@ int Run(GLFWwindow* apWindow, const Options& acOptions)
             }
             if (acOptions.Check)
             {
-                std::printf("checked %s (party, chat, join)\n", selected.filename().c_str());
+                std::printf("checked %s (party, chat, join)\n", selected.filename().string().c_str());
                 running = ++checkIndex < app.Fixtures.size();
             }
             else if (!acOptions.Output.empty())

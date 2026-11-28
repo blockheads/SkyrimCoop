@@ -35,7 +35,7 @@ The duo is one shared pair of games and costs minutes a run; a fix iterated in t
 test that keeps catching the bug. Also in [CLAUDE.md](../../CLAUDE.md) and [AGENTS.md](../../AGENTS.md).
 
 ```bash
-scripts/check.sh                  # Linux tests, harness checks, UI, Windows DLL and launcher
+scripts/check.sh                  # native tests, harness checks, UI, Windows DLL and launcher (Linux or Windows)
 scripts/check.sh --no-dll         # same checks without the Windows build
 ```
 
@@ -244,23 +244,72 @@ named or when a second-account configuration is present; they are not part of an
 
 ### On Windows
 
-Development on Windows is not supported yet: `scripts/check.sh` and the native tests are Linux only. The notes
-below are what worked once.
+The duo runs natively on Windows (`scripts/coop_harness/windows.py`); first set up 2026-11-28 on Windows 10.
+You can build the plugin, run `scripts/check.sh` (since 2026-11-28: the native tests build with clang-cl in
+`build/windows-tests-config`, without Tracy, into `build/windows/x64/debug`), and run the duo, scenarios and `profile`.
 
-Since 2026-11-01 the duo also runs on Windows, natively (`scripts/coop_harness/windows.py`). Setup:
-- Python 3.12 with `psutil`.
-- The `clang+llvm-*-x86_64-pc-windows-msvc` release unpacked into `build/toolchains/LLVM`.
-- Visual Studio's build tools; `scripts/xmake-msvc.sh` from Git Bash.
+**What you need**
 
-Both games run as the user, on the user's Steam, in 960x540 windows side by side, with `bBackgroundMouse` set so
-they do not grab the cursor.
+- Git for Windows: run everything in Git Bash.
+- xmake 2.8.5 or later, and Visual Studio 2022 Build Tools ("Desktop development with C++": the Windows SDK and CRT).
+- Python 3.12 with the scripts' packages (`pyproject.toml`): `python -m pip install "mcp<2" lz4 Pillow psutil ruff`.
+  Type `python`, not `python3`: on Windows `python3` opens the Microsoft Store. The checked-in Claude hooks and
+  `check.sh` pick the right one through `scripts/py`. The `skyrim-coop` MCP server does not (`.mcp.json` runs
+  `python3`; Claude Code says `CONNECTION_CLOSED`): override it for your checkout with
+  `claude mcp add --scope local skyrim-coop -- python scripts/coop_mcp.py`.
+- 7-Zip in `C:\Program Files\7-Zip` (the harness unpacks CrashLoggerSSE with it; Windows' own `tar` can't).
+- Steam, running, with Skyrim Special Edition 1.7.104.
 
-**Unlike Linux:**
-- Both games share the user's `Documents/My Games/Skyrim Special Edition` (INIs, saves, SKSE and crash logs) and
-  `Plugins.txt`. Skyrim reads them from the user's known folders, so there is no prefix per game.
+**Setup, once**
+
+1. LLVM and the plugin: [the README](../../README.md#on-windows).
+2. If Skyrim is not in Steam's default folder, point `~/.config/skyrimcoop/paths.env` at your library:
+   `SKYRIM_STEAM_LIBRARY=D:\SteamLibrary\steamapps\common`.
+3. SKSE 2.3.1 and Address Library v13 come from Nexus (no direct links). Put them in `build/runtime-vendor/1.7.104/`:
+
+   ```
+   skse64_loader.exe
+   skse64_1_7_104.dll
+   Data/Scripts/*.pex                                (from the SKSE archive)
+   Data/SKSE/Plugins/versionlib-1-7-104-0.bin        (Address Library, "All in one" for 1.7.104)
+   ```
+
+   With a Nexus Premium key, [SkyrimModSync](https://github.com/blockheads/SkyrimModSync) can download both: a
+   `modlist.json` with SKSE (mod 30379, file 795992, `"folder": "skse64_2_03_01"`, `"root": ["skse64_loader.exe",
+   "skse64_1_7_104.dll"]`) and Address Library (mod 32444, file 795954); `sms setup --key-stdin`, then
+   `sms host --no-upload --output pack.json`, which downloads them and turns them on in your game folder (stop it
+   once it says `serving`). Copy the four kinds of files above out of the game folder, then `sms disable` puts the
+   game back as it was.
+
+**Run**
+
+```bash
+python scripts/coop_test.py duo --keep-running    # both games, the guest joins the host (about 40 s)
+python scripts/coop_test.py scenario <name>       # a scenario on the running games
+python scripts/coop_test.py profile --load wolves=15
+python scripts/coop_test.py stop
+```
+
+The games show side by side on your desktop (960x540 each, host on the left) so you can watch them. They ignore
+your keyboard and mouse: the harness sets `SKYRIMCOOP_IGNORE_DEVICES=1` for each game, and the harness's
+`DeafDevices` (`docs/re/systems/input.md`, Deaf to the desktop) then empties DirectInput's reads. To give both games
+your input, put `SKYRIMCOOP_IGNORE_DEVICES=0` before the `duo` command. `play` is Linux only.
+
+**Unlike Linux**
+
+- Both games run as you, on your Steam account. There is no duo queue (`duo_lock` needs `flock`): one duo per
+  machine. The process that claims it owns it (`build/coop-test/windows-hold.json`): an MCP session's `duo_start`,
+  until its `duo_stop` or its exit. Other sessions and `coop_test.py` commands are refused meanwhile. Only
+  `coop_test.py stop` by hand still stops it.
+- They share your `Documents/My Games/Skyrim Special Edition` (INIs, saves, SKSE and crash logs) and
+  `Plugins.txt`, since Skyrim reads those from your user folders: there is no prefix per game. The harness changes
+  your `Skyrim.ini` and `SkyrimPrefs.ini` for the run (window, mouse, volume, the Anniversary box seen). It keeps
+  your own copies first (`build/coop-test/user-inis`) and puts them back once no test game runs. Until 2026-11-28
+  a line-ending bug doubled those files' blank lines at each launch, to hundreds of MB, and the boot took minutes.
+  The next launch shrinks each run of blank lines back to one.
 - A crash log belongs to the game that is gone when it settles (`build/coop-test/crash-owners.json`).
 - Each game is the process recorded at launch (`prefix-<game>/game.json`).
-- The `xdotool` input actions, `watch`, `screenshot` and the two-account flows are Linux only.
+- `play`, the `xdotool` input actions, `watch`, `screenshot` and the two-account flows are Linux only.
 
 ## Repro with the MCP (2026-11-02)
 
@@ -324,6 +373,10 @@ python3 scripts/coop_test.py profile --route whiterun --seconds 60 --budget p95=
 - `--route whiterun` walks one console route through the window (the guest follows); it also works on the vanilla
   stand-in (`vanilla_start`), so the same run with and without our plugin tells the machine from us.
 - `--budget` fails the run over the given frame percentiles or stalls a minute. The MCP's `profile` tool runs the same.
+- For memory and CPU as players have them, boot the duo with `SKYRIMCOOP_GRAPH_CHECK=0 coop_test.py duo`: the
+  harness's graph stream check (`harness/TestHarness/GraphStreamCheck.cpp`) keeps every streamed actor's graph
+  states as text and never forgets an actor, about 300 MB a game after a 3-minute Whiterun walk (2026-11-28). With it
+  off, `graph_stream` answers with an error, so scenarios that compare graphs fail instead of passing unchecked.
 
 | Section | From |
 |---|---|

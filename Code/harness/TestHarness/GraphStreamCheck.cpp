@@ -10,6 +10,8 @@
 #include <core/World.h>
 #include <algorithm>
 #include <bit>
+#include <cstdlib>
+#include <cstring>
 #include <deque>
 #include <map>
 #include <mutex>
@@ -38,6 +40,7 @@ struct Hashes
     std::map<uint32_t, std::string> Steps;                // each update's step, LOD and countdowns (reported, not compared)
 };
 std::mutex s_lock;
+bool s_off = false; // SKYRIMCOOP_GRAPH_CHECK=0
 std::unordered_map<uint32_t, Hashes> s_actors;
 std::unordered_map<const void*, uint32_t> s_graphs; // a streamed actor's behaviour graph, to its form id
 std::unordered_map<uint32_t, std::vector<std::string>> s_names; // its variables' names
@@ -269,6 +272,13 @@ void GraphStreamCheck::Install() noexcept
 {
     if (std::exchange(s_installed, true))
         return;
+    // SKYRIMCOOP_GRAPH_CHECK=0: off, for a profile as players run (it keeps every streamed actor's states as text).
+    if (const char* pSetting = std::getenv("SKYRIMCOOP_GRAPH_CHECK"); pSetting && std::strcmp(pSetting, "0") == 0)
+    {
+        spdlog::info("GraphStreamCheck: off (SKYRIMCOOP_GRAPH_CHECK=0)");
+        s_off = true;
+        return;
+    }
     Hooks::Resolve<63587>(&RealUpdate);
     if (!Hooks::FunctionHookManager::GetInstance().AddChained(
             Hooks::FunctionHook(reinterpret_cast<void**>(&RealUpdate), reinterpret_cast<void*>(HookUpdate), "GraphStreamCheck")))
@@ -289,6 +299,8 @@ void GraphStreamCheck::Install() noexcept
 
 nlohmann::json GraphStreamCheck::Command(const nlohmann::json& acRequest) noexcept
 {
+    if (s_off)
+        return {{"ok", false}, {"error", "the graph stream check is off in this game (SKYRIMCOOP_GRAPH_CHECK=0)"}};
     auto& streams = World::Streams();
     // A copy's stream started over, as a copy arriving mid-loop starts: it asks its owner for a new sync point.
     if (acRequest.contains("restart"))
