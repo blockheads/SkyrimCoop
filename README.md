@@ -26,8 +26,9 @@ scripts/check.sh                         # builds and runs the tests; run it bef
 
 ### On Windows
 
-You can build the plugin and run two games side by side (the duo). The fast tests (`scripts/check.sh`) still
-need Linux. Run these in Git Bash, and use `python`, not `python3` (on Windows that opens the Microsoft Store).
+Everything works on Windows too: the plugin, the fast tests (`scripts/check.sh`) and two games side by side (the
+duo). Run these in Git Bash, and use `python`, not `python3` (on Windows that opens the Microsoft Store). Install
+the scripts' Python packages once: `python -m pip install "mcp<2" lz4 Pillow psutil ruff`.
 
 ```bash
 # Once: LLVM's clang-cl, unpacked into build/toolchains/LLVM
@@ -38,7 +39,11 @@ tar xJf llvm.tar.xz && mv clang+llvm-23.1.3-x86_64-pc-windows-msvc LLVM && rm ll
 scripts/xmake-msvc.sh f -m dev -y        # configure (once)
 scripts/xmake-msvc.sh build -j8 SkyrimCoopPlugin
 scripts/xmake-msvc.sh build -j8 SkyrimCoopLoader
+scripts/check.sh                         # builds and runs the tests; run it before a pull request
 ```
+
+On Windows the tests build with the plugin's clang-cl in their own configuration (`COOP_MSVC_TESTS=1
+scripts/xmake-msvc.sh`, into `build/windows/x64/debug`); `check.sh` sets that up the first time.
 
 Running the games needs more (SKSE, Address Library, Steam): see
 [Running the duo on Windows](docs/design/testing.md#on-windows).

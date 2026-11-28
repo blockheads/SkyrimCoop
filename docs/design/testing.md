@@ -35,7 +35,7 @@ The duo is one shared pair of games and costs minutes a run; a fix iterated in t
 test that keeps catching the bug. Also in [CLAUDE.md](../../CLAUDE.md) and [AGENTS.md](../../AGENTS.md).
 
 ```bash
-scripts/check.sh                  # Linux tests, harness checks, UI, Windows DLL and launcher
+scripts/check.sh                  # native tests, harness checks, UI, Windows DLL and launcher (Linux or Windows)
 scripts/check.sh --no-dll         # same checks without the Windows build
 ```
 
@@ -245,15 +245,16 @@ named or when a second-account configuration is present; they are not part of an
 ### On Windows
 
 The duo runs natively on Windows (`scripts/coop_harness/windows.py`); first set up 2026-11-28 on Windows 10.
-You can build the plugin and run the duo, scenarios and `profile` there. `scripts/check.sh` and the native tests
-are still Linux only.
+You can build the plugin, run `scripts/check.sh` (since 2026-11-28: the native tests build with clang-cl in
+`build/msvc-tests-config`, without Tracy, into `build/windows/x64/debug`), and run the duo, scenarios and `profile`.
 
 **What you need**
 
 - Git for Windows: run everything in Git Bash.
 - xmake 2.8.5 or later, and Visual Studio 2022 Build Tools ("Desktop development with C++": the Windows SDK and CRT).
-- Python 3.12 with `psutil` (`python -m pip install psutil`). Type `python`, not `python3`: on Windows `python3`
-  opens the Microsoft Store.
+- Python 3.12 with the scripts' packages (`pyproject.toml`): `python -m pip install "mcp<2" lz4 Pillow psutil ruff`.
+  Type `python`, not `python3`: on Windows `python3` opens the Microsoft Store. Without `mcp` the `skyrim-coop` MCP
+  server does not start.
 - 7-Zip in `C:\Program Files\7-Zip` (the harness unpacks CrashLoggerSSE with it; Windows' own `tar` can't).
 - Steam, running, with Skyrim Special Edition 1.7.104.
 
