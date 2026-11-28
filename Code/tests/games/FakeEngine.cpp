@@ -234,6 +234,11 @@ void FakeEngine::Frame()
             ++ClipLoadHangs; // 63997 spins on the freed lock: Skyrim's frame never ends
             continue;
         }
+        if (cLoad.Callback && !LiveCallbacks.contains(cLoad.Callback))
+        {
+            ++ClipCallbacksFreed; // 63997 calls the freed callback: Skyrim crashes
+            continue;
+        }
         if (cLoad.Loaded)
             cLoad.Loaded();
         else if (const auto cActor = Actors.find(cLoad.FormId); cActor != Actors.end())

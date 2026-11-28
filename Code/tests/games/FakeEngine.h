@@ -16,6 +16,7 @@
 #include <animation/ReplayState.h>
 #include <animation/ActorClipSets.h>
 #include <animation/HeldClipLoads.h>
+#include <animation/NextClipLoad.h>
 #include "../FakeFlight.h"
 
 #include <join/IJoinBridge.h>
@@ -1103,10 +1104,10 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     static constexpr uint32_t kSitShift = 14;
     [[nodiscard]] uint8_t SitState(uint32_t aFormId) const { return Actors.at(aFormId).State1 >> kSitShift & 0xF; }
     uint32_t ClipLoadFrames = 3;
-    // AIProcess's action load (39625's half): nothing when the event needs no file; set once it is in (aDone, or a
-    // new one).
+    // AIProcess's action load (39625's half), or an instant interaction's (set 4, ActionClips::Request): nothing when
+    // the event needs no file; set once it is in (aDone, or a new one).
     std::shared_ptr<std::atomic<bool>> RequestActionClips(uint32_t aFormId, const std::string& acEvent,
-                                                         std::shared_ptr<std::atomic<bool>> aDone = nullptr);
+                                                         std::shared_ptr<std::atomic<bool>> aDone = nullptr, uint8_t aSet = 3);
     // Clip requests made inside a copy's graph update, its graph manager's lock held (63358): the loader's job takes
     // that lock under the locks a request takes (63997), so Skyrim can stop there for good (animation-file-loads.md).
     size_t ClipRequestsUnderGraphLock = 0;
@@ -1118,13 +1119,32 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         std::shared_ptr<std::atomic<bool>> Done;
         uint64_t Lock = 0;            // the requester's (FakeLoadLock), taken before Loaded (63997)
         std::function<void()> Loaded; // its callback, under that lock; none: the action set's
+        uint64_t Callback = 0;        // an instant set's callback: the queue names it and holds no reference (63998)
     };
     std::vector<ClipLoad> ClipLoads;
     uintptr_t m_nextClipLoad = 0;
+    // A process's instant set slot (middle +0x230): its callback by its count, freed when the slot is assigned
+    // another (39731) even with its load still queued.
+    struct InstantSlot
+    {
+        uint64_t Callback = 0;
+        bool Busy = false; // its load not in yet
+        NextClipLoad Next;
+        std::string Kept; // the event whose set it keeps (40055)
+    };
+    // An actor's instant interaction ends (39798): a kept set released instead of cancelling a queued load, then its
+    // slot's callback.
+    void EndInstantInteraction(uint32_t aFormId);
+    std::map<uint32_t, InstantSlot> InstantSlots;
+    std::set<uint64_t> LiveCallbacks;
+    uint64_t m_nextCallback = 0;
+    // Loads whose callback was freed while they were queued: Skyrim's file job calls freed memory (63997+0xC1).
+    size_t ClipCallbacksFreed = 0;
     // Loads that came to a lock no longer there: Skyrim's animation file job would spin on it forever (63997).
     size_t ClipLoadHangs = 0;
-    // An owner's movement selector loads an idle's clips into its own set (IMovementSelectIdle 41694, kind 47).
-    void LoadMovementClips(uint32_t aFormId, const std::string& acEvent);
+    // An owner's movement selector loads an idle's clips into its own set (IMovementSelectIdle 41694, kind 47), or
+    // its process an instant interaction's (39291, set 4).
+    void LoadMovementClips(uint32_t aFormId, const std::string& acEvent, uint8_t aSet = 47);
     // A copy's movement idle set, loaded as its owner's stream says (ActionClips::Request, kMovement).
     std::shared_ptr<std::atomic<bool>> RequestMovementClips(uint32_t aFormId, const std::string& acEvent,
                                                            std::shared_ptr<std::atomic<bool>> aDone = nullptr);
