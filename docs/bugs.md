@@ -46,7 +46,6 @@ every other section needs the duo.
 **Party travel**
 
 - [A guest's recruitment stalls](#a-guests-recruitment-stalls): small
-- [A deleted copy in an AI job](#a-deleted-copy-in-an-ai-job): small
 - [A passenger jumps 57 units as it takes the reins](#a-passenger-jumps-57-units-as-it-takes-the-reins): small
 
 **Plugin compatibility**
@@ -67,18 +66,12 @@ every other section needs the duo.
 
 - [The host's copy after a door](#the-hosts-copy-after-a-door): small
 
-**From the 2026-11-08 playtest**
-
-- [A guest's crash loading a wipe's save](#a-guests-crash-loading-a-wipes-save): small
-- [A guest crash at the main menu](#a-guest-crash-at-the-main-menu): small, no duo
-
 **Found by the full runs of 2026-11-11 and 2026-11-12**
 
 - [A guest's store of an item held in a list](#a-guests-store-of-an-item-held-in-a-list): small
 - [A party item removed without its tag](#a-party-item-removed-without-its-tag): small
 - [The guest's highlight with a still mouse](#the-guests-highlight-with-a-still-mouse): small
 - [A refused join shows nothing](#a-refused-join-shows-nothing): small
-- [A guest crashed loading a copy's idle clips](#a-guest-crashed-loading-a-copys-idle-clips): small
 - [Cover plates after the host leaves](#cover-plates-after-the-host-leaves): small
 - [A follower's party ahead of its copies](#a-followers-party-ahead-of-its-copies): small
 - [Failures only deep in a long run](#failures-only-deep-in-a-long-run): medium
@@ -87,7 +80,6 @@ every other section needs the duo.
 
 - [No kill move on a giant, sabre cat or bear](#no-kill-move-on-a-giant-sabre-cat-or-bear): small
 - [A victim the host removes while the guest holds it stays on the guest](#a-victim-the-host-removes-while-the-guest-holds-it-stays-on-the-guest): small
-- [A guest crash in the garbage collector's job](#a-guest-crash-in-the-garbage-collectors-job): medium
 - [A kill move's dead copy awake or lying apart](#a-kill-moves-dead-copy-awake-or-lying-apart): small
 - [A claimed kill's victim holds its pose for the host's replay](#a-claimed-kills-victim-holds-its-pose-for-the-hosts-replay): small
 - [Sync points asked for over and over](#sync-points-asked-for-over-and-over): medium
@@ -107,8 +99,6 @@ every other section needs the duo.
 
 **Found by the full run of 2026-11-28**
 
-- [A guest crash in `unequipall` after a reload](#a-guest-crash-in-unequipall-after-a-reload): small
-- [A host crash in the attack cone hook](#a-host-crash-in-the-attack-cone-hook): small
 - [A player's combat flag on, its copy's off](#a-players-combat-flag-on-its-copys-off): small
 - [A merchant's barter line never offered to a guest](#a-merchants-barter-line-never-offered-to-a-guest): small
 - [The guest's chat misses a refused start](#the-guests-chat-misses-a-refused-start): small
@@ -475,19 +465,6 @@ Size: small. Needs: the duo, then GameTests.
 - 2026-11-22, dev `aa723513`: `follower-guest-recruits` passed in the full run, then 1 of 3 reruns; the two failures
   stopped at "vanilla recruitment fills the shared follower alias" (10 s).
 
-### A deleted copy in an AI job
-
-The guest crashed at `SkyrimSE.exe+6F6070` (39372+0x40, a null read at +0x10), from 37541 in an AI job, on its Lydia copy
-just deleted (`DeleteActor FF000E0B` 15 ms before, flags `kDeleted`, no parent cell), 2026-11-07, while `scene_reset`
-took the party from the Whiterun plains to QASmoke with a guest's conversation open on her. 1 of 1. Crash log:
-`crash-2026-11-07-14-58-08.log`, not kept. Unread. 37541 is `UpdateInDialogue`: its fault on a deleted
-host NPC (a placed speaker) was fixed 2026-11-06 (16d189d27, `placed-speaker-deleted-mid-conversation`); this one is a
-copy deleted under a guest's conversation.
-
-Agent task: read what 39372 and 37541 dereference and why a deleted copy is still in the job's list.
-
-Size: small. Needs: IDA, then GameTests.
-
 ### A passenger jumps 57 units as it takes the reins
 
 Seen on the duo 2026-11-18; `party-shares-a-horse` (Whiterun plains, `cow Tamriel 0 -4`) is its scenario.
@@ -504,6 +481,8 @@ Size: small. Needs: IDA, the duo (`party-shares-a-horse`), then GameTests.
   `EvaluatePackage` 37401) with `riders_smooth`'s body trace; read what 40725 / the mount package do to a seated rider.
 - 2026-11-22, dev `aa723513`: 1 of 3 runs, "the host gets off: [client 14] jumped 50 units in 16 ms at 0.77 s"; the
   other two passed whole (their end comparisons too).
+- 2026-11-28 (`agent/idle-clips-crash`, heap history and quarantine on): 1 of 1, at another step, "the guest gets
+  on: [host FF000834] jumped 67 units in 31 ms at 1.67 s" (the host's game, its horse).
 
 ## Plugin compatibility
 
@@ -557,8 +536,7 @@ The full run of 2026-11-22 on dev `aa723513`, then a shuffled rerun of each fail
   `guest-theft-at-bar-bounty` passed its steps and failed its end comparison on a coin and a wine bottle.
 - 2026-11-28, dev `087613325` (after ee07e6d6c): `guest-crime-flags` 2 of 2, the same timeout. `guest-ivarstead-fine-mouse`,
   `-fine-mouse-sweep` and `-jail-mouse` 2 of 2 each: "the guard naturally arrests the party" timed out after 20 s, the
-  guest left 200 units from its baseline (one run of `-sweep` crashed the host first: [A host crash in the attack
-  cone hook](#a-host-crash-in-the-attack-cone-hook)). `guest-murder-party-alarm`: "the host is unseen in the guest
+  guest left 200 units from its baseline (one run of `-sweep` crashed the host first in the attack cone hook, fixed). `guest-murder-party-alarm`: "the host is unseen in the guest
   theft control" once, then a lock order inversion tagged ours on the host (`+0x8185a5 > +0x11d4493` against
   `+0x11d394e > +0x818c83`). So the theft control still fails after ee07e6d6c.
 
@@ -624,51 +602,6 @@ Size: small. Needs: duo.
 - **Unclear (triage 2026-11-28):** not rerun since copies stopped being stepped toward the cell they left and late
   snapshots stopped taking a copy back (58583b68f, 7d64cb1d1, 2026-11-25; `copies_keep_place_through_door`). The
   flow's `reward` step against a session-idle game at the same spot settles it.
-
-## From the 2026-11-08 playtest
-
-The user hosting, the user's brother as guest (Windows), 21:09 to 21:44 local, Riverwood then Riften; a Steam relay at
-about 400 ms and 0.8% loss. Evidence: the guest's `/export` (`hdTkv.zip`, the user's Downloads) and the host's
-`SkyrimCoop-Chris_Cringle-2026-11-08-2144-d61.zip` (the host's prefix, `My Games/Skyrim Special Edition/SkyrimCoop/`),
-with both games' 21:26 `/bug` reports. Times are the logs' local times.
-
-### A guest's crash loading a wipe's save
-
-Seen once.
-
-Agent task: Name the stale form the guest's load reached in its 21:19 dump.
-
-Size: small. Needs: IDA, the dump; duo to prove it.
-
-- **The guest crashed in a wipe's load** (2026-11-08 21:19, the guest's export `SkyrimCoop-player-2026-11-08-2119-e04.zip`
-  in `hdTkv.zip`, with its dump). c0000005 1.3 s into loading `SkyrimCoopJoin.ess`, a lock order report just before.
-  The same save (3118302 bytes packed) loaded fine at 21:32, so the save is not the cause. The second wipe's
-  wrong character (the save it carried) is fixed: the load now gives the host its character back
-  (`docs/re/systems/save-game.md`, "The character a save belongs to"; GameTests "Two party wipes in a row both reload
-  the host's own character").
-  - Read in the dump and IDA: `Thread::LoadGame_HookTarget` → `BGSSaveLoadGame::InitAndFinishLoadedForms` →
-    `sub_140638B20` → `sub_140638CB0` → `sub_140638FE0` calls vfunc `+0x160` on a form whose memory has
-    `BSLightingShaderMaterial`'s vtable (a freed form pointer, the memory reused); commented at `0x140639011`.
-  - Start: which list `sub_140638B20` walks and which form left it freed (the log's last line before the load:
-    `Temporary Remote Deleted FF000DC3`, a copy deleted as the guest disconnects).
-
-- 2026-11-22 (`agent/copy-teardown`): likely a victim of "a worn list freed twice" (fixed, inventory-changes.md): it
-  followed a disconnect, which shows the guest's held copies again, and a doubly owned block explains a freed form
-  pointer whose memory holds another class. Rerun a wipe with heap history (`expect_no_double_free`) before closing.
-
-### A guest crash at the main menu
-
-Seen once.
-
-Agent task: Name the crash in the guest's 20:47 dump.
-
-Size: small. Needs: no duo (the dump).
-
-- **The guest's game crashed at the main menu** (2026-11-08, 20:47:58, no session). c0000005 at `SkyrimSE.exe+0x1012512`
-  (from `+0x6e4d16`, `+0x60f283`), our `MenuTopicManager` menu hook having run 5 s before. The dump is in the guest's
-  export (`SkyrimCoop-player-2026-11-08-2054-b0e`). That bundle's `plugins.txt` lists the brother's Vortex profile
-  (1,642 lines), while the session ran three plugins: which list that run had is unknown.
-  - Start: the dump's stack in IDA.
 
 ## Found by the full runs of 2026-11-11 and 2026-11-12
 
@@ -755,32 +688,6 @@ Size: small. Needs: the duo.
   `join-refused-plugins-differ` passes. The first leaves the guest "already connected or connecting", so the runner
   boots the duo again after it.
 - 2026-11-28, dev `087613325`: both again 2 of 2, the same messages.
-
-### A guest crashed loading a copy's idle clips
-
-Stands alone: seen once in Riverwood (2026-11-17, `agent/mount-per-player`'s duo).
-
-Agent task: Find why the engine's clip loader faulted on a guest as a graph-stream copy loaded an idle's clip files.
-
-Size: small. Needs: IDA, then the duo.
-
-- Access violation in a job thread: 63997+0xC1 (`call [rax+0x08]`, the object's vtable read from a freed pointer:
-  0xFFFFFFFFFFFFFFFF) from 63980+0x1A5, `AnimationFileManagerSingleton` in RBP. The guest's last log line: "Graph stream:
-  copy 1348A loads IdleMillLoadStart's clip files into set 4: loading" (the mill worker). The party had just arrived in
-  Riverwood by `coc`, both players still on a horse. Crash log: the guest prefix's
-  `SKSE/crash-2026-11-17-23-28-37.log`.
-  - Not fixed by PR #71 (2026-11-17, a deleted copy's held clip load after a `coc`) nor PR #153 (clip sets by graph
-    manager): **seen again 2026-11-27** (`agent/cleanup-guest-crash`, the six mount scenarios, heap history and quarantine on;
-    guest crash log `crash-2026-11-27-07-18-55.log` in that worktree's build): the same `call [rax+0x08]` at 63997+0xC1,
-    `rax` 0, on a finished load's callback (`entry+0x40`, in `RCX`, not a MemoryManager block: our `ClipsLoaded` is
-    made with `new`). The entry (0x68) was queued by our `ActionClips::Request` from a graph stream's deferred request
-    15.8 s before and was still live. **Read:** `ActionClips::Request`'s instant set (4) assigns the process's callback
-    (`instantClipsLoaded`) through 39731, which deletes the old one at its last reference, with no cancel first; the
-    queue holds only the pointer (63968). **Hypothesis, not checked:** that this entry was such a replaced set-4 load
-    (the timing allows a set-3 load of the same copy too). Copy `1348C` asked for set 4 at 07:18:38.722
-    (`IdleWoodPickUpEnter`, the entry's time) and again at 07:18:52.026, 2.5 s before the crash; the engine's own
-    39798 cancels the instant load before it releases that callback. Start: keep the old callback by a reference until
-    its load reports back (as `HeldClipLoads` does for movement sets), and a GameTests flow on the fake's loads.
 
 ### Cover plates after the host leaves
 
@@ -906,20 +813,6 @@ Agent task: take a host NPC for a guest kill move, remove it on the host before 
 host's removal of a copy it lends out reaches the holder.
 
 Size: small. Needs: the duo.
-
-### A guest crash in the garbage collector's job
-
-`guest-rides-across-border`, once (2026-11-12), the guest: RIP 0 from `coop_GarbageCollector_DeleteNextForm` (36479) on a
-`Job_Garbage` thread, a queued entry whose deleting destructor was null. It followed a failed `host-rides-horse` (the rider
-2100 units off its feet) in the same session. Not investigated: `docs/re/crashes/2026-11-12-guest-gc-deletes-null-vtable.md`.
-
-Agent task: reproduce with the heap history on (`coop_test.py repro`), running the five scenarios the crash note names.
-
-Size: medium. Needs: the duo, IDA.
-- 2026-11-22, dev `aa723513`: `guest-rides-across-border` passed 1 of 1 (not after a failed `host-rides-horse`).
-
-- 2026-11-22 (`agent/copy-teardown`): a null deleting destructor fits a block with two owners ("a worn list freed
-  twice", fixed). Not shown: the five scenarios with heap history on would say.
 
 ### A kill move's dead copy awake or lying apart
 
@@ -1125,34 +1018,6 @@ same crash stopped again. "2 of 2" counts the full run and a rerun. Evidence: `b
 the prefixes' `SKSE/crash-*.log` in the `bugs-triage` worktree. Engine paths are not read (step 0, CLAUDE.md) unless
 an entry says read.
 
-### A guest crash in `unequipall` after a reload
-
-`guest_keeps_own_state_on_reload` 2 of 2: its steps pass, its cleanup's console `player.unequipall` on the guest is
-"still queued after 10s", and when it runs the guest crashes: a read of freed memory (the quarantine's `0xDBDB...`
-poison) in `InventoryChanges::VisitWornItems` (16096+0x45) under `UnequipAll` (38899) from the console. So the
-player's worn list the visitor walks was freed under it, after the scenario's reload. Each time the runner then
-could not boot the duo again, so every later scenario went unrun. Crash logs: `crash-2026-11-28-05-21-34.log` and
-`-05-52-03.log` (client prefix). A worn list freed twice was fixed on `agent/copy-teardown` (2026-11-22); this one is
-the player's own.
-
-Agent task: read which owner frees the guest player's worn list across a reload (`ExtraWornList`, our inventory
-apply) and why the console line waits 10 s first.
-
-Size: small. Needs: IDA, the duo (`guest_keeps_own_state_on_reload`, heap history on), then GameTests.
-
-### A host crash in the attack cone hook
-
-`guest-ivarstead-fine-mouse-sweep`, 1 of 3 runs: the host crashed on an AI job thread, Harrald (`19DEB`) swinging an
-iron dagger in a UseWeapon procedure: `HookInAttackCone` (`Combat/RidersPassThrough.cpp`, 47297) ->
-`HitRules::RideTogether` -> `PartyOf` (`Combat/HitOwnership.h:15`) -> `ActorExtension::IsLocalPlayer`, a read at
-`0x490`. Read from the code: `PartyOf` checks the actor for null but not its extension; `Actor::GetExtension` returns
-null for an actor that is neither a `Character` form nor the player. Not read: which target the cone was asked about.
-Crash log: the host prefix's `crash-2026-11-28-05-25-43.log`. The hook came with 5fc86cd97 (riders pass through).
-
-Agent task: find the target with no extension, guard `PartyOf` (or the hook) for it, and add a GameTests case of an
-NPC's swing at such a target.
-
-Size: small. Needs: IDA, then GameTests.
 
 ### A player's combat flag on, its copy's off
 
@@ -1226,10 +1091,6 @@ Each failed once and passed in a rerun, or ran once. Agent task: when one shows 
 
 Size: small. Needs: the duo.
 
-- `guest-arrival-leaves-host-in-place`: the guest crashed loading, a read of freed memory in
-  `ExtraAliasInstanceArray` (12728+0x48) from `TESObjectREFR::FinishLoadGame` (19531) under
-  `BGSDynamicPersistenceManager::PromoteList` (15328) called by our code; Aela and the Animal Pelt Collection quest on
-  the stack. `crash-2026-11-28-03-51-50.log` (client prefix).
 - `kill-moves-every`, 40 minutes in: the guest crashed in d3d11 as `BSTriShape::LoadBinary` loaded a water mesh
   (`Water2048`, `Ripples02`). The runner then could not boot the duo, so `guest-barter-follows-merchant-stock` went
   unrun (its full run had failed: "[client] the copy's reconcile takes the sword").
@@ -1287,6 +1148,8 @@ Size: medium. Needs: the duo.
   `faendal-letter`), 59 references in Whiterun (`copy-holds-spell-after-trip`), 2026-11-05 to 2026-11-07.
 - Trees' branch bones (TREE `5D2D7`, `5D2D9`: `BranchBoneCluster02`, `BranchBoneLow02`) turned differently,
   `golden-claw-guest` and `golden-claw-party-tag` (2026-11-27, 1-6 references a run): likely the wind pose.
+- Riverwood mill's log (71DFC, FURN `71C47`, collision `MillLogLeft`) 13 units apart (`instant_clip_load_replaced`,
+  2026-11-28): the mill's loop, likely each game's own phase.
 - Furniture `1B752` (FURN `74A4E`) graph variable `IsReady` 1 on the host, 0 on the guest (`courier-force-greet-continues`,
   2026-11-27).
 - Weapon racks (ACTI `8AF59` `WeaponRackMidACTIVATOR`) with `0x8000000` on one game (`copy-keep-spell-after-party-travel`,

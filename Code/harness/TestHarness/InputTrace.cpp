@@ -1,7 +1,7 @@
 #include "TestHarness/InputTrace.h"
 #include "TestHarness/EngineCalls.h"
 
-#include <Rtti.h>
+#include <RttiClassName.h>
 #include <BSInput/InputEvent.h>
 
 #include <chrono>

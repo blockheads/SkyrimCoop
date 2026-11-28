@@ -135,7 +135,7 @@ bool LoadFixture(const std::filesystem::path& acPath, Ui::PartyModel& aParty, Ui
     const auto data = Json::parse(stream, nullptr, false);
     if (!stream || !Parse(data, party, chat, join, death))
     {
-        std::fprintf(stderr, "Invalid UI fixture: %s\n", acPath.c_str());
+        std::fprintf(stderr, "Invalid UI fixture: %s\n", acPath.string().c_str());
         return false;
     }
     aParty.Members = std::move(party.Members);

@@ -1,0 +1,16 @@
+time	op	id	rva	item
+2026-11-28T15:23:19Z	read	19531	0x2e1180	{"name": "TESObjectREFR::FinishLoadGame"}
+2026-11-28T15:23:20Z	read	12728	0x1884a0	{"name": "ExtraAliasInstanceArray::sub_12728"}
+2026-11-28T15:23:25Z	read	12097	0x179260	{"name": "sub_140179260"}
+2026-11-28T15:23:40Z	read	35567	0x615af0	{"name": "BGSSaveLoadGame::InitAndFinishLoadedForms"}
+2026-11-28T15:24:02Z	read	24012	0x3a0210	{"name": "BGSRefAlias::ClearRefAlias"}
+2026-11-28T15:25:25Z	name	12728	0x1884a0	{"addr": "0x1401884a0", "name": "ExtraAliasInstanceArray::FinishLoadGame"}
+2026-11-28T15:25:25Z	name	12097	0x179260	{"addr": "0x140179260", "name": "ExtraDataList::FinishLoadGame"}
+2026-11-28T15:25:29Z	comment	12728	0x1884a0	{"addr": "0x1401884a0", "comment": "AddressLib 12728. ExtraAliasInstanceArray::FinishLoadGame(array, ref): under the array lock (+0x28), for each instance {quest, alias}: if the quest's alias fill (25066) is not this ref, ClearRefAlias 24012 on this ref and --i. Engine use-after-free: when that clear empties the array and no save is loading (BGSSaveLoadGame +0x340 bit 1 clear), 12047 removes and frees this array (RemoveByType 136), and the loop reads its count (+0x20) and data (+0x10), then unlocks +0x28, all freed. Reached from PromoteList 15328 -> InitAndFinishLoadedForms 35567 at run time (guest alias fill, crash 2026-11-28-03-51-50)."}
+2026-11-28T15:25:29Z	comment	12097	0x179260	{"addr": "0x140179260", "comment": "AddressLib 12097. ExtraDataList::FinishLoadGame(list, loadFormBuffer): per change flags, finishes extras 113 (SayToTopicInfo), 50, 169, 174, 175 and last 136 (AliasInstanceArray, 12728 with the buffer's reference). Called by TESObjectREFR::FinishLoadGame 19531."}
+2026-11-28T15:25:29Z	comment	12047	0x172a00	{"addr": "0x140172a00", "comment": "Note (2026-11-28): when the array empties outside a save load it is freed here, even while a caller (12728) still walks it."}
+2026-11-28T15:25:34Z	comment	12047	0x172a00	{"addr": "0x140172a00", "comment": "AddressLib ID 12047. ExtraDataList::RemoveAliasInstance(list, alias): takes the list's lock (+0x18) for write, then 12719 takes the alias array's (+0x28) for write: list > alias array. Inverse of 12720's visit under CastPermanentMagic (array > list via Actor::IsGhost 37275). The two orders meet in lock-order.md 'Orders the frame keeps apart' (ClearFills in MainLoopTasks vs a respawn in World::Update). When the array empties outside a save load (BGSSaveLoadGame +0x340 bit 1) it is freed here (RemoveByType 136), even while a caller (12728) still walks it."}
+2026-11-28T20:24:17Z	read		0x188290	{"name": "ExtraAliasInstanceArray::sub_12727"}
+2026-11-28T20:24:23Z	read	12719	0x187820	{"name": "ExtraAliasInstanceArray::sub_12719"}
+2026-11-28T20:24:23Z	read	68233	0xce3250	{"name": "BSReadWriteLock::LockForRead"}
+2026-11-28T20:27:38Z	read	15331	0x204ba0	{"name": "BGSDynamicPersistenceManager::DemoteReference"}

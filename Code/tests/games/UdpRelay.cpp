@@ -1,9 +1,15 @@
 #include "UdpRelay.h"
 
+#ifdef _WIN32
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <mswsock.h>
+#else
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#endif
 
 #include <cstdlib>
 #include <format>
@@ -13,19 +19,35 @@ namespace GameTest
 {
 namespace
 {
-// A non-blocking UDP socket on 127.0.0.1, on a port the system picks.
-int BindLoopback(uint16_t& aPort)
+sockaddr_in Loopback(uint16_t aPort)
 {
-    const int cSocket = ::socket(AF_INET, SOCK_DGRAM, 0);
     sockaddr_in address{};
     address.sin_family = AF_INET;
     address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    address.sin_port = htons(aPort);
+    return address;
+}
+
+// A non-blocking UDP socket on 127.0.0.1, on a port the system picks.
+intptr_t BindLoopback(uint16_t& aPort)
+{
+    const auto cSocket = ::socket(AF_INET, SOCK_DGRAM, 0);
+    sockaddr_in address = Loopback(0);
     ::bind(cSocket, reinterpret_cast<sockaddr*>(&address), sizeof(address));
+#ifdef _WIN32
+    u_long nonBlocking = 1;
+    ::ioctlsocket(cSocket, FIONBIO, &nonBlocking);
+    // A datagram to a closed port would fail the next recvfrom (WSAECONNRESET) and end that pump early.
+    BOOL reportReset = FALSE;
+    DWORD bytes = 0;
+    ::WSAIoctl(cSocket, SIO_UDP_CONNRESET, &reportReset, sizeof(reportReset), nullptr, 0, &bytes, nullptr, nullptr);
+#else
     ::fcntl(cSocket, F_SETFL, ::fcntl(cSocket, F_GETFL) | O_NONBLOCK);
+#endif
     socklen_t length = sizeof(address);
     ::getsockname(cSocket, reinterpret_cast<sockaddr*>(&address), &length);
     aPort = ntohs(address.sin_port);
-    return cSocket;
+    return static_cast<intptr_t>(cSocket);
 }
 } // namespace
 
@@ -62,35 +84,60 @@ NetConditions NetConditions::FromEnvironment()
 }
 
 UdpRelay::UdpRelay(uint16_t aHostPort, const NetConditions& acConditions, uint32_t aSeed)
-    : m_conditions(acConditions), m_random(aSeed)
+    : m_hostPort(aHostPort), m_conditions(acConditions), m_random(aSeed)
 {
+#ifdef _WIN32
+    WSADATA data;
+    ::WSAStartup(MAKEWORD(2, 2), &data); // counted: enet's own start and cleanup are unaffected
+#endif
     m_guestSide = BindLoopback(m_port);
     uint16_t hostSidePort = 0;
     m_hostSide = BindLoopback(hostSidePort);
-    m_host.sin_family = AF_INET;
-    m_host.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    m_host.sin_port = htons(aHostPort);
 }
 
 UdpRelay::~UdpRelay()
 {
-    ::close(m_guestSide);
-    ::close(m_hostSide);
+#ifdef _WIN32
+    ::closesocket(static_cast<SOCKET>(m_guestSide));
+    ::closesocket(static_cast<SOCKET>(m_hostSide));
+    ::WSACleanup();
+#else
+    ::close(static_cast<int>(m_guestSide));
+    ::close(static_cast<int>(m_hostSide));
+#endif
 }
 
-void UdpRelay::Receive(int aSocket, bool aToHost)
+void UdpRelay::SendTo(Socket aSocket, const std::vector<char>& acData, uint16_t aPort)
+{
+    const sockaddr_in cTo = Loopback(aPort);
+#ifdef _WIN32
+    ::sendto(static_cast<SOCKET>(aSocket), acData.data(), static_cast<int>(acData.size()), 0,
+             reinterpret_cast<const sockaddr*>(&cTo), sizeof(cTo));
+#else
+    ::sendto(static_cast<int>(aSocket), acData.data(), acData.size(), 0, reinterpret_cast<const sockaddr*>(&cTo),
+             sizeof(cTo));
+#endif
+}
+
+void UdpRelay::Receive(Socket aSocket, bool aToHost)
 {
     char buffer[65536];
     while (true)
     {
         sockaddr_in from{};
         socklen_t length = sizeof(from);
-        const auto cSize = ::recvfrom(aSocket, buffer, sizeof(buffer), 0, reinterpret_cast<sockaddr*>(&from), &length);
+#ifdef _WIN32
+        const auto cSize = ::recvfrom(static_cast<SOCKET>(aSocket), buffer, sizeof(buffer), 0,
+                                      reinterpret_cast<sockaddr*>(&from), &length);
+#else
+        const auto cSize = ::recvfrom(static_cast<int>(aSocket), buffer, sizeof(buffer), 0,
+                                      reinterpret_cast<sockaddr*>(&from), &length);
+#endif
         if (cSize < 0)
             return;
         // The guest's client may come back on another port (a new connection): its answers go there.
         if (aToHost)
-            m_guest = from;
+            m_guestPort = ntohs(from.sin_port);
         if (std::uniform_int_distribution<int>(0, 99)(m_random) < m_conditions.LossPercent)
         {
             ++Dropped;
@@ -112,11 +159,9 @@ void UdpRelay::Pump()
     {
         const auto& cDatagram = m_held.begin()->second;
         if (cDatagram.ToHost)
-            ::sendto(m_hostSide, cDatagram.Data.data(), cDatagram.Data.size(), 0,
-                     reinterpret_cast<const sockaddr*>(&m_host), sizeof(m_host));
-        else if (m_guest)
-            ::sendto(m_guestSide, cDatagram.Data.data(), cDatagram.Data.size(), 0,
-                     reinterpret_cast<const sockaddr*>(&*m_guest), sizeof(*m_guest));
+            SendTo(m_hostSide, cDatagram.Data, m_hostPort);
+        else if (m_guestPort)
+            SendTo(m_guestSide, cDatagram.Data, *m_guestPort);
         ++Relayed;
         m_held.erase(m_held.begin());
     }

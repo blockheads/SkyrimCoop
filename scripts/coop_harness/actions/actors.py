@@ -228,7 +228,7 @@ class ActorsActions:
         # Its owner on the graph stream: what the copy replays, the turn's load included.
         ctx.wait_for(f"[host] {npc:X} recorded on its graph stream", lambda: any(
             actor["form"] == npc and actor["role"] == "owner"
-            for actor in (ctx.game("").rpc({"cmd": "graph_stream"}, timeout=10) or {}).get("actors", [])), 15)
+            for actor in ctx.graph_stream(ctx.game(""), {}).get("actors", [])), 15)
         player, at = ctx.local_player("")["position"], ctx.host_npc_state(npc)["position"]
         away = math.degrees(math.atan2(at[0] - player[0], at[1] - player[1])) % 360  # z: 0 north, 90 east
         ctx.console_on("", f"{npc:08X}.setangle z {away:.1f}")  # its back to the host's player
@@ -249,6 +249,28 @@ class ActorsActions:
             raise ctx.failure(f"[{instance or 'host'}] queued clip loads hold a gone actor's lock: "
                               + ", ".join(f"set {load['kind']} of {load['owner']:X} ({load['stage']})" for load in gone))
         return True
+
+
+    def expect_instant_callbacks_held(ctx, instance, seconds=45, loads=2):
+        """With that game's animation file job held (hold_clip_loads), until at least `loads` instant-set loads (kind
+        4) were queued and for `seconds`: each one's callback is still its owner's (middle +0x230). One replaced is
+        freed (39731) and the job calls it once released (63997: the guest's crash of 2026-11-17 and 27). Then
+        restarts the job and waits until no instant load is queued."""
+        start, seen = time.monotonic(), 0
+        while (elapsed := time.monotonic() - start) < seconds or seen < loads:
+            instant = [load for load in ctx.queued_clip_loads(instance) if load["live"] and load["kind"] == 4]
+            seen = max(seen, len(instant))
+            replaced = [load for load in instant if not load["callback_held"]]
+            if replaced:
+                raise ctx.failure(f"[{instance or 'host'}] {elapsed:.0f} s in, queued instant clip loads name a callback "
+                                  "their actor replaced: " + ", ".join(f"{load['owner']:X}" for load in replaced))
+            if elapsed > seconds + 120:
+                raise ctx.failure(f"[{instance or 'host'}] only {seen} instant clip loads queued in {elapsed:.0f} s")
+            time.sleep(0.5)
+        ctx.hold_clip_loads(instance=instance, held=False)
+        ctx.wait_for(f"[{instance or 'host'}] every queued instant clip load reports back", lambda: not any(
+            load["live"] and load["kind"] == 4 for load in ctx.queued_clip_loads(instance)), 60)
+        return {"instant_loads": seen}
 
 
     def host_npc_health(ctx, npc):

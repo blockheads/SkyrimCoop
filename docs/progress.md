@@ -307,6 +307,10 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   list was never tagged, so only the other players' copies read "[P] ...". The host's arrival (or, for one held from
   the save, the party's items arriving) now tags it in place, never replacing it (`inventory-changes.md`, "A quest object's party tag"; GameTests "A guest picks up a quest object",
   scenario `golden-claw-party-tag`).
+- **Done 2026-11-28: the console's and Papyrus's UnequipAll took the engine's walk.** The guest crashed in
+  `guest_keeps_own_state_on_reload`'s cleanup (`player.unequipall`): 22352 and `Actor.UnequipAll` call 38899
+  directly, past the 2026-11-27 fix. 38899 itself is hooked now (`UnequipAllHook`, UnitTests `[worn-stacks]`,
+  `inventory-changes.md`, "The engine's own callers").
 - **Done 2026-11-27: UnequipAll's walk read a node its unequip freed.** The engine's `UnequipAll` (38899) walks the
   inventory holding the next node, and an unequip that empties the first entry frees it (16067); our reconcile's reset
   of a copy's worn set ran it. Found by the heap quarantine in the six mount scenarios (the guest's 2026-11-27
@@ -326,6 +330,11 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   animation file job held the locks a request takes and waited for that graph lock in an equip's callback
   (`animation-file-loads.md`, "A request under a graph's lock"). The stream's request is now made between frames
   (`DeferredClips.h`).
+- **Done 2026-11-28: a guest crashed loading a copy's idle clips.** The animation file job called a freed callback
+  (63997+0xC1) on an instant-set load: the queue holds no reference on it, and a copy's next idle (39731) or the
+  interaction's end beside a kept set (39798) freed it while the load was queued (`animation-file-loads.md`, "An
+  instant set's callback replaced while its load is queued"). One instant load at a time per copy (`NextClipLoad`),
+  the last set released first. Duo: `instant_clip_load_replaced`.
 - **Done 2026-11-01 (C1, the 2026-10-31 playtest): players can't loot each other.** Taking a dead guest's
   clothes crashed the host in `ContainerMenu`. Now `ContainerMenu::OpenMenu` (51140) refuses another player's copy
   (`party-items.md`). GameTests "Players can't loot each other" passes. The duo scenario `host-cannot-loot-guest`

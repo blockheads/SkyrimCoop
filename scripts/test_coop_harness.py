@@ -542,6 +542,48 @@ class Harness(unittest.TestCase):
             StoryActions.select_makeable_crafting_entry(ctx, "client")
         ctx.select_crafting_entry.assert_not_called()
 
+    def test_set_ini_writes_crlf_once_and_keeps_its_size(self):
+        from coop_harness.utilities import set_ini
+        with tempfile.TemporaryDirectory() as tmp:
+            ini = Path(tmp) / "SkyrimPrefs.ini"
+            # Blank lines an older write doubled (\r\r\n read back as two lines) shrink to one.
+            ini.write_bytes(b"[General]\r\n\r\n\r\n\r\nsLanguage=ENGLISH\r\n\r\n\r\n[Display]\r\niSize W=1\r\n")
+            set_ini(ini, {"Display": {"iSize W": "960"}, "General": {"bFreebiesSeen": "1"}})
+            first = ini.read_bytes()
+            set_ini(ini, {"Display": {"iSize W": "960"}, "General": {"bFreebiesSeen": "1"}})
+            self.assertEqual(ini.read_bytes(), first)
+            self.assertNotIn(b"\r\r\n", first)
+            self.assertEqual(first, b"[General]\r\n\r\nsLanguage=ENGLISH\r\n\r\nbFreebiesSeen=1\r\n[Display]\r\n"
+                                    b"iSize W=960\r\n")
+
+    def test_the_users_inis_come_back_as_they_were_after_a_run(self):
+        from coop_harness.utilities import keep_files, restore_files
+        with tempfile.TemporaryDirectory() as tmp:
+            folder, kept = Path(tmp) / "My Games", Path(tmp) / "user-inis"
+            folder.mkdir()
+            (folder / "SkyrimPrefs.ini").write_text("[General]\nbFreebiesSeen=0\n")
+            names = ("Skyrim.ini", "SkyrimPrefs.ini")
+            keep_files(folder, names, kept)
+            (folder / "SkyrimPrefs.ini").write_text("[General]\nbFreebiesSeen=1\n")
+            (folder / "Skyrim.ini").write_text("test")
+            keep_files(folder, names, kept)  # a second launch keeps the first copy, the user's
+            restore_files(folder, names, kept)
+            self.assertEqual((folder / "SkyrimPrefs.ini").read_text(), "[General]\nbFreebiesSeen=0\n")
+            self.assertFalse((folder / "Skyrim.ini").exists(), "a file the user did not have goes again")
+            self.assertFalse(kept.exists())
+
+    def test_a_graph_check_turned_off_fails_the_stream_check_at_once(self):
+        from coop_harness.actions.repro import ReproActions
+        ctx = Mock()
+        ctx.failure.side_effect = lambda message: TestFailure(message)
+        ctx.graph_stream.side_effect = lambda game, request, timeout=10: ReproActions.graph_stream(ctx, game, request, timeout)
+        ctx.wait_for.side_effect = lambda what, step, seconds, explain=None: step()
+        off = {"ok": False, "error": "the graph stream check is off in this game (SKYRIMCOOP_GRAPH_CHECK=0)"}
+        ctx.game.return_value.rpc.return_value = off
+        ctx.game.return_value.name = ""
+        with self.assertRaisesRegex(TestFailure, "SKYRIMCOOP_GRAPH_CHECK=0"):
+            ReproActions.graph_stream_check(ctx, seconds=0.1)
+
     def test_vanilla_ref_steps_turn_the_trace_off_when_the_arrival_fails(self):
         from coop_harness.actions.repro import RefSteps
         with tempfile.TemporaryDirectory() as tmp:
@@ -1957,7 +1999,7 @@ class PlaythroughFlows(unittest.TestCase):
         self.assertIn("- talk: FAIL", text)
         self.assertIn("- leave: NOT RUN", text)
         self.assertIn("flows test-flow --from talk", text)
-        self.assertIn("/results/at-failure.json", text)
+        self.assertIn(str(Path("/results/at-failure.json")), text)
 
     def test_a_game_gone_while_comparing_copies_fails_that_step(self):
         from coop_harness.flows.flow import Step, run_flow
@@ -2400,6 +2442,59 @@ class DuoLockTests(unittest.TestCase):
 
 
 @unittest.skipIf(WINDOWS, "the duo lock is Linux-only (fcntl)")
+class WindowsHold(unittest.TestCase):
+    """Windows has no queue: the process that claimed the duo owns it, and another session can't drive or stop it."""
+
+    def setUp(self):
+        import psutil
+        from coop_harness import game as game_module
+        from coop_harness.actions import repro
+        self.repro, self.game_module = repro, game_module
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.home = Path(folder.name)
+        self.session = Session()  # before WINDOWS: a Game finds Documents through Windows' API
+        self.addCleanup(self.session.close)
+        for patcher in (patch.dict(os.environ, {"COOP_DUO_HOME": str(self.home)}), patch.object(repro, "WINDOWS", True),
+                        patch.object(game_module, "WINDOWS", True), patch.object(game_module, "FRONTS", set())):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        os.environ.pop(game_module.FREE_ENV, None)
+        # Another MCP session: a live process this one does not descend from.
+        self.other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        self.addCleanup(self.other.wait)
+        self.addCleanup(self.other.kill)
+        self.other_created = psutil.Process(self.other.pid).create_time()
+
+    def held_by_other(self):
+        (self.home / self.repro.WINDOWS_HOLD).write_text(json.dumps(
+            {"pid": self.other.pid, "created": self.other_created, "what": "repro session in QASmoke"}))
+
+    def test_another_sessions_duo_cannot_be_attached_driven_or_stopped(self):
+        self.held_by_other()
+        with self.assertRaisesRegex(TestFailure, f"held by process {self.other.pid}"):
+            self.session.duo_claim("repro-mcp", "repro session in Riverwood")
+        with self.assertRaisesRegex(TestFailure, "input: not ours"):
+            self.game_module.check_duo_held({"cmd": "input"})
+        self.game_module.check_duo_held({"cmd": "status"})  # reads stay open, as on Linux
+        with patch.object(Session, "stop_duo") as stop, self.assertRaisesRegex(TestFailure, "duo_stop: not ours"):
+            self.session.duo_free("repro-mcp", "done")
+        stop.assert_not_called()
+
+    def test_its_own_hold_drives_and_stops_and_a_dead_holder_holds_nothing(self):
+        self.assertEqual(self.session.duo_claim("repro-mcp", "repro session"), "holder")
+        self.assertEqual(self.session.duo_claim("repro-mcp", "again"), "holder")
+        self.game_module.check_duo_held({"cmd": "input"})
+        with patch.object(Session, "stop_duo") as stop:
+            self.assertEqual(self.session.duo_free("repro-mcp", "done"), "freed")
+        stop.assert_called_once()
+        self.assertFalse((self.home / self.repro.WINDOWS_HOLD).exists())
+        self.held_by_other()
+        self.other.kill()
+        self.other.wait()
+        self.assertEqual(self.session.duo_claim("repro-mcp", "after"), "holder")
+
+
 class DuoHookTests(unittest.TestCase):
     """scripts/duo_hook.py: a session holding the duo while others wait is told to free it when it works offline."""
 
@@ -3156,19 +3251,22 @@ class LocalPaths(unittest.TestCase):
     def value(self, home, name, **env):
         environment = {key: value for key, value in os.environ.items()
                        if key not in ("SKYRIM_STEAM_LIBRARY", "SKYRIM_STEAM_GAME_DIR", "IDA_DIR", "COOP_DUO_USER")}
-        result = subprocess.run([sys.executable, str(self.SCRIPT), name], env={**environment, "HOME": home, **env},
+        # USERPROFILE: Windows' home for Path.home()
+        result = subprocess.run([sys.executable, str(self.SCRIPT), name],
+                                env={**environment, "HOME": home, "USERPROFILE": home, **env},
                                 capture_output=True, text=True)
         return result.stdout.strip() if result.returncode == 0 else None
 
     def test_precedence(self):
         with tempfile.TemporaryDirectory() as home:
-            self.assertEqual(self.value(home, "SKYRIM_STEAM_GAME_DIR"),
-                             f"{home}/.local/share/Steam/steamapps/common/Skyrim Special Edition")
+            default = (r"C:\Program Files (x86)\Steam\steamapps\common" if WINDOWS
+                       else f"{home}/.local/share/Steam/steamapps/common")
+            self.assertEqual(self.value(home, "SKYRIM_STEAM_GAME_DIR"), str(Path(default) / "Skyrim Special Edition"))
             self.assertIsNone(self.value(home, "IDA_DIR"))
             config = Path(home) / ".config/skyrimcoop/paths.env"
             config.parent.mkdir(parents=True)
             config.write_text("# a comment\nSKYRIM_STEAM_LIBRARY=/lib\nIDA_DIR=\"/ida\"\nCOOP_DUO_USER=coop2\n")
-            self.assertEqual(self.value(home, "SKYRIM_STEAM_GAME_DIR"), "/lib/Skyrim Special Edition")
+            self.assertEqual(self.value(home, "SKYRIM_STEAM_GAME_DIR"), str(Path("/lib") / "Skyrim Special Edition"))
             self.assertEqual(self.value(home, "IDA_DIR"), "/ida")
             self.assertEqual(self.value(home, "IDA_DIR", IDA_DIR="/env"), "/env")
             self.assertEqual(self.value(home, "COOP_DUO_USER"), "coop2")

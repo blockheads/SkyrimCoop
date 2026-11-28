@@ -23,9 +23,11 @@ struct AnimationSets
     void* actionLoad; // 60, the action's load under way
     uint8_t pad68[0x80 - 0x68];
     void* instantLoad; // 80, an instant interaction's load under way
+    AnimationClipSet instantSet; // 88, its set kept (40055): 39798 releases it instead of cancelling the load
 };
 static_assert(offsetof(AnimationSets, actionLoad) == 0x60);
 static_assert(offsetof(AnimationSets, instantLoad) == 0x80);
+static_assert(offsetof(AnimationSets, instantSet) == 0x88);
 
 // A commander's summon or raised corpse with the effect keeping it (AIProcess::AddCommandedActor).
 struct CommandedActor

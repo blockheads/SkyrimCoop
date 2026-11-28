@@ -154,6 +154,13 @@ kill move: the idle tree's ShouldAttackKill (21744 -> WouldAttackKill 38559)
     smallest angle that `IsInAttackCone` (47297: attacker, target, both positions, attack data, cone mult, out angle,
     flag) passes; it skips itself and its own mount (`GetMount`), nothing else. Ours: 47297 false for riders together
     (it is also the sweep perk's loop in 38603 and AI range checks; two players are never each other's AI target).
+  - **Read in IDA.** 47297's target is any reference, not only an actor: it reads it as one only at form type 62
+    (Character). The UseWeapon procedure passes its package's target: `UseWeapon_FaceTargetInCone` (39519, called at
+    29383+0xD92) turns the actor toward it and, for a melee weapon, asks 47297; 29383 also calls 47297 itself, and the
+    magic caster's pick (34458) passes any reference in range.
+  - **Seen in a crash log** (host, `crash-2026-11-28-05-25-43.log`, returns 39519+0x22C and 29383+0xD97): Harrald
+    (`19DEB`) striking an activator (`6B84F`) crashed the host in `PartyOf` (no extension, a read at `0x490`). The hook
+    now casts the target first.
   - **Measured** (a log in the cone hook, horse facing 230 degrees, then 166): the guest's seated copy stands at the
     host's own x, y, so its direction comes from a zero vector: its angle reads |heading - 180| for the right swing
     (50.4 at 230, 13.6 at 166, 180 at 0) and it is in the cone. With the horse facing south it beats any enemy: a

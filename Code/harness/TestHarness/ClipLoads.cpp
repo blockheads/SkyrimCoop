@@ -58,7 +58,7 @@ nlohmann::json Owner(const BSRecursiveLock* apLock)
     const auto* pActor = Cast<Actor>(TESForm::GetById(owner));
     const auto* pMiddle = pActor && pActor->currentProcess ? pActor->currentProcess->middleProcess : nullptr;
     const bool cGone = !pActor || pActor->IsDeleted() || !pMiddle || &pMiddle->animationLock != apLock;
-    return {{"owner", owner}, {"owner_gone", cGone}};
+    return {{"owner", owner}, {"owner_gone", cGone}, {"instant_callback", cGone ? 0 : reinterpret_cast<uintptr_t>(pMiddle->instantClipsLoaded)}};
 }
 
 nlohmann::json LoadJson(const AnimationFileLoad& acLoad, const char* acpStage)
@@ -67,6 +67,10 @@ nlohmann::json LoadJson(const AnimationFileLoad& acLoad, const char* acpStage)
     load["stage"] = acpStage;
     load["kind"] = acLoad.kind;
     load["live"] = acLoad.live;
+    // An instant load whose callback its owner's slot (middle +0x230) no longer holds: freed at the reassign (39731).
+    load["callback_held"] = acLoad.kind != 4 || !load["owner"].get<uint32_t>() ||
+                            load.value("instant_callback", uintptr_t(0)) == reinterpret_cast<uintptr_t>(acLoad.callback);
+    load.erase("instant_callback");
     return load;
 }
 

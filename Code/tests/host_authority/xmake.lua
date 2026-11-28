@@ -5,6 +5,8 @@ target("HostAuthorityTests")
     set_group("Tests")
     set_languages("cxx23")
     set_pcxxheader("Pch.h")
+    -- clang-cl finds the header from xmake's generated PCH source only by the Microsoft search rule.
+    if is_plat("windows") then add_cxflags("-Wno-microsoft-include") end
     -- Every host rule (Host*.cpp in a feature's folder) but those that bind the host's own game, which GameTests covers.
     add_files("*.cpp")
     add_files("../../sync/*/Host*.cpp|combat/HostAggro.cpp|combat/HostTakeBacks.cpp|combat/HostTraps.cpp" ..
@@ -19,5 +21,5 @@ target("HostAuthorityTests")
     add_includedirs(".", "../../sync")
     add_deps("SkyrimEncoding", "Network", "CommonLib")
     add_packages("catch2", "glm", "spdlog", "rpmalloc", "enet6", "entt", "snappy", "libuv")
-    add_syslinks("pthread")
+    if is_plat("linux") then add_syslinks("pthread") end
 target_end()

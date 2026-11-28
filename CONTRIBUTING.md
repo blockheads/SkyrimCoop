@@ -20,6 +20,9 @@ scripts/check.sh                # builds everything and runs the fast tests
 
 If that passes, you are ready. Running the plugin in the game is in [docs/design/testing.md](docs/design/testing.md).
 
+On Windows the same commands work from Git Bash, after a one-time setup: see [the README](README.md#on-windows)
+and [Running the duo on Windows](docs/design/testing.md#on-windows).
+
 The fast tests need no game, so most day-to-day work is quick. The game and the RE tool are for finding out what
 Skyrim really does.
 
