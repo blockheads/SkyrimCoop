@@ -46,7 +46,6 @@ every other section needs the duo.
 **Party travel**
 
 - [A guest's recruitment stalls](#a-guests-recruitment-stalls): small
-- [A deleted copy in an AI job](#a-deleted-copy-in-an-ai-job): small
 - [A passenger jumps 57 units as it takes the reins](#a-passenger-jumps-57-units-as-it-takes-the-reins): small
 
 **Plugin compatibility**
@@ -66,11 +65,6 @@ every other section needs the duo.
 **Found by the playthrough flow**
 
 - [The host's copy after a door](#the-hosts-copy-after-a-door): small
-
-**From the 2026-11-08 playtest**
-
-- [A guest's crash loading a wipe's save](#a-guests-crash-loading-a-wipes-save): small
-- [A guest crash at the main menu](#a-guest-crash-at-the-main-menu): small, no duo
 
 **Found by the full runs of 2026-11-11 and 2026-11-12**
 
@@ -471,19 +465,6 @@ Size: small. Needs: the duo, then GameTests.
 - 2026-11-22, dev `aa723513`: `follower-guest-recruits` passed in the full run, then 1 of 3 reruns; the two failures
   stopped at "vanilla recruitment fills the shared follower alias" (10 s).
 
-### A deleted copy in an AI job
-
-The guest crashed at `SkyrimSE.exe+6F6070` (39372+0x40, a null read at +0x10), from 37541 in an AI job, on its Lydia copy
-just deleted (`DeleteActor FF000E0B` 15 ms before, flags `kDeleted`, no parent cell), 2026-11-07, while `scene_reset`
-took the party from the Whiterun plains to QASmoke with a guest's conversation open on her. 1 of 1. Crash log:
-`crash-2026-11-07-14-58-08.log`, not kept. Unread. 37541 is `UpdateInDialogue`: its fault on a deleted
-host NPC (a placed speaker) was fixed 2026-11-06 (16d189d27, `placed-speaker-deleted-mid-conversation`); this one is a
-copy deleted under a guest's conversation.
-
-Agent task: read what 39372 and 37541 dereference and why a deleted copy is still in the job's list.
-
-Size: small. Needs: IDA, then GameTests.
-
 ### A passenger jumps 57 units as it takes the reins
 
 Seen on the duo 2026-11-18; `party-shares-a-horse` (Whiterun plains, `cow Tamriel 0 -4`) is its scenario.
@@ -621,51 +602,6 @@ Size: small. Needs: duo.
 - **Unclear (triage 2026-11-28):** not rerun since copies stopped being stepped toward the cell they left and late
   snapshots stopped taking a copy back (58583b68f, 7d64cb1d1, 2026-11-25; `copies_keep_place_through_door`). The
   flow's `reward` step against a session-idle game at the same spot settles it.
-
-## From the 2026-11-08 playtest
-
-The user hosting, the user's brother as guest (Windows), 21:09 to 21:44 local, Riverwood then Riften; a Steam relay at
-about 400 ms and 0.8% loss. Evidence: the guest's `/export` (`hdTkv.zip`, the user's Downloads) and the host's
-`SkyrimCoop-Chris_Cringle-2026-11-08-2144-d61.zip` (the host's prefix, `My Games/Skyrim Special Edition/SkyrimCoop/`),
-with both games' 21:26 `/bug` reports. Times are the logs' local times.
-
-### A guest's crash loading a wipe's save
-
-Seen once.
-
-Agent task: Name the stale form the guest's load reached in its 21:19 dump.
-
-Size: small. Needs: IDA, the dump; duo to prove it.
-
-- **The guest crashed in a wipe's load** (2026-11-08 21:19, the guest's export `SkyrimCoop-player-2026-11-08-2119-e04.zip`
-  in `hdTkv.zip`, with its dump). c0000005 1.3 s into loading `SkyrimCoopJoin.ess`, a lock order report just before.
-  The same save (3118302 bytes packed) loaded fine at 21:32, so the save is not the cause. The second wipe's
-  wrong character (the save it carried) is fixed: the load now gives the host its character back
-  (`docs/re/systems/save-game.md`, "The character a save belongs to"; GameTests "Two party wipes in a row both reload
-  the host's own character").
-  - Read in the dump and IDA: `Thread::LoadGame_HookTarget` → `BGSSaveLoadGame::InitAndFinishLoadedForms` →
-    `sub_140638B20` → `sub_140638CB0` → `sub_140638FE0` calls vfunc `+0x160` on a form whose memory has
-    `BSLightingShaderMaterial`'s vtable (a freed form pointer, the memory reused); commented at `0x140639011`.
-  - Start: which list `sub_140638B20` walks and which form left it freed (the log's last line before the load:
-    `Temporary Remote Deleted FF000DC3`, a copy deleted as the guest disconnects).
-
-- 2026-11-22 (`agent/copy-teardown`): likely a victim of "a worn list freed twice" (fixed, inventory-changes.md): it
-  followed a disconnect, which shows the guest's held copies again, and a doubly owned block explains a freed form
-  pointer whose memory holds another class. Rerun a wipe with heap history (`expect_no_double_free`) before closing.
-
-### A guest crash at the main menu
-
-Seen once.
-
-Agent task: Name the crash in the guest's 20:47 dump.
-
-Size: small. Needs: no duo (the dump).
-
-- **The guest's game crashed at the main menu** (2026-11-08, 20:47:58, no session). c0000005 at `SkyrimSE.exe+0x1012512`
-  (from `+0x6e4d16`, `+0x60f283`), our `MenuTopicManager` menu hook having run 5 s before. The dump is in the guest's
-  export (`SkyrimCoop-player-2026-11-08-2054-b0e`). That bundle's `plugins.txt` lists the brother's Vortex profile
-  (1,642 lines), while the session ran three plugins: which list that run had is unknown.
-  - Start: the dump's stack in IDA.
 
 ## Found by the full runs of 2026-11-11 and 2026-11-12
 
