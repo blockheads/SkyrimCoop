@@ -281,7 +281,10 @@ class WindowsRuntime(Runtime):
         # Read at the game's start: the games launch one after the other, each at its own place (Skyrim pulls a place
         # off every monitor back onto one, so place_window moves a game that is not shown).
         width, height = WINDOW_SIZE
-        set_ini(prefs_ini, {"Display": {"bFull Screen": "0", "bBorderless": "0",
+        # bFreebiesSeen: the main menu's Anniversary Edition box (52156) while unseen; `coc` takes it, empty and
+        # unanswerable, into the world (docs/re/systems/message-boxes.md).
+        set_ini(prefs_ini, {"General": {"bFreebiesSeen": "1"},
+                            "Display": {"bFull Screen": "0", "bBorderless": "0",
                                         "iSize W": str(width), "iSize H": str(height),
                                         "iLocation X": str(width if _game.name else 0), "iLocation Y": "0"},
                             "AudioMenu": {"fAudioMasterVolume": "0.0000"},

@@ -1957,7 +1957,7 @@ class PlaythroughFlows(unittest.TestCase):
         self.assertIn("- talk: FAIL", text)
         self.assertIn("- leave: NOT RUN", text)
         self.assertIn("flows test-flow --from talk", text)
-        self.assertIn("/results/at-failure.json", text)
+        self.assertIn(str(Path("/results/at-failure.json")), text)
 
     def test_a_game_gone_while_comparing_copies_fails_that_step(self):
         from coop_harness.flows.flow import Step, run_flow
@@ -3156,19 +3156,22 @@ class LocalPaths(unittest.TestCase):
     def value(self, home, name, **env):
         environment = {key: value for key, value in os.environ.items()
                        if key not in ("SKYRIM_STEAM_LIBRARY", "SKYRIM_STEAM_GAME_DIR", "IDA_DIR", "COOP_DUO_USER")}
-        result = subprocess.run([sys.executable, str(self.SCRIPT), name], env={**environment, "HOME": home, **env},
+        # USERPROFILE: Windows' home for Path.home()
+        result = subprocess.run([sys.executable, str(self.SCRIPT), name],
+                                env={**environment, "HOME": home, "USERPROFILE": home, **env},
                                 capture_output=True, text=True)
         return result.stdout.strip() if result.returncode == 0 else None
 
     def test_precedence(self):
         with tempfile.TemporaryDirectory() as home:
-            self.assertEqual(self.value(home, "SKYRIM_STEAM_GAME_DIR"),
-                             f"{home}/.local/share/Steam/steamapps/common/Skyrim Special Edition")
+            default = (r"C:\Program Files (x86)\Steam\steamapps\common" if WINDOWS
+                       else f"{home}/.local/share/Steam/steamapps/common")
+            self.assertEqual(self.value(home, "SKYRIM_STEAM_GAME_DIR"), str(Path(default) / "Skyrim Special Edition"))
             self.assertIsNone(self.value(home, "IDA_DIR"))
             config = Path(home) / ".config/skyrimcoop/paths.env"
             config.parent.mkdir(parents=True)
             config.write_text("# a comment\nSKYRIM_STEAM_LIBRARY=/lib\nIDA_DIR=\"/ida\"\nCOOP_DUO_USER=coop2\n")
-            self.assertEqual(self.value(home, "SKYRIM_STEAM_GAME_DIR"), "/lib/Skyrim Special Edition")
+            self.assertEqual(self.value(home, "SKYRIM_STEAM_GAME_DIR"), str(Path("/lib") / "Skyrim Special Edition"))
             self.assertEqual(self.value(home, "IDA_DIR"), "/ida")
             self.assertEqual(self.value(home, "IDA_DIR", IDA_DIR="/env"), "/env")
             self.assertEqual(self.value(home, "COOP_DUO_USER"), "coop2")

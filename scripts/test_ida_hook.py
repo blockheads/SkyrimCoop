@@ -33,7 +33,7 @@ class FakeCheckout(ida_hook.Checkout):
 class HookTest(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory()
-        self.root = Path(self.folder.name)
+        self.root = Path(self.folder.name).resolve()  # Windows: the long name, as resolve() gives the hook
         (self.root / "build").mkdir()
         self.database = self.root / "shared.i64"
         self.checkout = FakeCheckout(self.root, self.database, {"good": str(self.database), "bad": "/other/x.i64"})

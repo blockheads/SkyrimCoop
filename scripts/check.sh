@@ -9,6 +9,19 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
+# Linux builds the native tests with clang 18 (scripts/xmake-linux.sh); Windows (Git Bash) with the plugin's clang-cl
+# in its own config (COOP_MSVC_TESTS=1 scripts/xmake-msvc.sh). There `python3` is the Microsoft Store's stub.
+case "$(uname -s)" in
+    MINGW*|MSYS*)
+        native() { COOP_MSVC_TESTS=1 scripts/xmake-msvc.sh "$@"; }
+        NATIVE_CONFIG="build/msvc-tests-config" BIN="build/windows/x64/debug" EXE=".exe" ;;
+    *)
+        native() { scripts/xmake-linux.sh "$@"; }
+        NATIVE_CONFIG="build/linux-config" BIN="build/linux/x86_64/debug" EXE="" ;;
+esac
+PY=python3
+python3 -c "" 2> /dev/null || PY=python
+
 DLL=1
 for argument in "$@"; do
     case "$argument" in
@@ -26,7 +39,7 @@ docs_only() {
 }
 if [[ "${CHECK_FORCE:-}" != 1 ]] && docs_only; then
     echo "check: only docs (.md, RE journals) changed since origin/dev; skipped (CHECK_FORCE=1 runs it all)"
-    python3 scripts/check_re.py  # the RE notes' check is quick and docs are what it checks
+    "$PY" scripts/check_re.py  # the RE notes' check is quick and docs are what it checks
     exit $?
 fi
 
@@ -59,7 +72,7 @@ step() {
 # if a shard fails or a case did not run.
 SHARDS=8
 game_tests() {
-    local binary="build/linux/x86_64/debug/GameTests" dir="$LOGS/GameTests" pids=() failed=0 shard
+    local binary="$BIN/GameTests$EXE" dir="$LOGS/GameTests" pids=() failed=0 shard
     rm -rf "$dir" && mkdir -p "$dir"
     # Catch2 reads a comma in a name as "or": escaped, as are brackets and backslashes.
     "$binary" --list-test-names-only | grep . | sed 's/[],[\\]/\\&/g' \
@@ -72,7 +85,7 @@ game_tests() {
     for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
     local listed ran
     listed=$(cat "$dir"/*.cases | wc -l)
-    ran=$(cat "$dir"/*.log | grep -oE "in [0-9]+ test cases|test cases: +[0-9]+" | grep -oE "[0-9]+" | paste -sd+ | bc)
+    ran=$(cat "$dir"/*.log | grep -oE "in [0-9]+ test cases|test cases: +[0-9]+" | grep -oE "[0-9]+" | awk '{ s += $1 } END { print s + 0 }')
     if (( failed )); then
         cat "$dir"/*.log
         return 1
@@ -81,7 +94,7 @@ game_tests() {
         echo "ran ${ran:-0} of $listed cases"
         return 1
     fi
-    cat "$dir"/*.log | grep -oE "[0-9]+ assertions" | grep -oE "[0-9]+" | paste -sd+ | bc \
+    cat "$dir"/*.log | grep -oE "[0-9]+ assertions" | grep -oE "[0-9]+" | awk '{ s += $1 } END { print s + 0 }' \
         | xargs -I{} echo "All tests passed ({} assertions in $ran test cases, $SHARDS shards)"
 }
 
@@ -101,7 +114,7 @@ finish() {
 
 echo "check: tiers 1-2"
 MSVC_CONFIG="build/msvc-config"
-configured build/linux-config || step "configure Linux" scripts/xmake-linux.sh f
+configured "$NATIVE_CONFIG" || step "configure tests" native f
 if (( DLL )) && ! configured "$MSVC_CONFIG"; then
     step "configure Windows" scripts/xmake-msvc.sh f -m dev -y
 fi
@@ -109,31 +122,31 @@ fi
 (( ${#FAILED[@]} )) && finish
 
 for target in UnitTests HostAuthorityTests TPTests GameTests; do
-    step "build $target" scripts/xmake-linux.sh build -j8 "$target"
+    step "build $target" native build -j8 "$target"
     [[ " ${FAILED[*]-} " == *" build $target "* ]] && continue
     if [[ $target == GameTests ]]; then
         step "run $target" game_tests
     else
-        step "run $target" "build/linux/x86_64/debug/$target"
+        step "run $target" "$BIN/$target$EXE"
     fi
 done
-step "check harness lifecycle" python3 -m unittest discover -s scripts -p test_coop_harness.py
-step "check Skyrim runtimes" python3 -m unittest discover -s scripts -p test_skyrim_runtime.py
-step "check harness comparisons" python3 -m unittest discover -s scripts -p test_world_diff.py
-step "check late-save baseline" python3 -m unittest discover -s scripts -p test_late_baseline.py
-step "check ragdoll comparisons" python3 -m unittest discover -s scripts -p test_ragdoll_trace.py
-step "check collision metrics" python3 -m unittest discover -s scripts -p test_collision_metrics.py
-step "check gate configure" python3 -m unittest discover -s scripts -p test_check.py
-step "check repro MCP" python3 -m unittest discover -s scripts -p test_coop_mcp.py
-step "check scenario origins" python3 scripts/check_scenarios.py
-step "check layout" python3 scripts/check_layout.py --strict
+step "check harness lifecycle" "$PY" -m unittest discover -s scripts -p test_coop_harness.py
+step "check Skyrim runtimes" "$PY" -m unittest discover -s scripts -p test_skyrim_runtime.py
+step "check harness comparisons" "$PY" -m unittest discover -s scripts -p test_world_diff.py
+step "check late-save baseline" "$PY" -m unittest discover -s scripts -p test_late_baseline.py
+step "check ragdoll comparisons" "$PY" -m unittest discover -s scripts -p test_ragdoll_trace.py
+step "check collision metrics" "$PY" -m unittest discover -s scripts -p test_collision_metrics.py
+step "check gate configure" "$PY" -m unittest discover -s scripts -p test_check.py
+step "check repro MCP" "$PY" -m unittest discover -s scripts -p test_coop_mcp.py
+step "check scenario origins" "$PY" scripts/check_scenarios.py
+step "check layout" "$PY" scripts/check_layout.py --strict
 if command -v ruff > /dev/null; then step "check Python" ruff check scripts; else echo "  check Python: ruff not installed, skipped"; fi
-step "check stack walks" python3 -m unittest discover -s scripts -p test_stack_walk.py
-step "check IDA hooks" python3 -m unittest discover -s scripts -p 'test_ida_hook.py'
-step "check RE notes" bash -c "python3 -m unittest discover -s scripts -p test_check_re.py && python3 scripts/check_re.py"
-step "build UiWorkbench" scripts/xmake-linux.sh build -j8 UiWorkbench
+step "check stack walks" "$PY" -m unittest discover -s scripts -p test_stack_walk.py
+step "check IDA hooks" "$PY" -m unittest discover -s scripts -p 'test_ida_hook.py'
+step "check RE notes" bash -c "$PY -m unittest discover -s scripts -p test_check_re.py && $PY scripts/check_re.py"
+step "build UiWorkbench" native build -j8 UiWorkbench
 if [[ " ${FAILED[*]-} " != *" build UiWorkbench "* ]]; then
-    step "check UI fixtures" build/linux/x86_64/debug/UiWorkbench --check
+    step "check UI fixtures" "$BIN/UiWorkbench$EXE" --check
 fi
 if (( DLL )); then
     step "build plugin" scripts/xmake-msvc.sh build -j8 SkyrimCoopPlugin

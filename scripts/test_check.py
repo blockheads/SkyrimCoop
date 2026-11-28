@@ -3,17 +3,25 @@ import os
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parent
-# Records its call; `f` exits with $STUB_F, a build fails so no test binary is needed.
+# Records its call (`tests ` first for the Windows tests' build); `f` exits with $STUB_F, a build fails so no test
+# binary is needed.
 STUB = """#!/usr/bin/env bash
-echo "$(basename "$0") $*" >> "$(dirname "$0")/calls"
+echo "${COOP_MSVC_TESTS:+tests }$(basename "$0") $*" >> "$(dirname "$0")/calls"
 [[ $1 == f ]] && exit "${STUB_F:-0}"
 exit 1
 """
+# The native tests' build: scripts/xmake-linux.sh on Linux, the plugin's clang-cl in its own config on Windows.
+WINDOWS = sys.platform == "win32"
+NATIVE = "tests xmake-msvc.sh" if WINDOWS else "xmake-linux.sh"
+NATIVE_CONFIG = "msvc-tests-config" if WINDOWS else "linux-config"
+# The PATH's bash (Git's on Windows): a bare "bash" there is System32's WSL launcher.
+BASH = shutil.which("bash") or "bash"
 
 
 class Configure(unittest.TestCase):
@@ -25,7 +33,7 @@ class Configure(unittest.TestCase):
         shutil.copy(SCRIPTS / 'check.sh', self.root / 'scripts')
         for name in ('xmake-linux.sh', 'xmake-msvc.sh'):
             stub = self.root / 'scripts' / name
-            stub.write_text(STUB)
+            stub.write_bytes(STUB.encode())  # LF: bash reads a \r as part of the command
             stub.chmod(stub.stat().st_mode | stat.S_IEXEC)
 
     def configure(self, config):
@@ -38,39 +46,39 @@ class Configure(unittest.TestCase):
         calls.unlink(missing_ok=True)
         environment = dict(os.environ)
         environment['STUB_F'] = str(stub_f)
-        self.output = subprocess.run([self.root / 'scripts' / 'check.sh', *arguments], env=environment,
+        self.output = subprocess.run([BASH, self.root / 'scripts' / 'check.sh', *arguments], env=environment,
                                      capture_output=True, text=True).stdout
         return calls.read_text().splitlines()
 
     def test_unconfigured_configures_both_before_building(self):
         calls = self.run_check()
-        self.assertEqual(calls[:2], ['xmake-linux.sh f', 'xmake-msvc.sh f -m dev -y'])
-        self.assertTrue(calls[2].startswith('xmake-linux.sh build'))
+        self.assertEqual(calls[:2], [f'{NATIVE} f', 'xmake-msvc.sh f -m dev -y'])
+        self.assertTrue(calls[2].startswith(f'{NATIVE} build'))
         self.assertEqual(sum(' f' in call for call in calls), 2)
 
     def test_half_made_folder_is_not_configured(self):
-        (self.root / 'build' / 'linux-config' / 'clang').mkdir(parents=True)
+        (self.root / 'build' / NATIVE_CONFIG / 'clang').mkdir(parents=True)
         self.configure('msvc-config')
-        self.assertEqual(self.run_check()[0], 'xmake-linux.sh f')
+        self.assertEqual(self.run_check()[0], f'{NATIVE} f')
 
     def test_configured_skips_configure(self):
-        self.configure('linux-config')
+        self.configure(NATIVE_CONFIG)
         self.configure('msvc-config')
         self.assertFalse(any(' f' in call for call in self.run_check()))
 
     def test_no_dll_leaves_windows_alone(self):
-        self.assertFalse(any('msvc' in call for call in self.run_check('--no-dll')))
+        self.assertFalse(any(call.startswith('xmake-msvc.sh') for call in self.run_check('--no-dll')))
 
     def test_failed_configure_is_reported_and_builds_nothing(self):
         calls = self.run_check(stub_f=1)
         self.assertFalse(any('build' in call for call in calls))
         self.assertIn('FAIL', self.output)
-        self.assertIn('check: FAILED (configure Linux', self.output)
+        self.assertIn('check: FAILED (configure tests', self.output)
 
     def test_step_name_prints_before_its_result(self):
         self.run_check()
-        self.assertLess(self.output.index('configure Linux          ...'),
-                        self.output.index('configure Linux          ok'))
+        self.assertLess(self.output.index('configure tests          ...'),
+                        self.output.index('configure tests          ok'))
 
 
 if __name__ == '__main__':
