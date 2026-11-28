@@ -7,3 +7,13 @@ time	op	id	rva	item
 2026-11-28T14:53:58Z	comment		0x5cf792	{"addr": "0x1405cf792", "comment": "MagicCaster target pick: a2 is any reference in range, actor or not."}
 2026-11-28T14:53:58Z	local	47297	0x867ca0	{"func_addr": "0x140867ca0", "old": "a2", "new": "pTargetRef"}
 2026-11-28T14:53:58Z	local	47297	0x867ca0	{"func_addr": "0x140867ca0", "old": "v15", "new": "pTargetActor"}
+2026-11-28T20:42:11Z	read	39519	0x6ffc40	{"name": "sub_1406FFC40"}
+2026-11-28T20:42:25Z	name	39519	0x6ffc40	{"addr": "0x1406ffc40", "name": "UseWeapon_FaceTargetInCone"}
+2026-11-28T20:42:25Z	name	29383	0x491990	{"addr": "0x140491990", "name": "BGSProcedureUseWeapon_Execute"}
+2026-11-28T20:42:25Z	local	39519	0x6ffc40	{"func_addr": "0x1406ffc40", "old": "a2", "new": "pActor"}
+2026-11-28T20:42:25Z	local	39519	0x6ffc40	{"func_addr": "0x1406ffc40", "old": "a3", "new": "pTargetRef"}
+2026-11-28T20:42:27Z	comment	39519	0x6ffc40	{"addr": "0x1406ffc40", "comment": "39519, read 1.7.104 (attack-cone-crash): (exec state, actor, target ref, ...). Turns the actor toward the target ref (sub_37834), then for a melee weapon returns IsInAttackCone(actor, targetRef) 47297; a ranged one goes to 47298. The target is the UseWeapon package's target, any reference: an activator (6B84F, Harrald 19DEB) crashed the host here (crash log 2026-11-28-05-25-43, return 39519+0x22C)."}
+2026-11-28T20:42:27Z	comment		0x6ffe67	{"addr": "0x1406ffe67", "comment": "IsInAttackCone 47297 with the procedure's target ref, not checked for an actor."}
+2026-11-28T20:42:27Z	comment	29383	0x491990	{"addr": "0x140491990", "comment": "29383: named from the crash log's stack (BGSProcedureUseWeapon / ExecState objects above it); inferred, not read in full. 29383+0xD92 calls 39519 (the cone path seen in the crash); 0x1404932b8 calls 47297 directly."}
+2026-11-28T20:42:27Z	comment	34458	0x5cf6d0	{"addr": "0x1405cf6d0", "comment": "34458: a MagicCaster target pick (vfunc of MagicCaster 34406); passes any reference in range to 47297. Not on the crash path."}
+2026-11-28T20:42:27Z	comment		0x867eb5	{"addr": "0x140867eb5", "comment": "The target (a2) is any TESObjectREFR: read as an Actor only at formType 62 (Character), for the dead-actor cone."}

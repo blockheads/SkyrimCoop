@@ -9,9 +9,7 @@
 
 namespace
 {
-// Actor::IsInAttackCone (47297): is aTarget within the attack's hit cone. PickSwingTarget (47272) and the sweep
-// perk's loop (38603) take only actors it passes; 47272 skips the attacker's own mount itself. aTarget is any reference
-// (a UseWeapon package's activator): the engine reads it as an actor only at form type 62.
+// Actor::IsInAttackCone (47297): is aTarget, any reference (not only an actor), within the attack's hit cone.
 using TInAttackCone = bool(Actor* apAttacker, TESObjectREFR* apTarget, const float* apFrom, const float* apTo, void* apAttackData,
                            float aConeMult, float* apAngle, bool aIgnoreAngleOffset);
 TInAttackCone* RealInAttackCone = nullptr;
