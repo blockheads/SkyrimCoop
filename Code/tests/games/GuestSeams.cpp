@@ -38,9 +38,8 @@
 #include <core/SessionIds.h>
 #include <scripts/PartyRules.h>
 
-FakeGuestEngine::FakeGuestEngine(IBodyBridge& aBodies) noexcept
-    : m_bodyBridge(aBodies)
-    , m_moving(m_reads, false)
+FakeGuestEngine::FakeGuestEngine(IBodyBridge&) noexcept
+    : m_moving(m_reads, false)
 {
 }
 

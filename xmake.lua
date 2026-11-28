@@ -97,7 +97,8 @@ if is_plat("windows") then
     add_requireconfs("*", {configs = {runtimes = "MT"}})
 end
 
--- The native tests.
+-- The native tests: on Linux, or on a Windows machine beside the plugin (rmlui and zydis are the plugin's there).
+-- The plugin cross-compiled from Linux needs none of them.
 if is_plat("linux") then
     add_requires("catch2 2.13.9")
     add_requires("rmlui 6.2", {configs = {freetype = true}})
@@ -105,6 +106,8 @@ if is_plat("linux") then
     add_requires("stb 2024.06.01")
     -- UnitTests: NativeReach's reading of code (CodeReach)
     add_requires("zydis v4.1.0")
+elseif is_plat("windows") and is_host("windows") then
+    add_requires("catch2 2.13.9", "glfw 3.4", "stb 2024.06.01")
 end
 
 -- spdlog formats with std::format, not its bundled fmt.

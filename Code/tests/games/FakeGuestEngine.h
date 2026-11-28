@@ -50,7 +50,6 @@ public:
     void PickUp(const NotifyPickUp& acGrant) noexcept override;
 
 private:
-    IBodyBridge& m_bodyBridge;
     BodyReads m_reads;
     PhysicsBodies m_moving;
     std::unordered_map<uint32_t, uint32_t> m_created;  // the host's created id -> this game's twin

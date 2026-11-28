@@ -7,5 +7,5 @@ target("coop_peer")
     add_files("coop_peer.cpp")
     add_deps("SkyrimEncoding", "Network", "CommonLib")
     add_packages("glm", "spdlog", "rpmalloc", "enet6", "snappy", "libuv")
-    add_syslinks("pthread")
+    if is_plat("linux") then add_syslinks("pthread") end
 target_end()
