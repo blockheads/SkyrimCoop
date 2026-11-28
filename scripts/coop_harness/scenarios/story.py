@@ -393,6 +393,33 @@ def scenario_quest_fill_loads_on_guest(ctx):
     finally:
         ctx.console_on("", "stopquest CR03")
 
+def scenario_stale_alias_reference_loads(ctx):
+    """A reference stored with a quest alias its quest no longer holds is read from its plugin again: the engine's
+    check clears the stale alias as the reference finishes loading, and the game goes on (form-state.md, "A stale
+    alias on a loaded reference": the array it walks was freed under it)."""
+    ctx.console_on("", "stopquest CR03")
+    ctx.client_quest_matches(CR03_QUEST, "CR03 is stopped")
+    try:
+        ctx.console_on("", "startquest CR03")
+        ctx.client_quest_matches(CR03_QUEST, "CR03 runs with the host's roles")
+        ref = next((r for r in EMBERSHARD_REFS if not ctx.in_memory("", r) and not ctx.in_memory("client", r)), None)
+        if ref is None:
+            raise ctx.failure("[host] every Embershard Mine reference is in memory already: restart the games")
+        fill = {"cmd": "quest_force_alias", "quest": CR03_QUEST, "alias": CR03_SPAWN_ALIAS, "ref": ref, "parent": EMBERSHARD_MINE}
+        _game = ctx.game('')
+        if not (_game.rpc(fill) or {}).get("ok"):
+            raise ctx.failure(f"[host] cannot fill CR03's alias {CR03_SPAWN_ALIAS} with {ref:X}")
+        # The quest lets it go with the alias still on it: stored with its changes, then collected.
+        if not (_game.rpc({"cmd": "demote_reference", "ref": ref, "owner": CR03_QUEST}) or {}).get("ok"):
+            raise ctx.failure(f"[host] {ref:X} is still held after CR03 let it go")
+        ctx.wait_for(f"[host] {ref:X} is collected", lambda: not ctx.in_memory("", ref), 10, _game=_game)
+        if not (_game.rpc(fill) or {}).get("ok"):
+            raise ctx.failure(f"[host] cannot read {ref:X} back from its plugin")
+        ctx.wait_for(f"[host] {ref:X} loaded again and in the role",
+                 lambda: ctx.quest_snapshot("", CR03_QUEST)["aliases"].get(CR03_SPAWN_ALIAS, (0,))[0] == ref, 10, _game=_game)
+    finally:
+        ctx.console_on("", "stopquest CR03")
+
 def scenario_late_join_gets_quests(ctx):
     """A client that joins after the host's game moved a quest on starts with the host's quest, taken as a
     load takes it: no fragment runs on the client."""

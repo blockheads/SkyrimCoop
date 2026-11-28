@@ -1195,10 +1195,6 @@ Each failed once and passed in a rerun, or ran once. Agent task: when one shows 
 
 Size: small. Needs: the duo.
 
-- `guest-arrival-leaves-host-in-place`: the guest crashed loading, a read of freed memory in
-  `ExtraAliasInstanceArray` (12728+0x48) from `TESObjectREFR::FinishLoadGame` (19531) under
-  `BGSDynamicPersistenceManager::PromoteList` (15328) called by our code; Aela and the Animal Pelt Collection quest on
-  the stack. `crash-2026-11-28-03-51-50.log` (client prefix).
 - `load-lists-only-playthrough` (passed in the full run): the host crashed in `BGSSaveLoadManager::Save_Impl` (35727),
   passed through by `HookSaveImpl` (`SaveGameHooks.cpp:35`) for a queued engine save request, ucrtbase reading a freed
   string (the save's name?). `crash-2026-11-28-05-55-26.log` (host prefix).

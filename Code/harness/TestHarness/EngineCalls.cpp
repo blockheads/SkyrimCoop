@@ -1,5 +1,6 @@
 #include <ExtraData/ExtraObjectHealth.h>
 #include "TestHarness/EngineCalls.h"
+#include <DynamicPersistence.h>
 #include <BSGraphics/BSGraphicsRenderer.h>
 #include <SaveLoadManager.h>
 #include <Forms/MagicItem.h>
@@ -1712,6 +1713,16 @@ bool ForceQuestAlias(uint32_t aQuestId, uint32_t aAliasId, uint32_t aRefId, uint
         return false;
     pQuest->ForceRefIntoAlias(aAliasId, pRef);
     return true;
+}
+
+bool DemoteReference(uint32_t aRefId, uint32_t aOwnerId) noexcept
+{
+    using TDemote = bool(BGSDynamicPersistenceManager*, TESObjectREFR*, TESForm*, bool);
+    POINTER_SKYRIMSE(TDemote, s_demote, 15331);
+    auto* pRef = Cast<TESObjectREFR>(TESForm::GetById(aRefId));
+    TESForm* pOwner = TESForm::GetById(aOwnerId);
+    BGSDynamicPersistenceManager* pManager = BGSDynamicPersistenceManager::Get();
+    return pRef && pOwner && pManager && s_demote(pManager, pRef, pOwner, true);
 }
 
 std::optional<SavedForm> SaveFormState(uint32_t aFormId, bool aBaseForm, std::optional<uint32_t> aChangeFlags) noexcept

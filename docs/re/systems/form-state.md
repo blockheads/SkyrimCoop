@@ -142,6 +142,27 @@ What the change funnel (`AddChangeFlags`) does and does not see of a reference, 
   `QueuedPromoteReferencesTask` (15319) → 15328 → 15360 (seek the cell or worldspace grid cell's records, load the
   one) → `PromoteReference` 15330 for the quest. A guest calls 15328 directly with the host's reference and parent.
 
+### A stale alias on a loaded reference (2026-11-28)
+
+A reference read back with its stored changes (a save's load, or 15328's pass `InitAndFinishLoadedForms` 35567 at
+run time) is finished by `TESObjectREFR::FinishLoadGame` 19531 → `ExtraDataList::FinishLoadGame` 12097 →
+`ExtraAliasInstanceArray::FinishLoadGame` 12728. That walks the stored aliases under the array's lock and, for each
+whose quest's fill (25066) is not this reference, calls `ClearRefAlias` 24012 → 19653 → `ExtraDataList::
+RemoveAliasInstance` 12047, then steps back one. 12047 removes the entry (12719) and, when the array is empty and no
+save is loading (`BGSSaveLoadGame +0x340` bit 1), frees the array (`RemoveByType` 136). In a save's load the empty
+array stays, so the walk is safe. At run time the walk goes on reading the freed array's count (+0x20) and data
+(+0x10), then unlocks +0x28 in freed memory: an engine use after free. Without the quarantine's poison the count
+usually still reads 0 and the walk ends.
+
+How a guest meets it: `quest-fill-loads-on-guest` forces `10A7C2` (Embershard Mine) into CR03's alias 5 on the
+host, the guest reads it from the plugin, CR03 stops. Later a fill read from the plugin on the guest (15328) runs the
+pass over a reference whose stored changes still name an alias its quest no longer holds, the only one (crash
+2026-11-28-03-51-50: `10A7C2`, CR03 Animal Pelt Collection, as the guest joined).
+
+The plugin's hooks (`ReferenceHooks/AliasInstances.cpp`): while 12728 walks, 12047 removes the entry but keeps the
+emptied array (as in a save's load); after the walk, an array left empty is removed, under the list's lock, unless a
+save is loading.
+
 ## Updating a copy's appearance (2026-10-27)
 
 A look change uses `FormState::Load` on the copy's existing temporary TESNPC base. Weight is separate, as at spawn;
