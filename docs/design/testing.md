@@ -246,15 +246,16 @@ named or when a second-account configuration is present; they are not part of an
 
 The duo runs natively on Windows (`scripts/coop_harness/windows.py`); first set up 2026-11-28 on Windows 10.
 You can build the plugin, run `scripts/check.sh` (since 2026-11-28: the native tests build with clang-cl in
-`build/msvc-tests-config`, without Tracy, into `build/windows/x64/debug`), and run the duo, scenarios and `profile`.
+`build/windows-tests-config`, without Tracy, into `build/windows/x64/debug`), and run the duo, scenarios and `profile`.
 
 **What you need**
 
 - Git for Windows: run everything in Git Bash.
 - xmake 2.8.5 or later, and Visual Studio 2022 Build Tools ("Desktop development with C++": the Windows SDK and CRT).
 - Python 3.12 with the scripts' packages (`pyproject.toml`): `python -m pip install "mcp<2" lz4 Pillow psutil ruff`.
-  Type `python`, not `python3`: on Windows `python3` opens the Microsoft Store. That also stops the `skyrim-coop` MCP
-  server (`.mcp.json` runs `python3`; Claude Code says `CONNECTION_CLOSED`): override it for your checkout with
+  Type `python`, not `python3`: on Windows `python3` opens the Microsoft Store. The checked-in Claude hooks and
+  `check.sh` pick the right one through `scripts/py`. The `skyrim-coop` MCP server does not (`.mcp.json` runs
+  `python3`; Claude Code says `CONNECTION_CLOSED`): override it for your checkout with
   `claude mcp add --scope local skyrim-coop -- python scripts/coop_mcp.py`.
 - 7-Zip in `C:\Program Files\7-Zip` (the harness unpacks CrashLoggerSSE with it; Windows' own `tar` can't).
 - Steam, running, with Skyrim Special Edition 1.7.104.
@@ -289,22 +290,26 @@ python scripts/coop_test.py profile --load wolves=15
 python scripts/coop_test.py stop
 ```
 
-The games show side by side on your desktop (960x540 each, host on the left) so you can watch them, and ignore your
-keyboard and mouse: test builds drop DirectInput's device input when `SKYRIMCOOP_IGNORE_DEVICES=1`, which the
-harness sets for every game but the one `play` hands you (`SKYRIMCOOP_IGNORE_DEVICES=0` before a command gives
-them your input).
+The games show side by side on your desktop (960x540 each, host on the left) so you can watch them. They ignore
+your keyboard and mouse: the harness sets `SKYRIMCOOP_IGNORE_DEVICES=1` for each game, and the harness's
+`DeafDevices` (`docs/re/systems/input.md`, Deaf to the desktop) then empties DirectInput's reads. To give both games
+your input, put `SKYRIMCOOP_IGNORE_DEVICES=0` before the `duo` command. `play` is Linux only.
 
 **Unlike Linux**
 
-- Both games run as you, on your Steam account. There is no duo queue (`duo_lock` needs `flock`), so run one duo
-  at a time.
+- Both games run as you, on your Steam account. There is no duo queue (`duo_lock` needs `flock`): one duo per
+  machine. The process that claims it owns it (`build/coop-test/windows-hold.json`): an MCP session's `duo_start`,
+  until its `duo_stop` or its exit. Other sessions and `coop_test.py` commands are refused meanwhile. Only
+  `coop_test.py stop` by hand still stops it.
 - They share your `Documents/My Games/Skyrim Special Edition` (INIs, saves, SKSE and crash logs) and
-  `Plugins.txt`, since Skyrim reads those from your user folders: there is no prefix per game. The harness rewrites
-  your `Skyrim.ini` and `SkyrimPrefs.ini` each launch (window, mouse, volume). Until 2026-11-28 a line-ending bug
-  doubled their blank lines each time; if a duo takes minutes to boot, check those files' sizes.
+  `Plugins.txt`, since Skyrim reads those from your user folders: there is no prefix per game. The harness changes
+  your `Skyrim.ini` and `SkyrimPrefs.ini` for the run (window, mouse, volume, the Anniversary box seen). It keeps
+  your own copies first (`build/coop-test/user-inis`) and puts them back once no test game runs. Until 2026-11-28
+  a line-ending bug doubled those files' blank lines at each launch, to hundreds of MB, and the boot took minutes.
+  The next launch shrinks each run of blank lines back to one.
 - A crash log belongs to the game that is gone when it settles (`build/coop-test/crash-owners.json`).
 - Each game is the process recorded at launch (`prefix-<game>/game.json`).
-- The `xdotool` input actions, `watch`, `screenshot` and the two-account flows are Linux only.
+- `play`, the `xdotool` input actions, `watch`, `screenshot` and the two-account flows are Linux only.
 
 ## Repro with the MCP (2026-11-02)
 

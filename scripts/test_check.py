@@ -19,7 +19,7 @@ exit 1
 # The native tests' build: scripts/xmake-linux.sh on Linux, the plugin's clang-cl in its own config on Windows.
 WINDOWS = sys.platform == "win32"
 NATIVE = "tests xmake-msvc.sh" if WINDOWS else "xmake-linux.sh"
-NATIVE_CONFIG = "msvc-tests-config" if WINDOWS else "linux-config"
+NATIVE_CONFIG = "windows-tests-config" if WINDOWS else "linux-config"
 # The PATH's bash (Git's on Windows): a bare "bash" there is System32's WSL launcher.
 BASH = shutil.which("bash") or "bash"
 
@@ -30,7 +30,8 @@ class Configure(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         (self.root / 'scripts').mkdir()
-        shutil.copy(SCRIPTS / 'check.sh', self.root / 'scripts')
+        for name in ('check.sh', 'py'):
+            shutil.copy(SCRIPTS / name, self.root / 'scripts')
         for name in ('xmake-linux.sh', 'xmake-msvc.sh'):
             stub = self.root / 'scripts' / name
             stub.write_bytes(STUB.encode())  # LF: bash reads a \r as part of the command

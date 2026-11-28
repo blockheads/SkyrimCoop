@@ -97,8 +97,14 @@ if is_plat("windows") then
     add_requireconfs("*", {configs = {runtimes = "MT"}})
 end
 
--- The native tests: on Linux, or on a Windows machine beside the plugin (rmlui and zydis are the plugin's there).
--- The plugin cross-compiled from Linux needs none of them.
+-- The native tests on Windows, in their own config (COOP_MSVC_TESTS=1 scripts/xmake-msvc.sh): never in the plugin's.
+option("windows_tests")
+    set_default(false)
+    set_showmenu(true)
+    set_description("Build the native tests with clang-cl on Windows (their own config, no harness or Tracy)")
+option_end()
+
+-- The native tests: on Linux, or on Windows with windows_tests (rmlui and zydis are the plugin's there).
 if is_plat("linux") then
     add_requires("catch2 2.13.9")
     add_requires("rmlui 6.2", {configs = {freetype = true}})
@@ -106,7 +112,7 @@ if is_plat("linux") then
     add_requires("stb 2024.06.01")
     -- UnitTests: NativeReach's reading of code (CodeReach)
     add_requires("zydis v4.1.0")
-elseif is_plat("windows") and is_host("windows") then
+elseif has_config("windows_tests") then
     add_requires("catch2 2.13.9", "glfw 3.4", "stb 2024.06.01")
 end
 

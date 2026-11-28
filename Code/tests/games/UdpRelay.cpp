@@ -3,6 +3,7 @@
 #ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <mswsock.h>
 #else
 #include <arpa/inet.h>
 #include <fcntl.h>
@@ -36,6 +37,10 @@ intptr_t BindLoopback(uint16_t& aPort)
 #ifdef _WIN32
     u_long nonBlocking = 1;
     ::ioctlsocket(cSocket, FIONBIO, &nonBlocking);
+    // A datagram to a closed port would fail the next recvfrom (WSAECONNRESET) and end that pump early.
+    BOOL reportReset = FALSE;
+    DWORD bytes = 0;
+    ::WSAIoctl(cSocket, SIO_UDP_CONNRESET, &reportReset, sizeof(reportReset), nullptr, 0, &bytes, nullptr, nullptr);
 #else
     ::fcntl(cSocket, F_SETFL, ::fcntl(cSocket, F_GETFL) | O_NONBLOCK);
 #endif

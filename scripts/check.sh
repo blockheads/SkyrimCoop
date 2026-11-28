@@ -10,17 +10,16 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 # Linux builds the native tests with clang 18 (scripts/xmake-linux.sh); Windows (Git Bash) with the plugin's clang-cl
-# in its own config (COOP_MSVC_TESTS=1 scripts/xmake-msvc.sh). There `python3` is the Microsoft Store's stub.
+# in its own config (COOP_MSVC_TESTS=1 scripts/xmake-msvc.sh).
 case "$(uname -s)" in
     MINGW*|MSYS*)
         native() { COOP_MSVC_TESTS=1 scripts/xmake-msvc.sh "$@"; }
-        NATIVE_CONFIG="build/msvc-tests-config" BIN="build/windows/x64/debug" EXE=".exe" ;;
+        NATIVE_CONFIG="build/windows-tests-config" BIN="build/windows/x64/debug" EXE=".exe" ;;
     *)
         native() { scripts/xmake-linux.sh "$@"; }
         NATIVE_CONFIG="build/linux-config" BIN="build/linux/x86_64/debug" EXE="" ;;
 esac
-PY=python3
-python3 -c "" 2> /dev/null || PY=python
+PY=scripts/py  # python3, or python in Git Bash
 
 DLL=1
 for argument in "$@"; do

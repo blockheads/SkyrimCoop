@@ -30,6 +30,7 @@ from .common import (
     TEST_HOME,
     UNSYNCED_LINE,
     VANILLA_HARNESS,
+    WINDOWS,
 )
 from .duo_lock import TAKEOVER_ENV
 from . import game as game_module
@@ -789,6 +790,9 @@ class Commands:
         and faces it (coop_harness/follow.py; chat `!stay` stops it, `!follow` again, `!watch` turns it once; --no-follow
         starts it staying). Ctrl+C closes the view and stops the follow; the games keep running until `stop`. With
         --vanilla: one solo game without our plugin, in the same window and cell, and no view."""
+        if WINDOWS:  # xrandr, xdotool and the watch view are Linux's
+            raise TestFailure("play is Linux only. On Windows the games are on your desktop already: "
+                              "SKYRIMCOOP_IGNORE_DEVICES=0 coop_test.py duo gives them your keyboard and mouse")
         vanilla = args.vanilla
         if vanilla and args.control != "host":
             raise TestFailure("--vanilla is one solo game: there is no guest to control")
@@ -908,7 +912,7 @@ class Commands:
             sub.add_argument("--world-timeout", type=float, default=180)
             sub.add_argument("--visible", action="store_true",
                              help="show the game on the desktop (default: off-screen Xvfb display on Linux; Windows "
-                                  "always shows them, side by side)")
+                                  "always shows them, side by side, deaf to your input unless SKYRIMCOOP_IGNORE_DEVICES=0)")
             if name in ("launch", "repro"):
                 sub.add_argument("--vanilla", action="store_true",
                                  help="without our plugin (A/B baseline): the stand-in harness plugin "
@@ -1077,6 +1081,9 @@ class Commands:
                 (command == "affected" and not args.run):
             return
         from .duo_lock import DuoBusy
+        if WINDOWS:  # no queue there: refused while another process (an MCP session's duo) holds it
+            from .actions.repro import duo_home, windows_refuse_other
+            return windows_refuse_other(duo_home(), command)
         if not (lock := ctx.duo_lock()):
             return
         if threading.current_thread() is threading.main_thread():

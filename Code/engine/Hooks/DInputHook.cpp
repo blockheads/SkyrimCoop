@@ -7,8 +7,6 @@
 #include <Hooks/FunctionHook.h>
 #include <algorithm>
 #include <array>
-#include <cstdlib>
-#include <cstring>
 #include <iostream>
 #include <unordered_set>
 
@@ -68,28 +66,14 @@ namespace Hooks
 
     static std::unordered_set<StubIDirectInputDevice8A*> s_devices;
 
-#if COOP_TEST_HARNESS
-    // A test game ignores the desktop's keyboard and mouse (SKYRIMCOOP_IGNORE_DEVICES=1, set by the Windows harness):
-    // its windows share the user's desktop, and the harness's input goes through the engine's dispatch instead.
-    static bool s_ignoreDevices = false;
-#else
-    static constexpr bool s_ignoreDevices = false;
-#endif
-
     HRESULT WINAPI StubIDirectInputDevice8A::GetDeviceState(DWORD outDataLen, LPVOID outData)
     {
-        const auto result = IDirectInputDevice8_GetDeviceState(m_pDevice, outDataLen, outData);
-        if (s_ignoreDevices && SUCCEEDED(result) && outData)
-            std::memset(outData, 0, outDataLen); // nothing pressed, no movement
-        return result;
+        return IDirectInputDevice8_GetDeviceState(m_pDevice, outDataLen, outData);
     }
 
     HRESULT WINAPI StubIDirectInputDevice8A::GetDeviceData(DWORD dataSize, LPDIDEVICEOBJECTDATA outData, LPDWORD outDataLen, DWORD flags)
     {
-        const auto result = IDirectInputDevice8_GetDeviceData(m_pDevice, dataSize, outData, outDataLen, flags);
-        if (s_ignoreDevices && SUCCEEDED(result) && outData && outDataLen)
-            *outDataLen = 0; // the buffered events are read and dropped
-        return result;
+        return IDirectInputDevice8_GetDeviceData(m_pDevice, dataSize, outData, outDataLen, flags);
     }
 
     ULONG WINAPI StubIDirectInputDevice8A::Release()
@@ -160,10 +144,6 @@ namespace Hooks
 
     void DInputHook::Install() noexcept
     {
-#if COOP_TEST_HARNESS
-        const char* pIgnore = std::getenv("SKYRIMCOOP_IGNORE_DEVICES");
-        s_ignoreDevices = pIgnore && *pIgnore && *pIgnore != '0';
-#endif
         HOOK_IAT(DirectInput8Create, "dinput8.dll");
         // Store original prologue to restore later
         std::memcpy(s_realDirectInput8CreatePrologue.data(), GetOriginalFunctionPrologue(), kDirectInput8CreatePrologueSize);

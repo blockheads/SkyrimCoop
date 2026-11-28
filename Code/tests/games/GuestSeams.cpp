@@ -6,7 +6,6 @@
 #include <QuestStarts.h>
 
 #include "FakeGuestEngine.h"
-#include <physics/IBodyBridge.h>
 #include <core/ConnectedEvent.h>
 #include <core/DisconnectedEvent.h>
 #include <core/UpdateEvent.h>
@@ -38,7 +37,7 @@
 #include <core/SessionIds.h>
 #include <scripts/PartyRules.h>
 
-FakeGuestEngine::FakeGuestEngine(IBodyBridge&) noexcept
+FakeGuestEngine::FakeGuestEngine() noexcept
     : m_moving(m_reads, false)
 {
 }

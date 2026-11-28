@@ -50,8 +50,8 @@ Running the games needs more (SKSE, Address Library, Steam): see
 
 ### Where your game is
 
-If Skyrim is not in Steam's default folder, tell the scripts where your Steam library is, in
-`~/.config/skyrimcoop/paths.env`:
+If Skyrim is not in Steam's default folder, tell the scripts where your Steam library is, in an environment
+variable or in `~/.config/skyrimcoop/paths.env` ([docs/design/testing.md](docs/design/testing.md) lists the others):
 
 ```
 SKYRIM_STEAM_LIBRARY=D:\SteamLibrary\steamapps\common
@@ -64,6 +64,7 @@ SKYRIM_STEAM_LIBRARY=D:\SteamLibrary\steamapps\common
 - [docs/progress.md](docs/progress.md): where things stand
 - [docs/design/](docs/design/): how it works, starting with [the glossary](docs/design/glossary.md)
 - [docs/design/testing.md](docs/design/testing.md): the tests, and running two games side by side (the duo)
+
 ## License
 
 GPLv3, see [LICENSE](LICENSE) and [NOTICE](NOTICE).

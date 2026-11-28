@@ -113,6 +113,36 @@ chain)`, each sink's `ProcessEvent` is vfunc 1 with `(sink, chain, source)`; its
 The harness's injected keys (`SendKey`, `{"cmd": "key"}`) call the same function, so they go through the
 hook like a keyboard's: `chat-reaches-everyone` types with them.
 
+## Deaf to the desktop (Windows test games, 1.7.104, read in IDA 2026-11-28)
+
+The keyboard and mouse read DirectInput in one place each:
+
+- **Keyboard:** `BSWin32KeyboardDevice::Process` (68782) calls `BSDirectInputManager::GetDeviceData` (68678). That
+  calls Acquire (`IDirectInputDevice8` slot 7), then Poll (slot 25), then `GetDeviceData` (slot 10), taking up to
+  10 buffered events a poll.
+- **Mouse:** `BSWin32MouseDevice::Process` (68802) calls `BSDirectInputManager::GetDeviceState` (68677), which makes
+  the same Acquire and Poll calls, then `GetDeviceState` (slot 9) into a 20-byte `DIMOUSESTATE2`.
+- **A failed Acquire** (above 1): both managers zero the result themselves.
+
+A focused window still gets its device input through `PollInputDevices` (68617) above, so on Windows the visible test
+games would take the user's keyboard. `harness/TestHarness/DeafDevices.cpp` hooks dinput8's own slot 9 and 10 code
+when `SKYRIMCOOP_IGNORE_DEVICES=1`: the state comes back zeroed and the event count 0. The harness's `key`, `input`
+and `mouse` commands never pass there: they are sent through `SendEvent` (68655, above). Linux's xdotool actions
+(`key_on`, `mouse_on`) are real keys through Wine's DirectInput, so they do pass there.
+
+Measured on the Windows duo (2026-11-28, commit 8985f4fd1) with the first version, which filtered the same two
+reads in our device stubs (`DInputHook`):
+- A real keypress to the focused game was dropped, and was logged with the variable off.
+- `player-equipment-host` passed.
+
+Measured under Wine on the Linux duo (2026-11-28), with the harness hook and the variable set:
+- Both games logged `DeafDevices: this game ignores...`.
+- `player-equipment-host` and `death-spectate-host` (dispatch input) passed.
+- `input-keyboard-draw` and `input-mouse-cast` (xdotool keys) timed out on the key's effect, and passed again with
+  the variable unset.
+
+The harness hook has not yet run on Windows itself.
+
 ## The input trace (test builds)
 
 `harness/TestHarness/InputTrace.cpp` logs each key or button press and release as the game dispatched it, one line each

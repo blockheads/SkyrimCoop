@@ -29,7 +29,9 @@ from .common import (
 )
 from .runtime import Runtime
 from .utilities import (
+    keep_files,
     log,
+    restore_files,
     set_ini,
 )
 
@@ -37,6 +39,8 @@ if (seven_zip := os.path.expandvars(r"%ProgramFiles%\7-Zip")) and os.path.exists
     os.environ["PATH"] += os.pathsep + seven_zip
 GAME_EXE = "SkyrimSE.exe"
 CRASH_OWNERS = TEST_HOME / "crash-owners.json"
+# The user's own INIs, which the games share: kept at the first launch, put back once no test game runs.
+USER_INIS, KEPT_INIS = ("Skyrim.ini", "SkyrimPrefs.ini"), TEST_HOME / "user-inis"
 STARTED = time.time()
 
 
@@ -100,9 +104,8 @@ class WindowsRuntime(Runtime):
         if _game.name:
             env["SKYRIMCOOP_INSTANCE"] = _game.name
         env["TRACY_PORT"] = str(_game.tracy_port)
-        # The desktop's keyboard and mouse reach only the game `play` hands the user (DInputHook)
-        played = isinstance(ctx.VISIBLE, (set, frozenset)) and _game.name in ctx.VISIBLE
-        env.setdefault("SKYRIMCOOP_IGNORE_DEVICES", "0" if played else "1")
+        # The games share the user's desktop: deaf to its keyboard and mouse unless the user sets this to 0
+        env.setdefault("SKYRIMCOOP_IGNORE_DEVICES", "1")
         return env
 
     def recorded_process(ctx, _game):
@@ -150,6 +153,8 @@ class WindowsRuntime(Runtime):
         if ctx.prefix_processes(_game=_game):
             return False
         (_game.prefix / "game.json").unlink(missing_ok=True)  # stopped, not crashed
+        if not any(ctx.recorded_process(game) for game in ctx.games):
+            restore_files(_game.my_games, USER_INIS, KEPT_INIS)
         return True
 
     def process_memory(ctx, pid):
@@ -234,6 +239,10 @@ class WindowsRuntime(Runtime):
         _game.prefix.mkdir(parents=True, exist_ok=True)
         _game.my_games.mkdir(parents=True, exist_ok=True)
         skyrim_ini, prefs_ini = _game.my_games / "Skyrim.ini", _game.my_games / "SkyrimPrefs.ini"
+        for ini in (skyrim_ini, prefs_ini):  # an INI inflated by the old line-ending bug shrinks before it is kept
+            if ini.exists() and not KEPT_INIS.exists():
+                set_ini(ini, {})
+        keep_files(_game.my_games, USER_INIS, KEPT_INIS)
         if not skyrim_ini.exists():
             shutil.copy(_game.install / "Skyrim_Default.ini", skyrim_ini)
         if not prefs_ini.exists():

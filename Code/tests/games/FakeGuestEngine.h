@@ -11,7 +11,7 @@
 class FakeGuestEngine final : public IGuestEngine
 {
 public:
-    explicit FakeGuestEngine(class IBodyBridge& aBodies) noexcept;
+    FakeGuestEngine() noexcept;
     ~FakeGuestEngine() noexcept override;
 
     void SetCalendar(const TimeModel& acTime) noexcept override;
