@@ -9,11 +9,14 @@ struct AnimationFileLoad
     volatile LONG refCount; // 00
     uint8_t pad04[0x38 - 0x04];
     uint32_t kind; // 38, the clip set's (3 action, 4 instant, 47 a movement idle's)
-    uint8_t pad3C[0x58 - 0x3C];
+    uint8_t pad3C[0x40 - 0x3C];
+    void* callback; // 40, the requester's functor, held by no reference (63998): 63997 calls its Loaded
+    uint8_t pad48[0x58 - 0x48];
     BSRecursiveLock* lock; // 58, the requester's
     bool live;             // 60, cleared by a cancel (63986)
 };
 static_assert(offsetof(AnimationFileLoad, kind) == 0x38);
+static_assert(offsetof(AnimationFileLoad, callback) == 0x40);
 static_assert(offsetof(AnimationFileLoad, lock) == 0x58);
 static_assert(offsetof(AnimationFileLoad, live) == 0x60);
 

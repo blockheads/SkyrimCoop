@@ -458,7 +458,7 @@ struct FakeGraphTarget final : IGraphTarget
             return cActor != pEngine->Actors.end() && cActor->second.Copy;
         };
         return DeferClipRequest(cCopy, [pEngine = &Engine, cFormId = FormId, event = cEvents[aEventId], aSet](const auto& acDone) {
-            return (aSet == 47 ? pEngine->RequestMovementClips(cFormId, event, acDone) : pEngine->RequestActionClips(cFormId, event, acDone)) != nullptr;
+            return (aSet == 47 ? pEngine->RequestMovementClips(cFormId, event, acDone) : pEngine->RequestActionClips(cFormId, event, acDone, aSet)) != nullptr;
         });
     }
 };

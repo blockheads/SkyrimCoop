@@ -1,0 +1,21 @@
+time	op	id	rva	item
+2026-11-28T15:09:07Z	read	63997	0xbe9800	{"name": "AnimationFileManagerSingleton__RunLoadedCallbacks"}
+2026-11-28T15:09:07Z	read	39731	0x71cb30	{"name": "coop_AssignMiddleCallback"}
+2026-11-28T15:09:08Z	read	39291	0x6f2770	{"name": "sub_1406F2770"}
+2026-11-28T15:09:08Z	read	39798	0x71fec0	{"name": "sub_14071FEC0"}
+2026-11-28T15:09:26Z	read	63968	0xbe7410	{"name": "AnimationFileManagerSingleton::sub_63968"}
+2026-11-28T15:09:27Z	read	43621	0x7da170	{"name": "coop_LoadEventClips"}
+2026-11-28T15:09:31Z	read	63998	0xbe99d0	{"name": "sub_140BE99D0"}
+2026-11-28T15:09:31Z	read	64046	0xbebc80	{"name": "sub_140BEBC80"}
+2026-11-28T15:11:06Z	read	39258	0x6f1190	{"name": "coop_CancelLoad"}
+2026-11-28T15:12:43Z	name	39291	0x6f2770	{"addr": "0x1406f2770", "name": "coop_AIProcess_LoadInstantInteractionClips"}
+2026-11-28T15:12:43Z	name	39798	0x71fec0	{"addr": "0x14071fec0", "name": "coop_AIProcess_EndInstantInteraction"}
+2026-11-28T15:12:43Z	name	63998	0xbe99d0	{"addr": "0x140be99d0", "name": "AnimationFileLoad__ctor"}
+2026-11-28T15:12:48Z	comment		0xbe98c1	{"addr": "0x140be98c1", "comment": "Calls the load's functor (+0x40, IAnimationSetCallbackFunctor::Loaded, vtable slot 1). The entry holds no reference on it (63998 copies the pointer): the requester's slot (middle +0x230 / high +0x430) is its only owner. A slot reassigned (39731/39732) while this load is queued frees it: the guest crash of 2026-11-17/27 (ActionClips' instant set, rax 0). Nothing of the functor is read after this call."}
+2026-11-28T15:12:48Z	comment	63998	0xbe99d0	{"addr": "0x140be99d0", "comment": "63998 AnimationFileLoad ctor (0x68): +0 count, +0x38 kind, +0x40 functor (no reference taken), +0x48/+0x50 plain callback and argument, +0x58 requester's lock, +0x60 live, +0x61 flag."}
+2026-11-28T15:12:48Z	comment	39291	0x6f2770	{"addr": "0x1406f2770", "comment": "39291 an instant interaction's clips: only when no callback is pending (middle +0x230 null), so the engine never replaces a callback a queued load names; the slot is released only by 39798 after it cancels the load (+0x80). Assigns an InstantInteractionCallback (39688) by 39731 and loads into set 4 (43621: event, actor, 4, 5, callback, animationLock, 1)."}
+2026-11-28T15:12:48Z	comment	39689	0x71a780	{"addr": "0x14071a780", "comment": "39689 InstantInteractionCallback::Loaded(kind, set): keeps the set (40055) if the interaction still applies (0x1406F2910), else releases it. Leaves middle +0x230 and sets +0x80 as they are: 39798 clears both."}
+2026-11-28T20:42:56Z	read	36479	0x64f6f0	{"name": "coop_GarbageCollector_DeleteNextForm"}
+2026-11-28T20:44:11Z	read	36460	0x64df30	{"name": "GarbageCollector__DestroyForm_36460"}
+2026-11-28T20:51:32Z	comment		0x71ffca	{"addr": "0x14071ffca", "comment": "A kept instant set (sets +0x88, size +0x98) is released INSTEAD of cancelling the queued load (+0x80): the engine never has both (39291 loads only after this released the set). Then the slot's callback (+0x230) is released: a load still queued beside a kept set calls it freed (63997+0xC1). Duo 2026-11-28: copies 1348A/1348C under ActionClips' instant requests."}
+2026-11-28T21:01:36Z	comment		0x64f761	{"addr": "0x14064f761", "comment": "The queued form's deleting destructor. Its array (+0x20) is filled only by 36460 DestroyForm, whose callers are 37292/37323 (a leveled actor's old base on a re-roll) and BGSCreatedObjectManager::DecrementRef (a created potion/enchantment at count 0). RIP 0 here (guest, 2026-11-12) = a form queued and destroyed by someone else first: the leveled-base double destroys fixed 2026-11-23 and 11-27 (docs/re/systems/leveled-copy-base.md)."}

@@ -1752,6 +1752,72 @@ TEST_CASE("A copy deleted while its movement idle's clips load leaves no load on
     CHECK(guest.ClipRequestsUnderGraphLock == 0);
 }
 
+TEST_CASE("A copy's second instant idle while its first's clips load leaves the first's callback live", "[animation][replay-start]")
+{
+    // Skyrim (a guest's game, Riverwood, 2026-11-17 and 27; duo 2026-11-28): the file job called a freed callback
+    // (63997+0xC1, kind 4). A copy's second instant-set request replaced the process's callback (39731) while the
+    // first load, which names it by pointer only (63998), was still queued (docs/re/systems/animation-file-loads.md).
+    Party party(1, SmokeWorld, true);
+    auto& host = Party::Engine(party.Host());
+    auto& guest = Party::Engine(party.Guest());
+    for (auto* engine : {&host, &guest})
+    {
+        engine->Graph = FakeGraphRules{.Clips = {{.State = "Woodpile", .Ms = 500, .Starts = {"Woodpile"}}}};
+        engine->GraphTransitions = {{{"Standing", "IdleWoodPickUpEnter"}, "Woodpile"}, {{"Woodpile", "IdleWoodPutDownEnter"}, "Standing"}};
+        engine->OtherSetClips = {"IdleWoodPickUpEnter", "IdleWoodPutDownEnter"};
+    }
+    guest.ClipLoadFrames = 300; // a slow read: the first still queued at the second request
+    uint32_t npc = 0;
+    party.As(party.Host(), [&] {
+        npc = host.LoadNpc(0x1A684, 0x31D2E, {});
+        host.Actors.at(npc).GraphState = "Standing";
+    });
+    party.Until([&] { return guest.CopiesOf(0x1A684).size() == 1; }, "the copy appears");
+    const uint32_t cCopy = guest.CopiesOf(0x1A684).front();
+    party.Until([&] { return party.Guest().GetGraphStreams().OnStream(cCopy); }, "the copy starts on its owner's stream");
+    party.As(party.Host(), [&] { host.LoadMovementClips(npc, "IdleWoodPickUpEnter", 4); });
+    party.Until([&] { return std::ranges::any_of(guest.ClipLoads, [&](const auto& acLoad) { return acLoad.FormId == cCopy; }); },
+                "the copy loads its owner's first idle's clips");
+    party.As(party.Host(), [&] { host.LoadMovementClips(npc, "IdleWoodPutDownEnter", 4); });
+    party.Until([&] { return guest.ClipLoads.empty() && guest.Actors.at(cCopy).LoadedClips.contains("IdleWoodPutDownEnter"); },
+                "the copy holds its owner's second idle's clips");
+    CHECK(guest.ClipCallbacksFreed == 0);
+    CHECK(guest.ClipRequestsUnderGraphLock == 0);
+}
+
+TEST_CASE("A copy's interaction ending while its next idle's clips load leaves no load on a freed callback", "[animation][replay-start]")
+{
+    // Skyrim (duo, Riverwood, 2026-11-28): with an instant set kept, 39798 (an interaction's end, run on copies too)
+    // releases that set instead of cancelling the queued load, then the callback it names (animation-file-loads.md).
+    Party party(1, SmokeWorld, true);
+    auto& host = Party::Engine(party.Host());
+    auto& guest = Party::Engine(party.Guest());
+    for (auto* engine : {&host, &guest})
+    {
+        engine->Graph = FakeGraphRules{.Clips = {{.State = "Woodpile", .Ms = 500, .Starts = {"Woodpile"}}}};
+        engine->GraphTransitions = {{{"Standing", "IdleWoodPickUpEnter"}, "Woodpile"}, {{"Woodpile", "IdleWoodPutDownEnter"}, "Standing"}};
+        engine->OtherSetClips = {"IdleWoodPickUpEnter", "IdleWoodPutDownEnter"};
+    }
+    uint32_t npc = 0;
+    party.As(party.Host(), [&] {
+        npc = host.LoadNpc(0x1A684, 0x31D2E, {});
+        host.Actors.at(npc).GraphState = "Standing";
+    });
+    party.Until([&] { return guest.CopiesOf(0x1A684).size() == 1; }, "the copy appears");
+    const uint32_t cCopy = guest.CopiesOf(0x1A684).front();
+    party.Until([&] { return party.Guest().GetGraphStreams().OnStream(cCopy); }, "the copy starts on its owner's stream");
+    party.As(party.Host(), [&] { host.LoadMovementClips(npc, "IdleWoodPickUpEnter", 4); });
+    party.Until([&] { return guest.ClipLoads.empty() && guest.Actors.at(cCopy).LoadedClips.contains("IdleWoodPickUpEnter"); },
+                "the copy keeps its owner's first idle's clips");
+    guest.ClipLoadFrames = 300; // still queued as the interaction ends
+    party.As(party.Host(), [&] { host.LoadMovementClips(npc, "IdleWoodPutDownEnter", 4); });
+    party.Until([&] { return std::ranges::any_of(guest.ClipLoads, [&](const auto& acLoad) { return acLoad.FormId == cCopy; }); },
+                "the copy loads its owner's second idle's clips");
+    guest.EndInstantInteraction(cCopy);
+    party.Until([&] { return guest.ClipLoads.empty(); }, "the guest's clip loads end");
+    CHECK(guest.ClipCallbacksFreed == 0);
+}
+
 TEST_CASE("A new NPC at a gone one's graph manager's address holds none of its clip sets", "[animation][replay-start]")
 {
     // Found by reading (2026-11-27): the clip sets an owner's game holds are kept by its graph manager's address, and

@@ -130,3 +130,49 @@ Every manager's death passes 63355, so its hook forgets the address's entry (`Gr
 only grew and was wiped past 4096 entries: a new actor at a freed manager's block inherited the old one's sets, and the
 wipe dropped every live one's. Found by reading, not seen in a run. `GameTests`: "A new NPC at a gone one's graph
 manager's address holds none of its clip sets" (the fake's managers reuse freed addresses); `UnitTests`: `[clip-sets]`.
+
+## An instant set's callback replaced while its load is queued (2026-11-28)
+
+Read in IDA on 1.7.104; the crash recreated on the duo. The guest crashed in the file job calling a load's callback
+(63997+0xC1 `call [rax+0x08]`, `RDX` 4: an instant-set load) on 2026-11-17, 2026-11-27 and on the duo.
+
+```text
+63998 the load's entry: +0x40 the callback, copied, no reference taken; its release (0x140BEBC80) leaves it too
+39731 the slot's assign: +1 on the new callback, -1 on the old, deleted at 0 (vtable 0)
+      so the slot (middle +0x230) is the callback's only owner while its load is queued
+63997 later: calls +0x40's Loaded, then reads nothing of it
+```
+
+The engine never replaces that slot while its load can call back: 39291 loads an instant interaction's clips only
+when the slot is empty, its callback (`InstantInteractionCallback::Loaded` 39689) leaves the slot and `+0x80` set, and
+39798 cancels the load (`+0x80`, 63971) before it releases the slot. The action set's slot is the same, and our
+request cancels its load first (39258).
+
+`ActionClips::Request`'s instant set (a copy replaying its owner's `...Enter`/`...Start` idle) assigned a new callback
+over the old one with no cancel, so a copy asking for a second idle's clips while the first's were still queued
+freed the callback the first load names. The guest's log of 2026-11-27: copy `1348C` asked for `IdleWoodPickUpEnter`
+(07:18:38.7, the entry's allocation) and `IdleWoodPutDownEnter` (07:18:52.0); the first load reported 2.5 s later.
+On the duo (2026-11-28) the hold on 63980 made it certain: Riverwood's copies asked for many instant sets while the
+loads were held, and the guest crashed at 63997 the moment they were released.
+
+A second path frees it with one request: 39798 (an interaction's end, which copies reach too: `SetSitSleepState`,
+`StopInteractingQuick`, the process moves) releases a kept set (`+0x88`, size `+0x98`) **instead of** cancelling the
+queued load (`+0x80`), then releases the slot. The engine never has both, since 39291 loads only after 39798 released
+the last set; our requests kept the last idle's set while the next one's load was queued. Measured on the duo with
+the first half of the fix only: copies `1348A` and `1348C` (Hod and Faendal at the mill and woodpile) each had one
+instant load queued whose callback their slot no longer held.
+
+**The fix:** one instant load at a time per copy, as 39291 does, and the last interaction's set released before a new
+load is queued, as 39798 releases it before 39291 can load again (so 39798 then cancels the load). A request while ours is under way (the slot holds our
+`ClipsLoaded` and `+0x80` is set, which its `Loaded` clears) waits in that callback (`NextClipLoad`, under the
+process's animationLock, which 63997 holds around the call); the newest one is made between frames after the load
+reports, and one it replaced is dropped (its flag set). A slot holding the engine's own callback with a load set is
+refused, as 39291 refuses. No cancel, so no lock is left held (above).
+
+Tests: GameTests "A copy's second instant idle while its first's clips load leaves the first's callback live" and "A
+copy's interaction ending while its next idle's clips load leaves no load on a freed callback" (the fake's instant slot
+frees its callback on reassign and at `EndInstantInteraction`, 39798's rule; a load reaching a freed one counts
+`ClipCallbacksFreed`);
+UnitTests `[next-clip-load]`. Duo: `instant_clip_load_replaced` (holds the guest's 63980 in Riverwood and checks,
+through the hold, that each queued instant load's callback is still its owner's: harness `clip_loads`'
+`callback_held`; then releases it).

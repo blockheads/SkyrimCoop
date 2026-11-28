@@ -78,7 +78,6 @@ every other section needs the duo.
 - [A party item removed without its tag](#a-party-item-removed-without-its-tag): small
 - [The guest's highlight with a still mouse](#the-guests-highlight-with-a-still-mouse): small
 - [A refused join shows nothing](#a-refused-join-shows-nothing): small
-- [A guest crashed loading a copy's idle clips](#a-guest-crashed-loading-a-copys-idle-clips): small
 - [Cover plates after the host leaves](#cover-plates-after-the-host-leaves): small
 - [A follower's party ahead of its copies](#a-followers-party-ahead-of-its-copies): small
 - [Failures only deep in a long run](#failures-only-deep-in-a-long-run): medium
@@ -87,7 +86,6 @@ every other section needs the duo.
 
 - [No kill move on a giant, sabre cat or bear](#no-kill-move-on-a-giant-sabre-cat-or-bear): small
 - [A victim the host removes while the guest holds it stays on the guest](#a-victim-the-host-removes-while-the-guest-holds-it-stays-on-the-guest): small
-- [A guest crash in the garbage collector's job](#a-guest-crash-in-the-garbage-collectors-job): medium
 - [A kill move's dead copy awake or lying apart](#a-kill-moves-dead-copy-awake-or-lying-apart): small
 - [A claimed kill's victim holds its pose for the host's replay](#a-claimed-kills-victim-holds-its-pose-for-the-hosts-replay): small
 - [Sync points asked for over and over](#sync-points-asked-for-over-and-over): medium
@@ -504,6 +502,8 @@ Size: small. Needs: IDA, the duo (`party-shares-a-horse`), then GameTests.
   `EvaluatePackage` 37401) with `riders_smooth`'s body trace; read what 40725 / the mount package do to a seated rider.
 - 2026-11-22, dev `aa723513`: 1 of 3 runs, "the host gets off: [client 14] jumped 50 units in 16 ms at 0.77 s"; the
   other two passed whole (their end comparisons too).
+- 2026-11-28 (`agent/idle-clips-crash`, heap history and quarantine on): 1 of 1, at another step, "the guest gets
+  on: [host FF000834] jumped 67 units in 31 ms at 1.67 s" (the host's game, its horse).
 
 ## Plugin compatibility
 
@@ -756,32 +756,6 @@ Size: small. Needs: the duo.
   boots the duo again after it.
 - 2026-11-28, dev `087613325`: both again 2 of 2, the same messages.
 
-### A guest crashed loading a copy's idle clips
-
-Stands alone: seen once in Riverwood (2026-11-17, `agent/mount-per-player`'s duo).
-
-Agent task: Find why the engine's clip loader faulted on a guest as a graph-stream copy loaded an idle's clip files.
-
-Size: small. Needs: IDA, then the duo.
-
-- Access violation in a job thread: 63997+0xC1 (`call [rax+0x08]`, the object's vtable read from a freed pointer:
-  0xFFFFFFFFFFFFFFFF) from 63980+0x1A5, `AnimationFileManagerSingleton` in RBP. The guest's last log line: "Graph stream:
-  copy 1348A loads IdleMillLoadStart's clip files into set 4: loading" (the mill worker). The party had just arrived in
-  Riverwood by `coc`, both players still on a horse. Crash log: the guest prefix's
-  `SKSE/crash-2026-11-17-23-28-37.log`.
-  - Not fixed by PR #71 (2026-11-17, a deleted copy's held clip load after a `coc`) nor PR #153 (clip sets by graph
-    manager): **seen again 2026-11-27** (`agent/cleanup-guest-crash`, the six mount scenarios, heap history and quarantine on;
-    guest crash log `crash-2026-11-27-07-18-55.log` in that worktree's build): the same `call [rax+0x08]` at 63997+0xC1,
-    `rax` 0, on a finished load's callback (`entry+0x40`, in `RCX`, not a MemoryManager block: our `ClipsLoaded` is
-    made with `new`). The entry (0x68) was queued by our `ActionClips::Request` from a graph stream's deferred request
-    15.8 s before and was still live. **Read:** `ActionClips::Request`'s instant set (4) assigns the process's callback
-    (`instantClipsLoaded`) through 39731, which deletes the old one at its last reference, with no cancel first; the
-    queue holds only the pointer (63968). **Hypothesis, not checked:** that this entry was such a replaced set-4 load
-    (the timing allows a set-3 load of the same copy too). Copy `1348C` asked for set 4 at 07:18:38.722
-    (`IdleWoodPickUpEnter`, the entry's time) and again at 07:18:52.026, 2.5 s before the crash; the engine's own
-    39798 cancels the instant load before it releases that callback. Start: keep the old callback by a reference until
-    its load reports back (as `HeldClipLoads` does for movement sets), and a GameTests flow on the fake's loads.
-
 ### Cover plates after the host leaves
 
 Stands alone: seven references' pose.
@@ -906,20 +880,6 @@ Agent task: take a host NPC for a guest kill move, remove it on the host before 
 host's removal of a copy it lends out reaches the holder.
 
 Size: small. Needs: the duo.
-
-### A guest crash in the garbage collector's job
-
-`guest-rides-across-border`, once (2026-11-12), the guest: RIP 0 from `coop_GarbageCollector_DeleteNextForm` (36479) on a
-`Job_Garbage` thread, a queued entry whose deleting destructor was null. It followed a failed `host-rides-horse` (the rider
-2100 units off its feet) in the same session. Not investigated: `docs/re/crashes/2026-11-12-guest-gc-deletes-null-vtable.md`.
-
-Agent task: reproduce with the heap history on (`coop_test.py repro`), running the five scenarios the crash note names.
-
-Size: medium. Needs: the duo, IDA.
-- 2026-11-22, dev `aa723513`: `guest-rides-across-border` passed 1 of 1 (not after a failed `host-rides-horse`).
-
-- 2026-11-22 (`agent/copy-teardown`): a null deleting destructor fits a block with two owners ("a worn list freed
-  twice", fixed). Not shown: the five scenarios with heap history on would say.
 
 ### A kill move's dead copy awake or lying apart
 
@@ -1290,6 +1250,8 @@ Size: medium. Needs: the duo.
   `faendal-letter`), 59 references in Whiterun (`copy-holds-spell-after-trip`), 2026-11-05 to 2026-11-07.
 - Trees' branch bones (TREE `5D2D7`, `5D2D9`: `BranchBoneCluster02`, `BranchBoneLow02`) turned differently,
   `golden-claw-guest` and `golden-claw-party-tag` (2026-11-27, 1-6 references a run): likely the wind pose.
+- Riverwood mill's log (71DFC, FURN `71C47`, collision `MillLogLeft`) 13 units apart (`instant_clip_load_replaced`,
+  2026-11-28): the mill's loop, likely each game's own phase.
 - Furniture `1B752` (FURN `74A4E`) graph variable `IsReady` 1 on the host, 0 on the guest (`courier-force-greet-continues`,
   2026-11-27).
 - Weapon racks (ACTI `8AF59` `WeaponRackMidACTIVATOR`) with `0x8000000` on one game (`copy-keep-spell-after-party-travel`,

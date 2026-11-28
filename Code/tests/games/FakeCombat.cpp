@@ -297,10 +297,10 @@ uint32_t FakeEngine::DrawGraphRandom(Actor& aActor) noexcept
     return aActor.GraphRandom = aActor.GraphRandom * 1664525 + 1013904223;
 }
 
-void FakeEngine::LoadMovementClips(uint32_t aFormId, const std::string& acEvent)
+void FakeEngine::LoadMovementClips(uint32_t aFormId, const std::string& acEvent, uint8_t aSet)
 {
     if (auto& streams = World::Get().GetGraphStreams(); !Actors.at(aFormId).Copy && streams.Recording(aFormId))
-        streams.OnClips(aFormId, streams.Tick(), 47, GraphEventId(acEvent));
+        streams.OnClips(aFormId, streams.Tick(), aSet, GraphEventId(acEvent));
 }
 
 std::shared_ptr<std::atomic<bool>> FakeEngine::RequestMovementClips(uint32_t aFormId, const std::string& acEvent,
@@ -328,14 +328,56 @@ std::shared_ptr<std::atomic<bool>> FakeEngine::RequestMovementClips(uint32_t aFo
 }
 
 std::shared_ptr<std::atomic<bool>> FakeEngine::RequestActionClips(uint32_t aFormId, const std::string& acEvent,
-                                                                 std::shared_ptr<std::atomic<bool>> aDone)
+                                                                 std::shared_ptr<std::atomic<bool>> aDone, uint8_t aSet)
 {
     ClipRequestsUnderGraphLock += m_replaying;
     if (!ClipFiles.contains(acEvent) && !OtherSetClips.contains(acEvent))
         return nullptr;
     auto done = aDone ? std::move(aDone) : std::make_shared<std::atomic<bool>>(false);
-    ClipLoads.push_back({aFormId, acEvent, ClipLoadFrames, done});
+    if (aSet != 4)
+    {
+        ClipLoads.push_back({aFormId, acEvent, ClipLoadFrames, done});
+        return done;
+    }
+    // As ActionClips: one instant load at a time, the newest request after it.
+    auto& slot = InstantSlots[aFormId];
+    if (slot.Busy)
+    {
+        slot.Next.Wait(acEvent, done);
+        return done;
+    }
+    // As ActionClips: the last interaction's set goes first.
+    LiveCallbacks.erase(slot.Callback);
+    slot = {.Callback = ++m_nextCallback, .Busy = true};
+    LiveCallbacks.insert(slot.Callback);
+    ClipLoads.push_back({aFormId, acEvent, ClipLoadFrames, done, 0,
+                         [this, aFormId, acEvent] {
+                             auto& instant = InstantSlots[aFormId];
+                             instant.Busy = false;
+                             auto next = instant.Next.Take();
+                             if (!next)
+                             {
+                                 instant.Kept = acEvent;
+                                 if (const auto cActor = Actors.find(aFormId); cActor != Actors.end())
+                                     cActor->second.LoadedClips = {acEvent};
+                                 return;
+                             }
+                             MainLoopTasks::Queue([this, aFormId, next = std::move(*next)] {
+                                 if (!Actors.contains(aFormId) || !RequestActionClips(aFormId, next.first, next.second, 4))
+                                     next.second->store(true);
+                             });
+                         },
+                         slot.Callback});
     return done;
+}
+
+void FakeEngine::EndInstantInteraction(uint32_t aFormId)
+{
+    auto& slot = InstantSlots[aFormId];
+    if (slot.Kept.empty())
+        std::erase_if(ClipLoads, [&](const ClipLoad& acLoad) { return acLoad.Callback && acLoad.Callback == slot.Callback; });
+    LiveCallbacks.erase(slot.Callback);
+    slot = {};
 }
 
 bool FakeEngine::PerformAnimation(uint32_t aFormId, ActionEvent aAction, bool aQuery)

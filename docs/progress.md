@@ -326,6 +326,11 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   animation file job held the locks a request takes and waited for that graph lock in an equip's callback
   (`animation-file-loads.md`, "A request under a graph's lock"). The stream's request is now made between frames
   (`DeferredClips.h`).
+- **Done 2026-11-28: a guest crashed loading a copy's idle clips.** The animation file job called a freed callback
+  (63997+0xC1) on an instant-set load: the queue holds no reference on it, and a copy's next idle (39731) or the
+  interaction's end beside a kept set (39798) freed it while the load was queued (`animation-file-loads.md`, "An
+  instant set's callback replaced while its load is queued"). One instant load at a time per copy (`NextClipLoad`),
+  the last set released first. Duo: `instant_clip_load_replaced`.
 - **Done 2026-11-01 (C1, the 2026-10-31 playtest): players can't loot each other.** Taking a dead guest's
   clothes crashed the host in `ContainerMenu`. Now `ContainerMenu::OpenMenu` (51140) refuses another player's copy
   (`party-items.md`). GameTests "Players can't loot each other" passes. The duo scenario `host-cannot-loot-guest`
