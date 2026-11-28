@@ -5,6 +5,8 @@ and Plugins.txt are the user's own. Each game's process is the PID recorded at l
 """
 import _winapi
 import contextlib
+import ctypes
+from ctypes import wintypes
 import json
 import os
 import shutil
@@ -20,6 +22,7 @@ from .common import (
     DLL,
     GAME,
     PLUGINS,
+    RUNTIME_VENDOR,
     SKSE_DIR,
     STEAM_GAME,
     TEST_HOME,
@@ -45,6 +48,26 @@ def psutil():
     except ImportError:
         raise SystemExit("The Windows harness needs psutil: python -m pip install psutil")
     return psutil
+
+
+def off_screen_x():
+    """Just past the right edge of every monitor (the virtual screen), where a window renders unseen."""
+    metrics = ctypes.windll.user32.GetSystemMetrics
+    return metrics(76) + metrics(78) + 100  # SM_XVIRTUALSCREEN + SM_CXVIRTUALSCREEN
+
+
+def process_windows(pid):
+    """The visible top-level windows of a process."""
+    user32, found = ctypes.windll.user32, []
+
+    def visit(hwnd, _):
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value == pid and user32.IsWindowVisible(hwnd):
+            found.append(hwnd)
+        return True
+    user32.EnumWindows(ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)(visit), 0)
+    return found
 
 
 def link(source, target):
@@ -86,6 +109,18 @@ class WindowsRuntime(Runtime):
     def ensure_virtual_display(ctx, *, _game=None):
         pass
 
+    def place_window(ctx, *, _game=None):
+        """A game not shown (`--visible`, `play`) moves past the desktop's right edge: it keeps rendering, unseen."""
+        _game = ctx.game(_game)
+        if ctx.shown(_game=_game) or not (process := ctx.recorded_process(_game)):
+            return
+        windows = ctx.wait_for(f"{_game.name or 'host'}: the game's window", lambda: process_windows(process.pid), 60,
+                               _game=_game)
+        x = off_screen_x() + (WINDOW_SIZE[0] if _game.name else 0)
+        for hwnd in windows:  # SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE
+            ctypes.windll.user32.SetWindowPos(hwnd, None, x, 0, 0, 0, 0x1 | 0x4 | 0x10)
+        log(f"[{_game.name or 'host'}] window off-screen at x={x} (--visible shows it)")
+
     def setup_display(ctx):
         raise ctx.failure("Windows shows the games in windows: no off-screen display to set up")
 
@@ -99,6 +134,9 @@ class WindowsRuntime(Runtime):
         if _game.name:
             env["SKYRIMCOOP_INSTANCE"] = _game.name
         env["TRACY_PORT"] = str(_game.tracy_port)
+        # The desktop's keyboard and mouse reach only the game `play` hands the user (DInputHook)
+        played = isinstance(ctx.VISIBLE, (set, frozenset)) and _game.name in ctx.VISIBLE
+        env.setdefault("SKYRIMCOOP_IGNORE_DEVICES", "0" if played else "1")
         return env
 
     def recorded_process(ctx, _game):
@@ -166,6 +204,11 @@ class WindowsRuntime(Runtime):
             print("Game memory: " + ", ".join(f"{mb}MB" for mb in sorted(sizes)))
 
     def check_prerequisites(ctx):
+        # Staging copies these, so name a missing one before it does (SKSE and Address Library come from Nexus).
+        sources = [SKSE_DIR / "skse64_loader.exe", SKSE_DIR / SKSE_DLL_NAME, ADDRESS_LIBRARY / VERSIONLIB_NAME]
+        if missing := [str(path) for path in sources if not path.exists()]:
+            raise ctx.failure("Missing:\n  " + "\n  ".join(missing) + f"\nPut SKSE 2.3.1 and Address Library v13 "
+                              f"in {RUNTIME_VENDOR} (docs/design/testing.md, On Windows).")
         ctx.ensure_duo_game()
         required = [GAME / GAME_EXE, GAME / "skse64_loader.exe", PLUGINS / VERSIONLIB_NAME, DLL]
         missing = [str(path) for path in required if not path.exists()]
@@ -235,7 +278,8 @@ class WindowsRuntime(Runtime):
                              "Controls": {"bBackgroundMouse": "1"},
                              "Camera": {"fAutoVanityModeDelay": "1000000"},
                              "Interface": {"bShowTutorials": "0"}})
-        # Read at the game's start: the games launch one after the other, each at its own place.
+        # Read at the game's start: the games launch one after the other, each at its own place (Skyrim pulls a place
+        # off every monitor back onto one, so place_window moves a game that is not shown).
         width, height = WINDOW_SIZE
         set_ini(prefs_ini, {"Display": {"bFull Screen": "0", "bBorderless": "0",
                                         "iSize W": str(width), "iSize H": str(height),

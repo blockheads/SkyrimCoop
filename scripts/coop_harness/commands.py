@@ -907,7 +907,8 @@ class Commands:
             sub.add_argument("--boot-timeout", type=float, default=240)
             sub.add_argument("--world-timeout", type=float, default=180)
             sub.add_argument("--visible", action="store_true",
-                             help="show the game on the desktop (default: off-screen Xvfb display; see `screenshot`)")
+                             help="show the game on the desktop (default: off-screen: an Xvfb display on Linux, "
+                                  "past the desktop's edge on Windows)")
             if name in ("launch", "repro"):
                 sub.add_argument("--vanilla", action="store_true",
                                  help="without our plugin (A/B baseline): the stand-in harness plugin "
