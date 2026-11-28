@@ -8,8 +8,8 @@ available; powerof3's fork, else alandtse's NG), **SKSE** = SKSE source, **PL** 
 SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 AddressLibraryDatabase name only,
 **IDA** = our own IDA work (`docs/re/ida_notes.tsv`).
 
-- **902** distinct engine addresses used; **271** have code in CommonLib or SKSE; **158** have no community name at all.
-- **309** hooks (these replace engine code, so check them first when the game crashes).
+- **902** distinct engine addresses used; **271** have code in CommonLib or SKSE; **157** have no community name at all.
+- **310** hooks (these replace engine code, so check them first when the game crashes).
 
 ## Hooks
 
@@ -174,12 +174,13 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 38627 | `0x6cd2f0` | `DealDamage` | IDA PL meh | hook → `HookDealDamage` | `RealDealDamage` | [Combat.cpp:311](../../Code/engine/ActorHooks/Combat.cpp#L311) |  |
 | 38628 | `0x6cd850` | `Actor::CalculateCurrentHitTargetForWeaponSwing` | IDA PL meh | hook → `HookWeaponSwing` | `RealWeaponSwing` | [PlayerHands.cpp:156](../../Code/engine/PlayerHands.cpp#L156) |  |
 | 38717 | `0x6d3f70` | `Actor::RemoveSpell` | CL meh | hook → `HookRemoveSpell` | `RealRemoveSpell` | [Actor.cpp:1437](../../Code/engine/Actor.cpp#L1437) |  |
-| 38928 | `0x6de5c0` | `?` | - | hook → `EquipSpellHook` | `RealEquipSpell` | [EquipManager.cpp:371](../../Code/engine/EquipManager.cpp#L371) | **undocumented** |
-| 38929 | `0x6de920` | `?` | IDA | hook → `EquipHook` | `RealEquip` | [EquipManager.cpp:369](../../Code/engine/EquipManager.cpp#L369) |  |
-| 38930 | `0x6dec80` | `?` | - | hook → `EquipShoutHook` | `RealEquipShout` | [EquipManager.cpp:373](../../Code/engine/EquipManager.cpp#L373) | **undocumented** |
-| 38933 | `0x6df010` | `?` | - | hook → `UnEquipSpellHook` | `RealUnEquipSpell` | [EquipManager.cpp:372](../../Code/engine/EquipManager.cpp#L372) | **undocumented** |
-| 38934 | `0x6df300` | `?` | - | hook → `UnEquipHook` | `RealUnEquip` | [EquipManager.cpp:370](../../Code/engine/EquipManager.cpp#L370) | **undocumented** |
-| 38935 | `0x6df550` | `?` | - | hook → `UnEquipShoutHook` | `RealUnEquipShout` | [EquipManager.cpp:374](../../Code/engine/EquipManager.cpp#L374) | **undocumented** |
+| 38899 | `0x6dc8a0` | `ActorEquipManager::UnequipAll` | IDA PL | hook → `UnequipAllHook` | `RealUnequipAll` | [EquipManager.cpp:384](../../Code/engine/EquipManager.cpp#L384) |  |
+| 38928 | `0x6de5c0` | `?` | - | hook → `EquipSpellHook` | `RealEquipSpell` | [EquipManager.cpp:380](../../Code/engine/EquipManager.cpp#L380) | **undocumented** |
+| 38929 | `0x6de920` | `?` | IDA | hook → `EquipHook` | `RealEquip` | [EquipManager.cpp:378](../../Code/engine/EquipManager.cpp#L378) |  |
+| 38930 | `0x6dec80` | `?` | - | hook → `EquipShoutHook` | `RealEquipShout` | [EquipManager.cpp:382](../../Code/engine/EquipManager.cpp#L382) | **undocumented** |
+| 38933 | `0x6df010` | `?` | - | hook → `UnEquipSpellHook` | `RealUnEquipSpell` | [EquipManager.cpp:381](../../Code/engine/EquipManager.cpp#L381) | **undocumented** |
+| 38934 | `0x6df300` | `?` | - | hook → `UnEquipHook` | `RealUnEquip` | [EquipManager.cpp:379](../../Code/engine/EquipManager.cpp#L379) | **undocumented** |
+| 38935 | `0x6df550` | `?` | - | hook → `UnEquipShoutHook` | `RealUnEquipShout` | [EquipManager.cpp:383](../../Code/engine/EquipManager.cpp#L383) | **undocumented** |
 | 38949 | `0x6dfbc0` | `?` | - | hook → `HookPerformAction` | `RealPerformAction` | [Animation.cpp:317](../../Code/engine/Animation.cpp#L317) | **undocumented** |
 | 38959 | `0x6e0420` | `?` | - | hook → `HookInitFromPackage` | `RealInitFromPackage` | [References.cpp:223](../../Code/engine/References.cpp#L223) | **undocumented** |
 | 39114 | `0x6e8240` | `?` | - | hook → `HookCheckForNewPackage` | `RealCheckForNewPackage` | [References.cpp:224](../../Code/engine/References.cpp#L224) | **undocumented** |
@@ -275,8 +276,8 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 58291 | `0xac6fb0` | `hkbRagdollDriver::driveToPose` | IDA meh | hook → `HookDriveToPose` | `RealDriveToPose` | [CopyRagdollPhysics.cpp:242](../../Code/engine/Havok/CopyRagdollPhysics.cpp#L242) |  |
 | 58292 | `0xac8590` | `hkbRagdollDriver::sub_58292` | meh | hook → `HookDriveWithoutAnimation` | `RealDriveWithoutAnimation` | [CopyRagdollPhysics.cpp:243](../../Code/engine/Havok/CopyRagdollPhysics.cpp#L243) |  |
 | 58329 | `0xacbc60` | `hkbBehaviorGraph::sub_58329` | IDA meh | hook → `HookBehaviourUpdate` | `RealBehaviourUpdate` | [GraphStreamHooks.cpp:561](../../Code/engine/Havok/GraphStreamHooks.cpp#L561) |  |
-| 58329 | `0xacbc60` | `hkbBehaviorGraph::sub_58329` | IDA meh | hook → `HookBehaviourUpdate` | `RealBehaviourUpdate` | [GraphStreamCheck.cpp:280](../../Code/harness/TestHarness/GraphStreamCheck.cpp#L280) |  |
-| 58377 | `0xacfc70` | `hkbBehaviorGraph::HandleEventOnActiveNodes` | IDA meh | hook → `HookHandleEvent` | `RealHandleEvent` | [GraphStreamCheck.cpp:284](../../Code/harness/TestHarness/GraphStreamCheck.cpp#L284) |  |
+| 58329 | `0xacbc60` | `hkbBehaviorGraph::sub_58329` | IDA meh | hook → `HookBehaviourUpdate` | `RealBehaviourUpdate` | [GraphStreamCheck.cpp:290](../../Code/harness/TestHarness/GraphStreamCheck.cpp#L290) |  |
+| 58377 | `0xacfc70` | `hkbBehaviorGraph::HandleEventOnActiveNodes` | IDA meh | hook → `HookHandleEvent` | `RealHandleEvent` | [GraphStreamCheck.cpp:294](../../Code/harness/TestHarness/GraphStreamCheck.cpp#L294) |  |
 | 59319 | `0xaef940` | `coop_hkbBehaviorGraph_CollectActiveNodesLeafFirst` | IDA meh | hook → `HookCollectLeafFirst` | `RealCollectLeafFirst` | [GraphInternalState.cpp:213](../../Code/engine/Havok/GraphInternalState.cpp#L213) |  |
 | 59583 | `0xb04d20` | `hkbPoseMatchingGenerator::MatchRagdollPose_59583` | IDA meh | hook → `HookMatchRagdollPose` | `RealMatchRagdollPose` | [GraphStreamHooks.cpp:564](../../Code/engine/Havok/GraphStreamHooks.cpp#L564) |  |
 | 59723 | `0xb09fc0` | `coop_hkbEventsFromRangeModifier_CopyForClone` | IDA | hook → `HookCopyForClone` | `RealCopyForClone` | [GraphCloneFixes.cpp:24](../../Code/engine/Havok/GraphCloneFixes.cpp#L24) |  |
@@ -286,10 +287,10 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 63562 | `0xbca840` | `BShkbAnimationGraph::UpdateRagdollPrePhysics` | IDA PL meh | hook → `HookPrePhysics` | `RealPrePhysics` | [RagdollWatch.cpp:78](../../Code/harness/TestHarness/RagdollWatch.cpp#L78) |  |
 | 63568 | `0xbcb290` | `coop_BShkbAnimationGraph_Generate` | IDA meh | hook → `HookGenerate` | `RealGenerate` | [GraphStreamHooks.cpp:562](../../Code/engine/Havok/GraphStreamHooks.cpp#L562) |  |
 | 63587 | `0xbcedb0` | `coop_BShkbAnimationGraph_UpdateInterpolated` | IDA PL meh | hook → `HookUpdate` | `RealUpdate` | [GraphStreamHooks.cpp:560](../../Code/engine/Havok/GraphStreamHooks.cpp#L560) |  |
-| 63587 | `0xbcedb0` | `coop_BShkbAnimationGraph_UpdateInterpolated` | IDA PL meh | hook → `HookUpdate` | `RealUpdate` | [GraphStreamCheck.cpp:272](../../Code/harness/TestHarness/GraphStreamCheck.cpp#L272) |  |
+| 63587 | `0xbcedb0` | `coop_BShkbAnimationGraph_UpdateInterpolated` | IDA PL meh | hook → `HookUpdate` | `RealUpdate` | [GraphStreamCheck.cpp:282](../../Code/harness/TestHarness/GraphStreamCheck.cpp#L282) |  |
 | 63591 | `0xbcf690` | `BShkbAnimationGraph::SendEvent` | IDA meh | hook → `HookSendEvent` | `RealSendEvent` | [GraphStreamHooks.cpp:563](../../Code/engine/Havok/GraphStreamHooks.cpp#L563) |  |
 | 63591 | `0xbcf690` | `BShkbAnimationGraph::SendEvent` | IDA meh | hook → `HookSendGraphEvent` | `RealSendGraphEvent` | [AnimationTrace.cpp:224](../../Code/harness/TestHarness/AnimationTrace.cpp#L224) |  |
-| 63591 | `0xbcf690` | `BShkbAnimationGraph::SendEvent` | IDA meh | hook → `HookSendEvent` | `RealSendEvent` | [GraphStreamCheck.cpp:276](../../Code/harness/TestHarness/GraphStreamCheck.cpp#L276) |  |
+| 63591 | `0xbcf690` | `BShkbAnimationGraph::SendEvent` | IDA meh | hook → `HookSendEvent` | `RealSendEvent` | [GraphStreamCheck.cpp:286](../../Code/harness/TestHarness/GraphStreamCheck.cpp#L286) |  |
 | 68115 | `0xcde250` | `MemoryManager::Allocate` | CL SKSE PL meh | hook → `HookFormAllocate` | `RealFormAllocate` | [Memory.cpp:122](../../Code/engine/Memory.cpp#L122) |  |
 | 68116 | `0xcde4a0` | `MemoryManager::Reallocate` | CL PL meh | hook → `HookFormReallocate` | `RealFormReallocate` | [Memory.cpp:120](../../Code/engine/Memory.cpp#L120) |  |
 | 68117 | `0xcde6a0` | `MemoryManager::Deallocate` | CL SKSE PL meh | hook → `HookFormFree` | `RealFormFree` | [Memory.cpp:119](../../Code/engine/Memory.cpp#L119) |  |
@@ -371,8 +372,8 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 22053 | `0x3508d0` | `TESObjectREFR::SetPositionOnAxis` | IDA meh | call | `s_setPositionOnAxis` | [TESObjectREFR.cpp:366](../../Code/engine/TESObjectREFR.cpp#L366) |  |
 | 22054 | `0x350a40` | `TESObjectREFR::SetRotation` | IDA meh | call | `s_setAngleOnAxis` | [TESObjectREFR.cpp:373](../../Code/engine/TESObjectREFR.cpp#L373) |  |
 | 23329 | `0x386320` | `?` | - | hook → `HookOperation` | `RealOperation` | [GlobalEvents.cpp:88](../../Code/engine/GlobalEvents.cpp#L88) | **undocumented** |
-| 23607 | `0x38fa30` | `GetLeftHandSlot` | SKSE meh | call | `s_leftHandSlot` | [EquipManager.cpp:174](../../Code/engine/EquipManager.cpp#L174) |  |
-| 23608 | `0x38fa40` | `GetRightHandSlot` | SKSE meh | call | `s_rightHandSlot` | [EquipManager.cpp:175](../../Code/engine/EquipManager.cpp#L175) |  |
+| 23607 | `0x38fa30` | `GetLeftHandSlot` | SKSE meh | call | `s_leftHandSlot` | [EquipManager.cpp:189](../../Code/engine/EquipManager.cpp#L189) |  |
+| 23608 | `0x38fa40` | `GetRightHandSlot` | SKSE meh | call | `s_rightHandSlot` | [EquipManager.cpp:190](../../Code/engine/EquipManager.cpp#L190) |  |
 | 23951 | `0x39c340` | `ObjectiveState::GetEventSource` | CL | call | `getSource` | [QuestEvents.cpp:84](../../Code/engine/QuestEvents.cpp#L84) |  |
 | 24602 | `0x3b9040` | `coop_PickIdleForAction` | IDA | call | `s_pickIdleForAction` | [TESObjectREFR.cpp:1082](../../Code/engine/TESObjectREFR.cpp#L1082) |  |
 | 24724 | `0x3c2940` | `TESNPC::UpdateHeadState` | IDA meh | hook → `HookUpdateHeadState` | `RealUpdateHeadState` | [HeadEvents.cpp:29](../../Code/engine/HeadEvents.cpp#L29) |  |
@@ -479,16 +480,18 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 38894 | `0x6dc310` | `ActorEquipManager::EquipObject` | IDA CL SKSE meh | call | `s_equipFunc` | [EquipManager.cpp:79](../../Code/engine/EquipManager.cpp#L79) |  |
 | 38896 | `0x6dc560` | `ActorEquipManager::EquipSpellBySlot` | IDA | call | `s_equipFunc` | [EquipManager.cpp:103](../../Code/engine/EquipManager.cpp#L103) |  |
 | 38897 | `0x6dc5d0` | `ActorEquipManager::EquipShout` | CL meh | call | `s_equipFunc` | [EquipManager.cpp:123](../../Code/engine/EquipManager.cpp#L123) |  |
-| 38899 | `0x6dc8a0` | `?` | PL | call | `s_unequipAll` | [EquipManager.cpp:172](../../Code/engine/EquipManager.cpp#L172) | **undocumented** |
+| 38899 | `0x6dc8a0` | `ActorEquipManager::UnequipAll` | IDA PL | call | `s_unequipAll` | [EquipManager.cpp:174](../../Code/engine/EquipManager.cpp#L174) |  |
+| 38899 | `0x6dc8a0` | `ActorEquipManager::UnequipAll` | IDA PL | hook → `UnequipAllHook` | `RealUnequipAll` | [EquipManager.cpp:384](../../Code/engine/EquipManager.cpp#L384) |  |
 | 38901 | `0x6dcb00` | `ActorEquipManager::UnequipObject` | CL SKSE meh | call | `s_unequipFunc` | [EquipManager.cpp:91](../../Code/engine/EquipManager.cpp#L91) |  |
+| 38901 | `0x6dcb00` | `ActorEquipManager::UnequipObject` | CL SKSE meh | call | `s_unequipObject` | [EquipManager.cpp:187](../../Code/engine/EquipManager.cpp#L187) |  |
 | 38903 | `0x6dcda0` | `ActorEquipManager::UnequipSpellBySlot` | IDA | call | `s_unequipFunc` | [EquipManager.cpp:113](../../Code/engine/EquipManager.cpp#L113) |  |
 | 38904 | `0x6dce10` | `ActorEquipManager::UnequipShout` | IDA | call | `s_unequipFunc` | [EquipManager.cpp:135](../../Code/engine/EquipManager.cpp#L135) |  |
-| 38928 | `0x6de5c0` | `?` | - | hook → `EquipSpellHook` | `RealEquipSpell` | [EquipManager.cpp:371](../../Code/engine/EquipManager.cpp#L371) | **undocumented** |
-| 38929 | `0x6de920` | `?` | IDA | hook → `EquipHook` | `RealEquip` | [EquipManager.cpp:369](../../Code/engine/EquipManager.cpp#L369) |  |
-| 38930 | `0x6dec80` | `?` | - | hook → `EquipShoutHook` | `RealEquipShout` | [EquipManager.cpp:373](../../Code/engine/EquipManager.cpp#L373) | **undocumented** |
-| 38933 | `0x6df010` | `?` | - | hook → `UnEquipSpellHook` | `RealUnEquipSpell` | [EquipManager.cpp:372](../../Code/engine/EquipManager.cpp#L372) | **undocumented** |
-| 38934 | `0x6df300` | `?` | - | hook → `UnEquipHook` | `RealUnEquip` | [EquipManager.cpp:370](../../Code/engine/EquipManager.cpp#L370) | **undocumented** |
-| 38935 | `0x6df550` | `?` | - | hook → `UnEquipShoutHook` | `RealUnEquipShout` | [EquipManager.cpp:374](../../Code/engine/EquipManager.cpp#L374) | **undocumented** |
+| 38928 | `0x6de5c0` | `?` | - | hook → `EquipSpellHook` | `RealEquipSpell` | [EquipManager.cpp:380](../../Code/engine/EquipManager.cpp#L380) | **undocumented** |
+| 38929 | `0x6de920` | `?` | IDA | hook → `EquipHook` | `RealEquip` | [EquipManager.cpp:378](../../Code/engine/EquipManager.cpp#L378) |  |
+| 38930 | `0x6dec80` | `?` | - | hook → `EquipShoutHook` | `RealEquipShout` | [EquipManager.cpp:382](../../Code/engine/EquipManager.cpp#L382) | **undocumented** |
+| 38933 | `0x6df010` | `?` | - | hook → `UnEquipSpellHook` | `RealUnEquipSpell` | [EquipManager.cpp:381](../../Code/engine/EquipManager.cpp#L381) | **undocumented** |
+| 38934 | `0x6df300` | `?` | - | hook → `UnEquipHook` | `RealUnEquip` | [EquipManager.cpp:379](../../Code/engine/EquipManager.cpp#L379) | **undocumented** |
+| 38935 | `0x6df550` | `?` | - | hook → `UnEquipShoutHook` | `RealUnEquipShout` | [EquipManager.cpp:383](../../Code/engine/EquipManager.cpp#L383) | **undocumented** |
 | 38949 | `0x6dfbc0` | `?` | - | call | `s_performAction` | [Actor.cpp:1315](../../Code/engine/Actor.cpp#L1315) | **undocumented** |
 | 38949 | `0x6dfbc0` | `?` | - | hook → `HookPerformAction` | `RealPerformAction` | [Animation.cpp:317](../../Code/engine/Animation.cpp#L317) | **undocumented** |
 | 38953 | `0x6dff90` | `?` | - | call | `PerformComplexAction` | [Animation.cpp:242](../../Code/engine/Animation.cpp#L242) | **undocumented** |
@@ -1428,14 +1431,14 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 52011 | `0x9513d0` | `MagicFavorites::PruneUnknown` | IDA | call | `s_prune` | [PlayerState.cpp:103](../../Code/harness/TestHarness/PlayerState.cpp#L103) |  |
 | 52933 | `0x991a30` | `SendHUDMessage::ShowHUDMessage` | CL meh | hook → `HookShowHudMessage` | `RealShowHudMessage` | [HudMessages.cpp:36](../../Code/harness/TestHarness/HudMessages.cpp#L36) |  |
 | 53429 | `0x9b2f50` | `SkyrimVM::FindQuestFragment` | IDA | hook → `HookFindFragment` | `RealFindFragment` | [QuestFragments.cpp:82](../../Code/harness/TestHarness/QuestFragments.cpp#L82) |  |
-| 58329 | `0xacbc60` | `hkbBehaviorGraph::sub_58329` | IDA meh | hook → `HookBehaviourUpdate` | `RealBehaviourUpdate` | [GraphStreamCheck.cpp:280](../../Code/harness/TestHarness/GraphStreamCheck.cpp#L280) |  |
-| 58377 | `0xacfc70` | `hkbBehaviorGraph::HandleEventOnActiveNodes` | IDA meh | hook → `HookHandleEvent` | `RealHandleEvent` | [GraphStreamCheck.cpp:284](../../Code/harness/TestHarness/GraphStreamCheck.cpp#L284) |  |
+| 58329 | `0xacbc60` | `hkbBehaviorGraph::sub_58329` | IDA meh | hook → `HookBehaviourUpdate` | `RealBehaviourUpdate` | [GraphStreamCheck.cpp:290](../../Code/harness/TestHarness/GraphStreamCheck.cpp#L290) |  |
+| 58377 | `0xacfc70` | `hkbBehaviorGraph::HandleEventOnActiveNodes` | IDA meh | hook → `HookHandleEvent` | `RealHandleEvent` | [GraphStreamCheck.cpp:294](../../Code/harness/TestHarness/GraphStreamCheck.cpp#L294) |  |
 | 60849 | `0xb4aff0` | `hkpEntity::Activate` | IDA CL PL meh | data | `activate` | [ActivateWatch.cpp:130](../../Code/harness/TestHarness/ActivateWatch.cpp#L130) |  |
 | 61525 | `0xb61ea0` | `hkpWorldOperationUtil::markIslandActive` | IDA meh | data | `markIsland` | [ActivateWatch.cpp:131](../../Code/harness/TestHarness/ActivateWatch.cpp#L131) |  |
 | 63562 | `0xbca840` | `BShkbAnimationGraph::UpdateRagdollPrePhysics` | IDA PL meh | hook → `HookPrePhysics` | `RealPrePhysics` | [RagdollWatch.cpp:78](../../Code/harness/TestHarness/RagdollWatch.cpp#L78) |  |
-| 63587 | `0xbcedb0` | `coop_BShkbAnimationGraph_UpdateInterpolated` | IDA PL meh | hook → `HookUpdate` | `RealUpdate` | [GraphStreamCheck.cpp:272](../../Code/harness/TestHarness/GraphStreamCheck.cpp#L272) |  |
+| 63587 | `0xbcedb0` | `coop_BShkbAnimationGraph_UpdateInterpolated` | IDA PL meh | hook → `HookUpdate` | `RealUpdate` | [GraphStreamCheck.cpp:282](../../Code/harness/TestHarness/GraphStreamCheck.cpp#L282) |  |
 | 63591 | `0xbcf690` | `BShkbAnimationGraph::SendEvent` | IDA meh | hook → `HookSendGraphEvent` | `RealSendGraphEvent` | [AnimationTrace.cpp:224](../../Code/harness/TestHarness/AnimationTrace.cpp#L224) |  |
-| 63591 | `0xbcf690` | `BShkbAnimationGraph::SendEvent` | IDA meh | hook → `HookSendEvent` | `RealSendEvent` | [GraphStreamCheck.cpp:276](../../Code/harness/TestHarness/GraphStreamCheck.cpp#L276) |  |
+| 63591 | `0xbcf690` | `BShkbAnimationGraph::SendEvent` | IDA meh | hook → `HookSendEvent` | `RealSendEvent` | [GraphStreamCheck.cpp:286](../../Code/harness/TestHarness/GraphStreamCheck.cpp#L286) |  |
 | 63980 | `0xbe8460` | `AnimationFileManagerSingleton__Update` | IDA meh | data | `update` | [ClipLoads.cpp:39](../../Code/harness/TestHarness/ClipLoads.cpp#L39) |  |
 | 68542 | `0xcef3b0` | `ControlMap::MapUserEvents` | IDA | data | `s_mapUserEvents` | [EngineCalls.cpp:2506](../../Code/harness/TestHarness/EngineCalls.cpp#L2506) |  |
 | 68655 | `0xcfa650` | `BSTEventSource_InputEvent__SendEvent` | IDA | data | `s_sendEvent` | [EngineCalls.cpp:2444](../../Code/harness/TestHarness/EngineCalls.cpp#L2444) |  |

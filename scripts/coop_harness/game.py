@@ -41,9 +41,12 @@ def check_duo_held(request):
     """Refuses a command that drives the games unless this process holds the duo or came in by coop_test.py
     (docs/design/repro-mcp.md, Robustness): a bare Session in a scratch script goes through the MCP instead."""
     command = request.get("cmd")
-    if WINDOWS or FRONTS or os.environ.get(FREE_ENV) or (command in READ_COMMANDS and WRITES_WITH.get(command) not in request):
+    if FRONTS or os.environ.get(FREE_ENV) or (command in READ_COMMANDS and WRITES_WITH.get(command) not in request):
         return
     from .actions.repro import duo_home
+    if WINDOWS:  # no shared queue: only another process's live hold refuses (repro.windows_holder)
+        from .actions.repro import windows_refuse_other
+        return windows_refuse_other(duo_home(), command)
     from . import duo_lock  # a module, not names: mcp_reload keeps a running server's, which may predate the cap
     if not duo_lock.holds_duo(duo_home()):
         raise TestFailure(f"{request.get('cmd')}: this process holds no duo. Drive the games through the skyrim-coop MCP "

@@ -1,5 +1,6 @@
 """Utilities for the co-op harness."""
 import os
+import shutil
 import time
 from .common import START
 
@@ -17,6 +18,8 @@ def atomic_write(path, text):
 def set_ini(path, values):
     """Set [section] key=value pairs, keeping everything else in the file."""
     lines = path.read_text(errors="replace").splitlines() if path.exists() else []
+    # One blank line at most in a row: heals INIs a Windows text-mode write once inflated (each write doubled them).
+    lines = [line for i, line in enumerate(lines) if line.strip() or (i and lines[i - 1].strip())]
     for section, entries in values.items():
         header = f"[{section}]".lower()
         start = next((i for i, line in enumerate(lines) if line.strip().lower() == header), None)
@@ -32,4 +35,31 @@ def set_ini(path, values):
                 end += 1
             else:
                 lines[found] = f"{key}={value}"
-    path.write_text("\r\n".join(lines) + "\r\n")
+    # newline="": Windows text mode would turn each \r\n into \r\r\n, read back as two lines (blank lines double a write)
+    path.write_text("\r\n".join(lines) + "\r\n", newline="")
+
+
+def keep_files(folder, names, kept):
+    """Copies folder's files (those of names that exist) into kept once, before a test run changes them: a copy
+    already there is the user's own, from before an earlier run that never restored it."""
+    if kept.exists():
+        return
+    staging = kept.with_name(kept.name + ".tmp")
+    shutil.rmtree(staging, ignore_errors=True)
+    staging.mkdir(parents=True)
+    for name in names:
+        if (folder / name).exists():
+            shutil.copy2(folder / name, staging / name)
+    staging.rename(kept)  # complete or absent
+
+
+def restore_files(folder, names, kept):
+    """Puts back what keep_files kept: a file it found absent is removed again."""
+    if not kept.exists():
+        return
+    for name in names:
+        if (kept / name).exists():
+            shutil.copy2(kept / name, folder / name)
+        else:
+            (folder / name).unlink(missing_ok=True)
+    shutil.rmtree(kept)

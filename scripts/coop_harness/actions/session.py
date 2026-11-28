@@ -3,7 +3,7 @@ import argparse
 import contextlib
 import socket
 import uuid
-from ..common import MOD_PLUGINS, PEER, WINDOWS
+from ..common import MOD_PLUGINS, PEER, PEER_BUILD, WINDOWS
 from ..game import LOCAL_APP_DATA, known_folder
 from ..utilities import atomic_write
 
@@ -77,7 +77,7 @@ class SessionActions:
 
     def run_peer(ctx, *args):
         if not PEER.exists():
-            raise ctx.failure(f"{PEER} missing: scripts/xmake-linux.sh build -j8 coop_peer")
+            raise ctx.failure(f"{PEER} missing: {PEER_BUILD}")
         return [str(PEER), *map(str, args)]
 
 

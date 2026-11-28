@@ -1,0 +1,9 @@
+time	op	id	rva	item
+2026-11-28T19:43:50Z	read	68782	0xe127c0	{"name": "BSWin32KeyboardDevice::Process"}
+2026-11-28T19:43:59Z	read	68678	0xcfaf60	{"name": "BSDirectInputManager::GetDeviceData"}
+2026-11-28T19:43:59Z	read	68802	0xe13130	{"name": "BSWin32MouseDevice::Process"}
+2026-11-28T19:44:00Z	read	68677	0xcfaee0	{"name": "BSDirectInputManager::GetDeviceState"}
+2026-11-28T19:44:09Z	comment	68678	0xcfaf60	{"addr": "0x140cfaf60", "comment": "68678: Acquire (IDirectInputDevice8 slot 7, +0x38); if it returns <= 1 (DI_OK/S_FALSE): Poll (slot 25, +0xC8), then GetDeviceData (slot 10, +0x50) with sizeof(DIDEVICEOBJECTDATA)=24, flags 0; else *count = 0. The keyboard's only DirectInput read (BSWin32KeyboardDevice::Process 68782). The Windows test harness's DeafDevices empties this read (harness/TestHarness/DeafDevices.cpp)."}
+2026-11-28T19:44:09Z	comment	68677	0xcfaee0	{"addr": "0x140cfaee0", "comment": "68677: Acquire (slot 7); if <= 1: Poll (slot 25), then GetDeviceState (slot 9, +0x48); else zeroes the state. The mouse's only DirectInput read (BSWin32MouseDevice::Process 68802, DIMOUSESTATE2, 20 bytes). Emptied by the Windows harness's DeafDevices."}
+2026-11-28T19:44:09Z	comment	68782	0xe127c0	{"addr": "0x140e127c0", "comment": "68782 BSWin32KeyboardDevice::Process: buffered key events from BSDirectInputManager::GetDeviceData (68678), up to 10 a poll, into SetButtonState and the char queue (BSInputEventQueue)."}
+2026-11-28T19:44:09Z	comment	68802	0xe13130	{"addr": "0x140e13130", "comment": "68802 BSWin32MouseDevice::Process: DIMOUSESTATE2 (20 bytes) from BSDirectInputManager::GetDeviceState (68677); motion into BSInputEventQueue, 8 buttons and the wheel into SetButtonState. Skipped while +0xA8 is set."}

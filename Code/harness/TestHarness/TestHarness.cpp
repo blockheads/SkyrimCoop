@@ -4,6 +4,7 @@
 #include "TestHarness/ActivateWatch.h"
 #include "TestHarness/ClipLoads.h"
 #include "TestHarness/Commands.h"
+#include "TestHarness/DeafDevices.h"
 #include "TestHarness/EngineCalls.h"
 #include "TestHarness/Status.h"
 #include <core/Counters.h>
@@ -61,6 +62,7 @@ void Poll()
     {
         harness.CommandsStarted = true;
         GraphStreamCheck::Install();
+        DeafDevices::Install();
         if (!harness.Commands.Start(harness.Files.Directory().string(), [&harness](const std::string& acRequest) { return StartCommand(harness, acRequest); }))
             spdlog::warn("Command server did not start; the test harness falls back to control files");
     }

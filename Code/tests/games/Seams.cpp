@@ -90,7 +90,7 @@ public:
     IBugReportBridge& BugReports() noexcept override { return m_bugReports; }
     IDevToolsBridge& DevTools() noexcept override { return m_devTools; }
     IAnimationBody& AnimationBodies() noexcept override { return m_animationBodies; }
-    std::unique_ptr<IGuestEngine> MakeGuestEngine() override { return std::make_unique<FakeGuestEngine>(m_engine); }
+    std::unique_ptr<IGuestEngine> MakeGuestEngine() override { return std::make_unique<FakeGuestEngine>(); }
     std::unique_ptr<IHostEngine> MakeHostEngine() override { return std::make_unique<FakeHostEngine>(*m_pWorld, m_engine); }
 
     // The fakes themselves, for the flows and the other fakes to reach.
