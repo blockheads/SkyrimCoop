@@ -532,6 +532,15 @@ nlohmann::json QuestForceAlias(Harness&, const nlohmann::json& acRequest)
     return {{"ok", true}};
 }
 
+// {"cmd": "demote_reference", "ref", "owner"}: the owner (a quest) lets its promoted reference go now; in an unloaded
+// cell the reference is stored and collected, its aliases kept in its stored changes.
+nlohmann::json DemoteReferenceCommand(Harness&, const nlohmann::json& acRequest)
+{
+    if (!EngineCalls::DemoteReference(acRequest.value("ref", 0u), acRequest.value("owner", 0u)))
+        return Error("no such reference or owner, or the reference is still held");
+    return {{"ok", true}};
+}
+
 // {"cmd": "global", "global": id}: a global variable's value.
 nlohmann::json Global(Harness&, const nlohmann::json& acRequest)
 {
@@ -1379,6 +1388,7 @@ constexpr Command cCommands[] = {
     {"quest", true, &Quest},
     {"quest_force_alias", true, &QuestForceAlias},
     {"quest_allow_rerun", true, &QuestAllowRerun},
+    {"demote_reference", true, &DemoteReferenceCommand},
     {"global", true, &Global},
     {"form_save", true, &FormSave},
     {"engine_events", false, &GetEngineEvents},

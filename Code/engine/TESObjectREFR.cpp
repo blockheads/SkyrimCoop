@@ -1,6 +1,7 @@
 #include <BSCore/LockOrder.h>
 #include <BaseChange.h>
 #include <FreedWornList.h>
+#include <DynamicPersistence.h>
 #include <Memory.h>
 #include <animation/GraphReference.h>
 #include <Animation/VariableSync.h>
@@ -120,13 +121,12 @@ TESObjectREFR* TESObjectREFR::LoadFromPlugin(uint32_t aRefId, uint32_t aCellId, 
         uint32_t Grid;
     };
     static_assert(sizeof(Entry) == 12);
-    using TPromoteList = void(void*, GameArray<Entry>*, TESForm*, GameArray<uint32_t>*);
+    using TPromoteList = void(BGSDynamicPersistenceManager*, GameArray<Entry>*, TESForm*, GameArray<uint32_t>*);
     POINTER_SKYRIMSE(TPromoteList, promoteList, 15328);
-    POINTER_SKYRIMSE(void*, s_persistence, 400326);
 
     if (auto* pLoaded = Cast<TESObjectREFR>(TESForm::GetById(aRefId)))
         return pLoaded;
-    void* pManager = *s_persistence.Get();
+    BGSDynamicPersistenceManager* pManager = BGSDynamicPersistenceManager::Get();
     if (!pManager || !aCellId)
         return nullptr;
     Entry entry{aRefId, aCellId, (static_cast<uint32_t>(static_cast<uint16_t>(aGridX)) << 16) | static_cast<uint16_t>(aGridY)};
