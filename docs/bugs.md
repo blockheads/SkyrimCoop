@@ -996,7 +996,23 @@ Size: small. Needs: the duo.
   guest crashed (c0000005) 0.2 s after its mount package began, replaying the host's copy's graph input stream:
   `GraphStreams::Replay` -> `SkyrimGraphTarget::SendEvent` -> `BShkbAnimationGraph::SendEvent` 63591 ->
   `hkbBehaviorGraph::HandleEventOnActiveNodes` 58377 -> `hkbStateMachine::StartTransition` 59383 -> `SetActiveState`
-  59390 -> 59411 (+0x24). Not read. 0 of 3 again in the same order on the same build.
+  59390 -> 59411 (+0x24). 0 of 3 again in the same order on the same build.
+  - Read in IDA 2026-11-28 (`agent/horse-replay-crash`; the engine path in
+    [animation-replay-recovery.md](re/systems/animation-replay-recovery.md), "A machine's exit"): 59411 is
+    `ExitCurrentState`, and +0x24 is its one load, `states[index]` (+0x90) with the index from +0x102. So the machine
+    held "entered" with an index past its states, or the machine was not a live one. In the sendEvents walk the
+    nested machine's +0x90 is first read at exactly that load, which fits a stale or wrong clone better than the outer
+    machine, whose +0x90 59390 had just read. Which copy is unknown (the log is gone): a horse copy restores from its
+    sync point about 3 s before each mount in this scenario.
+  - Not reproduced: 5 of 5 more (`furniture-client-player guest-rides-host-horse --repeat 5`, heap history 2,
+    quarantine on). The quarantine poisons the CRT heap only; Havok's nodes and arrays come from its own allocator,
+    so a stale clone would not stop at once.
+  - Readout added: after every sync-point restore the guest warns of a machine whose +0x102 index is past its states
+    or not its current state (`Graph stream: <id>'s machine <node> after its restore`); silent in those 135 restores.
+    Our restore writes the owner's +0x102 onto the copy's clones (a declared member, so a plain runtime member), so
+    a bad value from a restore would show there first.
+  - Not the travel crash's cause (an expression modifier's clone sharing a template's null compiled set, 60025); the
+    werewolf crash is in clone creation (58360): no shared evidence yet with either.
 
 - Older single sightings, each not seen since in its scenario's later runs (moved here 2026-11-28):
   - `guest-makes-character-then-joins` (2026-11-11, 1 of 3): "[client] the starting kit changed", `F11B6` beside the

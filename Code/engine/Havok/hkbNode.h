@@ -398,6 +398,8 @@ struct hkbStateMachineNode : hkbNode
     hkArrayView<StateInfo*> states; // 90
     uint8_t padA0[0xFC - 0xA0];
     int32_t nextStartStateIndexOverride; // FC, an index; the next Activate starts there (59405), -1 none
+    uint8_t pad100[0x102 - 0x100];
+    uint16_t currentStateIndexAndEntered; // 102: bit 0 entered, the rest an index into states (59409-59411)
 };
 static_assert(offsetof(hkbStateMachineNode::StateInfo, stateId) == 0x68);
 static_assert(offsetof(hkbStateMachineNode, startStateId) == 0x68);
@@ -407,6 +409,7 @@ static_assert(offsetof(hkbStateMachineNode, startStateMode) == 0x86);
 static_assert(offsetof(hkbStateMachineNode, isActive) == 0x88);
 static_assert(offsetof(hkbStateMachineNode, states) == 0x90);
 static_assert(offsetof(hkbStateMachineNode, nextStartStateIndexOverride) == 0xFC);
+static_assert(offsetof(hkbStateMachineNode, currentStateIndexAndEntered) == 0x102);
 
 struct hkbExpressionData
 {

@@ -452,6 +452,31 @@ setInternalState (58373) (graph, context, state):
   in plays as a clip with none (0.0133 s, 59263).
 - Used by the graph input stream's sync point (`Havok/GraphInternalState.cpp`, docs/design/graph-input-stream.md).
 
+### A machine's exit (read 2026-11-28)
+
+Read in IDA for a guest crash at 59411+0x24 (bugs.md, `guest-rides-host-horse`); branch journal
+`docs/re/journal/1.7.104/agent-horse-replay-crash.tsv`.
+
+```
+StartTransition (59383) -> SetActiveState (59390)
+  reads states[GetStateIndex(to)] (+0x90; GetStateIndex 59372: -1 for an unknown id)
+  machine active (+0x88): ExitCurrentState (59411) on itself
+  sendEvents (a transition with an effect): down the active nested machines
+    59401 -> GetNodeClone (58359: the graph's clone, else the template itself), +0x88 set -> 59411 on each
+  SetCurrentStateId (59409): +0x80 = id, +0x102 = index * 2 (entered cleared; unknown id -> 0xFFFE)
+  EnterCurrentState (59410), then the same walk entering (sendEvents)
+ExitCurrentState (59411): +0x102 bit 0 set -> states[+0x102 >> 1]'s exit (59366), bit 0 cleared
+```
+
+- `+0x102` is Havok's `sCurrentStateIndexAndEntered` (uint16, serialize-ignored, declared in the class's reflection).
+  Writers: 59409 (from SetActiveState, 59407's init, setInternalState 60010), 59410 and 59411 (bit 0), and our sync
+  point's plain runtime members (`GraphInternalState::Give`), which copy the owner's value onto the copy's clones.
+- 59411+0x24 is the `states[index]` load: a bad states array, or entered with an index past it. The outer machine's
+  array was read by 59390 just before; a nested machine's is first read there.
+- Events to a manager's graphs (NotifyAllGraphs 63362) and its graphs' updates (63358 -> 63587, where a copy's stream
+  replays) hold the same manager lock (+0xA0): a replay and the game's own events on one graph do not overlap.
+- Readout: `Give` warns of a machine whose index is past its states or not its current state after a restore.
+
 ## Why copies refuse (2026-11-09)
 
 Measured in a wolf fight on the duo (a harness probe on `BShkbAnimationGraph::SendEvent` 63591, read in IDA: owner
