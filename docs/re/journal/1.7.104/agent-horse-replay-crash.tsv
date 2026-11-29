@@ -1,0 +1,27 @@
+time	op	id	rva	item
+2026-11-29T00:08:18Z	read	59411	0xaf9570	{"name": "hkbStateMachine::sub_59411"}
+2026-11-29T00:08:18Z	read	59390	0xaf7e60	{"name": "hkbStateMachine::SetActiveState"}
+2026-11-29T00:08:33Z	read	59383	0xaf71c0	{"name": "hkbStateMachine::StartTransition"}
+2026-11-29T00:08:45Z	read	59409	0xaf94f0	{"name": "hkbStateMachine::sub_59409"}
+2026-11-29T00:08:45Z	read	59372	0xaf4a30	{"name": "hkbStateMachine::GetStateIndex"}
+2026-11-29T00:08:46Z	read	59410	0xaf9520	{"name": "hkbStateMachine::sub_59410"}
+2026-11-29T00:09:29Z	read		0xb1e3fe	{"name": "hkbStateMachine::SetInternalState"}
+2026-11-29T00:09:40Z	read	59401	0xaf8bc0	{"name": "hkbStateMachine::sub_59401"}
+2026-11-29T00:09:42Z	read	58359	0xace3b0	{"name": "hkbBehaviorGraph::GetNodeClone"}
+2026-11-29T00:10:39Z	name	59411	0xaf9570	{"addr": "0x140af9570", "name": "hkbStateMachine::ExitCurrentState"}
+2026-11-29T00:10:39Z	name	59410	0xaf9520	{"addr": "0x140af9520", "name": "hkbStateMachine::EnterCurrentState"}
+2026-11-29T00:10:39Z	name	59409	0xaf94f0	{"addr": "0x140af94f0", "name": "hkbStateMachine::SetCurrentStateId"}
+2026-11-29T00:10:43Z	comment	59411	0xaf9570	{"addr": "0x140af9570", "comment": "59411 ExitCurrentState(sm, ctx): +0x102 (currentStateIndexAndEntered: bit0 entered, bits 1-15 the state's index into +0x90 states) entered -> that StateInfo's exit (59366), then clears bit0. Its one load +0x24 (states[index]) faults only on a bad states array or an index past it. Read in IDA (horse-replay-crash)."}
+2026-11-29T00:10:43Z	comment	59410	0xaf9520	{"addr": "0x140af9520", "comment": "59410 EnterCurrentState(sm, ctx): +0x102 not entered -> states[index]'s enter (59365), sets bit0. Read in IDA (horse-replay-crash)."}
+2026-11-29T00:10:43Z	comment	59409	0xaf94f0	{"addr": "0x140af94f0", "comment": "59409 SetCurrentStateId(sm, id): +0x80 = id, +0x102 = GetStateIndex(id)*2 (entered cleared; an unknown id writes 0xFFFE, index 0x7FFF). Callers: SetActiveState 59390, 59407, SetInternalState 60010. Read in IDA (horse-replay-crash)."}
+2026-11-29T00:10:43Z	comment		0xaf7f0e	{"addr": "0x140af7f0e", "comment": "Exits this machine's current state (59411) when the machine is active (+0x88)."}
+2026-11-29T00:10:43Z	comment		0xaf7fea	{"addr": "0x140af7fea", "comment": "sendEvents: walks down the active nested machines (59401 -> GetNodeClone 58359, the template itself when the graph has no clone) and exits each one's current state (59411)."}
+2026-11-29T00:11:00Z	read		0xaf9397	{"name": "hkbStateMachine::sub_59407"}
+2026-11-29T00:14:58Z	read		0xaf9598	{"name": "hkbStateMachine::ExitCurrentState"}
+2026-11-29T00:15:53Z	comment	384996	0x20c1c08	{"addr": "0x1420c1c08", "comment": "hkClassMember hkbStateMachine::sCurrentStateIndexAndEntered: uint16 (type 6), flags 0x400 (serialize ignored), offset 0x102. Declared, so a reflection walk of plain members (our GraphInternalState RuntimeOf) includes it. Read in IDA (horse-replay-crash)."}
+2026-11-29T00:15:53Z	comment	384985	0x20c1a50	{"addr": "0x1420c1a50", "comment": "hkClassMember hkbStateMachine::stateIdToIndexMap: pointer (type 0x14), flags 0x400, offset 0xA8 (GetStateIndex's id->index map, built by 59407). Read in IDA (horse-replay-crash)."}
+2026-11-29T00:16:19Z	read	63362	0xbc0c90	{"name": "BSAnimationGraphManager::NotifyAllGraphs"}
+2026-11-29T00:16:19Z	read	63358	0xbc0680	{"name": "BSAnimationGraphManager::sub_63358"}
+2026-11-29T00:16:26Z	comment		0xbc0cc4	{"addr": "0x140bc0cc4", "comment": "The manager's graph lock (+0xA0, re-entrant per thread): events to its own graphs are serialised with Update 63358's per-graph update (63587), which holds the same lock. Read in IDA (horse-replay-crash)."}
+2026-11-29T00:16:26Z	comment		0xbc06fe	{"addr": "0x140bc06fe", "comment": "The manager's graph lock (+0xA0) over channel writes and every graph's update 63587 (where a copy's stream replays); NotifyAllGraphs 63362 takes it too. Read in IDA (horse-replay-crash)."}
+2026-11-29T00:17:06Z	read	58360	0xace3f0	{"name": "hkbBehaviorGraph::GetOrCreateNodeClone"}

@@ -152,6 +152,8 @@ removed (git history keeps them).
 ### Mounts (2026-10-23)
 
 - ~~A copy made while its owner rides starts off the horse~~: built 2026-11-17 ("A ride is a hold" above).
+- **A guest crash in a machine's exit as it got on the host's horse (2026-11-28):** read in IDA, not reproduced
+  (8 runs); a restore readout now warns of a machine left in a bad state (`bugs.md`, `guest-rides-host-horse`).
 
 ### Mods
 

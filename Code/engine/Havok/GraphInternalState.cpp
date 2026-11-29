@@ -529,6 +529,19 @@ bool Give(BShkbAnimationGraph& aGraph, hkEventContext& aContext, const std::stri
         auto reader = ReaderOf(pNode->Runtime);
         runtimes += pRuntime && NodeMemory::Read(reader, reinterpret_cast<uint8_t*>(it->second), *pRuntime);
     }
+    // Readout: a machine whose entered index (+0x102) is past its states, what a later exit (59411) reads (docs/bugs.md,
+    // guest-rides-host-horse). Reads no pointer it finds.
+    for (const auto& [cId, pClone] : clones)
+    {
+        if (ClassName(*pClone) != "hkbStateMachine")
+            continue;
+        const auto& cMachine = *static_cast<const hkbStateMachineNode*>(pClone);
+        const uint32_t cIndex = cMachine.currentStateIndexAndEntered >> 1;
+        if (cIndex >= uint32_t(std::max(cMachine.states.size, 0)) || !cMachine.states.data)
+            spdlog::warn("Graph stream: {:X}'s machine {} after its restore: index {} (entered {}) of {} states at {}, current state {}",
+                         aGraph.holder ? aGraph.holder->formID : 0, cId, cIndex, cMachine.currentStateIndexAndEntered & 1,
+                         cMachine.states.size, static_cast<const void*>(cMachine.states.data), cMachine.currentStateId);
+    }
     spdlog::debug("Graph stream: {:X} restored {} of {} nodes with a state, {} runtime of {} (no node {}, other node {}, not fitting {}; "
                   "transition effects {}, lost {}); then {} active, {} of its owner's not, {} machines in another state; {} events dropped; clips {}",
                   aGraph.holder ? aGraph.holder->formID : 0, states, nodes.size(), runtimes, runtime.size(), unmatched, otherNode, notFitting,
