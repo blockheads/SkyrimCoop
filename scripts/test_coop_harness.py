@@ -815,6 +815,46 @@ class LoadMenu(unittest.TestCase):
             self.assertEqual(self.load(1, self.saves(root)), 2)
 
 
+class RaceTab(unittest.TestCase):
+    """clicks_race_tab against a fake race menu whose movie sees no cursor moves: a press away from its pointer only
+    brings the pointer (RaceSexMenu ProcessMouseMove 52387, docs/re/systems/race-menu.md)."""
+    def click(self, pointer, takes=True):
+        from coop_harness.actions.join import JoinActions
+        from coop_harness.common import BODY_TAB
+        menu = {"pointer": pointer, "arrow": "out", "presses": 0, "clicks": 0}
+        def command(_, request):
+            if request["down"]:
+                menu["presses"] += 1
+                if menu["pointer"] == BODY_TAB and takes:
+                    menu["arrow"] = "down"
+                menu["pointer"] = BODY_TAB
+            else:
+                menu["clicks"] += menu["arrow"] == "down"
+                menu["arrow"] = "over"
+        def menu_var(_, __, path):
+            return {"_root._xmouse": menu["pointer"][0], "_root._ymouse": menu["pointer"][1]}.get(path, menu["arrow"])
+        def wait_for(what, check, *_, **__):
+            if not check():
+                raise TestFailure(what)
+        ctx = MagicMock()
+        ctx.failure.side_effect = lambda *args: TestFailure(*args)
+        ctx.player_command.side_effect, ctx.menu_var.side_effect, ctx.wait_for.side_effect = command, menu_var, wait_for
+        ctx.race_pointer.side_effect = lambda: JoinActions.race_pointer(ctx)
+        JoinActions.clicks_race_tab(ctx)
+        return menu["presses"], menu["clicks"]
+
+    def test_a_pointer_on_the_arrow_takes_one_click(self):
+        from coop_harness.common import BODY_TAB
+        self.assertEqual(self.click(BODY_TAB), (1, 1))
+
+    def test_a_pointer_elsewhere_takes_a_second_click(self):
+        self.assertEqual(self.click((257, 36)), (2, 1))
+
+    def test_an_arrow_that_takes_no_press_fails(self):
+        with self.assertRaises(TestFailure):
+            self.click((257, 36), takes=False)
+
+
 class PlayFollow(unittest.TestCase):
     """`play`'s follower (coop_harness/follow.py): the steps it takes as the player it follows moves."""
 

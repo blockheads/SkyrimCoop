@@ -5,6 +5,8 @@ import shutil
 import time
 from ..common import (
     ARMSMAN,
+    BODY_CATEGORY,
+    DOWN_KEY,
     FIREBOLT_SPELL,
     GOLD_ITEM,
     HOME_CELL,
@@ -21,6 +23,7 @@ from ..common import (
     RACE_MENU,
     SAVE_REFUSAL,
     TRACES,
+    UP_KEY,
 )
 from ..errors import TestFailure
 from ..utilities import log
@@ -401,6 +404,32 @@ def scenario_first_time_join_by_invite(ctx):
 
 def scenario_first_time_join_breton(ctx):
     scenario_guest_makes_character_then_joins(ctx, race=0x13741)
+
+def scenario_race_menu_tab_after_race_change(ctx):
+    """The client's player opens the race menu (showracemenu) and, twice, moves the race list (Up, then Down after
+    going back to Race with the previous-category arrow) and clicks the next-category arrow: the menu opens Body each
+    time. Its movie sees no cursor moves of its own (RaceSexMenu 52387): after the second race change its pointer
+    stayed on the back arrow, and a plain click only brought it (docs/re/systems/race-menu.md)."""
+    _game = ctx.game('client')
+    load_order = ctx.load_order_file(_game=_game).read_bytes()
+    identity = lambda: ctx.player_snapshot("client").get("identity") or {}
+    try:
+        ctx.console_on("client", "showracemenu")
+        ctx.wait_for("[client] the race menu opens", lambda: ctx.race_panel("_SubList1.selectedIndex") is not None, 30, _game=_game)
+        for key in (UP_KEY, DOWN_KEY):
+            if ctx.race_panel("_CategoriesList.selectedIndex") != 0:
+                ctx.clicks_race_tab(back=True)
+                ctx.wait_for("[client] the race menu is back on Race", lambda: ctx.race_panel("_CategoriesList.selectedIndex") == 0,
+                             10, explain=ctx.race_menu_state, _game=_game)
+            index, worn = ctx.race_panel("_SubList1.selectedIndex"), identity().get("race")
+            ctx.tap_key("client", key)
+            ctx.wait_for("[client] the race list takes the press", lambda: ctx.race_panel("_SubList1.selectedIndex") != index, 5,
+                         explain=ctx.race_menu_state, _game=_game)
+            ctx.wait_for("[client] the engine puts on the highlighted race", lambda: identity().get("race") != worn, 15, _game=_game)
+            ctx.race_category(BODY_CATEGORY)
+    finally:  # the duo's character again, in QASmoke, joined
+        ctx.restart_client(load_order, dropped=bool(ctx.game_state("client").get("online")))
+        ctx.rejoin_client()
 
 def scenario_guest_changes_looks_in_session(ctx):
     """The client's player changes its looks while joined: in the race menu (showracemenu: a war paint, a nose, eyes,

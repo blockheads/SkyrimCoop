@@ -1,0 +1,60 @@
+time	op	id	rva	item
+2026-11-29T04:23:31Z	read		0x96d60c	{"name": "RaceSexMenu::sub_52408"}
+2026-11-29T04:23:51Z	read		0x967f60	{"name": "RaceSexMenu::sub_52344"}
+2026-11-29T04:23:56Z	read	52347	0x968c50	{"name": "RaceSexMenu::sub_52347"}
+2026-11-29T04:23:59Z	read	52351	0x9694c0	{"name": "sub_1409694C0"}
+2026-11-29T04:24:15Z	read	52346	0x968830	{"name": "RaceSexMenu::sub_52346"}
+2026-11-29T04:24:28Z	read	36103	0x63bf40	{"name": "sub_14063BF40"}
+2026-11-29T04:24:28Z	read	36104	0x63bf70	{"name": "sub_14063BF70"}
+2026-11-29T04:24:34Z	name	52351	0x9694c0	{"addr": "0x1409694C0", "name": "RaceSexMenu__ChangeRaceCallback"}
+2026-11-29T04:24:34Z	name	52408	0x96d520	{"addr": "0x14096d520", "name": "RaceSexMenu__SendRaceList"}
+2026-11-29T04:24:34Z	name	52346	0x968830	{"addr": "0x140968830", "name": "RaceSexMenu__AdvanceMovie"}
+2026-11-29T04:24:34Z	name	52347	0x968c50	{"addr": "0x140968c50", "name": "RaceSexMenu__Accept"}
+2026-11-29T04:24:39Z	comment	52351	0x9694c0	{"addr": "0x1409694C0", "comment": "Flash 'ChangeRace' (sent by RaceSexPanels 600+30 ms after the race list moves): SwitchRace on the player at once, menu+0x188 = race index, SetRaceText, menu+0x1A3 = 1 (race reload pending; AdvanceMovie finishes it)."}
+2026-11-29T04:24:39Z	comment	52408	0x96d520	{"addr": "0x14096d520", "comment": "Sends 'SetRaceList' (races + equipped). Called only from the menu's constructor (52344): the race list and category are not reset after a race change."}
+2026-11-29T04:24:39Z	comment	52346	0x968830	{"addr": "0x140968830", "comment": "RaceSexMenu::AdvanceMovie. While menu+0x1A3 (race changed) or +0x1A4 is set, waits until the three pending-load arrays are empty, then LoadSliders, camera reset, 'HideLoadingIcon', clears both flags."}
+2026-11-29T04:24:39Z	comment	36103	0x63bf40	{"addr": "0x14063BF40", "comment": "Resource cache call before a race switch (ChangeRace); not on the menu-input path."}
+2026-11-29T04:24:39Z	comment	36104	0x63bf70	{"addr": "0x14063BF70", "comment": "Resource cache call after the race reload (AdvanceMovie); not on the menu-input path."}
+2026-11-29T04:24:47Z	read	52391	0x96bcf0	{"name": "sub_14096BCF0"}
+2026-11-29T04:26:01Z	read	52384	0x96b0d0	{"name": "MenuEventHandler::CanProcess_3"}
+2026-11-29T04:26:01Z	read	52386	0x96b480	{"name": "MenuEventHandler::ProcessButton_1"}
+2026-11-29T04:26:08Z	comment	52384	0x96b0d0	{"addr": "0x14096b0d0", "comment": "RaceSexMenu's MenuEventHandler::CanProcess (vtable 215887 slot 1): takes the mouse (device 1) unless the device manager says a gamepad is on, and keyboard type-1 events with no id."}
+2026-11-29T04:26:08Z	comment	52386	0x96b480	{"addr": "0x14096b480", "comment": "RaceSexMenu's MenuEventHandler::ProcessButton: only a camera-drag flag (menu+0x1A5 set on a press with the cursor below 45% of the screen, cleared on release); always returns 0, so the click still reaches the movie."}
+2026-11-29T04:28:42Z	read	52243	0x960d30	{"name": "ClickHandler::ProcessButton"}
+2026-11-29T04:28:52Z	read		0x960db5	{"name": "ClickHandler::ProcessButton"}
+2026-11-29T04:28:56Z	comment	52243	0x960d30	{"addr": "0x140960d30", "comment": "MenuControls' ClickHandler::ProcessButton (52243): a mouse button press (value!=0, held 0) or release becomes a Scaleform mouse event (type 2 down, 3 up) at MenuCursor's position now (+4 x, +8 y), sent to the top menu by SendScaleformEvent (UIMessageQueue). The click carries its own position."}
+2026-11-29T04:29:04Z	read	52389	0x96b930	{"name": "RaceSexMenu::sub_52389"}
+2026-11-29T05:01:37Z	read	52385	0x96b140	{"name": "MenuEventHandler::ProcessThumbstick_3"}
+2026-11-29T05:02:44Z	read	82182	0x116eca0	{"name": "SendScaleformEvent"}
+2026-11-29T05:03:38Z	read	52255	0x962000	{"name": "ClickHandler::CanProcess"}
+2026-11-29T05:03:44Z	comment	52255	0x962000	{"addr": "0x140962000", "comment": "ClickHandler::CanProcess (52255): only an event whose mapped user event is UserEvents+0x2B8 (the control map's click)."}
+2026-11-29T05:03:44Z	comment	82182	0x116eca0	{"addr": "0x14116eca0", "comment": "SendScaleformEvent (82182): queues a UI message of type 6 (scaleform event) carrying the GFx event, to the menu named by the first argument (\"Top Menu\" from the menu controls' handlers)."}
+2026-11-29T05:07:56Z	read	52369	0x96ab10	{"name": "sub_14096AB10"}
+2026-11-29T05:07:57Z	read	52381	0x96ada0	{"name": "sub_14096ADA0"}
+2026-11-29T05:08:04Z	name	52369	0x96ab10	{"addr": "0x14096AB10", "name": "RaceSexMenu__PrecacheCharGen"}
+2026-11-29T05:08:04Z	name	52381	0x96ada0	{"addr": "0x14096ADA0", "name": "RaceSexMenu__PrecacheCharGenClear"}
+2026-11-29T05:08:04Z	name	52391	0x96bcf0	{"addr": "0x14096BCF0", "name": "RaceSexMenu__ResetPlayer3D"}
+2026-11-29T05:08:07Z	comment	52369	0x96ab10	{"addr": "0x14096AB10", "comment": "PrecacheCharGen (52369; Engine Fixes disable_chargen_precache patches it): queues loads of every playable head part (and its extra parts) of the player's race and sex into the three arrays at 0x1432584A0/B8/D0, unless they already hold entries. Called by the menu's open and ChangeRace."}
+2026-11-29T05:08:07Z	comment	52381	0x96ada0	{"addr": "0x14096ADA0", "comment": "PrecacheCharGenClear (52381; Game.PrecacheCharGenClear calls it): releases the three precache arrays. ChangeRace clears, then precaches the new race."}
+2026-11-29T05:08:07Z	comment	52391	0x96bcf0	{"addr": "0x14096BCF0", "comment": "Sets the player's base changed (2048) and Actor::DoReset3D, then walks its graph: AdvanceMovie's reload end rebuilds the player's 3D for the new race."}
+2026-11-29T05:12:45Z	read	52387	0x96b4e0	{"name": "MenuEventHandler::ProcessMouseMove_2"}
+2026-11-29T05:13:20Z	read	52200	0x95f020	{"name": "sub_14095F020"}
+2026-11-29T05:14:53Z	name	52200	0x95f020	{"addr": "0x14095F020", "name": "MenuControls__ProcessEvent"}
+2026-11-29T05:14:57Z	comment	52200	0x95f020	{"addr": "0x14095F020", "comment": "MenuControls::ProcessEvent (vtable 215773 slot 1): each input event goes to every registered handler that is enabled (+0xC; skipped when UI.modal and its +0xD is clear) and CanProcess; the last one's Process* result is 'handled'. Unhandled: a mouse move becomes a GFx mouse-move at MenuCursor's position, sent to \"Top Menu\"; a button goes through sub_14095FCD0. Handled: nothing more (except an unmapped left click). So a handler that takes mouse moves (RaceSexMenu's 52387) keeps the movie from ever seeing the cursor move."}
+2026-11-29T05:14:57Z	comment	52387	0x96b4e0	{"addr": "0x14096b4e0", "comment": "RaceSexMenu's MenuEventHandler::ProcessMouseMove (52387): turns the player's head while the camera drag flag (+0x175) is set; always returns 1, so MenuControls::ProcessEvent never forwards a mouse move to the race menu's movie. The movie's pointer moves only with a click's own press event."}
+2026-11-29T05:17:18Z	read	52202	0x95f4b0	{"name": "MenuControls::RegisterHandler"}
+2026-11-29T05:17:28Z	read	524132	0xcf9840	{"name": "sub_140CF9840"}
+2026-11-29T05:17:39Z	read	52221	0x960320	{"name": "sub_140960320"}
+2026-11-29T05:17:39Z	read	52219	0x95fb80	{"name": "sub_14095FB80"}
+2026-11-29T05:17:56Z	comment	524132	0xcf9840	{"addr": "0x140CF9840", "comment": "BSInputDeviceManager: the device at +0x70 exists and its vfunc 7 says true (the gamepad in use). MenuControls sends no mouse moves to movies while it does."}
+2026-11-29T05:17:56Z	comment	52221	0x960320	{"addr": "0x140960320", "comment": "Builds a GFx mouse-move event at MenuCursor's position (+4, +8). Not on the race menu's path."}
+2026-11-29T05:17:56Z	comment	52219	0x95fb80	{"addr": "0x14095FB80", "comment": "Forwards one input event to \"Top Menu\" as a GFx event: a button through sub_14095FCD0, a mouse move at MenuCursor's position (unless the gamepad is in use), a char when text entry is on. MenuControls' own unhandled path does the same inline."}
+2026-11-29T05:18:02Z	read	82072	0x1169070	{"name": "sub_141169070"}
+2026-11-29T05:26:19Z	read	51498	0x92a1d0	{"name": "MenuEventHandler::ProcessMouseMove"}
+2026-11-29T05:26:20Z	read	51496	0x92a070	{"name": "CursorMenu::sub_51496"}
+2026-11-29T05:26:28Z	read	82539	0x117a340	{"name": "sub_14117A340"}
+2026-11-29T05:26:49Z	read	82307	0x116ee30	{"name": "UnkData1::NextFrame_internal"}
+2026-11-29T05:27:44Z	comment	51496	0x92a070	{"addr": "0x14092a070", "comment": "CursorMenu::ProcessMessage (51496): on show (1) registers its MenuEventHandler with MenuControls (at the end of the list) and puts its movie's mouse at MenuCursor's place; on hide (3) unregisters it and pops the input contexts."}
+2026-11-29T05:27:44Z	comment	51498	0x92a1d0	{"addr": "0x14092a1d0", "comment": "CursorMenu's MenuEventHandler::ProcessMouseMove (51498): MenuCursor update (moves the cursor, sends the GFx mouse move to \"Cursor Menu\" only) and returns 1."}
+2026-11-29T05:27:44Z	comment	82539	0x117a340	{"addr": "0x14117A340", "comment": "MenuCursor update: the cursor moves by the event's deltas (or takes the Windows cursor when byte_1420CE5B8), then a GFx mouse move at the new place goes to \"Cursor Menu\" (InterfaceStrings+0xB8), not to the menu under it."}
+2026-11-29T05:27:48Z	name	82539	0x117a340	{"addr": "0x14117A340", "name": "MenuCursor__Update"}
