@@ -12,7 +12,7 @@ def run(ctx):
     try:
         ctx.scene(save=None, at='coc WarehouseTraps', pin=True)
         rocks = ['79974', '79973']
-        hanging = ctx.body_readings(rocks)
+        hanging = ctx.body_readings(rocks, motion=4)
         ctx.checkpoint('rocks-hang')
         ctx.expect_trap_hurts(who='guest', at=[5120, -2491, -121], away=[5110, -2280, -121], rounds=1, seconds=6, health=100)
         ctx.retry('rocks-hang')

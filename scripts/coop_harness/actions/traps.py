@@ -156,15 +156,17 @@ class TrapActions:
                               f"{[results[i] for i in missed]}")
         return results
 
-    def body_readings(ctx, ids):
+    def body_readings(ctx, ids, motion=None):
         """The host's first body of each reference in `ids` (hex) now: {hex: {motion, position}}, for expect_bodies_as_host's
-        `like` after a load."""
+        `like` after a load; with `motion`, fails on a body of another motion type."""
         refs = ctx.world_state("", [int(i, 16) for i in ids])
         readings = {}
         for i in ids:
             body = first_body(refs.get(int(i, 16)))
             if not body:
                 raise ctx.failure(f"{i} has no body in the host's game")
+            if motion is not None and body["motion"] != motion:
+                raise ctx.failure(f"{i} in the host's game: motion {body['motion']}, not {motion}")
             readings[i] = {"motion": body["motion"], "position": body["position"]}
         return readings
 
