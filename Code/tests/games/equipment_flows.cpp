@@ -264,9 +264,7 @@ SCENARIO("A copy mid-draw whose owner sheathed before its stream starts ends she
 
 SCENARIO("A copy whose owner turns back from a werewolf plays no sheathe of its own", "[equipment][players][copy-looks]")
 {
-    // Skyrim (host-beast-form-stays-host, 2026-11-28, 2 of 3): the owner's race switch sheathed it (38989) with a new
-    // graph; its record reached the copy before its looks, off its stream: a forced sheathe (WeapUnEquip) on the
-    // werewolf's graph, its latest action for good.
+    // Skyrim (host-beast-form-stays-host, 2026-11-28): the owner's hands-down record reaches the copy before its looks.
     constexpr uint32_t cWerewolf = 0xCDD84, cNord = 0x13746;
     Party party(1, SmokeWorld, false);
     FakeEngine& host = Party::Engine(party.Host());
@@ -291,6 +289,8 @@ SCENARIO("A copy whose owner turns back from a werewolf plays no sheathe of its 
                              guest.Actors.at(cCopy).Weapon == WeaponState::Drawn; },
                 "its copy is a werewolf on its owner's stream, hands up");
     const uint32_t cOwnActions = guest.Actors.at(cCopy).OwnWeaponActions;
+    party.As(party.Host(), [&] { host.PlayerSwitchesRace(cWerewolf); }); // its own race again: nothing changes
+    CHECK(host.Actors.at(FakeEngine::kPlayer).Weapon == WeaponState::Drawn);
 
     guest.BlockAppearance = true; // its looks come after its record
     party.As(party.Host(), [&] { host.PlayerSwitchesRace(cNord); });

@@ -168,10 +168,13 @@ void FakeEngine::ChoosesDifficulty(uint32_t aDifficulty)
 
 void FakeEngine::PlayerSwitchesRace(uint32_t aRace)
 {
-    Npcs[Actors.at(kPlayer).Base].Race = aRace;
     // 37925 with a real change (24669): ActorState::ResetForResurrect (38989) sheathes, and a new graph of the race's.
-    Actors.at(kPlayer).Weapon = WeaponState::Sheathed;
-    ReloadGraph(kPlayer, Actors.at(kPlayer).GraphState, ProjectOfRace(aRace));
+    // Its own race again: 37925 returns at its first compare (actor+0x1F8).
+    if (std::exchange(Npcs[Actors.at(kPlayer).Base].Race, aRace) != aRace)
+    {
+        Actors.at(kPlayer).Weapon = WeaponState::Sheathed;
+        ReloadGraph(kPlayer, Actors.at(kPlayer).GraphState, ProjectOfRace(aRace));
+    }
     Player.Base = std::format("race {:X}", aRace);
     Player.BaseFlags |= 0x2000000; // CHANGE_NPC_RACE
     if (InSession)

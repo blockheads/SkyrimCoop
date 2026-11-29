@@ -579,7 +579,7 @@ bool GraphStreams::AwaitingPoint(uint32_t aFormId) const
         pCopied = it->second;
     }
     std::scoped_lock _{pCopied->Lock};
-    return !pCopied->Held && pCopied->Replayer.NeedsPoint();
+    return !pCopied->Held && !pCopied->Replayer.Playing();
 }
 
 bool GraphStreams::ShouldAsk(uint32_t aFormId)

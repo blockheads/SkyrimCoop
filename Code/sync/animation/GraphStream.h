@@ -121,6 +121,11 @@ struct GraphReplayer
     {
         return !m_started && !m_point;
     }
+    // Replaying from a point its graph took (a queued point not loaded yet is not).
+    [[nodiscard]] bool Playing() const noexcept
+    {
+        return m_started;
+    }
     // The project of the point it is about to load (0: none waiting, or unknown).
     [[nodiscard]] uint32_t PointProject() const noexcept
     {
@@ -226,7 +231,7 @@ struct GraphStreams
     // out of it (HoldWhile's aOwnBody false: its kill move over, on or off its mount).
     void HoldUntilPoint(uint32_t aFormId, uint64_t aTick);
     void PairPlayed(uint32_t aFormId);
-    // Off its stream waiting for a sync point, not held (new, or its owner's graph rebuilt: a race switch).
+    // Not held and no point loaded into its graph yet (new, or its owner's graph rebuilt: a race switch).
     [[nodiscard]] bool AwaitingPoint(uint32_t aFormId) const;
     // True once while it waits for a sync point: ask its owner for one.
     [[nodiscard]] bool ShouldAsk(uint32_t aFormId);

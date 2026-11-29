@@ -441,9 +441,9 @@ Size: medium. Needs: the duo, heap history.
     of the two beast-form scenarios, the first 6 with heap history and all with the quarantine, no crash and no
     double free).
   - What 58360 is (read in IDA): `hkbBehaviorGraph::GetOrCreateNodeClone`, the clone of a template node for this
-    character from the graph's map (+0xE0), made by the node's vfunc +0x60 if missing. A crash there means a node or a
-    map that is not this graph's: freed, or from the graph a race switch replaced (the copy gets a new graph on each
-    race, `docs/re/systems/actor-state.md`, "A race switch and a copy's hands"). The 2026-10-28 copy replayed actions
+    character from the graph's map (+0xE0), made by the node's vfunc +0x60 if missing. Read alone it does not say whose node
+    faulted. Inferred: a node or map that is not this graph's, freed or from the graph a race switch replaced (the copy
+    gets a new graph on each race, measured: `docs/re/systems/actor-state.md`, "A race switch and a copy's hands"). The 2026-10-28 copy replayed actions
     (before the graph stream); the forced sheathe on the old graph fixed below was one such write into a graph about
     to go, so it is a candidate, not a proven cause.
   - The same place as the other guest graph crashes: `travel-graph-crash` reads the clone made from 58360 (CloneNode
