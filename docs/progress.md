@@ -412,6 +412,10 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 
 ### Tests and harness
 
+- **2026-11-28: the race menu's arrows.** A new guest's lost Body click was the race menu's movie missing the
+  cursor's move (its handler takes every mouse move, RaceSexMenu 52387): the press only brought the movie's pointer.
+  The harness's `clicks_race_tab` reads the pointer and the arrow's state and clicks again when the press only
+  pointed ([race-menu.md](re/systems/race-menu.md)); scenario `race-menu-tab-after-race-change`, test `RaceTab`.
 - **2026-11-26: bug-finders.** Sanitized native tests and `FuzzMessages` (testing.md, "Sanitizers and fuzzing"); in
   debug and harness builds `World::Get()` logs a caller off the update and main thread (hooks queue through
   `World::Runner()` and read `World`'s static accessors; since 2026-11-27 no caller is left: the UI draws from a

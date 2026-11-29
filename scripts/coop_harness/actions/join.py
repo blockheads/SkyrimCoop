@@ -2,6 +2,7 @@
 import argparse
 import time
 from ..common import (
+    BACK_TAB,
     BODY_CATEGORY,
     BODY_TAB,
     DOWN_KEY,
@@ -21,6 +22,7 @@ from ..common import (
     NPC_SKILLS,
     QUICKLOAD_KEY,
     QUICKSAVE_KEY,
+    RACE_BASE,
     RACE_MENU,
     RACE_MENU_DONE_KEY,
     RACE_PANELS,
@@ -432,6 +434,42 @@ class JoinActions:
         return ctx.menu_var("client", RACE_MENU, f"{RACE_PANELS}.{field}")
 
 
+    def race_menu_state(ctx):
+        """What the guest's race menu shows: the menus, the open category, the highlights, the panel's pending race
+        change (RaceSexPanels.UpdateInterval, -1 none), its loading icon, its movie's pointer and the cursor."""
+        var = lambda path: ctx.menu_var("client", RACE_MENU, path)
+        return (f"menus {sorted(ctx.menus('client'))}, category {ctx.race_panel('_CategoriesList.selectedIndex')}"
+                f" ({ctx.race_panel('_CategoriesList.selectedEntry.text')}), race {ctx.race_panel('_SubList1.selectedIndex')},"
+                f" slider {ctx.race_panel('_SubList2.selectedIndex')}, pending {var('_global.RaceSexPanels.UpdateInterval')},"
+                f" loading {var(f'{RACE_BASE}.LoadingIconInstance._visible')}, arrow {var(f'{RACE_BASE}.RightClickInstance.state')},"
+                f" pointer {ctx.race_pointer()}, cursor {ctx.game_state('client').get('cursor')}")
+
+
+    def race_pointer(ctx):
+        """Where the race menu's movie has the mouse (window pixels)."""
+        return tuple(ctx.menu_var("client", RACE_MENU, f"_root._{axis}mouse") for axis in "xy")
+
+
+    def clicks_race_tab(ctx, back=False):
+        """The guest's player clicks the race menu's next-category arrow (back: the previous one's). The menu's movie
+        can miss the cursor's move (RaceSexMenu 52387): a press away from its pointer only brings it, so then the player
+        clicks again (docs/re/systems/race-menu.md)."""
+        target, arrow = (BACK_TAB, "LeftClickInstance") if back else (BODY_TAB, "RightClickInstance")
+        ctx.move_cursor("client", target)
+        on_arrow = lambda: all(v is not None and abs(v - t) <= 2 for v, t in zip(ctx.race_pointer(), target))
+        state = lambda: ctx.menu_var("client", RACE_MENU, f"{RACE_BASE}.{arrow}.state")
+        for _ in range(2):
+            ctx.player_command("client", {"cmd": "mouse", "button": 0, "down": True})
+            try:
+                ctx.wait_for("[client] the race menu's pointer is on the arrow", on_arrow, 5, explain=ctx.race_menu_state)
+                pressed = ctx.wait_for(f"[client] the race menu's {arrow} state reads", state, 5, explain=ctx.race_menu_state) == "down"
+            finally:
+                ctx.player_command("client", {"cmd": "mouse", "button": 0, "down": False})
+            if pressed:
+                return
+        raise ctx.failure(f"[client] the race menu's {arrow} took no press with the pointer on it ({ctx.race_menu_state()})")
+
+
     def press_until(ctx, what, code, done, presses=12):
         """The client's player presses the key until done() holds, each press waiting for the menu to move."""
         for _ in range(presses):
@@ -450,10 +488,9 @@ class JoinActions:
             before = ctx.race_panel("_CategoriesList.selectedIndex")
             if before == index:
                 return
-            ctx.move_cursor("client", BODY_TAB)
-            ctx.click("client")
+            ctx.clicks_race_tab()
             ctx.wait_for(f"[client] the race menu opens its next category (for {index})",
-                     lambda: ctx.race_panel("_CategoriesList.selectedIndex") != before, 10)
+                     lambda: ctx.race_panel("_CategoriesList.selectedIndex") != before, 10, explain=ctx.race_menu_state)
         raise ctx.failure(f"[client] the race menu never opened category {index}")
 
 
@@ -551,7 +588,8 @@ class JoinActions:
                 return
             index, worn = ctx.race_panel("_SubList1.selectedIndex"), identity().get("race")
             ctx.tap_key("client", UP_KEY)
-            ctx.wait_for("[client] the race list takes the press", lambda: ctx.race_panel("_SubList1.selectedIndex") != index, 5)
+            ctx.wait_for("[client] the race list takes the press", lambda: ctx.race_panel("_SubList1.selectedIndex") != index, 5,
+                         explain=ctx.race_menu_state)
             ctx.wait_for("[client] the engine puts on the highlighted race", lambda: identity().get("race") != worn, 15)
         raise ctx.failure(f"[client] race {race:X} not reached after 12 presses")
 
@@ -561,9 +599,9 @@ class JoinActions:
         ctx.wait_for("[client] joining opens character creation", lambda: ctx.race_panel("_SubList1.selectedIndex") is not None, 90)
         identity = lambda: ctx.player_snapshot("client").get("identity") or {}
         ctx.selects_race(race, identity)
-        ctx.move_cursor("client", BODY_TAB)
-        ctx.click("client")
-        ctx.wait_for("[client] the Body category is open", lambda: ctx.race_panel("_CategoriesList.selectedIndex") == BODY_CATEGORY, 10)
+        ctx.clicks_race_tab()
+        ctx.wait_for("[client] the Body category is open", lambda: ctx.race_panel("_CategoriesList.selectedIndex") == BODY_CATEGORY, 10,
+                     explain=ctx.race_menu_state)
         ctx.press_until("female", MENU_RIGHT_KEY, Watch(ctx, lambda: identity().get("female"), bool))
         ctx.styles_character()
         # Naming resumes joining immediately: capture the chosen face before confirming it.

@@ -103,7 +103,7 @@ every other section needs the duo.
 - [A merchant's barter line never offered to a guest](#a-merchants-barter-line-never-offered-to-a-guest): small
 - [The guest's chat misses a refused start](#the-guests-chat-misses-a-refused-start): small
 - [The guest's Load list never opens](#the-guests-load-list-never-opens): small
-- [A new guest's race menu](#a-new-guests-race-menu): small
+- [A new guest's race list misses a press](#a-new-guests-race-list-misses-a-press): small
 - [A guest's rejoin from the host's menu load](#a-guests-rejoin-from-the-hosts-menu-load): small
 - [Seen once in the run of 2026-11-28](#seen-once-in-the-run-of-2026-11-28): small
 
@@ -1105,16 +1105,18 @@ Agent task: read what the guest's Load list does with no save of its playthrough
 
 Size: small. Needs: the duo.
 
-### A new guest's race menu
+### A new guest's race list misses a press
 
-`guest-makes-character-then-joins`: "[client] the Body category is open" timed out after 10 s, then the host refused
-the guest ("has no character in the host's save and brings none") and the duo was booted again (2026-11-22, and once
-here, passing in the rerun). `first-time-join-breton` failed the same menu once ("[client] the race list takes the
-press" timed out), then its end comparison on a door's lock level (`200CAAC`, 25 against 0).
+`first-time-join-breton` failed once (2026-11-28) at "[client] the race list takes the press": the race list's
+highlight did not move for 5 s, then its end comparison differed on a door's lock level (`200CAAC`, 25 against 0).
+The Body category's lost click of the same scenarios was the race menu's movie missing the cursor's move
+([race-menu.md](re/systems/race-menu.md)), fixed in the harness; a press lost that way moves the focus off the list,
+but no click comes before the race list in this scenario, so this one is not explained. The wait now prints the
+menu's state (category, highlights, pending race change, loading icon, arrow, the movie's pointer).
 
-Agent task: read the race menu's state at the timeout (the menus open, the category list) in a failing run.
+Agent task: when it shows again, read that state at the timeout.
 
-Size: small. Needs: the duo (`--repeat 4`).
+Size: small. Needs: the duo.
 
 ### A guest's rejoin from the host's menu load
 

@@ -94,7 +94,8 @@ the control map's, as in game menus:
 - The menus' state is readable with `menu_var`, numbers or strings (`reference/plugins/skyrimui`): the main menu's
   `_root.MenuHolder.Menu_mc.MainList.selectedEntry.index` (NEW is 1) and `strCurrentState` ("MainConfirm"), the
   race menu's `_root.RaceSexMenuBaseInstance.RaceSexPanelsInstance` `_CategoriesList`, `_SubList1` (races),
-  `_SubList2` (sliders).
+  `_SubList2` (sliders). The race menu's movie sees no cursor moves of its own, so its category arrows take a click
+  only with its pointer on them: [race-menu.md](race-menu.md).
 
 ## Taking input (the chat line)
 
