@@ -779,6 +779,32 @@ TEST_CASE("A trap's contact comes from the touched guest's game, its hit from th
     CHECK(session.SentTo<NotifyTrapHit>(kOtherPeer).empty());
 }
 
+TEST_CASE("A trap's contact and hit on a guest's ridden horse go by its rider's game", "[HostAuthority][traps]")
+{
+    Session session;
+    const uint32_t cHorse = session.Character(kHost);
+    TrapContactRequest contact;
+    contact.TargetId = cHorse;
+    contact.Trap = GameId(0, 0x54B15);
+    TrapHitRequest hit;
+    hit.TargetId = cHorse;
+    hit.Damage = 30.f;
+    session.Receive(kPeer, contact); // the host's own horse: its contacts are the host's
+    session.Receive(kHost, hit);
+    CHECK(session.TrapsTouched.empty());
+    CHECK(session.Outbox.empty());
+
+    session.Receive(kPeer, RideClaim(session.Character(kPeer), cHorse));
+    session.Outbox.clear();
+    session.Receive(kOtherPeer, contact);
+    CHECK(session.TrapsTouched.empty());
+    session.Receive(kPeer, contact);
+    CHECK(session.TrapsTouched.size() == 1);
+    session.Receive(kHost, hit);
+    REQUIRE(session.SentTo<NotifyTrapHit>(kPeer).size() == 1);
+    CHECK(session.SentTo<NotifyTrapHit>(kOtherPeer).empty());
+}
+
 TEST_CASE("A quest one per player: the game that learned it tells every other", "[HostAuthority][SystemQuests]")
 {
     Session session;

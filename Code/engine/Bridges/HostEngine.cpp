@@ -528,7 +528,7 @@ void HostEngine::TouchTrap(const Payloads::TrapContact& acContact) noexcept
     const uint32_t cTrap = acContact.Trap.ModId == ObjectChange::kCreatedModId ? 0xFF000000 | acContact.Trap.BaseId : ToGame(acContact.Trap);
     auto* pTrap = Cast<TESObjectREFR>(TESForm::GetById(cTrap));
     auto* pCopy = Cast<Actor>(TESForm::GetById(Utils::GetFormIdBySessionId(acContact.TargetId)));
-    if (pTrap && pCopy && pCopy->GetExtension()->IsOtherPlayer())
+    if (pTrap && pCopy && pCopy->GetExtension() && pCopy->GetExtension()->IsCopy())
         Traps::RaiseContact(*pTrap, *pCopy, acContact);
 }
 

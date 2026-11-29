@@ -1,0 +1,9 @@
+time	op	id	rva	item
+2026-11-29T18:41:38Z	read	80510	0x10dd8a0	{"name": "bhkCharacterPointCollector__ReportTrapContacts"}
+2026-11-29T18:41:45Z	read	26067	0x408120	{"name": "bhkTrapListener__ContactAdded"}
+2026-11-29T18:41:54Z	local	26067	0x408120	{"func_addr": "0x140408120", "old": "CollidableRef", "new": "pTrapRef"}
+2026-11-29T18:41:54Z	local	26067	0x408120	{"func_addr": "0x140408120", "old": "v7", "new": "pToucher"}
+2026-11-29T18:41:54Z	local	26067	0x408120	{"func_addr": "0x140408120", "old": "v8", "new": "pToucherActor"}
+2026-11-29T18:41:54Z	local	26067	0x408120	{"func_addr": "0x140408120", "old": "HandleSafe", "new": "pToucherHandle"}
+2026-11-29T18:41:54Z	comment	26067	0x408120	{"addr": "0x140408120", "comment": "26067. Only actors (form type 62) are targets. An activator's keyword filters the actor (vfunc 0x240). Then AddContact 25715. The target is the reference owning the stepping character's own body (contact +0x20), the trap's is +0x30: a ridden horse's step names the horse, not its rider."}
+2026-11-29T18:41:54Z	comment		0x408162	{"addr": "0x140408162", "comment": "toucher must be an Actor (FormType 62): the character whose controller stepped"}

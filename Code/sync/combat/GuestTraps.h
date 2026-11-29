@@ -10,8 +10,8 @@
 struct TrapContactEvent;
 struct World;
 
-// A guest's traps (docs/design/traps.md): what touched its player goes to the host's script, the host's hit on it is
-// taken here.
+// A guest's traps (docs/re/systems/traps.md): what touched its actor (its player, its horse) goes to the host's
+// script, the host's hit on it is taken here.
 struct GuestTraps
 {
     GuestTraps(World& aWorld, entt::dispatcher& aDispatcher) noexcept;

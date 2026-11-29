@@ -5,25 +5,25 @@
 #include <chrono>
 
 // Whose a trap's contact and hit are, with no engine (docs/design/traps.md): the host runs the trap's script, each
-// game judges what touched its own player. Checked by UnitTests; the hooks and GameTests' fake engine follow it.
+// game judges what touched an actor it owns (its player, its ridden horse). Checked by UnitTests; the hooks and GameTests' fake engine follow it.
 namespace TrapRules
 {
 enum class Contact
 {
     Raise,   // the engine's event, as it is
-    AskHost, // a guest's own player: the host's script decides
+    AskHost, // a guest's own actor: the host's script decides
     Drop,    // the toucher's own game judges it
 };
 
-// aFromRequest: a guest's contact, raised on the host for its copy.
+// aFromRequest: a guest's contact, raised on the host for its copy. On the host every copy is a guest's.
 [[nodiscard]] constexpr Contact OfContact(bool aInSession, bool aHosting, HitRules::Party aTarget, bool aFromRequest) noexcept
 {
     using enum HitRules::Party;
     if (!aInSession || aFromRequest)
         return Contact::Raise;
     if (aHosting)
-        return aTarget == OtherPlayer ? Contact::Drop : Contact::Raise;
-    return aTarget == LocalPlayer ? Contact::AskHost : Contact::Drop;
+        return aTarget == OtherPlayer || aTarget == Copy ? Contact::Drop : Contact::Raise;
+    return aTarget == LocalPlayer || aTarget == Local ? Contact::AskHost : Contact::Drop;
 }
 
 // A launch raised for the others: all but an actor's concentration spell, which its copy casts (the cast sync). An
@@ -49,7 +49,7 @@ enum class Contact
 enum class Hit
 {
     Apply,    // the engine's hit here
-    AskOwner, // the host's script hit a guest's copy: its game takes it
+    AskOwner, // the host's script hit a guest's actor's copy: its game takes it
     Drop,     // a copy: its owner's game decides
 };
 
@@ -58,7 +58,7 @@ enum class Hit
     using enum HitRules::Party;
     if (!aInSession || aTarget == LocalPlayer || aTarget == Local)
         return Hit::Apply;
-    return aHosting && aTarget == OtherPlayer ? Hit::AskOwner : Hit::Drop;
+    return aHosting && (aTarget == OtherPlayer || aTarget == Copy) ? Hit::AskOwner : Hit::Drop;
 }
 
 // A guest's own copy of a world cast on its player (no actor casts it: a trap's spell, a hazard, an explosion, a

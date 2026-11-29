@@ -86,6 +86,16 @@ stayed on the host, so the guest saw no flames. The addressed vtable's sink also
 Spell.Cast's first argument), so the caster read as the spell. Both fixed (UnitTests `code_reach_tests`); on the duo the
 guest's game then casts the flames from its own jets, its copy of the host burning for nothing (copies mirror).
 
+## A guest's ridden horse (read in IDA, 2026-11-29)
+
+`bhkTrapListener::ContactAdded` (26067) names as target the reference owning the stepping character's own body (the
+contact's +0x20; the trap's is +0x30), so a ridden horse's controller step reports the horse, not its rider (the rider
+sits on layer 33 in the mount's group: `player-mount.md`). On the guest the horse is its own actor (`Local`), on the host
+a copy. So `TrapRules` treats any actor a guest owns as its player: the guest asks the host with its contact
+(`OfContact`: `Local` too), the host drops its own copy's contacts, and the script's `ProcessTrapHit` on a copy goes to
+its owner's game (`OfHit`: `Copy` too; `HostCombat` checks the owner, not that it is a player). GameTests "A trap that
+touches a guest's ridden horse"; duo `guest-horse-in-trap`.
+
 ## Who simulates a trap's bodies (audited 2026-11-24)
 
 A guest's hit by a touching trap is judged on the guest's game: its own copy of the trap's body touches its own player,

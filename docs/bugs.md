@@ -59,7 +59,6 @@ every other section needs the duo.
 **Combat**
 
 - [A guest's game stalls on its first swing](#a-guests-game-stalls-on-its-first-swing): small
-- [A guest's horse in a trap](#a-guests-horse-in-a-trap): small, no duo first
 - [After the host loads a save, a guest's moved objects stay](#after-the-host-loads-a-save-a-guests-moved-objects-stay): medium
 
 **Found by the playthrough flow**
@@ -555,18 +554,6 @@ Agent task: `coop_test.py scenario --repeat 10 melee-client-hits-host-npc` on fr
 report and the guest's log around the swing say what the main thread waited on. Not seen in ten runs: delete this.
 
 Size: small. Needs: the duo.
-
-### A guest's horse in a trap
-
-Agent task: route a trap's contact and hit for a guest-owned actor that is not its player (a ridden horse) to its owner's
-game, with a mounted GameTests flow in which the horse loses health once.
-
-Size: small. Needs: no duo first (GameTests), the duo to confirm.
-
-- **A guest's ridden horse takes no trap damage** (review of PR #124, 2026-11-24, read, not measured): on the guest it
-  is `Local`, so `TrapRules::OfContact` drops its contact; on the host it is a `Copy`, so `OfHit` drops the script's
-  hit, and `HostCombat::OnTrapHit` accepts only player targets. `trap_rules_tests` currently expects the drop.
-  - Start: `TrapRules.h` (`OfContact`, `OfHit`), `HostCombat::OnTrapContact` / `OnTrapHit` (owner checks).
 
 ### After the host loads a save, a guest's moved objects stay
 
