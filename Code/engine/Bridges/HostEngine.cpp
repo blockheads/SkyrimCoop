@@ -744,11 +744,9 @@ std::optional<std::vector<ObjectChange>> HostEngine::ReadCellState(const GameId&
         if (const uint32_t cFormId = ToGame(cRef.Id))
             guestRows[cFormId] |= cRef.Flags;
     std::vector<ObjectChange> changes;
-    // The cell's own flags its record holds (its owner's door unlocked since the load).
-    const BGSSaveLoadGame* pSaveLoad = BGSSaveLoadGame::Get();
-    if (pSaveLoad && pSaveLoad->ChangeFlags(*pCell, FormChangeRows::cCellFlags))
-        if (const auto cId = ToSession(pCell->formID))
-            changes.push_back(CellFlagsRow(*cId, *pCell));
+    // The cell's own flags, always: a guest's that differ go back to the host's (its owner's door unlocked or not).
+    if (const auto cId = ToSession(pCell->formID))
+        changes.push_back(CellFlagsRow(*cId, *pCell));
     const auto cReferences = pCell->GetReferences();
     // The host's created ones there first, so the guest makes its own, with their rows.
     for (TESObjectREFR* pRef : cReferences)

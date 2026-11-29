@@ -41,3 +41,11 @@ time	op	id	rva	item
 2026-11-29T16:39:45Z	comment	19017	0x2bf630	{"addr": "0x1402BF630", "comment": "19017 TESObjectCELL::SetWarnToLeave(cell, on): flag 0x200, change flag 2. 12981 clears it beside 19015."}
 2026-11-29T16:39:45Z	comment	12981	0x191c00	{"addr": "0x140191C00", "comment": "12981 SetDoorCellsOpen(teleport, door, unlocked): for both cells of a load door (the door's and its linked door's) that have an owner: cell flag 0x40 (CommonLib kHandChanged) = unlocked (19015), flag 0x200 warn-to-leave cleared (19017). Callers: UnlockOwnedDoor 39105 (true), LockOwnedDoor 39106 (false), papyrus ObjectReference.Lock, console Lock/Unlock. So an owned cell is open (no trespass, 18909) while its owner's door is unlocked."}
 2026-11-29T16:39:45Z	comment	19014	0x2bf580	{"addr": "0x1402BF580", "comment": "19014 TESObjectCELL::SetPublic(cell, public): cellFlags +0x40 bit 0x20, change flag 2. Callers: papyrus Cell.SetPublic (56060) and the console's SetCellPublicFlag only."}
+2026-11-29T17:06:48Z	read	35222	0x5ec750	{"name": "sub_1405EC750"}
+2026-11-29T17:06:49Z	read	35223	0x5ec770	{"name": "sub_1405EC770"}
+2026-11-29T17:06:54Z	name	35222	0x5ec750	{"addr": "0x1405EC750", "name": "DialogueItem::FirstResponse"}
+2026-11-29T17:06:54Z	name	35223	0x5ec770	{"addr": "0x1405EC770", "name": "DialogueItem::NextResponse"}
+2026-11-29T17:06:57Z	comment	35222	0x5ec750	{"addr": "0x1405EC750", "comment": "35222 DialogueItem::FirstResponse: the response cursor (+0x18) to the list head (+0x8); true when there is a first response."}
+2026-11-29T17:06:57Z	comment	35223	0x5ec770	{"addr": "0x1405EC770", "comment": "35223 DialogueItem::NextResponse: the cursor to the next response; true when there is one."}
+2026-11-29T17:06:57Z	comment		0x3c0d55	{"addr": "0x1403c0d55", "comment": "Talk branch: the actor's greeting (19519, unless its greet timer runs) as a DialogueItem (25541) for the player; when its info (+0x20) has flag 1 (goodbye) and it has exactly one response (35222 true, 35223 false), the line is only said (Character::SayLineToPlayer 37367) and Activate returns 1: SetDialogueWithPlayer (37200) is never called."}
+2026-11-29T17:06:57Z	comment	19133	0x2c8010	{"addr": "0x1402c8010", "comment": "19133 TESObjectCELL::SaveGame: change flag 2 writes flags & 0x260 (public, owner door unlocked, warn to leave) with the +0x42 word; 4 the name; 8 the owner."}

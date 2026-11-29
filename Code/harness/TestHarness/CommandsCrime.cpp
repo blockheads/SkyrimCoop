@@ -264,7 +264,7 @@ nlohmann::json Crime(Harness&, const nlohmann::json& aRequest)
                               {"owner", ownership && ownership->owner ? ownership->owner->formID : 0},
                               {"trespass", cell && cell->IsTrespassing(player)},
                               {"reporting", (reinterpret_cast<const CrimeEngine::Player*>(player)->Flags4 & 4) != 0}};
-        if (const auto cInputs = EngineCalls::GetTrespassInputs())
+        if (const auto cInputs = EngineCalls::GetTrespassInputs(actor->formID))
             result.update({{"cell_flags", cInputs->CellFlags}, {"allowed", cInputs->Allowed}, {"friendship", cInputs->Friendship}});
         return result;
     }

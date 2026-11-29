@@ -79,20 +79,24 @@ SCENARIO("A shopkeeper opens their shop on the host's game: a guest in it is no 
     FakeEngine& host = Party::Engine(party.Host());
     FakeEngine& guest = Party::Engine(party.Guest());
     party.As(party.Host(), [&] { host.LoadCell(kShop); });
-    WHEN("the guest is in the shop as it opens")
+    WHEN("the shop opens while the guest is elsewhere")
     {
-        guest.LoadCell(kShop);
         party.As(party.Host(), [&] { host.OwnerUnlocksDoor(kShop); });
-        party.Until([&] { return !guest.PlayerTrespasses(kShop); }, "the guest's player is no trespasser in the open shop");
+        party.Until([&] { return !guest.PlayerTrespasses(kShop); }, "the live row opens the guest's shop");
         CHECK(!host.PlayerTrespasses(kShop));
     }
-    WHEN("the shop opened before the guest came in")
+    WHEN("the shop opened before the guest joined, and the guest walks in")
     {
-        party.As(party.Host(), [&] { host.OwnerUnlocksDoor(kShop); });
-        party.As(party.Host(), [&] { host.PlayerSetsLock(kGate, false, 50); });
-        party.Until([&] { return !guest.References[kGate].Locked; }, "a marker after it reaches the guest");
+        host.CellFlags[kShop] = 0x40; // no live row left to send
+        CHECK(guest.PlayerTrespasses(kShop));
         guest.LoadCell(kShop);
         party.Until([&] { return !guest.PlayerTrespasses(kShop); }, "the shop's state opens it on the guest's game");
+    }
+    WHEN("the guest's game alone holds it open")
+    {
+        guest.CellFlags[kShop] = 0x40;
+        guest.LoadCell(kShop);
+        party.Until([&] { return guest.PlayerTrespasses(kShop); }, "the shop's state closes it again, as the host's");
     }
 }
 

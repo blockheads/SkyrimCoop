@@ -852,14 +852,14 @@ bool SetPlayerKnows(uint32_t aFormId, bool aKnows) noexcept;
 // The condition GetRelationshipRank (21679): aActor's relationship with aOther (-3 archnemesis to 4 lover); none for
 // no such actor.
 std::optional<int32_t> GetRelationshipRank(uint32_t aActor, uint32_t aOther) noexcept;
-// The trespass rule's inputs for this game's player in its cell (TESObjectCELL::IsTrespassing 18909, crime.md).
+// The trespass rule's inputs for this game's player in aActor's cell (TESObjectCELL::IsTrespassing 18909, crime.md).
 struct TrespassInputs
 {
     uint16_t CellFlags{}; // 0x20 public (Cell.SetPublic), 0x40 kHandChanged: either one, no trespass
     bool Allowed{};      // TESObjectCELL::IsAllowedByOwner (18908)
-    uint32_t Friendship{}; // PlayerCharacter::GetOwnerFriendship (40669) with the cell's owner
+    uint32_t Friendship{}; // PlayerCharacter::GetOwnerFriendship (40669) with the cell's owner, a faction
 };
-std::optional<TrespassInputs> GetTrespassInputs() noexcept;
+std::optional<TrespassInputs> GetTrespassInputs(uint32_t aActor) noexcept;
 // A word of power's unlocked flag (0x10000), and setting it (14640).
 std::optional<bool> GetUnlocked(uint32_t aFormId) noexcept;
 bool SetUnlocked(uint32_t aFormId, bool aUnlocked) noexcept;

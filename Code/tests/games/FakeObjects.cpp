@@ -245,7 +245,6 @@ void FakeEngine::OwnerUnlocksDoor(uint32_t aCell)
 {
     auto& flags = CellFlags[aCell];
     flags = static_cast<uint16_t>((flags | 0x40) & ~0x200);
-    CellFlagsRecorded.insert(aCell);
     if (!IsGuest && FormChangeRows::Sent(FormChangeRows::Form::kCell, FormChangeRows::cCellFlags, ~0u))
         Recorded.push_back({.Type = ObjectChange::Kind::kCellFlags, .Object = SessionIdOf(aCell), .Value = flags});
 }
@@ -553,14 +552,14 @@ std::vector<ObjectChange> FakeEngine::RowsOf(uint32_t aReference) const
 
 bool FakeEngine::Apply(const ObjectChange& acChange, bool aLoad)
 {
+    // Every game has every cell (GuestEngine::ApplyObjectChange).
+    if (acChange.Type == ObjectChange::Kind::kCellFlags)
+    {
+        CellFlags[FormIdOf(acChange.Object)] = static_cast<uint16_t>(acChange.Value & FormChangeRows::cCellSavedFlags);
+        return true;
+    }
     if (const auto cCell = CellOwners.find(FormIdOf(acChange.Object)); cCell != CellOwners.end())
     {
-        if (acChange.Type == ObjectChange::Kind::kCellFlags)
-        {
-            CellFlags[cCell->first] = static_cast<uint16_t>(acChange.Value & FormChangeRows::cCellSavedFlags);
-            CellFlagsRecorded.insert(cCell->first);
-            return true;
-        }
         if (acChange.Type != ObjectChange::Kind::kOwner)
             return false;
         cCell->second = FormIdOf(acChange.Item);
@@ -678,9 +677,9 @@ std::optional<std::vector<ObjectChange>> FakeEngine::CellState(const GameId& acC
         if (cReference.Cell == cCell && (Changed.contains(cId) || Changed.contains(LockHolderOf(cId)) || cNamed))
             std::ranges::move(RowsOf(cId), std::back_inserter(rows));
     }
-    // The cell's own flags its record holds (HostEngine::ReadCellState).
-    if (CellFlagsRecorded.contains(cCell) && FormChangeRows::Sent(FormChangeRows::Form::kCell, FormChangeRows::cCellFlags, ~0u))
-        rows.push_back({.Type = ObjectChange::Kind::kCellFlags, .Object = SessionIdOf(cCell), .Value = CellFlags.at(cCell)});
+    // The cell's own flags, always (HostEngine::ReadCellState).
+    const auto cFlags = CellFlags.find(cCell);
+    rows.push_back({.Type = ObjectChange::Kind::kCellFlags, .Object = SessionIdOf(cCell), .Value = cFlags != CellFlags.end() ? cFlags->second : 0u});
     for (const auto& [cId, cActor] : Actors)
         if (cActor.Cell == cCell && cActor.OwnerRecorded &&
             FormChangeRows::Sent(FormChangeRows::Form::kActor, FormChangeRows::cReferenceOwnership, ~0u))

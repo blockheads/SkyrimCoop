@@ -623,7 +623,11 @@ class PlayerVerbs:
         ctx.pick_line_with_keys(instance, index)
         before = [option.get("text") for option in options]
         speaking = {"seen": False}
-        def answered():  # the speaker has said the response: new options, its line over, or the conversation over
+        services = ("BarterMenu", "GiftMenu", "TrainingMenu", "ContainerMenu")  # a line whose result opens one
+        def answered():  # the speaker has said the response: new options, its line over, a service menu, or the end
+            opened = sorted(ctx.menus(instance) & set(services))
+            if opened:
+                return {"menu": opened[0]}
             shown = ctx.dialogue(instance)
             if not shown.get("open"):
                 return {"closed": True}

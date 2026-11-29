@@ -2,10 +2,8 @@
 
 #include <cstdint>
 
-// Which of a form's recorded changes the host sends its guests as rows (HostEngine::OnFormChange): a world
-// reference's states (ReferenceStates), a cell's owner (the party's house) and flags (a shop opened), and an actor's
-// owner (the party's horse).
-// An actor's other states are its owner's game's.
+// The recorded changes the host sends as rows (HostEngine::OnFormChange): a reference's states, a cell's owner and
+// flags, an actor's owner (an actor's other states are its owner's game's).
 namespace FormChangeRows
 {
 enum class Form

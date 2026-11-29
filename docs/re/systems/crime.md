@@ -369,18 +369,22 @@ Actor::Update (37348), every frame
   `ObjectReference.Lock` and the console's `Lock`/`Unlock`. A picked lock (20226 alone) does not open the cell.
 - **The friend map** (`PlayerCharacter` +0x460, `TESFaction*` to four counts by relationship level) is filled only by
   papyrus `Actor.SetRelationshipRank` (37674 adds and removes the actor's `kCanBeOwner` factions) and the save.
-- **The save keeps** a cell's flags `& 0x260` under change flag 2 (`TESObjectCELL::SaveGame`/`LoadGame`, vtable 0x0E/0x0F).
-- **The greeting:** `TESNPC::Activate` (24715) picks the actor's greeting before `SetDialogueWithPlayer` (37200); a
-  goodbye-flagged one is only said (`SayLineToPlayer` 37367). Trespassing, that is info 88739 (goodbye, `IsTrespassing
-  == 1`, the shared line `DGSharedTrespassNotSupposedToBeHere` 8875B), so the guest never asked the host to talk.
+- **The save keeps** a cell's flags `& 0x260` under change flag 2 (`TESObjectCELL::SaveGame` 19133 / `LoadGame` 19134).
+- **The greeting:** `TESNPC::Activate` (24715) picks the actor's greeting (19519, 25541) before `SetDialogueWithPlayer`
+  (37200). When its info has the goodbye flag and exactly one response (35222 true, 35223 false), the line is only said
+  (`SayLineToPlayer` 37367) and Activate returns. Read in Skyrim.esm: info 88739 is such a greeting (goodbye,
+  `IsTrespassing == 1`, the shared line `DGSharedTrespassNotSupposedToBeHere` 8875B). Measured: the guest's log shows its
+  copy saying 8875B's voice file as the activate ran, and no ask to the host. That the engine took 88739 is inferred
+  from that line.
 - **Measured** (duo, Belethor's shop 165B3, owner faction 93B17, noon, harness `crime trespass_state`): both games'
-  player reporting, not allowed, friendship 0, not public; the host's cell flags 0xD1 (0x40 set: Belethor's AI
-  unlocked his door), the guest's 0x91 (copies run no AI); the host's player no trespasser, the guest's trespassing.
-  `SetCellPublicFlag` on the guest ended its trespass at once.
+  player reporting, not allowed, friendship 0, not public; the host's cell flags 0xD1 (0x40 set), the guest's 0x91;
+  the host's player no trespasser, the guest's trespassing. `SetCellPublicFlag` on the guest ended its trespass at once.
+  Inferred, not captured: the host's 0x40 came from Belethor's package unlocking his door (39105), the only owner path
+  to 12981; a guest's copies run no AI. Both games booted fresh, so no save set it.
 
 Fix: a cell's flags change (change flag 2) is a row (`FormChangeRows`, `kCellFlags`): live from the host's change
-funnel, and in a guest's cell-state answer when the host's record holds it; the guest sets them with 19014, 19015 and
-19017. GameTests "A shopkeeper opens their shop on the host's game: a guest in it is no trespasser", scenario
+funnel, and always in a guest's cell-state answer (a guest's differing flags go back to the host's); the guest sets
+them with 19014, 19015 and 19017. GameTests "A shopkeeper opens their shop on the host's game: a guest in it is no trespasser", scenario
 `guest-trespasses-in-open-shop`.
 
 ## What SkyrimCoop does about it

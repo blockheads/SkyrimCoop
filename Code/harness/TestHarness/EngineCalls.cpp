@@ -1843,19 +1843,23 @@ std::optional<int32_t> GetRelationshipRank(uint32_t aActor, uint32_t aOther) noe
     return static_cast<int32_t>(result);
 }
 
-std::optional<TrespassInputs> GetTrespassInputs() noexcept
+std::optional<TrespassInputs> GetTrespassInputs(uint32_t aActor) noexcept
 {
     using TAllowed = bool(TESObjectCELL*, Actor*);
     using TFriendship = uint32_t(PlayerCharacter*, TESForm*);
     POINTER_SKYRIMSE(TAllowed, s_allowed, 18908);
     POINTER_SKYRIMSE(TFriendship, s_friendship, 40669);
     auto* pPlayer = PlayerCharacter::Get();
-    TESObjectCELL* pCell = pPlayer ? pPlayer->GetParentCellEx() : nullptr;
-    if (!pCell)
+    const Actor* pActor = GetActor(aActor);
+    TESObjectCELL* pCell = pActor ? pActor->GetParentCellEx() : nullptr;
+    if (!pPlayer || !pCell)
         return std::nullopt;
-    TESForm* pOwner = pCell->GetOwner();
+    // As 18909 asks: the cell's owner as 18982 finds it; 40669 takes a faction only.
+    using TCellOwner = TESForm*(TESObjectCELL*);
+    POINTER_SKYRIMSE(TCellOwner, s_cellOwner, 18982);
+    auto* pFaction = Cast<TESFaction>(s_cellOwner(pCell));
     return TrespassInputs{static_cast<uint16_t>(pCell->cellFlags[0] | pCell->cellFlags[1] << 8), s_allowed(pCell, pPlayer),
-                          pOwner ? s_friendship(pPlayer, pOwner) : 0u};
+                          pFaction ? s_friendship(pPlayer, pFaction) : 0u};
 }
 
 bool IsInKillMove(uint32_t aFormId) noexcept
