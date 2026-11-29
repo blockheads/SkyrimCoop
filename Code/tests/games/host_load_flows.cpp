@@ -170,8 +170,8 @@ SCENARIO("A host load makes the chosen save's character the engine's, as loading
 
 SCENARIO("A game started without a character lists its own saves in the Journal, and the host loads one", "[load][saves]")
 {
-    // A coc from the main menu (the duo's boot) or a load of a save named without fields: no GenerateCharacterID
-    // (35757), so the pair stays {0, 0} while MakeSaveName (35749) names the saves with the game's flag.
+    // A coc from the main menu (the duo's boot): no GenerateCharacterID (35757), so the pair stays {0, 0} while
+    // MakeSaveName (35749) names the saves with the game's flag.
     Party party(1, Plugins);
     auto& host = Party::Engine(party.Host());
     host.GameModded = true;

@@ -104,6 +104,7 @@ every other section needs the duo.
 - [The guest's chat misses a refused start](#the-guests-chat-misses-a-refused-start): small
 - [The guest's Load list never opens](#the-guests-load-list-never-opens): small
 - [A new guest's race menu](#a-new-guests-race-menu): small
+- [A guest's rejoin from the host's menu load](#a-guests-rejoin-from-the-hosts-menu-load): small
 - [Seen once in the run of 2026-11-28](#seen-once-in-the-run-of-2026-11-28): small
 
 **Test tools**
@@ -1115,6 +1116,19 @@ Agent task: read the race menu's state at the timeout (the menus open, the categ
 
 Size: small. Needs: the duo (`--repeat 4`).
 
+### A guest's rejoin from the host's menu load
+
+`host-menu-loads-party`: "the guest loads the save from its store and rejoins" timed out after 120 s (2026-11-22, and
+in the run of 2026-11-28's second rerun). Its full run failed earlier: Aela's copy on the guest with action, event and
+idle 0 against her owner's `torchEquip`. Not seen in 2026-11-28's reruns on a fresh duo (PR #179, which fixed the
+host's empty Load menu after a `coc` boot, a different failure). Since PR #179 the scenario first waits for "[host]
+its load reaches the guest", so a load that never reached the guest fails there.
+
+Agent task: when it shows again, read the guest's log from the host's load to the timeout: the store load, then the
+rejoin.
+
+Size: small. Needs: the duo.
+
 ### Seen once in the run of 2026-11-28
 
 Each failed once and passed in a rerun, or ran once. Agent task: when one shows again, give it its own entry.
@@ -1130,8 +1144,6 @@ Size: small. Needs: the duo.
 - `dive-client-player`: the guest's player at `swimStop` and its copy on the host at `SwimStart`.
 - `party-item-moves-host` and `-guest`: both players' copies carried the house key and neither player did, at the start.
 - `party-buys-horse-host`: "[client] its player is off its horse" timed out (riding true, sit state 3).
-- `host-menu-loads-party`, its full run: Aela's copy on the guest with action, event and idle 0 against her owner's
-  `torchEquip`.
 - `created-chest-reaches-guest-empty`: "[client] does not take input: menus ['Fader Menu']".
 - `dialogue-guest-s9-exits` ("the guest opens dialogue alone" timed out) and `dialogue-guest-picks-at-greeting-end`
   ("the host accepts the selected topic and INFO", the guest's SWF unchanged by the press).

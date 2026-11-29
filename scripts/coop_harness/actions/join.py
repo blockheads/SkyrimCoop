@@ -206,8 +206,11 @@ class JoinActions:
             ctx.wait_for("the chosen save and its co-save are written", ctx.saves_written(checkpoint), 15)
         ctx.wait_for("the guest holds the host's new save", lambda: set(worlds.glob("*.world")) - held, 30)
         ctx.moves_past_save(guest_level)
-        timing = lambda: ctx.join_status("client").get("timings", {})
-        before = timing()
+        def timing():
+            """The guest's last join timings; None when its status is unreadable."""
+            status = ctx.join_status("client")
+            return status.get("timings") if status else None
+        before = ctx.wait_for("[client] its last join's timings read", lambda: (t := timing()) is not None and (t,), 10)[0]
         if quick:
             ctx.press_key("", QUICKLOAD_KEY)
         elif menu:
@@ -218,11 +221,11 @@ class JoinActions:
             ctx.wait_for("the newer save is written", ctx.saves_written(newer), 15)
             ctx.console_on("", f"load {name}")
         # The last load's timings stay until the next: a load that never started is not judged by them.
-        ctx.wait_for("[host] its load reaches the guest", lambda: timing() != before, 30)
+        ctx.wait_for("[host] its load reaches the guest", lambda: (t := timing()) is not None and t != before, 30)
         ctx.wait_for("the guest loads the save from its store and rejoins",
-                     lambda: timing().get("from_store") and timing().get("outcome") == "joined", 120)
-        if timing().get("payload_bytes"):
-            raise ctx.failure(f"the guest held the save, and the load sent it again: {timing()}")
+                     lambda: (t := timing()) is not None and t != before and t.get("from_store") and t.get("outcome") == "joined", 120)
+        if (done := timing() or {}).get("payload_bytes"):
+            raise ctx.failure(f"the guest held the save, and the load sent it again: {done}")
         ctx.party_restored(guest_level)
         for instance in ("", "client"):
             if ctx.player_record(instance)["name"] != names[instance]:

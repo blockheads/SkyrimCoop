@@ -519,7 +519,7 @@ std::vector<std::string> FakeEngine::LoadList(std::optional<uint32_t> aPicked) c
     const auto cListed = [&](const std::string& acName) {
         if (SaveListLimit == kCurrent)
         {
-            const auto cFilter = SaveList::CurrentFilter(CharacterId, GameModded, 0);
+            const auto cFilter = SaveList::CurrentFilter(CharacterId, CharacterModded, GameModded, 0);
             return SaveNames::CharacterOf(acName) == SaveNames::Character{cFilter.Id, (cFilter.Flags & 4u) != 0};
         }
         return SaveListLimit == kAll && (cFilter == SaveList::kAllCharacters || SaveNames::CharacterId(acName) == cFilter);
