@@ -815,6 +815,66 @@ class LoadMenu(unittest.TestCase):
             self.assertEqual(self.load(1, self.saves(root)), 2)
 
 
+class RaceTab(unittest.TestCase):
+    """clicks_race_tab against a fake race menu whose movie can miss the cursor's move: a press away from its pointer
+    only brings the pointer (RaceSexMenu 52387, docs/re/systems/race-menu.md)."""
+    def click(self, pointer, takes=True, unread=0, follows=True):
+        from coop_harness.actions.join import JoinActions
+        from coop_harness.common import BODY_TAB
+        menu = {"pointer": pointer, "arrow": "out", "events": [], "clicks": 0, "unread": unread}
+        def command(_, request):
+            menu["events"].append("down" if request["down"] else "up")
+            if request["down"]:
+                if menu["pointer"] == BODY_TAB and takes:
+                    menu["arrow"] = "down"
+                if follows:
+                    menu["pointer"] = BODY_TAB
+            else:
+                menu["clicks"] += menu["arrow"] == "down"
+                menu["arrow"] = "over"
+        def menu_var(_, __, path):
+            if path.endswith("._xmouse") or path.endswith("._ymouse"):
+                return menu["pointer"][path.endswith("._ymouse")]
+            if menu["unread"]:  # an RPC with no answer
+                menu["unread"] -= 1
+                return None
+            return menu["arrow"]
+        def wait_for(what, check, *_, **__):
+            for _ in range(5):
+                if result := check():
+                    return result
+            raise TestFailure(what)
+        ctx = MagicMock()
+        ctx.failure.side_effect = lambda *args: TestFailure(*args)
+        ctx.player_command.side_effect, ctx.menu_var.side_effect, ctx.wait_for.side_effect = command, menu_var, wait_for
+        ctx.race_pointer.side_effect = lambda: JoinActions.race_pointer(ctx)
+        try:
+            JoinActions.clicks_race_tab(ctx)
+        finally:
+            self.events = menu["events"]
+        return len(self.events) // 2, menu["clicks"]
+
+    def test_a_pointer_on_the_arrow_takes_one_click(self):
+        from coop_harness.common import BODY_TAB
+        self.assertEqual(self.click(BODY_TAB), (1, 1))
+
+    def test_a_pointer_elsewhere_takes_a_second_click(self):
+        self.assertEqual(self.click((257, 36)), (2, 1))
+
+    def test_an_unread_arrow_state_is_read_again_not_clicked_again(self):
+        from coop_harness.common import BODY_TAB
+        self.assertEqual(self.click(BODY_TAB, unread=2), (1, 1))
+
+    def test_an_arrow_that_takes_no_press_fails(self):
+        with self.assertRaises(TestFailure):
+            self.click((257, 36), takes=False)
+
+    def test_a_pointer_that_never_comes_lets_the_button_go(self):
+        with self.assertRaises(TestFailure):
+            self.click((257, 36), follows=False)
+        self.assertEqual(self.events, ["down", "up"])
+
+
 class PlayFollow(unittest.TestCase):
     """`play`'s follower (coop_harness/follow.py): the steps it takes as the player it follows moves."""
 
