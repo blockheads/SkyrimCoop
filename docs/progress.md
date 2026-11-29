@@ -347,6 +347,10 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   fixed run timed out waiting 8 s for the body to rest (passed on the next run; not masked). Found while writing it: in GameTests, the host's death doesn't
   kill its copy on a guest's game (fake gap or real bug, unchecked).
 
+- **Guest crash in a behaviour expression's evaluate** (2026-11-22, read 2026-11-28, not reproduced): inferred, a modifier with
+  no compiled set (`docs/re/systems/behaviour-expressions.md`); harness readout `graph_expressions` lists an actor's
+  expression modifier clones and whether each holds its set (`docs/bugs.md`, "A guest that never arrives after a
+  fast travel").
 - **Host crash freeing a behaviour graph in a guest's beast form** (2026-10-23): noted, not investigated (`docs/re/crashes/2026-10-23-guest-beast-form-graph-gc.md`).
 - **Host crash in `TaskQueue::Drain`, 2 s after a save** (2026-10-19): the Runner queue looked overwritten; not reproduced in six more saves (`docs/re/crashes/2026-10-19-runner-queue-after-save.md`).
 - **Our client update runs on a job thread** inside `HookVMUpdate`. Which AI stage jobs run beside it,

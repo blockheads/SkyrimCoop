@@ -429,10 +429,15 @@ struct hkbExpressionDataArray
 
 struct hkbEvaluateExpressionModifier : hkbNode
 {
-    uint8_t pad48[0x50 - 0x48];
+    bool enable; // 48, hkbModifier::m_enable
+    uint8_t pad49[0x50 - 0x49];
     hkbExpressionDataArray* expressions; // 50
+    // Built by precompute (59688) only; a clone shares its template's (59684). Its update evaluates it unchecked (59686).
+    void* compiledExpressionSet; // 58
 };
+static_assert(offsetof(hkbEvaluateExpressionModifier, enable) == 0x48);
 static_assert(offsetof(hkbEvaluateExpressionModifier, expressions) == 0x50);
+static_assert(offsetof(hkbEvaluateExpressionModifier, compiledExpressionSet) == 0x58);
 
 // The engine's breadth-first walk of every node under a root, each once (63865/63867; Open Animation
 // Replacer uses it). Flags: hkbNode::GetChildrenFlagBits.

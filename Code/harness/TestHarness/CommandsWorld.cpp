@@ -302,6 +302,27 @@ nlohmann::json GraphMachines(Harness&, const nlohmann::json& acRequest)
     return {{"ok", true}, {"machines", machines}};
 }
 
+// {"cmd": "graph_expressions", "actor": id}: the actor's expression modifier clones; "uncompiled" counts clones with
+// expressions and no compiled set, enabled or not (an enabled one faults on its next update, 60025 +0x18).
+nlohmann::json GraphExpressions(Harness&, const nlohmann::json& acRequest)
+{
+    const auto cModifiers = EngineCalls::GetGraphExpressionModifiers(acRequest.value("actor", 0x14u));
+    if (!cModifiers)
+        return Error("no such actor or no graph manager");
+    nlohmann::json modifiers = nlohmann::json::array();
+    int uncompiled = 0;
+    for (const auto& cModifier : *cModifiers)
+    {
+        if (cModifier.Expressions > 0 && !cModifier.CloneCompiled)
+            ++uncompiled;
+        modifiers.push_back({{"graph", cModifier.Graph}, {"behaviour", cModifier.Behaviour}, {"name", cModifier.Name},
+                             {"expressions", cModifier.Expressions}, {"enabled", cModifier.Enabled},
+                             {"compiled", cModifier.CloneCompiled}, {"template_compiled", cModifier.TemplateCompiled},
+                             {"clone", std::format("{:X}", cModifier.Clone)}});
+    }
+    return {{"ok", true}, {"uncompiled", uncompiled}, {"modifiers", modifiers}};
+}
+
 // {"cmd": "graph_stream", ...}: the graph input stream's live check (GraphStreamCheck.h).
 nlohmann::json GraphStreamCommand(Harness&, const nlohmann::json& acRequest)
 {
@@ -1433,6 +1454,7 @@ constexpr Command cCommands[] = {
     {"graph_state", true, &GraphState},
     {"load_graph_state", true, &LoadGraphState},
     {"graph_machines", true, &GraphMachines},
+    {"graph_expressions", true, &GraphExpressions},
     {"graph_stream", true, &GraphStreamCommand},
     {"graph_writers", true, &GraphWriters},
 };
