@@ -98,7 +98,6 @@ every other section needs the duo.
 
 **Found by the full run of 2026-11-28**
 
-- [A player's combat flag on, its copy's off](#a-players-combat-flag-on-its-copys-off): small
 - [A merchant's barter line never offered to a guest](#a-merchants-barter-line-never-offered-to-a-guest): small
 - [The guest's chat misses a refused start](#the-guests-chat-misses-a-refused-start): small
 - [The guest's Load list never opens](#the-guests-load-list-never-opens): small
@@ -1046,19 +1045,6 @@ the prefixes' `SKSE/crash-*.log` in the `bugs-triage` worktree. Engine paths are
 an entry says read.
 
 
-### A player's combat flag on, its copy's off
-
-`death-host-npc` 2 of 2 stops on its first removal: "desync before removing": the guest's player (the owner) at
-`ai_state.in_combat` true and its copy on the host false, and `values.stamina_regen.rate` 1.75 against 5.0 (the
-in-combat rate). The same pair, host or guest player, ended `party-travel-mounted-guest`, `dive-host-player` (both
-passed in the rerun) and `host-drags-dead-guest` (1 of 1). Either a player's combat flag outlives its fight, or a
-copy never takes its owner's: not read.
-
-Agent task: read whether each owner's `in_combat` is right at the failure (`at-failure.json`), then where a player's
-copy takes its combat flag.
-
-Size: small. Needs: the duo, then GameTests.
-
 ### A merchant's barter line never offered to a guest
 
 `dialogue-guest-barter-earns-speech` and `dialogue-guest-placed-barter-reopens`, 2 of 2 each, apart in the shuffled
@@ -1137,6 +1123,12 @@ Size: small. Needs: the duo.
   ("the host accepts the selected topic and INFO", the guest's SWF unchanged by the press).
 - `rejoined-guest-sees-rider`: its end comparison on an iron longsword (`35514`): in the world on one game, inside a
   container on the other.
+- `death-host-npc` (2026-11-29, `agent/player-combat-flag`, then 3 of 3 passed): the host crashed after the bandit's
+  `resurrect`, in `Actor::Update` (37348) -> `GetEquippedWeapon` (38574) -> `AIProcess::GetCurrentWeapon` (39806)
+  reading freed memory (the quarantine's poison) on a job thread.
+- `host-drags-dead-guest` (2026-11-29): its end comparison on the wolf's `ai_state.head_track`, the host ['session 1']
+  against the guest's copy [].
+- `party-travel-mounted-guest` (2026-11-29): "[client] does not take input: menus ['Fader Menu']".
 
 ## Test tools
 

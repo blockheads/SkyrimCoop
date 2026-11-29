@@ -14,6 +14,7 @@
 #include <RTTI.h>
 #include <VersionDb.h>
 
+#include <algorithm>
 #include <unordered_map>
 #include <vector>
 
@@ -48,13 +49,13 @@ TJoinCombatGroup* RealJoinCombatGroup = nullptr;
 // StartCombat's spinlock (403935) around the group primitives and storing the controller, taken as it does.
 struct StartLock
 {
-    StartLock() noexcept
+    explicit StartLock(bool aHolding = true) noexcept
     {
         POINTER_SKYRIMSE(volatile long, s_lock, 403935);
         m_pLock = s_lock.Get();
         while (_InterlockedCompareExchange(m_pLock, 1, 0) != 0)
             Sleep(0);
-        s_holding = true;
+        s_holding = aHolding;
     }
     ~StartLock()
     {
@@ -150,6 +151,36 @@ bool HeldByOwners(const CombatGroup& acGroup) noexcept
             return false;
     }
     return true;
+}
+
+std::vector<uint32_t> PlayerFoes(Actor& aPlayer) noexcept
+{
+    std::vector<uint32_t> foes;
+    CombatManager* pManager = CombatManager::Get();
+    if (!pManager)
+        return foes;
+    using THasTarget = bool(CombatGroup*, TESObjectREFR*);
+    POINTER_SKYRIMSE(THasTarget, s_hasTarget, 44706); // takes the group's lock
+    const StartLock cLock(false);
+    for (uint16_t i = 0; i < pManager->groupsUsed; ++i)
+    {
+        CombatGroup* pGroup = pManager->groups[i];
+        if (!pGroup || !s_hasTarget(pGroup, &aPlayer))
+            continue;
+        BSReadLockGuard lock(pGroup->lock);
+        std::vector<uint32_t> members;
+        bool mirrorsFoes = false;
+        for (const CombatMember& cMember : pGroup->members)
+            if (auto* pMember = Cast<Actor>(TESObjectREFR::GetByHandle(cMember.hMember.handle.iBits)))
+            {
+                members.push_back(pMember->formID);
+                mirrorsFoes |= CopyCombat::HoldsPlayerFoes(pMember->GetExtension()->OwnerCombatGroup);
+            }
+        if (!mirrorsFoes)
+            foes.insert(foes.end(), members.begin(), members.end());
+    }
+    std::ranges::sort(foes);
+    return foes;
 }
 
 void Hold(Actor& aCopy, const CopyCombatFields& acFields) noexcept

@@ -114,3 +114,18 @@ TEST_CASE("A copy searches while its owner searches", "[CopyCombat]")
     CHECK(CopyCombat::SearchState(1) == 0);
     CHECK(CopyCombat::SearchState(0) == 0);
 }
+
+TEST_CASE("A player's fight is its own group, else the groups targeting it", "[CopyCombat]")
+{
+    const CombatGroupRead cOwn{true, 3, {0x20}};
+    CHECK(CopyCombat::PlayerGroup(cOwn, {0x30}).Id == 3); // 41261 made its own: that one
+    const auto cFoes = CopyCombat::PlayerGroup({}, {0x30, 0x31});
+    CHECK(cFoes.Exists);
+    CHECK(cFoes.Id == CopyCombat::kPlayerFoesGroup);
+    CHECK(cFoes.Targets == std::vector<uint32_t>{0x30, 0x31});
+    CHECK_FALSE(CopyCombat::PlayerGroup({}, {}).Exists); // out of combat (41238)
+    // A copy holding another player's foes is none of this player's: the two would hold each other in combat.
+    CHECK(CopyCombat::HoldsPlayerFoes((uint64_t{2} << 32) | CopyCombat::kPlayerFoesGroup));
+    CHECK_FALSE(CopyCombat::HoldsPlayerFoes((uint64_t{2} << 32) | 3));
+    CHECK_FALSE(CopyCombat::HoldsPlayerFoes(0));
+}

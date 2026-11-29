@@ -415,7 +415,23 @@ void FakeEngine::GroupTargets(uint32_t aActor, std::vector<uint32_t> aTargets)
 
 bool FakeEngine::PlayerFlaggedInCombat() const
 {
-    return std::ranges::any_of(Actors, [](const auto& acEntry) { return std::ranges::contains(acEntry.second.GroupTargets, kPlayer); });
+    // A disabled fighter no longer counts (measured: the player out of combat within 10 s of its Disable, 19801).
+    return std::ranges::any_of(CompassEnemies(), [&](uint32_t aId) { return !Actors.at(aId).Disabled; }) ||
+           !Actors.at(kPlayer).GroupTargets.empty();
+}
+
+std::vector<uint32_t> FakeEngine::PlayerFoes() const
+{
+    auto foes = CompassEnemies();
+    std::erase_if(foes, [&](uint32_t aId) { return Actors.at(aId).Disabled || CopyCombat::HoldsPlayerFoes(Actors.at(aId).CopyGroupKey); });
+    return foes;
+}
+
+void FakeEngine::UpdatePlayerInCombat()
+{
+    auto seen = std::pair{PlayerFlaggedInCombat(), PlayerFoes()};
+    if (std::exchange(PlayerCombatSeen, std::move(seen)) != PlayerCombatSeen)
+        World::Get().GetRunner().Trigger(AiStateChangeEvent{kPlayer});
 }
 
 std::vector<uint32_t> FakeEngine::CompassEnemies() const
