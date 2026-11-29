@@ -3,6 +3,9 @@
 #include "Party.h"
 #include <animation/GraphStream.h>
 #include "Fixtures.h"
+#include <core/CopyRecords.h>
+#include <core/SessionIds.h>
+#include <Structs/ActorStatePart.h>
 
 namespace
 {
@@ -257,6 +260,55 @@ SCENARIO("A copy mid-draw whose owner sheathed before its stream starts ends she
     guest.Actors.at(cCopy).GraphState = "Standing";
     party.Until([&] { return party.Guest().GetGraphStreams().OnStream(cCopy); }, "its copy is on its owner's stream");
     party.Until([&] { return guest.Actors.at(cCopy).Weapon == WeaponState::Sheathed; }, "its copy ends sheathed");
+}
+
+SCENARIO("A copy whose owner turns back from a werewolf plays no sheathe of its own", "[equipment][players][copy-looks]")
+{
+    // Skyrim (host-beast-form-stays-host, 2026-11-28): the owner's hands-down record reaches the copy before its looks.
+    constexpr uint32_t cWerewolf = 0xCDD84, cNord = 0x13746;
+    Party party(1, SmokeWorld, false);
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& guest = Party::Engine(party.Guest());
+    for (auto* engine : {&host, &guest})
+    {
+        engine->Graph = FakeGraphRules{};
+        engine->RaceProjects = {{cWerewolf, 2}};
+    }
+    party.As(party.Host(), [&] { host.Actors.at(FakeEngine::kPlayer).GraphState = "Standing"; });
+    party.Join(party.Guest());
+    party.Until([&] { return PlayerCopy(guest) != 0; }, "the guest's game has the host's player");
+    const uint32_t cCopy = PlayerCopy(guest);
+    guest.Actors.at(cCopy).GraphState = "Standing";
+    party.Until([&] { return party.Guest().GetGraphStreams().OnStream(cCopy); }, "its copy is on its owner's stream");
+
+    party.As(party.Host(), [&] {
+        host.PlayerSwitchesRace(cWerewolf);
+        host.Draws(FakeEngine::kPlayer, true); // a beast's hands are up
+    });
+    party.Until([&] { return guest.Actors.at(cCopy).GraphProject == 2 && party.Guest().GetGraphStreams().OnStream(cCopy) &&
+                             guest.Actors.at(cCopy).Weapon == WeaponState::Drawn; },
+                "its copy is a werewolf on its owner's stream, hands up");
+    const uint32_t cOwnActions = guest.Actors.at(cCopy).OwnWeaponActions;
+    party.As(party.Host(), [&] { host.PlayerSwitchesRace(cWerewolf); }); // its own race again: nothing changes
+    CHECK(host.Actors.at(FakeEngine::kPlayer).Weapon == WeaponState::Drawn);
+
+    guest.BlockAppearance = true; // its looks come after its record
+    party.As(party.Host(), [&] { host.PlayerSwitchesRace(cNord); });
+    uint32_t id = 0;
+    party.As(party.Host(), [&] { id = Utils::GetSessionIdByFormId(FakeEngine::kPlayer).value_or(0); });
+    party.Until([&] {
+        ActorStatePart part;
+        const RecordPart* cpPart = party.Guest().ctx().at<CopyRecords>().Find(id, RecordKind::kActorState);
+        return guest.AppearanceAttempts > 0 && cpPart && FromPartBytes(cpPart->Bytes, part) && !part.HandsUp;
+    }, "its owner's hands down reach it before its looks");
+    for (int i = 0; i < 30; ++i)
+        party.Frame(); // its record's turn in ActorStateService
+    guest.BlockAppearance = false;
+    party.Until([&] { return guest.Actors.at(cCopy).GraphProject == 1 && party.Guest().GetGraphStreams().OnStream(cCopy) &&
+                             guest.Actors.at(cCopy).Weapon == WeaponState::Sheathed; },
+                "its copy is a person again on its owner's stream, hands down");
+    CHECK(guest.Actors.at(cCopy).OwnWeaponActions == cOwnActions);
+    party.Agree("the guest's copy of the host's player is its owner's");
 }
 
 SCENARIO("A quest's outfit rebuild cannot leave a player's copy partly undressed", "[equipment][outfit-rebuild]")

@@ -247,6 +247,32 @@ TEST_CASE("A copy whose graph is another project's drops its owner's point and a
     CHECK(streams.OnStream(0x99));
 }
 
+TEST_CASE("A copy awaits its point until its graph took one: queued or refused for another project is not yet", "[graph-stream]")
+{
+    // Skyrim (host-beast-form-stays-host, 2026-11-28): the owner turned back from a werewolf; its human point reached
+    // the copy's werewolf graph before the copy's own looks. Its hands wait for a point its graph took.
+    GraphStreams streams;
+    CHECK_FALSE(streams.AwaitingPoint(0x99)); // no stream yet
+    GraphOpsRun run{1, 0, {{.Frame = 0}}};
+    streams.Feed(0x99, run, {{1, 0.016f}});
+    CHECK(streams.AwaitingPoint(0x99));
+    ToyGraph werewolf, person;
+    Payloads::GraphSyncPoint point = Point(person, 0);
+    point.Project = 1;
+    streams.Load(0x99, point);
+    CHECK(streams.StreamPlayback(0x99).has_value()); // queued: on its stream already
+    CHECK(streams.AwaitingPoint(0x99));
+    streams.SetPlayback(0x99, 100);
+    CHECK(streams.Replay(0x99, werewolf, &werewolf, 2) == 0);
+    CHECK(streams.AwaitingPoint(0x99)); // the old race's graph dropped it
+    streams.SeeGraph(0x99, &person);
+    streams.Load(0x99, point);
+    CHECK(streams.Replay(0x99, person, &person, 1) == 1);
+    CHECK_FALSE(streams.AwaitingPoint(0x99));
+    CHECK(streams.HoldWhile(0x99, true)); // in a pair on this game: held, not awaiting
+    CHECK_FALSE(streams.AwaitingPoint(0x99));
+}
+
 TEST_CASE("A running copy leaves a sync point another game asked for", "[graph-stream]")
 {
     // Read, not played (the duo has two games): the host relays an owner's point to every other game, so a third

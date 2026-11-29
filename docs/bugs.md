@@ -41,7 +41,7 @@ every other section needs the duo.
 
 **Party scripts**
 
-- [The werewolf's turn back](#the-werewolfs-turn-back): medium, no duo
+- [The werewolf's turn back](#the-werewolfs-turn-back): medium
 
 **Party travel**
 
@@ -428,27 +428,31 @@ Size: medium. Needs: the duo, then GameTests.
 
 ### The werewolf's turn back
 
-Stands alone: a crash, not reproduced.
+Stands alone: a crash, not reproduced. The stuck copy beside it is fixed (2026-11-28, below).
 
-Agent task: Build the GameTests race switch with a copy mid-transform and see what the copy's graph holds.
+Agent task: Catch the crash itself: a crash bundle or a heap-history run that names the node 58360 was given.
 
-Size: medium. Needs: GameTests (the fake must keep a copy's graph state).
+Size: medium. Needs: the duo, heap history.
 
 - **The guest's game can crash as the host's werewolf turns back** (2026-10-28, party-scripts-2). In
   `host-beast-form-stays-host` the client crashed in its copy's graph update (hkbBehaviorGraph 58360, after the
-  copy refused `IdleWerewolfTransformation`), once in the heap (bhkThreadMemorySource) on dev's DLL, and one run
-  ended with the copy still on the transform's idle and the werewolf's values.
-  - Not reproduced (2026-10-29): repeated transitions pass and the historical crash is unproven; a crash in play arrives
-    as a crash bundle ([bug-reports.md](design/bug-reports.md)).
-  - Still not reproduced (2026-11-18, `agent/bugs-dialogue`): `host-beast-form-stays-host` passed 2 of 2 on dev.
-  - **The stuck copy shows now** (2026-11-22, dev `aa723513`, 2 of 2, no crash): the end comparison finds the host's
-    werewolf owner on `IdleWerewolfTransformation` (action 77826) and its copy on the guest on `WeapUnEquip` (action
-    289711). So the copy never took the transform its owner did (the copy "refused `IdleWerewolfTransformation`" of
-    2026-10-28). Start from that run's `at-failure.json` and the guest's log at the transform.
-  - Start: what the copy's graph holds when the owner's race changes back (the respawn from its new base data).
-  - Test: a `GameTests` race switch back with the copy mid-transform, once the fake keeps a copy's graph state.
-- 2026-11-28, dev `087613325`: `host-beast-form-stays-host` 2 of 2, the same stuck copy (owner on action 77826, copy on 289711);
-  `client-beast-form-stays-client` the same in reverse once, then passed.
+  copy refused `IdleWerewolfTransformation`), once in the heap (bhkThreadMemorySource) on dev's DLL.
+  - Not reproduced since: 2026-10-29, 2026-11-18, 2026-11-22, and 2026-11-28 (`agent/werewolf-turn-crash`: 15 runs
+    of the two beast-form scenarios, the first 6 with heap history and all with the quarantine, no crash and no
+    double free).
+  - What 58360 is (read in IDA): `hkbBehaviorGraph::GetOrCreateNodeClone`, the clone of a template node for this
+    character from the graph's map (+0xE0), made by the node's vfunc +0x60 if missing. Read alone it does not say whose node
+    faulted. Inferred: a node or map that is not this graph's, freed or from the graph a race switch replaced (the copy
+    gets a new graph on each race, measured: `docs/re/systems/actor-state.md`, "A race switch and a copy's hands"). The 2026-10-28 copy replayed actions
+    (before the graph stream); the forced sheathe on the old graph fixed below was one such write into a graph about
+    to go, so it is a candidate, not a proven cause.
+  - The same place as the other guest graph crashes: `travel-graph-crash` reads the clone made from 58360 (CloneNode
+    59690) and `horse-replay-crash` the machine and graph-manager lock around 58359. Not shown to be one cause.
+  - **The stuck copy, fixed 2026-11-28:** the end comparison's copy on `WeapUnEquip` (`46BAF`) and weapon state 3
+    against its owner's `IdleWerewolfTransformation` and 0 (1 of 3 passed on dev) was a forced sheathe on the
+    werewolf copy while its stream waited for the new graph's sync point, then a race switch that keeps a copy's
+    weapon state (24669, 37925). A copy waiting for its sync point now takes its hands with it (8 of 8 passed; GameTests
+    "A copy whose owner turns back from a werewolf plays no sheathe of its own").
 
 ## Party travel
 

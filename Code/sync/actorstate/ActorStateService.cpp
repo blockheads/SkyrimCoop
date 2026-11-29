@@ -139,9 +139,11 @@ ActorStateService::Applied ActorStateService::TryApply(uint32_t aId) noexcept
     if (cFields.Noise != static_cast<int32_t>(part.Noise))
         m_actorBridge.SetCopyNoise(cFormId, static_cast<int32_t>(part.Noise));
     const WeaponState cWeapon = m_actorBridge.GetWeaponState(cFormId);
-    Applied applied{cFields.Dead || ActorStateRules::HandsSettled(part.HandsUp, cWeapon), {}};
+    // Waiting for its sync point, its hands come with it: an action now plays on the graph that point replaces.
+    const bool cAwaitingPoint = m_world.GetGraphStreams().AwaitingPoint(cFormId);
+    Applied applied{cFields.Dead || (!cAwaitingPoint && ActorStateRules::HandsSettled(part.HandsUp, cWeapon)), {}};
     const auto cTried = m_handsTried.find(aId);
-    if (!cFields.Dead && ActorStateRules::PutsHandsRight(part.HandsUp, cWeapon, cPlayback.has_value()) &&
+    if (!cFields.Dead && !cAwaitingPoint && ActorStateRules::PutsHandsRight(part.HandsUp, cWeapon, cPlayback.has_value()) &&
         (cTried == m_handsTried.end() || cTried->second >= ActorStateRules::kHandsRetry))
     {
         m_handsTried[aId] = 0.0;
