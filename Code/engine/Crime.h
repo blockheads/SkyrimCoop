@@ -95,11 +95,13 @@ struct Crime
     uint32_t pad5C;
     TESFaction* Faction;
 };
+// LockpickingMenu's reported flag, read and set by 51981 (+0x10D on 1.6.1170, +0x121 on 1.7.104, read in IDA).
 struct LockpickMenu
 {
-    uint8_t pad0[0x10D]{};
+    uint8_t pad0[0x10D + SkyrimRuntime::LockpickShift]{};
     bool Reported{};
 };
+static_assert(offsetof(LockpickMenu, Reported) == 0x10D + SkyrimRuntime::LockpickShift);
 static_assert(sizeof(GoldEntry) == 0x20);
 static_assert(offsetof(GoldEntry, Next) == 0x18);
 static_assert(sizeof(GoldMap) == 0x28);
@@ -116,7 +118,6 @@ static_assert(offsetof(Faction, JailMarker) == 0x60);
 static_assert(offsetof(Faction, StolenContainer) == 0x70);
 static_assert(offsetof(DataHandler, Factions) == 0x118);
 static_assert(offsetof(ContainerMenu, StealValue) == 0xB0);
-static_assert(offsetof(LockpickMenu, Reported) == 0x10D);
 static_assert(offsetof(Crime, Criminal) == 0x0C);
 static_assert(offsetof(Crime, Bounty) == 0x58);
 static_assert(offsetof(Crime, Faction) == 0x60);

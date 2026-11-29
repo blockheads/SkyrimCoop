@@ -943,7 +943,7 @@ bool CrimeBridge::Judge(uint32_t aActorFormId, const CrimeRequest& aRequest) noe
         return false;
     if (aRequest.Action == CrimeAction::Lockpick)
     {
-        // 51981 reads only its menu's +0x10D reported flag; all other inputs are the target
+        // 51981 reads only its menu's reported flag (LockpickMenu); all other inputs are the target
         // and native player/crime state. Keep its native detection, perks and jail-escape rules.
         CrimeEngine::LockpickMenu state;
         static VersionDbPtr<TESObjectREFR*> lockTarget(406271);

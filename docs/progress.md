@@ -13,7 +13,8 @@ every NPC and the world.
 
 **Runtimes:** Steam 1.7.104 (default) and 1.6.1170 (`--skyrim_version=1.6.1170`), restored 2026-11-29 after PR #146
 removed it; differences in `Code/engine/RuntimeVersion.h`, audit in `docs/re/systems/runtime-versions.md`. The
-restoration also fixed the beast perk-point globals on 1.7.104 (default objects 326/327, not 320/321), and on 1.6.1170
+restoration also fixed on 1.7.104 the beast perk-point globals (default objects 326/327, not 320/321) and the lockpick
+crime flag (51981, +0x121), and on 1.6.1170
 turned on the crime-warning hooks, the swing impulse and the lockpicking menu's main-thread build.
 
 ## Next (2026-11-05)

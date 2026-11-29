@@ -65,22 +65,33 @@ typed player offset too. The BookMenu patch checks for a direct call to ID `3540
 upstream reference is [TiltedEvolution #885](https://github.com/tiltedphoques/TiltedEvolution/pull/885); the wait callback,
 book call-site movement and our additional player fields were checked in the actual 1.7.104 executable.
 
-**Restoration audit (2026-11-29, both unpacked executables and Address Libraries; inferred from the bytes, the 1.7.104
-side read in IDA):**
+**Restoration audit (2026-11-29).** Measured from both unpacked executables and Address Libraries by disassembly
+(capstone); the 1.7.104 side of each changed path also read and named in IDA (journal `agent-restore-1170`); the
+1.6.1170 IDA database was not opened.
 
 - **IDs:** of the 905 IDs in `ENGINE_REFERENCE.md`, only `524025` is missing from the 1.6.1170 library.
-- **Patch sites:** the bytes at all 28 places we patch inside an engine function were compared on both runtimes. 25 match,
-  including the seven crime-warning call sites (37556, 39673), now hooked on both. They differ at the book call and the
-  swing call (the table), and at the projectile jump (34452+0x374), which differs only in a RIP-relative displacement
-  our trampoline does not copy.
-- **Structs:** the memory displacements of every engine function we use were compared on both runtimes. Besides the
-  player (+8), the differences are the default-object manager and the lockpicking menu (the table; the menu's flag
-  was 1.7-only in our code until 2026-11-29, so on 1.6.1170 a guest's lockpicking menu never built its lock), a vtable that grew
-  in `BSWin32SaveDataSystemUtility` (+6 slots; we call it by ID) and `BSInputDeviceManager`'s device fields (we use only
-  its event source at offset 0). The 29 struct offsets added since the removal read the same on both.
-- **The default objects were inserted, not appended:** `StatsMenu::ModifyPerkPoints` (52538) asks for 320 on 1.6.1170
-  and 326 on 1.7.104. Until 2026-11-29 we used 320/321 (CommonLib-NG's SE numbers) on both, so on 1.7.104 the beast
-  perk-point raise in `GlobalEvents.cpp` looked up `Snow LOD Material`, which is not a global, and raised nothing.
+- **Patch sites (28 places we patch inside an engine function):** 25 hold the same instruction at the same offset on
+  both runtimes; for a call that means the same callee ID (the rel32 bytes differ). Among them the seven crime-warning
+  calls (37556+0xF0/+0x13A, 39673+0x1CB/+0x207/+0x250/+0x29C/+0x2C8), now hooked on both. Different: the book call
+  (51049) and the swing call (38628), in the table; the projectile jump (34452+0x374) differs only in a RIP-relative
+  displacement our trampoline does not copy.
+- **Structs:** the memory displacements of every function we use, compared between runtimes. Besides the player
+  (+8, e.g. 52510 `+0x9B8`/`+0x9C0`) and the VM:
+  - the default-object manager: 11436 (`objectInit[]`), 52538 (perk globals); see the table
+  - the lockpicking menu: 51950, 51960 (built3D), 51981 (`LockpickingMenu::CheckLockpickCrime`: the reported flag,
+    `+0x10D` / `+0x121`), 51968; every field from built3D on is 0x14 higher on 1.7.104
+  - `BSWin32SaveDataSystemUtility` (109278): `Load_Impl` (35728) calls its vfunc at `+0x88` / `+0xB8`; we call its
+    functions by ID only
+  - `BSInputDeviceManager`: `PollInputDevices` (68617) reads `+0x88/+0xE0/+0x380` / `+0x98/+0xF0/+0x558`; we use
+    only its event source at offset 0
+  The 29 struct offsets added since the removal read the same on both.
+- **Fixed by this audit, broken on 1.7.104 before it (both read in IDA):**
+  - the beast perk globals: 52538 asks for default object 320 on 1.6.1170 and 326 on 1.7.104 (six inserted before
+    it); we used 320/321 on both, so `GlobalEvents`' raise looked up `Snow LOD Material` and raised nothing
+  - the lockpick crime flag: `CrimeEngine::LockpickMenu` put `Reported` at `+0x10D` on both, so on 1.7.104 the host's
+    call of 51981 on a 0x10E-byte local read and wrote 0x14 bytes past it, and a caught guest set the wrong menu byte
+  - on 1.6.1170, the lockpicking menu's main-thread build was off (its flag was thought 1.7-only), so a guest's
+    lockpicking menu never built its lock
 
 ## IDA and reference data
 
