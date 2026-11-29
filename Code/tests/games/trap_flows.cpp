@@ -324,7 +324,9 @@ SCENARIO("After the host loads a save from before a trap fired, every game's roc
                !party.Guest().ctx().at<JoinService>().IsJoining();
     }, "the party loads the save and the guest rejoins", {}, nullptr, std::chrono::seconds{static_cast<int64_t>(JoinService::kLoadSeconds)});
     Settle(party, 1);
+    // The host's own rock is the save's; the trap's dynamic type from before is no row any more.
     CHECK(host.References.at(kRock).Motion == ScriptMotion::Pack(kKeyframed, false));
+    CHECK_FALSE(host.ScriptMotions.Of(kRock));
     CHECK(guest.References.at(kRock).Motion == ScriptMotion::Pack(kKeyframed, false));
 }
 

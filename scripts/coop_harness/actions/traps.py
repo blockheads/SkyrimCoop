@@ -156,24 +156,40 @@ class TrapActions:
                               f"{[results[i] for i in missed]}")
         return results
 
-    def expect_bodies_as_host(ctx, ids, seconds=5.0, within=20.0):
+    def body_readings(ctx, ids):
+        """The host's first body of each reference in `ids` (hex) now: {hex: {motion, position}}, for expect_bodies_as_host's
+        `like` after a load."""
+        refs = ctx.world_state("", [int(i, 16) for i in ids])
+        readings = {}
+        for i in ids:
+            body = first_body(refs.get(int(i, 16)))
+            if not body:
+                raise ctx.failure(f"{i} has no body in the host's game")
+            readings[i] = {"motion": body["motion"], "position": body["position"]}
+        return readings
+
+    def expect_bodies_as_host(ctx, ids, seconds=5.0, within=20.0, like=None):
         """Each reference in `ids` (hex) has on the guest the host's motion type and place, all through `seconds` (a rock
-        the host keeps keyframed is not left to fall there); fails naming the reference and both games' readings."""
-        forms = [int(i, 16) if isinstance(i, str) else i for i in ids]
+        the host keeps keyframed is not left to fall there); with `like` (body_readings from before), both games as those
+        readings too. Fails naming the reference and the games' readings."""
+        def apart(a, b):
+            return a["motion"] != b["motion"] or math.dist(a["position"], b["position"]) > within
+        def say(body):
+            return f"motion {body['motion']} at {[round(v) for v in body['position']]}"
         end = time.monotonic() + seconds
         while True:
-            host, guest = ctx.world_state("", forms), ctx.world_state("client", forms)
-            for form in forms:
-                h, g = first_body(host.get(form)), first_body(guest.get(form))
+            host, guest = ctx.world_state("", [int(i, 16) for i in ids]), ctx.world_state("client", [int(i, 16) for i in ids])
+            when = f"{seconds - (end - time.monotonic()):.1f} s in"
+            for i in ids:
+                h, g = first_body(host.get(int(i, 16))), first_body(guest.get(int(i, 16)))
                 if not h or not g:
-                    raise ctx.failure(f"{form:X} has no body in the {'host' if not h else 'guest'}'s game")
-                apart = math.dist(h["position"], g["position"])
-                if h["motion"] != g["motion"] or apart > within:
-                    raise ctx.failure(f"{form:X} on the guest: motion {g['motion']} at {[round(v) for v in g['position']]}, "
-                                      f"the host's: motion {h['motion']} at {[round(v) for v in h['position']]} ({apart:.0f} apart, "
-                                      f"{seconds - (end - time.monotonic()):.1f} s in)")
+                    raise ctx.failure(f"{i} has no body in the {'host' if not h else 'guest'}'s game")
+                if apart(h, g):
+                    raise ctx.failure(f"{i} on the guest: {say(g)}, the host's: {say(h)} ({when})")
+                if like and apart(h, like[i]):
+                    raise ctx.failure(f"{i} in both games: {say(h)}, before: {say(like[i])} ({when})")
             if time.monotonic() >= end:
-                return {f"{form:X}": first_body(host[form])["motion"] for form in forms}
+                return {i: first_body(host[int(i, 16)])["motion"] for i in ids}
             time.sleep(0.5)
 
     def world_projectiles(ctx, instance, reset=False):

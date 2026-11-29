@@ -102,6 +102,8 @@ void FakeEngine::RunMainLoop() noexcept
     if (!cLoad)
         return;
     const auto& [cName, cFiles] = *cLoad;
+    // PrepareForLoad (35779): SaveLoadManager's hook forgets the remembered types before the save's forms load.
+    ScriptMotions.Clear();
     Wire::Buffer::Reader reader(std::span(reinterpret_cast<const uint8_t*>(cFiles.Game.data()), cFiles.Game.size()));
     PlayerRecord saved;
     saved.Deserialize(reader);

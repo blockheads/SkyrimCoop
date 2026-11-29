@@ -138,10 +138,10 @@ ObjectChange HarvestedRow(uint32_t aPlant, const FakeEngine::Reference& acRefere
     return row;
 }
 
-// ReferenceStates' motion row: what a script last set.
-ObjectChange MotionRow(uint32_t aObject, const FakeEngine::Reference& acReference)
+// ReferenceStates' motion row: what a script last set, as ScriptMotion remembers it.
+ObjectChange MotionRow(uint32_t aObject, uint32_t aValue)
 {
-    return {.Type = ObjectChange::Kind::kMotion, .Object = SessionIdOf(aObject), .Value = acReference.Motion};
+    return {.Type = ObjectChange::Kind::kMotion, .Object = SessionIdOf(aObject), .Value = aValue};
 }
 
 ObjectChange ItemsRow(uint32_t aContainer, const FakeEngine::Reference& acReference, uint32_t aItem)
@@ -458,10 +458,11 @@ void FakeEngine::ScriptSetsMotionType(uint32_t aObject, uint32_t aType)
     if (!reference.Has3D) // 56332: "has no 3d", nothing changed
         return;
     reference.Motion = ScriptMotion::Pack(aType, false);
+    ScriptMotions.Remember(aObject, reference.Motion); // SetMotionType.cpp's hook on 56332
     if (IsGuest)
         return;
     Changed.insert(aObject);
-    Recorded.push_back(MotionRow(aObject, reference));
+    Recorded.push_back(MotionRow(aObject, reference.Motion));
 }
 
 uint32_t FakeEngine::PlaceContainer(uint32_t aCell, uint32_t aBase)
@@ -526,8 +527,8 @@ std::vector<ObjectChange> FakeEngine::RowsOf(uint32_t aReference) const
         rows.push_back(OpenRow(aReference, cReference));
     if (cReference.Plant)
         rows.push_back(HarvestedRow(aReference, cReference));
-    if (cReference.Motion)
-        rows.push_back(MotionRow(aReference, cReference));
+    if (const auto cMotion = ScriptMotions.Of(aReference))
+        rows.push_back(MotionRow(aReference, *cMotion));
     if (auto destruction = DestructionRowOf(aReference))
         rows.push_back(std::move(*destruction));
     for (const auto& [cItem, cCount] : cReference.Items)

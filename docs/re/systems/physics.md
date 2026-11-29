@@ -126,14 +126,16 @@ After the host loaded a save from before WarehouseTraps' rocks fell (the MCP's `
 keyframed again, the guest's were put back at the hanging spot but dynamic and fell anew ("this game moved the host's
 79974 by itself"). Read and measured:
 
-- **The save puts the rocks back itself.** The save lists each rock (`0x2000004`: promoted, havok change), and its
-  havok change brings back the place and the keyframed type: no script call followed the host's load (a log in
-  56332's hook showed none), yet the host's rocks were keyframed. Its location kind's reader
-  (`BGSLoadFormBuffer__LoadRefLocationOfKind`, 523922) queues the havok blob (`BGSSaveLoadGame__StoreLoadedBlob`
-  35587, `queuedSubBuffersMap` +0x208, kind 2) for the body. Where the queued blob is applied was not read.
-- **What a load reverts.** `Thread::LoadGame_HookTarget` (35600) takes every form the save lists out of the running
-  game's change map (`BGSSaveLoadChangesMap__GetFlags` / `__Remove`), and `RevertFormsNotInSave` (35566) reverts
-  what is left (`TESForm::Revert`, vfunc 0x90): a form changed here without a change-map entry is never put back.
+- **The save puts the rocks back itself** (measured; how, inferred). The save lists each rock (`0x2000004`:
+  promoted, havok change). No script call followed the host's load (a log in 56332's hook showed none), yet the
+  host's rocks hung keyframed at their place, and the guest's at theirs. Read: the location kind's reader
+  (`BGSLoadFormBuffer__LoadRefLocationOfKind`, 523922) queues the havok change's blob (`BGSSaveLoadGame__StoreLoadedBlob`
+  35587, `queuedSubBuffersMap` +0x208, kind 2) for the reference. Inferred, not read: that this blob, applied to
+  the body later, is what brings back the place and the motion type (its consumer was not found).
+- **What a load reverts** (read). `Thread::LoadGame_HookTarget` (35600) takes every form the save lists out of the
+  running game's change map (`BGSSaveLoadChangesMap__GetFlags` 35504 / `__Remove` 35510), and `RevertFormsNotInSave`
+  (35566) reverts what is left (`TESForm::Revert`, vfunc 0x90): that pass skips a form changed here with no
+  change-map entry.
   `TESObjectREFR::Revert` (19532) leaves the position alone (it clears the moved-once bit, loaded data +0x28 bit 0x10).
 - **The stale row was ours.** The host's cell state for the rejoining guest still carried `motion 79974 1`, the
   trap's dynamic type from before the load: `ScriptMotion` was cleared only in our `Load_Impl` (35728) and quickload
