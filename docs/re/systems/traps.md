@@ -89,16 +89,21 @@ guest's game then casts the flames from its own jets, its copy of the host burni
 ## A guest's ridden horse (read in IDA, 2026-11-29)
 
 `bhkTrapListener::ContactAdded` (26067) names as target the reference owning the stepping character's own body (the
-contact's +0x20; the trap's is +0x30), so a ridden horse's controller step reports the horse, not its rider (the rider
-sits on layer 33 in the mount's group: `player-mount.md`). On the guest the horse is its own actor (`Local`), on the host
-a copy. So `TrapRules` treats any actor a guest owns as its player: the guest asks the host with its contact
-(`OfContact`: `Local` too), the host drops its own copy's contacts, and the script's `ProcessTrapHit` on a copy goes to
-its owner's game (`OfHit`: `Copy` too; `HostCombat` checks the owner, not that it is a player). GameTests "A trap that
-touches a guest's ridden horse". Measured on the duo (`guest-horse-in-trap`, with the fix): the guest rode onto a
-bear trap the host placed (7144D, `TrapBear`: armed by `OnTriggerEnter`, so one placed under a standing horse never
-fires): the host sent one hit of 20, the guest's horse went 289 to 276.3 and the host's copy showed it. Both games
-reported the standing horse's contacts with a trap under it as a start and a stop every step (inferred: a contact
-re-added each step, not read).
+contact's +0x20; the trap's is +0x30), so a ridden horse's controller step reports the horse, not its rider. On the
+guest the horse is its own actor (`Local`), on the host a copy. So `TrapRules` treats any actor a guest owns as its
+player: the guest asks the host with its contact (`OfContact`: `Local` too), the host drops its own copy's contacts, and
+the script's `ProcessTrapHit` on a copy goes to its owner's game (`OfHit`: `Copy` too; `HostCombat` checks the owner,
+not that it is a player). GameTests "A trap that touches a guest's ridden horse".
+
+- Read in the vanilla `TrapBear.psc` (Scripts source): `OnLoad` opens the trap (`StartOpen`, state `Open`); only in
+  `Open` does `OnTriggerEnter` play `Trigger01` and put its `TrapHitBase` in `CanHit` until `Trans01`, which then
+  calls `ProcessTrapHit` from `OnTrapHitStart`. The bear trap is 7144D (console `help bear 4 ACTI`).
+- Measured on the duo, one run each: a bear trap placed under the guest's standing horse gave contacts on both games
+  (a start and a stop every step) and no hit; why it never armed is inferred, not read (the horse already inside its
+  trigger before `OnLoad` opened it). Ridden onto one placed ahead (`guest-horse-in-trap`, with the fix, two runs): the
+  host sent one hit of 20, the guest's game took one hit event with no actor cause, its horse went 289 to 276.3 and
+  276.6, the host's copy showed it.
+- A mounted rider sits on layer 33 in its mount's group (`MountInteraction::SeatRider` 40358, read: `player-mount.md`).
 
 ## Who simulates a trap's bodies (audited 2026-11-24)
 

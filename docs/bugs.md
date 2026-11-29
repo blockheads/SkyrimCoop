@@ -59,6 +59,7 @@ every other section needs the duo.
 **Combat**
 
 - [A guest's game stalls on its first swing](#a-guests-game-stalls-on-its-first-swing): small
+- [A trap's hit on a horse handed back](#a-traps-hit-on-a-horse-handed-back): small
 - [After the host loads a save, a guest's moved objects stay](#after-the-host-loads-a-save-a-guests-moved-objects-stay): medium
 
 **Found by the playthrough flow**
@@ -554,6 +555,19 @@ Agent task: `coop_test.py scenario --repeat 10 melee-client-hits-host-npc` on fr
 report and the guest's log around the swing say what the main thread waited on. Not seen in ten runs: delete this.
 
 Size: small. Needs: the duo.
+
+### A trap's hit on a horse handed back
+
+Agent task: keep a trap's hit on a horse whose guest rider just got off: a GameTests flow that ends the dismount between
+the contact and the script's hit, the horse losing health once.
+
+Size: small. Needs: no duo first (GameTests).
+
+- **A hit lost in the hand-back** (review of PR #187, 2026-11-29, read, not measured): after the dismount
+  `HostClaims::GiveBack` makes the host the horse's owner while `HostTakeBacks` keeps the host's engine actor a copy
+  until its last graph update plays. A trap's `ProcessTrapHit` in that window: `TrapRules::OfHit(Copy)` asks the owner,
+  and `HostCombat::OnTrapHit` drops it because the owner is the host. Neither game applies it.
+  - Start: `HostCombat::OnTrapHit`, `HostTakeBacks`.
 
 ### After the host loads a save, a guest's moved objects stay
 

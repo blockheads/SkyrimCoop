@@ -1,7 +1,8 @@
 """A guest rides its horse onto a bear trap the host placed ahead of it: the horse, the guest's own actor, takes the trap's hit once on the guest's game and the host's copy shows it (bugs.md "A guest's horse in a trap": its contact was dropped on the guest, the script's hit on the host).
 
 Recorded with the repro MCP (docs/design/repro-mcp.md)."""
-# recorded: 20261129-132603-guest-horse-in-trap.jsonl, 8 calls (scripts/check_scenarios.py)
+# hand-written: from the recording below, its engine_events probe dropped
+# recorded: 20261129-144642-guest-horse-in-trap.jsonl, 7 calls (scripts/check_scenarios.py)
 NAME = 'guest-horse-in-trap'
 TAGS = ['mounts', 'scene', 'traps']
 DOC = 'A guest rides its horse onto a bear trap the host placed ahead of it: the horse, the guest\'s own actor, takes the trap\'s hit once on the guest\'s game and the host\'s copy shows it (bugs.md "A guest\'s horse in a trap": its contact was dropped on the guest, the script\'s hit on the host).'
