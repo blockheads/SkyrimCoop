@@ -72,9 +72,8 @@ struct TargetChanges
     return changes;
 }
 
-// A player is in combat while any group targets it (41238), but has a group of its own only for an enemy whose target
-// it is and that it detects (41261). Without one, its copy holds the members of the groups targeting it, under an id
-// no group takes (ids are slots).
+// A player is in combat while any group targets it (41238) but has its own only for an enemy it detects targeting it
+// (41261): without one its copy holds the groups targeting it, under an id no group takes (combat-targets.md).
 constexpr uint32_t kPlayerFoesGroup = 0xFFFFFFFF;
 
 // A copy holding another player's foes is no foe of this game's player: its group targets that player's attackers, and

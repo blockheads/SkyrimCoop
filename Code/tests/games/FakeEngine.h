@@ -1773,9 +1773,9 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     {
         const auto it = Actors.find(aFormId);
         ActorAiFields fields = it != Actors.end() ? it->second.Ai : ActorAiFields{};
-        // The player's GetCombatState asks its in-combat flag (38556 -> 41024), set by 41238.
+        // The player's GetCombatState asks its in-combat flag (38556 -> 41024, set by 41238), 2 if its group searches.
         if (aFormId == kPlayer)
-            fields.CombatState = PlayerFlaggedInCombat() ? 1 : 0;
+            fields.CombatState = !PlayerFlaggedInCombat() ? 0 : it->second.Ai.CombatState == 2 ? 2 : 1;
         if (it != Actors.end() && it->second.Copy)
         {
             const uint32_t cNativePackage = fields.PackageId ? fields.PackageId : it->second.ExtraPackageFallback;

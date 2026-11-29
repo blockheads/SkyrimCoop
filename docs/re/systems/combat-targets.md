@@ -133,19 +133,21 @@ The player's flag and its own group are not the same thing:
 ```
 CombatManager__UpdateGroups (46869, combat job): each group's 44703, then
 PlayerCharacter::UpdateInCombat (41238)
-  own group (+0x9E0) with no targets -> CombatGroup__RemoveMember (0x140819190), +0x9E0 := null
+  own group (+0x9E0) with no targets -> CombatGroup__RemoveMember (44712), +0x9E0 := null
   CountGroupsTargetingPlayer (41261), per group with the player among its targets (44706):
     count += its members                          -> the flag
-    group not searching (+0xD8 0), member in combat (38562) with +0x104 = the player,
-    and the player detects it (RequestDetectionLevel > 0) -> AddTarget to the own group (made by 46899)
+    group not searching (+0xD8 0), member in combat (38562) with +0x104 = the player:
+      attacked lately and 47337 yes                    -> a recent attacker (low dword)
+      the player detects it (RequestDetectionLevel 37764 > 0) -> AddTarget (44704) to the own group (made by 46899)
   flag (+0xBEB 0x20, read by 41024) := count > 0 or own group has targets
+  cleared: a health (av 24) regen delay (39536)
 ```
 
 So a player is in combat with no group of its own when an enemy's group lists it but the enemy fights someone else
 (a bystander to a fight with the other player), searches, or is not detected. `Actor::IsInCombat` (38562) on its copy
 asks a controller, so the copy read out of combat (measured, `bystander-player-copy-in-combat`: in_combat false,
-regen 5.0 against 1.75). Our 41238 hook walks the groups as 41261 does, at the same moment (the combat job grows the
-manager's array, 46899), and keeps the members of the groups targeting the player; with no own group the player's state
+regen 5.0 against 1.75). Our 41238 hook walks the groups as 41261 does, on the combat job, under StartCombat's lock (403935;
+`CopyCombatGroups::Hold` grows the array through 46873 -> 46899 and writes the copies' keys under it), and keeps the members of the groups targeting the player; with no own group the player's state
 sends them as its group under id `0xFFFFFFFF` (`CopyCombat::PlayerGroup`; ids are slots), so its copy holds a
 controller in a group targeting them. A change of that set raises the player's AI state, as the flag's change does.
 

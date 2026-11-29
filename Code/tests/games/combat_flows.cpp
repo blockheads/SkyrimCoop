@@ -2,6 +2,7 @@
 // the attacker (ActorValueService); a projectile replays from the shooter's copies (CombatService).
 #include "Party.h"
 #include "Fixtures.h"
+#include <actorstate/AiStateChangeEvent.h>
 
 namespace
 {
@@ -200,6 +201,11 @@ SCENARIO("A player's copy is in combat while its player's own group holds enemie
     CHECK(guest.Actors.at(PlayerCopy(guest)).GroupTargets == std::vector{guest.CopiesOf(kGuard)[0]});
     CHECK_FALSE(guest.PlayerFlaggedInCombat()); // that group targets the guard, not the guest
 
+    // Its own group searching: 38556 reads 2, and so does its copy.
+    party.As(party.Host(), [&] { host.Actors.at(FakeEngine::kPlayer).Ai.CombatState = 2; });
+    party.As(party.Host(), [&] { World::Get().GetRunner().Trigger(AiStateChangeEvent{FakeEngine::kPlayer}); });
+    party.Until([&] { return guest.GetActorAiFields(PlayerCopy(guest)).CombatState == 2; }, "the copy searches with its player");
+
     party.As(party.Host(), [&] { host.Fights(FakeEngine::kPlayer, 0); });
     party.Until([&] { return guest.GetActorAiFields(PlayerCopy(guest)).CombatState == 0; }, "out of combat with its player");
 }
@@ -227,6 +233,15 @@ SCENARIO("A player's copy is in combat while a group targets its player, with no
                 "the host's player's copy is in combat too");
     THEN("its copy's group holds the wolf, as the host's player's foes")
     CHECK(guest.Actors.at(PlayerCopy(guest)).GroupTargets == guest.CopiesOf(kGuard));
+
+    // A second enemy's group targets it while the flag stays on: the copy's group takes it too.
+    uint32_t second = 0;
+    party.As(party.Host(), [&] { second = host.LoadNpc(kGuard, kSmoke, {60.f, 40.f, 0.f}); });
+    party.Until([&] { return guest.CopiesOf(kGuard).size() == 2; }, "the guest has the second enemy");
+    party.As(party.Host(), [&] { host.GroupTargets(second, {FakeEngine::kPlayer}); });
+    party.Until([&] { return guest.Actors.at(PlayerCopy(guest)).GroupTargets.size() == 2; },
+                "the copy's group holds both enemies");
+    party.As(party.Host(), [&] { host.GroupTargets(second, {}); });
 
     party.As(party.Host(), [&] { host.GroupTargets(wolf, {PlayerCopy(host)}); });
     party.Until([&] { return guest.GetActorAiFields(PlayerCopy(guest)).CombatState == 0; },
