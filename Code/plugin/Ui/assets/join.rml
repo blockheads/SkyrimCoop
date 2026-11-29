@@ -14,7 +14,7 @@
                 <div class="error-title" data-if="state == 'choosing_character'">Choose Your Character</div>
                 <div id="join-message" data-if="state != 'idle' &amp;&amp; message != ''">{{ message }}</div>
                 <div id="characters" data-if="state == 'choosing_character'">
-                    <button class="character" data-for="row : characters" data-attr-id="'pick-' + it_index" data-class-selected="it_index == selected"><span class="number">[ {{ row.number }} ]</span> <span class="name">{{ row.name }}</span><div class="source">{{ row.source }}</div></button>
+                    <button class="character" data-for="row : characters" data-attr-id="'pick-' + it_index" data-class-selected="it_index == selected" data-event-mouseover="selected = it_index"><span class="number">[ {{ row.number }} ]</span> <span class="name">{{ row.name }}</span><div class="source">{{ row.source }}</div></button>
                 </div>
                 <div class="actions" data-if="state == 'choosing_character'"><button id="back-out">[ Back ]</button></div>
                 <div class="track" data-if="state != 'refused' &amp;&amp; state != 'ended' &amp;&amp; state != 'idle' &amp;&amp; state != 'hosting' &amp;&amp; state != 'choosing_character'">

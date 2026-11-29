@@ -183,7 +183,7 @@ The game loads the party, chat and join documents.
 - **Input:** while the refusal's buttons or the character picker show, `UiInput` takes the left mouse
   button and Escape from the game (the main menu gets neither), and for the picker the keys 1 to 9; the
   menus' cursor (`MenuCursor`) moves RmlUi's pointer. Escape is Back, for a refusal or the picker over
-  gameplay, where no cursor is up. Up and Down scroll a long list to keep the highlighted row in view.
+  gameplay, where no cursor is up. A row has one highlight: hovering it with the mouse moves it there, as Up and Down do, and Enter picks it. Up and Down scroll a long list to keep the highlighted row in view.
 - **Draw order:** while Skyrim's Cursor Menu is up, the documents draw just before the cursor's movie, so the
   cursor stays on top. Otherwise they draw at the end of the frame
   ([ui-rendering.md](../../../docs/re/systems/ui-rendering.md)).

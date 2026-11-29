@@ -125,6 +125,7 @@ struct UiService
     Rml::ElementDocument* m_pParty = nullptr;
     Rml::ElementDocument* m_pChat = nullptr;
     Rml::ElementDocument* m_pJoin = nullptr;
+    std::optional<Rml::Vector2i> m_cursor; // the cursor RmlUi last got
     Rml::ElementDocument* m_pDeath = nullptr;
     Ui::DeathModel m_death;
     Ui::PartyModel m_party;

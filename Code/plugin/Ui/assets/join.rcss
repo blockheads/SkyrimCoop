@@ -58,11 +58,22 @@ button:hover, button:focus, button.selected {
     background-color: #f0f0f0;
     border-color: #f0f0f0;
 }
+/* A picker row has one highlight: the mouse moves it (selected), as Up and Down do. */
+button.character:hover, button.character:focus {
+    color: #f0f0f0;
+    background-color: transparent;
+    border-color: transparent;
+}
+button.character.selected {
+    color: #000000;
+    background-color: #f0f0f0;
+    border-color: #f0f0f0;
+}
 #characters { margin-top: 16dp; max-height: 360dp; overflow: auto; }
 button.character { display: block; width: 100%; margin-right: 0; margin-bottom: 4dp; text-align: left; }
 .character .number { margin-right: 8dp; }
 .character .name { font-weight: 700; }
 .character .source { color: #b0b0b0; margin-left: 38dp; }
-.character:hover .source, .character:focus .source, .character.selected .source { color: #404040; }
+.character.selected .source { color: #404040; }
 scrollbarvertical { width: 6dp; }
 scrollbarvertical sliderbar { background-color: #b0b0b0; }

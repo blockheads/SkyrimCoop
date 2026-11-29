@@ -270,6 +270,8 @@ bool CheckInput(Workbench& aApp)
     if (!select("join-choosing-character.json") || !click("pick-1") || aApp.LastPick != "pick-1" || !click("back-out") ||
         aApp.Join.State != "idle")
         return false;
+    // The mouse off the rows: it would move the highlight.
+    aApp.Context->ProcessMouseLeave();
     if (!select("join-choosing-many.json"))
         return false;
     aApp.Join.Move(9);
@@ -279,6 +281,19 @@ bool CheckInput(Workbench& aApp)
         return false;
     aApp.Join.Move(50);
     if (aApp.Join.Highlighted() != "pick-11")
+        return false;
+    // One highlight: hovering a row moves it there, and Down goes on from that row.
+    auto* pThird = aApp.JoinDocument->GetElementById("pick-2");
+    if (!pThird)
+        return false;
+    const auto cOver = pThird->GetAbsoluteOffset(Rml::BoxArea::Border) + pThird->GetBox().GetSize(Rml::BoxArea::Border) * 0.5f;
+    aApp.Context->ProcessMouseMove(int(cOver.x), int(cOver.y), 0);
+    aApp.Context->Update();
+    if (aApp.Join.Highlighted() != "pick-2")
+        return false;
+    aApp.Join.Move(1);
+    aApp.Context->Update();
+    if (aApp.Join.Highlighted() != "pick-3" || pThird->IsClassSet("selected"))
         return false;
     if (!select("join-refused-mods_differ.json") || !click("copy"))
         return false;

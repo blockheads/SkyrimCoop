@@ -508,8 +508,10 @@ void UiService::UpdateJoin(const Snapshot& acShown) noexcept
     }
     if (UiInput::TakeEnter() && acShown.JoinPicker)
         OnJoinButton(m_join.Highlighted());
-    if (acShown.Cursor)
+    // Only a moved cursor: a row scrolled under a still one must not take the keys' highlight.
+    if (acShown.Cursor && acShown.Cursor != m_cursor)
         m_pContext->ProcessMouseMove(acShown.Cursor->x, acShown.Cursor->y, 0);
+    m_cursor = acShown.Cursor;
     for (const bool cDown : UiInput::TakeClicks())
         cDown ? m_pContext->ProcessMouseButtonDown(0, 0) : m_pContext->ProcessMouseButtonUp(0, 0);
     if (UiInput::TakeEscape())
