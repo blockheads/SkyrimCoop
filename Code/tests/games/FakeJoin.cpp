@@ -515,10 +515,13 @@ std::vector<std::string> FakeEngine::LoadList(std::optional<uint32_t> aPicked) c
     using enum SaveList::Limit;
     const uint32_t cFilter = SaveListLimit == kAll ? aPicked.value_or(CharacterId) : CharacterId;
     std::vector<std::pair<uint64_t, std::string>> listed;
-    // In a game the hook filters by the current {id, modded} (35924 compares both).
+    // In a game the hook's filter (35924 compares the id and the modded flag).
     const auto cListed = [&](const std::string& acName) {
         if (SaveListLimit == kCurrent)
-            return SaveNames::CharacterOf(acName) == SaveNames::Character{CharacterId, CharacterModded};
+        {
+            const auto cFilter = SaveList::CurrentFilter(CharacterId, CharacterModded, GameModded, 0);
+            return SaveNames::CharacterOf(acName) == SaveNames::Character{cFilter.Id, (cFilter.Flags & 4u) != 0};
+        }
         return SaveListLimit == kAll && (cFilter == SaveList::kAllCharacters || SaveNames::CharacterId(acName) == cFilter);
     };
     for (const auto& [cName, cFiles] : SavedFiles)

@@ -1119,10 +1119,13 @@ Size: small. Needs: the duo (`--repeat 4`).
 ### A guest's rejoin from the host's menu load
 
 `host-menu-loads-party`: "the guest loads the save from its store and rejoins" timed out after 120 s (2026-11-22, and
-in this run's second rerun). Its full run failed earlier: Aela's copy on the guest with action, event and idle 0
-against her owner's `torchEquip`.
+in the run of 2026-11-28's second rerun). Its full run failed earlier: Aela's copy on the guest with action, event and
+idle 0 against her owner's `torchEquip`. Not seen in 2026-11-28's reruns on a fresh duo (PR #179, which fixed the
+host's empty Load menu after a `coc` boot, a different failure). Since PR #179 the scenario first waits for "[host]
+its load reaches the guest", so a load that never reached the guest fails there.
 
-Agent task: read the guest's log from the host's load to the timeout: the store load, then the rejoin.
+Agent task: when it shows again, read the guest's log from the host's load to the timeout: the store load, then the
+rejoin.
 
 Size: small. Needs: the duo.
 

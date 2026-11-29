@@ -20,3 +20,12 @@ TEST_CASE("In a game only the current character's saves and row are listed, neve
     CHECK_FALSE(Shows(Limit::kCurrent, 0x0BADF00D, kAllCharacters));
     CHECK_FALSE(Shows(Limit::kNothing, 0x0BADF00D, 0x0BADF00D));
 }
+
+TEST_CASE("In a game the list is the current pair's saves, id 0's with the game's modded flag", "[save]")
+{
+    CHECK(CurrentFilter(0x0BADF00D, true, false, 0).Id == 0x0BADF00D);
+    CHECK(CurrentFilter(0x0BADF00D, true, false, 0).Flags == 6u); // a loaded {id, 1}, the game now unmodded
+    CHECK(CurrentFilter(0x0BADF00D, false, true, 0).Flags == 2u);
+    CHECK(CurrentFilter(0, false, true, 0).Flags == 6u); // a coc boot: {0, 0} in a modded game
+    CHECK(CurrentFilter(0, true, false, 7).Flags == 3u);
+}
