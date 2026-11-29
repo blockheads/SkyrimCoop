@@ -143,6 +143,7 @@ struct ObjectChange
         kHarvested, // Value: 1 a plant or tree picked (its form flag 0x2000)
         kMotion,    // Value: the motion type a script last gave it (ScriptMotion::Pack): a tripwire or trap keyframed
         kDestruction, // Value: a destructible's health (DestructionRow): a web cut, a barricade broken
+        kCellFlags,   // Object: a cell; Value: its flags a save keeps (FormChangeRows::cCellSavedFlags): a shop opened
     };
 
     // The mod id of a reference the host's game created (its 0xFF id's low bits as the base id): each game makes its

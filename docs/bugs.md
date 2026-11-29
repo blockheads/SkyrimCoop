@@ -97,7 +97,6 @@ every other section needs the duo.
 
 **Found by the full run of 2026-11-28**
 
-- [A merchant's barter line never offered to a guest](#a-merchants-barter-line-never-offered-to-a-guest): small
 - [The guest's chat misses a refused start](#the-guests-chat-misses-a-refused-start): small
 - [The guest's Load list never opens](#the-guests-load-list-never-opens): small
 - [A new guest's race list misses a press](#a-new-guests-race-list-misses-a-press): small
@@ -1024,17 +1023,6 @@ same crash stopped again. "2 of 2" counts the full run and a rerun. Evidence: `b
 the prefixes' `SKSE/crash-*.log` in the `bugs-triage` worktree. Engine paths are not read (step 0, CLAUDE.md) unless
 an entry says read.
 
-
-### A merchant's barter line never offered to a guest
-
-`dialogue-guest-barter-earns-speech` and `dialogue-guest-placed-barter-reopens`, 2 of 2 each, apart in the shuffled
-order: "the merchant offers its barter line" timed out after 30 s. Moved from "Failures only deep in a long run" (seen
-since 2026-11-16): it now fails alone.
-
-Agent task: read the guest's topic list for the merchant at the timeout (`JudgedFor`) and whether the host judged the
-barter line for the guest's character.
-
-Size: small. Needs: the duo.
 
 ### The guest's chat misses a refused start
 

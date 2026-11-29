@@ -24,6 +24,8 @@ constexpr uint32_t kFarHorse = 0x00068D75;    // another stable's, placed in kSi
 constexpr uint32_t kHouseDoor = 0x0001A6F5;   // a load door in kSmoke with no lock of its own: kHouseInside's
 constexpr uint32_t kHouseInside = 0x00016607; // its other side, in an interior nobody loads (persistent)
 constexpr uint32_t kHouseCell = 0x000165B0;
+constexpr uint32_t kShop = 0x000165B3;        // WhiterunBelethorsGeneralGoods: owned, not public
+constexpr uint32_t kShopFaction = 0x00093B17; // its owner
 
 // Each game's plugins: the same references; everyone has kSmoke loaded.
 void Plugins(FakeEngine& aEngine)
@@ -36,6 +38,7 @@ void Plugins(FakeEngine& aEngine)
     aEngine.References[kHouseDoor] = {.Cell = kSmoke, .Door = true, .LinkedDoor = kHouseInside};
     aEngine.References[kHouseInside] = {.Cell = kHouseCell, .Locked = true, .LockLevel = 50, .Door = true, .Persistent = true};
     aEngine.CellOwners[kBreezehome] = 0;
+    aEngine.CellOwners[kShop] = kShopFaction;
     aEngine.PlaceNpc(kHorse, kHorseBase, kSmoke, {300.f, 0.f, 0.f});
     aEngine.PlaceNpc(kFarHorse, kHorseBase, kSinkhole, {});
     aEngine.Actors.at(FakeEngine::kPlayer).Cell = kSmoke;
@@ -66,6 +69,35 @@ SCENARIO("A house bought on the host's game is the party's on the guest's too", 
     party.As(party.Host(), [&] { Party::Engine(party.Host()).ScriptSetsCellOwner(kBreezehome, kPlayerFaction); });
     party.Until([&] { return Party::Engine(party.Guest()).CellOwners[kBreezehome] == kPlayerFaction; },
                 "the guest's game shows Breezehome the player faction's");
+}
+
+SCENARIO("A shopkeeper opens their shop on the host's game: a guest in it is no trespasser", "[world][crime]")
+{
+    // dialogue-guest-barter-earns-speech: the guest's player trespassed in Belethor's open shop, so his copy only said
+    // its trespass greeting. His door's unlock opens the cell (12981, crime.md "An open shop").
+    Party party(1, Plugins);
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& guest = Party::Engine(party.Guest());
+    party.As(party.Host(), [&] { host.LoadCell(kShop); });
+    WHEN("the shop opens while the guest is elsewhere")
+    {
+        party.As(party.Host(), [&] { host.OwnerUnlocksDoor(kShop); });
+        party.Until([&] { return !guest.PlayerTrespasses(kShop); }, "the live row opens the guest's shop");
+        CHECK(!host.PlayerTrespasses(kShop));
+    }
+    WHEN("the shop opened before the guest joined, and the guest walks in")
+    {
+        host.CellFlags[kShop] = 0x40; // no live row left to send
+        CHECK(guest.PlayerTrespasses(kShop));
+        guest.LoadCell(kShop);
+        party.Until([&] { return !guest.PlayerTrespasses(kShop); }, "the shop's state opens it on the guest's game");
+    }
+    WHEN("the guest's game alone holds it open")
+    {
+        guest.CellFlags[kShop] = 0x40;
+        guest.LoadCell(kShop);
+        party.Until([&] { return guest.PlayerTrespasses(kShop); }, "the shop's state closes it again, as the host's");
+    }
 }
 
 SCENARIO("A horse bought on the host's game is the party's on the guest's too", "[world][ownership]")

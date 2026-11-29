@@ -1659,6 +1659,7 @@ class Repro(unittest.TestCase):
                       {"open": True, "current_info": 7, "options": [{"text": "a"}, {"text": "b"}]},
                       {"open": True, "current_info": 0, "options": [{"text": "a"}, {"text": "b"}]}])
         ctx.dialogue.side_effect = lambda instance: next(menus)
+        ctx.menus.return_value = {"Dialogue Menu"}
         ctx.player_command.return_value = {"ok": True}
         def wait_for(what, check, seconds):
             while not (result := check()):
@@ -1667,6 +1668,14 @@ class Repro(unittest.TestCase):
         ctx.wait_for.side_effect = wait_for
         self.assertEqual(PlayerVerbs.pick(ctx, "", "b"), {"picked": "b", "options": ["a", "b"]})
         ctx.pick_line_with_keys.assert_called_with("", 1)  # real input, as a player
+
+    def test_a_pick_that_opens_barter_is_answered(self):
+        from coop_harness.actions.play_verbs import PlayerVerbs
+        ctx = Mock()
+        ctx.dialogue.return_value = {"open": True, "current_info": 0, "options": [{"text": "What have you got for sale?"}]}
+        ctx.menus.return_value = {"Dialogue Menu", "BarterMenu"}
+        ctx.wait_for.side_effect = lambda what, check, seconds: check()
+        self.assertEqual(PlayerVerbs.pick(ctx, "", "sale"), {"picked": "What have you got for sale?", "menu": "BarterMenu"})
 
     def test_a_late_save_flow_exports_with_its_save_and_without_reads(self):
         from coop_harness.actions import repro

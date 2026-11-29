@@ -26,6 +26,10 @@ struct TESObjectCELL : TESForm
     void SetOwner(TESForm* apOwner) noexcept;
     // TESObjectCELL::GetbhkWorld (18995): its physics world.
     [[nodiscard]] void* GetbhkWorld() noexcept;
+    // The flags a save keeps (FormChangeRows::cCellSavedFlags), and setting them as the engine's setters do (19014,
+    // 19015, 19017: each records the cell's flags change).
+    [[nodiscard]] uint16_t GetSavedFlags() const noexcept;
+    void SetSavedFlags(uint16_t aFlags) noexcept;
     // 18909: apActor trespasses here (an owner, not public, apActor no owner; the player only while flagged).
     [[nodiscard]] bool IsTrespassing(Actor* apActor) noexcept;
     // Attached and done loading (a reset included): what its references hold is this game's state.
