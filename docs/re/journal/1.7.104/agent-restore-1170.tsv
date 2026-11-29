@@ -1,0 +1,14 @@
+time	op	id	rva	item
+2026-11-29T20:07:54Z	read	52538	0x97e820	{"name": "StatsMenu::ModifyPerkPoints"}
+2026-11-29T20:08:01Z	comment		0x97e85c	{"addr": "0x14097e85c", "comment": "1.7.104 default objects 326/327 = Werewolf/Vampire Available Perks (1.6.1170: 320/321; 345 here = WerewolfRace, 339 on 1.6.1170). 1.7.104 inserted 6 default objects: 'Help Manual NX' at 188 and five 'Help - Motion/Amiibo' at 263 (docs/re/systems/runtime-versions.md)"}
+2026-11-29T20:08:01Z	comment		0x15447a	{"addr": "0x14015447a", "comment": "objectInit[] starts at +0xBC0 on 1.7.104 (372 objects), +0xB90 on 1.6.1170 (366)"}
+2026-11-29T20:08:01Z	comment		0x6ce10e	{"addr": "0x1406ce10e", "comment": "hkpMotion::applyPointImpulse (vfunc 0xA0) on body+0x150: our swing-impulse call site, +0x6BE on 1.7.104, +0x6A6 on 1.6.1170 (same sequence, 0x18 earlier)"}
+2026-11-29T20:08:01Z	comment		0x94d417	{"addr": "0x14094d417", "comment": "+0x11C built3D flag (Build3D 51960 sets it): 1.7.104 only; 1.6.1170's ProcessMessage has no such flag and its later menu fields sit 0x14 lower"}
+2026-11-29T20:32:04Z	comment		0x94d417	{"addr": "0x14094d417", "comment": "+0x11C built3D flag (Build3D 51960 returns early on it and sets it): +0x108 on 1.6.1170, same check (flag clear and on the main thread, then Build3D); the menu's fields from it on sit 0x14 lower there"}
+2026-11-29T20:50:35Z	read	51981	0x950420	{"name": "LockpickingMenu::sub_51981"}
+2026-11-29T20:50:39Z	name	51981	0x950420	{"addr": "0x140950420", "name": "LockpickingMenu::CheckLockpickCrime"}
+2026-11-29T20:50:39Z	local	51981	0x950420	{"func_addr": "0x140950420", "old": "a1", "new": "menu"}
+2026-11-29T20:50:39Z	local	51981	0x950420	{"func_addr": "0x140950420", "old": "v3", "new": "owner"}
+2026-11-29T20:50:39Z	local	51981	0x950420	{"func_addr": "0x140950420", "old": "v13", "new": "crimeChance"}
+2026-11-29T20:50:41Z	comment	51981	0x950420	{"addr": "0x140950420", "comment": "AddressLib ID 51981. Lockpick attempt's crime check: an owned target detected (41408 > 0) rolls perk entry 86; caught -> SetEscaping (jailed) or TrespassAlarm, and sets menu+0x121 reported (1.6.1170: +0x10D). Returns the reported flag. Our CrimeEngine::LockpickMenu mirrors only that flag."}
+2026-11-29T20:50:41Z	comment		0x950517	{"addr": "0x140950517", "comment": "reported flag: +0x121 on 1.7.104, +0x10D on 1.6.1170 (LockpickingMenu fields from built3D on shift 0x14)"}

@@ -17,6 +17,7 @@
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Memory.h>
 #include <Hooks/Initializer.h>
+#include <RuntimeVersion.h>
 #include <VersionDb.h>
 
 namespace
@@ -113,7 +114,7 @@ void HookObjectInteraction(void* apThis, void* apProxy, const InteractionEvent* 
 }
 
 // Actor::CalculateCurrentHitTargetForWeaponSwing (38628): the swing's shape cast; a dynamic body it meets gets a point
-// impulse at +0x6BE (docs/re/systems/physics.md, "A swing's hit").
+// impulse (docs/re/systems/physics.md, "A swing's hit").
 using TWeaponSwing = void*(void*);
 TWeaponSwing* RealWeaponSwing = nullptr;
 
@@ -127,7 +128,7 @@ void* HookWeaponSwing(void* apActor)
 
 // 38628's call of hkpMotion::applyPointImpulse (vfunc 0x14), under the world's write lock.
 using TApplyPointImpulse = void(hkpRigidBody::Motion*, const float*, const float*);
-constexpr ptrdiff_t cSwingImpulseCall = 0x6BE;
+constexpr ptrdiff_t cSwingImpulseCall = SkyrimRuntime::SwingImpulseCall;
 
 void SwingImpulse(hkpRigidBody::Motion* apMotion, const float* apImpulse, const float* apPoint)
 {

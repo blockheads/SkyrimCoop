@@ -1,15 +1,21 @@
 # Installing SkyrimCoop (playtest)
 
-You need Skyrim Special Edition (or Anniversary Edition) on Steam, game version **1.7.104**, on Windows or on Linux
-through Proton, and **SkyrimModSync** (`sms`), the tool that shares the host's mod setup: download it from its
+You need Skyrim Special Edition (or Anniversary Edition) on Steam, game version **1.7.104** or **1.6.1170**, on Windows
+or on Linux through Proton, and **SkyrimModSync** (`sms`), the tool that shares the host's mod setup: download it from its
 [latest release](https://github.com/blockheads/SkyrimModSync/releases/latest) (`sms-windows-x86_64.exe` on Windows,
 `sms-linux-x86_64` on Linux; `chmod +x` it there). Everyone plays the host's exact setup: SkyrimCoop, SKSE, Address Library, the
 Unofficial Skyrim Special Edition Patch and Alternate Start - Live Another Life, plus any mods the host adds.
 
+Each game version has its own SkyrimCoop zip and SKSE, and every player needs the host's version:
+
+- **1.7.104:** `SkyrimCoop-<version>-skyrim-1.7.104.zip`, SKSE **2.3.1**, Address Library for 1.7.104
+- **1.6.1170:** `SkyrimCoop-<version>-skyrim-1.6.1170.zip`, SKSE **2.2.6** (2.3.1's loader refuses 1.6.1170),
+  Address Library for 1.6.1170
+
 ## The host
 
-1. Install the mods in Mod Organizer 2, as usual: the SkyrimCoop zip (`SkyrimCoop-<version>-skyrim-1.7.104.zip`,
-   from this repo's [releases](https://github.com/blockheads/SkyrimCoop/releases)) is an ordinary mod archive. SKSE **2.3.1** as an MO2 mod (its loader and DLL in the mod's `Root/` folder), Address Library, USSEP
+1. Install the mods in Mod Organizer 2, as usual: the SkyrimCoop zip for your game version (above,
+   from this repo's [releases](https://github.com/blockheads/SkyrimCoop/releases)) is an ordinary mod archive. Its SKSE as an MO2 mod (its loader and DLL in the mod's `Root/` folder), Address Library, USSEP
    and Alternate Start from Nexus. Enable the plugins; the load order is MO2's.
    Anything to share must be an MO2 mod: from the game folder itself only SKSE's root files are published.
 2. Publish the profile:

@@ -38,6 +38,7 @@ from .utilities import (
 if (seven_zip := os.path.expandvars(r"%ProgramFiles%\7-Zip")) and os.path.exists(seven_zip):  # deploy_crash_logger's 7z
     os.environ["PATH"] += os.pathsep + seven_zip
 GAME_EXE = "SkyrimSE.exe"
+SKSE_VERSION = "2.2.6" if SKYRIM_VERSION == "1.6.1170.0" else "2.3.1"  # 2.3.1's loader refuses 1.6.1170
 CRASH_OWNERS = TEST_HOME / "crash-owners.json"
 # The user's own INIs, which the games share: kept at the first launch, put back once no test game runs.
 USER_INIS, KEPT_INIS = ("Skyrim.ini", "SkyrimPrefs.ini"), TEST_HOME / "user-inis"
@@ -178,8 +179,8 @@ class WindowsRuntime(Runtime):
         # Staging copies these, so name a missing one before it does (SKSE and Address Library come from Nexus).
         sources = [SKSE_DIR / "skse64_loader.exe", SKSE_DIR / SKSE_DLL_NAME, ADDRESS_LIBRARY / VERSIONLIB_NAME]
         if missing := [str(path) for path in sources if not path.exists()]:
-            raise ctx.failure("Missing:\n  " + "\n  ".join(missing) + f"\nPut SKSE 2.3.1 and Address Library v13 "
-                              f"in {RUNTIME_VENDOR} (docs/design/testing.md, On Windows).")
+            raise ctx.failure("Missing:\n  " + "\n  ".join(missing) + f"\nPut SKSE {SKSE_VERSION} and Address Library "
+                              f"for {SKYRIM_VERSION} in {RUNTIME_VENDOR} (docs/design/testing.md, On Windows).")
         ctx.ensure_duo_game()
         required = [GAME / GAME_EXE, GAME / "skse64_loader.exe", PLUGINS / VERSIONLIB_NAME, DLL]
         missing = [str(path) for path in required if not path.exists()]
@@ -191,7 +192,7 @@ class WindowsRuntime(Runtime):
             raise ctx.failure("Steam must be running (Skyrim's DRM needs it).")
 
     def ensure_duo_game(ctx):
-        """The duo's game folder: the game's files and SKSE's linked, its own Data/SKSE/Plugins."""
+        """The duo's game folder: the 1.6.1170 game's files and SKSE's linked, its own Data/SKSE/Plugins."""
         plugins = GAME / "Data/SKSE/Plugins"
         plugins.mkdir(parents=True, exist_ok=True)
         own = {"Data", "SkyrimSELauncher.exe", "SkyrimSE.exe"}
