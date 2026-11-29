@@ -530,6 +530,9 @@ TEST_CASE("Packets", "[encoding.packets]")
         ObjectChange motion{ObjectChange::Kind::kMotion, GameId(0, 0x7998B)};
         motion.Value = 0x104; // keyframed, allowActivate
         sendMessage.Changes.push_back(motion);
+        ObjectChange cellFlags{ObjectChange::Kind::kCellFlags, GameId(0, 0x165B3)};
+        cellFlags.Value = 0x40; // its owner's door unlocked
+        sendMessage.Changes.push_back(cellFlags);
 
         Buffer buff(1000);
         Buffer::Writer writer(&buff);

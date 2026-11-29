@@ -383,6 +383,15 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     // A script makes a cell another's (Cell.SetFactionOwner, a house bought): the engine records the cell's
     // ownership change, which the host's game sends as a row if FormChangeRows says so.
     void ScriptSetsCellOwner(uint32_t aCell, uint32_t aOwner);
+    // Each cell's flags a save keeps (FormChangeRows::cCellSavedFlags), by cell, and the cells whose change record
+    // holds them.
+    std::map<uint32_t, uint16_t> CellFlags;
+    std::set<uint32_t> CellFlagsRecorded;
+    // The cell's owner unlocks its door (UnlockOwnedDoor 39105 -> 12981): the cell is open (0x40), warn to leave
+    // cleared, recorded as the cell's flags change; sent as a row if FormChangeRows says so.
+    void OwnerUnlocksDoor(uint32_t aCell);
+    // TESObjectCELL::IsTrespassing (18909) for this game's player: an owned cell neither public nor opened.
+    [[nodiscard]] bool PlayerTrespasses(uint32_t aCell) const;
     // A script makes an actor another's (SetFactionOwner, a horse bought): the engine records the reference's
     // ownership change (CHANGE_REFR_EXTRA_OWNERSHIP), sent as a row if FormChangeRows says so.
     void ScriptSetsActorOwner(uint32_t aActor, uint32_t aOwner);

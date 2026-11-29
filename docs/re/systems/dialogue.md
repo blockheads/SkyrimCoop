@@ -630,6 +630,9 @@ most guards) says its hello and starts nothing, in single player too. `HostConve
 a fresh boot (the playtest's 19DD8 and 4584C, in Riften, were not looked up). GameTests "A guest talks to an NPC with nothing to say" (the fake's
 `HasTopics`), scenario `guest-talk-nothing-to-say`.
 
+A goodbye greeting stops even earlier, in `TESNPC::Activate` (24715): the line is said and 37200 never runs, so a guest's
+activate asks the host nothing. The guest's player trespassing in an open shop picked one (crime.md, "An open shop").
+
 ## The crosshair on a seated actor (1.7.104, 2026-11-08)
 
 Found by the 2026-11-08 playtest: the guest's crosshair never took Lucan's copy while he leaned on his counter (sit state

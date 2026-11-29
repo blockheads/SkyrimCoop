@@ -1193,7 +1193,8 @@ class ReproActions:
         second; without, at least `value` copies, default 1, compared that far), "guest_npcs" (the guest shows no NPC of its own, all
         through `seconds`), "props" (every copy holds its owner's props within `seconds`, at least `value` owners holding one), "stolen" (item `name`,
         hex: `game`'s player holds at least value [n] of it owned by `of`, hex: ExtraOwnership), "party_tag" (item `name`, hex: each
-        game's player carries it and every stack is named "[P] ...", within `seconds`)."""
+        game's player carries it and every stack is named "[P] ...", within `seconds`), "trespass" (each player trespasses in its
+        own game as the host's does there, within `seconds`: the cell's flags, owner and friendship it read)."""
         if check == "faces":
             return ctx.expect_faces(name, of, game, within, seconds)
         if check == "items":  # within `seconds`: a change reaches the other game a few frames later
@@ -1228,6 +1229,17 @@ class ReproActions:
                 raise ctx.failure(f"{name}: its graph {'variable ' + field + ' is ' if field else 'differs: '}{shown}"
                                   f"{', not ' + repr(value) + ' in both games' if field else ''}")
             return {"graph": read["host"]}
+        if check == "trespass":  # each player's own game: trespassing (IsTrespassing 18909) only as the host's player is
+            def states():
+                return {g: ctx.crime_command(i, "trespass_state", actor=0x14) for g, i in (("host", ""), ("guest", "client"))}
+            with contextlib.suppress(TestFailure):
+                ctx.wait_for("each player trespasses as the host's world says", lambda: (s := states())["host"]["trespass"]
+                             == s["guest"]["trespass"], seconds or 5)
+            read = states()
+            if read["host"]["trespass"] != read["guest"]["trespass"]:
+                raise ctx.failure(f"trespassing: host {read['host']['trespass']}, guest {read['guest']['trespass']}; "
+                                  f"the rule's inputs: host {read['host']}, guest {read['guest']}")
+            return {"trespass": read["host"]["trespass"]}
         if check == "bounty":  # `name` a crime faction (hex id): the host's bounty there at least value[0], the guest's the same
             def rows():
                 return {g: sum(ctx.party_bounty()[g].get(f"{int(name, 16):X}", [0, 0])) for g in ("host", "guest")}

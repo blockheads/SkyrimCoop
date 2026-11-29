@@ -30,6 +30,7 @@
 #include <ExtraData/ExtraContainerChanges.h>
 #include <Forms/BGSLocation.h>
 #include <Forms/TESGlobal.h>
+#include <FormChangeRows.h>
 #include <Forms/TESObjectCELL.h>
 #include <Forms/TESPackage.h>
 #include <ActorExtension.h>
@@ -613,9 +614,14 @@ bool GuestEngine::ApplyObjectChange(const ObjectChange& acChange, bool aLoad) no
     ScopedHostChangeOverride _;
     if (acChange.Type == ObjectChange::Kind::kCreate)
         return Create(acChange);
-    // A cell's owner (the party's house, FormChangeRows): every game has the cell, loaded or not.
+    // A cell's owner (the party's house) or flags (a shop opened), FormChangeRows: every game has the cell, loaded or not.
     if (auto* pCell = Cast<TESObjectCELL>(TESForm::GetById(ToGame(acChange.Object))))
     {
+        if (acChange.Type == ObjectChange::Kind::kCellFlags)
+        {
+            pCell->SetSavedFlags(static_cast<uint16_t>(acChange.Value & FormChangeRows::cCellSavedFlags));
+            return true;
+        }
         if (acChange.Type != ObjectChange::Kind::kOwner)
             return false;
         TESForm* pOwner = acChange.Item.BaseId ? TESForm::GetById(ToGame(acChange.Item)) : nullptr;

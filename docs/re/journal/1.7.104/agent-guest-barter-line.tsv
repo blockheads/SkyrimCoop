@@ -1,0 +1,43 @@
+time	op	id	rva	item
+2026-11-29T16:17:10Z	read	24715	0x3c05c0	{"name": "TESNPC::Activate"}
+2026-11-29T16:19:16Z	read	18908	0x2bb630	{"name": "TESObjectCELL::sub_18908"}
+2026-11-29T16:19:37Z	read	18909	0x2bb7e0	{"name": "TESObjectCELL::sub_18909"}
+2026-11-29T16:20:02Z	read		0x67a900	{"name": "Actor::Update"}
+2026-11-29T16:20:25Z	read	56060	0xa3ffb0	{"name": "papyrus::Cell::SetPublic"}
+2026-11-29T16:20:28Z	read	19014	0x2bf580	{"name": "sub_1402BF580"}
+2026-11-29T16:26:31Z	read		0x69d2bb	{"name": "Character::sub_37674"}
+2026-11-29T16:28:00Z	name	18909	0x2bb7e0	{"addr": "0x1402bb7e0", "name": "TESObjectCELL::IsTrespassing"}
+2026-11-29T16:28:00Z	name	18908	0x2bb630	{"addr": "0x1402bb630", "name": "TESObjectCELL::IsAllowedByOwner"}
+2026-11-29T16:28:00Z	name	40669	0x75b060	{"addr": "0x14075B060", "name": "PlayerCharacter::GetOwnerFriendship"}
+2026-11-29T16:28:00Z	name	40667	0x75aec0	{"addr": "0x14075AEC0", "name": "PlayerCharacter::AddOwnerFriend"}
+2026-11-29T16:28:00Z	name	40668	0x75af80	{"addr": "0x14075AF80", "name": "PlayerCharacter::RemoveOwnerFriend"}
+2026-11-29T16:28:00Z	name	37674	0x69d1f0	{"addr": "0x14069d1f0", "name": "Actor::UpdateOwnerFriendsWithPlayer"}
+2026-11-29T16:28:00Z	name	24080	0x3a4f10	{"addr": "0x1403a4f10", "name": "BGSRelationship::GetRankValue"}
+2026-11-29T16:28:00Z	name	19014	0x2bf580	{"addr": "0x1402BF580", "name": "TESObjectCELL::SetPublic"}
+2026-11-29T16:28:00Z	name	21523	0x335e40	{"addr": "0x140335e40", "name": "GameFunc::native::IsTrespassing"}
+2026-11-29T16:28:10Z	comment	18909	0x2bb7e0	{"addr": "0x1402bb7e0", "comment": "18909 IsTrespassing(cell, actor): the player only while it reports crime (PlayerCharacter +0xBEC bit 4, Game.SetPlayerReportCrime), the cell has an owner (18982), is not public (cellFlags +0x40 bit 0x20) nor 0x40, and IsAllowedByOwner (18908) says no. Read by Actor::UpdateTrespassing (37578) every Actor::Update."}
+2026-11-29T16:28:10Z	comment	18908	0x2bb630	{"addr": "0x1402bb630", "name": "", "comment": "18908 IsAllowedByOwner(cell, actor): the actor owns the cell (its ref owner) or, for a faction owner, its base's rank in the faction reaches the cell's ExtraRank; failing that, for the player, PlayerCharacter::GetOwnerFriendship (40669) > 0: a friend of the faction's members."}
+2026-11-29T16:28:10Z	comment	40669	0x75b060	{"addr": "0x14075B060", "comment": "40669 GetOwnerFriendship(player, faction): for a faction with kCanBeOwner (flags +0x58 bit 0x8000), the player's factionOwnerFriendsMap (+0x460 on 1.7.104: TESFaction* -> 4 uint16 counts by relationship level); the value (24080) of the highest level with a count, else 0. Filled only by Actor.SetRelationshipRank (37674) and the save."}
+2026-11-29T16:28:10Z	comment	37674	0x69d1f0	{"addr": "0x14069d1f0", "comment": "37674 UpdateOwnerFriendsWithPlayer(actor, add, level): for each of the actor's factions with kCanBeOwner, the player's friend map count at that relationship level +1 (40667) or -1 (40668). Called only from papyrus Actor.SetRelationshipRank (54759) around the rank change."}
+2026-11-29T16:28:10Z	comment	37578	0x691b20	{"addr": "0x140691b20", "comment": "37578 Actor::UpdateTrespassing, from Actor::Update every frame: the player's kIsTrespassing (Actor +0x204 bit 0x1000) = TESObjectCELL::IsTrespassing(its cell, player); newly set: the ExtraTresPassPackage, a Story Manager trespass event. Any other actor: cleared."}
+2026-11-29T16:28:10Z	comment	19014	0x2bf580	{"addr": "0x1402BF580", "comment": "TESObjectCELL::SetPublic(cell, public): cellFlags +0x40 bit 0x20, change flag 2. Callers: papyrus Cell.SetPublic (56060) and the console's SetCellPublicFlag only."}
+2026-11-29T16:28:12Z	comment		0x3c0d55	{"addr": "0x1403c0d55", "comment": "Talk branch: the actor's greeting (19519, unless its greet timer runs) is picked for the player; a picked greeting whose info has flag 1 (goodbye) and passes 0x1405EC750/770 is only said (Character::SayLineToPlayer 37367) and Activate returns 1: SetDialogueWithPlayer (37200) is never called. A trespass warning (DGSharedTrespassNotSupposedToBeHere) goes this way."}
+2026-11-29T16:32:37Z	read	56058	0xa3ff90	{"name": "papyrus::Cell::SetFactionOwner"}
+2026-11-29T16:32:42Z	read	18987	0x2be6d0	{"name": "sub_1402BE6D0"}
+2026-11-29T16:37:43Z	read	39105	0x6e6530	{"name": "TESObjectREFR::sub_39105"}
+2026-11-29T16:37:43Z	read	12981	0x191c00	{"name": "sub_140191C00"}
+2026-11-29T16:37:47Z	read	19015	0x2bf5c0	{"name": "sub_1402BF5C0"}
+2026-11-29T16:37:47Z	read	19017	0x2bf630	{"name": "sub_1402BF630"}
+2026-11-29T16:38:05Z	name	12981	0x191c00	{"addr": "0x140191C00", "name": "SetDoorCellsOpen"}
+2026-11-29T16:38:05Z	name	19015	0x2bf5c0	{"addr": "0x1402BF5C0", "name": "TESObjectCELL::SetOwnerDoorUnlocked"}
+2026-11-29T16:38:05Z	name	19017	0x2bf630	{"addr": "0x1402BF630", "name": "TESObjectCELL::SetWarnToLeave"}
+2026-11-29T16:38:05Z	name	18987	0x2be6d0	{"addr": "0x1402BE6D0", "name": "TESObjectCELL::SetFactionOwner"}
+2026-11-29T16:38:05Z	name	39105	0x6e6530	{"addr": "0x1406e6530", "name": "TESObjectREFR::UnlockOwnedDoor"}
+2026-11-29T16:38:09Z	comment	12981	0x191c00	{"addr": "0x140191C00", "comment": "12981 SetDoorCellsOpen(teleport, door, unlocked): for both cells of a load door (the door's and its linked door's) that have an owner: cell flag 0x40 (CommonLib kHandChanged) = unlocked (19015), flag 0x200 kWarnToLeave cleared (19016). Callers: UnlockOwnedDoor 39105 (true), LockOwnedDoor 39106 (false), papyrus ObjectReference.Lock, console Lock/Unlock. So an owned cell is open (no trespass, 18909) while its owner's door is unlocked."}
+2026-11-29T16:38:09Z	comment	19015	0x2bf5c0	{"addr": "0x1402BF5C0", "comment": "19015 TESObjectCELL::SetOwnerDoorUnlocked(cell, on): flag 0x40 (kHandChanged in CommonLib), change flag 2 (saved: flags & 0x260). IsTrespassing 18909 is false while it is set."}
+2026-11-29T16:38:09Z	comment	19017	0x2bf630	{"addr": "0x1402BF630", "comment": "19016 TESObjectCELL::SetWarnToLeave(cell, on): flag 0x200, change flag 2."}
+2026-11-29T16:38:09Z	comment	18987	0x2be6d0	{"addr": "0x1402BE6D0", "comment": "18987 Cell.SetFactionOwner: ExtraDataList::SetOwnerForm, change flag 8 (ownership). Does not touch the cell flags."}
+2026-11-29T16:38:09Z	comment	19134	0x2c80e0	{"addr": "0x1402c80e0", "comment": "TESObjectCELL::LoadGame: change flag 2 restores flags & 0x260 (public 0x20, owner door unlocked 0x40, warn to leave 0x200), the rest into +0x42; 8 the owner."}
+2026-11-29T16:39:45Z	comment	19017	0x2bf630	{"addr": "0x1402BF630", "comment": "19017 TESObjectCELL::SetWarnToLeave(cell, on): flag 0x200, change flag 2. 12981 clears it beside 19015."}
+2026-11-29T16:39:45Z	comment	12981	0x191c00	{"addr": "0x140191C00", "comment": "12981 SetDoorCellsOpen(teleport, door, unlocked): for both cells of a load door (the door's and its linked door's) that have an owner: cell flag 0x40 (CommonLib kHandChanged) = unlocked (19015), flag 0x200 warn-to-leave cleared (19017). Callers: UnlockOwnedDoor 39105 (true), LockOwnedDoor 39106 (false), papyrus ObjectReference.Lock, console Lock/Unlock. So an owned cell is open (no trespass, 18909) while its owner's door is unlocked."}
+2026-11-29T16:39:45Z	comment	19014	0x2bf580	{"addr": "0x1402BF580", "comment": "19014 TESObjectCELL::SetPublic(cell, public): cellFlags +0x40 bit 0x20, change flag 2. Callers: papyrus Cell.SetPublic (56060) and the console's SetCellPublicFlag only."}

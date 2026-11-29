@@ -1843,6 +1843,21 @@ std::optional<int32_t> GetRelationshipRank(uint32_t aActor, uint32_t aOther) noe
     return static_cast<int32_t>(result);
 }
 
+std::optional<TrespassInputs> GetTrespassInputs() noexcept
+{
+    using TAllowed = bool(TESObjectCELL*, Actor*);
+    using TFriendship = uint32_t(PlayerCharacter*, TESForm*);
+    POINTER_SKYRIMSE(TAllowed, s_allowed, 18908);
+    POINTER_SKYRIMSE(TFriendship, s_friendship, 40669);
+    auto* pPlayer = PlayerCharacter::Get();
+    TESObjectCELL* pCell = pPlayer ? pPlayer->GetParentCellEx() : nullptr;
+    if (!pCell)
+        return std::nullopt;
+    TESForm* pOwner = pCell->GetOwner();
+    return TrespassInputs{static_cast<uint16_t>(pCell->cellFlags[0] | pCell->cellFlags[1] << 8), s_allowed(pCell, pPlayer),
+                          pOwner ? s_friendship(pPlayer, pOwner) : 0u};
+}
+
 bool IsInKillMove(uint32_t aFormId) noexcept
 {
     const Actor* pActor = GetActor(aFormId);
