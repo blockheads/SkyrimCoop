@@ -1,6 +1,9 @@
 // SkyrimBridge: hits, combat and death (IActorCombat).
 #include "SkyrimBridgeInternal.h"
 
+#include <AiStateEvents.h>
+#include <CopyCombat.h>
+
 bool SkyrimBridge::DamageActorHealth(uint32_t aFormId, uint32_t aAttackerFormId, float aDamage) noexcept
 {
     Breadcrumbs::Record("DamageActorHealth", aFormId, aAttackerFormId);
@@ -194,12 +197,13 @@ CombatGroupRead SkyrimBridge::GetCombatGroup(uint32_t aFormId) const noexcept
     const Actor* pActor = GetActor(aFormId);
     if (!pActor)
         return read;
-    // The player fights with no controller: its own group holds its enemies (41261).
-    CombatGroup* pGroup = pActor == PlayerCharacter::Get() ? PlayerCharacter::Get()->combatGroup
+    // The player fights with no controller: its own group holds its enemies (41261), else the groups targeting it.
+    const bool cPlayer = pActor == PlayerCharacter::Get();
+    CombatGroup* pGroup = cPlayer ? PlayerCharacter::Get()->combatGroup
                           : pActor->pCombatController ? pActor->pCombatController->pCombatGroup
                                                       : nullptr;
     if (!pGroup)
-        return read;
+        return cPlayer ? CopyCombat::PlayerGroup(read, AiStateEvents::PlayerFoes()) : read;
     BSReadLockGuard lock(pGroup->lock);
     read.Exists = true;
     read.Id = pGroup->groupID;

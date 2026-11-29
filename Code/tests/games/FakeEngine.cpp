@@ -90,6 +90,7 @@ void FakeEngine::Frame()
     for (auto& [cId, actor] : Actors)
         if (std::exchange(actor.KillQueued, false) && (actor.Copy || actor.KillHeld))
             actor.KillCounted = true;
+    UpdatePlayerInCombat();
     StepDeathRagdolls();
     StepCopiesToGoals();
     for (const auto [cRider, cMount] : std::map(std::exchange(MountRetryOf, {})))
