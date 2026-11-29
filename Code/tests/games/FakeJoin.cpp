@@ -85,6 +85,7 @@ void FakeEngine::RunMainLoop() noexcept
             MadeSave = std::optional<SaveFiles>{};
         else
         {
+            SaveImpl();
             Saves.push_back(*cName);
             MadeSave = MakeSave();
             WritesSaveFile(*cName, **MadeSave);
@@ -168,7 +169,9 @@ void FakeEngine::RunMainLoop() noexcept
     saves.RevertCoSave();
     saves.ReadCoSave(cFiles.CoSave, CharacterRecords::kVersion);
     AtMainMenu = false;
-    SetCharacter(SaveNames::CharacterOf(cName));
+    // The engine's load sets the pair from the name (442580), the flag included.
+    const auto cCharacter = SaveNames::CharacterOf(cName);
+    CharacterId = cCharacter.Id, CharacterModded = cCharacter.Modded;
     Loaded.push_back(cName);
     LoadedFiles = cFiles;
     World::Get().GetRunner().Trigger(GameLoadedEvent{});
@@ -178,6 +181,7 @@ bool FakeEngine::Autosaves(const std::string& acName)
 {
     if (!World::Get().ctx().at<SaveService>().OnSaveRequested(true))
         return false;
+    SaveImpl();
     Saves.push_back(acName);
     return true;
 }
@@ -186,6 +190,7 @@ bool FakeEngine::Quicksaves(const std::string& acName)
 {
     if (!World::Get().ctx().at<SaveService>().OnSaveRequested())
         return false;
+    SaveImpl();
     Saves.push_back(acName);
     SaveThread.emplace_back(acName, MakeSave());
     return true;
@@ -237,6 +242,7 @@ bool FakeEngine::PlayerSaves(const std::string& acName)
 {
     if (!World::Get().ctx().at<SaveService>().OnSaveRequested())
         return false;
+    SaveImpl();
     Saves.push_back(acName);
     return true;
 }

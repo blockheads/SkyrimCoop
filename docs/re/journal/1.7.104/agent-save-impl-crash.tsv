@@ -1,0 +1,6 @@
+time	op	id	rva	item
+2026-11-28T15:20:47Z	read	35727	0x6227f0	{"name": "BGSSaveLoadManager::Save_Impl"}
+2026-11-28T15:21:39Z	read	69170	0xeb12c0	{"name": "sub_140EB12C0"}
+2026-11-28T15:24:28Z	name	441528	0x1bfa00	{"addr": "0x1401BFA00", "name": "TESDataHandler__IsGameModded"}
+2026-11-28T15:24:29Z	comment	441528	0x1bfa00	{"addr": "0x1401BFA00", "comment": "441528: the game's modded flag (a save name's 3rd field, the {id, modded} pair's 2nd): true when the player's flag (+0xBED bit 3) is set (with a2), else when a loaded file passes the check at +0xD70 (not read). Engine Fixes' enable_achievements patches it. MakeSaveName (35749) moves the current character to {id, this}; SkyrimCoop sets the pair with it (SetCurrentCharacter) so that move never adds a catalogue entry under Save_Impl."}
+2026-11-28T15:24:29Z	comment		0x622b44	{"addr": "0x140622b44", "comment": "Quicksave branch: compares SaveEntry::lastQuicksave (+0x40) with the new name. SaveEntry was taken before MakeSaveName; a catalogue entry MakeSaveName adds (a different modded flag) reallocates +0xE8 and this reads freed memory (crash 2026-11-28-05-55-26, set_character {id, 0} in a modded game)."}

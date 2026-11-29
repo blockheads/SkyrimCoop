@@ -215,14 +215,14 @@ nlohmann::json ForgetRecord(Harness&, const nlohmann::json& acRequest)
     return Ok();
 }
 
-// {"cmd": "set_character"[, "id": n, "modded": b]}: the engine's current character, set first (with "id") as loading
-// that character's own save sets it; its id.
+// {"cmd": "set_character"[, "id": n]}: the engine's current character, set first (with "id", this game's modded
+// flag) as loading that character's own save sets it; its id and modded flag.
 nlohmann::json SetCharacter(Harness&, const nlohmann::json& acRequest)
 {
     auto& bridge = World::Get().ctx().at<IJoinBridge&>();
     if (acRequest.contains("id"))
-        bridge.SetCharacter({acRequest.value("id", 0u), acRequest.value("modded", false)});
-    return {{"ok", true}, {"character", bridge.CurrentCharacter()}};
+        bridge.SetCharacter(acRequest.value("id", 0u));
+    return {{"ok", true}, {"character", bridge.CurrentCharacter()}, {"modded", EngineCalls::CurrentCharacterModded()}};
 }
 
 // {"cmd": "scan_saves"}: the main menu's scan of every save (EngineCalls::ScanAllSaves), under the main menu's list

@@ -1091,9 +1091,6 @@ Each failed once and passed in a rerun, or ran once. Agent task: when one shows 
 
 Size: small. Needs: the duo.
 
-- `load-lists-only-playthrough` (passed in the full run): the host crashed in `BGSSaveLoadManager::Save_Impl` (35727),
-  passed through by `HookSaveImpl` (`SaveGameHooks.cpp:35`) for a queued engine save request, ucrtbase reading a freed
-  string (the save's name?). `crash-2026-11-28-05-55-26.log` (host prefix).
 - `kill-moves-every`, 40 minutes in: the guest crashed in d3d11 as `BSTriShape::LoadBinary` loaded a water mesh
   (`Water2048`, `Ripples02`). The runner then could not boot the duo, so `guest-barter-follows-merchant-stock` went
   unrun (its full run had failed: "[client] the copy's reconcile takes the sword").

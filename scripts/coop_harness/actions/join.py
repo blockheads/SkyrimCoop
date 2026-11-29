@@ -160,16 +160,12 @@ class JoinActions:
 
     def current_character(ctx, instance, character=None):
         """The engine's current character id (harness set_character), set first when given, as loading that
-        character's save would (SetCurrentCharacter 35751). Its modded flag is this game's, read from the newest save's
-        name: a flag other than the game's makes the next save add a catalogue entry under Save_Impl (35749, crashed)."""
+        character's save would (SetCurrentCharacter 35751, with this game's modded flag); its id and modded flag."""
         request = {"cmd": "set_character"}
         if character is not None:
-            saves = ctx.game(instance).my_games / "Saves"
-            own = [path for path in saves.glob("*.ess") if not path.name.startswith(("SkyrimCoop", "Save900_"))]
-            newest = max(own, key=lambda path: path.stat().st_mtime).stem.split("_")
-            request.update(id=int(character, 16), modded=len(newest) == 9 and newest[2] == "1")
+            request.update(id=int(character, 16))
         reply = ctx.game(instance).rpc(request) or {}
-        return {"character": f"{int(reply.get('character', 0)) & 0xFFFFFFFF:08X}"}
+        return {"character": f"{int(reply.get('character', 0)) & 0xFFFFFFFF:08X}", "modded": bool(reply.get("modded"))}
 
 
     def press_key(ctx, instance, scan):

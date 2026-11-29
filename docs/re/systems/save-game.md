@@ -112,6 +112,17 @@ after a party load the current character was `{id, 0}` while its saves are filed
 was exposed to this, and the in-game Load list (filtered by the pair) was empty. Now both come from the checkpoint's
 name (GameTests "A host load makes the chosen save's character the engine's").
 
+**Seen again, then fixed (2026-11-28).** Host crash `crash-2026-11-28-05-55-26.log` in `load-lists-only-playthrough`:
+the quicksave branch's `_stricmp` (69170 from 35727+0x359) read `SaveEntry::lastQuicksave` holding the quarantine's
+poison, so the entry's array was freed, not the string. The harness had set `{0BADF00D, 0}`: it took the flag from the
+newest save's name, and the newest was a scratch name (`HostLoadSelected_...`, no fields). It crashes only when the
+push finds the array full (`BSTArray` grows then), so a run can pass with the wrong pair. Now the pair's flag is
+always the game's own: `SetCurrentCharacter` asks `TESDataHandler` 441528 (named `TESDataHandler__IsGameModded`; true
+when the player's flag at `+0xBED` bit 3 is set, else from the loaded files; Engine Fixes' achievements patch hooks
+it), the same call `MakeSaveName` makes, so a save never moves the pair. Scenario
+`host-quicksaves-after-loading-unflagged-save` (checks the pair, not the crash), GameTests "A host load of a save
+named unmodded in a modded game".
+
 ## Continue and the Load list (2026-11-27)
 
 IDA 1.7.104, read for "Continue showed another playthrough's saves"; names and comments in the database.

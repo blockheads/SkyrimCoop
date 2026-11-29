@@ -462,3 +462,38 @@ def scenario_guest_reuses_world_cache(ctx):
     path = TRACES / f"{time.strftime('%Y%m%d-%H%M%S')}-world-cache.json"
     path.write_text(json.dumps(samples, indent=2))
     print(f"World join measurements: {path}")
+
+def scenario_host_quicksaves_after_loading_unflagged_save(ctx):
+    """The host loads a save whose name says unmodded (`_0_`) in this modded game, then quicksaves: the quicksave is
+    written under that save's character. The engine's name builder moves the character to the game's flag (35749);
+    a pair set with the name's flag made that add a catalogue entry under Save_Impl's pointer, a use after free
+    (crash 2026-11-28-05-55-26, save-game.md, The modded flag is half the character)."""
+    # hand-written: Save_Impl, MakeSaveName and GetSaveEntry read in IDA and the crash measured first (save-game.md)
+    _game = ctx.game()
+    name = "Save901_0BADF00D_0_507269736F6E6572_QASmoke_000001_20260101120000_1_1"
+    worlds = ctx.game("client").my_games / "SkyrimCoop" / "worlds"
+    # The playthrough the host plays (a console load of another character's save is refused); restored after.
+    before = ctx.current_character("")["character"]
+    ctx.current_character("", "0BADF00D")
+    held = set(worlds.glob("*.world"))
+    checkpoint = ctx.save_game("", name)
+    quicksave = None
+    try:
+        ctx.wait_for("the unflagged save and its co-save are written", ctx.saves_written(checkpoint), 15)
+        ctx.wait_for("the guest holds the host's new save", lambda: set(worlds.glob("*.world")) - held, 30)
+        ctx.console_on("", f"load {name}")
+        timing = lambda: ctx.join_status("client").get("timings", {})
+        ctx.wait_for("the guest loads the save from its store and rejoins",
+                     lambda: timing().get("from_store") and timing().get("outcome") == "joined", 120)
+        loaded = ctx.current_character("")
+        quicksave = ctx.make_host_quicksave()
+        # The quicksave's name carries the game's own flag (MakeSaveName 35749): the load must have set that one.
+        fields = quicksave.stem.split("_")
+        if loaded != {"character": "0BADF00D", "modded": fields[2] == "1"} or fields[1] != "0BADF00D":
+            raise ctx.failure(f"the load set the engine's character to {loaded}, not the game's flag: the next save "
+                              f"adds a catalogue entry under Save_Impl (35749); quicksave {quicksave.name}")
+    finally:
+        for path in (checkpoint, checkpoint.with_suffix(".skse"), *(
+                (quicksave, quicksave.with_suffix(".skse")) if quicksave else ())):
+            path.unlink(missing_ok=True)
+        ctx.current_character("", before)

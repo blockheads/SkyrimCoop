@@ -1459,6 +1459,12 @@ std::vector<uint32_t> ScanAllSaves() noexcept
     return characters;
 }
 
+bool CurrentCharacterModded() noexcept
+{
+    const BGSSaveLoadManager* cpManager = BGSSaveLoadManager::Get();
+    return cpManager && cpManager->currentCharacterModded;
+}
+
 std::optional<bool> IsReferenceEnabled(uint32_t aFormId) noexcept
 {
     const auto* pObject = Cast<TESObjectREFR>(TESForm::GetById(aFormId));

@@ -178,8 +178,13 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     // The engine's main loop between frames, before our update (HookMainLoop's MainLoopTasks).
     void RunMainLoop() noexcept;
     std::optional<SaveFiles> ReadSave(const std::string& acName) noexcept override;
-    void SetCharacter(SaveNames::Character aCharacter) noexcept override { CharacterId = aCharacter.Id, CharacterModded = aCharacter.Modded; }
+    void SetCharacter(uint32_t aCharacterId) noexcept override { CharacterId = aCharacterId, CharacterModded = GameModded; }
     bool CharacterModded = false; // currentCharacterModded: with the id, the engine's character (35749)
+    bool GameModded = false;      // the game's own flag (441528): every save's name builder (35749) moves the pair to it
+    // Save_Impl (35727) holds its catalogue entry across MakeSaveName (35749): a pair whose flag is not the game's
+    // makes that add an entry, reallocating under the pointer (the 2026-11-28 host crash, save-game.md).
+    int SaveImplFreedReads{};
+    void SaveImpl() noexcept { SaveImplFreedReads += CharacterId && CharacterModded != GameModded; }
     uint32_t CurrentCharacter() const noexcept override { return CharacterId; }
     // As SaveListHooks.cpp: BuildSaveList (35743) and the character rows (52917) under the limit.
     SaveList::Limit SaveListLimit = SaveList::Limit::kAll;
