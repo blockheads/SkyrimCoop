@@ -43,21 +43,26 @@ engine's own path with no code of ours in it, and it needs a script to delete a 
 
 ## A fighter that goes (read 2026-11-29)
 
-Read in IDA on 1.7.104. An actor disabled or a summon expiring mid-fight raises no combat end the host would hear;
-only its 3D going does:
+Read in IDA on 1.7.104 unless it says otherwise. An actor disabled or a summon expiring mid-fight leaves the host with
+no AI state saying the fight ended (inferred: nothing in these paths sends one, and none comes after the removal).
+What the host hears is its 3D or handle going:
 
 ```
 TESObjectREFR::Disable (19801)   Set3D(null) first (+0xC9), then RemoveFromLevelList (41291, +0x25E):
-                                 handle out of allProcesses[level] (ProcessLists +0x90 + 8*level)
-SummonCreatureEffect::Finish     alive with a process: QueueKill, fade out (deleted at the fade's end)
-  (34991)                        else: SetDelete (vfunc 0x118), Set3D(null) (queued, or vfunc 0x360)
+                                 handle out of allProcesses[level] (ProcessLists +0x90 + 8*level;
+                                 41287: 0 high, 1 middle high, 2 middle low, 3 low)
+SummonCreatureEffect::Finish     high process (37965 == 0): QueueKill unless dead (vfunc 0x99), then the
+  (34991)                        fade out (39456); deleted at the fade's end, no fixed frame
+                                 no process or below high: SetDelete (vfunc 0x118), Set3D(null)
+                                 (task queue, or vfunc 0x360)
 ```
 
-Either way the actor's NiNode is gone the next frame: the host's `RunActorDiscovery` raises `ActorRemovedEvent`,
+Once the NiNode or handle is gone, the host's `RunActorDiscovery` raises `ActorRemovedEvent`,
 `RequestRemoveCharacter` reaches `HostCharacters::RemoveCharacter`, and `HostAuthority::ActorRemoved` forgets it in
-`HostRecords` and `HostDeath` (`Forget`). Until 2026-11-29 `HostDeath` kept the removed fighter's last AI state
-(`Combat` on, a standing player its target), so a downed player's respawn waited for good (seen with `unstage` in
-`drag_rounds`). Whether the engine ends its combat state on disable was not read; no AI state follows the removal.
+`HostRecords` and `HostDeath` (`Forget`). `RemoveCharacter` erases the character first, so `StandingPlayerFights`
+already skipped it (`OwnerOf` 0), but nothing made `HostDeath` reconsider: until 2026-11-29 the cached combat flag
+stayed on and the recovery timer never started, so a downed player waited for good (seen with `unstage` in
+`drag_rounds`). Whether the engine ends the actor's combat state on disable was not read.
 
 ## A reference's place when it is not loaded
 

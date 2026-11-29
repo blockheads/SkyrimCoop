@@ -369,13 +369,26 @@ TEST_CASE("A host NPC removed mid-fight (disabled, a summon expired) no longer h
         REQUIRE(!cParty.empty());
         return cParty.back()->Combat;
     };
+    // The standing players say they stand: the timer waits only for the fight.
+    for (const auto cPlayer : {kHost, kOtherPeer})
+    {
+        PlayerDeathRequest up;
+        up.SessionId = cPlayer == kHost ? session.CharacterId(kHost) : cStanding;
+        session.Receive(cPlayer, up);
+    }
     REQUIRE(cCombat());
+    session.Frame(1000);
+    session.Frame(12000);
+    CHECK(session.SentTo<NotifyPlayerRespawn>(kPeer).empty());
 
     // Its actor goes while it fights: no AI state saying it stopped ever comes.
     RequestRemoveCharacter removal;
     removal.SessionId = cNpc;
     session.Receive(kHost, removal);
     CHECK_FALSE(cCombat());
+    CHECK(session.SentTo<NotifyPartyDeath>(kPeer).back()->RemainingMs > 0);
+    session.Frame(23000);
+    CHECK(session.SentTo<NotifyPlayerRespawn>(kPeer).size() == 1);
 }
 
 TEST_CASE("A player killed by another player: every game's chat names the killer; an NPC's kill names no one",
