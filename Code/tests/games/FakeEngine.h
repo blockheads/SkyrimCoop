@@ -335,7 +335,9 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         uint32_t Owner = 0; // its ExtraOwnership (an NPC or a faction); none: its cell's (CellOwners)
         bool Plant = false;     // a flora or tree reference: an activation picks it (TESProduceForm::Harvest 14864)
         bool Harvested = false; // its form flag 0x2000
-        uint32_t Motion = 0;    // the motion type a script last gave it (kMotion's row, ScriptMotion::Pack); 0 its model's
+        // The motion type a script last gave it (kMotion's row, ScriptMotion::Pack); 0 its model's. A save keeps it, a load
+        // puts the save's back, and the row then says the save's (PrepareForLoad forgets the type from before).
+        uint32_t Motion = 0;
         uint32_t DeferredMotion = 0; // a guest's motion row that came before its 3D
         // A destructible (DEST, form flag 0x1000000): its full health, 0 for none; its health (ExtraObjectHealth);
         // its last stage's model (ExtraModelSwap: a cut web, no collision); a guest's row that came before its 3D.

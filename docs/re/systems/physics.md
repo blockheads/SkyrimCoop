@@ -120,6 +120,30 @@ rocks and mace keyframed before their traps fire; `warehouse_traps_hurt_both`'s 
 apart to 6, the rocks within a unit. Left: a tripped tripwire's rope keeps moving on both games (2 to 30 units/s past
 15 s), not yet compared with a game without a session.
 
+## A load forgets a script's motion type (read and measured, 2026-11-29)
+
+After the host loaded a save from before WarehouseTraps' rocks fell (the MCP's `retry`), the host's rocks hung
+keyframed again, the guest's were put back at the hanging spot but dynamic and fell anew ("this game moved the host's
+79974 by itself"). Read and measured:
+
+- **The save puts the rocks back itself.** The save lists each rock (`0x2000004`: promoted, havok change), and its
+  havok change brings back the place and the keyframed type: no script call followed the host's load (a log in
+  56332's hook showed none), yet the host's rocks were keyframed. Its location kind's reader
+  (`BGSLoadFormBuffer__LoadRefLocationOfKind`, 523922) queues the havok blob (`BGSSaveLoadGame__StoreLoadedBlob`
+  35587, `queuedSubBuffersMap` +0x208, kind 2) for the body. Where the queued blob is applied was not read.
+- **What a load reverts.** `Thread::LoadGame_HookTarget` (35600) takes every form the save lists out of the running
+  game's change map (`BGSSaveLoadChangesMap__GetFlags` / `__Remove`), and `RevertFormsNotInSave` (35566) reverts
+  what is left (`TESForm::Revert`, vfunc 0x90): a form changed here without a change-map entry is never put back.
+  `TESObjectREFR::Revert` (19532) leaves the position alone (it clears the moved-once bit, loaded data +0x28 bit 0x10).
+- **The stale row was ours.** The host's cell state for the rejoining guest still carried `motion 79974 1`, the
+  trap's dynamic type from before the load: `ScriptMotion` was cleared only in our `Load_Impl` (35728) and quickload
+  (35769) hooks, and the party's and a join's loads (`BGSSaveLoadManager::Load`) call the real 35728 around them.
+  The guest applied the row, and its rocks went dynamic.
+- **Now every load forgets.** `PrepareForLoad` (35779) is called only by 35600, after the save's plugin list checks
+  out: menu loads, quickload, Continue (35772, which bypasses 35728 too) and ours all pass it. Our hook there clears
+  `ScriptMotion` and the deferred destruction rows (`ReferenceStates::ForgetDeferred`); the two per-path calls went.
+  GameTests "After the host loads a save from before a trap fired"; scenario `guest-rocks-after-host-load`.
+
 ## A taken body keeps its own group's rule (read and measured, 2026-11-24)
 
 Two bodies of one nonzero group never collide (78553): a rope's links, a chain's, a ragdoll's bones. Taking a body

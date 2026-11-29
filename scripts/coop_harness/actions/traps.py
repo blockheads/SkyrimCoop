@@ -1,5 +1,8 @@
 """Traps (docs/re/systems/traps.md): who a trap touched and hurt, in each game."""
+import math
 import time
+
+from ..comparisons import first_body
 
 
 class TrapActions:
@@ -152,6 +155,26 @@ class TrapActions:
             raise ctx.failure(f"[{who}] the trap hurt it in {rounds - len(missed)} of {rounds} rounds; missed {missed}: "
                               f"{[results[i] for i in missed]}")
         return results
+
+    def expect_bodies_as_host(ctx, ids, seconds=5.0, within=20.0):
+        """Each reference in `ids` (hex) has on the guest the host's motion type and place, all through `seconds` (a rock
+        the host keeps keyframed is not left to fall there); fails naming the reference and both games' readings."""
+        forms = [int(i, 16) if isinstance(i, str) else i for i in ids]
+        end = time.monotonic() + seconds
+        while True:
+            host, guest = ctx.world_state("", forms), ctx.world_state("client", forms)
+            for form in forms:
+                h, g = first_body(host.get(form)), first_body(guest.get(form))
+                if not h or not g:
+                    raise ctx.failure(f"{form:X} has no body in the {'host' if not h else 'guest'}'s game")
+                apart = math.dist(h["position"], g["position"])
+                if h["motion"] != g["motion"] or apart > within:
+                    raise ctx.failure(f"{form:X} on the guest: motion {g['motion']} at {[round(v) for v in g['position']]}, "
+                                      f"the host's: motion {h['motion']} at {[round(v) for v in h['position']]} ({apart:.0f} apart, "
+                                      f"{seconds - (end - time.monotonic()):.1f} s in)")
+            if time.monotonic() >= end:
+                return {f"{form:X}": first_body(host[form])["motion"] for form in forms}
+            time.sleep(0.5)
 
     def world_projectiles(ctx, instance, reset=False):
         """How many projectiles of the world's objects (a dart trap) that game sent (the host) or launched (a guest)."""

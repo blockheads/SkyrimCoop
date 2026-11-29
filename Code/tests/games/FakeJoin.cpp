@@ -53,6 +53,7 @@ IJoinBridge::SaveFiles FakeEngine::MakeSave()
         Serialization::WriteVarInt(writer, r.Base);
         Serialization::WriteVarInt(writer, r.Cell);
         Serialization::WriteBool(writer, r.Disabled);
+        Serialization::WriteVarInt(writer, r.Motion); // a script's type, kept as its havok change (56332's AddChange(4))
     }
     // The words' flags (the world's), the player's own factions (its base's, kept with the save).
     for (const auto* pWords : {&WordsKnown, &WordsUnlocked})
@@ -113,6 +114,7 @@ void FakeEngine::RunMainLoop() noexcept
         reference.Base = static_cast<uint32_t>(Serialization::ReadVarInt(reader));
         reference.Cell = static_cast<uint32_t>(Serialization::ReadVarInt(reader));
         reference.Disabled = Serialization::ReadBool(reader);
+        reference.Motion = static_cast<uint32_t>(Serialization::ReadVarInt(reader));
     }
     for (auto* pWords : {&WordsKnown, &WordsUnlocked})
     {

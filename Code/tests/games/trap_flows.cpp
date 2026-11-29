@@ -3,6 +3,7 @@
 #include "Party.h"
 #include "Fixtures.h"
 #include <ScriptMotion.h>
+#include <join/JoinService.h>
 
 namespace
 {
@@ -14,6 +15,7 @@ constexpr uint32_t kDartProjectile = 0x0003BE11; // a trap dart's projectile bas
 constexpr uint32_t kMarker = 0x00037210; // a trap that never hits: what reaches it, came after the rest
 constexpr uint32_t kGuard = 0x0001A67C;
 constexpr uint32_t kTripwire = 0x0007998B; // WarehouseTraps' (Tripwire: keyframed by its OnCellAttach)
+constexpr uint32_t kRock = 0x00079974;     // one of its falling rocks (PhysicsTrap: keyframed until it fires)
 
 void Plugins(FakeEngine& aEngine)
 {
@@ -23,6 +25,7 @@ void Plugins(FakeEngine& aEngine)
     aEngine.References[kDarts] = {.Cell = kSmoke};
     aEngine.References[kMarker] = {.Cell = kSmoke};
     aEngine.References[kTripwire] = {.Cell = kSmoke};
+    aEngine.References[kRock] = {.Cell = kSmoke};
 }
 
 float Health(FakeEngine& aEngine, uint32_t aActor = FakeEngine::kPlayer)
@@ -296,6 +299,33 @@ SCENARIO("A script's motion type on the host's object reaches every guest, joine
     party.Join(party.Guest(1));
     party.Until([&] { return second.References.at(kTripwire).Motion == ScriptMotion::Pack(kDynamic, false); },
                 "a later guest's tripwire is as the host's is now");
+}
+
+// WarehouseTraps' rocks (2026-11-29): after the host loaded a save from before they fell, the guest's hung again and
+// fell anew, sent the trap's dynamic type the host's game kept past its party load (physics.md, "A load forgets").
+SCENARIO("After the host loads a save from before a trap fired, every game's rocks hang as the save has them", "[traps][motion][load]")
+{
+    Party party(1, Plugins);
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& guest = Party::Engine(party.Guest());
+    constexpr uint32_t kKeyframed = 4, kDynamic = 1;
+    party.As(party.Host(), [&] { host.ScriptSetsMotionType(kRock, kKeyframed); });
+    party.Until([&] { return guest.References.at(kRock).Motion == ScriptMotion::Pack(kKeyframed, false); }, "the guest's rock hangs");
+    party.As(party.Host(), [&] { (void)host.SaveNow("BeforeTheTrap"); });
+    party.Until([&] { return host.MadeSave.has_value(); }, "the host writes the save");
+    party.As(party.Host(), [&] { REQUIRE(host.SaveNow("BeforeTheTrap").has_value()); });
+
+    party.As(party.Host(), [&] { host.ScriptSetsMotionType(kRock, kDynamic); }); // the trap fires
+    party.Until([&] { return guest.References.at(kRock).Motion == ScriptMotion::Pack(kDynamic, false); }, "the guest's rock falls");
+
+    party.As(party.Host(), [&] { (void)host.PlayerLoads("BeforeTheTrap"); });
+    party.Until([&] {
+        return host.Loaded.size() == 1 && guest.Loaded.size() == 1 && party.Guest().GetTransport().IsOnline() &&
+               !party.Guest().ctx().at<JoinService>().IsJoining();
+    }, "the party loads the save and the guest rejoins", {}, nullptr, std::chrono::seconds{static_cast<int64_t>(JoinService::kLoadSeconds)});
+    Settle(party, 1);
+    CHECK(host.References.at(kRock).Motion == ScriptMotion::Pack(kKeyframed, false));
+    CHECK(guest.References.at(kRock).Motion == ScriptMotion::Pack(kKeyframed, false));
 }
 
 // An object's impact is judged in the hit player's own game (traps.md, "An object's impact damage").

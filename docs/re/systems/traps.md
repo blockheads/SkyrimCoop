@@ -109,8 +109,8 @@ player's copy (`HitRules::JudgesImpact`) and a guest's own stands: it and the ho
 bit 31, past the engine's 0-20), which ProcessHit's queue copies with it (1407EF890, read): two queued hits on one
 player keep their own marks (review of #129: one shared slot let the second fall to the drop).
 Measured after: no relayed impacts. A guest's contact to its hit takes about 110 ms (the host's script). Rounds repeated
-from a loaded save are no measure for a guest (its rocks stay where the last round left them: bugs.md, "After the host
-loads a save"): low rounds read there as contacts at speed 0 were that. From fresh scenes the guest's rock round gave
+from a loaded save were no measure for a guest until 2026-11-29 (its rocks fell anew after the load: physics.md, "A load
+forgets a script's motion type"): low rounds read there as contacts at speed 0 were that. From fresh scenes the guest's rock round gave
 8 once and 16, 8, 4 or more otherwise; not enough rounds to compare with the host's 32 to 75.
 
 ## A physics trap's hit is the contact's speed (read and measured, 2026-11-24)

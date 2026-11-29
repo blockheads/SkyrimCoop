@@ -34,6 +34,7 @@ every other section needs the duo.
 - [A ragdolled copy holds its pose between updates](#a-ragdolled-copy-holds-its-pose-between-updates): small
 - [A script's reference added to a body is not on the guest's copy](#a-scripts-reference-added-to-a-body-is-not-on-the-guests-copy): small
 - [Revive leaves the body wrong](#revive-leaves-the-body-wrong): medium
+- [A dead NPC's copy apart after a host load](#a-dead-npcs-copy-apart-after-a-host-load): small
 
 **Physics**
 
@@ -60,7 +61,6 @@ every other section needs the duo.
 
 - [A guest's game stalls on its first swing](#a-guests-game-stalls-on-its-first-swing): small
 - [A guest's horse in a trap](#a-guests-horse-in-a-trap): small, no duo first
-- [After the host loads a save, a guest's moved objects stay](#after-the-host-loads-a-save-a-guests-moved-objects-stay): medium
 
 **Found by the playthrough flow**
 
@@ -342,6 +342,18 @@ flow.
 - **Unclear (triage 2026-11-28):** not seen since 2026-11-06 (every revive scenario passed on 2026-11-18 and
   2026-11-22). `revived-guest-gets-up --until-fail` (20 runs) settles it; clean there, delete this.
 
+### A dead NPC's copy apart after a host load
+
+Measured 2026-11-29 (`guest-rocks-after-host-load`, WarehouseTraps, the party loading a checkpoint made a few seconds
+before): its end comparison found the dead Skeever (`8B4EE`, dead in the cell before the scene) apart, the guest's copy
+at (1471, -1500) facing 87 degrees against the host's corpse at (1475, -1283) facing 321, 216 units. The rocks the
+scenario checks agreed. Not compared without the load; `progress.md` lists a dead body's pose at a cell load as not built.
+
+Agent task: read where a dead NPC's copy is put when the guest rejoins after a host load (its spawn's pose against the
+owner's ragdoll rest record), with a GameTests flow (a dead NPC, a host load, the copy lies as the host's corpse).
+
+Size: small. Needs: no duo first.
+
 ## Physics
 
 ### Physics against vanilla
@@ -567,20 +579,6 @@ Size: small. Needs: no duo first (GameTests), the duo to confirm.
   is `Local`, so `TrapRules::OfContact` drops its contact; on the host it is a `Copy`, so `OfHit` drops the script's
   hit, and `HostCombat::OnTrapHit` accepts only player targets. `trap_rules_tests` currently expects the drop.
   - Start: `TrapRules.h` (`OfContact`, `OfHit`), `HostCombat::OnTrapContact` / `OnTrapHit` (owner checks).
-
-### After the host loads a save, a guest's moved objects stay
-
-Measured 2026-11-24 (WarehouseTraps, the MCP's `retry`): the host tripped a rock trap, then loaded a save from before
-it. On the host the rocks hang again (79974 at z 132, keyframed); on the guest they still lay on the floor where the
-last round left them (z -100, dynamic, awake), unchanged 12 s later. The save holds no change for them, so the host
-sends no row, and nothing resets the guest's own. Anything measured for a guest after a reload starts from that state:
-a guest's player stepped on a stale rock, took it, and its trap round then went differently (one hit where a fresh
-scene gives three or four).
-
-Agent task: read what a guest's load of the host's save resets (references the save does not list keep the guest's
-state); a GameTests flow first (the host moves a body, loads a save from before, the guest's lies where the save has it).
-
-Size: medium. Needs: no duo first.
 
 ## Found by the playthrough flow
 
