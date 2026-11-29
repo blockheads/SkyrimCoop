@@ -302,13 +302,16 @@ nlohmann::json GraphMachines(Harness&, const nlohmann::json& acRequest)
     return {{"ok", true}, {"machines", machines}};
 }
 
-// {"cmd": "graph_expressions", "actor": id}: the actor's expression modifier clones; "uncompiled" counts those with
-// expressions and no compiled set, which fault on their next update (60025 +0x18).
+// {"cmd": "graph_expressions", "actor": id}: the actor's expression modifier clones; "uncompiled" counts clones with
+// expressions and no compiled set, enabled or not (an enabled one faults on its next update, 60025 +0x18).
 nlohmann::json GraphExpressions(Harness&, const nlohmann::json& acRequest)
 {
+    const auto cModifiers = EngineCalls::GetGraphExpressionModifiers(acRequest.value("actor", 0x14u));
+    if (!cModifiers)
+        return Error("no such actor or no graph manager");
     nlohmann::json modifiers = nlohmann::json::array();
     int uncompiled = 0;
-    for (const auto& cModifier : EngineCalls::GetGraphExpressionModifiers(acRequest.value("actor", 0x14u)))
+    for (const auto& cModifier : *cModifiers)
     {
         if (cModifier.Expressions > 0 && !cModifier.CloneCompiled)
             ++uncompiled;

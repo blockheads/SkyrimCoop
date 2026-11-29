@@ -343,7 +343,7 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   fixed run timed out waiting 8 s for the body to rest (passed on the next run; not masked). Found while writing it: in GameTests, the host's death doesn't
   kill its copy on a guest's game (fake gap or real bug, unchecked).
 
-- **Guest crash in a behaviour expression's evaluate** (2026-11-22, read 2026-11-28, not reproduced): a modifier with
+- **Guest crash in a behaviour expression's evaluate** (2026-11-22, read 2026-11-28, not reproduced): inferred, a modifier with
   no compiled set (`docs/re/systems/behaviour-expressions.md`); harness readout `graph_expressions` lists an actor's
   expression modifier clones and whether each holds its set (`docs/bugs.md`, "A guest that never arrives after a
   fast travel").

@@ -762,8 +762,9 @@ struct GraphExpressionModifier
     bool TemplateCompiled = false;
     uintptr_t Clone = 0;
 };
-// Every expression modifier clone in all of the actor's graphs (each behaviour's template-to-clone map, 58359).
-std::vector<GraphExpressionModifier> GetGraphExpressionModifiers(uint32_t aFormId) noexcept;
+// Every expression modifier clone in all of the actor's graphs (each behaviour's template-to-clone map, 58359), each
+// behaviour once per graph; nullopt when the actor or its graph manager is not there.
+std::optional<std::vector<GraphExpressionModifier>> GetGraphExpressionModifiers(uint32_t aFormId) noexcept;
 // An input event into one graph, through BShkbAnimationGraph::SendEvent (63591) and its hooks: whether a node took it.
 bool SendGraphEvent(BShkbAnimationGraph* apGraph, const BSFixedString& acEvent) noexcept;
 

@@ -1992,11 +1992,13 @@ void CollectMachines(const hkbBehaviorGraphNode* apGraph, const std::string& acF
     }
 }
 
-void CollectExpressionModifiers(const hkbBehaviorGraphNode* apGraph, uint32_t aGraph, std::vector<GraphExpressionModifier>& aOut, int aDepth)
+void CollectExpressionModifiers(const hkbBehaviorGraphNode* apGraph, uint32_t aGraph, std::vector<GraphExpressionModifier>& aOut,
+                                std::vector<const hkbBehaviorGraphNode*>& aSeen)
 {
     const hkPointerMapView* pMap = apGraph ? apGraph->nodeTemplateToCloneMap : nullptr;
-    if (!pMap || !pMap->elements || aDepth > 8)
+    if (!pMap || !pMap->elements || std::find(aSeen.begin(), aSeen.end(), apGraph) != aSeen.end())
         return;
+    aSeen.push_back(apGraph);
     const auto cName = [](const char* apName) { return reinterpret_cast<const char*>(reinterpret_cast<uintptr_t>(apName) & ~uintptr_t(1)); };
     for (int32_t i = 0; i <= pMap->hashMod; ++i)
     {
@@ -2007,7 +2009,7 @@ void CollectExpressionModifiers(const hkbBehaviorGraphNode* apGraph, uint32_t aG
             continue;
         const std::string_view cClass = pClass->name;
         if (cClass == "hkbBehaviorReferenceGenerator")
-            CollectExpressionModifiers(static_cast<const hkbBehaviorReferenceGenerator*>(pNode)->behavior, aGraph, aOut, aDepth + 1);
+            CollectExpressionModifiers(static_cast<const hkbBehaviorReferenceGenerator*>(pNode)->behavior, aGraph, aOut, aSeen);
         if (cClass != "hkbEvaluateExpressionModifier")
             continue;
         const auto* pClone = static_cast<const hkbEvaluateExpressionModifier*>(pNode);
@@ -2041,18 +2043,21 @@ std::vector<GraphMachine> GetGraphMachines(uint32_t aFormId, const std::string& 
     return machines;
 }
 
-std::vector<GraphExpressionModifier> GetGraphExpressionModifiers(uint32_t aFormId) noexcept
+std::optional<std::vector<GraphExpressionModifier>> GetGraphExpressionModifiers(uint32_t aFormId) noexcept
 {
-    std::vector<GraphExpressionModifier> modifiers;
     Actor* pActor = GetActor(aFormId);
     BSAnimationGraphManager* pManager = nullptr;
     if (!pActor || !EngineVirtual(pActor->animationGraphHolder).GetBSAnimationGraph(&pManager) || !pManager)
-        return modifiers;
+        return std::nullopt;
+    std::vector<GraphExpressionModifier> modifiers;
     {
         BSScopedLock<BSRecursiveLock> _{pManager->lock};
         for (uint32_t i = 0; i < pManager->animationGraphs.size; ++i)
             if (const BShkbAnimationGraph* pGraph = pManager->animationGraphs.Get(i))
-                CollectExpressionModifiers(reinterpret_cast<const hkbBehaviorGraphNode*>(pGraph->behaviorGraph), i, modifiers, 0);
+            {
+                std::vector<const hkbBehaviorGraphNode*> seen;
+                CollectExpressionModifiers(reinterpret_cast<const hkbBehaviorGraphNode*>(pGraph->behaviorGraph), i, modifiers, seen);
+            }
     }
     pManager->Release();
     return modifiers;
