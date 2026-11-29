@@ -203,3 +203,32 @@ SCENARIO("A player's copy is in combat while its player's own group holds enemie
     party.As(party.Host(), [&] { host.Fights(FakeEngine::kPlayer, 0); });
     party.Until([&] { return guest.GetActorAiFields(PlayerCopy(guest)).CombatState == 0; }, "out of combat with its player");
 }
+
+SCENARIO("A player's copy is in combat while a group targets its player, with no group of its own", "[combat][copy-combat]")
+{
+    Party party(1, SmokeWorld);
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& guest = Party::Engine(party.Guest());
+
+    uint32_t wolf = 0;
+    party.As(party.Host(), [&] { wolf = host.LoadNpc(kGuard, kSmoke, {30.f, 40.f, 0.f}); });
+    party.Until([&] { return guest.CopiesOf(kGuard).size() == 1 && PlayerCopy(guest) != 0; }, "each game has the other's actors");
+
+    // Skyrim (bystander-player-copy-in-combat): the wolf fights the guest's player, its group targets both players, so
+    // the host's player is in combat (41238) with no group of its own (41261: only for an enemy targeting it).
+    party.As(party.Host(), [&] {
+        host.Fights(wolf, PlayerCopy(host));
+        host.GroupTargets(wolf, {PlayerCopy(host), FakeEngine::kPlayer});
+    });
+    party.Until([&] { return host.PlayerFlaggedInCombat() && host.GetActorAiFields(FakeEngine::kPlayer).CombatState == 1; },
+                "the host's player is in combat");
+    CHECK_FALSE(host.Actors.at(FakeEngine::kPlayer).GroupId); // no group of its own
+    party.Until([&] { return guest.GetActorAiFields(PlayerCopy(guest)).CombatState == 1; },
+                "the host's player's copy is in combat too");
+    THEN("its copy's group holds the wolf, as the host's player's foes")
+    CHECK(guest.Actors.at(PlayerCopy(guest)).GroupTargets == guest.CopiesOf(kGuard));
+
+    party.As(party.Host(), [&] { host.GroupTargets(wolf, {PlayerCopy(host)}); });
+    party.Until([&] { return guest.GetActorAiFields(PlayerCopy(guest)).CombatState == 0; },
+                "out of combat once no group targets its player");
+}

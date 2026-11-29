@@ -38,6 +38,7 @@
 #include <Messages/WorldState.h>
 #include <core/ItemIds.h>
 #include <scripts/StoryEventRules.h>
+#include <CopyCombat.h>
 #include <scripts/OwnEvents.h>
 #include <scripts/PartyRules.h>
 #include <scripts/HostSight.h>
@@ -1745,6 +1746,9 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         // Its group, whatever its own combat state (a member out of combat stays in it, 41240 lists it); an actor in
         // combat is always in one (StartCombat 38561 makes it).
         const auto it = Actors.find(aFormId);
+        // The player fights with no controller: its own group (41261 makes it), else the groups targeting it.
+        if (aFormId == kPlayer && it != Actors.end() && !it->second.GroupId)
+            return CopyCombat::PlayerGroup({}, PlayerFoes());
         if (it == Actors.end() || (!it->second.GroupId && !it->second.Ai.CombatState))
             return {};
         auto targets = it->second.GroupTargets;
@@ -1769,6 +1773,9 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     {
         const auto it = Actors.find(aFormId);
         ActorAiFields fields = it != Actors.end() ? it->second.Ai : ActorAiFields{};
+        // The player's GetCombatState asks its in-combat flag (38556 -> 41024), set by 41238.
+        if (aFormId == kPlayer)
+            fields.CombatState = PlayerFlaggedInCombat() ? 1 : 0;
         if (it != Actors.end() && it->second.Copy)
         {
             const uint32_t cNativePackage = fields.PackageId ? fields.PackageId : it->second.ExtraPackageFallback;
@@ -1846,8 +1853,14 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     // Actor::ProcessTracking (38009), each frame: an actor whose look is this game's player asks its own detection of
     // that player (37758) and, with a state of level 0 or less, drops its default slot (slot 0).
     void ProcessTracking();
-    // PlayerCharacter::UpdateInCombat (41238 through 41261): in combat while any group targets the player.
+    // PlayerCharacter::UpdateInCombat (41238 through 41261): in combat while any group targets the player or its own
+    // group holds targets.
     [[nodiscard]] bool PlayerFlaggedInCombat() const;
+    // 41238 each frame: a changed flag or set of groups targeting the player raises its AI state (HookUpdatePlayerInCombat).
+    void UpdatePlayerInCombat();
+    // Our 41238 hook's read: the groups targeting the player, but those holding another player's foes.
+    [[nodiscard]] std::vector<uint32_t> PlayerFoes() const;
+    std::pair<bool, std::vector<uint32_t>> PlayerCombatSeen;
     // The compass's enemies (41240): the actors whose combat group targets this game's player.
     [[nodiscard]] std::vector<uint32_t> CompassEnemies() const;
     // Effect visuals: an effect with hit visuals (burning) starts or ends on the actor (EffectEvents raises it).

@@ -4,6 +4,8 @@
 #include <cstdint>
 #include <vector>
 
+#include <combat/IActorCombat.h>
+
 // The copy contract for combat, without the engine (docs/re/systems/combat-targets.md, "A copy's combat"): a copy holds
 // a real controller and group filled from its owner's fight; nothing on its own game decides one.
 namespace CopyCombat
@@ -68,6 +70,25 @@ struct TargetChanges
         if (std::ranges::find(acOwner, cTarget) == acOwner.end())
             changes.Remove.push_back(cTarget);
     return changes;
+}
+
+// A player is in combat while any group targets it (41238), but has a group of its own only for an enemy whose target
+// it is and that it detects (41261). Without one, its copy holds the members of the groups targeting it, under an id
+// no group takes (ids are slots).
+constexpr uint32_t kPlayerFoesGroup = 0xFFFFFFFF;
+
+// A copy holding another player's foes is no foe of this game's player: its group targets that player's attackers, and
+// counting it would hold both players in combat through each other.
+[[nodiscard]] constexpr bool HoldsPlayerFoes(uint64_t aCopyKey) noexcept
+{
+    return aCopyKey && static_cast<uint32_t>(aCopyKey) == kPlayerFoesGroup;
+}
+
+[[nodiscard]] inline CombatGroupRead PlayerGroup(CombatGroupRead aOwn, std::vector<uint32_t> aFoes)
+{
+    if (aOwn.Exists || aFoes.empty())
+        return aOwn;
+    return {true, kPlayerFoesGroup, std::move(aFoes)};
 }
 
 // GetCombatState (38556) reads 2 while the group's searchState (+0xD8) is set.

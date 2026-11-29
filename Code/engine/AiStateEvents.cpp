@@ -6,6 +6,8 @@
 #include <ActorExtension.h>
 #include <Combat/CombatController.h>
 #include <Combat/CombatGroup.h>
+#include <Combat/CombatManager.h>
+#include <CopyCombat.h>
 #include <CopyCombatGroups.h>
 #include <crime/DetectionRules.h>
 #include <actorstate/AiStateChangeEvent.h>
@@ -19,7 +21,9 @@
 #include <core/World.h>
 #include <core/WorldGate.h>
 
+#include <algorithm>
 #include <atomic>
+#include <mutex>
 
 namespace AiStateEvents
 {
@@ -106,12 +110,57 @@ void HookSetCombatTarget(CombatController* apController, Actor* apTarget)
 using TUpdatePlayerInCombat = void(PlayerCharacter*, float);
 TUpdatePlayerInCombat* RealUpdatePlayerInCombat = nullptr;
 
-// PlayerCharacter::UpdateInCombat (41238) recounts the player's in-combat flag each update; no event says it changed.
+std::mutex s_foesLock;
+std::vector<uint32_t> s_foes;
+
+// The members of the groups holding the player as a target, as 41261 walks them (on its thread: the combat job grows
+// the array, 46899).
+std::vector<uint32_t> ReadPlayerFoes(PlayerCharacter* apPlayer) noexcept
+{
+    std::vector<uint32_t> foes;
+    CombatManager* pManager = CombatManager::Get();
+    if (!pManager)
+        return foes;
+    using THasTarget = bool(CombatGroup*, TESObjectREFR*);
+    POINTER_SKYRIMSE(THasTarget, s_hasTarget, 44706); // takes the group's lock
+    for (uint16_t i = 0; i < pManager->groupsUsed; ++i)
+    {
+        CombatGroup* pGroup = pManager->groups[i];
+        if (!pGroup || !s_hasTarget(pGroup, apPlayer))
+            continue;
+        BSReadLockGuard lock(pGroup->lock);
+        std::vector<uint32_t> members;
+        bool mirrorsFoes = false;
+        for (const CombatMember& cMember : pGroup->members)
+            if (auto* pMember = Cast<Actor>(TESObjectREFR::GetByHandle(cMember.hMember.handle.iBits)))
+            {
+                members.push_back(pMember->formID);
+                mirrorsFoes |= CopyCombat::HoldsPlayerFoes(pMember->GetExtension()->OwnerCombatGroup);
+            }
+        if (!mirrorsFoes)
+            foes.insert(foes.end(), members.begin(), members.end());
+    }
+    std::ranges::sort(foes);
+    return foes;
+}
+
+// PlayerCharacter::UpdateInCombat (41238) recounts the player's in-combat flag each update; no event says it changed,
+// nor that the groups targeting it did (its copy's fight without a group of its own: CopyCombat::PlayerGroup).
 void HookUpdatePlayerInCombat(PlayerCharacter* apPlayer, float aDelta)
 {
     const bool cWas = apPlayer->IsFlaggedInCombat();
     RealUpdatePlayerInCombat(apPlayer, aDelta);
-    if (cWas != apPlayer->IsFlaggedInCombat() && s_users.load(std::memory_order_relaxed))
+    if (!s_users.load(std::memory_order_relaxed))
+        return;
+    auto foes = ReadPlayerFoes(apPlayer);
+    bool foesChanged = false;
+    {
+        const std::lock_guard cLock(s_foesLock);
+        foesChanged = foes != s_foes;
+        if (foesChanged)
+            s_foes = std::move(foes);
+    }
+    if (foesChanged || cWas != apPlayer->IsFlaggedInCombat())
         Raise(apPlayer);
 }
 
@@ -200,6 +249,12 @@ Hooks::Initializer s_aiStateHooks(
     });
 } // namespace
 
+std::vector<uint32_t> PlayerFoes() noexcept
+{
+    const std::lock_guard cLock(s_foesLock);
+    return s_foes;
+}
+
 void Start() noexcept
 {
     auto* pEvents = EventDispatcherManager::Get();
@@ -222,5 +277,7 @@ void Stop() noexcept
     pEvents->deathEvent.UnRegisterSink(&s_death);
     pEvents->sceneEvent.UnRegisterSink(&s_scene);
     pEvents->furnitureEvent.UnRegisterSink(&s_furniture);
+    const std::lock_guard cLock(s_foesLock);
+    s_foes.clear();
 }
 } // namespace AiStateEvents
