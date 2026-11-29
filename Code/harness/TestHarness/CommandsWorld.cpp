@@ -13,6 +13,7 @@
 
 #include <core/World.h>
 #include <Diagnostics/LogRing.h>
+#include <Diagnostics/EngineReads.h>
 #include <core/FormIds.h>
 #include <Forms/AlchemyItem.h>
 #include <core/ItemIds.h>
@@ -1139,6 +1140,9 @@ nlohmann::json Dialogue(Harness&, const nlohmann::json&)
             {"menu", EngineCalls::IsMenuOpen("Dialogue Menu")},
             {"open", cState.MenuOpen},
             {"speaker", cState.Speaker},
+            // Its line still voiced (Actor::IsTalking 37266): the next response's or the list's voice ready locks the SWF.
+            {"speaker_talking", cState.Speaker && Diagnostics::EngineReads::IsTalking(cState.Speaker)},
+            {"frame", World::Get().GetFrameStats().Frames}, // the frame these were read on
             {"skip_head", cState.SkipHead},
             {"current_info", cState.CurrentInfo},
             {"last_info", cState.LastInfo},

@@ -148,9 +148,33 @@ class DialogueActions:
 
     def menu_takes_pick(ctx, instance):
         """That game's dialogue menu shows its list and takes a pick: the SWF's bAllowProgress, set 750 ms after the
-        line's voice is ready, and its list shown (DialogueMenu.as eMenuState TOPIC_LIST_SHOWN)."""
-        swf = ctx.dialogue(instance).get("swf") or {}
-        return swf.get("allow_progress") == 1 and swf.get("state") == 1
+        line's voice is ready, and its list shown (DialogueMenu.as eMenuState TOPIC_LIST_SHOWN). Also its speaker voicing
+        no line on that game: as its line ends the SWF was seen to lock for 750 ms (dialogue.md, "A press after a
+        line's end")."""
+        state = ctx.dialogue(instance)
+        swf = state.get("swf") or {}
+        return swf.get("allow_progress") == 1 and swf.get("state") == 1 and not state.get("speaker_talking")
+
+
+    def expect_conversation_over(ctx, seconds=10):
+        """Every game's conversation ended: no speaker on either game and no dialogue menu open (a host conversation run
+        without its menu holds its speaker until its engine ends it)."""
+        ctx.wait_for("[both] the conversation is over: no speaker, no menu", lambda: all(
+            not (state := ctx.dialogue(game)).get("speaker") and not state.get("menu") for game in ("", "client")), seconds)
+
+
+    def watch_pick_lock(ctx, instance, seconds=8):
+        """That game's menu read for `seconds`: each change of its speaker voicing a line, the SWF's bAllowProgress and
+        eMenuState, with the game frame it was read on (dialogue.md, "A press after a line's end")."""
+        changes, last, end = [], None, time.monotonic() + seconds
+        while time.monotonic() < end:
+            state = ctx.dialogue(instance)
+            swf = state.get("swf") or {}
+            now = (state.get("speaker_talking"), swf.get("allow_progress"), swf.get("state"))
+            if now != last:
+                changes.append({"frame": state.get("frame"), "talking": now[0], "allow": now[1], "state": now[2]})
+                last = now
+        return changes
 
 
     def close_dialogues(ctx):

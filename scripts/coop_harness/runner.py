@@ -151,6 +151,7 @@ class Runner:
     def run_flow(ctx, name, known_world, *, until_fail=False, watch_graphs=True):
         """Own one flow's setup, actions, postchecks and restoration; retain every failure by phase."""
         flow = ctx.registry[name]
+        known_world = set(map(tuple, known_world)) if isinstance(known_world, list) else known_world or set()  # from the MCP: JSON lists
         started = time.monotonic()
         failures = []
         restored = True

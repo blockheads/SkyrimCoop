@@ -412,6 +412,11 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 
 ### Tests and harness
 
+- **2026-11-29: a pick after the speaker's line.** `follower-guest-recruits` stopped at "vanilla recruitment fills the
+  shared follower alias" because the guest's E landed in the 750 ms the menu locks after the copy's line ends; the
+  harness's `menu_takes_pick` now waits for the speaker to voice no line (readout `speaker_talking`). The 2026-11-07
+  stall (a picked goodbye whose end script holds the conversation) did not come back, 18 of 18; its engine path and
+  GameTests flow: `re/systems/dialogue.md`, "A goodbye with an end script".
 - **2026-11-28: the race menu's arrows.** A new guest's lost Body click was the race menu's movie missing the
   cursor's move (its handler takes every mouse move, RaceSexMenu 52387): the press only brought the movie's pointer.
   The harness's `clicks_race_tab` reads the pointer and the arrow's state and clicks again when the press only
