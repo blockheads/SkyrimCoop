@@ -1,0 +1,25 @@
+time	op	id	rva	item
+2026-11-29T15:12:05Z	read	41291	0x77a940	{"name": "ProcessLists::RemoveFromLevelList"}
+2026-11-29T15:12:11Z	name	41464	0x78a210	{"addr": "0x14078A210", "name": "BSTArray_Handle_Find"}
+2026-11-29T15:12:11Z	name	41511	0x78c360	{"addr": "0x14078C360", "name": "BSTArray_Handle_RemoveAt"}
+2026-11-29T15:12:11Z	local	41291	0x77a940	{"func_addr": "0x14077a940", "old": "a1", "new": "processLists"}
+2026-11-29T15:12:11Z	local	41291	0x77a940	{"func_addr": "0x14077a940", "old": "a2", "new": "handle"}
+2026-11-29T15:12:11Z	local	41291	0x77a940	{"func_addr": "0x14077a940", "old": "a3", "new": "level"}
+2026-11-29T15:12:11Z	local	41291	0x77a940	{"func_addr": "0x14077a940", "old": "v6", "new": "levelArray"}
+2026-11-29T15:12:11Z	local	41291	0x77a940	{"func_addr": "0x14077a940", "old": "v7", "new": "index"}
+2026-11-29T15:12:11Z	read	19801	0x2f2d70	{"name": ""}
+2026-11-29T15:12:34Z	comment		0x2f2e39	{"addr": "0x1402f2e39", "comment": "Set3D(null) first: from here GetNiNode is null, so SkyrimCoop's RunActorDiscovery drops the actor next frame (RequestRemoveCharacter, HostDeath::Forget)"}
+2026-11-29T15:12:34Z	comment		0x2f2fce	{"addr": "0x1402f2fce", "comment": "the actor leaves its process level's handle list (allProcesses[level], ProcessLists+0x90); off highActorHandles too"}
+2026-11-29T15:12:34Z	comment	41291	0x77a940	{"addr": "0x14077a940", "comment": "ProcessLists::RemoveFromLevelList(processLists, handle, level): under the process-lists lock, removes handle from allProcesses[level] (+0x90 + 8*level: high, low, middle high, middle low); level -1 or >= 4 does nothing"}
+2026-11-29T15:12:40Z	comment		0x5e35f4	{"addr": "0x1405e35f4", "comment": "the summon has a process and is alive: QueueKill, then fade out (the fade's end deletes it); SkyrimCoop drops it once its 3D goes"}
+2026-11-29T15:12:40Z	comment		0x5e362b	{"addr": "0x1405e362b", "comment": "no process (or dead): vfunc 0x118 SetDelete(true), then Set3D(null) (queued, or vfunc 0x360 here): SkyrimCoop's RunActorDiscovery drops it next frame"}
+2026-11-29T15:28:04Z	read	37965	0x6af250	{"name": "Character::sub_37965"}
+2026-11-29T15:28:09Z	read	41287	0x77a130	{"name": "sub_14077A130"}
+2026-11-29T15:28:13Z	name	41287	0x77a130	{"addr": "0x14077a130", "name": "ProcessLists::ProcessLists"}
+2026-11-29T15:28:13Z	name	37965	0x6af250	{"addr": "0x1406af250", "name": "Actor::GetProcessLevelOrNone"}
+2026-11-29T15:28:19Z	comment	41291	0x77a940	{"addr": "0x14077a940", "comment": "ProcessLists::RemoveFromLevelList(processLists, handle, level): under the process-lists lock, removes handle from allProcesses[level] (+0x90 + 8*level); level -1 or >= 4 does nothing. Level order from the constructor (41287): 0 high (+0x30), 1 middle high (+0x60), 2 middle low (+0x78), 3 low (+0x48)"}
+2026-11-29T15:28:19Z	comment	41287	0x77a130	{"addr": "0x14077a130", "comment": "ProcessLists constructor (41287): sets the singleton; allProcesses[0..3] (+0x90..+0xA8) = &highActorHandles +0x30, &middleHighActorHandles +0x60, &middleLowActorHandles +0x78, &lowActorHandles +0x48: level 0 high, 1 middle high, 2 middle low, 3 low"}
+2026-11-29T15:28:19Z	comment	37965	0x6af250	{"addr": "0x1406af250", "comment": "Actor process level (37965): currentProcess (+0xF8) ? its level byte (+0x137) : -1 (none). 0 = high"}
+2026-11-29T15:28:19Z	comment		0x2f2e39	{"addr": "0x1402f2e39", "comment": "Set3D(null) first: from here GetNiNode is null, so SkyrimCoop's RunActorDiscovery drops the actor on its next pass (RequestRemoveCharacter, HostDeath::Forget)"}
+2026-11-29T15:28:19Z	comment		0x5e35f4	{"addr": "0x1405e35f4", "comment": "the summon has a high process (37965 == 0): QueueKill unless already dead (IsDead, vfunc 0x99), then the fade out (39456) either way; it is deleted at the fade's end, and SkyrimCoop drops it once its 3D or handle goes (no fixed frame)"}
+2026-11-29T15:28:19Z	comment		0x5e362b	{"addr": "0x1405e362b", "comment": "no process or below high (37965 != 0): vfunc 0x118 SetDelete(true), then Set3D(null) (queued through the task queue, or vfunc 0x360 here); SkyrimCoop drops it once its 3D goes"}

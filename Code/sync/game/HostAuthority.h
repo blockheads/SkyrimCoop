@@ -99,7 +99,11 @@ struct HostAuthority
     void PlayerBodyEntered(ConnectionId_t aPlayer, uint32_t aId) noexcept { m_death.Entered(aPlayer, aId); }
     void ActorAnnounced(uint32_t aId, const RecordParts& acRecord) noexcept;
     // A character left the session: its record goes.
-    void ActorRemoved(uint32_t aId) noexcept { m_records.Forget(aId); }
+    void ActorRemoved(uint32_t aId) noexcept
+    {
+        m_records.Forget(aId);
+        m_death.Forget(aId);
+    }
     // The host's game took back a claimed actor given back (HostClaims::Returning ends).
     void ActorTaken(uint32_t aId) noexcept { m_characters.Claims().Taken(aId); }
     // A character's record as its owner last declared it, for a spawn of it.

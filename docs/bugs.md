@@ -94,7 +94,6 @@ every other section needs the duo.
 - [A copy at Sheathed while its owner draws](#a-copy-at-sheathed-while-its-owner-draws): small
 - [The party's sword unnamed at a merchant](#the-partys-sword-unnamed-at-a-merchant): small
 - [A dragged corpse's copy apart from its owner](#a-dragged-corpses-copy-apart-from-its-owner): small
-- [A fighter deleted mid-fight holds the party's respawn](#a-fighter-deleted-mid-fight-holds-the-partys-respawn): small
 - [Seen once in the run of 2026-11-22](#seen-once-in-the-run-of-2026-11-22): small
 
 **Found by the full run of 2026-11-28**
@@ -961,18 +960,6 @@ sword reaches no merchant on the host, so there is nothing to buy back. Not read
 Agent task: read where a guest's barter sale lands on the host, and check the tag in the guest's barter list again.
 
 Size: small. Needs: the duo, then GameTests.
-
-### A fighter deleted mid-fight holds the party's respawn
-
-Seen 2026-11-27 (`drag_rounds`): a host wolf fighting the standing host player, frozen, then removed (`unstage`) while
-in combat. The dead guest stayed down with "Party in combat" for good. `HostDeath::StandingPlayerFights` reads each
-character's last AI state (`m_ai`), and nothing seems to drop a deleted actor's (not read). In play: an NPC a script
-disables or a summon that expires mid-fight would hold every downed player's respawn.
-
-Agent task: read what removes a character's entry from `HostDeath`'s records when its actor goes; a HostAuthorityTests
-case for a fighter removed mid-fight.
-
-Size: small. Needs: no duo for the test.
 
 ### A dragged corpse's copy apart from its owner
 

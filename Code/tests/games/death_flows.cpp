@@ -187,6 +187,16 @@ SCENARIO("A guest stays down through combat, then respawns beside the standing h
         CHECK(guest.GetActorValue(FakeEngine::kPlayer, FakeEngine::kMagicka) == 5000.f);
         CHECK(host.GetActorValue(PlayerCopy(host), FakeEngine::kMagicka) == 5000.f);
     }
+
+    WHEN("the guard is disabled while it fights (a script's Disable, a summon's end)")
+    {
+        party.As(party.Host(), [&] { host.DisableActor(guard, false); });
+        Frames(party, 540);
+        CHECK(death.IsDown());
+        Frames(party, 120);
+        party.Until([&] { return !death.IsDown(); }, "the guest respawns ten seconds after its fighter went");
+        CHECK(glm::distance(At(guest), cHostAt) <= 200.f);
+    }
 }
 
 SCENARIO("Healing cannot revive a downed player early", "[death]")
