@@ -168,7 +168,7 @@ JPEXS FFDec: `SystemPage`, `SaveLoadPanel`), read for "in a game, Load lists onl
   -1 for "Show all saves".
 - **Ours** (`engine/SaveListHooks.cpp`): `JoinService` sets a `SaveList::Limit` each update: every playthrough at the
   main menu, the current character in a game, nothing for a guest in a session. The 35743 hook replaces the filter
-  with `{currentCharacterId, 2 | modded}` (and for a guest, empties the list, 35746), so any row picked lists this
+  with `{currentCharacterId, 2 | game modded}` (`SaveList::CurrentFilter`; for a guest it empties the list, 35746), so any row picked lists this
   playthrough. The 52917 hook drops the rows of other characters and "Show all saves" before Flash sees the list.
   A console `load` of another character's save is refused in chat (`SaveService::OnLoadRequested`).
 - **Which characters get a row.** The rows are the manager's character map (`+0x78`). `ScanCharacters` (35800),
@@ -181,6 +181,27 @@ JPEXS FFDec: `SystemPage`, `SaveLoadPanel`), read for "in a game, Load lists onl
   scans every save as the main menu does (harness `scan_saves`: `PopulateSaveList` 35760 under the main menu's limit;
   it saw both). With the hooks the rows are exactly `0BADF00D`. Vanilla (`disable_hooks=SaveListHooks`) lists
   `FFFFFFFF`, `0C0FFEE0` and `0BADF00D`, and the scenario fails.
+
+## A game without a character (2026-11-28)
+
+IDA 1.7.104, read for "`host-menu-loads-party`: the host's Journal opens an empty character list".
+
+- **Who gives a game its character.** `GenerateCharacterID` (35757) picks a random id not yet in the character map
+  and sets current and display to `{id, IsGameModded 441528}`. `NewGame_Enter` calls it (and `ProcessEvent_0`);
+  so does our character start (`CreationStart.cpp`). A `coc` from the main menu (the duo's boot) does not, and a load
+  of a save named without the engine's fields (a console `save Foo`, the scratch saves) parses to id 0 (109348) with
+  the modded flag 0. Either way the pair is `{0, 0}`.
+- **The name keeps the game's flag, the pair does not.** `MakeSaveName` (35749) moves the pair to
+  `{id, IsGameModded}` only for a nonzero id (also `RefreshModdedFlag` 35750), but writes `IsGameModded` into every
+  name (`0x1406241D8`). In a modded game (any Creation Club content) the saves are named `{0, 1}` while the pair stays
+  `{0, 0}` (measured: `Quicksave0_00000000_1_...` with `character_id` 0).
+- **What the Journal then shows.** `OpenSaveLoadList` (52924) sets the display character from the pair, and
+  `RequestSaveList` (52892) filters by `{display id, 2 | display modded}`: no save matches, so LOAD opens the
+  character list. Vanilla there lists "Show all saves"; ours drops it, and id 0 never gets a row (35799 skips id 0).
+  The host could load nothing from the menu (measured on the duo: state 17, an empty list).
+- **Ours.** The filter's modded bit is the game's (`SaveList::CurrentFilter` with `BGSSaveLoadManager::IsGameModded`),
+  the flag every save's name carries; for a nonzero id it equals the pair's anyway. GameTests "A game started without a
+  character lists its own saves in the Journal, and the host loads one"; scenario `host-menu-loads-party`.
 
 ## Loading while dead (2026-11-16)
 

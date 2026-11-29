@@ -41,7 +41,8 @@ uint64_t HookBuildSaveList(BGSSaveLoadManager* apManager, const uint32_t* apFilt
     const auto cLimit = s_limit.load();
     if (cLimit == SaveList::Limit::kAll || !apFilter)
         return RealBuildSaveList(apManager, apFilter);
-    const uint32_t cFilter[2]{apManager->currentCharacterId, (apFilter[1] & 1u) | 2u | (apManager->currentCharacterModded ? 4u : 0u)};
+    const auto cCurrent = SaveList::CurrentFilter(apManager->currentCharacterId, BGSSaveLoadManager::IsGameModded(), apFilter[1]);
+    const uint32_t cFilter[2]{cCurrent.Id, cCurrent.Flags};
     const uint64_t cResult = RealBuildSaveList(apManager, cFilter);
     if (cLimit == SaveList::Limit::kNothing)
         apManager->ClearSaveList();
