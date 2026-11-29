@@ -231,7 +231,7 @@ flow is `[quit-desktop]`; `[native-lifetime]` checks deletion of independently r
 Since 2026-10-31 (the user: keep the player's Steam free) both duo games run as Linux user `coop2` (`COOP_DUO_USER`)
 with its own Steam account in netns `coop2`, and from the duo's own game folder `build/coop-test/game` (the Steam
 install's files linked, its own `Data/SKSE/Plugins`): the player's Steam and Skyrim folder are never used. The
-client joins the host over loopback inside the namespace. `COOP_DUO_USER=` runs them as this user, on its Steam.
+client joins the host over loopback inside the namespace. `coop_peer` (stand-in hosts and joiners) runs there too, beside the host's game. `COOP_DUO_USER=` runs them as this user, on its Steam.
 As `coop2` a game has no sound server, and Wine's ALSA driver took this user's sound card itself (2026-11-01). With
 no audio driver at all, though, Skyrim queues voice lines that never start, and every scenario waiting on one fails
 (`dive-*`, `copy-ends-voice-line`, 2026-11-03). So Wine's Pulse driver is off and its ALSA driver plays to ALSA's

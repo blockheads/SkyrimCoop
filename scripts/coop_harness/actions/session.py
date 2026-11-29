@@ -1,9 +1,11 @@
 """Actions for the co-op harness."""
 import argparse
 import contextlib
-import socket
+import os
+import subprocess
+import sys
 import uuid
-from ..common import MOD_PLUGINS, PEER, PEER_BUILD, WINDOWS
+from ..common import CLIENT_NETNS, MOD_PLUGINS, PEER, PEER_BUILD, WINDOWS
 from ..game import LOCAL_APP_DATA, known_folder
 from ..utilities import atomic_write
 
@@ -69,16 +71,27 @@ class SessionActions:
         return [line["text"] for line in (ctx.game_state(instance).get("chat") or {}).get("lines", []) if line["system"]]
 
 
+    def peer_namespace(ctx):
+        """The prefix that runs a command where the host's game runs: the duo's user puts both games in CLIENT_NETNS,
+        whose loopback is its own. setpriv execs as this user (sudo -u would fork and keep a SIGTERM from the peer)."""
+        if WINDOWS or not ctx.instance_user(_game=ctx.host):
+            return []
+        ctx.ensure_client_netns()
+        return ["sudo", "-n", "ip", "netns", "exec", CLIENT_NETNS,
+                "setpriv", f"--reuid={os.getuid()}", f"--regid={os.getgid()}", "--init-groups", "--"]
+
+
     def free_port(ctx):
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
-            probe.bind(("127.0.0.1", 0))
-            return probe.getsockname()[1]
+        """A UDP port free where the peer will listen (dual stack, as Net::Server binds)."""
+        probe = "import socket; s = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM); s.bind(('::', 0)); print(s.getsockname()[1])"
+        return int(subprocess.run([*ctx.peer_namespace(), sys.executable, "-c", probe], capture_output=True, text=True,
+                                  check=True).stdout)
 
 
     def run_peer(ctx, *args):
         if not PEER.exists():
             raise ctx.failure(f"{PEER} missing: {PEER_BUILD}")
-        return [str(PEER), *map(str, args)]
+        return [*ctx.peer_namespace(), str(PEER), *map(str, args)]
 
 
     def client_joins(ctx, port):

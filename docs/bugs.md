@@ -60,7 +60,7 @@ every other section needs the duo.
 **Combat**
 
 - [A guest's game stalls on its first swing](#a-guests-game-stalls-on-its-first-swing): small
-- [A guest's horse in a trap](#a-guests-horse-in-a-trap): small, no duo first
+- [A trap's hit on a horse handed back](#a-traps-hit-on-a-horse-handed-back): small
 
 **Found by the playthrough flow**
 
@@ -71,7 +71,6 @@ every other section needs the duo.
 - [A guest's store of an item held in a list](#a-guests-store-of-an-item-held-in-a-list): small
 - [A party item removed without its tag](#a-party-item-removed-without-its-tag): small
 - [The guest's highlight with a still mouse](#the-guests-highlight-with-a-still-mouse): small
-- [A refused join shows nothing](#a-refused-join-shows-nothing): small
 - [Cover plates after the host leaves](#cover-plates-after-the-host-leaves): small
 - [A follower's party ahead of its copies](#a-followers-party-ahead-of-its-copies): small
 - [Failures only deep in a long run](#failures-only-deep-in-a-long-run): medium
@@ -98,7 +97,6 @@ every other section needs the duo.
 
 **Found by the full run of 2026-11-28**
 
-- [A merchant's barter line never offered to a guest](#a-merchants-barter-line-never-offered-to-a-guest): small
 - [The guest's chat misses a refused start](#the-guests-chat-misses-a-refused-start): small
 - [The guest's Load list never opens](#the-guests-load-list-never-opens): small
 - [A new guest's race list misses a press](#a-new-guests-race-list-misses-a-press): small
@@ -568,17 +566,18 @@ report and the guest's log around the swing say what the main thread waited on. 
 
 Size: small. Needs: the duo.
 
-### A guest's horse in a trap
+### A trap's hit on a horse handed back
 
-Agent task: route a trap's contact and hit for a guest-owned actor that is not its player (a ridden horse) to its owner's
-game, with a mounted GameTests flow in which the horse loses health once.
+Agent task: keep a trap's hit on a horse whose guest rider just got off: a GameTests flow that ends the dismount between
+the contact and the script's hit, the horse losing health once.
 
-Size: small. Needs: no duo first (GameTests), the duo to confirm.
+Size: small. Needs: no duo first (GameTests).
 
-- **A guest's ridden horse takes no trap damage** (review of PR #124, 2026-11-24, read, not measured): on the guest it
-  is `Local`, so `TrapRules::OfContact` drops its contact; on the host it is a `Copy`, so `OfHit` drops the script's
-  hit, and `HostCombat::OnTrapHit` accepts only player targets. `trap_rules_tests` currently expects the drop.
-  - Start: `TrapRules.h` (`OfContact`, `OfHit`), `HostCombat::OnTrapContact` / `OnTrapHit` (owner checks).
+- **A hit lost in the hand-back** (review of PR #187, 2026-11-29, read, not measured): after the dismount
+  `HostClaims::GiveBack` makes the host the horse's owner while `HostTakeBacks` keeps the host's engine actor a copy
+  until its last graph update plays. A trap's `ProcessTrapHit` in that window: `TrapRules::OfHit(Copy)` asks the owner,
+  and `HostCombat::OnTrapHit` drops it because the owner is the host. Neither game applies it.
+  - Start: `HostCombat::OnTrapHit`, `HostTakeBacks`.
 
 ## Found by the playthrough flow
 
@@ -667,25 +666,6 @@ Size: small. Needs: the duo.
 - 2026-11-22, dev `aa723513`, 2 of 2: it now stops one step earlier, "the host follows mouse option 1" timed out
   after 5 s. The same pair of menus also disagree in `dialogue-hover-while-guest-picks`, 2 of 2: "the menus differ in a
   conversation: cursor at +9.8s: host 1 vs guest 0". Read both from the same start.
-- 2026-11-28, dev `087613325`: both again 2 of 2, the same messages.
-
-### A refused join shows nothing
-
-Either the join panel's refusal is broken or the stand-in host is: not told apart yet.
-
-Agent task: Run `join-refused-shows-why` and read whether `coop_peer` sends its refusal and what the guest does with it.
-
-Size: small. Needs: the duo.
-
-- **A guest refused by the host never shows why** (2026-11-11, both builds, with `coop_peer` built).
-  `join-refused-shows-why` times out after 15 s on "[client] refused: wrong_build" and `join-panel-shows-refusal` on
-  "[client] refused: full". After the first, the guest stayed "joining" for the cleanup's 60 s, so its join neither
-  failed nor timed out. `progress.md` records `join-refused-shows-why` passing in an earlier combined run, so either the join
-  handshake changed under the stand-in (`Code/tests/peer/`) or the guest's handling of a refusal broke.
-  - Start: the guest's log from the connect to the timeout; `coop_peer`'s output for the refusal it sent.
-- 2026-11-22, dev `aa723513`, `coop_peer` built in the worktree: both again 2 of 2, the same messages;
-  `join-refused-plugins-differ` passes. The first leaves the guest "already connected or connecting", so the runner
-  boots the duo again after it.
 - 2026-11-28, dev `087613325`: both again 2 of 2, the same messages.
 
 ### Cover plates after the host leaves
@@ -1042,17 +1022,6 @@ same crash stopped again. "2 of 2" counts the full run and a rerun. Evidence: `b
 the prefixes' `SKSE/crash-*.log` in the `bugs-triage` worktree. Engine paths are not read (step 0, CLAUDE.md) unless
 an entry says read.
 
-
-### A merchant's barter line never offered to a guest
-
-`dialogue-guest-barter-earns-speech` and `dialogue-guest-placed-barter-reopens`, 2 of 2 each, apart in the shuffled
-order: "the merchant offers its barter line" timed out after 30 s. Moved from "Failures only deep in a long run" (seen
-since 2026-11-16): it now fails alone.
-
-Agent task: read the guest's topic list for the merchant at the timeout (`JudgedFor`) and whether the host judged the
-barter line for the guest's character.
-
-Size: small. Needs: the duo.
 
 ### The guest's chat misses a refused start
 

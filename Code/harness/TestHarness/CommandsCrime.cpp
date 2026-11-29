@@ -1,5 +1,6 @@
 #include <StealthEye.h>
 #include "TestHarness/Commands.h"
+#include "TestHarness/EngineCalls.h"
 
 #include <Actor.h>
 #include <AI/AITimer.h>
@@ -259,9 +260,13 @@ nlohmann::json Crime(Harness&, const nlohmann::json& aRequest)
             return Error("missing actor");
         auto* cell = actor->GetParentCellEx();
         auto* ownership = cell ? static_cast<ExtraOwnership*>(cell->extraData.GetByType(ExtraDataType::Ownership)) : nullptr;
-        return {{"ok", true}, {"flag", (actor->flags2 & 0x1000) != 0},
-                {"owner", ownership && ownership->owner ? ownership->owner->formID : 0},
-                {"trespass", cell && cell->IsTrespassing(player)}};
+        nlohmann::json result{{"ok", true}, {"flag", (actor->flags2 & 0x1000) != 0},
+                              {"owner", ownership && ownership->owner ? ownership->owner->formID : 0},
+                              {"trespass", cell && cell->IsTrespassing(player)},
+                              {"reporting", (reinterpret_cast<const CrimeEngine::Player*>(player)->Flags4 & 4) != 0}};
+        if (const auto cInputs = EngineCalls::GetTrespassInputs(actor->formID))
+            result.update({{"cell_flags", cInputs->CellFlags}, {"allowed", cInputs->Allowed}, {"friendship", cInputs->Friendship}});
+        return result;
     }
     else if (action == "reset_alarm")
     {

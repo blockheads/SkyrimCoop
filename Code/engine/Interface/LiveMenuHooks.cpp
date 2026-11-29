@@ -14,6 +14,7 @@
 #include <core/MainLoopTasks.h>
 #include <Interface/UI.h>
 #include <PlayerCharacter.h>
+#include <RuntimeVersion.h>
 #include <NetImmerse/NiNode.h>
 #include <core/World.h>
 
@@ -269,7 +270,7 @@ Hooks::Initializer s_hooks([] {
     HOOK_ID(51950, &RealLockpickProcess, LockpickProcess);
 
     VersionDbPtr<uint8_t> bookProcess(51049);
-    constexpr size_t cBookModeCall = 0x71;
+    constexpr ptrdiff_t cBookModeCall = SkyrimRuntime::BookModeCall;
     VersionDbPtr<uint8_t> menuMode(35406);
     uint8_t* pCall = bookProcess.Get() + cBookModeCall;
     if (*pCall == 0xE8 && pCall + 5 + *reinterpret_cast<const int32_t*>(pCall + 1) == menuMode.Get())

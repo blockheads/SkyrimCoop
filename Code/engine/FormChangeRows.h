@@ -2,9 +2,8 @@
 
 #include <cstdint>
 
-// Which of a form's recorded changes the host sends its guests as rows (HostEngine::OnFormChange): a world
-// reference's states (ReferenceStates), a cell's owner (the party's house) and an actor's owner (the party's horse).
-// An actor's other states are its owner's game's.
+// The recorded changes the host sends as rows (HostEngine::OnFormChange): a reference's states, a cell's owner and
+// flags, an actor's owner (an actor's other states are its owner's game's).
 namespace FormChangeRows
 {
 enum class Form
@@ -16,6 +15,12 @@ enum class Form
 };
 // TESObjectCELL::ChangeFlags::kOwnership: Cell.SetFactionOwner / SetActorOwner (a house bought).
 inline constexpr uint32_t cCellOwnership = 1u << 3;
+// TESObjectCELL::ChangeFlags::kFlags: the flags a save keeps (cCellSavedFlags).
+inline constexpr uint32_t cCellFlags = 1u << 1;
+// What TESObjectCELL::SaveGame keeps: public (0x20, Cell.SetPublic 19014), its owner's door unlocked (0x40, 19015 from
+// 12981) and warn to leave (0x200, 19017). Either of the first two, and nobody trespasses there (18909, crime.md).
+inline constexpr uint16_t cCellSavedFlags = 0x260;
+inline constexpr uint16_t cCellOpen = 0x60;
 // TESObjectREFR::CHANGE_REFR_EXTRA_OWNERSHIP: SetActorOwner / SetFactionOwner on a reference (a horse bought).
 inline constexpr uint32_t cReferenceOwnership = 1u << 6;
 
@@ -38,7 +43,7 @@ inline constexpr uint32_t cReferenceOwnership = 1u << 6;
     switch (aForm)
     {
     case Form::kReference: return aFlags & aReferenceFlags;
-    case Form::kCell: return aFlags & cCellOwnership;
+    case Form::kCell: return aFlags & (cCellOwnership | cCellFlags);
     case Form::kActor: return aFlags & cReferenceOwnership;
     default: return 0;
     }

@@ -241,6 +241,21 @@ void FakeEngine::ScriptSetsCellOwner(uint32_t aCell, uint32_t aOwner)
         Recorded.push_back({.Type = ObjectChange::Kind::kOwner, .Object = SessionIdOf(aCell), .Item = SessionIdOf(aOwner)});
 }
 
+void FakeEngine::OwnerUnlocksDoor(uint32_t aCell)
+{
+    auto& flags = CellFlags[aCell];
+    flags = static_cast<uint16_t>((flags | 0x40) & ~0x200);
+    if (!IsGuest && FormChangeRows::Sent(FormChangeRows::Form::kCell, FormChangeRows::cCellFlags, ~0u))
+        Recorded.push_back({.Type = ObjectChange::Kind::kCellFlags, .Object = SessionIdOf(aCell), .Value = flags});
+}
+
+bool FakeEngine::PlayerTrespasses(uint32_t aCell) const
+{
+    const auto cOwner = CellOwners.find(aCell);
+    const auto cFlags = CellFlags.find(aCell);
+    return cOwner != CellOwners.end() && cOwner->second && !(cFlags != CellFlags.end() && (cFlags->second & FormChangeRows::cCellOpen));
+}
+
 void FakeEngine::ScriptSetsActorOwner(uint32_t aActor, uint32_t aOwner)
 {
     auto& actor = Actors.at(aActor);
@@ -538,6 +553,12 @@ std::vector<ObjectChange> FakeEngine::RowsOf(uint32_t aReference) const
 
 bool FakeEngine::Apply(const ObjectChange& acChange, bool aLoad)
 {
+    // Every game has every cell (GuestEngine::ApplyObjectChange).
+    if (acChange.Type == ObjectChange::Kind::kCellFlags)
+    {
+        CellFlags[FormIdOf(acChange.Object)] = static_cast<uint16_t>(acChange.Value & FormChangeRows::cCellSavedFlags);
+        return true;
+    }
     if (const auto cCell = CellOwners.find(FormIdOf(acChange.Object)); cCell != CellOwners.end())
     {
         if (acChange.Type != ObjectChange::Kind::kOwner)
@@ -657,6 +678,9 @@ std::optional<std::vector<ObjectChange>> FakeEngine::CellState(const GameId& acC
         if (cReference.Cell == cCell && (Changed.contains(cId) || Changed.contains(LockHolderOf(cId)) || cNamed))
             std::ranges::move(RowsOf(cId), std::back_inserter(rows));
     }
+    // The cell's own flags, always (HostEngine::ReadCellState).
+    const auto cFlags = CellFlags.find(cCell);
+    rows.push_back({.Type = ObjectChange::Kind::kCellFlags, .Object = SessionIdOf(cCell), .Value = cFlags != CellFlags.end() ? cFlags->second : 0u});
     for (const auto& [cId, cActor] : Actors)
         if (cActor.Cell == cCell && cActor.OwnerRecorded &&
             FormChangeRows::Sent(FormChangeRows::Form::kActor, FormChangeRows::cReferenceOwnership, ~0u))
