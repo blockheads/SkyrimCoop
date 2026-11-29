@@ -999,18 +999,21 @@ Size: small. Needs: the duo.
   59390 -> 59411 (+0x24). 0 of 3 again in the same order on the same build.
   - Read in IDA 2026-11-28 (`agent/horse-replay-crash`; the engine path in
     [animation-replay-recovery.md](re/systems/animation-replay-recovery.md), "A machine's exit"): 59411 is
-    `ExitCurrentState`, and +0x24 is its one load, `states[index]` (+0x90) with the index from +0x102. So the machine
-    held "entered" with an index past its states, or the machine was not a live one. In the sendEvents walk the
-    nested machine's +0x90 is first read at exactly that load, which fits a stale or wrong clone better than the outer
-    machine, whose +0x90 59390 had just read. Which copy is unknown (the log is gone): a horse copy restores from its
-    sync point about 3 s before each mount in this scenario.
+    `ExitCurrentState`, and +0x24 is its one load, `states[index]` (+0x90) with the index from +0x102 and the entered
+    bit set. 59390 calls 59411 at two sites: on the machine itself (return +0xB3) and on each active nested machine in
+    the sendEvents walk (return +0x18F); the crash log's frame gave neither. Both stay open: the outer machine with a
+    valid destination index (59390 read `states[to]` just before) but an invalid current one, or a damaged array; or a
+    nested clone whose +0x90 is first read there (a stale or wrong clone, inferred, not measured). Which copy is
+    unknown (the log is gone): a horse copy restores from its sync point about 3 s before each mount here.
   - Not reproduced: 5 of 5 more (`furniture-client-player guest-rides-host-horse --repeat 5`, heap history 2,
-    quarantine on). The quarantine poisons the CRT heap only; Havok's nodes and arrays come from its own allocator,
-    so a stale clone would not stop at once.
-  - Readout added: after every sync-point restore the guest warns of a machine whose +0x102 index is past its states
-    or not its current state (`Graph stream: <id>'s machine <node> after its restore`); silent in those 135 restores.
-    Our restore writes the owner's +0x102 onto the copy's clones (a declared member, so a plain runtime member), so
-    a bad value from a restore would show there first.
+    quarantine on). The quarantine poisons the game heap's tracked blocks (allocate 68115, free 68117 ->
+    `HeapHistory::Quarantine`); whether Havok's node clones and their arrays come from there was not read, so the clean
+    runs say nothing about those lifetimes.
+  - Readout added: after every sync-point restore the guest warns of an active machine whose +0x102 index is past its
+    states or whose states array is null, following no pointer (`Graph stream: <id>'s machine <node> after its
+    restore`, with the entered bit, size and array address); silent in those 135 restores, which shows only the
+    normal path. Our restore writes the owner's +0x102 onto the copy's clones (a declared member, so a plain runtime
+    member), so a bad value from a restore would show there first.
   - Not the travel crash's cause (an expression modifier's clone sharing a template's null compiled set, 60025); the
     werewolf crash is in clone creation (58360): no shared evidence yet with either.
 

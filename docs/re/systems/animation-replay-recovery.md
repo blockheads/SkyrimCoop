@@ -471,11 +471,13 @@ ExitCurrentState (59411): +0x102 bit 0 set -> states[+0x102 >> 1]'s exit (59366)
 - `+0x102` is Havok's `sCurrentStateIndexAndEntered` (uint16, serialize-ignored, declared in the class's reflection).
   Writers: 59409 (from SetActiveState, 59407's init, setInternalState 60010), 59410 and 59411 (bit 0), and our sync
   point's plain runtime members (`GraphInternalState::Give`), which copy the owner's value onto the copy's clones.
-- 59411+0x24 is the `states[index]` load: a bad states array, or entered with an index past it. The outer machine's
-  array was read by 59390 just before; a nested machine's is first read there.
+- 59411+0x24 is the `states[index]` load: a bad states array, or entered with an index past it. 59390 calls 59411 on
+  itself (return +0xB3) and on each active nested machine (return +0x18F). It read the outer machine's array at the
+  destination index just before; a nested machine's array is first read at 59411.
 - Events to a manager's graphs (NotifyAllGraphs 63362) and its graphs' updates (63358 -> 63587, where a copy's stream
   replays) hold the same manager lock (+0xA0): a replay and the game's own events on one graph do not overlap.
-- Readout: `Give` warns of a machine whose index is past its states or not its current state after a restore.
+- Readout: `Give` warns of a machine whose index is past its states (or whose states array is null) after a restore,
+  following no pointer.
 
 ## Why copies refuse (2026-11-09)
 
