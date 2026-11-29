@@ -1,0 +1,16 @@
+time	op	id	rva	item
+2026-11-29T15:11:28Z	read	35285	0x5efe90	{"name": "MenuTopicManager::sub_35285"}
+2026-11-29T15:11:31Z	read	35289	0x5f0730	{"name": "MenuTopicManager::sub_35289"}
+2026-11-29T15:11:38Z	read	35283	0x5efb90	{"name": "MenuTopicManager::SaySelected"}
+2026-11-29T15:12:13Z	read		0x5efe5a	{"name": "MenuTopicManager::EndResponse"}
+2026-11-29T15:12:19Z	read	34986	0x5e2ee0	{"name": "sub_1405E2EE0"}
+2026-11-29T15:12:33Z	read	19522	0x2e0620	{"name": "sub_1402E0620"}
+2026-11-29T15:24:11Z	read	25644	0x3f4550	{"name": "TopicResultCallBack::Func1_25644"}
+2026-11-29T15:24:11Z	read		0x5f0b90	{"name": "MenuTopicManager::EndDialogue"}
+2026-11-29T15:24:18Z	name	19522	0x2e0620	{"addr": "0x1402e0620", "name": "MenuTopicManager::OnLineScriptDone"}
+2026-11-29T15:24:21Z	comment	19522	0x2e0620	{"addr": "0x1402e0620", "comment": "The said info's end done (its script results back): with advanceRequested pending (+0xB5) sets canSkip (+0xBA) and +0xB6, so the next Update (35289) runs Advance (35285), which shuts a goodbye. Called by TopicResultCallBack 25644 (the VM, once the info's end fragment returns), and directly by EndResponse 35284 / EndDialogue 35294 when no info end is sent. Read 2026-11-29 (guest-recruit-stalls)."}
+2026-11-29T15:24:21Z	comment	25644	0x3f4550	{"addr": "0x1403f4550", "comment": "TopicResultCallBack (25644): the VM's callback once a topic info's fragment returns: MenuTopicManager::OnLineScriptDone. Until it runs the conversation does not advance (35289 logs 'waiting for the script run results'). Read 2026-11-29."}
+2026-11-29T15:24:21Z	comment		0x5efe5a	{"addr": "0x1405efe5a", "comment": "canSkip = 0 before the info's end (25616 stage 1): Advance waits for TopicResultCallBack (25644 -> 0x1402e0620) to set it again. A goodbye info with an end fragment (DialogueFollower B0EE9) shuts only after its fragment returns."}
+2026-11-29T15:35:29Z	read		0x3ebac0	{"name": "sub_1403EBA90"}
+2026-11-29T15:35:37Z	read	25616	0x3f2bb0	{"name": "TESTopicInfo::sub_25616"}
+2026-11-29T15:40:40Z	read		0x68cdf8	{"name": "Actor::UpdateInDialogue"}

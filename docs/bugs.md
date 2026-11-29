@@ -45,8 +45,8 @@ every other section needs the duo.
 
 **Party travel**
 
-- [A guest's recruitment stalls](#a-guests-recruitment-stalls): small
 - [A passenger jumps 57 units as it takes the reins](#a-passenger-jumps-57-units-as-it-takes-the-reins): small
+- [The follower scenario's walk-away spot is boxed in](#the-follower-scenarios-walk-away-spot-is-boxed-in): small
 
 **Plugin compatibility**
 
@@ -456,18 +456,17 @@ Size: medium. Needs: the duo, heap history.
 
 ## Party travel
 
-### A guest's recruitment stalls
+### The follower scenario's walk-away spot is boxed in
 
-A guest picks "Follow me. I need your help." (topic `B0EE6`, info `B0EE9`) on a placed Lydia: the host logs
-`Dialogue: player 2 picked topic B0EE6 (info B0EE9)` and then nothing, the guest's menu stays open and the host's Lydia
-reads `ai.talking` (2026-11-07, 2 of 2: outdoors by `talk`, in QASmoke by `pick_with_keys`). She was in the follower
-slot later, with her conversation still open on the host. `follower-guest-recruits` fails on the same step. Unread.
+`follower-guest-recruits` (Whiterun plains, `cow Tamriel 0 -4`), "the followed guest walks away": the guest, placed
+110 units before Lydia, finds no way clear for 650 units (2026-11-29, 17 of 40 rounds; the same knee hits each time:
+every ray from 22 to 247 and at 337 degrees within 96 to 614 units, chest rays not printed). Tried every 15 degrees: none
+clear. The other rounds stopped earlier on outdoor copy desyncs (an elk 57 to 60 units apart, a Whiterun guard) at
+`remove_host_npc`'s check.
 
-Agent task: read why the host's background conversation does not run the picked line (`HostConversation::OnPicked`).
+Agent task: read what boxes the guest in there (the `terrain` tool at the spot) and move the walk to a clear spot.
 
-Size: small. Needs: the duo, then GameTests.
-- 2026-11-22, dev `aa723513`: `follower-guest-recruits` passed in the full run, then 1 of 3 reruns; the two failures
-  stopped at "vanilla recruitment fills the shared follower alias" (10 s).
+Size: small. Needs: the duo.
 
 ### A passenger jumps 57 units as it takes the reins
 

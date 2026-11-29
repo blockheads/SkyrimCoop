@@ -922,7 +922,7 @@ class ReproActions:
         return {"host_awake": seen["host_awake"]}
 
     def unstage(ctx):
-        """Removes what stage made (objects, spawned NPCs) in both games and thaws the world."""
+        """Removes what stage made (objects, spawned NPCs, out of the follower slot first) in both games and thaws the world."""
         ctx.voice_unwatch()
         with contextlib.suppress(TestFailure):
             ctx.freeze_world(False)
@@ -947,6 +947,8 @@ class ReproActions:
                 continue
             # A staged NPC gone already (a reload, another session's games): nothing to remove.
             with contextlib.suppress(TestFailure):
+                if kind == "npc":  # recruited by the scene ("Follow me"): its slot freed for the next run
+                    ctx.dismiss_follower(ref)
                 ctx.console_on(game, f"{ref:X}.disable")
                 ctx.console_on(game, f"{ref:X}.markfordelete")
         ctx.staged().clear()

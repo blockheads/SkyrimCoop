@@ -924,3 +924,52 @@ SCENARIO("A greeting that continues on its own but shows its list: every menu sh
     party.Until([&] { return guestTalk.ListShown && guestTalk.Options == std::vector{cNext}; },
                 "the guest's menu shows the list the host's engine shows");
 }
+
+SCENARIO("A guest's goodbye with an end script (Follow me): the conversation ends once its script returns, for everyone",
+         "[dialogue][followers]")
+{
+    // "Follow me. I need your help." (B0EE6, info B0EE9): a goodbye whose end fragment recruits (SetFollower). The
+    // engine shuts it only after TopicResultCallBack (25644), the fragment run for the picker (dialogue.md).
+    const IDialogueBridge::Option cFollowMe{.Topic = 0xB0EE6, .Info = 0xB0EE9, .Text = "Follow me. I need your help."};
+    Party party(1, SmokeWorld);
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& guest = Party::Engine(party.Guest());
+    for (auto* game : {&party.Host(), &party.Guest()})
+    {
+        auto& talk = Dialogue(*game);
+        talk.Greeting = {cFollowMe, kGoodbye};
+        talk.After = {{cFollowMe.Topic, {}}, {kGoodbye.Topic, {}}};
+        talk.Goodbyes = {cFollowMe.Info};
+        talk.EndScripts = {cFollowMe.Info};
+        talk.LinesTakeTime = true;
+    }
+    FakeDialogue& hostTalk = Dialogue(party.Host());
+    FakeDialogue& guestTalk = Dialogue(party.Guest());
+    uint32_t recruitedFor = 0;
+    hostTalk.OnEndScript = [&](const IDialogueBridge::Option&, uint32_t aFor) { recruitedFor = aFor; };
+
+    party.As(party.Host(), [&] { host.LoadNpc(kGuard, kSmoke, {30.f, 40.f, 0.f}); });
+    party.Until([&] { return guest.CopiesOf(kGuard).size() == 1; }, "the guest's game has a copy of Lydia");
+    party.As(party.Guest(), [&] { guestTalk.PlayerTalksTo(guest.CopiesOf(kGuard)[0]); });
+    party.Until([&] { return guestTalk.MenuOpen && guestTalk.ListShown; }, "the guest's menu opens on the party's list");
+    uint32_t session = 0, character = 0;
+    party.As(party.Guest(), [&] { session = *Utils::GetSessionIdByFormId(FakeEngine::kPlayer); });
+    party.As(party.Host(), [&] { character = Utils::GetFormIdBySessionId(session); });
+    REQUIRE(character != 0);
+
+    party.As(party.Guest(), [&] { guestTalk.PlayerPicks(0); });
+    party.Until([&] { return hostTalk.Said == std::vector{cFollowMe}; }, "the host's game says the guest's recruit line");
+    party.As(party.Host(), [&] { hostTalk.LineEnds(); });
+    for (int i = 0; i < 20; ++i)
+        party.Frame();
+    THEN("its end script still running holds the conversation, as the engine does")
+    {
+        CHECK(hostTalk.ScriptPending());
+        CHECK(hostTalk.Speaker != 0);
+        CHECK(guestTalk.MenuOpen);
+    }
+
+    party.As(party.Host(), [&] { hostTalk.ScriptReturns(); });
+    party.Until([&] { return !hostTalk.Speaker && !guestTalk.MenuOpen; }, "the script returned: the goodbye ends it on both games");
+    CHECK(recruitedFor == character);
+}

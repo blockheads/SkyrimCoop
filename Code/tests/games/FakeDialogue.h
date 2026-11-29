@@ -40,6 +40,11 @@ struct FakeDialogue final : IDialogueBridge
     // Invisible Continue lines (by info, flags 0x40): 35285 says their first choice itself. Goodbyes (0x1) end it.
     std::set<uint32_t> InvisibleContinue;
     std::set<uint32_t> Goodbyes;
+    // Lines with an end fragment (by info): with LinesTakeTime the line's end waits until ScriptReturns, as Advance
+    // waits for TopicResultCallBack (35284 clears canSkip, 25644 sets it; dialogue.md). OnEndScript runs the fragment,
+    // for LineFor's player.
+    std::set<uint32_t> EndScripts;
+    std::function<void(const Option&, uint32_t aFor)> OnEndScript;
     // The greeting's topic is in a blocking branch: its list is not shown during it (35282, 25552).
     bool GreetingBlocks = true;
     std::function<bool(uint32_t aQuest)> DialogueLoaded = [](uint32_t) { return true; };
@@ -131,6 +136,13 @@ struct FakeDialogue final : IDialogueBridge
     // The speaker's line ends: the engine builds and shows its list (52857, after each line, a copy's too).
     void LineEnds()
     {
+        if (m_endScript && !m_scriptPending)
+        {
+            m_scriptPending = true; // the fragment queued on the VM: no advance until it returns
+            return;
+        }
+        if (m_scriptPending)
+            return;
         if (std::exchange(m_goodbye, false))
         {
             m_next.reset();
@@ -150,6 +162,20 @@ struct FakeDialogue final : IDialogueBridge
             if (const auto it = After.find(Options[*Picked].Topic); it != After.end() && !it->second.empty())
                 return Build(it->second);
         Build(std::exchange(m_next, std::nullopt).value_or(m_source));
+    }
+    // The said line's end fragment returns (TopicResultCallBack 25644): the line's end goes on.
+    void ScriptReturns()
+    {
+        if (!std::exchange(m_scriptPending, false))
+            return;
+        const auto cLine = *std::exchange(m_endScript, std::nullopt);
+        if (OnEndScript)
+            OnEndScript(cLine, m_filters.LineFor ? m_filters.LineFor(Speaker) : 0);
+        LineEnds();
+    }
+    [[nodiscard]] bool ScriptPending() const noexcept
+    {
+        return m_scriptPending;
     }
     // The engine's picked option (selectedResponseNode +0x18): cleared by each build (35275), moved to the first by
     // FirstOption (35267), which a hidden start's "anything left?" check asks (DialogueBridge::EndWhenDone).
@@ -318,6 +344,8 @@ struct FakeDialogue final : IDialogueBridge
             StillTalking = Speaker;
         m_goodbye = false;
         m_next.reset();
+        m_endScript.reset();
+        m_scriptPending = false;
         m_continues = false;
         Speaker = 0;
         m_pickedShown = false;
@@ -472,6 +500,8 @@ struct FakeDialogue final : IDialogueBridge
         LookAtTalker();
         if (OnSaid)
             OnSaid(Said.back());
+        if (LinesTakeTime && EndScripts.contains(acOption.Info))
+            m_endScript = acOption;
         const auto cNext = After.find(acOption.Topic);
         if (cNext == After.end() || cNext->second.empty() || Goodbyes.contains(acOption.Info))
         {
@@ -565,6 +595,8 @@ struct FakeDialogue final : IDialogueBridge
     Filters m_filters;
     bool m_heldShow = false;
     bool m_goodbye = false; // forceGoodbye: the line being said ends the conversation
+    std::optional<Option> m_endScript; // the said line's end fragment, run at its end
+    bool m_scriptPending = false;      // its line ended, the fragment not returned yet
     bool m_continues = false; // the list is an Invisible Continue line's choices: said at LineEnds, never shown
     bool m_pickedShown = false;
     bool m_greeting = false; // the SWF's SHOW_GREETING: a start's menu before its first list or pick

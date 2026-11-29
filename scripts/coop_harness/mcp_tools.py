@@ -255,7 +255,7 @@ def stage(spec: dict) -> dict:
 
 @tool
 def unstage() -> dict:
-    """Removes what stage made in both games and thaws the world."""
+    """Removes what stage made in both games (a staged follower out of its slot first) and thaws the world."""
     session.unstage()
     return {"ok": True}
 
