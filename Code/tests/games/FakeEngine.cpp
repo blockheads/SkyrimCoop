@@ -1411,6 +1411,8 @@ bool FakeEngine::ApplyActorLooks(uint32_t aFormId, const std::string& acAppearan
         actor.Values = FullValues(); // SwitchRace recalculates values without a discrete value-write event.
         actor.Bases = actor.Values.ActorMaxValuesList;
         actor.TemporaryValues.clear();
+        // Its base already holds the race: 37925 skips its actor part (24669 false), weapon state kept; new 3D, new graph.
+        ReloadGraph(aFormId, actor.GraphState, ProjectOfRace(cRace));
     }
     base.Race = cRace;
     base.Weight = aWeight;

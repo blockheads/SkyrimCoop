@@ -132,6 +132,13 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     // The player's race switches (Actor::SwitchRace: its base's race and the race its save data holds), reported as
     // TESSwitchRaceCompleteEvent while a session's engine runs (PlayerEvents).
     void PlayerSwitchesRace(uint32_t aRace);
+    // A race's behaviour project (its graph's), 1 unless set: a werewolf's is another than a person's.
+    std::map<uint32_t, uint32_t> RaceProjects;
+    [[nodiscard]] uint32_t ProjectOfRace(uint32_t aRace) const
+    {
+        const auto it = RaceProjects.find(aRace);
+        return it != RaceProjects.end() ? it->second : 1;
+    }
     // The player opens the race menu (showracemenu), makes aChanges in it and closes it (MenuEvent).
     void PlayerUsesRaceMenu(const std::function<void()>& acChanges);
     // RaceSexMenu::ChangeName (52415): the base's name, FullName marked changed.
@@ -940,6 +947,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         double AnimationStepMs = 0.0;         // what this frame's graph update added to AnimationMs
         double InterpCountdownMs = 0.0;       // a far owner's graph: until its next chunk (63587)
         FakeGraphMemory Graph;                // its graph's clip, channels and history (FakeGraph.h)
+        uint32_t OwnWeaponActions = 0;        // draws and sheathes it played itself (Skyrim: each its latest action, 38949)
         uint32_t GraphGeneration = 0;         // which graph: a 3D reload makes a new one (ReloadGraph)
         uint32_t GraphProject = 1;            // its graph's behaviour project, its race's (projectName hashed)
         uint32_t ForeignPoints = 0;           // another project's sync points restored into its graph (58373)

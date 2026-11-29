@@ -133,3 +133,31 @@ Read in IDA 1.7.104 unless marked.
   at `[0, bow]` at its first repair; the writer is not read (hand-slots.md).
 - **A copy's last action** (`ActorExtension::LatestAnimation`) is read by the harness's comparison and the owner's
   resurrect stamp (`HookResurrect`), nothing else in our code: on its stream the graph is its owner's.
+
+## A race switch and a copy's hands (2026-11-28, werewolf-turn-crash)
+
+Read in IDA 1.7.104 unless marked; names in this branch's journal.
+
+```
+owner: SetRace (ShiftBack) -> Actor::SwitchRace 37925
+  TESNPC::SetRaceForm 24669 (npc, race): race == npc+0x158 (its race) -> false, nothing done; else sets it -> true
+  true -> the actor's part: equip flag 36, ActorState::ResetForResurrect 38989 (flags1 = 0; flags2 & 0xFFFF9008 | 0x1008:
+          weapon state 0, sheathed), StopInteractingQuick, vfunc +0x728; then actor+0x1F8 = the race, permanent magic
+  -> new 3D, a new graph (its stream restarts: copies wait for a sync point); TESSwitchRaceCompleteEvent -> RequestRespawn
+copy (guest): NotifyRespawn with looks -> ApplyActorLooks: FormState::Load puts the race in its NPC first, then SwitchRace
+  -> 24669 false: no 38989, weapon state kept; only actor+0x1F8 and its 3D are new
+```
+
+- So a copy's state is never reset by its own race switch; its record and stream put it right. Its weapon state stays
+  what the old race's graph left (a werewolf's 3) until then.
+- Measured (`host-beast-form-stays-host`, 2026-11-28, 2 of 3 failed on dev `24ef56113`): the owner's hands-down record
+  reached the guest before the looks, while its copy was still the werewolf and off its stream (waiting for the new
+  graph's sync point). `ActorStateService` played `SetWeaponDrawnEx(false)` on the werewolf's graph: a Sheath action
+  (`46BAF`, `WeapUnEquip`), the copy's latest action, which its owner never played (its own latest stays
+  `IdleWerewolfTransformation`). A beast's graph draws again after a sheathe (the owner's trace: `weaponSheathe`,
+  `weaponDraw` at once), so the copy read 0 (the record done), then 3; its race switch kept 3. End comparison: weapon
+  state 3 against 0, action `46BAF` against `13002`. A passing run took the same forced sheathe but its graph was
+  rebuilt before the redraw.
+- Fix: a copy whose stream waits for a sync point (`GraphStreams::AwaitingPoint`: not held in a pair) takes no hands
+  action and stays due; on its stream it gets `ShowWeaponDrawn` (GameTests "A copy whose owner turns back from a
+  werewolf plays no sheathe of its own"). A copy not yet fed by its stream (a fresh spawn) is unchanged.

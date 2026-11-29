@@ -905,6 +905,7 @@ void FakeEngine::SetActorWeaponDrawnEx(uint32_t aFormId, bool aDraw) noexcept
         return;
     it->second.Weapon = aDraw ? WeaponState::Drawing : WeaponState::Sheathing;
     it->second.WeaponEventIn = WeaponClipFrames;
+    ++it->second.OwnWeaponActions;
 }
 
 void FakeEngine::ShowActorWeaponDrawn(uint32_t aFormId, bool aDrawn) noexcept

@@ -568,6 +568,20 @@ bool GraphStreams::OnStream(uint32_t aFormId) const
     return pCopied->Replayer.Started();
 }
 
+bool GraphStreams::AwaitingPoint(uint32_t aFormId) const
+{
+    std::shared_ptr<Copied> pCopied;
+    {
+        std::scoped_lock _{m_lock};
+        const auto it = m_copied.find(aFormId);
+        if (it == m_copied.end())
+            return false;
+        pCopied = it->second;
+    }
+    std::scoped_lock _{pCopied->Lock};
+    return !pCopied->Held && pCopied->Replayer.NeedsPoint();
+}
+
 bool GraphStreams::ShouldAsk(uint32_t aFormId)
 {
     const auto pCopied = FindCopied(aFormId);

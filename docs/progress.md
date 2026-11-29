@@ -196,6 +196,10 @@ removed (git history keeps them).
 
 Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/copy-contract.md`.
 
+- **Done 2026-11-28: a copy waiting for its stream's sync point takes its hands with it** (`GraphStreams::AwaitingPoint`):
+  as a werewolf turned back, the guest's copy was force-sheathed on its old graph and kept the werewolf's drawn state,
+  since a copy's own race switch resets nothing (`docs/re/systems/actor-state.md`). The crash beside it is still open
+  (`docs/bugs.md`, "The werewolf's turn back").
 - **Done 2026-11-26: actors are found by id in one lookup** (`core/ActorIndex`, kept by the registry's signals): the
   `Utils::` session/form id functions and the services' own scans of every entity use it (cleanup step 3).
 

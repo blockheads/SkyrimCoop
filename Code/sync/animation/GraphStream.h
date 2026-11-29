@@ -226,6 +226,8 @@ struct GraphStreams
     // out of it (HoldWhile's aOwnBody false: its kill move over, on or off its mount).
     void HoldUntilPoint(uint32_t aFormId, uint64_t aTick);
     void PairPlayed(uint32_t aFormId);
+    // Off its stream waiting for a sync point, not held (new, or its owner's graph rebuilt: a race switch).
+    [[nodiscard]] bool AwaitingPoint(uint32_t aFormId) const;
     // True once while it waits for a sync point: ask its owner for one.
     [[nodiscard]] bool ShouldAsk(uint32_t aFormId);
     void SetPlayback(uint32_t aFormId, uint64_t aTick);
