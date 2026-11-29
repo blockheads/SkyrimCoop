@@ -1,4 +1,5 @@
 """Traps (docs/re/systems/traps.md): who a trap touched and hurt, in each game."""
+import math
 import time
 
 
@@ -152,6 +153,34 @@ class TrapActions:
             raise ctx.failure(f"[{who}] the trap hurt it in {rounds - len(missed)} of {rounds} rounds; missed {missed}: "
                               f"{[results[i] for i in missed]}")
         return results
+
+    def rider_meets_trap(ctx, instance, horse, base="7144D", ahead=400.0, aside=500.0, seconds=4.0):
+        """That game's player, riding `horse`, rides onto a trap (`base`: a bear trap, which fires on OnTriggerEnter) the
+        host placed `ahead` units before it (its player then `aside` units to the right): the horse loses health on its
+        owner's game and its copy shows it, else fails naming each game's trap contacts. Returns the health before and
+        after."""
+        placement = ctx.player_snapshot(instance).get("placement") or {}
+        at, heading = placement["position"], placement["rotation"][2]
+        # Skyrim's heading: 0 north (+y), clockwise.
+        spot = [at[0] + ahead * math.sin(heading), at[1] + ahead * math.cos(heading), at[2]]
+        ctx.put_player("", spot)
+        trap = ctx.place_object(base)
+        ctx.put_player("", [spot[0] + aside * math.cos(heading), spot[1] - aside * math.sin(heading), spot[2]])
+        other = "" if instance else "client"
+        owner, copy = ctx.resolve(horse, instance), ctx.resolve(horse, other)
+        health = lambda game, form: (ctx.actor_state(game, form).get("values") or {}).get("health") or 0.0
+        before = health(instance, owner)
+        since = {g: ctx.engine_events(g)[1] for g in ("", "client")}
+        ctx.hold_key(instance, "w", seconds)
+        contacts = lambda: {g or "host": [f"{e['trap']:X} on {e['target']:X}:{('start', 'stop', 'hit')[e['type']]}"
+                                          for e in ctx.engine_events(g, since[g])[0] if e["kind"] == "trap_hit"][:6]
+                            for g in ("", "client")}
+        ctx.wait_for(f"[{instance or 'host'}] the trap hurts the horse", lambda: health(instance, owner) < before - 0.5, 5,
+                     explain=lambda: f"health {health(instance, owner)} of {before}, trap {trap}, contacts {contacts()}")
+        after = health(instance, owner)
+        ctx.wait_for(f"[{other or 'host'}] its copy of the horse shows the hit", lambda: abs(health(other, copy) - after) < 1, 5,
+                     explain=lambda: f"copy {health(other, copy)}, owner {after}")
+        return {"before": before, "after": after}
 
     def world_projectiles(ctx, instance, reset=False):
         """How many projectiles of the world's objects (a dart trap) that game sent (the host) or launched (a guest)."""

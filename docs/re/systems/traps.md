@@ -94,7 +94,11 @@ sits on layer 33 in the mount's group: `player-mount.md`). On the guest the hors
 a copy. So `TrapRules` treats any actor a guest owns as its player: the guest asks the host with its contact
 (`OfContact`: `Local` too), the host drops its own copy's contacts, and the script's `ProcessTrapHit` on a copy goes to
 its owner's game (`OfHit`: `Copy` too; `HostCombat` checks the owner, not that it is a player). GameTests "A trap that
-touches a guest's ridden horse"; duo `guest-horse-in-trap`.
+touches a guest's ridden horse". Measured on the duo (`guest-horse-in-trap`, with the fix): the guest rode onto a
+bear trap the host placed (7144D, `TrapBear`: armed by `OnTriggerEnter`, so one placed under a standing horse never
+fires): the host sent one hit of 20, the guest's horse went 289 to 276.3 and the host's copy showed it. Both games
+reported the standing horse's contacts with a trap under it as a start and a stop every step (inferred: a contact
+re-added each step, not read).
 
 ## Who simulates a trap's bodies (audited 2026-11-24)
 
