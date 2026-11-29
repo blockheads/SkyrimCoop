@@ -464,7 +464,7 @@ SCENARIO("A friend picks which of its characters joins: one the host's save keep
     mjoll.Name = "Mjoll";
     mjoll.Level = 3;
     Plays(guest, mjoll);
-    picks({{kKept, "Lydia"}, {kBring, "Mjoll"}}, 1, "the friend joins as Mjoll, the character it plays");
+    picks({{kBring, "Mjoll"}, {kKept, "Lydia"}}, 0, "the friend joins as Mjoll, the character it plays");
     THEN("it plays Mjoll, and the host's save keeps her beside Lydia under the friend's next key")
     {
         CHECK(guestEngine.ReadPlayer().Name == "Mjoll");
@@ -499,6 +499,48 @@ SCENARIO("A friend picks which of its characters joins: one the host's save keep
             CHECK(guestEngine.Loaded == std::vector<std::string>{cAelasSave, JoinService::kJoinSave});
             CHECK(guestEngine.ReadPlayer().Name == "Aela");
             party.Until([&] { return Records(host).Find(cAccount + "/3") != nullptr; }, "the host keeps Aela as the friend's third character");
+        }
+    }
+    WHEN("it makes a new character, its join fails, and it joins again")
+    {
+        const std::string cEndpoint = HostEndpoint(host);
+        party.As(guest, [&] { REQUIRE(Join(guest).Join(cEndpoint, true)); });
+        party.Until([&] { return Join(guest).GetStatus().Current == JoinStatus::State::kChoosingCharacter; }, "the picker shows");
+        party.As(guest, [&] { REQUIRE(Join(guest).Choose(3)); });
+        party.Until([&] { return Join(guest).IsCreatingCharacter(); }, "the creator opens");
+        PlayerRecord rinara = HostsCharacter();
+        rinara.Name = "Rinara";
+        guestEngine.AtMainMenu = false;
+        Plays(guest, rinara);
+        guestEngine.CreationPhase = IJoinBridge::Creation::kComplete;
+        party.Until([&] { return Join(guest).GetStatus().Current == JoinStatus::State::kReceivingWorld; }, "Rinara passes the host's gate");
+        party.As(host, [&] { host.GetHostService().StopHosting(); });
+        party.Until([&] { return !Join(guest).IsJoining(); }, "the interrupted transfer fails");
+        party.As(host, [&] { REQUIRE(host.GetHostService().StartHosting(static_cast<uint16_t>(std::stoi(cEndpoint.substr(cEndpoint.find(':') + 1))))); });
+        Plays(guest, LydiasCharacter()); // whatever the failed load left: the made character is kept aside
+        picks({{kBring, "Rinara"}, {kKept, "Lydia"}, {kKept, "Mjoll"}}, 0, "the friend joins again with the character it made");
+        THEN("it plays Rinara as its third character, its first one kept as it was")
+        {
+            CHECK(guestEngine.ReadPlayer().Name == "Rinara");
+            CHECK(Join(guest).PlayerKey() == cAccount + "/3");
+            CHECK(Records(host).Find(cAccount)->Name == "Lydia");
+        }
+    }
+    WHEN("its save does not load")
+    {
+        party.As(guest, [&] { REQUIRE(Join(guest).Join(HostEndpoint(host), true)); });
+        party.Until([&] { return Join(guest).GetStatus().Current == JoinStatus::State::kChoosingCharacter; }, "the picker shows");
+        guestEngine.DeleteSave(cAelasSave);
+        party.As(guest, [&] { REQUIRE(Join(guest).Choose(2)); });
+        party.Until([&] { return Join(guest).GetStatus().Current == JoinStatus::State::kChoosingCharacter; }, "the failed load brings the picker back");
+        THEN("the picker shows again, saying so, and another pick joins")
+        {
+            CHECK(Join(guest).GetStatus().Message == JoinService::kSaveDidNotLoad);
+            CHECK(Join(guest).GetStatus().Options.size() == 4);
+            party.As(guest, [&] { REQUIRE(Join(guest).Choose(1)); });
+            party.Until([&] { return guest.GetTransport().IsOnline() && !Join(guest).IsJoining(); }, "the friend joins as Mjoll");
+            CHECK(guestEngine.ReadPlayer().Name == "Mjoll");
+            CHECK(Join(guest).PlayerKey() == cAccount + "/2");
         }
     }
     WHEN("it backs out of the picker")

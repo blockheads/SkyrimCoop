@@ -107,10 +107,14 @@ struct JoinModel
     Rml::String Reason;
     Rml::String Message;
     Rml::Vector<Rml::String> Details;
-    // choosing_character: the picker's rows.
+    // choosing_character: the picker's rows, and the one highlighted (Up, Down, Enter).
     Rml::Vector<CharacterRow> Characters;
+    int Selected = 0;
     Rml::DataModelHandle Handle;
     bool Bind(Rml::Context& aContext);
+    // The picker's highlight aMoves rows on (Up -1, Down +1), kept on a row; the highlighted row's button id.
+    void Move(int aMoves);
+    [[nodiscard]] Rml::String Highlighted() const;
     // What Copy puts on the clipboard: the state, the stable reason, the sentence and each detail, a line each.
     [[nodiscard]] Rml::String CopyText() const;
 };

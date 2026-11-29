@@ -266,9 +266,19 @@ bool CheckInput(Workbench& aApp)
         aApp.Context->Update();
         return true;
     };
-    // The character picker: each row a button the game hears by its id.
+    // The character picker: each row a button the game hears by its id; Down reaches every row, the tenth too.
     if (!select("join-choosing-character.json") || !click("pick-1") || aApp.LastPick != "pick-1" || !click("back-out") ||
         aApp.Join.State != "idle")
+        return false;
+    if (!select("join-choosing-many.json"))
+        return false;
+    aApp.Join.Move(9);
+    aApp.Context->Update();
+    const auto* pTenth = aApp.JoinDocument->GetElementById("pick-9");
+    if (aApp.Join.Highlighted() != "pick-9" || !pTenth || !pTenth->IsClassSet("selected"))
+        return false;
+    aApp.Join.Move(50);
+    if (aApp.Join.Highlighted() != "pick-11")
         return false;
     if (!select("join-refused-mods_differ.json") || !click("copy"))
         return false;

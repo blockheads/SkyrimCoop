@@ -1,7 +1,6 @@
 #pragma once
 
 #include "Message.h"
-#include <Structs/CharacterSummary.h>
 #include <Structs/GameVersions.h>
 #include <Structs/Mods.h>
 
@@ -21,14 +20,12 @@ struct AuthenticationResponse final : MessageOf<AuthenticationResponse, kAuthent
         kTransferFailed,
         // Neither the host's save nor the joining game has a character for it.
         kNoCharacter,
-        // A join asking which characters it may play: the host's save's for this player (Characters).
-        kChooseCharacter,
     };
 
 
     template <class TArchive> void Fields(TArchive& aArchive) noexcept
     {
-        aArchive(Type, Version, Game, UserMods, Difficulty, PlayerId, CharacterId, Wire::List(Characters, CharacterSummary::kMaxCharacters));
+        aArchive(Type, Version, Game, UserMods, Difficulty, PlayerId, CharacterId);
     }
     bool operator==(const AuthenticationResponse&) const noexcept = default;
 
@@ -41,6 +38,4 @@ struct AuthenticationResponse final : MessageOf<AuthenticationResponse, kAuthent
     uint32_t PlayerId{};
     // The session id of the player's character, which its game announces under it.
     uint32_t CharacterId{};
-    // kChooseCharacter: the characters the host's save keeps for the asking player.
-    std::vector<CharacterSummary> Characters{};
 };

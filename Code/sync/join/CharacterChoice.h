@@ -37,8 +37,8 @@ struct OwnSave
 // The key a character new to the host's save gets: the account's first free one.
 [[nodiscard]] std::string NextKey(const std::string& acAccount, const std::vector<CharacterSummary>& acKept) noexcept;
 
-// The picker's rows: the host's save's characters, the joining game's own character (apBrought), then at the main
-// menu the newest save of each of this game's characters and a new one.
+// The picker's rows: the joining game's own character (apBrought), the host's save's characters, then at the main
+// menu the newest save of each of this game's characters and a new one; no new one once the player keeps the most.
 [[nodiscard]] std::vector<CharacterOption> Options(const std::vector<CharacterSummary>& acKept, const PlayerRecord* apBrought,
                                                    const std::vector<OwnSave>& acOwnSaves, bool aAtMainMenu) noexcept;
 } // namespace CharacterChoice

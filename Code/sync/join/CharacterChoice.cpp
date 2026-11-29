@@ -99,22 +99,24 @@ std::vector<CharacterOption> Options(const std::vector<CharacterSummary>& acKept
 {
     using enum CharacterOption::Kind;
     std::vector<CharacterOption> options;
+    // A player keeps at most kMaxCharacters in the host's save: past that, only those (the host lists no more).
+    const bool cRoom = acKept.size() < CharacterSummary::kMaxCharacters;
+    if (apBrought && cRoom)
+        options.push_back({.Type = kBring, .Name = apBrought->Name, .Level = apBrought->Level});
     for (const auto& cKept : acKept)
         options.push_back({.Type = kKept, .Key = cKept.Key, .Name = cKept.Name, .Level = cKept.Level});
-    if (apBrought)
-        options.push_back({.Type = kBring, .Name = apBrought->Name, .Level = apBrought->Level});
-    if (!aAtMainMenu)
+    if (!aAtMainMenu || !cRoom)
         return options;
 
-    // Each character's newest save (the engine's catalogue keys a character by its name's id, save-game.md).
-    std::map<uint32_t, std::pair<const OwnSave*, SaveHeader>> newest;
+    // Each character's newest save: the engine's catalogue keys a character by its name's {id, modded} (35799, 35924).
+    std::map<std::pair<uint32_t, bool>, std::pair<const OwnSave*, SaveHeader>> newest;
     for (const auto& cSave : acOwnSaves)
     {
-        const uint32_t cId = SaveNames::CharacterId(cSave.Name);
+        const auto cCharacter = SaveNames::CharacterOf(cSave.Name);
         auto header = ParseHeader(cSave.Bytes);
-        if (!cId || !header)
+        if (!cCharacter.Id || !header)
             continue;
-        auto [it, cNew] = newest.try_emplace(cId, &cSave, *header);
+        auto [it, cNew] = newest.try_emplace(std::pair{cCharacter.Id, cCharacter.Modded}, &cSave, *header);
         if (!cNew && header->FileTime > it->second.second.FileTime)
             it->second = {&cSave, std::move(*header)};
     }

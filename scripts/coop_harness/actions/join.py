@@ -100,13 +100,12 @@ class JoinActions:
         return {"planted": name, "from": newest.name}
 
 
-    def plant_save_from(ctx, instance, source, character="0BEEF001"):
-        """A save of the player's own in the game's Saves folder: the source game's newest save copied under an engine
+    def plant_save_from(ctx, instance, source, save, character="0BEEF001"):
+        """A save of the player's own in the game's Saves folder: the source game's save `save` copied under an engine
         name of `character` (Save900_, dropped by drop_planted_saves). Its header's name and level are its player's."""
-        source_saves = ctx.game(source).my_games / "Saves"
+        newest = ctx.game(source).my_games / "Saves" / f"{save}.ess"
         # A console save is written on a main loop frame after the command.
-        ctx.wait_for(f"[{source or 'host'}] has a save to copy", lambda: any(source_saves.glob("*.ess")), 15)
-        newest = max(source_saves.glob("*.ess"), key=lambda path: path.stat().st_mtime)
+        ctx.wait_for(f"[{source or 'host'}] wrote {save}", newest.exists, 15)
         saves = ctx.game(instance).my_games / "Saves"
         saves.mkdir(parents=True, exist_ok=True)
         name = f"Save900_{character}_0_4F776E_Tamriel_000001_20260101120000_1_1"

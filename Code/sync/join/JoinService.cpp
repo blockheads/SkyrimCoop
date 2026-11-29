@@ -41,6 +41,7 @@ JoinService::JoinService(World& aWorld, entt::dispatcher& aDispatcher, IJoinBrid
     Listen<AuthenticationResponse, &JoinService::OnAuthentication>(m_connections, aDispatcher, this);
     Listen<NotifySaveChunk, &JoinService::OnSaveChunk>(m_connections, aDispatcher, this);
     Listen<NotifySaveWaiting, &JoinService::OnSaveWaiting>(m_connections, aDispatcher, this);
+    Listen<NotifyCharacterChoices, &JoinService::OnCharacterChoices>(m_connections, aDispatcher, this);
     Listen<ConnectedEvent, &JoinService::OnConnected>(m_connections, aDispatcher, this);
     Listen<DisconnectedEvent, &JoinService::OnDisconnected>(m_connections, aDispatcher, this);
     Listen<GameLoadFailedEvent, &JoinService::OnGameLoadFailed>(m_connections, aDispatcher, this);
@@ -93,8 +94,8 @@ bool JoinService::Join(const std::string& acEndpoint, bool aChoose) noexcept
     m_brought = m_createdCharacter;
     if (!m_fromMainMenu && !m_brought)
         m_brought = ReadBrought();
-    // A character made for a join that failed retries as it was: no second pick.
-    m_choose = aChoose && !m_createdCharacter;
+    // A character made for a join that failed is a row of the next pick: its key is the host's next free one.
+    m_choose = aChoose;
     m_chosen = false;
     m_kept.clear();
     spdlog::info("JoinService: joining {} as {}, {}", acEndpoint, PlayerKey(),
@@ -225,7 +226,7 @@ void JoinService::OnUpdate(const UpdateEvent& acEvent) noexcept
         break;
     case Step::kLoadingOwnSave:
         if (m_waited > kLoadSeconds)
-            Fail("save_load_failed");
+            PickAgain();
         break;
     case Step::kReconnectWait:
         if (m_waited > kRetrySeconds)
@@ -247,8 +248,6 @@ void JoinService::OnAuthentication(const AuthenticationResponse& acResponse) noe
     using enum AuthenticationResponse::ResponseType;
     if (m_step != Step::kConnecting && m_step != Step::kChecking && m_step != Step::kReceiving && m_step != Step::kJoining)
         return;
-    if (acResponse.Type == kChooseCharacter && AsksCharacters())
-        return OfferCharacters(acResponse.Characters);
     if (acResponse.Type == kNoCharacter && WantsWorld() && m_fromMainMenu && !m_brought)
         return BeginCreation();
     if (acResponse.Type == kWorldFollows && m_step != Step::kJoining)
@@ -300,6 +299,12 @@ void JoinService::ConnectAgain() noexcept
         Fail("unreachable");
 }
 
+void JoinService::OnCharacterChoices(const NotifyCharacterChoices& acChoices) noexcept
+{
+    if (AsksCharacters() && (m_step == Step::kConnecting || m_step == Step::kChecking))
+        OfferCharacters(acChoices.Characters);
+}
+
 void JoinService::OfferCharacters(const std::vector<CharacterSummary>& acKept) noexcept
 {
     m_kept = acKept;
@@ -307,6 +312,8 @@ void JoinService::OfferCharacters(const std::vector<CharacterSummary>& acKept) n
                                             m_fromMainMenu ? m_bridge.OwnSaves() : std::vector<CharacterChoice::OwnSave>{}, m_fromMainMenu);
     To(Step::kChoosing, JoinStatus::State::kChoosingCharacter);
     m_status.Options = std::move(options);
+    m_offered = m_status.Options;
+    m_account = m_playerKey;
     // The host closes this connection; the pick joins on a new one (Steam's tunnel stays).
     m_world.GetTransport().Close();
     spdlog::info("JoinService: {} picks one of {} characters ({} kept in the host's save)", PlayerKey(), m_status.Options.size(), m_kept.size());
@@ -346,13 +353,29 @@ void JoinService::Decline() noexcept
         return;
     spdlog::info("JoinService: the player backed out of the join");
     Cancel("");
+    // Its own world, which stepped down for the invite, hosts again.
     if (auto* pSteam = m_world.ctx().find<SteamService>())
+    {
         pSteam->Leave();
+        if (!m_bridge.IsAtMainMenu())
+            pSteam->Host();
+    }
+}
+
+void JoinService::PickAgain() noexcept
+{
+    // The picked save did not load: the same rows again, the player's account key back.
+    spdlog::warn("JoinService: {} did not load; the player picks again", m_ownSave);
+    m_chosen = false;
+    m_playerKey = m_account;
+    To(Step::kChoosing, JoinStatus::State::kChoosingCharacter);
+    m_status.Options = m_offered;
+    m_status.Message = kSaveDidNotLoad;
 }
 
 void JoinService::CreationHostLost() noexcept
 {
-    if (m_step == Step::kCreating)
+    if (m_step == Step::kCreating || m_step == Step::kChoosing)
         Fail("lost_connection");
 }
 
@@ -626,5 +649,5 @@ void JoinService::OnGameLoadFailed(const GameLoadFailedEvent& acEvent) noexcept
     if (m_step == Step::kLoading && acEvent.Name == kJoinSave)
         Fail("transfer_failed");
     else if (m_step == Step::kLoadingOwnSave && acEvent.Name == m_ownSave)
-        Fail("save_load_failed");
+        PickAgain();
 }

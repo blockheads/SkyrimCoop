@@ -128,17 +128,20 @@ named unmodded in a modded game".
 IDA 1.7.104, read for the join's character picker (it lists the player's own saves' characters); names and comments in
 the database.
 
-- **Written** by `BGSSaveLoadManager__WriteSaveHeader` (0x14061E9E0, called by `Save_Impl` 35727): the magic
+- **Written** by `BGSSaveLoadManager__WriteSaveHeader` (35672, 0x14061E9E0; community `BGSSaveLoadFile::WriteHeader`; called
+  by `Save_Impl` 35727): the magic
   `TESV_SAVEGAME` (13 bytes, no terminator), a u32 size, then that block: version u32, save number u32, player name,
-  level u32 (`Actor::GetLevel`), location, game date, race editor id, sex u16, experience and level-up threshold (two
+  level u32 (`Actor::GetLevel` 37334), location, game date, race editor id, sex u16, experience and level-up threshold (two
   f32), the save's local time as a FILETIME (two u32), screenshot width and height (u32), compression u16. Strings are a
   u16 length and their bytes (`BGSSaveGameBuffer__WriteString16` 36049).
-- **Read** by `BGSSaveLoadManager__ReadSaveFileHeader` (0x14061EE40): the magic checked, the block read
+- **Read** by `BGSSaveLoadManager__ReadSaveFileHeader` (35673, 0x14061EE40; community `BGSSaveLoadFile::ReadHeader`): the magic checked, the block read
   (`BGSLoadGameBuffer__ReadSizedBlock` 35995), its fields into a `BGSSaveLoadFileEntry` (`ReadSaveHeaderFields` 35674,
   `ReadString16` 36001), nothing past the save number below version 7, the compression only from version 11. The Load
   list's rows get name, level and place this way (`PopulateFileEntryData` 35547); `BuildSaveList`'s insert (35784) too.
-- **Ours:** `CharacterChoice::ParseHeader` is the same read of a file's first bytes (`JoinBridge::OwnSaves` reads 4 KB
-  of each `.ess`); each character's newest save is picked by that FILETIME, the character by the name's id (above).
+- **Ours:** `CharacterChoice::ParseHeader` is the same read (`JoinBridge::OwnSaves` reads the magic, the size and the
+  block it declares; a block over 64 KB is no save of ours to list, inferred: the fields are a few hundred bytes).
+  Each character's newest save is picked by that FILETIME, the character by the name's `{id, modded}` (above, 35799 and
+  35924 key the catalogue by both).
   Read in IDA; measured in Skyrim by `guest-picks-character-at-join` (a save's row read "Prisoner, level 1, Editor
   Smoke Test Cell"). A picked save loads through `Load_Impl` (35728, `JoinBridge::LoadSave`) before the host's.
 

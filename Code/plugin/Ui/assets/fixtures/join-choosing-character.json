@@ -4,7 +4,7 @@
     "state": "choosing_character",
     "step": 2,
     "completed": 2,
-    "message": "Choose your character. Press its number, or click it.",
+    "message": "Choose your character: press its number, or Up, Down and Enter, or click it.",
     "characters": [
       {"number": "1", "name": "Lydia, level 12", "source": "In the host's world"},
       {"number": "2", "name": "Mjoll, level 3", "source": "In the host's world"},

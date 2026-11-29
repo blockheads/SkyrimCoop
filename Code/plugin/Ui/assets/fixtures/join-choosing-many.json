@@ -1,0 +1,71 @@
+{
+  "join": {
+    "visible": true,
+    "state": "choosing_character",
+    "step": 2,
+    "completed": 2,
+    "message": "Choose your character: press its number, or Up, Down and Enter, or click it.",
+    "characters": [
+      {
+        "number": "1",
+        "name": "Character 1, level 3",
+        "source": "The character you came with"
+      },
+      {
+        "number": "2",
+        "name": "Character 2, level 4",
+        "source": "In the host's world"
+      },
+      {
+        "number": "3",
+        "name": "Character 3, level 5",
+        "source": "In the host's world"
+      },
+      {
+        "number": "4",
+        "name": "Character 4, level 6",
+        "source": "In the host's world"
+      },
+      {
+        "number": "5",
+        "name": "Character 5, level 7",
+        "source": "In the host's world"
+      },
+      {
+        "number": "6",
+        "name": "Character 6, level 8",
+        "source": "In the host's world"
+      },
+      {
+        "number": "7",
+        "name": "Character 7, level 9",
+        "source": "In the host's world"
+      },
+      {
+        "number": "8",
+        "name": "Character 8, level 10",
+        "source": "In the host's world"
+      },
+      {
+        "number": "9",
+        "name": "Character 9, level 11",
+        "source": "In the host's world"
+      },
+      {
+        "number": "10",
+        "name": "Character 10, level 12",
+        "source": "In the host's world"
+      },
+      {
+        "number": "11",
+        "name": "Character 11, level 13",
+        "source": "In the host's world"
+      },
+      {
+        "number": "12",
+        "name": "Character 12, level 14",
+        "source": "In the host's world"
+      }
+    ]
+  }
+}

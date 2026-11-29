@@ -36,10 +36,13 @@ struct Key
 
 // For UiService, once a frame: whether the join panel shows its buttons (Copy, Back, the character picker's rows).
 // While it does, the left mouse button and Escape go to the UI and not to the game's menus; with aPicker the number
-// keys 1 to 9 too.
+// keys 1 to 9, Up, Down and Enter too.
 void SetButtonsShown(bool aShown, bool aPicker = false) noexcept;
 // The picker's rows (0 for the key 1) pressed since the last call.
 [[nodiscard]] std::vector<uint32_t> TakePicks() noexcept;
+// The picker's highlight moved since the last call: Up -1, Down +1 each press; Enter picks the highlighted row.
+[[nodiscard]] int TakeMoves() noexcept;
+[[nodiscard]] bool TakeEnter() noexcept;
 // The left button's presses (true) and releases (false) since the last call, while the buttons show.
 [[nodiscard]] std::vector<bool> TakeClicks() noexcept;
 // Escape was pressed since the last call, while the buttons show (Back, where no cursor is up).

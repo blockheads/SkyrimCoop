@@ -389,7 +389,7 @@ const char* ProgressMessage(JoinStatus::State aState) noexcept
     case JoinStatus::State::kReceivingWorld: return "Receiving the host's world...";
     case JoinStatus::State::kLoading: return "Loading the world...";
     case JoinStatus::State::kReconnecting: return "Lost connection to the host. Reconnecting...";
-    case JoinStatus::State::kChoosingCharacter: return "Choose your character. Press its number, or click it.";
+    case JoinStatus::State::kChoosingCharacter: return "Choose your character: press its number, or Up, Down and Enter, or click it.";
     default: return "";
     }
 }
@@ -420,7 +420,7 @@ Ui::CharacterRow Row(const CharacterOption& acOption, size_t aIndex) noexcept
     switch (acOption.Type)
     {
     case kKept: row.Source = "In the host's world"; break;
-    case kBring: row.Source = "The character you are playing now"; break;
+    case kBring: row.Source = "The character you came with"; break;
     case kOwnSave: row.Source = acOption.Place.empty() ? "Your save" : "Your save, " + acOption.Place; break;
     case kNew: row.Source = "Make one in the character creator"; break;
     }
@@ -483,8 +483,10 @@ void UiService::UpdateJoin(const Snapshot& acShown) noexcept
         cNext.Characters != m_join.Characters)
     {
         const auto cHandle = m_join.Handle;
+        const int cSelected = m_join.Selected;
         m_join = cNext;
         m_join.Handle = cHandle;
+        m_join.Selected = acShown.JoinPicker ? std::clamp(cSelected, 0, std::max(int(m_join.Characters.size()) - 1, 0)) : 0;
         m_join.Handle.DirtyAllVariables();
     }
 
@@ -493,6 +495,11 @@ void UiService::UpdateJoin(const Snapshot& acShown) noexcept
         return;
     for (const uint32_t cRow : UiInput::TakePicks())
         OnJoinButton(std::format("pick-{}", cRow));
+    // Every row from the keyboard, the ones past 9 too, with no cursor up.
+    if (const int cMoves = UiInput::TakeMoves())
+        m_join.Move(cMoves);
+    if (UiInput::TakeEnter() && acShown.JoinPicker)
+        OnJoinButton(m_join.Highlighted());
     if (acShown.Cursor)
         m_pContext->ProcessMouseMove(acShown.Cursor->x, acShown.Cursor->y, 0);
     for (const bool cDown : UiInput::TakeClicks())

@@ -13,10 +13,11 @@ void AuthenticationRequest::SerializeRaw(Wire::Buffer::Writer& aWriter) const no
     Serialization::WriteString(aWriter, PlayerKey);
     Serialization::WriteBool(aWriter, WantsWorld);
     Serialization::WriteBool(aWriter, HasCharacter);
-    Serialization::WriteBool(aWriter, Choosing);
     Serialization::WriteVarInt(aWriter, HeldSaves.size());
     for (const auto& save : HeldSaves)
         Serialization::WriteString(aWriter, save);
+    // Last, so another build's reader still reaches the version check and refuses with it.
+    Serialization::WriteBool(aWriter, Choosing);
 }
 
 void AuthenticationRequest::DeserializeRaw(Wire::Buffer::Reader& aReader) noexcept
@@ -34,7 +35,6 @@ void AuthenticationRequest::DeserializeRaw(Wire::Buffer::Reader& aReader) noexce
     PlayerKey = Serialization::ReadString(aReader);
     WantsWorld = Serialization::ReadBool(aReader);
     HasCharacter = Serialization::ReadBool(aReader);
-    Choosing = Serialization::ReadBool(aReader);
     HeldSaves.clear();
     const uint64_t cCount = Serialization::ReadCount(aReader, kMaxHeldSaves);
     for (uint64_t i = 0; i < cCount; ++i)
@@ -47,4 +47,6 @@ void AuthenticationRequest::DeserializeRaw(Wire::Buffer::Reader& aReader) noexce
         }
         HeldSaves.push_back(std::move(save));
     }
+    // Absent from another build's request (the padding of its last byte reads false).
+    Choosing = aReader.BitsLeft() > 0 && Serialization::ReadBool(aReader);
 }

@@ -2,6 +2,7 @@
 
 // Joining from the main menu and the characters the host's save keeps (docs/design/join-flow.md, "As built").
 #include "Message.h"
+#include <Structs/CharacterSummary.h>
 #include <Structs/PlayerRecord.h>
 
 // A guest's character, for the host's save: on joining and on its changes.
@@ -44,6 +45,16 @@ struct NotifySaveChunk final : MessageOf<NotifySaveChunk, kNotifySaveChunk>
     uint32_t Offset{}; // this piece's offset in the encoded save
     bool Ahead{};      // sent while playing, for a later load; false: this game loads it now
     std::string Data;  // at most kMaxData bytes
+};
+
+// The host to a join that asked (AuthenticationRequest::Choosing): the characters its save keeps for that player, then
+// the connection closes (JoinService's picker). Its own message: the authentication's bytes stay readable across builds.
+struct NotifyCharacterChoices final : MessageOf<NotifyCharacterChoices, kNotifyCharacterChoices>
+{
+    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Wire::List(Characters, CharacterSummary::kMaxCharacters)); }
+    bool operator==(const NotifyCharacterChoices&) const noexcept = default;
+
+    std::vector<CharacterSummary> Characters;
 };
 
 // The host's game cannot save yet (a menu that allows no save, such as a conversation, is open): the join waits for it.

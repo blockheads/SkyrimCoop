@@ -21,6 +21,7 @@ struct GameLoadedEvent;
 struct GameLoadFailedEvent;
 struct NotifyPartyReload;
 struct NotifySaveChunk;
+struct NotifyCharacterChoices;
 struct NotifySaveWaiting;
 struct UpdateEvent;
 struct World;
@@ -41,6 +42,7 @@ struct JoinService
     static constexpr const char* kWaitingForSave = "The host's game can't save right now (a conversation or a menu is open). "
                                                    "Joining as soon as it can.";
     static constexpr double kLoadSeconds = 180.0;
+    static constexpr const char* kSaveDidNotLoad = "That save didn't load. Choose your character.";
     // A guest's session that drops: the same host again, this many times, each try this long at most.
     static constexpr int kReconnectTries = 3;
     static constexpr double kReconnectSeconds = 10.0;
@@ -64,10 +66,8 @@ struct JoinService
     // The saves this game's store holds, for the host to encode the next one against (the join request).
     [[nodiscard]] std::vector<std::string> HeldSaves() const noexcept;
 
-    // Joins the session at acEndpoint, from a game this player plays (its character comes along) or from the main
-    // menu; false when this game is busy or in a session (one it hosts alone it leaves first). aChoose: the player
-    // picks its character after the host's gate (Choose); else the host's save's character for this player, the
-    // game's own, or a new one.
+    // Joins the session at acEndpoint from a game or the main menu; false when busy or in a session. aChoose: the player
+    // picks its character after the host's gate (Choose), else the host's save's, the game's own, or a new one.
     bool Join(const std::string& acEndpoint, bool aChoose = false) noexcept;
     // Choosing: plays the picker's row aIndex (GetStatus().Options); false when not choosing or no such row.
     bool Choose(size_t aIndex) noexcept;
@@ -116,6 +116,7 @@ private:
     void OnAuthentication(const AuthenticationResponse& acResponse) noexcept;
     void OnSaveChunk(const NotifySaveChunk& acChunk) noexcept;
     void OnSaveWaiting(const NotifySaveWaiting& acNotice) noexcept;
+    void OnCharacterChoices(const NotifyCharacterChoices& acChoices) noexcept;
     void OnConnected(const ConnectedEvent&) noexcept;
     void OnDisconnected(const DisconnectedEvent&) noexcept;
     void OnGameLoaded(const GameLoadedEvent&) noexcept;
@@ -135,6 +136,8 @@ private:
     void OfferCharacters(const std::vector<CharacterSummary>& acKept) noexcept;
     // Connects to the host again with the character picked (or made, or loaded from its save).
     void ConnectAgain() noexcept;
+    // The picked save did not load: back to the picker.
+    void PickAgain() noexcept;
     // This game's player is the character the join brings (its quest items stay with its own world).
     [[nodiscard]] PlayerRecord ReadBrought() const noexcept;
     void FinishCreation() noexcept;
@@ -159,6 +162,8 @@ private:
     bool m_chosen{};  // and has
     std::vector<CharacterSummary> m_kept; // the host's save's characters for this player, as it answered
     std::string m_ownSave;                // the picked save of this game's own, loading
+    std::vector<CharacterOption> m_offered; // the picker's rows, for a pick again
+    std::string m_account;                  // the player's account key, before a pick
     bool m_creatingCharacter{};
     bool m_atMainMenu{};
     SaveList::Limit m_saveListLimit{SaveList::Limit::kAll};

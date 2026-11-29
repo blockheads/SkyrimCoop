@@ -318,8 +318,8 @@ void TransportService::HandleAuthenticationResponse(const AuthenticationResponse
         return; // quit the function here.
     }
 
-    // Joining with the host's world: the gate passed, the host's save follows or the player picks a character (JoinService).
-    if (acMessage.Type == AR::kWorldFollows || acMessage.Type == AR::kChooseCharacter)
+    // Joining from the main menu: the gate passed, the host's save follows (JoinService).
+    if (acMessage.Type == AR::kWorldFollows)
     {
         m_dispatcher.trigger(acMessage);
         return;

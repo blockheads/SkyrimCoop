@@ -53,7 +53,7 @@ button {
     cursor: pointer;
     tab-index: auto;
 }
-button:hover, button:focus {
+button:hover, button:focus, button.selected {
     color: #000000;
     background-color: #f0f0f0;
     border-color: #f0f0f0;
@@ -63,6 +63,6 @@ button.character { display: block; width: 100%; margin-right: 0; margin-bottom: 
 .character .number { margin-right: 8dp; }
 .character .name { font-weight: 700; }
 .character .source { color: #b0b0b0; margin-left: 38dp; }
-.character:hover .source, .character:focus .source { color: #404040; }
+.character:hover .source, .character:focus .source, .character.selected .source { color: #404040; }
 scrollbarvertical { width: 6dp; }
 scrollbarvertical sliderbar { background-color: #b0b0b0; }

@@ -123,6 +123,8 @@ bool Parse(const Json& acData, Ui::PartyModel& aParty, Ui::ChatModel& aChat, Ui:
                 aJoin.Characters.push_back(std::move(character));
             }
         }
+        if (!Number(join, "selected", aJoin.Selected, 0, 64))
+            return false;
         if (aJoin.State == "choosing_character" && aJoin.Characters.empty())
             return false;
         if ((aJoin.State == "refused" || aJoin.State == "ended") && (aJoin.Reason.empty() || aJoin.Message.empty()))

@@ -165,10 +165,10 @@ TEST_CASE("A game asking for its characters gets the host's save's for its playe
     session.Receive(4, join);
     session.Frame(16);
 
-    const auto cResponses = session.SentTo<AuthenticationResponse>(4);
-    REQUIRE(cResponses.size() == 1);
-    CHECK(cResponses[0]->Type == AuthenticationResponse::ResponseType::kChooseCharacter);
-    CHECK(cResponses[0]->Characters == std::vector<CharacterSummary>{{"steam:7", "Lydia", 12}, {"steam:7/2", "Mjoll", 3}});
+    const auto cChoices = session.SentTo<NotifyCharacterChoices>(4);
+    REQUIRE(cChoices.size() == 1);
+    CHECK(cChoices[0]->Characters == std::vector<CharacterSummary>{{"steam:7", "Lydia", 12}, {"steam:7/2", "Mjoll", 3}});
+    CHECK(session.SentTo<AuthenticationResponse>(4).empty());
     CHECK(session.SentTo<NotifySaveChunk>(4).empty());
 
     SECTION("its join with the character picked gets the save")

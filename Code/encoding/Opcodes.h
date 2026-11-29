@@ -168,7 +168,8 @@
     X(NotifyLeash)                 \
     X(NotifyBodyStates) \
     X(NotifyTrapHit) \
-    X(NotifySaveWaiting)
+    X(NotifySaveWaiting) \
+    X(NotifyCharacterChoices)
 
 #define COOP_OPCODE(aName) k##aName,
 
