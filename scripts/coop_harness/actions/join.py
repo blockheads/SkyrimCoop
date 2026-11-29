@@ -369,7 +369,7 @@ class JoinActions:
 
 
     def race_menu_state(ctx):
-        """What the client's race menu shows: the menus, the open category, the highlights, the panel's pending race
+        """What the guest's race menu shows: the menus, the open category, the highlights, the panel's pending race
         change (RaceSexPanels.UpdateInterval, -1 none), its loading icon, its movie's pointer and the cursor."""
         var = lambda path: ctx.menu_var("client", RACE_MENU, path)
         return (f"menus {sorted(ctx.menus('client'))}, category {ctx.race_panel('_CategoriesList.selectedIndex')}"
@@ -380,23 +380,25 @@ class JoinActions:
 
 
     def race_pointer(ctx):
-        """Where the race menu's movie has the mouse (window pixels): it sees no cursor moves of its own."""
+        """Where the race menu's movie has the mouse (window pixels)."""
         return tuple(ctx.menu_var("client", RACE_MENU, f"_root._{axis}mouse") for axis in "xy")
 
 
     def clicks_race_tab(ctx, back=False):
-        """The client's player clicks the race menu's next-category arrow (back: the previous one's). The menu's handler
-        takes every mouse move (RaceSexMenu ProcessMouseMove 52387), so its movie's pointer can be where the last click
-        was: then the press only brings the pointer, the arrow is not pressed, and it takes a second click
-        (docs/re/systems/race-menu.md)."""
+        """The guest's player clicks the race menu's next-category arrow (back: the previous one's). The menu's movie
+        can miss the cursor's move (RaceSexMenu 52387): a press away from its pointer only brings it, so then the player
+        clicks again (docs/re/systems/race-menu.md)."""
         target, arrow = (BACK_TAB, "LeftClickInstance") if back else (BODY_TAB, "RightClickInstance")
         ctx.move_cursor("client", target)
         on_arrow = lambda: all(v is not None and abs(v - t) <= 2 for v, t in zip(ctx.race_pointer(), target))
+        state = lambda: ctx.menu_var("client", RACE_MENU, f"{RACE_BASE}.{arrow}.state")
         for _ in range(2):
             ctx.player_command("client", {"cmd": "mouse", "button": 0, "down": True})
-            ctx.wait_for("[client] the race menu's pointer is on the arrow", on_arrow, 5, explain=ctx.race_menu_state)
-            pressed = ctx.menu_var("client", RACE_MENU, f"{RACE_BASE}.{arrow}.state") == "down"
-            ctx.player_command("client", {"cmd": "mouse", "button": 0, "down": False})
+            try:
+                ctx.wait_for("[client] the race menu's pointer is on the arrow", on_arrow, 5, explain=ctx.race_menu_state)
+                pressed = ctx.wait_for(f"[client] the race menu's {arrow} state reads", state, 5, explain=ctx.race_menu_state) == "down"
+            finally:
+                ctx.player_command("client", {"cmd": "mouse", "button": 0, "down": False})
             if pressed:
                 return
         raise ctx.failure(f"[client] the race menu's {arrow} took no press with the pointer on it ({ctx.race_menu_state()})")

@@ -22,11 +22,11 @@ menu's constructor (52344), never after a race change (read).
 ## The mouse
 
 - Every input event goes to each handler registered with `MenuControls`, in registration order
-  (`MenuControls::ProcessEvent`, vtable 215773 slot 1, read; a handler is skipped only while `UI.modal` +0x17C is set
-  and its `+0xD` is clear). The last handler's result says whether the event was taken; an event none took goes on to
+  (`MenuControls::ProcessEvent` 52200, read), that is enabled (`+0xC`; skipped while `UI.modal` +0x17C is set and its
+  `+0xD` is clear) and whose `CanProcess` takes it. The last handler's result says whether the event was taken; an event none took goes on to
   "Top Menu" as a GFx event (a mouse move at `MenuCursor`'s place).
-- The Cursor Menu registers a handler while shown (51496); its `ProcessMouseMove` (51498, read) moves `MenuCursor`,
-  sends the move to the Cursor Menu's own movie ("Cursor Menu", `InterfaceStrings`+0xB8) and returns 1.
+- The Cursor Menu registers a handler while shown (51496); its `ProcessMouseMove` (51498, read) moves `MenuCursor`
+  (its update 82539), sends the move to the Cursor Menu's own movie ("Cursor Menu", `InterfaceStrings`+0xB8) and returns 1.
 - The race menu registers its handler when it opens (constructor 52344). Its `CanProcess` (52384) takes every mouse
   move unless the gamepad is in use, and its `ProcessMouseMove` (52387) turns the player's head while dragging and
   always returns 1 (read). Its `ProcessButton` (52386) only tracks that drag and returns 0.
@@ -40,7 +40,8 @@ is not read (not `IMenu::AdvanceMovie` 82307, read).
 Measured on the duo, it can stay where the last click was while the cursor moves on: in one of four rounds of
 the same steps (back to Race with the previous arrow, a race change, then the next arrow), the pointer stayed on the
 back arrow (257, 36) while the cursor sat 0.16 s on the next arrow (782, 36); what decides it is not known. A press
-away from the pointer only brings it: the CLIK arrow under the cursor gets no `onPress` (its `state` stays "up" or "out", measured), and the release
+away from the pointer only brings it (measured in that reproduction; inferred for the original Body timeouts, which
+did not recur in nine rounds before the fix): the CLIK arrow under the cursor gets no `onPress` (its `state` stays "up" or "out", measured), and the release
 only rolls it "over" (`Button.as`: `handleMousePress` sets "down" and takes focus, `handleMouseRelease` fires the
 click). The press goes to whatever was under the old pointer, which then holds the focus: the race list's next key
 press was lost that way (measured). A second click lands. A press held 30 frames was lost the same way, so holding

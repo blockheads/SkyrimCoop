@@ -406,27 +406,30 @@ def scenario_first_time_join_breton(ctx):
     scenario_guest_makes_character_then_joins(ctx, race=0x13741)
 
 def scenario_race_menu_tab_after_race_change(ctx):
-    """The client's player opens the race menu (showracemenu) and, twice, moves the race list (Up, then Down after
-    going back to Race with the previous-category arrow) and clicks the next-category arrow: the menu opens Body each
-    time. Its movie sees no cursor moves of its own (RaceSexMenu 52387): after the second race change its pointer
-    stayed on the back arrow, and a plain click only brought it (docs/re/systems/race-menu.md)."""
+    """The guest's player opens the race menu and twice changes race (Up, then Down after the previous-category
+    arrow) and clicks the next-category arrow once: Body opens each time (RaceSexMenu 52387, race-menu.md)."""
     _game = ctx.game('client')
     load_order = ctx.load_order_file(_game=_game).read_bytes()
-    identity = lambda: ctx.player_snapshot("client").get("identity") or {}
+    race = lambda: (ctx.player_snapshot("client").get("identity") or {}).get("race")
+    category = lambda: ctx.race_panel("_CategoriesList.selectedIndex")
     try:
         ctx.console_on("client", "showracemenu")
         ctx.wait_for("[client] the race menu opens", lambda: ctx.race_panel("_SubList1.selectedIndex") is not None, 30, _game=_game)
         for key in (UP_KEY, DOWN_KEY):
-            if ctx.race_panel("_CategoriesList.selectedIndex") != 0:
+            if category() != 0:
                 ctx.clicks_race_tab(back=True)
-                ctx.wait_for("[client] the race menu is back on Race", lambda: ctx.race_panel("_CategoriesList.selectedIndex") == 0,
-                             10, explain=ctx.race_menu_state, _game=_game)
-            index, worn = ctx.race_panel("_SubList1.selectedIndex"), identity().get("race")
+                ctx.wait_for("[client] the race menu is back on Race", lambda: category() == 0, 10, explain=ctx.race_menu_state, _game=_game)
+            index, worn = ctx.race_panel("_SubList1.selectedIndex"), race()
+            if index is None or worn is None:
+                raise ctx.failure(f"[client] no race highlight or race to start from: {index}, {worn}")
             ctx.tap_key("client", key)
-            ctx.wait_for("[client] the race list takes the press", lambda: ctx.race_panel("_SubList1.selectedIndex") != index, 5,
-                         explain=ctx.race_menu_state, _game=_game)
-            ctx.wait_for("[client] the engine puts on the highlighted race", lambda: identity().get("race") != worn, 15, _game=_game)
-            ctx.race_category(BODY_CATEGORY)
+            ctx.wait_for("[client] the race list takes the press", lambda: ctx.race_panel("_SubList1.selectedIndex") not in (None, index),
+                         5, explain=ctx.race_menu_state, _game=_game)
+            ctx.wait_for("[client] the engine puts on the highlighted race", lambda: race() not in (None, worn), 15, _game=_game)
+            ctx.clicks_race_tab()
+            ctx.wait_for("[client] the race menu opens Body", lambda: category() == BODY_CATEGORY, 10, explain=ctx.race_menu_state, _game=_game)
+            if (now := category()) != BODY_CATEGORY:
+                raise ctx.failure(f"[client] one click went past Body to category {now}")
     finally:  # the duo's character again, in QASmoke, joined
         ctx.restart_client(load_order, dropped=bool(ctx.game_state("client").get("online")))
         ctx.rejoin_client()

@@ -58,3 +58,4 @@ time	op	id	rva	item
 2026-11-29T05:27:44Z	comment	51498	0x92a1d0	{"addr": "0x14092a1d0", "comment": "CursorMenu's MenuEventHandler::ProcessMouseMove (51498): MenuCursor update (moves the cursor, sends the GFx mouse move to \"Cursor Menu\" only) and returns 1."}
 2026-11-29T05:27:44Z	comment	82539	0x117a340	{"addr": "0x14117A340", "comment": "MenuCursor update: the cursor moves by the event's deltas (or takes the Windows cursor when byte_1420CE5B8), then a GFx mouse move at the new place goes to \"Cursor Menu\" (InterfaceStrings+0xB8), not to the menu under it."}
 2026-11-29T05:27:48Z	name	82539	0x117a340	{"addr": "0x14117A340", "name": "MenuCursor__Update"}
+2026-11-29T05:41:19Z	comment	52387	0x96b4e0	{"addr": "0x14096b4e0", "comment": "RaceSexMenu's MenuEventHandler::ProcessMouseMove (52387): turns the player's head while the camera drag flag (+0x175) is set; always returns 1, so MenuControls::ProcessEvent counts every mouse move this handler gets as taken."}
