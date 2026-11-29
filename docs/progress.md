@@ -416,6 +416,10 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 
 ### Tests and harness
 
+- **2026-11-29: the stand-in host in the duo's namespace.** `join-refused-shows-why` and `join-panel-shows-refusal`
+  timed out with the guest "joining": both duo games run in netns `coop2` and join over its loopback, while the harness
+  started `coop_peer` outside it, so the guest's connect never reached it. `run_peer` now starts it in the host game's
+  namespace (`setpriv`, so a SIGTERM reaches it); both pass. The guest's refusal handling was never broken.
 - **2026-11-29: a pick after the speaker's line.** `follower-guest-recruits` stopped at "vanilla recruitment fills the
   shared follower alias" because the guest's E landed in the 750 ms the menu locks after the copy's line ends; the
   harness's `menu_takes_pick` now waits for the speaker to voice no line (readout `speaker_talking`). The 2026-11-07

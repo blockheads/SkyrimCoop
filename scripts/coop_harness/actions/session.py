@@ -1,9 +1,10 @@
 """Actions for the co-op harness."""
 import argparse
 import contextlib
+import getpass
 import socket
 import uuid
-from ..common import MOD_PLUGINS, PEER, PEER_BUILD, WINDOWS
+from ..common import CLIENT_NETNS, MOD_PLUGINS, PEER, PEER_BUILD, WINDOWS
 from ..game import LOCAL_APP_DATA, known_folder
 from ..utilities import atomic_write
 
@@ -78,7 +79,15 @@ class SessionActions:
     def run_peer(ctx, *args):
         if not PEER.exists():
             raise ctx.failure(f"{PEER} missing: {PEER_BUILD}")
-        return [str(PEER), *map(str, args)]
+        command = [str(PEER), *map(str, args)]
+        # Where the host's game runs: the duo's user puts both games in CLIENT_NETNS, whose loopback is its own.
+        if not WINDOWS and ctx.instance_user(_game=ctx.host):
+            ctx.ensure_client_netns()
+            # setpriv execs as this user (sudo -u would fork and keep a SIGTERM from reaching the peer)
+            user = getpass.getuser()
+            return ["sudo", "-n", "ip", "netns", "exec", CLIENT_NETNS, "setpriv", "--reuid", user, "--regid", user, "--init-groups",
+                    "--", *command]
+        return command
 
 
     def client_joins(ctx, port):
