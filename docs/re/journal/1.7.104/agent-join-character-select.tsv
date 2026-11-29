@@ -20,3 +20,13 @@ time	op	id	rva	item
 2026-11-29T05:34:20Z	comment	35995	0x6378a0	{"addr": "0x1406378a0", "comment": "AddressLib ID 35995. u32 size at +0x20 from the file, then that many bytes into the buffer (+0x08): the save header block after the magic."}
 2026-11-29T05:34:20Z	comment	36001	0x637b30	{"addr": "0x140637b30", "comment": "AddressLib ID 36001. A save string: u16 length, that many bytes (no terminator in the file), NUL-terminated copy."}
 2026-11-29T05:34:20Z	comment	36049	0x639b90	{"addr": "0x140639b90", "comment": "AddressLib ID 36049. Writes a save string: u16 strlen, then the bytes."}
+2026-11-29T14:36:13Z	read	33632	0x57b470	{"name": "IMenu::sub_33632"}
+2026-11-29T14:37:33Z	read	82084	0x116ac80	{"name": "sub_14116AC80"}
+2026-11-29T14:37:33Z	read	82085	0x116b080	{"name": "sub_14116B080"}
+2026-11-29T14:42:22Z	name	33632	0x57b470	{"addr": "0x14057b470", "name": "IMenu::PostDisplay"}
+2026-11-29T14:42:22Z	name	82084	0x116ac80	{"addr": "0x14116ac80", "name": "UI::RenderMenus"}
+2026-11-29T14:42:22Z	name	82085	0x116b080	{"addr": "0x14116b080", "name": "UI::PreDisplayMenus"}
+2026-11-29T14:42:25Z	comment	33632	0x57b470	{"addr": "0x14057b470", "comment": "IMenu vtable slot 6: uiMovie->Display() (GFxMovieView +0x130). CursorMenu keeps this base; SkyrimCoop hooks CursorMenu's slot (vtable 215246) to draw its RmlUi UI just before the cursor."}
+2026-11-29T14:42:25Z	comment	82084	0x116ac80	{"addr": "0x14116ac80", "comment": "UI's menu draw: binds the UI render targets, walks menuStack (UI+0x110, count +0x120) back from the top to the topmost menu with flag 0x200, then calls PostDisplay (+0x30) on each up to the top, in stack (depth) order. Cursor Menu (depth 20) draws last. Skipped while UI+0x1C0 is 0."}
+2026-11-29T14:42:25Z	comment		0x116af56	{"addr": "0x14116af56", "comment": "menu->PostDisplay(): each menu's movie, bottom to top"}
+2026-11-29T14:42:25Z	comment	82085	0x116b080	{"addr": "0x14116b080", "comment": "PreDisplay (+0x38) for every stacked menu with flag 0x1000 (kRendersOffscreenTargets)."}

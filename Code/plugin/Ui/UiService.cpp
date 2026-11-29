@@ -21,6 +21,7 @@
 #include <Messages/Relayed.h>
 #include <Messages/SendChatMessageRequest.h>
 #include <join/JoinService.h>
+#include <join/SteamService.h>
 #include <core/SessionService.h>
 #include <core/TransportService.h>
 #include <core/UpdateEvent.h>
@@ -389,7 +390,6 @@ const char* ProgressMessage(JoinStatus::State aState) noexcept
     case JoinStatus::State::kReceivingWorld: return "Receiving the host's world...";
     case JoinStatus::State::kLoading: return "Loading the world...";
     case JoinStatus::State::kReconnecting: return "Lost connection to the host. Reconnecting...";
-    case JoinStatus::State::kChoosingCharacter: return "Choose your character: press its number, or Up, Down and Enter, or click it.";
     default: return "";
     }
 }
@@ -411,7 +411,7 @@ bool PanelShows(JoinStatus::State aState) noexcept
 }
 
 // A picker row's words: the character, and where it comes from.
-Ui::CharacterRow Row(const CharacterOption& acOption, size_t aIndex) noexcept
+Ui::CharacterRow Row(const CharacterOption& acOption, size_t aIndex, const std::string& acHost) noexcept
 {
     using enum CharacterOption::Kind;
     Ui::CharacterRow row;
@@ -419,7 +419,7 @@ Ui::CharacterRow Row(const CharacterOption& acOption, size_t aIndex) noexcept
     row.Name = acOption.Type == kNew ? "New character" : std::format("{}, level {}", acOption.Name, acOption.Level);
     switch (acOption.Type)
     {
-    case kKept: row.Source = "In the host's world"; break;
+    case kKept: row.Source = acHost.empty() ? "Last seen in the host's world" : std::format("Last seen in {}'s world", acHost); break;
     case kBring: row.Source = "The character you came with"; break;
     case kOwnSave: row.Source = acOption.Place.empty() ? "Your save" : "Your save, " + acOption.Place; break;
     case kNew: row.Source = "Make one in the character creator"; break;
@@ -462,8 +462,11 @@ void UiService::FillJoin() noexcept
     join.Details.assign(cStatus.Details.begin(), cStatus.Details.end());
     join.Progress = cStatus.Current == JoinStatus::State::kReceivingWorld ? cStatus.Progress : -1.f;
     join.Characters.clear();
+    // The host's Steam name, from its welcome (SteamService); a join without Steam has none.
+    const auto* pSteam = m_world.ctx().find<SteamService>();
+    const std::string cHost = pSteam ? pSteam->GetStatus().HostName : std::string{};
     for (size_t i = 0; i < cStatus.Options.size(); ++i)
-        join.Characters.push_back(Row(cStatus.Options[i], i));
+        join.Characters.push_back(Row(cStatus.Options[i], i, cHost));
     // Copy and Back, the picker's rows: the menus' cursor and the left button while they show; Escape is Back where no
     // cursor is up, a row's number picks it.
     m_state.JoinPicker = join.Visible && cStatus.Current == JoinStatus::State::kChoosingCharacter;
@@ -497,7 +500,12 @@ void UiService::UpdateJoin(const Snapshot& acShown) noexcept
         OnJoinButton(std::format("pick-{}", cRow));
     // Every row from the keyboard, the ones past 9 too, with no cursor up.
     if (const int cMoves = UiInput::TakeMoves())
+    {
         m_join.Move(cMoves);
+        // A long list scrolls to keep the highlighted row in view.
+        if (Rml::Element* pRow = m_pJoin ? m_pJoin->GetElementById(m_join.Highlighted()) : nullptr)
+            pRow->ScrollIntoView(Rml::ScrollIntoViewOptions{Rml::ScrollAlignment::Nearest});
+    }
     if (UiInput::TakeEnter() && acShown.JoinPicker)
         OnJoinButton(m_join.Highlighted());
     if (acShown.Cursor)

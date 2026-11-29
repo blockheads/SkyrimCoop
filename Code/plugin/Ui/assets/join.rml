@@ -11,7 +11,8 @@
                 <div class="error-title" data-if="state == 'refused'">Couldn't connect</div>
                 <div class="error-title" data-if="state == 'ended'">Disconnected</div>
                 <div id="invite-message" data-if="state == 'idle'">Waiting for a Steam invite.</div>
-                <div id="join-message" data-if="state != 'idle'">{{ message }}</div>
+                <div class="error-title" data-if="state == 'choosing_character'">Choose Your Character</div>
+                <div id="join-message" data-if="state != 'idle' &amp;&amp; message != ''">{{ message }}</div>
                 <div id="characters" data-if="state == 'choosing_character'">
                     <button class="character" data-for="row : characters" data-attr-id="'pick-' + it_index" data-class-selected="it_index == selected"><span class="number">[ {{ row.number }} ]</span> <span class="name">{{ row.name }}</span><div class="source">{{ row.source }}</div></button>
                 </div>

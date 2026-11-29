@@ -25,9 +25,12 @@ struct RenderSystemD3D11
     // reloaded DLL found it already made (its windows were arranged by the first load).
     void OnDeviceCreation(IDXGISwapChain* apSwapChain, bool aArrangeWindows = true);
     void OnRender();
+    // The Cursor Menu is about to draw: our UI goes under it, and not again this frame.
+    void OnCursorDisplay();
 
 private:
     IDXGISwapChain* m_pSwapChain;
+    bool m_uiUnderCursor = false;
     ImguiService& m_imguiService;
     UiService& m_uiService;
 };

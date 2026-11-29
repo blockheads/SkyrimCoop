@@ -183,7 +183,10 @@ The game loads the party, chat and join documents.
 - **Input:** while the refusal's buttons or the character picker show, `UiInput` takes the left mouse
   button and Escape from the game (the main menu gets neither), and for the picker the keys 1 to 9; the
   menus' cursor (`MenuCursor`) moves RmlUi's pointer. Escape is Back, for a refusal or the picker over
-  gameplay, where no cursor is up.
+  gameplay, where no cursor is up. Up and Down scroll a long list to keep the highlighted row in view.
+- **Draw order:** while Skyrim's Cursor Menu is up, the documents draw just before the cursor's movie, so the
+  cursor stays on top. Otherwise they draw at the end of the frame
+  ([ui-rendering.md](../../../docs/re/systems/ui-rendering.md)).
 - **Chat lines about the session** (`SessionNoticeEvent`, worded by `SessionService`): "Lydia joined the
   party." for a player arriving (`NotifyPlayerJoined::Arrived`; not for the players a newcomer is told
   about), "Lydia left the party.", and "Lydia has perished." in red (`ChatLine::Perished`) on every game
@@ -198,8 +201,8 @@ entries, custom save picker, standalone character export, or character editor of
 stays with the session/Steam work.
 
 Steam joining owns entry into the co-op flow. Once the host's gate passes, the join panel's character
-picker (`choosing_character`, 2026-11-29) lists the player's characters: each one the host's world keeps
-for this player, the character of the game the invite reached, at the main menu each own character's
+picker (`choosing_character`, 2026-11-29, titled "Choose Your Character") lists the player's characters:
+each one the host's world keeps for this player ("Last seen in <host>'s world", the host's Steam name), the character of the game the invite reached, at the main menu each own character's
 newest save, and a new character (the bundled creation room and Skyrim's native menu, then the join goes
 on). A row's number key or a click picks it; Back (or Escape) ends the join and leaves the lobby. A single
 choice is taken at once (a first join from a game brings its character, an unknown friend with no saves

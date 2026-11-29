@@ -42,7 +42,7 @@ struct JoinService
     static constexpr const char* kWaitingForSave = "The host's game can't save right now (a conversation or a menu is open). "
                                                    "Joining as soon as it can.";
     static constexpr double kLoadSeconds = 180.0;
-    static constexpr const char* kSaveDidNotLoad = "That save didn't load. Choose your character.";
+    static constexpr const char* kSaveDidNotLoad = "That save didn't load.";
     // A guest's session that drops: the same host again, this many times, each try this long at most.
     static constexpr int kReconnectTries = 3;
     static constexpr double kReconnectSeconds = 10.0;

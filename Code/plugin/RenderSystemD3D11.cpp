@@ -45,7 +45,15 @@ void RenderSystemD3D11::OnDeviceCreation(IDXGISwapChain* apSwapChain, bool aArra
 void RenderSystemD3D11::OnRender()
 {
     // Under ImGui: the debug views stay on top. Also on the loading screen's thread (0x1406E4C20): no World here.
-    m_uiService.Render();
+    if (!m_uiUnderCursor)
+        m_uiService.Render();
+    m_uiUnderCursor = false;
     m_imguiService.Render();
+}
+
+void RenderSystemD3D11::OnCursorDisplay()
+{
+    m_uiService.Render();
+    m_uiUnderCursor = true;
 }
 
