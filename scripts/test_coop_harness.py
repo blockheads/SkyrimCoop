@@ -321,6 +321,34 @@ class Harness(unittest.TestCase):
             self.assertIn("client FF001234 IdleStopInstant x1", line)
             self.assertFalse(self.session.replay_refusals_line(log_time("2026-10-30 15:00:01.000")))
 
+    @unittest.skipIf(WINDOWS, "network namespaces")
+    def test_the_stand_in_host_runs_where_the_hosts_game_runs(self):
+        # PR 186: the duo's user puts both games in CLIENT_NETNS; a stand-in outside it was never reached.
+        session = self.session
+        with patch.object(type(session), "ensure_client_netns"), patch.object(type(session), "instance_user", return_value="coop2"):
+            prefix = session.peer_namespace()
+        self.assertEqual(prefix[:6], ["sudo", "-n", "ip", "netns", "exec", "coop2"])
+        self.assertIn(f"--reuid={os.getuid()}", prefix)
+        with patch.object(type(session), "instance_user", return_value=None):
+            self.assertEqual(session.peer_namespace(), [])
+
+    def test_a_stand_in_host_that_fails_to_start_is_reaped(self):
+        from coop_harness.objects import StandInHost
+        session = self.session
+        started, real_popen = [], subprocess.Popen
+
+        def popen(*args, **kwargs):  # a peer interrupted (Ctrl+C) before it says it listens
+            process = real_popen([sys.executable, "-c", "import time; time.sleep(60)"], stdout=subprocess.PIPE, text=True)
+            process.stdout = Mock(readline=Mock(side_effect=KeyboardInterrupt))
+            started.append(process)
+            return process
+        with patch.object(type(session), "free_port", return_value=1), patch.object(type(session), "run_peer", return_value=[]), \
+                patch("coop_harness.objects.subprocess.Popen", side_effect=popen):
+            with self.assertRaises(KeyboardInterrupt):
+                with StandInHost(session, "full"):
+                    pass
+        self.assertIsNotNone(started[0].returncode)
+
     def test_a_pass_with_a_note_is_a_pass(self):
         # PR 109 review: a scene that could not get home passes, the duo booted again after it.
         from coop_harness.runner import passed

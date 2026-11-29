@@ -291,16 +291,20 @@ class StandInHost:
         ctx = self.session
         _game = ctx.host
         port = ctx.free_port()
-        self.process = subprocess.Popen(ctx.run_peer(*self.args, "--port", port), stdout=subprocess.PIPE, text=True)
-        if self.process.stdout.readline().strip() != f"listening {port}":
-            self.process.kill()
-            raise ctx.failure(f"the stand-in host did not listen on {port}")
+        self.process = subprocess.Popen(ctx.run_peer(*self.args, "--port", port), stdout=subprocess.PIPE, text=True,
+                                        start_new_session=True)  # sudo relays no signal from the command's group
+        try:
+            if self.process.stdout.readline().strip() != f"listening {port}":
+                raise ctx.failure(f"the stand-in host did not listen on {port}")
+        except BaseException:  # its own session: Ctrl+C never reaches it
+            self.__exit__()
+            raise
         return port
 
     def __exit__(self, *exc):
         ctx = self.session
         _game = ctx.host
-        self.process.kill()
+        self.process.terminate()  # sudo relays it to the peer; a SIGKILL would leave the peer running
         self.process.wait()
 
 
