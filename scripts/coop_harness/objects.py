@@ -293,9 +293,12 @@ class StandInHost:
         port = ctx.free_port()
         self.process = subprocess.Popen(ctx.run_peer(*self.args, "--port", port), stdout=subprocess.PIPE, text=True,
                                         start_new_session=True)  # sudo relays no signal from the command's group
-        if self.process.stdout.readline().strip() != f"listening {port}":
-            self.process.terminate()
-            raise ctx.failure(f"the stand-in host did not listen on {port}")
+        try:
+            if self.process.stdout.readline().strip() != f"listening {port}":
+                raise ctx.failure(f"the stand-in host did not listen on {port}")
+        except BaseException:  # its own session: Ctrl+C never reaches it
+            self.__exit__()
+            raise
         return port
 
     def __exit__(self, *exc):
