@@ -55,6 +55,16 @@ class Harness(unittest.TestCase):
             self.assertEqual((source / "Debug.log").read_text(), "the player's log")
             self.assertEqual(list((source / "Logs").iterdir()), [])
 
+    def test_a_menu_takes_a_pick_only_once_its_speaker_is_quiet_and_the_swf_allows(self):
+        # The guest's menu at the copy's greeting end (2026-11-29, dialogue.md "A press after a line's end").
+        session = self.session
+        states = [({'speaker_talking': True, 'swf': {'state': 1, 'allow_progress': 1}}, False),
+                  ({'speaker_talking': False, 'swf': {'state': 1, 'allow_progress': 0}}, False),
+                  ({'speaker_talking': False, 'swf': {'state': 1, 'allow_progress': 1}}, True)]
+        for state, ready in states:
+            session.dialogue = lambda instance, state=state: state
+            self.assertEqual(session.menu_takes_pick('client'), ready, state)
+
     def test_dialogue_pick_completion_requires_usable_matching_menus_or_a_complete_close(self):
         session = self.session
         option = {'topic': 0x1001, 'info': 0x2001, 'quest': 0, 'text': 'News?'}

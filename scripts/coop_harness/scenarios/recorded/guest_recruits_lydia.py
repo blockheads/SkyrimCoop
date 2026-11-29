@@ -14,5 +14,6 @@ def run(ctx):
         ctx.talk('client', 'lydia', ['Follow me'])
         ctx.expect('lydia', 'actor', within=5.0, game='host', value='guest_player', field='ai.follow_target', seconds=10.0)
         ctx.expect('lydia', 'dialogue', within=5.0, seconds=0.0)
+        ctx.expect_conversation_over(10)  # added after review: the dialogue check compares open menus only
     finally:
         ctx.unstage()

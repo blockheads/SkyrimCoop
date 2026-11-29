@@ -14,3 +14,4 @@ time	op	id	rva	item
 2026-11-29T15:35:29Z	read		0x3ebac0	{"name": "sub_1403EBA90"}
 2026-11-29T15:35:37Z	read	25616	0x3f2bb0	{"name": "TESTopicInfo::sub_25616"}
 2026-11-29T15:40:40Z	read		0x68cdf8	{"name": "Actor::UpdateInDialogue"}
+2026-11-29T16:01:10Z	comment	19522	0x2e0620	{"addr": "0x1402e0620", "comment": "The said info's end done (its script results back): with waitingToAdvance (+0xB5) sets canSkip (+0xBA) and advanceRequested (+0xB6), so the next Update (35289) runs Advance (35285), which shuts a goodbye. Called by TopicResultCallBack 25644 (the VM, once the info's end fragment returns), and directly by EndResponse 35284 / EndDialogue 35294 when no info end is sent. Read 2026-11-29 (guest-recruit-stalls)."}

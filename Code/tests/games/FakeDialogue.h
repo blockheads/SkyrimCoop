@@ -40,9 +40,8 @@ struct FakeDialogue final : IDialogueBridge
     // Invisible Continue lines (by info, flags 0x40): 35285 says their first choice itself. Goodbyes (0x1) end it.
     std::set<uint32_t> InvisibleContinue;
     std::set<uint32_t> Goodbyes;
-    // Lines with an end fragment (by info): with LinesTakeTime the line's end waits until ScriptReturns, as Advance
-    // waits for TopicResultCallBack (35284 clears canSkip, 25644 sets it; dialogue.md). OnEndScript runs the fragment,
-    // for LineFor's player.
+    // Lines with an end fragment (by info): queued at the line's end for LineFor's player (35284, our 25616 hook), the
+    // conversation goes on once it returns (ScriptReturns, 25644).
     std::set<uint32_t> EndScripts;
     std::function<void(const Option&, uint32_t aFor)> OnEndScript;
     // The greeting's topic is in a blocking branch: its list is not shown during it (35282, 25552).
@@ -139,6 +138,7 @@ struct FakeDialogue final : IDialogueBridge
         if (m_endScript && !m_scriptPending)
         {
             m_scriptPending = true; // the fragment queued on the VM: no advance until it returns
+            m_scriptFor = m_filters.LineFor ? m_filters.LineFor(Speaker) : 0;
             return;
         }
         if (m_scriptPending)
@@ -170,7 +170,7 @@ struct FakeDialogue final : IDialogueBridge
             return;
         const auto cLine = *std::exchange(m_endScript, std::nullopt);
         if (OnEndScript)
-            OnEndScript(cLine, m_filters.LineFor ? m_filters.LineFor(Speaker) : 0);
+            OnEndScript(cLine, m_scriptFor);
         LineEnds();
     }
     [[nodiscard]] bool ScriptPending() const noexcept
@@ -597,6 +597,7 @@ struct FakeDialogue final : IDialogueBridge
     bool m_goodbye = false; // forceGoodbye: the line being said ends the conversation
     std::optional<Option> m_endScript; // the said line's end fragment, run at its end
     bool m_scriptPending = false;      // its line ended, the fragment not returned yet
+    uint32_t m_scriptFor = 0;          // the player it was queued for
     bool m_continues = false; // the list is an Invisible Continue line's choices: said at LineEnds, never shown
     bool m_pickedShown = false;
     bool m_greeting = false; // the SWF's SHOW_GREETING: a start's menu before its first list or pick

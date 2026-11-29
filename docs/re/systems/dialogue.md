@@ -757,8 +757,8 @@ Read in IDA (named and commented there):
 |---|---|---|---|
 | 35284 | 0x5efdf0 | `MenuTopicManager::EndResponse` | The response done: the option's next one, else `canSkip` (+0xBA) = 0, then the info's end (25616 stage 1, its end fragment queued on the VM) |
 | 25644 | 0x3f4550 | `TopicResultCallBack` | The VM's callback once the info's fragment returns: 19522 |
-| 19522 | 0x2e0620 | `MenuTopicManager::OnLineScriptDone` | With `advanceRequested` (+0xB5) pending: `canSkip` = 1 and +0xB6. Also called directly by 35284 and 35294 when no info end is sent |
-| 35289 | 0x5f0730 | `MenuTopicManager::Update` | Advance (35285) only with +0xB6 and `canSkip`; else logs " %s is not being allowed to advance the menu waiting for the script run results" |
+| 19522 | 0x2e0620 | `MenuTopicManager::OnLineScriptDone` | With `waitingToAdvance` (+0xB5): `canSkip` = 1 and `advanceRequested` (+0xB6) = 1. Also called directly by 35284 and 35294 when no info end is sent |
+| 35289 | 0x5f0730 | `MenuTopicManager::Update` | Advance (35285) only with `advanceRequested` (+0xB6) and `canSkip`; else logs " %s is not being allowed to advance the menu waiting for the script run results" |
 | 35285 | 0x5efe90 | `Advance` | `forceGoodbye` or a goodbye info: `shutMenu`, the conversation ends |
 
 ```text
@@ -767,18 +767,19 @@ line ends -> EndResponse 35284: canSkip = 0, info end (25616 stage 1) -> VM runs
   next Update 35289 -> Advance 35285 -> goodbye: shutMenu -> the host's engine ends it (HostConversation::OnUpdate)
 ```
 
-So a goodbye with an end script ends only once its script has returned: a script that never returns holds the
-conversation open, the speaker talking, in single player too (inferred from the code, not measured). The entry's stall
-(2026-11-07: the pick logged, then nothing, Lydia `ai.talking`, in the follower slot later) fits a fragment that ran
-`ForceRefTo` and did not return; on 2026-11-29 dev it did not come back: 18 of 18 guest picks of B0EE9 on the duo
+So a goodbye with an end script ends only once its script has returned (read): a script that never returns would hold
+the conversation open, in single player too (inferred from the code, not measured). The entry's stall (2026-11-07: the
+pick logged, then nothing, Lydia in the follower slot later) fits a fragment that ran `ForceRefTo` and did not return
+(inferred); that Lydia still read `ai.talking` (37266 reads her voice flags and voice timer) this path does not explain; on 2026-11-29 dev it did not come back: 18 of 18 guest picks of B0EE9 on the duo
 ended the conversation 2.1 s after the pick, `Followers: ... follows` 4 ms before the end (measured).
 
 **What failed the scenario since** (measured, 4 of 10 rounds of `follower-guest-recruits`, "vanilla recruitment fills the
 shared follower alias"): no pick reached the host. The guest's menu shows the party's list during the copy's greeting
 (state 1, `bAllowProgress` set by the greeting's voice ready). When the copy's greeting ends on the guest's game, the
 SWF's `bAllowProgress` drops to 0 on the same read as `Actor::IsTalking` (37266) turns false, and comes back 43 frames
-(750 ms, `DialogueMenu.as` `OnVoiceReady`) later (measured with the verb `watch_pick_lock`); the harness's E came 732 ms
-after: swallowed. Which engine call sends that voice ready on a copy is not read (the copy's line end gets no
+(750 ms) later (measured with the verb `watch_pick_lock`); the harness's E came 732 ms after: swallowed. That the drop is
+a voice ready (`DialogueMenu.as` `OnVoiceReady` clears it for 750 ms) is inferred from the timing: which engine call
+locks it on a copy is not read (the copy's line end gets no
 `TopicResultCallBack`: our 25616 hook skips a copy's line; `current_info` stays 0 on the guest). A player's press in those
 750 ms is dropped as in single player, where the list shows at the line's end with its voice ready. The harness's
 `menu_takes_pick` now also waits for the speaker to voice no line on that game (`dialogue` readout `speaker_talking`):

@@ -945,10 +945,13 @@ class ReproActions:
             # An item a player picked up is gone already.
             if kind in ("object", "guest-object") and ref not in ctx.world_state(game, [ref]):
                 continue
+            if kind == "npc":  # recruited by the scene ("Follow me"): its slot freed for the next run
+                try:
+                    ctx.dismiss_follower(ref)
+                except TestFailure as failure:
+                    log(f"unstage: {ref:08X} not dismissed, removed all the same: {failure}")
             # A staged NPC gone already (a reload, another session's games): nothing to remove.
             with contextlib.suppress(TestFailure):
-                if kind == "npc":  # recruited by the scene ("Follow me"): its slot freed for the next run
-                    ctx.dismiss_follower(ref)
                 ctx.console_on(game, f"{ref:X}.disable")
                 ctx.console_on(game, f"{ref:X}.markfordelete")
         ctx.staged().clear()
