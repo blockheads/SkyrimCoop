@@ -92,16 +92,21 @@ std::filesystem::path BGSSaveLoadManager::SaveFilePath(const char* apName) noexc
     return path;
 }
 
-void BGSSaveLoadManager::SetCurrentCharacter(uint32_t aCharacterId) noexcept
+bool BGSSaveLoadManager::IsGameModded() noexcept
 {
-    // The engine's {id, modded} pair (CommonLibSSE-NG currentCharacterID, currentCharacterModded); the flag as
-    // MakeSaveName (35749) computes it: TESDataHandler 441528 with the player's flag.
-    using TSetCurrent = void(BGSSaveLoadManager*, const uint32_t*);
+    // TESDataHandler 441528 with the player's flag, as MakeSaveName (35749) asks it.
     using TIsGameModded = bool(ModManager*, bool);
-    POINTER_SKYRIMSE(TSetCurrent, s_setCurrent, 35751);
     POINTER_SKYRIMSE(TIsGameModded, s_isGameModded, 441528);
     ModManager* pData = ModManager::Get();
-    const uint32_t cPair[2]{aCharacterId, pData && s_isGameModded(pData, true) ? 1u : 0u};
+    return pData && s_isGameModded(pData, true);
+}
+
+void BGSSaveLoadManager::SetCurrentCharacter(uint32_t aCharacterId) noexcept
+{
+    // The engine's {id, modded} pair (CommonLibSSE-NG currentCharacterID, currentCharacterModded).
+    using TSetCurrent = void(BGSSaveLoadManager*, const uint32_t*);
+    POINTER_SKYRIMSE(TSetCurrent, s_setCurrent, 35751);
+    const uint32_t cPair[2]{aCharacterId, IsGameModded() ? 1u : 0u};
     s_setCurrent(this, cPair);
 }
 

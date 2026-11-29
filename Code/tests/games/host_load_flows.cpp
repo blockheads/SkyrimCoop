@@ -168,6 +168,23 @@ SCENARIO("A host load makes the chosen save's character the engine's, as loading
     CHECK(host.LoadList() == std::vector<std::string>{cChosen});
 }
 
+SCENARIO("A game started without a character lists its own saves in the Journal, and the host loads one", "[load][saves]")
+{
+    // A coc from the main menu (the duo's boot): no GenerateCharacterID (35757), so the pair stays {0, 0} while
+    // MakeSaveName (35749) names the saves with the game's flag.
+    Party party(1, Plugins);
+    auto& host = Party::Engine(party.Host());
+    host.GameModded = true;
+    const std::string cChosen = "Quicksave0_00000000_1_507269736F6E6572_QASmoke_000003_20261128094132_1_1";
+    Quicksave(party, cChosen);
+    party.Frame();
+    REQUIRE(host.SaveListLimit == SaveList::Limit::kCurrent);
+    REQUIRE(host.LoadList() == std::vector<std::string>{cChosen});
+    party.As(party.Host(), [&] { CHECK_FALSE(host.PlayerLoads(host.LoadList().front())); });
+    Reloads(party, 1, "the party loads the chosen save");
+    CHECK(host.CharacterId == 0);
+}
+
 SCENARIO("A host load of a save named unmodded in a modded game, then a quicksave: the character gets the game's flag",
          "[load]")
 {

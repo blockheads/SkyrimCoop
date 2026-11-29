@@ -61,6 +61,8 @@ struct BGSSaveLoadManager
     // SetCurrentCharacter (35751): current and display character {id, this game's modded flag (441528)}, the pair
     // every save's name builder (35749) moves to; any other flag adds a catalogue entry under Save_Impl's pointer.
     void SetCurrentCharacter(uint32_t aCharacterId) noexcept;
+    // The game's modded flag (TESDataHandler 441528), the one every save's name carries.
+    [[nodiscard]] static bool IsGameModded() noexcept;
     static BGSSaveLoadManager* Get() noexcept;
     // The Journal's save lists from now on (SaveListHooks.cpp: BuildSaveList 35743, the character rows 52917).
     static void LimitSaveList(SaveList::Limit aLimit) noexcept;

@@ -625,6 +625,9 @@ What the first playtest build has besides what works today (the table above):
     checkpoint's character with its modded flag too: keeping the scratch load's 0 left `{id, 0}` against saves filed
     `{id, 1}` (an empty list, and a save exposed to a catalogue reallocation, save-game.md). Open: a guest in the session when
     the host loads a save without its character keeps the character it plays (`OnPartyReload` brings it).
+    2026-11-28: a game without a character (`{0, 0}`: a `coc` from the main menu) lists its own saves too: for id 0
+    the list's filter takes the game's modded flag, which those saves are named with, not the pair's stale one (save-game.md, "A game without a character"; GameTests `[saves]`). `host-loads-party` and its
+    siblings wait for the host's load to reach the guest before judging the guest's timings.
 17. **The party's purse** (decided and built 2026-10-27, merged into dev;
     [party-purse.md](design/party-purse.md)): every player carries one purse, the host's player's gold. Any
     player's gold change (loot, trade, training, a fine, a reward on a guest's copy) reaches the host as before

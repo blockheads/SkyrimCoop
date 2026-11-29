@@ -1,0 +1,29 @@
+time	op	id	rva	item
+2026-11-29T04:28:00Z	read	35743	0x6236e0	{"name": "BGSSaveLoadManager::sub_35743"}
+2026-11-29T04:28:03Z	read	35727	0x6227f0	{"name": "BGSSaveLoadManager::Save_Impl"}
+2026-11-29T04:28:28Z	read	52924	0x9914d0	{"name": "sub_1409914D0"}
+2026-11-29T04:28:29Z	read	35924	0x632c60	{"name": "sub_140632C60"}
+2026-11-29T04:28:38Z	read	35799	0x62a9c0	{"name": "sub_14062A9C0"}
+2026-11-29T04:28:57Z	read	52892	0x98f910	{"name": "UISaveLoadManager::sub_52892"}
+2026-11-29T04:29:23Z	read	35749	0x623da0	{"name": "BGSSaveLoadManager::sub_35749"}
+2026-11-29T04:30:09Z	read	35750	0x624490	{"name": "BGSSaveLoadManager::sub_35750"}
+2026-11-29T04:30:12Z	read	35745	0x623910	{"name": "BGSSaveLoadManager::sub_35745"}
+2026-11-29T04:30:16Z	read	35748	0x623a00	{"name": "sub_140623A00"}
+2026-11-29T04:30:36Z	read	35757	0x624840	{"name": "BGSSaveLoadManager::GenerateCharacterID"}
+2026-11-29T04:31:10Z	name	52924	0x9914d0	{"addr": "0x1409914d0", "name": "UISaveLoadManager__OpenSaveLoadList"}
+2026-11-29T04:31:10Z	name	35924	0x632c60	{"addr": "0x140632c60", "name": "SaveListFilter__Matches"}
+2026-11-29T04:31:10Z	name	35799	0x62a9c0	{"addr": "0x14062a9c0", "name": "BGSSaveLoadManager__ScanSaveFolder"}
+2026-11-29T04:31:10Z	name	52892	0x98f910	{"addr": "0x14098f910", "name": "UISaveLoadManager__RequestSaveList"}
+2026-11-29T04:31:10Z	name	35750	0x624490	{"addr": "0x140624490", "name": "BGSSaveLoadManager__RefreshModdedFlag"}
+2026-11-29T04:31:10Z	name	35748	0x623a00	{"addr": "0x140623a00", "name": "BGSSaveLoadManager__OnSaveFileRemoved"}
+2026-11-29T04:31:18Z	comment	52924	0x9914d0	{"addr": "0x1409914d0", "comment": "52924: Journal SAVE/LOAD opened: SetDisplayCharacter(currentCharacterID +0xD0, the {id, modded} pair), so the list shows the current character's saves only (then the list loads in batches, 52894). A scratch-save load or a coc from the main menu leaves {0, 0}: with the game modded, its saves are named {0, 1} and none match, so the Journal opens the character list (docs/re/systems/save-game.md)."}
+2026-11-29T04:31:18Z	comment	35924	0x632c60	{"addr": "0x140632c60", "comment": "35924: entry {id, modded byte} matches filter {id, flags}: ids equal and modded == flags bit 2. ScanSaveFolder (35799) applies it when the filter's flags bit 1 is set."}
+2026-11-29T04:31:18Z	comment	35799	0x62a9c0	{"addr": "0x14062a9c0", "comment": "35799: every <Saves>/*.ess: entry parsed (character id from the name, 109348; modded byte +393 from the name's 3rd field), kept when the filter's bit 1 is clear or SaveListFilter__Matches; a nonzero id not yet in the character map (+0x78) gets a row there."}
+2026-11-29T04:31:18Z	comment	52892	0x98f910	{"addr": "0x14098f910", "comment": "52892: posts BuildSaveListRequest with filter {displayCharacterID +0xD8, (id != -1 ? 2 : 0) | (display modded +0xDC bit 0 ? 4 : 0)}; with a3 it first takes the newest save's character as the display character."}
+2026-11-29T04:31:18Z	comment	35750	0x624490	{"addr": "0x140624490", "comment": "35750: for a nonzero current id only, moves current and display to {id, IsGameModded 441528}, as MakeSaveName 35749 does. Id 0 keeps its stale modded flag."}
+2026-11-29T04:31:18Z	comment	35748	0x623a00	{"addr": "0x140623a00", "comment": "35748: a save file removed from the list (+0x100): drops it, and its character's map row and catalogue entry when no other listed save has that {id, modded}."}
+2026-11-29T04:31:18Z	comment	35757	0x624840	{"addr": "0x140624840", "comment": "35757 GenerateCharacterID: a random nonzero id (retried while the map holds it) with modded = IsGameModded 441528, set as current and display (display then {-1, modded}), and its catalogue entry. Called by NewGame_Enter and ProcessEvent_0; a coc from the main menu skips it, leaving {0, 0}. SkyrimCoop: CreationStart calls it before CenterOnCell, the harness boot before its coc."}
+2026-11-29T04:31:18Z	comment		0x623dec	{"addr": "0x140623dec", "comment": "Only a nonzero id is moved to {id, IsGameModded}; the name below always writes IsGameModded (v36, 0x1406241d8). So at id 0 with a stale modded 0 the save is named {0, 1} while the current pair stays {0, 0}."}
+2026-11-29T05:00:01Z	comment	35757	0x624840	{"addr": "0x140624840", "comment": "35757 GenerateCharacterID: a random nonzero id (retried while the map holds it) with modded = IsGameModded 441528, set as current and display (display then {-1, modded}), and its catalogue entry. Called by NewGame_Enter and ProcessEvent_0; a coc from the main menu skips it, leaving {0, 0}. SkyrimCoop: CreationStart calls it before CenterOnCell."}
+2026-11-29T05:09:35Z	comment		0x628161	{"addr": "0x140628161", "comment": "The loaded pair's modded flag: the name's (var_177), else IsGameModded 441528 (here and at 0x140628C2A): a scratch-name load (id 0, flag 0) gives {0, game modded}. Only a coc from the main menu leaves {0, 0}."}
+2026-11-29T05:09:35Z	comment	52924	0x9914d0	{"addr": "0x1409914d0", "comment": "52924: Journal SAVE/LOAD opened: SetDisplayCharacter(currentCharacterID +0xD0, the {id, modded} pair), so the list shows the current character's saves only (then the list loads in batches, 52894). A coc from the main menu leaves {0, 0} (no GenerateCharacterID 35757): with the game modded its saves are named {0, 1} and none match, so the Journal opens the character list (measured; docs/re/systems/save-game.md). A scratch-name load gives {0, game modded} (442580 at 0x140628161)."}
