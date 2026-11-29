@@ -22,6 +22,7 @@
 #include <join/SaveLibrary.h>
 #include <ports/IActorBridge.h>
 #include <join/IJoinBridge.h>
+#include <join/CharacterChoice.h>
 #include <join/JoinService.h>
 #include <join/SaveService.h>
 #include <animation/ScriptAnimationEvent.h>
@@ -320,6 +321,14 @@ void HostService::MakeAuthority() noexcept
     game.HasRecord = [cRecords](const std::string& acKey) {
         const auto* pRecords = cRecords();
         return pRecords && pRecords->Find(acKey) != nullptr;
+    };
+    game.CharactersOf = [cRecords](const std::string& acAccount) {
+        std::vector<CharacterSummary> characters;
+        if (const auto* pRecords = cRecords())
+            for (const auto& [cKey, cRecord] : pRecords->All())
+                if (CharacterChoice::IsOf(acAccount, cKey) && characters.size() < CharacterSummary::kMaxCharacters)
+                    characters.push_back({cKey, cRecord.Name, cRecord.Level});
+        return characters;
     };
     BindSaves(game);
     game.StorePlace = [cRecords](const std::string& acKey, const GameId& acWorldSpace, const GameId& acCell,

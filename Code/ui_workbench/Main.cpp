@@ -108,6 +108,7 @@ struct Workbench final : Rml::EventListener
     Ui::PartyModel Party;
     Ui::ChatModel Chat;
     Ui::JoinModel Join;
+    Rml::String LastPick; // the picker row last clicked (the game's JoinService::Choose)
     Ui::DeathModel Death;
     Ui::PlayerColors PlayerColors;
     Rml::ElementDocument* JoinDocument = nullptr;
@@ -160,7 +161,9 @@ struct Workbench final : Rml::EventListener
         {
             glfwSetClipboardString(Window, Join.CopyText().c_str());
         }
-        else if (id == "back")
+        else if (id.starts_with("pick-"))
+            LastPick = id;
+        else if (id == "back" || id == "back-out")
         {
             const auto handle = Join.Handle;
             Join = {};
@@ -263,6 +266,35 @@ bool CheckInput(Workbench& aApp)
         aApp.Context->Update();
         return true;
     };
+    // The character picker: each row a button the game hears by its id; Down reaches every row, the tenth too.
+    if (!select("join-choosing-character.json") || !click("pick-1") || aApp.LastPick != "pick-1" || !click("back-out") ||
+        aApp.Join.State != "idle")
+        return false;
+    // The mouse off the rows: it would move the highlight.
+    aApp.Context->ProcessMouseLeave();
+    if (!select("join-choosing-many.json"))
+        return false;
+    aApp.Join.Move(9);
+    aApp.Context->Update();
+    const auto* pTenth = aApp.JoinDocument->GetElementById("pick-9");
+    if (aApp.Join.Highlighted() != "pick-9" || !pTenth || !pTenth->IsClassSet("selected"))
+        return false;
+    aApp.Join.Move(50);
+    if (aApp.Join.Highlighted() != "pick-11")
+        return false;
+    // One highlight: hovering a row moves it there, and Down goes on from that row.
+    auto* pThird = aApp.JoinDocument->GetElementById("pick-2");
+    if (!pThird)
+        return false;
+    const auto cOver = pThird->GetAbsoluteOffset(Rml::BoxArea::Border) + pThird->GetBox().GetSize(Rml::BoxArea::Border) * 0.5f;
+    aApp.Context->ProcessMouseMove(int(cOver.x), int(cOver.y), 0);
+    aApp.Context->Update();
+    if (aApp.Join.Highlighted() != "pick-2")
+        return false;
+    aApp.Join.Move(1);
+    aApp.Context->Update();
+    if (aApp.Join.Highlighted() != "pick-3" || pThird->IsClassSet("selected"))
+        return false;
     if (!select("join-refused-mods_differ.json") || !click("copy"))
         return false;
     const char* pClipboard = glfwGetClipboardString(aApp.Window);

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <join/CharacterChoice.h>
 #include <join/SaveList.h>
 #include <join/SaveNames.h>
 #include <join/SaveTransfer.h>
@@ -55,6 +56,11 @@ public:
     virtual bool WriteHeldSave(const std::string& acId, const std::string& acData) noexcept = 0;
     virtual void DropHeldSave(const std::string& acId) noexcept = 0;
 
+    // This game's own saves in the engine's Saves folder, each with its file's first bytes (its header, for the
+    // character picker: CharacterChoice::ParseHeader).
+    [[nodiscard]] virtual std::vector<CharacterChoice::OwnSave> OwnSaves() noexcept = 0;
+    // Loads a save of the Saves folder by name, on a main loop frame after (GameLoadedEvent or GameLoadFailedEvent).
+    virtual void LoadSave(const std::string& acName) noexcept = 0;
     // A save and its co-save gone from the engine's Saves folder (nothing when there is none).
     virtual void DeleteSave(const std::string& acName) noexcept = 0;
     // An existing save and its co-save, selected by the host.

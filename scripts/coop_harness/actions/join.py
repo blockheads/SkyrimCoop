@@ -102,6 +102,36 @@ class JoinActions:
         return {"planted": name, "from": newest.name}
 
 
+    def plant_save_from(ctx, instance, source, save, character="0BEEF001"):
+        """A save of the player's own in the game's Saves folder: the source game's save `save` copied under an engine
+        name of `character` (Save900_, dropped by drop_planted_saves). Its header's name and level are its player's."""
+        newest = ctx.game(source).my_games / "Saves" / f"{save}.ess"
+        # A console save is written on a main loop frame after the command.
+        ctx.wait_for(f"[{source or 'host'}] wrote {save}", newest.exists, 15)
+        saves = ctx.game(instance).my_games / "Saves"
+        saves.mkdir(parents=True, exist_ok=True)
+        name = f"Save900_{character}_0_4F776E_Tamriel_000001_20260101120000_1_1"
+        for suffix in (".ess", ".skse"):
+            if (path := newest.with_suffix(suffix)).exists():
+                (saves / (name + suffix)).write_bytes(path.read_bytes())
+        return {"planted": name, "from": newest.name}
+
+
+    def drop_save(ctx, instance, name):
+        """A save of that name (and its co-save) gone from the game's Saves folder."""
+        saves = ctx.game(instance).my_games / "Saves"
+        for suffix in (".ess", ".skse"):
+            (saves / (name + suffix)).unlink(missing_ok=True)
+
+
+    def expect_plays(ctx, key, name=None):
+        """The client plays the character of `key` in the host's save (its record there under that key, `name` if given)."""
+        record = ctx.player_record("client")
+        if record["key"] != key or (name and record["name"] != name):
+            raise ctx.failure(f"[client] plays {record['name']} as {record['key']}, not {name or ''} as {key}")
+        ctx.wait_for(f"[host] keeps the client's character under {key}", lambda: key in ctx.kept_records(""), 20)
+
+
     def scan_saves(ctx, instance):
         """The main menu's scan of every save (harness scan_saves: PopulateSaveList 35760, as Continue runs it), as a
         player coming from the main menu has had: the Journal's character map then knows every playthrough in the
@@ -350,6 +380,11 @@ class JoinActions:
                 return "creating" if ctx.race_panel("_SubList1.selectedIndex") is not None else None
             if ctx.wait_for(f"[client] {what}: joins, or the creator opens", creating_or_joined, timeout) == "creating":
                 ctx.finishes_race_menu(f"{what}: names a new character", "Courier")
+        ctx.finishes_join(what, timeout)
+
+
+    def finishes_join(ctx, what, timeout=240):
+        """The client's join goes on to the session: the host's save loaded, its character on, both games see each other."""
         def joined():
             status = ctx.join_status("client")
             if status.get("state") == "refused":
@@ -358,6 +393,31 @@ class JoinActions:
         ctx.wait_for(f"[client] {what}: receives and loads the host's save, then joins", joined, timeout)
         ctx.wait_for("Each game shows the other player", ctx.both_see_each_other, 60)
         ctx.wait_for(f"[client] {what}: takes the host's weather and calendar after its load", lambda: not ctx.world_sync_problems(), 30)
+
+
+    def picker_rows(ctx, instance="client"):
+        """The join panel's character picker: [{"kind": kept|bring|own_save|new, "key", "name", "level", "place"}]."""
+        return ctx.join_status(instance).get("characters") or []
+
+
+    def joins_picking(ctx, what, kind, name=None, timeout=240):
+        """The client's game joins as a Steam invite does: the host's gate answers with the player's characters, the
+        join panel lists them, and the player presses the number of the first row of `kind` (and `name`); then the join
+        goes on with it. Returns the rows shown."""
+        ctx.player_command("client", {"cmd": "join_world", "port": ctx.session_port(), "choose": True})
+        ctx.wait_for(f"[client] {what}: the host's gate answers with its characters; the picker shows",
+                     lambda: ctx.join_status("client").get("state") == "choosing_character", 30)
+        rows = ctx.picker_rows()
+        index = next((i for i, row in enumerate(rows) if row["kind"] == kind and (name is None or row["name"] == name)), None)
+        if index is None or index > 8:
+            raise ctx.failure(f"[client] {what}: no {kind} row {name or ''} among the first nine: {rows}")
+        element = ctx.ui_element("client", f"pick-{index}")
+        if not element.get("shown") or (rows[index]["name"] and rows[index]["name"] not in element.get("text", "")):
+            raise ctx.failure(f"[client] {what}: the join panel does not show row {index + 1} ({rows[index]}): {element}")
+        ctx.tap_key("client", 0x02 + index)  # its number key, through the game's input dispatch
+        ctx.wait_for(f"[client] {what}: the panel takes the press", lambda: ctx.join_status("client").get("state") != "choosing_character", 10)
+        ctx.finishes_join(what, timeout)
+        return rows
 
 
     def restart_client_at_main_menu(ctx):

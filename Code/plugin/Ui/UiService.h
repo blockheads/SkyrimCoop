@@ -85,6 +85,7 @@ struct UiService
         Rml::Vector<Ui::ReceivedLine> Chat; // the last lines
         bool Connected = false;
         bool JoinButtons = false;
+        bool JoinPicker = false; // the character picker: its rows' number keys too
         bool Spectating = false;
         std::optional<Rml::Vector2i> Cursor; // the menus' cursor, while it is up
     };
@@ -124,6 +125,7 @@ struct UiService
     Rml::ElementDocument* m_pParty = nullptr;
     Rml::ElementDocument* m_pChat = nullptr;
     Rml::ElementDocument* m_pJoin = nullptr;
+    std::optional<Rml::Vector2i> m_cursor; // the cursor RmlUi last got
     Rml::ElementDocument* m_pDeath = nullptr;
     Ui::DeathModel m_death;
     Ui::PartyModel m_party;

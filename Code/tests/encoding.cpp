@@ -1196,5 +1196,26 @@ TEST_CASE("A truncated message decodes to nothing, not zeros", "[encoding.decode
     AuthenticationRequest join;
     join.Username = "Lydia";
     join.HeldSaves = {std::string(32, 'a')};
-    CheckEveryCutFails(Written(join), RequestMessageFactory{});
+    join.Choosing = true;
+    auto bytes = Written(join);
+    // Its last byte holds only Choosing: without it, it is another build's request (below), cut anywhere before.
+    bytes.pop_back();
+    CheckEveryCutFails(bytes, RequestMessageFactory{});
+}
+
+TEST_CASE("Another build's join request without Choosing still reads, for the version check's refusal", "[encoding.decoder]")
+{
+    AuthenticationRequest join;
+    join.Version = "other-build";
+    join.HeldSaves = {std::string(32, 'a')};
+    join.Choosing = true;
+    auto bytes = Written(join);
+    bytes.pop_back();
+    Buffer::Reader reader{std::span(bytes)};
+    const auto pMessage = RequestMessageFactory{}.Extract(reader);
+    REQUIRE(pMessage);
+    const auto& cRead = static_cast<const AuthenticationRequest&>(*pMessage);
+    CHECK(cRead.Version == "other-build");
+    CHECK(cRead.HeldSaves == join.HeldSaves);
+    CHECK_FALSE(cRead.Choosing);
 }

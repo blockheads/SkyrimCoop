@@ -11,6 +11,7 @@
 #include <BuildVersion.h>
 #include <Messages/AuthenticationRequest.h>
 #include <Messages/AuthenticationResponse.h>
+#include <Messages/JoinMessages.h>
 #include <Messages/NotifyChatMessageBroadcast.h>
 #include <Messages/NotifyPlayerJoined.h>
 #include <Messages/NotifyPlayerLeft.h>
@@ -90,6 +91,17 @@ void HostSession::OnAuthentication(const AuthenticationRequest& acRequest, Conne
     }
 
     m_transfer.SetHeld(aSender, acRequest.HeldSaves);
+    if (acRequest.WantsWorld && acRequest.Choosing)
+    {
+        // The player picks first, then joins again with that character's key.
+        NotifyCharacterChoices choices;
+        if (m_game.CharactersOf)
+            choices.Characters = m_game.CharactersOf(acRequest.PlayerKey);
+        spdlog::info("HostSession: {:x} '{}' chooses its character ({} kept)", aSender, acRequest.PlayerKey, choices.Characters.size());
+        m_network.Send(aSender, choices);
+        m_network.Kick(aSender);
+        return;
+    }
     if (acRequest.WantsWorld)
     {
         const bool cKnown = m_game.HasRecord && m_game.HasRecord(acRequest.PlayerKey);

@@ -21,6 +21,7 @@
 #include <Messages/Relayed.h>
 #include <Messages/SendChatMessageRequest.h>
 #include <join/JoinService.h>
+#include <join/SteamService.h>
 #include <core/SessionService.h>
 #include <core/TransportService.h>
 #include <core/UpdateEvent.h>
@@ -402,10 +403,28 @@ bool PanelShows(JoinStatus::State aState) noexcept
     case JoinStatus::State::kReceivingWorld:
     case JoinStatus::State::kLoading:
     case JoinStatus::State::kReconnecting:
+    case JoinStatus::State::kChoosingCharacter:
     case JoinStatus::State::kRefused:
     case JoinStatus::State::kEnded: return true;
     default: return false;
     }
+}
+
+// A picker row's words: the character, and where it comes from.
+Ui::CharacterRow Row(const CharacterOption& acOption, size_t aIndex, const std::string& acHost) noexcept
+{
+    using enum CharacterOption::Kind;
+    Ui::CharacterRow row;
+    row.Number = std::to_string(aIndex + 1);
+    row.Name = acOption.Type == kNew ? "New character" : std::format("{}, level {}", acOption.Name, acOption.Level);
+    switch (acOption.Type)
+    {
+    case kKept: row.Source = acHost.empty() ? "Last seen in the host's world" : std::format("Last seen in {}'s world", acHost); break;
+    case kBring: row.Source = "The character you came with"; break;
+    case kOwnSave: row.Source = acOption.Place.empty() ? "Your save" : "Your save, " + acOption.Place; break;
+    case kNew: row.Source = "Make one in the character creator"; break;
+    }
+    return row;
 }
 
 void CopyToClipboard(const Rml::String& acText) noexcept
@@ -442,9 +461,17 @@ void UiService::FillJoin() noexcept
     join.Message = cStatus.Message.empty() ? ProgressMessage(cStatus.Current) : cStatus.Message;
     join.Details.assign(cStatus.Details.begin(), cStatus.Details.end());
     join.Progress = cStatus.Current == JoinStatus::State::kReceivingWorld ? cStatus.Progress : -1.f;
-    // Copy and Back: the menus' cursor and the left button while they show; Escape is Back where no cursor is up.
-    m_state.JoinButtons =
-        join.Visible && (cStatus.Current == JoinStatus::State::kRefused || cStatus.Current == JoinStatus::State::kEnded);
+    join.Characters.clear();
+    // The host's Steam name, from its welcome (SteamService); a join without Steam has none.
+    const auto* pSteam = m_world.ctx().find<SteamService>();
+    const std::string cHost = pSteam ? pSteam->GetStatus().HostName : std::string{};
+    for (size_t i = 0; i < cStatus.Options.size(); ++i)
+        join.Characters.push_back(Row(cStatus.Options[i], i, cHost));
+    // Copy and Back, the picker's rows: the menus' cursor and the left button while they show; Escape is Back where no
+    // cursor is up, a row's number picks it.
+    m_state.JoinPicker = join.Visible && cStatus.Current == JoinStatus::State::kChoosingCharacter;
+    m_state.JoinButtons = m_state.JoinPicker ||
+                          (join.Visible && (cStatus.Current == JoinStatus::State::kRefused || cStatus.Current == JoinStatus::State::kEnded));
     m_state.Cursor.reset();
     UI* pUI = UI::Get();
     if (const MenuCursor* pCursor = MenuCursor::Get(); m_state.JoinButtons && pCursor && pUI && pUI->GetMenuOpen("Cursor Menu"))
@@ -455,19 +482,36 @@ void UiService::UpdateJoin(const Snapshot& acShown) noexcept
 {
     const Ui::JoinModel& cNext = acShown.Join;
     if (cNext.Visible != m_join.Visible || cNext.State != m_join.State || cNext.Reason != m_join.Reason ||
-        cNext.Message != m_join.Message || cNext.Details != m_join.Details || cNext.Progress != m_join.Progress)
+        cNext.Message != m_join.Message || cNext.Details != m_join.Details || cNext.Progress != m_join.Progress ||
+        cNext.Characters != m_join.Characters)
     {
         const auto cHandle = m_join.Handle;
+        const int cSelected = m_join.Selected;
         m_join = cNext;
         m_join.Handle = cHandle;
+        m_join.Selected = acShown.JoinPicker ? std::clamp(cSelected, 0, std::max(int(m_join.Characters.size()) - 1, 0)) : 0;
         m_join.Handle.DirtyAllVariables();
     }
 
-    UiInput::SetButtonsShown(acShown.JoinButtons);
+    UiInput::SetButtonsShown(acShown.JoinButtons, acShown.JoinPicker);
     if (!acShown.JoinButtons)
         return;
-    if (acShown.Cursor)
+    for (const uint32_t cRow : UiInput::TakePicks())
+        OnJoinButton(std::format("pick-{}", cRow));
+    // Every row from the keyboard, the ones past 9 too, with no cursor up.
+    if (const int cMoves = UiInput::TakeMoves())
+    {
+        m_join.Move(cMoves);
+        // A long list scrolls to keep the highlighted row in view.
+        if (Rml::Element* pRow = m_pJoin ? m_pJoin->GetElementById(m_join.Highlighted()) : nullptr)
+            pRow->ScrollIntoView(Rml::ScrollIntoViewOptions{Rml::ScrollAlignment::Nearest});
+    }
+    if (UiInput::TakeEnter() && acShown.JoinPicker)
+        OnJoinButton(m_join.Highlighted());
+    // Only a moved cursor: a row scrolled under a still one must not take the keys' highlight.
+    if (acShown.Cursor && acShown.Cursor != m_cursor)
         m_pContext->ProcessMouseMove(acShown.Cursor->x, acShown.Cursor->y, 0);
+    m_cursor = acShown.Cursor;
     for (const bool cDown : UiInput::TakeClicks())
         cDown ? m_pContext->ProcessMouseButtonDown(0, 0) : m_pContext->ProcessMouseButtonUp(0, 0);
     if (UiInput::TakeEscape())
@@ -478,10 +522,23 @@ void UiService::OnJoinButton(const Rml::String& acId) noexcept
 {
     if (acId == "copy")
         CopyToClipboard(m_join.CopyText());
-    else if (acId == "back")
+    else if (acId.starts_with("pick-"))
+    {
+        const size_t cRow = std::strtoul(acId.c_str() + 5, nullptr, 10);
+        World::Runner().Queue([this, cRow] {
+            if (auto* pJoinService = m_world.ctx().find<JoinService>())
+                pJoinService->Choose(cRow);
+        });
+    }
+    else if (acId == "back" || acId == "back-out")
         World::Runner().Queue([this] {
-            if (const auto* pJoinService = m_world.ctx().find<JoinService>())
+            if (auto* pJoinService = m_world.ctx().find<JoinService>())
+            {
+                // Backing out of the picker ends the join; a refusal's Back only hides it.
+                if (pJoinService->GetStatus().Current == JoinStatus::State::kChoosingCharacter)
+                    return pJoinService->Decline();
                 m_dismissed = pJoinService->GetStatus();
+            }
         });
 }
 

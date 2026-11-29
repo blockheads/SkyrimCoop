@@ -12,7 +12,7 @@ target("HostAuthorityTests")
     add_files("../../sync/*/Host*.cpp|combat/HostAggro.cpp|combat/HostTakeBacks.cpp|combat/HostTraps.cpp" ..
               "|dialogue/HostConversation.cpp|game/HostService.cpp|game/HostServiceReload.cpp|game/HostWorldCalls.cpp")
     -- What those rules use, with no engine behind it.
-    add_files("../../sync/combat/PartyThreat.cpp", "../../sync/core/JoinRefusal.cpp",
+    add_files("../../sync/combat/PartyThreat.cpp", "../../sync/core/JoinRefusal.cpp", "../../sync/join/CharacterChoice.cpp",
               "../../sync/physics/BodyAuthority.cpp", "../../sync/physics/BodyMotions.cpp",
               "../../sync/physics/BodyPlayback.cpp", "../../sync/physics/BodyPrediction.cpp",
               "../../sync/physics/BodyStream.cpp", "../../sync/core/RecipeBook.cpp",

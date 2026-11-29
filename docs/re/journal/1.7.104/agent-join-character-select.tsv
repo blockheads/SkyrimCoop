@@ -1,0 +1,32 @@
+time	op	id	rva	item
+2026-11-29T05:33:41Z	read	35673	0x61ee40	{"name": "sub_14061EE40"}
+2026-11-29T05:33:41Z	read	35672	0x61e9e0	{"name": "sub_14061E9E0"}
+2026-11-29T05:33:52Z	read	35674	0x61efe0	{"name": "BGSLoadGameBuffer::sub_35674"}
+2026-11-29T05:33:52Z	read	36049	0x639b90	{"name": "BGSSaveGameBuffer::sub_36049"}
+2026-11-29T05:33:53Z	read	35675	0x61f310	{"name": "Win32FileType::sub_35675"}
+2026-11-29T05:34:03Z	read		0x614a3f	{"name": "BGSSaveLoadFileEntry::PopulateFileEntryData"}
+2026-11-29T05:34:07Z	read	35995	0x6378a0	{"name": "BGSLoadGameBuffer::sub_35995"}
+2026-11-29T05:34:07Z	read	36001	0x637b30	{"name": "BGSLoadGameBuffer::sub_36001"}
+2026-11-29T05:34:13Z	name	35672	0x61e9e0	{"addr": "0x14061E9E0", "name": "BGSSaveLoadManager__WriteSaveHeader"}
+2026-11-29T05:34:13Z	name	35673	0x61ee40	{"addr": "0x14061EE40", "name": "BGSSaveLoadManager__ReadSaveFileHeader"}
+2026-11-29T05:34:13Z	name	35674	0x61efe0	{"addr": "0x14061efe0", "name": "BGSLoadGameBuffer__ReadSaveHeaderFields"}
+2026-11-29T05:34:13Z	name	35995	0x6378a0	{"addr": "0x1406378a0", "name": "BGSLoadGameBuffer__ReadSizedBlock"}
+2026-11-29T05:34:13Z	name	36001	0x637b30	{"addr": "0x140637b30", "name": "BGSLoadGameBuffer__ReadString16"}
+2026-11-29T05:34:13Z	name	36049	0x639b90	{"addr": "0x140639b90", "name": "BGSSaveGameBuffer__WriteString16"}
+2026-11-29T05:34:13Z	name	35675	0x61f310	{"addr": "0x14061f310", "name": "Win32FileType__CheckSaveMagicAndReadHeaderBlock"}
+2026-11-29T05:34:20Z	comment	35672	0x61e9e0	{"addr": "0x14061E9E0", "comment": "Writes an .ess file's header (Save_Impl): magic TESV_SAVEGAME (13 bytes), then a u32-sized block: version u32, save number u32, player name, level u32, location, game date, race editor id (strings: u16 length + bytes), sex u16, current xp f32, level-up xp f32, FILETIME, shot w/h u32, compression u16. Read back by 35674 (join picker's SaveHeader parse, save-game.md 'A save's header')."}
+2026-11-29T05:34:20Z	comment	35673	0x61ee40	{"addr": "0x14061EE40", "comment": "Reads a save file's magic + header block (35995) into a BGSSaveLoadFileEntry (35674): name +0x08, location +0x18, date +0x20, race name +0x28, version +0x30, save number +0x34, level +0x38. Called by PopulateFileEntryData (35547) for the Load list's rows."}
+2026-11-29T05:34:20Z	comment	35674	0x61efe0	{"addr": "0x14061efe0", "comment": "AddressLib ID 35674. The header's fields into the file entry, in write order (WriteSaveHeader): version (+0x30; nothing more read below 7), save number +0x34, player name +0x08, level +0x38, location +0x18, date +0x20, race editor id looked up -> its name +0x28, sex, xp pair +0x3C/+0x40, FILETIME, shot size +0x44, compression (version >= 11)."}
+2026-11-29T05:34:20Z	comment	35995	0x6378a0	{"addr": "0x1406378a0", "comment": "AddressLib ID 35995. u32 size at +0x20 from the file, then that many bytes into the buffer (+0x08): the save header block after the magic."}
+2026-11-29T05:34:20Z	comment	36001	0x637b30	{"addr": "0x140637b30", "comment": "AddressLib ID 36001. A save string: u16 length, that many bytes (no terminator in the file), NUL-terminated copy."}
+2026-11-29T05:34:20Z	comment	36049	0x639b90	{"addr": "0x140639b90", "comment": "AddressLib ID 36049. Writes a save string: u16 strlen, then the bytes."}
+2026-11-29T14:36:13Z	read	33632	0x57b470	{"name": "IMenu::sub_33632"}
+2026-11-29T14:37:33Z	read	82084	0x116ac80	{"name": "sub_14116AC80"}
+2026-11-29T14:37:33Z	read	82085	0x116b080	{"name": "sub_14116B080"}
+2026-11-29T14:42:22Z	name	33632	0x57b470	{"addr": "0x14057b470", "name": "IMenu::PostDisplay"}
+2026-11-29T14:42:22Z	name	82084	0x116ac80	{"addr": "0x14116ac80", "name": "UI::RenderMenus"}
+2026-11-29T14:42:22Z	name	82085	0x116b080	{"addr": "0x14116b080", "name": "UI::PreDisplayMenus"}
+2026-11-29T14:42:25Z	comment	33632	0x57b470	{"addr": "0x14057b470", "comment": "IMenu vtable slot 6: uiMovie->Display() (GFxMovieView +0x130). CursorMenu keeps this base; SkyrimCoop hooks CursorMenu's slot (vtable 215246) to draw its RmlUi UI just before the cursor."}
+2026-11-29T14:42:25Z	comment	82084	0x116ac80	{"addr": "0x14116ac80", "comment": "UI's menu draw: binds the UI render targets, walks menuStack (UI+0x110, count +0x120) back from the top to the topmost menu with flag 0x200, then calls PostDisplay (+0x30) on each up to the top, in stack (depth) order. Cursor Menu (depth 20) draws last. Skipped while UI+0x1C0 is 0."}
+2026-11-29T14:42:25Z	comment		0x116af56	{"addr": "0x14116af56", "comment": "menu->PostDisplay(): each menu's movie, bottom to top"}
+2026-11-29T14:42:25Z	comment	82085	0x116b080	{"addr": "0x14116b080", "comment": "PreDisplay (+0x38) for every stacked menu with flag 0x1000 (kRendersOffscreenTargets)."}

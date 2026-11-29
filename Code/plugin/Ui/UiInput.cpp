@@ -23,6 +23,15 @@ bool s_open = false;
 bool s_shift = false;
 std::vector<UiInput::Key> s_keys;
 bool s_buttons = false;
+bool s_picker = false;
+std::vector<uint32_t> s_picks;
+int s_moves = 0;
+bool s_enter = false;
+// DirectInput's 1 to 9 keys, Up and Down.
+constexpr uint32_t cKey1 = 0x02;
+constexpr uint32_t cKey9 = 0x0A;
+constexpr uint32_t cUp = 0xC8;
+constexpr uint32_t cDown = 0xD0;
 std::vector<bool> s_clicks;
 bool s_escape = false;
 // Gameplay: nothing up but the HUD (no menu, console, dialogue or loading screen takes the keys).
@@ -123,6 +132,22 @@ bool Take(const InputEvent* apChain) noexcept
             buttons = true;
             continue;
         }
+        if (s_picker && !s_open &&
+            ((cButton.idCode >= cKey1 && cButton.idCode <= cKey9) || cButton.idCode == UiInput::cEnter ||
+             cButton.idCode == UiInput::cNumpadEnter || cButton.idCode == cUp || cButton.idCode == cDown))
+        {
+            if (cButton.IsPress())
+            {
+                if (cButton.idCode == cUp || cButton.idCode == cDown)
+                    s_moves += cButton.idCode == cUp ? -1 : 1;
+                else if (cButton.idCode == UiInput::cEnter || cButton.idCode == UiInput::cNumpadEnter)
+                    s_enter = true;
+                else
+                    s_picks.push_back(cButton.idCode - cKey1);
+            }
+            buttons = true;
+            continue;
+        }
         if (cButton.idCode == cLeftShift || cButton.idCode == cRightShift)
             s_shift = !cButton.IsRelease();
         if (!cButton.IsPress())
@@ -142,14 +167,36 @@ bool Take(const InputEvent* apChain) noexcept
     return s_open || buttons;
 }
 
-void SetButtonsShown(bool aShown) noexcept
+void SetButtonsShown(bool aShown, bool aPicker) noexcept
 {
     s_buttons = aShown;
+    s_picker = aShown && aPicker;
     if (!aShown)
     {
         s_clicks.clear();
         s_escape = false;
     }
+    if (!s_picker)
+    {
+        s_picks.clear();
+        s_moves = 0;
+        s_enter = false;
+    }
+}
+
+int TakeMoves() noexcept
+{
+    return std::exchange(s_moves, 0);
+}
+
+bool TakeEnter() noexcept
+{
+    return std::exchange(s_enter, false);
+}
+
+std::vector<uint32_t> TakePicks() noexcept
+{
+    return std::exchange(s_picks, {});
 }
 
 std::vector<bool> TakeClicks() noexcept

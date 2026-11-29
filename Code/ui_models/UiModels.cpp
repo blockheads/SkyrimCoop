@@ -105,10 +105,19 @@ bool DeathModel::Bind(Rml::Context& aContext)
 bool JoinModel::Bind(Rml::Context& aContext)
 {
     auto model = aContext.CreateDataModel("join");
-    if (!model || !model.RegisterArray<Rml::Vector<Rml::String>>() || !model.Bind("visible", &Visible) ||
+    if (!model)
+        return false;
+    if (auto row = model.RegisterStruct<CharacterRow>())
+    {
+        row.RegisterMember("number", &CharacterRow::Number);
+        row.RegisterMember("name", &CharacterRow::Name);
+        row.RegisterMember("source", &CharacterRow::Source);
+    }
+    if (!model.RegisterArray<Rml::Vector<CharacterRow>>() || !model.RegisterArray<Rml::Vector<Rml::String>>() || !model.Bind("visible", &Visible) ||
         !model.Bind("state", &State) || !model.Bind("step", &Step) || !model.Bind("completed", &Completed) ||
         !model.Bind("progress", &Progress) || !model.Bind("address", &Address) || !model.Bind("reason", &Reason) ||
-        !model.Bind("message", &Message) || !model.Bind("details", &Details))
+        !model.Bind("message", &Message) || !model.Bind("details", &Details) || !model.Bind("characters", &Characters) ||
+        !model.Bind("selected", &Selected))
         return false;
     Handle = model.GetModelHandle();
     return true;
@@ -124,6 +133,19 @@ Rml::Vector<ChatLine> ShownChatLines(const Rml::Vector<ReceivedLine>& acReceived
         if (aOpen || aNow - acReceived[i].At < cShownFor)
             shown.push_back(acReceived[i].Line);
     return shown;
+}
+
+void JoinModel::Move(int aMoves)
+{
+    if (Characters.empty())
+        return;
+    Selected = std::clamp(Selected + aMoves, 0, int(Characters.size()) - 1);
+    Handle.DirtyVariable("selected");
+}
+
+Rml::String JoinModel::Highlighted() const
+{
+    return "pick-" + std::to_string(Selected);
 }
 
 Rml::String JoinModel::CopyText() const

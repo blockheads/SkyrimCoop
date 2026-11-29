@@ -88,6 +88,17 @@ void Hook_Renderer_Init(Renderer* self, BSGraphics::RendererInitOSData* aOSData,
 
 void (*StopTimer)(int) = nullptr;
 
+// IMenu::PostDisplay (33632, vtable slot 6): displays the menu's movie. The UI's draw (0x14116AC80) runs it for each
+// menu in depth order, the Cursor Menu last: our UI drawn just before it sits under the cursor.
+using TPostDisplay = void(void*);
+TPostDisplay* RealCursorPostDisplay = nullptr;
+void Hook_CursorPostDisplay(void* apMenu)
+{
+    if (g_sRs)
+        g_sRs->OnCursorDisplay();
+    RealCursorPostDisplay(apMenu);
+}
+
 // Insert us at the End
 void Hook_StopTimer(int type)
 {
@@ -123,6 +134,12 @@ static Hooks::Initializer s_viewportHooks(
         const VersionDbPtr<void> timerLoc(77246);
 
         Hooks::SwapCall(mem::pointer(timerLoc.GetPtr()) + 9, StopTimer, &Hook_StopTimer);
+
+        // CursorMenu's vtable (215246), docs/re/systems/ui-rendering.md.
+        const VersionDbPtr<void*> cursorVTable(215246);
+        void** pSlot = cursorVTable.Get() + 6;
+        RealCursorPostDisplay = reinterpret_cast<TPostDisplay*>(*pSlot);
+        Hooks::Put(mem::pointer(pSlot), reinterpret_cast<void*>(&Hook_CursorPostDisplay));
 
         // Once we find a proper way to locate it for different versions, go back to swapcall
         // Hooks::SwapCall(mem::pointer(initLoc.GetPtr()) + 0xD1A, Renderer_Init, &Hook_Renderer_Init);

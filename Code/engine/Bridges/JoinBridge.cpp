@@ -30,6 +30,7 @@
 #include <Structs/SystemQuestState.h>
 #include <DragonSouls.h>
 
+#include <cstring>
 #include <fstream>
 #include <random>
 
@@ -420,6 +421,44 @@ uint32_t JoinBridge::CurrentCharacter() const noexcept
 void JoinBridge::LimitSaveList(SaveList::Limit aLimit) noexcept
 {
     BGSSaveLoadManager::LimitSaveList(aLimit);
+}
+
+std::vector<CharacterChoice::OwnSave> JoinBridge::OwnSaves() noexcept
+{
+    // The magic, the header block's u32 size, then that block (WriteSaveHeader 35672, save-game.md "A save's header").
+    constexpr size_t cPrefix = 13 + 4;
+    constexpr uint32_t cMaxBlock = 64 * 1024;
+    std::vector<CharacterChoice::OwnSave> saves;
+    const auto cFolder = BGSSaveLoadManager::SaveFilePath("x").parent_path();
+    std::error_code error;
+    for (const auto& cEntry : std::filesystem::directory_iterator(cFolder, error))
+    {
+        if (!cEntry.is_regular_file(error) || cEntry.path().extension() != ".ess")
+            continue;
+        std::ifstream file(cEntry.path(), std::ios::binary);
+        std::string bytes(cPrefix, '\0');
+        if (!file.read(bytes.data(), cPrefix))
+            continue;
+        uint32_t block = 0;
+        std::memcpy(&block, bytes.data() + 13, 4);
+        if (block > cMaxBlock)
+            continue;
+        bytes.resize(cPrefix + block);
+        file.read(bytes.data() + cPrefix, block);
+        bytes.resize(cPrefix + static_cast<size_t>(file.gcount()));
+        saves.push_back({cEntry.path().stem().string(), std::move(bytes)});
+    }
+    return saves;
+}
+
+void JoinBridge::LoadSave(const std::string& acName) noexcept
+{
+    MainLoopTasks::Queue([cName = acName] {
+        BGSSaveLoadManager* pManager = BGSSaveLoadManager::Get();
+        spdlog::info("JoinBridge: loading this player's save {}", cName);
+        if (!pManager || !pManager->Load(cName.c_str()))
+            World::Runner().Trigger(GameLoadFailedEvent{cName});
+    });
 }
 
 void JoinBridge::DeleteSave(const std::string& acName) noexcept

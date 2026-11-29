@@ -245,6 +245,7 @@ void TransportService::OnConnected()
         request.PlayerKey = std::move(offer.PlayerKey);
         request.WantsWorld = offer.WantsWorld;
         request.HasCharacter = offer.HasCharacter;
+        request.Choosing = offer.Choosing;
         request.HeldSaves = std::move(offer.HeldSaves);
     }
 

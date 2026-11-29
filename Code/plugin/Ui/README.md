@@ -180,9 +180,13 @@ The game loads the party, chat and join documents.
   when joined or idle. A refusal brings its sentence and details (`JoinRefusal`); the steps on the way are
   worded by the panel. Back hides the refusal until the status changes; Copy puts `JoinModel::CopyText`
   (shared with the workbench) on the Windows clipboard.
-- **Input:** while the refusal's buttons show, `UiInput` takes the left mouse button and Escape from the
-  game (the main menu gets neither); the menus' cursor (`MenuCursor`) moves RmlUi's pointer. Escape is
-  Back, for a refusal over gameplay, where no cursor is up.
+- **Input:** while the refusal's buttons or the character picker show, `UiInput` takes the left mouse
+  button and Escape from the game (the main menu gets neither), and for the picker the keys 1 to 9; the
+  menus' cursor (`MenuCursor`) moves RmlUi's pointer. Escape is Back, for a refusal or the picker over
+  gameplay, where no cursor is up. A row has one highlight: hovering it with the mouse moves it there, as Up and Down do, and Enter picks it. Up and Down scroll a long list to keep the highlighted row in view.
+- **Draw order:** while Skyrim's Cursor Menu is up, the documents draw just before the cursor's movie, so the
+  cursor stays on top. Otherwise they draw at the end of the frame
+  ([ui-rendering.md](../../../docs/re/systems/ui-rendering.md)).
 - **Chat lines about the session** (`SessionNoticeEvent`, worded by `SessionService`): "Lydia joined the
   party." for a player arriving (`NotifyPlayerJoined::Arrived`; not for the players a newcomer is told
   about), "Lydia left the party.", and "Lydia has perished." in red (`ChatLine::Perished`) on every game
@@ -193,14 +197,17 @@ The game loads the party, chat and join documents.
 ## V1 menu and character flow
 
 Skyrim owns its normal main menu and save/load screens. There are no added Host Game or Characters
-entries, custom save picker, character library/default-profile selector, standalone character export,
-or character editor of ours. Hosting setup stays with the session/Steam work.
+entries, custom save picker, standalone character export, or character editor of ours. Hosting setup
+stays with the session/Steam work.
 
-Steam joining owns entry into the co-op flow. A player's existing character in the host's world is
-preferred. An unknown friend at the main menu enters the bundled creation room, customizes and names
-the character in Skyrim's native menu, then automatically joins. A character from an already loaded game can
-also come along. Campaign character records remain authoritative for returning players. The UI supplies connection/loading/refusal presentation and yields to Skyrim whenever its
-native character creator is active. It does not introduce another character-management route.
+Steam joining owns entry into the co-op flow. Once the host's gate passes, the join panel's character
+picker (`choosing_character`, 2026-11-29, titled "Choose Your Character") lists the player's characters:
+each one the host's world keeps for this player ("Last seen in <host>'s world", the host's Steam name), the character of the game the invite reached, at the main menu each own character's
+newest save, and a new character (the bundled creation room and Skyrim's native menu, then the join goes
+on). A row's number key or a click picks it; Back (or Escape) ends the join and leaves the lobby. A single
+choice is taken at once (a first join from a game brings its character, an unknown friend with no saves
+goes straight to creation). Campaign character records remain authoritative for returning players: a
+player's characters in the host's save are its account key, then `<key>/2`, `/3`...
 
 The `creating_character` state keeps the join overlay hidden while Skyrim runs its native creator.
 

@@ -194,6 +194,7 @@ inline void FillValue(FillArchive& aFill, AuthenticationRequest& aValue)
     aFill(aValue.Game, aValue.Version, aValue.UserMods, aValue.Username, aValue.WorldSpaceId, aValue.CellId, aValue.Level, aValue.PlayerTime,
           aValue.PlayerKey, aValue.WantsWorld, aValue.HasCharacter);
     aValue.HeldSaves = {std::string(32, 'a'), std::string(32, 'b')};
+    aValue.Choosing = true;
 }
 inline void FillValue(FillArchive& aFill, AnnounceCharacterRequest& aValue)
 {

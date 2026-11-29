@@ -7,6 +7,7 @@
 #include <catch2/catch.hpp>
 
 #include <game/HostAuthority.h>
+#include <join/CharacterChoice.h>
 #include <Messages/ContainerTransferRequest.h>
 #include <core/HostNetwork.h>
 #include <core/RecipeBook.h>
@@ -275,6 +276,8 @@ struct Session
     std::optional<std::string> WorldSave;
     std::vector<std::string> SaveImages;
     size_t SaveBytes = 100;
+    // The characters the host's save keeps (CharactersOf), every player's.
+    std::vector<CharacterSummary> KeptCharacters;
 
 private:
     void Capture(ConnectionId_t aTo, const void* apData, uint32_t aSize)
@@ -288,6 +291,13 @@ private:
     {
         HostGame game;
         game.SaveWorld = [this] { return WorldSave; };
+        game.CharactersOf = [this](const std::string& acAccount) {
+            std::vector<CharacterSummary> characters;
+            for (const auto& cKept : KeptCharacters)
+                if (CharacterChoice::IsOf(acAccount, cKept.Key))
+                    characters.push_back(cKept);
+            return characters;
+        };
         // As SaveLibrary::Encode: against the first held image it still has, else whole.
         game.EncodeSave = [this](const std::string& acSave, const std::vector<std::string>& acHeld) {
             auto pStream = std::make_shared<SaveTransfer::Stream>();

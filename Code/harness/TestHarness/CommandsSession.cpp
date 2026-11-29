@@ -94,14 +94,16 @@ nlohmann::json BugReport(Harness&, const nlohmann::json& acRequest)
     return Ok();
 }
 
-// {"cmd": "join_world", "port": N}: joins the session on that port with the host's world, from this game (its character
-// comes along) or from the main menu, as the join screen will. The host across a network namespace link
-// (SKYRIMCOOP_JOIN_HOST), loopback otherwise.
+// {"cmd": "join_world", "port": N, "choose"?: true}: joins the session on that port with the host's world, from this game
+// (its character comes along) or from the main menu. With choose, the player picks its character in the join panel
+// first, as a Steam invite's join does. The host across a network namespace link (SKYRIMCOOP_JOIN_HOST), loopback
+// otherwise.
 nlohmann::json JoinWorld(Harness&, const nlohmann::json& acRequest)
 {
     const char* pHost = std::getenv("SKYRIMCOOP_JOIN_HOST");
     const std::string cEndpoint = std::format("{}:{}", pHost && *pHost ? pHost : "127.0.0.1", acRequest.value("port", 0u));
-    return World::Get().ctx().at<JoinService>().Join(cEndpoint) ? Ok() : Error("joining already, or in a session");
+    return World::Get().ctx().at<JoinService>().Join(cEndpoint, acRequest.value("choose", false)) ? Ok()
+                                                                                                    : Error("joining already, or in a session");
 }
 
 nlohmann::json Describe(const PlayerRecord& acRecord)
