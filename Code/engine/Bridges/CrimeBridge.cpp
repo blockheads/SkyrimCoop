@@ -672,7 +672,7 @@ static Hooks::Initializer s_hooks([] {
     HOOK_ID(39557, &RealSetPendingCrime, HookSetPendingCrime);
     HOOK_ID(39631, &RealProcessPendingCrime, HookProcessPendingCrime);
     HOOK_ID(37757, &RealFindKnowledgeState, HookFindKnowledgeState);
-    // 1.7.104 offsets (read in IDA); the callees by Address Library ID.
+    // The same offsets on 1.7.104 and 1.6.1170 (read in IDA, compared on both); the callees by Address Library ID.
     SwapWarningCall(37556, 0xF0, 29811, RealWarningLocation, &WarningLocation);
     SwapWarningCall(37556, 0x13A, 29855, RealWarningTarget, &WarningTarget);
     SwapWarningCall(39673, 0x1CB, 37250, RealWarnIsFacing, &WarnIsFacing);

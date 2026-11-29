@@ -105,12 +105,12 @@ static_assert(offsetof(GoldEntry, Next) == 0x18);
 static_assert(sizeof(GoldMap) == 0x28);
 static_assert(offsetof(GoldMap, Capacity) == 0x4);
 static_assert(offsetof(GoldMap, Entries) == 0x20);
-// Measured in 40641, 40655 and 37422, not derived from the shift.
-static_assert(offsetof(Player, Bounty) == 0x3F8);
-static_assert(offsetof(Player, TheftWarnings) == 0x6D8);
-static_assert(offsetof(Player, JailFaction) == 0x728);
-static_assert(offsetof(Player, JailSentence) == 0x730);
-static_assert(offsetof(Player, Flags4) == 0xBEC);
+// 1.6.1170 offsets plus the player shift, measured on both runtimes in 40641, 40655 and 37422.
+static_assert(offsetof(Player, Bounty) == 0x3F0 + SkyrimRuntime::PlayerShift);
+static_assert(offsetof(Player, TheftWarnings) == 0x6D0 + SkyrimRuntime::PlayerShift);
+static_assert(offsetof(Player, JailFaction) == 0x720 + SkyrimRuntime::PlayerShift);
+static_assert(offsetof(Player, JailSentence) == 0x728 + SkyrimRuntime::PlayerShift);
+static_assert(offsetof(Player, Flags4) == 0xBE4 + SkyrimRuntime::PlayerShift);
 static_assert(offsetof(Faction, Flags) == 0x58);
 static_assert(offsetof(Faction, JailMarker) == 0x60);
 static_assert(offsetof(Faction, StolenContainer) == 0x70);

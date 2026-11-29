@@ -11,6 +11,11 @@ code comment, reads from history: `git show b7b43a3bd:docs/design/<name>.md`.
 authority), and the Skyrim Together server is gone. Guests own only their own player; the host owns
 every NPC and the world.
 
+**Runtimes:** Steam 1.7.104 (default) and 1.6.1170 (`--skyrim_version=1.6.1170`), restored 2026-11-29 after PR #146
+removed it; differences in `Code/engine/RuntimeVersion.h`, audit in `docs/re/systems/runtime-versions.md`. The
+restoration also fixed the beast perk-point globals on 1.7.104 (default objects 326/327, not 320/321), and on 1.6.1170
+turned on the crime-warning hooks, the swing impulse and the lockpicking menu's main-thread build.
+
 ## Next (2026-11-05)
 
 In order. Each bug follows the bug-fix flow (CLAUDE.md).
@@ -369,7 +374,7 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 - **Menu mode and `equipitem`:** an NPC's `equipitem` run while paused never shows
   (`AIProcess::Update3DModel_Impl` reads menu mode; not traced). Why the harness pauses only cell changes.
 - **Lock order, vanilla:** `coc` while the exterior world steps inverts the extra-data and `bhkWorld`
-  locks. Listed in `scripts/lock_order_known-1.7.104.txt`, not fixed.
+  locks. Listed in `scripts/lock_order_known.txt`, not fixed.
 - **Host hang in `dialogue-refused-start` (2026-10-22, the 25th scenario of a `--tag ai,combat,magic,spawn,session,scripts`
   run; 3 of 3 alone).** The main thread waits for jobs in `Main` (36555); one job thread waits in `Mutex::Lock1`
   (13129, the engine's `BSSpinLock`) from `MenuTopicManager` (35289) → `Actor::UpdateInDialogue` (37541) → our

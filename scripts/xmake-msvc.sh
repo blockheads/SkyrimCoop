@@ -8,8 +8,21 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 T="$ROOT/build/toolchains"
-BUILD_DIR="$ROOT/build"
-export XMAKE_CONFIGDIR="$ROOT/build/msvc-config"
+SKYRIM_BUILD="${COOP_SKYRIM_VERSION:-latest}"
+# Accept the xmake option on configure or build; keep each runtime's cache and objects separate.
+ARGS=()
+for argument in "$@"; do
+    case "$argument" in
+        --skyrim_version=*) SKYRIM_BUILD="${argument#*=}" ;;
+        *) ARGS+=("$argument") ;;
+    esac
+done
+set -- "${ARGS[@]}"
+case "$SKYRIM_BUILD" in
+    latest|1.7.104) BUILD_DIR="$ROOT/build"; export XMAKE_CONFIGDIR="$ROOT/build/msvc-config" ;;
+    1.6.1170) BUILD_DIR="$ROOT/build/skyrim-1.6.1170"; export XMAKE_CONFIGDIR="$ROOT/build/msvc-config-1.6.1170" ;;
+    *) echo "Unsupported COOP_SKYRIM_VERSION: $SKYRIM_BUILD" >&2; exit 2 ;;
+esac
 # COOP_MSVC_TESTS=1 (Windows): the native tests, as scripts/xmake-linux.sh builds them on Linux: their own config
 # (build/windows-tests-config), debug, into build/windows/x64/debug. No harness and no Tracy: its lifetime is manual and
 # only the plugin starts it, so a zone in a test's sync layer would crash.
@@ -36,9 +49,9 @@ if [[ "${1:-}" == "f" || "${1:-}" == "config" ]]; then
         exec xmake f -P "$ROOT" -p windows -a x64 -m debug --toolchain=clang-cl --test_harness=n --profiler=n --windows_tests=y -o "$BUILD_DIR" -y "$@" < /dev/null
     fi
     if [[ -n "$WINDOWS" ]]; then
-        exec xmake f -P "$ROOT" -p windows -a x64 --toolchain=clang-cl --test_harness=y --profiler=y -o "$BUILD_DIR" "$@"
+        exec xmake f -P "$ROOT" -p windows -a x64 --toolchain=clang-cl --test_harness=y --profiler=y --skyrim_version="$SKYRIM_BUILD" -o "$BUILD_DIR" "$@"
     fi
-    exec xmake f -P "$ROOT" -p windows -a x64 --toolchain=clang-cl --sdk="$T/winsysroot" --test_harness=y --profiler=y -o "$BUILD_DIR" "$@"
+    exec xmake f -P "$ROOT" -p windows -a x64 --toolchain=clang-cl --sdk="$T/winsysroot" --test_harness=y --profiler=y --skyrim_version="$SKYRIM_BUILD" -o "$BUILD_DIR" "$@"
 fi
 # Always this checkout's project: in a git worktree (inside the main checkout) xmake would take the parent's.
 if [[ $# -gt 0 && "$1" != -* ]]; then
