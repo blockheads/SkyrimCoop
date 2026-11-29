@@ -59,7 +59,7 @@ every other section needs the duo.
 **Combat**
 
 - [A guest's game stalls on its first swing](#a-guests-game-stalls-on-its-first-swing): small
-- [A guest's horse in a trap](#a-guests-horse-in-a-trap): small, no duo first
+- [A trap's hit on a horse handed back](#a-traps-hit-on-a-horse-handed-back): small
 - [After the host loads a save, a guest's moved objects stay](#after-the-host-loads-a-save-a-guests-moved-objects-stay): medium
 
 **Found by the playthrough flow**
@@ -554,17 +554,18 @@ report and the guest's log around the swing say what the main thread waited on. 
 
 Size: small. Needs: the duo.
 
-### A guest's horse in a trap
+### A trap's hit on a horse handed back
 
-Agent task: route a trap's contact and hit for a guest-owned actor that is not its player (a ridden horse) to its owner's
-game, with a mounted GameTests flow in which the horse loses health once.
+Agent task: keep a trap's hit on a horse whose guest rider just got off: a GameTests flow that ends the dismount between
+the contact and the script's hit, the horse losing health once.
 
-Size: small. Needs: no duo first (GameTests), the duo to confirm.
+Size: small. Needs: no duo first (GameTests).
 
-- **A guest's ridden horse takes no trap damage** (review of PR #124, 2026-11-24, read, not measured): on the guest it
-  is `Local`, so `TrapRules::OfContact` drops its contact; on the host it is a `Copy`, so `OfHit` drops the script's
-  hit, and `HostCombat::OnTrapHit` accepts only player targets. `trap_rules_tests` currently expects the drop.
-  - Start: `TrapRules.h` (`OfContact`, `OfHit`), `HostCombat::OnTrapContact` / `OnTrapHit` (owner checks).
+- **A hit lost in the hand-back** (review of PR #187, 2026-11-29, read, not measured): after the dismount
+  `HostClaims::GiveBack` makes the host the horse's owner while `HostTakeBacks` keeps the host's engine actor a copy
+  until its last graph update plays. A trap's `ProcessTrapHit` in that window: `TrapRules::OfHit(Copy)` asks the owner,
+  and `HostCombat::OnTrapHit` drops it because the owner is the host. Neither game applies it.
+  - Start: `HostCombat::OnTrapHit`, `HostTakeBacks`.
 
 ### After the host loads a save, a guest's moved objects stay
 

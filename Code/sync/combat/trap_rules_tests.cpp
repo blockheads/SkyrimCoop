@@ -8,7 +8,7 @@
 using namespace TrapRules;
 using enum HitRules::Party;
 
-TEST_CASE("A trap's contact is judged by the touched player's own game", "[TrapRules]")
+TEST_CASE("A trap's contact is judged by the touched actor's owner's game", "[TrapRules]")
 {
     CHECK(OfContact(false, false, LocalPlayer, false) == Contact::Raise); // single player
     CHECK(OfContact(true, true, LocalPlayer, false) == Contact::Raise);
@@ -18,15 +18,20 @@ TEST_CASE("A trap's contact is judged by the touched player's own game", "[TrapR
     CHECK(OfContact(true, false, LocalPlayer, false) == Contact::AskHost);
     CHECK(OfContact(true, false, OtherPlayer, false) == Contact::Drop);
     CHECK(OfContact(true, false, Copy, false) == Contact::Drop);
+    CHECK(OfContact(true, false, Local, false) == Contact::AskHost); // a guest's ridden horse
+    CHECK(OfContact(true, true, Copy, false) == Contact::Drop);
+    CHECK(OfContact(true, true, Copy, true) == Contact::Raise);
 }
 
-TEST_CASE("A trap's hit is taken by its target's own game", "[TrapRules]")
+TEST_CASE("A trap's hit is taken by its target's owner's game", "[TrapRules]")
 {
     CHECK(OfHit(false, false, LocalPlayer) == Hit::Apply);
     CHECK(OfHit(true, true, LocalPlayer) == Hit::Apply);
     CHECK(OfHit(true, true, Local) == Hit::Apply);
     CHECK(OfHit(true, true, OtherPlayer) == Hit::AskOwner);
-    CHECK(OfHit(true, true, Copy) == Hit::Drop); // an NPC a guest holds (its ridden horse)
+    CHECK(OfHit(true, true, Copy) == Hit::AskOwner); // an NPC a guest holds (its ridden horse)
+    CHECK(OfHit(true, false, Copy) == Hit::Drop);
+    CHECK(OfHit(true, false, Local) == Hit::Apply);
     CHECK(OfHit(true, false, OtherPlayer) == Hit::Drop);
     CHECK(OfHit(true, false, LocalPlayer) == Hit::Apply);
 }

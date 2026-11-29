@@ -1,4 +1,5 @@
 """Traps (docs/re/systems/traps.md): who a trap touched and hurt, in each game."""
+import math
 import time
 
 
@@ -152,6 +153,48 @@ class TrapActions:
             raise ctx.failure(f"[{who}] the trap hurt it in {rounds - len(missed)} of {rounds} rounds; missed {missed}: "
                               f"{[results[i] for i in missed]}")
         return results
+
+    def rider_meets_trap(ctx, instance, horse, base="7144D", ahead=400.0, aside=500.0, seconds=4.0):
+        """The guest's player, riding `horse`, rides onto a trap (`base`: a bear trap, which fires on OnTriggerEnter) the
+        host placed `ahead` units before it (the host's player then `aside` units to the right): the guest's game takes
+        exactly one hit with no actor cause on the horse (TESHitEvent) and its health drops, and the host's copy shows it; else fails naming
+        each game's trap contacts and hits. Returns the health before and after."""
+        if instance not in ("client", "guest"):
+            raise ctx.failure(f"rider_meets_trap: the rider is the guest's player (the host's stages the trap), not {instance!r}")
+        placement = ctx.player_snapshot("client").get("placement") or {}
+        at, heading = placement["position"], placement["rotation"][2]
+        # Skyrim's heading: 0 north (+y), clockwise.
+        spot = [at[0] + ahead * math.sin(heading), at[1] + ahead * math.cos(heading), at[2]]
+        ctx.put_player("", spot)
+        trap = ctx.place_object(base)
+        ctx.put_player("", [spot[0] + aside * math.cos(heading), spot[1] - aside * math.sin(heading), spot[2]])
+        owner, copy = ctx.resolve(horse, "client"), ctx.resolve(horse, "")
+
+        def health(game, form):
+            value = (ctx.actor_state(game, form).get("values") or {}).get("health")
+            if value is None:
+                raise ctx.failure(f"[{game or 'host'}] no health read for the horse {form:X}")
+            return value
+        before = health("client", owner)
+        since = {g: ctx.engine_events(g)[1] for g in ("", "client")}
+        ctx.hold_key("client", "w", seconds)
+
+        def events(game, kind):
+            return [e for e in ctx.engine_events(game, since[game])[0] if e["kind"] == kind]
+        hits = lambda: [e for e in events("client", "hit") if e["target"] == owner]
+        def readout():
+            causes = [f"by {e['cause']:X}" for e in hits()]
+            contacts = {g or "host": [f"{e['trap']:X} on {e['target']:X}:{('start', 'stop', 'hit')[e['type']]}"
+                                      for e in events(g, "trap_hit")][:6] for g in ("", "client")}
+            return f"health {health('client', owner)} of {before}, trap {trap}, hits on the horse {causes}, contacts {contacts}"
+        ctx.wait_for("[client] the trap hurts the horse", lambda: hits() and health("client", owner) < before - 0.5, 5, explain=readout)
+        after = health("client", owner)
+        ctx.wait_for("[host] its copy of the horse shows the hit", lambda: abs(health("", copy) - after) < 1, 5,
+                     explain=lambda: f"copy {health('', copy)}, owner {after}")
+        # Read after the copy's wait: a second hit by then shows. A trap's has no actor cause (DoTrap1 37509's HitData).
+        if [e["cause"] for e in hits()] != [0]:
+            raise ctx.failure(f"[client] the horse took {len(hits())} hits, not one with no actor cause: {readout()}")
+        return {"before": before, "after": after}
 
     def world_projectiles(ctx, instance, reset=False):
         """How many projectiles of the world's objects (a dart trap) that game sent (the host) or launched (a guest)."""

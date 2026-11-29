@@ -102,6 +102,35 @@ SCENARIO("A trap that touches the host's player or an NPC hurts it on the host a
     CHECK(Health(host) == cHost - 30.f);
 }
 
+// Review of PR #124: a guest's horse was Local on its game (contact dropped) and a copy on the host (hit dropped).
+SCENARIO("A trap that touches a guest's ridden horse hurts it once, on the guest's game", "[traps][mounts]")
+{
+    constexpr uint32_t cHorseBase = 0x00109E3D;
+    Party party(1, [](FakeEngine& aEngine) {
+        Plugins(aEngine);
+        FakeEngine::MountGraph(aEngine);
+    });
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& guest = Party::Engine(party.Guest());
+    uint32_t horse = 0;
+    party.As(party.Host(), [&] { horse = host.LoadNpc(cHorseBase, kSmoke); });
+    party.Until([&] { return guest.CopiesOf(cHorseBase).size() == 1 && PlayerCopy(host); }, "the guest has the horse");
+    const uint32_t cHorse = guest.CopiesOf(cHorseBase)[0];
+    party.As(party.Guest(), [&] { guest.Activates(FakeEngine::kPlayer, cHorse); });
+    party.Until([&] { return guest.Mounts.contains(FakeEngine::kPlayer) && !guest.IsActorCopy(cHorse) && host.IsActorCopy(horse); }, "the guest rides its horse");
+    const float cHorseHealth = Health(guest, cHorse), cGuest = Health(guest);
+
+    // A ridden horse's own step names it (bhkTrapListener::ContactAdded 26067), on each game.
+    party.As(party.Guest(), [&] { guest.TouchesTrap(cHorse, kWall); });
+    party.As(party.Host(), [&] { host.TouchesTrap(horse, kWall); });
+    party.Until([&] { return Health(guest, cHorse) == cHorseHealth - 30.f; }, "the guest's horse takes the hit",
+                [&] { return std::format("horse {} of {}", Health(guest, cHorse), cHorseHealth); });
+    Settle(party, 1);
+    CHECK(Health(guest, cHorse) == cHorseHealth - 30.f);
+    CHECK(host.References.at(kWall).TrapContacts == std::vector{horse});
+    CHECK(Health(guest) == cGuest);
+}
+
 // The spike wall: a guest's graph, still in its clip as the host's next event came, refused it and stayed behind.
 SCENARIO("A trap's animations play on a guest in order, each once its clip has ended there", "[traps]")
 {
