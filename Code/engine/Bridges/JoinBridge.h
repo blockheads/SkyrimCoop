@@ -36,6 +36,8 @@ public:
     bool WriteHeldSave(const std::string& acId, const std::string& acData) noexcept override;
     void DropHeldSave(const std::string& acId) noexcept override;
 
+    std::vector<CharacterChoice::OwnSave> OwnSaves() noexcept override;
+    void LoadSave(const std::string& acName) noexcept override;
     void DeleteSave(const std::string& acName) noexcept override;
     std::optional<SaveFiles> ReadSave(const std::string& acName) noexcept override;
     void SetCharacter(uint32_t aCharacterId) noexcept override;

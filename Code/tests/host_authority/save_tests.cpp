@@ -152,6 +152,37 @@ TEST_CASE("A joining game gets the host's next save against one it holds", "[sav
     }
 }
 
+TEST_CASE("A game asking for its characters gets the host's save's for its player, and no save", "[save][join]")
+{
+    Session session;
+    session.SaveImages = {kNew};
+    session.WorldSave = kNew;
+    session.KeptCharacters = {{"steam:7", "Lydia", 12}, {"steam:7/2", "Mjoll", 3}, {"steam:70", "Aela", 6}, {"steam:8", "Serana", 40}};
+    auto join = JoinRequest("Lydia");
+    join.PlayerKey = "steam:7";
+    join.WantsWorld = true;
+    join.Choosing = true;
+    session.Receive(4, join);
+    session.Frame(16);
+
+    const auto cResponses = session.SentTo<AuthenticationResponse>(4);
+    REQUIRE(cResponses.size() == 1);
+    CHECK(cResponses[0]->Type == AuthenticationResponse::ResponseType::kChooseCharacter);
+    CHECK(cResponses[0]->Characters == std::vector<CharacterSummary>{{"steam:7", "Lydia", 12}, {"steam:7/2", "Mjoll", 3}});
+    CHECK(session.SentTo<NotifySaveChunk>(4).empty());
+
+    SECTION("its join with the character picked gets the save")
+    {
+        join.Choosing = false;
+        join.PlayerKey = "steam:7/2";
+        join.HasCharacter = true;
+        session.Receive(5, join);
+        session.Frame(32);
+        CHECK(session.SentTo<AuthenticationResponse>(5).back()->Type == AuthenticationResponse::ResponseType::kWorldFollows);
+        CHECK(session.SentTo<NotifySaveChunk>(5).size() == 1);
+    }
+}
+
 TEST_CASE("A game still joining when the host loads says it lost the save, and gets it", "[save][join]")
 {
     Session session;

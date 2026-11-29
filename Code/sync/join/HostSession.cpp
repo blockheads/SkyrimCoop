@@ -90,6 +90,17 @@ void HostSession::OnAuthentication(const AuthenticationRequest& acRequest, Conne
     }
 
     m_transfer.SetHeld(aSender, acRequest.HeldSaves);
+    if (acRequest.WantsWorld && acRequest.Choosing)
+    {
+        // The player picks first, then joins again with that character's key.
+        response.Type = kChooseCharacter;
+        if (m_game.CharactersOf)
+            response.Characters = m_game.CharactersOf(acRequest.PlayerKey);
+        spdlog::info("HostSession: {:x} '{}' chooses its character ({} kept)", aSender, acRequest.PlayerKey, response.Characters.size());
+        m_network.Send(aSender, response);
+        m_network.Kick(aSender);
+        return;
+    }
     if (acRequest.WantsWorld)
     {
         const bool cKnown = m_game.HasRecord && m_game.HasRecord(acRequest.PlayerKey);

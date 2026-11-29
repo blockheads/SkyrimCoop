@@ -54,6 +54,7 @@ Each verified system has a two-game scenario (`scripts/coop_test.py scenario <na
 | System | Status | Scenarios |
 |---|---|---|
 | Session, join, leave, kick, host rejoin | works | `session-roster`, `late-join-client`, `host-rejoins`, `host-kicks-client` |
+| Picking a character at join (2026-11-29) | works: a Steam invite's join shows the join panel's picker after the host's gate (the host's save's characters for this player, the game's own, at the main menu each own character's newest save, a new one; keys 1-9 or a click, Back ends the join). A player keeps several characters in the host's save (`<key>`, `<key>/2`...); an own save loads first, then joins as a new one ([save-game.md](re/systems/save-game.md), "A save's header") | `guest-picks-character-at-join`; GameTests `[pick]`, HostAuthorityTests "A game asking for its characters", UnitTests `character_choice_tests.cpp` |
 | Crafted or truncated messages (2026-11-26) | dropped: a non-player's messages other than a join go unread, every count is bounded (`Serialization::ReadCount`), a short read drops the message, snappy output is capped at 16 MB | tier 1 `[encoding.decoder]`, tier 2 `stranger_flows.cpp` |
 | One field list per message (2026-11-27) | a message or struct lists its fields once (`Fields`, `Wire/Archive.h`), both archives walk them, `==` defaulted; the hand-written serializers left: differential (`ActionEvent` and the messages carrying it), quantizers, versioned or validated reads | tier 1 `[encoding.fields]`: every opcode against bytes recorded from the old serializers |
 | Movement (players, host NPCs) | works | `steady-state`, `move-host-npc` |
@@ -685,6 +686,14 @@ What the first playtest build has besides what works today (the table above):
     rule), and an open chest's list follows another game's change (`SendInventoryUpdateMessage`). UnitTests
     `menu_auto_close_tests.cpp`, GameTests `perk_flows.cpp` (rejoin); Skyrim `ability-stays-on-copy` and the
     `coop_menus.py` live-menu checks pass; a chest lid's pose after an interrupted open is fixed (News, 2026-11-18).
+
+22. **Picking a character at join** (2026-11-29): the host's gate answers a join that asks (`AuthenticationRequest::
+    Choosing`, a Steam invite's) with the characters its save keeps for that player (`kChooseCharacter`,
+    `CharacterSummary`); the guest closes, the join panel lists them with the game's own character, at the main menu
+    each own character's newest save (read from its header, `CharacterChoice`) and a new one, and the pick joins again
+    under that character's key (a new one: the player's next free `<key>/n`). The harness's `join_world` keeps the
+    old rule unless `choose`. Open: a character brought again from an own save that the host already keeps becomes
+    another character (no link between a save's character and a record); more than nine rows are clickable only.
 
 Not in 1.0: a player list with kick and a settings screen (players join by Steam invite), the trade menu, mod support
 (RaceMenu adapter, animation mods, mod sync). Party map/compass markers are implemented on dev as recorded above.

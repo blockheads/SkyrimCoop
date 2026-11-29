@@ -20,6 +20,7 @@
 #include <scripts/SystemQuests.h>
 #include <ranges>
 #include <join/GameLoadedEvent.h>
+#include <join/GameLoadFailedEvent.h>
 #include <join/SaveService.h>
 #include <join/SaveNames.h>
 #include <Wire/Buffer.h>
@@ -491,6 +492,49 @@ void FakeEngine::DeleteSave(const std::string& acName) noexcept
 {
     SavedFiles.erase(acName);
     SaveTimes.erase(acName);
+}
+
+std::vector<CharacterChoice::OwnSave> FakeEngine::OwnSaves() noexcept
+{
+    // An .ess file starts with its header (WriteSaveHeader, save-game.md "A save's header"): the saved player's name and
+    // level, its file time. The fake's file is its player's record after that.
+    std::vector<CharacterChoice::OwnSave> saves;
+    for (const auto& [cName, cFiles] : SavedFiles)
+    {
+        Wire::Buffer::Reader reader(std::span(reinterpret_cast<const uint8_t*>(cFiles.Game.data()), cFiles.Game.size()));
+        PlayerRecord saved;
+        saved.Deserialize(reader);
+        std::string block;
+        const auto put = [&](auto aValue) { block.append(reinterpret_cast<const char*>(&aValue), sizeof(aValue)); };
+        const auto text = [&](const std::string& acText) {
+            put(static_cast<uint16_t>(acText.size()));
+            block += acText;
+        };
+        const uint64_t cTime = SaveTimes.contains(cName) ? SaveTimes.at(cName) : 0;
+        put(uint32_t{12});
+        put(uint32_t{1});
+        text(saved.Name);
+        put(uint32_t{saved.Level});
+        text("Whiterun");
+        text("4.17.201");
+        text("NordRace");
+        put(uint16_t{0});
+        put(0.f);
+        put(0.f);
+        put(static_cast<uint32_t>(cTime));
+        put(static_cast<uint32_t>(cTime >> 32));
+        const auto cSize = static_cast<uint32_t>(block.size());
+        saves.push_back({cName, "TESV_SAVEGAME" + std::string(reinterpret_cast<const char*>(&cSize), 4) + block});
+    }
+    return saves;
+}
+
+void FakeEngine::LoadSave(const std::string& acName) noexcept
+{
+    if (const auto it = SavedFiles.find(acName); it != SavedFiles.end())
+        PendingLoad = {acName, it->second};
+    else
+        World::Get().GetRunner().Trigger(GameLoadFailedEvent{acName});
 }
 
 bool FakeEngine::Continues()

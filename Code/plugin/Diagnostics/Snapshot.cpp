@@ -426,7 +426,15 @@ nlohmann::json GameStatus()
     // The last attempt to join, and if it was refused, why.
     const auto& cJoin = world.ctx().at<JoinService>().GetStatus();
     nlohmann::json join = {{"state", ToString(cJoin.Current)}, {"reason", cJoin.Reason}, {"message", cJoin.Message},
-                                 {"details", cJoin.Details}, {"progress", cJoin.Progress}, {"joining", world.ctx().at<JoinService>().IsJoining()}};
+                                 {"details", cJoin.Details}, {"progress", cJoin.Progress}, {"joining", world.ctx().at<JoinService>().IsJoining()},
+                                 {"key", world.ctx().at<JoinService>().PlayerKey()}};
+    // The character picker's rows (choosing_character).
+    nlohmann::json characters = nlohmann::json::array();
+    constexpr const char* cKinds[] = {"kept", "bring", "own_save", "new"};
+    for (const CharacterOption& cOption : cJoin.Options)
+        characters.push_back({{"kind", cKinds[static_cast<size_t>(cOption.Type)]}, {"key", cOption.Key}, {"name", cOption.Name},
+                              {"level", cOption.Level}, {"place", cOption.Place}});
+    join["characters"] = std::move(characters);
     const auto& cTiming = world.ctx().at<JoinService>().GetMetrics();
     join["timings"] = {{"outcome", cTiming.Outcome}, {"total_ms", cTiming.TotalMs}, {"check_ms", cTiming.CheckMs}, {"creation_ms", cTiming.CreationMs},
         {"wait_for_world_ms", cTiming.WaitForWorldMs}, {"transfer_ms", cTiming.TransferMs}, {"decode_ms", cTiming.DecodeMs},

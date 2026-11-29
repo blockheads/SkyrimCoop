@@ -27,7 +27,7 @@ struct AuthenticationRequest final : RequestMessage
         return GetOpcode() == achRhs.GetOpcode() && Game == achRhs.Game && Version == achRhs.Version && UserMods == achRhs.UserMods && Username == achRhs.Username &&
                WorldSpaceId == achRhs.WorldSpaceId && CellId == achRhs.CellId && Level == achRhs.Level
             && PlayerTime == achRhs.PlayerTime && PlayerKey == achRhs.PlayerKey && WantsWorld == achRhs.WantsWorld &&
-               HasCharacter == achRhs.HasCharacter && HeldSaves == achRhs.HeldSaves;
+               HasCharacter == achRhs.HasCharacter && Choosing == achRhs.Choosing && HeldSaves == achRhs.HeldSaves;
     }
 
     GameVersions Game{};
@@ -44,6 +44,8 @@ struct AuthenticationRequest final : RequestMessage
     bool WantsWorld{};
     // Its game brings a character of its own (joined from a game it plays), for a host's save that has none.
     bool HasCharacter{};
+    // The player picks its character first: the host answers with the characters its save keeps for PlayerKey.
+    bool Choosing{};
     // The saves its store holds (their SHA-256 ids): the host encodes the next one against the newest it still has.
     std::vector<std::string> HeldSaves;
     static constexpr uint64_t kMaxHeldSaves = 16;

@@ -13,6 +13,7 @@ void AuthenticationRequest::SerializeRaw(Wire::Buffer::Writer& aWriter) const no
     Serialization::WriteString(aWriter, PlayerKey);
     Serialization::WriteBool(aWriter, WantsWorld);
     Serialization::WriteBool(aWriter, HasCharacter);
+    Serialization::WriteBool(aWriter, Choosing);
     Serialization::WriteVarInt(aWriter, HeldSaves.size());
     for (const auto& save : HeldSaves)
         Serialization::WriteString(aWriter, save);
@@ -33,6 +34,7 @@ void AuthenticationRequest::DeserializeRaw(Wire::Buffer::Reader& aReader) noexce
     PlayerKey = Serialization::ReadString(aReader);
     WantsWorld = Serialization::ReadBool(aReader);
     HasCharacter = Serialization::ReadBool(aReader);
+    Choosing = Serialization::ReadBool(aReader);
     HeldSaves.clear();
     const uint64_t cCount = Serialization::ReadCount(aReader, kMaxHeldSaves);
     for (uint64_t i = 0; i < cCount; ++i)

@@ -34,9 +34,12 @@ struct Key
 // The presses since the last call, while the chat is open.
 [[nodiscard]] std::vector<Key> TakeKeys() noexcept;
 
-// For UiService, once a frame: whether the join panel shows its buttons (Copy, Back). While it does, the left
-// mouse button and Escape go to the UI and not to the game's menus.
-void SetButtonsShown(bool aShown) noexcept;
+// For UiService, once a frame: whether the join panel shows its buttons (Copy, Back, the character picker's rows).
+// While it does, the left mouse button and Escape go to the UI and not to the game's menus; with aPicker the number
+// keys 1 to 9 too.
+void SetButtonsShown(bool aShown, bool aPicker = false) noexcept;
+// The picker's rows (0 for the key 1) pressed since the last call.
+[[nodiscard]] std::vector<uint32_t> TakePicks() noexcept;
 // The left button's presses (true) and releases (false) since the last call, while the buttons show.
 [[nodiscard]] std::vector<bool> TakeClicks() noexcept;
 // Escape was pressed since the last call, while the buttons show (Back, where no cursor is up).

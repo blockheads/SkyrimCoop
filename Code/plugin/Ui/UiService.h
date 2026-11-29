@@ -85,6 +85,7 @@ struct UiService
         Rml::Vector<Ui::ReceivedLine> Chat; // the last lines
         bool Connected = false;
         bool JoinButtons = false;
+        bool JoinPicker = false; // the character picker: its rows' number keys too
         bool Spectating = false;
         std::optional<Rml::Vector2i> Cursor; // the menus' cursor, while it is up
     };

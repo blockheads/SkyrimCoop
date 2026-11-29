@@ -108,6 +108,7 @@ struct Workbench final : Rml::EventListener
     Ui::PartyModel Party;
     Ui::ChatModel Chat;
     Ui::JoinModel Join;
+    Rml::String LastPick; // the picker row last clicked (the game's JoinService::Choose)
     Ui::DeathModel Death;
     Ui::PlayerColors PlayerColors;
     Rml::ElementDocument* JoinDocument = nullptr;
@@ -160,7 +161,9 @@ struct Workbench final : Rml::EventListener
         {
             glfwSetClipboardString(Window, Join.CopyText().c_str());
         }
-        else if (id == "back")
+        else if (id.starts_with("pick-"))
+            LastPick = id;
+        else if (id == "back" || id == "back-out")
         {
             const auto handle = Join.Handle;
             Join = {};
@@ -263,6 +266,10 @@ bool CheckInput(Workbench& aApp)
         aApp.Context->Update();
         return true;
     };
+    // The character picker: each row a button the game hears by its id.
+    if (!select("join-choosing-character.json") || !click("pick-1") || aApp.LastPick != "pick-1" || !click("back-out") ||
+        aApp.Join.State != "idle")
+        return false;
     if (!select("join-refused-mods_differ.json") || !click("copy"))
         return false;
     const char* pClipboard = glfwGetClipboardString(aApp.Window);

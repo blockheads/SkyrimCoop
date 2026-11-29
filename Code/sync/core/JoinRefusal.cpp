@@ -59,6 +59,8 @@ JoinStatus Failed(std::string_view aReason) noexcept
         status.Message = "Character creation is unavailable. Install and enable the bundled SkyrimCoopStart.esp, then accept the invite again.";
     else if (aReason == "creation_failed")
         status.Message = "Character creation couldn't finish starting or preparing your character. Return to the main menu and try the invite again.";
+    else if (aReason == "save_load_failed")
+        status.Message = "Your save didn't load. Pick another character, or accept the invite again.";
     else if (aReason == "no_character")
         status.Message = "The host's game has no character of yours yet: start or load a game of your own, then join from it.";
     else

@@ -277,11 +277,11 @@ void SteamService::OnControl(Peer& aPeer, const std::string& acLine) noexcept
             return Fail("no loopback port for the session's tunnel");
         const uint16_t cPort = pPort->Port();
         m_tunnels[aPeer.Connection] = {.Port = std::move(pPort)};
-        // The whole join (the host's save, this player's character) runs through the tunnel.
+        // The whole join (the host's save, the player's pick of its characters) runs through the tunnel.
         auto* pJoin = m_world.ctx().find<JoinService>();
         const std::string cEndpoint = std::format("127.0.0.1:{}", cPort);
         const bool cDialled = m_rejoining && pJoin ? pJoin->Redial(cEndpoint)
-                              : pJoin       ? pJoin->Join(cEndpoint)
+                              : pJoin       ? pJoin->Join(cEndpoint, true)
                                             : m_world.GetTransport().Connect(cEndpoint);
         if (!cDialled)
             return Fail("the transport would not dial the tunnel");

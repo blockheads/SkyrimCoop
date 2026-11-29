@@ -76,6 +76,7 @@ struct TransportService : Client
         std::string PlayerKey;
         bool WantsWorld{};
         bool HasCharacter{};
+        bool Choosing{};
         std::vector<std::string> HeldSaves;
     };
     void SetJoinOffer(std::function<JoinOffer()> aOffer) noexcept { m_joinOffer = std::move(aOffer); }

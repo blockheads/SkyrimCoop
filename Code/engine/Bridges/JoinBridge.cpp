@@ -422,6 +422,36 @@ void JoinBridge::LimitSaveList(SaveList::Limit aLimit) noexcept
     BGSSaveLoadManager::LimitSaveList(aLimit);
 }
 
+std::vector<CharacterChoice::OwnSave> JoinBridge::OwnSaves() noexcept
+{
+    // A header is a few hundred bytes after the magic (WriteSaveHeader 0x14061E9E0, save-game.md "A save's header").
+    constexpr size_t cHeaderBytes = 4096;
+    std::vector<CharacterChoice::OwnSave> saves;
+    const auto cFolder = BGSSaveLoadManager::SaveFilePath("x").parent_path();
+    std::error_code error;
+    for (const auto& cEntry : std::filesystem::directory_iterator(cFolder, error))
+    {
+        if (!cEntry.is_regular_file(error) || cEntry.path().extension() != ".ess")
+            continue;
+        std::ifstream file(cEntry.path(), std::ios::binary);
+        std::string bytes(cHeaderBytes, '\0');
+        file.read(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+        bytes.resize(static_cast<size_t>(file.gcount()));
+        saves.push_back({cEntry.path().stem().string(), std::move(bytes)});
+    }
+    return saves;
+}
+
+void JoinBridge::LoadSave(const std::string& acName) noexcept
+{
+    MainLoopTasks::Queue([cName = acName] {
+        BGSSaveLoadManager* pManager = BGSSaveLoadManager::Get();
+        spdlog::info("JoinBridge: loading this player's save {}", cName);
+        if (!pManager || !pManager->Load(cName.c_str()))
+            World::Runner().Trigger(GameLoadFailedEvent{cName});
+    });
+}
+
 void JoinBridge::DeleteSave(const std::string& acName) noexcept
 {
     auto game = BGSSaveLoadManager::SaveFilePath(acName.c_str());

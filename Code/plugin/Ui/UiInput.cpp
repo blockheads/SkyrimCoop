@@ -23,6 +23,11 @@ bool s_open = false;
 bool s_shift = false;
 std::vector<UiInput::Key> s_keys;
 bool s_buttons = false;
+bool s_picker = false;
+std::vector<uint32_t> s_picks;
+// DirectInput's 1 to 9 keys.
+constexpr uint32_t cKey1 = 0x02;
+constexpr uint32_t cKey9 = 0x0A;
 std::vector<bool> s_clicks;
 bool s_escape = false;
 // Gameplay: nothing up but the HUD (no menu, console, dialogue or loading screen takes the keys).
@@ -123,6 +128,13 @@ bool Take(const InputEvent* apChain) noexcept
             buttons = true;
             continue;
         }
+        if (s_picker && !s_open && cButton.idCode >= cKey1 && cButton.idCode <= cKey9)
+        {
+            if (cButton.IsPress())
+                s_picks.push_back(cButton.idCode - cKey1);
+            buttons = true;
+            continue;
+        }
         if (cButton.idCode == cLeftShift || cButton.idCode == cRightShift)
             s_shift = !cButton.IsRelease();
         if (!cButton.IsPress())
@@ -142,14 +154,22 @@ bool Take(const InputEvent* apChain) noexcept
     return s_open || buttons;
 }
 
-void SetButtonsShown(bool aShown) noexcept
+void SetButtonsShown(bool aShown, bool aPicker) noexcept
 {
     s_buttons = aShown;
+    s_picker = aShown && aPicker;
     if (!aShown)
     {
         s_clicks.clear();
         s_escape = false;
     }
+    if (!s_picker)
+        s_picks.clear();
+}
+
+std::vector<uint32_t> TakePicks() noexcept
+{
+    return std::exchange(s_picks, {});
 }
 
 std::vector<bool> TakeClicks() noexcept

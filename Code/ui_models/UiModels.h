@@ -86,6 +86,15 @@ struct DeathModel
     bool Bind(Rml::Context& aContext);
 };
 
+// A row of the join's character picker (its button pick-<row>): its key, the character and where it comes from.
+struct CharacterRow
+{
+    Rml::String Number;
+    Rml::String Name;
+    Rml::String Source;
+    bool operator==(const CharacterRow&) const = default;
+};
+
 // Presentation data only; the session owns transitions and refusal wording.
 struct JoinModel
 {
@@ -98,6 +107,8 @@ struct JoinModel
     Rml::String Reason;
     Rml::String Message;
     Rml::Vector<Rml::String> Details;
+    // choosing_character: the picker's rows.
+    Rml::Vector<CharacterRow> Characters;
     Rml::DataModelHandle Handle;
     bool Bind(Rml::Context& aContext);
     // What Copy puts on the clipboard: the state, the stable reason, the sentence and each detail, a line each.

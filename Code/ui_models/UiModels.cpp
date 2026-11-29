@@ -105,10 +105,18 @@ bool DeathModel::Bind(Rml::Context& aContext)
 bool JoinModel::Bind(Rml::Context& aContext)
 {
     auto model = aContext.CreateDataModel("join");
-    if (!model || !model.RegisterArray<Rml::Vector<Rml::String>>() || !model.Bind("visible", &Visible) ||
+    if (!model)
+        return false;
+    if (auto row = model.RegisterStruct<CharacterRow>())
+    {
+        row.RegisterMember("number", &CharacterRow::Number);
+        row.RegisterMember("name", &CharacterRow::Name);
+        row.RegisterMember("source", &CharacterRow::Source);
+    }
+    if (!model.RegisterArray<Rml::Vector<CharacterRow>>() || !model.RegisterArray<Rml::Vector<Rml::String>>() || !model.Bind("visible", &Visible) ||
         !model.Bind("state", &State) || !model.Bind("step", &Step) || !model.Bind("completed", &Completed) ||
         !model.Bind("progress", &Progress) || !model.Bind("address", &Address) || !model.Bind("reason", &Reason) ||
-        !model.Bind("message", &Message) || !model.Bind("details", &Details))
+        !model.Bind("message", &Message) || !model.Bind("details", &Details) || !model.Bind("characters", &Characters))
         return false;
     Handle = model.GetModelHandle();
     return true;

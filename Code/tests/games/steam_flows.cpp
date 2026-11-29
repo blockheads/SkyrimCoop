@@ -234,7 +234,7 @@ SCENARIO("A host with friends in its game does not leave it for an invite", "[st
     CHECK(lydia.IsHosting());
 }
 
-SCENARIO("A Steam invite at the main menu joins as a kept or newly created character", "[steam][creation]")
+SCENARIO("A Steam invite at the main menu joins as a picked kept or newly created character", "[steam][creation]")
 {
     Party party(1, SmokeWorld, false);
     World& host = party.Host();
@@ -256,6 +256,13 @@ SCENARIO("A Steam invite at the main menu joins as a kept or newly created chara
         kept.Name = "Lydia";
         kept.Level = 17;
         party.As(host, [&] { host.ctx().at<SaveService>().GetRecords().Put(kept); });
+        auto& join = guest.ctx().at<JoinService>();
+        party.Until([&] { return join.GetStatus().Current == JoinStatus::State::kChoosingCharacter; },
+                    "the friend's join panel lists its characters: the kept one and a new one");
+        REQUIRE(join.GetStatus().Options.size() == 2);
+        CHECK(join.GetStatus().Options[0].Name == "Lydia");
+        CHECK(join.GetStatus().Options[1].Type == CharacterOption::Kind::kNew);
+        party.As(guest, [&] { REQUIRE(join.Choose(0)); });
         party.Until([&] { return guest.GetTransport().IsOnline() && !guest.ctx().at<JoinService>().IsJoining(); },
                     "the friend's game joins the lobby, loads the host's save and joins as its kept character",
                     [&] { return std::format("Steam {} ({}), join {}", State(guest).State, State(guest).Error,

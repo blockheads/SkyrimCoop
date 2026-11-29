@@ -425,6 +425,97 @@ SCENARIO("A friend brings its character from a game of its own into the host's w
     }
 }
 
+SCENARIO("A friend picks which of its characters joins: one the host's save keeps, the game's own, a save of its own",
+         "[join][pick]")
+{
+    using enum CharacterOption::Kind;
+    Party party(1, SmokeWorld, false);
+    World& host = party.Host();
+    World& guest = party.Guest();
+    auto& guestEngine = Party::Engine(guest);
+    Plays(host, HostsCharacter());
+    Plays(guest, LydiasCharacter());
+    const std::string cAccount = KeyOf(guest);
+    JoinsWithWorld(party, host, guest, "the friend brings Lydia into the host's world");
+    party.Until([&] { return Records(host).Find(cAccount) != nullptr; }, "the host's game keeps Lydia under the friend's key");
+
+    // The friend's join panel lists aWanted, then it picks row aRow and plays in the session.
+    const auto picks = [&](const std::vector<std::pair<CharacterOption::Kind, std::string>>& acWanted, size_t aRow, const char* acpStep) {
+        party.As(guest, [&] { REQUIRE(Join(guest).Join(HostEndpoint(host), true)); });
+        party.Until([&] { return Join(guest).GetStatus().Current == JoinStatus::State::kChoosingCharacter; },
+                    "the host's gate answers with the friend's characters; the picker shows", [&] { return Describe(Join(guest).GetStatus()); });
+        std::vector<std::pair<CharacterOption::Kind, std::string>> shown;
+        for (const auto& cOption : Join(guest).GetStatus().Options)
+            shown.emplace_back(cOption.Type, cOption.Name);
+        CHECK(shown == acWanted);
+        CHECK_FALSE(guest.GetTransport().IsConnected());
+        party.As(guest, [&] { REQUIRE(Join(guest).Choose(aRow)); });
+        party.Until([&] { return guest.GetTransport().IsOnline() && !Join(guest).IsJoining(); }, acpStep,
+                    [&] { return Describe(Join(guest).GetStatus()); });
+    };
+    const auto leaves = [&] {
+        party.Leave(guest);
+        party.Until([&] { return !guest.GetTransport().IsConnected(); }, "the friend's game left the session");
+    };
+
+    // In a game of its own as Mjoll: the host's Lydia, or Mjoll.
+    leaves();
+    PlayerRecord mjoll = HostsCharacter();
+    mjoll.Name = "Mjoll";
+    mjoll.Level = 3;
+    Plays(guest, mjoll);
+    picks({{kKept, "Lydia"}, {kBring, "Mjoll"}}, 1, "the friend joins as Mjoll, the character it plays");
+    THEN("it plays Mjoll, and the host's save keeps her beside Lydia under the friend's next key")
+    {
+        CHECK(guestEngine.ReadPlayer().Name == "Mjoll");
+        party.Until([&] { return Records(host).Find(cAccount + "/2") != nullptr; }, "the host keeps Mjoll as the friend's second character");
+        CHECK(Records(host).Find(cAccount + "/2")->Name == "Mjoll");
+        CHECK(Records(host).Find(cAccount)->Name == "Lydia");
+    }
+
+    // At the main menu, with a save of its own Aela: both kept characters, Aela's save, or a new one.
+    party.Until([&] { return Records(host).Find(cAccount + "/2") != nullptr; }, "the host keeps Mjoll");
+    leaves();
+    PlayerRecord aela = HostsCharacter();
+    aela.Name = "Aela";
+    aela.Level = 6;
+    Plays(guest, aela);
+    const std::string cAelasSave = "Save3_0000AE1A_0_4165656C61_Falkreath_000010_20261128120000_1_1";
+    party.As(guest, [&] { guestEngine.WritesSaveFile(cAelasSave, guestEngine.MakeSave()); });
+    ToMainMenu(party, guest);
+    guestEngine.Loaded.clear();
+
+    WHEN("it picks Lydia, kept in the host's save")
+    {
+        picks({{kKept, "Lydia"}, {kKept, "Mjoll"}, {kOwnSave, "Aela"}, {kNew, ""}}, 0, "the friend joins as Lydia");
+        THEN("it plays Lydia under the friend's first key") CHECK(guestEngine.ReadPlayer().Name == "Lydia");
+        CHECK(Join(guest).PlayerKey() == cAccount);
+    }
+    WHEN("it picks Aela's save")
+    {
+        picks({{kKept, "Lydia"}, {kKept, "Mjoll"}, {kOwnSave, "Aela"}, {kNew, ""}}, 2, "the friend loads Aela's save, then joins as her");
+        THEN("its game loaded its own save, then the host's, and Aela is the friend's third character in the host's save")
+        {
+            CHECK(guestEngine.Loaded == std::vector<std::string>{cAelasSave, JoinService::kJoinSave});
+            CHECK(guestEngine.ReadPlayer().Name == "Aela");
+            party.Until([&] { return Records(host).Find(cAccount + "/3") != nullptr; }, "the host keeps Aela as the friend's third character");
+        }
+    }
+    WHEN("it backs out of the picker")
+    {
+        party.As(guest, [&] { REQUIRE(Join(guest).Join(HostEndpoint(host), true)); });
+        party.Until([&] { return Join(guest).GetStatus().Current == JoinStatus::State::kChoosingCharacter; }, "the picker shows");
+        party.As(guest, [&] { Join(guest).Decline(); });
+        THEN("the join is over, nothing loaded")
+        {
+            CHECK_FALSE(Join(guest).IsJoining());
+            CHECK(Join(guest).GetStatus().Current == JoinStatus::State::kIdle);
+            CHECK_FALSE(guest.GetTransport().IsConnected());
+            CHECK(guestEngine.Loaded.empty());
+        }
+    }
+}
+
 SCENARIO("A character joining again keeps its own souls and the words it unlocked; the party's words come with the host's save",
          "[join][dragonborn]")
 {

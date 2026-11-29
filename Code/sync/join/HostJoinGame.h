@@ -1,6 +1,7 @@
 #pragma once
 
 #include <join/SaveTransfer.h>
+#include <Structs/CharacterSummary.h>
 #include <Structs/GameVersions.h>
 #include <Structs/Mods.h>
 
@@ -21,6 +22,8 @@ struct HostJoinGame
     // else whole. None while it is being encoded (asked again next update); no data when the image is gone.
     std::function<std::shared_ptr<const SaveTransfer::Stream>(const std::string& acSave, const std::vector<std::string>& acHeld)> EncodeSave;
     std::function<bool(const std::string& acKey)> HasRecord;
+    // The characters the host's save keeps for a player (its account key, CharacterChoice::IsOf).
+    std::function<std::vector<CharacterSummary>(const std::string& acAccount)> CharactersOf;
     // The host's difficulty (0 Novice to 5 Legendary): the session's.
     std::function<uint32_t()> ReadDifficulty;
     // The host's Skyrim and SKSE, and its plugins in load order: every player's must be the same.

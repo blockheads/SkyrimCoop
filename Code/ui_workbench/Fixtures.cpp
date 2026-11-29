@@ -96,7 +96,7 @@ bool Parse(const Json& acData, Ui::PartyModel& aParty, Ui::ChatModel& aChat, Ui:
             return false;
         constexpr std::array states{"idle",    "connecting", "checking", "receiving_world", "creating_character",
                                     "loading", "joined",     "hosting",  "refused",         "ended",
-                                    "reconnecting"};
+                                    "reconnecting", "choosing_character"};
         if (std::find(states.begin(), states.end(), aJoin.State) == states.end())
             return false;
         if (join.contains("details"))
@@ -110,6 +110,21 @@ bool Parse(const Json& acData, Ui::PartyModel& aParty, Ui::ChatModel& aChat, Ui:
                 aJoin.Details.push_back(detail.get<std::string>());
             }
         }
+        if (join.contains("characters"))
+        {
+            if (!join["characters"].is_array())
+                return false;
+            for (const auto& row : join["characters"])
+            {
+                Ui::CharacterRow character;
+                if (!row.is_object() || !String(row, "number", character.Number) ||
+                    !String(row, "name", character.Name) || !String(row, "source", character.Source))
+                    return false;
+                aJoin.Characters.push_back(std::move(character));
+            }
+        }
+        if (aJoin.State == "choosing_character" && aJoin.Characters.empty())
+            return false;
         if ((aJoin.State == "refused" || aJoin.State == "ended") && (aJoin.Reason.empty() || aJoin.Message.empty()))
             return false;
     }

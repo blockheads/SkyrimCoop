@@ -245,6 +245,7 @@ void TransportService::OnConnected()
         request.PlayerKey = std::move(offer.PlayerKey);
         request.WantsWorld = offer.WantsWorld;
         request.HasCharacter = offer.HasCharacter;
+        request.Choosing = offer.Choosing;
         request.HeldSaves = std::move(offer.HeldSaves);
     }
 
@@ -317,8 +318,8 @@ void TransportService::HandleAuthenticationResponse(const AuthenticationResponse
         return; // quit the function here.
     }
 
-    // Joining from the main menu: the gate passed, the host's save follows (JoinService).
-    if (acMessage.Type == AR::kWorldFollows)
+    // Joining with the host's world: the gate passed, the host's save follows or the player picks a character (JoinService).
+    if (acMessage.Type == AR::kWorldFollows || acMessage.Type == AR::kChooseCharacter)
     {
         m_dispatcher.trigger(acMessage);
         return;
