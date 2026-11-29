@@ -46,6 +46,8 @@ struct HostDeath
     // A character's AI state as the host keeps it (HostRecords: its owner's, newest version only).
     void OnAiState(uint32_t aCharacterId, const ActorAiState& acState) noexcept;
     void Left(ConnectionId_t aPlayer) noexcept;
+    // A character's actor went (disabled, deleted, unloaded): its last AI state holds no fight any more.
+    void Forget(uint32_t aCharacterId) noexcept;
     // A party reload failed: every player is told why.
     void FailReload(const std::string& acError) noexcept;
     [[nodiscard]] bool Standing(ConnectionId_t aPlayer) const noexcept

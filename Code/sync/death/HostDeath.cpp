@@ -42,6 +42,13 @@ void HostDeath::Left(ConnectionId_t aPlayer) noexcept
     Broadcast();
 }
 
+void HostDeath::Forget(uint32_t aCharacterId) noexcept
+{
+    m_ai.erase(aCharacterId);
+    m_targets.erase(aCharacterId);
+    Reconsider();
+}
+
 void HostDeath::OnAiState(uint32_t aCharacterId, const ActorAiState& acState) noexcept
 {
     m_ai[aCharacterId] = acState;

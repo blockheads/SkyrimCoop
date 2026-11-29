@@ -41,6 +41,24 @@ Our answer: `HookUpdateInDialogue` skips the update while online and the speaker
 Out of a session the hook changes nothing, so solo play should still fault the same way: read, not run. It is the
 engine's own path with no code of ours in it, and it needs a script to delete a placed NPC mid-conversation.
 
+## A fighter that goes (read 2026-11-29)
+
+Read in IDA on 1.7.104. An actor disabled or a summon expiring mid-fight raises no combat end the host would hear;
+only its 3D going does:
+
+```
+TESObjectREFR::Disable (19801)   Set3D(null) first (+0xC9), then RemoveFromLevelList (41291, +0x25E):
+                                 handle out of allProcesses[level] (ProcessLists +0x90 + 8*level)
+SummonCreatureEffect::Finish     alive with a process: QueueKill, fade out (deleted at the fade's end)
+  (34991)                        else: SetDelete (vfunc 0x118), Set3D(null) (queued, or vfunc 0x360)
+```
+
+Either way the actor's NiNode is gone the next frame: the host's `RunActorDiscovery` raises `ActorRemovedEvent`,
+`RequestRemoveCharacter` reaches `HostCharacters::RemoveCharacter`, and `HostAuthority::ActorRemoved` forgets it in
+`HostRecords` and `HostDeath` (`Forget`). Until 2026-11-29 `HostDeath` kept the removed fighter's last AI state
+(`Combat` on, a standing player its target), so a downed player's respawn waited for good (seen with `unstage` in
+`drag_rounds`). Whether the engine ends its combat state on disable was not read; no AI state follows the removal.
+
 ## A reference's place when it is not loaded
 
 - **Measured:** a persistent reference outdoors out of the loaded cells has no parent cell, only a worldspace and a
