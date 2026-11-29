@@ -749,6 +749,21 @@ struct GraphMachine
 // holds `acFilter`: what an inactive machine will resume or start in.
 // aGraph: its manager's graph by index (a player's: 0 third person), -1 the one it shows.
 std::vector<GraphMachine> GetGraphMachines(uint32_t aFormId, const std::string& acFilter, int aGraph = -1) noexcept;
+// An expression modifier's clone in the actor's graphs and its compiled expressions (59688, 59684): its update
+// evaluates them unchecked (59686), so a clone with expressions and no set faults (docs/re/systems/behaviour-expressions.md).
+struct GraphExpressionModifier
+{
+    uint32_t Graph = 0; // its manager's graph index
+    std::string Behaviour;
+    std::string Name;
+    int32_t Expressions = 0;
+    bool Enabled = false;
+    bool CloneCompiled = false;
+    bool TemplateCompiled = false;
+    uintptr_t Clone = 0;
+};
+// Every expression modifier clone in all of the actor's graphs (each behaviour's template-to-clone map, 58359).
+std::vector<GraphExpressionModifier> GetGraphExpressionModifiers(uint32_t aFormId) noexcept;
 // An input event into one graph, through BShkbAnimationGraph::SendEvent (63591) and its hooks: whether a node took it.
 bool SendGraphEvent(BShkbAnimationGraph* apGraph, const BSFixedString& acEvent) noexcept;
 

@@ -882,6 +882,24 @@ Size: small. Needs: the evidence above, then the duo (`party-fast-travels --repe
   rerun). The guest's game had crashed: `crash-2026-11-22-03-04-37.log` in the worktree's client prefix, a null read
   (`+0x18`) in `hkbBehaviorGraph` code (60025, from 59686, 59311, 58329) under our graph hooks (two frames of ours,
   from 63587 and 63358). So at least one such hang is that crash.
+- 2026-11-28, `agent/travel-graph-crash`: the engine path read in IDA
+  ([behaviour-expressions.md](re/systems/behaviour-expressions.md)); the crash log is gone. The faulting function
+  is an expression modifier's evaluate (60025), whose first read is its compiled set's `+0x18`: the update (59686)
+  checks the modifier's expressions but not its compiled set (`+0x58`), so the crash points at a modifier with no
+  set. Every humanoid's `0_Master.hkb` runs one every frame (`BodyMorphWeightExpressionModifier`). A set is built only
+  by the template's precompute and shared by every clone (59684); nothing builds a clone's later, and a release (58977)
+  nulls it. Our two frames only pass through to the real update. The harness readout `graph_expressions` (new)
+  showed every clone and template compiled on both games, the guest's player and its copies, before and after a
+  party travel to Riverwood. Not reproduced: `party-fast-travels` 4 of 4 and `late-join-gets-load-door-lock` 4 of 4 passed with heap history on,
+  no crash.
+  - Not the same cause as the other two guest graph crashes, as far as the code shows: the werewolf's is in clone
+    creation (58360) in a copy's update, the horse's in a state machine's exit (59411) from a replayed event; this
+    one is a modifier's own update with no state machine or replay in the stack. All three need a node clone in a
+    state the engine never leaves it in, so a shared cause would be how our code makes or frees clones; nothing read
+    so far shows that.
+  - Next: a crash log with the faulting address and registers (which `+0x18` read: the set's or the memory router's,
+    and the modifier's name from `rbx`/`r13`). The heap quarantine cannot catch a freed node: Havok nodes come from
+    Havok's own allocator.
 
 ## Found by the full run of 2026-11-22
 

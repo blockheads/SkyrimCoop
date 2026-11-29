@@ -1,0 +1,30 @@
+time	op	id	rva	item
+2026-11-29T00:10:44Z	read	60025	0xb206b0	{"name": "hkbCompiledExpressionSet::sub_60025"}
+2026-11-29T00:11:24Z	read	59312	0xaef3c0	{"name": "sub_140AEF3C0"}
+2026-11-29T00:11:36Z	read	59687	0xb083f0	{"name": "hkbEvaluateExpressionModifier::Func4_59687"}
+2026-11-29T00:12:03Z	read	59684	0xb08040	{"name": "sub_140B08040"}
+2026-11-29T00:12:15Z	read	58360	0xace3f0	{"name": "hkbBehaviorGraph::GetOrCreateNodeClone"}
+2026-11-29T00:12:33Z	read	60113	0xb2cca0	{"name": "sub_140B2CCA0"}
+2026-11-29T00:14:22Z	read		0xbcd372	{"name": "BShkbAnimationGraph::sub_63585"}
+2026-11-29T00:15:28Z	name	60025	0xb206b0	{"addr": "0x140b206b0", "name": "hkbCompiledExpressionSet::Evaluate"}
+2026-11-29T00:15:28Z	name	59686	0xb08130	{"addr": "0x140b08130", "name": "hkbEvaluateExpressionModifier::Update"}
+2026-11-29T00:15:28Z	name	59687	0xb083f0	{"addr": "0x140b083f0", "name": "hkbEvaluateExpressionModifier::Activate"}
+2026-11-29T00:15:28Z	name	59688	0xb084a0	{"addr": "0x140b084a0", "name": "hkbEvaluateExpressionModifier::Precompute"}
+2026-11-29T00:15:28Z	name	59690	0xb08a90	{"addr": "0x140b08a90", "name": "hkbEvaluateExpressionModifier::CloneNode"}
+2026-11-29T00:15:28Z	name	59684	0xb08040	{"addr": "0x140b08040", "name": "hkbEvaluateExpressionModifier::CopyCtor"}
+2026-11-29T00:15:28Z	name	58977	0xae0b00	{"addr": "0x140ae0b00", "name": "hkbEvaluateExpressionModifier::Release"}
+2026-11-29T00:15:28Z	name	59311	0xaef170	{"addr": "0x140aef170", "name": "hkbBehaviorGraph::SingleModifierUpdate"}
+2026-11-29T00:15:28Z	name	59312	0xaef3c0	{"addr": "0x140aef3c0", "name": "hkbBehaviorGraph::ActivateModifierOnce"}
+2026-11-29T00:15:28Z	name	60113	0xb2cca0	{"addr": "0x140b2cca0", "name": "hkbBehaviorGraph::PrecomputeNodes"}
+2026-11-29T00:15:28Z	name	60024	0xb1f920	{"addr": "0x140b1f920", "name": "hkbCompiledExpressionSet::Compile"}
+2026-11-29T00:15:38Z	comment	60025	0xb206b0	{"addr": "0x140b206b0", "comment": "60025 Evaluate(set, ctx, expressionIndex, out): runs one compiled expression on a stack machine. First read set+0x18 (the op count): a null set faults here at +0x18 (crash 2026-11-22-03-04-37, travel-graph-crash). random() ops step the graph's generator (ctx->character+0x58 -> +0x78, seed +4). Read in IDA (travel-graph-crash)."}
+2026-11-29T00:15:38Z	comment	59686	0xb08130	{"addr": "0x140b08130", "comment": "59686 Update(mod, ctx): +0x50 expressions (hkbExpressionDataArray, count +0x18) non-empty -> for each, Evaluate(+0x58 compiled set) (60025) and raise its event / write its variable. Checks +0x50 but never +0x58: a modifier whose +0x58 is null (never precomputed, or released mid-update) faults in 60025. Read in IDA (travel-graph-crash)."}
+2026-11-29T00:15:38Z	comment	59688	0xb084a0	{"addr": "0x140b084a0", "comment": "59688 Precompute (vfunc +0x58): if +0x58 is null, builds an hkbCompiledExpressionSet and compiles each expression (60024). Only caller: PrecomputeNodes 60113 over the template nodes. Read in IDA (travel-graph-crash)."}
+2026-11-29T00:15:38Z	comment	59684	0xb08040	{"addr": "0x140b08040", "comment": "59684 copy ctor (from CloneNode 59690): the clone gets a new expression array (+0x50) but shares the template's compiled set (+0x58, AddReference). A template not yet precomputed gives a clone with +0x58 null for good. Read in IDA (travel-graph-crash)."}
+2026-11-29T00:15:38Z	comment	58977	0xae0b00	{"addr": "0x140ae0b00", "comment": "58977 Release (from dtor 59030): frees +0x60, then releases and nulls +0x58 before +0x50. Read in IDA (travel-graph-crash)."}
+2026-11-29T00:15:38Z	comment	59311	0xaef170	{"addr": "0x140aef170", "comment": "59311 SingleModifierUpdate(ctx, mod, ?, nodeInfo): enabled (+0x48) -> activate once (59312) then update (vfunc +0x28); disabled -> deactivate. Read in IDA (travel-graph-crash)."}
+2026-11-29T00:15:38Z	comment	59312	0xaef3c0	{"addr": "0x140aef3c0", "comment": "59312: nodeInfo+0x88 (active) clear -> node activate (vfunc +0x20), set it, mark the graph's +0x12E. Read in IDA (travel-graph-crash)."}
+2026-11-29T00:15:38Z	comment	60113	0xb2cca0	{"addr": "0x140b2cca0", "comment": "60113 PrecomputeNodes(graph, ?): collects the graph's template nodes from +0x80 and calls each node's precompute (vfunc +0x58) with an empty context. No static caller found (no call, jmp or pointer to it in the image). Read in IDA (travel-graph-crash)."}
+2026-11-29T00:15:38Z	comment	59687	0xb083f0	{"addr": "0x140b083f0", "comment": "59687 Activate: clears each expression's raised/was-true flags. Builds nothing: the compiled set comes only from Precompute 59688. Read in IDA (travel-graph-crash)."}
+2026-11-29T00:15:38Z	comment	59690	0xb08a90	{"addr": "0x140b08a90", "comment": "59690 CloneNode (vfunc +0x60, from GetOrCreateNodeClone 58360): allocates 0x70 and copy-constructs (59684). Read in IDA (travel-graph-crash)."}
+2026-11-29T00:28:01Z	read	63358	0xbc0680	{"name": "BSAnimationGraphManager::sub_63358"}
