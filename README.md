@@ -1,70 +1,142 @@
 # SkyrimCoop
 
-Co-op multiplayer for Skyrim Special Edition. One player hosts, friends join through a Steam invite, no server.
-A fork of [Tilted Online](https://github.com/tiltedphoques/TiltedEvolution) (Skyrim Together Reborn).
+SkyrimCoop is a mod forked off of [Tilted Online](https://github.com/tiltedphoques/TiltedEvolution) (Skyrim Together
+Reborn), with the goal to make Skyrim (SE/AE) a coop game. This project differs from Skyrim Together as it is host
+authoritative, and designed where the party mode is the only mode of gameplay. There's no main server running all of
+Skyrim and handling the change of ownership, it's all done by the host (there's still some spaghetti ownership
+transfers but whatever).
 
-Work in progress.
+Anyways, the main design philosophy is just that, make Skyrim coop, design towards fun things that break immersion
+which promote coop gameplay. And try and make as much functionality that is in Skyrim be networked. Eventually I would
+love mod support. The goal here is to network and sync everything as Todd Howard (read as god) intended, this means
+all that lovely Skyrim physics jank we are not fixing, we simply sync.
 
-## Play
+Oh and if it isn't incredibly clear this is 100% AI slop, obviously I tried my best, but all the code is AI generated
+and is reviewed by someone who literally has no idea how Skyrim works (and I think Bethesda didn't either?).
 
-See [docs/install.md](docs/install.md).
+This project is a WIP at the moment, and desperately needs more testers and people who actually know how Skyrim works /
+what they are doing. 
 
-## Build
+## Features
 
-The plugin is a Windows DLL. You can build it on Linux (cross-compiled) or on Windows.
+- Joining/leaving, character selection and creation
+- Kill moves, synced for everyone watching
+- Movement, animations, attacks all should sync
+- Dialogue, and a shared dialogue system (only one conversation at a time) where multiple players can talk to the
+  same NPC, each player seeing the options their own character has
+- Locks / crime and weather
+- Physics!
+- Quest rewards / items are shared as party loot with a `[P]` before them
+- Shared gold / bounty
+- Death! If you die you spectate until the party is out of combat for 10 seconds. If the whole party dies, the host
+  loads a save
+- Saving / loading saves, loading into worlds and quicksaves: only the host saves, and the host's loads take the whole
+  party along
+- Friendly fire (always on), shared wait and sleep, followers, mounts, vampirism per player, and cutscenes for the
+  whole party
 
-### On Linux
+## Requirements
 
-You need xmake, clang 18 and libstdc++ 13.
+- Be able to run Skyrim.
+- Skyrim SE or AE on Steam, version 1.7.104 or 1.6.1170.
+- Windows, or Linux through Proton.
+- The matching SKSE for your game version:
+  - 1.7.104: SKSE 2.3.1
+  - 1.6.1170: SKSE 2.2.6 (2.3.1's loader refuses 1.6.1170)
+- Address Library for your version.
+- Everyone runs the same mods as the host, or the join is refused.
+
+## How do I play this
+
+Download from the latest [GitHub release](https://github.com/blockheads/SkyrimCoop/releases) and install it like any
+other mod. Releases so far are for 1.7.104 only; on 1.6.1170 build it from source for now (see
+[For 1.6.1170](#for-161170)). 
+
+Start the game through SKSE (`skse64_loader.exe`, or MO2's SKSE entry), not Steam's Play button: without SKSE the mod
+doesn't load.
+
+The host just loads a save (one used only for multiplayer) or starts a new game, that hosts automatically. Then invite
+your friends from the Steam overlay (Shift+Tab).
+Only the host saves.
+
+## In game commands
+
+Press Enter to open the chat, then:
+
+- `/bug <text>`: saves a bug report from every player's game.
+- `/export`: zips the session's reports to send.
+- `/perf`: frame times, memory, network traffic.
+- `/tpa` (or `/teleportall`)
+- `/settime H M`: sets the game time.
+- `/dev`: lists the dev commands/cheats
+
+## Reporting bugs
+
+When something breaks, type `/bug what happened` in the chat. At the end of the session type `/export` and send the
+zip (each player sends their own). After a crash, start the game again and send the newest `SkyrimCoop-*.zip` from
+`Documents/My Games/Skyrim Special Edition/SkyrimCoop/`. More in [docs/playtest.md](docs/playtest.md).
+
+## Building from source
+
+### Linux
+
+- You need xmake 2.8.5+, clang 18, libstdc++ 13 and Python ≥ 3.10
+- Configure once: `scripts/xmake-linux.sh f` and `scripts/xmake-msvc.sh f -m dev`. The second downloads LLVM and the Windows SDK.
+- Build: `scripts/xmake-msvc.sh build -j8 SkyrimCoopPlugin`
+- `scripts/check.sh` runs the gate before a pull request.
+
+### Windows
+
+- Git Bash, xmake, Visual Studio 2022 Build Tools ("Desktop development with C++"), Python 3.12, 7-Zip.
+- Type `python`, not `python3` (on Windows that opens the Microsoft Store), also for the scripts:
+  `python scripts/coop_test.py ...`.
+- `python -m pip install "mcp<2" lz4 Pillow psutil ruff`.
+- LLVM goes into `build/toolchains/LLVM`, then the same build as on Linux:
 
 ```bash
-scripts/xmake-linux.sh f                 # configure the native tests (once)
-scripts/xmake-msvc.sh f -m dev           # configure the plugin; downloads LLVM and the Windows SDK (once)
-scripts/xmake-msvc.sh build -j8 SkyrimCoopPlugin
-scripts/check.sh                         # builds and runs the tests; run it before a pull request
-```
-
-### On Windows
-
-Everything works on Windows too: the plugin, the fast tests (`scripts/check.sh`) and two games side by side (the
-duo). Run these in Git Bash, and use `python`, not `python3` (on Windows that opens the Microsoft Store). Install
-the scripts' Python packages once: `python -m pip install "mcp<2" lz4 Pillow psutil ruff`.
-
-```bash
-# Once: LLVM's clang-cl, unpacked into build/toolchains/LLVM
 mkdir -p build/toolchains && cd build/toolchains
 curl -fL -o llvm.tar.xz https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.3/clang+llvm-23.1.3-x86_64-pc-windows-msvc.tar.xz
 tar xJf llvm.tar.xz && mv clang+llvm-23.1.3-x86_64-pc-windows-msvc LLVM && rm llvm.tar.xz && cd ../..
 
-scripts/xmake-msvc.sh f -m dev -y        # configure (once)
+scripts/xmake-msvc.sh f -m dev -y
 scripts/xmake-msvc.sh build -j8 SkyrimCoopPlugin
-scripts/xmake-msvc.sh build -j8 SkyrimCoopLoader
-scripts/check.sh                         # builds and runs the tests; run it before a pull request
+scripts/check.sh
 ```
 
-On Windows the tests build with the plugin's clang-cl in their own configuration (`COOP_MSVC_TESTS=1
-scripts/xmake-msvc.sh`, into `build/windows/x64/debug`); `check.sh` sets that up the first time.
+### For 1.6.1170
 
-Running the games needs more (SKSE, Address Library, Steam): see
-[Running the duo on Windows](docs/design/testing.md#on-windows).
+- Add `--skyrim_version=1.6.1170` when configuring. It builds a separate DLL under `build/skyrim-1.6.1170`.
+- Its installable zip: `COOP_SKYRIM_VERSION=1.6.1170 scripts/package.sh`.
 
-### Where your game is
+### A release zip
 
-If Skyrim is not in Steam's default folder, tell the scripts where your Steam library is, in an environment
-variable or in `~/.config/skyrimcoop/paths.env` ([docs/design/testing.md](docs/design/testing.md) lists the others):
+- `scripts/package.sh` builds the installable zip into `build/package`, without the test harness.
 
-```
-SKYRIM_STEAM_LIBRARY=D:\SteamLibrary\steamapps\common
-```
+### Game folder
 
-## Docs
+- If Skyrim isn't in Steam's default folder, set `SKYRIM_STEAM_LIBRARY` in `~/.config/skyrimcoop/paths.env`.
 
-- [CONTRIBUTING.md](CONTRIBUTING.md): how to make a change, and the rules the code follows
-- [docs/architecture.md](docs/architecture.md): how the code is organised, on one page
-- [docs/progress.md](docs/progress.md): where things stand
-- [docs/design/](docs/design/): how it works, starting with [the glossary](docs/design/glossary.md)
-- [docs/design/testing.md](docs/design/testing.md): the tests, and running two games side by side (the duo)
+## Running two games for development (the duo)
+
+- `scripts/coop_test.py duo --keep-running`, then `scripts/coop_test.py scenario <name>`, then
+  `scripts/coop_test.py stop`.
+- On Linux the games run off-screen. On Windows they show side by side, one duo per machine.
+- Running the duo needs 1.7.104, plus SKSE and Address Library in `build/runtime-vendor/1.7.104/`.
+
+## How this was built / how to make sure shit doesn't break
+
+The general flow which has the most value is:
+
+0. Understand the bug first: find the Skyrim engine code behind it (IDA or another RE tool), and write down what you
+   learn in `docs/re/systems/`.
+1. Play the actual game and record results, nothing beats real actual results from real play.
+2. Create a duo test via the MCP (this starts two Skyrims, a host and a guest, in the QASmoke test cell, and you can
+   run tests through the MCP).
+3. Create a smoke test (simulates the above in-process without actually having to run Skyrim, much faster, and it keeps catching the bug from then on).
+4. Unit tests / the actual code logic. Make sure to read the AI slop please.
+
+More in [CONTRIBUTING.md](CONTRIBUTING.md). (This is AI slop btw not this Readme, but the contributing.md and other md's file are all claude slop. I'll audit them at some point surely)
 
 ## License
 
-GPLv3, see [LICENSE](LICENSE) and [NOTICE](NOTICE).
+GPLv3, see [LICENSE](LICENSE) and [NOTICE](NOTICE). Forked from Tilted Online by Tilted Phoques.
