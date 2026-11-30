@@ -25,19 +25,33 @@ always the one that copies.
   14-byte stub). FEC's trampoline T = `0x13FFF1F00` holds our copied `E9`, which jumps to T + (relay − 24724) =
   `0x13FB37216`, the faulting address. That puts our relay at `0x13FF00B96` = MinHook slot `0x13FF00B80` + 0x16
   (8 copied bytes and a 14-byte jump).
-- Callers: five direct calls and no indirect references (the rest is `.pdata`). The offsets inside each function
-  are the same on both runtimes:
-  - 24725 (`InitWornOn3D`) +0x2EB
-  - 24732 (`AttachHead`) +0x169
-  - 24740 +0x4E8 and +0x562
-  - 24741 +0x104
-- skee64 patches the 24725 call site, not the prologue: the crash stack has a skee64 frame right above 24725+0x2F0
-  (inferred from CrashLogger's stack scan).
+- Callers: five direct calls and no indirect references (the rest is `.pdata`). Read in IDA on 1.7.104 (the
+  journal); on 1.6.1170 each offset was checked for an `E8` to 24724 in the unpacked executable (no 1.6.1170 IDA
+  session on this branch). The offsets are the same on both:
+  - 24725 (`InitWornOn3D`) +0x2EB: worn items' 3D, then the head state
+  - 24732 (`AttachHead`) +0x169: the built head attached to the head bone, then the head state. A tail call
+    position: 24724's `rax` becomes AttachHead's return
+  - 24740 (`RebuildWornAndHead`) +0x4E8 and +0x562: the worn models, `InitWornOn3D`, the head built (preprocessed
+    or `TESRace::BuildRuntimeHead`) and attached; also on the background Load3D thread
+  - 24741 (`AttachWornForms`) +0x104: each worn form attached by type, then the head state and `AttachParts` (15678)
+- The return: no common result assignment in 24724's epilogue, and none of the five callers reads `rax` after the
+  call (FEC declares `void`, skee64 `SInt32`). Our hooks pass it through as `uint64_t`, so AttachHead's tail is
+  unchanged.
+- skee64 (source: expired6978/SKSE64Plugins `skee64/SKEEHooks.cpp`) `Write5Call`s 24732+0x169 and 24725+0x2EB at
+  its own `SKSEPlugin_Load` when face overlays are on; its wrappers call a fixed 24724. SKSE loads plugins in
+  directory order, so either of us can write a site second:
+  - skee64 first: we read its wrapper as the site's target and call it (ours → skee64 → 24724).
+  - skee64 second: its call replaces ours. On the first main loop frame (every `SKSEPlugin_Load` has run),
+    `FunctionHookManager::ReportPatchedOver` finds the site no longer calls ours, logs the plugin, and chains:
+    ours → skee64's wrapper → 24724.
+  - Hot reload (test builds only) puts our recorded bytes back, which then drops a later writer's call: cog
+    swaps are not supported on the pack yet.
 
 ## The rule
 
 Where another plugin patches a function's prologue, we hook its call sites instead. We read each site's current target, so
-we chain onto anyone who patched it first, and CommonLib's `write_call` chains onto us. Install order stops mattering.
+we chain onto anyone who patched it first; a plugin that writes the site after us (a raw `write_call` that drops our
+call) is caught on the first main loop frame and chained behind ours (`FunctionHookManager::AddCallSite`).
 Deferring our hooks to `kDataLoaded` would only race the other listeners, and FEC also patches at `kNewGame`.
 
 Known prologue copiers in the Gate to Sovngarde pack, by AE ID, from their source: FEC 24724; LightPlacer

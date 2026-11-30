@@ -73,7 +73,10 @@ namespace Hooks
         bool AddProbe(void* apFunction, const char* acpName) noexcept;
         // Logs, once each, our hooks whose first bytes another plugin rewrote after us, and whose patch that is:
         // ours still runs only if it relocated our jump (re/systems/hook-coexistence.md).
+        // Also re-chains our swapped call sites (AddCallSite) that another plugin rewrote after us: ours, then theirs.
         void ReportPatchedOver() noexcept;
+        // A call site we swapped (Hooks::SwapCall); apSite now calls ours, *appReal what it called before.
+        void AddCallSite(uint8_t* apSite, void** appReal, const char* acpName) noexcept;
         void* Add(void* apFunctionDetour, const char* acpLibraryName, const char* acpMethod) noexcept;
 
         // Template overload for function references (GCC does not implicitly convert to void*)
@@ -107,6 +110,14 @@ namespace Hooks
         // Each hooked function's first bytes as our jump left them; empty once reported.
         std::unordered_map<void*, std::array<uint8_t, 5>> m_heads;
         std::vector<IATHook> m_iatHooks;
+        struct CallSiteHook
+        {
+            uint8_t* pSite;
+            uintptr_t Ours; // the target our call wrote (our hook, or the stub reaching it)
+            void** ppReal;
+            const char* pName;
+        };
+        std::vector<CallSiteHook> m_callSites;
     };
 
     template<class T, class Func>

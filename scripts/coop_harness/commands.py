@@ -148,6 +148,8 @@ class Commands:
                 # a save it loaded itself would be its own world, which it hosts (SteamService::HostWorld).
                 launch_args = argparse.Namespace(**{**vars(args), "main_menu": True}) if args.save and name else args
                 started[name] = (launch_args, ctx.start_launch(launch_args, run_dir, _game=_game))
+                if WINDOWS:  # both games share one SkyrimPrefs.ini there (window place): the host reads it first
+                    ctx.await_launch(launch_args, started.pop(name)[1], _game=_game)
             for name, (launch_args, launcher) in started.items():
                 ctx.await_launch(launch_args, launcher, _game=ctx.game(name))
             _game = ctx.game('')

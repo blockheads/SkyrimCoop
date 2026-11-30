@@ -266,7 +266,8 @@ void WriteStatus()
     {
         std::ofstream file(cTemporary, std::ios::trunc);
         file << "{\"vanilla\": true, \"heartbeat_ms\": " << cEpochMs << ", \"pid\": " << GetCurrentProcessId()
-             << ", \"console_id\": \"" << s_consoleId << "\", \"session\": {\"world_ready\": "
+             << ", \"console_id\": \"" << s_consoleId << "\", \"game\": {\"main_menu\": "
+             << (IsMenuOpen("Main Menu") ? "true" : "false") << "}, \"session\": {\"world_ready\": "
              << (s_bootDone && InWorld() ? "true" : "false") << "}, \"frames\": {\"frames\": " << s_frames
              << ", \"stalls\": " << s_stalls << ", \"longest_frame_ms\": " << s_longestFrameMs << ", \"histogram_ms\": [";
         for (size_t i = 0; i < cFrameBuckets; ++i)

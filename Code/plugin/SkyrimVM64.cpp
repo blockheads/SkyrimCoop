@@ -8,6 +8,7 @@
 #include <Misc/GameVM.h>
 
 #include <atomic>
+#include <utility>
 #if COOP_TEST_HARNESS
 #include "TestHarness/TestHarness.h"
 #include <Hooks/FunctionHook.h>
@@ -67,6 +68,9 @@ short HookMainLoop(Main* apThis)
     EMPTY_HOOK_PLACEHOLDER
 
     CrashHandler::OnMainLoopTick();
+    static bool s_pluginsLoaded = false; // every plugin's SKSEPlugin_Load has run: their call-site writes are in
+    if (!std::exchange(s_pluginsLoaded, true))
+        Hooks::FunctionHookManager::GetInstance().ReportPatchedOver();
 #if COOP_TEST_HARNESS
     // Every frame from boot (the VM update hook only runs in-world), so the test
     // harness sees the plugin alive at the main menu too.

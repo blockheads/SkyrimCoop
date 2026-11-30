@@ -39,7 +39,7 @@ template <size_t I> uint64_t HookUpdateHeadState(TESNPC* apNpc, Actor* apActor, 
     return cResult;
 }
 
-// Calls what the site called: 24724, or a hook another plugin put there first (skee64 at 24725's).
+// Calls what the site called: 24724, or a hook another plugin put there first (skee64 at 24725's and 24732's).
 template <size_t I> void HookCallSite()
 {
     uint8_t* pSite = cCallSites[I].pFunction->Get() + cCallSites[I].Offset;
@@ -49,6 +49,9 @@ template <size_t I> void HookCallSite()
         return;
     }
     Hooks::SwapCall(pSite, s_realUpdateHeadState[I], &HookUpdateHeadState<I>);
+    // skee64 writes two of these sites at its load too, which may come after ours.
+    Hooks::FunctionHookManager::GetInstance().AddCallSite(pSite, reinterpret_cast<void**>(&s_realUpdateHeadState[I]),
+                                                          "HookUpdateHeadState");
 }
 
 template <size_t... I> void HookCallSites(std::index_sequence<I...>)

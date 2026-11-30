@@ -3,7 +3,9 @@
 
 #include <cstring>
 #include <initializer_list>
+#include <string>
 
+#include <Hooks/CallSite.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Memory.h>
 
@@ -155,8 +157,14 @@ namespace Hooks
     {
         for (auto& hook : m_delayedHooks)
         {
-            MH_CreateHook(hook.m_pSystemFunction, hook.m_pHookFunction, hook.m_ppDetourFunction);
-            MH_EnableHook(hook.m_pSystemFunction);
+            if (!hook.m_pSystemFunction ||
+                MH_CreateHook(hook.m_pSystemFunction, hook.m_pHookFunction, hook.m_ppDetourFunction) != MH_OK)
+                continue;
+            if (MH_EnableHook(hook.m_pSystemFunction) != MH_OK)
+            {
+                MH_RemoveHook(hook.m_pSystemFunction);
+                continue;
+            }
             RememberHead(hook.m_pSystemFunction);
             m_installedHooks.emplace_back(std::move(hook));
         }
@@ -193,6 +201,7 @@ namespace Hooks
         m_installedHooks.clear();
         m_delayedHooks.clear();
         m_heads.clear();
+        m_callSites.clear();
 
         for (auto& iatHook : m_iatHooks)
         {
@@ -231,6 +240,27 @@ namespace Hooks
         m_heads[apFunction] = head;
     }
 
+    namespace
+    {
+    // The DLL behind a jump or call target, through a 14-byte stub's absolute jump (FF 25).
+    std::string ModuleBehind(const uint8_t* apTarget) noexcept
+    {
+        if (apTarget && apTarget[0] == 0xFF && apTarget[1] == 0x25)
+        {
+            int32_t slot = 0;
+            std::memcpy(&slot, apTarget + 2, 4);
+            std::memcpy(&apTarget, apTarget + 6 + slot, sizeof(apTarget));
+        }
+        char module[MAX_PATH] = "unknown";
+        HMODULE handle = nullptr;
+        if (apTarget && GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                           reinterpret_cast<LPCSTR>(apTarget), &handle))
+            GetModuleFileNameA(handle, module, sizeof(module));
+        const char* pModule = std::strrchr(module, '\\');
+        return pModule ? pModule + 1 : module;
+    }
+    } // namespace
+
     void FunctionHookManager::ReportPatchedOver() noexcept
     {
         const auto* pGame = reinterpret_cast<const uint8_t*>(GetModuleHandleW(nullptr));
@@ -240,30 +270,34 @@ namespace Hooks
             if (cHead == m_heads.end() || std::memcmp(cHead->second.data(), hook.m_pSystemFunction, 5) == 0)
                 continue;
             m_heads.erase(cHead);
-            // Follow their jump (E9 rel32), and a 14-byte stub's absolute jump (FF 25), to the module behind it.
             const auto* pCode = static_cast<const uint8_t*>(hook.m_pSystemFunction);
-            const uint8_t* pTarget = nullptr;
+            const uint8_t* pTarget = nullptr; // their jump (E9 rel32)
             if (pCode[0] == 0xE9)
             {
                 int32_t displacement = 0;
                 std::memcpy(&displacement, pCode + 1, 4);
                 pTarget = pCode + 5 + displacement;
-                if (pTarget[0] == 0xFF && pTarget[1] == 0x25)
-                {
-                    int32_t slot = 0;
-                    std::memcpy(&slot, pTarget + 2, 4);
-                    std::memcpy(&pTarget, pTarget + 6 + slot, sizeof(pTarget));
-                }
             }
-            char module[MAX_PATH] = "unknown";
-            HMODULE handle = nullptr;
-            if (pTarget && GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                                              reinterpret_cast<LPCSTR>(pTarget), &handle))
-                GetModuleFileNameA(handle, module, sizeof(module));
-            const char* pModule = std::strrchr(module, '\\');
             spdlog::warn("Hooks: {} (SkyrimSE.exe+0x{:X}) was patched over after ours by {}", hook.m_pName ? hook.m_pName : "?",
-                         pCode - pGame, pModule ? pModule + 1 : module);
+                         pCode - pGame, ModuleBehind(pTarget));
         }
+        for (auto& site : m_callSites)
+        {
+            const auto cTarget = CallTarget(site.pSite);
+            if (!cTarget || *cTarget == site.Ours)
+                continue;
+            // Their call wraps what ours did (the engine function): ours now calls theirs.
+            spdlog::warn("Hooks: {} call at SkyrimSE.exe+0x{:X} was rewritten after ours by {}: ours now calls theirs",
+                         site.pName, site.pSite - pGame, ModuleBehind(reinterpret_cast<const uint8_t*>(*cTarget)));
+            *site.ppReal = reinterpret_cast<void*>(*cTarget);
+            detail::WriteSkseBranch(site.pSite, reinterpret_cast<const void*>(site.Ours), 0xE8);
+        }
+    }
+
+    void FunctionHookManager::AddCallSite(uint8_t* apSite, void** appReal, const char* acpName) noexcept
+    {
+        if (const auto cOurs = CallTarget(apSite); cOurs && !PatchesSuppressed())
+            m_callSites.push_back({apSite, *cOurs, appReal, acpName});
     }
 
     void FunctionHookManager::Add(FunctionHook aFunctionHook, const bool aDelayed) noexcept

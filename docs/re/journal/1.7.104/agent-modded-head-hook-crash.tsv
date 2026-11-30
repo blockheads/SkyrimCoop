@@ -261,3 +261,10 @@ time	op	id	rva	item
 2026-11-30T07:15:14Z	read	13758	0x1c09c0	{"name": "sub_1401C09C0"}
 2026-11-30T07:15:24Z	name	13758	0x1c09c0	{"addr": "0x1401C09C0", "name": "ReadPluginsTxt"}
 2026-11-30T07:15:25Z	comment		0x1c0a3c	{"addr": "0x1401C0A3C", "comment": "13758 ReadPluginsTxt: fopen <AppData>Plugins.txt; a2 = only '*' (active) lines; names into a BSFixedString array (LoadPluginINI 36725's input). SSESlopTweaks ini-cache"}
+2026-11-30T16:57:26Z	read	24740	0x3c4dc0	{"name": "TESNPC::sub_24740"}
+2026-11-30T16:57:26Z	read	24741	0x3c5400	{"name": "TESNPC::sub_24741"}
+2026-11-30T16:57:52Z	name	24740	0x3c4dc0	{"addr": "0x1403c4dc0", "name": "TESNPC::RebuildWornAndHead_24740"}
+2026-11-30T16:57:52Z	name	24741	0x3c5400	{"addr": "0x1403c5400", "name": "TESNPC::AttachWornForms_24741"}
+2026-11-30T16:57:56Z	comment	24740	0x3c4dc0	{"addr": "0x1403c4dc0", "comment": "ID 24740 (npc, actor). Read 2026-11-30: requests the 10 worn slot models, InitWornOn3D (24725), then builds the head (LoadPreprocessedHead or TESRace::BuildRuntimeHead), attaches it to the head bone and calls UpdateHeadState (24724) at +0x4E8 (head built) and +0x562 (before BipedAnim::AttachParts 15678). Runs on the background Load3D thread too."}
+2026-11-30T16:57:56Z	comment	24741	0x3c5400	{"addr": "0x1403c5400", "comment": "ID 24741 (npc, actor, BipedAnim**, BSTArray<TESForm*>*). Read 2026-11-30: attaches each worn form by type (ARMO 0x1A via 17792, 0x1F/0x29/0x2A via BipedAnim 15690/14021A350/15687), then UpdateHeadState (24724) at +0x104, then BipedAnim::AttachParts (15678) and NiAVObject::Update on the actor's 3D."}
+2026-11-30T16:58:00Z	comment		0x3c3e19	{"addr": "0x1403c3e19", "comment": "call UpdateHeadState (24724): AttachHead 24732+0x169. Tail position: rax from 24724 flows out as AttachHead's return (no caller of 24724 reads it otherwise; read 2026-11-30), so hooks pass it through as uint64_t. skee64 also Write5Calls this site at its SKSEPlugin_Load (SKEEHooks.cpp, face overlays on)."}

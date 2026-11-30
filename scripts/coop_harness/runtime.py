@@ -361,8 +361,8 @@ class Runtime:
         files the pack no longer has are removed."""
         GAME.chmod(0o2777)  # the duo's user writes its logs here
         # Read access for the duo's user: SkyrimModSync rewrites files with mode 600, whose mask hides an older ACL.
-        for user in ctx.instance_users():
-            ctx.sudo("setfacl", "-R", "-m", f"u:{user}:rX,m::rX", str(STEAM_GAME))
+        for user in ctx.instance_users():  # the mask is recomputed: other named entries keep their rights
+            ctx.sudo("setfacl", "-R", "-m", f"u:{user}:rX", str(STEAM_GAME))
         if os.stat(GAME).st_dev != os.stat(STEAM_GAME).st_dev:
             raise ctx.failure(f"the pack duo's folder {GAME} must be on the pack's filesystem ({STEAM_GAME})")
         expected = set()
@@ -379,17 +379,20 @@ class Runtime:
             if not target.exists() or target.stat().st_ino != source.stat().st_ino:
                 target.unlink(missing_ok=True)
                 os.link(source, target)
-        for target in list(GAME.rglob("*")):
-            relative = target.relative_to(GAME)
-            if target.is_file() and target.stat().st_nlink > 1 and relative not in expected:
-                target.unlink()
-        ctx.mirror_pack_files()
+        expected |= ctx.mirror_pack_files()
+        # What the last staging put here and the pack no longer has (a removed mod's files): gone.
+        manifest = GAME / ".pack-staged.txt"
+        previous = set(manifest.read_text().splitlines()) if manifest.exists() else set()
+        for relative in previous - {str(path) for path in expected}:
+            (GAME / relative).unlink(missing_ok=True)
+        manifest.write_text("\n".join(sorted(str(path) for path in expected)) + "\n")
 
     def mirror_pack_files(ctx):
         """A pack duo's own copy of the pack's Data/SKSE and Data/ShaderCache: the games write there (settings,
         caches, logs), and the harness's ACLs must not reach the player's files. Our own plugin and CrashLogger are
-        left out: the harness deploys its own."""
+        left out: the harness deploys its own. Copied again when the pack's file changed; returns what it staged."""
         source_root = STEAM_GAME / "Data"
+        staged = set()
         for folder in ("SKSE", "ShaderCache"):
             for source in sorted((source_root / folder).rglob("*")):
                 relative = source.relative_to(source_root)
@@ -399,10 +402,15 @@ class Runtime:
                 target = GAME / "Data" / relative
                 if source.is_dir():
                     target.mkdir(parents=True, exist_ok=True)
-                elif source.suffix.lower() in (".dll", ".pdb"):
-                    ctx.copy_if_changed(source, target)
-                elif not target.exists():
-                    shutil.copyfile(source, target)
+                    continue
+                staged.add(Path("Data") / relative)
+                stat = source.stat()
+                if not target.exists() or target.stat().st_size != stat.st_size or target.stat().st_mtime != stat.st_mtime:
+                    temporary = target.with_name(target.name + ".tmp")  # a running game keeps the file it mapped
+                    shutil.copyfile(source, temporary)
+                    os.utime(temporary, (stat.st_atime, stat.st_mtime))
+                    os.replace(temporary, target)
+        return staged
 
     def stage_skse_scripts(ctx):
         scripts = GAME / "Data/Scripts"
