@@ -61,6 +61,19 @@ void FakeEngine::RunNativeCombat() noexcept
             if (it == Actors.end() || it->second.Copy || it->second.Dead || !it->second.Ai.CombatState)
                 continue;
             auto& ai = it->second.Ai;
+            if (GroupTargetsDropped.erase(cActor))
+            {
+                // Its group lost the party's bodies (PayFine, 46875): its next pick takes back one its reaction makes an
+                // enemy, the party rule's included (HookComputeReaction), else it leaves combat (inferred: duo, crime.md).
+                const auto cEnemy = std::ranges::find_if(cCandidates, [&](const PartyThreat::Candidate& acCandidate) {
+                    return PartyThreats.IsPartyFoe(cActor, acCandidate.ActorId);
+                });
+                ai.CombatTargetId = cEnemy != cCandidates.end() ? cEnemy->ActorId : 0;
+                if (!ai.CombatTargetId)
+                    ai.CombatState = 0;
+                World::Get().GetRunner().Trigger(AiStateChangeEvent{cActor});
+                break;
+            }
             uint32_t cNative = CombatProposals.contains(cActor) ? CombatProposals.at(cActor) : ai.CombatTargetId;
             auto candidates = cCandidates;
             // ReactToDetection (39765) -> 39747 -> assault 39359 -> StartCombat 38561 -> AddTarget 44704: a friend

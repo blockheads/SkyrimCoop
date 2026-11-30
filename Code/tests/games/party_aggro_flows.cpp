@@ -210,3 +210,31 @@ SCENARIO("Party threat retires actors and players and stops with the host", "[pa
         CHECK(host.PartyThreats.DamageByPair.empty());
     }
 }
+
+SCENARIO("A guest's fine ends the fight of that hold's NPC with the guest", "[party-aggro][crime]")
+{
+    // guest-crime-flags: after the guest paid, the NPC still fought its copy. PayFine drops the party's bodies as targets,
+    // and the party rule's reaction (a party fight: every player an enemy) gave the copy back (crime.md, The fine).
+    Party party(1, SmokeWorld);
+    auto& host = Party::Engine(party.Host());
+    auto& crime = party.Host().ctx().at<FakeCrime&>();
+    const GameId cHold(0, 0x267EA);
+    uint32_t npc = 0;
+    party.As(party.Host(), [&] { npc = host.LoadNpc(0x13479, 0x31D2E, {100.f, 0.f, 0.f}); });
+    party.Until([&] { return PlayerCopy(host); }, "the host has the guest's copy");
+    const uint32_t cGuest = PlayerCopy(host);
+    party.As(party.Host(), [&] {
+        host.CombatCandidates[npc] = {{cGuest, 150.f, true}, {FakeEngine::kPlayer, 2000.f, true}};
+        host.Actors.at(npc).Ai.CombatState = 1;
+        host.Actors.at(npc).Ai.CombatTargetId = cGuest;
+        crime.CrimeFactionOf[npc] = cHold;
+        party.Host().GetRunner().Trigger(AiStateChangeEvent{npc});
+    });
+    party.Until([&] { return host.PartyThreats.IsPartyFoe(npc, FakeEngine::kPlayer); }, "a party fight");
+    CrimeRequest fine;
+    fine.Action = CrimeAction::PayFine;
+    fine.Target = cHold;
+    party.Guest().ctx().at<FakeCrime&>().Actions.push_back(fine);
+    party.Until([&] { return !crime.Judged.empty(); }, "the host's engine takes the fine");
+    party.Until([&] { return !host.Actors.at(npc).Ai.CombatState; }, "the paid hold's NPC leaves combat");
+}

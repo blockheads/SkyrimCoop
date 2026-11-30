@@ -213,6 +213,13 @@ SCENARIO("A guest's seen theft is warned: the owner takes it back from the guest
     });
     REQUIRE(thief);
     REQUIRE(ownerSession);
+    auto& guestEngine = Party::Engine(party.Guest());
+    Inventory::Entry bottle; // stolen: owned by Orgnar (16059 stamps the owner on a theft)
+    bottle.BaseId = GameId(0, 0x64B36);
+    bottle.Count = 1;
+    bottle.ExtraOwner = GameId(0, 0x1347B);
+    party.As(party.Guest(), [&] { guestEngine.GetsItem(FakeEngine::kPlayer, bottle); });
+    party.Until([&] { return engine.CountOf(thief, 0x64B36) == 1; }, "the host's copy of the thief carries the bottle");
     CrimeRequest theft;
     theft.Action = CrimeAction::Theft;
     theft.Item = GameId(0, 0x64B36);
@@ -227,11 +234,12 @@ SCENARIO("A guest's seen theft is warned: the owner takes it back from the guest
     CHECK(host.Warnings.front().Thief == thief);
     CHECK(host.Gold.empty());
     party.As(party.Host(), [&] { host.EndWarnings(owner); });
-    party.Until([&] { return !guest.Confiscated.empty(); }, "the thief's game gives the item back");
-    uint32_t cOwnerHere{};
-    party.As(party.Guest(), [&] { cOwnerHere = Utils::GetFormIdBySessionId(ownerSession); });
-    REQUIRE(cOwnerHere);
-    CHECK(guest.Confiscated.front() == CrimeConfiscation{.Owner = GameId(0, 0x1347B), .ToActor = cOwnerHere});
+    // guest-theft-warned (2026-11-29): the bottle left the guest and never reached the owner, whose copy's items are
+    // the host's (items as their owner's part): the given-back is a put the host makes.
+    party.Until([&] { return engine.CountOf(owner, 0x64B36) == 1 && guestEngine.CountOf(FakeEngine::kPlayer, 0x64B36) == 0; },
+                "the owner holds the bottle on the host and the thief has none");
+    party.Agree("the owner's items agree");
+    CHECK(guest.Confiscated.empty()); // no engine call: the paid fine's alone
     CHECK(Crime(party.Guest(1)).Confiscated.empty());
     CHECK(host.Confiscated.empty());
     CHECK(guest.Gold.empty());
@@ -247,7 +255,6 @@ SCENARIO("A steal warning's given-back waits on the guest until the owner NPC is
     });
     auto& host = Party::Engine(party.Host());
     auto& guestEngine = Party::Engine(party.Guest());
-    auto& guest = Crime(party.Guest());
     guestEngine.Actors.at(kOrgnar).Cell = 0x31D2E;
     guestEngine.Actors.at(kOrgnar).Initializing = true;
     party.As(party.Host(), [&] { host.NpcWalks(kOrgnar, 0x31D2E, {40.f, 10.f, 0.f}); });
@@ -265,13 +272,19 @@ SCENARIO("A steal warning's given-back waits on the guest until the owner NPC is
     due.Id = 1;
     due.Owner = GameId(0, 0x1347B);
     due.ToActor = session;
+    Inventory::Entry bottle;
+    bottle.BaseId = GameId(0, 0x64B36);
+    bottle.Count = 1;
+    bottle.ExtraOwner = due.Owner;
+    party.As(party.Guest(), [&] { guestEngine.GetsItem(FakeEngine::kPlayer, bottle); });
+    party.Until([&] { return host.CountOf(PlayerCopy(host), 0x64B36) == 1; }, "the host's copy of the guest carries it");
     party.As(party.Guest(), [&] { party.Guest().GetDispatcher().trigger(due); });
     for (int i = 0; i < 10; ++i)
         party.Frame();
-    CHECK(guest.Confiscated.empty());
+    CHECK(guestEngine.CountOf(FakeEngine::kPlayer, 0x64B36) == 1);
     party.As(party.Guest(), [&] { guestEngine.FinishLoading(kOrgnar); });
-    party.Until([&] { return !guest.Confiscated.empty(); }, "the given-back runs once the owner's copy is there");
-    CHECK(guest.Confiscated == std::vector<CrimeConfiscation>{{.Owner = GameId(0, 0x1347B), .ToActor = kOrgnar}});
+    party.Until([&] { return host.CountOf(kOrgnar, 0x64B36) == 1 && guestEngine.CountOf(FakeEngine::kPlayer, 0x64B36) == 0; },
+                "the given-back runs once the owner's copy is there");
 }
 
 SCENARIO("A reconnecting guest replaces stale bounty and receives its own lock decision", "[crime]")

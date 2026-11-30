@@ -157,6 +157,15 @@ and counting it held both players in combat through each other once a guest had 
 the real fight). A disabled fighter stops counting (measured on the duo 2026-11-29: the player out of combat within
 10 s of the wolf's `disable`, 19801); the fake follows that.
 
+`ShouldAttack` (37534) in mode `0xFF` has one term for a target that is not the player: the target's group targets this
+actor (`IsCombatTarget(target, actor)` 38571, 0x14068C48C) and the target is not fleeing -> attack unless ally or
+friend. The player's own group never counts there. Its copy holds that group, so an NPC whose copy on the guest's game
+fought the guest went on attacking the guest's copy after a fine: the NPC's reaction neutral, its group's target
+dropped (41340), yet ShouldAttack true through the copy's group, which targeted it because the guest's copy of that NPC
+still did (measured 2026-11-29, `guest-crime-flags`, readout `reaction`: `combat_target` and `should_attack` true,
+reaction 0). `HookShouldAttack` asks with a player's copy as target in mode 0 (`CopyCombat::ShouldAttackMode`): the same
+aggression and reaction test without that term or the knowledge cache.
+
 Copies of one owner group share one group (the key), so readers counting members see the owner's numbers.
 
 Kept: the stealth eye's hooks (41408, 46877, stealth.md) answer the host's detection of a guest, which a guest's

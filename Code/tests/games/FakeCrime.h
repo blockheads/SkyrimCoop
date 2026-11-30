@@ -103,7 +103,7 @@ struct FakeCrime final : ICrimeBridge
     {
         Gold = aGold;
     }
-    explicit FakeCrime(const FakeEngine& acEngine) noexcept : m_engine(acEngine)
+    explicit FakeCrime(FakeEngine& aEngine) noexcept : m_engine(aEngine)
     {
     }
     // Thefts past CrimeBridge::Judge's checks (CrimeRules), with the owner StealAlarm gets. Skyrim: IsAnOwner (20210)
@@ -135,6 +135,8 @@ struct FakeCrime final : ICrimeBridge
     bool Judge(uint32_t aActor, const CrimeRequest& aRequest) noexcept override
     {
         Judged.emplace_back(aActor, aRequest);
+        if (aRequest.Action == CrimeAction::PayFine)
+            PayFine(aRequest.Target);
         const auto cTarget = aRequest.TargetActor ? m_engine.Actors.find(Utils::GetFormIdBySessionId(aRequest.TargetActor)) : m_engine.Actors.end();
         const auto cCriminal = m_engine.Actors.find(aActor);
         const bool cActorTarget = cTarget != m_engine.Actors.end();
@@ -192,11 +194,32 @@ struct FakeCrime final : ICrimeBridge
     {
         Shown.push_back(acReport);
     }
+    // Skyrim: PayFine (40659) drops each party body as a target of every combat group (41340 -> 46875); the bridge
+    // lists the paid hold's NPCs that were fighting one.
+    std::map<uint32_t, GameId> CrimeFactionOf; // NPC -> its crime faction
+    std::vector<uint32_t> FinedFighters;
+    void PayFine(const GameId& acFaction) noexcept
+    {
+        for (const auto& [cId, actor] : m_engine.Actors)
+        {
+            const uint32_t cTarget = actor.Ai.CombatTargetId;
+            if (actor.Player || actor.Copy || !cTarget || !m_engine.Actors.contains(cTarget) ||
+                !(cTarget == FakeEngine::kPlayer || m_engine.Actors.at(cTarget).Player))
+                continue;
+            m_engine.GroupTargetsDropped.insert(cId);
+            if (const auto cFaction = CrimeFactionOf.find(cId); cFaction != CrimeFactionOf.end() && cFaction->second == acFaction)
+                FinedFighters.push_back(cId);
+        }
+    }
+    std::vector<uint32_t> TakeFinedFighters() noexcept override
+    {
+        return std::exchange(FinedFighters, {});
+    }
     void LockCaught(uint32_t aAttempt) noexcept override
     {
         Caught = aAttempt;
     }
 
 private:
-    const FakeEngine& m_engine;
+    FakeEngine& m_engine;
 };

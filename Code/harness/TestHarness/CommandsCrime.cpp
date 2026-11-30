@@ -8,6 +8,7 @@
 #include <ActorExtension.h>
 #include <Crime.h>
 #include <core/FormIds.h>
+#include <Forms/ActorValueInfo.h>
 #include <Forms/TESFaction.h>
 #include <Forms/TESObjectCELL.h>
 #include <Forms/TESPackage.h>
@@ -131,6 +132,7 @@ nlohmann::json Crime(Harness&, const nlohmann::json& aRequest)
                 // (+0xE8 bit 0x8000, StealAlarm 37422) is what makes a theft's owner attack (39651).
                 {"package_type", cPackage ? cPackage->packType : 0xFF},
                 {"stole_today", (player->flags1 & 0x8000) != 0},
+                {"theft_warnings", reinterpret_cast<CrimeEngine::Player*>(player)->TheftWarnings},
                 {"party_criminal", World::Get().ctx().at<CrimeService>().PartyIsCriminalTo(actor->formID)}};
     }
     else if (action == "set_warnings")
@@ -158,7 +160,15 @@ nlohmann::json Crime(Harness&, const nlohmann::json& aRequest)
         if (!actor || !other)
             return Error("missing observer or target");
         auto* crimeFaction = actor->GetCrimeFaction();
+        // IsHostileToActor's (37537) terms: its group targets the other (38571), ShouldAttack (37534, our hook's party rule in it).
+        using TIsCombatTarget = bool(Actor*, Actor*);
+        using TShouldAttack = bool(Actor*, Actor*, int32_t, uint32_t);
+        static VersionDbPtr<TIsCombatTarget> isCombatTarget(38571);
+        static VersionDbPtr<TShouldAttack> shouldAttack(37534);
+        const auto cAggression = static_cast<int32_t>(actor->GetActorValue(ActorValueInfo::kAggression));
         return {{"ok", true}, {"reaction", actor->GetFactionReaction(other)}, {"hostile", actor->IsHostileToActor(other)},
+                {"combat_target", isCombatTarget.Get()(actor, other)},
+                {"should_attack", shouldAttack.Get()(actor, other, cAggression, 0xFF)},
                 {"crime_faction", crimeFaction ? crimeFaction->formID : 0}};
     }
     else if (action == "known_crime")

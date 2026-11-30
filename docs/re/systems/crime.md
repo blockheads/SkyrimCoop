@@ -176,9 +176,12 @@ Coop: every step names `g_thePlayer`, never the package's target, so a guest's w
 host's player. `CrimeBridge` swaps those seven calls (by Address Library ID and offset, each checked to call the
 callee) to put the guest's copy in the player's place: in 37556 inside `Judge`'s criminal scope, in procedure 40 while
 the running type 34 package targets a player's copy (`HookWarningStep`). The given-back from a copy finds nothing (a
-copy's items keep no ownership), so the host sends it (`NotifyCrimeConfiscation`: owner, to) and the guest's game runs
-the same Confiscate on its own player, once the owner's copy is there (`CrimeService` keeps it pending while that
-spawn waits); inventory sync moves the item to the owner on the host.
+copy's items keep no ownership), so the host sends it (`NotifyCrimeConfiscation`: owner, to). Since a copy's item
+changes are not sent (its items are its owner's part, 2026-11-19), the guest's game no longer runs Confiscate on its own
+player: `CrimeService::GiveBack` puts each stack the owner owns into the owner (`ContainerTransfers::Propose`, the
+put the container menu makes), once the owner's copy is there (kept pending while that spawn waits), and the host moves
+it from its copy of the guest (`HostEngine::TransferContainer`). Running 16120 on the guest's player instead took the
+bottle off the guest and put it in the owner's copy, which nothing sends: it was lost (2026-11-29).
 
 Measured on the duo (`guest-theft-warned`): Orgnar walked to the guest's copy, the guest's game gave the bottle back
 to Orgnar (both games: 0 on the guest, 1 on Orgnar), warnings 1, bounty 0, 7 s after the theft.
@@ -323,6 +326,14 @@ step                                         reads                           coo
 In vanilla the criminal is the thief at every step. In coop steps 6 and 7 read the host's player, whose detection
 the greeting pass keeps fresh, so a guest's theft nobody saw is judged again by who sees the host.
 
+Step 1's unique owner is `TESNPC::GetUniqueActor` (24684), a base -> actor map. `Actor::InitItemImpl` puts every actor
+of a unique base in it (`TESNPC__RegisterUniqueActor`), a `placeatme` clone too, and an actor's `Predestroy` erases its
+base's entry, whichever actor it held (24683, skipped for a temporary form, flag 0x4000). So once a clone of Orgnar
+is deleted, a theft of his unloaded items finds no owner actor and no crime faction: StealAlarm skips the witness
+loop and nobody charges it, until Orgnar loads again (measured 2026-11-29: `GetUniqueActor(13479)` null after the
+theft controls, a guard seeing the theft at level 64 and no bounty). Scenarios stage clones of unique NPCs, so a
+fixture that needs an owner off its cell owns the item by a non-unique NPC that is there (`guard_arrest`: the guard).
+
 Measured on the duo (Sleeping Giant Inn, Orgnar's chest behind a closed door, `crime_watch`; no warning, bounty 0
 and stole-today set in all four):
 
@@ -364,6 +375,12 @@ near it.
 - A witness's later look at a guest's crime (39631) is at that guest's copy ("A hidden guest's theft" above).
 - A guest's seen theft is warned like the host's (2026-11-13, "The steal warning" below): the warning's calls that name
   `g_thePlayer` get the guest's copy, and the given-back runs on the guest's game.
+- The fine (`PayFine` 40659) drops each party body as a target of every combat group (41340 -> 46875); an NPC fighting
+  one keeps its controller and picks again. `HostAggro` counted that NPC as a party fight, so the party rule answered
+  "enemy" and it took the copy back: the bridge lists the paid hold's NPCs that were fighting a party body
+  (`TakeFinedFighters`, `FinePaidEvent`), and `HostAggro` leaves them out until they leave combat. Their engine then
+  picks as for a fine in single player. A copy's held group was the other half (`combat-targets.md`, "A player's copy":
+  `ShouldAttack`'s attacker term).
 - Tried and removed: remembering which guest did a crime and running 39631 / 39651 in its scope so only that guest was
   attacked (wrong for the party rule, and one alarm can hold several players' crimes).
 
