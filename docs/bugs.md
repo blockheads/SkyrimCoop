@@ -514,20 +514,27 @@ fight with a guest" with no give-back (the take alone), 2 of 2; the host logs `d
 call the host runs for a guest's pickup of a reference it did not create (`HookPickUpObject` 40533 on the host's copy?)
 and what writes that ownership. Second, `guest-theft-warned`'s warning walk reached the guest's copy in 2 of 3 runs
 (the third: no given-back in 30 s, nothing in the host's log after "Steal warning: to the guest's copy").
+On PR #191's final code (2026-11-30) `guest-theft-warned` reached its end and failed on 33288 as above;
+`guest-theft-at-bar-bounty` stopped earlier, its guest's crosshair on 33284 (108 units) instead of the bottle.
 
 Also open from the same entry ("The older crime scenarios"):
 
 - `guest-ivarstead-fine-mouse`, `-fine-mouse-sweep` and `-jail-mouse` (a Rift guard, placed items; not the
   `guard_arrest` fixture): 2 of 2 each on 2026-11-28, dev `087613325`, "the guard naturally arrests the party" timed out
-  after 20 s. On this entry's branch (2026-11-29, before its last fixes) `-jail-mouse` and `-fine-mouse` passed once each,
-  `-fine-mouse-sweep` once of two (the other the same timeout); not rerun on the final code.
+  after 20 s. On PR #191's final code (2026-11-30, one combined run): `-jail-mouse` passed; `-fine-mouse-sweep` the
+  same timeout; `-fine-mouse` reached its end and failed the comparison on the sharpening wheel 101970 (FURN 6E9C2,
+  its pose turned differently).
 - A warned guest's give-back is proposed once (`CrimeService::GiveBack`): if the host's copy of the guest does not hold
   the stolen stack yet (its items part pending), the host moves less or nothing and nothing retries.
 
 Agent task: read the host's path for a guest's take of a placed (non-created) item in IDA, fix the host's reference
-state, and rerun both scenes, then the three Ivarstead arrests. Then rerun `guest-lockpick-party-alarm`, `-pickpocket-`, `-murder-`, `-assault-` and
-`guest-container-theft-and-fine`, not rerun since the fine and arrest fixes; their theft control's invisible host can
-still be heard (the `sight` readout: sound 177 from the host's noise, sight 0, once in four runs).
+state, and rerun both scenes, then the three Ivarstead arrests.
+
+- The party-alarm controls: `guest-lockpick-party-alarm`, `-murder-` and `-assault-` time out at "the host is unseen in
+  the guest theft control" (2026-11-30, PR #191's final code, 1 of 1 each; `-assault-` the same on 2026-11-29). The
+  invisible host is heard: the `sight` readout gives sight 0, sound 178, target noise 100 (timer 0.9), level 171.
+  `-pickpocket-` and `guest-container-theft-and-fine` passed. Not read: what makes the host's noise after
+  `setav invisibility 1` and the fresh witness's spawn.
 
 Size: medium. Needs: duo.
 
