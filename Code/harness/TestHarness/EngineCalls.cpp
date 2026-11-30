@@ -160,6 +160,12 @@ void SetUITaskQueue(void (*apAddUITask)(void*)) noexcept
     s_addUITask = apAddUITask;
 }
 
+bool CenterOnCell(const char* acpEditorId) noexcept
+{
+    PlayerCharacter* pPlayer = PlayerCharacter::Get();
+    return pPlayer && pPlayer->CenterOnCell(acpEditorId, nullptr);
+}
+
 void ExecuteConsoleCommand(const char* acpLine) noexcept
 {
     ConsoleLines::Execute(acpLine);

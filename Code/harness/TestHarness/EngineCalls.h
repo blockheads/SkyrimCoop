@@ -154,6 +154,9 @@ NpcTemplates ReadNpcTemplates(uint32_t aFormId) noexcept;
 
 // SKSE's AddUITask (SKSETaskInterface), for console commands run where typed ones run.
 void SetUITaskQueue(void (*apAddUITask)(void*)) noexcept;
+// `coc <cell>` without the console (PlayerCharacter::CenterOnCell_Impl 40437, all the coc handler 22873 calls): a
+// console line makes every condition print its result (tls+0x600), millions of lines in a pack's new game.
+bool CenterOnCell(const char* acpEditorId) noexcept;
 // Runs the line now, as the console does (Console::ExecuteCommand).
 void ExecuteConsoleCommand(const char* acpLine) noexcept;
 // Runs the line where SKYRIMCOOP_CONSOLE_PHASE says: "ui" where typed commands run (the UI's message

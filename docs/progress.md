@@ -167,6 +167,17 @@ removed (git history keeps them).
 - **EngineFixes and our `FormAllocate` hook** (2026-10-22): upstream rehooked it when EngineFixes replaced
   it, but only from its own launcher, so under SKSE the rehook never ran and is deleted. Whether
   EngineFixes' allocator patch overwrites our hook (the heap history and form allocation) is untested.
+- **The pack duo** (2026-11-29): `COOP_PACK=1` / `duo_start(pack=true)` runs both games on the mod pack
+  SkyrimModSync has enabled (Gate to Sovngarde, 2,551 plugins, 1.6.1170). It boots both games at once (2:23 to
+  connected) and passes the duo check (`duo --npc`). See testing.md, The pack duo. Open items:
+  - Two pack games use about 15 GB of RAM.
+  - Gate to Sovngarde shows a first-run setup box on every new game; booting from a pack save would avoid it.
+  - Under a pack's threads, MinHook's thread freeze hung once on a hook installed late (GraphStreamCheck).
+    Cog swaps install late too.
+- **Prologue copies** (2026-11-29): po3's `hook_function_prologue` (FEC, LightPlacer, PapyrusExtender) copies a
+  function's first bytes raw, so a jump of ours already there breaks it. FEC on `TESNPC::UpdateHeadState` (24724)
+  crashed New Game; we now hook its five call sites instead (re/systems/hook-coexistence.md). Every prologue hook
+  of ours that another plugin rewrites after us is logged ("patched over after ours by", on New Game and on load).
 
 ### World state
 
