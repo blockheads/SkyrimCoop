@@ -65,7 +65,7 @@ def symbolize_ours(dll, offset):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("log", nargs="?", type=Path, default=DEFAULT_LOG)
-    parser.add_argument("--dll", type=Path, default=DEFAULT_DLL)
+    parser.add_argument("--dll", type=Path, help="default: this checkout's dev build for the log's runtime")
     parser.add_argument("--build", help="a package's commit: its kept DLL and PDB (build/package/*-symbols/)")
     args = parser.parse_args()
     lines = args.log.read_text(errors="replace").splitlines()
@@ -73,11 +73,14 @@ def main():
     if args.build:
         kept = sorted((folder for folder in (ROOT / "build/package").glob("*-symbols")
                        if (folder / "BUILD").exists() and (folder / "BUILD").read_text().strip() == args.build
-                       and (folder / "RUNTIME").exists() and (folder / "RUNTIME").read_text().strip() == runtime),
+                       and ((folder / "RUNTIME").read_text().strip() == runtime if (folder / "RUNTIME").exists()
+                            else runtime == "1.6.1170")),
                       key=lambda folder: folder.stat().st_mtime)
         if not kept:
             parser.error(f"no package kept symbols for build {args.build} (build/package/*-symbols/)")
         args.dll = kept[-1] / "SkyrimCoop.dll"
+    elif args.dll is None:
+        args.dll = ROOT / "build/skyrim-1.6.1170/windows/x64/dev/SkyrimCoop.dll" if runtime == "1.6.1170" else DEFAULT_DLL
 
     starts = [i for i, line in enumerate(lines) if "crash occurred" in line]
     whole = not starts

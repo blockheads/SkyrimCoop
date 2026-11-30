@@ -321,6 +321,34 @@ class Harness(unittest.TestCase):
             self.assertIn("client FF001234 IdleStopInstant x1", line)
             self.assertFalse(self.session.replay_refusals_line(log_time("2026-10-30 15:00:01.000")))
 
+    @unittest.skipIf(WINDOWS, "network namespaces")
+    def test_the_stand_in_host_runs_where_the_hosts_game_runs(self):
+        # PR 186: the duo's user puts both games in CLIENT_NETNS; a stand-in outside it was never reached.
+        session = self.session
+        with patch.object(type(session), "ensure_client_netns"), patch.object(type(session), "instance_user", return_value="coop2"):
+            prefix = session.peer_namespace()
+        self.assertEqual(prefix[:6], ["sudo", "-n", "ip", "netns", "exec", "coop2"])
+        self.assertIn(f"--reuid={os.getuid()}", prefix)
+        with patch.object(type(session), "instance_user", return_value=None):
+            self.assertEqual(session.peer_namespace(), [])
+
+    def test_a_stand_in_host_that_fails_to_start_is_reaped(self):
+        from coop_harness.objects import StandInHost
+        session = self.session
+        started, real_popen = [], subprocess.Popen
+
+        def popen(*args, **kwargs):  # a peer interrupted (Ctrl+C) before it says it listens
+            process = real_popen([sys.executable, "-c", "import time; time.sleep(60)"], stdout=subprocess.PIPE, text=True)
+            process.stdout = Mock(readline=Mock(side_effect=KeyboardInterrupt))
+            started.append(process)
+            return process
+        with patch.object(type(session), "free_port", return_value=1), patch.object(type(session), "run_peer", return_value=[]), \
+                patch("coop_harness.objects.subprocess.Popen", side_effect=popen):
+            with self.assertRaises(KeyboardInterrupt):
+                with StandInHost(session, "full"):
+                    pass
+        self.assertIsNotNone(started[0].returncode)
+
     def test_a_pass_with_a_note_is_a_pass(self):
         # PR 109 review: a scene that could not get home passes, the duo booted again after it.
         from coop_harness.runner import passed
@@ -1631,6 +1659,7 @@ class Repro(unittest.TestCase):
                       {"open": True, "current_info": 7, "options": [{"text": "a"}, {"text": "b"}]},
                       {"open": True, "current_info": 0, "options": [{"text": "a"}, {"text": "b"}]}])
         ctx.dialogue.side_effect = lambda instance: next(menus)
+        ctx.menus.return_value = {"Dialogue Menu"}
         ctx.player_command.return_value = {"ok": True}
         def wait_for(what, check, seconds):
             while not (result := check()):
@@ -1639,6 +1668,14 @@ class Repro(unittest.TestCase):
         ctx.wait_for.side_effect = wait_for
         self.assertEqual(PlayerVerbs.pick(ctx, "", "b"), {"picked": "b", "options": ["a", "b"]})
         ctx.pick_line_with_keys.assert_called_with("", 1)  # real input, as a player
+
+    def test_a_pick_that_opens_barter_is_answered(self):
+        from coop_harness.actions.play_verbs import PlayerVerbs
+        ctx = Mock()
+        ctx.dialogue.return_value = {"open": True, "current_info": 0, "options": [{"text": "What have you got for sale?"}]}
+        ctx.menus.return_value = {"Dialogue Menu", "BarterMenu"}
+        ctx.wait_for.side_effect = lambda what, check, seconds: check()
+        self.assertEqual(PlayerVerbs.pick(ctx, "", "sale"), {"picked": "What have you got for sale?", "menu": "BarterMenu"})
 
     def test_a_late_save_flow_exports_with_its_save_and_without_reads(self):
         from coop_harness.actions import repro

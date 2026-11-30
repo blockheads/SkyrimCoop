@@ -357,6 +357,47 @@ its witnesses' crimes through 39557 in that scope. Tests: UnitTests "A guest's p
 guest's copy", GameTests "A guest's hidden theft is not judged by who sees the host" and "A guest's seen theft alarms
 the NPC that saw it".
 
+## An open shop: the player's trespass rule (1.7.104, 2026-11-29)
+
+Found by `dialogue-guest-barter-earns-speech`: the guest activated Belethor's copy at noon and no conversation opened.
+Read in IDA unless marked; IDs are Address Library IDs.
+
+```
+Actor::Update (37348), every frame
+  Actor::UpdateTrespassing (37578)        player only; any other actor's kIsTrespassing cleared
+    kIsTrespassing (Actor +0x204 0x1000) = TESObjectCELL::IsTrespassing (18909, cell, player):
+      the player reports crime            PlayerCharacter +0xBEC bit 4 (Game.SetPlayerReportCrime 55578)
+      and the cell has an owner           18982
+      and not public                      cell flags +0x40 bit 0x20 (Cell.SetPublic 19014)
+      and not opened by its owner         bit 0x40 (CommonLib kHandChanged), set by 19015
+      and IsAllowedByOwner (18908) no     the owner itself, a faction rank at the cell's rank, or for the player
+                                          GetOwnerFriendship (40669): a friend of the faction's members
+```
+
+- **Who opens a shop:** `SetDoorCellsOpen` (12981, `teleport, door, unlocked`) sets bit 0x40 (19015) and clears warn to
+  leave 0x200 (19017) on both cells of a load door that have an owner. Its callers: `UnlockOwnedDoor` (39105: the
+  owner's package start, `EvaluatePackage`, `UnLockOwnedDoorsInCell`), `LockOwnedDoor` (39106, false), papyrus
+  `ObjectReference.Lock` and the console's `Lock`/`Unlock`. A picked lock (20226 alone) does not open the cell.
+- **The friend map** (`PlayerCharacter` +0x460, `TESFaction*` to four counts by relationship level) is filled only by
+  papyrus `Actor.SetRelationshipRank` (37674 adds and removes the actor's `kCanBeOwner` factions) and the save.
+- **The save keeps** a cell's flags `& 0x260` under change flag 2 (`TESObjectCELL::SaveGame` 19133 / `LoadGame` 19134).
+- **The greeting:** `TESNPC::Activate` (24715) picks the actor's greeting (19519, 25541) before `SetDialogueWithPlayer`
+  (37200). When its info has the goodbye flag and exactly one response (35222 true, 35223 false), the line is only said
+  (`SayLineToPlayer` 37367) and Activate returns. Read in Skyrim.esm: info 88739 is such a greeting (goodbye,
+  `IsTrespassing == 1`, the shared line `DGSharedTrespassNotSupposedToBeHere` 8875B). Measured: the guest's log shows its
+  copy saying 8875B's voice file as the activate ran, and no ask to the host. That the engine took 88739 is inferred
+  from that line.
+- **Measured** (duo, Belethor's shop 165B3, owner faction 93B17, noon, harness `crime trespass_state`): both games'
+  player reporting, not allowed, friendship 0, not public; the host's cell flags 0xD1 (0x40 set), the guest's 0x91;
+  the host's player no trespasser, the guest's trespassing. `SetCellPublicFlag` on the guest ended its trespass at once.
+  Inferred, not captured: the host's 0x40 came from Belethor's package unlocking his door (39105), the only owner path
+  to 12981; a guest's copies run no AI. Both games booted fresh, so no save set it.
+
+Fix: a cell's flags change (change flag 2) is a row (`FormChangeRows`, `kCellFlags`): live from the host's change
+funnel, and always in a guest's cell-state answer (a guest's differing flags go back to the host's); the guest sets
+them with 19014, 19015 and 19017. GameTests "A shopkeeper opens their shop on the host's game: a guest in it is no trespasser", scenario
+`guest-trespasses-in-open-shop`.
+
 ## What SkyrimCoop does about it
 
 The party rule (`party-model.md`, Crime): one player's crime flags the whole party, and a hostile NPC attacks whoever is

@@ -86,6 +86,25 @@ stayed on the host, so the guest saw no flames. The addressed vtable's sink also
 Spell.Cast's first argument), so the caster read as the spell. Both fixed (UnitTests `code_reach_tests`); on the duo the
 guest's game then casts the flames from its own jets, its copy of the host burning for nothing (copies mirror).
 
+## A guest's ridden horse (read in IDA, 2026-11-29)
+
+`bhkTrapListener::ContactAdded` (26067) names as target the reference owning the stepping character's own body (the
+contact's +0x20; the trap's is +0x30), so a ridden horse's controller step reports the horse, not its rider. On the
+guest the horse is its own actor (`Local`), on the host a copy. So `TrapRules` treats any actor a guest owns as its
+player: the guest asks the host with its contact (`OfContact`: `Local` too), the host drops its own copy's contacts, and
+the script's `ProcessTrapHit` on a copy goes to its owner's game (`OfHit`: `Copy` too; `HostCombat` checks the owner,
+not that it is a player). GameTests "A trap that touches a guest's ridden horse".
+
+- Read in the vanilla `TrapBear.psc` (Scripts source): `OnLoad` opens the trap (`StartOpen`, state `Open`); only in
+  `Open` does `OnTriggerEnter` play `Trigger01` and put its `TrapHitBase` in `CanHit` until `Trans01`, which then
+  calls `ProcessTrapHit` from `OnTrapHitStart`. The bear trap is 7144D (console `help bear 4 ACTI`).
+- Measured on the duo, one run each: a bear trap placed under the guest's standing horse gave contacts on both games
+  (a start and a stop every step) and no hit; why it never armed is inferred, not read (the horse already inside its
+  trigger before `OnLoad` opened it). Ridden onto one placed ahead (`guest-horse-in-trap`, with the fix, two runs): the
+  host sent one hit of 20, the guest's game took one hit event with no actor cause, its horse went 289 to 276.3 and
+  276.6, the host's copy showed it.
+- A mounted rider sits on layer 33 in its mount's group (`MountInteraction::SeatRider` 40358, read: `player-mount.md`).
+
 ## Who simulates a trap's bodies (audited 2026-11-24)
 
 A guest's hit by a touching trap is judged on the guest's game: its own copy of the trap's body touches its own player,

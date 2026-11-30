@@ -34,16 +34,16 @@ void HostCombat::OnMeleeStagger(const MeleeStaggerRequest& acRequest, Connection
 void HostCombat::OnTrapContact(const TrapContactRequest& acRequest, ConnectionId_t aSender) const noexcept
 {
     const auto cFinite = [](const std::array<float, 3>& acVector) { return std::ranges::all_of(acVector, [](float a) { return std::isfinite(a); }); };
-    if (aSender == m_players.Host() || m_characters.OwnerOf(acRequest.TargetId) != aSender || !m_characters.IsPlayerCharacter(acRequest.TargetId) ||
-        acRequest.Type > Payloads::TrapContact::kHit || !cFinite(acRequest.Velocity) || !cFinite(acRequest.Position) || !m_game.TouchTrap)
+    if (aSender == m_players.Host() || m_characters.OwnerOf(acRequest.TargetId) != aSender || acRequest.Type > Payloads::TrapContact::kHit || !cFinite(acRequest.Velocity) || !cFinite(acRequest.Position) || !m_game.TouchTrap)
         return;
     m_game.TouchTrap(acRequest);
 }
 
 void HostCombat::OnTrapHit(const TrapHitRequest& acRequest, ConnectionId_t aSender) const noexcept
 {
-    // Only the host's game runs the traps' scripts.
-    if (aSender != m_players.Host() || !m_characters.IsPlayerCharacter(acRequest.TargetId))
+    // Only the host's game runs the traps' scripts; a guest's actor (its player, its ridden horse) takes the hit there.
+    const ConnectionId_t cOwner = m_characters.OwnerOf(acRequest.TargetId);
+    if (aSender != m_players.Host() || !cOwner || cOwner == m_players.Host())
         return;
     NotifyTrapHit notify;
     static_cast<Payloads::TrapHit&>(notify) = acRequest;

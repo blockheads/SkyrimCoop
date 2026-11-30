@@ -9,7 +9,7 @@ struct GameId;
 struct TrapHitEvent;
 struct World;
 
-// The host's traps (docs/design/traps.md): its script's hit on a guest's copy goes to that guest's game.
+// The host's traps (docs/re/systems/traps.md): its script's hit on a guest's actor's copy goes to that guest's game.
 struct HostTraps
 {
     HostTraps(World& aWorld, entt::dispatcher& aDispatcher) noexcept;

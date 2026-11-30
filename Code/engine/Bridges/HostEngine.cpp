@@ -223,6 +223,12 @@ void OnFormChange(const TESForm& acForm, uint32_t aFlags, bool aForced, bool aRe
         PlacedByGame::Mark(acForm.formID);
 }
 
+// A cell's flags a save keeps (FormChangeRows: a shop its owner opened).
+ObjectChange CellFlagsRow(const GameId& acId, const TESObjectCELL& acCell) noexcept
+{
+    return {.Type = ObjectChange::Kind::kCellFlags, .Object = acId, .Value = acCell.GetSavedFlags()};
+}
+
 // A world object the host's game made (not an actor, a projectile or an explosion), as the guests make theirs: an
 // item with its count and extra data (a drop), a script's hazard (an explosion's is each game's: OnCreated).
 std::optional<ObjectChange> ReadCreate(TESObjectREFR& aRef) noexcept
@@ -528,7 +534,7 @@ void HostEngine::TouchTrap(const Payloads::TrapContact& acContact) noexcept
     const uint32_t cTrap = acContact.Trap.ModId == ObjectChange::kCreatedModId ? 0xFF000000 | acContact.Trap.BaseId : ToGame(acContact.Trap);
     auto* pTrap = Cast<TESObjectREFR>(TESForm::GetById(cTrap));
     auto* pCopy = Cast<Actor>(TESForm::GetById(Utils::GetFormIdBySessionId(acContact.TargetId)));
-    if (pTrap && pCopy && pCopy->GetExtension()->IsOtherPlayer())
+    if (pTrap && pCopy && pCopy->GetExtension() && pCopy->GetExtension()->IsCopy())
         Traps::RaiseContact(*pTrap, *pCopy, acContact);
 }
 
@@ -662,7 +668,12 @@ std::vector<ObjectChange> HostEngine::TakeObjectChanges() noexcept
         if (const auto* pCell = Cast<TESObjectCELL>(TESForm::GetById(cFormId)))
         {
             if (const auto cId = ToSession(cFormId))
-                changes.push_back(OwnerRow(*cId, pCell->GetOwner()));
+            {
+                if (cFlags & FormChangeRows::cCellOwnership)
+                    changes.push_back(OwnerRow(*cId, pCell->GetOwner()));
+                if (cFlags & FormChangeRows::cCellFlags)
+                    changes.push_back(CellFlagsRow(*cId, *pCell));
+            }
             continue;
         }
         const auto* pObject = Cast<TESObjectREFR>(TESForm::GetById(cFormId));
@@ -733,6 +744,9 @@ std::optional<std::vector<ObjectChange>> HostEngine::ReadCellState(const GameId&
         if (const uint32_t cFormId = ToGame(cRef.Id))
             guestRows[cFormId] |= cRef.Flags;
     std::vector<ObjectChange> changes;
+    // The cell's own flags, always: a guest's that differ go back to the host's (its owner's door unlocked or not).
+    if (const auto cId = ToSession(pCell->formID))
+        changes.push_back(CellFlagsRow(*cId, *pCell));
     const auto cReferences = pCell->GetReferences();
     // The host's created ones there first, so the guest makes its own, with their rows.
     for (TESObjectREFR* pRef : cReferences)
