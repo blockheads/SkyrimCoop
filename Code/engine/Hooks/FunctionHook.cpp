@@ -157,12 +157,16 @@ namespace Hooks
     {
         for (auto& hook : m_delayedHooks)
         {
-            if (!hook.m_pSystemFunction ||
-                MH_CreateHook(hook.m_pSystemFunction, hook.m_pHookFunction, hook.m_ppDetourFunction) != MH_OK)
-                continue;
-            if (MH_EnableHook(hook.m_pSystemFunction) != MH_OK)
+            const MH_STATUS cCreated = hook.m_pSystemFunction ?
+                MH_CreateHook(hook.m_pSystemFunction, hook.m_pHookFunction, hook.m_ppDetourFunction) : MH_ERROR_NOT_EXECUTABLE;
+            const MH_STATUS cEnabled = cCreated == MH_OK ? MH_EnableHook(hook.m_pSystemFunction) : cCreated;
+            if (cEnabled != MH_OK)
             {
-                MH_RemoveHook(hook.m_pSystemFunction);
+                if (cCreated == MH_OK)
+                    MH_RemoveHook(hook.m_pSystemFunction);
+                // Not ours to remove (a second hook on one target is ALREADY_CREATED): its destructor leaves the target.
+                hook.m_ppDetourFunction = nullptr;
+                spdlog::error("Hooks: {} not installed: {}", hook.m_pName ? hook.m_pName : "?", MH_StatusToString(cEnabled));
                 continue;
             }
             RememberHead(hook.m_pSystemFunction);
@@ -271,15 +275,22 @@ namespace Hooks
                 continue;
             m_heads.erase(cHead);
             const auto* pCode = static_cast<const uint8_t*>(hook.m_pSystemFunction);
-            const uint8_t* pTarget = nullptr; // their jump (E9 rel32)
+            // Their jump: E9 rel32, FF 25 (an absolute jump in place) or mov rax, imm64; jmp rax (48 B8 .. FF E0).
+            const uint8_t* pTarget = nullptr;
             if (pCode[0] == 0xE9)
             {
                 int32_t displacement = 0;
                 std::memcpy(&displacement, pCode + 1, 4);
                 pTarget = pCode + 5 + displacement;
             }
-            spdlog::warn("Hooks: {} (SkyrimSE.exe+0x{:X}) was patched over after ours by {}", hook.m_pName ? hook.m_pName : "?",
-                         pCode - pGame, ModuleBehind(pTarget));
+            else if (pCode[0] == 0xFF && pCode[1] == 0x25)
+                pTarget = pCode;
+            else if (pCode[0] == 0x48 && pCode[1] == 0xB8 && pCode[10] == 0xFF && pCode[11] == 0xE0)
+                std::memcpy(&pTarget, pCode + 2, sizeof(pTarget));
+            spdlog::warn("Hooks: {} (SkyrimSE.exe+0x{:X}) was patched over after ours by {}: {:02X} {:02X} {:02X} {:02X} {:02X} {:02X} "
+                         "{:02X} {:02X}, to {}", hook.m_pName ? hook.m_pName : "?", pCode - pGame, ModuleBehind(pTarget),
+                         pCode[0], pCode[1], pCode[2], pCode[3], pCode[4], pCode[5], pCode[6], pCode[7],
+                         static_cast<const void*>(pTarget));
         }
         for (auto& site : m_callSites)
         {
@@ -311,6 +322,11 @@ namespace Hooks
         {
             RememberHead(aFunctionHook.m_pSystemFunction);
             m_installedHooks.emplace_back(std::move(aFunctionHook));
+        }
+        else
+        {
+            spdlog::error("Hooks: {} not installed", aFunctionHook.m_pName ? aFunctionHook.m_pName : "?");
+            aFunctionHook.m_ppDetourFunction = nullptr; // a failed hook does not own the target (see InstallDelayedHooks)
         }
     }
 

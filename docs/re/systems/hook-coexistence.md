@@ -56,3 +56,12 @@ Deferring our hooks to `kDataLoaded` would only race the other listeners, and FE
 
 Known prologue copiers in the Gate to Sovngarde pack, by AE ID, from their source: FEC 24724; LightPlacer
 15704, 34154, 19678, 38780, 18895, 19679, 15660; PapyrusExtender 16024, 44213. Of these, we hook only 24724.
+
+## Two hooks of ours on one function
+
+MinHook takes one hook per target: a second `MH_CreateHook` returns `MH_ERROR_ALREADY_CREATED`. A failed
+`FunctionHook` must not own the target, or its destructor's `MH_RemoveHook` takes out the hook that went in. That
+happened on 25931 in test builds (seen 2026-11-30 as "HookLinearCast ... patched over by unknown": the engine's own
+prologue `48 8B C4 41 56` back in place). The harness's swing watch now chains under the game's hook (`AddChained`),
+and a failed hook logs "not installed" and leaves the target alone. The patched-over warning prints the first bytes:
+the original prologue means removed, not overwritten.
