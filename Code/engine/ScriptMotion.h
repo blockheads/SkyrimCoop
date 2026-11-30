@@ -47,7 +47,7 @@ struct Store
         return it->second.Value;
     }
 
-    // A save is loading: its scripts set their types again (OnCellAttach); a type from another save must not stand.
+    // A save is loading (PrepareForLoad): its havok changes put the types back; one from before must not stand as a row.
     void Clear() noexcept
     {
         std::scoped_lock _(m_lock);
