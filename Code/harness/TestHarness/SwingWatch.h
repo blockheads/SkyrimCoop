@@ -14,4 +14,6 @@ struct Swing
     GameSwingCast::Cast Cast;
 };
 [[nodiscard]] Swing Last() noexcept;
+// Chains under the game's own 25931 hook (RidersPassThrough): once, after the hooks are in.
+void Install() noexcept;
 } // namespace TestHarness::SwingWatch

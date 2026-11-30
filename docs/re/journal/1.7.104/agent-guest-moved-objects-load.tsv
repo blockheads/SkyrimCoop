@@ -1,0 +1,29 @@
+time	op	id	rva	item
+2026-11-29T18:43:43Z	read	35566	0x615690	{"name": "BGSSaveLoadGame__RevertFormsNotInSave"}
+2026-11-29T18:48:26Z	read	19532	0x2e1430	{"name": "TESObjectREFR::Revert"}
+2026-11-29T18:50:48Z	read	35779	0x627680	{"name": "BGSSaveLoadManager__PrepareForLoad"}
+2026-11-29T18:50:51Z	read	35600	0x618970	{"name": "Thread::LoadGame_HookTarget"}
+2026-11-29T18:51:15Z	name	35510	0x613850	{"addr": "0x140613850", "name": "BGSSaveLoadChangesMap__Remove"}
+2026-11-29T18:51:15Z	name	35504	0x613330	{"addr": "0x140613330", "name": "BGSSaveLoadChangesMap__GetFlags"}
+2026-11-29T18:51:15Z	name	35508	0x6136a0	{"addr": "0x1406136A0", "name": "BGSSaveLoadChangesMap__Set"}
+2026-11-29T18:51:18Z	read	35504	0x613330	{"name": "BGSSaveLoadChangesMap__GetFlags"}
+2026-11-29T18:51:24Z	comment	35566	0x615690	{"addr": "0x140615690", "comment": "RevertFormsNotInSave(game, saveMap, ...): walks the running game's change map (+0x330 moved to +0x338) after LoadGame_HookTarget removed every form the save lists; each left (still changed here, not in the save) gets TESForm::Revert (vfunc 0x90). A form this game changed without a change-map entry is never reverted. Temporary forms are deleted (17DF0). The save's map becomes +0x330."}
+2026-11-29T18:51:24Z	comment		0x615964	{"addr": "0x140615964", "comment": "TESForm::Revert (vfunc 0x90) on a form this game changed that the save does not list."}
+2026-11-29T19:06:53Z	read	19529	0x2e0c70	{"name": "TESObjectREFR::LoadGame"}
+2026-11-29T19:06:57Z	read	19530	0x2e1020	{"name": "TESObjectREFR::InitLoadGame"}
+2026-11-29T19:07:06Z	read	35716	0x621060	{"name": "BGSLoadFormBuffer::LoadRefLocation"}
+2026-11-29T19:07:09Z	read	523922	0x6210b0	{"name": "sub_1406210B0"}
+2026-11-29T19:07:21Z	read	35587	0x617dd0	{"name": "sub_140617DD0"}
+2026-11-29T19:07:24Z	read	36023	0x6389f0	{"name": "sub_1406389F0"}
+2026-11-29T19:07:31Z	name	523922	0x6210b0	{"addr": "0x1406210B0", "name": "BGSLoadFormBuffer__LoadRefLocationOfKind"}
+2026-11-29T19:07:31Z	name	35587	0x617dd0	{"addr": "0x140617DD0", "name": "BGSSaveLoadGame__StoreLoadedBlob"}
+2026-11-29T19:07:31Z	name	36023	0x6389f0	{"addr": "0x1406389F0", "name": "BGSStoredBlobs__StoreFromBuffer"}
+2026-11-29T19:08:08Z	read	36025	0x638b60	{"name": "sub_140638B60"}
+2026-11-29T19:08:18Z	read	35594	0x618150	{"name": "sub_140618150"}
+2026-11-29T19:08:19Z	read		0x2df24a	{"name": "TESObjectREFR::InitItemImpl"}
+2026-11-29T19:08:28Z	read	35565	0x615570	{"name": "sub_140615570"}
+2026-11-29T19:08:34Z	name	36025	0x638b60	{"addr": "0x140638B60", "name": "BGSSaveLoadQueuedSubBufferMap__RemoveForm"}
+2026-11-29T19:08:34Z	name	35594	0x618150	{"addr": "0x140618150", "name": "BGSSaveLoadGame__HasChangeEntry"}
+2026-11-29T19:08:34Z	name	35565	0x615570	{"addr": "0x140615570", "name": "BGSSaveLoadGame__Destroy"}
+2026-11-29T19:08:43Z	read	19718	0x2e9590	{"name": "TESObjectREFR::InitHavok"}
+2026-11-29T19:25:49Z	comment	35779	0x627680	{"addr": "0x140627680", "comment": "AddressLib ID 35779\nPrepareForLoad: only caller Thread::LoadGame_HookTarget (35600), after the save's plugin list checked: every load passes here (menu Load_Impl 35728, quickload 0xD0000400, Continue's 35772, our JoinBridge loads that call the real 35728). SkyrimCoop hooks it to forget per-save state (ReferenceStates::ForgetDeferred: ScriptMotion, deferred destruction).\nLoad step 1, PrepareForLoad (35779): VM frozen, master file loads cancelled, queued model handles dropped, audio killed, menus closed."}

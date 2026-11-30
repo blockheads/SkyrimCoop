@@ -23,6 +23,14 @@ Natives print their results only in console mode (`TLSData::consoleMode`, TLS `+
 `GameFunc::native::GetDisabled` checks it before `ConsoleLog::Log`), which the queue's run has: a line run with
 `ExecuteCommand` alone and read at once prints nothing.
 
+`CompileAndRun_Impl` sets the byte only for compiler name 1 (the console), around the script's run. So `coc` typed
+from the main menu runs the whole new game in console mode: the story manager's start-up quest pass
+(the new game's quest start, 32491, read in IDA on 1.7.104 at `0x14053BBF0`, after 32624: every Start Game Enabled quest, `TESQuest::FillAliases` 25048) prints every condition
+it checks (`GetIsID >> 0.00`). In the 2,551-plugin pack that was 118 M lines and 15 s of a 31 s `coc` (measured
+2026-11-29 by patching the byte off). The coc handler (22873) only calls `PlayerCharacter::CenterOnCell_Impl`
+(40437, which starts the world from the main menu itself), so the harness's boot `coc` calls 40437 directly
+(`EngineCalls::CenterOnCell`, the vanilla harness too) and prints nothing.
+
 ## What the console prints (1.6.1170, read 2026-10-21)
 
 | Line | Printed |

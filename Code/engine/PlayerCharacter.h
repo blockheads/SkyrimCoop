@@ -145,6 +145,9 @@ struct PlayerCharacter : Actor
 
     const GameArray<TintMask*>& GetTints() const noexcept;
     // baseTints again from its race's tint layers for its sex, at their default colours (40696, as the race menu).
+    // CenterOnCell_Impl (40437): all `coc` does; from the main menu it starts a new world there. Editor ID or cell.
+    bool CenterOnCell(const char* acpEditorId, TESObjectCELL* apCell) noexcept;
+
     void RebuildTintMasks() noexcept;
 
     // TODO: there's an in game function for this in fallout 4, maybe also for skyrim?

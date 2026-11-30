@@ -53,6 +53,7 @@ IJoinBridge::SaveFiles FakeEngine::MakeSave()
         Serialization::WriteVarInt(writer, r.Base);
         Serialization::WriteVarInt(writer, r.Cell);
         Serialization::WriteBool(writer, r.Disabled);
+        Serialization::WriteVarInt(writer, r.Motion); // a script's type, kept as its havok change (56332's AddChange(4))
     }
     // The words' flags (the world's), the player's own factions (its base's, kept with the save).
     for (const auto* pWords : {&WordsKnown, &WordsUnlocked})
@@ -101,6 +102,8 @@ void FakeEngine::RunMainLoop() noexcept
     if (!cLoad)
         return;
     const auto& [cName, cFiles] = *cLoad;
+    // PrepareForLoad (35779): SaveLoadManager's hook forgets the remembered types before the save's forms load.
+    ScriptMotions.Clear();
     Wire::Buffer::Reader reader(std::span(reinterpret_cast<const uint8_t*>(cFiles.Game.data()), cFiles.Game.size()));
     PlayerRecord saved;
     saved.Deserialize(reader);
@@ -113,6 +116,7 @@ void FakeEngine::RunMainLoop() noexcept
         reference.Base = static_cast<uint32_t>(Serialization::ReadVarInt(reader));
         reference.Cell = static_cast<uint32_t>(Serialization::ReadVarInt(reader));
         reference.Disabled = Serialization::ReadBool(reader);
+        reference.Motion = static_cast<uint32_t>(Serialization::ReadVarInt(reader));
     }
     for (auto* pWords : {&WordsKnown, &WordsUnlocked})
     {

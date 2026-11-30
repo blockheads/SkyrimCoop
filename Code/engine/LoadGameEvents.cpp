@@ -19,6 +19,7 @@ struct LoadSink final : BSTEventSink<TESLoadGameEvent>
     BSTEventResult OnEvent(const TESLoadGameEvent*, const EventDispatcher<TESLoadGameEvent>*) override
     {
         World::Runner().Trigger(GameLoadedEvent{});
+        Hooks::FunctionHookManager::GetInstance().ReportPatchedOver(); // plugins that hook at kPostLoadGame
         return BSTEventResult::kOk;
     }
 };
@@ -35,6 +36,7 @@ uint64_t HookNewGameEnter(void* apA, void* apB, void* apC, void* apD)
 {
     const uint64_t cResult = RealNewGameEnter(apA, apB, apC, apD);
     World::Runner().Trigger(NewGameEvent{});
+    Hooks::FunctionHookManager::GetInstance().ReportPatchedOver(); // plugins that hooked by kDataLoaded
     return cResult;
 }
 

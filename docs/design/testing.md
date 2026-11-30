@@ -242,6 +242,25 @@ user's Steam account, a client prefix it owns and the existing `coop2` network n
 the namespace when needed. Restore prefix ownership and test launch options afterwards. Those flows run only when
 named or when a second-account configuration is present; they are not part of an ordinary smoke test.
 
+### The pack duo
+
+`COOP_PACK=1` (the MCP: `duo_start(pack=true)`) runs the duo on the mod pack SkyrimModSync has enabled in the player's
+game (`sms status --json`), at the pack's runtime (its `SkyrimSE.exe`) and with its own SKSE, load order and INIs.
+
+- The game folder is `<pack drive>/skyrim-coop-duo/game-pack`, shared by every checkout: hardlinks to the pack's
+  files, which coop2 can only read (a read ACL on the player's install). Plugins that walk `Data` (CRDW) fastfail on
+  symlinks. `Data/SKSE` and `Data/ShaderCache` are copies, because the games write there. Prefixes are `pack-prefix-*`.
+- Don't swap the pack (`playtest --modded`, `sms disable`) while it runs. The next boot relinks what changed.
+- A real New Game: `vanilla_start(plugin=true, main_menu=true, pack=true)` boots one game to the main menu (no `coc`);
+  `press` and `screenshot` then drive New Game and the race menu (Enter, Enter, R, Enter, Enter on Gate to Sovngarde).
+- Pack mode switches off the lock-order checker and the heap quarantine (set `SKYRIMCOOP_LOCKORDER=1` or
+  `SKYRIMCOOP_HEAP_QUARANTINE=256` to turn them on). Measured 2026-11-29 on Gate to Sovngarde (2,551 plugins), one game,
+  launch to in the world:
+  - vanilla: 2:42 (1:58 to the menu, then 0:35 for `coc`)
+  - ours as the vanilla duo runs it: 4:30 (the `coc` alone took 2:20 under the checker)
+  - ours as pack mode runs it: 2:27
+  - Each game holds about 7.3 GB of RAM and 3.2 GB of VRAM.
+
 ### On Windows
 
 The duo runs natively on Windows (`scripts/coop_harness/windows.py`); first set up 2026-11-28 on Windows 10.
@@ -262,7 +281,7 @@ You can build the plugin, run `scripts/check.sh` (since 2026-11-28: the native t
 
 **Setup, once**
 
-1. LLVM and the plugin: [the README](../../README.md#on-windows).
+1. LLVM and the plugin: [the README](../../README.md#windows).
 2. If Skyrim is not in Steam's default folder, point `~/.config/skyrimcoop/paths.env` at your library:
    `SKYRIM_STEAM_LIBRARY=D:\SteamLibrary\steamapps\common`.
 3. SKSE 2.3.1 and Address Library v13 come from Nexus (no direct links). Put them in `build/runtime-vendor/1.7.104/`:
@@ -273,13 +292,6 @@ You can build the plugin, run `scripts/check.sh` (since 2026-11-28: the native t
    Data/Scripts/*.pex                                (from the SKSE archive)
    Data/SKSE/Plugins/versionlib-1-7-104-0.bin        (Address Library, "All in one" for 1.7.104)
    ```
-
-   With a Nexus Premium key, [SkyrimModSync](https://github.com/blockheads/SkyrimModSync) can download both: a
-   `modlist.json` with SKSE (mod 30379, file 795992, `"folder": "skse64_2_03_01"`, `"root": ["skse64_loader.exe",
-   "skse64_1_7_104.dll"]`) and Address Library (mod 32444, file 795954); `sms setup --key-stdin`, then
-   `sms host --no-upload --output pack.json`, which downloads them and turns them on in your game folder (stop it
-   once it says `serving`). Copy the four kinds of files above out of the game folder, then `sms disable` puts the
-   game back as it was.
 
 **Run**
 

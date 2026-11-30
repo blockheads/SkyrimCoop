@@ -3,6 +3,8 @@ from . import followers
 import functools
 from .combat import scenario_death_wipe_host_loads
 from ..common import (
+    BOOT_TIMEOUT,
+    WORLD_TIMEOUT,
     ACTIVATE_KEY,
     CHICKEN,
     DOWN_KEY,
@@ -319,7 +321,7 @@ def reload_host_save(ctx, name):
         ctx.disconnect_client()
     _game = ctx.game('')
     ctx.stop_game(_game=_game)
-    ctx.launch(argparse.Namespace(cell=None, save=name, boot_timeout=240, world_timeout=180),
+    ctx.launch(argparse.Namespace(cell=None, save=name, boot_timeout=BOOT_TIMEOUT, world_timeout=WORLD_TIMEOUT),
               ctx.new_run_dir("knowledge-host-control"), _game=_game)
     _game = ctx.game('')
     ctx.start_session("", _game=_game)

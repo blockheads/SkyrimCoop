@@ -14,6 +14,8 @@ import time
 import uuid
 from skyrim_runtime import game_executable
 from .common import (
+    PACK,
+    PREFIX_STEM,
     VERSIONLIB_NAME,
     SKSE_DLL_NAME,
     SKYRIM_VERSION,
@@ -181,7 +183,12 @@ class Runtime:
                    STEAM_COMPAT_CLIENT_INSTALL_PATH=str(steam), WINEDEBUG=env.get("WINEDEBUG", "-all"),
                    SKYRIMCOOP_LOG_LEVEL=env.get("SKYRIMCOOP_LOG_LEVEL", "debug"),
                    # A use after free stops at its first read (HeapHistory.h); about 500 MB a game. 0 turns it off.
-                   SKYRIMCOOP_HEAP_QUARANTINE=env.get("SKYRIMCOOP_HEAP_QUARANTINE", "256"),
+                   SKYRIMCOOP_HEAP_QUARANTINE=env.get("SKYRIMCOOP_HEAP_QUARANTINE", "0" if PACK else "256"),
+                   # A pack's loads are slow under the lock-order checker (1:45 more per coc) and the quarantine
+                   # (~0:30): off there unless asked for (testing.md, The pack duo).
+                   SKYRIMCOOP_LOCKORDER=env.get("SKYRIMCOOP_LOCKORDER", "0" if PACK else "1"),
+                   # Its late hook hung MinHook's thread freeze once among a pack's threads (2026-11-29).
+                   SKYRIMCOOP_GRAPH_CHECK=env.get("SKYRIMCOOP_GRAPH_CHECK", "0" if PACK else "1"),
                    # `stop` kills the games: no crash report and zip from that at the next boot.
                    SKYRIMCOOP_NO_CRASH_REPORTS="1",
                    # The UI straight from the repo (Wine's Z: is /): edits show up in game within a second.
@@ -329,17 +336,20 @@ class Runtime:
             if log.is_symlink():
                 log.unlink()
         own.update(source.name for source in STEAM_GAME.glob("skse64_*") if source.suffix in (".exe", ".dll"))
-        own_data = {"SKSE", "Scripts", BUNDLED_START}
-        for folder, skip in ((STEAM_GAME, own), (STEAM_GAME / "Data", own_data)):
-            target = GAME if folder == STEAM_GAME else GAME / "Data"
-            # Links left from another install (moved or switched) go: only this install's files are linked.
-            for link in target.iterdir():
-                if link.is_symlink() and link.readlink() != folder / link.name:
-                    link.unlink()
-            for source in folder.iterdir():
-                link = target / source.name
-                if source.name not in skip and not link.is_symlink() and not link.exists():
-                    link.symlink_to(source)
+        own_data = {"SKSE", "Scripts", BUNDLED_START} | ({"ShaderCache"} if PACK else set())
+        if PACK:
+            ctx.link_pack_tree(own, own_data)
+        else:
+            for folder, skip in ((STEAM_GAME, own), (STEAM_GAME / "Data", own_data)):
+                target = GAME if folder == STEAM_GAME else GAME / "Data"
+                # Links left from another install (moved or switched) go: only this install's files are linked.
+                for link in target.iterdir():
+                    if link.is_symlink() and link.readlink() != folder / link.name:
+                        link.unlink()
+                for source in folder.iterdir():
+                    link = target / source.name
+                    if source.name not in skip and not link.is_symlink() and not link.exists():
+                        link.symlink_to(source)
         ctx.copy_if_changed(game_executable(STEAM_GAME, SKYRIM_VERSION), GAME / "SkyrimSE.exe", compare_contents=True)
         for name in ("skse64_loader.exe", SKSE_DLL_NAME):
             ctx.copy_if_changed(SKSE_DIR / name, GAME / name, compare_contents=True)
@@ -348,6 +358,63 @@ class Runtime:
         me = pwd.getpwuid(os.getuid()).pw_name
         for user in ctx.instance_users():
             ctx.sudo("setfacl", "-R", "-m", f"u:{user}:rwX,d:u:{user}:rwX,u:{me}:rwX,d:u:{me}:rwX", str(GAME / "Data/SKSE"))
+
+    def link_pack_tree(ctx, own, own_data):
+        """A pack duo's game folder as a real tree of hardlinks to the pack's files, on the pack's filesystem: plugins
+        that walk Data (CRDW) fastfail on symlinks. The files stay the player's and read-only to the duo's user;
+        files the pack no longer has are removed."""
+        GAME.chmod(0o2777)  # the duo's user writes its logs here
+        # Read access for the duo's user: SkyrimModSync rewrites files with mode 600, whose mask hides an older ACL.
+        for user in ctx.instance_users():  # the mask is recomputed: other named entries keep their rights
+            ctx.sudo("setfacl", "-R", "-m", f"u:{user}:rX", str(STEAM_GAME))
+        if os.stat(GAME).st_dev != os.stat(STEAM_GAME).st_dev:
+            raise ctx.failure(f"the pack duo's folder {GAME} must be on the pack's filesystem ({STEAM_GAME})")
+        expected = set()
+        for source in STEAM_GAME.rglob("*"):
+            relative = source.relative_to(STEAM_GAME)
+            top = relative.parts[0]
+            if (top in own and top != "Data") or (top == "Data" and len(relative.parts) > 1 and relative.parts[1] in own_data):
+                continue
+            target = GAME / relative
+            if source.is_dir():
+                target.mkdir(exist_ok=True)
+                continue
+            expected.add(relative)
+            if not target.exists() or target.stat().st_ino != source.stat().st_ino:
+                target.unlink(missing_ok=True)
+                os.link(source, target)
+        expected |= ctx.mirror_pack_files()
+        # What the last staging put here and the pack no longer has (a removed mod's files): gone.
+        manifest = GAME / ".pack-staged.txt"
+        previous = set(manifest.read_text().splitlines()) if manifest.exists() else set()
+        for relative in previous - {str(path) for path in expected}:
+            (GAME / relative).unlink(missing_ok=True)
+        manifest.write_text("\n".join(sorted(str(path) for path in expected)) + "\n")
+
+    def mirror_pack_files(ctx):
+        """A pack duo's own copy of the pack's Data/SKSE and Data/ShaderCache: the games write there (settings,
+        caches, logs), and the harness's ACLs must not reach the player's files. Our own plugin and CrashLogger are
+        left out: the harness deploys its own. Copied again when the pack's file changed; returns what it staged."""
+        source_root = STEAM_GAME / "Data"
+        staged = set()
+        for folder in ("SKSE", "ShaderCache"):
+            for source in sorted((source_root / folder).rglob("*")):
+                relative = source.relative_to(source_root)
+                parts = relative.parts
+                if len(parts) > 2 and parts[1] == "Plugins" and parts[2].lower().startswith(("skyrimcoop", "crashlogger")):
+                    continue
+                target = GAME / "Data" / relative
+                if source.is_dir():
+                    target.mkdir(parents=True, exist_ok=True)
+                    continue
+                staged.add(Path("Data") / relative)
+                stat = source.stat()
+                if not target.exists() or target.stat().st_size != stat.st_size or target.stat().st_mtime != stat.st_mtime:
+                    temporary = target.with_name(target.name + ".tmp")  # a running game keeps the file it mapped
+                    shutil.copyfile(source, temporary)
+                    os.utime(temporary, (stat.st_atime, stat.st_mtime))
+                    os.replace(temporary, target)
+        return staged
 
     def stage_skse_scripts(ctx):
         scripts = GAME / "Data/Scripts"
@@ -436,7 +503,7 @@ class Runtime:
 
     def crash_logs(ctx, name):
         """CrashLoggerSSE's logs for a game instance, oldest first."""
-        directory = TEST_HOME / f"prefix-{name or 'host'}/pfx/drive_c/users/steamuser/Documents/My Games/Skyrim Special Edition/SKSE"
+        directory = TEST_HOME / f"{PREFIX_STEM}-{name or 'host'}/pfx/drive_c/users/steamuser/Documents/My Games/Skyrim Special Edition/SKSE"
         return sorted(path for path in directory.glob("crash-*.log") if path.suffixes == [".log"])
 
     def plugin_log(ctx, name):
@@ -601,6 +668,15 @@ class Runtime:
         if user := ctx.instance_user(_game=_game):  # made by this user: the game's user writes its SKSE logs and saves here
             ctx.sudo("setfacl", "-R", "-m", f"u:{user}:rwX,d:u:{user}:rwX", str(_game.my_games))
         skyrim_ini, prefs_ini = _game.my_games / "Skyrim.ini", _game.my_games / "SkyrimPrefs.ini"
+        if PACK:  # the pack's INI settings and load order, as SkyrimModSync wrote them in the player's prefix
+            for name in ("Skyrim.ini", "SkyrimPrefs.ini"):
+                if not (_game.my_games / name).exists():
+                    shutil.copyfile(PACK["documents"] / name, _game.my_games / name)  # copy() keeps mode 600: unreadable to coop2
+            order = ctx.load_order_file(_game=_game)
+            order.parent.mkdir(parents=True, exist_ok=True)
+            for name in ("Plugins.txt", "loadorder.txt"):
+                if (PACK["local"] / name).exists():
+                    shutil.copyfile(PACK["local"] / name, order.parent / name)
         if not skyrim_ini.exists():
             shutil.copy(_game.install / "Skyrim_Default.ini", skyrim_ini)
         if not prefs_ini.exists():
@@ -660,6 +736,10 @@ class Runtime:
         log(f"Copied the late save {save} into {target.parent}")
 
     def launch(ctx, args, run_dir, *, _game=None):
+        return ctx.await_launch(args, ctx.start_launch(args, run_dir, _game=_game), _game=_game)
+
+    def start_launch(ctx, args, run_dir, *, _game=None):
+        """Prepares and starts one game without waiting for it (the duo boots both at once); await_launch waits."""
         _game = ctx.game(_game)
         if ctx.prefix_processes(_game=_game):
             raise ctx.failure("The test Skyrim is already running. Use `coop_test.py stop` first.")
@@ -687,8 +767,14 @@ class Runtime:
         if command:
             atomic_write(_game.control / "boot.txt", command + "\n")  # run by the plugin at the main menu
         log(f"Launching Skyrim ({'to the main menu' if main_menu else f'start command: {command!r}'})")
-        launcher = ctx.start_game(run_dir, _game=_game)
-        if vanilla and not VANILLA_HARNESS.exists():
+        return ctx.start_game(run_dir, _game=_game)
+
+    def await_launch(ctx, args, launcher, *, _game=None):
+        """Waits for a started game: our plugin's heartbeat, then the main menu or the boot command's world."""
+        _game = ctx.game(_game)
+        main_menu = getattr(args, "main_menu", False)
+        command = None if main_menu else f"load {args.save}" if args.save else f"coc {args.cell}"
+        if getattr(args, "vanilla", False) and not VANILLA_HARNESS.exists():
             log(f"Vanilla run (no plugin): at the main menu, open the console (~) and type `{command}`")
             return launcher
         status = ctx.wait_for("Waiting for the plugin heartbeat (SKSE loaded our DLL)", _game.read_status,

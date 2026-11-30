@@ -25,7 +25,7 @@ fetch alandtse/CommonLibSSE-NG "$ROOT/reference/CommonLibSSE-NG" "${COMMONLIB_NG
 # SKSE plugins that hook or call engine code we also touch: where someone else hooked an address
 # and how. build_re_data.py adds "used by" lines to the annotations.
 for repo in ersh1/Precision ersh1/TrueHUD ersh1/PairedAnimationImprovements aers/EngineFixesSkyrim64 powerof3/po3-Tweaks \
-            powerof3/PapyrusExtenderSSE powerof3/Spell-Perk-Item-Distributor; do
+            powerof3/PapyrusExtenderSSE powerof3/Spell-Perk-Item-Distributor powerof3/FEC; do
     fetch "$repo" "$ROOT/reference/plugins/${repo#*/}"
 done
 
@@ -52,6 +52,10 @@ fetch NoahBoddie/ActorValueGenerator "$ROOT/reference/plugins/ActorValueGenerato
 # Kill moves: Kaputt plays paired kill-move idles (AIProcess play-paired-idle 39256) and hooks the attack action
 # where vanilla picks one (49170+0x435) and the hit (38627+0x4a8).
 fetch Pentalimbed/kaputt "$ROOT/reference/plugins/kaputt"
+
+# Plugin loading: LoadAccel indexes two linear scans on the data loader thread (the source-file-list table and the
+# worldspace large-reference walk in TESObjectREFR::InitItemImpl 19507), the costs that grow with plugin count.
+fetch HelloWorld-Z000/LoadAccel "$ROOT/reference/plugins/LoadAccel"
 
 # Behaviour graph internals: Open Animation Replacer walks every node of a behaviour with the engine's own
 # iterator (62942/62944, src/Offsets.h) and hooks project loading. hkxcmd's compat/ has the Havok 2010

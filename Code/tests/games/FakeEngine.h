@@ -30,6 +30,7 @@
 #include <physics/RestPlacer.h>
 
 #include <QuestChanges.h>
+#include <ScriptMotion.h>
 #include <HitVisualsRules.h>
 #include <core/MainLoopTasks.h>
 #include <combat/HitRules.h>
@@ -337,7 +338,9 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         uint32_t Owner = 0; // its ExtraOwnership (an NPC or a faction); none: its cell's (CellOwners)
         bool Plant = false;     // a flora or tree reference: an activation picks it (TESProduceForm::Harvest 14864)
         bool Harvested = false; // its form flag 0x2000
-        uint32_t Motion = 0;    // the motion type a script last gave it (kMotion's row, ScriptMotion::Pack); 0 its model's
+        // Its bodies' motion type as a script last gave it (ScriptMotion::Pack); 0 its model's. A save keeps it (56332's
+        // havok change), a load puts the save's back. The row says ScriptMotions', not this.
+        uint32_t Motion = 0;
         uint32_t DeferredMotion = 0; // a guest's motion row that came before its 3D
         // A destructible (DEST, form flag 0x1000000): its full health, 0 for none; its health (ExtraObjectHealth);
         // its last stage's model (ExtraModelSwap: a cut web, no collision); a guest's row that came before its 3D.
@@ -362,6 +365,9 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         bool operator==(const Reference&) const = default;
     };
     std::map<uint32_t, Reference> References;
+    // The script motion types this game remembers for its rows (ReferenceStates' kMotion), forgotten at every load as
+    // the PrepareForLoad hook (35779) does.
+    ScriptMotion::Store ScriptMotions;
     // The reference holding its lock: a load door's linked door when it has none (AddLockChange 19512 records there).
     [[nodiscard]] uint32_t LockHolderOf(uint32_t aReference) const;
     // A container's count of an item as TESObjectREFR::GetContainerCount reads it (ContainerCount): Items holds its

@@ -8,7 +8,7 @@ Read [docs/architecture.md](docs/architecture.md) first. It is one page.
 
 You need:
 
-- Linux, xmake, clang 18 and libstdc++ 13
+- Linux (xmake, clang 18 and libstdc++ 13) or Windows (Git Bash, xmake, Visual Studio 2022 Build Tools)
 - Skyrim Special Edition on Steam, to run your change in the game
 - A reverse engineering tool, to read Skyrim's code. We use IDA; Ghidra or another works too.
 
@@ -20,7 +20,7 @@ scripts/check.sh                # builds everything and runs the fast tests
 
 If that passes, you are ready. Running the plugin in the game is in [docs/design/testing.md](docs/design/testing.md).
 
-On Windows the same commands work from Git Bash, after a one-time setup: see [the README](README.md#on-windows)
+On Windows the same commands work from Git Bash, after a one-time setup: see [the README](README.md#windows)
 and [Running the duo on Windows](docs/design/testing.md#on-windows).
 
 The fast tests need no game, so most day-to-day work is quick. The game and the RE tool are for finding out what

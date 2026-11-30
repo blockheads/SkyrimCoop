@@ -752,6 +752,11 @@ TEST_CASE("A script's motion type packs with its allowActivate and the last one 
     CHECK(store.TakeUnsent(0x7998B) == ScriptMotion::Pack(1, false));
     CHECK_FALSE(store.TakeUnsent(0x7998B));
     CHECK(store.Of(0x7998B) == ScriptMotion::Pack(1, false)); // a cell's state still has it
+    // A load (PrepareForLoad): the save's havok changes put the types back; neither a row nor a deferred one stands.
+    store.Defer(0x79974, ScriptMotion::Pack(1, false));
+    store.Clear();
+    CHECK_FALSE(store.Of(0x7998B));
+    CHECK_FALSE(store.TakeDeferred(0x79974));
 }
 
 TEST_CASE("Moving groups never wrap onto one in use; a freed one is taken again", "[physics]")
