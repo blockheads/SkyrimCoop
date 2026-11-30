@@ -2,6 +2,7 @@
 
 #include <windows.h>
 
+#include <array>
 #include <cstdint>
 #include <unordered_map>
 #include <vector>
@@ -70,6 +71,9 @@ namespace Hooks
         // observer first (name, first argument). False when it cannot be hooked (already hooked
         // by MinHook, say) or there is no observer.
         bool AddProbe(void* apFunction, const char* acpName) noexcept;
+        // Logs, once each, our hooks whose first bytes another plugin rewrote after us, and whose patch that is:
+        // ours still runs only if it relocated our jump (re/systems/hook-coexistence.md).
+        void ReportPatchedOver() noexcept;
         void* Add(void* apFunctionDetour, const char* acpLibraryName, const char* acpMethod) noexcept;
 
         // Template overload for function references (GCC does not implicitly convert to void*)
@@ -96,8 +100,12 @@ namespace Hooks
         FunctionHookManager() noexcept;
         ~FunctionHookManager() noexcept;
 
+        void RememberHead(void* apFunction) noexcept;
+
         std::vector<FunctionHook> m_delayedHooks;
         std::vector<FunctionHook> m_installedHooks;
+        // Each hooked function's first bytes as our jump left them; empty once reported.
+        std::unordered_map<void*, std::array<uint8_t, 5>> m_heads;
         std::vector<IATHook> m_iatHooks;
     };
 

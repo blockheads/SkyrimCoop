@@ -2,6 +2,8 @@
 import argparse
 import time
 from ..common import (
+    BOOT_TIMEOUT,
+    WORLD_TIMEOUT,
     BACK_TAB,
     BODY_CATEGORY,
     BODY_TAB,
@@ -426,7 +428,7 @@ class JoinActions:
         ctx.stop_game(_game=_game)
         ctx.wait_for("[host] drops the client whose game ended", lambda: not ctx.game_state("").get("players"), 40, _game=_game)
         _game = ctx.game('client')
-        ctx.launch(argparse.Namespace(cell=None, save=None, main_menu=True, boot_timeout=240, world_timeout=180),
+        ctx.launch(argparse.Namespace(cell=None, save=None, main_menu=True, boot_timeout=BOOT_TIMEOUT, world_timeout=WORLD_TIMEOUT),
                ctx.new_run_dir("main-menu"), _game=_game)
 
 

@@ -18,6 +18,8 @@ import threading
 import time
 import uuid
 from .common import (
+    BOOT_TIMEOUT,
+    WORLD_TIMEOUT,
     BOOT_FILE,
     duo_plugins,
     CLI_HELP,
@@ -137,13 +139,17 @@ class Commands:
         run_dir = getattr(args, "run_dir", None) or ctx.new_run_dir("duo")
         passed = False
         try:
+            # Both games boot at once, then each is waited for.
+            started = {}
             for name in ("", "client"):
                 _game = ctx.game(name)
                 log(f"--- {name or 'host'} ---")
                 # From a save, the guest waits at the main menu and joins with the host's world, as a friend does:
                 # a save it loaded itself would be its own world, which it hosts (SteamService::HostWorld).
                 launch_args = argparse.Namespace(**{**vars(args), "main_menu": True}) if args.save and name else args
-                ctx.launch(launch_args, run_dir, _game=_game)
+                started[name] = (launch_args, ctx.start_launch(launch_args, run_dir, _game=_game))
+            for name, (launch_args, launcher) in started.items():
+                ctx.await_launch(launch_args, launcher, _game=ctx.game(name))
             _game = ctx.game('')
             port = ctx.start_session("", _game=_game)["port"]
             log(f"Host is hosting on port {port}")
@@ -908,11 +914,14 @@ class Commands:
             sub = commands.add_parser(name)
             sub.add_argument("--cell", default="QASmoke", help="cell for `coc` from the main menu (default QASmoke)")
             sub.add_argument("--save", help="load this save instead of coc")
-            sub.add_argument("--boot-timeout", type=float, default=240)
-            sub.add_argument("--world-timeout", type=float, default=180)
+            sub.add_argument("--boot-timeout", type=float, default=BOOT_TIMEOUT)
+            sub.add_argument("--world-timeout", type=float, default=WORLD_TIMEOUT)
             sub.add_argument("--visible", action="store_true",
                              help="show the game on the desktop (default: off-screen Xvfb display on Linux; Windows "
                                   "always shows them, side by side, deaf to your input unless SKYRIMCOOP_IGNORE_DEVICES=0)")
+            if name == "launch":
+                sub.add_argument("--main-menu", action="store_true",
+                                 help="stop at the main menu (no coc): New Game or a load is then driven by hand")
             if name in ("launch", "repro"):
                 sub.add_argument("--vanilla", action="store_true",
                                  help="without our plugin (A/B baseline): the stand-in harness plugin "
@@ -1042,8 +1051,8 @@ class Commands:
         play.add_argument("--control", choices=("host", "guest"), default="host", help="the game you play (default host)")
         play.add_argument("--cell", default="RiverwoodSleepingGiantInn", help="cell both start in (default the Sleeping Giant Inn)")
         play.add_argument("--save", help="load this save instead of coc")
-        play.add_argument("--boot-timeout", type=float, default=240)
-        play.add_argument("--world-timeout", type=float, default=180)
+        play.add_argument("--boot-timeout", type=float, default=BOOT_TIMEOUT)
+        play.add_argument("--world-timeout", type=float, default=WORLD_TIMEOUT)
         play.add_argument("--seconds", type=float, default=30)
         play.add_argument("--npc", default="", help="NPC base form the host spawns (default none)")
         play.add_argument("--level", type=int)

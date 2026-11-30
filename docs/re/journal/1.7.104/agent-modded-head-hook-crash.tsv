@@ -1,0 +1,263 @@
+time	op	id	rva	item
+2026-11-30T00:43:26Z	read	24724	0x3c2940	{"name": "TESNPC::UpdateHeadState"}
+2026-11-30T00:47:26Z	comment	24724	0x3c2940	{"addr": "0x1403c2940", "comment": "(npc, actor, root or null: Get3D) skee64 UpdateHeadState: the head's worn/dismember state. Tail of every head attach (AttachHead 24732, 24740) and worn changes (24725). Coop hooks it (HeadEvents.cpp): ActorHeadUpdateEvent repaints a copy's face tints. Prologue 40 53 55 56 48 83 EC 40 (8 bytes, same on 1.6.1170 at 0x1403BB880): po3_FEC copies exactly these 8 bytes raw at kDataLoaded (hook_function_prologue<UpdateHeadAndHair,8>), so a jmp already here breaks FEC's trampoline. Only 5 direct callers, no indirect refs (only .pdata)."}
+2026-11-30T00:47:26Z	comment		0x3c2dcb	{"addr": "0x1403c2dcb", "comment": "call UpdateHeadState (24724), 24725+0x2EB (same offset on 1.6.1170): skee64 write_calls this site (crash stack: skee64 frame above 24725+0x2F0; inferred from a stack scan)"}
+2026-11-30T00:47:26Z	comment		0x3c3e19	{"addr": "0x1403c3e19", "comment": "call UpdateHeadState (24724): AttachHead 24732+0x169"}
+2026-11-30T00:47:26Z	comment		0x3c52a8	{"addr": "0x1403c52a8", "comment": "call UpdateHeadState (24724): 24740+0x4E8"}
+2026-11-30T00:47:26Z	comment		0x3c5322	{"addr": "0x1403c5322", "comment": "call UpdateHeadState (24724): 24740+0x562"}
+2026-11-30T00:47:26Z	comment		0x3c5504	{"addr": "0x1403c5504", "comment": "call UpdateHeadState (24724): 24741+0x104"}
+2026-11-30T02:54:16Z	read	21487	0x333dd0	{"name": "GameFunc::native::GetIsID"}
+2026-11-30T02:54:26Z	read	51110	0x90f1e0	{"name": "ConsoleLog::VPrint"}
+2026-11-30T02:55:03Z	read	441582	0x343d00	{"name": "Script::CompileAndRun_Impl"}
+2026-11-30T03:09:28Z	read	32491	0x53bbf0	{"name": "sub_14053BBF0"}
+2026-11-30T04:25:50Z	read		0x343d84	{"name": "Script::CompileAndRun_Impl"}
+2026-11-30T04:25:57Z	read	21954	0x347930	{"name": "ScriptCompiler::Compile"}
+2026-11-30T04:26:12Z	read	40437	0x742df0	{"name": "PlayerCharacter::CenterOnCell_Impl"}
+2026-11-30T04:26:26Z	read		0x371b5b	{"name": "ConsoleFunc::handler::CenterOnCell"}
+2026-11-30T04:27:55Z	comment		0x343d84	{"addr": "0x140343d84", "comment": "Console mode (TLS+0x600) only for compiler name 1: condition functions print results while it is set. A coc from the main menu runs the whole new game in it (start-up quests' FillAliases: 118M prints in a 2,551-plugin pack). docs/re/systems/console.md"}
+2026-11-30T04:27:55Z	comment		0x371b5b	{"addr": "0x140371b5b", "comment": "coc only calls CenterOnCell_Impl(player, name, nullptr); the harness boot calls 40437 directly to stay out of console mode."}
+2026-11-30T04:55:51Z	read	13785	0x1c3a00	{"name": "sub_1401C3A00"}
+2026-11-30T04:58:16Z	name	13753	0x1bec90	{"addr": "0x1401BEC90", "name": "TESDataHandler::CompileFiles"}
+2026-11-30T04:58:16Z	name	13760	0x1c0c70	{"addr": "0x1401C0C70", "name": "TESDataHandler::LoadFormsFromFile"}
+2026-11-30T04:58:16Z	name	13763	0x1c1050	{"addr": "0x1401C1050", "name": "TESDataHandler::LoadForm"}
+2026-11-30T04:58:16Z	name	13784	0x1c3690	{"addr": "0x1401C3690", "name": "TESDataHandler::InitItemAllForms"}
+2026-11-30T04:58:16Z	name	13698	0x1b72e0	{"addr": "0x1401B72E0", "name": "TESDataHandler::ConstructBuiltInForms"}
+2026-11-30T04:58:16Z	name	13785	0x1c3a00	{"addr": "0x1401C3A00", "name": "TESDataHandler::HotLoadPlugin"}
+2026-11-30T04:58:23Z	comment	13753	0x1bec90	{"addr": "0x1401BEC90", "comment": "13753 (handler, skipBuiltIns). The data load, on the loader thread, strictly in load order: 1) each active file: register (13744) + LoadPluginBSA; 2) OpenTES every compiled file to sum record counts (progress total); 3) ConstructBuiltInForms 13698; 4) per file in load order LoadFormsFromFile 13760; 5) InitItemAllForms 13784. One thread by design: globals for the current cell/worldspace, TLS flags, and a later file re-Loads the same form object. Profile 2026-11-29 (2,551 plugins, 66 s): 33% large-ref walk 18242, 18% file-list search 14580/14569, ~18% file opens through Wine, ~8% script binding; real record parsing ~10 s"}
+2026-11-30T04:58:23Z	comment	13760	0x1c0c70	{"addr": "0x1401C0C70", "comment": "13760 (handler, file, first). One plugin: OpenTES, then per record: GRUP (type 2) descends or skips by group type; type 86 handles cell/worldspace offsets; else LoadForm 13763 then adds the editor ID to the map (under allFormsEditorIDMapLock). Updates the 'Loading Files %d%%' text; CloseTES. Uses statics for the current worldspace/cell (qword_1421A3670/78/80): not reentrant"}
+2026-11-30T04:58:23Z	comment	13763	0x1c1050	{"addr": "0x1401C1050", "comment": "13763 (handler, file, first, form or null, flag). One record: finds the form by FormID (an override reuses the existing object: vfunc +0x38 Load(file) again, then TESForm::SetFile 14623) or creates it by type, loads it, binds scripts (ObjectBindPolicy), adds refs to their cell"}
+2026-11-30T04:58:23Z	comment	13784	0x1c3690	{"addr": "0x1401C3690", "comment": "13784. After every file is read: InitItem (vfunc +0x98) on every form, by form type array (all but 19, 71, 91), actor values, then the rest"}
+2026-11-30T05:08:13Z	read	69987	0xed4ab0	{"name": "BSResource::LooseFileLocation::Func3_69987"}
+2026-11-30T05:08:13Z	read	69989	0xed4cc0	{"name": "BSResource::LooseFileLocation::Func5_69989"}
+2026-11-30T05:08:59Z	read	70164	0xedbb80	{"name": "sub_140EDBB80"}
+2026-11-30T05:08:59Z	read	70165	0xedbbd0	{"name": "sub_140EDBBD0"}
+2026-11-30T05:09:00Z	read	69463	0xec0410	{"name": "sub_140EC0410"}
+2026-11-30T05:09:03Z	read		0xed4347	{"name": "BSResource__LooseFileLocation::sub_69981"}
+2026-11-30T05:09:28Z	read	14623	0x1e5b30	{"name": "TESForm::SetFile"}
+2026-11-30T05:09:28Z	read	14580	0x1e29b0	{"name": "sub_1401E29B0"}
+2026-11-30T05:09:29Z	read	14569	0x1e2170	{"name": "sub_1401E2170"}
+2026-11-30T05:09:34Z	read	14570	0x1e2300	{"name": "sub_1401E2300"}
+2026-11-30T05:09:35Z	read	14571	0x1e2580	{"name": "sub_1401E2580"}
+2026-11-30T05:09:36Z	read	14572	0x1e2660	{"name": "sub_1401E2660"}
+2026-11-30T05:09:41Z	read	14568	0x1e2110	{"name": "sub_1401E2110"}
+2026-11-30T05:09:42Z	read	14581	0x1e2b20	{"name": "sub_1401E2B20"}
+2026-11-30T05:09:42Z	read	165617	0x1740e30	{"name": "sub_141740E30"}
+2026-11-30T05:09:44Z	read	14566	0x1e20d0	{"name": "TESEnchantableForm::GetCastingType"}
+2026-11-30T05:10:29Z	read	14593	0x1e3020	{"name": "TESForm::Constructor"}
+2026-11-30T05:10:30Z	read	13996	0x1ce0d0	{"name": "sub_1401CE0D0"}
+2026-11-30T05:10:30Z	read		0x4d6296	{"name": "ObstacleTaskData::sub_30613"}
+2026-11-30T05:10:58Z	read	18216	0x290ae0	{"name": "sub_140290AE0"}
+2026-11-30T05:10:58Z	read	18242	0x293060	{"name": "sub_140293060"}
+2026-11-30T05:10:59Z	read	18218	0x290cd0	{"name": "sub_140290CD0"}
+2026-11-30T05:10:59Z	read	18215	0x2908b0	{"name": "sub_1402908B0"}
+2026-11-30T05:11:12Z	read	69843	0xecef30	{"name": "PrepareStreamForESMFile"}
+2026-11-30T05:11:13Z	read	69852	0xecf2e0	{"name": "PrepareStreamForBSAFile"}
+2026-11-30T05:12:13Z	read	18214	0x28ffb0	{"name": "sub_14028FFB0"}
+2026-11-30T05:12:16Z	read	69925	0xed1c20	{"name": "BSResource::LocationTree::Func6_69925"}
+2026-11-30T05:12:17Z	read	69914	0xed14f0	{"name": "BSResource__anonymous_namespace__GlobalLocations::Func3_69914"}
+2026-11-30T05:12:18Z	read	69915	0xed15d0	{"name": "BSResource__anonymous_namespace__GlobalPaths::Func3_69915"}
+2026-11-30T05:12:18Z	read	69916	0xed16b0	{"name": "BSResource::LocationTree::Func3_69916"}
+2026-11-30T05:12:28Z	read	69991	0xed4ee0	{"name": "BSResource__LooseFileLocation::Func6_69991"}
+2026-11-30T05:12:29Z	read	69990	0xed4da0	{"name": "BSResource__LooseFileLocation::Func7_69990"}
+2026-11-30T05:12:36Z	read	69445	0xebfd70	{"name": "sub_140EBFD70"}
+2026-11-30T05:12:36Z	read	69472	0xec08f0	{"name": "sub_140EC08F0"}
+2026-11-30T05:12:37Z	read	69453	0xebff50	{"name": "sub_140EBFF50"}
+2026-11-30T05:12:52Z	name	70164	0xedbb80	{"addr": "0x140EDBB80", "name": "BSResource::LooseFile_ExistsGetSize"}
+2026-11-30T05:12:52Z	name	70165	0xedbbd0	{"addr": "0x140EDBBD0", "name": "BSResource::LooseFile_DirExists"}
+2026-11-30T05:12:52Z	name	69463	0xec0410	{"addr": "0x140EC0410", "name": "BSSystemFile::OpenImpl"}
+2026-11-30T05:12:52Z	name	69445	0xebfd70	{"addr": "0x140EBFD70", "name": "BSSystemFile::ctor"}
+2026-11-30T05:12:52Z	name	69472	0xec08f0	{"addr": "0x140EC08F0", "name": "BSSystemFile::GetInfo"}
+2026-11-30T05:12:52Z	name	69453	0xebff50	{"addr": "0x140EBFF50", "name": "BSSystemFile::SelfTest"}
+2026-11-30T05:12:52Z	name	69987	0xed4ab0	{"addr": "0x140ed4ab0", "name": "BSResource::LooseFileLocation::DoCreateStream"}
+2026-11-30T05:12:52Z	name	69989	0xed4cc0	{"addr": "0x140ed4cc0", "name": "BSResource::LooseFileLocation::DoTraversePrefix"}
+2026-11-30T05:12:52Z	name	69991	0xed4ee0	{"addr": "0x140ed4ee0", "name": "BSResource::LooseFileLocation::DoGetInfo1"}
+2026-11-30T05:12:52Z	name	69990	0xed4da0	{"addr": "0x140ed4da0", "name": "BSResource::LooseFileLocation::DoGetInfo2"}
+2026-11-30T05:12:52Z	name		0xed4347	{"addr": "0x140ed4347", "name": "BSResource::LooseFileLocation::CreateStreamImpl"}
+2026-11-30T05:12:52Z	name	69925	0xed1c20	{"addr": "0x140ed1c20", "name": "BSResource::LocationTree::DoGetInfo1"}
+2026-11-30T05:12:52Z	name	69916	0xed16b0	{"addr": "0x140ed16b0", "name": "BSResource::LocationTree::DoCreateStream"}
+2026-11-30T05:12:52Z	name	69914	0xed14f0	{"addr": "0x140ed14f0", "name": "BSResource::GlobalLocations::DoCreateStream"}
+2026-11-30T05:12:52Z	name	69915	0xed15d0	{"addr": "0x140ed15d0", "name": "BSResource::GlobalPaths::DoCreateStream"}
+2026-11-30T05:13:00Z	read	18219	0x290e50	{"name": "TESObjectREFR::sub_18219"}
+2026-11-30T05:13:00Z	read	18213	0x28ff50	{"name": "sub_14028FF50"}
+2026-11-30T05:13:05Z	comment	70164	0xedbb80	{"addr": "0x140EDBB80", "comment": "70164: GetFileAttributesExA(path); true only for a file (not a dir), returns its size. The loose location's existence check before it makes a stream."}
+2026-11-30T05:13:05Z	comment	70165	0xedbbd0	{"addr": "0x140EDBBD0", "comment": "70165: GetFileAttributesExA(path); true only for a directory. DoTraversePrefix's check."}
+2026-11-30T05:13:05Z	comment	69463	0xec0410	{"addr": "0x140EC0410", "comment": "69463: BSSystemFile open: CreateFileA(path, access by mode, FILE_SHARE_READ, disposition by mode, FILE_FLAG_SEQUENTIAL_SCAN [+NO_BUFFERING|OVERLAPPED]); mode 1 retries with CREATE_ALWAYS. Returns an engine error code (GetLastError mapped by 69500-ish sub_140EC4DE0)."}
+2026-11-30T05:13:05Z	comment	69445	0xebfd70	{"addr": "0x140EBFD70", "comment": "69445: BSSystemFile ctor: flags (async bit 31), handle -1, then OpenImpl."}
+2026-11-30T05:13:05Z	comment	69472	0xec08f0	{"addr": "0x140EC08F0", "comment": "69472: BSSystemFile::GetInfo: GetFileTime + GetFileSizeEx on the open handle (Info: times +0/+8/+16, size +24)."}
+2026-11-30T05:13:05Z	comment	69453	0xebff50	{"addr": "0x140EBFF50", "comment": "69453: not on the path: a debug self-test writing testfile.txt."}
+2026-11-30T05:13:05Z	comment		0xed4347	{"addr": "0x140ed4347", "comment": "69981: path = root(+0x10) + dir + name; unless writing, LooseFile_ExistsGetSize (GetFileAttributesExA) first: a miss returns 1 (not found) without opening. Then a LooseFileStream; the file itself is opened later by the stream (CreateFileA)."}
+2026-11-30T05:13:05Z	comment		0xed4f7a	{"addr": "0x140ed4f7a", "comment": "DoGetInfo1 opens the file (CreateFileA) to read its times and size, then closes it: a miss costs a failed CreateFileA."}
+2026-11-30T05:13:05Z	comment		0xed4e33	{"addr": "0x140ed4e33", "comment": "DoGetInfo2: same as DoGetInfo1: open, GetFileTime/GetFileSizeEx, close."}
+2026-11-30T05:13:05Z	comment		0xed4d51	{"addr": "0x140ed4d51", "comment": "DoTraversePrefix: root+prefix must be a directory (GetFileAttributesExA), then walks it with FindFirstFileA (sub_140ED70F0)."}
+2026-11-30T05:13:05Z	comment		0xed1c53	{"addr": "0x140ed1c53", "comment": "LocationTree::DoGetInfo1: first child, then the second on failure."}
+2026-11-30T05:13:05Z	comment		0xed1564	{"addr": "0x140ed1564", "comment": "GlobalLocations: each mounted location in list order until one answers 0 (found)."}
+2026-11-30T05:13:05Z	comment		0xed1626	{"addr": "0x140ed1626", "comment": "GlobalPaths: prepend each search prefix to the path, ask the inner location; finally the bare path."}
+2026-11-30T05:13:29Z	read	13786	0x1c4cb0	{"name": "LoadPluginBSA"}
+2026-11-30T05:13:39Z	read	13753	0x1bec90	{"name": "TESDataHandler::CompileFiles"}
+2026-11-30T05:14:45Z	read	13958	0x1cc400	{"name": "sub_1401CC400"}
+2026-11-30T05:14:46Z	read	13883	0x1c7ea0	{"name": "sub_1401C7EA0"}
+2026-11-30T05:14:55Z	name	13958	0x1cc400	{"addr": "0x1401CC400", "name": "TESFile::MastersChangedSize"}
+2026-11-30T05:14:55Z	name	13883	0x1c7ea0	{"addr": "0x1401C7EA0", "name": "TESFile::LoadSEQFile"}
+2026-11-30T05:14:57Z	comment	13958	0x1cc400	{"addr": "0x1401CC400", "comment": "13958: for each master of a file (names +0x440, recorded sizes +0x450): FindFirstFileA(masterName) with the bare name (relative to the current directory) and compare the size; true if any differs. CompileFiles calls it for every non-ESM active file."}
+2026-11-30T05:14:57Z	comment	13883	0x1c7ea0	{"addr": "0x1401C7EA0", "comment": "13883: reads SEQ\\\\<plugin stem>.SEQ through BSResource (PrepareStreamForStringFile) and adds each FormID's compile index; a missing SEQ file is the common case (one loose + archive lookup per plugin)."}
+2026-11-30T05:15:01Z	read	13931	0x1ca460	{"name": "TESFile::OpenTES"}
+2026-11-30T05:15:04Z	read	13932	0x1ca490	{"name": "sub_1401CA490"}
+2026-11-30T05:16:05Z	name	14580	0x1e29b0	{"addr": "0x1401E29B0", "name": "TESFileArrayTable::FindOrAdd"}
+2026-11-30T05:16:05Z	name	14569	0x1e2170	{"addr": "0x1401E2170", "name": "TESFileArrayTable::WithFileAdded"}
+2026-11-30T05:16:05Z	name	14570	0x1e2300	{"addr": "0x1401E2300", "name": "TESFileArrayTable::WithoutFile"}
+2026-11-30T05:16:05Z	name	14571	0x1e2580	{"addr": "0x1401E2580", "name": "TESFileArrayTable::MastersOnly"}
+2026-11-30T05:16:05Z	name	14572	0x1e2660	{"addr": "0x1401E2660", "name": "TESFileArrayTable::SingleFile"}
+2026-11-30T05:16:05Z	name	14568	0x1e2110	{"addr": "0x1401E2110", "name": "TESFileArrayTable::IndexOf"}
+2026-11-30T05:16:05Z	name	14581	0x1e2b20	{"addr": "0x1401E2B20", "name": "TESFileArrayTable::Clear"}
+2026-11-30T05:16:05Z	name	165617	0x1740e30	{"addr": "0x141740E30", "name": "TESFileArrayTable::AtExitFree"}
+2026-11-30T05:16:05Z	name	13996	0x1ce0d0	{"addr": "0x1401CE0D0", "name": "TESFile::ApplyRecordHeader"}
+2026-11-30T05:16:05Z	name	18216	0x290ae0	{"addr": "0x140290AE0", "name": "BGSLargeRefData::RemoveFormID"}
+2026-11-30T05:16:05Z	name	18242	0x293060	{"addr": "0x140293060", "name": "BGSLargeRefData::RemoveFormIDFromMap"}
+2026-11-30T05:16:05Z	name	18218	0x290cd0	{"addr": "0x140290CD0", "name": "BGSLargeRefData::AddReference"}
+2026-11-30T05:16:05Z	name	18215	0x2908b0	{"addr": "0x1402908B0", "name": "BGSLargeRefData::AppendToCell"}
+2026-11-30T05:16:05Z	name	18214	0x28ffb0	{"addr": "0x14028FFB0", "name": "BGSLargeRefData::LoadRNAM"}
+2026-11-30T05:16:05Z	name	18213	0x28ff50	{"addr": "0x14028FF50", "name": "BGSLargeRefData::dtor"}
+2026-11-30T05:16:05Z	name	18219	0x290e50	{"addr": "0x140290E50", "name": "TESObjectREFR::IsLargeRefCandidate"}
+2026-11-30T05:16:05Z	data			{"old": "qword_1421A37E8", "new": "g_sourceFileListTable"}
+2026-11-30T05:16:05Z	data			{"old": "dword_1421A37F0", "new": "g_sourceFileListTable_capacity"}
+2026-11-30T05:16:05Z	data			{"old": "dword_1421A37F8", "new": "g_sourceFileListTable_size"}
+2026-11-30T05:16:26Z	comment	14580	0x1e29b0	{"addr": "0x1401E29B0", "comment": "14580. TESFileArray* FindOrAdd(TESFile** files, u32 count): linear scan of g_sourceFileListTable (BSTArray<TESFileArray*>, ID 400500/400502) for the first entry with the same size and elements; none -> allocates a copy and pushes it. Cost = table size on a miss. Callers: 14570+0xE6, 14571+0x9B, 14572+0x13 (data-load-searches.md)"}
+2026-11-30T05:16:26Z	comment	14569	0x1e2170	{"addr": "0x1401E2170", "comment": "14569. TESFileArray* WithFileAdded(list, file): returns list itself if file is in it; else scans the table for list+[file] (size+1, prefix equal, last == file), else allocates (26C0) and pushes. Callers: SetFile 14623+0x90, TESForm ctor 14593+0x1D5"}
+2026-11-30T05:16:26Z	comment	14570	0x1e2300	{"addr": "0x1401E2300", "comment": "14570. WithoutFile(list, file): list itself if file absent; removing the last element: its own inlined find-or-add of the prefix (appends to the table itself); otherwise builds a scratch copy and calls FindOrAdd at +0xE6. Callers: SetFile+0xB6, ctor+0x1A4"}
+2026-11-30T05:16:26Z	comment	14571	0x1e2580	{"addr": "0x1401E2580", "comment": "14571. MastersOnly(list): keeps only master-flagged files (TESFile::IsESM) and FindOrAdds them (+0x9B); null when none. SetFile calls it when the new file is a master"}
+2026-11-30T05:16:26Z	comment	14572	0x1e2660	{"addr": "0x1401E2660", "comment": "14572. SingleFile(file): FindOrAdd({file}, 1) at +0x13. SetFile's path for a form's first file: the hot path of the data load (scans up to the file's singleton entry)"}
+2026-11-30T05:16:26Z	comment	14568	0x1e2110	{"addr": "0x1401E2110", "comment": "14568. Index of a list pointer in g_sourceFileListTable (pointer compare, returns u8 or 0xFF). No direct callers found (E8/E9 scan)"}
+2026-11-30T05:16:26Z	comment	14581	0x1e2b20	{"addr": "0x1401E2B20", "comment": "14581. Frees every table entry and the array. No direct callers found (E8/E9 scan): the table only grows for the process lifetime"}
+2026-11-30T05:16:26Z	comment	165617	0x1740e30	{"addr": "0x141740E30", "comment": "165617. atexit: frees g_sourceFileListTable's array (registered by the static init at 0x14000EEE0)"}
+2026-11-30T05:16:26Z	comment	13996	0x1ce0d0	{"addr": "0x1401CE0D0", "comment": "13996. Copies a record header into a form (flags, FormID via vfunc +0x1C0), then tail-jumps to TESForm::SetFile(form, file). Only caller TESForm::sub_14656; reached from every form type's Load"}
+2026-11-30T05:16:26Z	comment	18216	0x290ae0	{"addr": "0x140290AE0", "comment": "18216. RemoveFormID(BGSLargeRefData* this, FormID): RemoveFormIDFromMap on the filtered map (+0x60) then the full map (+0x00). Only caller TESObjectREFR::InitItemImpl 19507+0x865. Walks every list even when the FormID is listed nowhere (data-load-searches.md)"}
+2026-11-30T05:16:26Z	comment	18242	0x293060	{"addr": "0x140293060", "comment": "18242. Walks every in-use entry (next != null) of a BSTHashMap<CellID, u32*> (capacity +0x0C, entries +0x28, 24-byte entries) and, in each list {count, ids[count]}, swaps every occurrence of the FormID with the last live slot and zeroes it. The stored count is NOT lowered: zeros stay in the list"}
+2026-11-30T05:16:26Z	comment	18218	0x290cd0	{"addr": "0x140290CD0", "comment": "18218. AddReference(this, ref): if IsLargeRefCandidate and not flag 0x20, for every cell the ref's bound covers (19844) AppendToCell(this, formID, refCell, coveredCell) at +0x12F. Only caller InitItemImpl 19507+0x874, right after RemoveFormID"}
+2026-11-30T05:16:26Z	comment	18215	0x2908b0	{"addr": "0x1402908B0", "comment": "18215. AppendToCell(this, formID, refCell, listCell): reallocates the full map's (+0x00) list for listCell with formID appended (no duplicate check, zeros copied), or a new {1, formID}; if refCell != listCell also formIDCellMap (+0x30). Never touches the filtered map (+0x60). Only caller 18218+0x12F"}
+2026-11-30T05:16:26Z	comment	18214	0x28ffb0	{"addr": "0x14028FFB0", "comment": "18214. LoadRNAM(this, TESFile*): reads one RNAM subrecord {cell, count, (formID, refCell)[count]} into the full map (+0x00, dedup), formIDCellMap (+0x30) and the filtered map (+0x68 inner = +0x60). Only caller 20453+0x619 (worldspace load), during LoadFormsFromFile"}
+2026-11-30T05:16:26Z	comment	18213	0x28ff50	{"addr": "0x14028FF50", "comment": "18213. BGSLargeRefData dtor: clears full map (18217) and the maps at +0xC8, +0x98, +0x60, +0x30, +0x00. Callers: 20447+0x3E2 (1.6.1170: +0x3C7), an unwind funclet"}
+2026-11-30T05:16:26Z	comment	18219	0x290e50	{"addr": "0x140290E50", "comment": "18219. Large-reference candidate: base is STAT (0x22) or MSTT (0x24) with flag 4 at +0x88, and bound radius (primitive, or base bound * scale) > float at 0x14207B610 (ID 360372; probably fLargeRefMinSize, not checked)"}
+2026-11-30T05:16:26Z	comment		0x2df4f5	{"addr": "0x1402df4f5", "comment": "Data load: for each large-ref candidate whose last file is not master-flagged in an exterior cell: RemoveFormID then AddReference (+0x874). This is the 18242 walk that costs ~22 s on 2,551 plugins (data-load-searches.md)"}
+2026-11-30T05:16:26Z	comment		0x1beff3	{"addr": "0x1401beff3", "comment": "CompileFiles -> InitItemAllForms (+0x363 on both runtimes). Every worldspace/cell/ref InitItem, so every large-ref RemoveFormID of the data load, runs inside this call on the loader thread"}
+2026-11-30T05:16:26Z	comment	400500	0x21a37e8	{"addr": "0x1421A37E8", "comment": "ID 400500. BSTArray<TESFileArray*> of every distinct source-file list (TESForm+0x08 points at one). data +0, capacity +8 (400501?), size +0x10 (ID 400502). Written only by 14580, 14569, 14570 (append), 14581 (clear, no callers), atexit. Entries never removed, reordered or mutated"}
+2026-11-30T05:16:48Z	read	19283	0x2d2660	{"name": "sub_1402D2660"}
+2026-11-30T05:16:55Z	comment	19283	0x2d2660	{"addr": "0x1402D2660", "comment": "19283. Cell InitItem's per-reference visitor (from 18882): a ref without form flag 0x8 that is not an ACHR (type 62, deferred into a list) gets InitItem (vfunc +0x98 -> 19507) then BGSSaveLoadGame::LoadStoredChanges. The flag-0x8 test is why each ref's large-ref Remove runs once per load"}
+2026-11-30T05:20:59Z	read	441531	0x1c0550	{"name": "sub_1401C0550"}
+2026-11-30T05:21:14Z	name	13932	0x1ca490	{"addr": "0x1401CA490", "name": "TESFile::OpenTES_Impl"}
+2026-11-30T05:21:14Z	name	441531	0x1c0550	{"addr": "0x1401C0550", "name": "TESDataHandler::WritePluginsTxt"}
+2026-11-30T05:21:17Z	comment	13932	0x1ca490	{"addr": "0x1401CA490", "comment": "13932 (file, path 'DATA\\\\', name, mode, reopen): builds path+name ('DATA\\\\<plugin>'), opens it with BSSystemFile (CreateFileA, relative to the current directory) for GetInfo, then PrepareStreamForESMFile through BSResource: the loose location prefixes its own root, so that lookup is 'data\\\\DATA\\\\<plugin>', which never exists (measured 2026-11-29: ~4 such misses per plugin on the pack, each a full Data directory scan under Wine). Then opens the reader."}
+2026-11-30T05:21:17Z	comment	441531	0x1c0550	{"addr": "0x1401C0550", "comment": "441531: not on the boot path: writes Plugins.txt (GetFileAttributesA/SetFileAttributesA to clear read-only, then rewrites it)."}
+2026-11-30T05:21:24Z	comment		0x1c4e3e	{"addr": "0x1401c4e3e", "comment": "'<stem>.bsa' unless already registered: PrepareStreamForBSAFile, whose loose-location check (GetFileAttributesExA) misses for most plugins (measured: ~2 misses per plugin, each a full Data scan under Wine)"}
+2026-11-30T05:21:24Z	comment		0x1c4eee	{"addr": "0x1401c4eee", "comment": "'<stem> - Textures.bsa', same as above"}
+2026-11-30T05:21:24Z	comment		0x1bedff	{"addr": "0x1401bedff", "comment": "MastersChangedSize: FindFirstFileA per master of every non-ESM file"}
+2026-11-30T05:24:04Z	read	14019	0x1ce8b0	{"name": "sub_1401CE8B0"}
+2026-11-30T05:24:47Z	name	14019	0x1ce8b0	{"addr": "0x1401CE8B0", "name": "TESFile::GetRootThreadSafeParent"}
+2026-11-30T05:24:48Z	comment	14019	0x1ce8b0	{"addr": "0x1401CE8B0", "comment": "(file) follows TESFile::threadSafeParent (+0x08, CommonLibSSE-NG) to the root: the original of a thread-safe duplicate, or null when the file is not one. SetFile (14623) uses it to record the original file."}
+2026-11-30T05:25:02Z	read		0x2df4c0	{"name": "TESObjectREFR::InitItemImpl"}
+2026-11-30T05:25:10Z	read		0x1befe0	{"name": "TESDataHandler::CompileFiles"}
+2026-11-30T06:11:02Z	read	36725	0x661720	{"name": "sub_140661720"}
+2026-11-30T06:11:22Z	read	75943	0xfd11c0	{"name": "sub_140FD11C0"}
+2026-11-30T06:11:28Z	read	12993	0x1924c0	{"name": "sub_1401924C0"}
+2026-11-30T06:11:33Z	read	75941	0xfd0e10	{"name": "INISettingCollection::ReadSetting"}
+2026-11-30T06:11:57Z	read	75957	0xfd1a80	{"name": "sub_140FD1A80"}
+2026-11-30T06:13:44Z	read	36656	0x65f990	{"name": "sub_14065F990"}
+2026-11-30T06:14:37Z	name	36725	0x661720	{"addr": "0x140661720", "name": "LoadPluginINI"}
+2026-11-30T06:14:37Z	name	36656	0x65f990	{"addr": "0x14065F990", "name": "LoadPluginINIs"}
+2026-11-30T06:14:37Z	name	75943	0xfd11c0	{"addr": "0x140FD11C0", "name": "INISettingCollection::OpenHandle"}
+2026-11-30T06:14:37Z	name	12993	0x1924c0	{"addr": "0x1401924C0", "name": "SettingCollectionList::ReadAllSettings"}
+2026-11-30T06:14:37Z	name	75957	0xfd1a80	{"addr": "0x140FD1A80", "name": "ReadLoadersINI"}
+2026-11-30T06:14:40Z	comment	36725	0x661720	{"addr": "0x140661720", "comment": "36725: per plugins.txt entry with .esp/.esl/.esm: sprintf '<root>data/<stem>.ini' into the Skyrim INI collection's file name, OpenHandle(+0x28, never checks the file), ReadAllSettings(+0x48) -> ReadSetting 75941 -> GetPrivateProfileStringA/IntA. No existence check: a missing INI reaches Wine's profile code (SSESlopTweaks data-load-files.md)"}
+2026-11-30T06:14:40Z	comment	36656	0x65f990	{"addr": "0x14065F990", "comment": "36656: reads plugins.txt (sub_1401C09C0) and calls LoadPluginINI 36725 for each entry"}
+2026-11-30T06:14:40Z	comment	75943	0xfd11c0	{"addr": "0x140FD11C0", "comment": "75943: INISettingCollection::OpenHandle: handle = this, always true (no file access)"}
+2026-11-30T06:14:40Z	comment	12993	0x1924c0	{"addr": "0x1401924C0", "comment": "12993: ReadAllSettings: ReadSetting (+0x20) for every setting in the list, no early exit"}
+2026-11-30T06:14:40Z	comment	75957	0xfd1a80	{"addr": "0x140FD1A80", "comment": "75957: reads [Loaders] of Loaders.ini; not on the plugin-INI path"}
+2026-11-30T06:15:17Z	read	75940	0xfd0c20	{"name": "INISettingCollection::WriteSetting"}
+2026-11-30T06:17:37Z	read	14654	0x1e6640	{"name": "sub_1401E6640"}
+2026-11-30T06:17:43Z	read	104189	0x148a0c0	{"name": "SkyrimScript__ObjectBindPolicy::sub_104189"}
+2026-11-30T06:18:33Z	name	442661	0x65db50	{"addr": "0x14065db50", "name": "InitINIPaths_CopyDefaultSkyrimINI"}
+2026-11-30T06:18:33Z	name	12992	0x192450	{"addr": "0x140192450", "name": "SettingCollectionList::WriteAllSettings"}
+2026-11-30T06:18:33Z	name	68523	0xceddf0	{"addr": "0x140ceddf0", "name": "INIPrefSettingCollection::WriteAllSettings"}
+2026-11-30T06:18:33Z	name	68524	0xcede70	{"addr": "0x140cede70", "name": "INIPrefSettingCollection::ReadAllSettings"}
+2026-11-30T06:18:33Z	name	75944	0xfd11d0	{"addr": "0x140fd11d0", "name": "INISettingCollection::CloseHandle"}
+2026-11-30T06:18:33Z	name	36595	0x65b380	{"addr": "0x14065b380", "name": "ReloadSkyrimPrefsINI"}
+2026-11-30T06:18:43Z	comment		0xfd0efa	{"addr": "0x140fd0efa", "comment": "SSESlopTweaks ini-cache: [General] sLanguage read when the section is LANGUAGE; nSize 0x200 into a 2048 buffer"}
+2026-11-30T06:18:43Z	comment		0xfd0f49	{"addr": "0x140fd0f49", "comment": "SSESlopTweaks ini-cache: string setting: default = the setting's current value, nSize 0x200; return value ignored"}
+2026-11-30T06:18:43Z	comment		0xfd0fcc	{"addr": "0x140fd0fcc", "comment": "SSESlopTweaks ini-cache: float: default = sprintf of current value, nSize 0x200; parsed only if return != 0"}
+2026-11-30T06:18:43Z	comment		0xfd101f	{"addr": "0x140fd101f", "comment": "SSESlopTweaks ini-cache: RGB color: default \"\", parsed only if return != 0"}
+2026-11-30T06:18:43Z	comment		0xfd10b2	{"addr": "0x140fd10b2", "comment": "SSESlopTweaks ini-cache: RGBA color: default \"\", parsed only if return != 0"}
+2026-11-30T06:18:43Z	comment		0xfd1140	{"addr": "0x140fd1140", "comment": "SSESlopTweaks ini-cache: bool (b prefix): GetPrivateProfileIntA(default = current != 0) != 0"}
+2026-11-30T06:18:43Z	comment		0xfd0f74	{"addr": "0x140fd0f74", "comment": "SSESlopTweaks ini-cache: char/byte setting: GetPrivateProfileIntA, low byte kept"}
+2026-11-30T06:18:43Z	comment		0xfd1161	{"addr": "0x140fd1161", "comment": "SSESlopTweaks ini-cache: int/uint default: GetPrivateProfileIntA(default = current value)"}
+2026-11-30T06:18:43Z	comment		0xfd0d94	{"addr": "0x140fd0d94", "comment": "SSESlopTweaks ini-cache: the engine's only INI write: one WritePrivateProfileStringA per setting, file = collection +0x8"}
+2026-11-30T06:18:43Z	comment		0xfd1b25	{"addr": "0x140fd1b25", "comment": "SSESlopTweaks ini-cache: NULL-key enumeration of [Loaders], default \" \", nSize 0x400"}
+2026-11-30T06:18:43Z	comment		0x65dd36	{"addr": "0x14065dd36", "comment": "SSESlopTweaks ini-cache: _access(My Games\\Skyrim.INI); missing -> CopyFileA(Skyrim_default.ini) (not via the profile API)"}
+2026-11-30T06:18:43Z	comment		0x3725ba	{"addr": "0x1403725ba", "comment": "SSESlopTweaks ini-cache: saveini writes the Pref collection (+0x40 WriteAll) to its current file"}
+2026-11-30T06:18:43Z	comment		0x654fb0	{"addr": "0x140654fb0", "comment": "SSESlopTweaks ini-cache: on quit: INIPref WriteAllSettings (+0x40) -> one WritePrivateProfileStringA per pref setting"}
+2026-11-30T06:19:13Z	read		0x1494b60	{"name": "sub_141493850"}
+2026-11-30T06:19:30Z	read		0x14e0d20	{"name": "BSScript__LinkerProcessor::sub_105387"}
+2026-11-30T06:20:42Z	read		0x9ce88d	{"name": "BSScript::Internal::VirtualMachine::sub_53803"}
+2026-11-30T06:20:47Z	read	53817	0x9cf100	{"name": "sub_1409CF100"}
+2026-11-30T06:25:42Z	read	13777	0x1c3380	{"name": "sub_1401C3380"}
+2026-11-30T06:25:53Z	read	442869	0xa762e0	{"name": "sub_140A762E0"}
+2026-11-30T06:26:17Z	name	13777	0x1c3380	{"addr": "0x1401c3380", "name": "TESDataHandler_GetPluginSizeWithBSAs"}
+2026-11-30T06:26:17Z	name	442869	0xa762e0	{"addr": "0x140a762e0", "name": "ModList_AddPluginEntry"}
+2026-11-30T06:26:20Z	comment	13777	0x1c3380	{"addr": "0x1401c3380", "comment": "13777 (read): size of <stem>.bsa + <stem> - Textures.bsa (BSSystemFile on \"%sdata/<stem><suffix>\", CreateFileA) + TESFile size (+0x2A4). Most plugins have no BSA: two misses per plugin. Measured 3.5 s on the loader thread before kDataLoaded (2,551 plugins, Wine reads Data per miss). SSESlopTweaks docs/re/data-loaded-handlers.md"}
+2026-11-30T06:26:20Z	comment	442869	0xa762e0	{"addr": "0x140a762e0", "comment": "442869 (read): builds one '%s|%s|%d|%s|%d' entry per plugin, calls 13777 for its size; reached from 442784 (sub_140A6AAC0) on the loader thread after CompileFiles. Purpose inferred: the in-game mod/Creations list."}
+2026-11-30T06:26:24Z	read	71014	0xf011e0	{"name": "BSResourceNiBinaryStream::ctor"}
+2026-11-30T06:26:32Z	comment	71014	0xf011e0	{"addr": "0x140f011e0", "comment": "71014: measured as the entry 55% of the kDataLoaded dispatch on the 2,551-plugin pack: skee64 (RaceMenu per-plugin CharGen/FaceGenMorphs/BodyGenData probes), InventoryInjector, DynamicArmorVariants, MapMarkerFramework, CraftingCategories. Cost is below: 69839 -> LooseFile 70164 GetFileAttributesExA under Wine. SSESlopTweaks docs/re/data-loaded-handlers.md"}
+2026-11-30T06:29:19Z	read	70050	0xed70f0	{"name": "sub_140ED70F0"}
+2026-11-30T06:29:24Z	name	70050	0xed70f0	{"addr": "0x140ed70f0", "name": "BSResource_LooseFile_WalkDirRecursive"}
+2026-11-30T06:29:27Z	comment	70050	0xed70f0	{"addr": "0x140ed70f0", "comment": "(read) recursive walk of root+prefix (e.g. data\\MESHES\\...): one directory find per subdirectory, callback per file with attr 0x20/0x80. Under Wine every subdirectory open re-resolves the wrong-case 'data' and 'MESHES' prefix by reading the game root and Data. In the pack CRDW.dll replaces this walk (its own FindFirstFileA import): 8.6 s on the main thread at start-up. SSESlopTweaks docs/re/other-plugins-file-calls.md"}
+2026-11-30T06:34:49Z	name	14654	0x1e6640	{"addr": "0x1401e6640", "name": "TESForm__LoadVMAD"}
+2026-11-30T06:34:49Z	name	104189	0x148a0c0	{"addr": "0x14148a0c0", "name": "ObjectBindPolicy__ReadScriptsFromVMAD"}
+2026-11-30T06:34:49Z	name	104179	0x1488da0	{"addr": "0x141488da0", "name": "ObjectBindPolicy__StoreAttachedScripts"}
+2026-11-30T06:34:49Z	name	53555	0x9bbec0	{"addr": "0x1409bbec0", "name": "SkyrimObjectBindPolicy__EnsureBaseDataLoaded"}
+2026-11-30T06:34:49Z	name	53574	0x9bd960	{"addr": "0x1409bd960", "name": "SkyrimObjectBindPolicy__BindAttachedScripts"}
+2026-11-30T06:34:49Z	name	53566	0x9bcba0	{"addr": "0x1409bcba0", "name": "SkyrimObjectBindPolicy__ClearBoundInfo"}
+2026-11-30T06:34:49Z	name	104183	0x1489930	{"addr": "0x141489930", "name": "ObjectBindPolicy__ClearScriptsOnReload"}
+2026-11-30T06:34:49Z	name	104819	0x14b4e00	{"addr": "0x1414b4e00", "name": "VMObjectBind__ScriptTypeMatchesHandle"}
+2026-11-30T06:34:49Z	name	104775	0x14b0f80	{"addr": "0x1414b0f80", "name": "VM__GetScriptObjectTypeLocked"}
+2026-11-30T06:34:49Z	name	104864	0x14bc440	{"addr": "0x1414bc440", "name": "VM__GetScriptObjectTypeOrLink"}
+2026-11-30T06:34:49Z	name	105381	0x14de9a0	{"addr": "0x1414de9a0", "name": "LinkerProcessor__Process"}
+2026-11-30T06:34:49Z	name	105382	0x14dece0	{"addr": "0x1414dece0", "name": "LinkerProcessor__LinkClass"}
+2026-11-30T06:34:49Z	name	104324	0x1493850	{"addr": "0x141493850", "name": "VMClassInfo__FinishLink"}
+2026-11-30T06:34:49Z	name	104575	0x14a42c0	{"addr": "0x1414a42c0", "name": "CompiledScriptLoader__GetClass"}
+2026-11-30T06:34:49Z	name	53805	0x9ceac0	{"addr": "0x1409ceac0", "name": "SkyrimScriptStore__Open"}
+2026-11-30T06:34:49Z	name	53803	0x9ce6d0	{"addr": "0x1409ce6d0", "name": "VM__LoadScriptArchiveOrder"}
+2026-11-30T06:34:49Z	name	53817	0x9cf100	{"addr": "0x1409cf100", "name": "VM__PreloadScriptArchiveEntry"}
+2026-11-30T06:34:49Z	name	104193	0x148aba0	{"addr": "0x14148aba0", "name": "VMADStream__ReadFixedString"}
+2026-11-30T06:34:49Z	name	69201	0xeb2bb0	{"addr": "0x140eb2bb0", "name": "BSStringPool__LookupOrInsert"}
+2026-11-30T06:34:54Z	name	69201	0xeb2bb0	{"addr": "0x140eb2bb0", "name": "BSStringPool::LookupOrInsert"}
+2026-11-30T06:35:14Z	comment	14654	0x1e6640	{"addr": "0x1401e6640", "comment": "14654 TESForm__LoadVMAD(form, file) (name ours): reads the VMAD subrecord (form version >= 18) into a scrap buffer; with the in-game flag (byte_142078F28 && handler+0xDA8) queues a BSVMLoadTask, else binds now: ObjectBindPolicy__ReadScriptsFromVMAD 104189 on a BSMemStorage. Reached from each form type's Load (TESQuest::Load 24971 etc.) inside LoadForm."}
+2026-11-30T06:35:14Z	comment	104189	0x148a0c0	{"addr": "0x14148a0c0", "comment": "104189 (policy, handle, readerWriter, stream) (name ours): parses VMAD: version, objFormat, count; per script a name (BSFixedString via 104193, interned), status (v>=4), properties (name interned, type, status, value; arrays 11-15). v>=3 and bytes left: policy vfunc 7 (fragments/aliases, 53568). Then StoreAttachedScripts 104179. Touches no file and no class."}
+2026-11-30T06:35:14Z	comment	104179	0x1488da0	{"addr": "0x141488da0", "comment": "104179 (policy, handle, scripts) (name ours): under the policy mutex (+0x18) merges the parsed scripts into the attachedScripts hash (+0x20) by name pointer, then policy vfunc 1 (EnsureBaseDataLoaded, Skyrim's 53555) binds them now."}
+2026-11-30T06:35:14Z	comment	53555	0x9bbec0	{"addr": "0x1409bbec0", "comment": "53555 SkyrimScript::ObjectBindPolicy vfunc 1 (name ours): collects the handle's attached scripts (104197) and binds them (53574). Called from 104179 (load) and the TESInitScriptEvent sink 53975 (InitItem)."}
+2026-11-30T06:35:14Z	comment	53574	0x9bd960	{"addr": "0x1409bd960", "comment": "53574 (policy, handle, scripts) (name ours): per script not already bound (VM vfunc +0xD8 FindBoundObject): binder vfunc +0x10 (104819, loads the class on first use) then CreateObjectWithProperties (+0x48) and BindObject (+0x18). Failed alias handles (type 139) are appended to the array at +0x90/+0xA0 after a linear search."}
+2026-11-30T06:35:14Z	comment	53566	0x9bcba0	{"addr": "0x1409bcba0", "comment": "53566 SkyrimScript::ObjectBindPolicy vfunc 3 (name ours): clears a handle's bound info: per-type tables (53452), quest aliases (104183 each), the disk-loaded hash (+0x68), then removes the handle from the array +0x90 by a LINEAR search of all of it (hot: 0x1409bcd7c loop). Reached for every override record from LoadForm via 104183."}
+2026-11-30T06:35:14Z	comment	104183	0x1489930	{"addr": "0x141489930", "comment": "104183 (policy, handle) (name ours): unless policy vfunc 8, clears the handle's bound info (vfunc 3), unbinds in the VM (+0x30) and erases its attachedScripts entry. LoadForm 13763 calls it at +0x2E6 for every override record (existing form) before reloading it."}
+2026-11-30T06:35:14Z	comment	104819	0x14b4e00	{"addr": "0x1414b4e00", "comment": "104819 IVMObjectBindInterface (name ours): true if handle is none; else gets the class (VM vfunc +0x48 = GetScriptObjectType, which links/loads the .pex the first time) and walks it and its parents for a type id the handle policy accepts."}
+2026-11-30T06:35:14Z	comment	104775	0x14b0f80	{"addr": "0x1414b0f80", "comment": "104775 (name ours): VM spinlock +0xC0 around 104864: every class query, load and link happens under this one VM lock."}
+2026-11-30T06:35:14Z	comment	104864	0x14bc440	{"addr": "0x1414bc440", "comment": "104864 (vm, name, out) (name ours): class map +0x158 lookup; state (flags+0x20 &3) 2 or 3 = done (3 linked, 2 linked with errors or failed load: not retried); else LinkerProcessor +0xC8 vfunc +0x18 (105381) then lookup again."}
+2026-11-30T06:35:14Z	comment	105381	0x14de9a0	{"addr": "0x1414de9a0", "comment": "105381 LinkerProcessor::Process(name) (name ours): links name and every class it pulls in (work list +0x68..+0x80) via 105382, then 105389 resolves the newly linked ones."}
+2026-11-30T06:35:14Z	comment	105382	0x14dece0	{"addr": "0x1414dece0", "comment": "105382 LinkClass(name, root) (name ours): finds or adds a VMClassInfo in the class map, state 1, CompiledScriptLoader::GetClass (+0x18 vfunc +0x18 = 104575) reads the .pex; parents/types queued; VMClassInfo__FinishLink sets state 3 (ok) or 2 (failed)."}
+2026-11-30T06:35:14Z	comment	104324	0x1493850	{"addr": "0x141493850", "comment": "Finish linking a VMClassInfo (name ours): state 3 on success, 2 on failure (load failed or errors). A state 2/3 class is never relinked (error 'already linked'), so a missing .pex is tried once per session."}
+2026-11-30T06:35:14Z	comment	104575	0x14a42c0	{"addr": "0x1414a42c0", "comment": "104575 CompiledScriptLoader::GetClass(name, out) (name ours): store vfunc +0x30 opens Scripts/<name>.pex (53805), reads header (104578), string table (sub_1414AA500: every string interned), then debug info/user flags/objects (104580, 104581, 104582)."}
+2026-11-30T06:35:14Z	comment	53805	0x9ceac0	{"addr": "0x1409ceac0", "comment": "53805 SkyrimScript::Store open (name ours): \"Scripts/\" + name + \".pex\" through PrepareStreamForScriptFile (BSResource: loose files first, GetFileAttributesExA, then BSAs), then opens the stream (loose: CreateFileA). Logs 'Cannot open store ... missing file?' on a miss."}
+2026-11-30T06:35:14Z	comment	53803	0x9ce6d0	{"addr": "0x1409ce6d0", "comment": "53803 (name ours): at VM start (from RegisterPapyrusFunctions, main thread) reads Scripts/ScriptArchiveOrder.txt and preloads every listed class in order; without the file logs 'Failed to load script order file - initial load time may be slow'. The pack has no such file."}
+2026-11-30T06:35:14Z	comment	104193	0x148aba0	{"addr": "0x14148aba0", "comment": "104193 (stream, out) (name ours): reads a u16-length string from the VMAD stream into a BSFixedString: one BSStringPool::LookupOrInsert per script and property name."}
+2026-11-30T06:35:21Z	comment		0x1c1336	{"addr": "0x1401c1336", "comment": "LoadForm+0x2E6: override record (form exists): ObjectBindPolicy__ClearScriptsOnReload 104183 for every override, scripted or not; 53566's linear search of policy+0x90 runs each time"}
+2026-11-30T06:35:21Z	comment		0xeb2c06	{"addr": "0x140eb2c06", "comment": "LookupOrInsert: walks the bucket chain (65,536 buckets, 32 mutexes) comparing _stricmp per entry; the hot loop on a big load order (P2: ~8% of the loader phase)"}
+2026-11-30T06:35:21Z	comment		0x9bcd7c	{"addr": "0x1409bcd7c", "comment": "Linear search of policy+0x90 (handles: alias binds that failed in 53574) for the handle being cleared"}
+2026-11-30T06:45:40Z	read		0x1949b0	{"name": "QueuedReference::sub_13034"}
+2026-11-30T06:45:49Z	read	13129	0x199fa0	{"name": "Mutex::Lock1"}
+2026-11-30T06:48:15Z	comment	53557	0x9bc0c0	{"addr": "0x1409bc0c0", "comment": "53557 SkyrimScript::ObjectBindPolicy end of load (name ours): under policy+0x50 sets +0x58/+0x5A (loading done), EnsureBaseDataLoaded for every handle in the deferred-alias array +0x90 (size +0xA0), frees it"}
+2026-11-30T06:48:15Z	comment	53561	0x9bc510	{"addr": "0x1409bc510", "comment": "53561 (name ours): under policy+0x50, sub_1409BF770 then frees the deferred-alias array +0x90 and zeroes its size +0xA0"}
+2026-11-30T06:48:15Z	comment	53567	0x9bce70	{"addr": "0x1409bce70", "comment": "53567 SkyrimScript::ObjectBindPolicy vfunc 4 (name ours): under policy+0x50, sub_1409BF770 then frees the deferred-alias array +0x90 and zeroes its size +0xA0"}
+2026-11-30T06:48:15Z	comment	53565	0x9bc980	{"addr": "0x1409bc980", "comment": "53565 SkyrimScript::ObjectBindPolicy vfunc 2 (name ours): under policy+0x50, removes the handle from the disk-loaded hash and from the deferred-alias array +0x90 by a linear search"}
+2026-11-30T07:14:38Z	comment		0x290b1d	{"addr": "0x140290b1d", "comment": "TLS +0x768 := 107 around the two walks: a memory-context tag for allocations (AddReference/AppendToCell set it too). 18242 allocates nothing (no callees), so calling 18242 without it is equivalent. SSESlopTweaks calls 18242 directly with a one-entry map header {capacity 1, entries = &entry} to walk only the lists that hold the FormID (data-load-searches.md, part B)"}
+2026-11-30T07:14:38Z	comment		0x29307d	{"addr": "0x14029307d", "comment": "Reads only map+0x0C (capacity) and map+0x28 (entries); per entry only +0x08 (value) and +0x10 (next). Removes EVERY occurrence in each list; lists are independent, so walking a subset of entries gives the same result per list"}
+2026-11-30T07:14:38Z	comment		0x1e2a3a	{"addr": "0x1401e2a3a", "comment": "Append after a failed scan, inline: allocate (MemoryManager::Allocate), fill (sub_1401E2D10 + copy loop), BSTArrayBase::PreparePush, slot write. No separate append function or call site: a miss cannot skip the scan without writing the table ourselves (data-load-searches.md). Same shape in 14569 and 14570"}
+2026-11-30T07:14:40Z	comment		0x29093a	{"addr": "0x14029093a", "comment": "BSTHashMap lookup: bucket = CRC32(cell) & (capacity-1), chain via next (+0x10), end marker at map+0x18. sub_1402932D0 inserts into the full map (may move entries); the filtered map (+0x60) is never written here"}
+2026-11-30T07:15:14Z	read	13758	0x1c09c0	{"name": "sub_1401C09C0"}
+2026-11-30T07:15:24Z	name	13758	0x1c09c0	{"addr": "0x1401C09C0", "name": "ReadPluginsTxt"}
+2026-11-30T07:15:25Z	comment		0x1c0a3c	{"addr": "0x1401C0A3C", "comment": "13758 ReadPluginsTxt: fopen <AppData>Plugins.txt; a2 = only '*' (active) lines; names into a BSFixedString array (LoadPluginINI 36725's input). SSESlopTweaks ini-cache"}

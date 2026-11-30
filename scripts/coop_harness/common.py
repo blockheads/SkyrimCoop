@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 import sys
 import time
-from skyrim_runtime import runtime_version, library_name, skse_dll
+from skyrim_runtime import runtime_version, library_name, skse_dll, pe_version
 import local_paths
 from local_paths import setting
 
@@ -16,16 +16,40 @@ See docs/design/testing.md for fixtures, ownership, selection and reporting.
 """
 
 ROOT = Path(__file__).resolve().parents[2]
-SKYRIM_VERSION = runtime_version()
+
+
+def _enabled_pack():
+    """COOP_PACK=1: the duo on the mod pack SkyrimModSync has enabled in the player's game (`sms status --json`:
+    its game, Documents and AppData folders), read-only and linked into the duo's own folder. None otherwise."""
+    if os.environ.get("COOP_PACK", "") in ("", "0"):
+        return None
+    import json
+    import subprocess
+    try:
+        status = json.loads(subprocess.run(["sms", "status", "--json"], capture_output=True, text=True, timeout=60,
+                                           check=True).stdout)
+    except (OSError, subprocess.SubprocessError, ValueError) as error:
+        raise SystemExit(f"COOP_PACK: `sms status --json` failed ({error})")
+    if not status.get("enabled"):
+        raise SystemExit("COOP_PACK: no pack is enabled in the game (sms enable, or playtest --modded)")
+    settings = status["settings"]
+    return {"name": status["enabled"], "game": Path(settings["game"]), "documents": Path(settings["documents"]),
+            "local": Path(settings["local"])}
+
+
+PACK = _enabled_pack()
+# A pack duo runs the pack's runtime unless COOP_SKYRIM_VERSION says otherwise.
+SKYRIM_VERSION = runtime_version(pe_version(PACK["game"] / "SkyrimSE.exe") if PACK and not os.environ.get("COOP_SKYRIM_VERSION") else None)
 VERSIONLIB_NAME = library_name(SKYRIM_VERSION)
 SKSE_DLL_NAME = skse_dll(SKYRIM_VERSION)
 # Windows runs the games natively (windows.py): no Proton, display, second OS user or network namespace.
 WINDOWS = sys.platform == "win32"
 # This machine's Steam paths: environment, ~/.config/skyrimcoop/paths.env, else Steam's default (local_paths.py).
-STEAM_LIBRARY, STEAM_GAME = local_paths.STEAM_LIBRARY, local_paths.STEAM_GAME
+STEAM_LIBRARY, STEAM_GAME = local_paths.STEAM_LIBRARY, (PACK["game"] if PACK else local_paths.STEAM_GAME)
 # SKSE's loader and DLL, and the Address Library, when the game folder has neither.
 RUNTIME_VENDOR = ROOT / "build/runtime-vendor" / SKYRIM_VERSION.removesuffix(".0")
-SKSE_DIR = Path(setting("SKYRIM_SKSE_DIR", RUNTIME_VENDOR if (RUNTIME_VENDOR / SKSE_DLL_NAME).exists() else STEAM_GAME))
+# A pack brings its own SKSE (its plugins may need a newer one than ours).
+SKSE_DIR = Path(setting("SKYRIM_SKSE_DIR", RUNTIME_VENDOR if not PACK and (RUNTIME_VENDOR / SKSE_DLL_NAME).exists() else STEAM_GAME))
 ADDRESS_LIBRARY = Path(setting("SKYRIM_ADDRESS_LIBRARY_DIR", SKSE_DIR / "Data/SKSE/Plugins"))
 PROTON = Path(setting("SKYRIM_PROTON_DIR", STEAM_LIBRARY / "Proton 10.0"))
 RUNTIME = Path(setting("SKYRIM_RUNTIME_DIR", STEAM_LIBRARY / "SteamLinuxRuntime_sniper"))
@@ -36,7 +60,12 @@ CLIENT_USER = setting("COOP_CLIENT_USER", "")
 DUO_USER = setting("COOP_DUO_USER", "")
 TEST_HOME = (ROOT / "build/coop-test").resolve()
 # The duo's game folder: STEAM_GAME's files linked, its own SKSE plugins (runtime.ensure_duo_game).
-GAME = Path(os.environ.get("SKYRIM_GAME_DIR", TEST_HOME / "game"))
+# A pack duo's: hardlinks on the pack's filesystem, shared by every checkout (runtime.link_pack_tree).
+GAME = Path(os.environ.get("SKYRIM_GAME_DIR", PACK["game"].parents[3] / "skyrim-coop-duo/game-pack" if PACK else TEST_HOME / "game"))
+# Each game's Proton prefix: TEST_HOME/<PREFIX_STEM>-<name>; a pack duo's are its own (its load order and INIs).
+PREFIX_STEM = "pack-prefix" if PACK else "prefix"
+# How long a game may take to load our plugin, then to reach the world: a pack loads ~200 SKSE plugins.
+BOOT_TIMEOUT, WORLD_TIMEOUT = (900, 600) if PACK else (240, 180)
 BUILD_HOME = ROOT / ("build/skyrim-1.6.1170" if SKYRIM_VERSION == "1.6.1170.0" else "build")
 DLL = Path(os.environ.get("COOP_DLL", BUILD_HOME / "windows/x64/dev/SkyrimCoop.dll"))
 LOADER = DLL.with_name("SkyrimCoopLoader.dll")
@@ -70,7 +99,7 @@ def duo_plugins(args):
     """The --plugins a duo boots with (a comma list, or the boot.json list), in MOD_PLUGINS order; None for a launch
     that names none (a game restarted alone keeps its load order's mods)."""
     wanted = getattr(args, "plugins", None)
-    if wanted is None:
+    if wanted is None or PACK:  # a pack duo keeps the pack's load order
         return None
     if isinstance(wanted, str):
         wanted = [name.strip() for name in wanted.split(",") if name.strip()]

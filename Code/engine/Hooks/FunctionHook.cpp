@@ -157,6 +157,7 @@ namespace Hooks
         {
             MH_CreateHook(hook.m_pSystemFunction, hook.m_pHookFunction, hook.m_ppDetourFunction);
             MH_EnableHook(hook.m_pSystemFunction);
+            RememberHead(hook.m_pSystemFunction);
             m_installedHooks.emplace_back(std::move(hook));
         }
 
@@ -191,6 +192,7 @@ namespace Hooks
         }
         m_installedHooks.clear();
         m_delayedHooks.clear();
+        m_heads.clear();
 
         for (auto& iatHook : m_iatHooks)
         {
@@ -222,6 +224,48 @@ namespace Hooks
         return true;
     }
 
+    void FunctionHookManager::RememberHead(void* apFunction) noexcept
+    {
+        std::array<uint8_t, 5> head{};
+        std::memcpy(head.data(), apFunction, head.size());
+        m_heads[apFunction] = head;
+    }
+
+    void FunctionHookManager::ReportPatchedOver() noexcept
+    {
+        const auto* pGame = reinterpret_cast<const uint8_t*>(GetModuleHandleW(nullptr));
+        for (const auto& hook : m_installedHooks)
+        {
+            const auto cHead = m_heads.find(hook.m_pSystemFunction);
+            if (cHead == m_heads.end() || std::memcmp(cHead->second.data(), hook.m_pSystemFunction, 5) == 0)
+                continue;
+            m_heads.erase(cHead);
+            // Follow their jump (E9 rel32), and a 14-byte stub's absolute jump (FF 25), to the module behind it.
+            const auto* pCode = static_cast<const uint8_t*>(hook.m_pSystemFunction);
+            const uint8_t* pTarget = nullptr;
+            if (pCode[0] == 0xE9)
+            {
+                int32_t displacement = 0;
+                std::memcpy(&displacement, pCode + 1, 4);
+                pTarget = pCode + 5 + displacement;
+                if (pTarget[0] == 0xFF && pTarget[1] == 0x25)
+                {
+                    int32_t slot = 0;
+                    std::memcpy(&slot, pTarget + 2, 4);
+                    std::memcpy(&pTarget, pTarget + 6 + slot, sizeof(pTarget));
+                }
+            }
+            char module[MAX_PATH] = "unknown";
+            HMODULE handle = nullptr;
+            if (pTarget && GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                              reinterpret_cast<LPCSTR>(pTarget), &handle))
+                GetModuleFileNameA(handle, module, sizeof(module));
+            const char* pModule = std::strrchr(module, '\\');
+            spdlog::warn("Hooks: {} (SkyrimSE.exe+0x{:X}) was patched over after ours by {}", hook.m_pName ? hook.m_pName : "?",
+                         pCode - pGame, pModule ? pModule + 1 : module);
+        }
+    }
+
     void FunctionHookManager::Add(FunctionHook aFunctionHook, const bool aDelayed) noexcept
     {
         if (PatchesSuppressed())
@@ -230,7 +274,10 @@ namespace Hooks
             m_delayedHooks.emplace_back(std::move(aFunctionHook));
         else if (MH_CreateHook(aFunctionHook.m_pSystemFunction, aFunctionHook.m_pHookFunction, aFunctionHook.m_ppDetourFunction) == MH_OK &&
                  MH_EnableHook(aFunctionHook.m_pSystemFunction) == MH_OK)
+        {
+            RememberHead(aFunctionHook.m_pSystemFunction);
             m_installedHooks.emplace_back(std::move(aFunctionHook));
+        }
     }
 
     bool FunctionHookManager::AddChained(FunctionHook aHook) noexcept

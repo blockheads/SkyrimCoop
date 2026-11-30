@@ -53,6 +53,10 @@ fetch NoahBoddie/ActorValueGenerator "$ROOT/reference/plugins/ActorValueGenerato
 # where vanilla picks one (49170+0x435) and the hit (38627+0x4a8).
 fetch Pentalimbed/kaputt "$ROOT/reference/plugins/kaputt"
 
+# Plugin loading: LoadAccel indexes two linear scans on the data loader thread (the source-file-list table and the
+# worldspace large-reference walk in TESObjectREFR::InitItemImpl 19507), the costs that grow with plugin count.
+fetch HelloWorld-Z000/LoadAccel "$ROOT/reference/plugins/LoadAccel"
+
 # Behaviour graph internals: Open Animation Replacer walks every node of a behaviour with the engine's own
 # iterator (62942/62944, src/Offsets.h) and hooks project loading. hkxcmd's compat/ has the Havok 2010
 # class layouts (hkbVariableBindingSet::Binding, FLAG_OUTPUT). docs/design/graph-replication.md.

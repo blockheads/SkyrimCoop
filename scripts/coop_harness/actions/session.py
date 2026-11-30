@@ -5,7 +5,7 @@ import os
 import subprocess
 import sys
 import uuid
-from ..common import CLIENT_NETNS, MOD_PLUGINS, PEER, PEER_BUILD, WINDOWS
+from ..common import BOOT_TIMEOUT, CLIENT_NETNS, MOD_PLUGINS, PEER, PEER_BUILD, WINDOWS, WORLD_TIMEOUT
 from ..game import LOCAL_APP_DATA, known_folder
 from ..utilities import atomic_write
 
@@ -162,7 +162,7 @@ class SessionActions:
             ctx.wait_for("[host] drops the client whose game ended", lambda: not ctx.game_state("").get("players"), 40, _game=_game)
             _game = ctx.game('client')
         ctx.load_order_file(_game=_game).write_bytes(plugins)
-        ctx.launch(argparse.Namespace(cell="QASmoke", save=None, boot_timeout=240, world_timeout=180), ctx.new_run_dir("restart"), _game=_game)
+        ctx.launch(argparse.Namespace(cell="QASmoke", save=None, boot_timeout=BOOT_TIMEOUT, world_timeout=WORLD_TIMEOUT), ctx.new_run_dir("restart"), _game=_game)
         ctx.run_console("player.setav magicka 5000", _game=_game)
 
 

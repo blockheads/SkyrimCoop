@@ -21,10 +21,9 @@ namespace
 {
 bool SaveMessage(const std::filesystem::path& path, const RequestMessage& message)
 {
-    Wire::Buffer buffer(1 << 20);
+    Wire::Buffer buffer(1 << 20); // as TransportService's for authentication: a pack's mod list passes 64 KB
     Wire::Buffer::Writer writer(&buffer);
     message.Serialize(writer);
-    if (writer.Size() >= (1 << 16) - 1) return false;
     std::ofstream output(path, std::ios::binary | std::ios::trunc);
     output.write(reinterpret_cast<const char*>(buffer.GetWriteData()), writer.Size());
     output.close();

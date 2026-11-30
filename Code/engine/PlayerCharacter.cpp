@@ -82,6 +82,13 @@ const GameArray<TintMask*>& PlayerCharacter::GetTints() const noexcept
     return baseTints;
 }
 
+bool PlayerCharacter::CenterOnCell(const char* acpEditorId, TESObjectCELL* apCell) noexcept
+{
+    using TCenterOnCell = bool(PlayerCharacter*, const char*, TESObjectCELL*);
+    POINTER_SKYRIMSE(TCenterOnCell, s_centerOnCell, 40437);
+    return s_centerOnCell(this, acpEditorId, apCell);
+}
+
 void PlayerCharacter::RebuildTintMasks() noexcept
 {
     using TRebuildTintMasks = void(PlayerCharacter*);

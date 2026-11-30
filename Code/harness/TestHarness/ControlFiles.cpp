@@ -48,7 +48,10 @@ void ControlFiles::PollBootCommand()
         return;
 
     spdlog::info("Boot command: {}", m_bootCommand);
-    EngineCalls::ExecuteConsoleCommand(m_bootCommand.c_str());
+    if (_strnicmp(m_bootCommand.c_str(), "coc ", 4) == 0)
+        EngineCalls::CenterOnCell(m_bootCommand.c_str() + 4);
+    else
+        EngineCalls::ExecuteConsoleCommand(m_bootCommand.c_str());
     m_bootState = "executed";
 }
 

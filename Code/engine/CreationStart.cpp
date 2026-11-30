@@ -110,14 +110,11 @@ void Advance(const std::shared_ptr<State>& apState) noexcept
             apState->Current = Phase::kFailed;
             return;
         }
-        // CommonLibSSE-NG and IDA agree: 40437 takes (player, editorID or nullptr, cell or nullptr).
-        // It initializes a fresh world from the main menu without starting the intro quest (52118).
-        using TCenterOnCell = bool(PlayerCharacter*, const char*, TESObjectCELL*);
-        POINTER_SKYRIMSE(TCenterOnCell, s_centerOnCell, 40437);
+        // CenterOnCell starts a fresh world from the main menu without starting the intro quest (52118).
         POINTER_SKYRIMSE(void(BGSSaveLoadManager*), s_generateCharacterId, 35757);
         s_generateCharacterId(BGSSaveLoadManager::Get());
         InChargen(true);
-        if (!s_centerOnCell(pPlayer, nullptr, pCell))
+        if (!pPlayer->CenterOnCell(nullptr, pCell))
         {
             InChargen(false);
             apState->Current = Phase::kFailed;

@@ -7,6 +7,7 @@ import threading
 import time
 from pathlib import Path
 from .common import (
+    PREFIX_STEM,
     GAME,
     TEST_HOME,
     WINDOWS,
@@ -77,7 +78,7 @@ class Game:
     def __init__(self, name, *, install=GAME, prefix=None, display=None):
         self.name = name
         self.install = install
-        self.prefix = prefix or TEST_HOME / f"prefix-{name or 'host'}"
+        self.prefix = prefix or TEST_HOME / f"{PREFIX_STEM}-{name or 'host'}"
         self.control = install / "Data/SKSE/Plugins" / ("SkyrimCoopHotReload" + (f"-{name}" if name else ""))
         if WINDOWS:  # the user's own, shared by both games: Skyrim takes it from the Documents known folder
             self.my_games = known_folder(DOCUMENTS) / "My Games/Skyrim Special Edition"

@@ -43,6 +43,7 @@ constexpr uint32_t cConsoleVPrint = 51110; // ConsoleLog::VPrint
 constexpr uint32_t cCompileAndRun = 441582; // Script::CompileAndRun_Impl
 constexpr uint32_t cFormById = 14617;            // TESForm::LookupByID
 constexpr uint32_t cGet3D = 19735;               // TESObjectREFR::Get3D
+constexpr uint32_t cCenterOnCell = 40437;        // PlayerCharacter::CenterOnCell_Impl, all `coc` calls (22873)
 constexpr uint32_t cQuitToMainMenu = 55490;      // papyrus::Game::QuitToMainMenu: fade, then the main menu
 // The head of a NiAVObject (CommonLibSSE-NG; Code/engine/NetImmerse/NiAVObject.h): what @node reads.
 struct Node
@@ -326,7 +327,11 @@ void Poll()
         }
         if (!s_bootCommand.empty() && IsMenuOpen("Main Menu"))
         {
-            ExecuteCommand(s_bootCommand.c_str());
+            // `coc` outside the console: a console line prints every condition's result (ControlFiles.cpp).
+            if (_strnicmp(s_bootCommand.c_str(), "coc ", 4) == 0)
+                At<bool (*)(void*, const char*, void*)>(cCenterOnCell)(*At<void**>(cPlayerSingleton), s_bootCommand.c_str() + 4, nullptr);
+            else
+                ExecuteCommand(s_bootCommand.c_str());
             s_bootDone = true;
         }
     }
@@ -423,7 +428,7 @@ extern "C" __declspec(dllexport) bool SKSEPlugin_Load(const void*)
     const auto game = std::filesystem::path(path).parent_path().parent_path().parent_path().parent_path();
     if (!VersionDb::Get().Load(game, std::string(SkyrimRuntime::Name)))
         return false;
-    for (uint32_t id : {cMainUpdate, cExecuteCommand, cUISingleton, cIsMenuOpen, cFixedString, cPlayerSingleton, cAddMessage, cMessageQueue, cConsoleVPrint, cCompileAndRun, cFormById})
+    for (uint32_t id : {cMainUpdate, cExecuteCommand, cUISingleton, cIsMenuOpen, cFixedString, cPlayerSingleton, cAddMessage, cMessageQueue, cConsoleVPrint, cCompileAndRun, cFormById, cCenterOnCell})
         if (!VersionDb::Get().FindAddressById(id)) return false;
     const char* pInstance = std::getenv("SKYRIMCOOP_INSTANCE");
     s_control = std::filesystem::path(path).parent_path() /
