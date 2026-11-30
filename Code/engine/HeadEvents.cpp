@@ -49,9 +49,6 @@ template <size_t I> void HookCallSite()
         return;
     }
     Hooks::SwapCall(pSite, s_realUpdateHeadState[I], &HookUpdateHeadState<I>);
-    // skee64 writes two of these sites at its load too, which may come after ours.
-    Hooks::FunctionHookManager::GetInstance().AddCallSite(pSite, reinterpret_cast<void**>(&s_realUpdateHeadState[I]),
-                                                          "HookUpdateHeadState");
 }
 
 template <size_t... I> void HookCallSites(std::index_sequence<I...>)

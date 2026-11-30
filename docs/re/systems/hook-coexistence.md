@@ -41,17 +41,15 @@ always the one that copies.
   its own `SKSEPlugin_Load` when face overlays are on; its wrappers call a fixed 24724. SKSE loads plugins in
   directory order, so either of us can write a site second:
   - skee64 first: we read its wrapper as the site's target and call it (ours → skee64 → 24724).
-  - skee64 second: its call replaces ours. On the first main loop frame (every `SKSEPlugin_Load` has run),
-    `FunctionHookManager::ReportPatchedOver` finds the site no longer calls ours, logs the plugin, and chains:
-    ours → skee64's wrapper → 24724.
-  - Hot reload (test builds only) puts our recorded bytes back, which then drops a later writer's call: cog
-    swaps are not supported on the pack yet.
+  - skee64 second: its call replaces ours and its wrapper calls 24724 directly, so those two sites skip our hook
+    (no `ActorHeadUpdateEvent` from them). Accepted for now: the usual SKSE convention (last writer on top), and
+    the other three sites still report. Re-chaining after load would fix it if head sync shows a gap there.
 
 ## The rule
 
 Where another plugin patches a function's prologue, we hook its call sites instead. We read each site's current target, so
-we chain onto anyone who patched it first; a plugin that writes the site after us (a raw `write_call` that drops our
-call) is caught on the first main loop frame and chained behind ours (`FunctionHookManager::AddCallSite`).
+we chain onto anyone who patched it first. A plugin that writes the site after us and calls the engine function
+directly (skee64) drops ours there, as it would any plugin's.
 Deferring our hooks to `kDataLoaded` would only race the other listeners, and FEC also patches at `kNewGame`.
 
 Known prologue copiers in the Gate to Sovngarde pack, by AE ID, from their source: FEC 24724; LightPlacer

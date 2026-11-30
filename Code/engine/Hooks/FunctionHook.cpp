@@ -5,7 +5,6 @@
 #include <initializer_list>
 #include <string>
 
-#include <Hooks/CallSite.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Memory.h>
 
@@ -205,7 +204,6 @@ namespace Hooks
         m_installedHooks.clear();
         m_delayedHooks.clear();
         m_heads.clear();
-        m_callSites.clear();
 
         for (auto& iatHook : m_iatHooks)
         {
@@ -292,23 +290,6 @@ namespace Hooks
                          pCode[0], pCode[1], pCode[2], pCode[3], pCode[4], pCode[5], pCode[6], pCode[7],
                          static_cast<const void*>(pTarget));
         }
-        for (auto& site : m_callSites)
-        {
-            const auto cTarget = CallTarget(site.pSite);
-            if (!cTarget || *cTarget == site.Ours)
-                continue;
-            // Their call wraps what ours did (the engine function): ours now calls theirs.
-            spdlog::warn("Hooks: {} call at SkyrimSE.exe+0x{:X} was rewritten after ours by {}: ours now calls theirs",
-                         site.pName, site.pSite - pGame, ModuleBehind(reinterpret_cast<const uint8_t*>(*cTarget)));
-            *site.ppReal = reinterpret_cast<void*>(*cTarget);
-            detail::WriteSkseBranch(site.pSite, reinterpret_cast<const void*>(site.Ours), 0xE8);
-        }
-    }
-
-    void FunctionHookManager::AddCallSite(uint8_t* apSite, void** appReal, const char* acpName) noexcept
-    {
-        if (const auto cOurs = CallTarget(apSite); cOurs && !PatchesSuppressed())
-            m_callSites.push_back({apSite, *cOurs, appReal, acpName});
     }
 
     void FunctionHookManager::Add(FunctionHook aFunctionHook, const bool aDelayed) noexcept
