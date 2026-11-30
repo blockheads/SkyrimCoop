@@ -40,14 +40,17 @@ struct CrimeService
         uint32_t Asks;
     };
     void JudgeHeld(double aDelta) noexcept;
+    void EndFinedFights() noexcept;
     void OnUpdate(const UpdateEvent&) noexcept;
     void OnState(const NotifyCrimeState&) noexcept;
     void OnLockCrime(const NotifyLockCrime&) noexcept;
     void OnConfiscation(const NotifyCrimeConfiscation&) noexcept;
     void ApplyConfiscations() noexcept;
+    void GiveBack(const CrimeConfiscation&) noexcept;
     void OnDisconnected(const DisconnectedEvent&) noexcept;
     void OnLoaded(const GameLoadedEvent&) noexcept;
     World& m_world;
+    entt::dispatcher& m_dispatcher;
     TransportService& m_transport;
     ICrimeBridge& m_bridge;
     uint32_t m_sequence{};

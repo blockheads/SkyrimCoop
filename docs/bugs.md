@@ -55,7 +55,7 @@ every other section needs the duo.
 
 **Crime and aggro**
 
-- [The older crime scenarios](#the-older-crime-scenarios): medium
+- [A guest's take leaves the host's item reference enabled](#a-guests-take-leaves-the-hosts-item-reference-enabled) (and the Ivarstead arrests): medium
 
 **Combat**
 
@@ -516,40 +516,39 @@ Size: medium. Needs: duo with mods.
 
 ## Crime and aggro
 
-### The older crime scenarios
+### A guest's take leaves the host's item reference enabled
 
-Since 2026-11-22 two arrests pass (`guest-guard-arrest-jail` and `guest-guard-arrest-resist`, 4 of 4 each on dev
-`aa723513`); the fine, the theft controls and the Ivarstead arrests still stop before their point. A guest's alarm stays
-on the host's player so that the arrest works (`crime.md`): read from the code, not run.
+`guest-theft-at-bar-bounty` (and `guest-theft-warned` after its give-back) fail their end comparison on the bottle the
+guest took off Orgnar's bar: `33288 (ALCH 64B36): flags 0x29 vs 0x829 (bits 0x800); owner 64B36 vs 35D44`. On the guest
+the picked-up reference is deleted and disabled with its owner kept; on the host it is deleted but not disabled, and
+its `ExtraOwnership` names the bottle's own base. Measured 2026-11-29 on the branch of PR "The fine ends an NPC's
+fight with a guest" with no give-back (the take alone), 2 of 2; the host logs `delete 33288` for it. Not read: which
+call the host runs for a guest's pickup of a reference it did not create (`HookPickUpObject` 40533 on the host's copy?)
+and what writes that ownership. Second, `guest-theft-warned`'s warning walk reached the guest's copy in 2 of 3 runs
+(the third: no given-back in 30 s, nothing in the host's log after "Steal warning: to the guest's copy").
+On PR #191's final code (2026-11-30) `guest-theft-warned` reached its end and failed on 33288 as above;
+`guest-theft-at-bar-bounty` stopped earlier, its guest's crosshair on 33284 (108 units) instead of the bottle.
 
-Agent task: Rerun the failures below on dev first (the theft judging changed after the run), then find why each stops at
-its theft, and check the arrest with a guest's crime.
+Also open from the same entry ("The older crime scenarios"):
+
+- `guest-ivarstead-fine-mouse`, `-fine-mouse-sweep` and `-jail-mouse` (a Rift guard, placed items; not the
+  `guard_arrest` fixture): 2 of 2 each on 2026-11-28, dev `087613325`, "the guard naturally arrests the party" timed out
+  after 20 s. On PR #191's final code (2026-11-30, one combined run): `-jail-mouse` passed; `-fine-mouse-sweep` the
+  same timeout; `-fine-mouse` reached its end and failed the comparison on the sharpening wheel 101970 (FURN 6E9C2,
+  its pose turned differently).
+- A warned guest's give-back is proposed once (`CrimeService::GiveBack`): if the host's copy of the guest does not hold
+  the stolen stack yet (its items part pending), the host moves less or nothing and nothing retries.
+
+Agent task: read the host's path for a guest's take of a placed (non-created) item in IDA, fix the host's reference
+state, and rerun both scenes, then the three Ivarstead arrests.
+
+- The party-alarm controls: `guest-lockpick-party-alarm`, `-murder-` and `-assault-` time out at "the host is unseen in
+  the guest theft control" (2026-11-30, PR #191's final code, 1 of 1 each; `-assault-` the same on 2026-11-29). The
+  invisible host is heard: the `sight` readout gives sight 0, sound 178, target noise 100 (timer 0.9), level 171.
+  `-pickpocket-` and `guest-container-theft-and-fine` passed. Not read: what makes the host's noise after
+  `setav invisibility 1` and the fresh witness's spawn.
 
 Size: medium. Needs: duo.
-
-The full run of 2026-11-22 on dev `aa723513`, then a shuffled rerun of each failure:
-
-- "the host is unseen in the guest theft control": `guest-lockpick-party-alarm`, `guest-pickpocket-party-alarm`,
-  `guest-murder-party-alarm`, `guest-container-theft-and-fine` 2 of 2; `guest-theft-host-witnesses` and
-  `guest-assault-party-alarm` 1 of 2. **Not rerun since** ee07e6d6c (2026-11-22, after this run): a hidden guest's theft
-  is judged by who sees the guest, not the host, which is this control's property. Rerun them before reading further.
-- `guest-guard-arrest-fine` 2 of 2 ("the sentence or fine moves the host", then "the witnessed theft charges the
-  party"); `host-guard-arrest-jail` 2 of 4, each on a lock order report tagged ours on the guest
-  (`+0x10587a6 > +0x16a695` against `+0x17014d > +0x1058a00`), from before the hook sizes were measured (0c324db9f):
-  rerun before reading it.
-- `guest-crime-flags`, which passed on 2026-11-05, now 2 of 2: "payment ends the guest's native alarm/combat" timed
-  out after 10 s.
-- `guest-ivarstead-jail-mouse` and `-fine-mouse-sweep` (after the worn-list and clip-deadlock fixes, 6 runs, no crash):
-  "the guard naturally arrests the party" timed out once; the end comparison's clutter twice (a ladle, the sharpening
-  wheel).
-- Scenes: `guest-theft-warned` took nothing back ("guest_player carries 0 of 64B36 and orgnar holds 0"; on 2026-11-19
-  "the party has spent 0 theft warnings, expected 1", 3 runs; it passed when written, 2026-11-13),
-  `guest-theft-at-bar-bounty` passed its steps and failed its end comparison on a coin and a wine bottle.
-- 2026-11-28, dev `087613325` (after ee07e6d6c): `guest-crime-flags` 2 of 2, the same timeout. `guest-ivarstead-fine-mouse`,
-  `-fine-mouse-sweep` and `-jail-mouse` 2 of 2 each: "the guard naturally arrests the party" timed out after 20 s, the
-  guest left 200 units from its baseline (one run of `-sweep` crashed the host first in the attack cone hook, fixed). `guest-murder-party-alarm`: "the host is unseen in the guest
-  theft control" once, then a lock order inversion tagged ours on the host (`+0x8185a5 > +0x11d4493` against
-  `+0x11d394e > +0x818c83`). So the theft control still fails after ee07e6d6c.
 
 ## Combat
 

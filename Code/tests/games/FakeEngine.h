@@ -97,6 +97,8 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     // Pairs (State::Key) not yet in the NPC's combat group, its reaction calling them no enemy: admitted (and erased)
     // once it is (CombatGroup::AddTarget 44704 needs CanAttackActor 37532; combat-targets.md).
     std::set<uint64_t> CombatFriendly;
+    // NPCs whose group lost its party targets (PayFine, 46875): the controller keeps its target (+0x104) until it picks.
+    std::set<uint32_t> GroupTargetsDropped;
     uint32_t CombatSelectionsPerFrame{1};
     void RunNativeCombat() noexcept;
     static constexpr uint32_t kAllControls = 0xFFFFFFFF;
@@ -549,6 +551,12 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     void MovesStack(uint32_t aFrom, uint32_t aTo, uint32_t aItem, int32_t aCount, bool aSteal = false);
     // The actor's entries of that item, extra data and all.
     [[nodiscard]] std::vector<Inventory::Entry> EntriesOf(uint32_t aActor, uint32_t aItem) const;
+    // TESObjectREFR::GetInventory: an actor's stacks, each with its extra data (ExtraOwner included).
+    Inventory GetObjectInventory(uint32_t aObjectFormId) const noexcept override
+    {
+        const auto it = Actors.find(aObjectFormId);
+        return it != Actors.end() ? it->second.Items : Inventory{};
+    }
 
     // The rows of a reference's state (ReferenceStates' encoding: a lock's level, kLocked above it; items' counts).
     [[nodiscard]] std::vector<ObjectChange> RowsOf(uint32_t aReference) const;

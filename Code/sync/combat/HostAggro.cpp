@@ -4,6 +4,7 @@
 #include <core/LocalComponent.h>
 #include <core/PlayerComponent.h>
 #include <characters/ActorDamagedEvent.h>
+#include <crime/FinePaidEvent.h>
 #include <core/UpdateEvent.h>
 #include <combat/HostAggro.h>
 #include <core/SessionService.h>
@@ -17,6 +18,7 @@ HostAggro::HostAggro(World& aWorld, entt::dispatcher& aDispatcher, IActorBridge&
     : m_world(aWorld), m_actors(aActors), m_publish(std::move(aPublish))
 {
     Listen<ActorDamagedEvent, &HostAggro::OnDamage>(m_connections, aDispatcher, this);
+    Listen<FinePaidEvent, &HostAggro::OnFinePaid>(m_connections, aDispatcher, this);
 }
 HostAggro::~HostAggro() noexcept
 {
@@ -25,13 +27,28 @@ HostAggro::~HostAggro() noexcept
 void HostAggro::Clear() noexcept
 {
     m_state = {};
+    m_fined.clear();
     m_publish(m_state);
 }
 void HostAggro::OnDamage(const ActorDamagedEvent& acEvent) noexcept
 {
     if (m_state.Active && m_state.IsPlayer(acEvent.AttackerId) && !m_state.IsPlayer(acEvent.VictimId) &&
         m_actors.ActorExists(acEvent.VictimId) && !m_actors.IsActorCopy(acEvent.VictimId))
+    {
+        m_fined.erase(acEvent.VictimId); // a new fight with the party, after the fine
         m_state.Hit(acEvent.VictimId, acEvent.AttackerId, acEvent.Damage);
+    }
+}
+void HostAggro::OnFinePaid(const FinePaidEvent& acEvent) noexcept
+{
+    // The engine's own reaction decides their next pick, neutral once paid, as for a fine in single player.
+    for (const uint32_t cActor : acEvent.Fighters)
+    {
+        spdlog::info("HostAggro: a paid fine ends {:X}'s party fight", cActor);
+        m_fined.insert(cActor);
+        m_state.PartyFights.erase(cActor);
+    }
+    m_publish(m_state);
 }
 void HostAggro::Update(const UpdateEvent& acEvent) noexcept
 {
@@ -61,7 +78,10 @@ void HostAggro::Update(const UpdateEvent& acEvent) noexcept
     for (auto [entity, form, local] : m_world.view<FormIdComponent, LocalComponent>(entt::exclude<PlayerComponent>).each())
     {
         const auto cAi = m_actors.GetActorAiFields(form.Id);
-        if (cAi.CombatState && m_state.IsPlayer(cAi.CombatTargetId) && !m_actors.IsActorDead(form.Id))
+        if (m_fined.contains(form.Id) && (!cAi.CombatState || m_actors.IsActorDead(form.Id)))
+            m_fined.erase(form.Id);
+        if (cAi.CombatState && m_state.IsPlayer(cAi.CombatTargetId) && !m_actors.IsActorDead(form.Id) &&
+            !m_fined.contains(form.Id))
         {
             fights.push_back(form.Id);
             m_state.PartyFights.insert(form.Id);

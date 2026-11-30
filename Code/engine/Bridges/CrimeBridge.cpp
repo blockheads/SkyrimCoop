@@ -36,6 +36,7 @@ std::mutex s_mutex;
 std::vector<CrimeRequest> s_actions;
 std::vector<CrimeConfiscation> s_confiscations;
 std::vector<CrimeReport> s_reports;
+std::vector<uint32_t> s_finedFighters; // PayFine: the paid hold's NPCs that fought a party body
 std::vector<CrimeItem> s_containerItems;
 thread_local Actor* t_criminal{};
 thread_local Actor* t_payer{};
@@ -604,12 +605,21 @@ void HookPayFine(PlayerCharacter* aPlayer, TESFaction* aFaction, bool aJail, boo
         static VersionDbPtr<TReset> reset(37668);
         reset(PlayerCharacter::Get(), true);
         if (auto* processes = ProcessLists::Get())
+        {
             for (auto handle : processes->highActorHandleArray)
                 if (auto* actor = Cast<Actor>(TESObjectREFR::GetByHandle(handle)); OtherPlayer(actor))
                 {
                     processes->StopCombatAndAlarmOnActor(actor, false);
                     reset(actor, true);
                 }
+            // That hold's NPCs fighting a party body: 41340 dropped it as their target, the party rule must not give it back.
+            std::lock_guard lock(s_mutex);
+            for (auto handle : processes->highActorHandleArray)
+                if (auto* actor = Cast<Actor>(TESObjectREFR::GetByHandle(handle));
+                    actor && actor != PlayerCharacter::Get() && !OtherPlayer(actor) && actor->GetCrimeFaction() == aFaction)
+                    if (auto* target = actor->GetCombatTarget(); target == PlayerCharacter::Get() || OtherPlayer(target))
+                        s_finedFighters.push_back(actor->formID);
+        }
     }
     if (t_payer && aFaction && aStolen)
         if (auto faction = ToSession(aFaction->formID))
@@ -737,6 +747,7 @@ void CrimeBridge::SetRole(Role aRole) noexcept
         s_actions.clear();
         s_confiscations.clear();
         s_reports.clear();
+        s_finedFighters.clear();
         s_containerItems.clear();
         s_caughtLock = 0;
         {
@@ -746,6 +757,12 @@ void CrimeBridge::SetRole(Role aRole) noexcept
         m_reactionState.clear();
         m_players.clear();
     }
+}
+
+std::vector<uint32_t> CrimeBridge::TakeFinedFighters() noexcept
+{
+    std::lock_guard lock(s_mutex);
+    return std::exchange(s_finedFighters, {});
 }
 
 std::vector<CrimeReport> CrimeBridge::TakeReports() noexcept
@@ -980,16 +997,6 @@ void CrimeBridge::Confiscate(const CrimeConfiscation& acDue) noexcept
     auto* player = PlayerCharacter::Get();
     if (!player)
         return;
-    if (acDue.Owner || acDue.To || acDue.ToActor)
-    {
-        // The steal warning's given-back, as procedure 40 calls 16120 on the host's player (crime.md).
-        auto* to = Cast<TESObjectREFR>(TESForm::GetById(acDue.ToActor ? acDue.ToActor : ToGame(acDue.To)));
-        auto* owner = acDue.Owner ? TESForm::GetById(ToGame(acDue.Owner)) : nullptr;
-        spdlog::info("Steal warning: giving back what {:X} owns to {:X}", owner ? owner->formID : 0, to ? to->formID : 0);
-        if (to)
-            RealConfiscate(player->GetContainerChanges(), player, to, owner, false, true);
-        return;
-    }
     auto* faction = Cast<TESFaction>(TESForm::GetById(ToGame(acDue.Faction)));
     if (!faction)
         return;

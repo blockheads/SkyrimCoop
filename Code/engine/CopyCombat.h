@@ -90,6 +90,14 @@ constexpr uint32_t kPlayerFoesGroup = 0xFFFFFFFF;
     return {true, kPlayerFoesGroup, std::move(aFoes)};
 }
 
+// ShouldAttack (37534) in mode 0xFF counts "the target's group targets me" for a non-player only: a player's own group
+// makes no NPC attack it. A player's copy holds that group, so it is asked in mode 0, the same test without that term
+// or the knowledge cache (combat-targets.md, "A player's copy").
+[[nodiscard]] constexpr uint8_t ShouldAttackMode(bool aPlayerCopy, uint8_t aMode) noexcept
+{
+    return aPlayerCopy && aMode == 0xFF ? 0 : aMode;
+}
+
 // GetCombatState (38556) reads 2 while the group's searchState (+0xD8) is set.
 [[nodiscard]] constexpr uint32_t SearchState(uint8_t aOwnerState) noexcept
 {

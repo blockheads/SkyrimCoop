@@ -1,0 +1,44 @@
+time	op	id	rva	item
+2026-11-29T18:58:24Z	read	37774	0x6a33b0	{"name": "Actor::CalculateDetection"}
+2026-11-29T18:59:19Z	comment		0x6a37f9	{"addr": "0x1406a37f9", "comment": "invisible = target AV 54 (Invisibility) > 0: passed as a11, zeroes only the sight term's LOS input (a7); the sound and base terms still count"}
+2026-11-29T18:59:19Z	comment		0x6a369b	{"addr": "0x1406a369b", "comment": "target +0x11C: its current noise (a19 of 0x14041CD90, the sound term)"}
+2026-11-29T18:59:19Z	comment		0x41d1cb	{"addr": "0x14041d1cb", "comment": "base term (*a25) = (distance falloff * (1 + skill/moving/running terms) - sneaking * sneak skill) * const: positive for a non-sneaking target near the detector, invisible or not"}
+2026-11-29T18:59:19Z	comment		0x6a3972	{"addr": "0x1406a3972", "comment": "outs a8/a9/a10 = sound, sight, base terms (a23-a25 of 0x14041CD90); a3 = level"}
+2026-11-29T19:00:30Z	read	40659	0x75a660	{"name": "PlayerCharacter::PayFine"}
+2026-11-29T19:00:38Z	read	41340	0x780fd0	{"name": "ProcessLists::StopCombatAndAlarmOnActor"}
+2026-11-29T19:00:39Z	read	40709	0x75d480	{"name": "sub_14075D480"}
+2026-11-29T19:00:42Z	read	46875	0x8522a0	{"name": "sub_1408522A0"}
+2026-11-29T19:00:42Z	read	41341	0x781090	{"name": "sub_140781090"}
+2026-11-29T19:01:10Z	name	40709	0x75d480	{"addr": "0x14075d480", "name": "PlayerCharacter__ClearJailFactionEnemy"}
+2026-11-29T19:01:10Z	name	46875	0x8522a0	{"addr": "0x1408522a0", "name": "CombatManager__RemoveTargetFromAllGroups"}
+2026-11-29T19:01:10Z	name	41341	0x781090	{"addr": "0x140781090", "name": "ProcessLists__StopTeammatesCombat"}
+2026-11-29T19:01:14Z	comment	40709	0x75d480	{"addr": "0x14075d480", "comment": "40709: PayFine's no-jail branch: the faction at +0x728 SetPlayerEnemy(false), +0x730 = 0, vfunc 0x968 on it, +0x728 cleared, the process's 39398-ish reset (0x1406EB4F0, false); clears +0xBEC bit 0x40"}
+2026-11-29T19:01:14Z	comment	46875	0x8522a0	{"addr": "0x1408522a0", "comment": "46875: every combat group (CombatManager +0x8, count +0x12) drops the actor as a target (CombatGroup__RemoveTarget). The only combat stop StopCombatAndAlarmOnActor does for a non-player actor's attackers"}
+2026-11-29T19:01:14Z	comment	41341	0x781090	{"addr": "0x140781090", "comment": "41341: for the real player only: each high actor (ProcessLists +0x30) with boolFlags +0xE8 bit 26 (kPlayerTeammate) leaves combat: its targets dropped, process reset, vfunc 0x728 (StopCombat). Followers stop with the player"}
+2026-11-29T19:01:14Z	comment	41340	0x780fd0	{"addr": "0x140780fd0", "comment": "41340 StopCombatAndAlarmOnActor(lists, actor, keepAlarm): every combat group drops actor as a target (46875); for the player also its teammates stop (41341), escape cleared; !keepAlarm: process alarm reset (0x1406EB4F0, true). Other NPCs fighting the actor keep their combat state and may re-acquire it"}
+2026-11-29T19:24:29Z	read	38305	0x6be290	{"name": "sub_1406BE290"}
+2026-11-29T19:39:27Z	read	37764	0x6a2520	{"name": "Actor::RequestDetectionLevel"}
+2026-11-29T19:39:28Z	read	42702	0x7c3eb0	{"name": "ActorKnowledge__GetFreshDetectionState"}
+2026-11-29T19:39:28Z	read	37758	0x6a2300	{"name": "Character::sub_37758"}
+2026-11-29T19:39:44Z	read	42712	0x7c4580	{"name": "ActorKnowledge__RequestDetectionUpdate"}
+2026-11-29T19:40:22Z	read	41335	0x77fe30	{"name": "ProcessLists__FindStolenOwnerActor"}
+2026-11-29T19:40:28Z	read	37679	0x69d730	{"name": "Character__ReportCrimeAddBounty"}
+2026-11-29T19:41:18Z	read	37667	0x69cad0	{"name": "Actor__ComputeReaction"}
+2026-11-29T20:04:18Z	read	37537	0x68c9d0	{"name": "Actor::IsHostileToActor"}
+2026-11-29T20:04:51Z	read	24684	0x3bf0f0	{"name": "TESNPC::GetUniqueActor"}
+2026-11-29T20:04:51Z	read	37380	0x67ea40	{"name": "Actor::GetCrimeFaction"}
+2026-11-29T20:05:02Z	comment	24684	0x3bf0f0	{"addr": "0x1403bf0f0", "comment": "24684 TESNPC::GetUniqueActor: the actor the global base->actor map (0x14209C9B0, lock 0x1431E0530, CRC32 of the base) holds for a unique NPC, or null. StealAlarm's fallback owner actor when none is in high process (crime.md)"}
+2026-11-29T20:05:02Z	comment	37380	0x67ea40	{"addr": "0x14067ea40", "comment": "37380 Actor::GetCrimeFaction: none while +0x206 bit 1; else the faction changes' crime faction (ExtraFactionChanges +0x28, or its 'set' flag +0x30), else the base's (+0x230)"}
+2026-11-29T23:40:22Z	read	24683	0x3befc0	{"name": "Actor::sub_24683"}
+2026-11-29T23:40:34Z	read	24682	0x3bef50	{"name": "sub_1403BEF50"}
+2026-11-29T23:41:02Z	comment	24682	0x3bef50	{"addr": "0x1403bef50", "comment": "24683-pair: Actor::InitItemImpl (0x1406a516b) calls this for every actor whose base is unique (TESActorBaseData flags +0x38 & 0x20), placeatme clones too: base -> actor into the unique map (0x14209C9B0)"}
+2026-11-29T23:41:02Z	comment	24683	0x3befc0	{"addr": "0x1403befc0", "comment": "24683 (Actor::Predestroy, GarbageCollector::Add): an actor not temporary (form flag 0x4000) erases its BASE's entry from the unique map, whichever actor it held: deleting a clone of a unique NPC leaves GetUniqueActor (24684) null for that NPC (crime.md)"}
+2026-11-29T23:41:06Z	name	24682	0x3bef50	{"addr": "0x1403bef50", "name": "TESNPC__RegisterUniqueActor"}
+2026-11-29T23:41:06Z	name	24683	0x3befc0	{"addr": "0x1403befc0", "name": "Actor__UnregisterUniqueActor"}
+2026-11-29T23:44:41Z	read		0x6a3550	{"name": "Actor::CalculateDetection"}
+2026-11-29T23:47:47Z	read		0x68c5a0	{"name": "Actor__ShouldAttack"}
+2026-11-29T23:49:34Z	comment		0x68c48c	{"addr": "0x14068c48c", "comment": "mode 0xFF, target not the player: IsCombatTarget(target, actor) (the target's group targets this actor) and the target not fleeing -> attack unless ally/friend. Never asked of the player, whose own group (+0x9E0) targets its foes; a player's copy holds that group, so HookShouldAttack asks it in mode 0 (CopyCombat::ShouldAttackMode, combat-targets.md)"}
+2026-11-30T17:05:02Z	comment		0x68c48c	{"addr": "0x14068c48c", "comment": "37577: the target is fleeing (no attacker term then)"}
+2026-11-30T17:05:02Z	comment		0x68c480	{"addr": "0x14068c480", "comment": "mode 0xFF, target not the player: IsCombatTarget(target, actor) (the target's group targets this actor) and the target not fleeing (0x14068C48C) -> attack unless ally/friend. Never asked of the player, whose own group (+0x9E0) targets its foes; a player's copy holds that group, so HookShouldAttack asks it in mode 0 (CopyCombat::ShouldAttackMode, combat-targets.md)"}
+2026-11-30T20:44:23Z	read		0xed7140	{"name": "BSResource_LooseFile_WalkDirRecursive"}
+2026-11-30T21:09:08Z	comment		0xed724e	{"addr": "0x140ed724e", "comment": "strcpy_s into the 260-char path buffer: a loose file whose full path (game root + Data\\...) passes MAX_PATH hits ucrt's invalid-parameter handler and aborts the game"}

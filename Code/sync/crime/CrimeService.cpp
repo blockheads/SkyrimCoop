@@ -6,6 +6,13 @@
 #include <core/PlayerComponent.h>
 #include <core/RemoteComponent.h>
 #include <crime/CrimeService.h>
+#include <crime/FinePaidEvent.h>
+#include <items/ContainerTransfers.h>
+#include <items/PartyItems.h>
+#include <utility>
+#include <ports/IFormBridge.h>
+#include <ports/IPlayerBridge.h>
+#include <core/FormIds.h>
 #include <core/TransportService.h>
 #include <core/SessionIds.h>
 #include <core/World.h>
@@ -13,7 +20,7 @@
 
 CrimeService::CrimeService(World& aWorld, entt::dispatcher& aDispatcher, TransportService& aTransport,
                            ICrimeBridge& aBridge) noexcept
-    : m_world(aWorld), m_transport(aTransport), m_bridge(aBridge)
+    : m_world(aWorld), m_dispatcher(aDispatcher), m_transport(aTransport), m_bridge(aBridge)
 {
     Listen<NotifyCrimeState, &CrimeService::OnState>(m_connections, aDispatcher, this);
     Listen<NotifyLockCrime, &CrimeService::OnLockCrime>(m_connections, aDispatcher, this);
@@ -33,7 +40,11 @@ bool CrimeService::Judge(uint32_t aActorSessionId, const CrimeRequest& aRequest)
     const bool cTheft = aRequest.Action == CrimeAction::Theft || aRequest.Action == CrimeAction::ContainerTheft;
     // The lock menu needs its answer now; anything else keeps its place behind a held theft.
     if (aRequest.Action == CrimeAction::Lockpick || (!cTheft && m_held.empty()))
-        return m_bridge.Judge(Utils::GetFormIdBySessionId(aActorSessionId), aRequest);
+    {
+        const bool cCaught = m_bridge.Judge(Utils::GetFormIdBySessionId(aActorSessionId), aRequest);
+        EndFinedFights();
+        return cCaught;
+    }
     m_held.push_back({aActorSessionId, aRequest, 0.0, 0});
     if (cTheft)
         m_bridge.AskWitnesses(Utils::GetFormIdBySessionId(aActorSessionId));
@@ -59,7 +70,15 @@ void CrimeService::JudgeHeld(double aDelta) noexcept
         if (cActor) // a guest gone meanwhile has no copy to judge
             m_bridge.Judge(cActor, held.Request);
         m_held.erase(m_held.begin());
+        EndFinedFights();
     }
+}
+
+void CrimeService::EndFinedFights() noexcept
+{
+    // At once: the NPC's next pick reads the party rule's reaction (crime.md, The fine).
+    if (auto fighters = m_bridge.TakeFinedFighters(); !fighters.empty())
+        m_dispatcher.trigger(FinePaidEvent{std::move(fighters)});
 }
 
 void CrimeService::OnLockCrime(const NotifyLockCrime& aState) noexcept
@@ -99,9 +118,30 @@ void CrimeService::ApplyConfiscations() noexcept
         CrimeConfiscation due = acDue;
         if (due.ToActor && !(due.ToActor = Utils::GetFormIdBySessionId(acDue.ToActor)))
             return false;
-        m_bridge.Confiscate(due);
+        if (due.Owner)
+            GiveBack(due);
+        else
+            m_bridge.Confiscate(due);
         return true;
     });
+}
+
+void CrimeService::GiveBack(const CrimeConfiscation& acDue) noexcept
+{
+    // The warning's Confiscate (16120): every stack the owner owns goes to it. The owner's copy holds the host's items,
+    // so each is a put the host makes, as a container menu's store (ContainerTransfers; crime.md, The steal warning).
+    const uint32_t cTo = acDue.ToActor ? acDue.ToActor : ToGame(acDue.To);
+    const uint32_t cPlayer = m_world.ctx().at<IPlayerBridge&>().GetPlayerFormId();
+    for (auto entry : m_world.ctx().at<IFormBridge&>().GetObjectInventory(cPlayer).Entries)
+    {
+        // 16120 skips a quest object's list (0x14023B327); a party mirror's put would move the host's real one.
+        if (entry.Count <= 0 || entry.ExtraOwner != acDue.Owner || PartyItems::IsParty(entry))
+            continue;
+        // One at a time: the read merges like lists, and each put's debit takes from one list (inventory-changes.md).
+        const int32_t cCount = std::exchange(entry.Count, 1);
+        for (int32_t i = 0; i < cCount; ++i)
+            ContainerTransfers::Propose(m_world, cPlayer, cTo, entry);
+    }
 }
 
 void CrimeService::OnUpdate(const UpdateEvent& acEvent) noexcept
@@ -117,6 +157,7 @@ void CrimeService::OnUpdate(const UpdateEvent& acEvent) noexcept
         for (auto entity : m_world.view<RemoteComponent, PlayerComponent, FormIdComponent>())
             copies.push_back(m_world.get<FormIdComponent>(entity).Id);
         m_bridge.UpdatePlayers(copies);
+        EndFinedFights(); // the host's own fine
         JudgeHeld(acEvent.Delta);
     }
     for (auto& request : m_bridge.TakeActions())

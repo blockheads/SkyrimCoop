@@ -342,6 +342,10 @@ class Runtime:
         else:
             for folder, skip in ((STEAM_GAME, own), (STEAM_GAME / "Data", own_data)):
                 target = GAME if folder == STEAM_GAME else GAME / "Data"
+                # Links left from another install (moved or switched) go: only this install's files are linked.
+                for link in target.iterdir():
+                    if link.is_symlink() and link.readlink() != folder / link.name:
+                        link.unlink()
                 for source in folder.iterdir():
                     link = target / source.name
                     if source.name not in skip and not link.is_symlink() and not link.exists():

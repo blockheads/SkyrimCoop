@@ -129,3 +129,11 @@ TEST_CASE("A player's fight is its own group, else the groups targeting it", "[C
     CHECK_FALSE(CopyCombat::HoldsPlayerFoes((uint64_t{2} << 32) | 3));
     CHECK_FALSE(CopyCombat::HoldsPlayerFoes(0));
 }
+
+TEST_CASE("An NPC judges a player's copy as it judges a player, its held group no attacker", "[CopyCombat]")
+{
+    // 37534 in mode 0xFF asks IsCombatTarget(target, actor) of a non-player only; mode 0 skips that term.
+    CHECK(CopyCombat::ShouldAttackMode(true, 0xFF) == 0);
+    CHECK(CopyCombat::ShouldAttackMode(false, 0xFF) == 0xFF);
+    CHECK(CopyCombat::ShouldAttackMode(true, 1) == 1);
+}

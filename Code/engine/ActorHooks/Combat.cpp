@@ -1,4 +1,5 @@
 // Actor's combat hooks: damage, effects' damage, regeneration, hostility.
+#include <CopyCombat.h>
 #include <CopyCombatGroups.h>
 #include <Forms/BGSAction.h>
 #include <Interface/ItemMenuWatch.h>
@@ -289,7 +290,8 @@ bool HookShouldAttack(Actor* apThis, Actor* apOther, int32_t aAggression, uint8_
     // Inside CopyCombatGroups::Hold the copy's owner's fight already answered it; a copy has no knowledge of its own.
     if (PartyAggroNative::IsPartyEnemy(apThis, apOther) || CopyCombatGroups::Holding())
         return true;
-    return RealShouldAttack(apThis, apOther, aAggression, aFlags);
+    const bool cPlayerCopy = apOther && apOther->GetExtension()->IsOtherPlayer();
+    return RealShouldAttack(apThis, apOther, aAggression, CopyCombat::ShouldAttackMode(cPlayerCopy, aFlags));
 }
 
 using TComputeReaction = int32_t(Actor*, Actor* apOther, bool aUnk);

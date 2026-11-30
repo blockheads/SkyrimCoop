@@ -19,6 +19,7 @@ class CrimeBridge final : public ICrimeBridge
     void UpdatePlayers(std::span<const uint32_t> aActorFormIds) noexcept override;
     std::vector<CrimeReport> TakeReports() noexcept override;
     void ShowReport(const CrimeReport&) noexcept override;
+    std::vector<uint32_t> TakeFinedFighters() noexcept override;
 
   private:
     std::vector<CrimeGold> m_reactionState;
