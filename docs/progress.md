@@ -218,6 +218,13 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 - **Done 2026-10-22: a host NPC leaving no longer leaves a ghost on the guest.** The removal carries where the host's actor went; the guest's reference follows it (moved, disabled or deleted) and stays a copy until the host spawns it again (`docs/design/copy-contract.md`, "When the owner's actor goes away"; `host-npc-leaves-copy-follows`). Still open: a guest's non-persistent references are made anew when it loads their cell, unflagged, so they run their own AI until the host's spawn arrives (not measured).
 - **Done 2026-10-22: a guest's player is in combat when the host's NPCs fight it** (`guest-player-in-hosts-combat`;
   above, overnight slice 4). Not checked: combat music and the wait/save block on a guest.
+- **Done 2026-11-29: the older crime scenarios reach their point** (`docs/bugs.md`'s entry narrowed to the one item
+  bug left). A paid fine ends an NPC's fight with a guest: the party rule no longer counts the paid hold's fighters
+  (`FinePaidEvent`, `HostAggro`), and `ShouldAttack` judges a player's copy as a player, its held group no attacker
+  (`CopyCombat::ShouldAttackMode`; `combat-targets.md`, "A player's copy"; `guest-crime-flags`). A warned guest's
+  give-back is a put the host carries out (`CrimeService::GiveBack`; the bottle was lost since items became the
+  owner's part). The guard arrests own their chest by the guard: a deleted clone of a unique NPC erases its unique
+  actor (24683), so a theft of unloaded Orgnar's chest was charged by nobody after the theft controls (`crime.md`).
 - **Done 2026-11-29: a player's copy is in combat while its player is, with no group of its own** (a bystander to
   an enemy fighting the other player: 41238 flags it, 41261 makes its own group only for an enemy targeting it). Its
   state names the groups targeting it under a reserved group id (`CopyCombat::PlayerGroup`; combat-targets.md, "A
