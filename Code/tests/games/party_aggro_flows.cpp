@@ -231,6 +231,8 @@ SCENARIO("A guest's fine ends the fight of that hold's NPC with the guest", "[pa
         party.Host().GetRunner().Trigger(AiStateChangeEvent{npc});
     });
     party.Until([&] { return host.PartyThreats.IsPartyFoe(npc, FakeEngine::kPlayer); }, "a party fight");
+    // The guest's own group targets the NPC (41261: its copy there targets the guest), and the guest's copy holds it.
+    party.As(party.Host(), [&] { host.Actors.at(cGuest).GroupTargets = {npc}; });
     CrimeRequest fine;
     fine.Action = CrimeAction::PayFine;
     fine.Target = cHold;

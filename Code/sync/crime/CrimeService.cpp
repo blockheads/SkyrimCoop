@@ -8,6 +8,8 @@
 #include <crime/CrimeService.h>
 #include <crime/FinePaidEvent.h>
 #include <items/ContainerTransfers.h>
+#include <items/PartyItems.h>
+#include <utility>
 #include <ports/IFormBridge.h>
 #include <ports/IPlayerBridge.h>
 #include <core/FormIds.h>
@@ -130,9 +132,16 @@ void CrimeService::GiveBack(const CrimeConfiscation& acDue) noexcept
     // so each is a put the host makes, as a container menu's store (ContainerTransfers; crime.md, The steal warning).
     const uint32_t cTo = acDue.ToActor ? acDue.ToActor : ToGame(acDue.To);
     const uint32_t cPlayer = m_world.ctx().at<IPlayerBridge&>().GetPlayerFormId();
-    for (const auto& cEntry : m_world.ctx().at<IFormBridge&>().GetObjectInventory(cPlayer).Entries)
-        if (cEntry.Count > 0 && cEntry.ExtraOwner == acDue.Owner)
-            ContainerTransfers::Propose(m_world, cPlayer, cTo, cEntry);
+    for (auto entry : m_world.ctx().at<IFormBridge&>().GetObjectInventory(cPlayer).Entries)
+    {
+        // 16120 skips a quest object's list (0x14023B327); a party mirror's put would move the host's real one.
+        if (entry.Count <= 0 || entry.ExtraOwner != acDue.Owner || PartyItems::IsParty(entry))
+            continue;
+        // One at a time: the read merges like lists, and each put's debit takes from one list (inventory-changes.md).
+        const int32_t cCount = std::exchange(entry.Count, 1);
+        for (int32_t i = 0; i < cCount; ++i)
+            ContainerTransfers::Propose(m_world, cPlayer, cTo, entry);
+    }
 }
 
 void CrimeService::OnUpdate(const UpdateEvent& acEvent) noexcept

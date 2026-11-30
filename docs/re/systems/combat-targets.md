@@ -158,12 +158,14 @@ the real fight). A disabled fighter stops counting (measured on the duo 2026-11-
 10 s of the wolf's `disable`, 19801); the fake follows that.
 
 `ShouldAttack` (37534) in mode `0xFF` has one term for a target that is not the player: the target's group targets this
-actor (`IsCombatTarget(target, actor)` 38571, 0x14068C48C) and the target is not fleeing -> attack unless ally or
-friend. The player's own group never counts there. Its copy holds that group, so an NPC whose copy on the guest's game
+actor (`IsCombatTarget(target, actor)` 38571, at 0x14068C480) and the target is not fleeing (37577, 0x14068C48C) ->
+attack unless ally or friend. The player's own group never counts there. Its copy holds that group, so an NPC whose copy on the guest's game
 fought the guest went on attacking the guest's copy after a fine: the NPC's reaction neutral, its group's target
 dropped (41340), yet ShouldAttack true through the copy's group, which targeted it because the guest's copy of that NPC
-still did (measured 2026-11-29, `guest-crime-flags`, readout `reaction`: `combat_target` and `should_attack` true,
-reaction 0). `HookShouldAttack` asks with a player's copy as target in mode 0 (`CopyCombat::ShouldAttackMode`): the same
+still did. Measured 2026-11-29 (`guest-crime-flags`, readout `reaction`, after the paid fighters left the party rule):
+`should_attack` true at reaction 0, not angry, no enemy faction, and `combat_target` (the NPC's own group, the forward
+direction) true. The reverse direction, the copy's group targeting the NPC, is inferred from that and from the scenario
+passing once the term was skipped; the readout's `targets_me` reads it directly. `HookShouldAttack` asks with a player's copy as target in mode 0 (`CopyCombat::ShouldAttackMode`): the same
 aggression and reaction test without that term or the knowledge cache.
 
 Copies of one owner group share one group (the key), so readers counting members see the owner's numbers.

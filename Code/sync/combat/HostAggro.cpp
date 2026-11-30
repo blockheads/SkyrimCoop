@@ -34,7 +34,10 @@ void HostAggro::OnDamage(const ActorDamagedEvent& acEvent) noexcept
 {
     if (m_state.Active && m_state.IsPlayer(acEvent.AttackerId) && !m_state.IsPlayer(acEvent.VictimId) &&
         m_actors.ActorExists(acEvent.VictimId) && !m_actors.IsActorCopy(acEvent.VictimId))
+    {
+        m_fined.erase(acEvent.VictimId); // a new fight with the party, after the fine
         m_state.Hit(acEvent.VictimId, acEvent.AttackerId, acEvent.Damage);
+    }
 }
 void HostAggro::OnFinePaid(const FinePaidEvent& acEvent) noexcept
 {

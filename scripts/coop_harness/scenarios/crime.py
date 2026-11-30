@@ -269,6 +269,8 @@ def guest_crime_flags(ctx):
     """Native bounty/hostility flags include guests; an NPC reacts to the visible guest and a fine ends it."""
     before, hostile = bounty(ctx), enemies(ctx)
     coins = ctx.item_count("client", 0x14, 0xF)
+    if coins is None:
+        raise ctx.failure("the guest's gold could not be read before the fixture")
     invisible = ctx.player_command("", {"cmd": "skill", "actor": 0x14, "index": 54})["level"]
     spawned = []
     copy = ctx.player_copy("")
@@ -341,9 +343,11 @@ def guest_crime_flags(ctx):
             ctx.console_on("", f"{actor:X}.markfordelete")
         restore(ctx, before, hostile)
         ctx.console_on("", f"player.setav invisibility {invisible}")
-        have = ctx.item_count("client", 0x14, 0xF) or 0
-        if have != (coins or 0):
-            ctx.console_on("client", f"player.{'additem' if have < (coins or 0) else 'removeitem'} f {abs(have - (coins or 0))}")
+        have = ctx.item_count("client", 0x14, 0xF)
+        if have is None:
+            log("cleanup: the guest's gold could not be read; left as it is")
+        elif have != coins:
+            ctx.console_on("client", f"player.{'additem' if have < coins else 'removeitem'} f {abs(have - coins)}")
 
 def guard_arrest(ctx, outcome="jail", offender="client"):
     """A witnessed theft opens vanilla arrest dialogue; a player's jail choice brings the party along."""

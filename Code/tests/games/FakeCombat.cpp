@@ -65,8 +65,15 @@ void FakeEngine::RunNativeCombat() noexcept
             {
                 // Its group lost the party's bodies (PayFine, 46875): its next pick takes back one its reaction makes an
                 // enemy, the party rule's included (HookComputeReaction), else it leaves combat (inferred: duo, crime.md).
+                // ShouldAttack (37534) in mode 0xFF also attacks a target whose group targets it; asked of a player's
+                // copy in mode 0, without that term (CopyCombat::ShouldAttackMode, combat-targets.md).
+                const auto cAttacker = [&](uint32_t aTarget) {
+                    const auto cTarget = Actors.find(aTarget);
+                    return cTarget != Actors.end() && std::ranges::contains(cTarget->second.GroupTargets, cActor) &&
+                           CopyCombat::ShouldAttackMode(cTarget->second.Copy && cTarget->second.Player, 0xFF) == 0xFF;
+                };
                 const auto cEnemy = std::ranges::find_if(cCandidates, [&](const PartyThreat::Candidate& acCandidate) {
-                    return PartyThreats.IsPartyFoe(cActor, acCandidate.ActorId);
+                    return PartyThreats.IsPartyFoe(cActor, acCandidate.ActorId) || cAttacker(acCandidate.ActorId);
                 });
                 ai.CombatTargetId = cEnemy != cCandidates.end() ? cEnemy->ActorId : 0;
                 if (!ai.CombatTargetId)

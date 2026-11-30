@@ -54,7 +54,7 @@ every other section needs the duo.
 
 **Crime and aggro**
 
-- [A guest's take leaves the host's item reference enabled](#a-guests-take-leaves-the-hosts-item-reference-enabled): medium
+- [A guest's take leaves the host's item reference enabled](#a-guests-take-leaves-the-hosts-item-reference-enabled) (and the Ivarstead arrests): medium
 
 **Combat**
 
@@ -515,8 +515,17 @@ call the host runs for a guest's pickup of a reference it did not create (`HookP
 and what writes that ownership. Second, `guest-theft-warned`'s warning walk reached the guest's copy in 2 of 3 runs
 (the third: no given-back in 30 s, nothing in the host's log after "Steal warning: to the guest's copy").
 
+Also open from the same entry ("The older crime scenarios"):
+
+- `guest-ivarstead-fine-mouse`, `-fine-mouse-sweep` and `-jail-mouse` (a Rift guard, placed items; not the
+  `guard_arrest` fixture): 2 of 2 each on 2026-11-28, dev `087613325`, "the guard naturally arrests the party" timed out
+  after 20 s. On this entry's branch (2026-11-29, before its last fixes) `-jail-mouse` and `-fine-mouse` passed once each,
+  `-fine-mouse-sweep` once of two (the other the same timeout); not rerun on the final code.
+- A warned guest's give-back is proposed once (`CrimeService::GiveBack`): if the host's copy of the guest does not hold
+  the stolen stack yet (its items part pending), the host moves less or nothing and nothing retries.
+
 Agent task: read the host's path for a guest's take of a placed (non-created) item in IDA, fix the host's reference
-state, and rerun both scenes. Then rerun `guest-lockpick-party-alarm`, `-pickpocket-`, `-murder-`, `-assault-` and
+state, and rerun both scenes, then the three Ivarstead arrests. Then rerun `guest-lockpick-party-alarm`, `-pickpocket-`, `-murder-`, `-assault-` and
 `guest-container-theft-and-fine`, not rerun since the fine and arrest fixes; their theft control's invisible host can
 still be heard (the `sight` readout: sound 177 from the host's noise, sight 0, once in four runs).
 

@@ -218,8 +218,16 @@ SCENARIO("A guest's seen theft is warned: the owner takes it back from the guest
     bottle.BaseId = GameId(0, 0x64B36);
     bottle.Count = 1;
     bottle.ExtraOwner = GameId(0, 0x1347B);
+    bottle.Count = 2;
+    Inventory::Entry note; // a quest object he owns: 16120 skips its list (0x14023B327)
+    note.BaseId = GameId(0, 0x6F27B);
+    note.Count = 1;
+    note.ExtraOwner = bottle.ExtraOwner;
+    note.IsQuestItem = true;
     party.As(party.Guest(), [&] { guestEngine.GetsItem(FakeEngine::kPlayer, bottle); });
-    party.Until([&] { return engine.CountOf(thief, 0x64B36) == 1; }, "the host's copy of the thief carries the bottle");
+    guestEngine.Actors.at(FakeEngine::kPlayer).Items.Entries.push_back(note); // the guest's mirror: the party's are not sent
+    engine.Actors.at(FakeEngine::kPlayer).Items.Entries.push_back(note);      // the real one, the host's player's
+    party.Until([&] { return engine.CountOf(thief, 0x64B36) == 2; }, "the host's copy of the thief carries the bottles");
     CrimeRequest theft;
     theft.Action = CrimeAction::Theft;
     theft.Item = GameId(0, 0x64B36);
@@ -236,8 +244,13 @@ SCENARIO("A guest's seen theft is warned: the owner takes it back from the guest
     party.As(party.Host(), [&] { host.EndWarnings(owner); });
     // guest-theft-warned (2026-11-29): the bottle left the guest and never reached the owner, whose copy's items are
     // the host's (items as their owner's part): the given-back is a put the host makes.
-    party.Until([&] { return engine.CountOf(owner, 0x64B36) == 1 && guestEngine.CountOf(FakeEngine::kPlayer, 0x64B36) == 0; },
-                "the owner holds the bottle on the host and the thief has none");
+    party.Until([&] { return engine.CountOf(owner, 0x64B36) == 2 && guestEngine.CountOf(FakeEngine::kPlayer, 0x64B36) == 0; },
+                "the owner holds the bottles on the host and the thief has none");
+    CHECK(guestEngine.CountOf(FakeEngine::kPlayer, 0x6F27B) == 1);
+    CHECK(engine.CountOf(owner, 0x6F27B) == 0);
+    CHECK(engine.CountOf(FakeEngine::kPlayer, 0x6F27B) == 1);
+    for (auto* pEngine : {&guestEngine, &engine})
+        std::erase_if(pEngine->Actors.at(FakeEngine::kPlayer).Items.Entries, [](const auto& acEntry) { return acEntry.IsQuestItem; });
     party.Agree("the owner's items agree");
     CHECK(guest.Confiscated.empty()); // no engine call: the paid fine's alone
     CHECK(Crime(party.Guest(1)).Confiscated.empty());

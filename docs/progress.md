@@ -218,8 +218,9 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 - **Done 2026-10-22: a host NPC leaving no longer leaves a ghost on the guest.** The removal carries where the host's actor went; the guest's reference follows it (moved, disabled or deleted) and stays a copy until the host spawns it again (`docs/design/copy-contract.md`, "When the owner's actor goes away"; `host-npc-leaves-copy-follows`). Still open: a guest's non-persistent references are made anew when it loads their cell, unflagged, so they run their own AI until the host's spawn arrives (not measured).
 - **Done 2026-10-22: a guest's player is in combat when the host's NPCs fight it** (`guest-player-in-hosts-combat`;
   above, overnight slice 4). Not checked: combat music and the wait/save block on a guest.
-- **Done 2026-11-29: the older crime scenarios reach their point** (`docs/bugs.md`'s entry narrowed to the one item
-  bug left). A paid fine ends an NPC's fight with a guest: the party rule no longer counts the paid hold's fighters
+- **Done 2026-11-29: a guest's fine, warned theft and guard arrest reach their point** (`guest-crime-flags`,
+  `guest-theft-warned`'s give-back, `guest-guard-arrest-fine`; the item bug, the Ivarstead arrests and five alarm
+  controls stay in `docs/bugs.md`). A paid fine ends an NPC's fight with a guest: the party rule no longer counts the paid hold's fighters
   (`FinePaidEvent`, `HostAggro`), and `ShouldAttack` judges a player's copy as a player, its held group no attacker
   (`CopyCombat::ShouldAttackMode`; `combat-targets.md`, "A player's copy"; `guest-crime-flags`). A warned guest's
   give-back is a put the host carries out (`CrimeService::GiveBack`; the bottle was lost since items became the
