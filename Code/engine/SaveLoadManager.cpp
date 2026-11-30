@@ -29,7 +29,6 @@ bool HookLoadImpl(BGSSaveLoadManager* apManager, const char* apName, int32_t aDe
         }
         return false;
     }
-    ReferenceStates::ForgetDeferred();
     return RealLoadImpl(apManager, apName, aDevice, aOutputStats, aCheckForMods);
 }
 
@@ -44,15 +43,26 @@ void HookQueueSaveLoad(BGSSaveLoadManager* apManager, uint32_t aEvent)
         auto* pSaves = entt::locator<World>::has_value() ? World::Get().ctx().find<SaveService>() : nullptr;
         if (pSaves && !pSaves->OnLoadRequested(apManager->QuickSaveName()))
             return;
-        ReferenceStates::ForgetDeferred();
     }
     RealQueueSaveLoad(apManager, aEvent);
+}
+
+// PrepareForLoad (35779), called only by Thread::LoadGame_HookTarget (35600): every load (menu, quickload, Continue,
+// the party's) forgets the states remembered from the save before it.
+using TPrepareForLoad = uint64_t(BGSSaveLoadManager*, uint32_t);
+TPrepareForLoad* RealPrepareForLoad = nullptr;
+
+uint64_t HookPrepareForLoad(BGSSaveLoadManager* apManager, uint32_t aRequest)
+{
+    ReferenceStates::ForgetDeferred();
+    return RealPrepareForLoad(apManager, aRequest);
 }
 
 Hooks::Initializer s_loadHook([]() {
     const HookGate cGate(__FILE__);
     HOOK_ID(35728, &RealLoadImpl, HookLoadImpl);
     HOOK_ID(35769, &RealQueueSaveLoad, HookQueueSaveLoad);
+    HOOK_ID(35779, &RealPrepareForLoad, HookPrepareForLoad);
 });
 } // namespace
 
