@@ -3428,3 +3428,105 @@ class VoiceWatching(unittest.TestCase):
         session.voice_mark("a", wait=0)
         with self.assertRaises(TestFailure):
             session.expect_no_line_layered()
+
+
+class PackDuoTests(unittest.TestCase):
+    """Generic prepared-pack metadata (pack.json), INI merging, DLL overrides, and cgroup caps."""
+
+    def test_load_pack_dir_reads_pack_json_and_resolves_by_name_or_path(self):
+        from coop_harness import common
+        with tempfile.TemporaryDirectory() as temp:
+            packs = Path(temp) / "packs"
+            pack_dir = packs / "sample"
+            pack_dir.mkdir(parents=True)
+            (pack_dir / "pack.json").write_text(json.dumps({
+                "name": "Sample Pack",
+                "managed": True,
+                "source": str(Path(temp) / "steam"),
+                "documents": str(Path(temp) / "docs"),
+                "local": str(Path(temp) / "local"),
+                "plugins_sha256": "deadbeef",
+                "skyrim_ini": {"General": {"uiReferencesArrayDefaultSize": "16"}},
+                "skyrim_custom_ini": {"Archive": {"sResourceArchiveList": "Slim00.bsa"}},
+                "winedlloverrides": ["d3dcompiler_47=n,b"],
+                "memory_high": {"boot": "6G", "world": "2560M"},
+            }))
+            loaded = common._load_pack_dir(pack_dir)
+            self.assertEqual(loaded["name"], "Sample Pack")
+            self.assertEqual(loaded["slug"], "Sample-Pack")
+            self.assertTrue(loaded["managed"])
+            self.assertEqual(loaded["skyrim_custom_ini"], {"Archive": {"sResourceArchiveList": "Slim00.bsa"}})
+            with patch.dict("os.environ", {"COOP_PACK": "1", "COOP_PACK_DIR": str(pack_dir)}):
+                self.assertEqual(common._enabled_pack()["game"], pack_dir)
+            with patch.dict("os.environ", {"COOP_PACK": "sample", "COOP_PACK_DIR": str(packs / "other")}):
+                self.assertEqual(common._enabled_pack()["game"], pack_dir)
+            with patch.dict("os.environ", {"COOP_PACK": str(pack_dir)}):
+                self.assertEqual(common._enabled_pack()["game"], pack_dir)
+
+    @unittest.skipIf(WINDOWS, "Linux pack preparation and cgroup limits")
+    def test_managed_pack_skips_link_tree_and_merges_inis_and_overrides(self):
+        from coop_harness import runtime
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            pack_dir = root / "packs/sample"
+            (pack_dir / "Data/SKSE/Plugins").mkdir(parents=True)
+            (pack_dir / "d3dcompiler_47.dll").write_bytes(b"dll")
+            (pack_dir / "Skyrim_Default.ini").write_text("[General]\n")
+            (pack_dir / "Low.ini").write_text("[Display]\n")
+            docs, local = root / "docs", root / "local"
+            docs.mkdir()
+            local.mkdir()
+            (docs / "Skyrim.ini").write_text("[General]\nsLanguage=ENGLISH\n")
+            (docs / "SkyrimPrefs.ini").write_text("[Display]\n")
+            (local / "Plugins.txt").write_text("*Mod.esp\n")
+            pack_meta = {
+                "name": "sample",
+                "slug": "sample",
+                "game": pack_dir,
+                "source": root / "steam",
+                "documents": docs,
+                "local": local,
+                "managed": True,
+                "plugins_sha256": "0" * 64,
+                "skyrim_ini": {"General": {"uiReferencesArrayDefaultSize": "16"},
+                               "Archive": {"bLoadEsmInMemory": "0"}},
+                "skyrim_custom_ini": {"Archive": {"sResourceArchiveList": "Slim00.bsa"}},
+                "winedlloverrides": ["version=n,b"],
+                "memory_high": {"boot": "6G", "world": "2560M"},
+            }
+            session = Session.__new__(Session)
+            game = Game("", install=pack_dir, prefix=root / "pack-prefix-sample-host")
+            (game.prefix / "pfx/drive_c/users/steamuser").mkdir(parents=True)
+            session.games = (game, Game("client", install=pack_dir, prefix=root / "pack-prefix-sample-client"))
+            session.host, session.guest = session.games
+            with patch.multiple(runtime, PACK=pack_meta, GAME=pack_dir, STEAM_GAME=root / "steam"), \
+                 patch.object(session, "link_pack_tree") as link_mock, \
+                 patch.object(session, "instance_users", return_value=[]), \
+                 patch.object(session, "instance_user", return_value=None), \
+                 patch.object(session, "shown", return_value=True), \
+                 patch.object(session, "own_prefix"), \
+                 patch.object(session, "enable_bundled_start"):
+                session.ensure_duo_game()
+                link_mock.assert_not_called()
+                session.prepare_prefix(_game=game)
+                env = session.game_env(_game=game)
+                with patch.dict("os.environ", {"COOP_PACK_MEMCAP": "0"}):
+                    self.assertFalse(session._pack_memcap_enabled())
+            self.assertIn("uiReferencesArrayDefaultSize=16", (game.my_games / "Skyrim.ini").read_text())
+            self.assertIn("bLoadEsmInMemory=0", (game.my_games / "Skyrim.ini").read_text())
+            self.assertIn("sResourceArchiveList=Slim00.bsa", (game.my_games / "SkyrimCustom.ini").read_text())
+            self.assertTrue((game.my_games.parent / "Skyrim.INI/SKSE").is_dir())
+            overrides = env["WINEDLLOVERRIDES"].split(";")
+            self.assertIn("version=n,b", overrides)
+            self.assertIn("d3dcompiler_47=n,b", overrides)
+
+    def test_parse_cgroup_size(self):
+        from coop_harness.runtime import parse_cgroup_size
+        self.assertEqual(parse_cgroup_size("6G"), 6 * (1 << 30))
+        self.assertEqual(parse_cgroup_size("2560M"), 2560 * (1 << 20))
+        self.assertEqual(parse_cgroup_size("max"), "max")
+
+    def test_compare_field_clamps_opaque_alpha(self):
+        from coop_harness.comparisons import compare_field
+        self.assertIsNone(compare_field("state.alpha", 2.25, 1.0, {}))
+        self.assertEqual(compare_field("state.alpha", -1.0, 1.0, {}), "differs")

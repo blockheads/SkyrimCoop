@@ -184,7 +184,7 @@ class ReproActions:
             from ..duo_lock import DuoLock
             ctx.DUO_LOCK = DuoLock(duo_home(), ROOT, name or os.environ.get("COOP_DUO_NAME") or ROOT.name,
                                    # COOP_PACK as this hold's games run: a waiter's stop must look in our prefixes
-                                   stop_command=["env", f"COOP_PACK={'1' if PACK else '0'}", sys.executable,
+                                   stop_command=["env", f"COOP_PACK={os.environ.get('COOP_PACK', '1') if PACK else '0'}", sys.executable,
                                                  str(ROOT / "scripts/coop_test.py"), "stop"])
         return ctx.DUO_LOCK
 

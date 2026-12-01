@@ -95,7 +95,7 @@ def forget_old_crashes():
 
 @tool
 def duo_start(cell: str = "QASmoke", save: str = "", wait: int = 90, disable_hooks: str = "", heap_history: int = 0,
-              plugins: str = "", pack: bool = False) -> dict:
+              plugins: str = "", pack: bool | str = False) -> dict:
     """Holds the shared duo (coop_harness/duo_lock.py) and boots both games in the background; then call duo_wait.
     Waits up to `wait` seconds in the queue; if still busy, fails keeping this session's place: call again within 5
     minutes or the place lapses (duo_stop gives it up). This server holds the duo until duo_stop or until it exits,
@@ -104,10 +104,9 @@ def duo_start(cell: str = "QASmoke", save: str = "", wait: int = 90, disable_hoo
     SKYRIMCOOP_DISABLE_HOOKS, the hook files left out (HookSwitch.h): what one hook changes in a session. heap_history:
     both games record the engine's last N million allocations and frees and count double frees (HeapHistory.h; the
     verb expect_no_double_free). plugins: bundled mods both games load (common.MOD_PLUGINS, comma separated: USSEP and
-    Alternate Start); without it they load none. pack: both games on the mod pack SkyrimModSync has enabled in the
-    player's game (COOP_PACK, docs/design/testing.md: The pack duo), its runtime and load order; switching needs the
-    duo stopped."""
-    if pack != bool(PACK):
+    Alternate Start); without it they load none. pack: true, a pack name, or a pack directory (COOP_PACK,
+    docs/design/testing.md: The pack duo), its runtime and load order; switching needs the duo stopped."""
+    if not _pack_matches(pack):
         if duo["process"] and duo["process"].poll() is None or any(game.read_status() for game in session.games):
             return {"ok": False, "error": f"the duo runs {'without' if pack else 'on'} the pack: duo_stop first"}
         _switch_pack(pack)
@@ -137,11 +136,19 @@ def duo_start(cell: str = "QASmoke", save: str = "", wait: int = 90, disable_hoo
             "plugins": plugins, "pack": PACK and PACK["name"]}
 
 
-def _switch_pack(on):
+def _pack_matches(want):
+    if not want:
+        return not PACK
+    if want is True:
+        return bool(PACK) and os.environ.get("COOP_PACK", "") == "1"
+    return bool(PACK) and (os.environ.get("COOP_PACK", "") == str(want) or PACK.get("name") == want or str(PACK.get("game")) == str(want))
+
+
+def _switch_pack(pack):
     """The harness reads COOP_PACK (common.PACK) when imported: switching imports it again (the server's reload) with
     a fresh session, whose games are the pack's."""
     server = sys.modules["__main__"]  # scripts/coop_mcp.py
-    os.environ["COOP_PACK"] = "1" if on else ""
+    os.environ["COOP_PACK"] = "1" if pack is True else (str(pack) if pack else "")
     server.reload_harness()
     shared["session"] = sys.modules["coop_harness"].Session()
     for name in list(server.tools):
@@ -157,14 +164,14 @@ def gated_hook_files() -> str:
 
 @tool
 def vanilla_start(cell: str = "QASmoke", wait: int = 90, plugin: bool = False, disable_hooks: str = "", save: str = "",
-                  main_menu: bool = False, pack: bool = False) -> dict:
+                  main_menu: bool = False, pack: bool | str = False) -> dict:
     """Holds the duo (as duo_start) and boots its host game without our plugin (the vanilla stand-in: player_trace, console),
     in the background; then duo_wait. For comparing a repro with vanilla (press_to_motion vanilla=true). plugin=true boots
     one game with our plugin and no session instead: what the plugin costs alone (profile game="host"). disable_hooks (with
     plugin): SKYRIMCOOP_DISABLE_HOOKS, the hook files left out (HookSwitch.h), or "all" for every gated file. save: loaded
     from the main menu instead of the coc (a save this game wrote, by name). main_menu: stop at the main menu, for New
     Game and character creation driven by press and screenshot. pack: on the mod pack, as duo_start's."""
-    if pack != bool(PACK):
+    if not _pack_matches(pack):
         if duo["process"] and duo["process"].poll() is None or any(game.read_status() for game in session.games):
             return {"ok": False, "error": f"the games run {'without' if pack else 'on'} the pack: duo_stop first"}
         _switch_pack(pack)

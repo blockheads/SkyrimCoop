@@ -66,6 +66,17 @@ class LateBaseline(unittest.TestCase):
             self.assertEqual(home['world']['time']['hour'], 12)
             self.assertEqual(home.get('npcs', []), [])
 
+    def test_qasmoke_pack_keeps_resident_plugin_actors_and_drops_spawned(self):
+        functions = self.fixture()
+        functions['owned_npcs'].return_value = [0x1A67F, 0xFF000800]
+        functions['remote_npcs'].return_value = {0x1A67F, 0xFF000801}
+        with patch('coop_harness.fixtures.PACK', {'name': 'sample'}):
+            self.session.save_home()
+        for call in functions['atomic_write'].call_args_list:
+            home = json.loads(call.args[1])
+            self.assertEqual(home.get('npcs'), [0x1A67F])
+            self.assertEqual(home.get('copies'), [0x1A67F])
+
     def test_cleanup_removes_new_test_actors_and_keeps_saved_story_actors(self):
         functions = self.fixture()
         functions['owned_npcs'].side_effect = lambda name: [0x1A67F, 0xFF000800] if not name else []
@@ -133,6 +144,19 @@ class LateBaseline(unittest.TestCase):
         self.session.reset_baseline()
         functions['console_on'].assert_not_called()
         self.assertEqual(self.session.check_baseline(), [])
+
+    def test_dismiss_pack_popups_clicks_when_pack_is_enabled(self):
+        host_menus = iter([['MessageBoxMenu'], []])
+        client_menus = iter([['HUD Menu']])
+        with patch.object(self.session, 'menus', side_effect=lambda name: next(host_menus if name == '' else client_menus, [])), \
+             patch.object(self.session, 'presses_box_button') as click_mock, \
+             patch.object(self.session, 'wait_for', Mock()):
+            with patch('coop_harness.fixtures.PACK', None):
+                self.session.dismiss_pack_popups()
+            click_mock.assert_not_called()
+            with patch('coop_harness.fixtures.PACK', {'name': 'sample'}):
+                self.session.dismiss_pack_popups()
+            click_mock.assert_called_once_with('', 0)
 
 
 if __name__ == '__main__':

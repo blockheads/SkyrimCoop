@@ -9,6 +9,7 @@ from .common import (
     HOME_CELL,
     HOME_FILE,
     HOME_TOLERANCE,
+    PACK,
     PLAYER_VALUES,
     TEST_ITEMS,
 )
@@ -69,8 +70,12 @@ class Fixtures:
                     "equipment": sorted(i for i in me.get("equipment", []) if i not in TEST_ITEMS),
                     "level": ctx.game_state(name).get("level"), "cell": placement.get("cell"), "cell_name": cell_name,
                     "values": {value: me.get("values", {}).get(f"max_{value}") for value in PLAYER_VALUES},
-                    "world": world, "npcs": sorted(ctx.owned_npcs(name)) if populated else [],
-                    "copies": sorted(ctx.remote_npcs(ctx.actors_on(name))) if populated else []}
+                    "world": world,
+                    # Modpacks may place resident plugin NPCs (< CREATED_ID) in QASmoke; keep those while still cleaning spawned FF... actors.
+                    "npcs": (sorted(ctx.owned_npcs(name)) if populated
+                             else sorted(a for a in ctx.owned_npcs(name) if a < CREATED_ID) if PACK else []),
+                    "copies": (sorted(ctx.remote_npcs(ctx.actors_on(name))) if populated
+                               else sorted(a for a in ctx.remote_npcs(ctx.actors_on(name)) if a < CREATED_ID) if PACK else [])}
             atomic_write(ctx.game(name).control / HOME_FILE, json.dumps(home) + "\n")
         log("Recorded both players' baseline (home.json)")
 
@@ -151,6 +156,21 @@ class Fixtures:
         ctx.run_console(f"player.setangle z {math.degrees(home['heading']) % 360:.0f}", _game=_game)
         ctx.run_console("player.setangle x 0", _game=_game)
 
+    def dismiss_pack_popups(ctx, limit=8):
+        """Modpacks often open startup MessageBoxMenu notices after QASmoke loads; clear them before checking baseline."""
+        if not PACK:
+            return
+        for name in ("", "client"):
+            for _ in range(limit):
+                if "MessageBoxMenu" not in (ctx.menus(name) or ()):
+                    break
+                try:
+                    ctx.presses_box_button(name, 0)
+                    ctx.wait_for(f"[{name or 'host'}] startup MessageBoxMenu closes",
+                                 lambda name=name: "MessageBoxMenu" not in (ctx.menus(name) or ()), 2.0)
+                except Exception:
+                    break
+
     def reset_baseline(ctx):
         if ctx.game_state("client").get("online") is False:
             ctx.rejoin_client()
@@ -159,6 +179,7 @@ class Fixtures:
         # 2026-10-29): the play path for that is dialogue-npc-removed-mid-conversation, not the baseline.
         if any(ctx.dialogue(name).get("speaker") for name in ("", "client")):
             ctx.close_dialogues()
+        ctx.dismiss_pack_popups()
         # Home first: the NPCs around wherever a scenario left the party are the world's, not the scenario's.
         for name in ("", "client"):
             place = ctx.load_home(name)

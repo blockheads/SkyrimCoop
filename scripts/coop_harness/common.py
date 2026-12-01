@@ -18,23 +18,75 @@ See docs/design/testing.md for fixtures, ownership, selection and reporting.
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def _enabled_pack():
-    """COOP_PACK=1: the duo on the mod pack SkyrimModSync has enabled in the player's game (`sms status --json`:
-    its game, Documents and AppData folders), read-only and linked into the duo's own folder. None otherwise."""
-    if os.environ.get("COOP_PACK", "") in ("", "0"):
-        return None
+def _pack_slug(name):
+    return re.sub(r"[^A-Za-z0-9._-]+", "-", name).strip("-") or "pack"
+
+
+def _load_pack_dir(pack_dir, *, name=None, documents=None, local=None):
+    """Loads optional pack.json metadata from a prepared pack directory."""
     import json
-    import subprocess
-    try:
-        status = json.loads(subprocess.run(["sms", "status", "--json"], capture_output=True, text=True, timeout=60,
-                                           check=True).stdout)
-    except (OSError, subprocess.SubprocessError, ValueError) as error:
-        raise SystemExit(f"COOP_PACK: `sms status --json` failed ({error})")
-    if not status.get("enabled"):
-        raise SystemExit("COOP_PACK: no pack is enabled in the game (sms enable, or playtest --modded)")
-    settings = status["settings"]
-    return {"name": status["enabled"], "game": Path(settings["game"]), "documents": Path(settings["documents"]),
-            "local": Path(settings["local"])}
+    pack_dir = Path(pack_dir)
+    meta_file = pack_dir / "pack.json"
+    meta = {}
+    if meta_file.is_file():
+        try:
+            meta = json.loads(meta_file.read_text())
+        except (OSError, ValueError) as error:
+            raise SystemExit(f"COOP_PACK: failed to read {meta_file} ({error})")
+    pack_name = meta.get("name") or name or pack_dir.name
+    docs = Path(meta["documents"]) if meta.get("documents") else documents
+    loc = Path(meta["local"]) if meta.get("local") else local
+    source = Path(meta["source"]) if meta.get("source") else pack_dir
+    return {
+        "name": pack_name,
+        "slug": _pack_slug(pack_name),
+        "game": pack_dir,
+        "source": source,
+        "documents": docs,
+        "local": loc,
+        "managed": bool(meta.get("managed", False)),
+        "plugins_sha256": meta.get("plugins_sha256"),
+        "skyrim_ini": meta.get("skyrim_ini") or {},
+        "skyrim_custom_ini": meta.get("skyrim_custom_ini") or {},
+        "winedlloverrides": list(meta.get("winedlloverrides") or []),
+        "memory_high": meta.get("memory_high") or {},
+    }
+
+
+def _enabled_pack():
+    """COOP_PACK=1|<name>|<path>: the duo on a prepared pack directory (pack.json) or the pack enabled in
+    SkyrimModSync (`sms status --json`). None when unset or '0'."""
+    raw = os.environ.get("COOP_PACK", "").strip()
+    if raw in ("", "0"):
+        return None
+    if raw == "1":
+        configured = setting("COOP_PACK_DIR", "")
+        if configured and Path(configured).is_dir():
+            return _load_pack_dir(Path(configured))
+        import json
+        import subprocess
+        try:
+            status = json.loads(subprocess.run(["sms", "status", "--json"], capture_output=True, text=True, timeout=60,
+                                               check=True).stdout)
+        except (OSError, subprocess.SubprocessError, ValueError) as error:
+            raise SystemExit(f"COOP_PACK: `sms status --json` failed ({error})")
+        if not status.get("enabled"):
+            raise SystemExit("COOP_PACK: no pack is enabled in the game (sms enable, or set COOP_PACK_DIR)")
+        settings = status["settings"]
+        return _load_pack_dir(Path(settings["game"]), name=status["enabled"],
+                              documents=Path(settings["documents"]), local=Path(settings["local"]))
+    candidate = Path(raw)
+    if candidate.is_dir():
+        return _load_pack_dir(candidate)
+    if base := setting("COOP_PACK_DIR", ""):
+        sibling = Path(base).parent / raw
+        if sibling.is_dir():
+            return _load_pack_dir(sibling)
+    if packs_root := setting("COOP_PACKS_DIR", ""):
+        named = Path(packs_root) / raw
+        if named.is_dir():
+            return _load_pack_dir(named)
+    raise SystemExit(f"COOP_PACK: pack {raw!r} not found (pass a directory or set COOP_PACK_DIR)")
 
 
 PACK = _enabled_pack()
@@ -45,11 +97,13 @@ SKSE_DLL_NAME = skse_dll(SKYRIM_VERSION)
 # Windows runs the games natively (windows.py): no Proton, display, second OS user or network namespace.
 WINDOWS = sys.platform == "win32"
 # This machine's Steam paths: environment, ~/.config/skyrimcoop/paths.env, else Steam's default (local_paths.py).
-STEAM_LIBRARY, STEAM_GAME = local_paths.STEAM_LIBRARY, (PACK["game"] if PACK else local_paths.STEAM_GAME)
+STEAM_LIBRARY = local_paths.STEAM_LIBRARY
+STEAM_GAME = PACK["source"] if PACK else local_paths.STEAM_GAME
 # SKSE's loader and DLL, and the Address Library, when the game folder has neither.
 RUNTIME_VENDOR = ROOT / "build/runtime-vendor" / SKYRIM_VERSION.removesuffix(".0")
 # A pack brings its own SKSE (its plugins may need a newer one than ours).
-SKSE_DIR = Path(setting("SKYRIM_SKSE_DIR", RUNTIME_VENDOR if not PACK and (RUNTIME_VENDOR / SKSE_DLL_NAME).exists() else STEAM_GAME))
+SKSE_DIR = Path(setting("SKYRIM_SKSE_DIR", RUNTIME_VENDOR if not PACK and (RUNTIME_VENDOR / SKSE_DLL_NAME).exists()
+                        else (PACK["game"] if PACK and PACK.get("managed") else STEAM_GAME)))
 ADDRESS_LIBRARY = Path(setting("SKYRIM_ADDRESS_LIBRARY_DIR", SKSE_DIR / "Data/SKSE/Plugins"))
 PROTON = Path(setting("SKYRIM_PROTON_DIR", STEAM_LIBRARY / "Proton 10.0"))
 RUNTIME = Path(setting("SKYRIM_RUNTIME_DIR", STEAM_LIBRARY / "SteamLinuxRuntime_sniper"))
@@ -60,10 +114,12 @@ CLIENT_USER = setting("COOP_CLIENT_USER", "")
 DUO_USER = setting("COOP_DUO_USER", "")
 TEST_HOME = (ROOT / "build/coop-test").resolve()
 # The duo's game folder: STEAM_GAME's files linked, its own SKSE plugins (runtime.ensure_duo_game).
-# A pack duo's: hardlinks on the pack's filesystem, shared by every checkout (runtime.link_pack_tree).
-GAME = Path(os.environ.get("SKYRIM_GAME_DIR", PACK["game"].parents[3] / "skyrim-coop-duo/game-pack" if PACK else TEST_HOME / "game"))
-# Each game's Proton prefix: TEST_HOME/<PREFIX_STEM>-<name>; a pack duo's are its own (its load order and INIs).
-PREFIX_STEM = "pack-prefix" if PACK else "prefix"
+# A managed pack dir (pack.json) is used directly; otherwise hardlinked on the pack's filesystem.
+GAME = Path(os.environ.get("SKYRIM_GAME_DIR",
+                           PACK["game"] if (PACK and PACK.get("managed"))
+                           else (PACK["game"].parents[3] / "skyrim-coop-duo/game-pack" if PACK else TEST_HOME / "game")))
+# Each game's Proton prefix: TEST_HOME/<PREFIX_STEM>-<name>; prepared packs get their own prefix per pack slug.
+PREFIX_STEM = f"pack-prefix-{PACK['slug']}" if (PACK and PACK.get("managed")) else ("pack-prefix" if PACK else "prefix")
 # How long a game may take to load our plugin, then to reach the world: a pack loads ~200 SKSE plugins.
 BOOT_TIMEOUT, WORLD_TIMEOUT = (900, 600) if PACK else (240, 180)
 BUILD_HOME = ROOT / ("build/skyrim-1.6.1170" if SKYRIM_VERSION == "1.6.1170.0" else "build")
@@ -111,7 +167,7 @@ def duo_plugins(args):
     return [name for name in MOD_PLUGINS if name in wanted]
 CONSOLE_ERRORS = re.compile(r"not found|Syntax error|Missing parameter|Compiled script not saved|not run|cannot be moved", re.IGNORECASE)
 CONSOLE_ON_REFERENCE = re.compile(r"^([0-9A-Fa-f]{1,8})\.(\S.*)$")
-GAME_MEMORY_LIMIT_MB = 6000
+GAME_MEMORY_LIMIT_MB = 10000 if PACK else 6000
 IRON_SWORD = 0x00012EB7
 FIRE_DAMAGE_ENCHANTMENT = 0x49BB7
 FLAMES = 0x00012FCD

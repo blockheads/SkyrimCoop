@@ -244,22 +244,31 @@ named or when a second-account configuration is present; they are not part of an
 
 ### The pack duo
 
-`COOP_PACK=1` (the MCP: `duo_start(pack=true)`) runs the duo on the mod pack SkyrimModSync has enabled in the player's
-game (`sms status --json`), at the pack's runtime (its `SkyrimSE.exe`) and with its own SKSE, load order and INIs.
+`COOP_PACK=1` (or a pack name/directory, and MCP `duo_start(pack=true)` or `pack="<name>"`) runs the duo on any mod
+pack, at the pack's runtime (its `SkyrimSE.exe`) and with its own SKSE, load order and INIs. SkyrimCoop itself stays
+modpack-agnostic: pack preparation and per-pack optimizations live outside SkyrimCoop (for example `SSESlopTweaks`
+`scripts/prepare-pack.sh`).
 
-- The game folder is `<pack drive>/skyrim-coop-duo/game-pack`, shared by every checkout: hardlinks to the pack's
-  files, which coop2 can only read (a read ACL on the player's install). Plugins that walk `Data` (CRDW) fastfail on
-  symlinks. `Data/SKSE` and `Data/ShaderCache` are copies, because the games write there. Prefixes are `pack-prefix-*`.
-- Don't swap the pack (`playtest --modded`, `sms disable`) while it runs. The next boot relinks what changed.
+- **Prepared pack directories (`pack.json`)**: when `COOP_PACK_DIR` (in `~/.config/skyrimcoop/paths.env` or the
+  environment) points to a directory holding `pack.json` (or `COOP_PACK=<name|path>` names one), the harness uses that
+  directory directly (`managed: true`, skipping `link_pack_tree()`), reads its generic `skyrim_ini` / `skyrim_custom_ini`
+  overrides into the prefix (`pack-prefix-<slug>-*`), adds its `winedlloverrides` (plus `d3dcompiler_47=n,b` when
+  `d3dcompiler_47.dll` sits beside `SkyrimSE.exe`), and checks `Plugins.txt` against `plugins_sha256`.
+- **Fallback (`sms status --json`)**: without `COOP_PACK_DIR` / `pack.json`, `COOP_PACK=1` links the pack enabled by
+  SkyrimModSync into `<pack drive>/skyrim-coop-duo/game-pack` (hardlinks to the pack's files, `coop2` read-only,
+  `Data/SKSE` and `Data/ShaderCache` copied), and applies the three generic memory-saving `Skyrim.ini` lines
+  (`uiReferencesArrayDefaultSize=16`, `bLoadEsmInMemory=0`, `bLoadArchiveInMemory=0`).
+- **Cgroup v2 memory caps (Linux)**: pack launches run in `/sys/fs/cgroup/skyrimcoop-pack/<slug>-{host,client}` with
+  `memory.high` set to `6G` during boot and lowered to `2560M` once in the world (configurable per pack in `pack.json`;
+  `COOP_PACK_MEMCAP=0` disables it). Cold pages spill to zram instead of starving the machine.
+- Don't swap the pack (`playtest --modded`, `sms disable`) while it runs.
 - A real New Game: `vanilla_start(plugin=true, main_menu=true, pack=true)` boots one game to the main menu (no `coc`);
-  `press` and `screenshot` then drive New Game and the race menu (Enter, Enter, R, Enter, Enter on Gate to Sovngarde).
+  `press` and `screenshot` then drive New Game and the race menu.
 - Pack mode switches off the lock-order checker and the heap quarantine (set `SKYRIMCOOP_LOCKORDER=1` or
-  `SKYRIMCOOP_HEAP_QUARANTINE=256` to turn them on). Measured 2026-11-29 on Gate to Sovngarde (2,551 plugins), one game,
-  launch to in the world:
+  `SKYRIMCOOP_HEAP_QUARANTINE=256` to turn them on). Measured 2026-11-29 on a 2,551-plugin pack (Gate to Sovngarde):
   - vanilla: 2:42 (1:58 to the menu, then 0:35 for `coc`)
-  - ours as the vanilla duo runs it: 4:30 (the `coc` alone took 2:20 under the checker)
-  - ours as pack mode runs it: 2:27
-  - Each game holds about 7.3 GB of RAM and 3.2 GB of VRAM.
+  - ours as the vanilla duo runs it: 4:30 (`coc` took 2:20 under the checker)
+  - ours as pack mode runs it: 2:27 (further reduced to ~0:30–0:45 with `SSESlopTweaks` + `pack-slim` + warm cache)
 
 ### On Windows
 

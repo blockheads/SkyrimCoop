@@ -63,6 +63,18 @@ def late_save_sources():
 
 # The plugin's file name before the rename: left in Plugins it would load beside ours.
 OLD_DLL_NAME = "SkyrimTogetherClient.dll"
+CGROUP_ROOT = Path("/sys/fs/cgroup/skyrimcoop-pack")
+
+
+def parse_cgroup_size(value):
+    """Parses 'max' or a K/M/G-suffixed size string into bytes (or 'max') for cgroup memory.high."""
+    text = str(value).strip()
+    if text.lower() == "max":
+        return "max"
+    upper = text.upper()
+    mult = {"K": 1 << 10, "M": 1 << 20, "G": 1 << 30}.get(upper[-1:], 1)
+    number = upper[:-1] if upper[-1:] in "KMG" else upper
+    return int(float(number) * mult)
 
 from .utilities import (
     atomic_write,
@@ -196,15 +208,24 @@ class Runtime:
         if _game.name:
             env["SKYRIMCOOP_INSTANCE"] = _game.name
         env["TRACY_PORT"] = str(_game.tracy_port)
+        overrides = [o for o in env.get("WINEDLLOVERRIDES", "").split(";") if o]
+        if PACK:
+            for entry in PACK.get("winedlloverrides", []):
+                if entry and entry not in overrides:
+                    overrides.append(entry)
+            if (GAME / "d3dcompiler_47.dll").exists() and not any(o.split("=", 1)[0] == "d3dcompiler_47" for o in overrides):
+                overrides.append("d3dcompiler_47=n,b")
         if ctx.instance_user(_game=_game):  # in its namespace: reachable on its link
             env["SKYRIMCOOP_COMMAND_ADDRESS"] = CLIENT_ADDRESS
             # No sound server as that user: Wine's ALSA driver plays to ALSA's null device (never this user's
             # sound card). A device is needed: without one no voice line starts (dive-*, copy-ends-voice-line).
-            overrides = [o for o in env.get("WINEDLLOVERRIDES", "").split(";") if o]
-            env["WINEDLLOVERRIDES"] = ";".join(overrides + ["winepulse.drv=d"])
+            if "winepulse.drv=d" not in overrides:
+                overrides.append("winepulse.drv=d")
             env["ALSA_CONFIG_PATH"] = str(ctx.null_alsa_config())
             if _game.name and not ctx.instance_user(_game=ctx.host):  # the host across the link, else loopback
                 env["SKYRIMCOOP_JOIN_HOST"] = HOST_SIDE_ADDRESS
+        if overrides:
+            env["WINEDLLOVERRIDES"] = ";".join(overrides)
         if not ctx.shown(_game=_game):
             env["DISPLAY"] = _game.display
         return env
@@ -291,6 +312,55 @@ class Runtime:
             ctx.signal_process(pid, signal.SIGCONT)
             log(f"[{instance or 'host'}] game runs again")
 
+    def _pack_memcap_enabled(ctx):
+        return bool(not WINDOWS and PACK and os.environ.get("COOP_PACK_MEMCAP", "1") not in ("", "0"))
+
+    def _pack_mem_limit(ctx, phase, default):
+        value = (PACK.get("memory_high") or {}).get(phase) if PACK else None
+        return str(value or default)
+
+    def _pack_cgroup_path(ctx, *, _game=None):
+        _game = ctx.game(_game)
+        return CGROUP_ROOT / f"{PACK['slug']}-{_game.name or 'host'}"
+
+    def _sudo_write(ctx, path, text):
+        return subprocess.run(["sudo", "-n", "tee", str(path)], input=text, text=True, capture_output=True)
+
+    def _ensure_pack_cgroup(ctx, limit, *, _game=None):
+        if not Path("/sys/fs/cgroup/cgroup.controllers").exists():
+            return None
+        cg_path = ctx._pack_cgroup_path(_game=_game)
+        if ctx.sudo("mkdir", "-p", str(CGROUP_ROOT)).returncode != 0:
+            log(f"warning: could not create cgroup {CGROUP_ROOT}; running pack without memory.high cap")
+            return None
+        subtree = CGROUP_ROOT / "cgroup.subtree_control"
+        try:
+            if "memory" not in subtree.read_text():
+                if ctx._sudo_write(subtree, "+memory\n").returncode != 0:
+                    log(f"warning: could not enable +memory on {subtree}; running pack without memory.high cap")
+                    return None
+        except OSError:
+            return None
+        if ctx.sudo("mkdir", "-p", str(cg_path)).returncode != 0:
+            return None
+        ctx._set_pack_cgroup_high(limit, _game=_game)
+        return cg_path
+
+    def _set_pack_cgroup_high(ctx, limit, *, _game=None):
+        cg_path = ctx._pack_cgroup_path(_game=_game)
+        if not cg_path.exists():
+            return False
+        res = ctx._sudo_write(cg_path / "memory.high", f"{parse_cgroup_size(limit)}\n")
+        if res.returncode != 0:
+            log(f"warning: could not set memory.high={limit} on {cg_path}: {res.stderr.strip()}")
+            return False
+        return True
+
+    def _remove_pack_cgroup(ctx, *, _game=None):
+        cg_path = ctx._pack_cgroup_path(_game=_game)
+        if cg_path.exists():
+            ctx.sudo("rmdir", str(cg_path))
+
     def stop_game(ctx, *, _game=None):
         _game = ctx.game(_game)
         pids = ctx.prefix_processes(_game=_game)
@@ -304,15 +374,23 @@ class Runtime:
             while time.monotonic() < deadline and (pids := ctx.prefix_processes(_game=_game)):
                 time.sleep(0.2)
             if not pids:
+                if ctx._pack_memcap_enabled():
+                    ctx._remove_pack_cgroup(_game=_game)
                 return True
-        return not ctx.prefix_processes(_game=_game)
+        stopped = not ctx.prefix_processes(_game=_game)
+        if stopped and ctx._pack_memcap_enabled():
+            ctx._remove_pack_cgroup(_game=_game)
+        return stopped
 
     def check_prerequisites(ctx):
         ctx.ensure_duo_game()
         required = [GAME / "SkyrimSE.exe", GAME / "skse64_loader.exe", PROTON / "proton", RUNTIME / "run", DLL]
         missing = [str(path) for path in required if not path.exists()]
         if missing:
-            hint = ("\nBuild the DLL: scripts/xmake-msvc.sh f -m dev && scripts/xmake-msvc.sh build -j16 SkyrimCoopPlugin && scripts/xmake-msvc.sh build SkyrimCoopLoader")
+            ver_prefix = f"COOP_SKYRIM_VERSION={SKYRIM_VERSION.removesuffix('.0')} " if SKYRIM_VERSION != "1.7.104.0" else ""
+            hint = (f"\nBuild the DLL: {ver_prefix}scripts/xmake-msvc.sh f -m dev && "
+                    f"{ver_prefix}scripts/xmake-msvc.sh build -j8 SkyrimCoopPlugin && "
+                    f"{ver_prefix}scripts/xmake-msvc.sh build -j8 SkyrimCoopLoader")
             raise ctx.failure("Missing:\n  " + "\n  ".join(missing) + hint)
         # Skyrim's DRM needs the Steam of each game's user: this user's must be running; DUO_USER's starts on launch.
         if any(not ctx.instance_user(_game=game) for game in ctx.games) and \
@@ -323,7 +401,24 @@ class Runtime:
 
     def ensure_duo_game(ctx):
         """The duo's own game folder (GAME): the Steam install's files linked, real Data/SKSE/Plugins for our deploys,
-        so the player's Skyrim is never changed. Both this user and DUO_USER write in it (ACLs)."""
+        so the player's Skyrim is never changed. Both this user and DUO_USER write in it (ACLs). When PACK is managed
+        (pack.json), the prepared pack directory is kept intact instead of relinking from source."""
+        if PACK and PACK.get("managed"):
+            plugins = GAME / "Data/SKSE/Plugins"
+            plugins.mkdir(parents=True, exist_ok=True)
+            for name in ("Debug.log", "Logs"):
+                log_path = GAME / name
+                if log_path.is_symlink():
+                    log_path.unlink()
+            expected_sha = PACK.get("plugins_sha256")
+            if expected_sha and PACK.get("local") and (PACK["local"] / "Plugins.txt").is_file():
+                current_sha = hashlib.sha256((PACK["local"] / "Plugins.txt").read_bytes()).hexdigest()
+                if current_sha != expected_sha:
+                    log(f"warning: {PACK['local'] / 'Plugins.txt'} changed since {GAME} was prepared; rerun prepare-pack.sh if mods changed")
+            me = pwd.getpwuid(os.getuid()).pw_name
+            for user in ctx.instance_users():
+                ctx.sudo("setfacl", "-R", "-m", f"u:{user}:rwX,d:u:{user}:rwX,u:{me}:rwX,d:u:{me}:rwX", str(GAME / "Data/SKSE"))
+            return
         if GAME == STEAM_GAME:
             return
         plugins = GAME / "Data/SKSE/Plugins"
@@ -332,9 +427,9 @@ class Runtime:
         own = {"Data", "SkyrimSELauncher.exe", "SkyrimSE.exe", "Debug.log", "Logs"}
         # Mutable logs must never point into the player's Steam install (Bethesda opens Debug.log on startup).
         for name in ("Debug.log", "Logs"):
-            log = GAME / name
-            if log.is_symlink():
-                log.unlink()
+            log_path = GAME / name
+            if log_path.is_symlink():
+                log_path.unlink()
         own.update(source.name for source in STEAM_GAME.glob("skse64_*") if source.suffix in (".exe", ".dll"))
         own_data = {"SKSE", "Scripts", BUNDLED_START} | ({"ShaderCache"} if PACK else set())
         if PACK:
@@ -665,22 +760,36 @@ class Runtime:
                                             ctx.game_env(_game=_game), _game=_game), env=ctx.game_env(_game=_game), cwd=_game.install, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                            timeout=300)
         _game.my_games.mkdir(parents=True, exist_ok=True)
+        # Older CommonLibSSE-NG plugins resolve log_directory() to Skyrim.INI/SKSE and throw if absent.
+        legacy_skse_logs = _game.my_games.parent / "Skyrim.INI/SKSE"
+        legacy_skse_logs.mkdir(parents=True, exist_ok=True)
         if user := ctx.instance_user(_game=_game):  # made by this user: the game's user writes its SKSE logs and saves here
             ctx.sudo("setfacl", "-R", "-m", f"u:{user}:rwX,d:u:{user}:rwX", str(_game.my_games))
+            ctx.sudo("setfacl", "-R", "-m", f"u:{user}:rwX,d:u:{user}:rwX", str(legacy_skse_logs.parent))
         skyrim_ini, prefs_ini = _game.my_games / "Skyrim.ini", _game.my_games / "SkyrimPrefs.ini"
-        if PACK:  # the pack's INI settings and load order, as SkyrimModSync wrote them in the player's prefix
-            for name in ("Skyrim.ini", "SkyrimPrefs.ini"):
-                if not (_game.my_games / name).exists():
-                    shutil.copyfile(PACK["documents"] / name, _game.my_games / name)  # copy() keeps mode 600: unreadable to coop2
-            order = ctx.load_order_file(_game=_game)
-            order.parent.mkdir(parents=True, exist_ok=True)
-            for name in ("Plugins.txt", "loadorder.txt"):
-                if (PACK["local"] / name).exists():
-                    shutil.copyfile(PACK["local"] / name, order.parent / name)
+        if PACK:  # the pack's INI settings and load order, as SkyrimModSync or pack.json specifies them
+            if PACK.get("documents"):
+                for name in ("Skyrim.ini", "SkyrimPrefs.ini"):
+                    if not (_game.my_games / name).exists() and (PACK["documents"] / name).exists():
+                        shutil.copyfile(PACK["documents"] / name, _game.my_games / name)  # copy() keeps mode 600: unreadable to coop2
+            if PACK.get("local"):
+                order = ctx.load_order_file(_game=_game)
+                order.parent.mkdir(parents=True, exist_ok=True)
+                for name in ("Plugins.txt", "loadorder.txt"):
+                    if (PACK["local"] / name).exists():
+                        shutil.copyfile(PACK["local"] / name, order.parent / name)
         if not skyrim_ini.exists():
             shutil.copy(_game.install / "Skyrim_Default.ini", skyrim_ini)
         if not prefs_ini.exists():
             shutil.copy(_game.install / "Low.ini", prefs_ini)
+        if PACK:
+            pack_ini = PACK.get("skyrim_ini") or {
+                "General": {"uiReferencesArrayDefaultSize": "16"},
+                "Archive": {"bLoadEsmInMemory": "0", "bLoadArchiveInMemory": "0"},
+            }
+            set_ini(skyrim_ini, pack_ini)
+            if custom_ini := PACK.get("skyrim_custom_ini"):
+                set_ini(_game.my_games / "SkyrimCustom.ini", custom_ini)
         set_ini(skyrim_ini, {"General": {
             "sIntroSequence": "",                     # no Bethesda logo videos
             "sStartingConsoleCommand": "",  # 1.6.1170 only runs this at shutdown; the plugin runs boot.txt instead
@@ -788,6 +897,8 @@ class Runtime:
         log("Player is in the world")
         # The Survival Mode prompt opens on the first exterior and pauses the game until answered.
         ctx.run_console("set Survival_PlayerHasBeenPrompted to 1", _game=_game)
+        if ctx._pack_memcap_enabled():
+            ctx._set_pack_cgroup_high(ctx._pack_mem_limit("world", "2560M"), _game=_game)
         return launcher
 
     def start_game(ctx, run_dir, *, _game=None):
@@ -795,9 +906,12 @@ class Runtime:
         _game = ctx.game(_game)
         output = open(run_dir / f"proton{'-' + _game.name if _game.name else ''}.log", "w")
         ctx.ensure_user_steam(_game=_game)
+        command = ctx.as_instance_user([str(ctx.instance_runtime(_game=_game) / "run"), "--", str(PROTON / "proton"), "waitforexitandrun",
+                                        str(_game.install / "skse64_loader.exe")], ctx.game_env(_game=_game), _game=_game)
+        if ctx._pack_memcap_enabled() and (cg_path := ctx._ensure_pack_cgroup(ctx._pack_mem_limit("boot", "6G"), _game=_game)):
+            command = ["bash", "-c", 'echo $$ | sudo -n tee "$1/cgroup.procs" >/dev/null && exec "${@:2}"', "_", str(cg_path), *command]
         return subprocess.Popen(
-            ctx.as_instance_user([str(ctx.instance_runtime(_game=_game) / "run"), "--", str(PROTON / "proton"), "waitforexitandrun",
-                              str(_game.install / "skse64_loader.exe")], ctx.game_env(_game=_game), _game=_game),
+            command,
             env=ctx.game_env(_game=_game), cwd=_game.install, stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
 
     def process_memory(ctx, pid):
