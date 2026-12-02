@@ -84,3 +84,23 @@ session id and is left out. Effects are recast by the player on itself, so their
 Before the fix, after a party reload the guest had the host's spell favorite (Healing on key 2) instead of its own,
 no item favorites, no damage, no timed effects, and the host's first-person view. The host's own favorites stayed. Always Run
 was unchanged by the reload.
+
+## `CastSpellImmediate` skips `FinishCast` on missed target-location effects (2026-12-02)
+
+Verified in both 1.7.104 and 1.6.1170 unpacked binaries (flows `host-loads-party`, `host-menu-loads-party` after
+`guest-summons-familiar`, `Conjure Familiar` `0x640B6` = `409782`):
+
+- `MagicCaster::CastSpellImmediate` (34404; 1.7.104 `0x1405ca500`) sets `pCurrentSpell` (`+0x28`) and calls
+  `MagicCaster::FindTargets` (34410; `0x1405caca0`), which sets `eState = kCasting` (6).
+- For `TARGET_LOCATION` (`4`, `0x1405caf28`), `FindTargets` ignores `apDesiredTarget` and raycasts from the camera
+  (`FindPickTarget`, `0x1405cafb9`). Aimed horizontally (looking at the host), `FindPickTarget` misses and branches
+  (`0x1405cb029` / `0x1405cb32f`) to the early exit, skipping `MagicCaster::FinishCast` (34435) — unlike
+  `DirectlyApplySpell` (34409), which calls `InterruptCast(false)` on failure.
+- `MagicCaster::UpdateImpl` (34400, `0x1405ca151`) leaves `eState == kCasting` alone for non-concentration spells, so
+  `casters[3]` (`MagicSystem::INSTANT`) stays stuck at `pCurrentSpell = 0x640B6` (`409782`).
+- `MagicCaster::FinishCast` (Address Library ID `34435`; 1.7.104 `0x1405cd6b0` / rva `0x5cd6b0`, 1.6.1170
+  `0x1405beb60` / rva `0x5beb60`; single `MagicCaster*` argument) calls `FinishCastImpl` (`vtable +0x38`), clears
+  `pCurrentSpell`, `eState`, and desired target, and calls `SetCurrentSpellImpl(nullptr)`.
+- `PlayerEffectRules::ShouldCarryTimedEffect` excludes `kSummonCreature` (`18`), `CONCENTRATION` (`2`), `AIMED` (`2`),
+  and `TARGET_LOCATION` (`4`) in both `PlayerSaveState::Read` and `ApplyEffects`, and `ApplyEffects` calls
+  `pCaster->FinishCast()` if `pCurrentSpell` remains non-null after `CastSpellImmediate`.

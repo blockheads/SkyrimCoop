@@ -63,6 +63,12 @@ GATE_FLOWS = frozenset({
     "shared-wait-guest",
     "guest-guard-arrest-fine",
     "spec:cutscene-controls-reach-party",
+    "world-changes-reach-guest",
+    "host-cannot-loot-guest",
+    "host-loads-party",
+    "host-menu-loads-party",
+    "copy-jumps-smoothly-guest",
+    "fus-ro-dah-host-hits-guest",
 })
 
 

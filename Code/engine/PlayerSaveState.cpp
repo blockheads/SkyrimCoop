@@ -15,16 +15,32 @@
 #include <Magic/MagicCaster.h>
 #include <PlayerCharacter.h>
 #include <Utils.h>
+#include <join/PlayerEffectRules.h>
 
 namespace
 {
 constexpr uint32_t kDamaged[] = {ActorValueInfo::kHealth, ActorValueInfo::kMagicka, ActorValueInfo::kStamina};
 constexpr uint32_t kDispelled = 0x40000; // ActiveEffect flags, set by Dispel (34061)
 
-// A timed effect still running: the ones a save's player carries beyond its abilities and worn enchantments.
+// A timed effect still running: the ones a save's player carries beyond its abilities, worn enchantments,
+// summons, concentration or non-self casts (re/systems/player-save-state.md).
+bool Carryable(const MagicItem& acSpell) noexcept
+{
+    for (uint32_t i = 0; i < acSpell.listOfEffects.length; ++i)
+    {
+        const EffectItem* cpItem = acSpell.listOfEffects[i];
+        const EffectSetting* cpSetting = cpItem ? cpItem->pEffectSetting : nullptr;
+        if (!cpSetting ||
+            !PlayerEffectRules::ShouldCarryTimedEffect(static_cast<uint32_t>(cpSetting->eArchetype), cpSetting->castType, cpSetting->deliveryType))
+            return false;
+    }
+    return acSpell.listOfEffects.length > 0;
+}
+
 bool Timed(const ActiveEffect& acEffect) noexcept
 {
-    return acEffect.pSpell && acEffect.fDuration > 0.f && acEffect.fElapsedSeconds < acEffect.fDuration && !(acEffect.uiFlags & kDispelled);
+    return acEffect.pSpell && acEffect.fDuration > 0.f && acEffect.fElapsedSeconds < acEffect.fDuration &&
+           !(acEffect.uiFlags & kDispelled) && Carryable(*acEffect.pSpell);
 }
 
 std::optional<uint8_t> EffectIndex(const ActiveEffect& acEffect) noexcept
@@ -116,10 +132,13 @@ void ApplyEffects(PlayerCharacter& aPlayer, const PlayerOwnState& acState) noexc
     for (const PlayerOwnState::Effect& cEffect : acState.Effects)
     {
         auto* pSpell = Cast<MagicItem>(TESForm::GetById(ToGame(cEffect.Spell)));
-        if (!pSpell || !pCaster || std::ranges::find(cast, pSpell) != cast.end())
+        if (!pSpell || !pCaster || !Carryable(*pSpell) || std::ranges::find(cast, pSpell) != cast.end())
             continue;
         cast.push_back(pSpell);
         pCaster->CastSpellImmediate(pSpell, false, &aPlayer, 1.0f, false, 0.0f);
+        // CastSpellImmediate (34404) skips FinishCast (34435) on FindTargets (34410) miss, leaving pCurrentSpell set.
+        if (pCaster->pCurrentSpell)
+            pCaster->FinishCast();
     }
     // Each recast effect the record has runs on from its time; one the record lacks had ended (a spell's shorter one).
     if (GameList<ActiveEffect>* pEffects = aPlayer.GetActiveEffects())

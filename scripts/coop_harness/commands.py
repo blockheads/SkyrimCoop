@@ -39,6 +39,7 @@ from . import game as game_module
 from .errors import TestFailure
 from .follow import Follower
 from .comparisons import (
+    active_states,
     describe_world_differences,
     world_differences,
 )
@@ -140,6 +141,24 @@ class Commands:
               f"({time.monotonic() - started:.1f}s)")
         ctx.report_game_memory()
 
+    def wait_cell_startup_animations(ctx):
+        """QASmoke's OnCellLoad scripts open the button cover plates (DweButton01 1BA5A) right after load."""
+        for name in ("", "client"):
+            buttons = sorted(i for i, r in ctx.world_state(name).items() if r.get("base") == 0x1BA5A and r.get("has_3d"))
+            if not buttons:
+                continue
+            last = {}
+            def ready(game=name, refs=buttons, seen=last):
+                seen.clear()
+                for ref in refs:
+                    states = active_states((ctx.game(game).rpc({"cmd": "graph_state", "actor": ref}) or {}).get("state", ""), header=0)
+                    seen[f"{ref:X}"] = sorted(states) if states is not None else None
+                    if not states or not any(s.lower().endswith("=ready") for s in states):
+                        return False
+                return True
+            ctx.wait_for(f"[{name or 'host'}] QASmoke's startup cover plates reach Ready", ready, 15,
+                         explain=lambda seen=last: f"states={seen}")
+
     def command_duo(ctx, args):
         """Two real Skyrim instances: host + client on one machine, each must show the other."""
         _game = ctx.game()
@@ -160,6 +179,8 @@ class Commands:
                     ctx.await_launch(launch_args, started.pop(name)[1], _game=_game)
             for name, (launch_args, launcher) in started.items():
                 ctx.await_launch(launch_args, launcher, _game=ctx.game(name))
+            if not args.save and args.cell == HOME_CELL:
+                ctx.wait_cell_startup_animations()
             _game = ctx.game('')
             port = ctx.start_session("", _game=_game)["port"]
             log(f"Host is hosting on port {port}")

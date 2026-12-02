@@ -1,5 +1,6 @@
 // HostBodies: the host arbitrates who simulates each body, after Fiedler (docs/design/physics-authority-plan.md).
 #include "session.h"
+#include <Structs/RagdollPart.h>
 
 namespace
 {
@@ -454,5 +455,43 @@ TEST_CASE("Physics: the host's player touching a guest's body takes it: its game
             session.Frame(1600);
             CHECK(LastTo(session, kPeer, kBucket)->Author == BodyAuthor::kOther);
         }
+    }
+}
+
+TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks are not refreshed", "[HostAuthority][Physics]")
+{
+    Session session;
+    const uint32_t cGuest = session.Character(kPeer);
+    const BodyKey cBone{.Actor = cGuest, .Index = 0};
+    session.Receive(kPeer, StateOf(1000, 10.f, 1, 0, false, false, cBone));
+    session.Frame(1016);
+    REQUIRE(LastTo(session, kHost, cBone));
+
+    RecordRequest rested;
+    rested.Id = cGuest;
+    rested.Part = {RecordKind::kRagdoll, 1, ToPartBytes(RagdollPart{.Tick = 1050, .Rests = {{.Key = cBone, .Position = {10.f, 0.f, 100.f}}}})};
+    session.Receive(kPeer, rested);
+
+    session.Outbox.clear();
+    session.Frame(1016 + BodyTolerances::kRefreshMs + 50);
+    CHECK_FALSE(LastTo(session, kHost, cBone));
+    CHECK_FALSE(LastTo(session, kOtherPeer, cBone));
+
+    THEN("another guest dragging the dead guest's corpse keeps its row")
+    {
+        session.Dead.insert(cGuest);
+        session.Receive(kOtherPeer, StateOf(1650, 20.f, 1, 1, true, false, cBone));
+        session.Frame(1666);
+        REQUIRE(LastTo(session, kHost, cBone));
+
+        RecordRequest lateRest;
+        lateRest.Id = cGuest;
+        lateRest.Part = {RecordKind::kRagdoll, 2, ToPartBytes(RagdollPart{.Tick = 1670, .Rests = {{.Key = cBone, .Position = {10.f, 0.f, 100.f}}}})};
+        session.Receive(kPeer, lateRest);
+
+        session.Outbox.clear();
+        session.Frame(1666 + BodyTolerances::kRefreshMs + 50);
+        REQUIRE(LastTo(session, kHost, cBone));
+        CHECK(LastTo(session, kHost, cBone)->Author == BodyAuthor::kOther);
     }
 }

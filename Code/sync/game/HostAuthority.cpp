@@ -4,6 +4,7 @@
 #include <core/HostNetwork.h>
 
 #include <core/Profile.h>
+#include <Structs/RagdollPart.h>
 
 HostAuthority::HostAuthority(HostNetwork& aNetwork, HostGame aGame) noexcept
     : m_network(aNetwork)
@@ -56,6 +57,9 @@ HostAuthority::HostAuthority(HostNetwork& aNetwork, HostGame aGame) noexcept
         // A player's character's name is that player's in the party's lists.
         if (acPart.Kind == RecordKind::kName && m_characters.IsPlayerCharacter(aId))
             m_players.Rename(m_characters.OwnerOf(aId), acPart.Bytes);
+        RagdollPart ragdoll;
+        if (acPart.Kind == RecordKind::kRagdoll && FromPartBytes(acPart.Bytes, ragdoll) && !ragdoll.Rests.empty())
+            m_bodies.OnRagdollRested(aId);
     };
 
     // Rules of parts built before the router could take them.

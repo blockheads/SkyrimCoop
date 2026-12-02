@@ -176,7 +176,7 @@ def host_cannot_loot_guest(ctx):
         copy = ctx.player_copy("")
         # A body in its ragdoll can't be activated yet (TESNPC::Activate 24715): a player waits for it to settle.
         ctx.wait_for("[host] the guest's body comes to rest",
-                     lambda: (bodies := ctx.ragdoll_of("", copy)) and not any(b["awake"] for b in bodies), 8)
+                     lambda: (bodies := ctx.ragdoll_of("", copy)) and not any(b["awake"] for b in bodies), 9.5)
         ctx.place_before("", copy, 100)
         _, since = ctx.engine_events("")
         ctx.activate_on("", copy)

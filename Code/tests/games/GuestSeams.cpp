@@ -489,6 +489,14 @@ void FakeGuestEngine::FollowOwn(const BodyKey& acKey) noexcept
         engine.Wake(acKey, 32);
 }
 
+void FakeGuestEngine::FollowOwnRagdoll() noexcept
+{
+    FakeEngine& engine = FakeEngine::Current();
+    for (const auto& [cKey, cBody] : engine.Bodies)
+        if (cKey.Actor == FakeEngine::kPlayer && !cBody.Awake)
+            engine.Wake(cKey, 32);
+}
+
 std::vector<BodyFrame> FakeGuestEngine::ReadHeld(const SessionOf_t&) noexcept
 {
     FakeEngine& engine = FakeEngine::Current();

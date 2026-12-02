@@ -104,6 +104,15 @@ What the change funnel (`AddChangeFlags`) does and does not see of a reference, 
 - **`BGSOpenCloseForm::SetOpenState` (14287)** `(ref, open, snap)`: plays `Open`/`Close` (a `NiControllerManager`
   sequence, else the graph event), the open state's flags, and with snap the navmesh obstacle. Closing a door
   mid-swing (0.1 s after opening) left the host's own record open: its cell reloaded with the door open.
+  In `PlayAnimation_Impl` (14297, `0x1401da760`), calling `SetOpenState(true, true)` activates `Close` at `t=0.0`
+  (on `RuinsWoodDoor01.nif` / `200CAAC`, `Object07` / `Ruins_WoodenDoor02` `Z = ±1.5594 rad`) rather than playing
+  `Open` to `t=0.6667` (`±1.5708 rad`), leaving a `0.0114 rad` leaf-pose mismatch against a live open. Cell loads
+  (`ReferenceStates::ApplyOpen`) therefore keep `snap=false` (verified 1.7.104 `0x1401d9eb0` / `0x1401da760`).
+- **Unlocked references with a lock level (`SetLockState`, 2026-12-02).** `Cmd_Unlock` (`0x140358e15`) and
+  `LockpickingMenu::Unlock` (51968) call `Lock::SetLock(false)` and `AddLockChange` (19512), keeping `ExtraLock`
+  with its lock level (e.g. `{locked: false, level: 25}`). A joining or restarting guest starts with no `ExtraLock`
+  (`GetLock() == nullptr`) and previously skipped `CreateLock()` whenever `aLocked == false`. `LockRow::NeedsExtraLock`
+  (`aLocked || aLevel != 0`) ensures `SetLockState` creates `ExtraLock` and marks `CHANGE_OBJECT_EXTRA_LOCK`.
 - **`TESCellFullyLoadedEvent` {cell}** (`ScriptEventSourceHolder+0x210`) is sent once per cell load, interior or
   exterior, by `sub_1402C3830` (19146, `SendFullyLoadedEvent`): when the cell's loaded data (+0x130) counts no
   references still loading (+0x16C, +0x170), it sends the event unless +0x17C says it was sent. The VM's sink

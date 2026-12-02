@@ -1,6 +1,7 @@
 #include <ScriptMotion.h>
 #include <ContainerCount.h>
 #include <world/LidUnposedEvent.h>
+#include <world/LockRow.h>
 #include <core/MenuEvent.h>
 #include <CheckedPlacement.h>
 #include <FormChangeRows.h>
@@ -110,7 +111,7 @@ std::vector<Inventory::Entry> StacksOf(const FakeEngine::Reference& acReference,
 constexpr uint32_t kLocked = 0x100;
 
 // acHolder: the reference holding its lock (FakeEngine::LockHolderOf).
-ObjectChange LockRow(uint32_t aReference, const FakeEngine::Reference& acHolder)
+ObjectChange ReadLockRow(uint32_t aReference, const FakeEngine::Reference& acHolder)
 {
     ObjectChange row{.Type = ObjectChange::Kind::kLock, .Object = SessionIdOf(aReference)};
     row.Value = (acHolder.Locked ? kLocked : 0) | acHolder.LockLevel;
@@ -231,7 +232,7 @@ void FakeEngine::SetLock(uint32_t aReference, bool aLocked, uint8_t aLevel)
     holder.Locked = aLocked;
     holder.LockLevel = aLevel;
     Changed.insert(cHolder);
-    Recorded.push_back(LockRow(cHolder, holder));
+    Recorded.push_back(ReadLockRow(cHolder, holder));
 }
 
 void FakeEngine::ScriptSetsCellOwner(uint32_t aCell, uint32_t aOwner)
@@ -537,7 +538,7 @@ void FakeEngine::ApplyContents(Reference& aContainer, const ObjectChange& acCont
 std::vector<ObjectChange> FakeEngine::RowsOf(uint32_t aReference) const
 {
     const auto& cReference = References.at(aReference);
-    std::vector<ObjectChange> rows{LockRow(aReference, References.at(LockHolderOf(aReference)))};
+    std::vector<ObjectChange> rows{ReadLockRow(aReference, References.at(LockHolderOf(aReference)))};
     if (cReference.Door)
         rows.push_back(OpenRow(aReference, cReference));
     if (cReference.Plant)
@@ -601,8 +602,12 @@ bool FakeEngine::Apply(const ObjectChange& acChange, bool aLoad)
     case ObjectChange::Kind::kLock:
     {
         auto& holder = References.at(LockHolderOf(it->first)); // SetLockState through GetLock (20223)
-        holder.Locked = (acChange.Value & kLocked) != 0;
-        holder.LockLevel = static_cast<uint8_t>(acChange.Value & 0xFF);
+        const bool cLocked = (acChange.Value & kLocked) != 0;
+        const uint8_t cLevel = static_cast<uint8_t>(acChange.Value & 0xFF);
+        if (!(holder.Locked || holder.LockLevel) && !LockRow::NeedsExtraLock(cLocked, cLevel))
+            break;
+        holder.Locked = cLocked;
+        holder.LockLevel = cLevel;
         break;
     }
     case ObjectChange::Kind::kItems:

@@ -247,6 +247,8 @@ bool GuestBodies::Hears(const BodyState& acState) noexcept
             {
                 m_authority.Forget(cKey);
                 m_world.ctx().at<BodyService>().Forget(cKey);
+                if (m_playedOwn.empty())
+                    m_engine.FollowOwnRagdoll();
             }
             return false;
         }

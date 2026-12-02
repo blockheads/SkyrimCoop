@@ -110,6 +110,8 @@ public:
     [[nodiscard]] virtual OwnBodies TakeOwnBodies(uint64_t aTick, const SessionOf_t& acSessionOf) noexcept = 0;
     // A reference's body this game took as its own: read as moved from now, however little it has left where it woke.
     virtual void FollowOwn(const BodyKey& acKey) noexcept = 0;
+    // Another mover left: re-watch this game's own player's ragdoll so its rest re-publishes.
+    virtual void FollowOwnRagdoll() noexcept {}
 
     // Dropped items (docs/design/dropped-items.md). This game's player's drop: the item (count, extra data) and where,
     // tagged with its reference here, now a drop of its own until the host's answer; none for no loose item.

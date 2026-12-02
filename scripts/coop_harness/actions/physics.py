@@ -156,6 +156,14 @@ class PhysicsActions:
         for line in stage:
             for game in ("", "client"):
                 ctx.console_on(game, line.format(**values))
+        if name in ("lock", "open") and (ctx.world_state("", [ref]).get(ref) or {}).get("open_state") != 3:
+            # Cmd_Lock (0x140358cd2) snaps an open door shut silently; snap both games closed at rest first.
+            for game in ("", "client"):
+                ctx.object_command(game, {"cmd": "door_open", "object": ref, "open": False})
+            ctx.wait_for(f"[host] {ref:X} closed before {name}",
+                         lambda: (ctx.world_state("", [ref]).get(ref) or {}).get("open_state") == 3, 3)
+            if left := ctx.guest_matches(ref):
+                raise ctx.failure(f"[client] {ref:X} did not close before {name}: {left}")
         before = ctx.world_state("", [ref])[ref]
         since = {game: ctx.engine_events(game)[1] for game in ("", "client")}
         differences = {}
@@ -168,6 +176,9 @@ class PhysicsActions:
             except TestFailure:
                 return {"test": f"the host's `{'; '.join(changes).format(**values)}` changed nothing it reads"}
             differences = ctx.guest_matches(ref)
+            with contextlib.suppress(TestFailure):
+                ctx.wait_for(f"[both] {ref:X}'s {name} events match",
+                             lambda: ctx.object_events("", since[""], ref) == ctx.object_events("client", since["client"], ref), 3)
             host_events, guest_events = (ctx.object_events(game, since[game], ref) for game in ("", "client"))
             if host_events != guest_events:
                 differences["events"] = f"{host_events} vs {guest_events}"

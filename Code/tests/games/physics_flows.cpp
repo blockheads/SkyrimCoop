@@ -2461,3 +2461,52 @@ SCENARIO("A guest leaves holding another dead guest's body: its own game's physi
     Party party(2, Plugins);
     DragsDeadPlayer(party, party.Guest(0), party.Guest(1), true);
 }
+
+SCENARIO("A guest's resting ragdoll does not spike the host's copy clock", "[physics][ragdoll][clock]")
+{
+    Party party(1, Plugins);
+    FakeEngine& guest = Party::Engine(party.Guest());
+    FakeEngine& host = Party::Engine(party.Host());
+    party.Agree("all players are present");
+    const uint32_t cSession = SessionOf(party.Guest(), FakeEngine::kPlayer);
+    REQUIRE(cSession != 0);
+    const auto cCopies = host.CopiesOf();
+    const auto cCopyIt = std::ranges::find_if(cCopies, [&](uint32_t aId) { return SessionOf(party.Host(), aId) == cSession; });
+    REQUIRE(cCopyIt != cCopies.end());
+    const uint32_t cCopy = *cCopyIt;
+
+    for (uint8_t i = 0; i < kRagdollBodies; ++i)
+    {
+        FakeEngine::Body bone;
+        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * i};
+        bone.RagdollOf = FakeEngine::kPlayer;
+        guest.Bodies[{.Actor = FakeEngine::kPlayer, .Index = i}] = bone;
+        bone.RagdollOf = cCopy;
+        host.Bodies[{.Actor = cSession, .Index = i}] = bone;
+    }
+
+    party.As(party.Guest(), [&] {
+        for (uint8_t i = 0; i < kRagdollBodies; ++i)
+            guest.Knock({.Actor = FakeEngine::kPlayer, .Index = i}, {40.f * i, 30.f, 50.f}, {0.f, 2.f, 1.f});
+    });
+    const BodyKey cHead{.Actor = cSession, .Index = kRagdollBodies - 1};
+    party.Until([&] { return host.Bodies.at(cHead).Drives > 0; }, "the host's copy follows the guest's knocked-down ragdoll");
+    party.Until([&] {
+        for (uint8_t i = 0; i < kRagdollBodies; ++i)
+            if (guest.Bodies.at({.Actor = FakeEngine::kPlayer, .Index = i}).Awake)
+                return false;
+        return host.Bodies.at(cHead).Rests > 0;
+    }, "the guest's ragdoll rests and its rest reaches the host");
+
+    // Step real frames past BodyTolerances::kRefreshMs (500 ms) so BodyStream would refresh stale rows if kept.
+    constexpr double cFrameMs = 1000.0 / 60.0;
+    uint64_t maxNetwork = 0;
+    const auto cStart = std::chrono::steady_clock::now();
+    for (int frame = 1; frame <= 60; ++frame)
+    {
+        std::this_thread::sleep_until(cStart + std::chrono::duration<double, std::milli>(frame * cFrameMs));
+        party.Frame();
+        maxNetwork = std::max(maxNetwork, party.Host().GetCopyClock().Network());
+    }
+    CHECK(maxNetwork < 100);
+}

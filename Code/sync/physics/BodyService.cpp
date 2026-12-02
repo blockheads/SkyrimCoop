@@ -98,6 +98,8 @@ void BodyService::Hold(const BodyKey& acKey, bool aHeld) noexcept
 
 void BodyService::EndRagdoll(uint32_t aSessionId, uint64_t aTick) noexcept
 {
+    if (aTick == UINT64_MAX)
+        m_ragdollTicks.erase(aSessionId);
     std::erase_if(m_ragdollRests, [aSessionId, aTick](const auto& acRest) {
         return acRest.first.Actor == aSessionId && acRest.second.first <= aTick;
     });
@@ -141,7 +143,17 @@ void BodyService::OnStates(const NotifyBodyStates& acMessage) noexcept
     m_ragdolls.Add(acMessage.Tick, ragdolls);
     m_playback.Rest(acMessage.Tick, rests);
     m_ragdolls.Rest(acMessage.Tick, ragdollRests);
-    if (!ragdolls.empty())
+    bool freshRagdoll = false;
+    for (const BodyFrame& cFrame : ragdolls)
+    {
+        auto& newest = m_ragdollTicks[cFrame.Key.Actor];
+        if (acMessage.Tick > newest)
+        {
+            newest = acMessage.Tick;
+            freshRagdoll = true;
+        }
+    }
+    if (freshRagdoll)
         m_world.GetCopyClock().OnSnapshot(acMessage.Tick, m_world.GetTransport().GetTick());
 }
 
@@ -150,6 +162,7 @@ void BodyService::OnDisconnected(const DisconnectedEvent&) noexcept
     m_playback = {};
     m_ragdolls = {};
     m_declaredRests.clear();
+    m_ragdollTicks.clear();
     m_following.clear();
     m_held.clear();
     m_heldElsewhere.clear();

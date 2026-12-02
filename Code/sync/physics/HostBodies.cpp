@@ -345,6 +345,24 @@ void HostBodies::OnPlayerLeft(ConnectionId_t aPlayer) noexcept
     m_numbers.erase(aPlayer);
 }
 
+void HostBodies::OnRagdollRested(uint32_t aActorId) noexcept
+{
+    const ConnectionId_t cOwner = m_characters.OwnerOf(aActorId);
+    if (!cOwner || cOwner == m_players.Host())
+        return;
+    const uint32_t cOwnerNumber = NumberOf(cOwner);
+    std::erase_if(m_rows, [&](const auto& acRow) {
+        const BodyKey& cKey = acRow.first;
+        if (cKey.Actor != aActorId || m_authority.Of(cKey).Player != cOwnerNumber)
+            return false;
+        m_authority.Forget(cKey);
+        m_motions.Forget(cKey);
+        for (auto& [cPlayer, stream] : m_streams)
+            stream.Forget(cKey);
+        return true;
+    });
+}
+
 void HostBodies::OnHostPlaced(const GameId& acObject, const glm::vec3& acWhere) noexcept
 {
     // A body never seen moving gets its row now: a guest shows it from the stream, not the move row.

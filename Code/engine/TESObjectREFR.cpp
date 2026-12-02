@@ -28,6 +28,7 @@
 #include <items/InventoryChangeEvent.h>
 #include <animation/ScriptAnimationEvent.h>
 #include <world/LockChangeEvent.h>
+#include <world/LockRow.h>
 #include <ContainerCount.h>
 #include <characters/ReferenceJumpEvent.h>
 
@@ -1030,7 +1031,8 @@ BGSEncounterZone* TESObjectREFR::GetLocationEncounterZone() const noexcept
 bool TESObjectREFR::SetLockState(bool aLocked, uint8_t aLockLevel) noexcept
 {
     Lock* pLock = GetLock();
-    if (!pLock && aLocked)
+    // Keep ExtraLock when carrying a nonzero lock level unlocked (Cmd_Unlock / LockpickingMenu 51968).
+    if (!pLock && LockRow::NeedsExtraLock(aLocked, aLockLevel))
         pLock = CreateLock();
     if (!pLock)
         return !aLocked;

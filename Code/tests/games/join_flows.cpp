@@ -1175,3 +1175,35 @@ SCENARIO("A friend with no character in the host's loaded save creates one; a sa
     CHECK(engine.Player.Name == "Lydia");
     CHECK(engine.CreationRequests == 1);
 }
+
+SCENARIO("A guest's active summon spell does not stick the instant caster on a host party load", "[records][load][join][magic]")
+{
+    Party party(1, SmokeWorld, false);
+    World& host = party.Host();
+    World& guest = party.Guest();
+    Plays(host, HostsCharacter());
+    Plays(guest, LydiasCharacter());
+    auto& hostEngine = Party::Engine(host);
+    auto& guestEngine = Party::Engine(guest);
+    guestEngine.Own = OwnState(0x12FCD, 2, -40.f, false);
+    guestEngine.Own.Effects.clear();
+    guestEngine.TimedEffects.clear();
+
+    JoinsWithWorld(party, host, guest, "the guest joins the party");
+    const auto cKey = KeyOf(guest);
+    guestEngine.TimedEffects = {{0x000FB99A, 0, 30.f, 1440.f}, {FakeEngine::kConjureFamiliar, 0, 5.f, 60.f}};
+    party.As(guest, [&] { guest.GetDispatcher().trigger(MenuEvent{"FavoritesMenu", false}); });
+    party.Until([&] { const auto* p = Records(host).Find(cKey); return p && !p->Own.Effects.empty(); },
+                "the host receives the guest's record with its active self buff");
+
+    HostSaves(party, "Chosen");
+    guestEngine.Casts.clear();
+    party.As(host, [&] { CHECK_FALSE(hostEngine.PlayerLoads("Chosen")); });
+    party.Until([&] { return guestEngine.Loaded.size() == 2 && guest.GetTransport().IsOnline() && !Join(guest).IsJoining(); },
+                "the party loads the chosen save and the guest rejoins", {}, nullptr,
+                std::chrono::seconds{static_cast<int64_t>(JoinService::kLoadSeconds)});
+    CHECK(guestEngine.GetCastingSpellFormId(FakeEngine::kPlayer, 3) == 0);
+    CHECK(guestEngine.Casts.empty());
+    REQUIRE(guestEngine.TimedEffects.size() == 1);
+    CHECK(guestEngine.TimedEffects[0].Spell == 0x000FB99A);
+}

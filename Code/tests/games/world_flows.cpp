@@ -318,3 +318,22 @@ SCENARIO("Quest writes reach guests whole and coalesced on the next frame", "[wo
     host.QuestChanged(kQuest);
     party.Until([&] { return guest.Quests.at(kQuest) == quest; }, "completion, failure and cleared aliases reach the guest");
 }
+
+SCENARIO("A door unlocked at a level on the host carries its lock level to a joining guest", "[world]")
+{
+    Party party(1, Plugins, false);
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& guest = Party::Engine(party.Guest());
+    // Host locks an unlocked door (200CAAC) at level 25, unlocks it, and opens it while the guest is away.
+    party.As(party.Host(), [&] {
+        host.SetLock(kInnDoor, true, 25);
+        host.SetLock(kInnDoor, false, 25);
+        host.SetOpen(kInnDoor, true);
+    });
+
+    party.Join(party.Guest());
+    party.Until([&] { return guest.References.at(kInnDoor).Open; }, "the door's open state reaches the guest");
+    CHECK_FALSE(guest.References.at(kInnDoor).Locked);
+    CHECK(guest.References.at(kInnDoor).LockLevel == 25);
+    CheckInSync(party);
+}

@@ -9,3 +9,12 @@ void MagicCaster::InterruptCast() noexcept
 
     s_interruptCast(this);
 }
+
+void MagicCaster::FinishCast() noexcept
+{
+    using TFinishCast = void(MagicCaster*);
+
+    POINTER_SKYRIMSE(TFinishCast, s_finishCast, 34435);
+
+    s_finishCast(this);
+}
