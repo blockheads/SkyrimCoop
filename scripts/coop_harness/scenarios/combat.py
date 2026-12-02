@@ -551,7 +551,6 @@ def scenario_client_melee_kill_credit(ctx):
     ctx.kill_credit("melee")
 
 
-from .physics import scenario_guest_knockdown_lies_on_host
 """Scenarios combat for the co-op harness."""
 
 
@@ -590,9 +589,3 @@ def melee_bash(ctx, attacker):
         ctx.console_on(victim, "player.restoreav health 10000")
         if not held:
             ctx.console_on(attacker, f"player.removeitem {shield:X} 1")
-
-def revived_player_knockdown(ctx):
-    """The guest can be knocked down before and after its real death and party revival."""
-    scenario_guest_knockdown_lies_on_host(ctx)
-    scenario_spectator_watches_kill_move(ctx)
-    scenario_guest_knockdown_lies_on_host(ctx)

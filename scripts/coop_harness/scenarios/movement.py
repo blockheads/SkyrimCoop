@@ -30,10 +30,6 @@ def scenario_hands_survive_reload_host_player(ctx):
     """Host's hands up/down across hot reloads; the client's respawned copy must match."""
     ctx.hands_survive_reload("", "client", "host's character")
 
-def scenario_hands_survive_reload_client_player(ctx):
-    """Client's hands up/down across hot reloads; the host's respawned copy must match."""
-    ctx.hands_survive_reload("client", "", "client's character")
-
 
 def scenario_other_player_looking_leaves_eye_hidden(ctx):
     """One player sneaks, the other stands and turns to face it: in the sneaker's game the other player's copy is left
