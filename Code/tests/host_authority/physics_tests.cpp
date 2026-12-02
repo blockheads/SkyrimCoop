@@ -477,6 +477,32 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
     CHECK_FALSE(LastTo(session, kHost, cBone));
     CHECK_FALSE(LastTo(session, kOtherPeer, cBone));
 
+    THEN("a late owner frame at or before the rest tick is ignored")
+    {
+        session.Outbox.clear();
+        session.Receive(kPeer, StateOf(1050, 11.f, 2, 0, false, false, cBone));
+        session.Frame(1066);
+        CHECK_FALSE(LastTo(session, kHost, cBone));
+    }
+
+    THEN("a newer owner frame arriving before an earlier rest is kept")
+    {
+        session.Outbox.clear();
+        session.Receive(kPeer, StateOf(1100, 12.f, 2, 0, false, false, cBone));
+        session.Frame(1116);
+        REQUIRE(LastTo(session, kHost, cBone));
+
+        RecordRequest olderRest;
+        olderRest.Id = cGuest;
+        olderRest.Part = {RecordKind::kRagdoll, 2, ToPartBytes(RagdollPart{.Tick = 1090, .Rests = {{.Key = cBone, .Position = {10.f, 0.f, 100.f}}}})};
+        session.Receive(kPeer, olderRest);
+
+        session.Outbox.clear();
+        session.Frame(1116 + BodyTolerances::kRefreshMs + 50);
+        REQUIRE(LastTo(session, kHost, cBone));
+        CHECK(LastTo(session, kHost, cBone)->Frame.Position.x == Approx(12.f));
+    }
+
     THEN("another guest dragging the dead guest's corpse keeps its row")
     {
         session.Dead.insert(cGuest);

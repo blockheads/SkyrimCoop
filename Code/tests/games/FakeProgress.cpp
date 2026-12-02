@@ -248,6 +248,23 @@ PlayerRecord FakeEngine::ReadPlayer() const noexcept
     return record;
 }
 
+void FakeEngine::CastSpellImmediate(uint32_t aSpell) noexcept
+{
+    const auto& cForm = Spell(aSpell);
+    PlayerCasters[3] = aSpell;
+    if (cForm.DeliveryType == 4 && !AimingFloor)
+        return;
+    PlayerCasters[3] = 0;
+    TimedEffects.push_back({aSpell, 0, 0.f, 60.f});
+    if (cForm.Summons)
+        Casts.push_back({kPlayer, aSpell, 3, kPlayer});
+}
+
+void FakeEngine::FinishCast() noexcept
+{
+    PlayerCasters[3] = 0;
+}
+
 void FakeEngine::ApplyPlayer(const PlayerRecord& acRecord) noexcept
 {
     Actor& cPlayer = Actors.at(kPlayer);
@@ -261,25 +278,22 @@ void FakeEngine::ApplyPlayer(const PlayerRecord& acRecord) noexcept
     if (acRecord.Own.Present)
     {
         Own = acRecord.Own;
-        if (!acRecord.Own.Effects.empty())
+        TimedEffects.clear();
+        for (const PlayerOwnState::Effect& cEffect : acRecord.Own.Effects)
         {
-            TimedEffects.clear();
-            for (const PlayerOwnState::Effect& cEffect : acRecord.Own.Effects)
+            const uint32_t cSpell = ToGame(cEffect.Spell);
+            const auto& cForm = Spell(cSpell);
+            if (!PlayerEffectRules::ShouldCarryTimedEffect(cForm.Archetype, cForm.CastType, cForm.DeliveryType))
+                continue;
+            CastSpellImmediate(cSpell);
+            // CastSpellImmediate (34404) skips FinishCast (34435) on FindTargets (34410) miss, leaving pCurrentSpell set.
+            if (PlayerCasters[3])
+                FinishCast();
+            if (!TimedEffects.empty() && TimedEffects.back().Spell == cSpell)
             {
-                const uint32_t cSpell = ToGame(cEffect.Spell);
-                const auto& cForm = Spell(cSpell);
-                if (!PlayerEffectRules::ShouldCarryTimedEffect(cForm.Archetype, cForm.CastType, cForm.DeliveryType))
-                    continue;
-                PlayerCasters[3] = cSpell;
-                if (cForm.DeliveryType == 4 && !AimingFloor)
-                    PlayerCasters[3] = 0; // FinishCast (34435) clears pCurrentSpell after CastSpellImmediate (34404)
-                else
-                {
-                    PlayerCasters[3] = 0;
-                    TimedEffects.push_back({cSpell, cEffect.Index, cEffect.Elapsed, cEffect.Duration});
-                    if (cForm.Summons)
-                        Casts.push_back({kPlayer, cSpell, 3, kPlayer});
-                }
+                TimedEffects.back().Index = cEffect.Index;
+                TimedEffects.back().Elapsed = cEffect.Elapsed;
+                TimedEffects.back().Duration = cEffect.Duration;
             }
         }
     }

@@ -40,7 +40,7 @@ bool Carryable(const MagicItem& acSpell) noexcept
 bool Timed(const ActiveEffect& acEffect) noexcept
 {
     return acEffect.pSpell && acEffect.fDuration > 0.f && acEffect.fElapsedSeconds < acEffect.fDuration &&
-           !(acEffect.uiFlags & kDispelled) && Carryable(*acEffect.pSpell);
+           !(acEffect.uiFlags & kDispelled);
 }
 
 std::optional<uint8_t> EffectIndex(const ActiveEffect& acEffect) noexcept
@@ -172,7 +172,7 @@ PlayerOwnState Read(PlayerCharacter& aPlayer) noexcept
         state.Damage[i] = aPlayer.GetActorValueModifier(ActorValueOwner::ForceMode::DAMAGE, kDamaged[i]);
     if (GameList<ActiveEffect>* pEffects = aPlayer.GetActiveEffects())
         for (const ActiveEffect* cpEffect : *pEffects)
-            if (cpEffect && Timed(*cpEffect))
+            if (cpEffect && Timed(*cpEffect) && Carryable(*cpEffect->pSpell))
                 if (const auto cSpell = ToSession(cpEffect->pSpell->formID); cSpell) // a player-made potion's: none
                     if (const auto cIndex = EffectIndex(*cpEffect))
                         state.Effects.push_back({*cSpell, *cIndex, cpEffect->fElapsedSeconds, cpEffect->fDuration});

@@ -77,6 +77,10 @@ void HostBodies::OnStates(const BodyStatesRequest& acMessage, ConnectionId_t aSe
         const BodyKey& cKey = cState.Frame.Key;
         if (!MayClaim(cKey, aSender))
             continue;
+        if (cKey.Actor)
+            if (const auto it = m_ragdollRested.find(cKey.Actor);
+                it != m_ragdollRested.end() && it->second.Owner == aSender && acMessage.Tick <= it->second.Tick)
+                continue;
         // A body its own physics moved that it never heard of: the host's state of it goes on the stream.
         if (cState.Author == BodyAuthor::kNone)
         {
@@ -341,19 +345,24 @@ void HostBodies::OnPlayerLeft(ConnectionId_t aPlayer) noexcept
 {
     for (const BodyKey& cKey : m_authority.Bodies(NumberOf(aPlayer)))
         Unclaim(cKey, "its authority left");
+    std::erase_if(m_ragdollRested, [aPlayer](const auto& acEntry) { return acEntry.second.Owner == aPlayer; });
     m_streams.erase(aPlayer);
     m_numbers.erase(aPlayer);
 }
 
-void HostBodies::OnRagdollRested(uint32_t aActorId) noexcept
+void HostBodies::OnRagdollRested(uint32_t aActorId, uint64_t aTick) noexcept
 {
     const ConnectionId_t cOwner = m_characters.OwnerOf(aActorId);
     if (!cOwner || cOwner == m_players.Host())
         return;
+    auto& rested = m_ragdollRested[aActorId];
+    rested.Owner = cOwner;
+    if (aTick > rested.Tick)
+        rested.Tick = aTick;
     const uint32_t cOwnerNumber = NumberOf(cOwner);
     std::erase_if(m_rows, [&](const auto& acRow) {
         const BodyKey& cKey = acRow.first;
-        if (cKey.Actor != aActorId || m_authority.Of(cKey).Player != cOwnerNumber)
+        if (cKey.Actor != aActorId || m_authority.Of(cKey).Player != cOwnerNumber || acRow.second.Tick > rested.Tick)
             return false;
         m_authority.Forget(cKey);
         m_motions.Forget(cKey);

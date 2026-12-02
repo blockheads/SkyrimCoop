@@ -1368,6 +1368,9 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     {
         return aFormId == kPlayer && aCastingSource < PlayerCasters.size() ? PlayerCasters[aCastingSource] : 0;
     }
+    // CastSpellImmediate (34404) skips FinishCast (34435) on FindTargets (34410) miss, leaving PlayerCasters[3] stuck.
+    void CastSpellImmediate(uint32_t aSpell) noexcept;
+    void FinishCast() noexcept;
     static constexpr uint32_t kConjureFamiliar = 0x000640B6;
     // VoiceUnrelentingForce3 as Dragonborn.esm has it: DLC2VoiceDisintegrateFFAimed (0401FF2B) among its effects.
     static constexpr uint32_t kUnrelentingForce3 = 0x00013F3A;

@@ -4244,10 +4244,18 @@ class PackDuoTests(unittest.TestCase):
         session.release = lambda *args: None
         session.face = lambda *args: None
         session.wait_for = wait_for
+        session.player_cell = lambda game: 0x32AE7
 
         session.fus_ro_dah_player("")
         self.assertEqual(commands[0], ("client", {"cmd": "place", "position": [700.0, 2048.0, 6978.0]}))
         self.assertEqual(placements, [("", 99, 300, 270)])
+
+        commands.clear()
+        placements.clear()
+        session.player_cell = lambda game: 0x13818
+        session.fus_ro_dah_player("")
+        self.assertEqual([c for c in commands if c[1].get("cmd") == "place"], [])
+        self.assertEqual(placements, [("", 99, 300, None)])
 
     def test_wait_cell_startup_animations_polls_buttons_to_ready(self):
         session = Session()

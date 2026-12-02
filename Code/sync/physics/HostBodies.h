@@ -33,7 +33,7 @@ struct HostBodies
     void Update(uint64_t aTick) noexcept;
     void OnPlayerLeft(ConnectionId_t aPlayer) noexcept;
     // A guest's actor ragdoll came to rest (RecordKind::kRagdoll): stop refreshing its stale moving frames.
-    void OnRagdollRested(uint32_t aActorId) noexcept;
+    void OnRagdollRested(uint32_t aActorId, uint64_t aTick) noexcept;
     // The host's game placed that reference itself: nobody's again, where it was put.
     void OnHostPlaced(const GameId& acObject, const glm::vec3& acWhere) noexcept;
     // Closer than this to its last state, the host's body was put there by that state, not by the host's game.
@@ -71,6 +71,12 @@ private:
     // A connection's number in BodyAuthority (its claims), and back; 0 is nobody.
     [[nodiscard]] uint32_t NumberOf(ConnectionId_t aPlayer) noexcept;
 
+    struct RagdollRest
+    {
+        ConnectionId_t Owner{};
+        uint64_t Tick{};
+    };
+
     HostNetwork& m_network;
     const HostPlayers& m_players;
     const HostCharacters& m_characters;
@@ -82,6 +88,7 @@ private:
     PairedPoses m_paired; // what Havok pairs with its player's bodies, and where each lay
     std::vector<BodyKey> m_held; // the host's player holds them
     std::map<ConnectionId_t, uint32_t> m_numbers;
+    std::map<uint32_t, RagdollRest> m_ragdollRested;
     uint32_t m_lastNumber{};
     uint64_t m_tick{};
 };

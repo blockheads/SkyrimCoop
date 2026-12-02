@@ -59,7 +59,7 @@ HostAuthority::HostAuthority(HostNetwork& aNetwork, HostGame aGame) noexcept
             m_players.Rename(m_characters.OwnerOf(aId), acPart.Bytes);
         RagdollPart ragdoll;
         if (acPart.Kind == RecordKind::kRagdoll && FromPartBytes(acPart.Bytes, ragdoll) && !ragdoll.Rests.empty())
-            m_bodies.OnRagdollRested(aId);
+            m_bodies.OnRagdollRested(aId, ragdoll.Tick);
     };
 
     // Rules of parts built before the router could take them.

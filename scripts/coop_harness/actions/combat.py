@@ -1117,20 +1117,23 @@ class CombatActions:
             ctx.console_on(attacker, "player.setav shoutrecoverymult 0")
             ctx.console_on(attacker, "player.restoreav health 10000")
             ctx.console_on(victim, "player.restoreav health 10000")
-            moved = ctx.game_frame(victim)
-            stage_xy = [700.0, 2048.0]
-            ctx.player_command(victim, {"cmd": "place", "position": [stage_xy[0], stage_xy[1], 6978.0]})
-            def victim_staged():
-                if ctx.game_frame(victim) < moved + 3:
-                    return False
-                if ctx.local_player(victim).get("character_state") != ON_GROUND:
-                    return False
-                if ctx.graph_bools(victim, "bInJumpState")["bInJumpState"]:
-                    return False
-                copy_pos = (ctx.actor_snapshot(attacker, copy).get("placement") or {}).get("position")
-                return bool(copy_pos) and distance(copy_pos[:2], stage_xy) < 15
-            ctx.wait_for(f"[{victim or 'host'}] stands on QASmoke's clear hall floor", victim_staged, 5)
-            ctx.place_before(attacker, copy, 300, bearing=270)  # shout east down the obstacle-free hall
+            if ctx.player_cell(victim) == 0x32AE7:
+                moved = ctx.game_frame(victim)
+                stage_xy = [700.0, 2048.0]
+                ctx.player_command(victim, {"cmd": "place", "position": [stage_xy[0], stage_xy[1], 6978.0]})
+                def victim_staged():
+                    if ctx.game_frame(victim) < moved + 3:
+                        return False
+                    if ctx.local_player(victim).get("character_state") != ON_GROUND:
+                        return False
+                    if ctx.graph_bools(victim, "bInJumpState")["bInJumpState"]:
+                        return False
+                    copy_pos = (ctx.actor_snapshot(attacker, copy).get("placement") or {}).get("position")
+                    return bool(copy_pos) and distance(copy_pos[:2], stage_xy) < 15
+                ctx.wait_for(f"[{victim or 'host'}] stands on QASmoke's clear hall floor", victim_staged, 5)
+                ctx.place_before(attacker, copy, 300, bearing=270)  # shout east down the obstacle-free hall
+            else:
+                ctx.place_before(attacker, copy, 300)
             ctx.wait_for("the three-word Unrelenting Force shout is equipped",
                      lambda: ctx.local_player(attacker).get("selected_power") == UNRELENTING_FORCE, 5)
             start = ctx.my_position(victim)
