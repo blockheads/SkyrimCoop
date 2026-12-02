@@ -144,13 +144,17 @@ class Commands:
     def wait_cell_startup_animations(ctx):
         """QASmoke's OnCellLoad scripts open the button cover plates (DweButton01 1BA5A) right after load."""
         for name in ("", "client"):
-            buttons = sorted(i for i, r in ctx.world_state(name).items() if r.get("base") == 0x1BA5A and r.get("has_3d"))
-            if not buttons:
-                continue
             last = {}
-            def ready(game=name, refs=buttons, seen=last):
+            def ready(game=name, seen=last):
                 seen.clear()
-                for ref in refs:
+                refs = ctx.world_state(game)
+                buttons = sorted(i for i, r in refs.items() if r.get("base") == 0x1BA5A)
+                if not buttons:
+                    return True
+                for ref in buttons:
+                    if not refs[ref].get("has_3d"):
+                        seen[f"{ref:X}"] = "no_3d"
+                        return False
                     states = active_states((ctx.game(game).rpc({"cmd": "graph_state", "actor": ref}) or {}).get("state", ""), header=0)
                     seen[f"{ref:X}"] = sorted(states) if states is not None else None
                     if not states or not any(s.lower().endswith("=ready") for s in states):

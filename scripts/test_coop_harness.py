@@ -4153,8 +4153,8 @@ class PackDuoTests(unittest.TestCase):
             return {ref: dict(host_ref if game == "" else guest_ref)}
         def object_command(game, req):
             console_log.append((game, req))
-            if req.get("cmd") == "door_open" and not req.get("open"):
-                (host_ref if game == "" else guest_ref)["open_state"] = 3
+            if req.get("cmd") == "door_open":
+                (host_ref if game == "" else guest_ref)["open_state"] = 1 if req.get("open") else 3
         def console_on(game, line):
             console_log.append((game, line))
             if ".lock " in line:
@@ -4185,12 +4185,33 @@ class PackDuoTests(unittest.TestCase):
         self.assertEqual(diffs, {})
         self.assertEqual(console_log[:2], [("", {"cmd": "door_open", "object": ref, "open": False}),
                                            ("client", {"cmd": "door_open", "object": ref, "open": False})])
+        self.assertEqual(console_log[-2:], [("", {"cmd": "door_open", "object": ref, "open": True}),
+                                            ("client", {"cmd": "door_open", "object": ref, "open": True})])
+        self.assertEqual((host_ref["open_state"], guest_ref["open_state"]), (1, 1))
         self.assertGreaterEqual(event_calls["client"], 2)
+
+        # If staging fails on the guest, the failure still surfaces AND both games reopen in cleanup.
+        console_log.clear()
+        orig_object_command = object_command
+        def failing_close(game, req):
+            console_log.append((game, req))
+            if req.get("cmd") == "door_open" and req.get("open") is False and game == "":
+                host_ref["open_state"] = 3
+            elif req.get("cmd") == "door_open" and req.get("open") is True:
+                (host_ref if game == "" else guest_ref)["open_state"] = 1
+        session.object_command = failing_close
+        with self.assertRaises(TestFailure):
+            session.world_change_reaches_guest("lock", ("DOOR", 0), [], "{r}.lock 25", ["{r}.unlock"], {ref: dict(host_ref)})
+        self.assertEqual(console_log[-2:], [("", {"cmd": "door_open", "object": ref, "open": True}),
+                                            ("client", {"cmd": "door_open", "object": ref, "open": True})])
+        self.assertEqual((host_ref["open_state"], guest_ref["open_state"]), (1, 1))
+        session.object_command = orig_object_command
 
         # Still fails loudly if events never match.
         session.object_events = lambda game, since, obj: ["lock_changed"] if game == "" else []
         loud = session.world_change_reaches_guest("lock", ("DOOR", 0), [], "{r}.lock 25", ["{r}.unlock"], {ref: dict(host_ref)})
         self.assertIn("events", loud)
+        self.assertEqual((host_ref["open_state"], guest_ref["open_state"]), (1, 1))
 
     def test_fus_ro_dah_stages_victim_in_clear_east_hall(self):
         session = Session()
@@ -4262,18 +4283,22 @@ class PackDuoTests(unittest.TestCase):
         self.addCleanup(session.close)
         closed_hex = ActiveStatesTests.saved((("DweButton01", "Closed"),), header=0)
         ready_hex = ActiveStatesTests.saved((("DweButton01", "Ready"),), header=0)
+        world_polls = {"": 0, "client": 0}
         polls = {"": 0, "client": 0}
-        session.world_state = lambda game: {
-            0x402A8AA: {"base": 0x1BA5A, "has_3d": True},
-            0x402A1B8: {"base": 0x1BA5A, "has_3d": True},
-            0x32AE8: {"base": 0x12345, "has_3d": True},
-        }
+        def world_state(game):
+            world_polls[game] += 1
+            return {
+                0x402A8AA: {"base": 0x1BA5A, "has_3d": True},
+                0x402A1B8: {"base": 0x1BA5A, "has_3d": game != "" or world_polls[""] > 1},
+                0x32AE8: {"base": 0x12345, "has_3d": True},
+            }
+        session.world_state = world_state
         def rpc_for(name):
             def rpc(req):
                 if req.get("cmd") != "graph_state":
                     return {}
                 polls[name] += 1
-                # First poll returns Closed on host; subsequent polls return Ready on both games.
+                # First Ready-eligible poll returns Closed on host; subsequent polls return Ready on both games.
                 if name == "" and polls[name] == 1:
                     return {"ok": True, "state": closed_hex}
                 return {"ok": True, "state": ready_hex}
@@ -4288,5 +4313,6 @@ class PackDuoTests(unittest.TestCase):
         session.wait_for = wait_for
 
         session.wait_cell_startup_animations()
-        self.assertGreaterEqual(polls[""], 3)  # 1st poll Closed, then 2 buttons Ready
+        self.assertGreaterEqual(world_polls[""], 3)  # no_3d poll + Closed poll + Ready poll
+        self.assertGreaterEqual(polls[""], 3)
         self.assertEqual(polls["client"], 2)

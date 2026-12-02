@@ -1212,11 +1212,31 @@ SCENARIO("A guest's active summon spell does not stick the instant caster on a h
     REQUIRE(guestEngine.TimedEffects.size() == 1);
     CHECK(guestEngine.TimedEffects[0].Spell == 0x000FB99A);
 
-    THEN("the engine model itself sticks PlayerCasters[3] when a missed target-location spell is recast without FinishCast")
+    THEN("loading a legacy guest record with a summon neither recreates the summon nor sticks the instant caster")
     {
-        guestEngine.CastSpellImmediate(FakeEngine::kConjureFamiliar);
-        CHECK(guestEngine.GetCastingSpellFormId(FakeEngine::kPlayer, 3) == FakeEngine::kConjureFamiliar);
-        guestEngine.FinishCast();
+        PlayerRecord legacy = *cpKept;
+        legacy.Own.Effects.push_back({GameId(0, FakeEngine::kConjureFamiliar), 0, 5.f, 60.f});
+        party.As(host, [&] { Records(host).Put(std::move(legacy)); });
+        HostSaves(party, "Legacy");
+
+        guestEngine.AimingFloor = true;
+        guestEngine.Casts.clear();
+        party.As(host, [&] { CHECK_FALSE(hostEngine.PlayerLoads("Legacy")); });
+        party.Until([&] { return guestEngine.Loaded.size() == 3 && guest.GetTransport().IsOnline() && !Join(guest).IsJoining(); },
+                    "the party loads the legacy save and the guest rejoins", {}, nullptr,
+                    std::chrono::seconds{static_cast<int64_t>(JoinService::kLoadSeconds)});
         CHECK(guestEngine.GetCastingSpellFormId(FakeEngine::kPlayer, 3) == 0);
+        CHECK(guestEngine.Casts.empty());
+        REQUIRE(guestEngine.TimedEffects.size() == 1);
+        CHECK(guestEngine.TimedEffects[0].Spell == 0x000FB99A);
+
+        guestEngine.MissImmediateCast = true;
+        guestEngine.Casts.clear();
+        party.As(host, [&] { CHECK_FALSE(hostEngine.PlayerLoads("Legacy")); });
+        party.Until([&] { return guestEngine.Loaded.size() == 4 && guest.GetTransport().IsOnline() && !Join(guest).IsJoining(); },
+                    "a permitted recast that misses on load still clears the instant caster", {}, nullptr,
+                    std::chrono::seconds{static_cast<int64_t>(JoinService::kLoadSeconds)});
+        CHECK(guestEngine.GetCastingSpellFormId(FakeEngine::kPlayer, 3) == 0);
+        CHECK(guestEngine.Casts.empty());
     }
 }

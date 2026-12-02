@@ -2508,4 +2508,42 @@ SCENARIO("A guest's resting ragdoll does not spike the host's copy clock", "[phy
         maxNetwork = std::max(maxNetwork, party.Host().GetCopyClock().Network());
     }
     CHECK(maxNetwork < 100);
+
+    // An empty wake record (EndRagdoll) preserves the ragdoll tick watermark, and a rest record raises it.
+    auto& hostRecords = party.Host().ctx().at<CopyRecords>();
+    const uint64_t cMoveTick = party.Host().GetTransport().GetTick();
+    NotifyBodyStates moving{};
+    moving.Tick = cMoveTick;
+    moving.States.push_back({.Frame = {.Key = cHead, .Position = {20.f, 20.f, 40.f}}, .Author = BodyAuthor::kOther, .AuthSeq = 1});
+    party.As(party.Host(), [&] { party.Host().GetDispatcher().trigger(moving); });
+
+    // Step past 300 ms so a stale retry of cMoveTick would exceed the <100 ms CopyClock bound if accepted.
+    const auto cWakeStart = std::chrono::steady_clock::now();
+    for (int frame = 1; frame <= 20; ++frame)
+    {
+        std::this_thread::sleep_until(cWakeStart + std::chrono::duration<double, std::milli>(frame * cFrameMs));
+        party.Frame();
+    }
+    uint32_t ragdollVersion = hostRecords.Find(cSession, RecordKind::kRagdoll) ? hostRecords.Find(cSession, RecordKind::kRagdoll)->Version : 0;
+    party.As(party.Host(), [&] {
+        hostRecords.Take(cSession, {RecordKind::kRagdoll, ++ragdollVersion, ToPartBytes(RagdollPart{.Tick = cMoveTick + 50})});
+        party.Host().GetDispatcher().trigger(moving);
+    });
+    CHECK(party.Host().GetCopyClock().Network() < 100);
+
+    // Advance past 500 ms so cRestTick - 400 stays strictly above cMoveTick while still <= cRestTick.
+    for (int frame = 21; frame <= 35; ++frame)
+    {
+        std::this_thread::sleep_until(cWakeStart + std::chrono::duration<double, std::milli>(frame * cFrameMs));
+        party.Frame();
+    }
+    const uint64_t cRestTick = party.Host().GetTransport().GetTick();
+    NotifyBodyStates olderMoving = moving;
+    olderMoving.Tick = cRestTick - 400;
+    party.As(party.Host(), [&] {
+        hostRecords.Take(cSession, {RecordKind::kRagdoll, ++ragdollVersion,
+                                    ToPartBytes(RagdollPart{.Tick = cRestTick, .Rests = {{.Key = cHead, .Position = {20.f, 20.f, 40.f}}}})});
+        party.Host().GetDispatcher().trigger(olderMoving);
+    });
+    CHECK(party.Host().GetCopyClock().Network() < 100);
 }

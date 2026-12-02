@@ -1364,6 +1364,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     std::vector<TimedEffect> TimedEffects;
     std::array<uint32_t, 4> PlayerCasters{}; // MagicCaster::pCurrentSpell per casting source on kPlayer
     bool AimingFloor = false; // TARGET_LOCATION raycast (FindPickTarget) hits ground only when true
+    bool MissImmediateCast = false; // permits modeling a FindTargets miss on any immediate recast
     uint32_t GetCastingSpellFormId(uint32_t aFormId, uint32_t aCastingSource) const noexcept override
     {
         return aFormId == kPlayer && aCastingSource < PlayerCasters.size() ? PlayerCasters[aCastingSource] : 0;

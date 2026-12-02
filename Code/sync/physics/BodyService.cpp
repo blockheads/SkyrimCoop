@@ -34,7 +34,12 @@ BodyService::BodyService(World& aWorld, entt::dispatcher& aDispatcher, IBodyBrid
         if (part.Rests.empty())
             EndRagdoll(aId, UINT64_MAX); // its owner's ragdoll woke: the rest it had is gone
         else
+        {
             m_ragdolls.Rest(part.Tick, part.Rests);
+            auto& newest = m_ragdollTicks[aId];
+            if (part.Tick > newest)
+                newest = part.Tick;
+        }
         return std::vector<uint32_t>{};
     });
 }
@@ -98,8 +103,6 @@ void BodyService::Hold(const BodyKey& acKey, bool aHeld) noexcept
 
 void BodyService::EndRagdoll(uint32_t aSessionId, uint64_t aTick) noexcept
 {
-    if (aTick == UINT64_MAX)
-        m_ragdollTicks.erase(aSessionId);
     std::erase_if(m_ragdollRests, [aSessionId, aTick](const auto& acRest) {
         return acRest.first.Actor == aSessionId && acRest.second.first <= aTick;
     });

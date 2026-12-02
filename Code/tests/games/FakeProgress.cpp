@@ -252,7 +252,7 @@ void FakeEngine::CastSpellImmediate(uint32_t aSpell) noexcept
 {
     const auto& cForm = Spell(aSpell);
     PlayerCasters[3] = aSpell;
-    if (cForm.DeliveryType == 4 && !AimingFloor)
+    if ((cForm.DeliveryType == 4 && !AimingFloor) || MissImmediateCast)
         return;
     PlayerCasters[3] = 0;
     TimedEffects.push_back({aSpell, 0, 0.f, 60.f});
