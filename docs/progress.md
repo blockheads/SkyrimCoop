@@ -441,6 +441,9 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 
 ### Tests and harness
 
+- **2026-12-02: the full run's audit** (`docs/audit/full-run-2026-12-02.md`): the 395 default flows outside the gate,
+  each read against `GameTests`: keep 160, merge 67, delete 110 (16 more after a `GameTests` gap), fix 18, bug 24;
+  the run would drop from about 116 to 78 min. Nothing deleted yet.
 - **2026-12-01: 3-tier Skyrim suite, flow history, and harness overhead cuts.**
   - Split Skyrim flows into `gate` (45 golden-path & engine-boundary flows, each 5/5 under `--shuffle` on 2026-12-01; the admission rule; the 7 that fell out are in `bugs.md`, "Seen in the gate's shuffled run"), `full` (default run, excluding `heavy`), and `heavy` (21 flows: `kill-moves-every`, `save-load-gate`, 9 `*-like-vanilla` physics trials, 3 `green-flash-observer-*` video assertions, and 7 vanilla reference controls); deleted 4 assertion-less `green-flash-ivarstead-*` probes and 6 strict duplicates.
   - Added append-only `build/coop-test/flow-history.jsonl` and read-only `coop_test.py history` to track pass rates, average durations, and 5/5 shuffled admission streaks.
