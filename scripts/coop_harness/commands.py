@@ -158,6 +158,7 @@ class Commands:
             _game = ctx.game('client')
             if args.save:
                 ctx.joins_with_world("joins the late save's session", make_character=True)
+                ctx.apply_pack_world_memcap(_game=_game)
             else:
                 ctx.start_session(f"join {port}", _game=_game)
             log("Client joined the host")

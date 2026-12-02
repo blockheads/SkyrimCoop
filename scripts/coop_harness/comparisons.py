@@ -340,9 +340,6 @@ def compare_field(field, owner, copy, owner_snapshot):
         return None  # each game's ragdoll is its own physics: a knocked copy lies and gets up on its own frames
     if field in ("state.deferred_kill", "state.kill_queued"):
         return None  # a living copy is always in deferred kill (it dies by its owner's death action)
-    if field == "state.alpha" and isinstance(owner, (int, float)) and isinstance(copy, (int, float)):
-        # Skyrim renders any alphaMult >= 1.0 as opaque (1.0); -1 means no middle process.
-        return None if abs(min(owner, 1.0) - min(copy, 1.0)) <= VALUE_TOLERANCE else "differs"
     if field == "visuals":
         missing, extra = set(owner or []) - set(copy or []), set(copy or []) - set(owner or [])
         if not missing and not extra:

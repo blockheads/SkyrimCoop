@@ -1,7 +1,11 @@
 """Paths, form ids, tolerances and other immutable harness configuration."""
+import hashlib
+import json
+import math
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 import time
 from skyrim_runtime import runtime_version, library_name, skse_dll, pe_version
@@ -16,77 +20,223 @@ See docs/design/testing.md for fixtures, ownership, selection and reporting.
 """
 
 ROOT = Path(__file__).resolve().parents[2]
+TEST_HOME = (ROOT / "build/coop-test").resolve()
+
+_SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+_CGROUP_SIZE_RE = re.compile(r"^(\d+(?:\.\d+)?)\s*([KMG]?)$", re.IGNORECASE)
 
 
-def _pack_slug(name):
-    return re.sub(r"[^A-Za-z0-9._-]+", "-", name).strip("-") or "pack"
+def parse_cgroup_size(value):
+    """Parses 'max', non-negative byte ints, or finite positive K/M/G sizes for cgroup memory.high."""
+    if isinstance(value, bool):
+        raise ValueError(f"invalid cgroup size: {value!r}")
+    if isinstance(value, int):
+        if value < 0:
+            raise ValueError(f"invalid cgroup size: {value!r}")
+        return value
+    if not isinstance(value, str):
+        raise ValueError(f"invalid cgroup size: {value!r}")
+    text = value.strip()
+    if not text:
+        raise ValueError("empty cgroup size")
+    if text.lower() == "max":
+        return "max"
+    match = _CGROUP_SIZE_RE.fullmatch(text)
+    if not match:
+        raise ValueError(f"invalid cgroup size: {value!r}")
+    number = float(match.group(1))
+    if not math.isfinite(number) or number <= 0:
+        raise ValueError(f"invalid cgroup size: {value!r}")
+    mult = {"K": 1 << 10, "M": 1 << 20, "G": 1 << 30}.get(match.group(2).upper(), 1)
+    size = int(number * mult)
+    if size <= 0:
+        raise ValueError(f"invalid cgroup size: {value!r}")
+    return size
 
 
-def _load_pack_dir(pack_dir, *, name=None, documents=None, local=None):
-    """Loads optional pack.json metadata from a prepared pack directory."""
-    import json
-    pack_dir = Path(pack_dir)
+def _pack_slug(name, pack_dir):
+    base = re.sub(r"[^A-Za-z0-9._-]+", "-", name).strip("-") or "pack"
+    digest = hashlib.sha256(str(Path(pack_dir).resolve()).encode("utf-8")).hexdigest()[:8]
+    return f"{base}-{digest}"
+
+
+def _pack_hardlink_root(pack_game):
+    """Returns a writable directory on pack_game's filesystem for hardlinked non-managed packs."""
+    path = Path(pack_game).resolve()
+    root = path
+    try:
+        dev = os.stat(root).st_dev
+    except OSError:
+        dev = None
+    for _ in range(4):
+        parent = root.parent
+        if parent == root or parent == Path("/"):
+            break
+        if dev is not None:
+            try:
+                if os.stat(parent).st_dev != dev:
+                    break
+            except OSError:
+                break
+        root = parent
+    if root == path:
+        return TEST_HOME / "game-pack"
+    return root / "skyrim-coop-duo/game-pack"
+
+
+def _validate_ini_map(meta, key, meta_file):
+    raw_map = meta.get(key)
+    if raw_map is None:
+        return {}
+    if not isinstance(raw_map, dict):
+        raise ValueError(f"COOP_PACK: {meta_file} field {key!r} must be an object")
+    out = {}
+    for section, entries in raw_map.items():
+        if not isinstance(section, str) or not section.strip():
+            raise ValueError(f"COOP_PACK: {meta_file} field {key!r} has invalid section {section!r}")
+        if not isinstance(entries, dict):
+            raise ValueError(f"COOP_PACK: {meta_file} {key}.{section} must be an object")
+        sec_out = {}
+        for opt, val in entries.items():
+            if not isinstance(opt, str) or not opt.strip() or not isinstance(val, str):
+                raise ValueError(f"COOP_PACK: {meta_file} {key}.{section} entries must map non-empty strings to strings")
+            sec_out[opt] = val
+        out[section] = sec_out
+    return out
+
+
+def _validate_string_list(meta, key, meta_file):
+    raw_list = meta.get(key)
+    if raw_list is None:
+        return []
+    if not isinstance(raw_list, list) or not all(isinstance(item, str) and item.strip() for item in raw_list):
+        raise ValueError(f"COOP_PACK: {meta_file} field {key!r} must be a list of non-empty strings")
+    return list(raw_list)
+
+
+def _load_pack_dir(pack_dir, *, name=None, documents=None, local=None, pin_env=None):
+    """Loads and validates optional pack.json metadata from a prepared pack directory."""
+    pack_dir = Path(pack_dir).resolve()
     meta_file = pack_dir / "pack.json"
     meta = {}
     if meta_file.is_file():
         try:
             meta = json.loads(meta_file.read_text())
         except (OSError, ValueError) as error:
-            raise SystemExit(f"COOP_PACK: failed to read {meta_file} ({error})")
-    pack_name = meta.get("name") or name or pack_dir.name
-    docs = Path(meta["documents"]) if meta.get("documents") else documents
-    loc = Path(meta["local"]) if meta.get("local") else local
-    source = Path(meta["source"]) if meta.get("source") else pack_dir
+            raise ValueError(f"COOP_PACK: failed to read {meta_file} ({error})") from None
+        if not isinstance(meta, dict):
+            raise ValueError(f"COOP_PACK: {meta_file} must be a JSON object")
+
+    raw_name = meta.get("name")
+    if raw_name is not None and (not isinstance(raw_name, str) or not raw_name.strip()):
+        raise ValueError(f"COOP_PACK: {meta_file} field 'name' must be a non-empty string")
+    pack_name = (raw_name.strip() if raw_name else None) or name or pack_dir.name
+
+    managed = meta.get("managed", False)
+    if managed is None:
+        managed = False
+    elif not isinstance(managed, bool):
+        raise ValueError(f"COOP_PACK: {meta_file} field 'managed' must be a boolean")
+
+    def resolve_meta_path(key, default):
+        val = meta.get(key)
+        if val is not None:
+            if not isinstance(val, str) or not val.strip():
+                raise ValueError(f"COOP_PACK: {meta_file} field {key!r} must be a non-empty string")
+            p = Path(val)
+            return (p if p.is_absolute() else pack_dir / p).resolve()
+        return Path(default).resolve() if default is not None else None
+
+    docs = resolve_meta_path("documents", documents)
+    loc = resolve_meta_path("local", local)
+    source = resolve_meta_path("source", pack_dir)
+
+    plugins_sha = meta.get("plugins_sha256")
+    if plugins_sha is not None:
+        if not isinstance(plugins_sha, str) or not _SHA256_RE.fullmatch(plugins_sha):
+            raise ValueError(f"COOP_PACK: {meta_file} field 'plugins_sha256' must be 64 hex characters")
+        plugins_sha = plugins_sha.lower()
+
+    skyrim_ini = _validate_ini_map(meta, "skyrim_ini", meta_file)
+    skyrim_custom_ini = _validate_ini_map(meta, "skyrim_custom_ini", meta_file)
+    overrides = _validate_string_list(meta, "winedlloverrides", meta_file)
+    startup_notices = _validate_string_list(meta, "startup_notices", meta_file)
+
+    raw_mem = meta.get("memory_high")
+    mem_high = {}
+    if raw_mem is not None:
+        if not isinstance(raw_mem, dict):
+            raise ValueError(f"COOP_PACK: {meta_file} field 'memory_high' must be an object")
+        if unknown := set(raw_mem) - {"boot", "world"}:
+            raise ValueError(f"COOP_PACK: {meta_file} memory_high has unknown keys: {', '.join(sorted(unknown))}")
+        for phase, limit in raw_mem.items():
+            try:
+                parse_cgroup_size(limit)
+            except ValueError as error:
+                raise ValueError(f"COOP_PACK: {meta_file} memory_high.{phase}: {error}") from None
+            mem_high[phase] = str(limit).strip()
+
     return {
         "name": pack_name,
-        "slug": _pack_slug(pack_name),
+        "slug": _pack_slug(pack_name, pack_dir),
         "game": pack_dir,
         "source": source,
         "documents": docs,
         "local": loc,
-        "managed": bool(meta.get("managed", False)),
-        "plugins_sha256": meta.get("plugins_sha256"),
-        "skyrim_ini": meta.get("skyrim_ini") or {},
-        "skyrim_custom_ini": meta.get("skyrim_custom_ini") or {},
-        "winedlloverrides": list(meta.get("winedlloverrides") or []),
-        "memory_high": meta.get("memory_high") or {},
+        "managed": managed,
+        "plugins_sha256": plugins_sha,
+        "skyrim_ini": skyrim_ini,
+        "skyrim_custom_ini": skyrim_custom_ini,
+        "winedlloverrides": overrides,
+        "startup_notices": startup_notices,
+        "memory_high": mem_high,
+        "pin_env": dict(pin_env) if pin_env is not None else {"COOP_PACK": str(pack_dir)},
     }
+
+
+def resolve_pack(raw):
+    """Resolves COOP_PACK=1|<name>|<path> into a validated pack dict (None if unset/'0'); raises ValueError on error."""
+    raw = (raw or "").strip()
+    if raw in ("", "0"):
+        return None
+    if raw == "1":
+        configured = setting("COOP_PACK_DIR", "")
+        if configured and (Path(configured) / "pack.json").is_file():
+            return _load_pack_dir(Path(configured))
+        try:
+            status = json.loads(subprocess.run(["sms", "status", "--json"], capture_output=True, text=True, timeout=60,
+                                               check=True).stdout)
+        except (OSError, subprocess.SubprocessError, ValueError) as error:
+            raise ValueError(f"COOP_PACK: `sms status --json` failed ({error})") from None
+        if not status.get("enabled"):
+            raise ValueError("COOP_PACK: no pack is enabled in the game (sms enable, or set COOP_PACK_DIR)")
+        settings = status["settings"]
+        return _load_pack_dir(Path(settings["game"]), name=status["enabled"],
+                              documents=Path(settings["documents"]), local=Path(settings["local"]),
+                              pin_env={"COOP_PACK": "1", "COOP_PACK_DIR": ""})
+    candidate = Path(raw)
+    if candidate.is_dir():
+        if not (candidate / "pack.json").is_file() and not (candidate / "SkyrimSE.exe").is_file():
+            raise ValueError(f"COOP_PACK: directory {candidate} has neither pack.json nor SkyrimSE.exe")
+        return _load_pack_dir(candidate)
+    if base := setting("COOP_PACK_DIR", ""):
+        sibling = Path(base).parent / raw
+        if (sibling / "pack.json").is_file():
+            return _load_pack_dir(sibling)
+    if packs_root := setting("COOP_PACKS_DIR", ""):
+        named = Path(packs_root) / raw
+        if (named / "pack.json").is_file():
+            return _load_pack_dir(named)
+    raise ValueError(f"COOP_PACK: pack {raw!r} not found (pass a directory or set COOP_PACK_DIR)")
 
 
 def _enabled_pack():
     """COOP_PACK=1|<name>|<path>: the duo on a prepared pack directory (pack.json) or the pack enabled in
     SkyrimModSync (`sms status --json`). None when unset or '0'."""
-    raw = os.environ.get("COOP_PACK", "").strip()
-    if raw in ("", "0"):
-        return None
-    if raw == "1":
-        configured = setting("COOP_PACK_DIR", "")
-        if configured and Path(configured).is_dir():
-            return _load_pack_dir(Path(configured))
-        import json
-        import subprocess
-        try:
-            status = json.loads(subprocess.run(["sms", "status", "--json"], capture_output=True, text=True, timeout=60,
-                                               check=True).stdout)
-        except (OSError, subprocess.SubprocessError, ValueError) as error:
-            raise SystemExit(f"COOP_PACK: `sms status --json` failed ({error})")
-        if not status.get("enabled"):
-            raise SystemExit("COOP_PACK: no pack is enabled in the game (sms enable, or set COOP_PACK_DIR)")
-        settings = status["settings"]
-        return _load_pack_dir(Path(settings["game"]), name=status["enabled"],
-                              documents=Path(settings["documents"]), local=Path(settings["local"]))
-    candidate = Path(raw)
-    if candidate.is_dir():
-        return _load_pack_dir(candidate)
-    if base := setting("COOP_PACK_DIR", ""):
-        sibling = Path(base).parent / raw
-        if sibling.is_dir():
-            return _load_pack_dir(sibling)
-    if packs_root := setting("COOP_PACKS_DIR", ""):
-        named = Path(packs_root) / raw
-        if named.is_dir():
-            return _load_pack_dir(named)
-    raise SystemExit(f"COOP_PACK: pack {raw!r} not found (pass a directory or set COOP_PACK_DIR)")
+    try:
+        return resolve_pack(os.environ.get("COOP_PACK", ""))
+    except ValueError as error:
+        raise SystemExit(str(error)) from None
 
 
 PACK = _enabled_pack()
@@ -112,12 +262,11 @@ CLIENT_USER = setting("COOP_CLIENT_USER", "")
 # The OS user both duo games run as, with its own Steam, so the duo never uses the player's Steam; empty (the
 # default): this user's. With COOP_CLIENT_USER (invite tests) the host stays on this user's Steam.
 DUO_USER = setting("COOP_DUO_USER", "")
-TEST_HOME = (ROOT / "build/coop-test").resolve()
 # The duo's game folder: STEAM_GAME's files linked, its own SKSE plugins (runtime.ensure_duo_game).
 # A managed pack dir (pack.json) is used directly; otherwise hardlinked on the pack's filesystem.
 GAME = Path(os.environ.get("SKYRIM_GAME_DIR",
                            PACK["game"] if (PACK and PACK.get("managed"))
-                           else (PACK["game"].parents[3] / "skyrim-coop-duo/game-pack" if PACK else TEST_HOME / "game")))
+                           else (_pack_hardlink_root(PACK["game"]) if PACK else TEST_HOME / "game")))
 # Each game's Proton prefix: TEST_HOME/<PREFIX_STEM>-<name>; prepared packs get their own prefix per pack slug.
 PREFIX_STEM = f"pack-prefix-{PACK['slug']}" if (PACK and PACK.get("managed")) else ("pack-prefix" if PACK else "prefix")
 # How long a game may take to load our plugin, then to reach the world: a pack loads ~200 SKSE plugins.

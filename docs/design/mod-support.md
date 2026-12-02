@@ -15,7 +15,7 @@ belong inside `SkyrimCoop.dll` or the test harness.
                  |  SKSE Messaging API (C++) or native script (Papyrus)
                  v
 +-------------------------------------------------------------------+
-| Layer 2: SkyrimCoop Public Mod API (GENERIC, in SkyrimCoop)       |
+| Layer 2: SkyrimCoop Public Mod API (PROPOSED, not yet implemented)|
 |   One header (SkyrimCoopAPI.h) + one wire channel opcode          |
 |   - Role:      IsOnline(), IsHost(), IsGuest(), PartyMembers()    |
 |   - Identity:  IsCopy(Actor*), IsOwner(Actor*), Form <-> NetId    |
@@ -26,7 +26,8 @@ belong inside `SkyrimCoop.dll` or the test harness.
                  v
 +-------------------------------------------------------------------+
 | Layer 1: SkyrimCoop Core (handles most mods automatically)        |
-|   - Call-site / chained hooks (no hook collisions with plugins)   |
+|   - Call-site / chained hooks (reduces hook collision risk with   |
+|     other plugins)                                                |
 |   - Generic engine sync (actors, quests, magic, inventory, anims, |
 |     per-player system quests, Papyrus natives)                    |
 +-------------------------------------------------------------------+

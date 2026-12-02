@@ -2,6 +2,7 @@
 import argparse
 import contextlib
 import copy
+import hashlib
 import io
 import json
 import os
@@ -3433,6 +3434,8 @@ class VoiceWatching(unittest.TestCase):
 class PackDuoTests(unittest.TestCase):
     """Generic prepared-pack metadata (pack.json), INI merging, DLL overrides, and cgroup caps."""
 
+    VALID_SHA = "a" * 64
+
     def test_load_pack_dir_reads_pack_json_and_resolves_by_name_or_path(self):
         from coop_harness import common
         with tempfile.TemporaryDirectory() as temp:
@@ -3442,10 +3445,10 @@ class PackDuoTests(unittest.TestCase):
             (pack_dir / "pack.json").write_text(json.dumps({
                 "name": "Sample Pack",
                 "managed": True,
-                "source": str(Path(temp) / "steam"),
-                "documents": str(Path(temp) / "docs"),
-                "local": str(Path(temp) / "local"),
-                "plugins_sha256": "deadbeef",
+                "source": "../steam",
+                "documents": "docs",
+                "local": "../local",
+                "plugins_sha256": self.VALID_SHA.upper(),
                 "skyrim_ini": {"General": {"uiReferencesArrayDefaultSize": "16"}},
                 "skyrim_custom_ini": {"Archive": {"sResourceArchiveList": "Slim00.bsa"}},
                 "winedlloverrides": ["d3dcompiler_47=n,b"],
@@ -3453,18 +3456,79 @@ class PackDuoTests(unittest.TestCase):
             }))
             loaded = common._load_pack_dir(pack_dir)
             self.assertEqual(loaded["name"], "Sample Pack")
-            self.assertEqual(loaded["slug"], "Sample-Pack")
+            self.assertRegex(loaded["slug"], r"^Sample-Pack-[0-9a-f]{8}$")
             self.assertTrue(loaded["managed"])
+            self.assertEqual(loaded["plugins_sha256"], self.VALID_SHA)
+            self.assertEqual(loaded["source"], (Path(temp) / "packs/steam").resolve())
+            self.assertEqual(loaded["documents"], (pack_dir / "docs").resolve())
+            self.assertEqual(loaded["local"], (Path(temp) / "packs/local").resolve())
             self.assertEqual(loaded["skyrim_custom_ini"], {"Archive": {"sResourceArchiveList": "Slim00.bsa"}})
+            self.assertEqual(loaded["pin_env"], {"COOP_PACK": str(pack_dir.resolve())})
+
+            pack_a = packs / "dir-a"
+            pack_b = packs / "dir-b"
+            pack_a.mkdir()
+            pack_b.mkdir()
+            (pack_a / "pack.json").write_text(json.dumps({"name": "Pack A"}))
+            (pack_b / "pack.json").write_text(json.dumps({"name": "Pack-A"}))
+            self.assertNotEqual(common._load_pack_dir(pack_a)["slug"], common._load_pack_dir(pack_b)["slug"])
+
             with patch.dict("os.environ", {"COOP_PACK": "1", "COOP_PACK_DIR": str(pack_dir)}):
-                self.assertEqual(common._enabled_pack()["game"], pack_dir)
+                self.assertEqual(common._enabled_pack()["slug"], loaded["slug"])
             with patch.dict("os.environ", {"COOP_PACK": "sample", "COOP_PACK_DIR": str(packs / "other")}):
-                self.assertEqual(common._enabled_pack()["game"], pack_dir)
-            with patch.dict("os.environ", {"COOP_PACK": str(pack_dir)}):
-                self.assertEqual(common._enabled_pack()["game"], pack_dir)
+                self.assertEqual(common._enabled_pack()["game"], pack_dir.resolve())
+            rel_cwd = pack_dir.parent
+            old_cwd = Path.cwd()
+            try:
+                os.chdir(rel_cwd)
+                with patch.dict("os.environ", {"COOP_PACK": "./sample"}):
+                    resolved = common._enabled_pack()
+                    self.assertEqual(resolved["game"], pack_dir.resolve())
+                    self.assertEqual(resolved["slug"], loaded["slug"])
+            finally:
+                os.chdir(old_cwd)
+
+    def test_pack_manifest_validation_sms_fallback_and_shallow_root(self):
+        from coop_harness import common
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            bad = root / "bad"
+            bad.mkdir()
+            for payload in (
+                ["not", "an", "object"],
+                {"managed": "false"},
+                {"winedlloverrides": "version=n,b"},
+                {"plugins_sha256": "deadbeef"},
+                {"skyrim_ini": ["bad"]},
+                {"memory_high": {"boot": "-1G"}},
+                {"memory_high": {"other": "1G"}},
+            ):
+                (bad / "pack.json").write_text(json.dumps(payload))
+                with self.assertRaises(ValueError):
+                    common._load_pack_dir(bad)
+
+            empty_dir = root / "empty"
+            empty_dir.mkdir()
+            with self.assertRaises(ValueError):
+                common.resolve_pack(str(empty_dir))
+
+            fake_sms = json.dumps({
+                "enabled": "GTS",
+                "settings": {"game": str(empty_dir), "documents": str(root / "docs"), "local": str(root / "loc")},
+            })
+            with patch.dict("os.environ", {"COOP_PACK_DIR": str(empty_dir)}), \
+                 patch.object(common.subprocess, "run", return_value=argparse.Namespace(stdout=fake_sms)):
+                sms_pack = common.resolve_pack("1")
+            self.assertEqual(sms_pack["name"], "GTS")
+            self.assertEqual(sms_pack["pin_env"], {"COOP_PACK": "1", "COOP_PACK_DIR": ""})
+
+        shallow = common._pack_hardlink_root(Path("/tmp/shallow"))
+        self.assertEqual(shallow, Path("/tmp/skyrim-coop-duo/game-pack"))
+        root_child = common._pack_hardlink_root(Path("/shallow"))
+        self.assertEqual(root_child, common.TEST_HOME / "game-pack")
 
     @unittest.skipIf(WINDOWS, "Linux pack preparation and cgroup limits")
-    def test_managed_pack_skips_link_tree_and_merges_inis_and_overrides(self):
+    def test_managed_pack_skips_link_tree_and_refreshes_prefix_and_acls(self):
         from coop_harness import runtime
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -3476,57 +3540,244 @@ class PackDuoTests(unittest.TestCase):
             docs, local = root / "docs", root / "local"
             docs.mkdir()
             local.mkdir()
-            (docs / "Skyrim.ini").write_text("[General]\nsLanguage=ENGLISH\n")
+            (docs / "Skyrim.ini").write_text("[General]\nsLanguage=ENGLISH\n[Extra]\nOldKey=1\n")
             (docs / "SkyrimPrefs.ini").write_text("[Display]\n")
-            (local / "Plugins.txt").write_text("*Mod.esp\n")
+            plugins_bytes = b"*Mod.esp\n"
+            (local / "Plugins.txt").write_bytes(plugins_bytes)
+            sha = hashlib.sha256(plugins_bytes).hexdigest()
             pack_meta = {
                 "name": "sample",
-                "slug": "sample",
+                "slug": "sample-12345678",
                 "game": pack_dir,
                 "source": root / "steam",
                 "documents": docs,
                 "local": local,
                 "managed": True,
-                "plugins_sha256": "0" * 64,
-                "skyrim_ini": {"General": {"uiReferencesArrayDefaultSize": "16"},
-                               "Archive": {"bLoadEsmInMemory": "0"}},
+                "plugins_sha256": sha,
+                "skyrim_ini": {"General": {"uiReferencesArrayDefaultSize": "16"}, "Extra": {"OverrideKey": "A"}},
                 "skyrim_custom_ini": {"Archive": {"sResourceArchiveList": "Slim00.bsa"}},
                 "winedlloverrides": ["version=n,b"],
                 "memory_high": {"boot": "6G", "world": "2560M"},
             }
-            session = Session.__new__(Session)
+            session = Session()
+            self.addCleanup(session.close)
             game = Game("", install=pack_dir, prefix=root / "pack-prefix-sample-host")
             (game.prefix / "pfx/drive_c/users/steamuser").mkdir(parents=True)
             session.games = (game, Game("client", install=pack_dir, prefix=root / "pack-prefix-sample-client"))
             session.host, session.guest = session.games
+            sudo_ok = lambda *cmd: argparse.Namespace(returncode=0, stdout="", stderr="")
             with patch.multiple(runtime, PACK=pack_meta, GAME=pack_dir, STEAM_GAME=root / "steam"), \
                  patch.object(session, "link_pack_tree") as link_mock, \
-                 patch.object(session, "instance_users", return_value=[]), \
-                 patch.object(session, "instance_user", return_value=None), \
+                 patch.object(session, "instance_users", return_value=["coop2"]), \
+                 patch.object(session, "instance_user", return_value="coop2"), \
                  patch.object(session, "shown", return_value=True), \
                  patch.object(session, "own_prefix"), \
-                 patch.object(session, "enable_bundled_start"):
+                 patch.object(session, "enable_bundled_start"), \
+                 patch.object(session, "sudo", side_effect=sudo_ok) as sudo_mock:
                 session.ensure_duo_game()
                 link_mock.assert_not_called()
                 session.prepare_prefix(_game=game)
                 env = session.game_env(_game=game)
-                with patch.dict("os.environ", {"COOP_PACK_MEMCAP": "0"}):
-                    self.assertFalse(session._pack_memcap_enabled())
-            self.assertIn("uiReferencesArrayDefaultSize=16", (game.my_games / "Skyrim.ini").read_text())
-            self.assertIn("bLoadEsmInMemory=0", (game.my_games / "Skyrim.ini").read_text())
+                acl_targets = [call.args[-1] for call in sudo_mock.call_args_list if call.args and call.args[0] == "setfacl"]
+                self.assertIn(str(game.my_games), acl_targets)
+                self.assertIn(str(game.my_games.parent / "Skyrim.INI"), acl_targets)
+            self.assertIn("OverrideKey=A", (game.my_games / "Skyrim.ini").read_text())
             self.assertIn("sResourceArchiveList=Slim00.bsa", (game.my_games / "SkyrimCustom.ini").read_text())
-            self.assertTrue((game.my_games.parent / "Skyrim.INI/SKSE").is_dir())
+
+            # Source INI edit + removed override key + removed skyrim_custom_ini refreshes cleanly on reused prefix.
+            (docs / "Skyrim.ini").write_text("[General]\nsLanguage=FRENCH\n")
+            pack_meta["skyrim_ini"] = {"General": {"uiReferencesArrayDefaultSize": "16"}}
+            pack_meta["skyrim_custom_ini"] = {}
+            with patch.multiple(runtime, PACK=pack_meta, GAME=pack_dir, STEAM_GAME=root / "steam"), \
+                 patch.object(session, "instance_user", return_value=None), \
+                 patch.object(session, "own_prefix"), \
+                 patch.object(session, "enable_bundled_start"):
+                session.prepare_prefix(_game=game)
+            ini_text = (game.my_games / "Skyrim.ini").read_text()
+            self.assertIn("sLanguage=FRENCH", ini_text)
+            self.assertNotIn("OverrideKey=A", ini_text)
+            self.assertFalse((game.my_games / "SkyrimCustom.ini").exists())
+
+            # Failed setfacl fails clearly, and non-pack skips Skyrim.INI creation.
+            with patch.multiple(runtime, PACK=pack_meta, GAME=pack_dir, STEAM_GAME=root / "steam"), \
+                 patch.object(session, "instance_user", return_value="coop2"), \
+                 patch.object(session, "own_prefix"), \
+                 patch.object(session, "sudo", return_value=argparse.Namespace(returncode=1, stdout="", stderr="denied")):
+                with self.assertRaises(TestFailure):
+                    session.prepare_prefix(_game=game)
+
+            non_pack_game = Game("", install=pack_dir, prefix=root / "non-pack-host")
+            (non_pack_game.prefix / "pfx/drive_c/users/steamuser").mkdir(parents=True)
+            session.games = (non_pack_game, session.guest)
+            session.host = non_pack_game
+            with patch.multiple(runtime, PACK=None, GAME=pack_dir, STEAM_GAME=root / "steam"), \
+                 patch.object(session, "instance_user", return_value="coop2"), \
+                 patch.object(session, "own_prefix"), \
+                 patch.object(session, "enable_bundled_start"), \
+                 patch.object(session, "sudo", side_effect=sudo_ok):
+                session.prepare_prefix(_game=non_pack_game)
+            self.assertFalse((non_pack_game.my_games.parent / "Skyrim.INI").exists())
+
+            # plugins_sha256 rejects modified or missing Plugins.txt.
+            (local / "Plugins.txt").write_text("*Changed.esp\n")
+            with patch.multiple(runtime, PACK=pack_meta, GAME=pack_dir, STEAM_GAME=root / "steam"):
+                with self.assertRaises(TestFailure):
+                    session.ensure_duo_game()
+            (local / "Plugins.txt").unlink()
+            with patch.multiple(runtime, PACK=pack_meta, GAME=pack_dir, STEAM_GAME=root / "steam"):
+                with self.assertRaises(TestFailure):
+                    session.ensure_duo_game()
+
             overrides = env["WINEDLLOVERRIDES"].split(";")
             self.assertIn("version=n,b", overrides)
             self.assertIn("d3dcompiler_47=n,b", overrides)
+
+    @unittest.skipIf(WINDOWS, "Linux pack preparation and cgroup limits")
+    def test_pack_cgroup_lifecycle_and_transitions(self):
+        from coop_harness import runtime
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            cg_root = root / "cgroup"
+            cg_root.mkdir()
+            (cg_root / "cgroup.subtree_control").write_text("memory\n")
+            session = Session()
+            self.addCleanup(session.close)
+            game = Game("", install=root / "pack", prefix=root / "prefix-host")
+            guest = Game("client", install=root / "pack", prefix=root / "prefix-client")
+            session.games = (game, guest)
+            session.host, session.guest = game, guest
+            pack_meta = {"name": "sample", "slug": "sample-12345678", "memory_high": {"boot": "6G", "world": "2560M"}}
+
+            removed = []
+            with patch.multiple(runtime, PACK=pack_meta, CGROUP_ROOT=cg_root), \
+                 patch.object(session, "sudo", return_value=argparse.Namespace(returncode=0, stdout="", stderr="")), \
+                 patch.object(session, "_sudo_write", return_value=argparse.Namespace(returncode=1, stderr="perm")), \
+                 patch.object(session, "_remove_pack_cgroup", side_effect=lambda _game=None: removed.append(_game)):
+                self.assertIsNone(session._ensure_pack_cgroup("6G", _game=game))
+                self.assertEqual(removed, [game])
+
+            writes = []
+            with patch.multiple(runtime, PACK=pack_meta, CGROUP_ROOT=cg_root), \
+                 patch.object(session, "sudo", side_effect=lambda *cmd: (cg_root / "sample-12345678-host").mkdir(exist_ok=True) or argparse.Namespace(returncode=0, stdout="", stderr="")), \
+                 patch.object(session, "_sudo_write", side_effect=lambda path, text: writes.append((path.name, text.strip())) or argparse.Namespace(returncode=0, stderr="")), \
+                 patch.object(session, "wait_for", side_effect=[{"pid": 1}, True]), \
+                 patch.object(session, "run_console"):
+                cg_path = session._ensure_pack_cgroup("6G", _game=game)
+                self.assertIsNotNone(cg_path)
+                session.await_launch(argparse.Namespace(cell="QASmoke", save="", boot_timeout=1, world_timeout=1), Mock(), _game=game)
+            self.assertEqual(writes[0], ("memory.high", str(6 * (1 << 30))))
+            self.assertEqual(writes[1], ("memory.high", str(2560 * (1 << 20))))
+
+            # finishes_join lowers guest memory.high.
+            guest_writes = []
+            with patch.object(session, "apply_pack_world_memcap", side_effect=lambda _game=None: guest_writes.append(_game)) as mem_mock, \
+                 patch.object(session, "wait_for", return_value=True), \
+                 patch.object(session, "join_status", return_value={"joining": False}), \
+                 patch.object(session, "game_state", return_value={"online": True}), \
+                 patch.object(session, "world_sync_problems", return_value=[]):
+                session.finishes_join("saved world")
+            self.assertEqual(guest_writes, [guest])
+
+            # start_game wrapper warns on failed cgroup.procs write and still execs Skyrim launcher.
+            shim_dir = root / "bin"
+            shim_dir.mkdir()
+            sudo_shim = shim_dir / "sudo"
+            sudo_shim.write_text("#!/usr/bin/env bash\nexit 1\n")
+            sudo_shim.chmod(0o755)
+            fake_cmd = [str(root / "run-ok")]
+            (root / "run-ok").write_text("#!/usr/bin/env bash\necho started-ok\n")
+            (root / "run-ok").chmod(0o755)
+            (root / "runs").mkdir()
+            captured = {}
+
+            def fake_popen(cmd, **kwargs):
+                captured["cmd"] = cmd
+                if stdout := kwargs.get("stdout"):
+                    stdout.close()
+                return Mock()
+
+            with patch.multiple(runtime, PACK=pack_meta, CGROUP_ROOT=cg_root, PROTON=root, ROOT=root), \
+                 patch.object(session, "ensure_user_steam"), \
+                 patch.object(session, "instance_user", return_value=None), \
+                 patch.object(session, "as_instance_user", return_value=fake_cmd), \
+                 patch.object(session, "game_env", return_value=dict(os.environ)), \
+                 patch.object(session, "_ensure_pack_cgroup", return_value=cg_root / "sample-12345678-host"), \
+                 patch.object(runtime.subprocess, "Popen", side_effect=fake_popen):
+                session.start_game(root / "runs", _game=game)
+            res = subprocess.run(captured["cmd"], env={**os.environ, "PATH": f"{shim_dir}:{os.environ['PATH']}"}, capture_output=True, text=True)
+            self.assertEqual(res.returncode, 0)
+            self.assertIn("started-ok", res.stdout)
+            self.assertIn("warning: could not attach", res.stderr)
+
+            # stop_game cleans up cgroup.
+            with patch.multiple(runtime, PACK=pack_meta), \
+                 patch.object(session, "prefix_processes", return_value=[]), \
+                 patch.object(session, "_remove_pack_cgroup") as rm_cg:
+                self.assertTrue(session.stop_game(_game=game))
+                rm_cg.assert_called_once_with(_game=game)
+
+    def test_duo_lock_pins_pack_and_mcp_switch_failures_keep_env(self):
+        from coop_harness import mcp_tools
+        from coop_harness.actions import repro
+
+        session = Session()
+        self.addCleanup(session.close)
+        session.DUO_LOCK = None
+        pin = {"COOP_PACK": "/tmp/canonical-pack"}
+        with patch.object(repro, "PACK", {"pin_env": pin}):
+            lock = session.duo_lock("worker")
+        if lock is not None:
+            self.assertIn("COOP_PACK=/tmp/canonical-pack", lock.stop_command)
+
+        # Invalid pack returns tool failure and preserves os.environ.
+        with tempfile.TemporaryDirectory() as temp:
+            pack_dir = Path(temp) / "gts"
+            pack_dir.mkdir()
+            (pack_dir / "pack.json").write_text(json.dumps({"name": "gts"}))
+            fake_session = MagicMock()
+            fake_session.games = [argparse.Namespace(name="", read_status=lambda: None), argparse.Namespace(name="client", read_status=lambda: None)]
+            fake_session.duo_lock.return_value = None
+            with patch.dict("os.environ", {"COOP_PACK": "0", "COOP_PACK_DIR": ""}), \
+                 patch.object(mcp_tools, "PACK", None), \
+                 patch.object(mcp_tools, "session", fake_session), \
+                 patch.object(mcp_tools, "duo", {"process": None, "log": None, "pending_world_cap": False}):
+                bad_res = mcp_tools.TOOLS["duo_start"](pack="missing-pack-xyz")
+                self.assertFalse(bad_res["ok"])
+                self.assertIn("not found", bad_res["failure"])
+                self.assertEqual(os.environ.get("COOP_PACK"), "0")
+
+                # pack="0" matches non-pack directly without reloading.
+                booting = Mock()
+                booting.poll.return_value = None
+                with patch.object(mcp_tools, "duo", {"process": booting, "log": None, "pending_world_cap": False}):
+                    ok_res = mcp_tools.TOOLS["duo_start"](pack="0")
+                self.assertTrue(ok_res["ok"])
+
+                # Failed reload_harness restores original COOP_PACK / COOP_PACK_DIR.
+                fake_server = argparse.Namespace(reload_harness=Mock(side_effect=RuntimeError("boom")))
+                target = mcp_tools._resolve_pack_target(str(pack_dir))
+                with patch.dict("sys.modules", {"__main__": fake_server}), \
+                     patch.object(mcp_tools, "shared", {"session": fake_session, "_orig_pack_dir": ""}):
+                    with self.assertRaises(TestFailure):
+                        mcp_tools._switch_pack(target)
+                self.assertEqual(os.environ.get("COOP_PACK"), "0")
+                self.assertEqual(os.environ.get("COOP_PACK_DIR"), "")
+
+                # _maybe_apply_world_memcap applies world cap once when world_ready becomes True.
+                fake_session.host.read_status.return_value = {"session": {"world_ready": True}}
+                duo_state = {"process": None, "log": None, "pending_world_cap": True}
+                with patch.object(mcp_tools, "duo", duo_state):
+                    mcp_tools._maybe_apply_world_memcap()
+                    self.assertFalse(duo_state["pending_world_cap"])
+                    fake_session.apply_pack_world_memcap.assert_called_once_with(_game=fake_session.host)
 
     def test_parse_cgroup_size(self):
         from coop_harness.runtime import parse_cgroup_size
         self.assertEqual(parse_cgroup_size("6G"), 6 * (1 << 30))
         self.assertEqual(parse_cgroup_size("2560M"), 2560 * (1 << 20))
+        self.assertEqual(parse_cgroup_size("1024K"), 1024 * (1 << 10))
+        self.assertEqual(parse_cgroup_size(4096), 4096)
         self.assertEqual(parse_cgroup_size("max"), "max")
-
-    def test_compare_field_clamps_opaque_alpha(self):
-        from coop_harness.comparisons import compare_field
-        self.assertIsNone(compare_field("state.alpha", 2.25, 1.0, {}))
-        self.assertEqual(compare_field("state.alpha", -1.0, 1.0, {}), "differs")
+        for bad in ("", "-1M", "10X", True, "nan", "0"):
+            with self.assertRaises(ValueError):
+                parse_cgroup_size(bad)

@@ -1,11 +1,13 @@
 """Late-save fixtures retain the story's weather and actors while detecting new leftovers."""
 import contextlib
+import itertools
 import json
 import unittest
 from unittest.mock import Mock, patch
 
 from coop_harness import Session
 from coop_harness.common import CLEAR_WEATHER
+from coop_harness.errors import TestFailure
 
 
 class LateBaseline(unittest.TestCase):
@@ -145,18 +147,92 @@ class LateBaseline(unittest.TestCase):
         functions['console_on'].assert_not_called()
         self.assertEqual(self.session.check_baseline(), [])
 
-    def test_dismiss_pack_popups_clicks_when_pack_is_enabled(self):
-        host_menus = iter([['MessageBoxMenu'], []])
-        client_menus = iter([['HUD Menu']])
-        with patch.object(self.session, 'menus', side_effect=lambda name: next(host_menus if name == '' else client_menus, [])), \
+    def test_pack_qasmoke_resident_added_later_and_ff_cleanup(self):
+        functions = self.fixture()
+        self.home['world'].pop('live', None)
+        functions['owned_npcs'].side_effect = lambda name: [0x1A67F, 0xD8C56, 0xFF000800] if not name else []
+        functions['remote_npcs'].return_value = {0x1A67F, 0xD8C56, 0xFF000801}
+        with patch('coop_harness.fixtures.PACK', {'name': 'sample'}):
+            self.session.reset_baseline()
+            commands = [call.args for call in functions['console_on'].call_args_list]
+            self.assertEqual(commands, [('', 'FF000800.disable'), ('', 'FF000800.markfordelete')])
+            problems = self.session.check_baseline()
+            self.assertTrue(any('FF000800' in problem for problem in problems))
+            self.assertTrue(any('FF000801' in problem for problem in problems))
+            self.assertFalse(any('000D8C56' in problem for problem in problems))
+
+            functions['owned_npcs'].side_effect = lambda name: [0x1A67F, 0xD8C56] if not name else []
+            functions['remote_npcs'].return_value = {0x1A67F, 0xD8C56}
+            self.assertEqual(self.session.check_baseline(), [])
+
+    def test_dismiss_pack_popups_handles_stacked_notices_choices_and_wait_failures(self):
+        # Non-pack mode never touches MessageBoxMenu.
+        with patch.object(self.session, 'menus', return_value=['MessageBoxMenu']), \
              patch.object(self.session, 'presses_box_button') as click_mock, \
-             patch.object(self.session, 'wait_for', Mock()):
-            with patch('coop_harness.fixtures.PACK', None):
-                self.session.dismiss_pack_popups()
+             patch('coop_harness.fixtures.PACK', None):
+            self.session.dismiss_pack_popups()
             click_mock.assert_not_called()
-            with patch('coop_harness.fixtures.PACK', {'name': 'sample'}):
+
+        # Stacked single-button notices (menu stays open while body text advances) click until closed.
+        host_states = [
+            ('Notice 1', 100.0, None),
+            ('Notice 2', 100.0, None),
+            None,
+        ]
+        host_idx = {'i': 0}
+
+        def host_menus(name):
+            if name == '':
+                return ['MessageBoxMenu'] if host_states[host_idx['i']] is not None else []
+            return ['HUD Menu']
+
+        def host_var(name, menu, path):
+            state = host_states[host_idx['i']]
+            if path == '_root.MessageMenu.MessageText.text':
+                return state[0]
+            if path == '_root.MessageMenu.Buttons.Button0._x':
+                return state[1]
+            if path == '_root.MessageMenu.Buttons.Button1._x':
+                return state[2]
+            return None
+
+        def click(name, button):
+            host_idx['i'] += 1
+
+        with patch.object(self.session, 'menus', side_effect=host_menus), \
+             patch.object(self.session, 'menu_var', side_effect=host_var), \
+             patch.object(self.session, 'presses_box_button', side_effect=click) as click_mock, \
+             patch.object(self.session, 'check_for_crash'), \
+             patch('coop_harness.runtime.time.sleep'), \
+             patch('coop_harness.fixtures.PACK', {'name': 'sample'}):
+            self.session.dismiss_pack_popups()
+        self.assertEqual(click_mock.call_args_list, [(('', 0),), (('', 0),)])
+
+        # Multi-option choice (Button1 present) and startup_notices mismatch leave box untouched.
+        with patch.object(self.session, 'menus', return_value=['MessageBoxMenu']), \
+             patch.object(self.session, 'menu_var', side_effect=lambda n, m, p: 'Choose' if 'MessageText' in p else 10.0), \
+             patch.object(self.session, 'presses_box_button') as click_mock, \
+             patch('coop_harness.fixtures.PACK', {'name': 'sample'}):
+            self.session.dismiss_pack_popups()
+        click_mock.assert_not_called()
+
+        with patch.object(self.session, 'menus', return_value=['MessageBoxMenu']), \
+             patch.object(self.session, 'menu_var', side_effect=lambda n, m, p: 'Other mod popup' if 'MessageText' in p else (10.0 if 'Button0' in p else None)), \
+             patch.object(self.session, 'presses_box_button') as click_mock, \
+             patch('coop_harness.fixtures.PACK', {'name': 'sample', 'startup_notices': ['Expected notice']}):
+            self.session.dismiss_pack_popups()
+        click_mock.assert_not_called()
+
+        # Real wait_for timeout propagates instead of being swallowed.
+        with patch.object(self.session, 'menus', return_value=['MessageBoxMenu']), \
+             patch.object(self.session, 'menu_var', side_effect=lambda n, m, p: 'Stuck notice' if 'MessageText' in p else (10.0 if 'Button0' in p else None)), \
+             patch.object(self.session, 'presses_box_button'), \
+             patch.object(self.session, 'check_for_crash'), \
+             patch('coop_harness.runtime.time.sleep'), \
+             patch('coop_harness.runtime.time.monotonic', side_effect=itertools.count(0.0, 1.0)), \
+             patch('coop_harness.fixtures.PACK', {'name': 'sample'}):
+            with self.assertRaises(TestFailure):
                 self.session.dismiss_pack_popups()
-            click_mock.assert_called_once_with('', 0)
 
 
 if __name__ == '__main__':

@@ -16,6 +16,7 @@ from skyrim_runtime import game_executable
 from .common import (
     PACK,
     PREFIX_STEM,
+    parse_cgroup_size,
     VERSIONLIB_NAME,
     SKSE_DLL_NAME,
     SKYRIM_VERSION,
@@ -64,17 +65,6 @@ def late_save_sources():
 # The plugin's file name before the rename: left in Plugins it would load beside ours.
 OLD_DLL_NAME = "SkyrimTogetherClient.dll"
 CGROUP_ROOT = Path("/sys/fs/cgroup/skyrimcoop-pack")
-
-
-def parse_cgroup_size(value):
-    """Parses 'max' or a K/M/G-suffixed size string into bytes (or 'max') for cgroup memory.high."""
-    text = str(value).strip()
-    if text.lower() == "max":
-        return "max"
-    upper = text.upper()
-    mult = {"K": 1 << 10, "M": 1 << 20, "G": 1 << 30}.get(upper[-1:], 1)
-    number = upper[:-1] if upper[-1:] in "KMG" else upper
-    return int(float(number) * mult)
 
 from .utilities import (
     atomic_write,
@@ -343,8 +333,15 @@ class Runtime:
             return None
         if ctx.sudo("mkdir", "-p", str(cg_path)).returncode != 0:
             return None
-        ctx._set_pack_cgroup_high(limit, _game=_game)
+        if not ctx._set_pack_cgroup_high(limit, _game=_game):
+            ctx._remove_pack_cgroup(_game=_game)
+            return None
         return cg_path
+
+    def apply_pack_world_memcap(ctx, *, _game=None):
+        if ctx._pack_memcap_enabled():
+            return ctx._set_pack_cgroup_high(ctx._pack_mem_limit("world", "2560M"), _game=_game)
+        return False
 
     def _set_pack_cgroup_high(ctx, limit, *, _game=None):
         cg_path = ctx._pack_cgroup_path(_game=_game)
@@ -410,14 +407,20 @@ class Runtime:
                 log_path = GAME / name
                 if log_path.is_symlink():
                     log_path.unlink()
-            expected_sha = PACK.get("plugins_sha256")
-            if expected_sha and PACK.get("local") and (PACK["local"] / "Plugins.txt").is_file():
-                current_sha = hashlib.sha256((PACK["local"] / "Plugins.txt").read_bytes()).hexdigest()
-                if current_sha != expected_sha:
-                    log(f"warning: {PACK['local'] / 'Plugins.txt'} changed since {GAME} was prepared; rerun prepare-pack.sh if mods changed")
+            if expected_sha := PACK.get("plugins_sha256"):
+                plugins_txt = PACK["local"] / "Plugins.txt" if PACK.get("local") else None
+                if not plugins_txt or not plugins_txt.is_file():
+                    raise ctx.failure(f"pack {PACK['name']} requires Plugins.txt matching plugins_sha256, but it is missing "
+                                      f"({plugins_txt or 'local not set'}); rerun prepare-pack.sh")
+                current_sha = hashlib.sha256(plugins_txt.read_bytes()).hexdigest()
+                if current_sha.lower() != expected_sha.lower():
+                    raise ctx.failure(f"{plugins_txt} changed since {GAME} was prepared (got {current_sha[:12]}, "
+                                      f"expected {expected_sha[:12]}); rerun prepare-pack.sh")
             me = pwd.getpwuid(os.getuid()).pw_name
             for user in ctx.instance_users():
-                ctx.sudo("setfacl", "-R", "-m", f"u:{user}:rwX,d:u:{user}:rwX,u:{me}:rwX,d:u:{me}:rwX", str(GAME / "Data/SKSE"))
+                res = ctx.sudo("setfacl", "-R", "-m", f"u:{user}:rwX,d:u:{user}:rwX,u:{me}:rwX,d:u:{me}:rwX", str(GAME / "Data/SKSE"))
+                if res is not None and res.returncode != 0:
+                    raise ctx.failure(f"setfacl failed on {GAME / 'Data/SKSE'}: {res.stderr.strip()}")
             return
         if GAME == STEAM_GAME:
             return
@@ -760,36 +763,52 @@ class Runtime:
                                             ctx.game_env(_game=_game), _game=_game), env=ctx.game_env(_game=_game), cwd=_game.install, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                            timeout=300)
         _game.my_games.mkdir(parents=True, exist_ok=True)
-        # Older CommonLibSSE-NG plugins resolve log_directory() to Skyrim.INI/SKSE and throw if absent.
-        legacy_skse_logs = _game.my_games.parent / "Skyrim.INI/SKSE"
-        legacy_skse_logs.mkdir(parents=True, exist_ok=True)
+        acl_targets = [_game.my_games]
+        if PACK:
+            # Older CommonLibSSE-NG plugins resolve log_directory() to Skyrim.INI/SKSE and throw if absent.
+            legacy_skse_logs = _game.my_games.parent / "Skyrim.INI/SKSE"
+            legacy_skse_logs.mkdir(parents=True, exist_ok=True)
+            acl_targets.append(legacy_skse_logs.parent)
         if user := ctx.instance_user(_game=_game):  # made by this user: the game's user writes its SKSE logs and saves here
-            ctx.sudo("setfacl", "-R", "-m", f"u:{user}:rwX,d:u:{user}:rwX", str(_game.my_games))
-            ctx.sudo("setfacl", "-R", "-m", f"u:{user}:rwX,d:u:{user}:rwX", str(legacy_skse_logs.parent))
+            for target in acl_targets:
+                res = ctx.sudo("setfacl", "-R", "-m", f"u:{user}:rwX,d:u:{user}:rwX", str(target))
+                if res is not None and res.returncode != 0:
+                    raise ctx.failure(f"setfacl failed on {target}: {res.stderr.strip()}")
         skyrim_ini, prefs_ini = _game.my_games / "Skyrim.ini", _game.my_games / "SkyrimPrefs.ini"
-        if PACK:  # the pack's INI settings and load order, as SkyrimModSync or pack.json specifies them
-            if PACK.get("documents"):
-                for name in ("Skyrim.ini", "SkyrimPrefs.ini"):
-                    if not (_game.my_games / name).exists() and (PACK["documents"] / name).exists():
-                        shutil.copyfile(PACK["documents"] / name, _game.my_games / name)  # copy() keeps mode 600: unreadable to coop2
+        if PACK:  # refresh pack INIs and load order each boot so source/manifest changes don't leave stale settings
+            docs = PACK.get("documents")
+            for name, default_name in (("Skyrim.ini", "Skyrim_Default.ini"), ("SkyrimPrefs.ini", "Low.ini")):
+                if docs and (docs / name).exists():
+                    shutil.copyfile(docs / name, _game.my_games / name)  # copy() keeps mode 600: unreadable to coop2
+                else:
+                    shutil.copyfile(_game.install / default_name, _game.my_games / name)
             if PACK.get("local"):
                 order = ctx.load_order_file(_game=_game)
                 order.parent.mkdir(parents=True, exist_ok=True)
                 for name in ("Plugins.txt", "loadorder.txt"):
                     if (PACK["local"] / name).exists():
                         shutil.copyfile(PACK["local"] / name, order.parent / name)
-        if not skyrim_ini.exists():
-            shutil.copy(_game.install / "Skyrim_Default.ini", skyrim_ini)
-        if not prefs_ini.exists():
-            shutil.copy(_game.install / "Low.ini", prefs_ini)
-        if PACK:
             pack_ini = PACK.get("skyrim_ini") or {
                 "General": {"uiReferencesArrayDefaultSize": "16"},
                 "Archive": {"bLoadEsmInMemory": "0", "bLoadArchiveInMemory": "0"},
             }
             set_ini(skyrim_ini, pack_ini)
-            if custom_ini := PACK.get("skyrim_custom_ini"):
-                set_ini(_game.my_games / "SkyrimCustom.ini", custom_ini)
+            custom_path = _game.my_games / "SkyrimCustom.ini"
+            custom_ini = PACK.get("skyrim_custom_ini")
+            if docs and (docs / "SkyrimCustom.ini").exists():
+                shutil.copyfile(docs / "SkyrimCustom.ini", custom_path)
+                if custom_ini:
+                    set_ini(custom_path, custom_ini)
+            elif custom_ini:
+                custom_path.unlink(missing_ok=True)
+                set_ini(custom_path, custom_ini)
+            else:
+                custom_path.unlink(missing_ok=True)
+        else:
+            if not skyrim_ini.exists():
+                shutil.copy(_game.install / "Skyrim_Default.ini", skyrim_ini)
+            if not prefs_ini.exists():
+                shutil.copy(_game.install / "Low.ini", prefs_ini)
         set_ini(skyrim_ini, {"General": {
             "sIntroSequence": "",                     # no Bethesda logo videos
             "sStartingConsoleCommand": "",  # 1.6.1170 only runs this at shutdown; the plugin runs boot.txt instead
@@ -897,8 +916,7 @@ class Runtime:
         log("Player is in the world")
         # The Survival Mode prompt opens on the first exterior and pauses the game until answered.
         ctx.run_console("set Survival_PlayerHasBeenPrompted to 1", _game=_game)
-        if ctx._pack_memcap_enabled():
-            ctx._set_pack_cgroup_high(ctx._pack_mem_limit("world", "2560M"), _game=_game)
+        ctx.apply_pack_world_memcap(_game=_game)
         return launcher
 
     def start_game(ctx, run_dir, *, _game=None):
@@ -909,7 +927,13 @@ class Runtime:
         command = ctx.as_instance_user([str(ctx.instance_runtime(_game=_game) / "run"), "--", str(PROTON / "proton"), "waitforexitandrun",
                                         str(_game.install / "skse64_loader.exe")], ctx.game_env(_game=_game), _game=_game)
         if ctx._pack_memcap_enabled() and (cg_path := ctx._ensure_pack_cgroup(ctx._pack_mem_limit("boot", "6G"), _game=_game)):
-            command = ["bash", "-c", 'echo $$ | sudo -n tee "$1/cgroup.procs" >/dev/null && exec "${@:2}"', "_", str(cg_path), *command]
+            command = [
+                "bash", "-c",
+                'if ! echo $$ | sudo -n tee "$1/cgroup.procs" >/dev/null; then '
+                'echo "warning: could not attach pid $$ to $1/cgroup.procs; running without memory.high cap" >&2; fi; '
+                'exec "${@:2}"',
+                "_", str(cg_path), *command,
+            ]
         return subprocess.Popen(
             command,
             env=ctx.game_env(_game=_game), cwd=_game.install, stdout=output, stderr=subprocess.STDOUT, start_new_session=True)

@@ -71,7 +71,7 @@ class Fixtures:
                     "level": ctx.game_state(name).get("level"), "cell": placement.get("cell"), "cell_name": cell_name,
                     "values": {value: me.get("values", {}).get(f"max_{value}") for value in PLAYER_VALUES},
                     "world": world,
-                    # Modpacks may place resident plugin NPCs (< CREATED_ID) in QASmoke; keep those while still cleaning spawned FF... actors.
+                    # Keep placed plugin residents (< CREATED_ID) in pack QASmoke; drop spawned FF actors.
                     "npcs": (sorted(ctx.owned_npcs(name)) if populated
                              else sorted(a for a in ctx.owned_npcs(name) if a < CREATED_ID) if PACK else []),
                     "copies": (sorted(ctx.remote_npcs(ctx.actors_on(name))) if populated
@@ -104,9 +104,10 @@ class Fixtures:
         return [int(a) for a in ctx.local_player(instance).get("local_actors", {})]
 
     def baseline_npc_additions(ctx, actors, home, field):
-        """Story saves can load more placed actors; new test-created actors still need cleanup."""
+        """Story saves and modpacks can load placed plugin actors; new FF actors still need cleanup."""
+        allow_placed = bool(home["world"].get("live") or PACK)
         return sorted(actor for actor in set(actors) - set(home.get(field, []))
-                      if not home["world"].get("live") or actor >= CREATED_ID)
+                      if not allow_placed or actor >= CREATED_ID)
 
     def foreign_in_hands(ctx, state, home):
         """Something in the hands that the baseline does not wear (a test's sword or spell)."""
@@ -156,20 +157,34 @@ class Fixtures:
         ctx.run_console(f"player.setangle z {math.degrees(home['heading']) % 360:.0f}", _game=_game)
         ctx.run_console("player.setangle x 0", _game=_game)
 
+    def message_box_state(ctx, instance):
+        if "MessageBoxMenu" not in (ctx.menus(instance) or ()):
+            return None
+        text = ctx.menu_var(instance, "MessageBoxMenu", "_root.MessageMenu.MessageText.text") or ""
+        has_button0 = ctx.menu_var(instance, "MessageBoxMenu", "_root.MessageMenu.Buttons.Button0._x") is not None
+        has_button1 = ctx.menu_var(instance, "MessageBoxMenu", "_root.MessageMenu.Buttons.Button1._x") is not None
+        return (text, has_button0, has_button1)
+
     def dismiss_pack_popups(ctx, limit=8):
-        """Modpacks often open startup MessageBoxMenu notices after QASmoke loads; clear them before checking baseline."""
+        """Dismiss single-button startup notices in pack mode before baseline checks."""
         if not PACK:
             return
+        patterns = PACK.get("startup_notices") or ()
         for name in ("", "client"):
             for _ in range(limit):
-                if "MessageBoxMenu" not in (ctx.menus(name) or ()):
+                before = ctx.message_box_state(name)
+                if before is None:
                     break
-                try:
-                    ctx.presses_box_button(name, 0)
-                    ctx.wait_for(f"[{name or 'host'}] startup MessageBoxMenu closes",
-                                 lambda name=name: "MessageBoxMenu" not in (ctx.menus(name) or ()), 2.0)
-                except Exception:
+                text, has_button0, has_button1 = before
+                if not has_button0 or has_button1:
+                    log(f"[{name or 'host'}] leaving MessageBoxMenu open (not a single-button notice): {text[:80]!r}")
                     break
+                if patterns and not any(pattern in text for pattern in patterns):
+                    log(f"[{name or 'host'}] leaving unmatched MessageBoxMenu open: {text[:80]!r}")
+                    break
+                ctx.presses_box_button(name, 0)
+                ctx.wait_for(f"[{name or 'host'}] startup MessageBoxMenu closes or advances",
+                             lambda name=name, before=before: ctx.message_box_state(name) != before, 2.0)
 
     def reset_baseline(ctx):
         if ctx.game_state("client").get("online") is False:
