@@ -253,7 +253,7 @@ TEST_CASE("A character file holds one record of this build", "[records]")
     record.CharacterId = 0x1234;
     record.Account = "steam:7";
     record.LastWorld = "id:00000000000000aa/0000BEEF";
-    record.WornParty = {{GameId(0, 0x12EB7), "[P] Iron Sword"}};
+    record.WornParty = {{GameId(0, 0x12EB7), "[Q] Iron Sword"}};
     CHECK(CharacterRecords::DecodeOne(CharacterRecords::EncodeOne(record)) == record);
     CHECK_FALSE(CharacterRecords::DecodeOne("not a record"));
     record.CharacterId = 0;

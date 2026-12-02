@@ -448,7 +448,7 @@ SCENARIO("A friend brings its character from a game of its own into the host's w
 SCENARIO("A character joining another host carries that host's party items and its own gold, none of the world's it brought",
          "[join][party-items]")
 {
-    constexpr uint32_t kSword = 0x00012EB7;  // the host's party's quest reward
+    constexpr uint32_t kSword = 0x00012EB7;  // the host's party's, a quest alias holding it
     constexpr uint32_t kHelmet = 0x00012E4D; // the host's own, worn
     constexpr uint32_t kDagger = 0x0001397E; // the friend's own
     constexpr uint32_t kBreezehome = 0x00093B08;
@@ -469,13 +469,13 @@ SCENARIO("A character joining another host carries that host's party items and i
     helmet.ExtraWorn = true;
     hosts.Items.Entries = {Item(0xF, 50), helmet};
     Plays(host, hosts);
-    party.As(host, [&] { hostEngine.QuestGivesItem(FakeEngine::kPlayer, kSword, 1); });
+    party.As(host, [&] { hostEngine.AliasCreatesIn(FakeEngine::kPlayer, kSword, {0x39645, 30, true}); });
     party.Until([&] { return hostEngine.CountOf(FakeEngine::kPlayer, kSword) == 1; }, "the host's party has the sword");
 
     // The friend's character comes from another party: its party key, a plain key it found there, its own dagger.
     PlayerRecord lydia = LydiasCharacter();
     Inventory::Entry stale = Item(kBreezehome, 1);
-    stale.ExtraName = "[P] Key to Breezehome";
+    stale.ExtraName = "[Q] Key to Breezehome";
     lydia.Items.Entries.push_back(stale);
     lydia.Items.Entries.push_back(Item(kOtherKey, 1));
     lydia.Items.Entries.push_back(Item(kDagger, 1));
@@ -485,7 +485,7 @@ SCENARIO("A character joining another host carries that host's party items and i
     THEN("it carries the host's party's sword, its own gold and dagger, no key it brought and nothing of the host's own")
     {
         party.Until([&] { return guestEngine.CountOf(FakeEngine::kPlayer, kSword) == 1; }, "the friend carries the party's sword");
-        CHECK(guestEngine.EntriesOf(FakeEngine::kPlayer, kSword).front().ExtraName == "[P] Iron Sword");
+        CHECK(guestEngine.EntriesOf(FakeEngine::kPlayer, kSword).front().ExtraName == "[Q] Iron Sword");
         CHECK(guestEngine.CountOf(FakeEngine::kPlayer, 0xF) == 300);
         CHECK(guestEngine.CountOf(FakeEngine::kPlayer, kDagger) == 1);
         CHECK(guestEngine.CountOf(FakeEngine::kPlayer, kBreezehome) == 0);
@@ -499,7 +499,7 @@ SCENARIO("A character joining another host carries that host's party items and i
     {
         party.Until([&] { return guestEngine.CountOf(FakeEngine::kPlayer, kSword) == 1; }, "the friend carries the party's sword");
         auto& items = guestEngine.Actors.at(FakeEngine::kPlayer).Items.Entries;
-        std::ranges::find(items, std::string("[P] Iron Sword"), &Inventory::Entry::ExtraName)->ExtraWornLeft = true;
+        std::ranges::find(items, std::string("[Q] Iron Sword"), &Inventory::Entry::ExtraName)->ExtraWornLeft = true;
         items.push_back(Item(kSword, 1));
         guestEngine.Player.Level = 13;
         party.As(guest, [&] { guest.GetDispatcher().trigger(MenuEvent{"LevelUp Menu", false}); });
@@ -510,7 +510,7 @@ SCENARIO("A character joining another host carries that host's party items and i
         REQUIRE(cSwords.size() == 2);
         for (const auto& cSword : cSwords)
         {
-            CHECK(cSword.ExtraWornLeft == (cSword.ExtraName == "[P] Iron Sword"));
+            CHECK(cSword.ExtraWornLeft == (cSword.ExtraName == "[Q] Iron Sword"));
             CHECK_FALSE(cSword.ExtraWorn);
         }
     }

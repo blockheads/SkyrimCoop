@@ -147,12 +147,12 @@ the database.
 Two rules, no engine read beyond the inventory's (`inventory-changes.md`).
 
 1. **A record holds only the player's own things.** `PartyItems::OwnItem`: not a quest item, not a party stack
-   (`[P] ` name), not a key (form type `KEYM` 45); gold is own. `JoinBridge::ReadPlayer` filters the record as it is
+   (`[Q] ` name), not a key (form type `KEYM` 45); gold is own. `JoinBridge::ReadPlayer` filters the record as it is
    read and keeps the worn party stacks' base, name and hand (`WornParty`). The join's apply (`JoinBridge::ApplyItems`, under
    the inventory and equip overrides) removes only the save player's own stacks, unequips the kept ones the host's
    player wore, adds the record's own stacks (filtered again: an older record), sets the magic, and wears the
    same named `WornParty` stacks in their hands (inventory-changes.md, "What a join's inventory apply leaves"). The party's items arrive as before (`NotifyPartyItems`); `SetPartyItems` still drops
-   a stale `[P]` stack, for a reconnect that applies no record.
+   a stale `[Q]` stack, for a reconnect that applies no record.
 2. **One id per character.** `PlayerRecord::CharacterId` (random 64-bit, never 0), `Account` (the player's key) and
    `LastWorld` (the host's `PlayerId/CurrentCharacter`, `AuthenticationResponse::World`, kept from the gate's reply and
    the accepted one). `CurrentCharacter` is the manager's `currentCharacterID`, which a load sets from the save's file

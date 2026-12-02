@@ -131,7 +131,7 @@ void ApplyItems(PlayerCharacter& aPlayer, const PlayerRecord& acRecord) noexcept
                 aPlayer.AddOrRemoveItem(cEntry, true);
     }
     aPlayer.SetMagicEquipment(acRecord.Items.CurrentMagicEquipment);
-    // The same world stack (its name, a [P] tag) in the same hand; a plain stack of that base is not it. 38894.
+    // The same world stack (its name, a [Q] tag) in the same hand; a plain stack of that base is not it. 38894.
     const Inventory cCarried = aPlayer.GetActorInventory();
     for (const PlayerRecord::Worn& cWorn : acRecord.WornParty)
     {

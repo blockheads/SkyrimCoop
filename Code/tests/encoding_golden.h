@@ -76,6 +76,7 @@
 {"NotifyInterruptCast", "0a9120ddbfffffffffffffff01"},
 {"NotifyInventoryChanges", "099120a340b360bbfffeffffffffffff010000a840e7c001f7e0018981020200002441c59efdffffffffffff01b3fefcffffffffffff0100005441efc103ffe10300008241dfddfbffffffffffff01cdbdfbffffffffffff0100009a41d58205e5a2050000b24187e305998306a9a306c5bcf9ffffffffffff017500733237dd8307eda30700"},
 {"NotifyItemDropped", "359120a340b360"},
+{"NotifyItemGift", "589120a340cd9fffffffffffffff0100008840d5a001e7c001f7e0010200001441d5befdffffffffffff01c59efdffffffffffff0100004441dda103efc10300007441effdfbffffffffffff01dfddfbffffffffffff0100009241c3e204d582050000aa41f7c20587e305998306d7dcf9ffffffffffff016a00733236cbe306dd830701"},
 {"NotifyLeash", "534500"},
 {"NotifyLockCrime", "339120"},
 {"NotifyMeleeStagger", "3a9120a34000005040"},

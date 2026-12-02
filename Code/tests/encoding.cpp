@@ -1198,7 +1198,7 @@ TEST_CASE("A truncated message decodes to nothing, not zeros", "[encoding.decode
     NotifyPartyItems items;
     items.Items.resize(2);
     items.Items[0].BaseId = GameId(0, 0x12EB7);
-    items.Items[0].ExtraName = "[P] Iron Sword";
+    items.Items[0].ExtraName = "[Q] Iron Sword";
     items.Items[1].BaseId = GameId(0, 0x93B08);
     CheckEveryCutFails(Written(items), NotifyMessageFactory{});
 
