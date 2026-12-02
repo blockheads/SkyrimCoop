@@ -526,3 +526,28 @@ SCENARIO("The host talking to an NPC saying a guest's goodbye leaves the guest's
     party.Until([&] { return !hostTalk.Speaker && !guestTalk.MenuOpen; }, "the goodbye's end ends the conversation for everyone");
     CHECK(hostTalk.Said.size() == 1);
 }
+
+// dialogue-speaker-killed-mid-answer, -fights-: the speaker dies or starts a fight while it answers the host's pick, both
+// players in its conversation. Its engine ends it (re/systems/dialogue.md, "The speaker dies or fights").
+SCENARIO("A speaker killed or starting a fight mid-answer ends the conversation on every game", "[dialogue][dialogue-race]")
+{
+    const bool cKilled = GENERATE(true, false);
+    INFO((cKilled ? "killed" : "starts a fight"));
+    Party party(1, SmokeWorld);
+    auto& host = Party::Engine(party.Host());
+    auto& hostTalk = Talk(party.Host());
+    auto& guestTalk = Talk(party.Guest());
+    hostTalk.LinesTakeTime = true;
+    const uint32_t npc = EveryoneTalks(party, {&party.Host(), &party.Guest()});
+    party.As(party.Host(), [&] { hostTalk.PlayerPicks(2); });
+    party.Until([&] { return hostTalk.Said.size() == 1; }, "the NPC answers the host's pick");
+
+    party.As(party.Host(), [&] {
+        if (cKilled)
+            host.KillActor(npc);
+        else
+            host.AttackedBy(npc, 0x14);
+    });
+    party.Until([&] { return !hostTalk.MenuOpen && !guestTalk.MenuOpen && !hostTalk.Speaker; }, "every menu closes, the host's conversation ends",
+                [&] { return std::format("menus: host {}, guest {}; host's speaker {:X}", hostTalk.MenuOpen, guestTalk.MenuOpen, hostTalk.Speaker); });
+}

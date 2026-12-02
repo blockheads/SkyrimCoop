@@ -19,12 +19,6 @@ HostPartyItems::HostPartyItems(const HostPlayers& acPlayers, const HostCharacter
 
 void HostPartyItems::Send() const noexcept
 {
-    if (m_game.ReadPartyGold)
-    {
-        NotifyPartyGold gold;
-        gold.Gold = m_game.ReadPartyGold();
-        m_players.SendToAll(gold);
-    }
     if (!m_game.ReadPartyItems)
         return;
     NotifyPartyItems items;
@@ -34,16 +28,17 @@ void HostPartyItems::Send() const noexcept
     m_players.SendToAll(items);
 }
 
-template <class T> void HostPartyItems::SendChange(T aNotify, int32_t aChange, ConnectionId_t aShownThere) const noexcept
-{
-    if (aShownThere)
-        m_players.SendTo(aShownThere, aNotify);
-    aNotify.Shown = aChange;
-    m_players.SendToOthers(aNotify, aShownThere);
-}
-
 bool HostPartyItems::Change(const RequestInventoryChanges& acFound, ConnectionId_t aSender, bool aInFinderPack) noexcept
 {
+    // A key or the story's gift: its finder's own, as any item; every other player gets its own copy.
+    if (acFound.Item.Count > 0 && !acFound.Drop && !acFound.Item.ExtraName.starts_with(PartyItems::cTag) && m_game.ItemFormType &&
+        m_characters.IsPlayerCharacter(acFound.SessionId) && (aSender == m_players.Host() || m_characters.OwnerOf(acFound.SessionId) == aSender) &&
+        PartyItems::KindOf(acFound.Item.BaseId.BaseId, m_game.ItemFormType(acFound.Item.BaseId), acFound.Item.IsQuestItem, acFound.StoryGiven,
+                           acFound.AliasHeld) == PartyItems::Arrival::Copy)
+    {
+        Gift(acFound);
+        return false;
+    }
     // A guest's plain arrival: the party's when the rule says so (its finder renames its own, Converted below).
     RequestInventoryChanges acRequest = acFound;
     int32_t converted = 0;
@@ -84,14 +79,17 @@ bool HostPartyItems::Change(const RequestInventoryChanges& acFound, ConnectionId
     const ConnectionId_t cShownThere = cChanger == aSender ? cChanger : 0;
     if (cGold)
     {
-        if (cApply && m_game.AddPartyGold)
-            m_game.AddPartyGold(acRequest.Item.Count);
-        if (m_game.ReadPartyGold)
-        {
-            NotifyPartyGold notify;
-            notify.Gold = m_game.ReadPartyGold();
-            SendChange(notify, acRequest.Item.Count, cShownThere);
-        }
+        // Income is every player's, a spend only its player's (inventory-changes.md, "Gold"). The changer's own game
+        // has it already; a host script's change on a guest's copy, no player yet.
+        // The host's copy of a guest at once: its engine judges a fine or a line's gold on it next.
+        if (aSender != cHost && m_game.AddCopyGold)
+            m_game.AddCopyGold(acRequest.SessionId, acRequest.Item.Count);
+        NotifyPartyGold notify;
+        notify.Added = acRequest.Item.Count;
+        if (notify.Added > 0)
+            m_players.SendToOthers(notify, cShownThere);
+        else if (notify.Added < 0 && !cShownThere)
+            m_players.SendTo(cChanger, notify);
         if (acRequest.Item.Count < 0)
             TellSpent(cChanger, -acRequest.Item.Count);
         return true;
@@ -141,6 +139,18 @@ bool HostPartyItems::Change(const RequestInventoryChanges& acFound, ConnectionId
         TellFound(acRequest, finder);
     }
     return true;
+}
+
+void HostPartyItems::Gift(const RequestInventoryChanges& acFound) const noexcept
+{
+    const ConnectionId_t cFinder = m_characters.OwnerOf(acFound.SessionId);
+    NotifyItemGift gift;
+    gift.Item = acFound.Item;
+    gift.Item.ExtraWorn = gift.Item.ExtraWornLeft = false;
+    gift.TopUp = m_game.ItemFormType(acFound.Item.BaseId) == PartyItems::cKeyFormType;
+    gift.Wear = acFound.Wear;
+    m_players.SendToOthers(gift, cFinder);
+    TellFound(acFound, cFinder);
 }
 
 void HostPartyItems::TellSpent(ConnectionId_t aPlayer, int32_t aGold) const noexcept

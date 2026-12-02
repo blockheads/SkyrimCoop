@@ -5,7 +5,6 @@ import time
 from ..common import (
     BASE_PICKED,
     CREATED_ID,
-    DYNAMIC_MOTIONS,
     FIREBALL,
     FORM_DISABLED,
     HOME_CELL,
@@ -62,57 +61,6 @@ def scenario_guest_bump_moves_host(ctx):
     ctx.guest_own_lies_as_host(target, start, "is pushed")
     ctx.put_back(starts)
 
-def scenario_guest_throw_lands_on_host(ctx):
-    """Physics sync's step 6 (docs/design/physics-sync.md, "A guest's own actions"): the client's player grabs a
-    ladle (Activate held past fZKeyDelay; it stays held after the release), carries it and drops it (Activate again).
-    While it holds it, the ladle is the client's alone: the host's is keyframed on the client's hold (its grab refuses
-    it: physics-sync.md, "Exclusive holds"); dropped, it is still the client's until it rests there ("The mover's until
-    its rest"): the host's follows its fall and lies where the client's lies."""
-    refs, guest_refs = ctx.world_state(""), ctx.world_state("client")
-    target = ctx.pick_reference(refs, "MISC", 0, ctx.resting_clutter_on_both(refs, guest_refs))
-    start = first_body(refs[target])["position"]
-    starts = ctx.where_now([target])
-    ctx.place_before("client", target, 90)
-    ctx.face("client", target)
-    # Ready first: the host's rest placed, so the hold starts from where both games agree.
-    # Placed by teleport, the client's copy reaches the host a moment later, while its ladle may still stir.
-    ctx.wait_until_settled(target, "client")
-    # A refused grab turns the release into an activation (ActivateHandler::ProcessButton 42420), which would pick
-    # the ladle up: the player looks away from it first.
-    try:
-        ctx.grab("client", target)
-    except TestFailure:
-        ctx.console_on("client", "player.setangle x -80")
-        raise
-    try:
-        # Carried off facing it (a turn drops it) where the floor is clear: back or to a side.
-        me, at = ctx.my_position("client"), first_body(ctx.world_state("client", [target])[target])["position"]
-        facing = math.degrees(math.atan2(at[0] - me[0], at[1] - me[1]))
-        ways = {facing + 180: "back", facing - 90: "strafe_left", facing + 90: "strafe_right"}
-        way = ways[ctx.clear_way("client", list(ways), 250)]
-        walked_from = ctx.my_position("client")
-        ctx.press("client", way)
-        try:
-            ctx.wait_for(f"[client] carries it off ({way})", lambda: math.dist(ctx.my_position("client")[:2], walked_from[:2]) > 100, 6)
-        except TestFailure as failure:
-            raise ctx.failure(f"{failure}: walked {math.dist(ctx.my_position('client')[:2], walked_from[:2]):.0f} units, "
-                              f"{'still holding it' if ctx.local_player('client').get('grabbed') == target else 'no longer holding it'}") from None
-        finally:
-            ctx.release("client", way)
-        def follows_hold():
-            host, guest = ctx.body_of("", target), ctx.body_of("client", target)
-            return (host["motion"] not in DYNAMIC_MOTIONS and not near(host["position"], start, 20)
-                    and near(host["position"], guest["position"], 10))
-        ctx.wait_for(f"[host] {target:X} follows the client's hold, keyframed", follows_hold, 5)
-        held_at = ctx.body_of("client", target)["position"]
-    finally:
-        if ctx.local_player("client").get("grabbed"):
-            ctx.tap("client", "activate")
-    ctx.wait_for(f"[client] drops {target:X}", lambda: not ctx.local_player("client").get("grabbed"), 3)
-    ctx.wait_for(f"[host] {target:X} is simulated again", lambda: ctx.body_of("", target)["motion"] in DYNAMIC_MOTIONS, 3)
-    # Carried looking down at it, it hangs just off the floor: its drop is its own physics, however short.
-    ctx.guest_own_lies_as_host(target, held_at, "falls", moved=0)
-    ctx.put_back(starts)
 
 BUCKET = "000747FB"
 NPC_HEAD = 124  # a human's head top above its feet (the duo's player and copy read 124)
@@ -418,11 +366,6 @@ def drags_into_npc(ctx, carrier, press_for=0):
         raise ctx.failure(f"[{carrier or 'host'}] the held bucket went into Lydia: {report}")
 
 
-def scenario_guest_drags_into_npc(ctx):
-    """The client's player swings a held bucket into a host NPC: her copy's capsule stops it."""
-    drags_into_npc(ctx, "client")
-
-
 def scenario_host_drags_into_npc(ctx):
     """The reference: the host's player swings a held bucket into its own NPC; her capsule stops it."""
     drags_into_npc(ctx, "")
@@ -437,7 +380,6 @@ def scenario_guest_holds_into_npc(ctx):
 def scenario_host_holds_into_npc(ctx):
     """guest-holds-into-npc's reference: the host's player holds a bucket against its own NPC for 30 s."""
     drags_into_npc(ctx, "", press_for=30)
-
 
 
 def sets_down_and_watches(ctx, placer):
@@ -496,67 +438,6 @@ def scenario_host_sets_down_item(ctx):
     sets_down_and_watches(ctx, "")
 
 
-def scenario_guest_sets_down_item(ctx):
-    """The client's player sets a bucket down beside itself: the host shows it resting there, not falling."""
-    sets_down_and_watches(ctx, "client")
-
-
-def drops_and_watches(ctx, dropper):
-    """`dropper`'s player drops an iron sword from its inventory: once it rests in the dropper's game, every other
-    game shows it resting there for 10 s, never falling on its own and snapped back (2026-11-02 report)."""
-    other = "client" if dropper == "" else ""
-    sword = 0x00012EB7
-    before = {g: set(ctx.loose_swords(g)) for g in ("", "client")}
-    ctx.console_on(dropper, f"player.additem {sword:X} 1")
-    ctx.wait_for(f"[{dropper or 'host'}] the player carries a sword", lambda: (ctx.item_count(dropper, 0x14, sword) or 0) > 0, 5)
-    dropped = ctx.player_command(dropper, {"cmd": "drop", "item": sword, "plain": True})["object"]
-    try:
-        ctx.wait_for(f"[{dropper or 'host'}] the sword rests", lambda: (b := ctx.body_of(dropper, dropped)) and not b["awake"], 10)
-        rest = ctx.body_of(dropper, dropped)["position"]
-        twin = ctx.wait_for(f"[{other or 'host'}] the dropped sword lies in its world",
-                            lambda: ctx.new_loose_sword(other, before[other]), 10)
-        try:
-            ctx.wait_for(f"[{other or 'host'}] shows it where it rests",
-                         lambda: (b := ctx.body_of(other, twin)) and math.dist(b["position"], rest) < 5, 10)
-        except TestFailure:
-            body = ctx.body_of(other, twin)
-            raise ctx.failure(f"[{other or 'host'}] its sword is not where {dropper or 'host'}'s rests at "
-                              f"{[round(x) for x in rest]}: at {[round(x) for x in body['position']] if body else None}, "
-                              f"{math.dist(body['position'], rest):.1f} off, awake {body and body['awake']}") from None
-        log(f"[{dropper or 'host'}] the sword rests at {[round(x) for x in rest]}")
-        lowest, wakes, awake, worst = 0.0, 0, False, (0.0, 0.0)
-        start = time.monotonic()
-        while time.monotonic() - start < 10:
-            body = ctx.body_of(other, twin)
-            lowest = max(lowest, rest[2] - body["position"][2])
-            off = math.dist(body["position"], rest)
-            if off > worst[0]:
-                worst = (off, round(time.monotonic() - start, 1))
-            wakes += body["awake"] and not awake
-            awake = body["awake"]
-            time.sleep(0.1)
-        report = (f"{other or 'host'}'s fell up to {lowest:.1f} below its rest, woke {wakes} times, farthest "
-                  f"{worst[0]:.1f} off at {worst[1]} s")
-        log(f"drops ({dropper or 'host'} drops): {report}")
-        if lowest > 5 or worst[0] > 5:
-            raise ctx.failure(f"[{other or 'host'}] the sword {dropper or 'host'} dropped does not stay put: {report}")
-    finally:
-        # The host's world decides: removed there, it goes from every game.
-        for ref in set(ctx.loose_swords("")) - before[""]:
-            ctx.console_on("", f"{ref:X}.disable")
-            ctx.console_on("", f"{ref:X}.markfordelete")
-
-
-def scenario_host_drops_item_stays(ctx):
-    """The host's player drops a sword: the client shows it resting where the host's rests."""
-    drops_and_watches(ctx, "")
-
-
-def scenario_guest_drops_item_stays(ctx):
-    """The client's player drops a sword: the host shows it resting where the client's rests."""
-    drops_and_watches(ctx, "client")
-
-
 def cannot_take_hold(ctx, holder):
     """`holder`'s player grabs a bucket and holds it up; the other player stands by it, looks at it and holds
     Activate. An object is its mover's alone (2026-11-02 decision): the other's grab is refused, the holder still holds
@@ -593,11 +474,6 @@ def cannot_take_hold(ctx, holder):
 def scenario_host_cannot_take_guest_hold(ctx):
     """The client's player holds a bucket: the host's player cannot grab it from its hands."""
     cannot_take_hold(ctx, "client")
-
-
-def scenario_guest_cannot_take_host_hold(ctx):
-    """The host's player holds a bucket: the client's player cannot grab it from its hands."""
-    cannot_take_hold(ctx, "")
 
 WIDE_BUCKET = "00012FDF"  # the bucket that stays on a head upside down (000747FB and the iron pot roll off)
 
@@ -663,14 +539,6 @@ def scenario_knockdown_front_and_back(ctx):
     finally:
         ctx.remove_host_npc(npc)
 
-def scenario_guest_knockdown_lies_on_host(ctx):
-    """The client's player is knocked down in its game: the host's copy of it lies and gets up with it."""
-    copy = ctx.client_on_host()
-    # Its graphs' events and clips on both games (traces/<time>-guest-knockdown-lies-on-host/timeline.txt).
-    bodies = RagdollTrace(ctx, "guest-knockdown-lies-on-host", {"client": {0x14: "the guest's player"}, "": {copy: "the host's copy"}})
-    with bodies, AnimTrace(ctx, "guest-knockdown-lies-on-host", {"client": {0x14: "player"}, "": {copy: "player"}}, video=False):
-        ctx.knocked_down_together("client", 0x14, "", copy, lambda: ctx.console_on("client", "player.pushactoraway player 5"))
-    log("ragdoll: " + bodies.report())
 
 def scenario_world_changes_reach_guest(ctx):
     """World-state sync's check: every kind of change to a reference the host can make, one at a time, each put
@@ -696,67 +564,6 @@ def scenario_world_changes_reach_guest(ctx):
         problems += ["after putting everything back:"] + ["  " + line for line in describe_world_differences(after, 20)]
     if problems:
         raise ctx.failure("the client's world does not follow the host's:\n  " + "\n  ".join(problems))
-
-def scenario_late_join_gets_cell_state(ctx):
-    """World sync's state at a cell load, for a game that missed changes: the host locks a door and disables a
-    static while the client is away. The client rejoins standing in the same cell (no load to ask with: it asks
-    for the cells it has loaded on joining), and its cell is the host's."""
-    refs = ctx.world_state("")
-    door = ctx.pick_reference(refs, "DOOR", 0, lambda r: not (r.get("lock") or {}).get("locked"))
-    static = ctx.pick_reference(refs, "STAT", 3)
-    level = (refs[door].get("lock") or {}).get("level", 0)
-    def host_changed():
-        return (ctx.world_state("", [door])[door].get("lock") or {}).get("locked") and ctx.world_state("", [static])[static]["flags"] & FORM_DISABLED
-    ctx.disconnect_client()
-    try:
-        ctx.console_on("", f"{door:X}.lock 50")
-        ctx.console_on("", f"{static:X}.disable")
-        ctx.wait_for("[host] the door locked and the static gone", host_changed, 5)
-        if not ctx.guest_matches(door, 1) or not ctx.guest_matches(static, 1):
-            raise ctx.failure("[client] has the host's changes while away: the test shows nothing")
-        ctx.rejoin_client()
-        differences = {f"{ref:X}": text for ref in (door, static) if (text := ctx.guest_matches(ref, 10))}
-        if differences:
-            raise ctx.failure("[client] rejoined with its own cell, not the host's: " +
-                              "; ".join(f"{ref} {fields}" for ref, fields in differences.items()))
-    finally:
-        if ctx.game_state("client").get("online") is False:
-            ctx.rejoin_client()
-        ctx.lock_on("", door, False, level)
-        ctx.console_on("", f"{static:X}.enable")
-    for ref in (door, static):
-        if left := ctx.guest_matches(ref, 5):
-            raise ctx.failure(f"[client] {ref:X} not put back as the host's: {left}")
-
-WHITERUN_HOUSE_DOOR = 0x1A6F5  # a load door on Whiterun's side; its lock is its inside door's (16607)
-
-
-def scenario_late_join_gets_load_door_lock(ctx):
-    """A load door's lock lives on the door it leads to (GetLock 20223, AddLockChange 19512 records it there; the
-    owner's unlock 39105 at a package start: bugs.md "Doors the host's NPCs unlock"). The host unlocks a Whiterun
-    house's door while the client is away (both in QASmoke: no copies to respawn); the client rejoins, the party goes
-    to Whiterun, and the client's door is the host's."""
-    # hand-written: the bug is read (docs/re/systems/activation.md, Locks); its desync is already there at the boot
-    door = WHITERUN_HOUSE_DOOR
-    def host_lock():
-        return ctx.player_command("", {"cmd": "door_lock", "object": door})
-    ctx.console_on("", f"{door:X}.lock 50")
-    ctx.wait_for(f"[client] {door:X} locked as the host's",
-                 lambda: ctx.player_command("client", {"cmd": "door_lock", "object": door}).get("linked_locked"), 10)
-    ctx.disconnect_client()
-    try:
-        ctx.console_on("", f"{door:X}.unlock")
-        ctx.wait_for(f"[host] {door:X} unlocked", lambda: host_lock().get("linked_locked") is False, 5)
-        ctx.rejoin_client()
-    finally:
-        if ctx.game_state("client").get("online") is False:
-            ctx.rejoin_client()
-    try:
-        ctx.scene(at="coc WhiterunOrigin", pin=False)
-        if left := ctx.guest_matches(door, 10):
-            raise ctx.failure(f"[client] loaded Whiterun with its own lock on {door:X}, not the host's: {left}")
-    finally:
-        ctx.both_go(HOME_CELL) # the town's own copy drift is not this scenario's
 
 
 def scenario_guest_loots_hosts_roll(ctx, *, _game=None):
@@ -839,35 +646,3 @@ def scenario_placed_leveled_items_are_hosts(ctx):
         ctx.both_go(HOME_CELL)
 
 
-def scenario_clutter_rests_at_any_frame_rate(ctx, *, window=20, _game=None):
-    """S4 (the 2026-10-31 playtest): Havok's step set 2.4 times the frame (fMaxTime 0.04 at 60 fps, as the
-    default 1/60 is at 144 fps) wakes the inn's clutter, which then creeps. Each game steps physics with its frames:
-    the step reads back as the frame's whatever the INI says."""
-    _game = ctx.game(_game)
-
-    def awake(step):
-        ctx.run_console(f'setini "fMaxTime:HAVOK" {step}')
-        counts, end = {}, time.monotonic() + window
-        while time.monotonic() < end:
-            time.sleep(2)
-            for ref, r in ctx.world_state("").items():
-                if any(body.get("awake") for body in r.get("collision") or []):
-                    counts[ref] = counts.get(ref, 0) + 1
-        # Awake in the second half of the window: woken and not settling.
-        return {ref for ref, n in counts.items() if n > window // 4}
-
-    try:
-        ctx.both_go(INN)
-        matched = awake(0.0166)
-        mismatched = awake(0.04)
-        # Which clutter wakes also depends on who walks by: the step itself is the check, the counts the evidence.
-        woken = sorted(mismatched - matched)
-        log(f"[host] awake at a matched step: {len(matched)}, at 2.4 frames: {len(mismatched)}; woken: "
-            + ", ".join(f"{ref:X}" for ref in woken))
-        step = float(ctx.run_console('getini "fMaxTime:HAVOK"')[0].split(">>")[-1])
-        if step > 0.03:
-            raise ctx.failure(f"[host] Havok steps {step} s at 60 fps (2.4 frames), woke {len(woken)} objects that rest "
-                              "at a matched step")
-    finally:
-        ctx.run_console('setini "fMaxTime:HAVOK" 0.0166')
-        ctx.both_go(HOME_CELL)

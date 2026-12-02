@@ -1,6 +1,7 @@
 {
   "name": "npc-death-reaches-copy",
   "doc": "A host NPC dies (the console's kill): its copy on the guest dies with it, and the games agree on every actor.",
+  "duo": false,
   "steps": [
     {
       "do": "spawn_npc",

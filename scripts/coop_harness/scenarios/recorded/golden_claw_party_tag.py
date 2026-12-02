@@ -1,10 +1,10 @@
-"""The Golden Claw shows no [P] on its holder: the guest loots it from Arvel, the host's player holds the quest object's real stack (MS13's GoldenClaw alias), and the item menu names it by its list's ExtraTextDisplayData (InventoryEntryData::GetName 16018), which TagStackInPlace never set on a quest object's list. Every player's claw must read "[P] Golden Claw".
+"""The Golden Claw shows no [Q] on its holder: the guest loots it from Arvel, the host's player holds the quest object's real stack (MS13's GoldenClaw alias), and the item menu names it by its list's ExtraTextDisplayData (InventoryEntryData::GetName 16018), which TagStackInPlace never set on a quest object's list. Every player's claw must read "[Q] Golden Claw".
 
 Recorded with the repro MCP (docs/design/repro-mcp.md)."""
 # recorded: 20261127-184708-golden-claw-party-tag.jsonl, 11 calls (scripts/check_scenarios.py)
 NAME = 'golden-claw-party-tag'
 TAGS = ['container-transfer', 'late-save', 'party-items', 'quests']
-DOC = 'The Golden Claw shows no [P] on its holder: the guest loots it from Arvel, the host\'s player holds the quest object\'s real stack (MS13\'s GoldenClaw alias), and the item menu names it by its list\'s ExtraTextDisplayData (InventoryEntryData::GetName 16018), which TagStackInPlace never set on a quest object\'s list. Every player\'s claw must read "[P] Golden Claw".'
+DOC = 'The Golden Claw shows no [Q] on its holder: the guest loots it from Arvel, the host\'s player holds the quest object\'s real stack (MS13\'s GoldenClaw alias), and the item menu names it by its list\'s ExtraTextDisplayData (InventoryEntryData::GetName 16018), which TagStackInPlace never set on a quest object\'s list. Every player\'s claw must read "[Q] Golden Claw".'
 
 
 def run(ctx):

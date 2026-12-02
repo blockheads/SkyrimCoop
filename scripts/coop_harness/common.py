@@ -325,7 +325,6 @@ FIREBALL = 0x0001C789
 RIGHT_HAND = 1
 LYDIA = "000A2C8E"
 WOLF = "00023ABE"
-CHICKEN = "000FA6D9"
 MELEE_GAP = 90
 SPELL_GAP = 250
 WEAPON_SHEATHED, WEAPON_DRAWN = 0, 3
@@ -339,15 +338,15 @@ LOG_LINE = re.compile(r"^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3})\] \[(\w+)\] (
 REFUSED_REPLAY = re.compile(r"Copy ([0-9A-F]+) refused replayed action ([0-9A-F]+) '([^']*)'")
 # A copy's menu may trail its host's this long (the line's arrival, the list sent after it).
 DIALOGUE_GRACE = 1.0
-# Not the line said: a guest's copy voices it through the relay, its own manager says none (always 0 there).
-DIALOGUE_FIELDS = ("shown", "options", "cursor")
+# Not the line said: a guest's copy voices it through the relay, its own manager says none (always 0 there). Not the
+# cursor: a mouse hover moves only its own menu (since 2026-11-17, GameTests dialogue_races.cpp), so it is not shared.
+DIALOGUE_FIELDS = ("shown", "options")
 
 
 def log_time(stamp):
     """A plugin log line's time (LOG_LINE's first group) as wall-clock seconds."""
     return time.mktime(time.strptime(stamp[:19], "%Y-%m-%d %H:%M:%S")) + int(stamp[20:]) / 1000
 TEST_PLUGIN = "SkyrimCoopTest.esp"
-FRIENDS_COUNT_RIFT = 0x87E1C
 LUTE_QUEST, CR03_QUEST = 0xD93FA, 0x25230
 SYNCED_QUEST_FLAGS = 0xC3
 BANNERED_MARE = "WhiterunBanneredMare"
@@ -381,6 +380,7 @@ BODY_TAB, BACK_TAB = (782, 36), (257, 36)  # the race menu's next- and previous-
 FINISH_NAMING_OK = (587, 389)
 NAME_ACCEPT = (580, 316)
 NPC_SKILLS = 0x200
+NPC_FACTIONS = 0x40  # TESActorBase change flag kFactions
 NPC_RACE = 0x2000000
 NORD_VAMPIRE_RACE = 0x88794
 EMBERSHARD_MINE, EMBERSHARD_REFS = 0xB6BE6, range(0x10A7C2, 0x10A7CD)
@@ -406,7 +406,6 @@ GOLDEN_CLAW = 0x39647
 CLAW_TOPIC = 0x5D46F
 NO_CLAW_LINE = 0x8AFA2
 GOLDEN_CLAW_QUEST = 0x39645
-MAGELIGHT = 0x43323
 STEED_ABILITY, CARRY_WEIGHT = 0xE5F5E, 32
 CLAW_FOUND_LINES = {0x5D471, 0x8AFA3, 0x8AFA4, 0x8AFA5, 0x8AFA6}
 LUCAN_TROUBLE_TOPIC = 0x39621
@@ -418,9 +417,6 @@ UNGRIEN_TOPIC = 0x369D2
 UNGRIEN_PERSUADE_TOPIC = 0x369D1
 PERSUADE_ACHIEVEMENT_STATS = ("Bribes", "Intimidations")
 ANDURS = "00013BA8"
-ANDURS_KNOW_ARKAY = 0xD74C1
-ANDURS_WHAT_LOST = 0x94E32
-ANDURS_AMULET = {0xD3D5D, 0xD3D5C}
 HULDA_COLLEGE_TOPIC = 0x1F80E
 HULDA_COLLEGE_LINES = (0x8EC38, 0x8EC39)
 ONMUND = "0001C194"
@@ -459,7 +455,6 @@ KILL_MOVE_SETTLE_S = 0.4  # s of the attacker's slide to its mark (0.3 measured)
 KILL_MOVE_ALIGN_S = 2.0  # s of each game's clip compared (the pair's start to its blow, most kill moves)
 PAIR_TOLERANCE = 15
 BLOW_TOLERANCE = 0.35
-OAKFLESH = 0x5AD5C
 CHARITY_SHADER = 0x4E220
 DOOR_OPEN, DOOR_OPENING, DOOR_CLOSED, DOOR_CLOSING = 1, 2, 3, 4
 KOLBJORN_CELL, KOLBJORN_PLATE, PLATE_SCRIPT = "DLC2KolbjornBarrow01", 0x0401DC12, "DLC2dunKolbjornPressureTileScript"
@@ -467,19 +462,16 @@ REBELS_CAIRN_CELL, SWORD_BOX, SWORD_IN_STONE, SECRET_DOOR, RED_EAGLE_SWORD = "Re
 HALLDIR_STAFF = 0xAB704
 SOLJUND_CELL, SOLJUND_TRIGGER, SOLJUND_SCRIPT = "SoljundsSinkhole01", 0x6AEBE, "dunSoljundsBossSCRIPT"
 SOLJUND_FIRE, SOLJUND_FIRE_DAMAGE = 0x12FD0, 0x12F03
-CLAW_DOOR_CELL, CLAW_KEYHOLE, CLAW = "E3demoBleakFallsBarrow", 0x847D6, 0x999E7
+CLAW_DOOR_CELL, CLAW_KEYHOLE = "E3demoBleakFallsBarrow", 0x847D6
 CLAW_RINGS = {0x847D3: "position01", 0x847D4: "position03", 0x847D5: "position02"}
 VOLUNRUUD_CELL, VOLUNRUUD_DOOR, VOLUNRUUD_SCRIPT = "Volunruud01", 0xCDDA4, "dunVolunruudDoorSCRIPT"
 VOLUNRUUD_QUEST, VOLUNRUUD_QUEST_ID = "dunVolunruudQST", 0x8ADFA
 VOLUNRUUD_AXE, VOLUNRUUD_AXE_SHOWN = 0x8ADFB, 0x8FFDB
 MESSAGE_BOX_OK = (636, 389)
 QA_SHOUT_BUTTON, QA_SHOUT_SCRIPT = 0x0402A891, "DLC2QALearnShouts"
-QA_SHOUT_WORDS = [0x040179D9, 0x040179DA, 0x040179DB, 0x040200C2, 0x040200C3, 0x040200C4,
-                  0x0401DF93, 0x0401DF94, 0x0401DF95, 0x040200E4, 0x040200E5, 0x040200E6]
 WORD_FUS, WORD_RO = 0x13E22, 0x13E23
 DRAGON_SOULS = 133
 ENC_DRAGON = 0x1CA03
-HARBINGER_FACTION = 0x1070DD
 PLAYER_WEREWOLF_FACTION = 0x91822
 SANGUINARE_VAMPIRIS = 0x020037E9
 PLAYER_VAMPIRE_QUEST = 0xEAFD5
@@ -504,12 +496,8 @@ ITEM_LISTS = "_root.Menu_mc.InventoryLists_mc"
 LISTS_SHOWN = (1, 2)
 HEIRLOOM = {"item": IRON_SWORD, "count": 1, "health": 1.4, "enchantment": FIRE_DAMAGE_ENCHANTMENT,
             "enchant_charge": 1000, "charge": 800.0, "name": "Old Friend"}
-ALCHEMY_LAB = 0x10196B
 BLUE_MOUNTAIN_FLOWER, WHEAT = 0x77E1C, 0x4B0BA
 DEATHBELL, NIGHTSHADE = 0x516C8, 0x2F44C
-INGREDIENT_NAMES = {BLUE_MOUNTAIN_FLOWER: "Blue Mountain Flower", WHEAT: "Wheat", DEATHBELL: "Deathbell", NIGHTSHADE: "Nightshade"}
-CRAFT_KEY = 0x13
-POISON_YES = 0
 REFR_LOCK = 1 << 12
 BEAST_FORM, WEREWOLF_CHANGE_EFFECT, WEREWOLF_BEAST_RACE, PLAYER_WEREWOLF_QUEST = 0x92C48, 0x92C45, 0xCDD84, 0x2BA16
 # Storm Call's bolt (PROJ ShockBoltAimStorm): StormCallLightningBolt0N, cast by magicProjectileStormScript from an activator.

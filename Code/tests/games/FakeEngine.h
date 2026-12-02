@@ -105,6 +105,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
 
     uint32_t Controls = kAllControls; // ControlMap::enabledControls
     float ShakeSeconds = 0.f;         // the camera's shake left (Game.ShakeCamera), a frame a 60th of a second
+    std::set<uint32_t> Imods;         // image space modifiers on the screen (ImageSpaceModifier.Apply / Remove)
     // A script's calls on a body (cutscenes.md step 2): idles played, graph events sent (Debug.SendAnimationEvent), the
     // player AI-driven; its moves are travels (ObjectReference.MoveTo, MoveActorTo).
     std::map<uint32_t, std::vector<uint32_t>> Idles;
@@ -550,6 +551,20 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     std::map<std::pair<uint32_t, uint32_t>, AliasStack> AliasStacks;
     // An actor gets a stack its quest's alias holds (the alias's create-in fill).
     void AliasCreatesIn(uint32_t aHolder, uint32_t aItem, const AliasStack& acAlias);
+    // This game's player's quest aliases and the items their inventory filters name (AddInventoryEventFilter); none:
+    // the alias hears every item (54076). OnItemAdded / OnItemRemoved each heard: (alias, item, count, cause).
+    std::map<uint32_t, std::set<uint32_t>> PlayerAliasFilters;
+    struct AliasItemEvent
+    {
+        uint32_t Alias;
+        uint32_t Item;
+        int32_t Count;
+        uint32_t Cause;
+        int32_t CauseCarries; // what its handler's GetPlayer().GetItemCount reads
+    };
+    std::vector<AliasItemEvent> AliasItemEvents;
+    // HostEngine::HearItemChange (ItemEvents): each filtered alias naming the item hears it, run for aCause.
+    void AliasesHear(uint32_t aItem, int32_t aCount, uint32_t aCause);
     // HostEngine::DropPartyItem: this game's player drops the real stack of a party item (its name, its alias) in that
     // copy's cell; none for a quest object or another cell.
     std::optional<GameId> DropsPartyItem(const Inventory::Entry& acItem, uint32_t aCopy);
@@ -1917,19 +1932,29 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     [[nodiscard]] std::vector<uint32_t> CompassEnemies() const;
     // Effect visuals: an effect with hit visuals (burning) starts or ends on the actor (EffectEvents raises it).
     void Burns(uint32_t aActor, uint32_t aEffect, bool aOn);
+    // An effect's MGEF flags (FX Persist, No Hit Effect); an effect not listed is taken as one with persisting visuals.
     std::map<uint32_t, uint32_t> EffectVisualFlags;
+    [[nodiscard]] uint32_t VisualFlagsOf(uint32_t aEffect) const noexcept
+    {
+        const auto it = EffectVisualFlags.find(aEffect);
+        return it == EffectVisualFlags.end() ? 0 : it->second;
+    }
     std::vector<std::pair<uint32_t, uint32_t>> FlashedVisuals;
     void StartsHitVisuals(uint32_t aActor, uint32_t aEffect, float aDuration, uint32_t aCastingType);
     bool FlashEffectHitVisuals(uint32_t aFormId, uint32_t aEffectFormId) noexcept override
     {
         if (!Actors.contains(aFormId) || !Actors.at(aFormId).Loaded ||
-            !HitVisualsRules::Allowed(EffectVisualFlags[aEffectFormId], false))
+            !HitVisualsRules::Allowed(VisualFlagsOf(aEffectFormId), false))
             return false;
         FlashedVisuals.emplace_back(aFormId, aEffectFormId);
         return true;
     }
     std::vector<ActiveEffectInfo> GetActorActiveEffects(uint32_t aFormId) const noexcept override;
-    bool EffectHasHitVisuals(uint32_t) const noexcept override { return true; }
+    // SkyrimBridge reads GetHitVisuals(id): only an FX Persist effect's visuals are listed for copies to hold.
+    bool EffectHasHitVisuals(uint32_t aEffectFormId) const noexcept override
+    {
+        return !EffectVisualFlags.contains(aEffectFormId) || HitVisualsRules::Allowed(VisualFlagsOf(aEffectFormId), true);
+    }
     // Nothing plays on an actor with no 3D (SkyrimBridge: no NiNode, ApplyHitVisuals has nothing to attach to).
     bool PlayEffectHitVisuals(uint32_t aFormId, uint32_t aEffectFormId) noexcept override
     {

@@ -119,6 +119,7 @@ Reach FakeReachOf(const LocalCall& acCall)
         {"Actor", "RemoveFromFaction", cStoryOnCopy}, {"Actor", "SetRace", cStory},
         {"VisualEffect", "", {Call::kShow}},     {"EffectShader", "", {Call::kShow}}, {"Actor", "PlaySubGraphAnimation", {Call::kShow}},
         {"Game", "ShakeCamera", {Call::kScreen}},
+        {"ImageSpaceModifier", "Apply", {Call::kScreen}}, {"ImageSpaceModifier", "Remove", {Call::kScreen}},
         {"Debug", "Notification", {Call::kScreen}},  {"Debug", "MessageBox", {.Kind = Call::kScreen, .Modal = true}},
         {"Message", "Show", {.Kind = Call::kScreen, .Modal = true}},
         {"JZCL_TCCHelperFunctions", "FillBookListSKSE", {Call::kScreen}}, // third-party SKSE native reaching a sink
@@ -357,6 +358,18 @@ uint32_t FakeEngine::Perform(const LocalCall& acCall, Call aKind, uint32_t aSelf
     }
     case Call::kScreen:
     {
+        if (acCall.Class == "ImageSpaceModifier")
+        {
+            // The modifier form's Apply puts it on this game's screen, Remove takes it off.
+            if (const auto* cpImod = std::get_if<LocalForm>(&acCall.Self))
+            {
+                if (acCall.Function == "Apply")
+                    Imods.insert(cpImod->FormId);
+                else
+                    Imods.erase(cpImod->FormId);
+            }
+            return 0;
+        }
         if (acCall.Function != "ShakeCamera")
         {
             // A message: the HUD's notification, a message box (its text, or the message form it shows).

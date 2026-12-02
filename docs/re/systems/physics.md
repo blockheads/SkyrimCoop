@@ -331,8 +331,8 @@ more objects in the Sleeping Giant Inn stayed awake, one moved 114 units in a mi
 The community fix (HIGGS `UpdatePhysicsTimesHook`, HavokFix, SSE Display Tweaks' Havok option): before that call, set
 `fMaxTime` to the frame, split into equal steps no longer than 1/60 when the frame is long. Ours is
 `Fixes/HavokStepFix.cpp` (`Physics::HavokStep`), keeping the INI's complex-to-simple ratio. It writes the same values
-those mods would, so running with them is harmless. Scenario `clutter-rests-at-any-frame-rate`; `UnitTests`
-`[havok-step]`; no GameTests flow (the fake has no physics).
+those mods would, so running with them is harmless. `UnitTests` `[havok-step]` (no duo flow: bugs.md, "S4 has no
+Skyrim check"); no GameTests flow (the fake has no physics).
 
 ## Grabbing
 
@@ -440,6 +440,11 @@ ProcessActorAnimSG (an actor's animation job, job thread)
   MeleeStagger, Projectile, CopyAiState, PlayerCharacter) the rate is the same (23 in 90 s). Not every hook file is
   gated, and a game without our plugin cannot run the probe.
 - A woken body can get a velocity burst from its contacts and go nowhere (a bottle tilted on the bar's edge).
+- `clutter-rests-at-any-frame-rate` (2026-12-02) failed 2 of 5 shuffled runs on these: the bar's seven (the five
+  bottles, `3133D`, `3133E`) awake through a whole 20 s window at either step (once at the matched one: 15 against 8).
+  `who_wakes` at fMaxTime 0.04: 26 wakes in 40 s, all through 13486; Orgnar frozen, none. The scenario freezes the
+  inn's NPCs. With `HavokStepFix` left out it still passes (nothing woke or moved at 0.04 on the duo): bugs.md, "The
+  clutter flow cannot fail on S4".
 
 Before the fix the host's `PhysicsBodies` took "island active" for "moving": every wake sent the guest frames, which
 keyframed its bottle (`BodyService: follows the owner's ...`) until the rest, and the grab refuses a keyframed body

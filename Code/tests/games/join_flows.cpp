@@ -96,15 +96,6 @@ PlayerRecord Character(PlayerRecord aRecord)
     return aRecord;
 }
 
-// The record with the party's gold in place of its own (party-purse.md): aGold of Gold001, none at 0.
-PlayerRecord WithGold(PlayerRecord aRecord, int32_t aGold)
-{
-    std::erase_if(aRecord.Items.Entries, [](const Inventory::Entry& acEntry) { return acEntry.BaseId == GameId(0, 0xF); });
-    if (aGold)
-        aRecord.Items.Entries.push_back(Item(0xF, aGold));
-    return aRecord;
-}
-
 std::string Describe(const JoinStatus& acStatus)
 {
     return std::format("{} {} {}", ToString(acStatus.Current), acStatus.Reason, acStatus.Message);
@@ -211,6 +202,48 @@ SCENARIO("A guest keeps its own favorites, damage, effects, cooldowns, trainings
     JoinsWithWorld(party, host, guest, "the guest joins again from the main menu");
     CHECK(SameOwn(guestEngine.Own, cGuests));
     CHECK(hostEngine.Own == cHosts);
+}
+
+// quest-rewards-kept-on-rejoin: a permanent reward the host's fragment gave the guest's character stays its own over a
+// host-world join; one the host's player took while the guest was away never reaches it.
+SCENARIO("A guest keeps its permanent rewards over a rejoin with the host's world and gets none granted while away", "[records][rewards][join]")
+{
+    Party party(1, SmokeWorld, false);
+    World& host = party.Host();
+    World& guest = party.Guest();
+    Plays(host, HostsCharacter());
+    Plays(guest, LydiasCharacter());
+    auto& hostEngine = Party::Engine(host);
+    auto& guestEngine = Party::Engine(guest);
+    constexpr int32_t kCarryWeight = 32;
+    JoinsWithWorld(party, host, guest, "the guest brings its character into the host's world");
+    REQUIRE(guestEngine.RewardStats[kCarryWeight] == 350.f);
+    party.Until([&] { return PlayerCopy(hostEngine) != 0; }, "the host has the guest's character");
+
+    const auto cReward = [&](uint32_t aActor, float aAmount) {
+        party.As(host, [&] {
+            hostEngine.RunScript({.Class = "Actor", .Function = "ModActorValue", .Self = LocalForm{aActor},
+                                  .Arguments = {std::string("CarryWeight"), aAmount}},
+                                 aActor, true);
+        });
+    };
+    cReward(PlayerCopy(hostEngine), 10.f);
+    party.Until([&] { return guestEngine.RewardStats[kCarryWeight] == 360.f; }, "the guest's character takes its reward");
+    const auto cKey = KeyOf(guest);
+    party.Until([&] {
+        const auto* cpRecord = Records(host).Find(cKey);
+        return cpRecord && std::ranges::any_of(cpRecord->PermanentValues, [](const PlayerRecord::Value& acValue) { return acValue.Index == kCarryWeight && acValue.Base == 360.f; });
+    }, "the host keeps the guest's own permanent total");
+    const float cHosts = hostEngine.RewardStats[kCarryWeight];
+
+    ToMainMenu(party, guest);
+    cReward(FakeEngine::kPlayer, 3.f);
+    party.Until([&] { return hostEngine.RewardStats[kCarryWeight] == cHosts + 3.f; }, "the host's player takes a reward while the guest is away");
+
+    JoinsWithWorld(party, host, guest, "the guest joins again from the main menu");
+    for (int i = 0; i < 10; ++i)
+        party.Frame();
+    CHECK(guestEngine.RewardStats[kCarryWeight] == 360.f);
 }
 
 SCENARIO("A guest brings and restores its own learned knowledge instead of the host's", "[records][knowledge]")
@@ -347,8 +380,8 @@ SCENARIO("A guest's character reaches the host's save, and loading that save bri
                     count += cEntry.Count;
             return count;
         };
-        // The party's gold: the host's none, the guest's 300 left behind at its joining, and the 123.
-        party.Until([&] { return gold(*Records(host).Find(cKey)) == 123; }, "the host's record of the guest has the party's gold");
+        // Its own gold: the 300 it brought and the 123.
+        party.Until([&] { return gold(*Records(host).Find(cKey)) == 423; }, "the host's record of the guest has its gold");
     }
 
     WHEN("a game sends a record under another player's key")
@@ -384,13 +417,13 @@ SCENARIO("A friend brings its character from a game of its own into the host's w
 
     party.Until([&] { return guest.GetTransport().IsOnline() && !Join(guest).IsJoining(); }, "the friend's game loads the host's save and joins",
                 [&] { return Describe(Join(guest).GetStatus()); });
-    party.Until([&] { return Party::Engine(guest).CountOf(FakeEngine::kPlayer, 0xF) == 0; }, "its gold is the party's: the host's none");
+    party.Until([&] { return Party::Engine(guest).CountOf(FakeEngine::kPlayer, 0xF) == 300; }, "it keeps the gold it brought");
     THEN("its game loaded the host's save once, and its player is the character it brought, where the save put it, "
-         "without its own world's quest items, carrying the party's gold")
+         "without its own world's quest items, carrying its own gold")
     {
         CHECK(Party::Engine(guest).Loaded == std::vector<std::string>{JoinService::kJoinSave});
         CHECK(Party::Engine(host).Saves == std::vector<std::string>{JoinService::kTransferSave});
-        CHECK(Character(Party::Engine(guest).ReadPlayer()) == Character(WithGold(LydiasCharacter(), 0)));
+        CHECK(Character(Party::Engine(guest).ReadPlayer()) == Character(LydiasCharacter()));
         CHECK(Party::Engine(guest).Actors.at(FakeEngine::kPlayer).Cell == Party::Engine(host).Actors.at(FakeEngine::kPlayer).Cell);
         CHECK(Join(guest).GetStatus().Current == JoinStatus::State::kJoined);
     }
@@ -404,9 +437,9 @@ SCENARIO("A friend brings its character from a game of its own into the host's w
         party.Until([&] { return Records(host).Find(cKey)->Level == 13; }, "the host's game has the friend's new level");
         ToMainMenu(party, guest);
         JoinsWithWorld(party, host, guest, "the friend's game joins from the main menu");
-        THEN("it plays the character the host's save keeps, at its new level, with the party's gold")
+        THEN("it plays the character the host's save keeps, at its new level, with its own gold")
         {
-            PlayerRecord expected = WithGold(LydiasCharacter(), 0);
+            PlayerRecord expected = LydiasCharacter();
             expected.Level = 13;
             CHECK(Character(Party::Engine(guest).ReadPlayer()) == Character(expected));
         }
@@ -847,8 +880,7 @@ SCENARIO("An unknown friend creates a character as part of its original join", "
         CHECK(Party::Engine(host).Saves.empty());
         engine.CreationPhase = IJoinBridge::Creation::kComplete;
         party.Until([&] { return guest.GetTransport().IsOnline() && !Join(guest).IsJoining(); }, "creation automatically resumes the original join");
-        party.Until([&] { return engine.CountOf(FakeEngine::kPlayer, 0xF) == 0; }, "the host supplies the party purse");
-        CHECK(Character(engine.ReadPlayer()) == Character(WithGold(made, 0)));
+        party.Until([&] { return Character(engine.ReadPlayer()) == Character(made); }, "it plays the character it made, its own gold too");
         CHECK(engine.Knowledge.Present);
         party.Until([&] { return Records(host).Find(KeyOf(guest)) != nullptr; }, "the host keeps the new character");
         ToMainMenu(party, guest);

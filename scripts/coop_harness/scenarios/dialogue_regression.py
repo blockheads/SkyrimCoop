@@ -4,9 +4,9 @@ import re
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
-from ..common import (AMREN, BRENUIN, CLAW_FOUND_LINES, CLAW_TOPIC, DOWN_KEY,
+from ..common import (BRENUIN, CLAW_FOUND_LINES, CLAW_TOPIC, DOWN_KEY,
                       GIFT_OF_CHARITY, GIVE_COIN_TOPIC, GOLDEN_CLAW, LUCAN, LUCAN_TROUBLE_TOPIC,
-                      LYDIA, NO_CLAW_LINE, TAB_KEY, UP_KEY)
+                      NO_CLAW_LINE, UP_KEY)
 from . import dialogue_mouse as mouse, dialogue_repro as evidence, menus
 
 
@@ -18,10 +18,11 @@ def picks(ctx, mark):
     return result
 
 
-def mouse_racing_pick(ctx, instance, point):
+def mouse_racing_pick(ctx, instance, point, clicks=1):
     ctx.move_cursor(instance, point)
     ctx.held_a_frame(instance)
-    ctx.click(instance)
+    for _ in range(clicks):
+        ctx.click(instance)
 
 
 def ready(ctx, instances=('', 'client')):
@@ -93,6 +94,7 @@ def speaker(ctx, base, folder):
 
 
 def competing_picks(ctx, double_click=False):
+    """double_click: only the guest picks, the coin by a real double click (the host's menu idle)."""
     with checkpoint(ctx):
         _competing_picks(ctx, double_click)
 
@@ -100,6 +102,7 @@ def competing_picks(ctx, double_click=False):
 def _competing_picks(ctx, double_click):
     folder = evidence.evidence_folder('double-click' if double_click else 'competing-picks')
     purse = ctx.party_gold()
+    start_golds = ctx.player_golds()
     try:
         ctx.set_party_gold(max(purse, 10))
         ctx.console_on('', 'set gamehour to gamehour + 5')
@@ -116,11 +119,10 @@ def _competing_picks(ctx, double_click):
             index = next(i for i, option in enumerate(options) if option['topic'] == GIVE_COIN_TOPIC)
             highlight(ctx, 'client', index)
             ctx.wait_for('both players highlight the coin', lambda: ctx.cursor_index('') == index, 5)
-            balance = ctx.party_gold()
+            balance = ctx.player_golds()
             targets = {}
             if double_click:
-                scale = mouse.calibrate(ctx, 'client')
-                mouse.hover(ctx, 'client', index, scale)
+                mouse.hover(ctx, 'client', index, mouse.calibrate(ctx, 'client'))
             else:
                 other = next(i for i in range(len(options)) if i != index)
                 for name, choice in [('', other), ('client', index)]:
@@ -132,8 +134,9 @@ def _competing_picks(ctx, double_click):
                 ctx.click('client')
                 ctx.click('client')
             else:
+                # The guest's racing pick is a real double click: still one accepted choice, one coin at most.
                 with ThreadPoolExecutor(max_workers=2) as pool:
-                    futures = [pool.submit(mouse_racing_pick, ctx, name, targets[name]['point']) for name in ('', 'client')]
+                    futures = [pool.submit(mouse_racing_pick, ctx, name, targets[name]['point'], 2 if name else 1) for name in ('', 'client')]
                     for future in futures:
                         future.result()
             accepted = ctx.wait_for('the host accepts a competing choice', lambda: picks(ctx, mark), 10)
@@ -148,38 +151,23 @@ def _competing_picks(ctx, double_click):
                          for name, since in [('', mark), ('client', guest_mark)]}
             evidence.capture(ctx, folder, 'winning', accepted=winner, requested=requested)
             cost = int(winner['topic'] == GIVE_COIN_TOPIC)
-            ctx.wait_party_gold('the party pays for exactly one accepted choice', balance - cost)
+            # Only the guest picks the coin (the host the other line): it alone pays (inventory-changes.md, "Gold").
+            paid = {'client': balance['client'] - cost, '': balance['']}
+            ctx.wait_golds('the guest alone pays for exactly one accepted choice', paid)
             ctx.wait_for('both lists recover after the accepted choice', lambda: ready(ctx), 45)
             accepted = picks(ctx, mark)
-            evidence.capture(ctx, folder, 'recovered', accepted=accepted, gold_before=balance, gold_after=ctx.party_gold())
+            evidence.capture(ctx, folder, 'recovered', accepted=accepted, gold_before=balance, gold_after=ctx.player_golds())
+            if ctx.player_golds() != paid:
+                raise ctx.failure(f'the gold changed again while the lists recovered: {ctx.carried_gold()}')
             if len(accepted) != 1 or (double_click and accepted[0]['topic'] != GIVE_COIN_TOPIC):
-                raise ctx.failure(f'competing input said more than one choice: {accepted}')
+                raise ctx.failure(f'competing input said more than one choice, or the double click not the coin: {accepted}')
             ctx.leave_dialogue('client')
             ctx.leave_dialogue('')
             ctx.wait_for('the recovered conversation can end normally', lambda: all(ctx.takes_input(n) for n in ('', 'client')), 10)
     finally:
         for name in ('', 'client'):
             ctx.console_on(name, f'player.dispel {GIFT_OF_CHARITY:X}')
-        ctx.set_party_gold(purse)
-
-
-def immediate_reopen(ctx):
-    folder = evidence.evidence_folder('immediate-reopen')
-    with speaker(ctx, LYDIA, folder) as (first, first_copy):
-        with speaker(ctx, AMREN, folder) as (second, second_copy):
-            for index, (npc, copy) in enumerate([(first, first_copy), (second, second_copy), (first, first_copy)]):
-                ctx.place_before('client', copy, 110)
-                ctx.activate_on('client', copy)
-                ctx.wait_for('the newly selected NPC opens without a host join', lambda: ctx.talking_to('client', copy), 10)
-                ctx.wait_for('the newly opened list accepts a choice', lambda: ctx.menu_takes_pick('client'), 30)
-                if ctx.dialogue('')['menu']:
-                    raise ctx.failure('the host unexpectedly joined during close/reopen')
-                evidence.capture(ctx, folder, f'open-{index}', npc=npc)
-                ctx.tap_key('client', TAB_KEY)
-                # The next activation follows the local close, without waiting for the host's close acknowledgement.
-                ctx.wait_for('the guest menu closes before the next activation', lambda: ctx.menu_closed('client'), 10)
-            ctx.wait_for('both engines release the final speaker',
-                         lambda: not ctx.dialogue('')['speaker'] and not ctx.dialogue('client')['speaker'], 10)
+        ctx.set_golds(start_golds)
 
 
 def same_topic_mouse(ctx):
@@ -190,6 +178,7 @@ def same_topic_mouse(ctx):
 def _same_topic_mouse(ctx):
     folder = evidence.evidence_folder('same-topic-mouse')
     purse = ctx.party_gold()
+    start_golds = ctx.player_golds()
     if any(ctx.item_count(name, 0x14, GOLDEN_CLAW) for name in ('', 'client')):
         raise ctx.failure('the same-topic fixture needs both players to start without the golden claw')
     try:
@@ -220,6 +209,9 @@ def _same_topic_mouse(ctx):
             if picks(ctx, mark) or ctx.item_count('client', 0x14, GOLDEN_CLAW) != 1:
                 raise ctx.failure('the forbidden same-topic mouse choice was executed')
             evidence.capture(ctx, folder, 'refused', requested=options[forbidden])
+            # Un-settled hovers over every row first: the click still picks the last hovered row's INFO.
+            for index in [*range(len(options)), forbidden]:
+                mouse.hover(ctx, 'client', index, scale, settle=False)
             mouse.hover(ctx, 'client', owned, scale)
             if mouse.value(ctx, 'client', 'selectedEntry.text') != options[owned]['text']:
                 raise ctx.failure('the owned claw row renders the wrong text')
@@ -237,4 +229,4 @@ def _same_topic_mouse(ctx):
         count = ctx.item_count('client', 0x14, GOLDEN_CLAW)
         if count:
             ctx.console_on('client', f'player.removeitem {GOLDEN_CLAW:X} {count}')
-        ctx.set_party_gold(purse)
+        ctx.set_golds(start_golds)

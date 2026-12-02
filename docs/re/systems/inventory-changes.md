@@ -1,6 +1,6 @@
 # How items enter and change a carried stack (1.6.1170)
 
-Checked in IDA 2026-10-30 for party items ([party-items.md](../../design/party-items.md)).
+Checked in IDA 2026-10-30 for party items (below, "Party items").
 
 | ID | RVA | Name | What |
 |---|---|---|---|
@@ -315,7 +315,7 @@ RemoveItem 16059 with no target
 So `HostEngine::TransferContainer` (no target since 2026-11-19, above) ended an alias-held item's quest role when a
 guest took it: its script heard the claw leave for no container (the event's new container is 0), and the guest kept a
 plain claw as its own loot. The claw's list holds no unique id (measured), so 54003's unbinding is not shown for it: only
-the empty destination is. Measured 2026-11-23 (`golden-claw-guest`, from `LateOutsideHelgen`): "a list found", MS13
+the empty destination is. Measured 2026-11-23 (`golden-claw-guest` (now `golden-claw-party-tag`), from `LateOutsideHelgen`): "a list found", MS13
 stayed at 30 on both games. The host's own take moves the list to its player (the target path) and runs as vanilla.
 
 The fix (`HostEngine::MoveAliasStack`): a guest's take of a stack whose list holds `ExtraAliasInstanceArray` (0x88)
@@ -389,6 +389,74 @@ A script's removal: papyrus RemoveItem 56218 queues `RemoveItemFunctor`, run at 
 is the AddItem functor's). A base item goes through 56647, which clamps an actor's count with
 `GetItemCountImpl` `0x140A56FA0`: the party's count must hook only the Papyrus entry 56173, never that body.
 
+## Party items (decided 2026-12-02)
+
+A party item is one that belongs to the save's world, not to a character. Only an item a quest alias holds is the
+party's: the host's player holds the real stack (aliases and all) and every other player and copy a mirror named
+`[Q] <name>`. A key or the story's gift (a quest's script's `AddItem` / `EquipItem`) is copied: every other player
+gets its own plain copy (`NotifyItemGift`; a key only if it has none). Everything else is its finder's own; gold has
+its own path. A player who joins later gets no earlier gift.
+
+```text
+an item arrives on a player (PartyItems::KindOf, decided on the host)
+  quest alias holds it (ExtraAliasInstanceArray) or a quest object  -> Party: real stack on 0x14, [Q] mirrors
+  a key (KEYM) or StoryGiven                                         -> Copy: NotifyItemGift to every game
+                                                                        but the finder's, chat "found ... for the party"
+  otherwise                                                          -> Own
+each game, OnNotifyItemGift: its own player gets it silently (key: only if none), worn if the story dressed the
+  finder; its items part carries it to its copies
+```
+
+## A guest's items heard by the player's aliases (2026-12-02, IDA 1.7.104, read)
+
+A collect quest counts with a script on a player alias: `AddInventoryEventFilter(form)` and `OnItemAdded` /
+`OnItemRemoved`. Those reach only aliases holding the reference that changed (RelayEvent 54033, above), so a guest's
+pickup was never heard. The host now raises the event for a guest's own item change on each of its player's aliases
+whose filter names the item, run for that guest (`GuestScripts::ScopedCause`: the queued call's stack is tagged with
+the guest (104943 / 104848, `papyrus-guest-scripts.md`) and our `Game.GetPlayer` hook (55618) returns the guest's character,
+which carries the guest's items).
+
+```text
+the host's game applies a guest's character's items part to its copy (InventoryService::ApplyItems, the count changed)
+  -> HostEngine::HearItemChange(copy, item, change) -> ItemEvents::RaiseOnPlayerAliases
+       0x14's ExtraAliasInstanceArray (its read lock, as 12720 walks it): each instance's alias at +0x08
+       handle = IObjectHandlePolicy::GetHandleForObject(140 BGSRefAlias, alias)        as 54030
+       MatchesFilter 54076 ({-, no item, no ref, vm}, handle) true -> no filter: skipped
+       MatchesFilter 54076 ({-, item, no ref, vm}, handle) false   -> not watched: skipped
+       IVirtualMachine::SendEvent (104800, slot 0x24)(handle, "OnItemAdded"/"OnItemRemoved",
+         ContainerEventArguments{vtable 217189, item, count, no ref, no container, vm})
+```
+
+Read in IDA (1.7.104):
+
+- `MatchesFilter` 54076 reads only the filter's item (+0x08), reference (+0x10) and `SkyrimVM*` (+0x18), never its
+  vtable. It looks the handle up in the VM's map (lock `SkyrimVM+0x8950`, map `+0x8958`; CommonLibSSE-NG says 0x8960 /
+  0x8968). With no entry it returns true: an alias with no filter hears every item. With an entry it asks
+  `InventoryEventFilterLists::Matches` 54072, which returns false for no item and no reference. So the two calls
+  above tell "no filter" from "filter without this item" without our code reading the map's offsets.
+- Filters: added by 53950, removed by 53951 (the entry erased once empty) and 53952 (all), dropped for the quest's and
+  its aliases' handles when the quest stops (53706 -> 53953; 53706 as the quest start/stop sink is inferred from its
+  event type and fields), loaded by 54056. Not read: the save side, and whether
+  `Clear` / `ForceRefTo` on an alias touches its filter.
+- `ContainerEventArguments::operator()` 54238 (vtable 217189 slot 1) packs `akBaseItem`, `aiItemCount`,
+  `akItemReference`, `akSourceContainer`. `SendEvent` calls each bound script's slot 0x27 with them before it returns,
+  so arguments on the caller's stack are safe (the engine's own are).
+- 1.6.1170: the IDs resolve through the Address Library (54076 at 0x1409D0A20, 217189 at 0x141912C50); not read in
+  its IDA database. Our code reads no `SkyrimVM` offset for this.
+
+Measured 2026-12-02 on Ingun's `FreeformRiften04` (`FFR04PlayerScript` filters Nightshade, Deathbell, Nirnroot; from
+stage 20 it sets `FFR04NightshadeCount` (0xFE699) to `Game.GetPlayer().GetItemCount`): the guest's pickup set the
+host's global to the guest's count (scenario `guest-items-reach-quest-count`): the handler's `GetItemCount` (Papyrus
+56173 -> 16108, read) counted the copy. Measured on a build that raised the event at the guest's request, ~30 ms before
+the copy held the items; it is now raised once the copy holds them (GameTests `[item-events]` checks the count the
+handler reads). The global is the quest's one: the last player to pick up sets it. A guest who leaves raises
+no event (its copy's removal is no item change): the count stays the guest's until the next watched pickup or removal
+recounts (accepted 2026-12-02).
+
+Unfiltered scripts (about 12 vanilla, `TGRNTPlayer`, `MS12bPlayerScript`...) hear no guest's items: forwarding every
+item to them would run their handlers for things they never asked about. A script that counts through a stored
+`PlayerRef` property or its alias's reference instead of `Game.GetPlayer()` still counts the host's player.
+
 ## A script's EquipItem (2026-11-23, IDA 1.7.104, read)
 
 Found by Alternate Start's start choices, which dress the player with `Player.EquipItem(ClothesFine...)` from the
@@ -415,3 +483,45 @@ stack's own list through 38894 with `abForceEquip` off (`IFormBridge::ActorWearS
 `abPreventRemoval`, so no `ExtraCannotWear` keeps the player in it ("Worn on add").
 Measured on the duo with USSEP and Alternate Start (`quest-dresses-every-player`): before, the host wore 86991,
 86993 and CEE84 and the guest's own player none of them.
+
+## Gold: income shared, a spend its spender's (2026-12-02, IDA 1.7.104, read)
+
+The party model (decided 2026-12-02): gold any player gains, every player gains; a spend (training, a purchase, a
+fine, a hire fee) comes only out of the spender's gold. Each player's gold is its own Gold001 (0xF), kept in its
+character (the host's save's record for a guest), and its copies carry it as any other item of its items part.
+
+The training payment, read in IDA (1.7.104, journal `agent-shared-purse-income-only`):
+
+| ID | Name (ours where no community name) | What |
+|---|---|---|
+| 52667 | `TrainingMenu::Train` | Checks `Actor::GetGoldAmount` (37527) of the player against `TrainingMenu::GetCost`, then pays the trainer with 37511 and raises the skill |
+| 37511 | `TESObjectREFR::PayGoldToContainer` | `(this, paidTo, gold)`: this's `InventoryChanges` into 16117. Our `HookPayGold` (CrimeBridge) swaps the payer for a guest's fine |
+| 16117 | `InventoryChanges::PayGold` | Finds the Gold001 entry (`TESForm::IsGold`, the container's first, else the changes' list), shows the HUD notice for the player (51636), then `InventoryChanges::RemoveItem` (16059) with reason 4 and `paidTo` as the move-to reference |
+| 51636 | `ShowItemChangeMessage` | `(item, count, added, sound, name)`: "Gold (40) removed"; what `UiService::OnPartyGold` asks of the HUD for a change no engine showed here |
+
+So training's payment is a negative gold change on the payer at our 16059 hook (`SendRemoval`); read here for 52667
+only. The other paths are our existing hooks' coverage, not read again for gold (inferred from their code): removals
+through `TESObjectREFR::RemoveItem` (19689, which reports and keeps its nested 16059 quiet), adds through 19708 and
+37525, a pickup through 37521, a direct add through 19688. A guest's container take or put of gold is asked of the
+host (`HostItems::OnContainerTransfer`), which builds the change from the transfer's result. Each becomes an
+`InventoryChangeEvent` → `RequestInventoryChanges` to the host. Measured in Skyrim 2026-12-02: training, Brenuin's
+coin, Hulda's rent and a guest's fine take only the payer's gold; a chest take and a host script's reward on the
+guest's copy reach both players (the scenarios below). The host's rule
+(`HostPartyItems::Change`, the gold branch) only tells the games that do not have it yet, with `NotifyPartyGold`
+(`Added`), which each applies silently to its own player and shows on its HUD:
+
+1. A player's own gain (its game sent it): every other game gains it.
+2. A player's own spend: nobody else; its copies follow its items part.
+3. A host script's gain on a guest's copy (a quest reward, a container take the host moved): every game, the guest's
+   own included (only the host's copy of that guest has it yet).
+4. A host script's spend on a guest's copy (Brenuin's coin, a room's rent, a guest's fine through 37511's swapped
+   payer): that guest's game only.
+
+A silent add raises no event, so the receiver touches its player: its items part takes the new gold to its copies.
+A guest's own change is also applied at once to the host's copy of it (`HostItemsGame::AddCopyGold`): the host's
+engine judges a fine (40641 against the copy's count, `CrimeBridge::Judge`) or a line's gold condition on that copy,
+which must not wait for the items part.
+A joining guest keeps its own gold (its record's); nothing is sent for gold at a join. Before 2026-12-02 the host's
+player's gold was one purse that every player and copy carried (`progress.md`, item 17).
+GameTests `[purse]`, HostAuthorityTests `[Purse]`; Skyrim `income-shared-spend-own`, `dialogue-picker-trains`,
+`dialogue-options-are-the-hosts`, `dialogue-pick-says-the-hosts-line`, `guest-pays-party-fine`, `chest-take-all`.

@@ -14,11 +14,8 @@ struct HostItemsGame;
 struct HostPlayers;
 struct RequestInventoryChanges;
 
-/**
- * @brief What the party shares (docs/design/shared-items.md): its gold, keys, quest items and the story's rewards. The
- * host's player's stacks are the party's; a change to any player's changes them, and every game's players carry the
- * result (NotifyPartyGold, NotifyPartyItem).
- */
+// The party's income (a gain reaches every player, a spend only its spender; "Gold") and alias-held items, kept on the
+// host's player; keys and story gifts copied to every player (inventory-changes.md, "Party items").
 struct HostPartyItems
 {
     using ConnectionId_t = Net::ConnectionId_t;
@@ -52,12 +49,12 @@ struct HostPartyItems
         m_dropped.erase(it);
         return cObject;
     }
-    // Every game's players carry the party's gold and every party item, no stale one (a join).
+    // Every game's players carry every party item, no stale one (a join).
     void Send() const noexcept;
 
   private:
-    // Sends the result to every game: aShownThere's engine showed the change (0: none did), the others' HUDs show it.
-    template <class T> void SendChange(T aNotify, int32_t aChange, ConnectionId_t aShownThere) const noexcept;
+    // A key or the story's gift to every player but its finder (NotifyItemGift), and told in chat.
+    void Gift(const RequestInventoryChanges& acFound) const noexcept;
     void TellSpent(ConnectionId_t aPlayer, int32_t aGold) const noexcept;
     void TellFound(const RequestInventoryChanges& acRequest, ConnectionId_t aPlayer) const noexcept;
 

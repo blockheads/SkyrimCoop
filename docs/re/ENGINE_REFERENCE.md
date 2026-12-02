@@ -8,7 +8,7 @@ available; powerof3's fork, else alandtse's NG), **SKSE** = SKSE source, **PL** 
 SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 AddressLibraryDatabase name only,
 **IDA** = our own IDA work (`docs/re/ida_notes.tsv`).
 
-- **918** distinct engine addresses used; **274** have code in CommonLib or SKSE; **156** have no community name at all.
+- **920** distinct engine addresses used; **275** have code in CommonLib or SKSE; **156** have no community name at all.
 - **310** hooks (these replace engine code, so check them first when the game crashes).
 
 ## Hooks
@@ -1267,6 +1267,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 53954 | `0x9dad40` | `SkyrimVM::QueueDelayFunctor` | IDA meh | hook → `HookFunctorQueued` | `RealFunctorQueued` | [GuestScripts.cpp:148](../../Code/engine/Papyrus/GuestScripts.cpp#L148) |  |
 | 53955 | `0x9dae10` | `SkyrimVM::QueuePostRenderCall` | CL SKSE meh | hook → `HookPostRenderQueued` | `RealPostRenderQueued` | [GuestScripts.cpp:150](../../Code/engine/Papyrus/GuestScripts.cpp#L150) |  |
 | 54037 | `0x9e3870` | `SkyrimVM::UpdateLOSRegistrations` | IDA meh | hook → `HookUpdateLosRegistrations` | `RealUpdateLosRegistrations` | [GuestSight.cpp:100](../../Code/engine/Papyrus/GuestSight.cpp#L100) |  |
+| 54076 | `0x9e8690` | `SkyrimVM__InventoryEventFilter__MatchesFilter` | IDA meh | call | `s_matches` | [ItemEvents.cpp:63](../../Code/engine/Papyrus/ItemEvents.cpp#L63) |  |
 | 54698 | `0xa00d20` | `papyrus::Actor::HasLOS` | IDA meh | hook → `HookPapyrusHasLos` | `RealPapyrusHasLos` | [GuestSight.cpp:101](../../Code/engine/Papyrus/GuestSight.cpp#L101) |  |
 | 55105 | `0xa12e60` | `Character::sub_55105` | meh | data | `s_playIdle` | [NativeReach.cpp:131](../../Code/engine/Papyrus/NativeReach.cpp#L131) |  |
 | 55616 | `0xa2b1f0` | `IncrementSkillFromPapyrus` | meh | data | `s_incrementSkill` | [NativeReach.cpp:119](../../Code/engine/Papyrus/NativeReach.cpp#L119) |  |
@@ -1290,6 +1291,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 104943 | `0x14c65a0` | `?` | IDA | hook → `HookCallQueued` | `RealCallQueued` | [GuestScripts.cpp:141](../../Code/engine/Papyrus/GuestScripts.cpp#L141) |  |
 | 105220 | `0x14d5f10` | `?` | - | hook → `HookCompare` | `RealCompare` | [GuestScripts.cpp:139](../../Code/engine/Papyrus/GuestScripts.cpp#L139) | **undocumented** |
 | 105466 | `0x14e5520` | `BSScript::Internal::ScriptFunction::Call` | meh | hook → `HookScriptCalled` | `RealScriptCalled` | [GuestScripts.cpp:146](../../Code/engine/Papyrus/GuestScripts.cpp#L146) |  |
+| 217189 | `0x1991c90` | `?` | IDA CL | data | `s_argumentsVtable` | [ItemEvents.cpp:64](../../Code/engine/Papyrus/ItemEvents.cpp#L64) |  |
 | 218111 | `0x19a2ec0` | `?` | CL | data | `s_castFunctor` | [NativeReach.cpp:105](../../Code/engine/Papyrus/NativeReach.cpp#L105) |  |
 | 218380 | `0x19a8008` | `?` | CL | data | `s_moveToFunctor` | [NativeReach.cpp:130](../../Code/engine/Papyrus/NativeReach.cpp#L130) |  |
 | 400327 | `0x219e5c0` | `UI::singleton` | CL SKSE meh | data | `s_ui` | [NativeReach.cpp:49](../../Code/engine/Papyrus/NativeReach.cpp#L49) |  |

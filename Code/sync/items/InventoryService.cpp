@@ -59,6 +59,7 @@ InventoryService::InventoryService(World& aWorld, entt::dispatcher& aDispatcher,
     Listen<NotifyPartyGold, &InventoryService::OnNotifyPartyGold>(m_connections, m_dispatcher, this);
     Listen<NotifyPartyItem, &InventoryService::OnNotifyPartyItem>(m_connections, m_dispatcher, this);
     Listen<NotifyPartyItems, &InventoryService::OnNotifyPartyItems>(m_connections, m_dispatcher, this);
+    Listen<NotifyItemGift, &InventoryService::OnNotifyItemGift>(m_connections, m_dispatcher, this);
     Listen<DisconnectedEvent, &InventoryService::OnDisconnected>(m_connections, m_dispatcher, this);
     Listen<&InventoryService::OnSpawnItemsApplied>(m_connections, m_world.on_destroy<WaitingFor3D>(), this);
 }
@@ -133,8 +134,8 @@ void InventoryService::OnInventoryChangeEvent(const InventoryChangeEvent& acEven
     }
     request.SessionId = sessionIdRes.value();
 
-    // An item arriving on a player: the host's game decides whether it is the party's (shared-items.md). Its own player's
-    // and copies' here; a guest's is sent plain, with what it saw, and renamed when the host says so (OnNotifyPartyItem).
+    // An item arriving on a player: the host's game decides what it is (PartyItems::KindOf). Its own player's and copies'
+    // party items are renamed here; a guest's is sent plain, with what it saw, renamed when the host says so.
     const uint32_t cItemId = ToGame(acEvent.Item.BaseId);
     const bool cArrival = !acEvent.Drop && acEvent.Item.Count > 0 && !acEvent.Item.ExtraName.starts_with(PartyItems::cTag);
     request.StoryGiven = acEvent.StoryGiven;
@@ -179,9 +180,15 @@ void InventoryService::OnNotifyInventoryChanges(const NotifyInventoryChanges& ac
         if (cObjectFormId == 0 || !m_formBridge.FormExists(cObjectFormId))
             return;
 
-        ScopedInventoryOverride _;
-
-        m_formBridge.ObjectAddOrRemoveItem(cObjectFormId, acMessage.Item);
+        Inventory::Entry item = acMessage.Item;
+        const bool cWear = item.ExtraWorn && item.Count > 0; // a host script's EquipItem on this game's actor
+        item.ExtraWorn = item.ExtraWornLeft = false;
+        {
+            ScopedInventoryOverride _;
+            m_formBridge.ObjectAddOrRemoveItem(cObjectFormId, item);
+        }
+        if (cWear)
+            m_formBridge.ActorWearStack(cObjectFormId, item);
         Touch(cObjectFormId); // silent above: this game's own actor's items part goes out
         if (cObjectFormId == m_world.ctx().at<IPlayerBridge&>().GetPlayerFormId())
             m_dispatcher.trigger(PlayerProgressEvent{});
@@ -279,12 +286,8 @@ Inventory InventoryService::ReadItems(uint32_t aFormId) const noexcept
 {
     constexpr uint8_t cLeveledItem = 53; // FormType::LeveledItem: a base container's leveled list, listed as it is
     Inventory items = m_actorBridge.GetActorInventory(aFormId);
-    const bool cPlayer = aFormId == m_world.ctx().at<IPlayerBridge&>().GetPlayerFormId() || m_actorBridge.IsOtherPlayer(aFormId);
-    // A player's gold is the party's purse; its party stacks stay in (their worn state), counted by the party store.
-    std::erase_if(items.Entries, [&](const Inventory::Entry& acEntry) {
-        return m_formBridge.GetFormType(ToGame(acEntry.BaseId)) == cLeveledItem ||
-               (cPlayer && acEntry.BaseId == Payloads::PartyGold::kGold);
-    });
+    // A player's party stacks stay in (their worn state), counted by the party store; its gold is its own, an item.
+    std::erase_if(items.Entries, [&](const Inventory::Entry& acEntry) { return m_formBridge.GetFormType(ToGame(acEntry.BaseId)) == cLeveledItem; });
     return items;
 }
 
@@ -415,6 +418,8 @@ void InventoryService::ApplyItems(uint32_t aId, const std::string& acBytes) noex
             stacks.insert(stacks.end(), cPartyStacks.begin(), cPartyStacks.end());
         }
         m_formBridge.SetCopyItemCount(cFormId, cItem, count, stacks);
+        if (cPlayer && m_hearsCopyItems && cItem != Payloads::PartyGold::kGold)
+            m_hearsCopyItems(cFormId, cItem, cWantedCount - cHeldCount);
     }
     if (ApplyWorn(cFormId, part.Items))
         m_unsettled.erase(aId);
@@ -424,11 +429,9 @@ void InventoryService::ApplyItems(uint32_t aId, const std::string& acBytes) noex
 
 void InventoryService::OnNotifyPartyGold(const NotifyPartyGold& acMessage) noexcept
 {
-    m_partyGold = acMessage.Gold;
-    SetGold(0x14, acMessage.Gold);
-    for (const auto cEntity : m_world.view<FormIdComponent>())
-        if (const uint32_t cFormId = m_world.get<FormIdComponent>(cEntity).Id; m_actorBridge.IsOtherPlayer(cFormId))
-            SetGold(cFormId, acMessage.Gold);
+    const uint32_t cPlayer = m_world.ctx().at<IPlayerBridge&>().GetPlayerFormId();
+    AddGold(cPlayer, acMessage.Added);
+    Touch(cPlayer); // silent above: its items part takes the gold to its copies
 }
 
 // The host decided an item this game's player found is the party's: that many of its stack get the tag where they are,
@@ -473,6 +476,29 @@ void InventoryService::OnNotifyPartyItem(const NotifyPartyItem& acMessage) noexc
         WearPartyItem(acMessage.Item);
     if (acMessage.Shown)
         m_world.ctx().at<IPlayerBridge&>().ShowItemChangeMessage(ToGame(acMessage.Item.BaseId), acMessage.Shown);
+}
+
+void InventoryService::OnNotifyItemGift(const NotifyItemGift& acMessage) noexcept
+{
+    const uint32_t cPlayer = m_world.ctx().at<IPlayerBridge&>().GetPlayerFormId();
+    Inventory::Entry gift = acMessage.Item;
+    gift.ExtraWorn = gift.ExtraWornLeft = gift.IsQuestItem = false;
+    if (acMessage.TopUp)
+    {
+        const auto cEntries = m_actorBridge.GetActorInventory(cPlayer).Entries;
+        if (std::ranges::any_of(cEntries, [&](const Inventory::Entry& acEntry) { return acEntry.BaseId == gift.BaseId && acEntry.Count > 0; }))
+            return;
+        gift.Count = 1;
+    }
+    {
+        ScopedInventoryOverride _;
+        m_formBridge.ObjectAddOrRemoveItem(cPlayer, gift);
+    }
+    if (acMessage.Wear)
+        m_formBridge.ActorWearStack(cPlayer, gift);
+    Touch(cPlayer); // silent above: its items part reaches its copies
+    m_world.ctx().at<IPlayerBridge&>().ShowItemChangeMessage(ToGame(gift.BaseId), gift.Count);
+    spdlog::info("InventoryService: the party's gift {:X} x{}{}", gift.BaseId.LogFormat(), gift.Count, acMessage.Wear ? ", worn" : "");
 }
 
 void InventoryService::WearPartyItem(const Inventory::Entry& acItem) noexcept
@@ -637,8 +663,6 @@ void InventoryService::OnSpawnItemsApplied(entt::registry& aRegistry, entt::enti
     const uint32_t cFormId = aRegistry.get<FormIdComponent>(aEntity).Id;
     if (!m_actorBridge.IsOtherPlayer(cFormId))
         return;
-    if (m_partyGold)
-        SetGold(cFormId, *m_partyGold);
     if (m_partyItems)
         SetPartyItems(cFormId, *m_partyItems);
 }

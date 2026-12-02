@@ -36,7 +36,7 @@ struct CopyRecords;
 /**
  * @brief Actors' items as their owner's record part (docs/design/one-simulator.md, piece 3): an owner declares what its
  * actor carries and wears when it changes (kItems), a copy is made to carry and wear that. Containers' items are world
- * state (HostWorldState, GuestWorldState); the party's gold and party items are the host's (HostPartyItems).
+ * state (HostWorldState, GuestWorldState); the party's income and party items are the host's (HostPartyItems).
  */
 struct InventoryService
 {
@@ -47,18 +47,18 @@ struct InventoryService
     NO_COPY_MOVE(InventoryService);
 
     void OnUpdate(const UpdateEvent& acUpdateEvent) noexcept;
-    // This game's player's item change: to the host for the party's gold and items (HostPartyItems).
+    // This game's player's item change: to the host for the party's income and items (HostPartyItems).
     void OnInventoryChangeEvent(const InventoryChangeEvent& acEvent) noexcept;
 
     // The host's change to this game's own actor (a loot it granted), or a drop.
     void OnNotifyInventoryChanges(const NotifyInventoryChanges& acMessage) noexcept;
-    /**
-     * @brief The party's gold (docs/design/party-purse.md): this game's player and every copy of a player carry it.
-     */
+    // Another player's income (or a host script's spend on this game's player): this game's player gains it too.
     void OnNotifyPartyGold(const NotifyPartyGold& acMessage) noexcept;
     // A party item (party-items.md): this game's player and every player copy carry the party's count of that stack.
     void OnNotifyPartyItem(const NotifyPartyItem& acMessage) noexcept;
     void SetPartyItem(uint32_t aActorFormId, const Inventory::Entry& acItem) const noexcept;
+    // A key or the story's gift another player got: this game's player gets its own copy.
+    void OnNotifyItemGift(const NotifyItemGift& acMessage) noexcept;
     // This game's player puts on its copy of a party item the story dressed the player in.
     void WearPartyItem(const Inventory::Entry& acItem) noexcept;
     // Every party item (a join): carried at the party's count, and a tagged stack the party lacks dropped.
@@ -74,6 +74,9 @@ struct InventoryService
     // the host (HostPartyItems).
     using DecidesArrival = std::function<bool(uint32_t aItem, uint8_t aFormType, bool aQuestItem, bool aStoryGiven, bool aAliasHeld)>;
     void SetArrivalDecider(DecidesArrival aDecider) noexcept { m_decidesArrival = std::move(aDecider); }
+    // The host's game hears a guest's character's items once its copy carries them (HostService installs it).
+    using HearsCopyItems = std::function<void(uint32_t aCopyFormId, const GameId& acItem, int32_t aChange)>;
+    void SetCopyItemsHearer(HearsCopyItems aHearer) noexcept { m_hearsCopyItems = std::move(aHearer); }
     [[nodiscard]] std::vector<Inventory::Entry> PartyItemsOf(uint32_t aActorFormId) const noexcept;
     [[nodiscard]] std::string ItemName(const GameId& acItem) const noexcept;
     [[nodiscard]] uint8_t ItemFormType(const GameId& acItem) const noexcept;
@@ -91,7 +94,7 @@ struct InventoryService
     }
 
     // What an actor carries and wears as its items part: no leveled lists (a base container's, not items), and for a
-    // player's character not the party's gold and items.
+    // player's character not the party's items.
     [[nodiscard]] Inventory ReadItems(uint32_t aFormId) const noexcept;
 
 private:
@@ -112,11 +115,10 @@ private:
     bool ApplyWorn(uint32_t aFormId, const Inventory& acWanted) noexcept;
     // Copies whose worn set did not settle: seconds since, tried again every kRetry until kGiveUp (as piece 2's hands).
     static constexpr double kRetry = 0.25, kGiveUp = 5.0;
-    // A copy's spawn items are on it now (CharacterService): a player's carries the party's gold and items, not its spawn's.
+    // A copy's spawn items are on it now (CharacterService): a player's carries the party's items, not its spawn's.
     void OnSpawnItemsApplied(entt::registry& aRegistry, entt::entity aEntity) noexcept;
     void OnDisconnected(const DisconnectedEvent&) noexcept
     {
-        m_partyGold.reset();
         m_partyItems.reset();
         m_touched.clear();
         m_unsettled.clear();
@@ -138,9 +140,9 @@ private:
     std::map<uint32_t, std::pair<double, double>> m_unsettled; // session id: seconds since the first try, since the last
     std::set<uint32_t> m_waiting3D; // copies (session ids) whose part waits for their 3D (a move to another cell)
     DecidesArrival m_decidesArrival;
+    HearsCopyItems m_hearsCopyItems;
 
     std::chrono::steady_clock::time_point m_lastNakedCheck;
-    std::optional<uint32_t> m_partyGold;
     std::optional<std::vector<Inventory::Entry>> m_partyItems;
 
     std::vector<entt::scoped_connection> m_connections;

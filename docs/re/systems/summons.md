@@ -93,7 +93,7 @@ and `DisableNoWait` (56155, 56156) call `DisableImpl` (56491) directly, which re
 `Enable`/`EnableNoWait` (56158, 56160) call `EnableImpl` (56492). Both are `kWorld` sinks marked `OnCreated`: a
 guest's script's call on a reference the host's game created is the host's to make, and the host's `kEnabled` row
 reaches the guest's copy (measured before: the guest's copy disabled alone, flags 0x908 against the host's 0x108,
-`vampirism-is-each-players`). On any other reference it stays the guest's, as before: routed for every reference, a
+`vampirism-is-each-players` (now `vampirism-kept-across-rejoin`)). On any other reference it stays the guest's, as before: routed for every reference, a
 guest's own startup scripts sent the host about twenty `Enable`/`Disable` calls as it joined (measured), and which
 scripts those are is not read.
 

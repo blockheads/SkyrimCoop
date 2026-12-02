@@ -6,7 +6,6 @@ from ..common import (
     BOOT_TIMEOUT,
     WORLD_TIMEOUT,
     ACTIVATE_KEY,
-    CHICKEN,
     DOWN_KEY,
     FIRE_DAMAGE_ENCHANTMENT,
     HEIRLOOM,
@@ -19,7 +18,6 @@ from ..common import (
     MENU_RIGHT_KEY,
     RACE_MENU,
     SMALL_CHEST,
-    SWEETROLL,
     TAB_KEY,
     UP_KEY,
     WOLF,
@@ -79,25 +77,6 @@ def guest_quits(ctx):
         raise ctx.failure("Quit did not leave the guest offline and the host hosting")
     ctx.joins_with_world("joins after quitting")
 
-def host_quits(ctx):
-    """The host quits through the native menu: both games leave, then can play together again."""
-    _game = ctx.game()
-    name = "SkyrimCoopV1Exit"
-    save = ctx.save_game("", name)
-    ctx.wait_for("the host's checkpoint is written", ctx.saves_written(save), 15)
-    quit_to_menu(ctx, "")
-    ctx.wait_for("the guest returns to the main menu", lambda: ctx.game_state("client").get("main_menu"), 30)
-    if ctx.game_state("").get("hosting") or ctx.game_state("client").get("online"):
-        raise ctx.failure("The ended session is still active")
-    if ctx.join_status("client").get("reason") != "host_left":
-        raise ctx.failure("The guest did not receive the host-left reason")
-    ctx.console_on("", f"load {name}")
-    ctx.wait_for("the host loads its checkpoint and hosts again", lambda: ctx.game_state("").get("hosting"), 60)
-    ctx.joins_with_world("joins after the host ended the session")
-
-def guest_leaves(ctx):
-    ctx.guest_leaves_to_main_menu()
-    ctx.joins_with_world("joins after leaving")
 
 def guest_takes_extra_stack(ctx):
     """A native chest-menu take retains the exact tempered, enchanted, named stack."""
@@ -127,29 +106,6 @@ def guest_takes_extra_stack(ctx):
             ctx.console_on("", f"{chest:X}.removeitem {IRON_SWORD:X} {extra}")
         ctx.put_back_heirlooms(swords, held, carried)
 
-def guest_loots_corpse(ctx):
-    """Looting an NPC's corpse removes its stock and grants it to the guest and its copy once."""
-    npc, _, copy = ctx.spawn_host_npc(CHICKEN, restrained=True)
-    before = {}
-    try:
-        ctx.console_on("", f"{npc:X}.additem {SWEETROLL:X} 2")
-        ctx.wait_for("the NPC copy carries the loot", lambda: ctx.item_count("client", copy, SWEETROLL) == 2, 5)
-        before = {item: ctx.item_count("client", 0x14, item) or 0 for item in ctx.container_items("", npc)}
-        ctx.wait_for("the NPC copy has faded in", lambda: ctx.actor_state("client", copy).get("mod", {}).get("fade_state") == 0, 10)
-        ctx.console_on("", f"{npc:X}.kill")
-        ctx.wait_on("client", "the NPC copy dies", lambda actors: actors.get(str(copy), {}).get("dead"))
-        ctx.take_all("client", copy)
-        ctx.wait_for("the guest takes the corpse's loot once",
-                    lambda: ctx.item_count("client", 0x14, SWEETROLL) == before[SWEETROLL] + 2 and
-                    ctx.item_count("", npc, SWEETROLL) == 0 and ctx.item_count("client", copy, SWEETROLL) == 0, 10)
-    finally:
-        if "ContainerMenu" in ctx.menus("client"):
-            ctx.tap_key("client", TAB_KEY)
-        for item, count in before.items():
-            extra = (ctx.item_count("client", 0x14, item) or 0) - count
-            if extra > 0:
-                ctx.console_on("client", f"player.removeitem {item:X} {extra}")
-        ctx.remove_host_npc(npc)
 
 def host_cannot_loot_guest(ctx):
     """Players can't loot each other: the guest dies, the host activates its body and no loot menu opens (it once
@@ -234,22 +190,6 @@ def learn_ingredient(ctx, instance):
     ctx.wait_for("Inventory closes", lambda: "InventoryMenu" not in ctx.menus(instance), 5)
     return form, knowledge(ctx, instance, form)["effects"]
 
-def ingredient_rejoin(ctx):
-    """A guest's ingredient knowledge survives a host save and a new guest process."""
-    _game = ctx.game()
-    form, learned = learn_ingredient(ctx, "client")
-    if knowledge(ctx, "", form)["effects"] & 1:
-        raise ctx.failure("The host learned the guest's ingredient effect before the persistence check")
-    key = ctx.player_record("client")["key"]
-    ctx.wait_for("the host keeps the guest's learned ingredient effect",
-                lambda: ctx.kept_records("").get(key, {}).get("ingredient_effects", {}).get(f"0:{form:X}", 0) & learned == learned, 15)
-    save = ctx.save_game("", "SkyrimCoopIngredientKnowledge")
-    ctx.wait_for("the host save is written", ctx.saves_written(save), 15)
-    ctx.restart_client_at_main_menu()
-    ctx.joins_with_world("returns with the saved character")
-    after = knowledge(ctx, "client", form)["effects"]
-    if after & learned != learned:
-        raise ctx.failure(f"Guest ingredient knowledge lost on rejoin: {form:08X}, {learned:#x} -> {after:#x}")
 
 def ingredient_host_control(ctx):
     """The same native ingredient knowledge survives the host's own save/load."""
@@ -294,22 +234,6 @@ def learn_enchantment(ctx, instance):
     ctx.wait_for("the player leaves the enchanter", lambda: ctx.sit_state(instance, 0x14) == 0, 10)
     return form
 
-def enchantment_rejoin(ctx):
-    """A guest learns by disenchanting, then starts again from the host's saved world."""
-    _game = ctx.game()
-    form = learn_enchantment(ctx, "client")
-    if knowledge(ctx, "", form)["known"]:
-        raise ctx.failure("The host learned the guest's enchantment before the persistence check")
-    key = ctx.player_record("client")["key"]
-    base = knowledge(ctx, "client", form)["form"]
-    ctx.wait_for("the host keeps the guest's learned enchantment",
-                lambda: f"0:{base:X}" in ctx.kept_records("").get(key, {}).get("enchantments", []), 15)
-    save = ctx.save_game("", "SkyrimCoopEnchantmentKnowledge")
-    ctx.wait_for("the host save is written", ctx.saves_written(save), 15)
-    ctx.restart_client_at_main_menu()
-    ctx.joins_with_world("returns with the saved character")
-    if not knowledge(ctx, "client", form)["known"]:
-        raise ctx.failure("Guest Fire Damage enchantment knowledge lost on rejoin")
 
 def enchantment_host_control(ctx):
     """The host learns by disenchanting and retains that knowledge across its own save/load."""

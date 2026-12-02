@@ -38,6 +38,8 @@ from ..objects import AnimTrace, DYNAMIC_MOTIONS, GodMode, RagdollTrace
 # kill_move_on equips one hand.
 KILL_MOVE_TABLE = json.loads((Path(__file__).resolve().parents[1] / "kill_moves.json").read_text())
 KILL_MOVE_LOG = TEST_HOME / "kill-moves.jsonl"
+HEARD_SOUND = 50.0  # a sound term this high is the noise's: movement and weight add little standing still
+SURVIVOR_GAP = 600  # units from the enemy: farther than its target, so the nearest player is the one it fights
 KILL_MOVE_WEAPONS = {"hands": 0, "dagger": 0x1397E, "sword": IRON_SWORD, "war axe": 0x13790, "mace": 0x13982,
                      "greatsword": 0x1359D, "battleaxe": 0x13980, "warhammer": 0x13981}
 
@@ -488,6 +490,22 @@ class CombatActions:
             time.sleep(every)
         return rows
 
+    def expect_heard(ctx, npc, target, within=5.0):
+        """The host's NPC hears the target by its noise: while the target makes one, CalculateDetection's (37774) sound
+        term is over HEARD_SOUND (stealth.md, "A player's noise": 187 at noise 100; a still player without one is
+        judged by sight alone)."""
+        actor, aim = ctx.resolve(npc, "host"), ctx.resolve(target, "host")
+        seen = {}
+        def heard():
+            seen.update(ctx.player_command("", {"cmd": "sight", "actor": actor, "target": aim}))
+            return (seen.get("target_noise") or 0) > 0 and seen.get("sound", 0) > HEARD_SOUND
+        try:
+            ctx.wait_for(f"[host] {npc} hears {target}'s noise", heard, within)
+        except TestFailure:
+            raise ctx.failure(f"[host] {npc} does not hear {target}: noise {seen.get('target_noise')}, sound term "
+                              f"{seen.get('sound', 0):.1f} (over {HEARD_SOUND} wanted), level {seen.get('level')}")
+        return {"sound": round(seen["sound"], 1), "noise": seen.get("target_noise"), "level": seen.get("level")}
+
     def sight_watch(ctx, npc, target=0x14, seconds=5.0, every=0.5):
         """An NPC of the host's sight of a target over time (harness `sight`, stealth.md "Line of sight"): its combat
         target, the angle off its facing, CalculateLOS's location (0 none), CalculateDetection's level and terms, and per
@@ -603,15 +621,20 @@ class CombatActions:
         return sorted(e["spell"] for e in (ctx.player_snapshot(instance).get("effects") or []))
 
 
-    def death_spectate_respawn(ctx, victim, travel_down=False):
+    def death_spectate_respawn(ctx, victim, travel_down=False, drawn=False):
         """An enemy kills the player; they spectate through combat (their game never reloads) and are revived beside the
-        standing party with every ability back."""
+        standing party with every ability back. `drawn`: it dies with its sword out, and nothing falls on either game
+        (DropHeldItemsOnDeath 37320 is skipped for a player in a session)."""
         survivor = "client" if victim == "" else ""
         for instance in ("", "client"):
             ctx.console_on(instance, "player.restoreav health 10000")
         ctx.give_sword(survivor)
         ctx.give_sword(victim)
         ctx.sheathe(survivor)
+        if drawn:
+            ctx.draw(victim)
+            loose = {game: set(ctx.loose_swords(game)) for game in ("", "client")}
+            carried = ctx.item_count(victim, 0x14, IRON_SWORD) or 0
         # The host's enemy picks its own target among those it detects, and the host's player stands beside the stage: it
         # stays unseen (Invisibility) from before the enemy comes until its turn, or the enemy never reaches the guest.
         hidden_host = survivor == ""
@@ -626,6 +649,9 @@ class CombatActions:
         try:
             ctx.console_on("", "set KillMoveRandom to 0")
             ctx.place_before(victim, npc if victim == "" else copy, MELEE_GAP)
+            if not victim:
+                # The party's NPCs hit the nearest player: the guest stands off while its host is the target.
+                ctx.place_before(survivor, copy, SURVIVOR_GAP)
             if victim:
                 ctx.wait_for("the host sees the victim beside the staged enemy", lambda:
                          distance((ctx.actor_snapshot("", target).get("placement") or {}).get("position"), ctx.my_position(victim)) < 4, 10)
@@ -660,6 +686,12 @@ class CombatActions:
             def copy_of_victim():
                 return ctx.actor_snapshot(survivor, ctx.other_player(ctx.actors_on(survivor)))
             ctx.wait_for("the other game's copy dies with its owner", lambda: ctx.is_dead(copy_of_victim()), 5)
+            if drawn:
+                for game in ("", "client"):
+                    if swords := set(ctx.loose_swords(game)) - loose[game]:
+                        raise ctx.failure(f"[{game or 'host'}] the dead player's sword fell: {sorted(f'{ref:X}' for ref in swords)}")
+                if (ctx.item_count(victim, 0x14, IRON_SWORD) or 0) != carried:
+                    raise ctx.failure("the dead player no longer carries its sword")
             # Its ragdoll is its game's (physics sync's owners): the copy lies as it does. Traced: what moves the copy's
             # bodies after they are put at the owner's rest (bugs.md, "A dead player's copy a little off its owner's body").
             if not travel_down:
@@ -725,10 +757,12 @@ class CombatActions:
             if not ctx.host_npc_state(npc).get("dead") or not ctx.actor_snapshot("client", copy).get("state", {}).get("dead"):
                 raise ctx.failure(f"after the respawn the enemy is dead on the host: {bool(ctx.host_npc_state(npc).get('dead'))}, "
                                   f"its copy on the client: {bool(ctx.actor_snapshot('client', copy).get('state', {}).get('dead'))}")
-            ctx.wait_for("the living player recovers engine state and controls",
+            # Standing too: the respawn drops it into place, and the engine refuses Ready Weapon mid-fall.
+            ctx.wait_for("the living player stands with its engine state and controls back",
                      lambda: not ctx.is_dead(ctx.player_snapshot(victim))
                      and (ctx.player_snapshot(victim).get("values") or {}).get("health", 0) > 0
                      and (ctx.player_snapshot(victim).get("state") or {}).get("knock") == 0
+                     and ctx.local_player(victim).get("character_state") == ON_GROUND
                      and ctx.takes_input(victim), 8)
             if not travel_down and time.monotonic() - clear_since < 9:
                 raise ctx.failure("respawn did not wait ten continuous seconds out of combat")
@@ -1238,6 +1272,9 @@ class CombatActions:
                              lambda: (h := ctx.host_npc_health(npc)) is not None and h < before - 0.5 or in_kill_move(), 3)
                 if dead() or in_kill_move():
                     break
+                if hit == 1 and weapon == "melee":  # the copy shows the host's health, the guest's HUD its bar
+                    ctx.copy_health_matches(npc, copy)
+                    ctx.health_bar_shows("client", copy)
             ctx.wait_for("[host] the wolf dies", dead, 8)
         killer = ctx.wait_for("[host] killer recorded", lambda: ctx.host_world(npc).get("ai", {}).get("killer"), 5)
         if killer != client_on_host:

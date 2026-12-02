@@ -405,21 +405,19 @@ struct BodyStates
     static constexpr uint64_t kMaxBodies = 4096; // a packet carries ~30
 };
 
-// The party's gold (docs/design/party-purse.md): every player carries this many of Gold001 (0xF).
+// The party's income (inventory-changes.md, "Gold"): another player gained Added of Gold001 (0xF); this game's player
+// gains it too, and its HUD shows it. A host script's spend on this game's player comes as a negative Added.
 struct PartyGold
 {
     static inline const GameId kGold{0, 0xF};
 
     bool operator==(const PartyGold&) const noexcept = default;
-    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Gold, Wire::As<uint32_t>(Shown)); }
+    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Wire::As<uint32_t>(Added)); }
 
-    uint32_t Gold{};
-    // The change for this game's HUD to show ("Gold (40) removed"); 0 on the game whose player made it (the engine
-    // showed it there) and for a purse sent with no change (a join, a load).
-    int32_t Shown{};
+    int32_t Added{};
 };
 
-// A party item (docs/design/party-items.md): every player carries Item.Count of that stack ("[P] <name>", its
+// A party item (inventory-changes.md, "Party items"): every player carries Item.Count of that stack ("[Q] <name>", its
 // extra data), 0 for none.
 struct PartyItem
 {
@@ -427,7 +425,7 @@ struct PartyItem
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Item, Wire::As<uint32_t>(Shown), Wire::As<uint32_t>(Converted), Wear); }
 
     Inventory::Entry Item{};
-    // The change for this game's HUD to show, as PartyGold's.
+    // The change for this game's HUD to show ("Iron Sword removed"); 0 on the game whose engine showed it.
     int32_t Shown{};
     // To the player who found it: how many of its own plain stack to rename to the tag (the host decided it is the party's).
     int32_t Converted{};
@@ -435,14 +433,25 @@ struct PartyItem
     bool Wear{};
 };
 
-// Every party item (a join): every player carries these stacks, and no other "[P] " stack.
+// A key or the story's gift another player got: this game's player gets its own plain copy (a key: one, if it has none).
+struct ItemGift
+{
+    bool operator==(const ItemGift&) const noexcept = default;
+    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Item, TopUp, Wear); }
+
+    Inventory::Entry Item{};
+    bool TopUp{}; // a key: one, only for a player carrying none
+    bool Wear{};  // the story put it on its player: this one wears its copy too
+};
+
+// Every party item (a join): every player carries these stacks, and no other "[Q] " stack.
 struct PartyItems
 {
     bool operator==(const PartyItems&) const noexcept = default;
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Wire::List(Items, kMaxItems)); }
 
     std::vector<Inventory::Entry> Items;
-    static constexpr uint64_t kMaxItems = 4096; // generous: the keys, quest items and story rewards a party shares
+    static constexpr uint64_t kMaxItems = 4096; // generous: the quest items a party holds
 };
 
 // The quests that are one per player (docs/design/system-quests.md), learned by a game whose player's own script

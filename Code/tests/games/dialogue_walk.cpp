@@ -429,6 +429,45 @@ SCENARIO("A guest pressing talk twice before the host answers is in the conversa
     party.Until([&] { return !Talk(party.Host()).Speaker; }, "its leaving ends it on the host's game");
 }
 
+// dialogue-two-starts-at-once: the host talks to one NPC in the frame the guest asks for another. One conversation
+// at a time: the host's opens and stays the only one; once it ends, the guest's next talk opens, its refused ask forgotten.
+SCENARIO("Two players talking to two NPCs in one frame open one conversation; the refused ask is forgotten", "[dialogue][dialogue-race]")
+{
+    constexpr uint32_t kOther = 0x1A694;
+    Party party(1, SmokeWorld);
+    for (World* pGame : {&party.Host(), &party.Guest()})
+        Script(Talk(*pGame));
+    auto& hostTalk = Talk(party.Host());
+    auto& guestTalk = Talk(party.Guest());
+    auto& guest = Party::Engine(party.Guest());
+    uint32_t hostsNpc = 0;
+    party.As(party.Host(), [&] {
+        Party::Engine(party.Host()).LoadNpc(kNpc, kCell);
+        hostsNpc = Party::Engine(party.Host()).LoadNpc(kOther, kCell);
+    });
+    party.Until([&] { return guest.CopiesOf(kNpc).size() == 1 && guest.CopiesOf(kOther).size() == 1; }, "the guest has both NPCs");
+    const uint32_t cGuestsCopy = guest.CopiesOf(kNpc)[0];
+
+    party.As(party.Host(), [&] { hostTalk.PlayerTalksTo(hostsNpc); });
+    party.As(party.Guest(), [&] { guestTalk.PlayerTalksTo(cGuestsCopy); });
+    Settle(party);
+    for (int i = 0; i < 20; ++i)
+    {
+        party.Frame();
+        REQUIRE(hostTalk.MenuOpen);
+        REQUIRE(hostTalk.Speaker == hostsNpc);
+        REQUIRE_FALSE(guestTalk.MenuOpen);
+    }
+
+    party.As(party.Host(), [&] { hostTalk.PlayerLeaves(); });
+    party.Until([&] { return !hostTalk.Speaker; }, "the host's conversation ends");
+    Settle(party);
+    CHECK_FALSE(guestTalk.MenuOpen);
+    party.As(party.Guest(), [&] { guestTalk.PlayerTalksTo(cGuestsCopy); });
+    party.Until([&] { return guestTalk.ListShown && party.Guest().ctx().at<DialogueService>().Joined() && hostTalk.Speaker; },
+                "the guest's talk opens its conversation");
+}
+
 // dialogue-walk seed 1016 (COOP_NET): a guest's ask crossed the host's own short conversation with the NPC; the guest
 // took that open for the answer to its ask, and ignored the conversation its ask then opened, which listed it.
 SCENARIO("A guest's ask that crosses the host's own conversation with the NPC opens its menu on the one it is in", "[dialogue][dialogue-race]")

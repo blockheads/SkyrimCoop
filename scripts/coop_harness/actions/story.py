@@ -222,30 +222,72 @@ class StoryActions:
         return carried
 
 
+    def golds(ctx):
+        """Each player's gold by game name ("" the host), or None while a copy of it carries other than its player."""
+        carried = ctx.carried_gold()
+        other = {"": "client", "client": ""}
+        golds = {}
+        for name in ("", "client"):
+            own = carried.get(f"{name or 'host'} player")
+            copy = carried.get(f"{other[name] or 'host'} copy")
+            if own is None or (copy is not None and copy != own):
+                return None
+            golds[name] = own
+        return golds
+
+
     def party_gold(ctx, timeout=10):
-        """The party's gold, once every player carries the same (the purse's last change reached every game)."""
-        agreed = lambda: (counts := set(ctx.carried_gold().values())) and len(counts) == 1 and [counts.pop()]
+        """The host's player's gold, once every copy carries what its player does (inventory-changes.md, "Gold")."""
         try:
-            return ctx.wait_for("every player carries the same gold", agreed, timeout)[0]
+            return ctx.wait_for("every copy carries its player's gold", lambda: (g := ctx.golds()) and [g[""]], timeout)[0]
+        except TestFailure as error:
+            raise ctx.failure(f"{error}: {ctx.carried_gold()}") from error
+
+
+    def player_golds(ctx, timeout=10):
+        """Each player's gold by game name, once every copy carries what its player does."""
+        try:
+            return ctx.wait_for("every copy carries its player's gold", lambda: ctx.golds(), timeout)
+        except TestFailure as error:
+            raise ctx.failure(f"{error}: {ctx.carried_gold()}") from error
+
+
+    def wait_golds(ctx, description, counts, timeout=10):
+        """Each named player (its game's own and the other's copy of it) carries its count, the failure naming all."""
+        try:
+            ctx.wait_for(description, lambda: (g := ctx.golds()) and all(g[n] == c for n, c in counts.items()), timeout)
         except TestFailure as error:
             raise ctx.failure(f"{error}: {ctx.carried_gold()}") from error
 
 
     def wait_party_gold(ctx, description, count, timeout=10):
         """Every player carries count gold, the failure naming what each carries."""
-        try:
-            ctx.wait_for(description, lambda: set(ctx.carried_gold().values()) == {count}, timeout)
-        except TestFailure as error:
-            raise ctx.failure(f"{error}: {ctx.carried_gold()}") from error
+        ctx.wait_golds(description, {"": count, "client": count}, timeout)
 
 
     def set_party_gold(ctx, count, wait=True):
-        """The party carries count gold: the host's console changes its player's, which is the purse."""
-        have = ctx.item_count("", 0x14, GOLD)
-        if have != count:
-            ctx.console_on("", f"player.{'additem' if count > have else 'removeitem'} f {abs(count - have)}")
+        """Every player carries count gold: each game's console empties its own player's (a spend is only its own),
+        then the host's adds count (income is every player's)."""
+        for name in ("", "client"):
+            if have := ctx.item_count(name, 0x14, GOLD):
+                ctx.console_on(name, f"player.removeitem f {have}")
+        ctx.wait_party_gold("every player's gold is empty", 0)
+        if count:
+            ctx.console_on("", f"player.additem f {count}")
         if wait:
-            ctx.wait_party_gold(f"every player carries the party's {count} gold", count)
+            ctx.wait_party_gold(f"every player carries {count} gold", count)
+
+
+    def set_golds(ctx, golds, wait=True):
+        """Each player back to its own count (a player_golds() snapshot): the host adds the most (every player gains
+        it), then each spends down to its own (a spend is only its own)."""
+        most = max(golds.values())
+        ctx.set_party_gold(most)
+        for name, count in golds.items():
+            if count < most:
+                ctx.console_on(name, f"player.removeitem f {most - count}")
+        if wait:
+            ctx.wait_golds("every player carries its own gold again", golds)
 
 
     def copy_equips(ctx, instance, copy, since):
@@ -319,13 +361,6 @@ class StoryActions:
         known = {name or "host": ctx.word_state(name, word)[0] for name in ("", "client")}
         if sees or any(known.values()):
             raise ctx.failure(f"[{instance or 'host'}] the wall should wait: its player sees the word {sees}, known {known}")
-
-
-    def forget_words(ctx, words):
-        """Neither game's player knows or has unlocked these words (a forgotten word is not the party's to share)."""
-        for name in ("", "client"):
-            for word in words:
-                ctx.player_command(name, {"cmd": "form_known", "form": word, "known": False, "unlocked": False})
 
 
     def dragon_souls(ctx, instance):

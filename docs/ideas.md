@@ -91,7 +91,8 @@ code comment, reads from history: `git show b7b43a3bd:docs/design/<name>.md`.
     mods before IDA.
   - Then: implement the `IWorldBridge::SetGameWeatherSystemEnabled` stub (or a `GuestEngine` call) and
     turn it back on when the guest leaves.
-  - Keep: the world map's own weather, and `weather-follows-host`.
+  - Keep: the world map's own weather, and the host's weather on the guest (GameTests "The host's weather holds on
+    the guests' games").
 
 - **Quest sync: compare only the quests marked dirty** (2026-10-20). `HostWorldState` compares a snapshot
   of every quest (about 1500) twice a second, and every global every 250 ms. The comparison catches every

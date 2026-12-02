@@ -39,7 +39,7 @@ class SessionActions:
 
 
     def quit_to_main_menu(ctx, instance):
-        """That game quits through its native menu (System > Quit > Main Menu), as host-quits-to-main-menu does."""
+        """That game quits through its native menu (System > Quit > Main Menu)."""
         from ..scenarios.v1 import quit_to_menu
         quit_to_menu(ctx, "" if instance in ("", "host") else "client")
 
@@ -169,8 +169,4 @@ class SessionActions:
     def difficulty(ctx, instance):
         return ctx.game_state(instance)["difficulty"]
 
-
-    def set_difficulty(ctx, instance, value):
-        """Sets the game's difficulty as its settings menu does; the difficulty right after."""
-        return ctx.player_command(instance, {"cmd": "difficulty", "value": value})["difficulty"]
 

@@ -1,12 +1,9 @@
 """Scenarios followers for the co-op harness."""
 from ..common import (
-    ACTIVATE_KEY,
     HOME_CELL,
     INN,
     INN_DOOR_INSIDE,
     INN_DOOR_OUTSIDE,
-    ITEM_LISTS,
-    LISTS_SHOWN,
     LYDIA,
     TAB_KEY,
 )
@@ -34,7 +31,7 @@ def choose(ctx, game, npc, copy, topic):
         ctx.wait_for("the follower's command completes", lambda: ctx.actor_value("", npc, 95) == expected, 10)
 
 @contextmanager
-def recruited(ctx, game="client", base=None, slot=0, topic=RECRUIT, outdoors=False, reference=None, cell=None):
+def recruited(ctx, game="client", base=None, slot=0, topic=RECRUIT, outdoors=False, reference=None, cell=None, ends=False):
     ctx.close_dialogues()
     if cell:
         ctx.both_go(cell)
@@ -64,6 +61,8 @@ def recruited(ctx, game="client", base=None, slot=0, topic=RECRUIT, outdoors=Fal
         else:
             choose(ctx, game, npc, copy, topic)
         ctx.wait_for("vanilla recruitment fills the shared follower alias", lambda: ctx.follower_in_slot(slot) == npc, 10)
+        if ends:  # a goodbye with an end script: the conversation ends by itself on every game
+            ctx.expect_conversation_over(10)
         ctx.close_dialogues()
         yield npc, sid, copy
     finally:
@@ -133,12 +132,15 @@ def follows(ctx, npc, member, timeout=15):
     ctx.wait_for("the follower's native pathing target is the requested member", matches, timeout)
 
 def guest_recruits(ctx):
-    """The guest's real recruitment dialogue makes Lydia follow its host-side player copy and move toward it."""
-    with recruited(ctx, outdoors=True) as (npc, sid, copy):
+    """The guest's real recruitment dialogue makes Lydia follow its host-side player copy and move toward it; the
+    goodbye ends the conversation by itself on every game."""
+    # In the home cell: on Whiterun plains no bearing was clear for the walk, and its wildlife's copies failed the
+    # check before removing her.
+    with recruited(ctx, ends=True) as (npc, sid, copy):
         follows(ctx, npc, lambda: ctx.player_copy(""))
         before = ctx.actor_state("", npc)["placement"]["position"]
         start = ctx.my_position("client")
-        way = ctx.clear_way("client", [0, 90, 180, 270], 650)
+        way = ctx.clear_way("client", list(range(0, 360, 15)), 650)
         ctx.console_on("client", f"player.setangle z {way}")
         ctx.press("client", "forward")
         try:
@@ -164,54 +166,10 @@ def switches_anchor(ctx):
         choose(ctx, "client", npc, copy, DISMISS)
         ctx.wait_for("the guest can dismiss the shared follower", lambda: ctx.follower_in_slot() != npc, 15)
 
-def trade_to_picker(ctx):
-    """The follower's inventory opens on the picker, whose own inventory receives the item without changing the anchor."""
-    with recruited(ctx) as (npc, sid, copy):
-        follows(ctx, npc, lambda: ctx.player_copy(""))
-        ctx.console_on("", f"{npc:X}.removeallitems")
-        ctx.console_on("", f"{npc:X}.additem A 3")
-        ctx.wait_for("the guest sees the follower's trade items", lambda: ctx.item_count("client", copy, 0xA) == 3, 10)
-        before = {game: ctx.item_count(game, 0x14, 0xA) for game in ("", "client")}
-        try:
-            choose(ctx, "client", npc, copy, TRADE)
-            ctx.wait_for("only the trade picker gets the follower container menu",
-                        lambda: "ContainerMenu" in ctx.open_menus("client"), 10)
-            if "ContainerMenu" in ctx.open_menus(""):
-                raise ctx.failure("the guest's trade opened the host's inventory menu")
-            ctx.wait_for("the follower trade list takes input", lambda: ctx.menu_var("client", "ContainerMenu", ITEM_LISTS + ".currentState") in LISTS_SHOWN, 5)
-            ctx.select_entry("client", "ContainerMenu", ITEM_LISTS + ".ItemsList", "Lockpick")
-            ctx.tap_key("client", ACTIVATE_KEY)
-            ctx.wait_for("the guest receives the traded lockpicks", lambda: ctx.item_count("client", 0x14, 0xA) > before["client"], 10)
-            received = ctx.item_count("client", 0x14, 0xA) - before["client"]
-            ctx.wait_for("the follower loses exactly those lockpicks", lambda: ctx.item_count("", npc, 0xA) == 3 - received, 10)
-            if ctx.item_count("", 0x14, 0xA) != before[""]:
-                raise ctx.failure("the guest's follower trade changed the host's personal inventory")
-            ctx.tap_key("client", TAB_KEY)
-            ctx.wait_for("the guest closes its follower trade", lambda: "ContainerMenu" not in ctx.open_menus("client"), 10)
-            follows(ctx, npc, lambda: ctx.player_copy(""))
-            choose(ctx, "", npc, copy, TRADE)
-            ctx.wait_for("the host can trade after the guest closes", lambda: "ContainerMenu" in ctx.open_menus(""), 10)
-            ctx.wait_for("the host's follower inventory takes input", lambda: ctx.menu_var("", "ContainerMenu", ITEM_LISTS + ".currentState") in LISTS_SHOWN, 5)
-            ctx.tap_key("", TAB_KEY)
-            ctx.wait_for("the host closes its follower trade", lambda: "ContainerMenu" not in ctx.open_menus(""), 10)
-            follows(ctx, npc, lambda: ctx.player_copy(""))
-        finally:
-            for game, wanted in before.items():
-                have = ctx.item_count(game, 0x14, 0xA)
-                if have > wanted:
-                    ctx.console_on(game, f"player.removeitem A {have - wanted}")
-
-def disconnected_anchor(ctx):
-    """A disconnected guest's follower uses the host, then resolves the returning member's replacement copy."""
-    with recruited(ctx) as (npc, sid, copy):
-        follows(ctx, npc, lambda: ctx.player_copy(""))
-        ctx.disconnect_client()
-        follows(ctx, npc, 0x14)
-        ctx.rejoin_client()
-        follows(ctx, npc, lambda: ctx.player_copy(""))
 
 def dead_anchor(ctx):
-    """The follower switches to the standing host while its guest anchor is dead and returns after recovery."""
+    """The follower switches to the standing host while its guest anchor is dead and returns after recovery: the
+    native AI package's follow target, read on the host (the disconnect case is GameTests' follower_flows.cpp)."""
     with recruited(ctx) as (npc, sid, copy):
         follows(ctx, npc, lambda: ctx.player_copy(""))
         ctx.console_on("client", "player.kill")
@@ -242,22 +200,19 @@ def saved_anchor(ctx, reference=None):
                     and ctx.game_state("client").get("time", {}).get("hour", 24) < 13, 120)
         follows(ctx, npc, lambda: ctx.player_copy(""))
 
-def housecarl_recruits(ctx):
-    """A second housecarl uses the shared slot and follows its guest recruiter."""
-    with recruited(ctx, base="A2C91") as (npc, sid, copy):
-        follows(ctx, npc, lambda: ctx.player_copy(""))
 
 def hireling_recruits(ctx):
-    """A guest pays the party's hire fee once and becomes the hired follower's anchor."""
+    """A guest pays the hire fee once, from its own gold, and becomes the hired follower's anchor."""
     before = ctx.party_gold()
+    start_golds = ctx.player_golds()
     ctx.set_party_gold(max(before, 1000))
     funded = ctx.party_gold()
     try:
         with recruited(ctx, base="B9982", topic=0xBCC84) as (npc, sid, copy):
             follows(ctx, npc, lambda: ctx.player_copy(""))
-            ctx.wait_party_gold("the shared purse pays the hire fee once", funded - 500)
+            ctx.wait_golds("only the guest pays the hire fee, once", {"client": funded - 500, "": funded})
     finally:
-        ctx.set_party_gold(before, wait=False)
+        ctx.set_golds(start_golds, wait=False)
 
 def dog_recruits(ctx):
     """A guest recruits the wandering dog into the separate animal slot and becomes its pathing anchor."""

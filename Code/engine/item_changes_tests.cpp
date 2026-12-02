@@ -7,7 +7,7 @@ TEST_CASE("Tempering one of two swords: one plain sword fewer, one tempered more
 {
     Inventory::Entry sword;
     sword.BaseId = GameId(0, 0x12EB7);
-    sword.ExtraName = "[P] Iron Sword";
+    sword.ExtraName = "[Q] Iron Sword";
     sword.Count = 2;
     Inventory::Entry plain = sword, tempered = sword;
     plain.Count = 1;
@@ -28,7 +28,7 @@ TEST_CASE("A removal names the carried stack with the same extra data, worn or n
     plain.BaseId = tempered.BaseId = named.BaseId = GameId(0, 0x12EB7);
     tempered.ExtraHealth = 1.2f;
     tempered.ExtraWorn = true;
-    named.ExtraName = "[P] Iron Sword";
+    named.ExtraName = "[Q] Iron Sword";
     const std::vector<Inventory::Entry> cCarried{plain, tempered, named};
     Inventory::Entry asked = named;
     asked.Count = -1;

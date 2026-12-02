@@ -18,7 +18,7 @@ struct World;
 
 /**
  * @brief This guest's character for the host's save (docs/design/join-flow.md, "As built"): sent on joining, after it
- * changes (items, the party's gold, equipment, experience, the party's progression, a menu closing, its health, a cast
+ * changes (items, the party's income, equipment, experience, the party's progression, a menu closing, its health, a cast
  * of its own) at most once in kSeconds, and on leaving.
  */
 struct GuestRecord

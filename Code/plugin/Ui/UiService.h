@@ -96,7 +96,7 @@ struct UiService
     void FillJoin() noexcept;
     void FillDeath() noexcept;
     void OnChatMessage(const NotifyChatMessageBroadcast& acMessage) noexcept;
-    // The party's gold changed by another game's player: this HUD's notice of it (party-purse.md).
+    // Gold this game's player got from another's income (or a host script's spend): this HUD's notice of it.
     void OnPartyGold(const NotifyPartyGold& acMessage) noexcept;
     void OnSessionNotice(const SessionNoticeEvent& acNotice) noexcept;
     // A line sent from the chat: a command, or chat to everyone.

@@ -77,8 +77,8 @@ back would have looped between the games (the guest's proposal, the host's chang
   changes happen inside `ScopedPlayerLockOverride`: `LockpickingMenu::Unlock` (51968, `void (LockpickingMenu*)`,
   hooked; it records the unlock through 20226 before it opens the door) and the player's own `Activate` (a key,
   inside `TESObjectDOOR/CONT::Activate`); `LockChangeEvent::ByPlayer` carries it. The host still sends every one of
-  its own (its world decides). `guest-loads-propose-no-locks` (control 2026-10-21: without the check the host took
-  25 from the guest's loads).
+  its own (its world decides). GameTests "A guest's world changing a lock is no proposal" (the duo's control, 2026-10-21: without the check the
+  host took 25 from the guest's loads).
 - **Containers' items** (step 6, slice 1): below.
 - **Spells the host's world casts on a guest's character**: `MagicTarget::AddTarget` dropped every effect on
   a copy whose caster was a copy or nothing, and every hostile one between players with PvP off. On the host,
@@ -153,7 +153,7 @@ opened. `TESDataHandler::CreateReferenceAtLocation` (PlaceAtMe, and our `MakeLoo
 other callers: `TESObjectREFR::InitItemImpl`, `ResetInventory` (19802), `Actor::SetOutfit` and a load path.
 Opening a chest does not call it. So the host's contents, read at its create row (`HostEngine::ReadContents`), are
 what it rolled. The guest's twin rolls nothing at its own creation (16129 skipped, `HookInitLeveledItems`) and holds
-the host's contents, and opening it adds nothing (`created-chest-reaches-guest-empty`, passing since the 2026-11-04 fix).
+the host's contents, and opening it adds nothing (GameTests "A chest the host's script places reaches a guest with what it rolled").
 
 **The roll's change flag (2026-11-22, IDA 1.7.104).** `InitLeveledItems` (16129) adds each roll through
 `InventoryChanges__AddLeveledEntries` (16128), which then records change `0x8000000` (`CHANGE_REFR_LEVELED_INVENTORY`,
