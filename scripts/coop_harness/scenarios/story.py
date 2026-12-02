@@ -465,57 +465,27 @@ def scenario_dragon_soul_reaches_party(ctx):
             ctx.console_on("", f"{npc:08X}.markfordelete")
 
 
-def scenario_vampirism_is_each_players(ctx):
+def scenario_vampirism_kept_across_rejoin(ctx):
     """Vampirism is each player's own (docs/design/system-quests.md): the client catches Sanguinare Vampiris (the
     trap's, no catch roll); three days on (the host's clock run fast) its effect's script calls
     PlayerVampireQuest.VampireChange, which makes the quest one per player on every game. The client turns, and the
-    host's copy of it; the host's player stays as it was; PlayerIsVampire is each game's own. Falion's cure (VC01's
-    stage 200, the story) runs on every game, each on its own player: the client is cured."""
-    def has_ability(name):
-        return f"0:{AB_VAMPIRE_01:X}" in ctx.player_command(name, {"cmd": "player_record"})["record"]["spells"]
-
-    races = {name: ctx.own_race(name) for name in ("", "client")}
-    if any(race == NORD_VAMPIRE_RACE or race is None for race in races.values()):
-        raise ctx.failure(f"a player is a vampire already, or has no race: {races}")
-    try:
-        ctx.console_on("client", f"player.addspell {SANGUINARE_VAMPIRIS:X}")
-        ctx.wait_for("[client] the disease is on its player", lambda: SANGUINARE_VAMPIRIS in ctx.effect_spells("client"), 5)
-        ctx.console_on("", "set timescale to 10000")
-        ctx.wait_for("[client] its player turns into a vampire", lambda: ctx.own_race("client") not in (races["client"], None), 90)
-        ctx.console_on("", "set timescale to 20")
-        vampire = ctx.own_race("client")
-        log(f"the client's vampire race: {vampire:X}")
-        ctx.wait_for("[host] its copy of the client is a vampire", lambda: ctx.player_race_on_host("client") == vampire, 20)
-        ctx.wait_for("[client] its player has the vampire's ability", lambda: has_ability("client"), 10)
-        ctx.wait_for("[both] PlayerIsVampire is each player's own",
-                 lambda: ctx.global_value("client", PLAYER_IS_VAMPIRE) == 1 and ctx.global_value("", PLAYER_IS_VAMPIRE) == 0, 10)
-        if ctx.own_race("") != races[""] or has_ability(""):
-            raise ctx.failure("[host] its player turned too: the vampire quest ran there for the client")
-        ctx.console_on("", "setstage VC01 200")
-        ctx.wait_for("[client] Falion's cure gives its player its race back",
-                 lambda: ctx.own_race("client") == races["client"] and not has_ability("client"), 30)
-        ctx.wait_for("[client] PlayerIsVampire is back to 0", lambda: ctx.global_value("client", PLAYER_IS_VAMPIRE) == 0, 10)
-        if ctx.own_race("") != races[""]:
-            raise ctx.failure(f"[host] the cure changed its player's race: {ctx.own_race(''):X}")
-    finally:
-        ctx.console_on("", "set timescale to 20")
-        if SANGUINARE_VAMPIRIS in ctx.effect_spells("client"):  # turning removes it
-            ctx.console_on("client", f"player.removespell {SANGUINARE_VAMPIRIS:X}")
-        for name in ("", "client"):
-            if ctx.own_race(name) != races[name]:  # its own instance's cure, run there
-                ctx.script_call(name, "PlayerVampireQuestScript", "VampireCure", [{"form": 0x14}], on=PLAYER_VAMPIRE_QUEST)
-
-def scenario_vampirism_kept_across_rejoin(ctx):
-    """A guest's vampirism is kept in its record (system-quests.md, rule 5): the client turns, and the host's record
-    of it keeps its own PlayerVampireQuest instance (its hunger's status and registration). Its game starts again at
-    the main menu and joins with the host's world, whose save holds the host's player's instance: its player is the
-    vampire it was, its instance its own again (VampireStatus 1, PlayerIsVampire 1, the host's 0)."""
+    host's copy of it; the host's player stays as it was; PlayerIsVampire is each game's own. The host's record of the
+    client keeps its own PlayerVampireQuest instance (rule 5: its hunger's status and registration). Its game starts
+    again at the main menu and joins with the host's world: its player is the vampire it was, its instance its own
+    again. Falion's cure (VC01's stage 200, the story) runs on every game, each on its own player: the client is cured."""
     def kept_instance():
         kept = ctx.kept_records("").get(key) or {}
         return (kept.get("system_quests") or {}).get(f"0:{PLAYER_VAMPIRE_QUEST:X}") or {}
 
     def status(name):
         return ctx.script_var(name, PLAYER_VAMPIRE_QUEST, "PlayerVampireQuestScript", "VampireStatus")
+
+    def has_ability(name):
+        return f"0:{AB_VAMPIRE_01:X}" in ctx.player_command(name, {"cmd": "player_record"})["record"]["spells"]
+
+    def each_players_own():
+        ctx.wait_for("[both] PlayerIsVampire is each player's own",
+                 lambda: ctx.global_value("client", PLAYER_IS_VAMPIRE) == 1 and ctx.global_value("", PLAYER_IS_VAMPIRE) == 0, 10)
 
     races = {name: ctx.own_race(name) for name in ("", "client")}
     if any(race == NORD_VAMPIRE_RACE or race is None for race in races.values()):
@@ -528,6 +498,12 @@ def scenario_vampirism_kept_across_rejoin(ctx):
         ctx.wait_for("[client] its player turns into a vampire", lambda: ctx.own_race("client") not in (races["client"], None), 90)
         ctx.console_on("", "set timescale to 20")
         vampire = ctx.own_race("client")
+        log(f"the client's vampire race: {vampire:X}")
+        ctx.wait_for("[host] its copy of the client is a vampire", lambda: ctx.player_race_on_host("client") == vampire, 20)
+        ctx.wait_for("[client] its player has the vampire's ability", lambda: has_ability("client"), 10)
+        each_players_own()
+        if ctx.own_race("") != races[""] or has_ability(""):
+            raise ctx.failure("[host] its player turned too: the vampire quest ran there for the client")
         ctx.wait_for("[host] its record of the client keeps the client's vampire quest, at status 1 and registered",
                  lambda: any("VampireStatus" in name and value == 1 for name, value in kept_instance().get("variables", {}).items())
                  and "RegisterForUpdateGameTime" in kept_instance().get("timers", []), 30)
@@ -535,16 +511,21 @@ def scenario_vampirism_kept_across_rejoin(ctx):
         ctx.joins_with_world("as a vampire")
         ctx.wait_for("[client] its player is the vampire it was", lambda: ctx.own_race("client") == vampire, 30)
         ctx.wait_for("[client] its instance is its own again", lambda: status("client") == 1, 20)
-        ctx.wait_for("[both] PlayerIsVampire is each player's own",
-                 lambda: ctx.global_value("client", PLAYER_IS_VAMPIRE) == 1 and ctx.global_value("", PLAYER_IS_VAMPIRE) == 0, 10)
+        each_players_own()
         if status("") != 0 or ctx.own_race("") != races[""]:
             raise ctx.failure(f"[host] its player's instance changed: status {status('')}, race {ctx.own_race(''):X}")
+        ctx.console_on("", "setstage VC01 200")
+        ctx.wait_for("[client] Falion's cure gives its player its race back",
+                 lambda: ctx.own_race("client") == races["client"] and not has_ability("client"), 30)
+        ctx.wait_for("[client] PlayerIsVampire is back to 0", lambda: ctx.global_value("client", PLAYER_IS_VAMPIRE) == 0, 10)
+        if ctx.own_race("") != races[""]:
+            raise ctx.failure(f"[host] the cure changed its player's race: {ctx.own_race(''):X}")
     finally:
         ctx.console_on("", "set timescale to 20")
-        if SANGUINARE_VAMPIRIS in ctx.effect_spells("client"):
+        if SANGUINARE_VAMPIRIS in ctx.effect_spells("client"):  # turning removes it
             ctx.console_on("client", f"player.removespell {SANGUINARE_VAMPIRIS:X}")
         for name in ("", "client"):
-            if ctx.own_race(name) != races[name]:
+            if ctx.own_race(name) != races[name]:  # its own instance's cure, run there
                 ctx.script_call(name, "PlayerVampireQuestScript", "VampireCure", [{"form": 0x14}], on=PLAYER_VAMPIRE_QUEST)
 
 def scenario_marriage_is_the_partys(ctx):

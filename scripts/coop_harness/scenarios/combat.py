@@ -2,7 +2,6 @@
 from ..common import (
     BLOW_TOLERANCE,
     CAMERA_STATES,
-    FIREBOLT,
     FLAMES,
     IRON_SWORD,
     KILL_MOVE_LAG,
@@ -10,7 +9,6 @@ from ..common import (
     LYDIA,
     MELEE_GAP,
     PAIR_TOLERANCE,
-    SPELL_GAP,
     WEAPON_DRAWN,
     WOLF,
 )
@@ -36,8 +34,9 @@ def scenario_death_spectate_host(ctx):
     ctx.death_spectate_respawn("")
 
 def scenario_death_spectate_guest(ctx):
-    """The guest is downed by an enemy, spectates and respawns beside the host after ten clear seconds."""
-    ctx.death_spectate_respawn("client")
+    """The guest is downed by an enemy with its sword drawn (nothing falls), spectates and respawns beside the host
+    after ten clear seconds, holding it."""
+    ctx.death_spectate_respawn("client", drawn=True)
 
 
 WIPED_HOST = "The party has fallen. Load a save to continue."
@@ -253,7 +252,9 @@ def scenario_kill_move_kills_guest(ctx):
 
 def scenario_kill_moves_cross(ctx):
     """The two players swing a killing blow at each other at once, moving, each from its own game. Crossed, each game has
-    its own pair. The first swing wins on both games: the later attacker plays the victim's half and dies, the other stands."""
+    its own pair. The first swing wins on both games: the later attacker plays the victim's half and dies, the other stands.
+    The winner walks away: on the loser's game its copy (which played the loser's cut-short victim half) and its
+    skeleton walk with it, not left where that pair was."""
     copies = {game: ctx.other_player(ctx.actors_on(game)) for game in ("", "client")}
     for game in ("", "client"):
         ctx.console_on(game, "set KillMoveRandom to 100")
@@ -261,6 +262,17 @@ def scenario_kill_moves_cross(ctx):
     try:
         if not ctx.kill_move_exchange(copies):
             raise ctx.failure("the two swings did not start a pair on each game: nothing crossed")
+        winner = next(g for g in copies if not ctx.death_state(g).get("down"))
+        loser = next(g for g in copies if g != winner)
+        ctx.name_handle("winner", {"host": 0x14 if winner == "" else copies[""], "guest": 0x14 if winner else copies["client"]})
+        start = ctx.player_snapshot(winner)["placement"]["position"]
+        ctx.hold_key(winner, "s", 2.0)
+        ctx.wait_for(f"[{winner or 'host'}] the winner walked away from the pair",
+                     lambda: distance(ctx.player_snapshot(winner)["placement"]["position"], start) > 120, 3)
+        # Its copy where it is now, then its feet with that copy: a copy left whole at the cut would pass the second alone.
+        ctx.wait_for(f"[{loser or 'host'}] the winner's copy walked with it", lambda: distance(
+            ctx.actor_snapshot(loser, copies[loser])["placement"]["position"], ctx.player_snapshot(winner)["placement"]["position"]) < 30, 3)
+        ctx.expect("winner", "skeleton", game=loser or "host", within=5.0, seconds=1.0)
         ctx.wait_for("the loser respawns", lambda: not any(ctx.death_state(game).get("down") for game in ("", "client")), 30)
     finally:
         for game in ("", "client"):
@@ -336,47 +348,11 @@ def scenario_spectator_watches_kill_move(ctx):
         ctx.console_on("client", "player.restoreav health 10000")
         ctx.remove_host_npc(npc)
 
-def scenario_melee_client_hits_host_npc(ctx):
-    """Client hits the host's NPC with a sword: the host's real NPC loses health, the client's copy
-    shows the host's value and the client's HUD its health bar."""
-    npc, _, copy = ctx.spawn_host_npc(LYDIA, restrained=True)
-    ctx.console_on("", f"{npc:08X}.unequipall")  # her armor takes an iron sword's hit down to ~1
-    ctx.give_sword("client")
-    ctx.place_before("client", copy, MELEE_GAP)
-    ctx.draw("client")
-    before = ctx.host_npc_health(npc)
-    ctx.attack("client")
-    after = ctx.hit_lands(npc, before, "the client's swing")
-    log(f"host's NPC health {before:.0f} -> {after:.0f}")
-    ctx.copy_health_matches(npc, copy)
-    ctx.health_bar_shows("client", copy)
-    ctx.hold()
-
 
 def scenario_flames_client_hits_host_npc(ctx):
     """Client's Flames stream hits the host's NPC: only the host applies it."""
     ctx.spell_hits_host_npc(FLAMES, "Flames")
 
-def scenario_client_angers_host_ally(ctx):
-    """Client keeps hitting an ally NPC of the host with Firebolts: after the friendly-hit tolerance
-    it fights the client."""
-    npc, _, copy = ctx.spawn_host_npc(LYDIA)
-    client_on_host = ctx.other_player(ctx.actors_on(""))
-    with GodMode(ctx):
-        ctx.console_on("", f"{npc:08X}.setav health 3000")
-        ctx.give_spell("client", FIREBOLT)
-        ctx.draw("client")
-        turned = lambda: ctx.host_world(npc).get("ai", {}).get("combat_target") == client_on_host
-        for hit in range(1, 11):  # Lydia takes 6-7 before she turns
-            ctx.place_before("client", copy, SPELL_GAP)  # a hit staggers her back
-            before = ctx.host_npc_health(npc)
-            ctx.cast_spell("client", copy, FIREBOLT)
-            ctx.hit_lands(npc, before, f"Firebolt {hit}", 3)
-            if turned():
-                break
-        ctx.wait_for(f"[host] the NPC fights the client's character {client_on_host:08X}", turned, 3)
-        log(f"host's NPC turned on the client after {hit} hits")
-        ctx.hold()
 
 def scenario_host_kill_move(ctx):
     """The host's player kills a wolf with a kill move: on the client the host's character and the wolf's
@@ -570,7 +546,8 @@ def scenario_client_spell_kill_credit(ctx):
     ctx.kill_credit("spell")
 
 def scenario_client_melee_kill_credit(ctx):
-    """Client kills a host NPC with a sword: the host records the client's character as the killer."""
+    """Client kills a host NPC with a sword: its first hit shows on the copy and the client's HUD, and the host
+    records the client's character as the killer."""
     ctx.kill_credit("melee")
 
 

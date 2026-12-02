@@ -602,15 +602,20 @@ class CombatActions:
         return sorted(e["spell"] for e in (ctx.player_snapshot(instance).get("effects") or []))
 
 
-    def death_spectate_respawn(ctx, victim, travel_down=False):
+    def death_spectate_respawn(ctx, victim, travel_down=False, drawn=False):
         """An enemy kills the player; they spectate through combat (their game never reloads) and are revived beside the
-        standing party with every ability back."""
+        standing party with every ability back. `drawn`: it dies with its sword out, and nothing falls on either game
+        (DropHeldItemsOnDeath 37320 is skipped for a player in a session)."""
         survivor = "client" if victim == "" else ""
         for instance in ("", "client"):
             ctx.console_on(instance, "player.restoreav health 10000")
         ctx.give_sword(survivor)
         ctx.give_sword(victim)
         ctx.sheathe(survivor)
+        if drawn:
+            ctx.draw(victim)
+            loose = {game: set(ctx.loose_swords(game)) for game in ("", "client")}
+            carried = ctx.item_count(victim, 0x14, IRON_SWORD) or 0
         # The host's enemy picks its own target among those it detects, and the host's player stands beside the stage: it
         # stays unseen (Invisibility) from before the enemy comes until its turn, or the enemy never reaches the guest.
         hidden_host = survivor == ""
@@ -659,6 +664,12 @@ class CombatActions:
             def copy_of_victim():
                 return ctx.actor_snapshot(survivor, ctx.other_player(ctx.actors_on(survivor)))
             ctx.wait_for("the other game's copy dies with its owner", lambda: ctx.is_dead(copy_of_victim()), 5)
+            if drawn:
+                for game in ("", "client"):
+                    if swords := set(ctx.loose_swords(game)) - loose[game]:
+                        raise ctx.failure(f"[{game or 'host'}] the dead player's sword fell: {sorted(f'{ref:X}' for ref in swords)}")
+                if (ctx.item_count(victim, 0x14, IRON_SWORD) or 0) != carried:
+                    raise ctx.failure("the dead player no longer carries its sword")
             # Its ragdoll is its game's (physics sync's owners): the copy lies as it does. Traced: what moves the copy's
             # bodies after they are put at the owner's rest (bugs.md, "A dead player's copy a little off its owner's body").
             if not travel_down:
@@ -1213,6 +1224,9 @@ class CombatActions:
                              lambda: (h := ctx.host_npc_health(npc)) is not None and h < before - 0.5 or in_kill_move(), 3)
                 if dead() or in_kill_move():
                     break
+                if hit == 1 and weapon == "melee":  # the copy shows the host's health, the guest's HUD its bar
+                    ctx.copy_health_matches(npc, copy)
+                    ctx.health_bar_shows("client", copy)
             ctx.wait_for("[host] the wolf dies", dead, 8)
         killer = ctx.wait_for("[host] killer recorded", lambda: ctx.host_world(npc).get("ai", {}).get("killer"), 5)
         if killer != client_on_host:
