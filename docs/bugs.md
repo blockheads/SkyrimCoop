@@ -111,7 +111,6 @@ every other section needs the duo.
 - [The host's combat flag after a live scene](#the-hosts-combat-flag-after-a-live-scene): small
 - [Seen in the audit of 2026-12-01](#seen-in-the-audit-of-2026-12-01): small
 - [Two gate candidates failed once in five (2026-12-02)](#two-gate-candidates-failed-once-in-five-2026-12-02): small
-- [The knockdown-rising smoke test fails on a loaded machine](#the-knockdown-rising-smoke-test-fails-on-a-loaded-machine): small, no duo
 - [Seen in the gate's shuffled run of 2026-12-01](#seen-in-the-gates-shuffled-run-of-2026-12-01): small
 
 **Test tools**
@@ -1201,13 +1200,6 @@ Shuffled, five passes each (`build/coop-test/audit/admit-10.log`); cause not loo
 - `copy-jumps-smoothly-guest`, 4 of 5: "the copy's jump is off its owner's: peaks 74 / 73", worst frame 44.4 units
   off, mean 3.5, delay 0.22 s.
 - `fus-ro-dah-host-hits-guest`, 4 of 5: afterwards the guest's own player "floats 28 units above the floor".
-
-### The knockdown-rising smoke test fails on a loaded machine
-
-`GameTests` "A host NPC gets up from a knockdown: its copy's ragdoll follows its owner's until both stand"
-(`physics_flows.cpp:999`) failed 3 of 30 runs on 2026-12-02 with the duo running, and blocked a push once: "the copy's
-head ended 38.9 units from its owner's, 0 while both rose". It passes alone. The file times steps with
-`steady_clock`, so the likely cause is real time in a test that should step a fake clock; not confirmed. No duo needed.
 
 ### Seen in the gate's shuffled run of 2026-12-01
 
