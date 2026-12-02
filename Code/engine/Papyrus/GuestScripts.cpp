@@ -268,9 +268,10 @@ class PlayerInFrame
 
 Tags s_tags;
 
-// The guest whose native is running on this thread: what the native queues runs for them too. So does its story.
+// The guest whose native is running on this thread: what the native queues runs for them too. So does its story or startup flag.
 thread_local uint32_t t_nativeGuest = 0;
 thread_local bool t_nativeStory = false;
+thread_local bool t_nativeStartup = false;
 thread_local uint32_t t_nativeDepth = 0; // natives running on this thread
 thread_local uint64_t t_nativeScript = 0; // the script object whose function called the running native
 
@@ -326,14 +327,14 @@ void* HookCallQueued(void* apThis, int32_t aCallType, void* apObjectType, const 
 {
     void* pResult = RealCallQueued(apThis, aCallType, apObjectType, apEvent, apSelf, apArguments);
     auto* pSelf = apSelf ? apSelf->GetObject() : nullptr;
-    const QueuedCall cCall{.Native = {t_nativeGuest, t_nativeStory},
+    const QueuedCall cCall{.Native = {t_nativeGuest, t_nativeStory, false, t_nativeStartup},
                            .NativeDepth = t_nativeDepth,
                            .InSession = PartyNatives::InSession(),
                            .Self = pSelf ? pSelf->GetHandle() : 0,
                            .Event = apEvent && apEvent->AsAscii() ? apEvent->AsAscii() : ""};
     const Cause cause = CauseOfCall(
         s_tags, cCall, [apArguments] { return GuestArgument(apArguments); }, [apArguments] { return PlayerArgument(apArguments); });
-    if (cause.Player || s_tags.Any())
+    if (cause.Any() || s_tags.Any())
         s_tags.TagCall(apThis, cause);
     return pResult;
 }
@@ -371,15 +372,17 @@ BSScript::CallResult HookNativeCalled(BSScript::IFunction* apThis, BSScript::Sta
         }
     Actor* pGuest = guest ? GuestCharacter(guest) : nullptr;
     const PlayerInFrame cPlayer(apThis, pGuest ? pStack->pTop : nullptr, pGuest, apVm);
-    PartyNatives::Scope cRoute(apThis, pStack, apVm, guest, cause.Story, cause.Timer);
+    PartyNatives::Scope cRoute(apThis, pStack, apVm, guest, cause.Story, cause.Timer, cause.Startup);
     if (const auto cResult = cRoute.Result())
         return *cResult;
     const uint32_t cOuter = t_nativeGuest;
     const bool cOuterStory = t_nativeStory;
+    const bool cOuterStartup = t_nativeStartup;
     const uint64_t cOuterScript = t_nativeScript;
     const Cause cWithin = Within(cause, NativeReach::CallOf(apThis).Kind == NativeReach::Call::kWorld);
     t_nativeGuest = cWithin.Player;
     t_nativeStory = cWithin.Story;
+    t_nativeStartup = cWithin.Startup;
     const BSScript::StackFrame* cpCaller = pStack && pStack->pTop ? pStack->pTop->pPrevious : nullptr;
     auto* pCallerScript = cpCaller ? cpCaller->self.GetObject() : nullptr;
     t_nativeScript = pCallerScript ? pCallerScript->GetHandle() : 0;
@@ -406,6 +409,7 @@ BSScript::CallResult HookNativeCalled(BSScript::IFunction* apThis, BSScript::Sta
     --t_nativeDepth;
     t_nativeGuest = cOuter;
     t_nativeStory = cOuterStory;
+    t_nativeStartup = cOuterStartup;
     t_nativeScript = cOuterScript;
     return result;
 }

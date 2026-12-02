@@ -10,12 +10,14 @@
 #include <Papyrus/NativeReach.h>
 #include <Papyrus/PlayerNativeCalls.h>
 #include <scripts/OwnEvents.h>
+#include <scripts/ScriptTags.h>
 #include <scripts/SystemQuests.h>
 
 #include <AI/Movement/PlayerControls.h>
 #include <core/EngineNames.h>
 #include <Interface/Menus/MessageBoxMenu.h>
 #include <Forms/BGSLocation.h>
+#include <Forms/BGSMessage.h>
 #include <Forms/TESObjectCELL.h>
 #include <Actor.h>
 #include <RTTI.h>
@@ -255,7 +257,12 @@ std::vector<PartyRules::Asked> PlayersAsked(const Asker& acAsker) noexcept
 PartyRules::CallFacts Scope::FactsOf(BSScript::IFunction* apFunction, const BSScript::Stack& acStack) const noexcept
 {
     using PartyRules::Target;
-    PartyRules::CallFacts facts{.Reach = NativeReach::CallOf(apFunction), .Cause = m_cause, .Story = m_story, .Timer = m_timer};
+    PartyRules::CallFacts facts{.Cause = m_cause, .Story = m_story, .Timer = m_timer, .Startup = m_startup};
+    facts.EngineNative = NativeReach::IsEngineNative(apFunction);
+    if (!facts.EngineNative)
+        return facts;
+    facts.Reach = NativeReach::CallOf(apFunction);
+    facts.Modal = facts.Reach.Modal;
     facts.Hosting = World::Hosts();
     facts.Guest = PlayerNatives::IsGuest();
     facts.GuestCause = GuestScripts::IsGuestCharacter(m_cause);
@@ -263,6 +270,9 @@ PartyRules::CallFacts Scope::FactsOf(BSScript::IFunction* apFunction, const BSSc
     // A global's player is this game's; a method's, its object if that is a player (a guest's: rule 2's swap); a call
     // on an argument, that argument (Debug.SendAnimationEvent's reference).
     const uint32_t cObject = cStatic ? 0 : FormIdOf(acStack.pTop->self);
+    if (facts.Modal && !cStatic)
+        if (const auto* pForm = TESForm::GetById(cObject); pForm && pForm->formType == FormType::Message)
+            facts.Modal = static_cast<const BGSMessage*>(pForm)->IsMessageBox();
     std::vector<uint32_t> arguments;
     if (facts.Reach.Argument)
     {
@@ -283,9 +293,23 @@ PartyRules::CallFacts Scope::FactsOf(BSScript::IFunction* apFunction, const BSSc
     auto* pScript = cpCaller ? cpCaller->self.GetObject() : nullptr;
     const uint64_t cScript = pScript ? pScript->GetHandle() : 0;
     facts.Body = BodyScripts::IsBody(cScript);
+    const uint32_t cCallerQuest = OwnEvents::QuestOf(cScript);
+    facts.InOwnQuest = cCallerQuest && PlayerNatives::IsOwnQuest(cCallerQuest);
+    if (!facts.Startup)
+    {
+        for (const BSScript::StackFrame* pFrame = cpCaller; pFrame; pFrame = pFrame->pPrevious)
+        {
+            const char* cpName = pFrame->pFunction ? pFrame->pFunction->GetName().AsAscii() : nullptr;
+            if (cpName && GuestScripts::IsStartupEvent(cpName))
+            {
+                facts.Startup = true;
+                break;
+            }
+        }
+    }
     if (SystemQuests::Any())
     {
-        facts.InSystemQuest = SystemQuests::Is(OwnEvents::QuestOf(cScript));
+        facts.InSystemQuest = SystemQuests::Is(cCallerQuest);
         facts.SystemObject = !cStatic && (SystemQuests::Is(cObject) || SystemQuests::IsGlobal(cObject));
     }
     // The stack's player: this game's, or in a guest's stack its character (GetPlayer's swap, PlayerInFrame).
@@ -302,10 +326,11 @@ PartyRules::CallFacts Scope::FactsOf(BSScript::IFunction* apFunction, const BSSc
 }
 
 Scope::Scope(BSScript::IFunction* apFunction, BSScript::Stack* apStack, BSScript::IVirtualMachine* apVm, uint32_t aCause, bool aStory,
-             bool aTimer) noexcept
+             bool aTimer, bool aStartup) noexcept
     : m_cause(aCause)
     , m_story(aStory)
     , m_timer(aTimer)
+    , m_startup(aStartup)
 {
     using PartyRules::Destination;
     if (!s_inSession.load(std::memory_order_relaxed) || !apStack || !apStack->pTop)
@@ -321,8 +346,9 @@ Scope::Scope(BSScript::IFunction* apFunction, BSScript::Stack* apStack, BSScript
     m_body = cFacts.Reach.Kind == NativeReach::Call::kBody;
     const PartyRules::Routing cRouting = PartyRules::RouteOf(cFacts);
     if (cFacts.Reach.Kind == NativeReach::Call::kScreen)
-        spdlog::debug("PartyNatives: {}.{} on the screen, cause {:X} (story {}): destination {}", apFunction->GetObjectTypeName().AsAscii(),
-                      apFunction->GetName().AsAscii(), aCause, aStory, static_cast<int>(cRouting.To));
+        spdlog::debug("PartyNatives: {}.{} on the screen, cause {:X} (story {}, modal {}, startup {}): destination {}",
+                      apFunction->GetObjectTypeName().AsAscii(), apFunction->GetName().AsAscii(), aCause, aStory, cFacts.Modal,
+                      cFacts.Startup, static_cast<int>(cRouting.To));
     if (cRouting.Ask)
     {
         const bool cYesNo = apFunction->GetReturnType().type == BSScript::Variable::kBoolean;
@@ -413,6 +439,11 @@ Scope::~Scope() noexcept
 
 bool Run(const LocalCall& acCall, uint32_t aSource, uint32_t aKey) noexcept
 {
+    if (!GlobalCall::IsAllowedRoutedCall(acCall))
+    {
+        spdlog::warn("PartyNatives: refused non-engine native {}.{} from player {}", acCall.Class, acCall.Function, aSource);
+        return false;
+    }
     if (aKey)
     {
         std::scoped_lock _{s_latentLock};

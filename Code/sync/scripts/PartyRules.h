@@ -100,6 +100,10 @@ struct CallFacts
     bool InSystemQuest = false; // a system quest's script calls it: this game's instance, for its own player
     bool SystemObject = false;  // its object is a system quest or one of its globals: each game's own
     bool CreatedObject = false; // its object is a reference the host's game created (CreatedIds)
+    bool EngineNative = true;   // bound by SkyrimSE.exe itself (not SKSE or a third-party plugin DLL)
+    bool Modal = false;         // opens an input-blocking MessageBoxMenu
+    bool InOwnQuest = false;    // a guest's own quest's script calls it (OwnQuests)
+    bool Startup = false;       // running from OnInit, OnPlayerLoadGame, OnGameReload, or their timer
 };
 
 enum class Destination : uint8_t

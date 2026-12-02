@@ -23,9 +23,19 @@ struct Cause
 {
     uint32_t Player = 0;
     bool Story = false;
-    bool Timer = false; // it answers an update timer Player's stack set (a word wall's OnUpdate)
+    bool Timer = false;   // it answers an update timer Player's stack set (a word wall's OnUpdate)
+    bool Startup = false; // local lifecycle event (OnInit, OnPlayerLoadGame, OnGameReload) or its timer
+    [[nodiscard]] constexpr bool Any() const noexcept
+    {
+        return Player != 0 || Startup;
+    }
     bool operator==(const Cause&) const = default;
 };
+
+[[nodiscard]] constexpr bool IsStartupEvent(std::string_view aEvent) noexcept
+{
+    return SameName(aEvent, "OnInit") || SameName(aEvent, "OnPlayerLoadGame") || SameName(aEvent, "OnGameReload");
+}
 
 enum class Timer : uint8_t
 {
@@ -124,19 +134,21 @@ template <class TGuestArgument, class TPlayerArgument>
     if (acCall.InSession && !acCall.NativeDepth &&
         (SameName(acCall.Event, "OnSleepStart") || SameName(acCall.Event, "OnSleepStop")))
         return {kThisPlayer, true};
-    Cause cause{acCall.Native.Player, acCall.Native.Player && acCall.Native.Story};
+    Cause cause{acCall.Native.Player, acCall.Native.Player && acCall.Native.Story, false, acCall.Native.Startup};
     if (!cause.Player)
         cause.Player = aGuestArgument();
     if (!cause.Player && !acCall.NativeDepth && acCall.InSession && aPlayerArgument())
         cause.Player = kThisPlayer;
     if (cause.Player && IsWorldDeath(acCall))
         cause.Story = true;
-    if (!cause.Player && acCall.Self && !acCall.Event.empty() && aTags.HasTimers())
+    if (!cause.Any() && acCall.Self && !acCall.Event.empty() && aTags.HasTimers())
         if (const auto cEvent = TimerEvent(acCall.Event); !cEvent.empty())
         {
             cause = aTags.TakeTimer(acCall.Self, cEvent);
             cause.Timer = cause.Player && (cEvent == "OnUpdate" || cEvent == "OnUpdateGameTime"); // a poll, not a callback
         }
+    if (!acCall.NativeDepth && !cause.Story && IsStartupEvent(acCall.Event))
+        cause.Startup = true;
     return cause;
 }
 
@@ -148,6 +160,7 @@ void NativeCalled(Tags& aTags, std::string_view aName, uint64_t aSelf, const Cau
 // sets a stage (aSetsStage: the native's code calls TESQuest::SetStage).
 [[nodiscard]] constexpr Cause Within(const Cause& acCause, bool aSetsStage) noexcept
 {
-    return {acCause.Player, acCause.Player && (acCause.Story || aSetsStage)};
+    const bool cStory = acCause.Player && (acCause.Story || aSetsStage);
+    return {acCause.Player, cStory, false, acCause.Startup && !cStory};
 }
 } // namespace GuestScripts

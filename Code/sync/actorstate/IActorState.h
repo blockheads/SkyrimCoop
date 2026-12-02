@@ -35,6 +35,8 @@ struct ActorStateFields
     bool InPair{};           // in a pair's instance (32808) or its clip (bIsSynced)
     bool Dead{};
     int32_t Noise{};         // the noise its actions make now (actionValue +0x11C, SetActionValue 37711)
+    bool HasAlpha = true;    // MiddleProcess present so alphaMult (+0x2C8) can be read and written
+    float Alpha = 1.0f;      // MiddleProcess::alphaMult (+0x2C8)
 };
 
 // An actor's values, factions, state words, AI state and perks. One part of IActorBridge (ports/IActorBridge.h).
@@ -59,6 +61,8 @@ struct IActorState
     virtual void SetCopyActorStateFlags(uint32_t aFormId, uint32_t aFlags1, uint32_t aFlags2) noexcept = 0;
     // A copy: its owner's noise, held until its owner's ends (ActorStateRules::CopyNoiseTimer).
     virtual void SetCopyNoise(uint32_t aFormId, int32_t aNoise) noexcept = 0;
+    // A copy: its owner's MiddleProcess::alphaMult (+0x2C8). False when middleProcess is absent.
+    virtual bool SetCopyAlpha(uint32_t aFormId, float aAlpha) noexcept = 0;
     // One of this game's own actors, as its AI runs it.
     virtual ActorAiFields GetActorAiFields(uint32_t aFormId) const noexcept = 0;
     [[nodiscard]] virtual Perks GetPlayerPerks() const noexcept = 0;

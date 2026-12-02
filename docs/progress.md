@@ -441,6 +441,12 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 
 ### Tests and harness
 
+- **2026-12-02: deterministic `FakeEngine::Rising` (`[physics][rising]`).** `FakeEngine::StandUp` / `Frame` previously
+  stepped `Actor::Rising` by a fixed 60-frame count instead of `cFrameMs`, so unthrottled `Party::Until` loops finished
+  the host's get-up before the guest started and let CPU load desynchronize their rising durations (32 of 200 loaded
+  runs failed). Stepping `Rising` (`kRisingMs = 600.0`, `kRisingSpeed = 200.f`) by the frame clock's ms matches
+  Skyrim's `deltaTime`-driven `hkbRagdollDriver::driveToPose` (58291) and passes 200 of 200 loaded runs (max 0.0004
+  units apart).
 - **2026-12-01: 3-tier Skyrim suite, flow history, and harness overhead cuts.**
   - Split Skyrim flows into `gate` (45 golden-path & engine-boundary flows, each 5/5 under `--shuffle` on 2026-12-01; the admission rule; the 7 that fell out are in `bugs.md`, "Seen in the gate's shuffled run"), `full` (default run, excluding `heavy`), and `heavy` (21 flows: `kill-moves-every`, `save-load-gate`, 9 `*-like-vanilla` physics trials, 3 `green-flash-observer-*` video assertions, and 7 vanilla reference controls); deleted 4 assertion-less `green-flash-ivarstead-*` probes and 6 strict duplicates.
   - Added append-only `build/coop-test/flow-history.jsonl` and read-only `coop_test.py history` to track pass rates, average durations, and 5/5 shuffled admission streaks.
@@ -760,6 +766,16 @@ What the first playtest build has besides what works today (the table above):
     under that character's key (a new one: the player's next free `<key>/n`). The harness's `join_world` keeps the
     old rule unless `choose`. Open: a character brought again from an own save that the host already keeps becomes
     another character (no link between a save's character and a record); more than nine rows are clickable only.
+23. **Third-party SKSE natives, modal/startup `Message.Show`, and `MiddleProcess::alphaMult` sync** (2026-12-02,
+    `agent/third-party-natives`): `NativeReach::IsEngineNative` + `PartyRules::CallFacts::EngineNative` +
+    `PartyNatives::Run` keep non-engine SKSE/plugin Papyrus natives (such as `JZCL_TCCHelperFunctions.FillBookListSKSE`)
+    strictly local so forwarding never runs another DLL's native against uninitialized local state. `Reach::Modal`
+    (`BGSMessage::flags` `+0x60` bit 0, `442726` / `52269`) restricts modal `MessageBoxMenu` broadcasts to the host's
+    story (never guest, body script, own quest, or player update timer), and `GuestScripts::Cause::Startup`
+    (`OnInit`, `OnPlayerLoadGame`, `OnGameReload`, and timers/stacks under them) keeps mod startup/status boxes and
+    notifications local on both games. `ActorStatePart` now syncs `MiddleProcess::alphaMult` (`+0x2C8` on 1.7.104 and
+    1.6.1170, encoding instant fades as `alpha + 2.0f`) through `ActorProcess::SetAlpha` (`39961`) and `UpdateAlpha`.
+    Verified on `scripts/check.sh`, 1.6.1170 build, vanilla message-box/cutscene scenarios, and GTS QASmoke.
 
 Not in 1.0: a player list with kick and a settings screen (players join by Steam invite), the trade menu, mod support
 (RaceMenu adapter, animation mods, mod sync). Party map/compass markers are implemented on dev as recorded above.

@@ -46,7 +46,7 @@ uint32_t SubjectOf(const Reach& acReach, std::optional<uint32_t> aSelf, const st
 Routing RouteOf(const CallFacts& acFacts) noexcept
 {
     const Call cKind = acFacts.Reach.Kind;
-    if (IsMirrored(acFacts.Cause))
+    if (!acFacts.EngineNative || IsMirrored(acFacts.Cause))
         return {};
     // Enable, Disable: the world's only on the host's created references; elsewhere a guest's own, as before.
     if (acFacts.Reach.OnCreated && !acFacts.CreatedObject)
@@ -73,7 +73,7 @@ Routing RouteOf(const CallFacts& acFacts) noexcept
     // Where the player is, with no player's action behind it: the party's (rule 3). Only the host's scripts.
     if (cKind == Call::kQuestion && acFacts.Hosting && acFacts.PlayerInCall && (!acFacts.Cause || cPartyTimer))
         return {.Ask = true};
-    if (cKind == Call::kScreen && cPartyTimer)
+    if (cKind == Call::kScreen && !acFacts.Modal && !acFacts.Startup && cPartyTimer)
         return {.To = Destination::kEveryGame, .Mark = true, .MarkFor = acFacts.Cause};
     // A cast runs where its script does: its projectile reaches the others (CombatService), its effect on a guest's
     // character is the host's verdict (MagicTarget's world cast; traps.md). Never the screen's.
@@ -101,11 +101,15 @@ Routing RouteOf(const CallFacts& acFacts) noexcept
         if (acFacts.GuestCause && acFacts.Target == Target::kGuestCharacter)
             return {.To = Destination::kCauseGame, .Original = false};
     }
-    // The controls, the screen and shows: the party's for the story (cutscenes.md); a show whoever's action ran it.
+    // Startup lifecycle UI stays local even with a guest cause; modal boxes (52269/442726) broadcast from the host's story only.
+    if (acFacts.Startup && (cKind == Call::kControls || cKind == Call::kScreen))
+        return {};
     if (cKind == Call::kControls || cKind == Call::kScreen || cKind == Call::kShow)
     {
+        const bool cLocalOnly =
+            cKind != Call::kShow && (acFacts.Body || acFacts.InOwnQuest || (acFacts.Modal && !acFacts.Hosting));
         const Share cWhose = Whose(acFacts.Cause, acFacts.Story);
-        if ((cKind == Call::kShow ? ShareOf(cKind, acFacts.Cause, acFacts.Story, 0) : cWhose) == Share::kParty)
+        if (!cLocalOnly && (cKind == Call::kShow ? ShareOf(cKind, acFacts.Cause, acFacts.Story, 0) : cWhose) == Share::kParty)
             return {.To = Destination::kEveryGame, .Mark = cWhose == Share::kParty, .MarkFor = acFacts.Cause};
     }
     // On the player, or its screen (a message box, an image-space modifier), in a script a guest's action ran: that

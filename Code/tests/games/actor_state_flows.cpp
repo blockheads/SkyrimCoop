@@ -219,3 +219,52 @@ SCENARIO("A copy holding its owner's noise is quiet once it is this game's own a
     party.Until([&] { return !cCopy.Copy; }, "the guard is the guest's own again");
     CHECK(cCopy.Noise == 0);
 }
+
+SCENARIO("A resident NPC's alpha (including > 1.5 instant SetAlpha) and live alpha changes reach its copy", "[actor-state][records][alpha]")
+{
+    Party party(1, TwoNpcs(kGuard));
+    auto& host = Party::Engine(party.Host());
+    auto& guest = Party::Engine(party.Guest());
+    party.Until([&] { return guest.IsActorCopy(kMerchant); }, "the spawns are through");
+    REQUIRE_FALSE(guest.IsActorCopy(kGuard));
+
+    auto& guardOwner = host.Actors.at(kGuard);
+    guardOwner.Alpha = 2.25f;
+    auto& merchantOwner = host.Actors.at(kMerchant);
+
+    party.As(party.Guest(), [&] { guest.FinishLoading(kGuard); });
+    party.Until([&] { return guest.IsActorCopy(kGuard); }, "the guard's copy appears");
+    const auto& cGuardCopy = guest.Actors.at(kGuard);
+    party.Until([&] { return std::fabs(cGuardCopy.Alpha - 2.25f) <= 1e-4f; }, "the guard's copy takes 2.25 alpha");
+
+    const auto& cMerchantCopy = guest.Actors.at(kMerchant);
+    merchantOwner.Alpha = 0.5f;
+    party.Until([&] { return std::fabs(cMerchantCopy.Alpha - 0.5f) <= 1e-4f; }, "the merchant's copy takes 0.5 alpha");
+    merchantOwner.Alpha = 1.0f;
+    party.Until([&] { return std::fabs(cMerchantCopy.Alpha - 1.0f) <= 1e-4f; }, "the merchant's copy takes 1.0 alpha");
+}
+
+SCENARIO("A copy with 3D keeps pending alpha until process storage is ready", "[actor-state][records][alpha]")
+{
+    Party party(1, TwoNpcs(kGuard));
+    auto& host = Party::Engine(party.Host());
+    auto& guest = Party::Engine(party.Guest());
+    party.Until([&] { return guest.IsActorCopy(kMerchant); }, "the spawns are through");
+
+    host.Actors.at(kGuard).Alpha = 2.25f;
+    guest.Actors.at(kGuard).HasAlpha = false;
+    party.As(party.Guest(), [&] { guest.FinishLoading(kGuard); });
+    party.Until([&] { return guest.IsActorCopy(kGuard); }, "the guard's copy appears without middleProcess");
+
+    for (int i = 0; i < 4; ++i)
+    {
+        party.Step(party.Host());
+        party.Step(party.Guest());
+    }
+    auto& guardCopy = guest.Actors.at(kGuard);
+    REQUIRE(guardCopy.Alpha == 1.0f);
+
+    // Owner alpha stays steady at 2.25f: once middleProcess is ready, the pending record must still apply.
+    guardCopy.HasAlpha = true;
+    party.Until([&] { return std::fabs(guardCopy.Alpha - 2.25f) <= 1e-4f; }, "the guard's copy applies pending 2.25 alpha");
+}

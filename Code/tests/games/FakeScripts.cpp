@@ -119,7 +119,9 @@ Reach FakeReachOf(const LocalCall& acCall)
         {"Actor", "RemoveFromFaction", cStoryOnCopy}, {"Actor", "SetRace", cStory},
         {"VisualEffect", "", {Call::kShow}},     {"EffectShader", "", {Call::kShow}}, {"Actor", "PlaySubGraphAnimation", {Call::kShow}},
         {"Game", "ShakeCamera", {Call::kScreen}},
-        {"Debug", "Notification", {Call::kScreen}},  {"Debug", "MessageBox", {Call::kScreen}}, {"Message", "Show", {Call::kScreen}},
+        {"Debug", "Notification", {Call::kScreen}},  {"Debug", "MessageBox", {.Kind = Call::kScreen, .Modal = true}},
+        {"Message", "Show", {.Kind = Call::kScreen, .Modal = true}},
+        {"JZCL_TCCHelperFunctions", "FillBookListSKSE", {Call::kScreen}}, // third-party SKSE native reaching a sink
         {"Actor", "EquipItem", {Call::kItem}},     {"Actor", "UnequipItem", {Call::kItem}},
         {"Actor", "ShowBarterMenu", {Call::kPlayerMenu}},
         {"ObjectReference", "GetDistance", {Call::kQuestion}}, {"Actor", "HasLOS", {Call::kQuestion}},
@@ -139,7 +141,7 @@ Reach FakeReachOf(const LocalCall& acCall)
 }
 
 // PartyNatives::Scope around the native (PartyRules::RouteOf), the native's own effect here, and the party call after.
-void FakeEngine::RunScript(const LocalCall& acCall, uint32_t aCause, bool aStory, bool aBody, bool aTimer)
+void FakeEngine::RunScript(const LocalCall& acCall, uint32_t aCause, bool aStory, bool aBody, bool aTimer, bool aStartup)
 {
     const Reach cReach = FakeReachOf(acCall);
     const auto* cpSelf = std::get_if<LocalForm>(&acCall.Self);
@@ -159,6 +161,8 @@ void FakeEngine::RunScript(const LocalCall& acCall, uint32_t aCause, bool aStory
         return cpForm && (cpForm->FormId == kPlayer || cpForm->FormId == cStackPlayer);
     };
     const bool cGuestQuestion = cIsGuestCharacter(aCause) && cReach.Kind == Call::kQuestion && cIsGuestCharacter(cSelf);
+    const bool cHudMessage =
+        SameName(acCall.Class, "Message") && SameName(acCall.Function, "Show") && cpSelf && HudMessages.contains(cpSelf->FormId);
     const CallFacts cFacts{.Reach = cReach,
                            .ReadsPlayer = cGuestQuestion && SameName(acCall.Function, "HasLOS"), // its camera (40520)
                            .Target = cSelf == kPlayer ? Target::kThisPlayer : cIsGuestCharacter(cSelf) ? Target::kGuestCharacter : Target::kNone,
@@ -173,7 +177,10 @@ void FakeEngine::RunScript(const LocalCall& acCall, uint32_t aCause, bool aStory
                            .PlayerInCall = cIsPlayer(acCall.Self) || std::ranges::any_of(acCall.Arguments, cIsPlayer),
                            .InSystemQuest = m_inSystemQuest,
                            .SystemObject = cpSelf && (SystemQuestList.Contains(cpSelf->FormId) || SystemQuestList.IsGlobal(cpSelf->FormId)),
-                           .CreatedObject = cpSelf && IsCreatedForm(cpSelf->FormId) && World::Get().ctx().at<CreatedIds>().ToSession(cpSelf->FormId).has_value()};
+                           .CreatedObject = cpSelf && IsCreatedForm(cpSelf->FormId) && World::Get().ctx().at<CreatedIds>().ToSession(cpSelf->FormId).has_value(),
+                           .EngineNative = !SameName(acCall.Class, "JZCL_TCCHelperFunctions"),
+                           .Modal = cReach.Modal && !cHudMessage,
+                           .Startup = aStartup};
     const Routing cRouting = InSession ? RouteOf(cFacts) : Routing{};
     if (cReach.Kind == Call::kQuestion && cRouting.To == Destination::kCauseGame)
     {
@@ -356,7 +363,7 @@ uint32_t FakeEngine::Perform(const LocalCall& acCall, Call aKind, uint32_t aSelf
             const auto* cpText = acCall.Arguments.empty() ? nullptr : std::get_if<std::string>(&acCall.Arguments[0]);
             const auto* cpForm = std::get_if<LocalForm>(&acCall.Self);
             Messages.push_back(cpText ? *cpText : std::format("{:X}", cpForm ? cpForm->FormId : 0));
-            if (acCall.Class == "Message" && acCall.Function == "Show")
+            if (acCall.Class == "Message" && acCall.Function == "Show" && (!cpForm || !HudMessages.contains(cpForm->FormId)))
                 Boxes[m_openedBox = m_nextStack++] = Messages.back(); // latent: its stack waits for the answer
             return 0;
         }

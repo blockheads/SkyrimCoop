@@ -57,7 +57,7 @@ bool FakeEngine::IsLyingInRagdoll(uint32_t aFormId) const noexcept
     if (it->second.Copy)
         return RagdollPosed(aFormId);
     return it->second.KnockedDown || std::ranges::any_of(Bodies, [&](const auto& acBody) {
-        return acBody.second.RagdollOf == aFormId && ((acBody.second.Awake && !it->second.Rising) || it->second.Dead);
+        return acBody.second.RagdollOf == aFormId && ((acBody.second.Awake && it->second.Rising <= 0.0) || it->second.Dead);
     });
 }
 

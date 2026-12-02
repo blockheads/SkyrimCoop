@@ -47,7 +47,7 @@ std::string_view TimerEvent(std::string_view aEvent) noexcept
 void Tags::TagCall(const void* apCall, const Cause& acCause) noexcept
 {
     std::scoped_lock _{m_lock};
-    if (acCause.Player)
+    if (acCause.Any())
     {
         m_calls[apCall] = acCause;
         m_any = true;
@@ -80,7 +80,7 @@ void Tags::SetTimer(uint64_t aObject, std::string_view aEvent, const Cause& acCa
 {
     std::scoped_lock _{m_lock};
     const std::pair<uint64_t, std::string> cKey{aObject, aEvent};
-    if (!acCause.Player || aKind == Timer::kStop)
+    if (!acCause.Any() || aKind == Timer::kStop)
         m_timers.erase(cKey);
     else
         m_timers[cKey] = {acCause, aKind == Timer::kRepeat};

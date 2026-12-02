@@ -1,5 +1,6 @@
 #include "AI/AIProcess.h"
 #include <Actor.h>
+#include <Misc/MiddleProcess.h>
 #include <Primitives.h>
 #include <VersionDb.h>
 
@@ -23,6 +24,18 @@ bool AIProcess::IsTalkingToPlayer() const noexcept
     using TIsTalkingToPC = bool(const AIProcess*);
     POINTER_SKYRIMSE(TIsTalkingToPC, s_isTalkingToPC, 39347);
     return s_isTalkingToPC(this);
+}
+
+float AIProcess::GetAlpha() const noexcept
+{
+    return middleProcess ? middleProcess->alphaMult : 1.0f;
+}
+
+void AIProcess::SetAlpha(float aAlpha) noexcept
+{
+    using TSetAlpha = void(AIProcess*, float);
+    POINTER_SKYRIMSE(TSetAlpha, s_setAlpha, 39961);
+    s_setAlpha(this, aAlpha);
 }
 
 void HighProcessData::SetHeadTrackTarget(HeadTrackType aType, TESObjectREFR* apTarget) noexcept

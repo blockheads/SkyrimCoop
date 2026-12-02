@@ -27,6 +27,7 @@ enum class FormType : uint8_t
     WorldSpace = 71,
     Quest = 77,
     QuestItem = Quest,
+    Message = 105,     // CommonLibSSE-NG FormType::Message (MESG, 0x69)
     WordOfPower = 118, // CommonLibSSE-NG FormType::WordOfPower (WOOP)
     Shout = 119,
     Count = 0x87

@@ -68,7 +68,7 @@ glm::vec3 FakeEngine::StandingPose(uint32_t aFormId, uint8_t aIndex) const
 uint8_t FakeEngine::KnockStateOf(uint32_t aFormId) const
 {
     const auto& cActor = Actors.at(aFormId);
-    return cActor.KnockedDown ? 1 : cActor.Rising ? 6 : 0;
+    return cActor.KnockedDown ? 1 : cActor.Rising > 0.0 ? 6 : 0;
 }
 
 void FakeEngine::StandUp(uint32_t aFormId)
@@ -78,7 +78,7 @@ void FakeEngine::StandUp(uint32_t aFormId)
     for (auto& [cKey, body] : Bodies)
         if (body.RagdollOf == aFormId && !body.OutOfWorld)
         {
-            actor.Rising = kRisingFrames;
+            actor.Rising = kRisingMs;
             body.Awake = true;
             body.Held = false;
         }
@@ -733,7 +733,7 @@ std::optional<IBodyReads::Reference> FakeEngine::ReadReference(uint32_t aFormId,
     IBodyReads::Reference reference{.Actor = cActor != Actors.end(),
                         .Dead = cActor != Actors.end() && IsActorDead(cActorId),
                         .Up = cActor != Actors.end() && !IsActorDead(cActorId) && !KnockReplay::BodiesSimulated(KnockStateOf(cActorId)),
-                        .Rising = cActor != Actors.end() && cActor->second.Rising != 0,
+                        .Rising = cActor != Actors.end() && cActor->second.Rising > 0.0,
                         .Player = aFormId == kPlayer};
     const bool cRising = reference.Rising;
     bool any = reference.Actor;
@@ -801,7 +801,7 @@ HostBodyReads FakeEngine::TakeBodies(uint64_t aTick, const std::function<bool(co
             continue;
         const auto cOf = Actors.find(body.RagdollOf);
         // Getting up: its frame moved it (Frame), and it neither pins its actor nor rests.
-        if (body.RagdollOf && cOf != Actors.end() && cOf->second.Rising)
+        if (body.RagdollOf && cOf != Actors.end() && cOf->second.Rising > 0.0)
         {
             BodyFrame frame = body.Flight.Body;
             frame.Key = cKey;

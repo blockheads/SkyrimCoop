@@ -133,7 +133,7 @@ void FakeEngine::Frame()
         for (auto& [cId, actor] : Actors)
             StepLoop(actor);
     const uint64_t cFrameTick = World::Get().GetFrameTick();
-    const double cFrameMs = FrameMs > 0.0 ? FrameMs : LastFrameTick ? double(cFrameTick - LastFrameTick) : 0.0;
+    const double cFrameMs = FrameMs > 0.0 ? FrameMs : (LastFrameTick && cFrameTick > LastFrameTick ? double(cFrameTick - LastFrameTick) : 0.0);
     LastFrameTick = cFrameTick;
     for (auto& [cId, actor] : Actors)
     {
@@ -273,9 +273,10 @@ void FakeEngine::Frame()
     // (58291); one this game's world holds stays where it is. Standing, they leave the world.
     for (auto& [cId, actor] : Actors)
     {
-        if (!actor.Rising)
+        if (actor.Rising <= 0.0)
             continue;
-        const bool cStands = --actor.Rising == 0;
+        actor.Rising = std::max(0.0, actor.Rising - cFrameMs);
+        const bool cStands = actor.Rising <= 0.0;
         for (auto& [cKey, body] : Bodies)
         {
             if (body.RagdollOf != cId)
@@ -288,10 +289,12 @@ void FakeEngine::Frame()
             if (cStands || body.Caught)
                 continue;
             const glm::vec3 cTo = StandingPose(cId, cKey.Index) - body.Flight.Body.Position;
-            const float cStep = kRisingSpeed / 60.f;
+            const float cDt = static_cast<float>(cFrameMs / 1000.0);
+            const float cStep = kRisingSpeed * cDt;
             const glm::vec3 cMove = glm::length(cTo) > cStep ? glm::normalize(cTo) * cStep : cTo;
             body.Flight.Body.Position += cMove;
-            body.Flight.Body.LinearVelocity = cMove * 60.f;
+            if (cDt > 0.f)
+                body.Flight.Body.LinearVelocity = cMove / cDt;
         }
     }
     for (auto& [cId, actor] : Actors)
@@ -1302,6 +1305,8 @@ bool InSession() noexcept
 
 bool Run(const LocalCall& acCall, uint32_t aSource, uint32_t aKey) noexcept
 {
+    if (!FakeEngine::IsAllowedRoutedCall(acCall))
+        return false;
     auto& engine = FakeEngine::Current();
     if (aKey)
         engine.Copies.Sent(aSource, aKey);

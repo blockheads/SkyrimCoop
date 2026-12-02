@@ -1,6 +1,7 @@
 #include <core/CreatedIds.h>
 #include <core/World.h>
 #include <Papyrus/GlobalCall.h>
+#include <Papyrus/NativeReach.h>
 
 #include <Actor.h>
 #include <Forms/TESForm.h>
@@ -8,6 +9,9 @@
 #include <Misc/GameVM.h>
 #include <Overloaded.h>
 #include <RTTI.h>
+
+#include <cstring>
+#include <variant>
 
 namespace GlobalCall
 {
@@ -33,7 +37,7 @@ std::vector<uintptr_t> ParameterTypes(BSScript::IVirtualMachine* apVm, std::stri
             pFunction->GetParam(i, name, type);
             types.push_back(type);
         }
-    _InterlockedDecrement(reinterpret_cast<volatile long*>(pType)); // the lookup's; the VM keeps its types
+    pType->DecRef(); // the lookup's; the VM keeps its types
     return types;
 }
 
@@ -123,6 +127,34 @@ bool QueueCall(const LocalCall& acCall, OnReturn aOnReturn) noexcept
     BSScript::Variable self;
     self.SetForm(pForm, pVm);
     return Dispatch(cHandle, acCall.Class, acCall.Function, acCall.Arguments, std::move(aOnReturn));
+}
+
+bool IsAllowedRoutedCall(const LocalCall& acCall) noexcept
+{
+    auto* pVm = GameVM::Get() ? GameVM::Get()->virtualMachine : nullptr;
+    if (!pVm)
+        return false;
+    BSScript::ObjectTypeInfo* pType = nullptr;
+    if (!pVm->GetScriptObjectType1(BSFixedString(acCall.Class.c_str()), &pType) || !pType)
+        return false;
+    const bool cIsMethod = std::holds_alternative<LocalForm>(acCall.Self);
+    bool hasNamedStates = false;
+    BSScript::IFunction* pFunction = nullptr;
+    for (const BSScript::ObjectTypeInfo* pCur = pType; pCur && !pFunction; pCur = pCur->pParent)
+    {
+        hasNamedStates = hasNamedStates || pCur->namedStateCount > 0;
+        for (BSScript::IFunction* pCandidate : cIsMethod ? pCur->GetMemberFunctions() : pCur->GetGlobalFunctions())
+            if (const char* cpName = pCandidate ? pCandidate->GetName().AsAscii() : nullptr;
+                cpName && _stricmp(cpName, acCall.Function.c_str()) == 0)
+            {
+                pFunction = pCandidate;
+                break;
+            }
+    }
+    const bool cAllowed = pFunction ? (!pFunction->GetIsNative() || NativeReach::IsEngineNative(pFunction))
+                                    : (cIsMethod && hasNamedStates);
+    pType->DecRef();
+    return cAllowed;
 }
 
 std::optional<LocalValue> Read(const BSScript::Variable& acVariable) noexcept
