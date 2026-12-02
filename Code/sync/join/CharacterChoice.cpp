@@ -11,15 +11,16 @@ std::vector<CharacterOption> Options(const std::vector<CharacterSummary>& acKept
 {
     using enum CharacterOption::Kind;
     const auto cKept = [&](uint64_t aId) { return std::ranges::any_of(acKept, [&](const CharacterSummary& acSummary) { return acSummary.Id == aId; }); };
+    // A player keeps at most kMaxCharacters in the host's save: past that, only those (HostSession refuses a new one).
+    const bool cFull = acKept.size() >= CharacterSummary::kMaxCharacters;
     std::vector<CharacterOption> options;
     for (const PlayerRecord& cMine : acMine)
-        if (std::ranges::none_of(options, [&](const CharacterOption& acOption) { return acOption.Id == cMine.CharacterId; }))
+        if ((!cFull || cKept(cMine.CharacterId)) && std::ranges::none_of(options, [&](const CharacterOption& acOption) { return acOption.Id == cMine.CharacterId; }))
             options.push_back({.Type = cKept(cMine.CharacterId) ? kKept : kMine, .Id = cMine.CharacterId, .Name = cMine.Name, .Level = cMine.Level});
     for (const CharacterSummary& cSummary : acKept)
         if (std::ranges::none_of(options, [&](const CharacterOption& acOption) { return acOption.Id == cSummary.Id; }))
             options.push_back({.Type = kKept, .Id = cSummary.Id, .Name = cSummary.Name, .Level = cSummary.Level});
-    // A player keeps at most kMaxCharacters in the host's save: past that, only those (the host lists no more).
-    if (acKept.size() >= CharacterSummary::kMaxCharacters)
+    if (cFull)
         return options;
     if (apBrought && std::ranges::none_of(options, [&](const CharacterOption& acOption) { return acOption.Id == apBrought->CharacterId; }))
         options.push_back({.Type = kBring, .Id = apBrought->CharacterId, .Name = apBrought->Name, .Level = apBrought->Level});

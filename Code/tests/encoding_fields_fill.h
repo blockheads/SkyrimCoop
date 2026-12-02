@@ -186,7 +186,7 @@ inline void FillValue(FillArchive& aFill, PlayerRecord& aValue)
     aValue.Knowledge.Present = true;
     aValue.Knowledge.Ingredients = {{GameId{0, 0x3AD56}, 0x5, 2}};
     aValue.Knowledge.Enchantments = {GameId{0, 0x4605A}};
-    aValue.WornParty = {{GameId{0, 0x12EB7}, "[P] Iron Sword"}};
+    aValue.WornParty = {{GameId{0, 0x12EB7}, "[P] Iron Sword", true}};
 }
 
 // The messages that write themselves.

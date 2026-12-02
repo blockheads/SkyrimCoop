@@ -10,3 +10,4 @@ time	op	id	rva	item
 2026-12-02T17:10:32Z	read	12045	0x1728d0	{"name": "ExtraDataList__GetAliasInstanceArray"}
 2026-12-02T17:10:36Z	comment	16014	0x2292f0	{"addr": "0x1402292f0", "comment": "Does pTarget take this quest object? True when pTarget's own ExtraAliasInstanceArray (0x88) holds a quest-object alias (alias flag 4) of the same quest as one of the entry's stacks' quest-object aliases. RemoveAllItems' changes pass (441570) moves the player's quest object only then. Read 2026-12-02 (transfer-simplify)."}
 2026-12-02T17:10:36Z	comment	12045	0x1728d0	{"addr": "0x1401728D0", "comment": "ExtraDataList::GetExtraData(list, 0x88): ExtraAliasInstanceArray. Read 2026-12-02."}
+2026-12-02T23:02:33Z	comment	56215	0xa480d0	{"addr": "0x140A480D0", "comment": "Papyrus ObjectReference.RemoveAllItems (56215): calls InventoryChanges::RemoveAllItems 441567 with abRemoveQuestItems never passed (Actor::SetActorInventory empties the save's player with it)"}

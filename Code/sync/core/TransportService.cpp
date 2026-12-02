@@ -315,6 +315,7 @@ void TransportService::HandleAuthenticationResponse(const AuthenticationResponse
         NotifySettingsChange difficulty;
         difficulty.Difficulty = acMessage.Difficulty;
         m_dispatcher.trigger(difficulty);
+        m_dispatcher.trigger(acMessage); // the host's world, before anything reads it on connecting (JoinService)
         m_dispatcher.trigger(ConnectedEvent(acMessage.PlayerId, acMessage.CharacterId));
         return; // quit the function here.
     }

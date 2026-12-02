@@ -189,6 +189,35 @@ TEST_CASE("A game asking for its characters gets the host's save's for its playe
         session.Frame(32);
         CHECK(session.SentTo<AuthenticationResponse>(5).back()->Type == AuthenticationResponse::ResponseType::kNoCharacter);
     }
+    SECTION("another account's character is refused, brought or not")
+    {
+        join.Choosing = false;
+        join.CharacterId = 4; // Serana, steam:8's
+        join.HasCharacter = true;
+        session.Receive(5, join);
+        session.Frame(32);
+        CHECK(session.SentTo<AuthenticationResponse>(5).back()->Type == AuthenticationResponse::ResponseType::kNoCharacter);
+        CHECK(session.SentTo<NotifySaveChunk>(5).empty());
+        join.WantsWorld = false; // a direct connection as that character
+        session.Receive(6, join);
+        CHECK(session.SentTo<AuthenticationResponse>(6).back()->Type == AuthenticationResponse::ResponseType::kNoCharacter);
+    }
+    SECTION("a new character is refused once the player keeps the most")
+    {
+        session.KeptCharacters.clear();
+        for (uint64_t i = 1; i <= CharacterSummary::kMaxCharacters; ++i)
+            session.KeptCharacters.push_back({"steam:7", {i, "Kept", 1}});
+        join.Choosing = false;
+        join.CharacterId = 1000;
+        join.HasCharacter = true;
+        session.Receive(5, join);
+        session.Frame(32);
+        CHECK(session.SentTo<AuthenticationResponse>(5).back()->Type == AuthenticationResponse::ResponseType::kNoCharacter);
+        join.CharacterId = 3; // one it keeps still joins
+        session.Receive(6, join);
+        session.Frame(48);
+        CHECK(session.SentTo<AuthenticationResponse>(6).back()->Type == AuthenticationResponse::ResponseType::kWorldFollows);
+    }
 }
 
 TEST_CASE("A game still joining when the host loads says it lost the save, and gets it", "[save][join]")
@@ -275,24 +304,23 @@ TEST_CASE("A joining game waiting for a save the host's game cannot make yet is 
     CHECK(session.SentTo<NotifySaveChunk>(4).size() == 1);
 }
 
-TEST_CASE("The host keeps a guest's records of its own account's characters, and no other's", "[save][records]")
+TEST_CASE("The host keeps a guest's record only of the character it joined as", "[save][records]")
 {
-    Session session(true);
+    Session session(true); // the guest joined as character 7
     PlayerRecordRequest request;
     request.Record.Account = "guest";
     request.Record.CharacterId = 7;
     request.Record.Name = "Lydia";
     session.Receive(kPeer, request);
-    // Another of its characters: its own too.
+    // Another character (another account's, overwritten in the co-save), another account, or no id.
     request.Record.CharacterId = 8;
     session.Receive(kPeer, request);
-    // Another player's, or one with no id.
+    request.Record.CharacterId = 7;
     request.Record.Account = "other";
     session.Receive(kPeer, request);
     request.Record.Account = "guest";
     request.Record.CharacterId = 0;
     session.Receive(kPeer, request);
-    REQUIRE(session.Stored.size() == 2);
+    REQUIRE(session.Stored.size() == 1);
     CHECK(session.Stored[0].CharacterId == 7);
-    CHECK(session.Stored[1].CharacterId == 8);
 }

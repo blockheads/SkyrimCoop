@@ -429,16 +429,33 @@ papyrus::ObjectReference::RemoveAllItems 56215 (0x140A480D0, read)
           (a list with ExtraLeveledItem 0x2E skipped: 11701)
   pass 2: 441570 InventoryChanges__RemoveAllItems_Changes, the changes' entries
           the player's quest object (InventoryEntryData::IsQuestObject 16005) is skipped unless the target takes it
-          the target takes it (0x1402292F0 InventoryEntryData__TargetTakesQuestObject, read): the target's own
-          ExtraAliasInstanceArray (0x88) has a quest-object alias (flag 4) of the same quest as the stack's
+          the target takes it (16014 InventoryEntryData__TargetTakesQuestObject, 0x1402292F0, read): the target's own
+          ExtraAliasInstanceArray (0x88, found by 12045 ExtraDataList__GetAliasInstanceArray) has a quest-object
+          alias (flag 4) of the same quest as the stack's
 ```
 
 So a guest's player keeps the host's save's quest objects through the apply (read, not measured), whatever
 the record holds; `InventoryService::OnNotifyPartyItems` tags them in place. A record's own quest items never
 matter there: a record holds none (`PartyItems::OwnItem`, save-game.md "Characters: as built"). The apply's adds run under
-`ScopedInventoryOverride`, which the add hook (`HookAddInventoryItem`) skips, so no item the record brings is an
-arrival. Since 2026-12-02 the apply (`JoinBridge::ApplyItems`) removes only the save player's own stacks, not
-`RemoveAllItems`, and a record carries no key: a key found with another host stays with that world.
+`ScopedInventoryOverride`, which our hook on `Actor::AddObjectToContainer` (37525, `ReportAdd`) skips, so no item the
+record brings is an arrival (read in our code).
+
+Since 2026-12-02 the apply (`JoinBridge::ApplyItems`) no longer calls `RemoveAllItems` (read in our code, the engine
+calls named as read before):
+
+```text
+each stack of the save's player
+  own (PartyItems::OwnItem)   -> removed by its own list: InventoryChanges::RemoveItem 16059
+                                 (TESObjectREFR::AddOrRemoveItem; a named stack it cannot find is
+                                 kept and logged, never another stack of that base)
+  the world's, worn           -> ActorEquipManager::UnequipObject 38901, its hand's slot
+each own stack of the record  -> added (37525)
+each world stack it wore      -> ActorEquipManager::EquipObject 38894 on that same named stack, in
+                                 its hand (PlayerRecord::Worn::Left); a plain stack of that base is not it
+```
+
+So a record carries no key: a key found with another host stays with that world. Checked in GameTests
+(`join_flows.cpp`, "carries that host's party items"), not measured on the duo.
 
 ## Gold: income shared, a spend its spender's (2026-12-02, IDA 1.7.104, read)
 

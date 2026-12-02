@@ -495,6 +495,25 @@ SCENARIO("A character joining another host carries that host's party items and i
         CHECK(std::ranges::none_of(Records(host).Find(KeyOf(guest))->Items.Entries,
                                    [](const Inventory::Entry& acEntry) { return PartyItems::IsParty(acEntry) || acEntry.BaseId.BaseId == kOtherKey; }));
     }
+    THEN("joining again it wears the party's sword in its left hand, not a plain sword of its own of that kind")
+    {
+        party.Until([&] { return guestEngine.CountOf(FakeEngine::kPlayer, kSword) == 1; }, "the friend carries the party's sword");
+        auto& items = guestEngine.Actors.at(FakeEngine::kPlayer).Items.Entries;
+        std::ranges::find(items, std::string("[P] Iron Sword"), &Inventory::Entry::ExtraName)->ExtraWornLeft = true;
+        items.push_back(Item(kSword, 1));
+        guestEngine.Player.Level = 13;
+        party.As(guest, [&] { guest.GetDispatcher().trigger(MenuEvent{"LevelUp Menu", false}); });
+        party.Until([&] { const auto* cpRecord = Records(host).Find(KeyOf(guest)); return cpRecord && cpRecord->Level == 13; }, "the host keeps it");
+        ToMainMenu(party, guest);
+        JoinsWithWorld(party, host, guest, "the friend joins again");
+        const auto cSwords = guestEngine.EntriesOf(FakeEngine::kPlayer, kSword);
+        REQUIRE(cSwords.size() == 2);
+        for (const auto& cSword : cSwords)
+        {
+            CHECK(cSword.ExtraWornLeft == (cSword.ExtraName == "[P] Iron Sword"));
+            CHECK_FALSE(cSword.ExtraWorn);
+        }
+    }
 }
 
 SCENARIO("A friend picks which of its characters joins: one the host's save keeps, the game's own, a new one", "[join][pick]")
@@ -665,6 +684,20 @@ SCENARIO("A host's load rolls a character back: it rejoins as the loaded save ke
         CHECK(KeyOf(guest) == cLydia);
         CHECK(guestEngine.ReadPlayer().Level == 12);
     }
+}
+
+SCENARIO("A guest joining in the world keeps, on its own copy, the host's world it played in", "[join][travel]")
+{
+    Party party(1, SmokeWorld);
+    World& host = party.Host();
+    World& guest = party.Guest();
+    auto& guestEngine = Party::Engine(guest);
+    guestEngine.Player.Level = 13;
+    party.As(guest, [&] { guest.GetDispatcher().trigger(MenuEvent{"LevelUp Menu", false}); });
+    party.Until([&] { return !guestEngine.CharacterFiles.empty(); }, "the guest writes its own copy");
+    const auto cCopy = CharacterRecords::DecodeOne(guestEngine.CharacterFiles.front().second);
+    REQUIRE(cCopy);
+    CHECK(cCopy->LastWorld == Join(host).WorldId());
 }
 
 SCENARIO("A character joining again keeps its own souls and the words it unlocked; the party's words come with the host's save",

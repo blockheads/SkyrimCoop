@@ -124,6 +124,7 @@ void PlayerRecord::Serialize(Wire::Buffer::Writer& aWriter) const noexcept
     {
         cWorn.Base.Serialize(aWriter);
         Serialization::WriteString(aWriter, cWorn.Name);
+        Serialization::WriteBool(aWriter, cWorn.Left);
     }
 }
 
@@ -226,5 +227,6 @@ void PlayerRecord::Deserialize(Wire::Buffer::Reader& aReader, bool aItemOwners) 
     {
         worn.Base.Deserialize(aReader);
         worn.Name = Serialization::ReadString(aReader);
+        worn.Left = Serialization::ReadBool(aReader);
     }
 }

@@ -119,15 +119,18 @@ struct Session
         : m_authority(m_network, Game())
     {
         m_network.SetRecipes(&Recipes);
-        const auto join = [&](ConnectionId_t aConnection, const char* acpName, uint16_t aLevel, const char* acpKey) {
+        const auto join = [&](ConnectionId_t aConnection, const char* acpName, uint16_t aLevel, const char* acpKey, uint64_t aCharacter) {
             auto request = JoinRequest(acpName, aLevel);
             if (aFollowerKeys)
+            {
                 request.PlayerKey = acpKey;
+                request.CharacterId = aCharacter;
+            }
             Join(aConnection, request);
         };
-        join(kHost, "Dovahkiin", 20, "host");
-        join(kPeer, "Lydia", 12, "guest");
-        join(kOtherPeer, "Aela", 8, "other");
+        join(kHost, "Dovahkiin", 20, "host", 0);
+        join(kPeer, "Lydia", 12, "guest", 7);
+        join(kOtherPeer, "Aela", 8, "other", 9);
         Outbox.clear();
     }
 
@@ -298,8 +301,11 @@ private:
                     characters.push_back(cKept);
             return characters;
         };
-        game.HasRecord = [this](uint64_t aId) {
-            return std::ranges::any_of(KeptCharacters, [&](const auto& acKept) { return acKept.second.Id == aId; });
+        game.RecordAccount = [this](uint64_t aId) -> std::optional<std::string> {
+            for (const auto& [cAccount, cKept] : KeptCharacters)
+                if (cKept.Id == aId)
+                    return cAccount;
+            return std::nullopt;
         };
         game.StoreRecord = [this](const PlayerRecord& acRecord) { Stored.push_back(acRecord); };
         game.WorldId = [] { return std::string("host-world"); };

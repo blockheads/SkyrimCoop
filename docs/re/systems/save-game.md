@@ -148,15 +148,19 @@ Two rules, no engine read beyond the inventory's (`inventory-changes.md`).
 
 1. **A record holds only the player's own things.** `PartyItems::OwnItem`: not a quest item, not a party stack
    (`[P] ` name), not a key (form type `KEYM` 45); gold is own. `JoinBridge::ReadPlayer` filters the record as it is
-   read and keeps the worn party stacks' base and name (`WornParty`). The join's apply (`JoinBridge::ApplyItems`, under
+   read and keeps the worn party stacks' base, name and hand (`WornParty`). The join's apply (`JoinBridge::ApplyItems`, under
    the inventory and equip overrides) removes only the save player's own stacks, unequips the kept ones the host's
    player wore, adds the record's own stacks (filtered again: an older record), sets the magic, and wears the
-   `WornParty` bases it carries. The party's items arrive as before (`NotifyPartyItems`); `SetPartyItems` still drops
+   same named `WornParty` stacks in their hands (inventory-changes.md, "What a join's inventory apply leaves"). The party's items arrive as before (`NotifyPartyItems`); `SetPartyItems` still drops
    a stale `[P]` stack, for a reconnect that applies no record.
 2. **One id per character.** `PlayerRecord::CharacterId` (random 64-bit, never 0), `Account` (the player's key) and
-   `LastWorld` (the host's `PlayerId/CurrentCharacter`, `AuthenticationResponse::World`). The guest writes each record
+   `LastWorld` (the host's `PlayerId/CurrentCharacter`, `AuthenticationResponse::World`, kept from the gate's reply and
+   the accepted one). `CurrentCharacter` is the manager's `currentCharacterID`, which a load sets from the save's file
+   name (442580, `SetCurrentCharacter` 35751, above): a save of another name is id 0, so two such playthroughs of one
+   host look like one world (read; then the host's copy may join where this machine's was newer). The guest writes each record
    it sends to `My Games/Skyrim Special Edition/SkyrimCoop/characters/<id>.rec` too (`CharacterRecords::EncodeOne`).
-   The host keys records by id and keeps one only when its `Account` is the sender's. Co-saves before version 5 decode:
+   The host keys records by id. Its gate (`HostSession`) refuses an id another account's record holds, and a new id
+   once the account keeps `kMaxCharacters`; `HostRecords` keeps a record only of the character the sender joined as. Co-saves before version 5 decode:
    each old key becomes its account and an FNV-1a hash of it the id.
    - **Which copy joins** (`CharacterChoice::Applies`): the host's when it keeps the character and this machine last
      played it in this world (one timeline: the host's load rolled it back), else this machine's (it played with

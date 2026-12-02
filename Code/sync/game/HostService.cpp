@@ -319,9 +319,10 @@ void HostService::MakeAuthority() noexcept
         if (auto* pRecords = cRecords())
             pRecords->SetStorySpell(acSpell, aAdded);
     };
-    game.HasRecord = [cRecords](uint64_t aId) {
+    game.RecordAccount = [cRecords](uint64_t aId) -> std::optional<std::string> {
         const auto* pRecords = cRecords();
-        return pRecords && pRecords->Find(aId) != nullptr;
+        const PlayerRecord* cpRecord = pRecords ? pRecords->Find(aId) : nullptr;
+        return cpRecord ? std::optional(cpRecord->Account) : std::nullopt;
     };
     game.CharactersOf = [cRecords](const std::string& acAccount) {
         std::vector<CharacterSummary> characters;

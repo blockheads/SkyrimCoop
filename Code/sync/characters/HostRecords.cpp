@@ -35,11 +35,13 @@ void HostRecords::OnPartyCall(const RoutedCallRequest& acRequest, ConnectionId_t
 
 void HostRecords::OnPlayerRecord(const PlayerRecordRequest& acRequest, ConnectionId_t aSender) const noexcept
 {
-    // Any of the sender's own characters (its account's).
+    // Only the character it joined as (HostSession checked it is its account's).
     const auto* cpPlayer = m_players.Find(aSender);
-    if (!cpPlayer || cpPlayer->IsHost || cpPlayer->Key.empty() || cpPlayer->Key != acRequest.Record.Account || !acRequest.Record.CharacterId)
+    if (!cpPlayer || cpPlayer->IsHost || cpPlayer->Key.empty() || cpPlayer->Key != acRequest.Record.Account || !acRequest.Record.CharacterId ||
+        acRequest.Record.CharacterId != cpPlayer->CharacterId)
     {
-        spdlog::warn("HostRecords: {:x} sent a record of '{}', not its own account: dropped", aSender, acRequest.Record.Account);
+        spdlog::warn("HostRecords: {:x} sent a record of '{}' {:016x}, not the character it joined as: dropped", aSender, acRequest.Record.Account,
+                     acRequest.Record.CharacterId);
         return;
     }
     spdlog::debug("HostRecords: {:x} '{}' keeps {:016x} {} (level {}, {} items, {} carried)", aSender, acRequest.Record.Account,

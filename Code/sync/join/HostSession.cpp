@@ -92,6 +92,15 @@ void HostSession::OnAuthentication(const AuthenticationRequest& acRequest, Conne
         return refuse(kSessionFull);
     }
 
+    // A character id is its account's; a new one only while the player keeps fewer than the most.
+    const auto cAccount = acRequest.CharacterId && m_game.RecordAccount ? m_game.RecordAccount(acRequest.CharacterId) : std::nullopt;
+    if (!acRequest.Choosing && acRequest.CharacterId && (cAccount ? *cAccount != acRequest.PlayerKey
+                                                                  : m_game.CharactersOf && m_game.CharactersOf(acRequest.PlayerKey).size() >= CharacterSummary::kMaxCharacters))
+    {
+        spdlog::info("HostSession: {:x} '{}' joins as {:016x}, {}: refused", aSender, acRequest.PlayerKey, acRequest.CharacterId,
+                     cAccount ? "another player's character" : "a new character past the most it keeps");
+        return refuse(kNoCharacter);
+    }
     m_transfer.SetHeld(aSender, acRequest.HeldSaves);
     if (acRequest.WantsWorld && acRequest.Choosing)
     {
@@ -106,7 +115,7 @@ void HostSession::OnAuthentication(const AuthenticationRequest& acRequest, Conne
     }
     if (acRequest.WantsWorld)
     {
-        const bool cKnown = acRequest.CharacterId && m_game.HasRecord && m_game.HasRecord(acRequest.CharacterId);
+        const bool cKnown = cAccount.has_value();
         if (!cKnown && !acRequest.HasCharacter)
         {
             spdlog::info("HostSession: {:x} '{}' has no character in the host's save and brings none: refused", aSender, acRequest.PlayerKey);

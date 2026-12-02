@@ -53,6 +53,7 @@ struct PlayerRecord
     {
         GameId Base{};
         std::string Name;
+        bool Left{}; // in the left hand
         bool operator==(const Worn&) const = default;
     };
 

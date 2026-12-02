@@ -102,9 +102,8 @@ bool IsOwn(const Inventory::Entry& acEntry) noexcept
     return PartyItems::OwnItem(acEntry, cpForm ? static_cast<uint8_t>(cpForm->formType) : 0);
 }
 
-// The record's items on the save's player (inventory-changes.md, "What a join's inventory apply leaves on the
-// player"): its own stacks go (the host's gear and gold), the world's stay unworn, the record's own come, then the
-// world's stacks it wore go on again.
+// The record's items over the save's player's: own stacks swapped, the world's kept (inventory-changes.md,
+// "What a join's inventory apply leaves on the player").
 void ApplyItems(PlayerCharacter& aPlayer, const PlayerRecord& acRecord) noexcept
 {
     {
@@ -132,10 +131,21 @@ void ApplyItems(PlayerCharacter& aPlayer, const PlayerRecord& acRecord) noexcept
                 aPlayer.AddOrRemoveItem(cEntry, true);
     }
     aPlayer.SetMagicEquipment(acRecord.Items.CurrentMagicEquipment);
+    // The same world stack (its name, a [P] tag) in the same hand; a plain stack of that base is not it. 38894.
     const Inventory cCarried = aPlayer.GetActorInventory();
     for (const PlayerRecord::Worn& cWorn : acRecord.WornParty)
-        if (std::ranges::any_of(cCarried.Entries, [&](const Inventory::Entry& acEntry) { return acEntry.BaseId == cWorn.Base && acEntry.Count > 0; }))
-            World::Get().GetFormBridge().ActorWearStack(0x14, Inventory::Entry{.BaseId = cWorn.Base, .Count = 1, .ExtraName = cWorn.Name});
+    {
+        const Inventory::Entry cStack{.BaseId = cWorn.Base, .Count = 1, .ExtraName = cWorn.Name};
+        auto* pObject = Cast<TESBoundObject>(TESForm::GetById(ItemForm(cWorn.Base)));
+        ExtraDataList* pList = pObject ? aPlayer.FindCarriedStack(*pObject, cStack) : nullptr;
+        const bool cUnnamed = cWorn.Name.empty() && std::ranges::any_of(cCarried.Entries, [&](const Inventory::Entry& acEntry) {
+            return acEntry.BaseId == cWorn.Base && acEntry.Count > 0 && acEntry.ExtraName.empty() && !IsOwn(acEntry);
+        });
+        if (!pObject || (!pList && !cUnnamed))
+            continue;
+        TESForm* pSlot = cWorn.Left ? DefaultObjectManager::Get().leftEquipSlot : nullptr;
+        EquipManager::Get()->Equip(&aPlayer, pObject, pList, 1, pSlot, false, false, true, false);
+    }
 }
 
 // The record's place in this game: outdoors its worldspace's cell at its position, indoors its cell.
@@ -320,7 +330,7 @@ PlayerRecord JoinBridge::ReadPlayer() const noexcept
     record.Items = pPlayer->GetActorInventory();
     for (const Inventory::Entry& cEntry : record.Items.Entries)
         if (cEntry.IsWorn() && !IsOwn(cEntry))
-            record.WornParty.push_back({cEntry.BaseId, cEntry.ExtraName});
+            record.WornParty.push_back({cEntry.BaseId, cEntry.ExtraName, cEntry.ExtraWornLeft});
     record.Items.RemoveByFilter([](const Inventory::Entry& acEntry) { return !IsOwn(acEntry); });
     record.Recipes = World::Get().GetRecipes().Of(record.Items);
     // Its own system quests' instances (docs/design/system-quests.md): the save's are the host's player's.

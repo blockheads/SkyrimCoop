@@ -221,7 +221,7 @@ PlayerRecord FakeEngine::ReadPlayer() const noexcept
     record.WornParty.clear();
     for (const auto& cEntry : record.Items.Entries)
         if (cEntry.IsWorn() && !OwnItem(cEntry))
-            record.WornParty.push_back({cEntry.BaseId, cEntry.ExtraName});
+            record.WornParty.push_back({cEntry.BaseId, cEntry.ExtraName, cEntry.ExtraWornLeft});
     std::erase_if(record.Items.Entries, [this](const Inventory::Entry& acEntry) { return !OwnItem(acEntry); });
     record.Recipes = World::Get().GetRecipes().Of(record.Items);
     std::erase_if(record.Values, [](const PlayerRecord::Value& acValue) { return acValue.Index == 133; });
@@ -272,8 +272,12 @@ void FakeEngine::ApplyPlayer(const PlayerRecord& acRecord) noexcept
             cPlayer.Items.Entries.push_back(cEntry);
     cPlayer.Items.CurrentMagicEquipment = acRecord.Items.CurrentMagicEquipment;
     for (const PlayerRecord::Worn& cWorn : acRecord.WornParty)
-        if (const auto it = std::ranges::find(cPlayer.Items.Entries, cWorn.Base, &Inventory::Entry::BaseId); it != cPlayer.Items.Entries.end())
-            it->ExtraWorn = true;
+        for (auto& entry : cPlayer.Items.Entries)
+            if (entry.BaseId == cWorn.Base && entry.ExtraName == cWorn.Name && !OwnItem(entry))
+            {
+                (cWorn.Left ? entry.ExtraWornLeft : entry.ExtraWorn) = true;
+                break;
+            }
     AddedSpells[kPlayer].clear();
     for (const auto& cSpell : acRecord.Spells)
         AddedSpells[kPlayer].insert(cSpell.BaseId);
