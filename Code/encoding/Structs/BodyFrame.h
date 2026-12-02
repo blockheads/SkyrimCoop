@@ -87,6 +87,7 @@ struct BodyState
     bool AtRest{};
     bool Placed{};      // at rest where the host's game put it (a script, the console): held there asleep, never woken
     bool ConfirmOnly{}; // host clears or confirms a retired/superseded claim without applying a pose to playback
+    bool Rejected{};    // with ConfirmOnly: host refused a superseded claim, not a confirmed own rest
 
     bool operator==(const BodyState& acRhs) const noexcept = default;
 

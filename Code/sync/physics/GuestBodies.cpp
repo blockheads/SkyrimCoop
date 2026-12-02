@@ -232,7 +232,7 @@ bool GuestBodies::Hears(const BodyState& acState) noexcept
             {
                 Drop(cKey);
                 auto& bodies = m_world.ctx().at<BodyService>();
-                if (cHeard == BodyAuthority::Heard::kConfirmed)
+                if (!acState.Rejected && cHeard == BodyAuthority::Heard::kConfirmed)
                     bodies.DropRagdollRest(cKey);
                 bodies.Reopen(cKey);
             }

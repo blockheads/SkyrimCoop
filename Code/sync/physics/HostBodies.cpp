@@ -110,7 +110,8 @@ void HostBodies::OnStates(const BodyStatesRequest& acMessage, ConnectionId_t aSe
                                              .AuthSeq = static_cast<uint16_t>(cLatest.AuthSeq + 1),
                                              .HoldSeq = cLatest.HoldSeq,
                                              .AtRest = true,
-                                             .ConfirmOnly = true});
+                                             .ConfirmOnly = true,
+                                             .Rejected = true});
                     continue;
                 }
             }
@@ -461,16 +462,36 @@ void HostBodies::OnRagdollRested(uint32_t aActorId, uint64_t aTick) noexcept
     const uint32_t cOwnerNumber = NumberOf(cOwner);
     std::erase_if(m_rows, [&](const auto& acRow) {
         const BodyKey& cKey = acRow.first;
-        if (cKey.Actor != aActorId)
-            return false;
-        const uint32_t cPlayer = m_authority.Of(cKey).Player;
-        const bool cOwnerRow = cPlayer == cOwnerNumber && acRow.second.Tick <= rested.Tick;
-        const bool cReleased = cPlayer == BodyAuthority::kNobody && acRow.second.Released && !acRow.second.FromGuest && !acRow.second.HostMoved;
-        if (!cOwnerRow && !cReleased)
+        if (cKey.Actor != aActorId || m_authority.Of(cKey).Player != cOwnerNumber || acRow.second.Tick > rested.Tick)
             return false;
         RetireRow(cKey, true, cOwner);
         return true;
     });
+    // Preserve any released non-owner drag row so kNone notices still stream out, while retiring its delayed claims as superseded.
+    for (const auto& [cKey, cRow] : m_rows)
+    {
+        if (cKey.Actor != aActorId || m_authority.Of(cKey).Player != BodyAuthority::kNobody || !cRow.Released || cRow.FromGuest || cRow.HostMoved)
+            continue;
+        for (auto it = m_accepted.lower_bound({cKey, ConnectionId_t{}}); it != m_accepted.end() && it->first.first == cKey;)
+        {
+            if (it->first.second == cOwner)
+            {
+                ++it;
+                continue;
+            }
+            auto& retired = m_retired[it->first];
+            if (BodyAuthority::Newer(it->second.Claim, retired.Claim))
+                retired = {.Claim = it->second.Claim, .Tick = it->second.Tick, .Rested = true, .Superseded = true};
+            else if (BodyAuthority::Same(it->second.Claim, retired.Claim))
+            {
+                if (it->second.Tick > retired.Tick)
+                    retired.Tick = it->second.Tick;
+                retired.Rested = true;
+                retired.Superseded = true;
+            }
+            it = m_accepted.erase(it);
+        }
+    }
     for (auto it = m_retired.lower_bound({BodyKey{.Actor = aActorId}, ConnectionId_t{}});
          it != m_retired.end() && it->first.first.Object == GameId{} && it->first.first.Actor == aActorId; ++it)
         if (it->first.second != cOwner)

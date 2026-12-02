@@ -36,7 +36,8 @@ TEST_CASE("A body's state crosses the wire: moving quantized, at rest exact", "[
                             .Author = BodyAuthor::kOther, .AuthSeq = 65535, .HoldSeq = 7};
     const BodyState cRest{.Frame = {.Key = kPlate, .Position = {10.123456f, -4.2f, 100.f}}, .Author = BodyAuthor::kYou, .AuthSeq = 3, .AtRest = true};
     const BodyState cConfirmOnly{.Frame = {.Key = kCup}, .Author = BodyAuthor::kNone, .AuthSeq = 4, .HoldSeq = 2, .AtRest = true, .ConfirmOnly = true};
-    for (const BodyState& cState : {cMoving, cRest, cConfirmOnly})
+    const BodyState cRejected{.Frame = {.Key = kCup}, .Author = BodyAuthor::kNone, .AuthSeq = 5, .HoldSeq = 2, .AtRest = true, .ConfirmOnly = true, .Rejected = true};
+    for (const BodyState& cState : {cMoving, cRest, cConfirmOnly, cRejected})
     {
         Wire::Buffer buffer(256);
         Wire::Buffer::Writer writer(&buffer);

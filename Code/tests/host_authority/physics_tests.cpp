@@ -629,6 +629,7 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         CHECK(cConfirm->Author == BodyAuthor::kNone);
         CHECK(cConfirm->AtRest);
         CHECK(cConfirm->ConfirmOnly);
+        CHECK_FALSE(cConfirm->Rejected);
         CHECK(cConfirm->AuthSeq == 1);
         CHECK(cConfirm->HoldSeq == 1);
         lateSession.Frame(1069);
@@ -708,6 +709,7 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         CHECK(cRelease->Author == BodyAuthor::kNone);
         CHECK(cRelease->AtRest);
         CHECK(cRelease->ConfirmOnly);
+        CHECK(cRelease->Rejected);
         CHECK(cRelease->HoldSeq == 1);
         CHECK(cRelease->AuthSeq == 2);
 
@@ -800,46 +802,59 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         REQUIRE(LastTo(releasedSession, kPeer, cActorBone));
         CHECK(LastTo(releasedSession, kPeer, cActorBone)->Author == BodyAuthor::kNone);
 
-        // Owner settles via RecordKind::kRagdoll before the release window expires.
-        RecordRequest settled;
-        settled.Id = cActor;
-        settled.Part = {RecordKind::kRagdoll, 1, ToPartBytes(RagdollPart{.Tick = 4250, .Rests = {{.Key = cActorBone, .Position = {11.f, 0.f, 100.f}}}})};
-        releasedSession.Receive(kPeer, settled);
+        // Even an older owner rest (from before the drag at tick 900) marks the released drag superseded while
+        // preserving the release row so kNone notices keep streaming until the 2-second window expires.
+        RecordRequest olderRest;
+        olderRest.Id = cActor;
+        olderRest.Part = {RecordKind::kRagdoll, 1, ToPartBytes(RagdollPart{.Tick = 900, .Rests = {{.Key = cActorBone, .Position = {11.f, 0.f, 100.f}}}})};
+        releasedSession.Receive(kPeer, olderRest);
 
-        // Delayed moving frame and delayed rest at HoldSeq 1 from the timed-out dragger are both refused and answered with ConfirmOnly.
         releasedSession.Outbox.clear();
-        releasedSession.Receive(kOtherPeer, StateOf(4300, 17.f, 1, 1, false, false, cActorBone));
-        releasedSession.Frame(4316);
+        for (int i = 0; i <= 10; ++i)
+            releasedSession.Frame(4260 + 100 * static_cast<uint64_t>(i));
+        REQUIRE(LastTo(releasedSession, kPeer, cActorBone));
+        CHECK(LastTo(releasedSession, kPeer, cActorBone)->Author == BodyAuthor::kNone);
+
+        // Delayed moving frame and delayed rest at HoldSeq 1 from the timed-out dragger are refused and answered with
+        // ConfirmOnly + Rejected both during the release window and after it expires.
+        releasedSession.Outbox.clear();
+        releasedSession.Receive(kOtherPeer, StateOf(5300, 17.f, 1, 1, false, false, cActorBone));
+        releasedSession.Frame(5316);
         CHECK_FALSE(LastTo(releasedSession, kHost, cActorBone));
         auto cAck = LastTo(releasedSession, kOtherPeer, cActorBone);
         REQUIRE(cAck);
         CHECK(cAck->ConfirmOnly);
+        CHECK(cAck->Rejected);
         CHECK(cAck->HoldSeq == 1);
 
+        // Advance past the 2-second release window (4116 + 2000 = 6116); delayed rest still stays refused and rejected.
+        for (int i = 1; i <= 10; ++i)
+            releasedSession.Frame(5316 + 100 * static_cast<uint64_t>(i));
         releasedSession.Outbox.clear();
-        releasedSession.Receive(kOtherPeer, StateOf(4400, 18.f, 1, 1, false, true, cActorBone));
-        releasedSession.Frame(4416);
+        releasedSession.Receive(kOtherPeer, StateOf(6400, 18.f, 1, 1, false, true, cActorBone));
+        releasedSession.Frame(6416);
         CHECK_FALSE(LastTo(releasedSession, kHost, cActorBone));
         cAck = LastTo(releasedSession, kOtherPeer, cActorBone);
         REQUIRE(cAck);
         CHECK(cAck->ConfirmOnly);
+        CHECK(cAck->Rejected);
         CHECK(cAck->HoldSeq == 1);
 
         // An active drag (HoldSeq 2) is preserved when the owner declares a ragdoll rest.
         releasedSession.Outbox.clear();
-        releasedSession.Receive(kOtherPeer, StateOf(4500, 25.f, 0, 2, true, false, cActorBone));
-        releasedSession.Frame(4516);
+        releasedSession.Receive(kOtherPeer, StateOf(6500, 25.f, 0, 2, true, false, cActorBone));
+        releasedSession.Frame(6516);
         REQUIRE(LastTo(releasedSession, kHost, cActorBone));
         CHECK(LastTo(releasedSession, kHost, cActorBone)->Held);
 
         RecordRequest lateRest;
         lateRest.Id = cActor;
-        lateRest.Part = {RecordKind::kRagdoll, 2, ToPartBytes(RagdollPart{.Tick = 4550, .Rests = {{.Key = cActorBone, .Position = {11.f, 0.f, 100.f}}}})};
+        lateRest.Part = {RecordKind::kRagdoll, 2, ToPartBytes(RagdollPart{.Tick = 6550, .Rests = {{.Key = cActorBone, .Position = {11.f, 0.f, 100.f}}}})};
         releasedSession.Receive(kPeer, lateRest);
 
         releasedSession.Outbox.clear();
-        releasedSession.Receive(kOtherPeer, StateOf(4600, 28.f, 1, 2, true, false, cActorBone));
-        releasedSession.Frame(4616);
+        releasedSession.Receive(kOtherPeer, StateOf(6600, 28.f, 1, 2, true, false, cActorBone));
+        releasedSession.Frame(6616);
         REQUIRE(LastTo(releasedSession, kHost, cActorBone));
         CHECK(LastTo(releasedSession, kHost, cActorBone)->Frame.Position.x == Approx(28.f));
     }
@@ -873,6 +888,7 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         CHECK(cConfirm->Author == BodyAuthor::kNone);
         CHECK(cConfirm->AtRest);
         CHECK(cConfirm->ConfirmOnly);
+        CHECK(cConfirm->Rejected);
         CHECK(cConfirm->HoldSeq == 2);
         CHECK(cConfirm->AuthSeq == 2);
 
