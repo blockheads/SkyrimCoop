@@ -91,7 +91,7 @@ a claimed pair's forwarded blow on the victim's game: held; dropped once the pai
 ## A victim half cut short (2026-11-28, playtest "the guest's model stuck somewhere he was not")
 
 Crossed kill moves left the winner's copy on the loser's game with its skeleton frozen where the pair was, for good,
-while the copy (its reference, capsule and name) walked on with its owner. Scenario `kill-moves-cross-frozen-copy`
+while the copy (its reference, capsule and name) walked on with its owner. Scenario `kill-moves-cross-frozen-copy` (now `kill-moves-cross`)
 (every crossed exchange: 3 of 3 on the duo); GameTests "Crossed kill moves: the winner's copy on the loser's
 game walks with its skeleton"; UnitTests `[copy-ragdoll]`.
 
@@ -141,9 +141,9 @@ loser's game: its player's own pair on the winner's copy
   (`ReplayState::TakesOwnerBodies`): dead, or holding its pose for its owner's death. That last matters: a person's victim clip sends `KillMoveEnd` with
   `KillActor`, so its copy is out of its kill move and alive until its owner's death, and keyframing then made that
   death's fall flicker (`kill-move-kills-guest`, once, under an earlier version of this fix).
-- **After** (duo, the shared-steps build): `kill-moves-cross-frozen-copy` 3 of 3 (2 of 2 red, 342 units off, on a build
+- **After** (duo, the shared-steps build): `kill-moves-cross-frozen-copy` (now `kill-moves-cross`) 3 of 3 (2 of 2 red, 342 units off, on a build
   whose layer 0 did not keyframe), `kill-move-kills-guest`, `kill-moves-cross`, `knockdown-lies-as-host`,
-  `guest-knockdown-lies-on-host` 1 of 1, `furniture-client-player` and `guest-rides-host-horse` 3 of 3 each after one
+  `guest-knockdown-lies-on-host` (now `revived-guest-gets-up`) 1 of 1, `furniture-client-player` and `guest-rides-host-horse` 3 of 3 each after one
   guest crash in a graph stream replay (bugs.md, "Seen once in the run of 2026-11-22"; nothing of this change on its
   stack).
 - **The race itself works.** Both orders (host first, guest first) ended with one winner and every copy at its owner's
@@ -251,6 +251,29 @@ Not settled. Playtest item 16. What limits a kill move here may be the idles' he
   swing. 40.2 pairing contradicts a strict window.
 - The refused swings at 18.4 and 35.6 logged `PairEnd`/`pairedStop` inputs before the plain `attackStart`, those at 35.3
   and 43 none. Inferred: a pair begun and refused in the first two, never picked in the others. Which check refused is not read.
+
+## What a first blow needs (2026-12-02, `frozen-wolf-kill-move`)
+
+A blow is a kill move only if all of these hold for the attacker's game, in this order:
+
+1. **The pick** (the idle tree, "Every kill move"): `ShouldAttackKill` = `Actor::WouldAttackKill` 38559: the target alive
+   and `CanBeKilledBy` (37229), then a predicted hit's `kFatal`, set in `HitData::coop_SetFatalFlags` (`0x1407F1CC0`,
+   from `HitData::Populate` 44001) when the target's health plus the hit's `GetDifficultyDamage` 37506 is at or below
+   0, and never for an invulnerable target (`MagicTarget` vfunc 4, 37725: the base's flag, a ghost, or vfunc 0x5E);
+   false too when the attacker's `doNoDamage` (middle-high `+0x324`, 39996) is set and it is not in combat. No random
+   number; `IsLastHostileActor` 21743, the facing (90..270), `GetTargetHeight` -35..35 and the weapon type. The
+   harness's `idle_conditions` on the kill move idle (a wolf's `0x100ECB`) lists each.
+2. **The pair's start** (`StartPair` 32803): `AddParticipant` 32782 for each half, `LayoutParticipants` 32792 (the
+   support swept to its mark at the lead's height), the victim's half (`Func5` 41557). Any failing deactivates both
+   halves (`0x14054FD2C`): `PairEnd`/`pairedStop` inputs from `StartPair`, no `pa_` action, a plain `attackStart`.
+   Measured: the guest 22 to 32 units above a wolf's copy, every idle condition true, refused that way (3 runs); once
+   `GetTargetHeight` itself failed (the copy over 35 below), and a run before these showed no `PairEnd` at all (not
+   picked, fits the same). The copy level with the guest (within 10): the pair started, 3 of 3. Which of the layout and
+   the victim's half refused is not read; the layout's sweep into the floor fits "Slopes".
+3. **The claim** (a guest's blow on a host NPC): the host's word, "Claimed pairs".
+
+A copy of an NPC frozen as it spawned bobs 10 to 30 units under its owner (`docs/bugs.md`, "A copy of an NPC frozen at
+spawn bobs"), which is what broke step 2 in the scenario: it now lets the wolf land thawed and freezes it there.
 
 ## By weapon (measured 2026-11-22, `kill-moves-by-weapon`)
 

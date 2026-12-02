@@ -333,8 +333,15 @@ class PhysicsActions:
                 try:
                     ctx.wait_for(f"[{mover}] carries it off ({way})",
                                  lambda: math.dist(ctx.my_position(instance)[:2], me[:2]) > 120, 6)
+                    # Held, it is the mover's alone: the other game's is keyframed on its hand (physics-sync.md, "Exclusive holds").
+                    other = "" if instance else "client"
+                    ctx.wait_for(f"[{other or 'host'}] {target:X} follows the hold, keyframed", lambda: (
+                        ctx.body_of(other, target)["motion"] not in DYNAMIC_MOTIONS
+                        and near(ctx.body_of(other, target)["position"], ctx.body_of(instance, target)["position"], 10)), 5)
                     ctx.tap(instance, "activate")  # let go while still walking: it flies on with the hand's motion
                     ctx.wait_for(f"[{mover}] lets go of {target:X}", lambda: not ctx.local_player(instance).get("grabbed"), 3)
+                    ctx.wait_for(f"[{other or 'host'}] {target:X} is simulated again",
+                                 lambda: ctx.body_of(other, target)["motion"] in DYNAMIC_MOTIONS, 3)
                 finally:
                     ctx.release(instance, way)
             else:

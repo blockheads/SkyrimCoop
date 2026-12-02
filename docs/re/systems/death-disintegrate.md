@@ -6,7 +6,8 @@ names and comments in the database, journal `agent-shout-kill-crash.tsv`).
 ## The bug
 
 The host's Unrelenting Force killed a guest lying in its ragdoll: the guest's game froze (playtest, 2026-11-22).
-Recreated by `shout-kills-lying-guest`. The ragdoll had nothing to do with it; the 10-health guest made the kill easy.
+Recreated on the duo; checked by GameTests "The host's Unrelenting Force with its disintegrate effect
+kills a guest". The ragdoll had nothing to do with it; the 10-health guest made the kill easy.
 
 ## The path
 
@@ -91,5 +92,5 @@ Inferred: which wait job, and why the player's update does not finish without it
 GameTests `[friendly-fire]` "The host's Unrelenting Force with its disintegrate effect kills a guest": the fake runs the
 ash pile script for a target that dies while the disintegrate effect lasts (1 s) and stalls a game whose player lost
 its 3D; it failed with stage 4 and no 3D before the rule. "The disintegrate effect turns an NPC to ash only if it dies
-while the effect lasts" keeps the fake to that effect and its lifetime. The scenario `shout-kills-lying-guest` checks
-the push's hit, the shader on the victim, its death, its game running on and its opaque respawn.
+while the effect lasts" keeps the fake to that effect and its lifetime. The duo checks the guest shouting at the
+host (`shout-disintegrates-lying-host`).

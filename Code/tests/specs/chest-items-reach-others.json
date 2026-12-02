@@ -1,6 +1,7 @@
 {
   "name": "chest-items-reach-others",
   "doc": "A chest's items are the host's world: the host puts two sweetrolls in QASmoke's small chest and the guest's holds them too; the guest's chest losing them is a proposal the host's world takes.",
+  "duo": false,
   "steps": [
     {
       "expect": "items",

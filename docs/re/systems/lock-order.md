@@ -110,7 +110,7 @@ pair again, under an AI job and the guest's alias clears. It read `[ours]` only 
 lay past its written 0x50-byte size; measured since 2026-11-22 (above).
 
 2026-11-22, with measured hook sizes (agent/hook-sizes), one boot each of `party-buys-house-guest`, `party-buys-house-host`,
-`host-dies-guest-still-fought` and `host-guard-arrest-jail`:
+`host-dies-guest-still-fought` and `host-guard-arrest-jail` (now `guest-guard-arrest-jail`):
 
 - The alias/list pair above now reads engine-only on the host (`party-buys-house-guest` passed).
 - The Havok world against a reference's extra-data list, at fast travel's cell load, in all four. Read in IDA 1.7.104
@@ -129,5 +129,5 @@ lay past its written 0x50-byte size; measured since 2026-11-22 (above).
   `QuestEvents::HookForceRef`, and `CharacterService::OnCharacterSpawn` > `HookMoveTo` > 56626 > `HookForceState`, each
   against fast travel's alias fills (25083 > 24011). The new `ours from` line named those two frames.
 - Not seen in these runs: the pair "After the host dies" named (12720 > 37275 against 12047 > 12719), and
-  `host-guard-arrest-jail`'s guest pair of 2026-11-05 (`+0x10587a6 > +0x16a695` against `+0x17014d > +0x1058a00`, the
+  `host-guard-arrest-jail` (now `guest-guard-arrest-jail`)'s guest pair of 2026-11-05 (`+0x10587a6 > +0x16a695` against `+0x17014d > +0x1058a00`, the
   same Havok/list family, which frame made it ours unread).

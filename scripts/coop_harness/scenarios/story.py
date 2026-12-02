@@ -5,7 +5,6 @@ from ..common import (
     ACTIVATE_KEY,
     ALL_CONTROLS,
     BANNERED_MARE,
-    BEAST_FORM,
     C00_QUEST,
     COOKED_BEEF,
     COOKING_SPIT,
@@ -19,9 +18,7 @@ from ..common import (
     EMBERSHARD_REFS,
     ENC_DRAGON,
     FADE_TO_BLACK_IMOD,
-    FRIENDS_COUNT_RIFT,
     GIVE_CONTROLS,
-    HARBINGER_FACTION,
     HOME_CELL,
     LUTE_QUEST,
     LYDIA,
@@ -36,9 +33,6 @@ from ..common import (
     OUTDOOR_CELL,
     PLAYER_IS_VAMPIRE,
     PLAYER_VAMPIRE_QUEST,
-    QA_SHOUT_BUTTON,
-    QA_SHOUT_SCRIPT,
-    QA_SHOUT_WORDS,
     RAW_BEEF,
     SALT_PILE,
     SANGUINARE_VAMPIRIS,
@@ -61,89 +55,26 @@ from ..common import (
     VOLUNRUUD_QUEST,
     VOLUNRUUD_QUEST_ID,
     VOLUNRUUD_SCRIPT,
-    WORD_FUS,
 )
 from ..errors import TestFailure
 from ..comparisons import distance
 from ..utilities import log
 
 
-def scenario_global_reaches_guest(ctx):
-    """A global the host's game changes (the console's `set`, as a fragment's SetValue does) takes the
-    host's value on the client; the client's own change does not reach the host."""
-    start = ctx.global_value("", FRIENDS_COUNT_RIFT)
-    try:
-        ctx.console_on("", f"set FriendsCountRift to {start + 3:g}")
-        ctx.wait_for(f"[host] FriendsCountRift is {start + 3:g}", lambda: ctx.global_value("", FRIENDS_COUNT_RIFT) == start + 3, 5)
-        ctx.wait_for(f"[client] FriendsCountRift follows the host to {start + 3:g}",
-                 lambda: ctx.global_value("client", FRIENDS_COUNT_RIFT) == start + 3, 5)
-        ctx.console_on("client", f"set FriendsCountRift to {start + 7:g}")
-        ctx.wait_for("[client] FriendsCountRift is its own 7 more", lambda: ctx.global_value("client", FRIENDS_COUNT_RIFT) == start + 7, 5)
-        if ctx.global_value("", FRIENDS_COUNT_RIFT) != start + 3:
-            raise ctx.failure("[host] FriendsCountRift took the client's value: a guest decided world state")
-    finally:
-        ctx.console_on("", f"set FriendsCountRift to {start:g}")
-        ctx.wait_for(f"[client] FriendsCountRift back at the host's {start:g}",
-                 lambda: ctx.global_value("client", FRIENDS_COUNT_RIFT) == start, 5)
-
-def scenario_late_join_gets_globals(ctx):
-    """A client that joins after the host changed a global starts with the host's value."""
-    start = ctx.global_value("", FRIENDS_COUNT_RIFT)
-    ctx.disconnect_client()
-    try:
-        ctx.console_on("", f"set FriendsCountRift to {start + 5:g}")
-        ctx.wait_for(f"[host] FriendsCountRift is {start + 5:g}", lambda: ctx.global_value("", FRIENDS_COUNT_RIFT) == start + 5, 5)
-        if ctx.global_value("client", FRIENDS_COUNT_RIFT) == start + 5:
-            raise ctx.failure("[client] has the host's value while away: the test shows nothing")
-        ctx.rejoin_client()
-        ctx.wait_for(f"[client] joins with the host's FriendsCountRift {start + 5:g}",
-                 lambda: ctx.global_value("client", FRIENDS_COUNT_RIFT) == start + 5, 5)
-    finally:
-        if ctx.game_state("client").get("online") is False:
-            ctx.rejoin_client()
-        ctx.console_on("", f"set FriendsCountRift to {start:g}")
-        ctx.wait_for(f"[client] FriendsCountRift back at the host's {start:g}",
-                 lambda: ctx.global_value("client", FRIENDS_COUNT_RIFT) == start, 5)
-
-def scenario_guest_story_starts_no_quest(ctx):
-    """Both players walk into the Bannered Mare: each game raises its own arrival story event (a location
-    change). The host's story manager starts quests for it (the bard's song, the hold's radiant quests); the
-    client's decides nothing, its event handled with no quest started: quests come from the host."""
-    since = {}
-    for name in ("", "client"):
-        ctx.player_command(name, {"cmd": "story_trace", "on": True})
-        ctx.arrival_story_events(name)
-        since[name] = ctx.engine_events(name)[1]
-    try:
-        ctx.both_go(BANNERED_MARE)
-        for name, wanted in (("", True), ("client", False)):
-            who = f"[{name or 'host'}]"
-            events = ctx.arrival_story_events(name)
-            if not events:
-                raise ctx.failure(f"{who} raised no location change story event on arriving")
-            event_id = events[-1][2]
-            ctx.wait_for(f"{who} its story manager handled the arrival (event {event_id})",
-                     lambda name=name, event_id=event_id: ctx.story_event_outcome(name, event_id, since[name]) is not None, 15)
-            if ctx.story_event_outcome(name, event_id, since[name]) != wanted:
-                raise ctx.failure(f"{who} its story manager {'started no quest' if wanted else 'started quests'} for the "
-                                  f"arrival: {'the test shows nothing' if wanted else 'a guest decided quests'}")
-    finally:
-        for name in ("", "client"):
-            ctx.player_command(name, {"cmd": "story_trace", "on": False})
-        ctx.both_go(HOME_CELL)
-
 def scenario_guest_location_change_starts_story(ctx):
     """The client leads the party into the Bannered Mare (party-model.md rule 4). Its own game's story manager starts
     nothing; it sends its arrival (CLOC) to the host, whose game raises it for the client's character and judges it
     for that character. The party arrives once: of the two arrivals the host's story manager sees, the copy's and its
     own player's, the first it processes starts the arrival's quests (a node passes), the second starts none (the bard's
-    song and the greeting start once)."""
+    song and the greeting start once). The client's game raises its own arrival, handled with no quest started."""
     copy = ctx.player_copy("")
     if copy is None:
         raise ctx.failure("[host] shows no copy of the client's character")
-    ctx.player_command("", {"cmd": "story_trace", "on": True})
+    for name in ("", "client"):
+        ctx.player_command(name, {"cmd": "story_trace", "on": True})
     ctx.story_trace_read("")
-    since = ctx.engine_events("")[1]
+    ctx.arrival_story_events("client")
+    since, client_since = ctx.engine_events("")[1], ctx.engine_events("client")[1]
     captured, outcomes = [], []
     try:
         before = {name: ctx.player_cell(name) for name in ("", "client")}
@@ -172,8 +103,16 @@ def scenario_guest_location_change_starts_story(ctx):
         arrivals()
         if first[0] == ids[copy] and not any(o[0] == ids[copy] and o[1] == STORY_NODE_PASSED for o in outcomes):
             raise ctx.failure("[host] no story node passed for the client's character's arrival")
+        if not (events := ctx.arrival_story_events("client")):
+            raise ctx.failure("[client] raised no location change story event on arriving")
+        event_id = events[-1][2]
+        ctx.wait_for(f"[client] its story manager handled the arrival (event {event_id})",
+                     lambda: ctx.story_event_outcome("client", event_id, client_since) is not None, 15)
+        if ctx.story_event_outcome("client", event_id, client_since):
+            raise ctx.failure("[client] its story manager started quests for the arrival: a guest decided quests")
     finally:
-        ctx.player_command("", {"cmd": "story_trace", "on": False})
+        for name in ("", "client"):
+            ctx.player_command(name, {"cmd": "story_trace", "on": False})
         ctx.both_go(HOME_CELL)
 
 def scenario_guest_craft_raises_story(ctx):
@@ -341,17 +280,6 @@ def scenario_guest_script_stage_reaches_host(ctx):
         for name in ("", "client"):
             ctx.console_on(name, "resetquest BardsCollegeLute")
 
-def scenario_quest_completes_for_guest(ctx):
-    """The host's game completes a quest: completed on the client, its objectives as the host's."""
-    ctx.console_on("", "resetquest BardsCollegeLute")
-    ctx.client_quest_matches(LUTE_QUEST, "Finn's Lute is reset")
-    try:
-        ctx.console_on("", "setstage BardsCollegeLute 200")
-        ctx.wait_for("[host] Finn's Lute is completed", lambda: ctx.quest_snapshot("", LUTE_QUEST)["flags"] & 0x2, 5)
-        ctx.client_quest_matches(LUTE_QUEST, "Finn's Lute is completed")
-    finally:
-        ctx.console_on("", "resetquest BardsCollegeLute")
-        ctx.client_quest_matches(LUTE_QUEST, "Finn's Lute is reset again")
 
 def scenario_quest_roles_match_host(ctx):
     """A radiant quest the host's game starts runs on the client with the host's picks for its roles
@@ -442,45 +370,6 @@ def scenario_late_join_gets_quests(ctx):
         ctx.console_on("", "resetquest BardsCollegeLute")
         ctx.client_quest_matches(LUTE_QUEST, "Finn's Lute is reset again")
 
-def scenario_words_reach_party(ctx):
-    """Forms as a native's arguments, and the party's words (docs/design/dragonborn.md): the client presses the QA
-    shout button. The host's game runs its script for the client (party-model.md, rule 2), and Game.TeachWord and
-    Game.UnlockWord act on this game's player (NativeReach), so the client's game runs them, each word carried by its
-    GameId. Each word its player learns, and each a script unlocks, is the party's: the host's player learns and
-    unlocks the twelve too."""
-    def reset():
-        ctx.forget_words(QA_SHOUT_WORDS)
-        # The button as a first press finds it (a press closes it for good).
-        ctx.player_command("", {"cmd": "script_var", "object": QA_SHOUT_BUTTON, "script": QA_SHOUT_SCRIPT, "var": "currentIndex", "value": 0})
-        ctx.player_command("", {"cmd": "script_state", "object": QA_SHOUT_BUTTON, "script": QA_SHOUT_SCRIPT, "state": "open"})
-        for name in ("", "client"):
-            ctx.console_on(name, f"{QA_SHOUT_BUTTON:X}.sae Open")
-    reset()
-    try:
-        ctx.place_before("client", QA_SHOUT_BUTTON, 110)
-        ctx.activate_on("client", QA_SHOUT_BUTTON)
-        ctx.wait_for("[client] learns and unlocks the twelve words",
-                 lambda: all(ctx.word_state("client", w) == (True, True) for w in QA_SHOUT_WORDS), 15)
-        ctx.wait_for("[host] its player learns and unlocks them too",
-                 lambda: all(ctx.word_state("", w) == (True, True) for w in QA_SHOUT_WORDS), 10)
-    finally:
-        reset()
-
-def scenario_host_word_reaches_guest(ctx):
-    """The host's own script (a quest's, no player's action behind it) teaches its player a word and unlocks it: the
-    client's player learns it, through its engine's own Game.TeachWord (the word's HUD, the shout), and has it
-    unlocked; a word forgotten again stays forgotten on the other game (only learning is shared)."""
-    ctx.forget_words([WORD_FUS])
-    try:
-        ctx.script_call("", "Game", "TeachWord", [{"form": WORD_FUS}])
-        ctx.wait_for("[client] learns the host's word", lambda: ctx.word_state("client", WORD_FUS)[0], 10)
-        if ctx.word_state("client", WORD_FUS)[1]:
-            raise ctx.failure("[client] the word came unlocked: the host's script only taught it")
-        ctx.script_call("", "Game", "UnlockWord", [{"form": WORD_FUS}])
-        ctx.wait_for("[client] has it unlocked", lambda: ctx.word_state("client", WORD_FUS) == (True, True), 10)
-        ctx.wait_for("[host] its own player has it", lambda: ctx.word_state("", WORD_FUS) == (True, True), 5)
-    finally:
-        ctx.forget_words([WORD_FUS])
 
 def scenario_dragon_soul_reaches_party(ctx):
     """A dragon each player kills gives every player its soul (dragonborn.md, "A soul, traced"). The host spawns a
@@ -538,84 +427,28 @@ def scenario_dragon_soul_reaches_party(ctx):
             ctx.console_on("", f"{npc:08X}.disable")
             ctx.console_on("", f"{npc:08X}.markfordelete")
 
-def scenario_title_reaches_party(ctx):
-    """The story's titles and blood are the party's (dragonborn.md): a quest's script (no player's action behind it)
-    makes the client's character on the host Harbinger (C06's Game.GetPlayer().AddToFaction, run for the client) and
-    gives the host's player Beast Form (C03's rampage): both players are Harbinger and both can transform. The story
-    takes Beast Form back from both."""
-    def has_beast_form(name):
-        return f"0:{BEAST_FORM:X}" in ctx.player_command(name, {"cmd": "player_record"})["record"]["spells"]
 
-    def reset():
-        # The console's own calls: not a script's, so not the party's.
-        for name in ("", "client"):
-            if ctx.faction_rank(name, 0x14, HARBINGER_FACTION) >= 0:
-                ctx.console_on(name, f"player.removefromfaction {HARBINGER_FACTION:X}")
-            if has_beast_form(name):
-                ctx.console_on(name, f"player.removespell {BEAST_FORM:X}")
-
-    reset()
-    try:
-        ctx.script_call("", "Actor", "AddToFaction", [{"form": HARBINGER_FACTION}], on=ctx.player_copy(""))
-        ctx.wait_for("[both] players are Harbinger", lambda: all(ctx.faction_rank(name, 0x14, HARBINGER_FACTION) >= 0 for name in ("", "client")), 10)
-        ctx.script_call("", "Actor", "AddSpell", [{"form": BEAST_FORM}, False], on=0x14)
-        ctx.wait_for("[client] its player has Beast Form", lambda: has_beast_form("client"), 10)
-        ctx.script_call("", "Actor", "RemoveSpell", [{"form": BEAST_FORM}], on=0x14)
-        ctx.wait_for("[both] Beast Form is gone", lambda: not has_beast_form("client") and not has_beast_form(""), 10)
-    finally:
-        reset()
-
-def scenario_vampirism_is_each_players(ctx):
+def scenario_vampirism_kept_across_rejoin(ctx):
     """Vampirism is each player's own (docs/design/system-quests.md): the client catches Sanguinare Vampiris (the
     trap's, no catch roll); three days on (the host's clock run fast) its effect's script calls
     PlayerVampireQuest.VampireChange, which makes the quest one per player on every game. The client turns, and the
-    host's copy of it; the host's player stays as it was; PlayerIsVampire is each game's own. Falion's cure (VC01's
-    stage 200, the story) runs on every game, each on its own player: the client is cured."""
-    def has_ability(name):
-        return f"0:{AB_VAMPIRE_01:X}" in ctx.player_command(name, {"cmd": "player_record"})["record"]["spells"]
-
-    races = {name: ctx.own_race(name) for name in ("", "client")}
-    if any(race == NORD_VAMPIRE_RACE or race is None for race in races.values()):
-        raise ctx.failure(f"a player is a vampire already, or has no race: {races}")
-    try:
-        ctx.console_on("client", f"player.addspell {SANGUINARE_VAMPIRIS:X}")
-        ctx.wait_for("[client] the disease is on its player", lambda: SANGUINARE_VAMPIRIS in ctx.effect_spells("client"), 5)
-        ctx.console_on("", "set timescale to 10000")
-        ctx.wait_for("[client] its player turns into a vampire", lambda: ctx.own_race("client") not in (races["client"], None), 90)
-        ctx.console_on("", "set timescale to 20")
-        vampire = ctx.own_race("client")
-        log(f"the client's vampire race: {vampire:X}")
-        ctx.wait_for("[host] its copy of the client is a vampire", lambda: ctx.player_race_on_host("client") == vampire, 20)
-        ctx.wait_for("[client] its player has the vampire's ability", lambda: has_ability("client"), 10)
-        ctx.wait_for("[both] PlayerIsVampire is each player's own",
-                 lambda: ctx.global_value("client", PLAYER_IS_VAMPIRE) == 1 and ctx.global_value("", PLAYER_IS_VAMPIRE) == 0, 10)
-        if ctx.own_race("") != races[""] or has_ability(""):
-            raise ctx.failure("[host] its player turned too: the vampire quest ran there for the client")
-        ctx.console_on("", "setstage VC01 200")
-        ctx.wait_for("[client] Falion's cure gives its player its race back",
-                 lambda: ctx.own_race("client") == races["client"] and not has_ability("client"), 30)
-        ctx.wait_for("[client] PlayerIsVampire is back to 0", lambda: ctx.global_value("client", PLAYER_IS_VAMPIRE) == 0, 10)
-        if ctx.own_race("") != races[""]:
-            raise ctx.failure(f"[host] the cure changed its player's race: {ctx.own_race(''):X}")
-    finally:
-        ctx.console_on("", "set timescale to 20")
-        if SANGUINARE_VAMPIRIS in ctx.effect_spells("client"):  # turning removes it
-            ctx.console_on("client", f"player.removespell {SANGUINARE_VAMPIRIS:X}")
-        for name in ("", "client"):
-            if ctx.own_race(name) != races[name]:  # its own instance's cure, run there
-                ctx.script_call(name, "PlayerVampireQuestScript", "VampireCure", [{"form": 0x14}], on=PLAYER_VAMPIRE_QUEST)
-
-def scenario_vampirism_kept_across_rejoin(ctx):
-    """A guest's vampirism is kept in its record (system-quests.md, rule 5): the client turns, and the host's record
-    of it keeps its own PlayerVampireQuest instance (its hunger's status and registration). Its game starts again at
-    the main menu and joins with the host's world, whose save holds the host's player's instance: its player is the
-    vampire it was, its instance its own again (VampireStatus 1, PlayerIsVampire 1, the host's 0)."""
+    host's copy of it; the host's player stays as it was; PlayerIsVampire is each game's own. The host's record of the
+    client keeps its own PlayerVampireQuest instance (rule 5: its hunger's status and registration). Its game starts
+    again at the main menu and joins with the host's world: its player is the vampire it was, its instance its own
+    again. Falion's cure (VC01's stage 200, the story) runs on every game, each on its own player: the client is cured."""
     def kept_instance():
         kept = ctx.kept_records("").get(key) or {}
         return (kept.get("system_quests") or {}).get(f"0:{PLAYER_VAMPIRE_QUEST:X}") or {}
 
     def status(name):
         return ctx.script_var(name, PLAYER_VAMPIRE_QUEST, "PlayerVampireQuestScript", "VampireStatus")
+
+    def has_ability(name):
+        return f"0:{AB_VAMPIRE_01:X}" in ctx.player_command(name, {"cmd": "player_record"})["record"]["spells"]
+
+    def each_players_own():
+        ctx.wait_for("[both] PlayerIsVampire is each player's own",
+                 lambda: ctx.global_value("client", PLAYER_IS_VAMPIRE) == 1 and ctx.global_value("", PLAYER_IS_VAMPIRE) == 0, 10)
 
     races = {name: ctx.own_race(name) for name in ("", "client")}
     if any(race == NORD_VAMPIRE_RACE or race is None for race in races.values()):
@@ -628,6 +461,12 @@ def scenario_vampirism_kept_across_rejoin(ctx):
         ctx.wait_for("[client] its player turns into a vampire", lambda: ctx.own_race("client") not in (races["client"], None), 90)
         ctx.console_on("", "set timescale to 20")
         vampire = ctx.own_race("client")
+        log(f"the client's vampire race: {vampire:X}")
+        ctx.wait_for("[host] its copy of the client is a vampire", lambda: ctx.player_race_on_host("client") == vampire, 20)
+        ctx.wait_for("[client] its player has the vampire's ability", lambda: has_ability("client"), 10)
+        each_players_own()
+        if ctx.own_race("") != races[""] or has_ability(""):
+            raise ctx.failure("[host] its player turned too: the vampire quest ran there for the client")
         ctx.wait_for("[host] its record of the client keeps the client's vampire quest, at status 1 and registered",
                  lambda: any("VampireStatus" in name and value == 1 for name, value in kept_instance().get("variables", {}).items())
                  and "RegisterForUpdateGameTime" in kept_instance().get("timers", []), 30)
@@ -635,16 +474,21 @@ def scenario_vampirism_kept_across_rejoin(ctx):
         ctx.joins_with_world("as a vampire")
         ctx.wait_for("[client] its player is the vampire it was", lambda: ctx.own_race("client") == vampire, 30)
         ctx.wait_for("[client] its instance is its own again", lambda: status("client") == 1, 20)
-        ctx.wait_for("[both] PlayerIsVampire is each player's own",
-                 lambda: ctx.global_value("client", PLAYER_IS_VAMPIRE) == 1 and ctx.global_value("", PLAYER_IS_VAMPIRE) == 0, 10)
+        each_players_own()
         if status("") != 0 or ctx.own_race("") != races[""]:
             raise ctx.failure(f"[host] its player's instance changed: status {status('')}, race {ctx.own_race(''):X}")
+        ctx.console_on("", "setstage VC01 200")
+        ctx.wait_for("[client] Falion's cure gives its player its race back",
+                 lambda: ctx.own_race("client") == races["client"] and not has_ability("client"), 30)
+        ctx.wait_for("[client] PlayerIsVampire is back to 0", lambda: ctx.global_value("client", PLAYER_IS_VAMPIRE) == 0, 10)
+        if ctx.own_race("") != races[""]:
+            raise ctx.failure(f"[host] the cure changed its player's race: {ctx.own_race(''):X}")
     finally:
         ctx.console_on("", "set timescale to 20")
-        if SANGUINARE_VAMPIRIS in ctx.effect_spells("client"):
+        if SANGUINARE_VAMPIRIS in ctx.effect_spells("client"):  # turning removes it
             ctx.console_on("client", f"player.removespell {SANGUINARE_VAMPIRIS:X}")
         for name in ("", "client"):
-            if ctx.own_race(name) != races[name]:
+            if ctx.own_race(name) != races[name]:  # its own instance's cure, run there
                 ctx.script_call(name, "PlayerVampireQuestScript", "VampireCure", [{"form": 0x14}], on=PLAYER_VAMPIRE_QUEST)
 
 def scenario_marriage_is_the_partys(ctx):
@@ -664,43 +508,6 @@ def scenario_marriage_is_the_partys(ctx):
         ctx.console_on("", f"{npc:08X}.disable")
         ctx.console_on("", f"{npc:08X}.markfordelete")
 
-def scenario_cutscene_fade_reaches_party(ctx):
-    """In the host's cutscene (controls taken) its script fades to black (ImageSpaceModifier.Apply on FadeToBlackImod)
-    and shakes the camera: the client's screen fades and shakes too, and clears with the host's; the controls come
-    back with the host's."""
-    try:
-        ctx.script_call("", "Game", "DisablePlayerControls", TAKE_CONTROLS)
-        ctx.party_controls(None, "taken by the host's cutscene")
-        ctx.script_call("", "ImageSpaceModifier", "Apply", [1.0], on=FADE_TO_BLACK_IMOD)
-        ctx.script_call("", "Game", "ShakeCamera", [None, 0.5, 2.0])
-        for name in ("", "client"):
-            ctx.wait_for(f"[{name or 'host'}] fades to black", lambda name=name: FADE_TO_BLACK_IMOD in ctx.screen(name)["imods"], 5)
-            ctx.wait_for(f"[{name or 'host'}] shakes", lambda name=name: ctx.screen(name)["shake"]["seconds"] > 0, 5)
-        ctx.script_call("", "ImageSpaceModifier", "Remove", [], on=FADE_TO_BLACK_IMOD)
-        for name in ("", "client"):
-            ctx.wait_for(f"[{name or 'host'}] the fade clears", lambda name=name: FADE_TO_BLACK_IMOD not in ctx.screen(name)["imods"], 5)
-        ctx.script_call("", "Game", "EnablePlayerControls", GIVE_CONTROLS)
-        ctx.party_controls(ALL_CONTROLS, "back")
-    finally:
-        ctx.script_call("", "ImageSpaceModifier", "Remove", [], on=FADE_TO_BLACK_IMOD)
-        ctx.script_call("", "Game", "EnablePlayerControls", GIVE_CONTROLS)
-
-def scenario_guest_cutscene_reaches_host(ctx):
-    """A script with no player's action behind it on the client's game takes its player's controls and fades to
-    black: the host's controls and screen follow, and come back with the client's. (Its player's own script would be
-    its moment alone: player-moment-stays-theirs.)"""
-    try:
-        ctx.script_call("client", "Game", "DisablePlayerControls", TAKE_CONTROLS)
-        ctx.party_controls(None, "taken by the client's cutscene")
-        ctx.script_call("client", "ImageSpaceModifier", "Apply", [1.0], on=FADE_TO_BLACK_IMOD)
-        ctx.wait_for("[host] fades to black", lambda: FADE_TO_BLACK_IMOD in ctx.screen("")["imods"], 5)
-        ctx.script_call("client", "ImageSpaceModifier", "Remove", [], on=FADE_TO_BLACK_IMOD)
-        ctx.wait_for("[host] the fade clears", lambda: FADE_TO_BLACK_IMOD not in ctx.screen("")["imods"], 5)
-        ctx.script_call("client", "Game", "EnablePlayerControls", GIVE_CONTROLS)
-        ctx.party_controls(ALL_CONTROLS, "back with the client's")
-    finally:
-        ctx.script_call("client", "ImageSpaceModifier", "Remove", [], on=FADE_TO_BLACK_IMOD)
-        ctx.script_call("client", "Game", "EnablePlayerControls", GIVE_CONTROLS)
 
 def scenario_player_moment_stays_theirs(ctx):
     """A script one player's action started (a lever, fishing, the lute) takes that player's controls and fades their
@@ -786,37 +593,6 @@ def scenario_player_stage_cutscene_reaches_party(ctx):
         ctx.console_on("", "resetquest MG04MonkSceneQuest")
         ctx.client_quest_matches(MONK_SCENE_QUEST, "the monks' scene is reset")
 
-def scenario_screen_reaches_party(ctx):
-    """Outside a cutscene too, a script's shake and fade are the party's (a trap, a boss's music, a spell's look): the
-    host's script shakes the camera and fades, and the client's screen does too, and clears with the host's."""
-    try:
-        ctx.script_call("", "Game", "ShakeCamera", [None, 0.5, 2.0])
-        ctx.script_call("", "ImageSpaceModifier", "Apply", [1.0], on=FADE_TO_BLACK_IMOD)
-        for name in ("", "client"):
-            ctx.wait_for(f"[{name or 'host'}] shakes and fades",
-                     lambda name=name: ctx.screen(name)["shake"]["seconds"] > 0 and FADE_TO_BLACK_IMOD in ctx.screen(name)["imods"], 5)
-        ctx.script_call("", "ImageSpaceModifier", "Remove", [], on=FADE_TO_BLACK_IMOD)
-        ctx.wait_for("[client] the fade clears", lambda: FADE_TO_BLACK_IMOD not in ctx.screen("client")["imods"], 5)
-        if ctx.screen("client")["controls"] != ALL_CONTROLS:
-            raise ctx.failure(f"[client] its controls are {ctx.screen('client')['controls']:X} though no script took them")
-    finally:
-        ctx.script_call("", "ImageSpaceModifier", "Remove", [], on=FADE_TO_BLACK_IMOD)
-
-def scenario_story_message_reaches_party(ctx):
-    """The host's messages go to everyone (party-model.md rule 5, party-calls.md): a quest's notification (no player's
-    action behind it) shows on every game. The client's own action's notification stays on the client: a quest's
-    notification on the client after it reaches the host, and the client's own never did."""
-    stamp = int(time.time())
-    story, own, after = f"The ground shakes {stamp}", f"You feel lighter {stamp}", f"A cold wind {stamp}"
-    ctx.script_call("", "Debug", "Notification", [story])
-    for name in ("", "client"):
-        ctx.wait_for(f"[{name or 'host'}] shows the host's quest notification", lambda name=name: story in ctx.hud_messages(name), 5)
-    ctx.player_script_call("client", "Debug", "Notification", [own])
-    ctx.wait_for("[client] shows its own action's notification", lambda: own in ctx.hud_messages("client"), 5)
-    ctx.script_call("client", "Debug", "Notification", [after])
-    ctx.wait_for("[host] shows the client's quest notification", lambda: after in ctx.hud_messages(""), 5)
-    if own in ctx.hud_messages(""):
-        raise ctx.failure("[host] showed the client's own action's notification")
 
 def scenario_story_box_host_answers(ctx):
     """A quest's message box with buttons (Message.Show, no player's action behind it) shows on every game; the host's
@@ -834,22 +610,6 @@ def scenario_story_box_host_answers(ctx):
             if "MessageBoxMenu" in ctx.menus(name):
                 ctx.presses_box_button(name, STONE_CANCEL)
 
-def scenario_timer_asks_party_position(ctx):
-    """Where the player is, asked with no player's action behind it (a quest's timer), is asked of the party (party-model.md
-    rule 3, party-calls.md "Questions"): Lydia stands with the client close and the host across the room; a quest asking
-    her distance to the player gets the client's, the nearer; the host's own action asking it gets the host's."""
-    npc, _, copy = ctx.spawn_host_npc(LYDIA, restrained=True)
-    ctx.place_before("client", copy, 150)
-    ctx.place_before("", npc, 900)
-    ctx.wait_for("[host] the client's character stands by Lydia", lambda: distance(ctx.host_world(ctx.client_on_host())["placement"]["position"], ctx.host_npc_state(npc)["position"]) < 250, 5)
-    # The player as the call's object, not an argument: a call naming this game's player that no script queued is
-    # that player's own event (GuestScripts' cause), as a quest's timer asking from its own stack is not.
-    asked = ctx.script_answer("", "ObjectReference", "GetDistance", [{"form": npc}], on=0x14)
-    if not asked < 250:
-        raise ctx.failure(f"[host] a quest's question measured {asked:.0f} units: not the nearer client's")
-    own = ctx.script_answer("", "ObjectReference", "GetDistance", [{"form": npc}], on=0x14, player_action=True)
-    if not own > 600:
-        raise ctx.failure(f"[host] the host's own action's question measured {own:.0f} units: not the host's own")
 
 def scenario_relief_takes_client_relics(ctx):
     """The client, carrying Volunruud's ceremonial axe, puts it in the relief. On the host the door's script holds the

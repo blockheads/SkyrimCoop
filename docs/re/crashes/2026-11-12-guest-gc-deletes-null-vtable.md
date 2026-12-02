@@ -37,8 +37,8 @@ collector's job reading a freed base, crash `08-28-24`). Not related to the idle
 was our clip callback (not a form, not engine memory) freed under the animation file job.
 
 **Closed 2026-11-28.** The five scenarios this note named are gone (merged into the mount scenarios by the tests
-audit). Their successors (`guest-mounts-bought-horse`, `guest-rides-spawned-horse`, `horse-passes-between-riders`,
+audit). Their successors (`guest-mounts-bought-horse` (now `party-buys-horse-host`), `guest-rides-spawned-horse`, `horse-passes-between-riders`,
 `party-shares-a-horse`, `rejoined-guest-sees-rider`, `riders-hit-through-each-other`,
-`riders-pass-through-each-other`, `two-players-race-for-horse`) ran with the heap history and quarantine on: no crash
+`riders-pass-through-each-other` (now `riders-hit-through-each-other`), `two-players-race-for-horse`) ran with the heap history and quarantine on: no crash
 in either game. The double destroys that can put a freed form in this queue have fast tests: GameTests `[copy-level]`,
 UnitTests `[base-change]`.

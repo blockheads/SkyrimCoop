@@ -202,8 +202,8 @@ class Harness(unittest.TestCase):
     def test_tags_select_each_canonical_flow_once_and_old_names_are_rejected(self):
         names = self.session.scenario_names([], "hands,inventory")
         self.assertEqual(len(names), len(set(names)))
-        self.assertEqual(names.count("player-equipment-host"), 1)
-        self.assertEqual(self.session.scenario_names(["player-equipment-host"] * 2, None), ["player-equipment-host"])
+        self.assertEqual(names.count("player-equipment-guest"), 1)
+        self.assertEqual(self.session.scenario_names(["player-equipment-guest"] * 2, None), ["player-equipment-guest"])
         for obsolete in ("equip-host-player", "equip-client-player", "draw-host-player", "draw-client-player",
                          "equip-host-npc", "repair-equipment-drift"):
             with self.assertRaises(TestFailure):
@@ -834,6 +834,20 @@ class Harness(unittest.TestCase):
             with patch.object(quit, "quit_to_desktop"), self.assertRaisesRegex(TestFailure, "could not stop"):
                 quit.reproduce(session, argparse.Namespace(runs=1), main_menu=True, game=session.host)
 
+    def test_specs_refuse_a_named_spec_the_duo_cannot_run(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from coop_specs import duo_specs
+        specs = [{"name": "a"}, {"name": "b", "duo": False}]
+        self.assertEqual(duo_specs(specs, []), (["a"], []))
+        self.assertEqual(duo_specs(specs, ["a"]), (["a"], []))
+        selected, refused = duo_specs(specs, ["b", "c"])
+        self.assertEqual(selected, [])
+        self.assertEqual(len(refused), 2)
+        result = subprocess.run([sys.executable, str(Path(__file__).resolve().parent / "coop_specs.py"),
+                                 "lock-reaches-others"], capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("cannot run on the duo", result.stderr)
+
     def test_discovery_commands_need_no_running_games(self):
         scripts = Path(__file__).resolve().parent
         for command in ([sys.executable, str(scripts / "coop_test.py"), "scenario", "--dry-run", "--tag", "inventory"],
@@ -1398,6 +1412,16 @@ class Scenes(unittest.TestCase):
         ctx.console_on.assert_any_call("", "FF000801.disable")
         self.assertNotIn(("client", "FF000834.disable"), [c.args for c in ctx.console_on.call_args_list])
         self.assertEqual(staged, [])
+
+    def test_unstage_takes_back_only_the_staged_surplus(self):
+        from coop_harness.actions.repro import ReproActions
+        ctx = Mock()
+        ctx.staged.return_value = [("item", ("", "12EB7", 1)), ("item", ("client", "A", 1))]
+        ctx.staged_item_count.side_effect = lambda game, code: 3 if game == "" else 1  # host: 2 above; guest: spent
+        ReproActions.unstage(ctx)
+        calls = [c.args for c in ctx.console_on.call_args_list]
+        self.assertIn(("", "player.removeitem 12EB7 2"), calls)
+        self.assertFalse([c for c in calls if c[0] == "client" and "removeitem" in c[1]])
 
     def test_pinning_keeps_the_scale_to_put_back(self):
         from coop_harness.actions.repro import ReproActions

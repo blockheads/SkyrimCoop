@@ -266,7 +266,8 @@ class ActorsActions:
                                   "their actor replaced: " + ", ".join(f"{load['owner']:X}" for load in replaced))
             if elapsed > seconds + 120:
                 raise ctx.failure(f"[{instance or 'host'}] only {seen} instant clip loads queued in {elapsed:.0f} s")
-            time.sleep(0.5)
+            frame = ctx.game_frame(instance)  # the next sample a few game frames on
+            ctx.wait_for(f"[{instance or 'host'}] its game runs on", lambda: ctx.game_frame(instance) >= frame + 15, 10)
         ctx.hold_clip_loads(instance=instance, held=False)
         ctx.wait_for(f"[{instance or 'host'}] every queued instant clip load reports back", lambda: not any(
             load["live"] and load["kind"] == 4 for load in ctx.queued_clip_loads(instance)), 60)

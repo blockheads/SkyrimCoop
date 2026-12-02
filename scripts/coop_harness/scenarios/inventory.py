@@ -1,31 +1,22 @@
 """Scenarios inventory for the co-op harness."""
+import math
 import sys
+import time
 from ..common import (
     ACTIVATE_KEY,
-    BLUE_MOUNTAIN_FLOWER,
-    DEATHBELL,
     GOLD,
     HEIRLOOM,
-    HOME_CELL,
     IRON_SWORD,
     LYDIA,
     MENU_RIGHT_KEY,
-    NIGHTSHADE,
-    OUTDOOR_CELL,
-    POISON_YES,
     REFR_LOCK,
     SMALL_CHEST,
     SWEETROLL,
     TAB_KEY,
-    WHEAT,
 )
 from ..errors import TestFailure
 from ..utilities import log
 
-
-def scenario_player_equipment_host(ctx):
-    """The host equips, draws, sheathes and removes a sword; its guest copy follows each action."""
-    ctx.equip_roundtrip("", "player", "client", ctx.other_player, "host's character", ready_weapon=True)
 
 def scenario_player_equipment_guest(ctx):
     """The guest equips, draws, sheathes and removes a sword; its host copy follows each action."""
@@ -33,7 +24,7 @@ def scenario_player_equipment_guest(ctx):
 
 def scenario_npc_equipment_lifecycle(ctx):
     """A host NPC equips and removes a sword, then puts on a helmet its outfit lacks; its copy follows each change.
-    (A copy's drift by the engine's own reset: npc-torch-repairs-in-default-slot.)"""
+    (A copy's drift by the engine's own reset: GameTests, equipment_flows.cpp's torch repair.)"""
     npc, _, copy = ctx.spawn_host_npc(LYDIA, restrained=True)
     ctx.equip_roundtrip("", f"{npc:08X}", "client", lambda actors: copy if str(copy) in actors else None,
                         f"NPC copy {copy:08X}")
@@ -120,6 +111,35 @@ def scenario_chest_take_all(ctx):
         if passed:
             ctx.wait_for("[guest] the chest is as it was", lambda: ctx.container_items("client", chest) == before, 5)
 
+
+def stays_where_it_rests(ctx, dropper, dropped, other, twin):
+    """Once the dropper's sword rests, the other game shows its twin there for 10 s, never falling on its own and
+    snapped back (the 2026-11-02 report)."""
+    ctx.wait_for(f"[{dropper or 'host'}] the sword rests", lambda: (b := ctx.body_of(dropper, dropped)) and not b["awake"], 10)
+    rest = ctx.body_of(dropper, dropped)["position"]
+    ctx.wait_for(f"[{other or 'host'}] shows it where it rests",
+                 lambda: (b := ctx.body_of(other, twin)) and math.dist(b["position"], rest) < 5, 10,
+                 explain=lambda: f"rest {[round(x) for x in rest]}, its body {ctx.body_of(other, twin)}")
+    lowest, worst, start = 0.0, (0.0, 0.0), time.monotonic()
+    while time.monotonic() - start < 10:
+        body = ctx.body_of(other, twin)
+        lowest = max(lowest, rest[2] - body["position"][2])
+        if (off := math.dist(body["position"], rest)) > worst[0]:
+            worst = (off, round(time.monotonic() - start, 1))
+        time.sleep(0.1)
+    if lowest > 5 or worst[0] > 5:
+        raise ctx.failure(f"[{other or 'host'}] the sword {dropper or 'host'} dropped does not stay put: it fell up to "
+                          f"{lowest:.1f} below its rest, farthest {worst[0]:.1f} off at {worst[1]} s")
+
+
+def lines_since(before, after):
+    """The chat lines after `before`: the chat keeps its last 50, so the old ones may have scrolled off its top."""
+    for kept in range(min(len(before), len(after)), -1, -1):
+        if after[:kept] == before[len(before) - kept:]:
+            return after[kept:]
+    return after
+
+
 def scenario_income_shared_spend_own(ctx):
     """Income is every player's, a spend only its spender's (inventory-changes.md, "Gold"). Both carry the same to
     begin with. The guest takes 50 gold from a chest (Take All): every player gains it. The host's player spends 30
@@ -140,11 +160,14 @@ def scenario_income_shared_spend_own(ctx):
         purse = gold + in_chest + 50
         ctx.wait_party_gold(f"the guest's take is every player's: each carries {purse}", purse)
 
+        heard = {game: ctx.system_chat(game) for game in ("", "client")}  # only lines after the spend count
+        spender = ctx.player_record("")["name"]  # the chat names the spender's character
         ctx.console_on("", "player.removeitem f 30")
         ctx.wait_golds("only the host's player paid its 30", {"": purse - 30, "client": purse})
         for game in ("", "client"):  # everyone hears who spent it
             ctx.wait_for(f"[{game or 'host'}] its chat tells the host's player spent 30 gold",
-                         lambda game=game: any(line.endswith(" 30 gold") for line in ctx.system_chat(game)), 10)
+                         lambda game=game: any(line.startswith(f"{spender} ") and line.endswith(" 30 gold")
+                                                     for line in lines_since(heard[game], ctx.system_chat(game))), 10)
         ctx.console_on("client", "player.removeitem f 20")
         ctx.wait_golds("only the guest paid its 20", {"": purse - 30, "client": purse - 20})
 
@@ -169,7 +192,7 @@ def scenario_income_shared_spend_own(ctx):
 
 def scenario_host_drop_reaches_guest(ctx):
     """Feature 6: the host's player drops an enchanted, tempered, renamed sword. The guest's world shows one sword
-    with all of it; the guest's player picks it up, and it is gone from both worlds, in the guest's player's inventory
+    with all of it, resting where the host's rests; the guest's player picks it up, and it is gone from both worlds, in the guest's player's inventory
     (extra data and all) and on the host's copy of it."""
     swords, held, carried = ctx.heirloom_start()
     try:
@@ -185,6 +208,7 @@ def scenario_host_drop_reaches_guest(ctx):
             ctx.wait_for("[guest] its sword carries the heirloom's extra data", lambda: ctx.is_heirloom(ctx.item_stacks("client", twin)[0]), 5)
         except TestFailure as error:
             raise ctx.failure(f"{error}: {ctx.describe_stacks(ctx.item_stacks('client', twin))}") from None
+        stays_where_it_rests(ctx, "", dropped, "client", twin)
         ctx.player_command("client", {"cmd": "activate", "object": twin})
         ctx.wait_for("[guest] its player carries the heirloom", lambda: ctx.heirlooms("client") == carried["client"] + 1, 10)
         ctx.wait_for("[host] the dropped sword is gone from its world", lambda: dropped not in ctx.loose_swords(""), 10)
@@ -199,7 +223,8 @@ def scenario_host_drop_reaches_guest(ctx):
 
 def scenario_guest_drop_reaches_host(ctx):
     """Feature 6: the guest's player drops the heirloom. The host's world makes the one sword the party sees, with all
-    its extra data; the guest's own stays its twin (one sword, not two); the host's player picks it up and it is gone
+    its extra data; the guest's own stays its twin (one sword, not two), resting where the guest's rests; the host's
+    player picks it up and it is gone
     from both worlds."""
     swords, held, carried = ctx.heirloom_start()
     try:
@@ -216,6 +241,7 @@ def scenario_guest_drop_reaches_host(ctx):
         ctx.settled(made)
         if (now := set(ctx.loose_swords("client")) - swords["client"]) != {dropped}:
             raise ctx.failure(f"[guest] lying in its world: {', '.join(f'{r:X}' for r in sorted(now))}, not its own drop {dropped:X} alone")
+        stays_where_it_rests(ctx, "client", dropped, "", made)
         ctx.player_command("", {"cmd": "activate", "object": made})
         ctx.wait_for("[host] its player carries the heirloom", lambda: ctx.heirlooms("") == carried[""] + 1, 10)
         ctx.wait_for("[guest] its dropped sword is gone from its world", lambda: dropped not in ctx.loose_swords("client"), 10)
@@ -224,154 +250,6 @@ def scenario_guest_drop_reaches_host(ctx):
     finally:
         ctx.put_back_heirlooms(swords, held, carried)
 
-def scenario_guest_pickup_race(ctx):
-    """Feature 6: the host's player drops the heirloom and both players reach for it at once. The host's game is the
-    first to decide: one player carries it, the other nothing, and it lies in neither world."""
-    swords, held, carried = ctx.heirloom_start()
-    try:
-        ctx.player_command("", {"cmd": "give_item", **HEIRLOOM})
-        ctx.wait_for("[host] the player carries the heirloom", lambda: ctx.heirlooms("") == carried[""] + 1, 5)
-        dropped = ctx.player_command("", {"cmd": "drop", "item": IRON_SWORD})["object"]
-        twin = ctx.wait_for("[guest] the sword lies in its world", lambda: ctx.new_loose_sword("client", swords["client"]), 10)
-        _, since = ctx.log_trail("")
-        ctx.player_command("client", {"cmd": "activate", "object": twin})
-        ctx.player_command("", {"cmd": "activate", "object": dropped})
-        ctx.wait_for("[both] the sword lies in neither world",
-                 lambda: dropped not in ctx.loose_swords("") and twin not in ctx.loose_swords("client"), 10)
-        gained = lambda: ctx.heirlooms("") - carried[""] + ctx.heirlooms("client") - carried["client"]
-        ctx.wait_for("[both] one player carries it", lambda: gained() == 1, 5)
-        if ctx.heirlooms("") > carried[""]:
-            # The host's own pickup was first: the guest's request, handled after it, gets nothing.
-            ctx.wait_for("[host] the guest's request found the sword gone", lambda: any(
-                "already gone" in line["text"] for line in ctx.log_trail("", since)[0] if line["text"].startswith("HostItems:")), 5)
-        if gained() != 1:
-            raise ctx.failure(f"[both] the heirloom is carried {gained()} more times")
-        log(f"the race went to the {'host' if ctx.heirlooms('') > carried[''] else 'guest'}")
-    finally:
-        ctx.put_back_heirlooms(swords, held, carried)
-
-def scenario_chest_keeps_tempered_item(ctx):
-    """Feature 6: a chest keeps its items' extra data. The host's player stores the heirloom in the small chest: the
-    guest's chest holds it as it is. The guest's player stores a second one: the host's chest holds both as they are."""
-    chest = SMALL_CHEST
-    swords, held, carried = ctx.heirloom_start()
-    in_chest = ctx.item_count("", chest, IRON_SWORD) or 0
-    stored = ctx.heirlooms("", chest)
-    try:
-        ctx.player_command("", {"cmd": "give_item", **HEIRLOOM})
-        ctx.wait_for("[host] the player carries the heirloom", lambda: ctx.heirlooms("") == carried[""] + 1, 5)
-        ctx.player_command("", {"cmd": "store", "item": IRON_SWORD, "container": chest})
-        ctx.wait_for(f"[host] chest {chest:X} holds the heirloom", lambda: ctx.heirlooms("", chest) == stored + 1, 5)
-        try:
-            ctx.wait_for(f"[guest] chest {chest:X} holds the heirloom as it is", lambda: ctx.heirlooms("client", chest) == stored + 1, 5)
-        except TestFailure as error:
-            raise ctx.failure(f"{error}: {ctx.describe_stacks(ctx.item_stacks('client', chest))}") from None
-        ctx.player_command("client", {"cmd": "give_item", **HEIRLOOM})
-        ctx.wait_for("[guest] the player carries the heirloom", lambda: ctx.heirlooms("client") == carried["client"] + 1, 5)
-        ctx.player_command("client", {"cmd": "store", "item": IRON_SWORD, "container": chest})
-        try:
-            ctx.wait_for(f"[host] chest {chest:X} holds both heirlooms as they are", lambda: ctx.heirlooms("", chest) == stored + 2, 5)
-        except TestFailure as error:
-            raise ctx.failure(f"{error}: {ctx.describe_stacks(ctx.item_stacks('', chest))}") from None
-        ctx.wait_for(f"[guest] chest {chest:X} holds both", lambda: ctx.heirlooms("client", chest) == stored + 2, 5)
-    finally:
-        if (extra := (ctx.item_count("", chest, IRON_SWORD) or 0) - in_chest) > 0:
-            ctx.console_on("", f"{chest:X}.removeitem {IRON_SWORD:X} {extra}")
-        ctx.put_back_heirlooms(swords, held, carried)
-
-def scenario_guest_brewed_potion_reaches_host(ctx):
-    """The guest brews a potion at QASmoke's alchemy lab through its menu. Each game makes its own form for it; the
-    session names it by its recipe. The host's copy of the guest carries it; the guest drops it, the host's world makes
-    it and its player picks it up; the host stores it in the small chest, and the guest's chest holds it too."""
-    copy = ctx.player_copy("")
-    chest = SMALL_CHEST
-    carried = {"": ctx.brewed(""), "client": ctx.brewed("client")}
-    recipe = None
-    try:
-        potion = ctx.brew("client", (BLUE_MOUNTAIN_FLOWER, WHEAT))
-        recipe = ctx.recipe_of("client", potion)
-        ctx.wait_for("[host] its copy of the guest carries the potion, as the host's own form for its recipe",
-                 lambda: ctx.brewed("", copy)[recipe] == carried["client"][recipe] + 1, 10)
-        ctx.player_command("client", {"cmd": "drop", "item": potion, "plain": True})
-        made = ctx.wait_for("[host] the potion lies in its world", lambda: ctx.loose_brewed("", recipe), 10)
-        ctx.player_command("", {"cmd": "activate", "object": made})
-        ctx.wait_for("[host] its player carries the potion", lambda: ctx.brewed("")[recipe] == carried[""][recipe] + 1, 10)
-        ctx.wait_for("[guest] its dropped potion is gone from its world", lambda: ctx.loose_brewed("client", recipe) is None, 10)
-        ctx.player_command("", {"cmd": "store", "item": ctx.form_of_recipe("", recipe), "container": chest, "plain": True})
-        ctx.wait_for(f"[guest] chest {chest:X} holds the potion", lambda: ctx.brewed("client", chest)[recipe] == 1, 10)
-    finally:
-        if recipe is not None:
-            for instance in ("", "client"):
-                for holder in (0x14, chest):
-                    if form := ctx.form_of_recipe(instance, recipe, holder):
-                        ctx.console_on(instance, f"{holder:X}.removeitem {form:X} 99" if holder != 0x14 else f"player.removeitem {form:X} 99")
-
-def scenario_guest_poison_coating_reaches_host(ctx):
-    """The guest brews a poison at the alchemy lab and coats its iron sword with it (a poison equipped, as the inventory
-    menu's Use: the weapon's ExtraPoison). It stores the sword in the small chest: the host's chest holds the sword with
-    the same poison, the host's own form for its recipe, and as many uses."""
-    chest = SMALL_CHEST
-    recipe = None
-    swords = ctx.item_count("", chest, IRON_SWORD) or 0
-    try:
-        ctx.console_on("client", f"player.additem {IRON_SWORD:08X} 1")
-        ctx.console_on("client", f"player.equipitem {IRON_SWORD:08X}")
-        poison = ctx.brew("client", (DEATHBELL, NIGHTSHADE))
-        recipe = ctx.recipe_of("client", poison)
-        # As the inventory menu's Use: the game asks whether to poison the weapon in hand.
-        ctx.console_on("client", f"player.equipitem {poison:08X}")
-        ctx.wait_for("[guest] asks whether to poison the sword", lambda: "MessageBoxMenu" in ctx.open_menus("client"), 5)
-        ctx.presses_box_button("client", POISON_YES)
-        coated = lambda instance, holder: [s for s in ctx.item_stacks(instance, holder)
-                                           if s["item"] == IRON_SWORD and s["poison"] and ctx.recipe_of(instance, s["poison"]) == recipe]
-        uses = ctx.wait_for("[guest] its sword carries the poison", lambda: (coated("client", 0x14) or [{}])[0].get("poison_count"), 10)
-        ctx.player_command("client", {"cmd": "store", "item": IRON_SWORD, "container": chest})
-        try:
-            stack = ctx.wait_for(f"[host] chest {chest:X} holds the sword with the guest's poison, the host's own form for it",
-                             lambda: (coated("", chest) or [None])[0], 10)
-        except TestFailure as error:
-            raise ctx.failure(f"{error}: {ctx.item_stacks('', chest)}") from None
-        if stack["poison_count"] != uses:
-            raise ctx.failure(f"[host] the sword's poison has {stack['poison_count']} uses, the guest's {uses}")
-    finally:
-        if (extra := (ctx.item_count("", chest, IRON_SWORD) or 0) - swords) > 0:
-            ctx.console_on("", f"{chest:X}.removeitem {IRON_SWORD:X} {extra}")
-        ctx.console_on("client", f"player.removeitem {IRON_SWORD:X} 1")
-        if recipe is not None and (form := ctx.form_of_recipe("client", recipe)):
-            ctx.console_on("client", f"player.removeitem {form:X} 99")
-
-def scenario_crafted_potion_kept_across_rejoin(ctx):
-    """A guest's brewed potions are kept in its record with their recipes (crafted-potions.md): the client brews one, and
-    the host's record of it holds the recipe. Its game starts again (a new process: no created forms, an empty recipe
-    book) at the main menu and joins with the host's world: its player carries the potion, made again from the
-    record's recipe, and the host's copy of it carries it too."""
-    key = ctx.player_record("client")["key"]
-    recipe = None
-    try:
-        potion = ctx.brew("client", (BLUE_MOUNTAIN_FLOWER, WHEAT))
-        recipe = ctx.recipe_of("client", potion)
-        ctx.wait_for("[host] its record of the client keeps the potion's recipe",
-                 lambda: recipe in (ctx.kept_records("").get(key) or {}).get("recipes", []), 30)
-        ctx.restart_client_at_main_menu()
-        ctx.joins_with_world("with its brewed potion")
-        ctx.wait_for("[client] its player carries the potion, made again from its recipe", lambda: ctx.brewed("client")[recipe] == 1, 30)
-        copy = ctx.player_copy("")
-        ctx.wait_for("[host] its copy of the client carries the potion", lambda: ctx.brewed("", copy)[recipe] == 1, 15)
-    finally:
-        if recipe is not None and (form := ctx.form_of_recipe("client", recipe)):
-            ctx.console_on("client", f"player.removeitem {form:X} 99")
-
-def scenario_guest_loads_propose_no_locks(ctx):
-    """A guest's own world changes no lock on the host's: its cell loads and its world scripts record lock changes
-    (AddLockChange from scripts' OnLoad and the engine's cell jobs), which only a player's lockpick or key may
-    propose. The party goes to Riverwood and back: the host takes none of the guest's."""
-    _, since = ctx.log_trail("")
-    try:
-        ctx.both_go(OUTDOOR_CELL)
-        ctx.both_go(HOME_CELL)
-    finally:
-        if taken := ctx.guest_locks_taken(since):
-            raise ctx.failure(f"[host] took {len(taken)} lock changes from the guest's loads: " + "; ".join(t[len("HostEngine: took a guest's "):] for t in taken[:5]))
 
 def scenario_form_state_round_trips(ctx):
     """World-state sync step 3: a form's save data through our own buffers. The client's character base

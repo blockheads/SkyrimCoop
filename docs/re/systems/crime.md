@@ -217,7 +217,7 @@ StealAlarm(player, that reference, base, count, 0, the item's owner form, true)
 (0x140300EA3). `Actor::PickUpObject` (37521, NPCs) alarms with the item itself, then frees a created one
 (`GarbageCollector::Add`, 0x14068B5B7).
 
-Measured on the duo (`guest-steals-created-item`, before the fix): the guest's alarm named the owner's copy (sent by its
+Measured on the duo (`guest-steals-created-item` (now `guest-theft-bounty-message`), before the fix): the guest's alarm named the owner's copy (sent by its
 session id) and the host's `Judge` stopped at its permission recheck, `IsAnOwner(owner NPC, player)` true: "the party
 owns it", no log line before 2026-11-07. The item's session id never mattered: the item is not on the wire.
 
@@ -290,7 +290,7 @@ What SkyrimCoop does: the take is a container transfer like any guest's menu tak
 host moves it and both games apply it once. The caught alarm goes to the host naming only its victim (`HookPickpocket`),
 and the host raises it on its NPC with no item (`CrimeBridge::Judge`). Before 2026-11-08 the guest's hook, the request's
 check and `Judge` each wanted an item and a count, so a caught pickpocket never left the guest
-(`guest-pickpockets-lucan`; `guest-pickpocket-party-alarm` drove 37423 with gold and 5, a shape the game never makes).
+(`guest-pickpockets-lucan`; `guest-pickpocket-party-alarm` (now `guest-pickpockets-lucan`) drove 37423 with gold and 5, a shape the game never makes).
 
 ## A hidden guest's theft judged by who sees the host (playtest 2026-11-22)
 
@@ -359,7 +359,7 @@ the NPC that saw it".
 
 ## An open shop: the player's trespass rule (1.7.104, 2026-11-29)
 
-Found by `dialogue-guest-barter-earns-speech`: the guest activated Belethor's copy at noon and no conversation opened.
+Found by `dialogue-guest-barter-earns-speech` (now `dialogue-guest-placed-barter-reopens`): the guest activated Belethor's copy at noon and no conversation opened.
 Read in IDA unless marked; IDs are Address Library IDs.
 
 ```
@@ -395,8 +395,7 @@ Actor::Update (37348), every frame
 
 Fix: a cell's flags change (change flag 2) is a row (`FormChangeRows`, `kCellFlags`): live from the host's change
 funnel, and always in a guest's cell-state answer (a guest's differing flags go back to the host's); the guest sets
-them with 19014, 19015 and 19017. GameTests "A shopkeeper opens their shop on the host's game: a guest in it is no trespasser", scenario
-`guest-trespasses-in-open-shop`.
+them with 19014, 19015 and 19017. GameTests "A shopkeeper opens their shop on the host's game: a guest in it is no trespasser".
 
 ## What SkyrimCoop does about it
 

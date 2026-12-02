@@ -114,8 +114,8 @@ pull, the same the other way. An NPC working a furniture lever
     (`ReferenceStates::LinkedLockRows`), and a guest's cell request names such a door the same way (its change while
     away). The guest applies it through `SetLockState` → `GetLock` on the linked door. "Its own lock" is as 20223 and
     19512 judge it: an `ExtraLock` with a lock pointer.
-  - Tests: GameTests "A load door the host's NPC unlocked while a guest was away is unlocked when it joins again";
-    scenario `late-join-gets-load-door-lock` (control 2026-11-20: without the row it fails at "[client] loaded
+  - Tests: GameTests "A load door the host's NPC unlocked while a guest was away is unlocked when it joins again"
+    (the duo's control, 2026-11-20: without the row it failed at "[client] loaded
     Whiterun with its own lock on 1A6F5").
 
 ## Leveled containers

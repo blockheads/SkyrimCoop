@@ -34,6 +34,6 @@ loads it, keeps the spell selected and an empty hand, and the reconcile then rea
 also reads a loaded copy's hands: a hand the owner holds a spell in that holds nothing takes the reset
 (`EquipmentRepair::HandHolds`). A hand holding a weapon over a stale selection is left alone, so it cannot reset every 3 s.
 
-Tests: scenario `copy-holds-spell-after-trip`; GameTests "A player's copy whose 3D comes back holds its owner's spell,
+Tests: scenario `copy-keeps-spell-after-party-travel`; GameTests "A player's copy whose 3D comes back holds its owner's spell,
 not only selects it" (the fake learns both places: `HeldSpells`, `EquipSpells`, `Unload3D`); UnitTests `[hand-spell]`.
 Readout: `mod.selected_spells` beside `state.hands`.

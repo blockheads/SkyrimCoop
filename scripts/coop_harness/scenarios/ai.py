@@ -54,10 +54,21 @@ def scenario_copy_in_owners_combat(ctx):
             ctx.console_on("", command)
         ctx.release_host_npc(VILKAS)
 
-def scenario_guest_player_in_hosts_combat(ctx):
-    """The host's Vilkas (staged, his AI on) starts combat with the client's character, then stops. The client's
-    player counts as in combat while he fights it, as a player does from the combat groups targeting it (41238):
-    the host's NPCs are copies on the client, with no combat groups, so their AI state counts instead."""
+def scenario_guest_player_in_switched_combat(ctx):
+    """The host's Vilkas (staged, his AI on) fights the host's player, then turns on the client's character without
+    leaving combat: both are his targets, and the host's player steps 1500 units away (the closer one wins). A switch
+    inside a fight sends no combat event (TESCombatEvent is a state change): the host's combat controller setting
+    its target (33235) says so. The client's player counts as in combat from then on. First he starts combat with the
+    client's character directly (a combat event) and stops: the client's player is in combat, then out (41238 counts
+    the copies' AI state, the client having no combat groups of the host's NPCs)."""
+    def in_combat(why):
+        try:
+            ctx.wait_for("[client] the player is in combat", lambda: ctx.ai_state("client", 0x14).get("in_combat"), 3)
+        except TestFailure:
+            raise ctx.failure(f"[client] the player is not in combat {why}: its Vilkas {ctx.ai_state('client', VILKAS)} "
+                              f"(host {ctx.ai_state('', VILKAS)})")
+        ctx.console_on("", f"{VILKAS:X}.stopcombat")
+        ctx.wait_for("[client] the player is out of combat", lambda: not ctx.ai_state("client", 0x14).get("in_combat"), 5)
     try:
         ctx.stage_host_npc(VILKAS)
         ctx.freeze("", VILKAS, False)
@@ -65,28 +76,7 @@ def scenario_guest_player_in_hosts_combat(ctx):
         ctx.console_on("", f"{VILKAS:X}.startcombat {client_character:X}")
         ctx.wait_for("[host] Vilkas fights the client's character",
                  lambda: ctx.ai_state("", VILKAS).get("combat_target") == client_character, 5)
-        try:
-            ctx.wait_for("[client] the player is in combat", lambda: ctx.ai_state("client", 0x14).get("in_combat"), 3)
-        except TestFailure:
-            raise ctx.failure(f"[client] the player is not in combat: its Vilkas {ctx.ai_state('client', VILKAS)}")
-        ctx.console_on("", f"{VILKAS:X}.stopcombat")
-        ctx.wait_for("[client] the player is out of combat", lambda: not ctx.ai_state("client", 0x14).get("in_combat"), 5)
-    finally:
-        ctx.freeze("", VILKAS)  # first: thawed, he takes up the fight with the host's player again after a stopcombat
-        for command in (f"{VILKAS:X}.stopcombat", "player.stopcombat"):
-            ctx.console_on("", command)
-        ctx.console_on("client", "player.stopcombat")
-        ctx.release_host_npc(VILKAS)
-
-def scenario_guest_player_in_switched_combat(ctx):
-    """The host's Vilkas (staged, his AI on) fights the host's player, then turns on the client's character without
-    leaving combat: both are his targets, and the host's player steps 1500 units away (the closer one wins). A switch
-    inside a fight sends no combat event (TESCombatEvent is a state change): the host's combat controller setting
-    its target (33235) says so. The client's player counts as in combat from then on."""
-    try:
-        ctx.stage_host_npc(VILKAS)
-        ctx.freeze("", VILKAS, False)
-        client_character = ctx.client_on_host()
+        in_combat("while Vilkas fights it")
         ctx.console_on("", f"{VILKAS:X}.startcombat player")
         ctx.wait_for("[host] Vilkas fights the host's player", lambda: ctx.ai_state("", VILKAS).get("combat_target") == 0x14, 5)
         ctx.wait_for("[client] its Vilkas is in combat", lambda: ctx.ai_state("client", VILKAS).get("in_combat"), 3)
@@ -96,13 +86,7 @@ def scenario_guest_player_in_switched_combat(ctx):
         ctx.console_on("", f"player.setpos x {ctx.actor_place('', 0x14)['position'][0] + 1500:.0f}")
         ctx.wait_for("[host] Vilkas turns on the client's character",
                  lambda: ctx.ai_state("", VILKAS).get("combat_target") == client_character, 5)
-        try:
-            ctx.wait_for("[client] the player is in combat", lambda: ctx.ai_state("client", 0x14).get("in_combat"), 3)
-        except TestFailure:
-            raise ctx.failure(f"[client] the player is not in combat after the switch: its Vilkas {ctx.ai_state('client', VILKAS)} "
-                              f"(host {ctx.ai_state('', VILKAS)})")
-        ctx.console_on("", f"{VILKAS:X}.stopcombat")
-        ctx.wait_for("[client] the player is out of combat", lambda: not ctx.ai_state("client", 0x14).get("in_combat"), 5)
+        in_combat("after the switch")
     finally:
         ctx.freeze("", VILKAS)  # first: thawed, he takes up the fight with the host's player again after a stopcombat
         for command in (f"{VILKAS:X}.stopcombat", "player.stopcombat"):

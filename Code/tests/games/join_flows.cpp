@@ -204,6 +204,48 @@ SCENARIO("A guest keeps its own favorites, damage, effects, cooldowns, trainings
     CHECK(hostEngine.Own == cHosts);
 }
 
+// quest-rewards-kept-on-rejoin: a permanent reward the host's fragment gave the guest's character stays its own over a
+// host-world join; one the host's player took while the guest was away never reaches it.
+SCENARIO("A guest keeps its permanent rewards over a rejoin with the host's world and gets none granted while away", "[records][rewards][join]")
+{
+    Party party(1, SmokeWorld, false);
+    World& host = party.Host();
+    World& guest = party.Guest();
+    Plays(host, HostsCharacter());
+    Plays(guest, LydiasCharacter());
+    auto& hostEngine = Party::Engine(host);
+    auto& guestEngine = Party::Engine(guest);
+    constexpr int32_t kCarryWeight = 32;
+    JoinsWithWorld(party, host, guest, "the guest brings its character into the host's world");
+    REQUIRE(guestEngine.RewardStats[kCarryWeight] == 350.f);
+    party.Until([&] { return PlayerCopy(hostEngine) != 0; }, "the host has the guest's character");
+
+    const auto cReward = [&](uint32_t aActor, float aAmount) {
+        party.As(host, [&] {
+            hostEngine.RunScript({.Class = "Actor", .Function = "ModActorValue", .Self = LocalForm{aActor},
+                                  .Arguments = {std::string("CarryWeight"), aAmount}},
+                                 aActor, true);
+        });
+    };
+    cReward(PlayerCopy(hostEngine), 10.f);
+    party.Until([&] { return guestEngine.RewardStats[kCarryWeight] == 360.f; }, "the guest's character takes its reward");
+    const auto cKey = KeyOf(guest);
+    party.Until([&] {
+        const auto* cpRecord = Records(host).Find(cKey);
+        return cpRecord && std::ranges::any_of(cpRecord->PermanentValues, [](const PlayerRecord::Value& acValue) { return acValue.Index == kCarryWeight && acValue.Base == 360.f; });
+    }, "the host keeps the guest's own permanent total");
+    const float cHosts = hostEngine.RewardStats[kCarryWeight];
+
+    ToMainMenu(party, guest);
+    cReward(FakeEngine::kPlayer, 3.f);
+    party.Until([&] { return hostEngine.RewardStats[kCarryWeight] == cHosts + 3.f; }, "the host's player takes a reward while the guest is away");
+
+    JoinsWithWorld(party, host, guest, "the guest joins again from the main menu");
+    for (int i = 0; i < 10; ++i)
+        party.Frame();
+    CHECK(guestEngine.RewardStats[kCarryWeight] == 360.f);
+}
+
 SCENARIO("A guest brings and restores its own learned knowledge instead of the host's", "[records][knowledge]")
 {
     Party party(1, SmokeWorld, false);

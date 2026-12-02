@@ -315,7 +315,7 @@ RemoveItem 16059 with no target
 So `HostEngine::TransferContainer` (no target since 2026-11-19, above) ended an alias-held item's quest role when a
 guest took it: its script heard the claw leave for no container (the event's new container is 0), and the guest kept a
 plain claw as its own loot. The claw's list holds no unique id (measured), so 54003's unbinding is not shown for it: only
-the empty destination is. Measured 2026-11-23 (`golden-claw-guest`, from `LateOutsideHelgen`): "a list found", MS13
+the empty destination is. Measured 2026-11-23 (`golden-claw-guest` (now `golden-claw-party-tag`), from `LateOutsideHelgen`): "a list found", MS13
 stayed at 30 on both games. The host's own take moves the list to its player (the target path) and runs as vanilla.
 
 The fix (`HostEngine::MoveAliasStack`): a guest's take of a stack whose list holds `ExtraAliasInstanceArray` (0x88)

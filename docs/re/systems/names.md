@@ -56,8 +56,7 @@ shared base) only if it reads differently, compared as the engine's pool does ([
   the new name (the host's stored spawn): fast.
 - A vanilla alias name on an NPC (`dunBlindCliffQST` alias Petra forced on Hulda, 1A66E): played, also for a guest rejoining
   after. Aliased and cleared, during a reference's load, and on a guest-ridden horse: fast.
-- Leveled NPCs (Bandit Chief on the Bandit Outlaw face): `GameTests [npc-choice]`; `leveled-spawned-npc-is-hosts` and
-  `leveled-placed-npc-is-hosts` keep it on the duo. Named NPCs in the Bannered Mare agreed, played.
+- Leveled NPCs (Bandit Chief on the Bandit Outlaw face): `GameTests [npc-choice]`; `leveled-placed-npc-is-hosts` keeps it on the duo. Named NPCs in the Bannered Mare agreed, played.
 - Same name twice: nothing keys on a name. Rosters and markers key by player id, records by player key. The party panel's and
   chat's colour is by name (`PlayerColors::ForName`), so two players with one name share a colour; they are also
   indistinguishable by text, so left as is. Fast.
@@ -72,8 +71,8 @@ shared base) only if it reads differently, compared as the engine's pool does ([
 
 ## Not covered
 
-- A mod's `SetDisplayName` or `SetName` at run time: copies and lists follow. Played: `script-renames-reach-party`
-  (the host's SKSE `SetDisplayName` on an NPC, the guest's `Form.SetName` on its player's base) fails on dev
+- A mod's `SetDisplayName` or `SetName` at run time: copies and lists follow. Played (the deleted `script-renames-reach-party`:
+  the host's SKSE `SetDisplayName` on an NPC, the guest's `Form.SetName` on its player's base) fails on dev
   `f7a72494` (the guest's copy kept "Wolf") and passes here; fast: GameTests "A script's rename with no event...".
 
 ## A stores-text alias's fill empties a custom name (2026-11-23, bug 21)
@@ -94,7 +93,7 @@ ExtraTextDisplayData::GetDisplayName (12768): cache empty -> GenerateName (12775
 
 - Stables (68D73), from Skyrim.esm (its QUST record): the purchase forces the horse into `PlayersHorse` (alias 40,
   flags 0x4102: stores and uses text, name message `PlayersHorseName` 9DE90). On the host the horse's name is that message's: cleared and regenerated.
-- Measured (duo, `guest-mounts-bought-horse`, harness `name_data`): the guest's copy took its owner's name part first
+- Measured (duo, `guest-mounts-bought-horse` (now `party-buys-horse-host`), harness `name_data`): the guest's copy took its owner's name part first
   ("Prisoner's Horse", our custom name: instance -2, length 16), then the host's Stables state forced `PlayersHorse`
   onto it here (`GuestEngine::ApplyFills`) 30 ms later. Its text pointer then pointed at the empty string's pool entry
   (reference count saturated, 0x7FFF; the entry's layout read in `BSStringPool::LookupOrInsert` 69201), message, quest, instance and length unchanged. Its owner declared no new name

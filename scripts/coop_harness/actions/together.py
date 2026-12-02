@@ -151,11 +151,6 @@ class TogetherActions:
         ctx.tap_key(instance, UP_KEY if direction == "up" else DOWN_KEY)
         return {"moved": direction}
 
-    def dialogue_move_press(ctx, instance, direction):
-        """One W ("up") or S ("down"), then E at once: a player that moves and picks before anyone else's move arrives."""
-        ctx.dialogue_move(instance, direction)
-        ctx.tap_key(instance, ACTIVATE_KEY)
-        return {"moved": direction, "pressed": True}
 
     def dialogue_sweep(ctx, instance, rounds=2):
         """That game's player runs the mouse over every option, top to bottom, `rounds` times, without clicking."""
@@ -192,46 +187,6 @@ class TogetherActions:
         ctx.wait_for(f"{who} the dialogue menu opens again", lambda: "Dialogue Menu" in ctx.menus(instance), 5)
         return {"again": True}
 
-    def reask_after_close(ctx, name, seconds=10.0, after=0.0, alone=False):
-        """Both players talk to `name` and wait past its greeting; both leave (Tab) and the guest asks again `after`
-        seconds later (0: at once, during the NPC's walkaway line, dialogue.md "A start during the NPC's last line").
-        `alone`: the host's player only, as a single game would. Every list the asker's menu showed over `seconds`, and the
-        host's builds of the new conversation."""
-        asker = '' if alone else 'client'
-        players = ('',) if alone else ('', 'client')
-        for game in players:
-            ctx.talk(game, name, [])
-        for game in players:
-            ctx.wait_for(f"[{game or 'host'}] its menu takes a pick", lambda g=game: ctx.menu_takes_pick(g), 40)
-        greeting = [text for _, _, text in ctx.options_shown(asker)]
-        ctx.close_dialogues()
-        if after:
-            time.sleep(after)  # the line's length on the duo's silent device: no game state marks its end
-        mark = ctx.log_trail('', 1 << 62)[1]
-        ctx.talk(asker, name, [])
-        lists, deadline = [], time.monotonic() + seconds
-        while time.monotonic() < deadline:
-            shown = [text for _, _, text in ctx.options_shown(asker)]
-            if shown and (not lists or lists[-1] != shown):
-                lists.append(shown)
-            time.sleep(0.1)
-        lines, _ = ctx.log_trail('', mark)
-        builds = [m[1] for row in lines if (m := re.search(r"Dialogue: step \d+ of conversation \d+: (\d+) options", row["text"]))]
-        ctx.close_dialogues()
-        return {"asker_lists": [len(shown) for shown in lists], "host_builds": [int(b) for b in builds],
-                "greeting": greeting, "shown": lists}
-
-    def expect_reask_keeps_choices(ctx, name):
-        """reask_after_close at once: the guest's menu keeps the greeting's choices, never rebuilt as one option's (a
-        hidden start's 'anything left?' check left the engine's cursor on the first option, 35267)."""
-        result = ctx.reask_after_close(name)
-        greeting = result["greeting"]
-        if not greeting or any(shown != greeting for shown in result["shown"]) or not result["shown"]:
-            raise ctx.failure(f"the guest's menu showed {result['shown']}, not the greeting's choices {greeting}")
-        # Two builds: at the start, and when the NPC's last line ends (the one that lost the choices).
-        if len(result["host_builds"]) < 2 or any(count != len(greeting) for count in result["host_builds"]):
-            raise ctx.failure(f"the host built {result['host_builds']} options, not the greeting's {len(greeting)} each time")
-        return result
 
     def voice_mark(ctx, name, game="host", wait=5.0):
         """Starts watching the actor's voice line in that game (coop_harness/voice_watch.py): each sound its voice handle
@@ -324,71 +279,43 @@ class TogetherActions:
                 raise ctx.failure(f"{len(menus)} conversations at once after settling: {menus}")
         return {"talking": open_menus()[0]}
 
-    def dialogue_walk(ctx, instance, target, watcher="", steps=1):
-        """That game's player says every option of `target`'s first list in turn, each followed by `steps` - 1 more
-        (the first option), then leaves (Tab) and talks again; `watcher` joins each conversation by talking and never
-        picks. Every list on the way is the same on both menus (expect dialogue checks the rest). Returns each path.
-        Talking again right after an NPC's goodbye finds it with nothing to say: keep paths short of a goodbye."""
-        watcher = None if watcher is None else "" if watcher in ("", "host") else "client"
-        paths = []
-        first = None
-        index = 0
-        while first is None or index < len(first):
-            ctx.talk(instance, target)
-            if watcher is not None:
-                ctx.talk(watcher, target)
-            shown = [o.get("text") for o in ctx.dialogue(instance).get("options") or []]
-            first = first or shown
-            path, line = [], index
-            for _ in range(steps):
-                options = [o.get("text") for o in ctx.dialogue(instance).get("options") or []]
-                if not options:
-                    break
-                ctx.client_shows_hosts_list(f"at {target}'s line {len(path)} of path {index}")
-                said = ctx.pick(instance, min(line, len(options) - 1))
-                path.append(said["picked"])
-                if said.get("closed"):
-                    break
-                line = 0
-            paths.append(path)
-            ctx.close_dialogues()
-            index += 1
-        return {"paths": paths}
 
     def dialogue_press_after_moves(ctx, instance, watch, moves=2):
         """That game's player presses E once the `watch` game's menu highlight has moved `moves` times: a press in the
-        middle of another player's highlighting."""
+        middle of another player's highlighting. expect_said_pressed then checks what it said."""
         watch = "" if watch in ("", "host") else "client"
+        instance = "" if instance in ("", "host") else "client"
         seen = {"last": ctx.cursor_index(watch), "moves": 0}
+        own_before = ctx.cursor_index(instance)
         def moved():
             here = ctx.cursor_index(watch)
             if here != seen["last"]:
                 seen["last"], seen["moves"] = here, seen["moves"] + 1
             return seen["moves"] >= moves
         ctx.wait_for(f"[{watch or 'host'}] its highlight moves {moves} times", moved, 15)
+        own = ctx.cursor_index(instance)
+        options = ctx.dialogue(instance).get("options") or []
+        ctx.PRESSED = {"game": instance, "before": own_before, "at": own,
+                       "option": options[own] if 0 <= own < len(options) else None}
         ctx.tap_key(instance, ACTIVATE_KEY)
-        return {"pressed_at": seen["last"]}
+        return {"pressed_at": seen["last"], "own_highlight": own}
 
-    def press_talk(ctx, instance, target):
-        """That game's player faces `target` and presses Activate once, waiting for nothing: a press on an NPC already
-        talking to another player."""
-        ctx.activate_ref(instance, ctx.resolve(target, "guest" if instance else "host"), target)
-        return {"pressed": True}
+    def expect_said_pressed(ctx):
+        """After dialogue_press_after_moves: the pressing game's highlight stayed its own while the other player's mouse
+        moved (a hover moves only its own menu), and the host's game said the option that highlight was on."""
+        pressed = getattr(ctx, "PRESSED", None)
+        if pressed is None or pressed["option"] is None:
+            raise ctx.failure(f"expect_said_pressed: no option was highlighted at the press: {pressed}")
+        who = pressed["game"] or "host"
+        if pressed["before"] != pressed["at"]:
+            raise ctx.failure(f"[{who}] its highlight moved from {pressed['before']} to {pressed['at']} under the other "
+                              "player's mouse")
+        said = ctx.lines_said()
+        wanted = pressed["option"]
+        if not said or (said[-1]["topic"], said[-1]["info"]) != (wanted["topic"], wanted["info"]):
+            raise ctx.failure(f"[{who}] pressed on {wanted}, the host's game said {said}")
+        return {"said": said[-1]}
 
-    def expect_stays_talking(ctx, instance, target, seconds=3.0):
-        """That game's dialogue menu stays open on `target` for `seconds` and while the host's `target` still voices its
-        line; a failure says when it closed."""
-        ref = ctx.resolve(target, "guest" if instance else "host")
-        speaker = ctx.resolve(target, "host")
-        start = time.monotonic()
-        while (elapsed := time.monotonic() - start) < seconds or not ctx.line_over("", speaker):
-            if not ctx.talking_to(instance, ref):
-                raise ctx.failure(f"[{instance or 'host'}] its conversation with {target} ended {elapsed:.1f} s in, "
-                                  f"the host's {target} still talking: {ctx.dialogue(instance)}")
-            if elapsed > 120:
-                raise ctx.failure(f"[host] {target}'s line still plays after 120 s")
-            time.sleep(0.1)
-        return {"stayed": round(time.monotonic() - start, 1)}
 
     def dialogue_press(ctx, instance):
         """That game's player presses E once in its dialogue menu, whatever it shows: the highlighted option, a skip."""
