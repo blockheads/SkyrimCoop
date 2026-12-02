@@ -2,6 +2,15 @@
 
 #include "ExtraData/ExtraData.h"
 
+// One alias a reference fills (CommonLibSSE-NG BGSRefAliasInstanceData); 12720 hands each visitor its alias.
+struct AliasInstance
+{
+    void* quest;           // 00 TESQuest
+    void* alias;           // 08 BGSBaseAlias
+    void* instancedPackages; // 10
+};
+static_assert(offsetof(AliasInstance, alias) == 0x8);
+
 // The quest aliases a reference or stack fills (CommonLibSSE-NG ExtraAliasInstanceArray): {quest, alias, data}*.
 struct ExtraAliasInstanceArray : BSExtraData
 {

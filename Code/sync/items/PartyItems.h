@@ -6,11 +6,11 @@
 #include <string>
 #include <string_view>
 
-// Party items (docs/design/party-items.md): keys, quest items and the story's rewards, every player carrying a copy
-// named "[P] <name>". Pure rules, checked by UnitTests.
+// Which items are the party's: alias-held ones, mirrored as "[Q] <name>"; keys and story gifts are copied (pure rules;
+// inventory-changes.md, "Party items").
 namespace PartyItems
 {
-inline constexpr std::string_view cTag = "[P] ";
+inline constexpr std::string_view cTag = "[Q] ";
 inline constexpr uint8_t cKeyFormType = 45; // KEYM (FormType::KeyMaster)
 inline constexpr uint32_t cGold = 0xF;       // Gold001: each player's own, income shared (HostPartyItems), never a party item
 
@@ -20,11 +20,25 @@ inline constexpr uint32_t cGold = 0xF;       // Gold001: each player's own, inco
     return acItem.IsQuestItem || acItem.ExtraName.starts_with(cTag);
 }
 
-// An item arriving in a player's inventory is the party's: a key, a stack a quest alias holds (a quest object or not),
-// or the story's (a quest's script). Gold is the purse's.
+// What an item arriving in a player's inventory is: the finder's own, copied to every player (a key, the story's gift),
+// or the party's (a stack a quest alias holds). Gold is the purse's.
+enum class Arrival : uint8_t
+{
+    Own,
+    Copy,
+    Party
+};
+[[nodiscard]] inline Arrival KindOf(uint32_t aFormId, uint8_t aFormType, bool aQuestItem, bool aStoryGiven, bool aAliasHeld) noexcept
+{
+    if (aFormId == cGold)
+        return Arrival::Own;
+    if (aQuestItem || aAliasHeld)
+        return Arrival::Party;
+    return aFormType == cKeyFormType || aStoryGiven ? Arrival::Copy : Arrival::Own;
+}
 [[nodiscard]] inline bool ArrivesAsParty(uint32_t aFormId, uint8_t aFormType, bool aQuestItem, bool aStoryGiven, bool aAliasHeld) noexcept
 {
-    return aFormId != cGold && (aFormType == cKeyFormType || aQuestItem || aStoryGiven || aAliasHeld);
+    return KindOf(aFormId, aFormType, aQuestItem, aStoryGiven, aAliasHeld) == Arrival::Party;
 }
 
 // The name a party copy came from: its tag taken off (the form's own name: empty).
@@ -36,7 +50,7 @@ inline constexpr uint32_t cGold = 0xF;       // Gold001: each player's own, inco
     return cName == aFormName ? std::string() : std::string(cName);
 }
 
-// A carried stack is that party item: the same base, name ("[P] <name>") and improvements (tempering, enchantment), not
+// A carried stack is that party item: the same base, name ("[Q] <name>") and improvements (tempering, enchantment), not
 // what each copy's own use changes (charge, poison); for a party quest item, also the engine's quest stack (its
 // alias's name), which only its holder carries.
 [[nodiscard]] inline bool SameStack(const Inventory::Entry& acParty, const Inventory::Entry& acStack) noexcept
@@ -49,7 +63,7 @@ inline constexpr uint32_t cGold = 0xF;       // Gold001: each player's own, inco
            acStack.IsSameEnchantment(acParty) && acStack.ExtraEnchantCharge == acParty.ExtraEnchantCharge;
 }
 
-// Its name as a party copy: "[P] " in front of the custom name, else of the form's name.
+// Its name as a party copy: "[Q] " in front of the custom name, else of the form's name.
 [[nodiscard]] inline std::string Tagged(std::string_view aCustomName, std::string_view aFormName)
 {
     const std::string_view cName = aCustomName.empty() ? aFormName : aCustomName;

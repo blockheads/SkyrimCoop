@@ -191,7 +191,7 @@ namespace
 // A party reward on a guest's player and on the host's copy of it, as the party store puts it in each (party-items.md).
 Inventory::Entry PartySword()
 {
-    return {.BaseId = GameId(0, kIronSword), .Count = 1, .ExtraName = "[P] Iron Sword"};
+    return {.BaseId = GameId(0, kIronSword), .Count = 1, .ExtraName = "[Q] Iron Sword"};
 }
 
 uint32_t GivePartySword(Party& aParty)

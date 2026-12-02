@@ -6,49 +6,53 @@
 #include <dialogue/SpeakerUpdate.h>
 #include <HiddenCopies.h>
 
-TEST_CASE("Keys, quest items, aliases' items and the story's arrive as the party's; loot and gold do not", "[PartyItems]")
+TEST_CASE("Quest aliases' items arrive as the party's; keys and the story's gifts as copies; loot and gold as their own", "[PartyItems]")
 {
+    using PartyItems::Arrival;
     constexpr uint32_t cSword = 0x12EB7;
-    CHECK(PartyItems::ArrivesAsParty(0x3D5, PartyItems::cKeyFormType, false, false, false));
-    CHECK(PartyItems::ArrivesAsParty(cSword, 41, true, false, true));  // a quest item
-    CHECK(PartyItems::ArrivesAsParty(cSword, 41, false, false, true)); // a quest alias holds it, not a quest object
-    CHECK(PartyItems::ArrivesAsParty(cSword, 41, false, true, false)); // a quest's script gave it
-    CHECK_FALSE(PartyItems::ArrivesAsParty(cSword, 41, false, false, false)); // a weapon picked up
-    // A quest's gold reward (Lucan's): the party's purse, every player's gold already (party-purse.md).
-    CHECK_FALSE(PartyItems::ArrivesAsParty(PartyItems::cGold, 32, false, true, true));
+    CHECK(PartyItems::KindOf(cSword, 41, true, false, true) == Arrival::Party);  // a quest item
+    CHECK(PartyItems::KindOf(cSword, 41, false, false, true) == Arrival::Party); // a quest alias holds it, not a quest object
+    CHECK(PartyItems::KindOf(0x3D5, PartyItems::cKeyFormType, false, false, true) == Arrival::Party); // a quest's key
+    CHECK(PartyItems::KindOf(0x3D5, PartyItems::cKeyFormType, false, false, false) == Arrival::Copy); // any other key
+    CHECK(PartyItems::KindOf(cSword, 41, false, true, false) == Arrival::Copy);  // a quest's script gave it
+    CHECK(PartyItems::KindOf(cSword, 41, false, false, false) == Arrival::Own);  // a weapon picked up
+    // A quest's gold reward (Lucan's): gold's own path.
+    CHECK(PartyItems::KindOf(PartyItems::cGold, 32, false, true, true) == Arrival::Own);
+    CHECK(PartyItems::ArrivesAsParty(cSword, 41, false, false, true));
+    CHECK_FALSE(PartyItems::ArrivesAsParty(0x3D5, PartyItems::cKeyFormType, false, false, false));
 }
 
 TEST_CASE("A party stack is a tagged or quest one; its tag goes in front once", "[PartyItems]")
 {
     Inventory::Entry item;
     CHECK_FALSE(PartyItems::IsParty(item));
-    item.ExtraName = "[P] Iron Sword";
+    item.ExtraName = "[Q] Iron Sword";
     CHECK(PartyItems::IsParty(item));
     item.ExtraName.clear();
     item.IsQuestItem = true;
     CHECK(PartyItems::IsParty(item));
-    CHECK(PartyItems::Tagged("", "Iron Sword") == "[P] Iron Sword");
-    CHECK(PartyItems::Tagged("Old Friend", "Iron Sword") == "[P] Old Friend");
-    CHECK(PartyItems::Tagged("[P] Old Friend", "Iron Sword") == "[P] Old Friend");
+    CHECK(PartyItems::Tagged("", "Iron Sword") == "[Q] Iron Sword");
+    CHECK(PartyItems::Tagged("Old Friend", "Iron Sword") == "[Q] Old Friend");
+    CHECK(PartyItems::Tagged("[Q] Old Friend", "Iron Sword") == "[Q] Old Friend");
 }
 
 TEST_CASE("A carried stack is a party item by base and tag; a party quest item is the engine's quest stack too", "[PartyItems]")
 {
     Inventory::Entry sword;
     sword.BaseId = GameId(0, 0x12EB7);
-    sword.ExtraName = "[P] Iron Sword";
+    sword.ExtraName = "[Q] Iron Sword";
     Inventory::Entry carried = sword;
     CHECK(PartyItems::SameStack(sword, carried));
     carried.ExtraName = "Iron Sword";
     CHECK_FALSE(PartyItems::SameStack(sword, carried)); // a player's own
-    carried.ExtraName = "[P] Iron Sword";
+    carried.ExtraName = "[Q] Iron Sword";
     carried.BaseId = GameId(0, 0x12EB8);
     CHECK_FALSE(PartyItems::SameStack(sword, carried));
 
     Inventory::Entry claw;
     claw.BaseId = GameId(0, 0x39647);
     claw.IsQuestItem = true;
-    claw.ExtraName = "[P] Golden Claw";
+    claw.ExtraName = "[Q] Golden Claw";
     Inventory::Entry held = claw; // the holder's: the engine's quest stack, its alias's name
     held.ExtraName.clear();
     CHECK(PartyItems::SameStack(claw, held));
@@ -64,7 +68,7 @@ TEST_CASE("An improved party stack is another party stack; a copy's own use is n
 {
     Inventory::Entry sword;
     sword.BaseId = GameId(0, 0x12EB7);
-    sword.ExtraName = "[P] Iron Sword";
+    sword.ExtraName = "[Q] Iron Sword";
     Inventory::Entry tempered = sword;
     tempered.ExtraHealth = 1.2f;
     CHECK_FALSE(PartyItems::SameStack(sword, tempered));
@@ -117,15 +121,15 @@ TEST_CASE("A speaker with no process skips its update in a session; one with a p
 
 TEST_CASE("The tag goes on an unnamed alias stack or the one its name came from, never a tagged one", "[PartyItems]")
 {
-    CHECK(PartyItems::TagsAliasStack("", "[P] Golden Claw"));
-    CHECK(PartyItems::TagsAliasStack("Old Friend", "[P] Old Friend"));
-    CHECK_FALSE(PartyItems::TagsAliasStack("[P] Golden Claw", "[P] Golden Claw")); // a party stack held already
-    CHECK_FALSE(PartyItems::TagsAliasStack("Other", "[P] Old Friend"));
+    CHECK(PartyItems::TagsAliasStack("", "[Q] Golden Claw"));
+    CHECK(PartyItems::TagsAliasStack("Old Friend", "[Q] Old Friend"));
+    CHECK_FALSE(PartyItems::TagsAliasStack("[Q] Golden Claw", "[Q] Golden Claw")); // a party stack held already
+    CHECK_FALSE(PartyItems::TagsAliasStack("Other", "[Q] Old Friend"));
 }
 
 TEST_CASE("A party copy's name without its tag: the form's own name is no custom name", "[PartyItems]")
 {
-    CHECK(PartyItems::Untagged("[P] Key to Breezehome", "Key to Breezehome").empty());
-    CHECK(PartyItems::Untagged("[P] Lucky Blade", "Iron Sword") == "Lucky Blade");
+    CHECK(PartyItems::Untagged("[Q] Key to Breezehome", "Key to Breezehome").empty());
+    CHECK(PartyItems::Untagged("[Q] Lucky Blade", "Iron Sword") == "Lucky Blade");
     CHECK(PartyItems::Untagged("Iron Sword", "Iron Sword") == "Iron Sword"); // not a party copy: as it is
 }

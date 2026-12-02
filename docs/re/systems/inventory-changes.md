@@ -1,6 +1,6 @@
 # How items enter and change a carried stack (1.6.1170)
 
-Checked in IDA 2026-10-30 for party items ([party-items.md](../../design/party-items.md)).
+Checked in IDA 2026-10-30 for party items (below, "Party items").
 
 | ID | RVA | Name | What |
 |---|---|---|---|
@@ -388,6 +388,74 @@ the position given, always in the dropper's parent cell and worldspace.
 A script's removal: papyrus RemoveItem 56218 queues `RemoveItemFunctor`, run at `0x140A418E0` (vtable slot 1; 56095
 is the AddItem functor's). A base item goes through 56647, which clamps an actor's count with
 `GetItemCountImpl` `0x140A56FA0`: the party's count must hook only the Papyrus entry 56173, never that body.
+
+## Party items (decided 2026-12-02)
+
+A party item is one that belongs to the save's world, not to a character. Only an item a quest alias holds is the
+party's: the host's player holds the real stack (aliases and all) and every other player and copy a mirror named
+`[Q] <name>`. A key or the story's gift (a quest's script's `AddItem` / `EquipItem`) is copied: every other player
+gets its own plain copy (`NotifyItemGift`; a key only if it has none). Everything else is its finder's own; gold has
+its own path. A player who joins later gets no earlier gift.
+
+```text
+an item arrives on a player (PartyItems::KindOf, decided on the host)
+  quest alias holds it (ExtraAliasInstanceArray) or a quest object  -> Party: real stack on 0x14, [Q] mirrors
+  a key (KEYM) or StoryGiven                                         -> Copy: NotifyItemGift to every game
+                                                                        but the finder's, chat "found ... for the party"
+  otherwise                                                          -> Own
+each game, OnNotifyItemGift: its own player gets it silently (key: only if none), worn if the story dressed the
+  finder; its items part carries it to its copies
+```
+
+## A guest's items heard by the player's aliases (2026-12-02, IDA 1.7.104, read)
+
+A collect quest counts with a script on a player alias: `AddInventoryEventFilter(form)` and `OnItemAdded` /
+`OnItemRemoved`. Those reach only aliases holding the reference that changed (RelayEvent 54033, above), so a guest's
+pickup was never heard. The host now raises the event for a guest's own item change on each of its player's aliases
+whose filter names the item, run for that guest (`GuestScripts::ScopedCause`: the queued call's stack is tagged with
+the guest (104943 / 104848, `papyrus-guest-scripts.md`) and our `Game.GetPlayer` hook (55618) returns the guest's character,
+which carries the guest's items).
+
+```text
+the host's game applies a guest's character's items part to its copy (InventoryService::ApplyItems, the count changed)
+  -> HostEngine::HearItemChange(copy, item, change) -> ItemEvents::RaiseOnPlayerAliases
+       0x14's ExtraAliasInstanceArray (its read lock, as 12720 walks it): each instance's alias at +0x08
+       handle = IObjectHandlePolicy::GetHandleForObject(140 BGSRefAlias, alias)        as 54030
+       MatchesFilter 54076 ({-, no item, no ref, vm}, handle) true -> no filter: skipped
+       MatchesFilter 54076 ({-, item, no ref, vm}, handle) false   -> not watched: skipped
+       IVirtualMachine::SendEvent (104800, slot 0x24)(handle, "OnItemAdded"/"OnItemRemoved",
+         ContainerEventArguments{vtable 217189, item, count, no ref, no container, vm})
+```
+
+Read in IDA (1.7.104):
+
+- `MatchesFilter` 54076 reads only the filter's item (+0x08), reference (+0x10) and `SkyrimVM*` (+0x18), never its
+  vtable. It looks the handle up in the VM's map (lock `SkyrimVM+0x8950`, map `+0x8958`; CommonLibSSE-NG says 0x8960 /
+  0x8968). With no entry it returns true: an alias with no filter hears every item. With an entry it asks
+  `InventoryEventFilterLists::Matches` 54072, which returns false for no item and no reference. So the two calls
+  above tell "no filter" from "filter without this item" without our code reading the map's offsets.
+- Filters: added by 53950, removed by 53951 (the entry erased once empty) and 53952 (all), dropped for the quest's and
+  its aliases' handles when the quest stops (53706 -> 53953; 53706 as the quest start/stop sink is inferred from its
+  event type and fields), loaded by 54056. Not read: the save side, and whether
+  `Clear` / `ForceRefTo` on an alias touches its filter.
+- `ContainerEventArguments::operator()` 54238 (vtable 217189 slot 1) packs `akBaseItem`, `aiItemCount`,
+  `akItemReference`, `akSourceContainer`. `SendEvent` calls each bound script's slot 0x27 with them before it returns,
+  so arguments on the caller's stack are safe (the engine's own are).
+- 1.6.1170: the IDs resolve through the Address Library (54076 at 0x1409D0A20, 217189 at 0x141912C50); not read in
+  its IDA database. Our code reads no `SkyrimVM` offset for this.
+
+Measured 2026-12-02 on Ingun's `FreeformRiften04` (`FFR04PlayerScript` filters Nightshade, Deathbell, Nirnroot; from
+stage 20 it sets `FFR04NightshadeCount` (0xFE699) to `Game.GetPlayer().GetItemCount`): the guest's pickup set the
+host's global to the guest's count (scenario `guest-items-reach-quest-count`): the handler's `GetItemCount` (Papyrus
+56173 -> 16108, read) counted the copy. Measured on a build that raised the event at the guest's request, ~30 ms before
+the copy held the items; it is now raised once the copy holds them (GameTests `[item-events]` checks the count the
+handler reads). The global is the quest's one: the last player to pick up sets it. A guest who leaves raises
+no event (its copy's removal is no item change): the count stays the guest's until the next watched pickup or removal
+recounts (accepted 2026-12-02).
+
+Unfiltered scripts (about 12 vanilla, `TGRNTPlayer`, `MS12bPlayerScript`...) hear no guest's items: forwarding every
+item to them would run their handlers for things they never asked about. A script that counts through a stored
+`PlayerRef` property or its alias's reference instead of `Game.GetPlayer()` still counts the host's player.
 
 ## A script's EquipItem (2026-11-23, IDA 1.7.104, read)
 

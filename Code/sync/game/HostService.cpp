@@ -342,6 +342,8 @@ void HostService::MakeAuthority() noexcept
     game.Plugins = RunningGame::Plugins(m_world.GetFormBridge());
     m_pAuthority = std::make_unique<HostAuthority>(*m_pNetwork, std::move(game));
     m_world.ctx().at<InventoryService>().SetArrivalDecider(&PartyItems::ArrivesAsParty);
+    m_world.ctx().at<InventoryService>().SetCopyItemsHearer(
+        [this](uint32_t aCopy, const GameId& acItem, int32_t aChange) { m_pEngine->HearItemChange(aCopy, acItem, aChange); });
     m_pConversation = std::make_unique<HostConversation>(m_world, m_dispatcher, m_world.ctx().at<DialogueService>());
 
     InstallFrontDoor();
@@ -364,6 +366,7 @@ void HostService::StopHosting() noexcept
     m_pNetwork.reset();
     m_world.SetHosting(false);
     m_world.ctx().at<InventoryService>().SetArrivalDecider({});
+    m_world.ctx().at<InventoryService>().SetCopyItemsHearer({});
     m_pAuthority.reset();
     m_pEngine.reset();
     m_world.ctx().at<CreatedIds>().SetHosting(false);

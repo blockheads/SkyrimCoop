@@ -40,6 +40,8 @@ void HostItems::OnInventoryChanges(const RequestInventoryChanges& acRequest, Con
         NotifyInventoryChanges notify;
         notify.SessionId = acRequest.SessionId;
         notify.Item = acRequest.Item;
+        notify.Item.ExtraWorn = acRequest.Wear; // the story dressed it (EquipItem): its owner wears it
+        notify.Item.ExtraWornLeft = false;
         m_router.Deliver(notify, HostRouter::Delivery::ToOwner, acRequest.SessionId, aSender);
     }
 }

@@ -169,7 +169,8 @@
     X(NotifyBodyStates) \
     X(NotifyTrapHit) \
     X(NotifySaveWaiting) \
-    X(NotifyCharacterChoices)
+    X(NotifyCharacterChoices)      \
+    X(NotifyItemGift)
 
 #define COOP_OPCODE(aName) k##aName,
 

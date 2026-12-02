@@ -550,6 +550,20 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     std::map<std::pair<uint32_t, uint32_t>, AliasStack> AliasStacks;
     // An actor gets a stack its quest's alias holds (the alias's create-in fill).
     void AliasCreatesIn(uint32_t aHolder, uint32_t aItem, const AliasStack& acAlias);
+    // This game's player's quest aliases and the items their inventory filters name (AddInventoryEventFilter); none:
+    // the alias hears every item (54076). OnItemAdded / OnItemRemoved each heard: (alias, item, count, cause).
+    std::map<uint32_t, std::set<uint32_t>> PlayerAliasFilters;
+    struct AliasItemEvent
+    {
+        uint32_t Alias;
+        uint32_t Item;
+        int32_t Count;
+        uint32_t Cause;
+        int32_t CauseCarries; // what its handler's GetPlayer().GetItemCount reads
+    };
+    std::vector<AliasItemEvent> AliasItemEvents;
+    // HostEngine::HearItemChange (ItemEvents): each filtered alias naming the item hears it, run for aCause.
+    void AliasesHear(uint32_t aItem, int32_t aCount, uint32_t aCause);
     // HostEngine::DropPartyItem: this game's player drops the real stack of a party item (its name, its alias) in that
     // copy's cell; none for a quest object or another cell.
     std::optional<GameId> DropsPartyItem(const Inventory::Entry& acItem, uint32_t aCopy);
