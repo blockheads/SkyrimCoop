@@ -43,3 +43,12 @@ time	op	id	rva	item
 2026-12-02T04:11:22Z	comment	39611	0x702990	{"addr": "0x140702990", "comment": "AddressLib ID 39611. ActorProcess::SetFadeAlpha: writes highProcess (+0x10) +0x2A0."}
 2026-12-02T04:11:22Z	comment	39612	0x7029b0	{"addr": "0x1407029b0", "comment": "AddressLib ID 39612. ActorProcess::GetFadeAlpha: reads highProcess (+0x10) +0x2A0, or 1.0f."}
 2026-12-02T04:11:22Z	comment	105486	0x14e6170	{"addr": "0x1414e6170", "comment": "[re]\nAddressLib ID 105486\nBSFadeNode::UpdateFade: reads fade target a2 (fadeNode+0x100). If a2 > 1.5f (no-fade +2.0f), snaps currentFade (+0x130) and unk140 (+0x140) immediately to a2 - 2.0f; else lerps toward a2."}
+2026-12-02T06:55:58Z	read	104943	0x14c65a0	{"name": "coop_RealCallQueued"}
+2026-12-02T06:55:58Z	read	104848	0x14b98f0	{"name": "BSScript::Internal::VirtualMachine::sub_104848"}
+2026-12-02T06:55:58Z	read	53937	0x9d92a0	{"name": "SkyrimVM::sub_53937"}
+2026-12-02T06:55:59Z	read	53926	0x9d7450	{"name": "SkyrimVM::ProcessRegisteredUpdates"}
+2026-12-02T06:55:59Z	read	34913	0x5de900	{"name": "ShaderReferenceEffect::Update"}
+2026-12-02T06:55:59Z	read	104480	0x149e350	{"name": "Stack::Dtor"}
+2026-12-02T06:56:09Z	comment	34913	0x5de900	{"addr": "0x1405de900", "comment": "[re]\nAddressLib ID 34913\nShaderReferenceEffect::Update: calls Actor::GetAlphaMult (38724); if AlphaMult > 1.9f (no-fade +2.0f), subtracts 2.0f before dividing v19 by AlphaMult."}
+2026-12-02T06:56:10Z	comment	104943	0x14c65a0	{"addr": "0x1414c65a0", "comment": "[re]\nAddressLib ID 104943\nSkyrimCoop: hooked by HookCallQueued as RealCallQueued (Code/client/Games/Skyrim/Papyrus/GuestScripts.cpp:141)\nRawFuncCallQuery ctor: captures queued call/event type (a2), ObjectTypeInfo* (a3), event BSFixedString (a4), self Variable (a5), and Arguments (a6)."}
+2026-12-02T06:56:10Z	comment	104848	0x14b98f0	{"addr": "0x1414b98f0", "comment": "[re]\nAddressLib ID 104848\nSkyrimCoop: hooked by HookStackCreated as RealStackCreated (Code/client/Games/Skyrim/Papyrus/GuestScripts.cpp:142)\nAssociates a new BSScript::Stack with its queued call query object under vm+0x200 lock (used by ScriptTags::MoveToStack)."}

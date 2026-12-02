@@ -168,7 +168,8 @@ copy (guest): NotifyRespawn with looks -> ApplyActorLooks: FormState::Load puts 
 
 ## Actor alpha (`MiddleProcess::alphaMult`, 2026-12-01)
 
-Read in IDA on both 1.7.104 and 1.6.1170 (`agent-third-party-natives.tsv`).
+Read in IDA on 1.7.104 (journaled in `agent-third-party-natives.tsv`, plus `40098` in `agent-shout-kill-crash.tsv`),
+and inspected in IDA on 1.6.1170 (`docs/re/journal/` tracks `1.7.104/` only):
 
 - `MiddleProcess::alphaMult` sits at `+0x2C8` on both 1.7.104 and 1.6.1170 (`ActorProcess::SetAlpha` 39961,
   `ActorProcess::GetAlpha` 39960), initialized to `1.0f` when middle-high process data is constructed (40098).
@@ -180,8 +181,8 @@ Read in IDA on both 1.7.104 and 1.6.1170 (`agent-third-party-natives.tsv`).
   which writes `ActorProcess::SetFadeAlpha` (39611) and `BSFadeNode+0x100` (`unk100`).
 - `BSFadeNode::OnVisible` (105485) → `BSFadeNode::UpdateFade` (105486) checks `fadeNode+0x100`: if `> 1.5f`, it snaps
   `currentFade` (`+0x130`) and `unk140` (`+0x140`) immediately to `a2 - 2.0f`; otherwise it lerps toward `a2`.
-  `ShaderReferenceEffect::Update` also reads `alphaMult` via `Actor::GetAlphaMult` (38724) and subtracts `2.0f` when
-  `> 1.5f`.
+  `ShaderReferenceEffect::Update` (34913) also reads `alphaMult` via `Actor::GetAlphaMult` (38724) and subtracts
+  `2.0f` when `> 1.9f`.
 - Therefore a copy showing `1.0` against an owner's `2.25` (measured on GTS QASmoke resident NPC Eurydice) is a real
   visual difference (opaque vs 0.25 alpha). `ActorStatePart` carries `Alpha` and applies it to copies via 39961 and
-  `Actor::UpdateAlpha` (38721).
+  `Actor::UpdateAlpha` (38721), keeping the record pending while `middleProcess` is null (`ActorStateFields::HasAlpha`).

@@ -694,8 +694,9 @@ struct StillBridges : IActorBridge, IPlayerBridge, IFormBridge, IWorldBridge
     void SetCopyNoise(uint32_t aFormId, int32_t aNoise) noexcept override
     {
     }
-    void SetCopyAlpha(uint32_t aFormId, float aAlpha) noexcept override
+    bool SetCopyAlpha(uint32_t aFormId, float aAlpha) noexcept override
     {
+        return true;
     }
     void CopyEnterKillMove(uint32_t aFormId, uint32_t aKillerFormId) noexcept override
     {

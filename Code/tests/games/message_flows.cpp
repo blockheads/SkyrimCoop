@@ -3,6 +3,8 @@
 #include "Party.h"
 #include "Fixtures.h"
 
+#include <scripts/RoutedCallEvent.h>
+
 using namespace PartyRules;
 
 namespace
@@ -151,33 +153,70 @@ SCENARIO("A guest's action's message box shows on its game only", "[messages]")
     CHECK(Party::Engine(host).Messages == std::vector<std::string>{"The ground shakes", "guest's"});
 }
 
-SCENARIO("A third-party SKSE native stays local and never relays across the wire", "[messages]")
+SCENARIO("A third-party SKSE native stays local and is refused across all incoming dispatch paths", "[messages]")
 {
-    Party party;
+    Party party(1, InSmoke);
     World& host = party.Host();
     World& guest = party.Guest();
+    party.Until([&] { return PlayerCopy(Party::Engine(host)) != 0; }, "the host's game has the guest's player");
+    const uint32_t cCopy = PlayerCopy(Party::Engine(host));
+    const LocalCall cThirdParty{.Class = "JZCL_TCCHelperFunctions", .Function = "FillBookListSKSE"};
 
-    party.WorldScript(guest, {.Class = "JZCL_TCCHelperFunctions", .Function = "FillBookListSKSE"});
-    party.WorldScript(guest, {.Class = "Debug", .Function = "Notification", .Arguments = {std::string("marker")}});
-    party.Until([&] { return !Party::Engine(host).Messages.empty(); }, "the host shows the guest's marker");
+    // Outgoing/local call on guest stays local; wait for marker on host before sending incoming calls.
+    party.WorldScript(guest, cThirdParty);
+    party.WorldScript(guest, {.Class = "Debug", .Function = "Notification", .Arguments = {std::string("local-done")}});
+    party.Until([&] { return !Party::Engine(host).Messages.empty(); }, "host sees guest marker");
+    CHECK(Party::Engine(host).Messages == std::vector<std::string>{"local-done"});
+    CHECK(Party::Engine(guest).Messages == std::vector<std::string>{"0", "local-done"});
 
-    CHECK(Party::Engine(host).Messages == std::vector<std::string>{"marker"});
+    party.As(host, [&] {
+        host.GetRunner().Trigger(RoutedCallEvent{.To = CallTo::kOthers, .Call = cThirdParty});
+        Party::Engine(host).Waiting.insert(7001);
+        host.GetRunner().Trigger(RoutedCallEvent{.To = CallTo::kOwner, .GuestFormId = cCopy, .ReplyId = 7001, .Call = cThirdParty});
+    });
+    party.As(guest, [&] {
+        Party::Engine(guest).Waiting.insert(7002);
+        guest.GetRunner().Trigger(RoutedCallEvent{.To = CallTo::kHost, .ReplyId = 7002, .Call = cThirdParty});
+    });
+    party.WorldScript(guest, {.Class = "Debug", .Function = "Notification", .Arguments = {std::string("guest-after")}});
+    party.WorldScript(host, {.Class = "Debug", .Function = "Notification", .Arguments = {std::string("host-after")}});
+
+    party.Until(
+        [&] {
+            const auto& hostMsgs = Party::Engine(host).Messages;
+            const auto& guestMsgs = Party::Engine(guest).Messages;
+            return Party::Engine(host).ScriptReturns.contains(7001) &&
+                   Party::Engine(guest).ScriptReturns.contains(7002) &&
+                   std::ranges::find(hostMsgs, "guest-after") != hostMsgs.end() &&
+                   std::ranges::find(guestMsgs, "host-after") != guestMsgs.end();
+        },
+        "refused replies and post-markers arrive on both games");
+
+    CHECK(std::ranges::count(Party::Engine(host).Messages, "0") == 0);
+    CHECK(std::ranges::count(Party::Engine(guest).Messages, "0") == 1);
+    CHECK(std::holds_alternative<std::monostate>(Party::Engine(host).ScriptReturns.at(7001)));
+    CHECK(std::holds_alternative<std::monostate>(Party::Engine(guest).ScriptReturns.at(7002)));
 }
 
-SCENARIO("A guest's delayed message box stays on the guest and never blocks the host", "[messages]")
+SCENARIO("A guest's Message.Show follows BGSMessage::flags: modal boxes stay local while non-startup HUD notices relay", "[messages]")
 {
     Party party;
     World& host = party.Host();
     World& guest = party.Guest();
-    const LocalCall cModBox{.Class = "Message", .Function = "Show", .Self = LocalForm{0xFE874857}};
+    Party::Engine(host).HudMessages.insert(0xFE874857);
+    Party::Engine(guest).HudMessages.insert(0xFE874857);
 
-    party.WorldScript(guest, cModBox);
-    party.WorldScript(guest, {.Class = "Debug", .Function = "Notification", .Arguments = {std::string("marker")}});
-    party.Until([&] { return !Party::Engine(host).Messages.empty(); }, "the host shows the guest's marker");
+    const LocalCall cModalBox{.Class = "Message", .Function = "Show", .Self = LocalForm{0xFE92C81D}};
+    const LocalCall cHudNotice{.Class = "Message", .Function = "Show", .Self = LocalForm{0xFE874857}};
+
+    party.WorldScript(guest, cModalBox);
+    party.As(guest, [&] { Party::Engine(guest).RunScript(cHudNotice, 0, false, false, false, true); });
+    party.WorldScript(guest, cHudNotice);
+    party.Until([&] { return !Party::Engine(host).Messages.empty(); }, "the host shows the guest's non-startup HUD Message.Show");
 
     CHECK(Party::Engine(guest).Boxes.size() == 1);
     CHECK(Party::Engine(host).Boxes.empty());
-    CHECK(Party::Engine(host).Messages == std::vector<std::string>{"marker"});
+    CHECK(Party::Engine(host).Messages == std::vector<std::string>{"FE874857"});
 }
 
 SCENARIO("A host startup lifecycle message box stays on the host while a normal story box reaches the guest", "[messages]")

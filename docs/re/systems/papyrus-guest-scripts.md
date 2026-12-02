@@ -429,22 +429,30 @@ before NotifyDialoguePicked returns, so clearing the picker there misclassifies 
 
 ## Non-engine SKSE/plugin natives (2026-12-01)
 
-Read in IDA on 1.7.104 (names in `agent-third-party-natives.tsv`).
+Read in IDA on 1.7.104 (names in `agent-third-party-natives.tsv`):
 
 - `BSScript::Internal::VirtualMachine::BindNativeMethod` (104788) calls `ObjectTypeInfo::BindNativeMethod` (104325),
-  binding every `IFunction*` (vanilla `SkyrimSE.exe`, `skse64_*.dll`, and third-party SKSE plugin DLLs) identically.
-- Vanilla engine natives (`NativeFunction::Impl_ctor` 104653, e.g. `Actor` registration) uniquely have both their
-  `IFunction` vtable (`*(uintptr_t*)apFunction`) and their `+0x50` callback (`NativeFunction::pFunction`) inside
-  `SkyrimSE.exe` (`NativeReach::Game()`). SKSE and third-party plugin natives (such as `JZCL_TCCHelperFunctions.FillBookListSKSE`
-  in `TCCDisplayHelper.dll`) have their vtables and callbacks in their own DLLs.
-- Third-party plugin natives are never classified or routed across the wire (`NativeReach::IsEngineNative`,
-  `PartyRules::CallFacts::EngineNative`, and `PartyNatives::Run` refusing non-engine natives): forwarding a plugin's
-  custom native to another game runs it against uninitialized or game-local state and crashes the receiving process
-  (measured on GTS: `TCCDisplayHelper.dll+003B5E7`, `RAX=0`).
+  binding every `IFunction*` (engine globals, empty-state and named-state methods from `SkyrimSE.exe` or external DLLs)
+  through the same VM table.
+- Read in IDA on 1.7.104: vanilla engine natives (`NativeFunction::Impl_ctor` 104653, checked across engine native
+  registrations such as `Actor`) hold both their `IFunction` vtable (`*(uintptr_t*)apFunction`) and their `+0x50`
+  callback pointer (`NativeFunction::pFunction`) inside `SkyrimSE.exe` (`NativeReach::Game()`).
+- Measured on GTS (`TCCDisplayHelper.dll+0x3B5E7`, `RAX=0`): when `JZCL_TCCHelperFunctions.FillBookListSKSE` was
+  relayed to the guest, the fault landed inside `TCCDisplayHelper.dll`. Inferred from `104653`, CommonLibSSE's
+  `NativeFunction` (`_stub` / `std::function` at `+0x50`), and SKSE's native registration pattern: SKSE and third-party
+  SKSE plugin natives place their `IFunction` vtable (and, for non-engine wrappers, their callback/thunk) in their own
+  DLL rather than `SkyrimSE.exe`.
+- Third-party plugin natives are never classified or routed (`NativeReach::IsEngineNative`,
+  `PartyRules::CallFacts::EngineNative`), and incoming routed dispatch (`PartyNatives::Run`, `HostEngine::RunFor`,
+  `GuestEngine::RunPlayerNative`) rejects them via `GlobalCall::IsAllowedRoutedCall`. `ObjectTypeInfo::GetFunction`
+  searches globals and empty-state member functions (per `104325`, static natives live in globals, while named-state
+  methods are separate), so lookup misses fail closed for static calls or stateless types while allowing non-native
+  named-state script methods.
 
 ## Modal `MessageBoxMenu` vs HUD notifications (2026-12-01)
 
-Read in IDA on 1.7.104 and 1.6.1170.
+Read in IDA on 1.7.104 (journaled in `agent-third-party-natives.tsv`), and inspected in IDA on 1.6.1170 (`docs/re/journal/`
+tracks `1.7.104/` only):
 
 - `papyrus::Message::Show` (55255) checks `BGSMessage::flags` (`+0x60`) bit 0 (`kMessageBox`):
   - bit 0 set: calls `coop_messageShow` (442726) → `MessageBoxMenu::QueueMessage` (52271), opening a modal,
@@ -457,11 +465,20 @@ Read in IDA on 1.7.104 and 1.6.1170.
   update timer. Guest-run mod startup/status boxes stay on the guest instead of opening `MessageBoxMenu` on the host
   and blocking input. Host-run guest-action boxes (`GuestCause`, e.g. `relief-takes-client-relics`) still route to
   `Destination::kCauseGame`.
-- Local script lifecycle events (`OnInit`, `OnPlayerLoadGame`, `OnGameReload`, `GuestScripts::IsStartupEvent`) and timers
-  queued from them (`GuestScripts::Cause::Startup`, carried by `ScriptTags` across `RegisterForSingleUpdate` /
-  `Within` even before `OnConnected`, and checked up `BSScript::StackFrame::pPrevious` in `PartyNatives::Scope`) keep
-  all screen and control calls (`Call::kScreen`, `Call::kControls`) local on both host and guest unless a player's story
-  stage takes over (`Within(..., true)`). Measured on GTS: `GTS_StartUP::OnInit` (`GTS Patches - Quests.esp` `D700081C`)
-  previously relayed `GTS_StartUpMessage` (`FE92C81D`, `DNAM=1`) from the host onto the guest mid-session over open
-  dialogue (`dialogue-peer-starts`), while mods' `OnInit` / `OnPlayerLoadGame` notifications (`FE874857`, `2052F914`,
-  `3200CCD1`) were double-relayed in both directions.
+- Startup and lifecycle event path (read in IDA 1.7.104 in `agent-third-party-natives.tsv`, plus `53926` in
+  `agent-fus-ro-dah-trigger-stuck.tsv`): queued script events enter `RawFuncCallQuery` (`104943`, hooked by
+  `GuestScripts::HookCallQueued`), are attached to their `BSScript::Stack` on creation (`104848`), run natives
+  through `NativeFunctionBase::Call` (`104651`) until `Stack::Dtor` (`104480`), and timer registrations go through
+  `SkyrimVM::RegisterForUpdate` (`53937`) → `SkyrimVM::ProcessRegisteredUpdates` (`53926`) back into `104943`.
+- Event provenance for `GuestScripts::IsStartupEvent`:
+  - `OnInit` and `OnPlayerLoadGame`: engine-dispatched object/player-alias lifecycle events queued through `104943`
+    (`GTS_StartUP::OnInit` verified in GTS `GTS_StartUP.pex` + `GTS Patches - Quests.esp` `D700081C`, and measured on
+    the GTS duo relaying `GTS_StartUpMessage` `FE92C81D`, `DNAM=1`, onto the guest mid-dialogue in `dialogue-peer-starts`;
+    `OnPlayerLoadGame` also previously measured in `OwnEvents.h:51` on vanilla/GTS loads).
+  - `OnGameReload`: SkyUI/SKSE mod maintenance event (inferred from SkyUI `SKI_ConfigBase` convention, dispatched via
+    VM `SendEvent` → `104943`).
+- `GuestScripts::Cause::Startup` propagates across `ScriptTags` timers (`RegisterForSingleUpdate` / `OnUpdate`) and
+  `Within` even before session join, and `PartyNatives::Scope::FactsOf` checks `BSScript::StackFrame::pPrevious`, keeping
+  screen/control calls (`Call::kScreen`, `Call::kControls`) local on both host and guest unless a player's story stage
+  takes over (`Within(..., true)`). Other GTS `OnInit` notifications (`FE874857` `DNAM=0`, `2052F914`, `3200CCD1`) were
+  measured before and after the fix in GTS logs.

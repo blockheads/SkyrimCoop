@@ -20,7 +20,7 @@ struct BSScript
     struct IFunction;
 
     // A script's compiled type (CommonLibSSE-NG ObjectTypeInfo.h).
-    struct ObjectTypeInfo
+    struct ObjectTypeInfo : BSIntrusiveRefCounted
     {
         struct VariableInfo
         {
@@ -28,6 +28,7 @@ struct BSScript
             uintptr_t type;     // 08
         };
 
+        uint32_t DecRef() noexcept;
         // The type's own variables: after its user flags (8 bytes each) in data.
         const VariableInfo* GetVariables() const noexcept
         {
@@ -42,7 +43,6 @@ struct BSScript
         // This type or one it extends is aType.
         bool IsA(const ObjectTypeInfo* apType) const noexcept;
 
-        uint8_t unk00[0x8];
         BSFixedString name;          // 08
         ObjectTypeInfo* pParent;     // 10 BSTSmartPointer
         BSFixedString docString;     // 18
@@ -61,6 +61,7 @@ struct BSScript
         uint32_t pad2C;
         void* data; // 30
     };
+    static_assert(offsetof(ObjectTypeInfo, name) == 0x8);
 
     struct Object
     {

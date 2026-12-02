@@ -1302,6 +1302,8 @@ bool InSession() noexcept
 
 bool Run(const LocalCall& acCall, uint32_t aSource, uint32_t aKey) noexcept
 {
+    if (!FakeEngine::IsAllowedRoutedCall(acCall))
+        return false;
     auto& engine = FakeEngine::Current();
     if (aKey)
         engine.Copies.Sent(aSource, aKey);

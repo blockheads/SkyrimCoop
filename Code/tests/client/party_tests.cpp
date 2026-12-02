@@ -493,15 +493,18 @@ SCENARIO("Where a native's call runs", "[party][route]")
     }
     GIVEN("a startup or load lifecycle event (OnInit, OnPlayerLoadGame, OnGameReload, or its timer)")
     {
-        THEN("screen and controls calls stay local on both host and guest")
+        THEN("screen and controls calls stay local on both host and guest, even with a guest cause")
         {
             const Reach cModalScreen{.Kind = Call::kScreen, .Modal = true};
             CHECK(RouteOf({.Reach = cModalScreen, .Hosting = true, .Modal = true, .Startup = true}) == Routing{});
+            CHECK(RouteOf({.Reach = cModalScreen, .Cause = kGuest, .GuestCause = true, .Hosting = true, .Modal = true, .Startup = true}) == Routing{});
             CHECK(RouteOf({.Reach = {Call::kScreen}, .Hosting = true, .Startup = true}) == Routing{});
+            CHECK(RouteOf({.Reach = {Call::kScreen}, .Cause = kGuest, .GuestCause = true, .Hosting = true, .Startup = true}) == Routing{});
             CHECK(RouteOf({.Reach = {Call::kScreen}, .Guest = true, .Startup = true}) == Routing{});
             CHECK(RouteOf({.Reach = {Call::kScreen}, .Timer = true, .Hosting = true, .Startup = true}) == Routing{});
             CHECK(RouteOf({.Reach = {Call::kControls}, .Hosting = true, .Startup = true}) == Routing{});
             CHECK(RouteOf({.Reach = {Call::kControls}, .Cause = kGuest, .Story = true, .Startup = true}) == Routing{});
+            CHECK(RouteOf({.Reach = {Call::kControls}, .Cause = kGuest, .GuestCause = true, .Hosting = true, .Startup = true}) == Routing{});
         }
         THEN("party questions and visual shows still route")
         {

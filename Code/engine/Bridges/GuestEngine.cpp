@@ -299,9 +299,15 @@ void GuestEngine::ReleaseEye() noexcept
 bool GuestEngine::RunPlayerNative(const Payloads::RoutedCall& acCall, std::function<void(LocalValue)> aOnReturn) noexcept
 {
     const auto cCall = Utils::ToLocalCall(acCall.Call);
+    if (!cCall || !GlobalCall::IsAllowedRoutedCall(*cCall))
+    {
+        if (cCall)
+            spdlog::warn("GuestEngine: refused non-engine native {}.{} from host", cCall->Class, cCall->Function);
+        return false;
+    }
     // Untagged, a screen call is the story's and goes back out (HookCallQueued tags it).
     const GuestScripts::ScopedCause cOwnPlayer(PartyRules::kRoutedCallCause);
-    return cCall && GlobalCall::QueueCall(*cCall, std::move(aOnReturn));
+    return GlobalCall::QueueCall(*cCall, std::move(aOnReturn));
 }
 
 bool GuestEngine::RunScenePackage(const GameId& acPackage) noexcept

@@ -101,12 +101,13 @@ Routing RouteOf(const CallFacts& acFacts) noexcept
         if (acFacts.GuestCause && acFacts.Target == Target::kGuestCharacter)
             return {.To = Destination::kCauseGame, .Original = false};
     }
-    // The controls, the screen and shows: the party's for the story (cutscenes.md); a show whoever's action ran it.
-    // Modal UI (MessageBoxMenu) broadcasts only from the host's story, never from a guest, body script, own quest or startup.
+    // Startup lifecycle UI stays local even with a guest cause; modal boxes (52269/442726) broadcast from the host's story only.
+    if (acFacts.Startup && (cKind == Call::kControls || cKind == Call::kScreen))
+        return {};
     if (cKind == Call::kControls || cKind == Call::kScreen || cKind == Call::kShow)
     {
         const bool cLocalOnly =
-            cKind != Call::kShow && (acFacts.Body || acFacts.InOwnQuest || acFacts.Startup || (acFacts.Modal && !acFacts.Hosting));
+            cKind != Call::kShow && (acFacts.Body || acFacts.InOwnQuest || (acFacts.Modal && !acFacts.Hosting));
         const Share cWhose = Whose(acFacts.Cause, acFacts.Story);
         if (!cLocalOnly && (cKind == Call::kShow ? ShareOf(cKind, acFacts.Cause, acFacts.Story, 0) : cWhose) == Share::kParty)
             return {.To = Destination::kEveryGame, .Mark = cWhose == Share::kParty, .MarkFor = acFacts.Cause};

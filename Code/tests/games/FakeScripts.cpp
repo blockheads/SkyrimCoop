@@ -161,6 +161,8 @@ void FakeEngine::RunScript(const LocalCall& acCall, uint32_t aCause, bool aStory
         return cpForm && (cpForm->FormId == kPlayer || cpForm->FormId == cStackPlayer);
     };
     const bool cGuestQuestion = cIsGuestCharacter(aCause) && cReach.Kind == Call::kQuestion && cIsGuestCharacter(cSelf);
+    const bool cHudMessage =
+        SameName(acCall.Class, "Message") && SameName(acCall.Function, "Show") && cpSelf && HudMessages.contains(cpSelf->FormId);
     const CallFacts cFacts{.Reach = cReach,
                            .ReadsPlayer = cGuestQuestion && SameName(acCall.Function, "HasLOS"), // its camera (40520)
                            .Target = cSelf == kPlayer ? Target::kThisPlayer : cIsGuestCharacter(cSelf) ? Target::kGuestCharacter : Target::kNone,
@@ -177,7 +179,7 @@ void FakeEngine::RunScript(const LocalCall& acCall, uint32_t aCause, bool aStory
                            .SystemObject = cpSelf && (SystemQuestList.Contains(cpSelf->FormId) || SystemQuestList.IsGlobal(cpSelf->FormId)),
                            .CreatedObject = cpSelf && IsCreatedForm(cpSelf->FormId) && World::Get().ctx().at<CreatedIds>().ToSession(cpSelf->FormId).has_value(),
                            .EngineNative = !SameName(acCall.Class, "JZCL_TCCHelperFunctions"),
-                           .Modal = cReach.Modal,
+                           .Modal = cReach.Modal && !cHudMessage,
                            .Startup = aStartup};
     const Routing cRouting = InSession ? RouteOf(cFacts) : Routing{};
     if (cReach.Kind == Call::kQuestion && cRouting.To == Destination::kCauseGame)
@@ -361,7 +363,7 @@ uint32_t FakeEngine::Perform(const LocalCall& acCall, Call aKind, uint32_t aSelf
             const auto* cpText = acCall.Arguments.empty() ? nullptr : std::get_if<std::string>(&acCall.Arguments[0]);
             const auto* cpForm = std::get_if<LocalForm>(&acCall.Self);
             Messages.push_back(cpText ? *cpText : std::format("{:X}", cpForm ? cpForm->FormId : 0));
-            if (acCall.Class == "Message" && acCall.Function == "Show")
+            if (acCall.Class == "Message" && acCall.Function == "Show" && (!cpForm || !HudMessages.contains(cpForm->FormId)))
                 Boxes[m_openedBox = m_nextStack++] = Messages.back(); // latent: its stack waits for the answer
             return 0;
         }

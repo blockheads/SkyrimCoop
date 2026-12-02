@@ -439,22 +439,10 @@ Scope::~Scope() noexcept
 
 bool Run(const LocalCall& acCall, uint32_t aSource, uint32_t aKey) noexcept
 {
-    if (auto* pVm = GameVM::Get() ? GameVM::Get()->virtualMachine : nullptr)
+    if (!GlobalCall::IsAllowedRoutedCall(acCall))
     {
-        BSScript::ObjectTypeInfo* pType = nullptr;
-        if (pVm->GetScriptObjectType1(BSFixedString(acCall.Class.c_str()), &pType) && pType)
-        {
-            BSScript::IFunction* pFunction = nullptr;
-            for (const BSScript::ObjectTypeInfo* pCur = pType; pCur && !pFunction; pCur = pCur->pParent)
-                pFunction = pCur->GetFunction(acCall.Function.c_str());
-            const bool cRefused = pFunction && pFunction->GetIsNative() && !NativeReach::IsEngineNative(pFunction);
-            _InterlockedDecrement(reinterpret_cast<volatile long*>(pType));
-            if (cRefused)
-            {
-                spdlog::warn("PartyNatives: refused non-engine native {}.{} from player {}", acCall.Class, acCall.Function, aSource);
-                return false;
-            }
-        }
+        spdlog::warn("PartyNatives: refused non-engine native {}.{} from player {}", acCall.Class, acCall.Function, aSource);
+        return false;
     }
     if (aKey)
     {
