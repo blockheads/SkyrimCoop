@@ -6,6 +6,7 @@
 #include <followers/Records.h>
 #include <join/SaveService.h>
 #include <core/SessionIds.h>
+#include <death/DeathService.h>
 
 namespace
 {
@@ -130,4 +131,46 @@ SCENARIO("A saved temporary NPC discovered after a guest connects does not becom
     CHECK(host.Actors.contains(npc));
     CHECK(guest.CopiesOf(kLydia).size() == 1);
     party.Agree("the guest has only the host's follower copy");
+}
+
+// follower-anchor-dies, -disconnect: a follower whose guest anchor is down or gone follows the standing host, and its
+// guest again once it stands (respawned) or rejoins as a new copy (HostFollowers, Followers::Anchors).
+SCENARIO("A guest-anchored follower falls back to the host while its guest is down or away, then returns to it", "[followers][death][join]")
+{
+    const bool cDies = GENERATE(true, false);
+    INFO((cDies ? "the guest dies" : "the guest leaves"));
+    Party party(1, Plugins);
+    party.Agree("both players are present");
+    auto& host = Party::Engine(party.Host());
+    auto& guest = Party::Engine(party.Guest());
+    const uint32_t cHosts = Character(party, party.Host());
+    const uint32_t cGuests = Character(party, party.Guest());
+    uint32_t npc{};
+    party.As(party.Host(), [&] {
+        npc = host.LoadNpc(kLydia, kCell);
+        host.PartyFollowers.push_back({npc});
+        host.FollowerOrders.push_back({npc, cGuests, Followers::Command::Recruit});
+    });
+    const auto cFollows = [&](uint32_t aCharacter, const char* acpStep) {
+        party.Until([&] { return !host.FollowerTargets.empty() && host.FollowerTargets[0].Character == aCharacter; }, acpStep,
+                    [&] { return std::format("follows {:X}", host.FollowerTargets.empty() ? 0 : host.FollowerTargets[0].Character); });
+    };
+    cFollows(cGuests, "the follower follows the guest that recruited it");
+
+    if (cDies)
+    {
+        party.As(party.Guest(), [&] { guest.Hit(FakeEngine::kPlayer, 200.f); });
+        cFollows(cHosts, "its guest down, it follows the standing host");
+        party.Until([&] { return !guest.IsActorDead(FakeEngine::kPlayer) && !party.Guest().ctx().at<DeathService>().IsDown(); },
+                    "the guest respawns beside the standing party", {}, nullptr, std::chrono::seconds{30});
+        cFollows(cGuests, "its guest standing again, it follows it");
+    }
+    else
+    {
+        party.Leave(party.Guest());
+        cFollows(cHosts, "its guest away, it follows the host");
+        party.Join(party.Guest());
+        party.Agree("the guest is back");
+        cFollows(Character(party, party.Guest()), "it follows the returning guest's new copy");
+    }
 }

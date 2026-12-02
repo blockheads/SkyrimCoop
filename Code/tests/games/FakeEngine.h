@@ -105,6 +105,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
 
     uint32_t Controls = kAllControls; // ControlMap::enabledControls
     float ShakeSeconds = 0.f;         // the camera's shake left (Game.ShakeCamera), a frame a 60th of a second
+    std::set<uint32_t> Imods;         // image space modifiers on the screen (ImageSpaceModifier.Apply / Remove)
     // A script's calls on a body (cutscenes.md step 2): idles played, graph events sent (Debug.SendAnimationEvent), the
     // player AI-driven; its moves are travels (ObjectReference.MoveTo, MoveActorTo).
     std::map<uint32_t, std::vector<uint32_t>> Idles;

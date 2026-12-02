@@ -307,3 +307,58 @@ SCENARIO("A story's Debug.SendAnimationEvent on a player plays on each game's ow
         }
     }
 }
+
+namespace
+{
+constexpr uint32_t kFadeToBlack = 0x000F756D; // FadeToBlackImod
+LocalCall Imod(const char* acpFunction)
+{
+    return {.Class = "ImageSpaceModifier", .Function = acpFunction, .Self = LocalForm{kFadeToBlack},
+            .Arguments = std::string_view(acpFunction) == "Apply" ? std::vector<LocalValue>{1.f} : std::vector<LocalValue>{}};
+}
+LocalCall Shake()
+{
+    return {.Class = "Game", .Function = "ShakeCamera", .Arguments = {std::monostate{}, 0.5f, 2.0f}};
+}
+} // namespace
+
+// cutscene-fade-reaches-party, guest-cutscene-reaches-host: in a cutscene a world script's fade (and shake) reaches the
+// other game, clears with its Remove, and the controls come back with the cutscene's game.
+SCENARIO("A cutscene's fade and shake reach the other game and clear with it", "[cutscene][screen]")
+{
+    const bool cOnHost = GENERATE(true, false);
+    INFO((cOnHost ? "the host's cutscene" : "the guest's cutscene"));
+    Party party;
+    World& scripted = cOnHost ? party.Host() : party.Guest();
+    World& other = cOnHost ? party.Guest() : party.Host();
+    auto& here = Party::Engine(scripted);
+    auto& there = Party::Engine(other);
+
+    party.WorldScript(scripted, DisablePlayerControls());
+    party.Until([&] { return !there.Has(kMovement); }, "the cutscene takes the other game's controls");
+    party.WorldScript(scripted, Imod("Apply"));
+    party.WorldScript(scripted, Shake());
+    party.Until([&] { return there.Imods.contains(kFadeToBlack) && there.ShakeSeconds > 0; }, "the other game fades to black and shakes");
+    CHECK(here.Imods.contains(kFadeToBlack));
+
+    party.WorldScript(scripted, Imod("Remove"));
+    party.Until([&] { return !there.Imods.contains(kFadeToBlack); }, "the other game's fade clears with it");
+    CHECK(here.Imods.empty());
+    party.WorldScript(scripted, EnablePlayerControls());
+    party.Until([&] { return there.Has(kMovement | kFighting) && here.Has(kMovement | kFighting); }, "the controls come back with it");
+}
+
+// screen-reaches-party: outside a cutscene too, the host's script's shake and fade are the party's; no controls taken.
+SCENARIO("The host's script's shake and fade outside a cutscene reach the guest", "[cutscene][screen]")
+{
+    Party party;
+    auto& host = Party::Engine(party.Host());
+    auto& guest = Party::Engine(party.Guest());
+    party.WorldScript(party.Host(), Shake());
+    party.WorldScript(party.Host(), Imod("Apply"));
+    party.Until([&] { return guest.ShakeSeconds > 0 && guest.Imods.contains(kFadeToBlack); }, "the guest's screen shakes and fades");
+    CHECK(host.Imods.contains(kFadeToBlack));
+    party.WorldScript(party.Host(), Imod("Remove"));
+    party.Until([&] { return guest.Imods.empty(); }, "the guest's fade clears with the host's");
+    CHECK(guest.Has(kMovement | kFighting | kMainFour));
+}
