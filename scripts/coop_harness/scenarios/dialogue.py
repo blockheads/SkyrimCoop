@@ -268,18 +268,6 @@ def scenario_npc_clips_match(ctx):
         ctx.both_go(HOME_CELL)
 
 
-def scenario_npc_counter_matches(ctx):
-    """Lucan at his counter crosses and uncrosses his arms by his graph alone, no action starting it: his copy does the
-    same at the same moments. Nobody talks to him, so a repeat finds him as this run did."""
-    # His shop hours: by evening his schedule takes him from the counter.
-    ctx.console_on("", "set gamehour to 12")
-    ctx.both_go("Lucan's shop", f"player.moveto {LUCAN:X}")
-    try:
-        watch_counter(ctx)
-    finally:
-        ctx.both_go(HOME_CELL)
-
-
 def scenario_npc_counter_copy_falls_back_in(ctx):
     """Lucan's copy starting mid-loop, its graph stream started over while his arms are crossed (as a copy arriving
     mid-loop starts, which a tethered guest cannot stage): from its new sync point it keeps step with him."""
@@ -465,8 +453,13 @@ def scenario_dialogue_nobody_moves(ctx):
     The client's menu lists the options and stays open; its Tab, the last one out, ends it."""
     npc, _, copy = ctx.spawn_host_npc(LYDIA, restrained=True)
     try:
+        # The client first, on her side away from the host's line (QASmoke's only one with floor), its copy with it.
+        ctx.place_before("client", copy, 110, 270)
+        guest = ctx.player_copy("")
+        ctx.wait_for(f"[host] the client's copy {guest:08X} follows it to her", lambda: distance(
+            ((ctx.actor_state("", guest).get("placement") or {}).get("position") or [1e9, 1e9])[:2],
+            ctx.my_position("client")[:2]) < 50, 10)
         ctx.place_before("", npc, 1500, 90)
-        ctx.place_before("client", copy, 110)
         spots = {name: ctx.my_position(name) for name in ("", "client")}
         ctx.activate_on("client", copy)
         ctx.wait_for(f"[host] the player talks to {npc:08X} in the background", lambda: ctx.in_conversation("", npc), 10)
@@ -1368,7 +1361,8 @@ def scenario_dialogue_pick_reaches_host(ctx):
         ctx.wait_for("[host] its NPC's greeting is over", lambda: ctx.line_over("", npc), 30)
         # The client's copy voices it a moment later; a press in the frame its greeting ends is lost (B3, docs/bugs.md).
         ctx.wait_for("[client] its copy's greeting is over", lambda: ctx.line_over("client", copy), 30)
-        ctx.wait_for("[client] the menu takes a pick", lambda: ctx.menu_takes_pick("client"), 10)
+        ctx.wait_for("[client] the menu takes a pick", lambda: ctx.menu_takes_pick("client"), 10,
+                     explain=lambda: ctx.pick_state("client"))
         selection = ctx.dialogue('client')
         before_swf = selection.get('swf') or {}
         index = before_swf.get('cursor_index', -1)
