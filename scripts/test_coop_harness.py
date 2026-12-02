@@ -4359,3 +4359,27 @@ class PackDuoTests(unittest.TestCase):
 
         self.assertEqual(run_with_pack(None), 1)
         self.assertEqual(run_with_pack({"name": "pack"}), 0)
+
+    def test_hold_respawn_cleans_up_wolf_if_setup_fails(self):
+        session = Session()
+        self.addCleanup(session.close)
+        commands = []
+        session.client_on_host = lambda: 0xFF300
+        session.player_command = lambda game, req: {"level": 0}
+        session.spawn_host_npc = lambda base: (0xFF500, 12, 0xFF600)
+        session.console_on = lambda game, cmd: commands.append((game, cmd))
+        session.host_world = lambda npc: {}
+        session.wait_for = Mock(side_effect=TestFailure("the wolf never targeted"))
+
+        with self.assertRaises(TestFailure):
+            session.hold_respawn(standing="client")
+
+        self.assertEqual(commands, [
+            ("", "player.setav invisibility 1"),
+            ("", "FF500.stopcombat"),
+            ("", "FF500.startcombat FF300"),
+            ("", "FF500.disable"),
+            ("", "FF500.markfordelete"),
+            ("", "player.stopcombat"),
+            ("", "player.setav invisibility 0"),
+        ])

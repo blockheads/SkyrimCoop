@@ -594,4 +594,39 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         CHECK(LastTo(corpseSession, kHost, cCorpseBone)->Author == BodyAuthor::kOther);
         CHECK(LastTo(corpseSession, kHost, cCorpseBone)->Frame.Position.x == Approx(21.f));
     }
+
+    THEN("after a corpse's row retires, a late joiner's fresh grab at HoldSeq 1 stands while the prior dragger's stale frame stays refused")
+    {
+        Session lateSession;
+        const uint32_t cHostNpc = lateSession.Character(kHost);
+        const BodyKey cNpcBone{.Actor = cHostNpc, .Index = 0};
+        lateSession.Dead.insert(cHostNpc);
+
+        lateSession.Receive(kOtherPeer, StateOf(1000, 15.f, 0, 1, true, false, cNpcBone));
+        lateSession.Frame(1016);
+        REQUIRE(LastTo(lateSession, kHost, cNpcBone));
+
+        lateSession.Receive(kOtherPeer, StateOf(1020, 16.f, 1, 1, false, true, cNpcBone));
+        lateSession.Frame(1036);
+        // Host engine puts the guest's rest; HostBodies::Read clears FromGuest and retires the row.
+        lateSession.Moving.Rested = {{.Key = cNpcBone, .Position = {16.f, 0.f, 100.f}}};
+        lateSession.Frame(1052);
+        lateSession.Moving.Rested.clear();
+
+        const ConnectionId_t cLatePeer = 40;
+        lateSession.Join(cLatePeer, HostAuthorityTest::JoinRequest("Serana"));
+
+        lateSession.Outbox.clear();
+        lateSession.Receive(kOtherPeer, StateOf(1060, 12.f, 0, 1, true, false, cNpcBone));
+        lateSession.Frame(1068);
+        CHECK_FALSE(LastTo(lateSession, kHost, cNpcBone));
+
+        lateSession.Outbox.clear();
+        lateSession.Receive(cLatePeer, StateOf(1070, 24.f, 0, 1, true, false, cNpcBone));
+        lateSession.Frame(1086);
+        REQUIRE(LastTo(lateSession, kHost, cNpcBone));
+        CHECK(LastTo(lateSession, kHost, cNpcBone)->Author == BodyAuthor::kOther);
+        CHECK(LastTo(lateSession, kHost, cNpcBone)->Held);
+        CHECK(LastTo(lateSession, kHost, cNpcBone)->Frame.Position.x == Approx(24.f));
+    }
 }

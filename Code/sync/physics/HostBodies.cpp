@@ -95,12 +95,22 @@ void HostBodies::OnStates(const BodyStatesRequest& acMessage, ConnectionId_t aSe
         }
         const uint32_t cWas = m_authority.Of(cKey).Player;
         const uint32_t cSender = NumberOf(aSender);
+        const BodyAuthority::Claim cHeard{cSender, cState.AuthSeq, cState.HoldSeq, cState.Held, cState.AtRest};
+        if (const auto it = m_retired.find({cKey, aSender}); it != m_retired.end() && !BodyAuthority::Newer(cHeard, it->second))
+            continue;
         const bool cAccepted = m_authority.Accept(cSender, cState);
         spdlog::debug("HostBodies: {:x}'s state of {}: auth {} hold {} held {} rest {} at ({:.1f}, {:.1f}) {}", aSender, BodyLog::Describe(cKey),
                       cState.AuthSeq, cState.HoldSeq, cState.Held, cState.AtRest, cState.Frame.Position.x, cState.Frame.Position.y,
                       cAccepted ? "taken" : "refused");
         if (!cAccepted)
             continue;
+        if (cKey.Actor)
+        {
+            m_retired.erase({cKey, aSender});
+            auto& accepted = m_accepted[{cKey, aSender}];
+            if (BodyAuthority::Newer(cHeard, accepted))
+                accepted = cHeard;
+        }
         if (cWas != cSender && !cState.AtRest)
             spdlog::info("HostBodies: {:x} {} {}", aSender, cState.Held ? "holds" : "moves", BodyLog::Describe(cKey));
         Row& row = m_rows[cKey];
@@ -118,6 +128,28 @@ void HostBodies::OnStates(const BodyStatesRequest& acMessage, ConnectionId_t aSe
             spdlog::info("HostBodies: {:x}'s {} rests at ({:.0f}, {:.0f}, {:.0f})", aSender, BodyLog::Describe(cKey),
                          cState.Frame.Position.x, cState.Frame.Position.y, cState.Frame.Position.z);
     }
+}
+
+void HostBodies::RetireRow(const BodyKey& acKey) noexcept
+{
+    const auto cClaim = m_authority.Of(acKey);
+    for (auto it = m_accepted.begin(); it != m_accepted.end();)
+    {
+        if (it->first.first != acKey)
+        {
+            ++it;
+            continue;
+        }
+        const auto cFloor = BodyAuthority::Newer(cClaim, it->second) ? cClaim : it->second;
+        auto& retired = m_retired[it->first];
+        if (BodyAuthority::Newer(cFloor, retired))
+            retired = cFloor;
+        it = m_accepted.erase(it);
+    }
+    m_authority.Forget(acKey);
+    m_motions.Forget(acKey);
+    for (auto& [cPlayer, stream] : m_streams)
+        stream.Forget(acKey);
 }
 
 void HostBodies::Unclaim(const BodyKey& acKey, const char* acpWhy) noexcept
@@ -274,10 +306,7 @@ void HostBodies::Read(uint64_t aTick) noexcept
             (acRow.second.HostMoved && m_game.IsDead && m_game.IsDead(cKey.Actor)) ||
             (acRow.second.Released && aTick < acRow.second.Released + BodyTolerances::kSilentMs))
             return false;
-        m_authority.Retire(cKey);
-        m_motions.Forget(cKey);
-        for (auto& [cPlayer, stream] : m_streams)
-            stream.Forget(cKey);
+        RetireRow(cKey);
         return true;
     });
 }
@@ -346,6 +375,8 @@ void HostBodies::OnPlayerLeft(ConnectionId_t aPlayer) noexcept
     for (const BodyKey& cKey : m_authority.Bodies(NumberOf(aPlayer)))
         Unclaim(cKey, "its authority left");
     std::erase_if(m_ragdollRested, [aPlayer](const auto& acEntry) { return acEntry.second.Owner == aPlayer; });
+    std::erase_if(m_accepted, [aPlayer](const auto& acEntry) { return acEntry.first.second == aPlayer; });
+    std::erase_if(m_retired, [aPlayer](const auto& acEntry) { return acEntry.first.second == aPlayer; });
     m_streams.erase(aPlayer);
     m_numbers.erase(aPlayer);
 }
@@ -364,10 +395,7 @@ void HostBodies::OnRagdollRested(uint32_t aActorId, uint64_t aTick) noexcept
         const BodyKey& cKey = acRow.first;
         if (cKey.Actor != aActorId || m_authority.Of(cKey).Player != cOwnerNumber || acRow.second.Tick > rested.Tick)
             return false;
-        m_authority.Retire(cKey);
-        m_motions.Forget(cKey);
-        for (auto& [cPlayer, stream] : m_streams)
-            stream.Forget(cKey);
+        RetireRow(cKey);
         return true;
     });
 }

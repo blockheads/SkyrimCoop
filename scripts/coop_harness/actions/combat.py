@@ -837,6 +837,7 @@ class CombatActions:
         if hidden_host:
             # Keep the closer host unseen while the wolf takes its target, as death_spectate_respawn does.
             ctx.console_on("", "player.setav invisibility 1")
+        npc = None
         try:
             npc, _, _ = ctx.spawn_host_npc(WOLF)
             # It picks its own target first (Lydia, on the stage): a new combat on the standing player.
@@ -847,6 +848,12 @@ class CombatActions:
                          explain=lambda: {"ai": ctx.host_world(npc).get("ai"), "target": f"{target:X}"})
             ctx.freeze("", npc)
             return npc
+        except BaseException:
+            if npc is not None:
+                ctx.console_on("", f"{npc:X}.disable")
+                ctx.console_on("", f"{npc:X}.markfordelete")
+                ctx.console_on("", "player.stopcombat")
+            raise
         finally:
             if hidden_host:
                 ctx.console_on("", f"player.setav invisibility {invisible}")

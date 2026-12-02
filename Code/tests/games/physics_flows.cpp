@@ -897,6 +897,111 @@ SCENARIO("A guest's player drags a host NPC's corpse: it lies where the guest le
     CHECK(glm::distance(cHostBone(0).Flight.Body.Position, cGuestRest) > 30.f);
 }
 
+SCENARIO("A late-joining guest can drag a host NPC's corpse another guest already dragged", "[physics][mover][corpse-drag]")
+{
+    Party party(2, Plugins, false);
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& first = Party::Engine(party.Guest(0));
+    FakeEngine& late = Party::Engine(party.Guest(1));
+    party.Join(party.Guest(0));
+
+    uint32_t guard = 0;
+    party.As(party.Host(), [&] { guard = host.LoadNpc(kGuard, kSmoke, {20.f, 20.f, 0.f}); });
+    party.Until([&] { return first.CopiesOf(kGuard).size() == 1; }, "the first guest has the host's guard");
+    const uint32_t cFirstCopy = first.CopiesOf(kGuard)[0];
+    const uint32_t cSession = SessionOf(party.Host(), guard);
+    for (uint8_t i = 0; i < kRagdollBodies; ++i)
+    {
+        FakeEngine::Body bone;
+        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * i};
+        bone.RagdollOf = guard;
+        host.Bodies[{.Actor = guard, .Index = i}] = bone;
+        bone.RagdollOf = cFirstCopy;
+        first.Bodies[{.Actor = cSession, .Index = i}] = bone;
+    }
+    party.As(party.Host(), [&] {
+        host.Hit(guard, 200.f);
+        for (uint8_t i = 0; i < kRagdollBodies; ++i)
+            host.Knock({.Actor = guard, .Index = i}, {40.f * i, 30.f, 50.f}, {0.f, 2.f, 1.f});
+    });
+    const auto cHostBone = [&](uint8_t aIndex) -> FakeEngine::Body& { return host.Bodies.at({.Actor = guard, .Index = aIndex}); };
+    const auto cFirstBone = [&](uint8_t aIndex) -> FakeEngine::Body& { return first.Bodies.at({.Actor = cSession, .Index = aIndex}); };
+    party.Until([&] {
+        for (uint8_t i = 0; i < kRagdollBodies; ++i)
+            if (cFirstBone(i).Awake || cHostBone(i).Awake)
+                return false;
+        return cFirstBone(0).Rests > 0;
+    }, "the guard lies at rest before the first drag");
+
+    first.Grabbed = BodyKey{.Actor = cSession, .Index = 0};
+    for (int frame = 1; frame <= 60; ++frame)
+    {
+        for (uint8_t i = 0; i < kRagdollBodies; ++i)
+        {
+            auto& bone = cFirstBone(i);
+            bone.Awake = true;
+            bone.Flight.Resting = false;
+            bone.Flight.Body.Position.x += 2.f;
+            bone.Flight.Body.LinearVelocity = {};
+        }
+        party.Frame();
+    }
+    party.As(party.Guest(0), [&] { first.Grabbed.reset(); });
+    party.Until([&] {
+        for (uint8_t i = 0; i < kRagdollBodies; ++i)
+            if (cFirstBone(i).Awake || cHostBone(i).Awake ||
+                glm::distance(cHostBone(i).Flight.Body.Position, cFirstBone(i).Flight.Body.Position) >= FakeEngine::kRagdollNear)
+                return false;
+        return true;
+    }, "the guard settles after the first guest's drag");
+    for (int i = 0; i < 90; ++i)
+        party.Frame();
+    const glm::vec3 cAfterFirst = cHostBone(0).Flight.Body.Position;
+
+    for (uint8_t i = 0; i < kRagdollBodies; ++i)
+    {
+        FakeEngine::Body bone;
+        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * i};
+        late.Bodies[{.Actor = cSession, .Index = i}] = bone;
+    }
+    party.Join(party.Guest(1));
+    party.Until([&] { return late.CopiesOf(kGuard).size() == 1 && late.IsActorDead(late.CopiesOf(kGuard)[0]); },
+                "the late joiner has the dead guard");
+    const uint32_t cLateCopy = late.CopiesOf(kGuard)[0];
+    const auto cLateBone = [&](uint8_t aIndex) -> FakeEngine::Body& { return late.Bodies.at({.Actor = cSession, .Index = aIndex}); };
+    for (uint8_t i = 0; i < kRagdollBodies; ++i)
+        cLateBone(i).RagdollOf = cLateCopy;
+    party.Until([&] {
+        for (uint8_t i = 0; i < kRagdollBodies; ++i)
+            if (cLateBone(i).Awake ||
+                glm::distance(cHostBone(i).Flight.Body.Position, cLateBone(i).Flight.Body.Position) >= FakeEngine::kRagdollNear)
+                return false;
+        return true;
+    }, "the late joiner's copy rests where the first guest left it");
+
+    late.Grabbed = BodyKey{.Actor = cSession, .Index = 0};
+    for (int frame = 1; frame <= 60; ++frame)
+    {
+        for (uint8_t i = 0; i < kRagdollBodies; ++i)
+        {
+            auto& bone = cLateBone(i);
+            bone.Awake = true;
+            bone.Flight.Resting = false;
+            bone.Flight.Body.Position.x += 2.f;
+            bone.Flight.Body.LinearVelocity = {};
+        }
+        party.Frame();
+    }
+    party.As(party.Guest(1), [&] { late.Grabbed.reset(); });
+    party.Until([&] {
+        for (uint8_t i = 0; i < kRagdollBodies; ++i)
+            if (cLateBone(i).Awake || cHostBone(i).Awake ||
+                glm::distance(cHostBone(i).Flight.Body.Position, cLateBone(i).Flight.Body.Position) >= FakeEngine::kRagdollNear)
+                return false;
+        return glm::distance(cHostBone(0).Flight.Body.Position, cAfterFirst) > 80.f;
+    }, "the host's corpse moves with the late joiner's drag and settles there");
+}
+
 SCENARIO("A host NPC is knocked down alive: its copy goes down with it and lies as the host's, bone by bone", "[physics]")
 {
     Party party(1, Plugins);

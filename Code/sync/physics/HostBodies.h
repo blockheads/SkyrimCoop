@@ -63,6 +63,8 @@ private:
     void Stream(uint64_t aTick) noexcept;
     // Nobody's again: the host's game simulates it from where it is.
     void Unclaim(const BodyKey& acKey, const char* acpWhy) noexcept;
+    // Drop a ragdoll row and its global claim while remembering each prior sender's floor to refuse delayed frames.
+    void RetireRow(const BodyKey& acKey) noexcept;
     // A ragdoll body the sender's character owns, or any corpse (a player may drag it).
     [[nodiscard]] bool MayClaim(const BodyKey& acKey, ConnectionId_t aSender) const noexcept;
     [[nodiscard]] bool IsGuest(uint32_t aPlayer) const noexcept;
@@ -89,6 +91,8 @@ private:
     std::vector<BodyKey> m_held; // the host's player holds them
     std::map<ConnectionId_t, uint32_t> m_numbers;
     std::map<uint32_t, RagdollRest> m_ragdollRested;
+    std::map<std::pair<BodyKey, ConnectionId_t>, BodyAuthority::Claim> m_accepted;
+    std::map<std::pair<BodyKey, ConnectionId_t>, BodyAuthority::Claim> m_retired;
     uint32_t m_lastNumber{};
     uint64_t m_tick{};
 };

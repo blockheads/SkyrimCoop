@@ -77,6 +77,8 @@ public:
 
     // The state of a body as aReceiver hears it (who it is, from its side).
     [[nodiscard]] BodyState Stamp(const BodyFrame& acFrame, uint32_t aReceiver) const noexcept;
+    // a's numbers newer than b's: a newer HoldSeq wins over any AuthSeq.
+    [[nodiscard]] static bool Newer(const Claim& acA, const Claim& acB) noexcept;
 
     void Forget(const BodyKey& acKey) noexcept { m_bodies.erase(acKey); }
     void Clear() noexcept { m_bodies.clear(); }
@@ -88,8 +90,6 @@ private:
         uint64_t Touched{};
         std::optional<uint64_t> StillSince; // its group's, while waiting to rest
     };
-    // a's numbers newer than b's: a newer HoldSeq wins over any AuthSeq.
-    [[nodiscard]] static bool Newer(const Claim& acA, const Claim& acB) noexcept;
     [[nodiscard]] static bool Same(const Claim& acA, const Claim& acB) noexcept
     {
         return acA.HoldSeq == acB.HoldSeq && acA.AuthSeq == acB.AuthSeq;
