@@ -4,6 +4,8 @@ Recorded with the repro MCP (docs/design/repro-mcp.md)."""
 # recorded: 20261118-121025-frozen-wolf-kill-move.jsonl, 13 calls (scripts/check_scenarios.py)
 # hand-written: the recording kept only its passing detours; one forced kill-move blow in range, then what the host's
 # refusal leaves (a plain swing, the pair ended), as GameTests pair_claim_flows.cpp does
+import math
+
 from ...common import KILL_MOVE_RANDOM, MELEE_GAP
 from ...objects import AnimTrace
 
@@ -22,7 +24,8 @@ def run(ctx):
         ctx.console_on("", f"{wolf:08X}.damageav health {ctx.host_world(wolf)['values']['health'] - 3:.0f}")
         ctx.wait_on("client", "the wolf's copy shows it one hit from death",
                     lambda actors: (actors.get(str(copy), {}).get("health") or 100) < 5, 3)
-        ctx.place_before("client", copy, MELEE_GAP)
+        front = math.degrees(ctx.actors_on("client")[str(copy)]["rotation"][2])  # its front, as kill_move_on stands
+        ctx.place_before("client", copy, MELEE_GAP, front)
         ctx.wait_for("[client] a blow now is a kill move on the wolf's copy", lambda: (c := ctx.player_command(
             "client", {"cmd": "kill_move_check", "victim": copy})).get("should_attack_kill") and c.get("attack_target") == copy, 3)
         mark = ctx.log_trail("client", 1 << 62)[1]

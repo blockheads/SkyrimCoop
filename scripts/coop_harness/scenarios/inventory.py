@@ -161,7 +161,7 @@ def scenario_income_shared_spend_own(ctx):
         ctx.wait_party_gold(f"the guest's take is every player's: each carries {purse}", purse)
 
         heard = {game: ctx.system_chat(game) for game in ("", "client")}  # only lines after the spend count
-        spender = ctx.player_command("", {"cmd": "form", "form": 0x14}).get("name", "")  # the chat names the character
+        spender = ctx.player_record("")["name"]  # the chat names the spender's character
         ctx.console_on("", "player.removeitem f 30")
         ctx.wait_golds("only the host's player paid its 30", {"": purse - 30, "client": purse})
         for game in ("", "client"):  # everyone hears who spent it
