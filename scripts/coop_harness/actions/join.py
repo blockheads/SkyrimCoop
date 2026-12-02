@@ -160,26 +160,35 @@ class JoinActions:
 
     def journal_character_rows(ctx, instance):
         """The player opens Load, then the Journal's Character Selection (T, quest_journal.swf SystemPage): each row's
-        character id (4294967295 for Show all saves), the Journal then closed again."""
-        value = JoinActions.open_journal_load(ctx, instance)
-        ctx.wait_for("the load list or the character list opens", lambda: value("iCurrentState") in (1, 17), 10)
-        if value("iCurrentState") == 1:
-            ctx.tap_key(instance, 0x14)  # T: Character Selection
-        ctx.wait_for("the character list opens", lambda: value("iCurrentState") == 17, 10)
-        # The rows come after a save-thread scan (52882: 0x50000008, then 52890); vanilla always has Show all saves.
-        length = lambda: int(value("SaveLoadListHolder.List_mc.entryList.length") or 0)
+        character id (4294967295 for Show all saves) and how many saves the Load list showed first (None when the
+        Journal went straight to the characters), the Journal then closed again."""
+        rows, saves = [], None
         try:
-            ctx.wait_for("the character rows arrive", length, 5)
-        except TestFailure:
-            pass
-        rows = [int(value(f"SaveLoadListHolder.List_mc.entryList.{i}.id")) & 0xFFFFFFFF
-                for i in range(int(value("SaveLoadListHolder.List_mc.entryList.length") or 0))]
-        for _ in range(3):
-            if "Journal Menu" not in ctx.menus(instance):
-                break
-            ctx.tap_key(instance, 0x01)
-            time.sleep(0.5)
-        return {"rows": [f"{row:08X}" for row in rows]}
+            value = JoinActions.open_journal_load(ctx, instance)
+            ctx.wait_for("the load list or the character list opens", lambda: value("iCurrentState") in (1, 17), 10)
+            if value("iCurrentState") == 1:
+                try:  # its rows come after the same save-thread scan
+                    ctx.wait_for("the save rows arrive", lambda: int(value("SaveLoadListHolder.List_mc.entryList.length") or 0), 3)
+                except TestFailure:
+                    pass
+                saves = int(value("SaveLoadListHolder.List_mc.entryList.length") or 0)
+                ctx.tap_key(instance, 0x14)  # T: Character Selection
+            ctx.wait_for("the character list opens", lambda: value("iCurrentState") == 17, 10)
+            # The rows come after a save-thread scan (52882: 0x50000008, then 52890); vanilla always has Show all saves.
+            length = lambda: int(value("SaveLoadListHolder.List_mc.entryList.length") or 0)
+            try:
+                ctx.wait_for("the character rows arrive", length, 5)
+            except TestFailure:
+                pass
+            rows = [int(value(f"SaveLoadListHolder.List_mc.entryList.{i}.id")) & 0xFFFFFFFF
+                    for i in range(int(value("SaveLoadListHolder.List_mc.entryList.length") or 0))]
+        finally:
+            for _ in range(3):
+                if "Journal Menu" not in ctx.menus(instance):
+                    break
+                ctx.tap_key(instance, 0x01)
+                time.sleep(0.5)
+        return {"rows": [f"{row:08X}" for row in rows], "saves": saves}
 
 
     def expect_rows_only(ctx, instance):
@@ -395,6 +404,7 @@ class JoinActions:
         ctx.wait_for(f"[client] {what}: receives and loads the host's save, then joins", joined, timeout)
         ctx.wait_for("Each game shows the other player", ctx.both_see_each_other, 60)
         ctx.wait_for(f"[client] {what}: takes the host's weather and calendar after its load", lambda: not ctx.world_sync_problems(), 30)
+        ctx.wait_for(f"[client] {what}: the join's fade is over", lambda: "Fader Menu" not in ctx.menus("client"), 15)
         ctx.apply_pack_world_memcap(_game=ctx.game("client"))
 
 

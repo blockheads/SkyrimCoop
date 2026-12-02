@@ -71,9 +71,16 @@ Unknown names or tags fail. The six former equip/draw/drift scenarios are replac
 There are no aliases for removed names. [The coverage ledger](test-coverage.md) records every old destination.
 Late join, first creation, unloaded actors, message ordering and failure paths keep fresh fixtures.
 
-The default Skyrim selection omits `input`, `late-save`, and scenarios requiring two accounts. A tag run omits
-`restart` unless it is explicitly requested or a named scenario requires it. `late-save` flows require the saved
-story fixture documented by that flow (`duo --save NAME`); they cannot run against the empty QASmoke baseline.
+The default Skyrim selection omits `input`, `late-save`, `heavy`, and scenarios requiring two accounts. A tag run omits
+`restart` unless `restart`, `gate`, or `heavy` is requested or a named scenario requires it. `late-save` flows require
+the saved story fixture documented by that flow (`duo --save NAME`); they cannot run against the empty QASmoke baseline.
+
+Skyrim scenarios are organized in three tiers:
+- **`gate`** (`--tag gate`): one flow per engine seam the fake engine cannot show (37 flows): a real menu, script, Havok body, animation graph, save file or cell load. A flow whose seam another gate flow crosses, or whose outcome `GameTests` already asserts, stays in the default run. Only flows that pass **5/5 under `--shuffle`** hold `gate`; any new or fixed bug flow must pass 5/5 shuffled before entering `gate`.
+- **`full`** (default `scenario` run): all non-`heavy` flows, run before milestones or nightly; per-flow results append to `build/coop-test/flow-history.jsonl` (read with `coop_test.py history`, which tracks shuffled admission streaks).
+- **`heavy`** (`--tag heavy`): slow discovery matrices, soak gates, exhaustive `*-like-vanilla` physics trials, video-capturing observer probes, and vanilla reference controls (`kill-moves-every`, `save-load-gate`, `green-flash-observer-*`).
+
+For bug-fix Step 1 repros: record and play the bug in Skyrim first to prove it and teach `FakeEngine`. Every fix keeps its Step 1 scenario in the default run; it joins `gate` only when the bug lives at a real Skyrim engine boundary (`FakeEngine` cannot emulate it) or add it as a checkpoint in an existing canonical flow.
 
 ## Run targeted Skyrim flows
 
@@ -190,12 +197,22 @@ how the game plays without us: `launch --vanilla`'s stand-in plugin (build `Skyr
 and no view. The game keeps running until `stop`, and the next normal launch redeploys ours.
 
 The runner restores the baseline before the batch and after each flow. A baseline records placement, equipment,
-level, maximum actor values, weather/calendar and actor population. Saved stories keep quest weather/time and
+level, maximum actor values, the items each player and its copy carry, weather/calendar and actor population;
+a player still in combat or behind an open menu is off it too. The reset gives each player back its items (a
+copy follows its owner) and closes a left menu with Esc. Saved stories keep quest weather/time and
 placed story actors; new test actors still fail cleanup. The same actor, world and lock comparisons run after actions.
 Existing baseline world differences are recorded once. New differences left after cleanup fail that flow; the
-runner does not expand that initial allowance to hide contamination. Instead it boots the duo again with the
-arguments it was booted with (`boot.json` beside the host's `home.json`, written by `duo --keep-running`), records the
-fresh baseline and goes on; the summary names each flow that broke the baseline. The same happens when the games are
+runner does not expand that initial allowance to hide contamination. Instead it gets the games back without a boot:
+
+```
+duo --keep-running, and each batch's start: settle -> the host saves `coop-baseline` (BASELINE_SAVE)
+a flow leaves the games off the baseline (still that flow's cleanup FAIL)
+  -> the host loads coop-baseline, the guest loads with it (the MCP's retry), settle      [seconds]
+  -> still off, or the load failed -> boot again with boot.json's arguments               [minutes]
+reload (cog swap) -> host + join again -> settle; off the baseline -> the same two steps
+```
+
+The summary names each flow that broke the baseline and how it was restored. The same happens when the games are
 off the baseline before the first flow. `--no-restart` stops the batch there instead.
 
 Failures are reported as `setup`, `action`, `comparison` or `cleanup`. The original error stays first if cleanup

@@ -1,5 +1,6 @@
 """Actions for the co-op harness."""
 import collections
+from concurrent.futures import ThreadPoolExecutor
 import contextlib
 import math
 import time
@@ -46,13 +47,19 @@ class PhysicsActions:
 
     def sample_worlds(ctx, idle_samples=IDLE_SAMPLES):
         """Both games' worlds, and each again over a second: (host, guest, [host again], [guest again])."""
-        host, guest = ctx.world_state(""), ctx.world_state("client")
-        host_again, guest_again = [], []
-        for _ in range(idle_samples):
-            time.sleep(IDLE_INTERVAL)
-            host_again.append(ctx.world_state(""))
-            guest_again.append(ctx.world_state("client"))
-        return host, guest, host_again, guest_again
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            def read_both():
+                host_f = pool.submit(ctx.world_state, "")
+                guest_f = pool.submit(ctx.world_state, "client")
+                return host_f.result(), guest_f.result()
+            host, guest = read_both()
+            host_again, guest_again = [], []
+            for _ in range(idle_samples):
+                time.sleep(IDLE_INTERVAL)
+                h, g = read_both()
+                host_again.append(h)
+                guest_again.append(g)
+            return host, guest, host_again, guest_again
 
 
     def shared_world_differences(ctx, idle_samples=IDLE_SAMPLES):

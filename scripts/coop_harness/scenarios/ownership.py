@@ -189,8 +189,16 @@ def buys_house(ctx, buyer):
         if not beds or not chests:
             raise ctx.failure(f"[{name(user)}] Breezehome shows beds {beds} and containers {chests}")
         before = bounty(ctx)
-        chest = chests[0]
-        ctx.place_before(user, chest, 130)
+        # The first container a player can stand at: some stand in a corner with no clear spot before them.
+        refused = []
+        for chest in sorted(chests):
+            try:
+                ctx.place_before(user, chest, 130)
+                break
+            except TestFailure as error:
+                refused.append(f"{chest:X}: {error}")
+        else:
+            raise ctx.failure(f"[{name(user)}] no spot before any of Breezehome's containers: " + " | ".join(refused))
         ctx.activate_on(user, chest)
         ctx.wait_for(f"[{name(user)}] the container menu opens", lambda: "ContainerMenu" in ctx.menus(user), 10)
         ctx.tap_key(user, TAKE_ALL_KEY)

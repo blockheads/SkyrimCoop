@@ -830,15 +830,25 @@ class CombatActions:
     def hold_respawn(ctx, standing=""):
         """A host wolf fights the `standing` player, then is frozen: the party is in combat, so a downed player stays
         down (HostDeath's recovery waits for no standing player fighting). Returns the wolf; unstage removes it."""
-        npc, _, _ = ctx.spawn_host_npc(WOLF)
         target = 0x14 if standing == "" else ctx.client_on_host()
-        # It picks its own target first (Lydia, on the stage): a new combat on the standing player.
-        ctx.console_on("", f"{npc:X}.stopcombat")
-        ctx.console_on("", f"{npc:X}.startcombat {target:X}")
-        ctx.wait_for("the wolf fights the standing player",
-                     lambda: ctx.host_world(npc).get("ai", {}).get("combat_target") == target, 5)
-        ctx.freeze("", npc)
-        return npc
+        hidden_host = standing != ""
+        invisible = ctx.player_command("", {"cmd": "skill", "actor": 0x14, "index": 54})["level"] if hidden_host else 0
+        if hidden_host:
+            # Keep the closer host unseen while the wolf takes its target, as death_spectate_respawn does.
+            ctx.console_on("", "player.setav invisibility 1")
+        try:
+            npc, _, _ = ctx.spawn_host_npc(WOLF)
+            # It picks its own target first (Lydia, on the stage): a new combat on the standing player.
+            ctx.console_on("", f"{npc:X}.stopcombat")
+            ctx.console_on("", f"{npc:X}.startcombat {target:X}")
+            ctx.wait_for("the wolf fights the standing player",
+                         lambda: ctx.host_world(npc).get("ai", {}).get("combat_target") == target, 5,
+                         explain=lambda: {"ai": ctx.host_world(npc).get("ai"), "target": f"{target:X}"})
+            ctx.freeze("", npc)
+            return npc
+        finally:
+            if hidden_host:
+                ctx.console_on("", f"player.setav invisibility {invisible}")
 
 
     def drags_dead_player(ctx, dragger, back=1.0):
