@@ -96,8 +96,13 @@ void HostBodies::OnStates(const BodyStatesRequest& acMessage, ConnectionId_t aSe
         const uint32_t cWas = m_authority.Of(cKey).Player;
         const uint32_t cSender = NumberOf(aSender);
         const BodyAuthority::Claim cHeard{cSender, cState.AuthSeq, cState.HoldSeq, cState.Held, cState.AtRest};
-        if (const auto it = m_retired.find({cKey, aSender}); it != m_retired.end() && !BodyAuthority::Newer(cHeard, it->second))
-            continue;
+        if (const auto it = m_retired.find({cKey, aSender}); it != m_retired.end())
+        {
+            // After a silence timeout (unrested), newer ticks can resume the same claim; explicit rests require newer sequence numbers.
+            const bool cResumed = !it->second.Rested && BodyAuthority::Same(cHeard, it->second.Claim) && acMessage.Tick > it->second.Tick;
+            if (!BodyAuthority::Newer(cHeard, it->second.Claim) && !cResumed)
+                continue;
+        }
         const bool cAccepted = m_authority.Accept(cSender, cState);
         spdlog::debug("HostBodies: {:x}'s state of {}: auth {} hold {} held {} rest {} at ({:.1f}, {:.1f}) {}", aSender, BodyLog::Describe(cKey),
                       cState.AuthSeq, cState.HoldSeq, cState.Held, cState.AtRest, cState.Frame.Position.x, cState.Frame.Position.y,
@@ -108,8 +113,14 @@ void HostBodies::OnStates(const BodyStatesRequest& acMessage, ConnectionId_t aSe
         {
             m_retired.erase({cKey, aSender});
             auto& accepted = m_accepted[{cKey, aSender}];
-            if (BodyAuthority::Newer(cHeard, accepted))
-                accepted = cHeard;
+            if (BodyAuthority::Newer(cHeard, accepted.Claim))
+                accepted = {.Claim = cHeard, .Tick = acMessage.Tick, .Rested = cHeard.AtRest};
+            else if (BodyAuthority::Same(cHeard, accepted.Claim))
+            {
+                if (acMessage.Tick > accepted.Tick)
+                    accepted.Tick = acMessage.Tick;
+                accepted.Rested = accepted.Rested || cHeard.AtRest;
+            }
         }
         if (cWas != cSender && !cState.AtRest)
             spdlog::info("HostBodies: {:x} {} {}", aSender, cState.Held ? "holds" : "moves", BodyLog::Describe(cKey));
@@ -130,7 +141,7 @@ void HostBodies::OnStates(const BodyStatesRequest& acMessage, ConnectionId_t aSe
     }
 }
 
-void HostBodies::RetireRow(const BodyKey& acKey) noexcept
+void HostBodies::RetireRow(const BodyKey& acKey, bool aRested) noexcept
 {
     for (auto it = m_accepted.begin(); it != m_accepted.end();)
     {
@@ -139,9 +150,16 @@ void HostBodies::RetireRow(const BodyKey& acKey) noexcept
             ++it;
             continue;
         }
+        const bool cRested = aRested || it->second.Rested;
         auto& retired = m_retired[it->first];
-        if (BodyAuthority::Newer(it->second, retired))
-            retired = it->second;
+        if (BodyAuthority::Newer(it->second.Claim, retired.Claim))
+            retired = {.Claim = it->second.Claim, .Tick = it->second.Tick, .Rested = cRested};
+        else if (BodyAuthority::Same(it->second.Claim, retired.Claim))
+        {
+            if (it->second.Tick > retired.Tick)
+                retired.Tick = it->second.Tick;
+            retired.Rested = retired.Rested || cRested;
+        }
         it = m_accepted.erase(it);
     }
     m_authority.Forget(acKey);
@@ -304,7 +322,7 @@ void HostBodies::Read(uint64_t aTick) noexcept
             (acRow.second.HostMoved && m_game.IsDead && m_game.IsDead(cKey.Actor)) ||
             (acRow.second.Released && aTick < acRow.second.Released + BodyTolerances::kSilentMs))
             return false;
-        RetireRow(cKey);
+        RetireRow(cKey, m_authority.Of(cKey).AtRest);
         return true;
     });
 }
@@ -393,7 +411,7 @@ void HostBodies::OnRagdollRested(uint32_t aActorId, uint64_t aTick) noexcept
         const BodyKey& cKey = acRow.first;
         if (cKey.Actor != aActorId || m_authority.Of(cKey).Player != cOwnerNumber || acRow.second.Tick > rested.Tick)
             return false;
-        RetireRow(cKey);
+        RetireRow(cKey, true);
         return true;
     });
 }

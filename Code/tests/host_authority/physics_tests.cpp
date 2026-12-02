@@ -630,7 +630,7 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         CHECK(LastTo(lateSession, kHost, cNpcBone)->Frame.Position.x == Approx(24.f));
     }
 
-    THEN("after silence unclaims and retires a guest's ragdoll before streaming, its next wake at AuthSeq + 1 still reclaims it")
+    THEN("after silence unclaims and retires a guest's ragdoll before streaming, resumed frames and subsequent wakes still reclaim it")
     {
         Session silentSession;
         const uint32_t cActor = silentSession.Character(kPeer);
@@ -642,10 +642,17 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         for (int i = 1; i <= 35; ++i)
             silentSession.Frame(1016 + 100 * static_cast<uint64_t>(i));
 
+        // Stale tick <= 1000 stays refused, while a live resumed frame (> 1000) at the same AuthSeq is accepted.
         silentSession.Outbox.clear();
-        silentSession.Receive(kPeer, StateOf(4600, 11.f, 1, 0, false, false, cActorBone));
-        silentSession.Frame(4616);
+        silentSession.Receive(kPeer, StateOf(1000, 11.f, 1, 0, false, false, cActorBone));
+        silentSession.Frame(4550);
         CHECK_FALSE(LastTo(silentSession, kHost, cActorBone));
+
+        silentSession.Outbox.clear();
+        silentSession.Receive(kPeer, StateOf(4600, 15.f, 1, 0, false, false, cActorBone));
+        silentSession.Frame(4616);
+        REQUIRE(LastTo(silentSession, kHost, cActorBone));
+        CHECK(LastTo(silentSession, kHost, cActorBone)->Frame.Position.x == Approx(15.f));
 
         silentSession.Outbox.clear();
         silentSession.Receive(kPeer, StateOf(4700, 18.f, 2, 0, false, false, cActorBone));

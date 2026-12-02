@@ -2650,3 +2650,68 @@ SCENARIO("A guest's resting ragdoll does not spike the host's copy clock", "[phy
     });
     CHECK(party.Host().GetCopyClock().Network() < 100);
 }
+
+SCENARIO("An awake guest ragdoll resumes syncing to the host after a temporary stall retires its row", "[physics][ragdoll]")
+{
+    Party party(1, Plugins);
+    FakeEngine& guest = Party::Engine(party.Guest());
+    FakeEngine& host = Party::Engine(party.Host());
+    party.Agree("all players are present");
+    const uint32_t cSession = SessionOf(party.Guest(), FakeEngine::kPlayer);
+    REQUIRE(cSession != 0);
+    const auto cCopies = host.CopiesOf();
+    const auto cCopyIt = std::ranges::find_if(cCopies, [&](uint32_t aId) { return SessionOf(party.Host(), aId) == cSession; });
+    REQUIRE(cCopyIt != cCopies.end());
+    const uint32_t cCopy = *cCopyIt;
+
+    for (uint8_t i = 0; i < kRagdollBodies; ++i)
+    {
+        FakeEngine::Body bone;
+        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * i};
+        bone.RagdollOf = FakeEngine::kPlayer;
+        guest.Bodies[{.Actor = FakeEngine::kPlayer, .Index = i}] = bone;
+        bone.RagdollOf = cCopy;
+        host.Bodies[{.Actor = cSession, .Index = i}] = bone;
+    }
+
+    const auto moveAwake = [&](float aStepX) {
+        for (uint8_t i = 0; i < kRagdollBodies; ++i)
+        {
+            auto& bone = guest.Bodies.at({.Actor = FakeEngine::kPlayer, .Index = i});
+            bone.Awake = true;
+            bone.Flight.Resting = false;
+            bone.Flight.Body.Position.x += aStepX;
+            bone.Flight.Body.LinearVelocity = {60.f, 0.f, 0.f};
+        }
+    };
+
+    const BodyKey cHead{.Actor = cSession, .Index = kRagdollBodies - 1};
+    for (int frame = 0; frame < 30; ++frame)
+    {
+        moveAwake(1.f);
+        party.Frame();
+        std::this_thread::sleep_for(std::chrono::milliseconds(16));
+    }
+    party.Until([&] {
+        moveAwake(1.f);
+        return host.Bodies.at(cHead).Drives > 0;
+    }, "the host follows the guest's awake ragdoll");
+    const float cBeforeStall = host.Bodies.at(cHead).Flight.Body.Position.x;
+
+    // Stall only the guest past BodyTolerances::kSilentMs and kQuietUpdates so HostBodies unclaims and retires the row while the ragdoll stays awake.
+    const auto cStallStart = std::chrono::steady_clock::now();
+    for (int step = 1; step <= 45; ++step)
+    {
+        std::this_thread::sleep_until(cStallStart + std::chrono::milliseconds(50 * step));
+        party.Step(party.Host());
+    }
+
+    const auto cResumeStart = std::chrono::steady_clock::now();
+    for (int frame = 1; frame <= 60; ++frame)
+    {
+        std::this_thread::sleep_until(cResumeStart + std::chrono::milliseconds(16 * frame));
+        moveAwake(3.f);
+        party.Frame();
+    }
+    CHECK(host.Bodies.at(cHead).Flight.Body.Position.x > cBeforeStall + 60.f);
+}
