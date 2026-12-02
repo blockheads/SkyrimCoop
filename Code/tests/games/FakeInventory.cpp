@@ -815,7 +815,7 @@ ActorStateFields FakeEngine::GetActorStateFields(uint32_t aFormId) const noexcep
         return {};
     const Actor& cActor = it->second;
     return {cActor.State1, cActor.State2 | uint32_t(cActor.Weapon) << 5, cActor.InKillMove, cActor.InKillMove ? cActor.Killer : 0,
-            cActor.InKillMove && (cActor.InPair || cActor.InPairClip), cActor.Dead, cActor.Noise};
+            cActor.InKillMove && (cActor.InPair || cActor.InPairClip), cActor.Dead, cActor.Noise, cActor.Alpha};
 }
 
 ::Factions FakeEngine::GetActorFactions(uint32_t aFormId) const noexcept
@@ -857,6 +857,12 @@ void FakeEngine::SetCopyNoise(uint32_t aFormId, int32_t aNoise) noexcept
         it->second.Noise = aNoise;
         it->second.NoiseHeld = ActorStateRules::CopyNoiseTimer(aNoise) == ActorStateRules::kHeldNoise;
     }
+}
+
+void FakeEngine::SetCopyAlpha(uint32_t aFormId, float aAlpha) noexcept
+{
+    if (const auto it = Actors.find(aFormId); it != Actors.end() && it->second.Copy)
+        it->second.Alpha = aAlpha;
 }
 
 void FakeEngine::SetActionValue(uint32_t aFormId, int32_t aNoise) noexcept

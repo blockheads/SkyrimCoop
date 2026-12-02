@@ -119,7 +119,9 @@ Reach FakeReachOf(const LocalCall& acCall)
         {"Actor", "RemoveFromFaction", cStoryOnCopy}, {"Actor", "SetRace", cStory},
         {"VisualEffect", "", {Call::kShow}},     {"EffectShader", "", {Call::kShow}}, {"Actor", "PlaySubGraphAnimation", {Call::kShow}},
         {"Game", "ShakeCamera", {Call::kScreen}},
-        {"Debug", "Notification", {Call::kScreen}},  {"Debug", "MessageBox", {Call::kScreen}}, {"Message", "Show", {Call::kScreen}},
+        {"Debug", "Notification", {Call::kScreen}},  {"Debug", "MessageBox", {.Kind = Call::kScreen, .Modal = true}},
+        {"Message", "Show", {.Kind = Call::kScreen, .Modal = true}},
+        {"JZCL_TCCHelperFunctions", "FillBookListSKSE", {Call::kScreen}}, // third-party SKSE native reaching a sink
         {"Actor", "EquipItem", {Call::kItem}},     {"Actor", "UnequipItem", {Call::kItem}},
         {"Actor", "ShowBarterMenu", {Call::kPlayerMenu}},
         {"ObjectReference", "GetDistance", {Call::kQuestion}}, {"Actor", "HasLOS", {Call::kQuestion}},
@@ -139,7 +141,7 @@ Reach FakeReachOf(const LocalCall& acCall)
 }
 
 // PartyNatives::Scope around the native (PartyRules::RouteOf), the native's own effect here, and the party call after.
-void FakeEngine::RunScript(const LocalCall& acCall, uint32_t aCause, bool aStory, bool aBody, bool aTimer)
+void FakeEngine::RunScript(const LocalCall& acCall, uint32_t aCause, bool aStory, bool aBody, bool aTimer, bool aStartup)
 {
     const Reach cReach = FakeReachOf(acCall);
     const auto* cpSelf = std::get_if<LocalForm>(&acCall.Self);
@@ -173,7 +175,10 @@ void FakeEngine::RunScript(const LocalCall& acCall, uint32_t aCause, bool aStory
                            .PlayerInCall = cIsPlayer(acCall.Self) || std::ranges::any_of(acCall.Arguments, cIsPlayer),
                            .InSystemQuest = m_inSystemQuest,
                            .SystemObject = cpSelf && (SystemQuestList.Contains(cpSelf->FormId) || SystemQuestList.IsGlobal(cpSelf->FormId)),
-                           .CreatedObject = cpSelf && IsCreatedForm(cpSelf->FormId) && World::Get().ctx().at<CreatedIds>().ToSession(cpSelf->FormId).has_value()};
+                           .CreatedObject = cpSelf && IsCreatedForm(cpSelf->FormId) && World::Get().ctx().at<CreatedIds>().ToSession(cpSelf->FormId).has_value(),
+                           .EngineNative = !SameName(acCall.Class, "JZCL_TCCHelperFunctions"),
+                           .Modal = cReach.Modal,
+                           .Startup = aStartup};
     const Routing cRouting = InSession ? RouteOf(cFacts) : Routing{};
     if (cReach.Kind == Call::kQuestion && cRouting.To == Destination::kCauseGame)
     {

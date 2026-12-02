@@ -18,6 +18,8 @@
 #include <core/SessionIds.h>
 #include <core/World.h>
 
+#include <cmath>
+
 ActorStateService::ActorStateService(World& aWorld, entt::dispatcher& aDispatcher, TransportService& aTransport, IActorBridge& aActorBridge, CopyRecords& aRecords) noexcept
     : m_world(aWorld)
     , m_transport(aTransport)
@@ -76,6 +78,7 @@ ActorStatePart ActorStateService::ReadPart(uint32_t aFormId, const ActorStatePar
     const bool cDead = cFields.Dead || ActorStateRules::IsDeath(ActorStateRules::LifeOf(cFields.Flags1));
     part.HandsUp = ActorStateRules::SettledHands(cWeapon, cDead).value_or(apLast ? apLast->HandsUp : HandsUp(cWeapon));
     part.Noise = static_cast<uint32_t>(std::max(cFields.Noise, 0));
+    part.Alpha = cFields.Alpha;
     return part;
 }
 
@@ -138,6 +141,8 @@ ActorStateService::Applied ActorStateService::TryApply(uint32_t aId) noexcept
     // Its owner's noise, which the host's detection of it hears (stealth.md, "A player's noise").
     if (cFields.Noise != static_cast<int32_t>(part.Noise))
         m_actorBridge.SetCopyNoise(cFormId, static_cast<int32_t>(part.Noise));
+    if (std::fabs(cFields.Alpha - part.Alpha) > 1e-4f)
+        m_actorBridge.SetCopyAlpha(cFormId, part.Alpha);
     const WeaponState cWeapon = m_actorBridge.GetWeaponState(cFormId);
     // Waiting for its sync point, its hands come with it: an action now plays on the graph that point replaces.
     const bool cAwaitingPoint = m_world.GetGraphStreams().AwaitingPoint(cFormId);

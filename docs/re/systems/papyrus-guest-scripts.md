@@ -426,3 +426,42 @@ picker's game for a global native, PartyNatives::Scope routes a progression nati
 cause, story and source); a shared grant is relayed as the call and runs on every game's own player, tagged mirrored
 (`dragonborn.md`, "The party's calls"). Non-rewards still use PlayerNatives. HostConversation::OnPickSent sets 0x14 before the native menu picks: a begin fragment can queue
 before NotifyDialoguePicked returns, so clearing the picker there misclassifies the host's persuade as the story.
+
+## Non-engine SKSE/plugin natives (2026-12-01)
+
+Read in IDA on 1.7.104 (names in `agent-third-party-natives.tsv`).
+
+- `BSScript::Internal::VirtualMachine::BindNativeMethod` (104788) calls `ObjectTypeInfo::BindNativeMethod` (104325),
+  binding every `IFunction*` (vanilla `SkyrimSE.exe`, `skse64_*.dll`, and third-party SKSE plugin DLLs) identically.
+- Vanilla engine natives (`NativeFunction::Impl_ctor` 104653, e.g. `Actor` registration) uniquely have both their
+  `IFunction` vtable (`*(uintptr_t*)apFunction`) and their `+0x50` callback (`NativeFunction::pFunction`) inside
+  `SkyrimSE.exe` (`NativeReach::Game()`). SKSE and third-party plugin natives (such as `JZCL_TCCHelperFunctions.FillBookListSKSE`
+  in `TCCDisplayHelper.dll`) have their vtables and callbacks in their own DLLs.
+- Third-party plugin natives are never classified or routed across the wire (`NativeReach::IsEngineNative`,
+  `PartyRules::CallFacts::EngineNative`, and `PartyNatives::Run` refusing non-engine natives): forwarding a plugin's
+  custom native to another game runs it against uninitialized or game-local state and crashes the receiving process
+  (measured on GTS: `TCCDisplayHelper.dll+003B5E7`, `RAX=0`).
+
+## Modal `MessageBoxMenu` vs HUD notifications (2026-12-01)
+
+Read in IDA on 1.7.104 and 1.6.1170.
+
+- `papyrus::Message::Show` (55255) checks `BGSMessage::flags` (`+0x60`) bit 0 (`kMessageBox`):
+  - bit 0 set: calls `coop_messageShow` (442726) → `MessageBoxMenu::QueueMessage` (52271), opening a modal,
+    input-blocking `MessageBoxMenu` (`ScriptMessageBoxCallback`) and suspending the stack latently;
+  - bit 0 clear: calls `SendHUDMessage::ShowHUDMessage` (52933), showing non-blocking HUD text and returning `-1`.
+- `papyrus::Debug::MessageBox` (55376) unconditionally calls `MessageBoxMenu::CreateMessage` (52269) → modal `MessageBoxMenu`.
+- Under direct authority (`party-model.md` rule 5: "the host answers, the others see it"), a modal `MessageBoxMenu`
+  call (`Reach::Modal`) broadcasts to `Destination::kEveryGame` only from the host (`Hosting`), and never from a
+  body script (`Body`), a guest's own quest (`InOwnQuest`), a system quest (`InSystemQuest`), or a player-owned
+  update timer. Guest-run mod startup/status boxes stay on the guest instead of opening `MessageBoxMenu` on the host
+  and blocking input. Host-run guest-action boxes (`GuestCause`, e.g. `relief-takes-client-relics`) still route to
+  `Destination::kCauseGame`.
+- Local script lifecycle events (`OnInit`, `OnPlayerLoadGame`, `OnGameReload`, `GuestScripts::IsStartupEvent`) and timers
+  queued from them (`GuestScripts::Cause::Startup`, carried by `ScriptTags` across `RegisterForSingleUpdate` /
+  `Within` even before `OnConnected`, and checked up `BSScript::StackFrame::pPrevious` in `PartyNatives::Scope`) keep
+  all screen and control calls (`Call::kScreen`, `Call::kControls`) local on both host and guest unless a player's story
+  stage takes over (`Within(..., true)`). Measured on GTS: `GTS_StartUP::OnInit` (`GTS Patches - Quests.esp` `D700081C`)
+  previously relayed `GTS_StartUpMessage` (`FE92C81D`, `DNAM=1`) from the host onto the guest mid-session over open
+  dialogue (`dialogue-peer-starts`), while mods' `OnInit` / `OnPlayerLoadGame` notifications (`FE874857`, `2052F914`,
+  `3200CCD1`) were double-relayed in both directions.

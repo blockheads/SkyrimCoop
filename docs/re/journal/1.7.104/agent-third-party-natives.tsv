@@ -1,0 +1,45 @@
+time	op	id	rva	item
+2026-12-02T04:11:20Z	read	104651	0x14a9c10	{"name": "NativeFunctionBase::Call"}
+2026-12-02T04:11:20Z	read	104788	0x14b1ff0	{"name": "BSScript::Internal::VirtualMachine::BindNativeMethod"}
+2026-12-02T04:11:20Z	read	104653	0x14aa0f0	{"name": "NativeFunction::Impl_ctor"}
+2026-12-02T04:11:20Z	read	104325	0x1494c60	{"name": "sub_141494C60"}
+2026-12-02T04:11:20Z	read	55255	0xa19850	{"name": "papyrus::Message::Show"}
+2026-12-02T04:11:20Z	read	55256	0xa19ff0	{"name": "papyrus::Message::ShowAsHelpMessage"}
+2026-12-02T04:11:20Z	read	55376	0xa1f520	{"name": "papyrus::Debug::MessageBox"}
+2026-12-02T04:11:21Z	read	442726	0x962940	{"name": "coop_messageShow"}
+2026-12-02T04:11:21Z	read	52269	0x9625f0	{"name": "MessageBoxMenu::CreateMessage"}
+2026-12-02T04:11:21Z	read	54746	0xa02200	{"name": "papyrus::Actor::SetAlpha"}
+2026-12-02T04:11:21Z	read	22391	0x35e010	{"name": "GameFunc::handler::SetActorAlpha"}
+2026-12-02T04:11:21Z	read	39961	0x7270d0	{"name": "ActorProcess::SetAlpha"}
+2026-12-02T04:11:21Z	read	39960	0x7270a0	{"name": "sub_1407270A0"}
+2026-12-02T04:11:21Z	read	38721	0x6d43e0	{"name": "Actor::UpdateAlpha"}
+2026-12-02T04:11:21Z	read	38722	0x6d4510	{"name": "Actor::SetAlpha"}
+2026-12-02T04:11:21Z	read	38723	0x6d45a0	{"name": "Actor::GetAlpha"}
+2026-12-02T04:11:21Z	read	38724	0x6d45e0	{"name": "PlayerCharacter::sub_38724"}
+2026-12-02T04:11:22Z	read	38725	0x6d4600	{"name": "sub_1406D4600"}
+2026-12-02T04:11:22Z	read	39458	0x6fe5d0	{"name": "sub_1406FE5D0"}
+2026-12-02T04:11:22Z	read	39611	0x702990	{"name": "sub_140702990"}
+2026-12-02T04:11:22Z	read	39612	0x7029b0	{"name": "sub_1407029B0"}
+2026-12-02T04:11:22Z	read	105485	0x14e5f60	{"name": "BSFadeNode::OnVisible"}
+2026-12-02T04:11:22Z	read	105486	0x14e6170	{"name": "BSFadeNode::sub_105486"}
+2026-12-02T04:11:22Z	name	104325	0x1494c60	{"addr": "0x141494c60", "name": "ObjectTypeInfo::BindNativeMethod"}
+2026-12-02T04:11:22Z	name	39960	0x7270a0	{"addr": "0x1407270a0", "name": "ActorProcess::GetAlpha"}
+2026-12-02T04:11:22Z	name	38724	0x6d45e0	{"addr": "0x1406d45e0", "name": "Actor::GetAlphaMult"}
+2026-12-02T04:11:22Z	name	38725	0x6d4600	{"addr": "0x1406d4600", "name": "Actor::SetAlphaMult"}
+2026-12-02T04:11:22Z	name	39458	0x6fe5d0	{"addr": "0x1406fe5d0", "name": "ActorProcess::GetHighAlpha"}
+2026-12-02T04:11:22Z	name	39611	0x702990	{"addr": "0x140702990", "name": "ActorProcess::SetFadeAlpha"}
+2026-12-02T04:11:22Z	name	39612	0x7029b0	{"addr": "0x1407029b0", "name": "ActorProcess::GetFadeAlpha"}
+2026-12-02T04:11:22Z	name	105486	0x14e6170	{"addr": "0x1414e6170", "name": "BSFadeNode::UpdateFade"}
+2026-12-02T04:11:22Z	comment	104788	0x14b1ff0	{"addr": "0x1414b1ff0", "comment": "[re]\nAddressLib ID 104788\nSkyrimCoop: hooked by HookRegisterPapyrusFunction as RealRegisterPapyrusFunction (Code/client/Games/Skyrim/Papyrus/VirtualMachine.cpp:44)\nFrom 1.6.1170 (instruction offsets require review): vtable slot 0x18 of VirtualMachine (verified in IDA 2026-10-10); we hook it as HookRegisterPapyrusFunction\nAttaches every IFunction* (vanilla SkyrimSE.exe, SKSE, third-party plugins) identically via ObjectTypeInfo::BindNativeMethod (104325). Vanilla natives have both vtable and +0x50 callback inside SkyrimSE.exe; plugin natives do not."}
+2026-12-02T04:11:22Z	comment	104325	0x1494c60	{"addr": "0x141494c60", "comment": "AddressLib ID 104325. ObjectTypeInfo::BindNativeMethod: attaches a native IFunction* (vanilla, SKSE, or third-party DLL) to ObjectTypeInfo after checking class/state/signature match."}
+2026-12-02T04:11:22Z	comment	55255	0xa19850	{"addr": "0x140a19850", "comment": "[re]\nAddressLib ID 55255\npapyrus::Message::Show: checks BGSMessage::flags (+0x60) bit 0 (kMessageBox). Bit 0 set -> coop_messageShow (442726) -> MessageBoxMenu::QueueMessage (52271) (modal, latent). Bit 0 clear -> SendHUDMessage::ShowHUDMessage (52933) (non-blocking HUD text, returns -1)."}
+2026-12-02T04:11:22Z	comment	55376	0xa1f520	{"addr": "0x140a1f520", "comment": "[re]\nAddressLib ID 55376\npapyrus::Debug::MessageBox: unconditionally calls MessageBoxMenu::CreateMessage (52269) -> modal MessageBoxMenu."}
+2026-12-02T04:11:22Z	comment	39960	0x7270a0	{"addr": "0x1407270a0", "comment": "AddressLib ID 39960. ActorProcess::GetAlpha: reads middleHigh (+0x08) alphaMult at +0x2C8 (1.0f if no middleHigh)."}
+2026-12-02T04:11:22Z	comment	38721	0x6d43e0	{"addr": "0x1406d43e0", "comment": "[re]\nAddressLib ID 38721\nActor::UpdateAlpha: reads alphaMult via ActorProcess::GetAlpha (39960). If > 1.5f (no-fade sentinel +2.0f), subtracts 2.0f, multiplies by invisibility and high-process alpha (39458), re-adds 2.0f, and passes to Actor::SetAlpha (38722, vtable +0x708)."}
+2026-12-02T04:11:22Z	comment	38722	0x6d4510	{"addr": "0x1406d4510", "comment": "[re]\nAddressLib ID 38722\nUsed by plugin: po3-Tweaks/src/Fixes/FirstPersonAlpha.cpp:23\nActor::SetAlpha: stores alpha to highProcess+0x2A0 (39611) and BSFadeNode+0x100 (unk100). Values > 1.5f encode instant snap (target + 2.0f)."}
+2026-12-02T04:11:22Z	comment	38724	0x6d45e0	{"addr": "0x1406d45e0", "comment": "[re]\nAddressLib ID 38724\nActor::GetAlphaMult: reads actor+0xF8 (currentProcess) -> ActorProcess::GetAlpha (39960), returning alphaMult (+0x2C8) or 1.0f."}
+2026-12-02T04:11:22Z	comment	38725	0x6d4600	{"addr": "0x1406d4600", "comment": "AddressLib ID 38725. Actor::SetAlphaMult: forwards to ActorProcess::SetAlpha (39961) to write middleHigh+0x2C8. Callers: VATS::UpdateKillCam."}
+2026-12-02T04:11:22Z	comment	39458	0x6fe5d0	{"addr": "0x1406fe5d0", "comment": "AddressLib ID 39458. ActorProcess::GetHighAlpha: reads highProcess (+0x10) +0x134, or 1.0f."}
+2026-12-02T04:11:22Z	comment	39611	0x702990	{"addr": "0x140702990", "comment": "AddressLib ID 39611. ActorProcess::SetFadeAlpha: writes highProcess (+0x10) +0x2A0."}
+2026-12-02T04:11:22Z	comment	39612	0x7029b0	{"addr": "0x1407029b0", "comment": "AddressLib ID 39612. ActorProcess::GetFadeAlpha: reads highProcess (+0x10) +0x2A0, or 1.0f."}
+2026-12-02T04:11:22Z	comment	105486	0x14e6170	{"addr": "0x1414e6170", "comment": "[re]\nAddressLib ID 105486\nBSFadeNode::UpdateFade: reads fade target a2 (fadeNode+0x100). If a2 > 1.5f (no-fade +2.0f), snaps currentFade (+0x130) and unk140 (+0x140) immediately to a2 - 2.0f; else lerps toward a2."}

@@ -35,17 +35,33 @@ SCENARIO("A story's notification shows on every game", "[messages]")
     }
 }
 
-SCENARIO("A message box a quest shows, from either game, shows on every game", "[messages]")
+SCENARIO("A message box a host quest shows reaches the guest", "[messages]")
 {
     Party party;
     World& host = party.Host();
     World& guest = party.Guest();
     const LocalCall cBox{.Class = "Message", .Function = "Show", .Self = LocalForm{0x6A23B}};
 
-    party.WorldScript(guest, cBox);
-    party.Until([&] { return !Party::Engine(host).Messages.empty(); }, "the host shows the guest's quest box");
-    CHECK(Party::Engine(guest).Messages == std::vector<std::string>{"6A23B"});
+    party.WorldScript(host, cBox);
+    party.Until([&] { return !Party::Engine(guest).Messages.empty(); }, "the guest shows the host's quest box");
     CHECK(Party::Engine(host).Messages == std::vector<std::string>{"6A23B"});
+    CHECK(Party::Engine(guest).Messages == std::vector<std::string>{"6A23B"});
+}
+
+SCENARIO("A host body script's message box stays on the host", "[messages]")
+{
+    Party party;
+    World& host = party.Host();
+    World& guest = party.Guest();
+    const LocalCall cBox{.Class = "Message", .Function = "Show", .Self = LocalForm{0x6A23B}};
+
+    party.As(host, [&] { Party::Engine(host).RunScript(cBox, 0, false, true); });
+    party.WorldScript(host, cNotification);
+    party.Until([&] { return !Party::Engine(guest).Messages.empty(); }, "the guest shows the marker notification");
+
+    CHECK(Party::Engine(host).Boxes.size() == 1);
+    CHECK(Party::Engine(guest).Boxes.empty());
+    CHECK(Party::Engine(guest).Messages == std::vector<std::string>{"The ground shakes"});
 }
 
 SCENARIO("A player's own action's notification stays on that player's game", "[messages]")
@@ -133,4 +149,54 @@ SCENARIO("A guest's action's message box shows on its game only", "[messages]")
 
     THEN("the host shows only the markers")
     CHECK(Party::Engine(host).Messages == std::vector<std::string>{"The ground shakes", "guest's"});
+}
+
+SCENARIO("A third-party SKSE native stays local and never relays across the wire", "[messages]")
+{
+    Party party;
+    World& host = party.Host();
+    World& guest = party.Guest();
+
+    party.WorldScript(guest, {.Class = "JZCL_TCCHelperFunctions", .Function = "FillBookListSKSE"});
+    party.WorldScript(guest, {.Class = "Debug", .Function = "Notification", .Arguments = {std::string("marker")}});
+    party.Until([&] { return !Party::Engine(host).Messages.empty(); }, "the host shows the guest's marker");
+
+    CHECK(Party::Engine(host).Messages == std::vector<std::string>{"marker"});
+}
+
+SCENARIO("A guest's delayed message box stays on the guest and never blocks the host", "[messages]")
+{
+    Party party;
+    World& host = party.Host();
+    World& guest = party.Guest();
+    const LocalCall cModBox{.Class = "Message", .Function = "Show", .Self = LocalForm{0xFE874857}};
+
+    party.WorldScript(guest, cModBox);
+    party.WorldScript(guest, {.Class = "Debug", .Function = "Notification", .Arguments = {std::string("marker")}});
+    party.Until([&] { return !Party::Engine(host).Messages.empty(); }, "the host shows the guest's marker");
+
+    CHECK(Party::Engine(guest).Boxes.size() == 1);
+    CHECK(Party::Engine(host).Boxes.empty());
+    CHECK(Party::Engine(host).Messages == std::vector<std::string>{"marker"});
+}
+
+SCENARIO("A host startup lifecycle message box stays on the host while a normal story box reaches the guest", "[messages]")
+{
+    Party party;
+    World& host = party.Host();
+    World& guest = party.Guest();
+    const LocalCall cStartupBox{.Class = "Message", .Function = "Show", .Self = LocalForm{0xFE92C81D}};
+    const LocalCall cStoryBox{.Class = "Message", .Function = "Show", .Self = LocalForm{0x000E5F51}};
+
+    party.As(host, [&] { Party::Engine(host).RunScript(cStartupBox, 0, false, false, false, true); });
+    party.WorldScript(host, cStoryBox);
+    party.Until([&] { return !Party::Engine(guest).Boxes.empty(); }, "the guest shows the host's story box");
+
+    CHECK(Party::Engine(host).Boxes.size() == 2);
+    CHECK(Party::Engine(guest).Boxes.size() == 1);
+    CHECK(Party::Engine(guest).Messages == std::vector<std::string>{"E5F51"});
+
+    const uint32_t cStoryHostBox = Party::Engine(host).Boxes.rbegin()->first;
+    party.As(host, [&] { Party::Engine(host).AnswerBox(cStoryHostBox, 0); });
+    party.Until([&] { return Party::Engine(guest).Boxes.empty(); }, "the guest's story box closes when the host answers");
 }

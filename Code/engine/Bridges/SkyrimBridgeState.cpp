@@ -87,6 +87,7 @@ ActorStateFields SkyrimBridge::GetActorStateFields(uint32_t aFormId) const noexc
     fields.InPair = fields.InKillMove && (pActor->InPair() || pActor->InPairClip());
     fields.Dead = pActor->IsDead();
     fields.Noise = pActor->iActionValue;
+    fields.Alpha = pActor->currentProcess ? pActor->currentProcess->GetAlpha() : 1.0f;
     return fields;
 }
 
@@ -106,6 +107,15 @@ void SkyrimBridge::SetCopyNoise(uint32_t aFormId, int32_t aNoise) noexcept
         return;
     pActor->iActionValue = aNoise;
     pActor->fTimerOnAction = ActorStateRules::CopyNoiseTimer(aNoise);
+}
+
+void SkyrimBridge::SetCopyAlpha(uint32_t aFormId, float aAlpha) noexcept
+{
+    Actor* pActor = GetActor(aFormId);
+    if (!pActor || !pActor->GetExtension()->IsCopy() || !pActor->currentProcess || !pActor->currentProcess->middleProcess)
+        return;
+    pActor->currentProcess->SetAlpha(aAlpha);
+    pActor->UpdateAlpha();
 }
 
 ActorAiFields SkyrimBridge::GetActorAiFields(uint32_t aFormId) const noexcept

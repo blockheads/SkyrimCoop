@@ -165,3 +165,23 @@ copy (guest): NotifyRespawn with looks -> ApplyActorLooks: FormState::Load puts 
 - Fix: a copy with no point loaded into its graph yet (`GraphStreams::AwaitingPoint`: not held in a pair; a queued
   point, or one its old graph dropped as another project's, still waits) takes no hands action and stays due; on its stream it gets `ShowWeaponDrawn` (GameTests "A copy whose owner turns back from a
   werewolf plays no sheathe of its own"). A copy not yet fed by its stream (a fresh spawn) is unchanged.
+
+## Actor alpha (`MiddleProcess::alphaMult`, 2026-12-01)
+
+Read in IDA on both 1.7.104 and 1.6.1170 (`agent-third-party-natives.tsv`).
+
+- `MiddleProcess::alphaMult` sits at `+0x2C8` on both 1.7.104 and 1.6.1170 (`ActorProcess::SetAlpha` 39961,
+  `ActorProcess::GetAlpha` 39960), initialized to `1.0f` when middle-high process data is constructed (40098).
+- Values `> 1.5f` are **not** clamped to `1.0f`: `papyrus::Actor::SetAlpha(afTargetAlpha, abFade)` (54746) and console
+  `GameFunc::handler::SetActorAlpha` (22391) encode `!abFade` (instant snap, default `abFade = false`) as
+  `clamp(afTargetAlpha, 0.0, 1.0) + 2.0f`. Thus `2.25` means `0.25` opacity applied immediately without fading.
+- `Actor::UpdateAlpha` (38721) reads `alphaMult` via 39960; if `> 1.5f`, subtracts `2.0f`, multiplies by invisibility
+  and `ActorProcess::GetHighAlpha` (39458), re-adds `2.0f`, and calls `Actor::SetAlpha` (38722, vtable `+0x708`),
+  which writes `ActorProcess::SetFadeAlpha` (39611) and `BSFadeNode+0x100` (`unk100`).
+- `BSFadeNode::OnVisible` (105485) → `BSFadeNode::UpdateFade` (105486) checks `fadeNode+0x100`: if `> 1.5f`, it snaps
+  `currentFade` (`+0x130`) and `unk140` (`+0x140`) immediately to `a2 - 2.0f`; otherwise it lerps toward `a2`.
+  `ShaderReferenceEffect::Update` also reads `alphaMult` via `Actor::GetAlphaMult` (38724) and subtracts `2.0f` when
+  `> 1.5f`.
+- Therefore a copy showing `1.0` against an owner's `2.25` (measured on GTS QASmoke resident NPC Eurydice) is a real
+  visual difference (opaque vs 0.25 alpha). `ActorStatePart` carries `Alpha` and applies it to copies via 39961 and
+  `Actor::UpdateAlpha` (38721).
