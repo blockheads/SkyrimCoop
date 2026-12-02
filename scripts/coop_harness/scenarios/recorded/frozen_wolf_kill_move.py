@@ -24,7 +24,12 @@ def run(ctx):
         ctx.console_on("", f"{wolf:08X}.damageav health {ctx.host_world(wolf)['values']['health'] - 3:.0f}")
         ctx.wait_on("client", "the wolf's copy shows it one hit from death",
                     lambda actors: (actors.get(str(copy), {}).get("health") or 100) < 5, 3)
-        front = math.degrees(ctx.actors_on("client")[str(copy)]["rotation"][2])  # its front, as kill_move_on stands
+        # The wolf turned to the guest's side, where the guest stands clear; the blow from its front (wolf kill moves).
+        here, at = ctx.my_position("client"), ctx.place_of("client", copy)
+        front = math.degrees(math.atan2(here[0] - at[0], here[1] - at[1])) % 360
+        ctx.console_on("", f"{wolf:X}.setangle z {front:.0f}")
+        ctx.wait_for("[client] the wolf's copy faces the guest", lambda: abs((math.degrees(
+            ctx.actors_on("client")[str(copy)]["rotation"][2]) - front + 180) % 360 - 180) < 10, 5)
         ctx.place_before("client", copy, MELEE_GAP, front)
         ctx.wait_for("[client] a blow now is a kill move on the wolf's copy", lambda: (c := ctx.player_command(
             "client", {"cmd": "kill_move_check", "victim": copy})).get("should_attack_kill") and c.get("attack_target") == copy, 3)
