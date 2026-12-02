@@ -4200,10 +4200,19 @@ class PackDuoTests(unittest.TestCase):
             elif req.get("cmd") == "door_open" and req.get("open") is True:
                 (host_ref if game == "" else guest_ref)["open_state"] = 1
         session.object_command = failing_close
-        with self.assertRaises(TestFailure):
-            session.world_change_reaches_guest("lock", ("DOOR", 0), [], "{r}.lock 25", ["{r}.unlock"], {ref: dict(host_ref)})
+        stage_failed = session.world_change_reaches_guest("lock", ("DOOR", 0), [], "{r}.lock 25", ["{r}.unlock"], {ref: dict(host_ref)})
+        self.assertIn("stage", stage_failed)
         self.assertEqual(console_log[-2:], [("", {"cmd": "door_open", "object": ref, "open": True, "snap": False}),
                                             ("client", {"cmd": "door_open", "object": ref, "open": True, "snap": False})])
+        self.assertEqual((host_ref["open_state"], guest_ref["open_state"]), (1, 1))
+
+        # A host close timeout also reports "stage" and still reopens both doors without aborting.
+        session.object_command = lambda game, req: (
+            console_log.append((game, req)) or
+            ((host_ref if game == "" else guest_ref).__setitem__("open_state", 1) if req.get("open") is True else None)
+        )
+        host_timeout = session.world_change_reaches_guest("lock", ("DOOR", 0), [], "{r}.lock 25", ["{r}.unlock"], {ref: dict(host_ref)})
+        self.assertIn("stage", host_timeout)
         self.assertEqual((host_ref["open_state"], guest_ref["open_state"]), (1, 1))
 
         # If neither game reopens in cleanup, cleanup still reports "restore open" even when both doors match closed.
@@ -4328,3 +4337,25 @@ class PackDuoTests(unittest.TestCase):
         self.assertEqual(world_polls[""], 4)  # missing plate + no_3d + Closed + Ready
         self.assertEqual(polls[""], 8)        # 1 Closed + 7 Ready
         self.assertEqual(polls["client"], 7)
+
+    def test_command_duo_waits_for_qasmoke_plates_only_without_pack(self):
+        class StopBeforeSession(Exception):
+            pass
+
+        def run_with_pack(pack):
+            session = Session()
+            self.addCleanup(session.close)
+            session.check_prerequisites = Mock()
+            session.start_launch = Mock(return_value="launcher")
+            session.await_launch = Mock()
+            session.wait_cell_startup_animations = Mock()
+            session.start_session = Mock(side_effect=StopBeforeSession())
+            session.collect_logs = Mock()
+            args = argparse.Namespace(save=None, cell="QASmoke", keep_running=True, run_dir=Path("/tmp"))
+            with patch("coop_harness.commands.PACK", pack):
+                with self.assertRaises(StopBeforeSession):
+                    session.command_duo(args)
+            return session.wait_cell_startup_animations.call_count
+
+        self.assertEqual(run_with_pack(None), 1)
+        self.assertEqual(run_with_pack({"name": "pack"}), 0)

@@ -472,3 +472,21 @@ TEST_CASE("A knock goes on the stream at once, whenever the last state went", "[
     state.Frame.LinearVelocity = {350.f, 0.f, 0.f};
     CHECK(stream.Due({state}, cNext + 1).size() == 1);
 }
+
+TEST_CASE("Retire drops ownership while keeping sequence numbers to refuse stale drag frames", "[physics][authority]")
+{
+    BodyAuthority host;
+    const BodyKey cBone{.Actor = 7, .Index = 0};
+    REQUIRE(host.Accept(kOther, {.Frame = {.Key = cBone}, .Author = BodyAuthor::kYou, .AuthSeq = 0, .HoldSeq = 1, .Held = true}));
+    REQUIRE(host.Accept(kOther, {.Frame = {.Key = cBone}, .Author = BodyAuthor::kYou, .AuthSeq = 1, .HoldSeq = 1, .AtRest = true}));
+    REQUIRE(host.Accept(kGuest, {.Frame = {.Key = cBone}, .Author = BodyAuthor::kYou, .AuthSeq = 2, .HoldSeq = 1}));
+
+    host.Retire(cBone);
+    CHECK(host.Of(cBone) == BodyAuthority::Claim{.Player = BodyAuthority::kNobody, .AuthSeq = 2, .HoldSeq = 1, .Held = false, .AtRest = true});
+
+    // Delayed corpse-drag frame from the previous holder stays rejected.
+    CHECK_FALSE(host.Accept(kOther, {.Frame = {.Key = cBone}, .Author = BodyAuthor::kYou, .AuthSeq = 0, .HoldSeq = 1, .Held = true}));
+    // Owner's next wake and another guest's new grab both advance past the retired claim.
+    CHECK(host.Accept(kGuest, {.Frame = {.Key = cBone}, .Author = BodyAuthor::kYou, .AuthSeq = 3, .HoldSeq = 1}));
+    CHECK(host.Accept(kOther, {.Frame = {.Key = cBone}, .Author = BodyAuthor::kYou, .AuthSeq = 1, .HoldSeq = 2, .Held = true}));
+}

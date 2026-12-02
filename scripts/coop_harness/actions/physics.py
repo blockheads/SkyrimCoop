@@ -163,12 +163,17 @@ class PhysicsActions:
         try:
             if needs_close:
                 # Cmd_Lock (0x140358cd2) snaps an open door shut silently; snap both games closed at rest first.
-                for game in ("", "client"):
-                    ctx.object_command(game, {"cmd": "door_open", "object": ref, "open": False})
-                ctx.wait_for(f"[host] {ref:X} closed before {name}",
-                             lambda: (ctx.world_state("", [ref]).get(ref) or {}).get("open_state") == 3, 3)
+                try:
+                    for game in ("", "client"):
+                        ctx.object_command(game, {"cmd": "door_open", "object": ref, "open": False})
+                    ctx.wait_for(f"[host] {ref:X} closed before {name}",
+                                 lambda: (ctx.world_state("", [ref]).get(ref) or {}).get("open_state") == 3, 3)
+                except TestFailure as error:
+                    differences["stage"] = str(error)
+                    return differences
                 if left := ctx.guest_matches(ref):
-                    raise ctx.failure(f"[client] {ref:X} did not close before {name}: {left}")
+                    differences["stage"] = f"[client] {ref:X} did not close before {name}: " + "; ".join(f"{f} {t}" for f, t in left.items())
+                    return differences
             before = ctx.world_state("", [ref])[ref]
             since = {game: ctx.engine_events(game)[1] for game in ("", "client")}
             try:

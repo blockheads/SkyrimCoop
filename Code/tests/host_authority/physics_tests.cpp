@@ -553,4 +553,45 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         REQUIRE(LastTo(invalidSession, kHost, cActorBone));
         CHECK(LastTo(invalidSession, kHost, cActorBone)->Frame.Position.x == Approx(14.f));
     }
+
+    THEN("retiring an owner's ragdoll after another guest dragged it rejects stale drag frames while allowing new grabs and wakes")
+    {
+        Session corpseSession;
+        const uint32_t cCorpse = corpseSession.Character(kPeer);
+        const BodyKey cCorpseBone{.Actor = cCorpse, .Index = 0};
+        corpseSession.Dead.insert(cCorpse);
+
+        corpseSession.Receive(kOtherPeer, StateOf(1700, 15.f, 0, 1, true, false, cCorpseBone));
+        corpseSession.Frame(1716);
+        REQUIRE(LastTo(corpseSession, kHost, cCorpseBone));
+
+        corpseSession.Receive(kOtherPeer, StateOf(1720, 16.f, 1, 1, false, true, cCorpseBone));
+        corpseSession.Frame(1736);
+
+        corpseSession.Receive(kPeer, StateOf(1740, 17.f, 2, 1, false, false, cCorpseBone));
+        corpseSession.Frame(1756);
+
+        RecordRequest settled;
+        settled.Id = cCorpse;
+        settled.Part = {RecordKind::kRagdoll, 1, ToPartBytes(RagdollPart{.Tick = 1750, .Rests = {{.Key = cCorpseBone, .Position = {17.f, 0.f, 100.f}}}})};
+        corpseSession.Receive(kPeer, settled);
+
+        corpseSession.Outbox.clear();
+        corpseSession.Receive(kOtherPeer, StateOf(1760, 18.f, 0, 1, true, false, cCorpseBone));
+        corpseSession.Frame(1776);
+        CHECK_FALSE(LastTo(corpseSession, kHost, cCorpseBone));
+
+        corpseSession.Outbox.clear();
+        corpseSession.Receive(kPeer, StateOf(1800, 19.f, 3, 1, false, false, cCorpseBone));
+        corpseSession.Frame(1816);
+        REQUIRE(LastTo(corpseSession, kHost, cCorpseBone));
+        CHECK(LastTo(corpseSession, kHost, cCorpseBone)->Frame.Position.x == Approx(19.f));
+
+        corpseSession.Outbox.clear();
+        corpseSession.Receive(kOtherPeer, StateOf(1820, 21.f, 1, 2, true, false, cCorpseBone));
+        corpseSession.Frame(1836);
+        REQUIRE(LastTo(corpseSession, kHost, cCorpseBone));
+        CHECK(LastTo(corpseSession, kHost, cCorpseBone)->Author == BodyAuthor::kOther);
+        CHECK(LastTo(corpseSession, kHost, cCorpseBone)->Frame.Position.x == Approx(21.f));
+    }
 }

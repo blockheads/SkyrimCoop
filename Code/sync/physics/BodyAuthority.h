@@ -63,6 +63,8 @@ public:
     void Moved(const BodyKey& acKey) noexcept;
     // The host's game read it at rest: nobody's at once, a player's number moved on (the host's game is the arbiter).
     void Rested(const BodyKey& acKey) noexcept;
+    // A ragdoll bone rested without a stream row: nobody's now, numbers kept so older frames are still refused.
+    void Retire(const BodyKey& acKey) noexcept;
 
     // A guest: the host's state of a body. Old: this game's own claim stands, the state is not applied.
     enum class Heard

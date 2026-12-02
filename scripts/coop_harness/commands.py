@@ -26,6 +26,7 @@ from .common import (
     GAME,
     HOME_CELL,
     LOCK_PATTERN,
+    PACK,
     PLUGIN_LOADED,
     REPROS,
     ROOT,
@@ -186,7 +187,7 @@ class Commands:
                     ctx.await_launch(launch_args, started.pop(name)[1], _game=_game)
             for name, (launch_args, launcher) in started.items():
                 ctx.await_launch(launch_args, launcher, _game=ctx.game(name))
-            if not args.save and args.cell == HOME_CELL:
+            if not args.save and args.cell == HOME_CELL and not PACK:
                 ctx.wait_cell_startup_animations()
             _game = ctx.game('')
             port = ctx.start_session("", _game=_game)["port"]

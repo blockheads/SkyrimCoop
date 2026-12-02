@@ -274,7 +274,7 @@ void HostBodies::Read(uint64_t aTick) noexcept
             (acRow.second.HostMoved && m_game.IsDead && m_game.IsDead(cKey.Actor)) ||
             (acRow.second.Released && aTick < acRow.second.Released + BodyTolerances::kSilentMs))
             return false;
-        m_authority.Forget(cKey);
+        m_authority.Retire(cKey);
         m_motions.Forget(cKey);
         for (auto& [cPlayer, stream] : m_streams)
             stream.Forget(cKey);
@@ -364,7 +364,7 @@ void HostBodies::OnRagdollRested(uint32_t aActorId, uint64_t aTick) noexcept
         const BodyKey& cKey = acRow.first;
         if (cKey.Actor != aActorId || m_authority.Of(cKey).Player != cOwnerNumber || acRow.second.Tick > rested.Tick)
             return false;
-        m_authority.Forget(cKey);
+        m_authority.Retire(cKey);
         m_motions.Forget(cKey);
         for (auto& [cPlayer, stream] : m_streams)
             stream.Forget(cKey);

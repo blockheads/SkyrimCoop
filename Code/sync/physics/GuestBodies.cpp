@@ -245,7 +245,7 @@ bool GuestBodies::Hears(const BodyState& acState) noexcept
             // Nobody moves it (its mover left): this game's physics has it again, never the host's last frame of it.
             if (m_playedOwn.erase(cKey))
             {
-                m_authority.Forget(cKey);
+                m_authority.Retire(cKey);
                 m_world.ctx().at<BodyService>().Forget(cKey);
                 if (m_playedOwn.empty())
                     m_engine.FollowOwnRagdoll();
@@ -308,9 +308,9 @@ void GuestBodies::Ragdoll(uint64_t aTick, IGuestEngine::OwnBodies& aOwn, std::ve
     });
     for (BodyPose& rest : aOwn.RagdollRested)
     {
-        // At another player's rest: its numbers kept, so this game's next claim of it is newer than the host's row.
-        if (!m_playedOwn.erase(rest.Key))
-            m_authority.Forget(rest.Key);
+        // Numbers kept on rest so this game's next claim beats any retired host claim.
+        m_playedOwn.erase(rest.Key);
+        m_authority.Retire(rest.Key);
         m_stream.Forget(rest.Key);
         m_motions.Forget(rest.Key);
     }

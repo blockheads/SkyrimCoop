@@ -194,6 +194,17 @@ void BodyAuthority::Rested(const BodyKey& acKey) noexcept
     entry.StillSince.reset();
 }
 
+void BodyAuthority::Retire(const BodyKey& acKey) noexcept
+{
+    if (const auto it = m_bodies.find(acKey); it != m_bodies.end())
+    {
+        it->second.Is.Player = kNobody;
+        it->second.Is.Held = false;
+        it->second.Is.AtRest = true;
+        it->second.StillSince.reset();
+    }
+}
+
 BodyAuthority::Heard BodyAuthority::Hear(const BodyState& acState, uint32_t aMe) noexcept
 {
     const uint32_t cPlayer = acState.Author == BodyAuthor::kYou ? aMe : acState.Author == BodyAuthor::kOther ? kAnother : kNobody;
