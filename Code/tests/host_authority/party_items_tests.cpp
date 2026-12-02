@@ -134,6 +134,18 @@ TEST_CASE("The host's script's gift on a guest's character: that guest's game ge
     CHECK(Gifted(session, kOtherPeer));
     REQUIRE(session.SentTo<NotifyInventoryChanges>(kPeer).size() == 1); // its owner runs the change
     CHECK(session.SentTo<NotifyInventoryChanges>(kPeer)[0]->Item.Count == 1);
+    CHECK_FALSE(session.SentTo<NotifyInventoryChanges>(kPeer)[0]->Item.ExtraWorn);
+
+    SECTION("the story dressing that guest's character: it wears it, and every other player its copy")
+    {
+        session.Outbox.clear();
+        gift.Wear = true;
+        session.Receive(kHost, gift);
+        REQUIRE(session.SentTo<NotifyInventoryChanges>(kPeer).size() == 1);
+        CHECK(session.SentTo<NotifyInventoryChanges>(kPeer)[0]->Item.ExtraWorn);
+        CHECK(Gifted(session, kHost)->Wear);
+        CHECK(Gifted(session, kOtherPeer)->Wear);
+    }
 }
 
 TEST_CASE("A guest cannot change another player's party items; loot is no party item", "[HostAuthority][PartyItems]")
@@ -246,6 +258,19 @@ TEST_CASE("A guest's key arrival stays its own; every other player gets one if i
     }
     CHECK(session.SentTo<NotifyChatMessageBroadcast>(kOtherPeer).at(0)->ChatMessage == "Lydia found Iron Sword for the party");
 
+    SECTION("a guest naming another player's character gives nobody anything")
+    {
+        session.Outbox.clear();
+        RequestInventoryChanges other = found;
+        other.SessionId = cPlayers.at(kOtherPeer);
+        session.Receive(kPeer, other);
+        auto story = Sword(cPlayers.at(kOtherPeer), 1, false, "");
+        story.StoryGiven = true;
+        session.Receive(kPeer, story);
+        for (const ConnectionId_t cGame : {kHost, kPeer, kOtherPeer})
+            CHECK_FALSE(Gifted(session, cGame));
+        CHECK(session.SentTo<NotifyChatMessageBroadcast>(kHost).empty());
+    }
     SECTION("an ordinary item stays the finder's, copied to nobody")
     {
         session.Outbox.clear();

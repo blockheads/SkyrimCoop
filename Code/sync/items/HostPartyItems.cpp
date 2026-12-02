@@ -46,7 +46,7 @@ bool HostPartyItems::Change(const RequestInventoryChanges& acFound, ConnectionId
 {
     // A key or the story's gift: its finder's own, as any item; every other player gets its own copy.
     if (acFound.Item.Count > 0 && !acFound.Drop && !acFound.Item.ExtraName.starts_with(PartyItems::cTag) && m_game.ItemFormType &&
-        m_characters.IsPlayerCharacter(acFound.SessionId) &&
+        m_characters.IsPlayerCharacter(acFound.SessionId) && (aSender == m_players.Host() || m_characters.OwnerOf(acFound.SessionId) == aSender) &&
         PartyItems::KindOf(acFound.Item.BaseId.BaseId, m_game.ItemFormType(acFound.Item.BaseId), acFound.Item.IsQuestItem, acFound.StoryGiven,
                            acFound.AliasHeld) == PartyItems::Arrival::Copy)
     {

@@ -69,11 +69,10 @@ Inventory::Entry HostEngine::MoveAliasStack(TESObjectREFR& aContainer, TESBoundO
     return moved;
 }
 
-void HostEngine::HearItemChange(uint32_t aPlayer, const Inventory::Entry& acItem) noexcept
+void HostEngine::HearItemChange(uint32_t aCopyFormId, const GameId& acItem, int32_t aChange) noexcept
 {
-    const uint32_t cCopy = Utils::GetFormIdBySessionId(aPlayer);
-    if (TESForm* pItem = cCopy ? TESForm::GetById(ItemForm(acItem.BaseId)) : nullptr)
-        ItemEvents::RaiseOnPlayerAliases(pItem, acItem.Count, cCopy);
+    if (TESForm* pItem = TESForm::GetById(ItemForm(acItem)))
+        ItemEvents::RaiseOnPlayerAliases(pItem, aChange, aCopyFormId);
 }
 
 std::optional<GameId> HostEngine::DropPartyItem(const Inventory::Entry& acItem, uint32_t aPlayer) noexcept

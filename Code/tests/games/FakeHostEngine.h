@@ -41,7 +41,7 @@ public:
     std::optional<GameId> CreateItem(const Inventory::Entry& acItem, const ObjectChange::Placement& acPlacement) noexcept override;
     std::optional<Inventory::Entry> TakeItem(const GameId& acObject) noexcept override;
     std::optional<GameId> DropPartyItem(const Inventory::Entry& acItem, uint32_t aPlayer) noexcept override;
-    void HearItemChange(uint32_t aPlayer, const Inventory::Entry& acItem) noexcept override;
+    void HearItemChange(uint32_t aCopyFormId, const GameId& acItem, int32_t aChange) noexcept override;
     bool TakeQuestObject(const GameId& acObject) noexcept override;
     std::vector<ObjectChange> TakeObjectChanges() noexcept override;
     std::vector<BodyKey> TakeTouches() noexcept override;

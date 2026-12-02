@@ -6,9 +6,8 @@
 #include <string>
 #include <string_view>
 
-// Party items (docs/re/systems/inventory-changes.md, "Party items"): a stack a quest alias holds is the party's, held by
-// the host's player and mirrored on every other player as "[Q] <name>"; a key or the story's gift is copied, every
-// player getting its own. Pure rules, checked by UnitTests.
+// Which items are the party's: alias-held ones, mirrored as "[Q] <name>"; keys and story gifts are copied (pure rules;
+// inventory-changes.md, "Party items").
 namespace PartyItems
 {
 inline constexpr std::string_view cTag = "[Q] ";

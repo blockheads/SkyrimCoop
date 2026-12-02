@@ -180,9 +180,15 @@ void InventoryService::OnNotifyInventoryChanges(const NotifyInventoryChanges& ac
         if (cObjectFormId == 0 || !m_formBridge.FormExists(cObjectFormId))
             return;
 
-        ScopedInventoryOverride _;
-
-        m_formBridge.ObjectAddOrRemoveItem(cObjectFormId, acMessage.Item);
+        Inventory::Entry item = acMessage.Item;
+        const bool cWear = item.ExtraWorn && item.Count > 0; // a host script's EquipItem on this game's actor
+        item.ExtraWorn = item.ExtraWornLeft = false;
+        {
+            ScopedInventoryOverride _;
+            m_formBridge.ObjectAddOrRemoveItem(cObjectFormId, item);
+        }
+        if (cWear)
+            m_formBridge.ActorWearStack(cObjectFormId, item);
         Touch(cObjectFormId); // silent above: this game's own actor's items part goes out
         if (cObjectFormId == m_world.ctx().at<IPlayerBridge&>().GetPlayerFormId())
             m_dispatcher.trigger(PlayerProgressEvent{});
@@ -416,6 +422,8 @@ void InventoryService::ApplyItems(uint32_t aId, const std::string& acBytes) noex
             stacks.insert(stacks.end(), cPartyStacks.begin(), cPartyStacks.end());
         }
         m_formBridge.SetCopyItemCount(cFormId, cItem, count, stacks);
+        if (cPlayer && m_hearsCopyItems && cItem != Payloads::PartyGold::kGold)
+            m_hearsCopyItems(cFormId, cItem, cWantedCount - cHeldCount);
     }
     if (ApplyWorn(cFormId, part.Items))
         m_unsettled.erase(aId);

@@ -42,3 +42,8 @@ time	op	id	rva	item
 2026-12-02T20:35:36Z	read	12050	0x172b80	{"name": "sub_140172B80"}
 2026-12-02T20:35:49Z	read	12720	0x187920	{"name": "ExtraAliasInstanceArray::sub_12720"}
 2026-12-02T20:48:05Z	comment		0x187978	{"addr": "0x140187978", "comment": "Each entry is BGSRefAliasInstanceData {quest +0, alias +8, packages +10}: the visitor gets the alias (+8), as EventRelayFunctor::Visit 54030 asks its handle (type 140). SkyrimCoop's ItemEvents walks the same array for the host's player."}
+2026-12-02T21:30:07Z	name	12050	0x172b80	{"addr": "0x140172b80", "name": "ExtraDataList__VisitAliases_12050"}
+2026-12-02T21:30:07Z	name	12720	0x187920	{"addr": "0x140187920", "name": "ExtraAliasInstanceArray__VisitAliases"}
+2026-12-02T21:30:07Z	data			{"old": "off_141912C50", "new": "ContainerEventArguments_vtbl_217189"}
+2026-12-02T21:30:19Z	data			{"old": "ContainerEventArguments_vtbl_217189", "new": "off_141912C50"}
+2026-12-02T21:30:32Z	comment	217189	0x1991c90	{"addr": "0x141991c90", "comment": "SkyrimScript ContainerEventArguments vtable (217189): slot 1 = 54238 packs (akBaseItem, aiItemCount, akItemReference, akSourceContainer). Layout {vtbl, TESForm* item, int32 count, REFR* ref, REFR* container, IVirtualMachine*}. SkyrimCoop ItemEvents builds one to raise OnItemAdded/OnItemRemoved on the player's aliases."}

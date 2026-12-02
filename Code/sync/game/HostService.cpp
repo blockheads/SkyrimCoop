@@ -299,7 +299,6 @@ void HostService::MakeAuthority() noexcept
     game.TransferContainer = [this](const ContainerTransferRequest& acRequest, uint32_t aPlayer) { return m_pEngine->TransferContainer(acRequest, aPlayer); };
     game.TakeItem = [this](const GameId& acObject) { return m_pEngine->TakeItem(acObject); };
     game.DropPartyItem = [this](const Inventory::Entry& acItem, uint32_t aPlayer) { return m_pEngine->DropPartyItem(acItem, aPlayer); };
-    game.HearItemChange = [this](uint32_t aPlayer, const Inventory::Entry& acItem) { m_pEngine->HearItemChange(aPlayer, acItem); };
     game.TakeQuestObject = [this](const GameId& acObject) { return m_pEngine->TakeQuestObject(acObject); };
     game.ReadDifficulty = [this] { return m_world.GetPlayerBridge().GetDifficulty(); };
     // The records live in SaveService, which a world tearing down drops before its Steam lobby kicks the guests.
@@ -341,6 +340,8 @@ void HostService::MakeAuthority() noexcept
     game.Plugins = RunningGame::Plugins(m_world.GetFormBridge());
     m_pAuthority = std::make_unique<HostAuthority>(*m_pNetwork, std::move(game));
     m_world.ctx().at<InventoryService>().SetArrivalDecider(&PartyItems::ArrivesAsParty);
+    m_world.ctx().at<InventoryService>().SetCopyItemsHearer(
+        [this](uint32_t aCopy, const GameId& acItem, int32_t aChange) { m_pEngine->HearItemChange(aCopy, acItem, aChange); });
     m_pConversation = std::make_unique<HostConversation>(m_world, m_dispatcher, m_world.ctx().at<DialogueService>());
 
     InstallFrontDoor();
@@ -363,6 +364,7 @@ void HostService::StopHosting() noexcept
     m_pNetwork.reset();
     m_world.SetHosting(false);
     m_world.ctx().at<InventoryService>().SetArrivalDecider({});
+    m_world.ctx().at<InventoryService>().SetCopyItemsHearer({});
     m_pAuthority.reset();
     m_pEngine.reset();
     m_world.ctx().at<CreatedIds>().SetHosting(false);

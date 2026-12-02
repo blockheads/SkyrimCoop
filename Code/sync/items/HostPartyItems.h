@@ -14,11 +14,8 @@ struct HostItemsGame;
 struct HostPlayers;
 struct RequestInventoryChanges;
 
-/**
- * @brief What the party shares (inventory-changes.md, "Party items"): its gold and the quest items its aliases hold. The
- * host's player's stacks are the party's; a change to any player's changes them, and every game's players carry the
- * result (NotifyPartyGold, NotifyPartyItem). A key or the story's gift is copied to every player (NotifyItemGift).
- */
+// The party's gold and alias-held items, kept on the host's player and sent to every game; keys and story gifts copied
+// to every player (inventory-changes.md, "Party items").
 struct HostPartyItems
 {
     using ConnectionId_t = Net::ConnectionId_t;

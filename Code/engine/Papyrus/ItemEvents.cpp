@@ -65,7 +65,7 @@ void RaiseOnPlayerAliases(TESForm* apItem, int32_t aCount, uint32_t aCause) noex
     PlayerCharacter* pPlayer = PlayerCharacter::Get();
     SkyrimVM* pSkyrimVm = SkyrimVM::Get();
     BSScript::IVirtualMachine* pVm = pSkyrimVm ? pSkyrimVm->virtualMachine : nullptr;
-    if (!pPlayer || !pVm || !apItem || !aCount)
+    if (!pPlayer || !pVm || !apItem || !aCount || aCount == INT32_MIN)
         return;
     BSScript::IObjectHandlePolicy* pPolicy = pVm->GetObjectHandlePolicy();
     const BSFixedString cEvent(aCount > 0 ? "OnItemAdded" : "OnItemRemoved");

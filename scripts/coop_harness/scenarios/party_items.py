@@ -250,12 +250,7 @@ def alias_places(ctx, item):
 
 def alias_cleanup(ctx, item, lying):
     ctx.console_on("", f"resetquest {CLAW_QUEST:X}")
-    for game in ("", "client"):
-        if (held := ctx.item_count(game, 0x14, item) or 0) > 0:
-            ctx.console_on(game, f"player.removeitem {item:X} {held}")
-        for ref in set(loose_of(ctx, game, item)) - lying[game]:
-            ctx.console_on(game, f"{ref:X}.disable")
-            ctx.console_on(game, f"{ref:X}.markfordelete")
+    items_cleanup(ctx, item, lying)
 
 
 def loose_of(ctx, game, item):
@@ -516,26 +511,38 @@ INGUN_QUEST, NIGHTSHADE, NIGHTSHADE_COUNT = 0x53308, 0x2F44C, 0xFE699
 
 
 def scenario_guest_items_reach_quest_count(ctx):
-    """The guest picks up Nightshade while Ingun's quest gathers it: the host's player alias hears it, run for the
-    guest, and the quest's count reads the guest's (the host's player carrying none). A removal counts down."""
+    """The guest picks up Nightshade lying before it while Ingun's quest gathers it: the host's player alias hears it,
+    run for the guest, and the quest's count reads the guest's (the host's player carrying none). Its drop counts down."""
     # hand-written: driven through the MCP first (inventory-changes.md, "A guest's items heard by the player's aliases")
     count = lambda: ctx.global_value("", NIGHTSHADE_COUNT)
+    lying = {game: set(loose_of(ctx, game, NIGHTSHADE)) for game in ("", "client")}
     try:
         for game in ("", "client"):
             if ctx.item_count(game, 0x14, NIGHTSHADE):
                 raise ctx.failure(f"[{name(game)}] its player carries Nightshade to begin with")
         ctx.console_on("", f"setstage {INGUN_QUEST:X} 20")
         ctx.wait_for("[host] Ingun's quest gathers", lambda: ctx.quest_stage("", INGUN_QUEST) == 20, 10)
-        ctx.player_command("client", {"cmd": "give_item", "item": NIGHTSHADE, "count": 2})
+        ctx.console_on("", f"player.placeatme {NIGHTSHADE:X} 1")
+        root = ctx.wait_for("[client] the Nightshade lies in its world",
+                            lambda: next(iter(set(loose_of(ctx, "client", NIGHTSHADE)) - lying["client"]), None), 10)
+        ctx.player_command("client", {"cmd": "activate", "object": root})
         try:
-            ctx.wait_for("[host] the quest counts the guest's 2 Nightshade", lambda: count() == 2, 10)
+            ctx.wait_for("[host] the quest counts the guest's Nightshade", lambda: count() == 1, 10)
         except TestFailure as error:
             raise ctx.failure(f"{error}: it reads {count()}; the guest's copy carries "
                               f"{ctx.item_count('', ctx.player_copy(''), NIGHTSHADE)}") from None
-        ctx.console_on("client", f"player.removeitem {NIGHTSHADE:X} 1")
-        ctx.wait_for("[host] the quest counts the guest's 1 left", lambda: count() == 1, 10)
+        ctx.player_command("client", {"cmd": "drop", "item": NIGHTSHADE, "plain": True})
+        ctx.wait_for("[host] the quest counts the guest's drop", lambda: count() == 0, 10)
     finally:
-        for game in ("", "client"):
-            if (held := ctx.item_count(game, 0x14, NIGHTSHADE) or 0) > 0:
-                ctx.console_on(game, f"player.removeitem {NIGHTSHADE:X} {held}")
-        ctx.console_on("", f"set FFR04NightshadeCount to 0")
+        items_cleanup(ctx, NIGHTSHADE, lying)
+        ctx.console_on("", "set FFR04NightshadeCount to 0")
+
+
+def items_cleanup(ctx, item, lying):
+    """Each player's carried `item` removed, and the loose ones not `lying` before gone."""
+    for game in ("", "client"):
+        if (held := ctx.item_count(game, 0x14, item) or 0) > 0:
+            ctx.console_on(game, f"player.removeitem {item:X} {held}")
+        for ref in set(loose_of(ctx, game, item)) - lying[game]:
+            ctx.console_on(game, f"{ref:X}.disable")
+            ctx.console_on(game, f"{ref:X}.markfordelete")

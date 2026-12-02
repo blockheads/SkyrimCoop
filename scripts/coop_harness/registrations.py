@@ -432,7 +432,7 @@ def register_flows(registry):
                  doc="A quest's stage fragment gives the player an item (Cidhna Mine's skooma): every player gets its own copy, and chat says so.")
     registry.add("guest-items-reach-quest-count", ["party-items", "inventory", "quest"],  # hand-written: driven through the MCP first
                  lambda ctx: party_items.scenario_guest_items_reach_quest_count(ctx),
-                 doc="The guest picks up Nightshade during Ingun's quest: the host's quest counts the guest's, and a removal counts down.")
+                 doc="The guest picks up Nightshade during Ingun's quest: the host's quest counts the guest's, and its drop counts down.")
     registry.add("arvels-journal-guest-loots", ["party-items", "inventory", "quest", "late-save"],  # hand-written: the review's case, read first
                  lambda ctx: party_items.scenario_arvels_journal_guest_loots(ctx),
                  doc="The guest loots Arvel's body: his journal is the party's, the host's player holding the real one.")

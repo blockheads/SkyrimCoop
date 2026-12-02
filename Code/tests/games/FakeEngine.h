@@ -559,6 +559,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         uint32_t Item;
         int32_t Count;
         uint32_t Cause;
+        int32_t CauseCarries; // what its handler's GetPlayer().GetItemCount reads
     };
     std::vector<AliasItemEvent> AliasItemEvents;
     // HostEngine::HearItemChange (ItemEvents): each filtered alias naming the item hears it, run for aCause.

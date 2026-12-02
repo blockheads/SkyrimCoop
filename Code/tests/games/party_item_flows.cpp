@@ -5,6 +5,7 @@
 #include "Fixtures.h"
 
 #include <items/Overrides.h>
+#include <items/ContainerTransfers.h>
 
 namespace
 {
@@ -422,7 +423,7 @@ SCENARIO("A guest's story gift it wears stays its own, worn; the host's player g
     CHECK(cStacks[0].Count == 1);
 }
 
-SCENARIO("A quest's script dresses the player: every player gets the clothes and wears them", "[party-items]")
+SCENARIO("A quest's script dresses a player: every player gets the clothes and wears them", "[party-items]")
 {
     // Alternate Start's start choice: Player.EquipItem(ClothesFineClothes01) on the host's player (playtest 2026-11-23).
     constexpr uint32_t kClothes = 0x000CEE80;
@@ -435,7 +436,10 @@ SCENARIO("A quest's script dresses the player: every player gets the clothes and
         pEngine->ItemForms[kClothes] = {FakeEngine::kArmor, 0x4}; // body
     }
     party.Until([&] { return PlayerCopies(host).size() == 1 && PlayerCopies(guest).size() == 1; }, "each game has the other's player");
-    party.As(party.Host(), [&] { host.QuestEquipsItem(FakeEngine::kPlayer, kClothes); });
+    // On the host's player, or (rule 2) on the guest's copy: the script ran for the guest.
+    const bool cOnGuest = GENERATE(false, true);
+    CAPTURE(cOnGuest);
+    party.As(party.Host(), [&] { host.QuestEquipsItem(cOnGuest ? PlayerCopies(host)[0] : FakeEngine::kPlayer, kClothes); });
     const auto cWears = [&](const FakeEngine& acEngine, uint32_t aActor = FakeEngine::kPlayer) {
         return std::ranges::any_of(acEngine.Worn(aActor), [](const auto& acWorn) { return std::get<1>(acWorn) == kClothes; });
     };
@@ -455,9 +459,13 @@ SCENARIO("A guest's pickup of an item a quest counts is heard by the host's play
 {
     // A collect quest's player alias (AddInventoryEventFilter + OnItemAdded) hears only 0x14's items in Skyrim: a guest's
     // copy is in no alias (RelayEvent 54033). The host raises the event for the guest's own change, run for that guest.
-    constexpr uint32_t kNirnroot = 0x00059B86;
+    static constexpr uint32_t kNirnroot = 0x00059B86;
     constexpr uint32_t kWatching = 0xA1, kUnfiltered = 0xA2;
-    Party party(1, SmokeWorld);
+    static constexpr uint32_t kChest = 0x1A001;
+    Party party(1, [](FakeEngine& aEngine) {
+        SmokeWorld(aEngine);
+        aEngine.References[kChest] = {.Cell = aEngine.Actors.at(FakeEngine::kPlayer).Cell, .Items = {{kNirnroot, 2}}};
+    });
     FakeEngine& host = Party::Engine(party.Host());
     FakeEngine& guest = Party::Engine(party.Guest());
     party.As(party.Host(), [&] {
@@ -477,12 +485,24 @@ SCENARIO("A guest's pickup of an item a quest counts is heard by the host's play
     CHECK(host.AliasItemEvents[0].Item == kNirnroot);
     CHECK(host.AliasItemEvents[0].Count == 3);
     CHECK(host.AliasItemEvents[0].Cause == cCopy); // its script's "player" is the guest's character
+    CHECK(host.AliasItemEvents[0].CauseCarries == 3); // raised once the copy carries them
 
     WHEN("the guest hands two in")
     {
         party.As(party.Guest(), [&] { guest.LosesItem(FakeEngine::kPlayer, kNirnroot, 2); });
         party.Until([&] { return host.AliasItemEvents.size() == 2; }, "the alias hears the removal");
         CHECK(host.AliasItemEvents[1].Count == -2);
+        CHECK(host.AliasItemEvents[1].CauseCarries == 1);
+    }
+    WHEN("the guest takes two from a chest")
+    {
+        Inventory::Entry roots;
+        roots.BaseId = GameId(0, kNirnroot);
+        roots.Count = 2;
+        party.As(party.Guest(), [&] { REQUIRE(ContainerTransfers::Propose(party.Guest(), kChest, FakeEngine::kPlayer, roots)); });
+        party.Until([&] { return host.AliasItemEvents.size() == 2; }, "the alias hears the take");
+        CHECK(host.AliasItemEvents[1].Count == 2);
+        CHECK(host.AliasItemEvents[1].CauseCarries == 5);
     }
     WHEN("the host's own player picks one")
     {

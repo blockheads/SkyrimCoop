@@ -576,7 +576,7 @@ void FakeEngine::AliasesHear(uint32_t aItem, int32_t aCount, uint32_t aCause)
 {
     for (const auto& [cAlias, cFilter] : PlayerAliasFilters)
         if (!cFilter.empty() && cFilter.contains(aItem) && aCount)
-            AliasItemEvents.push_back({cAlias, aItem, aCount, aCause});
+            AliasItemEvents.push_back({cAlias, aItem, aCount, aCause, CountOf(aCause, aItem)});
 }
 
 void FakeEngine::AliasCreatesIn(uint32_t aHolder, uint32_t aItem, const AliasStack& acAlias)

@@ -37,8 +37,6 @@ struct HostItemsGame
     // A guest picks up the party's loose item: taken out of the host's world (the deletion goes out), what it held;
     // none when it is gone (another player was first).
     std::function<std::optional<Inventory::Entry>(const GameId& acObject)> TakeItem;
-    // A guest's item change (its character's session id) heard by the host's player's quest aliases that filter for it.
-    std::function<void(uint32_t aPlayer, const Inventory::Entry& acItem)> HearItemChange;
     // A loose item a quest alias holds the host's player picks up for the party (shared-items.md); false for any other.
     std::function<bool(const GameId& acObject)> TakeQuestObject;
 };

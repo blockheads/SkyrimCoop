@@ -412,12 +412,13 @@ each game, OnNotifyItemGift: its own player gets it silently (key: only if none)
 A collect quest counts with a script on a player alias: `AddInventoryEventFilter(form)` and `OnItemAdded` /
 `OnItemRemoved`. Those reach only aliases holding the reference that changed (RelayEvent 54033, above), so a guest's
 pickup was never heard. The host now raises the event for a guest's own item change on each of its player's aliases
-whose filter names the item, run for that guest (`GuestScripts::ScopedCause`: `Game.GetPlayer()` in the handler is
-the guest's character, which carries the guest's items).
+whose filter names the item, run for that guest (`GuestScripts::ScopedCause`: the queued call's stack is tagged with
+the guest (104943 / 104848, `papyrus-guest-scripts.md`) and our `Game.GetPlayer` hook (55618) returns the guest's character,
+which carries the guest's items).
 
 ```text
-a guest's own item change reaches the host (RequestInventoryChanges; a chest take: HostItems::OnContainerTransfer)
-  -> HostEngine::HearItemChange -> ItemEvents::RaiseOnPlayerAliases
+the host's game applies a guest's character's items part to its copy (InventoryService::ApplyItems, the count changed)
+  -> HostEngine::HearItemChange(copy, item, change) -> ItemEvents::RaiseOnPlayerAliases
        0x14's ExtraAliasInstanceArray (its read lock, as 12720 walks it): each instance's alias at +0x08
        handle = IObjectHandlePolicy::GetHandleForObject(140 BGSRefAlias, alias)        as 54030
        MatchesFilter 54076 ({-, no item, no ref, vm}, handle) true -> no filter: skipped
@@ -434,7 +435,8 @@ Read in IDA (1.7.104):
   `InventoryEventFilterLists::Matches` 54072, which returns false for no item and no reference. So the two calls
   above tell "no filter" from "filter without this item" without our code reading the map's offsets.
 - Filters: added by 53950, removed by 53951 (the entry erased once empty) and 53952 (all), dropped for the quest's and
-  its aliases' handles when the quest stops (53706 -> 53953), loaded by 54056. Not read: the save side, and whether
+  its aliases' handles when the quest stops (53706 -> 53953; 53706 as the quest start/stop sink is inferred from its
+  event type and fields), loaded by 54056. Not read: the save side, and whether
   `Clear` / `ForceRefTo` on an alias touches its filter.
 - `ContainerEventArguments::operator()` 54238 (vtable 217189 slot 1) packs `akBaseItem`, `aiItemCount`,
   `akItemReference`, `akSourceContainer`. `SendEvent` calls each bound script's slot 0x27 with them before it returns,
@@ -444,9 +446,10 @@ Read in IDA (1.7.104):
 
 Measured 2026-12-02 on Ingun's `FreeformRiften04` (`FFR04PlayerScript` filters Nightshade, Deathbell, Nirnroot; from
 stage 20 it sets `FFR04NightshadeCount` (0xFE699) to `Game.GetPlayer().GetItemCount`): the guest's pickup set the
-host's global to the guest's count (scenario `guest-items-reach-quest-count`). The event is queued before the host
-applies the copy's new items (about 30 ms later), yet the handler read the new count: the VM ran it after. Not proven
-for every frame's timing. The global is the quest's one: the last player to pick up sets it. A guest who leaves raises
+host's global to the guest's count (scenario `guest-items-reach-quest-count`): the handler's `GetItemCount` (Papyrus
+56173 -> 16108, read) counted the copy. Measured on a build that raised the event at the guest's request, ~30 ms before
+the copy held the items; it is now raised once the copy holds them (GameTests `[item-events]` checks the count the
+handler reads). The global is the quest's one: the last player to pick up sets it. A guest who leaves raises
 no event (its copy's removal is no item change): the count stays the guest's until the next watched pickup or removal
 recounts (accepted 2026-12-02).
 

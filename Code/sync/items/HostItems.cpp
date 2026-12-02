@@ -34,16 +34,14 @@ void HostItems::OnInventoryChanges(const RequestInventoryChanges& acRequest, Con
     // An actor's items reach its copies as its owner's part (HostRecords, kItems); the party's gold and items here.
     if (m_partyItems.Change(acRequest, aSender))
         return;
-    // A guest's own item change: the host's player's quest aliases watching that item hear it (a collect quest's count).
-    if (aSender != m_players.Host() && m_game.HearItemChange && m_characters.IsPlayerCharacter(acRequest.SessionId) &&
-        m_characters.OwnerOf(acRequest.SessionId) == aSender && acRequest.Item.BaseId != Payloads::PartyGold::kGold)
-        m_game.HearItemChange(acRequest.SessionId, acRequest.Item);
     // The host's script changed another game's actor (a quest taking a guest's claw): its owner runs it, and its part follows.
     if (aSender == m_players.Host() && acRequest.UpdateClients && m_characters.OwnerOf(acRequest.SessionId) != aSender)
     {
         NotifyInventoryChanges notify;
         notify.SessionId = acRequest.SessionId;
         notify.Item = acRequest.Item;
+        notify.Item.ExtraWorn = acRequest.Wear; // the story dressed it (EquipItem): its owner wears it
+        notify.Item.ExtraWornLeft = false;
         m_router.Deliver(notify, HostRouter::Delivery::ToOwner, acRequest.SessionId, aSender);
     }
 }
@@ -193,7 +191,5 @@ void HostItems::OnContainerTransfer(const ContainerTransferRequest& acRequest, C
         notify.SessionId = cPlayer;
         notify.Item = moved;
         m_network.Send(aSender, notify);
-        if (m_game.HearItemChange && !cGold)
-            m_game.HearItemChange(cPlayer, moved);
     }
 }
