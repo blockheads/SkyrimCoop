@@ -223,6 +223,9 @@ class DialogueDifferences(unittest.TestCase):
         found = dialogue_differences(host, [self.entry(0, self.A)], int(5e6))
         self.assertEqual([field for _, field, _, _ in found], ["shown"])
 
+    def test_each_menus_own_hover_is_not_compared(self):
+        self.assertEqual(dialogue_differences([self.entry(0, self.A, cursor=1)], [self.entry(0, self.A)], int(5e6)), [])
+
     def test_two_conversations_are_not_compared(self):
         self.assertEqual(dialogue_differences([self.entry(0, self.A, speaker=7)], [self.entry(0, self.B, speaker=8)],
                                               int(5e6)), [])

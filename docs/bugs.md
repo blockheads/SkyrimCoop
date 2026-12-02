@@ -70,7 +70,6 @@ every other section needs the duo.
 
 - [A guest's store of an item held in a list](#a-guests-store-of-an-item-held-in-a-list): small
 - [A party item removed without its tag](#a-party-item-removed-without-its-tag): small
-- [The guest's highlight with a still mouse](#the-guests-highlight-with-a-still-mouse): small
 - [Cover plates after the host leaves](#cover-plates-after-the-host-leaves): small
 - [A follower's party ahead of its copies](#a-followers-party-ahead-of-its-copies): small
 - [Failures only deep in a long run](#failures-only-deep-in-a-long-run): medium
@@ -662,24 +661,6 @@ Size: small. Needs: GameTests, then the duo.
 - 2026-12-01 (the audit): the baseline now compares what each player and copy carries, so the flow that leaves the
   stack fails at its own cleanup, 3 of 3: `party-item-moves-host` and `-guest` (both copies keep the key),
   `party-quest-item-guest` (the Golden Claw), `party-buys-house-host` and `-guest`. The baseline save puts it back.
-
-### The guest's highlight with a still mouse
-
-Stands alone: one dialogue check.
-
-Agent task: Find why the guest's highlight stops following the host's in `dialogue-mouse-highlight-stays-shared`.
-
-Size: small. Needs: the duo.
-
-- **The guest's dialogue highlight does not follow the host's while the guest's mouse rests on the list**
-  (2026-11-11, every run on both builds): "the guest follows the host while its mouse stays still" times out after 5 s.
-  Not read further: whether the guest's still mouse re-highlights its own row each frame, or the host's move never
-  arrives.
-  - Start: the guest's SWF `cursor_index` and the dialogue log through the host's move.
-- 2026-11-22, dev `aa723513`, 2 of 2: it now stops one step earlier, "the host follows mouse option 1" timed out
-  after 5 s. The same pair of menus also disagree in `dialogue-hover-while-guest-picks`, 2 of 2: "the menus differ in a
-  conversation: cursor at +9.8s: host 1 vs guest 0". Read both from the same start.
-- 2026-11-28, dev `087613325`: both again 2 of 2, the same messages.
 
 ### Cover plates after the host leaves
 
