@@ -520,4 +520,37 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         REQUIRE(LastTo(session, kHost, cBone));
         CHECK(LastTo(session, kHost, cBone)->Author == BodyAuthor::kOther);
     }
+
+    THEN("a ragdoll record with only non-owned or object keys does not retire motion or advance the rest tick")
+    {
+        Session invalidSession;
+        const uint32_t cActor = invalidSession.Character(kPeer);
+        const uint32_t cOtherActor = invalidSession.Character(kOtherPeer);
+        const BodyKey cActorBone{.Actor = cActor, .Index = 0};
+        const BodyKey cForeignBone{.Actor = cOtherActor, .Index = 0};
+        invalidSession.Receive(kPeer, StateOf(1000, 10.f, 1, 0, false, false, cActorBone));
+        invalidSession.Frame(1016);
+        REQUIRE(LastTo(invalidSession, kHost, cActorBone));
+
+        RecordRequest invalidRest;
+        invalidRest.Id = cActor;
+        invalidRest.Part = {RecordKind::kRagdoll,
+                            1,
+                            ToPartBytes(RagdollPart{
+                                .Tick = 1050,
+                                .Rests = {{.Key = cForeignBone, .Position = {10.f, 0.f, 100.f}}, {.Key = kLadle, .Position = {10.f, 0.f, 100.f}}},
+                            })};
+        invalidSession.Receive(kPeer, invalidRest);
+
+        invalidSession.Outbox.clear();
+        invalidSession.Frame(1016 + BodyTolerances::kRefreshMs + 50);
+        REQUIRE(LastTo(invalidSession, kHost, cActorBone));
+        CHECK(LastTo(invalidSession, kHost, cActorBone)->Frame.Position.x == Approx(10.f));
+
+        invalidSession.Outbox.clear();
+        invalidSession.Receive(kPeer, StateOf(1050, 14.f, 2, 0, false, false, cActorBone));
+        invalidSession.Frame(1066);
+        REQUIRE(LastTo(invalidSession, kHost, cActorBone));
+        CHECK(LastTo(invalidSession, kHost, cActorBone)->Frame.Position.x == Approx(14.f));
+    }
 }

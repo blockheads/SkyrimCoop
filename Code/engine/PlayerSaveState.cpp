@@ -135,10 +135,10 @@ void ApplyEffects(PlayerCharacter& aPlayer, const PlayerOwnState& acState) noexc
         if (!pSpell || !pCaster || !Carryable(*pSpell) || std::ranges::find(cast, pSpell) != cast.end())
             continue;
         cast.push_back(pSpell);
-        pCaster->CastSpellImmediate(pSpell, false, &aPlayer, 1.0f, false, 0.0f);
-        // CastSpellImmediate (34404) skips FinishCast (34435) on FindTargets (34410) miss, leaving pCurrentSpell set.
-        if (pCaster->pCurrentSpell)
-            pCaster->FinishCast();
+        PlayerEffectRules::CastAndFinishIfStuck(
+            [&] { pCaster->CastSpellImmediate(pSpell, false, &aPlayer, 1.0f, false, 0.0f); },
+            [&] { return pCaster->pCurrentSpell != nullptr; },
+            [&] { pCaster->FinishCast(); });
     }
     // Each recast effect the record has runs on from its time; one the record lacks had ended (a spell's shorter one).
     if (GameList<ActiveEffect>* pEffects = aPlayer.GetActiveEffects())

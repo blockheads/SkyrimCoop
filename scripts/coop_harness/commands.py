@@ -141,6 +141,8 @@ class Commands:
               f"({time.monotonic() - started:.1f}s)")
         ctx.report_game_memory()
 
+    QASMOKE_COVER_PLATES = (0x0402A1B8, 0x0402A89B, 0x0402A89C, 0x0402A8AA, 0x0402A8AB, 0x0402A8AC, 0x0402A8AD)
+
     def wait_cell_startup_animations(ctx):
         """QASmoke's OnCellLoad scripts open the button cover plates (DweButton01 1BA5A) right after load."""
         for name in ("", "client"):
@@ -148,10 +150,11 @@ class Commands:
             def ready(game=name, seen=last):
                 seen.clear()
                 refs = ctx.world_state(game)
-                buttons = sorted(i for i, r in refs.items() if r.get("base") == 0x1BA5A)
-                if not buttons:
-                    return True
+                buttons = sorted(set(ctx.QASMOKE_COVER_PLATES) | {i for i, r in refs.items() if r.get("base") == 0x1BA5A})
                 for ref in buttons:
+                    if ref not in refs:
+                        seen[f"{ref:X}"] = "missing"
+                        return False
                     if not refs[ref].get("has_3d"):
                         seen[f"{ref:X}"] = "no_3d"
                         return False

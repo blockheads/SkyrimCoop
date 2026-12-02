@@ -286,10 +286,10 @@ void FakeEngine::ApplyPlayer(const PlayerRecord& acRecord) noexcept
             const auto& cForm = Spell(cSpell);
             if (!PlayerEffectRules::ShouldCarryTimedEffect(cForm.Archetype, cForm.CastType, cForm.DeliveryType))
                 continue;
-            CastSpellImmediate(cSpell);
-            // CastSpellImmediate (34404) skips FinishCast (34435) on FindTargets (34410) miss, leaving pCurrentSpell set.
-            if (PlayerCasters[3])
-                FinishCast();
+            PlayerEffectRules::CastAndFinishIfStuck(
+                [&] { CastSpellImmediate(cSpell); },
+                [&] { return PlayerCasters[3] != 0; },
+                [&] { FinishCast(); });
             if (!TimedEffects.empty() && TimedEffects.back().Spell == cSpell)
             {
                 TimedEffects.back().Index = cEffect.Index;

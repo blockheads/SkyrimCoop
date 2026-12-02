@@ -6,6 +6,8 @@
 #include <core/Profile.h>
 #include <Structs/RagdollPart.h>
 
+#include <algorithm>
+
 HostAuthority::HostAuthority(HostNetwork& aNetwork, HostGame aGame) noexcept
     : m_network(aNetwork)
     , m_game(std::move(aGame))
@@ -58,7 +60,8 @@ HostAuthority::HostAuthority(HostNetwork& aNetwork, HostGame aGame) noexcept
         if (acPart.Kind == RecordKind::kName && m_characters.IsPlayerCharacter(aId))
             m_players.Rename(m_characters.OwnerOf(aId), acPart.Bytes);
         RagdollPart ragdoll;
-        if (acPart.Kind == RecordKind::kRagdoll && FromPartBytes(acPart.Bytes, ragdoll) && !ragdoll.Rests.empty())
+        if (acPart.Kind == RecordKind::kRagdoll && FromPartBytes(acPart.Bytes, ragdoll) &&
+            std::ranges::any_of(ragdoll.Rests, [aId](const BodyPose& acRest) { return acRest.Key.Actor == aId && acRest.Key.Object == GameId{}; }))
             m_bodies.OnRagdollRested(aId, ragdoll.Tick);
     };
 

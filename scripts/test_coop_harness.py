@@ -4297,11 +4297,13 @@ class PackDuoTests(unittest.TestCase):
         polls = {"": 0, "client": 0}
         def world_state(game):
             world_polls[game] += 1
-            return {
-                0x402A8AA: {"base": 0x1BA5A, "has_3d": True},
-                0x402A1B8: {"base": 0x1BA5A, "has_3d": game != "" or world_polls[""] > 1},
-                0x32AE8: {"base": 0x12345, "has_3d": True},
+            plates = session.QASMOKE_COVER_PLATES[1:] if game == "" and world_polls[""] == 1 else session.QASMOKE_COVER_PLATES
+            refs = {
+                ref: {"base": 0x1BA5A, "has_3d": not (game == "" and world_polls[""] == 2 and ref == 0x0402A1B8)}
+                for ref in plates
             }
+            refs[0x32AE8] = {"base": 0x12345, "has_3d": True}
+            return refs
         session.world_state = world_state
         def rpc_for(name):
             def rpc(req):
@@ -4323,6 +4325,6 @@ class PackDuoTests(unittest.TestCase):
         session.wait_for = wait_for
 
         session.wait_cell_startup_animations()
-        self.assertGreaterEqual(world_polls[""], 3)  # no_3d poll + Closed poll + Ready poll
-        self.assertGreaterEqual(polls[""], 3)
-        self.assertEqual(polls["client"], 2)
+        self.assertEqual(world_polls[""], 4)  # missing plate + no_3d + Closed + Ready
+        self.assertEqual(polls[""], 8)        # 1 Closed + 7 Ready
+        self.assertEqual(polls["client"], 7)

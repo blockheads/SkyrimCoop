@@ -16,4 +16,13 @@ constexpr bool ShouldCarryTimedEffect(uint32_t aArchetype, uint32_t aCastType, u
         return false;
     return aDeliveryType != kAimed && aDeliveryType != kTargetLocation;
 }
+
+// CastSpellImmediate (34404) skips FinishCast (34435) on FindTargets (34410) miss, leaving pCurrentSpell set.
+template <class TCast, class TIsStuck, class TFinish>
+void CastAndFinishIfStuck(TCast&& aCast, TIsStuck&& aIsStuck, TFinish&& aFinish) noexcept
+{
+    aCast();
+    if (aIsStuck())
+        aFinish();
+}
 } // namespace PlayerEffectRules

@@ -11,3 +11,15 @@ TEST_CASE("Only self-targeted fire-and-forget timed effects carry across loads",
     CHECK_FALSE(PlayerEffectRules::ShouldCarryTimedEffect(0, 1, 2));  // Aimed
     CHECK_FALSE(PlayerEffectRules::ShouldCarryTimedEffect(0, 2, 0));  // Concentration
 }
+
+TEST_CASE("CastAndFinishIfStuck finishes only when the caster stays active after an immediate cast", "[join][magic]")
+{
+    bool stuck = true;
+    int finishes = 0;
+    PlayerEffectRules::CastAndFinishIfStuck([] {}, [&] { return stuck; }, [&] { ++finishes; });
+    CHECK(finishes == 1);
+
+    stuck = false;
+    PlayerEffectRules::CastAndFinishIfStuck([] {}, [&] { return stuck; }, [&] { ++finishes; });
+    CHECK(finishes == 1);
+}
