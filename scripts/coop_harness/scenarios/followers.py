@@ -1,12 +1,9 @@
 """Scenarios followers for the co-op harness."""
 from ..common import (
-    ACTIVATE_KEY,
     HOME_CELL,
     INN,
     INN_DOOR_INSIDE,
     INN_DOOR_OUTSIDE,
-    ITEM_LISTS,
-    LISTS_SHOWN,
     LYDIA,
     TAB_KEY,
 )
@@ -164,42 +161,6 @@ def switches_anchor(ctx):
         choose(ctx, "client", npc, copy, DISMISS)
         ctx.wait_for("the guest can dismiss the shared follower", lambda: ctx.follower_in_slot() != npc, 15)
 
-def trade_to_picker(ctx):
-    """The follower's inventory opens on the picker, whose own inventory receives the item without changing the anchor."""
-    with recruited(ctx) as (npc, sid, copy):
-        follows(ctx, npc, lambda: ctx.player_copy(""))
-        ctx.console_on("", f"{npc:X}.removeallitems")
-        ctx.console_on("", f"{npc:X}.additem A 3")
-        ctx.wait_for("the guest sees the follower's trade items", lambda: ctx.item_count("client", copy, 0xA) == 3, 10)
-        before = {game: ctx.item_count(game, 0x14, 0xA) for game in ("", "client")}
-        try:
-            choose(ctx, "client", npc, copy, TRADE)
-            ctx.wait_for("only the trade picker gets the follower container menu",
-                        lambda: "ContainerMenu" in ctx.open_menus("client"), 10)
-            if "ContainerMenu" in ctx.open_menus(""):
-                raise ctx.failure("the guest's trade opened the host's inventory menu")
-            ctx.wait_for("the follower trade list takes input", lambda: ctx.menu_var("client", "ContainerMenu", ITEM_LISTS + ".currentState") in LISTS_SHOWN, 5)
-            ctx.select_entry("client", "ContainerMenu", ITEM_LISTS + ".ItemsList", "Lockpick")
-            ctx.tap_key("client", ACTIVATE_KEY)
-            ctx.wait_for("the guest receives the traded lockpicks", lambda: ctx.item_count("client", 0x14, 0xA) > before["client"], 10)
-            received = ctx.item_count("client", 0x14, 0xA) - before["client"]
-            ctx.wait_for("the follower loses exactly those lockpicks", lambda: ctx.item_count("", npc, 0xA) == 3 - received, 10)
-            if ctx.item_count("", 0x14, 0xA) != before[""]:
-                raise ctx.failure("the guest's follower trade changed the host's personal inventory")
-            ctx.tap_key("client", TAB_KEY)
-            ctx.wait_for("the guest closes its follower trade", lambda: "ContainerMenu" not in ctx.open_menus("client"), 10)
-            follows(ctx, npc, lambda: ctx.player_copy(""))
-            choose(ctx, "", npc, copy, TRADE)
-            ctx.wait_for("the host can trade after the guest closes", lambda: "ContainerMenu" in ctx.open_menus(""), 10)
-            ctx.wait_for("the host's follower inventory takes input", lambda: ctx.menu_var("", "ContainerMenu", ITEM_LISTS + ".currentState") in LISTS_SHOWN, 5)
-            ctx.tap_key("", TAB_KEY)
-            ctx.wait_for("the host closes its follower trade", lambda: "ContainerMenu" not in ctx.open_menus(""), 10)
-            follows(ctx, npc, lambda: ctx.player_copy(""))
-        finally:
-            for game, wanted in before.items():
-                have = ctx.item_count(game, 0x14, 0xA)
-                if have > wanted:
-                    ctx.console_on(game, f"player.removeitem A {have - wanted}")
 
 def disconnected_anchor(ctx):
     """A disconnected guest's follower uses the host, then resolves the returning member's replacement copy."""

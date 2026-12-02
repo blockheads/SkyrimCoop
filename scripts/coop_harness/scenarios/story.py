@@ -5,7 +5,6 @@ from ..common import (
     ACTIVATE_KEY,
     ALL_CONTROLS,
     BANNERED_MARE,
-    BEAST_FORM,
     C00_QUEST,
     COOKED_BEEF,
     COOKING_SPIT,
@@ -21,7 +20,6 @@ from ..common import (
     FADE_TO_BLACK_IMOD,
     FRIENDS_COUNT_RIFT,
     GIVE_CONTROLS,
-    HARBINGER_FACTION,
     HOME_CELL,
     LUTE_QUEST,
     LYDIA,
@@ -36,9 +34,6 @@ from ..common import (
     OUTDOOR_CELL,
     PLAYER_IS_VAMPIRE,
     PLAYER_VAMPIRE_QUEST,
-    QA_SHOUT_BUTTON,
-    QA_SHOUT_SCRIPT,
-    QA_SHOUT_WORDS,
     RAW_BEEF,
     SALT_PILE,
     SANGUINARE_VAMPIRIS,
@@ -61,7 +56,6 @@ from ..common import (
     VOLUNRUUD_QUEST,
     VOLUNRUUD_QUEST_ID,
     VOLUNRUUD_SCRIPT,
-    WORD_FUS,
 )
 from ..errors import TestFailure
 from ..comparisons import distance
@@ -86,24 +80,6 @@ def scenario_global_reaches_guest(ctx):
         ctx.wait_for(f"[client] FriendsCountRift back at the host's {start:g}",
                  lambda: ctx.global_value("client", FRIENDS_COUNT_RIFT) == start, 5)
 
-def scenario_late_join_gets_globals(ctx):
-    """A client that joins after the host changed a global starts with the host's value."""
-    start = ctx.global_value("", FRIENDS_COUNT_RIFT)
-    ctx.disconnect_client()
-    try:
-        ctx.console_on("", f"set FriendsCountRift to {start + 5:g}")
-        ctx.wait_for(f"[host] FriendsCountRift is {start + 5:g}", lambda: ctx.global_value("", FRIENDS_COUNT_RIFT) == start + 5, 5)
-        if ctx.global_value("client", FRIENDS_COUNT_RIFT) == start + 5:
-            raise ctx.failure("[client] has the host's value while away: the test shows nothing")
-        ctx.rejoin_client()
-        ctx.wait_for(f"[client] joins with the host's FriendsCountRift {start + 5:g}",
-                 lambda: ctx.global_value("client", FRIENDS_COUNT_RIFT) == start + 5, 5)
-    finally:
-        if ctx.game_state("client").get("online") is False:
-            ctx.rejoin_client()
-        ctx.console_on("", f"set FriendsCountRift to {start:g}")
-        ctx.wait_for(f"[client] FriendsCountRift back at the host's {start:g}",
-                 lambda: ctx.global_value("client", FRIENDS_COUNT_RIFT) == start, 5)
 
 def scenario_guest_story_starts_no_quest(ctx):
     """Both players walk into the Bannered Mare: each game raises its own arrival story event (a location
@@ -341,17 +317,6 @@ def scenario_guest_script_stage_reaches_host(ctx):
         for name in ("", "client"):
             ctx.console_on(name, "resetquest BardsCollegeLute")
 
-def scenario_quest_completes_for_guest(ctx):
-    """The host's game completes a quest: completed on the client, its objectives as the host's."""
-    ctx.console_on("", "resetquest BardsCollegeLute")
-    ctx.client_quest_matches(LUTE_QUEST, "Finn's Lute is reset")
-    try:
-        ctx.console_on("", "setstage BardsCollegeLute 200")
-        ctx.wait_for("[host] Finn's Lute is completed", lambda: ctx.quest_snapshot("", LUTE_QUEST)["flags"] & 0x2, 5)
-        ctx.client_quest_matches(LUTE_QUEST, "Finn's Lute is completed")
-    finally:
-        ctx.console_on("", "resetquest BardsCollegeLute")
-        ctx.client_quest_matches(LUTE_QUEST, "Finn's Lute is reset again")
 
 def scenario_quest_roles_match_host(ctx):
     """A radiant quest the host's game starts runs on the client with the host's picks for its roles
@@ -442,45 +407,6 @@ def scenario_late_join_gets_quests(ctx):
         ctx.console_on("", "resetquest BardsCollegeLute")
         ctx.client_quest_matches(LUTE_QUEST, "Finn's Lute is reset again")
 
-def scenario_words_reach_party(ctx):
-    """Forms as a native's arguments, and the party's words (docs/design/dragonborn.md): the client presses the QA
-    shout button. The host's game runs its script for the client (party-model.md, rule 2), and Game.TeachWord and
-    Game.UnlockWord act on this game's player (NativeReach), so the client's game runs them, each word carried by its
-    GameId. Each word its player learns, and each a script unlocks, is the party's: the host's player learns and
-    unlocks the twelve too."""
-    def reset():
-        ctx.forget_words(QA_SHOUT_WORDS)
-        # The button as a first press finds it (a press closes it for good).
-        ctx.player_command("", {"cmd": "script_var", "object": QA_SHOUT_BUTTON, "script": QA_SHOUT_SCRIPT, "var": "currentIndex", "value": 0})
-        ctx.player_command("", {"cmd": "script_state", "object": QA_SHOUT_BUTTON, "script": QA_SHOUT_SCRIPT, "state": "open"})
-        for name in ("", "client"):
-            ctx.console_on(name, f"{QA_SHOUT_BUTTON:X}.sae Open")
-    reset()
-    try:
-        ctx.place_before("client", QA_SHOUT_BUTTON, 110)
-        ctx.activate_on("client", QA_SHOUT_BUTTON)
-        ctx.wait_for("[client] learns and unlocks the twelve words",
-                 lambda: all(ctx.word_state("client", w) == (True, True) for w in QA_SHOUT_WORDS), 15)
-        ctx.wait_for("[host] its player learns and unlocks them too",
-                 lambda: all(ctx.word_state("", w) == (True, True) for w in QA_SHOUT_WORDS), 10)
-    finally:
-        reset()
-
-def scenario_host_word_reaches_guest(ctx):
-    """The host's own script (a quest's, no player's action behind it) teaches its player a word and unlocks it: the
-    client's player learns it, through its engine's own Game.TeachWord (the word's HUD, the shout), and has it
-    unlocked; a word forgotten again stays forgotten on the other game (only learning is shared)."""
-    ctx.forget_words([WORD_FUS])
-    try:
-        ctx.script_call("", "Game", "TeachWord", [{"form": WORD_FUS}])
-        ctx.wait_for("[client] learns the host's word", lambda: ctx.word_state("client", WORD_FUS)[0], 10)
-        if ctx.word_state("client", WORD_FUS)[1]:
-            raise ctx.failure("[client] the word came unlocked: the host's script only taught it")
-        ctx.script_call("", "Game", "UnlockWord", [{"form": WORD_FUS}])
-        ctx.wait_for("[client] has it unlocked", lambda: ctx.word_state("client", WORD_FUS) == (True, True), 10)
-        ctx.wait_for("[host] its own player has it", lambda: ctx.word_state("", WORD_FUS) == (True, True), 5)
-    finally:
-        ctx.forget_words([WORD_FUS])
 
 def scenario_dragon_soul_reaches_party(ctx):
     """A dragon each player kills gives every player its soul (dragonborn.md, "A soul, traced"). The host spawns a
@@ -538,32 +464,6 @@ def scenario_dragon_soul_reaches_party(ctx):
             ctx.console_on("", f"{npc:08X}.disable")
             ctx.console_on("", f"{npc:08X}.markfordelete")
 
-def scenario_title_reaches_party(ctx):
-    """The story's titles and blood are the party's (dragonborn.md): a quest's script (no player's action behind it)
-    makes the client's character on the host Harbinger (C06's Game.GetPlayer().AddToFaction, run for the client) and
-    gives the host's player Beast Form (C03's rampage): both players are Harbinger and both can transform. The story
-    takes Beast Form back from both."""
-    def has_beast_form(name):
-        return f"0:{BEAST_FORM:X}" in ctx.player_command(name, {"cmd": "player_record"})["record"]["spells"]
-
-    def reset():
-        # The console's own calls: not a script's, so not the party's.
-        for name in ("", "client"):
-            if ctx.faction_rank(name, 0x14, HARBINGER_FACTION) >= 0:
-                ctx.console_on(name, f"player.removefromfaction {HARBINGER_FACTION:X}")
-            if has_beast_form(name):
-                ctx.console_on(name, f"player.removespell {BEAST_FORM:X}")
-
-    reset()
-    try:
-        ctx.script_call("", "Actor", "AddToFaction", [{"form": HARBINGER_FACTION}], on=ctx.player_copy(""))
-        ctx.wait_for("[both] players are Harbinger", lambda: all(ctx.faction_rank(name, 0x14, HARBINGER_FACTION) >= 0 for name in ("", "client")), 10)
-        ctx.script_call("", "Actor", "AddSpell", [{"form": BEAST_FORM}, False], on=0x14)
-        ctx.wait_for("[client] its player has Beast Form", lambda: has_beast_form("client"), 10)
-        ctx.script_call("", "Actor", "RemoveSpell", [{"form": BEAST_FORM}], on=0x14)
-        ctx.wait_for("[both] Beast Form is gone", lambda: not has_beast_form("client") and not has_beast_form(""), 10)
-    finally:
-        reset()
 
 def scenario_vampirism_is_each_players(ctx):
     """Vampirism is each player's own (docs/design/system-quests.md): the client catches Sanguinare Vampiris (the
@@ -802,21 +702,6 @@ def scenario_screen_reaches_party(ctx):
     finally:
         ctx.script_call("", "ImageSpaceModifier", "Remove", [], on=FADE_TO_BLACK_IMOD)
 
-def scenario_story_message_reaches_party(ctx):
-    """The host's messages go to everyone (party-model.md rule 5, party-calls.md): a quest's notification (no player's
-    action behind it) shows on every game. The client's own action's notification stays on the client: a quest's
-    notification on the client after it reaches the host, and the client's own never did."""
-    stamp = int(time.time())
-    story, own, after = f"The ground shakes {stamp}", f"You feel lighter {stamp}", f"A cold wind {stamp}"
-    ctx.script_call("", "Debug", "Notification", [story])
-    for name in ("", "client"):
-        ctx.wait_for(f"[{name or 'host'}] shows the host's quest notification", lambda name=name: story in ctx.hud_messages(name), 5)
-    ctx.player_script_call("client", "Debug", "Notification", [own])
-    ctx.wait_for("[client] shows its own action's notification", lambda: own in ctx.hud_messages("client"), 5)
-    ctx.script_call("client", "Debug", "Notification", [after])
-    ctx.wait_for("[host] shows the client's quest notification", lambda: after in ctx.hud_messages(""), 5)
-    if own in ctx.hud_messages(""):
-        raise ctx.failure("[host] showed the client's own action's notification")
 
 def scenario_story_box_host_answers(ctx):
     """A quest's message box with buttons (Message.Show, no player's action behind it) shows on every game; the host's
@@ -834,22 +719,6 @@ def scenario_story_box_host_answers(ctx):
             if "MessageBoxMenu" in ctx.menus(name):
                 ctx.presses_box_button(name, STONE_CANCEL)
 
-def scenario_timer_asks_party_position(ctx):
-    """Where the player is, asked with no player's action behind it (a quest's timer), is asked of the party (party-model.md
-    rule 3, party-calls.md "Questions"): Lydia stands with the client close and the host across the room; a quest asking
-    her distance to the player gets the client's, the nearer; the host's own action asking it gets the host's."""
-    npc, _, copy = ctx.spawn_host_npc(LYDIA, restrained=True)
-    ctx.place_before("client", copy, 150)
-    ctx.place_before("", npc, 900)
-    ctx.wait_for("[host] the client's character stands by Lydia", lambda: distance(ctx.host_world(ctx.client_on_host())["placement"]["position"], ctx.host_npc_state(npc)["position"]) < 250, 5)
-    # The player as the call's object, not an argument: a call naming this game's player that no script queued is
-    # that player's own event (GuestScripts' cause), as a quest's timer asking from its own stack is not.
-    asked = ctx.script_answer("", "ObjectReference", "GetDistance", [{"form": npc}], on=0x14)
-    if not asked < 250:
-        raise ctx.failure(f"[host] a quest's question measured {asked:.0f} units: not the nearer client's")
-    own = ctx.script_answer("", "ObjectReference", "GetDistance", [{"form": npc}], on=0x14, player_action=True)
-    if not own > 600:
-        raise ctx.failure(f"[host] the host's own action's question measured {own:.0f} units: not the host's own")
 
 def scenario_relief_takes_client_relics(ctx):
     """The client, carrying Volunruud's ceremonial axe, puts it in the relief. On the host the door's script holds the

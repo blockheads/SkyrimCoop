@@ -4,9 +4,9 @@ import re
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
-from ..common import (AMREN, BRENUIN, CLAW_FOUND_LINES, CLAW_TOPIC, DOWN_KEY,
+from ..common import (BRENUIN, CLAW_FOUND_LINES, CLAW_TOPIC, DOWN_KEY,
                       GIFT_OF_CHARITY, GIVE_COIN_TOPIC, GOLDEN_CLAW, LUCAN, LUCAN_TROUBLE_TOPIC,
-                      LYDIA, NO_CLAW_LINE, TAB_KEY, UP_KEY)
+                      NO_CLAW_LINE, UP_KEY)
 from . import dialogue_mouse as mouse, dialogue_repro as evidence, menus
 
 
@@ -161,25 +161,6 @@ def _competing_picks(ctx, double_click):
         for name in ('', 'client'):
             ctx.console_on(name, f'player.dispel {GIFT_OF_CHARITY:X}')
         ctx.set_party_gold(purse)
-
-
-def immediate_reopen(ctx):
-    folder = evidence.evidence_folder('immediate-reopen')
-    with speaker(ctx, LYDIA, folder) as (first, first_copy):
-        with speaker(ctx, AMREN, folder) as (second, second_copy):
-            for index, (npc, copy) in enumerate([(first, first_copy), (second, second_copy), (first, first_copy)]):
-                ctx.place_before('client', copy, 110)
-                ctx.activate_on('client', copy)
-                ctx.wait_for('the newly selected NPC opens without a host join', lambda: ctx.talking_to('client', copy), 10)
-                ctx.wait_for('the newly opened list accepts a choice', lambda: ctx.menu_takes_pick('client'), 30)
-                if ctx.dialogue('')['menu']:
-                    raise ctx.failure('the host unexpectedly joined during close/reopen')
-                evidence.capture(ctx, folder, f'open-{index}', npc=npc)
-                ctx.tap_key('client', TAB_KEY)
-                # The next activation follows the local close, without waiting for the host's close acknowledgement.
-                ctx.wait_for('the guest menu closes before the next activation', lambda: ctx.menu_closed('client'), 10)
-            ctx.wait_for('both engines release the final speaker',
-                         lambda: not ctx.dialogue('')['speaker'] and not ctx.dialogue('client')['speaker'], 10)
 
 
 def same_topic_mouse(ctx):

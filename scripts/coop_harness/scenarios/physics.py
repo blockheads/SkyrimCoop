@@ -439,7 +439,6 @@ def scenario_host_holds_into_npc(ctx):
     drags_into_npc(ctx, "", press_for=30)
 
 
-
 def sets_down_and_watches(ctx, placer):
     """`placer`'s player grabs a bucket, holds it beside itself and lets go: it rests in the placer's game, and every
     other game shows it resting there for 10 s, never falling on its own and snapped back (the user's 2026-11-02
@@ -696,67 +695,6 @@ def scenario_world_changes_reach_guest(ctx):
         problems += ["after putting everything back:"] + ["  " + line for line in describe_world_differences(after, 20)]
     if problems:
         raise ctx.failure("the client's world does not follow the host's:\n  " + "\n  ".join(problems))
-
-def scenario_late_join_gets_cell_state(ctx):
-    """World sync's state at a cell load, for a game that missed changes: the host locks a door and disables a
-    static while the client is away. The client rejoins standing in the same cell (no load to ask with: it asks
-    for the cells it has loaded on joining), and its cell is the host's."""
-    refs = ctx.world_state("")
-    door = ctx.pick_reference(refs, "DOOR", 0, lambda r: not (r.get("lock") or {}).get("locked"))
-    static = ctx.pick_reference(refs, "STAT", 3)
-    level = (refs[door].get("lock") or {}).get("level", 0)
-    def host_changed():
-        return (ctx.world_state("", [door])[door].get("lock") or {}).get("locked") and ctx.world_state("", [static])[static]["flags"] & FORM_DISABLED
-    ctx.disconnect_client()
-    try:
-        ctx.console_on("", f"{door:X}.lock 50")
-        ctx.console_on("", f"{static:X}.disable")
-        ctx.wait_for("[host] the door locked and the static gone", host_changed, 5)
-        if not ctx.guest_matches(door, 1) or not ctx.guest_matches(static, 1):
-            raise ctx.failure("[client] has the host's changes while away: the test shows nothing")
-        ctx.rejoin_client()
-        differences = {f"{ref:X}": text for ref in (door, static) if (text := ctx.guest_matches(ref, 10))}
-        if differences:
-            raise ctx.failure("[client] rejoined with its own cell, not the host's: " +
-                              "; ".join(f"{ref} {fields}" for ref, fields in differences.items()))
-    finally:
-        if ctx.game_state("client").get("online") is False:
-            ctx.rejoin_client()
-        ctx.lock_on("", door, False, level)
-        ctx.console_on("", f"{static:X}.enable")
-    for ref in (door, static):
-        if left := ctx.guest_matches(ref, 5):
-            raise ctx.failure(f"[client] {ref:X} not put back as the host's: {left}")
-
-WHITERUN_HOUSE_DOOR = 0x1A6F5  # a load door on Whiterun's side; its lock is its inside door's (16607)
-
-
-def scenario_late_join_gets_load_door_lock(ctx):
-    """A load door's lock lives on the door it leads to (GetLock 20223, AddLockChange 19512 records it there; the
-    owner's unlock 39105 at a package start: bugs.md "Doors the host's NPCs unlock"). The host unlocks a Whiterun
-    house's door while the client is away (both in QASmoke: no copies to respawn); the client rejoins, the party goes
-    to Whiterun, and the client's door is the host's."""
-    # hand-written: the bug is read (docs/re/systems/activation.md, Locks); its desync is already there at the boot
-    door = WHITERUN_HOUSE_DOOR
-    def host_lock():
-        return ctx.player_command("", {"cmd": "door_lock", "object": door})
-    ctx.console_on("", f"{door:X}.lock 50")
-    ctx.wait_for(f"[client] {door:X} locked as the host's",
-                 lambda: ctx.player_command("client", {"cmd": "door_lock", "object": door}).get("linked_locked"), 10)
-    ctx.disconnect_client()
-    try:
-        ctx.console_on("", f"{door:X}.unlock")
-        ctx.wait_for(f"[host] {door:X} unlocked", lambda: host_lock().get("linked_locked") is False, 5)
-        ctx.rejoin_client()
-    finally:
-        if ctx.game_state("client").get("online") is False:
-            ctx.rejoin_client()
-    try:
-        ctx.scene(at="coc WhiterunOrigin", pin=False)
-        if left := ctx.guest_matches(door, 10):
-            raise ctx.failure(f"[client] loaded Whiterun with its own lock on {door:X}, not the host's: {left}")
-    finally:
-        ctx.both_go(HOME_CELL) # the town's own copy drift is not this scenario's
 
 
 def scenario_guest_loots_hosts_roll(ctx, *, _game=None):

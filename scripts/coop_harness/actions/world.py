@@ -134,12 +134,6 @@ class WorldActions:
                 ctx.both_go(HOME_CELL)
 
 
-    def system_line(ctx, instance, prefix):
-        """The newest system line in the chat starting with prefix, or None."""
-        lines = [l["text"] for l in ctx.chat(instance).get("lines", []) if l.get("system") and l["text"].startswith(prefix)]
-        return lines[-1] if lines else None
-
-
     def clock_speed(ctx, instance):
         """How fast the game's clock runs (1 normal; a kill cam or Slow Time slows it)."""
         _game = ctx.game(instance)

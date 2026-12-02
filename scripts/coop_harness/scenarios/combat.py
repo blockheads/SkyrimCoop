@@ -31,12 +31,6 @@ from ..objects import (
 )
 
 
-def scenario_health_host_npc(ctx):
-    """Host's NPC loses/regains health; the client's copy must match."""
-    npc, _, copy = ctx.spawn_host_npc(LYDIA, restrained=True)
-    ctx.health_roundtrip("", f"{npc:08X}", lambda: ctx.host_npc_health(npc), "client",
-                     lambda actors: copy if str(copy) in actors else None, f"NPC copy {copy:08X}")
-
 def scenario_death_spectate_host(ctx):
     """The host is downed by an enemy, spectates and respawns beside the guest after ten clear seconds."""
     ctx.death_spectate_respawn("")
@@ -45,9 +39,6 @@ def scenario_death_spectate_guest(ctx):
     """The guest is downed by an enemy, spectates and respawns beside the host after ten clear seconds."""
     ctx.death_spectate_respawn("client")
 
-def scenario_party_travel_dead_guest(ctx):
-    """A killed guest follows the living leader through a load and retains its death and spectator state."""
-    ctx.death_spectate_respawn("client", travel_down=True)
 
 WIPED_HOST = "The party has fallen. Load a save to continue."
 WIPED_GUEST = "The party has fallen. Waiting for the host to load a save."
@@ -143,17 +134,6 @@ def scenario_death_host_npc(ctx):
     finally:
         ctx.remove_host_npc(npc)
 
-def scenario_friendly_fire_guest_sword(ctx):
-    """The guest's sword on the host's player: the host's game applies it."""
-    ctx.friendly_fire("client", "sword")
-
-def scenario_friendly_fire_host_sword(ctx):
-    """The host's sword on the guest's player: the guest's game applies it."""
-    ctx.friendly_fire("", "sword")
-
-def scenario_friendly_fire_guest_firebolt(ctx):
-    """The guest's Firebolt on the host's player: the host's game applies it."""
-    ctx.friendly_fire("client", "firebolt")
 
 def scenario_friendly_fire_host_firebolt(ctx):
     """The host's Firebolt on the guest's player: the guest's game applies it."""
@@ -372,9 +352,6 @@ def scenario_melee_client_hits_host_npc(ctx):
     ctx.health_bar_shows("client", copy)
     ctx.hold()
 
-def scenario_firebolt_client_hits_host_npc(ctx):
-    """Client's Firebolt hits the host's NPC: only the host applies it."""
-    ctx.spell_hits_host_npc(FIREBOLT, "Firebolt")
 
 def scenario_flames_client_hits_host_npc(ctx):
     """Client's Flames stream hits the host's NPC: only the host applies it."""

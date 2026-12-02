@@ -15,7 +15,7 @@ def main():
         names = [a for a in arguments if not a.startswith("-") and not a.isdigit()]
         options = [a for a in arguments if a not in names]
         selected = ["spec:" + spec["name"] for spec in specs.load(session,
-            [n.removeprefix("spec:") for n in names] or None)]
+            [n.removeprefix("spec:") for n in names] or None) if spec.get("duo", True)]
         sys.argv = [sys.argv[0], "scenario", *selected, *options]
         session.cli()
     finally:

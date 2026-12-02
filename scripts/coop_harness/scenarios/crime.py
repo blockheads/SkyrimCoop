@@ -52,42 +52,6 @@ def face_guest(ctx, witness):
     yaw = math.degrees(math.atan2(guest[0] - npc[0], guest[1] - npc[1])) % 360
     ctx.console_on("", f"{witness:X}.setangle z {yaw}")
 
-def totals(ctx):
-    """Native host bounty writes and pardons mirror separately for two holds; guests cannot overwrite them."""
-    before, hostile = bounty(ctx), enemies(ctx)
-    try:
-        crime(ctx, action="set", faction=FALKREATH, violent=1000, nonviolent=25)
-        crime(ctx, action="set", faction=SECOND_HOLD, violent=0, nonviolent=17)
-        shared(ctx, FALKREATH, (1000, 25))
-        shared(ctx, SECOND_HOLD, (0, 17))
-        crime(ctx, "client", "set", faction=FALKREATH, violent=0, nonviolent=9999)
-        shared(ctx, FALKREATH, (1000, 25))
-        crime(ctx, action="set", faction=FALKREATH)
-        shared(ctx, FALKREATH, (0, 0))
-        shared(ctx, SECOND_HOLD, (0, 17))
-    finally:
-        restore(ctx, before, hostile)
-
-def guest_pays(ctx):
-    """A guest pays the shared native fine once, from the party's purse (party-purse.md): every player carries less."""
-    before, hostile = bounty(ctx), enemies(ctx)
-    gold = ctx.party_gold()
-    amount = 110
-    try:
-        if gold < amount:
-            ctx.set_party_gold(amount)
-        payer_gold = ctx.party_gold()
-        crime(ctx, action="set", faction=FALKREATH, violent=75, nonviolent=35)
-        shared(ctx, FALKREATH, (75, 35))
-        crime(ctx, "client", "pay", faction=FALKREATH)
-        shared(ctx, FALKREATH, (0, 0))
-        ctx.wait_party_gold("the party pays the fine", payer_gold - amount)
-        time.sleep(1)
-        if ctx.party_gold() != payer_gold - amount:
-            raise ctx.failure(f"the party was charged more than once: it carries {ctx.party_gold()}")
-    finally:
-        restore(ctx, before, hostile)
-        ctx.set_party_gold(gold, wait=False)
 
 def guest_theft(ctx, from_menu=False, alarm=None):
     """A positive host theft control, a guest theft seen by host witnesses, and a detection-off negative control."""

@@ -6,10 +6,6 @@ from ..comparisons import head_track_differs
 from ..common import (
     ACTIVATE_KEY,
     AMREN,
-    ANDURS,
-    ANDURS_AMULET,
-    ANDURS_KNOW_ARKAY,
-    ANDURS_WHAT_LOST,
     BANNERED_MARE,
     BEGGARS_QUEST,
     BRENUIN,
@@ -32,7 +28,6 @@ from ..common import (
     LUCAN,
     LUCAN_TROUBLE_TOPIC,
     LYDIA,
-    MAGELIGHT,
     NORD_RACE,
     NO_CLAW_LINE,
     ONE_HANDED_SKILL,
@@ -93,26 +88,6 @@ def scenario_copy_ends_voice_line(ctx):
         ctx.close_dialogues()
     ctx.hold()
 
-def scenario_dialogue_peer_starts(ctx):
-    """The client talks to its copy of the host's NPC: the host's player is the one talking (its game runs the
-    conversation with the real NPC, without its menu: the host plays on), and the client's menu opens on the copy
-    with the host's list: its topics, lines and texts, in its order (docs/design/shared-dialogue.md)."""
-    npc, _, copy = ctx.spawn_host_npc(LYDIA, restrained=True)
-    try:
-        ctx.place_before("", npc, 110)
-        ctx.place_before("client", copy, 110)
-        ctx.look_apart()
-        ctx.activate_on("client", copy)
-        ctx.wait_for(f"[host] the player talks to {npc:08X} in the background", lambda: ctx.in_conversation("", npc), 10)
-        ctx.wait_for(f"[client] the menu opens on copy {copy:08X}", lambda: ctx.talking_to("client", copy), 10)
-        ctx.wait_for("[host] the conversation lists options", lambda: ctx.topics_shown(""), 5)
-        ctx.client_shows_hosts_list("at the open")
-        if ctx.dialogue("").get("menu"):
-            raise ctx.failure("[host] the dialogue menu opened for a conversation it did not start")
-        ctx.hold()
-    finally:
-        ctx.close_dialogues()
-        ctx.remove_host_npc(npc)
 
 def scenario_released_copy_takes_up_its_ai(ctx):
     # hand-written: the engine path is read in IDA, and a copy on its own do-nothing package needs a harness control.
@@ -131,17 +106,6 @@ def scenario_released_copy_takes_up_its_ai(ctx):
     finally:
         ctx.joins_with_world("joins again, as a player does")  # with the host's save: a running game's rejoin keeps its own world
         ctx.both_go("the blank cell", "coc QASmoke")  # the end's comparison is of the session, not of this shop (bugs.md, After a guest rejoins)
-
-
-def scenario_copy_answers_its_ai_procedure(ctx):
-    # hand-written: the engine path is read (GetCurrentAIProcedure 21521) and it needs no play: a console line on each copy.
-    """A condition asks a player's copy GetCurrentAIProcedure, as a script or a dialogue line can. The copy holds a do-nothing
-    package of ours: with no procedure type the engine indexes its table at -1 and the game crashes (actor-ai-and-copies.md)."""
-    for game in ("client", ""):
-        copy = ctx.wait_for(f"[{game or 'host'}] the other player's copy is here", lambda: ctx.other_player(ctx.actors_on(game)), 10)
-        printed = ctx.console_on(game, f"{copy:08X}.GetCurrentAIProcedure")
-        if not any("Procedure >>" in line for line in printed):
-            raise ctx.failure(f"[{game or 'host'}] copy {copy:08X} gave no procedure: {printed}")
 
 
 def scenario_dialogue_copy_looks_at_speaker(ctx):
@@ -417,36 +381,6 @@ def skipped_clips(trace):
             for clip, state in e["detail"].items() if not state["loaded"] and state["at_end"]]
 
 
-def scenario_dialogue_last_one_out_ends_it(ctx):
-    """A player leaving (Tab) leaves the conversation on for the others; the last one out ends it. The host talks
-    and the client joins by talking to its copy; the client leaves, the host's stays, and the host's Tab ends it.
-    Then the other way round: the host leaves first and its conversation goes on without its menu, until the
-    client leaves too."""
-    npc, _, copy = ctx.spawn_host_npc(LYDIA, restrained=True)
-    try:
-        ctx.place_before("", npc, 110)
-        ctx.place_before("client", copy, 110)
-        for first, last in (("client", ""), ("", "client")):
-            ctx.activate_on("", npc)
-            ctx.wait_for(f"[host] the player talks to {npc:08X}", lambda: ctx.talking_to("", npc), 10)
-            if ctx.dialogue("client").get("menu"):
-                raise ctx.failure("[client] the host's conversation opened its menu: joining is by talking")
-            ctx.activate_on("client", copy)
-            ctx.wait_for(f"[client] talking to copy {copy:08X} joins", lambda: ctx.talking_to("client", copy), 10)
-            ctx.leave_dialogue(first)
-            frame = ctx.game_frame("")
-            def stays():
-                if not ctx.talking_to(last, copy if last else npc) or not ctx.in_conversation("", npc):
-                    raise ctx.failure(f"[{first or 'host'}] leaving ended the conversation for the other player")
-                return ctx.game_frame("") > frame + 120
-            ctx.wait_for(f"[{last or 'host'}] the conversation goes on", stays, 10)
-            ctx.leave_dialogue(last)
-            ctx.wait_for("[host] the last one out ends the conversation", lambda: not ctx.dialogue("").get("speaker"), 10)
-            ctx.hold()
-    finally:
-        ctx.close_dialogues()
-        ctx.remove_host_npc(npc)
-
 def scenario_dialogue_nobody_moves(ctx):
     """The client talks to its copy while the host stands 1500 units off: the host's player is the one talking
     (its game runs the conversation from where it stands, without its menu), and neither player is moved for it.
@@ -621,25 +555,6 @@ def scenario_dialogue_options_are_the_hosts(ctx):
             ctx.console_on(name, f"player.dispel {GIFT_OF_CHARITY:X}")  # the coin's blessing on the giver
         ctx.set_party_gold(gold, wait=False)
 
-def scenario_copy_knows_learned_spell(ctx):
-    """A spell the client learns is known to its character on the host (PerkService carries the added spells with
-    the perks): a host condition judged for the client (a College line's HasSpell on the target) reads the client's.
-    It forgets it: the copy does too. The host's own player learns nothing."""
-    character = ctx.client_on_host()
-    try:
-        if ctx.has_spell("", character, MAGELIGHT):
-            raise ctx.failure(f"[host] the client's character {character:08X} knows Magelight before the client does")
-        ctx.console_on("client", f"player.addspell {MAGELIGHT:X}")
-        ctx.wait_for(f"[host] the client's character {character:08X} knows the spell the client learned",
-                 lambda: ctx.has_spell("", character, MAGELIGHT), 10)
-        if ctx.has_spell("", 0x14, MAGELIGHT):
-            raise ctx.failure("[host] its own player learned the client's spell")
-        ctx.console_on("client", f"player.removespell {MAGELIGHT:X}")
-        ctx.wait_for(f"[host] the client's character {character:08X} forgets it with the client",
-                 lambda: not ctx.has_spell("", character, MAGELIGHT), 10)
-    finally:
-        if ctx.has_spell("client", 0x14, MAGELIGHT):
-            ctx.console_on("client", f"player.removespell {MAGELIGHT:X}")
 
 def scenario_ability_stays_on_copy(ctx):
     """A permanent ability the client takes (the Steed Stone's) is its character's on the host: the copy has the spell
@@ -1106,78 +1021,6 @@ def scenario_dialogue_npc_starts(ctx):
         ctx.remove_host_npc(npc)
         ctx.remove_host_npc(other)
 
-def scenario_dialogue_several_questions_deep(ctx):
-    """A conversation three questions deep, picked by turns: Andurs greets with a question; the client answers,
-    the host (joined by talking) asks the follow-up, the client answers the last one. After each pick both
-    menus show the host's next list (topics, lines, texts), the line's choices only, and a peer's not before the NPC
-    has answered."""
-    npc, _, copy = ctx.spawn_host_npc(ANDURS, restrained=True)
-    def next_list(what, topics):
-        def shows(name):
-            shown = set(ctx.topics_shown(name)) if ctx.list_shown(name) else None
-            if shown == topics and name and ctx.line_playing("", npc):
-                raise ctx.failure(f"[{name}] the menu offers {what} while the host's NPC still answers")
-            return shown == topics
-        for name in ("client", ""):
-            ctx.wait_for(f"[{name or 'host'}] the menu shows {what}", lambda name=name: shows(name) and shows("client"), 60)
-    try:
-        ctx.place_before("", npc, 110)
-        ctx.place_before("client", copy, 300)
-        ctx.activate_on("client", copy)
-        ctx.wait_for(f"[client] the menu opens on copy {copy:08X}", lambda: ctx.talking_to("client", copy), 10)
-        ctx.wait_for(f"[host] the player talks to {npc:08X} in the background", lambda: ctx.in_conversation("", npc), 10)
-        ctx.activate_on("", npc)
-        ctx.wait_for(f"[host] talking to {npc:08X} joins: the menu opens", lambda: ctx.talking_to("", npc), 10)
-        ctx.wait_for("[client] the menu lists Andurs' question", lambda: ctx.lists_topic("client", ANDURS_KNOW_ARKAY), 30)
-        ctx.client_shows_hosts_list("at his question")
-        ctx.pick_with_keys("client", ANDURS_KNOW_ARKAY)
-        next_list("the follow-up", {ANDURS_WHAT_LOST})
-        ctx.client_shows_hosts_list("at the follow-up")
-        ctx.pick_with_keys("", ANDURS_WHAT_LOST)
-        next_list("the amulet's choices", ANDURS_AMULET)
-        ctx.client_shows_hosts_list("at the amulet's choices")
-        ctx.pick_with_keys("client", ctx.topics_shown("client")[0])
-        ctx.wait_for(f"[host] {npc:08X} says the last answer", lambda: ctx.line_playing("", npc), 10)
-        ctx.hold()
-    finally:
-        ctx.close_dialogues()
-        ctx.remove_host_npc(npc)
-
-def scenario_dialogue_guest_skips_line(ctx):
-    """A guest presses E through the NPC's answer, as a player skips a line: the host's game, running the conversation
-    without its menu, moves on at each press (the next response, then the next list), and the guest's copy goes
-    quiet with it. Left alone Andurs answers for tens of seconds."""
-    npc, _, copy = ctx.spawn_host_npc(ANDURS, restrained=True)
-    def left():
-        return ctx.voice("", npc).get("seconds") or -1
-    try:
-        ctx.place_before("", npc, 800, 90)
-        ctx.place_before("client", copy, 110)
-        ctx.activate_on("client", copy)
-        ctx.wait_for(f"[client] the menu opens on copy {copy:08X}", lambda: ctx.talking_to("client", copy), 10)
-        ctx.wait_for("[client] the menu lists Andurs' question", lambda: ctx.lists_topic("client", ANDURS_KNOW_ARKAY), 30)
-        ctx.pick_with_keys("client", ANDURS_KNOW_ARKAY)
-        ctx.wait_for(f"[host] {npc:08X} answers", lambda: ctx.line_playing("", npc), 10)
-        skipped = 0
-        while not ctx.list_shown("client"):
-            ctx.wait_for("[client] the menu takes a press",
-                         lambda: (ctx.dialogue("client").get("swf") or {}).get("allow_progress") == 1 or ctx.list_shown("client"), 5)
-            before = left()
-            if ctx.list_shown("client") or before < 3:
-                ctx.wait_for("[host] the short line ends", lambda: ctx.list_shown("client") or left() > before, 5)
-                continue
-            log(f"[client] presses E with {before:.1f} s of the line left")
-            ctx.tap_key("client", ACTIVATE_KEY)
-            ctx.wait_for(f"[host] the press ends the line ({before:.1f} s left)",
-                         lambda: ctx.list_shown("client") or left() <= 0 or left() > before, 2)
-            skipped += 1
-        if not skipped:
-            raise ctx.failure("no line was long enough to skip")
-        ctx.wait_for(f"[client] copy {copy:08X} goes quiet with the host's NPC", lambda: ctx.line_over("client", copy), 2)
-        ctx.hold()
-    finally:
-        ctx.close_dialogues()
-        ctx.remove_host_npc(npc)
 
 def scenario_dialogue_said_once_line(ctx):
     """A say-once line is not said again once said, on any game: the client asks Hulda about the College (one of

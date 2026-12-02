@@ -1,7 +1,7 @@
 """Party items (docs/design/party-items.md): keys, quest items and the story's rewards are the party's. Every player
 carries a copy named "[P] <name>"; a drop or a store takes it from everyone, a pickup or a take gives it back to
 everyone. Each step is checked on every player: each game's own player and its copy of the other."""
-from ..common import HEIRLOOM, ACTIVATE_KEY, DOWN_KEY, FORM_DELETED, FORM_DISABLED, MENU_RIGHT_KEY, SMALL_CHEST, TAB_KEY, UP_KEY
+from ..common import ACTIVATE_KEY, DOWN_KEY, FORM_DELETED, FORM_DISABLED, MENU_RIGHT_KEY, SMALL_CHEST, TAB_KEY, UP_KEY
 from ..errors import TestFailure
 from ..utilities import log
 
@@ -444,51 +444,3 @@ def scenario_party_item_sold_guest(ctx):
     scenario_party_item_sold(ctx, "client")
 
 
-def scenario_party_item_improved(ctx, improver):
-    """The other player gets the party's sword; the improver tempers it, then enchants it, as the tables do: every
-    player's and copy's party sword is improved the same, one each."""
-    finder = other(improver)
-    enchantment = HEIRLOOM["enchantment"]
-    tagged = lambda st: st["name"] == SWORD_TAGGED
-
-    def one_each(health, enchanted, step):
-        def matches():
-            for _, game, holder in holders(ctx):
-                stacks = [st for st in ctx.item_stacks(game, holder) if st["item"] == SWORD and tagged(st)]
-                if len(stacks) != 1 or stacks[0]["count"] != 1 or abs(stacks[0]["health"] - health) > 0.01 or \
-                        (stacks[0]["enchantment"] == enchantment) != enchanted:
-                    return False
-            return True
-        try:
-            ctx.wait_for(f"every player carries one {SWORD_TAGGED}, {step}", matches, 15)
-        except TestFailure as error:
-            seen = {who: [(st["count"], round(st["health"], 2), f"{st['enchantment']:X}") for st in ctx.item_stacks(game, holder)
-                          if st["item"] == SWORD and tagged(st)] for who, game, holder in holders(ctx)}
-            extras = {who: ctx.game(game).rpc({"cmd": "stack_extras", "object": holder, "item": SWORD}) for who, game, holder in holders(ctx)}
-            raise ctx.failure(f"{error}: (count, health, enchantment) {seen}; each stack's extra data types {extras}") from None
-
-    try:
-        if any(stacks_of(ctx, SWORD, tagged).values()):
-            raise ctx.failure(f"a player carries {SWORD_TAGGED} to begin with: {stacks_of(ctx, SWORD, tagged)}")
-        ctx.player_command(finder, {"cmd": "give_item", "item": SWORD, "name": SWORD_TAGGED})
-        everyone_has(ctx, SWORD, tagged, 1, SWORD_TAGGED)
-        ctx.player_command(improver, {"cmd": "improve", "item": SWORD, "health": 1.2})
-        one_each(1.2, False, f"tempered by the {name(improver)}'s player")
-        ctx.player_command(improver, {"cmd": "improve", "item": SWORD, "enchantment": enchantment, "charge": 1000})
-        one_each(1.2, True, f"enchanted by the {name(improver)}'s player")
-    finally:
-        for game in ("", "client"):
-            for st in ctx.item_stacks(game, 0x14):
-                if st["item"] == SWORD and tagged(st):
-                    try:
-                        ctx.player_command(game, {"cmd": "store", "item": SWORD, "count": st["count"], "container": 0})
-                    except TestFailure:
-                        ctx.console_on(game, f"player.removeitem {SWORD:X} {st['count']}")
-
-
-def scenario_party_item_improved_host(ctx):
-    scenario_party_item_improved(ctx, "")
-
-
-def scenario_party_item_improved_guest(ctx):
-    scenario_party_item_improved(ctx, "client")

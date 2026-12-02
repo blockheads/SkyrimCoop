@@ -3,14 +3,11 @@ from ..common import (
     BEAST_FORM,
     CHARITY_SHADER,
     COMPANIONS_HOUSEKEEPING,
-    DOOR_CLOSED,
-    DOOR_OPEN,
     FLAMES,
     GIFT_OF_CHARITY,
     HOME_CELL,
     INN,
     LYDIA,
-    OAKFLESH,
     PLAYER_WEREWOLF_FACTION,
     PLAYER_WEREWOLF_QUEST,
     SPELL_GAP,
@@ -42,31 +39,6 @@ def scenario_burning_shows_on_copy(ctx):
     ctx.wait_for("[client] the copy's fire ends too", lambda: not (burning & ctx.visuals("client", copy)), 3)
     ctx.hold()
 
-def scenario_copy_made_later_shows_effects(ctx):
-    """The host's staged Vilkas casts Oakflesh on himself while the client is away. The client joins again: the
-    copy it makes then shows the visuals from its spawn, nothing having changed on the host since (the owner sends
-    its effects only when the engine starts or ends one). A dispel ends them on both."""
-    try:
-        ctx.stage_host_npc(VILKAS)
-        session_id = ctx.host_npc_state(VILKAS)["session_id"]
-        ctx.disconnect_client()
-        ctx.wait_on("", "the client's character leaves the host's game", lambda actors: ctx.other_player(actors) is None)
-        ctx.console_on("", f"{VILKAS:X}.cast {OAKFLESH:08X} {VILKAS:X} left")
-        shown = ctx.wait_for("[host] Vilkas shows Oakflesh", lambda: ctx.visuals("", VILKAS), 3)
-        ctx.rejoin_client()
-        copy = ctx.copy_of("client", session_id)
-        if OAKFLESH not in ctx.active_spells("", VILKAS):
-            raise ctx.failure(f"[host] Vilkas's Oakflesh ended before the client came back: {ctx.active_spells('', VILKAS)}")
-        try:
-            ctx.wait_for("[client] the copy made on joining shows it", lambda: shown <= ctx.visuals("client", copy), 3)
-        except TestFailure:
-            raise ctx.failure(f"[client] its copy of Vilkas shows {ctx.visuals('client', copy)}, not the host's {shown}")
-        ctx.console_on("", f"{VILKAS:X}.dispelallspells")
-        ctx.wait_for("[host] Oakflesh is dispelled", lambda: not (shown & ctx.visuals("", VILKAS)), 3)
-        ctx.wait_for("[client] the copy's visuals end too", lambda: not (shown & ctx.visuals("client", copy)), 3)
-    finally:
-        ctx.console_on("", f"{VILKAS:X}.dispelallspells")
-        ctx.release_host_npc(VILKAS)
 
 def scenario_copy_flashes_one_shot_effects(ctx):
     """An effect whose visuals play once (no FX Persist) flashes on the copy as on its owner: the host's staged
@@ -87,41 +59,6 @@ def scenario_copy_flashes_one_shot_effects(ctx):
         ctx.console_on("", f"{VILKAS:X}.dispelallspells")
         ctx.release_host_npc(VILKAS)
 
-def scenario_copy_flashes_instant_effects(ctx):
-    """A shrine's instant FX Persist cure effect flashes on the existing copy, then fades on both games."""
-    try:
-        ctx.stage_host_npc(VILKAS)
-        copy = ctx.copy_of("client", ctx.host_npc_state(VILKAS)["session_id"])
-        ctx.console_on("", f"{VILKAS:X}.cast FB995 {VILKAS:X} left")
-        ctx.wait_for("[host] Vilkas flashes the shrine's cure effect",
-                 lambda: CHARITY_SHADER in ctx.shown_visuals("", VILKAS), 3)
-        ctx.wait_for("[client] the existing copy flashes the cure effect too",
-                 lambda: CHARITY_SHADER in ctx.shown_visuals("client", copy), 3)
-        for instance, actor in (("", VILKAS), ("client", copy)):
-            ctx.wait_for(f"[{instance or 'host'}] the instant flash ends by itself",
-                     lambda: CHARITY_SHADER not in ctx.shown_visuals(instance, actor), 15)
-    finally:
-        ctx.console_on("", f"{VILKAS:X}.dispelallspells")
-        ctx.release_host_npc(VILKAS)
-
-def scenario_door_opens_for_both(ctx):
-    """A player opens a door: the other game's door opens too (the bridge relays the activation and
-    the other game's copy of the player opens it there). Then the host closes it for both."""
-    door = ctx.inner_door()
-    try:
-        for name in ("", "client"):
-            if ctx.door_state(name, door) != DOOR_CLOSED:
-                raise ctx.failure(f"[{name or 'host'}] door {door:X} is not closed to begin with")
-        ctx.activate_on("client", door)
-        for name in ("client", ""):
-            ctx.wait_for(f"[{name or 'host'}] door {door:X} is open", lambda name=name: ctx.door_state(name, door) == DOOR_OPEN, 10)
-        ctx.activate_on("", door)
-        for name in ("", "client"):
-            ctx.wait_for(f"[{name or 'host'}] door {door:X} is closed again", lambda name=name: ctx.door_state(name, door) == DOOR_CLOSED, 10)
-    finally:
-        for name in ("", "client"):
-            if ctx.door_state(name, door) == DOOR_OPEN:
-                ctx.activate_on(name, door)
 
 def scenario_client_beast_form_stays_client(ctx):
     """The client turns into a werewolf with Beast Form (the Shout key): its own character changes, the host

@@ -202,8 +202,8 @@ class Harness(unittest.TestCase):
     def test_tags_select_each_canonical_flow_once_and_old_names_are_rejected(self):
         names = self.session.scenario_names([], "hands,inventory")
         self.assertEqual(len(names), len(set(names)))
-        self.assertEqual(names.count("player-equipment-host"), 1)
-        self.assertEqual(self.session.scenario_names(["player-equipment-host"] * 2, None), ["player-equipment-host"])
+        self.assertEqual(names.count("player-equipment-guest"), 1)
+        self.assertEqual(self.session.scenario_names(["player-equipment-guest"] * 2, None), ["player-equipment-guest"])
         for obsolete in ("equip-host-player", "equip-client-player", "draw-host-player", "draw-client-player",
                          "equip-host-npc", "repair-equipment-drift"):
             with self.assertRaises(TestFailure):

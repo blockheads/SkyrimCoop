@@ -91,12 +91,3 @@ def world_map(ctx, cell=OUTDOOR_CELL, movement=True):
         ctx.both_go(HOME_CELL)
 
 
-def rejoin(ctx):
-    try:
-        compass(ctx)
-        ctx.disconnect_client()
-        ctx.wait_for("the host's compass removes the departed player", lambda: value(ctx, "", "HUD Menu",
-                     "_root.HUDMovieBaseInstance.SkyrimCoopPartyCount") == 0, 5)
-    finally:
-        ctx.rejoin_client()
-    compass(ctx)

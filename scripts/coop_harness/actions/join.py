@@ -80,17 +80,6 @@ class JoinActions:
         return {path.name for path in saves.glob("*.ess")} if saves.exists() else set()
 
 
-    def expect_no_scratch_saves(ctx, instance):
-        """The game's Saves folder holds only players' saves: the main menu's Continue loads the newest .ess of any
-        character (52898), and a scratch save's name files it under character 0 (save-game.md, Continue)."""
-        saves = ctx.game(instance).my_games / "Saves"
-        scratch = sorted(path.name for stem in ("SkyrimCoopJoin", "SkyrimCoopWipe", "SkyrimCoopTransfer")
-                         for path in saves.glob(stem + ".*") if path.suffix in (".ess", ".skse"))
-        if scratch:
-            raise ctx.failure(f"[{instance or 'host'}] scratch saves left in the Saves folder: {scratch}")
-        return {"scratch": scratch}
-
-
     def plant_other_playthrough_save(ctx, instance, character="0C0FFEE0"):
         """Another playthrough's save in the game's Saves folder: the newest save's files under a name with another
         character id (the id is only in the name, save-game.md)."""
@@ -142,15 +131,6 @@ class JoinActions:
         return {"characters": sorted({f"{int(c) & 0xFFFFFFFF:08X}" for c in reply.get("characters", [])})}
 
 
-    def expect_scan_sees(ctx, instance, characters):
-        """The scan of every save saw each of these characters (so vanilla's Character Selection would list them)."""
-        seen = ctx.scan_saves(instance)["characters"]
-        missing = [character for character in characters if character.upper() not in seen]
-        if missing:
-            raise ctx.failure(f"[{instance or 'host'}] the scan of every save saw {seen}, not {missing}")
-        return {"seen": seen}
-
-
     def drop_planted_saves(ctx, instance):
         """The saves plant_other_playthrough_save put in the game's Saves folder, gone."""
         saves = ctx.game(instance).my_games / "Saves"
@@ -189,16 +169,6 @@ class JoinActions:
                 ctx.tap_key(instance, 0x01)
                 time.sleep(0.5)
         return {"rows": [f"{row:08X}" for row in rows], "saves": saves}
-
-
-    def expect_rows_only(ctx, instance):
-        """The Journal's character rows are exactly this playthrough's character's: no Show all saves, no other
-        character (character 0 never has a row: the folder scan, 35799, makes rows for nonzero ids only)."""
-        character = ctx.current_character(instance)["character"]
-        rows = ctx.journal_character_rows(instance)["rows"]
-        if rows != ([character] if int(character, 16) else []):
-            raise ctx.failure(f"[{instance or 'host'}] the Journal's character rows are {rows}, not only {character}")
-        return {"rows": rows}
 
 
     def current_character(ctx, instance, character=None):

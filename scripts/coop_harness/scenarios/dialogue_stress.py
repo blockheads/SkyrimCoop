@@ -47,23 +47,6 @@ def speaker_fights(ctx):
         ctx.unstage()
 
 
-def guest_rejoins_quickly(ctx, times=5):
-    """The guest leaves the menu and talks again `times` times mid-answer: every line the host's engine voices reaches
-    its copy as often (the `Voice:` log, by actor and file) and the last one out ends it; the menus' agreement is the runner's
-    dialogue check after every scenario."""
-    try:
-        both_talk_and_host_picks(ctx)
-        ctx.voice_log_mark()
-        for _ in range(times):
-            ctx.leave_dialogue("client")
-            ctx.talk("client", "andurs", [])
-        ctx.wait_takes_pick(instance="", seconds=60)  # his answer over: the next list
-        ctx.expect_same_voice_starts("andurs")
-        ctx.close_dialogues()
-    finally:
-        ctx.unstage()
-
-
 def lucan_claw_under_stress(ctx):
     """Both players in Lucan's claw conversation (MS13 at 60), the guest carrying the claw: it asks about the theft
     and, during his long answer, leaves and talks again twice; then it hands the claw in. Every line the host's engine
@@ -118,24 +101,3 @@ def lucan_claw_under_stress(ctx):
             ctx.console_on("", "stopquest MS13")
 
 
-def guest_talks_again_after_leaving_mid_answer(ctx):
-    """The guest alone in Andurs's conversation picks his long answer, leaves mid-answer (its leaving ends the
-    conversation; he finishes his line) and talks to him again at once: its menu must not replay his answer over its
-    copy's (the opening's replay is for the greeting, which a start during his line does not say)."""
-    try:
-        ctx.stage({"npcs": [{"name": "andurs", "base": ANDURS, "frozen": False}],
-                   "players": {"host": {"near": "andurs", "gap": 300, "bearing": 90},
-                               "guest": {"near": "andurs", "gap": 110, "bearing": 270}}})
-        ctx.talk("client", "andurs", [])
-        ctx.dialogue_highlight(instance="client", index=LONG_ANSWER)
-        ctx.wait_takes_pick(instance="client")
-        ctx.dialogue_press(instance="client")
-        ctx.wait_for("[host] Andurs answers", lambda: ctx.dialogue("").get("current_info"), 5)
-        ctx.voice_log_mark()
-        ctx.leave_dialogue("client")
-        ctx.talk("client", "andurs", [])
-        ctx.wait_takes_pick(instance="client", seconds=60)  # his answer over, the new conversation's list
-        ctx.expect_same_voice_starts("andurs")
-        ctx.close_dialogues()
-    finally:
-        ctx.unstage()

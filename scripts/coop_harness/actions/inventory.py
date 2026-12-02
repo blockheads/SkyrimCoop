@@ -1,13 +1,8 @@
 """Actions for the co-op harness."""
-import collections
 from ..common import (
-    ACTIVATE_KEY,
-    ALCHEMY_LAB,
-    CRAFT_KEY,
     FORM_DELETED,
     FORM_DISABLED,
     HEIRLOOM,
-    INGREDIENT_NAMES,
     IRON_SWORD,
     ITEM_LISTS,
     LISTS_SHOWN,
@@ -138,68 +133,6 @@ class InventoryActions:
         return ({name: set(ctx.loose_swords(name)) for name in ("", "client")},
                 {name: ctx.item_count(name, 0x14, IRON_SWORD) or 0 for name in ("", "client")},
                 {name: ctx.heirlooms(name) for name in ("", "client")})
-
-
-    def recipe_of(ctx, instance, form):
-        """A player-made potion or poison's recipe id in that game (the same in every game), else None."""
-        _game = ctx.game(instance)
-        reply = _game.rpc({"cmd": "recipe", "form": form}) or {}
-        return reply.get("id") if reply.get("ok") else None
-
-
-    def brewed(ctx, instance, holder=0x14):
-        """The player-made potions and poisons the holder has in that game, by recipe: {recipe id: count}."""
-        counts = collections.Counter()
-        for item, count in ctx.container_items(instance, holder).items():
-            if item >> 24 == 0xFF and (recipe := ctx.recipe_of(instance, item)) is not None:
-                counts[recipe] += count
-        return counts
-
-
-    def form_of_recipe(ctx, instance, recipe, holder=0x14):
-        """That game's own form for the recipe among what the holder has, else None."""
-        return next((item for item in ctx.container_items(instance, holder) if item >> 24 == 0xFF and ctx.recipe_of(instance, item) == recipe), None)
-
-
-    def loose_brewed(ctx, instance, recipe):
-        """The loose player-made potion of that recipe lying in that game's loaded cells, else None."""
-        for ref, fields in ctx.world_state(instance).items():
-            if fields["base"] >> 24 == 0xFF and not fields["flags"] & (FORM_DELETED | FORM_DISABLED) and ctx.recipe_of(instance, fields["base"]) == recipe:
-                return ref
-        return None
-
-
-    def brew(ctx, instance, ingredients):
-        """That game's player brews at QASmoke's alchemy lab as a player does: E on each ingredient in the lab's list, R
-        creates. The made potion's form id."""
-        tag = "[host]" if instance == "" else "[guest]"
-        for item in ingredients:
-            ctx.console_on(instance, f"player.additem {item:08X} 1")
-        before = ctx.brewed(instance)
-        ctx.open_crafting_station(instance, ALCHEMY_LAB, "alchemy lab")
-        try:
-            for item in ingredients:
-                name = INGREDIENT_NAMES[item]
-                names = [str(ctx.crafting_entries(instance, f"entryList.{i}.text") or "")
-                         for i in range(int(ctx.crafting_entries(instance, "entryList.length") or 0))]
-                target = next((i for i, text in enumerate(names) if text.startswith(name)), None)
-                if target is None:
-                    raise ctx.failure(f"{tag} {name} is not among the ingredients: {', '.join(names)}")
-                ctx.select_crafting_entry(instance, target)
-                ctx.tap_key(instance, ACTIVATE_KEY)
-            ctx.wait_for(f"{tag} the chosen ingredients make something (Create)", lambda: ctx.menu_var(instance, "Crafting Menu", "_root.Menu._bCanCraft"), 5)
-            ctx.tap_key(instance, CRAFT_KEY)
-            made = ctx.wait_for(f"{tag} its player carries the brewed potion",
-                            lambda: next((recipe for recipe, count in ctx.brewed(instance).items() if count > before[recipe]), None), 10)
-            return ctx.form_of_recipe(instance, made)
-        finally:
-            ctx.leave_crafting_station(instance, "alchemy lab")
-
-
-    def guest_locks_taken(ctx, since):
-        """The guests' lock proposals the host's game took since that trail number (its log trail)."""
-        lines, _ = ctx.log_trail("", since)
-        return [line["text"] for line in lines if line["text"].startswith("HostEngine: took a guest's lock")]
 
 
     def form_save(ctx, instance, form, **fields):

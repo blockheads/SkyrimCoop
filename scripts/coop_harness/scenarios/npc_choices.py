@@ -26,15 +26,6 @@ def compare_choice(ctx, npc, copy):
                           + json.dumps(states, sort_keys=True))
 
 
-def spawned_choice(ctx):
-    """A bandit boss the host encounters has the same resolved identity on its copy."""
-    npc, _, copy = ctx.spawn_host_npc("0003DF17", restrained=True)
-    try:
-        compare_choice(ctx, npc, copy)
-    finally:
-        ctx.remove_host_npc(npc)
-
-
 def placed_choice(ctx):
     """The guard's persistent reference keeps the host's choice when it reaches the party."""
     npc = 0xD8C56
@@ -69,25 +60,3 @@ def fortified_pools(ctx):
         ctx.remove_host_npc(npc)
 
 
-def torch_repair(ctx):
-    """Aela's copy equips a torch using its native slot and repairs the unchanged owner's worn set."""
-    torch = 0x1D4EC
-    npc, _, copy = ctx.spawn_host_npc("0001A696", restrained=True)
-    try:
-        ctx.console_on("", f"{npc:X}.additem {torch:X} 1")
-        ctx.console_on("", f"{npc:X}.equipitem {torch:X}")
-        def equipment(game, actor):
-            return set(ctx.actor_state(game, actor).get("equipment") or [])
-        ctx.wait_for("Aela wears her torch", lambda: torch in equipment("", npc), 10)
-        ctx.wait_for("Aela's copy wears its owner's torch", lambda: torch in equipment("client", copy), 10)
-        owner = equipment("", npc)
-        # 418622, as a 3D load runs it: the copy's worn set as the engine left it, before the copy answers.
-        reset = ctx.player_command("client", {"cmd": "reset_worn", "actor": copy})
-        if set(reset.get("worn_after") or []) == owner:
-            raise ctx.failure("the engine's reset left the copy wearing its owner's set: nothing drifted")
-        ctx.wait_for("the copy wears every item of its owner's again, the torch included",
-                     lambda: equipment("client", copy) == equipment("", npc) and torch in equipment("client", copy), 10)
-        if problems := ctx.check_desync():
-            raise ctx.failure("Aela's repaired torch: " + " | ".join(problems))
-    finally:
-        ctx.remove_host_npc(npc)

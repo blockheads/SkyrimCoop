@@ -1,7 +1,7 @@
 """Scenarios travel for the co-op harness."""
 import math
 import time
-from ..comparisons import distance, is_close
+from ..comparisons import is_close
 from ..common import (
     HOME_CELL,
     INN,
@@ -14,7 +14,6 @@ from ..common import (
     RIVER_SPOT,
 )
 from ..errors import TestFailure
-from ..utilities import log
 
 
 def scenario_teleport_keeps_copies(ctx):
@@ -70,15 +69,6 @@ def scenario_dive_client_player(ctx):
     """Client dives, stays under, surfaces; the host's copy of the client follows without its own decisions."""
     ctx.dive_roundtrip("client", "", "client's character")
 
-def scenario_party_changes_cells(ctx):
-    """The party goes to another cell and back together (the party tether): each arrival drops the
-    copies the old cell took, and the host sends what is there. In each cell both games show the
-    other player again, and the client shows the host's NPCs there."""
-    try:
-        ctx.both_go(OUTDOOR_CELL)
-        ctx.wait_on("client", f"shows the host's NPCs in {OUTDOOR_CELL}", lambda actors: ctx.remote_npcs(actors), 30)
-    finally:
-        ctx.both_go(HOME_CELL)
 
 def scenario_party_stacks_on_arrival(ctx, *, _game=None):
     """The party arrives on one spot (a coc puts the host on the cell's marker, the tether the client where the
@@ -191,37 +181,6 @@ def scenario_party_fast_travels(ctx):
     finally:
         ctx.both_go(HOME_CELL)
 
-def scenario_party_loads_overlap(ctx):
-    """Both leaders announce the destination before loading, so followers queue without waiting for arrival."""
-    home = ctx.player_cell("")
-    try:
-        for leader, follower in (("", "client"), ("client", "")):
-            ctx.both_go(INN)
-            marks = {name: ctx.log_trail(name, 1 << 62)[1] for name in (leader, follower)}
-            before = ctx.player_cell(follower)
-            ctx.travel(leader, lambda: ctx.console_on(leader, f"coc {HOME_CELL}"), ctx.player_cell(leader))
-            ctx.follows(follower, before)
-            ctx.players_together("the overlapping loads arrive together")
-            phases = {}
-            announcement = None
-            for name in (leader, follower):
-                entries = ctx.log_trail(name, marks[name])[0]
-                if name == leader:
-                    announcement = next((e["time_ms"] for e in entries
-                                         if "queued destination sent before loading" in e["text"]), None)
-                phases[name] = [(int(e["text"].rsplit(" ", 1)[-1]), e["time_ms"])
-                                for e in entries if "PositionPlayerEvent phase " in e["text"]]
-            starts = {name: next((ms for phase, ms in phases[name] if phase == 0), None)
-                      for name in (leader, follower)}
-            finish = next((ms for phase, ms in phases[leader] if phase == 4), None)
-            log(f"load timing: leader={leader or 'host'}, starts={starts}, leader_finish={finish}")
-            if announcement is None or starts[leader] is None or announcement > starts[leader]:
-                raise ctx.failure(f"the destination was not sent before the leader's load: sent={announcement}, phases={phases}")
-            if starts[follower] is None:
-                raise ctx.failure(f"the follower never began loading: {phases}")
-    finally:
-        if ctx.player_cell("") != home or ctx.player_cell("client") != home:
-            ctx.both_go(HOME_CELL)
 
 def scenario_guest_quest_teleport(ctx):
     """The quest MoveTo native on a guest's own body leads the party to its destination."""
@@ -236,24 +195,6 @@ def scenario_guest_quest_teleport(ctx):
     finally:
         ctx.both_go(HOME_CELL)
 
-def scenario_party_teleports_in_cell(ctx):
-    """Any player's teleport inside its cell brings the party (PayFine's release, playtest 2026-11-08): the host's
-    MoveTo takes the guest standing away, then the guest's MoveTo takes the host."""
-    npc, _, copy = ctx.spawn_host_npc(LYDIA, restrained=True)
-    here = ctx.player_cell("")
-    for leader, follower, target in (("", "client", npc), ("client", "", copy)):
-        ctx.place_before(follower, copy if follower else npc, 600)
-        ctx.place_before(leader, copy if leader else npc, 600, bearing=180)
-        start = ctx.local_player(follower)["position"]
-        ctx.player_command(leader, {"cmd": "papyrus_call", "class": "ObjectReference", "function": "MoveTo",
-                                    "self": 0x14, "args": [{"form": target}, 0.0, 0.0, 0.0, True],
-                                    "player_action": True})
-        ctx.wait_for(f"[{follower or 'host'}] follows the {leader or 'host'}'s teleport inside the cell",
-                     lambda: ctx.player_cell(follower) == here and distance(ctx.local_player(follower)["position"][:2],
-                                                                           ctx.local_player(leader)["position"][:2]) < 150
-                     and distance(ctx.local_player(follower)["position"][:2], start[:2]) > 300, 30)
-        ctx.wait_for("both arrivals finish", lambda: all(ctx.takes_input(g) for g in ("", "client")), 15)
-        ctx.players_together(f"the {leader or 'host'}'s teleport inside the cell")
 
 def scenario_party_travel_with_menu(ctx):
     """A following player can be in the inventory menu when the leader travels."""

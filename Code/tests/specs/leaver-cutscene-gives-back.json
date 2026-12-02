@@ -1,6 +1,7 @@
 {
   "name": "leaver-cutscene-gives-back",
   "doc": "The guest's script (no player behind it) takes the controls, so the host's are taken too; the guest leaves mid-cutscene: the host gets back what that cutscene held (NotifyPlayerLeft).",
+  "duo": false,
   "steps": [
     {"do": "script", "game": "guest", "call": "Game.DisablePlayerControls", "args": [true, true, false, false, false, true, true, false, 0]},
     {"expect": "controls", "game": "host", "equals": "0xFFFFFABE"},

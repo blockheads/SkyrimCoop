@@ -831,15 +831,6 @@ class ReproActions:
                 return {"swings": len(healths), "healths": healths}
         raise ctx.failure(f"[{mine}] {swings} swings did not cut {name}: health after each {healths}, now {state}")
 
-    def expect_cut(ctx, name, seconds=10):
-        """The handle's destructible shows cut in both games (destroyed, its stage model, health 0) within `seconds`."""
-        refs = {"host": ctx.resolve(name, "host"), "guest": ctx.resolve(name, "guest")}
-        games = {"host": "", "guest": "client"}
-        for who in refs:
-            ctx.wait_for(f"[{who}] {name} is cut (destroyed, its stage model)",
-                         lambda who=who: (lambda d: d["destroyed"] and d["stage_model"])(ctx.destruction(games[who], refs[who])),
-                         seconds)
-        return {who: ctx.destruction(games[who], refs[who]) for who in refs}
 
     def swing_at_moving(ctx, name, game="guest", speed=40.0, knock=40.0, seconds=6, gap=60):
         """That game's player lines its swing up on the handle's resting object, the host sets its object sliding across

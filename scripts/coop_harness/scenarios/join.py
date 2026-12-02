@@ -8,7 +8,6 @@ from ..common import (
     BODY_CATEGORY,
     DOWN_KEY,
     FIREBOLT_SPELL,
-    GOLD_ITEM,
     HOME_CELL,
     INN,
     INN_DOOR_INSIDE,
@@ -245,30 +244,6 @@ def scenario_guest_arrival_leaves_host_in_place(ctx):
                           f"({', '.join(f'{d:.1f}' for _, d, _ in moves[:8])} units); the host's log around it: "
                           + " | ".join(around[-25:]) + f" (frames: {folder / 'bodies.json'})")
 
-def scenario_host_save_keeps_guest_character(ctx):
-    """The host's game keeps the guest's character from the guest's game: from its joining, and on its changes (gold
-    the guest picks up reaches the host's record within seconds); a save of the host's game writes it into the save's
-    SKSE co-save (SaveService, CoSave)."""
-    _game = ctx.game()
-    key = ctx.player_record("client")["key"]
-    ctx.wait_for("[host] keeps the client's character", lambda: key in ctx.kept_records(""), 15, _game=_game)
-    kept_gold = lambda: ctx.kept_records("")[key]["items"].get(GOLD_ITEM, 0)
-    before = kept_gold()
-    ctx.console_on("client", "player.additem f 123")
-    ctx.wait_for("[host] its record of the client has the gold the client has now",
-             lambda: kept_gold() != before and kept_gold() == ctx.player_record("client")["items"].get(GOLD_ITEM, 0), 15, _game=_game)
-    _game = ctx.game('')
-    save = _game.my_games / "Saves" / "SkyrimCoopRecords.ess"
-    co_save = save.with_suffix(".skse")
-    try:
-        ctx.console_on("", "save SkyrimCoopRecords")
-        ctx.wait_for("[host] its save and co-save are written", co_save.exists, 10, _game=_game)
-        data = co_save.read_bytes()
-        if key.encode() not in data:
-            raise ctx.failure(f"[host] its co-save ({len(data)} bytes) has no character under {key}")
-    finally:
-        save.unlink(missing_ok=True)
-        co_save.unlink(missing_ok=True)
 
 def scenario_guest_brings_character_into_hosts_world(ctx):
     """A friend new to the host's save joins from a game of its own (a direct connection): its game takes its

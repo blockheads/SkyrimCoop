@@ -321,13 +321,6 @@ class StoryActions:
             raise ctx.failure(f"[{instance or 'host'}] the wall should wait: its player sees the word {sees}, known {known}")
 
 
-    def forget_words(ctx, words):
-        """Neither game's player knows or has unlocked these words (a forgotten word is not the party's to share)."""
-        for name in ("", "client"):
-            for word in words:
-                ctx.player_command(name, {"cmd": "form_known", "form": word, "known": False, "unlocked": False})
-
-
     def dragon_souls(ctx, instance):
         return ctx.actor_value(instance, 0x14, DRAGON_SOULS)
 

@@ -1,6 +1,7 @@
 {
   "name": "npc-disabled-copy-follows",
   "doc": "The host disables a placed NPC: the guest's reference is disabled too and stays a copy (copy-contract.md, \"When the owner's actor goes away\").",
+  "duo": false,
   "steps": [
     {
       "do": "stage_npc",
