@@ -89,8 +89,8 @@ class Commands:
             save = checkpoint_name(name, previous) if previous else flow.BOOT["save"]
             log(f"=== {name}: booting from {save}")
             ctx.stop_duo()
-            ctx.command_duo(argparse.Namespace(cell="QASmoke", save=save, level=None, npc="", seconds=60, boot_timeout=240,
-                                               world_timeout=180, keep_running=True, run_dir=None))
+            ctx.command_duo(argparse.Namespace(cell="QASmoke", save=save, level=None, npc="", seconds=60, boot_timeout=BOOT_TIMEOUT,
+                                               world_timeout=WORLD_TIMEOUT, keep_running=True, run_dir=None))
             started = time.monotonic()
             results = run_flow(ctx, flow, args.start)
             folder = write_report(flow, results, args.start, time.monotonic() - started)
@@ -158,6 +158,7 @@ class Commands:
             _game = ctx.game('client')
             if args.save:
                 ctx.joins_with_world("joins the late save's session", make_character=True)
+                ctx.apply_pack_world_memcap(_game=_game)
             else:
                 ctx.start_session(f"join {port}", _game=_game)
             log("Client joined the host")
@@ -749,7 +750,7 @@ class Commands:
                         run_dir = ctx.new_run_dir(f"soak-round-{index:04d}")
                         round_["run_dir"] = str(run_dir)
                         save_report()
-                        duo = argparse.Namespace(cell=HOME_CELL, save=None, boot_timeout=240, world_timeout=180,
+                        duo = argparse.Namespace(cell=HOME_CELL, save=None, boot_timeout=BOOT_TIMEOUT, world_timeout=WORLD_TIMEOUT,
                                                  seconds=60, keep_running=True, level=None, npc="", run_dir=run_dir)
                         ctx.command_duo(duo)
                         round_["boot_seconds"] = time.monotonic() - boot_start
