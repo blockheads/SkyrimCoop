@@ -415,3 +415,22 @@ stack's own list through 38894 with `abForceEquip` off (`IFormBridge::ActorWearS
 `abPreventRemoval`, so no `ExtraCannotWear` keeps the player in it ("Worn on add").
 Measured on the duo with USSEP and Alternate Start (`quest-dresses-every-player`): before, the host wore 86991,
 86993 and CEE84 and the guest's own player none of them.
+
+## What a join's inventory apply leaves on the player (2026-12-02, IDA 1.7.104, read)
+
+A joining guest's `Actor::SetActorInventory` empties the loaded save's player with the Papyrus native
+`RemoveAllItems`, then adds the record's items. The native drops its third argument:
+
+```text
+papyrus::ObjectReference::RemoveAllItems 56215 (0x140A480D0, read)
+  -> InventoryChanges::RemoveAllItems 441567 (ref, akTransferTo, 0, abKeepOwnership, 0)
+     abRemoveQuestItems is never passed
+  pass 1: 441568 InventoryChanges__RemoveAllItems_BaseContainer, the base container's items
+          (a list with ExtraLeveledItem 0x2E skipped: 11701)
+  pass 2: 441570 InventoryChanges__RemoveAllItems_Changes, the changes' entries
+          the player's quest object (InventoryEntryData::IsQuestObject) is skipped unless the target takes it
+```
+
+So a guest's player keeps the host's save's quest objects through the apply (read, not measured), whatever
+the record holds; `InventoryService::OnNotifyPartyItems` tags them in place. A record's own quest items never
+matter there: `JoinService::ReadBrought` strips them before sending.

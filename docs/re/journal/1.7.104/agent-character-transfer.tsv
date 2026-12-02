@@ -1,0 +1,16 @@
+time	op	id	rva	item
+2026-12-02T16:42:56Z	read	441567	0x239e60	{"name": "InventoryChanges::RemoveAllItems"}
+2026-12-02T16:42:59Z	read	441568	0x239f10	{"name": "sub_140239F10"}
+2026-12-02T16:43:04Z	read	11701	0x164840	{"name": "sub_140164840"}
+2026-12-02T16:43:21Z	read	441570	0x23a5a0	{"name": "sub_14023A5A0"}
+2026-12-02T16:43:35Z	name	441568	0x239f10	{"addr": "0x140239f10", "name": "InventoryChanges__RemoveAllItems_BaseContainer"}
+2026-12-02T16:43:35Z	name	11701	0x164840	{"addr": "0x140164840", "name": "ExtraDataList__HasLeveledItem"}
+2026-12-02T16:43:35Z	name	441570	0x23a5a0	{"addr": "0x14023A5A0", "name": "InventoryChanges__RemoveAllItems_Changes"}
+2026-12-02T16:43:35Z	local	441570	0x23a5a0	{"func_addr": "0x14023A5A0", "old": "v12", "new": "pRef"}
+2026-12-02T16:43:35Z	local	441570	0x23a5a0	{"func_addr": "0x14023A5A0", "old": "v11", "new": "pMoveTo"}
+2026-12-02T16:43:35Z	local	441570	0x23a5a0	{"func_addr": "0x14023A5A0", "old": "v15", "new": "pEntry"}
+2026-12-02T16:43:45Z	read		0xa48116	{"name": "papyrus::ObjectReference::RemoveAllItems"}
+2026-12-02T16:44:18Z	comment		0xa48116	{"addr": "0x140a48116", "comment": "Papyrus ObjectReference.RemoveAllItems (56215): passes only akTransferTo and abKeepOwnership; abRemoveQuestItems is never read. So the player's quest objects stay unless a target takes them (InventoryChanges__RemoveAllItems_Changes). SkyrimCoop: TESObjectREFR::RemoveAllItems under the join apply (character-transfer)."}
+2026-12-02T16:44:18Z	comment	441570	0x23a5a0	{"addr": "0x14023A5A0", "comment": "RemoveAllItems' second pass, over the inventory changes' entries: skips a leveled-item list and an entry the base container already counts; for the player (pRef == g_thePlayer) skips a quest object (InventoryEntryData::IsQuestObject) unless pMoveTo accepts it (sub_1402292F0). Read 2026-12-02."}
+2026-12-02T16:44:18Z	comment	441568	0x239f10	{"addr": "0x140239f10", "comment": "RemoveAllItems' first pass, over the base container (TESContainer) items: removes each bound object's count (base + changes), skipping an entry whose list holds ExtraLeveledItem. Read 2026-12-02."}
+2026-12-02T16:44:18Z	comment	11701	0x164840	{"addr": "0x140164840", "comment": "ExtraDataList presence bit 0x2E (ExtraLeveledItem), under the list's lock. Read 2026-12-02."}
