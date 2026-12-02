@@ -530,3 +530,27 @@ def scenario_host_quicksaves_after_loading_unflagged_save(ctx):
                 (quicksave, quicksave.with_suffix(".skse")) if quicksave else ())):
             path.unlink(missing_ok=True)
         ctx.current_character("", before)
+
+def scenario_host_loads_active_summon(ctx):
+    """The guest casts Conjure Familiar while the host saves and reloads the party: PlayerSaveState skips recasting
+    kSummonCreature effects and FinishCast ensures MagicCaster[3]->pCurrentSpell does not remain stuck."""
+    summon = 0x640B6
+    had_spell = ctx.has_spell("client", 0x14, summon)
+    try:
+        ctx.give_spell("client", summon)
+        ctx.cast_spell("client", None, summon)
+        ctx.wait_for("[client] Conjure Familiar is active before saving",
+                     lambda: summon in ctx.effect_spells("client"), 10)
+        ctx.host_loads_party(False)
+        casting = ctx.player_snapshot("client").get("state", {}).get("casting") or [0, 0, 0, 0]
+        if casting[3] != 0:
+            raise ctx.failure(f"[client] instant caster stayed stuck at {casting} after reload")
+        if summon in ctx.effect_spells("client"):
+            raise ctx.failure(f"[client] summon effect {summon:X} carried across reload")
+    finally:
+        ctx.console_on("client", "player.dispelallspells")
+        if copy := ctx.player_copy(""):
+            ctx.console_on("", f"{copy:X}.dispelallspells")
+        if not had_spell:
+            ctx.console_on("client", f"player.removespell {summon:X}")
+        ctx.unstage()

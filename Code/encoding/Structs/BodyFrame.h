@@ -85,7 +85,8 @@ struct BodyState
     uint16_t HoldSeq{}; // +1 at each grab; a newer one beats any AuthSeq
     bool Held{};
     bool AtRest{};
-    bool Placed{}; // at rest where the host's game put it (a script, the console): held there asleep, never woken
+    bool Placed{};      // at rest where the host's game put it (a script, the console): held there asleep, never woken
+    bool ConfirmOnly{}; // host clears or confirms a retired/superseded claim without applying a pose to playback
 
     bool operator==(const BodyState& acRhs) const noexcept = default;
 

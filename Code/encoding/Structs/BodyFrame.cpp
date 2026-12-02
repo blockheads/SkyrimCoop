@@ -179,7 +179,10 @@ void BodyState::Serialize(Wire::Buffer::Writer& aWriter) const noexcept
     Serialization::WriteBool(aWriter, Held);
     Serialization::WriteBool(aWriter, AtRest);
     if (AtRest)
+    {
         Serialization::WriteBool(aWriter, Placed);
+        Serialization::WriteBool(aWriter, ConfirmOnly);
+    }
     if (AtRest)
     {
         for (int i = 0; i < 3; ++i)
@@ -215,6 +218,7 @@ void BodyState::Deserialize(Wire::Buffer::Reader& aReader) noexcept
     Held = Serialization::ReadBool(aReader);
     AtRest = Serialization::ReadBool(aReader);
     Placed = AtRest && Serialization::ReadBool(aReader);
+    ConfirmOnly = AtRest && Serialization::ReadBool(aReader);
     if (AtRest)
     {
         for (int i = 0; i < 3; ++i)
@@ -248,6 +252,7 @@ BodyState BodyState::Quantized() const noexcept
     {
         state.Frame = Frame.Quantized();
         state.Placed = false;
+        state.ConfirmOnly = false;
     }
     if (!state.Frame.Key.Actor)
         state.Frame.Knocked = false;

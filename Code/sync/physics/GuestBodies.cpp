@@ -219,6 +219,20 @@ std::vector<BodyKey> GuestBodies::Update(uint64_t aTick) noexcept
 bool GuestBodies::Hears(const BodyState& acState) noexcept
 {
     const BodyKey& cKey = acState.Frame.Key;
+    if (acState.ConfirmOnly)
+    {
+        // Confirmation/release of a retired or superseded claim: drop local ownership cleanly without applying a pose.
+        if (m_authority.Is(cKey, kMe))
+        {
+            (void)m_authority.Hear(acState, kMe);
+            if (!m_authority.Is(cKey, kMe))
+            {
+                Drop(cKey);
+                m_world.ctx().at<BodyService>().Reopen(cKey);
+            }
+        }
+        return false;
+    }
     m_heard.insert(cKey);
     m_newest[cKey] = acState.Frame.Position;
     if (acState.AtRest)

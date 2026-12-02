@@ -628,6 +628,7 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         REQUIRE(cConfirm);
         CHECK(cConfirm->Author == BodyAuthor::kNone);
         CHECK(cConfirm->AtRest);
+        CHECK(cConfirm->ConfirmOnly);
         CHECK(cConfirm->AuthSeq == 1);
         CHECK(cConfirm->HoldSeq == 1);
         lateSession.Frame(1069);
@@ -696,12 +697,19 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         settled.Part = {RecordKind::kRagdoll, 1, ToPartBytes(RagdollPart{.Tick = 4650, .Rests = {{.Key = cActorBone, .Position = {30.f, 0.f, 100.f}}}})};
         settledSession.Receive(kPeer, settled);
 
-        // Delayed rest from the timed-out drag (HoldSeq 1, AuthSeq 1) must be refused and not confirmed.
+        // Delayed rest from the timed-out drag (HoldSeq 1, AuthSeq 1) must not reach host playback,
+        // and sends a ConfirmOnly release so the dragger stops retrying.
         settledSession.Outbox.clear();
         settledSession.Receive(kOtherPeer, StateOf(4700, 16.f, 1, 1, false, true, cActorBone));
         settledSession.Frame(4716);
         CHECK_FALSE(LastTo(settledSession, kHost, cActorBone));
-        CHECK_FALSE(LastTo(settledSession, kOtherPeer, cActorBone));
+        const auto cRelease = LastTo(settledSession, kOtherPeer, cActorBone);
+        REQUIRE(cRelease);
+        CHECK(cRelease->Author == BodyAuthor::kNone);
+        CHECK(cRelease->AtRest);
+        CHECK(cRelease->ConfirmOnly);
+        CHECK(cRelease->HoldSeq == 1);
+        CHECK(cRelease->AuthSeq == 2);
 
         // A brand-new grab at HoldSeq 2 from that dragger stands.
         settledSession.Outbox.clear();

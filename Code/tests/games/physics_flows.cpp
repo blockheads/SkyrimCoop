@@ -998,6 +998,31 @@ SCENARIO("A late-joining guest can drag a host NPC's corpse another guest alread
     }, "the first guest's copy rests where the late joiner left it");
     drag(party.Guest(0), first, cFirstBone, 60, "the host's corpse moves when the first guest grabs it again");
     CHECK(glm::distance(cHostBone(0).Flight.Body.Position, cAfterLate) > 80.f);
+
+    // ConfirmOnly acknowledgments never replay obsolete poses onto another player's settled corpse, and clear pending holds.
+    const glm::vec3 cFinalPos = cLateBone(0).Flight.Body.Position;
+    const BodyKey cBone0{.Actor = cSession, .Index = 0};
+    NotifyBodyStates obsoleteAck{};
+    obsoleteAck.Tick = party.Guest(1).GetTransport().GetTick();
+    obsoleteAck.States.push_back(
+        {.Frame = {.Key = cBone0, .Position = {0.f, 0.f, 0.f}}, .Author = BodyAuthor::kNone, .AuthSeq = 1, .HoldSeq = 1, .AtRest = true, .ConfirmOnly = true});
+    party.As(party.Guest(1), [&] { party.Guest(1).GetDispatcher().trigger(obsoleteAck); });
+    for (int i = 0; i < 15; ++i)
+        party.Frame();
+    CHECK(glm::distance(cLateBone(0).Flight.Body.Position, cFinalPos) < FakeEngine::kRagdollNear);
+
+    late.Grabbed = cBone0;
+    party.Frame();
+    CHECK(late.Classes.at(cBone0) == BodyClass::kMoving);
+    late.Grabbed.reset();
+    NotifyBodyStates supersededClear{};
+    supersededClear.Tick = party.Guest(1).GetTransport().GetTick();
+    supersededClear.States.push_back(
+        {.Frame = {.Key = cBone0, .Position = {0.f, 0.f, 0.f}}, .Author = BodyAuthor::kNone, .AuthSeq = 5, .HoldSeq = 10, .AtRest = true, .ConfirmOnly = true});
+    party.As(party.Guest(1), [&] { party.Guest(1).GetDispatcher().trigger(supersededClear); });
+    party.Frame();
+    CHECK(late.Classes.at(cBone0) == BodyClass::kPlayed);
+    CHECK(glm::distance(cLateBone(0).Flight.Body.Position, cFinalPos) < FakeEngine::kRagdollNear);
 }
 
 SCENARIO("A host NPC is knocked down alive: its copy goes down with it and lies as the host's, bone by bone", "[physics]")

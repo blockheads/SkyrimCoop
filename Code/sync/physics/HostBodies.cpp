@@ -99,26 +99,36 @@ void HostBodies::OnStates(const BodyStatesRequest& acMessage, ConnectionId_t aSe
         const BodyAuthority::Claim cHeard{cSender, cState.AuthSeq, cState.HoldSeq, cState.Held, cState.AtRest};
         if (const auto it = m_retired.find({cKey, aSender}); it != m_retired.end())
         {
-            // A non-owner drag superseded by a newer rest needs a brand-new grab (HoldSeq + 1); delayed rests or moves are dropped.
+            // A non-owner drag superseded by a newer rest needs a brand-new grab (HoldSeq + 1); clear the local claim cleanly.
             if (it->second.Superseded)
             {
                 if (!SeqAfter(cHeard.HoldSeq, it->second.Claim.HoldSeq))
-                    continue;
-            }
-            else
-            {
-                // Retransmitted rest matching the sender's retired rest: confirm without reopening the row or admitting moving frames.
-                if (it->second.Rested && it->second.Claim.AtRest && cState.AtRest && BodyAuthority::Same(cHeard, it->second.Claim))
                 {
                     if (!m_rows.contains(cKey) && m_authority.Of(cKey).Player == BodyAuthority::kNobody)
                     {
-                        BodyState confirmed = cState;
-                        confirmed.Author = BodyAuthor::kNone;
-                        confirmed.Held = false;
-                        confirmed.AtRest = true;
-                        confirmed.Frame.LinearVelocity = confirmed.Frame.AngularVelocity = {};
-                        confirmations.push_back(std::move(confirmed));
+                        const auto cLatest = BodyAuthority::Newer(cHeard, it->second.Claim) ? cHeard : it->second.Claim;
+                        confirmations.push_back({.Frame = {.Key = cKey},
+                                                 .Author = BodyAuthor::kNone,
+                                                 .AuthSeq = static_cast<uint16_t>(cLatest.AuthSeq + 1),
+                                                 .HoldSeq = cLatest.HoldSeq,
+                                                 .AtRest = true,
+                                                 .ConfirmOnly = true});
                     }
+                    continue;
+                }
+            }
+            else
+            {
+                // Retransmitted rest matching the sender's retired rest: confirm without reopening the row or replaying the pose.
+                if (it->second.Rested && it->second.Claim.AtRest && cState.AtRest && BodyAuthority::Same(cHeard, it->second.Claim))
+                {
+                    if (!m_rows.contains(cKey) && m_authority.Of(cKey).Player == BodyAuthority::kNobody)
+                        confirmations.push_back({.Frame = {.Key = cKey},
+                                                 .Author = BodyAuthor::kNone,
+                                                 .AuthSeq = cState.AuthSeq,
+                                                 .HoldSeq = cState.HoldSeq,
+                                                 .AtRest = true,
+                                                 .ConfirmOnly = true});
                     continue;
                 }
                 // After a silence timeout (unrested), newer ticks can resume the same claim; explicit rests require newer sequence numbers.
@@ -136,6 +146,12 @@ void HostBodies::OnStates(const BodyStatesRequest& acMessage, ConnectionId_t aSe
         if (cKey.Actor)
         {
             m_retired.erase({cKey, aSender});
+            for (auto it = m_retired.lower_bound({cKey, ConnectionId_t{}}); it != m_retired.end() && it->first.first == cKey; ++it)
+                if (it->first.second != aSender)
+                {
+                    it->second.Rested = true;
+                    it->second.Superseded = true;
+                }
             auto& accepted = m_accepted[{cKey, aSender}];
             if (BodyAuthority::Newer(cHeard, accepted.Claim))
                 accepted = {.Claim = cHeard, .Tick = acMessage.Tick, .Rested = cHeard.AtRest};
