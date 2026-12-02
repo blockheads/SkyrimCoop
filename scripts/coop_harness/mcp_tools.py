@@ -17,7 +17,7 @@ from typing import Any
 
 import anyio
 
-from .common import LOG_LINE, PACK, ROOT, TEST_HOME, log_time
+from .common import LOG_LINE, PACK, ROOT, TEST_HOME, log_time, resolve_pack
 from .errors import TestFailure
 from .objects import AnimTrace, trace_lines
 
@@ -35,6 +35,7 @@ def register(server, state):
     shared, session, duo, jobs = state, state["session"], state["duo"], state["jobs"]
     state.setdefault("lock", anyio.Lock())  # a server started before the lock existed
     state.setdefault("logs", {})
+    state.setdefault("_orig_pack_dir", os.environ.get("COOP_PACK_DIR"))
     for name, run in TOOLS.items():
         server.add_tool(_off_loop(run), name=name)
     return list(TOOLS)
@@ -56,6 +57,18 @@ def _brief(error):
     return {"ok": False, "error": f"{type(error).__name__}: {error}", "where": frames}
 
 
+def _maybe_apply_world_memcap():
+    if not (duo and duo.get("pending_world_cap") and session is not None):
+        return
+    try:
+        world_ready = ((session.host.read_status() or {}).get("session") or {}).get("world_ready")
+    except Exception:
+        return
+    if world_ready:
+        session.apply_pack_world_memcap(_game=session.host)
+        duo["pending_world_cap"] = False
+
+
 def tool(function):
     """A tool: the harness's prints to stderr, failures as text, every top-level call recorded."""
     @functools.wraps(function)
@@ -68,6 +81,7 @@ def tool(function):
             try:
                 result = function(*args, **kwargs)
                 if top:
+                    _maybe_apply_world_memcap()
                     session.record_call(function.__name__, arguments, True, result)
                 return result
             except TestFailure as error:
@@ -95,7 +109,7 @@ def forget_old_crashes():
 
 @tool
 def duo_start(cell: str = "QASmoke", save: str = "", wait: int = 90, disable_hooks: str = "", heap_history: int = 0,
-              plugins: str = "", pack: bool = False) -> dict:
+              plugins: str = "", pack: bool | str = False) -> dict:
     """Holds the shared duo (coop_harness/duo_lock.py) and boots both games in the background; then call duo_wait.
     Waits up to `wait` seconds in the queue; if still busy, fails keeping this session's place: call again within 5
     minutes or the place lapses (duo_stop gives it up). This server holds the duo until duo_stop or until it exits,
@@ -104,14 +118,15 @@ def duo_start(cell: str = "QASmoke", save: str = "", wait: int = 90, disable_hoo
     SKYRIMCOOP_DISABLE_HOOKS, the hook files left out (HookSwitch.h): what one hook changes in a session. heap_history:
     both games record the engine's last N million allocations and frees and count double frees (HeapHistory.h; the
     verb expect_no_double_free). plugins: bundled mods both games load (common.MOD_PLUGINS, comma separated: USSEP and
-    Alternate Start); without it they load none. pack: both games on the mod pack SkyrimModSync has enabled in the
-    player's game (COOP_PACK, docs/design/testing.md: The pack duo), its runtime and load order; switching needs the
-    duo stopped."""
-    if pack != bool(PACK):
+    Alternate Start); without it they load none. pack: true, a pack name, or a pack directory (COOP_PACK,
+    docs/design/testing.md: The pack duo), its runtime and load order; switching needs the duo stopped."""
+    target = _resolve_pack_target(pack)
+    if not _pack_matches(target):
         if duo["process"] and duo["process"].poll() is None or any(game.read_status() for game in session.games):
             return {"ok": False, "error": f"the duo runs {'without' if pack else 'on'} the pack: duo_stop first"}
-        _switch_pack(pack)
-        return sys.modules[__name__].TOOLS["duo_start"](cell, save, wait, disable_hooks, heap_history, plugins, pack)
+        _switch_pack(target)
+        next_pack = _canonical_pack_arg(target)
+        return sys.modules[__name__].TOOLS["duo_start"](cell, save, wait, disable_hooks, heap_history, plugins, next_pack)
     held = (lock := session.duo_lock(OWNER)) is not None and lock.role in ("holder", "joined")
     session.duo_claim(OWNER, f"repro session in {cell}", wait_seconds=wait, keep_place=True, capped=True)
     if not held:  # a new hold: crash logs from before it are other runs'; a repeated call keeps this run's
@@ -121,6 +136,7 @@ def duo_start(cell: str = "QASmoke", save: str = "", wait: int = 90, disable_hoo
     if all(game.read_status() for game in session.games):  # ours, already running: attach
         return {"ok": True, "ready": True, "attached": True}
     session.forget_scene()  # new games: the last games' scene is not where a recording starts
+    duo["pending_world_cap"] = False
     duo["log"] = TEST_HOME / "mcp" / f"duo-{time.strftime('%Y%m%d-%H%M%S')}.log"
     duo["log"].parent.mkdir(parents=True, exist_ok=True)
     command = [sys.executable, str(ROOT / "scripts/coop_test.py"), "duo", "--keep-running", "--cell", cell]
@@ -128,6 +144,10 @@ def duo_start(cell: str = "QASmoke", save: str = "", wait: int = 90, disable_hoo
         command += ["--save", save]
     command += ["--plugins", plugins]
     env = dict(os.environ)
+    if PACK:
+        env.update(PACK["pin_env"])
+    else:
+        env["COOP_PACK"] = "0"
     if disable_hooks:
         env["SKYRIMCOOP_DISABLE_HOOKS"] = disable_hooks
     if heap_history:
@@ -137,16 +157,68 @@ def duo_start(cell: str = "QASmoke", save: str = "", wait: int = 90, disable_hoo
             "plugins": plugins, "pack": PACK and PACK["name"]}
 
 
-def _switch_pack(on):
+def _normalize_pack_arg(pack):
+    if pack is False or pack is None:
+        return ""
+    if pack is True:
+        return "1"
+    if isinstance(pack, str):
+        text = pack.strip()
+        return "" if text in ("", "0") else text
+    raise TestFailure(f"invalid pack argument: {pack!r}")
+
+
+def _resolve_pack_target(pack):
+    raw = _normalize_pack_arg(pack)
+    try:
+        return resolve_pack(raw)
+    except ValueError as error:
+        raise TestFailure(str(error)) from None
+
+
+def _canonical_pack_arg(target):
+    if target is None:
+        return False
+    return True if target["pin_env"].get("COOP_PACK") == "1" else str(target["game"])
+
+
+def _pack_matches(target):
+    if target is None:
+        return not PACK
+    return bool(PACK) and (
+        PACK.get("game") == target.get("game")
+        and PACK.get("managed") == target.get("managed")
+        and PACK.get("pin_env") == target.get("pin_env")
+    )
+
+
+def _switch_pack(target):
     """The harness reads COOP_PACK (common.PACK) when imported: switching imports it again (the server's reload) with
     a fresh session, whose games are the pack's."""
     server = sys.modules["__main__"]  # scripts/coop_mcp.py
-    os.environ["COOP_PACK"] = "1" if on else ""
-    server.reload_harness()
-    shared["session"] = sys.modules["coop_harness"].Session()
-    for name in list(server.tools):
-        server.server.remove_tool(name)
-    server.load_tools()
+    saved_env = {key: os.environ.get(key) for key in ("COOP_PACK", "COOP_PACK_DIR")}
+    new_env = dict(target["pin_env"]) if target else {"COOP_PACK": "0"}
+    orig_pack_dir = shared.get("_orig_pack_dir") if shared is not None else saved_env.get("COOP_PACK_DIR")
+    os.environ["COOP_PACK"] = new_env["COOP_PACK"]
+    if "COOP_PACK_DIR" in new_env:
+        os.environ["COOP_PACK_DIR"] = new_env["COOP_PACK_DIR"]
+    elif orig_pack_dir is not None:
+        os.environ["COOP_PACK_DIR"] = orig_pack_dir
+    else:
+        os.environ.pop("COOP_PACK_DIR", None)
+    try:
+        server.reload_harness()
+        shared["session"] = sys.modules["coop_harness"].Session()
+        for name in list(server.tools):
+            server.server.remove_tool(name)
+        server.load_tools()
+    except BaseException as error:
+        for key, prev in saved_env.items():
+            if prev is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = prev
+        raise TestFailure(f"failed to switch pack: {error}") from None
 
 
 def gated_hook_files() -> str:
@@ -157,27 +229,34 @@ def gated_hook_files() -> str:
 
 @tool
 def vanilla_start(cell: str = "QASmoke", wait: int = 90, plugin: bool = False, disable_hooks: str = "", save: str = "",
-                  main_menu: bool = False, pack: bool = False) -> dict:
+                  main_menu: bool = False, pack: bool | str = False) -> dict:
     """Holds the duo (as duo_start) and boots its host game without our plugin (the vanilla stand-in: player_trace, console),
     in the background; then duo_wait. For comparing a repro with vanilla (press_to_motion vanilla=true). plugin=true boots
     one game with our plugin and no session instead: what the plugin costs alone (profile game="host"). disable_hooks (with
     plugin): SKYRIMCOOP_DISABLE_HOOKS, the hook files left out (HookSwitch.h), or "all" for every gated file. save: loaded
     from the main menu instead of the coc (a save this game wrote, by name). main_menu: stop at the main menu, for New
     Game and character creation driven by press and screenshot. pack: on the mod pack, as duo_start's."""
-    if pack != bool(PACK):
+    target = _resolve_pack_target(pack)
+    if not _pack_matches(target):
         if duo["process"] and duo["process"].poll() is None or any(game.read_status() for game in session.games):
             return {"ok": False, "error": f"the games run {'without' if pack else 'on'} the pack: duo_stop first"}
-        _switch_pack(pack)
-        return sys.modules[__name__].TOOLS["vanilla_start"](cell, wait, plugin, disable_hooks, save, main_menu, pack)
+        _switch_pack(target)
+        next_pack = _canonical_pack_arg(target)
+        return sys.modules[__name__].TOOLS["vanilla_start"](cell, wait, plugin, disable_hooks, save, main_menu, next_pack)
     held = (lock := session.duo_lock(OWNER)) is not None and lock.role in ("holder", "joined")
     session.duo_claim(OWNER, f"vanilla stand-in in {cell}", wait_seconds=wait, keep_place=True, capped=True)
     if not held:
         forget_old_crashes()
+    duo["pending_world_cap"] = bool(main_menu and PACK)
     duo["log"] = TEST_HOME / "mcp" / f"vanilla-{time.strftime('%Y%m%d-%H%M%S')}.log"
     duo["log"].parent.mkdir(parents=True, exist_ok=True)
     command = [sys.executable, str(ROOT / "scripts/coop_test.py"), "launch", *([] if plugin else ["--vanilla"]), "--cell", cell,
                *(["--save", save] if save else []), *(["--main-menu"] if main_menu else [])]
     env = dict(os.environ)
+    if PACK:
+        env.update(PACK["pin_env"])
+    else:
+        env["COOP_PACK"] = "0"
     if disable_hooks:
         env["SKYRIMCOOP_DISABLE_HOOKS"] = gated_hook_files() if disable_hooks == "all" else disable_hooks
     duo["process"] = subprocess.Popen(command, cwd=ROOT, env=env, stdout=duo["log"].open("w"), stderr=subprocess.STDOUT)
@@ -208,6 +287,7 @@ def duo_wait(seconds: int = 50) -> dict:
 def duo_stop(summary: str = "repro session") -> dict:
     """Stops both games, checks no Skyrim is left and frees the duo with a log line (also freed when this server exits).
     A session only queued leaves the queue instead."""
+    duo["pending_world_cap"] = False
     return {"ok": True, "result": session.duo_free(OWNER, summary)}
 
 

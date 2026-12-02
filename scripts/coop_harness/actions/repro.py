@@ -182,9 +182,10 @@ class ReproActions:
             return None
         if getattr(ctx, "DUO_LOCK", None) is None:
             from ..duo_lock import DuoLock
+            stop_env = [f"{k}={v}" for k, v in (PACK["pin_env"].items() if PACK else [("COOP_PACK", "0")])]
             ctx.DUO_LOCK = DuoLock(duo_home(), ROOT, name or os.environ.get("COOP_DUO_NAME") or ROOT.name,
                                    # COOP_PACK as this hold's games run: a waiter's stop must look in our prefixes
-                                   stop_command=["env", f"COOP_PACK={'1' if PACK else '0'}", sys.executable,
+                                   stop_command=["env", *stop_env, sys.executable,
                                                  str(ROOT / "scripts/coop_test.py"), "stop"])
         return ctx.DUO_LOCK
 

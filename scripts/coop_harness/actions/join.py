@@ -399,6 +399,7 @@ class JoinActions:
         ctx.wait_for("Each game shows the other player", ctx.both_see_each_other, 60)
         ctx.wait_for(f"[client] {what}: takes the host's weather and calendar after its load", lambda: not ctx.world_sync_problems(), 30)
         ctx.wait_for(f"[client] {what}: the join's fade is over", lambda: "Fader Menu" not in ctx.menus("client"), 15)
+        ctx.apply_pack_world_memcap(_game=ctx.game("client"))
 
 
     def picker_rows(ctx, instance="client"):
