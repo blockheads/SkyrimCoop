@@ -80,7 +80,7 @@ Skyrim scenarios are organized in three tiers:
 - **`full`** (default `scenario` run): all non-`heavy` flows, run before milestones or nightly; per-flow results append to `build/coop-test/flow-history.jsonl` (read with `coop_test.py history`, which tracks shuffled admission streaks).
 - **`heavy`** (`--tag heavy`): slow discovery matrices, soak gates, exhaustive `*-like-vanilla` physics trials, video-capturing observer probes, and vanilla reference controls (`kill-moves-every`, `save-load-gate`, `green-flash-observer-*`).
 
-For bug-fix Step 1 repros: record and play the bug in Skyrim first to prove it and teach `FakeEngine`, but keep a permanent Skyrim flow in `gate` only when the bug lives at a real Skyrim engine boundary (`FakeEngine` cannot emulate it) or add it as a checkpoint in an existing canonical flow.
+For bug-fix Step 1 repros: record and play the bug in Skyrim first to prove it and teach `FakeEngine`. Every fix keeps its Step 1 scenario in the default run; it joins `gate` only when the bug lives at a real Skyrim engine boundary (`FakeEngine` cannot emulate it) or add it as a checkpoint in an existing canonical flow.
 
 ## Run targeted Skyrim flows
 

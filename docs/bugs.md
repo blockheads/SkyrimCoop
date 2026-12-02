@@ -1146,7 +1146,8 @@ Size: small. Needs: the duo.
   and "[client] the copy's reconcile takes the sword" times out after 5 s; the guest's game then answers no harness
   command, and the runner boots the duo again. No crash log: a hang, not a crash.
   - Start: the watchdog's report on the guest's hang (`docs/design/testing.md`, Heap tools on the duo), beside the
-    scenario's fix (barter's stock merges the merchant's own lists, 0x14023D080).
+    scenario's fix (barter's stock merges the merchant's own lists, 0x14023D080: `InventoryChanges::MergeInto`,
+    16135, read in IDA, journal `agent-fabien-crashes.tsv`). The hang's cause is open: nothing here ties it to the merge.
 
 ### A guest crash in the head update
 
@@ -1157,7 +1158,7 @@ Agent task: Find the freed memory the guest's head update read in `guest-weather
 Size: small. Needs: the duo.
 
 - **Once, in the third rerun** of `guest-weather-own-region`: the guest crashed in our plugin, reading `0xDBDB...`
-  (freed memory) on a job thread, in the `ActorHeadUpdateEvent` handler (`RunnerService`). On the stack: a
+  (freed memory, inferred from the fill pattern; no allocation history was taken) on a job thread, in the `ActorHeadUpdateEvent` handler (`RunnerService`). On the stack: a
   `BSDynamicTriShape` "MaleHeadNord", its facegen material, and Character `FF000DFA`. Its other two reruns failed
   differently: an NPC's facing (Enthir, 23 degrees) and 18 banner poses at the end, then the guest stopped answering.
   The crash log: the guest's `SKSE/crash-2026-12-01-15-58-37.log`. PR #190 changed the head hook.

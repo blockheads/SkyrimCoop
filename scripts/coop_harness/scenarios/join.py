@@ -179,9 +179,9 @@ def scenario_guest_cannot_load(ctx):
         ctx.press_key("client", QUICKLOAD_KEY)
         ctx.wait_for("the guest's chat explains its refused quickload",
                  lambda: ctx.system_chat("client").count(LOAD_REFUSAL) == before + 2, 10)
-        rows = ctx.journal_character_rows("client")["rows"]
-        if rows:
-            raise ctx.failure(f"the guest's Journal Load still lists characters {rows}")
+        listed = ctx.journal_character_rows("client")
+        if listed["rows"] or listed["saves"]:
+            raise ctx.failure(f"the guest's Journal Load still lists {listed['saves']} saves and characters {listed['rows']}")
         ctx.wait_for("closing the Load menu gives control back to the guest",
                  lambda: not ({"Journal Menu", "Fader Menu"} & ctx.menus("client")) and ctx.takes_input("client"), 10)
         if not ctx.game_state("client").get("online"):

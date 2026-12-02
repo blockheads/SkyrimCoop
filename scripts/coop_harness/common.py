@@ -582,7 +582,8 @@ HOME_FILE = "home.json"
 BOOT_FILE = "boot.json"  # the duo's boot arguments, to boot it again when a scenario breaks the baseline
 BASELINE_SAVE = "coop-baseline"  # the host's save of the settled baseline (runner.restore_baseline)
 HISTORY_FILE = "flow-history.jsonl"  # append-only per-flow verdicts and durations (admission, flake rate, LPT)
-# Winterhold wind banners (MSTT B6336) and Riverwood's sawmill log (FURN 71C47): animated on each game's clock.
+# Winterhold wind banners (MSTT B6336) and Riverwood's sawmill log (FURN 71C47): taken as animated on each game's
+# clock (inferred from the duo's runs, not read in IDA; the mill's graph: docs/re/systems/furniture-graphs.md).
 WIND_BANNER_BASES = frozenset({0xB6336})
 AMBIENT_LOOP_BODIES = {0x71C47: frozenset({"MillLogLeft"})}
 TEST_ITEMS = {IRON_SWORD}

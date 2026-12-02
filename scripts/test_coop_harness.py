@@ -531,6 +531,17 @@ class Harness(unittest.TestCase):
         session.restart_duo.assert_called_once()
         self.assertIn("broke the baseline: duo booted again", output)
 
+    def test_batch_boots_when_the_loaded_save_leaves_the_world_different(self):
+        session = self.batch_fixture()
+        door = {"door": {"lock": "differs"}}
+        session.check_world.side_effect = [{}, door, door, {}]
+        with tempfile.NamedTemporaryFile(suffix=".ess") as save:
+            session.save_file.return_value = Path(save.name)
+            output = self.run_batch(session)
+        session.retry.assert_called_once()
+        session.restart_duo.assert_called_once()
+        self.assertIn("broke the baseline: duo booted again", output)
+
     def test_batch_stops_when_booting_again_fails(self):
         session = self.batch_fixture()
         session.check_world.side_effect = [{}, {"door": {"lock": "differs"}}]
@@ -3531,6 +3542,14 @@ class TestSpeedAndTiers(unittest.TestCase):
             self.assertEqual((stats["runs"], stats["passes"]), (8, 7))
             self.assertEqual(stats["shuffled_streak"], 5)
             self.assertTrue(stats["gate_ready"])
+            # The streak is one revision's: a new commit, or a failure that was not shuffled, starts it over.
+            res = FlowResult("demo-flow", 4.25, [], True, {})
+            self.session.record_flow_history(res, shuffled=True, seed=1, commit="def5678")
+            stats = summarize_history(read_history(path), gate_streak=5)["demo-flow"]
+            self.assertEqual((stats["shuffled_streak"], stats["gate_ready"]), (1, False))
+            res = FlowResult("demo-flow", 4.25, [("action", TestFailure("boom"))], True, {})
+            self.session.record_flow_history(res, shuffled=False, seed=None, commit="def5678")
+            self.assertEqual(summarize_history(read_history(path), gate_streak=5)["demo-flow"]["shuffled_streak"], 0)
 
     def test_reset_skips_aligned_angles_and_always_sets_the_world(self):
         session = self.session
@@ -3621,13 +3640,19 @@ class TestAuditScenarioFixes(unittest.TestCase):
         copy[45] = (45 * dt, copy[44][1] + 2.0)
         copy[46:] = [(i * dt, copy[45][1] + (i - 45) * dt * 400.0) for i in range(46, 90)]
         copy_lengths = {t: dt for t, _ in copy}
-        self.assertTrue(strafe_stutters(owner, copy, 0.0, owner_lengths=owner_lengths, copy_lengths=copy_lengths))
+        found, judged = strafe_stutters(owner, copy, 0.0, owner_lengths=owner_lengths, copy_lengths=copy_lengths)
+        self.assertTrue(found)
+        self.assertGreater(judged, 30)
         # A wall-clock gap > 30 ms on the copy masks that frame and its immediate neighbours.
         stalled = [(i * dt if i < 45 else i * dt + 0.05, x) for i, (_, x) in enumerate(copy)]
         stalled_lengths = {t: (0.04 if i == 45 else dt) for i, (t, _) in enumerate(stalled)}
         self.assertEqual(
-            strafe_stutters(owner, stalled, 0.0, owner_lengths=owner_lengths, copy_lengths=stalled_lengths), [],
+            strafe_stutters(owner, stalled, 0.0, owner_lengths=owner_lengths, copy_lengths=stalled_lengths)[0], [],
         )
+        # A copy at 25 fps has no even frame: nothing found, and nothing judged either, which the scenario fails on.
+        slow = [(i * 0.04, 0.0) for i in range(40)]
+        self.assertEqual(strafe_stutters(owner, slow, 0.0, owner_lengths=owner_lengths,
+                                         copy_lengths={t: 0.04 for t, _ in slow}), ([], 0))
 
     def test_crime_spawn_npc_and_guest_theft_witness_bearing(self):
         from coop_harness.scenarios import crime
@@ -3698,7 +3723,7 @@ class TestAuditScenarioFixes(unittest.TestCase):
             target = tmp / "guest_target.ess"
             quick_target = tmp / "guest_quick.ess"
 
-            def make_ctx(rows):
+            def make_ctx(rows, saves=0):
                 checkpoint.write_bytes(b"ess")
                 checkpoint.with_suffix(".skse").write_bytes(b"skse")
                 quick.write_bytes(b"qess")
@@ -3709,7 +3734,7 @@ class TestAuditScenarioFixes(unittest.TestCase):
                 ctx.save_file.side_effect = lambda _inst, name: target if "GuestLoadRefused_" in name else quick_target
                 ctx.system_chat.side_effect = ["", "only the host can load", "only the host can loadonly the host can load"]
                 ctx.wait_for.side_effect = lambda _what, fn, _timeout, **_kw: True if callable(fn) and fn() else True
-                ctx.journal_character_rows.return_value = {"rows": rows}
+                ctx.journal_character_rows.return_value = {"rows": rows, "saves": saves}
                 ctx.menus.return_value = set()
                 ctx.takes_input.return_value = True
                 ctx.game_state.return_value = {"online": True}
@@ -3722,17 +3747,20 @@ class TestAuditScenarioFixes(unittest.TestCase):
                 self.assertFalse(quick_target.exists())
                 with self.assertRaises(TestFailure):
                     join_scenarios.scenario_guest_cannot_load(make_ctx(["0BADF00D"]))
+                with self.assertRaises(TestFailure):
+                    join_scenarios.scenario_guest_cannot_load(make_ctx([], saves=2))
 
-        # JoinActions.journal_character_rows closes Journal Menu in finally if wait_for fails.
-        j_ctx = Mock()
-        menus = iter([{"Journal Menu"}, set()])
-        j_ctx.menus.side_effect = lambda _inst: next(menus, set())
-        j_ctx.wait_for.side_effect = TestFailure("stuck")
-        with patch.object(JoinActions, "open_journal_load", return_value=lambda _f: 0), \
-             patch("coop_harness.actions.join.time.sleep"):
-            with self.assertRaises(TestFailure):
-                JoinActions.journal_character_rows(j_ctx, "client")
-        j_ctx.tap_key.assert_called_once_with("client", 0x01)
+        # journal_character_rows closes the Journal whether its list or the way to it fails.
+        for opening in ({"return_value": lambda _f: 0}, {"side_effect": TestFailure("no system tab")}):
+            j_ctx = Mock()
+            menus = iter([{"Journal Menu"}, set()])
+            j_ctx.menus.side_effect = lambda _inst: next(menus, set())
+            j_ctx.wait_for.side_effect = TestFailure("stuck")
+            with patch.object(JoinActions, "open_journal_load", **opening), \
+                 patch("coop_harness.actions.join.time.sleep"):
+                with self.assertRaises(TestFailure):
+                    JoinActions.journal_character_rows(j_ctx, "client")
+            j_ctx.tap_key.assert_called_once_with("client", 0x01)
 
     def test_finishes_join_waits_for_fader_menu_to_clear(self):
         from coop_harness.actions.join import JoinActions

@@ -68,8 +68,12 @@ def summarize_history(records, *, gate_streak=5):
         entry["seconds"] += float(record.get("seconds") or 0.0)
         entry["last_passed"] = ok
         entry["last_ts"] = record.get("ts") or entry["last_ts"]
-        if record.get("shuffled"):
-            entry["shuffled_streak"] = entry["shuffled_streak"] + 1 if ok else 0
+        # The streak is one revision's: any failure or a new commit starts it over.
+        if not ok or record.get("commit") != entry.get("commit"):
+            entry["shuffled_streak"] = 0
+        entry["commit"] = record.get("commit")
+        if ok and record.get("shuffled"):
+            entry["shuffled_streak"] += 1
     for entry in stats.values():
         entry["avg_seconds"] = round(entry["seconds"] / entry["runs"], 2) if entry["runs"] else 0.0
         entry["gate_ready"] = entry["shuffled_streak"] >= gate_streak
@@ -366,14 +370,18 @@ class Runner:
         games dirty, in seconds instead of a boot. Written with home.json (duo --keep-running) and at each batch's start."""
         ctx.checkpoint(BASELINE_SAVE)
 
-    def restore_baseline(ctx):
+    def restore_baseline(ctx, known_world=None):
         """Back to the baseline after a dirty flow or a cog swap: load the baseline save (the guest loads with the
-        host), else boot again. Returns (known world, how it was restored)."""
+        host), else boot again. Returns (known world, how it was restored). With `known_world`, a load that leaves
+        the worlds different anywhere new is no recovery."""
         if ctx.save_file("", BASELINE_SAVE).exists():
             try:
                 ctx.retry(BASELINE_SAVE)
                 if not (problems := ctx.settle_baseline(timeout=20.0)):
-                    return ctx.check_world(), "baseline save loaded"
+                    world = ctx.check_world()
+                    if known_world is None or not (new := world_pairs(world) - set(known_world)):
+                        return world, "baseline save loaded"
+                    problems = [f"world differs at {label} ({field})" for label, field in sorted(new)]
                 log("the loaded baseline save is still off the baseline: " + " | ".join(problems))
             except TestFailure as error:
                 log(f"loading the baseline save failed: {error}")
@@ -474,7 +482,7 @@ class Runner:
                         ctx.graph_watch_stop(shared_watch)
                         shared_watch = None
                     try:
-                        world, how = ctx.restore_baseline()
+                        world, how = ctx.restore_baseline(known_world)
                         known_world = world_pairs(world)
                     except Exception as error:
                         with contextlib.suppress(Exception):

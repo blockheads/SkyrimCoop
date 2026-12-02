@@ -115,8 +115,8 @@ def guest_theft(ctx, from_menu=False, alarm=None):
         ctx.place_before("", npc, 100, bearing=0)
         ctx.console_on("", f"{npc:X}.setangle z 0")
         npc_copy = ctx.copy_of("client", ctx.host_npc_state(npc)["session_id"])
-        # 20 deg keeps the players ~43 units apart so their capsules bump and keep the invisible host noisy (100);
-        # 45 deg is ~86 units apart while still inside Orgnar's 95-deg half-cone.
+        # Measured on the duo: at 20 deg (~43 units apart) the players' capsules bump and the unseen host stays
+        # noisy (detection 100); 45 deg (~86 units) is still in front of Orgnar.
         ctx.place_before("client", npc_copy, 120, bearing=45)
         ctx.wait_for("Orgnar sees the host for the positive control",
                     lambda: crime(ctx, action="detection", actor=npc, target=0x14)["level"] > 0, 10)

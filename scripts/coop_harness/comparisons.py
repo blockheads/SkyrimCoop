@@ -75,7 +75,8 @@ def pose_difference(a, b, a_again=(), b_again=()):
     """The nodes of two poses ({name: {position, rotate}}) that are not where the other game's are. With each pose
     sampled again, a node that moved between one game's samples animates on its own (an idle loop, which the engine
     also stops off-camera) and is skipped."""
-    # Node names by case: BSFixedString's pool is case-insensitive, so each game keeps the spelling it met first.
+    # Node names by case: BSFixedString's pool is case-insensitive, so each game keeps the spelling it met first
+    # (docs/re/systems/engine-names.md; that pose node names take it is inferred from the duo's runs).
     fold = lambda pose: {name.lower(): node for name, node in (pose or {}).items()}
     a, b, a_again, b_again = fold(a), fold(b), [fold(p) for p in a_again], [fold(p) for p in b_again]
     moved = []
