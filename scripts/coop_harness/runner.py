@@ -118,8 +118,8 @@ class Runner:
                 names = [name for name in names if gated not in ctx.registry[name].tags or name in (requested or [])]
         names = [name for name in names if ctx.registry[name].fixture != "scene" or name in (requested or [])]
         if wanted:
-            # Restarting a game takes minutes: only when named, or asked for by its tag (or via gate/heavy tiers).
-            if not (wanted & {"restart", "gate", "heavy"}):
+            # Restarting a game takes minutes: only when named, or asked for by its tag (or via gate/heavy/journey tiers).
+            if not (wanted & {"restart", "gate", "heavy", "journey"}):
                 names = [name for name in names if "restart" not in ctx.registry[name].tags or name in (requested or [])]
             known = set().union(*(flow.tags for flow in ctx.registry.values()))
             if wanted - known:
