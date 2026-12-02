@@ -3519,7 +3519,7 @@ class TestSpeedAndTiers(unittest.TestCase):
         heavy_names = set(self.session.scenario_names([], "heavy"))
         gate_names = set(self.session.scenario_names([], "gate"))
         self.assertEqual(len(heavy_names), 21)
-        self.assertEqual(len(gate_names), 45)
+        self.assertEqual(len(gate_names), 29)
         self.assertFalse(default_names & heavy_names)
         self.assertTrue(gate_names <= default_names)
         self.assertIn("save-load-gate", heavy_names)

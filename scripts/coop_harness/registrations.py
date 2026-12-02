@@ -24,35 +24,36 @@ from .scenarios import (
 
 from dataclasses import replace
 
-# Each passed 5 of 5 under --shuffle (2026-12-01); a flow off that joins when it does again (bugs.md).
+# One flow per engine seam the fake cannot show (testing.md), each 5 of 5 under --shuffle (2026-12-01).
 GATE_FLOWS = frozenset({
-    # Session, join, saves, UI
-    "session-roster", "party-panel", "guest-brings-character-into-hosts-world", "guest-cannot-save",
-    # Crash / memory-safety boundaries
-    "copy_deleted_while_clips_load", "stack-walk-stops-at-stub", "save-does-not-update-frozen-world",
-    # Equipment, movement, travel, mounts
-    "player-equipment-guest", "npc-equipment-lifecycle",
-    "copy-poses-every-frame-guest", "copy-strafes-with-guest",
-    "party-changes-cells", "party-uses-door", "party-fast-travels",
+    "party-panel",
+    "guest-brings-character-into-hosts-world",
+    "guest-cannot-save",
+    "copy_deleted_while_clips_load",
+    "stack-walk-stops-at-stub",
+    "save-does-not-update-frozen-world",
+    "player-equipment-guest",
+    "copy-poses-every-frame-guest",
+    "party-uses-door",
+    "party-fast-travels",
     "actors-walk-after-arrival",
-    # Combat, magic, death, kill moves
-    "melee-client-hits-host-npc", "friendly-fire-kill",
+    "friendly-fire-kill",
     "kill-moves-cross",
-    "burning-shows-on-copy", "client-beast-form-stays-client", "guest-summons-familiar",
-    # Dialogue, barter, menus
-    "dialogue-pick-reaches-host", "dialogue-last-one-out-ends-it",
-    "dialogue-options-are-the-partys", "dialogue-npc-starts",
-    "dialogue-lucan-claw-under-stress", "dialogue-guest-barter-return-accepts-choice",
+    "burning-shows-on-copy",
+    "client-beast-form-stays-client",
+    "dialogue-pick-reaches-host",
+    "dialogue-options-are-the-partys",
+    "dialogue-npc-starts",
+    "dialogue-guest-barter-return-accepts-choice",
     "guest-lockpick-menu-builds-lock",
-    # Inventory, containers, crafting
-    "party-gold-is-one", "guest-drop-reaches-host", "guest-pickup-race",
-    "guest-container-take-keeps-extra-data", "guest-loot-menu-follows-corpse",
-    # Physics & ragdolls
-    "clutter-rests-at-any-frame-rate", "guest-bucket-on-npc-head", "ragdoll-lies-as-host",
-    # World state, quests, scripts, crime, cutscenes
-    "global-reaches-guest", "quest-stage-reaches-guest",
-    "plate-counts-client", "sword-box-asks-client", "quest-gold-turn-in-guest",
-    "shared-wait-guest", "shared-sleep-guest", "guest-guard-arrest-fine",
+    "guest-drop-reaches-host",
+    "guest-container-take-keeps-extra-data",
+    "guest-bucket-on-npc-head",
+    "ragdoll-lies-as-host",
+    "quest-stage-reaches-guest",
+    "plate-counts-client",
+    "shared-wait-guest",
+    "guest-guard-arrest-fine",
     "spec:cutscene-controls-reach-party",
 })
 
