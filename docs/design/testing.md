@@ -76,7 +76,7 @@ The default Skyrim selection omits `input`, `late-save`, `heavy`, and scenarios 
 the saved story fixture documented by that flow (`duo --save NAME`); they cannot run against the empty QASmoke baseline.
 
 Skyrim scenarios are organized in three tiers:
-- **`gate`** (`--tag gate`): one flow per engine seam the fake engine cannot show (29 flows): a real menu, script, Havok body, animation graph, save file or cell load. A flow whose seam another gate flow crosses, or whose outcome `GameTests` already asserts, stays in the default run. Only flows that pass **5/5 under `--shuffle`** hold `gate`; any new or fixed bug flow must pass 5/5 shuffled before entering `gate`.
+- **`gate`** (`--tag gate`): one flow per engine seam the fake engine cannot show (37 flows): a real menu, script, Havok body, animation graph, save file or cell load. A flow whose seam another gate flow crosses, or whose outcome `GameTests` already asserts, stays in the default run. Only flows that pass **5/5 under `--shuffle`** hold `gate`; any new or fixed bug flow must pass 5/5 shuffled before entering `gate`.
 - **`full`** (default `scenario` run): all non-`heavy` flows, run before milestones or nightly; per-flow results append to `build/coop-test/flow-history.jsonl` (read with `coop_test.py history`, which tracks shuffled admission streaks).
 - **`heavy`** (`--tag heavy`): slow discovery matrices, soak gates, exhaustive `*-like-vanilla` physics trials, video-capturing observer probes, and vanilla reference controls (`kill-moves-every`, `save-load-gate`, `green-flash-observer-*`).
 

@@ -24,8 +24,16 @@ from .scenarios import (
 
 from dataclasses import replace
 
-# One flow per engine seam the fake cannot show (testing.md), each 5 of 5 under --shuffle (2026-12-01).
+# One flow per engine seam the fake cannot show (testing.md), each 5 of 5 under --shuffle (2026-12-01, 2026-12-02).
 GATE_FLOWS = frozenset({
+    "guest-rides-host-horse",
+    "furniture-client-player",
+    "sneak-client-player",
+    "cast-client-player",
+    "guest-journal-keeps-world-running",
+    "follower-dog",
+    "guest-quits-to-main-menu",
+    "party-compass-markers",
     "party-panel",
     "guest-brings-character-into-hosts-world",
     "guest-cannot-save",

@@ -110,6 +110,7 @@ every other section needs the duo.
 - [A guest crash in the head update](#a-guest-crash-in-the-head-update): small
 - [The host's combat flag after a live scene](#the-hosts-combat-flag-after-a-live-scene): small
 - [Seen in the audit of 2026-12-01](#seen-in-the-audit-of-2026-12-01): small
+- [Two gate candidates failed once in five (2026-12-02)](#two-gate-candidates-failed-once-in-five-2026-12-02): small
 - [The knockdown-rising smoke test fails on a loaded machine](#the-knockdown-rising-smoke-test-fails-on-a-loaded-machine): small, no duo
 - [Seen in the gate's shuffled run of 2026-12-01](#seen-in-the-gates-shuffled-run-of-2026-12-01): small
 
@@ -1192,6 +1193,14 @@ Size: small. Needs: the duo.
   on wildlife (an elk or a stump 90 to 120 units apart) and once Hilde's `sit_sleep` (host 3, guest 0).
 - `party-item-sold-guest`, 3 of 3: barter lists the Iron Sword without its "[P]" (The party's sword unnamed at a
   merchant, above).
+
+### Two gate candidates failed once in five (2026-12-02)
+
+Shuffled, five passes each (`build/coop-test/audit/admit-10.log`); cause not looked into for either.
+
+- `copy-jumps-smoothly-guest`, 4 of 5: "the copy's jump is off its owner's: peaks 74 / 73", worst frame 44.4 units
+  off, mean 3.5, delay 0.22 s.
+- `fus-ro-dah-host-hits-guest`, 4 of 5: afterwards the guest's own player "floats 28 units above the floor".
 
 ### The knockdown-rising smoke test fails on a loaded machine
 
