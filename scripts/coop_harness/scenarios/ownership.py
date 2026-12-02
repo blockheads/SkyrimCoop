@@ -83,6 +83,7 @@ def rents_room(ctx, buyer):
     """A player rents Hulda's room: the bed is the player's (0x7) on both games, and the other player sleeps in it."""
     user = other(buyer)
     gold = ctx.party_gold()
+    start_golds = ctx.player_golds()
     npc, _, _ = ctx.spawn_host_npc(HULDA, restrained=True)
     bed, bed_owner = None, None
     try:
@@ -107,7 +108,7 @@ def rents_room(ctx, buyer):
         if ctx.player_cell("") != ctx.load_home("")["cell"]:
             ctx.both_go(HOME_CELL)
         ctx.remove_host_npc(npc)
-        ctx.set_party_gold(gold, wait=False)
+        ctx.set_golds(start_golds, wait=False)
 
 
 def world_refs(ctx, game):
@@ -119,6 +120,7 @@ def buys_house(ctx, buyer):
     other player walks in, takes from its containers and sleeps in its bed as its own, without a crime."""
     user = other(buyer)
     gold = ctx.party_gold()
+    start_golds = ctx.player_golds()
     keys = {game: ctx.item_count(game, 0x14, BREEZEHOME_KEY) or 0 for game in ("", "client")}
     # A normal game runs HousePurchase from its start (QASmoke's coc start does not).
     started = not ctx.console_number("", f"getquestrunning {HOUSE_PURCHASE:X}")
@@ -222,7 +224,7 @@ def buys_house(ctx, buyer):
         for game, count in keys.items():
             if (have := ctx.item_count(game, 0x14, BREEZEHOME_KEY) or 0) > count:
                 ctx.console_on(game, f"player.removeitem {BREEZEHOME_KEY:X} {have - count}")
-        ctx.set_party_gold(gold, wait=False)
+        ctx.set_golds(start_golds, wait=False)
 
 
 def ride(ctx, user, ridden):
@@ -240,6 +242,7 @@ def buys_horse(ctx, buyer):
     the other player rides it with no horse-theft bounty."""
     user = other(buyer)
     gold = ctx.party_gold()
+    start_golds = ctx.player_golds()
     horse = horse_owner = None
     try:
         ctx.both_go("Whiterun stables", f"player.moveto {SKULVAR:X}")
@@ -269,7 +272,7 @@ def buys_horse(ctx, buyer):
             ctx.player_command("", {"cmd": "crime", "action": "set_owner", "target": horse, "owner": horse_owner or 0})
             ctx.console_on("", f"{horse:08X}.removefromfaction {PLAYER_HORSE_FACTION:X}")
         ctx.both_go(HOME_CELL)
-        ctx.set_party_gold(gold, wait=False)
+        ctx.set_golds(start_golds, wait=False)
 
 
 def scenario_party_rents_room_host(ctx):

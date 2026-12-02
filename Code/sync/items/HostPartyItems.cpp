@@ -72,6 +72,9 @@ bool HostPartyItems::Change(const RequestInventoryChanges& acFound, ConnectionId
     {
         // Income is every player's, a spend only its player's (inventory-changes.md, "Gold"). The changer's own game
         // has it already; a host script's change on a guest's copy, no player yet.
+        // The host's copy of a guest at once: its engine judges a fine or a line's gold on it next.
+        if (aSender != cHost && m_game.AddCopyGold)
+            m_game.AddCopyGold(acRequest.SessionId, acRequest.Item.Count);
         NotifyPartyGold notify;
         notify.Added = acRequest.Item.Count;
         if (notify.Added > 0)

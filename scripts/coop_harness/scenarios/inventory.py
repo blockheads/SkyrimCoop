@@ -54,6 +54,7 @@ def scenario_chest_take_all(ctx):
     held = {name: {item: ctx.item_count(name, 0x14, item) or 0 for item in [*before, SWEETROLL] if item != GOLD}
             for name in ("", "client")}
     gold = ctx.party_gold()
+    start_golds = ctx.player_golds()
     try:
         if (theirs := ctx.container_items("client", chest)) != before:
             raise ctx.failure(f"[guest] chest {chest:X} holds other items than the host's to begin with: "
@@ -110,7 +111,7 @@ def scenario_chest_take_all(ctx):
             for item, count in held[name].items():
                 if (taken := (ctx.item_count(name, 0x14, item) or 0) - count) > 0:
                     ctx.console_on(name, f"player.removeitem {item:X} {taken}")
-        ctx.set_party_gold(gold, wait=False)
+        ctx.set_golds(start_golds, wait=False)
         for item, count in before.items():
             if (missing := count - (ctx.item_count("", chest, item) or 0)) > 0:
                 ctx.console_on("", f"{chest:X}.additem {item:X} {missing}")
@@ -121,13 +122,14 @@ def scenario_chest_take_all(ctx):
 
 def scenario_income_shared_spend_own(ctx):
     """Income is every player's, a spend only its spender's (inventory-changes.md, "Gold"). Both carry the same to
-    begin with. The client takes 50 gold from a chest (Take All): every player gains it. The host's player spends 30
-    and the client's 20: each pays alone. The host's game gives the client's character 25, as a quest reward its action
+    begin with. The guest takes 50 gold from a chest (Take All): every player gains it. The host's player spends 30
+    and the guest's 20: each pays alone. The host's game gives the guest's character 25, as a quest reward its action
     ran does (rule 2): every player gains it. Each copy carries what its player does."""
     chest = SMALL_CHEST
     before = ctx.container_items("", chest)
     held = {item: ctx.item_count("client", 0x14, item) or 0 for item in before if item != GOLD}
     gold = ctx.party_gold()
+    start_golds = ctx.player_golds()
     try:
         ctx.set_party_gold(gold)
         in_chest = before.get(GOLD, 0)
@@ -136,19 +138,19 @@ def scenario_income_shared_spend_own(ctx):
                  lambda: ctx.item_count("client", chest, GOLD) == in_chest + 50, 5)
         ctx.take_all("client", chest)
         purse = gold + in_chest + 50
-        ctx.wait_party_gold(f"the client's take is every player's: each carries {purse}", purse)
+        ctx.wait_party_gold(f"the guest's take is every player's: each carries {purse}", purse)
 
         ctx.console_on("", "player.removeitem f 30")
-        ctx.wait_golds(f"only the host's player paid its 30", {"": purse - 30, "client": purse})
+        ctx.wait_golds("only the host's player paid its 30", {"": purse - 30, "client": purse})
         for game in ("", "client"):  # everyone hears who spent it
             ctx.wait_for(f"[{game or 'host'}] its chat tells the host's player spent 30 gold",
                          lambda game=game: any(line.endswith(" 30 gold") for line in ctx.system_chat(game)), 10)
         ctx.console_on("client", "player.removeitem f 20")
-        ctx.wait_golds(f"only the client paid its 20", {"": purse - 30, "client": purse - 20})
+        ctx.wait_golds("only the guest paid its 20", {"": purse - 30, "client": purse - 20})
 
         copy = ctx.client_on_host()
         ctx.console_on("", f"{copy:X}.additem f 25")
-        ctx.wait_golds("a reward on the client's character is every player's", {"": purse - 5, "client": purse + 5})
+        ctx.wait_golds("a reward on the guest's character is every player's", {"": purse - 5, "client": purse + 5})
         ctx.wait_for("[client] its HUD shows the reward its character got from the host's script",
                      lambda: any("(25)" in m for m in ctx.hud_messages("client")), 10)
         ctx.hold()
@@ -163,7 +165,7 @@ def scenario_income_shared_spend_own(ctx):
                 ctx.console_on("", f"{chest:X}.additem {item:X} {missing}")
             elif missing < 0:
                 ctx.console_on("", f"{chest:X}.removeitem {item:X} {-missing}")
-        ctx.set_party_gold(gold, wait=False)
+        ctx.set_golds(start_golds, wait=False)
 
 def scenario_host_drop_reaches_guest(ctx):
     """Feature 6: the host's player drops an enchanted, tempered, renamed sword. The guest's world shows one sword

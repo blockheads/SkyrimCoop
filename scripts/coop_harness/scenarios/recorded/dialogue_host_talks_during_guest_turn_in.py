@@ -10,6 +10,7 @@ DOC = "The guest hands Lucan the golden claw; while he answers, the host presses
 
 def run(ctx):
     gold = ctx.party_gold()
+    start_golds = ctx.player_golds()
     claws = {g: ctx.item_count(g, 0x14, 0x39647) for g in ('', 'client')}
     try:
         ctx.scene(save=None, at='coc RiverwoodRiverwoodTrader', pin=True)
@@ -35,5 +36,5 @@ def run(ctx):
         for g, count in claws.items():
             if delta := count - ctx.item_count(g, 0x14, 0x39647):
                 ctx.console_on(g, f"player.{'additem' if delta > 0 else 'removeitem'} 39647 {abs(delta)}")
-        ctx.set_party_gold(gold, wait=False)
+        ctx.set_golds(start_golds, wait=False)
         ctx.unstage()

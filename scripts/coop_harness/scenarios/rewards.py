@@ -170,6 +170,7 @@ def gold_turn_in(ctx, game):
     """The Golden Claw: Lucan's real quest hand-in removes the picker's claw and pays the picker's character once:
     the reward is income, so every player gains it (inventory-changes.md, "Gold")."""
     gold = ctx.party_gold()
+    start_golds = ctx.player_golds()
     claws = {g: ctx.item_count(g, 0x14, CLAW) for g in GAMES}
     copy = stage_giver(ctx, LUCAN)
     try:
@@ -206,7 +207,7 @@ def gold_turn_in(ctx, game):
             delta = claws[g] - ctx.item_count(g, 0x14, CLAW)
             if delta:
                 ctx.console_on(g, f"player.{'additem' if delta > 0 else 'removeitem'} {CLAW:X} {abs(delta)}")
-        ctx.set_party_gold(gold, wait=False)
+        ctx.set_golds(start_golds, wait=False)
 
 def skill_input(ctx):
     """A world script's AdvanceSkill input matches one calibrated native gain on each game's own player."""

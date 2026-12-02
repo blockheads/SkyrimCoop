@@ -179,9 +179,8 @@ void HostItems::OnContainerTransfer(const ContainerTransferRequest& acRequest, C
     RequestInventoryChanges change;
     change.SessionId = cHostsOwn ? m_characters.PlayerCharacterOf(m_players.Host()) : cPlayer;
     change.Item = moved;
-    // Gold and party stacks go to HostPartyItems (inventory-changes.md "Gold", party-items.md). The rest: the looter's own
-    // game changes its player, whose items part goes to the others; the NPC's goes out as the host's own part.
-    // Gold: as the host's change on the taker's copy, so the taker's own player gets it too.
+    // Gold and party stacks are HostPartyItems' (inventory-changes.md "Gold"); the rest the looter's game applies.
+    // Gold as the host's change on the taker's copy: the taker's own player gets it too.
     const bool cGold = moved.BaseId == Payloads::PartyGold::kGold;
     if (!m_partyItems.Change(change, cGold || cHostsOwn ? m_players.Host() : aSender, false))
     {

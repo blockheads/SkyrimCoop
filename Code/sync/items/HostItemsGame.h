@@ -20,6 +20,8 @@ struct HostItemsGame
     std::function<void(const Inventory::Entry&)> AddPartyItem;
     std::function<std::vector<Inventory::Entry>()> ReadPartyItems;
     std::function<std::string(const GameId&)> ItemName;
+    // A guest's own gold change on the host's copy of its character, silently, before its items part comes.
+    std::function<void(uint32_t aCharacter, int32_t aCount)> AddCopyGold;
     // An item's form type (a key: PartyItems::cKeyFormType), for deciding a guest's arrival.
     std::function<uint8_t(const GameId&)> ItemFormType;
     // A guest's drop of its mirror of a party item: the host's player drops the real one where that player's copy stands

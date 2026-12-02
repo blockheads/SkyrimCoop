@@ -73,6 +73,7 @@ def guest_pays(ctx):
     "Gold"): the host's player keeps its gold."""
     before, hostile = bounty(ctx), enemies(ctx)
     gold = ctx.party_gold()
+    start_golds = ctx.player_golds()
     amount = 110
     try:
         payer_gold = max(gold, amount)
@@ -83,12 +84,15 @@ def guest_pays(ctx):
         shared(ctx, FALKREATH, (0, 0))
         paid = {"client": payer_gold - amount, "": payer_gold}
         ctx.wait_golds("only the guest pays the fine", paid)
-        time.sleep(1)
-        if ctx.player_golds() != paid:
-            raise ctx.failure(f"the fine was charged more than once or to the host: {ctx.carried_gold()}")
+        frame = ctx.game_frame("")
+        def charged_once():
+            if ctx.golds() not in (None, paid):
+                raise ctx.failure(f"the fine was charged again or to the host: {ctx.carried_gold()}")
+            return ctx.game_frame("") > frame + 60
+        ctx.wait_for("60 host frames with no second charge", charged_once, 10)
     finally:
         restore(ctx, before, hostile)
-        ctx.set_party_gold(gold, wait=False)
+        ctx.set_golds(start_golds, wait=False)
 
 def guest_theft(ctx, from_menu=False, alarm=None):
     """A positive host theft control, a guest theft seen by host witnesses, and a detection-off negative control."""
@@ -363,6 +367,7 @@ def guard_arrest(ctx, outcome="jail", offender="client"):
     inventory = {g: {item: ctx.item_count(g, 0x14, item) for item in set(chest_before) - {0xF}}
                  for g in ("", "client")}
     gold = ctx.party_gold()
+    start_golds = ctx.player_golds()
     refs = ctx.player_command("", {"cmd": "world_state"})["references"]
     owner = next(r.get("owner", 0) for r in refs if r["id"] == SMALL_CHEST)
     warnings = ctx.crime_command("", "read")["warnings"]
@@ -466,7 +471,7 @@ def guard_arrest(ctx, outcome="jail", offender="client"):
                 have = ctx.item_count(game, 0x14, item)
                 if have != wanted:
                     ctx.console_on(game, f"player.{'additem' if have < wanted else 'removeitem'} {item:X} {abs(have - wanted)}")
-        ctx.set_party_gold(gold, wait=False)
+        ctx.set_golds(start_golds, wait=False)
 
 def guest_guard_jail(ctx):
     """A guest's crime causes guard arrest; its jail dialogue choice sends the whole party to jail."""

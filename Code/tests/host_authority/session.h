@@ -209,6 +209,7 @@ struct Session
     bool CrimeCaught{};
     std::vector<CrimeGold> Bounty;
     std::vector<CrimeReport> CrimeReports; // the host engine's bounty lines (37679), taken each frame
+    std::map<uint32_t, int32_t> CopyGold; // gold changes on the host's copies of guests' characters
     // The host's player's party stacks (party-items.md), by base and name.
     std::map<std::pair<GameId, std::string>, int32_t> PartyItems;
     std::vector<std::pair<uint32_t, CrimeRequest>> Crimes;
@@ -322,6 +323,7 @@ private:
             return spawns;
         };
         game.ReadCrimeGold = [this] { return Bounty; };
+        game.AddCopyGold = [this](uint32_t aCharacter, int32_t aCount) { CopyGold[aCharacter] += aCount; };
         game.TakeCrimeReports = [this] { return std::exchange(CrimeReports, {}); };
         game.ReadPartyItem = [this](const Inventory::Entry& acItem) { return PartyItems[{acItem.BaseId, acItem.ExtraName}]; };
         game.AddPartyItem = [this](const Inventory::Entry& acItem) {

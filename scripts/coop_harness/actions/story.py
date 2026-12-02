@@ -278,6 +278,18 @@ class StoryActions:
             ctx.wait_party_gold(f"every player carries {count} gold", count)
 
 
+    def set_golds(ctx, golds, wait=True):
+        """Each player back to its own count (a player_golds() snapshot): the host adds the most (every player gains
+        it), then each spends down to its own (a spend is only its own)."""
+        most = max(golds.values())
+        ctx.set_party_gold(most)
+        for name, count in golds.items():
+            if count < most:
+                ctx.console_on(name, f"player.removeitem f {most - count}")
+        if wait:
+            ctx.wait_golds("every player carries its own gold again", golds)
+
+
     def copy_equips(ctx, instance, copy, since):
         """The items that game equipped on the copy itself since that trail number (EquipManager's "Copy X equip Y: ours")."""
         lines, _ = ctx.log_trail(instance, since)

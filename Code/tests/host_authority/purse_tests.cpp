@@ -57,6 +57,19 @@ TEST_CASE("A guest's income is every player's; its own game has it already", "[H
     CHECK(session.SentTo<NotifyInventoryChanges>(kHost).empty()); // not relayed as an item
 }
 
+TEST_CASE("A guest's own gold change reaches the host's copy of it at once (a fine judged on it next)", "[HostAuthority][Purse]")
+{
+    Session session;
+    const auto cPlayers = Players(session);
+    session.Receive(kPeer, Gold(cPlayers.at(kPeer), 50));
+    session.Receive(kPeer, Gold(cPlayers.at(kPeer), -20));
+    CHECK(session.CopyGold[cPlayers.at(kPeer)] == 30);
+    CHECK_FALSE(session.CopyGold.contains(cPlayers.at(kOtherPeer)));
+
+    session.Receive(kHost, Gold(cPlayers.at(kPeer), 25)); // the host's script changed its copy itself
+    CHECK(session.CopyGold[cPlayers.at(kPeer)] == 30);
+}
+
 TEST_CASE("The host's player's income is every guest's", "[HostAuthority][Purse]")
 {
     Session session;

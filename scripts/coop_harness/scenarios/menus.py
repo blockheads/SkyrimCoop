@@ -269,6 +269,7 @@ def barter_speech(ctx, game, original=False, stay_in_dialogue=False):
     ctx.wait_for("the merchant has a session id", lambda: ctx.host_npc_state(npc).get("session_id", -1) >= 0, 10)
     copy = ctx.copy_of("client", ctx.host_npc_state(npc)["session_id"])
     gold = ctx.party_gold()
+    start_golds = ctx.player_golds()
     other = "" if game else "client"
     target = copy if game else npc
     menu = "BarterMenu"
@@ -344,7 +345,7 @@ def barter_speech(ctx, game, original=False, stay_in_dialogue=False):
         ctx.close_dialogues()
         if not original:
             ctx.remove_host_npc(npc)
-        ctx.set_party_gold(gold)
+        ctx.set_golds(start_golds)
         ctx.both_go(HOME_CELL)
 
 def listed(ctx, game, menu, name):

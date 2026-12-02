@@ -178,6 +178,10 @@ void HostService::MakeAuthority() noexcept
     game.FollowerAnchors = [this]() -> Followers::Anchors& { return m_world.ctx().at<SaveService>().GetFollowerAnchors(); };
     game.TakeCrimeConfiscations = [this] { return m_world.ctx().at<CrimeService>().TakeConfiscations(); };
     game.ReadCrimeGold = [this] { return m_world.ctx().at<CrimeService>().ReadGold(); };
+    game.AddCopyGold = [this](uint32_t aCharacter, int32_t aCount) {
+        if (const uint32_t cFormId = Utils::GetFormIdBySessionId(aCharacter))
+            m_world.ctx().at<InventoryService>().AddGold(cFormId, aCount);
+    };
     game.TakeCrimeReports = [this] { return m_world.ctx().at<CrimeService>().TakeReports(); };
     game.ReadPartyItem = [this](const Inventory::Entry& acItem) {
         return m_world.ctx().at<InventoryService>().PartyItemCount(m_world.ctx().at<IPlayerBridge&>().GetPlayerFormId(), acItem);

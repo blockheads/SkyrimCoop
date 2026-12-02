@@ -107,8 +107,9 @@ SCENARIO("A guest joining keeps its own gold, then shares income", "[purse]")
     party.Until([&] { return Carry(party, {{&party.Host(), 350}, {&party.Guest(0), 1049}}); }, "both gain the 50",
                 [&] { return Golds({&party.Host(), &party.Guest(0)}); });
 
+    constexpr int32_t cSecond = 77;
+    party.As(party.Guest(1), [&] { Party::Engine(party.Guest(1)).GetsItem(FakeEngine::kPlayer, kGold, cSecond); });
     party.Join(party.Guest(1));
-    const int32_t cSecond = Party::Engine(party.Guest(1)).CountOf(FakeEngine::kPlayer, kGold);
     party.Until([&] { return PlayerCopies(Party::Engine(party.Guest(1))).size() == 2 &&
                              Carry(party, {{&party.Host(), 350}, {&party.Guest(0), 1049}, {&party.Guest(1), cSecond}}); },
                 "the second guest keeps its own; every copy carries its owner's",

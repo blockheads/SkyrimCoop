@@ -250,6 +250,7 @@ def housecarl_recruits(ctx):
 def hireling_recruits(ctx):
     """A guest pays the hire fee once, from its own gold, and becomes the hired follower's anchor."""
     before = ctx.party_gold()
+    start_golds = ctx.player_golds()
     ctx.set_party_gold(max(before, 1000))
     funded = ctx.party_gold()
     try:
@@ -257,7 +258,7 @@ def hireling_recruits(ctx):
             follows(ctx, npc, lambda: ctx.player_copy(""))
             ctx.wait_golds("only the guest pays the hire fee, once", {"client": funded - 500, "": funded})
     finally:
-        ctx.set_party_gold(before, wait=False)
+        ctx.set_golds(start_golds, wait=False)
 
 def dog_recruits(ctx):
     """A guest recruits the wandering dog into the separate animal slot and becomes its pathing anchor."""
