@@ -3,7 +3,6 @@ from ..common import (
     ACTIVATE_KEY,
     AMREN,
     COOKING_SPIT,
-    CREATED_ID,
     DOWN_KEY,
     ESCAPE_KEY,
     HOME_CELL,
@@ -55,6 +54,12 @@ def close(ctx, game, menu):
         ctx.tap_key(game, TAB_KEY)
         ctx.wait_for(f"[{game or 'host'}] {menu} closes", lambda: menu not in ctx.menus(game), 10)
 
+def maps_run(ctx):
+    """The map keeps the world running on the host's game, then the guest's; offline, the Journal still pauses."""
+    for game in ("", "client"):
+        map_runs(ctx, game)
+    offline_journal_pauses(ctx)
+
 def map_runs(ctx, game):
     try:
         ctx.both_go(OUTDOOR_CELL)
@@ -104,6 +109,12 @@ def lock_runs(ctx, game):
         ctx.place_before(game, door, 100)
         ctx.activate_on(game, door)
         assert_live(ctx, game, "Lockpicking Menu")
+        # Its lock and pick built (51950, main thread only), the engine's pick (51968) opens it in both games.
+        ctx.wait_for("the lockpicking menu builds its lock and pick", lambda: ctx.player_command(
+            game, {"cmd": "menu_flags", "name": "Lockpicking Menu"})["lockpick_built"], 5)
+        ctx.player_command(game, {"cmd": "crime", "action": "lock_unlock"})
+        ctx.wait_for("the lockpicking menu closes on the pick", lambda: "Lockpicking Menu" not in ctx.menus(game), 5)
+        ctx.wait_for("the door reads unlocked in both games", lambda: not any(ctx.door_lock(g, door)[0] for g in ("", "client")), 10)
     finally:
         close(ctx, game, "Lockpicking Menu")
         ctx.lock_on("", door, previous[0], previous[1] or 0)
@@ -170,8 +181,12 @@ def npcs_keep_simulating(ctx):
             close(ctx, game, "Journal Menu")
         ctx.remove_host_npc(npc)
 
+def journal_saves(ctx):
+    """Choose New Save through the journal: the host's saves, then the guest's is refused through the same callback."""
+    journal_save(ctx, "")
+    journal_save(ctx, "client")
+
 def journal_save(ctx, game):
-    """Choose New Save through the journal, including the guest's refusal through the same callback."""
     folder = ctx.save_file(game, "menus").parent
     before = {p.name: p.stat().st_mtime_ns for p in folder.glob("*.ess")}
     value = lambda field: ctx.menu_var(game, "Journal Menu", JOURNAL_SYSTEM + field)
@@ -231,7 +246,13 @@ def offline_journal_pauses(ctx):
         close(ctx, "client", "Journal Menu")
         ctx.rejoin_client()
 
-def book_runs(ctx, game):
+def host_menus_run(ctx):
+    """A book, the training menu and barter keep the world running on the host's game (no menu-specific path)."""
+    book_runs(ctx)
+    training_runs(ctx, "")
+    barter_runs(ctx, "")
+
+def book_runs(ctx):
     book = 0x1ACD1  # Skyrim.esm Book2CommonManualMixedUnitTactics, no skill or quest side effects
     before = set(ctx.world_state(""))
     made = set()
@@ -239,17 +260,12 @@ def book_runs(ctx, game):
         ctx.console_on("", f"player.placeatme {book:X} 1")
         made = ctx.wait_for("the host's book is placed", lambda: set(ctx.world_state("")) - before, 5)
         ref = next(r for r in made if ctx.world_state("", [r])[r]["base"] == book)
-        if game:
-            twin = ctx.wait_for("the guest shows the book", lambda: next((r for r, v in ctx.world_state(game).items()
-                              if r >= CREATED_ID and v["base"] == book), None), 10)
-        else:
-            twin = ref
-        damage_stamina(ctx, game)
-        ctx.place_before(game, twin, 100)
-        ctx.activate_on(game, twin)
-        assert_live(ctx, game, "Book Menu")
+        damage_stamina(ctx, "")
+        ctx.place_before("", ref, 100)
+        ctx.activate_on("", ref)
+        assert_live(ctx, "", "Book Menu")
     finally:
-        close(ctx, game, "Book Menu")
+        close(ctx, "", "Book Menu")
         for ref in made:
             ctx.console_on("", f"{ref:X}.disable")
             ctx.console_on("", f"{ref:X}.markfordelete")
