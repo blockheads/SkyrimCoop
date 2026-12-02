@@ -472,9 +472,9 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   host's death drops nothing with its sword drawn. `coop_specs` refuses a spec the duo cannot run; `unstage` takes
   back only staged surplus. `frozen-wolf-kill-move` (3 of 3): the wolf lands before it is frozen; frozen as it
   spawned, its copy bobbed under the guest and the guest's own `StartPair` refused the pair (kill-moves.md, "What a
-  first blow needs"; bugs.md, "A copy of an NPC frozen at spawn bobs"). `clutter-rests-at-any-frame-rate` (5 of 5
-  shuffled) freezes the inn's NPCs, whose touch woke the bar at any step, but it passes with `HavokStepFix` left out
-  too (bugs.md, "The clutter flow cannot fail on S4"). Not run: the two two-accounts joins, which need this user's
+  first blow needs"; bugs.md, "A copy of an NPC frozen at spawn bobs"). `clutter-rests-at-any-frame-rate` dropped:
+  with the inn's NPCs frozen it stopped flaking but passed with `HavokStepFix` left out too (bugs.md, "S4 has no
+  Skyrim check"). Not run: the two two-accounts joins, which need this user's
   own Steam running beside the duo's coop2 (`COOP_CLIENT_USER=coop2`: "Steam must be running").
 - **2026-12-02: deterministic `FakeEngine::Rising` (`[physics][rising]`).** `FakeEngine::StandUp` / `Frame` previously
   stepped `Actor::Rising` by a fixed 60-frame count instead of `cFrameMs`, so unthrottled `Party::Until` loops finished

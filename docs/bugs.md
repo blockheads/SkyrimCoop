@@ -1338,13 +1338,14 @@ Size: small each. Needs: the duo.
 - **`green-flash-ivarstead-wine`'s mouse sweep drops the prop** "before the contact probe completed" (2026-11-16: 3 of
   4; 2026-11-22: 1 of 4). Start: the game's grab readout at the failure (`at-failure.json`) against the sweep. 2026-11-28, dev `087613325`: 2 of 2.
 
-### The clutter flow cannot fail on S4
+### S4 has no Skyrim check
 
-`clutter-rests-at-any-frame-rate` passes with the fix it guards left out. A player sees nothing of this; the gap is that
-S4 (the playtest's creeping inn clutter at 144 fps) has no Skyrim check.
+S4 (the playtest's creeping inn clutter at 144 fps) is checked only by `UnitTests` `[havok-step]`. Its duo flow,
+`clutter-rests-at-any-frame-rate`, was dropped on 2026-12-02: it passed with the fix it guards left out. A player sees
+nothing of this; the gap is the missing Skyrim check.
 
 Agent task: reproduce S4 on the duo first (the frame rate it needs: the playtest's 144 fps, a step shorter than the
-fixed 1/60), then make the flow measure what crept, and check it fails with `SKYRIMCOOP_DISABLE_HOOKS=HavokStepFix`.
+fixed 1/60), then write a flow that measures what crept, and check it fails with `SKYRIMCOOP_DISABLE_HOOKS=HavokStepFix`.
 
 Size: small. Needs: the duo.
 
@@ -1352,7 +1353,7 @@ Size: small. Needs: the duo.
   (physics.md, "Woken still"); with the inn's NPCs frozen it passed 5 of 5 shuffled. But with `HavokStepFix` left out
   it passes too, frozen (0 awake at 0.04) or not (15 against 15 awake, nothing moved over 1 unit in either window).
   With the hook in, `setini fMaxTime` is overwritten each frame (`HookUpdatePhysicsTimes`), so its two windows run
-  the same step.
+  the same step. Dropped.
 
 ### A scenario stages its speaker frozen
 
