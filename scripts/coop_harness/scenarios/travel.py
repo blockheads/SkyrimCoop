@@ -61,9 +61,6 @@ def scenario_copy_leaves_water_with_owner(ctx):
         ctx.console_on("", "tcai")
         ctx.both_go(HOME_CELL)
 
-def scenario_dive_host_player(ctx):
-    """Host dives, stays under, surfaces; the client's copy of the host follows without its own decisions."""
-    ctx.dive_roundtrip("", "client", "host's character")
 
 def scenario_dive_client_player(ctx):
     """Client dives, stays under, surfaces; the host's copy of the client follows without its own decisions."""

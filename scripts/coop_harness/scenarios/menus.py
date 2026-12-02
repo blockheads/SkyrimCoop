@@ -254,18 +254,12 @@ def book_runs(ctx, game):
             ctx.console_on("", f"{ref:X}.disable")
             ctx.console_on("", f"{ref:X}.markfordelete")
 
-def barter_speech(ctx, game, original=False, stay_in_dialogue=False):
-    """A real merchant line opens barter on the picker, whose purchase earns Speech on that game alone."""
+def barter_speech(ctx, game, then):
+    """A real merchant line (the placed Belethor) opens barter on the picker, whose purchase earns Speech on that game
+    alone. After the first purchase each of `then` buys again in the same conversation ('stay') or a new one ('reopen')."""
     ctx.both_go("WhiterunBelethorsGeneralGoods")
-    if original:
-        npc = 0x1A672
-        ctx.wait_for("the original Belethor is loaded", lambda: ctx.actor_state("", npc).get("placement", {}).get("has_3d"), 15)
-    else:
-        actors = set(ctx.local_player("").get("local_actors", {}))
-        ctx.console_on("", "player.placeatme 13BA1 1")
-        npc = int(next(iter(ctx.wait_for("a merchant is loaded inside the shop", lambda:
-                      set(ctx.local_player("").get("local_actors", {})) - actors, 15))))
-        ctx.console_on("", f"{npc:X}.setrestrained 1")
+    npc = 0x1A672
+    ctx.wait_for("the original Belethor is loaded", lambda: ctx.actor_state("", npc).get("placement", {}).get("has_3d"), 15)
     ctx.wait_for("the merchant has a session id", lambda: ctx.host_npc_state(npc).get("session_id", -1) >= 0, 10)
     copy = ctx.copy_of("client", ctx.host_npc_state(npc)["session_id"])
     gold = ctx.party_gold()
@@ -274,20 +268,20 @@ def barter_speech(ctx, game, original=False, stay_in_dialogue=False):
     menu = "BarterMenu"
     root = "_root.Menu_mc."
     lists = root + "InventoryLists_mc."
-    before = {g: ctx.skill(g, SPEECH_SKILL) for g in ("", "client")}
+    steps = ("open", *then)
     try:
         ctx.set_party_gold(max(gold, 10000))
         ctx.place_before(game, target, 110)
         ctx.wait_for("the merchant has faded in and can be activated", lambda:
                     ctx.actor_state(game, target).get("mod", {}).get("fade_state") == 0, 10)
-        for transaction in range(2):
-            log(f"[{game or 'host'}] {'original' if original else 'spawned'} Belethor transaction {transaction + 1}")
+        for transaction, how in enumerate(steps):
+            log(f"[{game or 'host'}] Belethor transaction {transaction + 1} ({how})")
             before = {g: ctx.skill(g, SPEECH_SKILL) for g in ("", "client")}
-            if transaction and not stay_in_dialogue:
+            if how == "reopen":
                 ctx.wait_for("the merchant finishes the previous goodbye", lambda: all(
                     not ctx.actor_state(g, actor).get("ai", {}).get("talking")
                     for g, actor in (("", npc), ("client", copy))), 10)
-            if not transaction or not stay_in_dialogue:
+            if how != "stay":
                 ctx.activate_on(game, target)
             elif not ctx.talking_to(game, target):
                 raise ctx.failure('closing barter did not preserve the merchant conversation')
@@ -318,7 +312,7 @@ def barter_speech(ctx, game, original=False, stay_in_dialogue=False):
             if ctx.skill(other, SPEECH_SKILL) != before[other]:
                 raise ctx.failure("the other player's Speech gained the trade")
             close(ctx, game, menu)
-            if stay_in_dialogue and transaction == 0:
+            if steps[transaction + 1:transaction + 2] == ("stay",):
                 try:
                     ctx.wait_for('the returned dialogue accepts another merchant choice', lambda: ctx.menu_takes_pick(game), 15)
                 except TestFailure:
@@ -327,25 +321,23 @@ def barter_speech(ctx, game, original=False, stay_in_dialogue=False):
                     raise
                 continue
             ctx.close_dialogues()
-            # The original reference also participates in the shop's scene when a spawned merchant trades.
             def scenes_agree():
-                for owner, mirrored in {(npc, copy), (0x1A672, 0x1A672)}:
+                for owner, mirrored in {(npc, copy), (npc, npc)}:
                     native = ctx.actor_state("", owner).get("mod", {}).get("runtime", {})
                     effective = ctx.actor_state("client", mirrored).get("mod", {}).get("runtime", {})
                     if not native or not effective or native["native_scene"] != effective["effective_scene"]:
                         return False
                 return True
-            ctx.wait_for("both merchants' gameplay scenes follow their owners after barter", scenes_agree, 5)
-            for owner, mirrored in sorted({(npc, copy), (0x1A672, 0x1A672)}):
+            ctx.wait_for("the merchant's gameplay scene follows its owner after barter", scenes_agree, 5)
+            for owner, mirrored in sorted({(npc, copy), (npc, npc)}):
                 log(f"scene {owner:X}/{mirrored:X}: owner={ctx.actor_state('', owner)['mod']['runtime']}, "
                     f"guest={ctx.actor_state('client', mirrored)['mod']['runtime']}")
     finally:
         close(ctx, game, menu)
         ctx.close_dialogues()
-        if not original:
-            ctx.remove_host_npc(npc)
         ctx.set_party_gold(gold)
         ctx.both_go(HOME_CELL)
+
 
 def listed(ctx, game, menu, name):
     """Whether the open menu's item list shows an entry named `name`, as the player sees it."""

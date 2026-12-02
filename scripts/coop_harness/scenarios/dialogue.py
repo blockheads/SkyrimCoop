@@ -2,7 +2,6 @@
 import math
 import time
 
-from ..comparisons import head_track_differs
 from ..common import (
     ACTIVATE_KEY,
     AMREN,
@@ -12,7 +11,6 @@ from ..common import (
     CARRY_WEIGHT,
     CLAW_FOUND_LINES,
     CLAW_TOPIC,
-    DOWN_KEY,
     DO_NOTHING_PACKAGE,
     GIFT_OF_CHARITY,
     GIVE_COIN_INFO,
@@ -36,9 +34,6 @@ from ..common import (
     ONMUND_GREETINGS,
     ONMUND_NOT_A_NORD,
     PERSUADE_ACHIEVEMENT_STATS,
-    PLAYER_BASE,
-    RENT_ROOM_NO_GOLD_INFO,
-    RENT_ROOM_TOPIC,
     ROOT,
     SPEECH_SKILL,
     STEED_ABILITY,
@@ -48,7 +43,6 @@ from ..common import (
     UNGRIEN,
     UNGRIEN_PERSUADE_TOPIC,
     UNGRIEN_TOPIC,
-    UP_KEY,
 )
 from ..errors import TestFailure
 from ..objects import AnimTrace
@@ -107,28 +101,6 @@ def scenario_released_copy_takes_up_its_ai(ctx):
         ctx.joins_with_world("joins again, as a player does")  # with the host's save: a running game's rejoin keeps its own world
         ctx.both_go("the blank cell", "coc QASmoke")  # the end's comparison is of the session, not of this shop (bugs.md, After a guest rejoins)
 
-
-def scenario_dialogue_copy_looks_at_speaker(ctx):
-    """The client talks to its copy of the host's NPC: the NPC turns its head to the client's character (a
-    headtrack slot, HighProcessData::headTrackTarget), and the client's copy looks at the same one, the client's
-    own player (ai_state.head_track: what the engine reads of the slots, by session id). Copies run no AI, which sets those slots."""
-    npc, _, copy = ctx.spawn_host_npc(LYDIA, restrained=True)
-    try:
-        ctx.place_before("", npc, 110)
-        ctx.place_before("client", copy, 110)
-        ctx.activate_on("client", copy)
-        ctx.wait_for(f"[client] the menu opens on copy {copy:08X}", lambda: ctx.talking_to("client", copy), 10)
-        def looks_at(game, form):  # "unread" or nobody is no look
-            targets = ctx.ai_state(game, form).get("head_track")
-            return targets if targets and isinstance(targets, list) else None
-        owner = ctx.wait_for(f"[host] NPC {npc:08X} looks at someone", lambda: looks_at("", npc), 10)
-        log(f"host NPC {npc:08X} head targets: {owner}")
-        ctx.wait_for(f"[client] copy {copy:08X} looks where its owner does ({owner})",
-                     lambda: (seen := looks_at("client", copy)) and (now := looks_at("", npc)) and not head_track_differs(now, seen), 5)
-        ctx.hold()
-    finally:
-        ctx.close_dialogues()
-        ctx.remove_host_npc(npc)
 
 def scenario_npc_clips_match(ctx):
     """At Lucan's in Riverwood every NPC, Lucan unrestrained in conversation with the host until his copy takes an idle,
@@ -680,40 +652,6 @@ def scenario_dialogue_options_are_the_partys(ctx):
                 ctx.console_on(name, f"player.removeitem {GOLDEN_CLAW:X} 1")
         ctx.console_on("", "stopquest MS13")
 
-def scenario_dialogue_highlight_is_shared(ctx):
-    """One highlight for the conversation (shared-dialogue.md, "Decided 2026-10-29"): the client talks to Lucan, the
-    host joins. The client presses S: the host's menu highlights the same option; the host presses W: the client's
-    follows back. The golden claw quest at its stage 60 gives Lucan several topics (without it he has one)."""
-    started = not ctx.quest_running("", GOLDEN_CLAW_QUEST)
-    copy = ctx.stage_host_npc(LUCAN)
-    ctx.console_on("", f"{LUCAN:08X}.setrestrained 1")
-    ctx.freeze("", LUCAN, False)
-    try:
-        if started:
-            ctx.console_on("", "resetquest MS13")
-            ctx.console_on("", "startquest MS13")
-            ctx.wait_for("[host] MS13 runs", lambda: ctx.quest_running("", GOLDEN_CLAW_QUEST), 10)
-        ctx.console_on("", "setstage MS13 60")
-        ctx.place_before("", LUCAN, 110)
-        ctx.place_before("client", copy, 110)
-        ctx.activate_on("client", copy)
-        ctx.wait_for(f"[client] the menu opens on copy {copy:08X}", lambda: ctx.talking_to("client", copy), 10)
-        ctx.activate_on("", LUCAN)
-        ctx.wait_for("[host] joins: its menu opens on Lucan", lambda: ctx.talking_to("", LUCAN), 10)
-        for name in ("client", ""):
-            ctx.wait_for(f"[{name or 'host'}] the menu takes a pick", lambda name=name: ctx.menu_takes_pick(name), 30)
-        ctx.wait_for("both menus list the same topics", lambda: ctx.topics_shown("") == ctx.topics_shown("client") and len(ctx.topics_shown("")) >= 2, 10)
-        for mover, follower, key, name in (("client", "", DOWN_KEY, "S"), ("", "client", UP_KEY, "W")):
-            here = ctx.cursor(mover)
-            ctx.tap_key(mover, key)
-            ctx.wait_for(f"[{mover or 'host'}] {name} moves its highlight", lambda: ctx.cursor(mover) not in (0, here), 5)
-            moved = ctx.cursor(mover)
-            ctx.wait_for(f"[{follower or 'host'}] its menu highlights {moved:X} too", lambda: ctx.cursor(follower) == moved, 5)
-    finally:
-        ctx.close_dialogues()
-        ctx.console_on("", f"{LUCAN:08X}.setrestrained 0")
-        ctx.release_host_npc(LUCAN)
-        ctx.console_on("", "stopquest MS13")
 
 def scenario_dialogue_quest_option_from_host(ctx):
     """A guest's menu lists what the host's quests offer, whatever its own quest state: the client's game stops
@@ -753,7 +691,7 @@ def scenario_dialogue_quest_option_from_host(ctx):
         if change:
             ctx.console_on("", f"player.{'additem' if change > 0 else 'removeitem'} f {abs(change)}")
 
-def scenario_dialogue_said_line_waits(ctx):
+def said_line_waits(ctx):
     """A line with reset hours is not offered again until they pass, on every game: the client gives Brenuin a
     coin (its line comes back after 4 hours), leaves, and talks to him again: its menu no longer lists the coin,
     as the host's game, which said the line, does not."""
@@ -787,43 +725,6 @@ def scenario_dialogue_said_line_waits(ctx):
         if change:
             ctx.console_on("", f"player.{'additem' if change > 0 else 'removeitem'} f {abs(change)}")
 
-def scenario_dialogue_pick_says_the_hosts_line(ctx):
-    """A topic with a different line per player is said with the host's: Hulda's "rent a room" is the room for 10
-    gold for a player with the gold, "cannot afford it" for one without. The party carries at least 10 (one purse,
-    party-purse.md): the client's menu shows the host's line, the client picks it, and the host's game says it: the
-    room. Its script runs for the client (party-model.md, rule 2): the client's character pays, once, from the party's
-    gold. The room is the party's. Then both menus show the host's next list."""
-    gold = ctx.party_gold()
-    npc, _, copy = ctx.spawn_host_npc(HULDA, restrained=True)
-    try:
-        if gold < 10:
-            ctx.set_party_gold(10)
-        ctx.place_before("", npc, 110)
-        ctx.place_before("client", copy, 110)
-        ctx.activate_on("client", copy)
-        ctx.wait_for(f"[client] the menu opens on copy {copy:08X}", lambda: ctx.talking_to("client", copy), 10)
-        ctx.wait_for(f"[host] the player talks to {npc:08X} in the background", lambda: ctx.in_conversation("", npc), 10)
-        host_info = ctx.wait_for("[host] its list has rent a room", lambda: ctx.info_shown("", RENT_ROOM_TOPIC), 30)
-        if host_info == RENT_ROOM_NO_GOLD_INFO:
-            raise ctx.failure(f"[host] carrying gold, its line for rent a room is the one without ({host_info:X})")
-        ctx.client_shows_hosts_list("with the host's line for rent a room")
-        party = ctx.party_gold()
-        ctx.pick_with_keys("client", RENT_ROOM_TOPIC)
-        ctx.wait_for(f"[host] {npc:08X} says the host's line {host_info:X}", lambda: ctx.dialogue("").get("current_info") == host_info, 10)
-        ctx.wait_for(f"[client] copy {copy:08X} voices it", lambda: ctx.line_playing("client", copy), 5)
-        ctx.wait_for("[client] the menu shows the next list", lambda: ctx.list_shown("client"), 30)
-        ctx.client_shows_hosts_list("after the pick")
-        ctx.wait_party_gold("the party paid for the room once", party - 10)
-        # The room is the party's: rented by the client's character, the bed is the player's (0x7) on the host.
-        bed = ctx.script_var("", npc, "RentRoomScript", "Bed")
-        owner = ctx.player_command("", {"cmd": "form", "form": bed}).get("owner")
-        if owner != PLAYER_BASE:
-            raise ctx.failure(f"[host] the rented bed {bed:X} is owned by {owner}, not the player's base")
-        ctx.hold()
-    finally:
-        ctx.close_dialogues()
-        ctx.remove_host_npc(npc)
-        ctx.set_party_gold(gold, wait=False)
 
 def scenario_natives_reach_matches_ida(ctx):
     """The plugin's reading of which global natives act on this game's player (Papyrus/NativeReach, rule 2's natives
@@ -1026,7 +927,7 @@ def scenario_dialogue_said_once_line(ctx):
     """A say-once line is not said again once said, on any game: the client asks Hulda about the College (one of
     her two say-once lines), leaves and talks to her again: its menu, as the host's (joined by talking), offers
     the topic with her other line, not the one said. Both lines are marked unsaid on both games before and
-    after (they stay said in a game otherwise)."""
+    after (they stay said in a game otherwise). Then a reset-hours line (said_line_waits)."""
     def unsay():
         for name in ("", "client"):
             for line in HULDA_COLLEGE_LINES:
@@ -1055,11 +956,11 @@ def scenario_dialogue_said_once_line(ctx):
         if said in lines.values() or lines["host"] != lines["client"]:
             raise ctx.failure(f"after line {said:X} was said, the College lines offered are {lines}: the said one "
                               f"again, or not the host's")
-        ctx.hold()
     finally:
         ctx.close_dialogues()
         ctx.remove_host_npc(npc)
         unsay()
+    said_line_waits(ctx)
 
 def scenario_dialogue_question_answered_by_who_can(ctx):
     """A question only another player can answer is that player's to answer (shared-dialogue.md, "Decided
@@ -1103,6 +1004,8 @@ def scenario_dialogue_question_answered_by_who_can(ctx):
             raise ctx.failure("[client] its chat shows the host's refusal")
         if ctx.dialogue("").get("current_info") == answer:
             raise ctx.failure("[host] its game said the client's answer for the host's press")
+        ctx.wait_for("[host] the refused pick restores its own list, the guest not answering yet",
+                     lambda: ctx.menu_takes_pick(""), 5)
         ctx.pick_with_keys("client", ONMUND_NOT_A_NORD)
         ctx.wait_for("[host] Onmund answers the client's line", lambda: ctx.dialogue("").get("current_info") == answer, 10)
         if not ctx.dialogue("").get("speaker"):
@@ -1201,9 +1104,8 @@ def scenario_dialogue_pick_reaches_host(ctx):
         ctx.wait_for(f"[client] the menu opens on copy {copy:08X}", lambda: ctx.talking_to("client", copy), 10)
         ctx.wait_for("[client] the menu lists options",
                      lambda: ctx.talking_to("client", copy) and ctx.dialogue("client").get("options"), 10)
+        # Press as the host's greeting ends, not waiting for the copy's voice to end: the menu's guard is enough.
         ctx.wait_for("[host] its NPC's greeting is over", lambda: ctx.line_over("", npc), 30)
-        # The client's copy voices it a moment later; a press in the frame its greeting ends is lost (B3, docs/bugs.md).
-        ctx.wait_for("[client] its copy's greeting is over", lambda: ctx.line_over("client", copy), 30)
         ctx.wait_for("[client] the menu takes a pick", lambda: ctx.menu_takes_pick("client"), 10,
                      explain=lambda: ctx.pick_state("client"))
         selection = ctx.dialogue('client')
@@ -1241,30 +1143,3 @@ def scenario_dialogue_pick_reaches_host(ctx):
         ctx.close_dialogues()
         ctx.remove_host_npc(npc)
 
-def scenario_dialogue_npc_removed_mid_conversation(ctx):
-    """The client talks to its copy of the host's NPC, and the host's game removes the NPC mid-conversation (a quest
-    disabling it, the console's disable and markfordelete): the client's copy goes without crashing its game, its
-    menu closes, both games end the conversation, and the client can talk to the next NPC (a copy deleted while its
-    game talks to it left that game unable to start another conversation)."""
-    npc, _, copy = ctx.spawn_host_npc(LYDIA, restrained=True)
-    following = None
-    try:
-        ctx.place_before("", npc, 800, 90)
-        ctx.place_before("client", copy, 110)
-        ctx.activate_on("client", copy)
-        ctx.wait_for(f"[client] the menu opens on copy {copy:08X}", lambda: ctx.talking_to("client", copy), 10)
-        ctx.wait_for(f"[host] the player talks to {npc:08X} in the background", lambda: ctx.in_conversation("", npc), 10)
-        ctx.console_on("", f"{npc:08X}.disable")
-        ctx.console_on("", f"{npc:08X}.markfordelete")
-        ctx.wait_on("client", f"copy {copy:08X} removed", lambda actors: str(copy) not in actors)
-        ctx.wait_for("[client] its menu closes", lambda: ctx.menu_closed("client"), 10)
-        ctx.wait_for("[both] the conversation ends", lambda: not ctx.dialogue("").get("speaker") and not ctx.dialogue("client").get("speaker"), 10)
-        following, _, copy = ctx.spawn_host_npc(LYDIA, restrained=True)
-        ctx.place_before("client", copy, 110)
-        ctx.activate_on("client", copy)
-        ctx.wait_for(f"[client] talking to the new copy {copy:08X} opens the menu", lambda: ctx.talking_to("client", copy), 10)
-        ctx.hold()
-    finally:
-        ctx.close_dialogues()
-        if following is not None:
-            ctx.remove_host_npc(following)

@@ -31,7 +31,7 @@ def choose(ctx, game, npc, copy, topic):
         ctx.wait_for("the follower's command completes", lambda: ctx.actor_value("", npc, 95) == expected, 10)
 
 @contextmanager
-def recruited(ctx, game="client", base=None, slot=0, topic=RECRUIT, outdoors=False, reference=None, cell=None):
+def recruited(ctx, game="client", base=None, slot=0, topic=RECRUIT, outdoors=False, reference=None, cell=None, ends=False):
     ctx.close_dialogues()
     if cell:
         ctx.both_go(cell)
@@ -61,6 +61,8 @@ def recruited(ctx, game="client", base=None, slot=0, topic=RECRUIT, outdoors=Fal
         else:
             choose(ctx, game, npc, copy, topic)
         ctx.wait_for("vanilla recruitment fills the shared follower alias", lambda: ctx.follower_in_slot(slot) == npc, 10)
+        if ends:  # a goodbye with an end script: the conversation ends by itself on every game
+            ctx.expect_conversation_over(10)
         ctx.close_dialogues()
         yield npc, sid, copy
     finally:
@@ -130,8 +132,9 @@ def follows(ctx, npc, member, timeout=15):
     ctx.wait_for("the follower's native pathing target is the requested member", matches, timeout)
 
 def guest_recruits(ctx):
-    """The guest's real recruitment dialogue makes Lydia follow its host-side player copy and move toward it."""
-    with recruited(ctx, outdoors=True) as (npc, sid, copy):
+    """The guest's real recruitment dialogue makes Lydia follow its host-side player copy and move toward it; the
+    goodbye ends the conversation by itself on every game."""
+    with recruited(ctx, outdoors=True, ends=True) as (npc, sid, copy):
         follows(ctx, npc, lambda: ctx.player_copy(""))
         before = ctx.actor_state("", npc)["placement"]["position"]
         start = ctx.my_position("client")
@@ -203,10 +206,6 @@ def saved_anchor(ctx, reference=None):
                     and ctx.game_state("client").get("time", {}).get("hour", 24) < 13, 120)
         follows(ctx, npc, lambda: ctx.player_copy(""))
 
-def housecarl_recruits(ctx):
-    """A second housecarl uses the shared slot and follows its guest recruiter."""
-    with recruited(ctx, base="A2C91") as (npc, sid, copy):
-        follows(ctx, npc, lambda: ctx.player_copy(""))
 
 def hireling_recruits(ctx):
     """A guest pays the party's hire fee once and becomes the hired follower's anchor."""

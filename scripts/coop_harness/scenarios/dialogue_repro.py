@@ -4,10 +4,10 @@ import json
 import subprocess
 import time
 
-from ..common import ACTIVATE_KEY, DOWN_KEY, ESCAPE_KEY, GOLDEN_CLAW_QUEST, LUCAN, LYDIA, ONMUND_NOT_A_NORD, TAB_KEY, TEST_HOME, WINDOWS
+from ..common import ACTIVATE_KEY, DOWN_KEY, ESCAPE_KEY, GOLDEN_CLAW_QUEST, LUCAN, LYDIA, TAB_KEY, TEST_HOME, WINDOWS
 from ..utilities import log
 from ..comparisons import distance
-from . import dialogue, dialogue_mouse as mouse
+from . import dialogue_mouse as mouse
 
 
 def evidence_folder(label):
@@ -82,21 +82,15 @@ def lucan(ctx, folder):
             cleanup()
 
 
-def guest_exits(ctx, placed=None, walking=False):
-    folder = evidence_folder('s9-wylandriah-exits' if placed else 'guest-exits')
-    if placed:
-        npc = placed
-        copy = ctx.stage_host_npc(npc)
-        ctx.console_on('', f'{npc:X}.setrestrained 1')
-        ctx.freeze('', npc, False)
-    else:
-        npc, _, copy = ctx.spawn_host_npc(LYDIA, restrained=True)
+def guest_exits(ctx):
+    folder = evidence_folder('guest-exits')
+    npc, _, copy = ctx.spawn_host_npc(LYDIA, restrained=True)
     failed = False
     try:
         ctx.place_before('', npc, 800, 90)
         ctx.place_before('client', copy, 110)
-        modes = [('list-tab', TAB_KEY), ('greeting-tab', TAB_KEY), ('walk-back', TAB_KEY)] if walking else [
-            ('list-tab', TAB_KEY), ('list-escape', ESCAPE_KEY), ('answer-tab', TAB_KEY)]
+        modes = [('list-tab', TAB_KEY), ('list-escape', ESCAPE_KEY), ('answer-tab', TAB_KEY),
+                 ('greeting-tab', TAB_KEY), ('walk-back', TAB_KEY)]
         for mode, key in modes:
             ctx.activate_on('client', copy)
             ctx.wait_for('the guest opens dialogue alone', lambda: ctx.talking_to('client', copy), 10)
@@ -151,11 +145,7 @@ def guest_exits(ctx, placed=None, walking=False):
     finally:
         def cleanup():
             ctx.close_dialogues()
-            if placed:
-                ctx.console_on('', f'{npc:X}.setrestrained 0')
-                ctx.release_host_npc(npc)
-            else:
-                ctx.remove_host_npc(npc)
+            ctx.remove_host_npc(npc)
         if failed:
             with contextlib.suppress(Exception):
                 cleanup()
@@ -163,90 +153,26 @@ def guest_exits(ctx, placed=None, walking=False):
             cleanup()
 
 
-def mouse_highlights(ctx, fast_pick=False):
-    folder = evidence_folder('mouse-pick' if fast_pick else 'mouse-highlight')
+def mouse_highlights(ctx):
+    folder = evidence_folder('mouse-highlight')
     with lucan(ctx, folder):
         scale = mouse.calibrate(ctx, 'client')
         options = ctx.dialogue('client')['options']
-        marks = {name: ctx.log_trail(name, 1 << 62)[1] for name in ('', 'client')}
         history = []
         for index in [1, 0, min(2, len(options) - 1), 1, 0]:
-            history.append(mouse.hover(ctx, 'client', index, scale, settle=not fast_pick))
-            if not fast_pick:
-                ctx.wait_for(f'the host follows mouse option {index}', lambda: ctx.cursor_index('') == index, 5)
-                for name in ('', 'client'):
-                    if mouse.value(ctx, name, 'selectedEntry.text') != options[index]['text']:
-                        raise ctx.failure(f'[{name or "host"}] rendered selection disagrees with mouse option {index}')
-                capture(ctx, folder, f'hover-{len(history)}', history=history)
-        if fast_pick:
-            before = ctx.dialogue('client')
-            ctx.click('client')
-            capture(ctx, folder, 'after-click', before=before, history=history)
-            wanted = options[0]
-            ctx.wait_for('the mouse click reaches the host with the requested topic',
-                         lambda: any(f'picked topic {wanted["topic"]:X} (info ' in row['text']
-                                     for row in ctx.log_trail('', marks[''])[0]), 10)
-            capture(ctx, folder, 'accepted', wanted=wanted, dialogue_logs={
-                name or 'host': [row for row in ctx.log_trail(name, mark)[0] if 'Dialogue:' in row['text']]
-                for name, mark in marks.items()})
-        else:
-            ctx.tap_key('', DOWN_KEY)
-            target = ctx.cursor_index('')
-            ctx.wait_for('the guest follows the host while its mouse stays still', lambda: ctx.cursor_index('client') == target, 5)
-            frame = ctx.game_frame('client')
-            def stable():
-                if ctx.cursor_index('client') != target or ctx.cursor_index('') != target:
-                    raise ctx.failure('a stationary mouse or delayed highlight changed the final shared choice')
-                return ctx.game_frame('client') > frame + 60
-            ctx.wait_for('the shared highlight stays stable without further input', stable, 5)
-            capture(ctx, folder, 'stable', history=history)
-
-
-def refused_pick(ctx):
-    """A locally refused pick must restore its list without another player's help."""
-    folder = evidence_folder('refused-pick')
-    pick = ctx.pick_with_keys
-    def record(instance, topic, info=None):
-        pick(instance, topic, info)
-        if instance == '' and topic == ONMUND_NOT_A_NORD:
-            capture(ctx, folder, 'after-refused-pick')
-            try:
-                ctx.wait_for('a refused choice restores the choosing player\'s list without the guest answering',
-                             lambda: ctx.menu_takes_pick(''), 5)
-            except BaseException:
-                with contextlib.suppress(Exception):
-                    capture(ctx, folder, 'still-blocked')
-                raise
-            capture(ctx, folder, 'restored')
-    ctx.pick_with_keys = record
-    try:
-        dialogue.scenario_dialogue_question_answered_by_who_can(ctx)
-    except BaseException:
-        with contextlib.suppress(Exception):
-            capture(ctx, folder, 'failure')
-        raise
-    finally:
-        ctx.pick_with_keys = pick
-
-
-def greeting_end(ctx):
-    """Replay the recorded early-press lead while keeping the menu's readiness guard."""
-    folder = evidence_folder('greeting-end')
-    wait, tap = ctx.wait_for, ctx.tap_key
-    def early(description, predicate, *args, **kwargs):
-        if description == "[client] its copy's greeting is over":
-            return True
-        return wait(description, predicate, *args, **kwargs)
-    def record(instance, code, shift=False):
-        tap(instance, code, shift=shift)
-        if instance == 'client' and code == ACTIVATE_KEY:
-            capture(ctx, folder, 'after-early-press')
-    ctx.wait_for, ctx.tap_key = early, record
-    try:
-        dialogue.scenario_dialogue_pick_reaches_host(ctx)
-    except BaseException:
-        with contextlib.suppress(Exception):
-            capture(ctx, folder, 'failure')
-        raise
-    finally:
-        ctx.wait_for, ctx.tap_key = wait, tap
+            history.append(mouse.hover(ctx, 'client', index, scale))
+            ctx.wait_for(f'the host follows mouse option {index}', lambda: ctx.cursor_index('') == index, 5)
+            for name in ('', 'client'):
+                if mouse.value(ctx, name, 'selectedEntry.text') != options[index]['text']:
+                    raise ctx.failure(f'[{name or "host"}] rendered selection disagrees with mouse option {index}')
+            capture(ctx, folder, f'hover-{len(history)}', history=history)
+        ctx.tap_key('', DOWN_KEY)
+        target = ctx.cursor_index('')
+        ctx.wait_for('the guest follows the host while its mouse stays still', lambda: ctx.cursor_index('client') == target, 5)
+        frame = ctx.game_frame('client')
+        def stable():
+            if ctx.cursor_index('client') != target or ctx.cursor_index('') != target:
+                raise ctx.failure('a stationary mouse or delayed highlight changed the final shared choice')
+            return ctx.game_frame('client') > frame + 60
+        ctx.wait_for('the shared highlight stays stable without further input', stable, 5)
+        capture(ctx, folder, 'stable', history=history)
