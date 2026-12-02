@@ -649,7 +649,8 @@ def scenario_placed_leveled_items_are_hosts(ctx):
 def scenario_clutter_rests_at_any_frame_rate(ctx, *, frames=1200, samples=20, _game=None):
     """S4 (the 2026-10-31 playtest): Havok's step set 2.4 times the frame (fMaxTime 0.04 at 60 fps, as the
     default 1/60 is at 144 fps) wakes the inn's clutter, which then creeps. Each game steps physics with its frames
-    (HavokStepFix), so no clutter resting at a matched step is awake at the mismatched one."""
+    (HavokStepFix), so no clutter resting at a matched step is awake at the mismatched one. The inn's NPCs are frozen
+    for it: what they touch wakes at any step."""
     _game = ctx.game(_game)
 
     def awake(step):
@@ -668,8 +669,15 @@ def scenario_clutter_rests_at_any_frame_rate(ctx, *, frames=1200, samples=20, _g
                     counts[ref] = counts.get(ref, 0) + 1
         return {ref for ref, n in counts.items() if 2 * n > settled}
 
+    npcs = []
     try:
         ctx.both_go(INN)
+        # The inn's NPCs frozen: Orgnar leaning on the bar re-wakes its bottles through his keyframed bodies at any step
+        # (physics.md, "Woken still"), so only the step is judged.
+        players = {0x14, ctx.other_player(ctx.actors_on(""))}
+        npcs = [int(ref) for ref in (ctx.game("").read_status() or {}).get("world") or {} if int(ref) not in players]
+        for npc in npcs:
+            ctx.freeze("", npc)
         matched = awake(0.0166)
         mismatched = awake(0.04)
         # Clutter the step set 2.4 frames keeps awake, resting at a matched step: none while Havok steps with the frame.
@@ -681,4 +689,6 @@ def scenario_clutter_rests_at_any_frame_rate(ctx, *, frames=1200, samples=20, _g
                               f"matched step: {', '.join(f'{ref:X}' for ref in woken)}")
     finally:
         ctx.run_console('setini "fMaxTime:HAVOK" 0.0166')
+        for npc in npcs:
+            ctx.freeze("", npc, False)
         ctx.both_go(HOME_CELL)

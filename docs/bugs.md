@@ -123,6 +123,7 @@ every other section needs the duo.
 - [The end comparison's ambient differences](#the-end-comparisons-ambient-differences): medium
 - [Scenario checks that misjudge](#scenario-checks-that-misjudge): small each
 - [A scenario stages its speaker frozen](#a-scenario-stages-its-speaker-frozen): small
+- [The clutter flow cannot fail on S4](#the-clutter-flow-cannot-fail-on-s4): small
 - [A staging spot 1500 units off with no floor](#a-staging-spot-1500-units-off-with-no-floor): small
 
 ## Copy-desync follow-ups
@@ -1336,6 +1337,22 @@ Size: small each. Needs: the duo.
   (2026-11-22). Leave the field out, or trace which message the host drops (`party-travel-mounted-guest`).
 - **`green-flash-ivarstead-wine`'s mouse sweep drops the prop** "before the contact probe completed" (2026-11-16: 3 of
   4; 2026-11-22: 1 of 4). Start: the game's grab readout at the failure (`at-failure.json`) against the sweep. 2026-11-28, dev `087613325`: 2 of 2.
+
+### The clutter flow cannot fail on S4
+
+`clutter-rests-at-any-frame-rate` passes with the fix it guards left out. A player sees nothing of this; the gap is that
+S4 (the playtest's creeping inn clutter at 144 fps) has no Skyrim check.
+
+Agent task: reproduce S4 on the duo first (the frame rate it needs: the playtest's 144 fps, a step shorter than the
+fixed 1/60), then make the flow measure what crept, and check it fails with `SKYRIMCOOP_DISABLE_HOOKS=HavokStepFix`.
+
+Size: small. Needs: the duo.
+
+- 2026-12-02: its failures (2 of 5 shuffled) were Orgnar's: the bar's seven woke through his body 13486 at either step
+  (physics.md, "Woken still"); with the inn's NPCs frozen it passed 5 of 5 shuffled. But with `HavokStepFix` left out
+  it passes too, frozen (0 awake at 0.04) or not (15 against 15 awake, nothing moved over 1 unit in either window).
+  With the hook in, `setini fMaxTime` is overwritten each frame (`HookUpdatePhysicsTimes`), so its two windows run
+  the same step.
 
 ### A scenario stages its speaker frozen
 
