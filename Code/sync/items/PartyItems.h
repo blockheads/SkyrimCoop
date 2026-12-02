@@ -12,7 +12,7 @@ namespace PartyItems
 {
 inline constexpr std::string_view cTag = "[Q] ";
 inline constexpr uint8_t cKeyFormType = 45; // KEYM (FormType::KeyMaster)
-inline constexpr uint32_t cGold = 0xF;       // Gold001: the party's purse holds it (party-purse.md), never a party item
+inline constexpr uint32_t cGold = 0xF;       // Gold001: each player's own, income shared (HostPartyItems), never a party item
 
 // A stack the party owns: tagged, or a quest item (its holder's, tagged in place unless an alias names it).
 [[nodiscard]] inline bool IsParty(const Inventory::Entry& acItem) noexcept

@@ -286,12 +286,8 @@ Inventory InventoryService::ReadItems(uint32_t aFormId) const noexcept
 {
     constexpr uint8_t cLeveledItem = 53; // FormType::LeveledItem: a base container's leveled list, listed as it is
     Inventory items = m_actorBridge.GetActorInventory(aFormId);
-    const bool cPlayer = aFormId == m_world.ctx().at<IPlayerBridge&>().GetPlayerFormId() || m_actorBridge.IsOtherPlayer(aFormId);
-    // A player's gold is the party's purse; its party stacks stay in (their worn state), counted by the party store.
-    std::erase_if(items.Entries, [&](const Inventory::Entry& acEntry) {
-        return m_formBridge.GetFormType(ToGame(acEntry.BaseId)) == cLeveledItem ||
-               (cPlayer && acEntry.BaseId == Payloads::PartyGold::kGold);
-    });
+    // A player's party stacks stay in (their worn state), counted by the party store; its gold is its own, an item.
+    std::erase_if(items.Entries, [&](const Inventory::Entry& acEntry) { return m_formBridge.GetFormType(ToGame(acEntry.BaseId)) == cLeveledItem; });
     return items;
 }
 
@@ -433,11 +429,9 @@ void InventoryService::ApplyItems(uint32_t aId, const std::string& acBytes) noex
 
 void InventoryService::OnNotifyPartyGold(const NotifyPartyGold& acMessage) noexcept
 {
-    m_partyGold = acMessage.Gold;
-    SetGold(0x14, acMessage.Gold);
-    for (const auto cEntity : m_world.view<FormIdComponent>())
-        if (const uint32_t cFormId = m_world.get<FormIdComponent>(cEntity).Id; m_actorBridge.IsOtherPlayer(cFormId))
-            SetGold(cFormId, acMessage.Gold);
+    const uint32_t cPlayer = m_world.ctx().at<IPlayerBridge&>().GetPlayerFormId();
+    AddGold(cPlayer, acMessage.Added);
+    Touch(cPlayer); // silent above: its items part takes the gold to its copies
 }
 
 // The host decided an item this game's player found is the party's: that many of its stack get the tag where they are,
@@ -669,8 +663,6 @@ void InventoryService::OnSpawnItemsApplied(entt::registry& aRegistry, entt::enti
     const uint32_t cFormId = aRegistry.get<FormIdComponent>(aEntity).Id;
     if (!m_actorBridge.IsOtherPlayer(cFormId))
         return;
-    if (m_partyGold)
-        SetGold(cFormId, *m_partyGold);
     if (m_partyItems)
         SetPartyItems(cFormId, *m_partyItems);
 }

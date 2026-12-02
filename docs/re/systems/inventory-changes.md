@@ -483,3 +483,45 @@ stack's own list through 38894 with `abForceEquip` off (`IFormBridge::ActorWearS
 `abPreventRemoval`, so no `ExtraCannotWear` keeps the player in it ("Worn on add").
 Measured on the duo with USSEP and Alternate Start (`quest-dresses-every-player`): before, the host wore 86991,
 86993 and CEE84 and the guest's own player none of them.
+
+## Gold: income shared, a spend its spender's (2026-12-02, IDA 1.7.104, read)
+
+The party model (decided 2026-12-02): gold any player gains, every player gains; a spend (training, a purchase, a
+fine, a hire fee) comes only out of the spender's gold. Each player's gold is its own Gold001 (0xF), kept in its
+character (the host's save's record for a guest), and its copies carry it as any other item of its items part.
+
+The training payment, read in IDA (1.7.104, journal `agent-shared-purse-income-only`):
+
+| ID | Name (ours where no community name) | What |
+|---|---|---|
+| 52667 | `TrainingMenu::Train` | Checks `Actor::GetGoldAmount` (37527) of the player against `TrainingMenu::GetCost`, then pays the trainer with 37511 and raises the skill |
+| 37511 | `TESObjectREFR::PayGoldToContainer` | `(this, paidTo, gold)`: this's `InventoryChanges` into 16117. Our `HookPayGold` (CrimeBridge) swaps the payer for a guest's fine |
+| 16117 | `InventoryChanges::PayGold` | Finds the Gold001 entry (`TESForm::IsGold`, the container's first, else the changes' list), shows the HUD notice for the player (51636), then `InventoryChanges::RemoveItem` (16059) with reason 4 and `paidTo` as the move-to reference |
+| 51636 | `ShowItemChangeMessage` | `(item, count, added, sound, name)`: "Gold (40) removed"; what `UiService::OnPartyGold` asks of the HUD for a change no engine showed here |
+
+So training's payment is a negative gold change on the payer at our 16059 hook (`SendRemoval`); read here for 52667
+only. The other paths are our existing hooks' coverage, not read again for gold (inferred from their code): removals
+through `TESObjectREFR::RemoveItem` (19689, which reports and keeps its nested 16059 quiet), adds through 19708 and
+37525, a pickup through 37521, a direct add through 19688. A guest's container take or put of gold is asked of the
+host (`HostItems::OnContainerTransfer`), which builds the change from the transfer's result. Each becomes an
+`InventoryChangeEvent` → `RequestInventoryChanges` to the host. Measured in Skyrim 2026-12-02: training, Brenuin's
+coin, Hulda's rent and a guest's fine take only the payer's gold; a chest take and a host script's reward on the
+guest's copy reach both players (the scenarios below). The host's rule
+(`HostPartyItems::Change`, the gold branch) only tells the games that do not have it yet, with `NotifyPartyGold`
+(`Added`), which each applies silently to its own player and shows on its HUD:
+
+1. A player's own gain (its game sent it): every other game gains it.
+2. A player's own spend: nobody else; its copies follow its items part.
+3. A host script's gain on a guest's copy (a quest reward, a container take the host moved): every game, the guest's
+   own included (only the host's copy of that guest has it yet).
+4. A host script's spend on a guest's copy (Brenuin's coin, a room's rent, a guest's fine through 37511's swapped
+   payer): that guest's game only.
+
+A silent add raises no event, so the receiver touches its player: its items part takes the new gold to its copies.
+A guest's own change is also applied at once to the host's copy of it (`HostItemsGame::AddCopyGold`): the host's
+engine judges a fine (40641 against the copy's count, `CrimeBridge::Judge`) or a line's gold condition on that copy,
+which must not wait for the items part.
+A joining guest keeps its own gold (its record's); nothing is sent for gold at a join. Before 2026-12-02 the host's
+player's gold was one purse that every player and copy carried (`progress.md`, item 17).
+GameTests `[purse]`, HostAuthorityTests `[Purse]`; Skyrim `income-shared-spend-own`, `dialogue-picker-trains`,
+`dialogue-options-are-the-hosts`, `dialogue-pick-says-the-hosts-line`, `guest-pays-party-fine`, `chest-take-all`.

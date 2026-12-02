@@ -36,7 +36,7 @@ struct CopyRecords;
 /**
  * @brief Actors' items as their owner's record part (docs/design/one-simulator.md, piece 3): an owner declares what its
  * actor carries and wears when it changes (kItems), a copy is made to carry and wear that. Containers' items are world
- * state (HostWorldState, GuestWorldState); the party's gold and party items are the host's (HostPartyItems).
+ * state (HostWorldState, GuestWorldState); the party's income and party items are the host's (HostPartyItems).
  */
 struct InventoryService
 {
@@ -47,14 +47,12 @@ struct InventoryService
     NO_COPY_MOVE(InventoryService);
 
     void OnUpdate(const UpdateEvent& acUpdateEvent) noexcept;
-    // This game's player's item change: to the host for the party's gold and items (HostPartyItems).
+    // This game's player's item change: to the host for the party's income and items (HostPartyItems).
     void OnInventoryChangeEvent(const InventoryChangeEvent& acEvent) noexcept;
 
     // The host's change to this game's own actor (a loot it granted), or a drop.
     void OnNotifyInventoryChanges(const NotifyInventoryChanges& acMessage) noexcept;
-    /**
-     * @brief The party's gold (docs/design/party-purse.md): this game's player and every copy of a player carry it.
-     */
+    // Another player's income (or a host script's spend on this game's player): this game's player gains it too.
     void OnNotifyPartyGold(const NotifyPartyGold& acMessage) noexcept;
     // A party item (party-items.md): this game's player and every player copy carry the party's count of that stack.
     void OnNotifyPartyItem(const NotifyPartyItem& acMessage) noexcept;
@@ -96,7 +94,7 @@ struct InventoryService
     }
 
     // What an actor carries and wears as its items part: no leveled lists (a base container's, not items), and for a
-    // player's character not the party's gold and items.
+    // player's character not the party's items.
     [[nodiscard]] Inventory ReadItems(uint32_t aFormId) const noexcept;
 
 private:
@@ -117,11 +115,10 @@ private:
     bool ApplyWorn(uint32_t aFormId, const Inventory& acWanted) noexcept;
     // Copies whose worn set did not settle: seconds since, tried again every kRetry until kGiveUp (as piece 2's hands).
     static constexpr double kRetry = 0.25, kGiveUp = 5.0;
-    // A copy's spawn items are on it now (CharacterService): a player's carries the party's gold and items, not its spawn's.
+    // A copy's spawn items are on it now (CharacterService): a player's carries the party's items, not its spawn's.
     void OnSpawnItemsApplied(entt::registry& aRegistry, entt::entity aEntity) noexcept;
     void OnDisconnected(const DisconnectedEvent&) noexcept
     {
-        m_partyGold.reset();
         m_partyItems.reset();
         m_touched.clear();
         m_unsettled.clear();
@@ -146,7 +143,6 @@ private:
     HearsCopyItems m_hearsCopyItems;
 
     std::chrono::steady_clock::time_point m_lastNakedCheck;
-    std::optional<uint32_t> m_partyGold;
     std::optional<std::vector<Inventory::Entry>> m_partyItems;
 
     std::vector<entt::scoped_connection> m_connections;
