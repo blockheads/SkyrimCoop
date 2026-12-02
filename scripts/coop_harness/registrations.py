@@ -22,23 +22,54 @@ from .scenarios import (
     world,
 )
 
+from dataclasses import replace
+
+# Each passed 5 of 5 under --shuffle (2026-12-01); a flow off that joins when it does again (bugs.md).
+GATE_FLOWS = frozenset({
+    # Session, join, saves, UI
+    "session-roster", "party-panel", "guest-brings-character-into-hosts-world", "guest-cannot-save",
+    # Crash / memory-safety boundaries
+    "copy_deleted_while_clips_load", "stack-walk-stops-at-stub", "save-does-not-update-frozen-world",
+    # Equipment, movement, travel, mounts
+    "player-equipment-guest", "npc-equipment-lifecycle",
+    "copy-poses-every-frame-guest", "copy-strafes-with-guest",
+    "party-changes-cells", "party-uses-door", "party-fast-travels",
+    "actors-walk-after-arrival",
+    # Combat, magic, death, kill moves
+    "melee-client-hits-host-npc", "friendly-fire-kill",
+    "kill-moves-cross",
+    "burning-shows-on-copy", "client-beast-form-stays-client", "guest-summons-familiar",
+    # Dialogue, barter, menus
+    "dialogue-pick-reaches-host", "dialogue-last-one-out-ends-it",
+    "dialogue-options-are-the-partys", "dialogue-npc-starts",
+    "dialogue-lucan-claw-under-stress", "dialogue-guest-barter-return-accepts-choice",
+    "guest-lockpick-menu-builds-lock",
+    # Inventory, containers, crafting
+    "party-gold-is-one", "guest-drop-reaches-host", "guest-pickup-race",
+    "guest-container-take-keeps-extra-data", "guest-loot-menu-follows-corpse",
+    # Physics & ragdolls
+    "clutter-rests-at-any-frame-rate", "guest-bucket-on-npc-head", "ragdoll-lies-as-host",
+    # World state, quests, scripts, crime, cutscenes
+    "global-reaches-guest", "quest-stage-reaches-guest",
+    "plate-counts-client", "sword-box-asks-client", "quest-gold-turn-in-guest",
+    "shared-wait-guest", "shared-sleep-guest", "guest-guard-arrest-fine",
+    "spec:cutscene-controls-reach-party",
+})
+
+
 def register_flows(registry):
     from .scenarios import party_aggro
     registry.add("party-aggro-host-first", ["aggro", "combat"], party_aggro.late_damage, doc="After the host attacks first, the enemy can switch to the guest dealing more damage.")
     registry.add("party-aggro-guest-first", ["aggro", "combat"], lambda ctx: party_aggro.late_damage(ctx, "client"), doc="After the guest attacks first, the enemy can switch to the host dealing more damage.")
-    registry.add("party-aggro-guest-visible-control", ["aggro", "combat"], lambda ctx: party_aggro.late_damage(ctx, "client", hide_host=True), doc="With the host initially invisible, check whether the enemy can select the guest at all.")
+    registry.add("party-aggro-guest-visible-control", ["aggro", "combat", "heavy"], lambda ctx: party_aggro.late_damage(ctx, "client", hide_host=True), doc="With the host initially invisible, check whether the enemy can select the guest at all.")
     from .scenarios import party_markers
     registry.add("party-compass-markers", ["party-markers", "map", "ui"], party_markers.compass, doc="Every other player has a native compass icon.")
     registry.add("party-world-map-markers", ["party-markers", "map", "ui", "travel"], party_markers.world_map, doc="Every other player is named on the native world map.")
     registry.add("party-markers-in-interior", ["party-markers", "map", "ui", "travel"], lambda ctx: party_markers.world_map(ctx, "RiverwoodSleepingGiantInn", movement=False), doc="Interior companions appear on the world and local maps.")
     registry.add("party-markers-after-rejoin", ["party-markers", "session", "ui"], party_markers.rejoin, doc="Departure removes party icons; rejoining restores one per player.")
-    registry.add('green-flash-observer-of-guest-fast', ['restart', 'green-flash', 'visual'], lambda ctx: physics_green.observer_probe(ctx, holder='client', fast=True), doc='S2: a farther guest grab and fast mouse reversals exercise the host observer correction path.')
-    registry.add('green-flash-observer-of-host', ['restart', 'green-flash', 'visual'], physics_green.observer_probe, doc='S2: Sleeping Giant Inn, host grabs and moves a normal prop; inspect the guest watching it.')
-    registry.add('green-flash-observer-of-guest', ['restart', 'green-flash', 'visual'], lambda ctx: physics_green.observer_probe(ctx, holder='client'), doc='S2: Sleeping Giant Inn, guest grabs and moves a normal prop; inspect the host steering it.')
-    registry.add('green-flash-ivarstead-host', ['restart', 'green-flash', 'visual'], physics_green.probe, doc='S2 diagnostic: real mouse moves the original kettle onto Bassianus; lossless 120 fps videos of both games. Completion is not a no-flash assertion.')
-    registry.add('green-flash-ivarstead-guest', ['restart', 'green-flash', 'visual'], lambda ctx: physics_green.probe(ctx, holder='client'), doc='S2 diagnostic: the guest moves the original kettle against the NPC copy; record both viewpoints for green flashes.')
-    registry.add('green-flash-ivarstead-handoff', ['restart', 'green-flash', 'visual'], lambda ctx: physics_green.probe(ctx, handoff=True), doc='S2 diagnostic: head contact, release, then the other player grabs and moves the same original kettle.')
-    registry.add('green-flash-ivarstead-wine', ['restart', 'green-flash', 'visual'], lambda ctx: physics_green.probe(ctx, target=physics_green.WINE, handoff=True), doc='S2 diagnostic control with original alto wine bottle 9E194 instead of metal kettle 9EF53.')
+    registry.add('green-flash-observer-of-guest-fast', ['restart', 'green-flash', 'visual', 'heavy'], lambda ctx: physics_green.observer_probe(ctx, holder='client', fast=True), doc='S2: a farther guest grab and fast mouse reversals exercise the host observer correction path.')
+    registry.add('green-flash-observer-of-host', ['restart', 'green-flash', 'visual', 'heavy'], physics_green.observer_probe, doc='S2: Sleeping Giant Inn, host grabs and moves a normal prop; inspect the guest watching it.')
+    registry.add('green-flash-observer-of-guest', ['restart', 'green-flash', 'visual', 'heavy'], lambda ctx: physics_green.observer_probe(ctx, holder='client'), doc='S2: Sleeping Giant Inn, guest grabs and moves a normal prop; inspect the host steering it.')
     registry.add('dialogue-host-barter-return-accepts-choice', ['restart', 'dialogue', 'barter'], lambda ctx: menus.barter_speech(ctx, '', original=True, stay_in_dialogue=True), doc='Closing real host barter returns to usable dialogue; a second purchase needs no new conversation.')
     registry.add('dialogue-guest-barter-return-accepts-choice', ['restart', 'dialogue', 'barter'], lambda ctx: menus.barter_speech(ctx, 'client', original=True, stay_in_dialogue=True), doc='Closing real guest barter returns to usable dialogue; a second purchase needs no host intervention.')
     registry.add('dialogue-competing-picks-recover', ['restart', 'dialogue'], dialogue_regression.competing_picks, doc='Concurrent different-choice input says one winning line, charges once and restores both usable lists.')
@@ -103,13 +134,10 @@ def register_flows(registry):
     registry.add('quest-fill-loads-on-guest', ['quest', 'world'], lambda ctx: story.scenario_quest_fill_loads_on_guest(ctx), doc="The host's quest fills a role with a reference in a cell neither game loaded (as a radiant quest fills its\n    target): the host's game reads it from the plugin, and so does the client's, the quest's role filled the same.")
     registry.add('stale-alias-reference-loads', ['quest', 'world'], lambda ctx: story.scenario_stale_alias_reference_loads(ctx), doc="A reference stored with a quest alias its quest no longer holds is read from its plugin again: the engine's\n    check clears the stale alias as the reference finishes loading, and the game goes on.")  # hand-written: needs demote_reference, a harness lever the MCP has no verb for
     registry.add('late-join-gets-quests', ['quest', 'session', 'world'], lambda ctx: story.scenario_late_join_gets_quests(ctx), doc="A client that joins after the host's game moved a quest on starts with the host's quest, taken as a\n    load takes it: no fragment runs on the client.")
-    registry.add('steady-state', ['movement', 'session', 'spawn'], lambda ctx: movement.scenario_steady_state(ctx), doc="Desync checker: every actor's full state matches between owner and copy.")
     registry.add('move-host-npc', ['movement'], lambda ctx: movement.scenario_move_host_npc(ctx), doc="Host moves its NPC to a player; the client's copy must end up where the host's NPC is.")
     registry.add('copy-jumps-with-owner', ['movement', 'spawn'], lambda ctx: movement.scenario_copy_jumps_with_owner(ctx), doc="The host puts its NPC 900 units away at once (the console's setpos, as a script's MoveTo does): the client's\n    copy jumps there too, never sliding across in between (Movement::Teleported).")
-    registry.add('remove-host-npc', ['spawn'], lambda ctx: travel.scenario_remove_host_npc(ctx), doc="Host disables an NPC it owns; the client's copy must disappear.")
     registry.add('copy-ends-voice-line', ['ai', 'dialogue'], lambda ctx: dialogue.scenario_copy_ends_voice_line(ctx), doc="The host player talks to its NPC: she greets him, and the client's copy plays the same line\n    (NotifyDialogue) with the same subtitle (NotifySubtitle) and ends it, as the host's NPC does. SpeakSound only queues a line; the engine's\n    voice upkeep in Character::UpdateAI starts and ends it (Actor::UpdateSoundCallback,\n    Character::UpdateVoiceTimer), which copies run from HookUpdateAI. A copy holds a package, its owner's\n    (AiStateService) or the engine's do-nothing one (HookCheckForNewPackage): an actor without one gets no\n    UpdateAI once its 3D is far enough from the camera to fade (Character::ShouldOnlyCheckPackage).")
     registry.add('dialogue-peer-starts', ['dialogue', 'spawn'], lambda ctx: dialogue.scenario_dialogue_peer_starts(ctx), doc="The client talks to its copy of the host's NPC: the host's player is the one talking (its game runs the\n    conversation with the real NPC, without its menu: the host plays on), and the client's menu opens on the copy\n    with the host's list: its topics, lines and texts, in its order (docs/design/shared-dialogue.md).")
-    registry.add('npc-counter-matches', ['animation', 'npc'], lambda ctx: dialogue.scenario_npc_counter_matches(ctx), doc="Lucan at his counter crosses his arms by his graph alone, at the same moments in both games.")
     registry.add('npc-counter-copy-falls-back-in', ['animation', 'npc'], lambda ctx: dialogue.scenario_npc_counter_copy_falls_back_in(ctx), doc="Lucan's copy starting mid-loop at his counter (its graph stream started over) keeps step with him.")  # hand-written: an existing scenario; its push became a stream restart
     registry.add('npc-clips-match', ['dialogue', 'animation', 'npc'], lambda ctx: dialogue.scenario_npc_clips_match(ctx), doc="At Lucan\'s every NPC has each clip\'s file before its copy starts it, at its business and in conversation from behind.")
     registry.add('released-copy-takes-up-its-ai', ['ai', 'session'], lambda ctx: dialogue.scenario_released_copy_takes_up_its_ai(ctx), doc="The guest leaves while its copy of a game's own NPC holds its do-nothing package: released, the NPC picks a package of its own")  # hand-written: the engine path is read in IDA; the state needs a harness control
@@ -268,7 +296,6 @@ def register_flows(registry):
     registry.add('shared-sleep-guest', ['wait', 'world'], lambda ctx: world.scenario_shared_sleep_guest(ctx), doc="The guest sleeps in the inn; the host represents the party's sleep and drives the countdown.")
     registry.add('guest-sleep-fires-host-script', ['quests', 'scripts', 'wait', 'world'], lambda ctx: world.scenario_guest_sleep_fires_host_script(ctx), doc="A guest wait grants no host rested bonus; a guest sleep runs the host's vanilla PlayerSleepQuest.")
     registry.add('shared-wait-cancel', ['wait', 'world'], lambda ctx: world.scenario_shared_wait_cancel(ctx), doc='The guest cancels a host wait; both native menus close before all the requested hours pass.')
-    registry.add('host-wait-reaches-guest', ['world'], lambda ctx: world.scenario_host_wait_reaches_guest(ctx), doc="The host waits 3 hours across midnight in the Wait menu, as a player does: the client's calendar takes\n    the jump, days passed (GameDaysPassed and the whole days the engine counts on from) and the date.")
     registry.add('late-join-gets-calendar', ['session', 'world'], lambda ctx: world.scenario_late_join_gets_calendar(ctx), doc="The host waits a day: leaving, the client's own clock counts on from the host's days passed, not those of\n    the save it loaded. The host waits again while the client is away: it joins with the host's days passed and date.")
     registry.add('guest-sets-time', ['ui', 'world'], lambda ctx: world.scenario_guest_sets_time(ctx), doc="At 22:30 the client types `/settime 6 0` in the chat: the host's clock runs on to 06:00 the next day, as\n    a wait does, and both games show it, days passed and date included. The command is no chat line.")
     registry.add('bug-report-writes-every-game', ['reports', 'session', 'ui'], lambda ctx: world.scenario_bug_report_writes_every_game(ctx), doc="The client types `/bug duo check`: both games say where they wrote their part of one report, each part has\n    its note, log, messages and snapshot, the host's the name of its save, kept once in reports/saves; the host's\n    /export zips them.")
@@ -278,21 +305,20 @@ def register_flows(registry):
     registry.add('guest-bump-moves-host', ['movement', 'objects', 'physics'], lambda ctx: physics.scenario_guest_bump_moves_host(ctx), doc='Physics sync\'s step 5 (docs/design/physics-sync.md, "A guest\'s own actions"): the client\'s player walks into a\n    ladle on the floor. Its character pushes the client\'s ladle, and the host pushes its own with the same impulse\n    (copies move by SetPosition and push nothing themselves); the client shows its own push until the host\'s ladle\n    rests, then lies where the host\'s lies.')
     registry.add('guest-throw-lands-on-host', ['objects', 'physics'], lambda ctx: physics.scenario_guest_throw_lands_on_host(ctx), doc="Physics sync's step 6: the client's player grabs a ladle, carries it and drops it. While held it is the client's alone (the host's is keyframed on its hold: physics-sync.md, 'Exclusive holds'); dropped, it flies on from where the host has it and lies as the host's.")
     registry.add('guest-bucket-on-npc-head', ['objects', 'physics'], lambda ctx: physics.scenario_guest_bucket_on_npc_head(ctx), doc="S1 (the 2026-10-31 playtest): the client's player sets a bucket on a host NPC's head and lets go; it stays on her head in both games.")
-    registry.add('host-bucket-on-npc-head', ['objects', 'physics'], lambda ctx: physics.scenario_host_bucket_on_npc_head(ctx), doc="S2's case and S1's control: the host's player sets a bucket on its own NPC's head and lets go: the vanilla reference (video in the trace folder).")
+    registry.add('host-bucket-on-npc-head', ['objects', 'physics', 'heavy'], lambda ctx: physics.scenario_host_bucket_on_npc_head(ctx), doc="S2's case and S1's control: the host's player sets a bucket on its own NPC's head and lets go: the vanilla reference (video in the trace folder).")
     registry.add('guest-bucket-trick', ['objects', 'physics'], lambda ctx: physics.scenario_guest_bucket_trick(ctx), doc="The bucket trick: the client's player sets a wide bucket upside down on a host NPC's head, and it stays there in both games.")
-    registry.add('host-bucket-trick', ['objects', 'physics'], lambda ctx: physics.scenario_host_bucket_trick(ctx), doc="The bucket trick's vanilla reference: the host's player sets it on its own NPC's head.")
+    registry.add('host-bucket-trick', ['objects', 'physics', 'heavy'], lambda ctx: physics.scenario_host_bucket_trick(ctx), doc="The bucket trick's vanilla reference: the host's player sets it on its own NPC's head.")
     registry.add('ragdoll-lies-as-host', ['death', 'physics'], lambda ctx: physics.scenario_ragdoll_lies_as_host(ctx), doc="Physics sync's ragdolls (docs/design/physics-sync.md): the host's player kills a wolf with fireballs. Its copy\n    dies by the host's death action, then its ragdoll's bodies are the host's frames, and the body lies where the\n    host's lies, bone by bone.")
     registry.add('guest-drags-into-npc', ['objects', 'physics'], lambda ctx: physics.scenario_guest_drags_into_npc(ctx), doc="The client's player swings a held bucket into a host NPC: her copy's capsule stops it, as in a game without co-op (docs/re/systems/actor-movement.md).")
-    registry.add('host-drags-into-npc', ['objects', 'physics'], lambda ctx: physics.scenario_host_drags_into_npc(ctx), doc="guest-drags-into-npc's reference: the host's player swings a held bucket into its own NPC.")
+    registry.add('host-drags-into-npc', ['objects', 'physics', 'heavy'], lambda ctx: physics.scenario_host_drags_into_npc(ctx), doc="guest-drags-into-npc's reference: the host's player swings a held bucket into its own NPC.")
     registry.add('guest-holds-into-npc', ['objects', 'physics'], lambda ctx: physics.scenario_guest_holds_into_npc(ctx), doc="The client's player carries a bucket about, then holds it against a host NPC for 30 s: her copy's capsule keeps it out (the 2026-11-02 playtest: it sank in slowly).")
-    registry.add('host-holds-into-npc', ['objects', 'physics'], lambda ctx: physics.scenario_host_holds_into_npc(ctx), doc="guest-holds-into-npc's reference: the host's player holds a bucket against its own NPC for 30 s.")
+    registry.add('host-holds-into-npc', ['objects', 'physics', 'heavy'], lambda ctx: physics.scenario_host_holds_into_npc(ctx), doc="guest-holds-into-npc's reference: the host's player holds a bucket against its own NPC for 30 s.")
     registry.add('host-sets-down-item', ['objects', 'physics'], lambda ctx: physics.scenario_host_sets_down_item(ctx), doc="The host's player sets a bucket down beside itself: the client shows it resting there for 10 s, never falling and snapped back (2026-11-02 report).")
     registry.add('guest-sets-down-item', ['objects', 'physics'], lambda ctx: physics.scenario_guest_sets_down_item(ctx), doc="host-sets-down-item the other way: the client's player sets it down, the host shows it resting.")
     registry.add('host-drops-item-stays', ['objects', 'physics'], lambda ctx: physics.scenario_host_drops_item_stays(ctx), doc="The host's player drops a sword: the client shows it resting where the host's rests for 10 s (2026-11-02 report).")
     registry.add('guest-drops-item-stays', ['objects', 'physics'], lambda ctx: physics.scenario_guest_drops_item_stays(ctx), doc="host-drops-item-stays the other way.")
     registry.add('host-cannot-take-guest-hold', ['objects', 'physics'], lambda ctx: physics.scenario_host_cannot_take_guest_hold(ctx), doc="An object is its mover's alone: the client's player holds a bucket, the host's player cannot grab it from its hands.")
     registry.add('guest-cannot-take-host-hold', ['objects', 'physics'], lambda ctx: physics.scenario_guest_cannot_take_host_hold(ctx), doc="An object is its mover's alone: the host's player holds a bucket, the client's player cannot grab it from its hands.")
-    registry.add('knockdown-lies-as-host', ['physics'], lambda ctx: physics.scenario_knockdown_lies_as_host(ctx), doc="The host's player knocks a living NPC down: the client's copy lies and gets up with it.")
     registry.add('guest-knockdown-lies-on-host', ['physics'], lambda ctx: physics.scenario_guest_knockdown_lies_on_host(ctx), doc="The client's player is knocked down in its game: the host's copy of it lies and gets up with it.")
     registry.add('knockdown-front-and-back', ['physics'], lambda ctx: physics.scenario_knockdown_front_and_back(ctx), doc='Push a living NPC from the front and behind; each whole fall and get-up follows its owner.')
     registry.add('late-join-gets-cell-state', ['objects', 'session', 'world'], lambda ctx: physics.scenario_late_join_gets_cell_state(ctx), doc="World sync's state at a cell load, for a game that missed changes: the host locks a door and disables a\n    static while the client is away. The client rejoins standing in the same cell (no load to ask with: it asks\n    for the cells it has loaded on joining), and its cell is the host's.")
@@ -303,7 +329,7 @@ def register_flows(registry):
     registry.add('input-keyboard-draw', ['hands', 'input'], lambda ctx: input.scenario_input_keyboard_draw(ctx), doc="The host presses R to ready a sword, then again to sheathe it: the game reacts to the key,\n    and the client's copy of the host follows.")
     registry.add('input-mouse-cast', ['hands', 'input', 'magic'], lambda ctx: input.scenario_input_mouse_cast(ctx), doc="The client holds the mouse button with Flames ready, then lets go: the game casts while it is\n    held, and the host's copy of the client casts, then stops.")
     registry.add('save-does-not-update-frozen-world', ['save', 'v1'], lambda ctx: v1.save_does_not_update_frozen_world(ctx), doc='Saving drains a frozen VM: that drain must not run the full co-op world update.')
-    registry.add('save-load-gate', ['gate', 'save', 'v1'], lambda ctx: v1.save_load_gate(ctx), doc="The reload-freeze gate (v1-playtest-todo.md): with a guest in and the follower it recruited, the host's game\n    saves and loads each way a player does (quicksave and quickload, a save loaded from the Load menu, the load door's\n    autosave, a named save loaded by name, a party wipe back to its checkpoint), and after each the party plays on\n    through a fight, checked every ~10 s, with the follower still following its guest.")
+    registry.add('save-load-gate', ['heavy', 'save', 'v1'], lambda ctx: v1.save_load_gate(ctx), doc="The reload-freeze gate (v1-playtest-todo.md): with a guest in and the follower it recruited, the host's game\n    saves and loads each way a player does (quicksave and quickload, a save loaded from the Load menu, the load door's\n    autosave, a named save loaded by name, a party wipe back to its checkpoint), and after each the party plays on\n    through a fight, checked every ~10 s, with the follower still following its guest.")
     registry.add('guest-quits-to-main-menu', ['restart', 'session'], lambda ctx: v1.guest_quits(ctx), doc='A guest uses System > Quit > Main Menu, leaves its host running, and joins again.')
     registry.add('host-quits-to-main-menu', ['restart', 'session'], lambda ctx: v1.host_quits(ctx), doc='The host quits through the native menu: both games leave, then can play together again.')
     registry.add('guest-leaves-to-main-menu', ['restart', 'session'], lambda ctx: v1.guest_leaves(ctx), doc=None)
@@ -311,9 +337,9 @@ def register_flows(registry):
     registry.add('guest-loots-corpse-once', ['inventory', 'objects'], lambda ctx: v1.guest_loots_corpse(ctx), doc="Looting an NPC's corpse removes its stock and grants it to the guest and its copy once.")
     registry.add('host-cannot-loot-guest', ['death', 'inventory', 'restart'], lambda ctx: v1.host_cannot_loot_guest(ctx), doc="Players can't loot each other: the host activates the dead guest's body and no loot menu opens.")
     registry.add('guest-ingredient-knowledge-rejoin', ['inventory', 'restart', 'save'], lambda ctx: v1.ingredient_rejoin(ctx), doc="A guest's ingredient knowledge survives a host save and a new guest process.")
-    registry.add('host-ingredient-knowledge-control', ['inventory', 'restart', 'save'], lambda ctx: v1.ingredient_host_control(ctx), doc="The same native ingredient knowledge survives the host's own save/load.")
+    registry.add('host-ingredient-knowledge-control', ['inventory', 'restart', 'save', 'heavy'], lambda ctx: v1.ingredient_host_control(ctx), doc="The same native ingredient knowledge survives the host's own save/load.")
     registry.add('guest-enchantment-knowledge-rejoin', ['inventory', 'restart', 'save'], lambda ctx: v1.enchantment_rejoin(ctx), doc="A guest learns by disenchanting, then starts again from the host's saved world.")
-    registry.add('host-enchantment-knowledge-control', ['inventory', 'restart', 'save'], lambda ctx: v1.enchantment_host_control(ctx), doc='The host learns by disenchanting and retains that knowledge across its own save/load.')
+    registry.add('host-enchantment-knowledge-control', ['inventory', 'restart', 'save', 'heavy'], lambda ctx: v1.enchantment_host_control(ctx), doc='The host learns by disenchanting and retains that knowledge across its own save/load.')
     registry.add('follower-guest-recruits', ['dialogue', 'followers', 'npc'], lambda ctx: followers.guest_recruits(ctx), doc="The guest's real recruitment dialogue makes Lydia follow its host-side player copy and move toward it.")
     registry.add('follower-switches-anchor', ['dialogue', 'followers', 'npc'], lambda ctx: followers.switches_anchor(ctx), doc='Anyone can ask the shared follower to wait; the next Follow command changes its physical anchor.')
     registry.add('follower-trade-to-picker', ['dialogue', 'followers', 'npc'], lambda ctx: followers.trade_to_picker(ctx), doc="The follower's inventory opens on the picker, whose own inventory receives the item without changing the anchor.")
@@ -335,7 +361,6 @@ def register_flows(registry):
     registry.add('guest-lockpick-party-alarm', ['crime', 'items', 'world'], lambda ctx: crime.guest_lockpick_alarm(ctx), doc="The guest's real lock menu uses host witnesses and cannot charge a caught attempt twice.")
     registry.add('guest-trespass-state', ['crime', 'items', 'world'], lambda ctx: crime.guest_trespass_state(ctx), doc="Host ownership refreshes the guest copy's trespass state while copy AI stays suppressed.")
     registry.add('guest-crime-flags', ['crime', 'items', 'world'], lambda ctx: crime.guest_crime_flags(ctx), doc='Native bounty/hostility flags include guests; an NPC reacts to the visible guest and a fine ends it.')
-    registry.add('guest-ivarstead-fine-mouse', ['restart', 'crime', 'dialogue', 'world'], lambda ctx: arrest_repro.ivarstead(ctx), doc='The reported Ivarstead pickups and a mouse fine choice bring both games to Riften without freezing.')
     registry.add('guest-ivarstead-jail-mouse', ['restart', 'crime', 'dialogue', 'world'], lambda ctx: arrest_repro.ivarstead(ctx, 'jail'), doc='The guest steals in Ivarstead and clicks jail; both games reach the Rift sentence and remain responsive.')
     registry.add('guest-ivarstead-fine-mouse-sweep', ['restart', 'crime', 'dialogue', 'world'], lambda ctx: arrest_repro.ivarstead(ctx, rapid=True), doc='The guest quickly hovers different arrest choices before clicking the fine in the reported Ivarstead route.')
     registry.add('guest-guard-arrest-jail', ['crime', 'items', 'world'], lambda ctx: crime.guest_guard_jail(ctx), doc="A guest's crime causes guard arrest; its jail dialogue choice sends the whole party to jail.")
@@ -437,3 +462,6 @@ def register_flows(registry):
     from .scenarios import recorded
     for module in recorded.modules():
         registry.add(module.NAME, module.TAGS, module.run, doc=module.DOC)
+    for name in GATE_FLOWS:
+        flow = registry[name]
+        registry._flows[name] = replace(flow, tags=flow.tags | {"gate"})

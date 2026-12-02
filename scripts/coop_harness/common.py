@@ -362,6 +362,8 @@ BASE_PICKED = 0x80
 COMPANIONS_HOUSEKEEPING = 0x4B2D9
 WEREWOLF_TRANSFORM_VISUAL = 0xF8209
 ENTER_KEY, ESCAPE_KEY, SHIFT_KEY = 0x1C, 0x01, 0x2A
+# Menus that take no key of a player's, or close by themselves (the baseline closes the rest with Esc).
+PASSIVE_MENUS = {"HUD Menu", "LoadWaitSpinner", "Fader Menu", "Loading Menu", "Cursor Menu"}
 TYPED_KEYS = {**{c: (code, False) for c, code in zip("qwertyuiop", range(0x10, 0x1A))},
               **{c: (code, False) for c, code in zip("asdfghjkl", range(0x1E, 0x27))},
               **{c: (code, False) for c, code in zip("zxcvbnm", range(0x2C, 0x33))},
@@ -373,6 +375,11 @@ LEAVE_IT_BUTTON, REMOVE_IT_BUTTON = (630, 393), (746, 393)
 WAIT_KEY, MENU_RIGHT_KEY, MENU_ACCEPT_KEY = 0x14, 0x20, 0x12
 HOME_FILE = "home.json"
 BOOT_FILE = "boot.json"  # the duo's boot arguments, to boot it again when a scenario breaks the baseline
+BASELINE_SAVE = "coop-baseline"  # the host's save of the settled baseline (runner.restore_baseline)
+HISTORY_FILE = "flow-history.jsonl"  # append-only per-flow verdicts and durations (admission, flake rate, LPT)
+# Winterhold wind banners (MSTT B6336) and Riverwood's sawmill log (FURN 71C47): animated on each game's clock.
+WIND_BANNER_BASES = frozenset({0xB6336})
+AMBIENT_LOOP_BODIES = {0x71C47: frozenset({"MillLogLeft"})}
 TEST_ITEMS = {IRON_SWORD}
 HOME_TOLERANCE = 40.0
 PLAYER_VALUES = ("health", "magicka", "stamina")

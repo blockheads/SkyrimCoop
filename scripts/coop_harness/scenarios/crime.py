@@ -39,7 +39,7 @@ def restore(ctx, rows, hostile=()):
 
 def spawn_npc(ctx, base, spawned, at=None):
     before = set(ctx.local_player("").get("local_actors", {}))
-    ctx.console_on("", f"player.placeatme {base:X} 1")
+    ctx.console_on("", f"{at:X}.placeatme {base:X} 1" if at is not None else f"player.placeatme {base:X} 1")
     actor = int(next(iter(ctx.wait_for("a local crime-fixture NPC",
         lambda: set(ctx.local_player("").get("local_actors", {})) - before, 10))))
     spawned.append(actor)
@@ -115,7 +115,9 @@ def guest_theft(ctx, from_menu=False, alarm=None):
         ctx.place_before("", npc, 100, bearing=0)
         ctx.console_on("", f"{npc:X}.setangle z 0")
         npc_copy = ctx.copy_of("client", ctx.host_npc_state(npc)["session_id"])
-        ctx.place_before("client", npc_copy, 120, bearing=20)
+        # 20 deg keeps the players ~43 units apart so their capsules bump and keep the invisible host noisy (100);
+        # 45 deg is ~86 units apart while still inside Orgnar's 95-deg half-cone.
+        ctx.place_before("client", npc_copy, 120, bearing=45)
         ctx.wait_for("Orgnar sees the host for the positive control",
                     lambda: crime(ctx, action="detection", actor=npc, target=0x14)["level"] > 0, 10)
         restore(ctx, {})

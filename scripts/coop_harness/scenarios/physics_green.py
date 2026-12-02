@@ -12,8 +12,7 @@ from ..comparisons import first_body
 from ..utilities import log
 from .dialogue_regression import checkpoint
 
-INN = 'IvarsteadVilemyrInn'
-KETTLE, WINE, BASSIANUS = 0x9EF53, 0x9E194, 0x19E08
+BASSIANUS = 0x19E08
 
 
 class VisualCapture:
@@ -190,68 +189,6 @@ def release(ctx, instance):
         ctx.tap(instance, 'activate')
     ctx.wait_for(f'[{instance or "host"}] releases the object',
                  lambda: not ctx.local_player(instance).get('grabbed'), 4)
-
-
-def probe(ctx, holder='', target=KETTLE, handoff=False):
-    """PASS means the recorded input sequence completed; video review decides whether S2 occurred."""
-    with checkpoint(ctx):
-        ctx.both_go(INN)
-        ctx.player_command('', {'cmd': 'move_actor', 'actor': BASSIANUS, 'position': [1369, -43, 0]})
-        ctx.wait_for('Bassianus is loaded in the reported inn', lambda: ctx.host_npc_state(BASSIANUS).get('session_id', -1) >= 0, 15)
-        ctx.console_on('', f'{BASSIANUS:X}.setrestrained 1')
-        copy = ctx.copy_of('client', ctx.host_npc_state(BASSIANUS)['session_id'])
-        try:
-            for axis, value in zip('xyz', [1510, -100, 30]):
-                ctx.console_on('', f'{target:X}.setpos {axis} {value}')
-            ctx.wait_for('both games have the original prop',
-                         lambda: all(ctx.body_of(name, target) for name in ('', 'client')), 10)
-            other = 'client' if not holder else ''
-            ctx.place_before(other, copy if other else BASSIANUS, 240, bearing=0)
-            label = f'{target:X}-{holder or "host"}' + ('-handoff' if handoff else '-head')
-            with VisualCapture(ctx, label, target) as capture:
-                grab(ctx, holder, target)
-                capture.mark('held before contact')
-                look_pitch(ctx, holder, -20)
-                held = ctx.body_of(holder, target)['position']
-                feet = ctx.my_position(holder)[2]
-                ctx.player_command('', {'cmd': 'move_actor', 'actor': BASSIANUS, 'position': [held[0], held[1], feet]})
-                ctx.wait_for('the NPC is below the held prop', lambda:
-                             math.dist(ctx.host_npc_state(BASSIANUS)['position'][:2], held[:2]) < 20, 5)
-                ctx.wait_on('client', 'the NPC copy is below the prop', lambda actors:
-                            math.dist(actors.get(str(copy), {}).get('actual', [1e9, 1e9])[:2], held[:2]) < 30, 5)
-                ctx.face(other, copy if other else BASSIANUS)
-                for goal in (-10, 0, 10, -10, 5):
-                    look_pitch(ctx, holder, goal)
-                    if ctx.local_player(holder).get('grabbed') != target:
-                        raise ctx.failure('the mouse sweep dropped the prop before the contact probe completed')
-                    capture.mark(f'contact pitch {goal}')
-                    frames(ctx, holder, 300 if goal == 0 else 45)
-                for dx in (-8, 8, 8, -8):
-                    for _ in range(10):
-                        before = ctx.local_player(holder)['rotation'][2]
-                        ctx.player_command(holder, {'cmd': 'mouse', 'dx': dx, 'dy': 0})
-                        ctx.wait_for('the real mouse sweeps the held prop sideways', lambda:
-                                     abs(ctx.local_player(holder)['rotation'][2] - before) > .0003, 3)
-                    capture.mark(f'sideways mouse sweep {dx}')
-                    if ctx.local_player(holder).get('grabbed') != target:
-                        raise ctx.failure('the sideways sweep dropped the prop')
-                release(ctx, holder)
-                capture.mark('release')
-                if handoff:
-                    grab(ctx, other, target)
-                    capture.mark('other player grabbed after release')
-                    for goal in (0, -12, 8, 0):
-                        look_pitch(ctx, other, goal)
-                        frames(ctx, other, 30)
-                    release(ctx, other)
-                    capture.mark('other player released')
-                frames(ctx, holder, 90)
-        finally:
-            for name in ('', 'client'):
-                with contextlib.suppress(Exception):
-                    release(ctx, name)
-            ctx.console_on('', f'{BASSIANUS:X}.setrestrained 0')
-        log('S2 input probe complete; inspect both videos before assigning a visual result.')
 
 
 def observer_probe(ctx, holder='', fast=False):

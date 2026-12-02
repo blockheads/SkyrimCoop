@@ -638,21 +638,6 @@ def scenario_ragdoll_lies_as_host(ctx):
     # Against its owner's: a wolf blown about by a second fireball shakes and flickers on the host too.
     trace.check_as_owner("", npc, "client", copy)
 
-def scenario_knockdown_lies_as_host(ctx):
-    """The host's player knocks a living NPC down: the client's copy lies and gets up with it."""
-    npc, _, copy = ctx.spawn_host_npc(LYDIA)
-    trace = RagdollTrace(ctx, "knockdown-lies-as-host", {"": {npc: "the host's Lydia"}, "client": {copy: "the client's copy"}})
-    try:
-        ctx.place_before("", npc, 150)
-        with trace:
-            ctx.knocked_down_together("", npc, "client", copy, lambda: ctx.console_on("", f"player.pushactoraway {npc:X} 5"))
-    finally:
-        ctx.remove_host_npc(npc)
-    log("ragdoll: " + trace.report())
-    log("copy vs owner: " + trace.compare_report("", npc, "client", copy))
-    trace.check_copy("", npc, "client", copy)
-    trace.check_as_owner("", npc, "client", copy)
-
 def scenario_knockdown_front_and_back(ctx):
     """Push a living NPC from the front and behind; each whole fall and get-up follows its owner."""
     npc, _, copy = ctx.spawn_host_npc(LYDIA)

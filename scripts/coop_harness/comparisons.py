@@ -10,6 +10,7 @@ from .common import (
     REFUSED_REPLAY,
     log_time,
     ANGLE_TOLERANCE,
+    AMBIENT_LOOP_BODIES,
     BODY_TOLERANCE,
     BODY_TURN_TOLERANCE,
     CHANGES_CONTENTS,
@@ -34,6 +35,7 @@ from .common import (
     ROTATE_TOLERANCE,
     SCENERY_SCRIPTS,
     VALUE_TOLERANCE,
+    WIND_BANNER_BASES,
     WORLD_FIELDS,
     WORLD_TOLERANCES,
 )
@@ -73,7 +75,9 @@ def pose_difference(a, b, a_again=(), b_again=()):
     """The nodes of two poses ({name: {position, rotate}}) that are not where the other game's are. With each pose
     sampled again, a node that moved between one game's samples animates on its own (an idle loop, which the engine
     also stops off-camera) and is skipped."""
-    a, b = a or {}, b or {}
+    # Node names by case: BSFixedString's pool is case-insensitive, so each game keeps the spelling it met first.
+    fold = lambda pose: {name.lower(): node for name, node in (pose or {}).items()}
+    a, b, a_again, b_again = fold(a), fold(b), [fold(p) for p in a_again], [fold(p) for p in b_again]
     moved = []
     for name in sorted(set(a) | set(b)):
         if any(name in a and name in again and pose_moved(a, again, name) for again in a_again) or \
@@ -111,21 +115,25 @@ def loose_object(ref):
     return ref.get("id", 0) < CREATED_ID and FORM_TYPE_NAMES.get(ref.get("type")) in LOOSE_ITEM_TYPES and simulated(ref)
 
 
-def collision_difference(a, b, turns=True, places=True):
+def collision_difference(a, b, turns=True, places=True, skip_places=frozenset()):
     """Two lists of physics bodies ({node, in_world, position, rotation}) that differ, in order; a simulated body's
-    turn too (an animated one turns on each game's clock), unless turns is False (a plant's sway). places False: only
-    how many bodies and which are in the world (a loose item's)."""
+    turn too (an animated one turns on each game's clock), unless turns is False (a plant's sway). places False (or a
+    node in skip_places): only how many bodies and which are in the world."""
     a, b = a or [], b or []
     if len(a) != len(b):
         return f"{len(a)} bodies vs {len(b)}"
-    if not places:
-        return "; ".join(f"{x['node']}: {'in' if x['in_world'] else 'out of'} world vs {'in' if y['in_world'] else 'out of'}"
-                         for x, y in zip(a, b) if x["in_world"] != y["in_world"])
     def turned(x, y):
         return turns and x["motion"] in DYNAMIC_MOTIONS and y["motion"] in DYNAMIC_MOTIONS and not same_turn(x["rotation"], y["rotation"], BODY_TURN_TOLERANCE)
-    different = [f"{x['node']}: {'in' if x['in_world'] else 'out of'} world at {show_value('position', x['position'])} vs "
-                 f"{'in' if y['in_world'] else 'out of'} at {show_value('position', y['position'])}" + (", turned differently" if turned(x, y) else "")
-                 for x, y in zip(a, b) if x["in_world"] != y["in_world"] or not near(x["position"], y["position"], BODY_TOLERANCE) or turned(x, y)]
+    different = []
+    for x, y in zip(a, b):
+        if not places or x["node"] in skip_places:
+            if x["in_world"] != y["in_world"]:
+                different.append(f"{x['node']}: {'in' if x['in_world'] else 'out of'} world vs {'in' if y['in_world'] else 'out of'}")
+        elif x["in_world"] != y["in_world"] or not near(x["position"], y["position"], BODY_TOLERANCE) or turned(x, y):
+            different.append(
+                f"{x['node']}: {'in' if x['in_world'] else 'out of'} world at {show_value('position', x['position'])} vs "
+                f"{'in' if y['in_world'] else 'out of'} at {show_value('position', y['position'])}"
+                + (", turned differently" if turned(x, y) else ""))
     return "; ".join(different[:4])
 
 
@@ -144,6 +152,9 @@ def reference_differences(host, guest, host_again=(), guest_again=()):
             # flag and where it hangs its bodies' places, compared as any.
             if plant:
                 continue
+            # Winterhold wind banners (MSTT B6336) sway on each game's wind/model clock.
+            if FORM_TYPE_NAMES.get(host.get("type")) == "MSTT" and host.get("base") in WIND_BANNER_BASES:
+                continue
             # An explosion's debris (its add-on nodes) flies on each game's own effect clock; where it went off is
             # compared as any.
             if FORM_TYPE_NAMES.get(host.get("type")) == "EXPL":
@@ -160,7 +171,8 @@ def reference_differences(host, guest, host_again=(), guest_again=()):
             # An explosion's debris bodies fly on each game's own physics, as its pose does.
             if FORM_TYPE_NAMES.get(host.get("type")) == "EXPL":
                 continue
-            if text := collision_difference(a, b, turns=not plant, places=not loose):
+            if text := collision_difference(a, b, turns=not plant, places=not loose,
+                                            skip_places=AMBIENT_LOOP_BODIES.get(host.get("base"), frozenset())):
                 differences[field] = text
             continue
         # A physics object's turn is its bodies' (collision, as quaternions): its angles flip near a pitch of 90°.

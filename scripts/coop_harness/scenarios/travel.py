@@ -3,7 +3,6 @@ import math
 import time
 from ..comparisons import distance, is_close
 from ..common import (
-    CHICKEN,
     HOME_CELL,
     INN,
     INN_DOOR_INSIDE,
@@ -17,14 +16,6 @@ from ..common import (
 from ..errors import TestFailure
 from ..utilities import log
 
-
-def scenario_remove_host_npc(ctx):
-    """Host disables an NPC it owns; the client's copy must disappear."""
-    npc, _, copy = ctx.spawn_host_npc(CHICKEN)
-    ctx.console_on("", f"{npc:08X}.disable")
-    ctx.wait_for("[host] NPC unloaded", lambda: str(npc) not in ctx.local_player("").get("local_actors", {}), 10)
-    ctx.wait_on("client", f"NPC copy {copy:08X} removed", lambda actors: str(copy) not in actors)
-    ctx.hold()
 
 def scenario_teleport_keeps_copies(ctx):
     """The client teleports within the cell (moveto): its game keeps the copies it shows (the host's

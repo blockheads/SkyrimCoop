@@ -128,7 +128,15 @@ class Commands:
         _game = ctx.game()
         started = time.monotonic()
         ctx.reload_games(args.seconds)
-        print(f"\nRELOADED: both games run the new build and are connected again "
+        landed = ""
+        if all(ctx.load_home(name) for name in ("", "client")):
+            # A swap keeps whatever the last run left: back to the baseline, by its save if settling is not enough.
+            if problems := ctx.settle_baseline(timeout=20.0):
+                log("off the baseline after the swap: " + " | ".join(problems))
+                landed = f", {ctx.restore_baseline()[1]}"
+            else:
+                landed = ", at the baseline"
+        print(f"\nRELOADED: both games run the new build and are connected again{landed} "
               f"({time.monotonic() - started:.1f}s)")
         ctx.report_game_memory()
 
@@ -202,6 +210,7 @@ class Commands:
                     _game = ctx.game(name)
                     ctx.face_actor(next(iter(seen[name or "host"])), _game=_game)
                 ctx.save_home(cell_name=args.cell if not args.save else None)
+                ctx.save_baseline()
                 boot = {key: getattr(args, key, None) for key in ("cell", "save", "level", "npc", "seconds", "boot_timeout", "world_timeout")}
                 boot["plugins"] = duo_plugins(args) or []
                 atomic_write(ctx.game("").control / BOOT_FILE, json.dumps(boot) + "\n")
@@ -1049,6 +1058,12 @@ class Commands:
         desync.add_argument("--follow", "-f", action="store_true", help="keep checking")
         desync.add_argument("--samples", type=int, default=3, help="a difference must persist this many samples")
         desync.add_argument("--interval", type=float, default=1.0, help="seconds between samples")
+        hist = commands.add_parser("history", help="per-flow pass rates, timings and gate admission streaks (flow-history.jsonl)")
+        hist.add_argument("names", nargs="*", help="filter to these scenario names")
+        hist.add_argument("--limit", type=int, default=0, help="show only the top N rows")
+        hist.add_argument("--failing", action="store_true", help="only flows with at least one failure")
+        hist.add_argument("--gate-ready", action="store_true", help="only flows meeting the shuffled pass streak for gate")
+        hist.add_argument("--streak", type=int, default=5, help="consecutive shuffled passes needed for gate (default 5)")
         play = commands.add_parser("play", help="manual play: the game you control in a window, the other follows it, off-screen with a live view")
         play.add_argument("--control", choices=("host", "guest"), default="host", help="the game you play (default host)")
         play.add_argument("--cell", default="RiverwoodSleepingGiantInn", help="cell both start in (default the Sleeping Giant Inn)")
@@ -1127,6 +1142,33 @@ class Commands:
         else:
             log("Stopped")
 
+    def command_history(ctx, args):
+        """Prints per-flow pass rates, average durations, and shuffled admission streaks."""
+        from .runner import read_history, summarize_history
+        records = read_history(ctx.history_path())
+        if not records:
+            print(f"No flow history yet ({ctx.history_path()}).")
+            return
+        stats = summarize_history(records, gate_streak=args.streak)
+        wanted = set(args.names or ())
+        rows = []
+        for name, entry in stats.items():
+            if wanted and name not in wanted:
+                continue
+            if args.failing and entry["passes"] == entry["runs"]:
+                continue
+            if args.gate_ready and not entry["gate_ready"]:
+                continue
+            flow = ctx.registry.get(name)
+            gate = "in" if flow and "gate" in flow.tags else "READY" if entry["gate_ready"] else ""
+            rows.append((name, entry, gate))
+        rows.sort(key=lambda item: (item[1]["passes"] / max(1, item[1]["runs"]), -item[1]["avg_seconds"], item[0]))
+        if args.limit > 0:
+            rows = rows[:args.limit]
+        print(f"{'FLOW':42s} {'PASS':>9s} {'AVG':>7s} {'SHUF':>5s}  GATE")
+        for name, entry, gate in rows:
+            print(f"{name:42s} {entry['passes']:4d}/{entry['runs']:<4d} {entry['avg_seconds']:6.1f}s {entry['shuffled_streak']:5d}  {gate}")
+
     def run_command(ctx, args, _game):
         if args.command == "launch":
             ctx.command_launch(args, _game=_game)
@@ -1171,6 +1213,8 @@ class Commands:
             ctx.command_world_diff(args)
         elif args.command == "desync":
             ctx.command_desync(args)
+        elif args.command == "history":
+            ctx.command_history(args)
         elif args.command == "look":
             ctx.command_look(args)
         elif args.command == "status":

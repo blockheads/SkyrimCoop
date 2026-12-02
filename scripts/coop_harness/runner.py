@@ -4,14 +4,17 @@ import argparse
 import contextlib
 import json
 import random
+import subprocess
 import sys
 import time
 import traceback
 import uuid
 from .common import (
+    BASELINE_SAVE,
     PREFIX_STEM,
     BOOT_FILE,
     CLIENT_USER,
+    HISTORY_FILE,
     KEPT_APART,
     ROOT,
     TEST_HOME,
@@ -31,6 +34,46 @@ from dataclasses import dataclass
 def passed(result):
     """A run's verdict without its notes: "PASS [broke the baseline: duo booted again]" passed."""
     return result.split(" [", 1)[0] == "PASS"
+
+
+def read_history(path):
+    """Loads JSONL records from `path`, ignoring missing/corrupt lines."""
+    try:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return []
+    records = []
+    for line in lines:
+        if line.strip():
+            with contextlib.suppress(ValueError):
+                records.append(json.loads(line))
+    return records
+
+
+def summarize_history(records, *, gate_streak=5):
+    """Per-flow stats from chronological history records: runs, passes, avg_seconds, shuffled_streak, gate_ready."""
+    stats = {}
+    for record in records:
+        name = record.get("name")
+        if not name:
+            continue
+        entry = stats.setdefault(name, {
+            "runs": 0, "passes": 0, "seconds": 0.0, "shuffled_streak": 0,
+            "last_passed": False, "last_ts": "",
+        })
+        entry["runs"] += 1
+        ok = bool(record.get("passed")) and record.get("restored", True)
+        if ok:
+            entry["passes"] += 1
+        entry["seconds"] += float(record.get("seconds") or 0.0)
+        entry["last_passed"] = ok
+        entry["last_ts"] = record.get("ts") or entry["last_ts"]
+        if record.get("shuffled"):
+            entry["shuffled_streak"] = entry["shuffled_streak"] + 1 if ok else 0
+    for entry in stats.values():
+        entry["avg_seconds"] = round(entry["seconds"] / entry["runs"], 2) if entry["runs"] else 0.0
+        entry["gate_ready"] = entry["shuffled_streak"] >= gate_streak
+    return stats
 
 
 @dataclass
@@ -63,15 +106,16 @@ class Runner:
             raise ctx.failure(f"unknown scenario(s) {unknown}; known: {', '.join(ctx.registry)}")
         names = list(dict.fromkeys(requested)) if requested else [name for name in ctx.registry if "input" not in ctx.registry[name].tags or tag]
         names = ctx.with_accounts(names, requested or [])
-        # A late save's scenario needs the duo booted from it: only when named, or asked for by `--tag late-save`.
+        wanted = set(tag.split(",")) if tag else set()
+        # Late-save and heavy scenarios require explicit opt-in (`--tag late-save` / `--tag heavy`, or named directly).
         # A scene goes somewhere real (minutes, and a boot if it cannot get home again): only when named.
-        if not tag or "late-save" not in tag.split(","):
-            names = [name for name in names if "late-save" not in ctx.registry[name].tags or name in (requested or [])]
+        for gated in ("late-save", "heavy"):
+            if gated not in wanted:
+                names = [name for name in names if gated not in ctx.registry[name].tags or name in (requested or [])]
         names = [name for name in names if ctx.registry[name].fixture != "scene" or name in (requested or [])]
-        if tag:
-            wanted = set(tag.split(","))
-            # Restarting a game takes minutes: only when named, or asked for by its tag.
-            if "restart" not in wanted:
+        if wanted:
+            # Restarting a game takes minutes: only when named, or asked for by its tag (or via gate/heavy tiers).
+            if not (wanted & {"restart", "gate", "heavy"}):
                 names = [name for name in names if "restart" not in ctx.registry[name].tags or name in (requested or [])]
             known = set().union(*(flow.tags for flow in ctx.registry.values()))
             if wanted - known:
@@ -81,6 +125,37 @@ class Runner:
         if unknown:
             raise ctx.failure(f"unknown scenario(s) {unknown}; known: {', '.join(ctx.registry)}")
         return names
+
+    def history_path(ctx):
+        return TEST_HOME / HISTORY_FILE
+
+    def git_head(ctx):
+        try:
+            res = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"],
+                                 capture_output=True, text=True, timeout=5)
+            return res.stdout.strip() if res.returncode == 0 else ""
+        except OSError:
+            return ""
+
+    def record_flow_history(ctx, result, *, shuffled=False, seed=None, commit=""):
+        entry = {
+            "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "name": result.name,
+            "seconds": round(result.seconds, 2),
+            "passed": not result.failures,
+            "result": result.text,
+            "restored": result.restored,
+            "shuffled": bool(shuffled),
+            "seed": seed,
+            "commit": commit,
+        }
+        try:
+            path = ctx.history_path()
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(entry) + "\n")
+        except OSError as error:
+            log(f"flow history write failed: {error}")
 
     def reports_folder(ctx, name):
         """Where that game writes its bug report parts (Diagnostics::Folders::Reports)."""
@@ -149,7 +224,7 @@ class Runner:
         log(f"Failure evidence: {path}")
         return path
 
-    def run_flow(ctx, name, known_world, *, until_fail=False, watch_graphs=True):
+    def run_flow(ctx, name, known_world, *, until_fail=False, watch_graphs=True, shared_graph_watch=None):
         """Own one flow's setup, actions, postchecks and restoration; retain every failure by phase."""
         flow = ctx.registry[name]
         known_world = set(map(tuple, known_world)) if isinstance(known_world, list) else known_world or set()  # from the MCP: JSON lists
@@ -159,7 +234,9 @@ class Runner:
         known_locks = {}
         original_step = {}
         replay_since = None
+        replay_marks = None
         graph_watch = None
+        shared_watch_active = False
         ctx.CURRENT_STEP.update(description=None, time=time.time())
         ctx.FAILING = False
         ctx.SCENE_KNOWN_WORLD = set()  # a scene() in this flow sets its place's own
@@ -168,22 +245,32 @@ class Runner:
         ctx.STATUS_AT_FAILURE = True
 
         def setup():
-            nonlocal known_locks, replay_since, graph_watch
+            nonlocal known_locks, replay_since, replay_marks, graph_watch, shared_watch_active
             if flow.fixture == "saved-story":
                 homes = [ctx.load_home(game.name) for game in ctx.games]
                 if not all(home and home.get("cell_name") is None and home.get("world", {}).get("live") for home in homes):
                     raise ctx.failure("this flow requires duo --save with its documented story save")
             known_locks = ctx.lock_order_reports()
             ctx.check_dialogue_trace()  # from here on: this flow's conversations
+            replay_marks = ctx.replay_refusals_mark()
             ctx.flow_started = replay_since = time.time()
             if watch_graphs:
-                graph_watch = ctx.graph_watch_start()
+                if shared_graph_watch is not None:
+                    ctx.graph_watch_resume(shared_graph_watch)
+                    shared_watch_active = True
+                else:
+                    graph_watch = ctx.graph_watch_start()
 
         def stop_graph_watch():
-            nonlocal graph_watch
-            if graph_watch is not None and (apart := ctx.graph_watch_stop(graph_watch)):
-                log(f"copies' graphs, owner against copy: {apart}")
-            graph_watch = None
+            nonlocal graph_watch, shared_watch_active
+            if shared_watch_active:
+                shared_watch_active = False
+                if apart := ctx.graph_watch_pause(shared_graph_watch):
+                    log(f"copies' graphs, owner against copy: {apart}")
+            elif graph_watch is not None:
+                if apart := ctx.graph_watch_stop(graph_watch):
+                    log(f"copies' graphs, owner against copy: {apart}")
+                graph_watch = None
 
         def comparison():
             stop_graph_watch()  # the watch's engine reads end before the checks that judge the flow
@@ -208,7 +295,7 @@ class Runner:
                     except Exception as capture_error:
                         log(f"Evidence capture failed: {capture_error}")
                     break
-            if replay_since is not None and (refused := ctx.replay_refusals_line(replay_since)):
+            if replay_since is not None and (refused := ctx.replay_refusals_line(replay_since, marks=replay_marks)):
                 log(f"copies refused replayed animations: {refused}")
             stop_graph_watch()
             failures.extend(("cleanup", error) for error in ctx.cleanup_errors
@@ -274,6 +361,24 @@ class Runner:
             raise ctx.failure("the booted duo is not at the baseline: " + " | ".join(problems))
         return ctx.check_world()
 
+    def save_baseline(ctx):
+        """The host saves the settled baseline (BASELINE_SAVE): restore_baseline loads it after a flow that left the
+        games dirty, in seconds instead of a boot. Written with home.json (duo --keep-running) and at each batch's start."""
+        ctx.checkpoint(BASELINE_SAVE)
+
+    def restore_baseline(ctx):
+        """Back to the baseline after a dirty flow or a cog swap: load the baseline save (the guest loads with the
+        host), else boot again. Returns (known world, how it was restored)."""
+        if ctx.save_file("", BASELINE_SAVE).exists():
+            try:
+                ctx.retry(BASELINE_SAVE)
+                if not (problems := ctx.settle_baseline(timeout=20.0)):
+                    return ctx.check_world(), "baseline save loaded"
+                log("the loaded baseline save is still off the baseline: " + " | ".join(problems))
+            except TestFailure as error:
+                log(f"loading the baseline save failed: {error}")
+        return ctx.restart_duo(), "duo booted again"
+
     def command_scenario(ctx, args):
         ctx.HOLD = args.hold
         names = ctx.scenario_names(args.names, args.tag)
@@ -317,6 +422,7 @@ class Runner:
                 baseline_world = ctx.restart_duo()
             else:
                 baseline_world = ctx.check_world()
+            ctx.save_baseline()
         except Exception as error:
             ctx.keep_failure("baseline", error)
             raise
@@ -327,46 +433,61 @@ class Runner:
         known_world = world_pairs(baseline_world)
         runs = []
         restarts = []
-        for index, name in enumerate(order):
-            log(f"=== {name}: {ctx.registry[name].doc}")
-            ctx.observe("start", name=name, index=index)
-            marks, wall_start = ctx.trail_marks(), time.time()
-            result = ctx.run_flow(name, known_world, until_fail=bool(until_fail), watch_graphs=not getattr(args, "no_graph_watch", False))
-            runs.append((name, result.seconds, result.text))
-            if result.failures:
-                ctx.CURRENT_STEP.update(result.checkpoint)
-                error = result.failures[0][1]
-                try:
-                    log(f"=== {name}: what each game saw\n" + ctx.failure_digest(marks, wall_start, getattr(error, "time", time.time())))
-                except Exception as digest_error:
-                    log(f"Failure digest unavailable: {digest_error}")
-                if until_fail:
+        commit = ctx.git_head()
+        watch_graphs = not getattr(args, "no_graph_watch", False)
+        shared_watch = ctx.graph_watch_start(paused=True) if watch_graphs else None
+        try:
+            for index, name in enumerate(order):
+                log(f"=== {name}: {ctx.registry[name].doc}")
+                ctx.observe("start", name=name, index=index)
+                marks, wall_start = ctx.trail_marks(), time.time()
+                result = ctx.run_flow(name, known_world, until_fail=bool(until_fail), watch_graphs=watch_graphs,
+                                      shared_graph_watch=shared_watch)
+                ctx.record_flow_history(result, shuffled=bool(args.shuffle), seed=seed, commit=commit)
+                runs.append((name, result.seconds, result.text))
+                if result.failures:
+                    ctx.CURRENT_STEP.update(result.checkpoint)
+                    error = result.failures[0][1]
                     try:
-                        report = ctx.capture_failure(name, result.text, error)
-                        log(f"=== --until-fail: bug report {report}; batch restoration skipped")
-                    except Exception as capture_error:
-                        log(f"Bug report capture failed: {capture_error}; original failure: {result.text}")
-            ctx.observe("result", name=name, seconds=result.seconds, result=result.text)
-            log(f"=== {name}: {result.text}")
-            if result.failures and (until_fail or args.fail_fast):
-                reason = "--until-fail" if until_fail else "--fail-fast"
-                runs.extend((skipped, 0.0, f"NOT RUN ({reason})") for skipped in order[index + 1:])
-                break
-            if not result.restored:
-                reason = f"{name} left the games off the baseline"
-                if getattr(args, "no_restart", False) or index + 1 == len(order):
+                        log(f"=== {name}: what each game saw\n" + ctx.failure_digest(marks, wall_start, getattr(error, "time", time.time())))
+                    except Exception as digest_error:
+                        log(f"Failure digest unavailable: {digest_error}")
+                    if until_fail:
+                        try:
+                            report = ctx.capture_failure(name, result.text, error)
+                            log(f"=== --until-fail: bug report {report}; batch restoration skipped")
+                        except Exception as capture_error:
+                            log(f"Bug report capture failed: {capture_error}; original failure: {result.text}")
+                ctx.observe("result", name=name, seconds=result.seconds, result=result.text)
+                log(f"=== {name}: {result.text}")
+                if result.failures and (until_fail or args.fail_fast):
+                    reason = "--until-fail" if until_fail else "--fail-fast"
                     runs.extend((skipped, 0.0, f"NOT RUN ({reason})") for skipped in order[index + 1:])
                     break
-                ctx.observe("restart", name=name)
-                try:
-                    known_world = world_pairs(ctx.restart_duo())
-                except Exception as error:
-                    with contextlib.suppress(Exception):
-                        ctx.keep_failure("restart", error)
-                    runs.extend((skipped, 0.0, f"NOT RUN ({reason}; booting the duo again failed: {error})") for skipped in order[index + 1:])
-                    break
-                restarts.append(name)
-                runs[-1] = (name, result.seconds, result.text + " [broke the baseline: duo booted again]")
+                if not result.restored:
+                    reason = f"{name} left the games off the baseline"
+                    if getattr(args, "no_restart", False) or index + 1 == len(order):
+                        runs.extend((skipped, 0.0, f"NOT RUN ({reason})") for skipped in order[index + 1:])
+                        break
+                    ctx.observe("restart", name=name)
+                    if shared_watch is not None:
+                        ctx.graph_watch_stop(shared_watch)
+                        shared_watch = None
+                    try:
+                        world, how = ctx.restore_baseline()
+                        known_world = world_pairs(world)
+                    except Exception as error:
+                        with contextlib.suppress(Exception):
+                            ctx.keep_failure("restart", error)
+                        runs.extend((skipped, 0.0, f"NOT RUN ({reason}; restoring the baseline failed: {error})") for skipped in order[index + 1:])
+                        break
+                    if watch_graphs:
+                        shared_watch = ctx.graph_watch_start(paused=True)
+                    restarts.append(f"{name} ({how})")
+                    runs[-1] = (name, result.seconds, result.text + f" [broke the baseline: {how}]")
+        finally:
+            if shared_watch is not None:
+                ctx.graph_watch_stop(shared_watch)
         print()
         for name, seconds, result in runs:
             print(f"{name:28s} {seconds:5.1f}s  {result}")
@@ -376,7 +497,7 @@ class Runner:
                 mine = [result for run, _, result in runs if run == name]
                 print(f"{name:28s} {sum(passed(r) for r in mine)}/{len(mine)} passed")
         if restarts:
-            print(f"{'baseline broken by':28s} {', '.join(restarts)} (the duo was booted again after each)")
+            print(f"{'baseline broken by':28s} {', '.join(restarts)}")
         print(f"{'total':28s} {time.monotonic() - suite_start:5.1f}s")
         if not all(passed(r) for _, _, r in runs):
             raise SystemExit(1)

@@ -2,18 +2,18 @@
 import json
 import math
 import time
-from .comparisons import is_close
+from .comparisons import distance, is_close, near
 from .common import (
     CLEAR_WEATHER,
     CREATED_ID,
+    ESCAPE_KEY,
     HOME_CELL,
     HOME_FILE,
     HOME_TOLERANCE,
+    PASSIVE_MENUS,
     PLAYER_VALUES,
     TEST_ITEMS,
 )
-from .errors import TestFailure
-from .comparisons import distance
 from .utilities import (
     atomic_write,
     log,
@@ -37,6 +37,7 @@ class Fixtures:
         if world.get("live"):
             ctx.wait_for("baseline: the guest follows the live story world", lambda: not ctx.world_sync_problems(), 10)
             return
+        # Always: a status read just after a load still shows the hour from before it.
         ctx.console_on("", f"fw {world['weather']:X}")
         for field, global_name in (("year", "gameyear"), ("month", "gamemonth"), ("day", "gameday"),
                                    ("hour", "gamehour"), ("scale", "timescale")):
@@ -56,11 +57,26 @@ class Fixtures:
         ctx.wait_for("baseline: the guest follows the host's weather and calendar", lambda: not ctx.world_sync_problems(), 10)
         return world
 
+    def apply_session_inis(ctx, instance):
+        """The camera and subtitle INIs, once per game process: a game started again mid-batch has none."""
+        try:
+            pid = json.loads((ctx.game(instance).control / "rpc.json").read_text()).get("pid")
+        except (OSError, ValueError):
+            pid = None
+        done = ctx.__dict__.setdefault("session_ini_pids", {})
+        if pid is not None and done.get(instance) == pid:
+            return
+        done[instance] = pid
+        ctx.console_on(instance, 'setini "fAutoVanityModeDelay:Camera" 1000000')
+        ctx.console_on(instance, 'setini "bDialogueSubtitles:Interface" 1')
+        ctx.console_on(instance, 'setini "bGeneralSubtitles:Interface" 1')
+
     def save_home(ctx, cell_name=HOME_CELL):
         """Records the world fixture and each player's placement, equipment, level and maximum values."""
         populated = cell_name is None
         world = ctx.record_world_home(preserve_current=populated)
         for name in ("", "client"):
+            ctx.apply_session_inis(name)
             me = ctx.player_snapshot(name)
             placement = me.get("placement") or {}
             if not placement.get("position"):
@@ -70,9 +86,29 @@ class Fixtures:
                     "level": ctx.game_state(name).get("level"), "cell": placement.get("cell"), "cell_name": cell_name,
                     "values": {value: me.get("values", {}).get(f"max_{value}") for value in PLAYER_VALUES},
                     "world": world, "npcs": sorted(ctx.owned_npcs(name)) if populated else [],
-                    "copies": sorted(ctx.remote_npcs(ctx.actors_on(name))) if populated else []}
+                    "copies": sorted(ctx.remote_npcs(ctx.actors_on(name))) if populated else [],
+                    "items": ctx.carried_items(name)}
             atomic_write(ctx.game(name).control / HOME_FILE, json.dumps(home) + "\n")
         log("Recorded both players' baseline (home.json)")
+
+    def carried_items(ctx, instance):
+        """What that game's player and its copy of the other player carry: {"player"/"copy": {item id (str): count}}."""
+        carried = {}
+        for who, holder in (("player", 0x14), ("copy", ctx.player_copy(instance))):
+            if holder is not None:
+                carried[who] = {str(item): count for item, count in ctx.container_items(instance, holder).items()}
+        return carried
+
+    def items_apart(ctx, game, home):
+        """How the carried items differ from the baseline's (a flow's item left behind, or one it took)."""
+        problems = []
+        for who, now in ctx.carried_items(game).items():
+            then = home["items"].get(who, {})
+            if apart := {item: (then.get(item, 0), now.get(item, 0)) for item in set(then) | set(now)
+                         if then.get(item, 0) != now.get(item, 0)}:
+                problems.append(f"{game or 'host'}: its {who} carries " + ", ".join(
+                    f"{int(item):08X} {now_count} (baseline {then_count})" for item, (then_count, now_count) in sorted(apart.items())))
+        return problems
 
     def load_home(ctx, instance):
         _game = ctx.game(instance)
@@ -112,22 +148,35 @@ class Fixtures:
         me = ctx.player_snapshot(instance)
         state = me.get("state") or {}
         _game = ctx.game(instance)
-        # First person, and no idle camera orbiting the player: what `watch` shows is the player's view.
-        ctx.run_console('setini "fAutoVanityModeDelay:Camera" 1000000', _game=_game)
-        # Subtitles on in a game started before the prefs had them (prepare_prefix).
-        ctx.run_console('setini "bDialogueSubtitles:Interface" 1', _game=_game)
-        ctx.run_console('setini "bGeneralSubtitles:Interface" 1', _game=_game)
+        ctx.apply_session_inis(instance)
         _game.rpc({"cmd": "first_person"})
         for button in sorted(ctx.game(instance).held_buttons):
             ctx.release(instance, button)
         for source in (0, 1):
             _game.rpc({"cmd": "interrupt", "caster": 0x14, "source": source})
+        # A menu a flow left open (the Journal, a container) takes every key: Esc closes it, as a player's would.
+        for _ in range(3):
+            if not (open_menus := ctx.menus(instance) - PASSIVE_MENUS):
+                break
+            ctx.tap_key(instance, ESCAPE_KEY)
+            try:
+                ctx.wait_for(f"[{instance or 'host'}] Esc closes {sorted(open_menus)}",
+                             lambda: ctx.menus(instance) - PASSIVE_MENUS != open_menus, 2)
+            except TestFailure:
+                pass
         if state.get("sneaking"):
             ctx.sneak(instance, False)
         if state.get("weapon_drawn") or state.get("weapon_state"):
             # The sheathe action, as a player's: that is what copies replay (setting the engine flag
             # directly leaves them drawn).
             ctx.sheathe(instance)
+        # Items a flow gave or took, back to the baseline's: the copy in the other game follows its owner.
+        if (then := home.get("items", {}).get("player")) is not None:
+            now = {str(item): count for item, count in ctx.container_items(instance, 0x14).items()}
+            for item in set(then) | set(now):
+                if change := then.get(item, 0) - now.get(item, 0):
+                    verb = "additem" if change > 0 else "removeitem"
+                    ctx.run_console(f"player.{verb} {int(item):08X} {abs(change)}", _game=_game)
         if sorted(me.get("equipment", [])) != home["equipment"] or ctx.foreign_in_hands(state, home):
             ctx.run_console("player.unequipall", _game=_game)
             for item in home["equipment"]:
@@ -141,15 +190,18 @@ class Fixtures:
                 ctx.run_console(f"player.setav {value} {target:g}", _game=_game)
             if values.get(value, 0) < (target if target is not None else values.get(f"max_{value}", 0)) - 0.5:
                 ctx.run_console(f"player.restoreav {value} 100000", _game=_game)
-        if (me.get("ai") or {}).get("combat_target"):
+        if (me.get("ai") or {}).get("combat_target") or (me.get("ai_state") or {}).get("in_combat"):
             ctx.run_console("player.stopcombat", _game=_game)
         position = (me.get("placement") or {}).get("position")
         goal = home["position"]
         if not position or distance(position, goal) > HOME_TOLERANCE:
             # On the floor a ray finds there, in one placement (a setpos per axis passes through elsewhere on the way).
             ctx.put_player(instance, goal)
-        ctx.run_console(f"player.setangle z {math.degrees(home['heading']) % 360:.0f}", _game=_game)
-        ctx.run_console("player.setangle x 0", _game=_game)
+        rotation = (me.get("placement") or {}).get("rotation")
+        if not rotation or len(rotation) < 3 or not near(rotation[2], home["heading"], 0.04, angle=True):
+            ctx.run_console(f"player.setangle z {math.degrees(home['heading']) % 360:.0f}", _game=_game)
+        if not rotation or len(rotation) < 1 or abs(rotation[0]) > 0.04:
+            ctx.run_console("player.setangle x 0", _game=_game)
 
     def reset_baseline(ctx):
         if ctx.game_state("client").get("online") is False:
@@ -168,6 +220,8 @@ class Fixtures:
                 ctx.console_on(name, f"coc {place['cell_name']}")
                 ctx.wait_for(f"[{name or 'guest'}] back in the baseline cell",
                          lambda name=name, place=place: ctx.player_cell(name) == place["cell"], 60)
+                ctx.wait_for(f"[{name or 'host'}] the baseline cell's fade is over",
+                         lambda name=name: "Fader Menu" not in ctx.menus(name), 15)
         for name in ("", "client"):
             for npc in ctx.baseline_npc_additions(ctx.owned_npcs(name), ctx.load_home(name), "npcs"):
                 if npc >= CREATED_ID:
@@ -216,6 +270,10 @@ class Fixtures:
                     problems.append(f"{game}: player {value} {values.get(value):.0f} of {values.get(f'max_{value}'):.0f}")
             if (me.get("ai") or {}).get("combat_target"):
                 problems.append(f"{game}: player in combat with {me['ai']['combat_target']:08X}")
+            elif (me.get("ai_state") or {}).get("in_combat"):
+                problems.append(f"{game}: player in combat")
+            if not ctx.takes_input(name):
+                problems.append(f"{game}: menus {sorted(ctx.menus(name))} (or a kill cam) take the input")
             if home.get("level") and ctx.game_state(name).get("level") != home["level"]:
                 problems.append(f"{game}: player level {ctx.game_state(name).get('level')}, baseline {home['level']}")
             position = (me.get("placement") or {}).get("position")
@@ -229,6 +287,8 @@ class Fixtures:
                 problems.append(f"{game}: does not show the other player")
             if copies := ctx.baseline_npc_additions(ctx.remote_npcs(actors), home, "copies"):
                 problems.append(f"{game}: still shows NPC copies {[f'{n:08X}' for n in copies]}")
+            if "items" in home:  # a home.json recorded before items were: none to compare
+                problems.extend(ctx.items_apart(name, home))
         if not problems:
             problems = ctx.check_desync(samples=1)
         return problems

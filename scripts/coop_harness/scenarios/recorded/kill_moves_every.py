@@ -12,7 +12,7 @@ import os
 from ...utilities import log
 
 NAME = 'kill-moves-every'
-TAGS = ['copies', 'kill-move', 'combat']
+TAGS = ['copies', 'kill-move', 'combat', 'heavy']
 DOC = "Every kill move a player's normal swing can pick, by each player: the pair plays alike on both games, the victim drops at its blow, nobody is left in it."
 
 

@@ -150,7 +150,8 @@ def scenario_guest_cannot_save(ctx):
         host_save.with_suffix(".skse").unlink(missing_ok=True)
 
 def scenario_guest_cannot_load(ctx):
-    """A guest's load does nothing and explains why in chat, even when a real save exists."""
+    """A guest's load is refused in chat (console/quickload) and the Journal's Load lists no saves or characters
+    (`SaveList::Limit::kNothing`), even when a real save exists."""
     _game = ctx.game()
     ctx.disconnect_client()
     ctx.joins_with_world("stages an authorized load before refusing player loads")
@@ -178,10 +179,10 @@ def scenario_guest_cannot_load(ctx):
         ctx.press_key("client", QUICKLOAD_KEY)
         ctx.wait_for("the guest's chat explains its refused quickload",
                  lambda: ctx.system_chat("client").count(LOAD_REFUSAL) == before + 2, 10)
-        ctx.load_latest_from_menu("client")
-        ctx.wait_for("the guest's chat explains its refused menu load",
-                 lambda: ctx.system_chat("client").count(LOAD_REFUSAL) == before + 3, 10)
-        ctx.wait_for("the refused menu load gives control back to the guest",
+        rows = ctx.journal_character_rows("client")["rows"]
+        if rows:
+            raise ctx.failure(f"the guest's Journal Load still lists characters {rows}")
+        ctx.wait_for("closing the Load menu gives control back to the guest",
                  lambda: not ({"Journal Menu", "Fader Menu"} & ctx.menus("client")) and ctx.takes_input("client"), 10)
         if not ctx.game_state("client").get("online"):
             raise ctx.failure("the refused load disconnected the guest")
