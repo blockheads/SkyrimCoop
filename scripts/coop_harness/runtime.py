@@ -1113,4 +1113,5 @@ class Runtime:
         seen = ctx.wait_for("Each game shows the other player", ctx.both_see_each_other, seconds, _game=_game)
         for name in names:
             _game = ctx.game(name)
+            ctx.apply_session_inis(name)
             ctx.face_actor(next(iter(seen[name or "host"])), _game=_game)

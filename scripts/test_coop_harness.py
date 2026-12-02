@@ -477,6 +477,9 @@ class Harness(unittest.TestCase):
         session.trail_marks = Mock(return_value={})
         session.failure_digest = Mock(return_value="original failure")
         session.restart_duo = Mock(return_value={})
+        session.checkpoint, session.retry = Mock(), Mock()
+        session.save_file = Mock(return_value=Path("/nonexistent/coop-baseline.ess"))
+        session.record_flow_history = Mock()
         return session
 
     def run_batch(self, session, **options):
@@ -504,12 +507,47 @@ class Harness(unittest.TestCase):
         self.assertRegex(output, r"next\s+\S+s\s+PASS")
         self.assertIn("baseline broken by           first", output)
 
+    def test_batch_loads_the_baseline_save_instead_of_booting(self):
+        session = self.batch_fixture()
+        session.check_world.side_effect = [{}, {"door": {"lock": "differs"}}, {}, {}]
+        with tempfile.NamedTemporaryFile(suffix=".ess") as save:
+            session.save_file.return_value = Path(save.name)
+            output = self.run_batch(session)
+        session.checkpoint.assert_called_once_with("coop-baseline")
+        session.retry.assert_called_once_with("coop-baseline")
+        session.restart_duo.assert_not_called()
+        self.assertIn("broke the baseline: baseline save loaded", output)
+        self.assertRegex(output, r"next\s+\S+s\s+PASS")
+
+    def test_batch_boots_when_the_loaded_save_is_still_dirty(self):
+        session = self.batch_fixture()
+        session.check_world.side_effect = [{}, {"door": {"lock": "differs"}}, {}]
+        settles = iter([[], [], ["host: player wears [1]"]])
+        session.settle_baseline.side_effect = lambda **_: next(settles, [])
+        with tempfile.NamedTemporaryFile(suffix=".ess") as save:
+            session.save_file.return_value = Path(save.name)
+            output = self.run_batch(session)
+        session.retry.assert_called_once()
+        session.restart_duo.assert_called_once()
+        self.assertIn("broke the baseline: duo booted again", output)
+
+    def test_batch_boots_when_the_loaded_save_leaves_the_world_different(self):
+        session = self.batch_fixture()
+        door = {"door": {"lock": "differs"}}
+        session.check_world.side_effect = [{}, door, door, {}]
+        with tempfile.NamedTemporaryFile(suffix=".ess") as save:
+            session.save_file.return_value = Path(save.name)
+            output = self.run_batch(session)
+        session.retry.assert_called_once()
+        session.restart_duo.assert_called_once()
+        self.assertIn("broke the baseline: duo booted again", output)
+
     def test_batch_stops_when_booting_again_fails(self):
         session = self.batch_fixture()
         session.check_world.side_effect = [{}, {"door": {"lock": "differs"}}]
         session.restart_duo.side_effect = TestFailure("the duo did not boot again")
         output = self.run_batch(session)
-        self.assertIn("NOT RUN (first left the games off the baseline; booting the duo again failed: the duo did not boot again)", output)
+        self.assertIn("NOT RUN (first left the games off the baseline; restoring the baseline failed: the duo did not boot again)", output)
 
     def test_batch_off_the_baseline_at_start_boots_the_duo_again(self):
         session = self.batch_fixture()
@@ -518,6 +556,38 @@ class Harness(unittest.TestCase):
         self.run_batch(session)
         session.restart_duo.assert_called_once()
         self.assertEqual(session.comparison_checks.call_count, 2)
+
+    def test_baseline_names_items_a_flow_left_on_a_player_or_its_copy(self):
+        session = self.session
+        session.player_copy = Mock(return_value=0xFF000801)
+        carried = {0x14: {0xF: 100}, 0xFF000801: {0xF: 100, 0x93B08: 1}}
+        session.container_items = Mock(side_effect=lambda game, holder: carried[holder])
+        home = {"items": {"player": {"15": 100}, "copy": {"15": 100}}}
+        self.assertEqual(session.items_apart("", home), ["host: its copy carries 00093B08 1 (baseline 0)"])
+        carried[0xFF000801] = {0xF: 100}
+        self.assertEqual(session.items_apart("", home), [])
+
+    def test_reset_closes_a_left_menu_and_restores_the_players_items(self):
+        session = self.session
+        game = Mock(held_buttons=set())
+        session.game, session.player_snapshot = Mock(return_value=game), Mock(return_value={"equipment": []})
+        session.game_state, session.run_console, session.put_player = Mock(return_value={}), Mock(), Mock()
+        session.container_items = Mock(return_value={0x12EB7: 2, 0xA: 9})
+        # The Journal a flow left open: Esc closes it before anything else.
+        session.menus = Mock(side_effect=[{"HUD Menu", "Cursor Menu", "Journal Menu"}] * 2 + [{"HUD Menu"}] * 3)
+        session.tap_key = Mock()
+        session.apply_session_inis = Mock()
+        home = {"items": {"player": {str(0x12EB7): 1, str(0xA): 10}}, "equipment": [], "position": [0, 0, 0], "heading": 0}
+        session.reset_player("", home)
+        session.tap_key.assert_called_once_with("", 0x01)
+        commands = [call.args[0] for call in session.run_console.call_args_list]
+        self.assertIn("player.removeitem 00012EB7 1", commands)
+        self.assertIn("player.additem 0000000A 1", commands)
+
+    def test_a_pose_node_spelled_in_another_case_is_the_same_node(self):
+        from coop_harness.comparisons import pose_difference
+        node = {"position": [1.0, 2.0, 3.0], "rotate": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]}
+        self.assertEqual(pose_difference({"Cracks": node}, {"cracks": node}), "")
 
     def test_restart_boots_with_the_recorded_arguments(self):
         session = self.runner_fixture()
@@ -3429,6 +3499,287 @@ class VoiceWatching(unittest.TestCase):
         session.voice_mark("a", wait=0)
         with self.assertRaises(TestFailure):
             session.expect_no_line_layered()
+
+
+class TestSpeedAndTiers(unittest.TestCase):
+    def setUp(self):
+        self.session = Session()
+        self.addCleanup(self.session.close)
+
+    def test_tiers_and_deleted_flows(self):
+        reg = self.session.registry
+        for gone in (
+            "green-flash-ivarstead-host", "green-flash-ivarstead-guest",
+            "green-flash-ivarstead-handoff", "green-flash-ivarstead-wine",
+            "steady-state", "remove-host-npc", "host-wait-reaches-guest",
+            "npc-counter-matches", "knockdown-lies-as-host", "guest-ivarstead-fine-mouse",
+        ):
+            self.assertNotIn(gone, reg)
+        default_names = set(self.session.scenario_names([], None))
+        heavy_names = set(self.session.scenario_names([], "heavy"))
+        gate_names = set(self.session.scenario_names([], "gate"))
+        self.assertEqual(len(heavy_names), 21)
+        self.assertEqual(len(gate_names), 37)
+        self.assertFalse(default_names & heavy_names)
+        self.assertTrue(gate_names <= default_names)
+        self.assertIn("save-load-gate", heavy_names)
+        self.assertNotIn("save-load-gate", gate_names)
+        self.assertIn("dialogue-guest-barter-return-accepts-choice", gate_names)
+        self.assertIn("green-flash-observer-of-host", heavy_names)
+        self.assertEqual(self.session.scenario_names(["kill-moves-every"], None), ["kill-moves-every"])
+
+    def test_flow_history_recording_and_admission_streak(self):
+        from coop_harness.runner import FlowResult, read_history, summarize_history
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "flow-history.jsonl"
+            self.session.history_path = lambda: path
+            for ok, shuf in ((True, False), (True, True), (False, True), *([(True, True)] * 5)):
+                res = FlowResult("demo-flow", 4.25, [] if ok else [("action", TestFailure("boom"))], True, {})
+                self.session.record_flow_history(res, shuffled=shuf, seed=123, commit="abc1234")
+            records = read_history(path)
+            self.assertEqual(len(records), 8)
+            stats = summarize_history(records, gate_streak=5)["demo-flow"]
+            self.assertEqual((stats["runs"], stats["passes"]), (8, 7))
+            self.assertEqual(stats["shuffled_streak"], 5)
+            self.assertTrue(stats["gate_ready"])
+            # The streak is one revision's: a new commit, or a failure that was not shuffled, starts it over.
+            res = FlowResult("demo-flow", 4.25, [], True, {})
+            self.session.record_flow_history(res, shuffled=True, seed=1, commit="def5678")
+            stats = summarize_history(read_history(path), gate_streak=5)["demo-flow"]
+            self.assertEqual((stats["shuffled_streak"], stats["gate_ready"]), (1, False))
+            res = FlowResult("demo-flow", 4.25, [("action", TestFailure("boom"))], True, {})
+            self.session.record_flow_history(res, shuffled=False, seed=None, commit="def5678")
+            self.assertEqual(summarize_history(read_history(path), gate_streak=5)["demo-flow"]["shuffled_streak"], 0)
+
+    def test_reset_skips_aligned_angles_and_always_sets_the_world(self):
+        session = self.session
+        game = Mock(held_buttons=set())
+        session.game = Mock(return_value=game)
+        session.run_console = Mock()
+        session.console_on = Mock()
+        session.put_player = Mock()
+        session.menus = Mock(return_value=set())
+        session.apply_session_inis = Mock()
+        # Aligned heading and zero pitch: no setini and no setangle calls.
+        session.player_snapshot = Mock(return_value={
+            "equipment": [], "state": {}, "values": {"health": 100, "magicka": 100, "stamina": 100},
+            "placement": {"position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 1.57]},
+        })
+        home = {"position": [0.0, 0.0, 0.0], "heading": 1.57, "equipment": [], "values": {}}
+        session.reset_player("", home)
+        self.assertEqual(session.run_console.call_count, 0)
+        # Off heading or missing rotation: setangle runs.
+        session.player_snapshot.return_value["placement"]["rotation"] = [0.25, 0.0, 0.0]
+        session.reset_player("", home)
+        cmds = [c.args[0] for c in session.run_console.call_args_list]
+        self.assertEqual(cmds, ["player.setangle z 90", "player.setangle x 0"])
+        # The world is set every time: a status read just after a load is from before it.
+        t = {"year": 201, "month": 7, "day": 17, "hour": 12.0, "scale": 20.0}
+        session.game_state = Mock(return_value={"weather": 0x81A, "time": dict(t), "online": True})
+        session.reset_world({"world": {"weather": 0x81A, "time": t}})
+        self.assertEqual([c.args[1].split()[0:2] for c in session.console_on.call_args_list],
+                         [["fw", "81A"], ["set", "gameyear"], ["set", "gamemonth"], ["set", "gameday"],
+                          ["set", "gamehour"], ["set", "timescale"]])
+
+    def test_incremental_replay_refusals_seek_and_rotation_fallback(self):
+        from coop_harness.common import log_time
+        with tempfile.TemporaryDirectory() as directory:
+            paths = {game: Path(directory) / f"{game or 'host'}.log" for game in ("", "client")}
+            self.session.plugin_log = lambda game: paths[game]
+            old_line = "[2026-10-30 14:59:58.000] [debug] Copy FF001111 refused replayed action 1 'Old' (weapon state 0)\n"
+            new_line = "[2026-10-30 15:00:00.000] [debug] Copy FF001234 refused replayed action 7F8E3 'IdleStopInstant' (weapon state 0)\n"
+            paths[""].write_text(old_line)
+            paths["client"].write_text(old_line)
+            marks = self.session.replay_refusals_mark()
+            with paths["client"].open("a") as fh:
+                fh.write(new_line)
+            # `since` earlier than both, yet old_line before mark offset is not re-read.
+            line = self.session.replay_refusals_line(log_time("2026-10-30 14:59:00.000"), marks=marks)
+            self.assertEqual(line, "client FF001234 IdleStopInstant x1")
+            # Truncated / rotated file falls back to reading rotated logs.
+            paths["client"].with_name("client.1.log").write_text(new_line)
+            paths["client"].write_text("")
+            line2 = self.session.replay_refusals_line(log_time("2026-10-30 14:59:00.000"), marks=marks)
+            self.assertEqual(line2, "client FF001234 IdleStopInstant x1")
+
+    def test_sample_worlds_concurrent_returns_expected_shape(self):
+        self.session.world_state = Mock(side_effect=lambda inst: {1: {"id": 1, "inst": inst}})
+        host, guest, host_again, guest_again = self.session.sample_worlds(idle_samples=1)
+        self.assertEqual(host[1]["inst"], "")
+        self.assertEqual(guest[1]["inst"], "client")
+        self.assertEqual(len(host_again), 1)
+        self.assertEqual(len(guest_again), 1)
+
+    def test_graph_watch_pause_and_resume(self):
+        ctx = self.session
+        ctx.game("").read_status = Mock(return_value={"world": {}})
+        ctx.game("client").read_status = Mock(return_value={"world": {}})
+        watch = ctx.graph_watch_start(every=0.01, paused=True)
+        try:
+            time.sleep(0.03)
+            self.assertEqual(watch["seen"], {})
+            ctx.graph_watch_resume(watch)
+            time.sleep(0.03)
+            self.assertEqual(ctx.graph_watch_pause(watch), "")
+        finally:
+            self.assertEqual(ctx.graph_watch_stop(watch), "")
+
+
+class TestAuditScenarioFixes(unittest.TestCase):
+    def setUp(self):
+        self.session = Session()
+        self.addCleanup(self.session.close)
+
+    def test_strafe_stutters_skips_uneven_frames_and_catches_real_stutters(self):
+        from coop_harness.scenarios.movement import strafe_stutters
+        dt = 1.0 / 60.0
+        owner = [(i * dt, i * dt * 400.0) for i in range(90)]
+        owner_lengths = {t: dt for t, _ in owner}
+        # Genuine 60 fps stutter on frame 45: speed drops to 120 (< 400 * 0.65) while frame gaps stay <= 30 ms.
+        copy = [(i * dt, i * dt * 400.0) for i in range(90)]
+        copy[45] = (45 * dt, copy[44][1] + 2.0)
+        copy[46:] = [(i * dt, copy[45][1] + (i - 45) * dt * 400.0) for i in range(46, 90)]
+        copy_lengths = {t: dt for t, _ in copy}
+        found, judged = strafe_stutters(owner, copy, 0.0, owner_lengths=owner_lengths, copy_lengths=copy_lengths)
+        self.assertTrue(found)
+        self.assertGreater(judged, 30)
+        # A wall-clock gap > 30 ms on the copy masks that frame and its immediate neighbours.
+        stalled = [(i * dt if i < 45 else i * dt + 0.05, x) for i, (_, x) in enumerate(copy)]
+        stalled_lengths = {t: (0.04 if i == 45 else dt) for i, (t, _) in enumerate(stalled)}
+        self.assertEqual(
+            strafe_stutters(owner, stalled, 0.0, owner_lengths=owner_lengths, copy_lengths=stalled_lengths)[0], [],
+        )
+        # A copy at 25 fps has no even frame: nothing found, and nothing judged either, which the scenario fails on.
+        slow = [(i * 0.04, 0.0) for i in range(40)]
+        self.assertEqual(strafe_stutters(owner, slow, 0.0, owner_lengths=owner_lengths,
+                                         copy_lengths={t: 0.04 for t, _ in slow}), ([], 0))
+
+    def test_crime_spawn_npc_and_guest_theft_witness_bearing(self):
+        from coop_harness.scenarios import crime
+        ctx = Mock()
+        ctx.local_player.side_effect = [{"local_actors": {}}, {"local_actors": {"100": {}}}]
+        ctx.wait_for.side_effect = lambda _what, fn, _timeout: fn()
+        spawned = []
+        crime.spawn_npc(ctx, 0x13479, spawned, at=0xABC)
+        cmds = [c.args for c in ctx.console_on.call_args_list]
+        self.assertIn(("", "ABC.placeatme 13479 1"), cmds)
+        self.assertIn(("", "64.moveto ABC"), cmds)
+        ctx.console_on.reset_mock()
+        ctx.local_player.side_effect = [{"local_actors": {}}, {"local_actors": {"200": {}}}]
+        crime.spawn_npc(ctx, 0x13479, spawned, at=None)
+        self.assertEqual(ctx.console_on.call_args_list[0].args, ("", "player.placeatme 13479 1"))
+
+        # Check guest_theft's guest placement bearing (45 deg, not 20 deg) via an early sentinel after placement.
+        t_ctx = Mock()
+        t_ctx.player_cell.return_value = 0x123
+        t_ctx.player_command.side_effect = lambda game, req: (
+            {"references": [{"id": 0xC2CE8, "owner": 0}]} if req["cmd"] == "world_state"
+            else {"bounty": []} if req["cmd"] == "crime"
+            else {"level": 0}
+        )
+        t_ctx.local_player.return_value = {"local_actors": {"999": {"session_id": 1}}}
+        t_ctx.host_npc_state.return_value = {"session_id": 1}
+        t_ctx.copy_of.return_value = 0x555
+        t_ctx.wait_for.side_effect = TestFailure("stop_after_placement")
+        with patch.object(crime, "spawn_npc", return_value=0x999):
+            with self.assertRaises(TestFailure):
+                crime.guest_theft(t_ctx)
+        client_places = [c for c in t_ctx.place_before.call_args_list if c.args[0] == "client"]
+        self.assertEqual(client_places[0].kwargs.get("bearing"), 45)
+
+    def test_hold_respawn_hides_host_only_when_guest_stands(self):
+        ctx = Mock()
+        ctx.client_on_host.return_value = 0xFE
+        ctx.player_command.return_value = {"level": 0}
+        ctx.spawn_host_npc.return_value = (0xAAA, 7, 0xBBB)
+        ctx.host_world.return_value = {"ai": {"combat_target": 0xFE}}
+        ctx.wait_for.side_effect = lambda _what, fn, _timeout, **_kw: fn() or True
+        CombatActions.hold_respawn(ctx, standing="client")
+        cmds = [c.args for c in ctx.console_on.call_args_list]
+        self.assertEqual(cmds[0], ("", "player.setav invisibility 1"))
+        self.assertEqual(cmds[-1], ("", "player.setav invisibility 0"))
+
+        # Even if waiting fails, invisibility must still be restored.
+        ctx.reset_mock()
+        ctx.wait_for.side_effect = TestFailure("timeout")
+        with self.assertRaises(TestFailure):
+            CombatActions.hold_respawn(ctx, standing="client")
+        self.assertEqual(ctx.console_on.call_args_list[-1].args, ("", "player.setav invisibility 0"))
+
+        # Host standing leaves invisibility untouched.
+        ctx.reset_mock()
+        ctx.host_world.return_value = {"ai": {"combat_target": 0x14}}
+        ctx.wait_for.side_effect = lambda _what, fn, _timeout, **_kw: fn() or True
+        CombatActions.hold_respawn(ctx, standing="")
+        self.assertFalse(any("invisibility" in c.args[1] for c in ctx.console_on.call_args_list))
+
+    def test_guest_cannot_load_checks_empty_load_list_and_closes_journal_on_error(self):
+        from coop_harness.actions.join import JoinActions
+        from coop_harness.scenarios import join as join_scenarios
+        with tempfile.TemporaryDirectory() as directory:
+            tmp = Path(directory)
+            checkpoint = tmp / "host.ess"
+            quick = tmp / "quick.ess"
+            target = tmp / "guest_target.ess"
+            quick_target = tmp / "guest_quick.ess"
+
+            def make_ctx(rows, saves=0):
+                checkpoint.write_bytes(b"ess")
+                checkpoint.with_suffix(".skse").write_bytes(b"skse")
+                quick.write_bytes(b"qess")
+                quick.with_suffix(".skse").write_bytes(b"qskse")
+                ctx = Mock()
+                ctx.save_game.return_value = checkpoint
+                ctx.make_host_quicksave.return_value = quick
+                ctx.save_file.side_effect = lambda _inst, name: target if "GuestLoadRefused_" in name else quick_target
+                ctx.system_chat.side_effect = ["", "only the host can load", "only the host can loadonly the host can load"]
+                ctx.wait_for.side_effect = lambda _what, fn, _timeout, **_kw: True if callable(fn) and fn() else True
+                ctx.journal_character_rows.return_value = {"rows": rows, "saves": saves}
+                ctx.menus.return_value = set()
+                ctx.takes_input.return_value = True
+                ctx.game_state.return_value = {"online": True}
+                ctx.failure.side_effect = TestFailure
+                return ctx
+
+            with patch.object(join_scenarios, "LOAD_REFUSAL", "only the host can load"):
+                join_scenarios.scenario_guest_cannot_load(make_ctx([]))
+                self.assertFalse(target.exists())
+                self.assertFalse(quick_target.exists())
+                with self.assertRaises(TestFailure):
+                    join_scenarios.scenario_guest_cannot_load(make_ctx(["0BADF00D"]))
+                with self.assertRaises(TestFailure):
+                    join_scenarios.scenario_guest_cannot_load(make_ctx([], saves=2))
+
+        # journal_character_rows closes the Journal whether its list or the way to it fails.
+        for opening in ({"return_value": lambda _f: 0}, {"side_effect": TestFailure("no system tab")}):
+            j_ctx = Mock()
+            menus = iter([{"Journal Menu"}, set()])
+            j_ctx.menus.side_effect = lambda _inst: next(menus, set())
+            j_ctx.wait_for.side_effect = TestFailure("stuck")
+            with patch.object(JoinActions, "open_journal_load", **opening), \
+                 patch("coop_harness.actions.join.time.sleep"):
+                with self.assertRaises(TestFailure):
+                    JoinActions.journal_character_rows(j_ctx, "client")
+            j_ctx.tap_key.assert_called_once_with("client", 0x01)
+
+    def test_finishes_join_waits_for_fader_menu_to_clear(self):
+        from coop_harness.actions.join import JoinActions
+        ctx = Mock()
+        ctx.join_status.return_value = {"state": "joined", "joining": False}
+        ctx.game_state.return_value = {"online": True}
+        ctx.both_see_each_other.return_value = True
+        ctx.world_sync_problems.return_value = []
+        waits = []
+        menus = iter([{"Fader Menu"}, set()])
+        ctx.menus.side_effect = lambda _inst: next(menus, set())
+
+        def fake_wait(what, fn, _timeout):
+            waits.append((what, fn()))
+        ctx.wait_for.side_effect = fake_wait
+        JoinActions.finishes_join(ctx, "joins")
+        self.assertIn("fade is over", waits[-1][0])
+        self.assertFalse(waits[-1][1])  # first check sees Fader Menu open
+        self.assertEqual(ctx.menus("client"), set())  # next poll clears it
 
 
 class PackDuoTests(unittest.TestCase):

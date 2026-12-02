@@ -155,6 +155,13 @@ class DialogueActions:
         swf = state.get("swf") or {}
         return swf.get("allow_progress") == 1 and swf.get("state") == 1 and not state.get("speaker_talking")
 
+    def pick_state(ctx, instance):
+        """What menu_takes_pick read, for a timeout's message."""
+        state = ctx.dialogue(instance)
+        swf = state.get("swf") or {}
+        return (f"menu {state.get('menu')}, speaker {state.get('speaker') or 0:08X} talking {state.get('speaker_talking')}, "
+                f"SWF state {swf.get('state')} allow_progress {swf.get('allow_progress')}, {len(state.get('options') or [])} options")
+
 
     def expect_conversation_over(ctx, seconds=10):
         """Every game's conversation ended: no speaker on either game and no dialogue menu open (a host conversation run
@@ -485,7 +492,8 @@ class DialogueActions:
     def pick_with_keys(ctx, instance, topic, info=None):
         """That game's player moves the highlight to the topic (W, S) and picks it (E), once the menu takes a pick. With
         info: that line of the topic (a topic with a line per player lists each, shared-dialogue.md)."""
-        ctx.wait_for(f"[{instance or 'host'}] the menu takes a pick", lambda: ctx.menu_takes_pick(instance), 10)
+        ctx.wait_for(f"[{instance or 'host'}] the menu takes a pick", lambda: ctx.menu_takes_pick(instance), 10,
+                     explain=lambda: ctx.pick_state(instance))
         # Mid-conversation, the speaker's copy must play what its owner does (only one player talks to it).
         speaker = ctx.dialogue("").get("speaker")
         if not ctx.FAILING and speaker and (problems := [p for p in ctx.check_desync(samples=TURN_SAMPLES) if f"[host {speaker:08X}," in p]):

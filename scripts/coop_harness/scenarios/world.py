@@ -33,21 +33,6 @@ def scenario_host_time_reaches_client(ctx):
                 raise ctx.failure(f"[{name or 'host'}] the hour moved off {hour:.2f}: something else drives the clock")
         time.sleep(0.2)
 
-def scenario_host_wait_reaches_guest(ctx):
-    """The host waits 3 hours across midnight in the Wait menu, as a player does: the client's calendar takes
-    the jump, days passed (GameDaysPassed and the whole days the engine counts on from) and the date."""
-    ctx.console_on("", "set gamehour to 22.5")
-    ctx.wait_for("[client] at the host's 22:30", lambda: is_close(ctx.calendar("client").get("hour"), 22.5, 0.2), 10)
-    before = ctx.calendar("")
-    ctx.wait_hours("", 3)
-    after = ctx.calendar("")
-    if after.get("raw_days") != before.get("raw_days") + 1:
-        raise ctx.failure(f"[host] 3 hours from 22:30 passed {after.get('raw_days') - before.get('raw_days')} midnights")
-    try:
-        ctx.wait_for("[client] days passed and the date follow the host's", ctx.same_calendar, 10)
-    except TestFailure:
-        raise ctx.failure(ctx.calendars("[client] days passed and the date are not the host's"))
-
 def scenario_shared_wait_host(ctx):
     """The host waits across midnight; both menus, calendars and native health recovery agree."""
     ctx.shared_wait_roundtrip("")

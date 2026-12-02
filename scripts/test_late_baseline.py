@@ -36,6 +36,8 @@ class LateBaseline(unittest.TestCase):
                          load_home=Mock(return_value=self.home), player_cell=Mock(return_value=44),
                          dialogue=Mock(return_value={}), reset_player=Mock(), reset_world=Mock(),
                          console_on=Mock(), check_desync=Mock(return_value=[]),
+                         carried_items=Mock(return_value={}), takes_input=Mock(return_value=True),
+                         apply_session_inis=Mock(),
                          sky=Mock(side_effect=lambda name, region=0: self.sky(functions, name)),
                          atomic_write=Mock(), log=Mock())
         for name, function in functions.items():

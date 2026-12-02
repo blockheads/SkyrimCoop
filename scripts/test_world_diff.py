@@ -342,5 +342,44 @@ class Smoothness(unittest.TestCase):
         self.assertEqual(found["held"], 1.0)
 
 
+class NarrowAmbientFilters(unittest.TestCase):
+    MSTT_TYPE = next(k for k, v in FORM_TYPE_NAMES.items() if v == "MSTT")
+    FURN_TYPE = next(k for k, v in FORM_TYPE_NAMES.items() if v == "FURN")
+    ACTI_TYPE = next(k for k, v in FORM_TYPE_NAMES.items() if v == "ACTI")
+
+    def test_wind_banner_pose_is_ignored_while_flags_and_presence_stay_checked(self):
+        banner = {
+            "id": 0x46F88, "base": 0xB6336, "type": self.MSTT_TYPE, "cell": 0x999, "flags": 0, "changes": 2,
+            "position": [1.0, 2.0, 3.0],
+            "pose": {"Banner4_Bot1_05": {"position": [10.0, 20.0, 30.0], "rotate": [1.0] + [0.0] * 8}},
+        }
+        swayed = {**banner, "pose": {"Banner4_Bot1_05": {"position": [25.0, 40.0, 60.0], "rotate": [0.0, 1.0] + [0.0] * 7}}}
+        self.assertEqual(world_differences({banner["id"]: banner}, {swayed["id"]: swayed}), {})
+        disabled = {**swayed, "flags": 0x800}
+        self.assertIn("flags", next(iter(world_differences({banner["id"]: banner}, {disabled["id"]: disabled}).values())))
+        self.assertEqual(list(world_differences({banner["id"]: banner}, {}).values()), [{"present": "host only"}])
+
+    def test_sawmill_log_body_place_is_ignored_while_in_world_and_other_bodies_stay_checked(self):
+        log_body = {"node": "MillLogLeft", "in_world": True, "motion": 4, "position": [19912.0, -43834.0, 119.0], "rotation": [0.0, 0.0, 0.0, 1.0]}
+        other_body = {"node": "MillWheel", "in_world": True, "motion": 4, "position": [100.0, 200.0, 300.0], "rotation": [0.0, 0.0, 0.0, 1.0]}
+        sawmill = {"id": 0x71DFC, "base": 0x71C47, "type": self.FURN_TYPE, "cell": 0x9732, "flags": 0, "position": [0.0, 0.0, 0.0],
+                   "collision": [log_body, other_body]}
+        shifted = {**sawmill, "collision": [{**log_body, "position": [20096.0, -43625.0, 120.0]}, other_body]}
+        self.assertEqual(world_differences({sawmill["id"]: sawmill}, {shifted["id"]: shifted}), {})
+        missing_in_world = {**sawmill, "collision": [{**log_body, "in_world": False}, other_body]}
+        self.assertIn("collision", next(iter(world_differences({sawmill["id"]: sawmill}, {missing_in_world["id"]: missing_in_world}).values())))
+        moved_wheel = {**sawmill, "collision": [log_body, {**other_body, "position": [150.0, 200.0, 300.0]}]}
+        self.assertIn("collision", next(iter(world_differences({sawmill["id"]: sawmill}, {moved_wheel["id"]: moved_wheel}).values())))
+
+    def test_cover_plate_pose_is_still_reported(self):
+        plate = {
+            "id": 0x402A89C, "base": 0x1BA5A, "type": self.ACTI_TYPE, "cell": 0x123, "flags": 0, "changes": 2,
+            "position": [0.0, 0.0, 0.0],
+            "pose": {"CoverPlate01": {"position": [0.0, 0.0, 0.0], "rotate": [1.0] + [0.0] * 8}},
+        }
+        turned = {**plate, "pose": {"CoverPlate01": {"position": [0.0, 0.0, 0.0], "rotate": [0.0, 1.0] + [0.0] * 7}}}
+        self.assertIn("pose", next(iter(world_differences({plate["id"]: plate}, {turned["id"]: turned}).values())))
+
+
 if __name__ == "__main__":
     unittest.main()
