@@ -1894,19 +1894,29 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     [[nodiscard]] std::vector<uint32_t> CompassEnemies() const;
     // Effect visuals: an effect with hit visuals (burning) starts or ends on the actor (EffectEvents raises it).
     void Burns(uint32_t aActor, uint32_t aEffect, bool aOn);
+    // An effect's MGEF flags (FX Persist, No Hit Effect); an effect not listed is taken as one with persisting visuals.
     std::map<uint32_t, uint32_t> EffectVisualFlags;
+    [[nodiscard]] uint32_t VisualFlagsOf(uint32_t aEffect) const noexcept
+    {
+        const auto it = EffectVisualFlags.find(aEffect);
+        return it == EffectVisualFlags.end() ? 0 : it->second;
+    }
     std::vector<std::pair<uint32_t, uint32_t>> FlashedVisuals;
     void StartsHitVisuals(uint32_t aActor, uint32_t aEffect, float aDuration, uint32_t aCastingType);
     bool FlashEffectHitVisuals(uint32_t aFormId, uint32_t aEffectFormId) noexcept override
     {
         if (!Actors.contains(aFormId) || !Actors.at(aFormId).Loaded ||
-            !HitVisualsRules::Allowed(EffectVisualFlags[aEffectFormId], false))
+            !HitVisualsRules::Allowed(VisualFlagsOf(aEffectFormId), false))
             return false;
         FlashedVisuals.emplace_back(aFormId, aEffectFormId);
         return true;
     }
     std::vector<ActiveEffectInfo> GetActorActiveEffects(uint32_t aFormId) const noexcept override;
-    bool EffectHasHitVisuals(uint32_t) const noexcept override { return true; }
+    // SkyrimBridge reads GetHitVisuals(id): only an FX Persist effect's visuals are listed for copies to hold.
+    bool EffectHasHitVisuals(uint32_t aEffectFormId) const noexcept override
+    {
+        return !EffectVisualFlags.contains(aEffectFormId) || HitVisualsRules::Allowed(VisualFlagsOf(aEffectFormId), true);
+    }
     // Nothing plays on an actor with no 3D (SkyrimBridge: no NiNode, ApplyHitVisuals has nothing to attach to).
     bool PlayEffectHitVisuals(uint32_t aFormId, uint32_t aEffectFormId) noexcept override
     {

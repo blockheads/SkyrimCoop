@@ -103,3 +103,42 @@ SCENARIO("The host's calendar runs on the guests' games", "[world]")
     party.Until([&] { return guest.Calendar.DaysPassed == 231 && guest.Calendar.Day == 18; },
                 "the host's wait reaches the guest");
 }
+
+// late-join-gets-calendar: a guest leaving keeps the host's days (not its own save's) and counts on from them; a wait the
+// host makes while the guest is away reaches it when it joins again.
+SCENARIO("A guest keeps the host's days when it leaves and joins again with the host's later date", "[world][join]")
+{
+    Party party(1, SmokeWorld, false);
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& guest = Party::Engine(party.Guest());
+    const auto cWaitsDay = [](TimeModel& aCalendar) {
+        ++aCalendar.Day;
+        ++aCalendar.DaysPassed;
+    };
+    host.Calendar.Day = 17;
+    host.Calendar.Month = 8;
+    host.Calendar.DaysPassed = 230;
+    guest.Calendar.DaysPassed = 5; // its own save's
+    const auto cOnHostsDate = [&] { return guest.Calendar.DaysPassed == host.Calendar.DaysPassed && guest.Calendar.Day == host.Calendar.Day && guest.Calendar.Month == 8; };
+
+    party.Join(party.Guest());
+    cWaitsDay(host.Calendar);
+    party.Until(cOnHostsDate, "the host's wait reaches the guest");
+    REQUIRE(guest.Calendar.DaysPassed == 231);
+
+    party.Leave(party.Guest());
+    party.Until([&] { return !party.Guest().GetTransport().IsOnline(); }, "the guest is out");
+    cWaitsDay(host.Calendar);
+    for (int i = 0; i < 10; ++i)
+        party.Frame();
+    THEN("away, its own clock runs on from the host's days, not its save's")
+    {
+        CHECK(guest.Calendar.DaysPassed == 231);
+        CHECK(guest.Calendar.Day == 18);
+    }
+
+    party.Join(party.Guest());
+    party.Until(cOnHostsDate, "joining again, it takes the host's days passed and date",
+                [&] { return std::format("guest's days passed {}, day {}; host's {}, {}", guest.Calendar.DaysPassed, guest.Calendar.Day, host.Calendar.DaysPassed, host.Calendar.Day); });
+    CHECK(guest.Calendar.DaysPassed == 232);
+}
