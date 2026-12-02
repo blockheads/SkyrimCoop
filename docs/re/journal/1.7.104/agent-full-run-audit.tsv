@@ -1,0 +1,6 @@
+time	op	id	rva	item
+2026-12-02T22:26:27Z	read	38559	0x6c9200	{"name": "Actor::WouldAttackKill"}
+2026-12-02T22:27:26Z	read	44017	0x7f1cc0	{"name": "sub_1407F1CC0"}
+2026-12-02T22:43:27Z	comment		0x54fd2c	{"addr": "0x14054FD2C", "comment": "Refused pair: LayoutParticipants 32792 or the victim's half (Func5 41557) failed -> Deactivate each added half (vfunc 7): the PairEnd/pairedStop inputs, then the action falls to a plain attack. Seen with a victim 22-32 units below its attacker (frozen-wolf-kill-move, kill-moves.md)"}
+2026-12-02T22:43:27Z	comment		0x7f1e3b	{"addr": "0x1407F1E3B", "comment": "kFatal (0x20): target Health + GetDifficultyDamage(damage) * VATS mult <= 0. Skipped entirely when the target is invulnerable (MagicTarget vfunc 4: base flag, ghost, or vfunc 0x5E)"}
+2026-12-02T22:43:27Z	name	44017	0x7f1cc0	{"addr": "0x1407F1CC0", "name": "HitData::coop_SetFatalFlags"}

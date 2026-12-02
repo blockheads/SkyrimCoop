@@ -252,6 +252,29 @@ Not settled. Playtest item 16. What limits a kill move here may be the idles' he
 - The refused swings at 18.4 and 35.6 logged `PairEnd`/`pairedStop` inputs before the plain `attackStart`, those at 35.3
   and 43 none. Inferred: a pair begun and refused in the first two, never picked in the others. Which check refused is not read.
 
+## What a first blow needs (2026-12-02, `frozen-wolf-kill-move`)
+
+A blow is a kill move only if all of these hold for the attacker's game, in this order:
+
+1. **The pick** (the idle tree, "Every kill move"): `ShouldAttackKill` = `Actor::WouldAttackKill` 38559: the target alive
+   and `CanBeKilledBy` (37229), then a predicted hit's `kFatal`, set in `HitData::coop_SetFatalFlags` (`0x1407F1CC0`,
+   from `HitData::Populate` 44001) when the target's health plus the hit's `GetDifficultyDamage` 37506 is at or below
+   0, and never for an invulnerable target (`MagicTarget` vfunc 4, 37725: the base's flag, a ghost, or vfunc 0x5E);
+   false too when the attacker's `doNoDamage` (middle-high `+0x324`, 39996) is set and it is not in combat. No random
+   number; `IsLastHostileActor` 21743, the facing (90..270), `GetTargetHeight` -35..35 and the weapon type. The
+   harness's `idle_conditions` on the kill move idle (a wolf's `0x100ECB`) lists each.
+2. **The pair's start** (`StartPair` 32803): `AddParticipant` 32782 for each half, `LayoutParticipants` 32792 (the
+   support swept to its mark at the lead's height), the victim's half (`Func5` 41557). Any failing deactivates both
+   halves (`0x14054FD2C`): `PairEnd`/`pairedStop` inputs from `StartPair`, no `pa_` action, a plain `attackStart`.
+   Measured: the guest 22 to 32 units above a wolf's copy, every idle condition true, refused that way (3 runs); once
+   `GetTargetHeight` itself failed (the copy over 35 below), and a run before these showed no `PairEnd` at all (not
+   picked, fits the same). The copy level with the guest (within 10): the pair started, 3 of 3. Which of the layout and
+   the victim's half refused is not read; the layout's sweep into the floor fits "Slopes".
+3. **The claim** (a guest's blow on a host NPC): the host's word, "Claimed pairs".
+
+A copy of an NPC frozen as it spawned bobs 10 to 30 units under its owner (`docs/bugs.md`, "A copy of an NPC frozen at
+spawn bobs"), which is what broke step 2 in the scenario: it now lets the wolf land thawed and freezes it there.
+
 ## By weapon (measured 2026-11-22, `kill-moves-by-weapon`)
 
 A restrained bandit (`3DE53`) or wolf, one hit from death, `KillMoveRandom` 100. Each paired on both games, the

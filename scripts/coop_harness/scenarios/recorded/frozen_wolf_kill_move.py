@@ -2,8 +2,8 @@
 
 Recorded with the repro MCP (docs/design/repro-mcp.md)."""
 # recorded: 20261118-121025-frozen-wolf-kill-move.jsonl, 13 calls (scripts/check_scenarios.py)
-# hand-written: the recording kept only its passing detours; one forced kill-move blow in range, then what the host's
-# refusal leaves (a plain swing, the pair ended), as GameTests pair_claim_flows.cpp does
+# hand-written: the recording kept only its passing detours; one forced kill-move blow in range, the wolf level with the
+# guest, then what the host's refusal leaves (a plain swing, the pair ended), as GameTests pair_claim_flows.cpp does
 import math
 
 from ...common import KILL_MOVE_RANDOM, MELEE_GAP
@@ -19,6 +19,14 @@ def run(ctx):
         ctx.name_players()
         ctx.stage({'players': {'guest': {'near': 'host_player', 'gap': 150}}, 'npcs': [{'name': 'wolf1', 'base': '23ABE'}], 'items': [{'who': 'guest', 'item': '139B9', 'count': 1, 'equip': True}]})
         wolf, copy = ctx.resolve('wolf1', 'host'), ctx.resolve('wolf1', 'guest')
+        # Frozen as it spawned, the wolf's copy bobs up to 30 units under its owner (bugs.md, "A copy of an NPC frozen at
+        # spawn bobs"), and a pair whose victim stands that far below its attacker never starts (kill-moves.md, "The
+        # height a pair needs"). It lands thawed, then is frozen where it stands.
+        ctx.freeze("", wolf, False)
+        level = lambda: abs(ctx.place_of("client", copy)[2] - ctx.host_world(wolf)["placement"]["position"][2]) < 2
+        rests = ctx.comes_to_rest(lambda: ctx.place_of("client", copy))
+        ctx.wait_for("[client] the wolf's copy rests at its owner's height", lambda: rests() and level(), 5)
+        ctx.freeze("", wolf)
         ctx.console_on("client", "set KillMoveRandom to 100")
         ctx.draw("client")
         ctx.console_on("", f"{wolf:08X}.damageav health {ctx.host_world(wolf)['values']['health'] - 3:.0f}")
@@ -31,7 +39,8 @@ def run(ctx):
         ctx.wait_for("[client] the wolf's copy faces the guest", lambda: abs((math.degrees(
             ctx.actors_on("client")[str(copy)]["rotation"][2]) - front + 180) % 360 - 180) < 10, 5)
         ctx.place_before("client", copy, MELEE_GAP, front)
-        ctx.wait_for("[client] a blow now is a kill move on the wolf's copy", lambda: (c := ctx.player_command(
+        level_with = lambda: abs(ctx.my_position("client")[2] - ctx.place_of("client", copy)[2]) < 10
+        ctx.wait_for("[client] a blow now is a kill move on the wolf's copy, level with the guest", lambda: level_with() and (c := ctx.player_command(
             "client", {"cmd": "kill_move_check", "victim": copy})).get("should_attack_kill") and c.get("attack_target") == copy, 3)
         mark = ctx.log_trail("client", 1 << 62)[1]
         with AnimTrace(ctx, "frozen-wolf-kill-move", {"client": {0x14: "player", copy: "wolf"}}, video=False):

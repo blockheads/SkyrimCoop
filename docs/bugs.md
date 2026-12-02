@@ -25,6 +25,7 @@ every other section needs the duo.
 - [Headtracking on copies](#headtracking-on-copies): medium
 - [Animation mods' random picks](#animation-mods-random-picks): small
 - [Creature copies wobble](#creature-copies-wobble): small
+- [A copy of an NPC frozen at spawn bobs](#a-copy-of-an-npc-frozen-at-spawn-bobs): small
 - [A copy without its weapon](#a-copy-without-its-weapon): medium
 - [A refused rider left crouched](#a-refused-rider-left-crouched): small
 - [The Greybeards scene never casts the host's player](#the-greybeards-scene-never-casts-the-hosts-player): small
@@ -247,6 +248,23 @@ Size: small. Needs: IDA, duo (`jitter`), then a fast test.
     furniture"); these creatures' controllers carry `kQuadruped` and `kCanPitch`/`kCanRoll`, which tilt the capsule to the
     ground (`bhkCharacterController::sub_78292`). Not yet read: whether that tilt moves the reported position.
   - Test: `jitter` on a creature, then a fast test once the cause is read.
+
+### A copy of an NPC frozen at spawn bobs
+
+A host NPC whose AI is switched off as it spawns (the harness's `freeze`, as `stage` does; a quest script's `EnableAI(false)`
+the same way, inferred): its copy on the guest never settles. A player would see the NPC bob in place.
+
+Agent task: Read what moves the copy's controller while its owner sends nothing new (its owner frozen mid-fall, its
+step velocity -16, is the lead), then a GameTests case.
+
+Size: small. Needs: the duo, IDA.
+
+- **Measured** (2026-12-02, duo, QASmoke stage, a restrained wolf `23ABE` frozen by `stage`): the owner still at z 6977.35;
+  its copy's character controller cycling between 6985 and 7064 every second or so (velocity -11 to +37), the copy's
+  reference 6955 to 6987 (16 samples over 4 s). Thawed: the copy at once at 6977.25 and still; frozen again after that:
+  still (10 samples). So freezing a landed NPC is fine; freezing one as it spawns is not.
+- Effect seen: `frozen-wolf-kill-move` refused the guest's kill move on its own game in 3 of 4 runs (the copy 22 to 32
+  below the guest; kill-moves.md, "What a first blow needs"). The scenario now freezes the wolf after it lands.
 
 ### A copy without its weapon
 
