@@ -3,7 +3,7 @@
 Recorded with the repro MCP (docs/design/repro-mcp.md)."""
 # recorded: 20261115-105945-host-tavern-like-vanilla.jsonl, 2 calls (scripts/check_scenarios.py)
 NAME = 'host-tavern-like-vanilla'
-TAGS = ['physics']
+TAGS = ['physics', 'heavy']
 DOC = "The host's player walks through a tavern table's worth of items set on the floor (collision_trial tavern: cheese wheels, bottles, food, a bucket, pots; 16 objects). In each game they move as in a game with no session (the vanilla baseline's ranges for the pile: how many move, how far, how long, how fast, no jump in a frame, no shaking), and both games rest each at one place."
 
 

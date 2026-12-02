@@ -9,11 +9,6 @@ from ..utilities import log
 from ..objects import AnimTrace
 
 
-def scenario_steady_state(ctx):
-    """Desync checker: every actor's full state matches between owner and copy."""
-    if problems := ctx.check_desync():
-        raise ctx.failure("desync: " + " | ".join(problems))
-
 def scenario_move_host_npc(ctx):
     """Host moves its NPC to a player; the client's copy must end up where the host's NPC is."""
     npc, _, copy = ctx.spawn_host_npc(LYDIA, restrained=True)
@@ -224,22 +219,29 @@ def frame_speeds(path, lengths=None):
     return [((t0 + t1) / 2, (x1 - x0) / lengths.get(t0, 1 / 60)) for (t0, x0), (t1, x1) in zip(path, path[1:]) if t1 > t0]
 
 
-def strafe_stutters(owner, copy, delay, tolerance=0.35, settle=0.1, owner_lengths=None, copy_lengths=None):
+def strafe_stutters(owner, copy, delay, tolerance=0.35, settle=0.1, owner_lengths=None, copy_lengths=None,
+                    max_frame=0.025, max_gap=0.030):
     """The copy's frames that move more than `tolerance` faster or slower than its owner did then, where the owner
-    moved steadily for `settle` seconds either side (a turn blends over a snapshot interval): (time, owner's speed,
-    copy's speed)."""
-    theirs, found = frame_speeds(owner, owner_lengths), []
-    for t, speed in frame_speeds(copy, copy_lengths):
-        at = t - delay
+    moved steadily for `settle` seconds either side (a turn blends over a snapshot interval) and the copy and its
+    neighbours ran evenly (`dt <= max_frame`, `gap <= max_gap`): ([(time, owner's speed, copy's speed)], frames judged)."""
+    copy_lengths = copy_lengths or {}
+    theirs, found, judged = frame_speeds(owner, owner_lengths), [], 0
+    steps = [(t0, t1, (x1 - x0) / copy_lengths.get(t0, 1 / 60), copy_lengths.get(t0, 1 / 60), t1 - t0)
+             for (t0, x0), (t1, x1) in zip(copy, copy[1:]) if t1 > t0]
+    for i, (t0, t1, speed, _, _) in enumerate(steps):
+        if any(dt > max_frame or gap > max_gap for _, _, _, dt, gap in steps[max(0, i - 1):i + 2]):
+            continue
+        at = (t0 + t1) / 2 - delay
         near = [v for tt, v in theirs if abs(tt - at) <= settle]
         if len(near) < 5:
             continue
         typical = sorted(near)[len(near) // 2]
         if abs(typical) < 200 or max(near) - min(near) > 0.15 * abs(typical):
             continue
+        judged += 1
         if abs(speed - typical) > tolerance * abs(typical):
-            found.append((round(t, 3), round(typical), round(speed)))
-    return found
+            found.append((round((t0 + t1) / 2, 3), round(typical), round(speed)))
+    return found, judged
 
 
 def animation_lags(entries, game, who, yaw):
@@ -292,8 +294,12 @@ def scenario_copy_strafes_with_owner(ctx, strafer=""):
     if lags and (sum(lags) / len(lags) > 16 or max(lags) > 34):
         raise ctx.failure(f"[{watcher or 'host'}] the copy slides the new way in its old strafe: its animation flips "
                           f"{sorted(lags)} ms after its movement turns (a frame on average, two at most)")
-    if stutters := strafe_stutters(owner, theirs, result["delay"], owner_lengths=frame_lengths(trace.entries, strafer, "owner"),
-                                   copy_lengths=frame_lengths(trace.entries, watcher, "copy")):
+    stutters, judged = strafe_stutters(owner, theirs, result["delay"], owner_lengths=frame_lengths(trace.entries, strafer, "owner"),
+                                       copy_lengths=frame_lengths(trace.entries, watcher, "copy"))
+    if judged < 30:
+        raise ctx.failure(f"[{watcher or 'host'}] only {judged} of the copy's frames ran evenly beside a steady owner: "
+                          "too few to judge its strafe")
+    if stutters:
         raise ctx.failure(f"[{watcher or 'host'}] the copy stutters: {len(stutters)} frames off its owner's steady speed by "
                           f"over a third, e.g. (owner, copy) {[(o, c) for _, o, c in stutters[:5]]}")
 

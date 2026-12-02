@@ -103,6 +103,17 @@ every other section needs the duo.
 - [A guest's rejoin from the host's menu load](#a-guests-rejoin-from-the-hosts-menu-load): small
 - [Seen once in the run of 2026-11-28](#seen-once-in-the-run-of-2026-11-28): small
 
+**Found by the audit of 2026-12-01**
+
+- [The guest's menu never takes a pick](#the-guests-menu-never-takes-a-pick): small
+- [A guest's game hangs at barter](#a-guests-game-hangs-at-barter): small
+- [A guest crash in the head update](#a-guest-crash-in-the-head-update): small
+- [The host's combat flag after a live scene](#the-hosts-combat-flag-after-a-live-scene): small
+- [Seen in the audit of 2026-12-01](#seen-in-the-audit-of-2026-12-01): small
+- [Two gate candidates failed once in five (2026-12-02)](#two-gate-candidates-failed-once-in-five-2026-12-02): small
+- [The knockdown-rising smoke test fails on a loaded machine](#the-knockdown-rising-smoke-test-fails-on-a-loaded-machine): small, no duo
+- [Seen in the gate's shuffled run of 2026-12-01](#seen-in-the-gates-shuffled-run-of-2026-12-01): small
+
 **Test tools**
 
 - [The gate fails on GameTests now and then](#the-gate-fails-on-gametests-now-and-then): medium to large, no duo
@@ -648,6 +659,9 @@ Size: small. Needs: GameTests, then the duo.
   shuffled rerun.
 - 2026-11-23 (`agent/golden-claw-quest`): `party-item-moves-guest` passed, then `party-item-moves-host` stopped at its
   start with both copies holding the key: the cleanup removed it from both players by console 0.1 s apart.
+- 2026-12-01 (the audit): the baseline now compares what each player and copy carries, so the flow that leaves the
+  stack fails at its own cleanup, 3 of 3: `party-item-moves-host` and `-guest` (both copies keep the key),
+  `party-quest-item-guest` (the Golden Claw), `party-buys-house-host` and `-guest`. The baseline save puts it back.
 
 ### The guest's highlight with a still mouse
 
@@ -1039,6 +1053,9 @@ Journal > System > Load list opens and the guest's does not ("the load list open
 since 9eab5ed60 (2026-11-27) a game's Load lists only the loaded playthrough's saves, so a guest with none may show no
 list at all, and the scenario's expectation would be the stale part.
 
+- 2026-12-01 (the audit), 3 of 3: the same timeout, and the Journal stayed open on the guest, so the next flow's
+  input went to it (`guest_drops_on_bottles_like_vanilla`). The baseline now closes a left menu with Esc.
+
 Agent task: read what the guest's Load list does with no save of its playthrough, then fix the scenario or the menu.
 
 Size: small. Needs: the duo.
@@ -1095,6 +1112,131 @@ Size: small. Needs: the duo.
 - `host-drags-dead-guest` (2026-11-29): its end comparison on the wolf's `ai_state.head_track`, the host ['session 1']
   against the guest's copy [].
 - `party-travel-mounted-guest` (2026-11-29): "[client] does not take input: menus ['Fader Menu']".
+
+## Found by the audit of 2026-12-01
+
+The full default run (463 flows) on `agent/test-suite-audit`, then each of its 49 failures 3 more times in one boot:
+"2 of 3" counts those reruns. Logs: `build/coop-test/audit/` in that worktree.
+
+### The guest's menu never takes a pick
+
+Stands alone: the guest's dialogue menu after its copy's line.
+
+Agent task: Find why the guest's dialogue menu stays locked after its copy's line in `follower-hireling` and
+`dialogue-question-answered-by-who-can`.
+
+Size: small. Needs: the duo.
+
+- **3 of 3 each, and again alone** (`follower-hireling`, `dialogue-question-answered-by-who-can`,
+  `dialogue-refused-pick-restores-list`): "[client] the menu takes a pick" times out after 10 s. The wait's readout
+  shows two shapes. `follower-hireling`: nobody talks, and the guest's SWF holds `allow_progress 0` (state 1,
+  3 options). `dialogue-question-answered-by-who-can`: the speaker's copy still voices its line 10 s on (state 1,
+  `allow_progress 1`). Alone, `dialogue-refused-pick-restores-list` instead stops at "[client] its menu lists the
+  client's answer, not being a Nord" (60 s).
+  - Start: the guest's dialogue log and its SWF's `bAllowProgress` through the copy's line end (dialogue.md, "A press
+    after a line's end").
+
+### A guest's game hangs at barter
+
+Stands alone: barter's stock after the host's script takes an item.
+
+Agent task: Find why the guest's game stops answering in `guest-barter-follows-merchant-stock`.
+
+Size: small. Needs: the duo.
+
+- **3 of 3, and in the full run:** the guest barters with Belethor's copy, the host's script takes the named sword,
+  and "[client] the copy's reconcile takes the sword" times out after 5 s; the guest's game then answers no harness
+  command, and the runner boots the duo again. No crash log: a hang, not a crash.
+  - Start: the watchdog's report on the guest's hang (`docs/design/testing.md`, Heap tools on the duo), beside the
+    scenario's fix (barter's stock merges the merchant's own lists, 0x14023D080: `InventoryChanges::MergeInto`,
+    16135, read in IDA, journal `agent-fabien-crashes.tsv`). The hang's cause is open: nothing here ties it to the merge.
+
+### A guest crash in the head update
+
+Stands alone: one crash.
+
+Agent task: Find the freed memory the guest's head update read in `guest-weather-own-region`.
+
+Size: small. Needs: the duo.
+
+- **Once, in the third rerun** of `guest-weather-own-region`: the guest crashed in our plugin, reading `0xDBDB...`
+  (freed memory, inferred from the fill pattern; no allocation history was taken) on a job thread, in the `ActorHeadUpdateEvent` handler (`RunnerService`). On the stack: a
+  `BSDynamicTriShape` "MaleHeadNord", its facegen material, and Character `FF000DFA`. Its other two reruns failed
+  differently: an NPC's facing (Enthir, 23 degrees) and 18 banner poses at the end, then the guest stopped answering.
+  The crash log: the guest's `SKSE/crash-2026-12-01-15-58-37.log`. PR #190 changed the head hook.
+- **Again in the gate's shuffled run (2026-12-01), `party-panel`, 1 of 5:** during the flow's cog swap the guest
+  crashed in our plugin reading `0x388` (`mov r8d, [rbx]`), a `QueuedHead` and a `BSFadeNode` "skeleton.nif" in the
+  registers: `SKSE/crash-2026-12-01-22-16-26.log`. Not shown to be the same fault.
+
+### The host's combat flag after a live scene
+
+Stands alone: one field on the host's player.
+
+Agent task: Find why the host's player ends a scene in combat while its copy on the guest does not.
+
+Size: small. Needs: the duo.
+
+- **2 of 3** `copy-leaves-water-with-owner`, **1 of 3** `dive-client-player` (and both in the full run, with
+  `dive-host-player` and `party-travel-mounted-guest`): the end comparison has the host's player
+  `ai_state.in_combat` true and the guest's copy of it false. The baseline's reset stops the combat afterwards
+  (`player.stopcombat`), so the next flow starts clean.
+
+### Seen in the audit of 2026-12-01
+
+Size: small. Needs: the duo.
+
+- `death-wipe-host-loads`, 3 of 3: twice "the host's load restores the checkpoint on both games" timed out after
+  120 s; once the host's player ended with the checkpoint's items (its baseline save put them back).
+- `guest-push-mixed-like-vanilla`, 2 of 3: the host's object peaks at 339.7 and 333.3, under vanilla's 340.8
+  (Physics, above): the guest's push is slower than vanilla's.
+- `follower-guest-recruits` 2 of 3 and `follower-travels-with-anchor` 3 of 3: "desync before removing" the follower,
+  on wildlife (an elk or a stump 90 to 120 units apart) and once Hilde's `sit_sleep` (host 3, guest 0).
+- `party-item-sold-guest`, 3 of 3: barter lists the Iron Sword without its "[P]" (The party's sword unnamed at a
+  merchant, above).
+
+### Two gate candidates failed once in five (2026-12-02)
+
+Shuffled, five passes each (`build/coop-test/audit/admit-10.log`); cause not looked into for either.
+
+- `copy-jumps-smoothly-guest`, 4 of 5: "the copy's jump is off its owner's: peaks 74 / 73", worst frame 44.4 units
+  off, mean 3.5, delay 0.22 s.
+- `fus-ro-dah-host-hits-guest`, 4 of 5: afterwards the guest's own player "floats 28 units above the floor".
+
+### The knockdown-rising smoke test fails on a loaded machine
+
+`GameTests` "A host NPC gets up from a knockdown: its copy's ragdoll follows its owner's until both stand"
+(`physics_flows.cpp:999`) failed 3 of 30 runs on 2026-12-02 with the duo running, and blocked a push once: "the copy's
+head ended 38.9 units from its owner's, 0 while both rose". It passes alone. The file times steps with
+`steady_clock`, so the likely cause is real time in a test that should step a fake clock; not confirmed. No duo needed.
+
+### Seen in the gate's shuffled run of 2026-12-01
+
+Size: small. Needs: the duo.
+
+`--tag gate --shuffle --repeat 5` on the audit's and test-speed's merged code, twice (`build/coop-test/audit/gate-5x.log`,
+`gate-5x-2.log`). The second run, without the brewing flow: 45 of 51 flows passed 5 of 5, and those 45 are the gate.
+The flows below left it and join again at 5 of 5 (failures in run 1 of 5, run 2 of 5):
+
+- **The alchemy lab's arms after a guest brews** (`guest-poison-coating-reaches-host`; run 1: 18 failures in 13 later
+  flows): after it, QASmoke's lab `10196B` (FURN BAD0C) has `Emit_LargeOuterArms` and `Emit_LargeOuterArms:0` turned
+  differently in the two games, still in both, for minutes (it ended at a host load or a restart). The brewing flow
+  itself passes. Start: whether the host's game plays the lab's animation for the guest's copy.
+- `world-changes-reach-guest` (2, 3): the door's put-back leaves `open_state` 1 vs 3, the guest with a `close` event
+  more, `Object07` and `Ruins_WoodenDoor02` 40 units apart.
+- `host-cannot-loot-guest` (1, 2): door `200CAAC` (DOOR 2C155) lock level 25 on the host, 0 on the guest; once the
+  same door's pose with it. The door is `world-changes-reach-guest`'s.
+- `host-loads-party` and `host-menu-loads-party` (1, 1 each): "desync before removing" the NPC, the guest's player
+  `state.casting` `[0, 0, 0, 409782]` against the host's copy of it `[0, 0, 0, 0]`, the guest still casting at cleanup.
+- `guest_keeps_own_state_on_reload` (1, 1): the guest's `favorite_items` empty after the reload.
+- `kill-moves-cross-frozen-copy` (0, 1): "the two swings did not start a pair on each game: nothing crossed".
+
+Once in run 1, not in run 2 (still in the gate):
+
+- `dialogue-lucan-claw-under-stress`, 2 of 5: the host's engine says `MS13__0003BC61_1` twice more than the guest's copy.
+- `guest-guard-arrest-fine`: "the guest follows the host's weather and calendar" timed out after 5 s.
+- `ragdoll-lies-as-host`: the copy's body 14 turned back 7 times within a second, its owner's once.
+- Four flows "left behind: calendar hour 12.08": the harness skipped the world's reset on a status read from before a
+  load; fixed (the reset is unconditional again), none in run 2.
 
 ## Test tools
 
