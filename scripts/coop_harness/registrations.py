@@ -429,7 +429,10 @@ def register_flows(registry):
                  doc="NPC: equip, remove, recover from copy equipment drift.")
     registry.add("party-reward-reaches-everyone", ["party-items", "inventory", "quest"],
                  lambda ctx: party_items.scenario_party_reward_reaches_everyone(ctx),
-                 doc="A quest's stage fragment gives the player an item (Cidhna Mine's skooma): every player carries it as [P], and chat says so.")
+                 doc="A quest's stage fragment gives the player an item (Cidhna Mine's skooma): every player gets its own copy, and chat says so.")
+    registry.add("guest-items-reach-quest-count", ["party-items", "inventory", "quest"],  # hand-written: driven through the MCP first
+                 lambda ctx: party_items.scenario_guest_items_reach_quest_count(ctx),
+                 doc="The guest picks up Nightshade during Ingun's quest: the host's quest counts the guest's, and a removal counts down.")
     registry.add("arvels-journal-guest-loots", ["party-items", "inventory", "quest", "late-save"],  # hand-written: the review's case, read first
                  lambda ctx: party_items.scenario_arvels_journal_guest_loots(ctx),
                  doc="The guest loots Arvel's body: his journal is the party's, the host's player holding the real one.")
@@ -446,8 +449,8 @@ def register_flows(registry):
                          "its containers and sleeps in its bed with no crime.")
         registry.add(f"party-item-moves-{game}", ["party-items", "inventory", "objects"],
                      lambda ctx, game=game: getattr(party_items, f"scenario_party_item_moves_{game}")(ctx),
-                     doc=f"{who.capitalize()} gets a key: every player carries it as [P], and a drop, a pickup, a store in a "
-                         "chest and a take each reach every player.")
+                     doc=f"{who.capitalize()} gets a key: every player gets its own copy; the other's drop, pickup, store and "
+                         "take move only its own, and nobody gets a second.")
         registry.add(f"party-quest-item-{game}", ["party-items", "inventory", "quest"],
                      lambda ctx, game=game: getattr(party_items, f"scenario_party_quest_item_{game}")(ctx),
                      doc=f"{who.capitalize()} picks up the Golden Claw while MS13 holds it: every player carries one claw.")

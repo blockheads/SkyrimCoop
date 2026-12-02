@@ -16,6 +16,7 @@
 #include <items/ContainerTransfers.h>
 #include <core/SessionIds.h>
 #include <TESObjectREFR.h>
+#include <Papyrus/ItemEvents.h>
 
 namespace
 {
@@ -66,6 +67,13 @@ Inventory::Entry HostEngine::MoveAliasStack(TESObjectREFR& aContainer, TESBoundO
     else if (moved.Count)
         World::Runner().Trigger(ItemsChangedEvent{aContainer.formID});
     return moved;
+}
+
+void HostEngine::HearItemChange(uint32_t aPlayer, const Inventory::Entry& acItem) noexcept
+{
+    const uint32_t cCopy = Utils::GetFormIdBySessionId(aPlayer);
+    if (TESForm* pItem = cCopy ? TESForm::GetById(ItemForm(acItem.BaseId)) : nullptr)
+        ItemEvents::RaiseOnPlayerAliases(pItem, acItem.Count, cCopy);
 }
 
 std::optional<GameId> HostEngine::DropPartyItem(const Inventory::Entry& acItem, uint32_t aPlayer) noexcept

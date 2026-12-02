@@ -273,7 +273,7 @@ SCENARIO("A guest taking a party item from a chest gives it to every player", "[
     Inventory::Entry tagged;
     tagged.BaseId = GameId(0, kSword);
     tagged.Count = 1;
-    tagged.ExtraName = "[P] Iron Sword";
+    tagged.ExtraName = "[Q] Iron Sword";
     party.As(party.Host(), [&] { host.PlayerSetsItems(kChest, kSword, 1, {tagged}); });
     party.Until([&] { return PlayerCopies(host).size() == 1 && PlayerCopies(guest).size() == 1 && guest.References.at(kChest).Items[kSword] == 1; },
                 "the chest holds the party's sword on both games");
@@ -282,7 +282,7 @@ SCENARIO("A guest taking a party item from a chest gives it to every player", "[
     const auto cTagged = [](const FakeEngine& acEngine, uint32_t aActor) {
         int32_t count = 0;
         for (const auto& cEntry : acEngine.EntriesOf(aActor, kSword))
-            if (cEntry.ExtraName == "[P] Iron Sword")
+            if (cEntry.ExtraName == "[Q] Iron Sword")
                 count += cEntry.Count;
         return count;
     };
@@ -415,7 +415,7 @@ namespace
 {
 constexpr uint32_t kBorkulsKey = 0xABB00; // a key an alias holds, not a quest object (MS02's BorkulKey)
 
-// Every player and copy carries aCount of the item, the host's player's with its alias, named "[P] <name>".
+// Every player and copy carries aCount of the item, the host's player's with its alias, named "[Q] <name>".
 void ExpectShared(ArvelsBody& aBody, uint32_t aItem, const char* acpTagged, int32_t aCount = 1)
 {
     const auto cCount = [aItem](const FakeEngine& acEngine, uint32_t aHolder) { return acEngine.CountOf(aHolder, aItem); };
@@ -476,7 +476,7 @@ SCENARIO("A guest takes an alias's item that is not a quest object: the party's,
     ArvelsBody body;
     ArvelHasJournal(body);
     GuestTakesJournal(body);
-    ExpectShared(body, kArvelsJournal, "[P] Arvel's Journal");
+    ExpectShared(body, kArvelsJournal, "[Q] Arvel's Journal");
     CHECK(body.host.Quests.at(kGoldenClawQuest).CurrentStage == 37);
 }
 
@@ -485,7 +485,7 @@ SCENARIO("A guest pickpockets an alias's item: the party's, its alias on the hos
     ArvelsBody body;
     ArvelHasJournal(body);
     body.party.As(body.party.Guest(), [&] { body.guest.Pickpockets(body.guest.CopiesOf(kArvel)[0], kArvelsJournal, false); });
-    ExpectShared(body, kArvelsJournal, "[P] Arvel's Journal");
+    ExpectShared(body, kArvelsJournal, "[Q] Arvel's Journal");
     THEN("the real one is Arvel's: stolen")
     {
         CHECK(body.host.EntriesOf(FakeEngine::kPlayer, kArvelsJournal).at(0).ExtraOwner == GameId(0, kArvel));
@@ -498,14 +498,14 @@ SCENARIO("A guest drops a party item an alias holds and picks it up again: the h
     ArvelsBody body;
     ArvelHasJournal(body);
     GuestTakesJournal(body);
-    ExpectShared(body, kArvelsJournal, "[P] Arvel's Journal");
+    ExpectShared(body, kArvelsJournal, "[Q] Arvel's Journal");
     body.party.As(body.party.Guest(), [&] { body.guest.DropsInWorld(body.guest.EntriesOf(FakeEngine::kPlayer, kArvelsJournal).at(0)); });
     ExpectShared(body, kArvelsJournal, "", 0);
     body.party.Until([&] { return body.host.Loose.size() == 1; }, "the journal lies in the host's world");
     CHECK(body.host.Loose.begin()->second.Alias.has_value());
     body.party.Until([&] { return body.guest.Loose.size() == 1 && body.guest.HostDecides.size() == 1; }, "the guest's drop is the host's");
     body.party.As(body.party.Guest(), [&] { body.guest.PicksUp(body.guest.Loose.begin()->first); });
-    ExpectShared(body, kArvelsJournal, "[P] Arvel's Journal");
+    ExpectShared(body, kArvelsJournal, "[Q] Arvel's Journal");
     CHECK(body.host.Loose.empty());
 }
 
@@ -514,7 +514,7 @@ SCENARIO("The host takes a key an alias holds: the party's, its alias kept", "[c
     ArvelsBody body;
     ArvelHasKey(body);
     body.party.As(body.party.Host(), [&] { body.host.MovesStack(body.arvel, FakeEngine::kPlayer, kBorkulsKey, 1); });
-    ExpectShared(body, kBorkulsKey, "[P] Borkul's Key");
+    ExpectShared(body, kBorkulsKey, "[Q] Borkul's Key");
 }
 
 SCENARIO("A guest takes a key an alias holds: the party's, its alias kept on the host's player", "[container-transfer][party-items]")
@@ -525,7 +525,7 @@ SCENARIO("A guest takes a key an alias holds: the party's, its alias kept on the
         const auto cKey = body.guest.EntriesOf(body.guest.CopiesOf(kArvel)[0], kBorkulsKey).at(0);
         REQUIRE(ContainerTransfers::Propose(body.party.Guest(), body.guest.CopiesOf(kArvel)[0], FakeEngine::kPlayer, cKey));
     });
-    ExpectShared(body, kBorkulsKey, "[P] Borkul's Key");
+    ExpectShared(body, kBorkulsKey, "[Q] Borkul's Key");
 }
 
 SCENARIO("A guest stores a party item an alias holds in a chest and takes it back: the host's real one, alias and all", "[container-transfer][party-items]")
@@ -534,7 +534,7 @@ SCENARIO("A guest stores a party item an alias holds in a chest and takes it bac
     ArvelsBody body;
     ArvelHasJournal(body);
     GuestTakesJournal(body);
-    ExpectShared(body, kArvelsJournal, "[P] Arvel's Journal");
+    ExpectShared(body, kArvelsJournal, "[Q] Arvel's Journal");
     body.party.As(body.party.Guest(), [&] {
         const auto cJournal = body.guest.EntriesOf(FakeEngine::kPlayer, kArvelsJournal).at(0);
         REQUIRE(ContainerTransfers::Propose(body.party.Guest(), FakeEngine::kPlayer, kChest, cJournal));
@@ -547,10 +547,10 @@ SCENARIO("A guest stores a party item an alias holds in a chest and takes it bac
         Inventory::Entry journal;
         journal.BaseId = GameId(0, kArvelsJournal);
         journal.Count = 1;
-        journal.ExtraName = "[P] Arvel's Journal";
+        journal.ExtraName = "[Q] Arvel's Journal";
         REQUIRE(ContainerTransfers::Propose(body.party.Guest(), kChest, FakeEngine::kPlayer, journal));
     });
-    ExpectShared(body, kArvelsJournal, "[P] Arvel's Journal");
+    ExpectShared(body, kArvelsJournal, "[Q] Arvel's Journal");
     CHECK(body.host.ContainerCountOf(kChest, kArvelsJournal) == 0);
 }
 
@@ -560,7 +560,7 @@ SCENARIO("A guest's store of a party item the host's player no longer holds stor
     ArvelsBody body;
     ArvelHasJournal(body);
     GuestTakesJournal(body);
-    ExpectShared(body, kArvelsJournal, "[P] Arvel's Journal");
+    ExpectShared(body, kArvelsJournal, "[Q] Arvel's Journal");
     // Another player stored the last real one first: the host's player holds none, the guest's count not yet told.
     body.party.As(body.party.Host(), [&] {
         ScopedInventoryOverride _;
@@ -595,7 +595,7 @@ SCENARIO("A guest stores a quest object it carries as the party's: the host's re
     CHECK(body.host.AliasStacks.contains({kChest, kClaw}));
 }
 
-SCENARIO("A guest takes a key from a chest while carrying its own: it keeps its own and gets the party's", "[container-transfer][party-items]")
+SCENARIO("A guest takes a key from a chest while carrying its own: it keeps both, the host's player gets one", "[container-transfer][party-items]")
 {
     // The review of PR #118: the host told the taker to rename a key it never got, renaming the one it owned instead.
     static constexpr uint32_t kKey = 0x00093B08; // Key to Breezehome
@@ -616,14 +616,11 @@ SCENARIO("A guest takes a key from a chest while carrying its own: it keeps its 
         key.Count = 1;
         REQUIRE(ContainerTransfers::Propose(party.Guest(), kChest, FakeEngine::kPlayer, key));
     });
-    const auto cOf = [&](bool aTagged) {
-        int32_t count = 0;
-        for (const auto& cEntry : guest.EntriesOf(FakeEngine::kPlayer, kKey))
-            count += (cEntry.ExtraName == "[P] Key to Breezehome") == aTagged ? cEntry.Count : 0;
-        return count;
-    };
-    party.Until([&] { return cOf(true) == 1 && cOf(false) == 1; }, "the guest carries its own key and the party's",
-                [&] { return std::format("own {}, party's {}", cOf(false), cOf(true)); });
+    party.Until([&] { return guest.CountOf(FakeEngine::kPlayer, kKey) == 2 && host.CountOf(FakeEngine::kPlayer, kKey) == 1; },
+                "the guest carries both keys, the host's player one",
+                [&] { return std::format("guest {}, host {}", guest.CountOf(FakeEngine::kPlayer, kKey), host.CountOf(FakeEngine::kPlayer, kKey)); });
+    for (const auto& cEntry : guest.EntriesOf(FakeEngine::kPlayer, kKey))
+        CHECK(cEntry.ExtraName.empty());
 }
 
 SCENARIO("A guest drops a party item an alias holds where the host's player cannot: refused, the real one kept", "[container-transfer][party-items][drops]")
@@ -632,7 +629,7 @@ SCENARIO("A guest drops a party item an alias holds where the host's player cann
     ArvelsBody body;
     ArvelHasJournal(body);
     GuestTakesJournal(body);
-    ExpectShared(body, kArvelsJournal, "[P] Arvel's Journal");
+    ExpectShared(body, kArvelsJournal, "[Q] Arvel's Journal");
     body.party.As(body.party.Host(), [&] { body.host.Actors.at(FakeEngine::kPlayer).Cell = 0x0001A26F; }); // another interior
     body.party.As(body.party.Guest(), [&] { body.guest.DropsInWorld(body.guest.EntriesOf(FakeEngine::kPlayer, kArvelsJournal).at(0)); });
     body.party.Until([&] { return body.guest.Loose.empty() && body.guest.CountOf(FakeEngine::kPlayer, kArvelsJournal) == 1; },
@@ -640,6 +637,6 @@ SCENARIO("A guest drops a party item an alias holds where the host's player cann
                          return std::format("guest {} loose {}, host loose {}", body.guest.CountOf(FakeEngine::kPlayer, kArvelsJournal),
                                             body.guest.Loose.size(), body.host.Loose.size());
                      });
-    ExpectShared(body, kArvelsJournal, "[P] Arvel's Journal");
+    ExpectShared(body, kArvelsJournal, "[Q] Arvel's Journal");
     CHECK(body.host.Loose.empty());
 }

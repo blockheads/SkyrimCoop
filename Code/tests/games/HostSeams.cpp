@@ -390,6 +390,12 @@ std::optional<GameId> FakeHostEngine::DropPartyItem(const Inventory::Entry& acIt
     return engine.DropsPartyItem(acItem, Utils::GetFormIdBySessionId(aPlayer));
 }
 
+void FakeHostEngine::HearItemChange(uint32_t aPlayer, const Inventory::Entry& acItem) noexcept
+{
+    FakeEngine& engine = m_engine;
+    engine.AliasesHear(ToGame(acItem.BaseId), acItem.Count, Utils::GetFormIdBySessionId(aPlayer));
+}
+
 bool FakeHostEngine::TakeQuestObject(const GameId& acObject) noexcept
 {
     FakeEngine& engine = m_engine;

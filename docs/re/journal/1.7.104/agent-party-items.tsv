@@ -1,0 +1,44 @@
+time	op	id	rva	item
+2026-12-02T19:10:29Z	read	53966	0x9dbac0	{"name": "BSTEventSink_TESContainerChangedEvent_::Handle"}
+2026-12-02T19:10:38Z	read	54033	0x9e3580	{"name": "SkyrimVM::RelayEvent"}
+2026-12-02T19:10:56Z	read		0x9dbc9a	{"name": "BSTEventSink_TESContainerChangedEvent_::Handle"}
+2026-12-02T19:10:59Z	read		0x9dbc8e	{"name": "BSTEventSink_TESContainerChangedEvent_::Handle"}
+2026-12-02T19:11:17Z	read	54076	0x9e8690	{"name": "SkyrimVM__InventoryEventFilter::Func0_54076"}
+2026-12-02T19:11:23Z	read	54072	0x9e8110	{"name": "sub_1409E8110"}
+2026-12-02T19:11:38Z	read	54030	0x9e33e0	{"name": "SkyrimVM::EventRelayFunctor::Func1_54030"}
+2026-12-02T19:11:39Z	read	54031	0x9e3460	{"name": "SkyrimVM::EffectEventRelayFunctor::Visit"}
+2026-12-02T19:11:54Z	read	54238	0x9ee260	{"name": "sub_1409EE260"}
+2026-12-02T19:12:03Z	read	53950	0x9da5f0	{"name": "SkyrimVM::sub_53950"}
+2026-12-02T19:12:17Z	read	53951	0x9da820	{"name": "sub_1409DA820"}
+2026-12-02T19:12:17Z	read	55283	0xa1b4c0	{"name": "nullsub_331"}
+2026-12-02T19:12:40Z	read	53952	0x9da960	{"name": "SkyrimVM::sub_53952"}
+2026-12-02T19:12:40Z	read	53953	0x9da9f0	{"name": "UnregisterFromSleep_Enter"}
+2026-12-02T19:12:45Z	read	53706	0x9c69e0	{"name": "sub_1409C69E0"}
+2026-12-02T19:13:06Z	read		0x9e6e60	{"name": "SkyrimVM::sub_54056"}
+2026-12-02T19:13:38Z	name	54076	0x9e8690	{"addr": "0x1409e8690", "name": "SkyrimVM__InventoryEventFilter__MatchesFilter"}
+2026-12-02T19:13:38Z	name	54072	0x9e8110	{"addr": "0x1409e8110", "name": "SkyrimVM__InventoryEventFilterLists__Matches"}
+2026-12-02T19:13:38Z	name	54238	0x9ee260	{"addr": "0x1409ee260", "name": "ContainerEventArguments__operator_call"}
+2026-12-02T19:13:38Z	name	53950	0x9da5f0	{"addr": "0x1409da5f0", "name": "SkyrimVM__AddInventoryEventFilter"}
+2026-12-02T19:13:38Z	name	53951	0x9da820	{"addr": "0x1409da820", "name": "SkyrimVM__RemoveInventoryEventFilter"}
+2026-12-02T19:13:38Z	name	53952	0x9da960	{"addr": "0x1409da960", "name": "SkyrimVM__RemoveAllInventoryEventFilters"}
+2026-12-02T19:13:38Z	name	54056	0x9e6b70	{"addr": "0x1409e6b70", "name": "SkyrimVM__LoadInventoryEventFilters"}
+2026-12-02T19:13:38Z	name	54030	0x9e33e0	{"addr": "0x1409e33e0", "name": "SkyrimVM__EventRelayFunctor__Visit"}
+2026-12-02T19:13:38Z	name	53706	0x9c69e0	{"addr": "0x1409c69e0", "name": "BSTEventSink_TESQuestStartStopEvent_Handle_53706"}
+2026-12-02T19:13:52Z	comment	54072	0x9e8110	{"addr": "0x1409e8110", "comment": "InventoryEventFilterLists::Matches(lists, baseItem, itemRef): true if the base item's FormID or the item reference's FormID is in itemsForFiltering (+0x08), or either is in a BGSListForm in itemListsForFiltering (+0x38). An entry with both sets empty matches nothing."}
+2026-12-02T19:13:52Z	comment	54238	0x9ee260	{"addr": "0x1409ee260", "comment": "ContainerEventArguments (OnItemAdded/OnItemRemoved) packs 4 args: [0] Form akBaseItem (+0x08), [1] Int aiItemCount (+0x10), [2] ObjectReference akItemReference (+0x18), [3] ObjectReference akSourceContainer / akDestContainer (+0x20); +0x28 the IVirtualMachine. Layout {vtbl 0x141991C90, TESForm*, int32, TESObjectREFR*, TESObjectREFR*, IVirtualMachine*} 0x30."}
+2026-12-02T19:13:52Z	comment	53951	0x9da820	{"addr": "0x1409da820", "comment": "SkyrimVM::RemoveInventoryEventFilter(vm, handle, form): under lock +0x8950 removes the form from both sets of the handle's entry (map +0x8958); erases the entry when both sets end empty, so the handle hears every item event again."}
+2026-12-02T19:13:52Z	comment	53706	0x9c69e0	{"addr": "0x1409c69e0", "comment": "TESQuestStartStopEvent sink (inferred from type 77 and event {formID, started}): on a quest stop, 53953 (UnregisterFromSleep_Enter, the per-handle cleanup) for the quest's handle and each alias's handle (type 139): drops their inventory event filters among other registrations."}
+2026-12-02T19:13:52Z	comment		0x9dbdd4	{"addr": "0x1409dbdd4", "comment": "OnItemAdded to the NEW container's handle: SendEvent (VM vfunc 0x24) only if InventoryEventFilter (54076) passes for that handle; then RelayEvent 54033 to the container's aliases/effects with the same filter, checked per alias handle."}
+2026-12-02T19:13:52Z	comment		0x9dbd1d	{"addr": "0x1409dbd1d", "comment": "OnItemRemoved to the OLD container's handle, filtered the same way (54076), args {item, count, itemRef, new container}."}
+2026-12-02T19:13:52Z	comment		0x9dbc9a	{"addr": "0x1409dbc9a", "comment": "SkyrimVM::InventoryEventFilter on the stack: {vtbl 0x1419915A0, TESForm* baseItem, TESObjectREFR* itemRef (from event+0x10), SkyrimVM*}."}
+2026-12-02T19:13:52Z	comment		0x9e86f7	{"addr": "0x1409e86f7", "comment": "No entry for the handle in the filter map: returns true (hears every item event). Entry present: InventoryEventFilterLists::Matches 54072."}
+2026-12-02T19:13:52Z	comment		0x9da771	{"addr": "0x1409da771", "comment": "A BGSListForm (type 91) goes into itemListsForFiltering (+0x38), any other form into itemsForFiltering (+0x08)."}
+2026-12-02T19:13:52Z	comment		0x9da99e	{"addr": "0x1409da99e", "comment": "RemoveAllInventoryEventFilters: erases the handle's entry: the handle hears every item event again."}
+2026-12-02T19:13:52Z	comment		0x9e6bca	{"addr": "0x1409e6bca", "comment": "Load of SkyrimVM's inventory event filter map from the save: count, then per entry the VM handle, u32 item count, u32 list count, then resolved FormIDs (53827). Entries with both sets empty are skipped."}
+2026-12-02T19:13:52Z	comment		0x9e340b	{"addr": "0x1409e340b", "comment": "Alias handle (type 140 BGSRefAlias); the optional filter (InventoryEventFilter for item events) is checked against the alias's own handle before SendEvent."}
+2026-12-02T20:34:28Z	comment		0x9e86b2	{"addr": "0x1409E86B2", "comment": "Filter object: [1] base item TESForm*, [2] item reference, [3] SkyrimVM* (lock +0x8950, map +0x8958); the vtable [0] is never read here. Called with no item and no reference: true only when the handle has no entry (Matches 54072 returns false on both null)."}
+2026-12-02T20:35:01Z	read	104800	0x14b3800	{"name": "BSScript::Internal::VirtualMachine::SendEvent"}
+2026-12-02T20:35:32Z	read	19656	0x2e6a70	{"name": "TESObjectREFR__VisitAliases"}
+2026-12-02T20:35:36Z	read	12050	0x172b80	{"name": "sub_140172B80"}
+2026-12-02T20:35:49Z	read	12720	0x187920	{"name": "ExtraAliasInstanceArray::sub_12720"}
+2026-12-02T20:48:05Z	comment		0x187978	{"addr": "0x140187978", "comment": "Each entry is BGSRefAliasInstanceData {quest +0, alias +8, packages +10}: the visitor gets the alias (+8), as EventRelayFunctor::Visit 54030 asks its handle (type 140). SkyrimCoop's ItemEvents walks the same array for the host's player."}

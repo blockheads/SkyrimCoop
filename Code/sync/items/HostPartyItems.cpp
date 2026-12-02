@@ -44,6 +44,15 @@ template <class T> void HostPartyItems::SendChange(T aNotify, int32_t aChange, C
 
 bool HostPartyItems::Change(const RequestInventoryChanges& acFound, ConnectionId_t aSender, bool aInFinderPack) noexcept
 {
+    // A key or the story's gift: its finder's own, as any item; every other player gets its own copy.
+    if (acFound.Item.Count > 0 && !acFound.Drop && !acFound.Item.ExtraName.starts_with(PartyItems::cTag) && m_game.ItemFormType &&
+        m_characters.IsPlayerCharacter(acFound.SessionId) &&
+        PartyItems::KindOf(acFound.Item.BaseId.BaseId, m_game.ItemFormType(acFound.Item.BaseId), acFound.Item.IsQuestItem, acFound.StoryGiven,
+                           acFound.AliasHeld) == PartyItems::Arrival::Copy)
+    {
+        Gift(acFound);
+        return false;
+    }
     // A guest's plain arrival: the party's when the rule says so (its finder renames its own, Converted below).
     RequestInventoryChanges acRequest = acFound;
     int32_t converted = 0;
@@ -141,6 +150,18 @@ bool HostPartyItems::Change(const RequestInventoryChanges& acFound, ConnectionId
         TellFound(acRequest, finder);
     }
     return true;
+}
+
+void HostPartyItems::Gift(const RequestInventoryChanges& acFound) const noexcept
+{
+    const ConnectionId_t cFinder = m_characters.OwnerOf(acFound.SessionId);
+    NotifyItemGift gift;
+    gift.Item = acFound.Item;
+    gift.Item.ExtraWorn = gift.Item.ExtraWornLeft = false;
+    gift.TopUp = m_game.ItemFormType(acFound.Item.BaseId) == PartyItems::cKeyFormType;
+    gift.Wear = acFound.Wear;
+    m_players.SendToOthers(gift, cFinder);
+    TellFound(acFound, cFinder);
 }
 
 void HostPartyItems::TellSpent(ConnectionId_t aPlayer, int32_t aGold) const noexcept

@@ -299,6 +299,7 @@ void HostService::MakeAuthority() noexcept
     game.TransferContainer = [this](const ContainerTransferRequest& acRequest, uint32_t aPlayer) { return m_pEngine->TransferContainer(acRequest, aPlayer); };
     game.TakeItem = [this](const GameId& acObject) { return m_pEngine->TakeItem(acObject); };
     game.DropPartyItem = [this](const Inventory::Entry& acItem, uint32_t aPlayer) { return m_pEngine->DropPartyItem(acItem, aPlayer); };
+    game.HearItemChange = [this](uint32_t aPlayer, const Inventory::Entry& acItem) { m_pEngine->HearItemChange(aPlayer, acItem); };
     game.TakeQuestObject = [this](const GameId& acObject) { return m_pEngine->TakeQuestObject(acObject); };
     game.ReadDifficulty = [this] { return m_world.GetPlayerBridge().GetDifficulty(); };
     // The records live in SaveService, which a world tearing down drops before its Steam lobby kicks the guests.

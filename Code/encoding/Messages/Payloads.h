@@ -419,7 +419,7 @@ struct PartyGold
     int32_t Shown{};
 };
 
-// A party item (docs/design/party-items.md): every player carries Item.Count of that stack ("[P] <name>", its
+// A party item (inventory-changes.md, "Party items"): every player carries Item.Count of that stack ("[Q] <name>", its
 // extra data), 0 for none.
 struct PartyItem
 {
@@ -435,14 +435,25 @@ struct PartyItem
     bool Wear{};
 };
 
-// Every party item (a join): every player carries these stacks, and no other "[P] " stack.
+// A key or the story's gift another player got: this game's player gets its own plain copy (a key: one, if it has none).
+struct ItemGift
+{
+    bool operator==(const ItemGift&) const noexcept = default;
+    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Item, TopUp, Wear); }
+
+    Inventory::Entry Item{};
+    bool TopUp{}; // a key: one, only for a player carrying none
+    bool Wear{};  // the story put it on its player: this one wears its copy too
+};
+
+// Every party item (a join): every player carries these stacks, and no other "[Q] " stack.
 struct PartyItems
 {
     bool operator==(const PartyItems&) const noexcept = default;
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Wire::List(Items, kMaxItems)); }
 
     std::vector<Inventory::Entry> Items;
-    static constexpr uint64_t kMaxItems = 4096; // generous: the keys, quest items and story rewards a party shares
+    static constexpr uint64_t kMaxItems = 4096; // generous: the quest items a party holds
 };
 
 // The quests that are one per player (docs/design/system-quests.md), learned by a game whose player's own script
