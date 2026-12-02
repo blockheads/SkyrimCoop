@@ -64,8 +64,7 @@ Unknown names or tags fail. The six former equip/draw/drift scenarios are replac
 
 | Canonical flow | Checkpoints |
 |---|---|
-| `player-equipment-host` | Equip, draw, sheathe, remove; observe owner and guest copy |
-| `player-equipment-guest` | Equip, draw, sheathe, remove; observe owner and host copy |
+| `player-equipment-guest` | Equip, draw, sheathe, remove; observe owner and host copy (the host's side: GameTests) |
 | `npc-equipment-lifecycle` | Equip, remove, strip the copy, wait for snapshot repair on the same NPC |
 
 There are no aliases for removed names. [The coverage ledger](test-coverage.md) records every old destination.
@@ -149,7 +148,7 @@ command ends
 
 ```bash
 python3 scripts/coop_test.py duo --keep-running
-python3 scripts/coop_test.py scenario player-equipment-host player-equipment-guest npc-equipment-lifecycle
+python3 scripts/coop_test.py scenario player-equipment-guest npc-equipment-lifecycle
 python3 scripts/coop_test.py scenario --tag inventory --repeat 2 --shuffle --seed 42
 python3 scripts/coop_test.py scenario npc-equipment-lifecycle --until-fail 10
 python3 scripts/coop_test.py stop
@@ -534,7 +533,8 @@ mkdir -p build/sanitize/fuzz/corpus && build/sanitize/linux/x86_64/debug/FuzzMes
 
 ## Shared specs and soak
 
-Each JSON file in `Code/tests/specs` runs on both the fake engine and Skyrim. Its `steps` perform actions or state
+Each JSON file in `Code/tests/specs` runs on both the fake engine and Skyrim, unless it says `"duo": false` (GameTests
+only: its engine part is trivial or a gate flow crosses it). Its `steps` perform actions or state
 expectations, and `cleanup` runs even after assertion failures. Both runners attempt every cleanup step; the Python
 runner also restores every tracked actor. Specialized native flows remain code when internal assertions or message
 ordering would become more complex as data.
@@ -551,8 +551,8 @@ Catch2 selection, so listing, filtering, timing and sharding work per spec. JSON
 rebuild. The old aggregate test and section-based selection are removed. Skyrim uses the same canonical names:
 
 ```bash
-python3 scripts/coop_specs.py npc-disabled-copy-follows
-python3 scripts/coop_test.py scenario spec:npc-disabled-copy-follows
+python3 scripts/coop_specs.py guest-joins-elsewhere
+python3 scripts/coop_test.py scenario spec:guest-joins-elsewhere
 python3 scripts/coop_test.py soak --rounds 2 --tag inventory --seed 42 --dry-run
 ```
 

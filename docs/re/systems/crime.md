@@ -395,8 +395,7 @@ Actor::Update (37348), every frame
 
 Fix: a cell's flags change (change flag 2) is a row (`FormChangeRows`, `kCellFlags`): live from the host's change
 funnel, and always in a guest's cell-state answer (a guest's differing flags go back to the host's); the guest sets
-them with 19014, 19015 and 19017. GameTests "A shopkeeper opens their shop on the host's game: a guest in it is no trespasser", scenario
-`guest-trespasses-in-open-shop`.
+them with 19014, 19015 and 19017. GameTests "A shopkeeper opens their shop on the host's game: a guest in it is no trespasser".
 
 ## What SkyrimCoop does about it
 

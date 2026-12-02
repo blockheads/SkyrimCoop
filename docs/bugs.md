@@ -156,7 +156,8 @@ comparison found his copy facing 34 degrees off his owner: host `[0, 0, 3.139]`,
 it passed. Not read: whether the owner's turn back after the conversation is sent, or the copy keeps the turn to the
 guest's character (`HookShouldRotateToTrack`, dialogue.md "Who the speaker looks at").
 
-Agent task: rerun `dialogue-host-talks-during-guest-turn-in`, read Lucan's rotation on both games through the
+Agent task: recreate it through the MCP (the flow was deleted 2026-12-02; GameTests `dialogue_races.cpp` "The host
+talking to an NPC saying a guest's goodbye" does not check facing), read Lucan's rotation on both games through the
 conversation's end (`observe`), and find which side stops following.
 
 Size: small. Needs: the duo.
@@ -330,8 +331,8 @@ A revived player's body, now and then, stays in its ragdoll.
 Agent task: find what puts a revived player's ragdoll back in the world, sunk into the floor, from a failing run's
 ragdoll trace.
 
-Size: medium. Needs: duo (`revived-guest-gets-up --until-fail`, `party-travel-dead-guest`), then a GameTests revive
-flow.
+Size: medium. Needs: duo (`revived-guest-gets-up --until-fail`), then a GameTests revive
+flow (beside `travel_flows.cpp` "A dead following player travels with the party and stays dead").
 
 - **A respawned guest can stay ragdolled, sunk into the floor** (2026-10-29, v1 triage). `death-spectate-guest` once
   timed out on "the respawned player can walk again": the guest's player had its 18 ragdoll bodies awake and stood
@@ -684,7 +685,8 @@ Size: small. Needs: the duo.
 
 Stands alone: seven references' pose.
 
-Agent task: Find what turns the seven `CoverPlate01` activators on one game in `host-quits-to-main-menu`.
+Agent task: Find what turns the seven `CoverPlate01` activators on one game after the host quits to the main menu
+(the MCP's `quit_to_main_menu` on the host, then a load; `host-quits-to-main-menu` was deleted 2026-12-02).
 
 Size: small. Needs: the duo.
 
@@ -1154,7 +1156,8 @@ Size: small. Needs: the duo.
 
 Stands alone: one crash.
 
-Agent task: Find the freed memory the guest's head update read in `guest-weather-own-region`.
+Agent task: Find the freed memory the guest's head update read in `guest-weather-own-region` (deleted 2026-12-02:
+recreate through the MCP).
 
 Size: small. Needs: the duo.
 
@@ -1210,7 +1213,8 @@ Size: small. Needs: the duo.
 The flows below left it and join again at 5 of 5 (failures in run 1 of 5, run 2 of 5):
 
 - **The alchemy lab's arms after a guest brews** (`guest-poison-coating-reaches-host`; run 1: 18 failures in 13 later
-  flows): after it, QASmoke's lab `10196B` (FURN BAD0C) has `Emit_LargeOuterArms` and `Emit_LargeOuterArms:0` turned
+  flows; the flow was deleted 2026-12-02 and none uses the lab now: recreate through the MCP):
+  after it, QASmoke's lab `10196B` (FURN BAD0C) has `Emit_LargeOuterArms` and `Emit_LargeOuterArms:0` turned
   differently in the two games, still in both, for minutes (it ended at a host load or a restart). The brewing flow
   itself passes. Start: whether the host's game plays the lab's animation for the guest's copy.
 - `world-changes-reach-guest` (2, 3): the door's put-back leaves `open_state` 1 vs 3, the guest with a `close` event

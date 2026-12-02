@@ -510,6 +510,6 @@ from the spawn (down) when its 3D loaded, over the newer `NotifyDrawWeapon`; the
 `InventoryService::RunWeaponDrawConvergence` sheathed the copy mid-fight, and out of combat stance its graph idled and
 refused its owner's attacks. It is now set from each spawn as it arrives and from each draw notification, never again at
 the 3D load (`CharacterService`). GameTests "An NPC that readies its weapon while its copy loads keeps it ready on the
-copy"; scenario `npc-copy-keeps-weapon-ready` (the wolves sent into combat as they appear, so each draws right after
-its spawn; it requires an owner and its copy seen ready together, then no copy sheathed over 1 s while its owner is
-ready: 2 of 2 on the fixed build, all four pairs ready together, at most 0.1 s apart).
+copy"; on the duo (`npc-copy-keeps-weapon-ready`, deleted 2026-12-02) the wolves were sent into combat as they
+appeared, so each drew right after its spawn; it required an owner and its copy seen ready together, then no copy
+sheathed over 1 s while its owner was ready: 2 of 2 on the fixed build, all four pairs ready together, at most 0.1 s apart).

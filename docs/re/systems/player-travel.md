@@ -55,9 +55,8 @@ any travel): their arrival is the same event, sent as following, not leading
 their owners, so no travel drops or respawns them (`docs/design/copy-contract.md`).
 
 Scenarios: `party-uses-door` (the host leads out, the client leads back in),
-`party-fast-travels` (each leads once, the other following within the same worldspace), `party-changes-cells`
-(`coc`), `teleport-keeps-copies` (a move within the cell), `party-teleports-in-cell` (each player's `MoveTo`
-inside the cell brings the other). The map's own UI (open the map, pick a marker,
+`party-fast-travels` (each leads once, the other following within the same worldspace), `teleport-keeps-copies`
+(a move within the cell); GameTests `travel_flows.cpp` for `coc` and a teleport within the cell. The map's own UI (open the map, pick a marker,
 confirm) is not driven: the console's `FastTravel` queues the same move with the marker.
 
 ## A move inside the cell (1.7.104, read in IDA 2026-11-09)
@@ -91,8 +90,7 @@ arrival puts the party on one spot (the user, 2026-11-09: no spot beside):
 4. Down players go too, as the tether takes them. A summon replaces a down player's queued respawn move, as a party
    trip does (only the latest queued move is carried out), so `DeathService` retargets the respawn to it.
 
-Scenario `party-summon-in-cell`: the host moves 740 units inside QASmoke (console `SetPos`, not a teleport for the
-party), the guest types `/tpa`, and the host arrives on the guest's spot.
+GameTests "/tpa brings every other player onto the summoner's spot, even within its cell".
 
 ## Copies left behind by travel
 

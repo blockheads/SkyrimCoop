@@ -7,7 +7,7 @@ resolved NPC.
 
 ## Native reproduction
 
-`leveled-spawned-npc-is-hosts` places `LvlBanditBoss` (`3DF17`) for the host. The host's runtime
+The host places `LvlBanditBoss` (`3DF17`) (GameTests `[npc-choice]`; `leveled-placed-npc-is-hosts` on the duo). The host's runtime
 base is temporary and named **Bandit Chief**. Its face base is `3DEE0`/`3DEE1`, named **Bandit
 Outlaw**. The guest receives that selected face base and creates the correct face, but retains
 its name, **Bandit Outlaw**.

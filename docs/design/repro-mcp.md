@@ -56,8 +56,9 @@ clients this order (`INSTRUCTIONS`, `coop_mcp.py`):
 
 - **A container the host creates reaches a guest empty: reproduced.** `stage` the chest, `use` as the guest, `expect
   items`: `F: 50 (host) vs 0 (guest); 63B45: 1 (host) vs 0 (guest)`. Exported as `created-chest-reaches-guest-empty`; it
-  fails the same way alone, in 6 s. Step 2 is open: the fake's created references are loose items only, and a failing flow
-  can't sit in `check.sh`, so the flow lands with the fix.
+  failed the same way alone, in 6 s. Step 2 was open then: the fake's created references were loose items only, and a
+  failing flow can't sit in `check.sh`, so the flow landed with the fix (since deleted: GameTests
+  `container_transfer_flows.cpp` holds it).
 - **A guest's follower can stop following: not reproduced.** Recruited with `talk`, party away and back by `coc`, a wolf on
   the guest (god mode): on the host she kept `follow_target` and `package_target`. The entry needed a Load-menu round.
   She stood 1,388 units from the host for a minute, target set: beside her anchor, the guest (2026-11-04, `bugs.md`,

@@ -372,7 +372,7 @@ Read in IDA (named and commented there), measured on the duo (`dialogue-guest-le
 - **The playtest's layered voices were the guest's, and are fixed** (bug 3: Fabien, the guest, left Lucan's
   conversation during the claw quest and talked to him again, 2026-10-31). That build replayed the NPC's last line on
   every menu opening (`ReplayGreeting`), over the copy's line; since 0d64013e (2026-11-17) only a menu the guest's own
-  ask opened replays it ("The copy's voice", above; scenario `dialogue-guest-joins-mid-line`). Measured again on dev
+  ask opened replays it ("The copy's voice", above; GameTests "A player joining while the NPC answers hears its line once"). Measured again on dev
   with a log line per voice start (actor and file, `Voice:`): a guest leaving the menu mid-answer and talking again,
   near and after moving 1,500 units off, gets each of the host's lines once; its rejoin stops the copy's current line
   (`SaySelected` 35283 on the copy) until the next one. The host's engine calls `Actor::SpeakSound` twice per response,
@@ -628,7 +628,7 @@ most guards) says its hello and starts nothing, in single player too. `HostConve
 `DialogueBridge::Start` and answers such an ask with `DialogueStartFailedRequest::NothingToSay`; the asker's chat reads
 "They have nothing to say." The message box after a beggar's line in the playtest is not needed: Hilde reproduced it from
 a fresh boot (the playtest's 19DD8 and 4584C, in Riften, were not looked up). GameTests "A guest talks to an NPC with nothing to say" (the fake's
-`HasTopics`), scenario `guest-talk-nothing-to-say`.
+`HasTopics`).
 
 A goodbye greeting with one response stops even earlier, in `TESNPC::Activate` (24715, read in IDA): the line is said
 and 37200 never runs, so a guest's activate asks the host nothing. The guest's player trespassing in an open shop picked one (crime.md, "An open shop").
@@ -708,7 +708,7 @@ passes. The Search prompt over a dead player is not measured (the fake's flow co
 
 Found by the 2026-11-27 playtest: the courier ran up to the party and every menu offered one option, "(Invisible Continues
 Linked to Self)", the editor text of `WICourierDeliveries`. Read in IDA (1.7.104) and in Skyrim.esm; reproduced on the
-duo (scenario `courier-force-greet-continues`).
+duo; checked by GameTests "A courier's force greet continues on its own".
 
 The courier's data (Skyrim.esm, `WICourier` 39F82): his force greet line `WICourierTopic` 39F79 has flags 0x40, its one
 choice `WICourierDeliveries` 39F6C, whose lines (one per delivery, 0x40 too, choices: their own topic) end on a goodbye
