@@ -832,6 +832,11 @@ std::vector<std::pair<GameId, glm::vec3>> HostEngine::TakePlaced() noexcept
 
 bool HostEngine::RunFor(uint32_t aGuestFormId, const LocalCall& acCall, std::function<void(LocalValue)> aOnReturn) noexcept
 {
+    if (!GlobalCall::IsAllowedRoutedCall(acCall))
+    {
+        spdlog::warn("HostEngine: refused non-engine native {}.{} from guest {:X}", acCall.Class, acCall.Function, aGuestFormId);
+        return false;
+    }
     const GuestScripts::ScopedCause cCause(aGuestFormId); // the call runs for that guest (rule 2)
     return GlobalCall::QueueCall(acCall, std::move(aOnReturn));
 }

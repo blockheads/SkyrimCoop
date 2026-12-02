@@ -51,6 +51,9 @@ struct AIProcess
     TESObjectREFR* GetHeadTrackTarget() const noexcept;
     // IsTalkingToPC (39347): in a conversation with this game's player.
     bool IsTalkingToPlayer() const noexcept;
+    // MiddleProcess::alphaMult (+0x2C8, 39960/39961); 1.0f without middleProcess.
+    [[nodiscard]] float GetAlpha() const noexcept;
+    void SetAlpha(float aAlpha) noexcept;
 
     void* unk0;
     MiddleProcess* middleProcess; // 08 (CommonLib middleHigh)

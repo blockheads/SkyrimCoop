@@ -262,14 +262,20 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     std::optional<std::pair<std::string, SaveFiles>> PendingLoad;
 
     // A script's call on this game, run now in a stack whose cause is aCause (GuestScripts': 0 for no player's action);
-    // aTimer: the stack answers a timer that player's stack set (a word wall's OnUpdate).
-    void RunScript(const LocalCall& acCall, uint32_t aCause = 0, bool aStory = false, bool aBody = false, bool aTimer = false);
+    // aTimer: the stack answers a timer that player's stack set (a word wall's OnUpdate); aStartup: OnInit / OnPlayerLoadGame.
+    void RunScript(const LocalCall& acCall, uint32_t aCause = 0, bool aStory = false, bool aBody = false, bool aTimer = false,
+                   bool aStartup = false);
     uint32_t Perform(const LocalCall& acCall, PartyRules::Call aKind, uint32_t aSelf, uint32_t aCause);
     // What actors show (VisualEffect, EffectShader, Actor.PlaySubGraphAnimation: NativeReach's kShow): by actor, the
     // calls run on it here.
     std::map<uint32_t, std::vector<std::string>> Shows;
     // The messages this game's screen showed (Debug.Notification, Debug.MessageBox, Message.Show): text, or the form.
     std::vector<std::string> Messages;
+    std::set<uint32_t> HudMessages; // Message forms with BGSMessage::flags bit 0 clear (HUD notification, no MessageBoxMenu)
+    [[nodiscard]] static bool IsAllowedRoutedCall(const LocalCall& acCall) noexcept
+    {
+        return !SameName(acCall.Class, "JZCL_TCCHelperFunctions");
+    }
     // Message.Show's boxes open here by the stack waiting on them (latent), the answers they got, and the latent party
     // calls: this game's originals and other games' copies (PartyNatives).
     std::map<uint32_t, std::string> Boxes;
@@ -854,6 +860,8 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         uint32_t Killer = 0;        // a kill move's victim: its killer (killerHandle, 38613)
         int32_t Noise = 0;          // actionValue: its own engine sets it (a player's bump, a swing: 37711), detection's
                                     // sound term hears it (37774)
+        bool HasAlpha = true;       // whether MiddleProcess is allocated for alphaMult (+0x2C8) reads/writes
+        float Alpha = 1.0f;         // MiddleProcess::alphaMult (+0x2C8): > 1.5f encodes target + 2.0f instant snap
         bool NoiseHeld = false;     // a copy's, its owner's: no countdown ends it (ActorStateRules::CopyNoiseTimer)
         bool RefusesDraw = false;   // its draw or sheathe action refused (37279: weapon state 1 or 4), its graph not ready
         uint32_t ExitIn = 0;        // frames until its exit clip's own event (42835) ends its getting off, 0 none
@@ -2250,6 +2258,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     void SetActorFactions(uint32_t aFormId, const ::Factions& acFactions) noexcept override;
     void SetCopyActorStateFlags(uint32_t aFormId, uint32_t aFlags1, uint32_t aFlags2) noexcept override;
     void SetCopyNoise(uint32_t aFormId, int32_t aNoise) noexcept override;
+    bool SetCopyAlpha(uint32_t aFormId, float aAlpha) noexcept override;
     // Actor::SetActionValue (37711) as its engine calls it (a swing, a cast, the player's bump), with HookSetActionValue.
     void SetActionValue(uint32_t aFormId, int32_t aNoise) noexcept;
     void CopyEnterKillMove(uint32_t aFormId, uint32_t aKillerFormId) noexcept override;

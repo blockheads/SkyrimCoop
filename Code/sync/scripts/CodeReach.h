@@ -49,6 +49,7 @@ struct Reach
     Progress Progress{};
     std::optional<uint8_t> Argument; // the call acts on this argument (Debug.SendAnimationEvent's reference), not the self
     bool OnCreated = false; // the world's only on a created reference the host made (Enable, Disable: piece 7)
+    bool Modal = false;     // blocks input with a modal menu (MessageBoxMenu: 52269, 442726)
     bool operator==(const Reach&) const = default;
 };
 
@@ -162,7 +163,9 @@ template <class TResolve>
          : acSink.Is.Kind == Call::kShow   ? show
          : acSink.Is.Kind == Call::kQuestion ? question
                                            : screen);
+        const bool cWasModal = into.Modal;
         into = acSink.Is;
+        into.Modal = cWasModal || acSink.Is.Modal;
         into.Argument = aArgument ? aArgument : acSink.Is.Argument; // a sink's own (Spell.Cast's source)
     };
     for (const uintptr_t cCallee : acFacts.Callees)

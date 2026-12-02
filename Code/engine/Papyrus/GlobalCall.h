@@ -20,6 +20,8 @@ bool Queue(std::string_view aClass, std::string_view aFunction, std::span<const 
 // Queues a call as a script makes it: a method on its self's script object when that is a form
 // (IVirtualMachine::DispatchMethodCall, slot 0x28), else a global function.
 bool QueueCall(const LocalCall& acCall, OnReturn aOnReturn = {}) noexcept;
+// True when an incoming routed call is a non-native script function or an engine native (never a third-party SKSE native).
+[[nodiscard]] bool IsAllowedRoutedCall(const LocalCall& acCall) noexcept;
 
 // A script's value as ours, and ours into a script's (a form not here: None). Read gives none when the session
 // cannot carry it: an array, an object that is not a form, or a temporary reference that is neither an actor nor a

@@ -292,6 +292,19 @@ SCENARIO("Which of the party's calls a native makes", "[reach]")
     CHECK(ClassifyCall({false, false, {kHudMessage}}, cSinks).Kind == Call::kScreen);
     THEN("an equip showing its HUD message is an item change, not the screen's (Actor.EquipItem)")
     CHECK(ClassifyCall({false, false, {kHudMessage, kEquipObject}}, cSinks).Kind == Call::kItem);
+    THEN("a modal screen sink keeps Modal set even when paired with a non-modal screen sink in either order")
+    {
+        constexpr uintptr_t kMessageShow = 0x140962940;
+        Sinks modalSinks = cSinks;
+        modalSinks.Functions[kMessageShow] = {{.Kind = Call::kScreen, .Modal = true}};
+        const Reach cModalFirst = ClassifyCall({false, false, {kMessageShow, kHudMessage}}, modalSinks);
+        const Reach cHudFirst = ClassifyCall({false, false, {kHudMessage, kMessageShow}}, modalSinks);
+        CHECK(cModalFirst.Kind == Call::kScreen);
+        CHECK(cModalFirst.Modal);
+        CHECK(cHudFirst.Kind == Call::kScreen);
+        CHECK(cHudFirst.Modal);
+        CHECK(!ClassifyCall({false, false, {kHudMessage}}, modalSinks).Modal);
+    }
 }
 
 // docs/design/party-calls.md, "Which natives are progression"

@@ -59,7 +59,7 @@ bool FakeGuestEngine::RunPlayerNative(const Payloads::RoutedCall& acCall, std::f
 {
     // As GuestEngine: GlobalCall::QueueCall, as this player's own; what it returns goes back (the host's question).
     const auto cCall = Utils::ToLocalCall(acCall.Call);
-    if (!cCall)
+    if (!cCall || !FakeEngine::IsAllowedRoutedCall(*cCall))
         return false;
     FakeEngine::Current().Queue(*cCall, PartyRules::kRoutedCallCause, std::move(aOnReturn));
     return true;

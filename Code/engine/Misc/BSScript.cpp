@@ -10,6 +10,11 @@ uint64_t BSScript::Object::GetHandle()
     return s_getHandle(this);
 }
 
+uint32_t BSScript::ObjectTypeInfo::DecRef() noexcept
+{
+    return static_cast<uint32_t>(_InterlockedDecrement(reinterpret_cast<volatile long*>(&refCount)));
+}
+
 uint32_t BSScript::Object::DecRef() noexcept
 {
     using TDecRef = uint32_t(BSScript::Object*);

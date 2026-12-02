@@ -442,6 +442,76 @@ SCENARIO("Where a native's call runs", "[party][route]")
         CHECK(RouteOf({.PlayerNative = true, .Cause = kGuestsGame, .GuestCause = true}) == Routing{});
     }
     THEN("a native nothing reaches runs here") CHECK(RouteOf({.Cause = kGuest, .Hosting = true}) == Routing{});
+    GIVEN("a non-engine SKSE/plugin native")
+    {
+        THEN("it never relays regardless of reach, role or timer")
+        {
+            CHECK(RouteOf({.Reach = {Call::kScreen}, .Hosting = true, .EngineNative = false}) == Routing{});
+            CHECK(RouteOf({.Reach = {Call::kScreen}, .Guest = true, .EngineNative = false}) == Routing{});
+            CHECK(RouteOf({.Reach = {Call::kControls}, .Hosting = true, .EngineNative = false}) == Routing{});
+            CHECK(RouteOf({.Reach = {Call::kShow}, .Cause = kThisPlayer, .EngineNative = false}) == Routing{});
+            CHECK(RouteOf({.Reach = {Call::kWorld}, .Cause = kThisPlayer, .Guest = true, .EngineNative = false}) == Routing{});
+            CHECK(RouteOf({.Reach = {Call::kCreate}, .Cause = kThisPlayer, .Guest = true, .EngineNative = false}) == Routing{});
+            CHECK(RouteOf({.Reach = {Call::kProgress, {.AnyScript = true}}, .Target = Target::kThisPlayer, .TargetId = kThisPlayer, .Hosting = true, .EngineNative = false}) == Routing{});
+            CHECK(RouteOf({.Reach = {Call::kBody}, .Target = Target::kThisPlayer, .TargetId = kThisPlayer, .Hosting = true, .EngineNative = false}) == Routing{});
+            CHECK(RouteOf({.Reach = {Call::kQuestion}, .Hosting = true, .PlayerInCall = true, .EngineNative = false}) == Routing{});
+            CHECK(RouteOf({.Reach = {Call::kPlayerMenu}, .Cause = kGuest, .GuestCause = true, .Hosting = true, .EngineNative = false}) == Routing{});
+            CHECK(RouteOf({.PlayerNative = true, .Cause = kGuest, .GuestCause = true, .Hosting = true, .EngineNative = false}) == Routing{});
+            CHECK(RouteOf({.Reach = {Call::kScreen}, .Cause = kGuest, .Timer = true, .GuestCause = true, .Hosting = true, .EngineNative = false}) == Routing{});
+        }
+    }
+    GIVEN("a modal MessageBoxMenu call (Message.Show / Debug.MessageBox)")
+    {
+        const Reach cModalScreen{.Kind = Call::kScreen, .Modal = true};
+        THEN("on a guest it stays on the guest")
+        CHECK(RouteOf({.Reach = cModalScreen, .Guest = true, .Modal = true}) == Routing{});
+        THEN("on the host's story (no player cause, or Story) it goes to every game")
+        {
+            CHECK(RouteOf({.Reach = cModalScreen, .Hosting = true, .Modal = true}).To == Destination::kEveryGame);
+            CHECK(RouteOf({.Reach = cModalScreen, .Cause = kGuest, .Story = true, .GuestCause = true, .Hosting = true, .Modal = true}).To == Destination::kEveryGame);
+        }
+        THEN("on the host from a body script, system quest, own quest or player timer it stays local")
+        {
+            CHECK(RouteOf({.Reach = cModalScreen, .Body = true, .Hosting = true, .Modal = true}) == Routing{});
+            CHECK(RouteOf({.Reach = cModalScreen, .Hosting = true, .InSystemQuest = true, .Modal = true}) == Routing{});
+            CHECK(RouteOf({.Reach = cModalScreen, .Hosting = true, .Modal = true, .InOwnQuest = true}) == Routing{});
+            CHECK(RouteOf({.Reach = cModalScreen, .Cause = kThisPlayer, .Timer = true, .Hosting = true, .Modal = true}) == Routing{});
+        }
+        THEN("for a guest's own action on the host it goes to that guest's game")
+        CHECK(RouteOf({.Reach = cModalScreen, .Cause = kGuest, .GuestCause = true, .Hosting = true, .Modal = true}) ==
+              Routing{.To = Destination::kCauseGame, .Original = false});
+        THEN("non-modal notifications and HUD Message.Show still broadcast from either game")
+        {
+            CHECK(RouteOf({.Reach = {Call::kScreen}, .Guest = true}).To == Destination::kEveryGame);
+            CHECK(RouteOf({.Reach = {Call::kScreen}, .Hosting = true}).To == Destination::kEveryGame);
+        }
+        THEN("a body script or guest-owned quest's visual show (EffectShader/VisualEffect) still broadcasts")
+        {
+            CHECK(RouteOf({.Reach = {Call::kShow}, .Body = true, .Hosting = true}).To == Destination::kEveryGame);
+            CHECK(RouteOf({.Reach = {Call::kShow}, .Hosting = true, .InOwnQuest = true}).To == Destination::kEveryGame);
+        }
+    }
+    GIVEN("a startup or load lifecycle event (OnInit, OnPlayerLoadGame, OnGameReload, or its timer)")
+    {
+        THEN("screen and controls calls stay local on both host and guest, even with a guest cause")
+        {
+            const Reach cModalScreen{.Kind = Call::kScreen, .Modal = true};
+            CHECK(RouteOf({.Reach = cModalScreen, .Hosting = true, .Modal = true, .Startup = true}) == Routing{});
+            CHECK(RouteOf({.Reach = cModalScreen, .Cause = kGuest, .GuestCause = true, .Hosting = true, .Modal = true, .Startup = true}) == Routing{});
+            CHECK(RouteOf({.Reach = {Call::kScreen}, .Hosting = true, .Startup = true}) == Routing{});
+            CHECK(RouteOf({.Reach = {Call::kScreen}, .Cause = kGuest, .GuestCause = true, .Hosting = true, .Startup = true}) == Routing{});
+            CHECK(RouteOf({.Reach = {Call::kScreen}, .Guest = true, .Startup = true}) == Routing{});
+            CHECK(RouteOf({.Reach = {Call::kScreen}, .Timer = true, .Hosting = true, .Startup = true}) == Routing{});
+            CHECK(RouteOf({.Reach = {Call::kControls}, .Hosting = true, .Startup = true}) == Routing{});
+            CHECK(RouteOf({.Reach = {Call::kControls}, .Cause = kGuest, .Story = true, .Startup = true}) == Routing{});
+            CHECK(RouteOf({.Reach = {Call::kControls}, .Cause = kGuest, .GuestCause = true, .Hosting = true, .Startup = true}) == Routing{});
+        }
+        THEN("party questions and visual shows still route")
+        {
+            CHECK(RouteOf({.Reach = {Call::kQuestion}, .Hosting = true, .PlayerInCall = true, .Startup = true}).Ask);
+            CHECK(RouteOf({.Reach = {Call::kShow}, .Hosting = true, .Startup = true}).To == Destination::kEveryGame);
+        }
+    }
 }
 
 SCENARIO("A story's move, idle or AI drive on the player runs on each game's own player", "[party][route][cutscenes]")

@@ -149,8 +149,10 @@ const Sinks& EngineSinks() noexcept
             cAdd(*pFunction, {Call::kShow});
         for (const auto* pFunction : {&s_fade, &s_imodTrigger, &s_imodCrossFade, &s_imodStop, &s_imodStopCrossFade, &s_shakeCamera, &s_forceFirstPerson,
                                       &s_forceThirdPerson, &s_setCameraTarget, &s_musicAdd, &s_musicRemove, &s_rumble, &s_hudMessage,
-                                      &s_messageBox, &s_messageShow, &s_helpMessage})
+                                      &s_helpMessage})
             cAdd(*pFunction, {Call::kScreen});
+        cAdd(s_messageBox, {.Kind = Call::kScreen, .Modal = true});
+        cAdd(s_messageShow, {.Kind = Call::kScreen, .Modal = true});
         // An object's cast (a trap's): Spell.Cast's source is its first argument, InterruptCast's its self.
         if (const auto cVtable = reinterpret_cast<uintptr_t>(s_castFunctor.GetPtr()))
             sinks.Objects[cVtable] = {{.Kind = Call::kCast, .Argument = uint8_t{0}}};
@@ -354,8 +356,21 @@ bool Classify(uintptr_t aCallback) noexcept
 }
 } // namespace
 
+bool IsEngineNative(BSScript::IFunction* apFunction) noexcept
+{
+    if (!apFunction || !apFunction->GetIsNative())
+        return false;
+    const Module& cGame = Game();
+    if (!cGame.Contains(*reinterpret_cast<const uintptr_t*>(apFunction)))
+        return false;
+    const auto* pNative = static_cast<const BSScript::NativeFunction*>(apFunction);
+    return cGame.Contains(reinterpret_cast<uintptr_t>(pNative->pFunction));
+}
+
 Reach CallOf(BSScript::IFunction* apFunction) noexcept
 {
+    if (!IsEngineNative(apFunction))
+        return {};
     {
         std::shared_lock _{s_callsLock};
         if (const auto it = s_calls.find(apFunction); it != s_calls.end())
@@ -381,6 +396,8 @@ Reach CallOf(BSScript::IFunction* apFunction) noexcept
 
 bool ReachesThisPlayer(BSScript::IFunction* apFunction) noexcept
 {
+    if (!IsEngineNative(apFunction))
+        return false;
     std::scoped_lock _{s_lock};
     if (const auto it = s_natives.find(apFunction); it != s_natives.end())
         return it->second;

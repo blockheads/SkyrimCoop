@@ -8,6 +8,9 @@
 // player"). Read from the code once per native, on first use.
 namespace NativeReach
 {
+// Whether apFunction is bound by SkyrimSE.exe itself (vtable and +0x50 callback inside the game module).
+[[nodiscard]] bool IsEngineNative(BSScript::IFunction* apFunction) noexcept;
+
 [[nodiscard]] bool ReachesThisPlayer(BSScript::IFunction* apFunction) noexcept;
 
 // What a native's own code calls (the controls, the screen, the world, a show, a player's progression; CodeReach.h).

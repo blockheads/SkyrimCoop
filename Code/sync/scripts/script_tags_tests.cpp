@@ -303,3 +303,27 @@ SCENARIO("An NPC's death is the world's event: it runs for its killer, as the st
     GIVEN("a death no player caused") THEN("it is the world's, as before")
     CHECK(CauseOfCall(tags, EngineEvent("OnDying"), cNoGuest, cNoPlayer) == Cause{});
 }
+
+SCENARIO("Local startup lifecycle events stay marked across timers without claiming ownership", "[tags]")
+{
+    Tags tags;
+    for (const auto cEvent : {"OnInit", "onplayerloadgame", "OnGameReload"})
+    {
+        QueuedCall outsideSession = EngineEvent(cEvent);
+        outsideSession.InSession = false;
+        const Cause cCause = CauseOfCall(tags, outsideSession, cNoGuest, cNoPlayer);
+        CHECK(cCause == Cause{0, false, false, true});
+        CHECK(cCause.Any());
+    }
+
+    int updateCall = 0;
+    const Cause cStartup{.Startup = true};
+    NativeCalled(tags, "RegisterForSingleUpdate", kScript, cStartup);
+    CHECK(tags.RegisteredBy(kScript, "OnUpdate") == 0);
+    const Cause cUpdate = CauseOfCall(tags, EngineEvent("OnUpdate"), cNoGuest, cNoPlayer);
+    CHECK(cUpdate == cStartup);
+    CHECK(RunsFor(tags, cUpdate, 9, &updateCall) == cStartup);
+
+    CHECK(Within(cStartup, false) == cStartup);
+    CHECK(Within(Cause{kGuest, false, false, true}, true) == Cause{kGuest, true, false, false});
+}

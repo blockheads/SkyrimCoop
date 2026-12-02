@@ -474,6 +474,8 @@ std::optional<std::vector<ObjectChange>> FakeHostEngine::ReadCellState(const Gam
 
 bool FakeHostEngine::RunFor(uint32_t aGuestFormId, const LocalCall& acCall, std::function<void(LocalValue)> aOnReturn) noexcept
 {
+    if (!FakeEngine::IsAllowedRoutedCall(acCall))
+        return false;
     m_engine.Queue(acCall, aGuestFormId, std::move(aOnReturn));
     return true;
 }

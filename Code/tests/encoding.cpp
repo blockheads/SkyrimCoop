@@ -1039,7 +1039,7 @@ TEST_CASE("A ragdoll part carries every body's rest and its time", "[encoding][r
     CHECK(glm::distance(read.Rests[0].Position, sent.Rests[0].Position) < 0.1f);
 }
 
-TEST_CASE("An actor state part round-trips with its noise", "[encoding][record-parts]")
+TEST_CASE("An actor state part round-trips with its noise and alpha", "[encoding][record-parts]")
 {
     ActorStatePart part;
     part.Tick = 900000000123;
@@ -1049,10 +1049,13 @@ TEST_CASE("An actor state part round-trips with its noise", "[encoding][record-p
     part.Killer = 3;
     part.HandsUp = true;
     part.Noise = 100;
+    part.Alpha = 2.25f;
     ActorStatePart read;
     REQUIRE(FromPartBytes(ToPartBytes(part), read));
     CHECK(read == part);
-    CHECK_FALSE(read.SameState(ActorStatePart{part.Tick, part.Flags1, part.Flags2, true, 3, true, 0})); // noise alone is news
+    CHECK_FALSE(read.SameState(ActorStatePart{part.Tick, part.Flags1, part.Flags2, true, 3, true, 0, 2.25f})); // noise alone is news
+    CHECK_FALSE(read.SameState(ActorStatePart{part.Tick, part.Flags1, part.Flags2, true, 3, true, 100, 1.0f})); // alpha alone is news
+    CHECK_FALSE(read.SameState(ActorStatePart{part.Tick, part.Flags1, part.Flags2, true, 3, true, 100, 0.25f}));
 }
 
 TEST_CASE("A record part longer than 64 KB round-trips whole", "[encoding][record-parts]")
