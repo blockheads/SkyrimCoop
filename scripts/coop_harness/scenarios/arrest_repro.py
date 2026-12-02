@@ -72,8 +72,7 @@ def ivarstead(ctx, outcome='fine', rapid=False):
         if ctx.player_cell('') != INN:
             raise ctx.failure('the party did not enter the reported inn')
         crime.restore(ctx, {})
-        if ctx.party_gold() < 100:
-            ctx.set_party_gold(100)
+        ctx.set_party_gold(max(ctx.party_gold(), 100))
         ctx.console_on('', 'player.setav invisibility 1')
         ctx.place_before('client', GOLD, 90)
         guest_copy = ctx.player_copy('')
@@ -108,7 +107,7 @@ def ivarstead(ctx, outcome='fine', rapid=False):
         ctx.wait_for('the guest receives that arrest dialogue', lambda: ctx.talking_to('client', copy), 10)
         ctx.client_shows_hosts_list('for the Ivarstead arrest')
         ctx.wait_for('the guard finishes the arrest greeting', lambda: ctx.line_over('', guard), 30)
-        purse = ctx.party_gold()
+        purse = ctx.player_golds()
         pick_mouse(ctx, FINE if outcome == 'fine' else JAIL, folder, rapid)
         ctx.wait_for('the native fine or sentence moves the host out of the inn',
                      lambda: ctx.player_cell('') not in (None, INN), 30)
@@ -118,7 +117,7 @@ def ivarstead(ctx, outcome='fine', rapid=False):
                      and all(ctx.takes_input(g.name) for g in ctx.games), 30)
         sentence = crime.crime(ctx, action='jail_state')
         capture(ctx, folder, 'arrived', destination=destination, sentence=sentence,
-                bounty_before=amount, gold_before=purse, gold_after=ctx.party_gold())
+                bounty_before=amount, gold_before=purse, gold_after=ctx.player_golds())
         if outcome == 'fine':
             if destination != 0x42245 or sentence['sentence']:
                 raise ctx.failure(f'the fine took the wrong route: cell {destination:X}, {sentence}')

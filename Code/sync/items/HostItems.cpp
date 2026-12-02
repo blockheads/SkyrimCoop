@@ -31,7 +31,7 @@ HostItems::HostItems(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlaye
 
 void HostItems::OnInventoryChanges(const RequestInventoryChanges& acRequest, ConnectionId_t aSender) noexcept
 {
-    // An actor's items reach its copies as its owner's part (HostRecords, kItems); the party's gold and items here.
+    // An actor's items reach its copies as its owner's part (HostRecords, kItems); the party's income and items here.
     if (m_partyItems.Change(acRequest, aSender))
         return;
     // The host's script changed another game's actor (a quest taking a guest's claw): its owner runs it, and its part follows.
@@ -179,9 +179,8 @@ void HostItems::OnContainerTransfer(const ContainerTransferRequest& acRequest, C
     RequestInventoryChanges change;
     change.SessionId = cHostsOwn ? m_characters.PlayerCharacterOf(m_players.Host()) : cPlayer;
     change.Item = moved;
-    // Gold and party stacks are the party's (party-purse.md, party-items.md). The rest: the looter's own game changes its
-    // player, whose items part goes to the others; the NPC's goes out as the host's own part (ItemsChangedEvent).
-    // Gold: as the host's change, so the taker's HUD shows it too.
+    // Gold and party stacks are HostPartyItems' (inventory-changes.md "Gold"); the rest the looter's game applies.
+    // Gold as the host's change on the taker's copy: the taker's own player gets it too.
     const bool cGold = moved.BaseId == Payloads::PartyGold::kGold;
     if (!m_partyItems.Change(change, cGold || cHostsOwn ? m_players.Host() : aSender, false))
     {

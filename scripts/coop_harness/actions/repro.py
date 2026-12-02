@@ -750,9 +750,9 @@ class ReproActions:
         games = {"host": "", "guest": "client"}
         where = lambda who: ctx.body_of(games[who], refs[who])["position"]
         ctx.draw(instance)
-        ctx.place_before(instance, refs[mine], gap)
         # Still and agreeing for a second, by place (the host can keep a resting body awake, creeping under 0.1
         # units/s). A placed object settling, or the host's rolling one played on the guest, would pass for a knock.
+        # The player stands before it once it rests: a fresh object can roll far from where it was placed.
         def still_for(second, agree):
             seen = {"since": None, "at": None}
             def check():
@@ -765,6 +765,8 @@ class ReproActions:
             return check
         try:
             ctx.wait_for(f"{name} lies still in both games before the swing", still_for(1.0, True), seconds * 3)
+            ctx.place_before(instance, refs[mine], gap)
+            ctx.wait_for(f"{name} still lies still with the player before it", still_for(1.0, True), seconds * 3)
             # Keyframed on the other game's frames it is massless: the swing's impulse would be 0 (38628).
             ctx.wait_for(f"[{mine}] {name} is its own to hit (dynamic, not played on the host's frames)",
                          lambda: ctx.body_of(games[mine], refs[mine])["motion"] not in (4, 5), seconds * 3)
