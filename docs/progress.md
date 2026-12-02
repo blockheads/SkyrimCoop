@@ -454,6 +454,12 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   guest's own global, the purse's notice and chat, a guest-anchored follower on death or leaving, fades and shakes
   (the fake records image space modifiers), the host's fire bolt and stagger on a guest, the host's hold refused to a
   guest. 15 DELETE-after-gap duo flows deleted; `marriage-is-the-partys` stays (its rule is an engine hook, no sync part).
+- **2026-12-02: the audit's steps 3 and 4 (the duo's own checks, the 18 FIX flows).** The dialogue end check compares
+  only what is shared (a hover is its own menu's). 16 FIX flows changed to assert their point or stage right; on the
+  duo 14 passed every run (2 or 3), `guest-drags-dead-host` 1 of 3 and `guest-murder-party-alarm` 1 of 2 (their other
+  runs failed on the plugin), `quest-dresses-every-player` passes its steps and fails the end comparison on cover
+  plates (bugs.md). The baseline leaves the guest's casting state alone: a plain cast leaves none, so it is not a
+  harness leftover. New: harness `factions` (base and reference).
 - **2026-12-02: deterministic `FakeEngine::Rising` (`[physics][rising]`).** `FakeEngine::StandUp` / `Frame` previously
   stepped `Actor::Rising` by a fixed 60-frame count instead of `cFrameMs`, so unthrottled `Party::Until` loops finished
   the host's get-up before the guest started and let CPU load desynchronize their rising durations (32 of 200 loaded
