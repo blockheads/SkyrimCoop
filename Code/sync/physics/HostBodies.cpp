@@ -132,7 +132,6 @@ void HostBodies::OnStates(const BodyStatesRequest& acMessage, ConnectionId_t aSe
 
 void HostBodies::RetireRow(const BodyKey& acKey) noexcept
 {
-    const auto cClaim = m_authority.Of(acKey);
     for (auto it = m_accepted.begin(); it != m_accepted.end();)
     {
         if (it->first.first != acKey)
@@ -140,10 +139,9 @@ void HostBodies::RetireRow(const BodyKey& acKey) noexcept
             ++it;
             continue;
         }
-        const auto cFloor = BodyAuthority::Newer(cClaim, it->second) ? cClaim : it->second;
         auto& retired = m_retired[it->first];
-        if (BodyAuthority::Newer(cFloor, retired))
-            retired = cFloor;
+        if (BodyAuthority::Newer(it->second, retired))
+            retired = it->second;
         it = m_accepted.erase(it);
     }
     m_authority.Forget(acKey);

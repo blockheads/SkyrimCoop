@@ -1,4 +1,5 @@
 """Actions for the co-op harness."""
+import contextlib
 import math
 import os
 import time
@@ -43,19 +44,25 @@ class ActorsActions:
         ctx.console_on("", f"player.placeatme {base} 1")
         npc = int(next(iter(ctx.wait_for("[host] new NPC loaded",
                                      lambda: set(ctx.local_player("").get("local_actors", {})) - before, 15))))
-        # Unassigned, it reads -1.
-        session_id = ctx.wait_for("[host] NPC has a session id",
-                              lambda: (sid := ctx.host_npc_state(npc).get("session_id")) is not None and sid >= 0 and (sid,), 10)[0]
-        if restrained:
-            ctx.console_on("", f"{npc:08X}.setrestrained 1")
-        goal = goal or ctx.stage_spot()
-        ctx.place("", f"{npc:08X}", goal, ctx.host_npc_state(npc)["position"])
-        ctx.wait_for("[host] NPC on the stage", lambda: distance(ctx.host_npc_state(npc)["position"][:2], goal[:2]) < 40
-                 and abs(ctx.host_npc_state(npc)["position"][2] - goal[2]) < 60, 10)
-        copy = ctx.copy_of("client", session_id)
-        ctx.wait_on("client", "its copy on the stage",
-                lambda actors: distance((actors.get(str(copy), {}).get("actual") or [1e9, 1e9])[:2], goal[:2]) < 60, 10)
-        return npc, session_id, copy
+        try:
+            # Unassigned, it reads -1.
+            session_id = ctx.wait_for("[host] NPC has a session id",
+                                  lambda: (sid := ctx.host_npc_state(npc).get("session_id")) is not None and sid >= 0 and (sid,), 10)[0]
+            if restrained:
+                ctx.console_on("", f"{npc:08X}.setrestrained 1")
+            goal = goal or ctx.stage_spot()
+            ctx.place("", f"{npc:08X}", goal, ctx.host_npc_state(npc)["position"])
+            ctx.wait_for("[host] NPC on the stage", lambda: distance(ctx.host_npc_state(npc)["position"][:2], goal[:2]) < 40
+                     and abs(ctx.host_npc_state(npc)["position"][2] - goal[2]) < 60, 10)
+            copy = ctx.copy_of("client", session_id)
+            ctx.wait_on("client", "its copy on the stage",
+                    lambda actors: distance((actors.get(str(copy), {}).get("actual") or [1e9, 1e9])[:2], goal[:2]) < 60, 10)
+            return npc, session_id, copy
+        except BaseException:
+            with contextlib.suppress(TestFailure):
+                ctx.console_on("", f"{npc:08X}.disable")
+                ctx.console_on("", f"{npc:08X}.markfordelete")
+            raise
 
 
     def spawn_beside_host(ctx, base):

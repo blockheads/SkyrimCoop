@@ -4394,3 +4394,24 @@ class PackDuoTests(unittest.TestCase):
             ("", "player.stopcombat"),
             ("", "player.setav invisibility 0"),
         ])
+
+    def test_spawn_host_npc_cleans_up_npc_if_setup_fails(self):
+        session = Session()
+        self.addCleanup(session.close)
+        commands = []
+        session.local_player = lambda game: {"local_actors": {}}
+        session.console_on = lambda game, cmd: commands.append((game, cmd))
+        def wait_for(desc, pred, timeout=5):
+            if "new NPC loaded" in desc:
+                return {str(0xFF500)}
+            raise TestFailure(desc)
+        session.wait_for = wait_for
+
+        with self.assertRaises(TestFailure):
+            session.spawn_host_npc("00023ABE")
+
+        self.assertEqual(commands, [
+            ("", "player.placeatme 00023ABE 1"),
+            ("", "000FF500.disable"),
+            ("", "000FF500.markfordelete"),
+        ])

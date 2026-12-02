@@ -629,4 +629,28 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         CHECK(LastTo(lateSession, kHost, cNpcBone)->Held);
         CHECK(LastTo(lateSession, kHost, cNpcBone)->Frame.Position.x == Approx(24.f));
     }
+
+    THEN("after silence unclaims and retires a guest's ragdoll before streaming, its next wake at AuthSeq + 1 still reclaims it")
+    {
+        Session silentSession;
+        const uint32_t cActor = silentSession.Character(kPeer);
+        const BodyKey cActorBone{.Actor = cActor, .Index = 0};
+        silentSession.Receive(kPeer, StateOf(1000, 10.f, 1, 0, false, false, cActorBone));
+        silentSession.Frame(1016);
+        REQUIRE(LastTo(silentSession, kHost, cActorBone));
+
+        for (int i = 1; i <= 35; ++i)
+            silentSession.Frame(1016 + 100 * static_cast<uint64_t>(i));
+
+        silentSession.Outbox.clear();
+        silentSession.Receive(kPeer, StateOf(4600, 11.f, 1, 0, false, false, cActorBone));
+        silentSession.Frame(4616);
+        CHECK_FALSE(LastTo(silentSession, kHost, cActorBone));
+
+        silentSession.Outbox.clear();
+        silentSession.Receive(kPeer, StateOf(4700, 18.f, 2, 0, false, false, cActorBone));
+        silentSession.Frame(4716);
+        REQUIRE(LastTo(silentSession, kHost, cActorBone));
+        CHECK(LastTo(silentSession, kHost, cActorBone)->Frame.Position.x == Approx(18.f));
+    }
 }

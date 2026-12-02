@@ -850,9 +850,10 @@ class CombatActions:
             return npc
         except BaseException:
             if npc is not None:
-                ctx.console_on("", f"{npc:X}.disable")
-                ctx.console_on("", f"{npc:X}.markfordelete")
-                ctx.console_on("", "player.stopcombat")
+                with contextlib.suppress(TestFailure):
+                    ctx.console_on("", f"{npc:X}.disable")
+                    ctx.console_on("", f"{npc:X}.markfordelete")
+                    ctx.console_on("", "player.stopcombat")
             raise
         finally:
             if hidden_host:
