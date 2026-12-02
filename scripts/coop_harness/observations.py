@@ -34,17 +34,40 @@ class Observations:
         return [f"{field} at +{at:.1f}s: host {host!r} vs guest {guest!r}"
                 for at, field, host, guest in dialogue_differences(records[""], records["client"], end)]
 
-    def replay_refusals_line(ctx, since):
+    def replay_refusals_mark(ctx):
+        """(inode, size) per game's active plugin log at flow start so replay_refusals_line reads only new bytes."""
+        marks = {}
+        for game in ("", "client"):
+            try:
+                st = ctx.plugin_log(game).stat()
+                marks[game] = (st.st_ino, st.st_size)
+            except OSError:
+                continue
+        return marks
+
+    def replay_refusals_line(ctx, since, marks=None):
         """Each game's refused replays since `since`, one line (empty when none): animations copies did not play."""
         parts = []
         for game in ("", "client"):
             path = ctx.plugin_log(game)
-            lines = []
-            for file in [path, *(path.with_name(f"{path.stem}.{index}{path.suffix}") for index in range(1, 4))]:
+            lines = None
+            if marks is not None and game in marks:
+                mark_ino, mark_offset = marks[game]
                 try:
-                    lines.extend(file.read_text(errors="replace").splitlines()[-40000:])
+                    st = path.stat()
+                    if st.st_ino == mark_ino and st.st_size >= mark_offset:
+                        with path.open("rb") as fh:
+                            fh.seek(mark_offset)
+                            lines = fh.read().decode(errors="replace").splitlines()
                 except OSError:
-                    continue
+                    lines = None
+            if lines is None:
+                lines = []
+                for file in [path, *(path.with_name(f"{path.stem}.{index}{path.suffix}") for index in range(1, 4))]:
+                    try:
+                        lines.extend(file.read_text(errors="replace").splitlines()[-40000:])
+                    except OSError:
+                        continue
             for (copy_id, event), count in sorted(refused_replays(lines, since).items()):
                 parts.append(f"{game or 'host'} {copy_id:08X} {event} x{count}")
         return "; ".join(parts)
@@ -70,14 +93,20 @@ class Observations:
                     pairs[session] = (int(form), copies[session])
         return pairs
 
-    def graph_watch_start(ctx, every=0.25, lasting=2.0, wanted=(), limit=None, entering=None, strict=False):
+    def graph_watch_start(ctx, every=0.25, lasting=2.0, wanted=(), limit=None, entering=None, strict=False, paused=False):
         """Watches NPCs' graphs, owner against copy, on connections of its own until graph_watch_stop: `wanted` owner form ids,
         else every pair, the first `limit` of them if given. Only a reading of both games counts: `seen`, `changes`, `gaps`
         (the longest time between two) and `entered` (times the owner entered an active state containing `entering`)."""
         games = [copy.copy(ctx.game("")), copy.copy(ctx.game("client"))]
         for game in games:
             game.rpc_connections = {}
-        stop, apart, started, actors = threading.Event(), GraphApart(lasting, strict), time.time(), set()
+        stop, pause_event, wake_event, idle_event, reset_event = (
+            threading.Event(), threading.Event(), threading.Event(), threading.Event(), threading.Event()
+        )
+        if paused:
+            pause_event.set()
+            idle_event.set()
+        apart, started, actors = GraphApart(lasting, strict), time.time(), set()
         seen, state = {}, {"error": None}  # owner -> [first read, last read, reads]; why it stopped
         changes, last_owner, gaps, entered, failed = {}, {}, {}, {}, {}
 
@@ -88,19 +117,29 @@ class Observations:
             pairs, refreshed, pinned = [], 0.0, set()
             with ThreadPoolExecutor(1) as other:
                 while not stop.is_set():
+                    if pause_event.is_set():
+                        idle_event.set()
+                        wake_event.wait(0.25)
+                        wake_event.clear()
+                        continue
+                    idle_event.clear()
+                    if reset_event.is_set():
+                        reset_event.clear()
+                        pairs, refreshed, pinned = [], 0.0, set()
+                        last_owner.clear()
                     if time.time() - refreshed > GRAPH_PAIRS_REFRESH:
                         found = list(ctx.copy_pairs(games).values())
                         pinned = choose_pairs(found, wanted, limit, pinned)
                         pairs, refreshed = [pair for pair in found if pair[0] in pinned], time.time()
                         actors.update(owner for owner, _ in pairs)
-                        apart.keep_only(owner for owner, _ in pairs)
+                        watch_state["apart"].keep_only(owner for owner, _ in pairs)
                     for owner, copy_form in pairs:
-                        if stop.is_set():
+                        if stop.is_set() or pause_event.is_set():
                             break
                         reading = other.submit(read, games[1], copy_form)
                         now = time.time()
                         owner_states, copy_states = read(games[0], owner), reading.result()
-                        apart.observe(owner, owner_states, copy_states, now)
+                        watch_state["apart"].observe(owner, owner_states, copy_states, now)
                         if owner_states is None or copy_states is None:
                             failed[owner] = failed.get(owner, 0) + 1
                             continue
@@ -113,7 +152,10 @@ class Observations:
                         first, last, reads = seen.get(owner, (now, now, 0))
                         gaps[owner] = max(gaps.get(owner, 0.0), now - last)
                         seen[owner] = (first, now, reads + 1)
-                    stop.wait(every)
+                    idle_event.set()
+                    if not pause_event.is_set():
+                        wake_event.wait(every)
+                        wake_event.clear()
 
         def guarded():
             try:
@@ -121,19 +163,42 @@ class Observations:
             except Exception as error:  # a check's own failure says so, it never fails the flow
                 log(f"graph watch stopped: {error}")
                 state["error"] = str(error)
-                apart.keep_only(())  # the gap is no evidence: each run ends at its last reading apart
+                watch_state["apart"].keep_only(())  # the gap is no evidence: each run ends at its last reading apart
             finally:
+                idle_event.set()
                 for game in games:
                     game.close()
 
+        watch_state = {
+            "apart": apart, "started": started, "actors": actors, "seen": seen, "state": state,
+            "changes": changes, "gaps": gaps, "entered": entered, "failed": failed,
+            "stop": stop, "pause": pause_event, "wake": wake_event, "idle": idle_event, "reset": reset_event,
+            "lasting": lasting, "strict": strict,
+        }
         thread = threading.Thread(target=guarded, daemon=True, name="graph-watch")
+        watch_state["thread"] = thread
         thread.start()
-        return {"thread": thread, "stop": stop, "apart": apart, "started": started, "actors": actors, "seen": seen, "state": state,
-                "changes": changes, "gaps": gaps, "entered": entered, "failed": failed}
+        return watch_state
+
+    def graph_watch_resume(ctx, watch):
+        """Resets the window and resumes polling on a batch-shared watcher."""
+        watch["apart"] = GraphApart(watch["lasting"], watch["strict"])
+        watch["started"] = time.time()
+        watch["reset"].set()
+        watch["pause"].clear()
+        watch["wake"].set()
+
+    def graph_watch_pause(ctx, watch):
+        """Pauses a batch-shared watcher and returns the runs apart since resume."""
+        watch["pause"].set()
+        watch["wake"].set()
+        watch["idle"].wait(5.0)
+        return graph_apart_line(watch["apart"], watch["started"])
 
     def graph_watch_stop(ctx, watch):
         """The runs apart since graph_watch_start, as one log line ('' if it read nothing)."""
         watch["stop"].set()
+        watch["wake"].set()
         watch["thread"].join(10)
         return graph_apart_line(watch["apart"], watch["started"])
 
