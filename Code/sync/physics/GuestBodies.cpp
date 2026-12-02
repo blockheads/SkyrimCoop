@@ -43,12 +43,14 @@ void GuestBodies::Took(const BodyKey& acKey, const char* acpHow, std::vector<Bod
     spdlog::info("GuestBodies: this game's player {} the host's {}", acpHow, BodyLog::Describe(acKey));
 }
 
-void GuestBodies::Drop(const BodyKey& acKey) noexcept
+void GuestBodies::Drop(const BodyKey& acKey, bool aKeepHeld) noexcept
 {
     m_world.ctx().at<IBodyBridge&>().SetMoving(acKey, false);
     m_stream.Forget(acKey);
     m_motions.Forget(acKey);
     m_rests.erase(acKey);
+    if (!aKeepHeld)
+        m_held.erase(acKey);
     m_last.erase(acKey);
 }
 
@@ -230,7 +232,7 @@ bool GuestBodies::Hears(const BodyState& acState) noexcept
             const auto cHeard = m_authority.Hear(acState, kMe);
             if (!m_authority.Is(cKey, kMe))
             {
-                Drop(cKey);
+                Drop(cKey, acState.Rejected);
                 auto& bodies = m_world.ctx().at<BodyService>();
                 if (!acState.Rejected && cHeard == BodyAuthority::Heard::kConfirmed)
                     bodies.DropRagdollRest(cKey);

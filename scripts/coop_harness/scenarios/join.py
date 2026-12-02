@@ -536,12 +536,10 @@ def scenario_host_loads_active_summon(ctx):
     kSummonCreature effects and FinishCast ensures MagicCaster[3]->pCurrentSpell does not remain stuck."""
     summon = 0x640B6
     had_spell = ctx.has_spell("client", 0x14, summon)
-    gave_spell = False
     cast_started = False
     added_lockpick = False
     try:
         ctx.give_spell("client", summon)
-        gave_spell = not had_spell
         cast_started = True
         ctx.cast_spell("client", None, summon)
         ctx.wait_for("[client] Conjure Familiar is active before saving",
@@ -572,6 +570,6 @@ def scenario_host_loads_active_summon(ctx):
             ctx.console_on("client", f"player.dispel {summon:X}")
             if copy := ctx.player_copy(""):
                 ctx.console_on("", f"{copy:X}.dispel {summon:X}")
-        if gave_spell:
+        if not had_spell:
             ctx.console_on("client", f"player.removespell {summon:X}")
         ctx.unstage()

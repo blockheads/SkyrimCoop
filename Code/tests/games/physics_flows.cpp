@@ -1108,6 +1108,54 @@ SCENARIO("A late-joining guest can drag a host NPC's corpse another guest alread
         party.Step(party.Guest(1));
     CHECK(late.Classes.at(cBone0) == BodyClass::kPlayed);
     CHECK(glm::distance(cLateBone(0).Flight.Body.Position, cDelayedRejectPose) < FakeEngine::kRagdollNear);
+
+    // Ordinary (non-ConfirmOnly) authority updates still allow immediate re-grab while Activate remains held.
+    late.Grabbed = cBone0;
+    party.Step(party.Guest(1));
+    CHECK(late.Classes.at(cBone0) == BodyClass::kMoving);
+    NotifyBodyStates ordinaryUpdate{};
+    ordinaryUpdate.Tick = party.Guest(1).GetTransport().GetTick();
+    ordinaryUpdate.States.push_back(
+        {.Frame = {.Key = cBone0, .Position = cDelayedRejectPose}, .Author = BodyAuthor::kNone, .AuthSeq = 1, .HoldSeq = 20, .AtRest = true});
+    party.As(party.Guest(1), [&] { party.Guest(1).GetDispatcher().trigger(ordinaryUpdate); });
+    party.Step(party.Guest(1));
+    CHECK(late.Classes.at(cBone0) == BodyClass::kMoving);
+
+    // Confirming a newer rest before a buffered RecordKind::kRagdoll rest reaches its playback tick discards the buffered rest.
+    late.Grabbed.reset();
+    cLateBone(0).Awake = false;
+    const auto cConfirmSettleStart = std::chrono::steady_clock::now();
+    for (int i = 1; i <= 40 && late.Classes.at(cBone0) != BodyClass::kPlayed; ++i)
+    {
+        std::this_thread::sleep_until(cConfirmSettleStart + std::chrono::milliseconds(20 * i));
+        party.Step(party.Guest(1));
+    }
+    REQUIRE(late.Classes.at(cBone0) == BodyClass::kPlayed);
+    const glm::vec3 cConfirmedPos = cLateBone(0).Flight.Body.Position;
+
+    const glm::vec3 cStaleBufferedPose = cConfirmedPos + glm::vec3{60.f, 0.f, 0.f};
+    const uint64_t cBufferedTick = std::max(party.Guest(1).GetTransport().GetTick(), party.Guest(1).GetFrameTick()) + 1;
+    ragdollVersion = lateRecords.Find(cSession, RecordKind::kRagdoll) ? lateRecords.Find(cSession, RecordKind::kRagdoll)->Version : 0;
+    party.As(party.Guest(1), [&] {
+        REQUIRE(lateRecords.Take(cSession, {RecordKind::kRagdoll, ++ragdollVersion,
+                                            ToPartBytes(RagdollPart{.Tick = cBufferedTick, .Rests = {{.Key = cBone0, .Position = cStaleBufferedPose}}})}));
+    });
+
+    NotifyBodyStates ownConfirm{};
+    ownConfirm.Tick = party.Guest(1).GetTransport().GetTick();
+    ownConfirm.States.push_back(
+        {.Frame = {.Key = cBone0, .Position = {0.f, 0.f, 0.f}}, .Author = BodyAuthor::kNone, .AuthSeq = 2, .HoldSeq = 21, .AtRest = true, .ConfirmOnly = true, .Rejected = false});
+    party.As(party.Guest(1), [&] { party.Guest(1).GetDispatcher().trigger(ownConfirm); });
+
+    const auto cDrainStart = std::chrono::steady_clock::now();
+    for (int i = 1; i <= 15; ++i)
+    {
+        std::this_thread::sleep_until(cDrainStart + std::chrono::milliseconds(15 * i));
+        party.Step(party.Guest(1));
+    }
+    for (int i = 0; i < 40; ++i)
+        party.Step(party.Guest(1));
+    CHECK(glm::distance(cLateBone(0).Flight.Body.Position, cConfirmedPos) < FakeEngine::kRagdollNear);
 }
 
 SCENARIO("A host NPC is knocked down alive: its copy goes down with it and lies as the host's, bone by bone", "[physics]")
