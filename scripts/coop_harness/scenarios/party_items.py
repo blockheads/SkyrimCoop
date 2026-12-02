@@ -169,7 +169,13 @@ def scenario_party_reward_reaches_everyone(ctx):
         ctx.console_on("", f"stopquest {REWARD_QUEST:X}")
 
 
-def scenario_party_quest_item(ctx, finder):
+def scenario_party_quest_item(ctx):
+    """The guest, then the host (MS13 reset between), picks up the Golden Claw."""
+    for finder in ("client", ""):
+        quest_item_found_by(ctx, finder)
+
+
+def quest_item_found_by(ctx, finder):
     """The finder picks up the Golden Claw while MS13's GoldenClaw alias holds it (a quest object, so a quest item):
     every player carries one claw, as the engine's quest item on the finder's game, and never more."""
     try:
@@ -203,14 +209,6 @@ def scenario_party_quest_item(ctx, finder):
                 if fields["base"] == CLAW and ref >> 24 == 0xFF and not fields["flags"] & (FORM_DELETED | FORM_DISABLED):
                     ctx.console_on(game, f"{ref:X}.disable")
                     ctx.console_on(game, f"{ref:X}.markfordelete")
-
-
-def scenario_party_quest_item_host(ctx):
-    scenario_party_quest_item(ctx, "")
-
-
-def scenario_party_quest_item_guest(ctx):
-    scenario_party_quest_item(ctx, "client")
 
 
 BUCKET = 0x747FB  # Bucket02a: a plain misc item

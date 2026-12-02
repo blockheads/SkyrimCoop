@@ -4,6 +4,7 @@ from ..common import (
     HOME_CELL,
     INN,
 )
+from ..comparisons import is_close
 from ..errors import TestFailure
 
 
@@ -15,12 +16,9 @@ def scenario_shared_sleep_host(ctx):
     """The host sleeps in the inn; the guest waits, both calendars jump and the sleeper recovers health."""
     ctx.shared_wait_roundtrip("", sleeping=True)
 
-def scenario_shared_sleep_guest(ctx):
-    """The guest sleeps in the inn; the host represents the party's sleep and drives the countdown."""
-    ctx.shared_wait_roundtrip("client", sleeping=True)
-
 def scenario_guest_sleep_fires_host_script(ctx):
-    """A guest wait grants no host rested bonus; a guest sleep runs the host's vanilla PlayerSleepQuest."""
+    """A guest wait grants no host rested bonus; a guest sleep runs the host's vanilla PlayerSleepQuest. The sleep's
+    shared countdown runs across midnight on the host's calendar, which both games then agree on."""
     quest, script = 0xFC1A2, "PlayerSleepQuestScript"
     if not ctx.quest_running("", quest):
         raise ctx.failure("[host] PlayerSleepQuest must be running for the native sleep-listener fixture")
@@ -52,8 +50,15 @@ def scenario_guest_sleep_fires_host_script(ctx):
         if bonus_keys.intersection(ctx.player_record("")["spells"]):
             raise ctx.failure("[host] a guest wait incorrectly ran the sleep-stop bonus handler")
 
-        ctx.begin_shared_wait("client", 1, sleeping=True)
-        ctx.wait_for("the guest's sleep completes", lambda: all(ctx.takes_input(name) for name in ("", "client")), 15)
+        ctx.console_on("", "set gamehour to 22.5")
+        ctx.wait_for("the guest is at the host's 22:30", lambda: is_close(ctx.calendar("client").get("hour"), 22.5, 0.1), 10)
+        day = ctx.calendar("").get("raw_days")
+        ctx.begin_shared_wait("client", 4, sleeping=True)
+        ctx.wait_for("the guest's sleep completes", lambda: all(ctx.takes_input(name) for name in ("", "client")), 20)
+        after = ctx.calendar("")
+        if after.get("raw_days") != day + 1 or not is_close(after.get("hour"), 2.5, 0.15):
+            raise ctx.failure(ctx.calendars("the shared 4-hour countdown did not reach 02:30 the next day"))
+        ctx.wait_for("both calendars agree after the shared sleep", ctx.same_calendar, 5)
         # These are the quest's scripted abilities, not native health regeneration or the bed's furniture spell.
         ctx.wait_for("[host] its vanilla sleep-stop script grants a new rested bonus",
                  lambda: bool(bonus_keys.intersection(ctx.player_record("")["spells"])), 10)

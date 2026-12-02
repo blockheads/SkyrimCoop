@@ -81,45 +81,20 @@ def scenario_global_reaches_guest(ctx):
                  lambda: ctx.global_value("client", FRIENDS_COUNT_RIFT) == start, 5)
 
 
-def scenario_guest_story_starts_no_quest(ctx):
-    """Both players walk into the Bannered Mare: each game raises its own arrival story event (a location
-    change). The host's story manager starts quests for it (the bard's song, the hold's radiant quests); the
-    client's decides nothing, its event handled with no quest started: quests come from the host."""
-    since = {}
-    for name in ("", "client"):
-        ctx.player_command(name, {"cmd": "story_trace", "on": True})
-        ctx.arrival_story_events(name)
-        since[name] = ctx.engine_events(name)[1]
-    try:
-        ctx.both_go(BANNERED_MARE)
-        for name, wanted in (("", True), ("client", False)):
-            who = f"[{name or 'host'}]"
-            events = ctx.arrival_story_events(name)
-            if not events:
-                raise ctx.failure(f"{who} raised no location change story event on arriving")
-            event_id = events[-1][2]
-            ctx.wait_for(f"{who} its story manager handled the arrival (event {event_id})",
-                     lambda name=name, event_id=event_id: ctx.story_event_outcome(name, event_id, since[name]) is not None, 15)
-            if ctx.story_event_outcome(name, event_id, since[name]) != wanted:
-                raise ctx.failure(f"{who} its story manager {'started no quest' if wanted else 'started quests'} for the "
-                                  f"arrival: {'the test shows nothing' if wanted else 'a guest decided quests'}")
-    finally:
-        for name in ("", "client"):
-            ctx.player_command(name, {"cmd": "story_trace", "on": False})
-        ctx.both_go(HOME_CELL)
-
 def scenario_guest_location_change_starts_story(ctx):
     """The client leads the party into the Bannered Mare (party-model.md rule 4). Its own game's story manager starts
     nothing; it sends its arrival (CLOC) to the host, whose game raises it for the client's character and judges it
     for that character. The party arrives once: of the two arrivals the host's story manager sees, the copy's and its
     own player's, the first it processes starts the arrival's quests (a node passes), the second starts none (the bard's
-    song and the greeting start once)."""
+    song and the greeting start once). The client's game raises its own arrival, handled with no quest started."""
     copy = ctx.player_copy("")
     if copy is None:
         raise ctx.failure("[host] shows no copy of the client's character")
-    ctx.player_command("", {"cmd": "story_trace", "on": True})
+    for name in ("", "client"):
+        ctx.player_command(name, {"cmd": "story_trace", "on": True})
     ctx.story_trace_read("")
-    since = ctx.engine_events("")[1]
+    ctx.arrival_story_events("client")
+    since, client_since = ctx.engine_events("")[1], ctx.engine_events("client")[1]
     captured, outcomes = [], []
     try:
         before = {name: ctx.player_cell(name) for name in ("", "client")}
@@ -148,8 +123,16 @@ def scenario_guest_location_change_starts_story(ctx):
         arrivals()
         if first[0] == ids[copy] and not any(o[0] == ids[copy] and o[1] == STORY_NODE_PASSED for o in outcomes):
             raise ctx.failure("[host] no story node passed for the client's character's arrival")
+        if not (events := ctx.arrival_story_events("client")):
+            raise ctx.failure("[client] raised no location change story event on arriving")
+        event_id = events[-1][2]
+        ctx.wait_for(f"[client] its story manager handled the arrival (event {event_id})",
+                     lambda: ctx.story_event_outcome("client", event_id, client_since) is not None, 15)
+        if ctx.story_event_outcome("client", event_id, client_since):
+            raise ctx.failure("[client] its story manager started quests for the arrival: a guest decided quests")
     finally:
-        ctx.player_command("", {"cmd": "story_trace", "on": False})
+        for name in ("", "client"):
+            ctx.player_command(name, {"cmd": "story_trace", "on": False})
         ctx.both_go(HOME_CELL)
 
 def scenario_guest_craft_raises_story(ctx):
