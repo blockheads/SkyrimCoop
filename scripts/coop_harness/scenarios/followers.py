@@ -134,11 +134,13 @@ def follows(ctx, npc, member, timeout=15):
 def guest_recruits(ctx):
     """The guest's real recruitment dialogue makes Lydia follow its host-side player copy and move toward it; the
     goodbye ends the conversation by itself on every game."""
-    with recruited(ctx, outdoors=True, ends=True) as (npc, sid, copy):
+    # In the home cell: on Whiterun plains no bearing was clear for the walk, and its wildlife's copies failed the
+    # check before removing her.
+    with recruited(ctx, ends=True) as (npc, sid, copy):
         follows(ctx, npc, lambda: ctx.player_copy(""))
         before = ctx.actor_state("", npc)["placement"]["position"]
         start = ctx.my_position("client")
-        way = ctx.clear_way("client", [0, 90, 180, 270], 650)
+        way = ctx.clear_way("client", list(range(0, 360, 15)), 650)
         ctx.console_on("client", f"player.setangle z {way}")
         ctx.press("client", "forward")
         try:

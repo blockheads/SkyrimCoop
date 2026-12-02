@@ -47,7 +47,6 @@ every other section needs the duo.
 **Party travel**
 
 - [A passenger jumps 57 units as it takes the reins](#a-passenger-jumps-57-units-as-it-takes-the-reins): small
-- [The follower scenario's walk-away spot is boxed in](#the-follower-scenarios-walk-away-spot-is-boxed-in): small
 
 **Plugin compatibility**
 
@@ -70,7 +69,6 @@ every other section needs the duo.
 
 - [A guest's store of an item held in a list](#a-guests-store-of-an-item-held-in-a-list): small
 - [A party item removed without its tag](#a-party-item-removed-without-its-tag): small
-- [The guest's highlight with a still mouse](#the-guests-highlight-with-a-still-mouse): small
 - [Cover plates after the host leaves](#cover-plates-after-the-host-leaves): small
 - [A follower's party ahead of its copies](#a-followers-party-ahead-of-its-copies): small
 - [Failures only deep in a long run](#failures-only-deep-in-a-long-run): medium
@@ -112,6 +110,11 @@ every other section needs the duo.
 - [Seen in the audit of 2026-12-01](#seen-in-the-audit-of-2026-12-01): small
 - [Two gate candidates failed once in five (2026-12-02)](#two-gate-candidates-failed-once-in-five-2026-12-02): small
 - [Seen in the gate's shuffled run of 2026-12-01](#seen-in-the-gates-shuffled-run-of-2026-12-01): small
+
+**Found fixing the full run's flows (2026-12-02)**
+
+- [A guest's drag of the dead host](#a-guests-drag-of-the-dead-host): small
+- [No quicksave after a player's death and respawn](#no-quicksave-after-a-players-death-and-respawn): small
 
 **Test tools**
 
@@ -475,18 +478,6 @@ Size: medium. Needs: the duo, heap history.
 
 ## Party travel
 
-### The follower scenario's walk-away spot is boxed in
-
-`follower-guest-recruits` (Whiterun plains, `cow Tamriel 0 -4`), "the followed guest walks away": the guest, placed
-110 units before Lydia, finds no way clear for 650 units (2026-11-29, 17 of 40 rounds; the same knee hits each time:
-every ray from 22 to 247 and at 337 degrees within 96 to 614 units, chest rays not printed). Tried every 15 degrees: none
-clear. The other rounds stopped earlier on outdoor copy desyncs (an elk 57 to 60 units apart, a Whiterun guard) at
-`remove_host_npc`'s check.
-
-Agent task: read what boxes the guest in there (the `terrain` tool at the spot) and move the walk to a clear spot.
-
-Size: small. Needs: the duo.
-
 ### A passenger jumps 57 units as it takes the reins
 
 Seen on the duo 2026-11-18; `party-shares-a-horse` (Whiterun plains, `cow Tamriel 0 -4`) is its scenario.
@@ -663,24 +654,6 @@ Size: small. Needs: GameTests, then the duo.
   stack fails at its own cleanup, 3 of 3: `party-item-moves-host` and `-guest` (both copies keep the key),
   `party-quest-item-guest` (the Golden Claw), `party-buys-house-host` and `-guest`. The baseline save puts it back.
 
-### The guest's highlight with a still mouse
-
-Stands alone: one dialogue check.
-
-Agent task: Find why the guest's highlight stops following the host's in `dialogue-mouse-highlight-stays-shared`.
-
-Size: small. Needs: the duo.
-
-- **The guest's dialogue highlight does not follow the host's while the guest's mouse rests on the list**
-  (2026-11-11, every run on both builds): "the guest follows the host while its mouse stays still" times out after 5 s.
-  Not read further: whether the guest's still mouse re-highlights its own row each frame, or the host's move never
-  arrives.
-  - Start: the guest's SWF `cursor_index` and the dialogue log through the host's move.
-- 2026-11-22, dev `aa723513`, 2 of 2: it now stops one step earlier, "the host follows mouse option 1" timed out
-  after 5 s. The same pair of menus also disagree in `dialogue-hover-while-guest-picks`, 2 of 2: "the menus differ in a
-  conversation: cursor at +9.8s: host 1 vs guest 0". Read both from the same start.
-- 2026-11-28, dev `087613325`: both again 2 of 2, the same messages.
-
 ### Cover plates after the host leaves
 
 Stands alone: seven references' pose.
@@ -724,6 +697,9 @@ Size: small. Needs: the duo.
 - 2026-11-28, dev `087613325`: `host-quits-to-main-menu` 2 of 2, `host-ingredient-knowledge-control` once (its rerun failed on
   the guest's player still casting `409782` against its copy's nothing).
   - Start: the run with the nine untested files off; then what our session's end leaves for the next load.
+- 2026-12-02 (`agent/full-run-fix`): `quest-dresses-every-player` passed its steps and failed its end comparison on the
+  same activators (`402A89C`, `402A8AA`, `402A89B` among the seven), after the duo booted with the mods and again
+  without them (no quit to the main menu in it): a boot or load, not the quit, is the common part.
 
 ### A follower's party ahead of its copies
 
@@ -1096,8 +1072,6 @@ Size: small. Needs: the duo.
 - `kill-moves-every`, 40 minutes in: the guest crashed in d3d11 as `BSTriShape::LoadBinary` loaded a water mesh
   (`Water2048`, `Ripples02`). The runner then could not boot the duo, so `guest-barter-follows-merchant-stock` went
   unrun (its full run had failed: "[client] the copy's reconcile takes the sword").
-- `guest-drags-dead-host`: "the dead player's own body lies 1 units from where it fell: the drag never reached its
-  game", then in the rerun "the wolf fights the standing player" timed out after 5 s.
 - `knockdown-front-and-back`: the copy's visible skeleton up to 17.6 units from its owner's.
 - `dive-client-player`: the guest's player at `swimStop` and its copy on the host at `SwimStart`.
 - `party-item-moves-host` and `-guest`: both players' copies carried the house key and neither player did, at the start.
@@ -1223,6 +1197,9 @@ The flows below left it and join again at 5 of 5 (failures in run 1 of 5, run 2 
   same door's pose with it. The door is `world-changes-reach-guest`'s.
 - `host-loads-party` (now `host-menu-loads-party`) and `host-menu-loads-party` (1, 1 each): "desync before removing" the NPC, the guest's player
   `state.casting` `[0, 0, 0, 409782]` against the host's copy of it `[0, 0, 0, 0]`, the guest still casting at cleanup.
+  Not a harness leftover (2026-12-02): each player's own Conjure Familiar (409782) leaves all four casting sources at
+  0 on its game for the 8 s read after it, the guest's too, so the instant source holding it comes from something
+  else (unread; `guest-summons-familiar` and the loads are the candidates). The baseline does not clear it.
 - `guest_keeps_own_state_on_reload` (1, 1): the guest's `favorite_items` empty after the reload.
 - `kill-moves-cross-frozen-copy` (now `kill-moves-cross`) (0, 1): "the two swings did not start a pair on each game: nothing crossed".
 
@@ -1233,6 +1210,37 @@ Once in run 1, not in run 2 (still in the gate):
 - `ragdoll-lies-as-host`: the copy's body 14 turned back 7 times within a second, its owner's once.
 - Four flows "left behind: calendar hour 12.08": the harness skipped the world's reset on a status read from before a
   load; fixed (the reset is unconditional again), none in run 2.
+
+## Found fixing the full run's flows (2026-12-02)
+
+`agent/full-run-fix`: the audit's FIX flows, their staging fixed, each run two or three times on the duo.
+
+Seen once: `guest-murder-party-alarm` passed its steps and failed its comparison on two lock-order inversions on the
+host, ours on the stack (`SkyrimSE.exe+0x8185a5 > +0x11d4493` against `+0x11d394e > +0x818c83`); 1 of 2 passed
+after its staging fix. When it shows again, give it its own entry.
+
+### A guest's drag of the dead host
+
+`guest-drags-dead-host` (its staging fixed: the hidden host while the wolf takes the guest's copy), 1 of 3 passed
+(2026-12-02): once "the dead player's own body lies 1 units from where it fell: the drag never reached its game" (as
+once on 2026-11-28), once "[client] the copy FF000E14 does not lie as the host's body" (bones 15 and 17: 0.1 to 1.7
+units, 5 and 6 degrees). The mirror, `host-drags-dead-guest`, passes. The guest's held E on its copy of the host's
+body must reach the host's own body, then every game lies as it.
+
+Agent task: trace both bodies through the guest's grab and walk (`ragdoll_trace`, the flow's `RagdollTrace`), and read
+whether the host's game receives the drag and which game's rest the copy keeps.
+
+Size: small. Needs: the duo, then GameTests `[corpse-drag]`.
+
+### No quicksave after a player's death and respawn
+
+`host-menu-loads-party` 2 of 2 right after `guest-drags-dead-host` (2026-12-02; that flow failed once and passed once
+before it), alone 1 of 1 passed: the host's Quicksave key reaches every input sink ("continue") and no save is written
+("the host's quicksave appears" timed out after 15 s; the Saves folder holds only `coop-baseline`). The runner loaded
+the baseline save between the two flows. Start: what refuses the save (the engine's own rules, combat or a death
+still held, or our save hooks) after a host's death and respawn.
+
+Size: small. Needs: the duo.
 
 ## Test tools
 
@@ -1308,19 +1316,8 @@ Size: small each. Needs: the duo.
   action before its owner's last (`JumpFall` against `swimStop`, `JumpLand` against `JumpLandEnd`; once `state1`'s
   swimming bit), 2 of 9 runs of `party-travel-mounted-guest` (2026-11-11) and once in `party-buys-house-host`
   (2026-11-22). Leave the field out, or trace which message the host drops (`party-travel-mounted-guest`).
-- **`form-state-round-trips` reads a copy's base factions** (section `0x40`), but `Actor::SetFactions` (37677) writes
-  a created base's reference's `ExtraFactionChanges`, never the base's list (read in IDA). The guest's join-time
-  script adds a sixth faction a second after its announcement; the copy has it, its base lists five, so the check
-  fails on every fresh join (2026-11-18, 2026-11-22). Read the copy's factions as the engine does (base and reference).
 - **`green-flash-ivarstead-wine`'s mouse sweep drops the prop** "before the contact probe completed" (2026-11-16: 3 of
   4; 2026-11-22: 1 of 4). Start: the game's grab readout at the failure (`at-failure.json`) against the sweep. 2026-11-28, dev `087613325`: 2 of 2.
-- **A respawned player's Ready Weapon is pressed while it falls into place** (`death-spectate-host`,
-  `client-melee-kill-credit`; once each in 58 runs, 2026-11-12): 0.65 s after the respawn, `WeapEquip` refused by the
-  engine mid-fall. The respawn step should wait for the player to stand.
-- **`death-spectate-host`'s wolf turns to the guest's copy** (2026-11-16, 1 of 4): the party's NPCs hit the nearest
-  player by design, and the guest stood closer. Hold the guest away from the staged fight.
-- **`frozen-wolf-kill-move` waits on a state that lasts only until the host's refusal comes back** ("[client] player's
-  kill_move is True" timed out after 3 s, 2026-11-22, once): wait on what the refusal leaves instead.
 
 ### A scenario stages its speaker frozen
 

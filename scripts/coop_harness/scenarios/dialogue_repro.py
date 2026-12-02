@@ -4,7 +4,7 @@ import json
 import subprocess
 import time
 
-from ..common import ACTIVATE_KEY, DOWN_KEY, ESCAPE_KEY, GOLDEN_CLAW_QUEST, LUCAN, LYDIA, TAB_KEY, TEST_HOME, WINDOWS
+from ..common import ACTIVATE_KEY, DOWN_KEY, ESCAPE_KEY, GOLDEN_CLAW_QUEST, LUCAN, LYDIA, TAB_KEY, TEST_HOME, UP_KEY, WINDOWS
 from ..utilities import log
 from ..comparisons import distance
 from . import dialogue_mouse as mouse
@@ -154,25 +154,39 @@ def guest_exits(ctx):
 
 
 def mouse_highlights(ctx):
+    """The guest's mouse highlights rows on its own menu only (the host's stays); the host's S then moves both menus,
+    the guest's resting mouse never taking its menu back (GameTests dialogue_races.cpp, the hover and W/S rules)."""
     folder = evidence_folder('mouse-highlight')
     with lucan(ctx, folder):
         scale = mouse.calibrate(ctx, 'client')
         options = ctx.dialogue('client')['options']
         history = []
+        host_start = ctx.cursor_index('')
+
+        def holds(description, predicate, frames=30):
+            """`predicate` stays true for `frames` of both games' frames, failing with `description` at once if not."""
+            until = {name: ctx.game_frame(name) + frames for name in ('', 'client')}
+            def steady():
+                if not predicate():
+                    raise ctx.failure(f'{description}: host {ctx.cursor_index("")}, guest {ctx.cursor_index("client")}')
+                return all(ctx.game_frame(name) > frame for name, frame in until.items())
+            ctx.wait_for(description, steady, 10)
+
         for index in [1, 0, min(2, len(options) - 1), 1, 0]:
             history.append(mouse.hover(ctx, 'client', index, scale))
-            ctx.wait_for(f'the host follows mouse option {index}', lambda: ctx.cursor_index('') == index, 5)
-            for name in ('', 'client'):
-                if mouse.value(ctx, name, 'selectedEntry.text') != options[index]['text']:
-                    raise ctx.failure(f'[{name or "host"}] rendered selection disagrees with mouse option {index}')
+            if mouse.value(ctx, 'client', 'selectedEntry.text') != options[index]['text']:
+                raise ctx.failure(f'[client] rendered selection disagrees with mouse option {index}')
+            holds(f"the host's menu keeps its highlight {host_start} while the guest's mouse is on option {index}",
+                  lambda: ctx.cursor_index('') == host_start)
             capture(ctx, folder, f'hover-{len(history)}', history=history)
-        ctx.tap_key('', DOWN_KEY)
+        # The guest's mouse rests on option 0: the host's key moves off it, so following it is the W/S rule's doing.
+        down = host_start + 1 < len(options)
+        ctx.tap_key('', DOWN_KEY if down else UP_KEY)
+        ctx.wait_for("the host's key moves its highlight", lambda: ctx.cursor_index('') != host_start, 5)
         target = ctx.cursor_index('')
-        ctx.wait_for('the guest follows the host while its mouse stays still', lambda: ctx.cursor_index('client') == target, 5)
-        frame = ctx.game_frame('client')
-        def stable():
-            if ctx.cursor_index('client') != target or ctx.cursor_index('') != target:
-                raise ctx.failure('a stationary mouse or delayed highlight changed the final shared choice')
-            return ctx.game_frame('client') > frame + 60
-        ctx.wait_for('the shared highlight stays stable without further input', stable, 5)
+        ctx.wait_for("the guest's menu follows the host's key while its mouse stays still",
+                     lambda: ctx.cursor_index('client') == target, 5)
+        holds('the shared highlight stays without further input',
+              lambda: ctx.cursor_index('client') == target == ctx.cursor_index(''), frames=60)
         capture(ctx, folder, 'stable', history=history)
+

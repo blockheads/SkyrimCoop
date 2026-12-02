@@ -39,6 +39,8 @@ def scenario_death_spectate_guest(ctx):
     ctx.death_spectate_respawn("client", drawn=True)
 
 
+PAIR_ENTRY_S = 0.25  # s between a pair's two halves entering on the host: the attacker's action and its victim's record
+
 WIPED_HOST = "The party has fallen. Load a save to continue."
 WIPED_GUEST = "The party has fallen. Waiting for the host to load a save."
 
@@ -450,6 +452,7 @@ def scenario_client_kill_move(ctx):
     client_on_host = ctx.other_player(ctx.actors_on(""))
     trace = AnimTrace(ctx, "client-kill-move", {"": {npc: "wolf", client_on_host: "player", 0x14: "watcher"},
                                            "client": {copy: "wolf", 0x14: "player"}})
+    swords = ctx.item_count("client", 0x14, IRON_SWORD) or 0
     with GodMode(ctx):
         ctx.console_on("client", "set KillMoveRandom to 100")
         try:
@@ -478,8 +481,8 @@ def scenario_client_kill_move(ctx):
                 pair = {who: trace.wait_state("", who, "kill_move", True, 3) for who in ("player", "wolf")}
                 halves = {"player": trace.wait("", "player", killer["event"], 3, kind="action", after=started["time"])}
                 # Both are copies on the host (the wolf is the client's for the pair, kill-moves.md "Claimed pairs"): the
-                # wolf enters from its new owner's record, the player's copy at its action, a few frames apart.
-                if halves["player"]["idle"] != killer["idle"] or abs(pair["player"]["f"] - pair["wolf"]["f"]) > 4:
+                # wolf enters from its new owner's record, the player's copy at its action: two messages, PAIR_ENTRY_S apart.
+                if halves["player"]["idle"] != killer["idle"] or abs(pair["player"]["time"] - pair["wolf"]["time"]) > PAIR_ENTRY_S:
                     raise ctx.failure(f"the host's halves are not one pair: {halves['player']}, {pair}")
                 lag = halves["player"]["time"] - killer["time"]
                 trace.mark("the kill move starts", halves["player"]["time"], started["time"])
@@ -498,6 +501,7 @@ def scenario_client_kill_move(ctx):
                 trace.mark("after")
         finally:
             ctx.console_on("client", f"set KillMoveRandom to {KILL_MOVE_RANDOM}")
+            ctx.take_back("client", IRON_SWORD, swords)
     log("\n" + trace.timeline())
     recorded = ctx.host_world(npc).get("ai", {}).get("killer")
     client_blow, host_blow = copy_kill["time"] - killer["time"], owner_kill["time"] - halves["player"]["time"]
@@ -555,10 +559,11 @@ def scenario_client_melee_kill_credit(ctx):
 
 
 def melee_bash(ctx, attacker):
-    """A real shield bash on the other player's copy staggers its owner and sends damage only once."""
+    """A real shield bash on the other player's copy staggers its owner once and drops its health once (one bash's damage)."""
     victim = "" if attacker else "client"
     shield = 0x12EB6
     held = ctx.item_count(attacker, 0x14, shield)
+    swords = ctx.item_count(attacker, 0x14, IRON_SWORD) or 0
     try:
         for game in ("", "client"):
             ctx.console_on(game, "player.restoreav health 10000")
@@ -569,19 +574,32 @@ def melee_bash(ctx, attacker):
         ctx.draw(attacker)
         copy = ctx.player_copy(attacker)
         ctx.place_before(attacker, copy, MELEE_GAP)
-        before = ctx.player_health(victim)
+        seen = {"health": ctx.player_health(victim), "drops": [], "staggering": False, "staggers": 0}
+
+        def sample():
+            """The victim's own game, read once: each health drop and each stagger that starts."""
+            health = ctx.player_health(victim)
+            if health < seen["health"] - 0.5:
+                seen["drops"].append(round(seen["health"] - health, 1))
+            seen["health"] = health
+            staggering = ctx.graph_bools(victim, "IsStaggering")["IsStaggering"]
+            seen["staggers"] += staggering and not seen["staggering"]
+            seen["staggering"] = staggering
+            return seen
         ctx.press(attacker, "left")
         ctx.wait_for("the attacker blocks with its shield", lambda:
                     ctx.graph_bools(attacker, "IsBlocking")["IsBlocking"], 5)
         ctx.press(attacker, "right")
-        ctx.wait_for("the victim's own game plays the bash stagger", lambda:
-                    ctx.graph_bools(victim, "IsStaggering")["IsStaggering"], 5)
+        ctx.wait_for("the victim's own game plays the bash stagger", lambda: sample()["staggers"], 5)
         ctx.release(attacker, "right")
         ctx.release(attacker, "left")
-        ctx.wait_for("the victim's own game takes the bash damage", lambda:
-                    ctx.player_health(victim) < before, 5)
-        ctx.wait_for("the stagger finishes on its owner", lambda:
-                    not ctx.graph_bools(victim, "IsStaggering")["IsStaggering"], 10)
+        ctx.wait_for("the victim's own game takes the bash damage", lambda: sample()["drops"], 5)
+        ctx.wait_for("the stagger finishes on its owner", lambda: not sample()["staggering"], 10)
+        settled = ctx.game_frame(victim) + 60
+        ctx.wait_for("the victim's game runs 60 frames more", lambda: sample() and ctx.game_frame(victim) > settled, 10)
+        if len(seen["drops"]) != 1 or seen["staggers"] != 1:
+            raise ctx.failure(f"[{victim or 'host'}] one bash: health dropped {seen['drops']}, "
+                              f"{seen['staggers']} stagger(s), not one of each")
     finally:
         ctx.release(attacker, "right")
         ctx.release(attacker, "left")
@@ -589,3 +607,4 @@ def melee_bash(ctx, attacker):
         ctx.console_on(victim, "player.restoreav health 10000")
         if not held:
             ctx.console_on(attacker, f"player.removeitem {shield:X} 1")
+        ctx.take_back(attacker, IRON_SWORD, swords)

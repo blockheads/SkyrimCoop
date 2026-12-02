@@ -2,6 +2,7 @@
 import json
 import math
 import time
+from .errors import TestFailure
 from .comparisons import distance, is_close, near
 from .common import (
     CLEAR_WEATHER,
@@ -15,7 +16,6 @@ from .common import (
     PLAYER_VALUES,
     TEST_ITEMS,
 )
-from .errors import TestFailure
 from .utilities import (
     atomic_write,
     log,

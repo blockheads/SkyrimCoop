@@ -648,8 +648,8 @@ def scenario_placed_leveled_items_are_hosts(ctx):
 
 def scenario_clutter_rests_at_any_frame_rate(ctx, *, window=20, _game=None):
     """S4 (the 2026-10-31 playtest): Havok's step set 2.4 times the frame (fMaxTime 0.04 at 60 fps, as the
-    default 1/60 is at 144 fps) wakes the inn's clutter, which then creeps. Each game steps physics with its frames:
-    the step reads back as the frame's whatever the INI says."""
+    default 1/60 is at 144 fps) wakes the inn's clutter, which then creeps. Each game steps physics with its frames
+    (HavokStepFix), so no clutter resting at a matched step is awake at the mismatched one."""
     _game = ctx.game(_game)
 
     def awake(step):
@@ -667,14 +667,13 @@ def scenario_clutter_rests_at_any_frame_rate(ctx, *, window=20, _game=None):
         ctx.both_go(INN)
         matched = awake(0.0166)
         mismatched = awake(0.04)
-        # Which clutter wakes also depends on who walks by: the step itself is the check, the counts the evidence.
+        # Clutter the step set 2.4 frames keeps awake, resting at a matched step: none while Havok steps with the frame.
         woken = sorted(mismatched - matched)
         log(f"[host] awake at a matched step: {len(matched)}, at 2.4 frames: {len(mismatched)}; woken: "
             + ", ".join(f"{ref:X}" for ref in woken))
-        step = float(ctx.run_console('getini "fMaxTime:HAVOK"')[0].split(">>")[-1])
-        if step > 0.03:
-            raise ctx.failure(f"[host] Havok steps {step} s at 60 fps (2.4 frames), woke {len(woken)} objects that rest "
-                              "at a matched step")
+        if woken:
+            raise ctx.failure(f"[host] fMaxTime 0.04 at 60 fps (2.4 frames) woke {len(woken)} objects that rest at a "
+                              f"matched step: {', '.join(f'{ref:X}' for ref in woken)}")
     finally:
         ctx.run_console('setini "fMaxTime:HAVOK" 0.0166')
         ctx.both_go(HOME_CELL)

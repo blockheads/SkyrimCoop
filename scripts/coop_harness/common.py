@@ -338,8 +338,9 @@ LOG_LINE = re.compile(r"^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3})\] \[(\w+)\] (
 REFUSED_REPLAY = re.compile(r"Copy ([0-9A-F]+) refused replayed action ([0-9A-F]+) '([^']*)'")
 # A copy's menu may trail its host's this long (the line's arrival, the list sent after it).
 DIALOGUE_GRACE = 1.0
-# Not the line said: a guest's copy voices it through the relay, its own manager says none (always 0 there).
-DIALOGUE_FIELDS = ("shown", "options", "cursor")
+# Not the line said: a guest's copy voices it through the relay, its own manager says none (always 0 there). Not the
+# cursor: a mouse hover moves only its own menu (since 2026-11-17, GameTests dialogue_races.cpp), so it is not shared.
+DIALOGUE_FIELDS = ("shown", "options")
 
 
 def log_time(stamp):
@@ -379,6 +380,7 @@ BODY_TAB, BACK_TAB = (782, 36), (257, 36)  # the race menu's next- and previous-
 FINISH_NAMING_OK = (587, 389)
 NAME_ACCEPT = (580, 316)
 NPC_SKILLS = 0x200
+NPC_FACTIONS = 0x40  # TESActorBase change flag kFactions
 NPC_RACE = 0x2000000
 NORD_VAMPIRE_RACE = 0x88794
 EMBERSHARD_MINE, EMBERSHARD_REFS = 0xB6BE6, range(0x10A7C2, 0x10A7CD)

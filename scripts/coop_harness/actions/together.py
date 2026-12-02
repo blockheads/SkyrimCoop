@@ -282,17 +282,39 @@ class TogetherActions:
 
     def dialogue_press_after_moves(ctx, instance, watch, moves=2):
         """That game's player presses E once the `watch` game's menu highlight has moved `moves` times: a press in the
-        middle of another player's highlighting."""
+        middle of another player's highlighting. expect_said_pressed then checks what it said."""
         watch = "" if watch in ("", "host") else "client"
+        instance = "" if instance in ("", "host") else "client"
         seen = {"last": ctx.cursor_index(watch), "moves": 0}
+        own_before = ctx.cursor_index(instance)
         def moved():
             here = ctx.cursor_index(watch)
             if here != seen["last"]:
                 seen["last"], seen["moves"] = here, seen["moves"] + 1
             return seen["moves"] >= moves
         ctx.wait_for(f"[{watch or 'host'}] its highlight moves {moves} times", moved, 15)
+        own = ctx.cursor_index(instance)
+        options = ctx.dialogue(instance).get("options") or []
+        ctx.PRESSED = {"game": instance, "before": own_before, "at": own,
+                       "option": options[own] if 0 <= own < len(options) else None}
         ctx.tap_key(instance, ACTIVATE_KEY)
-        return {"pressed_at": seen["last"]}
+        return {"pressed_at": seen["last"], "own_highlight": own}
+
+    def expect_said_pressed(ctx):
+        """After dialogue_press_after_moves: the pressing game's highlight stayed its own while the other player's mouse
+        moved (a hover moves only its own menu), and the host's game said the option that highlight was on."""
+        pressed = getattr(ctx, "PRESSED", None)
+        if pressed is None or pressed["option"] is None:
+            raise ctx.failure(f"expect_said_pressed: no option was highlighted at the press: {pressed}")
+        who = pressed["game"] or "host"
+        if pressed["before"] != pressed["at"]:
+            raise ctx.failure(f"[{who}] its highlight moved from {pressed['before']} to {pressed['at']} under the other "
+                              "player's mouse")
+        said = ctx.lines_said()
+        wanted = pressed["option"]
+        if not said or (said[-1]["topic"], said[-1]["info"]) != (wanted["topic"], wanted["info"]):
+            raise ctx.failure(f"[{who}] pressed on {wanted}, the host's game said {said}")
+        return {"said": said[-1]}
 
 
     def dialogue_press(ctx, instance):
