@@ -139,7 +139,36 @@ void HostBodies::OnStates(const BodyStatesRequest& acMessage, ConnectionId_t aSe
                       cState.AuthSeq, cState.HoldSeq, cState.Held, cState.AtRest, cState.Frame.Position.x, cState.Frame.Position.y,
                       cAccepted ? "taken" : "refused");
         if (!cAccepted)
+        {
+            if (cKey.Actor && m_authority.Of(cKey).Player != cSender && aSender != m_characters.OwnerOf(cKey.Actor))
+            {
+                const auto cOwnAccepted = m_accepted.find({cKey, aSender});
+                const bool cOlderThanOwnAccepted =
+                    cOwnAccepted != m_accepted.end() && !BodyAuthority::Newer(cHeard, cOwnAccepted->second.Claim);
+                if (!cOlderThanOwnAccepted)
+                {
+                    auto& retired = m_retired[{cKey, aSender}];
+                    if (BodyAuthority::Newer(cHeard, retired.Claim))
+                        retired = {.Claim = cHeard, .Tick = acMessage.Tick, .Rested = true, .Superseded = true};
+                    else
+                    {
+                        if (BodyAuthority::Same(cHeard, retired.Claim) && acMessage.Tick > retired.Tick)
+                            retired.Tick = acMessage.Tick;
+                        retired.Rested = true;
+                        retired.Superseded = true;
+                    }
+                    const auto cLatest = BodyAuthority::Newer(cHeard, retired.Claim) ? cHeard : retired.Claim;
+                    confirmations.push_back({.Frame = {.Key = cKey},
+                                             .Author = BodyAuthor::kNone,
+                                             .AuthSeq = static_cast<uint16_t>(cLatest.AuthSeq + 1),
+                                             .HoldSeq = cLatest.HoldSeq,
+                                             .AtRest = true,
+                                             .ConfirmOnly = true,
+                                             .Rejected = true});
+                }
+            }
             continue;
+        }
         if (cKey.Actor)
         {
             const ConnectionId_t cOwner = m_characters.OwnerOf(cKey.Actor);

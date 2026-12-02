@@ -897,4 +897,58 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         REQUIRE(LastTo(supersededRowSession, kHost, cNpcBone));
         CHECK(LastTo(supersededRowSession, kHost, cNpcBone)->Frame.Position.x == Approx(25.f));
     }
+
+    THEN("a drag claim refused against a higher HoldSeq cannot reopen the ragdoll after the owner settles, while a fresh grab stands")
+    {
+        Session refusedDragSession;
+        const uint32_t cActor = refusedDragSession.Character(kPeer);
+        const BodyKey cActorBone{.Actor = cActor, .Index = 0};
+        refusedDragSession.Dead.insert(cActor);
+
+        refusedDragSession.Receive(kPeer, StateOf(1000, 10.f, 1, 2, false, false, cActorBone));
+        refusedDragSession.Frame(1016);
+
+        refusedDragSession.Outbox.clear();
+        refusedDragSession.Receive(kOtherPeer, StateOf(1020, 12.f, 0, 1, true, false, cActorBone));
+        auto cAck = LastTo(refusedDragSession, kOtherPeer, cActorBone);
+        REQUIRE(cAck);
+        CHECK(cAck->ConfirmOnly);
+        CHECK(cAck->Rejected);
+        CHECK(cAck->HoldSeq == 1);
+        refusedDragSession.Frame(1036);
+        REQUIRE(LastTo(refusedDragSession, kHost, cActorBone));
+        CHECK(LastTo(refusedDragSession, kHost, cActorBone)->Frame.Position.x == Approx(10.f));
+
+        RecordRequest ownerSettled;
+        ownerSettled.Id = cActor;
+        ownerSettled.Part = {RecordKind::kRagdoll, 1, ToPartBytes(RagdollPart{.Tick = 1050, .Rests = {{.Key = cActorBone, .Position = {10.f, 0.f, 100.f}}}})};
+        refusedDragSession.Receive(kPeer, ownerSettled);
+
+        refusedDragSession.Outbox.clear();
+        refusedDragSession.Receive(kOtherPeer, StateOf(1060, 12.f, 0, 1, true, false, cActorBone));
+        refusedDragSession.Frame(1076);
+        CHECK_FALSE(LastTo(refusedDragSession, kHost, cActorBone));
+        cAck = LastTo(refusedDragSession, kOtherPeer, cActorBone);
+        REQUIRE(cAck);
+        CHECK(cAck->ConfirmOnly);
+        CHECK(cAck->Rejected);
+        CHECK(cAck->HoldSeq == 1);
+
+        refusedDragSession.Outbox.clear();
+        refusedDragSession.Receive(kOtherPeer, StateOf(1080, 13.f, 1, 1, false, true, cActorBone));
+        refusedDragSession.Frame(1096);
+        CHECK_FALSE(LastTo(refusedDragSession, kHost, cActorBone));
+        cAck = LastTo(refusedDragSession, kOtherPeer, cActorBone);
+        REQUIRE(cAck);
+        CHECK(cAck->ConfirmOnly);
+        CHECK(cAck->Rejected);
+        CHECK(cAck->HoldSeq == 1);
+
+        refusedDragSession.Outbox.clear();
+        refusedDragSession.Receive(kOtherPeer, StateOf(1100, 22.f, 1, 2, true, false, cActorBone));
+        refusedDragSession.Frame(1116);
+        REQUIRE(LastTo(refusedDragSession, kHost, cActorBone));
+        CHECK(LastTo(refusedDragSession, kHost, cActorBone)->Held);
+        CHECK(LastTo(refusedDragSession, kHost, cActorBone)->Frame.Position.x == Approx(22.f));
+    }
 }

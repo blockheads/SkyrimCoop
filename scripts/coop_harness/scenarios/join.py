@@ -538,6 +538,7 @@ def scenario_host_loads_active_summon(ctx):
     had_spell = ctx.has_spell("client", 0x14, summon)
     gave_spell = False
     cast_started = False
+    added_lockpick = False
     try:
         ctx.give_spell("client", summon)
         gave_spell = not had_spell
@@ -545,6 +546,14 @@ def scenario_host_loads_active_summon(ctx):
         ctx.cast_spell("client", None, summon)
         ctx.wait_for("[client] Conjure Familiar is active before saving",
                      lambda: summon in ctx.effect_spells("client"), 10)
+        key = ctx.player_record("client")["key"]
+        before_lockpicks = ctx.player_record("client")["items"].get("0:A", 0)
+        ctx.console_on("client", "player.additem a 1")
+        added_lockpick = True
+        ctx.wait_for("[host] keeps a post-cast guest record",
+                     lambda: (ctx.kept_records("").get(key) or {}).get("items", {}).get("0:A", 0) == before_lockpicks + 1, 15)
+        if summon not in ctx.effect_spells("client"):
+            raise ctx.failure(f"[client] Conjure Familiar {summon:X} ended before saving")
         ctx.host_loads_party(False)
         def read_snapshot():
             snap = ctx.player_snapshot("client")
@@ -557,6 +566,8 @@ def scenario_host_loads_active_summon(ctx):
         if summon in [e["spell"] for e in (snap["effects"] or [])]:
             raise ctx.failure(f"[client] summon effect {summon:X} carried across reload")
     finally:
+        if added_lockpick:
+            ctx.console_on("client", "player.removeitem a 1")
         if cast_started:
             ctx.console_on("client", f"player.dispel {summon:X}")
             if copy := ctx.player_copy(""):
