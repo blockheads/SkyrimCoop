@@ -781,4 +781,104 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         REQUIRE(LastTo(ownerWakeSession, kHost, cActorBone));
         CHECK(LastTo(ownerWakeSession, kHost, cActorBone)->Frame.Position.x == Approx(30.f));
     }
+
+    THEN("a timed-out drag in the release window is retired when the corpse owner settles, while an active drag is preserved")
+    {
+        Session releasedSession;
+        const uint32_t cActor = releasedSession.Character(kPeer);
+        const BodyKey cActorBone{.Actor = cActor, .Index = 0};
+        releasedSession.Dead.insert(cActor);
+
+        releasedSession.Receive(kOtherPeer, StateOf(1000, 15.f, 0, 1, true, false, cActorBone));
+        releasedSession.Frame(1016);
+        REQUIRE(LastTo(releasedSession, kHost, cActorBone));
+
+        // 31 quiet updates past kSilentMs trigger Unclaim at t = 4116, leaving the row inside its 2-second release window.
+        releasedSession.Outbox.clear();
+        for (int i = 1; i <= 31; ++i)
+            releasedSession.Frame(1016 + 100 * static_cast<uint64_t>(i));
+        REQUIRE(LastTo(releasedSession, kPeer, cActorBone));
+        CHECK(LastTo(releasedSession, kPeer, cActorBone)->Author == BodyAuthor::kNone);
+
+        // Owner settles via RecordKind::kRagdoll before the release window expires.
+        RecordRequest settled;
+        settled.Id = cActor;
+        settled.Part = {RecordKind::kRagdoll, 1, ToPartBytes(RagdollPart{.Tick = 4250, .Rests = {{.Key = cActorBone, .Position = {11.f, 0.f, 100.f}}}})};
+        releasedSession.Receive(kPeer, settled);
+
+        // Delayed moving frame and delayed rest at HoldSeq 1 from the timed-out dragger are both refused and answered with ConfirmOnly.
+        releasedSession.Outbox.clear();
+        releasedSession.Receive(kOtherPeer, StateOf(4300, 17.f, 1, 1, false, false, cActorBone));
+        releasedSession.Frame(4316);
+        CHECK_FALSE(LastTo(releasedSession, kHost, cActorBone));
+        auto cAck = LastTo(releasedSession, kOtherPeer, cActorBone);
+        REQUIRE(cAck);
+        CHECK(cAck->ConfirmOnly);
+        CHECK(cAck->HoldSeq == 1);
+
+        releasedSession.Outbox.clear();
+        releasedSession.Receive(kOtherPeer, StateOf(4400, 18.f, 1, 1, false, true, cActorBone));
+        releasedSession.Frame(4416);
+        CHECK_FALSE(LastTo(releasedSession, kHost, cActorBone));
+        cAck = LastTo(releasedSession, kOtherPeer, cActorBone);
+        REQUIRE(cAck);
+        CHECK(cAck->ConfirmOnly);
+        CHECK(cAck->HoldSeq == 1);
+
+        // An active drag (HoldSeq 2) is preserved when the owner declares a ragdoll rest.
+        releasedSession.Outbox.clear();
+        releasedSession.Receive(kOtherPeer, StateOf(4500, 25.f, 0, 2, true, false, cActorBone));
+        releasedSession.Frame(4516);
+        REQUIRE(LastTo(releasedSession, kHost, cActorBone));
+        CHECK(LastTo(releasedSession, kHost, cActorBone)->Held);
+
+        RecordRequest lateRest;
+        lateRest.Id = cActor;
+        lateRest.Part = {RecordKind::kRagdoll, 2, ToPartBytes(RagdollPart{.Tick = 4550, .Rests = {{.Key = cActorBone, .Position = {11.f, 0.f, 100.f}}}})};
+        releasedSession.Receive(kPeer, lateRest);
+
+        releasedSession.Outbox.clear();
+        releasedSession.Receive(kOtherPeer, StateOf(4600, 28.f, 1, 2, true, false, cActorBone));
+        releasedSession.Frame(4616);
+        REQUIRE(LastTo(releasedSession, kHost, cActorBone));
+        CHECK(LastTo(releasedSession, kHost, cActorBone)->Frame.Position.x == Approx(28.f));
+    }
+
+    THEN("a superseded sender's retried rest still receives ConfirmOnly while a replacement row at a lower HoldSeq is active")
+    {
+        Session supersededRowSession;
+        const uint32_t cHostNpc = supersededRowSession.Character(kHost);
+        const BodyKey cNpcBone{.Actor = cHostNpc, .Index = 0};
+        supersededRowSession.Dead.insert(cHostNpc);
+
+        supersededRowSession.Receive(kOtherPeer, StateOf(1000, 15.f, 0, 2, true, false, cNpcBone));
+        supersededRowSession.Frame(1016);
+        supersededRowSession.Receive(kOtherPeer, StateOf(1020, 16.f, 1, 2, false, true, cNpcBone));
+        supersededRowSession.Frame(1036);
+        supersededRowSession.Moving.Rested = {{.Key = cNpcBone, .Position = {16.f, 0.f, 100.f}}};
+        supersededRowSession.Frame(1052);
+        supersededRowSession.Moving.Rested.clear();
+
+        const ConnectionId_t cLatePeer = 40;
+        supersededRowSession.Join(cLatePeer, HostAuthorityTest::JoinRequest("Serana"));
+        supersededRowSession.Receive(cLatePeer, StateOf(1070, 24.f, 0, 1, true, false, cNpcBone));
+        supersededRowSession.Frame(1086);
+        REQUIRE(LastTo(supersededRowSession, kHost, cNpcBone));
+        CHECK(LastTo(supersededRowSession, kHost, cNpcBone)->Frame.Position.x == Approx(24.f));
+
+        supersededRowSession.Outbox.clear();
+        supersededRowSession.Receive(kOtherPeer, StateOf(1090, 16.f, 1, 2, false, true, cNpcBone));
+        const auto cConfirm = LastTo(supersededRowSession, kOtherPeer, cNpcBone);
+        REQUIRE(cConfirm);
+        CHECK(cConfirm->Author == BodyAuthor::kNone);
+        CHECK(cConfirm->AtRest);
+        CHECK(cConfirm->ConfirmOnly);
+        CHECK(cConfirm->HoldSeq == 2);
+        CHECK(cConfirm->AuthSeq == 2);
+
+        supersededRowSession.Receive(cLatePeer, StateOf(1095, 25.f, 1, 1, true, false, cNpcBone));
+        supersededRowSession.Frame(1110);
+        REQUIRE(LastTo(supersededRowSession, kHost, cNpcBone));
+        CHECK(LastTo(supersededRowSession, kHost, cNpcBone)->Frame.Position.x == Approx(25.f));
+    }
 }

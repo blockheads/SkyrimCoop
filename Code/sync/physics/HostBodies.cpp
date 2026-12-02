@@ -104,16 +104,13 @@ void HostBodies::OnStates(const BodyStatesRequest& acMessage, ConnectionId_t aSe
             {
                 if (!SeqAfter(cHeard.HoldSeq, it->second.Claim.HoldSeq))
                 {
-                    if (!m_rows.contains(cKey) && m_authority.Of(cKey).Player == BodyAuthority::kNobody)
-                    {
-                        const auto cLatest = BodyAuthority::Newer(cHeard, it->second.Claim) ? cHeard : it->second.Claim;
-                        confirmations.push_back({.Frame = {.Key = cKey},
-                                                 .Author = BodyAuthor::kNone,
-                                                 .AuthSeq = static_cast<uint16_t>(cLatest.AuthSeq + 1),
-                                                 .HoldSeq = cLatest.HoldSeq,
-                                                 .AtRest = true,
-                                                 .ConfirmOnly = true});
-                    }
+                    const auto cLatest = BodyAuthority::Newer(cHeard, it->second.Claim) ? cHeard : it->second.Claim;
+                    confirmations.push_back({.Frame = {.Key = cKey},
+                                             .Author = BodyAuthor::kNone,
+                                             .AuthSeq = static_cast<uint16_t>(cLatest.AuthSeq + 1),
+                                             .HoldSeq = cLatest.HoldSeq,
+                                             .AtRest = true,
+                                             .ConfirmOnly = true});
                     continue;
                 }
             }
@@ -122,13 +119,12 @@ void HostBodies::OnStates(const BodyStatesRequest& acMessage, ConnectionId_t aSe
                 // Retransmitted rest matching the sender's retired rest: confirm without reopening the row or replaying the pose.
                 if (it->second.Rested && it->second.Claim.AtRest && cState.AtRest && BodyAuthority::Same(cHeard, it->second.Claim))
                 {
-                    if (!m_rows.contains(cKey) && m_authority.Of(cKey).Player == BodyAuthority::kNobody)
-                        confirmations.push_back({.Frame = {.Key = cKey},
-                                                 .Author = BodyAuthor::kNone,
-                                                 .AuthSeq = cState.AuthSeq,
-                                                 .HoldSeq = cState.HoldSeq,
-                                                 .AtRest = true,
-                                                 .ConfirmOnly = true});
+                    confirmations.push_back({.Frame = {.Key = cKey},
+                                             .Author = BodyAuthor::kNone,
+                                             .AuthSeq = cState.AuthSeq,
+                                             .HoldSeq = cState.HoldSeq,
+                                             .AtRest = true,
+                                             .ConfirmOnly = true});
                     continue;
                 }
                 // After a silence timeout (unrested), newer ticks can resume the same claim; explicit rests require newer sequence numbers.
@@ -465,7 +461,12 @@ void HostBodies::OnRagdollRested(uint32_t aActorId, uint64_t aTick) noexcept
     const uint32_t cOwnerNumber = NumberOf(cOwner);
     std::erase_if(m_rows, [&](const auto& acRow) {
         const BodyKey& cKey = acRow.first;
-        if (cKey.Actor != aActorId || m_authority.Of(cKey).Player != cOwnerNumber || acRow.second.Tick > rested.Tick)
+        if (cKey.Actor != aActorId)
+            return false;
+        const uint32_t cPlayer = m_authority.Of(cKey).Player;
+        const bool cOwnerRow = cPlayer == cOwnerNumber && acRow.second.Tick <= rested.Tick;
+        const bool cReleased = cPlayer == BodyAuthority::kNobody && acRow.second.Released && !acRow.second.FromGuest && !acRow.second.HostMoved;
+        if (!cOwnerRow && !cReleased)
             return false;
         RetireRow(cKey, true, cOwner);
         return true;

@@ -542,10 +542,15 @@ def scenario_host_loads_active_summon(ctx):
         ctx.wait_for("[client] Conjure Familiar is active before saving",
                      lambda: summon in ctx.effect_spells("client"), 10)
         ctx.host_loads_party(False)
-        casting = ctx.player_snapshot("client").get("state", {}).get("casting") or [0, 0, 0, 0]
+        def read_snapshot():
+            snap = ctx.player_snapshot("client")
+            casting = (snap.get("state") or {}).get("casting")
+            return snap if isinstance(casting, list) and len(casting) >= 4 and "effects" in snap else None
+        snap = ctx.wait_for("[client] readable player snapshot after reload", read_snapshot, 10)
+        casting = snap["state"]["casting"]
         if casting[3] != 0:
             raise ctx.failure(f"[client] instant caster stayed stuck at {casting} after reload")
-        if summon in ctx.effect_spells("client"):
+        if summon in [e["spell"] for e in (snap["effects"] or [])]:
             raise ctx.failure(f"[client] summon effect {summon:X} carried across reload")
     finally:
         ctx.console_on("client", "player.dispelallspells")

@@ -1045,6 +1045,27 @@ SCENARIO("A late-joining guest can drag a host NPC's corpse another guest alread
                glm::distance(cLateBone(0).Flight.Body.Position, cOwnerPose) < FakeEngine::kRagdollNear;
     }, "late's bone rests at the queued owner pose without auto-regrabbing");
 
+    // Once ConfirmOnly clears late's claim, even a replacement mover at a lower HoldSeq takes playback smoothly on late.
+    const glm::vec3 cMovedPose = cOwnerPose + glm::vec3{30.f, 0.f, 0.f};
+    const auto cMoveStart = std::chrono::steady_clock::now();
+    for (int i = 1; i <= 15; ++i)
+    {
+        NotifyBodyStates replacementMove{};
+        replacementMove.Tick = party.Guest(1).GetTransport().GetTick();
+        replacementMove.States.push_back(
+            {.Frame = {.Key = cBone0, .Position = cMovedPose}, .Author = BodyAuthor::kOther, .AuthSeq = 0, .HoldSeq = 1, .Held = true});
+        party.As(party.Guest(1), [&] { party.Guest(1).GetDispatcher().trigger(replacementMove); });
+        std::this_thread::sleep_until(cMoveStart + std::chrono::milliseconds(15 * i));
+        party.Frame();
+    }
+    CHECK(glm::distance(cLateBone(0).Flight.Body.Position, cOwnerPose) > 5.f);
+
+    NotifyBodyStates replacementRest{};
+    replacementRest.Tick = party.Guest(1).GetTransport().GetTick();
+    replacementRest.States.push_back(
+        {.Frame = {.Key = cBone0, .Position = cMovedPose}, .Author = BodyAuthor::kNone, .AuthSeq = 1, .HoldSeq = 1, .AtRest = true});
+    party.As(party.Guest(1), [&] { party.Guest(1).GetDispatcher().trigger(replacementRest); });
+
     late.Grabbed.reset();
     party.Frame();
     late.Grabbed = cBone0;
