@@ -93,7 +93,7 @@ ExtraTextDisplayData::GetDisplayName (12768): cache empty -> GenerateName (12775
 
 - Stables (68D73), from Skyrim.esm (its QUST record): the purchase forces the horse into `PlayersHorse` (alias 40,
   flags 0x4102: stores and uses text, name message `PlayersHorseName` 9DE90). On the host the horse's name is that message's: cleared and regenerated.
-- Measured (duo, `guest-mounts-bought-horse`, harness `name_data`): the guest's copy took its owner's name part first
+- Measured (duo, `guest-mounts-bought-horse` (now `party-buys-horse-host`), harness `name_data`): the guest's copy took its owner's name part first
   ("Prisoner's Horse", our custom name: instance -2, length 16), then the host's Stables state forced `PlayersHorse`
   onto it here (`GuestEngine::ApplyFills`) 30 ms later. Its text pointer then pointed at the empty string's pool entry
   (reference count saturated, 0x7FFF; the entry's layout read in `BSStringPool::LookupOrInsert` 69201), message, quest, instance and length unchanged. Its owner declared no new name

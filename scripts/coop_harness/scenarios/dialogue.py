@@ -105,7 +105,7 @@ def scenario_released_copy_takes_up_its_ai(ctx):
 def scenario_npc_clips_match(ctx):
     """At Lucan's in Riverwood every NPC, Lucan unrestrained in conversation with the host until his copy takes an idle,
     has each clip's file before its copy starts it (harness trace `clips`), as its owner does. Names the clips skipped.
-    The talk is quest-gold-turn-in-host's teleport and activation, from behind him and with him unrestrained."""
+    The talk is quest-gold-turn-in-guest's teleport and activation, from behind him and with him unrestrained."""
     started = not ctx.quest_running("", GOLDEN_CLAW_QUEST)
     ctx.both_go("Lucan's shop", f"player.moveto {LUCAN:X}")
     try:

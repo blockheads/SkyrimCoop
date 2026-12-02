@@ -243,7 +243,7 @@ class Fixtures:
             ctx.rejoin_client()
         home = ctx.load_home("")
         # A conversation still running on an NPC about to go would be removed under it (the guest crash in 37541,
-        # 2026-10-29): the play path for that is dialogue-npc-removed-mid-conversation, not the baseline.
+        # 2026-10-29): the play path for that is placed-speaker-deleted-mid-conversation, not the baseline.
         if any(ctx.dialogue(name).get("speaker") for name in ("", "client")):
             ctx.close_dialogues()
         ctx.dismiss_pack_popups()

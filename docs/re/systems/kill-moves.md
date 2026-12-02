@@ -91,7 +91,7 @@ a claimed pair's forwarded blow on the victim's game: held; dropped once the pai
 ## A victim half cut short (2026-11-28, playtest "the guest's model stuck somewhere he was not")
 
 Crossed kill moves left the winner's copy on the loser's game with its skeleton frozen where the pair was, for good,
-while the copy (its reference, capsule and name) walked on with its owner. Scenario `kill-moves-cross-frozen-copy`
+while the copy (its reference, capsule and name) walked on with its owner. Scenario `kill-moves-cross-frozen-copy` (now `kill-moves-cross`)
 (every crossed exchange: 3 of 3 on the duo); GameTests "Crossed kill moves: the winner's copy on the loser's
 game walks with its skeleton"; UnitTests `[copy-ragdoll]`.
 
@@ -141,9 +141,9 @@ loser's game: its player's own pair on the winner's copy
   (`ReplayState::TakesOwnerBodies`): dead, or holding its pose for its owner's death. That last matters: a person's victim clip sends `KillMoveEnd` with
   `KillActor`, so its copy is out of its kill move and alive until its owner's death, and keyframing then made that
   death's fall flicker (`kill-move-kills-guest`, once, under an earlier version of this fix).
-- **After** (duo, the shared-steps build): `kill-moves-cross-frozen-copy` 3 of 3 (2 of 2 red, 342 units off, on a build
+- **After** (duo, the shared-steps build): `kill-moves-cross-frozen-copy` (now `kill-moves-cross`) 3 of 3 (2 of 2 red, 342 units off, on a build
   whose layer 0 did not keyframe), `kill-move-kills-guest`, `kill-moves-cross`, `knockdown-lies-as-host`,
-  `guest-knockdown-lies-on-host` 1 of 1, `furniture-client-player` and `guest-rides-host-horse` 3 of 3 each after one
+  `guest-knockdown-lies-on-host` (now `revived-guest-gets-up`) 1 of 1, `furniture-client-player` and `guest-rides-host-horse` 3 of 3 each after one
   guest crash in a graph stream replay (bugs.md, "Seen once in the run of 2026-11-22"; nothing of this change on its
   stack).
 - **The race itself works.** Both orders (host first, guest first) ended with one winner and every copy at its owner's

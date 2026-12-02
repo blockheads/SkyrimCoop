@@ -38,7 +38,7 @@ to the host (Spike 4) can capture them at `AddEvent_Impl`.
 Not covered by the gate: a quest started by a guest's script or console (`EnsureQuestStarted`, and its
 queued start through `Update`'s first branch). Those go with step 5, a guest's world scripts.
 
-Scenario `guest-story-starts-no-quest`: both players arrive at the Bannered Mare. Each game raises its own
+Scenario `guest-story-starts-no-quest` (now `guest-location-change-starts-story`): both players arrive at the Bannered Mare. Each game raises its own
 arrival event (`CLOC`). The host's starts quests (the bard's song, the hold's radiant quests); the guest's
 is handled with none started. Before the gate the guest's started quests too.
 

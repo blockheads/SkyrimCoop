@@ -1,7 +1,7 @@
 # A dead actor's dropped weapon
 
 Read in IDA on 1.7.104, 2026-11-05 (names recorded in the database, `docs/re/journal/1.7.104/agent-dropped-weapon-sync.tsv`);
-measured on the duo the same day and 2026-11-06. Scenario `dead-player-keeps-weapon`, GameTests "A player dies holding a
+measured on the duo the same day and 2026-11-06. Scenario `dead-player-keeps-weapon` (now `death-spectate-guest`), GameTests "A player dies holding a
 drawn sword".
 
 ## The engine path (read)
@@ -50,7 +50,7 @@ Decided 2026-11-06 (the user): nobody takes a dead player's weapon, and it is th
   (`sync/death/DeathDrops.h`). The shield, torch and drawn weapons stay in the dead body's hands, out of reach (a
   player's body opens no loot menu, `party-items.md`); `PlayerCharacter::Revive` (`death.md`) takes them off and
   equips them again. NPCs still drop theirs. Measured on the duo 2026-11-06: nothing on either game after the
-  guest's death or the host's, and each held its sword again once respawned (`dead-player-keeps-weapon`).
+  guest's death or the host's, and each held its sword again once respawned (`dead-player-keeps-weapon` (now `death-spectate-guest`)).
 - What differs between a death drop and its twin on another game is each game's own (measured on a player's drop):
   the 3D's node names, the reference's stale position, its `changes` bit 0x400, and flag 0x100000 (set by the
   player's 40454 only). The world comparison reads a held-node drop at its body and skips them

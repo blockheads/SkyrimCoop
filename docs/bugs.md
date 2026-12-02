@@ -212,7 +212,7 @@ Settled by the check, recorded so they are not filed again:
 - Live actors agree: a hunting wolf, 680 samples on both games, every one the same; a combat slot switch reached the copy in
   70 ms.
 - 2026-11-22, dev `aa723513`: `kill-moves-cross` and the kill-move four passed. Two other NPCs now: Hulda
-  (`dead-player-keeps-weapon`, Whiterun: owner `['session 1']`, copy `[]` at the end) and Lucan
+  (`dead-player-keeps-weapon` (now `death-spectate-guest`), Whiterun: owner `['session 1']`, copy `[]` at the end) and Lucan
   (`guest-rejoins-while-joined`: owner `['session 5', 'session 5']`, copy `['session 5']`, 7.1 s into a 10 s hold).
 
 ### Animation mods' random picks
@@ -565,7 +565,7 @@ Size: medium. Needs: duo.
 
 ### A guest's game stalls on its first swing
 
-Seen once, 2026-11-27, in `melee-client-hits-host-npc` on the branch of PR #150 before its melee fix
+Seen once, 2026-11-27, in `melee-client-hits-host-npc` (now `client-melee-kill-credit`) on the branch of PR #150 before its melee fix
 (`HookDamageActor`, `HookStagger` off `World::Get()`): the guest's game gave the harness no answer for 3 s at the
 guest's first swing (`graph_bool` for `IsAttacking`: "refused: no answer"), then went on; the rerun passed. Evidence:
 that worktree's `build/coop-test/results/20261127-122636-96390f`. Not investigated: a stall that long on a first
@@ -608,7 +608,7 @@ Size: small. Needs: duo.
     vanilla first.
   - Test: the flow's `reward` and `leave` steps (SEEN: `placement.position`).
 - **Unclear (triage 2026-11-28):** not rerun since copies stopped being stepped toward the cell they left and late
-  snapshots stopped taking a copy back (58583b68f, 7d64cb1d1, 2026-11-25; `copies_keep_place_through_door`). The
+  snapshots stopped taking a copy back (58583b68f, 7d64cb1d1, 2026-11-25; `copies_keep_place_through_door` (now `copies_keep_place_on_arrival`)). The
   flow's `reward` step against a session-idle game at the same spot settles it.
 
 ## Found by the full runs of 2026-11-11 and 2026-11-12
@@ -747,7 +747,7 @@ Size: small. Needs: the duo.
   `copies_keep_place_on_arrival` (Embry and Hilde `sit_sleep` 0 against 3; rabbits drawn against sheathed), and in
   Solitude `guest-trips-platform-guard` (townsfolk scattering from the interrupted execution 57-94 units off; Roggvir
   facing 57 degrees apart).
-- Creatures' copies 57-58 units off their owners in height alone, x and y within a unit (`wolf_copy_turns_with_owner`,
+- Creatures' copies 57-58 units off their owners in height alone, x and y within a unit (`wolf_copy_turns_with_owner` (now `copies_follow_owners_graphs_in_town`),
   2026-11-09: wolf `9B0DB` 58 below, deer `8480B` 57 above), their graphs equal to their owners' throughout. Unread:
   what holds the copy's capsule at that height.
 - 2026-11-28, dev `087613325`: `follower-travels-with-anchor` 2 of 2 (Stump 152 units, Dorthe 124, Hilde seated on the host only, an
@@ -766,7 +766,7 @@ Size: medium. Needs: the duo.
 Each failed in the full runs (2026-11-11 to 2026-11-22) and passed alone. The others of that list passed in the full
 run of 2026-11-22 and were dropped (triage 2026-11-28).
 
-- **`dialogue-refused-pick-restores-list`** (see also [The guest's chat misses a refused
+- **`dialogue-refused-pick-restores-list` (now `dialogue-question-answered-by-who-can`)** (see also [The guest's chat misses a refused
   start](#the-guests-chat-misses-a-refused-start)): "[client] its chat shows the host's refusal". 2026-11-11, 2026-11-16 (the
   run's 25th scenario, so not only deep in a run) and 2026-11-22 (the 23rd); passed in each rerun.
   2026-11-28, dev `087613325`: the same in the full run, passed in the rerun.
@@ -920,13 +920,13 @@ Size: small. Needs: the duo (`held_copy_shown_again_frees_no_list_twice` after a
 
 ### A copy at Sheathed while its owner draws
 
-`client-angers-host-ally` 2 of 2 (2026-11-22): the guest burns the host's ally Lydia until she turns on it; every step
+`client-angers-host-ally` (now `guest-angers-ally-party-enemy`) 2 of 2 (2026-11-22): the guest burns the host's ally Lydia until she turns on it; every step
 passes, then the end comparison finds her owner at `state.weapon_state` 2 (Drawing, `WeaponState.h`) and her copy on
 the guest at 0 (Sheathed), both times. Neither capture shows a transition: whether the copy's draw never started, or
 started and was undone, is not read.
 
 **Unclear (triage 2026-11-28):** piece D's fixes for a copy left drawing or sheathed against its owner (b5657ebee,
-f9b978cfe) landed after this run; `client-angers-host-ally` was not rerun. Its owner itself read Drawing (2), a
+f9b978cfe) landed after this run; `client-angers-host-ally` (now `guest-angers-ally-party-enemy`) was not rerun. Its owner itself read Drawing (2), a
 passing state, at the end. Rerunning it settles whether this is left.
 
 Agent task: trace Lydia's weapon state on both games through the fight, then read where the copy's draw starts or
@@ -970,15 +970,15 @@ Agent task: when one shows again, give it its own entry.
 
 Size: small. Needs: the duo.
 
-- `dive-host-player`: "copy's health while under water [97, 98, 99, 100], owner's 100".
+- `dive-host-player` (now `dive-client-player`): "copy's health while under water [97, 98, 99, 100], owner's 100".
 - `names-in-every-case`: its end comparison found a container (`C2CE8`, CONT `C2CDD`) with 1 of each of about 15
   items on one game and 0 on the other.
-- `guest-sets-down-item`: "[host] shows it where it rests" timed out after 5 s.
+- `guest-sets-down-item` (now `guest-throw-lands-where-thrown`): "[host] shows it where it rests" timed out after 5 s.
 - `guest-bump-moves-host`: "[host] 1 objects back where they were" timed out after 30 s.
 - `world-changes-reach-guest`: "the client's world does not follow the host's". Second sighting 2026-11-27 (the
   cleanup branch `20a4acde`, 1 of 8 runs that night): the `open` step, the host saw `lock_changed` and `open`, the
   guest only `lock_changed`; the next 4 runs passed.
-- `guest-steals-created-item` (scene, one run): "the party's bounty is {'host': {}, 'guest': {}}, expected at least 1".
+- `guest-steals-created-item` (now `guest-theft-bounty-message`) (scene, one run): "the party's bounty is {'host': {}, 'guest': {}}, expected at least 1".
 - `object-rests-beside-orgnar` (scene, one run): "[guest] cheese has the host's rest" timed out after 2 s.
 - `guest-rejoins-while-joined` and `guest_shows_only_hosts_npcs` (scenes): see [Headtracking on copies](#headtracking-on-copies)
   and [A follower's party ahead of its copies](#a-followers-party-ahead-of-its-copies).
@@ -988,7 +988,7 @@ Size: small. Needs: the duo.
   missed a sheathe.
   Second sighting 2026-11-28, dev `087613325`: the same fox's copy idle (animation action, event and idle 0) against its owner's
   `moveStop`.
-- `guest-mounts-bought-horse` (2026-11-23, every step passed): its end comparison found Ria (`1A6D8`, QASmoke) at
+- `guest-mounts-bought-horse` (now `party-buys-horse-host`) (2026-11-23, every step passed): its end comparison found Ria (`1A6D8`, QASmoke) at
   `values.stamina_regen.delay` 1.17 on the host and 0.0 on its copy. A new readout (the stamina-regen gates, same
   day); not read whether a copy's delay should follow its owner's at all.
 - `guest-rides-host-horse` (2026-11-28, `agent/killmove-simultaneous-race`, right after `furniture-client-player`): the
@@ -1041,7 +1041,7 @@ an entry says read.
 
 `dialogue-refused-start` 2 of 2: the guest talks to a copy whose owner on the host is in combat, and "[client] its
 chat says the host can't talk to them" times out after 10 s; the cleanup then waits for the host's conversation to
-end. `dialogue-refused-pick-restores-list` misses its refusal in chat the same way, but only now and then.
+end. `dialogue-refused-pick-restores-list` (now `dialogue-question-answered-by-who-can`) misses its refusal in chat the same way, but only now and then.
 
 Agent task: read whether the host refused (its log) and whether the refusal reached the guest's chat.
 
@@ -1063,7 +1063,7 @@ Size: small. Needs: the duo.
 
 ### A new guest's race list misses a press
 
-`first-time-join-breton` failed once (2026-11-28) at "[client] the race list takes the press": the race list's
+`first-time-join-breton` (now `guest-makes-character-then-joins`) failed once (2026-11-28) at "[client] the race list takes the press": the race list's
 highlight did not move for 5 s, then its end comparison differed on a door's lock level (`200CAAC`, 25 against 0).
 The Body category's lost click of the same scenarios was the race menu's movie missing the cursor's move
 ([race-menu.md](re/systems/race-menu.md)), fixed in the harness; a press lost that way moves the focus off the list,
@@ -1103,7 +1103,7 @@ Size: small. Needs: the duo.
 - `party-item-moves-host` and `-guest`: both players' copies carried the house key and neither player did, at the start.
 - `party-buys-horse-host`: "[client] its player is off its horse" timed out (riding true, sit state 3).
 - `created-chest-reaches-guest-empty`: "[client] does not take input: menus ['Fader Menu']".
-- `dialogue-guest-s9-exits` ("the guest opens dialogue alone" timed out) and `dialogue-guest-picks-at-greeting-end`
+- `dialogue-guest-s9-exits` (now `dialogue-guest-exits-alone`) ("the guest opens dialogue alone" timed out) and `dialogue-guest-picks-at-greeting-end` (now `dialogue-pick-reaches-host`)
   ("the host accepts the selected topic and INFO", the guest's SWF unchanged by the press).
 - `rejoined-guest-sees-rider`: its end comparison on an iron longsword (`35514`): in the world on one game, inside a
   container on the other.
@@ -1129,10 +1129,10 @@ Agent task: Find why the guest's dialogue menu stays locked after its copy's lin
 Size: small. Needs: the duo.
 
 - **3 of 3 each, and again alone** (`follower-hireling`, `dialogue-question-answered-by-who-can`,
-  `dialogue-refused-pick-restores-list`): "[client] the menu takes a pick" times out after 10 s. The wait's readout
+  `dialogue-refused-pick-restores-list` (now `dialogue-question-answered-by-who-can`)): "[client] the menu takes a pick" times out after 10 s. The wait's readout
   shows two shapes. `follower-hireling`: nobody talks, and the guest's SWF holds `allow_progress 0` (state 1,
   3 options). `dialogue-question-answered-by-who-can`: the speaker's copy still voices its line 10 s on (state 1,
-  `allow_progress 1`). Alone, `dialogue-refused-pick-restores-list` instead stops at "[client] its menu lists the
+  `allow_progress 1`). Alone, `dialogue-refused-pick-restores-list` (now `dialogue-question-answered-by-who-can`) instead stops at "[client] its menu lists the
   client's answer, not being a Nord" (60 s).
   - Start: the guest's dialogue log and its SWF's `bAllowProgress` through the copy's line end (dialogue.md, "A press
     after a line's end").
@@ -1179,7 +1179,7 @@ Agent task: Find why the host's player ends a scene in combat while its copy on 
 Size: small. Needs: the duo.
 
 - **2 of 3** `copy-leaves-water-with-owner`, **1 of 3** `dive-client-player` (and both in the full run, with
-  `dive-host-player` and `party-travel-mounted-guest`): the end comparison has the host's player
+  `dive-host-player` (now `dive-client-player`) and `party-travel-mounted-guest`): the end comparison has the host's player
   `ai_state.in_combat` true and the guest's copy of it false. The baseline's reset stops the combat afterwards
   (`player.stopcombat`), so the next flow starts clean.
 
@@ -1221,10 +1221,10 @@ The flows below left it and join again at 5 of 5 (failures in run 1 of 5, run 2 
   more, `Object07` and `Ruins_WoodenDoor02` 40 units apart.
 - `host-cannot-loot-guest` (1, 2): door `200CAAC` (DOOR 2C155) lock level 25 on the host, 0 on the guest; once the
   same door's pose with it. The door is `world-changes-reach-guest`'s.
-- `host-loads-party` and `host-menu-loads-party` (1, 1 each): "desync before removing" the NPC, the guest's player
+- `host-loads-party` (now `host-menu-loads-party`) and `host-menu-loads-party` (1, 1 each): "desync before removing" the NPC, the guest's player
   `state.casting` `[0, 0, 0, 409782]` against the host's copy of it `[0, 0, 0, 0]`, the guest still casting at cleanup.
 - `guest_keeps_own_state_on_reload` (1, 1): the guest's `favorite_items` empty after the reload.
-- `kill-moves-cross-frozen-copy` (0, 1): "the two swings did not start a pair on each game: nothing crossed".
+- `kill-moves-cross-frozen-copy` (now `kill-moves-cross`) (0, 1): "the two swings did not start a pair on each game: nothing crossed".
 
 Once in run 1, not in run 2 (still in the gate):
 
@@ -1275,7 +1275,7 @@ Size: medium. Needs: the duo.
 - About 55 fish references (ACTI `10C3BA`) posed differently in Riverwood (`copy-leaves-furniture-steady`,
   `faendal-letter`), 59 references in Whiterun (`copy-holds-spell-after-trip`), 2026-11-05 to 2026-11-07.
 - Trees' branch bones (TREE `5D2D7`, `5D2D9`: `BranchBoneCluster02`, `BranchBoneLow02`) turned differently,
-  `golden-claw-guest` and `golden-claw-party-tag` (2026-11-27, 1-6 references a run): likely the wind pose.
+  `golden-claw-guest` (now `golden-claw-party-tag`) and `golden-claw-party-tag` (2026-11-27, 1-6 references a run): likely the wind pose.
 - Riverwood mill's log (71DFC, FURN `71C47`, collision `MillLogLeft`) 13 units apart (`instant_clip_load_replaced`,
   2026-11-28): the mill's loop, likely each game's own phase.
 - Furniture `1B752` (FURN `74A4E`) graph variable `IsReady` 1 on the host, 0 on the guest (`courier-force-greet-continues`,

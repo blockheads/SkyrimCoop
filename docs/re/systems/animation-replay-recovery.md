@@ -254,7 +254,7 @@ ForceAction (38953, a copy's replays): the same 39004 call, started or not
   queue, at its owner's tick, and loads the variables in step with its graph (the step's variables phase), with no
   event: replaying the event could let the copy take what its owner refused. A refused action that changed nothing is
   still not sent.
-- **Measured (duo, 2026-11-08, scenario `wolf_copy_turns_with_owner`):** the host sent about 300 refused actions'
+- **Measured (duo, 2026-11-08, scenario `wolf_copy_turns_with_owner` (now `copies_follow_owners_graphs_in_town`)):** the host sent about 300 refused actions'
   variables in 3 minutes, and the copies loaded them. The scenario failed on another shape: wolf `9B0DD`'s copy stayed in
   `CannedTurnState` 8.4 s, with no refused action on its owner near it (`docs/bugs.md`).
 - **Measured (duo, 2026-11-08, a traced run with the integers, `trace_start(ints=...)`):** in 9 canned turns, the
