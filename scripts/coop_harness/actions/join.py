@@ -201,7 +201,8 @@ class JoinActions:
 
 
     def host_loads_party(ctx, quick, menu=False):
-        """The host's chosen save rolls back the whole party, keeping each character and saved place."""
+        """The host's chosen save rolls back the whole party, keeping each character and saved place. Chosen by name or
+        in the Load menu, a newer save exists: the chosen one loads, not the latest."""
         _game = ctx.game()
         names = {instance: ctx.player_record(instance)["name"] for instance in ("", "client")}
         guest_level = ctx.player_record("client")["level"]
@@ -224,14 +225,15 @@ class JoinActions:
             status = ctx.join_status("client")
             return status.get("timings") if status else None
         before = ctx.wait_for("[client] its last join's timings read", lambda: (t := timing()) is not None and (t,), 10)[0]
+        if not quick:
+            # A later save catches loading the latest (PreviousSave()) instead of the chosen one.
+            newer = ctx.save_game("", f"HostLoadNewer_{int(time.time())}")
+            ctx.wait_for("the newer save is written", ctx.saves_written(newer), 15)
         if quick:
             ctx.press_key("", QUICKLOAD_KEY)
         elif menu:
-            ctx.load_latest_from_menu("")
+            ctx.load_latest_from_menu("", row=1)
         else:
-            # A later save catches accidentally choosing PreviousSave() instead of the selected one.
-            newer = ctx.save_game("", name + "_newer")
-            ctx.wait_for("the newer save is written", ctx.saves_written(newer), 15)
             ctx.console_on("", f"load {name}")
         # The last load's timings stay until the next: a load that never started is not judged by them.
         ctx.wait_for("[host] its load reaches the guest", lambda: (t := timing()) is not None and t != before, 30)
@@ -304,8 +306,9 @@ class JoinActions:
         return value
 
 
-    def load_latest_from_menu(ctx, instance):
-        """The player opens System, Load, selects the newest save and confirms through menu input."""
+    def load_latest_from_menu(ctx, instance, row=0):
+        """The player opens System, Load, selects the newest save (or the `row`th below it) and confirms through menu
+        input."""
         value = JoinActions.open_journal_load(ctx, instance)
         # With no save of this character the Journal shows the character list (state 17): E takes the first.
         ctx.wait_for("the load list opens", lambda: value("iCurrentState") in (1, 17), 10)
@@ -315,12 +318,12 @@ class JoinActions:
         ctx.move_cursor(instance, (700, 150))
         for _ in range(40):
             selected = value("SaveLoadListHolder.List_mc.selectedIndex")
-            if selected == 0:
+            if selected == row:
                 break
-            ctx.tap_key(instance, DOWN_KEY if selected < 0 else UP_KEY)
+            ctx.tap_key(instance, DOWN_KEY if selected < row else UP_KEY)
             ctx.wait_for("the save highlight moves", lambda: value("SaveLoadListHolder.List_mc.selectedIndex") != selected, 5)
         else:
-            raise ctx.failure("couldn't select the newest save")
+            raise ctx.failure(f"couldn't select save row {row}")
         ctx.tap_key(instance, 0x12)
         ctx.wait_for("the load confirmation opens", lambda: value("iCurrentState") == 2, 5)
         ctx.move_cursor(instance, (700, 560))  # the confirmation's Yes button

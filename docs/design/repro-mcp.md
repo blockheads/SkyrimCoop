@@ -250,7 +250,7 @@ Phases 1-3 are built and accepted on the duo; what is still open is listed at th
 - **Acceptance (duo):**
   1. Frozen, both games' world-frame counts stop; `step(10)` moves both by exactly 10; game time stays; the guest
      stays connected.
-  2. `guest-drops-item-stays` recreated from a blank slate (`drop`, `wait_rest` on both, `expect at_rest_of`):
+  2. `guest-drops-item-stays` (now `guest-drop-reaches-host`) recreated from a blank slate (`drop`, `wait_rest` on both, `expect at_rest_of`):
      the host's sword 143.8 units from the guest's rest. Exported, the scenario failed the same way, 126 off,
      without the MCP. Deleted afterwards (it duplicates the existing scenario).
   3. The chest spec's steps run as `spec_step` calls exported as a spec: it passed on the duo
@@ -484,7 +484,7 @@ record_export(bug, kind="scenario"|"spec")
   ends up outside the engine call.
 - **Duo acceptance, end to end through the MCP:**
   1. `duo_start`, `scene_reset`, `world_freeze`: both games' frame counters stop; `step(10)` moves both by 10.
-  2. Recreate a known bug from scratch: `guest-drops-item-stays` (fails on committed code today). Stage the
+  2. Recreate a known bug from scratch: `guest-drops-item-stays` (now `guest-drop-reaches-host`) (fails on committed code today). Stage the
      sword, drop it as the guest, `observe`, `expect` the host's sword within 5 units of the guest's.
   3. `record_export` -> the scenario fails the same way when run with `coop_test.py scenario`, without the MCP.
   4. A spec-shaped repro (a chest's items) exports as JSON and passes or fails identically in GameTests

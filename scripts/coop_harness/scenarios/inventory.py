@@ -1,5 +1,7 @@
 """Scenarios inventory for the co-op harness."""
+import math
 import sys
+import time
 from ..common import (
     ACTIVATE_KEY,
     GOLD,
@@ -108,9 +110,29 @@ def scenario_chest_take_all(ctx):
         if passed:
             ctx.wait_for("[guest] the chest is as it was", lambda: ctx.container_items("client", chest) == before, 5)
 
+
+def stays_where_it_rests(ctx, dropper, dropped, other, twin):
+    """Once the dropper's sword rests, the other game shows its twin there for 10 s, never falling on its own and
+    snapped back (the 2026-11-02 report)."""
+    ctx.wait_for(f"[{dropper or 'host'}] the sword rests", lambda: (b := ctx.body_of(dropper, dropped)) and not b["awake"], 10)
+    rest = ctx.body_of(dropper, dropped)["position"]
+    ctx.wait_for(f"[{other or 'host'}] shows it where it rests",
+                 lambda: (b := ctx.body_of(other, twin)) and math.dist(b["position"], rest) < 5, 10,
+                 explain=lambda: f"rest {[round(x) for x in rest]}, its body {ctx.body_of(other, twin)}")
+    lowest, worst, start = 0.0, (0.0, 0.0), time.monotonic()
+    while time.monotonic() - start < 10:
+        body = ctx.body_of(other, twin)
+        lowest = max(lowest, rest[2] - body["position"][2])
+        if (off := math.dist(body["position"], rest)) > worst[0]:
+            worst = (off, round(time.monotonic() - start, 1))
+        time.sleep(0.1)
+    if lowest > 5 or worst[0] > 5:
+        raise ctx.failure(f"[{other or 'host'}] the sword {dropper or 'host'} dropped does not stay put: it fell up to "
+                          f"{lowest:.1f} below its rest, farthest {worst[0]:.1f} off at {worst[1]} s")
+
 def scenario_host_drop_reaches_guest(ctx):
     """Feature 6: the host's player drops an enchanted, tempered, renamed sword. The guest's world shows one sword
-    with all of it; the guest's player picks it up, and it is gone from both worlds, in the guest's player's inventory
+    with all of it, resting where the host's rests; the guest's player picks it up, and it is gone from both worlds, in the guest's player's inventory
     (extra data and all) and on the host's copy of it."""
     swords, held, carried = ctx.heirloom_start()
     try:
@@ -126,6 +148,7 @@ def scenario_host_drop_reaches_guest(ctx):
             ctx.wait_for("[guest] its sword carries the heirloom's extra data", lambda: ctx.is_heirloom(ctx.item_stacks("client", twin)[0]), 5)
         except TestFailure as error:
             raise ctx.failure(f"{error}: {ctx.describe_stacks(ctx.item_stacks('client', twin))}") from None
+        stays_where_it_rests(ctx, "", dropped, "client", twin)
         ctx.player_command("client", {"cmd": "activate", "object": twin})
         ctx.wait_for("[guest] its player carries the heirloom", lambda: ctx.heirlooms("client") == carried["client"] + 1, 10)
         ctx.wait_for("[host] the dropped sword is gone from its world", lambda: dropped not in ctx.loose_swords(""), 10)
@@ -140,7 +163,8 @@ def scenario_host_drop_reaches_guest(ctx):
 
 def scenario_guest_drop_reaches_host(ctx):
     """Feature 6: the guest's player drops the heirloom. The host's world makes the one sword the party sees, with all
-    its extra data; the guest's own stays its twin (one sword, not two); the host's player picks it up and it is gone
+    its extra data; the guest's own stays its twin (one sword, not two), resting where the guest's rests; the host's
+    player picks it up and it is gone
     from both worlds."""
     swords, held, carried = ctx.heirloom_start()
     try:
@@ -157,6 +181,7 @@ def scenario_guest_drop_reaches_host(ctx):
         ctx.settled(made)
         if (now := set(ctx.loose_swords("client")) - swords["client"]) != {dropped}:
             raise ctx.failure(f"[guest] lying in its world: {', '.join(f'{r:X}' for r in sorted(now))}, not its own drop {dropped:X} alone")
+        stays_where_it_rests(ctx, "client", dropped, "", made)
         ctx.player_command("", {"cmd": "activate", "object": made})
         ctx.wait_for("[host] its player carries the heirloom", lambda: ctx.heirlooms("") == carried[""] + 1, 10)
         ctx.wait_for("[guest] its dropped sword is gone from its world", lambda: dropped not in ctx.loose_swords("client"), 10)

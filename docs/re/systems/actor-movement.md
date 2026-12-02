@@ -147,7 +147,7 @@ that order within one frame is inferred from the list's sync entries (to confirm
 ## A copy in the air (2026-11-03)
 
 A stepped copy cannot jump. Havok's character step moves it across, but its height is up to its own support
-and gravity: an upward step on the ground does nothing. Measured in `copy-jumps-smoothly-host`, before the fix
+and gravity: an upward step on the ground does nothing. Measured in `copy-jumps-smoothly-host` (now `copy-jumps-smoothly-guest`), before the fix
 (heights above the ground, the owner's 74-unit standing jump in 0.9 s):
 
 ```
@@ -171,7 +171,7 @@ gives a copy's capsule its pushes); a state we have not met falls to Place, righ
 skymp moves its copies with `TranslateTo` (kinematic: no gravity or support) the whole time; we keep the step on
 the ground for its pushes. After the fix: copy peaks 73-74 against its owner's 74, turning once in the air.
 Tests: GameTests "A jumping player's copy rises and falls with it, never stuck on the ground" (the fake's step
-never rises), UnitTests `[copy-step]`, TPTests `ReferencesMoveRequest`; scenarios `copy-jumps-smoothly-host`,
+never rises), UnitTests `[copy-step]`, TPTests `ReferencesMoveRequest`; scenarios `copy-jumps-smoothly-host` (now `copy-jumps-smoothly-guest`),
 `copy-jumps-smoothly-guest`.
 
 ## A copy in furniture (2026-11-05)

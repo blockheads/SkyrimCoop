@@ -540,7 +540,7 @@ Checked in IDA on 1.6.1170 for the open items of `shared-dialogue.md`.
 - **A speaker deleted mid-conversation** leaves the conversation stuck: 35294 does nothing without a speaker
   (`speaker` handle invalid), so 35274 never runs and `menuOpen` stays set, and the game starts no conversation
   again (activating an NPC does nothing). A copy is deleted that way when its NPC is removed or left behind on
-  travel. `DialogueBridge::ClearOrphaned` calls 35274 then (`dialogue-npc-removed-mid-conversation` fails without it), and for a speaker
+  travel. `DialogueBridge::ClearOrphaned` calls 35274 then (`dialogue-npc-removed-mid-conversation` (now `placed-speaker-deleted-mid-conversation`) fails without it), and for a speaker
   with a valid handle and no process, a placed one marked deleted ([copy-lifecycle.md](copy-lifecycle.md)).
 - **`StartDialogue` (35282) returns true exactly when it asks for the menu** (52853), so a peer's start that
   returns true always has its menu queued.
@@ -786,7 +786,7 @@ locks it on a copy is not read (the copy's line end gets no
 `TopicResultCallBack`: our 25616 hook skips a copy's line; `current_info` stays 0 on the guest). A player's press in those
 750 ms is dropped as in single player, where the list shows at the line's end with its voice ready. The harness's
 `menu_takes_pick` now also waits for the speaker to voice no line on that game (`dialogue` readout `speaker_talking`):
-10 of 10 rounds then recruited, and the recorded `guest-recruits-lydia` 3 of 3.
+10 of 10 rounds then recruited, and the recorded `guest-recruits-lydia` (now `follower-guest-recruits`) 3 of 3.
 A first try keyed on `current_info` and `canSkip` made it worse (8 of 10 swallowed: neither moves on a guest).
 GameTests "A guest's goodbye with an end script (Follow me): the conversation ends once its script returns, for everyone"
 (the fake's `EndScripts`, `ScriptReturns`): the fragment runs for the picker's character, every menu stays until it returns.

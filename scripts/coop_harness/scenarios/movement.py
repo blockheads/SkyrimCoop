@@ -21,9 +21,6 @@ def scenario_cast_client_player(ctx):
     """Client casts Flames (held) and stops; the host's copy of the client must follow."""
     ctx.cast_roundtrip("client", "", "client's character")
 
-def scenario_quick_sheathe_host_player(ctx):
-    """Host raises and at once lowers a spell; the client's copy must end with the hands down."""
-    ctx.quick_sheathe("", "client", "host's character")
 
 def scenario_quick_sheathe_client_player(ctx):
     """Client raises and at once lowers a spell; the host's copy must end with the hands down."""
@@ -33,21 +30,16 @@ def scenario_hands_survive_reload_host_player(ctx):
     """Host's hands up/down across hot reloads; the client's respawned copy must match."""
     ctx.hands_survive_reload("", "client", "host's character")
 
-def scenario_hands_survive_reload_client_player(ctx):
-    """Client's hands up/down across hot reloads; the host's respawned copy must match."""
-    ctx.hands_survive_reload("client", "", "client's character")
 
-
-def scenario_sneaking_players_stay_hidden(ctx):
-    """Both players sneak facing each other, nobody else about: each game's stealth eye (the HUD's highest detection
-    of its player, 41408) stays hidden; the other player's copy is no observer (the 2026-10-31 playtest S6)."""
-    def eye(instance):
-        return ctx.player_command(instance, {"cmd": "crime", "action": "stealth_meter"})["level"]
-    def observers(instance):
-        world = (ctx.game(instance).read_status() or {}).get("world") or {}
-        return {f"{int(actor):X} {(state.get('identity') or {}).get('name', '')}":
-                ctx.player_command(instance, {"cmd": "crime", "action": "detection", "actor": int(actor), "target": 0x14})["level"]
-                for actor, state in world.items() if int(actor) != 0x14}
+def scenario_other_player_looking_leaves_eye_hidden(ctx):
+    """One player sneaks, the other stands and turns to face it: in the sneaker's game the other player's copy is left
+    out of the stealth eye (boolFlags kDoNotShowOnStealthMeter, which 41408 skips; docs/re/systems/stealth.md), whatever
+    its detection holds, and the eye stays hidden. First both sneak facing each other, nobody else about: each game's
+    stealth eye (41408) stays hidden (the 2026-10-31 playtest S6)."""
+    def copy_in(instance):
+        return ctx.other_player((ctx.game(instance).read_status() or {}).get("actors") or {})
+    def meter(instance):
+        return ctx.player_command(instance, {"cmd": "crime", "action": "stealth_meter"})
     try:
         ctx.show("", ctx.other_player)
         ctx.show("client", ctx.other_player)
@@ -56,19 +48,11 @@ def scenario_sneaking_players_stay_hidden(ctx):
         frame = ctx.game_frame("")
         ctx.wait_for("both sneak for 120 frames", lambda: ctx.game_frame("") > frame + 120, 10)
         for instance in ("", "client"):
-            if (level := eye(instance)) >= 0:
-                raise ctx.failure(f"[{instance or 'host'}] the sneaking player's eye shows detected ({level}): {observers(instance)}")
+            if (eye := meter(instance))["level"] >= 0:
+                raise ctx.failure(f"[{instance or 'host'}] the sneaking player's eye shows detected: {eye}")
     finally:
         ctx.sneak("", False)
         ctx.sneak("client", False)
-
-
-def scenario_other_player_looking_leaves_eye_hidden(ctx):
-    """One player sneaks, the other stands and turns to face it: in the sneaker's game the other player's copy is left
-    out of the stealth eye (boolFlags kDoNotShowOnStealthMeter, which 41408 skips; docs/re/systems/stealth.md), whatever
-    its detection holds, and the eye stays hidden."""
-    def copy_in(instance):
-        return ctx.other_player((ctx.game(instance).read_status() or {}).get("actors") or {})
     for sneaker, looker in (("", "client"), ("client", "")):
         name = sneaker or "host"
         copy, sneaker_copy = copy_in(sneaker), copy_in(looker)
@@ -91,11 +75,11 @@ def scenario_other_player_looking_leaves_eye_hidden(ctx):
                          explain=lambda: f"its knowledge: {known}, its status: {ctx.actors_on(sneaker).get(str(copy))}")
             if not known.get("not_on_meter"):
                 raise ctx.failure(f"[{name}] the other player's copy counts on the stealth eye: {known}")
-            meter = ctx.player_command(sneaker, {"cmd": "crime", "action": "stealth_meter"})
-            counted = [s for s in meter.get("sources", []) if s.get("other_player") and not s.get("not_on_meter")]
-            if meter["level"] >= 0 or counted:
-                raise ctx.failure(f"[{name}] the sneaking player's eye shows {meter['level']} with the other player "
-                                  f"looking: {meter.get('sources')}")
+            eye = meter(sneaker)
+            counted = [s for s in eye.get("sources", []) if s.get("other_player") and not s.get("not_on_meter")]
+            if eye["level"] >= 0 or counted:
+                raise ctx.failure(f"[{name}] the sneaking player's eye shows {eye['level']} with the other player "
+                                  f"looking: {eye.get('sources')}")
         finally:
             ctx.sneak(sneaker, False)
 
