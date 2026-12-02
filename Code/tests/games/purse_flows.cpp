@@ -1,5 +1,5 @@
-// The party's gold (docs/design/party-purse.md): one purse, the host's player's gold. Whoever's gold changes, and
-// whoever changed it, every player (each game's own and its copies) carries the purse after.
+// The party's income (inventory-changes.md, "Gold"): gold a player gains every player gains; a spend (training, a
+// purchase, a fine) is only its spender's. Each copy carries what its owner does.
 #include "Party.h"
 #include "Fixtures.h"
 
@@ -7,17 +7,21 @@ namespace
 {
 constexpr uint32_t kGold = 0x0000000F;
 
-// Every game's player and every copy of a player there carries aGold.
-bool AllCarry(Party& aParty, std::initializer_list<World*> aGames, int32_t aGold)
+// Each game's own player carries its gold, and every copy of a player there carries what that player's game does.
+bool Carry(Party& aParty, std::initializer_list<std::pair<World*, int32_t>> aGames)
 {
-    for (World* pGame : aGames)
+    for (const auto& [pGame, cGold] : aGames)
+        if (Party::Engine(*pGame).CountOf(FakeEngine::kPlayer, kGold) != cGold)
+            return false;
+    for (const auto& [pGame, cGold] : aGames)
     {
         const FakeEngine& cEngine = Party::Engine(*pGame);
-        if (cEngine.CountOf(FakeEngine::kPlayer, kGold) != aGold)
-            return false;
         for (const uint32_t cCopy : PlayerCopies(cEngine))
-            if (cEngine.CountOf(cCopy, kGold) != aGold)
+        {
+            const int32_t cCarried = cEngine.CountOf(cCopy, kGold);
+            if (std::ranges::none_of(aGames, [&](const auto& acOther) { return acOther.first != pGame && acOther.second == cCarried; }))
                 return false;
+        }
     }
     return true;
 }
@@ -37,49 +41,57 @@ std::string Golds(std::initializer_list<World*> aGames)
 }
 } // namespace
 
-SCENARIO("Every player carries the party's gold, whoever's changed", "[purse]")
+SCENARIO("Income is every player's, a spend only its spender's", "[purse]")
 {
     Party party(1, SmokeWorld);
     FakeEngine& host = Party::Engine(party.Host());
     FakeEngine& guest = Party::Engine(party.Guest());
-    const auto cGames = {&party.Host(), &party.Guest()};
     party.Until([&] { return PlayerCopies(host).size() == 1 && PlayerCopies(guest).size() == 1; },
                 "each game has the other's player");
-    const auto cCarry = [&](int32_t aGold, const std::string& acStep) {
-        party.Until([&] { return AllCarry(party, cGames, aGold); }, acStep, [&] { return Golds(cGames); });
+    const auto cCarry = [&](int32_t aHost, int32_t aGuest, const std::string& acStep) {
+        party.Until([&] { return Carry(party, {{&party.Host(), aHost}, {&party.Guest(), aGuest}}); }, acStep,
+                    [&] { return Golds({&party.Host(), &party.Guest()}); });
     };
 
     party.As(party.Guest(), [&] { guest.GetsItem(FakeEngine::kPlayer, kGold, 100); });
-    cCarry(100, "the guest's loot is the party's: every player carries 100");
+    cCarry(100, 100, "the guest's loot is every player's: both carry 100");
 
     WHEN("the host's player spends some")
     {
         party.As(party.Host(), [&] { host.LosesItem(FakeEngine::kPlayer, kGold, 40); });
-        cCarry(60, "every player carries what is left");
+        cCarry(60, 100, "only the host's player paid");
         party.Agree("the games agree on the gold");
     }
 
-    WHEN("the guest's player spends some")
+    WHEN("the guest's player spends some (training)")
     {
         party.As(party.Guest(), [&] { guest.LosesItem(FakeEngine::kPlayer, kGold, 30); });
-        cCarry(70, "every player carries what is left");
+        cCarry(100, 70, "only the guest's player paid");
+        party.As(party.Host(), [&] { host.GetsItem(FakeEngine::kPlayer, kGold, 5); });
+        cCarry(105, 75, "the host's income still reaches the guest");
     }
 
     WHEN("the host's script pays the guest's copy (a quest reward the guest's action ran, rule 2)")
     {
         party.As(party.Host(), [&] { host.GetsItem(PlayerCopies(host)[0], kGold, 25); });
-        cCarry(125, "the reward is the party's");
+        cCarry(125, 125, "the reward is every player's");
     }
 
-    WHEN("both spend at once, together more than the party has")
+    WHEN("the host's script takes gold from the guest's copy")
     {
-        party.As(party.Host(), [&] { host.LosesItem(FakeEngine::kPlayer, kGold, 80); });
-        party.As(party.Guest(), [&] { guest.LosesItem(FakeEngine::kPlayer, kGold, 70); });
-        cCarry(0, "the purse is empty, not below");
+        party.As(party.Host(), [&] { host.LosesItem(PlayerCopies(host)[0], kGold, 10); });
+        cCarry(100, 90, "only the guest's player paid");
+    }
+
+    WHEN("a player spends more than it has")
+    {
+        party.As(party.Guest(), [&] { guest.LosesItem(FakeEngine::kPlayer, kGold, 100); });
+        party.As(party.Host(), [&] { host.LosesItem(PlayerCopies(host)[0], kGold, 50); });
+        cCarry(100, 0, "its gold is empty, not below, and the other's is untouched");
     }
 }
 
-SCENARIO("A guest joining carries the party's gold, not what it brought", "[purse]")
+SCENARIO("A guest joining keeps its own gold, then shares income", "[purse]")
 {
     Party party(2, SmokeWorld, false);
     FakeEngine& host = Party::Engine(party.Host());
@@ -88,16 +100,18 @@ SCENARIO("A guest joining carries the party's gold, not what it brought", "[purs
     party.As(party.Guest(0), [&] { first.GetsItem(FakeEngine::kPlayer, kGold, 999); });
 
     party.Join(party.Guest(0));
-    const auto cTwo = {&party.Host(), &party.Guest(0)};
-    party.Until([&] { return PlayerCopies(host).size() == 1 && AllCarry(party, cTwo, 300); },
-                "the joining guest and its copy carry the party's 300", [&] { return Golds(cTwo); });
+    party.Until([&] { return PlayerCopies(host).size() == 1 && Carry(party, {{&party.Host(), 300}, {&party.Guest(0), 999}}); },
+                "the joining guest and its copy keep its 999", [&] { return Golds({&party.Host(), &party.Guest(0)}); });
 
     party.As(party.Guest(0), [&] { first.GetsItem(FakeEngine::kPlayer, kGold, 50); });
-    party.Until([&] { return AllCarry(party, cTwo, 350); }, "the purse is 350", [&] { return Golds(cTwo); });
+    party.Until([&] { return Carry(party, {{&party.Host(), 350}, {&party.Guest(0), 1049}}); }, "both gain the 50",
+                [&] { return Golds({&party.Host(), &party.Guest(0)}); });
 
     party.Join(party.Guest(1));
-    const auto cAll = {&party.Host(), &party.Guest(0), &party.Guest(1)};
-    party.Until([&] { return PlayerCopies(Party::Engine(party.Guest(1))).size() == 2 && AllCarry(party, cAll, 350); },
-                "the second guest, its copies and the copies of it carry 350", [&] { return Golds(cAll); });
+    const int32_t cSecond = Party::Engine(party.Guest(1)).CountOf(FakeEngine::kPlayer, kGold);
+    party.Until([&] { return PlayerCopies(Party::Engine(party.Guest(1))).size() == 2 &&
+                             Carry(party, {{&party.Host(), 350}, {&party.Guest(0), 1049}, {&party.Guest(1), cSecond}}); },
+                "the second guest keeps its own; every copy carries its owner's",
+                [&] { return Golds({&party.Host(), &party.Guest(0), &party.Guest(1)}); });
     party.Agree("every copy carries what its owner does");
 }

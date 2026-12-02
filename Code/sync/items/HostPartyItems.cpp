@@ -19,12 +19,6 @@ HostPartyItems::HostPartyItems(const HostPlayers& acPlayers, const HostCharacter
 
 void HostPartyItems::Send() const noexcept
 {
-    if (m_game.ReadPartyGold)
-    {
-        NotifyPartyGold gold;
-        gold.Gold = m_game.ReadPartyGold();
-        m_players.SendToAll(gold);
-    }
     if (!m_game.ReadPartyItems)
         return;
     NotifyPartyItems items;
@@ -32,14 +26,6 @@ void HostPartyItems::Send() const noexcept
     for (Inventory::Entry& item : items.Items)
         item.ExtraWorn = item.ExtraWornLeft = false;
     m_players.SendToAll(items);
-}
-
-template <class T> void HostPartyItems::SendChange(T aNotify, int32_t aChange, ConnectionId_t aShownThere) const noexcept
-{
-    if (aShownThere)
-        m_players.SendTo(aShownThere, aNotify);
-    aNotify.Shown = aChange;
-    m_players.SendToOthers(aNotify, aShownThere);
 }
 
 bool HostPartyItems::Change(const RequestInventoryChanges& acFound, ConnectionId_t aSender, bool aInFinderPack) noexcept
@@ -84,14 +70,14 @@ bool HostPartyItems::Change(const RequestInventoryChanges& acFound, ConnectionId
     const ConnectionId_t cShownThere = cChanger == aSender ? cChanger : 0;
     if (cGold)
     {
-        if (cApply && m_game.AddPartyGold)
-            m_game.AddPartyGold(acRequest.Item.Count);
-        if (m_game.ReadPartyGold)
-        {
-            NotifyPartyGold notify;
-            notify.Gold = m_game.ReadPartyGold();
-            SendChange(notify, acRequest.Item.Count, cShownThere);
-        }
+        // Income is every player's, a spend only its player's (inventory-changes.md, "Gold"). The changer's own game
+        // has it already; a host script's change on a guest's copy, no player yet.
+        NotifyPartyGold notify;
+        notify.Added = acRequest.Item.Count;
+        if (notify.Added > 0)
+            m_players.SendToOthers(notify, cShownThere);
+        else if (notify.Added < 0 && !cShownThere)
+            m_players.SendTo(cChanger, notify);
         if (acRequest.Item.Count < 0)
             TellSpent(cChanger, -acRequest.Item.Count);
         return true;

@@ -86,14 +86,13 @@ def rents_room(ctx, buyer):
     npc, _, _ = ctx.spawn_host_npc(HULDA, restrained=True)
     bed, bed_owner = None, None
     try:
-        if gold < 10:
-            ctx.set_party_gold(10)
+        party = max(gold, 10)
+        ctx.set_party_gold(party)
         bed = ctx.script_var("", npc, "RentRoomScript", "Bed")
         bed_owner = owner(ctx, "", bed)
         talk(ctx, buyer, npc)
-        party = ctx.party_gold()
         ctx.pick_with_keys(buyer, RENT_ROOM_TOPIC)
-        ctx.wait_party_gold("the party paid for the room once", party - 10)
+        ctx.wait_golds("only the renter paid for the room, once", {buyer: party - 10, user: party})
         ctx.wait_for(f"[host] the rented bed {bed:X} is the player's", lambda: owner(ctx, "", bed) == PLAYER_BASE, 10)
         ctx.close_dialogues()
         ctx.both_go(BANNERED_MARE)
@@ -160,7 +159,7 @@ def buys_house(ctx, buyer):
                               f"its responses: {responses}") from None
         ctx.wait_for(f"[{name(buyer)}] the menu shows the answers", lambda: ctx.lists_topic(buyer, HOUSE_TAKE_IT_TOPIC), 30)
         ctx.pick_with_keys(buyer, HOUSE_TAKE_IT_TOPIC)
-        ctx.wait_party_gold("the party paid for the house once", gold)
+        ctx.wait_golds("only the buyer paid for the house, once", {buyer: gold, user: gold + HOUSE_PRICE})
         ctx.close_dialogues()
         ctx.wait_for(f"[host] Breezehome {BREEZEHOME_CELL:X} is the party's", lambda: owner(ctx, "", BREEZEHOME_CELL) == PLAYER_FACTION, 10)
         log("the house key: " + ", ".join(f"[{name(g)}] {ctx.item_count(g, 0x14, BREEZEHOME_KEY)}" for g in ("", "client")))
@@ -250,7 +249,7 @@ def buys_horse(ctx, buyer):
         ctx.pick_with_keys(buyer, BUY_HORSE_TOPIC)
         ctx.wait_for(f"[{name(buyer)}] the menu shows the answers", lambda: ctx.lists_topic(buyer, BUY_HORSE_YES_TOPIC), 30)
         ctx.pick_with_keys(buyer, BUY_HORSE_YES_TOPIC)
-        ctx.wait_party_gold("the party paid for the horse once", gold)
+        ctx.wait_golds("only the buyer paid for the horse, once", {buyer: gold, user: gold + HORSE_PRICE})
         ctx.close_dialogues()
         horse = ctx.wait_for("[host] the bought horse is the party's",
                              lambda: next((i for i, r in world_refs(ctx, "").items()

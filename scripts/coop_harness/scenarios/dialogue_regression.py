@@ -116,7 +116,7 @@ def _competing_picks(ctx, double_click):
             index = next(i for i, option in enumerate(options) if option['topic'] == GIVE_COIN_TOPIC)
             highlight(ctx, 'client', index)
             ctx.wait_for('both players highlight the coin', lambda: ctx.cursor_index('') == index, 5)
-            balance = ctx.party_gold()
+            balance = ctx.player_golds()
             targets = {}
             if double_click:
                 scale = mouse.calibrate(ctx, 'client')
@@ -148,10 +148,12 @@ def _competing_picks(ctx, double_click):
                          for name, since in [('', mark), ('client', guest_mark)]}
             evidence.capture(ctx, folder, 'winning', accepted=winner, requested=requested)
             cost = int(winner['topic'] == GIVE_COIN_TOPIC)
-            ctx.wait_party_gold('the party pays for exactly one accepted choice', balance - cost)
+            # The picker pays from its own gold (inventory-changes.md, "Gold"): one coin in all.
+            ctx.wait_for('exactly one accepted choice is paid for', lambda: (g := ctx.golds()) and
+                         sum(g.values()) == sum(balance.values()) - cost, 10, explain=ctx.carried_gold)
             ctx.wait_for('both lists recover after the accepted choice', lambda: ready(ctx), 45)
             accepted = picks(ctx, mark)
-            evidence.capture(ctx, folder, 'recovered', accepted=accepted, gold_before=balance, gold_after=ctx.party_gold())
+            evidence.capture(ctx, folder, 'recovered', accepted=accepted, gold_before=balance, gold_after=ctx.player_golds())
             if len(accepted) != 1 or (double_click and accepted[0]['topic'] != GIVE_COIN_TOPIC):
                 raise ctx.failure(f'competing input said more than one choice: {accepted}')
             ctx.leave_dialogue('client')

@@ -167,12 +167,13 @@ def mara_turn_in(ctx, game):
                 ctx.console_on(g, f"player.removeperk {MARA_PERK:X}")
 
 def gold_turn_in(ctx, game):
-    """The Golden Claw: Lucan's real quest hand-in removes the picker's claw and pays the party's purse once
-    (party-purse.md): every player carries the reward."""
+    """The Golden Claw: Lucan's real quest hand-in removes the picker's claw and pays the picker's character once:
+    the reward is income, so every player gains it (inventory-changes.md, "Gold")."""
     gold = ctx.party_gold()
     claws = {g: ctx.item_count(g, 0x14, CLAW) for g in GAMES}
     copy = stage_giver(ctx, LUCAN)
     try:
+        ctx.set_party_gold(gold)
         prepare(ctx, CLAW_QUEST, 10)
         ctx.console_on("", "stopquest MS13LucanCamillaScene")
         ctx.console_on("", f"setstage {CLAW_QUEST:X} 60")
@@ -188,7 +189,8 @@ def gold_turn_in(ctx, game):
         ctx.wait_for("the picker receives Lucan's gold", lambda: ctx.item_count(game, 0x14, GOLD) > gold, 15)
         completed(ctx, CLAW_QUEST)
         ctx.close_dialogues()
-        paid = ctx.party_gold() - gold
+        paid = ctx.item_count(game, 0x14, GOLD) - gold
+        ctx.wait_party_gold(f"every player gains Lucan's {paid} gold", gold + paid)
         ctx.screen_marker("", "client")
         for g in GAMES:
             expected = claws[g] + (0 if g == game else 1)

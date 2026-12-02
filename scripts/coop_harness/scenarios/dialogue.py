@@ -574,10 +574,10 @@ def scenario_dialogue_host_in_background(ctx, *, _game=None):
 
 def scenario_dialogue_options_are_the_hosts(ctx):
     """Every menu shows the host's list, judged for the host's player: Brenuin offers "Here. Have a gold piece." only
-    to a player carrying gold, and the party's gold is one purse (party-purse.md). The party carries 10: the client
-    talks to him (the host's game in the background) and its menu lists the coin. The client picks it: the host's game
-    says Brenuin's answer, its script runs for the client (party-model.md, rule 2) and takes one coin from the party;
-    the chat on both games names who said it. With the purse empty, nobody's menu lists the coin."""
+    to a player carrying gold. Every player carries 10: the client talks to him (the host's game in the background) and
+    its menu lists the coin. The client picks it: the host's game says Brenuin's answer, its script runs for the client
+    (party-model.md, rule 2) and takes one coin from the client's gold only (a spend is its spender's,
+    inventory-changes.md "Gold"); the chat on both games names who said it. With no gold, nobody's menu lists the coin."""
     gold = ctx.party_gold()
     npc, _, copy = ctx.spawn_host_npc(BRENUIN, restrained=True)
     try:
@@ -599,7 +599,7 @@ def scenario_dialogue_options_are_the_hosts(ctx):
         ctx.wait_for(f"[host] {npc:08X} says his answer to the coin",
                  lambda: ctx.dialogue("").get("current_info") == GIVE_COIN_INFO, 10)
         ctx.wait_for(f"[client] copy {copy:08X} voices it", lambda: ctx.line_playing("client", copy), 5)
-        ctx.wait_party_gold("the party gave the one coin", 9)
+        ctx.wait_golds("only the client gave the one coin", {"client": 9, "": 10})
         for name in ("", "client"):
             ctx.wait_for(f"[{name or 'host'}] the chat reads {names[0]}: {text}",
                      lambda name=name: ctx.chat_has(name, names[0], text), 5)
@@ -874,15 +874,14 @@ def scenario_dialogue_said_line_waits(ctx):
 
 def scenario_dialogue_pick_says_the_hosts_line(ctx):
     """A topic with a different line per player is said with the host's: Hulda's "rent a room" is the room for 10
-    gold for a player with the gold, "cannot afford it" for one without. The party carries at least 10 (one purse,
-    party-purse.md): the client's menu shows the host's line, the client picks it, and the host's game says it: the
-    room. Its script runs for the client (party-model.md, rule 2): the client's character pays, once, from the party's
-    gold. The room is the party's. Then both menus show the host's next list."""
+    gold for a player with the gold, "cannot afford it" for one without. Every player carries at least 10: the client's
+    menu shows the host's line, the client picks it, and the host's game says it: the room. Its script runs for the
+    client (party-model.md, rule 2): the client's character pays, once, from its own gold (inventory-changes.md,
+    "Gold"). The room is the party's. Then both menus show the host's next list."""
     gold = ctx.party_gold()
     npc, _, copy = ctx.spawn_host_npc(HULDA, restrained=True)
     try:
-        if gold < 10:
-            ctx.set_party_gold(10)
+        ctx.set_party_gold(max(gold, 10))
         ctx.place_before("", npc, 110)
         ctx.place_before("client", copy, 110)
         ctx.activate_on("client", copy)
@@ -898,7 +897,7 @@ def scenario_dialogue_pick_says_the_hosts_line(ctx):
         ctx.wait_for(f"[client] copy {copy:08X} voices it", lambda: ctx.line_playing("client", copy), 5)
         ctx.wait_for("[client] the menu shows the next list", lambda: ctx.list_shown("client"), 30)
         ctx.client_shows_hosts_list("after the pick")
-        ctx.wait_party_gold("the party paid for the room once", party - 10)
+        ctx.wait_golds("only the client paid for the room, once", {"client": party - 10, "": party})
         # The room is the party's: rented by the client's character, the bed is the player's (0x7) on the host.
         bed = ctx.script_var("", npc, "RentRoomScript", "Bed")
         owner = ctx.player_command("", {"cmd": "form", "form": bed}).get("owner")
@@ -1276,9 +1275,9 @@ def scenario_dialogue_picker_trains(ctx):
     """A trainer's menu opens on the game of whoever picked its line: the client talks to Amren's copy and picks
     training. The host's game says the line and runs its script for the client (party-model.md, rule 2), whose
     Game.ShowTrainingMenu runs on the client's game, with the copy, over its dialogue menu as in single player; the
-    host's game opens nothing. The client trains once: its One-handed goes up, the host's stays as it was, and the
-    party's gold (one purse, party-purse.md) goes down once, on every player (the menu pays from the inventory itself,
-    InventoryChanges::RemoveItem). Leaving the training menu, the client is back in the conversation, as in
+    host's game opens nothing. The client trains once: its One-handed goes up, the host's stays as it was, and only the
+    client's gold goes down, once (the menu pays through PayGoldToContainer 37511 -> 16117 -> InventoryChanges::RemoveItem
+    16059; a spend is its spender's, inventory-changes.md "Gold"). Leaving the training menu, the client is back in the conversation, as in
     single player."""
     gold = ctx.party_gold()
     trained = {name: (ctx.skill(name, ONE_HANDED_SKILL)[0], ctx.trainings(name)) for name in ("", "client")}
@@ -1311,7 +1310,7 @@ def scenario_dialogue_picker_trains(ctx):
         left = ctx.item_count("client", 0x14, GOLD)
         if left >= party:
             raise ctx.failure(f"[client] training cost nothing: {party} gold before, {left} after")
-        ctx.wait_party_gold(f"every player carries the {left} gold the party has left", left, 5)
+        ctx.wait_golds(f"the client carries its {left} left, the host its {party}", {"client": left, "": party}, 5)
         ctx.tap_key("client", TAB_KEY)
         ctx.wait_for("[client] the training menu closes", lambda: TRAINING_MENU not in ctx.menus("client"), 10)
         if not ctx.talking_to("client", copy):
@@ -1325,7 +1324,7 @@ def scenario_dialogue_picker_trains(ctx):
         ctx.wait_for('dialogue is usable after the second training return', lambda: ctx.menu_takes_pick('client'), 15)
         if ctx.skill('client', ONE_HANDED_SKILL) != trained_once:
             raise ctx.failure('opening training again trained the player without a purchase')
-        ctx.wait_party_gold('opening training again does not charge the party', left)
+        ctx.wait_golds('opening training again charges nobody', {"client": left, "": party})
         ctx.leave_dialogue('client')
         ctx.wait_for('the guest can exit after returning from training', lambda:
                      not ctx.dialogue('')['speaker'] and ctx.takes_input('client'), 10)
