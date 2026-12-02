@@ -132,6 +132,15 @@ class JoinActions:
         return {"characters": sorted({f"{int(c) & 0xFFFFFFFF:08X}" for c in reply.get("characters", [])})}
 
 
+    def expect_scan_sees(ctx, instance, characters):
+        """The scan of every save saw each of these characters (so vanilla's Character Selection would list them)."""
+        seen = ctx.scan_saves(instance)["characters"]
+        missing = [character for character in characters if character.upper() not in seen]
+        if missing:
+            raise ctx.failure(f"[{instance or 'host'}] the scan of every save saw {seen}, not {missing}")
+        return {"seen": seen}
+
+
     def drop_planted_saves(ctx, instance):
         """The saves plant_other_playthrough_save put in the game's Saves folder, gone."""
         saves = ctx.game(instance).my_games / "Saves"
@@ -170,6 +179,16 @@ class JoinActions:
                 ctx.tap_key(instance, 0x01)
                 time.sleep(0.5)
         return {"rows": [f"{row:08X}" for row in rows], "saves": saves}
+
+
+    def expect_rows_only(ctx, instance):
+        """The Journal's character rows are exactly this playthrough's character's: no Show all saves, no other
+        character (character 0 never has a row: the folder scan, 35799, makes rows for nonzero ids only)."""
+        character = ctx.current_character(instance)["character"]
+        rows = ctx.journal_character_rows(instance)["rows"]
+        if rows != ([character] if int(character, 16) else []):
+            raise ctx.failure(f"[{instance or 'host'}] the Journal's character rows are {rows}, not only {character}")
+        return {"rows": rows}
 
 
     def current_character(ctx, instance, character=None):

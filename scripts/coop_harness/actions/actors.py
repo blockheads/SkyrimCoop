@@ -251,6 +251,29 @@ class ActorsActions:
         return True
 
 
+    def expect_instant_callbacks_held(ctx, instance, seconds=45, loads=2):
+        """With that game's animation file job held (hold_clip_loads), until at least `loads` instant-set loads (kind
+        4) were queued and for `seconds`: each one's callback is still its owner's (middle +0x230). One replaced is
+        freed (39731) and the job calls it once released (63997: the guest's crash of 2026-11-17 and 27). Then
+        restarts the job and waits until no instant load is queued."""
+        start, seen = time.monotonic(), 0
+        while (elapsed := time.monotonic() - start) < seconds or seen < loads:
+            instant = [load for load in ctx.queued_clip_loads(instance) if load["live"] and load["kind"] == 4]
+            seen = max(seen, len(instant))
+            replaced = [load for load in instant if not load["callback_held"]]
+            if replaced:
+                raise ctx.failure(f"[{instance or 'host'}] {elapsed:.0f} s in, queued instant clip loads name a callback "
+                                  "their actor replaced: " + ", ".join(f"{load['owner']:X}" for load in replaced))
+            if elapsed > seconds + 120:
+                raise ctx.failure(f"[{instance or 'host'}] only {seen} instant clip loads queued in {elapsed:.0f} s")
+            frame = ctx.game_frame(instance)  # the next sample a few game frames on
+            ctx.wait_for(f"[{instance or 'host'}] its game runs on", lambda: ctx.game_frame(instance) >= frame + 15, 10)
+        ctx.hold_clip_loads(instance=instance, held=False)
+        ctx.wait_for(f"[{instance or 'host'}] every queued instant clip load reports back", lambda: not any(
+            load["live"] and load["kind"] == 4 for load in ctx.queued_clip_loads(instance)), 60)
+        return {"instant_loads": seen}
+
+
     def host_npc_health(ctx, npc):
         return ctx.host_npc_state(npc).get("health")
 

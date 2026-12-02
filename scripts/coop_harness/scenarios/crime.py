@@ -303,15 +303,19 @@ def guest_crime_flags(ctx):
         elif have != coins:
             ctx.console_on("client", f"player.{'additem' if have < coins else 'removeitem'} f {abs(have - coins)}")
 
-def guard_arrest(ctx, outcome="jail"):
-    """A witnessed theft opens vanilla arrest dialogue; a player's jail choice brings the party along."""
+JAIL_ITEMS = (0xA, 0x13105, 0x13106)  # a jail's lockpick and prisoner clothes, cleaned up with the stolen items
+
+
+def guard_arrest(ctx, outcome="jail", offender="client"):
+    """A witnessed theft opens vanilla arrest dialogue; the offender's jail choice brings the party along.
+    `offender`: "client" the guest steals (the host unseen), "" the host steals and picks."""
     faction, jail_topic, fine_topic, resist_topic = 0x267EA, 0x267DD, 0x267DB, 0x267DC
     before, hostile = bounty(ctx), enemies(ctx)
     invisible = ctx.player_command("", {"cmd": "skill", "actor": 0x14, "index": 54})["level"]
     spawned = []
     old_cell = ctx.player_cell("")
     chest_before = ctx.container_items("", SMALL_CHEST)
-    inventory = {g: {item: ctx.item_count(g, 0x14, item) for item in set(chest_before) - {0xF}}
+    inventory = {g: {item: ctx.item_count(g, 0x14, item) or 0 for item in (set(chest_before) | set(JAIL_ITEMS)) - {0xF}}
                  for g in ("", "client")}
     gold = ctx.party_gold()
     start_golds = ctx.player_golds()
@@ -324,26 +328,28 @@ def guard_arrest(ctx, outcome="jail"):
         # crime.md); spent warnings make the owner's sight an alarm, not a warning (37556).
         ctx.crime_command("", "set_warnings", warnings=2)
         ctx.place_before("", SMALL_CHEST, 160)
-        ctx.console_on("", "player.setav invisibility 1")
+        # The host is unseen unless it is the offender (a value an earlier flow left is not trusted).
+        ctx.console_on("", f"player.setav invisibility {0 if offender == '' else 1}")
         guard = spawn_npc(ctx, 0x267EE, spawned)
         guard_copy = ctx.copy_of("client", ctx.host_npc_state(guard)["session_id"])
-        ctx.place_before("client", guard_copy, 120, bearing=20)
+        ctx.place_before(offender, guard_copy if offender else guard, 120, bearing=20)
         ctx.console_on("", f"{guard:X}.setangle z 0")
-        body = ctx.player_copy("")
+        body = ctx.player_copy("") if offender else 0x14
         ctx.wait_for("the guard sees the offender", lambda: crime(ctx, action="detection", actor=guard, target=body)["level"] > 0, 10)
-        ctx.wait_for("the guard cannot see the host", lambda: crime(ctx, action="detection", actor=guard, target=0x14)["level"] <= 0, 10)
+        if offender:
+            ctx.wait_for("the guard cannot see the host", lambda: crime(ctx, action="detection", actor=guard, target=0x14)["level"] <= 0, 10)
         crime(ctx, action="set_owner", target=SMALL_CHEST, owner=0x267EE)
-        ctx.wait_for("the offender sees the owned chest", lambda: ctx.player_command("client", {"cmd": "form", "form": SMALL_CHEST}).get("owner") == 0x267EE, 10)
-        ctx.place_before("client", SMALL_CHEST, 100)
-        pos, npc_pos = ctx.local_player("client")["position"], ctx.host_npc_state(guard)["position"]
+        ctx.wait_for("the offender sees the owned chest", lambda: ctx.player_command(offender, {"cmd": "form", "form": SMALL_CHEST}).get("owner") == 0x267EE, 10)
+        ctx.place_before(offender, SMALL_CHEST, 100)
+        pos, npc_pos = ctx.local_player(offender)["position"], ctx.host_npc_state(guard)["position"]
         yaw = math.degrees(math.atan2(pos[0] - npc_pos[0], pos[1] - npc_pos[1])) % 360
         ctx.console_on("", f"{guard:X}.setangle z {yaw}")
         ctx.wait_for("the guard sees the actual theft", lambda: crime(ctx, action="detection", actor=guard, target=body)["level"] > 0, 10)
-        ctx.activate_on("client", SMALL_CHEST)
+        ctx.activate_on(offender, SMALL_CHEST)
         ctx.wait_for("the offender's container menu is ready",
-                    lambda: ctx.menu_var("client", "ContainerMenu", ITEM_LISTS + ".currentState") in LISTS_SHOWN, 5)
-        ctx.tap_key("client", TAKE_ALL_KEY)
-        ctx.wait_for("the theft closes the container", lambda: "ContainerMenu" not in ctx.menus("client"), 5)
+                    lambda: ctx.menu_var(offender, "ContainerMenu", ITEM_LISTS + ".currentState") in LISTS_SHOWN, 5)
+        ctx.tap_key(offender, TAKE_ALL_KEY)
+        ctx.wait_for("the theft closes the container", lambda: "ContainerMenu" not in ctx.menus(offender), 5)
         ctx.wait_for("the witnessed theft charges the party", lambda: sum(bounty(ctx).get(faction, (0, 0))) > 0, 10,
                     explain=lambda: {"seen": ctx.player_command("", {"cmd": "sight", "actor": guard, "target": body}),
                                      "warnings": crime(ctx, action="actor_state", actor=0x14, faction=faction)})
@@ -355,7 +361,7 @@ def guard_arrest(ctx, outcome="jail"):
         if not {fine_topic, jail_topic, resist_topic}.issubset({row[0] for row in choices}):
             raise ctx.failure(f"vanilla arrest choices missing: {choices}")
         ctx.wait_for("the guard's arrest greeting finishes", lambda: ctx.line_over("", guard), 30)
-        ctx.pick_with_keys("client", {"jail": jail_topic, "fine": fine_topic, "resist": resist_topic}[outcome])
+        ctx.pick_with_keys(offender, {"jail": jail_topic, "fine": fine_topic, "resist": resist_topic}[outcome])
         if outcome == "resist":
             ctx.wait_for("the guard fights the resisting guest",
                         lambda: (ctx.host_world(guard).get("ai") or {}).get("combat_target") == body, 15)
@@ -378,7 +384,7 @@ def guard_arrest(ctx, outcome="jail"):
             if state["sentence"]:
                 raise ctx.failure("paying a fine started a jail sentence")
             shared(ctx, faction, (0, 0))
-            ctx.wait_golds("only the offender paid the fine, once", {**purse, "client": purse["client"] - amount})
+            ctx.wait_golds("only the offender paid the fine, once", {**purse, offender: purse[offender] - amount})
     finally:
         if crime(ctx, action="jail_state")["sentence"]:
             prison = ctx.player_cell("")
@@ -409,7 +415,7 @@ def guard_arrest(ctx, outcome="jail"):
                 ctx.console_on("", f"{SMALL_CHEST:X}.{'additem' if diff > 0 else 'removeitem'} {item:X} {abs(diff)}")
         for game, items in inventory.items():
             for item, wanted in items.items():
-                have = ctx.item_count(game, 0x14, item)
+                have = ctx.item_count(game, 0x14, item) or 0
                 if have != wanted:
                     ctx.console_on(game, f"player.{'additem' if have < wanted else 'removeitem'} {item:X} {abs(have - wanted)}")
         ctx.set_golds(start_golds, wait=False)
@@ -417,6 +423,10 @@ def guard_arrest(ctx, outcome="jail"):
 def guest_guard_jail(ctx):
     """A guest's crime causes guard arrest; its jail dialogue choice sends the whole party to jail."""
     guard_arrest(ctx)
+
+def host_guard_jail(ctx):
+    """The host's own theft and arrest: its jail choice brings every guest to the same jail cell."""
+    guard_arrest(ctx, offender="")
 
 def guest_guard_fine(ctx):
     """An arrested guest pays through vanilla guard dialogue, from its own gold, with no jail sentence."""

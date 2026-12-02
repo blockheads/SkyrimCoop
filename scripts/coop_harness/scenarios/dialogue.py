@@ -82,6 +82,17 @@ def scenario_copy_ends_voice_line(ctx):
     ctx.hold()
 
 
+def scenario_copy_answers_its_ai_procedure(ctx):
+    # hand-written: the engine path is read (GetCurrentAIProcedure 21521) and it needs no play: a console line on each copy.
+    """A condition asks a player's copy GetCurrentAIProcedure, as a script or a dialogue line can. The copy holds a do-nothing
+    package of ours: with no procedure type the engine indexes its table at -1 and the game crashes (actor-ai-and-copies.md)."""
+    for game in ("client", ""):
+        copy = ctx.wait_for(f"[{game or 'host'}] the other player's copy is here", lambda: ctx.other_player(ctx.actors_on(game)), 10)
+        printed = ctx.console_on(game, f"{copy:08X}.GetCurrentAIProcedure")
+        if not any("Procedure >>" in line for line in printed):
+            raise ctx.failure(f"[{game or 'host'}] copy {copy:08X} gave no procedure: {printed}")
+
+
 def scenario_released_copy_takes_up_its_ai(ctx):
     # hand-written: the engine path is read in IDA, and a copy on its own do-nothing package needs a harness control.
     """The guest leaves while its copy of a game's own NPC holds its do-nothing package. Released, the NPC is the guest's own

@@ -82,6 +82,36 @@ def scenario_steam_join_sends_save_fast(ctx):
             ctx.rejoin_client()
 
 
+def scenario_loaded_save_hosts_then_joins_friend(ctx):
+    """A player loads a save and is hosting on Steam by itself (TESLoadGameEvent; its chat says so); a friend's invite
+    then reaches it, and its game, hosting alone, steps down and joins the friend's session through Steam. Each chat
+    says who joined. Ends joined directly again."""
+    host_id, _ = ctx.steam_accounts()
+    host_name = ctx.steam_status("").get("name")
+    ctx.disconnect_client()
+    ctx.wait_on("", "the client's character leaves the host's game", lambda actors: ctx.other_player(actors) is None)
+    try:
+        ctx.console_on("client", "save SkyrimCoopSteamHost")
+        ctx.console_on("client", "load SkyrimCoopSteamHost")
+        ctx.wait_for("[client] the save loads and its game hosts on Steam",
+                 lambda: ctx.steam_status("client").get("session", {}).get("state") == "hosting"
+                 and ctx.game_state("client").get("hosting") is True, 90)
+        ctx.wait_for("[client] its chat says it hosts",
+                 lambda: "Hosting: friends can join from Steam (Shift+Tab, Invite to Game)." in ctx.system_chat("client"), 10)
+        ctx.client_accepts_steam_invite()
+        ctx.wait_for("[client] stops hosting and is in the host's session, through Steam",
+                 lambda: ctx.game_state("client").get("online") is True and ctx.game_state("client").get("hosting") is not True, 30)
+        ctx.wait_for("Each game shows the other player, joined through Steam", ctx.both_see_each_other, 30)
+        ctx.wait_for(f"[client] its chat says it joined {host_name}'s game",
+                 lambda: f"Joined {host_name}'s game." in ctx.system_chat("client"), 10)
+        character = ctx.player_record("client")["name"]
+        ctx.wait_for(f"[host] its chat says {character} joined", lambda: f"{character} joined the party." in ctx.system_chat(""), 10)
+    finally:
+        ctx.steam_sessions_end()
+        ctx.player_command("client", {"cmd": "disconnect"})
+        if ctx.game_state("client").get("online") is not True:
+            ctx.rejoin_client()
+
 def scenario_guest_cannot_save(ctx):
     """A guest's game refuses every save while it is in the host's session (Save_Impl's hook, SaveService) and its chat
     says why: the console's `save`, the quicksave key (F5) and the engine's autosave at a load door write nothing (the
@@ -259,16 +289,20 @@ def poses_end_as_hosts(ctx):
     except TestFailure as error:
         raise ctx.failure(f"{error}: {differences}") from None
 
-def scenario_guest_makes_character_then_joins(ctx):
+def scenario_guest_makes_character_then_joins(ctx, steam=False):
     """An unknown friend joins first, then creates and names Rinara and arrives automatically. The host's
-    copy matches her chosen appearance, spells and inventory; another invite uses the kept character."""
-    key = ctx.player_record("client")["key"]
+    copy matches her chosen appearance, spells and inventory; another invite uses the kept character. `steam`: the
+    friend joins by a Steam invite (two accounts), and the next invite is a Steam one too."""
+    key = f"steam:{ctx.steam_accounts()[1]}" if steam else ctx.player_record("client")["key"]
     _game = ctx.game('client')
     load_order = ctx.load_order_file(_game=_game).read_bytes()
     ctx.restart_client_at_main_menu()
     try:
         ctx.player_command("", {"cmd": "forget_record", "key": key})
-        ctx.player_command("client", {"cmd": "join_world", "port": ctx.session_port()})
+        if steam:
+            ctx.client_accepts_steam_invite()
+        else:
+            ctx.player_command("client", {"cmd": "join_world", "port": ctx.session_port()})
         made, mine, made_tints = ctx.makes_new_character(KHAJIIT_RACE)
         sections = list(mine)
         base_sections = lambda: {flag: ctx.form_save("client", 0x14, base=True, flags=flag)["data"] for flag in sections}
@@ -312,12 +346,23 @@ def scenario_guest_makes_character_then_joins(ctx):
         checkpoint = ctx.save_game("", "SkyrimCoopNewCharacter")
         ctx.wait_for("[host] saves the new character with its world", ctx.saves_written(checkpoint), 20, _game=_game)
         ctx.restart_client_at_main_menu()
-        ctx.joins_with_world("the next invite loads the kept character")
+        if steam:
+            ctx.client_accepts_steam_invite()
+            ctx.wait_for("[client] the next Steam invite loads its kept character",
+                     lambda: ctx.game_state("client").get("online") and not ctx.join_status("client").get("joining"), 240, _game=_game)
+        else:
+            ctx.joins_with_world("the next invite loads the kept character")
         if (ctx.player_snapshot("client").get("identity") or {}).get("name") != NEW_CHARACTER_NAME:
             raise ctx.failure("the next invite did not restore the newly kept character")
     finally:  # the duo's character again, in QASmoke, joined
+        if steam:
+            ctx.steam_sessions_end()
         ctx.restart_client(load_order, dropped=bool(ctx.game_state("client").get("online")))
         ctx.rejoin_client()
+
+def scenario_first_time_join_by_invite(ctx):
+    """An unknown friend joins by a Steam invite, creates and names Rinara and arrives: the creation through Steam."""
+    scenario_guest_makes_character_then_joins(ctx, steam=True)
 
 def scenario_race_menu_tab_after_race_change(ctx):
     """The guest's player opens the race menu and twice changes race (Up, then Down after the previous-category
@@ -377,6 +422,37 @@ def scenario_guest_changes_looks_in_session(ctx):
         ctx.restart_client(load_order, dropped=bool(ctx.game_state("client").get("online")))
         ctx.rejoin_client()
 
+
+def scenario_guest_reuses_world_cache(ctx):
+    """Two fresh game processes join the current host world; the second gets it as its difference from the first's."""
+    # The guest's store of received worlds, not a player's own saves.
+    for path in (ctx.game("client").my_games / "SkyrimCoop" / "worlds").glob("*.world"):
+        path.unlink(missing_ok=True)
+    samples = []
+    for attempt in range(2):
+        ctx.restart_client_at_main_menu()
+        ctx.joins_with_world(f"world cache attempt {attempt + 1}")
+        timing = ctx.join_status("client").get("timings", {})
+        if timing.get("outcome") != "joined" or not timing.get("pieces") or not timing.get("payload_bytes"):
+            raise ctx.failure(f"no completed measured world join: {timing}")
+        if attempt == 0 and (timing.get("held_saves") or timing.get("against_held")):
+            raise ctx.failure(f"the cold join claims a held world: {timing}")
+        if attempt == 1 and not (timing.get("held_saves") and timing.get("against_held")
+                                 and timing["payload_bytes"] < samples[0]["payload_bytes"] / 2):
+            raise ctx.failure(f"the second process did not get the world against the one it held: {timing} after {samples[0]}")
+        samples.append(timing)
+    for instance in ("", "client"):
+        ctx.say(instance, "/perf")
+        ctx.wait_for(f"[{instance or 'host'}] /perf reports frame and network costs",
+                     lambda: any(line.startswith("Network messages:") for line in ctx.system_chat(instance)), 10)
+        status = ctx.game(instance).read_status() or {}
+        connections = status.get("line", {}).get("connections", [])
+        if not connections or not all("rtt_ms" in row and "loss_percent" in row and row.get("player") for row in connections):
+            raise ctx.failure(f"[{instance or 'host'}] missing named connection diagnostics: {connections}")
+    TRACES.mkdir(parents=True, exist_ok=True)
+    path = TRACES / f"{time.strftime('%Y%m%d-%H%M%S')}-world-cache.json"
+    path.write_text(json.dumps(samples, indent=2))
+    print(f"World join measurements: {path}")
 
 def scenario_host_quicksaves_after_loading_unflagged_save(ctx):
     """The host loads a save whose name says unmodded (`_0_`) in this modded game, then quicksaves: the quicksave is

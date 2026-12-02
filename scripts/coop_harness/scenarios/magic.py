@@ -1,14 +1,17 @@
 """Scenarios magic for the co-op harness."""
 from ..common import (
     BEAST_FORM,
+    CHARITY_SHADER,
     COMPANIONS_HOUSEKEEPING,
     FLAMES,
+    GIFT_OF_CHARITY,
     HOME_CELL,
     INN,
     LYDIA,
     PLAYER_WEREWOLF_FACTION,
     PLAYER_WEREWOLF_QUEST,
     SPELL_GAP,
+    VILKAS,
     WEREWOLF_BEAST_RACE,
     WEREWOLF_CHANGE_EFFECT,
     WEREWOLF_TRANSFORM_VISUAL,
@@ -36,6 +39,25 @@ def scenario_burning_shows_on_copy(ctx):
     ctx.wait_for("[client] the copy's fire ends too", lambda: not (burning & ctx.visuals("client", copy)), 3)
     ctx.hold()
 
+
+def scenario_copy_flashes_one_shot_effects(ctx):
+    """An effect whose visuals play once (no FX Persist) flashes on the copy as on its owner: the host's staged
+    Vilkas takes Gift of Charity (a beggar's blessing, an hour long). Its shader shows on the host's Vilkas and on
+    the client's copy, then ends on both by itself while the blessing still runs (the owner sends the flash when its
+    engine starts it)."""
+    try:
+        ctx.stage_host_npc(VILKAS)
+        copy = ctx.copy_of("client", ctx.host_npc_state(VILKAS)["session_id"])
+        ctx.console_on("", f"{VILKAS:X}.cast {GIFT_OF_CHARITY:08X} {VILKAS:X} left")
+        ctx.wait_for("[host] Vilkas flashes the blessing", lambda: CHARITY_SHADER in ctx.shown_visuals("", VILKAS), 3)
+        ctx.wait_for("[client] the copy flashes it too", lambda: CHARITY_SHADER in ctx.shown_visuals("client", copy), 3)
+        ctx.wait_for("[host] the flash ends", lambda: CHARITY_SHADER not in ctx.shown_visuals("", VILKAS), 15)
+        ctx.wait_for("[client] the copy's flash ends by itself", lambda: CHARITY_SHADER not in ctx.shown_visuals("client", copy), 15)
+        if GIFT_OF_CHARITY not in ctx.active_spells("", VILKAS):
+            raise ctx.failure(f"[host] the blessing ended with its flash: {ctx.active_spells('', VILKAS)}")
+    finally:
+        ctx.console_on("", f"{VILKAS:X}.dispelallspells")
+        ctx.release_host_npc(VILKAS)
 
 def scenario_client_beast_form_stays_client(ctx):
     """The client turns into a werewolf with Beast Form (the Shout key): its own character changes, the host

@@ -93,13 +93,14 @@ def speaker(ctx, base, folder):
             cleanup()
 
 
-def competing_picks(ctx):
+def competing_picks(ctx, double_click=False):
+    """double_click: only the guest picks, the coin by a real double click (the host's menu idle)."""
     with checkpoint(ctx):
-        _competing_picks(ctx)
+        _competing_picks(ctx, double_click)
 
 
-def _competing_picks(ctx):
-    folder = evidence.evidence_folder('competing-picks')
+def _competing_picks(ctx, double_click):
+    folder = evidence.evidence_folder('double-click' if double_click else 'competing-picks')
     purse = ctx.party_gold()
     start_golds = ctx.player_golds()
     try:
@@ -120,17 +121,24 @@ def _competing_picks(ctx):
             ctx.wait_for('both players highlight the coin', lambda: ctx.cursor_index('') == index, 5)
             balance = ctx.player_golds()
             targets = {}
-            other = next(i for i in range(len(options)) if i != index)
-            for name, choice in [('', other), ('client', index)]:
-                scale = mouse.calibrate(ctx, name)
-                targets[name] = mouse.target(ctx, name, choice, scale)
+            if double_click:
+                mouse.hover(ctx, 'client', index, mouse.calibrate(ctx, 'client'))
+            else:
+                other = next(i for i in range(len(options)) if i != index)
+                for name, choice in [('', other), ('client', index)]:
+                    scale = mouse.calibrate(ctx, name)
+                    targets[name] = mouse.target(ctx, name, choice, scale)
             _, mark = ctx.log_trail('', 1 << 62)
             _, guest_mark = ctx.log_trail('client', 1 << 62)
-            # The guest's racing pick is a real double click: still one accepted choice, one coin at most.
-            with ThreadPoolExecutor(max_workers=2) as pool:
-                futures = [pool.submit(mouse_racing_pick, ctx, name, targets[name]['point'], 2 if name else 1) for name in ('', 'client')]
-                for future in futures:
-                    future.result()
+            if double_click:
+                ctx.click('client')
+                ctx.click('client')
+            else:
+                # The guest's racing pick is a real double click: still one accepted choice, one coin at most.
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    futures = [pool.submit(mouse_racing_pick, ctx, name, targets[name]['point'], 2 if name else 1) for name in ('', 'client')]
+                    for future in futures:
+                        future.result()
             accepted = ctx.wait_for('the host accepts a competing choice', lambda: picks(ctx, mark), 10)
             winner = accepted[0]
             wanted = next((option for option in options if option['topic'] == winner['topic'] and option['info'] == winner['info']),
@@ -151,8 +159,8 @@ def _competing_picks(ctx):
             evidence.capture(ctx, folder, 'recovered', accepted=accepted, gold_before=balance, gold_after=ctx.player_golds())
             if ctx.player_golds() != paid:
                 raise ctx.failure(f'the gold changed again while the lists recovered: {ctx.carried_gold()}')
-            if len(accepted) != 1:
-                raise ctx.failure(f'competing input said more than one choice: {accepted}')
+            if len(accepted) != 1 or (double_click and accepted[0]['topic'] != GIVE_COIN_TOPIC):
+                raise ctx.failure(f'competing input said more than one choice, or the double click not the coin: {accepted}')
             ctx.leave_dialogue('client')
             ctx.leave_dialogue('')
             ctx.wait_for('the recovered conversation can end normally', lambda: all(ctx.takes_input(n) for n in ('', 'client')), 10)

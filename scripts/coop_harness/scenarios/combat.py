@@ -30,8 +30,9 @@ from ..objects import (
 
 
 def scenario_death_spectate_host(ctx):
-    """The host is downed by an enemy, spectates and respawns beside the guest after ten clear seconds."""
-    ctx.death_spectate_respawn("")
+    """The host is downed by an enemy with its sword drawn (nothing falls), spectates and respawns beside the guest
+    after ten clear seconds, holding it."""
+    ctx.death_spectate_respawn("", drawn=True)
 
 def scenario_death_spectate_guest(ctx):
     """The guest is downed by an enemy with its sword drawn (nothing falls), spectates and respawns beside the host
