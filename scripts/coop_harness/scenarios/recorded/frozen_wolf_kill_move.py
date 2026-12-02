@@ -2,9 +2,9 @@
 
 Recorded with the repro MCP (docs/design/repro-mcp.md)."""
 # recorded: 20261118-121025-frozen-wolf-kill-move.jsonl, 13 calls (scripts/check_scenarios.py)
-# hand-written: the recording kept only its passing detours; the kill move is forced and traced as client-kill-move does;
-# it waits on what the host's refusal leaves (a plain swing, the pair ended), as GameTests pair_claim_flows.cpp does
-from ...common import KILL_MOVE_RANDOM
+# hand-written: the recording kept only its passing detours; one forced kill-move blow in range, then what the host's
+# refusal leaves (a plain swing, the pair ended), as GameTests pair_claim_flows.cpp does
+from ...common import KILL_MOVE_RANDOM, MELEE_GAP
 from ...objects import AnimTrace
 
 NAME = 'frozen-wolf-kill-move'
@@ -16,13 +16,20 @@ def run(ctx):
     try:
         ctx.name_players()
         ctx.stage({'players': {'guest': {'near': 'host_player', 'gap': 150}}, 'npcs': [{'name': 'wolf1', 'base': '23ABE'}], 'items': [{'who': 'guest', 'item': '139B9', 'count': 1, 'equip': True}]})
-        copy = ctx.resolve('wolf1', 'guest')
+        wolf, copy = ctx.resolve('wolf1', 'host'), ctx.resolve('wolf1', 'guest')
         ctx.console_on("client", "set KillMoveRandom to 100")
+        ctx.draw("client")
+        ctx.console_on("", f"{wolf:08X}.damageav health {ctx.host_world(wolf)['values']['health'] - 3:.0f}")
+        ctx.wait_on("client", "the wolf's copy shows it one hit from death",
+                    lambda actors: (actors.get(str(copy), {}).get("health") or 100) < 5, 3)
+        ctx.place_before("client", copy, MELEE_GAP)
+        ctx.wait_for("[client] a blow now is a kill move on the wolf's copy", lambda: (c := ctx.player_command(
+            "client", {"cmd": "kill_move_check", "victim": copy})).get("should_attack_kill") and c.get("attack_target") == copy, 3)
         mark = ctx.log_trail("client", 1 << 62)[1]
         with AnimTrace(ctx, "frozen-wolf-kill-move", {"client": {0x14: "player", copy: "wolf"}}, video=False):
-            # The host refuses a pair on its frozen wolf: the guest's player ends its pair and swings plainly (42350;
-            # KillMoveService logs the swing only once its player is in no pair or kill move).
-            ctx.fight('client', 'wolf1', 10, True)
+            # One blow. The host refuses a pair on its frozen wolf: the guest's player ends its pair and swings plainly
+            # (42350; KillMoveService logs the swing only once its player is in no pair or kill move).
+            ctx.attack("client")
             ctx.wait_for("[client] the refused kill move ends its pair and leaves a plain swing", lambda: any(
                 "Kill move refused: 14 swings plainly" in row["text"] for row in ctx.log_trail("client", mark)[0]), 10)
         ctx.expect('wolf1', 'actor', within=5.0, game='host', value=True, field='state.dead', seconds=10.0)

@@ -35,9 +35,12 @@ struct Told
     {
     }
     void OnChat(const NotifyChatMessageBroadcast& acLine) { Chat.push_back(acLine.ChatMessage); }
-    [[nodiscard]] bool HeardSpent(int32_t aGold) const
+    // A line naming the spender: "<name> <spend word> <gold> gold".
+    [[nodiscard]] bool HeardSpent(const std::string& acSpender, int32_t aGold) const
     {
-        return std::ranges::any_of(Chat, [&](const std::string& acLine) { return acLine.ends_with(std::format(" {} gold", aGold)); });
+        return std::ranges::any_of(Chat, [&](const std::string& acLine) {
+            return acLine.starts_with(acSpender + " ") && acLine.ends_with(std::format(" {} gold", aGold));
+        });
     }
     std::vector<std::string> Chat;
     entt::scoped_connection ChatSink;
@@ -151,5 +154,5 @@ SCENARIO("The host's spending is told in every game's chat", "[purse]")
     party.Until([&] { return Carry(party, {{&party.Host(), 70}, {&party.Guest(), 100}}); }, "only the host's player paid",
                 [&] { return Golds(cGames); });
     THEN("every game's chat tells the host's player spent 30 gold")
-        party.Until([&] { return hostTold.HeardSpent(30) && guestTold.HeardSpent(30); }, "every game's chat tells it");
+        party.Until([&] { return hostTold.HeardSpent(host.Name, 30) && guestTold.HeardSpent(host.Name, 30); }, "every game's chat tells it");
 }

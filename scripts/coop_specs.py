@@ -5,6 +5,16 @@ from coop_harness import Session
 from coop_harness.scenarios import specs
 
 
+def duo_specs(all_specs, names):
+    """The duo's specs among the named ones (all when none are named), and the named ones it cannot run."""
+    known = {spec["name"]: spec for spec in all_specs}
+    if not names:
+        return [spec["name"] for spec in all_specs if spec.get("duo", True)], []
+    refused = [f"{name} (unknown)" if name not in known else f"{name} (GameTests only: \"duo\": false)"
+               for name in names if not known.get(name, {}).get("duo", True) or name not in known]
+    return [name for name in names if name in known and known[name].get("duo", True)], refused
+
+
 def main():
     session = Session()
     try:
@@ -14,8 +24,11 @@ def main():
             return
         names = [a for a in arguments if not a.startswith("-") and not a.isdigit()]
         options = [a for a in arguments if a not in names]
-        selected = ["spec:" + spec["name"] for spec in specs.load(session,
-            [n.removeprefix("spec:") for n in names] or None) if spec.get("duo", True)]
+        selected, refused = duo_specs(specs.load(session), [n.removeprefix("spec:") for n in names])
+        if refused:
+            # An empty name list would run the whole suite: refuse instead.
+            sys.exit(f"coop_specs: cannot run on the duo: {', '.join(refused)}")
+        selected = ["spec:" + name for name in selected]
         sys.argv = [sys.argv[0], "scenario", *selected, *options]
         session.cli()
     finally:

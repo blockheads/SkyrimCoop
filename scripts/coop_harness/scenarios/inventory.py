@@ -132,6 +132,14 @@ def stays_where_it_rests(ctx, dropper, dropped, other, twin):
                           f"{lowest:.1f} below its rest, farthest {worst[0]:.1f} off at {worst[1]} s")
 
 
+def lines_since(before, after):
+    """The chat lines after `before`: the chat keeps its last 50, so the old ones may have scrolled off its top."""
+    for kept in range(min(len(before), len(after)), -1, -1):
+        if after[:kept] == before[len(before) - kept:]:
+            return after[kept:]
+    return after
+
+
 def scenario_income_shared_spend_own(ctx):
     """Income is every player's, a spend only its spender's (inventory-changes.md, "Gold"). Both carry the same to
     begin with. The guest takes 50 gold from a chest (Take All): every player gains it. The host's player spends 30
@@ -152,11 +160,14 @@ def scenario_income_shared_spend_own(ctx):
         purse = gold + in_chest + 50
         ctx.wait_party_gold(f"the guest's take is every player's: each carries {purse}", purse)
 
+        heard = {game: ctx.system_chat(game) for game in ("", "client")}  # only lines after the spend count
+        spender = ctx.player_command("", {"cmd": "form", "form": 0x14}).get("name", "")  # the chat names the character
         ctx.console_on("", "player.removeitem f 30")
         ctx.wait_golds("only the host's player paid its 30", {"": purse - 30, "client": purse})
         for game in ("", "client"):  # everyone hears who spent it
             ctx.wait_for(f"[{game or 'host'}] its chat tells the host's player spent 30 gold",
-                         lambda game=game: any(line.endswith(" 30 gold") for line in ctx.system_chat(game)), 10)
+                         lambda game=game: any(line.startswith(f"{spender} ") and line.endswith(" 30 gold")
+                                                     for line in lines_since(heard[game], ctx.system_chat(game))), 10)
         ctx.console_on("client", "player.removeitem f 20")
         ctx.wait_golds("only the guest paid its 20", {"": purse - 30, "client": purse - 20})
 

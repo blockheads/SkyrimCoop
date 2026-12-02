@@ -589,8 +589,9 @@ class ReproActions:
         for item in spec.get("items", []):
             game = "client" if item.get("who") in ("guest", "client") else ""
             code = item["item"] if isinstance(item["item"], str) else f"{item['item']:X}"
+            before = ctx.staged_item_count(game, code)
             ctx.console_on(game, f"player.additem {code} {item.get('count', 1)}")
-            ctx.staged().append(("item", (game, code, item.get("count", 1))))  # unstage takes it back
+            ctx.staged().append(("item", (game, code, before)))  # unstage takes back what is still above `before`
             if item.get("equip"):
                 ctx.console_on(game, f"player.equipitem {code}")
         for game, place in spec.get("players", {}).items():
@@ -606,6 +607,10 @@ class ReproActions:
             ctx.REPRO_SCENE = []
         ctx.REPRO_SCENE.append(spec)  # staged: a recording started later starts from it (a refused spec is not)
         return ctx.handles()
+
+    def staged_item_count(ctx, game, code):
+        """How many of a staged item (hex form id) the game's player carries."""
+        return ctx.item_count(game, 0x14, int(code, 16)) or 0
 
     def scene_spot(ctx, index=0, gap=250.0):
         """Where a staged NPC stands: the stage while the party is home, else ahead of the host player on a floor it
@@ -934,10 +939,12 @@ class ReproActions:
                 ctx.hold_clip_loads(instance, False)
         ctx.unpin_world()
         for kind, ref in reversed(ctx.staged()):
-            if kind == "item":  # an item stage gave a player: taken back (one used up is gone already)
-                game, code, count = ref
+            if kind == "item":  # an item stage gave a player: only the surplus still above its count before
+                game, code, before = ref
                 with contextlib.suppress(TestFailure):
-                    ctx.console_on(game, f"player.removeitem {code} {count}")
+                    surplus = (ctx.staged_item_count(game, code) or 0) - before
+                    if surplus > 0:
+                        ctx.console_on(game, f"player.removeitem {code} {surplus}")
                 continue
             if kind == "put_back":  # clutter a verb moved (moves_and_watches): back where it was
                 with contextlib.suppress(TestFailure):

@@ -646,22 +646,27 @@ def scenario_placed_leveled_items_are_hosts(ctx):
         ctx.both_go(HOME_CELL)
 
 
-def scenario_clutter_rests_at_any_frame_rate(ctx, *, window=20, _game=None):
+def scenario_clutter_rests_at_any_frame_rate(ctx, *, frames=1200, samples=20, _game=None):
     """S4 (the 2026-10-31 playtest): Havok's step set 2.4 times the frame (fMaxTime 0.04 at 60 fps, as the
     default 1/60 is at 144 fps) wakes the inn's clutter, which then creeps. Each game steps physics with its frames
     (HavokStepFix), so no clutter resting at a matched step is awake at the mismatched one."""
     _game = ctx.game(_game)
 
     def awake(step):
+        """What stays awake over the window's second half (the settled interval): in most of its samples, taken
+        every frames/samples game frames."""
         ctx.run_console(f'setini "fMaxTime:HAVOK" {step}')
-        counts, end = {}, time.monotonic() + window
-        while time.monotonic() < end:
-            time.sleep(2)
+        counts, settled, start = {}, 0, ctx.game_frame("")
+        for k in range(1, samples + 1):
+            frame = start + k * frames // samples
+            ctx.wait_for(f"[host] game frame {frame}", lambda frame=frame: ctx.game_frame("") >= frame, 10, _game=_game)
+            if k <= samples // 2:
+                continue  # the first half: what the new step woke settles, or not
+            settled += 1
             for ref, r in ctx.world_state("").items():
                 if any(body.get("awake") for body in r.get("collision") or []):
                     counts[ref] = counts.get(ref, 0) + 1
-        # Awake in the second half of the window: woken and not settling.
-        return {ref for ref, n in counts.items() if n > window // 4}
+        return {ref for ref, n in counts.items() if 2 * n > settled}
 
     try:
         ctx.both_go(INN)

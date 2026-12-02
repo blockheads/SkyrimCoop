@@ -137,6 +137,8 @@ SCENARIO("The host's fire bolt on a guest's player burns the guest's own player"
         CHECK(guest.Reactions.empty());
         CHECK(std::ranges::none_of(host.Effects, [&](const auto& acEffect) { return acEffect.Target == cCopy; }));
     }
+    party.Until([&] { return host.GetActorValue(cCopy, FakeEngine::kHealth) == cFull - 40.f; },
+                "the host's copy of the guest shows the guest's health");
 }
 
 SCENARIO("The host's Unrelenting Force with its disintegrate effect kills a guest: a real death, its game runs on",
