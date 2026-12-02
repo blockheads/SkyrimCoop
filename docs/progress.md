@@ -446,7 +446,8 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   the run would drop from about 116 to 78 min.
 - **2026-12-02: the audit's 124 DELETE flows deleted** (108 of the default run, 16 it leaves out; their `GameTests` cases
   hold the same outcome); 8 shared specs say `"duo": false` and run in `GameTests` only. The default run is 324 flows.
-  Kept: `guest-cannot-take-host-hold`, `late-join-gets-quests` (their `GameTests` cases do not assert what they do).
+  Kept: `late-join-gets-quests` (no `GameTests` case asserts quest stages on a rejoin); `guest-cannot-take-host-hold`
+  went with the gaps' host-hold case.
 - **2026-12-02: the audit's GameTests gaps (step 5).** 20 cases: speaker killed or fighting mid-answer, talk after
   travel, two starts on two NPCs, chat names the picker, two slowed clocks, a one-shot effect flashed not held (the fake
   answers `EffectHasHitVisuals` as `GetHitVisuals`), the calendar over a rejoin, permanent rewards over a rejoin, a

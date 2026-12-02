@@ -1214,7 +1214,6 @@ SCENARIO("A guest's player holds the plate: the host's player cannot grab it, no
                 "let go, anyone may take it again");
 }
 
-// guest-cannot-take-host-hold: the host's player holds a bucket; a guest's cannot grab it out of its hands.
 SCENARIO("The host's player holds a bucket: a guest's player cannot grab it", "[physics]")
 {
     Party party(1, Plugins);

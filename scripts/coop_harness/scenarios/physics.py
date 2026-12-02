@@ -593,11 +593,6 @@ def scenario_host_cannot_take_guest_hold(ctx):
     """The client's player holds a bucket: the host's player cannot grab it from its hands."""
     cannot_take_hold(ctx, "client")
 
-
-def scenario_guest_cannot_take_host_hold(ctx):
-    """The host's player holds a bucket: the client's player cannot grab it from its hands."""
-    cannot_take_hold(ctx, "")
-
 WIDE_BUCKET = "00012FDF"  # the bucket that stays on a head upside down (000747FB and the iron pot roll off)
 
 
