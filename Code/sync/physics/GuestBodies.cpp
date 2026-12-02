@@ -36,6 +36,7 @@ void GuestBodies::Took(const BodyKey& acKey, const char* acpHow, std::vector<Bod
 {
     m_rests.erase(acKey);
     m_confirmed.erase(acKey);
+    m_world.ctx().at<BodyService>().DropRagdollRest(acKey);
     if (std::ranges::find(aTaken, acKey) == aTaken.end())
         aTaken.push_back(acKey);
     m_engine.FollowOwn(acKey);
@@ -48,7 +49,6 @@ void GuestBodies::Drop(const BodyKey& acKey) noexcept
     m_stream.Forget(acKey);
     m_motions.Forget(acKey);
     m_rests.erase(acKey);
-    m_held.erase(acKey);
     m_last.erase(acKey);
 }
 
@@ -95,8 +95,11 @@ void GuestBodies::TakeHands(uint64_t aTick, std::map<BodyKey, BodyFrame>& aHeld,
             ++it;
             continue;
         }
-        spdlog::info("GuestBodies: this game's player let go of the host's {}", BodyLog::Describe(*it));
-        m_authority.Release(*it, kMe);
+        if (m_authority.Is(*it, kMe))
+        {
+            spdlog::info("GuestBodies: this game's player let go of the host's {}", BodyLog::Describe(*it));
+            m_authority.Release(*it, kMe);
+        }
         it = m_held.erase(it);
     }
     for (const auto& [cKey, cFrame] : aHeld)
@@ -224,11 +227,14 @@ bool GuestBodies::Hears(const BodyState& acState) noexcept
         // Confirmation/release of a retired or superseded claim: drop local ownership cleanly without applying a pose.
         if (m_authority.Is(cKey, kMe))
         {
-            (void)m_authority.Hear(acState, kMe);
+            const auto cHeard = m_authority.Hear(acState, kMe);
             if (!m_authority.Is(cKey, kMe))
             {
                 Drop(cKey);
-                m_world.ctx().at<BodyService>().Reopen(cKey);
+                auto& bodies = m_world.ctx().at<BodyService>();
+                if (cHeard == BodyAuthority::Heard::kConfirmed)
+                    bodies.DropRagdollRest(cKey);
+                bodies.Reopen(cKey);
             }
         }
         return false;
@@ -284,6 +290,7 @@ bool GuestBodies::Hears(const BodyState& acState) noexcept
                 return true;
             }
             m_confirmed[cKey] = acState;
+            m_world.ctx().at<BodyService>().DropRagdollRest(cKey);
         }
         else
         {

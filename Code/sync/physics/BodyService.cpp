@@ -237,10 +237,10 @@ void BodyService::Apply() noexcept
     for (auto it = m_ragdollRests.begin(); it != m_ragdollRests.end();)
     {
         const auto& cRest = it->second.second;
-        // This game moves that corpse now: its own fall decides until it rests.
+        // Wait to put the reliable rest while this game still simulates the corpse; DropRagdollRest clears it on a fresh take.
         if (m_pKeeper && m_pKeeper->Simulates(cRest.Key))
         {
-            it = m_ragdollRests.erase(it);
+            ++it;
             continue;
         }
         const uint32_t cCopy = ActorOf(cRest.Key.Actor);
@@ -279,8 +279,7 @@ void BodyService::Show(BodyPlayback& aPlayback, const BodyPlayback::TickOf& acTi
             m_following.erase(cKey);
             if (cKey.Actor)
             {
-                if (!m_pKeeper || !m_pKeeper->Simulates(cKey))
-                    m_ragdollRests[cKey] = {cPose.Tick, cAt};
+                m_ragdollRests[cKey] = {cPose.Tick, cAt};
                 continue;
             }
             // The same rest again (the stream resends resting bodies): its placer goes on.

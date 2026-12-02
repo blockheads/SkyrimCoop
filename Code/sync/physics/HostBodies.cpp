@@ -145,12 +145,14 @@ void HostBodies::OnStates(const BodyStatesRequest& acMessage, ConnectionId_t aSe
             continue;
         if (cKey.Actor)
         {
+            const ConnectionId_t cOwner = m_characters.OwnerOf(cKey.Actor);
             m_retired.erase({cKey, aSender});
             for (auto it = m_retired.lower_bound({cKey, ConnectionId_t{}}); it != m_retired.end() && it->first.first == cKey; ++it)
                 if (it->first.second != aSender)
                 {
                     it->second.Rested = true;
-                    it->second.Superseded = true;
+                    if (it->first.second != cOwner)
+                        it->second.Superseded = true;
                 }
             auto& accepted = m_accepted[{cKey, aSender}];
             if (BodyAuthority::Newer(cHeard, accepted.Claim))
@@ -190,10 +192,12 @@ void HostBodies::OnStates(const BodyStatesRequest& acMessage, ConnectionId_t aSe
 
 void HostBodies::RetireRow(const BodyKey& acKey, bool aRested, ConnectionId_t aSettler) noexcept
 {
+    const ConnectionId_t cOwner = acKey.Actor ? m_characters.OwnerOf(acKey.Actor) : ConnectionId_t{};
     for (auto it = m_accepted.lower_bound({acKey, ConnectionId_t{}}); it != m_accepted.end() && it->first.first == acKey;)
     {
         const bool cRested = aRested || it->second.Rested;
-        const bool cSuperseded = aRested && ((aSettler && it->first.second != aSettler) || (!aSettler && !it->second.Rested));
+        const bool cSuperseded =
+            it->first.second != cOwner && aRested && ((aSettler && it->first.second != aSettler) || (!aSettler && !it->second.Rested));
         auto& retired = m_retired[it->first];
         if (BodyAuthority::Newer(it->second.Claim, retired.Claim))
             retired = {.Claim = it->second.Claim, .Tick = it->second.Tick, .Rested = cRested, .Superseded = cSuperseded};
@@ -208,10 +212,11 @@ void HostBodies::RetireRow(const BodyKey& acKey, bool aRested, ConnectionId_t aS
     }
     if (aRested)
         for (auto it = m_retired.lower_bound({acKey, ConnectionId_t{}}); it != m_retired.end() && it->first.first == acKey; ++it)
-            if (!it->second.Rested || (aSettler && it->first.second != aSettler))
+            if (!it->second.Rested || (aSettler && it->first.second != aSettler && it->first.second != cOwner))
             {
                 it->second.Rested = true;
-                it->second.Superseded = true;
+                if (it->first.second != cOwner)
+                    it->second.Superseded = true;
             }
     m_authority.Forget(acKey);
     m_motions.Forget(acKey);

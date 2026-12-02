@@ -1014,7 +1014,25 @@ SCENARIO("A late-joining guest can drag a host NPC's corpse another guest alread
     late.Grabbed = cBone0;
     party.Frame();
     CHECK(late.Classes.at(cBone0) == BodyClass::kMoving);
-    late.Grabbed.reset();
+
+    // An owner's reliable RecordKind::kRagdoll rest arriving while late simulates stays queued until ConfirmOnly drops it,
+    // and holding Activate across ConfirmOnly does not auto-regrab until released and pressed again.
+    auto& lateRecords = party.Guest(1).ctx().at<CopyRecords>();
+    uint32_t ragdollVersion = lateRecords.Find(cSession, RecordKind::kRagdoll) ? lateRecords.Find(cSession, RecordKind::kRagdoll)->Version : 0;
+    const glm::vec3 cOwnerPose = cFinalPos + glm::vec3{50.f, 0.f, 0.f};
+    const uint64_t cRestTick = party.Guest(1).GetTransport().GetTick();
+    party.As(party.Guest(1), [&] {
+        lateRecords.Take(cSession, {RecordKind::kRagdoll, ++ragdollVersion,
+                                    ToPartBytes(RagdollPart{.Tick = cRestTick, .Rests = {{.Key = cBone0, .Position = cOwnerPose}}})});
+    });
+    const auto cWaitStart = std::chrono::steady_clock::now();
+    for (int i = 1; i <= 10; ++i)
+    {
+        std::this_thread::sleep_until(cWaitStart + std::chrono::milliseconds(15 * i));
+        party.Frame();
+    }
+    CHECK(late.Classes.at(cBone0) == BodyClass::kMoving);
+
     NotifyBodyStates supersededClear{};
     supersededClear.Tick = party.Guest(1).GetTransport().GetTick();
     supersededClear.States.push_back(
@@ -1022,7 +1040,17 @@ SCENARIO("A late-joining guest can drag a host NPC's corpse another guest alread
     party.As(party.Guest(1), [&] { party.Guest(1).GetDispatcher().trigger(supersededClear); });
     party.Frame();
     CHECK(late.Classes.at(cBone0) == BodyClass::kPlayed);
-    CHECK(glm::distance(cLateBone(0).Flight.Body.Position, cFinalPos) < FakeEngine::kRagdollNear);
+    party.Until([&] {
+        return late.Classes.at(cBone0) == BodyClass::kPlayed &&
+               glm::distance(cLateBone(0).Flight.Body.Position, cOwnerPose) < FakeEngine::kRagdollNear;
+    }, "late's bone rests at the queued owner pose without auto-regrabbing");
+
+    late.Grabbed.reset();
+    party.Frame();
+    late.Grabbed = cBone0;
+    party.Frame();
+    CHECK(late.Classes.at(cBone0) == BodyClass::kMoving);
+    late.Grabbed.reset();
 }
 
 SCENARIO("A host NPC is knocked down alive: its copy goes down with it and lies as the host's, bone by bone", "[physics]")

@@ -751,4 +751,34 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         REQUIRE(LastTo(removalSession, kHost, cRemovedBone));
         CHECK(LastTo(removalSession, kHost, cRemovedBone)->Frame.Position.x == Approx(19.f));
     }
+
+    THEN("an owner whose corpse was dragged and settled by another player can still wake via Touch without bumping HoldSeq")
+    {
+        Session ownerWakeSession;
+        const uint32_t cActor = ownerWakeSession.Character(kPeer);
+        const BodyKey cActorBone{.Actor = cActor, .Index = 0};
+        ownerWakeSession.Dead.insert(cActor);
+
+        ownerWakeSession.Receive(kPeer, StateOf(1000, 10.f, 1, 1, false, false, cActorBone));
+        ownerWakeSession.Frame(1016);
+        ownerWakeSession.Receive(kPeer, StateOf(1020, 11.f, 2, 1, false, true, cActorBone));
+        ownerWakeSession.Frame(1036);
+        RecordRequest ownerSettled;
+        ownerSettled.Id = cActor;
+        ownerSettled.Part = {RecordKind::kRagdoll, 1, ToPartBytes(RagdollPart{.Tick = 1050, .Rests = {{.Key = cActorBone, .Position = {11.f, 0.f, 100.f}}}})};
+        ownerWakeSession.Receive(kPeer, ownerSettled);
+
+        ownerWakeSession.Receive(kOtherPeer, StateOf(1100, 20.f, 0, 1, true, false, cActorBone));
+        ownerWakeSession.Frame(1116);
+        ownerWakeSession.Receive(kOtherPeer, StateOf(1120, 21.f, 1, 1, false, true, cActorBone));
+        ownerWakeSession.Frame(1136);
+        for (int i = 1; i <= 15; ++i)
+            ownerWakeSession.Frame(1136 + 100 * static_cast<uint64_t>(i));
+
+        ownerWakeSession.Outbox.clear();
+        ownerWakeSession.Receive(kPeer, StateOf(2700, 30.f, 3, 1, false, false, cActorBone));
+        ownerWakeSession.Frame(2716);
+        REQUIRE(LastTo(ownerWakeSession, kHost, cActorBone));
+        CHECK(LastTo(ownerWakeSession, kHost, cActorBone)->Frame.Position.x == Approx(30.f));
+    }
 }
