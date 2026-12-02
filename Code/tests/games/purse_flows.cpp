@@ -29,19 +29,10 @@ bool AllCarry(Party& aParty, std::initializer_list<World*> aGames, int32_t aGold
 struct Told
 {
     explicit Told(World& aGame)
-        : Game(aGame)
+        : GoldSink(aGame.GetDispatcher().sink<NotifyPartyGold>().connect<&Told::OnGold>(*this))
+        , ChatSink(aGame.GetDispatcher().sink<NotifyChatMessageBroadcast>().connect<&Told::OnChat>(*this))
     {
-        aGame.GetDispatcher().sink<NotifyPartyGold>().connect<&Told::OnGold>(*this);
-        aGame.GetDispatcher().sink<NotifyChatMessageBroadcast>().connect<&Told::OnChat>(*this);
     }
-    ~Told()
-    {
-        Game.GetDispatcher().sink<NotifyPartyGold>().disconnect(*this);
-        Game.GetDispatcher().sink<NotifyChatMessageBroadcast>().disconnect(*this);
-    }
-    Told(const Told&) = delete;
-    Told& operator=(const Told&) = delete;
-    World& Game;
     void OnGold(const NotifyPartyGold& acGold) { Shown.push_back(acGold.Shown); }
     void OnChat(const NotifyChatMessageBroadcast& acLine) { Chat.push_back(acLine.ChatMessage); }
     [[nodiscard]] bool HeardSpent(int32_t aGold) const
@@ -50,6 +41,7 @@ struct Told
     }
     std::vector<int32_t> Shown;
     std::vector<std::string> Chat;
+    entt::scoped_connection GoldSink, ChatSink;
 };
 
 std::string Golds(std::initializer_list<World*> aGames)

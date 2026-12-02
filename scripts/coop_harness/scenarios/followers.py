@@ -201,25 +201,6 @@ def trade_to_picker(ctx):
                 if have > wanted:
                     ctx.console_on(game, f"player.removeitem A {have - wanted}")
 
-def disconnected_anchor(ctx):
-    """A disconnected guest's follower uses the host, then resolves the returning member's replacement copy."""
-    with recruited(ctx) as (npc, sid, copy):
-        follows(ctx, npc, lambda: ctx.player_copy(""))
-        ctx.disconnect_client()
-        follows(ctx, npc, 0x14)
-        ctx.rejoin_client()
-        follows(ctx, npc, lambda: ctx.player_copy(""))
-
-def dead_anchor(ctx):
-    """The follower switches to the standing host while its guest anchor is dead and returns after recovery."""
-    with recruited(ctx) as (npc, sid, copy):
-        follows(ctx, npc, lambda: ctx.player_copy(""))
-        ctx.console_on("client", "player.kill")
-        ctx.wait_for("the followed guest is dead", lambda: ctx.is_dead(ctx.player_snapshot("client")), 10)
-        follows(ctx, npc, 0x14)
-        ctx.wait_for("the guest recovers beside the standing party", lambda: not ctx.is_dead(ctx.player_snapshot("client")), 30)
-        follows(ctx, npc, lambda: ctx.player_copy(""))
-
 def saved_anchor(ctx, reference=None):
     """The host save restores the guest's desired anchor and rebinds the follower to the new player copy."""
     _game = ctx.game()

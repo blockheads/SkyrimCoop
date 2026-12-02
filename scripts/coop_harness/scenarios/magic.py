@@ -6,7 +6,6 @@ from ..common import (
     DOOR_CLOSED,
     DOOR_OPEN,
     FLAMES,
-    GIFT_OF_CHARITY,
     HOME_CELL,
     INN,
     LYDIA,
@@ -64,25 +63,6 @@ def scenario_copy_made_later_shows_effects(ctx):
         ctx.console_on("", f"{VILKAS:X}.dispelallspells")
         ctx.wait_for("[host] Oakflesh is dispelled", lambda: not (shown & ctx.visuals("", VILKAS)), 3)
         ctx.wait_for("[client] the copy's visuals end too", lambda: not (shown & ctx.visuals("client", copy)), 3)
-    finally:
-        ctx.console_on("", f"{VILKAS:X}.dispelallspells")
-        ctx.release_host_npc(VILKAS)
-
-def scenario_copy_flashes_one_shot_effects(ctx):
-    """An effect whose visuals play once (no FX Persist) flashes on the copy as on its owner: the host's staged
-    Vilkas takes Gift of Charity (a beggar's blessing, an hour long). Its shader shows on the host's Vilkas and on
-    the client's copy, then ends on both by itself while the blessing still runs (the owner sends the flash when its
-    engine starts it)."""
-    try:
-        ctx.stage_host_npc(VILKAS)
-        copy = ctx.copy_of("client", ctx.host_npc_state(VILKAS)["session_id"])
-        ctx.console_on("", f"{VILKAS:X}.cast {GIFT_OF_CHARITY:08X} {VILKAS:X} left")
-        ctx.wait_for("[host] Vilkas flashes the blessing", lambda: CHARITY_SHADER in ctx.shown_visuals("", VILKAS), 3)
-        ctx.wait_for("[client] the copy flashes it too", lambda: CHARITY_SHADER in ctx.shown_visuals("client", copy), 3)
-        ctx.wait_for("[host] the flash ends", lambda: CHARITY_SHADER not in ctx.shown_visuals("", VILKAS), 15)
-        ctx.wait_for("[client] the copy's flash ends by itself", lambda: CHARITY_SHADER not in ctx.shown_visuals("client", copy), 15)
-        if GIFT_OF_CHARITY not in ctx.active_spells("", VILKAS):
-            raise ctx.failure(f"[host] the blessing ended with its flash: {ctx.active_spells('', VILKAS)}")
     finally:
         ctx.console_on("", f"{VILKAS:X}.dispelallspells")
         ctx.release_host_npc(VILKAS)

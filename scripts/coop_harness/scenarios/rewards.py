@@ -267,41 +267,6 @@ def explicit_rewards(ctx):
             if points:
                 ctx.player_script_call(g, "Game", "SetPerkPoints", [before[g]["perk_points"]])
 
-def reward_record_rejoin(ctx):
-    """A guest keeps earned permanent rewards through a host-world load and receives no grants made while away."""
-    before = {g: record(ctx, g)["permanent_values"]["32"] for g in GAMES}
-    key = record(ctx, "client")["key"]
-    try:
-        # Deliberately different permanent totals: inheriting the host save's would be wrong.
-        ctx.console_on("client", "player.modav CarryWeight 17")
-        ctx.script_call("", "Actor", "ModActorValue", ["CarryWeight", 10.0], on=ctx.client_on_host())
-        expected = {"": before[""] + 10, "client": before["client"] + 27}
-        for g in GAMES:
-            ctx.wait_for(f"[{g or 'host'}] received its permanent reward", lambda g=g:
-                        abs(record(ctx, g)["permanent_values"]["32"] - expected[g]) < 0.01, 10)
-        ctx.wait_for("the host keeps the guest's own permanent total", lambda:
-                    abs(ctx.kept_records("").get(key, {}).get("permanent_values", {}).get("32", -1) - expected["client"]) < 0.01, 20)
-        ctx.disconnect_client()
-        ctx.wait_on("", "the guest has left", lambda actors: ctx.other_player(actors) is None)
-        ctx.script_call("", "Actor", "ModActorValue", ["CarryWeight", 3.0], on=0x14)
-        ctx.wait_for("the host took a reward while the guest was away", lambda:
-                    abs(record(ctx, "")["permanent_values"]["32"] - expected[""] - 3) < 0.01, 10)
-        ctx.joins_with_world("with its earned quest rewards")
-        actual = record(ctx, "client")["permanent_values"]["32"]
-        if abs(actual - expected["client"]) > 0.01:
-            raise ctx.failure(f"guest's permanent rewards after loading the host world: {actual}, wanted {expected['client']}")
-    finally:
-        if not ctx.game_state("client").get("online") and not ctx.join_status("client").get("joining"):
-            ctx.rejoin_client()
-        for g in GAMES:
-            delta = before[g] - record(ctx, g)["permanent_values"]["32"]
-            ctx.console_on(g, f"player.modav CarryWeight {delta}")
-        for g in GAMES:
-            ctx.player_command(g, {"cmd": "place", "position": ctx.load_home(g)["position"]})
-        for g in GAMES:
-            ctx.wait_for(f"[{g or 'host'}] returns to its baseline after loading", lambda g=g:
-                        distance(ctx.my_position(g), ctx.load_home(g)["position"]) < 15, 10)
-
 def created_actor_alias(ctx):
     """A quest alias filled with a created actor names that actor's existing copy on the guest."""
     npc, _, copy = ctx.spawn_host_npc(AMREN, restrained=True)

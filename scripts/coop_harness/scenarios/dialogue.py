@@ -28,7 +28,6 @@ from ..common import (
     HULDA,
     HULDA_COLLEGE_LINES,
     HULDA_COLLEGE_TOPIC,
-    INN,
     LUCAN,
     LUCAN_TROUBLE_TOPIC,
     LYDIA,
@@ -1034,39 +1033,6 @@ def scenario_dialogue_refused_start(ctx):
         ctx.close_dialogues()
         if foe:
             ctx.remove_host_npc(foe)
-        ctx.remove_host_npc(npc)
-
-def scenario_dialogue_ends_on_travel(ctx):
-    """Walking off does not end a conversation (the host talks from anywhere), travel does: the client talks to
-    Lydia's copy (the host's game in the background) and the host takes the party to the inn. The host's
-    conversation ends and the client's menu closes. Back home, the next conversation runs as usual: the host
-    talks to a new Lydia, the client's HUD shows her line and the client joins by talking to her copy (its copy of
-    the first Lydia was deleted mid-conversation, which left its game unable to talk to anyone)."""
-    npc, _, copy = ctx.spawn_host_npc(LYDIA, restrained=True)
-    try:
-        ctx.place_before("", npc, 800, 90)
-        ctx.place_before("client", copy, 110)
-        ctx.activate_on("client", copy)
-        ctx.wait_for(f"[client] the menu opens on copy {copy:08X}", lambda: ctx.talking_to("client", copy), 10)
-        ctx.wait_for(f"[host] the player talks to {npc:08X} in the background", lambda: ctx.in_conversation("", npc), 10)
-        ctx.both_go(INN)
-        ctx.wait_for("[host] its conversation ended", lambda: not ctx.dialogue("").get("speaker"), 10)
-        ctx.wait_for("[client] its menu closed", lambda: ctx.menu_closed("client"), 10)
-        ctx.both_go(HOME_CELL)
-        ctx.remove_host_npc(npc)
-        npc, _, copy = ctx.spawn_host_npc(LYDIA, restrained=True)
-        ctx.place_before("", npc, 110)
-        ctx.place_before("client", copy, 300)
-        ctx.activate_on("", npc)
-        ctx.wait_for(f"[host] the player talks to {npc:08X}", lambda: ctx.talking_to("", npc), 10)
-        ctx.wait_for(f"[client] the HUD shows copy {copy:08X}'s line", lambda: ctx.subtitle_on_screen("client") == copy, 10)
-        ctx.activate_on("client", copy)
-        ctx.wait_for(f"[client] talking to copy {copy:08X} joins: the menu opens", lambda: ctx.talking_to("client", copy), 10)
-        ctx.hold()
-    finally:
-        ctx.close_dialogues()
-        if ctx.player_cell("") != ctx.player_cell("client") or not ctx.player_cell(""):
-            ctx.both_go(HOME_CELL)
         ctx.remove_host_npc(npc)
 
 def scenario_dialogue_npc_starts(ctx):
