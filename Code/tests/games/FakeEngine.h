@@ -628,8 +628,8 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     };
     float RagdollJump = 0.f;   // the furthest a steer took one of its bodies in a frame
     // How long an actor takes to get up (knock states 5 and 6), and how fast its get-up moves its ragdoll's bodies.
-    static constexpr uint32_t kRisingFrames = 60;
-    static constexpr float kRisingSpeed = 120.f;
+    static constexpr double kRisingMs = 600.0;
+    static constexpr float kRisingSpeed = 200.f;
     // Where its animation has that ragdoll body once it stands.
     [[nodiscard]] glm::vec3 StandingPose(uint32_t aFormId, uint8_t aIndex) const;
     // Lying no longer: with a ragdoll its bodies stay simulated while it gets up (Rising).
@@ -871,7 +871,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         bool KnockedDown = false;  // a living copy lying in its ragdoll with its owner's (BodyBridge::KnockedDown); an
                                    // owner on its ragdoll before it simulates (knock state 2)
         uint8_t KnockIn = 0;       // frames until its queued knock lands (KnockExplosion on the task queue): drawn first
-        uint32_t Rising = 0;       // frames left getting up (knock states 5 and 6): its ragdoll's bodies are still this
+        double Rising = 0.0;       // ms left getting up (knock states 5 and 6): its ragdoll's bodies are still this
                                    // game's physics', driven toward its animation's pose (58291)
         bool Bleeding = false; // essential and down (ActorState's bleedout)
         bool Disabled = false;
