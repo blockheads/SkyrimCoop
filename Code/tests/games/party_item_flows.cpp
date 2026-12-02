@@ -1,15 +1,16 @@
-// Party items (docs/design/party-items.md): keys, quest items and the story's rewards are the party's. Every player
-// carries a copy named "[P] <name>"; dropping one takes it from everyone, picking it up gives it back to everyone.
-// Ordinary loot stays the finder's own.
+// Party items (inventory-changes.md, "Party items"): a stack a quest alias holds is the party's, every player carrying a
+// mirror named "[Q] <name>"; a key or the story's gift is copied, every player getting its own plain one. Ordinary loot
+// stays the finder's own.
 #include "Party.h"
 #include "Fixtures.h"
 
 #include <items/Overrides.h>
+#include <items/ContainerTransfers.h>
 
 namespace
 {
 constexpr uint32_t kSword = 0x00012EB7; // Iron Sword
-constexpr const char* kTagged = "[P] Iron Sword";
+constexpr const char* kTagged = "[Q] Iron Sword";
 
 // Every game's engine names the sword, as the game's data does.
 void NameSword(Party& aParty)
@@ -58,7 +59,22 @@ std::string Swords(std::initializer_list<World*> aGames)
 }
 } // namespace
 
-SCENARIO("A quest's reward is the party's: every player carries it, tagged", "[party-items]")
+// Every game's player and every player copy carries aCount plain swords, none tagged.
+bool AllCarryPlain(std::initializer_list<World*> aGames, int32_t aCount)
+{
+    for (World* pGame : aGames)
+    {
+        const FakeEngine& cEngine = Party::Engine(*pGame);
+        std::vector<uint32_t> holders = PlayerCopies(cEngine);
+        holders.push_back(FakeEngine::kPlayer);
+        for (const uint32_t cHolder : holders)
+            if (cEngine.CountOf(cHolder, kSword) != aCount || PartyCopies(cEngine, cHolder) != 0)
+                return false;
+    }
+    return true;
+}
+
+SCENARIO("A quest's reward is copied: every player gets its own, plain", "[party-items]")
 {
     Party party(1, SmokeWorld);
     NameSword(party);
@@ -67,21 +83,24 @@ SCENARIO("A quest's reward is the party's: every player carries it, tagged", "[p
     const auto cGames = {&party.Host(), &party.Guest()};
     party.Until([&] { return PlayerCopies(host).size() == 1 && PlayerCopies(guest).size() == 1; },
                 "each game has the other's player");
-    const auto cCarry = [&](int32_t aCount, const std::string& acStep) {
-        party.Until([&] { return AllCarry(cGames, aCount); }, acStep, [&] { return Swords(cGames); });
-    };
 
     party.As(party.Host(), [&] { host.QuestGivesItem(FakeEngine::kPlayer, kSword, 1); });
-    cCarry(1, "every player carries the reward as \"[P] Iron Sword\"");
+    party.Until([&] { return AllCarryPlain(cGames, 1); }, "every player and copy carries one plain sword", [&] { return Swords(cGames); });
 
-    WHEN("the guest drops it")
+    WHEN("the guest drops its own")
     {
         party.As(party.Guest(), [&] { guest.Drops(FakeEngine::kPlayer, kSword, 1); });
-        cCarry(0, "no player carries it any more");
+        party.Until([&] { return guest.CountOf(FakeEngine::kPlayer, kSword) == 0 && host.CountOf(PlayerCopies(host)[0], kSword) == 0; },
+                    "the guest and its copy carry none", [&] { return Swords(cGames); });
+        THEN("the host's player keeps its own")
+        {
+            CHECK(host.CountOf(FakeEngine::kPlayer, kSword) == 1);
+            CHECK(guest.CountOf(PlayerCopies(guest)[0], kSword) == 1);
+        }
     }
 }
 
-SCENARIO("A quest's reward on a guest's character is the party's too", "[party-items]")
+SCENARIO("A quest's reward on a guest's character is copied to every player, once", "[party-items]")
 {
     Party party(1, SmokeWorld);
     NameSword(party);
@@ -89,42 +108,96 @@ SCENARIO("A quest's reward on a guest's character is the party's too", "[party-i
     const auto cGames = {&party.Host(), &party.Guest()};
     party.Until([&] { return PlayerCopies(host).size() == 1; }, "the host has the guest's player");
     party.As(party.Host(), [&] { host.QuestGivesItem(PlayerCopies(host)[0], kSword, 1); }); // rule 2: the guest's copy
-    party.Until([&] { return AllCarry(cGames, 1); }, "every player carries it", [&] { return Swords(cGames); });
+    party.Until([&] { return AllCarryPlain(cGames, 1); }, "every player carries one", [&] { return Swords(cGames); });
+    const auto cUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
+    party.Until([&] { return std::chrono::steady_clock::now() > cUntil; }, "a while passes");
+    CHECK(AllCarryPlain(cGames, 1));
+    INFO(Swords(cGames));
 }
 
-SCENARIO("A guest finds a key: the host decides it is the party's, and the guest's own is renamed, never taken back", "[party-items]")
+namespace
 {
-    // Before: the guest's game took its key back and waited a round trip for the tagged one (the key blinked out).
-    constexpr uint32_t kKey = 0x00093B08; // Key to Breezehome
+constexpr uint32_t kKey = 0x00093B08; // Key to Breezehome
+
+void NameKey(FakeEngine& aEngine)
+{
+    aEngine.FormNames[kKey] = "Key to Breezehome";
+    aEngine.ItemForms[kKey].Type = 45; // KEYM
+}
+
+// Every game's player and copy carries exactly one plain key.
+bool OneKeyEach(const FakeEngine& acHost, const FakeEngine& acGuest)
+{
+    for (const FakeEngine* pEngine : {&acHost, &acGuest})
+    {
+        std::vector<uint32_t> holders = PlayerCopies(*pEngine);
+        holders.push_back(FakeEngine::kPlayer);
+        for (const uint32_t cHolder : holders)
+        {
+            const auto cStacks = pEngine->EntriesOf(cHolder, kKey);
+            if (pEngine->CountOf(cHolder, kKey) != 1 || cStacks.size() != 1 || !cStacks[0].ExtraName.empty())
+                return false;
+        }
+    }
+    return true;
+}
+
+std::string Keys(const FakeEngine& acHost, const FakeEngine& acGuest)
+{
+    return std::format("host {}, host's copy {}, guest {}, guest's copy {}", acHost.CountOf(FakeEngine::kPlayer, kKey),
+                       acHost.CountOf(PlayerCopies(acHost)[0], kKey), acGuest.CountOf(FakeEngine::kPlayer, kKey),
+                       acGuest.CountOf(PlayerCopies(acGuest)[0], kKey));
+}
+} // namespace
+
+SCENARIO("A guest finds a key: every player gets one, the guest's own never taken back", "[party-items]")
+{
     Party party(1, SmokeWorld);
     FakeEngine& host = Party::Engine(party.Host());
     FakeEngine& guest = Party::Engine(party.Guest());
-    for (FakeEngine* pEngine : {&host, &guest})
-    {
-        pEngine->FormNames[kKey] = "Key to Breezehome";
-        pEngine->ItemForms[kKey].Type = 45; // KEYM
-    }
+    NameKey(host);
+    NameKey(guest);
     party.Until([&] { return PlayerCopies(host).size() == 1 && PlayerCopies(guest).size() == 1; }, "each game has the other's player");
     party.As(party.Guest(), [&] { guest.GetsItem(FakeEngine::kPlayer, kKey, 1); });
-    const auto cTagged = [&](const FakeEngine& acEngine, uint32_t aHolder) {
-        int32_t count = 0;
-        for (const auto& cEntry : acEngine.EntriesOf(aHolder, kKey))
-            count += cEntry.ExtraName == "[P] Key to Breezehome" ? cEntry.Count : 0;
-        return count;
-    };
     bool left = false;
     party.Until(
         [&] {
             left = left || guest.CountOf(FakeEngine::kPlayer, kKey) == 0;
-            return cTagged(guest, FakeEngine::kPlayer) == 1 && guest.CountOf(FakeEngine::kPlayer, kKey) == 1 && cTagged(host, FakeEngine::kPlayer) == 1 &&
-                   cTagged(host, PlayerCopies(host)[0]) == 1 && cTagged(guest, PlayerCopies(guest)[0]) == 1;
+            return OneKeyEach(host, guest);
         },
-        "every player and copy carries one [P] key, the guest's renamed", [&] {
-            return std::format("guest {} ({} tagged), host {}, host's copy {}, guest's copy {}", guest.CountOf(FakeEngine::kPlayer, kKey),
-                               cTagged(guest, FakeEngine::kPlayer), cTagged(host, FakeEngine::kPlayer), cTagged(host, PlayerCopies(host)[0]),
-                               cTagged(guest, PlayerCopies(guest)[0]));
-        });
+        "every player and copy carries one plain key", [&] { return Keys(host, guest); });
     CHECK_FALSE(left);
+
+    WHEN("the guest drops its key and picks it up again")
+    {
+        uint32_t loose = 0;
+        party.As(party.Guest(), [&] { loose = guest.DropsInWorld(guest.EntriesOf(FakeEngine::kPlayer, kKey).at(0)); });
+        party.Until([&] { return guest.CountOf(FakeEngine::kPlayer, kKey) == 0 && guest.Loose.contains(loose); }, "the guest's key lies on the ground");
+        CHECK(host.CountOf(FakeEngine::kPlayer, kKey) == 1); // the host's player keeps its own
+        party.As(party.Guest(), [&] { guest.PicksUp(loose); });
+        party.Until([&] { return guest.CountOf(FakeEngine::kPlayer, kKey) == 1; }, "the guest carries it again", [&] { return Keys(host, guest); });
+        const auto cUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
+        party.Until([&] { return std::chrono::steady_clock::now() > cUntil; }, "a while passes");
+        INFO(Keys(host, guest));
+        CHECK(OneKeyEach(host, guest)); // nobody got a second
+    }
+}
+
+SCENARIO("The host's player finds a key a guest already carries: nobody gets a second", "[party-items]")
+{
+    Party party(1, SmokeWorld);
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& guest = Party::Engine(party.Guest());
+    NameKey(host);
+    NameKey(guest);
+    party.Until([&] { return PlayerCopies(host).size() == 1 && PlayerCopies(guest).size() == 1; }, "each game has the other's player");
+    party.As(party.Guest(), [&] { guest.GetsItem(FakeEngine::kPlayer, kKey, 1); });
+    party.Until([&] { return OneKeyEach(host, guest); }, "every player carries one key", [&] { return Keys(host, guest); });
+    party.As(party.Host(), [&] { host.GetsItem(FakeEngine::kPlayer, kKey, 1); }); // a second, looted
+    party.Until([&] { return host.CountOf(FakeEngine::kPlayer, kKey) == 2; }, "the host's player carries two");
+    const auto cUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
+    party.Until([&] { return std::chrono::steady_clock::now() > cUntil; }, "a while passes");
+    CHECK(guest.CountOf(FakeEngine::kPlayer, kKey) == 1);
 }
 
 SCENARIO("Ordinary loot stays the finder's own", "[party-items]")
@@ -143,28 +216,46 @@ SCENARIO("Ordinary loot stays the finder's own", "[party-items]")
     }
 }
 
-SCENARIO("A guest joining carries the party's items, not stale ones it brought", "[party-items]")
+SCENARIO("A guest joining carries the party's quest items, not stale ones it brought, nor earlier gifts", "[party-items]")
 {
-    constexpr uint32_t kKey = 0x00093B08; // Key to Breezehome
-    Party party(1, SmokeWorld, false);
+    static constexpr uint32_t kClaw = 0x00039647; // the Golden Claw, MS13's GoldenClaw alias holding it
+    Party party(1, [](FakeEngine& aEngine) {
+        SmokeWorld(aEngine);
+        aEngine.FormNames[kClaw] = "Golden Claw";
+    }, false);
     NameSword(party);
     FakeEngine& host = Party::Engine(party.Host());
     FakeEngine& guest = Party::Engine(party.Guest());
-    party.As(party.Host(), [&] { host.QuestGivesItem(FakeEngine::kPlayer, kSword, 1); });
-    party.Until([&] { return PartyCopies(host, FakeEngine::kPlayer) == 1; }, "the host's player carries the party's sword");
-    // The guest's record carries a party key from an earlier session that the party no longer has.
+    party.As(party.Host(), [&] {
+        host.AliasCreatesIn(FakeEngine::kPlayer, kClaw, {0x39645, 30, true});
+        host.QuestGivesItem(FakeEngine::kPlayer, kSword, 1); // before the guest joins: the host's only
+    });
+    // The guest's record carries a quest item mirror from an earlier session that the party no longer has.
     Inventory::Entry stale;
-    stale.BaseId = GameId{0, kKey};
+    stale.BaseId = GameId{0, 0x00093B08};
     stale.Count = 1;
-    stale.ExtraName = "[P] Key to Breezehome";
+    stale.ExtraName = "[Q] Key to Breezehome";
     party.As(party.Guest(), [&] { ScopedInventoryOverride _; guest.GetsItem(FakeEngine::kPlayer, stale); });
 
     party.Join(party.Guest());
-    const auto cGames = {&party.Host(), &party.Guest()};
-    party.Until([&] { return PlayerCopies(host).size() == 1 && AllCarry(cGames, 1); },
-                "the joining guest and its copy carry the party's sword", [&] { return Swords(cGames); });
-    party.Until([&] { return guest.CountOf(FakeEngine::kPlayer, kKey) == 0 && host.CountOf(PlayerCopies(host)[0], kKey) == 0; },
-                "the stale party key is gone from the guest and its copy");
+    const auto cMirror = [](const FakeEngine& acEngine, uint32_t aHolder) {
+        const auto cEntries = acEngine.EntriesOf(aHolder, kClaw);
+        return cEntries.size() == 1 && cEntries[0].ExtraName == "[Q] Golden Claw";
+    };
+    party.Until([&] { return PlayerCopies(host).size() == 1 && cMirror(guest, FakeEngine::kPlayer) && cMirror(host, PlayerCopies(host)[0]); },
+                "the joining guest and its copy carry the party's claw", [&] {
+                    std::string text;
+                    for (const auto& [cName, cEngine, cHolder] : {std::tuple{"guest", &guest, FakeEngine::kPlayer}, std::tuple{"host", &host, FakeEngine::kPlayer}})
+                        for (const auto& cEntry : cEngine->EntriesOf(cHolder, kClaw))
+                            text += std::format("{} '{}' x{} quest {}; ", cName, cEntry.ExtraName, cEntry.Count, cEntry.IsQuestItem);
+                    if (!PlayerCopies(host).empty())
+                        for (const auto& cEntry : host.EntriesOf(PlayerCopies(host)[0], kClaw))
+                            text += std::format("host's copy '{}' x{}; ", cEntry.ExtraName, cEntry.Count);
+                    return text;
+                });
+    party.Until([&] { return guest.CountOf(FakeEngine::kPlayer, 0x00093B08) == 0 && host.CountOf(PlayerCopies(host)[0], 0x00093B08) == 0; },
+                "the stale mirror is gone from the guest and its copy");
+    CHECK(guest.CountOf(FakeEngine::kPlayer, kSword) == 0);
 }
 
 SCENARIO("A guest picks up a quest object: the party holds the quest item, every player carries it", "[party-items]")
@@ -205,7 +296,7 @@ SCENARIO("A guest picks up a quest object: the party holds the quest item, every
         // The item menu shows the holder's stack by its own name (InventoryEntryData::GetName 16018): tagged too.
         for (FakeEngine* pGame : {&host, &guest})
             for (const auto& cEntry : pGame->EntriesOf(FakeEngine::kPlayer, kClaw))
-                CHECK(cEntry.ExtraName == "[P] Golden Claw");
+                CHECK(cEntry.ExtraName == "[Q] Golden Claw");
         const auto cUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
         party.Until([&] { return std::chrono::steady_clock::now() > cUntil; }, "a while passes");
         CHECK(cOneEach());
@@ -226,9 +317,9 @@ SCENARIO("A quest object held from the save gets its tag when the party forms", 
     party.Join(party.Guest());
     const auto cNamed = [&](FakeEngine& aGame) {
         const auto cEntries = aGame.EntriesOf(FakeEngine::kPlayer, kClaw);
-        return cEntries.size() == 1 && cEntries[0].ExtraName == "[P] Golden Claw";
+        return cEntries.size() == 1 && cEntries[0].ExtraName == "[Q] Golden Claw";
     };
-    party.Until([&] { return cNamed(host) && cNamed(guest); }, "both players' claws read \"[P] Golden Claw\"");
+    party.Until([&] { return cNamed(host) && cNamed(guest); }, "both players' claws read \"[Q] Golden Claw\"");
     CHECK(host.EntriesOf(FakeEngine::kPlayer, kClaw)[0].IsQuestItem);
     CHECK(host.AliasStacks.contains({FakeEngine::kPlayer, kClaw}));
 }
@@ -241,7 +332,13 @@ SCENARIO("Tempering or enchanting a party item improves every player's copy", "[
     FakeEngine& guest = Party::Engine(party.Guest());
     const auto cGames = {&party.Host(), &party.Guest()};
     party.Until([&] { return PlayerCopies(host).size() == 1 && PlayerCopies(guest).size() == 1; }, "each game has the other's player");
-    party.As(party.Host(), [&] { host.QuestGivesItem(FakeEngine::kPlayer, kSword, 1); });
+    party.As(party.Host(), [&] { // the party's sword, as a quest alias's mirror reads
+        Inventory::Entry tagged;
+        tagged.BaseId = GameId(0, kSword);
+        tagged.Count = 1;
+        tagged.ExtraName = kTagged;
+        host.GetsItem(FakeEngine::kPlayer, tagged);
+    });
     party.Until([&] { return AllCarry(cGames, 1); }, "every player carries the party's sword", [&] { return Swords(cGames); });
 
     // Every player's and copy's party sword, as (health, enchantment).
@@ -282,7 +379,7 @@ SCENARIO("Tempering or enchanting a party item improves every player's copy", "[
     party.Until([&] { return cImproved(1.2f, 0x4605A); }, "the host enchanted it: every copy is enchanted", cDescribe);
 }
 
-SCENARIO("A quest's gold reward goes to the party's purse, not a party item", "[party-items][purse]")
+SCENARIO("A quest's gold reward goes to the party's purse, not a gift", "[party-items][purse]")
 {
     // quest-gold-turn-in-host (Skyrim 2026-10-31): Lucan's 400 gold, given by the quest's script, was taken back as
     // "[P] Gold", a new party item, and reached no one's purse.
@@ -295,7 +392,7 @@ SCENARIO("A quest's gold reward goes to the party's purse, not a party item", "[
     const int32_t cBefore = host.CountOf(FakeEngine::kPlayer, kGold);
     const auto cTaggedGold = [](const FakeEngine& acEngine) {
         return std::ranges::any_of(acEngine.EntriesOf(FakeEngine::kPlayer, kGold),
-                                   [](const auto& acEntry) { return acEntry.ExtraName.starts_with("[P] "); });
+                                   [](const auto& acEntry) { return acEntry.ExtraName.starts_with("[Q] "); });
     };
 
     party.As(party.Host(), [&] { host.QuestGivesItem(FakeEngine::kPlayer, kGold, 400); });
@@ -307,9 +404,8 @@ SCENARIO("A quest's gold reward goes to the party's purse, not a party item", "[
     CHECK_FALSE(cTaggedGold(guest));
 }
 
-SCENARIO("A guest's story gift it wears before the host's answer is renamed worn, not taken off", "[party-items]")
+SCENARIO("A guest's story gift it wears stays its own, worn; the host's player gets a copy", "[party-items]")
 {
-    // The review of PR #118: the rename replaced the stack, dropping its worn and favorite marks.
     Party party(1, SmokeWorld);
     NameSword(party);
     FakeEngine& host = Party::Engine(party.Host());
@@ -319,20 +415,15 @@ SCENARIO("A guest's story gift it wears before the host's answer is renamed worn
         guest.QuestGivesItem(FakeEngine::kPlayer, kSword, 1);
         guest.Equips(FakeEngine::kPlayer, kSword);
     });
-    const auto cWornTagged = [&] {
-        const auto cStacks = guest.EntriesOf(FakeEngine::kPlayer, kSword);
-        return cStacks.size() == 1 && cStacks[0].ExtraName == kTagged && cStacks[0].IsWorn();
-    };
-    party.Until(cWornTagged, "the guest wears one sword, the party's", [&] {
-        std::string text;
-        for (const auto& cStack : guest.EntriesOf(FakeEngine::kPlayer, kSword))
-            text += std::format("['{}' x{} worn {}] ", cStack.ExtraName, cStack.Count, cStack.IsWorn());
-        return text;
-    });
-    party.Until([&] { return PartyCopies(host, FakeEngine::kPlayer) == 1; }, "the host's player holds the real one");
+    party.Until([&] { return host.CountOf(FakeEngine::kPlayer, kSword) == 1; }, "the host's player gets its own copy");
+    const auto cStacks = guest.EntriesOf(FakeEngine::kPlayer, kSword);
+    REQUIRE(cStacks.size() == 1);
+    CHECK(cStacks[0].ExtraName.empty());
+    CHECK(cStacks[0].IsWorn());
+    CHECK(cStacks[0].Count == 1);
 }
 
-SCENARIO("A quest's script dresses the player: every player gets the clothes and wears them", "[party-items]")
+SCENARIO("A quest's script dresses a player: every player gets the clothes and wears them", "[party-items]")
 {
     // Alternate Start's start choice: Player.EquipItem(ClothesFineClothes01) on the host's player (playtest 2026-11-23).
     constexpr uint32_t kClothes = 0x000CEE80;
@@ -345,34 +436,79 @@ SCENARIO("A quest's script dresses the player: every player gets the clothes and
         pEngine->ItemForms[kClothes] = {FakeEngine::kArmor, 0x4}; // body
     }
     party.Until([&] { return PlayerCopies(host).size() == 1 && PlayerCopies(guest).size() == 1; }, "each game has the other's player");
-    // The guest wears its own Fine Clothes already: the party's copy goes on in their place.
-    party.As(party.Guest(), [&] {
-        guest.GetsItem(FakeEngine::kPlayer, kClothes, 1);
-        guest.Equips(FakeEngine::kPlayer, kClothes, 0);
-    });
-    party.As(party.Host(), [&] { host.QuestEquipsItem(FakeEngine::kPlayer, kClothes); });
+    // On the host's player, or (rule 2) on the guest's copy: the script ran for the guest.
+    const bool cOnGuest = GENERATE(false, true);
+    CAPTURE(cOnGuest);
+    party.As(party.Host(), [&] { host.QuestEquipsItem(cOnGuest ? PlayerCopies(host)[0] : FakeEngine::kPlayer, kClothes); });
     const auto cWears = [&](const FakeEngine& acEngine, uint32_t aActor = FakeEngine::kPlayer) {
         return std::ranges::any_of(acEngine.Worn(aActor), [](const auto& acWorn) { return std::get<1>(acWorn) == kClothes; });
     };
-    // The worn stack is the party's copy, and the player can take it off (no forced equip).
-    const auto cWearsTagged = [&](const FakeEngine& acEngine) {
-        return std::ranges::any_of(acEngine.EntriesOf(FakeEngine::kPlayer, kClothes), [](const auto& acEntry) {
-                   return acEntry.ExtraWorn && acEntry.ExtraName == "[P] Fine Clothes"; }) &&
-               !acEngine.Actors.at(FakeEngine::kPlayer).ForcedWorn.contains(kClothes);
-    };
-    const auto cTagged = [&](const FakeEngine& acEngine) {
-        int32_t count = 0;
-        for (const auto& cEntry : acEngine.EntriesOf(FakeEngine::kPlayer, kClothes))
-            count += cEntry.ExtraName == "[P] Fine Clothes" ? cEntry.Count : 0;
-        return count;
-    };
-    party.Until([&] { return cTagged(host) == 1 && cTagged(guest) == 1 && cWears(host) && cWearsTagged(guest) && cWears(host, PlayerCopies(host)[0]) &&
-                             cWears(guest, PlayerCopies(guest)[0]); },
-                "both players carry \"[P] Fine Clothes\" and wear it, and so do their copies",
+    party.Until([&] { return host.CountOf(FakeEngine::kPlayer, kClothes) == 1 && guest.CountOf(FakeEngine::kPlayer, kClothes) == 1 && cWears(host) &&
+                             cWears(guest) && cWears(host, PlayerCopies(host)[0]) && cWears(guest, PlayerCopies(guest)[0]); },
+                "both players carry their own Fine Clothes and wear them, and so do their copies",
                 [&] {
-                    return std::format("host carries {} tagged of {}, wears {}; guest carries {} tagged of {}, wears {}; copies wear {} {}",
-                                       cTagged(host), host.CountOf(FakeEngine::kPlayer, kClothes), cWears(host), cTagged(guest),
-                                       guest.CountOf(FakeEngine::kPlayer, kClothes), cWearsTagged(guest), cWears(host, PlayerCopies(host)[0]),
+                    return std::format("host carries {}, wears {}; guest carries {}, wears {}; copies wear {} {}", host.CountOf(FakeEngine::kPlayer, kClothes),
+                                       cWears(host), guest.CountOf(FakeEngine::kPlayer, kClothes), cWears(guest), cWears(host, PlayerCopies(host)[0]),
                                        cWears(guest, PlayerCopies(guest)[0]));
                 });
+    // The player can take it off (no forced equip).
+    CHECK_FALSE(guest.Actors.at(FakeEngine::kPlayer).ForcedWorn.contains(kClothes));
+}
+
+SCENARIO("A guest's pickup of an item a quest counts is heard by the host's player's alias that watches it", "[party-items][item-events]")
+{
+    // A collect quest's player alias (AddInventoryEventFilter + OnItemAdded) hears only 0x14's items in Skyrim: a guest's
+    // copy is in no alias (RelayEvent 54033). The host raises the event for the guest's own change, run for that guest.
+    static constexpr uint32_t kNirnroot = 0x00059B86;
+    constexpr uint32_t kWatching = 0xA1, kUnfiltered = 0xA2;
+    static constexpr uint32_t kChest = 0x1A001;
+    Party party(1, [](FakeEngine& aEngine) {
+        SmokeWorld(aEngine);
+        aEngine.References[kChest] = {.Cell = aEngine.Actors.at(FakeEngine::kPlayer).Cell, .Items = {{kNirnroot, 2}}};
+    });
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& guest = Party::Engine(party.Guest());
+    party.As(party.Host(), [&] {
+        host.PlayerAliasFilters[kWatching] = {kNirnroot};
+        host.PlayerAliasFilters[kUnfiltered] = {};
+    });
+    party.Until([&] { return PlayerCopies(host).size() == 1; }, "the host has the guest's player");
+    const uint32_t cCopy = PlayerCopies(host)[0];
+
+    party.As(party.Guest(), [&] {
+        guest.GetsItem(FakeEngine::kPlayer, kSword, 1); // nobody watches it
+        guest.GetsItem(FakeEngine::kPlayer, kNirnroot, 3);
+    });
+    party.Until([&] { return !host.AliasItemEvents.empty(); }, "the watching alias hears the guest's Nirnroot");
+    REQUIRE(host.AliasItemEvents.size() == 1);
+    CHECK(host.AliasItemEvents[0].Alias == kWatching);
+    CHECK(host.AliasItemEvents[0].Item == kNirnroot);
+    CHECK(host.AliasItemEvents[0].Count == 3);
+    CHECK(host.AliasItemEvents[0].Cause == cCopy); // its script's "player" is the guest's character
+    CHECK(host.AliasItemEvents[0].CauseCarries == 3); // raised once the copy carries them
+
+    WHEN("the guest hands two in")
+    {
+        party.As(party.Guest(), [&] { guest.LosesItem(FakeEngine::kPlayer, kNirnroot, 2); });
+        party.Until([&] { return host.AliasItemEvents.size() == 2; }, "the alias hears the removal");
+        CHECK(host.AliasItemEvents[1].Count == -2);
+        CHECK(host.AliasItemEvents[1].CauseCarries == 1);
+    }
+    WHEN("the guest takes two from a chest")
+    {
+        Inventory::Entry roots;
+        roots.BaseId = GameId(0, kNirnroot);
+        roots.Count = 2;
+        party.As(party.Guest(), [&] { REQUIRE(ContainerTransfers::Propose(party.Guest(), kChest, FakeEngine::kPlayer, roots)); });
+        party.Until([&] { return host.AliasItemEvents.size() == 2; }, "the alias hears the take");
+        CHECK(host.AliasItemEvents[1].Count == 2);
+        CHECK(host.AliasItemEvents[1].CauseCarries == 5);
+    }
+    WHEN("the host's own player picks one")
+    {
+        party.As(party.Host(), [&] { host.GetsItem(FakeEngine::kPlayer, kNirnroot, 1); });
+        const auto cUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
+        party.Until([&] { return std::chrono::steady_clock::now() > cUntil; }, "a while passes");
+        CHECK(host.AliasItemEvents.size() == 1); // its engine raises its own
+    }
 }

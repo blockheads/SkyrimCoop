@@ -20,7 +20,6 @@ SLEEP_MENU = "Sleep/Wait Menu"
 DRAGONSREACH = "WhiterunDragonsreach"
 BREEZEHOME, BREEZEHOME_CELL, BREEZEHOME_KEY = "WhiterunBreezehome", 0x165A8, 0x93B08
 BREEZEHOME_DOOR_OUTSIDE = 0x1A6F9  # its front door, on Whiterun's side (locked: requires the key)
-PARTY_KEY_NAME = "[P] Key to Breezehome"  # a party item (party-items.md)
 PROVENTUS = 0x1A67D  # Whiterun's steward (Proventus Avenicci's reference)
 HOUSE_WHITERUN_TOPIC, HOUSE_TAKE_IT_TOPIC = 0xA7B19, 0xA7B18
 HOUSE_LINES = (0xA7B31, 0xA7B32)  # the topic's lines (Skyrim.esm INFO records)
@@ -176,11 +175,10 @@ def buys_house(ctx, buyer):
         ctx.close_dialogues()
         ctx.wait_for(f"[host] Breezehome {BREEZEHOME_CELL:X} is the party's", lambda: owner(ctx, "", BREEZEHOME_CELL) == PLAYER_FACTION, 10)
         log("the house key: " + ", ".join(f"[{name(g)}] {ctx.item_count(g, 0x14, BREEZEHOME_KEY)}" for g in ("", "client")))
-        # The key is the party's: every player carries it, tagged (party-items.md).
+        # A key is copied: every player carries its own, plain (inventory-changes.md, "Party items").
         for game in ("", "client"):
-            ctx.wait_for(f"[{name(game)}] its player carries {PARTY_KEY_NAME}",
-                         lambda game=game: any(st.get("item") == BREEZEHOME_KEY and st.get("name") == PARTY_KEY_NAME
-                                               for st in ctx.player_command(game, {"cmd": "item_stacks", "object": 0x14})["stacks"]), 10)
+            ctx.wait_for(f"[{name(game)}] its player carries the Key to Breezehome",
+                         lambda game=game: (ctx.item_count(game, 0x14, BREEZEHOME_KEY) or 0) == 1, 10)
         # The other player opens the house's locked front door with its own copy of the key.
         ctx.both_go("Breezehome's door", f"player.moveto {BREEZEHOME_DOOR_OUTSIDE:X}")
         outside = ctx.player_cell(user)

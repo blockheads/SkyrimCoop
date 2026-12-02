@@ -57,6 +57,8 @@ struct InventoryService
     // A party item (party-items.md): this game's player and every player copy carry the party's count of that stack.
     void OnNotifyPartyItem(const NotifyPartyItem& acMessage) noexcept;
     void SetPartyItem(uint32_t aActorFormId, const Inventory::Entry& acItem) const noexcept;
+    // A key or the story's gift another player got: this game's player gets its own copy.
+    void OnNotifyItemGift(const NotifyItemGift& acMessage) noexcept;
     // This game's player puts on its copy of a party item the story dressed the player in.
     void WearPartyItem(const Inventory::Entry& acItem) noexcept;
     // Every party item (a join): carried at the party's count, and a tagged stack the party lacks dropped.
@@ -72,6 +74,9 @@ struct InventoryService
     // the host (HostPartyItems).
     using DecidesArrival = std::function<bool(uint32_t aItem, uint8_t aFormType, bool aQuestItem, bool aStoryGiven, bool aAliasHeld)>;
     void SetArrivalDecider(DecidesArrival aDecider) noexcept { m_decidesArrival = std::move(aDecider); }
+    // The host's game hears a guest's character's items once its copy carries them (HostService installs it).
+    using HearsCopyItems = std::function<void(uint32_t aCopyFormId, const GameId& acItem, int32_t aChange)>;
+    void SetCopyItemsHearer(HearsCopyItems aHearer) noexcept { m_hearsCopyItems = std::move(aHearer); }
     [[nodiscard]] std::vector<Inventory::Entry> PartyItemsOf(uint32_t aActorFormId) const noexcept;
     [[nodiscard]] std::string ItemName(const GameId& acItem) const noexcept;
     [[nodiscard]] uint8_t ItemFormType(const GameId& acItem) const noexcept;
@@ -135,6 +140,7 @@ private:
     std::map<uint32_t, std::pair<double, double>> m_unsettled; // session id: seconds since the first try, since the last
     std::set<uint32_t> m_waiting3D; // copies (session ids) whose part waits for their 3D (a move to another cell)
     DecidesArrival m_decidesArrival;
+    HearsCopyItems m_hearsCopyItems;
 
     std::chrono::steady_clock::time_point m_lastNakedCheck;
     std::optional<std::vector<Inventory::Entry>> m_partyItems;

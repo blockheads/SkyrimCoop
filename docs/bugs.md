@@ -672,6 +672,9 @@ Size: small. Needs: GameTests, then the duo.
 - 2026-12-01 (the audit): the baseline now compares what each player and copy carries, so the flow that leaves the
   stack fails at its own cleanup, 3 of 3: `party-item-moves-host` and `-guest` (both copies keep the key),
   `party-quest-item-guest` (the Golden Claw), `party-buys-house-host` and `-guest`. The baseline save puts it back.
+- 2026-12-02 (agent/party-items): a key is no party item now, each player's copy its own (a console removal is an
+  ordinary removal), so the key shapes are gone. Left: a quest item's mirror, 2026-12-02 3 of 3 at cleanup (`party-quest-item-host` and `-guest`'s Golden Claw,
+  `alias-key-taken-guest`'s alias key: both copies keep it).
 
 ### Cover plates after the host leaves
 
@@ -941,6 +944,9 @@ sword reaches no merchant on the host, so there is nothing to buy back. Not read
 
 2026-11-28, dev `087613325`, 2 of 2: the tag missing again, "[P] Iron Sword is absent" with a plain "Iron Sword" listed, after
 606168380.
+
+2026-12-02: party items are only what a quest alias holds now (`[Q]`); the scenario's tagged sword stands for such an
+item (a quest's sword sold), not a reward, which is each player's own copy.
 
 Agent task: read where a guest's barter sale lands on the host, and check the tag in the guest's barter list again.
 

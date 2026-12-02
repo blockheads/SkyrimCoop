@@ -8,7 +8,7 @@ available; powerof3's fork, else alandtse's NG), **SKSE** = SKSE source, **PL** 
 SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 AddressLibraryDatabase name only,
 **IDA** = our own IDA work (`docs/re/ida_notes.tsv`).
 
-- **917** distinct engine addresses used; **273** have code in CommonLib or SKSE; **156** have no community name at all.
+- **919** distinct engine addresses used; **274** have code in CommonLib or SKSE; **156** have no community name at all.
 - **310** hooks (these replace engine code, so check them first when the game crashes).
 
 ## Hooks
@@ -1163,22 +1163,22 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 38979 | `0x6e13c0` | `ActorState::SetWeaponDrawn` | IDA meh | call | `setWeaponState` | [ActorState.cpp:7](../../Code/engine/Misc/ActorState.cpp#L7) |  |
 | 39996 | `0x727d30` | `ActorProcess::coop_MiddleHighByte324` | IDA meh | call | `s_combatGate` | [KillMoveOdds.cpp:51](../../Code/engine/Misc/KillMoveOdds.cpp#L51) |  |
 | 52626 | `0x983e80` | `?` | - | hook → `HookShowSubtitle` | `RealShowSubtitle` | [SubtitleManager.cpp:50](../../Code/engine/Misc/SubtitleManager.cpp#L50) | **undocumented** |
-| 53915 | `0x9d5630` | `Output::Resize` | SKSE | call | `s_setSize` | [BSScript.cpp:215](../../Code/engine/Misc/BSScript.cpp#L215) |  |
-| 55510 | `0xa28f20` | `?` | - | call | `s_pack` | [BSScript.cpp:79](../../Code/engine/Misc/BSScript.cpp#L79) | **undocumented** |
+| 53915 | `0x9d5630` | `Output::Resize` | SKSE | call | `s_setSize` | [BSScript.cpp:220](../../Code/engine/Misc/BSScript.cpp#L220) |  |
+| 55510 | `0xa28f20` | `?` | - | call | `s_pack` | [BSScript.cpp:84](../../Code/engine/Misc/BSScript.cpp#L84) | **undocumented** |
 | 69161 | `0xeb0f90` | `BSFixedString::ctor8` | CL SKSE meh | call | `s_constructor` | [BSFixedString.cpp:13](../../Code/engine/Misc/BSFixedString.cpp#L13) |  |
 | 69165 | `0xeb1120` | `Ref::Set` | SKSE | call | `s_set` | [BSFixedString.cpp:27](../../Code/engine/Misc/BSFixedString.cpp#L27) |  |
 | 69192 | `0xeb2360` | `Entry::release8` | CL SKSE meh | call | `s_release` | [BSFixedString.cpp:36](../../Code/engine/Misc/BSFixedString.cpp#L36) |  |
-| 104184 | `0x1489b40` | `ObjectBindPolicy::BindObject` | CL SKSE meh | call | `s_bindObject` | [BSScript.cpp:127](../../Code/engine/Misc/BSScript.cpp#L127) |  |
+| 104184 | `0x1489b40` | `ObjectBindPolicy::BindObject` | CL SKSE meh | call | `s_bindObject` | [BSScript.cpp:132](../../Code/engine/Misc/BSScript.cpp#L132) |  |
 | 104247 | `0x148e250` | `Object::GetHandle` | CL meh | call | `s_getHandle` | [BSScript.cpp:9](../../Code/engine/Misc/BSScript.cpp#L9) |  |
-| 104253 | `0x148ef60` | `Object::DecRef` | CL meh | call | `s_decRef` | [BSScript.cpp:16](../../Code/engine/Misc/BSScript.cpp#L16) |  |
-| 104296 | `0x1491a00` | `ArrayData::Destroy` | SKSE | call | `s_reset` | [BSScript.cpp:62](../../Code/engine/Misc/BSScript.cpp#L62) |  |
-| 104297 | `0x1491b00` | `ArrayData::Set` | SKSE | call | `s_assign` | [BSScript.cpp:80](../../Code/engine/Misc/BSScript.cpp#L80) |  |
-| 104483 | `0x149e7f0` | `VMArgList::GetOffset` | SKSE | call | `getPageForFrame` | [BSScript.cpp:251](../../Code/engine/Misc/BSScript.cpp#L251) |  |
-| 104484 | `0x149e860` | `Stack::GetStackFrameVariable` | CL SKSE meh | call | `getStackFrameVariable` | [BSScript.cpp:258](../../Code/engine/Misc/BSScript.cpp#L258) |  |
-| 104651 | `0x14a9c10` | `NativeFunctionBase::Call` | CL SKSE meh | call | `s_call` | [BSScript.cpp:228](../../Code/engine/Misc/BSScript.cpp#L228) |  |
-| 104653 | `0x14aa0f0` | `NativeFunction::Impl_ctor` | SKSE meh | call | `ctor` | [BSScript.cpp:244](../../Code/engine/Misc/BSScript.cpp#L244) |  |
-| 104655 | `0x14aa340` | `Entry::Impl_dtor` | SKSE meh | call | `dtor` | [BSScript.cpp:237](../../Code/engine/Misc/BSScript.cpp#L237) |  |
-| 104851 | `0x14b9ee0` | `?` | - | call | `s_waitOnLatent` | [BSScript.cpp:49](../../Code/engine/Misc/BSScript.cpp#L49) | **undocumented** |
+| 104253 | `0x148ef60` | `Object::DecRef` | CL meh | call | `s_decRef` | [BSScript.cpp:21](../../Code/engine/Misc/BSScript.cpp#L21) |  |
+| 104296 | `0x1491a00` | `ArrayData::Destroy` | SKSE | call | `s_reset` | [BSScript.cpp:67](../../Code/engine/Misc/BSScript.cpp#L67) |  |
+| 104297 | `0x1491b00` | `ArrayData::Set` | SKSE | call | `s_assign` | [BSScript.cpp:85](../../Code/engine/Misc/BSScript.cpp#L85) |  |
+| 104483 | `0x149e7f0` | `VMArgList::GetOffset` | SKSE | call | `getPageForFrame` | [BSScript.cpp:256](../../Code/engine/Misc/BSScript.cpp#L256) |  |
+| 104484 | `0x149e860` | `Stack::GetStackFrameVariable` | CL SKSE meh | call | `getStackFrameVariable` | [BSScript.cpp:263](../../Code/engine/Misc/BSScript.cpp#L263) |  |
+| 104651 | `0x14a9c10` | `NativeFunctionBase::Call` | CL SKSE meh | call | `s_call` | [BSScript.cpp:233](../../Code/engine/Misc/BSScript.cpp#L233) |  |
+| 104653 | `0x14aa0f0` | `NativeFunction::Impl_ctor` | SKSE meh | call | `ctor` | [BSScript.cpp:249](../../Code/engine/Misc/BSScript.cpp#L249) |  |
+| 104655 | `0x14aa340` | `Entry::Impl_dtor` | SKSE meh | call | `dtor` | [BSScript.cpp:242](../../Code/engine/Misc/BSScript.cpp#L242) |  |
+| 104851 | `0x14b9ee0` | `?` | - | call | `s_waitOnLatent` | [BSScript.cpp:54](../../Code/engine/Misc/BSScript.cpp#L54) | **undocumented** |
 | 370618 | `0x209f648` | `gGameSetting_fBribeNPCLevelMult` | meh | data | `s_npcLevel` | [JudgedFor.cpp:105](../../Code/engine/Misc/JudgedFor.cpp#L105) |  |
 | 370621 | `0x209f660` | `gGameSetting_fBribeScale` | meh | data | `s_scale` | [JudgedFor.cpp:108](../../Code/engine/Misc/JudgedFor.cpp#L108) |  |
 | 370624 | `0x209f678` | `gGameSetting_fBribeCostCurve` | meh | data | `s_costCurve` | [JudgedFor.cpp:107](../../Code/engine/Misc/JudgedFor.cpp#L107) |  |
@@ -1197,7 +1197,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 400475 | `0x21a36e0` | `SkyrimVM::singleton` | CL SKSE meh | data | `s_instance` | [GameVM.cpp:6](../../Code/engine/Misc/GameVM.cpp#L6) |  |
 | 401099 | `0x31df408` | `MenuTopicManager::singleton` | CL SKSE meh | data | `s_singleton` | [MenuTopicManager.cpp:25](../../Code/engine/Misc/MenuTopicManager.cpp#L25) |  |
 | 403759 | `0x3242650` | `TaskQueueInterface::singleton` | CL SKSE meh | data | `s_singleton` | [TaskQueueInterface.cpp:6](../../Code/engine/Misc/TaskQueueInterface.cpp#L6) |  |
-| 414391 | `0x33d3750` | `g_objectHandlePolicy` | SKSE | data | `s_policy` | [BSScript.cpp:221](../../Code/engine/Misc/BSScript.cpp#L221) |  |
+| 414391 | `0x33d3750` | `g_objectHandlePolicy` | SKSE | data | `s_policy` | [BSScript.cpp:226](../../Code/engine/Misc/BSScript.cpp#L226) |  |
 | 439876 | `0x10d710` | `BSString::Set` | IDA SKSE | call | `s_set` | [BSString.cpp:7](../../Code/engine/Misc/BSString.cpp#L7) |  |
 
 ## engine/NetImmerse
@@ -1266,6 +1266,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 53954 | `0x9dad40` | `SkyrimVM::QueueDelayFunctor` | IDA meh | hook → `HookFunctorQueued` | `RealFunctorQueued` | [GuestScripts.cpp:148](../../Code/engine/Papyrus/GuestScripts.cpp#L148) |  |
 | 53955 | `0x9dae10` | `SkyrimVM::QueuePostRenderCall` | CL SKSE meh | hook → `HookPostRenderQueued` | `RealPostRenderQueued` | [GuestScripts.cpp:150](../../Code/engine/Papyrus/GuestScripts.cpp#L150) |  |
 | 54037 | `0x9e3870` | `SkyrimVM::UpdateLOSRegistrations` | IDA meh | hook → `HookUpdateLosRegistrations` | `RealUpdateLosRegistrations` | [GuestSight.cpp:100](../../Code/engine/Papyrus/GuestSight.cpp#L100) |  |
+| 54076 | `0x9e8690` | `SkyrimVM__InventoryEventFilter__MatchesFilter` | IDA meh | call | `s_matches` | [ItemEvents.cpp:63](../../Code/engine/Papyrus/ItemEvents.cpp#L63) |  |
 | 54698 | `0xa00d20` | `papyrus::Actor::HasLOS` | IDA meh | hook → `HookPapyrusHasLos` | `RealPapyrusHasLos` | [GuestSight.cpp:101](../../Code/engine/Papyrus/GuestSight.cpp#L101) |  |
 | 55105 | `0xa12e60` | `Character::sub_55105` | meh | data | `s_playIdle` | [NativeReach.cpp:131](../../Code/engine/Papyrus/NativeReach.cpp#L131) |  |
 | 55616 | `0xa2b1f0` | `IncrementSkillFromPapyrus` | meh | data | `s_incrementSkill` | [NativeReach.cpp:119](../../Code/engine/Papyrus/NativeReach.cpp#L119) |  |
@@ -1289,6 +1290,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 104943 | `0x14c65a0` | `?` | IDA | hook → `HookCallQueued` | `RealCallQueued` | [GuestScripts.cpp:141](../../Code/engine/Papyrus/GuestScripts.cpp#L141) |  |
 | 105220 | `0x14d5f10` | `?` | - | hook → `HookCompare` | `RealCompare` | [GuestScripts.cpp:139](../../Code/engine/Papyrus/GuestScripts.cpp#L139) | **undocumented** |
 | 105466 | `0x14e5520` | `BSScript::Internal::ScriptFunction::Call` | meh | hook → `HookScriptCalled` | `RealScriptCalled` | [GuestScripts.cpp:146](../../Code/engine/Papyrus/GuestScripts.cpp#L146) |  |
+| 217189 | `0x1991c90` | `?` | IDA CL | data | `s_argumentsVtable` | [ItemEvents.cpp:64](../../Code/engine/Papyrus/ItemEvents.cpp#L64) |  |
 | 218111 | `0x19a2ec0` | `?` | CL | data | `s_castFunctor` | [NativeReach.cpp:105](../../Code/engine/Papyrus/NativeReach.cpp#L105) |  |
 | 218380 | `0x19a8008` | `?` | CL | data | `s_moveToFunctor` | [NativeReach.cpp:130](../../Code/engine/Papyrus/NativeReach.cpp#L130) |  |
 | 400327 | `0x219e5c0` | `UI::singleton` | CL SKSE meh | data | `s_ui` | [NativeReach.cpp:49](../../Code/engine/Papyrus/NativeReach.cpp#L49) |  |

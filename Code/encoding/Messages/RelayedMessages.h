@@ -39,6 +39,7 @@ struct BodyStates;
 struct PartyGold;
 struct PartyItem;
 struct PartyItems;
+struct ItemGift;
 struct SystemQuests;
 struct Recipes;
 struct BugReport;
@@ -113,6 +114,7 @@ using NotifyBodyStates = Relayed<Payloads::BodyStates, kNotifyBodyStates>;
 using NotifyPartyGold = Relayed<Payloads::PartyGold, kNotifyPartyGold>;
 using NotifyPartyItem = Relayed<Payloads::PartyItem, kNotifyPartyItem>;
 using NotifyPartyItems = Relayed<Payloads::PartyItems, kNotifyPartyItems>;
+using NotifyItemGift = Relayed<Payloads::ItemGift, kNotifyItemGift>;
 
 using ActorPerksRequest = Relayed<Payloads::ActorPerks, kActorPerksRequest>;
 using NotifyActorPerks = Relayed<Payloads::ActorPerks, kNotifyActorPerks>;
