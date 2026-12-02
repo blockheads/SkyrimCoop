@@ -196,7 +196,7 @@ raw slots, `ai.head_track_shut` what shuts the gate):
     `vanilla recruitment fills the shared follower alias`, with its watch off too; no lasting raw difference on it.
   - Proventus (`party-buys-house-host`): the owner's dialogue slot on the host's player, the copy's none. Not seen in 15 runs.
   - Chicken (`spec:guest-joins-elsewhere`): the copy's slot 0 on a player. Passed once, failed once on a facing.
-- **A temporary form in a slot** (`FF000820`, `late-join-gets-calendar`): no id the other game shares, as with
+- **A temporary form in a slot** (`FF000820`, seen in `late-join-gets-calendar`, deleted 2026-12-02): no id the other game shares, as with
   `combat_target`. Passes now because that slot was on a first-person player's owner, which nothing reads; an NPC's would
   still show. [bugs-map.md](bugs-map.md), cluster E.
 

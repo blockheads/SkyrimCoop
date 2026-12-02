@@ -18,7 +18,6 @@ from ..common import (
     EMBERSHARD_REFS,
     ENC_DRAGON,
     FADE_TO_BLACK_IMOD,
-    FRIENDS_COUNT_RIFT,
     GIVE_CONTROLS,
     HOME_CELL,
     LUTE_QUEST,
@@ -60,25 +59,6 @@ from ..common import (
 from ..errors import TestFailure
 from ..comparisons import distance
 from ..utilities import log
-
-
-def scenario_global_reaches_guest(ctx):
-    """A global the host's game changes (the console's `set`, as a fragment's SetValue does) takes the
-    host's value on the client; the client's own change does not reach the host."""
-    start = ctx.global_value("", FRIENDS_COUNT_RIFT)
-    try:
-        ctx.console_on("", f"set FriendsCountRift to {start + 3:g}")
-        ctx.wait_for(f"[host] FriendsCountRift is {start + 3:g}", lambda: ctx.global_value("", FRIENDS_COUNT_RIFT) == start + 3, 5)
-        ctx.wait_for(f"[client] FriendsCountRift follows the host to {start + 3:g}",
-                 lambda: ctx.global_value("client", FRIENDS_COUNT_RIFT) == start + 3, 5)
-        ctx.console_on("client", f"set FriendsCountRift to {start + 7:g}")
-        ctx.wait_for("[client] FriendsCountRift is its own 7 more", lambda: ctx.global_value("client", FRIENDS_COUNT_RIFT) == start + 7, 5)
-        if ctx.global_value("", FRIENDS_COUNT_RIFT) != start + 3:
-            raise ctx.failure("[host] FriendsCountRift took the client's value: a guest decided world state")
-    finally:
-        ctx.console_on("", f"set FriendsCountRift to {start:g}")
-        ctx.wait_for(f"[client] FriendsCountRift back at the host's {start:g}",
-                 lambda: ctx.global_value("client", FRIENDS_COUNT_RIFT) == start, 5)
 
 
 def scenario_guest_story_starts_no_quest(ctx):
@@ -564,43 +544,6 @@ def scenario_marriage_is_the_partys(ctx):
         ctx.console_on("", f"{npc:08X}.disable")
         ctx.console_on("", f"{npc:08X}.markfordelete")
 
-def scenario_cutscene_fade_reaches_party(ctx):
-    """In the host's cutscene (controls taken) its script fades to black (ImageSpaceModifier.Apply on FadeToBlackImod)
-    and shakes the camera: the client's screen fades and shakes too, and clears with the host's; the controls come
-    back with the host's."""
-    try:
-        ctx.script_call("", "Game", "DisablePlayerControls", TAKE_CONTROLS)
-        ctx.party_controls(None, "taken by the host's cutscene")
-        ctx.script_call("", "ImageSpaceModifier", "Apply", [1.0], on=FADE_TO_BLACK_IMOD)
-        ctx.script_call("", "Game", "ShakeCamera", [None, 0.5, 2.0])
-        for name in ("", "client"):
-            ctx.wait_for(f"[{name or 'host'}] fades to black", lambda name=name: FADE_TO_BLACK_IMOD in ctx.screen(name)["imods"], 5)
-            ctx.wait_for(f"[{name or 'host'}] shakes", lambda name=name: ctx.screen(name)["shake"]["seconds"] > 0, 5)
-        ctx.script_call("", "ImageSpaceModifier", "Remove", [], on=FADE_TO_BLACK_IMOD)
-        for name in ("", "client"):
-            ctx.wait_for(f"[{name or 'host'}] the fade clears", lambda name=name: FADE_TO_BLACK_IMOD not in ctx.screen(name)["imods"], 5)
-        ctx.script_call("", "Game", "EnablePlayerControls", GIVE_CONTROLS)
-        ctx.party_controls(ALL_CONTROLS, "back")
-    finally:
-        ctx.script_call("", "ImageSpaceModifier", "Remove", [], on=FADE_TO_BLACK_IMOD)
-        ctx.script_call("", "Game", "EnablePlayerControls", GIVE_CONTROLS)
-
-def scenario_guest_cutscene_reaches_host(ctx):
-    """A script with no player's action behind it on the client's game takes its player's controls and fades to
-    black: the host's controls and screen follow, and come back with the client's. (Its player's own script would be
-    its moment alone: player-moment-stays-theirs.)"""
-    try:
-        ctx.script_call("client", "Game", "DisablePlayerControls", TAKE_CONTROLS)
-        ctx.party_controls(None, "taken by the client's cutscene")
-        ctx.script_call("client", "ImageSpaceModifier", "Apply", [1.0], on=FADE_TO_BLACK_IMOD)
-        ctx.wait_for("[host] fades to black", lambda: FADE_TO_BLACK_IMOD in ctx.screen("")["imods"], 5)
-        ctx.script_call("client", "ImageSpaceModifier", "Remove", [], on=FADE_TO_BLACK_IMOD)
-        ctx.wait_for("[host] the fade clears", lambda: FADE_TO_BLACK_IMOD not in ctx.screen("")["imods"], 5)
-        ctx.script_call("client", "Game", "EnablePlayerControls", GIVE_CONTROLS)
-        ctx.party_controls(ALL_CONTROLS, "back with the client's")
-    finally:
-        ctx.script_call("client", "ImageSpaceModifier", "Remove", [], on=FADE_TO_BLACK_IMOD)
-        ctx.script_call("client", "Game", "EnablePlayerControls", GIVE_CONTROLS)
 
 def scenario_player_moment_stays_theirs(ctx):
     """A script one player's action started (a lever, fishing, the lute) takes that player's controls and fades their
@@ -685,22 +628,6 @@ def scenario_player_stage_cutscene_reaches_party(ctx):
             ctx.wait_for(f"[{name or 'host'}] its screen clears", lambda name=name: not ctx.screen(name)["imods"], 5)
         ctx.console_on("", "resetquest MG04MonkSceneQuest")
         ctx.client_quest_matches(MONK_SCENE_QUEST, "the monks' scene is reset")
-
-def scenario_screen_reaches_party(ctx):
-    """Outside a cutscene too, a script's shake and fade are the party's (a trap, a boss's music, a spell's look): the
-    host's script shakes the camera and fades, and the client's screen does too, and clears with the host's."""
-    try:
-        ctx.script_call("", "Game", "ShakeCamera", [None, 0.5, 2.0])
-        ctx.script_call("", "ImageSpaceModifier", "Apply", [1.0], on=FADE_TO_BLACK_IMOD)
-        for name in ("", "client"):
-            ctx.wait_for(f"[{name or 'host'}] shakes and fades",
-                     lambda name=name: ctx.screen(name)["shake"]["seconds"] > 0 and FADE_TO_BLACK_IMOD in ctx.screen(name)["imods"], 5)
-        ctx.script_call("", "ImageSpaceModifier", "Remove", [], on=FADE_TO_BLACK_IMOD)
-        ctx.wait_for("[client] the fade clears", lambda: FADE_TO_BLACK_IMOD not in ctx.screen("client")["imods"], 5)
-        if ctx.screen("client")["controls"] != ALL_CONTROLS:
-            raise ctx.failure(f"[client] its controls are {ctx.screen('client')['controls']:X} though no script took them")
-    finally:
-        ctx.script_call("", "ImageSpaceModifier", "Remove", [], on=FADE_TO_BLACK_IMOD)
 
 
 def scenario_story_box_host_answers(ctx):

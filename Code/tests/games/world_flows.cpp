@@ -288,6 +288,25 @@ SCENARIO("The host's globals reach the guests: at the join and as they change", 
     party.Until([&] { return guest.Globals[kTimesAsked] == 7.f; }, "the host's change reaches it");
 }
 
+// global-reaches-guest: a guest's own write to a global (the console's set) stays its game's; the host's keeps its value.
+SCENARIO("A guest's own write to a global stays on its game and never reaches the host", "[world]")
+{
+    Party party(1, Plugins);
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& guest = Party::Engine(party.Guest());
+    party.As(party.Host(), [&] { host.SetGlobal(kTimesAsked, 3.f); });
+    party.Until([&] { return guest.Globals[kTimesAsked] == 3.f; }, "the host's value reaches the guest");
+
+    party.As(party.Guest(), [&] { guest.SetGlobal(kTimesAsked, 7.f); });
+    for (int i = 0; i < 20; ++i)
+        party.Frame();
+    THEN("the guest keeps its own value, the host its")
+    {
+        CHECK(guest.Globals[kTimesAsked] == 7.f);
+        CHECK(host.Globals[kTimesAsked] == 3.f);
+    }
+}
+
 SCENARIO("Quest writes reach guests whole and coalesced on the next frame", "[world][quests]")
 {
     constexpr uint32_t kQuest = 0x36191;

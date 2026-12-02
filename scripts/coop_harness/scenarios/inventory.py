@@ -108,53 +108,6 @@ def scenario_chest_take_all(ctx):
         if passed:
             ctx.wait_for("[guest] the chest is as it was", lambda: ctx.container_items("client", chest) == before, 5)
 
-def scenario_party_gold_is_one(ctx):
-    """The party's gold is one purse (docs/design/party-purse.md): the host's player's gold, which every player and
-    every copy carries. The client takes 50 gold from a chest (Take All): every player carries it. The host's player
-    spends 30: every player has less. The host's game gives the client's character 25, as a quest reward its action
-    ran does (rule 2): every player carries it."""
-    chest = SMALL_CHEST
-    before = ctx.container_items("", chest)
-    held = {item: ctx.item_count("client", 0x14, item) or 0 for item in before if item != GOLD}
-    gold = ctx.party_gold()
-    try:
-        in_chest = before.get(GOLD, 0)
-        ctx.console_on("", f"{chest:X}.additem f 50")
-        ctx.wait_for(f"[guest] chest {chest:X} holds the 50 gold",
-                 lambda: ctx.item_count("client", chest, GOLD) == in_chest + 50, 5)
-        ctx.take_all("client", chest)
-        purse = gold + in_chest + 50
-        ctx.wait_party_gold(f"the client's take is the party's: every player carries {purse}", purse)
-
-        ctx.console_on("", "player.removeitem f 30")
-        ctx.wait_party_gold(f"the host's spending is the party's: every player carries {purse - 30}", purse - 30)
-        # The guest's HUD shows the host's spending as the host's engine did ("Gold (30) Removed").
-        ctx.wait_for("[client] its HUD shows the host's own notice of the 30 gold",
-                     lambda: (notice := next((m for m in reversed(ctx.hud_messages("")) if "(30)" in m), None))
-                     and notice in ctx.hud_messages("client"), 10)
-        for game in ("", "client"):  # everyone hears who spent it (party-purse.md, "Spending in chat")
-            ctx.wait_for(f"[{game or 'host'}] its chat tells the host's player spent 30 gold",
-                         lambda game=game: any(line.endswith(" 30 gold") for line in ctx.system_chat(game)), 10)
-
-        copy = ctx.client_on_host()
-        ctx.console_on("", f"{copy:X}.additem f 25")
-        ctx.wait_party_gold(f"a reward on the client's character is the party's: every player carries {purse - 5}", purse - 5)
-        ctx.wait_for("[client] its HUD shows the reward its character got from the host's script",
-                     lambda: any("(25)" in m for m in ctx.hud_messages("client")), 10)
-        ctx.hold()
-    finally:
-        if "ContainerMenu" in ctx.menus("client"):
-            ctx.player_command("client", {"cmd": "menu", "name": "ContainerMenu", "show": False})
-        for item, count in held.items():
-            if (taken := (ctx.item_count("client", 0x14, item) or 0) - count) > 0:
-                ctx.console_on("client", f"player.removeitem {item:X} {taken}")
-        for item, count in before.items():
-            if (missing := count - (ctx.item_count("", chest, item) or 0)) > 0:
-                ctx.console_on("", f"{chest:X}.additem {item:X} {missing}")
-            elif missing < 0:
-                ctx.console_on("", f"{chest:X}.removeitem {item:X} {-missing}")
-        ctx.set_party_gold(gold, wait=False)
-
 def scenario_host_drop_reaches_guest(ctx):
     """Feature 6: the host's player drops an enchanted, tempered, renamed sword. The guest's world shows one sword
     with all of it; the guest's player picks it up, and it is gone from both worlds, in the guest's player's inventory

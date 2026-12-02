@@ -2,6 +2,9 @@
 // whoever changed it, every player (each game's own and its copies) carries the purse after.
 #include "Party.h"
 #include "Fixtures.h"
+#include <Messages/NotifyChatMessageBroadcast.h>
+#include <Messages/RelayedMessages.h>
+#include <Messages/Relayed.h>
 
 namespace
 {
@@ -21,6 +24,25 @@ bool AllCarry(Party& aParty, std::initializer_list<World*> aGames, int32_t aGold
     }
     return true;
 }
+
+// What the host tells this game of the purse: each NotifyPartyGold's change to show, each chat line.
+struct Told
+{
+    explicit Told(World& aGame)
+        : GoldSink(aGame.GetDispatcher().sink<NotifyPartyGold>().connect<&Told::OnGold>(*this))
+        , ChatSink(aGame.GetDispatcher().sink<NotifyChatMessageBroadcast>().connect<&Told::OnChat>(*this))
+    {
+    }
+    void OnGold(const NotifyPartyGold& acGold) { Shown.push_back(acGold.Shown); }
+    void OnChat(const NotifyChatMessageBroadcast& acLine) { Chat.push_back(acLine.ChatMessage); }
+    [[nodiscard]] bool HeardSpent(int32_t aGold) const
+    {
+        return std::ranges::any_of(Chat, [&](const std::string& acLine) { return acLine.ends_with(std::format(" {} gold", aGold)); });
+    }
+    std::vector<int32_t> Shown;
+    std::vector<std::string> Chat;
+    entt::scoped_connection GoldSink, ChatSink;
+};
 
 std::string Golds(std::initializer_list<World*> aGames)
 {
@@ -100,4 +122,27 @@ SCENARIO("A guest joining carries the party's gold, not what it brought", "[purs
     party.Until([&] { return PlayerCopies(Party::Engine(party.Guest(1))).size() == 2 && AllCarry(party, cAll, 350); },
                 "the second guest, its copies and the copies of it carry 350", [&] { return Golds(cAll); });
     party.Agree("every copy carries what its owner does");
+}
+
+// party-gold-is-one: the host's spending is told to every game. The guest's HUD shows the change (UiService shows a
+// NotifyPartyGold's Shown, the host's engine showed its own), and every game's chat names who spent it.
+SCENARIO("The host's spending shows on the guest's HUD and in every game's chat", "[purse]")
+{
+    Party party(1, SmokeWorld);
+    FakeEngine& host = Party::Engine(party.Host());
+    const auto cGames = {&party.Host(), &party.Guest()};
+    party.Until([&] { return PlayerCopies(host).size() == 1; }, "the host has the guest's player");
+    party.As(party.Host(), [&] { host.GetsItem(FakeEngine::kPlayer, kGold, 100); });
+    party.Until([&] { return AllCarry(party, cGames, 100); }, "every player carries 100", [&] { return Golds(cGames); });
+
+    Told hostTold(party.Host()), guestTold(party.Guest());
+
+    party.As(party.Host(), [&] { host.LosesItem(FakeEngine::kPlayer, kGold, 30); });
+    party.Until([&] { return AllCarry(party, cGames, 70); }, "every player carries what is left", [&] { return Golds(cGames); });
+    party.Until([&] { return hostTold.HeardSpent(30) && guestTold.HeardSpent(30); }, "every game's chat tells the host's player spent 30 gold");
+    THEN("only the guest's HUD shows it: the host's engine showed its own")
+    {
+        CHECK(std::ranges::find(guestTold.Shown, -30) != guestTold.Shown.end());
+        CHECK(std::ranges::none_of(hostTold.Shown, [](int32_t aShown) { return aShown != 0; }));
+    }
 }

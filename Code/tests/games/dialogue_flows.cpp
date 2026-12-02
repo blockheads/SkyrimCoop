@@ -124,6 +124,38 @@ SCENARIO("A guest talks to a host NPC: the host's game runs the conversation, th
     CHECK(guest.RefusedAnimations[cCopy] > 0);
 }
 
+// dialogue-options-are-the-hosts: a guest's pick reads in every game's chat under the picker's name.
+SCENARIO("A guest's pick is named in every game's chat with the guest's name", "[dialogue]")
+{
+    Party party(1, SmokeWorld);
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& guest = Party::Engine(party.Guest());
+    Topics(party.Host());
+    Topics(party.Guest());
+    FakeDialogue& guestTalk = Dialogue(party.Guest());
+    struct Said
+    {
+        void On(const NotifyChatMessageBroadcast& acLine) { Lines.emplace_back(acLine.PlayerName, acLine.ChatMessage); }
+        std::vector<std::pair<std::string, std::string>> Lines;
+    } hostChat, guestChat;
+    entt::scoped_connection hostSink = party.Host().GetDispatcher().sink<NotifyChatMessageBroadcast>().connect<&Said::On>(hostChat);
+    entt::scoped_connection guestSink = party.Guest().GetDispatcher().sink<NotifyChatMessageBroadcast>().connect<&Said::On>(guestChat);
+
+    party.As(party.Host(), [&] { host.LoadNpc(kGuard, kSmoke, {30.f, 40.f, 0.f}); });
+    party.Until([&] { return guest.CopiesOf(kGuard).size() == 1; }, "the guest's game has a copy of the guard");
+    party.As(party.Guest(), [&] { guestTalk.PlayerTalksTo(guest.CopiesOf(kGuard)[0]); });
+    party.Until([&] { return guestTalk.Options == std::vector{kNews, kGoodbye}; }, "the guest's menu shows the guard's topics");
+    party.As(party.Guest(), [&] { guestTalk.PlayerPicks(0); });
+    const std::pair<std::string, std::string> cLine{guest.Name, kNews.Text};
+    party.Until([&] { return std::ranges::find(hostChat.Lines, cLine) != hostChat.Lines.end() && std::ranges::find(guestChat.Lines, cLine) != guestChat.Lines.end(); },
+                "every game's chat reads the guest's name and its line", [&] {
+                    std::string text;
+                    for (const auto& [cName, cMessage] : guestChat.Lines)
+                        text += std::format("[{}: {}] ", cName, cMessage);
+                    return text;
+                });
+}
+
 SCENARIO("A guest joining mid-conversation talks to the NPC and is in it at its step", "[dialogue][join]")
 {
     Party party(2, SmokeWorld, false);

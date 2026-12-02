@@ -116,6 +116,29 @@ SCENARIO("A guest's fire bolt on the host's player burns the host's own player",
     }
 }
 
+// friendly-fire-host-firebolt: the host's spell on a guest's player copy is applied by the guest's game.
+SCENARIO("The host's fire bolt on a guest's player burns the guest's own player", "[magic][friendly-fire]")
+{
+    Party party(1, SmokeWorld);
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& guest = Party::Engine(party.Guest());
+    party.Until([&] { return CopyOfPlayer(party, party.Host(), party.Guest()) != 0; }, "the host's game has the guest's player");
+    const float cFull = Health(guest);
+
+    const uint32_t cCopy = CopyOfPlayer(party, party.Host(), party.Guest());
+    party.As(party.Host(), [&] { host.SpellHits(cCopy, FakeEngine::kPlayer, kFirebolt, kFireboltEffect, 40.f); });
+    party.Until([&] { return Health(guest) == cFull - 40.f; }, "the guest's player takes the bolt");
+    THEN("the effect landed on the guest's player, from its copy of the host, with no NPC's reaction")
+    {
+        CHECK(std::ranges::any_of(guest.Effects, [&](const auto& acEffect) {
+            return acEffect.Target == FakeEngine::kPlayer && acEffect.Spell == kFirebolt &&
+                   acEffect.Caster == CopyOfPlayer(party, party.Guest(), party.Host());
+        }));
+        CHECK(guest.Reactions.empty());
+        CHECK(std::ranges::none_of(host.Effects, [&](const auto& acEffect) { return acEffect.Target == cCopy; }));
+    }
+}
+
 SCENARIO("The host's Unrelenting Force with its disintegrate effect kills a guest: a real death, its game runs on",
          "[death][friendly-fire][magic]")
 {
@@ -640,4 +663,25 @@ SCENARIO("A player's melee stagger reaches the victim's owner once", "[friendly-
         party.Frame();
     CHECK(victim.Staggers.size() == 1);
     CHECK(victim.GetActorValue(FakeEngine::kPlayer, 24) == cHealth);
+}
+
+// melee-bash-staggers-hosts-victim: the host's bash on a guest's player copy staggers that guest on its own game, once.
+SCENARIO("The host's melee stagger on a guest's player reaches the guest's game once", "[friendly-fire][melee-stagger]")
+{
+    Party party(1, SmokeWorld);
+    party.Agree("both players and copies are present");
+    auto& host = Party::Engine(party.Host());
+    auto& guest = Party::Engine(party.Guest());
+    const uint32_t cCopy = CopyOfPlayer(party, party.Host(), party.Guest());
+    REQUIRE(cCopy);
+    const auto cHealth = Health(guest);
+    party.As(party.Host(), [&] { party.Host().GetDispatcher().trigger(MeleeStaggerEvent{cCopy, FakeEngine::kPlayer, 0.75f}); });
+    party.Until([&] { return guest.Staggers.size() == 1; }, "the guest's own game staggers its player");
+    CHECK(std::get<0>(guest.Staggers[0]) == FakeEngine::kPlayer);
+    CHECK(std::get<2>(guest.Staggers[0]) == Approx(0.75f));
+    CHECK(host.Staggers.empty());
+    for (int i = 0; i < 10; ++i)
+        party.Frame();
+    CHECK(guest.Staggers.size() == 1);
+    CHECK(Health(guest) == cHealth);
 }

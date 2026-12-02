@@ -346,7 +346,6 @@ def log_time(stamp):
     """A plugin log line's time (LOG_LINE's first group) as wall-clock seconds."""
     return time.mktime(time.strptime(stamp[:19], "%Y-%m-%d %H:%M:%S")) + int(stamp[20:]) / 1000
 TEST_PLUGIN = "SkyrimCoopTest.esp"
-FRIENDS_COUNT_RIFT = 0x87E1C
 LUTE_QUEST, CR03_QUEST = 0xD93FA, 0x25230
 SYNCED_QUEST_FLAGS = 0xC3
 BANNERED_MARE = "WhiterunBanneredMare"
@@ -454,7 +453,6 @@ KILL_MOVE_SETTLE_S = 0.4  # s of the attacker's slide to its mark (0.3 measured)
 KILL_MOVE_ALIGN_S = 2.0  # s of each game's clip compared (the pair's start to its blow, most kill moves)
 PAIR_TOLERANCE = 15
 BLOW_TOLERANCE = 0.35
-CHARITY_SHADER = 0x4E220
 DOOR_OPEN, DOOR_OPENING, DOOR_CLOSED, DOOR_CLOSING = 1, 2, 3, 4
 KOLBJORN_CELL, KOLBJORN_PLATE, PLATE_SCRIPT = "DLC2KolbjornBarrow01", 0x0401DC12, "DLC2dunKolbjornPressureTileScript"
 REBELS_CAIRN_CELL, SWORD_BOX, SWORD_IN_STONE, SECRET_DOOR, RED_EAGLE_SWORD = "RebelsCairn01", 0xA05C0, 0xA05AC, 0xC149D, 0x9FD50

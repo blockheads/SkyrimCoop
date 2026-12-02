@@ -4,7 +4,6 @@ from ..common import (
     HOME_CELL,
     INN,
 )
-from ..errors import TestFailure
 
 
 def scenario_shared_wait_guest(ctx):
@@ -79,46 +78,3 @@ def scenario_guest_sleep_fires_host_script(ctx):
         ctx.both_go(HOME_CELL)
 
 
-def scenario_late_join_gets_calendar(ctx):
-    """The host waits a day: leaving, the client's own clock counts on from the host's days passed, not those of
-    the save it loaded. The host waits again while the client is away: it joins with the host's days passed and date."""
-    ctx.wait_hours("", 24)
-    try:
-        ctx.wait_for("[client] days passed and the date follow the host's", ctx.same_calendar, 10)
-    except TestFailure:
-        raise ctx.failure(ctx.calendars("[client] not on the host's calendar after its wait"))
-    joined = ctx.calendar("client").get("days_passed")
-    ctx.disconnect_client()
-    ctx.wait_hours("", 12)
-    left = ctx.calendar("client").get("days_passed")  # its own clock ran on for the host's wait
-    if abs(left - joined) > 0.05:
-        raise ctx.failure(f"[client] days passed went from {joined} to {left} after leaving")
-    if ctx.same_calendar():
-        raise ctx.failure("[client] has the host's days passed while away: the test shows nothing")
-    ctx.rejoin_client()
-    try:
-        ctx.wait_for("[client] joins with the host's days passed and date", ctx.same_calendar, 10)
-    except TestFailure:
-        raise ctx.failure(ctx.calendars("[client] joined off the host's calendar"))
-
-
-def scenario_clock_slows_for_everyone(ctx):
-    """A game slowing its clock slows every game's (a kill cam, Slow Time, a bow zoom; here the console's
-    `sgtm`, the same engine call), and back to normal, every game is."""
-    try:
-        for slower in ("client", ""):
-            ctx.console_on(slower, "sgtm 0.5")
-            ctx.clocks_run_at(0.5, f"the {slower or 'host'}'s slowed")
-            ctx.console_on(slower, "sgtm 1")
-            ctx.clocks_run_at(1.0, f"the {slower or 'host'}'s back")
-        # Two at once: the slowest holds both until it ends.
-        ctx.console_on("", "sgtm 0.5")
-        ctx.console_on("client", "sgtm 0.25")
-        ctx.clocks_run_at(0.25, "the client's slower than the host's")
-        ctx.console_on("client", "sgtm 1")
-        ctx.clocks_run_at(0.5, "the host's still slowed")
-        ctx.console_on("", "sgtm 1")
-        ctx.clocks_run_at(1.0, "both back")
-    finally:
-        for name in ("", "client"):
-            ctx.console_on(name, "sgtm 1")

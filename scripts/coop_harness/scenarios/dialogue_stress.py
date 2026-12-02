@@ -21,32 +21,6 @@ def both_talk_and_host_picks(ctx):
     ctx.wait_for("[host] Andurs answers", lambda: ctx.dialogue("").get("current_info"), 5)
 
 
-def conversation_ends_everywhere(ctx, why):
-    for instance in ("", "client"):
-        ctx.wait_for(f"[{instance or 'host'}] {why}: its menu closes", lambda: ctx.menu_closed(instance), 5)
-    ctx.wait_for(f"[host] {why}: its conversation ends", lambda: not ctx.dialogue("").get("speaker"), 5)
-
-
-def speaker_killed(ctx):
-    """Andurs is killed mid-answer: the conversation ends on both games (no menu left on a corpse)."""
-    try:
-        both_talk_and_host_picks(ctx)
-        ctx.console_on("", f"{ctx.resolve('andurs', 'host'):X}.kill")
-        conversation_ends_everywhere(ctx, "the speaker died")
-    finally:
-        ctx.unstage()
-
-
-def speaker_fights(ctx):
-    """Andurs starts a fight mid-answer: the conversation ends on both games."""
-    try:
-        both_talk_and_host_picks(ctx)
-        ctx.console_on("", f"{ctx.resolve('andurs', 'host'):X}.startcombat {ctx.resolve('guest_player', 'host'):X}")
-        conversation_ends_everywhere(ctx, "the speaker fights")
-    finally:
-        ctx.unstage()
-
-
 def lucan_claw_under_stress(ctx):
     """Both players in Lucan's claw conversation (MS13 at 60), the guest carrying the claw: it asks about the theft
     and, during his long answer, leaves and talks again twice; then it hands the claw in. Every line the host's engine
