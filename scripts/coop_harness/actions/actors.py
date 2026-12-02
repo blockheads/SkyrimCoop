@@ -47,8 +47,17 @@ class ActorsActions:
             actors = ctx.local_player("").get("local_actors", {})
             added = [int(k) for k in actors if k not in before and int(k) >= CREATED_ID]
             exact = [aid for aid in added if (actors[str(aid)].get("identity") or {}).get("base") == wanted_base]
-            # Leveled bases (e.g. LvlBanditBoss 0x3DF17) resolve to a temporary TESNPC base (>= CREATED_ID).
-            return exact or [aid for aid in added if (actors[str(aid)].get("identity") or {}).get("base", 0) >= CREATED_ID]
+            if exact:
+                return exact
+            # Leveled bases (e.g. LvlBanditBoss 0x3DF17) resolve to a temporary TESNPC base (>= CREATED_ID); verify via npc_templates.
+            matched = []
+            for aid in added:
+                if (actors[str(aid)].get("identity") or {}).get("base", 0) < CREATED_ID:
+                    continue
+                tpl = ctx.player_command("", {"cmd": "npc_templates", "actor": aid}) or {}
+                if tpl.get("original") == wanted_base or any(f.get("id") == wanted_base for f in tpl.get("forms") or ()):
+                    matched.append(aid)
+            return matched
         npc = int(next(iter(ctx.wait_for("[host] new NPC loaded", created, 15))))
         try:
             # Unassigned, it reads -1.

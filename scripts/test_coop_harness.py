@@ -4403,11 +4403,13 @@ class PackDuoTests(unittest.TestCase):
             {},
             {
                 str(0x000A2C94): {"identity": {"base": 0x000A2C8E}},   # unrelated placed NPC (< CREATED_ID)
-                str(0xFF000100): {"identity": {"base": 0x000A2C8E}},   # unrelated dynamic spawn (wrong base)
+                str(0xFF000100): {"identity": {"base": 0x000A2C8E}},   # unrelated dynamic spawn (wrong static base)
+                str(0xFF000200): {"identity": {"base": 0xFF000999}},   # unrelated temporary-base actor
             },
             {
                 str(0x000A2C94): {"identity": {"base": 0x000A2C8E}},
                 str(0xFF000100): {"identity": {"base": 0x000A2C8E}},
+                str(0xFF000200): {"identity": {"base": 0xFF000999}},
                 str(0xFF000500): {"identity": {"base": 0x00023ABE}},   # created spawn matching requested base
             },
         ])
@@ -4417,6 +4419,10 @@ class PackDuoTests(unittest.TestCase):
             last_actors = next(actors_seq, last_actors)
             return {"local_actors": last_actors}
         session.local_player = local_player
+        session.player_command = lambda game, req: {
+            0xFF000200: {"original": 0x00099999, "forms": []},
+            0xFF000600: {"original": 0x0003DF17, "forms": []},
+        }.get(req.get("actor"), {}) if req.get("cmd") == "npc_templates" else {}
         session.console_on = lambda game, cmd: commands.append((game, cmd))
         def wait_for(desc, pred, timeout=5):
             if "new NPC loaded" in desc:
@@ -4433,4 +4439,18 @@ class PackDuoTests(unittest.TestCase):
             ("", "player.placeatme 00023ABE 1"),
             ("", "FF000500.disable"),
             ("", "FF000500.markfordelete"),
+        ])
+
+        commands.clear()
+        actors_seq = iter([
+            {},
+            {str(0xFF000200): {"identity": {"base": 0xFF000999}}, str(0xFF000600): {"identity": {"base": 0xFF000AAA}}},
+        ])
+        with self.assertRaises(TestFailure):
+            session.spawn_host_npc("0003DF17")
+
+        self.assertEqual(commands, [
+            ("", "player.placeatme 0003DF17 1"),
+            ("", "FF000600.disable"),
+            ("", "FF000600.markfordelete"),
         ])

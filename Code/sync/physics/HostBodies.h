@@ -34,6 +34,8 @@ struct HostBodies
     void OnPlayerLeft(ConnectionId_t aPlayer) noexcept;
     // A guest's actor ragdoll came to rest (RecordKind::kRagdoll): stop refreshing its stale moving frames.
     void OnRagdollRested(uint32_t aActorId, uint64_t aTick) noexcept;
+    // An actor left the session: discard per-actor ragdoll claim history.
+    void OnActorRemoved(uint32_t aActorId) noexcept;
     // The host's game placed that reference itself: nobody's again, where it was put.
     void OnHostPlaced(const GameId& acObject, const glm::vec3& acWhere) noexcept;
     // Closer than this to its last state, the host's body was put there by that state, not by the host's game.
@@ -64,7 +66,7 @@ private:
     // Nobody's again: the host's game simulates it from where it is.
     void Unclaim(const BodyKey& acKey, const char* acpWhy) noexcept;
     // Drop a ragdoll row and its global claim while remembering each prior sender's floor to refuse delayed frames.
-    void RetireRow(const BodyKey& acKey, bool aRested) noexcept;
+    void RetireRow(const BodyKey& acKey, bool aRested, ConnectionId_t aSettler = 0) noexcept;
     // A ragdoll body the sender's character owns, or any corpse (a player may drag it).
     [[nodiscard]] bool MayClaim(const BodyKey& acKey, ConnectionId_t aSender) const noexcept;
     [[nodiscard]] bool IsGuest(uint32_t aPlayer) const noexcept;
@@ -84,6 +86,7 @@ private:
         BodyAuthority::Claim Claim{};
         uint64_t Tick{};
         bool Rested{};
+        bool Superseded{};
     };
 
     HostNetwork& m_network;

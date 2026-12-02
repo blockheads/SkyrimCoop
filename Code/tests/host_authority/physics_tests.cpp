@@ -672,4 +672,75 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         REQUIRE(LastTo(silentSession, kHost, cActorBone));
         CHECK(LastTo(silentSession, kHost, cActorBone)->Frame.Position.x == Approx(18.f));
     }
+
+    THEN("after a corpse dragger times out and the owner settles the ragdoll, a delayed drag rest stays refused and removal clears actor history")
+    {
+        Session settledSession;
+        const uint32_t cActor = settledSession.Character(kPeer);
+        const BodyKey cActorBone{.Actor = cActor, .Index = 0};
+        settledSession.Dead.insert(cActor);
+
+        settledSession.Receive(kOtherPeer, StateOf(1000, 15.f, 0, 1, true, false, cActorBone));
+        settledSession.Frame(1016);
+        REQUIRE(LastTo(settledSession, kHost, cActorBone));
+
+        // Dragger stalls long enough to unclaim and retire without resting.
+        for (int i = 1; i <= 35; ++i)
+            settledSession.Frame(1016 + 100 * static_cast<uint64_t>(i));
+
+        // Owner retakes and settles its ragdoll explicitly via RecordKind::kRagdoll.
+        settledSession.Receive(kPeer, StateOf(4600, 30.f, 2, 1, false, false, cActorBone));
+        settledSession.Frame(4616);
+        RecordRequest settled;
+        settled.Id = cActor;
+        settled.Part = {RecordKind::kRagdoll, 1, ToPartBytes(RagdollPart{.Tick = 4650, .Rests = {{.Key = cActorBone, .Position = {30.f, 0.f, 100.f}}}})};
+        settledSession.Receive(kPeer, settled);
+
+        // Delayed rest from the timed-out drag (HoldSeq 1, AuthSeq 1) must be refused and not confirmed.
+        settledSession.Outbox.clear();
+        settledSession.Receive(kOtherPeer, StateOf(4700, 16.f, 1, 1, false, true, cActorBone));
+        settledSession.Frame(4716);
+        CHECK_FALSE(LastTo(settledSession, kHost, cActorBone));
+        CHECK_FALSE(LastTo(settledSession, kOtherPeer, cActorBone));
+
+        // A brand-new grab at HoldSeq 2 from that dragger stands.
+        settledSession.Outbox.clear();
+        settledSession.Receive(kOtherPeer, StateOf(4800, 22.f, 1, 2, true, false, cActorBone));
+        settledSession.Frame(4816);
+        REQUIRE(LastTo(settledSession, kHost, cActorBone));
+        CHECK(LastTo(settledSession, kHost, cActorBone)->Held);
+
+        // Removing a retired host NPC clears its retired floor so even the prior sender restarts cleanly if reused,
+        // while keeping other actors' retired floors intact.
+        Session removalSession;
+        const uint32_t cRemovedNpc = removalSession.Character(kHost);
+        const uint32_t cKeptNpc = removalSession.Character(kHost);
+        const BodyKey cRemovedBone{.Actor = cRemovedNpc, .Index = 0};
+        const BodyKey cKeptBone{.Actor = cKeptNpc, .Index = 0};
+        removalSession.Dead.insert(cRemovedNpc);
+        removalSession.Dead.insert(cKeptNpc);
+
+        for (const BodyKey& cKey : {cRemovedBone, cKeptBone})
+        {
+            removalSession.Receive(kOtherPeer, StateOf(1000, 15.f, 0, 1, true, false, cKey));
+            removalSession.Frame(1016);
+            removalSession.Receive(kOtherPeer, StateOf(1020, 16.f, 1, 1, false, true, cKey));
+            removalSession.Frame(1036);
+            removalSession.Moving.Rested.push_back({.Key = cKey, .Position = {16.f, 0.f, 100.f}});
+        }
+        removalSession.Frame(1052);
+        removalSession.Moving.Rested.clear();
+
+        RequestRemoveCharacter removeNpc;
+        removeNpc.SessionId = cRemovedNpc;
+        removalSession.Receive(kHost, removeNpc);
+
+        removalSession.Outbox.clear();
+        removalSession.Receive(kOtherPeer, StateOf(1060, 12.f, 0, 1, true, false, cKeptBone));
+        removalSession.Receive(kOtherPeer, StateOf(1060, 19.f, 0, 1, true, false, cRemovedBone));
+        removalSession.Frame(1076);
+        CHECK_FALSE(LastTo(removalSession, kHost, cKeptBone));
+        REQUIRE(LastTo(removalSession, kHost, cRemovedBone));
+        CHECK(LastTo(removalSession, kHost, cRemovedBone)->Frame.Position.x == Approx(19.f));
+    }
 }
