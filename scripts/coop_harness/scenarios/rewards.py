@@ -1,10 +1,6 @@
 """Scenarios rewards for the co-op harness."""
 from ..common import (
-    AMREN,
-    BEAST_FORM,
     GOLD,
-    WORD_FUS,
-    WORD_RO,
 )
 from ..errors import TestFailure
 from ..comparisons import distance
@@ -26,22 +22,6 @@ def has_perk(ctx, game, actor, perk):
     found = re.search(r">>\s*([0-9.]+)", " ".join(output or []))
     return bool(float(found[1])) if found else None
 
-def copy_perks_follow_native_removal(ctx):
-    owned = {g: f"0:{MARA_PERK:X}" in record(ctx, g)["perks"] for g in GAMES}
-    try:
-        for owner in GAMES:
-            observer = "" if owner else "client"
-            copy = ctx.player_copy(observer)
-            for command, expected in (("addperk", True), ("removeperk", False)):
-                ctx.console_on(owner, f"player.{command} {MARA_PERK:X}")
-                ctx.wait_for(f"[{owner or 'host'}] native {command} completes", lambda:
-                            (f"0:{MARA_PERK:X}" in record(ctx, owner)["perks"]) == expected, 10)
-                ctx.wait_for(f"[{observer or 'host'}] the owner's copy follows {command}", lambda:
-                            has_perk(ctx, observer, copy, MARA_PERK) is expected, 10)
-    finally:
-        for game in GAMES:
-            command = "addperk" if owned[game] else "removeperk"
-            ctx.console_on(game, f"player.{command} {MARA_PERK:X}")
 
 def events(ctx, game, quest):
     return ctx.player_command(game, {"cmd": "quest_fragments", "quest": quest})
@@ -240,133 +220,4 @@ def skill_input(ctx):
         for g in GAMES:
             ctx.console_on(g, f"player.setav {name} {before[g][0]}")
 
-def explicit_rewards(ctx):
-    """Direct book-style grants reach every player; a stat written for a guest belongs on its owner and each player."""
-    before = {g: record(ctx, g) for g in GAMES}
-    skill_before = {g: ctx.skill(g, 6)[0] for g in GAMES}
-    try:
-        for g in GAMES:
-            ctx.console_on(g, "player.setav OneHanded 25")
-        ctx.player_script_call("", "Game", "IncrementSkillBy", ["OneHanded", 5])
-        ctx.player_script_call("", "Game", "AddPerkPoints", [2])
-        copy = ctx.client_on_host()
-        ctx.script_call("", "Actor", "ModActorValue", ["CarryWeight", 10.0], on=copy)
-        for g in GAMES:
-            ctx.wait_for(f"[{g or 'host'}] direct skill levels, perk points and the copy's permanent reward reach its own player", lambda g=g:
-                        ctx.skill(g, 6)[0] == 30 and record(ctx, g)["perk_points"] == before[g]["perk_points"] + 2 and
-                        abs(record(ctx, g)["permanent_values"]["32"] - before[g]["permanent_values"]["32"] - 10) < 0.01, 10)
-        ctx.wait_for("the host's copy shows the guest owner's carry weight", lambda:
-                    abs(ctx.actor_value("", copy, 32) - ctx.actor_value("client", 0x14, 32)) < 0.01, 10)
-        ctx.screen_marker("", "client")
-        for g in GAMES:
-            if ctx.skill(g, 6)[0] != 30 or record(ctx, g)["perk_points"] != before[g]["perk_points"] + 2:
-                raise ctx.failure(f"[{g or 'host'}] an explicit reward arrived more than once")
-    finally:
-        for g in GAMES:
-            ctx.console_on(g, f"player.setav OneHanded {skill_before[g]}")
-            delta = before[g]["permanent_values"]["32"] - record(ctx, g)["permanent_values"]["32"]
-            ctx.console_on(g, f"player.modav CarryWeight {delta}")
-            points = before[g]["perk_points"] - record(ctx, g)["perk_points"]
-            if points:
-                ctx.player_script_call(g, "Game", "SetPerkPoints", [before[g]["perk_points"]])
 
-def reward_record_rejoin(ctx):
-    """A guest keeps earned permanent rewards through a host-world load and receives no grants made while away."""
-    before = {g: record(ctx, g)["permanent_values"]["32"] for g in GAMES}
-    key = record(ctx, "client")["key"]
-    try:
-        # Deliberately different permanent totals: inheriting the host save's would be wrong.
-        ctx.console_on("client", "player.modav CarryWeight 17")
-        ctx.script_call("", "Actor", "ModActorValue", ["CarryWeight", 10.0], on=ctx.client_on_host())
-        expected = {"": before[""] + 10, "client": before["client"] + 27}
-        for g in GAMES:
-            ctx.wait_for(f"[{g or 'host'}] received its permanent reward", lambda g=g:
-                        abs(record(ctx, g)["permanent_values"]["32"] - expected[g]) < 0.01, 10)
-        ctx.wait_for("the host keeps the guest's own permanent total", lambda:
-                    abs(ctx.kept_records("").get(key, {}).get("permanent_values", {}).get("32", -1) - expected["client"]) < 0.01, 20)
-        ctx.disconnect_client()
-        ctx.wait_on("", "the guest has left", lambda actors: ctx.other_player(actors) is None)
-        ctx.script_call("", "Actor", "ModActorValue", ["CarryWeight", 3.0], on=0x14)
-        ctx.wait_for("the host took a reward while the guest was away", lambda:
-                    abs(record(ctx, "")["permanent_values"]["32"] - expected[""] - 3) < 0.01, 10)
-        ctx.joins_with_world("with its earned quest rewards")
-        actual = record(ctx, "client")["permanent_values"]["32"]
-        if abs(actual - expected["client"]) > 0.01:
-            raise ctx.failure(f"guest's permanent rewards after loading the host world: {actual}, wanted {expected['client']}")
-    finally:
-        if not ctx.game_state("client").get("online") and not ctx.join_status("client").get("joining"):
-            ctx.rejoin_client()
-        for g in GAMES:
-            delta = before[g] - record(ctx, g)["permanent_values"]["32"]
-            ctx.console_on(g, f"player.modav CarryWeight {delta}")
-        for g in GAMES:
-            ctx.player_command(g, {"cmd": "place", "position": ctx.load_home(g)["position"]})
-        for g in GAMES:
-            ctx.wait_for(f"[{g or 'host'}] returns to its baseline after loading", lambda g=g:
-                        distance(ctx.my_position(g), ctx.load_home(g)["position"]) < 15, 10)
-
-def created_actor_alias(ctx):
-    """A quest alias filled with a created actor names that actor's existing copy on the guest."""
-    npc, _, copy = ctx.spawn_host_npc(AMREN, restrained=True)
-    try:
-        prepare(ctx, LUTE_QUEST, 40)
-        fill(ctx, LUTE_QUEST, 17, npc)
-        ctx.wait_for("the guest's quest role names the created actor's copy", lambda:
-                    ctx.quest_snapshot("client", LUTE_QUEST)["aliases"].get(17, (0,))[0] == copy, 10)
-    finally:
-        ctx.console_on("", f"resetquest {LUTE_QUEST:X}")
-        ctx.remove_host_npc(npc)
-
-def offline_story_character(ctx):
-    """A returning character takes story spell changes and keeps only its own purchased word unlocks."""
-    spell, personal = BEAST_FORM, 0x12FD0
-    words = (WORD_FUS, WORD_RO)
-    before_words = {(g, w): ctx.word_state(g, w) for g in GAMES for w in words}
-    before_spells = {(g, s): f"0:{s:X}" in record(ctx, g)["spells"] for g in GAMES for s in (spell, personal)}
-    key = record(ctx, "client")["key"]
-    try:
-        for word in words:
-            ctx.script_call("", "Game", "TeachWord", [{"form": word}])
-        ctx.wait_for("both players learn both story words", lambda:
-                    all(ctx.word_state(g, w)[0] for g in GAMES for w in words), 10)
-        for g in GAMES:
-            if f"0:{spell:X}" in record(ctx, g)["spells"]:
-                ctx.console_on(g, f"player.removespell {spell:X}")
-            for word in words:
-                ctx.player_command(g, {"cmd": "form_known", "form": word, "known": True,
-                                      "unlocked": g == "client" and word == WORD_FUS})
-        ctx.console_on("client", f"player.addspell {personal:X}")
-        ctx.wait_for("the host keeps the guest's personal spell and purchased Fus", lambda:
-                    (kept := ctx.kept_records("").get(key)) and f"0:{personal:X}" in kept["spells"] and
-                    f"0:{WORD_FUS:X}" in kept["words"] and f"0:{WORD_RO:X}" not in kept["words"], 15)
-        ctx.disconnect_client()
-        ctx.script_call("", "Actor", "AddSpell", [{"form": spell}, False], on=0x14)
-        ctx.player_command("", {"cmd": "form_known", "form": WORD_RO, "known": True, "unlocked": True})
-        ctx.wait_for("the story gives the host Beast Form while the guest is away", lambda:
-                    f"0:{spell:X}" in record(ctx, "")["spells"], 10)
-        ctx.joins_with_world("after the story grants Beast Form")
-        if f"0:{spell:X}" not in record(ctx, "client")["spells"] or f"0:{personal:X}" not in record(ctx, "client")["spells"]:
-            raise ctx.failure("the returning character lost its story or personal spell")
-        if ctx.word_state("client", WORD_FUS) != (True, True) or ctx.word_state("client", WORD_RO) != (True, False):
-            raise ctx.failure("the returning character did not keep exactly its own purchased words")
-        ctx.disconnect_client()
-        ctx.script_call("", "Actor", "RemoveSpell", [{"form": spell}], on=0x14)
-        ctx.wait_for("the story takes Beast Form back while the guest is away", lambda:
-                    f"0:{spell:X}" not in record(ctx, "")["spells"], 10)
-        ctx.joins_with_world("after the story takes Beast Form back")
-        if f"0:{spell:X}" in record(ctx, "client")["spells"] or f"0:{personal:X}" not in record(ctx, "client")["spells"]:
-            raise ctx.failure("the returning character did not take the story's spell removal")
-    finally:
-        if not ctx.game_state("client").get("online") and not ctx.join_status("client").get("joining"):
-            ctx.rejoin_client()
-        ctx.script_call("", "Actor", "AddSpell" if before_spells[("", spell)] else "RemoveSpell",
-                       [{"form": spell}], on=0x14)
-        for (g, s), had in before_spells.items():
-            if had != (f"0:{s:X}" in record(ctx, g)["spells"]):
-                ctx.console_on(g, f"player.{'addspell' if had else 'removespell'} {s:X}")
-        for (g, word), (known, unlocked) in before_words.items():
-            ctx.player_command(g, {"cmd": "form_known", "form": word, "known": known, "unlocked": unlocked})
-        for g in ("client", ""):
-            ctx.reset_player(g, ctx.load_home(g))
-            ctx.wait_for(f"[{g or 'host'}] the returning character settles at home",
-                        ctx.comes_to_rest(lambda g=g: ctx.my_position(g), still=1), 10)

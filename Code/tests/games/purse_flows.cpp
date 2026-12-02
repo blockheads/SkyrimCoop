@@ -2,6 +2,7 @@
 // purchase, a fine) is only its spender's. Each copy carries what its owner does.
 #include "Party.h"
 #include "Fixtures.h"
+#include <Messages/NotifyChatMessageBroadcast.h>
 
 namespace
 {
@@ -25,6 +26,25 @@ bool Carry(Party& aParty, std::initializer_list<std::pair<World*, int32_t>> aGam
     }
     return true;
 }
+
+// The chat lines this game is told.
+struct Told
+{
+    explicit Told(World& aGame)
+        : ChatSink(aGame.GetDispatcher().sink<NotifyChatMessageBroadcast>().connect<&Told::OnChat>(*this))
+    {
+    }
+    void OnChat(const NotifyChatMessageBroadcast& acLine) { Chat.push_back(acLine.ChatMessage); }
+    // A line naming the spender: "<name> <spend word> <gold> gold".
+    [[nodiscard]] bool HeardSpent(const std::string& acSpender, int32_t aGold) const
+    {
+        return std::ranges::any_of(Chat, [&](const std::string& acLine) {
+            return acLine.starts_with(acSpender + " ") && acLine.ends_with(std::format(" {} gold", aGold));
+        });
+    }
+    std::vector<std::string> Chat;
+    entt::scoped_connection ChatSink;
+};
 
 std::string Golds(std::initializer_list<World*> aGames)
 {
@@ -115,4 +135,24 @@ SCENARIO("A guest joining keeps its own gold, then shares income", "[purse]")
                 "the second guest keeps its own; every copy carries its owner's",
                 [&] { return Golds({&party.Host(), &party.Guest(0), &party.Guest(1)}); });
     party.Agree("every copy carries what its owner does");
+}
+
+// A spend is only its spender's, but every game's chat names who spent it.
+SCENARIO("The host's spending is told in every game's chat", "[purse]")
+{
+    Party party(1, SmokeWorld);
+    FakeEngine& host = Party::Engine(party.Host());
+    const auto cGames = {&party.Host(), &party.Guest()};
+    party.Until([&] { return PlayerCopies(host).size() == 1; }, "the host has the guest's player");
+    party.As(party.Host(), [&] { host.GetsItem(FakeEngine::kPlayer, kGold, 100); });
+    party.Until([&] { return Carry(party, {{&party.Host(), 100}, {&party.Guest(), 100}}); }, "every player carries 100",
+                [&] { return Golds(cGames); });
+
+    Told hostTold(party.Host()), guestTold(party.Guest());
+
+    party.As(party.Host(), [&] { host.LosesItem(FakeEngine::kPlayer, kGold, 30); });
+    party.Until([&] { return Carry(party, {{&party.Host(), 70}, {&party.Guest(), 100}}); }, "only the host's player paid",
+                [&] { return Golds(cGames); });
+    THEN("every game's chat tells the host's player spent 30 gold")
+        party.Until([&] { return hostTold.HeardSpent(host.Name, 30) && guestTold.HeardSpent(host.Name, 30); }, "every game's chat tells it");
 }

@@ -51,6 +51,7 @@
 #include <Events/EventDispatcher.h>
 #include <items/Overrides.h>
 #include <References.h>
+#include <ExtraData/ExtraFactionChanges.h>
 #include <ExtraData/ExtraLock.h>
 #include <ExtraData/ExtraTeleport.h>
 #include <BSInput/InputEvent.h>
@@ -2954,6 +2955,23 @@ std::vector<ActorPoolReadout> ReadActorPools(uint32_t aFormId) noexcept
                           pActor->GetActorPermanentValue(cIndex), pActor->GetActorValueModifier(Mode::TEMPORARY, cIndex),
                           pActor->GetActorValueModifier(Mode::DAMAGE, cIndex), pActor->GetActorValue(cIndex)});
     return pools;
+}
+
+std::vector<FactionReadout> ReadFactions(uint32_t aFormId) noexcept
+{
+    std::vector<FactionReadout> factions;
+    const auto* pActor = Cast<Actor>(TESForm::GetById(aFormId));
+    if (!pActor)
+        return factions;
+    if (const auto* pNpc = Cast<TESNPC>(pActor->baseForm))
+        for (const auto& cInfo : pNpc->actorData.factions)
+            if (cInfo.faction)
+                factions.push_back({cInfo.faction->formID, cInfo.rank, false});
+    if (const auto* pChanges = Cast<ExtraFactionChanges>(pActor->extraData.GetByType(ExtraDataType::Faction)))
+        for (const auto& cEntry : pChanges->entries)
+            if (cEntry.faction)
+                factions.push_back({cEntry.faction->formID, cEntry.rank, true});
+    return factions;
 }
 
 HWND GameWindow() noexcept

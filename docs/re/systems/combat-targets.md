@@ -145,7 +145,7 @@ PlayerCharacter::UpdateInCombat (41238)
 
 So a player is in combat with no group of its own when an enemy's group lists it but the enemy fights someone else
 (a bystander to a fight with the other player), searches, or is not detected. `Actor::IsInCombat` (38562) on its copy
-asks a controller, so the copy read out of combat (measured, `bystander-player-copy-in-combat`: in_combat false,
+asks a controller, so the copy read out of combat (measured, `bystander-player-copy-in-combat` (now `copy-regen-rate-in-combat`): in_combat false,
 regen 5.0 against 1.75). Our 41238 hook walks the groups as 41261 does, on the combat job, under StartCombat's lock (403935;
 `CopyCombatGroups::Hold` grows the array through 46873 -> 46899 and writes the copies' keys under it), and keeps the members of the groups targeting the player; with no own group the player's state
 sends them as its group under id `0xFFFFFFFF` (`CopyCombat::PlayerGroup`; ids are slots), so its copy holds a

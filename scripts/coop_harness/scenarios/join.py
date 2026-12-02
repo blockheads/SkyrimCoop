@@ -8,7 +8,6 @@ from ..common import (
     BODY_CATEGORY,
     DOWN_KEY,
     FIREBOLT_SPELL,
-    GOLD_ITEM,
     HOME_CELL,
     INN,
     INN_DOOR_INSIDE,
@@ -81,6 +80,7 @@ def scenario_steam_join_sends_save_fast(ctx):
         ctx.steam_sessions_end()
         if ctx.game_state("client").get("online") is not True:
             ctx.rejoin_client()
+
 
 def scenario_loaded_save_hosts_then_joins_friend(ctx):
     """A player loads a save and is hosting on Steam by itself (TESLoadGameEvent; its chat says so); a friend's invite
@@ -191,12 +191,9 @@ def scenario_guest_cannot_load(ctx):
             path.unlink(missing_ok=True)
 
 def scenario_host_menu_loads_party(ctx):
-    """The host selects a save from the System Load menu; both games load it and keep their saved characters."""
+    """The host selects a save from the System Load menu, a newer one above it: both games load the chosen one and
+    keep their saved characters and places."""
     ctx.host_loads_party(False, menu=True)
-
-def scenario_host_loads_party(ctx):
-    """A chosen host load restores an older save on both games, with each player's own character and place."""
-    ctx.host_loads_party(False)
 
 def scenario_host_quickloads_party(ctx):
     """The host presses quicksave then quickload: both games load it and rejoin as their saved characters."""
@@ -245,31 +242,6 @@ def scenario_guest_arrival_leaves_host_in_place(ctx):
                           f"({', '.join(f'{d:.1f}' for _, d, _ in moves[:8])} units); the host's log around it: "
                           + " | ".join(around[-25:]) + f" (frames: {folder / 'bodies.json'})")
 
-def scenario_host_save_keeps_guest_character(ctx):
-    """The host's game keeps the guest's character from the guest's game: from its joining, and on its changes (gold
-    the guest picks up reaches the host's record within seconds); a save of the host's game writes it into the save's
-    SKSE co-save (SaveService, CoSave)."""
-    _game = ctx.game()
-    key = ctx.player_record("client")["key"]
-    ctx.wait_for("[host] keeps the client's character", lambda: key in ctx.kept_records(""), 15, _game=_game)
-    kept_gold = lambda: ctx.kept_records("")[key]["items"].get(GOLD_ITEM, 0)
-    before = kept_gold()
-    ctx.console_on("client", "player.additem f 123")
-    ctx.wait_for("[host] its record of the client has the gold the client has now",
-             lambda: kept_gold() != before and kept_gold() == ctx.player_record("client")["items"].get(GOLD_ITEM, 0), 15, _game=_game)
-    _game = ctx.game('')
-    save = _game.my_games / "Saves" / "SkyrimCoopRecords.ess"
-    co_save = save.with_suffix(".skse")
-    try:
-        ctx.console_on("", "save SkyrimCoopRecords")
-        ctx.wait_for("[host] its save and co-save are written", co_save.exists, 10, _game=_game)
-        data = co_save.read_bytes()
-        account = ctx.player_record("client")["account"]
-        if account.encode() not in data:
-            raise ctx.failure(f"[host] its co-save ({len(data)} bytes) has no character of {account}")
-    finally:
-        save.unlink(missing_ok=True)
-        co_save.unlink(missing_ok=True)
 
 def scenario_guest_brings_character_into_hosts_world(ctx):
     """A friend new to the host's save joins from a game of its own (a direct connection): its game takes its
@@ -303,21 +275,9 @@ def scenario_guest_brings_character_into_hosts_world(ctx):
     ctx.wait_for("both joining players settle without pushing each other",
              ctx.comes_to_rest(lambda: ctx.my_position("client"), still=1), 10)
 
-def scenario_guest_joins_from_main_menu_as_kept_character(ctx):
-    """A friend the host's save knows joins from the main menu (its game just started, no save loaded): the host's
-    save comes, and its player is the character the host's game keeps (level and perks from its last session)."""
-    key = ctx.player_record("client")["key"]
-    ctx.console_on("client", "player.setlevel 11")
-    ctx.console_on("client", "player.addperk BABE4")
-    # The guest sends its record a few seconds after a change: the level's can go before the perk is in.
-    ctx.wait_for("[host] its record of the client is at level 11, with Armsman",
-             lambda: (kept := ctx.kept_records("").get(key)) and kept["level"] == 11 and ARMSMAN in kept["perks"], 20)
-    ctx.restart_client_at_main_menu()
-    ctx.joins_with_world("from the main menu")
-    record = ctx.player_record("client")
-    if record["level"] != 11 or ARMSMAN not in record["perks"] or record["key"] != key:
-        raise ctx.failure(f"[client] plays another character than the host's save keeps: {record}")
-    # The load replays the cell's animated objects' last animation (QASmoke's cover plates): they end where the host's are.
+def poses_end_as_hosts(ctx):
+    """A join's load replays the cell's animated objects' last animation (QASmoke's cover plates): they end where the
+    host's are."""
     differences = {}
     def poses_agree():
         nonlocal differences
@@ -329,10 +289,10 @@ def scenario_guest_joins_from_main_menu_as_kept_character(ctx):
     except TestFailure as error:
         raise ctx.failure(f"{error}: {differences}") from None
 
-def scenario_guest_makes_character_then_joins(ctx, steam=False, race=KHAJIIT_RACE):
+def scenario_guest_makes_character_then_joins(ctx, steam=False):
     """An unknown friend joins first, then creates and names Rinara and arrives automatically. The host's
-    copy matches her chosen appearance, spells and inventory; another invite uses the kept character."""
-    _game = ctx.game()
+    copy matches her chosen appearance, spells and inventory; another invite uses the kept character. `steam`: the
+    friend joins by a Steam invite (two accounts), and the next invite is a Steam one too."""
     account = f"steam:{ctx.steam_accounts()[1]}" if steam else ctx.player_record("client")["account"]
     _game = ctx.game('client')
     load_order = ctx.load_order_file(_game=_game).read_bytes()
@@ -345,7 +305,7 @@ def scenario_guest_makes_character_then_joins(ctx, steam=False, race=KHAJIIT_RAC
             ctx.client_accepts_steam_invite()
         else:
             ctx.player_command("client", {"cmd": "join_world", "port": ctx.session_port()})
-        made, mine, made_tints = ctx.makes_new_character(race)
+        made, mine, made_tints = ctx.makes_new_character(KHAJIIT_RACE)
         sections = list(mine)
         base_sections = lambda: {flag: ctx.form_save("client", 0x14, base=True, flags=flag)["data"] for flag in sections}
         ctx.wait_for("[client] naming automatically joins the original host",
@@ -380,8 +340,7 @@ def scenario_guest_makes_character_then_joins(ctx, steam=False, race=KHAJIIT_RAC
                               f"change flags {differ}")
         ctx.wait_for("[host] the copy carries the starting kit",
                  lambda: ctx.item_count("", copy, 0x3C9FE) == 1 and ctx.item_count("", copy, 0x3CA00) == 1, 15, _game=_game)
-        race_spells = (0xAA01D, 0xAA01E) if race == KHAJIIT_RACE else (0x640B6,)
-        for spell in (0x12FCD, 0x12FCC, *race_spells):
+        for spell in (0x12FCD, 0x12FCC, 0xAA01D, 0xAA01E):  # the Khajiit's
             if not ctx.has_spell("client", 0x14, spell) or not ctx.has_spell("", copy, spell):
                 raise ctx.failure(f"starting spell {spell:X} did not survive arrival on both games")
         ctx.waits_until_same(f"[host] its copy {copy:X} wears the face the client made", lambda: ctx.copy_face_differences(copy), 15)
@@ -407,10 +366,8 @@ def scenario_guest_makes_character_then_joins(ctx, steam=False, race=KHAJIIT_RAC
         ctx.rejoin_client()
 
 def scenario_first_time_join_by_invite(ctx):
+    """An unknown friend joins by a Steam invite, creates and names Rinara and arrives: the creation through Steam."""
     scenario_guest_makes_character_then_joins(ctx, steam=True)
-
-def scenario_first_time_join_breton(ctx):
-    scenario_guest_makes_character_then_joins(ctx, race=0x13741)
 
 def scenario_race_menu_tab_after_race_change(ctx):
     """The guest's player opens the race menu and twice changes race (Up, then Down after the previous-category

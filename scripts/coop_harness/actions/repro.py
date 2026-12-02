@@ -589,7 +589,9 @@ class ReproActions:
         for item in spec.get("items", []):
             game = "client" if item.get("who") in ("guest", "client") else ""
             code = item["item"] if isinstance(item["item"], str) else f"{item['item']:X}"
+            before = ctx.staged_item_count(game, code)
             ctx.console_on(game, f"player.additem {code} {item.get('count', 1)}")
+            ctx.staged().append(("item", (game, code, before)))  # unstage takes back what is still above `before`
             if item.get("equip"):
                 ctx.console_on(game, f"player.equipitem {code}")
         for game, place in spec.get("players", {}).items():
@@ -605,6 +607,10 @@ class ReproActions:
             ctx.REPRO_SCENE = []
         ctx.REPRO_SCENE.append(spec)  # staged: a recording started later starts from it (a refused spec is not)
         return ctx.handles()
+
+    def staged_item_count(ctx, game, code):
+        """How many of a staged item (hex form id) the game's player carries."""
+        return ctx.item_count(game, 0x14, int(code, 16)) or 0
 
     def scene_spot(ctx, index=0, gap=250.0):
         """Where a staged NPC stands: the stage while the party is home, else ahead of the host player on a floor it
@@ -831,15 +837,6 @@ class ReproActions:
                 return {"swings": len(healths), "healths": healths}
         raise ctx.failure(f"[{mine}] {swings} swings did not cut {name}: health after each {healths}, now {state}")
 
-    def expect_cut(ctx, name, seconds=10):
-        """The handle's destructible shows cut in both games (destroyed, its stage model, health 0) within `seconds`."""
-        refs = {"host": ctx.resolve(name, "host"), "guest": ctx.resolve(name, "guest")}
-        games = {"host": "", "guest": "client"}
-        for who in refs:
-            ctx.wait_for(f"[{who}] {name} is cut (destroyed, its stage model)",
-                         lambda who=who: (lambda d: d["destroyed"] and d["stage_model"])(ctx.destruction(games[who], refs[who])),
-                         seconds)
-        return {who: ctx.destruction(games[who], refs[who]) for who in refs}
 
     def swing_at_moving(ctx, name, game="guest", speed=40.0, knock=40.0, seconds=6, gap=60):
         """That game's player lines its swing up on the handle's resting object, the host sets its object sliding across
@@ -942,6 +939,13 @@ class ReproActions:
                 ctx.hold_clip_loads(instance, False)
         ctx.unpin_world()
         for kind, ref in reversed(ctx.staged()):
+            if kind == "item":  # an item stage gave a player: only the surplus still above its count before
+                game, code, before = ref
+                with contextlib.suppress(TestFailure):
+                    surplus = (ctx.staged_item_count(game, code) or 0) - before
+                    if surplus > 0:
+                        ctx.console_on(game, f"player.removeitem {code} {surplus}")
+                continue
             if kind == "put_back":  # clutter a verb moved (moves_and_watches): back where it was
                 with contextlib.suppress(TestFailure):
                     ctx.put_back(ref)
@@ -1184,7 +1188,7 @@ class ReproActions:
     def expect(ctx, name, check, within=5.0, game=None, value=None, of=None, field=None, seconds=0.0):
         """The correct behaviour, checked now: "same_place" (the two games within `within` units), "at" (that game's
         place within `within` of `value`), "at_rest_of" (that game's place within `within` of where the `of` game's body
-        rested, as wait_rest saw it), "steady" (`game`'s body of `name` never jumped in a frame after its player moved
+        rested, as wait_rest saw it, all through `seconds`), "steady" (`game`'s body of `name` never jumped in a frame after its player moved
         it, from moves_and_watches' trace), "stage" (quest `name` at stage value[0] in both games), "items" (container `name`
         holds the same in both games), "crosshair" (that game's player, or each, faces `name` in first person and the engine's
         crosshair takes it within `seconds`), "actor" (`field` of the snapshot equals `value` in `game` or both, within `seconds`;
@@ -1194,8 +1198,8 @@ class ReproActions:
         `within` seconds or more, no gap between readings of both as long, and the owner entering a state named like `field`
         at least `value` times, or with no `field` its graph changing that often: a quiet run proves nothing), "stream"
         (the graph input stream's live check for `seconds`: every streamed copy's graph states equal its owner's at each
-        update; with `name`, its copy compared on at least `value` updates, by default 9 in 10 of its owner's and 4 a
-        second; without, at least `value` copies, default 1, compared that far), "guest_npcs" (the guest shows no NPC of its own, all
+        update; at least `value` copies, default 1, compared on 9 in 10 of their owner's updates and 4 a second; with
+        `name`, its copy among them), "guest_npcs" (the guest shows no NPC of its own, all
         through `seconds`), "props" (every copy holds its owner's props within `seconds`, at least `value` owners holding one), "stolen" (item `name`,
         hex: `game`'s player holds at least value [n] of it owned by `of`, hex: ExtraOwnership), "party_tag" (item `name`, hex: each
         game's player carries it and every stack is named "[Q] ...", within `seconds`), "trespass" (each player trespasses in its
@@ -1389,11 +1393,10 @@ class ReproActions:
             if name:
                 owner = ctx.resolve(name, "host")
                 compared, owner_updates = result["by_owner"].get(owner, 0), result["owner_updates"].get(owner, 0)
-                if compared < (value if value is not None else needed(owner_updates)):
+                if compared < needed(owner_updates):
                     raise ctx.failure(f"{name}: its copy's graph compared on {compared} of its owner's {owner_updates} updates, "
-                                      f"{value if value is not None else needed(owner_updates)} needed (on its owner's "
-                                      f"stream: {result['copies']})")
-            elif (through := sum(count >= needed(updates) for count, updates in result["coverage"].values())) < (value or 1):
+                                      f"{needed(owner_updates)} needed (on its owner's stream: {result['copies']})")
+            if (through := sum(count >= needed(updates) for count, updates in result["coverage"].values())) < (value or 1):
                 raise ctx.failure(f"{through} copies compared through the window, {value or 1} needed (compared, owner's "
                                   f"updates): {result['coverage']}")
             return {"copies": len(result["compared"]), "least": min(result["compared"].values(), default=0)}
@@ -1469,13 +1472,17 @@ class ReproActions:
             rest = getattr(ctx, "REPRO_RESTS", {}).get((name, other))
             if rest is None:
                 raise ctx.failure(f"{name}: no rest seen in the {other}'s game (wait_rest first)")
-            body = ctx.body_of("client" if game == "guest" else "", ctx.resolve(name, game))
-            place = body and body["position"]
-            if place is None or math.dist(place, rest) > within:
-                off = f"{math.dist(place, rest):.1f}" if place else "?"
-                raise ctx.failure(f"{name}: the {game}'s is not where the {other}'s rested at {[round(v) for v in rest]}: "
-                                  f"at {[round(v) for v in place] if place else None}, {off} off (at most {within})")
-            return {"off": round(math.dist(place, rest), 2)}
+            ended = time.monotonic() + seconds  # with `seconds`: stays there all that time
+            while True:
+                body = ctx.body_of("client" if game == "guest" else "", ctx.resolve(name, game))
+                place = body and body["position"]
+                if place is None or math.dist(place, rest) > within:
+                    off = f"{math.dist(place, rest):.1f}" if place else "?"
+                    raise ctx.failure(f"{name}: the {game}'s is not where the {other}'s rested at {[round(v) for v in rest]}: "
+                                      f"at {[round(v) for v in place] if place else None}, {off} off (at most {within})")
+                if time.monotonic() >= ended:
+                    return {"off": round(math.dist(place, rest), 2)}
+                time.sleep(0.1)
         if check == "same_place":
             places = {g: where(row) for g, row in shown.items() if row}
             if len(places) < 2 or None in places.values():

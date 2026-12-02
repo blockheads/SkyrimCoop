@@ -606,6 +606,6 @@ bool FakeEngine::PlaceBesideHost() noexcept
 
 void FakeEngine::StartsHitVisuals(uint32_t aActor, uint32_t aEffect, float aDuration, uint32_t aCastingType)
 {
-    const bool cFlash = HitVisualsRules::Flash(EffectVisualFlags[aEffect], true, aDuration, aCastingType);
+    const bool cFlash = HitVisualsRules::Flash(VisualFlagsOf(aEffect), true, aDuration, aCastingType);
     World::Get().GetRunner().Trigger(EffectVisualsChangeEvent{aActor, cFlash ? aEffect : 0});
 }

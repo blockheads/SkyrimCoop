@@ -125,6 +125,16 @@ struct ActorPoolReadout
 };
 std::vector<ActorPoolReadout> ReadActorPools(uint32_t aFormId) noexcept;
 
+// An actor's factions as the engine reads them: its base's list, then its reference's ExtraFactionChanges (rank -1:
+// left that faction), where Actor::SetFactionRank (37677) writes for a created base's reference.
+struct FactionReadout
+{
+    uint32_t Faction;
+    int8_t Rank;
+    bool Reference; // from ExtraFactionChanges, not the base's list
+};
+std::vector<FactionReadout> ReadFactions(uint32_t aFormId) noexcept;
+
 struct ActorRuntime
 {
     uint8_t LifeState{};

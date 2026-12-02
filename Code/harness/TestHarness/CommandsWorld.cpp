@@ -159,6 +159,15 @@ nlohmann::json ActorPoolsCommand(Harness&, const nlohmann::json& acRequest)
     return {{"ok", true}, {"pools", pools}};
 }
 
+// {"cmd": "factions", "actor": id}: its factions as the engine reads them (EngineCalls::ReadFactions).
+nlohmann::json FactionsCommand(Harness&, const nlohmann::json& acRequest)
+{
+    auto factions = nlohmann::json::array();
+    for (const auto& cFaction : EngineCalls::ReadFactions(acRequest.value("actor", 0x14u)))
+        factions.push_back({{"faction", cFaction.Faction}, {"rank", cFaction.Rank}, {"reference", cFaction.Reference}});
+    return {{"ok", true}, {"factions", factions}};
+}
+
 // {"cmd": "npc_templates", "actor": id}: this reference's leveled choices and NPC template chain.
 nlohmann::json NpcTemplatesCommand(Harness&, const nlohmann::json& acRequest)
 {
@@ -1402,6 +1411,7 @@ constexpr Command cCommands[] = {
     {"graph_bool", true, &GraphBool},
     {"npc_templates", true, &NpcTemplatesCommand},
     {"actor_pools", true, &ActorPoolsCommand},
+    {"factions", true, &FactionsCommand},
     {"kill_move_check", true, &KillMoveCheckCommand},
     {"anim_trace", true, &AnimTrace},
     {"body_trace", true, &BodyTraceCommand},

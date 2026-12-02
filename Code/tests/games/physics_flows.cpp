@@ -1214,6 +1214,29 @@ SCENARIO("A guest's player holds the plate: the host's player cannot grab it, no
                 "let go, anyone may take it again");
 }
 
+SCENARIO("The host's player holds a bucket: a guest's player cannot grab it", "[physics]")
+{
+    Party party(1, Plugins);
+    auto& host = Party::Engine(party.Host());
+    auto& guest = Party::Engine(party.Guest());
+    auto& hostBucket = BodyOf(party, party.Host(), kBucket);
+    host.Grabbed = kBucket;
+    hostBucket.Flight.Floor = kTable;
+    hostBucket.Flight.Body.Position = {100.f, 260.f, 200.f};
+    hostBucket.Awake = true;
+    party.Until([&] { return BodyOf(party, party.Guest(), kBucket).Drives > 0; }, "the guest's game shows the host's hold");
+    THEN("the guest's player cannot grab it, nor take it (activation refused)")
+    {
+        CHECK_FALSE(guest.TryGrab(kBucket));
+        CHECK(host.Grabbed == kBucket);
+        CHECK(party.Guest().ctx().at<BodyService>().HeldElsewhere(FakeEngine::ReferenceOf(kBucket)));
+        CHECK_FALSE(party.Host().ctx().at<BodyService>().HeldElsewhere(FakeEngine::ReferenceOf(kBucket)));
+    }
+    host.Grabbed.reset();
+    party.Until([&] { return !party.Guest().ctx().at<BodyService>().HeldElsewhere(FakeEngine::ReferenceOf(kBucket)); },
+                "let go, the guest may take it");
+}
+
 SCENARIO("A guest's player lowers the plate onto a host NPC's head: its copy stops it, as every other game shows",
          "[physics]")
 {

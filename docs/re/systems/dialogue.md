@@ -372,7 +372,7 @@ Read in IDA (named and commented there), measured on the duo (`dialogue-guest-le
 - **The playtest's layered voices were the guest's, and are fixed** (bug 3: Fabien, the guest, left Lucan's
   conversation during the claw quest and talked to him again, 2026-10-31). That build replayed the NPC's last line on
   every menu opening (`ReplayGreeting`), over the copy's line; since 0d64013e (2026-11-17) only a menu the guest's own
-  ask opened replays it ("The copy's voice", above; scenario `dialogue-guest-joins-mid-line`). Measured again on dev
+  ask opened replays it ("The copy's voice", above; GameTests "A player joining while the NPC answers hears its line once"). Measured again on dev
   with a log line per voice start (actor and file, `Voice:`): a guest leaving the menu mid-answer and talking again,
   near and after moving 1,500 units off, gets each of the host's lines once; its rejoin stops the copy's current line
   (`SaySelected` 35283 on the copy) until the next one. The host's engine calls `Actor::SpeakSound` twice per response,
@@ -540,7 +540,7 @@ Checked in IDA on 1.6.1170 for the open items of `shared-dialogue.md`.
 - **A speaker deleted mid-conversation** leaves the conversation stuck: 35294 does nothing without a speaker
   (`speaker` handle invalid), so 35274 never runs and `menuOpen` stays set, and the game starts no conversation
   again (activating an NPC does nothing). A copy is deleted that way when its NPC is removed or left behind on
-  travel. `DialogueBridge::ClearOrphaned` calls 35274 then (`dialogue-npc-removed-mid-conversation` fails without it), and for a speaker
+  travel. `DialogueBridge::ClearOrphaned` calls 35274 then (`dialogue-npc-removed-mid-conversation` (now `placed-speaker-deleted-mid-conversation`) fails without it), and for a speaker
   with a valid handle and no process, a placed one marked deleted ([copy-lifecycle.md](copy-lifecycle.md)).
 - **`StartDialogue` (35282) returns true exactly when it asks for the menu** (52853), so a peer's start that
   returns true always has its menu queued.
@@ -628,7 +628,7 @@ most guards) says its hello and starts nothing, in single player too. `HostConve
 `DialogueBridge::Start` and answers such an ask with `DialogueStartFailedRequest::NothingToSay`; the asker's chat reads
 "They have nothing to say." The message box after a beggar's line in the playtest is not needed: Hilde reproduced it from
 a fresh boot (the playtest's 19DD8 and 4584C, in Riften, were not looked up). GameTests "A guest talks to an NPC with nothing to say" (the fake's
-`HasTopics`), scenario `guest-talk-nothing-to-say`.
+`HasTopics`).
 
 A goodbye greeting with one response stops even earlier, in `TESNPC::Activate` (24715, read in IDA): the line is said
 and 37200 never runs, so a guest's activate asks the host nothing. The guest's player trespassing in an open shop picked one (crime.md, "An open shop").
@@ -708,7 +708,7 @@ passes. The Search prompt over a dead player is not measured (the fake's flow co
 
 Found by the 2026-11-27 playtest: the courier ran up to the party and every menu offered one option, "(Invisible Continues
 Linked to Self)", the editor text of `WICourierDeliveries`. Read in IDA (1.7.104) and in Skyrim.esm; reproduced on the
-duo (scenario `courier-force-greet-continues`).
+duo; checked by GameTests "A courier's force greet continues on its own".
 
 The courier's data (Skyrim.esm, `WICourier` 39F82): his force greet line `WICourierTopic` 39F79 has flags 0x40, its one
 choice `WICourierDeliveries` 39F6C, whose lines (one per delivery, 0x40 too, choices: their own topic) end on a goodbye
@@ -786,7 +786,7 @@ locks it on a copy is not read (the copy's line end gets no
 `TopicResultCallBack`: our 25616 hook skips a copy's line; `current_info` stays 0 on the guest). A player's press in those
 750 ms is dropped as in single player, where the list shows at the line's end with its voice ready. The harness's
 `menu_takes_pick` now also waits for the speaker to voice no line on that game (`dialogue` readout `speaker_talking`):
-10 of 10 rounds then recruited, and the recorded `guest-recruits-lydia` 3 of 3.
+10 of 10 rounds then recruited, and the recorded `guest-recruits-lydia` (now `follower-guest-recruits`) 3 of 3.
 A first try keyed on `current_info` and `canSkip` made it worse (8 of 10 swallowed: neither moves on a guest).
 GameTests "A guest's goodbye with an end script (Follow me): the conversation ends once its script returns, for everyone"
 (the fake's `EndScripts`, `ScriptReturns`): the fragment runs for the picker's character, every menu stays until it returns.

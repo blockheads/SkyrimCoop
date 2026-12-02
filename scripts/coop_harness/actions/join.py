@@ -20,6 +20,7 @@ from ..common import (
     NAME_ACCEPT,
     NEW_CHARACTER_NAME,
     NPC_FACE,
+    NPC_FACTIONS,
     NPC_RACE,
     NPC_SKILLS,
     QUICKLOAD_KEY,
@@ -78,17 +79,6 @@ class JoinActions:
         _game = ctx.game(instance)
         saves = _game.my_games / "Saves"
         return {path.name for path in saves.glob("*.ess")} if saves.exists() else set()
-
-
-    def expect_no_scratch_saves(ctx, instance):
-        """The game's Saves folder holds only players' saves: the main menu's Continue loads the newest .ess of any
-        character (52898), and a scratch save's name files it under character 0 (save-game.md, Continue)."""
-        saves = ctx.game(instance).my_games / "Saves"
-        scratch = sorted(path.name for stem in ("SkyrimCoopJoin", "SkyrimCoopWipe", "SkyrimCoopTransfer")
-                         for path in saves.glob(stem + ".*") if path.suffix in (".ess", ".skse"))
-        if scratch:
-            raise ctx.failure(f"[{instance or 'host'}] scratch saves left in the Saves folder: {scratch}")
-        return {"scratch": scratch}
 
 
     def plant_other_playthrough_save(ctx, instance, character="0C0FFEE0"):
@@ -231,7 +221,8 @@ class JoinActions:
 
 
     def host_loads_party(ctx, quick, menu=False):
-        """The host's chosen save rolls back the whole party, keeping each character and saved place."""
+        """The host's chosen save rolls back the whole party, keeping each character and saved place. Chosen by name or
+        in the Load menu, a newer save exists: the chosen one loads, not the latest."""
         _game = ctx.game()
         names = {instance: ctx.player_record(instance)["name"] for instance in ("", "client")}
         guest_level = ctx.player_record("client")["level"]
@@ -254,14 +245,15 @@ class JoinActions:
             status = ctx.join_status("client")
             return status.get("timings") if status else None
         before = ctx.wait_for("[client] its last join's timings read", lambda: (t := timing()) is not None and (t,), 10)[0]
+        if not quick:
+            # A later save catches loading the latest (PreviousSave()) instead of the chosen one.
+            newer = ctx.save_game("", f"HostLoadNewer_{int(time.time())}")
+            ctx.wait_for("the newer save is written", ctx.saves_written(newer), 15)
         if quick:
             ctx.press_key("", QUICKLOAD_KEY)
         elif menu:
-            ctx.load_latest_from_menu("")
+            ctx.load_latest_from_menu("", row=1)
         else:
-            # A later save catches accidentally choosing PreviousSave() instead of the selected one.
-            newer = ctx.save_game("", name + "_newer")
-            ctx.wait_for("the newer save is written", ctx.saves_written(newer), 15)
             ctx.console_on("", f"load {name}")
         # The last load's timings stay until the next: a load that never started is not judged by them.
         ctx.wait_for("[host] its load reaches the guest", lambda: (t := timing()) is not None and t != before, 30)
@@ -334,8 +326,9 @@ class JoinActions:
         return value
 
 
-    def load_latest_from_menu(ctx, instance):
-        """The player opens System, Load, selects the newest save and confirms through menu input."""
+    def load_latest_from_menu(ctx, instance, row=0):
+        """The player opens System, Load, selects the newest save (or the `row`th below it) and confirms through menu
+        input."""
         value = JoinActions.open_journal_load(ctx, instance)
         # With no save of this character the Journal shows the character list (state 17): E takes the first.
         ctx.wait_for("the load list opens", lambda: value("iCurrentState") in (1, 17), 10)
@@ -345,12 +338,12 @@ class JoinActions:
         ctx.move_cursor(instance, (700, 150))
         for _ in range(40):
             selected = value("SaveLoadListHolder.List_mc.selectedIndex")
-            if selected == 0:
+            if selected == row:
                 break
-            ctx.tap_key(instance, DOWN_KEY if selected < 0 else UP_KEY)
+            ctx.tap_key(instance, DOWN_KEY if selected < row else UP_KEY)
             ctx.wait_for("the save highlight moves", lambda: value("SaveLoadListHolder.List_mc.selectedIndex") != selected, 5)
         else:
-            raise ctx.failure("couldn't select the newest save")
+            raise ctx.failure(f"couldn't select save row {row}")
         ctx.tap_key(instance, 0x12)
         ctx.wait_for("the load confirmation opens", lambda: value("iCurrentState") == 2, 5)
         ctx.move_cursor(instance, (700, 560))  # the confirmation's Yes button
@@ -647,7 +640,7 @@ class JoinActions:
     def copy_base_differences(ctx, copy):
         """Where the host's copy's base saves other bytes than the client's player's base, section by section of the client's
         recorded change flags ("" when none). The race section only by its race: a copy's base has no original race
-        (TESNPC::Create clears it for facegen)."""
+        (TESNPC::Create clears it for facegen). The factions section as the engine reads them, base and reference."""
         recorded = ctx.form_save("client", 0x14, base=True)["flags"]
         own = {1 << bit: ctx.form_save("client", 0x14, base=True, flags=1 << bit)["data"] for bit in range(32) if recorded & (1 << bit)}
         theirs = {flag: ctx.form_save("", copy, base=True, flags=flag)["data"] for flag in own}
@@ -655,7 +648,20 @@ class JoinActions:
             own[NPC_RACE], theirs[NPC_RACE] = own[NPC_RACE][:8], theirs[NPC_RACE][:8]
         if NPC_SKILLS in own:
             own[NPC_SKILLS], theirs[NPC_SKILLS] = ctx.unpadded_skills(own[NPC_SKILLS]), ctx.unpadded_skills(theirs[NPC_SKILLS])
+        if NPC_FACTIONS in own:
+            # A created base's faction writes go to its reference (37677, ExtraFactionChanges): read both, as the engine.
+            own[NPC_FACTIONS], theirs[NPC_FACTIONS] = ctx.factions_of("client", 0x14), ctx.factions_of("", copy)
         return ", ".join(f"{flag:#x} ({ctx.section_shown(own[flag])} -> {ctx.section_shown(theirs[flag])})" for flag in own if theirs[flag] != own[flag])
+
+
+    def factions_of(ctx, instance, actor):
+        """The actor's factions as the engine reads them (harness `factions`): its base's list overridden by its
+        reference's changes, a rank of -1 leaving one. {faction: rank}."""
+        factions = {}
+        for row in sorted(ctx.player_command(instance, {"cmd": "factions", "actor": actor})["factions"],
+                          key=lambda row: row["reference"]):
+            factions[row["faction"]] = row["rank"]
+        return {faction: rank for faction, rank in factions.items() if rank >= 0}
 
 
     def input_state(ctx, instance):

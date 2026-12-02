@@ -292,6 +292,34 @@ SCENARIO("An instant FX Persist effect gone before the frame still flashes on co
     CHECK_FALSE(guest.IsPlayingEffectHitVisuals(cCopy, cCure));
 }
 
+// copy-flashes-one-shot-effects: Gift of Charity (an hour, no FX Persist) flashes on the copy once and is not held
+// there while the effect runs on its owner (re/systems/change-events.md).
+SCENARIO("A lasting effect without FX Persist flashes once on copies, not held while it runs", "[magic][instant-visuals]")
+{
+    Party party(1, SmokeWorld);
+    auto& host = Party::Engine(party.Host());
+    auto& guest = Party::Engine(party.Guest());
+    constexpr uint32_t cCharity = 0xD6947; // AlchFortifyPersuasion
+    host.EffectVisualFlags[cCharity] = guest.EffectVisualFlags[cCharity] = 0;
+    uint32_t guard = 0;
+    party.As(party.Host(), [&] { guard = host.LoadNpc(kGuard, kSmoke, {}); });
+    party.Until([&] { return guest.CopiesOf(kGuard).size() == 1; }, "the guard has a copy");
+    const uint32_t cCopy = guest.CopiesOf(kGuard)[0];
+    party.As(party.Host(), [&] {
+        host.Effects.push_back({.Target = guard, .Caster = guard, .Spell = 0xEEF58, .EffectId = cCharity});
+        host.StartsHitVisuals(guard, cCharity, 3600.f, 1);
+    });
+    party.Until([&] { return !guest.FlashedVisuals.empty(); }, "the copy flashes the blessing");
+    CHECK(guest.FlashedVisuals == std::vector<std::pair<uint32_t, uint32_t>>{{cCopy, cCharity}});
+    for (int i = 0; i < 10; ++i)
+    {
+        party.Frame();
+        REQUIRE_FALSE(guest.IsPlayingEffectHitVisuals(cCopy, cCharity));
+    }
+    CHECK(guest.FlashedVisuals.size() == 1);
+    CHECK_FALSE(host.GetActorActiveEffects(guard).empty());
+}
+
 // Playtest 2026-11-22 item 12: a Bleak Falls Barrow trap's Rattles left the guest with no stamina regeneration (both
 // Survival Mode variants applied, StaminaRate 5 - 2.5 - 2.5). Each game's player gets the one its conditions pick.
 SCENARIO("A trap's disease on the guest's character applies only the effects its conditions pick, as on the host's player",

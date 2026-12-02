@@ -7,6 +7,7 @@ from ..common import (
     HOME_CELL,
     HULDA,
     PLAYER_BASE,
+    RENT_ROOM_NO_GOLD_INFO,
     RENT_ROOM_TOPIC,
     TAKE_ALL_KEY,
 )
@@ -90,8 +91,18 @@ def rents_room(ctx, buyer):
         ctx.set_party_gold(party)
         bed = ctx.script_var("", npc, "RentRoomScript", "Bed")
         bed_owner = owner(ctx, "", bed)
-        talk(ctx, buyer, npc)
+        target = talk(ctx, buyer, npc)
+        if buyer:  # a guest's menu shows the host's line, said on the host and voiced on its copy
+            host_info = ctx.wait_for("[host] its list has rent a room", lambda: ctx.info_shown("", RENT_ROOM_TOPIC), 30)
+            if host_info == RENT_ROOM_NO_GOLD_INFO:
+                raise ctx.failure(f"[host] carrying gold, its line for rent a room is the one without ({host_info:X})")
+            ctx.client_shows_hosts_list("with the host's line for rent a room")
         ctx.pick_with_keys(buyer, RENT_ROOM_TOPIC)
+        if buyer:
+            ctx.wait_for(f"[host] Hulda says the host's line {host_info:X}", lambda: ctx.dialogue("").get("current_info") == host_info, 10)
+            ctx.wait_for(f"[client] copy {target:08X} voices it", lambda: ctx.line_playing("client", target), 5)
+            ctx.wait_for("[client] the menu shows the next list", lambda: ctx.list_shown("client"), 30)
+            ctx.client_shows_hosts_list("after the pick")
         ctx.wait_golds("only the renter paid for the room, once", {buyer: party - 10, user: party})
         ctx.wait_for(f"[host] the rented bed {bed:X} is the player's", lambda: owner(ctx, "", bed) == PLAYER_BASE, 10)
         ctx.close_dialogues()
@@ -235,10 +246,9 @@ def ride(ctx, user, ridden):
     ctx.get_off(user)
 
 
-def buys_horse(ctx, buyer):
-    """A player buys the Whiterun stable's horse from Skulvar: the horse is the party's (PlayerFaction) on both games;
-    the other player rides it with no horse-theft bounty."""
-    user = other(buyer)
+def buys_horse(ctx):
+    """The host buys the Whiterun stable's horse from Skulvar: the horse is the party's (PlayerFaction) on both games;
+    the guest's copy shows its name, its crosshair takes it, and the guest rides it with no horse-theft bounty."""
     gold = ctx.party_gold()
     start_golds = ctx.player_golds()
     horse = horse_owner = None
@@ -246,19 +256,24 @@ def buys_horse(ctx, buyer):
         ctx.both_go("Whiterun stables", f"player.moveto {SKULVAR:X}")
         before_refs = world_refs(ctx, "")
         ctx.set_party_gold(gold + HORSE_PRICE)
-        talk(ctx, buyer, SKULVAR)
-        ctx.pick_with_keys(buyer, BUY_HORSE_TOPIC)
-        ctx.wait_for(f"[{name(buyer)}] the menu shows the answers", lambda: ctx.lists_topic(buyer, BUY_HORSE_YES_TOPIC), 30)
-        ctx.pick_with_keys(buyer, BUY_HORSE_YES_TOPIC)
-        ctx.wait_golds("only the buyer paid for the horse, once", {buyer: gold, user: gold + HORSE_PRICE})
+        talk(ctx, "", SKULVAR)
+        ctx.pick_with_keys("", BUY_HORSE_TOPIC)
+        ctx.wait_for("[host] the menu shows the answers", lambda: ctx.lists_topic("", BUY_HORSE_YES_TOPIC), 30)
+        ctx.pick_with_keys("", BUY_HORSE_YES_TOPIC)
+        ctx.wait_golds("only the buyer paid for the horse, once", {"": gold, "client": gold + HORSE_PRICE})
         ctx.close_dialogues()
         horse = ctx.wait_for("[host] the bought horse is the party's",
                              lambda: next((i for i, r in world_refs(ctx, "").items()
                                            if r.get("actor") and r.get("owner") == PLAYER_FACTION), None), 10)
         horse_owner = before_refs.get(horse, {}).get("owner", 0)
-        ridden = horse if user == "" else ctx.copy_of("client", ctx.host_npc_state(horse)["session_id"])
         copy = ctx.copy_of("client", ctx.host_npc_state(horse)["session_id"])
-        ride(ctx, user, ridden)
+        named = lambda: {game: ctx.player_command(game, {"cmd": "name_data", "ref": form}).get("name")
+                         for game, form in (("", horse), ("client", copy))}
+        ctx.wait_for("the guest's copy shows the bought horse's name", lambda: len(set(named().values())) == 1 and
+                     named()[""] != "Horse", 10, explain=lambda: f"names {named()}")
+        ctx.place_before("client", copy, 130)
+        ctx.expect_crosshair(copy, "client")
+        ride(ctx, "client", copy)
         for game, form in (("", horse), ("client", copy)):
             ctx.wait_for(f"[{name(game)}] the horse {form:X} is owned by the player's faction",
                          lambda game=game, form=form: owner(ctx, game, form) == PLAYER_FACTION, 10)
@@ -288,11 +303,3 @@ def scenario_party_buys_house_host(ctx):
 def scenario_party_buys_house_guest(ctx):
     """The guest buys Breezehome: both games show it the party's, and the host uses it as its own."""
     buys_house(ctx, "client")
-
-def scenario_party_buys_horse_host(ctx):
-    """The host buys the stable's horse: the guest's game shows it the party's, and the guest rides it with no crime."""
-    buys_horse(ctx, "")
-
-def scenario_party_buys_horse_guest(ctx):
-    """The guest buys the stable's horse: both games show it the party's, and the host rides it with no crime."""
-    buys_horse(ctx, "client")

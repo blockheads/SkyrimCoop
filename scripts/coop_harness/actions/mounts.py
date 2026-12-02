@@ -264,12 +264,6 @@ class MountsActions:
         ctx.wait_for(f"[{instance or 'host'}] its player is off its horse", off, 15,
                      explain=lambda: ctx.mount_readout([(instance, 0x14)]))
 
-    def wait_horse_free(ctx, instance, horse):
-        """On that game nobody rides the horse: a copy of the last rider gets off by its owner's replayed exit clip,
-        a moment after its owner, and until then that player's Activate on it does nothing (ActivateMount 37864)."""
-        form = lambda: ctx.resolve(horse, instance)
-        ctx.wait_for(f"[{instance or 'host'}] nobody rides the horse", lambda: not (ctx.actor_state(instance, form()).get("placement") or {}).get("ridden"),
-                     10, explain=lambda: ctx.mount_readout([(instance, horse)]))
 
     def horse_owned_by(ctx, horse, owner):
         """The horse (a handle) is `owner`'s game's (host or guest) and a copy on the other, its rider off or on as the

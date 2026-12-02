@@ -125,7 +125,7 @@ any Detach -> the driver still on holds the slot again (KeepDriverOn)
 
 Not built: passengers carried by a party travel (only the driver's horse is, `CarryMountTo`).
 
-## Riders on one horse don't hit each other (read in IDA 2026-11-27, `riders-pass-through-each-other`)
+## Riders on one horse don't hit each other (read in IDA 2026-11-27, `riders-pass-through-each-other` (now `riders-hit-through-each-other`))
 
 The playtest: the host swung a sword from the saddle and killed the guest riding along. The engine has no rule for
 this: there are never two riders in vanilla.

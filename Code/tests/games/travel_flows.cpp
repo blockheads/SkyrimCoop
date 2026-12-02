@@ -4,6 +4,7 @@
 #include "Party.h"
 #include "Fixtures.h"
 #include "FakeDialogue.h"
+#include <dialogue/DialogueService.h>
 
 #include <core/FormIdComponent.h>
 #include <core/LocalComponent.h>
@@ -528,6 +529,43 @@ SCENARIO("Party travel closes a following guest's dialogue and takes both guests
     party.As(party.Host(), [&] { Party::Engine(party.Host()).PlayerTravels(kSinkhole, {}); });
     party.Until([&] { return Together(party, 3, kSinkhole) && !dialogue.MenuOpen; }, "the dialogue ends as its player follows", [&] { return Why(party, 3) + (dialogue.MenuOpen ? "menu still open" : "menu closed"); });
     party.Agree("the three games agree after leaving the dialogue");
+}
+
+// dialogue-ends-on-travel: travel frees the guest's copy of its speaker mid-conversation; back home, the next
+// conversation opens on the guest's game as usual.
+SCENARIO("After party travel ends a guest's conversation, the guest joins the next one", "[travel][dialogue]")
+{
+    Party party(1, SmokeWorld);
+    auto& host = Party::Engine(party.Host());
+    auto& guest = Party::Engine(party.Guest());
+    auto& hostTalk = party.Host().ctx().at<FakeDialogue&>();
+    auto& guestTalk = party.Guest().ctx().at<FakeDialogue&>();
+    const IDialogueBridge::Option cHello{.Topic = 0x1001, .Info = 0x2001, .Text = "Hello"};
+    hostTalk.Greeting = guestTalk.Greeting = {cHello};
+    party.Until([&] { return Together(party, 2, kSmoke); }, "the party starts together");
+    uint32_t speaker = 0;
+    party.As(party.Host(), [&] { speaker = host.LoadNpc(kGuard, kSmoke); });
+    party.Until([&] { return guest.CopiesOf(kGuard).size() == 1; }, "the guest has the guard's copy");
+    const uint32_t cFirstCopy = guest.CopiesOf(kGuard)[0];
+    party.As(party.Guest(), [&] { guestTalk.PlayerTalksTo(cFirstCopy); });
+    party.Until([&] { return guestTalk.MenuOpen && hostTalk.Speaker == speaker; }, "the guest talks to it, the host's game in the background");
+
+    party.As(party.Host(), [&] { host.PlayerTravels(kSinkhole, {}); });
+    party.Until([&] { return Together(party, 2, kSinkhole) && !guestTalk.MenuOpen && !hostTalk.Speaker; },
+                "travel ends the conversation on both games", [&] { return Why(party, 2) + std::format(" guest's menu {}, host's speaker {:X}", guestTalk.MenuOpen, hostTalk.Speaker); });
+
+    party.As(party.Host(), [&] { host.PlayerTravels(kSmoke, {}); });
+    party.Until([&] { return Together(party, 2, kSmoke); }, "the party is home", [&] { return Why(party, 2); });
+    // As the flow: the first guard goes, a new one stands in.
+    party.As(party.Host(), [&] { host.MarkForDelete(speaker); });
+    party.Until([&] { return guest.CopiesOf(kGuard).empty(); }, "the first guard's copy goes");
+    party.As(party.Host(), [&] { speaker = host.LoadNpc(kGuard, kSmoke); });
+    party.Until([&] { return guest.CopiesOf(kGuard).size() == 1; }, "the guest has the new guard's copy");
+    party.As(party.Host(), [&] { hostTalk.PlayerTalksTo(speaker); });
+    party.Until([&] { return hostTalk.ListShown && hostTalk.Speaker == speaker; }, "the host talks to the new guard");
+    party.As(party.Guest(), [&] { guestTalk.PlayerTalksTo(guest.CopiesOf(kGuard)[0]); });
+    party.Until([&] { return guestTalk.ListShown && party.Guest().ctx().at<DialogueService>().Joined(); }, "the guest joins: its menu shows the list",
+                [&] { return std::format("guest's menu {}, its speaker {:X}, host's speaker {:X}", guestTalk.MenuOpen, guestTalk.Speaker, hostTalk.Speaker); });
 }
 
 SCENARIO("/tpa from another cell brings the party there", "[travel]")

@@ -1,6 +1,7 @@
 {
   "name": "overlapping-cutscenes-keep-controls",
   "doc": "Two cutscenes at once on the guest: the host's (shared) and the guest player's own moment. Whichever gives its controls back first gives back only what the other holds not (PartyNatives' holds), in both orders.",
+  "duo": false,
   "steps": [
     {"do": "script", "game": "host", "call": "Game.DisablePlayerControls", "args": [true, true, false, false, false, true, true, false, 0]},
     {"expect": "controls", "game": "host", "equals": "0xFFFFFABE"},

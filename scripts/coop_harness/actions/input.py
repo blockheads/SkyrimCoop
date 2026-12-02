@@ -2,7 +2,6 @@
 import os
 import subprocess
 import time
-from ..comparisons import is_close
 from ..objects import AnimTrace
 from ..common import (
     CASTER_CHARGED,
@@ -266,6 +265,12 @@ class InputActions:
                       IRON_SWORD, "holds the sword")
 
 
+    def take_back(ctx, instance, item, count):
+        """The player carries `count` of `item` again: what a flow gave (give_sword) taken back, its copy following."""
+        if (extra := (ctx.item_count(instance, 0x14, item) or 0) - count) > 0:
+            ctx.console_on(instance, f"player.removeitem {item:08X} {extra}")
+
+
     def give_spell(ctx, instance, spell):
         ctx.equip_in_hand(instance, [f"player.addspell {spell:08X}", f"player.equipspell {spell:08X} right",
                                  "player.restoreav magicka 1000"], spell, "holds the spell")
@@ -414,23 +419,6 @@ class InputActions:
             if bool(ctx.local_player(actor_instance).get("weapon_drawn")) != up:
                 raise ctx.failure(f"the reload changed the {actor_instance or 'host'} player's hands")
             ctx.wait_on(observer, f"{label}'s respawned copy has the hands {verb}", ctx.copy_drawn(up))
-
-
-    def health_roundtrip(ctx, actor_instance, ref, real_health, observer, observed, label):
-        """Damages then restores health on `ref` in its owner's game; the other game's copy must show
-        the owner's value each time."""
-        def matches(actors):
-            target = observed(actors)
-            real = real_health()
-            return target is not None and is_close(actors[str(target)].get("health"), real) and real
-        ctx.show(observer, observed)
-        for command, what in ((f"{ref}.damageav health 40", "damaged"), (f"{ref}.restoreav health 40", "restored")):
-            before = real_health()
-            ctx.console_on(actor_instance, command)
-            ctx.wait_for(f"[{actor_instance or 'host'}] health {what}", lambda: not is_close(real_health(), before), 5)
-            health = ctx.wait_on(observer, f"{label} health matches after being {what}", matches, 5)
-            log(f"{label}: health {health:.0f} on both sides")
-            ctx.hold()
 
 
     def game_window(ctx, instance):

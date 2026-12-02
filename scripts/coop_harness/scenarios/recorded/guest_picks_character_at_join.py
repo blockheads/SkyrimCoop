@@ -1,11 +1,13 @@
-"""A friend joining as a Steam invite does picks its character in the join panel: first the one the host's world keeps (its row's number key), then the character of a save of its own it loaded, which joins as the friend's second character in the host's save.
+"""A friend joining as a Steam invite does picks its character in the join panel: first the one the host's world keeps (its row's number key), then the character of a save of its own it loaded, which joins as the friend's second character in the host's save. After the first join the cell's animated objects end as the host's.
 
 Recorded with the repro MCP (docs/design/repro-mcp.md)."""
 # recorded: 20261128-235848-guest-picks-character-at-join.jsonl, 15 calls (scripts/check_scenarios.py)
-# hand-written: the own-save row is gone (one id per character, save-game.md "As built"); the save is loaded by the player
+# hand-written: the own-save row is gone (one id per character, save-game.md "As built"); the save is loaded by the player;
+# the animated objects' poses after the kept character's join, from guest-joins-from-main-menu-as-kept-character (merged here)
+from ..join import poses_end_as_hosts
 NAME = 'guest-picks-character-at-join'
 TAGS = ['join', 'session']
-DOC = "A friend joining as a Steam invite does picks its character in the join panel: first the one the host's world keeps (its row's number key), then the character of a save of its own it loaded, which joins as the friend's second character in the host's save."
+DOC = "A friend joining as a Steam invite does picks its character in the join panel: first the one the host's world keeps (its row's number key), then the character of a save of its own it loaded, which joins as the friend's second character in the host's save. After the first join the cell's animated objects end as the host's."
 
 
 def run(ctx):
@@ -16,6 +18,7 @@ def run(ctx):
         ctx.guest_leaves_to_main_menu()
         ctx.joins_picking(what="the friend picks its character kept in the host's world", kind='kept', name=kept["name"])
         ctx.expect_plays(key=key, name=kept["name"])
+        poses_end_as_hosts(ctx)
         ctx.console_on(instance='', command='save PickSource')
         planted = ctx.plant_save_from(instance='client', source='', save='PickSource')["planted"]
         saved = ctx.player_record("")["name"]  # the host's player, the save's

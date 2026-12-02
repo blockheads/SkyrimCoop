@@ -173,6 +173,5 @@ Tests: GameTests "A copy's second instant idle while its first's clips load leav
 copy's interaction ending while its next idle's clips load leaves no load on a freed callback" (the fake's instant slot
 frees its callback on reassign and at `EndInstantInteraction`, 39798's rule; a load reaching a freed one counts
 `ClipCallbacksFreed`);
-UnitTests `[next-clip-load]`. Duo: `instant_clip_load_replaced` (holds the guest's 63980 in Riverwood and checks,
-through the hold, that each queued instant load's callback is still its owner's: harness `clip_loads`'
-`callback_held`; then releases it).
+UnitTests `[next-clip-load]`; GameTests "A copy's second instant idle while its first's clips load leaves the first's
+callback live" and the interaction's end beside it (animation_replay_flows.cpp).

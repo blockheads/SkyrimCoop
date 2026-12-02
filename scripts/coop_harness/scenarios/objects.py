@@ -1,7 +1,5 @@
 """Scenarios objects for the co-op harness."""
 from ..common import (
-    CLAW,
-    CLAW_KEYHOLE,
     CLAW_RINGS,
     DOOR_CLOSED,
     DOOR_OPEN,
@@ -170,27 +168,3 @@ def scenario_late_join_gets_ring_pose(ctx):
                 ctx.wait_for(f"[host] ring {ring:X} turns on", lambda: ctx.claw_door_state("", ring) != before, 10)
         ctx.both_go(HOME_CELL)
 
-def scenario_keyhole_asks_client(ctx):
-    """The client, holding the claw, puts it in a claw door whose rings are wrong. On the host the
-    keyhole counts its character as the player (rule 1) and asks it for the claw (rule 2): the host's
-    player has none, yet the keyhole takes the try (busy, then back) and the door stays shut."""
-    try:
-        ctx.before_claw_door()
-        for name in ("", "client"):
-            states = {ring: ctx.claw_door_state(name, ring) for ring in CLAW_RINGS}
-            if all(states[ring] == solved for ring, solved in CLAW_RINGS.items()):
-                raise ctx.failure(f"[{name or 'host'}] every ring is solved to begin with: the door would open for good")
-            if ctx.claw_door_state(name, CLAW_KEYHOLE) != "mainstate":
-                raise ctx.failure(f"[{name or 'host'}] keyhole {CLAW_KEYHOLE:X} is '{ctx.claw_door_state(name, CLAW_KEYHOLE)}' to begin with")
-        if ctx.item_count("", 0x14, CLAW):
-            raise ctx.failure("[host] the host's player holds the claw to begin with")
-        copy = ctx.client_on_host()
-        ctx.console_on("client", f"player.additem {CLAW:08X} 1")
-        ctx.wait_for("[host] the client's character holds the claw", lambda: ctx.item_count("", copy, CLAW) == 1, 5)
-        ctx.activate_on("client", CLAW_KEYHOLE)
-        ctx.wait_for("[host] the keyhole takes the claw", lambda: ctx.claw_door_state("", CLAW_KEYHOLE) == "busy", 5)
-        ctx.wait_for("[host] the keyhole gives up: a ring is wrong", lambda: ctx.claw_door_state("", CLAW_KEYHOLE) == "mainstate", 10)
-    finally:
-        if claws := ctx.item_count("client", 0x14, CLAW):
-            ctx.console_on("client", f"player.removeitem {CLAW:08X} {claws}")
-        ctx.both_go(HOME_CELL)
