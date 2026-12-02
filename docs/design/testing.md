@@ -72,11 +72,12 @@ There are no aliases for removed names. [The coverage ledger](test-coverage.md) 
 Late join, first creation, unloaded actors, message ordering and failure paths keep fresh fixtures.
 
 The default Skyrim selection omits `input`, `late-save`, `heavy`, and scenarios requiring two accounts. A tag run omits
-`restart` unless `restart`, `gate`, or `heavy` is requested or a named scenario requires it. `late-save` flows require
+`restart` unless `restart`, `gate`, `heavy`, or `journey` is requested or a named scenario requires it. `late-save` flows require
 the saved story fixture documented by that flow (`duo --save NAME`); they cannot run against the empty QASmoke baseline.
 
-Skyrim scenarios are organized in three tiers:
+Skyrim scenarios are organized in tiers:
 - **`gate`** (`--tag gate`): one flow per engine seam the fake engine cannot show (37 flows): a real menu, script, Havok body, animation graph, save file or cell load. A flow whose seam another gate flow crosses, or whose outcome `GameTests` already asserts, stays in the default run. Only flows that pass **5/5 under `--shuffle`** hold `gate`; any new or fixed bug flow must pass 5/5 shuffled before entering `gate`.
+- **`journey`** (`--tag journey`): at most three end-to-end player journeys (`journey-first-session`, `journey-dungeon-trip`, `journey-town-visit`) that sit beside the seam-by-seam gate and exercise a full session across systems. They follow the same **5/5 under `--shuffle`** admission rule as `gate`, run with it (`--tag gate,journey`), and are part of the default `scenario` run.
 - **`full`** (default `scenario` run): all non-`heavy` flows, run before milestones or nightly; per-flow results append to `build/coop-test/flow-history.jsonl` (read with `coop_test.py history`, which tracks shuffled admission streaks).
 - **`heavy`** (`--tag heavy`): slow discovery matrices, soak gates, exhaustive `*-like-vanilla` physics trials, video-capturing observer probes, and vanilla reference controls (`kill-moves-every`, `save-load-gate`, `green-flash-observer-*`).
 

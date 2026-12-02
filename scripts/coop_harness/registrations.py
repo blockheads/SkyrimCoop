@@ -7,6 +7,7 @@ from .scenarios import (
     interface,
     inventory,
     join,
+    journeys,
     magic,
     mounts,
     npc_choices,
@@ -63,6 +64,13 @@ GATE_FLOWS = frozenset({
     "shared-wait-guest",
     "guest-guard-arrest-fine",
     "spec:cutscene-controls-reach-party",
+})
+
+# End-to-end player journeys beside the seam-by-seam gate (testing.md, at most three).
+JOURNEY_FLOWS = frozenset({
+    "journey-first-session",
+    "journey-dungeon-trip",
+    "journey-town-visit",
 })
 
 
@@ -471,6 +479,9 @@ def register_flows(registry):
     from .scenarios import recorded
     for module in recorded.modules():
         registry.add(module.NAME, module.TAGS, module.run, doc=module.DOC)
+    registry.add('journey-first-session', ['journey', 'join', 'save', 'session', 'inventory', 'restart'], journeys.scenario_journey_first_session, doc="Journey 1: a new friend joins from the main menu, makes a character, arrives beside the host, picks up an item, leaves, and rejoins as the kept character.")  # hand-written: end-to-end player journey
+    registry.add('journey-dungeon-trip', ['journey', 'travel', 'cells', 'combat', 'magic', 'inventory', 'objects', 'quest'], journeys.scenario_journey_dungeon_trip, doc="Journey 2: party fast travels, enters a load door, trips a pressure plate, fights with melee and spell, loots corpse and chest, and advances a quest stage.")  # hand-written: end-to-end player journey
+    registry.add('journey-town-visit', ['journey', 'dialogue', 'barter', 'crime', 'time', 'save', 'join'], journeys.scenario_journey_town_visit, doc="Journey 3: NPC dialogue, barter (shared purse), crime and fine, shared wait, and host save/load keeping the party together.")  # hand-written: end-to-end player journey
     for name in GATE_FLOWS:
         flow = registry[name]
         registry._flows[name] = replace(flow, tags=flow.tags | {"gate"})
