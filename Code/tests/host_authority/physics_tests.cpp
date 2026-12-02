@@ -621,6 +621,18 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         lateSession.Frame(1068);
         CHECK_FALSE(LastTo(lateSession, kHost, cNpcBone));
 
+        // Retransmitted rest matching kOtherPeer's retired rest gets confirmed without reopening the row or leaking to kHost.
+        lateSession.Outbox.clear();
+        lateSession.Receive(kOtherPeer, StateOf(1065, 16.f, 1, 1, false, true, cNpcBone));
+        const auto cConfirm = LastTo(lateSession, kOtherPeer, cNpcBone);
+        REQUIRE(cConfirm);
+        CHECK(cConfirm->Author == BodyAuthor::kNone);
+        CHECK(cConfirm->AtRest);
+        CHECK(cConfirm->AuthSeq == 1);
+        CHECK(cConfirm->HoldSeq == 1);
+        lateSession.Frame(1069);
+        CHECK_FALSE(LastTo(lateSession, kHost, cNpcBone));
+
         lateSession.Outbox.clear();
         lateSession.Receive(cLatePeer, StateOf(1070, 24.f, 0, 1, true, false, cNpcBone));
         lateSession.Frame(1086);

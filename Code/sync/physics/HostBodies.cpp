@@ -72,6 +72,7 @@ bool HostBodies::IsCopy(const BodyKey& acKey) const noexcept
 
 void HostBodies::OnStates(const BodyStatesRequest& acMessage, ConnectionId_t aSender) noexcept
 {
+    std::vector<BodyState> confirmations;
     for (const BodyState& cState : acMessage.States)
     {
         const BodyKey& cKey = cState.Frame.Key;
@@ -98,6 +99,20 @@ void HostBodies::OnStates(const BodyStatesRequest& acMessage, ConnectionId_t aSe
         const BodyAuthority::Claim cHeard{cSender, cState.AuthSeq, cState.HoldSeq, cState.Held, cState.AtRest};
         if (const auto it = m_retired.find({cKey, aSender}); it != m_retired.end())
         {
+            // Retransmitted rest matching the sender's retired rest: confirm without reopening the row or admitting moving frames.
+            if (it->second.Rested && it->second.Claim.AtRest && cState.AtRest && BodyAuthority::Same(cHeard, it->second.Claim))
+            {
+                if (!m_rows.contains(cKey) && m_authority.Of(cKey).Player == BodyAuthority::kNobody)
+                {
+                    BodyState confirmed = cState;
+                    confirmed.Author = BodyAuthor::kNone;
+                    confirmed.Held = false;
+                    confirmed.AtRest = true;
+                    confirmed.Frame.LinearVelocity = confirmed.Frame.AngularVelocity = {};
+                    confirmations.push_back(std::move(confirmed));
+                }
+                continue;
+            }
             // After a silence timeout (unrested), newer ticks can resume the same claim; explicit rests require newer sequence numbers.
             const bool cResumed = !it->second.Rested && BodyAuthority::Same(cHeard, it->second.Claim) && acMessage.Tick > it->second.Tick;
             if (!BodyAuthority::Newer(cHeard, it->second.Claim) && !cResumed)
@@ -139,17 +154,19 @@ void HostBodies::OnStates(const BodyStatesRequest& acMessage, ConnectionId_t aSe
             spdlog::info("HostBodies: {:x}'s {} rests at ({:.0f}, {:.0f}, {:.0f})", aSender, BodyLog::Describe(cKey),
                          cState.Frame.Position.x, cState.Frame.Position.y, cState.Frame.Position.z);
     }
+    for (size_t first = 0; first < confirmations.size(); first += kStatesPerMessage)
+    {
+        NotifyBodyStates message;
+        message.Tick = m_tick ? m_tick : acMessage.Tick;
+        message.States.assign(confirmations.begin() + first, confirmations.begin() + std::min(confirmations.size(), first + kStatesPerMessage));
+        m_network.Send(aSender, message, Net::kUnreliable);
+    }
 }
 
 void HostBodies::RetireRow(const BodyKey& acKey, bool aRested) noexcept
 {
-    for (auto it = m_accepted.begin(); it != m_accepted.end();)
+    for (auto it = m_accepted.lower_bound({acKey, ConnectionId_t{}}); it != m_accepted.end() && it->first.first == acKey;)
     {
-        if (it->first.first != acKey)
-        {
-            ++it;
-            continue;
-        }
         const bool cRested = aRested || it->second.Rested;
         auto& retired = m_retired[it->first];
         if (BodyAuthority::Newer(it->second.Claim, retired.Claim))

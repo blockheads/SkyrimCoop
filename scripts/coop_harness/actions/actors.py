@@ -4,7 +4,7 @@ import math
 import os
 import time
 from ..comparisons import is_close
-from ..common import STAGE_DEPTH
+from ..common import CREATED_ID, STAGE_DEPTH
 from ..errors import TestFailure
 from ..comparisons import distance
 
@@ -41,9 +41,15 @@ class ActorsActions:
         """The host spawns an NPC on the stage (or at `goal`): (host ref id, session id, the client's copy).
         Restrained, it stays there (an NPC otherwise walks up to greet the players)."""
         before = set(ctx.local_player("").get("local_actors", {}))
+        wanted_base = int(base, 16) if isinstance(base, str) else int(base)
         ctx.console_on("", f"player.placeatme {base} 1")
-        npc = int(next(iter(ctx.wait_for("[host] new NPC loaded",
-                                     lambda: set(ctx.local_player("").get("local_actors", {})) - before, 15))))
+        def created():
+            actors = ctx.local_player("").get("local_actors", {})
+            added = [int(k) for k in actors if k not in before and int(k) >= CREATED_ID]
+            exact = [aid for aid in added if (actors[str(aid)].get("identity") or {}).get("base") == wanted_base]
+            # Leveled bases (e.g. LvlBanditBoss 0x3DF17) resolve to a temporary TESNPC base (>= CREATED_ID).
+            return exact or [aid for aid in added if (actors[str(aid)].get("identity") or {}).get("base", 0) >= CREATED_ID]
+        npc = int(next(iter(ctx.wait_for("[host] new NPC loaded", created, 15))))
         try:
             # Unassigned, it reads -1.
             session_id = ctx.wait_for("[host] NPC has a session id",

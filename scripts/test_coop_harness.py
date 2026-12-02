@@ -4399,11 +4399,30 @@ class PackDuoTests(unittest.TestCase):
         session = Session()
         self.addCleanup(session.close)
         commands = []
-        session.local_player = lambda game: {"local_actors": {}}
+        actors_seq = iter([
+            {},
+            {
+                str(0x000A2C94): {"identity": {"base": 0x000A2C8E}},   # unrelated placed NPC (< CREATED_ID)
+                str(0xFF000100): {"identity": {"base": 0x000A2C8E}},   # unrelated dynamic spawn (wrong base)
+            },
+            {
+                str(0x000A2C94): {"identity": {"base": 0x000A2C8E}},
+                str(0xFF000100): {"identity": {"base": 0x000A2C8E}},
+                str(0xFF000500): {"identity": {"base": 0x00023ABE}},   # created spawn matching requested base
+            },
+        ])
+        last_actors = {}
+        def local_player(game):
+            nonlocal last_actors
+            last_actors = next(actors_seq, last_actors)
+            return {"local_actors": last_actors}
+        session.local_player = local_player
         session.console_on = lambda game, cmd: commands.append((game, cmd))
         def wait_for(desc, pred, timeout=5):
             if "new NPC loaded" in desc:
-                return {str(0xFF500)}
+                for _ in range(5):
+                    if matched := pred():
+                        return matched
             raise TestFailure(desc)
         session.wait_for = wait_for
 
@@ -4412,6 +4431,6 @@ class PackDuoTests(unittest.TestCase):
 
         self.assertEqual(commands, [
             ("", "player.placeatme 00023ABE 1"),
-            ("", "000FF500.disable"),
-            ("", "000FF500.markfordelete"),
+            ("", "FF000500.disable"),
+            ("", "FF000500.markfordelete"),
         ])
