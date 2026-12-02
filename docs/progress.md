@@ -447,9 +447,11 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 - **2026-12-02: the audit's 124 DELETE flows deleted** (108 of the default run, 16 it leaves out; their `GameTests` cases
   hold the same outcome); 8 shared specs say `"duo": false` and run in `GameTests` only. The default run is 324 flows.
   Kept: `guest-cannot-take-host-hold`, `late-join-gets-quests` (their `GameTests` cases do not assert what they do).
-- **2026-12-02: the audit's MERGE flows merged**: 73 of 76, each kept flow given only the assertion the merged one
+- **2026-12-02: the audit's MERGE flows merged**: 72 of 76, each kept flow given only the assertion the merged one
   added; skipped `guest-ivarstead-fine-mouse-sweep` (target gone), `kill-move-drops-at-blow` (kept until
-  `kill-moves-by-weapon` passes), `relief-takes-client-relics` (its box is the relief's own). The default run is 260 flows.
+  `kill-moves-by-weapon` passes), `relief-takes-client-relics` (its box is the relief's own), `party-quest-item-host`
+  (the guest's step leaves the claw on both copies, `bugs.md`, so a second step cannot start clean). The default run is
+  261 flows.
 - **2026-12-02: deterministic `FakeEngine::Rising` (`[physics][rising]`).** `FakeEngine::StandUp` / `Frame` previously
   stepped `Actor::Rising` by a fixed 60-frame count instead of `cFrameMs`, so unthrottled `Party::Until` loops finished
   the host's get-up before the guest started and let CPU load desynchronize their rising durations (32 of 200 loaded

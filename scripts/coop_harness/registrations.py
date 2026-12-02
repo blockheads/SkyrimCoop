@@ -314,12 +314,13 @@ def register_flows(registry):
                      lambda ctx, game=game: getattr(party_items, f"scenario_party_item_moves_{game}")(ctx),
                      doc=f"{who.capitalize()} gets a key: every player carries it as [P], and a drop, a pickup, a store in a "
                          "chest and a take each reach every player.")
+        registry.add(f"party-quest-item-{game}", ["party-items", "inventory", "quest"],
+                     lambda ctx, game=game: getattr(party_items, f"scenario_party_quest_item_{game}")(ctx),
+                     doc=f"{who.capitalize()} picks up the Golden Claw while MS13 holds it: every player carries one claw.")
         registry.add(f"party-item-sold-{game}", ["party-items", "inventory", "menus"],
                      lambda ctx, game=game: getattr(party_items, f"scenario_party_item_sold_{game}")(ctx),
                      doc=f"{who.capitalize()} sells the party's sword: nobody carries it and the purse is paid; the other "
                          "player buys it back: everyone carries it.")
-    registry.add("party-quest-item-guest", ["party-items", "inventory", "quest"], party_items.scenario_party_quest_item,
-                 doc="A guest, then the host, picks up the Golden Claw while MS13 holds it: every player carries one claw.")
     registry.add("party-buys-horse-host", ["ownership", "dialogue", "movement", "cells"], ownership.buys_horse,
                  doc="The host buys the stable's horse: both games show it the party's, the guest's copy shows its name and "
                      "its crosshair takes it, and the guest rides it with no crime.")

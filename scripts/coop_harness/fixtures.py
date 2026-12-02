@@ -15,6 +15,7 @@ from .common import (
     PLAYER_VALUES,
     TEST_ITEMS,
 )
+from .errors import TestFailure
 from .utilities import (
     atomic_write,
     log,
