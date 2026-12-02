@@ -355,8 +355,8 @@ void UiService::OnChatMessage(const NotifyChatMessageBroadcast& acMessage) noexc
 
 void UiService::OnPartyGold(const NotifyPartyGold& acMessage) noexcept
 {
-    if (acMessage.Shown)
-        m_world.GetPlayerBridge().ShowItemChangeMessage(Payloads::PartyGold::kGold.BaseId, acMessage.Shown);
+    if (acMessage.Added)
+        m_world.GetPlayerBridge().ShowItemChangeMessage(Payloads::PartyGold::kGold.BaseId, acMessage.Added);
 }
 
 Rml::Vector<UiService::ChatLine> UiService::GetChatLines() const noexcept

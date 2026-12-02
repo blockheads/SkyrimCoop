@@ -405,18 +405,16 @@ struct BodyStates
     static constexpr uint64_t kMaxBodies = 4096; // a packet carries ~30
 };
 
-// The party's gold (docs/design/party-purse.md): every player carries this many of Gold001 (0xF).
+// The party's income (inventory-changes.md, "Gold"): another player gained Added of Gold001 (0xF); this game's player
+// gains it too, and its HUD shows it. A host script's spend on this game's player comes as a negative Added.
 struct PartyGold
 {
     static inline const GameId kGold{0, 0xF};
 
     bool operator==(const PartyGold&) const noexcept = default;
-    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Gold, Wire::As<uint32_t>(Shown)); }
+    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Wire::As<uint32_t>(Added)); }
 
-    uint32_t Gold{};
-    // The change for this game's HUD to show ("Gold (40) removed"); 0 on the game whose player made it (the engine
-    // showed it there) and for a purse sent with no change (a join, a load).
-    int32_t Shown{};
+    int32_t Added{};
 };
 
 // A party item (docs/design/party-items.md): every player carries Item.Count of that stack ("[P] <name>", its
@@ -427,7 +425,7 @@ struct PartyItem
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Item, Wire::As<uint32_t>(Shown), Wire::As<uint32_t>(Converted), Wear); }
 
     Inventory::Entry Item{};
-    // The change for this game's HUD to show, as PartyGold's.
+    // The change for this game's HUD to show ("Iron Sword removed"); 0 on the game whose engine showed it.
     int32_t Shown{};
     // To the player who found it: how many of its own plain stack to rename to the tag (the host decided it is the party's).
     int32_t Converted{};
