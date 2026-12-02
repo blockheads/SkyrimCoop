@@ -466,6 +466,12 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   runs failed on the plugin), `quest-dresses-every-player` passes its steps and fails the end comparison on cover
   plates (bugs.md). The baseline leaves the guest's casting state alone: a plain cast leaves none, so it is not a
   harness leftover. New: harness `factions` (base and reference).
+- **2026-12-02: the audit after its review (PR #197).** Ten flows kept as the only real checks of their seams
+  (Journal save list 35743/52917, 21521 on a copy, instant clip-load callbacks, one-shot shader, follower rebind on
+  death, both two-accounts joins, the world-cache delta, the guest's double click, the host's arrest and jail); the
+  host's death drops nothing with its sword drawn. `coop_specs` refuses a spec the duo cannot run; `unstage` takes
+  back only staged surplus. Open: `frozen-wolf-kill-move`'s single blow plays a plain attack (no kill move chosen),
+  `clutter-rests-at-any-frame-rate` now judges the woken clutter and passed 1 of 2.
 - **2026-12-02: deterministic `FakeEngine::Rising` (`[physics][rising]`).** `FakeEngine::StandUp` / `Frame` previously
   stepped `Actor::Rising` by a fixed 60-frame count instead of `cFrameMs`, so unthrottled `Party::Until` loops finished
   the host's get-up before the guest started and let CPU load desynchronize their rising durations (32 of 200 loaded
