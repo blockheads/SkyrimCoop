@@ -32,6 +32,26 @@ TEST_CASE("A party stack is a tagged or quest one; its tag goes in front once", 
     CHECK(PartyItems::Tagged("[P] Old Friend", "Iron Sword") == "[P] Old Friend");
 }
 
+TEST_CASE("A character's record keeps its own stacks and gold, never the world's: party stacks, quest items, keys", "[PartyItems]")
+{
+    constexpr uint8_t cWeapon = 41;
+    Inventory::Entry sword;
+    sword.BaseId = GameId(0, 0x12EB7);
+    CHECK(PartyItems::OwnItem(sword, cWeapon));
+    Inventory::Entry gold;
+    gold.BaseId = GameId(0, PartyItems::cGold);
+    CHECK(PartyItems::OwnItem(gold, 32));
+    Inventory::Entry tagged = sword;
+    tagged.ExtraName = "[P] Iron Sword";
+    CHECK_FALSE(PartyItems::OwnItem(tagged, cWeapon));
+    Inventory::Entry quest = sword;
+    quest.IsQuestItem = true;
+    CHECK_FALSE(PartyItems::OwnItem(quest, cWeapon));
+    Inventory::Entry key;
+    key.BaseId = GameId(0, 0x93B08);
+    CHECK_FALSE(PartyItems::OwnItem(key, PartyItems::cKeyFormType)); // a plain key too: every player's copy
+}
+
 TEST_CASE("A carried stack is a party item by base and tag; a party quest item is the engine's quest stack too", "[PartyItems]")
 {
     Inventory::Entry sword;

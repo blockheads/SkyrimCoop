@@ -37,17 +37,18 @@ std::vector<GameId> ReadIds(Wire::Buffer::Reader& aReader) noexcept
 
 bool PlayerRecord::operator==(const PlayerRecord& acRhs) const noexcept
 {
-    return Key == acRhs.Key && Name == acRhs.Name && Level == acRhs.Level && Base == acRhs.Base && BaseFlags == acRhs.BaseFlags &&
+    return Account == acRhs.Account && Name == acRhs.Name && Level == acRhs.Level && Base == acRhs.Base && BaseFlags == acRhs.BaseFlags &&
            FaceTints == acRhs.FaceTints && Weight == acRhs.Weight && LevelExperience == acRhs.LevelExperience && LevelThreshold == acRhs.LevelThreshold &&
            Skills == acRhs.Skills && PerkPoints == acRhs.PerkPoints && Perks == acRhs.Perks && Spells == acRhs.Spells && Values == acRhs.Values &&
            Items == acRhs.Items && Extras == acRhs.Extras && Cell == acRhs.Cell && WorldSpace == acRhs.WorldSpace && Position == acRhs.Position &&
            Words == acRhs.Words && PermanentValues == acRhs.PermanentValues && Knowledge == acRhs.Knowledge &&
-           Recipes == acRhs.Recipes && Own == acRhs.Own;
+           Recipes == acRhs.Recipes && Own == acRhs.Own &&
+           CharacterId == acRhs.CharacterId && LastWorld == acRhs.LastWorld && WornParty == acRhs.WornParty;
 }
 
 void PlayerRecord::Serialize(Wire::Buffer::Writer& aWriter) const noexcept
 {
-    Serialization::WriteString(aWriter, Key);
+    Serialization::WriteString(aWriter, Account);
     Serialization::WriteString(aWriter, Name);
     Serialization::WriteVarInt(aWriter, Level);
 
@@ -116,11 +117,19 @@ void PlayerRecord::Serialize(Wire::Buffer::Writer& aWriter) const noexcept
     for (const Recipe& cRecipe : Recipes)
         cRecipe.Serialize(aWriter);
     Own.Serialize(aWriter);
+    Serialization::WriteVarInt(aWriter, CharacterId);
+    Serialization::WriteString(aWriter, LastWorld);
+    Serialization::WriteVarInt(aWriter, WornParty.size());
+    for (const Worn& cWorn : WornParty)
+    {
+        cWorn.Base.Serialize(aWriter);
+        Serialization::WriteString(aWriter, cWorn.Name);
+    }
 }
 
 void PlayerRecord::Deserialize(Wire::Buffer::Reader& aReader, bool aItemOwners) noexcept
 {
-    Key = Serialization::ReadString(aReader);
+    Account = Serialization::ReadString(aReader);
     Name = Serialization::ReadString(aReader);
     Level = Serialization::ReadVarInt(aReader) & 0xFFFF;
 
@@ -205,4 +214,17 @@ void PlayerRecord::Deserialize(Wire::Buffer::Reader& aReader, bool aItemOwners) 
     Own = {};
     if (!aReader.Eof())
         Own.Deserialize(aReader);
+    CharacterId = 0;
+    LastWorld.clear();
+    WornParty.clear();
+    if (aReader.Eof())
+        return;
+    CharacterId = Serialization::ReadVarInt(aReader);
+    LastWorld = Serialization::ReadString(aReader);
+    WornParty.resize(Serialization::ReadCount(aReader, 0xFF));
+    for (Worn& worn : WornParty)
+    {
+        worn.Base.Deserialize(aReader);
+        worn.Name = Serialization::ReadString(aReader);
+    }
 }

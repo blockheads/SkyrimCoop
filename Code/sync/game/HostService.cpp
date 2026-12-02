@@ -22,7 +22,6 @@
 #include <join/SaveLibrary.h>
 #include <ports/IActorBridge.h>
 #include <join/IJoinBridge.h>
-#include <join/CharacterChoice.h>
 #include <join/JoinService.h>
 #include <join/SaveService.h>
 #include <animation/ScriptAnimationEvent.h>
@@ -312,31 +311,31 @@ void HostService::MakeAuthority() noexcept
         if (auto* pRecords = cRecords())
             pRecords->Put(acRecord, CharacterRecords::Clock::now());
     };
-    game.SettleRecord = [cRecords](const std::string& acKey) {
+    game.SettleRecord = [cRecords](uint64_t aId) {
         if (auto* pRecords = cRecords())
-            pRecords->Settle(acKey, CharacterRecords::Clock::now());
+            pRecords->Settle(aId, CharacterRecords::Clock::now());
     };
     game.StoreStorySpell = [cRecords](const GameId& acSpell, bool aAdded) {
         if (auto* pRecords = cRecords())
             pRecords->SetStorySpell(acSpell, aAdded);
     };
-    game.HasRecord = [cRecords](const std::string& acKey) {
+    game.HasRecord = [cRecords](uint64_t aId) {
         const auto* pRecords = cRecords();
-        return pRecords && pRecords->Find(acKey) != nullptr;
+        return pRecords && pRecords->Find(aId) != nullptr;
     };
     game.CharactersOf = [cRecords](const std::string& acAccount) {
         std::vector<CharacterSummary> characters;
         if (const auto* pRecords = cRecords())
-            for (const auto& [cKey, cRecord] : pRecords->All())
-                if (CharacterChoice::IsOf(acAccount, cKey) && characters.size() < CharacterSummary::kMaxCharacters)
-                    characters.push_back({cKey, cRecord.Name, cRecord.Level});
+            for (const auto& [cId, cRecord] : pRecords->All())
+                if (cRecord.Account == acAccount && characters.size() < CharacterSummary::kMaxCharacters)
+                    characters.push_back({cId, cRecord.Name, cRecord.Level});
         return characters;
     };
+    game.WorldId = [this] { return m_world.ctx().at<JoinService>().WorldId(); };
     BindSaves(game);
-    game.StorePlace = [cRecords](const std::string& acKey, const GameId& acWorldSpace, const GameId& acCell,
-                                 const std::array<float, 3>& acPosition) {
+    game.StorePlace = [cRecords](uint64_t aId, const GameId& acWorldSpace, const GameId& acCell, const std::array<float, 3>& acPosition) {
         if (auto* pRecords = cRecords())
-            pRecords->SetPlace(acKey, acWorldSpace, acCell, acPosition);
+            pRecords->SetPlace(aId, acWorldSpace, acCell, acPosition);
     };
     game.Versions = RunningGame::GetVersions();
     game.Plugins = RunningGame::Plugins(m_world.GetFormBridge());

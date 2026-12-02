@@ -6,22 +6,22 @@ TEST_CASE("A host co-save keeps each guest's ingredient and enchantment knowledg
 {
     CharacterRecords records;
     PlayerRecord guest;
-    guest.Key = "guest";
+    guest.CharacterId = 7;
     guest.Knowledge.Present = true;
     guest.Knowledge.Ingredients = {{GameId(0, 0x77E1C), 5, 2}, {GameId(2, 0xABCD), 15, 3}};
     guest.Knowledge.Enchantments = {GameId(0, 0x10FB95), GameId(2, 0xABC)};
     records.Put(guest);
     CharacterRecords loaded;
     REQUIRE(loaded.Decode(records.Encode(), CharacterRecords::kVersion));
-    REQUIRE(loaded.Find("guest"));
-    CHECK(loaded.Find("guest")->Knowledge == guest.Knowledge);
+    REQUIRE(loaded.Find(7));
+    CHECK(loaded.Find(7)->Knowledge == guest.Knowledge);
 }
 
 TEST_CASE("A host co-save keeps each guest's own favorites, effects, cooldowns and view beside its character", "[records][own-state]")
 {
     CharacterRecords records;
     PlayerRecord guest;
-    guest.Key = "guest";
+    guest.CharacterId = 7;
     guest.Own.Present = true;
     Inventory::Entry sword;
     sword.BaseId = GameId(0, 0x12EB7);
@@ -37,8 +37,8 @@ TEST_CASE("A host co-save keeps each guest's own favorites, effects, cooldowns a
     records.Put(guest);
     CharacterRecords loaded;
     REQUIRE(loaded.Decode(records.Encode(), CharacterRecords::kVersion));
-    REQUIRE(loaded.Find("guest"));
-    CHECK(loaded.Find("guest")->Own == guest.Own);
+    REQUIRE(loaded.Find(7));
+    CHECK(loaded.Find(7)->Own == guest.Own);
 }
 
 TEST_CASE("A record an older build saved has no own state, so a load applies none of it", "[records][own-state]")
@@ -63,7 +63,7 @@ TEST_CASE("A joined guest's timed effects and cooldowns age until a save, and st
     using namespace std::chrono_literals;
     CharacterRecords records;
     PlayerRecord guest;
-    guest.Key = "guest";
+    guest.CharacterId = 7;
     guest.Own.Present = true;
     guest.Own.Effects = {{GameId(0, 0xFB99A), 0, 100.f, 1440.f}, {GameId(0, 0xFB99A), 1, 100.f, 130.f}};
     guest.Own.Cooldowns = {{GameId(0, 0xE40C8), 50.f}, {GameId(0, 0xE40C9), 500.f}};
@@ -72,7 +72,7 @@ TEST_CASE("A joined guest's timed effects and cooldowns age until a save, and st
     const auto cRead = [&](CharacterRecords::Clock::time_point aNow) {
         CharacterRecords loaded;
         REQUIRE(loaded.Decode(records.Encode(aNow), CharacterRecords::kVersion));
-        return loaded.Find("guest")->Own;
+        return loaded.Find(7)->Own;
     };
     // A save 60 s after the record came: the short effect and cooldown ran out, the others ran on.
     const auto cSaved = cRead(cReceived + 60s);
@@ -81,7 +81,7 @@ TEST_CASE("A joined guest's timed effects and cooldowns age until a save, and st
     REQUIRE(cSaved.Cooldowns.size() == 1);
     CHECK(cSaved.Cooldowns[0].Seconds == Approx(440.f));
     // Left 100 s after it came: kept as it left, however much later the host saves.
-    records.Settle("guest", cReceived + 100s);
+    records.Settle(7, cReceived + 100s);
     const auto cAway = cRead(cReceived + 5000s);
     REQUIRE(cAway.Effects.size() == 1);
     CHECK(cAway.Effects[0].Elapsed == Approx(200.f));
@@ -155,7 +155,7 @@ TEST_CASE("Truncated character counts and record lengths cannot load a co-save",
     {
         CharacterRecords records;
         PlayerRecord record;
-        record.Key = "existing";
+        record.CharacterId = 7;
         records.Put(record);
         REQUIRE(records.All().size() == 1);
         CHECK_FALSE(records.Decode(cData, CharacterRecords::kVersion));
@@ -167,15 +167,15 @@ TEST_CASE("A guest's new record keeps the place the host's game set", "[records]
 {
     CharacterRecords records;
     PlayerRecord guest;
-    guest.Key = "guest";
+    guest.CharacterId = 7;
     records.Put(guest);
-    records.SetPlace("guest", GameId(0, 0x3C), GameId{}, {100.f, 200.f, 300.f});
+    records.SetPlace(7, GameId(0, 0x3C), GameId{}, {100.f, 200.f, 300.f});
     guest.Level = 12;
     records.Put(guest);
-    REQUIRE(records.Find("guest"));
-    CHECK(records.Find("guest")->Level == 12);
-    CHECK(records.Find("guest")->HasPlace());
-    CHECK(records.Find("guest")->Position == std::array<float, 3>{100.f, 200.f, 300.f});
+    REQUIRE(records.Find(7));
+    CHECK(records.Find(7)->Level == 12);
+    CHECK(records.Find(7)->HasPlace());
+    CHECK(records.Find(7)->Position == std::array<float, 3>{100.f, 200.f, 300.f});
 }
 
 TEST_CASE("A version 3 co-save's guests load with their items, which carried no owner then", "[records]")
@@ -201,8 +201,9 @@ TEST_CASE("A version 3 co-save's guests load with their items, which carried no 
         361);
     CharacterRecords records;
     REQUIRE(records.Decode(cV3, 3));
-    const PlayerRecord* pGuest = records.Find("guest");
-    REQUIRE(pGuest);
+    REQUIRE(records.All().size() == 1);
+    const PlayerRecord* pGuest = &records.All().begin()->second;
+    CHECK(pGuest->Account == "guest");
     CHECK(pGuest->Name == "Older guest");
     REQUIRE(pGuest->Items.Entries.size() == 2);
     CHECK(pGuest->Items.Entries[0].BaseId == GameId(0, 0x12EB7));
@@ -211,4 +212,50 @@ TEST_CASE("A version 3 co-save's guests load with their items, which carried no 
     CHECK(pGuest->Items.Entries[1].BaseId == GameId(0, 0x64B3D));
     CHECK(pGuest->Items.Entries[1].Count == 3);
     CHECK(pGuest->Knowledge.Enchantments == std::vector{GameId(0, 0x10FB95)});
+}
+
+TEST_CASE("An older co-save's keys become each character's account and a lasting id", "[records]")
+{
+    // Version 4 kept a player's characters under "<account>", "<account>/2"...
+    const auto cOlder = [](const std::vector<std::string>& acKeys) {
+        Wire::Buffer buffer;
+        Wire::Buffer::Writer writer(&buffer);
+        Wire::Serialization::WriteVarInt(writer, acKeys.size());
+        for (const auto& cKey : acKeys)
+        {
+            PlayerRecord record;
+            record.Account = cKey;
+            record.Name = cKey;
+            Wire::Buffer one;
+            Wire::Buffer::Writer recordWriter(&one);
+            record.Serialize(recordWriter);
+            Wire::Serialization::WriteVarInt(writer, recordWriter.Size());
+            writer.WriteBytes(std::span(one.GetData(), recordWriter.Size()));
+        }
+        return std::string(reinterpret_cast<const char*>(buffer.GetData()), writer.Size());
+    };
+    CharacterRecords records;
+    REQUIRE(records.Decode(cOlder({"steam:7", "steam:7/2"}), 4));
+    REQUIRE(records.All().size() == 2);
+    for (const auto& [cId, cRecord] : records.All())
+    {
+        CHECK(cRecord.Account == "steam:7");
+        CHECK(cId == cRecord.CharacterId);
+    }
+    CharacterRecords again;
+    REQUIRE(again.Decode(cOlder({"steam:7/2"}), 4));
+    CHECK(records.Find(again.All().begin()->first)->Name == "steam:7/2");
+}
+
+TEST_CASE("A character file holds one record of this build", "[records]")
+{
+    PlayerRecord record;
+    record.CharacterId = 0x1234;
+    record.Account = "steam:7";
+    record.LastWorld = "id:00000000000000aa/0000BEEF";
+    record.WornParty = {{GameId(0, 0x12EB7), "[P] Iron Sword"}};
+    CHECK(CharacterRecords::DecodeOne(CharacterRecords::EncodeOne(record)) == record);
+    CHECK_FALSE(CharacterRecords::DecodeOne("not a record"));
+    record.CharacterId = 0;
+    CHECK_FALSE(CharacterRecords::DecodeOne(CharacterRecords::EncodeOne(record)));
 }

@@ -134,7 +134,7 @@ SCENARIO("A character renamed in the race menu has its new name on every game", 
     WHEN("the guest renames its character")
     {
         // A save the host makes right after must keep the new name, even just after the last record was sent.
-        const std::string cKey = party.Guest().ctx().at<JoinService>().PlayerKey();
+        const uint64_t cKey = party.Guest().ctx().at<JoinService>().CharacterId();
         for (const char* cpName : {"Rinara", "Rinara Again"})
         {
             rename(party.Guest(), cpName);
@@ -333,7 +333,7 @@ SCENARIO("A script's rename with no event reaches the copies and lists: SetDispl
     party.As(party.Guest(), [&] { guest.PlayerNames("Rinara"); }); // no race menu, no save loaded
     party.Until([&] { return AllNamed(party); }, "every copy and list calls the guest Rinara");
     // The host's next save keeps it too, at once: a save right after would bring the old name back (names.md).
-    const std::string cKey = party.Guest().ctx().at<JoinService>().PlayerKey();
+    const uint64_t cKey = party.Guest().ctx().at<JoinService>().CharacterId();
     int frames = 0;
     party.Until([&] {
         ++frames;

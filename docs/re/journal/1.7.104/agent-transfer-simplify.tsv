@@ -1,0 +1,12 @@
+time	op	id	rva	item
+2026-12-02T17:10:16Z	read	441570	0x23a5a0	{"name": "InventoryChanges__RemoveAllItems_Changes"}
+2026-12-02T17:10:23Z	read	16005	0x228e90	{"name": "InventoryEntryData::IsQuestObject"}
+2026-12-02T17:10:23Z	read	16014	0x2292f0	{"name": "sub_1402292F0"}
+2026-12-02T17:10:31Z	name	16014	0x2292f0	{"addr": "0x1402292f0", "name": "InventoryEntryData__TargetTakesQuestObject"}
+2026-12-02T17:10:31Z	name	12045	0x1728d0	{"addr": "0x1401728D0", "name": "ExtraDataList__GetAliasInstanceArray"}
+2026-12-02T17:10:31Z	local	16014	0x2292f0	{"func_addr": "0x1402292f0", "old": "a1", "new": "pEntry"}
+2026-12-02T17:10:31Z	local	16014	0x2292f0	{"func_addr": "0x1402292f0", "old": "a2", "new": "pTarget"}
+2026-12-02T17:10:31Z	local	16014	0x2292f0	{"func_addr": "0x1402292f0", "old": "ExtraData", "new": "pTargetAliases"}
+2026-12-02T17:10:32Z	read	12045	0x1728d0	{"name": "ExtraDataList__GetAliasInstanceArray"}
+2026-12-02T17:10:36Z	comment	16014	0x2292f0	{"addr": "0x1402292f0", "comment": "Does pTarget take this quest object? True when pTarget's own ExtraAliasInstanceArray (0x88) holds a quest-object alias (alias flag 4) of the same quest as one of the entry's stacks' quest-object aliases. RemoveAllItems' changes pass (441570) moves the player's quest object only then. Read 2026-12-02 (transfer-simplify)."}
+2026-12-02T17:10:36Z	comment	12045	0x1728d0	{"addr": "0x1401728D0", "comment": "ExtraDataList::GetExtraData(list, 0x88): ExtraAliasInstanceArray. Read 2026-12-02."}

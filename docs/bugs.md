@@ -695,6 +695,12 @@ Size: small. Needs: the duo.
   ambient animation each game runs on its own clock, which the world check should then not compare, or a state one
   game misses.
   - Start: whether the plates animate with nobody touching them (two world checks a few seconds apart on one game).
+- 2026-12-02, `agent/transfer-simplify`: `guest-joins-from-main-menu-as-kept-character` fails on the same seven plates
+  after every join step passed. Measured on a fresh duo, dev `7a42189ca` too (`world_state` details, plate `402A8AA`):
+  right after boot the **host** (`coc QASmoke`, no load) has `CoverPlate01`'s world turn without its local one
+  (`0, -1, 0`), the guest has it (`0, 0.97, -0.22`, the 13 degrees). So the host is stale from boot, not only after a
+  quit and load; the scenario passed on dev only while the guest's join load left it as stale (inferred, not
+  measured after dev's join). On this branch the guest's load keeps the turn.
 - 2026-11-22, dev `aa723513`: `host-quits-to-main-menu` 2 of 2 and `host-ingredient-knowledge-control` once (its
   rerun crashed the guest first), the same seven plates.
 - **Read, 2026-11-22 (piece F, duo, plate `402A89C`):** before the quit both games agree. After it the graph

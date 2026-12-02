@@ -138,12 +138,32 @@ the database.
   (`BGSLoadGameBuffer__ReadSizedBlock` 35995), its fields into a `BGSSaveLoadFileEntry` (`ReadSaveHeaderFields` 35674,
   `ReadString16` 36001), nothing past the save number below version 7, the compression only from version 11. The Load
   list's rows get name, level and place this way (`PopulateFileEntryData` 35547); `BuildSaveList`'s insert (35784) too.
-- **Ours:** `CharacterChoice::ParseHeader` is the same read (`JoinBridge::OwnSaves` reads the magic, the size and the
-  block it declares; a block over 64 KB is no save of ours to list, inferred: the fields are a few hundred bytes).
-  Each character's newest save is picked by that FILETIME, the character by the name's `{id, modded}` (above, 35799 and
-  35924 key the catalogue by both).
-  Read in IDA; measured in Skyrim by `guest-picks-character-at-join` (a save's row read "Prisoner, level 1, Editor
-  Smoke Test Cell"). A picked save loads through `Load_Impl` (35728, `JoinBridge::LoadSave`) before the host's.
+- **Ours (2026-11-29 to 2026-12-02):** the picker read own saves' headers this way and loaded a picked one through
+  `Load_Impl` (35728) before the host's. Removed with one id per character (below): a save's player is no character
+  of ours until it joins, and then it is the game's own row.
+
+## Characters: as built (2026-12-02)
+
+Two rules, no engine read beyond the inventory's (`inventory-changes.md`).
+
+1. **A record holds only the player's own things.** `PartyItems::OwnItem`: not a quest item, not a party stack
+   (`[P] ` name), not a key (form type `KEYM` 45); gold is own. `JoinBridge::ReadPlayer` filters the record as it is
+   read and keeps the worn party stacks' base and name (`WornParty`). The join's apply (`JoinBridge::ApplyItems`, under
+   the inventory and equip overrides) removes only the save player's own stacks, unequips the kept ones the host's
+   player wore, adds the record's own stacks (filtered again: an older record), sets the magic, and wears the
+   `WornParty` bases it carries. The party's items arrive as before (`NotifyPartyItems`); `SetPartyItems` still drops
+   a stale `[P]` stack, for a reconnect that applies no record.
+2. **One id per character.** `PlayerRecord::CharacterId` (random 64-bit, never 0), `Account` (the player's key) and
+   `LastWorld` (the host's `PlayerId/CurrentCharacter`, `AuthenticationResponse::World`). The guest writes each record
+   it sends to `My Games/Skyrim Special Edition/SkyrimCoop/characters/<id>.rec` too (`CharacterRecords::EncodeOne`).
+   The host keys records by id and keeps one only when its `Account` is the sender's. Co-saves before version 5 decode:
+   each old key becomes its account and an FNV-1a hash of it the id.
+   - **Which copy joins** (`CharacterChoice::Applies`): the host's when it keeps the character and this machine last
+     played it in this world (one timeline: the host's load rolled it back), else this machine's (it played with
+     another host since).
+   - **The picker** lists this machine's characters (the newest first) and the host's others once each by id, then
+     in a game its character (a new id, unless it is still the one it joined as: no save loaded since), then at the
+     main menu a new one. A join that does not ask to pick takes the first row.
 
 ## Continue and the Load list (2026-11-27)
 

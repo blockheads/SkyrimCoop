@@ -243,6 +243,7 @@ void TransportService::OnConnected()
     {
         JoinOffer offer = m_joinOffer();
         request.PlayerKey = std::move(offer.PlayerKey);
+        request.CharacterId = offer.CharacterId;
         request.WantsWorld = offer.WantsWorld;
         request.HasCharacter = offer.HasCharacter;
         request.Choosing = offer.Choosing;

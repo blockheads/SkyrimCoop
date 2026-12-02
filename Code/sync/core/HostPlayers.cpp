@@ -14,10 +14,11 @@ HostPlayers::HostPlayers(HostNetwork& aNetwork) noexcept
 {
 }
 
-uint32_t HostPlayers::Add(ConnectionId_t aConnection, const std::string& acName, uint16_t aLevel, bool aIsHost, std::string aKey) noexcept
+uint32_t HostPlayers::Add(ConnectionId_t aConnection, const std::string& acName, uint16_t aLevel, bool aIsHost, std::string aKey,
+                          uint64_t aCharacterId) noexcept
 {
     const uint32_t cId = ++m_lastId;
-    m_players[aConnection] = {cId, acName, aLevel, aIsHost, std::move(aKey)};
+    m_players[aConnection] = {cId, acName, aLevel, aIsHost, std::move(aKey), aCharacterId};
     return cId;
 }
 

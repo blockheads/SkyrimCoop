@@ -25,7 +25,7 @@ struct AuthenticationResponse final : MessageOf<AuthenticationResponse, kAuthent
 
     template <class TArchive> void Fields(TArchive& aArchive) noexcept
     {
-        aArchive(Type, Version, Game, UserMods, Difficulty, PlayerId, CharacterId);
+        aArchive(Type, Version, Game, UserMods, Difficulty, PlayerId, CharacterId, World);
     }
     bool operator==(const AuthenticationResponse&) const noexcept = default;
 
@@ -38,4 +38,6 @@ struct AuthenticationResponse final : MessageOf<AuthenticationResponse, kAuthent
     uint32_t PlayerId{};
     // The session id of the player's character, which its game announces under it.
     uint32_t CharacterId{};
+    // The host's world (JoinService::WorldId): a guest's character records the one it last played in.
+    std::string World;
 };

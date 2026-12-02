@@ -41,6 +41,8 @@ IJoinBridge::SaveFiles FakeEngine::MakeSave()
     PlayerRecord player = ReadPlayer();
     player.Knowledge = Knowledge;
     const Actor& cPlayer = Actors.at(kPlayer);
+    // The save keeps everything its player carries, the world's stacks too.
+    player.Items = cPlayer.Items;
     player.Cell = GameId(0, cPlayer.Cell);
     player.Position = {cPlayer.Position[0], cPlayer.Position[1], cPlayer.Position[2]};
     player.Serialize(writer);
@@ -514,47 +516,18 @@ void FakeEngine::DeleteSave(const std::string& acName) noexcept
     SaveTimes.erase(acName);
 }
 
-std::vector<CharacterChoice::OwnSave> FakeEngine::OwnSaves() noexcept
+std::vector<std::string> FakeEngine::ReadCharacters() noexcept
 {
-    // An .ess file starts with its header (WriteSaveHeader, save-game.md "A save's header"): the saved player's name and
-    // level, its file time. The fake's file is its player's record after that.
-    std::vector<CharacterChoice::OwnSave> saves;
-    for (const auto& [cName, cFiles] : SavedFiles)
-    {
-        Wire::Buffer::Reader reader(std::span(reinterpret_cast<const uint8_t*>(cFiles.Game.data()), cFiles.Game.size()));
-        PlayerRecord saved;
-        saved.Deserialize(reader);
-        std::string block;
-        const auto put = [&](auto aValue) { block.append(reinterpret_cast<const char*>(&aValue), sizeof(aValue)); };
-        const auto text = [&](const std::string& acText) {
-            put(static_cast<uint16_t>(acText.size()));
-            block += acText;
-        };
-        const uint64_t cTime = SaveTimes.contains(cName) ? SaveTimes.at(cName) : 0;
-        put(uint32_t{12});
-        put(uint32_t{1});
-        text(saved.Name);
-        put(uint32_t{saved.Level});
-        text("Whiterun");
-        text("4.17.201");
-        text("NordRace");
-        put(uint16_t{0});
-        put(0.f);
-        put(0.f);
-        put(static_cast<uint32_t>(cTime));
-        put(static_cast<uint32_t>(cTime >> 32));
-        const auto cSize = static_cast<uint32_t>(block.size());
-        saves.push_back({cName, "TESV_SAVEGAME" + std::string(reinterpret_cast<const char*>(&cSize), 4) + block});
-    }
-    return saves;
+    std::vector<std::string> characters;
+    for (const auto& [cId, cData] : CharacterFiles)
+        characters.push_back(cData);
+    return characters;
 }
 
-void FakeEngine::LoadSave(const std::string& acName) noexcept
+void FakeEngine::WriteCharacter(uint64_t aId, const std::string& acData) noexcept
 {
-    if (const auto it = SavedFiles.find(acName); it != SavedFiles.end())
-        PendingLoad = {acName, it->second};
-    else
-        World::Get().GetRunner().Trigger(GameLoadFailedEvent{acName});
+    std::erase_if(CharacterFiles, [&](const auto& acFile) { return acFile.first == aId; });
+    CharacterFiles.insert(CharacterFiles.begin(), {aId, acData});
 }
 
 bool FakeEngine::Continues()

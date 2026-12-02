@@ -9,6 +9,7 @@
 
 #include <items/ContainerChangeEvent.h>
 #include <core/DifficultyChangeEvent.h>
+#include <items/PartyItems.h>
 #include <world/ActivateEvent.h>
 #include <combat/AddTargetEvent.h>
 #include <actorstate/AiStateChangeEvent.h>
@@ -202,6 +203,11 @@ void FakeEngine::AddsSpell(uint32_t aActor, uint32_t aSpell, bool aAdded, uint32
               aCause, aStory, BodyQuests.contains(aQuest));
 }
 
+bool FakeEngine::OwnItem(const Inventory::Entry& acEntry) const noexcept
+{
+    return PartyItems::OwnItem(acEntry, GetFormType(::ItemForm(acEntry.BaseId)));
+}
+
 PlayerRecord FakeEngine::ReadPlayer() const noexcept
 {
     PlayerRecord record = Player;
@@ -209,8 +215,14 @@ PlayerRecord FakeEngine::ReadPlayer() const noexcept
     record.Own = Own;
     if (record.Name.empty()) record.Name = Name;
     const Actor& cPlayer = Actors.at(kPlayer);
-    // As JoinBridge: what the player carries, from its inventory; no place. Its souls and the words it unlocked.
+    // As JoinBridge: what the player carries, from its inventory, its own stacks only and the world's it wears; no place.
+    // Its souls and the words it unlocked.
     record.Items = cPlayer.Items;
+    record.WornParty.clear();
+    for (const auto& cEntry : record.Items.Entries)
+        if (cEntry.IsWorn() && !OwnItem(cEntry))
+            record.WornParty.push_back({cEntry.BaseId, cEntry.ExtraName});
+    std::erase_if(record.Items.Entries, [this](const Inventory::Entry& acEntry) { return !OwnItem(acEntry); });
     record.Recipes = World::Get().GetRecipes().Of(record.Items);
     std::erase_if(record.Values, [](const PlayerRecord::Value& acValue) { return acValue.Index == 133; });
     record.Values.push_back({133, Souls.contains(kPlayer) ? Souls.at(kPlayer) : 0.f});
@@ -237,7 +249,10 @@ void FakeEngine::ApplyPlayer(const PlayerRecord& acRecord) noexcept
 {
     Actor& cPlayer = Actors.at(kPlayer);
     Player = acRecord;
-    Player.Key.clear();
+    Player.Account.clear();
+    Player.CharacterId = 0;
+    Player.LastWorld.clear();
+    Player.WornParty.clear();
     Player.Own = {};
     Player.Items = {};
     // SetActorInventory's RemoveAllItems: every stack's ExtraHotkey goes with the save's player's items.
@@ -247,7 +262,18 @@ void FakeEngine::ApplyPlayer(const PlayerRecord& acRecord) noexcept
         Own = acRecord.Own;
     for (const Recipe& cRecipe : acRecord.Recipes)
         World::Get().GetRecipes().Learn(cRecipe);
-    cPlayer.Items = acRecord.Items;
+    // As JoinBridge's ApplyItems: the save's player's own stacks go, the world's stay unworn, the record's own come,
+    // then the world's stacks it wore go on again.
+    std::erase_if(cPlayer.Items.Entries, [this](const Inventory::Entry& acEntry) { return OwnItem(acEntry); });
+    for (auto& entry : cPlayer.Items.Entries)
+        entry.ExtraWorn = entry.ExtraWornLeft = false;
+    for (const auto& cEntry : acRecord.Items.Entries)
+        if (cEntry.Count > 0 && OwnItem(cEntry))
+            cPlayer.Items.Entries.push_back(cEntry);
+    cPlayer.Items.CurrentMagicEquipment = acRecord.Items.CurrentMagicEquipment;
+    for (const PlayerRecord::Worn& cWorn : acRecord.WornParty)
+        if (const auto it = std::ranges::find(cPlayer.Items.Entries, cWorn.Base, &Inventory::Entry::BaseId); it != cPlayer.Items.Entries.end())
+            it->ExtraWorn = true;
     AddedSpells[kPlayer].clear();
     for (const auto& cSpell : acRecord.Spells)
         AddedSpells[kPlayer].insert(cSpell.BaseId);

@@ -20,6 +20,13 @@ inline constexpr uint32_t cGold = 0xF;       // Gold001: each player's own, inco
     return acItem.IsQuestItem || acItem.ExtraName.starts_with(cTag);
 }
 
+// A stack a player's character record keeps (docs/re/systems/save-game.md, "As built"): not the world's (a party
+// stack, a quest item or a key). Gold is each player's own.
+[[nodiscard]] inline bool OwnItem(const Inventory::Entry& acItem, uint8_t aFormType) noexcept
+{
+    return !IsParty(acItem) && aFormType != cKeyFormType;
+}
+
 // An item arriving in a player's inventory is the party's: a key, a stack a quest alias holds (a quest object or not),
 // or the story's (a quest's script). Gold is the purse's.
 [[nodiscard]] inline bool ArrivesAsParty(uint32_t aFormId, uint8_t aFormType, bool aQuestItem, bool aStoryGiven, bool aAliasHeld) noexcept

@@ -74,6 +74,7 @@ struct TransportService : Client
     struct JoinOffer
     {
         std::string PlayerKey;
+        uint64_t CharacterId{};
         bool WantsWorld{};
         bool HasCharacter{};
         bool Choosing{};

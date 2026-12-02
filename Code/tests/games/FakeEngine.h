@@ -208,8 +208,10 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     std::map<std::string, uint64_t> SaveTimes;
     void WritesSaveFile(const std::string& acName, SaveFiles aFiles);
     void DeleteSave(const std::string& acName) noexcept override;
-    std::vector<CharacterChoice::OwnSave> OwnSaves() noexcept override;
-    void LoadSave(const std::string& acName) noexcept override;
+    // This machine's character files (JoinBridge's SkyrimCoop/characters), the newest first.
+    std::vector<std::pair<uint64_t, std::string>> CharacterFiles;
+    std::vector<std::string> ReadCharacters() noexcept override;
+    void WriteCharacter(uint64_t aId, const std::string& acData) noexcept override;
     bool FailsCoSaveWrite = false; // WriteAndLoad writes the .ess, then fails on the .skse
     // The main menu's Continue (ContinueLastSavedGame 52117, 52898): loads the newest save of any character, by
     // file time; false when the folder has none.
@@ -232,6 +234,8 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     bool WriteHeldSave(const std::string& acId, const std::string& acData) noexcept override;
     void DropHeldSave(const std::string& acId) noexcept override;
     PlayerRecord ReadPlayer() const noexcept override;
+    // A stack a character record keeps (PartyItems::OwnItem), by the item's form type here.
+    [[nodiscard]] bool OwnItem(const Inventory::Entry& acEntry) const noexcept;
     void ApplyPlayer(const PlayerRecord& acRecord) noexcept override;
     PlayerKnowledge Knowledge; // native ingredient/enchantment forms, separate from the actor's state
     PlayerKnowledge ReadKnowledge() const noexcept override { return Knowledge; }

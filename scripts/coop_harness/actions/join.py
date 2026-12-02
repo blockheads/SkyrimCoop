@@ -409,19 +409,21 @@ class JoinActions:
 
 
     def picker_rows(ctx, instance="client"):
-        """The join panel's character picker: [{"kind": kept|bring|own_save|new, "key", "name", "level", "place"}]."""
+        """The join panel's character picker: [{"kind": kept|mine|bring|new, "key", "name", "level"}]."""
         return ctx.join_status(instance).get("characters") or []
 
 
-    def joins_picking(ctx, what, kind, name=None, timeout=240):
+    def joins_picking(ctx, what, kind, name=None, timeout=240, key=None):
         """The client's game joins as a Steam invite does: the host's gate answers with the player's characters, the
-        join panel lists them, and the player presses the number of the first row of `kind` (and `name`); then the join
+        join panel lists them, and the player presses the number of the first row of `kind` (and `name`, `key`: the
+        character's id, for characters sharing a name); then the join
         goes on with it. Returns the rows shown."""
         ctx.player_command("client", {"cmd": "join_world", "port": ctx.session_port(), "choose": True})
         ctx.wait_for(f"[client] {what}: the host's gate answers with its characters; the picker shows",
                      lambda: ctx.join_status("client").get("state") == "choosing_character", 30)
         rows = ctx.picker_rows()
-        index = next((i for i, row in enumerate(rows) if row["kind"] == kind and (name is None or row["name"] == name)), None)
+        index = next((i for i, row in enumerate(rows) if row["kind"] == kind and (name is None or row["name"] == name)
+                      and (key is None or row.get("key") == key)), None)
         if index is None or index > 8:
             raise ctx.failure(f"[client] {what}: no {kind} row {name or ''} among the first nine: {rows}")
         element = ctx.ui_element("client", f"pick-{index}")

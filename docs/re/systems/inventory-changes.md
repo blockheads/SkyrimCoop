@@ -428,12 +428,17 @@ papyrus::ObjectReference::RemoveAllItems 56215 (0x140A480D0, read)
   pass 1: 441568 InventoryChanges__RemoveAllItems_BaseContainer, the base container's items
           (a list with ExtraLeveledItem 0x2E skipped: 11701)
   pass 2: 441570 InventoryChanges__RemoveAllItems_Changes, the changes' entries
-          the player's quest object (InventoryEntryData::IsQuestObject) is skipped unless the target takes it
+          the player's quest object (InventoryEntryData::IsQuestObject 16005) is skipped unless the target takes it
+          the target takes it (0x1402292F0 InventoryEntryData__TargetTakesQuestObject, read): the target's own
+          ExtraAliasInstanceArray (0x88) has a quest-object alias (flag 4) of the same quest as the stack's
 ```
 
 So a guest's player keeps the host's save's quest objects through the apply (read, not measured), whatever
 the record holds; `InventoryService::OnNotifyPartyItems` tags them in place. A record's own quest items never
-matter there: `JoinService::ReadBrought` strips them before sending.
+matter there: a record holds none (`PartyItems::OwnItem`, save-game.md "Characters: as built"). The apply's adds run under
+`ScopedInventoryOverride`, which the add hook (`HookAddInventoryItem`) skips, so no item the record brings is an
+arrival. Since 2026-12-02 the apply (`JoinBridge::ApplyItems`) removes only the save player's own stacks, not
+`RemoveAllItems`, and a record carries no key: a key found with another host stays with that world.
 
 ## Gold: income shared, a spend its spender's (2026-12-02, IDA 1.7.104, read)
 

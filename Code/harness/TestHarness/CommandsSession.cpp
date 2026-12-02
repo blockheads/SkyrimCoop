@@ -179,7 +179,8 @@ nlohmann::json Describe(const PlayerRecord& acRecord)
     nlohmann::json recipes = nlohmann::json::array();
     for (const Recipe& cRecipe : acRecord.Recipes)
         recipes.push_back(cRecipe.Id().BaseId);
-    return {{"key", acRecord.Key}, {"name", acRecord.Name}, {"level", acRecord.Level}, {"base_bytes", acRecord.Base.size()},
+    return {{"key", std::format("{:016x}", acRecord.CharacterId)}, {"account", acRecord.Account}, {"last_world", acRecord.LastWorld},
+            {"name", acRecord.Name}, {"level", acRecord.Level}, {"base_bytes", acRecord.Base.size()},
             {"perk_points", acRecord.PerkPoints}, {"perks", perks}, {"spells", spells}, {"skills", skills}, {"values", values},
             {"permanent_values", permanent}, {"items", items}, {"tints", tints}, {"weight", acRecord.Weight}, {"words", words},
             {"ingredient_effects", ingredients}, {"enchantments", enchantments}, {"knowledge_present", acRecord.Knowledge.Present},
@@ -190,14 +191,15 @@ nlohmann::json Describe(const PlayerRecord& acRecord)
             {"position", acRecord.Position}};
 }
 
-// {"cmd": "player_record"}: this game's player's character as the join flow reads it (IJoinBridge::ReadPlayer), and
-// the key it joins under.
+// {"cmd": "player_record"}: this game's player's character as the join flow reads it (IJoinBridge::ReadPlayer), its
+// account and its id ("key").
 nlohmann::json PlayerRecordOf(Harness&, const nlohmann::json&)
 {
     auto& world = World::Get();
     PlayerRecord record = world.ctx().at<IJoinBridge&>().ReadPlayer();
     record.Knowledge = world.ctx().at<IJoinBridge&>().ReadKnowledge();
-    record.Key = world.ctx().at<JoinService>().PlayerKey();
+    record.Account = world.ctx().at<JoinService>().PlayerKey();
+    record.CharacterId = world.ctx().at<JoinService>().CharacterId();
     return {{"ok", true}, {"record", Describe(record)}};
 }
 
@@ -210,10 +212,22 @@ nlohmann::json Records(Harness&, const nlohmann::json&)
     return {{"ok", true}, {"records", records}};
 }
 
-// {"cmd": "forget_record", "key": "..."}: the host's game no longer keeps that player's character (a fresh save for it).
+// {"cmd": "forget_record", "key": "<id hex>" | "account": "..."[, "here": true]}: the game's save no longer keeps that
+// character (or any of the account's); with "here", neither does this machine, that character's file or all of them
+// (CharacterRecords, IJoinBridge).
 nlohmann::json ForgetRecord(Harness&, const nlohmann::json& acRequest)
 {
-    World::Get().ctx().at<SaveService>().GetRecords().Remove(acRequest.value("key", std::string()));
+    auto& records = World::Get().ctx().at<SaveService>().GetRecords();
+    const uint64_t cId = std::strtoull(acRequest.value("key", std::string()).c_str(), nullptr, 16);
+    const std::string cAccount = acRequest.value("account", std::string());
+    std::vector<uint64_t> forgotten;
+    for (const auto& [cKept, cRecord] : records.All())
+        if (cKept == cId || (!cAccount.empty() && cRecord.Account == cAccount))
+            forgotten.push_back(cKept);
+    for (const uint64_t cKept : forgotten)
+        records.Remove(cKept);
+    if (acRequest.value("here", false))
+        EngineCalls::ForgetCharactersHere(cId);
     return Ok();
 }
 

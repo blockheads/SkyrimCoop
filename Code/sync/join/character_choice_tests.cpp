@@ -2,106 +2,68 @@
 #include <Structs/PlayerRecord.h>
 #include <catch2/catch.hpp>
 
-#include <cstring>
+#include <format>
 
 namespace
 {
-// An .ess file's start as WriteSaveHeader (Save_Impl) writes it.
-std::string Save(const std::string& acName, uint32_t aLevel, const std::string& acPlace, uint64_t aFileTime, uint32_t aVersion = 12)
+PlayerRecord Mine(uint64_t aId, const std::string& acName, uint16_t aLevel, const std::string& acWorld = {})
 {
-    std::string block;
-    const auto put = [&](auto aValue) { block.append(reinterpret_cast<const char*>(&aValue), sizeof(aValue)); };
-    const auto text = [&](const std::string& acText) {
-        put(static_cast<uint16_t>(acText.size()));
-        block += acText;
-    };
-    put(aVersion);
-    put(uint32_t{7});
-    text(acName);
-    put(aLevel);
-    text(acPlace);
-    text("4.12.201");
-    text("NordRace");
-    put(uint16_t{1});
-    put(10.f);
-    put(200.f);
-    put(static_cast<uint32_t>(aFileTime));
-    put(static_cast<uint32_t>(aFileTime >> 32));
-    put(uint32_t{320});
-    put(uint32_t{192});
-    put(uint16_t{2});
-    std::string file = "TESV_SAVEGAME";
-    const auto cSize = static_cast<uint32_t>(block.size());
-    file.append(reinterpret_cast<const char*>(&cSize), 4);
-    return file + block + "screenshot and the rest";
-}
-
-std::string Name(uint32_t aId, int aNumber, bool aModded = true)
-{
-    return std::format("Save{}_{:08X}_{}_4C79646961_Whiterun_000123_20261108211500_1_1", aNumber, aId, aModded ? 1 : 0);
+    PlayerRecord record;
+    record.CharacterId = aId;
+    record.Name = acName;
+    record.Level = aLevel;
+    record.LastWorld = acWorld;
+    return record;
 }
 } // namespace
 
-TEST_CASE("A save's header gives its character's name, level and place", "[save][join]")
-{
-    const auto cHeader = CharacterChoice::ParseHeader(Save("Lydia", 12, "Whiterun", 0x01DB'0000'1234'5678));
-    REQUIRE(cHeader);
-    CHECK(cHeader->Name == "Lydia");
-    CHECK(cHeader->Level == 12);
-    CHECK(cHeader->Place == "Whiterun");
-    CHECK(cHeader->FileTime == 0x01DB'0000'1234'5678);
-
-    CHECK_FALSE(CharacterChoice::ParseHeader("not a save"));
-    CHECK_FALSE(CharacterChoice::ParseHeader(Save("Lydia", 12, "Whiterun", 1).substr(0, 30)));
-    CHECK_FALSE(CharacterChoice::ParseHeader(Save("Lydia", 12, "Whiterun", 1, 6)));
-}
-
-TEST_CASE("A player's characters in the host's save are its account and numbered keys", "[join]")
-{
-    CHECK(CharacterChoice::IsOf("steam:7", "steam:7"));
-    CHECK(CharacterChoice::IsOf("steam:7", "steam:7/2"));
-    CHECK_FALSE(CharacterChoice::IsOf("steam:7", "steam:70"));
-    CHECK_FALSE(CharacterChoice::IsOf("", "steam:7"));
-
-    CHECK(CharacterChoice::NextKey("steam:7", {}) == "steam:7");
-    CHECK(CharacterChoice::NextKey("steam:7", {{"steam:7", "Lydia", 12}}) == "steam:7/2");
-    CHECK(CharacterChoice::NextKey("steam:7", {{"steam:7", "Lydia", 12}, {"steam:7/2", "Mjoll", 3}}) == "steam:7/3");
-    CHECK(CharacterChoice::NextKey("steam:7", {{"steam:7/2", "Mjoll", 3}}) == "steam:7");
-}
-
-TEST_CASE("The picker lists the host's characters, the game's own, each own character's newest save and a new one", "[join]")
+TEST_CASE("The picker lists each of the player's characters once, then the game's own and a new one", "[join]")
 {
     using enum CharacterOption::Kind;
-    const std::vector<CharacterSummary> cKept{{"steam:7", "Lydia", 12}, {"steam:7/2", "Mjoll", 3}};
-    PlayerRecord brought;
-    brought.Name = "Serana";
-    brought.Level = 40;
+    const std::vector<CharacterSummary> cKept{{1, "Lydia", 12}, {2, "Mjoll", 3}};
+    // This machine keeps Mjoll (played since) and Aela, the newest first.
+    const std::vector<PlayerRecord> cMine{Mine(2, "Mjoll", 9), Mine(3, "Aela", 6)};
+    const PlayerRecord cBrought = Mine(4, "Serana", 40);
 
-    // In a game: this one first, then the host's; no saves to load, no new character.
-    const auto cInGame = CharacterChoice::Options(cKept, &brought, {{Name(0xA, 1), Save("Aela", 5, "Riften", 10)}}, false);
-    REQUIRE(cInGame.size() == 3);
-    CHECK(cInGame[0] == CharacterOption{.Type = kBring, .Name = "Serana", .Level = 40});
-    CHECK(cInGame[1] == CharacterOption{.Type = kKept, .Key = "steam:7", .Name = "Lydia", .Level = 12});
-    CHECK(cInGame[2].Key == "steam:7/2");
+    // In a game: its own character after the player's, no new one.
+    const auto cInGame = CharacterChoice::Options(cKept, cMine, &cBrought, false);
+    REQUIRE(cInGame.size() == 4);
+    CHECK(cInGame[0] == CharacterOption{.Type = kKept, .Id = 2, .Name = "Mjoll", .Level = 9});
+    CHECK(cInGame[1] == CharacterOption{.Type = kMine, .Id = 3, .Name = "Aela", .Level = 6});
+    CHECK(cInGame[2] == CharacterOption{.Type = kKept, .Id = 1, .Name = "Lydia", .Level = 12});
+    CHECK(cInGame[3] == CharacterOption{.Type = kBring, .Id = 4, .Name = "Serana", .Level = 40});
 
-    // At the main menu: each character once ({id, modded}, as the engine's catalogue), by its newest save, the newest
-    // character first; saves of no character (a scratch save, a console save) and unreadable ones are left out.
-    const std::vector<CharacterChoice::OwnSave> cSaves{
-        {Name(0xA, 1), Save("Aela", 5, "Riften", 10)},     {Name(0xA, 2), Save("Aela", 6, "Falkreath", 30)},
-        {Name(0xB, 3), Save("Brelyna", 9, "Winterhold", 20)}, {Name(0xB, 5, false), Save("Brelyna", 2, "Helgen", 5)},
-        {"SkyrimCoopJoin", Save("Host", 50, "Solitude", 99)}, {Name(0xC, 4), "broken"}};
-    const auto cAtMenu = CharacterChoice::Options(cKept, nullptr, cSaves, true);
-    REQUIRE(cAtMenu.size() == 6);
-    CHECK(cAtMenu[2] == CharacterOption{.Type = kOwnSave, .Key = Name(0xA, 2), .Name = "Aela", .Level = 6, .Place = "Falkreath"});
-    CHECK(cAtMenu[3].Name == "Brelyna");
-    CHECK(cAtMenu[4] == CharacterOption{.Type = kOwnSave, .Key = Name(0xB, 5, false), .Name = "Brelyna", .Level = 2, .Place = "Helgen"});
-    CHECK(cAtMenu[5] == CharacterOption{.Type = kNew});
+    // The game still plays a character of the list: one row for it.
+    const auto cStill = CharacterChoice::Options(cKept, cMine, &cMine[1], false);
+    REQUIRE(cStill.size() == 3);
+    CHECK(cStill[1].Id == 3);
+
+    // At the main menu: no game's own, a new one last.
+    const auto cAtMenu = CharacterChoice::Options(cKept, cMine, nullptr, true);
+    REQUIRE(cAtMenu.size() == 4);
+    CHECK(cAtMenu[3] == CharacterOption{.Type = kNew});
+    CHECK(CharacterChoice::Options({}, {}, nullptr, true) == std::vector{CharacterOption{.Type = kNew}});
 
     // A player keeping the most characters picks one of them: no new one, brought or made.
     std::vector<CharacterSummary> full;
     for (uint64_t i = 0; i < CharacterSummary::kMaxCharacters; ++i)
-        full.push_back({std::format("steam:7/{}", i + 2), "Lydia", 1});
-    const auto cFull = CharacterChoice::Options(full, &brought, cSaves, true);
+        full.push_back({i + 10, "Lydia", 1});
+    const auto cFull = CharacterChoice::Options(full, {}, &cBrought, true);
     CHECK(cFull.size() == full.size());
     CHECK(std::ranges::all_of(cFull, [](const CharacterOption& acOption) { return acOption.Type == kKept; }));
+}
+
+TEST_CASE("The host's copy joins when this machine last played it in that world, else this machine's", "[join]")
+{
+    const PlayerRecord cKept = Mine(1, "Lydia", 12, "A");
+    const PlayerRecord cHere = Mine(1, "Lydia", 15, "A");
+    const PlayerRecord cElsewhere = Mine(1, "Lydia", 20, "B");
+    // One timeline: the host's load rolled it back, and the host's copy is that.
+    CHECK(CharacterChoice::Applies(&cKept, &cHere, "A") == &cKept);
+    // Played with another host since: its progress there.
+    CHECK(CharacterChoice::Applies(&cKept, &cElsewhere, "A") == &cElsewhere);
+    // Only one of them.
+    CHECK(CharacterChoice::Applies(&cKept, nullptr, "A") == &cKept);
+    CHECK(CharacterChoice::Applies(nullptr, &cElsewhere, "A") == &cElsewhere);
+    CHECK(CharacterChoice::Applies(nullptr, nullptr, "A") == nullptr);
 }
