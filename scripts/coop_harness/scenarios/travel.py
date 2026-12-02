@@ -1,7 +1,7 @@
 """Scenarios travel for the co-op harness."""
 import math
 import time
-from ..comparisons import is_close
+from ..comparisons import distance, is_close
 from ..common import (
     HOME_CELL,
     INN,
@@ -182,8 +182,11 @@ def scenario_party_fast_travels(ctx):
         ctx.both_go(HOME_CELL)
 
 
+ARRIVAL_GAP = 500.0  # units from a MoveTo's target: the party arrives beside the one moved
+
+
 def scenario_guest_quest_teleport(ctx):
-    """The quest MoveTo native on a guest's own body leads the party to its destination."""
+    """The quest MoveTo native on a guest's own body leads the party to its destination: both players at its door."""
     try:
         before = ctx.player_cell("")
         ctx.player_command("client", {"cmd": "papyrus_call", "class": "ObjectReference", "function": "MoveTo",
@@ -192,6 +195,12 @@ def scenario_guest_quest_teleport(ctx):
         ctx.wait_for("the guest's quest-native teleport arrives", lambda: ctx.player_cell("client") != before, 30)
         ctx.follows("", before)
         ctx.players_together("the guest's quest teleport carries the party")
+        # Both at the MoveTo's destination, the inn's door, not only somewhere new.
+        for name in ("client", ""):
+            gap = distance(ctx.my_position(name), ctx.place_of(name, INN_DOOR_INSIDE))
+            if gap > ARRIVAL_GAP:
+                raise ctx.failure(f"[{name or 'host'}] the party arrived {gap:.0f} units from the MoveTo's door "
+                                  f"{INN_DOOR_INSIDE:X}, more than {ARRIVAL_GAP:.0f}")
     finally:
         ctx.both_go(HOME_CELL)
 

@@ -265,6 +265,12 @@ class InputActions:
                       IRON_SWORD, "holds the sword")
 
 
+    def take_back(ctx, instance, item, count):
+        """The player carries `count` of `item` again: what a flow gave (give_sword) taken back, its copy following."""
+        if (extra := (ctx.item_count(instance, 0x14, item) or 0) - count) > 0:
+            ctx.console_on(instance, f"player.removeitem {item:08X} {extra}")
+
+
     def give_spell(ctx, instance, spell):
         ctx.equip_in_hand(instance, [f"player.addspell {spell:08X}", f"player.equipspell {spell:08X} right",
                                  "player.restoreav magicka 1000"], spell, "holds the spell")

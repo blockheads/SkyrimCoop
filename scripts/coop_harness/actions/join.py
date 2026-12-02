@@ -20,6 +20,7 @@ from ..common import (
     NAME_ACCEPT,
     NEW_CHARACTER_NAME,
     NPC_FACE,
+    NPC_FACTIONS,
     NPC_RACE,
     NPC_SKILLS,
     QUICKLOAD_KEY,
@@ -615,7 +616,7 @@ class JoinActions:
     def copy_base_differences(ctx, copy):
         """Where the host's copy's base saves other bytes than the client's player's base, section by section of the client's
         recorded change flags ("" when none). The race section only by its race: a copy's base has no original race
-        (TESNPC::Create clears it for facegen)."""
+        (TESNPC::Create clears it for facegen). The factions section as the engine reads them, base and reference."""
         recorded = ctx.form_save("client", 0x14, base=True)["flags"]
         own = {1 << bit: ctx.form_save("client", 0x14, base=True, flags=1 << bit)["data"] for bit in range(32) if recorded & (1 << bit)}
         theirs = {flag: ctx.form_save("", copy, base=True, flags=flag)["data"] for flag in own}
@@ -623,7 +624,20 @@ class JoinActions:
             own[NPC_RACE], theirs[NPC_RACE] = own[NPC_RACE][:8], theirs[NPC_RACE][:8]
         if NPC_SKILLS in own:
             own[NPC_SKILLS], theirs[NPC_SKILLS] = ctx.unpadded_skills(own[NPC_SKILLS]), ctx.unpadded_skills(theirs[NPC_SKILLS])
+        if NPC_FACTIONS in own:
+            # A created base's faction writes go to its reference (37677, ExtraFactionChanges): read both, as the engine.
+            own[NPC_FACTIONS], theirs[NPC_FACTIONS] = ctx.factions_of("client", 0x14), ctx.factions_of("", copy)
         return ", ".join(f"{flag:#x} ({ctx.section_shown(own[flag])} -> {ctx.section_shown(theirs[flag])})" for flag in own if theirs[flag] != own[flag])
+
+
+    def factions_of(ctx, instance, actor):
+        """The actor's factions as the engine reads them (harness `factions`): its base's list overridden by its
+        reference's changes, a rank of -1 leaving one. {faction: rank}."""
+        factions = {}
+        for row in sorted(ctx.player_command(instance, {"cmd": "factions", "actor": actor})["factions"],
+                          key=lambda row: row["reference"]):
+            factions[row["faction"]] = row["rank"]
+        return {faction: rank for faction, rank in factions.items() if rank >= 0}
 
 
     def input_state(ctx, instance):

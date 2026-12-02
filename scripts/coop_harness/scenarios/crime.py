@@ -99,6 +99,10 @@ def guest_theft(ctx, from_menu=False, alarm=None):
         crime(ctx, action="reset_alarm", actor=old_witness)
         ctx.console_on("", f"{old_witness:X}.disable")
         npc_copy = ctx.copy_of("client", ctx.host_npc_state(npc)["session_id"])
+        # The witness placed beside the host can bump it: a bump's noise (iSoundLevelLoud, 5 s) is heard through
+        # invisibility (stealth.md, "A player's noise"). The control starts once the host is quiet.
+        ctx.wait_for("the host makes no noise (a bump's is over)",
+                    lambda: not ctx.player_command("", {"cmd": "sight", "actor": npc, "target": 0x14}).get("target_noise"), 8)
         ctx.wait_for("the host is unseen in the guest theft control",
                     lambda: crime(ctx, action="detection", actor=npc, target=0x14)["level"] <= 0, 10,
                     explain=lambda: ctx.player_command("", {"cmd": "sight", "actor": npc, "target": 0x14}))

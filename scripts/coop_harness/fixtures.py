@@ -2,6 +2,7 @@
 import json
 import math
 import time
+from .errors import TestFailure
 from .comparisons import distance, is_close, near
 from .common import (
     CLEAR_WEATHER,
