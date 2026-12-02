@@ -933,27 +933,32 @@ SCENARIO("A late-joining guest can drag a host NPC's corpse another guest alread
         return cFirstBone(0).Rests > 0;
     }, "the guard lies at rest before the first drag");
 
-    first.Grabbed = BodyKey{.Actor = cSession, .Index = 0};
-    for (int frame = 1; frame <= 60; ++frame)
-    {
-        for (uint8_t i = 0; i < kRagdollBodies; ++i)
+    const auto drag = [&](World& aDragger, FakeEngine& aEngine, const auto& acBone, int aFrames, const char* acpStep) {
+        aEngine.Grabbed = BodyKey{.Actor = cSession, .Index = 0};
+        for (int frame = 1; frame <= aFrames; ++frame)
         {
-            auto& bone = cFirstBone(i);
-            bone.Awake = true;
-            bone.Flight.Resting = false;
-            bone.Flight.Body.Position.x += 2.f;
-            bone.Flight.Body.LinearVelocity = {};
+            for (uint8_t i = 0; i < kRagdollBodies; ++i)
+            {
+                auto& bone = acBone(i);
+                bone.Awake = true;
+                bone.Flight.Resting = false;
+                bone.Flight.Body.Position.x += 2.f;
+                bone.Flight.Body.LinearVelocity = {};
+            }
+            party.Frame();
         }
-        party.Frame();
-    }
-    party.As(party.Guest(0), [&] { first.Grabbed.reset(); });
-    party.Until([&] {
-        for (uint8_t i = 0; i < kRagdollBodies; ++i)
-            if (cFirstBone(i).Awake || cHostBone(i).Awake ||
-                glm::distance(cHostBone(i).Flight.Body.Position, cFirstBone(i).Flight.Body.Position) >= FakeEngine::kRagdollNear)
-                return false;
-        return true;
-    }, "the guard settles after the first guest's drag");
+        party.As(aDragger, [&] { aEngine.Grabbed.reset(); });
+        party.Until([&] {
+            for (uint8_t i = 0; i < kRagdollBodies; ++i)
+                if (acBone(i).Awake || cHostBone(i).Awake ||
+                    glm::distance(cHostBone(i).Flight.Body.Position, acBone(i).Flight.Body.Position) >= FakeEngine::kRagdollNear)
+                    return false;
+            return true;
+        }, acpStep);
+    };
+
+    for (int grab = 0; grab < 3; ++grab)
+        drag(party.Guest(0), first, cFirstBone, grab == 2 ? 40 : 15, "the guard settles after the first guest's drag");
     for (int i = 0; i < 90; ++i)
         party.Frame();
     const glm::vec3 cAfterFirst = cHostBone(0).Flight.Body.Position;
@@ -979,27 +984,20 @@ SCENARIO("A late-joining guest can drag a host NPC's corpse another guest alread
         return true;
     }, "the late joiner's copy rests where the first guest left it");
 
-    late.Grabbed = BodyKey{.Actor = cSession, .Index = 0};
-    for (int frame = 1; frame <= 60; ++frame)
-    {
-        for (uint8_t i = 0; i < kRagdollBodies; ++i)
-        {
-            auto& bone = cLateBone(i);
-            bone.Awake = true;
-            bone.Flight.Resting = false;
-            bone.Flight.Body.Position.x += 2.f;
-            bone.Flight.Body.LinearVelocity = {};
-        }
-        party.Frame();
-    }
-    party.As(party.Guest(1), [&] { late.Grabbed.reset(); });
+    drag(party.Guest(1), late, cLateBone, 60, "the host's corpse moves with the late joiner's drag and settles there");
+    const glm::vec3 cAfterLate = cHostBone(0).Flight.Body.Position;
+    CHECK(glm::distance(cAfterLate, cAfterFirst) > 80.f);
+
+    // First guest already dragged up to HoldSeq 3 before retirement; after following HoldSeq 1, its repeat grab must still advance for the party.
     party.Until([&] {
         for (uint8_t i = 0; i < kRagdollBodies; ++i)
-            if (cLateBone(i).Awake || cHostBone(i).Awake ||
-                glm::distance(cHostBone(i).Flight.Body.Position, cLateBone(i).Flight.Body.Position) >= FakeEngine::kRagdollNear)
+            if (cFirstBone(i).Awake ||
+                glm::distance(cHostBone(i).Flight.Body.Position, cFirstBone(i).Flight.Body.Position) >= FakeEngine::kRagdollNear)
                 return false;
-        return glm::distance(cHostBone(0).Flight.Body.Position, cAfterFirst) > 80.f;
-    }, "the host's corpse moves with the late joiner's drag and settles there");
+        return true;
+    }, "the first guest's copy rests where the late joiner left it");
+    drag(party.Guest(0), first, cFirstBone, 60, "the host's corpse moves when the first guest grabs it again");
+    CHECK(glm::distance(cHostBone(0).Flight.Body.Position, cAfterLate) > 80.f);
 }
 
 SCENARIO("A host NPC is knocked down alive: its copy goes down with it and lies as the host's, bone by bone", "[physics]")

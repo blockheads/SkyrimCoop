@@ -87,9 +87,11 @@ private:
     struct Entry
     {
         Claim Is{};
+        Claim Highest{}; // never forgets a higher claim sent or heard, even after a retired host epoch resets
         uint64_t Touched{};
         std::optional<uint64_t> StillSince; // its group's, while waiting to rest
     };
+    static void Remember(Entry& aEntry) noexcept;
     [[nodiscard]] static bool Same(const Claim& acA, const Claim& acB) noexcept
     {
         return acA.HoldSeq == acB.HoldSeq && acA.AuthSeq == acB.AuthSeq;

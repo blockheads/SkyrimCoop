@@ -4177,18 +4177,29 @@ class PackDuoTests(unittest.TestCase):
         session.world_state = world_state
         session.object_command = object_command
         session.console_on = console_on
-        session.at_rest = lambda game, obj, timeout=5: None
+        session.at_rest = lambda game, obj, timeout=5: console_log.append(("at_rest", game, obj))
         session.object_events = object_events
         session.wait_for = wait_for
 
         diffs = session.world_change_reaches_guest("lock", ("DOOR", 0), [], "{r}.lock 25", ["{r}.unlock"], {ref: dict(host_ref)})
         self.assertEqual(diffs, {})
-        self.assertEqual(console_log[:2], [("", {"cmd": "door_open", "object": ref, "open": False}),
+        self.assertEqual(console_log[:4], [("at_rest", "", ref),
+                                           ("at_rest", "client", ref),
+                                           ("", {"cmd": "door_open", "object": ref, "open": False}),
                                            ("client", {"cmd": "door_open", "object": ref, "open": False})])
         self.assertEqual(console_log[-2:], [("", {"cmd": "door_open", "object": ref, "open": True, "snap": False}),
                                             ("client", {"cmd": "door_open", "object": ref, "open": True, "snap": False})])
         self.assertEqual((host_ref["open_state"], guest_ref["open_state"]), (1, 1))
         self.assertGreaterEqual(event_calls["client"], 2)
+
+        # If either door never stops swinging before staging, fail that change with "stage" without issuing door_open.
+        console_log.clear()
+        orig_at_rest = session.at_rest
+        session.at_rest = Mock(side_effect=TestFailure("[client] door swinging"))
+        swinging = session.world_change_reaches_guest("lock", ("DOOR", 0), [], "{r}.lock 25", ["{r}.unlock"], {ref: dict(host_ref)})
+        self.assertIn("stage", swinging)
+        self.assertEqual(console_log, [])
+        session.at_rest = orig_at_rest
 
         # If staging fails on the guest, the failure still surfaces AND both games reopen in cleanup.
         console_log.clear()

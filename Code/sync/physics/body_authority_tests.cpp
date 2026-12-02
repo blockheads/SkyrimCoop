@@ -490,3 +490,24 @@ TEST_CASE("Retire drops ownership while keeping sequence numbers to refuse stale
     CHECK(host.Accept(kGuest, {.Frame = {.Key = cBone}, .Author = BodyAuthor::kYou, .AuthSeq = 3, .HoldSeq = 1}));
     CHECK(host.Accept(kOther, {.Frame = {.Key = cBone}, .Author = BodyAuthor::kYou, .AuthSeq = 1, .HoldSeq = 2, .Held = true}));
 }
+
+TEST_CASE("A guest keeps its highest HoldSeq across a lower-epoch host stream and grabs past it", "[physics][authority]")
+{
+    BodyAuthority guest;
+    const BodyKey cBone{.Actor = 9, .Index = 0};
+    for (int i = 0; i < 3; ++i)
+    {
+        REQUIRE(guest.Grab(cBone, kGuest, 20 * i));
+        guest.Release(cBone, kGuest);
+        REQUIRE(guest.Rest(kGuest, {cBone}, {}, 10000 + 20 * i).size() == 1);
+    }
+    REQUIRE(guest.Of(cBone).HoldSeq == 3);
+    CHECK(guest.Hear({.Frame = {.Key = cBone}, .Author = BodyAuthor::kNone, .AuthSeq = 3, .HoldSeq = 3, .AtRest = true}, kGuest) ==
+          BodyAuthority::Heard::kConfirmed);
+
+    // Late joiner starts at HoldSeq 1 after retirement; guest follows it on screen, then grabs at HoldSeq 4.
+    CHECK(guest.Hear({.Frame = {.Key = cBone}, .Author = BodyAuthor::kOther, .HoldSeq = 1, .Held = true}, kGuest) == BodyAuthority::Heard::kApply);
+    CHECK(guest.Hear({.Frame = {.Key = cBone}, .Author = BodyAuthor::kNone, .AuthSeq = 1, .HoldSeq = 1, .AtRest = true}, kGuest) == BodyAuthority::Heard::kApply);
+    REQUIRE(guest.Grab(cBone, kGuest, 5000));
+    CHECK(guest.Of(cBone).HoldSeq == 4);
+}

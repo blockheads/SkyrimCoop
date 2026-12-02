@@ -156,10 +156,17 @@ class PhysicsActions:
         for line in stage:
             for game in ("", "client"):
                 ctx.console_on(game, line.format(**values))
+        differences = {}
+        if name in ("lock", "open"):
+            try:
+                for game in ("", "client"):
+                    ctx.at_rest(game, ref)
+            except TestFailure as error:
+                differences["stage"] = str(error)
+                return differences
         original_open = (ctx.world_state("", [ref]).get(ref) or {}).get("open_state") if name in ("lock", "open") else None
         needs_close = original_open is not None and original_open != 3
         was_open = original_open in (1, 2)
-        differences = {}
         try:
             if needs_close:
                 # Cmd_Lock (0x140358cd2) snaps an open door shut silently; snap both games closed at rest first.
