@@ -1197,8 +1197,9 @@ SCENARIO("A guest's active summon spell does not stick the instant caster on a h
                 "the host receives the guest's record with its active self buff");
     const auto* cpKept = Records(host).Find(cKey);
     REQUIRE(cpKept != nullptr);
-    REQUIRE(cpKept->Own.Effects.size() == 1);
-    CHECK(cpKept->Own.Effects[0].Spell == GameId(0, 0x000FB99A));
+    const PlayerRecord cKept = *cpKept;
+    REQUIRE(cKept.Own.Effects.size() == 1);
+    CHECK(cKept.Own.Effects[0].Spell == GameId(0, 0x000FB99A));
 
     hostEngine.TimedEffects = {{FakeEngine::kConjureFamiliar, 0, 5.f, 60.f}};
     HostSaves(party, "Chosen");
@@ -1214,7 +1215,7 @@ SCENARIO("A guest's active summon spell does not stick the instant caster on a h
 
     THEN("loading a legacy guest record with a summon neither recreates the summon nor sticks the instant caster")
     {
-        PlayerRecord legacy = *cpKept;
+        PlayerRecord legacy = cKept;
         legacy.Own.Effects.push_back({GameId(0, FakeEngine::kConjureFamiliar), 0, 5.f, 60.f});
         party.As(host, [&] { Records(host).Put(std::move(legacy)); });
         HostSaves(party, "Legacy");
@@ -1238,5 +1239,7 @@ SCENARIO("A guest's active summon spell does not stick the instant caster on a h
                     std::chrono::seconds{static_cast<int64_t>(JoinService::kLoadSeconds)});
         CHECK(guestEngine.GetCastingSpellFormId(FakeEngine::kPlayer, 3) == 0);
         CHECK(guestEngine.Casts.empty());
+        CHECK(guestEngine.TimedEffects.empty());
+        CHECK(guestEngine.ReadPlayer().Own.Effects.empty());
     }
 }

@@ -211,13 +211,21 @@ class PhysicsActions:
                     ctx.wait_for(f"[both] {ref:X}'s events alike", lambda: ctx.object_events("", since[""], ref) == ctx.object_events("client", since["client"], ref), 3)
         finally:
             if was_open:
+                reopen_error = None
                 for game in ("", "client"):
-                    with contextlib.suppress(TestFailure):
-                        ctx.object_command(game, {"cmd": "door_open", "object": ref, "open": True})
-                with contextlib.suppress(TestFailure):
-                    ctx.wait_for(f"[host] {ref:X} reopened after {name}",
-                                 lambda: (ctx.world_state("", [ref]).get(ref) or {}).get("open_state") == 1, 3)
-                if left := ctx.guest_matches(ref):
+                    try:
+                        ctx.object_command(game, {"cmd": "door_open", "object": ref, "open": True, "snap": False})
+                    except TestFailure as error:
+                        reopen_error = reopen_error or str(error)
+                for game in ("", "client"):
+                    try:
+                        ctx.wait_for(f"[{game or 'host'}] {ref:X} reopened after {name}",
+                                     lambda g=game: (ctx.world_state(g, [ref]).get(ref) or {}).get("open_state") == 1, 3)
+                    except TestFailure as error:
+                        reopen_error = reopen_error or str(error)
+                if reopen_error:
+                    differences.setdefault("restore open", reopen_error)
+                elif left := ctx.guest_matches(ref):
                     differences.setdefault("restore open", "; ".join(f"{f} {t}" for f, t in left.items()))
 
 

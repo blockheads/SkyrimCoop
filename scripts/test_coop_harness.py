@@ -4185,8 +4185,8 @@ class PackDuoTests(unittest.TestCase):
         self.assertEqual(diffs, {})
         self.assertEqual(console_log[:2], [("", {"cmd": "door_open", "object": ref, "open": False}),
                                            ("client", {"cmd": "door_open", "object": ref, "open": False})])
-        self.assertEqual(console_log[-2:], [("", {"cmd": "door_open", "object": ref, "open": True}),
-                                            ("client", {"cmd": "door_open", "object": ref, "open": True})])
+        self.assertEqual(console_log[-2:], [("", {"cmd": "door_open", "object": ref, "open": True, "snap": False}),
+                                            ("client", {"cmd": "door_open", "object": ref, "open": True, "snap": False})])
         self.assertEqual((host_ref["open_state"], guest_ref["open_state"]), (1, 1))
         self.assertGreaterEqual(event_calls["client"], 2)
 
@@ -4202,9 +4202,19 @@ class PackDuoTests(unittest.TestCase):
         session.object_command = failing_close
         with self.assertRaises(TestFailure):
             session.world_change_reaches_guest("lock", ("DOOR", 0), [], "{r}.lock 25", ["{r}.unlock"], {ref: dict(host_ref)})
-        self.assertEqual(console_log[-2:], [("", {"cmd": "door_open", "object": ref, "open": True}),
-                                            ("client", {"cmd": "door_open", "object": ref, "open": True})])
+        self.assertEqual(console_log[-2:], [("", {"cmd": "door_open", "object": ref, "open": True, "snap": False}),
+                                            ("client", {"cmd": "door_open", "object": ref, "open": True, "snap": False})])
         self.assertEqual((host_ref["open_state"], guest_ref["open_state"]), (1, 1))
+
+        # If neither game reopens in cleanup, cleanup still reports "restore open" even when both doors match closed.
+        def stuck_closed(game, req):
+            console_log.append((game, req))
+            if req.get("cmd") == "door_open" and not req.get("open"):
+                (host_ref if game == "" else guest_ref)["open_state"] = 3
+        session.object_command = stuck_closed
+        unrestored = session.world_change_reaches_guest("lock", ("DOOR", 0), [], "{r}.lock 25", ["{r}.unlock"], {ref: dict(host_ref)})
+        self.assertIn("restore open", unrestored)
+        host_ref["open_state"] = guest_ref["open_state"] = 1
         session.object_command = orig_object_command
 
         # Still fails loudly if events never match.

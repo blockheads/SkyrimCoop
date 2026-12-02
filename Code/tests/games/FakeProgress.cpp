@@ -278,6 +278,7 @@ void FakeEngine::ApplyPlayer(const PlayerRecord& acRecord) noexcept
     if (acRecord.Own.Present)
     {
         Own = acRecord.Own;
+        Own.Effects.clear();
         TimedEffects.clear();
         for (const PlayerOwnState::Effect& cEffect : acRecord.Own.Effects)
         {
@@ -294,6 +295,7 @@ void FakeEngine::ApplyPlayer(const PlayerRecord& acRecord) noexcept
                 TimedEffects.back().Index = cEffect.Index;
                 TimedEffects.back().Elapsed = cEffect.Elapsed;
                 TimedEffects.back().Duration = cEffect.Duration;
+                Own.Effects.push_back(cEffect);
             }
         }
     }

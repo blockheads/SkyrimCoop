@@ -168,29 +168,36 @@ def host_cannot_loot_guest(ctx):
                      lambda: (c := ctx.player_copy("")) and ctx.actor_snapshot("", c).get("identity", {}).get("name") == "Fallen", 30)
         ctx.give_sword("client")
         carried = ctx.item_count("client", 0x14, IRON_SWORD)
-        ctx.console_on("client", "player.kill")
-        # Its body can be activated once dead, not while dying (ACTOR_LIFE_STATE 2).
-        ctx.wait_for("[host] its copy of the guest is dead, not dying",
-                     lambda: (c := ctx.player_copy("")) and
-                     ctx.actor_snapshot("", c).get("mod", {}).get("runtime", {}).get("life_state") == 2, 10)
-        copy = ctx.player_copy("")
-        # A body in its ragdoll can't be activated yet (TESNPC::Activate 24715): a player waits for it to settle.
-        ctx.wait_for("[host] the guest's body comes to rest",
-                     lambda: (bodies := ctx.ragdoll_of("", copy)) and not any(b["awake"] for b in bodies), 9.5)
-        ctx.place_before("", copy, 100)
-        _, since = ctx.engine_events("")
-        ctx.activate_on("", copy)
-        ctx.wait_for("[host] the player activates the guest's body",
-                     lambda: any(e.get("kind") == "activate" and e.get("object") == copy
-                                 for e in ctx.engine_events("", since)[0]), 5)
-        frame = ctx.game_frame("")
-        def stays_closed():
-            if "ContainerMenu" in ctx.menus(""):
-                raise ctx.failure("[host] the guest's body opened as loot")
-            return ctx.game_frame("") > frame + 60
-        ctx.wait_for("[host] no loot menu opens", stays_closed, 10)
-        if ctx.item_count("client", 0x14, IRON_SWORD) != carried:
-            raise ctx.failure("[client] the guest's items changed")
+        # Keep HostDeath's 10 s recovery timer held while the ragdoll settles and the host tests activation.
+        holder = ctx.hold_respawn(standing="")
+        try:
+            ctx.console_on("client", "player.kill")
+            # Its body can be activated once dead, not while dying (ACTOR_LIFE_STATE 2).
+            ctx.wait_for("[host] its copy of the guest is dead, not dying",
+                         lambda: (c := ctx.player_copy("")) and
+                         ctx.actor_snapshot("", c).get("mod", {}).get("runtime", {}).get("life_state") == 2, 10)
+            copy = ctx.player_copy("")
+            # A body in its ragdoll can't be activated yet (TESNPC::Activate 24715): a player waits for it to settle.
+            ctx.wait_for("[host] the guest's body comes to rest",
+                         lambda: (bodies := ctx.ragdoll_of("", copy)) and not any(b["awake"] for b in bodies), 9.5)
+            ctx.place_before("", copy, 100)
+            _, since = ctx.engine_events("")
+            ctx.activate_on("", copy)
+            ctx.wait_for("[host] the player activates the guest's body",
+                         lambda: any(e.get("kind") == "activate" and e.get("object") == copy
+                                     for e in ctx.engine_events("", since)[0]), 5)
+            frame = ctx.game_frame("")
+            def stays_closed():
+                if "ContainerMenu" in ctx.menus(""):
+                    raise ctx.failure("[host] the guest's body opened as loot")
+                return ctx.game_frame("") > frame + 60
+            ctx.wait_for("[host] no loot menu opens", stays_closed, 10)
+            if ctx.item_count("client", 0x14, IRON_SWORD) != carried:
+                raise ctx.failure("[client] the guest's items changed")
+        finally:
+            ctx.console_on("", f"{holder:X}.disable")
+            ctx.console_on("", f"{holder:X}.markfordelete")
+            ctx.console_on("", "player.stopcombat")
         ctx.wait_for("[client] the guest respawns beside the host", lambda: not ctx.death_state("client").get("down"), 30)
     finally:  # the duo's character again, in QASmoke, joined
         if "ContainerMenu" in ctx.menus(""):
