@@ -156,13 +156,13 @@ def guest_theft(ctx, from_menu=False, alarm=None):
             charged = [(f, v + n) for f, (v, n) in bounty(ctx).items() if v or n]
             if len(charged) != 1: raise ctx.failure(f"expected one crime faction, saw {charged}")
             faction, fine = charged[0]
-            if ctx.party_gold() < fine: ctx.set_party_gold(fine)
-            coins = ctx.party_gold()
+            coins = max(ctx.party_gold(), fine)
+            ctx.set_party_gold(coins)
             crime(ctx, "client", "pay", faction=faction, stolen=True)
             shared(ctx, faction, (0, 0))
             ctx.wait_for("the fine confiscates stolen rolls and keeps the unowned one",
                         lambda: ctx.item_count("client", 0x14, SWEETROLL) == guest_before[SWEETROLL] + 1, 10)
-            ctx.wait_party_gold("the party pays the real container theft's fine once", coins - fine)
+            ctx.wait_golds("only the guest pays the real container theft's fine, once", {"client": coins - fine, "": coins})
         restore(ctx, {})
         ctx.console_on("", "tdetect")
         disabled_detection = True
@@ -314,6 +314,7 @@ def guard_arrest(ctx, outcome="jail"):
     inventory = {g: {item: ctx.item_count(g, 0x14, item) for item in set(chest_before) - {0xF}}
                  for g in ("", "client")}
     gold = ctx.party_gold()
+    start_golds = ctx.player_golds()
     refs = ctx.player_command("", {"cmd": "world_state"})["references"]
     owner = next(r.get("owner", 0) for r in refs if r["id"] == SMALL_CHEST)
     warnings = ctx.crime_command("", "read")["warnings"]
@@ -347,7 +348,7 @@ def guard_arrest(ctx, outcome="jail"):
                     explain=lambda: {"seen": ctx.player_command("", {"cmd": "sight", "actor": guard, "target": body}),
                                      "warnings": crime(ctx, action="actor_state", actor=0x14, faction=faction)})
         amount = sum(bounty(ctx)[faction])
-        purse = ctx.party_gold()
+        purse = ctx.player_golds()
         ctx.wait_for("the guard arrests the party without being activated", lambda: ctx.talking_to("", guard), 20)
         ctx.wait_for("the arrested guest gets the guard dialogue", lambda: ctx.talking_to("client", guard_copy), 10)
         choices = ctx.client_shows_hosts_list("for the guard arrest")
@@ -377,7 +378,7 @@ def guard_arrest(ctx, outcome="jail"):
             if state["sentence"]:
                 raise ctx.failure("paying a fine started a jail sentence")
             shared(ctx, faction, (0, 0))
-            ctx.wait_party_gold("the party paid the fine once", purse - amount)
+            ctx.wait_golds("only the offender paid the fine, once", {**purse, "client": purse["client"] - amount})
     finally:
         if crime(ctx, action="jail_state")["sentence"]:
             prison = ctx.player_cell("")
@@ -411,14 +412,14 @@ def guard_arrest(ctx, outcome="jail"):
                 have = ctx.item_count(game, 0x14, item)
                 if have != wanted:
                     ctx.console_on(game, f"player.{'additem' if have < wanted else 'removeitem'} {item:X} {abs(have - wanted)}")
-        ctx.set_party_gold(gold, wait=False)
+        ctx.set_golds(start_golds, wait=False)
 
 def guest_guard_jail(ctx):
     """A guest's crime causes guard arrest; its jail dialogue choice sends the whole party to jail."""
     guard_arrest(ctx)
 
 def guest_guard_fine(ctx):
-    """An arrested guest pays through vanilla guard dialogue, from the party's purse, with no jail sentence."""
+    """An arrested guest pays through vanilla guard dialogue, from its own gold, with no jail sentence."""
     guard_arrest(ctx, outcome="fine")
 
 def guest_guard_resists(ctx):

@@ -400,6 +400,7 @@ def scenario_party_item_sold(ctx, seller):
     tagged = lambda st: st["name"] == SWORD_TAGGED
     npc, _, copy = ctx.spawn_host_npc(BELETHOR, restrained=True)
     gold = ctx.party_gold()
+    start_golds = ctx.player_golds()
     try:
         if any(stacks_of(ctx, SWORD, tagged).values()):
             raise ctx.failure(f"a player carries {SWORD_TAGGED} to begin with: {stacks_of(ctx, SWORD, tagged)}")
@@ -433,7 +434,7 @@ def scenario_party_item_sold(ctx, seller):
                 except TestFailure:
                     ctx.console_on(game, f"player.removeitem {SWORD:X} {swords}")
         ctx.remove_host_npc(npc)
-        ctx.set_party_gold(gold)
+        ctx.set_golds(start_golds)
 
 
 def scenario_party_item_sold_host(ctx):

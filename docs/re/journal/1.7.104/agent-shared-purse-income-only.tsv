@@ -1,0 +1,18 @@
+time	op	id	rva	item
+2026-12-02T17:56:29Z	read	52667	0x985a90	{"name": "TrainingMenu::Train"}
+2026-12-02T17:56:35Z	read	37511	0x68a930	{"name": "PlayerCharacter::sub_37511"}
+2026-12-02T17:56:39Z	read	16117	0x239cd0	{"name": "sub_140239CD0"}
+2026-12-02T17:57:02Z	read	51636	0x935d60	{"name": "IngredientItem::sub_51636"}
+2026-12-02T17:57:12Z	name	37511	0x68a930	{"addr": "0x14068a930", "name": "TESObjectREFR::PayGoldToContainer"}
+2026-12-02T17:57:12Z	name	16117	0x239cd0	{"addr": "0x140239cd0", "name": "InventoryChanges::PayGold"}
+2026-12-02T17:57:12Z	name	51636	0x935d60	{"addr": "0x140935d60", "name": "ShowItemChangeMessage"}
+2026-12-02T17:57:12Z	local	16117	0x239cd0	{"func_addr": "0x140239cd0", "old": "a3", "new": "aGold"}
+2026-12-02T17:57:12Z	local	16117	0x239cd0	{"func_addr": "0x140239cd0", "old": "a4", "new": "apPaidTo"}
+2026-12-02T17:57:12Z	local	16117	0x239cd0	{"func_addr": "0x140239cd0", "old": "a2", "new": "apPayer"}
+2026-12-02T17:57:12Z	local	51636	0x935d60	{"func_addr": "0x140935d60", "old": "a2", "new": "aCount"}
+2026-12-02T17:57:12Z	local	51636	0x935d60	{"func_addr": "0x140935d60", "old": "a3", "new": "aAdded"}
+2026-12-02T17:57:12Z	local	52667	0x985a90	{"func_addr": "0x140985a90", "old": "Cost", "new": "cost"}
+2026-12-02T17:57:20Z	comment	37511	0x68a930	{"addr": "0x14068a930", "comment": "AddressLib ID 37511\nSkyrimCoop: hooked by HookPayGold as RealPayGold (Code/engine/Bridges/CrimeBridge.cpp)\n(this, paidTo, gold): this's InventoryChanges -> InventoryChanges::PayGold (16117). Training (52667), fines and barter-style payments spend gold here. coop: inventory-changes.md, Gold."}
+2026-12-02T17:57:20Z	comment	16117	0x239cd0	{"addr": "0x140239cd0", "comment": "AddressLib ID 16117\n(changes, payer, gold, paidTo): finds the Gold001 entry (container's first, else the changes' list; TESForm::IsGold), shows 'Gold (n) removed' for the player (51636), then InventoryChanges::RemoveItem (16059) reason 4, moveTo = paidTo. So every spend reaches our 16059 hook as a negative change on the payer. coop: inventory-changes.md, Gold."}
+2026-12-02T17:57:20Z	comment	51636	0x935d60	{"addr": "0x140935d60", "comment": "AddressLib ID 51636\n(item, count, added, playSound, name): the HUD notice '<name> (<count>) added/removed' (sAddItemtoInventory/sRemoveItemfromInventory), sound by the player's vfunc 0xA3."}
+2026-12-02T17:57:20Z	comment		0x985b53	{"addr": "0x140985b53", "comment": "pays the trainer: PayGoldToContainer (37511) -> 16117 -> RemoveItem 16059 (a negative gold change on the player only)"}

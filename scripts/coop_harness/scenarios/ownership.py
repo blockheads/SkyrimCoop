@@ -84,11 +84,12 @@ def rents_room(ctx, buyer):
     """A player rents Hulda's room: the bed is the player's (0x7) on both games, and the other player sleeps in it."""
     user = other(buyer)
     gold = ctx.party_gold()
+    start_golds = ctx.player_golds()
     npc, _, _ = ctx.spawn_host_npc(HULDA, restrained=True)
     bed, bed_owner = None, None
     try:
-        if gold < 10:
-            ctx.set_party_gold(10)
+        party = max(gold, 10)
+        ctx.set_party_gold(party)
         bed = ctx.script_var("", npc, "RentRoomScript", "Bed")
         bed_owner = owner(ctx, "", bed)
         target = talk(ctx, buyer, npc)
@@ -97,14 +98,13 @@ def rents_room(ctx, buyer):
             if host_info == RENT_ROOM_NO_GOLD_INFO:
                 raise ctx.failure(f"[host] carrying gold, its line for rent a room is the one without ({host_info:X})")
             ctx.client_shows_hosts_list("with the host's line for rent a room")
-        party = ctx.party_gold()
         ctx.pick_with_keys(buyer, RENT_ROOM_TOPIC)
         if buyer:
             ctx.wait_for(f"[host] Hulda says the host's line {host_info:X}", lambda: ctx.dialogue("").get("current_info") == host_info, 10)
             ctx.wait_for(f"[client] copy {target:08X} voices it", lambda: ctx.line_playing("client", target), 5)
             ctx.wait_for("[client] the menu shows the next list", lambda: ctx.list_shown("client"), 30)
             ctx.client_shows_hosts_list("after the pick")
-        ctx.wait_party_gold("the party paid for the room once", party - 10)
+        ctx.wait_golds("only the renter paid for the room, once", {buyer: party - 10, user: party})
         ctx.wait_for(f"[host] the rented bed {bed:X} is the player's", lambda: owner(ctx, "", bed) == PLAYER_BASE, 10)
         ctx.close_dialogues()
         ctx.both_go(BANNERED_MARE)
@@ -119,7 +119,7 @@ def rents_room(ctx, buyer):
         if ctx.player_cell("") != ctx.load_home("")["cell"]:
             ctx.both_go(HOME_CELL)
         ctx.remove_host_npc(npc)
-        ctx.set_party_gold(gold, wait=False)
+        ctx.set_golds(start_golds, wait=False)
 
 
 def world_refs(ctx, game):
@@ -131,6 +131,7 @@ def buys_house(ctx, buyer):
     other player walks in, takes from its containers and sleeps in its bed as its own, without a crime."""
     user = other(buyer)
     gold = ctx.party_gold()
+    start_golds = ctx.player_golds()
     keys = {game: ctx.item_count(game, 0x14, BREEZEHOME_KEY) or 0 for game in ("", "client")}
     # A normal game runs HousePurchase from its start (QASmoke's coc start does not).
     started = not ctx.console_number("", f"getquestrunning {HOUSE_PURCHASE:X}")
@@ -171,7 +172,7 @@ def buys_house(ctx, buyer):
                               f"its responses: {responses}") from None
         ctx.wait_for(f"[{name(buyer)}] the menu shows the answers", lambda: ctx.lists_topic(buyer, HOUSE_TAKE_IT_TOPIC), 30)
         ctx.pick_with_keys(buyer, HOUSE_TAKE_IT_TOPIC)
-        ctx.wait_party_gold("the party paid for the house once", gold)
+        ctx.wait_golds("only the buyer paid for the house, once", {buyer: gold, user: gold + HOUSE_PRICE})
         ctx.close_dialogues()
         ctx.wait_for(f"[host] Breezehome {BREEZEHOME_CELL:X} is the party's", lambda: owner(ctx, "", BREEZEHOME_CELL) == PLAYER_FACTION, 10)
         log("the house key: " + ", ".join(f"[{name(g)}] {ctx.item_count(g, 0x14, BREEZEHOME_KEY)}" for g in ("", "client")))
@@ -234,7 +235,7 @@ def buys_house(ctx, buyer):
         for game, count in keys.items():
             if (have := ctx.item_count(game, 0x14, BREEZEHOME_KEY) or 0) > count:
                 ctx.console_on(game, f"player.removeitem {BREEZEHOME_KEY:X} {have - count}")
-        ctx.set_party_gold(gold, wait=False)
+        ctx.set_golds(start_golds, wait=False)
 
 
 def ride(ctx, user, ridden):
@@ -251,6 +252,7 @@ def buys_horse(ctx):
     """The host buys the Whiterun stable's horse from Skulvar: the horse is the party's (PlayerFaction) on both games;
     the guest's copy shows its name, its crosshair takes it, and the guest rides it with no horse-theft bounty."""
     gold = ctx.party_gold()
+    start_golds = ctx.player_golds()
     horse = horse_owner = None
     try:
         ctx.both_go("Whiterun stables", f"player.moveto {SKULVAR:X}")
@@ -260,7 +262,7 @@ def buys_horse(ctx):
         ctx.pick_with_keys("", BUY_HORSE_TOPIC)
         ctx.wait_for("[host] the menu shows the answers", lambda: ctx.lists_topic("", BUY_HORSE_YES_TOPIC), 30)
         ctx.pick_with_keys("", BUY_HORSE_YES_TOPIC)
-        ctx.wait_party_gold("the party paid for the horse once", gold)
+        ctx.wait_golds("only the buyer paid for the horse, once", {"": gold, "client": gold + HORSE_PRICE})
         ctx.close_dialogues()
         horse = ctx.wait_for("[host] the bought horse is the party's",
                              lambda: next((i for i, r in world_refs(ctx, "").items()
@@ -285,7 +287,7 @@ def buys_horse(ctx):
             ctx.player_command("", {"cmd": "crime", "action": "set_owner", "target": horse, "owner": horse_owner or 0})
             ctx.console_on("", f"{horse:08X}.removefromfaction {PLAYER_HORSE_FACTION:X}")
         ctx.both_go(HOME_CELL)
-        ctx.set_party_gold(gold, wait=False)
+        ctx.set_golds(start_golds, wait=False)
 
 
 def scenario_party_rents_room_host(ctx):

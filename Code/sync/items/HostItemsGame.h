@@ -11,18 +11,17 @@
 
 struct ContainerTransferRequest;
 
-// What the host's rules read and change in its game: the party's items and gold, containers and loose items. A part of HostGame.
+// What the host's rules read and change in its game: the party's items, containers and loose items. A part of HostGame.
 struct HostItemsGame
 {
-    // The party's gold: the host's player's (party-purse.md); a change to it, silently (a removal takes at most all).
-    std::function<uint32_t()> ReadPartyGold;
-    std::function<void(int32_t aCount)> AddPartyGold;
     // The party's items (party-items.md): the host's player's count of that stack (its extra data), a change to it
     // silently, every party stack it carries, and an item's name.
     std::function<int32_t(const Inventory::Entry&)> ReadPartyItem;
     std::function<void(const Inventory::Entry&)> AddPartyItem;
     std::function<std::vector<Inventory::Entry>()> ReadPartyItems;
     std::function<std::string(const GameId&)> ItemName;
+    // A guest's own gold change on the host's copy of its character, silently, before its items part comes.
+    std::function<void(uint32_t aCharacter, int32_t aCount)> AddCopyGold;
     // An item's form type (a key: PartyItems::cKeyFormType), for deciding a guest's arrival.
     std::function<uint8_t(const GameId&)> ItemFormType;
     // A guest's drop of its mirror of a party item: the host's player drops the real one where that player's copy stands

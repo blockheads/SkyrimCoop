@@ -71,7 +71,7 @@ HostAuthority::HostAuthority(HostNetwork& aNetwork, HostGame aGame) noexcept
         {"time scale", [this](ConnectionId_t aPlayer, uint32_t) { m_timeScale.SendTimeScale(aPlayer); }},
         // Every character with its record, and the claims on them.
         {"characters", [this](ConnectionId_t aPlayer, uint32_t aId) { m_characters.SendExistingCharacters(aPlayer, aId); }},
-        // Its player and every copy carry the party's gold and items, its own brought in replaced.
+        // Its player and every copy carry the party's items; its gold is its own (its record's).
         {"party items", [this](ConnectionId_t, uint32_t) { m_partyItems.Send(); }},
         {"cutscene controls", [this](ConnectionId_t aPlayer, uint32_t) { m_playerNatives.SendHeld(aPlayer); }},
         {"waypoint", [this](ConnectionId_t aPlayer, uint32_t) { m_map.SendWaypoint(aPlayer); }},

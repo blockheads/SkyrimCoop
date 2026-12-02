@@ -3528,6 +3528,25 @@ class TestSpeedAndTiers(unittest.TestCase):
         self.assertIn("green-flash-observer-of-host", heavy_names)
         self.assertEqual(self.session.scenario_names(["kill-moves-every"], None), ["kill-moves-every"])
 
+    def test_journey_tier_registration_and_selection(self):
+        from coop_harness.registrations import JOURNEY_FLOWS
+        reg = self.session.registry
+        journey_names = set(self.session.scenario_names([], "journey"))
+        default_names = set(self.session.scenario_names([], None))
+        gate_names = set(self.session.scenario_names([], "gate"))
+        heavy_names = set(self.session.scenario_names([], "heavy"))
+        self.assertLessEqual(len(JOURNEY_FLOWS), 3)
+        self.assertEqual(journey_names, set(JOURNEY_FLOWS))
+        self.assertTrue(journey_names <= default_names)
+        self.assertFalse(journey_names & heavy_names)
+        self.assertFalse(journey_names & gate_names)
+        self.assertEqual(set(self.session.scenario_names([], "gate,journey")), gate_names | journey_names)
+        for name in JOURNEY_FLOWS:
+            self.assertEqual(reg[name].fixture, "baseline")
+            self.assertIn("journey", reg[name].tags)
+        session_names = set(self.session.scenario_names([], "session"))
+        self.assertNotIn("journey-first-session", session_names)
+
     def test_flow_history_recording_and_admission_streak(self):
         from coop_harness.runner import FlowResult, read_history, summarize_history
         with tempfile.TemporaryDirectory() as directory:
