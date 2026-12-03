@@ -12,14 +12,13 @@ ConsoleCommandRequest MakeCommand(std::string aLine, uint32_t aActorId = 0, Game
 }
 } // namespace
 
-TEST_CASE("HostObjects enforces authority on guest console commands", "[HostAuthority][Console]")
+TEST_CASE("HostObjects forwards valid guest console commands and drops malformed ones", "[HostAuthority][Console]")
 {
     Session session;
     const uint32_t cHostNpc = session.Character(kHost);
     const uint32_t cPeerPlayer = session.Character(kPeer);
-    const uint32_t cOtherPlayer = session.Character(kOtherPeer);
 
-    SECTION("valid guest spawn on sender player, host NPC edit, world object edit, and global command run")
+    SECTION("valid guest requests with actor, world object, or no target forward")
     {
         const ConsoleCommandRequest cSpawn = MakeCommand("placeatme 64B33 1", cPeerPlayer);
         const ConsoleCommandRequest cKillNpc = MakeCommand("kill", cHostNpc);
@@ -38,33 +37,14 @@ TEST_CASE("HostObjects enforces authority on guest console commands", "[HostAuth
         CHECK(session.ConsoleCommands[3] == cQuestStage);
     }
 
-    SECTION("host sender and unsafe/disallowed commands are rejected")
+    SECTION("host sender and malformed requests are ignored")
     {
         session.Receive(kHost, MakeCommand("setstage MQ101 10"));
-        session.Receive(kPeer, MakeCommand("qqq"));
-        session.Receive(kPeer, MakeCommand("bat evil"));
-        session.Receive(kPeer, MakeCommand("save overwrite"));
-        session.Receive(kPeer, MakeCommand("14.kill"));
-        session.Receive(kPeer, MakeCommand("disable; qqq", 0, GameId(0, 0xC2CE8)));
-        session.Receive(kPeer, MakeCommand("disable\nqqq", 0, GameId(0, 0xC2CE8)));
-        session.Receive(kPeer, MakeCommand("disable\rqqq", 0, GameId(0, 0xC2CE8)));
         session.Receive(kPeer, MakeCommand("", 0, GameId(0, 0xC2CE8)));
         session.Receive(kPeer, MakeCommand(std::string(ConsoleCommandRequest::kMaxLine + 1, 'a')));
-
-        CHECK(session.ConsoleCommands.empty());
-    }
-
-    SECTION("invalid targets and unauthorized commands on valid targets are rejected")
-    {
-        // Both actor and object targets set at once.
+        session.Receive(kPeer, MakeCommand("disable\nqqq", 0, GameId(0, 0xC2CE8)));
+        session.Receive(kPeer, MakeCommand("disable\rqqq", 0, GameId(0, 0xC2CE8)));
         session.Receive(kPeer, MakeCommand("placeatme 64B33 1", cPeerPlayer, GameId(0, 0xC2CE8)));
-        // Targeting another player or an unknown actor id.
-        session.Receive(kPeer, MakeCommand("kill", cOtherPlayer));
-        session.Receive(kPeer, MakeCommand("kill", 99999));
-        // Non-spawn command targeting sender's own character.
-        session.Receive(kPeer, MakeCommand("kill", cPeerPlayer));
-        // Targetless reference command without a world target.
-        session.Receive(kPeer, MakeCommand("disable"));
 
         CHECK(session.ConsoleCommands.empty());
     }

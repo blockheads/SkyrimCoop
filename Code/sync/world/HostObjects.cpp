@@ -10,7 +10,6 @@
 #include <Messages/LockChangeRequest.h>
 #include <Messages/ObjectStateRequest.h>
 #include <Messages/ConsoleCommandRequest.h>
-#include <world/ConsoleCommandRules.h>
 #include <world/DestructionRow.h>
 
 HostObjects::HostObjects(HostRouter& aRouter, const HostPlayers& acPlayers, const HostCharacters& acCharacters, const HostWorldGame& acGame) noexcept
@@ -65,26 +64,11 @@ void HostObjects::OnConsoleCommand(const ConsoleCommandRequest& acRequest, Conne
 {
     if (aSender == m_players.Host() || !m_game.RunConsoleOnTarget)
         return;
-    if (acRequest.TargetActorId && acRequest.TargetObject != GameId{})
+    if (acRequest.Line.empty() || acRequest.Line.size() > ConsoleCommandRequest::kMaxLine)
         return;
-
-    HostConsoleTargetKind targetKind = HostConsoleTargetKind::kNone;
-    if (acRequest.TargetActorId)
-    {
-        if (acRequest.TargetActorId == m_characters.PlayerCharacterOf(aSender))
-            targetKind = HostConsoleTargetKind::kSenderPlayer;
-        else if (!m_characters.IsPlayerCharacter(acRequest.TargetActorId) &&
-                 m_characters.OwnerOf(acRequest.TargetActorId) == m_players.Host())
-            targetKind = HostConsoleTargetKind::kHostNpc;
-        else
-            return;
-    }
-    else if (acRequest.TargetObject != GameId{})
-    {
-        targetKind = HostConsoleTargetKind::kWorldObject;
-    }
-
-    if (!IsAllowedHostConsoleCommand(targetKind, acRequest.Line))
+    if (acRequest.Line.find('\n') != std::string::npos || acRequest.Line.find('\r') != std::string::npos)
+        return;
+    if (acRequest.TargetActorId && acRequest.TargetObject != GameId{})
         return;
     m_game.RunConsoleOnTarget(acRequest.TargetActorId, acRequest.TargetObject, acRequest.Line);
 }

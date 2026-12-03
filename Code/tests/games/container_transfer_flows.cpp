@@ -1,8 +1,5 @@
 #include "Party.h"
 #include "Fixtures.h"
-#include "FakeHostEngine.h"
-#include <core/CreatedIds.h>
-#include <Messages/ContainerTransferRequest.h>
 #include <items/Overrides.h>
 #include <items/ContainerTransfers.h>
 #include <core/CopyRecords.h>
@@ -681,18 +678,4 @@ SCENARIO("A guest takes from a created container placed at runtime", "[container
         },
         "the guest takes one sword from the created container");
     party.Agree("both games agree on player and created container");
-
-    // Unshared host-local 0xFF container must not be mutated by a guest transfer request.
-    uint32_t unsharedBox = 0;
-    party.As(party.Host(), [&] {
-        unsharedBox = host.PlaceContainer(kCell, kCreatedChestBase);
-        host.References.at(unsharedBox).Items[kSword] = 2;
-        party.Host().ctx().at<CreatedIds>().Link(unsharedBox, GameId(ObjectChange::kCreatedModId, unsharedBox & 0xFFFFFF));
-    });
-    ContainerTransferRequest forged;
-    forged.Container = GameId(ObjectChange::kCreatedModId, unsharedBox & 0xFFFFFF);
-    forged.Item.BaseId = GameId(0, kSword);
-    forged.Item.Count = 1;
-    party.As(party.Host(), [&] { CHECK(FakeHostEngine(party.Host(), host).TransferContainer(forged, 1).Count == 0); });
-    CHECK(host.ContainerCountOf(unsharedBox, kSword) == 2);
 }

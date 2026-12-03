@@ -493,7 +493,6 @@ uint32_t FakeEngine::PlaceContainer(uint32_t aCell, uint32_t aBase)
 uint32_t FakeEngine::ScriptPlacesContainer(uint32_t aCell, uint32_t aBase, const std::map<uint32_t, int32_t>& acRolled)
 {
     const uint32_t cId = PlaceContainer(aCell, aBase);
-    SharedCreated.insert(cId);
     References.at(cId).Items = acRolled;
     // ReadCreate: its base and where, no contents.
     ObjectChange create{.Type = ObjectChange::Kind::kCreate, .Object = CreatedId(cId), .Item = SessionIdOf(aBase)};
@@ -508,7 +507,6 @@ uint32_t FakeEngine::ScriptPlaces(uint32_t aAt, uint32_t aBase)
     const auto cReference = References.find(aAt);
     const uint32_t cCell = cActor != Actors.end() ? cActor->second.Cell : cReference != References.end() ? cReference->second.Cell : 0;
     const uint32_t cId = PlaceContainer(cCell, aBase);
-    SharedCreated.insert(cId);
     if (cActor != Actors.end())
         References.at(cId).Position = {cActor->second.Position[0], cActor->second.Position[1], cActor->second.Position[2]};
     ObjectChange create{.Type = ObjectChange::Kind::kCreate, .Object = CreatedId(cId), .Item = SessionIdOf(aBase)};

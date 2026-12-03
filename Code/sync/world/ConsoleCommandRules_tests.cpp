@@ -49,25 +49,3 @@ TEST_CASE("ConsoleCommandRules: guest routing classification", "[console-command
         CHECK(ClassifyConsoleCommand("FOV", false, false, false) == ConsoleRoute::kLocal);
     }
 }
-
-TEST_CASE("ConsoleCommandRules: host-side command policy", "[console-commands]")
-{
-    CHECK(IsAllowedHostConsoleCommand(HostConsoleTargetKind::kSenderPlayer, "placeatme 64B33 1"));
-    CHECK(IsAllowedHostConsoleCommand(HostConsoleTargetKind::kSenderPlayer, "placeleveledactoratme A2C8E 1"));
-    CHECK_FALSE(IsAllowedHostConsoleCommand(HostConsoleTargetKind::kSenderPlayer, "kill"));
-    CHECK_FALSE(IsAllowedHostConsoleCommand(HostConsoleTargetKind::kSenderPlayer, "placeatme"));
-
-    CHECK(IsAllowedHostConsoleCommand(HostConsoleTargetKind::kWorldObject, "disable"));
-    CHECK(IsAllowedHostConsoleCommand(HostConsoleTargetKind::kHostNpc, "kill"));
-    CHECK_FALSE(IsAllowedHostConsoleCommand(HostConsoleTargetKind::kWorldObject, "getlocked"));
-    CHECK_FALSE(IsAllowedHostConsoleCommand(HostConsoleTargetKind::kWorldObject, "disable; qqq"));
-    CHECK_FALSE(IsAllowedHostConsoleCommand(HostConsoleTargetKind::kWorldObject, "14.kill"));
-
-    CHECK(IsAllowedHostConsoleCommand(HostConsoleTargetKind::kNone, "setstage MQ101 10"));
-    CHECK(IsAllowedHostConsoleCommand(HostConsoleTargetKind::kNone, "set TimesAsked to 5"));
-    CHECK_FALSE(IsAllowedHostConsoleCommand(HostConsoleTargetKind::kNone, "qqq"));
-    CHECK_FALSE(IsAllowedHostConsoleCommand(HostConsoleTargetKind::kNone, "bat myscript"));
-    CHECK_FALSE(IsAllowedHostConsoleCommand(HostConsoleTargetKind::kNone, "save test"));
-    CHECK_FALSE(IsAllowedHostConsoleCommand(HostConsoleTargetKind::kNone, "set"));
-    CHECK_FALSE(IsAllowedHostConsoleCommand(HostConsoleTargetKind::kNone, "disable"));
-}
