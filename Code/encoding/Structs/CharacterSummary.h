@@ -12,10 +12,10 @@ struct CharacterSummary
     // More than a player keeps is a corrupt message.
     static constexpr uint64_t kMaxCharacters = 32;
 
-    std::string Key{}; // its record's key (PlayerRecord::Key)
+    uint64_t Id{}; // PlayerRecord::CharacterId
     std::string Name{};
     uint16_t Level{};
 
     bool operator==(const CharacterSummary&) const noexcept = default;
-    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Key, Name, Level); }
+    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Id, Name, Level); }
 };

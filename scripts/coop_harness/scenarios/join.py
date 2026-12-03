@@ -293,12 +293,14 @@ def scenario_guest_makes_character_then_joins(ctx, steam=False):
     """An unknown friend joins first, then creates and names Rinara and arrives automatically. The host's
     copy matches her chosen appearance, spells and inventory; another invite uses the kept character. `steam`: the
     friend joins by a Steam invite (two accounts), and the next invite is a Steam one too."""
-    key = f"steam:{ctx.steam_accounts()[1]}" if steam else ctx.player_record("client")["key"]
+    account = f"steam:{ctx.steam_accounts()[1]}" if steam else ctx.player_record("client")["account"]
     _game = ctx.game('client')
     load_order = ctx.load_order_file(_game=_game).read_bytes()
     ctx.restart_client_at_main_menu()
     try:
-        ctx.player_command("", {"cmd": "forget_record", "key": key})
+        # A player new to the host's save and to co-op: none of its characters kept there or here.
+        ctx.player_command("", {"cmd": "forget_record", "account": account})
+        ctx.player_command("client", {"cmd": "forget_record", "here": True})
         if steam:
             ctx.client_accepts_steam_invite()
         else:
@@ -309,6 +311,7 @@ def scenario_guest_makes_character_then_joins(ctx, steam=False):
         ctx.wait_for("[client] naming automatically joins the original host",
                  lambda: ctx.game_state("client").get("online") and not ctx.join_status("client").get("joining"), 240, _game=_game)
         ctx.wait_for("Each game shows the other player", ctx.both_see_each_other, 60, _game=_game)
+        key = ctx.player_record("client")["key"]  # the made character's id
         after = ctx.player_snapshot("client").get("identity") or {}
         for what in ("name", "race", "female", "weight"):
             if after.get(what) != made[what]:
@@ -357,6 +360,8 @@ def scenario_guest_makes_character_then_joins(ctx, steam=False):
     finally:  # the duo's character again, in QASmoke, joined
         if steam:
             ctx.steam_sessions_end()
+        if made_key := (ctx.player_record("client") or {}).get("key"):  # main-menu joins pick the newest file
+            ctx.player_command("client", {"cmd": "forget_record", "key": made_key, "here": True})
         ctx.restart_client(load_order, dropped=bool(ctx.game_state("client").get("online")))
         ctx.rejoin_client()
 

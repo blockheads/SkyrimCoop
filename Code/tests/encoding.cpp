@@ -603,7 +603,10 @@ TEST_CASE("Joining from the main menu", "[encoding.join]")
     {
         PlayerRecordRequest request;
         PlayerRecord& record = request.Record;
-        record.Key = "steam:76561198000000001";
+        record.Account = "steam:76561198000000001";
+        record.CharacterId = 0x0123456789ABCDEF;
+        record.LastWorld = "id:00000000000000aa/0000BEEF";
+        record.WornParty = {{GameId(0, 0x12EB7), "[P] Iron Sword"}};
         record.Name = "Lydia";
         record.Level = 23;
         record.Base = std::string("\x01\x02\x00\xFF", 4);
@@ -1204,8 +1207,9 @@ TEST_CASE("A truncated message decodes to nothing, not zeros", "[encoding.decode
     join.HeldSaves = {std::string(32, 'a')};
     join.Choosing = true;
     auto bytes = Written(join);
-    // Its last byte holds only Choosing: without it, it is another build's request (below), cut anywhere before.
-    bytes.pop_back();
+    // Its last two bytes hold only Choosing and CharacterId (0): without them, it is another build's request (below),
+    // cut anywhere before.
+    bytes.resize(bytes.size() - 2);
     CheckEveryCutFails(bytes, RequestMessageFactory{});
 }
 
@@ -1215,8 +1219,9 @@ TEST_CASE("Another build's join request without Choosing still reads, for the ve
     join.Version = "other-build";
     join.HeldSaves = {std::string(32, 'a')};
     join.Choosing = true;
+    join.CharacterId = 7;
     auto bytes = Written(join);
-    bytes.pop_back();
+    bytes.resize(bytes.size() - 2); // Choosing and CharacterId
     Buffer::Reader reader{std::span(bytes)};
     const auto pMessage = RequestMessageFactory{}.Extract(reader);
     REQUIRE(pMessage);
@@ -1224,4 +1229,5 @@ TEST_CASE("Another build's join request without Choosing still reads, for the ve
     CHECK(cRead.Version == "other-build");
     CHECK(cRead.HeldSaves == join.HeldSaves);
     CHECK_FALSE(cRead.Choosing);
+    CHECK(cRead.CharacterId == 0);
 }

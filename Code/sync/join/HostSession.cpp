@@ -53,6 +53,8 @@ void HostSession::OnAuthentication(const AuthenticationRequest& acRequest, Conne
     AuthenticationResponse response;
     response.Version = BuildCommit();
     response.Game = m_game.Versions;
+    if (m_game.WorldId)
+        response.World = m_game.WorldId();
     const auto refuse = [&](AuthenticationResponse::ResponseType aReason) {
         response.Type = aReason;
         m_network.Send(aSender, response);
@@ -90,10 +92,19 @@ void HostSession::OnAuthentication(const AuthenticationRequest& acRequest, Conne
         return refuse(kSessionFull);
     }
 
+    // A character id is its account's; a new one only while the player keeps fewer than the most.
+    const auto cAccount = acRequest.CharacterId && m_game.RecordAccount ? m_game.RecordAccount(acRequest.CharacterId) : std::nullopt;
+    if (!acRequest.Choosing && acRequest.CharacterId && (cAccount ? *cAccount != acRequest.PlayerKey
+                                                                  : m_game.CharactersOf && m_game.CharactersOf(acRequest.PlayerKey).size() >= CharacterSummary::kMaxCharacters))
+    {
+        spdlog::info("HostSession: {:x} '{}' joins as {:016x}, {}: refused", aSender, acRequest.PlayerKey, acRequest.CharacterId,
+                     cAccount ? "another player's character" : "a new character past the most it keeps");
+        return refuse(kNoCharacter);
+    }
     m_transfer.SetHeld(aSender, acRequest.HeldSaves);
     if (acRequest.WantsWorld && acRequest.Choosing)
     {
-        // The player picks first, then joins again with that character's key.
+        // The player picks first, then joins again as that character.
         NotifyCharacterChoices choices;
         if (m_game.CharactersOf)
             choices.Characters = m_game.CharactersOf(acRequest.PlayerKey);
@@ -104,13 +115,13 @@ void HostSession::OnAuthentication(const AuthenticationRequest& acRequest, Conne
     }
     if (acRequest.WantsWorld)
     {
-        const bool cKnown = m_game.HasRecord && m_game.HasRecord(acRequest.PlayerKey);
+        const bool cKnown = cAccount.has_value();
         if (!cKnown && !acRequest.HasCharacter)
         {
             spdlog::info("HostSession: {:x} '{}' has no character in the host's save and brings none: refused", aSender, acRequest.PlayerKey);
             return refuse(kNoCharacter);
         }
-        spdlog::info("HostSession: {:x} '{}' joins ({}): the host's save follows", aSender, acRequest.PlayerKey,
+        spdlog::info("HostSession: {:x} '{}' joins as {:016x} ({}): the host's save follows", aSender, acRequest.PlayerKey, acRequest.CharacterId,
                      cKnown ? "the host's save keeps its character" : "it brings its character");
         m_network.NameConnection(aSender, acRequest.Username);
         response.Type = kWorldFollows;
@@ -121,7 +132,8 @@ void HostSession::OnAuthentication(const AuthenticationRequest& acRequest, Conne
 
     m_network.NameConnection(aSender, acRequest.Username);
     response.Type = kAccepted;
-    response.PlayerId = m_players.Add(aSender, acRequest.Username, acRequest.Level, aSender == m_network.HostConnection(), acRequest.PlayerKey);
+    response.PlayerId = m_players.Add(aSender, acRequest.Username, acRequest.Level, aSender == m_network.HostConnection(), acRequest.PlayerKey,
+                                      acRequest.CharacterId);
     response.CharacterId = m_characters.ReservePlayerCharacter(aSender);
     response.Difficulty = m_game.ReadDifficulty();
     m_network.Send(aSender, response);

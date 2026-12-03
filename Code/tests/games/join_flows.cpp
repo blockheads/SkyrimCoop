@@ -14,6 +14,7 @@
 #include <core/SessionNoticeEvent.h>
 #include <join/JoinService.h>
 #include <join/SaveService.h>
+#include <items/PartyItems.h>
 #include <core/SessionService.h>
 
 namespace
@@ -69,6 +70,13 @@ void Plays(World& aGame, PlayerRecord aRecord)
     engine.Player = std::move(aRecord);
 }
 
+// The player loads a save of its own, playing aRecord: no longer the character it joined as.
+void LoadsOwnGame(Party& aParty, World& aGame, PlayerRecord aRecord)
+{
+    Plays(aGame, std::move(aRecord));
+    aParty.As(aGame, [&] { aGame.GetDispatcher().trigger(GameLoadedEvent{}); });
+}
+
 CharacterRecords& Records(World& aGame)
 {
     return aGame.ctx().at<SaveService>().GetRecords();
@@ -79,15 +87,18 @@ JoinService& Join(World& aGame)
     return aGame.ctx().at<JoinService>();
 }
 
-std::string KeyOf(World& aGame)
+// The character the game plays in the session (JoinService::CharacterId), its record's id.
+uint64_t KeyOf(World& aGame)
 {
-    return Party::Engine(aGame).PlayerId();
+    return aGame.ctx().at<JoinService>().CharacterId();
 }
 
-// The character as the record compares, without its place and key, its souls and words (party_share_flows.cpp).
+// The character as the record compares, without its place and who it is, its souls and words (party_share_flows.cpp).
 PlayerRecord Character(PlayerRecord aRecord)
 {
-    aRecord.Key.clear();
+    aRecord.Account.clear();
+    aRecord.CharacterId = 0;
+    aRecord.LastWorld.clear();
     aRecord.Cell = {};
     aRecord.WorldSpace = {};
     aRecord.Position = {};
@@ -319,7 +330,7 @@ SCENARIO("A guest's character reaches the host's save, and loading that save bri
     Plays(host, HostsCharacter());
     Plays(guest, LydiasCharacter());
     party.Join(guest);
-    const std::string cKey = KeyOf(guest);
+    const uint64_t cKey = KeyOf(guest);
 
     party.Until([&] { return Records(host).Find(cKey) != nullptr; }, "the host's game keeps the guest's character from its joining");
     THEN("it is the guest's character, under its key, and the host's own player has no record")
@@ -384,15 +395,16 @@ SCENARIO("A guest's character reaches the host's save, and loading that save bri
         party.Until([&] { return gold(*Records(host).Find(cKey)) == 423; }, "the host's record of the guest has its gold");
     }
 
-    WHEN("a game sends a record under another player's key")
+    WHEN("a game sends a record of another player's character")
     {
         PlayerRecordRequest request;
         request.Record = LydiasCharacter();
-        request.Record.Key = "steam:76561198000000099";
+        request.Record.Account = "steam:76561198000000099";
+        request.Record.CharacterId = 99;
         party.As(guest, [&] { guest.GetTransport().Send(request); });
         party.Frame();
         party.Frame();
-        THEN("the host's game keeps nothing under that key") CHECK(Records(host).Find("steam:76561198000000099") == nullptr);
+        THEN("the host's game keeps nothing of it") CHECK(Records(host).Find(99) == nullptr);
     }
 }
 
@@ -405,7 +417,6 @@ SCENARIO("A friend brings its character from a game of its own into the host's w
     PlayerRecord own = LydiasCharacter();
     own.Items.Entries.push_back(Item(0x999A, 1, true)); // a quest item of its own world
     Plays(guest, own);
-    const std::string cKey = KeyOf(guest);
 
     bool refusedSave = false;
     party.As(guest, [&] { REQUIRE(Join(guest).Join(HostEndpoint(host))); });
@@ -428,6 +439,7 @@ SCENARIO("A friend brings its character from a game of its own into the host's w
         CHECK(Join(guest).GetStatus().Current == JoinStatus::State::kJoined);
     }
     party.Agree("each game has the other's player");
+    const uint64_t cKey = KeyOf(guest);
     party.Until([&] { return Records(host).Find(cKey) != nullptr; }, "the host's game keeps the character it brought");
 
     WHEN("its character levels up while it plays, then it leaves and joins again from the main menu")
@@ -445,21 +457,108 @@ SCENARIO("A friend brings its character from a game of its own into the host's w
         }
     }
 
+    WHEN("it leaves and joins again from the game it still plays")
+    {
+        party.Leave(guest);
+        party.Until([&] { return !guest.GetTransport().IsConnected(); }, "the friend's game left the session");
+        JoinsWithWorld(party, host, guest, "the friend's game joins again from where it is");
+        THEN("it is still Lydia, one character in the host's save")
+        {
+            CHECK(KeyOf(guest) == cKey);
+            CHECK(Party::Engine(guest).ReadPlayer().Name == "Lydia");
+            CHECK(Records(host).All().size() == 1);
+        }
+    }
+
     WHEN("it joins again from a game of its own with another character")
     {
         party.Leave(guest);
         party.Until([&] { return !guest.GetTransport().IsConnected(); }, "the friend's game left the session");
         PlayerRecord other = HostsCharacter();
         other.Name = "Uthgerd";
-        Plays(guest, other);
+        LoadsOwnGame(party, guest, other);
         JoinsWithWorld(party, host, guest, "the friend's game joins from another game of its own");
-        THEN("the host's save's character wins over the one it brought")
-        CHECK(Character(Party::Engine(guest).ReadPlayer()) == Character(LydiasCharacter()));
+        THEN("it plays that game's character, a new one beside Lydia in the host's save")
+        {
+            CHECK(Party::Engine(guest).ReadPlayer().Name == "Uthgerd");
+            CHECK(KeyOf(guest) != cKey);
+            party.Until([&] { return Records(host).All().size() == 2; }, "the host's game keeps both characters");
+        }
     }
 }
 
-SCENARIO("A friend picks which of its characters joins: one the host's save keeps, the game's own, a save of its own",
-         "[join][pick]")
+SCENARIO("A character joining another host carries that host's party items and its own gold, none of the world's it brought",
+         "[join][party-items]")
+{
+    constexpr uint32_t kSword = 0x00012EB7;  // the host's party's, a quest alias holding it
+    constexpr uint32_t kHelmet = 0x00012E4D; // the host's own, worn
+    constexpr uint32_t kDagger = 0x0001397E; // the friend's own
+    constexpr uint32_t kBreezehome = 0x00093B08;
+    constexpr uint32_t kOtherKey = 0x0002B3A0;
+    Party party(1, SmokeWorld, false);
+    World& host = party.Host();
+    World& guest = party.Guest();
+    auto& hostEngine = Party::Engine(host);
+    auto& guestEngine = Party::Engine(guest);
+    for (FakeEngine* pEngine : {&hostEngine, &guestEngine})
+    {
+        pEngine->FormNames[kSword] = "Iron Sword";
+        pEngine->ItemForms[kBreezehome].Type = PartyItems::cKeyFormType;
+        pEngine->ItemForms[kOtherKey].Type = PartyItems::cKeyFormType;
+    }
+    PlayerRecord hosts = HostsCharacter();
+    Inventory::Entry helmet = Item(kHelmet, 1);
+    helmet.ExtraWorn = true;
+    hosts.Items.Entries = {Item(0xF, 50), helmet};
+    Plays(host, hosts);
+    party.As(host, [&] { hostEngine.AliasCreatesIn(FakeEngine::kPlayer, kSword, {0x39645, 30, true}); });
+    party.Until([&] { return hostEngine.CountOf(FakeEngine::kPlayer, kSword) == 1; }, "the host's party has the sword");
+
+    // The friend's character comes from another party: its party key, a plain key it found there, its own dagger.
+    PlayerRecord lydia = LydiasCharacter();
+    Inventory::Entry stale = Item(kBreezehome, 1);
+    stale.ExtraName = "[Q] Key to Breezehome";
+    lydia.Items.Entries.push_back(stale);
+    lydia.Items.Entries.push_back(Item(kOtherKey, 1));
+    lydia.Items.Entries.push_back(Item(kDagger, 1));
+    Plays(guest, lydia);
+    JoinsWithWorld(party, host, guest, "the friend joins with the host's world");
+
+    THEN("it carries the host's party's sword, its own gold and dagger, no key it brought and nothing of the host's own")
+    {
+        party.Until([&] { return guestEngine.CountOf(FakeEngine::kPlayer, kSword) == 1; }, "the friend carries the party's sword");
+        CHECK(guestEngine.EntriesOf(FakeEngine::kPlayer, kSword).front().ExtraName == "[Q] Iron Sword");
+        CHECK(guestEngine.CountOf(FakeEngine::kPlayer, 0xF) == 300);
+        CHECK(guestEngine.CountOf(FakeEngine::kPlayer, kDagger) == 1);
+        CHECK(guestEngine.CountOf(FakeEngine::kPlayer, kBreezehome) == 0);
+        CHECK(guestEngine.CountOf(FakeEngine::kPlayer, kOtherKey) == 0);
+        CHECK(guestEngine.CountOf(FakeEngine::kPlayer, kHelmet) == 0);
+        party.Until([&] { const auto* cpRecord = Records(host).Find(KeyOf(guest)); return cpRecord != nullptr; }, "the host keeps its record");
+        CHECK(std::ranges::none_of(Records(host).Find(KeyOf(guest))->Items.Entries,
+                                   [](const Inventory::Entry& acEntry) { return PartyItems::IsParty(acEntry) || acEntry.BaseId.BaseId == kOtherKey; }));
+    }
+    THEN("joining again it wears the party's sword in its left hand, not a plain sword of its own of that kind")
+    {
+        party.Until([&] { return guestEngine.CountOf(FakeEngine::kPlayer, kSword) == 1; }, "the friend carries the party's sword");
+        auto& items = guestEngine.Actors.at(FakeEngine::kPlayer).Items.Entries;
+        std::ranges::find(items, std::string("[Q] Iron Sword"), &Inventory::Entry::ExtraName)->ExtraWornLeft = true;
+        items.push_back(Item(kSword, 1));
+        guestEngine.Player.Level = 13;
+        party.As(guest, [&] { guest.GetDispatcher().trigger(MenuEvent{"LevelUp Menu", false}); });
+        party.Until([&] { const auto* cpRecord = Records(host).Find(KeyOf(guest)); return cpRecord && cpRecord->Level == 13; }, "the host keeps it");
+        ToMainMenu(party, guest);
+        JoinsWithWorld(party, host, guest, "the friend joins again");
+        const auto cSwords = guestEngine.EntriesOf(FakeEngine::kPlayer, kSword);
+        REQUIRE(cSwords.size() == 2);
+        for (const auto& cSword : cSwords)
+        {
+            CHECK(cSword.ExtraWornLeft == (cSword.ExtraName == "[Q] Iron Sword"));
+            CHECK_FALSE(cSword.ExtraWorn);
+        }
+    }
+}
+
+SCENARIO("A friend picks which of its characters joins: one the host's save keeps, the game's own, a new one", "[join][pick]")
 {
     using enum CharacterOption::Kind;
     Party party(1, SmokeWorld, false);
@@ -468,9 +567,9 @@ SCENARIO("A friend picks which of its characters joins: one the host's save keep
     auto& guestEngine = Party::Engine(guest);
     Plays(host, HostsCharacter());
     Plays(guest, LydiasCharacter());
-    const std::string cAccount = KeyOf(guest);
     JoinsWithWorld(party, host, guest, "the friend brings Lydia into the host's world");
-    party.Until([&] { return Records(host).Find(cAccount) != nullptr; }, "the host's game keeps Lydia under the friend's key");
+    const uint64_t cLydia = KeyOf(guest);
+    party.Until([&] { return Records(host).Find(cLydia) != nullptr; }, "the host's game keeps Lydia");
 
     // The friend's join panel lists aWanted, then it picks row aRow and plays in the session.
     const auto picks = [&](const std::vector<std::pair<CharacterOption::Kind, std::string>>& acWanted, size_t aRow, const char* acpStep) {
@@ -491,55 +590,43 @@ SCENARIO("A friend picks which of its characters joins: one the host's save keep
         party.Until([&] { return !guest.GetTransport().IsConnected(); }, "the friend's game left the session");
     };
 
-    // In a game of its own as Mjoll: the host's Lydia, or Mjoll.
+    // In a game of its own as Mjoll: Lydia, or Mjoll.
     leaves();
     PlayerRecord mjoll = HostsCharacter();
     mjoll.Name = "Mjoll";
     mjoll.Level = 3;
-    Plays(guest, mjoll);
-    picks({{kBring, "Mjoll"}, {kKept, "Lydia"}}, 0, "the friend joins as Mjoll, the character it plays");
-    THEN("it plays Mjoll, and the host's save keeps her beside Lydia under the friend's next key")
+    LoadsOwnGame(party, guest, mjoll);
+    // Steam hosts a loaded world of the player's own (SteamService): its own session connects to itself, then steps down.
+    party.As(guest, [&] { REQUIRE(guest.GetHostService().StartHosting(0)); });
+    party.Until([&] { return guest.GetTransport().IsOnline(); }, "the friend's own world hosts alone");
+    party.As(guest, [&] { guest.GetHostService().StopHosting(); });
+    party.Until([&] { return !guest.GetTransport().IsConnected(); }, "its own session steps down for the join");
+    picks({{kKept, "Lydia"}, {kBring, "Mjoll"}}, 1, "the friend joins as Mjoll, the character it plays");
+    const uint64_t cMjoll = KeyOf(guest);
+    THEN("it plays Mjoll, and the host's save keeps her beside Lydia")
     {
         CHECK(guestEngine.ReadPlayer().Name == "Mjoll");
-        party.Until([&] { return Records(host).Find(cAccount + "/2") != nullptr; }, "the host keeps Mjoll as the friend's second character");
-        CHECK(Records(host).Find(cAccount + "/2")->Name == "Mjoll");
-        CHECK(Records(host).Find(cAccount)->Name == "Lydia");
+        party.Until([&] { return Records(host).Find(cMjoll) != nullptr; }, "the host keeps Mjoll as the friend's second character");
+        CHECK(Records(host).Find(cLydia)->Name == "Lydia");
     }
 
-    // At the main menu, with a save of its own Aela: both kept characters, Aela's save, or a new one.
-    party.Until([&] { return Records(host).Find(cAccount + "/2") != nullptr; }, "the host keeps Mjoll");
-    leaves();
-    PlayerRecord aela = HostsCharacter();
-    aela.Name = "Aela";
-    aela.Level = 6;
-    Plays(guest, aela);
-    const std::string cAelasSave = "Save3_0000AE1A_0_4165656C61_Falkreath_000010_20261128120000_1_1";
-    party.As(guest, [&] { guestEngine.WritesSaveFile(cAelasSave, guestEngine.MakeSave()); });
+    // At the main menu: its characters, the last played first, or a new one.
+    party.Until([&] { return Records(host).Find(cMjoll) != nullptr; }, "the host keeps Mjoll");
     ToMainMenu(party, guest);
     guestEngine.Loaded.clear();
 
-    WHEN("it picks Lydia, kept in the host's save")
+    WHEN("it picks Lydia")
     {
-        picks({{kKept, "Lydia"}, {kKept, "Mjoll"}, {kOwnSave, "Aela"}, {kNew, ""}}, 0, "the friend joins as Lydia");
-        THEN("it plays Lydia under the friend's first key") CHECK(guestEngine.ReadPlayer().Name == "Lydia");
-        CHECK(Join(guest).PlayerKey() == cAccount);
-    }
-    WHEN("it picks Aela's save")
-    {
-        picks({{kKept, "Lydia"}, {kKept, "Mjoll"}, {kOwnSave, "Aela"}, {kNew, ""}}, 2, "the friend loads Aela's save, then joins as her");
-        THEN("its game loaded its own save, then the host's, and Aela is the friend's third character in the host's save")
-        {
-            CHECK(guestEngine.Loaded == std::vector<std::string>{cAelasSave, JoinService::kJoinSave});
-            CHECK(guestEngine.ReadPlayer().Name == "Aela");
-            party.Until([&] { return Records(host).Find(cAccount + "/3") != nullptr; }, "the host keeps Aela as the friend's third character");
-        }
+        picks({{kKept, "Mjoll"}, {kKept, "Lydia"}, {kNew, ""}}, 1, "the friend joins as Lydia");
+        THEN("it plays Lydia") CHECK(guestEngine.ReadPlayer().Name == "Lydia");
+        CHECK(KeyOf(guest) == cLydia);
     }
     WHEN("it makes a new character, its join fails, and it joins again")
     {
         const std::string cEndpoint = HostEndpoint(host);
         party.As(guest, [&] { REQUIRE(Join(guest).Join(cEndpoint, true)); });
         party.Until([&] { return Join(guest).GetStatus().Current == JoinStatus::State::kChoosingCharacter; }, "the picker shows");
-        party.As(guest, [&] { REQUIRE(Join(guest).Choose(3)); });
+        party.As(guest, [&] { REQUIRE(Join(guest).Choose(2)); });
         party.Until([&] { return Join(guest).IsCreatingCharacter(); }, "the creator opens");
         PlayerRecord rinara = HostsCharacter();
         rinara.Name = "Rinara";
@@ -551,29 +638,12 @@ SCENARIO("A friend picks which of its characters joins: one the host's save keep
         party.Until([&] { return !Join(guest).IsJoining(); }, "the interrupted transfer fails");
         party.As(host, [&] { REQUIRE(host.GetHostService().StartHosting(static_cast<uint16_t>(std::stoi(cEndpoint.substr(cEndpoint.find(':') + 1))))); });
         Plays(guest, LydiasCharacter()); // whatever the failed load left: the made character is kept aside
-        picks({{kBring, "Rinara"}, {kKept, "Lydia"}, {kKept, "Mjoll"}}, 0, "the friend joins again with the character it made");
+        picks({{kKept, "Mjoll"}, {kKept, "Lydia"}, {kBring, "Rinara"}}, 2, "the friend joins again with the character it made");
         THEN("it plays Rinara as its third character, its first one kept as it was")
         {
             CHECK(guestEngine.ReadPlayer().Name == "Rinara");
-            CHECK(Join(guest).PlayerKey() == cAccount + "/3");
-            CHECK(Records(host).Find(cAccount)->Name == "Lydia");
-        }
-    }
-    WHEN("its save does not load")
-    {
-        party.As(guest, [&] { REQUIRE(Join(guest).Join(HostEndpoint(host), true)); });
-        party.Until([&] { return Join(guest).GetStatus().Current == JoinStatus::State::kChoosingCharacter; }, "the picker shows");
-        guestEngine.DeleteSave(cAelasSave);
-        party.As(guest, [&] { REQUIRE(Join(guest).Choose(2)); });
-        party.Until([&] { return Join(guest).GetStatus().Current == JoinStatus::State::kChoosingCharacter; }, "the failed load brings the picker back");
-        THEN("the picker shows again, saying so, and another pick joins")
-        {
-            CHECK(Join(guest).GetStatus().Message == JoinService::kSaveDidNotLoad);
-            CHECK(Join(guest).GetStatus().Options.size() == 4);
-            party.As(guest, [&] { REQUIRE(Join(guest).Choose(1)); });
-            party.Until([&] { return guest.GetTransport().IsOnline() && !Join(guest).IsJoining(); }, "the friend joins as Mjoll");
-            CHECK(guestEngine.ReadPlayer().Name == "Mjoll");
-            CHECK(Join(guest).PlayerKey() == cAccount + "/2");
+            party.Until([&] { return Records(host).All().size() == 3; }, "the host keeps Rinara too");
+            CHECK(Records(host).Find(cLydia)->Name == "Lydia");
         }
     }
     WHEN("it backs out of the picker")
@@ -591,6 +661,87 @@ SCENARIO("A friend picks which of its characters joins: one the host's save keep
     }
 }
 
+SCENARIO("A character that played with another host since comes back with that progress", "[join][pick][travel]")
+{
+    Party party(2, SmokeWorld, false);
+    World& hostA = party.Host();
+    World& guest = party.Guest(0);
+    World& hostB = party.Guest(1); // another friend's game, hosting a world of its own
+    auto& guestEngine = Party::Engine(guest);
+    Plays(hostA, HostsCharacter());
+    Plays(guest, LydiasCharacter());
+    Party::Engine(hostB).IsGuest = false;
+    party.As(hostB, [&] {
+        const uint16_t cPort = static_cast<uint16_t>(hostA.GetHostService().GetNetwork()->GetPort() + 1);
+        REQUIRE(hostB.GetHostService().StartHosting(cPort));
+        hostB.GetTransport().ConnectLocal(*hostB.GetHostService().GetNetwork());
+    });
+    party.Until([&] { return hostB.GetTransport().IsOnline(); }, "the other friend's game hosts");
+
+    JoinsWithWorld(party, hostA, guest, "Lydia joins host A's world");
+    const uint64_t cLydia = KeyOf(guest);
+    party.Until([&] { return Records(hostA).Find(cLydia) != nullptr; }, "host A keeps Lydia at level 12");
+
+    ToMainMenu(party, guest);
+    JoinsWithWorld(party, hostB, guest, "Lydia joins host B's world from the main menu");
+    CHECK(KeyOf(guest) == cLydia);
+    CHECK(guestEngine.ReadPlayer().Level == 12);
+    guestEngine.Player.Level = 20;
+    party.As(guest, [&] { guest.GetDispatcher().trigger(MenuEvent{"LevelUp Menu", false}); });
+    party.Until([&] { return Records(hostB).Find(cLydia) && Records(hostB).Find(cLydia)->Level == 20; }, "host B keeps Lydia at level 20");
+
+    ToMainMenu(party, guest);
+    JoinsWithWorld(party, hostA, guest, "Lydia comes back to host A");
+    THEN("she has what she gained with host B, not host A's older copy")
+    {
+        CHECK(KeyOf(guest) == cLydia);
+        CHECK(guestEngine.ReadPlayer().Level == 20);
+        party.Until([&] { return Records(hostA).Find(cLydia)->Level == 20; }, "host A keeps her new level");
+    }
+}
+
+SCENARIO("A host's load rolls a character back: it rejoins as the loaded save keeps it", "[join][pick][load]")
+{
+    Party party(1, SmokeWorld, false);
+    World& host = party.Host();
+    World& guest = party.Guest();
+    auto& hostEngine = Party::Engine(host);
+    auto& guestEngine = Party::Engine(guest);
+    Plays(host, HostsCharacter());
+    Plays(guest, LydiasCharacter());
+    JoinsWithWorld(party, host, guest, "Lydia joins at level 12");
+    const uint64_t cLydia = KeyOf(guest);
+    party.Until([&] { return Records(host).Find(cLydia) != nullptr; }, "the host keeps Lydia");
+    HostSaves(party, "Older");
+    guestEngine.Player.Level = 15;
+    party.As(guest, [&] { guest.GetDispatcher().trigger(MenuEvent{"LevelUp Menu", false}); });
+    party.Until([&] { return Records(host).Find(cLydia)->Level == 15; }, "the host keeps Lydia at level 15");
+
+    ToMainMenu(party, guest);
+    party.As(host, [&] { CHECK_FALSE(hostEngine.PlayerLoads("Older")); });
+    party.Until([&] { return Records(host).Find(cLydia) && Records(host).Find(cLydia)->Level == 12; }, "the host loads the older save");
+    JoinsWithWorld(party, host, guest, "Lydia joins again from the main menu");
+    THEN("she is as the loaded save keeps her, one timeline with the host's world")
+    {
+        CHECK(KeyOf(guest) == cLydia);
+        CHECK(guestEngine.ReadPlayer().Level == 12);
+    }
+}
+
+SCENARIO("A guest joining in the world keeps, on its own copy, the host's world it played in", "[join][travel]")
+{
+    Party party(1, SmokeWorld);
+    World& host = party.Host();
+    World& guest = party.Guest();
+    auto& guestEngine = Party::Engine(guest);
+    guestEngine.Player.Level = 13;
+    party.As(guest, [&] { guest.GetDispatcher().trigger(MenuEvent{"LevelUp Menu", false}); });
+    party.Until([&] { return !guestEngine.CharacterFiles.empty(); }, "the guest writes its own copy");
+    const auto cCopy = CharacterRecords::DecodeOne(guestEngine.CharacterFiles.front().second);
+    REQUIRE(cCopy);
+    CHECK(cCopy->LastWorld == Join(host).WorldId());
+}
+
 SCENARIO("A character joining again keeps its own souls and the words it unlocked; the party's words come with the host's save",
          "[join][dragonborn]")
 {
@@ -604,7 +755,7 @@ SCENARIO("A character joining again keeps its own souls and the words it unlocke
     Plays(host, HostsCharacter());
     Plays(guest, LydiasCharacter());
     JoinsWithWorld(party, host, guest, "the friend's game joins with the host's world");
-    const std::string cKey = KeyOf(guest);
+    const uint64_t cKey = KeyOf(guest);
 
     // A word from the host's script, a dragon's soul for both; the friend spends its own on the word.
     party.As(host, [&] { hostEngine.TeachesWord(kFus); });
@@ -1162,7 +1313,7 @@ SCENARIO("A join while the host's game cannot save waits as long as the host doe
 }
 
 // Characters live in the host's save (its co-save): a friend's belongs to the save the host plays, not to the friend.
-SCENARIO("A friend with no character in the host's loaded save creates one; a save that has it brings it back", "[join][creation][saves]")
+SCENARIO("A friend with no character in the host's loaded save brings its own; a save that has it brings that one back", "[join][saves]")
 {
     Party party(1, SmokeWorld, false);
     auto& host = party.Host();
@@ -1193,17 +1344,15 @@ SCENARIO("A friend with no character in the host's loaded save creates one; a sa
 
     cLoad(cBefore);
     CHECK(Records(host).Find(cKey) == nullptr);
-    const auto cEndpoint = HostEndpoint(host);
-    party.As(guest, [&] { REQUIRE(Join(guest).Join(cEndpoint)); });
-    party.Until([&] { return Join(guest).IsCreatingCharacter(); }, "the save without the friend's character sends it to creation");
-    CHECK(engine.CreationRequests == 1);
-    CHECK(engine.Loaded.empty());
+    JoinsWithWorld(party, host, guest, "the save without the friend's character takes this machine's copy of it");
+    CHECK(KeyOf(guest) == cKey);
+    CHECK(engine.Player.Name == "Lydia");
+    CHECK(engine.CreationRequests == 0);
 
-    party.As(guest, [&] { Join(guest).Cancel(""); });
-    engine.CreationPhase = IJoinBridge::Creation::kIdle;
+    ToMainMenu(party, guest);
     cLoad(cAfter);
     REQUIRE(Records(host).Find(cKey) != nullptr);
     JoinsWithWorld(party, host, guest, "the save with the friend's character brings it back");
     CHECK(engine.Player.Name == "Lydia");
-    CHECK(engine.CreationRequests == 1);
+    CHECK(engine.CreationRequests == 0);
 }

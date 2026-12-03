@@ -430,10 +430,10 @@ nlohmann::json GameStatus()
                                  {"key", world.ctx().at<JoinService>().PlayerKey()}};
     // The character picker's rows (choosing_character).
     nlohmann::json characters = nlohmann::json::array();
-    constexpr const char* cKinds[] = {"kept", "bring", "own_save", "new"};
+    constexpr const char* cKinds[] = {"kept", "mine", "bring", "new"};
     for (const CharacterOption& cOption : cJoin.Options)
-        characters.push_back({{"kind", cKinds[static_cast<size_t>(cOption.Type)]}, {"key", cOption.Key}, {"name", cOption.Name},
-                              {"level", cOption.Level}, {"place", cOption.Place}});
+        characters.push_back({{"kind", cKinds[static_cast<size_t>(cOption.Type)]}, {"key", std::format("{:016x}", cOption.Id)}, {"name", cOption.Name},
+                              {"level", cOption.Level}});
     join["characters"] = std::move(characters);
     const auto& cTiming = world.ctx().at<JoinService>().GetMetrics();
     join["timings"] = {{"outcome", cTiming.Outcome}, {"total_ms", cTiming.TotalMs}, {"check_ms", cTiming.CheckMs}, {"creation_ms", cTiming.CreationMs},

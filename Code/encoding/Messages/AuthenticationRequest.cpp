@@ -18,6 +18,7 @@ void AuthenticationRequest::SerializeRaw(Wire::Buffer::Writer& aWriter) const no
         Serialization::WriteString(aWriter, save);
     // Last, so another build's reader still reaches the version check and refuses with it.
     Serialization::WriteBool(aWriter, Choosing);
+    Serialization::WriteVarInt(aWriter, CharacterId);
 }
 
 void AuthenticationRequest::DeserializeRaw(Wire::Buffer::Reader& aReader) noexcept
@@ -49,4 +50,5 @@ void AuthenticationRequest::DeserializeRaw(Wire::Buffer::Reader& aReader) noexce
     }
     // Absent from another build's request (the padding of its last byte reads false).
     Choosing = aReader.BitsLeft() > 0 && Serialization::ReadBool(aReader);
+    CharacterId = aReader.BitsLeft() >= 8 ? Serialization::ReadVarInt(aReader) : 0;
 }

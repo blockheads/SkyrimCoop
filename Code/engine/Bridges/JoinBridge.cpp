@@ -4,6 +4,7 @@
 #include <Bridges/JoinBridge.h>
 #include <CreationStart.h>
 #include <ports/IActorBridge.h>
+#include <ports/IFormBridge.h>
 
 #include <Breadcrumbs.h>
 #include <core/FormIds.h>
@@ -29,8 +30,12 @@
 #include <scripts/SystemQuests.h>
 #include <Structs/SystemQuestState.h>
 #include <DragonSouls.h>
+#include <DefaultObjectManager.h>
+#include <EquipManager.h>
+#include <core/ItemIds.h>
+#include <items/Overrides.h>
+#include <items/PartyItems.h>
 
-#include <cstring>
 #include <fstream>
 #include <random>
 
@@ -88,6 +93,59 @@ TESNPC* PlayerBase(PlayerCharacter* apPlayer) noexcept
 template <class T> T* FormOf(const GameId& acId) noexcept
 {
     return Cast<T>(TESForm::GetById(ToGame(acId)));
+}
+
+// A stack the player's own record keeps (PartyItems::OwnItem): its form's type decides a key.
+bool IsOwn(const Inventory::Entry& acEntry) noexcept
+{
+    const TESForm* cpForm = TESForm::GetById(ItemForm(acEntry.BaseId));
+    return PartyItems::OwnItem(acEntry, cpForm ? static_cast<uint8_t>(cpForm->formType) : 0);
+}
+
+// The record's items over the save's player's: own stacks swapped, the world's kept (inventory-changes.md,
+// "What a join's inventory apply leaves on the player").
+void ApplyItems(PlayerCharacter& aPlayer, const PlayerRecord& acRecord) noexcept
+{
+    {
+        ScopedInventoryOverride inventory;
+        ScopedEquipOverride equip;
+        for (Inventory::Entry entry : aPlayer.GetActorInventory().Entries)
+        {
+            auto* pObject = Cast<TESBoundObject>(TESForm::GetById(ItemForm(entry.BaseId)));
+            if (!pObject || entry.Count <= 0)
+                continue;
+            if (IsOwn(entry))
+            {
+                entry.Count = -entry.Count;
+                aPlayer.AddOrRemoveItem(entry, true);
+            }
+            else if (entry.IsWorn())
+            {
+                TESForm* pSlot = entry.ExtraWornLeft ? DefaultObjectManager::Get().leftEquipSlot : nullptr;
+                EquipManager::Get()->UnEquip(&aPlayer, pObject, aPlayer.FindCarriedStack(*pObject, entry), 1, pSlot, false, true, false, false, nullptr);
+            }
+        }
+        // An older record may still hold the world's stacks: the save's are the ones this world has.
+        for (const Inventory::Entry& cEntry : acRecord.Items.Entries)
+            if (cEntry.Count > 0 && IsOwn(cEntry))
+                aPlayer.AddOrRemoveItem(cEntry, true);
+    }
+    aPlayer.SetMagicEquipment(acRecord.Items.CurrentMagicEquipment);
+    // The same world stack (its name, a [Q] tag) in the same hand; a plain stack of that base is not it. 38894.
+    const Inventory cCarried = aPlayer.GetActorInventory();
+    for (const PlayerRecord::Worn& cWorn : acRecord.WornParty)
+    {
+        const Inventory::Entry cStack{.BaseId = cWorn.Base, .Count = 1, .ExtraName = cWorn.Name};
+        auto* pObject = Cast<TESBoundObject>(TESForm::GetById(ItemForm(cWorn.Base)));
+        ExtraDataList* pList = pObject ? aPlayer.FindCarriedStack(*pObject, cStack) : nullptr;
+        const bool cUnnamed = cWorn.Name.empty() && std::ranges::any_of(cCarried.Entries, [&](const Inventory::Entry& acEntry) {
+            return acEntry.BaseId == cWorn.Base && acEntry.Count > 0 && acEntry.ExtraName.empty() && !IsOwn(acEntry);
+        });
+        if (!pObject || (!pList && !cUnnamed))
+            continue;
+        TESForm* pSlot = cWorn.Left ? DefaultObjectManager::Get().leftEquipSlot : nullptr;
+        EquipManager::Get()->Equip(&aPlayer, pObject, pList, 1, pSlot, false, false, true, false);
+    }
 }
 
 // The record's place in this game: outdoors its worldspace's cell at its position, indoors its cell.
@@ -268,7 +326,12 @@ PlayerRecord JoinBridge::ReadPlayer() const noexcept
                     if (const auto cId = ToSession(cVariation.word->formID))
                         record.Words.push_back(*cId);
 
+    // Its own stacks; the world's it wears, to wear again over another save's (PartyItems::OwnItem).
     record.Items = pPlayer->GetActorInventory();
+    for (const Inventory::Entry& cEntry : record.Items.Entries)
+        if (cEntry.IsWorn() && !IsOwn(cEntry))
+            record.WornParty.push_back({cEntry.BaseId, cEntry.ExtraName, cEntry.ExtraWornLeft});
+    record.Items.RemoveByFilter([](const Inventory::Entry& acEntry) { return !IsOwn(acEntry); });
     record.Recipes = World::Get().GetRecipes().Of(record.Items);
     // Its own system quests' instances (docs/design/system-quests.md): the save's are the host's player's.
     if (SystemQuests::Any())
@@ -386,7 +449,7 @@ void JoinBridge::ApplyPlayer(const PlayerRecord& acRecord) noexcept
     // Its player-made potions are made here from their recipes (ItemIds).
     for (const Recipe& cRecipe : acRecord.Recipes)
         World::Get().GetRecipes().Learn(cRecipe);
-    pPlayer->SetActorInventory(acRecord.Items);
+    ApplyItems(*pPlayer, acRecord);
     const auto cQuests = acRecord.Extras.find(SystemQuestState::kExtra);
     SystemQuests::ApplyState(cQuests != acRecord.Extras.end() ? cQuests->second : std::string{});
     // Its own favorites and the rest over the save's player's (player-save-state.md), after its items are on.
@@ -423,42 +486,39 @@ void JoinBridge::LimitSaveList(SaveList::Limit aLimit) noexcept
     BGSSaveLoadManager::LimitSaveList(aLimit);
 }
 
-std::vector<CharacterChoice::OwnSave> JoinBridge::OwnSaves() noexcept
+namespace
 {
-    // The magic, the header block's u32 size, then that block (WriteSaveHeader 35672, save-game.md "A save's header").
-    constexpr size_t cPrefix = 13 + 4;
-    constexpr uint32_t cMaxBlock = 64 * 1024;
-    std::vector<CharacterChoice::OwnSave> saves;
-    const auto cFolder = BGSSaveLoadManager::SaveFilePath("x").parent_path();
+std::filesystem::path CharacterFolder() noexcept
+{
+    return BGSSaveLoadManager::SaveFilePath("x").parent_path().parent_path() / "SkyrimCoop" / "characters";
+}
+} // namespace
+
+std::vector<std::string> JoinBridge::ReadCharacters() noexcept
+{
+    std::vector<std::pair<std::filesystem::file_time_type, std::filesystem::path>> found;
     std::error_code error;
-    for (const auto& cEntry : std::filesystem::directory_iterator(cFolder, error))
-    {
-        if (!cEntry.is_regular_file(error) || cEntry.path().extension() != ".ess")
-            continue;
-        std::ifstream file(cEntry.path(), std::ios::binary);
-        std::string bytes(cPrefix, '\0');
-        if (!file.read(bytes.data(), cPrefix))
-            continue;
-        uint32_t block = 0;
-        std::memcpy(&block, bytes.data() + 13, 4);
-        if (block > cMaxBlock)
-            continue;
-        bytes.resize(cPrefix + block);
-        file.read(bytes.data() + cPrefix, block);
-        bytes.resize(cPrefix + static_cast<size_t>(file.gcount()));
-        saves.push_back({cEntry.path().stem().string(), std::move(bytes)});
-    }
-    return saves;
+    for (const auto& cEntry : std::filesystem::directory_iterator(CharacterFolder(), error))
+        if (const auto cWritten = cEntry.last_write_time(error); !error && cEntry.path().extension() == ".rec")
+            found.emplace_back(cWritten, cEntry.path());
+    std::ranges::sort(found, std::greater{});
+    std::vector<std::string> characters;
+    for (const auto& [cWritten, cPath] : found)
+        if (auto data = ReadFile(cPath))
+            characters.push_back(std::move(*data));
+    return characters;
 }
 
-void JoinBridge::LoadSave(const std::string& acName) noexcept
+void JoinBridge::WriteCharacter(uint64_t aId, const std::string& acData) noexcept
 {
-    MainLoopTasks::Queue([cName = acName] {
-        BGSSaveLoadManager* pManager = BGSSaveLoadManager::Get();
-        spdlog::info("JoinBridge: loading this player's save {}", cName);
-        if (!pManager || !pManager->Load(cName.c_str()))
-            World::Runner().Trigger(GameLoadFailedEvent{cName});
-    });
+    const auto cPath = CharacterFolder() / std::format("{:016x}.rec", aId);
+    auto written = cPath;
+    written.replace_extension(".tmp");
+    std::error_code error;
+    std::filesystem::create_directories(cPath.parent_path(), error);
+    // Whole or not at all: a crash mid-write leaves the last one.
+    if (!WriteFile(written, acData) || (std::filesystem::rename(written, cPath, error), error))
+        spdlog::warn("JoinBridge: could not keep the character in {}", cPath.string());
 }
 
 void JoinBridge::DeleteSave(const std::string& acName) noexcept

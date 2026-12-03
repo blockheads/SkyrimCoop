@@ -175,7 +175,7 @@ inline void FillValue(FillArchive& aFill, PlayerOwnState& aValue)
 }
 inline void FillValue(FillArchive& aFill, PlayerRecord& aValue)
 {
-    aFill(aValue.Key, aValue.Name, aValue.Level, aValue.Base, aValue.BaseFlags, aValue.FaceTints, aValue.Weight, aValue.LevelExperience,
+    aFill(aValue.Account, aValue.CharacterId, aValue.LastWorld, aValue.Name, aValue.Level, aValue.Base, aValue.BaseFlags, aValue.FaceTints, aValue.Weight, aValue.LevelExperience,
           aValue.LevelThreshold, aValue.PerkPoints, Wire::List(aValue.Perks, 2), Wire::List(aValue.Spells, 2), aValue.Items, aValue.Cell,
           aValue.WorldSpace, aValue.Position, Wire::List(aValue.Words, 2), Wire::List(aValue.Recipes, 2), aValue.Own);
     for (auto& skill : aValue.Skills)
@@ -186,13 +186,14 @@ inline void FillValue(FillArchive& aFill, PlayerRecord& aValue)
     aValue.Knowledge.Present = true;
     aValue.Knowledge.Ingredients = {{GameId{0, 0x3AD56}, 0x5, 2}};
     aValue.Knowledge.Enchantments = {GameId{0, 0x4605A}};
+    aValue.WornParty = {{GameId{0, 0x12EB7}, "[P] Iron Sword", true}};
 }
 
 // The messages that write themselves.
 inline void FillValue(FillArchive& aFill, AuthenticationRequest& aValue)
 {
     aFill(aValue.Game, aValue.Version, aValue.UserMods, aValue.Username, aValue.WorldSpaceId, aValue.CellId, aValue.Level, aValue.PlayerTime,
-          aValue.PlayerKey, aValue.WantsWorld, aValue.HasCharacter);
+          aValue.PlayerKey, aValue.WantsWorld, aValue.HasCharacter, aValue.CharacterId);
     aValue.HeldSaves = {std::string(32, 'a'), std::string(32, 'b')};
     aValue.Choosing = true;
 }

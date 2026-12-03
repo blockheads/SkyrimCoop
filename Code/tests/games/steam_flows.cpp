@@ -206,7 +206,8 @@ SCENARIO("A player starts a new game: it hosts once its world is up, and steps d
     WHEN("a Steam invite reaches it and its player backs out of the character picker")
     {
         PlayerRecord kept;
-        kept.Key = std::format("steam:{}", Party::Steam(guest).Id);
+        kept.Account = std::format("steam:{}", Party::Steam(guest).Id);
+        kept.CharacterId = 0x5A;
         kept.Name = "Lydia";
         party.As(host, [&] { host.ctx().at<SaveService>().GetRecords().Put(kept); });
         Party::Steam(guest).ChooseJoin(State(host).Lobby);
@@ -268,7 +269,8 @@ SCENARIO("A Steam invite at the main menu joins as a picked kept or newly create
     WHEN("the host's save keeps the friend's character")
     {
         PlayerRecord kept;
-        kept.Key = std::format("steam:{}", Party::Steam(guest).Id);
+        kept.Account = std::format("steam:{}", Party::Steam(guest).Id);
+        kept.CharacterId = 0x5A;
         kept.Name = "Lydia";
         kept.Level = 17;
         party.As(host, [&] { host.ctx().at<SaveService>().GetRecords().Put(kept); });
@@ -290,7 +292,8 @@ SCENARIO("A Steam invite at the main menu joins as a picked kept or newly create
     WHEN("the host's Steam session goes while the friend picks")
     {
         PlayerRecord kept;
-        kept.Key = std::format("steam:{}", Party::Steam(guest).Id);
+        kept.Account = std::format("steam:{}", Party::Steam(guest).Id);
+        kept.CharacterId = 0x5A;
         kept.Name = "Lydia";
         party.As(host, [&] { host.ctx().at<SaveService>().GetRecords().Put(kept); });
         auto& join = guest.ctx().at<JoinService>();

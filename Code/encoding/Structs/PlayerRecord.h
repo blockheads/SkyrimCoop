@@ -48,8 +48,17 @@ struct PlayerRecord
         bool operator==(const Value&) const = default;
     };
 
-    // "steam:<SteamID64>" or "id:<16 hex digits>" (JoinService::PlayerKey).
-    std::string Key;
+    // A world's stack it wore (a party stack, a quest object, a key): its base and name, worn again after a join.
+    struct Worn
+    {
+        GameId Base{};
+        std::string Name;
+        bool Left{}; // in the left hand
+        bool operator==(const Worn&) const = default;
+    };
+
+    // Its player's account, "steam:<SteamID64>" or "id:<16 hex digits>" (JoinService::PlayerKey).
+    std::string Account;
     std::string Name;
     uint16_t Level{1};
 
@@ -67,7 +76,7 @@ struct PlayerRecord
     std::vector<GameId> Spells; // added to the player, beyond its base's
     std::vector<Value> Values;  // base actor values; DragonSouls (133) its current value, each player's own
 
-    Inventory Items{}; // with what is worn and held; gold is an item
+    Inventory Items{}; // its own (PartyItems::OwnItem), with what is worn and held; gold is an item
 
     // A blob per mod adapter, by name ("racemenu").
     std::map<std::string, std::string> Extras;
@@ -88,6 +97,11 @@ struct PlayerRecord
     std::vector<Recipe> Recipes;
     // What its save would keep of it beside the character: favorites, damage, effects, cooldowns (none: an older record).
     PlayerOwnState Own;
+    // Who it is, made once when it first joins (none: an older record), and the host's world it last played in
+    // (JoinService::WorldId): docs/re/systems/save-game.md, "As built".
+    uint64_t CharacterId{};
+    std::string LastWorld;
+    std::vector<Worn> WornParty;
 
     bool operator==(const PlayerRecord& acRhs) const noexcept;
 

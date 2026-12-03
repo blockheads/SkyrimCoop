@@ -8,6 +8,7 @@
 #include <core/ConnectedEvent.h>
 #include <core/DisconnectedEvent.h>
 #include <join/GameLoadedEvent.h>
+#include <join/NewGameEvent.h>
 #include <core/SessionNoticeEvent.h>
 #include <core/UpdateEvent.h>
 #include <Messages/AuthenticationResponse.h>
@@ -21,12 +22,21 @@
 #include <core/World.h>
 #include <core/Profile.h>
 
+#include <random>
+
 namespace
 {
 using Clock = std::chrono::steady_clock;
 double Since(Clock::time_point aStart) noexcept
 {
     return std::chrono::duration<double, std::milli>(Clock::now() - aStart).count();
+}
+
+uint64_t NewCharacterId() noexcept
+{
+    std::random_device random;
+    const uint64_t cId = (static_cast<uint64_t>(random()) << 32) | random();
+    return cId ? cId : 1;
 }
 }
 
@@ -35,8 +45,12 @@ JoinService::JoinService(World& aWorld, entt::dispatcher& aDispatcher, IJoinBrid
     , m_dispatcher(aDispatcher)
     , m_bridge(aBridge)
 {
-    m_world.GetTransport().SetJoinOffer(
-        [this] { return TransportService::JoinOffer{PlayerKey(), WantsWorld(), HasCharacter(), AsksCharacters(), HeldSaves()}; });
+    m_world.GetTransport().SetJoinOffer([this] {
+        // A game joining as it is (a reconnect, a direct connection) plays its own character, made now.
+        if (!m_characterId && !AsksCharacters())
+            m_characterId = NewCharacterId();
+        return TransportService::JoinOffer{PlayerKey(), m_characterId, WantsWorld(), HasCharacter(), AsksCharacters(), HeldSaves()};
+    });
     Listen<UpdateEvent, &JoinService::OnUpdate>(m_connections, aDispatcher, this);
     Listen<AuthenticationResponse, &JoinService::OnAuthentication>(m_connections, aDispatcher, this);
     Listen<NotifySaveChunk, &JoinService::OnSaveChunk>(m_connections, aDispatcher, this);
@@ -46,6 +60,7 @@ JoinService::JoinService(World& aWorld, entt::dispatcher& aDispatcher, IJoinBrid
     Listen<DisconnectedEvent, &JoinService::OnDisconnected>(m_connections, aDispatcher, this);
     Listen<GameLoadFailedEvent, &JoinService::OnGameLoadFailed>(m_connections, aDispatcher, this);
     Listen<GameLoadedEvent, &JoinService::OnGameLoaded>(m_connections, aDispatcher, this);
+    Listen<NewGameEvent, &JoinService::OnNewGame>(m_connections, aDispatcher, this);
     Listen<NotifyPartyReload, &JoinService::OnPartyReload>(m_connections, aDispatcher, this);
 }
 
@@ -57,6 +72,11 @@ std::string JoinService::PlayerKey() const noexcept
         if (const auto cId = pSteam->JoinedAs())
             return std::format("steam:{}", cId);
     return m_bridge.PlayerId();
+}
+
+std::string JoinService::WorldId() const noexcept
+{
+    return std::format("{}/{:08X}", m_bridge.PlayerId(), m_bridge.CurrentCharacter());
 }
 
 std::vector<std::string> JoinService::HeldSaves() const noexcept
@@ -91,13 +111,23 @@ bool JoinService::Join(const std::string& acEndpoint, bool aChoose) noexcept
     m_playerKey.clear();
     m_playerKey = PlayerKey();
     m_fromMainMenu = m_bridge.IsAtMainMenu();
+    // A character made for a join that failed joins, or is a row of the next pick.
     m_brought = m_createdCharacter;
     if (!m_fromMainMenu && !m_brought)
+    {
         m_brought = ReadBrought();
-    // A character made for a join that failed is a row of the next pick: its key is the host's next free one.
-    m_choose = aChoose;
+        // Still the character it joined as (no save loaded since): that one, as played in that world.
+        if (m_joinedCharacter && m_characterId)
+        {
+            m_brought->CharacterId = m_characterId;
+            m_brought->LastWorld = m_hostWorld;
+        }
+    }
+    m_characterId = m_brought ? m_brought->CharacterId : 0;
+    // At the main menu the host lists this player's characters: the player picks, or the first row joins.
+    m_choose = aChoose || m_fromMainMenu;
+    m_pickFirst = !aChoose;
     m_chosen = false;
-    m_kept.clear();
     spdlog::info("JoinService: joining {} as {}, {}", acEndpoint, PlayerKey(),
                  m_brought ? std::format("bringing {} (level {})", m_brought->Name, m_brought->Level) : "from the main menu");
     SaveStore::Check(m_bridge);
@@ -116,11 +146,19 @@ bool JoinService::Join(const std::string& acEndpoint, bool aChoose) noexcept
 
 PlayerRecord JoinService::ReadBrought() const noexcept
 {
-    // Its quest items belong to its own world's quests.
     PlayerRecord record = m_bridge.ReadPlayer();
     record.Knowledge = m_bridge.ReadKnowledge();
-    record.Items.RemoveByFilter([](const Inventory::Entry& acEntry) { return acEntry.IsQuestItem; });
+    record.CharacterId = NewCharacterId();
     return record;
+}
+
+std::vector<PlayerRecord> JoinService::Mine() noexcept
+{
+    std::vector<PlayerRecord> mine;
+    for (const std::string& cData : m_bridge.ReadCharacters())
+        if (auto record = CharacterRecords::DecodeOne(cData); record && record->Account == m_playerKey)
+            mine.push_back(std::move(*record));
+    return mine;
 }
 
 void JoinService::Cancel(const std::string& acReason) noexcept
@@ -224,10 +262,6 @@ void JoinService::OnUpdate(const UpdateEvent& acEvent) noexcept
         if (m_waited > kLoadSeconds)
             Fail("transfer_failed");
         break;
-    case Step::kLoadingOwnSave:
-        if (m_waited > kLoadSeconds)
-            PickAgain();
-        break;
     case Step::kReconnectWait:
         if (m_waited > kRetrySeconds)
             Reconnect();
@@ -246,6 +280,8 @@ void JoinService::OnUpdate(const UpdateEvent& acEvent) noexcept
 void JoinService::OnAuthentication(const AuthenticationResponse& acResponse) noexcept
 {
     using enum AuthenticationResponse::ResponseType;
+    if (!acResponse.World.empty())
+        m_hostWorld = acResponse.World;
     if (m_step != Step::kConnecting && m_step != Step::kChecking && m_step != Step::kReceiving && m_step != Step::kJoining)
         return;
     if (acResponse.Type == kNoCharacter && WantsWorld() && m_fromMainMenu && !m_brought)
@@ -285,6 +321,7 @@ void JoinService::FinishCreation() noexcept
     m_creatingCharacter = false;
     m_createdCharacter = ReadBrought();
     m_brought = m_createdCharacter;
+    m_characterId = m_brought->CharacterId;
     m_fromMainMenu = false;
     spdlog::info("JoinService: {} finished creation; resuming join to {}", m_brought->Name, m_endpoint);
     ConnectAgain();
@@ -307,17 +344,15 @@ void JoinService::OnCharacterChoices(const NotifyCharacterChoices& acChoices) no
 
 void JoinService::OfferCharacters(const std::vector<CharacterSummary>& acKept) noexcept
 {
-    m_kept = acKept;
-    auto options = CharacterChoice::Options(m_kept, m_brought ? &*m_brought : nullptr,
-                                            m_fromMainMenu ? m_bridge.OwnSaves() : std::vector<CharacterChoice::OwnSave>{}, m_fromMainMenu);
+    m_mine = Mine();
+    auto options = CharacterChoice::Options(acKept, m_mine, m_brought ? &*m_brought : nullptr, m_fromMainMenu);
     To(Step::kChoosing, JoinStatus::State::kChoosingCharacter);
     m_status.Options = std::move(options);
-    m_offered = m_status.Options;
-    m_account = m_playerKey;
     // The host closes this connection; the pick joins on a new one (Steam's tunnel stays).
     m_world.GetTransport().Close();
-    spdlog::info("JoinService: {} picks one of {} characters ({} kept in the host's save)", PlayerKey(), m_status.Options.size(), m_kept.size());
-    if (m_status.Options.size() == 1)
+    spdlog::info("JoinService: {} picks one of {} characters ({} kept in the host's save, {} here)", PlayerKey(), m_status.Options.size(),
+                 acKept.size(), m_mine.size());
+    if (m_status.Options.size() == 1 || m_pickFirst)
         Choose(0);
 }
 
@@ -328,20 +363,19 @@ bool JoinService::Choose(size_t aIndex) noexcept
     using enum CharacterOption::Kind;
     const CharacterOption cOption = m_status.Options[aIndex];
     m_chosen = true;
-    // A character new to the host's save gets the player's next key there.
-    m_playerKey = cOption.Type == kKept ? cOption.Key : CharacterChoice::NextKey(m_playerKey, m_kept);
-    spdlog::info("JoinService: plays {} ({}) as {}", cOption.Name.empty() ? "a new character" : cOption.Name, static_cast<int>(cOption.Type), m_playerKey);
-    switch (cOption.Type)
+    m_characterId = cOption.Id;
+    spdlog::info("JoinService: plays {} ({}) as {:016x}", cOption.Name.empty() ? "a new character" : cOption.Name, static_cast<int>(cOption.Type),
+                 m_characterId);
+    if (cOption.Type == kNew)
     {
-    case kKept: m_brought.reset(); break;
-    case kBring: break;
-    case kOwnSave:
-        m_brought.reset();
-        To(Step::kLoadingOwnSave, JoinStatus::State::kLoading);
-        m_ownSave = cOption.Key;
-        m_bridge.LoadSave(cOption.Key);
+        BeginCreation();
         return true;
-    case kNew: BeginCreation(); return true;
+    }
+    // This machine's copy goes along (the host's save may keep another: CharacterChoice::Applies).
+    if (cOption.Type != kBring && !(m_brought && m_brought->CharacterId == cOption.Id))
+    {
+        const auto cMine = std::ranges::find(m_mine, cOption.Id, &PlayerRecord::CharacterId);
+        m_brought = cMine != m_mine.end() ? std::optional(*cMine) : std::nullopt;
     }
     ConnectAgain();
     return true;
@@ -360,17 +394,6 @@ void JoinService::Decline() noexcept
         if (!m_bridge.IsAtMainMenu())
             pSteam->Host();
     }
-}
-
-void JoinService::PickAgain() noexcept
-{
-    // The picked save did not load: the same rows again, the player's account key back.
-    spdlog::warn("JoinService: {} did not load; the player picks again", m_ownSave);
-    m_chosen = false;
-    m_playerKey = m_account;
-    To(Step::kChoosing, JoinStatus::State::kChoosingCharacter);
-    m_status.Options = m_offered;
-    m_status.Message = kSaveDidNotLoad;
 }
 
 void JoinService::CreationHostLost() noexcept
@@ -460,34 +483,33 @@ void JoinService::DropScratchSaves() noexcept
         m_bridge.DeleteSave(cpName);
 }
 
+void JoinService::OnNewGame(const NewGameEvent&) noexcept
+{
+    m_joinedCharacter.reset();
+}
+
 void JoinService::OnGameLoaded(const GameLoadedEvent&) noexcept
 {
     // A scratch save, once loaded, is not this game's playthrough.
     DropScratchSaves();
+    // A save of the player's own: the game no longer plays the character it joined as.
+    if (m_step == Step::kIdle)
+        m_joinedCharacter.reset();
     if (m_step == Step::kLoading)
     {
         m_metrics.LoadMs = Since(m_loadStarted);
         Arrive();
     }
-    else if (m_step == Step::kLoadingOwnSave)
-    {
-        // The picked save's player is the character the join brings.
-        m_brought = ReadBrought();
-        m_fromMainMenu = false;
-        spdlog::info("JoinService: {} (level {}) loaded from its save; joining with it", m_brought->Name, m_brought->Level);
-        ConnectAgain();
-    }
 }
 
 void JoinService::Arrive() noexcept
 {
-    const std::string cKey = PlayerKey();
-    const PlayerRecord* cpKept = m_world.ctx().at<SaveService>().GetRecords().Find(cKey);
-    const PlayerRecord* cpCharacter = cpKept ? cpKept : (m_brought ? &*m_brought : nullptr);
+    const PlayerRecord* cpKept = m_world.ctx().at<SaveService>().GetRecords().Find(m_characterId);
+    const PlayerRecord* cpCharacter = CharacterChoice::Applies(cpKept, m_brought ? &*m_brought : nullptr, m_hostWorld);
     if (!cpCharacter)
         return Fail("no_character");
-    spdlog::info("JoinService: {} plays {} (level {}), {}", cKey, cpCharacter->Name, cpCharacter->Level,
-                 cpKept ? "kept in the host's save" : "brought from its own game");
+    spdlog::info("JoinService: {} plays {} (level {}, {:016x}), {}", PlayerKey(), cpCharacter->Name, cpCharacter->Level, m_characterId,
+                 cpCharacter == cpKept ? "the host's save's copy" : "this game's copy");
     PlayerRecord character = *cpCharacter;
     m_world.ctx().at<SaveService>().GetRecords().ApplyStorySpells(character);
     const auto cApplyStart = Clock::now();
@@ -495,8 +517,8 @@ void JoinService::Arrive() noexcept
     m_bridge.ApplyKnowledge(character.Knowledge);
     m_metrics.ApplyMs = Since(cApplyStart);
     m_brought.reset();
-    // A new character, or a kept one without a place (it would stand on the save's player, the host's own spot).
-    if (!cpKept || !character.HasPlace())
+    // This game's copy, or the host's without a place (it would stand on the save's player, the host's own spot).
+    if (cpCharacter != cpKept || !character.HasPlace())
     {
         To(Step::kPlacing, JoinStatus::State::kCreatingCharacter);
         return;
@@ -515,8 +537,12 @@ void JoinService::JoinSession() noexcept
 void JoinService::OnConnected(const ConnectedEvent&) noexcept
 {
     m_createdCharacter.reset();
-    m_joinedCharacter = m_bridge.ReadPlayer();
-    m_joinedCharacter->Knowledge = m_bridge.ReadKnowledge();
+    // The character it joined as; a world of its own hosting alone joined nobody's.
+    if (!m_world.IsHosting())
+    {
+        m_joinedCharacter = m_bridge.ReadPlayer();
+        m_joinedCharacter->Knowledge = m_bridge.ReadKnowledge();
+    }
     m_partyReload = false;
     if (m_step == Step::kReconnecting)
     {
@@ -564,7 +590,7 @@ void JoinService::OnDisconnected(const DisconnectedEvent& acEvent) noexcept
     if (m_step == Step::kCreating && acEvent.Why == kLeft)
         return;
     // Loading runs with no connection (ours closed on purpose); between tries there is none; the picker has none.
-    if (m_step == Step::kLoading || m_step == Step::kReconnectWait || m_step == Step::kChoosing || m_step == Step::kLoadingOwnSave)
+    if (m_step == Step::kLoading || m_step == Step::kReconnectWait || m_step == Step::kChoosing)
         return;
     const JoinStatus& cTransport = m_world.GetTransport().GetJoinStatus();
     if (cTransport.Current == JoinStatus::State::kRefused)
@@ -622,8 +648,13 @@ void JoinService::OnPartyReload(const NotifyPartyReload& acReload) noexcept
     m_worldRequested = m_joinStarted;
     m_partyReload = true;
     m_endpoint = m_world.GetTransport().GetEndpoint();
-    if (!m_brought)
+    // The character as it joined, played in this world: the save's copy wins when it keeps one.
+    if (!m_brought && m_joinedCharacter)
+    {
         m_brought = m_joinedCharacter;
+        m_brought->CharacterId = m_characterId;
+        m_brought->LastWorld = m_hostWorld;
+    }
     m_save = {};
     SaveStore::Check(m_bridge);
     m_metrics.HeldSaves = HeldSaves().size();
@@ -648,6 +679,4 @@ void JoinService::OnGameLoadFailed(const GameLoadFailedEvent& acEvent) noexcept
     DropScratchSaves();
     if (m_step == Step::kLoading && acEvent.Name == kJoinSave)
         Fail("transfer_failed");
-    else if (m_step == Step::kLoadingOwnSave && acEvent.Name == m_ownSave)
-        PickAgain();
 }

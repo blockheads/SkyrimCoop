@@ -24,64 +24,72 @@ void CharacterRecords::ApplyStorySpells(PlayerRecord& aRecord) const noexcept
 
 void CharacterRecords::Put(PlayerRecord aRecord) noexcept
 {
-    if (aRecord.Key.empty())
+    const uint64_t cId = aRecord.CharacterId;
+    if (!cId)
         return;
-    if (const auto it = m_records.find(aRecord.Key); it != m_records.end())
+    if (const auto it = m_records.find(cId); it != m_records.end())
     {
         aRecord.WorldSpace = it->second.WorldSpace;
         aRecord.Cell = it->second.Cell;
         aRecord.Position = it->second.Position;
     }
-    if (const auto it = m_received.find(aRecord.Key); it != m_received.end())
-        m_received.erase(it);
-    std::string key = aRecord.Key;
-    m_records.insert_or_assign(std::move(key), std::move(aRecord));
+    m_received.erase(cId);
+    m_records.insert_or_assign(cId, std::move(aRecord));
 }
 
 void CharacterRecords::Put(PlayerRecord aRecord, Clock::time_point aReceived) noexcept
 {
-    std::string key = aRecord.Key;
+    const uint64_t cId = aRecord.CharacterId;
     Put(std::move(aRecord));
-    if (!key.empty())
-        m_received.insert_or_assign(std::move(key), aReceived);
+    if (cId)
+        m_received.insert_or_assign(cId, aReceived);
 }
 
 namespace
 {
+// A record before version 5: its key, "<account>" or "<account>/<n>", is its account and, hashed (FNV-1a), its id.
+void FromKey(PlayerRecord& aRecord) noexcept
+{
+    uint64_t id = 0xCBF29CE484222325ull;
+    for (const char cByte : aRecord.Account)
+        id = (id ^ static_cast<uint8_t>(cByte)) * 0x100000001B3ull;
+    aRecord.CharacterId = id;
+    if (const auto cSlash = aRecord.Account.find('/'); cSlash != std::string::npos)
+        aRecord.Account.resize(cSlash);
+}
+
 float SecondsBetween(CharacterRecords::Clock::time_point aFrom, CharacterRecords::Clock::time_point aTo) noexcept
 {
     return aTo > aFrom ? std::chrono::duration<float>(aTo - aFrom).count() : 0.f;
 }
 } // namespace
 
-void CharacterRecords::Settle(std::string_view aKey, Clock::time_point aNow) noexcept
+void CharacterRecords::Settle(uint64_t aId, Clock::time_point aNow) noexcept
 {
-    const auto cReceived = m_received.find(aKey);
+    const auto cReceived = m_received.find(aId);
     if (cReceived == m_received.end())
         return;
-    if (const auto it = m_records.find(aKey); it != m_records.end())
+    if (const auto it = m_records.find(aId); it != m_records.end())
         it->second.Own.Age(SecondsBetween(cReceived->second, aNow));
     m_received.erase(cReceived);
 }
 
-const PlayerRecord* CharacterRecords::Find(std::string_view aKey) const noexcept
+const PlayerRecord* CharacterRecords::Find(uint64_t aId) const noexcept
 {
-    const auto it = m_records.find(aKey);
+    const auto it = m_records.find(aId);
     return it == m_records.end() ? nullptr : &it->second;
 }
 
-void CharacterRecords::Remove(std::string_view aKey) noexcept
+void CharacterRecords::Remove(uint64_t aId) noexcept
 {
-    if (const auto it = m_records.find(aKey); it != m_records.end())
-        m_records.erase(it);
-    if (const auto it = m_received.find(aKey); it != m_received.end())
-        m_received.erase(it);
+    m_records.erase(aId);
+    m_received.erase(aId);
 }
 
-void CharacterRecords::SetPlace(std::string_view aKey, const GameId& acWorldSpace, const GameId& acCell,
+void CharacterRecords::SetPlace(uint64_t aId, const GameId& acWorldSpace, const GameId& acCell,
                                 const std::array<float, 3>& acPosition) noexcept
 {
-    const auto it = m_records.find(aKey);
+    const auto it = m_records.find(aId);
     if (it == m_records.end())
         return;
     it->second.WorldSpace = acWorldSpace;
@@ -122,7 +130,7 @@ std::string CharacterRecords::Encode(Clock::time_point aNow) const noexcept
 bool CharacterRecords::Decode(std::string_view aData, uint32_t aVersion) noexcept
 {
     Clear();
-    if (aVersion != kVersion && aVersion != 3)
+    if (aVersion < 3 || aVersion > kVersion)
     {
         spdlog::warn("CharacterRecords: version {} in the co-save, this build reads {}", aVersion, kVersion);
         return false;
@@ -149,6 +157,8 @@ bool CharacterRecords::Decode(std::string_view aData, uint32_t aVersion) noexcep
         Wire::Buffer::Reader recordReader(std::span(reinterpret_cast<const uint8_t*>(aData.data()) + cStart, size));
         PlayerRecord record;
         record.Deserialize(recordReader, aVersion >= 4);
+        if (aVersion < 5)
+            FromKey(record);
         Put(std::move(record));
         std::vector<uint8_t> skipped(size);
         reader.ReadBytes(skipped);
@@ -175,4 +185,26 @@ bool CharacterRecords::Decode(std::string_view aData, uint32_t aVersion) noexcep
         }
     }
     return true;
+}
+
+std::string CharacterRecords::EncodeOne(const PlayerRecord& acRecord) noexcept
+{
+    Wire::Buffer buffer;
+    Wire::Buffer::Writer writer(&buffer);
+    Serialization::WriteVarInt(writer, kVersion);
+    acRecord.Serialize(writer);
+    return {reinterpret_cast<const char*>(buffer.GetData()), writer.Size()};
+}
+
+std::optional<PlayerRecord> CharacterRecords::DecodeOne(std::string_view aData) noexcept
+{
+    Wire::Buffer::Reader reader(std::span(reinterpret_cast<const uint8_t*>(aData.data()), aData.size()));
+    uint64_t version = 0;
+    if (!Serialization::TryReadVarInt(reader, version) || version != kVersion)
+        return std::nullopt;
+    PlayerRecord record;
+    record.Deserialize(reader);
+    if (!record.CharacterId)
+        return std::nullopt;
+    return record;
 }

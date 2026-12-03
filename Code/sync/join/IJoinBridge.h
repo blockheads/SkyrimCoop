@@ -1,6 +1,5 @@
 #pragma once
 
-#include <join/CharacterChoice.h>
 #include <join/SaveList.h>
 #include <join/SaveNames.h>
 #include <join/SaveTransfer.h>
@@ -56,11 +55,10 @@ public:
     virtual bool WriteHeldSave(const std::string& acId, const std::string& acData) noexcept = 0;
     virtual void DropHeldSave(const std::string& acId) noexcept = 0;
 
-    // This game's own saves in the engine's Saves folder, each with its file's first bytes (its header, for the
-    // character picker: CharacterChoice::ParseHeader).
-    [[nodiscard]] virtual std::vector<CharacterChoice::OwnSave> OwnSaves() noexcept = 0;
-    // Loads a save of the Saves folder by name, on a main loop frame after (GameLoadedEvent or GameLoadFailedEvent).
-    virtual void LoadSave(const std::string& acName) noexcept = 0;
+    // This player's characters this machine keeps (CharacterRecords::EncodeOne), the newest first: a guest's
+    // character travels with it (docs/re/systems/save-game.md, "As built").
+    [[nodiscard]] virtual std::vector<std::string> ReadCharacters() noexcept = 0;
+    virtual void WriteCharacter(uint64_t aId, const std::string& acData) noexcept = 0;
     // A save and its co-save gone from the engine's Saves folder (nothing when there is none).
     virtual void DeleteSave(const std::string& acName) noexcept = 0;
     // An existing save and its co-save, selected by the host.
@@ -73,10 +71,12 @@ public:
     // Which saves the Journal's Load lists from now on (callable on any thread's behalf: the engine reads it on its
     // save thread).
     virtual void LimitSaveList(SaveList::Limit aLimit) noexcept = 0;
-    // This game's player's character (no key, no place): docs/design/join-flow.md, "The character record".
+    // This game's player's character (no id, no place), its own stacks only (PartyItems::OwnItem) and the world's it
+    // wears (WornParty): docs/design/join-flow.md, "The character record".
     [[nodiscard]] virtual PlayerRecord ReadPlayer() const noexcept = 0;
     // Makes this game's player the record's character (the loaded save's player is another's), standing at the
-    // record's place when it has one (a character kept in the host's save).
+    // record's place when it has one (a character kept in the host's save). The save's player's own stacks go, the
+    // world's stay (PartyItems::OwnItem), and the record's own come.
     virtual void ApplyPlayer(const PlayerRecord& acRecord) noexcept = 0;
     [[nodiscard]] virtual PlayerKnowledge ReadKnowledge() const noexcept = 0;
     virtual void ApplyKnowledge(const PlayerKnowledge& acKnowledge) noexcept = 0;

@@ -1472,6 +1472,16 @@ bool CurrentCharacterModded() noexcept
     return cpManager && cpManager->currentCharacterModded;
 }
 
+void ForgetCharactersHere(uint64_t aId) noexcept
+{
+    std::error_code error;
+    const auto cFolder = BGSSaveLoadManager::SaveFilePath("x").parent_path().parent_path() / "SkyrimCoop" / "characters";
+    if (aId)
+        std::filesystem::remove(cFolder / std::format("{:016x}.rec", aId), error);
+    else
+        std::filesystem::remove_all(cFolder, error);
+}
+
 std::optional<bool> IsReferenceEnabled(uint32_t aFormId) noexcept
 {
     const auto* pObject = Cast<TESObjectREFR>(TESForm::GetById(aFormId));

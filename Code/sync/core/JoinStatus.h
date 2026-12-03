@@ -9,16 +9,15 @@ struct CharacterOption
 {
     enum class Kind : uint8_t
     {
-        kKept,    // the host's save keeps it for this player (Key: its record's key)
-        kBring,   // the character of the game the join started in
-        kOwnSave, // the newest save of one of this player's own characters (Key: that save's name), loaded first
-        kNew,     // made in the bundled character start
+        kKept,  // the host's save keeps it for this player (this machine too, maybe)
+        kMine,  // this machine keeps it, the host's save does not
+        kBring, // the character of the game the join started in
+        kNew,   // made in the bundled character start
     };
     Kind Type{};
-    std::string Key;
+    uint64_t Id{}; // PlayerRecord::CharacterId
     std::string Name;
     uint16_t Level{};
-    std::string Place; // an own save's: where it was saved
 
     bool operator==(const CharacterOption&) const = default;
 };

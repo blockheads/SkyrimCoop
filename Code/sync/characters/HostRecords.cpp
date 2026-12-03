@@ -35,13 +35,17 @@ void HostRecords::OnPartyCall(const RoutedCallRequest& acRequest, ConnectionId_t
 
 void HostRecords::OnPlayerRecord(const PlayerRecordRequest& acRequest, ConnectionId_t aSender) const noexcept
 {
+    // Only the character it joined as (HostSession checked it is its account's).
     const auto* cpPlayer = m_players.Find(aSender);
-    if (!cpPlayer || cpPlayer->IsHost || cpPlayer->Key.empty() || cpPlayer->Key != acRequest.Record.Key)
+    if (!cpPlayer || cpPlayer->IsHost || cpPlayer->Key.empty() || cpPlayer->Key != acRequest.Record.Account || !acRequest.Record.CharacterId ||
+        acRequest.Record.CharacterId != cpPlayer->CharacterId)
     {
-        spdlog::warn("HostRecords: {:x} sent a record under '{}', not its own key: dropped", aSender, acRequest.Record.Key);
+        spdlog::warn("HostRecords: {:x} sent a record of '{}' {:016x}, not the character it joined as: dropped", aSender, acRequest.Record.Account,
+                     acRequest.Record.CharacterId);
         return;
     }
-    spdlog::debug("HostRecords: {:x} '{}' keeps {} (level {}, {} items, {} carried)", aSender, acRequest.Record.Key, acRequest.Record.Name,
+    spdlog::debug("HostRecords: {:x} '{}' keeps {:016x} {} (level {}, {} items, {} carried)", aSender, acRequest.Record.Account,
+                  acRequest.Record.CharacterId, acRequest.Record.Name,
                   acRequest.Record.Level, acRequest.Record.Items.Entries.size(),
                   std::ranges::fold_left(acRequest.Record.Items.Entries, 0, [](int aSum, const auto& acEntry) { return aSum + acEntry.Count; }));
     if (m_game.StoreRecord)
@@ -56,17 +60,17 @@ void HostRecords::OnSaving() const noexcept
 void HostRecords::OnPlayerLeft(ConnectionId_t aPlayer) const noexcept
 {
     StorePlace(aPlayer);
-    if (const auto* cpPlayer = m_players.Find(aPlayer); cpPlayer && !cpPlayer->IsHost && !cpPlayer->Key.empty() && m_game.SettleRecord)
-        m_game.SettleRecord(cpPlayer->Key);
+    if (const auto* cpPlayer = m_players.Find(aPlayer); cpPlayer && !cpPlayer->IsHost && cpPlayer->CharacterId && m_game.SettleRecord)
+        m_game.SettleRecord(cpPlayer->CharacterId);
 }
 
 void HostRecords::StorePlace(ConnectionId_t aPlayer) const noexcept
 {
     const auto* cpPlayer = m_players.Find(aPlayer);
-    if (!m_game.StorePlace || !cpPlayer || cpPlayer->IsHost || cpPlayer->Key.empty())
+    if (!m_game.StorePlace || !cpPlayer || cpPlayer->IsHost || !cpPlayer->CharacterId)
         return;
     if (const auto cPlace = m_characters.Arrivals().CharacterPlace(m_characters.PlayerCharacterOf(aPlayer)))
-        m_game.StorePlace(cpPlayer->Key, cPlace->WorldSpaceId, cPlace->CellId, {cPlace->Position.x, cPlace->Position.y, cPlace->Position.z});
+        m_game.StorePlace(cpPlayer->CharacterId, cPlace->WorldSpaceId, cPlace->CellId, {cPlace->Position.x, cPlace->Position.y, cPlace->Position.z});
 }
 
 void HostRecords::OnRecord(const RecordRequest& acRequest, ConnectionId_t aSender) noexcept

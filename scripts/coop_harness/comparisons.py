@@ -89,7 +89,7 @@ def pose_difference(a, b, a_again=(), b_again=()):
         elif not near(a[name]["position"], b[name]["position"], POSE_TOLERANCE):
             moved.append(f"{name} at {show_value('position', a[name]['position'])} vs {show_value('position', b[name]['position'])}")
         elif not near(a[name]["rotate"], b[name]["rotate"], ROTATE_TOLERANCE):
-            moved.append(f"{name} turned differently")
+            moved.append(f"{name} turned {show_value('rotation', a[name]['rotate'])} vs {show_value('rotation', b[name]['rotate'])}")
     return "; ".join(moved[:6]) + (f" (+{len(moved) - 6} more)" if len(moved) > 6 else "")
 
 

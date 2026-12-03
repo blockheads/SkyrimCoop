@@ -28,7 +28,7 @@ struct HostCharactersGame
     // The guests' characters for the host's save (CharacterRecords): a guest's record, and its place at a save.
     std::function<void(const PlayerRecord& acRecord)> StoreRecord;
     std::function<void(const GameId& acSpell, bool aAdded)> StoreStorySpell;
-    std::function<void(const std::string& acKey, const GameId& acWorldSpace, const GameId& acCell, const std::array<float, 3>& acPosition)> StorePlace;
+    std::function<void(uint64_t aCharacterId, const GameId& acWorldSpace, const GameId& acCell, const std::array<float, 3>& acPosition)> StorePlace;
     // A guest left: its record's timed state (effects, cooldowns) stops aging (CharacterRecords::Settle).
-    std::function<void(const std::string& acKey)> SettleRecord;
+    std::function<void(uint64_t aCharacterId)> SettleRecord;
 };

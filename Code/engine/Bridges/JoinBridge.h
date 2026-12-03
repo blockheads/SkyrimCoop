@@ -36,8 +36,9 @@ public:
     bool WriteHeldSave(const std::string& acId, const std::string& acData) noexcept override;
     void DropHeldSave(const std::string& acId) noexcept override;
 
-    std::vector<CharacterChoice::OwnSave> OwnSaves() noexcept override;
-    void LoadSave(const std::string& acName) noexcept override;
+    // My Games/Skyrim Special Edition/SkyrimCoop/characters: a character is <its id in hex>.rec.
+    std::vector<std::string> ReadCharacters() noexcept override;
+    void WriteCharacter(uint64_t aId, const std::string& acData) noexcept override;
     void DeleteSave(const std::string& acName) noexcept override;
     std::optional<SaveFiles> ReadSave(const std::string& acName) noexcept override;
     void SetCharacter(uint32_t aCharacterId) noexcept override;

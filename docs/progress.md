@@ -60,7 +60,7 @@ Each verified system has a two-game scenario (`scripts/coop_test.py scenario <na
 | System | Status | Scenarios |
 |---|---|---|
 | Session, join, leave, kick, host rejoin | works | `guest-quits-to-main-menu`, GameTests `session_flows.cpp`, `session_exit_flows.cpp` |
-| Picking a character at join (2026-11-29) | works: a Steam invite's join shows the join panel's picker after the host's gate (the host's save's characters for this player, the game's own, at the main menu each own character's newest save, a new one; keys 1-9, Up/Down/Enter or a click, Back ends the join; kept rows say "Last seen in <host>'s world"; the UI draws under Skyrim's cursor, [ui-rendering.md](re/systems/ui-rendering.md)). A player keeps several characters in the host's save (`<key>`, `<key>/2`...); an own save loads first, then joins as a new one ([save-game.md](re/systems/save-game.md), "A save's header") | `guest-picks-character-at-join`; GameTests `[pick]`, HostAuthorityTests "A game asking for its characters", UnitTests `character_choice_tests.cpp` |
+| Picking a character at join (2026-11-29, one id per character 2026-12-02) | works: a Steam invite's join shows the join panel's picker after the host's gate: this player's characters once each by id (this machine's files, the newest first, then the host's save's others), the game's own character in a game (a new id unless it is still the one it joined as), a new one at the main menu; keys 1-9, Up/Down/Enter or a click, Back ends the join; kept rows say "Last seen in <host>'s world"; the UI draws under Skyrim's cursor, [ui-rendering.md](re/systems/ui-rendering.md). A character's record holds only its own things (no quest item, party item or key) and lives in the host's save and in `SkyrimCoop/characters/<id>.rec` here; the host's copy joins when this machine last played it in that world, else this machine's ([save-game.md](re/systems/save-game.md), "Characters: as built") | `guest-picks-character-at-join`; GameTests `[pick]`, `[travel]`, `[party-items]`, HostAuthorityTests "A game asking for its characters", "keeps a guest's records of its own account's", UnitTests `character_choice_tests.cpp`, `[PartyItems]`, `[records]` |
 | Crafted or truncated messages (2026-11-26) | dropped: a non-player's messages other than a join go unread, every count is bounded (`Serialization::ReadCount`), a short read drops the message, snappy output is capped at 16 MB | tier 1 `[encoding.decoder]`, tier 2 `stranger_flows.cpp` |
 | One field list per message (2026-11-27) | a message or struct lists its fields once (`Fields`, `Wire/Archive.h`), both archives walk them, `==` defaulted; the hand-written serializers left: differential (`ActionEvent` and the messages carrying it), quantizers, versioned or validated reads | tier 1 `[encoding.fields]`: every opcode against bytes recorded from the old serializers |
 | Movement (players, host NPCs) | works | `copy-poses-every-frame-guest`, GameTests `travel_flows.cpp` `[copy-step]` |
@@ -800,13 +800,17 @@ What the first playtest build has besides what works today (the table above):
     `menu_auto_close_tests.cpp`, GameTests `perk_flows.cpp` (rejoin); Skyrim `ability-stays-on-copy` and the
     `coop_menus.py` live-menu checks pass; a chest lid's pose after an interrupted open is fixed (News, 2026-11-18).
 
-22. **Picking a character at join** (2026-11-29): the host's gate answers a join that asks (`AuthenticationRequest::
-    Choosing`, a Steam invite's) with the characters its save keeps for that player (`kChooseCharacter`,
-    `CharacterSummary`); the guest closes, the join panel lists them with the game's own character, at the main menu
-    each own character's newest save (read from its header, `CharacterChoice`) and a new one, and the pick joins again
-    under that character's key (a new one: the player's next free `<key>/n`). The harness's `join_world` keeps the
-    old rule unless `choose`. Open: a character brought again from an own save that the host already keeps becomes
-    another character (no link between a save's character and a record); more than nine rows are clickable only.
+22. **Picking a character at join** (2026-11-29; one id per character 2026-12-02): the host's gate answers a join that
+    asks (`AuthenticationRequest::Choosing`; every main-menu join) with the characters its save keeps for that account
+    (`kChooseCharacter`, `CharacterSummary{Id}`); the guest closes, the join panel lists them merged by id with this
+    machine's character files (`IJoinBridge::ReadCharacters`, the newest first), the game's own character and at the
+    main menu a new one, and the pick joins again with that `CharacterId`. A join that does not ask to pick takes the
+    first row. Each record carries `CharacterId` (random 64-bit), `Account` (the old key) and `LastWorld` (the host's
+    `PlayerId/CurrentCharacter`); the host keys records by id and keeps one only from its account. Rule 1: a record
+    holds only `PartyItems::OwnItem` stacks, filtered when read and again when applied (`JoinBridge::ApplyItems`
+    removes only the save player's own stacks and re-wears the party stacks in `WornParty`). The own-save row and its
+    header read are gone. Open: `LastWorld` is a playthrough, not a save: a host's two saves of one playthrough are
+    one world; local files accumulate (one per character, never pruned); more than nine rows are clickable only.
 23. **Third-party SKSE natives, modal/startup `Message.Show`, and `MiddleProcess::alphaMult` sync** (2026-12-02,
     `agent/third-party-natives`): `NativeReach::IsEngineNative` + `PartyRules::CallFacts::EngineNative` +
     `PartyNatives::Run` keep non-engine SKSE/plugin Papyrus natives (such as `JZCL_TCCHelperFunctions.FillBookListSKSE`)

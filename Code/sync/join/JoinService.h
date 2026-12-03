@@ -18,6 +18,7 @@ struct AuthenticationResponse;
 struct ConnectedEvent;
 struct DisconnectedEvent;
 struct GameLoadedEvent;
+struct NewGameEvent;
 struct GameLoadFailedEvent;
 struct NotifyPartyReload;
 struct NotifySaveChunk;
@@ -28,8 +29,8 @@ struct World;
 
 /**
  * @brief Joining a session (docs/design/join-flow.md, "As built"): the host's gate, the host's save received and
- * loaded, this player's character put on the save's player (the host's save's record of it, else the one its own game
- * brought), then the usual join. Every game runs it; a front end (the join screen, a Steam invite, the harness)
+ * loaded, this player's character put on the save's player (the host's save's copy of it or this machine's,
+ * CharacterChoice::Applies), then the usual join. Every game runs it; a front end (the join screen, a Steam invite, the harness)
  * starts it.
  */
 struct JoinService
@@ -42,7 +43,6 @@ struct JoinService
     static constexpr const char* kWaitingForSave = "The host's game can't save right now (a conversation or a menu is open). "
                                                    "Joining as soon as it can.";
     static constexpr double kLoadSeconds = 180.0;
-    static constexpr const char* kSaveDidNotLoad = "That save didn't load.";
     // A guest's session that drops: the same host again, this many times, each try this long at most.
     static constexpr int kReconnectTries = 3;
     static constexpr double kReconnectSeconds = 10.0;
@@ -67,7 +67,7 @@ struct JoinService
     [[nodiscard]] std::vector<std::string> HeldSaves() const noexcept;
 
     // Joins the session at acEndpoint from a game or the main menu; false when busy or in a session. aChoose: the player
-    // picks its character after the host's gate (Choose), else the host's save's, the game's own, or a new one.
+    // picks its character after the host's gate (Choose), else the game's own, or at the main menu the picker's first.
     bool Join(const std::string& acEndpoint, bool aChoose = false) noexcept;
     // Choosing: plays the picker's row aIndex (GetStatus().Options); false when not choosing or no such row.
     bool Choose(size_t aIndex) noexcept;
@@ -90,8 +90,14 @@ struct JoinService
     [[nodiscard]] bool HasCharacter() const noexcept { return m_brought.has_value(); }
     // The connection asks the host for this player's characters first (the player picks one).
     [[nodiscard]] bool AsksCharacters() const noexcept { return m_choose && !m_chosen && WantsWorld(); }
-    // This player's key in the host's save: its Steam id in a Steam session, else its own id.
+    // This player's account: its Steam id in a Steam session, else its own id.
     [[nodiscard]] std::string PlayerKey() const noexcept;
+    // The character this game plays in a session (PlayerRecord::CharacterId), made when the game's own first joins.
+    [[nodiscard]] uint64_t CharacterId() const noexcept { return m_characterId; }
+    // This game's world when it hosts: its player's id and the engine's character (docs/re/systems/save-game.md,
+    // "As built"), and the world of the host it joined (AuthenticationResponse::World).
+    [[nodiscard]] std::string WorldId() const noexcept;
+    [[nodiscard]] const std::string& HostWorld() const noexcept { return m_hostWorld; }
     // The last join's state for whatever shows it: this service's, else the transport's.
     [[nodiscard]] const JoinStatus& GetStatus() const noexcept;
 
@@ -103,7 +109,6 @@ private:
         kChecking,
         kCreating,
         kChoosing,  // the picker shows, no connection
-        kLoadingOwnSave, // a save of this game's own loads for the character it brings
         kReceiving,
         kLoading,
         kPlacing,
@@ -120,6 +125,7 @@ private:
     void OnConnected(const ConnectedEvent&) noexcept;
     void OnDisconnected(const DisconnectedEvent&) noexcept;
     void OnGameLoaded(const GameLoadedEvent&) noexcept;
+    void OnNewGame(const NewGameEvent&) noexcept;
     // The scratch saves out of the engine's Saves folder (SaveNames::kScratch).
     void DropScratchSaves() noexcept;
     void OnGameLoadFailed(const GameLoadFailedEvent&) noexcept;
@@ -134,12 +140,12 @@ private:
     void BeginCreation() noexcept;
     // The host's characters for this player came: the picker, or its one row at once.
     void OfferCharacters(const std::vector<CharacterSummary>& acKept) noexcept;
-    // Connects to the host again with the character picked (or made, or loaded from its save).
+    // Connects to the host again with the character picked (or made).
     void ConnectAgain() noexcept;
-    // The picked save did not load: back to the picker.
-    void PickAgain() noexcept;
-    // This game's player is the character the join brings (its quest items stay with its own world).
+    // This game's player is the character the join brings, a new one.
     [[nodiscard]] PlayerRecord ReadBrought() const noexcept;
+    // This player's characters this machine keeps, the newest first.
+    [[nodiscard]] std::vector<PlayerRecord> Mine() noexcept;
     void FinishCreation() noexcept;
     void JoinSession() noexcept;
     void Fail(const char* acpReason) noexcept;
@@ -157,13 +163,13 @@ private:
     JoinStatus m_status;
     std::string m_endpoint;
     std::string m_playerKey; // fixed before creation, through both authentications
+    uint64_t m_characterId{};
+    std::string m_hostWorld;
     bool m_fromMainMenu{};
-    bool m_choose{};  // the player picks its character
-    bool m_chosen{};  // and has
-    std::vector<CharacterSummary> m_kept; // the host's save's characters for this player, as it answered
-    std::string m_ownSave;                // the picked save of this game's own, loading
-    std::vector<CharacterOption> m_offered; // the picker's rows, for a pick again
-    std::string m_account;                  // the player's account key, before a pick
+    bool m_choose{};    // the player picks its character
+    bool m_pickFirst{}; // the picker's first row, at once
+    bool m_chosen{};    // and has
+    std::vector<PlayerRecord> m_mine; // this machine's characters, as the picker showed them
     bool m_creatingCharacter{};
     bool m_atMainMenu{};
     SaveList::Limit m_saveListLimit{SaveList::Limit::kAll};

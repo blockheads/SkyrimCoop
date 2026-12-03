@@ -421,7 +421,7 @@ Ui::CharacterRow Row(const CharacterOption& acOption, size_t aIndex, const std::
     {
     case kKept: row.Source = acHost.empty() ? "Last seen in the host's world" : std::format("Last seen in {}'s world", acHost); break;
     case kBring: row.Source = "The character you came with"; break;
-    case kOwnSave: row.Source = acOption.Place.empty() ? "Your save" : "Your save, " + acOption.Place; break;
+    case kMine: row.Source = "Your character"; break;
     case kNew: row.Source = "Make one in the character creator"; break;
     }
     return row;

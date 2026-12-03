@@ -26,7 +26,7 @@ struct AuthenticationRequest final : RequestMessage
     {
         return GetOpcode() == achRhs.GetOpcode() && Game == achRhs.Game && Version == achRhs.Version && UserMods == achRhs.UserMods && Username == achRhs.Username &&
                WorldSpaceId == achRhs.WorldSpaceId && CellId == achRhs.CellId && Level == achRhs.Level
-            && PlayerTime == achRhs.PlayerTime && PlayerKey == achRhs.PlayerKey && WantsWorld == achRhs.WantsWorld &&
+            && PlayerTime == achRhs.PlayerTime && PlayerKey == achRhs.PlayerKey && CharacterId == achRhs.CharacterId && WantsWorld == achRhs.WantsWorld &&
                HasCharacter == achRhs.HasCharacter && Choosing == achRhs.Choosing && HeldSaves == achRhs.HeldSaves;
     }
 
@@ -38,13 +38,15 @@ struct AuthenticationRequest final : RequestMessage
     GameId CellId{};
     uint16_t Level{};
     TimeModel PlayerTime{};
-    // The player's stable id, its character's key in the host's save (PlayerRecord::Key).
+    // The player's account (PlayerRecord::Account), and the character it joins as (PlayerRecord::CharacterId; none
+    // while it picks).
     std::string PlayerKey{};
+    uint64_t CharacterId{};
     // The host's gate, then its save (JoinService): no player yet.
     bool WantsWorld{};
     // Its game brings a character of its own (joined from a game it plays), for a host's save that has none.
     bool HasCharacter{};
-    // The player picks its character first: the host answers with the characters its save keeps for PlayerKey.
+    // The player picks its character first: the host answers with the characters its save keeps for PlayerKey's account.
     bool Choosing{};
     // The saves its store holds (their SHA-256 ids): the host encodes the next one against the newest it still has.
     std::vector<std::string> HeldSaves;

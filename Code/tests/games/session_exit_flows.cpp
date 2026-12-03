@@ -65,7 +65,7 @@ SCENARIO("A guest quitting keeps the character already received by the host", "[
 {
     Party party(1, SmokeWorld);
     auto& game = party.Guest();
-    const std::string cKey = game.ctx().at<JoinService>().PlayerKey();
+    const uint64_t cKey = game.ctx().at<JoinService>().CharacterId();
     party.As(game, [&] {
         Party::Engine(game).Player.Level = 19;
         game.GetDispatcher().trigger(MenuEvent{"InventoryMenu", false});

@@ -157,7 +157,7 @@ TEST_CASE("A game asking for its characters gets the host's save's for its playe
     Session session;
     session.SaveImages = {kNew};
     session.WorldSave = kNew;
-    session.KeptCharacters = {{"steam:7", "Lydia", 12}, {"steam:7/2", "Mjoll", 3}, {"steam:70", "Aela", 6}, {"steam:8", "Serana", 40}};
+    session.KeptCharacters = {{"steam:7", {1, "Lydia", 12}}, {"steam:7", {2, "Mjoll", 3}}, {"steam:70", {3, "Aela", 6}}, {"steam:8", {4, "Serana", 40}}};
     auto join = JoinRequest("Lydia");
     join.PlayerKey = "steam:7";
     join.WantsWorld = true;
@@ -167,19 +167,56 @@ TEST_CASE("A game asking for its characters gets the host's save's for its playe
 
     const auto cChoices = session.SentTo<NotifyCharacterChoices>(4);
     REQUIRE(cChoices.size() == 1);
-    CHECK(cChoices[0]->Characters == std::vector<CharacterSummary>{{"steam:7", "Lydia", 12}, {"steam:7/2", "Mjoll", 3}});
+    CHECK(cChoices[0]->Characters == std::vector<CharacterSummary>{{1, "Lydia", 12}, {2, "Mjoll", 3}});
     CHECK(session.SentTo<AuthenticationResponse>(4).empty());
     CHECK(session.SentTo<NotifySaveChunk>(4).empty());
 
     SECTION("its join with the character picked gets the save")
     {
         join.Choosing = false;
-        join.PlayerKey = "steam:7/2";
-        join.HasCharacter = true;
+        join.CharacterId = 2;
         session.Receive(5, join);
         session.Frame(32);
         CHECK(session.SentTo<AuthenticationResponse>(5).back()->Type == AuthenticationResponse::ResponseType::kWorldFollows);
+        CHECK(session.SentTo<AuthenticationResponse>(5).back()->World == "host-world");
         CHECK(session.SentTo<NotifySaveChunk>(5).size() == 1);
+    }
+    SECTION("a character the host's save does not keep, brought by none, is refused")
+    {
+        join.Choosing = false;
+        join.CharacterId = 5;
+        session.Receive(5, join);
+        session.Frame(32);
+        CHECK(session.SentTo<AuthenticationResponse>(5).back()->Type == AuthenticationResponse::ResponseType::kNoCharacter);
+    }
+    SECTION("another account's character is refused, brought or not")
+    {
+        join.Choosing = false;
+        join.CharacterId = 4; // Serana, steam:8's
+        join.HasCharacter = true;
+        session.Receive(5, join);
+        session.Frame(32);
+        CHECK(session.SentTo<AuthenticationResponse>(5).back()->Type == AuthenticationResponse::ResponseType::kNoCharacter);
+        CHECK(session.SentTo<NotifySaveChunk>(5).empty());
+        join.WantsWorld = false; // a direct connection as that character
+        session.Receive(6, join);
+        CHECK(session.SentTo<AuthenticationResponse>(6).back()->Type == AuthenticationResponse::ResponseType::kNoCharacter);
+    }
+    SECTION("a new character is refused once the player keeps the most")
+    {
+        session.KeptCharacters.clear();
+        for (uint64_t i = 1; i <= CharacterSummary::kMaxCharacters; ++i)
+            session.KeptCharacters.push_back({"steam:7", {i, "Kept", 1}});
+        join.Choosing = false;
+        join.CharacterId = 1000;
+        join.HasCharacter = true;
+        session.Receive(5, join);
+        session.Frame(32);
+        CHECK(session.SentTo<AuthenticationResponse>(5).back()->Type == AuthenticationResponse::ResponseType::kNoCharacter);
+        join.CharacterId = 3; // one it keeps still joins
+        session.Receive(6, join);
+        session.Frame(48);
+        CHECK(session.SentTo<AuthenticationResponse>(6).back()->Type == AuthenticationResponse::ResponseType::kWorldFollows);
     }
 }
 
@@ -265,4 +302,25 @@ TEST_CASE("A joining game waiting for a save the host's game cannot make yet is 
     session.WorldSave = kNew; // the conversation ended: the save comes
     session.Frame(tick += 16);
     CHECK(session.SentTo<NotifySaveChunk>(4).size() == 1);
+}
+
+TEST_CASE("The host keeps a guest's record only of the character it joined as", "[save][records]")
+{
+    Session session(true); // the guest joined as character 7
+    PlayerRecordRequest request;
+    request.Record.Account = "guest";
+    request.Record.CharacterId = 7;
+    request.Record.Name = "Lydia";
+    session.Receive(kPeer, request);
+    // Another character (another account's, overwritten in the co-save), another account, or no id.
+    request.Record.CharacterId = 8;
+    session.Receive(kPeer, request);
+    request.Record.CharacterId = 7;
+    request.Record.Account = "other";
+    session.Receive(kPeer, request);
+    request.Record.Account = "guest";
+    request.Record.CharacterId = 0;
+    session.Receive(kPeer, request);
+    REQUIRE(session.Stored.size() == 1);
+    CHECK(session.Stored[0].CharacterId == 7);
 }

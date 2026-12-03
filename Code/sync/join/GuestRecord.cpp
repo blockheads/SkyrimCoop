@@ -15,6 +15,7 @@
 #include <join/JoinService.h>
 #include <core/TransportService.h>
 #include <core/World.h>
+#include <core/CharacterRecords.h>
 #include <core/Profile.h>
 
 GuestRecord::GuestRecord(World& aWorld, entt::dispatcher& aDispatcher, IJoinBridge& aBridge) noexcept
@@ -78,10 +79,15 @@ bool GuestRecord::Send() noexcept
     PlayerRecordRequest request;
     request.Record = m_bridge.ReadPlayer();
     request.Record.Knowledge = m_bridge.ReadKnowledge();
-    request.Record.Key = m_world.ctx().at<JoinService>().PlayerKey();
+    const JoinService& cJoin = m_world.ctx().at<JoinService>();
+    request.Record.Account = cJoin.PlayerKey();
+    request.Record.CharacterId = cJoin.CharacterId();
+    request.Record.LastWorld = cJoin.HostWorld();
     if (!m_world.GetTransport().Send(request))
         return false;
-    spdlog::debug("GuestRecord: sent {} ({}, level {}, {} items, {} carried)", request.Record.Key, request.Record.Name, request.Record.Level,
+    // The character travels with its player: this machine keeps it too (CharacterChoice::Applies).
+    m_bridge.WriteCharacter(request.Record.CharacterId, CharacterRecords::EncodeOne(request.Record));
+    spdlog::debug("GuestRecord: sent {:016x} ({}, level {}, {} items, {} carried)", request.Record.CharacterId, request.Record.Name, request.Record.Level,
                   request.Record.Items.Entries.size(),
                   std::ranges::fold_left(request.Record.Items.Entries, 0, [](int aSum, const auto& acEntry) { return aSum + acEntry.Count; }));
     m_changed = false;

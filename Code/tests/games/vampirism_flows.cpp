@@ -210,7 +210,7 @@ SCENARIO("A guest's vampirism is kept across leaving and joining again", "[vampi
     GuestTurns(party, host, guest);
     party.Until(
         [&] {
-            const PlayerRecord* cpKept = host.ctx().at<SaveService>().GetRecords().Find(guestEngine.PlayerId());
+            const PlayerRecord* cpKept = host.ctx().at<SaveService>().GetRecords().Find(guest.ctx().at<JoinService>().CharacterId());
             const auto cQuests = cpKept ? cpKept->Extras.find(SystemQuestState::kExtra) : std::map<std::string, std::string>::const_iterator{};
             const auto cState = cpKept && cQuests != cpKept->Extras.end() ? SystemQuestState::Decode(cQuests->second) : std::nullopt;
             const auto* cpQuest = cState ? cState->Find(GameId(0, kVampireQuest)) : nullptr;
