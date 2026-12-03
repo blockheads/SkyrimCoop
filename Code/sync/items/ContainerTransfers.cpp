@@ -5,6 +5,7 @@
 #include <core/RunnerService.h>
 #include <core/TransportService.h>
 #include <core/SessionIds.h>
+#include <core/CreatedIds.h>
 #include <core/World.h>
 
 namespace ContainerTransfers
@@ -25,6 +26,8 @@ bool Propose(World& aWorld, uint32_t aSource, uint32_t aTarget, Inventory::Entry
             request.ContainerActorId = *cActor;
         else if (const auto cObject = ToSession(cContainer))
             request.Container = *cObject;
+        else if (const auto cCreated = aWorld.ctx().at<CreatedIds>().ToSession(cContainer))
+            request.Container = *cCreated;
         else
             return;
         request.Item = cItem;

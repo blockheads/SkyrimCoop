@@ -9,6 +9,7 @@
 #include <Messages/ContainerChangeRequest.h>
 #include <Messages/LockChangeRequest.h>
 #include <Messages/ObjectStateRequest.h>
+#include <Messages/ConsoleCommandRequest.h>
 #include <world/DestructionRow.h>
 
 HostObjects::HostObjects(HostRouter& aRouter, const HostPlayers& acPlayers, const HostCharacters& acCharacters, const HostWorldGame& acGame) noexcept
@@ -20,6 +21,7 @@ HostObjects::HostObjects(HostRouter& aRouter, const HostPlayers& acPlayers, cons
     aRouter.On(*this, &HostObjects::OnLockChange);
     aRouter.On(*this, &HostObjects::OnContainerChange);
     aRouter.On(*this, &HostObjects::OnObjectState);
+    aRouter.On(*this, &HostObjects::OnConsoleCommand);
 }
 
 void HostObjects::OnActivate(const ActivateRequest& acRequest, ConnectionId_t aSender) const noexcept
@@ -56,4 +58,15 @@ void HostObjects::OnObjectState(const ObjectStateRequest& acRequest, ConnectionI
     const auto cHere = m_game.ReadObjectState(cProposed.Object, cProposed.Type);
     if (cHere && DestructionRow::GuestDamages(cHere->Value, cProposed.Value))
         m_game.SetObjectState(cProposed);
+}
+
+void HostObjects::OnConsoleCommand(const ConsoleCommandRequest& acRequest, ConnectionId_t aSender) const noexcept
+{
+    if (aSender == m_players.Host() || !m_game.RunConsoleOnTarget)
+        return;
+    if (acRequest.Line.empty() || acRequest.Line.size() > ConsoleCommandRequest::kMaxLine)
+        return;
+    if (acRequest.Line.find('\n') != std::string::npos || acRequest.Line.find('\r') != std::string::npos)
+        return;
+    m_game.RunConsoleOnTarget(acRequest.TargetActorId, acRequest.TargetObject, acRequest.Line);
 }

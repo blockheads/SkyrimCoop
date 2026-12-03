@@ -25,6 +25,8 @@
 #include <world/ActivateEvent.h>
 #include <Papyrus/GuestScripts.h>
 #include <items/InventoryChangeEvent.h>
+#include <items/LooseItemEvents.h>
+#include <PlayerCharacter.h>
 #include <animation/ScriptAnimationEvent.h>
 #include <world/LockChangeEvent.h>
 #include <ContainerCount.h>
@@ -133,6 +135,23 @@ HookRemoveInventoryItem(TESObjectREFR* apThis, BSPointerHandle<TESObjectREFR>* a
 
     spdlog::debug("Removing inventory item {:X} from {:X}", apItem->formID, apThis->formID);
 
+    if (aReason == ITEM_REMOVE_REASON::kDropping && apItem && apThis == PlayerCharacter::Get() &&
+        !ScopedInventoryOverride::IsOverriden())
+    {
+        Inventory::Entry item{};
+        item.BaseId = ItemId(apItem->formID).value_or(GameId{});
+        item.Count = -aCount;
+        if (apExtraList)
+            TESObjectREFR::GetItemFromExtraData(item, apExtraList);
+        World::Runner().Trigger(InventoryChangeEvent(apThis->formID, std::move(item), true));
+
+        ScopedInventoryOverride _;
+        BSPointerHandle<TESObjectREFR>* pResult =
+            RealRemoveInventoryItem(apThis, apResult, apItem, aCount, aReason, apExtraList, apMoveToRef, apDropLoc, apRotate);
+        if (const TESObjectREFR* pDropped = pResult ? TESObjectREFR::GetByHandle(pResult->handle.iBits) : nullptr)
+            World::Runner().Trigger(ItemDroppedEvent{pDropped->formID});
+        return pResult;
+    }
     ScopedItemRemovalOverride _;
 
     return RealRemoveInventoryItem(apThis, apResult, apItem, aCount, aReason, apExtraList, apMoveToRef, apDropLoc, apRotate);

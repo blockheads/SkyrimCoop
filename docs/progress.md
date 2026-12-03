@@ -827,6 +827,25 @@ What the first playtest build has besides what works today (the table above):
     notifications local on both games. `ActorStatePart` now syncs `MiddleProcess::alphaMult` (`+0x2C8` on 1.7.104 and
     1.6.1170, encoding instant fades as `alpha + 2.0f`) through `ActorProcess::SetAlpha` (`39961`) and `UpdateAlpha`.
     Verified on `scripts/check.sh`, 1.6.1170 build, vanilla message-box/cutscene scenarios, and GTS QASmoke.
+24. **Guest console routing, `player.drop`, created-container transfers, NPC `MoveTo`, and live `CommanderId` sync**
+    (`agent/client-spawns-sync`):
+    - **Guest console commands**: `ConsoleHook` (`ScriptCompiler::Compile` `21954`, `Script::Invoke` `21886`) and
+      `GlobalEvents` (`23329`, skipping `RealOperation` when routed) classify guest console lines via
+      `ConsoleCommandRules` (`placeatme`/`placeleveledactoratme` on the local player, non-player reference mutations
+      like `disable`/`enable`/`lock`/`additem`, world-mutating global commands like `setstage`/`fw`/`killall`, and
+      `0x15` `set` globals) and forward `ConsoleCommandRequest` through `GuestWorldState` → `HostObjects` →
+      `HostEngine::RunConsoleOnTarget` to run against the resolved target on the host.
+    - **`player.drop` / `DropMe` (`22002`/`22004`)**: `ReferenceHooks/Item.cpp` (`19689` `RemoveItem`) mirrors
+      `HookDropObject` for `kDropping` on `PlayerCharacter` when not under `ScopedInventoryOverride`.
+    - **Spawned (`0xFF`) container transfers**: `ContainerTransfers` and `HostEngineContainers` resolve `kCreatedModId`
+      containers through `CreatedIds` so guests can loot/store in `placeatme`/runtime-created chests.
+    - **Papyrus NPC `MoveTo` (`218380`)**: `NativeReach` + `PartyRules::RouteOf` route guest `ObjectReference.MoveTo`
+      calls on non-player targets to the host.
+    - **Live `CommanderId` (`39950`)**: `ActorAiState` / `AiStateService` / `SkyrimBridgeState` sync commanding actor
+      changes live via `AIProcess::SetCommandingActor` (`39950`).
+    Verified via `UnitTests` (`[console-commands]`, `[party]`), `HostAuthorityTests` (`[Console]`), `TPTests`,
+    `GameTests` (`world_flows.cpp`, `container_transfer_flows.cpp`, `magic_flows.cpp`), `scripts/check.sh`, and the
+    duo (`guest_console_spawns_and_world_sync`).
 
 Not in 1.0: a player list with kick and a settings screen (players join by Steam invite), the trade menu, mod support
 (RaceMenu adapter, animation mods, mod sync). Party map/compass markers are implemented on dev as recorded above.

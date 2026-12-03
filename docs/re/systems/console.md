@@ -9,6 +9,12 @@ Console::ExecuteCommand (442672)    echoes the line, splits it, stores each comm
 ... later in the frame ...
 Main::Update → Console::RunQueuedCommands (442673)
   per queued command: Script::CompileAndRun_Impl (441582, `(Script*, ScriptCompiler*, COMPILER_NAME 1, target ref)`)
+    → ScriptCompiler::Compile (21954, `(Script*, ScriptCompiler*, COMPILER_NAME, SCRIPTTYPE, void*)`)
+      ignores `target ref`; resolves inline `ref.cmd` prefixes into `Script::references`
+    → Script::Invoke (21886, `(Script*, void*, void*, TESObjectREFR* target, bool)`)
+      → Script::ExecuteContext (23336) → Script::ExecuteBytecode (23326)
+        handles `0x1C` ref-prefix or falls back to `target ref`, loops ops → 23329
+          0x15 (`set` global) updates `TESGlobal`; `>= 0x100` calls `Script::LookupFunction` (21963), checks `referenceFunction` (`+0x20`), calls `executeFunction` (`+0x30`)
     compile errors and natives' results → ConsoleLog::Print → ConsoleLog::VPrint (51110)
 ```
 
@@ -58,3 +64,18 @@ keep writing `f"{npc:X}.disable"`.
 `console_result` its output), logs what it printed, and fails the scenario on `not found`, `Syntax error`,
 `Missing parameter` or `Compiled script not saved`. A line that fails silently (`coc` to no cell) is still the
 scenario's to check.
+
+## Bytecode, function lookup, and spawn / drop handlers (1.7.104 & 1.6.1170, read in IDA)
+
+| ID | Function | Notes |
+|---|---|---|
+| 21954 | `ScriptCompiler::Compile` | `(Script*, ScriptCompiler*, COMPILER_NAME, SCRIPTTYPE, void*)` (`0x140347930` / 1.6.1170 `0x1403412d0`). Does not take `apTarget`; safe hook point alongside the harness hook on `441582`. |
+| 21886 | `Script::Invoke` | `(Script*, void*, void*, TESObjectREFR*, bool)` (`0x140343960`). Receives `apTarget` and can rewrite or suppress execution before `ExecuteContext`. |
+| 23336 | `Script::ExecuteContext` | `(Script*, void*, void*, TESObjectREFR*, bool, uint32_t)` (`0x140386F20`). |
+| 23326 | `Script::ExecuteBytecode` | `bool(void* context, Script*, TESObjectREFR* target, ...)` (`0x140385B40`). Resolves `0x1C` (`ScriptReference`) prefix before passing the active target to `23329`. |
+| 23329 | `Script::ExecuteOperation` | `bool(void*, Script*, uint32_t opcode, TESObjectREFR* target, ...)` (`0x140386320`, hooked by `GlobalEvents`). Opcodes `< 0x100` are VM ops (`0x15` = `set`); `>= 0x100` call `21963`. |
+| 21963 | `Script::LookupFunction` | `SCRIPT_FUNCTION*(uint32_t opcode)` (`0x14034A230`). Table entries are `0x50` bytes: `+0x00 functionName`, `+0x20 referenceFunction`, `+0x30 executeFunction`, `+0x40 conditionFunction`. |
+| 22000 | `AddItem` handler | Evaluates `TESLevItem` via `InventoryChanges::AddLeveledListResults` (`16127`, `0x14023BEE0`), which dispatches through actor vfunc `0x5A` (`37525`) or `AddToInventoryChanges` (`19688`). |
+| 22002 / 22004 | `Drop` / `DropMe` handlers | Call `Actor::RemoveItem` (`37797` → `TESObjectREFR::RemoveItem` `19689`) with `ITEM_REMOVE_REASON = 3` (`kDropping`), bypassing `PlayerCharacter::DropObject` (`40454`). |
+| 22104 / 22532 | `PlaceAtMe` / `PlaceLeveledActorAtMe` handlers | Call `TESObjectREFR::PlaceAtMe` (`22511`) → `TESDataHandler::CreateReferenceAtLocation` (`13723`). |
+| 34287 | `DisarmEffect::Func4_34287` | Queues disarm via `TaskQueueInterface::QueueActorDisarm`. |

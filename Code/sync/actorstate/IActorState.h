@@ -21,6 +21,8 @@ struct ActorAiFields
     std::array<uint32_t, 6> HeadTrackIds{};
     // The furniture it sits or sleeps in (38708), 0 none. A copy's has its graph linked as 39912 links an owner's.
     uint32_t FurnitureId{};
+    // The actor commanding this actor (MiddleProcess 0x218, SetCommandingActor 39950), 0 for none.
+    uint32_t CommanderId{};
 };
 
 // An actor's state beside its graph (one-simulator.md, piece 2): this game's form ids, 0 for none.

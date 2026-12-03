@@ -268,7 +268,10 @@ Inventory::Entry FakeHostEngine::TransferContainer(const ContainerTransferReques
     FakeEngine& engine = m_engine;
     Inventory::Entry moved = acRequest.Item;
     const uint32_t cPlayer = Utils::GetFormIdBySessionId(aPlayer);
-    const uint32_t cContainer = acRequest.ContainerActorId ? Utils::GetFormIdBySessionId(acRequest.ContainerActorId) : FormIdOf(acRequest.Container);
+    const uint32_t cContainer = acRequest.ContainerActorId ? Utils::GetFormIdBySessionId(acRequest.ContainerActorId)
+                                : acRequest.Container.ModId == ObjectChange::kCreatedModId
+                                    ? World::Get().ctx().at<CreatedIds>().ToGame(acRequest.Container)
+                                    : FormIdOf(acRequest.Container);
     const uint32_t cItem = ItemForm(moved.BaseId);
     const bool cTake = moved.Count > 0;
     const int32_t cAvailable = cTake ? (acRequest.ContainerActorId ? engine.CountOf(cContainer, cItem) : engine.ContainerCountOf(cContainer, cItem)) : engine.CountOf(cPlayer, cItem);
@@ -484,6 +487,26 @@ bool FakeHostEngine::RunFor(uint32_t aGuestFormId, const LocalCall& acCall, std:
         return false;
     m_engine.Queue(acCall, aGuestFormId, std::move(aOnReturn));
     return true;
+}
+
+void FakeHostEngine::RunConsoleOnTarget(uint32_t aTargetActorId, const GameId& acTargetObject, const std::string& acLine) noexcept
+{
+    uint32_t target = 0;
+    if (aTargetActorId)
+    {
+        target = Utils::GetFormIdBySessionId(aTargetActorId);
+        if (!target)
+            return;
+    }
+    else if (acTargetObject != GameId{})
+    {
+        target = acTargetObject.ModId == ObjectChange::kCreatedModId
+                     ? World::Get().ctx().at<CreatedIds>().ToGame(acTargetObject)
+                     : FormIdOf(acTargetObject);
+        if (!target)
+            return;
+    }
+    m_engine.RunConsoleCommand(acLine, target);
 }
 
 // CombatService's engine upkeep (Actor.cpp): no remote-player anger or hang watch in the fake.

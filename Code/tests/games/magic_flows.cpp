@@ -381,3 +381,21 @@ SCENARIO("A relayed effect whose conditions ask for a dual cast lands on a dual 
     party.Until([&] { return cHas(FakeEngine::kRattlesEffect); }, "the guest's player gets the spell's plain effect");
     THEN("the dual-cast effect lands as the cast was") CHECK(cHas(FakeEngine::kDualCastEffect) == cDual);
 }
+
+SCENARIO("An actor's commander set after spawn reaches every game live", "[magic][summon]")
+{
+    Party party(1, SmokeWorld);
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& guest = Party::Engine(party.Guest());
+    party.Until([&] { return PlayerCopy(host) != 0; }, "the host's game has the guest's player");
+
+    uint32_t npc = 0;
+    party.As(party.Host(), [&] { npc = host.LoadNpc(kGuard, kSmoke, {30.f, 40.f, 0.f}); });
+    party.Until([&] { return guest.CopiesOf(kGuard).size() == 1; }, "the guest has the actor's copy");
+    const uint32_t cCopy = guest.CopiesOf(kGuard)[0];
+    CHECK(guest.Actors.at(cCopy).Commander == 0);
+
+    party.As(party.Host(), [&] { host.SetActorCommandingActorLive(npc, PlayerCopy(host)); });
+    party.Until([&] { return guest.Actors.at(cCopy).Commander == FakeEngine::kPlayer; },
+                "the copy takes the guest's player as its commander live");
+}

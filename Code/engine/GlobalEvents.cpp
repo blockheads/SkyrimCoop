@@ -1,14 +1,20 @@
 #include <GlobalEvents.h>
 
 #include <DefaultObjectManager.h>
+#include <ConsoleHook.h>
+#include <Bridges/GuestEngine.h>
 #include <Forms/Script.h>
 #include <Forms/TESGlobal.h>
+#include <PlayerCharacter.h>
 #include <ScriptAssignments.h>
 #include <HookSwitch.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <RTTI.h>
 #include <VersionDb.h>
+#include <core/World.h>
+#include <world/ConsoleCommandRules.h>
+#include <world/GuestConsoleCommandEvent.h>
 
 #include <atomic>
 #include <mutex>
@@ -64,6 +70,36 @@ TOperation* RealOperation = nullptr;
 bool HookOperation(void* apContext, Script* apScript, uint32_t aOpcode, TESObjectREFR* apTarget, uint32_t* apLength,
                    uint32_t aOffset, uint32_t* apDepth, uint32_t aLine, bool aSkip, bool aScan)
 {
+    if (ConsoleHook::InGuestConsole() && !aSkip && !aScan && !GuestEngine::DecidesWorld())
+    {
+        const std::string_view cLine = ConsoleHook::CurrentLine();
+        if (!cLine.empty())
+        {
+            if (aOpcode == 0x15)
+            {
+                World::Runner().Trigger(GuestConsoleCommandEvent{0, {}, std::string(cLine)});
+                return true;
+            }
+            if (aOpcode >= 0x100)
+            {
+                if (const ScriptFunction* cpFn = Script::LookupFunction(aOpcode); cpFn && cpFn->functionName)
+                {
+                    const bool cIsLocalPlayer = apTarget != nullptr && apTarget == PlayerCharacter::Get();
+                    if (ClassifyConsoleCommand(cpFn->functionName, cpFn->referenceFunction != 0,
+                                               cpFn->conditionFunction != nullptr, cIsLocalPlayer) == ConsoleRoute::kHost)
+                    {
+                        GuestConsoleCommandEvent event;
+                        if (GuestEngine::ResolveConsoleTarget(apTarget, event.TargetActorId, event.TargetObject))
+                        {
+                            event.Line = apTarget ? StripConsoleTargetPrefix(cLine) : std::string(cLine);
+                            World::Runner().Trigger(std::move(event));
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+    }
     const TESGlobal* pGlobal = Assignment(apScript, aOpcode, aOffset, aSkip, aScan);
     const bool cResult =
         RealOperation(apContext, apScript, aOpcode, apTarget, apLength, aOffset, apDepth, aLine, aSkip, aScan);

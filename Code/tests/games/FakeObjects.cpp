@@ -31,6 +31,8 @@
 #include <items/InventoryChangeEvent.h>
 #include <world/LockChangeEvent.h>
 #include <world/DestructionEvent.h>
+#include <world/ConsoleCommandRules.h>
+#include <world/GuestConsoleCommandEvent.h>
 #include <world/DestructionRow.h>
 #include <items/LooseItemEvents.h>
 #include <scripts/CallEndedEvent.h>
@@ -145,9 +147,9 @@ ObjectChange MotionRow(uint32_t aObject, uint32_t aValue)
     return {.Type = ObjectChange::Kind::kMotion, .Object = SessionIdOf(aObject), .Value = aValue};
 }
 
-ObjectChange ItemsRow(uint32_t aContainer, const FakeEngine::Reference& acReference, uint32_t aItem)
+ObjectChange ItemsRow(const GameId& acContainer, const FakeEngine::Reference& acReference, uint32_t aItem)
 {
-    ObjectChange row{.Type = ObjectChange::Kind::kItems, .Object = SessionIdOf(aContainer), .Item = ItemId(aItem).value_or(GameId{})};
+    ObjectChange row{.Type = ObjectChange::Kind::kItems, .Object = acContainer, .Item = ItemId(aItem).value_or(GameId{})};
     const auto it = acReference.Items.find(aItem);
     row.Value = it != acReference.Items.end() ? static_cast<uint32_t>(it->second) : 0;
     row.Stacks = StacksOf(acReference, aItem);
@@ -271,7 +273,7 @@ void FakeEngine::SetItems(uint32_t aContainer, uint32_t aItem, int32_t aCount, s
     auto& reference = References.at(aContainer);
     SetCount(reference, aItem, aCount, std::move(aStacks));
     Changed.insert(aContainer);
-    Recorded.push_back(ItemsRow(aContainer, reference, aItem));
+    Recorded.push_back(ItemsRow(ToSessionOrCreated(aContainer).value_or(GameId{}), reference, aItem));
 }
 
 void FakeEngine::SetOpen(uint32_t aDoor, bool aOpen)
@@ -535,6 +537,11 @@ void FakeEngine::ApplyContents(Reference& aContainer, const ObjectChange& acCont
     aContainer.Stacks = acContents.Stacks;
 }
 
+void FakeEngine::ApplyItems(Reference& aContainer, const ObjectChange& acItems)
+{
+    SetCount(aContainer, ::ItemForm(acItems.Item), static_cast<int32_t>(acItems.Value), acItems.Stacks);
+}
+
 std::vector<ObjectChange> FakeEngine::RowsOf(uint32_t aReference) const
 {
     const auto& cReference = References.at(aReference);
@@ -547,8 +554,9 @@ std::vector<ObjectChange> FakeEngine::RowsOf(uint32_t aReference) const
         rows.push_back(MotionRow(aReference, *cMotion));
     if (auto destruction = DestructionRowOf(aReference))
         rows.push_back(std::move(*destruction));
+    const GameId cObjectId = ToSessionOrCreated(aReference).value_or(GameId{});
     for (const auto& [cItem, cCount] : cReference.Items)
-        rows.push_back(ItemsRow(aReference, cReference, cItem));
+        rows.push_back(ItemsRow(cObjectId, cReference, cItem));
     return rows;
 }
 
@@ -816,4 +824,94 @@ void FakeEngine::PlayerWalks(const glm::vec3& acPosition)
 {
     const auto& cPlayer = Actors.at(kPlayer);
     PlayerStands(CellAt(cPlayer.WorldSpace, acPosition), acPosition);
+}
+
+void FakeEngine::RunConsoleCommand(const std::string& acLine, uint32_t aTarget)
+{
+    std::string body = acLine;
+    const size_t cFirstSpace = body.find_first_of(" \t");
+    const size_t cDot = body.find('.');
+    if (cDot != std::string::npos && cDot < cFirstSpace)
+        body.erase(0, cDot + 1);
+    const size_t cEnd = body.find_first_of(" \t");
+    std::string cmd = body.substr(0, cEnd);
+    for (char& ch : cmd)
+        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    const size_t cArgStart = cEnd == std::string::npos ? std::string::npos : body.find_first_not_of(" \t", cEnd);
+    const std::string cRest = cArgStart == std::string::npos ? std::string{} : body.substr(cArgStart);
+
+    if (!DecidesWorld)
+    {
+        const bool cRefFunc = cmd == "placeatme" || cmd == "placeleveledactoratme" || cmd == "disable" ||
+                              cmd == "enable" || cmd == "lock" || cmd == "unlock";
+        const bool cTargetIsLocalPlayer = aTarget == kPlayer || (aTarget == 0 && (cmd == "placeatme" || cmd == "placeleveledactoratme"));
+        if (ClassifyConsoleCommand(cmd, cRefFunc, false, cTargetIsLocalPlayer) == ConsoleRoute::kHost)
+        {
+            GuestConsoleCommandEvent event;
+            const uint32_t cResolvedTarget = aTarget ? aTarget : (cTargetIsLocalPlayer ? kPlayer : 0);
+            if (cResolvedTarget)
+            {
+                if (Actors.contains(cResolvedTarget))
+                    event.TargetActorId = Utils::GetSessionIdByFormId(cResolvedTarget).value_or(0);
+                else
+                    event.TargetObject = ToSessionOrCreated(cResolvedTarget).value_or(GameId{});
+            }
+            event.Line = cResolvedTarget ? StripConsoleTargetPrefix(acLine) : acLine;
+            World::Get().GetRunner().Trigger(std::move(event));
+            return;
+        }
+    }
+
+    if (cmd == "placeatme" || cmd == "placeleveledactoratme")
+    {
+        const uint32_t cBase = static_cast<uint32_t>(std::strtoul(cRest.c_str(), nullptr, 16));
+        const uint32_t cAt = aTarget ? aTarget : kPlayer;
+        if (NpcBases.contains(cBase))
+        {
+            if (IsGuest)
+                SpawnActorFromNpc(cBase);
+            else
+            {
+                const auto cActor = Actors.find(cAt);
+                const uint32_t cCell = cActor != Actors.end() ? cActor->second.Cell : Actors.at(kPlayer).Cell;
+                const glm::vec3 cPos = cActor != Actors.end() ? glm::vec3(cActor->second.Position[0], cActor->second.Position[1], cActor->second.Position[2]) : glm::vec3{};
+                LoadNpc(cBase, cCell, cPos);
+            }
+        }
+        else if (IsGuest)
+        {
+            const uint32_t cCell = Actors.count(cAt) ? Actors.at(cAt).Cell : References.count(cAt) ? References.at(cAt).Cell : Actors.at(kPlayer).Cell;
+            PlaceContainer(cCell, cBase);
+        }
+        else
+            ScriptPlaces(cAt, cBase);
+        return;
+    }
+    if ((cmd == "disable" || cmd == "enable") && aTarget && References.contains(aTarget))
+    {
+        const bool cEnable = cmd == "enable";
+        if (IsGuest)
+            References.at(aTarget).Disabled = !cEnable;
+        else
+            ScriptSetsEnabled(aTarget, cEnable);
+        return;
+    }
+    if ((cmd == "lock" || cmd == "unlock") && aTarget && References.contains(aTarget))
+    {
+        const bool cLocked = cmd == "lock";
+        const uint8_t cLevel = cLocked ? static_cast<uint8_t>(std::strtoul(cRest.c_str(), nullptr, 10)) : 0;
+        if (IsGuest)
+        {
+            References.at(aTarget).Locked = cLocked;
+            References.at(aTarget).LockLevel = cLevel;
+        }
+        else
+            SetLock(aTarget, cLocked, cLevel);
+    }
+}
+
+void FakeEngine::SetActorCommandingActorLive(uint32_t aFormId, uint32_t aCommanderFormId)
+{
+    SetActorCommandingActor(aFormId, aCommanderFormId);
+    World::Get().GetRunner().Trigger(AiStateChangeEvent{aFormId});
 }

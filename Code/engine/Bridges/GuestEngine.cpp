@@ -1,5 +1,6 @@
 #include <StealthEye.h>
 #include <Bridges/GuestEngine.h>
+#include <atomic>
 #include <mutex>
 #include <unordered_set>
 #include <core/CreatedIds.h>
@@ -391,8 +392,46 @@ static void HideHeldNpcs() noexcept
             pActor->ApplyHeld3D();
 }
 
+namespace
+{
+std::atomic<bool> s_decidesWorld{true};
+} // namespace
+
+bool GuestEngine::DecidesWorld() noexcept
+{
+    return s_decidesWorld.load(std::memory_order_relaxed);
+}
+
+bool GuestEngine::ResolveConsoleTarget(TESObjectREFR* apTarget, uint32_t& aActorId, GameId& aObjectId) noexcept
+{
+    aActorId = 0;
+    aObjectId = GameId{};
+    if (!apTarget)
+        return true;
+    if (Cast<Actor>(apTarget))
+    {
+        const auto cActorId = Utils::GetSessionIdByFormId(apTarget->formID);
+        if (!cActorId)
+            return false;
+        aActorId = *cActorId;
+        return true;
+    }
+    if (const auto cObjectId = ToSession(apTarget->formID))
+    {
+        aObjectId = *cObjectId;
+        return true;
+    }
+    if (const auto cCreated = World::Get().ctx().at<CreatedIds>().ToSession(apTarget->formID))
+    {
+        aObjectId = *cCreated;
+        return true;
+    }
+    return false;
+}
+
 void GuestEngine::SetDecidesWorld(bool aOn) noexcept
 {
+    s_decidesWorld.store(aOn, std::memory_order_relaxed);
     BGSStoryManager::SetPicksQuests(aOn);
     WorldEvents::SetDelivered(aOn);
     ExtraContainerChanges::Data::SetRollsWorldContainers(aOn);

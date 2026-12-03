@@ -131,7 +131,7 @@ Reach FakeReachOf(const LocalCall& acCall)
         {"ObjectReference", "PlaceAtMe", {Call::kCreate}}, // CreateReferenceAtLocation 13723
         {"ObjectReference", "PlaceActorAtMe", {Call::kCreate}}, // 56204, through 13723
         {"ObjectReference", "Disable", {.Kind = Call::kWorld, .OnCreated = true}}, // DisableImpl 56491
-        {"ObjectReference", "MoveTo", {Call::kBody}}, {"Actor", "PlayIdle", {Call::kBody}},
+        {"ObjectReference", "MoveTo", {.Kind = Call::kBody, .Move = true}}, {"Actor", "PlayIdle", {Call::kBody}},
         {"Game", "SetPlayerAIDriven", {Call::kBody}},
         {"Debug", "SendAnimationEvent", {.Kind = Call::kBody, .Argument = 0}}, // its argument's graph holder (38048)
     };

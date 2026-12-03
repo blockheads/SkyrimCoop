@@ -15,6 +15,7 @@
 #include <RTTI.h>
 #include <items/ContainerTransfers.h>
 #include <core/SessionIds.h>
+#include <core/CreatedIds.h>
 #include <TESObjectREFR.h>
 #include <Papyrus/ItemEvents.h>
 
@@ -120,9 +121,11 @@ Inventory::Entry HostEngine::TransferContainer(const ContainerTransferRequest& a
 {
     Inventory::Entry moved = ContainerTransfers::Stack(acRequest.Item);
     moved.Count = 0;
-    auto* pContainer = Cast<TESObjectREFR>(
-        TESForm::GetById(acRequest.ContainerActorId ? Utils::GetFormIdBySessionId(acRequest.ContainerActorId)
-                                                    : ToGame(acRequest.Container)));
+    auto* pContainer = Cast<TESObjectREFR>(TESForm::GetById(
+        acRequest.ContainerActorId ? Utils::GetFormIdBySessionId(acRequest.ContainerActorId)
+        : acRequest.Container.ModId == ObjectChange::kCreatedModId
+            ? World::Get().ctx().at<CreatedIds>().ToGame(acRequest.Container)
+            : ToGame(acRequest.Container)));
     auto* pPlayer = Cast<Actor>(TESForm::GetById(Utils::GetFormIdBySessionId(aPlayer)));
     auto* pItem = Cast<TESBoundObject>(TESForm::GetById(ItemForm(moved.BaseId)));
     if (!pContainer || !pPlayer || !pItem || !pContainer->GetContainer())
