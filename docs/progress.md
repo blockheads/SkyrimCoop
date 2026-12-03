@@ -450,13 +450,14 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 
 - **2026-12-03: the suite's health check, first fixes.** The two slowest `GameTests` cases (the copy's graph loop,
   48 s and 27 s, `animation_replay_flows.cpp`) set the gate's GameTests time: their fake loop is now 800 frames, not
-  4000 (9.7 s and 5.5 s; 64 of 64 at load 26). `check_scenarios.py` reads a registration's name in either quote or an
-  f-string (19 of 226 escaped its origin check). Dead harness lines removed (`dialogue_stress.py`'s Andurs leftovers,
+  4000 (9.7 s and 5.5 s; 64 of 64 at load 26). `check_scenarios.py` compares the registry's names at the base and the branch
+  (a quoted or f-string name escaped it, and a move into a loop read as new). Dead harness lines removed (`dialogue_stress.py`'s Andurs leftovers,
   `ANDURS`, `FlightTrace.DELAY`, an unused import). `source_tags.py` rewritten: a file takes its folder's tags unless
-  listed (393 lines, by path without extension), so the 322 files no pattern matched have tags and every file
-  tagged before keeps the same; `affected --check` runs in 0.1 s (was 76 s) and is in `check.sh`. The flow history
+  listed (by path without extension), so the 322 files no pattern matched have tags (their feature's, read file by
+  file after the review) and every file tagged before keeps the same but unit tests (no duo flow); `affected --check` runs in 0.1 s (was 76 s) and is in `check.sh`. The flow history
   is the main checkout's (`duo_home()`, beside the duo lock) with each run's branch, `history --branch`, streaks per
-  commit; the worktrees' files folded in (134 rows; one worktree's was already gone with it). Docs: `bugs.md` drops
+  commit; a checkout's own older file is folded in, rows already there skipped (134 rows so far; one worktree's was
+  already gone with it). Docs: `bugs.md` drops
   three entries already fixed (the frozen speaker, the staging spot, the strafe check) and the deleted green-flash
   bullet, notes deleted flows where they were the repro, and gets the audit's knockdown entry; `testing.md`'s two
   deleted notes point at `b7b43a3bd`. Dated measurements naming deleted flows stay as they are. Still open: GameTests'

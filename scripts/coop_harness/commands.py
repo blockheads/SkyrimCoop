@@ -1172,6 +1172,7 @@ class Commands:
     def command_history(ctx, args):
         """Prints per-flow pass rates, average durations, and shuffled admission streaks."""
         from .runner import read_history, summarize_history
+        ctx.fold_local_history()
         records = [r for r in read_history(ctx.history_path()) if not args.branch or r.get("branch") == args.branch]
         if not records:
             print(f"No flow history yet ({ctx.history_path()}).")

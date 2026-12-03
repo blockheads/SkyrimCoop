@@ -583,25 +583,24 @@ print("reload ok", file=sys.stderr)
 
 
 class ScenarioOrigins(unittest.TestCase):
+    REG = check_scenarios.REGISTRATIONS
+
     def test_new_flows_say_recorded_or_hand_written(self):
-        diff = ("+    registry.add('a', [], lambda ctx: f(ctx), doc='x')\n"
-                "+    registry.add('b', [], lambda ctx: f(ctx), doc='x')  # hand-written: a feature\n"
-                " registry.add('c', ...)\n")
+        registrations = ("    registry.add('a', [], lambda ctx: f(ctx), doc='x')\n"
+                         "    registry.add(\"b\", [], run)  # hand-written: a feature\n"
+                         "    registry.add(module.NAME, module.TAGS, module.run)\n")
         files = {"r/x.py": '"""d"""\n# recorded: 1-x.jsonl, 3 calls\nNAME = 1', "r/y.py": '"""d"""\nNAME = 2', "r/__init__.py": ""}
-        self.assertEqual(check_scenarios.unstated(diff, files), [f"a ({check_scenarios.REGISTRATIONS})", "r/y.py"])
+        # "rec" is spelled by no registry.add line: a recorded flow, judged by its file.
+        self.assertEqual(check_scenarios.unstated({"a", "b", "rec"}, registrations, files), [f"a ({self.REG})", "r/y.py"])
 
-    def test_an_edited_registration_is_not_new(self):
-        diff = ("-    registry.add('old', [], lambda ctx: f(ctx), doc='x')\n"
-                "+    registry.add('old', [], lambda ctx: f(ctx), doc='y')\n"
-                "+    registry.add('new', [], lambda ctx: f(ctx), doc='x')\n")
-        self.assertEqual(check_scenarios.unstated(diff, {}), [f"new ({check_scenarios.REGISTRATIONS})"])
-
-    def test_double_quoted_and_f_string_names_are_checked(self):
-        diff = ('+    registry.add("d", [], lambda ctx: f(ctx))\n'
-                '+        registry.add(f"e-{game}", [], run)\n'
-                '+    registry.add("g", [], run)  # hand-written: a feature\n')
-        self.assertEqual(check_scenarios.unstated(diff, {}),
-                         [f"d ({check_scenarios.REGISTRATIONS})", f"e-{{game}} ({check_scenarios.REGISTRATIONS})"])
+    def test_a_loops_new_input_is_new_and_a_move_into_a_loop_is_not(self):
+        registrations = "        registry.add(f\"party-buys-house-{game}\", [], run)\n"
+        # Two literal registrations moved into this loop: the base had both names, so none is new.
+        self.assertEqual(check_scenarios.unstated(set(), registrations, {}), [])
+        # A third input to the unchanged loop line: its name is new, and the line says no origin.
+        self.assertEqual(check_scenarios.unstated({"party-buys-house-npc"}, registrations, {}),
+                         [f"party-buys-house-npc ({self.REG})"])
+        self.assertEqual(check_scenarios.unstated({"party-buys-house-npc"}, registrations.replace("\n", "  # hand-written: x\n"), {}), [])
 
 
 class ClosesIn(unittest.TestCase):

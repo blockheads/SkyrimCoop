@@ -65,13 +65,13 @@ FOLDER_TAGS = {
     "Code/sync/items": {"inventory"},
     "Code/sync/join": {"join"},
     "Code/sync/magic": {"magic"},
-    "Code/sync/mounts": {"movement"},
+    "Code/sync/mounts": {"mounts", "movement"},
     "Code/sync/movement": {"movement"},
     "Code/sync/physics": {"physics"},
     "Code/sync/ports": {"core"},
     "Code/sync/scripts": {"scripts"},
     "Code/sync/time": {"wait"},
-    "Code/sync/tools": set(),
+    "Code/sync/tools": {"dev-commands"},
     "Code/sync/travel": {"ui", "world"},
     "Code/sync/world": {"objects", "world"},
     "Code/tests": {"spec"},
@@ -84,6 +84,7 @@ FOLDER_TAGS = {
 }
 
 PATTERN_TAGS = [
+    ("Code/*_tests.cpp", set()),  # unit tests beside the code: the gate runs them, no duo flow
     ("Code/encoding/Structs/AnimationGraphDescriptor_*", {"animation", "hands", "movement"}),
 ]
 
@@ -394,6 +395,7 @@ FILE_TAGS = {
     "Code/sync/actorstate/ActorValuesComponent": {"spawn", "values"},
     "Code/sync/actorstate/DeathActions": {"combat", "values"},
     "Code/sync/actorstate/HealthChangeEvent": {"values"},
+    "Code/sync/actorstate/HostValues": {"values"},
     "Code/sync/actorstate/IActorState": {"core"},
     "Code/sync/actorstate/PerkService": {"magic", "rewards", "scripts", "values"},
 
@@ -415,7 +417,9 @@ FILE_TAGS = {
     "Code/sync/characters/CharacterServiceLooks": {"ai", "animation", "cells", "combat", "dialogue", "movement", "spawn"},
     "Code/sync/characters/CharacterServicePlacement": {"ai", "animation", "cells", "combat", "dialogue", "movement", "spawn"},
     "Code/sync/characters/CharacterServiceSpawn": {"ai", "animation", "cells", "combat", "dialogue", "movement", "spawn"},
+    "Code/sync/characters/ClaimService": {"kill-move", "physics", "spawn"},
     "Code/sync/characters/HostCharacters": {"cells", "movement", "spawn"},
+    "Code/sync/characters/HostClaims": {"kill-move", "physics", "spawn"},
     "Code/sync/characters/HostRecords": {"join"},
     "Code/sync/characters/IActorIdentity": {"core"},
     "Code/sync/characters/OwnerPlaceComponent": {"cells", "movement", "spawn"},
@@ -425,8 +429,16 @@ FILE_TAGS = {
     # Code/sync/combat
     "Code/sync/combat/AddTargetEvent": {"magic"},
     "Code/sync/combat/CombatComponent": {"combat", "spawn"},
+    "Code/sync/combat/GuestTraps": {"combat", "traps"},
     "Code/sync/combat/HitRules": {"combat", "values"},
+    "Code/sync/combat/HostAggro": {"aggro", "combat", "party-aggro"},
+    "Code/sync/combat/HostTakeBacks": {"combat", "kill-move", "physics"},
+    "Code/sync/combat/HostTraps": {"combat", "traps"},
     "Code/sync/combat/IActorCombat": {"core"},
+    "Code/sync/combat/KillMoveService": {"combat", "kill-move"},
+    "Code/sync/combat/PartyThreat": {"aggro", "combat", "party-aggro"},
+    "Code/sync/combat/TrapEvents": {"combat", "traps"},
+    "Code/sync/combat/TrapRules": {"combat", "traps"},
 
     # Code/sync/core
     "Code/sync/core/CharacterRecords": {"join"},
@@ -478,21 +490,30 @@ FILE_TAGS = {
     # Code/sync/items
     "Code/sync/items/ContainerChangeEvent": {"inventory", "objects"},
     "Code/sync/items/ContainerItems": {"inventory", "objects"},
+    "Code/sync/items/EquipmentRepair": {"equipment", "inventory"},
     "Code/sync/items/HostItems": {"inventory", "objects"},
     "Code/sync/items/HostPartyItems": {"inventory", "party-items"},
     "Code/sync/items/IActorItems": {"core"},
     "Code/sync/items/LooseItemEvents": {"inventory", "objects"},
     "Code/sync/items/LooseItems": {"inventory", "objects", "physics"},
     "Code/sync/items/Overrides": {"core"},
+    "Code/sync/items/PartyItems": {"inventory", "party-items"},
 
     # Code/sync/join
     "Code/sync/join/GameLoadFailedEvent": {"death", "join"},
     "Code/sync/join/GameLoadedEvent": {"steam"},
     "Code/sync/join/GameSavingEvent": {"join", "save"},
+    "Code/sync/join/GuestSaves": {"join", "save"},
     "Code/sync/join/HostSession": {"session"},
     "Code/sync/join/IJoinBridge": {"core", "join"},
     "Code/sync/join/ISteamBridge": {"core"},
+    "Code/sync/join/SaveLibrary": {"join", "save"},
+    "Code/sync/join/SaveList": {"join", "save"},
+    "Code/sync/join/SaveNames": {"join", "save"},
     "Code/sync/join/SaveService": {"save"},
+    "Code/sync/join/SaveStore": {"join", "save"},
+    "Code/sync/join/SaveWrittenEvent": {"join", "save"},
+    "Code/sync/join/SteamPacing": {"join", "steam"},
     "Code/sync/join/SteamService": {"steam"},
 
     # Code/sync/magic
@@ -500,6 +521,7 @@ FILE_TAGS = {
     "Code/sync/magic/EffectRules": {"combat", "magic"},
     "Code/sync/magic/IActorMagic": {"core"},
     "Code/sync/magic/ProjectileLaunchedEvent": {"combat", "magic"},
+    "Code/sync/magic/SummonEvent": {"magic", "summon"},
 
     # Code/sync/mounts
     "Code/sync/mounts/MountService": {"animation", "cells", "movement", "spawn"},
@@ -539,11 +561,20 @@ FILE_TAGS = {
     "Code/sync/time/TimeScaleService": {"combat", "world"},
 
     # Code/sync/tools
+    "Code/sync/tools/BugReportService": set(),  # GameTests bug_report_flows.cpp, no duo flow
     "Code/sync/tools/IBugReportBridge": {"core"},
     "Code/sync/tools/IDevToolsBridge": {"core"},
+    "Code/sync/tools/ReportPaths": set(),
 
     # Code/sync/travel
+    "Code/sync/travel/ArrivalStack": {"cells", "travel"},
     "Code/sync/travel/FastTravelEvent": {"travel", "world"},
+    "Code/sync/travel/GuestLeash": {"cells", "travel"},
+    "Code/sync/travel/HostArrivals": {"cells", "travel"},
+    "Code/sync/travel/HostLeash": {"cells", "travel"},
+    "Code/sync/travel/HostMap": {"map", "party-markers"},
+    "Code/sync/travel/PartyMarkerService": {"map", "party-markers"},
+    "Code/sync/travel/PartyMarkers": {"map", "party-markers"},
     "Code/sync/travel/PartySummonCommandEvent": {"travel", "ui"},
     "Code/sync/travel/TravelService": {"cells", "travel"},
 

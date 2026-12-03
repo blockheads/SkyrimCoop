@@ -134,6 +134,23 @@ class Runner:
         from .actions.repro import duo_home
         return duo_home() / HISTORY_FILE
 
+    def fold_local_history(ctx):
+        """This checkout's runs from before the history was shared (its own build/coop-test), into the shared file;
+        rows already there are skipped, so it can run again."""
+        local, shared = TEST_HOME / HISTORY_FILE, ctx.history_path()
+        if not local.exists() or local.resolve() == shared.resolve():
+            return
+        def key(record):
+            return record.get("ts"), record.get("name"), record.get("commit"), record.get("seconds")
+        have = {key(record) for record in read_history(shared)}
+        new = [record for record in read_history(local) if key(record) not in have]
+        if not new:
+            return
+        branch = ctx.git_head(ref="--abbrev-ref")
+        shared.parent.mkdir(parents=True, exist_ok=True)
+        with shared.open("a", encoding="utf-8") as fh:
+            fh.writelines(json.dumps({"branch": branch, **record}) + "\n" for record in new)
+
     def git_head(ctx, *, ref="--short"):
         try:
             res = subprocess.run(["git", "-C", str(ROOT), "rev-parse", ref, "HEAD"],
@@ -156,6 +173,7 @@ class Runner:
             "branch": ctx.git_head(ref="--abbrev-ref"),
         }
         try:
+            ctx.fold_local_history()
             path = ctx.history_path()
             path.parent.mkdir(parents=True, exist_ok=True)
             with path.open("a", encoding="utf-8") as fh:

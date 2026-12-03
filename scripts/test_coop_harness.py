@@ -3462,6 +3462,15 @@ class SourceTags(unittest.TestCase):
         self.assertEqual(tags_for("scripts/anything.py"), {"core"})
         self.assertIsNone(tags_for("Elsewhere/New.cpp"))
 
+    def test_a_features_files_select_its_flows(self):
+        session = Session()
+        self.addCleanup(session.close)
+        for path, flow in (("Code/sync/tools/DevCommands.cpp", "killmove-odds-every-swing"),
+                           ("Code/sync/travel/ArrivalStack.h", "party-stacks-on-arrival")):
+            with self.subTest(path):
+                self.assertIn(flow, session.scenario_names([], ",".join(sorted(tags_for(path)))))
+        self.assertEqual(tags_for("Code/sync/combat/hit_rules_tests.cpp"), set())  # the gate runs unit tests
+
 
 class LocalPaths(unittest.TestCase):
     """scripts/local_paths.py: the environment, then ~/.config/skyrimcoop/paths.env, then Steam's default."""
@@ -3615,6 +3624,17 @@ class TestSpeedAndTiers(unittest.TestCase):
         from coop_harness.runner import summarize_history
         with patch.dict(os.environ, {"COOP_DUO_HOME": "/shared/coop-test"}):
             self.assertEqual(self.session.history_path(), Path("/shared/coop-test/flow-history.jsonl"))
+        # A checkout's own older history joins the shared file once, however often it is folded.
+        from coop_harness.runner import read_history
+        with tempfile.TemporaryDirectory() as directory:
+            local, shared = Path(directory) / "local", Path(directory) / "shared"
+            local.mkdir()
+            row = {"ts": "2026-12-01T20:14:35", "name": "f", "seconds": 1.0, "passed": True, "commit": "abc"}
+            (local / "flow-history.jsonl").write_text(json.dumps(row) + "\n")
+            with patch("coop_harness.runner.TEST_HOME", local), patch.dict(os.environ, {"COOP_DUO_HOME": str(shared)}):
+                self.session.fold_local_history()
+                self.session.fold_local_history()
+                self.assertEqual([r["name"] for r in read_history(shared / "flow-history.jsonl")], ["f"])
         # Two worktrees' shuffled passes at two commits, interleaved: each commit's streak counts its own.
         records = [{"name": "f", "passed": True, "shuffled": True, "commit": c} for c in ("a", "b") * 3]
         self.assertEqual(summarize_history(records)["f"]["shuffled_streak"], 3)
