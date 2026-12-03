@@ -842,10 +842,10 @@ void FakeEngine::RunConsoleCommand(const std::string& acLine, uint32_t aTarget)
 
     if (!DecidesWorld)
     {
-        const bool cRefFunc = cmd == "placeatme" || cmd == "placeleveledactoratme" || cmd == "disable" ||
-                              cmd == "enable" || cmd == "lock" || cmd == "unlock";
-        const bool cTargetIsLocalPlayer = aTarget == kPlayer || (aTarget == 0 && (cmd == "placeatme" || cmd == "placeleveledactoratme"));
-        if (ClassifyConsoleCommand(cmd, cRefFunc, false, cTargetIsLocalPlayer) == ConsoleRoute::kHost)
+        const uint32_t cOpcode = (cmd == "tgm" || cmd == "coc" || cmd == "fov") ? 0x0100 : kScriptFunctionOpcodeBase;
+        const bool cRefFunc = cmd == "placeatme" || cmd == "disable" || cmd == "enable" || cmd == "lock" || cmd == "unlock";
+        const bool cTargetIsLocalPlayer = aTarget == kPlayer || (aTarget == 0 && IsConsoleSpawnCommand(cmd));
+        if (ClassifyConsoleCommand(cOpcode, cmd, cRefFunc, false, cTargetIsLocalPlayer) == ConsoleRoute::kHost)
         {
             GuestConsoleCommandEvent event;
             const uint32_t cResolvedTarget = aTarget ? aTarget : (cTargetIsLocalPlayer ? kPlayer : 0);

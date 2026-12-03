@@ -1,7 +1,5 @@
 #include <world/ConsoleCommandRules.h>
 
-#include <algorithm>
-#include <array>
 #include <cctype>
 
 namespace
@@ -24,33 +22,11 @@ bool StartsWithAscii(std::string_view aText, std::string_view aPrefix) noexcept
     return aText.size() >= aPrefix.size() && aText.substr(0, aPrefix.size()) == aPrefix;
 }
 
-bool IsLocalPlayerHostCommand(std::string_view aLowerName) noexcept
+bool IsReadCommand(std::string_view aLowerName) noexcept
 {
-    return aLowerName == "placeatme" || aLowerName == "placeleveledactoratme";
-}
-
-bool IsReadOrSelectionCommand(std::string_view aLowerName) noexcept
-{
-    if (StartsWithAscii(aLowerName, "get") || StartsWithAscii(aLowerName, "is") || StartsWithAscii(aLowerName, "has") ||
-        StartsWithAscii(aLowerName, "show") || StartsWithAscii(aLowerName, "print") || StartsWithAscii(aLowerName, "dump"))
-        return true;
-    static constexpr std::array<std::string_view, 5> cExtra{
-        "inv", "pickrefbyid", "pickrefbyidfunction", "prid", "tc",
-    };
-    return std::ranges::find(cExtra, aLowerName) != cExtra.end();
-}
-
-bool IsWorldMutatingGlobalCommand(std::string_view aLowerName) noexcept
-{
-    static constexpr std::array<std::string_view, 26> cWorldCommands{
-        "addtofaction",   "completeallobjectives", "completequest",    "forceweather",       "fw",
-        "killall",        "killallactors",         "modfactionrank",   "paycrimegold",       "removefromfaction",
-        "resetquest",     "setally",               "setcrimegold",     "setcrimegoldviolent","setenemy",
-        "setessential",   "setfactionrank",        "setobjectivecompleted", "setobjectivedisplayed",
-        "setprotected",   "setrelationshiprank",   "setstage",         "setweather",         "startquest",
-        "stopquest",      "sw",
-    };
-    return std::ranges::find(cWorldCommands, aLowerName) != cWorldCommands.end();
+    return StartsWithAscii(aLowerName, "get") || StartsWithAscii(aLowerName, "is") ||
+           StartsWithAscii(aLowerName, "has") || StartsWithAscii(aLowerName, "show") ||
+           StartsWithAscii(aLowerName, "print") || StartsWithAscii(aLowerName, "dump");
 }
 } // namespace
 
@@ -73,23 +49,25 @@ std::string StripConsoleTargetPrefix(std::string_view aLine)
     return std::string(aLine);
 }
 
-ConsoleRoute ClassifyConsoleCommand(std::string_view aName, bool aReferenceFunction, bool aConditionFunction,
-                                    bool aTargetIsLocalPlayer) noexcept
+bool IsConsoleSpawnCommand(std::string_view aName) noexcept
 {
-    if (aName.empty())
-        return ConsoleRoute::kLocal;
     const std::string cLower = LowerAscii(aName);
+    return cLower == "placeatme" || cLower == "placeleveledactoratme";
+}
 
-    // Non-reference world commands (e.g. setstage, fw) must route regardless of the currently selected reference.
-    if (!aReferenceFunction)
-        return IsWorldMutatingGlobalCommand(cLower) ? ConsoleRoute::kHost : ConsoleRoute::kLocal;
+ConsoleRoute ClassifyConsoleCommand(uint32_t aOpcode, std::string_view aName, bool aReferenceFunction,
+                                    bool aConditionFunction, bool aTargetIsLocalPlayer) noexcept
+{
+    // Commands in the 0x0100 console/debug table (< 0x1000) and condition/read functions stay local.
+    if (aOpcode < kScriptFunctionOpcodeBase || aName.empty() || aConditionFunction)
+        return ConsoleRoute::kLocal;
 
-    // Local player target: only world-creating spawns route to the host; personal tweaks/items/drops stay local.
-    if (aTargetIsLocalPlayer)
-        return IsLocalPlayerHostCommand(cLower) ? ConsoleRoute::kHost : ConsoleRoute::kLocal;
-
-    // Non-local reference target (world object or NPC): mutators route to host, read/debug commands stay local.
-    if (aConditionFunction || IsReadOrSelectionCommand(cLower))
+    const std::string cLower = LowerAscii(aName);
+    if (cLower == "placeatme" || cLower == "placeleveledactoratme")
+        return ConsoleRoute::kHost;
+    if (IsReadCommand(cLower))
+        return ConsoleRoute::kLocal;
+    if (aReferenceFunction && aTargetIsLocalPlayer)
         return ConsoleRoute::kLocal;
     return ConsoleRoute::kHost;
 }

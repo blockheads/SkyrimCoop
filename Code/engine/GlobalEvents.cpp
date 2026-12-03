@@ -84,9 +84,11 @@ bool HookOperation(void* apContext, Script* apScript, uint32_t aOpcode, TESObjec
             {
                 if (const ScriptFunction* cpFn = Script::LookupFunction(aOpcode); cpFn && cpFn->functionName)
                 {
-                    TESObjectREFR* pTarget = cpFn->referenceFunction ? apTarget : nullptr;
+                    TESObjectREFR* pTarget = cpFn->referenceFunction != 0 ? apTarget : nullptr;
+                    if (IsConsoleSpawnCommand(cpFn->functionName))
+                        pTarget = apTarget ? apTarget : PlayerCharacter::Get();
                     const bool cIsLocalPlayer = pTarget != nullptr && pTarget == PlayerCharacter::Get();
-                    if (ClassifyConsoleCommand(cpFn->functionName, cpFn->referenceFunction != 0,
+                    if (ClassifyConsoleCommand(aOpcode, cpFn->functionName, cpFn->referenceFunction != 0,
                                                cpFn->conditionFunction != nullptr, cIsLocalPlayer) == ConsoleRoute::kHost)
                     {
                         GuestConsoleCommandEvent event;

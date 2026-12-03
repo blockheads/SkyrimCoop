@@ -12,40 +12,43 @@ TEST_CASE("ConsoleCommandRules: target prefix stripping", "[console-commands]")
 
 TEST_CASE("ConsoleCommandRules: guest routing classification", "[console-commands]")
 {
-    SECTION("local player target")
+    SECTION("spawn commands and local player target")
     {
-        CHECK(ClassifyConsoleCommand("PlaceAtMe", true, false, true) == ConsoleRoute::kHost);
-        CHECK(ClassifyConsoleCommand("PlaceLeveledActorAtMe", true, false, true) == ConsoleRoute::kHost);
-        CHECK(ClassifyConsoleCommand("AddItem", true, false, true) == ConsoleRoute::kLocal);
-        CHECK(ClassifyConsoleCommand("Drop", true, false, true) == ConsoleRoute::kLocal);
-        CHECK(ClassifyConsoleCommand("RemoveItem", true, false, true) == ConsoleRoute::kLocal);
-        CHECK(ClassifyConsoleCommand("SetActorValue", true, false, true) == ConsoleRoute::kLocal);
-        CHECK(ClassifyConsoleCommand("MoveTo", true, false, true) == ConsoleRoute::kLocal);
+        CHECK(ClassifyConsoleCommand(0x1025, "PlaceAtMe", true, false, true) == ConsoleRoute::kHost);
+        CHECK(ClassifyConsoleCommand(0x11D0, "PlaceLeveledActorAtMe", false, false, true) == ConsoleRoute::kHost);
+        CHECK(ClassifyConsoleCommand(0x11D0, "PlaceLeveledActorAtMe", false, false, false) == ConsoleRoute::kHost);
+        CHECK(ClassifyConsoleCommand(0x1002, "AddItem", true, false, true) == ConsoleRoute::kLocal);
+        CHECK(ClassifyConsoleCommand(0x1057, "Drop", true, false, true) == ConsoleRoute::kLocal);
+        CHECK(ClassifyConsoleCommand(0x1003, "RemoveItem", true, false, true) == ConsoleRoute::kLocal);
+        CHECK(ClassifyConsoleCommand(0x100F, "SetActorValue", true, false, true) == ConsoleRoute::kLocal);
+        CHECK(ClassifyConsoleCommand(0x1036, "MoveTo", true, false, true) == ConsoleRoute::kLocal);
     }
 
     SECTION("non-player reference target")
     {
-        CHECK(ClassifyConsoleCommand("Disable", true, false, false) == ConsoleRoute::kHost);
-        CHECK(ClassifyConsoleCommand("Enable", true, false, false) == ConsoleRoute::kHost);
-        CHECK(ClassifyConsoleCommand("Lock", true, false, false) == ConsoleRoute::kHost);
-        CHECK(ClassifyConsoleCommand("Unlock", true, false, false) == ConsoleRoute::kHost);
-        CHECK(ClassifyConsoleCommand("SetPosition", true, false, false) == ConsoleRoute::kHost);
-        CHECK(ClassifyConsoleCommand("Kill", true, false, false) == ConsoleRoute::kHost);
-        CHECK(ClassifyConsoleCommand("AddItem", true, false, false) == ConsoleRoute::kHost);
-        CHECK(ClassifyConsoleCommand("GetLocked", true, true, false) == ConsoleRoute::kLocal);
-        CHECK(ClassifyConsoleCommand("GetPos", true, false, false) == ConsoleRoute::kLocal);
-        CHECK(ClassifyConsoleCommand("ShowInventory", true, false, false) == ConsoleRoute::kLocal);
+        CHECK(ClassifyConsoleCommand(0x1022, "Disable", true, false, false) == ConsoleRoute::kHost);
+        CHECK(ClassifyConsoleCommand(0x1021, "Enable", true, false, false) == ConsoleRoute::kHost);
+        CHECK(ClassifyConsoleCommand(0x1030, "Lock", true, false, false) == ConsoleRoute::kHost);
+        CHECK(ClassifyConsoleCommand(0x1031, "Unlock", true, false, false) == ConsoleRoute::kHost);
+        CHECK(ClassifyConsoleCommand(0x1008, "SetPos", true, false, false) == ConsoleRoute::kHost);
+        CHECK(ClassifyConsoleCommand(0x108B, "Kill", true, false, false) == ConsoleRoute::kHost);
+        CHECK(ClassifyConsoleCommand(0x1002, "AddItem", true, false, false) == ConsoleRoute::kHost);
+        CHECK(ClassifyConsoleCommand(0x1045, "GetLocked", true, true, false) == ConsoleRoute::kLocal);
+        CHECK(ClassifyConsoleCommand(0x1007, "GetPos", true, false, false) == ConsoleRoute::kLocal);
     }
 
-    SECTION("non-reference global commands stay host-routed even with player selected")
+    SECTION("non-reference script functions (>= 0x1000) vs console/debug table (< 0x1000)")
     {
-        CHECK(ClassifyConsoleCommand("SetStage", false, false, false) == ConsoleRoute::kHost);
-        CHECK(ClassifyConsoleCommand("SetStage", false, false, true) == ConsoleRoute::kHost);
-        CHECK(ClassifyConsoleCommand("ForceWeather", false, false, true) == ConsoleRoute::kHost);
-        CHECK(ClassifyConsoleCommand("fw", false, false, false) == ConsoleRoute::kHost);
-        CHECK(ClassifyConsoleCommand("KillAll", false, false, true) == ConsoleRoute::kHost);
-        CHECK(ClassifyConsoleCommand("ToggleGodMode", false, false, false) == ConsoleRoute::kLocal);
-        CHECK(ClassifyConsoleCommand("CenterOnCell", false, false, true) == ConsoleRoute::kLocal);
-        CHECK(ClassifyConsoleCommand("FOV", false, false, false) == ConsoleRoute::kLocal);
+        CHECK(ClassifyConsoleCommand(0x1039, "SetStage", false, false, false) == ConsoleRoute::kHost);
+        CHECK(ClassifyConsoleCommand(0x1039, "SetStage", false, false, true) == ConsoleRoute::kHost);
+        CHECK(ClassifyConsoleCommand(0x112D, "ForceWeather", false, false, true) == ConsoleRoute::kHost);
+        CHECK(ClassifyConsoleCommand(0x113F, "KillAllActors", false, false, true) == ConsoleRoute::kHost);
+        CHECK(ClassifyConsoleCommand(0x10DA, "ShowRaceMenu", false, false, true) == ConsoleRoute::kLocal);
+        CHECK(ClassifyConsoleCommand(0x013F, "ToggleGodMode", false, false, false) == ConsoleRoute::kLocal);
+        CHECK(ClassifyConsoleCommand(0x0127, "CenterOnCell", false, false, true) == ConsoleRoute::kLocal);
+        CHECK(ClassifyConsoleCommand(0x013E, "SetCameraFOV", false, false, false) == ConsoleRoute::kLocal);
+        CHECK(ClassifyConsoleCommand(0x01A3, "ShowInventory", false, false, false) == ConsoleRoute::kLocal);
+        CHECK(ClassifyConsoleCommand(0x011F, "PickRefByID", false, false, false) == ConsoleRoute::kLocal);
+        CHECK(ClassifyConsoleCommand(0x01EF, "ToggleControlsDriven", true, false, false) == ConsoleRoute::kLocal);
     }
 }
