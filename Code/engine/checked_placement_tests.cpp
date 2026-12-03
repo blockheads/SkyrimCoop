@@ -50,3 +50,30 @@ TEST_CASE("Checked arrival reroutes blocked bearings and rejects incomplete clea
     };
     CHECK_FALSE(CheckedPlacement::Beside(cHost, cIncomplete));
 }
+
+TEST_CASE("Players placed beside one anchor at once start a third of a turn apart", "[checked-placement]")
+{
+    const glm::vec3 cAnchor(0.f);
+    auto cast = [](const glm::vec3& acFrom, const glm::vec3& acTo) -> std::optional<CheckedPlacement::Hit> {
+        if (acTo.z < acFrom.z - 200.f)
+            return CheckedPlacement::Hit{true, {acFrom.x, acFrom.y, 0.f}, {0.f, 0.f, 1.f}};
+        return CheckedPlacement::Hit{};
+    };
+    const auto cFirst = CheckedPlacement::Beside(cAnchor, cast, 0);
+    const auto cSecond = CheckedPlacement::Beside(cAnchor, cast, 1);
+    REQUIRE(cFirst);
+    REQUIRE(cSecond);
+    CHECK(glm::distance(*cFirst, *cSecond) == Approx(120.f * std::sqrt(3.f)).margin(0.01));
+}
+
+TEST_CASE("An anchor pressed against something still gets a spot beside it", "[checked-placement]")
+{
+    const glm::vec3 cAnchor(0.f);
+    // A door frame 6 units from the anchor's centre: any ray starting within its capsule meets it.
+    auto cast = [&](const glm::vec3& acFrom, const glm::vec3& acTo) -> std::optional<CheckedPlacement::Hit> {
+        if (acTo.z < acFrom.z - 200.f)
+            return CheckedPlacement::Hit{true, {acFrom.x, acFrom.y, 0.f}, {0.f, 0.f, 1.f}};
+        return CheckedPlacement::Hit{std::hypot(acFrom.x - cAnchor.x, acFrom.y - cAnchor.y) < 35.f, acTo};
+    };
+    CHECK(CheckedPlacement::Beside(cAnchor, cast));
+}

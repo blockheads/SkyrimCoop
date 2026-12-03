@@ -248,6 +248,18 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     bool PlacementClear = true;
     uint32_t PlacementChecks = 0;
     bool PlaceBesideHost() noexcept override;
+    // A cell's floors (a step, a raised room): none listed is one flat floor at whatever height an actor stands.
+    struct Floor
+    {
+        uint32_t Cell{};
+        glm::vec2 Min{}, Max{};
+        float Z{};
+    };
+    std::vector<Floor> Floors;
+    static constexpr float kFellThrough = -30000.f; // a player under every floor, falling
+    // The highest floor top at (x, y) no higher than aTop, as a ray down at layer 30 meets it.
+    [[nodiscard]] std::optional<float> FloorBelow(uint32_t aCell, float aX, float aY, float aTop) const noexcept;
+    bool PlacePlayerBeside(const glm::vec3& acAnchor, uint32_t aSlot) noexcept override;
 
     // This game's player saves (a menu, quick, auto or console save) through Save_Impl's hook (SaveGameHooks.cpp): made
     // unless SaveService refuses it. The saves made, by name.

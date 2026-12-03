@@ -33,6 +33,7 @@ from ..errors import TestFailure
 from ..comparisons import body_problems, distance
 from ..utilities import log
 from ..objects import AnimTrace, DYNAMIC_MOTIONS, GodMode, RagdollTrace
+from .. import terrain as terrain_views
 
 # The kill move table (scripts/re/kill_moves.py --rows) and the weapons its rows name; dual wield is left out:
 # kill_move_on equips one hand.
@@ -611,6 +612,79 @@ class CombatActions:
 
     def death_state(ctx, instance):
         return ctx.game_state(instance).get("death", {})
+
+
+    def stands_beside_wall(ctx, instance, east=100.0):
+        """That game's player stands on a flat floor with a wall less than `east` units east of it and no floor near its
+        height past it (an outer wall): a spot `east` units east at its height is out of the map. Candidates from the
+        terrain scan, each checked with the game's rays (a wall east, nothing under the spot past it); put_player."""
+        scan = ctx.terrain_scan(instance, radius=900.0, cell=20.0)
+        reached, _ = terrain_views.walk(scan)
+        here = ctx.my_position(instance)
+        def ray(start, end):
+            return (ctx.player_command(instance, {"cmd": "ray", "from": start, "to": end, "layer": 30}) or {}).get("ray") or {}
+        def flat(row, col, z):
+            return all(abs(reached.get((row + r, col + c), 1e9) - z) < 4 for r in (-1, 0, 1) for c in (-2, -1, 0, 1))
+        def outer_wall(x, y, z):
+            wall = ray([x, y, z + 60], [x + east, y, z + 60])
+            if not wall.get("hit") or wall["point"][0] - x < 40:
+                return None
+            under = ray([x + east, y, z + 150], [x + east, y, z - 3000])
+            if under.get("hit") and abs(under["point"][2] - z) < 150:
+                return None
+            return {"wall": [round(v) for v in wall["point"]], "under": under.get("point") and [round(v) for v in under["point"]]}
+        tried = 0
+        for (row, col), z in sorted(reached.items(), key=lambda item: math.dist(terrain_views.centre(scan, *item[0]), here[:2])):
+            if not flat(row, col, z) or tried >= 400:
+                continue
+            tried += 1
+            x, y = terrain_views.centre(scan, row, col)
+            if not outer_wall(x, y, z):
+                continue
+            ctx.put_player(instance, [x, y, z])
+            # Placed against a wall, its capsule may be pushed out: where it comes to rest must still qualify.
+            rest = ctx.wait_for(f"[{instance or 'host'}] comes to rest", ctx.comes_to_rest(lambda: ctx.my_position(instance), still=1.5), 10)
+            if found := outer_wall(*rest):
+                found.update({"at": [round(v) for v in rest], "tried": tried})
+                log(f"[{instance or 'host'}] stands west of an outer wall: {found}")
+                return found
+        raise ctx.failure(f"[{instance or 'host'}] no flat floor ({tried} tried) with an outer wall less than {east:g} east")
+
+
+    def respawns_on_floor(ctx, victim="client", seconds=3.0):
+        """The victim dies with no enemy about (player.kill), respawns beside the standing player after ten clear seconds
+        and stands on a floor the whole of `seconds`: at each look its feet are on or above the floor a ray down from
+        60 units over them finds, never inside it nor under it."""
+        survivor = "" if victim else "client"
+        log(f"[{victim or 'host'}] dies at {[round(v) for v in ctx.my_position(victim)]}, the standing player at "
+            f"{[round(v) for v in ctx.my_position(survivor)]}")
+        ctx.console_on(victim, "player.kill")
+        ctx.wait_for(f"[{victim or 'host'}] is down", lambda: ctx.death_state(victim).get("down"), 10)
+        ctx.wait_for(f"[{victim or 'host'}] respawns after ten clear seconds", lambda: not ctx.death_state(victim).get("down"), 40)
+        anchor = ctx.my_position(survivor)
+        start = ctx.my_position(victim)
+        report = {"start": [round(v) for v in start], "anchor": [round(v) for v in anchor], "gap": round(distance(start, anchor))}
+        # The line between them at chest height, started past the standing player's copy's capsule.
+        way = [b - a for a, b in zip(anchor[:2], start[:2])]
+        length = math.hypot(*way) or 1.0
+        origin = [anchor[0] + way[0] / length * 40, anchor[1] + way[1] / length * 40, anchor[2] + 100]
+        sight = (ctx.player_command(victim, {"cmd": "ray", "from": origin, "to": [start[0], start[1], start[2] + 100],
+                                              "layer": 30}) or {}).get("ray") or {}
+        if sight.get("hit") and sight.get("ref") != 0x14:
+            raise ctx.failure(f"[{victim or 'host'}] respawned behind a wall from the standing player: {report} (ray {sight})")
+        if report["gap"] > 300:
+            raise ctx.failure(f"[{victim or 'host'}] respawned {report['gap']} units from the standing player: {report}")
+        worst, until = None, time.time() + seconds
+        while time.time() < until:
+            here = ctx.my_position(victim)
+            floor = ctx.floor_under(victim, here, above=60.0, below=3000.0)
+            if worst is None or here[2] - floor[2] < worst[0]:
+                worst = (here[2] - floor[2], [round(v) for v in here], round(floor[2]))
+        report.update({"deepest": round(worst[0]), "at": worst[1], "floor": worst[2]})
+        log(f"[{victim or 'host'}] after its respawn: {report}")
+        if worst[0] < -20:
+            raise ctx.failure(f"[{victim or 'host'}] stood {-worst[0]:.0f} units inside or under the floor after its respawn: {report}")
+        return report
 
 
     def is_dead(ctx, snapshot):

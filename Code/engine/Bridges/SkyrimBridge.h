@@ -283,6 +283,7 @@ public:
     void HoldPlayerDeathReload(bool aHold) noexcept override;
     void RevivePlayer() noexcept override;
     void EndPlayerRagdoll() noexcept override;
+    bool PlacePlayerBeside(const glm::vec3& acAnchor, uint32_t aSlot) noexcept override;
     void SetSpectatorTarget(uint32_t aFormId) noexcept override;
     void KeepSpectatorView() noexcept override;
     void HoldDeathControls(bool aHold) noexcept override;

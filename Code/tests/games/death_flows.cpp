@@ -408,6 +408,29 @@ SCENARIO("Respawning a downed player does not give back a cutscene's controls", 
     party.Until([&] { return guest.Has(PartyRules::kMovement); }, "the cutscene gives movement back");
 }
 
+SCENARIO("A guest respawning beside a host at an outer wall stands on the host's side of it", "[death]")
+{
+    Party party(1, Plugins);
+    auto& host = Party::Engine(party.Host());
+    auto& guest = Party::Engine(party.Guest());
+    party.Agree("the players are present");
+    // The room's floor ends at an outer wall 50 units east of the host: past it nothing, out of the map.
+    guest.Floors = {{kSmoke, {-2000.f, -2000.f}, {750.f, 2000.f}, 0.f}};
+    party.As(party.Host(), [&] { host.PlayerStands(kSmoke, {700.f, 800.f, 0.f}); });
+    party.As(party.Guest(), [&] { guest.PlayerStands(kSmoke, {-300.f, 100.f, 0.f}); });
+    party.Agree("movement reaches the copies");
+    party.As(party.Guest(), [&] { guest.Hit(FakeEngine::kPlayer, 200.f); });
+    auto& death = party.Guest().ctx().at<DeathService>();
+    party.Until([&] { return death.IsDown(); }, "the guest is down");
+    Frames(party, 660);
+    party.Until([&] { return !death.IsDown(); }, "the guest respawns after ten clear seconds");
+    const auto cAt = At(guest);
+    CHECK(cAt.x <= 750.f);
+    CHECK(guest.FloorBelow(kSmoke, cAt.x, cAt.y, cAt.z + 10.f) == cAt.z - 5.f);
+    CHECK(glm::distance(glm::vec2(cAt), glm::vec2(At(host))) >= 80.f);
+    CHECK(glm::distance(cAt, At(host)) <= 200.f);
+}
+
 SCENARIO("Respawn uses the standing party's current location after travel", "[death][travel]")
 {
     constexpr uint32_t inn = 0x13419;

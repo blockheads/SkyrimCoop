@@ -1,0 +1,22 @@
+time	op	id	rva	item
+2026-12-03T03:48:06Z	read	37309	0x6770a0	{"name": "Actor::SetPosition"}
+2026-12-03T03:51:09Z	read	40438	0x743090	{"name": "PlayerCharacter::ProcessQueuedTravel"}
+2026-12-03T03:57:51Z	read	40744	0x75ed50	{"name": "PlayerCharacter::sub_40744"}
+2026-12-03T03:59:35Z	read	18998	0x2bec10	{"name": "TESObjectCELL::sub_18998"}
+2026-12-03T03:59:35Z	read	20480	0x30dd40	{"name": "TESWorldSpace::sub_20480"}
+2026-12-03T03:59:43Z	name	40744	0x75ed50	{"addr": "0x14075ed50", "name": "PlayerCharacter::PlaceInCell"}
+2026-12-03T03:59:43Z	name	18998	0x2bec10	{"addr": "0x1402bec10", "name": "TESObjectCELL::GetLandHeight"}
+2026-12-03T03:59:43Z	name	20480	0x30dd40	{"addr": "0x14030dd40", "name": "TESWorldSpace::HasNoLandscape"}
+2026-12-03T03:59:43Z	name	40745	0x75f510	{"addr": "0x14075f510", "name": "PlayerCharacter::PlaceInExterior"}
+2026-12-03T03:59:43Z	local	40744	0x75ed50	{"func_addr": "0x14075ed50", "old": "a2", "new": "apPosition"}
+2026-12-03T03:59:43Z	local	40744	0x75ed50	{"func_addr": "0x14075ed50", "old": "a3", "new": "apAngle"}
+2026-12-03T03:59:43Z	local	40744	0x75ed50	{"func_addr": "0x14075ed50", "old": "a4", "new": "apCell"}
+2026-12-03T03:59:43Z	local	40744	0x75ed50	{"func_addr": "0x14075ed50", "old": "v64", "new": "placed"}
+2026-12-03T03:59:43Z	local	40744	0x75ed50	{"func_addr": "0x14075ed50", "old": "CharacterController", "new": "pController"}
+2026-12-03T03:59:53Z	comment	40744	0x75ed50	{"addr": "0x14075ed50", "comment": "[re]\nAddressLib ID 40744\nPlayerCharacter::PlaceInCell (read 2026-12-02): where every queued travel (40438) puts the player. Target z += 10, Actor::SetPosition (vfunc 0xA9, 37309) with havok, cell attach. Then, with 3D and not during a save load: outdoors in a worldspace with landscape, z raised to TESObjectCELL::GetLandHeight (18998) + 32 if below it (terrain only, no statics); then up to 100 Actor::Move (37507) steps of 0.16 s with no velocity: the controller falls until z moves < 0.1 or submerged >= 0.7; after 100 steps the pre-settle spot is set again. Nothing checks a static floor: a target inside stairs or a building floor stays inside it. docs/re/systems/player-travel.md"}
+2026-12-03T03:59:53Z	comment		0x75ee30	{"addr": "0x14075ee30", "comment": "target z + 10"}
+2026-12-03T03:59:53Z	comment		0x75f1d0	{"addr": "0x14075f1d0", "comment": "outdoors only: land height at the spot; z = land + 32 when lower (terrain, not statics)"}
+2026-12-03T03:59:53Z	comment		0x75f28b	{"addr": "0x14075f28b", "comment": "settle: the controller falls one 0.16 s step; stops when z moves < 0.1"}
+2026-12-03T03:59:53Z	comment		0x75f30e	{"addr": "0x14075f30e", "comment": "100 steps without settling: back to the spot before the settle"}
+2026-12-03T03:59:53Z	comment	18998	0x2bec10	{"addr": "0x1402bec10", "comment": "[re]\nAddressLib ID 18998\nTESObjectCELL::GetLandHeight (read 2026-12-02): the cell's land (18970) height at a point; false and 0 without land. CommonLibSSE-NG GetLandHeight."}
+2026-12-03T03:59:53Z	comment	20480	0x30dd40	{"addr": "0x14030dd40", "comment": "[re]\nAddressLib ID 20480\nTESWorldSpace flags (+0xA0) & 0x10: kNoLandscape (CommonLibSSE-NG TESWorldSpace::Flag)."}

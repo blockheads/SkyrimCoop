@@ -1,5 +1,7 @@
 // SkyrimBridge: this game's player (IPlayerBridge).
 #include "SkyrimBridgeInternal.h"
+#include <CheckedPlacement.h>
+#include <Havok/Raycast.h>
 
 uint32_t SkyrimBridge::GetPlayerFormId() const noexcept
 {
@@ -138,6 +140,35 @@ void SkyrimBridge::EndPlayerRagdoll() noexcept
 {
     if (PlayerCharacter* pPlayer = PlayerCharacter::Get())
         QueueRagdollOutOfWorld(*pPlayer);
+}
+
+bool SkyrimBridge::PlacePlayerBeside(const glm::vec3& acAnchor, uint32_t aSlot) noexcept
+{
+    PlayerCharacter* pPlayer = PlayerCharacter::Get();
+    if (!pPlayer || !pPlayer->parentCell || !pPlayer->parentCell->IsFullyLoaded())
+        return false;
+    uint32_t rays = 0, blocked = 0, unrun = 0;
+    const auto cSpot = CheckedPlacement::Beside(acAnchor, [&](const glm::vec3& acFrom, const glm::vec3& acTo)
+        -> std::optional<CheckedPlacement::Hit> {
+        const float cFrom[3]{acFrom.x, acFrom.y, acFrom.z};
+        const float cTo[3]{acTo.x, acTo.y, acTo.z};
+        ++rays;
+        const auto cHit = GameRaycast::CastRay(cFrom, cTo);
+        if (!cHit) return ++unrun, std::nullopt;
+        blocked += cHit->Hit;
+        return CheckedPlacement::Hit{cHit->Hit, {cHit->Point[0], cHit->Point[1], cHit->Point[2]},
+                                    {cHit->Normal[0], cHit->Normal[1], cHit->Normal[2]}};
+    }, aSlot);
+    if (!cSpot)
+    {
+        // A ray not run: the frame's picks are spent (bhkWorld::PickObject 77860); the next frame's may pass.
+        spdlog::info("PlacePlayerBeside: no spot beside ({:.0f}, {:.0f}, {:.0f}) after {} rays ({} hit, {} not run)", acAnchor.x,
+                     acAnchor.y, acAnchor.z, rays, blocked, unrun);
+        return false;
+    }
+    // Actor::SetPosition (37309): its controller warped there too, its velocity zeroed.
+    pPlayer->SetPosition(NiPoint3(*cSpot), true);
+    return true;
 }
 
 uint32_t SkyrimBridge::GetDifficulty() const noexcept

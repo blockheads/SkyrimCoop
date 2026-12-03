@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 #include <core/Profile.h>
 
 DeathService::DeathService(World& aWorld, entt::dispatcher& aDispatcher, TransportService& aTransport, IPlayerBridge& aPlayerBridge,
@@ -167,7 +168,10 @@ void DeathService::OnRespawnArrival(const PlayerArrivedEvent& acEvent) noexcept
         return;
     if (!m_world.GetTravelService().IsAroundPlayer(m_respawn->WorldSpaceId, m_respawn->CellId, m_respawn->Position))
         return;
-    m_respawn.reset();
+    // Landed on the anchor's spot: beside it on a floor rays found, else it stays there (player-travel.md, "Respawn").
+    const auto cRespawn = *std::exchange(m_respawn, std::nullopt);
+    if (!m_playerBridge.PlacePlayerBeside(cRespawn.Position, cRespawn.Slot))
+        spdlog::info("DeathService: no floor beside the respawn's anchor; standing on its spot");
     m_playerBridge.RevivePlayer();
     // Its death's ragdoll would stay in the world, the skeleton on its bodies (physics.md, "A revived player's ragdoll").
     m_playerBridge.EndPlayerRagdoll();
