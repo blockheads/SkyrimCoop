@@ -1023,19 +1023,21 @@ A guest crashed coming to Riverwood (playtest 2026-12-02, crash at `SkyrimSE.exe
 the database; reproduced by `copy-unloads-with-stored-package`.
 
 ```
-interrupt package starts (dialogue, alarm, flee, steal warning, 37404)
+interrupt package starts (37404 read; InitiateDialogue, StartAlarm, InitiateFlee, StartStealWarning
+  are 39186's other callers, named from xrefs, not read)
   -> AIProcess::StorePackageInExtra 39186: ExtraPackage 0x19 + ExtraPackageData 0x6C, together
-     (records change 0x80000000; a save brings the pair back too)
+     (records change 0x80000000; that a loaded save rebuilds the pair is inferred, the load path not read)
 our InitiateDoNothingPackage on a copy whose owner has no package
   -> used to remove ExtraPackage only: ExtraPackageData left alone
 reference saved as it unloads (StoreChangesOnUnload 35570: only with a change record)
   callers: DemoteReference 15331 (an alias lets go, cell not attached),
-           FreeReferencesOnUnload 19113, UpdateProcessLevel (not persistent, cell not loaded)
+           FreeReferencesOnUnload 19113, UpdateProcessLevel 37501 (not persistent, cell not loaded)
   -> TESObjectREFR::SaveGame 19528 -> ExtraDataList::SaveGame 12094 (change flags 0xA6060C40)
      case 0x6C: buffer package = ExtraPackage's package, null without one
   -> CustomActorPackageData::SaveGame 42528 -> TESPackage::GetCustomTemplate 29555 on null: crash
 ```
 
 Skyrim keeps the two together (`RestorePackageFromExtra` 39187 reads the data only beside `ExtraPackage`), so a copy
-keeps both. The old package beneath the do-nothing one stays hidden from readers by the 37399 mask ("Empty copied
+keeps both. An `ExtraPackageData` with null data (11902 keeps the entry) saves nothing: the crash needs data.
+Measured: the scenario's copy crashed the guest at the playtest's address before the fix. The old package beneath the do-nothing one stays hidden from readers by the 37399 mask ("Empty copied
 packages"), which made the removal redundant. The removal predates that mask (2026-10-28).

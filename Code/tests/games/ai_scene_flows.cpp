@@ -75,7 +75,9 @@ SCENARIO("A copy keeps its stored package with the package's data when it takes 
         party.Host().GetDispatcher().trigger(AiStateChangeEvent{npc});
     });
     party.Until([&] { return guest.GetActorAiFields(cCopy).PackageId == 0; }, "the copy holds its do-nothing package");
-    // Skyrim: a quest alias lets it go with its cell unloaded (DemoteReference), and its changes are saved.
+    // Both stay, as Skyrim keeps them (39187); a quest alias letting it go with its cell unloaded saves them (15331).
+    CHECK(guest.Actors.at(cCopy).ExtraPackageFallback == cPackage);
+    CHECK(guest.Actors.at(cCopy).ExtraPackageData);
     CHECK(guest.SavesOnUnload(cCopy));
 }
 

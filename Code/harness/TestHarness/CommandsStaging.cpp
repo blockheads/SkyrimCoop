@@ -130,14 +130,14 @@ nlohmann::json CopyDoNothing(Harness&, const nlohmann::json& acRequest)
 // starting stores it (EngineCalls::StorePackageInExtra). This game only.
 nlohmann::json StorePackageInExtra(Harness&, const nlohmann::json& acRequest)
 {
-    return EngineCalls::StorePackageInExtra(acRequest.value("actor", 0u)) ? Ok() : Error("no such actor, no running package, or one not stored");
+    return EngineCalls::StorePackageInExtra(acRequest.value("actor", 0u)) ? Ok() : Error("no such actor, no running package, or no package with data stored");
 }
 
-// {"cmd": "hold_persistent", "actor": id, "held": bool}: held persistent as a quest alias holds a reference, or let go
-// as one clears (EngineCalls::HoldPersistent). This game only.
-nlohmann::json HoldPersistent(Harness&, const nlohmann::json& acRequest)
+// {"cmd": "promote_reference", "ref": id, "owner": id}: the owner holds the reference persistent, as a quest alias fills
+// (EngineCalls::PromoteReference); demote_reference lets go. This game only.
+nlohmann::json PromoteReferenceCommand(Harness&, const nlohmann::json& acRequest)
 {
-    return EngineCalls::HoldPersistent(acRequest.value("actor", 0u), acRequest.value("held", true)) ? Ok() : Error("no such reference, or not held");
+    return EngineCalls::PromoteReference(acRequest.value("ref", 0u), acRequest.value("owner", 0u)) ? Ok() : Error("no such reference or owner, or not promoted");
 }
 
 // {"cmd": "put_on_mount", "rider": id, "mount": id}: the rider on the mount at once (EngineCalls::PutOnMount). This game only.
@@ -322,7 +322,7 @@ nlohmann::json Wake(Harness&, const nlohmann::json& acRequest)
 constexpr Command cCommands[] = {
     {"console", true, &Console}, {"console_result", false, &ConsoleResult}, {"menu", false, &Menu}, {"menu_flags", false, &MenuFlags}, {"first_person", true, &FirstPerson}, {"third_person", true, &ThirdPerson},
     {"strip", true, &Strip},     {"reset_worn", true, &ResetWorn}, {"reset_3d", true, &Reset3DCommand},     {"face", true, &Face},  {"place", true, &Place}, {"swing_cast", true, &SwingCast}, {"aim_swing", true, &AimSwing}, {"last_swing", false, &LastSwing}, {"ragdoll_adds", false, &RagdollAdds}, {"ragdoll_out", false, &RagdollOut},
-    {"freeze", true, &Freeze},   {"move_actor", true, &MoveActor}, {"put_package", true, &PutPackage}, {"copy_do_nothing", true, &CopyDoNothing}, {"store_package_in_extra", true, &StorePackageInExtra}, {"hold_persistent", true, &HoldPersistent}, {"put_on_mount", true, &PutOnMount}, {"board_ridden", true, &BoardRidden}, {"seat_on_mount", true, &SeatOnMountCommand}, {"sit_on_mount_quick", true, &SitOnMountQuickCommand}, {"take_reins", true, &TakeReinsCommand}, {"graph_event", true, &GraphEventCommand}, {"activate_text", true, &ActivateTextCommand}, {"name_data", true, &NameDataCommand}, {"set_name", true, &SetNameCommand}, {"clear_map_marker", true, &ClearMapMarker},
+    {"freeze", true, &Freeze},   {"move_actor", true, &MoveActor}, {"put_package", true, &PutPackage}, {"copy_do_nothing", true, &CopyDoNothing}, {"store_package_in_extra", true, &StorePackageInExtra}, {"promote_reference", true, &PromoteReferenceCommand}, {"put_on_mount", true, &PutOnMount}, {"board_ridden", true, &BoardRidden}, {"seat_on_mount", true, &SeatOnMountCommand}, {"sit_on_mount_quick", true, &SitOnMountQuickCommand}, {"take_reins", true, &TakeReinsCommand}, {"graph_event", true, &GraphEventCommand}, {"activate_text", true, &ActivateTextCommand}, {"name_data", true, &NameDataCommand}, {"set_name", true, &SetNameCommand}, {"clear_map_marker", true, &ClearMapMarker},
     {"wake", true, &Wake},
     {"body_velocity", true, &BodyVelocity},
 };

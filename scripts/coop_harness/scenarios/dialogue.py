@@ -48,6 +48,8 @@ from ..objects import AnimTrace
 from ..comparisons import distance
 from ..utilities import log
 
+PLAYER = 0x14
+
 LUCAN_SHOP = 0x7F6BB  # "What have you got for sale?"
 CLIP_TOPICS = 6  # topics asked before Lucan is taken to have no gesture to give
 CLIP_DELAY = 1.0  # seconds a copy's clip may start after its owner's: 99% of saved starts were within 0.85
@@ -126,26 +128,20 @@ def scenario_copy_unloads_with_stored_package(ctx):
                 and ((a.get("mod") or {}).get("runtime") or {}).get("persistent") is False]
     npcs = ctx.wait_for("[client] a copy of a game NPC that is not persistent", candidates, 30)
     runtime = lambda npc: (ctx.actor_on("client", npc).get("mod") or {}).get("runtime") or {}
-    def stored():
-        for npc in npcs:
-            ctx.player_command("client", {"cmd": "store_package_in_extra", "actor": npc})
-            if runtime(npc).get("extra_package_data"):
-                return (npc,)
-    copy = ctx.wait_for(f"[client] one of {[f'{n:X}' for n in npcs]} stores its package and the package's data", stored, 10)[0]
-    package_type = lambda: (ctx.actor_on("client", copy).get("mod") or {}).get("package_type")
-    def holds_do_nothing():  # the owner's next AI state puts its package back: ask until it shows
-        ctx.player_command("client", {"cmd": "copy_do_nothing", "actor": copy})
-        return package_type() == 27
-    ctx.wait_for(f"[client] copy {copy:X} holds the do-nothing package", holds_do_nothing, 10)
-    ctx.player_command("client", {"cmd": "hold_persistent", "actor": copy, "held": True})  # as a quest alias fills
+    # One with a running package whose data is stored (not every package has data, or is stored: flag 0x800).
+    copy = next((npc for npc in npcs if (ctx.game("client").rpc({"cmd": "store_package_in_extra", "actor": npc}) or {}).get("ok")), None)
+    if copy is None:
+        raise ctx.failure(f"[client] none of {[f'{n:X}' for n in npcs]} stored a package with its data")
+    ctx.player_command("client", {"cmd": "copy_do_nothing", "actor": copy})  # its InitiateDoNothingPackage runs now
+    ctx.player_command("client", {"cmd": "promote_reference", "ref": copy, "owner": PLAYER})  # as a quest alias fills
+    ctx.wait_for(f"[client] copy {copy:X} reads as held", lambda: runtime(copy).get("persistent"), 5)
     extras = runtime(copy)
     log(f"[client] copy {copy:X}: ExtraPackage {extras.get('extra_package')}, ExtraPackageData {extras.get('extra_package_data')}, "
         f"changes {extras.get('changes', 0):08X}")
     ctx.both_go("the blank cell", "coc QASmoke")
     ctx.console_on("client", "pcb")  # Riverwood's cells unload now, not when the buffer next fills
-    ctx.player_command("client", {"cmd": "hold_persistent", "actor": copy, "held": False})  # the alias clears: saved
-    ctx.wait_for(f"[client] still running after {copy:X}, let go with its cell unloaded, was saved",
-                 lambda: ctx.local_player("client").get("health", 0) > 0, 5)
+    ctx.player_command("client", {"cmd": "demote_reference", "ref": copy, "owner": PLAYER})  # the alias clears: saved
+    ctx.wait_for(f"[client] {copy:X}, let go with its cell unloaded, is saved and collected", lambda: not ctx.in_memory("client", copy), 10)
     if extras.get("extra_package_data") and not extras.get("extra_package"):
         raise ctx.failure(f"[client] copy {copy:X} kept ExtraPackageData without its ExtraPackage (its save reads a null package)")
 
