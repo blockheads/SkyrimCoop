@@ -1016,3 +1016,26 @@ harness thaws a frozen actor at its death (`harness/TestHarness/FrozenActors.h`,
 ### Empty copied packages (2026-11-02 review, Steam 1.7.104)
 
 `Actor::GetCurrentPackage` (37399, RVA `0x67F680`) reads the running slot, or `ExtraPackage` when that slot is an interrupt package. Combat scenarios exposed a copy returning an old form (`0x3EAB9`) after the host player's package became none. Copy package storage still holds a safe idle placeholder; the reader now masks the native fallback only for an explicit owner package of zero. Named owner packages still read the actual slot. `OwnerPackageId` is atomic for engine readers. The whole-game package-clear flow and `CopyPackage::Read` tests fail before the fix and pass afterward; final six-case native aggro/combat/casting acceptance passes with the cleanup oracle.
+
+### A copy's stored package (2026-12-03, Steam 1.7.104)
+
+A guest crashed coming to Riverwood (playtest 2026-12-02, crash at `SkyrimSE.exe+0x499C10`). Read in IDA, comments in
+the database; reproduced by `copy-unloads-with-stored-package`.
+
+```
+interrupt package starts (dialogue, alarm, flee, steal warning, 37404)
+  -> AIProcess::StorePackageInExtra 39186: ExtraPackage 0x19 + ExtraPackageData 0x6C, together
+     (records change 0x80000000; a save brings the pair back too)
+our InitiateDoNothingPackage on a copy whose owner has no package
+  -> used to remove ExtraPackage only: ExtraPackageData left alone
+reference saved as it unloads (StoreChangesOnUnload 35570: only with a change record)
+  callers: DemoteReference 15331 (an alias lets go, cell not attached),
+           FreeReferencesOnUnload 19113, UpdateProcessLevel (not persistent, cell not loaded)
+  -> TESObjectREFR::SaveGame 19528 -> ExtraDataList::SaveGame 12094 (change flags 0xA6060C40)
+     case 0x6C: buffer package = ExtraPackage's package, null without one
+  -> CustomActorPackageData::SaveGame 42528 -> TESPackage::GetCustomTemplate 29555 on null: crash
+```
+
+Skyrim keeps the two together (`RestorePackageFromExtra` 39187 reads the data only beside `ExtraPackage`), so a copy
+keeps both. The old package beneath the do-nothing one stays hidden from readers by the 37399 mask ("Empty copied
+packages"), which made the removal redundant. The removal predates that mask (2026-10-28).

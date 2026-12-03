@@ -339,6 +339,10 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   NPC to the reference the cell made again and destroyed it there (19529, 12095), under the old reference or a held
   copy. Caught with the heap guard on 0x268-byte blocks; a temporary base is no longer recorded (`BaseChange.h`,
   UnitTests `[base-change]`, `leveled-copy-base.md`).
+- **Done 2026-12-03: a guest's crash on a copy's save as it unloads** (playtest 2026-12-02, Riverwood, `+0x499C10`).
+  A copy taking its do-nothing package removed `ExtraPackage` and left its `ExtraPackageData`; the save as the
+  reference unloaded or an alias let it go read a null package. The copy keeps both now
+  (`actor-ai-and-copies.md`, "A copy's stored package"; `copy-unloads-with-stored-package`, GameTests `[copy-package]`).
 - **Done 2026-12-02: party items narrowed to world items** (agent/party-items). The rule: a party item belongs to the
   save's world. Only an item a quest alias holds stays the party's, its mirrors now named `[Q] <name>`; keys (looted
   or given) and the story's gifts are copied, each player its own (`PartyItems::KindOf`, `HostPartyItems::Gift`,

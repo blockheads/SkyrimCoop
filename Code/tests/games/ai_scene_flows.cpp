@@ -50,6 +50,35 @@ SCENARIO("A copy forgets the old package when its owner's package clears", "[ai]
     party.Until([&] { return guest.GetActorAiFields(cCopy).PackageId == 0; }, "the copy's gameplay reader no longer exposes the old fallback package");
 }
 
+SCENARIO("A copy keeps its stored package with the package's data when it takes its do-nothing one", "[ai][package-clear][copy-package]")
+{
+    Party party(1, SmokeWorld);
+    auto& host = Party::Engine(party.Host());
+    auto& guest = Party::Engine(party.Guest());
+    uint32_t npc = 0;
+    party.As(party.Host(), [&] { npc = host.LoadNpc(0x13BA1, 0x31D2E, {}); });
+    party.Until([&] { return guest.CopiesOf(0x13BA1).size() == 1; }, "the guest has the actor");
+    const auto cCopy = guest.CopiesOf(0x13BA1).front();
+    constexpr uint32_t cPackage = 0x5C84B;
+    party.As(party.Host(), [&] {
+        host.Actors.at(npc).Ai.PackageId = cPackage;
+        party.Host().GetDispatcher().trigger(AiStateChangeEvent{npc});
+    });
+    party.Until([&] { return guest.GetActorAiFields(cCopy).PackageId == cPackage; }, "the copy holds the owner's form package");
+    // Skyrim: dialogue, an alarm or a flee stores the running package and its data (39186), or a save brought them.
+    party.As(party.Guest(), [&] {
+        guest.Actors.at(cCopy).ExtraPackageFallback = cPackage;
+        guest.Actors.at(cCopy).ExtraPackageData = true;
+    });
+    party.As(party.Host(), [&] {
+        host.Actors.at(npc).Ai.PackageId = 0;
+        party.Host().GetDispatcher().trigger(AiStateChangeEvent{npc});
+    });
+    party.Until([&] { return guest.GetActorAiFields(cCopy).PackageId == 0; }, "the copy holds its do-nothing package");
+    // Skyrim: a quest alias lets it go with its cell unloaded (DemoteReference), and its changes are saved.
+    CHECK(guest.SavesOnUnload(cCopy));
+}
+
 SCENARIO("A copy looks at an actor whose session id came after its owner's look", "[ai][headtrack]")
 {
     Party party(1, SmokeWorld);

@@ -140,6 +140,9 @@ struct ActorRuntime
     uint8_t LifeState{};
     uint32_t State1{}, State2{};
     uint32_t NativeScene{}, OwnerScene{}, EffectiveScene{};
+    bool ExtraPackage{}, ExtraPackageData{}; // the package an interrupt one stored, and its data: a pair (39186)
+    uint32_t Changes{}; // its change record's flags: what an unload or a save writes of it
+    bool Persistent{}; // kept when its cell unloads; else its changes are saved then (StoreChangesOnUnload 35570)
 };
 std::optional<ActorRuntime> ReadActorRuntime(uint32_t aFormId) noexcept;
 
@@ -536,6 +539,11 @@ void ForgetFrozen(uint32_t aFormId) noexcept;
 FrozenActors::Life ActorLife(uint32_t aFormId) noexcept;
 // A copy takes its own do-nothing package, as when its owner's is one the engine made (SkyrimBridge::SetCopyAiFields).
 bool CopyHoldsDoNothing(uint32_t aFormId) noexcept;
+// The actor's running package into its extras, as an interrupt package starting stores it (39186).
+bool StorePackageInExtra(uint32_t aFormId) noexcept;
+// The reference held persistent by an owner, as a quest alias fills (PromoteReference 15330), or let go as one clears
+// (DemoteReference 15331, at once): let go with its cell unloaded, its changes are saved.
+bool HoldPersistent(uint32_t aFormId, bool aHeld) noexcept;
 // Probe: the rider on the mount at once, its own MountInteraction (Actor::PutOnMount), even with another rider on it.
 bool PutOnMount(uint32_t aRiderId, uint32_t aMountId) noexcept;
 // Probe: the engine's own get-on (InitiateMountPackage 37905, not our hook) onto a horse someone already rides.

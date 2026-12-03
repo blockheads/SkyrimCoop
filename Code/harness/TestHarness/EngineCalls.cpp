@@ -865,6 +865,36 @@ bool CopyHoldsDoNothing(uint32_t aFormId) noexcept
     return true;
 }
 
+bool StorePackageInExtra(uint32_t aFormId) noexcept
+{
+    Actor* pActor = Cast<Actor>(TESForm::GetById(aFormId));
+    if (!pActor || !pActor->currentProcess || !pActor->currentProcess->currentPackage.package)
+        return false;
+    using TStorePackageInExtra = void(AIProcess*, Actor*);
+    POINTER_SKYRIMSE(TStorePackageInExtra, s_storePackageInExtra, 39186);
+    s_storePackageInExtra(pActor->currentProcess, pActor);
+    return pActor->extraData.Contains(ExtraDataType::Package);
+}
+
+bool HoldPersistent(uint32_t aFormId, bool aHeld) noexcept
+{
+    auto* pRef = Cast<TESObjectREFR>(TESForm::GetById(aFormId));
+    auto* pManager = BGSDynamicPersistenceManager::Get();
+    if (!pRef || !pManager)
+        return false;
+    TESForm* pOwner = PlayerCharacter::Get(); // any form, the same both ways: an alias's quest
+    if (aHeld)
+    {
+        using TPromote = bool(BGSDynamicPersistenceManager*, TESObjectREFR*, TESForm*);
+        POINTER_SKYRIMSE(TPromote, s_promote, 15330);
+        return s_promote(pManager, pRef, pOwner);
+    }
+    using TDemote = bool(BGSDynamicPersistenceManager*, TESObjectREFR*, TESForm*, bool);
+    POINTER_SKYRIMSE(TDemote, s_demote, 15331);
+    s_demote(pManager, pRef, pOwner, true); // now: what the main loop does with a queued actor's, at once
+    return true;
+}
+
 bool PutOnMount(uint32_t aRiderId, uint32_t aMountId) noexcept
 {
     Actor* pRider = Cast<Actor>(TESForm::GetById(aRiderId));
@@ -2890,6 +2920,11 @@ std::optional<ActorRuntime> ReadActorRuntime(uint32_t aFormId) noexcept
     result.OwnerScene = pActor->GetExtension()->OwnerSceneId;
     if (const auto* pScene = pActor->GetCurrentScene())
         result.EffectiveScene = pScene->formID;
+    result.ExtraPackage = pActor->extraData.Contains(ExtraDataType::Package);
+    result.ExtraPackageData = pActor->extraData.Contains(ExtraDataType::PackageData);
+    result.Persistent = (pActor->flags & TESForm::PERSISTENT) != 0;
+    if (const auto* pSaveLoad = BGSSaveLoadGame::Get())
+        result.Changes = pSaveLoad->ChangeFlags(*pActor, 0xFFFFFFFF);
     return result;
 }
 
