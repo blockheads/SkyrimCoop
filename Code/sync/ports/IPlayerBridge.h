@@ -6,6 +6,7 @@
 #include <Structs/Tints.h>
 #include <Structs/Inventory.h>
 #include <Structs/ActionEvent.h>
+#include <glm/vec3.hpp>
 
 struct PartyMarkerSet;
 
@@ -58,6 +59,9 @@ public:
     virtual void RevivePlayer() noexcept = 0;
     // Its death's ragdoll out of the physics world, queued as the engine ends a ragdoll (a revive does not end it).
     virtual void EndPlayerRagdoll() noexcept = 0;
+    // The player beside acAnchor on a floor rays found (CheckedPlacement), from bearing aSlot (one per player); false
+    // while its cell's physics is not loaded or no spot passes.
+    [[nodiscard]] virtual bool PlacePlayerBeside(const glm::vec3& acAnchor, uint32_t aSlot) noexcept = 0;
     virtual void SetSpectatorTarget(uint32_t aFormId) noexcept = 0;
     // Each frame while spectating: the view stays third person (docs/design/death.md, "Spectating").
     virtual void KeepSpectatorView() noexcept = 0;

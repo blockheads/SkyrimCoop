@@ -79,7 +79,8 @@
     X(WeatherRegionRequest)        \
     X(TrapContactRequest)          \
     X(TrapHitRequest)              \
-    X(ObjectStateRequest)
+    X(ObjectStateRequest)          \
+    X(ConsoleCommandRequest)
 
 #define COOP_NOTIFICATIONS(X)      \
     X(AuthenticationResponse)      \

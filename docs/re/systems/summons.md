@@ -55,6 +55,13 @@ The first build kept the effect off the guest entirely; the duo showed what that
 portal on the guest. `Start` (34990) makes the portal, so the effect runs on the guest and only `CreateSummon` is
 refused. Two timers run, the guest's deciding nothing.
 
+**Live commander updates on existing actors (`39950`).** When an effect (or script) assigns or clears a commander after
+spawn, `AIProcess::SetCommandingActor` (`39950`, read in IDA 1.7.104; also named in `agent-piece-7.tsv`) writes
+`MiddleProcess +0x218` (`commandingActor`), toggles actor `flags2 0x10000` (`IS_COMMANDED_ACTOR`), and updates the
+commanders' commanded-actor lists (`AddCommandedActor` / `RemoveCommandedActor`). Hooking `39950` in `AiStateEvents`
+raises `AiStateChangeEvent`, syncing `CommanderId` in `ActorAiState`; on copies, `SetCopyAiFields` writes only
+`MiddleProcess +0x218` and `flags2 0x10000` (inferred from copy AI rules: copies run no AI commander lists).
+
 ### A copy's effect visuals at its spawn (measured 2026-11-21)
 
 The familiar's spectral look is its own ability's shader (MGEF `ED5F2`, shader `3B6CB`), sent with its spawn
@@ -102,3 +109,10 @@ the host's created references under the host's own ids (the guest's `FF000852` w
 and place). The host's create row for it then made a second one (`created_by_base`: the dagger 1 on the host, 2 on the
 guest; `vampirism-kept-across-rejoin`'s marker). `GuestEngine::Create` takes a reference of the row's base already
 under that id as its copy. Not read in IDA: how the save keeps the id.
+
+## Papyrus `MoveTo` on non-player targets (read in IDA on 1.7.104)
+
+`papyrus::ObjectReference::MoveTo` (`56199`) allocates `MoveToFunctor` (`218380` vtable) and queues it via
+`SkyrimVM::QueuePostRenderCall` (`53955`). Because `56199` / `218380` previously had `Call::kBody` without a move flag,
+`PartyRules::RouteOf` kept guest `MoveTo` calls on non-player targets (`Target::kNone`, e.g., NPCs) local. Marking
+`218380` with `Reach::Move` routes guest non-player `MoveTo` calls to the host (`Destination::kHost`).

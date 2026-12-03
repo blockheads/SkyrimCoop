@@ -170,6 +170,8 @@ std::vector<uint32_t> AiStateService::NotHere(const ActorAiState& acState) noexc
             missing.push_back(acTarget.SessionId);
     };
     cCheck(acState.CombatTarget);
+    if (acState.CommanderId)
+        cCheck(AiTarget{acState.CommanderId});
     for (const uint32_t cSessionId : acState.GroupTargets)
         cCheck(AiTarget{cSessionId});
     std::ranges::for_each(acState.HeadTrack, cCheck);
@@ -198,6 +200,7 @@ ActorAiState AiStateService::ToState(const ActorAiFields& acFields) const noexce
     state.CombatTarget = ToTarget(acFields.CombatTargetId);
     std::ranges::transform(acFields.HeadTrackIds, state.HeadTrack.begin(), &AiStateService::ToTarget);
     state.Furniture = ToTarget(acFields.FurnitureId);
+    state.CommanderId = acFields.CommanderId ? Utils::GetSessionIdByFormId(acFields.CommanderId).value_or(0) : 0;
     return state;
 }
 
@@ -212,6 +215,7 @@ ActorAiFields AiStateService::ToFields(const ActorAiState& acState) const noexce
     fields.CombatTargetId = ToFormId(acState.CombatTarget);
     std::ranges::transform(acState.HeadTrack, fields.HeadTrackIds.begin(), &AiStateService::ToFormId);
     fields.FurnitureId = ToFormId(acState.Furniture);
+    fields.CommanderId = acState.CommanderId ? Utils::GetFormIdBySessionId(acState.CommanderId) : 0;
     return fields;
 }
 

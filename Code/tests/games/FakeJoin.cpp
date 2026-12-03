@@ -592,13 +592,34 @@ bool FakeEngine::PlayerLoads(const std::string& acName)
 bool FakeEngine::PlaceBesideHost() noexcept
 {
     ++PlacementChecks;
+    const auto& cPlayer = Actors.at(kPlayer);
+    return PlacePlayerBeside({cPlayer.Position[0], cPlayer.Position[1], cPlayer.Position[2]}, 0);
+}
+
+std::optional<float> FakeEngine::FloorBelow(uint32_t aCell, float aX, float aY, float aTop) const noexcept
+{
+    std::optional<float> top;
+    for (const Floor& cFloor : Floors)
+        if (cFloor.Cell == aCell && aX >= cFloor.Min.x && aX <= cFloor.Max.x && aY >= cFloor.Min.y && aY <= cFloor.Max.y &&
+            cFloor.Z <= aTop && (!top || cFloor.Z > *top))
+            top = cFloor.Z;
+    return top;
+}
+
+bool FakeEngine::PlacePlayerBeside(const glm::vec3& acAnchor, uint32_t aSlot) noexcept
+{
     auto& player = Actors.at(kPlayer);
-    const glm::vec3 cAnchor(player.Position[0], player.Position[1], player.Position[2]);
-    const auto cSpot = CheckedPlacement::Beside(cAnchor, [&](const glm::vec3& acFrom, const glm::vec3& acTo) {
-        if (acTo.z < acFrom.z - 200.f)
-            return std::optional{CheckedPlacement::Hit{true, {acFrom.x, acFrom.y, cAnchor.z}, {0.f, 0.f, 1.f}}};
+    const bool cListed = std::ranges::any_of(Floors, [&](const Floor& acFloor) { return acFloor.Cell == player.Cell; });
+    const auto cSpot = CheckedPlacement::Beside(acAnchor, [&](const glm::vec3& acFrom, const glm::vec3& acTo) {
+        if (acFrom.x == acTo.x && acFrom.y == acTo.y && acTo.z < acFrom.z)
+        {
+            const auto cFloor = cListed ? FloorBelow(player.Cell, acFrom.x, acFrom.y, acFrom.z) : std::optional(acAnchor.z);
+            if (cFloor && *cFloor >= acTo.z)
+                return std::optional{CheckedPlacement::Hit{true, {acFrom.x, acFrom.y, *cFloor}, {0.f, 0.f, 1.f}}};
+            return std::optional{CheckedPlacement::Hit{false, acTo}};
+        }
         return std::optional{CheckedPlacement::Hit{!PlacementClear, acTo}};
-    });
+    }, aSlot);
     if (!cSpot) return false;
     std::copy_n(&cSpot->x, 3, player.Position);
     return true;

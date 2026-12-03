@@ -554,6 +554,13 @@ SCENARIO("A story's move, idle or AI drive on the player runs on each game's own
     CHECK(RouteOf({.Reach = cBody, .Hosting = true}) == Routing{});
     THEN("another game's mirrored move runs here only")
     CHECK(RouteOf({.Reach = cBody, .Target = Target::kThisPlayer, .TargetId = kThisPlayer, .Cause = kHostsGame}) == Routing{});
+    THEN("a guest's MoveTo on a non-player NPC routes to the host")
+    {
+        const Reach cMove{.Kind = Call::kBody, .Move = true};
+        CHECK(RouteOf({.Reach = cMove, .Target = Target::kNone, .Guest = true}) ==
+              Routing{.To = Destination::kHost, .Original = false});
+        CHECK(RouteOf({.Reach = cMove, .Target = Target::kNone, .Guest = true, .InOwnQuest = true}) == Routing{});
+    }
 }
 
 SCENARIO("Whom a call acts on: its argument, its self, or a global's player", "[party][route][cutscenes]")

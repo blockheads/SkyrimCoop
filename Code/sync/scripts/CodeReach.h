@@ -50,6 +50,7 @@ struct Reach
     std::optional<uint8_t> Argument; // the call acts on this argument (Debug.SendAnimationEvent's reference), not the self
     bool OnCreated = false; // the world's only on a created reference the host made (Enable, Disable: piece 7)
     bool Modal = false;     // blocks input with a modal menu (MessageBoxMenu: 52269, 442726)
+    bool Move = false;      // ObjectReference.MoveTo (218380): guest NPC moves route to the host
     bool operator==(const Reach&) const = default;
 };
 

@@ -194,3 +194,26 @@ SCENARIO("A chest keeps its items' extra data, the host's and a guest's", "[item
     }
     CHECK(party.Differences().empty());
 }
+
+SCENARIO("Dropping a stack removes that exact count once across the party", "[items][loose][drops]")
+{
+    Party party(1, Plugins);
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& guest = Party::Engine(party.Guest());
+    party.Until([&] { return PlayerCopies(host).size() == 1; }, "the host's game has the guest's player");
+
+    Inventory::Entry held;
+    held.BaseId = SessionIdOf(kIronSword);
+    held.Count = 3;
+    party.As(party.Guest(), [&] { guest.GetsItem(FakeEngine::kPlayer, held); });
+    party.Until([&] { return CarriedByAll(party, 1, held) == 3; }, "guest carries a stack of three");
+
+    Inventory::Entry dropped = held;
+    dropped.Count = 2;
+    party.As(party.Guest(), [&] { guest.DropsInWorld(dropped); });
+    party.Until([&] { return LooseOf(host, dropped).size() == 1 && LooseOf(guest, dropped).size() == 1; },
+                "the dropped stack of two appears once in both games");
+    CHECK(CarriedByAll(party, 1, held) == 1);
+    Settle(party);
+    CHECK(CarriedByAll(party, 1, held) == 1);
+}

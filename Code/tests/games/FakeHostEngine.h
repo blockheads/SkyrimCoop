@@ -50,6 +50,7 @@ public:
     std::optional<ObjectChange> ReadContents(const GameId& acObject) const noexcept override;
     std::optional<std::vector<ObjectChange>> ReadCellState(const GameId& acCell, const std::vector<ChangedReference>& acChanged) const noexcept override;
     bool RunFor(uint32_t aGuestFormId, const LocalCall& acCall, std::function<void(LocalValue)> aOnReturn) noexcept override;
+    void RunConsoleOnTarget(uint32_t aTargetActorId, const GameId& acTargetObject, const std::string& acLine) noexcept override;
 
 private:
     World& m_world;

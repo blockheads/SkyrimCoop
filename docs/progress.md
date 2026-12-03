@@ -71,7 +71,7 @@ Each verified system has a two-game scenario (`scripts/coop_test.py scenario <na
 | Casting | works: copies replay in step with their graph and cast for free | `cast-client-player`, `flames-*`, GameTests `magic_flows.cpp` |
 | Health | works | GameTests `values_flows.cpp` |
 | NPC death and removal | works: a copy dies with its owner's death action | `death-host-npc` |
-| A player going down (`docs/design/death.md`) | works: a real death in a session (`OnDeath` and `TESDeathEvent` fire, the reload held), copies die by their owner's death action, spectating once dead, revived beside the party (abilities, hands, graph and camera back; 2026-10-26); after a wipe the dead host loads a save it chooses (nothing loads by itself, 2026-11-16) and each guest stands where it stood in it; each player's ragdoll streams from its own game to the others (2026-10-26); any player drags a dead player's body with a held E, the drag reaching every game (2026-11-27, `re/systems/physics.md`, "Dragging a corpse"; until its respawn); an NPC removed mid-fight (disabled, a summon expired) no longer holds the party's respawn (2026-11-29, `re/systems/copy-lifecycle.md`, "A fighter that goes") | `death-spectate-host`, `death-spectate-guest`, `death-wipe-host-loads`, `host-drags-dead-guest`, `guest-drags-dead-host`, GameTests `[death]`, `[corpse-drag]`, HostAuthorityTests `[death]` |
+| A player going down (`docs/design/death.md`) | works: a real death in a session (`OnDeath` and `TESDeathEvent` fire, the reload held), copies die by their owner's death action, spectating once dead, revived beside the party (abilities, hands, graph and camera back; 2026-10-26); after a wipe the dead host loads a save it chooses (nothing loads by itself, 2026-11-16) and each guest stands where it stood in it; each player's ragdoll streams from its own game to the others (2026-10-26); any player drags a dead player's body with a held E, the drag reaching every game (2026-11-27, `re/systems/physics.md`, "Dragging a corpse"; until its respawn); an NPC removed mid-fight (disabled, a summon expired) no longer holds the party's respawn (2026-11-29, `re/systems/copy-lifecycle.md`, "A fighter that goes"); a respawn lands on a floor beside the standing player, checked by rays on the respawning game, never behind a wall or inside a floor (2026-12-02, `re/systems/player-travel.md`, "Respawn") | `death-spectate-host`, `death-spectate-guest`, `guest-respawns-beside-host-at-wall`, `death-wipe-host-loads`, `host-drags-dead-guest`, `guest-drags-dead-host`, GameTests `[death]`, `[corpse-drag]`, HostAuthorityTests `[death]` |
 | Melee and spells on host NPCs | works, with kill credit | `melee-client-hits-host-npc` (now `client-melee-kill-credit`), `firebolt-*`, `flames-*`, `client-*-kill-credit` |
 | Friendly fire (`docs/design/friendly-fire.md`) | built 2026-10-26: a player's sword or spell on another player is applied by the victim's game; a kill is a real death named in every chat; not a crime; kill moves on players work (a copy's ragdoll steered, and kept on it by the engine as its owner; a copy getting up on its own timing: open) | `friendly-fire-*`, `spectator-watches-kill-move`, `kill-move-kills-guest` (fails on the open jitter), GameTests `[friendly-fire]` |
 | Kill moves | works, both ways, with kill credit; players moving and crossed kill moves fixed; crossed, the first swing wins; a copy holds its pose until its owner's death (2026-11-05, `docs/re/systems/kill-moves.md`); a copy whose victim half was cut short (the crossed loser's yield) no longer leaves its skeleton frozen on its ragdoll (2026-11-28, kill-moves.md "A victim half cut short") | `host-kill-move`, `client-kill-move`, `kill-move-runs-full-length`, `kill-moves-cross`, `kill-moves-cross-frozen-copy` (now `kill-moves-cross`) |
@@ -831,6 +831,25 @@ What the first playtest build has besides what works today (the table above):
     notifications local on both games. `ActorStatePart` now syncs `MiddleProcess::alphaMult` (`+0x2C8` on 1.7.104 and
     1.6.1170, encoding instant fades as `alpha + 2.0f`) through `ActorProcess::SetAlpha` (`39961`) and `UpdateAlpha`.
     Verified on `scripts/check.sh`, 1.6.1170 build, vanilla message-box/cutscene scenarios, and GTS QASmoke.
+24. **Guest console routing, `player.drop`, created-container transfers, NPC `MoveTo`, and live `CommanderId` sync**
+    (`agent/client-spawns-sync`):
+    - **Guest console commands**: `ConsoleHook` (`ScriptCompiler::Compile` `21954`, `Script::Invoke` `21886`) and
+      `GlobalEvents` (`23329`, skipping `RealOperation` when routed) classify guest console lines via
+      `ConsoleCommandRules` (`placeatme`/`placeleveledactoratme` on the local player, non-player reference mutations
+      like `disable`/`enable`/`lock`/`additem`, world-mutating global commands like `setstage`/`fw`/`killall`, and
+      `0x15` `set` globals) and forward `ConsoleCommandRequest` through `GuestWorldState` → `HostObjects` →
+      `HostEngine::RunConsoleOnTarget` to run against the resolved target on the host.
+    - **`player.drop` / `DropMe` (`22002`/`22004`)**: `ReferenceHooks/Item.cpp` (`19689` `RemoveItem`) mirrors
+      `HookDropObject` for `kDropping` on `PlayerCharacter` when not under `ScopedInventoryOverride`.
+    - **Spawned (`0xFF`) container transfers**: `ContainerTransfers` and `HostEngineContainers` resolve `kCreatedModId`
+      containers through `CreatedIds` so guests can loot/store in `placeatme`/runtime-created chests.
+    - **Papyrus NPC `MoveTo` (`218380`)**: `NativeReach` + `PartyRules::RouteOf` route guest `ObjectReference.MoveTo`
+      calls on non-player targets to the host.
+    - **Live `CommanderId` (`39950`)**: `ActorAiState` / `AiStateService` / `SkyrimBridgeState` sync commanding actor
+      changes live via `AIProcess::SetCommandingActor` (`39950`).
+    Verified via `UnitTests` (`[console-commands]`, `[party]`), `HostAuthorityTests` (`[Console]`), `TPTests`,
+    `GameTests` (`world_flows.cpp`, `container_transfer_flows.cpp`, `magic_flows.cpp`), `scripts/check.sh`, and the
+    duo (`guest_console_spawns_and_world_sync`).
 
 Not in 1.0: a player list with kick and a settings screen (players join by Steam invite), the trade menu, mod support
 (RaceMenu adapter, animation mods, mod sync). Party map/compass markers are implemented on dev as recorded above.

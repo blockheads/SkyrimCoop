@@ -44,4 +44,6 @@ struct HostWorldGame
     std::function<std::optional<ObjectChange>(const GameId& acObject, ObjectChange::Kind aKind)> ReadObjectState;
     // A guest's state row, accepted: the host's reference takes it (and it goes out as the host's change).
     std::function<void(const ObjectChange& acState)> SetObjectState;
+    // A guest's world-mutating console command, run on the host's game targeting a session actor or world object.
+    std::function<void(uint32_t aTargetActorId, const GameId& acTargetObject, const std::string& acLine)> RunConsoleOnTarget;
 };

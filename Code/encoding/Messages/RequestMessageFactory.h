@@ -34,6 +34,7 @@
 #include <Messages/TravelMessages.h>
 #include <Messages/SummonRequest.h>
 #include <Messages/WeatherRegionRequest.h>
+#include <Messages/ConsoleCommandRequest.h>
 
 struct RequestMessageFactory
 {

@@ -293,6 +293,9 @@ void HostService::MakeAuthority() noexcept
     game.SetItems = [this](const ObjectChange& acItems) { m_pEngine->SetItems(acItems); };
     game.ReadObjectState = [this](const GameId& acObject, ObjectChange::Kind aKind) { return m_pEngine->ReadObjectState(acObject, aKind); };
     game.SetObjectState = [this](const ObjectChange& acState) { m_pEngine->SetObjectState(acState); };
+    game.RunConsoleOnTarget = [this](uint32_t aTargetActorId, const GameId& acTargetObject, const std::string& acLine) {
+        m_pEngine->RunConsoleOnTarget(aTargetActorId, acTargetObject, acLine);
+    };
     game.RaiseStoryEvent = [this](const StoryEvent& acEvent) { m_pEngine->RaiseStoryEvent(acEvent); };
     game.CreateItem = [this](const Inventory::Entry& acItem, const ObjectChange::Placement& acPlacement) {
         return m_pEngine->CreateItem(acItem, acPlacement);

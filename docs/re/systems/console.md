@@ -9,6 +9,12 @@ Console::ExecuteCommand (442672)    echoes the line, splits it, stores each comm
 ... later in the frame ...
 Main::Update → Console::RunQueuedCommands (442673)
   per queued command: Script::CompileAndRun_Impl (441582, `(Script*, ScriptCompiler*, COMPILER_NAME 1, target ref)`)
+    → ScriptCompiler::Compile (21954, `(ScriptCompiler*, Script*, TESObjectREFR* target, COMPILER_NAME, bool)`, read in IDA 1.7.104)
+      ignores `target`; resolves inline `ref.cmd` prefixes into `Script::references`
+    → Script::Invoke (21886, `(Script*, TESObjectREFR* target, void*, void*, bool)`, read in IDA 1.7.104)
+      → Script::ExecuteContext (23336) → Script::ExecuteBytecode (23326)
+        handles `0x1C` ref-prefix or falls back to `target`, loops ops → 23329
+          0x15 (`set` global) updates `TESGlobal`; `>= 0x100` calls `Script::LookupFunction` (21963), checks `referenceFunction` (`+0x20`), calls `executeFunction` (`+0x30`)
     compile errors and natives' results → ConsoleLog::Print → ConsoleLog::VPrint (51110)
 ```
 
@@ -58,3 +64,18 @@ keep writing `f"{npc:X}.disable"`.
 `console_result` its output), logs what it printed, and fails the scenario on `not found`, `Syntax error`,
 `Missing parameter` or `Compiled script not saved`. A line that fails silently (`coc` to no cell) is still the
 scenario's to check.
+
+## Bytecode, function lookup, and spawn / drop handlers (1.7.104 & 1.6.1170, read in IDA)
+
+| ID | Function | Notes |
+|---|---|---|
+| 21883 | `Script::SetCommand` | `void(Script*, const char*)` (`0x1403435e0`, read in IDA 1.7.104). Frees old `Script+0x38` text and allocates/copies each queued command's string from `442672`. |
+| 21954 | `ScriptCompiler::Compile` | `bool(ScriptCompiler*, Script*, TESObjectREFR* target, COMPILER_NAME, bool)` (`0x140347930` / 1.6.1170 `0x1403412d0`, read in IDA at call site `0x140343D69`). `aCompilerName == 1` marks console; ignores `target`; safe hook alongside harness `441582`. |
+| 21886 | `Script::Invoke` | `bool(Script*, TESObjectREFR* target, void*, void*, bool)` (`0x140343960`, read in IDA 1.7.104 at `0x140343DA0`). Passes `target` to `23336` and can substitute or suppress execution. |
+| 23336 | `Script::ExecuteContext` | `(Script*, void*, void*, TESObjectREFR* target, bool, uint32_t)` (`0x140386F20`, read in IDA 1.7.104). |
+| 23326 | `Script::ExecuteBytecode` | `bool(void* context, Script*, TESObjectREFR* target, ...)` (`0x140385B40`, read in IDA 1.7.104). Resolves `0x1C` (`ScriptReference`) prefix before `23329`; returning `true` from `23329` advances `v13 = v35 + v27` without error (inferred from IDA `23326` and measured on duo). |
+| 23329 | `Script::ExecuteOperation` | `bool(void*, Script*, uint32_t opcode, TESObjectREFR* target, ...)` (`0x140386320`, hooked by `GlobalEvents`, read in IDA 1.7.104). Opcodes `< 0x100` are VM ops (`0x15` = `set`); `>= 0x100` call `21963`. |
+| 21963 | `Script::LookupFunction` | `SCRIPT_FUNCTION*(uint32_t opcode)` (`0x14034A230`, read in IDA 1.7.104). Splits two `0x50`-stride tables: `0x0100..0x02C0` (`0x14208d130`, console/debug commands) and `0x1000..0x12E0` (`0x14207ea90`, gameplay/world script functions). Entry fields: `+0x00 functionName`, `+0x20 referenceFunction`, `+0x30 executeFunction`, `+0x40 conditionFunction`. |
+| 22000 | `AddItem` handler | Evaluates `TESLevItem` via `InventoryChanges::AddLeveledListResults` (`16127`, `0x14023BEE0`, read in IDA 1.7.104), dispatching through actor vfunc `0x5A` (`37525`) or `AddToInventoryChanges` (`19688`). |
+| 22002 / 22004 | `Drop` / `DropMe` handlers | Read in IDA on 1.7.104: call `Actor::RemoveItem` (`37797` → `TESObjectREFR::RemoveItem` `19689`) with `ITEM_REMOVE_REASON = 3` (`kDropping`), bypassing `PlayerCharacter::DropObject` (`40454`). |
+| 22104 / 22532 | `PlaceAtMe` / `PlaceLeveledActorAtMe` handlers | Read in IDA on 1.7.104 & 1.6.1170: call `TESObjectREFR::PlaceAtMe` (`22511`) → `TESDataHandler::CreateReferenceAtLocation` (`13723`). |

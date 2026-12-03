@@ -1,0 +1,32 @@
+time	op	id	rva	item
+2026-12-03T00:09:02Z	read	441582	0x343d00	{"name": "Script::CompileAndRun_Impl"}
+2026-12-03T00:09:02Z	read	22104	0x353590	{"name": "GameFunc::handler::PlaceAtMe"}
+2026-12-03T00:09:03Z	read	22532	0x363e30	{"name": "GameFunc::handler::PlaceLeveledActorAtMe"}
+2026-12-03T00:09:03Z	read	22000	0x34d090	{"name": "GameFunc::handler::AddItem"}
+2026-12-03T00:09:04Z	read	22002	0x34d790	{"name": "GameFunc::handler::Drop"}
+2026-12-03T00:09:04Z	read	22004	0x34d9b0	{"name": "GameFunc::handler::DropMe"}
+2026-12-03T00:09:30Z	read	21886	0x343960	{"name": "Script::sub_21886"}
+2026-12-03T00:09:30Z	read	23329	0x386320	{"name": "coop_RealOperation"}
+2026-12-03T00:09:31Z	read	16127	0x23bee0	{"name": "sub_14023BEE0"}
+2026-12-03T00:09:31Z	read	37520	0x68acb0	{"name": "Actor::DropObject"}
+2026-12-03T00:09:53Z	read	23336	0x386f20	{"name": "sub_140386F20"}
+2026-12-03T00:10:02Z	read	37797	0x6a5370	{"name": "Actor::RemoveItem"}
+2026-12-03T00:10:02Z	read	23326	0x385b40	{"name": "sub_140385B40"}
+2026-12-03T00:10:14Z	read	21963	0x34a230	{"name": "sub_14034A230"}
+2026-12-03T00:11:10Z	read	442673	0x90a2d0	{"name": "Console::RunQueuedCommands"}
+2026-12-03T00:11:11Z	read	39950	0x726ce0	{"name": "AIProcess::SetCommandingActor"}
+2026-12-03T00:11:55Z	read	442672	0x909f90	{"name": "coop_executeCommand"}
+2026-12-03T00:14:45Z	read	21954	0x347930	{"name": "ScriptCompiler::Compile"}
+2026-12-03T00:15:09Z	read	22511	0x362ab0	{"name": "coop_PlaceAtMeImpl"}
+2026-12-03T00:15:23Z	name	21963	0x34a230	{"addr": "0x14034A230", "name": "Script::LookupFunction"}
+2026-12-03T00:15:23Z	name	21886	0x343960	{"addr": "0x140343960", "name": "Script::Invoke"}
+2026-12-03T00:15:23Z	name	23336	0x386f20	{"addr": "0x140386F20", "name": "Script::ExecuteContext"}
+2026-12-03T00:15:23Z	name	23326	0x385b40	{"addr": "0x140385B40", "name": "Script::ExecuteBytecode"}
+2026-12-03T00:15:30Z	comment	21963	0x34a230	{"addr": "0x14034A230", "comment": "Returns SCRIPT_FUNCTION* (stride 0x50) for console opcodes 0x0100..0x02C0 (1.6.1170: 0x02B6) or game script opcodes 0x1000..0x12E0."}
+2026-12-03T00:15:30Z	comment	21886	0x343960	{"addr": "0x140343960", "comment": "Called by CompileAndRun_Impl (441582) after ScriptCompiler::Compile under TLS+0x600 consoleMode; enters ExecuteContext (23336) -> ExecuteBytecode (23326)."}
+2026-12-03T00:15:30Z	comment	23336	0x386f20	{"addr": "0x140386F20", "comment": "Allocates or reuses execution context (96 bytes) and enters Script::ExecuteBytecode (23326)."}
+2026-12-03T00:15:30Z	comment	23326	0x385b40	{"addr": "0x140385B40", "comment": "Resolves 0x1C ref-prefix to TESObjectREFR*, falls back to apTarget, dispatches each bytecode instruction to 23329."}
+2026-12-03T00:15:30Z	comment	23329	0x386320	{"addr": "0x140386320", "comment": "Dispatches opcode 0x15 (set global) and default opcodes via Script::LookupFunction (21963) -> executeFunction (+0x30); checks referenceFunction (+0x20)."}
+2026-12-03T00:15:30Z	comment	22002	0x34d790	{"addr": "0x14034D790", "comment": "Calls TESObjectREFR::RemoveItem (vfunc 0x56: 19689 via Actor::RemoveItem 37797) with aReason=3 (kDropping), bypassing PlayerCharacter::DropObject (40454)."}
+2026-12-03T00:15:30Z	comment	22004	0x34d9b0	{"addr": "0x14034D9B0", "comment": "Calls TESObjectREFR::RemoveItem (vfunc 0x56: 19689 via Actor::RemoveItem 37797) with aReason=3 (kDropping), bypassing PlayerCharacter::DropObject (40454)."}
+2026-12-03T00:15:30Z	comment	16127	0x23bee0	{"addr": "0x14023BEE0", "comment": "InventoryChanges::AddLeveledListResults: loops over rolled items from GameFunc::handler::AddItem (22000) and calls actor vfunc 0x5A (37525) or TESObjectREFR::AddToInventoryChanges (19688)."}

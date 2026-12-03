@@ -7,6 +7,8 @@
 #include <items/ContainerChangeEvent.h>
 #include <world/LockChangeEvent.h>
 #include <world/DestructionEvent.h>
+#include <world/GuestConsoleCommandEvent.h>
+#include <Messages/ConsoleCommandRequest.h>
 #include <items/LooseItemEvents.h>
 #include <scripts/StoryEvents.h>
 #include <magic/SummonEvent.h>
@@ -40,6 +42,7 @@ GuestWorldState::GuestWorldState(World& aWorld, entt::dispatcher& aDispatcher, I
     Listen<LockChangeEvent, &GuestWorldState::OnLockChange>(m_connections, aDispatcher, this);
     Listen<DestructionEvent, &GuestWorldState::OnDestruction>(m_connections, aDispatcher, this);
     Listen<ContainerChangeEvent, &GuestWorldState::OnContainerChange>(m_connections, aDispatcher, this);
+    Listen<GuestConsoleCommandEvent, &GuestWorldState::OnConsoleCommand>(m_connections, aDispatcher, this);
     Listen<ItemDroppedEvent, &GuestWorldState::OnItemDropped>(m_connections, aDispatcher, this);
     Listen<NotifyItemDropped, &GuestWorldState::OnItemDroppedNotify>(m_connections, aDispatcher, this);
     Listen<ItemPickUpEvent, &GuestWorldState::OnItemPickUp>(m_connections, aDispatcher, this);
@@ -191,6 +194,15 @@ void GuestWorldState::OnContainerChange(const ContainerChangeEvent& acEvent) noe
     request.Count = cChange->Value;
     request.Stacks = cChange->Stacks;
     spdlog::info("GuestWorldState: proposed {}", WorldStateLog::Describe(*cChange));
+    m_world.GetTransport().Send(request);
+}
+
+void GuestWorldState::OnConsoleCommand(const GuestConsoleCommandEvent& acEvent) noexcept
+{
+    ConsoleCommandRequest request;
+    request.TargetActorId = acEvent.TargetActorId;
+    request.TargetObject = acEvent.TargetObject;
+    request.Line = acEvent.Line;
     m_world.GetTransport().Send(request);
 }
 

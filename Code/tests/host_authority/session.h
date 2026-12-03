@@ -16,6 +16,7 @@
 #include <Messages/SummonRequest.h>
 #include <Messages/LockChangeRequest.h>
 #include <Messages/ObjectStateRequest.h>
+#include <Messages/ConsoleCommandRequest.h>
 #include <world/DestructionRow.h>
 #include <Messages/ContainerChangeRequest.h>
 #include <Messages/CellStateRequest.h>
@@ -249,6 +250,7 @@ struct Session
     std::vector<ObjectChange> ItemsSet;                      // guests' container changes the host's game took
     std::map<uint32_t, ObjectChange> ObjectStates;           // the host's references' state rows by base id (a web's health)
     std::vector<ObjectChange> StatesSet;                     // guests' state rows the host's game took
+    std::vector<ConsoleCommandRequest> ConsoleCommands;      // guests' console commands the host's game ran
     std::unordered_map<GameId, Inventory::Entry> Loose;              // the host's loose items it made for guests' drops
     std::set<GameId> QuestObjects;                                    // those a quest's alias holds
     std::vector<GameId> TakenForParty;                                // quest objects the host's player picked up
@@ -421,6 +423,13 @@ private:
         game.SetObjectState = [this](const ObjectChange& acState) {
             StatesSet.push_back(acState);
             ObjectStates[acState.Object.BaseId] = acState;
+        };
+        game.RunConsoleOnTarget = [this](uint32_t aActor, const GameId& acObject, const std::string& acLine) {
+            ConsoleCommandRequest cmd;
+            cmd.TargetActorId = aActor;
+            cmd.TargetObject = acObject;
+            cmd.Line = acLine;
+            ConsoleCommands.push_back(std::move(cmd));
         };
         game.RaiseStoryEvent = [this](const StoryEvent& acEvent) { StoriesRaised.push_back(acEvent); };
         // A drop is made in a cell the host's game has loaded.
