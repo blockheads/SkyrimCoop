@@ -191,10 +191,9 @@ void HostDeath::Respawn() noexcept
         respawn.AnchorId = anchorId;
         respawn.CellId = anchor->CellId;
         respawn.WorldSpaceId = anchor->WorldSpaceId;
+        // The anchor's own spot, a floor it stands on; the player's game finds a floor beside it once there.
         respawn.Position = anchor->Position;
-        const float cAngle = static_cast<float>(slot++) * kRespawnTurn;
-        respawn.Position.x += kRespawnDistance * std::cos(cAngle);
-        respawn.Position.y += kRespawnDistance * std::sin(cAngle);
+        respawn.Slot = static_cast<uint8_t>(slot++);
         respawn.Heading = anchor->Heading;
         player.Respawning = true;
         m_network.Send(cConnection, respawn);

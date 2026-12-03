@@ -365,6 +365,8 @@ flow (beside `travel_flows.cpp` "A dead following player travels with the party 
     (37321) zeroes the knock state; it plays `kActionResetAnimationGraph` while the actor is still dead;
     `Actor::DoReset3D` (40255) rebuilds the worn models, not the graph. `PlayerCharacter::Revive` takes the ragdoll
     out once (`RemoveRagdollFromWorld`); what puts it back is not known.
+  - 2026-12-02: until then a respawn could land inside a floor (34 units into the inn's stairs, measured) or behind a
+    wall (`re/systems/player-travel.md`, "Respawn"; fixed): a sunk revived body may have been that.
   - Start: a failing run's `RagdollTrace` of the guest after its revive: when its bodies go back in the world, and
     which graph event (`AddRagdollToWorld`, 42873) or death action came just before.
 - 2026-11-22, dev `aa723513`: `revived-guest-gets-up`, `party-travel-dead-guest`, `death-spectate-guest` and

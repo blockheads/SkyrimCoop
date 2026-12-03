@@ -57,12 +57,13 @@ struct NotifyPartyDeath final : MessageOf<NotifyPartyDeath, kNotifyPartyDeath>
     std::string Error;
 };
 
-// The host to a downed player's game: respawn for that fall beside the standing character AnchorId, there.
+// The host to a downed player's game: respawn for that fall beside the standing character AnchorId, whose spot is
+// Position; Slot is its turn among those respawning there at once.
 struct NotifyPlayerRespawn final : MessageOf<NotifyPlayerRespawn, kNotifyPlayerRespawn>
 {
     template <class TArchive> void Fields(TArchive& aArchive) noexcept
     {
-        aArchive(SessionId, Generation, AnchorId, CellId, WorldSpaceId, Position, Heading);
+        aArchive(SessionId, Generation, AnchorId, CellId, WorldSpaceId, Position, Heading, Slot);
     }
     bool operator==(const NotifyPlayerRespawn&) const noexcept = default;
 
@@ -73,6 +74,7 @@ struct NotifyPlayerRespawn final : MessageOf<NotifyPlayerRespawn, kNotifyPlayerR
     GameId WorldSpaceId{};
     Vector3_NetQuantize Position{};
     float Heading{};
+    uint8_t Slot{};
 };
 
 // The host to every guest: the party wiped or the host loads a save. The save comes next (as a join's does), unless
