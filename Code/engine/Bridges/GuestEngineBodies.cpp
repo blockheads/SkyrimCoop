@@ -157,6 +157,12 @@ void GuestEngine::FollowOwn(const BodyKey& acKey) noexcept
     }
 }
 
+void GuestEngine::FollowOwnRagdoll() noexcept
+{
+    m_moving.Watch(0x14);
+    (void)m_moving.Follow(0x14);
+}
+
 std::vector<BodyFrame> GuestEngine::ReadHeld(const SessionOf_t& acSessionOf) noexcept
 {
     const PlayerCharacter* pPlayer = PlayerCharacter::Get();

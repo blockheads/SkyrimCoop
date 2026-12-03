@@ -3115,19 +3115,23 @@ class ActiveStatesTests(unittest.TestCase):
     """graph_state's reply: an empty graph is a reading, no reply or broken bytes are none."""
 
     @staticmethod
-    def saved(machines=(("m", "s"),)):
+    def saved(machines=(("m", "s"),), header=8):
         text = lambda value: len(value).to_bytes(2, "little") + value.encode()
         section = len(machines).to_bytes(4, "little")
         for machine, state in machines:
             section += text(machine) + bytes(4) + text(state) + bytes(8)
-        return (bytes(8) + text("p") + len(section).to_bytes(4, "little") + section).hex()
+        return (bytes(header) + text("p") + len(section).to_bytes(4, "little") + section).hex()
 
     def test_a_graph_reads_as_its_states(self):
         from coop_harness.comparisons import active_states
         self.assertEqual(active_states(self.saved()), {"p/m=s"})
         self.assertEqual(active_states(self.saved(())), set())
+        # Non-actor references omit the 8-byte actor flags prefix.
+        self.assertEqual(active_states(self.saved((("DweButton01Behavior", "Ready"),), header=0), header=0),
+                         {"p/DweButton01Behavior=Ready"})
         # The actor's flags and no graph: a copy whose behaviour graph is not ready is no reading.
         self.assertIsNone(active_states(bytes(8).hex()))
+        self.assertIsNone(active_states("", header=0))
 
     def test_no_reply_or_broken_bytes_is_no_reading(self):
         from coop_harness.comparisons import active_states
@@ -3543,7 +3547,7 @@ class TestSpeedAndTiers(unittest.TestCase):
         heavy_names = set(self.session.scenario_names([], "heavy"))
         gate_names = set(self.session.scenario_names([], "gate"))
         self.assertEqual(len(heavy_names), 21)
-        self.assertEqual(len(gate_names), 37)
+        self.assertEqual(len(gate_names), 42)
         self.assertFalse(default_names & heavy_names)
         self.assertTrue(gate_names <= default_names)
         self.assertIn("save-load-gate", heavy_names)
@@ -4175,3 +4179,321 @@ class PackDuoTests(unittest.TestCase):
         for bad in ("", "-1M", "10X", True, "nan", "0"):
             with self.assertRaises(ValueError):
                 parse_cgroup_size(bad)
+
+    def test_world_change_closes_open_door_and_waits_for_events(self):
+        session = Session()
+        self.addCleanup(session.close)
+        ref = 0x200CAAC
+        host_ref = {"base": 0x2C155, "type": "DOOR", "position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0],
+                    "scale": 1.0, "open_state": 1, "lock": {"locked": False, "level": 25}}
+        guest_ref = dict(host_ref, lock=dict(host_ref["lock"]))
+        event_calls = {"client": 0}
+        console_log = []
+
+        session.pick_reference = lambda refs, *pick: ref
+        session.engine_events = lambda game, since=0: ([], 10 if since == 0 else since)
+        def world_state(game, refs=None):
+            return {ref: dict(host_ref if game == "" else guest_ref)}
+        def object_command(game, req):
+            console_log.append((game, req))
+            if req.get("cmd") == "door_open":
+                (host_ref if game == "" else guest_ref)["open_state"] = 1 if req.get("open") else 3
+        def console_on(game, line):
+            console_log.append((game, line))
+            if ".lock " in line:
+                host_ref["lock"] = {"locked": True, "level": 25}
+                guest_ref["lock"] = {"locked": True, "level": 25}
+            elif line.endswith(".unlock"):
+                host_ref["lock"] = {"locked": False, "level": 25}
+                guest_ref["lock"] = {"locked": False, "level": 25}
+        def object_events(game, since, obj):
+            if game == "":
+                return ["lock_changed", "open"]
+            event_calls["client"] += 1
+            return ["lock_changed"] if event_calls["client"] == 1 else ["lock_changed", "open"]
+        def wait_for(desc, pred, timeout=5):
+            for _ in range(10):
+                if res := pred():
+                    return res
+            raise TestFailure(desc)
+
+        session.world_state = world_state
+        session.object_command = object_command
+        session.console_on = console_on
+        session.at_rest = lambda game, obj, timeout=5: console_log.append(("at_rest", game, obj))
+        session.object_events = object_events
+        session.wait_for = wait_for
+
+        diffs = session.world_change_reaches_guest("lock", ("DOOR", 0), [], "{r}.lock 25", ["{r}.unlock"], {ref: dict(host_ref)})
+        self.assertEqual(diffs, {})
+        self.assertEqual(console_log[:4], [("at_rest", "", ref),
+                                           ("at_rest", "client", ref),
+                                           ("", {"cmd": "door_open", "object": ref, "open": False}),
+                                           ("client", {"cmd": "door_open", "object": ref, "open": False})])
+        self.assertEqual(console_log[-2:], [("", {"cmd": "door_open", "object": ref, "open": True, "snap": False}),
+                                            ("client", {"cmd": "door_open", "object": ref, "open": True, "snap": False})])
+        self.assertEqual((host_ref["open_state"], guest_ref["open_state"]), (1, 1))
+        self.assertGreaterEqual(event_calls["client"], 2)
+
+        # If either door never stops swinging before staging, fail that change with "stage" without issuing door_open.
+        console_log.clear()
+        orig_at_rest = session.at_rest
+        session.at_rest = Mock(side_effect=TestFailure("[client] door swinging"))
+        swinging = session.world_change_reaches_guest("lock", ("DOOR", 0), [], "{r}.lock 25", ["{r}.unlock"], {ref: dict(host_ref)})
+        self.assertIn("stage", swinging)
+        self.assertEqual(console_log, [])
+        session.at_rest = orig_at_rest
+
+        # If staging fails on the guest, the failure still surfaces AND both games reopen in cleanup.
+        console_log.clear()
+        orig_object_command = object_command
+        def failing_close(game, req):
+            console_log.append((game, req))
+            if req.get("cmd") == "door_open" and req.get("open") is False and game == "":
+                host_ref["open_state"] = 3
+            elif req.get("cmd") == "door_open" and req.get("open") is True:
+                (host_ref if game == "" else guest_ref)["open_state"] = 1
+        session.object_command = failing_close
+        stage_failed = session.world_change_reaches_guest("lock", ("DOOR", 0), [], "{r}.lock 25", ["{r}.unlock"], {ref: dict(host_ref)})
+        self.assertIn("stage", stage_failed)
+        self.assertEqual(console_log[-2:], [("", {"cmd": "door_open", "object": ref, "open": True, "snap": False}),
+                                            ("client", {"cmd": "door_open", "object": ref, "open": True, "snap": False})])
+        self.assertEqual((host_ref["open_state"], guest_ref["open_state"]), (1, 1))
+
+        # A host close timeout also reports "stage" and still reopens both doors without aborting.
+        session.object_command = lambda game, req: (
+            console_log.append((game, req)) or
+            ((host_ref if game == "" else guest_ref).__setitem__("open_state", 1) if req.get("open") is True else None)
+        )
+        host_timeout = session.world_change_reaches_guest("lock", ("DOOR", 0), [], "{r}.lock 25", ["{r}.unlock"], {ref: dict(host_ref)})
+        self.assertIn("stage", host_timeout)
+        self.assertEqual((host_ref["open_state"], guest_ref["open_state"]), (1, 1))
+
+        # If neither game reopens in cleanup, cleanup still reports "restore open" even when both doors match closed.
+        def stuck_closed(game, req):
+            console_log.append((game, req))
+            if req.get("cmd") == "door_open" and not req.get("open"):
+                (host_ref if game == "" else guest_ref)["open_state"] = 3
+        session.object_command = stuck_closed
+        unrestored = session.world_change_reaches_guest("lock", ("DOOR", 0), [], "{r}.lock 25", ["{r}.unlock"], {ref: dict(host_ref)})
+        self.assertIn("restore open", unrestored)
+        host_ref["open_state"] = guest_ref["open_state"] = 1
+        session.object_command = orig_object_command
+
+        # Still fails loudly if events never match.
+        session.object_events = lambda game, since, obj: ["lock_changed"] if game == "" else []
+        loud = session.world_change_reaches_guest("lock", ("DOOR", 0), [], "{r}.lock 25", ["{r}.unlock"], {ref: dict(host_ref)})
+        self.assertIn("events", loud)
+        self.assertEqual((host_ref["open_state"], guest_ref["open_state"]), (1, 1))
+
+    def test_fus_ro_dah_stages_victim_in_clear_east_hall(self):
+        session = Session()
+        self.addCleanup(session.close)
+        commands = []
+        placements = []
+        frame = {"client": 10, "": 50}
+        state = {"knock": 0, "victim_pos": [700.0, 2048.0, 6978.0]}
+
+        session.actor_value = lambda *args: 1.0
+        session.word_state = lambda *args: (True, True)
+        session.actors_on = lambda game: {"99": {"other_player": True}}
+        session.other_player = lambda actors: 99
+        session.console_on = lambda *args: None
+        session.game_frame = lambda game: frame[game]
+        def player_command(game, req):
+            commands.append((game, req))
+            frame["client"] += 3
+            return {}
+        def local_player(game):
+            return {"character_state": 0, "selected_power": 0x13E07}
+        def actor_snapshot(game, actor):
+            if game == "" and actor == 99:
+                return {"placement": {"position": [700.0, 2048.0, 6978.0]}, "state": {"knock": state["knock"]}}
+            return {"state": {"knock": state["knock"]}}
+        def engine_events(game, since=0):
+            return ([{"kind": "spell_cast", "caster": 0x14, "spell": 0x13F3A}], 1) if since else ([], 1)
+        def press(game, key):
+            if key == "shout":
+                frame[""] += 120
+                state["knock"] = 2
+                state["victim_pos"] = [900.0, 2048.0, 6978.0]
+            elif key == "forward":
+                state["victim_pos"] = [940.0, 2048.0, 6978.0]
+
+        def wait_for(desc, pred, timeout=5):
+            if "gets up" in desc:
+                state["knock"] = 0
+            return pred() or (_ for _ in ()).throw(TestFailure(desc))
+
+        session.player_command = player_command
+        session.local_player = local_player
+        session.graph_bools = lambda game, *names: {"bInJumpState": False}
+        session.actor_snapshot = actor_snapshot
+        session.player_snapshot = lambda game: {"state": {"dead": False, "knock": 0}}
+        session.is_dead = lambda snap: False
+        session.place_before = lambda game, target, gap, bearing=None: placements.append((game, target, gap, bearing))
+        session.my_position = lambda game: list(state["victim_pos"])
+        session.engine_events = engine_events
+        session.press = press
+        session.release = lambda *args: None
+        session.face = lambda *args: None
+        session.wait_for = wait_for
+        session.player_cell = lambda game: 0x32AE7
+
+        session.fus_ro_dah_player("")
+        self.assertEqual(commands[0], ("client", {"cmd": "place", "position": [700.0, 2048.0, 6978.0]}))
+        self.assertEqual(placements, [("", 99, 300, 270)])
+
+        commands.clear()
+        placements.clear()
+        session.player_cell = lambda game: 0x13818
+        session.fus_ro_dah_player("")
+        self.assertEqual([c for c in commands if c[1].get("cmd") == "place"], [])
+        self.assertEqual(placements, [("", 99, 300, None)])
+
+    def test_wait_cell_startup_animations_polls_buttons_to_ready(self):
+        session = Session()
+        self.addCleanup(session.close)
+        closed_hex = ActiveStatesTests.saved((("DweButton01", "Closed"),), header=0)
+        ready_hex = ActiveStatesTests.saved((("DweButton01", "Ready"),), header=0)
+        world_polls = {"": 0, "client": 0}
+        polls = {"": 0, "client": 0}
+        def world_state(game):
+            world_polls[game] += 1
+            plates = session.QASMOKE_COVER_PLATES[1:] if game == "" and world_polls[""] == 1 else session.QASMOKE_COVER_PLATES
+            refs = {
+                ref: {"base": 0x1BA5A, "has_3d": not (game == "" and world_polls[""] == 2 and ref == 0x0402A1B8)}
+                for ref in plates
+            }
+            refs[0x32AE8] = {"base": 0x12345, "has_3d": True}
+            return refs
+        session.world_state = world_state
+        def rpc_for(name):
+            def rpc(req):
+                if req.get("cmd") != "graph_state":
+                    return {}
+                polls[name] += 1
+                # First Ready-eligible poll returns Closed on host; subsequent polls return Ready on both games.
+                if name == "" and polls[name] == 1:
+                    return {"ok": True, "state": closed_hex}
+                return {"ok": True, "state": ready_hex}
+            return rpc
+        session.host.rpc = rpc_for("")
+        session.guest.rpc = rpc_for("client")
+        def wait_for(desc, pred, timeout, launcher=None, *, explain=None, _game=None):
+            for _ in range(5):
+                if pred():
+                    return True
+            raise TestFailure(desc)
+        session.wait_for = wait_for
+
+        session.wait_cell_startup_animations()
+        self.assertEqual(world_polls[""], 4)  # missing plate + no_3d + Closed + Ready
+        self.assertEqual(polls[""], 8)        # 1 Closed + 7 Ready
+        self.assertEqual(polls["client"], 7)
+
+    def test_command_duo_waits_for_qasmoke_plates_only_without_pack(self):
+        class StopBeforeSession(Exception):
+            pass
+
+        def run_with_pack(pack):
+            session = Session()
+            self.addCleanup(session.close)
+            session.check_prerequisites = Mock()
+            session.start_launch = Mock(return_value="launcher")
+            session.await_launch = Mock()
+            session.wait_cell_startup_animations = Mock()
+            session.start_session = Mock(side_effect=StopBeforeSession())
+            session.collect_logs = Mock()
+            args = argparse.Namespace(save=None, cell="QASmoke", keep_running=True, run_dir=Path("/tmp"))
+            with patch("coop_harness.commands.PACK", pack):
+                with self.assertRaises(StopBeforeSession):
+                    session.command_duo(args)
+            return session.wait_cell_startup_animations.call_count
+
+        self.assertEqual(run_with_pack(None), 1)
+        self.assertEqual(run_with_pack({"name": "pack"}), 0)
+
+    def test_hold_respawn_cleans_up_wolf_if_setup_fails(self):
+        session = Session()
+        self.addCleanup(session.close)
+        commands = []
+        session.client_on_host = lambda: 0xFF300
+        session.player_command = lambda game, req: {"level": 0}
+        session.spawn_host_npc = lambda base: (0xFF500, 12, 0xFF600)
+        session.console_on = lambda game, cmd: commands.append((game, cmd))
+        session.host_world = lambda npc: {}
+        session.wait_for = Mock(side_effect=TestFailure("the wolf never targeted"))
+
+        with self.assertRaises(TestFailure):
+            session.hold_respawn(standing="client")
+
+        self.assertEqual(commands, [
+            ("", "player.setav invisibility 1"),
+            ("", "FF500.stopcombat"),
+            ("", "FF500.startcombat FF300"),
+            ("", "FF500.disable"),
+            ("", "FF500.markfordelete"),
+            ("", "player.stopcombat"),
+            ("", "player.setav invisibility 0"),
+        ])
+
+    def test_spawn_host_npc_cleans_up_npc_if_setup_fails(self):
+        session = Session()
+        self.addCleanup(session.close)
+        commands = []
+        actors_seq = iter([
+            {},
+            {
+                str(0x000A2C94): {"identity": {"base": 0x000A2C8E}},   # unrelated placed NPC (< CREATED_ID)
+                str(0xFF000100): {"identity": {"base": 0x000A2C8E}},   # unrelated dynamic spawn (wrong static base)
+                str(0xFF000200): {"identity": {"base": 0xFF000999}},   # unrelated temporary-base actor
+            },
+            {
+                str(0x000A2C94): {"identity": {"base": 0x000A2C8E}},
+                str(0xFF000100): {"identity": {"base": 0x000A2C8E}},
+                str(0xFF000200): {"identity": {"base": 0xFF000999}},
+                str(0xFF000500): {"identity": {"base": 0x00023ABE}},   # created spawn matching requested base
+            },
+        ])
+        last_actors = {}
+        def local_player(game):
+            nonlocal last_actors
+            last_actors = next(actors_seq, last_actors)
+            return {"local_actors": last_actors}
+        session.local_player = local_player
+        session.player_command = lambda game, req: {
+            0xFF000200: {"original": 0x00099999, "forms": []},
+            0xFF000600: {"original": 0x0003DF17, "forms": []},
+        }.get(req.get("actor"), {}) if req.get("cmd") == "npc_templates" else {}
+        session.console_on = lambda game, cmd: commands.append((game, cmd))
+        def wait_for(desc, pred, timeout=5):
+            if "new NPC loaded" in desc:
+                for _ in range(5):
+                    if matched := pred():
+                        return matched
+            raise TestFailure(desc)
+        session.wait_for = wait_for
+
+        with self.assertRaises(TestFailure):
+            session.spawn_host_npc("00023ABE")
+
+        self.assertEqual(commands, [
+            ("", "player.placeatme 00023ABE 1"),
+            ("", "FF000500.disable"),
+            ("", "FF000500.markfordelete"),
+        ])
+
+        commands.clear()
+        actors_seq = iter([
+            {},
+            {str(0xFF000200): {"identity": {"base": 0xFF000999}}, str(0xFF000600): {"identity": {"base": 0xFF000AAA}}},
+        ])
+        with self.assertRaises(TestFailure):
+            session.spawn_host_npc("0003DF17")
+
+        self.assertEqual(commands, [
+            ("", "player.placeatme 0003DF17 1"),
+            ("", "FF000600.disable"),
+            ("", "FF000600.markfordelete"),
+        ])

@@ -10,6 +10,12 @@ namespace
 constexpr uint32_t kAnother = UINT32_MAX;
 } // namespace
 
+void BodyAuthority::Remember(Entry& aEntry) noexcept
+{
+    if (Newer(aEntry.Is, aEntry.Highest))
+        aEntry.Highest = aEntry.Is;
+}
+
 bool BodyAuthority::Newer(const Claim& acA, const Claim& acB) noexcept
 {
     if (acA.HoldSeq != acB.HoldSeq)
@@ -41,9 +47,12 @@ bool BodyAuthority::Touch(const BodyKey& acKey, uint32_t aPlayer, uint64_t aTick
     // Already moving under it: the same claim.
     if (entry.Is.Player == aPlayer && !entry.Is.AtRest)
         return true;
+    const Claim cFloor = Newer(entry.Highest, entry.Is) ? entry.Highest : entry.Is;
     entry.Is.Player = aPlayer;
     entry.Is.AtRest = false;
-    ++entry.Is.AuthSeq;
+    entry.Is.HoldSeq = cFloor.HoldSeq;
+    entry.Is.AuthSeq = static_cast<uint16_t>(cFloor.AuthSeq + 1);
+    Remember(entry);
     return true;
 }
 
@@ -55,10 +64,13 @@ bool BodyAuthority::Grab(const BodyKey& acKey, uint32_t aPlayer, uint64_t aTick)
     entry.Touched = aTick;
     if (entry.Is.Held)
         return true;
+    const Claim cFloor = Newer(entry.Highest, entry.Is) ? entry.Highest : entry.Is;
     entry.Is.Player = aPlayer;
     entry.Is.Held = true;
     entry.Is.AtRest = false;
-    ++entry.Is.HoldSeq;
+    entry.Is.HoldSeq = static_cast<uint16_t>(cFloor.HoldSeq + 1);
+    entry.Is.AuthSeq = cFloor.AuthSeq;
+    Remember(entry);
     return true;
 }
 
@@ -86,10 +98,13 @@ std::vector<BodyKey> BodyAuthority::Spread(uint32_t aPlayer, const std::vector<s
                 if (!cMoving(cMine) || Of(cOther).Player != kNobody || (acMoved && !acMoved(cOther)))
                     continue;
                 Entry& entry = m_bodies[cOther];
+                const Claim cFloor = Newer(entry.Highest, entry.Is) ? entry.Highest : entry.Is;
                 entry.Is.Player = aPlayer;
                 entry.Is.AtRest = false;
-                ++entry.Is.AuthSeq;
+                entry.Is.HoldSeq = cFloor.HoldSeq;
+                entry.Is.AuthSeq = static_cast<uint16_t>(cFloor.AuthSeq + 1);
                 entry.StillSince.reset();
+                Remember(entry);
                 taken.push_back(cOther);
                 added = true;
             }
@@ -145,6 +160,7 @@ std::vector<BodyKey> BodyAuthority::Rest(uint32_t aPlayer, const std::set<BodyKe
             entry.Is.AtRest = true;
             ++entry.Is.AuthSeq;
             entry.StillSince.reset();
+            Remember(entry);
             rested.push_back(cKey);
         }
     }
@@ -161,6 +177,7 @@ bool BodyAuthority::Accept(uint32_t aPlayer, const BodyState& acState) noexcept
     if (!Newer(cHeard, entry.Is) && !(Same(cHeard, entry.Is) && entry.Is.Player == aPlayer))
         return false;
     entry.Is = cHeard;
+    Remember(entry);
     // Its rest: nobody's again, which the stream tells it (Fiedler's confirmation).
     if (acState.AtRest)
         entry.Is.Player = kNobody;
@@ -174,6 +191,7 @@ void BodyAuthority::Unclaim(const BodyKey& acKey) noexcept
     entry.Is.Held = false;
     ++entry.Is.AuthSeq;
     entry.StillSince.reset();
+    Remember(entry);
 }
 
 void BodyAuthority::Moved(const BodyKey& acKey) noexcept
@@ -192,6 +210,18 @@ void BodyAuthority::Rested(const BodyKey& acKey) noexcept
     }
     entry.Is.AtRest = true;
     entry.StillSince.reset();
+    Remember(entry);
+}
+
+void BodyAuthority::Retire(const BodyKey& acKey) noexcept
+{
+    if (const auto it = m_bodies.find(acKey); it != m_bodies.end())
+    {
+        it->second.Is.Player = kNobody;
+        it->second.Is.Held = false;
+        it->second.Is.AtRest = true;
+        it->second.StillSince.reset();
+    }
 }
 
 BodyAuthority::Heard BodyAuthority::Hear(const BodyState& acState, uint32_t aMe) noexcept
@@ -211,6 +241,7 @@ BodyAuthority::Heard BodyAuthority::Hear(const BodyState& acState, uint32_t aMe)
         // The host's stands (this game yields a body it took when another was heard first). Its own state come
         // back as "you" is no news.
         entry.Is = cHost;
+        Remember(entry);
         if (cPlayer == aMe)
             return Heard::kOld;
         entry.StillSince.reset();

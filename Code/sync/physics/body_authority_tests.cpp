@@ -35,7 +35,9 @@ TEST_CASE("A body's state crosses the wire: moving quantized, at rest exact", "[
     const BodyState cMoving{.Frame = {.Key = kBucket, .Position = {10.3f, -4.2f, 100.f}, .LinearVelocity = {50.f, 0.f, -20.f}, .Gravity = true},
                             .Author = BodyAuthor::kOther, .AuthSeq = 65535, .HoldSeq = 7};
     const BodyState cRest{.Frame = {.Key = kPlate, .Position = {10.123456f, -4.2f, 100.f}}, .Author = BodyAuthor::kYou, .AuthSeq = 3, .AtRest = true};
-    for (const BodyState& cState : {cMoving, cRest})
+    const BodyState cConfirmOnly{.Frame = {.Key = kCup}, .Author = BodyAuthor::kNone, .AuthSeq = 4, .HoldSeq = 2, .AtRest = true, .ConfirmOnly = true};
+    const BodyState cRejected{.Frame = {.Key = kCup}, .Author = BodyAuthor::kNone, .AuthSeq = 5, .HoldSeq = 2, .AtRest = true, .ConfirmOnly = true, .Rejected = true};
+    for (const BodyState& cState : {cMoving, cRest, cConfirmOnly, cRejected})
     {
         Wire::Buffer buffer(256);
         Wire::Buffer::Writer writer(&buffer);
@@ -471,4 +473,43 @@ TEST_CASE("A knock goes on the stream at once, whenever the last state went", "[
     CHECK(stream.Due({state}, cNext).empty()); // moving on: within kMovingMs of the last
     state.Frame.LinearVelocity = {350.f, 0.f, 0.f};
     CHECK(stream.Due({state}, cNext + 1).size() == 1);
+}
+
+TEST_CASE("Retire drops ownership while keeping sequence numbers to refuse stale drag frames", "[physics][authority]")
+{
+    BodyAuthority host;
+    const BodyKey cBone{.Actor = 7, .Index = 0};
+    REQUIRE(host.Accept(kOther, {.Frame = {.Key = cBone}, .Author = BodyAuthor::kYou, .AuthSeq = 0, .HoldSeq = 1, .Held = true}));
+    REQUIRE(host.Accept(kOther, {.Frame = {.Key = cBone}, .Author = BodyAuthor::kYou, .AuthSeq = 1, .HoldSeq = 1, .AtRest = true}));
+    REQUIRE(host.Accept(kGuest, {.Frame = {.Key = cBone}, .Author = BodyAuthor::kYou, .AuthSeq = 2, .HoldSeq = 1}));
+
+    host.Retire(cBone);
+    CHECK(host.Of(cBone) == BodyAuthority::Claim{.Player = BodyAuthority::kNobody, .AuthSeq = 2, .HoldSeq = 1, .Held = false, .AtRest = true});
+
+    // Delayed corpse-drag frame from the previous holder stays rejected.
+    CHECK_FALSE(host.Accept(kOther, {.Frame = {.Key = cBone}, .Author = BodyAuthor::kYou, .AuthSeq = 0, .HoldSeq = 1, .Held = true}));
+    // Owner's next wake and another guest's new grab both advance past the retired claim.
+    CHECK(host.Accept(kGuest, {.Frame = {.Key = cBone}, .Author = BodyAuthor::kYou, .AuthSeq = 3, .HoldSeq = 1}));
+    CHECK(host.Accept(kOther, {.Frame = {.Key = cBone}, .Author = BodyAuthor::kYou, .AuthSeq = 1, .HoldSeq = 2, .Held = true}));
+}
+
+TEST_CASE("A guest keeps its highest HoldSeq across a lower-epoch host stream and grabs past it", "[physics][authority]")
+{
+    BodyAuthority guest;
+    const BodyKey cBone{.Actor = 9, .Index = 0};
+    for (int i = 0; i < 3; ++i)
+    {
+        REQUIRE(guest.Grab(cBone, kGuest, 20 * i));
+        guest.Release(cBone, kGuest);
+        REQUIRE(guest.Rest(kGuest, {cBone}, {}, 10000 + 20 * i).size() == 1);
+    }
+    REQUIRE(guest.Of(cBone).HoldSeq == 3);
+    CHECK(guest.Hear({.Frame = {.Key = cBone}, .Author = BodyAuthor::kNone, .AuthSeq = 3, .HoldSeq = 3, .AtRest = true}, kGuest) ==
+          BodyAuthority::Heard::kConfirmed);
+
+    // Late joiner starts at HoldSeq 1 after retirement; guest follows it on screen, then grabs at HoldSeq 4.
+    CHECK(guest.Hear({.Frame = {.Key = cBone}, .Author = BodyAuthor::kOther, .HoldSeq = 1, .Held = true}, kGuest) == BodyAuthority::Heard::kApply);
+    CHECK(guest.Hear({.Frame = {.Key = cBone}, .Author = BodyAuthor::kNone, .AuthSeq = 1, .HoldSeq = 1, .AtRest = true}, kGuest) == BodyAuthority::Heard::kApply);
+    REQUIRE(guest.Grab(cBone, kGuest, 5000));
+    CHECK(guest.Of(cBone).HoldSeq == 4);
 }

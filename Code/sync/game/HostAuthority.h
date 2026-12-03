@@ -103,6 +103,7 @@ struct HostAuthority
     {
         m_records.Forget(aId);
         m_death.Forget(aId);
+        m_bodies.OnActorRemoved(aId);
     }
     // The host's game took back a claimed actor given back (HostClaims::Returning ends).
     void ActorTaken(uint32_t aId) noexcept { m_characters.Claims().Taken(aId); }

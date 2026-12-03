@@ -58,6 +58,12 @@ struct BodyService
     void Forget(const BodyKey& acKey, uint64_t aUntil = 0) noexcept;
     // This game gives the body back: the host's states of it stand, from before the taking too.
     void Reopen(const BodyKey& acKey) noexcept { PlaybackOf(acKey).Reopen(acKey); }
+    void DropRagdollRest(const BodyKey& acKey) noexcept
+    {
+        m_ragdollRests.erase(acKey);
+        if (acKey.Actor)
+            m_ragdolls.Forget(acKey);
+    }
     // A reference another game's player holds (its states come held): its holder's alone, so this game's player
     // may not activate it (pick it up) meanwhile.
     [[nodiscard]] bool HeldElsewhere(uint32_t aFormId) const noexcept { return aFormId && m_heldElsewhere.contains(aFormId); }
@@ -108,6 +114,7 @@ private:
     std::set<BodyKey> m_placed; // their newest rest is where the host's game put it (BodyState::Placed)
     std::map<BodyKey, std::pair<uint64_t, BodyPose>> m_ragdollRests; // a corpse another game's player moved, at its rest
     std::set<uint32_t> m_declaredRests; // this game's actors whose ragdoll rest is declared (cleared as one wakes)
+    std::unordered_map<uint32_t, uint64_t> m_ragdollTicks; // newest moving tick seen per actor's ragdoll
     std::set<BodyKey> m_following; // played from another game's states (logged once)
     std::map<BodyKey, uint32_t> m_held; // held in another game: its form id here
     std::set<BodyKey> m_missing;   // not in this game (logged once)

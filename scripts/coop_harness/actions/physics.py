@@ -156,43 +156,89 @@ class PhysicsActions:
         for line in stage:
             for game in ("", "client"):
                 ctx.console_on(game, line.format(**values))
-        before = ctx.world_state("", [ref])[ref]
-        since = {game: ctx.engine_events(game)[1] for game in ("", "client")}
         differences = {}
-        try:
-            changes = [change] if isinstance(change, str) else change
-            for line in changes:
-                ctx.console_on("", line.format(**values))
+        if name in ("lock", "open"):
             try:
-                ctx.wait_for(f"[host] {name}: {ref:X} changed", lambda: reference_differences(before, ctx.world_state("", [ref])[ref]), 3)
-            except TestFailure:
-                return {"test": f"the host's `{'; '.join(changes).format(**values)}` changed nothing it reads"}
-            differences = ctx.guest_matches(ref)
-            host_events, guest_events = (ctx.object_events(game, since[game], ref) for game in ("", "client"))
-            if host_events != guest_events:
-                differences["events"] = f"{host_events} vs {guest_events}"
-            return differences
-        finally:
-            # Put back on the host: the client must follow that too (a state back to its default is a change as well).
-            # Repaired in the client only where it did not (its own change would be proposed).
-            # A door ignores a SetOpenState while it swings: the host is put back at rest, and checked against how it was.
-            for attempt in range(2 if undo else 0):
-                ctx.at_rest("", ref)
-                for line in undo:
+                for game in ("", "client"):
+                    ctx.at_rest(game, ref)
+            except TestFailure as error:
+                differences["stage"] = str(error)
+                return differences
+        original_open = (ctx.world_state("", [ref]).get(ref) or {}).get("open_state") if name in ("lock", "open") else None
+        needs_close = original_open is not None and original_open != 3
+        was_open = original_open in (1, 2)
+        try:
+            if needs_close:
+                # Cmd_Lock (0x140358cd2) snaps an open door shut silently; snap both games closed at rest first.
+                try:
+                    for game in ("", "client"):
+                        ctx.object_command(game, {"cmd": "door_open", "object": ref, "open": False})
+                    ctx.wait_for(f"[host] {ref:X} closed before {name}",
+                                 lambda: (ctx.world_state("", [ref]).get(ref) or {}).get("open_state") == 3, 3)
+                except TestFailure as error:
+                    differences["stage"] = str(error)
+                    return differences
+                if left := ctx.guest_matches(ref):
+                    differences["stage"] = f"[client] {ref:X} did not close before {name}: " + "; ".join(f"{f} {t}" for f, t in left.items())
+                    return differences
+            before = ctx.world_state("", [ref])[ref]
+            since = {game: ctx.engine_events(game)[1] for game in ("", "client")}
+            try:
+                changes = [change] if isinstance(change, str) else change
+                for line in changes:
                     ctx.console_on("", line.format(**values))
+                try:
+                    ctx.wait_for(f"[host] {name}: {ref:X} changed", lambda: reference_differences(before, ctx.world_state("", [ref])[ref]), 3)
+                except TestFailure:
+                    differences = {"test": f"the host's `{'; '.join(changes).format(**values)}` changed nothing it reads"}
+                    return differences
+                differences = ctx.guest_matches(ref)
                 with contextlib.suppress(TestFailure):
-                    ctx.wait_for(f"[host] {ref:X} as before", lambda: not ctx.put_back_left(before, ref), 5)
-                    break
-            else:
-                if undo:
-                    differences["test"] = "the host's put-back left " + "; ".join(f"{f} {t}" for f, t in ctx.put_back_left(before, ref).items())
-            if undo and (left := ctx.guest_matches(ref)):
-                differences["put back"] = "; ".join(f"{f} {t}" for f, t in left.items())
-                for line in undo:
-                    ctx.console_on("client", line.format(**values))
-            # The put-back's events, raised a frame apart in each game, stay in this kind's window, not the next's.
-            with contextlib.suppress(TestFailure):
-                ctx.wait_for(f"[both] {ref:X}'s events alike", lambda: ctx.object_events("", since[""], ref) == ctx.object_events("client", since["client"], ref), 3)
+                    ctx.wait_for(f"[both] {ref:X}'s {name} events match",
+                                 lambda: ctx.object_events("", since[""], ref) == ctx.object_events("client", since["client"], ref), 3)
+                host_events, guest_events = (ctx.object_events(game, since[game], ref) for game in ("", "client"))
+                if host_events != guest_events:
+                    differences["events"] = f"{host_events} vs {guest_events}"
+                return differences
+            finally:
+                # Put back on the host: the client must follow that too (a state back to its default is a change as well).
+                # Repaired in the client only where it did not (its own change would be proposed).
+                # A door ignores a SetOpenState while it swings: the host is put back at rest, and checked against how it was.
+                for attempt in range(2 if undo else 0):
+                    ctx.at_rest("", ref)
+                    for line in undo:
+                        ctx.console_on("", line.format(**values))
+                    with contextlib.suppress(TestFailure):
+                        ctx.wait_for(f"[host] {ref:X} as before", lambda: not ctx.put_back_left(before, ref), 5)
+                        break
+                else:
+                    if undo:
+                        differences["test"] = "the host's put-back left " + "; ".join(f"{f} {t}" for f, t in ctx.put_back_left(before, ref).items())
+                if undo and (left := ctx.guest_matches(ref)):
+                    differences["put back"] = "; ".join(f"{f} {t}" for f, t in left.items())
+                    for line in undo:
+                        ctx.console_on("client", line.format(**values))
+                # The put-back's events, raised a frame apart in each game, stay in this kind's window, not the next's.
+                with contextlib.suppress(TestFailure):
+                    ctx.wait_for(f"[both] {ref:X}'s events alike", lambda: ctx.object_events("", since[""], ref) == ctx.object_events("client", since["client"], ref), 3)
+        finally:
+            if was_open:
+                reopen_error = None
+                for game in ("", "client"):
+                    try:
+                        ctx.object_command(game, {"cmd": "door_open", "object": ref, "open": True, "snap": False})
+                    except TestFailure as error:
+                        reopen_error = reopen_error or str(error)
+                for game in ("", "client"):
+                    try:
+                        ctx.wait_for(f"[{game or 'host'}] {ref:X} reopened after {name}",
+                                     lambda g=game: (ctx.world_state(g, [ref]).get(ref) or {}).get("open_state") == 1, 3)
+                    except TestFailure as error:
+                        reopen_error = reopen_error or str(error)
+                if reopen_error:
+                    differences.setdefault("restore open", reopen_error)
+                elif left := ctx.guest_matches(ref):
+                    differences.setdefault("restore open", "; ".join(f"{f} {t}" for f, t in left.items()))
 
 
     def settled(ctx, ref, still_for=1.0, timeout=30):

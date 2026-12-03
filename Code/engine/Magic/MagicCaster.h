@@ -44,6 +44,7 @@ struct MagicCaster
     virtual uint64_t AdjustActiveEffect(ActiveEffect* apActiveEffect, float afEffectStrength, bool abAdjustOnlyHostileEffectiveness);
 
     void InterruptCast() noexcept;
+    void FinishCast() noexcept;
     void FindTargets(const NiPoint3& arLocation, Projectile* apProjectile, TESObjectREFR* apCollidee, float afPowerScale, float afAreaOverride, bool abAreaOverrideInWorldUnits, bool abApplyAll);
 
     // CommonLibSSE-NG's names. Seen holding the attack button with Firebolt (2026-10-11): 2 while it

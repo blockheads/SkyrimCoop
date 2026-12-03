@@ -71,6 +71,7 @@ public:
     [[nodiscard]] std::vector<BodyFrame> ReadHeld(const SessionOf_t& acSessionOf) noexcept override;
     [[nodiscard]] OwnBodies TakeOwnBodies(uint64_t aTick, const SessionOf_t& acSessionOf) noexcept override;
     void FollowOwn(const BodyKey& acKey) noexcept override;
+    void FollowOwnRagdoll() noexcept override;
     [[nodiscard]] std::optional<DropItemRequest> ReadDrop(uint32_t aFormId) noexcept override;
     bool AdoptDrop(uint32_t aTag, const GameId& acObject) noexcept override;
     [[nodiscard]] std::vector<BodyKey> TakeAdoptedDrops() noexcept override;

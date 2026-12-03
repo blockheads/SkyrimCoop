@@ -1356,3 +1356,71 @@ SCENARIO("A friend with no character in the host's loaded save brings its own; a
     CHECK(engine.Player.Name == "Lydia");
     CHECK(engine.CreationRequests == 0);
 }
+
+SCENARIO("A guest's active summon spell does not stick the instant caster on a host party load", "[records][load][join][magic]")
+{
+    Party party(1, SmokeWorld, false);
+    World& host = party.Host();
+    World& guest = party.Guest();
+    Plays(host, HostsCharacter());
+    Plays(guest, LydiasCharacter());
+    auto& hostEngine = Party::Engine(host);
+    auto& guestEngine = Party::Engine(guest);
+    guestEngine.Own = OwnState(0x12FCD, 2, -40.f, false);
+    guestEngine.Own.Effects.clear();
+    guestEngine.TimedEffects.clear();
+
+    JoinsWithWorld(party, host, guest, "the guest joins the party");
+    const auto cKey = KeyOf(guest);
+    guestEngine.TimedEffects = {{0x000FB99A, 0, 30.f, 1440.f}, {FakeEngine::kConjureFamiliar, 0, 5.f, 60.f}};
+    party.As(guest, [&] { guest.GetDispatcher().trigger(MenuEvent{"FavoritesMenu", false}); });
+    party.Until([&] { const auto* p = Records(host).Find(cKey); return p && !p->Own.Effects.empty(); },
+                "the host receives the guest's record with its active self buff");
+    const auto* cpKept = Records(host).Find(cKey);
+    REQUIRE(cpKept != nullptr);
+    const PlayerRecord cKept = *cpKept;
+    REQUIRE(cKept.Own.Effects.size() == 1);
+    CHECK(cKept.Own.Effects[0].Spell == GameId(0, 0x000FB99A));
+
+    hostEngine.TimedEffects = {{FakeEngine::kConjureFamiliar, 0, 5.f, 60.f}};
+    HostSaves(party, "Chosen");
+    guestEngine.Casts.clear();
+    party.As(host, [&] { CHECK_FALSE(hostEngine.PlayerLoads("Chosen")); });
+    party.Until([&] { return guestEngine.Loaded.size() == 2 && guest.GetTransport().IsOnline() && !Join(guest).IsJoining(); },
+                "the party loads the chosen save and the guest rejoins", {}, nullptr,
+                std::chrono::seconds{static_cast<int64_t>(JoinService::kLoadSeconds)});
+    CHECK(guestEngine.GetCastingSpellFormId(FakeEngine::kPlayer, 3) == 0);
+    CHECK(guestEngine.Casts.empty());
+    REQUIRE(guestEngine.TimedEffects.size() == 1);
+    CHECK(guestEngine.TimedEffects[0].Spell == 0x000FB99A);
+
+    THEN("loading a legacy guest record with a summon neither recreates the summon nor sticks the instant caster")
+    {
+        PlayerRecord legacy = cKept;
+        legacy.Own.Effects.push_back({GameId(0, FakeEngine::kConjureFamiliar), 0, 5.f, 60.f});
+        party.As(host, [&] { Records(host).Put(std::move(legacy)); });
+        HostSaves(party, "Legacy");
+
+        guestEngine.AimingFloor = true;
+        guestEngine.Casts.clear();
+        party.As(host, [&] { CHECK_FALSE(hostEngine.PlayerLoads("Legacy")); });
+        party.Until([&] { return guestEngine.Loaded.size() == 3 && guest.GetTransport().IsOnline() && !Join(guest).IsJoining(); },
+                    "the party loads the legacy save and the guest rejoins", {}, nullptr,
+                    std::chrono::seconds{static_cast<int64_t>(JoinService::kLoadSeconds)});
+        CHECK(guestEngine.GetCastingSpellFormId(FakeEngine::kPlayer, 3) == 0);
+        CHECK(guestEngine.Casts.empty());
+        REQUIRE(guestEngine.TimedEffects.size() == 1);
+        CHECK(guestEngine.TimedEffects[0].Spell == 0x000FB99A);
+
+        guestEngine.MissImmediateCast = true;
+        guestEngine.Casts.clear();
+        party.As(host, [&] { CHECK_FALSE(hostEngine.PlayerLoads("Legacy")); });
+        party.Until([&] { return guestEngine.Loaded.size() == 4 && guest.GetTransport().IsOnline() && !Join(guest).IsJoining(); },
+                    "a permitted recast that misses on load still clears the instant caster", {}, nullptr,
+                    std::chrono::seconds{static_cast<int64_t>(JoinService::kLoadSeconds)});
+        CHECK(guestEngine.GetCastingSpellFormId(FakeEngine::kPlayer, 3) == 0);
+        CHECK(guestEngine.Casts.empty());
+        CHECK(guestEngine.TimedEffects.empty());
+        CHECK(guestEngine.ReadPlayer().Own.Effects.empty());
+    }
+}

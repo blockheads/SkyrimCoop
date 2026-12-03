@@ -1,4 +1,5 @@
 #include <core/MenuEvent.h>
+#include <join/PlayerEffectRules.h>
 #include <CheckedPlacement.h>
 #include <core/PlayerDeathEvent.h>
 #include "FakeEngine.h"
@@ -44,6 +45,7 @@
 #include <items/Overrides.h>
 #include <join/GameLoadedEvent.h>
 #include <core/MenuEvent.h>
+#include <join/PlayerEffectRules.h>
 #include <core/PlayerFormChangeEvent.h>
 #include <join/SaveService.h>
 #include <Wire/Buffer.h>
@@ -213,6 +215,19 @@ PlayerRecord FakeEngine::ReadPlayer() const noexcept
     PlayerRecord record = Player;
     // As JoinBridge: the engine's own state of its player (PlayerSaveState::Read).
     record.Own = Own;
+    if (!TimedEffects.empty())
+    {
+        record.Own.Present = true;
+        record.Own.Effects.clear();
+        for (const TimedEffect& cEffect : TimedEffects)
+        {
+            const auto& cForm = Spell(cEffect.Spell);
+            if (!PlayerEffectRules::ShouldCarryTimedEffect(cForm.Archetype, cForm.CastType, cForm.DeliveryType))
+                continue;
+            if (const auto cId = ToSession(cEffect.Spell))
+                record.Own.Effects.push_back({*cId, cEffect.Index, cEffect.Elapsed, cEffect.Duration});
+        }
+    }
     if (record.Name.empty()) record.Name = Name;
     const Actor& cPlayer = Actors.at(kPlayer);
     // As JoinBridge: what the player carries, from its inventory, its own stacks only and the world's it wears; no place.
@@ -245,6 +260,23 @@ PlayerRecord FakeEngine::ReadPlayer() const noexcept
     return record;
 }
 
+void FakeEngine::CastSpellImmediate(uint32_t aSpell) noexcept
+{
+    const auto& cForm = Spell(aSpell);
+    PlayerCasters[3] = aSpell;
+    if ((cForm.DeliveryType == 4 && !AimingFloor) || MissImmediateCast)
+        return;
+    PlayerCasters[3] = 0;
+    TimedEffects.push_back({aSpell, 0, 0.f, 60.f});
+    if (cForm.Summons)
+        Casts.push_back({kPlayer, aSpell, 3, kPlayer});
+}
+
+void FakeEngine::FinishCast() noexcept
+{
+    PlayerCasters[3] = 0;
+}
+
 void FakeEngine::ApplyPlayer(const PlayerRecord& acRecord) noexcept
 {
     Actor& cPlayer = Actors.at(kPlayer);
@@ -259,7 +291,29 @@ void FakeEngine::ApplyPlayer(const PlayerRecord& acRecord) noexcept
     Own.FavoriteItems.clear();
     // As JoinBridge: the record's own state over the save's player's (PlayerSaveState::Apply), none from an old record.
     if (acRecord.Own.Present)
+    {
         Own = acRecord.Own;
+        Own.Effects.clear();
+        TimedEffects.clear();
+        for (const PlayerOwnState::Effect& cEffect : acRecord.Own.Effects)
+        {
+            const uint32_t cSpell = ToGame(cEffect.Spell);
+            const auto& cForm = Spell(cSpell);
+            if (!PlayerEffectRules::ShouldCarryTimedEffect(cForm.Archetype, cForm.CastType, cForm.DeliveryType))
+                continue;
+            PlayerEffectRules::CastAndFinishIfStuck(
+                [&] { CastSpellImmediate(cSpell); },
+                [&] { return PlayerCasters[3] != 0; },
+                [&] { FinishCast(); });
+            if (!TimedEffects.empty() && TimedEffects.back().Spell == cSpell)
+            {
+                TimedEffects.back().Index = cEffect.Index;
+                TimedEffects.back().Elapsed = cEffect.Elapsed;
+                TimedEffects.back().Duration = cEffect.Duration;
+                Own.Effects.push_back(cEffect);
+            }
+        }
+    }
     for (const Recipe& cRecipe : acRecord.Recipes)
         World::Get().GetRecipes().Learn(cRecipe);
     // As JoinBridge's ApplyItems: the save's player's own stacks go, the world's stay unworn, the record's own come,

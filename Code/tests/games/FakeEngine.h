@@ -1368,7 +1368,29 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         bool Damage = false; // its effect damages health
         bool Invisibility = false; // fire and forget, on its caster
         uint32_t Summons = 0; // its effect makes this NPC base, commanded by the caster (SummonCreatureEffect)
+        uint32_t CastType = 1; // MagicSystem::CastingType (1 fire-and-forget, 2 concentration)
+        uint32_t DeliveryType = 0; // MagicSystem::Delivery (0 self, 2 aimed, 4 target location)
+        int32_t Archetype = 0; // EffectArchetypes::ArchetypeID (18 kSummonCreature)
     };
+    struct TimedEffect
+    {
+        uint32_t Spell = 0;
+        uint8_t Index = 0;
+        float Elapsed = 0.f;
+        float Duration = 0.f;
+        bool operator==(const TimedEffect&) const = default;
+    };
+    std::vector<TimedEffect> TimedEffects;
+    std::array<uint32_t, 4> PlayerCasters{}; // MagicCaster::pCurrentSpell per casting source on kPlayer
+    bool AimingFloor = false; // TARGET_LOCATION raycast (FindPickTarget) hits ground only when true
+    bool MissImmediateCast = false; // permits modeling a FindTargets miss on any immediate recast
+    uint32_t GetCastingSpellFormId(uint32_t aFormId, uint32_t aCastingSource) const noexcept override
+    {
+        return aFormId == kPlayer && aCastingSource < PlayerCasters.size() ? PlayerCasters[aCastingSource] : 0;
+    }
+    // CastSpellImmediate (34404) skips FinishCast (34435) on FindTargets (34410) miss, leaving PlayerCasters[3] stuck.
+    void CastSpellImmediate(uint32_t aSpell) noexcept;
+    void FinishCast() noexcept;
     static constexpr uint32_t kConjureFamiliar = 0x000640B6;
     // VoiceUnrelentingForce3 as Dragonborn.esm has it: DLC2VoiceDisintegrateFFAimed (0401FF2B) among its effects.
     static constexpr uint32_t kUnrelentingForce3 = 0x00013F3A;
@@ -1399,13 +1421,14 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     void StartsAshPileEffect(uint32_t aTarget, uint32_t aEffect);
     static constexpr uint32_t kFamiliarEffect = 0x000640B4;
     static constexpr uint32_t kFamiliar = 0x000CAE0B; // stands for the familiar's base
-    std::map<uint32_t, SpellForm> SpellForms{{0x00012FCD, {.Concentration = true}},                  // Flames
-                                             {0x00012FCC, {.Concentration = true, .Healing = true}}, // Healing
-                                             {0x0005AD5C, {.Buff = true}},                           // Oakflesh
-                                             {0x00027EB6, {.Invisibility = true}},                   // Invisibility
-                                             {0x0001C789, {.Damage = true}},                         // Firebolt
-                                             {kUnrelentingForce3, {.Damage = true}},
-                                             {kConjureFamiliar, {.Summons = kFamiliar}},
+    std::map<uint32_t, SpellForm> SpellForms{{0x00012FCD, {.Concentration = true, .CastType = 2, .DeliveryType = 2}},                  // Flames
+                                             {0x00012FCC, {.Concentration = true, .Healing = true, .CastType = 2, .DeliveryType = 0}}, // Healing
+                                             {0x0005AD5C, {.Buff = true, .CastType = 1, .DeliveryType = 0}},                           // Oakflesh
+                                             {0x000FB99A, {.Buff = true, .CastType = 1, .DeliveryType = 0}},                           // Blessing
+                                             {0x00027EB6, {.Invisibility = true, .CastType = 1, .DeliveryType = 0}},                   // Invisibility
+                                             {0x0001C789, {.Damage = true, .CastType = 1, .DeliveryType = 2}},                         // Firebolt
+                                             {kUnrelentingForce3, {.Damage = true, .CastType = 1, .DeliveryType = 2}},
+                                             {kConjureFamiliar, {.Summons = kFamiliar, .CastType = 1, .DeliveryType = 4, .Archetype = 18}},
                                              {kRattles, {}},
                                              {kDartPoison, {}}};
     // A cast this game's engine made (ActorMagicCaster::SpellCast), and an effect it applied (MagicTarget::AddTarget).

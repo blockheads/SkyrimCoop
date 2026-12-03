@@ -1,9 +1,10 @@
 """Actions for the co-op harness."""
+import contextlib
 import math
 import os
 import time
 from ..comparisons import is_close
-from ..common import STAGE_DEPTH
+from ..common import CREATED_ID, STAGE_DEPTH
 from ..errors import TestFailure
 from ..comparisons import distance
 
@@ -40,22 +41,43 @@ class ActorsActions:
         """The host spawns an NPC on the stage (or at `goal`): (host ref id, session id, the client's copy).
         Restrained, it stays there (an NPC otherwise walks up to greet the players)."""
         before = set(ctx.local_player("").get("local_actors", {}))
+        wanted_base = int(base, 16) if isinstance(base, str) else int(base)
         ctx.console_on("", f"player.placeatme {base} 1")
-        npc = int(next(iter(ctx.wait_for("[host] new NPC loaded",
-                                     lambda: set(ctx.local_player("").get("local_actors", {})) - before, 15))))
-        # Unassigned, it reads -1.
-        session_id = ctx.wait_for("[host] NPC has a session id",
-                              lambda: (sid := ctx.host_npc_state(npc).get("session_id")) is not None and sid >= 0 and (sid,), 10)[0]
-        if restrained:
-            ctx.console_on("", f"{npc:08X}.setrestrained 1")
-        goal = goal or ctx.stage_spot()
-        ctx.place("", f"{npc:08X}", goal, ctx.host_npc_state(npc)["position"])
-        ctx.wait_for("[host] NPC on the stage", lambda: distance(ctx.host_npc_state(npc)["position"][:2], goal[:2]) < 40
-                 and abs(ctx.host_npc_state(npc)["position"][2] - goal[2]) < 60, 10)
-        copy = ctx.copy_of("client", session_id)
-        ctx.wait_on("client", "its copy on the stage",
-                lambda actors: distance((actors.get(str(copy), {}).get("actual") or [1e9, 1e9])[:2], goal[:2]) < 60, 10)
-        return npc, session_id, copy
+        def created():
+            actors = ctx.local_player("").get("local_actors", {})
+            added = [int(k) for k in actors if k not in before and int(k) >= CREATED_ID]
+            exact = [aid for aid in added if (actors[str(aid)].get("identity") or {}).get("base") == wanted_base]
+            if exact:
+                return exact
+            # Leveled bases (e.g. LvlBanditBoss 0x3DF17) resolve to a temporary TESNPC base (>= CREATED_ID); verify via npc_templates.
+            matched = []
+            for aid in added:
+                if (actors[str(aid)].get("identity") or {}).get("base", 0) < CREATED_ID:
+                    continue
+                tpl = ctx.player_command("", {"cmd": "npc_templates", "actor": aid}) or {}
+                if tpl.get("original") == wanted_base or any(f.get("id") == wanted_base for f in tpl.get("forms") or ()):
+                    matched.append(aid)
+            return matched
+        npc = int(next(iter(ctx.wait_for("[host] new NPC loaded", created, 15))))
+        try:
+            # Unassigned, it reads -1.
+            session_id = ctx.wait_for("[host] NPC has a session id",
+                                  lambda: (sid := ctx.host_npc_state(npc).get("session_id")) is not None and sid >= 0 and (sid,), 10)[0]
+            if restrained:
+                ctx.console_on("", f"{npc:08X}.setrestrained 1")
+            goal = goal or ctx.stage_spot()
+            ctx.place("", f"{npc:08X}", goal, ctx.host_npc_state(npc)["position"])
+            ctx.wait_for("[host] NPC on the stage", lambda: distance(ctx.host_npc_state(npc)["position"][:2], goal[:2]) < 40
+                     and abs(ctx.host_npc_state(npc)["position"][2] - goal[2]) < 60, 10)
+            copy = ctx.copy_of("client", session_id)
+            ctx.wait_on("client", "its copy on the stage",
+                    lambda actors: distance((actors.get(str(copy), {}).get("actual") or [1e9, 1e9])[:2], goal[:2]) < 60, 10)
+            return npc, session_id, copy
+        except BaseException:
+            with contextlib.suppress(TestFailure):
+                ctx.console_on("", f"{npc:08X}.disable")
+                ctx.console_on("", f"{npc:08X}.markfordelete")
+            raise
 
 
     def spawn_beside_host(ctx, base):

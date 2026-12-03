@@ -109,7 +109,6 @@ every other section needs the duo.
 - [A guest crash in the head update](#a-guest-crash-in-the-head-update): small
 - [The host's combat flag after a live scene](#the-hosts-combat-flag-after-a-live-scene): small
 - [Seen in the audit of 2026-12-01](#seen-in-the-audit-of-2026-12-01): small
-- [Two gate candidates failed once in five (2026-12-02)](#two-gate-candidates-failed-once-in-five-2026-12-02): small
 - [Seen in the gate's shuffled run of 2026-12-01](#seen-in-the-gates-shuffled-run-of-2026-12-01): small
 
 **Found fixing the full run's flows (2026-12-02)**
@@ -1202,14 +1201,6 @@ Size: small. Needs: the duo.
 - `party-item-sold-guest`, 3 of 3: barter lists the Iron Sword without its "[P]" (The party's sword unnamed at a
   merchant, above).
 
-### Two gate candidates failed once in five (2026-12-02)
-
-Shuffled, five passes each (`build/coop-test/audit/admit-10.log`); cause not looked into for either.
-
-- `copy-jumps-smoothly-guest`, 4 of 5: "the copy's jump is off its owner's: peaks 74 / 73", worst frame 44.4 units
-  off, mean 3.5, delay 0.22 s.
-- `fus-ro-dah-host-hits-guest`, 4 of 5: afterwards the guest's own player "floats 28 units above the floor".
-
 ### Seen in the gate's shuffled run of 2026-12-01
 
 Size: small. Needs: the duo.
@@ -1223,15 +1214,6 @@ The flows below left it and join again at 5 of 5 (failures in run 1 of 5, run 2 
   after it, QASmoke's lab `10196B` (FURN BAD0C) has `Emit_LargeOuterArms` and `Emit_LargeOuterArms:0` turned
   differently in the two games, still in both, for minutes (it ended at a host load or a restart). The brewing flow
   itself passes. Start: whether the host's game plays the lab's animation for the guest's copy.
-- `world-changes-reach-guest` (2, 3): the door's put-back leaves `open_state` 1 vs 3, the guest with a `close` event
-  more, `Object07` and `Ruins_WoodenDoor02` 40 units apart.
-- `host-cannot-loot-guest` (1, 2): door `200CAAC` (DOOR 2C155) lock level 25 on the host, 0 on the guest; once the
-  same door's pose with it. The door is `world-changes-reach-guest`'s.
-- `host-loads-party` (now `host-menu-loads-party`) and `host-menu-loads-party` (1, 1 each): "desync before removing" the NPC, the guest's player
-  `state.casting` `[0, 0, 0, 409782]` against the host's copy of it `[0, 0, 0, 0]`, the guest still casting at cleanup.
-  Not a harness leftover (2026-12-02): each player's own Conjure Familiar (409782) leaves all four casting sources at
-  0 on its game for the 8 s read after it, the guest's too, so the instant source holding it comes from something
-  else (unread; `guest-summons-familiar` and the loads are the candidates). The baseline does not clear it.
 - `guest_keeps_own_state_on_reload` (1, 1): the guest's `favorite_items` empty after the reload.
 - `kill-moves-cross-frozen-copy` (now `kill-moves-cross`) (0, 1): "the two swings did not start a pair on each game: nothing crossed".
 

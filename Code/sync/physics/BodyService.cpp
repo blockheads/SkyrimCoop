@@ -34,7 +34,12 @@ BodyService::BodyService(World& aWorld, entt::dispatcher& aDispatcher, IBodyBrid
         if (part.Rests.empty())
             EndRagdoll(aId, UINT64_MAX); // its owner's ragdoll woke: the rest it had is gone
         else
+        {
             m_ragdolls.Rest(part.Tick, part.Rests);
+            auto& newest = m_ragdollTicks[aId];
+            if (part.Tick > newest)
+                newest = part.Tick;
+        }
         return std::vector<uint32_t>{};
     });
 }
@@ -141,7 +146,17 @@ void BodyService::OnStates(const NotifyBodyStates& acMessage) noexcept
     m_ragdolls.Add(acMessage.Tick, ragdolls);
     m_playback.Rest(acMessage.Tick, rests);
     m_ragdolls.Rest(acMessage.Tick, ragdollRests);
-    if (!ragdolls.empty())
+    bool freshRagdoll = false;
+    for (const BodyFrame& cFrame : ragdolls)
+    {
+        auto& newest = m_ragdollTicks[cFrame.Key.Actor];
+        if (acMessage.Tick > newest)
+        {
+            newest = acMessage.Tick;
+            freshRagdoll = true;
+        }
+    }
+    if (freshRagdoll)
         m_world.GetCopyClock().OnSnapshot(acMessage.Tick, m_world.GetTransport().GetTick());
 }
 
@@ -150,6 +165,7 @@ void BodyService::OnDisconnected(const DisconnectedEvent&) noexcept
     m_playback = {};
     m_ragdolls = {};
     m_declaredRests.clear();
+    m_ragdollTicks.clear();
     m_following.clear();
     m_held.clear();
     m_heldElsewhere.clear();
@@ -221,10 +237,10 @@ void BodyService::Apply() noexcept
     for (auto it = m_ragdollRests.begin(); it != m_ragdollRests.end();)
     {
         const auto& cRest = it->second.second;
-        // This game moves that corpse now: its own fall decides until it rests.
+        // Wait to put the reliable rest while this game still simulates the corpse; DropRagdollRest clears it on a fresh take.
         if (m_pKeeper && m_pKeeper->Simulates(cRest.Key))
         {
-            it = m_ragdollRests.erase(it);
+            ++it;
             continue;
         }
         const uint32_t cCopy = ActorOf(cRest.Key.Actor);
@@ -263,8 +279,7 @@ void BodyService::Show(BodyPlayback& aPlayback, const BodyPlayback::TickOf& acTi
             m_following.erase(cKey);
             if (cKey.Actor)
             {
-                if (!m_pKeeper || !m_pKeeper->Simulates(cKey))
-                    m_ragdollRests[cKey] = {cPose.Tick, cAt};
+                m_ragdollRests[cKey] = {cPose.Tick, cAt};
                 continue;
             }
             // The same rest again (the stream resends resting bodies): its placer goes on.

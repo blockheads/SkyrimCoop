@@ -36,19 +36,21 @@ void GuestBodies::Took(const BodyKey& acKey, const char* acpHow, std::vector<Bod
 {
     m_rests.erase(acKey);
     m_confirmed.erase(acKey);
+    m_world.ctx().at<BodyService>().DropRagdollRest(acKey);
     if (std::ranges::find(aTaken, acKey) == aTaken.end())
         aTaken.push_back(acKey);
     m_engine.FollowOwn(acKey);
     spdlog::info("GuestBodies: this game's player {} the host's {}", acpHow, BodyLog::Describe(acKey));
 }
 
-void GuestBodies::Drop(const BodyKey& acKey) noexcept
+void GuestBodies::Drop(const BodyKey& acKey, bool aKeepHeld) noexcept
 {
     m_world.ctx().at<IBodyBridge&>().SetMoving(acKey, false);
     m_stream.Forget(acKey);
     m_motions.Forget(acKey);
     m_rests.erase(acKey);
-    m_held.erase(acKey);
+    if (!aKeepHeld)
+        m_held.erase(acKey);
     m_last.erase(acKey);
 }
 
@@ -95,8 +97,11 @@ void GuestBodies::TakeHands(uint64_t aTick, std::map<BodyKey, BodyFrame>& aHeld,
             ++it;
             continue;
         }
-        spdlog::info("GuestBodies: this game's player let go of the host's {}", BodyLog::Describe(*it));
-        m_authority.Release(*it, kMe);
+        if (m_authority.Is(*it, kMe))
+        {
+            spdlog::info("GuestBodies: this game's player let go of the host's {}", BodyLog::Describe(*it));
+            m_authority.Release(*it, kMe);
+        }
         it = m_held.erase(it);
     }
     for (const auto& [cKey, cFrame] : aHeld)
@@ -219,6 +224,23 @@ std::vector<BodyKey> GuestBodies::Update(uint64_t aTick) noexcept
 bool GuestBodies::Hears(const BodyState& acState) noexcept
 {
     const BodyKey& cKey = acState.Frame.Key;
+    if (acState.ConfirmOnly)
+    {
+        // Confirmation/release of a retired or superseded claim: drop local ownership cleanly without applying a pose.
+        if (m_authority.Is(cKey, kMe))
+        {
+            const auto cHeard = m_authority.Hear(acState, kMe);
+            if (!m_authority.Is(cKey, kMe))
+            {
+                Drop(cKey, acState.Rejected);
+                auto& bodies = m_world.ctx().at<BodyService>();
+                if (!acState.Rejected && cHeard == BodyAuthority::Heard::kConfirmed)
+                    bodies.DropRagdollRest(cKey);
+                bodies.Reopen(cKey);
+            }
+        }
+        return false;
+    }
     m_heard.insert(cKey);
     m_newest[cKey] = acState.Frame.Position;
     if (acState.AtRest)
@@ -245,8 +267,10 @@ bool GuestBodies::Hears(const BodyState& acState) noexcept
             // Nobody moves it (its mover left): this game's physics has it again, never the host's last frame of it.
             if (m_playedOwn.erase(cKey))
             {
-                m_authority.Forget(cKey);
+                m_authority.Retire(cKey);
                 m_world.ctx().at<BodyService>().Forget(cKey);
+                if (m_playedOwn.empty())
+                    m_engine.FollowOwnRagdoll();
             }
             return false;
         }
@@ -268,6 +292,7 @@ bool GuestBodies::Hears(const BodyState& acState) noexcept
                 return true;
             }
             m_confirmed[cKey] = acState;
+            m_world.ctx().at<BodyService>().DropRagdollRest(cKey);
         }
         else
         {
@@ -306,9 +331,9 @@ void GuestBodies::Ragdoll(uint64_t aTick, IGuestEngine::OwnBodies& aOwn, std::ve
     });
     for (BodyPose& rest : aOwn.RagdollRested)
     {
-        // At another player's rest: its numbers kept, so this game's next claim of it is newer than the host's row.
-        if (!m_playedOwn.erase(rest.Key))
-            m_authority.Forget(rest.Key);
+        // Numbers kept on rest so this game's next claim beats any retired host claim.
+        m_playedOwn.erase(rest.Key);
+        m_authority.Retire(rest.Key);
         m_stream.Forget(rest.Key);
         m_motions.Forget(rest.Key);
     }

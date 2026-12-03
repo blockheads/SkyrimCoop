@@ -493,3 +493,46 @@ def scenario_host_quicksaves_after_loading_unflagged_save(ctx):
                 (quicksave, quicksave.with_suffix(".skse")) if quicksave else ())):
             path.unlink(missing_ok=True)
         ctx.current_character("", before)
+
+def scenario_host_loads_active_summon(ctx):
+    """The guest casts Conjure Familiar while the host saves and reloads the party: PlayerSaveState skips recasting
+    kSummonCreature effects and FinishCast ensures MagicCaster[3]->pCurrentSpell does not remain stuck."""
+    summon = 0x640B6
+    had_spell = ctx.has_spell("client", 0x14, summon)
+    cast_started = False
+    added_lockpick = False
+    try:
+        ctx.give_spell("client", summon)
+        cast_started = True
+        ctx.cast_spell("client", None, summon)
+        ctx.wait_for("[client] Conjure Familiar is active before saving",
+                     lambda: summon in ctx.effect_spells("client"), 10)
+        key = ctx.player_record("client")["key"]
+        before_lockpicks = ctx.player_record("client")["items"].get("0:A", 0)
+        ctx.console_on("client", "player.additem a 1")
+        added_lockpick = True
+        ctx.wait_for("[host] keeps a post-cast guest record",
+                     lambda: (ctx.kept_records("").get(key) or {}).get("items", {}).get("0:A", 0) == before_lockpicks + 1, 15)
+        if summon not in ctx.effect_spells("client"):
+            raise ctx.failure(f"[client] Conjure Familiar {summon:X} ended before saving")
+        ctx.host_loads_party(False)
+        def read_snapshot():
+            snap = ctx.player_snapshot("client")
+            casting = (snap.get("state") or {}).get("casting")
+            return snap if isinstance(casting, list) and len(casting) >= 4 and "effects" in snap else None
+        snap = ctx.wait_for("[client] readable player snapshot after reload", read_snapshot, 10)
+        casting = snap["state"]["casting"]
+        if casting[3] != 0:
+            raise ctx.failure(f"[client] instant caster stayed stuck at {casting} after reload")
+        if summon in [e["spell"] for e in (snap["effects"] or [])]:
+            raise ctx.failure(f"[client] summon effect {summon:X} carried across reload")
+    finally:
+        if added_lockpick:
+            ctx.console_on("client", "player.removeitem a 1")
+        if cast_started:
+            ctx.console_on("client", f"player.dispel {summon:X}")
+            if copy := ctx.player_copy(""):
+                ctx.console_on("", f"{copy:X}.dispel {summon:X}")
+        if not had_spell:
+            ctx.console_on("client", f"player.removespell {summon:X}")
+        ctx.unstage()

@@ -64,6 +64,11 @@ GATE_FLOWS = frozenset({
     "shared-wait-guest",
     "guest-guard-arrest-fine",
     "spec:cutscene-controls-reach-party",
+    "world-changes-reach-guest",
+    "host-cannot-loot-guest",
+    "host-menu-loads-party",
+    "copy-jumps-smoothly-guest",
+    "fus-ro-dah-host-hits-guest",
 })
 
 # End-to-end player journeys beside the seam-by-seam gate (testing.md, at most three).
@@ -109,6 +114,7 @@ def register_flows(registry):
     registry.add('steam-join-sends-save-fast', ['join', 'save', 'session', 'steam', 'two-accounts'], lambda ctx: join.scenario_steam_join_sends_save_fast(ctx), doc="A friend with no save held joins through a Steam invite: the whole save crosses Steam in under 4 s (Steam's fixed send rate, SteamPacing.h).")  # hand-written: PR #110's Steam send-rate measurement, kept; the cause is understood (SteamPacing.h)
     registry.add('guest-cannot-save', ['save', 'session'], lambda ctx: join.scenario_guest_cannot_save(ctx), doc="A guest's game refuses every save while it is in the host's session (Save_Impl's hook, SaveService) and its chat\n    says why: the console's `save`, the quicksave key (F5) and the engine's autosave at a load door write nothing (the\n    autosave says so once a session). The host's game saves.")
     registry.add('guest-cannot-load', ['join', 'save', 'session'], lambda ctx: join.scenario_guest_cannot_load(ctx), doc="A guest's load does nothing and explains why in chat, even when a real save exists.")
+    registry.add('host-loads-active-summon', ['join', 'save', 'session', 'magic', 'summon'], lambda ctx: join.scenario_host_loads_active_summon(ctx), doc="The guest casts Conjure Familiar before the host saves and loads: the reload skips the summon and leaves no stuck instant caster.")  # hand-written: the engine path is understood (PlayerSaveState::ApplyEffects -> CastSpellImmediate 34404 -> FinishCast 34435, player-save-state.md)
     registry.add('host-quicksaves-after-loading-unflagged-save', ['join', 'save', 'session'], lambda ctx: join.scenario_host_quicksaves_after_loading_unflagged_save(ctx), doc="The host loads a save named unmodded in this modded game, then quicksaves: the quicksave is written under that save's character (Save_Impl 35727, MakeSaveName 35749).")  # hand-written: Save_Impl/MakeSaveName read in IDA and the crash measured first (save-game.md)
     registry.add('host-quickloads-party', ['join', 'save', 'session'], lambda ctx: join.scenario_host_quickloads_party(ctx), doc='The host presses quicksave then quickload: both games load it and rejoin as their saved characters.')
     registry.add('host-menu-loads-party', ['join', 'save', 'session'], lambda ctx: join.scenario_host_menu_loads_party(ctx), doc='The host selects a save from the System Load menu, a newer one above it: both games load the chosen one and keep their saved characters.')

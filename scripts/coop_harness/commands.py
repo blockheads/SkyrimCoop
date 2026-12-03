@@ -26,6 +26,7 @@ from .common import (
     GAME,
     HOME_CELL,
     LOCK_PATTERN,
+    PACK,
     PLUGIN_LOADED,
     REPROS,
     ROOT,
@@ -39,6 +40,7 @@ from . import game as game_module
 from .errors import TestFailure
 from .follow import Follower
 from .comparisons import (
+    active_states,
     describe_world_differences,
     world_differences,
 )
@@ -140,6 +142,31 @@ class Commands:
               f"({time.monotonic() - started:.1f}s)")
         ctx.report_game_memory()
 
+    QASMOKE_COVER_PLATES = (0x0402A1B8, 0x0402A89B, 0x0402A89C, 0x0402A8AA, 0x0402A8AB, 0x0402A8AC, 0x0402A8AD)
+
+    def wait_cell_startup_animations(ctx):
+        """QASmoke's OnCellLoad scripts open the button cover plates (DweButton01 1BA5A) right after load."""
+        for name in ("", "client"):
+            last = {}
+            def ready(game=name, seen=last):
+                seen.clear()
+                refs = ctx.world_state(game)
+                buttons = sorted(set(ctx.QASMOKE_COVER_PLATES) | {i for i, r in refs.items() if r.get("base") == 0x1BA5A})
+                for ref in buttons:
+                    if ref not in refs:
+                        seen[f"{ref:X}"] = "missing"
+                        return False
+                    if not refs[ref].get("has_3d"):
+                        seen[f"{ref:X}"] = "no_3d"
+                        return False
+                    states = active_states((ctx.game(game).rpc({"cmd": "graph_state", "actor": ref}) or {}).get("state", ""), header=0)
+                    seen[f"{ref:X}"] = sorted(states) if states is not None else None
+                    if not states or not any(s.lower().endswith("=ready") for s in states):
+                        return False
+                return True
+            ctx.wait_for(f"[{name or 'host'}] QASmoke's startup cover plates reach Ready", ready, 15,
+                         explain=lambda seen=last: f"states={seen}")
+
     def command_duo(ctx, args):
         """Two real Skyrim instances: host + client on one machine, each must show the other."""
         _game = ctx.game()
@@ -160,6 +187,8 @@ class Commands:
                     ctx.await_launch(launch_args, started.pop(name)[1], _game=_game)
             for name, (launch_args, launcher) in started.items():
                 ctx.await_launch(launch_args, launcher, _game=ctx.game(name))
+            if not args.save and args.cell == HOME_CELL and not PACK:
+                ctx.wait_cell_startup_animations()
             _game = ctx.game('')
             port = ctx.start_session("", _game=_game)["port"]
             log(f"Host is hosting on port {port}")

@@ -387,15 +387,15 @@ def compare_field(field, owner, copy, owner_snapshot):
     return None if owner == copy else "differs"
 
 
-def active_states(hex_state):
+def active_states(hex_state, header=8):
     """The active states of `graph_state`'s reply (the first section of SaveState 63601): a set, empty for a graph with no
     machine out of its start state; None for no reply or bytes that do not parse, which is no reading."""
     try:
         data = bytes.fromhex(hex_state or "")
     except ValueError:
         return None
-    if len(data) <= 8:
-        return None  # the actor's flags and no graph yet: no reading
+    if len(data) <= header:
+        return None  # the actor's flags (or empty state) and no graph yet: no reading
 
     def take(size, offset, limit):
         if offset + size > limit:
@@ -408,7 +408,7 @@ def active_states(hex_state):
             raise ValueError("past the end")
         return data[offset + 2:offset + 2 + length].decode("latin-1"), offset + 2 + length
 
-    states, at = set(), 8
+    states, at = set(), header
     try:
         while at < len(data):
             project, at = text(at, len(data))

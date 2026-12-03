@@ -42,7 +42,7 @@ private:
     // Its player's ragdoll: its frames into aStates while it moves, its rest declared.
     void Ragdoll(uint64_t aTick, IGuestEngine::OwnBodies& aOwn, std::vector<BodyState>& aStates) noexcept;
     // No longer this game's: the host's states show it from now.
-    void Drop(const BodyKey& acKey) noexcept;
+    void Drop(const BodyKey& acKey, bool aKeepHeld = false) noexcept;
     // The host's newest state of it is too far off to steer to: it is not where this game still shows it.
     [[nodiscard]] bool Elsewhere(const BodyKey& acKey) const noexcept;
     void Took(const BodyKey& acKey, const char* acpHow, std::vector<BodyKey>& aTaken) noexcept;

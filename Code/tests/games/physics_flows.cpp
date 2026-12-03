@@ -897,6 +897,267 @@ SCENARIO("A guest's player drags a host NPC's corpse: it lies where the guest le
     CHECK(glm::distance(cHostBone(0).Flight.Body.Position, cGuestRest) > 30.f);
 }
 
+SCENARIO("A late-joining guest can drag a host NPC's corpse another guest already dragged", "[physics][mover][corpse-drag]")
+{
+    Party party(2, Plugins, false);
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& first = Party::Engine(party.Guest(0));
+    FakeEngine& late = Party::Engine(party.Guest(1));
+    party.Join(party.Guest(0));
+
+    uint32_t guard = 0;
+    party.As(party.Host(), [&] { guard = host.LoadNpc(kGuard, kSmoke, {20.f, 20.f, 0.f}); });
+    party.Until([&] { return first.CopiesOf(kGuard).size() == 1; }, "the first guest has the host's guard");
+    const uint32_t cFirstCopy = first.CopiesOf(kGuard)[0];
+    const uint32_t cSession = SessionOf(party.Host(), guard);
+    for (uint8_t i = 0; i < kRagdollBodies; ++i)
+    {
+        FakeEngine::Body bone;
+        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * i};
+        bone.RagdollOf = guard;
+        host.Bodies[{.Actor = guard, .Index = i}] = bone;
+        bone.RagdollOf = cFirstCopy;
+        first.Bodies[{.Actor = cSession, .Index = i}] = bone;
+    }
+    party.As(party.Host(), [&] {
+        host.Hit(guard, 200.f);
+        for (uint8_t i = 0; i < kRagdollBodies; ++i)
+            host.Knock({.Actor = guard, .Index = i}, {40.f * i, 30.f, 50.f}, {0.f, 2.f, 1.f});
+    });
+    const auto cHostBone = [&](uint8_t aIndex) -> FakeEngine::Body& { return host.Bodies.at({.Actor = guard, .Index = aIndex}); };
+    const auto cFirstBone = [&](uint8_t aIndex) -> FakeEngine::Body& { return first.Bodies.at({.Actor = cSession, .Index = aIndex}); };
+    party.Until([&] {
+        for (uint8_t i = 0; i < kRagdollBodies; ++i)
+            if (cFirstBone(i).Awake || cHostBone(i).Awake)
+                return false;
+        return cFirstBone(0).Rests > 0;
+    }, "the guard lies at rest before the first drag");
+
+    const auto drag = [&](World& aDragger, FakeEngine& aEngine, const auto& acBone, int aFrames, const char* acpStep) {
+        aEngine.Grabbed = BodyKey{.Actor = cSession, .Index = 0};
+        for (int frame = 1; frame <= aFrames; ++frame)
+        {
+            for (uint8_t i = 0; i < kRagdollBodies; ++i)
+            {
+                auto& bone = acBone(i);
+                bone.Awake = true;
+                bone.Flight.Resting = false;
+                bone.Flight.Body.Position.x += 2.f;
+                bone.Flight.Body.LinearVelocity = {};
+            }
+            party.Frame();
+        }
+        party.As(aDragger, [&] { aEngine.Grabbed.reset(); });
+        party.Until([&] {
+            for (uint8_t i = 0; i < kRagdollBodies; ++i)
+                if (acBone(i).Awake || cHostBone(i).Awake ||
+                    glm::distance(cHostBone(i).Flight.Body.Position, acBone(i).Flight.Body.Position) >= FakeEngine::kRagdollNear)
+                    return false;
+            return true;
+        }, acpStep);
+    };
+
+    for (int grab = 0; grab < 3; ++grab)
+        drag(party.Guest(0), first, cFirstBone, grab == 2 ? 40 : 15, "the guard settles after the first guest's drag");
+    for (int i = 0; i < 90; ++i)
+        party.Frame();
+    const glm::vec3 cAfterFirst = cHostBone(0).Flight.Body.Position;
+
+    for (uint8_t i = 0; i < kRagdollBodies; ++i)
+    {
+        FakeEngine::Body bone;
+        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * i};
+        late.Bodies[{.Actor = cSession, .Index = i}] = bone;
+    }
+    party.Join(party.Guest(1));
+    party.Until([&] { return late.CopiesOf(kGuard).size() == 1 && late.IsActorDead(late.CopiesOf(kGuard)[0]); },
+                "the late joiner has the dead guard");
+    const uint32_t cLateCopy = late.CopiesOf(kGuard)[0];
+    const auto cLateBone = [&](uint8_t aIndex) -> FakeEngine::Body& { return late.Bodies.at({.Actor = cSession, .Index = aIndex}); };
+    for (uint8_t i = 0; i < kRagdollBodies; ++i)
+        cLateBone(i).RagdollOf = cLateCopy;
+    party.Until([&] {
+        for (uint8_t i = 0; i < kRagdollBodies; ++i)
+            if (cLateBone(i).Awake ||
+                glm::distance(cHostBone(i).Flight.Body.Position, cLateBone(i).Flight.Body.Position) >= FakeEngine::kRagdollNear)
+                return false;
+        return true;
+    }, "the late joiner's copy rests where the first guest left it");
+
+    drag(party.Guest(1), late, cLateBone, 60, "the host's corpse moves with the late joiner's drag and settles there");
+    const glm::vec3 cAfterLate = cHostBone(0).Flight.Body.Position;
+    CHECK(glm::distance(cAfterLate, cAfterFirst) > 80.f);
+
+    // First guest already dragged up to HoldSeq 3 before retirement; after following HoldSeq 1, its repeat grab must still advance for the party.
+    party.Until([&] {
+        for (uint8_t i = 0; i < kRagdollBodies; ++i)
+            if (cFirstBone(i).Awake ||
+                glm::distance(cHostBone(i).Flight.Body.Position, cFirstBone(i).Flight.Body.Position) >= FakeEngine::kRagdollNear)
+                return false;
+        return true;
+    }, "the first guest's copy rests where the late joiner left it");
+    drag(party.Guest(0), first, cFirstBone, 60, "the host's corpse moves when the first guest grabs it again");
+    CHECK(glm::distance(cHostBone(0).Flight.Body.Position, cAfterLate) > 80.f);
+
+    // ConfirmOnly acknowledgments never replay obsolete poses onto another player's settled corpse, and clear pending holds.
+    const glm::vec3 cFinalPos = cLateBone(0).Flight.Body.Position;
+    const BodyKey cBone0{.Actor = cSession, .Index = 0};
+    NotifyBodyStates obsoleteAck{};
+    obsoleteAck.Tick = party.Guest(1).GetTransport().GetTick();
+    obsoleteAck.States.push_back(
+        {.Frame = {.Key = cBone0, .Position = {0.f, 0.f, 0.f}}, .Author = BodyAuthor::kNone, .AuthSeq = 1, .HoldSeq = 1, .AtRest = true, .ConfirmOnly = true});
+    party.As(party.Guest(1), [&] { party.Guest(1).GetDispatcher().trigger(obsoleteAck); });
+    for (int i = 0; i < 15; ++i)
+        party.Frame();
+    CHECK(glm::distance(cLateBone(0).Flight.Body.Position, cFinalPos) < FakeEngine::kRagdollNear);
+
+    late.Grabbed = cBone0;
+    party.Frame();
+    CHECK(late.Classes.at(cBone0) == BodyClass::kMoving);
+
+    // An owner's reliable RecordKind::kRagdoll rest arriving while late simulates stays queued until ConfirmOnly drops it,
+    // and holding Activate across ConfirmOnly does not auto-regrab until released and pressed again.
+    auto& lateRecords = party.Guest(1).ctx().at<CopyRecords>();
+    uint32_t ragdollVersion = lateRecords.Find(cSession, RecordKind::kRagdoll) ? lateRecords.Find(cSession, RecordKind::kRagdoll)->Version : 0;
+    const glm::vec3 cOwnerPose = cFinalPos + glm::vec3{50.f, 0.f, 0.f};
+    const uint64_t cRestTick = std::max(party.Guest(1).GetTransport().GetTick(), party.Guest(1).GetFrameTick()) + 1;
+    party.As(party.Guest(1), [&] {
+        lateRecords.Take(cSession, {RecordKind::kRagdoll, ++ragdollVersion,
+                                    ToPartBytes(RagdollPart{.Tick = cRestTick, .Rests = {{.Key = cBone0, .Position = cOwnerPose}}})});
+    });
+    const auto cWaitStart = std::chrono::steady_clock::now();
+    for (int i = 1; i <= 10; ++i)
+    {
+        std::this_thread::sleep_until(cWaitStart + std::chrono::milliseconds(15 * i));
+        party.Frame();
+    }
+    CHECK(late.Classes.at(cBone0) == BodyClass::kMoving);
+
+    NotifyBodyStates supersededClear{};
+    supersededClear.Tick = party.Guest(1).GetTransport().GetTick();
+    supersededClear.States.push_back(
+        {.Frame = {.Key = cBone0, .Position = {0.f, 0.f, 0.f}}, .Author = BodyAuthor::kNone, .AuthSeq = 5, .HoldSeq = 10, .AtRest = true, .ConfirmOnly = true, .Rejected = true});
+    party.As(party.Guest(1), [&] { party.Guest(1).GetDispatcher().trigger(supersededClear); });
+    party.Frame();
+    CHECK(late.Classes.at(cBone0) == BodyClass::kPlayed);
+    party.Until([&] {
+        return late.Classes.at(cBone0) == BodyClass::kPlayed &&
+               glm::distance(cLateBone(0).Flight.Body.Position, cOwnerPose) < FakeEngine::kRagdollNear;
+    }, "late's bone rests at the queued owner pose without auto-regrabbing");
+
+    // Once ConfirmOnly clears late's claim, even a replacement mover at a lower HoldSeq takes playback smoothly on late.
+    const glm::vec3 cMovedPose = cOwnerPose + glm::vec3{30.f, 0.f, 0.f};
+    const auto cMoveStart = std::chrono::steady_clock::now();
+    for (int i = 1; i <= 15; ++i)
+    {
+        NotifyBodyStates replacementMove{};
+        replacementMove.Tick = party.Guest(1).GetTransport().GetTick();
+        replacementMove.States.push_back(
+            {.Frame = {.Key = cBone0, .Position = cMovedPose}, .Author = BodyAuthor::kOther, .AuthSeq = 0, .HoldSeq = 1, .Held = true});
+        party.As(party.Guest(1), [&] { party.Guest(1).GetDispatcher().trigger(replacementMove); });
+        std::this_thread::sleep_until(cMoveStart + std::chrono::milliseconds(15 * i));
+        party.Frame();
+    }
+    CHECK(glm::distance(cLateBone(0).Flight.Body.Position, cOwnerPose) > 5.f);
+
+    NotifyBodyStates replacementRest{};
+    replacementRest.Tick = party.Guest(1).GetTransport().GetTick();
+    replacementRest.States.push_back(
+        {.Frame = {.Key = cBone0, .Position = cMovedPose}, .Author = BodyAuthor::kNone, .AuthSeq = 1, .HoldSeq = 1, .AtRest = true});
+    party.As(party.Guest(1), [&] { party.Guest(1).GetDispatcher().trigger(replacementRest); });
+
+    late.Grabbed.reset();
+    party.Step(party.Guest(1));
+    late.Grabbed = cBone0;
+    party.Step(party.Guest(1));
+    CHECK(late.Classes.at(cBone0) == BodyClass::kMoving);
+
+    // Even if late releases and settles locally before a delayed ConfirmOnly + Rejected arrives with the same AuthSeq,
+    // Rejected keeps the queued RecordKind::kRagdoll owner rest instead of dropping it as a confirmed own rest.
+    const glm::vec3 cDelayedRejectPose = cMovedPose + glm::vec3{40.f, 0.f, 0.f};
+    const uint64_t cDelayedRestTick = std::max(party.Guest(1).GetTransport().GetTick(), party.Guest(1).GetFrameTick()) + 1;
+    ragdollVersion = lateRecords.Find(cSession, RecordKind::kRagdoll) ? lateRecords.Find(cSession, RecordKind::kRagdoll)->Version : 0;
+    party.As(party.Guest(1), [&] {
+        REQUIRE(lateRecords.Take(cSession, {RecordKind::kRagdoll, ++ragdollVersion,
+                                            ToPartBytes(RagdollPart{.Tick = cDelayedRestTick, .Rests = {{.Key = cBone0, .Position = cDelayedRejectPose}}})}));
+    });
+    const auto cRejectWaitStart = std::chrono::steady_clock::now();
+    for (int i = 1; i <= 15; ++i)
+    {
+        std::this_thread::sleep_until(cRejectWaitStart + std::chrono::milliseconds(15 * i));
+        party.Step(party.Guest(1));
+    }
+    CHECK(late.Classes.at(cBone0) == BodyClass::kMoving);
+
+    late.Grabbed.reset();
+    cLateBone(0).Awake = false;
+    const auto cSettleStart = std::chrono::steady_clock::now();
+    for (int i = 1; i <= 40 && late.Classes.at(cBone0) != BodyClass::kPlayed; ++i)
+    {
+        std::this_thread::sleep_until(cSettleStart + std::chrono::milliseconds(20 * i));
+        party.Step(party.Guest(1));
+    }
+    REQUIRE(late.Classes.at(cBone0) == BodyClass::kPlayed);
+
+    NotifyBodyStates delayedReject{};
+    delayedReject.Tick = party.Guest(1).GetTransport().GetTick();
+    delayedReject.States.push_back(
+        {.Frame = {.Key = cBone0, .Position = {0.f, 0.f, 0.f}}, .Author = BodyAuthor::kNone, .AuthSeq = 6, .HoldSeq = 11, .AtRest = true, .ConfirmOnly = true, .Rejected = true});
+    party.As(party.Guest(1), [&] { party.Guest(1).GetDispatcher().trigger(delayedReject); });
+    for (int i = 0; i < 60 && glm::distance(cLateBone(0).Flight.Body.Position, cDelayedRejectPose) >= FakeEngine::kRagdollNear; ++i)
+        party.Step(party.Guest(1));
+    CHECK(late.Classes.at(cBone0) == BodyClass::kPlayed);
+    CHECK(glm::distance(cLateBone(0).Flight.Body.Position, cDelayedRejectPose) < FakeEngine::kRagdollNear);
+
+    // Ordinary (non-ConfirmOnly) authority updates still allow immediate re-grab while Activate remains held.
+    late.Grabbed = cBone0;
+    party.Step(party.Guest(1));
+    CHECK(late.Classes.at(cBone0) == BodyClass::kMoving);
+    NotifyBodyStates ordinaryUpdate{};
+    ordinaryUpdate.Tick = party.Guest(1).GetTransport().GetTick();
+    ordinaryUpdate.States.push_back(
+        {.Frame = {.Key = cBone0, .Position = cDelayedRejectPose}, .Author = BodyAuthor::kNone, .AuthSeq = 1, .HoldSeq = 20, .AtRest = true});
+    party.As(party.Guest(1), [&] { party.Guest(1).GetDispatcher().trigger(ordinaryUpdate); });
+    party.Step(party.Guest(1));
+    CHECK(late.Classes.at(cBone0) == BodyClass::kMoving);
+
+    // Confirming a newer rest before a buffered RecordKind::kRagdoll rest reaches its playback tick discards the buffered rest.
+    late.Grabbed.reset();
+    cLateBone(0).Awake = false;
+    const auto cConfirmSettleStart = std::chrono::steady_clock::now();
+    for (int i = 1; i <= 40 && late.Classes.at(cBone0) != BodyClass::kPlayed; ++i)
+    {
+        std::this_thread::sleep_until(cConfirmSettleStart + std::chrono::milliseconds(20 * i));
+        party.Step(party.Guest(1));
+    }
+    REQUIRE(late.Classes.at(cBone0) == BodyClass::kPlayed);
+    const glm::vec3 cConfirmedPos = cLateBone(0).Flight.Body.Position;
+
+    const glm::vec3 cStaleBufferedPose = cConfirmedPos + glm::vec3{60.f, 0.f, 0.f};
+    const uint64_t cBufferedTick = std::max(party.Guest(1).GetTransport().GetTick(), party.Guest(1).GetFrameTick()) + 1;
+    ragdollVersion = lateRecords.Find(cSession, RecordKind::kRagdoll) ? lateRecords.Find(cSession, RecordKind::kRagdoll)->Version : 0;
+    party.As(party.Guest(1), [&] {
+        REQUIRE(lateRecords.Take(cSession, {RecordKind::kRagdoll, ++ragdollVersion,
+                                            ToPartBytes(RagdollPart{.Tick = cBufferedTick, .Rests = {{.Key = cBone0, .Position = cStaleBufferedPose}}})}));
+    });
+
+    NotifyBodyStates ownConfirm{};
+    ownConfirm.Tick = party.Guest(1).GetTransport().GetTick();
+    ownConfirm.States.push_back(
+        {.Frame = {.Key = cBone0, .Position = {0.f, 0.f, 0.f}}, .Author = BodyAuthor::kNone, .AuthSeq = 2, .HoldSeq = 21, .AtRest = true, .ConfirmOnly = true, .Rejected = false});
+    party.As(party.Guest(1), [&] { party.Guest(1).GetDispatcher().trigger(ownConfirm); });
+
+    const auto cDrainStart = std::chrono::steady_clock::now();
+    for (int i = 1; i <= 15; ++i)
+    {
+        std::this_thread::sleep_until(cDrainStart + std::chrono::milliseconds(15 * i));
+        party.Step(party.Guest(1));
+    }
+    for (int i = 0; i < 40; ++i)
+        party.Step(party.Guest(1));
+    CHECK(glm::distance(cLateBone(0).Flight.Body.Position, cConfirmedPos) < FakeEngine::kRagdollNear);
+}
+
 SCENARIO("A host NPC is knocked down alive: its copy goes down with it and lies as the host's, bone by bone", "[physics]")
 {
     Party party(1, Plugins);
@@ -2482,4 +2743,156 @@ SCENARIO("A guest leaves holding another dead guest's body: its own game's physi
 {
     Party party(2, Plugins);
     DragsDeadPlayer(party, party.Guest(0), party.Guest(1), true);
+}
+
+SCENARIO("A guest's resting ragdoll does not spike the host's copy clock", "[physics][ragdoll][clock]")
+{
+    Party party(1, Plugins);
+    FakeEngine& guest = Party::Engine(party.Guest());
+    FakeEngine& host = Party::Engine(party.Host());
+    party.Agree("all players are present");
+    const uint32_t cSession = SessionOf(party.Guest(), FakeEngine::kPlayer);
+    REQUIRE(cSession != 0);
+    const auto cCopies = host.CopiesOf();
+    const auto cCopyIt = std::ranges::find_if(cCopies, [&](uint32_t aId) { return SessionOf(party.Host(), aId) == cSession; });
+    REQUIRE(cCopyIt != cCopies.end());
+    const uint32_t cCopy = *cCopyIt;
+
+    for (uint8_t i = 0; i < kRagdollBodies; ++i)
+    {
+        FakeEngine::Body bone;
+        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * i};
+        bone.RagdollOf = FakeEngine::kPlayer;
+        guest.Bodies[{.Actor = FakeEngine::kPlayer, .Index = i}] = bone;
+        bone.RagdollOf = cCopy;
+        host.Bodies[{.Actor = cSession, .Index = i}] = bone;
+    }
+
+    party.As(party.Guest(), [&] {
+        for (uint8_t i = 0; i < kRagdollBodies; ++i)
+            guest.Knock({.Actor = FakeEngine::kPlayer, .Index = i}, {40.f * i, 30.f, 50.f}, {0.f, 2.f, 1.f});
+    });
+    const BodyKey cHead{.Actor = cSession, .Index = kRagdollBodies - 1};
+    party.Until([&] { return host.Bodies.at(cHead).Drives > 0; }, "the host's copy follows the guest's knocked-down ragdoll");
+    party.Until([&] {
+        for (uint8_t i = 0; i < kRagdollBodies; ++i)
+            if (guest.Bodies.at({.Actor = FakeEngine::kPlayer, .Index = i}).Awake)
+                return false;
+        return host.Bodies.at(cHead).Rests > 0;
+    }, "the guest's ragdoll rests and its rest reaches the host");
+
+    // Step real frames past BodyTolerances::kRefreshMs (500 ms) so BodyStream would refresh stale rows if kept.
+    constexpr double cFrameMs = 1000.0 / 60.0;
+    uint64_t maxNetwork = 0;
+    const auto cStart = std::chrono::steady_clock::now();
+    for (int frame = 1; frame <= 60; ++frame)
+    {
+        std::this_thread::sleep_until(cStart + std::chrono::duration<double, std::milli>(frame * cFrameMs));
+        party.Frame();
+        maxNetwork = std::max(maxNetwork, party.Host().GetCopyClock().Network());
+    }
+    CHECK(maxNetwork < 100);
+
+    // An empty wake record (EndRagdoll) preserves the ragdoll tick watermark, and a rest record raises it.
+    auto& hostRecords = party.Host().ctx().at<CopyRecords>();
+    const uint64_t cMoveTick = party.Host().GetTransport().GetTick();
+    NotifyBodyStates moving{};
+    moving.Tick = cMoveTick;
+    moving.States.push_back({.Frame = {.Key = cHead, .Position = {20.f, 20.f, 40.f}}, .Author = BodyAuthor::kOther, .AuthSeq = 1});
+    party.As(party.Host(), [&] { party.Host().GetDispatcher().trigger(moving); });
+
+    // Step past 300 ms so a stale retry of cMoveTick would exceed the <100 ms CopyClock bound if accepted.
+    const auto cWakeStart = std::chrono::steady_clock::now();
+    for (int frame = 1; frame <= 20; ++frame)
+    {
+        std::this_thread::sleep_until(cWakeStart + std::chrono::duration<double, std::milli>(frame * cFrameMs));
+        party.Frame();
+    }
+    uint32_t ragdollVersion = hostRecords.Find(cSession, RecordKind::kRagdoll) ? hostRecords.Find(cSession, RecordKind::kRagdoll)->Version : 0;
+    party.As(party.Host(), [&] {
+        hostRecords.Take(cSession, {RecordKind::kRagdoll, ++ragdollVersion, ToPartBytes(RagdollPart{.Tick = cMoveTick + 50})});
+        party.Host().GetDispatcher().trigger(moving);
+    });
+    CHECK(party.Host().GetCopyClock().Network() < 100);
+
+    // Advance past 500 ms so cRestTick - 400 stays strictly above cMoveTick while still <= cRestTick.
+    for (int frame = 21; frame <= 35; ++frame)
+    {
+        std::this_thread::sleep_until(cWakeStart + std::chrono::duration<double, std::milli>(frame * cFrameMs));
+        party.Frame();
+    }
+    const uint64_t cRestTick = party.Host().GetTransport().GetTick();
+    NotifyBodyStates olderMoving = moving;
+    olderMoving.Tick = cRestTick - 400;
+    party.As(party.Host(), [&] {
+        hostRecords.Take(cSession, {RecordKind::kRagdoll, ++ragdollVersion,
+                                    ToPartBytes(RagdollPart{.Tick = cRestTick, .Rests = {{.Key = cHead, .Position = {20.f, 20.f, 40.f}}}})});
+        party.Host().GetDispatcher().trigger(olderMoving);
+    });
+    CHECK(party.Host().GetCopyClock().Network() < 100);
+}
+
+SCENARIO("An awake guest ragdoll resumes syncing to the host after a temporary stall retires its row", "[physics][ragdoll]")
+{
+    Party party(1, Plugins);
+    FakeEngine& guest = Party::Engine(party.Guest());
+    FakeEngine& host = Party::Engine(party.Host());
+    party.Agree("all players are present");
+    const uint32_t cSession = SessionOf(party.Guest(), FakeEngine::kPlayer);
+    REQUIRE(cSession != 0);
+    const auto cCopies = host.CopiesOf();
+    const auto cCopyIt = std::ranges::find_if(cCopies, [&](uint32_t aId) { return SessionOf(party.Host(), aId) == cSession; });
+    REQUIRE(cCopyIt != cCopies.end());
+    const uint32_t cCopy = *cCopyIt;
+
+    for (uint8_t i = 0; i < kRagdollBodies; ++i)
+    {
+        FakeEngine::Body bone;
+        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * i};
+        bone.RagdollOf = FakeEngine::kPlayer;
+        guest.Bodies[{.Actor = FakeEngine::kPlayer, .Index = i}] = bone;
+        bone.RagdollOf = cCopy;
+        host.Bodies[{.Actor = cSession, .Index = i}] = bone;
+    }
+
+    const auto moveAwake = [&](float aStepX) {
+        for (uint8_t i = 0; i < kRagdollBodies; ++i)
+        {
+            auto& bone = guest.Bodies.at({.Actor = FakeEngine::kPlayer, .Index = i});
+            bone.Awake = true;
+            bone.Flight.Resting = false;
+            bone.Flight.Body.Position.x += aStepX;
+            bone.Flight.Body.LinearVelocity = {60.f, 0.f, 0.f};
+        }
+    };
+
+    const BodyKey cHead{.Actor = cSession, .Index = kRagdollBodies - 1};
+    for (int frame = 0; frame < 30; ++frame)
+    {
+        moveAwake(1.f);
+        party.Frame();
+        std::this_thread::sleep_for(std::chrono::milliseconds(16));
+    }
+    party.Until([&] {
+        moveAwake(1.f);
+        return host.Bodies.at(cHead).Drives > 0;
+    }, "the host follows the guest's awake ragdoll");
+    const float cBeforeStall = host.Bodies.at(cHead).Flight.Body.Position.x;
+
+    // Stall only the guest past BodyTolerances::kSilentMs and kQuietUpdates so HostBodies unclaims and retires the row while the ragdoll stays awake.
+    const auto cStallStart = std::chrono::steady_clock::now();
+    for (int step = 1; step <= 45; ++step)
+    {
+        std::this_thread::sleep_until(cStallStart + std::chrono::milliseconds(50 * step));
+        party.Step(party.Host());
+    }
+
+    const auto cResumeStart = std::chrono::steady_clock::now();
+    for (int frame = 1; frame <= 60; ++frame)
+    {
+        std::this_thread::sleep_until(cResumeStart + std::chrono::milliseconds(16 * frame));
+        moveAwake(3.f);
+        party.Frame();
+    }
+    CHECK(host.Bodies.at(cHead).Flight.Body.Position.x > cBeforeStall + 60.f);
 }

@@ -63,6 +63,8 @@ public:
     void Moved(const BodyKey& acKey) noexcept;
     // The host's game read it at rest: nobody's at once, a player's number moved on (the host's game is the arbiter).
     void Rested(const BodyKey& acKey) noexcept;
+    // A ragdoll bone rested without a stream row: nobody's now, numbers kept so older frames are still refused.
+    void Retire(const BodyKey& acKey) noexcept;
 
     // A guest: the host's state of a body. Old: this game's own claim stands, the state is not applied.
     enum class Heard
@@ -75,6 +77,12 @@ public:
 
     // The state of a body as aReceiver hears it (who it is, from its side).
     [[nodiscard]] BodyState Stamp(const BodyFrame& acFrame, uint32_t aReceiver) const noexcept;
+    // a's numbers newer than b's: a newer HoldSeq wins over any AuthSeq.
+    [[nodiscard]] static bool Newer(const Claim& acA, const Claim& acB) noexcept;
+    [[nodiscard]] static bool Same(const Claim& acA, const Claim& acB) noexcept
+    {
+        return acA.HoldSeq == acB.HoldSeq && acA.AuthSeq == acB.AuthSeq;
+    }
 
     void Forget(const BodyKey& acKey) noexcept { m_bodies.erase(acKey); }
     void Clear() noexcept { m_bodies.clear(); }
@@ -83,15 +91,11 @@ private:
     struct Entry
     {
         Claim Is{};
+        Claim Highest{}; // never forgets a higher claim sent or heard, even after a retired host epoch resets
         uint64_t Touched{};
         std::optional<uint64_t> StillSince; // its group's, while waiting to rest
     };
-    // a's numbers newer than b's: a newer HoldSeq wins over any AuthSeq.
-    [[nodiscard]] static bool Newer(const Claim& acA, const Claim& acB) noexcept;
-    [[nodiscard]] static bool Same(const Claim& acA, const Claim& acB) noexcept
-    {
-        return acA.HoldSeq == acB.HoldSeq && acA.AuthSeq == acB.AuthSeq;
-    }
+    static void Remember(Entry& aEntry) noexcept;
 
     std::map<BodyKey, Entry> m_bodies;
 };
