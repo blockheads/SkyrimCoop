@@ -11,7 +11,6 @@
 #include <Forms/TESPackage.h>
 #include <Forms/TESWeather.h>
 #include <SaveLoad.h>
-#include <ExtraData/ExtraDataList.h>
 
 #include <Misc/GameVM.h>
 
@@ -194,9 +193,6 @@ void Actor::InitiateDoNothingPackage() noexcept
         else
             s_initiateDoNothingPackage(this);
     }
-    // GetCurrentPackage (37399) reads ExtraPackage beneath DoNothing; a copy's old fill is not its owner's.
-    if (GetExtension()->IsCopy() && !GetExtension()->OwnerPackageId)
-        extraData.RemoveByType(ExtraDataType::Package);
 }
 
 struct Console;

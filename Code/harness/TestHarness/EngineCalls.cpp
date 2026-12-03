@@ -54,6 +54,7 @@
 #include <ExtraData/ExtraFactionChanges.h>
 #include <ExtraData/ExtraLock.h>
 #include <ExtraData/ExtraTeleport.h>
+#include <ExtraData/ExtraPackageData.h>
 #include <BSInput/InputEvent.h>
 #include <TES.h>
 #include <Havok/BShkbAnimationGraph.h>
@@ -863,6 +864,34 @@ bool CopyHoldsDoNothing(uint32_t aFormId) noexcept
     pActor->GetExtension()->OwnerPackageId = 0;
     pActor->InitiateDoNothingPackage();
     return true;
+}
+
+// ExtraPackageData with data: what a save hands to CustomActorPackageData::SaveGame (42528).
+static bool HasPackageData(const Actor& acActor) noexcept
+{
+    const auto* pData = static_cast<const ExtraPackageData*>(acActor.extraData.GetByType(ExtraDataType::PackageData));
+    return pData && pData->data;
+}
+
+bool StorePackageInExtra(uint32_t aFormId) noexcept
+{
+    Actor* pActor = Cast<Actor>(TESForm::GetById(aFormId));
+    if (!pActor || !pActor->currentProcess || !pActor->currentProcess->currentPackage.package)
+        return false;
+    using TStorePackageInExtra = void(AIProcess*, Actor*);
+    POINTER_SKYRIMSE(TStorePackageInExtra, s_storePackageInExtra, 39186);
+    s_storePackageInExtra(pActor->currentProcess, pActor);
+    return pActor->extraData.Contains(ExtraDataType::Package) && HasPackageData(*pActor);
+}
+
+bool PromoteReference(uint32_t aRefId, uint32_t aOwnerId) noexcept
+{
+    using TPromote = bool(BGSDynamicPersistenceManager*, TESObjectREFR*, TESForm*);
+    POINTER_SKYRIMSE(TPromote, s_promote, 15330);
+    auto* pRef = Cast<TESObjectREFR>(TESForm::GetById(aRefId));
+    TESForm* pOwner = TESForm::GetById(aOwnerId);
+    BGSDynamicPersistenceManager* pManager = BGSDynamicPersistenceManager::Get();
+    return pRef && pOwner && pManager && s_promote(pManager, pRef, pOwner);
 }
 
 bool PutOnMount(uint32_t aRiderId, uint32_t aMountId) noexcept
@@ -2890,6 +2919,11 @@ std::optional<ActorRuntime> ReadActorRuntime(uint32_t aFormId) noexcept
     result.OwnerScene = pActor->GetExtension()->OwnerSceneId;
     if (const auto* pScene = pActor->GetCurrentScene())
         result.EffectiveScene = pScene->formID;
+    result.ExtraPackage = pActor->extraData.Contains(ExtraDataType::Package);
+    result.ExtraPackageData = HasPackageData(*pActor);
+    result.Persistent = (pActor->flags & TESForm::PERSISTENT) != 0;
+    if (const auto* pSaveLoad = BGSSaveLoadGame::Get())
+        result.Changes = pSaveLoad->ChangeFlags(*pActor, 0xFFFFFFFF);
     return result;
 }
 

@@ -48,6 +48,8 @@ from ..objects import AnimTrace
 from ..comparisons import distance
 from ..utilities import log
 
+PLAYER = 0x14
+
 LUCAN_SHOP = 0x7F6BB  # "What have you got for sale?"
 CLIP_TOPICS = 6  # topics asked before Lucan is taken to have no gesture to give
 CLIP_DELAY = 1.0  # seconds a copy's clip may start after its owner's: 99% of saved starts were within 0.85
@@ -110,6 +112,38 @@ def scenario_released_copy_takes_up_its_ai(ctx):
     finally:
         ctx.joins_with_world("joins again, as a player does")  # with the host's save: a running game's rejoin keeps its own world
         ctx.both_go("the blank cell", "coc QASmoke")  # the end's comparison is of the session, not of this shop (bugs.md, After a guest rejoins)
+
+
+def scenario_copy_unloads_with_stored_package(ctx):
+    # hand-written: the engine path is read in IDA (ExtraDataList::SaveGame 12094, 42528); the pair needs a harness control.
+    """A guest's copy of a game NPC that is not persistent holds a package an interrupt one stored (ExtraPackage and its
+    ExtraPackageData, as dialogue, an alarm or a flee leaves them), then its do-nothing one, while a quest alias holds
+    it. The party leaves and the alias lets go: the guest's game saves the NPC's changes (DemoteReference,
+    StoreChangesOnUnload), which reads the data's package from ExtraPackage unchecked. Keep the pair whole, or the guest
+    crashes, as a guest did coming to Riverwood (actor-ai-and-copies.md, "A copy's stored package")."""
+    ctx.both_go("Riverwood", "coc Riverwood")
+    def candidates():
+        world = (ctx.game("client").read_status() or {}).get("world") or {}
+        return [int(k) for k, a in world.items() if a.get("role") == "copy" and int(k) < 0xFF000000
+                and ((a.get("mod") or {}).get("runtime") or {}).get("persistent") is False]
+    npcs = ctx.wait_for("[client] a copy of a game NPC that is not persistent", candidates, 30)
+    runtime = lambda npc: (ctx.actor_on("client", npc).get("mod") or {}).get("runtime") or {}
+    # One with a running package whose data is stored (not every package has data, or is stored: flag 0x800).
+    copy = next((npc for npc in npcs if (ctx.game("client").rpc({"cmd": "store_package_in_extra", "actor": npc}) or {}).get("ok")), None)
+    if copy is None:
+        raise ctx.failure(f"[client] none of {[f'{n:X}' for n in npcs]} stored a package with its data")
+    ctx.player_command("client", {"cmd": "copy_do_nothing", "actor": copy})  # its InitiateDoNothingPackage runs now
+    ctx.player_command("client", {"cmd": "promote_reference", "ref": copy, "owner": PLAYER})  # as a quest alias fills
+    ctx.wait_for(f"[client] copy {copy:X} reads as held", lambda: runtime(copy).get("persistent"), 5)
+    extras = runtime(copy)
+    log(f"[client] copy {copy:X}: ExtraPackage {extras.get('extra_package')}, ExtraPackageData {extras.get('extra_package_data')}, "
+        f"changes {extras.get('changes', 0):08X}")
+    ctx.both_go("the blank cell", "coc QASmoke")
+    ctx.console_on("client", "pcb")  # Riverwood's cells unload now, not when the buffer next fills
+    ctx.player_command("client", {"cmd": "demote_reference", "ref": copy, "owner": PLAYER})  # the alias clears: saved
+    ctx.wait_for(f"[client] {copy:X}, let go with its cell unloaded, is saved and collected", lambda: not ctx.in_memory("client", copy), 10)
+    if extras.get("extra_package_data") and not extras.get("extra_package"):
+        raise ctx.failure(f"[client] copy {copy:X} kept ExtraPackageData without its ExtraPackage (its save reads a null package)")
 
 
 def scenario_npc_clips_match(ctx):

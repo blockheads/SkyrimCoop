@@ -970,7 +970,9 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         std::optional<uint32_t> GroupId;  // its combat group's id (CombatGroup +0x00): the engine's count from 0
         uint64_t CopyGroupKey{};          // a copy: its owner's group (CopyCombatGroups keeps one group per key)
         uint32_t OwnCombatTarget{};       // what its own combat controller fights (AttackedBy)
+        // ExtraPackage (0x19): the package an interrupt one stored (39186), what 37399 reads beneath it; 0 none.
         uint32_t ExtraPackageFallback{};
+        bool ExtraPackageData = false; // ExtraPackageData (0x6C): that package's data, stored with it
         std::set<uint32_t> Visuals;       // an owner's effects with hit visuals on (burning)
         std::set<uint32_t> ShownVisuals;  // a copy's visuals played for its owner's
         std::vector<OwnerEffects::Held> OwnerEffects; // a copy's owner's active effects (SetCopyEffects)
@@ -1902,6 +1904,13 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     // Asking the running package's procedure: GetCurrentAIProcedure (21521) and a former copy's CheckForNewPackage (39213)
     // read a table at this index with no check, and -1 reads what lies before it: Skyrim crashes.
     bool ReadsProcedure(uint32_t aActor) const { return Actors.at(aActor).ProcedureType >= 0; }
+    // Saving its changes as it unloads or is demoted (StoreChangesOnUnload 35570): ExtraDataList::SaveGame (12094) saves
+    // ExtraPackageData with ExtraPackage's package, read unchecked (42528); data alone reads null and Skyrim crashes.
+    bool SavesOnUnload(uint32_t aActor) const
+    {
+        const auto& cActor = Actors.at(aActor);
+        return !cActor.ExtraPackageData || cActor.ExtraPackageFallback;
+    }
     // Detection (stealth.md): a request queued once (42712), a pass installs and clears it (42704, DetectionRules);
     // while queued, 42702 answers the state at any age. Kept by target: the HUD asks of the player each frame, the
     // host of each guest's copy (HostEye).
