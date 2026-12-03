@@ -84,14 +84,15 @@ bool HookOperation(void* apContext, Script* apScript, uint32_t aOpcode, TESObjec
             {
                 if (const ScriptFunction* cpFn = Script::LookupFunction(aOpcode); cpFn && cpFn->functionName)
                 {
-                    const bool cIsLocalPlayer = apTarget != nullptr && apTarget == PlayerCharacter::Get();
+                    TESObjectREFR* pTarget = cpFn->referenceFunction ? apTarget : nullptr;
+                    const bool cIsLocalPlayer = pTarget != nullptr && pTarget == PlayerCharacter::Get();
                     if (ClassifyConsoleCommand(cpFn->functionName, cpFn->referenceFunction != 0,
                                                cpFn->conditionFunction != nullptr, cIsLocalPlayer) == ConsoleRoute::kHost)
                     {
                         GuestConsoleCommandEvent event;
-                        if (GuestEngine::ResolveConsoleTarget(apTarget, event.TargetActorId, event.TargetObject))
+                        if (GuestEngine::ResolveConsoleTarget(pTarget, event.TargetActorId, event.TargetObject))
                         {
-                            event.Line = apTarget ? StripConsoleTargetPrefix(cLine) : std::string(cLine);
+                            event.Line = StripConsoleTargetPrefix(cLine);
                             World::Runner().Trigger(std::move(event));
                             return true;
                         }

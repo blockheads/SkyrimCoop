@@ -268,10 +268,23 @@ Inventory::Entry FakeHostEngine::TransferContainer(const ContainerTransferReques
     FakeEngine& engine = m_engine;
     Inventory::Entry moved = acRequest.Item;
     const uint32_t cPlayer = Utils::GetFormIdBySessionId(aPlayer);
-    const uint32_t cContainer = acRequest.ContainerActorId ? Utils::GetFormIdBySessionId(acRequest.ContainerActorId)
-                                : acRequest.Container.ModId == ObjectChange::kCreatedModId
-                                    ? World::Get().ctx().at<CreatedIds>().ToGame(acRequest.Container)
-                                    : FormIdOf(acRequest.Container);
+    uint32_t container = 0;
+    if (acRequest.ContainerActorId)
+        container = Utils::GetFormIdBySessionId(acRequest.ContainerActorId);
+    else if (acRequest.Container.ModId == ObjectChange::kCreatedModId)
+    {
+        const uint32_t cCreated = World::Get().ctx().at<CreatedIds>().ToGame(acRequest.Container);
+        if (cCreated && engine.SharedCreated.contains(cCreated))
+            container = cCreated;
+    }
+    else
+        container = FormIdOf(acRequest.Container);
+    const uint32_t cContainer = container;
+    if (!cContainer || (!acRequest.ContainerActorId && !engine.References.contains(cContainer)))
+    {
+        moved.Count = 0;
+        return moved;
+    }
     const uint32_t cItem = ItemForm(moved.BaseId);
     const bool cTake = moved.Count > 0;
     const int32_t cAvailable = cTake ? (acRequest.ContainerActorId ? engine.CountOf(cContainer, cItem) : engine.ContainerCountOf(cContainer, cItem)) : engine.CountOf(cPlayer, cItem);

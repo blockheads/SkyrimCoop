@@ -396,6 +396,8 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     uint32_t ScriptPlaces(uint32_t aAt, uint32_t aBase);
     // NPC base forms for console placeatme in tests (everything else places as a world reference).
     std::set<uint32_t> NpcBases;
+    // Created references shared by host with guests (HostEngine::m_created): unshared ones refuse guest transfers.
+    std::set<uint32_t> SharedCreated;
     // Console command execution in a game: before routing fixes, executes locally; after, guest commands route to host.
     void RunConsoleCommand(const std::string& acLine, uint32_t aTarget = 0);
     // A created container's contents (HostGame::ReadContents); none for no such container.

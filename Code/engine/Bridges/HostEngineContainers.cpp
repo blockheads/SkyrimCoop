@@ -121,11 +121,18 @@ Inventory::Entry HostEngine::TransferContainer(const ContainerTransferRequest& a
 {
     Inventory::Entry moved = ContainerTransfers::Stack(acRequest.Item);
     moved.Count = 0;
-    auto* pContainer = Cast<TESObjectREFR>(TESForm::GetById(
-        acRequest.ContainerActorId ? Utils::GetFormIdBySessionId(acRequest.ContainerActorId)
-        : acRequest.Container.ModId == ObjectChange::kCreatedModId
-            ? World::Get().ctx().at<CreatedIds>().ToGame(acRequest.Container)
-            : ToGame(acRequest.Container)));
+    uint32_t containerFormId = 0;
+    if (acRequest.ContainerActorId)
+        containerFormId = Utils::GetFormIdBySessionId(acRequest.ContainerActorId);
+    else if (acRequest.Container.ModId == ObjectChange::kCreatedModId)
+    {
+        const uint32_t cCreated = World::Get().ctx().at<CreatedIds>().ToGame(acRequest.Container);
+        if (cCreated && IsShared(cCreated))
+            containerFormId = cCreated;
+    }
+    else
+        containerFormId = ToGame(acRequest.Container);
+    auto* pContainer = Cast<TESObjectREFR>(TESForm::GetById(containerFormId));
     auto* pPlayer = Cast<Actor>(TESForm::GetById(Utils::GetFormIdBySessionId(aPlayer)));
     auto* pItem = Cast<TESBoundObject>(TESForm::GetById(ItemForm(moved.BaseId)));
     if (!pContainer || !pPlayer || !pItem || !pContainer->GetContainer())

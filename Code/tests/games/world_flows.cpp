@@ -416,7 +416,9 @@ SCENARIO("A guest's Papyrus MoveTo on an NPC routes to the host and moves everyo
     party.Until(
         [&] {
             const auto& cPos = host.Actors.at(kHorse).Position;
-            return cPos[0] == 900.f && cPos[1] == 200.f && cPos[2] == 10.f;
+            const auto& cGuestPos = guest.Actors.at(cCopy).Position;
+            return cPos[0] == 900.f && cPos[1] == 200.f && cPos[2] == 10.f &&
+                   cGuestPos[0] == 900.f && cGuestPos[1] == 200.f && cGuestPos[2] == 10.f;
         },
-        "the host moves its horse to the marker");
+        "the host moves its horse to the marker and the guest's copy follows");
 }

@@ -9,8 +9,6 @@
 #include <Interface/ConsoleLines.h>
 #include <RTTI.h>
 
-#include <cctype>
-#include <deque>
 #include <mutex>
 #include <optional>
 #include <unordered_map>
@@ -20,30 +18,16 @@ namespace ConsoleHook
 {
 namespace
 {
-struct QueuedCommand
-{
-    std::string Line;
-    uint32_t TargetFormId{0};
-};
-
 std::mutex s_queueLock;
-std::deque<QueuedCommand> s_hostQueue;
+// Keyed by the exact heap Script::text allocation produced inside QueueHostCommand (Script::SetCommand 21883).
+std::unordered_map<const void*, uint32_t> s_hostTargets;
 std::unordered_map<Script*, uint32_t> s_hostCompiled;
 
+thread_local std::optional<uint32_t> t_queueingHostTarget;
 thread_local Script* t_consoleScript = nullptr;
 thread_local bool t_inConsoleInvoke = false;
 thread_local bool t_suppressRouting = false;
 thread_local std::string t_consoleText;
-
-std::string_view TrimAscii(std::string_view aText) noexcept
-{
-    auto isSpace = [](char ch) { return std::isspace(static_cast<unsigned char>(ch)) != 0; };
-    while (!aText.empty() && isSpace(aText.front()))
-        aText.remove_prefix(1);
-    while (!aText.empty() && isSpace(aText.back()))
-        aText.remove_suffix(1);
-    return aText;
-}
 
 template <class T> struct ScopedValue
 {
@@ -53,31 +37,44 @@ template <class T> struct ScopedValue
     ~ScopedValue() noexcept { Ref = std::move(Saved); }
 };
 
-using TCompile = bool(void*, Script*, int32_t, int32_t);
-TCompile* RealCompile = nullptr;
+using TSetCommand = void(Script*, const char*);
+TSetCommand* RealSetCommand = nullptr;
 
-// ScriptCompiler::Compile (21954): safe hook alongside harness CompileAndRun_Impl (441582); compilerName 1 is console.
-bool HookCompile(void* apCompiler, Script* apScript, int32_t aType, int32_t aCompilerName)
+// Script::SetCommand (21883): binds the host target to the exact queue slot allocation created inside QueueHostCommand.
+void HookSetCommand(Script* apScript, const char* acpText)
 {
-    if (aCompilerName != 1 || !apScript)
-        return RealCompile(apCompiler, apScript, aType, aCompilerName);
-
-    std::optional<uint32_t> hostTarget;
+    if (apScript && apScript->text)
     {
         std::scoped_lock lock(s_queueLock);
-        const std::string_view cText = apScript->text ? TrimAscii(apScript->text) : std::string_view{};
-        for (auto it = s_hostQueue.begin(); it != s_hostQueue.end(); ++it)
-        {
-            if (TrimAscii(it->Line) == cText)
-            {
-                hostTarget = it->TargetFormId;
-                s_hostQueue.erase(it);
-                break;
-            }
-        }
+        s_hostTargets.erase(apScript->text);
+        s_hostCompiled.erase(apScript);
+    }
+    RealSetCommand(apScript, acpText);
+    if (apScript && apScript->text && t_queueingHostTarget)
+    {
+        std::scoped_lock lock(s_queueLock);
+        s_hostTargets[apScript->text] = *t_queueingHostTarget;
+    }
+}
+
+using TCompile = bool(void*, Script*, TESObjectREFR*, int32_t, bool);
+TCompile* RealCompile = nullptr;
+
+// ScriptCompiler::Compile (21954): safe 5-arg hook alongside harness CompileAndRun_Impl (441582); name 1 is console.
+bool HookCompile(void* apCompiler, Script* apScript, TESObjectREFR* apTarget, int32_t aCompilerName, bool aUnk5)
+{
+    if (aCompilerName != 1 || !apScript)
+        return RealCompile(apCompiler, apScript, apTarget, aCompilerName, aUnk5);
+
+    std::optional<uint32_t> hostTarget;
+    if (apScript->text)
+    {
+        std::scoped_lock lock(s_queueLock);
+        if (const auto node = s_hostTargets.extract(apScript->text))
+            hostTarget = node.mapped();
     }
 
-    const bool cOk = RealCompile(apCompiler, apScript, aType, aCompilerName);
+    const bool cOk = RealCompile(apCompiler, apScript, apTarget, aCompilerName, aUnk5);
     if (!cOk)
         return false;
 
@@ -105,11 +102,8 @@ bool HookInvoke(Script* apScript, TESObjectREFR* apTarget, void* apUnk3, void* a
     std::optional<uint32_t> hostTarget;
     {
         std::scoped_lock lock(s_queueLock);
-        if (const auto it = s_hostCompiled.find(apScript); it != s_hostCompiled.end())
-        {
-            hostTarget = it->second;
-            s_hostCompiled.erase(it);
-        }
+        if (const auto node = s_hostCompiled.extract(apScript))
+            hostTarget = node.mapped();
     }
 
     if (hostTarget)
@@ -138,6 +132,7 @@ bool HookInvoke(Script* apScript, TESObjectREFR* apTarget, void* apUnk3, void* a
 
 Hooks::Initializer s_hooks([] {
     const HookGate cGate(__FILE__);
+    HOOK_ID(21883, &RealSetCommand, HookSetCommand);
     HOOK_ID(21954, &RealCompile, HookCompile);
     HOOK_ID(21886, &RealInvoke, HookInvoke);
 });
@@ -145,10 +140,7 @@ Hooks::Initializer s_hooks([] {
 
 void QueueHostCommand(std::string aLine, uint32_t aTargetFormId) noexcept
 {
-    {
-        std::scoped_lock lock(s_queueLock);
-        s_hostQueue.push_back({aLine, aTargetFormId});
-    }
+    ScopedValue queueing(t_queueingHostTarget, std::optional<uint32_t>(aTargetFormId));
     ConsoleLines::Execute(aLine.c_str());
 }
 

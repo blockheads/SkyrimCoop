@@ -398,4 +398,12 @@ SCENARIO("An actor's commander set after spawn reaches every game live", "[magic
     party.As(party.Host(), [&] { host.SetActorCommandingActorLive(npc, PlayerCopy(host)); });
     party.Until([&] { return guest.Actors.at(cCopy).Commander == FakeEngine::kPlayer; },
                 "the copy takes the guest's player as its commander live");
+
+    party.As(party.Host(), [&] { host.SetActorCommandingActorLive(npc, 0); });
+    party.Until([&] { return guest.Actors.at(cCopy).Commander == 0; },
+                "clearing the commander reaches the guest's copy");
+
+    party.As(party.Host(), [&] { host.SetActorCommandingActorLive(npc, FakeEngine::kPlayer); });
+    party.Until([&] { return guest.Actors.at(cCopy).Commander == PlayerCopy(guest); },
+                "reassigning the commander to the host's player reaches the guest's copy");
 }

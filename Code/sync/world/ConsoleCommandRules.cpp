@@ -6,6 +6,13 @@
 
 namespace
 {
+constexpr size_t kMaxConsoleLine = 512;
+
+bool IsAsciiSpace(char ch) noexcept
+{
+    return std::isspace(static_cast<unsigned char>(ch)) != 0;
+}
+
 std::string LowerAscii(std::string_view aText)
 {
     std::string out(aText);
@@ -47,19 +54,35 @@ bool IsWorldMutatingGlobalCommand(std::string_view aLowerName) noexcept
     };
     return std::ranges::find(cWorldCommands, aLowerName) != cWorldCommands.end();
 }
+
+bool IsDeniedHostCommand(std::string_view aLowerName) noexcept
+{
+    static constexpr std::array<std::string_view, 32> cDenied{
+        "bat",       "centeroncell", "centeronworld", "clear",  "cls",     "coc",      "cow",
+        "fov",       "help",         "load",          "player", "qqq",     "quitgame", "refreshini",
+        "save",      "saveini",      "screenshot",    "setini", "sgtm",    "sqo",      "sqs",
+        "sqt",       "sqv",          "sucsm",         "sv",     "tai",     "tcai",     "tcl",
+        "tdetect",   "teofis",       "tfc",           "tg",
+    };
+    if (std::ranges::find(cDenied, aLowerName) != cDenied.end())
+        return true;
+    static constexpr std::array<std::string_view, 9> cDeniedMore{
+        "tgm", "tim", "tlb", "tll", "tm", "ts", "tt", "twf", "tws",
+    };
+    return std::ranges::find(cDeniedMore, aLowerName) != cDeniedMore.end();
+}
 } // namespace
 
 std::string StripConsoleTargetPrefix(std::string_view aLine)
 {
-    auto isSpace = [](char ch) { return std::isspace(static_cast<unsigned char>(ch)) != 0; };
-    while (!aLine.empty() && isSpace(aLine.front()))
+    while (!aLine.empty() && IsAsciiSpace(aLine.front()))
         aLine.remove_prefix(1);
-    while (!aLine.empty() && isSpace(aLine.back()))
+    while (!aLine.empty() && IsAsciiSpace(aLine.back()))
         aLine.remove_suffix(1);
 
     const size_t cFirstSpace = [&] {
         for (size_t i = 0; i < aLine.size(); ++i)
-            if (isSpace(aLine[i]))
+            if (IsAsciiSpace(aLine[i]))
                 return i;
         return aLine.size();
     }();
@@ -76,17 +99,58 @@ ConsoleRoute ClassifyConsoleCommand(std::string_view aName, bool aReferenceFunct
         return ConsoleRoute::kLocal;
     const std::string cLower = LowerAscii(aName);
 
+    // Non-reference world commands (e.g. setstage, fw) must route regardless of the currently selected reference.
+    if (!aReferenceFunction)
+        return IsWorldMutatingGlobalCommand(cLower) ? ConsoleRoute::kHost : ConsoleRoute::kLocal;
+
     // Local player target: only world-creating spawns route to the host; personal tweaks/items/drops stay local.
     if (aTargetIsLocalPlayer)
         return IsLocalPlayerHostCommand(cLower) ? ConsoleRoute::kHost : ConsoleRoute::kLocal;
 
     // Non-local reference target (world object or NPC): mutators route to host, read/debug commands stay local.
-    if (aReferenceFunction)
-    {
-        if (aConditionFunction || IsReadOrSelectionCommand(cLower))
-            return ConsoleRoute::kLocal;
-        return ConsoleRoute::kHost;
-    }
+    if (aConditionFunction || IsReadOrSelectionCommand(cLower))
+        return ConsoleRoute::kLocal;
+    return ConsoleRoute::kHost;
+}
 
-    return IsWorldMutatingGlobalCommand(cLower) ? ConsoleRoute::kHost : ConsoleRoute::kLocal;
+bool IsAllowedHostConsoleCommand(HostConsoleTargetKind aTargetKind, std::string_view aLine) noexcept
+{
+    if (aLine.empty() || aLine.size() > kMaxConsoleLine)
+        return false;
+    for (const char ch : aLine)
+        if (ch == '\n' || ch == '\r' || ch == ';' || ch == '\0')
+            return false;
+
+    while (!aLine.empty() && IsAsciiSpace(aLine.front()))
+        aLine.remove_prefix(1);
+    if (aLine.empty())
+        return false;
+
+    size_t verbEnd = 0;
+    while (verbEnd < aLine.size() && !IsAsciiSpace(aLine[verbEnd]))
+        ++verbEnd;
+    const std::string_view cVerb = aLine.substr(0, verbEnd);
+    // Target is carried structurally by the request; reject inline ref overrides (`14.kill`, `player.qqq`).
+    if (cVerb.find('.') != std::string_view::npos)
+        return false;
+
+    const std::string cLower = LowerAscii(cVerb);
+    if (IsDeniedHostCommand(cLower) || IsReadOrSelectionCommand(cLower))
+        return false;
+
+    std::string_view rest = aLine.substr(verbEnd);
+    while (!rest.empty() && IsAsciiSpace(rest.front()))
+        rest.remove_prefix(1);
+
+    switch (aTargetKind)
+    {
+    case HostConsoleTargetKind::kSenderPlayer:
+        return IsLocalPlayerHostCommand(cLower) && !rest.empty();
+    case HostConsoleTargetKind::kHostNpc:
+    case HostConsoleTargetKind::kWorldObject:
+        return true;
+    case HostConsoleTargetKind::kNone:
+        return IsWorldMutatingGlobalCommand(cLower) || (cLower == "set" && !rest.empty());
+    }
+    return false;
 }

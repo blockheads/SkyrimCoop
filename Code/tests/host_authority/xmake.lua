@@ -17,7 +17,8 @@ target("HostAuthorityTests")
               "../../sync/physics/BodyPlayback.cpp", "../../sync/physics/BodyPrediction.cpp",
               "../../sync/physics/BodyStream.cpp", "../../sync/core/RecipeBook.cpp",
               "../../sync/core/MessageTrail.cpp", "../../sync/core/Counters.cpp", "../../sync/tools/ReportPaths.cpp",
-              "../../sync/dialogue/PartyOptionText.cpp", "../../sync/tools/DevCommands.cpp")
+              "../../sync/dialogue/PartyOptionText.cpp", "../../sync/tools/DevCommands.cpp",
+              "../../sync/world/ConsoleCommandRules.cpp")
     add_includedirs(".", "../../sync")
     add_deps("SkyrimEncoding", "Network", "CommonLib")
     add_packages("catch2", "glm", "spdlog", "rpmalloc", "enet6", "entt", "snappy", "libuv")
