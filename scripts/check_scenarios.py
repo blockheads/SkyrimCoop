@@ -10,16 +10,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 REGISTRATIONS = "scripts/coop_harness/registrations.py"
 RECORDED = "scripts/coop_harness/scenarios/recorded/"
-ADDED = re.compile(r"^\+\s*registry\.add\('([^']+)'")
-REMOVED = re.compile(r"^-\s*registry\.add\('([^']+)'")
+# The name in either quote, plain or an f-string.
+ADDED = re.compile(r"""^\+\s*registry\.add\(f?(['"])(?P<name>.+?)\1""")
+REMOVED = re.compile(r"""^-\s*registry\.add\(f?(['"])(?P<name>.+?)\1""")
 
 
 def unstated(registry_diff, recorded_files):
     """The new flows with no origin: `registry_diff` is registrations.py's diff, `recorded_files` {path: text}."""
     # A registration edited in place shows as removed and added: only a name with no removed line is new.
-    removed = {match.group(1) for line in registry_diff.splitlines() if (match := REMOVED.match(line))}
-    missing = [f"{match.group(1)} ({REGISTRATIONS})" for line in registry_diff.splitlines()
-               if (match := ADDED.match(line)) and match.group(1) not in removed and "# hand-written:" not in line]
+    removed = {match['name'] for line in registry_diff.splitlines() if (match := REMOVED.match(line))}
+    missing = [f"{match['name']} ({REGISTRATIONS})" for line in registry_diff.splitlines()
+               if (match := ADDED.match(line)) and match['name'] not in removed and "# hand-written:" not in line]
     missing += [path for path, text in recorded_files.items()
                 if not path.endswith("__init__.py") and not re.search(r"^# (recorded|hand-written):", text, re.M)]
     return missing

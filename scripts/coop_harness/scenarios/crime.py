@@ -317,7 +317,6 @@ def guard_arrest(ctx, outcome="jail", offender="client"):
     chest_before = ctx.container_items("", SMALL_CHEST)
     inventory = {g: {item: ctx.item_count(g, 0x14, item) or 0 for item in (set(chest_before) | set(JAIL_ITEMS)) - {0xF}}
                  for g in ("", "client")}
-    gold = ctx.party_gold()
     start_golds = ctx.player_golds()
     refs = ctx.player_command("", {"cmd": "world_state"})["references"]
     owner = next(r.get("owner", 0) for r in refs if r["id"] == SMALL_CHEST)

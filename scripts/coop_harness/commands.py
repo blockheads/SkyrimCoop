@@ -1,10 +1,9 @@
 """Commands for the co-op harness."""
-from .source_tags import SOURCE_TAGS
+from .source_tags import tags_for
 from pathlib import Path
 import argparse
 import collections
 import contextlib
-import fnmatch
 import json
 import math
 import random
@@ -523,8 +522,6 @@ class Commands:
                 print(ctx.crash_report("", follow_log, ours=not args.vanilla))
         log(f"Crashed {crashes} of {args.runs} runs")
 
-    def source_matches(ctx, path):
-        return [(pattern, tags) for pattern, tags in SOURCE_TAGS if fnmatch.fnmatchcase(path, pattern)]
 
     def affected_source(ctx, path):
         if path.startswith("Code/tests/specs/"):
@@ -549,12 +546,12 @@ class Commands:
         if args.check:
             sources = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "Code").rglob("*")
                              if p.is_file() and ctx.affected_source(p.relative_to(ROOT).as_posix()))
-            uncovered = [path for path in sources if not ctx.source_matches(path)]
+            uncovered = [path for path in sources if tags_for(path) is None]
             for path in uncovered:
                 print(f"no tag for {path}")
             if uncovered:
-                raise ctx.failure(f"{len(uncovered)} source file(s) have no SOURCE_TAGS pattern")
-            print(f"SOURCE_TAGS covers all {len(sources)} files under Code/ (excluding other Code/tests/).")
+                raise ctx.failure(f"{len(uncovered)} source file(s) have no tags (scripts/coop_harness/source_tags.py)")
+            print(f"source_tags.py tags all {len(sources)} files under Code/ (excluding other Code/tests/).")
             if not args.run:
                 return
 
@@ -564,19 +561,18 @@ class Commands:
         for path in sorted({Path(path).as_posix() for path in paths}):
             if not ctx.affected_source(path):
                 continue
-            matches = ctx.source_matches(path)
-            if not matches:
+            tags = tags_for(path)
+            if tags is None:
                 print(f"no tag for {path}")
                 uncovered.append(path)
-            for pattern, tags in matches:
-                for tag in tags:
-                    reasons[tag].append((path, pattern))
+            for tag in tags or ():
+                reasons[tag].append(path)
 
         print("tags: " + (", ".join(sorted(reasons)) or "none"))
         for tag in sorted(reasons):
             print(f"  {tag}:")
-            for path, pattern in reasons[tag]:
-                print(f"    {path} <- {pattern}")
+            for path in reasons[tag]:
+                print(f"    {path}")
         if 'core' in reasons:
             print("core changed: the full suite covers this, run it before a release")
             if args.run:
@@ -587,7 +583,7 @@ class Commands:
         for name in names:
             print(f"  {name}")
         if uncovered:
-            raise ctx.failure(f"{len(uncovered)} changed source file(s) have no SOURCE_TAGS pattern; no scenarios run")
+            raise ctx.failure(f"{len(uncovered)} changed source file(s) have no tags (source_tags.py); no scenarios run")
         if args.run and names:
             if len(names) == len(ctx.registry):
                 raise ctx.failure("affected selected the full suite; run it explicitly with scenario")
@@ -1093,6 +1089,7 @@ class Commands:
         hist.add_argument("--limit", type=int, default=0, help="show only the top N rows")
         hist.add_argument("--failing", action="store_true", help="only flows with at least one failure")
         hist.add_argument("--gate-ready", action="store_true", help="only flows meeting the shuffled pass streak for gate")
+        hist.add_argument("--branch", help="only runs on this branch (every checkout's runs share one file)")
         hist.add_argument("--streak", type=int, default=5, help="consecutive shuffled passes needed for gate (default 5)")
         play = commands.add_parser("play", help="manual play: the game you control in a window, the other follows it, off-screen with a live view")
         play.add_argument("--control", choices=("host", "guest"), default="host", help="the game you play (default host)")
@@ -1175,7 +1172,7 @@ class Commands:
     def command_history(ctx, args):
         """Prints per-flow pass rates, average durations, and shuffled admission streaks."""
         from .runner import read_history, summarize_history
-        records = read_history(ctx.history_path())
+        records = [r for r in read_history(ctx.history_path()) if not args.branch or r.get("branch") == args.branch]
         if not records:
             print(f"No flow history yet ({ctx.history_path()}).")
             return

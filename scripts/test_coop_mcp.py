@@ -596,6 +596,13 @@ class ScenarioOrigins(unittest.TestCase):
                 "+    registry.add('new', [], lambda ctx: f(ctx), doc='x')\n")
         self.assertEqual(check_scenarios.unstated(diff, {}), [f"new ({check_scenarios.REGISTRATIONS})"])
 
+    def test_double_quoted_and_f_string_names_are_checked(self):
+        diff = ('+    registry.add("d", [], lambda ctx: f(ctx))\n'
+                '+        registry.add(f"e-{game}", [], run)\n'
+                '+    registry.add("g", [], run)  # hand-written: a feature\n')
+        self.assertEqual(check_scenarios.unstated(diff, {}),
+                         [f"d ({check_scenarios.REGISTRATIONS})", f"e-{{game}} ({check_scenarios.REGISTRATIONS})"])
+
 
 class ClosesIn(unittest.TestCase):
     def ctx(self, rows, places):

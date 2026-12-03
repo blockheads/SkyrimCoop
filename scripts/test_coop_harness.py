@@ -23,6 +23,7 @@ from coop_harness.errors import TestFailure
 from coop_harness.game import Game
 from coop_harness.registry import Registry
 from coop_harness.scenarios import dialogue, specs
+from coop_harness.source_tags import tags_for
 
 
 class Harness(unittest.TestCase):
@@ -3450,6 +3451,18 @@ class RidersBadClips(unittest.TestCase):
         self.assertEqual(bad_clip_spans("client", self.samples(0.05)), [])
 
 
+class SourceTags(unittest.TestCase):
+    def test_a_file_takes_its_listing_else_its_pattern_else_its_deepest_folder(self):
+        self.assertEqual(tags_for("Code/sync/core/ItemIds.h"), {"objects", "inventory"})  # listed, any extension
+        self.assertEqual(tags_for("Code/sync/core/ItemIds.cpp"), {"objects", "inventory"})
+        self.assertEqual(tags_for("Code/encoding/Structs/AnimationGraphDescriptor_New.h"), {"animation", "hands", "movement"})
+        self.assertEqual(tags_for("Code/sync/combat/Brand_New.cpp"), {"combat"})
+        self.assertEqual(tags_for("Code/plugin/Ui/Deep/Er/New.cpp"), {"session", "ui"})
+        self.assertEqual(tags_for("Code/plugin/Diagnostics/New.cpp"), set())  # no duo flow
+        self.assertEqual(tags_for("scripts/anything.py"), {"core"})
+        self.assertIsNone(tags_for("Elsewhere/New.cpp"))
+
+
 class LocalPaths(unittest.TestCase):
     """scripts/local_paths.py: the environment, then ~/.config/skyrimcoop/paths.env, then Steam's default."""
     SCRIPT = Path(__file__).resolve().parent / "local_paths.py"
@@ -3597,6 +3610,14 @@ class TestSpeedAndTiers(unittest.TestCase):
             res = FlowResult("demo-flow", 4.25, [("action", TestFailure("boom"))], True, {})
             self.session.record_flow_history(res, shuffled=False, seed=None, commit="def5678")
             self.assertEqual(summarize_history(read_history(path), gate_streak=5)["demo-flow"]["shuffled_streak"], 0)
+
+    def test_flow_history_is_the_main_checkouts_and_interleaved_commits_keep_their_streaks(self):
+        from coop_harness.runner import summarize_history
+        with patch.dict(os.environ, {"COOP_DUO_HOME": "/shared/coop-test"}):
+            self.assertEqual(self.session.history_path(), Path("/shared/coop-test/flow-history.jsonl"))
+        # Two worktrees' shuffled passes at two commits, interleaved: each commit's streak counts its own.
+        records = [{"name": "f", "passed": True, "shuffled": True, "commit": c} for c in ("a", "b") * 3]
+        self.assertEqual(summarize_history(records)["f"]["shuffled_streak"], 3)
 
     def test_reset_skips_aligned_angles_and_always_sets_the_world(self):
         session = self.session
@@ -4068,7 +4089,7 @@ class PackDuoTests(unittest.TestCase):
 
             # finishes_join lowers guest memory.high.
             guest_writes = []
-            with patch.object(session, "apply_pack_world_memcap", side_effect=lambda _game=None: guest_writes.append(_game)) as mem_mock, \
+            with patch.object(session, "apply_pack_world_memcap", side_effect=lambda _game=None: guest_writes.append(_game)), \
                  patch.object(session, "wait_for", return_value=True), \
                  patch.object(session, "join_status", return_value={"joining": False}), \
                  patch.object(session, "game_state", return_value={"online": True}), \

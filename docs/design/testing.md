@@ -45,7 +45,9 @@ checks that every discovered case ran. Unit-test organization is unchanged by th
 
 ## Discover and select
 
-These commands require no Skyrim processes:
+These commands require no Skyrim processes. `affected` picks the flows a change needs from each changed file's tags
+(`scripts/coop_harness/source_tags.py`: its folder's, unless the file is listed); `affected --check`, in the gate,
+fails on a file with none.
 
 ```bash
 python3 scripts/coop_test.py --help
@@ -67,7 +69,8 @@ Unknown names or tags fail. The six former equip/draw/drift scenarios are replac
 | `player-equipment-guest` | Equip, draw, sheathe, remove; observe owner and host copy (the host's side: GameTests) |
 | `npc-equipment-lifecycle` | Equip, remove, strip the copy, wait for snapshot repair on the same NPC |
 
-There are no aliases for removed names. [The coverage ledger](test-coverage.md) records every old destination.
+There are no aliases for removed names. The old destinations are in the coverage ledger (`docs/design/test-coverage.md`
+at `b7b43a3bd`) up to 2026-11-26, and in [the full run's audit](../audit/full-run-2026-12-02.md) after.
 Late join, first creation, unloaded actors, message ordering and failure paths keep fresh fixtures.
 
 The default Skyrim selection omits `input`, `late-save`, `heavy`, and scenarios requiring two accounts. A tag run omits
@@ -400,7 +403,7 @@ its body unstages and thaws in a `finally`. It is step 1 of the bug-fix flow; th
 ## Playthrough flows (2026-11-05)
 
 Real stretches of play as ordered, checked steps (a quest from start to reward, doors, a dungeon fight, loot), booted
-from a save: [playthrough-flows.md](playthrough-flows.md). A step passes when the game state is right; a difference
+from a save (`docs/design/playthrough-flows.md` at `b7b43a3bd`). A step passes when the game state is right; a difference
 players would see marks it `SEEN` and the flow goes on; cosmetic copy differences are only listed. Combined runs, not
 the push gate:
 

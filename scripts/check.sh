@@ -139,8 +139,11 @@ step "check collision metrics" "$PY" -m unittest discover -s scripts -p test_col
 step "check gate configure" "$PY" -m unittest discover -s scripts -p test_check.py
 step "check repro MCP" "$PY" -m unittest discover -s scripts -p test_coop_mcp.py
 step "check scenario origins" "$PY" scripts/check_scenarios.py
+step "check affected tags" "$PY" scripts/coop_test.py affected --check
 step "check layout" "$PY" scripts/check_layout.py --strict
-if command -v ruff > /dev/null; then step "check Python" ruff check scripts; else echo "  check Python: ruff not installed, skipped"; fi
+# ruff is one of the scripts' packages (pyproject.toml); missing, the step fails rather than skipping.
+if command -v ruff > /dev/null; then step "check Python" ruff check scripts
+else step "check Python" bash -c 'echo "ruff not installed: python3 -m pip install ruff (or uv tool install ruff)"; exit 1'; fi
 step "check stack walks" "$PY" -m unittest discover -s scripts -p test_stack_walk.py
 step "check IDA hooks" "$PY" -m unittest discover -s scripts -p 'test_ida_hook.py'
 step "check RE notes" bash -c "$PY -m unittest discover -s scripts -p test_check_re.py && $PY scripts/check_re.py"
