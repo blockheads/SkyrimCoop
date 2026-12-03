@@ -187,7 +187,7 @@ TEST_CASE("A copy's graph loops as its owner's with no action to follow", "[anim
     // The copy's graph takes its owner's steps and seed from its stream.
     for (auto* engine : {&host, &guest})
     {
-        engine->Loop = FakeEngine::GraphLoop{"CounterIdle", "CounterArms", 4000, 3};
+        engine->Loop = FakeEngine::GraphLoop{"CounterIdle", "CounterArms", 800, 3};
         engine->Graph = FakeGraphRules{};
     }
     uint32_t lucan = 0;
@@ -218,7 +218,7 @@ TEST_CASE("A copy arriving mid-loop is in its owner's loop from its sync point",
     // spawn's graph state holds no clip time or loop count; its stream's sync point does (Havok's internal state).
     for (auto* engine : {&host, &guest})
     {
-        engine->Loop = FakeEngine::GraphLoop{"CounterIdle", "CounterArms", 4000, 2};
+        engine->Loop = FakeEngine::GraphLoop{"CounterIdle", "CounterArms", 800, 2};
         engine->Graph = FakeGraphRules{};
     }
     uint32_t lucan = 0;
@@ -227,7 +227,7 @@ TEST_CASE("A copy arriving mid-loop is in its owner's loop from its sync point",
         auto& owner = host.Actors.at(lucan);
         owner.GraphState = "CounterArms";
         owner.GraphRandom = 0x7DE6C53E;
-        owner.LoopFrames = 700;
+        owner.LoopFrames = 140;
         owner.LoopsSeen = 1;
         owner.LoopsToSend = 2;
     });

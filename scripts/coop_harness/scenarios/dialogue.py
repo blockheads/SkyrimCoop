@@ -528,7 +528,6 @@ def scenario_dialogue_options_are_the_hosts(ctx):
     its menu lists the coin. The client picks it: the host's game says Brenuin's answer, its script runs for the client
     (party-model.md, rule 2) and takes one coin from the guest's gold only (a spend is its spender's,
     inventory-changes.md "Gold"); the chat on both games names who said it. With no gold, nobody's menu lists the coin."""
-    gold = ctx.party_gold()
     start_golds = ctx.player_golds()
     npc, _, copy = ctx.spawn_host_npc(BRENUIN, restrained=True)
     try:

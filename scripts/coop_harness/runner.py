@@ -1,5 +1,5 @@
 """Runner for the co-op harness."""
-from .source_tags import SOURCE_TAGS
+from .source_tags import all_tags
 import argparse
 import contextlib
 import json
@@ -58,7 +58,7 @@ def summarize_history(records, *, gate_streak=5):
         if not name:
             continue
         entry = stats.setdefault(name, {
-            "runs": 0, "passes": 0, "seconds": 0.0, "shuffled_streak": 0,
+            "runs": 0, "passes": 0, "seconds": 0.0, "streaks": {},
             "last_passed": False, "last_ts": "",
         })
         entry["runs"] += 1
@@ -68,13 +68,12 @@ def summarize_history(records, *, gate_streak=5):
         entry["seconds"] += float(record.get("seconds") or 0.0)
         entry["last_passed"] = ok
         entry["last_ts"] = record.get("ts") or entry["last_ts"]
-        # The streak is one revision's: any failure or a new commit starts it over.
-        if not ok or record.get("commit") != entry.get("commit"):
-            entry["shuffled_streak"] = 0
-        entry["commit"] = record.get("commit")
-        if ok and record.get("shuffled"):
-            entry["shuffled_streak"] += 1
+        # The streak is one revision's (worktrees' runs interleave in one file): a failure starts it over.
+        commit = entry["commit"] = record.get("commit")
+        streak = entry["streaks"].get(commit, 0)
+        entry["streaks"][commit] = 0 if not ok else streak + 1 if record.get("shuffled") else streak
     for entry in stats.values():
+        entry["shuffled_streak"] = entry["streaks"].get(entry.get("commit"), 0)
         entry["avg_seconds"] = round(entry["seconds"] / entry["runs"], 2) if entry["runs"] else 0.0
         entry["gate_ready"] = entry["shuffled_streak"] >= gate_streak
     return stats
@@ -96,9 +95,9 @@ class FlowResult:
 class Runner:
     def validate_source_tags(ctx):
         known = set().union(*(flow.tags for flow in ctx.registry.values())) | {'core'}
-        for pattern, tags in SOURCE_TAGS:
+        for where, tags in all_tags():
             if unknown := tags - known:
-                raise ctx.failure(f"SOURCE_TAGS {pattern}: unknown tag(s) {sorted(unknown)}")
+                raise ctx.failure(f"source_tags.py {where}: unknown tag(s) {sorted(unknown)}")
 
     def with_accounts(ctx, names, requested=()):
         """Without a second Steam account (COOP_CLIENT_USER), the scenarios needing one only when named."""
@@ -131,11 +130,30 @@ class Runner:
         return names
 
     def history_path(ctx):
-        return TEST_HOME / HISTORY_FILE
+        """The main checkout's, where every worktree's runs land (beside the duo lock)."""
+        from .actions.repro import duo_home
+        return duo_home() / HISTORY_FILE
 
-    def git_head(ctx):
+    def fold_local_history(ctx):
+        """This checkout's runs from before the history was shared (its own build/coop-test), into the shared file;
+        rows already there are skipped, so it can run again."""
+        local, shared = TEST_HOME / HISTORY_FILE, ctx.history_path()
+        if not local.exists() or local.resolve() == shared.resolve():
+            return
+        def key(record):
+            return record.get("ts"), record.get("name"), record.get("commit"), record.get("seconds")
+        have = {key(record) for record in read_history(shared)}
+        new = [record for record in read_history(local) if key(record) not in have]
+        if not new:
+            return
+        branch = ctx.git_head(ref="--abbrev-ref")
+        shared.parent.mkdir(parents=True, exist_ok=True)
+        with shared.open("a", encoding="utf-8") as fh:
+            fh.writelines(json.dumps({"branch": branch, **record}) + "\n" for record in new)
+
+    def git_head(ctx, *, ref="--short"):
         try:
-            res = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"],
+            res = subprocess.run(["git", "-C", str(ROOT), "rev-parse", ref, "HEAD"],
                                  capture_output=True, text=True, timeout=5)
             return res.stdout.strip() if res.returncode == 0 else ""
         except OSError:
@@ -152,8 +170,10 @@ class Runner:
             "shuffled": bool(shuffled),
             "seed": seed,
             "commit": commit,
+            "branch": ctx.git_head(ref="--abbrev-ref"),
         }
         try:
+            ctx.fold_local_history()
             path = ctx.history_path()
             path.parent.mkdir(parents=True, exist_ok=True)
             with path.open("a", encoding="utf-8") as fh:

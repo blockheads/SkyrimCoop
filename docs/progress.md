@@ -452,6 +452,21 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 
 ### Tests and harness
 
+- **2026-12-03: the suite's health check, first fixes.** The two slowest `GameTests` cases (the copy's graph loop,
+  48 s and 27 s, `animation_replay_flows.cpp`) set the gate's GameTests time: their fake loop is now 800 frames, not
+  4000 (9.7 s and 5.5 s; 64 of 64 at load 26). `check_scenarios.py` compares the registry's names at the base and the branch
+  (a quoted or f-string name escaped it, and a move into a loop read as new). Dead harness lines removed (`dialogue_stress.py`'s Andurs leftovers,
+  `ANDURS`, `FlightTrace.DELAY`, an unused import). `source_tags.py` rewritten: a file takes its folder's tags unless
+  listed (by path without extension), so the 322 files no pattern matched have tags (their feature's, read file by
+  file after the review) and every file tagged before keeps the same but unit tests (no duo flow); `affected --check` runs in 0.1 s (was 76 s) and is in `check.sh`. The flow history
+  is the main checkout's (`duo_home()`, beside the duo lock) with each run's branch, `history --branch`, streaks per
+  commit; a checkout's own older file is folded in, rows already there skipped (134 rows so far; one worktree's was
+  already gone with it). Docs: `bugs.md` drops
+  three entries already fixed (the frozen speaker, the staging spot, the strafe check) and the deleted green-flash
+  bullet, notes deleted flows where they were the repro, and gets the audit's knockdown entry; `testing.md`'s two
+  deleted notes point at `b7b43a3bd`. Dated measurements naming deleted flows stay as they are. Still open: GameTests'
+  wall clock (`bugs.md`, "The gate fails on GameTests now and then"), a timed full run, combined runs on a cadence.
+  `check.sh` fails when ruff is missing (it skipped, and five unused locals had piled up: removed).
 - **2026-12-02: three end-to-end `journey` flows beside the gate.** Added `journey-first-session` (main-menu join, character creation, arrival beside host, chest loot, quit to main menu, rejoin as kept character with items; 51–66 s), `journey-dungeon-trip` (fast travel, load door, pressure plate, host melee + guest spell combat with kill credit and ragdoll rest, corpse + chest Take All, guest-initiated + host quest stages; 45–50 s), and `journey-town-visit` (NPC dialogue, barter with single purse deduction, witnessed theft + guard fine, shared wait across midnight, host save + load keeping party, positions, and items; 65–78 s) under `--tag journey` (`scripts/coop_harness/scenarios/journeys.py`). All three passed **5 of 5** under `--shuffle` (`--seed 264094314`) with zero dirty baselines.
 - **2026-12-02: the full run's audit** (`docs/audit/full-run-2026-12-02.md`): the 395 default flows outside the gate,
   each read against `GameTests`: keep 160, merge 67, delete 110 (16 more after a `GameTests` gap), fix 18, bug 24;

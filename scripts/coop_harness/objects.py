@@ -332,7 +332,6 @@ class FlightTrace:
             ...
         log(trace.report(target))"""
 
-    DELAY = 0.1  # BodyService::kDelayMs
 
     def __init__(self, ctx, name, refs):
         _game = ctx.host
@@ -414,7 +413,7 @@ class FlightTrace:
                     jumps.append((abs(math.dist(p, previous[0]) - math.dist(shown, previous[1])), t - start))
                 previous = (p, shown)
             return gaps, jumps
-        # The playback's delay: at least DELAY, more when the line is late (BodyService::PlaybackTick); fitted.
+        # The playback's delay: at least BodyService::kDelayMs, more when the line is late (BodyService::PlaybackTick); fitted.
         delay = min((d / 100 for d in range(5, 41)), key=lambda d: (lambda g: sum(x for x, _ in g) / len(g) if g else 1e9)(follow(d)[0]))
         gaps, jumps = follow(delay)
         if not gaps:

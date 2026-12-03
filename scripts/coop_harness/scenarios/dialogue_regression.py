@@ -177,7 +177,6 @@ def same_topic_mouse(ctx):
 
 def _same_topic_mouse(ctx):
     folder = evidence.evidence_folder('same-topic-mouse')
-    purse = ctx.party_gold()
     start_golds = ctx.player_golds()
     if any(ctx.item_count(name, 0x14, GOLDEN_CLAW) for name in ('', 'client')):
         raise ctx.failure('the same-topic fixture needs both players to start without the golden claw')
