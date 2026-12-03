@@ -6,6 +6,7 @@
 
 struct ActivateRequest;
 struct ContainerChangeRequest;
+struct ConsoleCommandRequest;
 struct HostCharacters;
 struct HostWorldGame;
 struct HostPlayers;
@@ -32,6 +33,8 @@ struct HostObjects
     void OnContainerChange(const ContainerChangeRequest& acRequest, ConnectionId_t aSender) const noexcept;
     // A guest's state row: only a destructible's health, taken as damage (DestructionRow::GuestDamages).
     void OnObjectState(const ObjectStateRequest& acRequest, ConnectionId_t aSender) const noexcept;
+    // A guest's world-mutating console command, executed on the host against the resolved target.
+    void OnConsoleCommand(const ConsoleCommandRequest& acRequest, ConnectionId_t aSender) const noexcept;
 
     const HostPlayers& m_players;
     const HostCharacters& m_characters;

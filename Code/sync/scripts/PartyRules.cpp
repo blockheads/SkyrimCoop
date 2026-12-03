@@ -101,6 +101,10 @@ Routing RouteOf(const CallFacts& acFacts) noexcept
         if (acFacts.GuestCause && acFacts.Target == Target::kGuestCharacter)
             return {.To = Destination::kCauseGame, .Original = false};
     }
+    // A guest's Papyrus MoveTo on a non-player reference (an NPC or shared world ref): the host moves it for everyone.
+    if (acFacts.Guest && cKind == Call::kBody && acFacts.Reach.Move && acFacts.Target == Target::kNone &&
+        !acFacts.OwnQuest && !acFacts.InOwnQuest && !acFacts.SystemObject && !acFacts.Startup && !acFacts.InSystemQuest)
+        return {.To = Destination::kHost, .Original = false};
     // Startup lifecycle UI stays local even with a guest cause; modal boxes (52269/442726) broadcast from the host's story only.
     if (acFacts.Startup && (cKind == Call::kControls || cKind == Call::kScreen))
         return {};

@@ -27,6 +27,7 @@ void ActorAiState::Serialize(Wire::Buffer::Writer& aWriter) const noexcept
     Serialization::WriteVarInt(aWriter, GroupTargets.size());
     for (const uint32_t cSessionId : GroupTargets)
         Serialization::WriteVarInt(aWriter, cSessionId);
+    Serialization::WriteVarInt(aWriter, CommanderId);
 }
 
 void ActorAiState::Deserialize(Wire::Buffer::Reader& aReader) noexcept
@@ -54,4 +55,5 @@ void ActorAiState::Deserialize(Wire::Buffer::Reader& aReader) noexcept
     GroupTargets.resize(Serialization::ReadCount(aReader, 1024));
     for (uint32_t& sessionId : GroupTargets)
         sessionId = Serialization::ReadVarInt(aReader) & 0xFFFFFFFF;
+    CommanderId = static_cast<uint32_t>(Serialization::ReadVarInt(aReader) & 0xFFFFFFFF);
 }
