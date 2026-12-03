@@ -478,6 +478,7 @@ SCENARIO("A /tpa landing while a down player's respawn move is queued stands it 
     party.Until([&] { return !death.IsDown(); }, "the guest gets up in the inn, where the summon took it",
                 [&] { return std::format("guest in {:X}", guest.GetPlayerParentCellId()); });
     CHECK(guest.GetPlayerParentCellId() == inn);
+    CHECK(At(guest) == glm::vec3(800.f, 900.f, 0.f)); // on the summon's spot, not placed beside it
 }
 
 SCENARIO("Rebuilding a player's copy retains its owner's latest magicka", "[death][values]")

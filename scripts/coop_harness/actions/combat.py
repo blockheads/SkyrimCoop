@@ -616,7 +616,8 @@ class CombatActions:
 
     def stands_beside_wall(ctx, instance, east=100.0):
         """That game's player stands on a flat floor with a wall less than `east` units east of it and no floor near its
-        height past it (an outer wall): a spot `east` units east at its height is out of the map. Candidates from the
+        height past it (an outer wall): a spot `east` units east at its height is out of the map. Room to the west,
+        so a checked spot beside it exists. Candidates from the
         terrain scan, each checked with the game's rays (a wall east, nothing under the spot past it); put_player."""
         scan = ctx.terrain_scan(instance, radius=900.0, cell=20.0)
         reached, _ = terrain_views.walk(scan)
@@ -635,7 +636,8 @@ class CombatActions:
             return {"wall": [round(v) for v in wall["point"]], "under": under.get("point") and [round(v) for v in under["point"]]}
         tried = 0
         for (row, col), z in sorted(reached.items(), key=lambda item: math.dist(terrain_views.centre(scan, *item[0]), here[:2])):
-            if not flat(row, col, z) or tried >= 400:
+            room = all(abs(reached.get((row + r, col - c), 1e9) - z) < 4 for r in (-2, 0, 2) for c in range(1, 9))
+            if not flat(row, col, z) or not room or tried >= 400:
                 continue
             tried += 1
             x, y = terrain_views.centre(scan, row, col)
@@ -670,7 +672,7 @@ class CombatActions:
         origin = [anchor[0] + way[0] / length * 40, anchor[1] + way[1] / length * 40, anchor[2] + 100]
         sight = (ctx.player_command(victim, {"cmd": "ray", "from": origin, "to": [start[0], start[1], start[2] + 100],
                                               "layer": 30}) or {}).get("ray") or {}
-        if sight.get("hit") and sight.get("ref") != 0x14:
+        if report["gap"] > 40 and sight.get("hit") and sight.get("ref") != 0x14:
             raise ctx.failure(f"[{victim or 'host'}] respawned behind a wall from the standing player: {report} (ray {sight})")
         if report["gap"] > 300:
             raise ctx.failure(f"[{victim or 'host'}] respawned {report['gap']} units from the standing player: {report}")
@@ -680,10 +682,14 @@ class CombatActions:
             floor = ctx.floor_under(victim, here, above=60.0, below=3000.0)
             if worst is None or here[2] - floor[2] < worst[0]:
                 worst = (here[2] - floor[2], [round(v) for v in here], round(floor[2]))
-        report.update({"deepest": round(worst[0]), "at": worst[1], "floor": worst[2]})
+        footing = ctx.local_player(victim).get("character_state")
+        report.update({"deepest": round(worst[0]), "at": worst[1], "floor": worst[2], "end_gap": round(here[2] - floor[2]),
+                       "state": footing})
         log(f"[{victim or 'host'}] after its respawn: {report}")
         if worst[0] < -20:
             raise ctx.failure(f"[{victim or 'host'}] stood {-worst[0]:.0f} units inside or under the floor after its respawn: {report}")
+        if footing != ON_GROUND or here[2] - floor[2] > 20:
+            raise ctx.failure(f"[{victim or 'host'}] is not standing on the floor after its respawn: {report}")
         return report
 
 

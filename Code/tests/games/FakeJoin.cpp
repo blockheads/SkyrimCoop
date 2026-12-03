@@ -618,15 +618,7 @@ bool FakeEngine::PlacePlayerBeside(const glm::vec3& acAnchor, uint32_t aSlot) no
                 return std::optional{CheckedPlacement::Hit{true, {acFrom.x, acFrom.y, *cFloor}, {0.f, 0.f, 1.f}}};
             return std::optional{CheckedPlacement::Hit{false, acTo}};
         }
-        // A ray starting within 35 units of another actor's centre meets what it stands against (seen: a teammate
-        // pressed to a door frame refused every bearing).
-        const bool cInActor = std::ranges::any_of(Actors, [&](const auto& acActor) {
-            const auto& [cId, cActor] = acActor;
-            return cId != kPlayer && cActor.Cell == player.Cell && !cActor.Disabled &&
-                   glm::distance(glm::vec2(acFrom), glm::vec2(cActor.Position[0], cActor.Position[1])) < 35.f &&
-                   acFrom.z >= cActor.Position[2] && acFrom.z <= cActor.Position[2] + 128.f;
-        });
-        return std::optional{CheckedPlacement::Hit{!PlacementClear || cInActor, acTo}};
+        return std::optional{CheckedPlacement::Hit{!PlacementClear, acTo}};
     }, aSlot);
     if (!cSpot) return false;
     std::copy_n(&cSpot->x, 3, player.Position);

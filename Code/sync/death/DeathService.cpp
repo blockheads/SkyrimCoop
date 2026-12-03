@@ -143,6 +143,7 @@ void DeathService::OnRespawn(const NotifyPlayerRespawn& acMessage) noexcept
     if (!travel.CellAt(acMessage.WorldSpaceId, acMessage.CellId, acMessage.Position))
         return;
     m_respawn = acMessage;
+    m_respawnBeside = true;
     travel.FollowTo(acMessage.WorldSpaceId, acMessage.CellId, acMessage.Position, acMessage.Heading, true);
 }
 
@@ -155,6 +156,8 @@ void DeathService::OnPartyTravel(const NotifyPartyTravel& acMessage) noexcept
     m_respawn->CellId = acMessage.CellId;
     m_respawn->Position = acMessage.Position;
     m_respawn->Heading = acMessage.Heading;
+    // The party's spot: it stands where the party stacks.
+    m_respawnBeside = false;
 }
 
 void DeathService::OnPartySummon(const NotifyPartySummon& acMessage) noexcept
@@ -170,7 +173,7 @@ void DeathService::OnRespawnArrival(const PlayerArrivedEvent& acEvent) noexcept
         return;
     // Landed on the anchor's spot: beside it on a floor rays found, else it stays there (player-travel.md, "Respawn").
     const auto cRespawn = *std::exchange(m_respawn, std::nullopt);
-    if (!m_playerBridge.PlacePlayerBeside(cRespawn.Position, cRespawn.Slot))
+    if (m_respawnBeside && !m_playerBridge.PlacePlayerBeside(cRespawn.Position, cRespawn.Slot))
         spdlog::info("DeathService: no floor beside the respawn's anchor; standing on its spot");
     m_playerBridge.RevivePlayer();
     // Its death's ragdoll would stay in the world, the skeleton on its bodies (physics.md, "A revived player's ragdoll").

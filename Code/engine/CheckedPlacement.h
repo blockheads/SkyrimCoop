@@ -45,9 +45,7 @@ std::optional<glm::vec3> Beside(const glm::vec3& acAnchor, Cast&& aCast, uint32_
                 const glm::vec3 cStart = cFeet + glm::vec3(0.f, 0.f, height);
                 clear = cClear(cStart, cStart + glm::vec3(std::sin(cRay) * 35.f, std::cos(cRay) * 35.f, 0.f));
             }
-        // From the anchor's capsule's edge: what an actor standing there touches is not between them.
-        const glm::vec3 cEdge = acAnchor + cOffset * (40.f / 120.f) + glm::vec3(0.f, 0.f, 100.f);
-        if (clear && cClear(cEdge, cFeet + glm::vec3(0.f, 0.f, 100.f)))
+        if (clear && cClear(acAnchor + glm::vec3(0.f, 0.f, 100.f), cFeet + glm::vec3(0.f, 0.f, 100.f)))
             return cFeet;
     }
     return std::nullopt;

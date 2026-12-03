@@ -66,14 +66,16 @@ TEST_CASE("Players placed beside one anchor at once start a third of a turn apar
     CHECK(glm::distance(*cFirst, *cSecond) == Approx(120.f * std::sqrt(3.f)).margin(0.01));
 }
 
-TEST_CASE("An anchor pressed against something still gets a spot beside it", "[checked-placement]")
+TEST_CASE("A thin wall beside the anchor with room past it is not crossed", "[checked-placement]")
 {
     const glm::vec3 cAnchor(0.f);
-    // A door frame 6 units from the anchor's centre: any ray starting within its capsule meets it.
+    // A partition 30 units east, floor and room on both sides: only the line from the anchor meets it.
     auto cast = [&](const glm::vec3& acFrom, const glm::vec3& acTo) -> std::optional<CheckedPlacement::Hit> {
         if (acTo.z < acFrom.z - 200.f)
             return CheckedPlacement::Hit{true, {acFrom.x, acFrom.y, 0.f}, {0.f, 0.f, 1.f}};
-        return CheckedPlacement::Hit{std::hypot(acFrom.x - cAnchor.x, acFrom.y - cAnchor.y) < 35.f, acTo};
+        return CheckedPlacement::Hit{(acFrom.x < 30.f) != (acTo.x < 30.f), acTo};
     };
-    CHECK(CheckedPlacement::Beside(cAnchor, cast));
+    const auto cSpot = CheckedPlacement::Beside(cAnchor, cast);
+    REQUIRE(cSpot);
+    CHECK(cSpot->x < 30.f);
 }

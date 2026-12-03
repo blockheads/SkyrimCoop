@@ -95,7 +95,8 @@ GameTests "/tpa brings every other player onto the summoner's spot, even within 
 ## Respawn (1.7.104, read in IDA 2026-12-02)
 
 Where a travel puts the player: `PlayerCharacter::PlaceInCell` (40744, `0x14075ed50`), which every queued travel
-ends in (40438, directly or through `PlaceInExterior` 0x14075f510).
+ends in (40438; outdoors through `PlayerCharacter::PlaceInExterior` 40745, which finds or makes the worldspace's cell
+at the target's grid, then calls 40744). Read in IDA:
 
 ```
 target z += 10
@@ -104,26 +105,32 @@ cell attached, the player's 3D updated
 if it has 3D and no save is loading:
     outdoors, in a worldspace with landscape (TESWorldSpace flag 0x10 kNoLandscape, 20480, clear):
         z = max(z, TESObjectCELL::GetLandHeight 18998 + 32)     terrain only, never statics
-    up to 100 Actor::Move (37507) steps of 0.16 s, no velocity:  the controller falls
+    up to 100 Actor::Move (37507) steps of 0.16 s, no velocity, the loop's exit read at the call site:
         until z moves < 0.1 or it is submerged >= 0.7
     after 100 steps: back to the spot before the steps
 ```
 
-So the engine checks nothing about where a travel lands but the terrain: a spot inside a building's floor, a stair,
-or past an interior's outer wall stays there, and the player falls through or out of the map.
+`Actor::Move` itself is Havok's character step (actor-movement.md, read 2026-11-02): with no velocity the controller
+falls onto what is under it. So nothing a travel does checks where it lands but the terrain: a spot inside a
+building's floor, a stair, or past an interior's outer wall stays there, and the player falls through or out of the
+map.
 
 The respawn sent such a spot until 2026-12-02 (`HostDeath::Respawn`: 100 units east of the standing player, at its
-height). Measured in the Sleeping Giant Inn: with the host against the outer wall the guest came back behind it, with
-no floor under it (`guest-respawns-beside-host-at-wall`, which failed every run on that code); at the stairs' foot it
+height). Measured in the Sleeping Giant Inn: with the host against an outer wall the guest came back behind it with no
+floor under it (`guest-respawns-beside-host-at-wall`, which failed every run on that code); at the stairs' foot it
 came back 34 units inside a step.
 
 Now the host sends the standing player's own spot (a floor it stands on) and a slot; the respawning player's game
 travels there and, once arrived, moves its player beside it with `CheckedPlacement::Beside` (floor, room, a clear
-line from the anchor; as joining does, `IPlayerBridge::PlacePlayerBeside`), else it stands on the spot. The line
-starts at the anchor's capsule's edge, 40 units out: a teammate pressed against a door frame (an animated static,
-layer 2, 6 units from its centre) refused every bearing when it started at its centre. A pick budget did not refuse it
-(137 rays, all run). GameTests "A guest respawning beside a host at an outer wall stands on the host's side of it";
-the fake engine settles a player's travel as 40744 does (`FakeEngine::Floors`).
+line from the anchor's centre at chest height; as joining does, `IPlayerBridge::PlacePlayerBeside`). A respawn a
+party move or `/tpa` retargeted stands where the party lands. Where no spot passes it stands on the anchor's spot.
+
+Measured where none passes: the host in the inn's entrance vestibule, a static wall 58 units east, 26 south and 43
+west and a closed door (layer 2) 6 units north; every bearing's line met one of them (137 rays, all run through
+`bhkWorld::PickObject` 77860, so not its per-frame budget). Starting that line 40 units out, tried once, put the guest
+through the door: the line starts at the anchor's centre. GameTests "A guest respawning beside a host at an outer
+wall stands on the host's side of it" (the fake engine settles a player's travel as 40744 does, `FakeEngine::Floors`);
+UnitTests "A thin wall beside the anchor with room past it is not crossed".
 
 ## Copies left behind by travel
 

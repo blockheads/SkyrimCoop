@@ -161,7 +161,7 @@ bool SkyrimBridge::PlacePlayerBeside(const glm::vec3& acAnchor, uint32_t aSlot) 
     }, aSlot);
     if (!cSpot)
     {
-        // A ray not run: the frame's picks are spent (bhkWorld::PickObject 77860); the next frame's may pass.
+        // Not run: no physics world, the frame's picks spent (bhkWorld::PickObject 77860) or too many skipped hits.
         spdlog::info("PlacePlayerBeside: no spot beside ({:.0f}, {:.0f}, {:.0f}) after {} rays ({} hit, {} not run)", acAnchor.x,
                      acAnchor.y, acAnchor.z, rays, blocked, unrun);
         return false;
