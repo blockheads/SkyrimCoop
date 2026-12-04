@@ -397,6 +397,25 @@ SCENARIO("A guest's console spawns and reference edits route through the host an
     CheckInSync(party);
 }
 
+SCENARIO("A guest's console teachword and unlockword teach its own player, not the host's", "[world][console]")
+{
+    constexpr uint32_t kFus = 0x13E22; // WordFus
+    Party party(1, Plugins);
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& guest = Party::Engine(party.Guest());
+    party.Until([&] { return PlayerCopy(host) != 0; }, "the host has the guest's player");
+
+    party.As(party.Guest(), [&] {
+        guest.RunConsoleCommand("player.teachword 13E22", FakeEngine::kPlayer);
+        guest.RunConsoleCommand("player.unlockword 13E22", FakeEngine::kPlayer);
+    });
+    party.Run(500); // a route to the host would have landed by now
+    CHECK(guest.WordsKnown.contains(kFus));
+    CHECK(guest.WordsUnlocked.contains(kFus));
+    CHECK_FALSE(host.WordsKnown.contains(kFus));
+    CHECK_FALSE(host.WordsUnlocked.contains(kFus));
+}
+
 SCENARIO("A guest's Papyrus MoveTo on an NPC routes to the host and moves everyone's copy", "[world][scripts]")
 {
     constexpr uint32_t kMarker = 0x0001C001;

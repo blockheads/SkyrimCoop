@@ -56,7 +56,7 @@ bool IsConsoleSpawnCommand(std::string_view aName) noexcept
 }
 
 ConsoleRoute ClassifyConsoleCommand(uint32_t aOpcode, std::string_view aName, bool aReferenceFunction,
-                                    bool aConditionFunction, bool aTargetIsLocalPlayer) noexcept
+                                    bool aConditionFunction, bool aTargetIsLocalPlayer, bool aPlayersProgress) noexcept
 {
     // Commands in the 0x0100 console/debug table (< 0x1000) and condition/read functions stay local.
     if (aOpcode < kScriptFunctionOpcodeBase || aName.empty() || aConditionFunction)
@@ -69,5 +69,7 @@ ConsoleRoute ClassifyConsoleCommand(uint32_t aOpcode, std::string_view aName, bo
         return ConsoleRoute::kLocal;
     if (aReferenceFunction && aTargetIsLocalPlayer)
         return ConsoleRoute::kLocal;
+    if (!aReferenceFunction && aPlayersProgress)
+        return ConsoleRoute::kLocal; // no reference: the handler acts on this game's player
     return ConsoleRoute::kHost;
 }

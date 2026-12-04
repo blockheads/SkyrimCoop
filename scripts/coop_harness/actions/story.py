@@ -341,6 +341,18 @@ class StoryActions:
         return bool(form.get("known")), bool(form.get("unlocked"))
 
 
+    def expect_own_word(ctx, instance, word, seconds=5):
+        """`instance`'s player knows and has unlocked `word` within `seconds`, and the other game's player neither
+        (a console's teachword/unlockword: its own player's, docs/re/systems/console.md)."""
+        other = "" if instance else "client"
+        before = ctx.word_state(other, word)
+        ctx.wait_for(f"[{instance or 'host'}] its player knows and has unlocked word {word:X}",
+                     lambda: ctx.word_state(instance, word) == (True, True), seconds,
+                     explain=lambda: f"own {ctx.word_state(instance, word)}, other {ctx.word_state(other, word)}")
+        if ctx.word_state(other, word) != before:
+            raise ctx.failure(f"[{other or 'host'}] its player's word {word:X} changed too: {ctx.word_state(other, word)}")
+
+
     def expect_word_wall_read(ctx, word, enables=None, seconds=15):
         """A word wall was read: each game's player knows `word` within `seconds`, and the wall's script enabled
         `enables` (WordWallTriggerScript's myEnabler) in each game."""

@@ -1,0 +1,8 @@
+time	op	id	rva	item
+2026-12-04T22:37:26Z	read	22294	0x35a220	{"name": "GameFunc::handler::TeachWord"}
+2026-12-04T22:37:26Z	read	22295	0x35a420	{"name": "GameFunc::handler::UnlockWord"}
+2026-12-04T22:37:41Z	comment	22294	0x35a220	{"addr": "0x14035a220", "comment": "AddressLib ID 22294. Console TeachWord (opcode 0x1246, referenceFunction 0): marks the word known (TESForm::SetPlayerKnows), then gives g_thePlayer (vfunc +0x678, AddShout) every shout holding it. Acts on this game's player, never the line's reference."}
+2026-12-04T22:37:41Z	comment	22295	0x35a420	{"addr": "0x14035a420", "comment": "AddressLib ID 22295. Console UnlockWord (opcode 0x1245, referenceFunction 0): g_thePlayer vfunc +0x680 (PlayerCharacter::UnlockWord) on the word. Acts on this game's player, never the line's reference."}
+2026-12-04T22:38:23Z	read	40630	0x758450	{"name": "sub_140758450"}
+2026-12-04T22:38:37Z	name	40630	0x758450	{"addr": "0x140758450", "name": "PlayerCharacter__UnlockWord"}
+2026-12-04T22:38:40Z	comment	40630	0x758450	{"addr": "0x140758450", "comment": "AddressLib ID 40630. PlayerCharacter vtable +0x680: sets the word's unlocked flag (a word of power is this game's form state). Called by console UnlockWord (22295)."}
