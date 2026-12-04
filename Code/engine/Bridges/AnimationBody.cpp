@@ -104,7 +104,7 @@ bool AnimationBody::PlayReplayedAction(Actor* apActor, const AnimationReplayStep
         apActor->actorState.flags1 = (apActor->actorState.flags1 & ~ActorState::kKnockMask) | (uint32_t(cKnockBefore) << 25);
     }
     const bool cPlayed = cGetUp ? ActorMediator::Get()->PerformAction(&actionData) : ActorMediator::Get()->ForceAction(&actionData);
-    const bool cTaken = ReplayGraph::Recover(cPlayed, cAction.GraphState, [&](std::string_view) {
+    const bool cTaken = ReplayGraph::Recover(cPlayed, cAction.GraphState, World::Streams().OnStream(apActor->formID), [&](std::string_view) {
         const bool cLoaded = apActor->LoadAnimationGraphState(cAction.GraphState);
         // The saved state carries the owner's knock flags; our body owns its own ragdoll.
         apActor->actorState.flags1 = (apActor->actorState.flags1 & ~ActorState::kKnockMask) | (cPreviousFlags1 & ActorState::kKnockMask);

@@ -39,6 +39,9 @@ struct IGraphTarget
     // written there instead (63581 and the ragdoll passes pose the skeleton from it). Empty: none to blend.
     [[nodiscard]] virtual std::span<const PoseBone> GeneratedPose() { return {}; }
     virtual void ShowPose(std::span<const PoseBone>) {}
+    // No pose in its newer output (a state load cleared it, 63584): KeepSkeleton, so 63589 writes no junk (audio.md).
+    [[nodiscard]] virtual bool HasPose() { return true; }
+    virtual void KeepSkeleton() {}
 };
 
 // An op with its frame, before batching.
@@ -245,9 +248,11 @@ struct GraphStreams
     // apGraph: which graph it replays into; another than the one its point loaded into waits for a new point.
     // aProject: that graph's behaviour project; a point of another project's is dropped, and it asks again only with
     // a new graph (its leveled base becoming its owner's reloads its 3D: SeeGraph).
+    // A graph left with no pose keeps its skeleton this frame (IGraphTarget::KeepSkeleton).
     size_t Replay(uint32_t aFormId, IGraphTarget& aTarget, const void* apGraph = nullptr, uint32_t aProject = 0);
 
   private:
+    size_t ReplayOps(uint32_t aFormId, IGraphTarget& aTarget, const void* apGraph, uint32_t aProject);
     struct Owned
     {
         std::mutex Lock;

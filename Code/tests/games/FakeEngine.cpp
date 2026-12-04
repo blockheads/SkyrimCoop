@@ -147,7 +147,8 @@ void FakeEngine::Frame()
             continue;
         }
         // A recorded owner's is not interpolated (the 63587 hook's interpAllowed), so it steps every frame.
-        if (FarOwnerChunkMs <= 0.0 || actor.Copy || World::Get().GetGraphStreams().Recording(cId))
+        // So does a graph whose state was just loaded: its countdowns are unset (63584).
+        if (FarOwnerChunkMs <= 0.0 || actor.Copy || actor.Graph.OutputsCleared || World::Get().GetGraphStreams().Recording(cId))
         {
             actor.AnimationStepMs = cFrameMs;
             actor.InterpCountdownMs = 0.0;
@@ -157,7 +158,7 @@ void FakeEngine::Frame()
             actor.AnimationStepMs = FarOwnerChunkMs;
             actor.InterpCountdownMs += FarOwnerChunkMs;
         }
-        if (actor.AnimationStepMs <= 0.0)
+        if (actor.AnimationStepMs <= 0.0 && !actor.Graph.OutputsCleared)
             actor.Graph.Updated = false; // no step this frame: no generate pass either
         actor.AnimationMs += actor.AnimationStepMs;
     }
@@ -217,8 +218,18 @@ void FakeEngine::Frame()
     if (Graph)
         for (auto& [cId, actor] : Actors)
         {
-            if (!actor.GraphUpdating || !actor.Graph.Updated)
+            if (!actor.GraphUpdating)
                 continue;
+            if (!actor.Graph.Updated)
+            {
+                // No generate pass: its skeleton posed from its outputs as they are (63581, then 63856).
+                if (actor.Graph.OutputsCleared && !actor.Graph.LodZero && !PoseHeld(cId) && ActorHas3D(cId))
+                {
+                    actor.Graph.SkeletonNaN = true;
+                    ++PosedFromClearedOutputs;
+                }
+                continue;
+            }
             if (auto& streams = World::Get().GetGraphStreams(); !actor.Copy && streams.Recording(cId))
                 streams.OnGenerate(cId, streams.Tick());
             GenerateGraph(actor);

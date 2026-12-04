@@ -288,6 +288,14 @@ struct SkyrimGraphTarget final : IGraphTarget
         const auto cPose = Graph.generatorOutputs[0]->Pose();
         std::copy_n(aPose.begin(), std::min(aPose.size(), cPose.size()), cPose.begin());
     }
+    // Its pose track is off (onFraction 0): 63581's foot IK branch would copy its scratch output's junk.
+    bool HasPose() override
+    {
+        const auto* pTracks = Graph.generatorOutputs[0] ? Graph.generatorOutputs[0]->tracks : nullptr;
+        return !pTracks || pTracks->numTracks <= 2 || pTracks->headers[2].onFraction > 0.f;
+    }
+    // LOD 0: 63589 poses no bone and writes none; its next update (63587) sets the LOD again.
+    void KeepSkeleton() override { Graph.lod = 0; }
     void HoldAnimObjects(std::span<const std::pair<uint32_t, bool>> aObjects) override
     {
         if (!Graph.holder)
