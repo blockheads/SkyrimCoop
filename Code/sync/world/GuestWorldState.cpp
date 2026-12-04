@@ -1,4 +1,5 @@
 #include <world/GuestWorldState.h>
+#include <GameClock.h>
 
 #include <ports/IGuestEngine.h>
 #include <physics/BodyService.h>
@@ -106,11 +107,16 @@ void GuestWorldState::OnObjectChanges(const NotifyObjectChanges& acMessage) noex
             // This game's player's own pull of a lever furniture: its engine played it (TESFurniture::Activate 17420).
             if (cChange.Type == ObjectChange::Kind::kAnimation && cChange.Value && cChange.Value == Utils::GetSessionIdByFormId(0x14))
                 continue;
-            // An animation, or a live change behind one of its object's still waiting: in the host's order.
+            // An animation, or a live change (its object's spawn or create may come after it): in the host's order, each
+            // once taken.
             const uint64_t cObject = uint64_t{cChange.Object.ModId} << 32 | cChange.Object.BaseId;
-            if (cChange.Type == ObjectChange::Kind::kAnimation || (message.Cell == GameId{} && m_animations.Waiting(cObject)))
+            if (cChange.Type == ObjectChange::Kind::kAnimation || message.Cell == GameId{})
             {
-                m_animations.Play(cObject, cChange, std::chrono::steady_clock::now(), [this](const ObjectChange& acChange) { return ApplyInOrder(acChange); });
+                m_animations.Play(cObject, cChange, GameClock::Now(), [this](const ObjectChange& acChange) { return ApplyInOrder(acChange); });
+                if (!m_animations.Waiting(cObject))
+                    applied.push_back(cChange);
+                else if (cChange.Type != ObjectChange::Kind::kAnimation)
+                    spdlog::info("GuestWorldState: the host's {} waits for its object", WorldStateLog::Describe(cChange));
                 continue;
             }
             if (m_engine.ApplyObjectChange(cChange, message.Cell != GameId{}))
@@ -128,10 +134,7 @@ void GuestWorldState::OnObjectChanges(const NotifyObjectChanges& acMessage) noex
 
 bool GuestWorldState::ApplyInOrder(const ObjectChange& acChange) noexcept
 {
-    const bool cTaken = m_engine.ApplyObjectChange(acChange, false);
-    if (!cTaken && acChange.Type != ObjectChange::Kind::kAnimation)
-        spdlog::warn("GuestWorldState: could not apply the host's {}: its object, activator or item is not in this game", WorldStateLog::Describe(acChange));
-    return cTaken || acChange.Type != ObjectChange::Kind::kAnimation;
+    return m_engine.ApplyObjectChange(acChange, false);
 }
 
 void GuestWorldState::AskCellState(uint32_t aCellFormId) noexcept
@@ -250,7 +253,7 @@ void GuestWorldState::OnCallResult(const NotifyPlayerNativeResult& acMessage) no
     if (!AnswerCall(acMessage.ReplyId, acMessage.Result))
     {
         spdlog::info("GuestWorldState: the host's answer to stack {} waits for its reference", acMessage.ReplyId);
-        m_answers.push_back({acMessage.ReplyId, acMessage.Result, std::chrono::steady_clock::now()});
+        m_answers.push_back({acMessage.ReplyId, acMessage.Result, GameClock::Now()});
     }
 }
 
@@ -286,7 +289,7 @@ void GuestWorldState::OnUpdate(const UpdateEvent&) noexcept
     PROFILE_ZONE("GuestWorldState::OnUpdate");
     // The host's created reference reaches this game in its next update's rows; one deleted first never does.
     constexpr auto cCreatedWait = std::chrono::seconds(5);
-    std::erase_if(m_answers, [this, cNow = std::chrono::steady_clock::now(), cCreatedWait](const WaitingAnswer& acAnswer) {
+    std::erase_if(m_answers, [this, cNow = GameClock::Now(), cCreatedWait](const WaitingAnswer& acAnswer) {
         if (AnswerCall(acAnswer.ReplyId, acAnswer.Result))
             return true;
         if (cNow - acAnswer.Since < cCreatedWait)
@@ -297,7 +300,7 @@ void GuestWorldState::OnUpdate(const UpdateEvent&) noexcept
     });
     m_mainTasks.Queue([this] {
         m_engine.RetryQuestAliases();
-        m_animations.Update(std::chrono::steady_clock::now(), [this](const ObjectChange& acChange) { return ApplyInOrder(acChange); });
+        m_animations.Update(GameClock::Now(), [this](const ObjectChange& acChange) { return ApplyInOrder(acChange); });
     });
     auto cells = m_engine.AttachedCells();
     for (const uint32_t cCell : cells)

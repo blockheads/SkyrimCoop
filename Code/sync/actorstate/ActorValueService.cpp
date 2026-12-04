@@ -1,4 +1,5 @@
 #include <actorstate/ActorValueService.h>
+#include <GameClock.h>
 #include <animation/ActionClaims.h>
 #include <Messages/Payloads.h>
 #include <core/World.h>
@@ -294,7 +295,7 @@ void ActorValueService::RunPoolUpdates() noexcept
     if (!m_transport.IsConnected())
         return;
 
-    const auto now = std::chrono::steady_clock::now();
+    const auto now = GameClock::Now();
     if (now - m_lastPoolSend < 100ms)
         return;
     m_lastPoolSend = now;

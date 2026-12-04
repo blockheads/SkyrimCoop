@@ -1,3 +1,4 @@
+#include <GameClock.h>
 #include <CriticalStageRules.h>
 #include <animation/DeferredClips.h>
 #include <DisplayNames.h>
@@ -353,8 +354,8 @@ void FakeEngine::Frame()
     }
     if (LastWeather && ++FadeFrames >= kWeatherFadeFrames)
         LastWeather = {};
-    // Game time at the time scale for the real time since the last frame, as the engine's frame delta is.
-    const auto cNow = std::chrono::steady_clock::now();
+    // Game time at the time scale for the time since the last frame, as the engine's frame delta is.
+    const auto cNow = GameClock::Now();
     if (m_lastFrame.time_since_epoch().count())
         Calendar.Time += Calendar.TimeScale * std::chrono::duration<float>(cNow - m_lastFrame).count() / 3600.f;
     m_lastFrame = cNow;

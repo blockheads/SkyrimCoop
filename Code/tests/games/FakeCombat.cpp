@@ -250,6 +250,9 @@ bool FakeEngine::ReplayAnimation(uint32_t aFormId, const ActionEvent& acAction)
             actor.InPair = cPartner->second.InPair = !cCollapsed;
             actor.MarkWaitMs = cPartner->second.MarkWaitMs = PairMarkMs; // each walks to its mark first (32792)
         }
+        // With no blow modelled, its clip still ends by itself: KillMoveEnd at its length, on both halves.
+        if (cInstance && !cCollapsed && !PairBlows)
+            actor.KillMoveEndIn = cPartner->second.KillMoveEndIn = PairEndFrames ? PairEndFrames : 4 * PairBlowFrames;
         // The victim's half is its own action (TESActionData::Func5 41557 under Animation.cpp's hook): an owner's is
         // sent, and its graph takes the event in the instance.
         if (cInstance && !cCollapsed && !Replaying && !cPartner->second.Copy)

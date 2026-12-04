@@ -33,7 +33,8 @@ struct RestPlacer
     {
         if (Done)
         {
-            Keeping = !aAsleep && (Keeping || aWoken);
+            // Asleep short of it (its own physics slept it on the way) is still off it.
+            Keeping = !(aAsleep && aNear) && (Keeping || aWoken);
             if (!Keeping)
                 return Step::kLeave;
             // Steered until it is back and still, then put to sleep again.

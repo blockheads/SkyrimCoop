@@ -328,6 +328,20 @@ void HostBodies::Read(uint64_t aTick) noexcept
     const uint32_t cHost = NumberOf(m_players.Host());
     // A copy's bodies are its owner's, but a corpse the host's player took (until it rests).
     const auto cNotHosts = [&](const BodyKey& acKey) { return IsCopy(acKey) && !m_authority.Is(acKey, cHost); };
+    if (m_game.DeclareRagdolls)
+    {
+        // Moved or asleep between a guest's states is not the host's: that guest's rest comes (as GuestBodies).
+        const auto cPlayed = [this](const BodyKey& acKey) {
+            const auto cClaim = m_authority.Of(acKey);
+            return acKey.Actor && IsGuest(cClaim.Player) && !cClaim.AtRest;
+        };
+        std::vector<BodyPose> played;
+        std::erase_if(reads.Rested, [&](const BodyPose& acRest) { return cPlayed(acRest.Key) && (played.push_back(acRest), true); });
+        std::vector<BodyFrame> awake;
+        std::ranges::copy_if(reads.Awake, std::back_inserter(awake), [&](const BodyFrame& acFrame) { return !cPlayed(acFrame.Key); });
+        m_game.DeclareRagdolls(aTick, reads.Rested, awake);
+        reads.Rested.insert(reads.Rested.end(), played.begin(), played.end());
+    }
     m_motions.Mark(reads.Awake, aTick);
     std::set<BodyKey> awakeActors;
     for (const BodyFrame& cFrame : reads.Awake)

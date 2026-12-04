@@ -1,0 +1,342 @@
+#include "MemoryLine.h"
+
+#include <algorithm>
+#include <map>
+#include <random>
+#include <vector>
+
+namespace GameTest
+{
+namespace
+{
+using Net::ConnectionId_t;
+using Net::LinkEvent;
+using Ms = std::chrono::duration<double, std::milli>;
+
+GameClock::Point s_now{std::chrono::seconds(1000)}; // a session tick of 0 means "not synchronized"
+bool s_on = false;
+
+GameClock::Point Now() noexcept
+{
+    return s_now;
+}
+
+GameClock::Point::duration ToDuration(double aMs) noexcept
+{
+    return std::chrono::duration_cast<GameClock::Point::duration>(Ms(aMs));
+}
+
+// enet gives up on a peer that never answers after 5 s (ENET_PEER_TIMEOUT_MINIMUM).
+constexpr double kTimeoutMs = 5000.0;
+
+struct Message
+{
+    GameClock::Point Due;
+    uint64_t Order; // ties on Due: in the order sent
+    LinkEvent::Kind Kind;
+    std::vector<uint8_t> Data;
+    uint32_t Code{};
+    bool Reliable{};
+};
+
+// One way of a connection. Reliable messages arrive in order, each resent after a lost try (a round trip later);
+// unreliable ones may be lost, or overtaken and then dropped, as enet sequences them.
+struct Way
+{
+    std::vector<Message> InFlight;
+    GameClock::Point LastReliable{};
+    uint64_t NextOrder{};
+    uint64_t LastUnreliable{};
+    bool Gone{}; // its receiver left: nothing more is queued
+};
+
+struct Pipe
+{
+    Way ToServer, ToClient;
+    NetConditions Conditions;
+    std::mt19937 Random;
+
+    void Queue(Way& aWay, LinkEvent::Kind aKind, const void* apData, uint32_t aSize, uint32_t aCode, bool aReliable)
+    {
+        if (aWay.Gone)
+            return;
+        auto due = s_now + ToDuration(Conditions.DelayMs + Jitter());
+        if (!aReliable && Lost())
+            return;
+        if (aReliable)
+        {
+            for (int tries = 0; tries < 10 && Lost(); ++tries)
+                due += ToDuration(2.0 * Conditions.DelayMs + Jitter());
+            due = std::max(due, aWay.LastReliable);
+            aWay.LastReliable = due;
+        }
+        const auto* cpBytes = static_cast<const uint8_t*>(apData);
+        aWay.InFlight.push_back({due, aWay.NextOrder++, aKind, {cpBytes, cpBytes + aSize}, aCode, aReliable});
+    }
+
+    double Jitter()
+    {
+        return Conditions.JitterMs ? std::uniform_int_distribution<int>(0, Conditions.JitterMs)(Random) : 0;
+    }
+    bool Lost()
+    {
+        return Conditions.LossPercent && std::uniform_int_distribution<int>(0, 99)(Random) < Conditions.LossPercent;
+    }
+};
+
+// The earliest message due on aWay, taken out; false when none is due yet.
+bool TakeDue(Way& aWay, Message& aOut)
+{
+    while (true)
+    {
+        auto it = std::ranges::min_element(aWay.InFlight, [](const Message& acA, const Message& acB) {
+            return acA.Due != acB.Due ? acA.Due < acB.Due : acA.Order < acB.Order;
+        });
+        if (it == aWay.InFlight.end() || it->Due > s_now)
+            return false;
+        aOut = std::move(*it);
+        aWay.InFlight.erase(it);
+        if (aOut.Reliable)
+            return true;
+        if (aOut.Order < aWay.LastUnreliable)
+            continue; // a newer one came first
+        aWay.LastUnreliable = aOut.Order;
+        return true;
+    }
+}
+
+NetConditions s_nextConditions;
+uint32_t s_nextSeed = 1;
+
+struct MemoryLink;
+std::map<uint16_t, MemoryLink*> s_listeners;
+
+ConnectionId_t IdOf(const Pipe& acPipe) noexcept
+{
+    return reinterpret_cast<ConnectionId_t>(&acPipe);
+}
+
+struct MemoryLink final : Net::Link
+{
+    ~MemoryLink() override
+    {
+        if (m_port)
+            s_listeners.erase(m_port);
+        // A game that went without a word: the far side times out.
+        for (auto& pPipe : m_pipes)
+        {
+            Way& far = Far(*pPipe);
+            if (!far.Gone)
+                far.InFlight.push_back({s_now + ToDuration(kTimeoutMs), far.NextOrder++, LinkEvent::Kind::kTimeout, {}, 0, true});
+            Near(*pPipe).Gone = true;
+        }
+    }
+
+    bool Listen(uint16_t aPort, bool, size_t) noexcept override
+    {
+        if (s_listeners.contains(aPort))
+            return false;
+        m_server = true;
+        m_port = aPort;
+        s_listeners[aPort] = this;
+        return true;
+    }
+
+    bool Open() noexcept override
+    {
+        return true;
+    }
+
+    ConnectionId_t Connect(const ENetAddress& acAddress) noexcept override
+    {
+        auto pPipe = std::make_shared<Pipe>();
+        pPipe->Conditions = s_nextConditions;
+        pPipe->Random.seed(s_nextSeed);
+        s_nextConditions = {};
+        m_pipes.push_back(pPipe);
+        const auto cListener = s_listeners.find(acAddress.port);
+        if (cListener == s_listeners.end())
+        {
+            // Nobody listens: refused after the round trip, as loopback's port unreachable ends enet's try.
+            pPipe->ToServer.Gone = true;
+            pPipe->ToClient.InFlight.push_back({s_now + ToDuration(2.0 * pPipe->Conditions.DelayMs), 0, LinkEvent::Kind::kTimeout, {}, 0, true});
+            return IdOf(*pPipe);
+        }
+        cListener->second->m_pipes.push_back(pPipe);
+        // The handshake: the host hears it after one way, this game after the round trip.
+        pPipe->Queue(pPipe->ToServer, LinkEvent::Kind::kConnect, nullptr, 0, 0, true);
+        pPipe->Queue(pPipe->ToClient, LinkEvent::Kind::kConnect, nullptr, 0, 0, true);
+        pPipe->ToClient.InFlight.back().Due += ToDuration(pPipe->Conditions.DelayMs);
+        pPipe->ToClient.LastReliable = pPipe->ToClient.InFlight.back().Due;
+        return IdOf(*pPipe);
+    }
+
+    bool Poll(LinkEvent& aEvent) noexcept override
+    {
+        // The pipes in the order they connected, the earliest message first.
+        for (auto it = m_pipes.begin(); it != m_pipes.end(); ++it)
+        {
+            if (!TakeDue(Near(**it), m_message))
+                continue;
+            aEvent = {m_message.Kind, IdOf(**it), m_message.Data, m_message.Code};
+            if (m_message.Kind == LinkEvent::Kind::kReceive)
+            {
+                m_totals.ReceivedBytes += static_cast<uint32_t>(m_message.Data.size());
+                ++m_totals.ReceivedPackets;
+            }
+            if (m_message.Kind == LinkEvent::Kind::kDisconnect || m_message.Kind == LinkEvent::Kind::kTimeout)
+            {
+                Far(**it).Gone = true;
+                m_pipes.erase(it);
+            }
+            return true;
+        }
+        return false;
+    }
+
+    bool Send(ConnectionId_t aConnection, const void* apData, uint32_t aSize, bool aReliable) noexcept override
+    {
+        Pipe* pPipe = Find(aConnection);
+        if (!pPipe)
+            return false;
+        m_totals.SentBytes += aSize;
+        ++m_totals.SentPackets;
+        Queue(*pPipe, LinkEvent::Kind::kReceive, apData, aSize, 0, aReliable);
+        return true;
+    }
+
+    void Flush() noexcept override {}
+
+    void Disconnect(ConnectionId_t aConnection, uint32_t aCode, bool) noexcept override
+    {
+        // After what it queued: the far side hears the reason; this side hears nothing more.
+        if (Pipe* pPipe = Find(aConnection))
+        {
+            Queue(*pPipe, LinkEvent::Kind::kDisconnect, nullptr, 0, aCode, true);
+            Forget(aConnection);
+        }
+    }
+
+    void Reset(ConnectionId_t aConnection) noexcept override
+    {
+        Forget(aConnection);
+    }
+
+    std::optional<Net::ConnectionQuality> Quality(ConnectionId_t aConnection) const noexcept override
+    {
+        const Pipe* cpPipe = const_cast<MemoryLink*>(this)->Find(aConnection);
+        if (!cpPipe)
+            return std::nullopt;
+        const auto& cConditions = cpPipe->Conditions;
+        return Net::ConnectionQuality{aConnection, static_cast<uint32_t>(2 * cConditions.DelayMs),
+                                      static_cast<uint32_t>(cConditions.JitterMs),
+                                      static_cast<uint32_t>(Far(*cpPipe).InFlight.size()), 0,
+                                      static_cast<double>(cConditions.LossPercent)};
+    }
+
+    uint16_t PeerPort(ConnectionId_t) const noexcept override
+    {
+        return 0; // no tunnels here
+    }
+
+    Net::WireTotals Totals() const noexcept override
+    {
+        return m_totals;
+    }
+
+  private:
+    Way& Near(Pipe& aPipe) const noexcept
+    {
+        return m_server ? aPipe.ToServer : aPipe.ToClient;
+    }
+    Way& Far(Pipe& aPipe) const noexcept
+    {
+        return m_server ? aPipe.ToClient : aPipe.ToServer;
+    }
+    const Way& Far(const Pipe& acPipe) const noexcept
+    {
+        return m_server ? acPipe.ToClient : acPipe.ToServer;
+    }
+
+    void Queue(Pipe& aPipe, LinkEvent::Kind aKind, const void* apData, uint32_t aSize, uint32_t aCode, bool aReliable)
+    {
+        aPipe.Queue(Far(aPipe), aKind, apData, aSize, aCode, aReliable);
+    }
+
+    Pipe* Find(ConnectionId_t aConnection) noexcept
+    {
+        const auto cIt = std::ranges::find_if(m_pipes, [&](const auto& acpPipe) { return IdOf(*acpPipe) == aConnection; });
+        return cIt == m_pipes.end() ? nullptr : cIt->get();
+    }
+
+    void Forget(ConnectionId_t aConnection) noexcept
+    {
+        const auto cIt = std::ranges::find_if(m_pipes, [&](const auto& acpPipe) { return IdOf(*acpPipe) == aConnection; });
+        if (cIt == m_pipes.end())
+            return;
+        Near(**cIt).Gone = true;
+        Near(**cIt).InFlight.clear();
+        m_pipes.erase(cIt);
+    }
+
+    bool m_server{};
+    uint16_t m_port{};
+    std::vector<std::shared_ptr<Pipe>> m_pipes;
+    Message m_message; // the last event's, its data valid until the next Poll
+    Net::WireTotals m_totals;
+};
+} // namespace
+
+namespace
+{
+std::unique_ptr<Net::Link> MakeMemoryLink()
+{
+    return std::make_unique<MemoryLink>();
+}
+} // namespace
+
+namespace TestTime
+{
+void Install()
+{
+    s_on = true;
+    GameClock::SetSource(&Now);
+    Net::SetLinkMaker(&MakeMemoryLink);
+}
+
+bool On() noexcept
+{
+    return s_on;
+}
+
+void Advance(double aMs) noexcept
+{
+    s_now += ToDuration(aMs);
+}
+
+void NewParty() noexcept
+{
+    s_now = std::chrono::ceil<std::chrono::seconds>(s_now) + std::chrono::seconds(1);
+}
+} // namespace TestTime
+
+EnetLine::EnetLine() noexcept
+{
+    Net::SetLinkMaker(nullptr);
+}
+
+EnetLine::~EnetLine()
+{
+    if (s_on)
+        Net::SetLinkMaker(&MakeMemoryLink);
+}
+
+namespace MemoryLine
+{
+void SetNextConditions(const NetConditions& acConditions, uint32_t aSeed) noexcept
+{
+    s_nextConditions = acConditions;
+    s_nextSeed = aSeed;
+}
+} // namespace MemoryLine
+} // namespace GameTest

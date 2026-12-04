@@ -433,6 +433,8 @@ bool BodyBridge::Sleep(const BodyKey& acKey) noexcept
     const Found cFound = Find(acKey, 0, false);
     if (!cFound.pBody)
         return false;
+    // A rest's step: nobody's from here, as Glide and Place (one already asleep at it is put to sleep only).
+    SetClass(acKey, cFound.pBody, BodyClass::kNone);
     // What this game moves, plays or holds keeps a pile awake (sleeping it froze the guest's carried object).
     std::set<const bhkWorldObject*> awake;
     for (const auto& [cKey, cClass] : m_classes)

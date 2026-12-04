@@ -1,4 +1,5 @@
 #include <characters/NpcSnapshot.h>
+#include <GameClock.h>
 #include <animation/GraphStream.h>
 #include <characters/ActorPools.h>
 #include <characters/CharacterService.h>
@@ -510,7 +511,7 @@ void CharacterService::RunPresence() noexcept
     if (!m_transport.IsOnline() || !cPlayerCellId)
         return;
     const uint32_t cPlayerWorldSpaceId = m_playerBridge.GetPlayerWorldSpaceId();
-    const auto cNow = std::chrono::steady_clock::now();
+    const auto cNow = GameClock::Now();
 
     std::vector<std::pair<entt::entity, uint32_t>> gone;
     std::unordered_set<uint32_t> goneElsewhere;

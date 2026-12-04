@@ -429,8 +429,8 @@ void ExpectShared(ArvelsBody& aBody, uint32_t aItem, const char* acpTagged, int3
                cCount(aBody.guest, FakeEngine::kPlayer) == aCount && cCount(aBody.guest, PlayerCopies(aBody.guest)[0]) == aCount;
     };
     aBody.party.Until(cOneEach, "every player and copy carries it", cAt);
-    const auto cUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
-    aBody.party.Until([&] { return std::chrono::steady_clock::now() > cUntil; }, "a while passes");
+    const auto cUntil = GameClock::Now() + std::chrono::milliseconds(300);
+    aBody.party.Until([&] { return GameClock::Now() > cUntil; }, "a while passes");
     INFO(cAt());
     CHECK(cOneEach());
     if (aCount == 0)
@@ -572,8 +572,8 @@ SCENARIO("A guest's store of a party item the host's player no longer holds stor
         const auto cJournal = body.guest.EntriesOf(FakeEngine::kPlayer, kArvelsJournal).at(0);
         REQUIRE(ContainerTransfers::Propose(body.party.Guest(), FakeEngine::kPlayer, kChest, cJournal));
     });
-    const auto cUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
-    body.party.Until([&] { return std::chrono::steady_clock::now() > cUntil; }, "the store is handled");
+    const auto cUntil = GameClock::Now() + std::chrono::milliseconds(300);
+    body.party.Until([&] { return GameClock::Now() > cUntil; }, "the store is handled");
     CHECK(body.host.ContainerCountOf(kChest, kArvelsJournal) == 0);
     CHECK(body.guest.ContainerCountOf(kChest, kArvelsJournal) == 0);
 }

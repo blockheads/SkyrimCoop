@@ -1,6 +1,7 @@
 #pragma once
 
 #include <core/Listen.h>
+#include <GameClock.h>
 #include <combat/AddTargetEvent.h>
 #include <Messages/Relayed.h>
 #include <spdlog/spdlog.h>
@@ -116,7 +117,7 @@ struct MagicService
         MagicQueue(const MagicQueue&) = default;
         ~MagicQueue() noexcept = default;
 
-        bool Expired() const noexcept { return std::chrono::steady_clock::now() > m_expiration; }
+        bool Expired() const noexcept { return GameClock::Now() > m_expiration; }
         static spdlog::level::level_enum m_logLevel; // Initializer at file end, non-const so debugger can change.
         template <typename... Args> static inline void Spdlog(spdlog::format_string_t<Args...> aFmt, Args&&... args)
         {
@@ -125,7 +126,7 @@ struct MagicService
 
       private:
         const std::chrono::steady_clock::duration m_queueLimit{std::chrono::seconds(4)};
-        const std::chrono::steady_clock::time_point m_expiration{std::chrono::steady_clock::now() + m_queueLimit};
+        const std::chrono::steady_clock::time_point m_expiration{GameClock::Now() + m_queueLimit};
     };
 
     class MagicAddTargetEventQueue : public MagicQueue

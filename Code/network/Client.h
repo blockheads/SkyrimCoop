@@ -3,8 +3,9 @@
 #include <string>
 #include <optional>
 #include "ConnectionQuality.h"
-#include <enet6/enet.h>
+#include <memory>
 #include "ENetInterface.h"
+#include "Link.h"
 #include "SynchronizedClock.h"
 
 namespace Net
@@ -56,7 +57,7 @@ namespace Net
         void Send(Packet* apPacket, EPacketFlags acPacketFlags = kReliable) const noexcept;
 
         [[nodiscard]] bool IsConnected() const noexcept;
-        [[nodiscard]] WireTotals GetWireTotals() const noexcept { return ReadTotals(m_pHost); }
+        [[nodiscard]] WireTotals GetWireTotals() const noexcept { return m_pLink ? m_pLink->Totals() : WireTotals{}; }
         [[nodiscard]] uint32_t GetRoundTripTime() const noexcept;
         [[nodiscard]] std::optional<ConnectionQuality> GetConnectionQuality() const noexcept;
         [[nodiscard]] Statistics GetStatistics() const noexcept;
@@ -68,8 +69,8 @@ namespace Net
         void HandleServerTime(const void* apData, uint32_t aSize) noexcept;
         void HandleCompressedPayload(const void* apData, uint32_t aSize) noexcept;
 
-        ENetHost* m_pHost;
-        ENetPeer* m_pPeer;
+        std::unique_ptr<Link> m_pLink;
+        ConnectionId_t m_peer{};
         SynchronizedClock m_clock;
         uint64_t m_lastStatisticsPoint{};
         mutable Statistics m_currentFrame{};

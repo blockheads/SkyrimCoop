@@ -231,6 +231,7 @@ SCENARIO("An NPC the host takes back from a pair that did not kill it can still 
     });
     pair.party.Until([&] { return !pair.host.Actors.at(pair.guard).Copy && pair.guest.Actors.at(pair.copy).Copy; },
                      "the pair over, the guard is the host's again");
+    pair.party.Until([&] { return !pair.host.Actors.at(pair.guard).InKillMove; }, "the host's clip of the pair is over too");
     CHECK_FALSE(pair.host.IsActorDead(pair.guard));
     pair.party.As(pair.party.Host(), [&] { pair.host.Hit(pair.guard, 1000.f); });
     CHECK(pair.host.IsActorDead(pair.guard));

@@ -59,8 +59,8 @@ int32_t CarriedByAll(Party& aParty, size_t aGuests, const Inventory::Entry& acIt
 // Frames for a while: what has not happened by then (a second grant, a duplicate) does not.
 void Settle(Party& aParty)
 {
-    const auto cUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
-    aParty.Until([&] { return std::chrono::steady_clock::now() > cUntil; }, "a while passes");
+    const auto cUntil = GameClock::Now() + std::chrono::milliseconds(300);
+    aParty.Until([&] { return GameClock::Now() > cUntil; }, "a while passes");
 }
 
 // That game's copies of other games' players.

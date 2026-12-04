@@ -1,4 +1,5 @@
 #include <game/HostService.h>
+#include <GameClock.h>
 
 #include <ports/IActorBridge.h>
 #include <core/FormIds.h>
@@ -11,7 +12,7 @@
 void HostService::QueueWorldAnswer(uint32_t aReplyId, uint32_t aSessionId, LocalValue aResult) noexcept
 {
     m_world.GetRunner().Queue([this, aReplyId, aSessionId, cResult = std::move(aResult)] {
-        m_worldAnswers.push_back({aReplyId, aSessionId, cResult, std::chrono::steady_clock::now()});
+        m_worldAnswers.push_back({aReplyId, aSessionId, cResult, GameClock::Now()});
     });
 }
 
@@ -24,7 +25,7 @@ void HostService::SendWorldAnswers() noexcept
     }
     // An actor the call made (PlaceActorAtMe) goes by its session id once announced; 5 s at most.
     constexpr auto cActorWait = std::chrono::seconds(5);
-    const auto cNow = std::chrono::steady_clock::now();
+    const auto cNow = GameClock::Now();
     std::erase_if(m_worldAnswers, [&](const WorldAnswer& acAnswer) {
         const auto* cpForm = std::get_if<LocalForm>(&acAnswer.Result);
         if (cpForm && IsCreatedForm(cpForm->FormId) && m_world.ctx().at<IActorBridge&>().ActorExists(cpForm->FormId) &&

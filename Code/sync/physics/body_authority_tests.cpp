@@ -293,6 +293,12 @@ TEST_CASE("A rest whose island will not sleep is left after kSleepMs; awake off 
         CHECK(placer.Next(true, false, true, false, false, 61016) == Step::kSleep);
         CHECK(placer.Next(true, false, true, true, false, 61032) == Step::kLeave);
     }
+    THEN("asleep by its own physics short of its rest, it is still steered back")
+    {
+        CHECK(placer.Next(false, false, true, true, false, 61000) == Step::kKeep);
+        CHECK(placer.Next(true, false, true, false, false, 61016) == Step::kSleep);
+        CHECK(placer.Next(true, false, true, true, false, 61032) == Step::kLeave);
+    }
     THEN("one that was never off its rest is not steered for being awake (the bar's bottles)")
     {
         RestPlacer still(0, false);

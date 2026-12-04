@@ -11,7 +11,7 @@ namespace Net
         : m_lastServerTick{ 0 }
         , m_simulatedTick{ 0 }
         , m_tickDelta{ 0 }
-        , m_lastSynchronizationTime{ std::chrono::high_resolution_clock::now() }
+        , m_lastSynchronizationTime{ GameClock::Now() }
     {}
 
     uint64_t SynchronizedClock::GetCurrentTick() const noexcept
@@ -33,7 +33,7 @@ namespace Net
 
         const auto tripTime = aPing / 2;
 
-        m_lastSynchronizationTime = std::chrono::high_resolution_clock::now();
+        m_lastSynchronizationTime = GameClock::Now();
 
         if (IsSynchronized())
         {
@@ -67,7 +67,7 @@ namespace Net
 
     void SynchronizedClock::Update() noexcept
     {
-        const auto now = std::chrono::high_resolution_clock::now();
+        const auto now = GameClock::Now();
         const auto delta = now - m_lastSynchronizationTime;
         const std::chrono::duration<double> syncDelta = now - m_lastSynchronizationTime;
 

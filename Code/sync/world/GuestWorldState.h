@@ -75,7 +75,7 @@ private:
     void OnCallResult(const NotifyPlayerNativeResult& acMessage) noexcept;
     // Each waiting answer whose reference is here now; true: answered.
     bool AnswerCall(uint32_t aReplyId, const ScriptValue& acResult) noexcept;
-    // An animation is taken once its graph takes it; any other change once, when its turn comes.
+    // An animation is taken once its graph takes it; any other change once its object is here.
     bool ApplyInOrder(const ObjectChange& acChange) noexcept;
 
     World& m_world;
@@ -88,7 +88,7 @@ private:
         ScriptValue Result;
         std::chrono::steady_clock::time_point Since;
     };
-    ObjectAnimations<uint64_t, ObjectChange> m_animations; // the host's scripts', each once its graph takes it
+    ObjectAnimations<uint64_t, ObjectChange> m_animations; // the host's live changes and animations, each once taken
     std::vector<WaitingAnswer> m_answers; // the host's answers naming a reference not here yet
 
     MainLoopTasks::Scope m_mainTasks;

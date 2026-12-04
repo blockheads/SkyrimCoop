@@ -522,6 +522,29 @@ expected results after each meaningful action. `Step(game)` is for deliberate me
 regressions separately. `COOP_NET` still selects the existing delay/jitter/loss transport profiles. Run the network
 stress script only when specifically warranted, never routinely as an audit.
 
+### Test time
+
+GameTests run on the test's clock, not the machine's: a busy machine changes nothing a test sees (2026-12-04; before,
+the gate failed now and then under load). Two seams make it so:
+
+1. `GameClock::Now()` (`Code/common/GameClock.h`): every game-time read in `Code/sync` and `Code/network` (the session
+   tick, `SynchronizedClock`, timeouts, waits). The plugin reads `steady_clock`; GameTests' `main` sets the test's
+   source (`MemoryLine.cpp`, `TestTime::Install`).
+2. `Net::Link` (`Code/network/Link.h`) under `Net::Client` and `Net::Server`: enet in the plugin (`EnetLink.cpp`), an
+   in-memory line in GameTests (`MemoryLink`). It keeps enet's order (reliable in order, unreliable sequenced), and
+   draws a `NetConditions`' delay, jitter and loss from its seed (`Party::Join`).
+
+Each `Party::Frame()` advances the clock a 60 fps frame (`Party::kFrameMs`), then steps every game. So:
+
+- Wait for game state with `Until` (30 s of test time by default), and run time with `party.Run(ms)`,
+  `party.FrameAt(start, ms)` or `party.TimeTo(point)`; never `sleep` or `steady_clock::now()` in a test.
+- Fake timers counted in frames are frames of a real game (`PairBlowFrames = 72` is 1.2 s, a loop of 48 frames 0.8 s).
+- The same seed and steps give the same run: a failure repeats.
+
+Real sockets stay where they are the point: `COOP_NET` (`scripts/net_check.sh`) runs the games on the wall clock over
+enet through `UdpRelay`, `steam_flows.cpp` puts enet on loopback under test time (`EnetLine`: the Steam tunnel carries
+enet's datagrams), and the duo plays Skyrim.
+
 ## Sanitizers and fuzzing
 
 `COOP_SANITIZE=1 scripts/xmake-linux.sh` builds the native tests with ASan and UBSan in their own config and build dir

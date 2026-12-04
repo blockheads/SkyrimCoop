@@ -6,7 +6,7 @@
 #include <utility>
 
 // The host's scripts' animations on a guest's objects, in order (PlayAnimationAndWait 56206): each kept until its graph
-// takes it (aSend's answer), no longer than kWait.
+// takes it (aSend's answer), no longer than kWait. Its live changes too, each until its object is here.
 template <class TObject, class TAnimation> class ObjectAnimations
 {
   public:
