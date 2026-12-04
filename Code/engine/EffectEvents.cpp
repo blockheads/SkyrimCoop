@@ -10,7 +10,7 @@
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <Magic/MagicTarget.h>
-#include <RTTI.h>
+#include <Effects/DrawnEffects.h>
 #include <VersionDb.h>
 #include <core/World.h>
 
@@ -43,47 +43,55 @@ uint32_t FlashEffectOf(const ActiveEffect* apEffect) noexcept
     return pSetting->formID;
 }
 
-// The holder's held list changes; its visuals play on GetVisualsTarget's actor (a reanimate's corpse), the holder's
-// until StartHitEffects has set it.
+// The holder's held list changes; its visuals play on GetVisualsTarget's actor (a reanimate's corpse), set by
+// StartHitEffects only when it draws them: a flash goes only there.
 void Raise(ActiveEffect* apEffect, bool aStarted) noexcept
 {
-    Actor* pHolder = apEffect->pTarget ? apEffect->pTarget->GetTargetAsActor() : nullptr;
-    Actor* pDrawnOn = apEffect->hVisualsTarget ? Cast<Actor>(TESObjectREFR::GetByHandle(apEffect->hVisualsTarget)) : nullptr;
-    if (!pDrawnOn)
-        pDrawnOn = pHolder;
-    if (pHolder && pHolder != pDrawnOn)
-        Raise(pHolder->formID);
-    if (pDrawnOn)
-        Raise(pDrawnOn->formID, aStarted ? FlashEffectOf(apEffect) : 0);
+    const Actor* pHolder = apEffect->pTarget ? apEffect->pTarget->GetTargetAsActor() : nullptr;
+    const uint32_t cHolder = pHolder ? pHolder->formID : 0;
+    const uint32_t cDrawnOn = apEffect->hVisualsTarget ? TESObjectREFR::ActorIdByHandle(apEffect->hVisualsTarget) : 0;
+    if (cHolder && cHolder != cDrawnOn)
+        Raise(cHolder);
+    if (cDrawnOn)
+        Raise(cDrawnOn, aStarted ? FlashEffectOf(apEffect) : 0);
+}
+
+// After the engine started its visuals: a ProcessLists walk names them by this controller (DrawnEffects.h).
+void RecordVisuals(const ActiveEffect* apEffect) noexcept
+{
+    if (const uint32_t cId = apEffect->EffectFormId())
+        DrawnEffects::Record(apEffect->VisualsController(), cId);
 }
 
 using TActiveEffectVisuals = void(ActiveEffect*);
 TActiveEffectVisuals* RealStartHitEffects = nullptr;
 TActiveEffectVisuals* RealStopHitEffects = nullptr;
-using TApplyVisuals = uint64_t(ActiveEffect*); // ReferenceEffectController::Start's result
-TApplyVisuals* RealApplyVisuals = nullptr;
+TActiveEffectVisuals* RealApplyVisuals = nullptr; // its caller (task case 17) reads no result
 
 // 34094 (ours: ActiveEffect::StartHitEffects), from ActiveEffect::Update when the effect starts, again too when its
 // conditions hold again: starts the hit visuals, or queues ApplyVisuals (34065) for the main thread.
 void HookStartHitEffects(ActiveEffect* apEffect)
 {
     RealStartHitEffects(apEffect);
+    RecordVisuals(apEffect);
     Raise(apEffect, true);
 }
 
 // ActiveEffect::ApplyVisuals (34065): StartHitEffects' queued half, run later on the main thread; the visuals exist
 // only after it.
-uint64_t HookApplyVisuals(ActiveEffect* apEffect)
+void HookApplyVisuals(ActiveEffect* apEffect)
 {
-    const uint64_t cResult = RealApplyVisuals(apEffect);
+    RealApplyVisuals(apEffect);
+    RecordVisuals(apEffect);
     Raise(apEffect, false);
-    return cResult;
 }
 
 // ActiveEffect::StopHitEffects (34050): the effect ended, went inactive or was dispelled. Only scripted effects send
 // TESActiveEffectApplyRemove (ActiveEffect::Update 34092). Raised for every effect: copies answer what their owner holds.
+// Forgotten first: StopHitEffectsVisitor (34116) clears the controller and the destructor (34116's other caller) frees it.
 void HookStopHitEffects(ActiveEffect* apEffect)
 {
+    DrawnEffects::Forget(apEffect->VisualsController());
     RealStopHitEffects(apEffect);
     Raise(apEffect, false);
 }

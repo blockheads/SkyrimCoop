@@ -44,10 +44,14 @@ the main thread if the value differs from the last sent. The modules are on whil
   holder: `CommandEffect` (34255, `ReanimateEffect` inherits it) answers its commanded actor, so a reanimate held by
   its caster glows on the corpse. `StartHitEffects` stores that target in the embedded
   `ActiveEffectReferenceEffectController` (`+0x08`: `effect` `+0x08`, `target` `+0x10`, so the effect's `+0x18`)
-  before starting it. So the owner reads what its engine draws, not what an actor holds:
-  `ProcessLists::GetDrawnEffectIds` lists the unfinished reference effects on the actor whose controller is an active
-  effect's (an inactive or finished effect's are stopped). `EffectEvents` raises for the holder (its held list) and
-  for the visuals' actor, and again after `ApplyVisuals` (34065), the queued start, since only then do they exist
+  before starting it, and only when it draws them (after `ShouldApplyHitEffects`). So the owner reads what its engine
+  draws, not what an actor holds: `ProcessLists::GetDrawnEffectIds` lists the unfinished reference effects on the
+  actor whose controller our hooks recorded (`DrawnEffects`). The walk never reads the controller:
+  `StopHitEffectsVisitor` (34116) clears a reference effect's controller (`+0x30`, finished `+0x40`) walking the
+  effect's own list (`+0x60`), without `magicEffectsLock`, and `ActiveEffect::dtor` then frees the effect that embeds
+  it; our 34050 hook forgets the controller before either. `EffectEvents` raises for the holder (its held list) and
+  for the visuals' actor (read holding its handle's reference), a one-shot flash only there, and again after
+  `ApplyVisuals` (34065, `void`: task case 17 reads no result), the queued start, since only then do they exist
   (duo 2026-12-03: the caster's copy glowed and the corpse's did not, `reanimated-npc-stands-on-copies`).
 - A hit effect lasts as long as its effect only with the MGEF's FX Persist (`EffectSettingData::flags` bit 12,
   what `ActiveEffectReferenceEffectController::GetEffectPersists` answers); otherwise it plays once. The listed

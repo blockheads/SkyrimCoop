@@ -146,7 +146,7 @@ std::vector<uint32_t> FakeEngine::GetEffectsDrawnOn(uint32_t aFormId) const noex
     if (const auto it = Actors.find(aFormId); it != Actors.end())
         drawn.insert(it->second.Visuals.begin(), it->second.Visuals.end());
     for (const auto& cEffect : Effects)
-        if ((cEffect.DrawnOn ? cEffect.DrawnOn : cEffect.Target) == aFormId)
+        if (!cEffect.Queued && (cEffect.DrawnOn ? cEffect.DrawnOn : cEffect.Target) == aFormId)
             drawn.insert(cEffect.EffectId);
     return {drawn.begin(), drawn.end()};
 }

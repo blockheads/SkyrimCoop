@@ -1080,6 +1080,8 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     std::map<uint32_t, Actor> Actors{{kPlayer, Actor{.Base = 0x7, .Player = true}}};
     std::map<std::string, std::string> PooledNames;
     static constexpr uint32_t kPlayer = 0x14;
+    // ActorState2 0x10: GetUpStartHandler (42879) sets it for a reanimation's get-up, FinishReanimate (38820) clears it.
+    static constexpr uint32_t kGettingUpReanimated = 1u << 4;
     mutable std::map<std::pair<uint32_t, int32_t>, uint32_t> ValueReads;
     mutable std::map<std::pair<uint32_t, int32_t>, uint32_t> MaximumReads;
     // A behaviour's transitions; a clip's own annotation can advance only this game's graph.
@@ -1477,6 +1479,8 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         uint32_t EffectId = 0;
         // Where its hit visuals play (GetVisualsTarget, set at StartHitEffects): a reanimate's corpse, 0 its target.
         uint32_t DrawnOn = 0;
+        // Started off the main thread: held, drawn only once ApplyVisuals (34065) runs (AppliesVisuals).
+        bool Queued = false;
     };
     std::vector<Effect> Effects;
     // A magic effect's own conditions (EffectSetting +0x190), checked when the engine adds it (34525, through 11085):
@@ -1516,6 +1520,10 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     void HazardHits(uint32_t aTarget, uint32_t aSpell, uint32_t aEffect, float aMagnitude);
     // An effect starts on this game's actor: its start raises the visuals' change (34094, EffectEvents).
     void StartsEffect(const Effect& acEffect);
+    // ApplyVisuals (34065), StartHitEffects' queued half: a Queued effect's visuals drawn now, raised as our hook does.
+    void AppliesVisuals(uint32_t aTarget, uint32_t aEffect);
+    // StopHitEffects (34050): the effect gone, its holder and the actor it was drawn on raised.
+    void EndsEffect(uint32_t aTarget, uint32_t aEffect);
     // A script or condition asks whether the actor has that effect (MagicTarget::HasMagicEffect 34517): a copy answers
     // with its owner's (MagicTarget's hook).
     [[nodiscard]] bool ActorHasEffect(uint32_t aActor, uint32_t aEffect) const;

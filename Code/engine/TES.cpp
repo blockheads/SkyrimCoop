@@ -2,9 +2,7 @@
 #include <Forms/TESForm.h>
 #include <Forms/TESObjectCELL.h>
 #include <Effects/ReferenceEffect.h>
-#include <Effects/ActiveEffect.h>
-#include <Forms/EffectSetting.h>
-#include <Magic/EffectItem.h>
+#include <Effects/DrawnEffects.h>
 
 #include <algorithm>
 #include <RTTI.h>
@@ -70,10 +68,9 @@ std::vector<uint32_t> ProcessLists::GetDrawnEffectIds(uint32_t aRefHandle) noexc
             auto* pEffect = Cast<ReferenceEffect>(magicEffects[i]);
             if (!pEffect || pEffect->hTarget != aRefHandle || pEffect->bFinished)
                 continue;
-            const auto* pController = Cast<ActiveEffectReferenceEffectController>(pEffect->pController);
-            const auto* pItem = pController && pController->pEffect ? static_cast<const EffectItem*>(pController->pEffect->pEffect) : nullptr;
-            if (pItem && pItem->pEffectSetting)
-                result.push_back(pItem->pEffectSetting->formID);
+            // The controller only as a key: its effect may be stopping on a job thread (DrawnEffects.h).
+            if (const uint32_t cId = pEffect->pController ? DrawnEffects::Find(pEffect->pController) : 0)
+                result.push_back(cId);
         }
     }
     std::sort(result.begin(), result.end());

@@ -45,6 +45,10 @@ struct ActiveEffect
     static ActiveEffect* Instantiate(Actor* apCaster, MagicItem* apSpell, EffectItem* apEffect);
     // Ended (kDispelled 0x40000); aForce: finished now (ActiveEffect::Dispel 34061).
     void Dispel(bool aForce) noexcept;
+    // Its embedded ActiveEffectReferenceEffectController (+0x08), a reference effect's pController while it plays.
+    const void* VisualsController() const noexcept { return pad8; }
+    // The magic effect's form id (its EffectItem's EffectSetting), 0 without one.
+    uint32_t EffectFormId() const noexcept;
 
     uint8_t pad8[0x18 - 0x8];
     uint32_t hVisualsTarget; // 18 - its controller's (+0x08) target: GetVisualsTarget (vfunc 03), set by StartHitEffects

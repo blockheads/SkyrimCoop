@@ -349,7 +349,9 @@ void ActorValueService::RunDeathStateUpdates() noexcept
         if (it == changes.end() || !m_actorBridge.ActorExists(form.Id))
             continue;
         const bool cDead = m_actorBridge.IsActorDead(form.Id);
-        if (cached.IsDead == cDead && !resurrections.contains(form.Id))
+        // Reanimated in the update it died in (38820 at once, no ragdoll): alive both times, its death action still out.
+        const bool cReanimated = !cDead && reanimations.contains(form.Id);
+        if (cached.IsDead == cDead && !resurrections.contains(form.Id) && !cReanimated)
             continue;
         const auto cAction = m_actorBridge.GetActorLatestAnimation(form.Id);
         const bool cHasAction = cDead && cAction.ActionId && DeathActions::IsDying(cAction.State1);
@@ -361,11 +363,13 @@ void ActorValueService::RunDeathStateUpdates() noexcept
             cached.DeathActionTick = cHasAction ? std::optional<uint64_t>{cAction.Tick} : std::nullopt;
         else if (const auto resurrected = resurrections.find(form.Id); resurrected != resurrections.end() && resurrected->second)
             cached.DeathActionTick = resurrected->second;
+        else if (cReanimated && cAction.ActionId)
+            cached.DeathActionTick = cAction.Tick; // at or after its death action: a later replay keeps the correction
         RequestDeathStateChange request;
         request.Id = local.Id;
         request.IsDead = cDead;
         request.DeathActionTick = cached.DeathActionTick;
-        request.Reanimated = !cDead && reanimations.contains(form.Id);
+        request.Reanimated = cReanimated;
         m_transport.Send(request);
     }
     for (auto&& [cEntity, form, copy] : m_world.view<FormIdComponent, RemoteComponent>().each())

@@ -94,6 +94,20 @@ TESObjectREFR* TESObjectREFR::GetByHandle(uint32_t aHandle) noexcept
     return pResult;
 }
 
+uint32_t TESObjectREFR::ActorIdByHandle(uint32_t aHandle) noexcept
+{
+    using TGetRefrByHandle = void(uint32_t & aHandle, TESObjectREFR * &apResult);
+    POINTER_SKYRIMSE(TGetRefrByHandle, s_getRefrByHandle, 17201);
+    TESObjectREFR* pRef = nullptr;
+    s_getRefrByHandle.Get()(aHandle, pRef);
+    if (!pRef)
+        return 0;
+    const Actor* pActor = Cast<Actor>(pRef);
+    const uint32_t cId = pActor ? pActor->formID : 0;
+    pRef->handleRefObject.DecRefHandle(); // the lookup's reference, held through the read
+    return cId;
+}
+
 BSPointerHandle<TESObjectREFR> TESObjectREFR::GetHandle() const noexcept
 {
     using TGetHandle = BSPointerHandle<TESObjectREFR>(const TESObjectREFR*, BSPointerHandle<TESObjectREFR>* apResult);

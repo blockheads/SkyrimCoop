@@ -59,6 +59,14 @@ takes the owner's life state 4 from its actor state part (`ActorStateRules::From
 neither side is dying or dead). That rule is also why the in-session case needed `Reanimated`: a dead copy (2) never
 takes it. Duo 2026-12-04: the rejoined copy at life state 4 with the glow; GameTests `[reanimate][join]`.
 
+A death and a reanimation in one owner update (`ReanimateEffect::Start`'s no-ragdoll branch, `0x1405DA93F`, keyframes
+the body and calls 38820 at once): the owner's cached state reads alive both times, so `RunDeathStateUpdates` sends
+the reanimation whenever 38820 raised it, with the owner's latest action tick: the copy's later death replay
+(`OnDeathActionReplayed`) keeps the correction (PR #209 review).
+
+Open: on that branch no get-up streams to the copy, which only takes 37490's life state and the flag; whether its
+corpse physics leave with no `GetUpEnd` is unread (needs an actor whose graph has no ragdoll; PR #209 review).
+
 Fast tests: GameTests `[reanimate]` (the fake's `Reanimate`, 38820's outcome), HostAuthorityTests relay of the
 `Reanimated` field. Duo: `reanimated-npc-stands-on-copies`.
 

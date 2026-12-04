@@ -357,6 +357,28 @@ void FakeEngine::StartsEffect(const Effect& acEffect)
         World::Get().GetRunner().Trigger(EffectVisualsChangeEvent{acEffect.DrawnOn, 0});
 }
 
+void FakeEngine::AppliesVisuals(uint32_t aTarget, uint32_t aEffect)
+{
+    for (auto& effect : Effects)
+        if (effect.Target == aTarget && effect.EffectId == aEffect && std::exchange(effect.Queued, false))
+            World::Get().GetRunner().Trigger(EffectVisualsChangeEvent{effect.DrawnOn ? effect.DrawnOn : effect.Target, 0});
+}
+
+void FakeEngine::EndsEffect(uint32_t aTarget, uint32_t aEffect)
+{
+    std::vector<uint32_t> raised;
+    std::erase_if(Effects, [&](const Effect& acEffect) {
+        if (acEffect.Target != aTarget || acEffect.EffectId != aEffect)
+            return false;
+        raised.push_back(acEffect.Target);
+        if (acEffect.DrawnOn && acEffect.DrawnOn != acEffect.Target)
+            raised.push_back(acEffect.DrawnOn);
+        return true;
+    });
+    for (const uint32_t cActor : raised)
+        World::Get().GetRunner().Trigger(EffectVisualsChangeEvent{cActor, 0});
+}
+
 bool FakeEngine::ActorHasEffect(uint32_t aActor, uint32_t aEffect) const
 {
     const auto cActor = Actors.find(aActor);

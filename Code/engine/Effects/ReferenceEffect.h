@@ -44,15 +44,6 @@ struct ReferenceEffectController
     virtual bool EffectAttachesToCamera();
 };
 
-struct ActiveEffect;
-
-// The controller embedded in an ActiveEffect (+0x08): its hit visuals, drawn on its target (CommonLibSSE-NG).
-struct ActiveEffectReferenceEffectController : ReferenceEffectController
-{
-    ActiveEffect* pEffect; // 08
-    uint32_t hTarget;      // 10 - ActiveEffect::GetVisualsTarget (vfunc 03), set by StartHitEffects (34094)
-};
-
 struct ReferenceEffect : BSTempEffect
 {
     ReferenceEffectController* pController; // 30
@@ -78,8 +69,6 @@ struct ShaderReferenceEffect : ReferenceEffect
     TESForm* pEffectShader; // 108 - TESEffectShader
 };
 
-static_assert(offsetof(ActiveEffectReferenceEffectController, pEffect) == 0x08);
-static_assert(offsetof(ActiveEffectReferenceEffectController, hTarget) == 0x10);
 static_assert(offsetof(ReferenceEffect, hTarget) == 0x38);
 static_assert(offsetof(ReferenceEffect, bFinished) == 0x40);
 static_assert(offsetof(ModelReferenceEffect, pArtObject) == 0xB8);

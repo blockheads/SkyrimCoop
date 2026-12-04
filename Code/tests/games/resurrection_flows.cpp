@@ -2,6 +2,7 @@
 #include "Fixtures.h"
 
 #include <actorstate/DeathActions.h>
+#include <characters/ActorDeathChangeEvent.h>
 #include <animation/ActorStateRules.h>
 #include <Messages/Relayed.h>
 #include <actorstate/ActorValuesComponent.h>
@@ -35,6 +36,12 @@ struct ResetLog
 {
     bool Sent = false;
     void Receive(const ActionEvent& acAction) { Sent |= acAction.EventName == "IdleForceDefaultState"; }
+};
+
+struct ReplayLog
+{
+    bool Seen = false;
+    void Receive(const DeathActionReplayedEvent&) { Seen = true; }
 };
 
 struct DeathLog
@@ -205,11 +212,16 @@ SCENARIO("A reanimated NPC's copy comes up alive with its owner and dies again w
     party.As(party.Host(), [&] { host.Hit(guard, 200.f); });
     party.Until([&] { return guest.IsActorDead(cCopy); }, "the copy dies by the owner's action");
 
+    guest.Actors.at(cCopy).State2 |= FakeEngine::kGettingUpReanimated; // its streamed GetUpStart (42879)
     party.As(party.Host(), [&] { host.Reanimate(guard); });
     REQUIRE_FALSE(host.IsActorDead(guard));
     party.Until([&] { return !guest.IsActorDead(cCopy); }, "the copy comes up with its reanimated owner");
-    CHECK(guest.Actors.at(cCopy).ReanimateCalls == 1);
-    CHECK(guest.Actors.at(cCopy).ResurrectCalls == 0); // Resurrect would reset the graph playing the get-up
+    const auto& cUp = guest.Actors.at(cCopy);
+    CHECK(cUp.ReanimateCalls == 1);
+    CHECK(cUp.ResurrectCalls == 0); // Resurrect would reset the graph playing the get-up
+    CHECK(ActorStateRules::LifeOf(cUp.State1) == 4);
+    CHECK((cUp.State2 & FakeEngine::kGettingUpReanimated) == 0);
+    CHECK(cUp.GraphUpdating);
 
     party.As(party.Host(), [&] { host.Hit(guard, 200.f); }); // the effect's end: QueueKill, a normal death
     party.Until([&] { return guest.IsActorDead(cCopy); }, "the copy dies again with its owner");
@@ -234,4 +246,28 @@ SCENARIO("A guest joining while an NPC is reanimated gets a reanimated copy", "[
     const uint32_t cCopy = guest.CopiesOf(kGuard)[0];
     party.Until([&] { return ActorStateRules::LifeOf(guest.Actors.at(cCopy).State1) == 4; }, "the copy is reanimated");
     CHECK_FALSE(guest.IsActorDead(cCopy));
+}
+
+// ReanimateEffect::Start's no-ragdoll branch calls 38820 at once: the death and the reanimation in one owner update.
+SCENARIO("An NPC reanimated in the update it died in comes back up on its copy", "[death][reanimate]")
+{
+    Party party(1, SmokeWorld);
+    auto& host = Party::Engine(party.Host());
+    auto& guest = Party::Engine(party.Guest());
+    uint32_t guard = 0;
+    party.As(party.Host(), [&] { guard = host.LoadNpc(kGuard, kSmoke, {}); });
+    party.Until([&] { return guest.CopiesOf(kGuard).size() == 1 && OwnerReady(party.Host(), guard); },
+                "the guard and its copy are ready");
+    const uint32_t cCopy = guest.CopiesOf(kGuard)[0];
+
+    ReplayLog replay;
+    entt::scoped_connection connection = party.Guest().GetDispatcher().sink<DeathActionReplayedEvent>().connect<&ReplayLog::Receive>(&replay);
+    party.As(party.Host(), [&] {
+        host.Hit(guard, 200.f);
+        host.Reanimate(guard);
+    });
+    REQUIRE_FALSE(host.IsActorDead(guard));
+    party.Until([&] { return replay.Seen; }, "the copy replays the owner's death action");
+    party.Until([&] { return !guest.IsActorDead(cCopy) && ActorStateRules::LifeOf(guest.Actors.at(cCopy).State1) == 4; },
+                "the copy is up again with its reanimated owner");
 }

@@ -982,6 +982,7 @@ void FakeEngine::ReanimateActor(uint32_t aFormId) noexcept
         it->second.Dead = false;
         it->second.GraphUpdating = true;
         it->second.State1 = (it->second.State1 & ~ActorStateRules::kLifeMask) | 4u << 21;
+        it->second.State2 &= ~kGettingUpReanimated; // FinishReanimate's other write
     }
 }
 
