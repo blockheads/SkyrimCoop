@@ -8,6 +8,7 @@
 #include <movement/InterpolationSystem.h>
 #include <movement/InterpolationComponent.h>
 #include <core/SessionIds.h>
+#include <dialogue/DialogueEvent.h>
 #include <animation/ReplayState.h>
 #include <core/FormIdComponent.h>
 #include <core/LocalComponent.h>
@@ -1891,4 +1892,116 @@ TEST_CASE("A copy starting mid-idle holds the props its owner's idle drew before
     party.Until([&] { return party.Guest().GetGraphStreams().OnStream(cCopy) && SyncPoints(guest.Actors.at(cCopy)) >= 1; },
                 "the copy starts on its owner's stream");
     CHECK(guest.Actors.at(cCopy).AnimObjects == cOwner.AnimObjects);
+}
+
+// The full mute (docs/re/systems/audio.md): a copy staged its owner's action carrying her graph state, then was back
+// on its stream before its job played it; the refusal loaded that state there.
+TEST_CASE("A replay step staged before its copy is back on its stream loads no graph state there", "[animation][audio][replay-graph]")
+{
+    Party party(1, SmokeWorld, true);
+    auto& host = Party::Engine(party.Host());
+    auto& guest = Party::Engine(party.Guest());
+    for (auto* engine : {&host, &guest})
+    {
+        engine->Graph = FakeGraphRules{};
+        engine->GraphTransitions = {{{"Standing", "HorseExit"}, "Dismounted"}, {{"Dismounted", "turnLeft"}, "Turning"}};
+    }
+    for (auto* engine : {&host, &guest})
+        engine->ExitClips["HorseExit"] = 4;
+    uint32_t dorthe = 0;
+    party.As(party.Host(), [&] {
+        dorthe = host.LoadNpc(0x13484, 0x31D2E, {});
+        host.Actors.at(dorthe).GraphState = "Standing";
+    });
+    party.Until([&] { return guest.CopiesOf(0x13484).size() == 1; }, "Dorthe's copy appears");
+    const uint32_t cCopy = guest.CopiesOf(0x13484).front();
+    auto& streams = party.Guest().GetGraphStreams();
+    party.Until([&] { return streams.OnStream(cCopy); }, "the copy's graph is on its owner's stream");
+
+    ActionEvent exit, turn;
+    exit.ActionId = 0x13006;
+    exit.EventName = "HorseExit";
+    exit.TargetEventName = "HorseExitPartner"; // its mount is no actor of this fake: the copy plays its own half
+    guest.Mounts[cCopy] = 0x1234;
+    turn.ActionId = 0x959FD;
+    turn.EventName = "turnLeft";
+    party.As(party.Host(), [&] {
+        REQUIRE(host.PerformAnimation(dorthe, exit));
+        host.Actors.at(dorthe).InPairClip = true;
+    });
+    using Step = AnimationReplayStep;
+    const auto& cStep = guest.Actors.at(cCopy).Replay;
+    const auto cWhy = [&] {
+        return std::format("held {} sit {} latest {} phase {}", streams.Held(cCopy), guest.SitState(cCopy), guest.GetActorLatestAnimation(cCopy).EventName,
+                           cStep.Phase.load());
+    };
+    const auto cHostAlone = [&](uint64_t aMs, const std::string& acStep) {
+        const uint64_t cFrom = party.Host().GetTick();
+        party.Until([&] {
+            party.Host().GetDispatcher().trigger(DialogueEvent(dorthe, "dorthe.fuz")); // she talks all the while
+            return party.Host().GetTick() >= cFrom + aMs;
+        }, acStep, {}, &party.Host());
+    };
+    party.Until([&] { return streams.Held(cCopy) && guest.GetActorLatestAnimation(cCopy).EventName == "HorseExit" && guest.SitState(cCopy) == 0; },
+                "the copy got off on its own body", cWhy);
+    // It asks for its sync point; its owner gives none while her pair's clip plays.
+    const uint64_t cAsked = party.Guest().GetTick();
+    party.Until([&] { return party.Guest().GetTick() >= cAsked + 100; }, "its ask waits at the host");
+    REQUIRE(streams.Held(cCopy));
+    // In that clip she turns: off the stream, the action carries her graph, and the copy stages it.
+    party.As(party.Host(), [&] {
+        REQUIRE(host.PerformAnimation(dorthe, turn));
+        REQUIRE_FALSE(host.Actors.at(dorthe).LatestAnimation.GraphState.empty());
+    });
+    party.Until([&] { return cStep.Phase.load() == Step::kAction; }, "the copy staged her turn", cWhy);
+    const uint32_t cLoadsBefore = guest.Actors.at(cCopy).Graph.StateLoads;
+    // Her clip ends.
+    host.Actors.at(dorthe).InPairClip = false;
+    REQUIRE(streams.Held(cCopy));
+    // The host answers, and the sync point arrives in the very next frame, before the copy's job plays the step.
+    cHostAlone(50, "the host answers with her sync point");
+    party.Step(party.Guest());
+    INFO(std::format("held {} owner sit {} streaming {} phase {}", streams.Held(cCopy), host.SitState(dorthe), party.Host().GetGraphStreams().Streaming(dorthe), cStep.Phase.load()));
+    REQUIRE(streams.OnStream(cCopy));
+    REQUIRE(guest.RefusedAnimations[cCopy] > 0); // the job played it on the stream
+    CHECK(guest.Actors.at(cCopy).Graph.StateLoads == cLoadsBefore); // the refusal loaded no state on the stream
+    const size_t cLines = guest.Lines.size();
+    party.Until([&] {
+        party.Host().GetDispatcher().trigger(DialogueEvent(dorthe, "dorthe.fuz"));
+        return guest.Lines.size() >= cLines + 3;
+    }, "she says her next lines");
+    CHECK(guest.PosedFromClearedOutputs == 0);
+    CHECK_FALSE(guest.AudioDead);
+}
+
+// The rule under the full mute: a copy on its stream with no pose keeps its skeleton (IGraphTarget::KeepSkeleton).
+TEST_CASE("A saved graph state loaded on a copy on its stream never poses its skeleton from cleared outputs", "[animation][audio][replay-graph]")
+{
+    Party party(1, SmokeWorld, true);
+    auto& host = Party::Engine(party.Host());
+    auto& guest = Party::Engine(party.Guest());
+    for (auto* engine : {&host, &guest})
+        engine->Graph = FakeGraphRules{};
+    uint32_t dorthe = 0;
+    party.As(party.Host(), [&] {
+        dorthe = host.LoadNpc(0x13484, 0x31D2E, {});
+        host.Actors.at(dorthe).GraphState = "Standing";
+    });
+    party.Until([&] { return guest.CopiesOf(0x13484).size() == 1; }, "Dorthe's copy appears");
+    const uint32_t cCopy = guest.CopiesOf(0x13484).front();
+    party.Until([&] { return party.Guest().GetGraphStreams().OnStream(cCopy); }, "the copy's graph is on its owner's stream");
+    // As the harness's load_graph_state does in Skyrim: 63602 on the copy, between two frames.
+    for (int round = 0; round < 5; ++round)
+    {
+        std::string state;
+        party.As(party.Host(), [&] { state = host.SaveActorGraphState(dorthe); });
+        party.As(party.Guest(), [&] { REQUIRE(guest.LoadActorGraphState(cCopy, state)); });
+        REQUIRE(guest.Actors.at(cCopy).Graph.OutputsCleared);
+        party.Step(party.Guest()); // a frame with none of its owner's ops due
+        party.As(party.Host(), [&] { party.Host().GetDispatcher().trigger(DialogueEvent(dorthe, "dorthe.fuz")); });
+        const size_t cLines = guest.Lines.size();
+        party.Until([&] { return guest.Lines.size() > cLines; }, "she says a line");
+    }
+    CHECK(guest.PosedFromClearedOutputs == 0);
+    CHECK_FALSE(guest.AudioDead);
 }

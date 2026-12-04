@@ -452,6 +452,13 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 
 ### Tests and harness
 
+- **2026-12-04: the silent game is fixed** (`docs/re/systems/audio.md`, The full mute). A copy on its owner's stream
+  loaded a refused action's graph state; its skeleton was posed from the cleared outputs (NaN bones), and a voice line
+  from its NaN head put NaN into the mix for good. `ReplayGraph::Recover` loads no state on the stream, a copy whose
+  output holds no pose keeps its skeleton that frame (`IGraphTarget::KeepSkeleton`), and `EmitterGuard` (68007) refuses
+  a non-finite emitter position. Fast tests: the `GameTests` flow "A replay step staged
+  before its copy is back on its stream loads no graph state there", `[replay-graph]` in `UnitTests`. The guard was
+  proven on the duo; the natural case (a town with players around) is for the next playtest to confirm.
 - **2026-12-04: GameTests on test time** (`testing.md`, Test time; `bugs.md`'s "The gate fails on GameTests now and
   then" closed). Game time through `GameClock::Now()`, `Net::Client`/`Server` over a `Net::Link` (enet, or GameTests'
   in-memory line with seeded delay, jitter and loss); each `Party::Frame()` is a 60 fps frame of test time. The suite

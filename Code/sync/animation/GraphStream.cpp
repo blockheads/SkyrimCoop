@@ -651,6 +651,15 @@ void GraphStreams::SeeGraph(uint32_t aFormId, const void* apGraph)
 
 size_t GraphStreams::Replay(uint32_t aFormId, IGraphTarget& aTarget, const void* apGraph, uint32_t aProject)
 {
+    // Every way out: its generate pass is suppressed whether or not its ops ran.
+    const size_t cUpdates = ReplayOps(aFormId, aTarget, apGraph, aProject);
+    if (!aTarget.HasPose())
+        aTarget.KeepSkeleton();
+    return cUpdates;
+}
+
+size_t GraphStreams::ReplayOps(uint32_t aFormId, IGraphTarget& aTarget, const void* apGraph, uint32_t aProject)
+{
     const auto pCopied = FindCopied(aFormId);
     if (!pCopied)
         return 0;

@@ -241,6 +241,7 @@ void FakeEngine::StepGraph(Actor& aActor, double aStepMs)
     if (Loop)
         StepLoop(aActor);
     auto& graph = aActor.Graph;
+    graph.LodZero = false;
     graph.Timeline += aStepMs;
     graph.CrossBlendLeftMs = std::max(0.0, graph.CrossBlendLeftMs - aStepMs);
     graph.Updated = true;
@@ -355,6 +356,8 @@ void FakeEngine::StepGraph(Actor& aActor, double aStepMs)
 void FakeEngine::GenerateGraph(Actor& aActor) const
 {
     auto& graph = aActor.Graph;
+    graph.OutputsCleared = false;
+    graph.SkeletonNaN = false;
     graph.Pose.assign(1, PoseBone{});
     graph.Pose[0].Translation[0] = static_cast<float>(graph.Timeline);
     if (const auto* pBlend = Graph->BlendOf(aActor.GraphState); pBlend && pBlend->Generated && graph.BlendState == aActor.GraphState)
@@ -446,6 +449,8 @@ struct FakeGraphTarget final : IGraphTarget
     void Generate() override { Engine.GenerateGraph(Actor); }
     std::span<const PoseBone> GeneratedPose() override { return Actor.Graph.Pose; }
     void ShowPose(std::span<const PoseBone> aPose) override { Actor.Graph.Pose.assign(aPose.begin(), aPose.end()); }
+    bool HasPose() override { return !Actor.Graph.OutputsCleared; }
+    void KeepSkeleton() override { Actor.Graph.LodZero = true; }
     void HoldAnimObjects(std::span<const std::pair<uint32_t, bool>> aObjects) override { FakeEngine::HoldAnimObjects(Actor, aObjects); }
     std::shared_ptr<std::atomic<bool>> RequestClips(uint8_t aSet, uint16_t aEventId) override
     {
