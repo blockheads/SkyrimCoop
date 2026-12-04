@@ -1,4 +1,5 @@
 #include <items/InventoryService.h>
+#include <GameClock.h>
 #include <animation/GraphStream.h>
 #include <items/EquipmentRepair.h>
 #include <core/PlayerProgressEvent.h>
@@ -674,7 +675,7 @@ void InventoryService::RunNakedNPCBugChecks() noexcept
 
     constexpr auto cDelayBetweenUpdates = 1000ms;
 
-    const auto now = std::chrono::steady_clock::now();
+    const auto now = GameClock::Now();
     if (now - m_lastNakedCheck < cDelayBetweenUpdates)
         return;
 

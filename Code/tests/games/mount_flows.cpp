@@ -483,8 +483,8 @@ TEST_CASE("A guest boards the horse the host drives: seated on both games, the h
     // there dragged the host's horse off across Skyrim (the duo, 2026-11-17).
     const uint32_t cMovements = ride.host.Actors.at(ride.guestOnHost).Movements;
     const float cX = ride.host.Actors.at(ride.guestOnHost).Position[0];
-    const auto cStart = std::chrono::steady_clock::now();
-    while (std::chrono::steady_clock::now() - cStart < std::chrono::milliseconds(600)) // the session's clock
+    const auto cStart = GameClock::Now();
+    while (GameClock::Now() - cStart < std::chrono::milliseconds(600)) // the session's clock
     {
         ride.party.As(ride.party.Guest(), [&] { ride.guest.Actors.at(FakeEngine::kPlayer).Position[0] += 5.f; });
         ride.party.Frame();
@@ -498,8 +498,8 @@ TEST_CASE("A guest boards the horse the host drives: seated on both games, the h
         const uint32_t cBefore = copy.Movements;
         copy.State1 = (copy.State1 & ~(0xFu << FakeEngine::kSitShift)) | 4u << FakeEngine::kSitShift;
         ride.party.Until([&] { return ride.host.GetActorMount(ride.guestOnHost) == 0; }, "the copy is off its mount");
-        const auto cOff = std::chrono::steady_clock::now();
-        while (std::chrono::steady_clock::now() - cOff < std::chrono::milliseconds(600))
+        const auto cOff = GameClock::Now();
+        while (GameClock::Now() - cOff < std::chrono::milliseconds(600))
         {
             ride.party.As(ride.party.Guest(), [&] { ride.guest.Actors.at(FakeEngine::kPlayer).Position[0] += 5.f; });
             ride.party.Frame();
@@ -600,8 +600,8 @@ TEST_CASE("A board the host refuses leaves the player standing", "[mounts][passe
     // nobody drives it when the host hears the guest.
     party.As(party.Host(), [&] { host.EndRide(FakeEngine::kPlayer); });
     const auto cRun = [&](int aMs) {
-        const auto cStart = std::chrono::steady_clock::now();
-        while (std::chrono::steady_clock::now() - cStart < std::chrono::milliseconds(aMs)) // the session's clock
+        const auto cStart = GameClock::Now();
+        while (GameClock::Now() - cStart < std::chrono::milliseconds(aMs)) // the session's clock
             party.Frame();
     };
     cRun(100);
@@ -704,8 +704,8 @@ TEST_CASE("The driver gets off: the passenger drives, the horse its game's", "[m
                                               ride.guest.Synced(ride.guestHorse)); });
     // The new driver's copy rides its seat too: placed by its snapshots it shook on the saddle (the duo, 2026-11-17).
     const uint32_t cMovements = ride.host.Actors.at(ride.guestOnHost).Movements;
-    const auto cStart = std::chrono::steady_clock::now();
-    while (std::chrono::steady_clock::now() - cStart < std::chrono::milliseconds(600))
+    const auto cStart = GameClock::Now();
+    while (GameClock::Now() - cStart < std::chrono::milliseconds(600))
     {
         ride.party.As(ride.party.Guest(), [&] { ride.guest.Actors.at(FakeEngine::kPlayer).Position[0] += 5.f; });
         ride.party.Frame();
@@ -743,8 +743,8 @@ TEST_CASE("A passenger gets off: the driver keeps its horse on both games", "[mo
                      "the host's horse names the host again");
     // Off its mount, its owner's movement places it again (on it, its engine moved it: the seat, its clips).
     const uint32_t cMovements = ride.host.Actors.at(ride.guestOnHost).Movements;
-    const auto cStart = std::chrono::steady_clock::now();
-    while (std::chrono::steady_clock::now() - cStart < std::chrono::milliseconds(600))
+    const auto cStart = GameClock::Now();
+    while (GameClock::Now() - cStart < std::chrono::milliseconds(600))
     {
         ride.party.As(ride.party.Guest(), [&] { ride.guest.Actors.at(FakeEngine::kPlayer).Position[0] += 5.f; });
         ride.party.Frame();

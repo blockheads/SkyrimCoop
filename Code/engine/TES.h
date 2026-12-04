@@ -89,6 +89,9 @@ struct ProcessLists
 
     // The effect shaders and art objects playing on the reference (sorted, unique form ids).
     std::vector<uint32_t> GetPlayingVisualFormIds(uint32_t aRefHandle) noexcept;
+    // The magic effects (EffectSetting ids, sorted, unique) whose hit visuals play on the reference, whoever holds
+    // them: a reanimate's play on its corpse (CommandEffect::GetVisualsTarget 34255), not on its caster.
+    std::vector<uint32_t> GetDrawnEffectIds(uint32_t aRefHandle) noexcept;
     // Stops the effect shader / art object playing on the reference (Papyrus EffectShader.Stop,
     // VisualEffect.Stop).
     void StopEffectShader(TESObjectREFR* apRef, TESForm* apEffectShader) noexcept;

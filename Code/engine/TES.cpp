@@ -2,6 +2,7 @@
 #include <Forms/TESForm.h>
 #include <Forms/TESObjectCELL.h>
 #include <Effects/ReferenceEffect.h>
+#include <Effects/DrawnEffects.h>
 
 #include <algorithm>
 #include <RTTI.h>
@@ -50,6 +51,26 @@ std::vector<uint32_t> ProcessLists::GetPlayingVisualFormIds(uint32_t aRefHandle)
                 pForm = pModel->pArtObject;
             if (pForm)
                 result.push_back(pForm->formID);
+        }
+    }
+    std::sort(result.begin(), result.end());
+    result.erase(std::unique(result.begin(), result.end()), result.end());
+    return result;
+}
+
+std::vector<uint32_t> ProcessLists::GetDrawnEffectIds(uint32_t aRefHandle) noexcept
+{
+    std::vector<uint32_t> result;
+    {
+        BSScopedLock<BSRecursiveLock> _(magicEffectsLock);
+        for (uint32_t i = 0; magicEffects.data && i < magicEffects.length; ++i)
+        {
+            auto* pEffect = Cast<ReferenceEffect>(magicEffects[i]);
+            if (!pEffect || pEffect->hTarget != aRefHandle || pEffect->bFinished)
+                continue;
+            // The controller only as a key: its effect may be stopping on a job thread (DrawnEffects.h).
+            if (const uint32_t cId = pEffect->pController ? DrawnEffects::Find(pEffect->pController) : 0)
+                result.push_back(cId);
         }
     }
     std::sort(result.begin(), result.end());

@@ -1,5 +1,6 @@
 // CharacterService: spawning copies, announcing this game's actors, looks and respawns.
 #include <characters/NpcSnapshot.h>
+#include <GameClock.h>
 #include <characters/ActorPools.h>
 #include <characters/CharacterService.h>
 #include <actorstate/ActorValueService.h>
@@ -215,7 +216,7 @@ void CharacterService::OnCharacterSpawn(const NotifyCharacterSpawn& acMessage) n
     auto& interpolationComponent = InterpolationSystem::Setup(m_world, *entity);
     interpolationComponent.Position = acMessage.Position;
     interpolationComponent.RestartTick = SnapshotAge::Cutoff(acMessage.Tick, m_transport.GetTick(), 0);
-    m_world.emplace_or_replace<OwnerPlaceComponent>(*entity, acMessage.CellId, GameId{}, std::chrono::steady_clock::now());
+    m_world.emplace_or_replace<OwnerPlaceComponent>(*entity, acMessage.CellId, GameId{}, GameClock::Now());
 
     AnimationSystem::Setup(m_world, *entity);
 
@@ -564,6 +565,13 @@ bool CharacterService::ReadCopy(uint32_t aSessionId, NotifyCharacterSpawn& aSpaw
     aSpawn.IsDead = cState.Data.IsDead;
     aSpawn.LatestAction = cState.LatestAction;
     aSpawn.GraphState = cState.GraphState;
+    // Its owner's newest action, one this copy plays a playback delay later: played on the spawn, not taken as in a
+    // graph state read before it (AnimationSystem pops a spawn's action as in its state).
+    if (const auto* pAnimation = m_world.try_get<RemoteAnimationComponent>(cEntity); pAnimation && !pAnimation->TimePoints.empty())
+    {
+        aSpawn.LatestAction = pAnimation->TimePoints.back();
+        aSpawn.GraphState.clear();
+    }
     return true;
 }
 

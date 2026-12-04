@@ -151,8 +151,8 @@ void HostSaveTransfer::Update(uint64_t aTick) noexcept
         {
             // Keep bulk data from growing an unbounded ENet backlog on a slow line, and a save sent ahead from
             // holding the game's own messages up.
-            const auto* pPeer = m_network.GetPeer(cConnection);
-            if (pPeer && Net::ReadQuality(cConnection, *pPeer).QueuedReliable > (receiver.Ahead ? kAheadQueue : kQueue))
+            const auto cQuality = m_network.GetConnectionQuality(cConnection);
+            if (cQuality && cQuality->QueuedReliable > (receiver.Ahead ? kAheadQueue : kQueue))
             {
                 ++it;
                 continue;

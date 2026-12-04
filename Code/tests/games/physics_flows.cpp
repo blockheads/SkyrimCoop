@@ -11,13 +11,13 @@
 #include <physics/BodyPrediction.h>
 #include <physics/BodyTolerances.h>
 #include <physics/RestPlacer.h>
+#include <movement/InterpolationSystem.h>
 #include <physics/PhysicsBodies.h>
 #include <core/CopyRecords.h>
 #include <Structs/RagdollPart.h>
 
 #include <chrono>
 #include <format>
-#include <thread>
 #include <core/FormIdComponent.h>
 #include <core/LocalComponent.h>
 
@@ -150,12 +150,10 @@ SCENARIO("A flying body moves evenly on the guest's game though the session's ti
 
     auto& guestBucket = BodyOf(party, party.Guest(), kBucket);
     std::vector<std::pair<int, float>> xs; // the guest's bucket each frame (frame, x) while it flies at cSpeed across
-    const auto cStart = std::chrono::steady_clock::now();
+    const auto cStart = GameClock::Now();
     for (int frame = 0; frame < 150; ++frame)
     {
-        std::this_thread::sleep_until(cStart + std::chrono::duration<double, std::milli>(frame * cFrameMs));
-        std::this_thread::sleep_for(std::chrono::milliseconds(frame % 2 ? 11 : 0));
-        party.Frame();
+        party.FrameAt(cStart, frame * cFrameMs + (frame % 2 ? 11 : 0));
         if (guestBucket.Drives > 0 && guestBucket.Flight.Body.Position.z > 1.f)
             xs.emplace_back(frame, guestBucket.Flight.Body.Position.x);
     }
@@ -341,8 +339,8 @@ SCENARIO("The host's player holds a bucket still in the air and lets go: the gue
         held.Flight.Resting = false;
         held.Awake = true;
     });
-    const auto cBegan = std::chrono::steady_clock::now();
-    party.Until([&] { return std::chrono::steady_clock::now() - cBegan > std::chrono::milliseconds(600); }, "the host's player holds it still");
+    const auto cBegan = GameClock::Now();
+    party.Until([&] { return GameClock::Now() - cBegan > std::chrono::milliseconds(600); }, "the host's player holds it still");
     party.As(party.Host(), [&] { host.Grabbed.reset(); });
     party.Until([&] { return watched.Rests > 0; }, "the guest places a rest", [&] {
         return std::format("host's at z {:.1f} {}", held.Flight.Body.Position.z, held.Awake ? "awake" : "asleep");
@@ -374,7 +372,8 @@ SCENARIO("A guest's player hits the bucket the host's knock still moves: it keep
         };
         party.Until([&] { return !hostBucket.Awake && !guestBucket.Awake && hostBucket.Rests > 0; }, "the bucket rests on both games", cWhere);
         INFO(cWhere());
-        CHECK(glm::distance(guestBucket.Flight.Body.Position, hostBucket.Flight.Body.Position) < 0.01f);
+        // Asleep within a settle of the rest, the host's is left there (RestPlacer).
+        CHECK(glm::distance(guestBucket.Flight.Body.Position, hostBucket.Flight.Body.Position) < BodyTolerances::kSameDistance);
         CHECK(hostBucket.Flight.Body.Position.x > 110.f);
         CHECK_FALSE(guestBucket.Held);
     }
@@ -411,7 +410,7 @@ SCENARIO("A guest's player stands beside a bucket the host knocks: it comes to r
                                hostBucket.Flight.Body.Position.y, guestBucket.Held ? "" : "not ", guestBucket.Rests);
         };
         party.Until([&] { return !hostBucket.Awake && guestBucket.Rests > 0 && !guestBucket.Held; }, "the bucket rests on both games", cWhere);
-        CHECK(glm::distance(guestBucket.Flight.Body.Position, hostBucket.Flight.Body.Position) < 0.01f);
+        CHECK(glm::distance(guestBucket.Flight.Body.Position, hostBucket.Flight.Body.Position) < BodyTolerances::kSameDistance);
     }
 }
 
@@ -456,9 +455,7 @@ SCENARIO("A guest's own blast throws a bucket the host's does not: it gets the h
     {
         const size_t cRests = guestBucket.Rests;
         ownMoves.push_back({kBucket, guestBucket.Flight.Body.Position + glm::vec3(0.5f, 0.f, 0.f), guestBucket.Flight.Body.Rotation});
-        const auto cUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(1300);
-        while (std::chrono::steady_clock::now() < cUntil)
-            party.Frame();
+        party.Run(1300);
         CHECK(guestBucket.Rests == cRests);
     }
 }
@@ -472,8 +469,8 @@ SCENARIO("A guest's player carries the plate and lets go: the host shows it in i
     const glm::vec3 cStart = guestPlate.Flight.Body.Position;
     const glm::vec3 cCarry{150.f, 0.f, 0.f}; // units/s: along the table
     Party::Engine(party.Guest()).Grabbed = kPlate;
-    const auto cBegan = std::chrono::steady_clock::now();
-    const auto cCarried = [&] { return std::chrono::duration<float>(std::chrono::steady_clock::now() - cBegan).count(); };
+    const auto cBegan = GameClock::Now();
+    const auto cCarried = [&] { return std::chrono::duration<float>(GameClock::Now() - cBegan).count(); };
     // The guest's hands move it (its own mouse spring), in wall time: the longest frame (a loaded machine's) is how far
     // behind a frame may show it, besides the playback's delay.
     float lastMove = 0.f, longestFrame = 0.f;
@@ -1000,6 +997,13 @@ SCENARIO("A late-joining guest can drag a host NPC's corpse another guest alread
     CHECK(glm::distance(cHostBone(0).Flight.Body.Position, cAfterLate) > 80.f);
 
     // ConfirmOnly acknowledgments never replay obsolete poses onto another player's settled corpse, and clear pending holds.
+    party.Until([&] {
+        for (uint8_t i = 0; i < kRagdollBodies; ++i)
+            if (cLateBone(i).Awake ||
+                glm::distance(cHostBone(i).Flight.Body.Position, cLateBone(i).Flight.Body.Position) >= FakeEngine::kRagdollNear)
+                return false;
+        return true;
+    }, "the late joiner's copy rests where the first guest left it");
     const glm::vec3 cFinalPos = cLateBone(0).Flight.Body.Position;
     const BodyKey cBone0{.Actor = cSession, .Index = 0};
     NotifyBodyStates obsoleteAck{};
@@ -1025,12 +1029,14 @@ SCENARIO("A late-joining guest can drag a host NPC's corpse another guest alread
         lateRecords.Take(cSession, {RecordKind::kRagdoll, ++ragdollVersion,
                                     ToPartBytes(RagdollPart{.Tick = cRestTick, .Rests = {{.Key = cBone0, .Position = cOwnerPose}}})});
     });
-    const auto cWaitStart = std::chrono::steady_clock::now();
-    for (int i = 1; i <= 10; ++i)
-    {
-        std::this_thread::sleep_until(cWaitStart + std::chrono::milliseconds(15 * i));
-        party.Frame();
-    }
+    // Until it is due at the copy's time, late still simulating.
+    party.Until([&] {
+        for (const auto cEntity : party.Guest(1).view<RemoteComponent, FormIdComponent>())
+            if (party.Guest(1).get<FormIdComponent>(cEntity).Id == cLateCopy)
+                return InterpolationSystem::PlaybackTick(party.Guest(1), cEntity) > cRestTick;
+        return false;
+    }, "the owner's rest is due on late's copy");
+    party.Frame();
     CHECK(late.Classes.at(cBone0) == BodyClass::kMoving);
 
     NotifyBodyStates supersededClear{};
@@ -1047,7 +1053,7 @@ SCENARIO("A late-joining guest can drag a host NPC's corpse another guest alread
 
     // Once ConfirmOnly clears late's claim, even a replacement mover at a lower HoldSeq takes playback smoothly on late.
     const glm::vec3 cMovedPose = cOwnerPose + glm::vec3{30.f, 0.f, 0.f};
-    const auto cMoveStart = std::chrono::steady_clock::now();
+    const auto cMoveStart = GameClock::Now();
     for (int i = 1; i <= 15; ++i)
     {
         NotifyBodyStates replacementMove{};
@@ -1055,8 +1061,7 @@ SCENARIO("A late-joining guest can drag a host NPC's corpse another guest alread
         replacementMove.States.push_back(
             {.Frame = {.Key = cBone0, .Position = cMovedPose}, .Author = BodyAuthor::kOther, .AuthSeq = 0, .HoldSeq = 1, .Held = true});
         party.As(party.Guest(1), [&] { party.Guest(1).GetDispatcher().trigger(replacementMove); });
-        std::this_thread::sleep_until(cMoveStart + std::chrono::milliseconds(15 * i));
-        party.Frame();
+        party.FrameAt(cMoveStart, 15 * i);
     }
     CHECK(glm::distance(cLateBone(0).Flight.Body.Position, cOwnerPose) > 5.f);
 
@@ -1081,22 +1086,16 @@ SCENARIO("A late-joining guest can drag a host NPC's corpse another guest alread
         REQUIRE(lateRecords.Take(cSession, {RecordKind::kRagdoll, ++ragdollVersion,
                                             ToPartBytes(RagdollPart{.Tick = cDelayedRestTick, .Rests = {{.Key = cBone0, .Position = cDelayedRejectPose}}})}));
     });
-    const auto cRejectWaitStart = std::chrono::steady_clock::now();
+    const auto cRejectWaitStart = GameClock::Now();
     for (int i = 1; i <= 15; ++i)
-    {
-        std::this_thread::sleep_until(cRejectWaitStart + std::chrono::milliseconds(15 * i));
-        party.Step(party.Guest(1));
-    }
+        party.FrameAt(cRejectWaitStart, 15 * i, &party.Guest(1));
     CHECK(late.Classes.at(cBone0) == BodyClass::kMoving);
 
     late.Grabbed.reset();
     cLateBone(0).Awake = false;
-    const auto cSettleStart = std::chrono::steady_clock::now();
+    const auto cSettleStart = GameClock::Now();
     for (int i = 1; i <= 40 && late.Classes.at(cBone0) != BodyClass::kPlayed; ++i)
-    {
-        std::this_thread::sleep_until(cSettleStart + std::chrono::milliseconds(20 * i));
-        party.Step(party.Guest(1));
-    }
+        party.FrameAt(cSettleStart, 20 * i, &party.Guest(1));
     REQUIRE(late.Classes.at(cBone0) == BodyClass::kPlayed);
 
     NotifyBodyStates delayedReject{};
@@ -1124,12 +1123,9 @@ SCENARIO("A late-joining guest can drag a host NPC's corpse another guest alread
     // Confirming a newer rest before a buffered RecordKind::kRagdoll rest reaches its playback tick discards the buffered rest.
     late.Grabbed.reset();
     cLateBone(0).Awake = false;
-    const auto cConfirmSettleStart = std::chrono::steady_clock::now();
+    const auto cConfirmSettleStart = GameClock::Now();
     for (int i = 1; i <= 40 && late.Classes.at(cBone0) != BodyClass::kPlayed; ++i)
-    {
-        std::this_thread::sleep_until(cConfirmSettleStart + std::chrono::milliseconds(20 * i));
-        party.Step(party.Guest(1));
-    }
+        party.FrameAt(cConfirmSettleStart, 20 * i, &party.Guest(1));
     REQUIRE(late.Classes.at(cBone0) == BodyClass::kPlayed);
     const glm::vec3 cConfirmedPos = cLateBone(0).Flight.Body.Position;
 
@@ -1147,12 +1143,9 @@ SCENARIO("A late-joining guest can drag a host NPC's corpse another guest alread
         {.Frame = {.Key = cBone0, .Position = {0.f, 0.f, 0.f}}, .Author = BodyAuthor::kNone, .AuthSeq = 2, .HoldSeq = 21, .AtRest = true, .ConfirmOnly = true, .Rejected = false});
     party.As(party.Guest(1), [&] { party.Guest(1).GetDispatcher().trigger(ownConfirm); });
 
-    const auto cDrainStart = std::chrono::steady_clock::now();
+    const auto cDrainStart = GameClock::Now();
     for (int i = 1; i <= 15; ++i)
-    {
-        std::this_thread::sleep_until(cDrainStart + std::chrono::milliseconds(15 * i));
-        party.Step(party.Guest(1));
-    }
+        party.FrameAt(cDrainStart, 15 * i, &party.Guest(1));
     for (int i = 0; i < 40; ++i)
         party.Step(party.Guest(1));
     CHECK(glm::distance(cLateBone(0).Flight.Body.Position, cConfirmedPos) < FakeEngine::kRagdollNear);
@@ -1316,16 +1309,16 @@ SCENARIO("A host NPC knocked down hard: its copy stays on its own ragdoll while 
     }
 
     // It stands a moment first: its copy has its movement to play, as in a game.
-    const auto cStood = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
-    party.Until([&] { return std::chrono::steady_clock::now() > cStood; }, "the guard stands a moment");
+    const auto cStood = GameClock::Now() + std::chrono::milliseconds(500);
+    party.Until([&] { return GameClock::Now() > cStood; }, "the guard stands a moment");
     // Its knock puts it on its ragdoll (feet to pelvis) before its bodies simulate and send (knock state 2): its lying
     // point can reach the copy before the copy's knock (knockdown-front-and-back).
     party.As(party.Host(), [&] {
         host.Actors.at(guard).KnockedDown = true;
         std::copy_n(&host.Bodies.at({.Actor = guard, .Index = 0}).Flight.Body.Position.x, 3, host.Actors.at(guard).Position);
     });
-    const auto cKeyframed = std::chrono::steady_clock::now() + std::chrono::milliseconds(150);
-    party.Until([&] { return std::chrono::steady_clock::now() > cKeyframed; }, "the guard lies on its ragdoll, keyframed");
+    const auto cKeyframed = GameClock::Now() + std::chrono::milliseconds(150);
+    party.Until([&] { return GameClock::Now() > cKeyframed; }, "the guard lies on its ragdoll, keyframed");
     // A shout's push: the whole body thrown back and up, spinning, sliding to a stop (its spin halved at each bounce).
     party.As(party.Host(), [&] {
         host.Actors.at(guard).KnockedDown = false;
@@ -1513,8 +1506,8 @@ SCENARIO("A guest's player lowers the plate onto a host NPC's head: its copy sto
     guest.Grabbed = kPlate;
     const glm::vec3 cAbove = kLydiaFeet + glm::vec3(0.f, 0.f, 200.f);
     guestPlate.Flight.Body.Position = cAbove;
-    const auto cBegan = std::chrono::steady_clock::now();
-    const auto cHeld = [&] { return std::chrono::duration<float>(std::chrono::steady_clock::now() - cBegan).count(); };
+    const auto cBegan = GameClock::Now();
+    const auto cHeld = [&] { return std::chrono::duration<float>(GameClock::Now() - cBegan).count(); };
     // The guest's hands: over her head for half a second, then down through it at 100 units/s.
     const auto cMove = [&] {
         const float cLowered = std::max(0.f, cHeld() - 0.5f) * 100.f;
@@ -1559,14 +1552,14 @@ SCENARIO("A guest's player presses a held plate against a host NPC's copy: her c
     guest.Grabbed = kPlate;
     // The guest's hands at her chest, on her axis: the grab's spring pulls the plate into her.
     const glm::vec3 cIntoHer = kLydiaFeet + glm::vec3(0.f, 0.f, 100.f);
-    const auto cBegan = std::chrono::steady_clock::now();
+    const auto cBegan = GameClock::Now();
     float nearest = 1e9f;
     party.Until([&] {
         guest.HoldTo(kPlate, cIntoHer);
         const glm::vec3 cAt = guest.Bodies.at(kPlate).Flight.Body.Position;
         const glm::vec3 cFeet(cHerCopy.Position[0], cHerCopy.Position[1], cHerCopy.Position[2]);
         nearest = std::min(nearest, glm::distance(glm::vec2(cAt), glm::vec2(cFeet)));
-        return std::chrono::steady_clock::now() - cBegan > std::chrono::seconds(1);
+        return GameClock::Now() - cBegan > std::chrono::seconds(1);
     }, "the guest's player holds the plate against her copy for a second", {}, nullptr, std::chrono::seconds{5});
     THEN("the plate never enters her copy's capsule: the copy is stepped onto its owner's place, not placed")
     {
@@ -1594,8 +1587,8 @@ SCENARIO("The host's player holds a bucket still: Havok sleeps it, every guest s
     party.Until([&] { return guestBucket.Drives > 0; }, "the guest plays the host's held bucket");
     // Pressed still against something: the engine sleeps it while the hand still holds it.
     hostBucket.Awake = false;
-    const auto cBegan = std::chrono::steady_clock::now();
-    party.Until([&] { return std::chrono::steady_clock::now() - cBegan > std::chrono::milliseconds(800); },
+    const auto cBegan = GameClock::Now();
+    party.Until([&] { return GameClock::Now() - cBegan > std::chrono::milliseconds(800); },
                 "the host's player holds it still", {}, nullptr, std::chrono::seconds{5});
     THEN("the guest never gets it as a rest while it is held, and shows it in the host's hand")
     {
@@ -1673,10 +1666,10 @@ SCENARIO("An observer plays a held reference between frames, clear of the render
     holder.Grabbed = kBucket;
     holder.Knock(kBucket, {80.f, 0.f, 0.f});
     held.Flight.Floor = kTable;
-    const auto cBegan = std::chrono::steady_clock::now();
+    const auto cBegan = GameClock::Now();
     const auto cStart = held.Flight.Body.Position;
     party.Until([&] {
-        const float cElapsed = std::chrono::duration<float>(std::chrono::steady_clock::now() - cBegan).count();
+        const float cElapsed = std::chrono::duration<float>(GameClock::Now() - cBegan).count();
         held.Flight.Body.Position = cStart + glm::vec3(80.f * cElapsed, 0.f, 0.f);
         held.Flight.Body.LinearVelocity = {80.f, 0.f, 0.f};
         return watched.Drives > 5 && cElapsed > 0.3f;
@@ -1686,7 +1679,9 @@ SCENARIO("An observer plays a held reference between frames, clear of the render
     CHECK(watched.SceneWritesDuringJobs == 0);
     holder.Grabbed.reset();
     party.Until([&] { return !held.Awake && watched.Rests > 0; }, "release settles on both games");
-    CHECK(glm::distance(watched.NodePosition, held.Flight.Body.Position) < 0.01f);
+    CHECK(glm::distance(watched.NodePosition, watched.Flight.Body.Position) < 0.01f);
+    // Asleep within a settle of the rest, the observer's is left there (RestPlacer).
+    CHECK(glm::distance(watched.Flight.Body.Position, held.Flight.Body.Position) < BodyTolerances::kSameDistance);
     CHECK(watched.SceneWritesDuringJobs == 0);
 }
 
@@ -1906,9 +1901,7 @@ SCENARIO("A guest's own physics moves a pile's bodies one after another: each ge
         ownMoves.push_back({acKey, aBody.Flight.Body.Position, aBody.Flight.Body.Rotation});
     };
     cMove(kBucket, guestBucket);
-    const auto cLater = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
-    while (std::chrono::steady_clock::now() < cLater)
-        party.Frame();
+    party.Run(500);
     cMove(kPlate, guestPlate);
     party.Until([&] { return guestBucket.Rests > 0 && guestPlate.Rests > 0; }, "the guest gets the host's pose of both");
     CHECK(guestBucket.Rests == 1);
@@ -1928,8 +1921,8 @@ SCENARIO("The guest's physics knocks the bucket off the host's rest again and ag
     {
         // Its own physics moves it alone (the host's never does): left alone it slides 18 units off.
         party.As(party.Guest(), [&] { Party::Engine(party.Guest()).Knock(kBucket, {120.f, 0.f, 0.f}); });
-        const auto cUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(600);
-        while (std::chrono::steady_clock::now() < cUntil)
+        const auto cUntil = GameClock::Now() + std::chrono::milliseconds(600);
+        while (GameClock::Now() < cUntil)
         {
             party.Frame();
             furthest = std::max(furthest, glm::distance(guestBucket.Flight.Body.Position, hostBucket.Flight.Body.Position));
@@ -2197,8 +2190,9 @@ SCENARIO("A guest's player knocks the bucket and the plate: the plate's rest wai
                 "both rest on both games");
     AND_THEN("both lie where the guest's game put them")
     {
-        CHECK(glm::distance(guestPlate.Flight.Body.Position, hostPlate.Flight.Body.Position) < 0.01f);
-        CHECK(glm::distance(guestBucket.Flight.Body.Position, hostBucket.Flight.Body.Position) < 0.01f);
+        // Asleep within a settle of the rest, the host's are left there (RestPlacer).
+        CHECK(glm::distance(guestPlate.Flight.Body.Position, hostPlate.Flight.Body.Position) < BodyTolerances::kSameDistance);
+        CHECK(glm::distance(guestBucket.Flight.Body.Position, hostBucket.Flight.Body.Position) < BodyTolerances::kSameDistance);
     }
 }
 
@@ -2319,9 +2313,9 @@ SCENARIO("A guest's player leans on the bucket it shifted for four seconds: it s
     };
     cLean();
     party.Until([&] { return Moves(party.Guest(), kBucket); }, "the bucket is the guest's");
-    const auto cUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(4000);
+    const auto cUntil = GameClock::Now() + std::chrono::milliseconds(4000);
     bool kept = true;
-    while (std::chrono::steady_clock::now() < cUntil)
+    while (GameClock::Now() < cUntil)
     {
         cLean();
         party.Frame();
@@ -2397,9 +2391,7 @@ SCENARIO("The host's console moves the bucket as the guest's rest of it is being
     const glm::vec3 cLast{150.f, 460.f, kTable};
     party.As(party.Host(), [&] { Party::Engine(party.Host()).PlaceByGame(kBucket, cLast); });
     // Past the guest's playback delay and the rest's steps, in the network's time.
-    const auto cUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(1000);
-    while (std::chrono::steady_clock::now() < cUntil)
-        party.Frame();
+    party.Run(1000);
     INFO("placed " << cAfter << " frames after the rest; the host's at y " << hostBucket.Flight.Body.Position.y << ", the guest's at y " << guestBucket.Flight.Body.Position.y);
     CHECK(glm::distance(hostBucket.Flight.Body.Position, cLast) < 0.5f);
     CHECK(glm::distance(guestBucket.Flight.Body.Position, cLast) < 0.5f);
@@ -2436,9 +2428,7 @@ SCENARIO("A rest of a bucket not loaded in the guest's game is put once its body
     auto unloaded = guest.Bodies.extract(kBucket);
     const glm::vec3 cWhere{150.f, 460.f, kTable};
     const auto cFor = [&](int aMs) {
-        const auto cUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(aMs);
-        while (std::chrono::steady_clock::now() < cUntil)
-            party.Frame();
+        party.Run(aMs);
     };
     party.As(party.Host(), [&] { Party::Engine(party.Host()).PlaceByGame(kBucket, cWhere); });
     cFor(400);
@@ -2460,8 +2450,8 @@ SCENARIO("A bucket the host's game hangs beside a moving plate hangs in the gues
     guest.Islands = {{kBucket, kPlate}};
     const glm::vec3 cHung{150.f, 260.f, kTable + 60.f};
     party.As(party.Host(), [&] { Party::Engine(party.Host()).PlaceByGame(kBucket, cHung); });
-    const auto cStart = std::chrono::steady_clock::now();
-    const auto cMs = [&] { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - cStart).count(); };
+    const auto cStart = GameClock::Now();
+    const auto cMs = [&] { return std::chrono::duration_cast<std::chrono::milliseconds>(GameClock::Now() - cStart).count(); };
     float furthest = 0.f;
     bool there = false;
     while (cMs() < 1000)
@@ -2503,9 +2493,7 @@ SCENARIO("The host's console moves the bucket away as the guest's player touches
         engine.PlayerPushes.push_back({kBucket, {160.f, 0.f, 0.f}, guestBucket.Flight.Body.Position});
         engine.Knock(kBucket, {160.f, 0.f, 0.f});
     });
-    const auto cUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(1500);
-    while (std::chrono::steady_clock::now() < cUntil)
-        party.Frame();
+    party.Run(1500);
     INFO("touched " << cAfter << " frames after; the host's at y " << hostBucket.Flight.Body.Position.y << ", the guest's at y " << guestBucket.Flight.Body.Position.y);
     CHECK(glm::distance(hostBucket.Flight.Body.Position, cWhere) < 2.f);
     CHECK(glm::distance(guestBucket.Flight.Body.Position, cWhere) < 2.f);
@@ -2536,8 +2524,8 @@ SCENARIO("The host's bucket lies on what holds it only there: the guest's, woken
         // Woken, not pushed: awake with nothing under it.
         party.As(party.Guest(), [&] { Party::Engine(party.Guest()).Knock(kBucket, {}); });
         // The fake's physics steps in the network's time: a second of it for each wake.
-        const auto cUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(1000);
-        while (std::chrono::steady_clock::now() < cUntil)
+        const auto cUntil = GameClock::Now() + std::chrono::milliseconds(1000);
+        while (GameClock::Now() < cUntil)
         {
             party.Frame();
             furthestStep = std::max(furthestStep, glm::distance(guestBucket.Flight.Body.Position, last));
@@ -2784,11 +2772,10 @@ SCENARIO("A guest's resting ragdoll does not spike the host's copy clock", "[phy
     // Step real frames past BodyTolerances::kRefreshMs (500 ms) so BodyStream would refresh stale rows if kept.
     constexpr double cFrameMs = 1000.0 / 60.0;
     uint64_t maxNetwork = 0;
-    const auto cStart = std::chrono::steady_clock::now();
+    const auto cStart = GameClock::Now();
     for (int frame = 1; frame <= 60; ++frame)
     {
-        std::this_thread::sleep_until(cStart + std::chrono::duration<double, std::milli>(frame * cFrameMs));
-        party.Frame();
+        party.FrameAt(cStart, frame * cFrameMs);
         maxNetwork = std::max(maxNetwork, party.Host().GetCopyClock().Network());
     }
     CHECK(maxNetwork < 100);
@@ -2802,12 +2789,9 @@ SCENARIO("A guest's resting ragdoll does not spike the host's copy clock", "[phy
     party.As(party.Host(), [&] { party.Host().GetDispatcher().trigger(moving); });
 
     // Step past 300 ms so a stale retry of cMoveTick would exceed the <100 ms CopyClock bound if accepted.
-    const auto cWakeStart = std::chrono::steady_clock::now();
+    const auto cWakeStart = GameClock::Now();
     for (int frame = 1; frame <= 20; ++frame)
-    {
-        std::this_thread::sleep_until(cWakeStart + std::chrono::duration<double, std::milli>(frame * cFrameMs));
-        party.Frame();
-    }
+        party.FrameAt(cWakeStart, frame * cFrameMs);
     uint32_t ragdollVersion = hostRecords.Find(cSession, RecordKind::kRagdoll) ? hostRecords.Find(cSession, RecordKind::kRagdoll)->Version : 0;
     party.As(party.Host(), [&] {
         hostRecords.Take(cSession, {RecordKind::kRagdoll, ++ragdollVersion, ToPartBytes(RagdollPart{.Tick = cMoveTick + 50})});
@@ -2817,10 +2801,7 @@ SCENARIO("A guest's resting ragdoll does not spike the host's copy clock", "[phy
 
     // Advance past 500 ms so cRestTick - 400 stays strictly above cMoveTick while still <= cRestTick.
     for (int frame = 21; frame <= 35; ++frame)
-    {
-        std::this_thread::sleep_until(cWakeStart + std::chrono::duration<double, std::milli>(frame * cFrameMs));
-        party.Frame();
-    }
+        party.FrameAt(cWakeStart, frame * cFrameMs);
     const uint64_t cRestTick = party.Host().GetTransport().GetTick();
     NotifyBodyStates olderMoving = moving;
     olderMoving.Tick = cRestTick - 400;
@@ -2870,8 +2851,7 @@ SCENARIO("An awake guest ragdoll resumes syncing to the host after a temporary s
     for (int frame = 0; frame < 30; ++frame)
     {
         moveAwake(1.f);
-        party.Frame();
-        std::this_thread::sleep_for(std::chrono::milliseconds(16));
+        party.Frame(16);
     }
     party.Until([&] {
         moveAwake(1.f);
@@ -2880,19 +2860,15 @@ SCENARIO("An awake guest ragdoll resumes syncing to the host after a temporary s
     const float cBeforeStall = host.Bodies.at(cHead).Flight.Body.Position.x;
 
     // Stall only the guest past BodyTolerances::kSilentMs and kQuietUpdates so HostBodies unclaims and retires the row while the ragdoll stays awake.
-    const auto cStallStart = std::chrono::steady_clock::now();
+    const auto cStallStart = GameClock::Now();
     for (int step = 1; step <= 45; ++step)
-    {
-        std::this_thread::sleep_until(cStallStart + std::chrono::milliseconds(50 * step));
-        party.Step(party.Host());
-    }
+        party.FrameAt(cStallStart, 50 * step, &party.Host());
 
-    const auto cResumeStart = std::chrono::steady_clock::now();
+    const auto cResumeStart = GameClock::Now();
     for (int frame = 1; frame <= 60; ++frame)
     {
-        std::this_thread::sleep_until(cResumeStart + std::chrono::milliseconds(16 * frame));
         moveAwake(3.f);
-        party.Frame();
+        party.FrameAt(cResumeStart, 16 * frame);
     }
     CHECK(host.Bodies.at(cHead).Flight.Body.Position.x > cBeforeStall + 60.f);
 }

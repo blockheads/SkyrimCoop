@@ -1,5 +1,7 @@
 #include <chrono>
 #include "Client.h"
+
+#include <charconv>
 #include "ENetInterface.h"
 #include <cassert>
 #include <Wire/Buffer.h>
@@ -12,24 +14,12 @@
 namespace Net
 {
     Client::Client() noexcept
-        : m_pHost(nullptr)
-        , m_pPeer(nullptr)
+        : m_pLink(MakeLink())
         , m_connected(false)
     {
         ENetInterface::Acquire();
 
-        // Create client host (no listening socket, just for outgoing connections)
-        // enet_host_create(type, address, peerCount, channelLimit, incomingBandwidth, outgoingBandwidth)
-        m_pHost = enet_host_create(
-            ENET_ADDRESS_TYPE_ANY,  // Support both IPv4 and IPv6
-            nullptr,                // No bind address (client mode)
-            1,                      // Only 1 outgoing connection
-            2,                      // 2 channels (0 = reliable, 1 = unreliable)
-            0,                      // Unlimited incoming bandwidth
-            0                       // Unlimited outgoing bandwidth
-        );
-
-        if (m_pHost == nullptr)
+        if (!m_pLink->Open())
         {
             spdlog::critical("[SkyrimCoopNetworking] Failed to create ENet client host");
         }
@@ -44,12 +34,7 @@ namespace Net
     {
         Close();
         DropLeaving();
-
-        if (m_pHost != nullptr)
-        {
-            enet_host_destroy(m_pHost);
-            m_pHost = nullptr;
-        }
+        m_pLink.reset();
 
         // A lookup still pending ends first: uv_loop_close fails with it, and its thread would later signal a freed loop.
         auto* pLoop = static_cast<uv_loop_t*>(m_pLoop);
@@ -61,9 +46,7 @@ namespace Net
     }
 
     Client::Client(Client&& aRhs) noexcept
-        : m_pHost(nullptr)
-        , m_pPeer(nullptr)
-        , m_connected(false)
+        : m_connected(false)
     {
         ENetInterface::Acquire();
         this->operator=(std::move(aRhs));
@@ -71,9 +54,9 @@ namespace Net
 
     Client& Client::operator=(Client&& aRhs) noexcept
     {
-        std::swap(m_pHost, aRhs.m_pHost);
-        std::swap(m_pPeer, aRhs.m_pPeer);
-        std::swap(m_pLeaving, aRhs.m_pLeaving);
+        std::swap(m_pLink, aRhs.m_pLink);
+        std::swap(m_peer, aRhs.m_peer);
+        std::swap(m_leaving, aRhs.m_leaving);
         std::swap(m_connected, aRhs.m_connected);
         std::swap(m_clock, aRhs.m_clock);
 
@@ -156,8 +139,8 @@ namespace Net
             }
 
             // Connect to server
-            pClient->m_pPeer = enet_host_connect(pClient->m_pHost, &address, 2, 0);
-            if (pClient->m_pPeer == nullptr)
+            pClient->m_peer = pClient->m_pLink->Connect(address);
+            if (pClient->m_peer == 0)
             {
                 spdlog::error("[SkyrimCoopNetworking] CLIENT: Failed to create peer for connection");
                 pClient->OnDisconnected(kLocalProblem);
@@ -173,6 +156,11 @@ namespace Net
             return false;
 
         const auto pos = acEndpoint.find_last_of(':');
+        // An address needs no lookup: connected at once, as ConnectByIp.
+        ENetAddress literal;
+        if (enet_address_set_host_ip(&literal, acEndpoint.substr(0, pos).c_str()) == 0)
+            return ConnectByIp(acEndpoint);
+
         auto* pHandle = static_cast<uv_getaddrinfo_t*>(malloc(sizeof(uv_getaddrinfo_t)));
 
         std::string endpoint = acEndpoint;
@@ -203,7 +191,15 @@ namespace Net
 
         if(pos != std::string::npos)
         {
-            port = static_cast<uint16_t>(std::stoi(acEndpoint.substr(pos + 1)));
+            // Without throwing (noexcept): an empty, nonnumeric or out-of-range port is refused.
+            const char* cpFirst = acEndpoint.data() + pos + 1;
+            const char* cpLast = acEndpoint.data() + acEndpoint.size();
+            const auto [cpEnd, cError] = std::from_chars(cpFirst, cpLast, port);
+            if (cpFirst == cpLast || cError != std::errc{} || cpEnd != cpLast)
+            {
+                spdlog::error("[SkyrimCoopNetworking] CLIENT: Bad port in {}", acEndpoint);
+                return false;
+            }
             ip = acEndpoint.substr(0, pos);
         }
 
@@ -240,8 +236,8 @@ namespace Net
 
         address.port = port;
 
-        m_pPeer = enet_host_connect(m_pHost, &address, 2, 0);
-        if (m_pPeer == nullptr)
+        m_peer = m_pLink->Connect(address);
+        if (m_peer == 0)
         {
             spdlog::error("[SkyrimCoopNetworking] CLIENT: Failed to create peer for connection");
             return false;
@@ -254,22 +250,22 @@ namespace Net
     // The host has one peer (enet_host_connect finds no free one while it is in use): a second connect would lose it.
     bool Client::IsBusy() const noexcept
     {
-        if (m_pPeer == nullptr && m_pHandle == nullptr)
+        if (m_peer == 0 && m_pHandle == nullptr)
             return false;
-        spdlog::warn("[SkyrimCoopNetworking] CLIENT: not connecting: {}", m_pPeer ? "already connected" : "already resolving");
+        spdlog::warn("[SkyrimCoopNetworking] CLIENT: not connecting: {}", m_peer ? "already connected" : "already resolving");
         return true;
     }
 
     void Client::Close() noexcept
     {
-        if (m_pPeer != nullptr)
+        if (m_peer != 0)
         {
             // Its queued packets reach the host first (the leave's record), then the disconnect (Update ends it):
             // enet_peer_disconnect drops them here, and a disconnect arriving with them drops them on the host (enet's
             // handle_disconnect resets the queues).
-            enet_peer_disconnect_later(m_pPeer, static_cast<enet_uint32>(kNormal));
-            enet_host_flush(m_pHost);
-            m_pLeaving = std::exchange(m_pPeer, nullptr);
+            m_pLink->Disconnect(m_peer, static_cast<uint32_t>(kNormal), true);
+            m_pLink->Flush();
+            m_leaving = std::exchange(m_peer, 0);
 
             m_clock.Reset();
             m_connected = false;
@@ -285,10 +281,12 @@ namespace Net
 
     void Client::DropLeaving() noexcept
     {
-        if (m_pLeaving == nullptr)
+        if (m_leaving == 0)
             return;
-        enet_peer_disconnect_now(m_pLeaving, static_cast<enet_uint32>(kNormal));
-        m_pLeaving = nullptr;
+        m_pLink->Disconnect(m_leaving, static_cast<uint32_t>(kNormal));
+        m_pLink->Flush();
+        m_pLink->Reset(m_leaving);
+        m_leaving = 0;
     }
 
     void Client::Update() noexcept
@@ -305,48 +303,43 @@ namespace Net
         // Process DNS resolution
         uv_run(static_cast<uv_loop_t*>(m_pLoop), UV_RUN_NOWAIT);
 
-        // Process ENet events
-        ENetEvent event;
-        while (enet_host_service(m_pHost, &event, 0) > 0)
+        LinkEvent event;
+        while (m_pLink->Poll(event))
         {
-            if (event.peer && event.peer == m_pLeaving)
+            if (m_leaving != 0 && event.Connection == m_leaving)
             {
-                if (event.type == ENET_EVENT_TYPE_RECEIVE)
-                    enet_packet_destroy(event.packet);
-                else if (event.type == ENET_EVENT_TYPE_DISCONNECT || event.type == ENET_EVENT_TYPE_DISCONNECT_TIMEOUT)
-                    m_pLeaving = nullptr;
+                if (event.Type == LinkEvent::Kind::kDisconnect || event.Type == LinkEvent::Kind::kTimeout)
+                    m_leaving = 0;
                 continue;
             }
-            switch (event.type)
+            switch (event.Type)
             {
-            case ENET_EVENT_TYPE_CONNECT:
+            case LinkEvent::Kind::kConnect:
                 spdlog::info("[SkyrimCoopNetworking] CLIENT: Connection established, waiting for clock sync");
                 // Don't call OnConnected() yet - wait for clock sync in HandleServerTime()
                 break;
 
-            case ENET_EVENT_TYPE_RECEIVE:
-                m_currentFrame.RecvBytes += static_cast<uint32_t>(event.packet->dataLength);
-                m_currentFrame.UncompressedRecvBytes += static_cast<uint32_t>(event.packet->dataLength);
+            case LinkEvent::Kind::kReceive:
+                m_currentFrame.RecvBytes += static_cast<uint32_t>(event.Data.size());
+                m_currentFrame.UncompressedRecvBytes += static_cast<uint32_t>(event.Data.size());
 
-                HandleMessage(event.packet->data, static_cast<uint32_t>(event.packet->dataLength));
-
-                enet_packet_destroy(event.packet);
+                HandleMessage(event.Data.data(), static_cast<uint32_t>(event.Data.size()));
                 break;
 
-            // The server stopped answering (its game crashed or quit without a word): enet6 reports a
-            // timeout apart.
-            case ENET_EVENT_TYPE_DISCONNECT:
-            case ENET_EVENT_TYPE_DISCONNECT_TIMEOUT:
+            // The server stopped answering (its game crashed or quit without a word): reported apart as a timeout.
+            case LinkEvent::Kind::kDisconnect:
+            case LinkEvent::Kind::kTimeout:
             {
-                spdlog::info("[SkyrimCoopNetworking] CLIENT: {} (reason: {})", event.type == ENET_EVENT_TYPE_DISCONNECT_TIMEOUT ? "Timed out" : "Disconnected", event.data);
+                const bool cTimedOut = event.Type == LinkEvent::Kind::kTimeout;
+                spdlog::info("[SkyrimCoopNetworking] CLIENT: {} (reason: {})", cTimedOut ? "Timed out" : "Disconnected", event.Code);
 
-                m_pPeer = nullptr;
+                m_peer = 0;
                 m_clock.Reset();
                 m_connected = false;
 
                 // The server's code (Server::EDisconnectReason): 1 its game closed, 2 kicked, 3 banned, 6 the host ended the session.
                 EDisconnectReason reason = kNormal;
-                switch (event.data)
+                switch (event.Code)
                 {
                 case 0:
                 case 1: reason = kNormal; break;
@@ -355,15 +348,12 @@ namespace Net
                 case 6: reason = kHostLeft; break;
                 default: reason = kTimeout; break;
                 }
-                if (event.type == ENET_EVENT_TYPE_DISCONNECT_TIMEOUT)
+                if (cTimedOut)
                     reason = kTimeout;
 
                 OnDisconnected(reason);
                 break;
             }
-
-            case ENET_EVENT_TYPE_NONE:
-                break;
             }
         }
 
@@ -372,7 +362,7 @@ namespace Net
 
     void Client::Send(Packet* apPacket, const EPacketFlags acPacketFlags) const noexcept
     {
-        if (m_pPeer == nullptr)
+        if (m_peer == 0)
             return;
 
         m_currentFrame.UncompressedSentBytes += apPacket->m_size;
@@ -393,63 +383,37 @@ namespace Net
 
         m_currentFrame.SentBytes += apPacket->m_size;
 
-        // Map packet flags to ENet flags
-        enet_uint32 flags = 0;
-        uint8_t channel = 0;
-
-        switch (acPacketFlags)
-        {
-        case kReliable:
-        case kReliableNoNagle:
-            flags = ENET_PACKET_FLAG_RELIABLE;
-            channel = 0;  // Reliable channel
-            break;
-        case kUnreliable:
-        case kUnreliableNoDelay:
-            flags = 0;  // Unreliable
-            channel = 1;  // Unreliable channel
-            break;
-        }
-
-        ENetPacket* packet = enet_packet_create(apPacket->m_pData, apPacket->m_size, flags);
-        if (packet == nullptr)
-        {
-            spdlog::error("[SkyrimCoopNetworking] CLIENT: Failed to create packet");
-            return;
-        }
-
-        if (enet_peer_send(m_pPeer, channel, packet) < 0)
+        const bool cReliable = acPacketFlags == kReliable || acPacketFlags == kReliableNoNagle;
+        if (!m_pLink->Send(m_peer, apPacket->m_pData, apPacket->m_size, cReliable))
         {
             spdlog::error("[SkyrimCoopNetworking] CLIENT: Failed to send packet");
-            enet_packet_destroy(packet);
             return;
         }
 
         // Flush immediately for NoDelay packets
         if (acPacketFlags == kUnreliableNoDelay || acPacketFlags == kReliableNoNagle)
-        {
-            enet_host_flush(m_pHost);
-        }
+            m_pLink->Flush();
     }
 
     bool Client::IsConnected() const noexcept
     {
-        return m_pPeer != nullptr && m_connected && m_clock.IsSynchronized();
+        return m_peer != 0 && m_connected && m_clock.IsSynchronized();
     }
 
     std::optional<ConnectionQuality> Client::GetConnectionQuality() const noexcept
     {
-        if (!m_pPeer || m_pPeer->state != ENET_PEER_STATE_CONNECTED)
+        if (m_peer == 0)
             return std::nullopt;
-        return ReadQuality(0, *m_pPeer);
+        auto quality = m_pLink->Quality(m_peer);
+        if (quality)
+            quality->Connection = 0;
+        return quality;
     }
 
     uint32_t Client::GetRoundTripTime() const noexcept
     {
-        if (m_pPeer == nullptr)
-            return 0;
-
-        return m_pPeer->roundTripTime;
+        const auto cQuality = GetConnectionQuality();
+        return cQuality ? cQuality->RoundTripMs : 0;
     }
 
     Client::Statistics Client::GetStatistics() const noexcept

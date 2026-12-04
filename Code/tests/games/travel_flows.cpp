@@ -22,7 +22,6 @@
 
 #include <chrono>
 #include <format>
-#include <thread>
 #include <movement/MovementService.h>
 
 namespace
@@ -349,11 +348,10 @@ SCENARIO("A snapshot older than a copy's jump never takes it back", "[travel][co
     CHECK(cState() == cCell);
 
     // Queued before the rest: a place seen on the frame after the late one.
-    const auto cUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(600);
-    while (std::chrono::steady_clock::now() < cUntil)
+    const auto cUntil = GameClock::Now() + std::chrono::milliseconds(600);
+    while (GameClock::Now() < cUntil)
     {
-        party.Frame();
-        std::this_thread::sleep_for(std::chrono::milliseconds(4));
+        party.Frame(4);
         back += !cOnSpot();
     }
     INFO(back << " frames off its spot");

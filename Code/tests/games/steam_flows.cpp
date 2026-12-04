@@ -37,6 +37,7 @@ struct Notices
 
 SCENARIO("A friend accepts the host's Steam invite: its game joins the lobby and the host's session", "[steam]")
 {
+    const EnetLine cTunnelLine; // the tunnel carries enet datagrams
     Party party(1, SmokeWorld, false);
     World& host = party.Host();
     World& guest = party.Guest();
@@ -124,6 +125,7 @@ SCENARIO("A friend accepts the host's Steam invite: its game joins the lobby and
 
 SCENARIO("A Steam lobby that is no SkyrimCoop session is refused", "[steam]")
 {
+    const EnetLine cTunnelLine; // the tunnel carries enet datagrams
     Party party(1, {}, false);
     World& guest = party.Guest();
 
@@ -141,6 +143,7 @@ SCENARIO("A Steam lobby that is no SkyrimCoop session is refused", "[steam]")
 
 SCENARIO("Each player loads a save and hosts; a friend accepts the host's invite and its game joins the host's", "[steam]")
 {
+    const EnetLine cTunnelLine; // the tunnel carries enet datagrams
     Party party(1, SmokeWorld, false);
     World& host = party.Host();
     World& guest = party.Guest();
@@ -186,6 +189,7 @@ SCENARIO("Each player loads a save and hosts; a friend accepts the host's invite
 
 SCENARIO("A player starts a new game: it hosts once its world is up, and steps down to join a friend's", "[steam]")
 {
+    const EnetLine cTunnelLine; // the tunnel carries enet datagrams
     Party party(1, SmokeWorld, false);
     World& host = party.Host();
     World& guest = party.Guest();
@@ -231,6 +235,7 @@ SCENARIO("A player starts a new game: it hosts once its world is up, and steps d
 
 SCENARIO("A host with friends in its game does not leave it for an invite", "[steam]")
 {
+    const EnetLine cTunnelLine; // the tunnel carries enet datagrams
     Party party(2, SmokeWorld, false);
     World& host = party.Host();
     World& lydia = party.Guest(0);
@@ -253,6 +258,7 @@ SCENARIO("A host with friends in its game does not leave it for an invite", "[st
 
 SCENARIO("A Steam invite at the main menu joins as a picked kept or newly created character", "[steam][creation]")
 {
+    const EnetLine cTunnelLine; // the tunnel carries enet datagrams
     Party party(1, SmokeWorld, false);
     World& host = party.Host();
     World& guest = party.Guest();

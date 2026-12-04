@@ -3,8 +3,9 @@
 #include <string>
 #include <optional>
 #include "ConnectionQuality.h"
-#include <enet6/enet.h>
+#include <memory>
 #include "ENetInterface.h"
+#include "Link.h"
 #include "SynchronizedClock.h"
 
 namespace Net
@@ -56,7 +57,7 @@ namespace Net
         void Send(Packet* apPacket, EPacketFlags acPacketFlags = kReliable) const noexcept;
 
         [[nodiscard]] bool IsConnected() const noexcept;
-        [[nodiscard]] WireTotals GetWireTotals() const noexcept { return ReadTotals(m_pHost); }
+        [[nodiscard]] WireTotals GetWireTotals() const noexcept { return m_pLink ? m_pLink->Totals() : WireTotals{}; }
         [[nodiscard]] uint32_t GetRoundTripTime() const noexcept;
         [[nodiscard]] std::optional<ConnectionQuality> GetConnectionQuality() const noexcept;
         [[nodiscard]] Statistics GetStatistics() const noexcept;
@@ -67,12 +68,12 @@ namespace Net
         void HandleMessage(const void* apData, uint32_t aSize) noexcept;
         void HandleServerTime(const void* apData, uint32_t aSize) noexcept;
         void HandleCompressedPayload(const void* apData, uint32_t aSize) noexcept;
-        // Ends a left peer's disconnect at once (a new connect needs the host's one peer, or the client goes).
+        // Ends a left connection's disconnect at once (a new connect needs the one peer, or the client goes).
         void DropLeaving() noexcept;
 
-        ENetHost* m_pHost;
-        ENetPeer* m_pPeer;
-        ENetPeer* m_pLeaving{}; // left: its queued packets still going, then its disconnect (Close)
+        std::unique_ptr<Link> m_pLink;
+        ConnectionId_t m_peer{};
+        ConnectionId_t m_leaving{}; // left: its queued packets still going, then its disconnect (Close)
         SynchronizedClock m_clock;
         uint64_t m_lastStatisticsPoint{};
         mutable Statistics m_currentFrame{};

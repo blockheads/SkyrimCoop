@@ -45,8 +45,14 @@ struct ActiveEffect
     static ActiveEffect* Instantiate(Actor* apCaster, MagicItem* apSpell, EffectItem* apEffect);
     // Ended (kDispelled 0x40000); aForce: finished now (ActiveEffect::Dispel 34061).
     void Dispel(bool aForce) noexcept;
+    // Its embedded ActiveEffectReferenceEffectController (+0x08), a reference effect's pController while it plays.
+    const void* VisualsController() const noexcept { return pad8; }
+    // The magic effect's form id (its EffectItem's EffectSetting), 0 without one.
+    uint32_t EffectFormId() const noexcept;
 
-    uint8_t pad8[0x34 - 0x8];
+    uint8_t pad8[0x18 - 0x8];
+    uint32_t hVisualsTarget; // 18 - its controller's (+0x08) target: GetVisualsTarget (vfunc 03), set by StartHitEffects
+    uint8_t pad1C[0x34 - 0x1C];
     uint32_t hCaster;
     NiNode* pSourceNode;
     MagicItem* pSpell;
@@ -64,7 +70,7 @@ struct ActiveEffect
     MagicSystem::CastingSource eCastingSource;
 };
 static_assert(offsetof(ActiveEffect, pTarget) == 0x50 && offsetof(ActiveEffect, pHitEffects) == 0x60); // CommonLib target, hitEffects
-static_assert(offsetof(ActiveEffect, uiFlags) == 0x7C);
+static_assert(offsetof(ActiveEffect, uiFlags) == 0x7C && offsetof(ActiveEffect, hVisualsTarget) == 0x18);
 static_assert(sizeof(ActiveEffect) == 0x90);
 
 namespace ActiveEffectFactory

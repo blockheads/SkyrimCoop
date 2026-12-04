@@ -27,6 +27,9 @@ struct HostBodiesGame
     std::function<bool(const BodyKey&)> IsKeyframed;
     // The host's world's physics bodies at aTick (the frame clock): awake ones read now, and those that came to rest.
     std::function<HostBodyReads(uint64_t aTick)> TakeBodies;
+    // Its actors' ragdoll rests (and wakes) as their record parts (BodyService::DeclareRagdolls); the rests it takes
+    // out of acRests.
+    std::function<void(uint64_t aTick, std::vector<BodyPose>& aRests, const std::vector<BodyFrame>& acAwake)> DeclareRagdolls;
     // The bodies the host's player pushed, hit or dropped since the last call (PlayerHands).
     std::function<std::vector<BodyKey>()> TakeTouches;
     // The reference bodies Havok paired with each of those (IBodyBridge::ReadTouching).

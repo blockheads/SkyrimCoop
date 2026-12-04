@@ -1,0 +1,60 @@
+#pragma once
+
+// What Client and Server send and receive through: enet (EnetLink), or GameTests' in-memory line
+// (docs/design/testing.md, Test time). A connection is a ConnectionId_t; 0 is none.
+#include "ConnectionQuality.h"
+#include "ENetInterface.h"
+
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <span>
+
+namespace Net
+{
+struct LinkEvent
+{
+    enum class Kind
+    {
+        kConnect,
+        kReceive,
+        kDisconnect, // Code: the far side's reason
+        kTimeout,
+    };
+    Kind Type{};
+    ConnectionId_t Connection{};
+    std::span<const uint8_t> Data; // kReceive: valid until the next Poll
+    uint32_t Code{};
+};
+
+struct Link
+{
+    virtual ~Link() = default;
+
+    // The host's listener: up to aPeers connections on aPort (dual stack: IPv4 clients too).
+    virtual bool Listen(uint16_t aPort, bool aDualStack, size_t aPeers) noexcept = 0;
+    // A game's one outgoing connection.
+    virtual bool Open() noexcept = 0;
+    virtual ConnectionId_t Connect(const ENetAddress& acAddress) noexcept = 0;
+
+    // The next event; false when there is none.
+    virtual bool Poll(LinkEvent& aEvent) noexcept = 0;
+    virtual bool Send(ConnectionId_t aConnection, const void* apData, uint32_t aSize, bool aReliable) noexcept = 0;
+    virtual void Flush() noexcept = 0;
+    // Ends it with aCode; Later: once what is queued for it is delivered.
+    virtual void Disconnect(ConnectionId_t aConnection, uint32_t aCode, bool aLater = false) noexcept = 0;
+    // Forgets it at once, telling no one.
+    virtual void Reset(ConnectionId_t aConnection) noexcept = 0;
+
+    [[nodiscard]] virtual std::optional<ConnectionQuality> Quality(ConnectionId_t aConnection) const noexcept = 0;
+    // The far side's port (a tunnel's end on this machine, Server::FindLocalConnection).
+    [[nodiscard]] virtual uint16_t PeerPort(ConnectionId_t aConnection) const noexcept = 0;
+    [[nodiscard]] virtual WireTotals Totals() const noexcept = 0;
+};
+
+using LinkMaker = std::unique_ptr<Link> (*)();
+// An enet link, or what SetLinkMaker set.
+[[nodiscard]] std::unique_ptr<Link> MakeLink();
+// GameTests' main only.
+void SetLinkMaker(LinkMaker aMaker) noexcept;
+} // namespace Net

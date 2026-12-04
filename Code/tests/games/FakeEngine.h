@@ -1031,6 +1031,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         bool PoseInFrustum = true;
         bool BlockResurrect = false;
         uint32_t ResurrectCalls = 0;
+        uint32_t ReanimateCalls = 0;
         uint32_t ValueWrites = 0;
         uint32_t Made = 0; // which actor at this form id: a reused id is a new one (a fresh ActorExtension)
         // Where it stood at its last graph update (Frame). A skeleton its ragdoll poses, its actor moved after the graph
@@ -1079,6 +1080,8 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     std::map<uint32_t, Actor> Actors{{kPlayer, Actor{.Base = 0x7, .Player = true}}};
     std::map<std::string, std::string> PooledNames;
     static constexpr uint32_t kPlayer = 0x14;
+    // ActorState2 0x10: GetUpStartHandler (42879) sets it for a reanimation's get-up, FinishReanimate (38820) clears it.
+    static constexpr uint32_t kGettingUpReanimated = 1u << 4;
     mutable std::map<std::pair<uint32_t, int32_t>, uint32_t> ValueReads;
     mutable std::map<std::pair<uint32_t, int32_t>, uint32_t> MaximumReads;
     // A behaviour's transitions; a clip's own annotation can advance only this game's graph.
@@ -1087,7 +1090,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     static constexpr uint8_t kBipedLayer = 8; // a ragdoll's bodies' collision layer in the world (L_BIPED)
     bool PairBlows = false; // an owner's pair lands its blow on its victim's copy after PairBlowFrames: uninterruptible (pa_KillMoveI)
     uint32_t PairStopsDropped = 0; // a clip's entry transition drops this many pairedStops (flags 0xd04)
-    uint32_t PairBlowFrames = 2000; // after the other game replays the pair (~700 frames here), as HitFrame at ~1.2 s is
+    uint32_t PairBlowFrames = 72; // HitFrame at ~1.2 s, after the other game replays the pair
     uint32_t PairEndFrames = 0; // after its blow, until the attacker's clip sends KillMoveEnd (0: four times the blow's)
     double PairMarkMs = 0.0; // how long a pair's actors take to reach their marks in its instance (150 ms on the host)
     bool PairMarkBlocked = false; // the mark sweep (TryMoveTo 78260) fails here: this game's positions, its own walls
@@ -1253,6 +1256,9 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     void KillBesideGraph(uint32_t aFormId, const ActionEvent& acAction);
     static constexpr const char* kDeathEvent = "DeathAnim"; // its death action's graph event
     void FinishDeath(uint32_t aFormId);
+    // A Reanimate effect's end of get-up (Character::FinishReanimate 38820): life state 4, alive to IsDead, no
+    // death event and no Resurrect; only the reanimator's own actor gets there (duo 2026-12-03, reanimate.md).
+    void Reanimate(uint32_t aFormId);
     ActionEvent GetActorLatestAnimation(uint32_t aFormId) const noexcept override;
     std::string SaveActorGraphState(uint32_t aFormId) const noexcept override;
     // A sync point's: the whole graph, its generators' choices too (Havok's internal state, not Skyrim's save).
@@ -1471,6 +1477,10 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         uint32_t Caster = 0;
         uint32_t Spell = 0;
         uint32_t EffectId = 0;
+        // Where its hit visuals play (GetVisualsTarget, set at StartHitEffects): a reanimate's corpse, 0 its target.
+        uint32_t DrawnOn = 0;
+        // Started off the main thread: held, drawn only once ApplyVisuals (34065) runs (AppliesVisuals).
+        bool Queued = false;
     };
     std::vector<Effect> Effects;
     // A magic effect's own conditions (EffectSetting +0x190), checked when the engine adds it (34525, through 11085):
@@ -1510,6 +1520,10 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     void HazardHits(uint32_t aTarget, uint32_t aSpell, uint32_t aEffect, float aMagnitude);
     // An effect starts on this game's actor: its start raises the visuals' change (34094, EffectEvents).
     void StartsEffect(const Effect& acEffect);
+    // ApplyVisuals (34065), StartHitEffects' queued half: a Queued effect's visuals drawn now, raised as our hook does.
+    void AppliesVisuals(uint32_t aTarget, uint32_t aEffect);
+    // StopHitEffects (34050): the effect gone, its holder and the actor it was drawn on raised.
+    void EndsEffect(uint32_t aTarget, uint32_t aEffect);
     // A script or condition asks whether the actor has that effect (MagicTarget::HasMagicEffect 34517): a copy answers
     // with its owner's (MagicTarget's hook).
     [[nodiscard]] bool ActorHasEffect(uint32_t aActor, uint32_t aEffect) const;
@@ -1986,6 +2000,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         return true;
     }
     std::vector<ActiveEffectInfo> GetActorActiveEffects(uint32_t aFormId) const noexcept override;
+    std::vector<uint32_t> GetEffectsDrawnOn(uint32_t aFormId) const noexcept override;
     // SkyrimBridge reads GetHitVisuals(id): only an FX Persist effect's visuals are listed for copies to hold.
     bool EffectHasHitVisuals(uint32_t aEffectFormId) const noexcept override
     {
@@ -2136,6 +2151,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     void KillActor(uint32_t aFormId) noexcept override;
     void RespawnActor(uint32_t aFormId) noexcept override;
     void ResurrectActor(uint32_t aFormId) noexcept override;
+    void ReanimateActor(uint32_t aFormId) noexcept override;
     void ResumeActorAnimation(uint32_t aFormId) noexcept override
     {
         MainLoopTasks::Queue([this, aFormId] {
