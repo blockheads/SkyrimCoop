@@ -2,6 +2,9 @@
 #include <Forms/TESForm.h>
 #include <Forms/TESObjectCELL.h>
 #include <Effects/ReferenceEffect.h>
+#include <Effects/ActiveEffect.h>
+#include <Forms/EffectSetting.h>
+#include <Magic/EffectItem.h>
 
 #include <algorithm>
 #include <RTTI.h>
@@ -50,6 +53,27 @@ std::vector<uint32_t> ProcessLists::GetPlayingVisualFormIds(uint32_t aRefHandle)
                 pForm = pModel->pArtObject;
             if (pForm)
                 result.push_back(pForm->formID);
+        }
+    }
+    std::sort(result.begin(), result.end());
+    result.erase(std::unique(result.begin(), result.end()), result.end());
+    return result;
+}
+
+std::vector<uint32_t> ProcessLists::GetDrawnEffectIds(uint32_t aRefHandle) noexcept
+{
+    std::vector<uint32_t> result;
+    {
+        BSScopedLock<BSRecursiveLock> _(magicEffectsLock);
+        for (uint32_t i = 0; magicEffects.data && i < magicEffects.length; ++i)
+        {
+            auto* pEffect = Cast<ReferenceEffect>(magicEffects[i]);
+            if (!pEffect || pEffect->hTarget != aRefHandle || pEffect->bFinished)
+                continue;
+            const auto* pController = Cast<ActiveEffectReferenceEffectController>(pEffect->pController);
+            const auto* pItem = pController && pController->pEffect ? static_cast<const EffectItem*>(pController->pEffect->pEffect) : nullptr;
+            if (pItem && pItem->pEffectSetting)
+                result.push_back(pItem->pEffectSetting->formID);
         }
     }
     std::sort(result.begin(), result.end());

@@ -2,6 +2,7 @@
 #include "Fixtures.h"
 
 #include <actorstate/DeathActions.h>
+#include <animation/ActorStateRules.h>
 #include <Messages/Relayed.h>
 #include <actorstate/ActorValuesComponent.h>
 #include <core/FormIdComponent.h>
@@ -188,4 +189,49 @@ SCENARIO("A resurrected NPC copy draws and attacks on its living graph", "[death
                     "the revived copy replays " + action.EventName);
     }
     CHECK(guest.CopiesOf(kGuard) == std::vector<uint32_t>{cCopy});
+}
+
+// Scenario reanimated-npc-stands-on-copies: a Reanimate effect raises the owner with no death event or Resurrect.
+SCENARIO("A reanimated NPC's copy comes up alive with its owner and dies again with it", "[death][reanimate]")
+{
+    Party party(1, SmokeWorld);
+    auto& host = Party::Engine(party.Host());
+    auto& guest = Party::Engine(party.Guest());
+    uint32_t guard = 0;
+    party.As(party.Host(), [&] { guard = host.LoadNpc(kGuard, kSmoke, {}); });
+    party.Until([&] { return guest.CopiesOf(kGuard).size() == 1 && OwnerReady(party.Host(), guard); },
+                "the guard and its copy are ready");
+    const uint32_t cCopy = guest.CopiesOf(kGuard)[0];
+    party.As(party.Host(), [&] { host.Hit(guard, 200.f); });
+    party.Until([&] { return guest.IsActorDead(cCopy); }, "the copy dies by the owner's action");
+
+    party.As(party.Host(), [&] { host.Reanimate(guard); });
+    REQUIRE_FALSE(host.IsActorDead(guard));
+    party.Until([&] { return !guest.IsActorDead(cCopy); }, "the copy comes up with its reanimated owner");
+    CHECK(guest.Actors.at(cCopy).ReanimateCalls == 1);
+    CHECK(guest.Actors.at(cCopy).ResurrectCalls == 0); // Resurrect would reset the graph playing the get-up
+
+    party.As(party.Host(), [&] { host.Hit(guard, 200.f); }); // the effect's end: QueueKill, a normal death
+    party.Until([&] { return guest.IsActorDead(cCopy); }, "the copy dies again with its owner");
+}
+
+// Scenario reanimated-npc-kept-on-rejoin: a copy made after the reanimation takes the owner's life state 4 from its
+// actor state part (ActorStateRules::FromPart1: neither side dying or dead), with no death message.
+SCENARIO("A guest joining while an NPC is reanimated gets a reanimated copy", "[death][reanimate][join]")
+{
+    Party party(1, SmokeWorld, false);
+    auto& host = Party::Engine(party.Host());
+    auto& guest = Party::Engine(party.Guest());
+    uint32_t guard = 0;
+    party.As(party.Host(), [&] { guard = host.LoadNpc(kGuard, kSmoke, {}); });
+    party.As(party.Host(), [&] { host.Hit(guard, 200.f); });
+    REQUIRE(host.IsActorDead(guard));
+    party.As(party.Host(), [&] { host.Reanimate(guard); });
+    REQUIRE_FALSE(host.IsActorDead(guard));
+
+    party.Join(party.Guest());
+    party.Until([&] { return guest.CopiesOf(kGuard).size() == 1; }, "the guest has the guard's copy");
+    const uint32_t cCopy = guest.CopiesOf(kGuard)[0];
+    party.Until([&] { return ActorStateRules::LifeOf(guest.Actors.at(cCopy).State1) == 4; }, "the copy is reanimated");
+    CHECK_FALSE(guest.IsActorDead(cCopy));
 }

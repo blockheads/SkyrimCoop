@@ -10,6 +10,7 @@
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <Magic/MagicTarget.h>
+#include <RTTI.h>
 #include <VersionDb.h>
 #include <core/World.h>
 
@@ -42,15 +43,25 @@ uint32_t FlashEffectOf(const ActiveEffect* apEffect) noexcept
     return pSetting->formID;
 }
 
+// The holder's held list changes; its visuals play on GetVisualsTarget's actor (a reanimate's corpse), the holder's
+// until StartHitEffects has set it.
 void Raise(ActiveEffect* apEffect, bool aStarted) noexcept
 {
-    if (Actor* pActor = apEffect->pTarget ? apEffect->pTarget->GetTargetAsActor() : nullptr)
-        Raise(pActor->formID, aStarted ? FlashEffectOf(apEffect) : 0);
+    Actor* pHolder = apEffect->pTarget ? apEffect->pTarget->GetTargetAsActor() : nullptr;
+    Actor* pDrawnOn = apEffect->hVisualsTarget ? Cast<Actor>(TESObjectREFR::GetByHandle(apEffect->hVisualsTarget)) : nullptr;
+    if (!pDrawnOn)
+        pDrawnOn = pHolder;
+    if (pHolder && pHolder != pDrawnOn)
+        Raise(pHolder->formID);
+    if (pDrawnOn)
+        Raise(pDrawnOn->formID, aStarted ? FlashEffectOf(apEffect) : 0);
 }
 
 using TActiveEffectVisuals = void(ActiveEffect*);
 TActiveEffectVisuals* RealStartHitEffects = nullptr;
 TActiveEffectVisuals* RealStopHitEffects = nullptr;
+using TApplyVisuals = uint64_t(ActiveEffect*); // ReferenceEffectController::Start's result
+TApplyVisuals* RealApplyVisuals = nullptr;
 
 // 34094 (ours: ActiveEffect::StartHitEffects), from ActiveEffect::Update when the effect starts, again too when its
 // conditions hold again: starts the hit visuals, or queues ApplyVisuals (34065) for the main thread.
@@ -58,6 +69,15 @@ void HookStartHitEffects(ActiveEffect* apEffect)
 {
     RealStartHitEffects(apEffect);
     Raise(apEffect, true);
+}
+
+// ActiveEffect::ApplyVisuals (34065): StartHitEffects' queued half, run later on the main thread; the visuals exist
+// only after it.
+uint64_t HookApplyVisuals(ActiveEffect* apEffect)
+{
+    const uint64_t cResult = RealApplyVisuals(apEffect);
+    Raise(apEffect, false);
+    return cResult;
 }
 
 // ActiveEffect::StopHitEffects (34050): the effect ended, went inactive or was dispelled. Only scripted effects send
@@ -74,6 +94,7 @@ Hooks::Initializer s_effectHooks(
         const HookGate cGate(__FILE__);
         HOOK_ID(34094, &RealStartHitEffects, HookStartHitEffects);
         HOOK_ID(34050, &RealStopHitEffects, HookStopHitEffects);
+        HOOK_ID(34065, &RealApplyVisuals, HookApplyVisuals);
     });
 } // namespace
 

@@ -1012,6 +1012,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         bool PoseInFrustum = true;
         bool BlockResurrect = false;
         uint32_t ResurrectCalls = 0;
+        uint32_t ReanimateCalls = 0;
         uint32_t ValueWrites = 0;
         uint32_t Made = 0; // which actor at this form id: a reused id is a new one (a fresh ActorExtension)
         // Where it stood at its last graph update (Frame). A skeleton its ragdoll poses, its actor moved after the graph
@@ -1234,6 +1235,9 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     void KillBesideGraph(uint32_t aFormId, const ActionEvent& acAction);
     static constexpr const char* kDeathEvent = "DeathAnim"; // its death action's graph event
     void FinishDeath(uint32_t aFormId);
+    // A Reanimate effect's end of get-up (Character::FinishReanimate 38820): life state 4, alive to IsDead, no
+    // death event and no Resurrect; only the reanimator's own actor gets there (duo 2026-12-03, reanimate.md).
+    void Reanimate(uint32_t aFormId);
     ActionEvent GetActorLatestAnimation(uint32_t aFormId) const noexcept override;
     std::string SaveActorGraphState(uint32_t aFormId) const noexcept override;
     // A sync point's: the whole graph, its generators' choices too (Havok's internal state, not Skyrim's save).
@@ -1452,6 +1456,8 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         uint32_t Caster = 0;
         uint32_t Spell = 0;
         uint32_t EffectId = 0;
+        // Where its hit visuals play (GetVisualsTarget, set at StartHitEffects): a reanimate's corpse, 0 its target.
+        uint32_t DrawnOn = 0;
     };
     std::vector<Effect> Effects;
     // A magic effect's own conditions (EffectSetting +0x190), checked when the engine adds it (34525, through 11085):
@@ -1954,6 +1960,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         return true;
     }
     std::vector<ActiveEffectInfo> GetActorActiveEffects(uint32_t aFormId) const noexcept override;
+    std::vector<uint32_t> GetEffectsDrawnOn(uint32_t aFormId) const noexcept override;
     // SkyrimBridge reads GetHitVisuals(id): only an FX Persist effect's visuals are listed for copies to hold.
     bool EffectHasHitVisuals(uint32_t aEffectFormId) const noexcept override
     {
@@ -2102,6 +2109,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     void KillActor(uint32_t aFormId) noexcept override;
     void RespawnActor(uint32_t aFormId) noexcept override;
     void ResurrectActor(uint32_t aFormId) noexcept override;
+    void ReanimateActor(uint32_t aFormId) noexcept override;
     void ResumeActorAnimation(uint32_t aFormId) noexcept override
     {
         MainLoopTasks::Queue([this, aFormId] {

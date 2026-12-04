@@ -1,0 +1,33 @@
+time	op	id	rva	item
+2026-12-03T16:09:22Z	read	34750	0x5da730	{"name": "sub_1405DA730"}
+2026-12-03T16:09:22Z	read	34751	0x5daa70	{"name": "ReanimateEffect::Func21_34751"}
+2026-12-03T16:09:23Z	read	34746	0x5da5b0	{"name": "ReanimateEffect::Func4_34746"}
+2026-12-03T16:10:07Z	read		0x225b10	{"name": "InitializeBoneNames"}
+2026-12-03T16:10:18Z	read	37483	0x6879a0	{"name": "Actor::IsDead"}
+2026-12-03T16:11:15Z	read	42879	0x7cead0	{"name": "GetUpStartHandler::Handle"}
+2026-12-03T16:11:16Z	read	42880	0x7cec80	{"name": "GetUpEndHandler::Handle"}
+2026-12-03T16:11:25Z	read	37490	0x687c00	{"name": "Actor::sub_37490"}
+2026-12-03T16:12:04Z	name	34750	0x5da730	{"addr": "0x1405da730", "name": "ReanimateEffect::Start"}
+2026-12-03T16:12:04Z	name	34746	0x5da5b0	{"addr": "0x1405da5b0", "name": "ReanimateEffect::Update"}
+2026-12-03T16:12:04Z	name	34751	0x5daa70	{"addr": "0x1405daa70", "name": "ReanimateEffect::Finish"}
+2026-12-03T16:12:04Z	name	38820	0x6d98f0	{"addr": "0x1406d98f0", "name": "Character::FinishReanimate"}
+2026-12-03T16:12:04Z	name	37490	0x687c00	{"addr": "0x140687c00", "name": "Actor::SetReanimated"}
+2026-12-03T16:12:12Z	comment	34750	0x5da730	{"addr": "0x1405da730", "comment": "34750 ReanimateEffect::Start (vtable 0x1418FA1A8 slot 0x14). Target must be life state 2 (dead). Never calls Actor::Resurrect (37321) and fires no TESDeathEvent: restores health (AV 24), flags2 |= 0x100 (kShouldAnimGraphUpdate), ActorProcess::SetReanimator(caster, spell) (39577). Graph with a ragdoll interface: iGetUpType=0 and action kActionGetUp (default object 108); the graph's GetUpEnd then reanimates (42880 -> 38820). No ragdoll: keyframed motion, InitHavok, 38820 at once. Then CommandEffect start (commanded actor). Read 2026-12-03 (resurrect-follower-frozen)."}
+2026-12-03T16:12:12Z	comment	34746	0x5da5b0	{"addr": "0x1405da5b0", "comment": "34746 ReanimateEffect::Update: clears unk98 once the target reaches life state 4 (reanimated), then CommandEffect update. Read 2026-12-03."}
+2026-12-03T16:12:12Z	comment	34751	0x5daa70	{"addr": "0x1405daa70", "comment": "34751 ReanimateEffect::Finish: if the target is still alive-ish (vfunc +0x4C8 IsDead false) Actor::QueueKill (a normal death, TESDeathEvent); if already dead and unk98, ClearReanimationData + PlayRagdollInstant. Clears flags2 0x10. Read 2026-12-03."}
+2026-12-03T16:12:12Z	comment	38820	0x6d98f0	{"addr": "0x1406d98f0", "comment": "38820 Character::FinishReanimate: only with a reanimator in the process (ActorProcess::GetReanimator): SetLifeState(4) via 37490, flags2 &= ~0x10, perk entry 53 (reanimate), ClearReanimationData. An actor without reanimation data (a copy) stays dead. Callers: ReanimateEffect::Start (no ragdoll), GetUpEndHandler (iGetUpType 0). Read 2026-12-03."}
+2026-12-03T16:12:12Z	comment	37490	0x687c00	{"addr": "0x140687c00", "comment": "37490 Actor::SetReanimated(bool): SetLifeState(a2 ? 4 : 0). Read 2026-12-03."}
+2026-12-03T16:12:12Z	comment	42879	0x7cead0	{"addr": "0x1407cead0", "comment": "42879 GetUpStartHandler::Handle: reads iGetUpType (FixedStrings +0x590); 0 (reanimate) sets flags2 0x10; 1/2 set knock-state bits in flags1. Read 2026-12-03."}
+2026-12-03T16:12:12Z	comment	42880	0x7cec80	{"addr": "0x1407cec80", "comment": "42880 GetUpEndHandler::Handle: iGetUpType 0 -> Character::FinishReanimate (38820), keyframed motion; 1/2 -> queued get-up finish. Read 2026-12-03."}
+2026-12-03T17:41:12Z	read	38820	0x6d98f0	{"name": "Character::FinishReanimate"}
+2026-12-03T18:01:25Z	read		0x5bdc40	{"name": "sub_1405BDC20"}
+2026-12-03T18:01:31Z	read	34094	0x5bd6b0	{"name": "ActiveEffect::StartHitEffects"}
+2026-12-03T18:01:38Z	read	40508	0x74a6f0	{"name": "ActiveEffect::ShouldApplyHitEffects"}
+2026-12-03T18:03:22Z	read	34255	0x5c4900	{"name": "CommandEffect::GetVisualsTarget"}
+2026-12-03T18:03:22Z	read	34055	0x5bb070	{"name": "ActiveEffect::GetVisualsTarget"}
+2026-12-03T18:04:38Z	read	34065	0x5bb7f0	{"name": "ActiveEffect::ApplyVisuals"}
+2026-12-03T18:04:38Z	read	34050	0x5bac30	{"name": "ActiveEffect::StopHitEffects"}
+2026-12-03T18:05:38Z	comment	34255	0x5c4900	{"addr": "0x1405c4900", "comment": "CommandEffect::GetVisualsTarget (vfunc 03, ReanimateEffect inherits it): the commanded actor (handle at +0x90), not the effect's holder. A Reanimate's hit shader/art (ReanimateFXShader 75272, ReanimateTargetFX 75271) play on the raised corpse while the caster holds the effect. docs/re/systems/reanimate.md"}
+2026-12-03T18:05:38Z	comment	34055	0x5bb070	{"addr": "0x1405bb070", "comment": "ActiveEffect::GetVisualsTarget (vfunc 03): the holder (MagicTarget vfunc 02, its reference). StartHitEffects (34094) stores it in the embedded ActiveEffectReferenceEffectController (+0x08; its target +0x10) before the reference effects start."}
+2026-12-03T18:05:38Z	comment	34065	0x5bb7f0	{"addr": "0x1405bb7f0", "comment": "ActiveEffect::ApplyVisuals (34065): the queued half of StartHitEffects (TaskQueueInterface off the main thread). Starts the controller (+0x08) into the hit effects list (+0x60) on its target. Hooked by EffectEvents so the owner reads what is drawn after it."}
+2026-12-04T15:33:07Z	comment	37490	0x687c00	{"addr": "0x140687c00", "comment": "Actor::SetReanimated: only caller Character::FinishReanimate (38820), so hooking 38820 sees every entry to life state 4 (SkyrimCoop HookFinishReanimate)"}

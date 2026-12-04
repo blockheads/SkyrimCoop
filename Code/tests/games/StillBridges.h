@@ -507,6 +507,9 @@ struct StillBridges : IActorBridge, IPlayerBridge, IFormBridge, IWorldBridge
     void ResurrectActor(uint32_t aFormId) noexcept override
     {
     }
+    void ReanimateActor(uint32_t aFormId) noexcept override
+    {
+    }
     void ResumeActorAnimation(uint32_t aFormId) noexcept override
     {
     }
@@ -876,6 +879,10 @@ struct StillBridges : IActorBridge, IPlayerBridge, IFormBridge, IWorldBridge
         return {};
     }
     bool PaintActorFace(uint32_t aFormId, const Tints& acTints) noexcept override
+    {
+        return {};
+    }
+    std::vector<uint32_t> GetEffectsDrawnOn(uint32_t aFormId) const noexcept override
     {
         return {};
     }

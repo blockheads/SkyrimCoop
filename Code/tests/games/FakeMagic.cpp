@@ -139,6 +139,18 @@ std::vector<IActorBridge::ActiveEffectInfo> FakeEngine::GetActorActiveEffects(ui
     return effects;
 }
 
+// ProcessLists' reference effects on the actor whose controller is an active effect's (ProcessLists::GetDrawnEffectIds).
+std::vector<uint32_t> FakeEngine::GetEffectsDrawnOn(uint32_t aFormId) const noexcept
+{
+    std::set<uint32_t> drawn;
+    if (const auto it = Actors.find(aFormId); it != Actors.end())
+        drawn.insert(it->second.Visuals.begin(), it->second.Visuals.end());
+    for (const auto& cEffect : Effects)
+        if ((cEffect.DrawnOn ? cEffect.DrawnOn : cEffect.Target) == aFormId)
+            drawn.insert(cEffect.EffectId);
+    return {drawn.begin(), drawn.end()};
+}
+
 void FakeEngine::JudgedPlayer(uint32_t aWitness, int32_t aLevel)
 {
     KnowledgeOfPlayer[aWitness] = {DetectionRules::Pass{.Level = aLevel, .LineOfSight = true, .Seen = true}, DetectionFrame, false};

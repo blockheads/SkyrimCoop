@@ -86,6 +86,7 @@ void ActorValueService::OnDisconnected(const DisconnectedEvent& acEvent) noexcep
     m_changedDeaths.clear();
     m_copyDeathStates.clear();
     m_resurrections.clear();
+    m_reanimations.clear();
     m_replayedDeaths.clear();
     m_copyValues.clear();
     m_copyPoolsPending.clear();
@@ -101,6 +102,7 @@ void ActorValueService::OnActorRemoved(const ActorRemovedEvent& acEvent) noexcep
     m_changedDeaths.erase(formId);
     m_replayedDeaths.erase(formId);
     m_resurrections.erase(formId);
+    m_reanimations.erase(formId);
 
     if (const auto cEntity = m_world.GetActorIndex().ByForm(formId); cEntity != entt::null)
         m_world.remove<ActorValuesComponent>(cEntity);
@@ -130,6 +132,8 @@ void ActorValueService::OnDeathChanged(const ActorDeathChangeEvent& acEvent) noe
     m_changedDeaths[acEvent.FormId] |= acEvent.Final;
     if (acEvent.Resurrected)
         m_resurrections[acEvent.FormId] = acEvent.ActionTick;
+    if (acEvent.Reanimated)
+        m_reanimations.insert(acEvent.FormId);
 }
 
 void ActorValueService::OnDeathActionReplayed(const DeathActionReplayedEvent& acEvent) noexcept
@@ -336,6 +340,7 @@ void ActorValueService::RunDeathStateUpdates() noexcept
 {
     const auto changes = std::exchange(m_changedDeaths, {});
     const auto resurrections = std::exchange(m_resurrections, {});
+    const auto reanimations = std::exchange(m_reanimations, {});
     if (!m_transport.IsConnected())
         return;
     for (auto&& [cEntity, form, local, cached] : m_world.view<FormIdComponent, LocalComponent, ActorValuesComponent>().each())
@@ -360,6 +365,7 @@ void ActorValueService::RunDeathStateUpdates() noexcept
         request.Id = local.Id;
         request.IsDead = cDead;
         request.DeathActionTick = cached.DeathActionTick;
+        request.Reanimated = !cDead && reanimations.contains(form.Id);
         m_transport.Send(request);
     }
     for (auto&& [cEntity, form, copy] : m_world.view<FormIdComponent, RemoteComponent>().each())
@@ -538,7 +544,7 @@ void ActorValueService::OnDeathStateChange(const NotifyDeathStateChange& acMessa
         if (const auto it = m_copyValues.find(acMessage.Id); it != m_copyValues.end())
             if (const auto health = it->second.ActorValuesList.find(24); health != it->second.ActorValuesList.end() && health->second <= 0.f)
                 it->second.ActorValuesList.erase(health);
-    m_copyDeathStates[acMessage.Id] = {acMessage.IsDead, acMessage.DeathActionTick};
+    m_copyDeathStates[acMessage.Id] = {acMessage.IsDead, acMessage.DeathActionTick, acMessage.Reanimated};
     ApplyDeathState(acMessage.Id);
 }
 
@@ -566,6 +572,8 @@ void ActorValueService::ApplyDeathState(uint32_t aSessionId) noexcept
     }
     if (cDesired.IsDead)
         m_actorBridge.KillActor(cFormId);
+    else if (cDesired.Reanimated)
+        m_actorBridge.ReanimateActor(cFormId); // its graph already plays the owner's get-up: no Resurrect reset
     else
     {
         m_actorBridge.ResurrectActor(cFormId);

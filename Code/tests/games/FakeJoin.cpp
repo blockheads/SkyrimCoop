@@ -352,6 +352,9 @@ void FakeEngine::StartsEffect(const Effect& acEffect)
 {
     Effects.push_back(acEffect);
     World::Get().GetRunner().Trigger(EffectVisualsChangeEvent{acEffect.Target, 0});
+    // EffectEvents raises the actor its visuals play on too.
+    if (acEffect.DrawnOn && acEffect.DrawnOn != acEffect.Target)
+        World::Get().GetRunner().Trigger(EffectVisualsChangeEvent{acEffect.DrawnOn, 0});
 }
 
 bool FakeEngine::ActorHasEffect(uint32_t aActor, uint32_t aEffect) const

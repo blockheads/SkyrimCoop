@@ -39,7 +39,16 @@ the main thread if the value differs from the last sent. The modules are on whil
   finds it cleared). The target is `pTarget` (`+0x50`) through `MagicTarget::GetOwnerActor` (34529, `this - 0xA0`
   when the `MagicTargetIsActor` vfunc says so).
 - `Update`'s finish branch sets `kRemoved` (`0x20000`) before stopping the visuals; the effect stays listed until it
-  is freed, so the owner's read skips `kInactive | kRemoved`.
+  is freed.
+- An effect's visuals play on `ActiveEffect::GetVisualsTarget` (vfunc 03, 34055: the holder), not always on its
+  holder: `CommandEffect` (34255, `ReanimateEffect` inherits it) answers its commanded actor, so a reanimate held by
+  its caster glows on the corpse. `StartHitEffects` stores that target in the embedded
+  `ActiveEffectReferenceEffectController` (`+0x08`: `effect` `+0x08`, `target` `+0x10`, so the effect's `+0x18`)
+  before starting it. So the owner reads what its engine draws, not what an actor holds:
+  `ProcessLists::GetDrawnEffectIds` lists the unfinished reference effects on the actor whose controller is an active
+  effect's (an inactive or finished effect's are stopped). `EffectEvents` raises for the holder (its held list) and
+  for the visuals' actor, and again after `ApplyVisuals` (34065), the queued start, since only then do they exist
+  (duo 2026-12-03: the caster's copy glowed and the corpse's did not, `reanimated-npc-stands-on-copies`).
 - A hit effect lasts as long as its effect only with the MGEF's FX Persist (`EffectSettingData::flags` bit 12,
   what `ActiveEffectReferenceEffectController::GetEffectPersists` answers); otherwise it plays once. The listed
   (shared) effects are the FX Persist ones, which copies play until stopped: a 3600 s blessing (Gift of Charity,
