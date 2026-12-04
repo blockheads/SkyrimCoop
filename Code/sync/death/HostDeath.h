@@ -32,9 +32,6 @@ struct HostDeath
 
     // Out of combat this long, the downed players respawn.
     static constexpr double kRecoverySeconds = 10.0;
-    // Each one respawns this far from the standing player, a sixth of a turn round from the last.
-    static constexpr float kRespawnDistance = 100.f;
-    static constexpr float kRespawnTurn = 1.04719755f; // 60 degrees
 
     HostDeath(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& acPlayers, const HostCharacters& acCharacters) noexcept;
 

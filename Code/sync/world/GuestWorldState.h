@@ -16,6 +16,7 @@ struct NotifyObjectChanges;
 struct LockChangeEvent;
 struct DestructionEvent;
 struct ContainerChangeEvent;
+struct GuestConsoleCommandEvent;
 struct ItemDroppedEvent;
 struct ItemPickUpEvent;
 struct SummonEvent;
@@ -57,6 +58,7 @@ private:
     void OnDestruction(const DestructionEvent& acEvent) noexcept;
     // This game's container changed (its player took or stored an item): its count now proposed to the host.
     void OnContainerChange(const ContainerChangeEvent& acEvent) noexcept;
+    void OnConsoleCommand(const GuestConsoleCommandEvent& acEvent) noexcept;
     void AskCellState(uint32_t aCellFormId) noexcept;
     // This game raised a story event: it goes to the host's story manager (HostStory), this one's starts no quest.
     void OnStoryEvent(const OwnStoryEvent& acEvent) noexcept;

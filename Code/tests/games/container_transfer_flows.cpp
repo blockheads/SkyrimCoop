@@ -640,3 +640,42 @@ SCENARIO("A guest drops a party item an alias holds where the host's player cann
     ExpectShared(body, kArvelsJournal, "[Q] Arvel's Journal");
     CHECK(body.host.Loose.empty());
 }
+
+SCENARIO("A guest takes from a created container placed at runtime", "[container-transfer]")
+{
+    constexpr uint32_t kCreatedChestBase = 0x000C2CDD;
+    Party party(1, [=](FakeEngine& aEngine) {
+        Plugins(aEngine);
+        aEngine.ContainerBases.insert(kCreatedChestBase);
+    });
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& guest = Party::Engine(party.Guest());
+
+    uint32_t hostBox = 0;
+    party.As(party.Host(), [&] { hostBox = host.ScriptPlacesContainer(kCell, kCreatedChestBase, {{kSword, 2}}); });
+    const auto cFindGuestBox = [&]() -> uint32_t {
+        for (const auto& [cId, cRef] : guest.References)
+            if (cRef.Base == kCreatedChestBase)
+                return cId;
+        return 0;
+    };
+    party.Until([&] {
+        const uint32_t cBox = cFindGuestBox();
+        return cBox && guest.ContainerCountOf(cBox, kSword) == 2;
+    }, "the guest sees the created container with two swords");
+
+    const uint32_t cGuestBox = cFindGuestBox();
+    party.As(party.Guest(), [&] {
+        Inventory::Entry item;
+        item.BaseId = GameId(0, kSword);
+        item.Count = 1;
+        REQUIRE(ContainerTransfers::Propose(party.Guest(), cGuestBox, FakeEngine::kPlayer, item));
+    });
+    party.Until(
+        [&] {
+            return guest.CountOf(FakeEngine::kPlayer, kSword) == 1 && host.ContainerCountOf(hostBox, kSword) == 1 &&
+                   guest.ContainerCountOf(cGuestBox, kSword) == 1;
+        },
+        "the guest takes one sword from the created container");
+    party.Agree("both games agree on player and created container");
+}

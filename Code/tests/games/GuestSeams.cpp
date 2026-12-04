@@ -281,6 +281,8 @@ bool FakeGuestEngine::ApplyObjectChange(const ObjectChange& acChange, bool aLoad
     {
         if (acChange.Type == ObjectChange::Kind::kContents)
             engine.ApplyContents(cContainer->second, acChange);
+        else if (acChange.Type == ObjectChange::Kind::kItems)
+            engine.ApplyItems(cContainer->second, acChange);
         else if (acChange.Type == ObjectChange::Kind::kEnabled && acChange.Value & 2)
         {
             engine.References.erase(cContainer);

@@ -1,0 +1,42 @@
+time	op	id	rva	item
+2026-12-03T06:14:23Z	read	29555	0x499c10	{"name": "TESPackage::sub_29555"}
+2026-12-03T06:14:23Z	read		0x7b8954	{"name": "CustomActorPackageData::Func5_42528"}
+2026-12-03T06:15:41Z	name	29555	0x499c10	{"addr": "0x140499c10", "name": "TESPackage::GetCustomTemplate"}
+2026-12-03T06:15:41Z	name	42528	0x7b8920	{"addr": "0x1407b8920", "name": "CustomActorPackageData::SaveGame"}
+2026-12-03T06:15:41Z	name	36042	0x6398f0	{"addr": "0x1406398f0", "name": "BGSSaveFormBuffer::GetCurrentPackage"}
+2026-12-03T06:15:41Z	name	12094	0x1749e0	{"addr": "0x1401749e0", "name": "ExtraDataList::SaveGame"}
+2026-12-03T06:15:53Z	comment	29555	0x499c10	{"addr": "0x140499c10", "comment": "[re]\nAddressLib ID 29555\nThe template package of a custom package (packType 0x12/0x13: +0x30), else null. Reads packType at +0x24 first: a null package faults on the first instruction."}
+2026-12-03T06:15:53Z	comment	42528	0x7b8920	{"addr": "0x1407b8920", "comment": "[re]\nAddressLib ID 42528\nSaves a custom package's data (ExtraPackageData 0x6C). Its package comes from the buffer (GetCurrentPackage), which ExtraDataList::SaveGame fills from ExtraPackage 0x19; no null check: data without ExtraPackage crashes here."}
+2026-12-03T06:15:53Z	comment	36042	0x6398f0	{"addr": "0x1406398f0", "comment": "[re]\nAddressLib ID 36042\nBGSSaveFormBuffer vfunc 1: the package being saved (+0x28), set by ExtraDataList::SaveGame around ExtraPackageData."}
+2026-12-03T06:15:53Z	comment	12094	0x1749e0	{"addr": "0x1401749e0", "comment": "Saves a reference's extra data list into its change form (from TESObjectREFR::SaveGame). Switch on the extra's type (cases are ExtraDataType values)."}
+2026-12-03T06:15:53Z	comment		0x175021	{"addr": "0x140175021", "comment": "case 0x6C ExtraPackageData: buffer+0x28 = ExtraPackage(0x19)->package or null, then data->SaveGame (vfunc 5) reads it unchecked."}
+2026-12-03T06:15:53Z	comment		0x175081	{"addr": "0x140175081", "comment": "buffer.currentPackage = ExtraPackage (0x19) package, null if the list has none"}
+2026-12-03T06:19:40Z	read		0x1865e6	{"name": "ExtraPackageData::sub_12681"}
+2026-12-03T06:19:45Z	read	11902	0x16da20	{"name": "sub_14016DA20"}
+2026-12-03T06:19:45Z	read	39186	0x6eab20	{"name": "sub_1406EAB20"}
+2026-12-03T06:19:46Z	read	39187	0x6eac50	{"name": "sub_1406EAC50"}
+2026-12-03T06:20:09Z	read	29504	0x497360	{"name": "TESPackage::sub_29504"}
+2026-12-03T06:20:30Z	name	11902	0x16da20	{"addr": "0x14016da20", "name": "ExtraDataList::SetPackageData"}
+2026-12-03T06:20:30Z	name	39186	0x6eab20	{"addr": "0x1406eab20", "name": "AIProcess::StorePackageInExtra"}
+2026-12-03T06:20:30Z	name	39187	0x6eac50	{"addr": "0x1406eac50", "name": "AIProcess::RestorePackageFromExtra"}
+2026-12-03T06:20:30Z	name	29504	0x497360	{"addr": "0x140497360", "name": "TESPackage::IsNotStoredInExtra"}
+2026-12-03T06:20:33Z	comment	11902	0x16da20	{"addr": "0x14016da20", "comment": "AddressLib ID 11902\nExtraPackageData (0x6C): sets its TESPackageData*, adding the extra if missing; null keeps an empty entry."}
+2026-12-03T06:20:33Z	comment	39186	0x6eab20	{"addr": "0x1406eab20", "comment": "AddressLib ID 39186\nThe running package into the reference's extras: ExtraPackage (0x19, via 1401618C0) and its data into ExtraPackageData (0x6C), unless packFlags 0x800. Vanilla always writes the pair together."}
+2026-12-03T06:20:33Z	comment	39187	0x6eac50	{"addr": "0x1406eac50", "comment": "AddressLib ID 39187\nBack from extras: with ExtraPackage, InitFromPackage it and take ExtraPackageData's data back (entry nulled); without, clear the slot and check for a new package. ExtraPackageData is never read without ExtraPackage."}
+2026-12-03T06:20:33Z	comment	29504	0x497360	{"addr": "0x140497360", "comment": "[re]\nAddressLib ID 29504\npackFlags & 0x800: StorePackageInExtra skips such a package."}
+2026-12-03T19:52:54Z	read		0x680084	{"name": "Character::sub_37404"}
+2026-12-03T19:53:22Z	read	39130	0x6e9350	{"name": "sub_1406E9350"}
+2026-12-03T19:53:39Z	read	37402	0x67fc60	{"name": "Actor::InitiateDoNothingPackage"}
+2026-12-03T19:53:48Z	read	37570	0x691590	{"name": "Actor::PutCreatedPackage"}
+2026-12-03T20:00:28Z	read	15331	0x204ba0	{"name": "BGSDynamicPersistenceManager::DemoteReference"}
+2026-12-03T20:00:33Z	read		0x688b13	{"name": "Character::UpdateProcessLevel"}
+2026-12-03T20:03:52Z	read		0x2c59a3	{"name": "TESObjectCELL::FreeReferencesOnUnload_19113"}
+2026-12-03T20:04:08Z	read	35570	0x616430	{"name": "BGSSaveLoadGame::StoreChangesOnUnload"}
+2026-12-03T20:04:20Z	read		0x2e0baf	{"name": "TESObjectREFR::SaveGame"}
+2026-12-03T20:04:30Z	read		0x3d4f44	{"name": "TESQuest::ClearRefAlias"}
+2026-12-03T20:04:36Z	read	15330	0x2049c0	{"name": "BGSDynamicPersistenceManager::PromoteReference"}
+2026-12-03T20:04:37Z	read		0x3d4f20	{"name": "TESQuest::ClearRefAlias"}
+2026-12-03T20:15:43Z	comment		0x2e0ba6	{"addr": "0x1402e0ba6", "comment": "ExtraDataList::SaveGame only for change flags in this mask (actor 0xA6060C40): 0x80000000 game-only extras (StorePackageInExtra records it), 0x2000000 promoted, 0x800 package data."}
+2026-12-03T20:15:43Z	comment	35570	0x616430	{"addr": "0x140616430", "comment": "[re]\nAddressLib ID 35570\nFrom 1.6.1170 (instruction offsets require review): a reference's changes kept in a buffer as its cell unloads: SetHeader with the current version, CheckSaveGame, SaveRefLocation (35715), SaveGame\nOnly a form with a change record (coop_internalGetChangeFlags) is stored; callers: DemoteReference (cell not attached), FreeReferencesOnUnload 19113, UpdateProcessLevel (non-persistent, cell not loaded)."}
+2026-12-03T20:15:43Z	comment		0x67ff70	{"addr": "0x14067ff70", "comment": "[re]\nAddressLib ID 37404\nStarts a created interrupt package (type 18): first StorePackageInExtra (39186) keeps the running package and its data in extras, as InitiateDialogue, alarm, flee and steal warning do. 37402 (do-nothing) and PutCreatedPackage store nothing."}
+2026-12-03T20:15:55Z	comment	37404	0x67ff40	{"addr": "0x14067ff40", "comment": "[re]\nAddressLib ID 37404\nStarts a created interrupt package (type 18): first StorePackageInExtra (39186) keeps the running package and its data in extras, as InitiateDialogue, alarm, flee and steal warning do. 37402 (do-nothing) and PutCreatedPackage store nothing."}

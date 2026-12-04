@@ -5,6 +5,7 @@
 #include <core/JoinRefusal.h>
 #include <Messages/NotifyPlayerLeft.h>
 #include <Messages/DeathMessages.h>
+#include <Messages/EnterCellRequest.h>
 #include <Structs/LoadOrder.h>
 
 #include <map>
@@ -389,6 +390,34 @@ TEST_CASE("A host NPC removed mid-fight (disabled, a summon expired) no longer h
     CHECK(session.SentTo<NotifyPartyDeath>(kPeer).back()->RemainingMs > 0);
     session.Frame(23000);
     CHECK(session.SentTo<NotifyPlayerRespawn>(kPeer).size() == 1);
+}
+
+TEST_CASE("A downed player respawns onto the standing player's own spot", "[HostAuthority][death]")
+{
+    Session session;
+    const uint32_t cStanding = session.Character(kOtherPeer);
+    EnterCellRequest arrival;
+    arrival.Tick = 1000;
+    arrival.CellId = GameId{0, 0x9C5E1};
+    arrival.Position = glm::vec3(10.f, 20.f, 30.f);
+    arrival.How = EnterCellRequest::Travel::kBeforeJoining;
+    session.Receive(kOtherPeer, arrival);
+    PlayerDeathRequest up;
+    up.SessionId = cStanding;
+    session.Receive(kOtherPeer, up);
+    PlayerDeathRequest down;
+    down.SessionId = session.Character(kPeer);
+    down.Generation = 1;
+    down.Down = true;
+    session.Receive(kPeer, down);
+    session.Frame(1000);
+    session.Frame(12000);
+    const auto cRespawns = session.SentTo<NotifyPlayerRespawn>(kPeer);
+    REQUIRE(cRespawns.size() == 1);
+    // A floor the anchor stands on: the player's game finds its own beside it once there (DeathService).
+    CHECK(glm::vec3(cRespawns[0]->Position) == arrival.Position);
+    CHECK(cRespawns[0]->AnchorId == cStanding);
+    CHECK(cRespawns[0]->Slot == 0);
 }
 
 TEST_CASE("A player killed by another player: every game's chat names the killer; an NPC's kill names no one",

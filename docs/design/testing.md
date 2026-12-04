@@ -45,7 +45,9 @@ checks that every discovered case ran. Unit-test organization is unchanged by th
 
 ## Discover and select
 
-These commands require no Skyrim processes:
+These commands require no Skyrim processes. `affected` picks the flows a change needs from each changed file's tags
+(`scripts/coop_harness/source_tags.py`: its folder's, unless the file is listed); `affected --check`, in the gate,
+fails on a file with none.
 
 ```bash
 python3 scripts/coop_test.py --help
@@ -67,7 +69,8 @@ Unknown names or tags fail. The six former equip/draw/drift scenarios are replac
 | `player-equipment-guest` | Equip, draw, sheathe, remove; observe owner and host copy (the host's side: GameTests) |
 | `npc-equipment-lifecycle` | Equip, remove, strip the copy, wait for snapshot repair on the same NPC |
 
-There are no aliases for removed names. [The coverage ledger](test-coverage.md) records every old destination.
+There are no aliases for removed names. The old destinations are in the coverage ledger (`docs/design/test-coverage.md`
+at `b7b43a3bd`) up to 2026-11-26, and in [the full run's audit](../audit/full-run-2026-12-02.md) after.
 Late join, first creation, unloaded actors, message ordering and failure paths keep fresh fixtures.
 
 The default Skyrim selection omits `input`, `late-save`, `heavy`, and scenarios requiring two accounts. A tag run omits
@@ -130,7 +133,9 @@ command ends
   (the MCP's `duo_start`, marked `capped`, and a keeper's) is taken by the first in line once it has been held 15
   minutes with someone waiting (`over_cap`: from the later of the hold's start and the head's arrival, so a hold just
   handed on is not cut short). With nobody waiting there is no limit. A batch command's hold (`scenario`, `profile`,
-  `duo.py run`) ends by itself and is never capped. The capped session's next driving command is refused ("holds no
+  `duo.py run`) ends by itself and is never capped; nor is a keeper's while a batch command of its checkout is joined
+  (`duo --keep-running`, then `scenario`: `capped_hold`; `acquire(batch=True)` marks the commands that end by
+  themselves, `BATCH_COMMANDS`, so `play --attach` does not), which the nudge skips too. The capped session's next driving command is refused ("holds no
   duo"), its `duo_stop` leaves the new holder's games alone, and `duo_start` queues it again. The waiter's message and
   `duo.py status` say how long until the cap.
 - **The reminder.** `scripts/duo_hook.py` (a PostToolUse hook in `.claude/settings.json`) tells a session whose
@@ -400,7 +405,7 @@ its body unstages and thaws in a `finally`. It is step 1 of the bug-fix flow; th
 ## Playthrough flows (2026-11-05)
 
 Real stretches of play as ordered, checked steps (a quest from start to reward, doors, a dungeon fight, loot), booted
-from a save: [playthrough-flows.md](playthrough-flows.md). A step passes when the game state is right; a difference
+from a save (`docs/design/playthrough-flows.md` at `b7b43a3bd`). A step passes when the game state is right; a difference
 players would see marks it `SEEN` and the flow goes on; cosmetic copy differences are only listed. Combined runs, not
 the push gate:
 

@@ -115,15 +115,23 @@ every other section needs the duo.
 
 - [A guest's drag of the dead host](#a-guests-drag-of-the-dead-host): small
 - [No quicksave after a player's death and respawn](#no-quicksave-after-a-players-death-and-respawn): small
+- [The host's copy of a guest off the floor after a knockdown](#the-hosts-copy-of-a-guest-off-the-floor-after-a-knockdown): small
+
+**Found by the timed run of 2026-12-03**
+
+- [No three-word shout event from the guest](#no-three-word-shout-event-from-the-guest): small
+- [A guest's witnessed theft charges nobody](#a-guests-witnessed-theft-charges-nobody): small
+- [A ridden-across horse's copy gone](#a-ridden-across-horses-copy-gone): small
+- [The guest's hands after its own reload](#the-guests-hands-after-its-own-reload): small
+- [A party quest item left on the copies](#a-party-quest-item-left-on-the-copies): small
+- [Seen once in the timed run of 2026-12-03](#seen-once-in-the-timed-run-of-2026-12-03): small
 
 **Test tools**
 
 - [The gate fails on GameTests now and then](#the-gate-fails-on-gametests-now-and-then): medium to large, no duo
 - [The end comparison's ambient differences](#the-end-comparisons-ambient-differences): medium
 - [Scenario checks that misjudge](#scenario-checks-that-misjudge): small each
-- [A scenario stages its speaker frozen](#a-scenario-stages-its-speaker-frozen): small
-- [The clutter flow cannot fail on S4](#the-clutter-flow-cannot-fail-on-s4): small
-- [A staging spot 1500 units off with no floor](#a-staging-spot-1500-units-off-with-no-floor): small
+- [S4 has no Skyrim check](#s4-has-no-skyrim-check): small
 
 ## Copy-desync follow-ups
 
@@ -357,7 +365,7 @@ flow (beside `travel_flows.cpp` "A dead following player travels with the party 
 
 - **A respawned guest can stay ragdolled, sunk into the floor** (2026-10-29, v1 triage). `death-spectate-guest` once
   timed out on "the respawned player can walk again": the guest's player had its 18 ragdoll bodies awake and stood
-  49 units into the floor after its revive. Seen again 2026-11-06: `party-travel-dead-guest`, 1 of 7, the guest's
+  49 units into the floor after its revive. Seen again 2026-11-06: `party-travel-dead-guest` (deleted 2026-12-02), 1 of 7, the guest's
   own body and its copy 36 units under the floor. Not seen in 2026-11-18's runs: `party-travel-dead-guest` 2 of 2,
   `revived-guest-gets-up` (it checks the revived ragdoll is out of the world) and `kill-move-kills-guest`'s respawn
   check passed every run.
@@ -365,6 +373,8 @@ flow (beside `travel_flows.cpp` "A dead following player travels with the party 
     (37321) zeroes the knock state; it plays `kActionResetAnimationGraph` while the actor is still dead;
     `Actor::DoReset3D` (40255) rebuilds the worn models, not the graph. `PlayerCharacter::Revive` takes the ragdoll
     out once (`RemoveRagdollFromWorld`); what puts it back is not known.
+  - 2026-12-02: until then a respawn could land inside a floor (34 units into the inn's stairs, measured) or behind a
+    wall (`re/systems/player-travel.md`, "Respawn"; fixed): a sunk revived body may have been that.
   - Start: a failing run's `RagdollTrace` of the guest after its revive: when its bodies go back in the world, and
     which graph event (`AddRagdollToWorld`, 42873) or death action came just before.
 - 2026-11-22, dev `aa723513`: `revived-guest-gets-up`, `party-travel-dead-guest`, `death-spectate-guest` and
@@ -551,7 +561,7 @@ On PR #191's final code (2026-11-30) `guest-theft-warned` reached its end and fa
 
 Also open from the same entry ("The older crime scenarios"):
 
-- `guest-ivarstead-fine-mouse`, `-fine-mouse-sweep` and `-jail-mouse` (a Rift guard, placed items; not the
+- `guest-ivarstead-fine-mouse` (deleted 2026-12-01), `-fine-mouse-sweep` and `-jail-mouse` (a Rift guard, placed items; not the
   `guard_arrest` fixture): 2 of 2 each on 2026-11-28, dev `087613325`, "the guard naturally arrests the party" timed out
   after 20 s. On PR #191's final code (2026-11-30, one combined run): `-jail-mouse` passed; `-fine-mouse-sweep` the
   same timeout; `-fine-mouse` reached its end and failed the comparison on the sharpening wheel 101970 (FURN 6E9C2,
@@ -580,7 +590,7 @@ guest's first swing (`graph_bool` for `IsAttacking`: "refused: no answer"), then
 that worktree's `build/coop-test/results/20261127-122636-96390f`. Not investigated: a stall that long on a first
 swing reads like a file load on the game's thread (the swing's clips) or a lock held, not a slow frame.
 
-Agent task: `coop_test.py scenario --repeat 10 melee-client-hits-host-npc` on fresh games; on a stall, the watchdog's
+Agent task: `coop_test.py scenario --repeat 10 client-melee-kill-credit` on fresh games; on a stall, the watchdog's
 report and the guest's log around the swing say what the main thread waited on. Not seen in ten runs: delete this.
 
 Size: small. Needs: the duo.
@@ -691,7 +701,7 @@ Size: small. Needs: the duo.
   ambient animation each game runs on its own clock, which the world check should then not compare, or a state one
   game misses.
   - Start: whether the plates animate with nobody touching them (two world checks a few seconds apart on one game).
-- 2026-12-02, `agent/transfer-simplify`: `guest-joins-from-main-menu-as-kept-character` fails on the same seven plates
+- 2026-12-02, `agent/transfer-simplify`: `guest-joins-from-main-menu-as-kept-character` (now `guest-picks-character-at-join`) fails on the same seven plates
   after every join step passed. Measured on a fresh duo, dev `7a42189ca` too (`world_state` details, plate `402A8AA`):
   right after boot the **host** (`coc QASmoke`, no load) has `CoverPlate01`'s world rotation (the node's
   `NiAVObject::world`, read by the harness) without its local turn (`0, -1, 0`), the guest has it (`0, 0.97, -0.22`,
@@ -874,7 +884,7 @@ pair: lock-order.md, "Reports read"). Not read: the guest's log through the trav
 Agent task: read the guest's log from the travel to the timeout: a load that never ended, or a hang.
 
 Size: small. Needs: the evidence above, then the duo (`party-fast-travels --repeat 8`).
-- 2026-11-22, dev `aa723513`: `party-fast-travels` passed; `late-join-gets-load-door-lock` failed the same way once
+- 2026-11-22, dev `aa723513`: `party-fast-travels` passed; `late-join-gets-load-door-lock` (deleted 2026-12-02) failed the same way once
   ("[client] arrived in QASmoke" timed out after 60 s, then `{'cmd': 'dialogue'} refused: no answer`; passed in the
   rerun). The guest's game had crashed: `crash-2026-11-22-03-04-37.log` in the worktree's client prefix, a null read
   (`+0x18`) in `hkbBehaviorGraph` code (60025, from 59686, 59311, 58329) under our graph hooks (two frames of ours,
@@ -1027,7 +1037,7 @@ Size: small. Needs: the duo.
   - `guest-makes-character-then-joins` (2026-11-11, 1 of 3): "[client] the starting kit changed", `F11B6` beside the
     two expected items.
   - The guest's horse menu lacked the bought horse (2026-11-16, once).
-  - `knockdown-lies-as-host` (2026-11-12, once in about 25): Lydia's copy placed 62 units above its owner as she stood.
+  - `knockdown-lies-as-host` (deleted 2026-12-01; 2026-11-12, once in about 25): Lydia's copy placed 62 units above its owner as she stood.
   - `death-spectate-guest` (2026-11-16, 1 of 7): the guest's player held effect `B8782` eighteen times before its
     death and none after its revive.
   - A deer's copy leaving water jumped 47 units in a frame and back (2026-11-24, `6E297` in Riverwood, `races`), on
@@ -1087,7 +1097,9 @@ Size: small. Needs: the duo.
 in the run of 2026-11-28's second rerun). Its full run failed earlier: Aela's copy on the guest with action, event and
 idle 0 against her owner's `torchEquip`. Not seen in 2026-11-28's reruns on a fresh duo (PR #179, which fixed the
 host's empty Load menu after a `coc` boot, a different failure). Since PR #179 the scenario first waits for "[host]
-its load reaches the guest", so a load that never reached the guest fails there.
+its load reaches the guest", so a load that never reached the guest fails there. 0 of 6 in the timed run (2026-12-03, after 2 of 2
+on 2026-12-01): four times this timeout, once "the whole party loads and rejoins in the saved world" (120 s), once no
+quicksave (below).
 
 Agent task: when it shows again, read the guest's log from the host's load to the timeout: the store load, then the
 rejoin.
@@ -1174,6 +1186,10 @@ Size: small. Needs: the duo.
 - **Again in the gate's shuffled run (2026-12-01), `party-panel`, 1 of 5:** during the flow's cog swap the guest
   crashed in our plugin reading `0x388` (`mov r8d, [rbx]`), a `QueuedHead` and a `BSFadeNode` "skeleton.nif" in the
   registers: `SKSE/crash-2026-12-01-22-16-26.log`. Not shown to be the same fault.
+- **Again in the timed run (2026-12-03), `hands-survive-reload-host-player`, its first step:** the guest crashed
+  reading `0x388` (`mov r8d, [rbx]`, `SkyrimCoop.dll+123E2B7`) in the `ActorHeadUpdateEvent` handler's lambda during
+  the host's cog swap, Ysolda's `Character` and "skeleton_female.nif" on the stack:
+  `SKSE/crash-2026-12-03-18-03-11.log` (the worktree's guest prefix). The same read as `party-panel`'s.
 
 ### The host's combat flag after a live scene
 
@@ -1238,7 +1254,8 @@ after its staging fix. When it shows again, give it its own entry.
 `guest-drags-dead-host` (its staging fixed: the hidden host while the wolf takes the guest's copy), 1 of 3 passed
 (2026-12-02): once "the dead player's own body lies 1 units from where it fell: the drag never reached its game" (as
 once on 2026-11-28), once "[client] the copy FF000E14 does not lie as the host's body" (bones 15 and 17: 0.1 to 1.7
-units, 5 and 6 degrees). The mirror, `host-drags-dead-guest`, passes. The guest's held E on its copy of the host's
+units, 5 and 6 degrees). 0 of 6 in the timed run (2026-12-03): three of each failure. The mirror,
+`host-drags-dead-guest`, passed then and failed in the timed run's full run (the drag never reached the guest's game). The guest's held E on its copy of the host's
 body must reach the host's own body, then every game lies as it.
 
 Agent task: trace both bodies through the guest's grab and walk (`ragdoll_trace`, the flow's `RagdollTrace`), and read
@@ -1255,6 +1272,98 @@ the baseline save between the two flows. Start: what refuses the save (the engin
 still held, or our save hooks) after a host's death and respawn.
 
 Size: small. Needs: the duo.
+
+### The host's copy of a guest off the floor after a knockdown
+
+`knockdown-front-and-back` 2 of 4 (the full run's audit, 2026-12-01): the host's copy of the guest's player sunk 32
+units, or floating 34, in the check before Lydia is removed, while its owner stands. Cause not read.
+
+Agent task: trace the guest's player and its copy on the host through the get-up (`RagdollTrace`), and read which
+game's pose the copy keeps once its owner stands.
+
+Size: small. Needs: the duo, then GameTests `physics_flows.cpp` (the knockdown cases).
+
+## Found by the timed run of 2026-12-03
+
+`agent/duo-timed-run` on `33f1a121a`: the full run once, shuffled, then 20 flows 5x shuffled
+([the run](audit/timed-run-2026-12-03.md)). One run each unless counted.
+
+### No three-word shout event from the guest
+
+`fus-ro-dah-guest-hits-host` 0 of 6 (3 of 4 in the audit) and `shout-disintegrates-lying-host` 0 of 1: the guest is
+taught the three Unrelenting Force words, equips the shout (its console says so), holds the Shout key 120 game frames
+(the press and release reach every sink, "continue"), and no `spell_cast` event with the player as caster and the
+three-word spell comes within 5 s. Measured only that: whether the guest cast nothing, a weaker word, or the shout
+without our event is not known. The host's side,
+`fus-ro-dah-host-hits-guest`, passed.
+
+Agent task: trace the guest's shout through the hold (`trace_start`): its graph events and the spell it casts.
+
+Size: small. Needs: the duo.
+
+### The guest's hands after its own reload
+
+`guest_keeps_own_state_on_reload` 0 of 6 (2 of 2 on 2026-12-01): every step passes, then the cleanup finds the guest
+holding `FB99A` and `13790` against its baseline, the baseline save does not mend it and the duo boots again (about a
+minute each).
+
+Agent task: read what the flow equips last and what the reset unequips; whether the guest's reload gives back hands
+the reset then cannot lower.
+
+Size: small. Needs: the duo.
+
+### A party quest item left on the copies
+
+`party-quest-item-host` (`00039647`), `party-quest-item-guest` (`00039647`), `alias-item-guest-drops` (`000747FB`),
+`alias-key-taken-guest` (`00093B08`), each once, each in its cleanup: the host's and the guest's copies still carry the
+item (baseline 0); the guest's calendar 12.06 against 12.0 in two. Each broke the baseline (a save load). Passed once
+each in the audit's run.
+
+Agent task: read the reset's item return for a copy that carries a party item (the owner gives it back, the copy
+follows) and whether the party-item path adds it back.
+
+Size: small. Needs: the duo.
+
+### A guest's witnessed theft charges nobody
+
+`guest-guard-arrest-fine` failed both full-run attempts of 2026-12-03 the same way (2 of 4 in the history before):
+"the witnessed theft charges the party" timed out (10 s), the witness seeing the guest (in view, 110 to 131 units).
+
+Agent task: read what the witness's crime report does with the guest's copy on the host after it sees the theft.
+
+Size: small. Needs: the duo.
+
+### A ridden-across horse's copy gone
+
+`guest-rides-across-border` failed both full-run attempts of 2026-12-03 the same way (0 of 2 before): its cleanup's
+console found no `FF001189` / `FF001199` (a reference the flow made; which one not read) to delete after the ride
+across a cell border.
+
+Agent task: read which reference the flow deletes there and whether it went with the border's cell.
+
+Size: small. Needs: the duo.
+
+### Seen once in the timed run of 2026-12-03
+
+Each failed in its only run. Agent task: when one shows again, give it its own entry.
+
+- `party-shows-levels`: "[client] the player is level 2" timed out (5 s).
+- `host-quickloads-party`: a created potion `64B33` with flag `0x100` on the host only, after the load.
+- `race-menu-tab-after-race-change`: container `C2CE8` with items on one game only afterwards.
+- `copy-unloads-with-stored-package`: "[client] 105A25, let go with its cell unloaded, is saved and collected" timed
+  out (10 s).
+- `dialogue-picker-gets-speech-experience`: the persuade's `QueryStat` not answered for the guest (10 s).
+- `guest-player-in-switched-combat`: the guest's `1A695` did not follow the host's (deleted on the host).
+- `client-beast-form-stays-client`: "[client] human again" timed out (30 s).
+- `dialogue-guest-placed-barter-reopens`: "the merchant offers its barter line" timed out (30 s); the host left in
+  combat.
+- `guest-theft-bounty-message`: the bounty 1 in both games, at least 2 expected.
+- `journey-town-visit`: "the shared purse decreases on barter" timed out (10 s).
+- `copy-strafes-with-host`, failed 1 of 5: one copy frame off its owner's speed by a third.
+- `guest-murder-party-alarm`, failed 3 of 5: the host's lock order inversion again (above, 2026-12-02), Orgnar not seeing the
+  host for the control, and the Prisoner lying or kneeling on the host (its owner) while its copy on the guest stands.
+- `dialogue-lucan-claw-under-stress`, failed 1 of 5: Lucan's line said twice on the host, not on the guest's copy.
+- `guest-ivarstead-jail-mouse`, failed 1 of 5: "[client] shows server actor D" timed out (15 s).
 
 ## Test tools
 
@@ -1321,17 +1430,11 @@ Agent task: fix each scenario's step or check as its bullet says, and run it to 
 
 Size: small each. Needs: the duo.
 
-- **`copy-strafes-with-host`'s stutter check counts frames, not time** (`movement.py` `frame_speeds` takes every frame
-  at 60 a second), so a 25 ms frame on a loaded machine reads as a stutter. Judge only frames whose neighbours ran
-  evenly (the trace stamps each frame, `t`). It failed 12 of 12 on a quiet machine on 2026-11-09 and passed 4 of 4 on
-  2026-11-22: the copy's capsule catching at one spot in `QASmoke` (x -398, y 1800) was not seen since.
 - **The end comparison compares a copy's last action**, which only the comparison and the owner's resurrect stamp
   read (`HookResurrect`); the graph is the stream's. After a travel the host's new copy of a guest's player held the
   action before its owner's last (`JumpFall` against `swimStop`, `JumpLand` against `JumpLandEnd`; once `state1`'s
   swimming bit), 2 of 9 runs of `party-travel-mounted-guest` (2026-11-11) and once in `party-buys-house-host`
   (2026-11-22). Leave the field out, or trace which message the host drops (`party-travel-mounted-guest`).
-- **`green-flash-ivarstead-wine`'s mouse sweep drops the prop** "before the contact probe completed" (2026-11-16: 3 of
-  4; 2026-11-22: 1 of 4). Start: the game's grab readout at the failure (`at-failure.json`) against the sweep. 2026-11-28, dev `087613325`: 2 of 2.
 
 ### S4 has no Skyrim check
 
@@ -1349,34 +1452,3 @@ Size: small. Needs: the duo.
   it passes too, frozen (0 awake at 0.04) or not (15 against 15 awake, nothing moved over 1 unit in either window).
   With the hook in, `setini fMaxTime` is overwritten each frame (`HookUpdatePhysicsTimes`), so its two windows run
   the same step. Dropped.
-
-### A scenario stages its speaker frozen
-
-Harness only: the scenario stops at its own staging.
-
-Agent task: Stage Vilkas in `placed-speaker-deleted-mid-conversation` so the talk verb takes him, and see what the
-scenario then shows.
-
-Size: small. Needs: the duo.
-
-- **`placed-speaker-deleted-mid-conversation` fails before its point** (every run on both builds, 2026-11-11; known
-  since `talk` began refusing a frozen speaker, progress.md): "vilkas is staged frozen: stage a speaker with frozen:
-  false" (`actions/play_verbs.py`: a frozen speaker never finishes a line). The scenario stages him frozen, so whether a placed speaker deleted mid-conversation is
-  handled has no running check.
-  - Start: stage him unfrozen and restrained, as `dialogue.py`'s other placed speakers are.
-- 2026-11-22, dev `aa723513`: 2 of 2, the same message.
-- 2026-11-28, dev `087613325`: 1 of 1, the same message.
-
-### A staging spot 1500 units off with no floor
-
-`dialogue-nobody-moves` 2 of 2 (2026-11-22) stops at its staging: `place` puts the host's player 1500 units from the
-guest at bearing 90 and finds "no clear spot". Both failure files report obstructions at 90 (a copy 832 units from the
-spot), 230, 250 and 270 degrees, and no floor at the other bearings. `place` checks the sight line only after its floor
-ray hits (`EngineCalls.cpp`), so the obstructed bearings have floor: no candidate passes every check, which is the
-measured failure. Whether a conversation goes on with nobody moving has no running check meanwhile.
-2026-11-28, dev `087613325`: 2 of 2, the same refusal.
-
-Agent task: stage the host where `place` finds a clear spot (a shorter distance, or a bearing clear of the copy), and
-see what the scenario then shows.
-
-Size: small. Needs: the duo.

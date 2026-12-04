@@ -81,6 +81,7 @@ struct StillBridges : IActorBridge, IPlayerBridge, IFormBridge, IWorldBridge
     void EndPlayerRagdoll() noexcept override
     {
     }
+    bool PlacePlayerBeside(const glm::vec3&, uint32_t) noexcept override { return true; }
     void SetSpectatorTarget(uint32_t) noexcept override {}
     void KeepSpectatorView() noexcept override {}
     void HoldDeathControls(bool) noexcept override {}

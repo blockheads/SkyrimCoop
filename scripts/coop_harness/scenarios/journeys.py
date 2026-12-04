@@ -9,7 +9,6 @@ from ..common import (
     GOLD,
     HOME_CELL,
     INN_DOOR_OUTSIDE,
-    IRON_SWORD,
     ITEM_LISTS,
     KHAJIIT_RACE,
     KOLBJORN_CELL,

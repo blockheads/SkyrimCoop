@@ -137,6 +137,8 @@ ActorAiFields SkyrimBridge::GetActorAiFields(uint32_t aFormId) const noexcept
         fields.HeadTrackIds = pHigh->GetHeadTrackTargets();
     if (const TESObjectREFR* pFurniture = pActor->GetSeatFurniture())
         fields.FurnitureId = pFurniture->formID;
+    if (const Actor* pCommander = pActor->GetCommandingActor())
+        fields.CommanderId = pCommander->formID;
     return fields;
 }
 
@@ -205,6 +207,8 @@ void SkyrimBridge::SetCopyAiFields(uint32_t aFormId, const ActorAiFields& acFiel
     pActor->LinkFurnitureGraphs(acFields.FurnitureId ? Cast<TESObjectREFR>(TESForm::GetById(acFields.FurnitureId)) : nullptr);
     if (!pActor->currentProcess)
         return;
+    Actor* pCommander = acFields.CommanderId ? Cast<Actor>(TESForm::GetById(acFields.CommanderId)) : nullptr;
+    pActor->SetCommandingActor(pCommander ? pCommander->GetHandle() : BSPointerHandle<TESObjectREFR>{});
     // The owner's package in the running slot, read by conditions, Papyrus and plugins as for any NPC. No target: the
     // engine's Disable cleanup acts on a package aimed at another actor (actor-ai-and-copies.md).
     const ActorPackage& cRunning = pActor->currentProcess->currentPackage;

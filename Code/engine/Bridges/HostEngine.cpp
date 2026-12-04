@@ -1,5 +1,8 @@
 #include <Combat/Traps.h>
 #include <combat/TrapRules.h>
+#include <ConsoleHook.h>
+#include <core/CreatedIds.h>
+#include <core/World.h>
 #include <FarAnimations.h>
 #include <Bridges/PlacedByGame.h>
 #include <Bridges/HostEngine.h>
@@ -839,4 +842,24 @@ bool HostEngine::RunFor(uint32_t aGuestFormId, const LocalCall& acCall, std::fun
     }
     const GuestScripts::ScopedCause cCause(aGuestFormId); // the call runs for that guest (rule 2)
     return GlobalCall::QueueCall(acCall, std::move(aOnReturn));
+}
+
+void HostEngine::RunConsoleOnTarget(uint32_t aTargetActorId, const GameId& acTargetObject, const std::string& acLine) noexcept
+{
+    uint32_t targetFormId = 0;
+    if (aTargetActorId)
+    {
+        targetFormId = Utils::GetFormIdBySessionId(aTargetActorId);
+        if (!targetFormId)
+            return;
+    }
+    else if (acTargetObject != GameId{})
+    {
+        targetFormId = acTargetObject.ModId == ObjectChange::kCreatedModId
+                           ? World::Get().ctx().at<CreatedIds>().ToGame(acTargetObject)
+                           : ToGame(acTargetObject);
+        if (!targetFormId)
+            return;
+    }
+    ConsoleHook::QueueHostCommand(acLine, targetFormId);
 }

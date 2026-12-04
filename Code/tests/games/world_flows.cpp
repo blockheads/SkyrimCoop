@@ -2,6 +2,7 @@
 // changes are proposals the host's world takes; a cell a guest loads gets the host's state there. The checksum is
 // Party::Differences: every reference in a cell two games have loaded is the same.
 #include "Party.h"
+#include "Fixtures.h"
 
 #include <world/LockChangeEvent.h>
 
@@ -355,4 +356,69 @@ SCENARIO("A door unlocked at a level on the host carries its lock level to a joi
     CHECK_FALSE(guest.References.at(kInnDoor).Locked);
     CHECK(guest.References.at(kInnDoor).LockLevel == 25);
     CheckInSync(party);
+}
+
+SCENARIO("A guest's console spawns and reference edits route through the host and sync to the party", "[world][console]")
+{
+    constexpr uint32_t kCheeseWheel = 0x00064B33;
+    constexpr uint32_t kLydiaBase = 0x000A2C8E;
+    Party party(1, [=](FakeEngine& aEngine) {
+        Plugins(aEngine);
+        aEngine.NpcBases.insert(kLydiaBase);
+    });
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& guest = Party::Engine(party.Guest());
+    party.Until([&] { return PlayerCopy(host) != 0; }, "the host has the guest's player");
+
+    const auto cHasCreated = [](const FakeEngine& acEngine, uint32_t aBase) {
+        return std::ranges::any_of(acEngine.References, [aBase](const auto& acPair) { return acPair.second.Base == aBase; });
+    };
+    const auto cOwnNpcCount = [](const FakeEngine& acEngine, uint32_t aBase) {
+        return std::ranges::count_if(acEngine.Actors, [aBase](const auto& acPair) {
+            return acPair.second.Base == aBase && !acPair.second.Copy;
+        });
+    };
+
+    party.As(party.Guest(), [&] { guest.RunConsoleCommand("player.placeatme 64B33 1", FakeEngine::kPlayer); });
+    party.Until([&] { return cHasCreated(host, kCheeseWheel) && cHasCreated(guest, kCheeseWheel); },
+                "both games hold the placed item from the guest's console");
+
+    party.As(party.Guest(), [&] { guest.RunConsoleCommand("player.placeatme A2C8E 1", FakeEngine::kPlayer); });
+    party.Until([&] { return cOwnNpcCount(host, kLydiaBase) == 1 && guest.CopiesOf(kLydiaBase).size() == 1; },
+                "the host owns the spawned NPC and the guest sees its copy");
+    CHECK(cOwnNpcCount(guest, kLydiaBase) == 0);
+
+    party.As(party.Guest(), [&] { guest.RunConsoleCommand("disable", kChest); });
+    party.Until([&] { return host.References.at(kChest).Disabled && guest.References.at(kChest).Disabled; },
+                "the host disables the chest and the guest follows");
+    party.As(party.Guest(), [&] { guest.RunConsoleCommand("enable", kChest); });
+    party.Until([&] { return !host.References.at(kChest).Disabled && !guest.References.at(kChest).Disabled; },
+                "the host enables the chest and the guest follows");
+    CheckInSync(party);
+}
+
+SCENARIO("A guest's Papyrus MoveTo on an NPC routes to the host and moves everyone's copy", "[world][scripts]")
+{
+    constexpr uint32_t kMarker = 0x0001C001;
+    Party party(1, [=](FakeEngine& aEngine) {
+        Plugins(aEngine);
+        aEngine.References[kMarker] = {.Cell = kSmoke, .Position = {900.f, 200.f, 10.f}};
+    });
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& guest = Party::Engine(party.Guest());
+    party.Until([&] { return guest.CopiesOf(kHorseBase).size() == 1; }, "the guest has the horse's copy");
+    const uint32_t cCopy = guest.CopiesOf(kHorseBase)[0];
+
+    party.As(party.Guest(), [&] {
+        guest.RunScript({.Class = "ObjectReference", .Function = "MoveTo", .Self = LocalForm{cCopy}, .Arguments = {LocalForm{kMarker}}},
+                        0, false, true);
+    });
+    party.Until(
+        [&] {
+            const auto& cPos = host.Actors.at(kHorse).Position;
+            const auto& cGuestPos = guest.Actors.at(cCopy).Position;
+            return cPos[0] == 900.f && cPos[1] == 200.f && cPos[2] == 10.f &&
+                   cGuestPos[0] == 900.f && cGuestPos[1] == 200.f && cGuestPos[2] == 10.f;
+        },
+        "the host moves its horse to the marker and the guest's copy follows");
 }

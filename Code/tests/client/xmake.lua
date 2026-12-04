@@ -19,6 +19,7 @@ target("UnitTests")
               "../../sync/scripts/StoryEventRules.cpp",
               "../../sync/physics/BodyPrediction.cpp", "../../sync/physics/BodyMotions.cpp", "../../sync/physics/BodyPlayback.cpp",
               "../../sync/physics/BodyAuthority.cpp", "../../sync/physics/BodyStream.cpp", "../../engine/HiddenCopies.cpp", "../../engine/GuestNpcs.cpp",
+              "../../sync/world/ConsoleCommandRules.cpp",
               "../../sync/animation/GraphStream.cpp", "../../sync/animation/NodeMemory.cpp",
               "../../sync/animation/GraphState.cpp")
     add_includedirs("..", "../../sync", "../../engine", "../../plugin", "../../harness")

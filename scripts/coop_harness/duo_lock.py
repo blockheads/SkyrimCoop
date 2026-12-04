@@ -146,17 +146,26 @@ def ancestors(pid):
     return chain
 
 
+def capped_hold(holder):
+    """An interactive hold (the MCP's, a keeper's). A keeper's hold with a batch command joined (duo --keep-running,
+    then scenario; marked `batch` by acquire) is that batch's and is not capped while it runs."""
+    if holder.get("capped"):
+        return True
+    return bool(holder.get("keeper")) and not any(
+        join.get("batch") and alive(join.get("token")) for join in holder.get("joined", []))
+
+
 def over_cap(holder, queue, now=None):
-    """Whether an interactive hold (the MCP's, a keeper's) has been held CAP_MINUTES with someone waiting: the head
-    of the queue may then take it. A batch command's hold (scenario, profile) ends by itself and is never capped."""
-    if not holder or not queue or not (holder.get("capped") or holder.get("keeper")):
+    """Whether an interactive hold (capped_hold) has been held CAP_MINUTES with someone waiting: the head of the
+    queue may then take it. A batch command's hold (scenario, profile) ends by itself and is never capped."""
+    if not holder or not queue or not capped_hold(holder):
         return False
     return (now or time.time()) - max(holder["since"], queue[0]["since"]) >= CAP_MINUTES * 60
 
 
 def cap_left(holder, queue, now=None):
     """Minutes until over_cap, None when the hold is not capped now."""
-    if not holder or not queue or not (holder.get("capped") or holder.get("keeper")):
+    if not holder or not queue or not capped_hold(holder):
         return None
     return max(0.0, CAP_MINUTES - ((now or time.time()) - max(holder["since"], queue[0]["since"])) / 60)
 
@@ -294,10 +303,11 @@ class DuoLock:
             return {"holder": holder and {**holder, "alive": self.hold_alive(holder)},
                     "queue": [{**entry, "alive": alive(entry["token"])} for entry in state["queue"]]}
 
-    def acquire(self, what, wait=True, timeout=None, keep_place=False, capped=False):
+    def acquire(self, what, wait=True, timeout=None, keep_place=False, capped=False, batch=False):
         """Holds the duo, or joins this checkout's hold: "holder" or "joined". Waits its turn in the queue up to
         timeout seconds (None: no limit); then DuoBusy, keeping its place if keep_place (a later call goes on).
-        capped: an interactive hold (the MCP's), which the first in line takes after CAP_MINUTES (over_cap)."""
+        capped: an interactive hold (the MCP's), which the first in line takes after CAP_MINUTES (over_cap).
+        batch: a command that ends by itself (scenario), which keeps a keeper's hold it joins uncapped (capped_hold)."""
         if self.role in ("holder", "joined"):
             if self.still_held():
                 self.touch()
@@ -322,7 +332,8 @@ class DuoLock:
                 if held and holder["worktree"] == self.worktree:
                     state["queue"] = [entry for entry in queue if entry["id"] != self.id]
                     holder.setdefault("joined", []).append({"id": self.id, "pid": os.getpid(), "what": what,
-                                                            "token": str(self.token.path)})
+                                                            "token": str(self.token.path),
+                                                            **({"batch": True} if batch else {})})
                     holder["last_used"] = time.time()
                     self.role = "joined"
                     return self.role

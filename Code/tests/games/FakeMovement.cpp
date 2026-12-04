@@ -647,6 +647,14 @@ void FakeEngine::MoveActorTo(uint32_t aFormId, uint32_t aCellId, float aX, float
     it->second.Position[0] = aX;
     it->second.Position[1] = aY;
     it->second.Position[2] = aZ;
+    // The player's travel (PlaceInCell 40744): 10 up, then its controller falls to the first floor under its feet;
+    // feet inside a floor fall through it, and with no floor under them out of the world.
+    if (aFormId == kPlayer && std::ranges::any_of(Floors, [&](const Floor& acFloor) { return acFloor.Cell == it->second.Cell; }))
+    {
+        const auto cFloor = FloorBelow(it->second.Cell, aX, aY, aZ + 10.f);
+        it->second.Position[2] = cFloor ? *cFloor : kFellThrough;
+        it->second.InAir = !cFloor;
+    }
     // An NPC moved to another cell drops its 3D, and with it its hand spells (seen on a player's copy, 2026-11-04).
     if (aFormId != kPlayer && it->second.Cell != cFrom && cHad3D)
     {

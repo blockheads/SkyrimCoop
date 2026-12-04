@@ -44,4 +44,6 @@ struct ActorAiState
     // session actors among the group's targets (44706). Its copies hold the same in a real group.
     uint64_t CombatGroup{};
     std::vector<uint32_t> GroupTargets{};
+    // Commanding actor session id (MiddleProcess 0x218, SetCommandingActor 39950), 0 for none.
+    uint32_t CommanderId{};
 };

@@ -56,6 +56,8 @@ public:
     void ApplyQuest(const QuestState& acQuest, bool aAsLoad) noexcept override;
     void RetryQuestAliases() noexcept override;
     void SetDecidesWorld(bool aOn) noexcept override;
+    [[nodiscard]] static bool DecidesWorld() noexcept;
+    [[nodiscard]] static bool ResolveConsoleTarget(TESObjectREFR* apTarget, uint32_t& aActorId, GameId& aObjectId) noexcept;
     [[nodiscard]] std::optional<StoryEvent> ReadStoryEvent(const OwnStoryEvent& acEvent) const noexcept override;
     bool ApplyObjectChange(const ObjectChange& acChange, bool aLoad) noexcept override;
     [[nodiscard]] bool HasLiveBody(const GameId& acObject) noexcept override;

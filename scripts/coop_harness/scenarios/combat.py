@@ -3,6 +3,7 @@ from ..common import (
     BLOW_TOLERANCE,
     CAMERA_STATES,
     FLAMES,
+    INN,
     IRON_SWORD,
     KILL_MOVE_LAG,
     KILL_MOVE_RANDOM,
@@ -38,6 +39,15 @@ def scenario_death_spectate_guest(ctx):
     """The guest is downed by an enemy with its sword drawn (nothing falls), spectates and respawns beside the host
     after ten clear seconds, holding it."""
     ctx.death_spectate_respawn("client", drawn=True)
+
+
+def scenario_guest_respawns_beside_host_at_wall(ctx):
+    """The host stands with a wall less than 100 units east of it (inside the inn): the guest, killed with no enemy
+    about, respawns beside the host on its side of the wall, on a floor, not behind the wall and out of the map
+    (PlaceInCell 40744 keeps whatever spot it is given; player-travel.md, "Respawn")."""
+    ctx.scene(at=f"coc {INN}")  # the inn's own differences (its activators' flags) are known, not new
+    ctx.stands_beside_wall("")
+    ctx.respawns_on_floor("client")
 
 
 PAIR_ENTRY_S = 0.25  # s between a pair's two halves entering on the host: the attacker's action and its victim's record
