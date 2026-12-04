@@ -100,6 +100,7 @@
 #include <map>
 #include <RTTI.h>
 #include <EquipManager.h>
+#include <DefaultObjectManager.h>
 #include <Forms/SpellItem.h>
 #include <VersionDb.h>
 
@@ -1370,14 +1371,24 @@ void UnequipAll(uint32_t aFormId) noexcept
         pActor->UnEquipAll();
 }
 
-void LowerHandSpells(uint32_t aFormId) noexcept
+void LowerHands(uint32_t aFormId) noexcept
 {
     Actor* pActor = GetActor(aFormId);
     if (!pActor || !pActor->currentProcess)
         return;
     for (uint32_t hand = 0; hand < 2; ++hand)
-        if (TESForm* pHeld = pActor->currentProcess->equippedObject[hand]; pHeld && Cast<SpellItem>(pHeld))
+    {
+        TESForm* pHeld = pActor->currentProcess->equippedObject[hand];
+        if (!pHeld)
+            continue;
+        if (Cast<SpellItem>(pHeld))
             EquipManager::Get()->UnEquipSpell(pActor, pHeld, hand);
+        else
+        {
+            TESForm* pSlot = hand ? DefaultObjectManager::Get().rightEquipSlot : DefaultObjectManager::Get().leftEquipSlot;
+            EquipManager::Get()->UnEquip(pActor, pHeld, nullptr, 1, pSlot, false, false, true, false, nullptr);
+        }
+    }
 }
 
 std::optional<std::string> GetScriptState(uint32_t aFormId, const char* acpScript) noexcept

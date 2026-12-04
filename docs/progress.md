@@ -459,7 +459,7 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   (`player-save-state.md`, "Hands"; GameTests "A guest's hands hold after a host load and a rejoin ..."), and the
   record a guest's leave sends reaches the host (enet dropped it with the disconnect; GameTests' line now drops it too); the flow's "favorites empty after
   the reload" (1 in 5) waited on a record without the favorited stack and now waits for the record holding it. Verbs
-  `journal_new_save`, `journal_load_list`; harness `lower_spells`, `unequip_all`; the harness `records` shows a record's `magic`.
+  `journal_new_save`, `journal_load_list`; harness `lower_hands`, `unequip_all`; the harness `records` shows a record's `magic`.
   A record's apply unequips everything first (`Actor::UnEquipAll`, now with the voice slot), as items always were:
   the guest kept the host's spell or shout where its record had none. A guest's console `player.unequipall` goes to
   the host and does nothing (`console.md`); the reset uses `unequip_all`. No quicksave

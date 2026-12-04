@@ -419,8 +419,9 @@ std::optional<RayHit> CastRay(const float acFrom[3], const float acTo[3], uint32
 void UnequipAllUnsynced(uint32_t aFormId) noexcept;
 // Unequips everything (Actor::UnEquipAll: worn stacks, the hands' spells, the voice), sent as its owner's changes.
 void UnequipAll(uint32_t aFormId) noexcept;
-// Lowers the spells its hands hold (UnEquipSpell 38903, 0 left 1 right): the console has no unequipspell.
-void LowerHandSpells(uint32_t aFormId) noexcept;
+// Empties both hands (AIProcess::equippedObject): a spell through UnEquipSpell 38903, an item through UnequipObject
+// 38901, each sent as its owner's change; worn armor stays.
+void LowerHands(uint32_t aFormId) noexcept;
 // The engine's own reset of what the actor wears to its base's outfit (TESNPC::ResetWornToOutfit 418622, as a 3D load
 // runs it: inventory-changes.md), through our hook: what it wears right after, before any service answers. None: no
 // such actor or NPC base.

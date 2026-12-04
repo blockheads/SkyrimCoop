@@ -127,12 +127,8 @@ class CombatActions:
             ctx.equip_in_hand(instance, [f"player.additem {item:08X} 1", f"player.equipitem {item:08X}"], item, "holds the weapon")
             return
         hands = lambda: (ctx.player_snapshot(instance).get("state") or {}).get("hands", [])
-        for held in hands():
-            if held:
-                ctx.console_on(instance, f"player.unequipitem {held:08X}")
-        # What is still held is a spell: lowered alone, the armor kept (the console has no unequipspell).
         if any(hands()):
-            ctx.game(instance).rpc({"cmd": "lower_spells"})
+            ctx.game(instance).rpc({"cmd": "lower_hands"})
         ctx.wait_for(f"[{instance or 'host'}] both hands are empty", lambda: not any(hands()), 5)
 
 
