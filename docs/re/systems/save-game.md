@@ -282,7 +282,12 @@ IDA 1.7.104, read for the wipe (the host chooses the save, `../../design/death.m
   Journal/Pause buttons (UserEvents `+96`/`+128`): a dead player opens the Journal and its System -> Load.
 - `QuickSaveLoadHandler::ProcessButton` (52251) queues quickload (`0xD0000400`, at `0x140961E6A`) once `BGSSaveLoadManager::CanLoadGame`
   (35736) allows it: false while the player's `Actor::someRefrHandle` (`+0x1F0`) names a live reference, a
-  UI `+0x170` count is nonzero, or 82076 (a UI check, not read) says so. No life-state check in what was read. Quicksave's gate is 35734 (not read further).
+  UI `+0x170` count is nonzero, or 82076 (a UI check, not read) says so. No life-state check in what was read. Quicksave's gate is
+  `BGSSaveLoadManager::CanSaveGame` (35734, read 2026-12-04): false while the player is dying or dead (the same life
+  state), `PlayerCharacter+0xB12` bit 0, in VATS, getting on or off a mount (`flags2` bit 3), in a synchronized
+  animation, in an animated, transition or furniture camera state, or when `UI::IsSavingAllowed` (82077) is false. Measured 2026-12-04: a host Quicksave pressed while `HostDeath` still held its player
+  down (respawn logged about 7 s later) wrote no save, 5 of 5 after `guest-drags-dead-host`; the harness reset now waits
+  for the respawn.
 
 - `Save_Impl` (35727) also asks `UI::IsSavingAllowed` (82077, RVA 0x1169700, called at 0x140622917; read 2026-11-24):
   every open menu must have `kAllowSaving` (0x800; `UI::numAllowSaving` +0x16C against the menu stack's size +0x120).

@@ -268,14 +268,27 @@ class Fixtures:
                     ctx.console_on(name, f"{npc:08X}.markfordelete")
                 else:  # a plugin's NPC (staged, or one that walked in) goes back where the game placed it, never deleted
                     ctx.player_command(name, {"cmd": "move_actor", "actor": npc, "home": True})
-        # A player a flow left down respawns beside the standing one once the party is out of combat (HostDeath's
-        # kRecoverySeconds, 10 s); the engine saves no game meanwhile (CanSaveGame 35734). Then each goes home.
-        ctx.wait_for("the downed players respawn",
-                     lambda: not any(ctx.death_state(name).get("down") for name in ("", "client")), 30,
-                     explain=lambda: {name or "host": ctx.death_state(name) for name in ("", "client")})
+        ctx.await_respawns()
         for name in ("", "client"):
             ctx.reset_player(name, ctx.load_home(name))
         ctx.reset_world(home)
+
+    def await_respawns(ctx):
+        """A player a flow left down respawns beside the standing one once the party is out of combat (HostDeath's
+        kRecoverySeconds, 10 s); the engine saves no game meanwhile (CanSaveGame 35734). A wipe waits for a load."""
+        deaths = {name: ctx.death_state(name) for name in ("", "client")}
+        if missing := [name or "host" for name, death in deaths.items() if "down" not in death]:
+            raise ctx.failure(f"no death state from {missing}")
+        if all(death["down"] for death in deaths.values()):
+            raise ctx.failure("a wipe: every player is down, and only a save load brings them back")
+        if not any(death["down"] for death in deaths.values()):
+            return
+        for name, death in deaths.items():
+            if not death["down"]:
+                ctx.console_on(name, "player.stopcombat")
+        ctx.wait_for("the downed players respawn",
+                     lambda: all(ctx.death_state(name).get("down") is False for name in deaths), 30,
+                     explain=lambda: {name or "host": ctx.death_state(name) for name in deaths})
 
     def check_baseline(ctx):
         """What differs from the baseline in either game (empty: a scenario can start)."""

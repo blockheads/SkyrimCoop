@@ -289,6 +289,13 @@ SCENARIO("A hand holds the spell or the weapon equipped last, and the record tak
     CHECK(cRight() == std::pair{kIronSword, 0u});
     party.As(guest, [&] { engine.EquipsSpell(FakeEngine::kPlayer, GameId(0, kHealing), 1); });
     CHECK(cRight() == std::pair{kHealing, kHealing});
+    // A record's spell, applied over a held sword (SetMagicEquipment's EquipSpell 38896), replaces it too.
+    party.As(guest, [&] {
+        PlayerRecord record = engine.ReadPlayer();
+        engine.Equips(FakeEngine::kPlayer, kIronSword);
+        engine.ApplyPlayer(record);
+    });
+    CHECK(cRight() == std::pair{kHealing, kHealing});
 }
 
 // quest-rewards-kept-on-rejoin: a permanent reward the host's fragment gave the guest's character stays its own over a

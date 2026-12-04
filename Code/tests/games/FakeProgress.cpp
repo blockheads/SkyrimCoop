@@ -330,7 +330,11 @@ void FakeEngine::ApplyPlayer(const PlayerRecord& acRecord) noexcept
     for (const auto& [cHand, cSpell] : {std::pair{0u, acRecord.Items.CurrentMagicEquipment.LeftHandSpell},
                                         std::pair{1u, acRecord.Items.CurrentMagicEquipment.RightHandSpell}})
         if (ActorHas3D(kPlayer))
+        {
             cPlayer.HeldSpells[cHand] = ::ItemForm(cSpell); // none: JoinBridge lowers the save's player's spell
+            if (cSpell)
+                cPlayer.HeldWeapons[cHand] = 0; // one object a hand
+        }
     for (const PlayerRecord::Worn& cWorn : acRecord.WornParty)
         for (auto& entry : cPlayer.Items.Entries)
             if (entry.BaseId == cWorn.Base && entry.ExtraName == cWorn.Name && !OwnItem(entry))

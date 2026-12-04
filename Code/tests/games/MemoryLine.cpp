@@ -226,15 +226,23 @@ struct MemoryLink final : Net::Link
 
     void Disconnect(ConnectionId_t aConnection, uint32_t aCode, bool aLater) noexcept override
     {
-        // The far side hears the reason; this side hears nothing more. Not later, what it sent and the far side has yet
-        // to take is lost (enet_peer_disconnect resets the queues, and so does the far side's handle_disconnect).
-        if (Pipe* pPipe = Find(aConnection))
+        // At once, what it sent and the far side has yet to take is lost (enet_peer_disconnect resets the queues).
+        // Later, it stays this side's until its own disconnect event, a round trip after the far side hears it.
+        Pipe* pPipe = Find(aConnection);
+        if (!pPipe)
+            return;
+        Way& far = Far(*pPipe);
+        if (!aLater)
+            std::erase_if(far.InFlight, [](const Message& acMessage) { return acMessage.Kind == LinkEvent::Kind::kReceive; });
+        Queue(*pPipe, LinkEvent::Kind::kDisconnect, nullptr, 0, aCode, true);
+        if (aLater && !far.InFlight.empty() && far.InFlight.back().Kind == LinkEvent::Kind::kDisconnect)
         {
-            if (!aLater)
-                std::erase_if(Far(*pPipe).InFlight, [](const Message& acMessage) { return acMessage.Kind == LinkEvent::Kind::kReceive; });
-            Queue(*pPipe, LinkEvent::Kind::kDisconnect, nullptr, 0, aCode, true);
-            Forget(aConnection);
+            Way& near = Near(*pPipe);
+            near.InFlight.push_back({far.InFlight.back().Due + ToDuration(pPipe->Conditions.DelayMs), near.NextOrder++,
+                                     LinkEvent::Kind::kDisconnect, {}, aCode, true});
+            return;
         }
+        Forget(aConnection);
     }
 
     void Reset(ConnectionId_t aConnection) noexcept override

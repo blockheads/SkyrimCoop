@@ -260,9 +260,8 @@ namespace Net
     {
         if (m_peer != 0)
         {
-            // Its queued packets reach the host first (the leave's record), then the disconnect (Update ends it):
-            // enet_peer_disconnect drops them here, and a disconnect arriving with them drops them on the host (enet's
-            // handle_disconnect resets the queues).
+            // Queued packets (the leave's record) reach the host before the disconnect, which Update ends: a plain
+            // enet_peer_disconnect drops them on both sides (player-save-state.md, "Hands").
             m_pLink->Disconnect(m_peer, static_cast<uint32_t>(kNormal), true);
             m_pLink->Flush();
             m_leaving = std::exchange(m_peer, 0);

@@ -27,7 +27,7 @@ class LateBaseline(unittest.TestCase):
                          values=dict(health=100, magicka=100, stamina=100),
                          world=dict(weather=0x10A244, time=self.time), npcs=[0x1A67F], copies=[0x1A67F])
         functions = dict(calendar=Mock(return_value=self.time),
-                         game_state=Mock(return_value=dict(online=True, level=20,
+                         game_state=Mock(return_value=dict(online=True, level=20, death=dict(down=False),
                                                            weather=0x10A244, time=self.time)),
                          player_snapshot=Mock(return_value=self.player),
                          owned_npcs=Mock(return_value=[0x1A67F]),
@@ -166,6 +166,43 @@ class LateBaseline(unittest.TestCase):
             functions['owned_npcs'].side_effect = lambda name: [0x1A67F, 0xD8C56] if not name else []
             functions['remote_npcs'].return_value = {0x1A67F, 0xD8C56}
             self.assertEqual(self.session.check_baseline(), [])
+
+    def deaths(self, functions, *states):
+        """death_state per call: each game's in turn, one state each round."""
+        rounds = iter(states)
+        current = {}
+        def death_state(name):
+            if name == "":
+                current.update(next(rounds, current))
+            return current.get(name, {})
+        patcher = patch.object(self.session, 'death_state', side_effect=death_state)
+        self.addCleanup(patcher.stop)
+        return patcher.start()
+
+    def test_cleanup_waits_for_a_downed_player_before_going_home(self):
+        functions = self.fixture()
+        order = []
+        functions['console_on'].side_effect = lambda name, command: order.append((name, command))
+        functions['reset_player'].side_effect = lambda name, home: order.append((name, 'home'))
+        self.deaths(functions, {"": dict(down=True), "client": dict(down=False)},
+                    {"": dict(down=True), "client": dict(down=False)},
+                    {"": dict(down=False), "client": dict(down=False)})
+        self.session.reset_baseline()
+        self.assertEqual(order[-3:], [("client", "player.stopcombat"), ("", "home"), ("client", "home")])
+
+    def test_cleanup_after_a_wipe_fails_at_once_for_the_save_load(self):
+        functions = self.fixture()
+        self.deaths(functions, {"": dict(down=True), "client": dict(down=True)})
+        with self.assertRaisesRegex(TestFailure, "a wipe"):
+            self.session.reset_baseline()
+        functions['reset_player'].assert_not_called()
+
+    def test_cleanup_without_a_death_state_fails(self):
+        functions = self.fixture()
+        self.deaths(functions, {"": {}, "client": dict(down=False)})
+        with self.assertRaisesRegex(TestFailure, "no death state from \\['host'\\]"):
+            self.session.reset_baseline()
+        functions['reset_player'].assert_not_called()
 
     def test_dismiss_pack_popups_handles_stacked_notices_choices_and_wait_failures(self):
         # Non-pack mode never touches MessageBoxMenu.
