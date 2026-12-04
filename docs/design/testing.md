@@ -134,7 +134,8 @@ command ends
   minutes with someone waiting (`over_cap`: from the later of the hold's start and the head's arrival, so a hold just
   handed on is not cut short). With nobody waiting there is no limit. A batch command's hold (`scenario`, `profile`,
   `duo.py run`) ends by itself and is never capped; nor is a keeper's while a batch command of its checkout is joined
-  (`duo --keep-running`, then `scenario`: `capped_hold`), which the nudge skips too. The capped session's next driving command is refused ("holds no
+  (`duo --keep-running`, then `scenario`: `capped_hold`; `acquire(batch=True)` marks the commands that end by
+  themselves, `BATCH_COMMANDS`, so `play --attach` does not), which the nudge skips too. The capped session's next driving command is refused ("holds no
   duo"), its `duo_stop` leaves the new holder's games alone, and `duo_start` queues it again. The waiter's message and
   `duo.py status` say how long until the cap.
 - **The reminder.** `scripts/duo_hook.py` (a PostToolUse hook in `.claude/settings.json`) tells a session whose

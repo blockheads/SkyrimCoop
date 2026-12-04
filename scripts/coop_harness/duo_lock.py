@@ -148,11 +148,11 @@ def ancestors(pid):
 
 def capped_hold(holder):
     """An interactive hold (the MCP's, a keeper's). A keeper's hold with a batch command joined (duo --keep-running,
-    then scenario) is that batch's and is not capped while it runs."""
+    then scenario; marked `batch` by acquire) is that batch's and is not capped while it runs."""
     if holder.get("capped"):
         return True
     return bool(holder.get("keeper")) and not any(
-        not join.get("capped") and alive(join.get("token")) for join in holder.get("joined", []))
+        join.get("batch") and alive(join.get("token")) for join in holder.get("joined", []))
 
 
 def over_cap(holder, queue, now=None):
@@ -303,10 +303,11 @@ class DuoLock:
             return {"holder": holder and {**holder, "alive": self.hold_alive(holder)},
                     "queue": [{**entry, "alive": alive(entry["token"])} for entry in state["queue"]]}
 
-    def acquire(self, what, wait=True, timeout=None, keep_place=False, capped=False):
+    def acquire(self, what, wait=True, timeout=None, keep_place=False, capped=False, batch=False):
         """Holds the duo, or joins this checkout's hold: "holder" or "joined". Waits its turn in the queue up to
         timeout seconds (None: no limit); then DuoBusy, keeping its place if keep_place (a later call goes on).
-        capped: an interactive hold (the MCP's), which the first in line takes after CAP_MINUTES (over_cap)."""
+        capped: an interactive hold (the MCP's), which the first in line takes after CAP_MINUTES (over_cap).
+        batch: a command that ends by itself (scenario), which keeps a keeper's hold it joins uncapped (capped_hold)."""
         if self.role in ("holder", "joined"):
             if self.still_held():
                 self.touch()
@@ -332,7 +333,7 @@ class DuoLock:
                     state["queue"] = [entry for entry in queue if entry["id"] != self.id]
                     holder.setdefault("joined", []).append({"id": self.id, "pid": os.getpid(), "what": what,
                                                             "token": str(self.token.path),
-                                                            **({"capped": True} if capped else {})})
+                                                            **({"batch": True} if batch else {})})
                     holder["last_used"] = time.time()
                     self.role = "joined"
                     return self.role

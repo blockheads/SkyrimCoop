@@ -2632,8 +2632,10 @@ class DuoLockTests(unittest.TestCase):
             state["holder"].update(keeper=True, pid=keeper.pid)
         mcp = self.lock("/wt/a", "a")
         self.assertEqual(mcp.acquire("repro session", wait=False, capped=True), "joined")
+        play = self.lock("/wt/a", "a")  # play --attach: joined, unmarked, runs until Ctrl+C
+        self.assertEqual(play.acquire("play --attach", wait=False), "joined")
         batch = self.lock("/wt/a", "a")
-        self.assertEqual(batch.acquire("scenario", wait=False), "joined")
+        self.assertEqual(batch.acquire("scenario", wait=False, batch=True), "joined")
         with self.assertRaises(DuoBusy):
             waiter.acquire("repro session", wait=False, keep_place=True)
         self.assertEqual(stops, [])
@@ -2824,7 +2826,11 @@ class DuoNudgeTests(unittest.TestCase):
         holder = self.lock("/wt/a", "a")
         with holder._state() as state:
             state["holder"]["keeper"] = True
-        self.assertEqual(holder.acquire("scenario", wait=False), "joined")
+        play = self.lock("/wt/a", "a")  # an unmarked join (play --attach) still leaves it idle
+        self.assertEqual(play.acquire("play --attach", wait=False), "joined")
+        self.assertIsNotNone(self.nudge(self.home, now=start + 30 * 60))
+        (self.home / "nudged.json").unlink()
+        self.assertEqual(holder.acquire("scenario", wait=False, batch=True), "joined")
         self.assertIsNone(self.nudge(self.home, now=start + 30 * 60))
         holder.release()
         self.assertIsNotNone(self.nudge(self.home, now=start + 30 * 60))
