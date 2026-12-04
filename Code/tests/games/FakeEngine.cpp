@@ -1,3 +1,4 @@
+#include <GameClock.h>
 #include <CriticalStageRules.h>
 #include <animation/DeferredClips.h>
 #include <DisplayNames.h>
@@ -116,8 +117,9 @@ void FakeEngine::Frame()
             Strikes(cId, actor.PairVictim, 1000.f);
             actor.KillMoveEndIn = PairEndFrames ? PairEndFrames : 4 * PairBlowFrames; // its clip's KillMoveEnd, well after its blow
         }
+    // Its clip's frames: a graph not stepping (41466's gate, a held pose) never reaches KillMoveEnd (kill-moves.md).
     for (auto& [cId, actor] : Actors)
-        if (actor.KillMoveEndIn && --actor.KillMoveEndIn == 0)
+        if (actor.KillMoveEndIn && actor.GraphUpdating && !PoseHeld(cId) && --actor.KillMoveEndIn == 0)
         {
             actor.InKillMove = actor.InPairClip = actor.InPair = false;
             actor.Killer = 0;
@@ -364,8 +366,8 @@ void FakeEngine::Frame()
     }
     if (LastWeather && ++FadeFrames >= kWeatherFadeFrames)
         LastWeather = {};
-    // Game time at the time scale for the real time since the last frame, as the engine's frame delta is.
-    const auto cNow = std::chrono::steady_clock::now();
+    // Game time at the time scale for the time since the last frame, as the engine's frame delta is.
+    const auto cNow = GameClock::Now();
     if (m_lastFrame.time_since_epoch().count())
         Calendar.Time += Calendar.TimeScale * std::chrono::duration<float>(cNow - m_lastFrame).count() / 3600.f;
     m_lastFrame = cNow;
@@ -971,6 +973,30 @@ void FakeEngine::FinishDeath(uint32_t aFormId)
 {
     Actors.at(aFormId).BlockResurrect = false;
     World::Get().GetRunner().Trigger(ActorDeathChangeEvent{aFormId});
+}
+
+void FakeEngine::Reanimate(uint32_t aFormId)
+{
+    auto& actor = Actors.at(aFormId);
+    if (!actor.Dead)
+        return;
+    actor.Dead = false;
+    actor.GraphUpdating = true;
+    actor.State1 = (actor.State1 & ~ActorStateRules::kLifeMask) | 4u << 21; // SetReanimated (37490): life state 4
+    World::Get().GetRunner().Trigger(ActorDeathChangeEvent{.FormId = aFormId, .Reanimated = true});
+}
+
+// A copy's half of 38820 (Actor::SetReanimated 37490): alive, its graph left as its stream has it.
+void FakeEngine::ReanimateActor(uint32_t aFormId) noexcept
+{
+    if (const auto it = Actors.find(aFormId); it != Actors.end() && it->second.Dead)
+    {
+        ++it->second.ReanimateCalls;
+        it->second.Dead = false;
+        it->second.GraphUpdating = true;
+        it->second.State1 = (it->second.State1 & ~ActorStateRules::kLifeMask) | 4u << 21;
+        it->second.State2 &= ~kGettingUpReanimated; // FinishReanimate's other write
+    }
 }
 
 namespace

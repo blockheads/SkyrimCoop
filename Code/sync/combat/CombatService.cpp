@@ -1,4 +1,5 @@
 #include <combat/CombatService.h>
+#include <GameClock.h>
 #include <magic/ProjectileLaunches.h>
 #include <core/TransportService.h>
 #include <travel/TravelService.h>
@@ -144,14 +145,14 @@ void CombatService::OnHitEvent(const HitEvent& acEvent) noexcept
     const float cHealth = m_actorBridge.GetActorValue(acEvent.HitteeId, 24 /* kHealth */);
     if (!m_recentHits.contains(acEvent.HitteeId))
         m_recentHits[acEvent.HitteeId].Health = cHealth;
-    m_recentHits[acEvent.HitteeId].At = std::chrono::steady_clock::now();
+    m_recentHits[acEvent.HitteeId].At = GameClock::Now();
     m_playerBridge.ShowEnemyHealth(acEvent.HitteeId);
 }
 
 void CombatService::RunHitFeedback() noexcept
 {
     constexpr auto cWatchFor = std::chrono::seconds(5);
-    const auto cNow = std::chrono::steady_clock::now();
+    const auto cNow = GameClock::Now();
     for (auto it = m_recentHits.begin(); it != m_recentHits.end();)
     {
         auto& hit = it->second;

@@ -113,6 +113,13 @@ void SkyrimBridge::ResurrectActor(uint32_t aFormId) noexcept
         pActor->Resurrect(false);
 }
 
+void SkyrimBridge::ReanimateActor(uint32_t aFormId) noexcept
+{
+    Breadcrumbs::Record("ReanimateActor", aFormId);
+    if (Actor* pActor = GetActor(aFormId); pActor && pActor->IsDead())
+        pActor->Reanimate();
+}
+
 void SkyrimBridge::ResumeActorAnimation(uint32_t aFormId) noexcept
 {
     Actor* pActor = GetActor(aFormId);

@@ -231,9 +231,24 @@ SCENARIO("An NPC the host takes back from a pair that did not kill it can still 
     });
     pair.party.Until([&] { return !pair.host.Actors.at(pair.guard).Copy && pair.guest.Actors.at(pair.copy).Copy; },
                      "the pair over, the guard is the host's again");
+    pair.party.Until([&] { return !pair.host.Actors.at(pair.guard).InKillMove; }, "the host's clip of the pair is over too");
     CHECK_FALSE(pair.host.IsActorDead(pair.guard));
     pair.party.As(pair.party.Host(), [&] { pair.host.Hit(pair.guard, 1000.f); });
     CHECK(pair.host.IsActorDead(pair.guard));
+}
+
+SCENARIO("A pair half whose graph stops never reaches its clip's end, until it steps again", "[combat][kill-move][pair-claim]")
+{
+    // kill-moves.md, "A partner whose graph stops": 41466 gates its graph, and its end event (42871 -> 38614) never came.
+    GuardPair pair;
+    pair.GuestSwings();
+    pair.Lent();
+    pair.party.Until([&] { return pair.host.Actors.at(pair.guard).InPair; }, "the host's game plays the pair");
+    pair.host.Actors.at(pair.guard).GraphUpdating = false;
+    pair.party.Run(8000); // past its clip's length
+    CHECK(pair.host.Actors.at(pair.guard).InKillMove);
+    pair.host.Actors.at(pair.guard).GraphUpdating = true;
+    pair.party.Until([&] { return !pair.host.Actors.at(pair.guard).InKillMove; }, "stepping again, its clip ends");
 }
 
 SCENARIO("Two guests' kill moves on one NPC: the host's first claim plays, the other ends with no blow", "[combat][kill-move][pair-claim]")

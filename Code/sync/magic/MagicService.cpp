@@ -1,4 +1,5 @@
 #include <magic/MagicService.h>
+#include <GameClock.h>
 #include <combat/TrapRules.h>
 
 #include <core/World.h>
@@ -438,14 +439,13 @@ void MagicService::OnNotifyRemoveSpell(const NotifyRemoveSpell& acMessage) noexc
 
 void MagicService::ApplyQueuedEffects() noexcept
 {
-    static std::chrono::steady_clock::time_point lastSendTimePoint;
     constexpr auto cDelayBetweenUpdates = 100ms;
 
-    const auto now = std::chrono::steady_clock::now();
-    if (now - lastSendTimePoint < cDelayBetweenUpdates)
+    const auto now = GameClock::Now();
+    if (now - m_lastQueueTry < cDelayBetweenUpdates)
         return;
 
-    lastSendTimePoint = now;
+    m_lastQueueTry = now;
 
     // Search queued events
     while (!m_queuedEffects.empty())

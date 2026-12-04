@@ -15,7 +15,6 @@
 #include <map>
 #include <random>
 #include <set>
-#include <thread>
 
 namespace
 {
@@ -54,15 +53,15 @@ double SendInterval(World& aGame, uint32_t aCopy)
     return cEntity != entt::null ? aGame.get<InterpolationComponent>(cEntity).Playback.TargetInterval() : 0.0;
 }
 
-// Frames for aMs of wall time (the session's clock), the host's player walking along x at aSpeed a second.
+// Frames for aMs of the games' time, the host's player walking along x at aSpeed a second.
 void Walk(Party& aParty, std::chrono::milliseconds aMs, float aSpeed, const std::function<void()>& acEachFrame = {})
 {
     auto& host = Party::Engine(aParty.Host());
-    const auto cStart = std::chrono::steady_clock::now();
+    const auto cStart = GameClock::Now();
     const float cFrom = host.Actors.at(FakeEngine::kPlayer).Position[0];
-    while (std::chrono::steady_clock::now() - cStart < aMs)
+    while (GameClock::Now() - cStart < aMs)
     {
-        const float cSeconds = std::chrono::duration<float>(std::chrono::steady_clock::now() - cStart).count();
+        const float cSeconds = std::chrono::duration<float>(GameClock::Now() - cStart).count();
         host.Actors.at(FakeEngine::kPlayer).Position[0] = cFrom + aSpeed * cSeconds;
         aParty.Frame();
         if (acEachFrame)
@@ -239,8 +238,7 @@ SCENARIO("A strafing player's copy turns its animation with its movement", "[cop
     graph.Floats = {0.25f, 340.f}; // Direction (right), Speed
     Walk(party, std::chrono::milliseconds(800), 200.f);
 
-    using Clock = std::chrono::steady_clock;
-    struct Seen { Clock::time_point Time; float X; float Direction; };
+    struct Seen { GameClock::Point Time; float X; float Direction; };
     for (int turn = 0; turn < 8; ++turn)
     {
         // Turns at times unrelated to the rounds: 0-30 ms after one.
@@ -249,7 +247,7 @@ SCENARIO("A strafing player's copy turns its animation with its movement", "[cop
         std::vector<Seen> seen;
         Walk(party, std::chrono::milliseconds(400 + 7 * turn), cSpeed, [&] {
             const auto& cActor = guest.Actors.at(cCopy);
-            seen.push_back({Clock::now(), cActor.Position[0], cActor.GraphVariables.Floats.empty() ? 0.f : cActor.GraphVariables.Floats[0]});
+            seen.push_back({GameClock::Now(), cActor.Position[0], cActor.GraphVariables.Floats.empty() ? 0.f : cActor.GraphVariables.Floats[0]});
         });
         // When the copy started moving the new way, and when its direction flipped.
         const auto cTurned = std::ranges::find_if(seen.begin() + 1, seen.end(), [&](const Seen& acSeen) {
@@ -282,12 +280,12 @@ SCENARIO("A player's actions play on its copy where its movement was when it act
     struct Seen { uint64_t Tick; float X; };
     std::vector<Seen> seen; // the copy's playback time and place, each frame
     std::vector<std::pair<uint64_t, float>> acted; // each action's stamp, and where its owner stood
-    const auto cStart = std::chrono::steady_clock::now();
+    const auto cStart = GameClock::Now();
     const float cFrom = host.Actors.at(FakeEngine::kPlayer).Position[0];
     for (int frame = 0; frame < 120; ++frame)
     {
         // The engine's frame: it moves the player and performs its actions, then our update runs, late by turns.
-        std::this_thread::sleep_until(cStart + std::chrono::duration<double, std::milli>(frame * cFrameMs));
+        party.TimeTo(cStart + std::chrono::duration<double, std::milli>(frame * cFrameMs));
         host.Actors.at(FakeEngine::kPlayer).Position[0] = cFrom + cSpeed * static_cast<float>(frame * cFrameMs / 1000.0);
         if (frame >= 40 && frame % 7 == 0)
         {
@@ -298,8 +296,7 @@ SCENARIO("A player's actions play on its copy where its movement was when it act
             party.As(party.Host(), [&] { REQUIRE(host.PerformAnimation(FakeEngine::kPlayer, gesture)); });
             acted.emplace_back(host.Actors.at(FakeEngine::kPlayer).LatestAnimation.Tick, host.Actors.at(FakeEngine::kPlayer).Position[0]);
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(frame % 2 ? 11 : 0));
-        party.Frame();
+        party.FrameAt(cStart, frame * cFrameMs + (frame % 2 ? 11 : 0));
         seen.push_back({CopyTick(party.Guest(), cCopy), guest.Actors.at(cCopy).Position[0]});
     }
     party.Until([&] {
@@ -339,17 +336,16 @@ SCENARIO("A walking player's copy steps as evenly as its owner", "[copies][copy-
     const glm::vec2 cVelocity{84.f, -3.f};
     host.FrameMs = guest.FrameMs = cFrameMs;
 
-    const auto cStart = std::chrono::steady_clock::now();
+    const auto cStart = GameClock::Now();
     const glm::vec2 cFrom{host.Actors.at(FakeEngine::kPlayer).Position[0] + 0.3f, host.Actors.at(FakeEngine::kPlayer).Position[1] + 0.6f};
     std::vector<glm::vec2> seen;
     for (int frame = 0; frame < 300; ++frame)
     {
-        std::this_thread::sleep_until(cStart + std::chrono::duration<double, std::milli>(frame * cFrameMs));
+        party.TimeTo(cStart + std::chrono::duration<double, std::milli>(frame * cFrameMs));
         const glm::vec2 cAt = cFrom + cVelocity * static_cast<float>(frame * cFrameMs / 1000.0);
         host.Actors.at(FakeEngine::kPlayer).Position[0] = cAt.x;
         host.Actors.at(FakeEngine::kPlayer).Position[1] = cAt.y;
-        std::this_thread::sleep_for(std::chrono::milliseconds(frame % 2 ? 11 : 0));
-        party.Frame();
+        party.FrameAt(cStart, frame * cFrameMs + (frame % 2 ? 11 : 0));
         if (frame >= 120)
             seen.emplace_back(guest.Actors.at(cCopy).Position[0], guest.Actors.at(cCopy).Position[1]);
     }
@@ -384,7 +380,7 @@ SCENARIO("A guest's player moves evenly on the host's game though its clock runs
     host.FrameMs = guest.FrameMs = cFrameMs;
     auto& clock = const_cast<Net::SynchronizedClock&>(party.Guest().GetTransport().GetClock());
 
-    const auto cStart = std::chrono::steady_clock::now();
+    const auto cStart = GameClock::Now();
     const float cFrom = guest.Actors.at(FakeEngine::kPlayer).Position[0];
     std::vector<float> seen;
     std::set<uint64_t> stamped;  // the guest's frame times, which its snapshots carry
@@ -392,7 +388,7 @@ SCENARIO("A guest's player moves evenly on the host's game though its clock runs
     for (int frame = 0; frame < 360; ++frame)
     {
         // Steady engine frames (S10).
-        std::this_thread::sleep_until(cStart + std::chrono::duration<double, std::milli>(frame * cFrameMs));
+        party.TimeTo(cStart + std::chrono::duration<double, std::milli>(frame * cFrameMs));
         guest.Actors.at(FakeEngine::kPlayer).Position[0] = cFrom + cSpeed * static_cast<float>(frame * cFrameMs / 1000.0);
         if (frame % 30 == 0) // as a sync would, eased in over a second (SynchronizedClock)
         {
@@ -406,9 +402,9 @@ SCENARIO("A guest's player moves evenly on the host's game though its clock runs
         const auto cGuestAt = cFrameStart + std::chrono::milliseconds(cGuestLate[frame % 3]);
         const auto cHostAt = cFrameStart + std::chrono::milliseconds(6);
         const bool cGuestFirst = cGuestAt < cHostAt;
-        std::this_thread::sleep_until(cGuestFirst ? cGuestAt : cHostAt);
+        party.TimeTo(cGuestFirst ? cGuestAt : cHostAt);
         const auto cStep = [&](World& aGame) {
-            party.Step(aGame);
+            party.Step(aGame, 0);
             if (&aGame == &party.Guest())
                 stamped.insert(party.Guest().GetFrameTick());
             else if (const auto cEntity = CopyEntity(party.Host(), cCopy); frame >= 180 && cEntity != entt::null)
@@ -416,7 +412,7 @@ SCENARIO("A guest's player moves evenly on the host's game though its clock runs
                     received.insert(cPoint.Tick);
         };
         cStep(cGuestFirst ? party.Guest() : party.Host());
-        std::this_thread::sleep_until(cGuestFirst ? cHostAt : cGuestAt);
+        party.TimeTo(cGuestFirst ? cHostAt : cGuestAt);
         cStep(cGuestFirst ? party.Host() : party.Guest());
         if (frame >= 180)
             seen.push_back(host.Actors.at(cCopy).Position[0]);
@@ -447,19 +443,17 @@ SCENARIO("Over a lossy line a guest's player reaches the host without stalls", "
     party.Until([&] { return HostPlayerCopy(host) != 0; }, "the host's game makes a copy of the guest's player");
     const uint32_t cCopy = HostPlayerCopy(host);
 
-    using Clock = std::chrono::steady_clock;
-    const auto cStart = Clock::now();
+    const auto cStart = GameClock::Now();
     const float cFrom = guest.Actors.at(FakeEngine::kPlayer).Position[0];
     uint64_t newest = 0;
     auto lastArrival = cStart;
     double longestGapMs = 0.0;
     size_t arrivals = 0;
-    while (Clock::now() - cStart < std::chrono::seconds(4))
+    while (GameClock::Now() - cStart < std::chrono::seconds(4))
     {
-        const float cSeconds = std::chrono::duration<float>(Clock::now() - cStart).count();
+        const float cSeconds = std::chrono::duration<float>(GameClock::Now() - cStart).count();
         guest.Actors.at(FakeEngine::kPlayer).Position[0] = cFrom + 200.f * cSeconds;
         party.Frame();
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
         const auto cEntity = CopyEntity(party.Host(), cCopy);
         if (cEntity == entt::null)
             continue;
@@ -469,11 +463,11 @@ SCENARIO("Over a lossy line a guest's player reaches the host without stalls", "
         {
             if (newest && cSeconds > 0.5f)
             {
-                longestGapMs = std::max(longestGapMs, std::chrono::duration<double, std::milli>(Clock::now() - lastArrival).count());
+                longestGapMs = std::max(longestGapMs, std::chrono::duration<double, std::milli>(GameClock::Now() - lastArrival).count());
                 ++arrivals;
             }
             newest = cNewest;
-            lastArrival = Clock::now();
+            lastArrival = GameClock::Now();
         }
     }
     REQUIRE(arrivals > 50);
@@ -494,12 +488,12 @@ SCENARIO("Over a lossy line a strafing player's copy never jumps back where its 
     constexpr float cSpeed = 300.f;
     host.FrameMs = guest.FrameMs = cFrameMs;
 
-    const auto cStart = std::chrono::steady_clock::now();
+    const auto cStart = GameClock::Now();
     float x = guest.Actors.at(FakeEngine::kPlayer).Position[0];
     std::vector<float> seen;
     for (int frame = 0; frame < 420; ++frame)
     {
-        std::this_thread::sleep_until(cStart + std::chrono::duration<double, std::milli>(frame * cFrameMs));
+        party.TimeTo(cStart + std::chrono::duration<double, std::milli>(frame * cFrameMs));
         x += ((frame / 20) % 2 ? -cSpeed : cSpeed) * static_cast<float>(cFrameMs / 1000.0); // turns every third of a second
         guest.Actors.at(FakeEngine::kPlayer).Position[0] = x;
         party.Frame();
@@ -569,15 +563,14 @@ SCENARIO("A jumping player's copy rises and falls with it, never stuck on the gr
         party.Frame();
 
     // Vanilla's standing jump, measured: 74 units up in 0.45 s, down in as long.
-    using Clock = std::chrono::steady_clock;
     auto& jumper = owner.Actors.at(FakeEngine::kPlayer);
     const float cGround = jumper.Position[2];
     float worst = 0.f, peak = 0.f;
     for (int jump = 0; jump < 2; ++jump)
     {
-        const auto cStart = Clock::now();
+        const auto cStart = GameClock::Now();
         float seconds = 0.f;
-        while ((seconds = std::chrono::duration<float>(Clock::now() - cStart).count()) < 1.4f)
+        while ((seconds = std::chrono::duration<float>(GameClock::Now() - cStart).count()) < 1.4f)
         {
             const float cUp = 329.f * seconds - 365.f * seconds * seconds;
             jumper.InAir = cUp > 0.f;
@@ -614,7 +607,7 @@ SCENARIO("A walking player's copy shows a pose that moves on every frame, howeve
         // Each game's frames drawn apart (one seed: the same run each time).
         std::mt19937 random(23);
         std::uniform_real_distribution<double> hostLength(aHostFrom, aHostTo), guestLength(aGuestFrom, aGuestTo);
-        const auto cStart = std::chrono::steady_clock::now();
+        const auto cStart = GameClock::Now();
         double hostAt = 0.0, guestAt = 0.0, hostMs = hostLength(random), guestMs = guestLength(random);
         std::vector<double> off; // each of the guest's frames: how far its copy's shown pose moved off the frame's length
         std::optional<float> last;
@@ -625,9 +618,8 @@ SCENARIO("A walking player's copy shows a pose that moves on every frame, howeve
             double& at = cHost ? hostAt : guestAt;
             double& ms = cHost ? hostMs : guestMs;
             at += ms;
-            std::this_thread::sleep_until(cStart + std::chrono::duration<double, std::milli>(at));
             (cHost ? host : guest).FrameMs = ms;
-            party.Step(cHost ? party.Host() : party.Guest());
+            party.FrameAt(cStart, at, cHost ? &party.Host() : &party.Guest());
             if (cHost)
             {
                 hostMs = hostLength(random);

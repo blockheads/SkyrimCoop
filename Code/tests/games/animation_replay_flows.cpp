@@ -188,7 +188,7 @@ TEST_CASE("A copy's graph loops as its owner's with no action to follow", "[anim
     // The copy's graph takes its owner's steps and seed from its stream.
     for (auto* engine : {&host, &guest})
     {
-        engine->Loop = FakeEngine::GraphLoop{"CounterIdle", "CounterArms", 800, 3};
+        engine->Loop = FakeEngine::GraphLoop{"CounterIdle", "CounterArms", 48, 3}; // 0.8 s clips
         engine->Graph = FakeGraphRules{};
     }
     uint32_t lucan = 0;
@@ -204,7 +204,7 @@ TEST_CASE("A copy's graph loops as its owner's with no action to follow", "[anim
 
     const auto& cOwner = host.Actors.at(lucan);
     const auto& cCopied = guest.Actors.at(cCopy);
-    party.Until([&] { return cCopied.LoopDraws.size() >= 6; }, "the copy's graph draws six times", {}, nullptr, std::chrono::seconds{60});
+    party.Until([&] { return cCopied.LoopDraws.size() >= 6; }, "the copy's graph draws six times");
     // A copy's first draw can be its own, made before its owner's first sync point. From then on they are one sequence.
     const std::vector<uint32_t> cLast(cCopied.LoopDraws.end() - 3, cCopied.LoopDraws.end());
     CHECK(std::ranges::search(cOwner.LoopDraws, cLast).begin() != cOwner.LoopDraws.end());
@@ -219,7 +219,7 @@ TEST_CASE("A copy arriving mid-loop is in its owner's loop from its sync point",
     // spawn's graph state holds no clip time or loop count; its stream's sync point does (Havok's internal state).
     for (auto* engine : {&host, &guest})
     {
-        engine->Loop = FakeEngine::GraphLoop{"CounterIdle", "CounterArms", 800, 2};
+        engine->Loop = FakeEngine::GraphLoop{"CounterIdle", "CounterArms", 48, 2}; // 0.8 s clips
         engine->Graph = FakeGraphRules{};
     }
     uint32_t lucan = 0;
@@ -228,7 +228,7 @@ TEST_CASE("A copy arriving mid-loop is in its owner's loop from its sync point",
         auto& owner = host.Actors.at(lucan);
         owner.GraphState = "CounterArms";
         owner.GraphRandom = 0x7DE6C53E;
-        owner.LoopFrames = 140;
+        owner.LoopFrames = 8;
         owner.LoopsSeen = 1;
         owner.LoopsToSend = 2;
     });
@@ -244,11 +244,11 @@ TEST_CASE("A copy arriving mid-loop is in its owner's loop from its sync point",
         apart += copied.GraphState != cOwner.GraphState;
         ++frames;
         return cOwner.LoopDraws.size() >= cOwnerFrom + 4;
-    }, "the owner picks four times", {}, nullptr, std::chrono::seconds{60});
+    }, "the owner picks four times");
     REQUIRE(copied.LoopDraws.size() >= cFrom + 3);
     const std::vector<uint32_t> cLast(copied.LoopDraws.end() - 3, copied.LoopDraws.end());
     CHECK(std::ranges::search(cOwner.LoopDraws, cLast).begin() != cOwner.LoopDraws.end());
-    // Frames against a delay in real time: a loaded machine reads more apart. Out of step reads 38% and up.
+    // The copy's playback delay against 0.8 s clips. Out of step reads 38% and up.
     CHECK(apart * 4 < frames);
 }
 
@@ -1312,7 +1312,7 @@ TEST_CASE("A rider's copy is back on its stream only once its own getting off ha
     {
         engine->GraphTransitions[{"Standing", "HorseExit"}] = "Dismounted";
         engine->ClipFiles.insert({"HorseExit", "Dismounted"});
-        engine->ExitClips["HorseExit"] = 3000;
+        engine->ExitClips["HorseExit"] = 180; // 3 s
     }
     auto& streams = wolf.party.Guest().GetGraphStreams();
     wolf.guest.Mounts[wolf.copy] = 0x1234;

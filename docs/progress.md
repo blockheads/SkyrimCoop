@@ -70,7 +70,7 @@ Each verified system has a two-game scenario (`scripts/coop_test.py scenario <na
 | Sneak, swimming, diving | works | `sneak-*`, `dive-*` |
 | Casting | works: copies replay in step with their graph and cast for free | `cast-client-player`, `flames-*`, GameTests `magic_flows.cpp` |
 | Health | works | GameTests `values_flows.cpp` |
-| NPC death and removal | works: a copy dies with its owner's death action | `death-host-npc` |
+| NPC death and removal | works: a copy dies with its owner's death action; an NPC raised by a Reanimate spell comes up alive on every game and follows its caster, its glow on the corpse, not the caster (2026-12-03, `re/systems/reanimate.md`; it stood up dead and ran in place on copies); an effect's visuals show where the owner's engine draws them (`re/systems/change-events.md`) | `death-host-npc`, `reanimated-npc-stands-on-copies`, `reanimated-npc-kept-on-rejoin`, GameTests `[reanimate]` |
 | A player going down (`docs/design/death.md`) | works: a real death in a session (`OnDeath` and `TESDeathEvent` fire, the reload held), copies die by their owner's death action, spectating once dead, revived beside the party (abilities, hands, graph and camera back; 2026-10-26); after a wipe the dead host loads a save it chooses (nothing loads by itself, 2026-11-16) and each guest stands where it stood in it; each player's ragdoll streams from its own game to the others (2026-10-26); any player drags a dead player's body with a held E, the drag reaching every game (2026-11-27, `re/systems/physics.md`, "Dragging a corpse"; until its respawn); an NPC removed mid-fight (disabled, a summon expired) no longer holds the party's respawn (2026-11-29, `re/systems/copy-lifecycle.md`, "A fighter that goes"); a respawn lands on a floor beside the standing player, checked by rays on the respawning game, never behind a wall or inside a floor (2026-12-02, `re/systems/player-travel.md`, "Respawn") | `death-spectate-host`, `death-spectate-guest`, `guest-respawns-beside-host-at-wall`, `death-wipe-host-loads`, `host-drags-dead-guest`, `guest-drags-dead-host`, GameTests `[death]`, `[corpse-drag]`, HostAuthorityTests `[death]` |
 | Melee and spells on host NPCs | works, with kill credit | `melee-client-hits-host-npc` (now `client-melee-kill-credit`), `firebolt-*`, `flames-*`, `client-*-kill-credit` |
 | Friendly fire (`docs/design/friendly-fire.md`) | built 2026-10-26: a player's sword or spell on another player is applied by the victim's game; a kill is a real death named in every chat; not a crime; kill moves on players work (a copy's ragdoll steered, and kept on it by the engine as its owner; a copy getting up on its own timing: open) | `friendly-fire-*`, `spectator-watches-kill-move`, `kill-move-kills-guest` (fails on the open jitter), GameTests `[friendly-fire]` |
@@ -459,6 +459,25 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   a non-finite emitter position. Fast tests: the `GameTests` flow "A replay step staged
   before its copy is back on its stream loads no graph state there", `[replay-graph]` in `UnitTests`. The guard was
   proven on the duo; the natural case (a town with players around) is for the next playtest to confirm.
+- **2026-12-04: GameTests on test time** (`testing.md`, Test time; `bugs.md`'s "The gate fails on GameTests now and
+  then" closed). Game time through `GameClock::Now()`, `Net::Client`/`Server` over a `Net::Link` (enet, or GameTests'
+  in-memory line with seeded delay, jitter and loss); each `Party::Frame()` is a 60 fps frame of test time. The suite
+  runs in 28 s with the same 7961 assertions every run, 3 of 3 with 12 busy loops beside it. Realistic frames showed
+  four real races, fixed: a guest dropped the host's live object change of an object not here yet (a `/spawn horse`'s
+  owner before its spawn; it now waits in `ObjectAnimations`' queue); a spawn read from the host's copy lacked its
+  owner's action it had yet to play (a late joiner's copy of a dead player stood alive); the host re-declared its
+  actor's ragdoll rest every frame while a guest's states played it (`HostBodies` now filters as `GuestBodies`); a
+  rest step that only slept a body left it played (`BodyBridge::Sleep` clears its class like `Glide`/`Place`). A body
+  slept short of its rest by its own physics is steered back (`RestPlacer`). The rest were tests tuned to 1 ms frames:
+  frame counts retuned to seconds, waits on state instead of fixed frames; the fake's instance pair ends at its
+  clip's length without a blow.
+- **2026-12-03: the timed full run** (`docs/audit/timed-run-2026-12-03.md`, on `33f1a121a`): the default run's 261
+  flows in 88 min, 224 passed; then the seven fixed-but-unrun flows and the audit's mixed ones 5x shuffled (47 min).
+  Proven: `guest-cannot-load`, `dialogue-nobody-moves`, `guest-crime-flags`, `guest-lockpick-party-alarm` and 8 mixed
+  flows 5/5. Failing every run since 2026-12-01: `host-menu-loads-party`, `guest_keeps_own_state_on_reload`,
+  `fus-ro-dah-guest-hits-host`, `guest-drags-dead-host` (`bugs.md`, "Found by the timed run of 2026-12-03"). The duo
+  lock no longer caps a keeper's hold while a batch of its checkout is joined (`capped_hold`): `duo --keep-running`
+  then `scenario` was taken from 15 min in.
 - **2026-12-03: the suite's health check, first fixes.** The two slowest `GameTests` cases (the copy's graph loop,
   48 s and 27 s, `animation_replay_flows.cpp`) set the gate's GameTests time: their fake loop is now 800 frames, not
   4000 (9.7 s and 5.5 s; 64 of 64 at load 26). `check_scenarios.py` compares the registry's names at the base and the branch
@@ -471,8 +490,8 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   already gone with it). Docs: `bugs.md` drops
   three entries already fixed (the frozen speaker, the staging spot, the strafe check) and the deleted green-flash
   bullet, notes deleted flows where they were the repro, and gets the audit's knockdown entry; `testing.md`'s two
-  deleted notes point at `b7b43a3bd`. Dated measurements naming deleted flows stay as they are. Still open: GameTests'
-  wall clock (`bugs.md`, "The gate fails on GameTests now and then"), a timed full run, combined runs on a cadence.
+  deleted notes point at `b7b43a3bd`. Dated measurements naming deleted flows stay as they are. Still open: combined
+  runs on a cadence (the timed full run: above; GameTests' wall clock done 2026-12-04).
   `check.sh` fails when ruff is missing (it skipped, and five unused locals had piled up: removed).
 - **2026-12-02: three end-to-end `journey` flows beside the gate.** Added `journey-first-session` (main-menu join, character creation, arrival beside host, chest loot, quit to main menu, rejoin as kept character with items; 51–66 s), `journey-dungeon-trip` (fast travel, load door, pressure plate, host melee + guest spell combat with kill credit and ragdoll rest, corpse + chest Take All, guest-initiated + host quest stages; 45–50 s), and `journey-town-visit` (NPC dialogue, barter with single purse deduction, witnessed theft + guard fine, shared wait across midnight, host save + load keeping party, positions, and items; 65–78 s) under `--tag journey` (`scripts/coop_harness/scenarios/journeys.py`). All three passed **5 of 5** under `--shuffle` (`--seed 264094314`) with zero dirty baselines.
 - **2026-12-02: the full run's audit** (`docs/audit/full-run-2026-12-02.md`): the 395 default flows outside the gate,

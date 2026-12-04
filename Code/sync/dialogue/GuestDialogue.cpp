@@ -1,4 +1,5 @@
 #include <dialogue/GuestDialogue.h>
+#include <GameClock.h>
 #include <dialogue/VoiceFiles.h>
 
 #include <ports/IActorBridge.h>
@@ -144,23 +145,23 @@ void GuestDialogue::OnUpdate(bool aMenuOpen, uint32_t aSpeaker) noexcept
 
 void GuestDialogue::OnPicked(const NotifyDialoguePicked&, uint32_t, uint32_t, bool) noexcept
 {
-    m_pickedAt = std::chrono::steady_clock::now();
+    m_pickedAt = GameClock::Now();
 }
 
 void GuestDialogue::OnLine(const NotifyDialogue& acMessage) noexcept
 {
-    m_lastLines[acMessage.SessionId] = {acMessage.SessionId, acMessage.SoundFilename, 0, std::chrono::steady_clock::now()};
+    m_lastLines[acMessage.SessionId] = {acMessage.SessionId, acMessage.SoundFilename, 0, GameClock::Now()};
 }
 
 void GuestDialogue::OnSubtitle(const NotifySubtitle& acMessage) noexcept
 {
-    m_lastSubtitles[acMessage.SessionId] = {acMessage.SessionId, acMessage.Text, acMessage.TopicFormId, std::chrono::steady_clock::now()};
+    m_lastSubtitles[acMessage.SessionId] = {acMessage.SessionId, acMessage.Text, acMessage.TopicFormId, GameClock::Now()};
 }
 
 void GuestDialogue::ReplayGreeting() noexcept
 {
     constexpr auto cRecent = std::chrono::seconds(3);
-    const auto cNow = std::chrono::steady_clock::now();
+    const auto cNow = GameClock::Now();
     const uint32_t cNpc = m_dialogue.NpcSessionId();
     const uint32_t cCopy = Utils::GetFormIdBySessionId(cNpc);
     if (!cCopy)

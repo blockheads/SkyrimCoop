@@ -105,12 +105,12 @@ SCENARIO("Converged pools stay quiet and discrete values are not scanned", "[val
     auto& host = Party::Engine(party.Host());
     auto& guest = Party::Engine(party.Guest());
     party.Until([&] { return PlayerCopy(host) != 0; }, "the host has the guest's player");
-    const auto cSettled = std::chrono::steady_clock::now() + std::chrono::milliseconds(1100);
-    party.Until([&] { return std::chrono::steady_clock::now() >= cSettled; }, "initial traffic settles");
+    const auto cSettled = GameClock::Now() + std::chrono::milliseconds(1100);
+    party.Until([&] { return GameClock::Now() >= cSettled; }, "initial traffic settles");
     const auto cWrites = host.Actors.at(PlayerCopy(host)).ValueWrites;
     const auto cReads = guest.ValueReads[{FakeEngine::kPlayer, 73}];
-    const auto cLater = std::chrono::steady_clock::now() + std::chrono::milliseconds(1100);
-    party.Until([&] { return std::chrono::steady_clock::now() >= cLater; }, "a quiet second passes");
+    const auto cLater = GameClock::Now() + std::chrono::milliseconds(1100);
+    party.Until([&] { return GameClock::Now() >= cLater; }, "a quiet second passes");
     CHECK(host.Actors.at(PlayerCopy(host)).ValueWrites == cWrites);
     CHECK(guest.ValueReads[{FakeEngine::kPlayer, 73}] == cReads);
 }

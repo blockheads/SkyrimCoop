@@ -98,12 +98,13 @@ struct ActorMaxValueChanges
 struct DeathStateChange
 {
     bool operator==(const DeathStateChange&) const noexcept = default;
-    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Id, IsDead, DeathActionTick); }
+    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Id, IsDead, DeathActionTick, Reanimated); }
 
     uint32_t Id{};
     bool IsDead{};
     // The owner's death action: a death waits for it, a resurrection corrects it even if it arrives later.
     std::optional<uint64_t> DeathActionTick;
+    bool Reanimated{}; // alive by a Reanimate effect (life state 4): copies set the state, keeping their graph
 };
 
 struct HealthChange

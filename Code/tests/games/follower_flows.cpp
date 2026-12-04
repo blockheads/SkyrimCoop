@@ -38,8 +38,8 @@ SCENARIO("A follower already in the host's loaded world survives hosting", "[fol
     world.GetDispatcher().trigger(ActorAddedEvent{cFollower});
     REQUIRE(world.GetHostService().StartHosting(0));
     world.GetTransport().ConnectLocal(*world.GetHostService().GetNetwork());
-    const auto cUntil = std::chrono::steady_clock::now() + std::chrono::seconds(2);
-    while (!world.GetTransport().IsOnline() && std::chrono::steady_clock::now() < cUntil)
+    const auto cUntil = GameClock::Now() + std::chrono::seconds(2);
+    while (!world.GetTransport().IsOnline() && GameClock::Now() < cUntil)
         world.Update();
     REQUIRE(world.GetTransport().IsOnline());
     CHECK(engine.Actors.contains(cFollower));

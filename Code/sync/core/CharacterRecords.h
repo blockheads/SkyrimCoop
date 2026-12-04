@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Structs/PlayerRecord.h>
+#include <GameClock.h>
 
 #include <chrono>
 #include <map>
@@ -45,7 +46,7 @@ struct CharacterRecords
     void Remove(uint64_t aId) noexcept;
 
     // Every record, as the co-save holds them: a joined guest's timed state as of aNow.
-    [[nodiscard]] std::string Encode(Clock::time_point aNow = Clock::now()) const noexcept;
+    [[nodiscard]] std::string Encode(Clock::time_point aNow = GameClock::Now()) const noexcept;
     // Replaces the records with acData's; false (and none) when it is not a record list of aVersion.
     bool Decode(std::string_view aData, uint32_t aVersion) noexcept;
     // One record as a guest's machine keeps it (JoinService's character files); none when it is not one of this build's.

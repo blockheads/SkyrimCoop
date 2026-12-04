@@ -1,7 +1,8 @@
 #include "Server.h"
 #include "ENetInterface.h"
 #include <PartySize.h>
-#include <thread>
+#include <GameClock.h>
+#include "Link.h"
 #include <algorithm>
 #include <Wire/Buffer.h>
 
@@ -18,18 +19,15 @@ namespace Net
     std::vector<ConnectionQuality> Server::GetConnections() const noexcept
     {
         std::vector<ConnectionQuality> connections;
-        for (const auto& [id, pPeer] : m_peers)
-            if (pPeer && pPeer->state == ENET_PEER_STATE_CONNECTED)
-                connections.push_back(ReadQuality(id, *pPeer));
+        for (const auto cId : m_peers)
+            if (const auto cQuality = m_pLink ? m_pLink->Quality(cId) : std::nullopt)
+                connections.push_back(*cQuality);
         return connections;
     }
 
     Server::Server() noexcept
-        : m_pHost(nullptr)
-        , m_tickRate(10)
+        : m_tickRate(10)
         , m_port(0)
-        , m_lastClockSyncTime(0ns)
-        , m_lastUpdateTime(0ns)
         , m_timeBetweenUpdates(100ms)
     {
         ENetInterface::Acquire();
@@ -45,30 +43,10 @@ namespace Net
     {
         Close();
 
-        ENetAddress address;
-
-        // Build the "any" address for the desired IP version
-        // Use IPv6 if dual stack is enabled, otherwise IPv4
-        ENetAddressType addressType = bEnableDualStackIP ? ENET_ADDRESS_TYPE_IPV6 : ENET_ADDRESS_TYPE_IPV4;
-        enet_address_build_any(&address, addressType);
-        address.port = aPort;
-
-        // Create server host
-        // enet_host_create(type, address, peerCount, channelLimit, incomingBandwidth, outgoingBandwidth)
-        // Socket type ANY with an IPv6 address is how enet6 asks for dual stack: only then does
-        // it clear IPV6_V6ONLY. Windows defaults that to 1 (Linux to 0), which silently drops
-        // IPv4 / IPv4-mapped clients such as the host's own 127.0.0.1 connection.
-        m_pHost = enet_host_create(
-            bEnableDualStackIP ? ENET_ADDRESS_TYPE_ANY : addressType,
-            &address,
-            kMaxPartyPlayers, // a Steam lobby's most (PartySize.h)
-            2,    // 2 channels (0 = reliable, 1 = unreliable)
-            0,    // Unlimited incoming bandwidth
-            0     // Unlimited outgoing bandwidth
-        );
-
-        if (m_pHost == nullptr)
+        m_pLink = MakeLink();
+        if (!m_pLink->Listen(aPort, bEnableDualStackIP, kMaxPartyPlayers)) // a Steam lobby's most (PartySize.h)
         {
+            m_pLink.reset();
             spdlog::error("[SkyrimCoopNetworking] SERVER: Failed to create host on port {}", aPort);
             return false;
         }
@@ -96,95 +74,76 @@ namespace Net
 
     void Server::Close() noexcept
     {
-        if (m_pHost != nullptr)
+        if (m_pLink)
         {
-            // Disconnect all peers
-            for (auto& [id, peer] : m_peers)
-            {
-                enet_peer_disconnect(peer, static_cast<enet_uint32>(m_disconnectReason));
-            }
+            for (const auto cId : m_peers)
+                m_pLink->Disconnect(cId, static_cast<uint32_t>(m_disconnectReason));
 
             // Sends the disconnects now, without waiting on the game's frame for an answer.
-            enet_host_flush(m_pHost);
+            m_pLink->Flush();
 
             m_peers.clear();
-
-            enet_host_destroy(m_pHost);
-            m_pHost = nullptr;
+            m_pLink.reset();
             m_port = 0;
         }
     }
 
     void Server::Update() noexcept
     {
-        m_currentTick = high_resolution_clock::now();
+        m_currentTick = GameClock::Now();
 
-        if (IsListening())
+        LinkEvent event;
+        while (m_pLink && m_pLink->Poll(event))
         {
-            // Process ENet events
-            ENetEvent event;
-            while (enet_host_service(m_pHost, &event, 0) > 0)
+            const ConnectionId_t connectionId = event.Connection;
+            switch (event.Type)
             {
-                switch (event.type)
-                {
-                case ENET_EVENT_TYPE_CONNECT:
-                {
-                    ConnectionId_t connectionId = reinterpret_cast<ConnectionId_t>(event.peer);
-                    m_peers[connectionId] = event.peer;
+            case LinkEvent::Kind::kConnect:
+            {
+                m_peers.push_back(connectionId);
 
-                    spdlog::info("[SkyrimCoopNetworking] SERVER: Client {} connected", connectionId);
+                spdlog::info("[SkyrimCoopNetworking] SERVER: Client {} connected", connectionId);
 
-                    // Send initial clock sync
-                    SynchronizeClientClocks(connectionId);
+                // Send initial clock sync
+                SynchronizeClientClocks(connectionId);
 
-                    OnConnection(connectionId);
+                OnConnection(connectionId);
+                break;
+            }
+
+            case LinkEvent::Kind::kReceive:
+                HandleMessage(event.Data.data(), static_cast<uint32_t>(event.Data.size()), connectionId);
+                break;
+
+            // A game that stopped answering (crashed, killed, lost) times out: its connection is free for the next
+            // one right after.
+            case LinkEvent::Kind::kDisconnect:
+            case LinkEvent::Kind::kTimeout:
+            {
+                const bool cTimedOut = event.Type == LinkEvent::Kind::kTimeout;
+                spdlog::info("[SkyrimCoopNetworking] SERVER: Client {} {} (reason: {})", connectionId,
+                             cTimedOut ? "timed out" : "disconnected", event.Code);
+
+                // A kick has already removed it and said so.
+                if (!IsAlive(connectionId))
                     break;
-                }
+                Remove(connectionId);
 
-                case ENET_EVENT_TYPE_RECEIVE:
+                // Map the disconnect code to EDisconnectReason
+                EDisconnectReason reason = Quit;
+                switch (event.Code)
                 {
-                    ConnectionId_t connectionId = reinterpret_cast<ConnectionId_t>(event.peer);
-
-                    HandleMessage(event.packet->data, static_cast<uint32_t>(event.packet->dataLength), connectionId);
-
-                    enet_packet_destroy(event.packet);
-                    break;
+                case 0: reason = Quit; break;
+                case 1: reason = Kicked; break;
+                case 2: reason = Banned; break;
+                default: reason = TimedOut; break;
                 }
+                if (cTimedOut)
+                    reason = TimedOut;
 
-                // A game that stopped answering (crashed, killed, lost) times out: enet6 reports that
-                // apart, and its peer is free for the next connection right after.
-                case ENET_EVENT_TYPE_DISCONNECT:
-                case ENET_EVENT_TYPE_DISCONNECT_TIMEOUT:
-                {
-                    ConnectionId_t connectionId = reinterpret_cast<ConnectionId_t>(event.peer);
-
-                    spdlog::info("[SkyrimCoopNetworking] SERVER: Client {} {} (reason: {})", connectionId,
-                                 event.type == ENET_EVENT_TYPE_DISCONNECT_TIMEOUT ? "timed out" : "disconnected", event.data);
-
-                    // A kick has already removed it and said so.
-                    if (!m_peers.contains(connectionId))
-                        break;
-                    Remove(connectionId);
-
-                    // Map enet disconnect code to EDisconnectReason
-                    EDisconnectReason reason = Quit;
-                    switch (event.data)
-                    {
-                    case 0: reason = Quit; break;
-                    case 1: reason = Kicked; break;
-                    case 2: reason = Banned; break;
-                    default: reason = TimedOut; break;
-                    }
-                    if (event.type == ENET_EVENT_TYPE_DISCONNECT_TIMEOUT)
-                        reason = TimedOut;
-
-                    OnDisconnection(connectionId, reason);
-                    break;
-                }
-
-                case ENET_EVENT_TYPE_NONE:
-                    break;
-                }
+                OnDisconnection(connectionId, reason);
+                break;
+            }
             }
         }
 
@@ -204,19 +163,14 @@ namespace Net
 
     void Server::SendToAll(Packet* apPacket, const EPacketFlags aPacketFlags) noexcept
     {
-        for (const auto& [id, peer] : m_peers)
-        {
-            Send(id, apPacket, aPacketFlags);
-        }
+        for (const auto cId : m_peers)
+            Send(cId, apPacket, aPacketFlags);
     }
 
     void Server::Send(const ConnectionId_t aConnectionId, Packet* apPacket, EPacketFlags aPacketFlags) const noexcept
     {
-        auto it = m_peers.find(aConnectionId);
-        if (it == m_peers.end())
+        if (!IsAlive(aConnectionId))
             return;
-
-        ENetPeer* peer = it->second;
 
         // Apply snappy compression for payload packets
         if (apPacket->m_pData[0] == kPayload)
@@ -232,56 +186,28 @@ namespace Net
             }
         }
 
-        // Map packet flags to ENet flags
-        enet_uint32 flags = 0;
-        uint8_t channel = 0;
-
-        switch (aPacketFlags)
-        {
-        case kReliable:
-        case kReliableNoNagle:
-            flags = ENET_PACKET_FLAG_RELIABLE;
-            channel = 0;  // Reliable channel
-            break;
-        case kUnreliable:
-        case kUnreliableNoDelay:
-            flags = 0;  // Unreliable
-            channel = 1;  // Unreliable channel
-            break;
-        }
-
-        ENetPacket* packet = enet_packet_create(apPacket->m_pData, apPacket->m_size, flags);
-        if (packet == nullptr)
-        {
-            spdlog::error("[SkyrimCoopNetworking] SERVER: Failed to create packet");
-            return;
-        }
-
-        if (enet_peer_send(peer, channel, packet) < 0)
+        const bool cReliable = aPacketFlags == kReliable || aPacketFlags == kReliableNoNagle;
+        if (!m_pLink->Send(aConnectionId, apPacket->m_pData, apPacket->m_size, cReliable))
         {
             spdlog::error("[SkyrimCoopNetworking] SERVER: Failed to send packet to client {}", aConnectionId);
-            enet_packet_destroy(packet);
             return;
         }
 
         // Flush immediately for NoDelay packets
         if (aPacketFlags == kUnreliableNoDelay || aPacketFlags == kReliableNoNagle)
-        {
-            enet_host_flush(m_pHost);
-        }
+            m_pLink->Flush();
     }
 
     void Server::Kick(const ConnectionId_t aConnectionId) noexcept
     {
-        auto it = m_peers.find(aConnectionId);
-        if (it == m_peers.end())
+        if (!IsAlive(aConnectionId))
             return;
 
         spdlog::info("[SkyrimCoopNetworking] SERVER: Kicking client {}", aConnectionId);
 
-        // Once what is queued for it is delivered (a refusal says why): enet_peer_disconnect drops it.
-        enet_peer_disconnect_later(it->second, static_cast<enet_uint32>(EDisconnectReason::Kicked));
-        enet_host_flush(m_pHost);
+        // Once what is queued for it is delivered (a refusal says why): an immediate disconnect drops it.
+        m_pLink->Disconnect(aConnectionId, static_cast<uint32_t>(EDisconnectReason::Kicked), true);
+        m_pLink->Flush();
 
         Remove(aConnectionId);
         OnDisconnection(aConnectionId, EDisconnectReason::Kicked);
@@ -294,7 +220,7 @@ namespace Net
 
     bool Server::IsListening() const noexcept
     {
-        return m_pHost != nullptr;
+        return m_pLink != nullptr;
     }
 
     uint32_t Server::GetClientCount() const noexcept
@@ -314,28 +240,25 @@ namespace Net
 
     bool Server::IsAlive(ConnectionId_t aConnectionId) const noexcept
     {
-        return m_peers.find(aConnectionId) != m_peers.end();
+        return std::ranges::find(m_peers, aConnectionId) != m_peers.end();
     }
 
-    ENetPeer* Server::GetPeer(ConnectionId_t aConnectionId) const noexcept
+    std::optional<ConnectionQuality> Server::GetConnectionQuality(ConnectionId_t aConnectionId) const noexcept
     {
-        auto it = m_peers.find(aConnectionId);
-        if (it != m_peers.end())
-            return it->second;
-        return nullptr;
+        return m_pLink && IsAlive(aConnectionId) ? m_pLink->Quality(aConnectionId) : std::nullopt;
     }
 
     ConnectionId_t Server::FindLocalConnection(uint16_t aPort) const noexcept
     {
-        for (const auto& [cId, pPeer] : m_peers)
-            if (pPeer->address.port == aPort)
+        for (const auto cId : m_peers)
+            if (m_pLink->PeerPort(cId) == aPort)
                 return cId;
         return 0;
     }
 
     void Server::Remove(const ConnectionId_t aId) noexcept
     {
-        m_peers.erase(aId);
+        std::erase(m_peers, aId);
     }
 
     void Server::HandleMessage(const void* apData, const uint32_t aSize, const ConnectionId_t aConnectionId) noexcept
@@ -392,26 +315,17 @@ namespace Net
         writer.WriteBits((time >> 8) & 0xFF, 8);
         writer.WriteBits(time & 0xFF, 8);
 
-        if(aSpecificConnection != 0)
+        if (!m_pLink)
+            return;
+        // The first goes reliably, the periodic ones unreliably to everyone.
+        if (aSpecificConnection != 0)
         {
-            auto it = m_peers.find(aSpecificConnection);
-            if (it != m_peers.end())
-            {
-                // In this case we probably want it to arrive so send it reliably
-                ENetPacket* packet = enet_packet_create(buffer.GetData(), writer.Size() & 0xFFFFFFFF, ENET_PACKET_FLAG_RELIABLE);
-                enet_peer_send(it->second, 0, packet);
-                enet_host_flush(m_pHost);
-            }
+            if (IsAlive(aSpecificConnection))
+                m_pLink->Send(aSpecificConnection, buffer.GetData(), writer.Size() & 0xFFFFFFFF, true);
         }
         else
-        {
-            // Broadcast unreliable clock sync to all clients
-            for (const auto& [id, peer] : m_peers)
-            {
-                ENetPacket* packet = enet_packet_create(buffer.GetData(), writer.Size() & 0xFFFFFFFF, 0);
-                enet_peer_send(peer, 1, packet);
-            }
-            enet_host_flush(m_pHost);
-        }
+            for (const auto cId : m_peers)
+                m_pLink->Send(cId, buffer.GetData(), writer.Size() & 0xFFFFFFFF, false);
+        m_pLink->Flush();
     }
 }

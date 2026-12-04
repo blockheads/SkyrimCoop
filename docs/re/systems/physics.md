@@ -667,6 +667,12 @@ physics step, which is the collide step that finds its contacts, and puts it to 
 hold keyframed, and for one that left its rest within that step: that one does not stay there by itself and is held
 asleep as before.
 
+A body already asleep within `kSameDistance` of the rest gets only the sleep step (`RestPlacer`). That step gives its
+played group back too, as the glide and place steps do (2026-12-04): `SetClass(kNone)` rewrites its filter info and
+calls `bhkWorldObject::UpdateCollisionFilter` (77794, read 2026-11-15) before `SleepBody` reaches 60850 (read). Before,
+it stayed in the played group after its rest, as though another game's frames still moved it (seen in GameTests' plate
+case in `physics_flows.cpp`, not in the duo).
+
 ## A pile sleeps together (read in IDA on 1.7.104, 2026-11-16)
 
 `hkpEntity::deactivate` (60850) acts on the body's island, not the body: a split check pending on the island splits

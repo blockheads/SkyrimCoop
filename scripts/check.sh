@@ -67,8 +67,8 @@ step() {
     fi
 }
 
-# GameTests in shards at once: its games wait on real timers, not the CPU. Each shard has its own ports; it fails
-# if a shard fails or a case did not run.
+# GameTests in shards at once, each on its own test time (docs/design/testing.md, Test time). Each shard has its own
+# ports (the Steam flows' loopback enet); it fails if a shard fails or a case did not run.
 SHARDS=8
 game_tests() {
     local binary="$BIN/GameTests$EXE" dir="$LOGS/GameTests" pids=() failed=0 shard

@@ -266,7 +266,7 @@ LocalValue FakeEngine::Answer(const LocalCall& acCall, bool aAsksParty, uint32_t
     const auto cSees = [&](uint32_t aViewer, uint32_t aTarget) {
         if (cIsGuestCharacter(aViewer))
         {
-            const auto cReading = Sight.Sees(aViewer, aTarget, HostSight::Clock::now());
+            const auto cReading = Sight.Sees(aViewer, aTarget, GameClock::Now());
             if (cReading.Ask)
                 World::Get().GetRunner().Trigger(RoutedCallEvent{
                     .To = CallTo::kOwner,
@@ -449,7 +449,7 @@ void Answer(uint32_t aReplyId, const LocalValue& acResult) noexcept
     if (HostSight::IsSightReply(aReplyId))
     {
         const auto* cpSees = std::get_if<bool>(&acResult);
-        FakeEngine::Current().Sight.Answer(aReplyId, cpSees && *cpSees, HostSight::Clock::now());
+        FakeEngine::Current().Sight.Answer(aReplyId, cpSees && *cpSees, GameClock::Now());
         return;
     }
     if (FakeEngine::Current().Waiting.erase(aReplyId))

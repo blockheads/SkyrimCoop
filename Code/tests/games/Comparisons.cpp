@@ -2,6 +2,7 @@
 
 #include <Diagnostics/HeadTrackRead.h>
 #include <core/EngineNames.h>
+#include <movement/CopyStep.h>
 
 #include <ranges>
 #include <core/FormIdComponent.h>
@@ -103,9 +104,16 @@ std::vector<std::string> Party::Differences()
     {
         const FakeEngine& cGuest = Engine(*m_games[i]);
         for (const auto& [cId, cReference] : cHost.References)
-            if (cHost.Attached.contains(cReference.Cell) && cGuest.Attached.contains(cReference.Cell) &&
-                cGuest.References.at(cId) != cReference)
+        {
+            if (!cHost.Attached.contains(cReference.Cell) || !cGuest.Attached.contains(cReference.Cell))
+                continue;
+            // A created one placed at a copy (a console's placeatme): within CopyStep::kStill of it is one place.
+            FakeEngine::Reference guest = cGuest.References.at(cId);
+            if (cReference.Base && glm::distance(guest.Position, cReference.Position) < CopyStep::kStill)
+                guest.Position = cReference.Position;
+            if (guest != cReference)
                 differences.push_back(std::format("{}: reference {:X} differs from the host's", cGuest.Name, cId));
+        }
     }
     return differences;
 }

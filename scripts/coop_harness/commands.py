@@ -51,6 +51,7 @@ from .utilities import (
 
 # Commands that boot or drive the duo: they hold its lock while they run.
 DUO_COMMANDS = {"launch", "duo", "play", "scenario", "profile", "affected", "soak", "reload", "repro", "quest-walk", "flows"}
+BATCH_COMMANDS = {"scenario", "profile", "affected", "soak", "quest-walk", "flows"}  # end by themselves (capped_hold)
 
 
 class Commands:
@@ -1144,7 +1145,7 @@ class Commands:
                 signal.signal(sig, lambda number, _: sys.exit(128 + number))
         wait = float(os.environ.get("COOP_DUO_WAIT", 7200))
         try:
-            role = lock.acquire(" ".join(sys.argv[1:]), timeout=wait)
+            role = lock.acquire(" ".join(sys.argv[1:]), timeout=wait, batch=command in BATCH_COMMANDS)
         except DuoBusy as error:
             raise ctx.failure(f"the duo stayed busy for {wait:.0f} s (COOP_DUO_WAIT): {error}") from None
         log(f"duo: {'held' if role == 'holder' else 'joined this checkout’s hold'} ({lock.name})")

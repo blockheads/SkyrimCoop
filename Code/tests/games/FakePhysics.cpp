@@ -494,6 +494,8 @@ bool FakeEngine::Sleep(const BodyKey& acKey) noexcept
     ++body.RestAttempts;
     if (body.RestBusy)
         return false;
+    // A rest's step: nobody's from here, as Glide and Place (BodyBridge::Sleep).
+    Classes.erase(acKey);
     // 60850 sleeps the island: refused while another body in it moves, or this game moves, plays or holds it.
     for (const auto& cIsland : Islands)
         if (cIsland.contains(acKey))

@@ -66,6 +66,7 @@ private:
     {
         bool IsDead;
         std::optional<uint64_t> ActionTick;
+        bool Reanimated = false;
     };
 
     World& m_world;
@@ -77,6 +78,7 @@ private:
     std::map<uint32_t, std::set<uint32_t>> m_changedValues;
     std::map<uint32_t, bool> m_changedDeaths; // form id -> final engine event seen
     std::map<uint32_t, std::optional<uint64_t>> m_resurrections;
+    std::set<uint32_t> m_reanimations; // form ids up by a Reanimate effect since the last update
     // Kept after convergence too: a delayed death action must not undo a newer resurrection.
     std::unordered_map<uint32_t, CopyDeath> m_copyDeathStates;
     std::unordered_map<uint32_t, uint64_t> m_replayedDeaths; // form id -> owner action tick

@@ -15,12 +15,6 @@
 #include <core/World.h>
 #include <core/FormIds.h>
 
-namespace
-{
-constexpr uint32_t cInactive = 1u << 15; // ActiveEffect flag: conditions not met, nothing shows
-constexpr uint32_t cRemoved = 1u << 17;  // ActiveEffect::Update finished it (its visuals stopped), still listed
-} // namespace
-
 EffectVisualsService::EffectVisualsService(World& aWorld, entt::dispatcher& aDispatcher, TransportService& aTransport,
                                            IActorBridge& aActorBridge) noexcept
     : m_world(aWorld)
@@ -40,11 +34,10 @@ EffectVisualsService::EffectVisualsService(World& aWorld, entt::dispatcher& aDis
 std::vector<uint32_t> EffectVisualsService::ReadEffectForms(uint32_t aFormId) const noexcept
 {
     std::vector<uint32_t> ids;
-    for (const auto& cEffect : m_actorBridge.GetActorActiveEffects(aFormId))
-        if (!(cEffect.Flags & (cInactive | cRemoved)) && m_actorBridge.EffectHasHitVisuals(cEffect.EffectFormId))
-            ids.push_back(cEffect.EffectFormId);
-    std::sort(ids.begin(), ids.end());
-    ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+    // What the engine draws on it: not an effect it holds that plays on another (a reanimate's caster).
+    for (const uint32_t cId : m_actorBridge.GetEffectsDrawnOn(aFormId))
+        if (m_actorBridge.EffectHasHitVisuals(cId))
+            ids.push_back(cId);
     return ids;
 }
 

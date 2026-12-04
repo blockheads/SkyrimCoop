@@ -49,10 +49,7 @@ void Script(FakeDialogue& aTalk)
 // Long enough for what is on the line to arrive: under COOP_NET a lost packet's resend too.
 void Settle(Party& aParty)
 {
-    const auto cFor = std::chrono::milliseconds(aParty.Conditioned() ? 2000 : 150);
-    const auto cUntil = std::chrono::steady_clock::now() + cFor;
-    while (std::chrono::steady_clock::now() < cUntil)
-        aParty.Frame();
+    aParty.Run(aParty.Conditioned() ? 2000 : 150);
 }
 
 struct Walk
