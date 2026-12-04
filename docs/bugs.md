@@ -113,7 +113,6 @@ every other section needs the duo.
 **Found fixing the full run's flows (2026-12-02)**
 
 - [A guest's drag of the dead host](#a-guests-drag-of-the-dead-host): small
-- [No quicksave after a player's death and respawn](#no-quicksave-after-a-players-death-and-respawn): small
 - [The host's copy of a guest off the floor after a knockdown](#the-hosts-copy-of-a-guest-off-the-floor-after-a-knockdown): small
 
 **Found by the timed run of 2026-12-03**
@@ -1244,21 +1243,6 @@ Agent task: trace both bodies through the guest's grab and walk (`ragdoll_trace`
 whether the host's game receives the drag and which game's rest the copy keeps.
 
 Size: small. Needs: the duo, then GameTests `[corpse-drag]`.
-
-### No quicksave after a player's death and respawn
-
-`host-menu-loads-party` 2 of 2 right after `guest-drags-dead-host` (2026-12-02; that flow failed once and passed once
-before it), alone 1 of 1 passed: the host's Quicksave key reaches every input sink ("continue") and no save is written
-("the host's quicksave appears" timed out after 15 s; the Saves folder holds only `coop-baseline`). The runner loaded
-the baseline save between the two flows. Start: what refuses the save (the engine's own rules, combat or a death
-still held, or our save hooks) after a host's death and respawn. 2026-12-04: not seen; `host-quickloads-party` saved right
-after `death-spectate-host` and after `guest-drags-dead-host` (1 of 1 each), and 5 of 5 shuffled with the other load
-flows. Our save hook refuses only a guest's save; the engine's own conditions (`BGSSaveLoadManager::CanSaveGame` 35734,
-read in IDA): the player dying or dead (life state, `Actor+0xC8`), `PlayerCharacter+0xB12` bit 0, VATS, getting on or off
-a mount (`flags2` bit 3), a synchronized animation, an animated, transition or furniture camera state, or
-`UI::IsSavingAllowed` (82077) false. When it shows again, read those at the timeout.
-
-Size: small. Needs: the duo.
 
 ### The host's copy of a guest off the floor after a knockdown
 

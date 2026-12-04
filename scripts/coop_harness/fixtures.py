@@ -268,6 +268,11 @@ class Fixtures:
                     ctx.console_on(name, f"{npc:08X}.markfordelete")
                 else:  # a plugin's NPC (staged, or one that walked in) goes back where the game placed it, never deleted
                     ctx.player_command(name, {"cmd": "move_actor", "actor": npc, "home": True})
+        # A player a flow left down respawns beside the standing one once the party is out of combat (HostDeath's
+        # kRecoverySeconds, 10 s); the engine saves no game meanwhile (CanSaveGame 35734). Then each goes home.
+        ctx.wait_for("the downed players respawn",
+                     lambda: not any(ctx.death_state(name).get("down") for name in ("", "client")), 30,
+                     explain=lambda: {name or "host": ctx.death_state(name) for name in ("", "client")})
         for name in ("", "client"):
             ctx.reset_player(name, ctx.load_home(name))
         ctx.reset_world(home)
@@ -294,6 +299,8 @@ class Fixtures:
                     problems.append(f"{game}: calendar {field} {current.get('time', {}).get(field)}, baseline {world['time'][field]}")
             if home.get("cell") and ctx.player_cell(name) != home["cell"]:
                 problems.append(f"{game}: not in the baseline cell {home['cell']:X}")
+            if ctx.death_state(name).get("down"):
+                problems.append(f"{game}: player down")
             if any(state.get("casting") or []):
                 problems.append(f"{game}: player still casting {state['casting']}")
             if ctx.foreign_in_hands(state, home):

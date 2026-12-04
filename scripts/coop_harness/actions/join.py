@@ -214,8 +214,11 @@ class JoinActions:
     def make_host_quicksave(ctx):
         _game = ctx.game()
         before = ctx.save_files("")
+        # The engine saves no game while its player is down (CanSaveGame 35734): a refusal shows no file.
+        pressed = {instance or "host": ctx.death_state(instance).get("down") for instance in ("", "client")}
         ctx.press_key("", QUICKSAVE_KEY)
-        written = ctx.wait_for("the host's quicksave appears", lambda: ctx.save_files("") - before, 15, _game=_game)
+        written = ctx.wait_for("the host's quicksave appears", lambda: ctx.save_files("") - before, 15, _game=_game,
+                               explain=lambda: {"down at the press": pressed})
         _game = ctx.game('')
         path = _game.my_games / "Saves" / next(iter(written))
         ctx.wait_for("the quicksave and co-save finish writing", ctx.saves_written(path), 15, _game=_game)
