@@ -397,11 +397,9 @@ class JoinActions:
                 names = [{field: value(f"{entry}.{i}.{field}") for field in ("text", "fileNum")}
                          for i in range(int(value(entry + ".length") or 0))]
         finally:
-            for _ in range(3):
-                if "Journal Menu" not in ctx.menus(instance):
-                    break
-                ctx.tap_key(instance, 0x01)
-                time.sleep(0.5)
+            if "Journal Menu" in ctx.menus(instance):
+                ctx.player_command(instance, {"cmd": "menu", "name": "Journal Menu", "show": False})
+                ctx.wait_for("the journal closes after the list", lambda: "Journal Menu" not in ctx.menus(instance), 10)
         return {"rows": names}
 
 

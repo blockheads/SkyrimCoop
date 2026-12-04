@@ -122,6 +122,7 @@ every other section needs the duo.
 - [A guest's witnessed theft charges nobody](#a-guests-witnessed-theft-charges-nobody): small
 - [A ridden-across horse's copy gone](#a-ridden-across-horses-copy-gone): small
 - [A party quest item left on the copies](#a-party-quest-item-left-on-the-copies): small
+- [A leave's last record over Steam or an instant rejoin](#a-leaves-last-record-over-steam-or-an-instant-rejoin): medium
 - [Seen once in the timed run of 2026-12-03](#seen-once-in-the-timed-run-of-2026-12-03): small
 
 **Test tools**
@@ -1287,6 +1288,19 @@ without our event is not known. The host's side,
 Agent task: trace the guest's shout through the hold (`trace_start`): its graph events and the spell it casts.
 
 Size: small. Needs: the duo.
+
+### A leave's last record over Steam or an instant rejoin
+
+A guest's leave sends its record, and since PR #211 `Net::Client::Close` disconnects only once it is delivered
+(`player-save-state.md`, "Hands"). Two paths still lose it (Codex review of #211):
+- A Steam guest: `SteamService::Leave` pumps the loopback once and closes the tunnel at once (Steam's unreliable mode:
+  no resend), and the host's `CloseTunnel` kicks the player before its network update reads what came.
+- An immediate direct rejoin: `Connect` ends the pending disconnect (`DropLeaving`), dropping a record not yet acked.
+
+Agent task: keep the tunnel and the host's player until the leave's packets are acked (bounded), and a rejoin waits
+for the drain; a GameTests flow through a Steam invite that equips and leaves at once.
+
+Size: medium. Needs: no duo (GameTests' Steam fake).
 
 ### A party quest item left on the copies
 

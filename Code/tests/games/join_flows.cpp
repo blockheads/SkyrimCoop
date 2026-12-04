@@ -243,6 +243,8 @@ SCENARIO("A guest's hands hold after a host load and a rejoin what they held, no
     party.Until([&] { const auto* cpRecord = Records(host).Find(cKey);
                       return cpRecord && cpRecord->Items.CurrentMagicEquipment.RightHandSpell == GameId(0, kHealing); },
                 "the host keeps the guest's readied spell for its saves");
+    // The host's player holds a spell in the hand the guest's holds none in: the guest's load of its save gets no hold of it.
+    party.As(host, [&] { hostEngine.EquipsSpell(FakeEngine::kPlayer, GameId(0, kBlessing), 0); });
     HostSaves(party, "Chosen");
     // Readied after the save: the load rolls it back, in the host's kept record too (its leave for the load sends none).
     constexpr uint32_t kFlames = 0x12FCC;
@@ -267,6 +269,26 @@ SCENARIO("A guest's hands hold after a host load and a rejoin what they held, no
                 [&] { return std::format("its left hand {:X}", ::ItemForm(Records(host).Find(cKey)->Items.CurrentMagicEquipment.LeftHandSpell)); });
     JoinsWithWorld(party, host, guest, "the guest joins again from the main menu");
     CHECK(cHands() == std::array{kFlames, kHealing});
+}
+
+// A hand holds one object (AIProcess::equippedObject): the spell or the weapon equipped last, and its record says so.
+SCENARIO("A hand holds the spell or the weapon equipped last, and the record takes that one", "[records]")
+{
+    Party party(1, SmokeWorld, false);
+    World& guest = party.Guest();
+    Plays(guest, LydiasCharacter());
+    auto& engine = Party::Engine(guest);
+    constexpr uint32_t kHealing = 0x12FCD, kIronSword = 0x12EB7;
+    const auto cRight = [&] { return std::pair{engine.GetEquippedWeaponFormId(FakeEngine::kPlayer, 1), ::ItemForm(engine.ReadPlayer().Items.CurrentMagicEquipment.RightHandSpell)}; };
+    party.As(guest, [&] {
+        engine.Actors.at(FakeEngine::kPlayer).Items.Entries.push_back({.BaseId = GameId(0, kIronSword), .Count = 1});
+        engine.EquipsSpell(FakeEngine::kPlayer, GameId(0, kHealing), 1);
+    });
+    CHECK(cRight() == std::pair{kHealing, kHealing});
+    party.As(guest, [&] { engine.Equips(FakeEngine::kPlayer, kIronSword); });
+    CHECK(cRight() == std::pair{kIronSword, 0u});
+    party.As(guest, [&] { engine.EquipsSpell(FakeEngine::kPlayer, GameId(0, kHealing), 1); });
+    CHECK(cRight() == std::pair{kHealing, kHealing});
 }
 
 // quest-rewards-kept-on-rejoin: a permanent reward the host's fragment gave the guest's character stays its own over a

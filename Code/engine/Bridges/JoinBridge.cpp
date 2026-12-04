@@ -10,6 +10,7 @@
 #include <Breadcrumbs.h>
 #include <core/FormIds.h>
 #include <Forms/BGSPerk.h>
+#include <AI/AIProcess.h>
 #include <Forms/SpellItem.h>
 #include <Forms/TESNPC.h>
 #include <Forms/TESRace.h>
@@ -130,6 +131,14 @@ void ApplyItems(PlayerCharacter& aPlayer, const PlayerRecord& acRecord) noexcept
                 aPlayer.AddOrRemoveItem(cEntry, true);
     }
     aPlayer.SetMagicEquipment(acRecord.Items.CurrentMagicEquipment);
+    // A hand the record holds no spell in lowers the save's player's (UnEquipSpell 38903): learned spells stay held.
+    for (uint32_t hand = 0; hand < 2; ++hand)
+    {
+        const GameId& cSpell = hand ? acRecord.Items.CurrentMagicEquipment.RightHandSpell : acRecord.Items.CurrentMagicEquipment.LeftHandSpell;
+        TESForm* pHeld = aPlayer.currentProcess ? aPlayer.currentProcess->equippedObject[hand] : nullptr;
+        if (!cSpell && pHeld && Cast<SpellItem>(pHeld))
+            EquipManager::Get()->UnEquipSpell(&aPlayer, pHeld, hand);
+    }
     // The same world stack (its name, a [Q] tag) in the same hand; a plain stack of that base is not it. 38894.
     const Inventory cCarried = aPlayer.GetActorInventory();
     for (const PlayerRecord::Worn& cWorn : acRecord.WornParty)

@@ -90,10 +90,12 @@ was unchanged by the reload.
 IDA 1.7.104 and the duo, read for `guest_keeps_own_state_on_reload` (0 of 6 in the timed run of 2026-12-03).
 
 - **Selected is not held.** `Actor::selectedSpells` (`+0x1C8`, four slots) is what a hand would cast; what it holds is
-  `AIProcess::equippedObject` (`+0xF0` left, `+0xF8` right). A cast selects without readying: measured, the console's
+  `AIProcess::equippedObject` (`+0xF0` left, `+0xF8` right). A cast from the console selects without readying: measured, its
   `player.cast FB99A player left` gave the guest's player selected left `FB99A` and hands `[0, 13790]`.
-- **A load equips no selected spell.** `Actor::FinishLoadGame` (37652, at `0x14069b3c2`) only prepares each selected
-  spell's assets (MagicItem 11303) or reverts it (`RevertSelectedSpell`); the hands come back as saved.
+- **A load equips no selected spell.** Read in IDA: `Actor::FinishLoadGame` (37652, its loop at `0x14069b3c2`) only
+  prepares each selected spell's assets (MagicItem 11303) or reverts it (`RevertSelectedSpell` 38768). Which load
+  routine writes the hands back (`AIProcess::equippedObject`; its writer in play is `AddEquippedObject` 39192,
+  `copy-hand-spells.md`) was not read: that the hands come back as saved is measured on the duo, not read.
 - **Ours had.** The record's `CurrentMagicEquipment` was the selection (`Actor::GetMagicEquipment`), and applying it
   (`JoinBridge` `ApplyItems` -> `Actor::SetMagicEquipment` -> `EquipSpell` 38896) put each in its hand: after a host
   load or a rejoin the guest held the blessing it had only cast, which the harness reset (`unequipall`) cannot lower,
@@ -101,7 +103,9 @@ IDA 1.7.104 and the duo, read for `guest_keeps_own_state_on_reload` (0 of 6 in t
   blessing its owner did not. Now `Actor::GetMagicEquipment` (the record's and a copy's spells) reports what the hands
   hold, the selection only without a process; GameTests "A guest's hands hold after a host load and a rejoin what they
   held, not a spell a cast only selected". The console has no `unequipspell` (only Papyrus registers `UnequipSpell`):
-  the harness lowers a hand's spell with `lower_spells` (`UnEquipSpell` 38903).
+  the harness lowers a hand's spell with `lower_spells` (`UnEquipSpell` 38903). A hand the record holds no spell in
+  lowers the spell the loaded save's player held there (the host's player's, on a host-world join or a party reload):
+  `SetMagicEquipment` only equips, and a learned spell stays held over the inventory's removal.
 - **The record a leave sends was lost.** A guest's leave sends its record (`GuestRecord::OnLeaving`) and closes the
   connection. `enet_peer_disconnect` resets the peer's queues (`enet_peer_reset_queues`), and a host receiving the
   disconnect in the same `enet_host_service` as the record resets its queues too (`enet_protocol_handle_disconnect`):
