@@ -26,6 +26,7 @@ from .common import (
     TEST_HOME,
     UI_SOURCE,
     WINDOW_SIZE,
+    audio_volume,
 )
 from .runtime import Runtime
 from .utilities import (
@@ -262,7 +263,7 @@ class WindowsRuntime(Runtime):
                             "Display": {"bFull Screen": "0", "bBorderless": "0",
                                         "iSize W": str(width), "iSize H": str(height),
                                         "iLocation X": str(width if _game.name else 0), "iLocation Y": "0"},
-                            "AudioMenu": {"fAudioMasterVolume": "0.0000"},
+                            "AudioMenu": {"fAudioMasterVolume": f"{audio_volume():.4f}"},
                             "Interface": {"bDialogueSubtitles": "1", "bGeneralSubtitles": "1"}})
         if bundled_start:
             ctx.enable_bundled_start(plugins, _game=_game)

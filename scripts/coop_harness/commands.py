@@ -691,8 +691,27 @@ class Commands:
                 ctx.KNOWN_CRASHES[name].add(path)
         return found
 
+    def report_audio_catches(ctx):
+        """The armed AudioWatch's catches in this boot of each game (a mix gone NaN, a non-finite value handed to
+        XAudio2, a voice decoding to NaN), logged and kept in audio-catches.log beside the runs."""
+        caught = []
+        for name in ("", "client"):
+            _game = ctx.game(name)
+            path = _game.install / f"Data/SKSE/Plugins/logs/tp_client{'-' + _game.name if _game.name else ''}.log"
+            if not path.exists():
+                continue
+            lines = path.read_text(errors="replace").splitlines()
+            boot = max((i for i, line in enumerate(lines) if "Command server listening" in line), default=0)
+            caught += [f"{name or 'host'}: {line}" for line in lines[boot:]
+                       if re.search(r"AudioWatch (FAULT|BOUNDARY|VOICE NAN|ANOMALY (?!listener_same))", line)]
+        if caught:
+            log(f"AUDIO CAUGHT ({len(caught)} lines, docs/re/systems/audio.md):\n" + "\n".join(caught[:20]))
+            with (TEST_HOME / "audio-catches.log").open("a") as catches:
+                catches.write(f"=== {time.strftime('%Y-%m-%d %H:%M:%S')} {ROOT}\n" + "\n".join(caught) + "\n")
+
     def stop_duo(ctx):
         _game = ctx.game()
+        ctx.report_audio_catches()
         for name in ("", "client"):
             _game = ctx.game(name)
             if not ctx.stop_game(_game=_game):

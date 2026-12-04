@@ -2,6 +2,7 @@
 #include "TestHarness/TestHarness.h"
 #include "TestHarness/Harness.h"
 #include "TestHarness/ActivateWatch.h"
+#include "TestHarness/AudioWatch.h"
 #include "TestHarness/ClipLoads.h"
 #include "TestHarness/Commands.h"
 #include "TestHarness/DeafDevices.h"
@@ -100,6 +101,7 @@ void Poll()
         ActivateWatch::Poll();
     if (ClipLoads::Watching() && harness.Files.InWorld())
         ClipLoads::Poll();
+    AudioWatch::Poll();
     if (harness.Files.InWorld())
     {
         harness.Dialogue.Poll();
@@ -134,6 +136,7 @@ void Poll()
 
 void Shutdown()
 {
+    AudioWatch::Shutdown();
     StopQuestTrace();
     StopSampler(); // its thread runs our code
     if (s_statusWrite.valid())

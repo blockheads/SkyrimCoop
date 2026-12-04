@@ -77,7 +77,11 @@ struct ToyGraph final : IGraphTarget
     {
         State = State * 13 + 5; // its modifiers move
         Calls.push_back("generate");
+        Pose = true;
     }
+    bool Pose = true; // its output holds one; a saved state's load clears it
+    bool HasPose() override { return Pose; }
+    void KeepSkeleton() override { Calls.push_back("keep skeleton"); }
 };
 
 // The owner's side of one update: inputs recorded, the update run, what it wrote noted.
@@ -780,4 +784,31 @@ TEST_CASE("A prop is drawn when visible, or its attached model is not hidden", "
     CHECK(IsDrawn(true, false, 0));        // drawn while its model loads (43572 sets +0x20)
     CHECK(IsDrawn(false, true, 0));        // drawn after its model attached (43572 clears kHidden only)
     CHECK_FALSE(IsDrawn(false, true, 1));  // attached, still hidden
+}
+
+TEST_CASE("A copy whose output holds no pose keeps its skeleton until its owner's next generate pass", "[graph-stream]")
+{
+    // Skyrim (duo, 2026-12-04): a saved state's load on a copy on its stream cleared its outputs; the frame's pose-out
+    // wrote heap junk to its skeleton, a NaN root bone (audio.md, The full mute).
+    GraphRecorder recorder;
+    ToyGraph owner, copy;
+    OwnerUpdate(recorder, owner, 1, 0.016f);
+    recorder.Generate(1);
+    owner.Generate();
+    GraphReplayer replayer;
+    replayer.Load(Point(owner, recorder.Updates()));
+    OwnerUpdate(recorder, owner, 2, 0.016f);
+    recorder.Generate(2);
+    owner.Generate();
+    const GraphOps cOps = Batch(recorder);
+    replayer.Feed(cOps.Runs[0], cOps.Frames);
+    CHECK(replayer.Run(1, copy) == 0);
+    CHECK(copy.Calls == std::vector<std::string>{"load"}); // it has a pose: nothing kept
+    copy.Calls.clear();
+    copy.Pose = false;
+    CHECK(replayer.Run(1, copy) == 0); // no op due this frame
+    CHECK(copy.Calls == std::vector<std::string>{"keep skeleton"});
+    copy.Calls.clear();
+    CHECK(replayer.Run(2, copy) == 1);
+    CHECK(copy.Calls == std::vector<std::string>{"update", "generate"}); // generated again: posed as ever
 }

@@ -16,6 +16,7 @@ from skyrim_runtime import game_executable
 from .common import (
     PACK,
     PREFIX_STEM,
+    audio_volume,
     parse_cgroup_size,
     VERSIONLIB_NAME,
     SKSE_DLL_NAME,
@@ -205,13 +206,17 @@ class Runtime:
                     overrides.append(entry)
             if (GAME / "d3dcompiler_47.dll").exists() and not any(o.split("=", 1)[0] == "d3dcompiler_47" for o in overrides):
                 overrides.append("d3dcompiler_47=n,b")
-        if ctx.instance_user(_game=_game):  # in its namespace: reachable on its link
-            env["SKYRIMCOOP_COMMAND_ADDRESS"] = CLIENT_ADDRESS
-            # No sound server as that user: Wine's ALSA driver plays to ALSA's null device (never this user's
-            # sound card). A device is needed: without one no voice line starts (dive-*, copy-ends-voice-line).
+        pulse_sink = env.get("COOP_PULSE_SINK", "").strip()
+        if not ctx.instance_user(_game=_game) and pulse_sink:
+            env["PULSE_SINK"] = pulse_sink
+        elif bool(ctx.instance_user(_game=_game)) or audio_volume() > 0.0:
+            # Wine's ALSA driver plays to ALSA's null device (never this user's sound card) when non-zero gain or a
+            # namespace user runs. A device is needed: without one no voice line starts (dive-*, copy-ends-voice-line).
             if "winepulse.drv=d" not in overrides:
                 overrides.append("winepulse.drv=d")
             env["ALSA_CONFIG_PATH"] = str(ctx.null_alsa_config())
+        if ctx.instance_user(_game=_game):  # in its namespace: reachable on its link
+            env["SKYRIMCOOP_COMMAND_ADDRESS"] = CLIENT_ADDRESS
             if _game.name and not ctx.instance_user(_game=ctx.host):  # the host across the link, else loopback
                 env["SKYRIMCOOP_JOIN_HOST"] = HOST_SIDE_ADDRESS
         if overrides:
@@ -823,9 +828,9 @@ class Runtime:
                                 "Display": {"bFull Screen": "0", "bBorderless": "0",
                                         "iSize W": "1280", "iSize H": "720",
                                         "iLocation X": "0", "iLocation Y": "0"},
-                                # Silent test games. (Muting via PulseAudio would be remembered per app
-                                # name and silence normal Skyrim too.)
-                                "AudioMenu": {"fAudioMasterVolume": "0.0000"},
+                                # Test game volume (COOP_AUDIO_VOLUME, default 0.0000; muting via PulseAudio would
+                                # be remembered per app name and silence normal Skyrim too).
+                                "AudioMenu": {"fAudioMasterVolume": f"{audio_volume():.4f}"},
                                 # Subtitles on, as players have them (Low.ini turns them off).
                                 "Interface": {"bDialogueSubtitles": "1", "bGeneralSubtitles": "1"}})
         if bundled_start:

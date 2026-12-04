@@ -147,6 +147,13 @@ struct FakeGraphMemory
     // Its newer output's pose (63568): one bone at x = its graph time as it generated; a copy's blended pose written
     // over it (ShowPose) is what the frame shows (63581).
     std::vector<PoseBone> Pose;
+    // A saved state's load (63602) clears both outputs (63584) for the generate pass its next update brings.
+    bool OutputsCleared = false;
+    // 63589 posed its skeleton from cleared outputs (63581): the root bone's rotation is not finite, nor any bone's
+    // world under it, until a generate pass poses it again (docs/re/systems/audio.md, The full mute).
+    bool SkeletonNaN = false;
+    // +0x240 at 0: this frame's pose-out writes no bone (63589); its next update sets its LOD again (63587).
+    bool LodZero = false;
     // After each update and each event the graph took: (Timeline, state). The live check compares a copy's with its
     // owner's.
     struct Entry

@@ -54,6 +54,18 @@ def parse_cgroup_size(value):
     return size
 
 
+def audio_volume():
+    """Master audio volume for test games (COOP_AUDIO_VOLUME in [0.0, 1.0], default 0.0)."""
+    raw = os.environ.get("COOP_AUDIO_VOLUME", "").strip()
+    if not raw:
+        return 0.0
+    try:
+        value = float(raw)
+    except ValueError:
+        return 0.0
+    return max(0.0, min(1.0, value)) if math.isfinite(value) else 0.0
+
+
 def _pack_slug(name, pack_dir):
     base = re.sub(r"[^A-Za-z0-9._-]+", "-", name).strip("-") or "pack"
     digest = hashlib.sha256(str(Path(pack_dir).resolve()).encode("utf-8")).hexdigest()[:8]

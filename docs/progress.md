@@ -452,6 +452,17 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 
 ### Tests and harness
 
+- **2026-12-04: the silent game is fixed** (`docs/re/systems/audio.md`, The full mute). A copy on its owner's stream
+  loaded a refused action's graph state; its skeleton was posed from the cleared outputs (NaN bones), and a voice line
+  from its NaN head put NaN into the mix for good. `ReplayGraph::Recover` loads no state on the stream, a copy whose
+  output holds no pose keeps its skeleton that frame (`IGraphTarget::KeepSkeleton`), and `EmitterGuard` (68007) refuses
+  a non-finite emitter position. Fast tests: the `GameTests` flow "A replay step staged
+  before its copy is back on its stream loads no graph state there", `[replay-graph]` in `UnitTests`. The guard was
+  proven on the duo; the natural case (a town with players around) is for the next playtest to confirm.
+- **2026-12-04: the audio watcher is armed in every test build.** `AudioWatch` (harness only) starts once XAudio2 is
+  up: the master mix scanned for NaN, every source voice tapped, the XAudio2 voice calls that take floats checked;
+  duo stop prints any catch (`AUDIO CAUGHT`) and keeps it in `build/coop-test/audio-catches.log`. `audio_stress` (MCP) churns every sound descriptor and a copy's voice lines.
+
 - **2026-12-03: the suite's health check, first fixes.** The two slowest `GameTests` cases (the copy's graph loop,
   48 s and 27 s, `animation_replay_flows.cpp`) set the gate's GameTests time: their fake loop is now 800 frames, not
   4000 (9.7 s and 5.5 s; 64 of 64 at load 26). `check_scenarios.py` compares the registry's names at the base and the branch

@@ -39,6 +39,10 @@ struct IGraphTarget
     // written there instead (63581 and the ragdoll passes pose the skeleton from it). Empty: none to blend.
     [[nodiscard]] virtual std::span<const PoseBone> GeneratedPose() { return {}; }
     virtual void ShowPose(std::span<const PoseBone>) {}
+    // Its newer output holds no pose (a saved state's load cleared it, 63584): this frame's pose-out (63589) would
+    // write heap junk to its skeleton (docs/re/systems/audio.md, The full mute). KeepSkeleton: it writes nothing.
+    [[nodiscard]] virtual bool HasPose() { return true; }
+    virtual void KeepSkeleton() {}
 };
 
 // An op with its frame, before batching.
@@ -133,6 +137,7 @@ struct GraphReplayer
     }
     // The ops due by aPlaybackTick, in order (on the graph's thread): the updates it ran. Then the pose to show at
     // aPlaybackTick, blended from its owner's last generated poses (PoseTimeline).
+    // A graph left with no pose keeps its skeleton this frame (IGraphTarget::KeepSkeleton).
     size_t Run(uint64_t aPlaybackTick, IGraphTarget& aTarget);
     // The owner's update index it runs now or ran last (a readout: the harness's live check).
     [[nodiscard]] uint32_t CurrentUpdate() const noexcept { return m_current.load(std::memory_order_relaxed); }
@@ -143,6 +148,7 @@ struct GraphReplayer
     }
 
   private:
+    size_t RunOps(uint64_t aPlaybackTick, IGraphTarget& aTarget);
     struct Queued
     {
         GraphOp Op;

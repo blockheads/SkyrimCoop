@@ -171,6 +171,14 @@ void GraphReplayer::Restart() noexcept
 
 size_t GraphReplayer::Run(uint64_t aPlaybackTick, IGraphTarget& aTarget)
 {
+    const size_t cUpdates = RunOps(aPlaybackTick, aTarget);
+    if (!aTarget.HasPose())
+        aTarget.KeepSkeleton();
+    return cUpdates;
+}
+
+size_t GraphReplayer::RunOps(uint64_t aPlaybackTick, IGraphTarget& aTarget)
+{
     // Clip files loading hold the stream, a bounded number of runs (a load the process cancels never ends).
     bool waited = false;
     const auto cHeld = [&] {

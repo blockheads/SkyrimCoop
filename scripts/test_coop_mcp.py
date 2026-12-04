@@ -660,5 +660,54 @@ class StageFrozen(unittest.TestCase):
         self.assertNotIn("arvel", ctx.FROZEN_HANDLES)
 
 
+class AudioVolumeRouting(unittest.TestCase):
+    def test_audio_volume_env_clamping_and_null_alsa_routing(self):
+        from coop_harness import common, runtime
+
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("COOP_AUDIO_VOLUME", None)
+            self.assertEqual(common.audio_volume(), 0.0)
+
+        with patch.dict(os.environ, {"COOP_AUDIO_VOLUME": "2.5"}):
+            self.assertEqual(common.audio_volume(), 1.0)
+        with patch.dict(os.environ, {"COOP_AUDIO_VOLUME": "-1.0"}):
+            self.assertEqual(common.audio_volume(), 0.0)
+        with patch.dict(os.environ, {"COOP_AUDIO_VOLUME": "nan"}):
+            self.assertEqual(common.audio_volume(), 0.0)
+
+        fake_game = unittest.mock.MagicMock()
+        fake_game.name = ""
+        fake_game.prefix = Path("/tmp/fake-prefix")
+        fake_game.tracy_port = 8086
+        fake_game.display = ":99"
+
+        fake_ctx = unittest.mock.MagicMock()
+        fake_ctx.game.return_value = fake_game
+        fake_ctx.instance_user.return_value = ""
+        fake_ctx.shown.return_value = False
+        fake_ctx.ui_assets.return_value = Path("/tmp/ui")
+        fake_ctx.null_alsa_config.return_value = Path("/tmp/skyrimcoop-alsa-null.conf")
+
+        with patch.dict(os.environ, {"WINEDLLOVERRIDES": ""}, clear=False):
+            os.environ.pop("COOP_AUDIO_VOLUME", None)
+            os.environ.pop("ALSA_CONFIG_PATH", None)
+            env_silent = runtime.Runtime.game_env(fake_ctx, _game=fake_game)
+            self.assertNotIn("winepulse.drv=d", env_silent.get("WINEDLLOVERRIDES", ""))
+            self.assertNotIn("ALSA_CONFIG_PATH", env_silent)
+
+        with patch.dict(os.environ, {"COOP_AUDIO_VOLUME": "1.0", "WINEDLLOVERRIDES": ""}, clear=False):
+            os.environ.pop("COOP_PULSE_SINK", None)
+            env_loud = runtime.Runtime.game_env(fake_ctx, _game=fake_game)
+            self.assertIn("winepulse.drv=d", env_loud.get("WINEDLLOVERRIDES", ""))
+            self.assertEqual(env_loud.get("ALSA_CONFIG_PATH"), "/tmp/skyrimcoop-alsa-null.conf")
+
+        with patch.dict(os.environ, {"COOP_AUDIO_VOLUME": "1.0", "COOP_PULSE_SINK": "skyrimcoop_null",
+                                     "WINEDLLOVERRIDES": ""}, clear=False):
+            os.environ.pop("ALSA_CONFIG_PATH", None)
+            env_pulse = runtime.Runtime.game_env(fake_ctx, _game=fake_game)
+            self.assertNotIn("winepulse.drv=d", env_pulse.get("WINEDLLOVERRIDES", ""))
+            self.assertEqual(env_pulse.get("PULSE_SINK"), "skyrimcoop_null")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -209,7 +209,7 @@ bool FakeEngine::LoadGraphInternalState(uint32_t aFormId, const std::string& acS
         return false;
     // Havok's internal state holds no actor state: the actor's own stays.
     const uint32_t cState1 = Actors.at(aFormId).State1;
-    const bool cLoaded = LoadActorGraphState(aFormId, *nodes[0].State);
+    const bool cLoaded = LoadGraphNodes(aFormId, *nodes[0].State);
     Actors.at(aFormId).State1 = cState1;
     if (!cLoaded)
         return false;
@@ -257,6 +257,21 @@ std::string FakeEngine::SaveActorGraphState(uint32_t aFormId) const noexcept
 }
 
 bool FakeEngine::LoadActorGraphState(uint32_t aFormId, const std::string& acState) noexcept
+{
+    if (!LoadGraphNodes(aFormId, acState))
+        return false;
+    if (Graph)
+    {
+        // BShkbAnimationGraph::LoadState (63602): its outputs cleared and its countdowns unset (63584), +0x246 set.
+        auto& graph = Actors.at(aFormId).Graph;
+        graph.Pose.clear();
+        graph.OutputsCleared = true;
+        graph.Updated = true;
+    }
+    return true;
+}
+
+bool FakeEngine::LoadGraphNodes(uint32_t aFormId, const std::string& acState) noexcept
 {
     const auto it = Actors.find(aFormId);
     if (it == Actors.end())

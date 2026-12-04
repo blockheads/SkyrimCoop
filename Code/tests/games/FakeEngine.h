@@ -1261,6 +1261,8 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     uint32_t RestoredMidCrossBlend = 0;
     bool LoadGraphInternalState(uint32_t aFormId, const std::string& acState);
     bool LoadActorGraphState(uint32_t aFormId, const std::string& aState) noexcept override;
+    // The state itself, without LoadState's cleared outputs: Havok's own restore (58373) takes it too.
+    bool LoadGraphNodes(uint32_t aFormId, const std::string& acState) noexcept;
     // TESObjectREFR::LoadGraphStateFlags: a saved state's actor state words alone.
     bool LoadGraphStateFlags(uint32_t aFormId, const std::string& acState) noexcept;
     void SetActorLatestAnimation(uint32_t aFormId, const ActionEvent& acAction) noexcept override;
@@ -1798,6 +1800,10 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     // Voice lines (Actor::SpeakSound 37542): it reads the actor's process unchecked, so one without 3D crashes the game.
     std::vector<std::pair<uint32_t, std::string>> Lines;
     uint32_t SpokeWithout3D = 0;
+    // A line said from a head bone whose world is not finite (67707 -> 68005): the reverb keeps the NaN, and the
+    // game's whole mix is silent until it restarts.
+    bool AudioDead = false;
+    uint32_t PosedFromClearedOutputs = 0; // frames a skeleton was posed with no generate pass after a state load
     std::vector<uint32_t> LinesStopped; // actors told to stop their line
     void ActorStopCurrentDialogue(uint32_t aFormId) noexcept override
     {
@@ -1807,6 +1813,8 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     {
         if (!ActorHas3D(aFormId))
             ++SpokeWithout3D;
+        else if (Actors.at(aFormId).Graph.SkeletonNaN)
+            AudioDead = true;
         Lines.emplace_back(aFormId, acFilename);
     }
     // Subtitles shown over actors (SubtitleManager::ShowSubtitle; an open dialogue menu shows its speaker's).

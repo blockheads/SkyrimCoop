@@ -16,7 +16,7 @@ from .errors import TestFailure
 
 FREE_ENV = "COOP_HARNESS_FREE"  # set: drive the games without holding the duo (a deliberate bypass)
 # Harness commands that only read or trace: any process may send them (the diagnostics: look, desync, world-diff).
-READ_COMMANDS = frozenset("""act_state actor_pools anim_trace body_trace camera change_log clipboard combat_targets
+READ_COMMANDS = frozenset("""act_state actor_pools anim_trace audio_state body_trace camera change_log clipboard combat_targets
     clock container_items controller counters dialogue dialogue_trace engine_events faction_rank form form_known form_save
     gait global graph_bool graph_state graph_writers hud_messages idle_conditions info_conditions info_responses
     info_said input_state is_current_package item_count item_stacks judged_line log_trail menu_var npc_templates objects

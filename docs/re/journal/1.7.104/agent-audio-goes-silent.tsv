@@ -1,0 +1,152 @@
+time	op	id	rva	item
+2026-12-03T05:20:35Z	read	67707	0xcccb80	{"name": "sub_140CCCB80"}
+2026-12-03T05:20:35Z	read	67708	0xccce50	{"name": "sub_140CCCE50"}
+2026-12-03T05:20:35Z	read	67709	0xcccea0	{"name": "sub_140CCCEA0"}
+2026-12-03T05:20:35Z	read	67725	0xccdab0	{"name": "sub_140CCDAB0"}
+2026-12-03T05:20:35Z	read	67726	0xccdc90	{"name": "sub_140CCDC90"}
+2026-12-03T05:20:35Z	read	67727	0xccf5a0	{"name": "sub_140CCF5A0"}
+2026-12-03T05:20:35Z	read	67731	0xccfe00	{"name": "BSAudioManager::sub_67731"}
+2026-12-03T05:20:36Z	read	67746	0xcd1030	{"name": "BSAudioManagerThread::Func1_67746"}
+2026-12-03T05:20:36Z	read	67873	0xcd5410	{"name": "sub_140CD5410"}
+2026-12-03T05:20:36Z	read	67886	0xcd5ab0	{"name": "BSXAudio2GameSound::sub_67886"}
+2026-12-03T05:20:36Z	read	67887	0xcd5af0	{"name": "BSGameSound::Func14_67887"}
+2026-12-03T05:20:36Z	read	67890	0xcd5cc0	{"name": "BSXAudio2GameSound::sub_67890"}
+2026-12-03T05:20:36Z	read	67944	0xcd6c50	{"name": "sub_140CD6C50"}
+2026-12-03T05:20:36Z	read	67946	0xcd6ef0	{"name": "nullsub_2847"}
+2026-12-03T05:20:36Z	read	67947	0xcd6f00	{"name": "BSXAudio2Audio::Func3_67947"}
+2026-12-03T05:20:36Z	read	67948	0xcd6fb0	{"name": "BSXAudio2Audio::Func4_67948"}
+2026-12-03T05:20:36Z	read	67952	0xcd7090	{"name": "BSXAudio2Audio::Func1_67952"}
+2026-12-03T05:20:36Z	read	67953	0xcd7470	{"name": "BSXAudio2Audio::Func2_67953"}
+2026-12-03T05:20:37Z	read	67955	0xcd7630	{"name": "BSXAudio2Audio::sub_67955"}
+2026-12-03T05:20:37Z	read	67958	0xcd7bb0	{"name": "BSXAudio2Audio::Func7_67958"}
+2026-12-03T05:20:37Z	read	67988	0xcd89f0	{"name": "sub_140CD89F0"}
+2026-12-03T05:20:37Z	read	67990	0xcd8b90	{"name": "sub_140CD8B90"}
+2026-12-03T05:20:37Z	read	67992	0xcd8c90	{"name": "BSXAudio2AudioListener::Func2_67992"}
+2026-12-03T05:20:37Z	read	67993	0xcd8d40	{"name": "BSXAudio2AudioListener::Func4_67993"}
+2026-12-03T05:20:37Z	read	67994	0xcd8da0	{"name": "BSXAudio2AudioListener::Func6_67994"}
+2026-12-03T05:20:37Z	read	68003	0xcd9790	{"name": "BSXAudio2GameSound::Func11_68003"}
+2026-12-03T05:20:37Z	read	68005	0xcd9b60	{"name": "BSXAudio2GameSound::Func13_68005"}
+2026-12-03T05:20:37Z	read	68006	0xcda120	{"name": "BSXAudio2GameSound::Func14_68006"}
+2026-12-03T05:20:37Z	read	68007	0xcda2e0	{"name": "BSXAudio2GameSound::Func15_68007"}
+2026-12-03T05:20:38Z	read	68009	0xcda3e0	{"name": "BSXAudio2GameSound::Func17_68009"}
+2026-12-03T05:20:38Z	read	68010	0xcda4c0	{"name": "BSXAudio2GameSound::Func18_68010"}
+2026-12-03T05:20:38Z	read	68011	0xcda550	{"name": "BSXAudio2GameSound::Func19_68011"}
+2026-12-03T05:20:38Z	read	68017	0xcdab70	{"name": "BSXAudio2GameSound::Func21_68017"}
+2026-12-03T05:20:38Z	read	68019	0xcdac90	{"name": "BSXAudio2GameSound::Func23_68019"}
+2026-12-03T05:20:38Z	read	68020	0xcdad60	{"name": "BSXAudio2GameSound::Func24_68020"}
+2026-12-03T05:20:38Z	read	68021	0xcdadb0	{"name": "BSXAudio2GameSound::Func0_68021"}
+2026-12-03T05:20:38Z	name	67707	0xcccb80	{"addr": "0x140cccb80", "name": "BSAudioManager::UpdateMovingSounds"}
+2026-12-03T05:20:38Z	name	67708	0xccce50	{"addr": "0x140ccce50", "name": "BSAudioManager::SetListenerPosition"}
+2026-12-03T05:20:38Z	name	67709	0xcccea0	{"addr": "0x140cccea0", "name": "BSAudioManager::SetListenerRotation"}
+2026-12-03T05:20:38Z	name	67725	0xccdab0	{"addr": "0x140ccdab0", "name": "BSAudioManager::ProcessMessages"}
+2026-12-03T05:20:38Z	name	67726	0xccdc90	{"addr": "0x140ccdc90", "name": "BSAudioManager::DispatchMessage"}
+2026-12-03T05:20:38Z	name	67727	0xccf5a0	{"addr": "0x140ccf5a0", "name": "BSAudioManager::UpdateActiveSounds"}
+2026-12-03T05:20:38Z	name	67731	0xccfe00	{"addr": "0x140ccfe00", "name": "BSAudioManager::AllocMessage"}
+2026-12-03T05:20:38Z	name	67746	0xcd1030	{"addr": "0x140cd1030", "name": "BSAudioManagerThread::Run"}
+2026-12-03T05:20:38Z	name	67873	0xcd5410	{"addr": "0x140cd5410", "name": "BSGameSound::ComputeLinearVolume"}
+2026-12-03T05:20:38Z	name	67886	0xcd5ab0	{"addr": "0x140cd5ab0", "name": "BSGameSound::SetVolume"}
+2026-12-03T05:20:38Z	name	67887	0xcd5af0	{"addr": "0x140cd5af0", "name": "BSGameSound::Update"}
+2026-12-03T05:20:38Z	name	67890	0xcd5cc0	{"addr": "0x140cd5cc0", "name": "BSGameSound::ComputeFrequencyRatio"}
+2026-12-03T05:20:38Z	name	67944	0xcd6c50	{"addr": "0x140cd6c50", "name": "BSXAudio2EngineCallback::OnProcessingPassEnd"}
+2026-12-03T05:20:38Z	name	67946	0xcd6ef0	{"addr": "0x140cd6ef0", "name": "BSXAudio2EngineCallback::OnCriticalError"}
+2026-12-03T05:20:38Z	name	67947	0xcd6f00	{"addr": "0x140cd6f00", "name": "BSXAudio2Audio::GetGameSound"}
+2026-12-03T05:20:38Z	name	67948	0xcd6fb0	{"addr": "0x140cd6fb0", "name": "BSXAudio2Audio::ReleaseGameSound"}
+2026-12-03T05:20:38Z	name	67952	0xcd7090	{"addr": "0x140cd7090", "name": "BSXAudio2Audio::Init"}
+2026-12-03T05:20:38Z	name	67953	0xcd7470	{"addr": "0x140cd7470", "name": "BSXAudio2Audio::Shutdown"}
+2026-12-03T05:20:38Z	name	67955	0xcd7630	{"addr": "0x140cd7630", "name": "BSXAudio2Audio::CreateSourceVoice"}
+2026-12-03T05:20:38Z	name	67958	0xcd7bb0	{"addr": "0x140cd7bb0", "name": "BSXAudio2Audio::ApplyReverbType"}
+2026-12-03T05:20:38Z	name	67988	0xcd89f0	{"addr": "0x140cd89f0", "name": "BSXAudio2Audio::ConvertReverbParams"}
+2026-12-03T05:20:38Z	name	67990	0xcd8b90	{"addr": "0x140cd8b90", "name": "BSXAudio2AudioListener::ctor"}
+2026-12-03T05:20:38Z	name	67992	0xcd8c90	{"addr": "0x140cd8c90", "name": "BSXAudio2AudioListener::SetPosition"}
+2026-12-03T05:20:38Z	name	67993	0xcd8d40	{"addr": "0x140cd8d40", "name": "BSXAudio2AudioListener::SetOrientation"}
+2026-12-03T05:20:38Z	name	67994	0xcd8da0	{"addr": "0x140cd8da0", "name": "BSXAudio2AudioListener::SetVelocity"}
+2026-12-03T05:20:38Z	name	68003	0xcd9790	{"addr": "0x140cd9790", "name": "BSXAudio2GameSound::Prepare"}
+2026-12-03T05:20:38Z	name	68005	0xcd9b60	{"addr": "0x140cd9b60", "name": "BSXAudio2GameSound::UpdateEmitterPosition"}
+2026-12-03T05:20:38Z	name	68006	0xcda120	{"addr": "0x140cda120", "name": "BSXAudio2GameSound::Update"}
+2026-12-03T05:20:38Z	name	68007	0xcda2e0	{"addr": "0x140cda2e0", "name": "BSXAudio2GameSound::SetEmitterPositionImpl"}
+2026-12-03T05:20:38Z	name	68009	0xcda3e0	{"addr": "0x140cda3e0", "name": "BSXAudio2GameSound::SetDistanceRange"}
+2026-12-03T05:20:38Z	name	68010	0xcda4c0	{"addr": "0x140cda4c0", "name": "BSXAudio2GameSound::SetAttenuationCurve"}
+2026-12-03T05:20:38Z	name	68011	0xcda550	{"addr": "0x140cda550", "name": "BSXAudio2GameSound::DoApplyFrequency"}
+2026-12-03T05:20:38Z	name	68017	0xcdab70	{"addr": "0x140cdab70", "name": "BSXAudio2GameSound::PlayImpl"}
+2026-12-03T05:20:38Z	name	68019	0xcdac90	{"addr": "0x140cdac90", "name": "BSXAudio2GameSound::StopImpl"}
+2026-12-03T05:20:38Z	name	68020	0xcdad60	{"addr": "0x140cdad60", "name": "BSXAudio2GameSound::SetVolumeImpl"}
+2026-12-03T05:20:38Z	name	68021	0xcdadb0	{"addr": "0x140cdadb0", "name": "BSXAudio2GameSound::OutputModelChangedImpl"}
+2026-12-03T05:20:39Z	comment	67707	0xcccb80	{"addr": "0x140cccb80", "comment": "Audio thread: iterates movingSounds, stops sounds whose target NiAVObject went null, else updates emitter position via SetEmitterPositionImpl (68007) or queues MSG_SET_POSITION."}
+2026-12-03T05:20:39Z	comment	67708	0xccce50	{"addr": "0x140ccce50", "comment": "Queues SOUND_MSG::SetListenerPosition (40) onto BSAudioManager message queue. Called from PlayerCharacter::UpdateCameraSignal (40449) and PlaceInCell."}
+2026-12-03T05:20:39Z	comment	67709	0xcccea0	{"addr": "0x140cccea0", "comment": "Queues SOUND_MSG::SetListenerFrontOrientation (41) and SetListenerTopOrientation (42). Called from PlayerCharacter::UpdateCameraSignal (40449)."}
+2026-12-03T05:20:39Z	comment	67725	0xccdab0	{"addr": "0x140ccdab0", "comment": "Audio thread: swaps double-buffered messageQueues under spinlock and drains messages via DispatchMessage (67726)."}
+2026-12-03T05:20:39Z	comment	67726	0xccdc90	{"addr": "0x140ccdc90", "comment": "Audio thread 51-case SOUND_MSG dispatcher: handles Init, Shutdown, Play, Stop, Volume, Position, LoadForPlayback, KillAll, ListenerPos/Orient, OutputModel."}
+2026-12-03T05:20:39Z	comment	67727	0xccf5a0	{"addr": "0x140ccf5a0", "comment": "Audio thread: ticks activeSounds (BSGameSound::Update), reaps finished sounds back to pool, calls UpdateMovingSounds (67707) and IXAudio2::CommitChanges."}
+2026-12-03T05:20:39Z	comment	67731	0xccfe00	{"addr": "0x140ccfe00", "comment": "Pops/allocates a BSSoundMessage (0x40) from freeMessages stack or heap under BSAudioManager spinlock."}
+2026-12-03T05:20:39Z	comment	67746	0xcd1030	{"addr": "0x140cd1030", "comment": "Audio thread entry: loops ProcessMessages (67725) -> Sleep(0) -> UpdateActiveSounds (67727) -> Sleep(sleepMs) until stop flag (+0x60)."}
+2026-12-03T05:20:39Z	comment	67873	0xcd5410	{"addr": "0x140cd5410", "comment": "Computes linear gain in [pow(10,-5), 1.0] from masterVolume * sound->volume * category->GetCategoryVolume() and attenuation fields."}
+2026-12-03T05:20:39Z	comment	67886	0xcd5ab0	{"addr": "0x140cd5ab0", "comment": "Clamps BSGameSound::volume (+0x70) to [1e-5, 1.0] and invokes SetVolumeImpl vfunc."}
+2026-12-03T05:20:39Z	comment	67887	0xcd5af0	{"addr": "0x140cd5af0", "comment": "Base sound tick: checks distance decay/attenuation vs listenerDistance (+0x80) and invokes callbacks/Stop when out of range."}
+2026-12-03T05:20:39Z	comment	67890	0xcd5cc0	{"addr": "0x140cd5cc0", "comment": "Computes playback frequency ratio = (frequency*0.01 +- variance) * category->GetCategoryFrequency() without clamping to [min, 2.0]."}
+2026-12-03T05:20:39Z	comment	67944	0xcd6c50	{"addr": "0x140cd6c50", "comment": "XAudio2 audio-thread callback: interpolates global reverb parameters and calls reverbSubmixVoice->SetEffectParameters unlocked against ApplyReverbType (67958)."}
+2026-12-03T05:20:39Z	comment	67946	0xcd6ef0	{"addr": "0x140cd6ef0", "comment": "XAudio2 OnCriticalError callback: empty nullsub, silently ignores XAudio2/device critical errors."}
+2026-12-03T05:20:39Z	comment	67947	0xcd6f00	{"addr": "0x140cd6f00", "comment": "Allocates 0x220 bytes on g_mainHeap and constructs a BSXAudio2GameSound (67996)."}
+2026-12-03T05:20:39Z	comment	67948	0xcd6fb0	{"addr": "0x140cd6fb0", "comment": "Destroys and frees a BSXAudio2GameSound."}
+2026-12-03T05:20:39Z	comment	67952	0xcd7090	{"addr": "0x140cd7090", "comment": "Loads XAudio2_7.dll, creates IXAudio2 + IXAudio2MasteringVoice (sample rate clamped 20000..48000), X3DAudioInitialize(63), allocates listener (67990), creates reverb submix + callback."}
+2026-12-03T05:20:39Z	comment	67953	0xcd7470	{"addr": "0x140cd7470", "comment": "Stops XAudio2 engine, destroys monitor submixes, mastering voice, unregisters callbacks, releases IXAudio2, frees XAudio2_7.dll."}
+2026-12-03T05:20:39Z	comment	67955	0xcd7630	{"addr": "0x140cd7630", "comment": "Creates IXAudio2SourceVoice (MaxFrequencyRatio=2.0f) routed to masteringVoice + reverbSubmix + monitors."}
+2026-12-03T05:20:39Z	comment	67958	0xcd7bb0	{"addr": "0x140cd7bb0", "comment": "Copies BSIReverbType parameters into globals and sets interpolation endTick without synchronization against OnProcessingPassEnd (67944)."}
+2026-12-03T05:20:39Z	comment	67988	0xcd89f0	{"addr": "0x140cd89f0", "comment": "Converts game reverb parameters to XAUDIO2FX_REVERB_PARAMETERS (calls log10f(DecayHFRatio) without >0 guard or ReverbDelay>=0 clamp)."}
+2026-12-03T05:20:39Z	comment	67990	0xcd8b90	{"addr": "0x140cd8b90", "comment": "Constructs BSAudioListener/BSXAudio2AudioListener; zeros NiPoint3 fields (+0x08..+0x34) and lastTick/speed, leaves X3DAUDIO_LISTENER (+0x40..+0x70) uninitialized."}
+2026-12-03T05:20:39Z	comment	67992	0xcd8c90	{"addr": "0x140cd8c90", "comment": "Updates listener position (+0x08, +0x58); computes speed (+0x3C) dividing by (float)(1000*(TickCount-lastTick)) without dt==0 guard."}
+2026-12-03T05:20:39Z	comment	67993	0xcd8d40	{"addr": "0x140cd8d40", "comment": "Stores listener front (+0x40) and top (+0x4C) vectors (swapping Y/Z for X3DAudio) with no normalization or orthogonality check."}
+2026-12-03T05:20:39Z	comment	67994	0xcd8da0	{"addr": "0x140cd8da0", "comment": "Stores listener velocity (+0x2C, +0x64); has no callers in SkyrimSE.exe."}
+2026-12-03T05:20:39Z	comment	68003	0xcd9790	{"addr": "0x140cd9790", "comment": "Allocates dspSettings matrix buffer (srcCh * dstCh * 4), creates sourceVoice via CreateSourceVoice (67955), marks sound valid/playable."}
+2026-12-03T05:20:39Z	comment	68005	0xcd9b60	{"addr": "0x140cd9b60", "comment": "Computes listenerDistance, calls X3DAudioCalculate(0x3D), and writes dspSettings matrix, reverb send, and LPFDirectCoefficient to sourceVoice unvalidated."}
+2026-12-03T05:20:39Z	comment	68006	0xcda120	{"addr": "0x140cda120", "comment": "Ticks BSGameSound::Update (67887), refreshes emitter position and voice state every 66ms, and feeds streaming XWM packets."}
+2026-12-03T05:20:39Z	comment	68007	0xcda2e0	{"addr": "0x140cda2e0", "comment": "Copies NiPoint3 (swapping Y/Z) to emitter.Position (+0x188) and triggers UpdateEmitterPosition if PositionSet bit was clear."}
+2026-12-03T05:20:39Z	comment	68009	0xcda3e0	{"addr": "0x140cda3e0", "comment": "Stores minDist/maxDist and precomputes 5 attenuation curve points dividing by maxDist (+0x74) without zero check."}
+2026-12-03T05:20:39Z	comment	68010	0xcda4c0	{"addr": "0x140cda4c0", "comment": "Stores 5 attenuation curve gain values (*0.01f) into volumeCurve points."}
+2026-12-03T05:20:39Z	comment	68011	0xcda550	{"addr": "0x140cda550", "comment": "Calls ComputeFrequencyRatio (67890) and passes result to IXAudio2SourceVoice::SetFrequencyRatio without clamping."}
+2026-12-03T05:20:39Z	comment	68017	0xcdab70	{"addr": "0x140cdab70", "comment": "Logs missing position if attenuated, submits initial buffers if needed, and starts sourceVoice."}
+2026-12-03T05:20:39Z	comment	68019	0xcdac90	{"addr": "0x140cdac90", "comment": "Stops/pauses sourceVoice and flushes buffers unless cached/persistent."}
+2026-12-03T05:20:39Z	comment	68020	0xcdad60	{"addr": "0x140cdad60", "comment": "Computes linear volume (67873) and calls IXAudio2SourceVoice::SetVolume."}
+2026-12-03T05:20:39Z	comment	68021	0xcdadb0	{"addr": "0x140cdadb0", "comment": "Applies output model LPF/matrix/curve settings onto sourceVoice."}
+2026-12-03T05:20:39Z	data			{"old": "dword_143273920", "new": "g_audioLoadTaskCount"}
+2026-12-03T05:20:39Z	data			{"old": "qword_143273938", "new": "g_audioPlatform"}
+2026-12-03T05:20:39Z	data			{"old": "qword_143273AE0", "new": "g_reverbSubmixVoice"}
+2026-12-03T05:20:39Z	data			{"old": "dword_143273B08", "new": "g_xaudio2SoundCount"}
+2026-12-03T05:20:39Z	data			{"old": "qword_143273B30", "new": "g_x3dAudioListener"}
+2026-12-04T15:10:06Z	read	67996	0xcd8e00	{"name": "BSXAudio2GameSound::ctor"}
+2026-12-04T15:10:16Z	read		0x6f1a90	{"name": "sub_1406F13B0"}
+2026-12-04T15:10:27Z	read	40449	0x7468b0	{"name": "PlayerCharacter::UpdateCameraSignal"}
+2026-12-04T15:10:56Z	read	68245	0xce3970	{"name": "BSTimer::SetGlobalTimeMultiplier"}
+2026-12-04T15:11:06Z	read	35125	0x5e8a50	{"name": "UpdateTimeSensitiveSoundFrequency"}
+2026-12-04T15:57:17Z	data			{"old": "dword_143273AE8", "new": "g_reverbTransitionEndTick"}
+2026-12-04T15:57:17Z	data			{"old": "dword_143273AEC", "new": "g_reverbTransitionStartTick"}
+2026-12-04T15:57:20Z	comment	410141	0x3273ae8	{"addr": "0x143273ae8", "comment": "Reverb transition end tick (GetTickCount ms); 0 = no transition. Written by ApplyReverbType (67958) after the start tick, read by OnProcessingPassEnd (67944) on the XAudio2 thread, no lock."}
+2026-12-04T15:57:20Z	comment	410142	0x3273aec	{"addr": "0x143273aec", "comment": "Reverb transition start tick. 67944 lerps with t=(now-start)/(end-start): written before end, so a read in between with a running old transition can divide by (oldEnd-newStart), 0 when equal."}
+2026-12-04T15:57:20Z	comment	388363	0x20cc330	{"addr": "0x1420cc330", "comment": "Current reverb parameters (14 dwords, BSIReverbType order): the lerp's start. Set to the target only when a transition ends (67944); ApplyReverbType does not refresh it."}
+2026-12-04T15:57:20Z	comment	388375	0x20cc368	{"addr": "0x1420cc368", "comment": "Target reverb parameters (14 dwords) written by ApplyReverbType (67958) from BSIReverbType vfuncs 0..10."}
+2026-12-04T15:57:24Z	data			{"old": "unk_1420CC330", "new": "g_reverbCurrentParams"}
+2026-12-04T15:57:24Z	data			{"old": "xmmword_1420CC368", "new": "g_reverbTargetParams"}
+2026-12-04T16:37:18Z	comment	68003	0xcd9790	{"addr": "0x140cd9790", "comment": "Allocates dspSettings matrix buffer (srcCh * dstCh * 4), creates sourceVoice via CreateSourceVoice (67955), marks sound valid/playable. The voice callback (this+0xC8) is passed only for streamed data (data source flag 0x2000000, XWM packets fed by 68006); other sounds get none."}
+2026-12-04T16:37:18Z	comment	67955	0xcd7630	{"addr": "0x140cd7630", "comment": "Creates IXAudio2SourceVoice (MaxFrequencyRatio=2.0f) routed to masteringVoice + reverbSubmix + monitors. Sends: mastering (this+0x58) and g_reverbSubmixVoice (410140), then one per output-model monitor; the reverb send's matrix starts at zero (SetOutputMatrix with a zeroed 2-float buffer)."}
+2026-12-04T16:37:59Z	type	67631	0xcc99c0	{"addr": "0x140cc99c0", "kind": "function", "signature": "char __fastcall BSSoundHandle__SetPosition(unsigned int *aHandle, float aX, float aY, float aZ)"}
+2026-12-04T16:38:00Z	name	67631	0xcc99c0	{"addr": "0x140cc99c0", "name": "BSSoundHandle::SetPosition"}
+2026-12-04T16:40:44Z	read	37542	0x68d490	{"name": "Actor::SpeakSound"}
+2026-12-04T16:41:06Z	comment	37542	0x68d490	{"addr": "0x14068d490", "comment": "From 1.6.1170 (instruction offsets require review): Plays a voice file for the actor (lip data, sound handle, output model), queues the line (soundCallBackSet 3). Callers: DialogueResponse processing (39643 path), Actor::UpdateInDialogue, combat grunts (0x8022B0), console SpeakSound. SkyrimCoop: HookSpeakSoundFunction, and copies' NotifyDialogue lines. / 1.7.104 (2026-11-16): the caller's handle (a3) gets the new sound (GetSoundHandleByFile, SetObjectToFollow, played); nothing here stops a line already playing on the actor, so callers stop it first (ActorStopCurrentDialogue, as NotifyDialogue's path does). / 2026-12-04: the voice follows the head node (ActorProcess::GetHeadNode, SetObjectToFollow): a moving sound (67707). SkyrimCoop's Actor::SpeakSound passes exactly the console SpeakSound handler's arguments (0x140370fc0): a local handle, 0, 0x32, 0..0, 1, 1."}
+2026-12-04T16:43:46Z	name		0xcdaa20	{"addr": "0x140cdaa20", "name": "BSXAudio2GameSound::RewindBuffers"}
+2026-12-04T16:44:08Z	data			{"old": "BSXAudio2GameSound::RewindBuffers", "new": ""}
+2026-12-04T16:44:16Z	name	68015	0xcda740	{"addr": "0x140cda740", "name": "BSXAudio2GameSound::RewindBuffers"}
+2026-12-04T16:44:18Z	comment	68015	0xcda740	{"addr": "0x140cda740", "comment": "Rewinds a stopped sound for replay (called by StopImpl 68019 after Stop + FlushSourceBuffers). Streamed data (flag 0x2000000): flushes again, then memcpy's the stream's first two packets (half the preload each) into this sound's two 64 KiB packet buffers (+0x210/+0x218, allocated in Prepare 68003) and resubmits them through 0x140cda9d0; a packet over 0x10000 bytes is memset to zero and still submitted. In-memory data: one SubmitSourceBuffer, with an XAUDIO2_BUFFER_WMA (seek table) for xWMA (format 353)."}
+2026-12-04T18:53:56Z	read	63581	0xbcc7e0	{"name": "BShkbAnimationGraph::sub_63581"}
+2026-12-04T19:51:18Z	name	63584	0xbcd150	{"addr": "0x140bcd150", "name": "BShkbAnimationGraph::ClearPoseOutputs"}
+2026-12-04T19:51:18Z	name	63856	0xbdfa20	{"addr": "0x140BDFA20", "name": "coop_PoseLocalToBoneNodes"}
+2026-12-04T19:51:24Z	comment		0xcd9de0	{"addr": "0x140cd9de0", "comment": "jb after comiss dist, maxDist: unordered sets CF, so a NaN listener distance (a NaN emitter position) goes INTO X3DAudioCalculate. Hex-Rays shows dist < maxDist. The NaN then reaches SetOutputMatrix on the mastering voice (0x140cd9e5d) and the reverb submix (0x140cd9eda): the full mute (docs/re/systems/audio.md). Read 2026-12-04."}
+2026-12-04T19:51:24Z	comment		0xbd2e08	{"addr": "0x140bd2e08", "comment": "63584 after the zero-step update: both pose outputs' tracks cleared (pose track numData 0, onFraction 0), countdowns -FLT_MAX. The engine expects a generate pass (63568) at the next update. A copy on its owner's stream gets none (our 63587 hook clears +0x246), so 63589 -> 63581 poses its skeleton from the cleared outputs: NaN root bone (audio.md, The full mute). Read and measured 2026-12-04."}
+2026-12-04T19:51:24Z	comment		0xbd2df8	{"addr": "0x140bd2df8", "comment": "LoadState's own zero-step forced update (63587): through our HookUpdate on a copy on its stream. Letting the engine's run here does not stop the NaN pose (measured 2026-12-04)."}
+2026-12-04T19:51:24Z	comment		0xbdfa3b	{"addr": "0x140bdfa3b", "comment": "poseLocal (hkQsTransform, 48 bytes a bone) to each bone node's local transform, for the first a3 (LOD) bones. The quaternion is normalised with 1/sqrt(len2) and no zero guard: a zero or denormal quaternion gives an inf/NaN rotation matrix. From 63589 when no generate pass ran. Read 2026-12-04."}
+2026-12-04T19:51:24Z	comment		0xcda2f0	{"addr": "0x140cda2f0", "comment": "vfunc 0x15 (this, NiPoint3*), called from the audio thread (67707 UpdateMovingSounds, the followed node's world translate). No finiteness check. SkyrimCoop hooks it: EmitterGuard refuses a non-finite position."}
+2026-12-04T20:02:59Z	name	63603	0xbd2f20	{"addr": "0x140BD2F20", "name": "BShkbAnimationGraph::Deactivate"}
+2026-12-04T20:02:59Z	name	59284	0xaeb760	{"addr": "0x140AEB760", "name": "coop_hkbGeneratorOutput_CopyOnTracks"}
+2026-12-04T20:02:59Z	name	59298	0xaecbb0	{"addr": "0x140AECBB0", "name": "coop_hkbGeneratorOutput_InitTracks"}
+2026-12-04T20:03:06Z	comment		0xbccc5a	{"addr": "0x140bccc5a", "comment": "The junk pose's source (read 2026-12-04): the foot IK branch copies numData bones from the scratch output into poseLocal with no onFraction check. The scratch output (0x140BD72C0, scrap heap, not zeroed) starts with its pose track's numData = capacity (InitTracks 0x140AECBB0) and CopyOnTracks (0x140AEB760) skips a track whose onFraction is 0. So outputs[0] cleared (63584) + foot IK on (+0x249) + LOD != 0 + no generate pass = every bone of poseLocal is heap junk; 63589 then writes it to the skeleton (NaN root). Without foot IK the other branch copies outputs[0]'s numData (0): harmless."}
+2026-12-04T20:03:06Z	comment		0xaeb7c5	{"addr": "0x140aeb7c5", "comment": "Copies a track's data and numData only when its onFraction > 0; an off track leaves the destination's header as InitTracks made it (pose: numData = capacity) and its data untouched."}
+2026-12-04T20:03:06Z	comment		0xbd2f55	{"addr": "0x140bd2f55", "comment": "Deactivate: outputs cleared (63584), then hkbBehaviorGraph::deactivate (58331), which clears the active byte +0x12C: 63587 and 63589 skip an inactive graph, so it is never posed from the cleared outputs. From 0x140BC14E0 (every graph of a manager), from TESObjectREFR::Revert / FinishLoadGame and TES 13381. Read 2026-12-04."}
+2026-12-04T20:03:06Z	comment		0xbd36f5	{"addr": "0x140bd36f5", "comment": "AddRagdollToWorld clears the outputs (63584) and at once sets outputs[0]'s pose track to numData 0, onFraction 1.0: CopyOnTracks then copies 0 bones, so 63581's foot IK branch writes nothing. The engine's own guard for the cleared-output hazard; 63589 also skips the skeleton write while 63564 says ragdoll. Measured: knockdowns and deaths of on-stream copies give no NaN bone (2026-12-04)."}

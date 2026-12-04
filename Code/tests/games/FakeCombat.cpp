@@ -300,7 +300,7 @@ bool FakeEngine::ReplayAnimation(uint32_t aFormId, const ActionEvent& acAction)
         if (cDropped || !TakeGraphEvent(actor, acAction.EventName))
         {
             ++RefusedAnimations[aFormId];
-            if (!ReplayGraph::Recover(false, acAction.GraphState, [&](std::string_view) {
+            if (!ReplayGraph::Recover(false, acAction.GraphState, cDropped, [&](std::string_view) {
                 return LoadActorGraphState(aFormId, acAction.GraphState);
             }))
             {
