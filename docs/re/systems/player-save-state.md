@@ -98,14 +98,20 @@ IDA 1.7.104 and the duo, read for `guest_keeps_own_state_on_reload` (0 of 6 in t
   `copy-hand-spells.md`) was not read: that the hands come back as saved is measured on the duo, not read.
 - **Ours had.** The record's `CurrentMagicEquipment` was the selection (`Actor::GetMagicEquipment`), and applying it
   (`JoinBridge` `ApplyItems` -> `Actor::SetMagicEquipment` -> `EquipSpell` 38896) put each in its hand: after a host
-  load or a rejoin the guest held the blessing it had only cast, which the harness reset (`unequipall`) cannot lower,
-  and its readied Healing was gone. A copy's spawn read the same selection: the host's copy of the guest held the
-  blessing its owner did not. Now `Actor::GetMagicEquipment` (the record's and a copy's spells) reports what the hands
-  hold, the selection only without a process; GameTests "A guest's hands hold after a host load and a rejoin what they
-  held, not a spell a cast only selected". The console has no `unequipspell` (only Papyrus registers `UnequipSpell`):
-  the harness lowers a hand's spell with `lower_spells` (`UnEquipSpell` 38903). A hand the record holds no spell in
-  lowers the spell the loaded save's player held there (the host's player's, on a host-world join or a party reload):
-  `SetMagicEquipment` only equips, and a learned spell stays held over the inventory's removal.
+  load or a rejoin the guest held the blessing it had only cast, and its readied Healing was gone. A copy's spawn read
+  the same selection: the host's copy of the guest held the blessing its owner did not. Now `Actor::GetMagicEquipment`
+  (the record's and a copy's spells) reports what the hands hold, the selection only without a process; GameTests "A
+  guest's hands hold after a host load and a rejoin what they held, not a spell a cast only selected".
+- **The apply was add-only for magic.** Items are clear-then-apply (the save's own stacks go, worn ones unequipped,
+  then the record's), but spells and shouts are no inventory items: a hand's spell is `AIProcess::equippedObject`, the
+  voice `Actor::equippedShout` (`+0x1E8`), and `SetMagicEquipment` only equips. So the guest kept a spell or a shout
+  the loaded save's player (the host's) had where its record has none. Now `ApplyItems` starts with
+  `Actor::UnEquipAll`: worn stacks and the hands' spells (38899 lowers each hand's `SpellItem` after its worn walk,
+  read), then the voice (`UnequipShout` 38904 -> 38935 -> `Actor__SetEquippedShout` 38770 with null, read; it was
+  gated on form types 41 and 42, never a shout 119 nor a power 22). Duo: `host_loads_party` has the host ready
+  Flames and Unrelenting Force before its save, and the guest's hands and shout stay its own.
+- **The harness reset's `unequipall` did nothing on the guest:** the guest's console sends it to the host
+  (`console.md`, "A guest's `player.unequipall`"). The reset unequips through `unequip_all` (`Actor::UnEquipAll`).
 - **The record a leave sends was lost.** A guest's leave sends its record (`GuestRecord::OnLeaving`) and closes the
   connection. `enet_peer_disconnect` resets the peer's queues (`enet_peer_reset_queues`), and a host receiving the
   disconnect in the same `enet_host_service` as the record resets its queues too (`enet_protocol_handle_disconnect`):

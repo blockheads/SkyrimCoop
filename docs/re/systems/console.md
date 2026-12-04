@@ -79,3 +79,18 @@ scenario's to check.
 | 22000 | `AddItem` handler | Evaluates `TESLevItem` via `InventoryChanges::AddLeveledListResults` (`16127`, `0x14023BEE0`, read in IDA 1.7.104), dispatching through actor vfunc `0x5A` (`37525`) or `AddToInventoryChanges` (`19688`). |
 | 22002 / 22004 | `Drop` / `DropMe` handlers | Read in IDA on 1.7.104: call `Actor::RemoveItem` (`37797` → `TESObjectREFR::RemoveItem` `19689`) with `ITEM_REMOVE_REASON = 3` (`kDropping`), bypassing `PlayerCharacter::DropObject` (`40454`). |
 | 22104 / 22532 | `PlaceAtMe` / `PlaceLeveledActorAtMe` handlers | Read in IDA on 1.7.104 & 1.6.1170: call `TESObjectREFR::PlaceAtMe` (`22511`) → `TESDataHandler::CreateReferenceAtLocation` (`13723`). |
+
+## A guest's `player.unequipall` (2026-12-04, IDA 1.7.104 read, duo measured)
+
+- **Read:** the command table's `UnequipAll` entry (opcode `0x12CD`, `0x14208caa0`) has `referenceFunction` (`+0x20`) 0,
+  though its handler (22352) unequips the line's reference (it casts it to `Actor` and calls `UnequipAll` 38899; no
+  reference, nothing). `EquipSpell`'s entry (`0x142089da0`) has 1.
+- **So a guest sends it to the host:** `HookOperation` (23329) takes the target only for a reference function, and
+  `ClassifyConsoleCommand` routes a world function without a local player target to the host, its `player.` prefix
+  stripped. The host runs a bare `unequipall` on no reference.
+- **Measured:** on the guest, `player.unequipall` changed nothing (both hand spells and the four armor pieces stayed;
+  it printed nothing); on the host it unequipped everything; our `Actor::UnEquipAll` through the harness emptied the
+  guest's hands and armor.
+- **Open:** the table's flag does not say which non-reference functions act on their reference, and the line's
+  `player.` prefix alone cannot decide it (`player.setstage MQ101 10` names the player and changes a quest). The
+  harness reset unequips through `unequip_all` meanwhile (`bugs.md`, "A guest's console line on its own player").

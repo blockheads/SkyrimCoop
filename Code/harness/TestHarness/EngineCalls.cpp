@@ -1364,6 +1364,12 @@ void UnequipAllUnsynced(uint32_t aFormId) noexcept
     }
 }
 
+void UnequipAll(uint32_t aFormId) noexcept
+{
+    if (Actor* pActor = GetActor(aFormId))
+        pActor->UnEquipAll();
+}
+
 void LowerHandSpells(uint32_t aFormId) noexcept
 {
     Actor* pActor = GetActor(aFormId);

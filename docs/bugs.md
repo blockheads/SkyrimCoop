@@ -122,6 +122,7 @@ every other section needs the duo.
 - [A ridden-across horse's copy gone](#a-ridden-across-horses-copy-gone): small
 - [A party quest item left on the copies](#a-party-quest-item-left-on-the-copies): small
 - [A leave's last record over Steam or an instant rejoin](#a-leaves-last-record-over-steam-or-an-instant-rejoin): medium
+- [A guest's console line on its own player](#a-guests-console-line-on-its-own-player): medium
 - [Seen once in the timed run of 2026-12-03](#seen-once-in-the-timed-run-of-2026-12-03): small
 
 **Test tools**
@@ -1271,6 +1272,18 @@ without our event is not known. The host's side,
 Agent task: trace the guest's shout through the hold (`trace_start`): its graph events and the spell it casts.
 
 Size: small. Needs: the duo.
+
+### A guest's console line on its own player
+
+A guest's `player.unequipall` does nothing: the engine's table marks `UnequipAll` no reference function, so the guest
+sends it to the host with its `player.` prefix stripped, and the host runs it on no reference (`console.md`, "A guest's
+`player.unequipall`", measured 2026-12-04). Other non-reference functions whose handler acts on the line's reference
+likely do the same. The prefix alone cannot decide where it runs (`player.setstage` changes a quest).
+
+Agent task: find which non-reference functions' handlers act on their reference (the handler's code, as player natives
+are decided), run those locally for the local player; a `ConsoleCommandRules` unit case and a GameTests console flow.
+
+Size: medium. Needs: IDA, then no duo until the check.
 
 ### A leave's last record over Steam or an instant rejoin
 

@@ -185,11 +185,10 @@ class Fixtures:
                     verb = "additem" if change > 0 else "removeitem"
                     ctx.run_console(f"player.{verb} {int(item):08X} {abs(change)}", _game=_game)
         if sorted(me.get("equipment", [])) != home["equipment"] or ctx.foreign_in_hands(state, home):
-            ctx.run_console("player.unequipall", _game=_game)
+            # Not the console's unequipall: a guest's goes to the host (no reference function in the engine's table).
+            _game.rpc({"cmd": "unequip_all"})
             for item in home["equipment"]:
                 ctx.run_console(f"player.equipitem {item:08X}", _game=_game)
-            # unequipall leaves a spell in hand (the console has no unequipspell).
-            _game.rpc({"cmd": "lower_spells"})
         if home.get("level") and ctx.game_state(instance).get("level") != home["level"]:
             ctx.run_console(f"player.setlevel {home['level']}", _game=_game)
         values = me.get("values") or {}

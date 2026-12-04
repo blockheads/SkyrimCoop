@@ -34,3 +34,13 @@ time	op	id	rva	item
 2026-12-04T17:12:53Z	name	38906	0x6dcfc0	{"addr": "0x1406DCFC0", "name": "ActorEquipManager__EquipQueuedObjects"}
 2026-12-04T17:12:53Z	name	38908	0x6dd410	{"addr": "0x1406DD410", "name": "ActorEquipManager__ToggleSpell"}
 2026-12-04T17:12:53Z	name	35799	0x62a9c0	{"addr": "0x14062A9C0", "name": "BGSSaveLoadManager__ScanSaveFolder"}
+2026-12-04T20:56:29Z	read	38904	0x6dce10	{"name": "ActorEquipManager::UnequipShout"}
+2026-12-04T20:56:39Z	read	38935	0x6df550	{"name": "coop_RealUnEquipShout"}
+2026-12-04T20:56:46Z	read	38770	0x6d6e90	{"name": "Character::sub_38770"}
+2026-12-04T20:56:49Z	name	38770	0x6d6e90	{"addr": "0x1406d6e90", "name": "Actor__SetEquippedShout"}
+2026-12-04T20:56:51Z	comment	38770	0x6d6e90	{"addr": "0x1406d6e90", "comment": "Sets Actor::equippedShout (+0x1E8, a TESShout 119 or a power SpellItem 22): an unequip event for the old one, an equip event for the new; null clears the voice slot."}
+2026-12-04T20:56:51Z	comment		0x6df6ee	{"addr": "0x1406df6ee", "comment": "Unequipping a shout clears the voice slot (38770 with null)."}
+2026-12-04T21:00:20Z	read	38899	0x6dc8a0	{"name": "coop_unequipAll"}
+2026-12-04T21:02:12Z	read	22352	0x35c5b0	{"name": "GameFunc::handler::UnequipAll"}
+2026-12-04T21:08:26Z	comment	365533	0x208caa0	{"addr": "0x14208caa0", "comment": "SCRIPT_FUNCTION UnequipAll (opcode 0x12CD): referenceFunction (+0x20) is 0, yet its handler 22352 unequips the line's reference (player.unequipall). EquipSpell's entry (0x142089da0) has 1."}
+2026-12-04T21:08:26Z	comment	22352	0x35c5b0	{"addr": "0x14035c5b0", "comment": "Console UnequipAll: casts the line's reference to Actor and calls ActorEquipManager::UnequipAll 38899; nothing without one."}

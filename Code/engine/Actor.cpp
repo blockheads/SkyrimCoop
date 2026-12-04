@@ -862,14 +862,10 @@ void Actor::SetFactionRank(const TESFaction* apFaction, int8_t aRank) noexcept
 
 void Actor::UnEquipAll() noexcept
 {
+    // Worn stacks and the hands' spells (38899), then the voice slot: a shout or a power (38904 clears it, 38770).
     EquipManager::Get()->UnequipAll(this);
-
-    // Taken from skyrim's code shouts can be two form types apparently
-    if (equippedShout && ((int)equippedShout->formType - 41) <= 1)
-    {
+    if (equippedShout)
         EquipManager::Get()->UnEquipShout(this, equippedShout);
-        equippedShout = nullptr;
-    }
 }
 
 void Actor::RemoveFromAllFactions() noexcept

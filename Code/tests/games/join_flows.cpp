@@ -243,8 +243,13 @@ SCENARIO("A guest's hands hold after a host load and a rejoin what they held, no
     party.Until([&] { const auto* cpRecord = Records(host).Find(cKey);
                       return cpRecord && cpRecord->Items.CurrentMagicEquipment.RightHandSpell == GameId(0, kHealing); },
                 "the host keeps the guest's readied spell for its saves");
-    // The host's player holds a spell in the hand the guest's holds none in: the guest's load of its save gets no hold of it.
-    party.As(host, [&] { hostEngine.EquipsSpell(FakeEngine::kPlayer, GameId(0, kBlessing), 0); });
+    // The host's player holds a spell in the hand the guest's holds none in, and a shout the guest has none of: the
+    // guest's load of its save takes neither (JoinBridge clears the save's player's magic, then applies the record).
+    constexpr uint32_t kUnrelentingForce = 0x13E07;
+    party.As(host, [&] {
+        hostEngine.EquipsSpell(FakeEngine::kPlayer, GameId(0, kBlessing), 0);
+        hostEngine.EquipsShout(FakeEngine::kPlayer, GameId(0, kUnrelentingForce));
+    });
     HostSaves(party, "Chosen");
     // Readied after the save: the load rolls it back, in the host's kept record too (its leave for the load sends none).
     constexpr uint32_t kFlames = 0x12FCC;
@@ -255,9 +260,11 @@ SCENARIO("A guest's hands hold after a host load and a rejoin what they held, no
                 "the party loads the chosen save and the guest rejoins", {}, nullptr,
                 std::chrono::seconds{static_cast<int64_t>(JoinService::kLoadSeconds)});
     CHECK(cHands() == std::array{0u, kHealing});
+    CHECK_FALSE(guestEngine.ReadPlayer().Items.CurrentMagicEquipment.Shout);
     for (int i = 0; i < 30; ++i)
         party.Frame();
     CHECK_FALSE(Records(host).Find(cKey)->Items.CurrentMagicEquipment.LeftHandSpell);
+    CHECK_FALSE(Records(host).Find(cKey)->Items.CurrentMagicEquipment.Shout);
 
     // Readied as it leaves: the record its leave sends reaches the host (enet_peer_disconnect drops what is queued).
     party.As(guest, [&] { guestEngine.EquipsSpell(FakeEngine::kPlayer, GameId(0, kFlames), 0); });

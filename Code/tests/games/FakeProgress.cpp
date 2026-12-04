@@ -326,12 +326,12 @@ void FakeEngine::ApplyPlayer(const PlayerRecord& acRecord) noexcept
         if (cEntry.Count > 0 && OwnItem(cEntry))
             cPlayer.Items.Entries.push_back(cEntry);
     cPlayer.Items.CurrentMagicEquipment = acRecord.Items.CurrentMagicEquipment;
-    // Actor::SetMagicEquipment: EquipSpell (38896) puts each spell the record names in its hand.
+    // As JoinBridge's ApplyItems: everything the save's player had equipped came off; the record's spells go on.
     for (const auto& [cHand, cSpell] : {std::pair{0u, acRecord.Items.CurrentMagicEquipment.LeftHandSpell},
                                         std::pair{1u, acRecord.Items.CurrentMagicEquipment.RightHandSpell}})
         if (ActorHas3D(kPlayer))
         {
-            cPlayer.HeldSpells[cHand] = ::ItemForm(cSpell); // none: JoinBridge lowers the save's player's spell
+            cPlayer.HeldSpells[cHand] = ::ItemForm(cSpell);
             if (cSpell)
                 cPlayer.HeldWeapons[cHand] = 0; // one object a hand
         }

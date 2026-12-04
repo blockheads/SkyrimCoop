@@ -3,6 +3,8 @@ import argparse
 import time
 from ..common import (
     ACTIVATE_KEY,
+    FLAMES,
+    UNRELENTING_FORCE,
     BOOT_TIMEOUT,
     WORLD_TIMEOUT,
     BACK_TAB,
@@ -238,6 +240,13 @@ class JoinActions:
         # Save sync: each save the host makes goes ahead to the guest's store (My Games/.../SkyrimCoop/worlds).
         worlds = ctx.game("client").my_games / "SkyrimCoop" / "worlds"
         held = set(worlds.glob("*.world"))
+        # The host's player readies a spell and a shout the guest's has none of: the guest's load of the save applies
+        # its own record over the host's player, everything equipped off first (JoinBridge's ApplyItems).
+        magic = ctx.player_record("client")["magic"]
+        if magic["left"] != "0:0" or magic["shout"] != "0:0":
+            raise ctx.failure(f"[client] holds a left spell or a shout before the save: {magic}")
+        ctx.console_on("", f"player.equipspell {FLAMES:X} left")
+        ctx.console_on("", f"player.equipshout {UNRELENTING_FORCE:X}")
         if quick or menu:
             chosen = ctx.make_host_quicksave()
         else:
@@ -277,6 +286,8 @@ class JoinActions:
         if (done := timing() or {}).get("payload_bytes"):
             raise ctx.failure(f"the guest held the save, and the load sent it again: {done}")
         ctx.party_restored(guest_level)
+        if (now := ctx.player_record("client")["magic"]) != magic:
+            raise ctx.failure(f"[client] the load left it the host's magic: {now}, its own {magic}")
         for instance in ("", "client"):
             if ctx.player_record(instance)["name"] != names[instance]:
                 raise ctx.failure(f"[{instance or 'host'}] the load restored another player's character")

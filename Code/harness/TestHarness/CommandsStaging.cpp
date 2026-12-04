@@ -79,6 +79,14 @@ nlohmann::json Strip(Harness&, const nlohmann::json& acRequest)
     return Ok();
 }
 
+// {"cmd": "unequip_all", "actor": id}: unequips everything, its copies following (EngineCalls::UnequipAll). A guest's
+// console `player.unequipall` goes to the host (UnequipAll is no reference function in the engine's table).
+nlohmann::json UnequipAllCommand(Harness&, const nlohmann::json& acRequest)
+{
+    EngineCalls::UnequipAll(acRequest.value("actor", 0x14u));
+    return Ok();
+}
+
 // {"cmd": "lower_spells", "actor": id}: the spells its hands hold are lowered (EngineCalls::LowerHandSpells).
 nlohmann::json LowerSpells(Harness&, const nlohmann::json& acRequest)
 {
@@ -328,7 +336,7 @@ nlohmann::json Wake(Harness&, const nlohmann::json& acRequest)
 
 constexpr Command cCommands[] = {
     {"console", true, &Console}, {"console_result", false, &ConsoleResult}, {"menu", false, &Menu}, {"menu_flags", false, &MenuFlags}, {"first_person", true, &FirstPerson}, {"third_person", true, &ThirdPerson},
-    {"strip", true, &Strip}, {"lower_spells", true, &LowerSpells},     {"reset_worn", true, &ResetWorn}, {"reset_3d", true, &Reset3DCommand},     {"face", true, &Face},  {"place", true, &Place}, {"swing_cast", true, &SwingCast}, {"aim_swing", true, &AimSwing}, {"last_swing", false, &LastSwing}, {"ragdoll_adds", false, &RagdollAdds}, {"ragdoll_out", false, &RagdollOut},
+    {"strip", true, &Strip}, {"unequip_all", true, &UnequipAllCommand}, {"lower_spells", true, &LowerSpells},     {"reset_worn", true, &ResetWorn}, {"reset_3d", true, &Reset3DCommand},     {"face", true, &Face},  {"place", true, &Place}, {"swing_cast", true, &SwingCast}, {"aim_swing", true, &AimSwing}, {"last_swing", false, &LastSwing}, {"ragdoll_adds", false, &RagdollAdds}, {"ragdoll_out", false, &RagdollOut},
     {"freeze", true, &Freeze},   {"move_actor", true, &MoveActor}, {"put_package", true, &PutPackage}, {"copy_do_nothing", true, &CopyDoNothing}, {"store_package_in_extra", true, &StorePackageInExtra}, {"promote_reference", true, &PromoteReferenceCommand}, {"put_on_mount", true, &PutOnMount}, {"board_ridden", true, &BoardRidden}, {"seat_on_mount", true, &SeatOnMountCommand}, {"sit_on_mount_quick", true, &SitOnMountQuickCommand}, {"take_reins", true, &TakeReinsCommand}, {"graph_event", true, &GraphEventCommand}, {"activate_text", true, &ActivateTextCommand}, {"name_data", true, &NameDataCommand}, {"set_name", true, &SetNameCommand}, {"clear_map_marker", true, &ClearMapMarker},
     {"wake", true, &Wake},
     {"body_velocity", true, &BodyVelocity},
