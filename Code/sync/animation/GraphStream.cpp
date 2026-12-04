@@ -171,14 +171,6 @@ void GraphReplayer::Restart() noexcept
 
 size_t GraphReplayer::Run(uint64_t aPlaybackTick, IGraphTarget& aTarget)
 {
-    const size_t cUpdates = RunOps(aPlaybackTick, aTarget);
-    if (!aTarget.HasPose())
-        aTarget.KeepSkeleton();
-    return cUpdates;
-}
-
-size_t GraphReplayer::RunOps(uint64_t aPlaybackTick, IGraphTarget& aTarget)
-{
     // Clip files loading hold the stream, a bounded number of runs (a load the process cancels never ends).
     bool waited = false;
     const auto cHeld = [&] {
@@ -658,6 +650,15 @@ void GraphStreams::SeeGraph(uint32_t aFormId, const void* apGraph)
 }
 
 size_t GraphStreams::Replay(uint32_t aFormId, IGraphTarget& aTarget, const void* apGraph, uint32_t aProject)
+{
+    // Every way out: its generate pass is suppressed whether or not its ops ran.
+    const size_t cUpdates = ReplayOps(aFormId, aTarget, apGraph, aProject);
+    if (!aTarget.HasPose())
+        aTarget.KeepSkeleton();
+    return cUpdates;
+}
+
+size_t GraphStreams::ReplayOps(uint32_t aFormId, IGraphTarget& aTarget, const void* apGraph, uint32_t aProject)
 {
     const auto pCopied = FindCopied(aFormId);
     if (!pCopied)

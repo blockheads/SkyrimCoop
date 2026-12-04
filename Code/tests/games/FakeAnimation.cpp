@@ -264,6 +264,7 @@ bool FakeEngine::LoadActorGraphState(uint32_t aFormId, const std::string& acStat
     {
         // BShkbAnimationGraph::LoadState (63602): its outputs cleared and its countdowns unset (63584), +0x246 set.
         auto& graph = Actors.at(aFormId).Graph;
+        ++graph.StateLoads;
         graph.Pose.clear();
         graph.OutputsCleared = true;
         graph.Updated = true;

@@ -1894,10 +1894,8 @@ TEST_CASE("A copy starting mid-idle holds the props its owner's idle drew before
     CHECK(guest.Actors.at(cCopy).AnimObjects == cOwner.AnimObjects);
 }
 
-// The full mute (docs/re/systems/audio.md): an owner on its own body (getting off its horse) is not streamed, so its
-// action carries its whole graph state. Its copy stages the action; its sync point arrives before its animation job
-// plays it. On the stream the replay is refused and loads that state, which clears its outputs with no generate pass
-// to follow, and a line said from its NaN head silences the guest's game for good.
+// The full mute (docs/re/systems/audio.md): a copy staged its owner's action carrying her graph state, then was back
+// on its stream before its job played it; the refusal loaded that state there.
 TEST_CASE("A replay step staged before its copy is back on its stream loads no graph state there", "[animation][audio][replay-graph]")
 {
     Party party(1, SmokeWorld, true);
@@ -1956,6 +1954,7 @@ TEST_CASE("A replay step staged before its copy is back on its stream loads no g
         REQUIRE_FALSE(host.Actors.at(dorthe).LatestAnimation.GraphState.empty());
     });
     party.Until([&] { return cStep.Phase.load() == Step::kAction; }, "the copy staged her turn", cWhy);
+    const uint32_t cLoadsBefore = guest.Actors.at(cCopy).Graph.StateLoads;
     // Her clip ends.
     host.Actors.at(dorthe).InPairClip = false;
     REQUIRE(streams.Held(cCopy));
@@ -1965,6 +1964,7 @@ TEST_CASE("A replay step staged before its copy is back on its stream loads no g
     INFO(std::format("held {} owner sit {} streaming {} phase {}", streams.Held(cCopy), host.SitState(dorthe), party.Host().GetGraphStreams().Streaming(dorthe), cStep.Phase.load()));
     REQUIRE(streams.OnStream(cCopy));
     REQUIRE(guest.RefusedAnimations[cCopy] > 0); // the job played it on the stream
+    CHECK(guest.Actors.at(cCopy).Graph.StateLoads == cLoadsBefore); // the refusal loaded no state on the stream
     const size_t cLines = guest.Lines.size();
     party.Until([&] {
         party.Host().GetDispatcher().trigger(DialogueEvent(dorthe, "dorthe.fuz"));
@@ -1974,8 +1974,7 @@ TEST_CASE("A replay step staged before its copy is back on its stream loads no g
     CHECK_FALSE(guest.AudioDead);
 }
 
-// The rule under the full mute, whatever loads the state: a copy on its stream whose outputs hold no pose keeps its
-// skeleton until its owner's next generate pass (IGraphTarget::KeepSkeleton).
+// The rule under the full mute: a copy on its stream with no pose keeps its skeleton (IGraphTarget::KeepSkeleton).
 TEST_CASE("A saved graph state loaded on a copy on its stream never poses its skeleton from cleared outputs", "[animation][audio][replay-graph]")
 {
     Party party(1, SmokeWorld, true);

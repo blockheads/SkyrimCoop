@@ -46,10 +46,6 @@ std::span<const Command> ActionCommands();
 // Whole-process stack sampling (Sampler.cpp): coop_test.py profile --stacks.
 std::span<const Command> SamplerCommands();
 void StopSampler() noexcept;
-namespace AudioWatch
-{
-std::span<const Command> Commands();
-}
 
 nlohmann::json Ok();
 nlohmann::json Error(std::string_view aMessage);

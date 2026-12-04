@@ -786,29 +786,29 @@ TEST_CASE("A prop is drawn when visible, or its attached model is not hidden", "
     CHECK_FALSE(IsDrawn(false, true, 1));  // attached, still hidden
 }
 
-TEST_CASE("A copy whose output holds no pose keeps its skeleton until its owner's next generate pass", "[graph-stream]")
+TEST_CASE("A copy whose output holds no pose keeps its skeleton, whether or not its ops ran", "[graph-stream]")
 {
-    // Skyrim (duo, 2026-12-04): a saved state's load on a copy on its stream cleared its outputs; the frame's pose-out
-    // wrote heap junk to its skeleton, a NaN root bone (audio.md, The full mute).
-    GraphRecorder recorder;
-    ToyGraph owner, copy;
-    OwnerUpdate(recorder, owner, 1, 0.016f);
-    recorder.Generate(1);
-    owner.Generate();
-    GraphReplayer replayer;
-    replayer.Load(Point(owner, recorder.Updates()));
-    OwnerUpdate(recorder, owner, 2, 0.016f);
-    recorder.Generate(2);
-    owner.Generate();
-    const GraphOps cOps = Batch(recorder);
-    replayer.Feed(cOps.Runs[0], cOps.Frames);
-    CHECK(replayer.Run(1, copy) == 0);
-    CHECK(copy.Calls == std::vector<std::string>{"load"}); // it has a pose: nothing kept
-    copy.Calls.clear();
+    // Skyrim (duo, 2026-12-04): a state load on a copy on its stream cleared its outputs; the frame's pose-out wrote
+    // heap junk to its skeleton, a NaN root bone (audio.md, The full mute).
+    GraphStreams streams;
+    GraphOpsRun run{1, 0, {{.Frame = 0}}};
+    streams.Feed(0x99, run, {{1, 0.016f}});
+    ToyGraph copy;
+    Payloads::GraphSyncPoint point = Point(copy, 0);
+    point.Project = 7;
+    streams.Load(0x99, point);
+    streams.SetPlayback(0x99, 100);
+    CHECK(streams.Replay(0x99, copy, &copy, 7) == 1);
+    CHECK(std::ranges::count(copy.Calls, "keep skeleton") == 0); // it has a pose: nothing kept
     copy.Pose = false;
-    CHECK(replayer.Run(1, copy) == 0); // no op due this frame
-    CHECK(copy.Calls == std::vector<std::string>{"keep skeleton"});
     copy.Calls.clear();
-    CHECK(replayer.Run(2, copy) == 1);
-    CHECK(copy.Calls == std::vector<std::string>{"update", "generate"}); // generated again: posed as ever
+    CHECK(streams.Replay(0x99, copy, &copy, 7) == 0); // no op due this frame
+    CHECK(copy.Calls == std::vector<std::string>{"keep skeleton"});
+    // A point of another project's: dropped before any op runs, and its pose still kept.
+    streams.Load(0x99, point);
+    ToyGraph other;
+    other.Pose = false;
+    streams.SeeGraph(0x99, &other);
+    CHECK(streams.Replay(0x99, other, &other, 8) == 0);
+    CHECK(other.Calls == std::vector<std::string>{"keep skeleton"});
 }

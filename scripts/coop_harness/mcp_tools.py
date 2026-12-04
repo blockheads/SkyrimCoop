@@ -4,7 +4,6 @@ import contextlib
 import functools
 import inspect
 import json
-import math
 import os
 import re
 import subprocess
@@ -110,7 +109,7 @@ def forget_old_crashes():
 
 @tool
 def duo_start(cell: str = "QASmoke", save: str = "", wait: int = 90, disable_hooks: str = "", heap_history: int = 0,
-              plugins: str = "", pack: bool | str = False, audio_volume: float = 0.0, pulse_sink: str = "") -> dict:
+              plugins: str = "", pack: bool | str = False) -> dict:
     """Holds the shared duo (coop_harness/duo_lock.py) and boots both games in the background; then call duo_wait.
     Waits up to `wait` seconds in the queue; if still busy, fails keeping this session's place: call again within 5
     minutes or the place lapses (duo_stop gives it up). This server holds the duo until duo_stop or until it exits,
@@ -120,17 +119,14 @@ def duo_start(cell: str = "QASmoke", save: str = "", wait: int = 90, disable_hoo
     both games record the engine's last N million allocations and frees and count double frees (HeapHistory.h; the
     verb expect_no_double_free). plugins: bundled mods both games load (common.MOD_PLUGINS, comma separated: USSEP and
     Alternate Start); without it they load none. pack: true, a pack name, or a pack directory (COOP_PACK,
-    docs/design/testing.md: The pack duo), its runtime and load order; switching needs the duo stopped. audio_volume:
-    master volume (0.0..1.0); >0 routes Linux host and guest audio through the ALSA null device unless pulse_sink is set
-    (routes host through real winepulse.drv to that PulseAudio/PipeWire sink)."""
+    docs/design/testing.md: The pack duo), its runtime and load order; switching needs the duo stopped."""
     target = _resolve_pack_target(pack)
     if not _pack_matches(target):
         if duo["process"] and duo["process"].poll() is None or any(game.read_status() for game in session.games):
             return {"ok": False, "error": f"the duo runs {'without' if pack else 'on'} the pack: duo_stop first"}
         _switch_pack(target)
         next_pack = _canonical_pack_arg(target)
-        return sys.modules[__name__].TOOLS["duo_start"](cell, save, wait, disable_hooks, heap_history, plugins,
-                                                        next_pack, audio_volume, pulse_sink)
+        return sys.modules[__name__].TOOLS["duo_start"](cell, save, wait, disable_hooks, heap_history, plugins, next_pack)
     held = (lock := session.duo_lock(OWNER)) is not None and lock.role in ("holder", "joined")
     session.duo_claim(OWNER, f"repro session in {cell}", wait_seconds=wait, keep_place=True, capped=True)
     if not held:  # a new hold: crash logs from before it are other runs'; a repeated call keeps this run's
@@ -147,8 +143,6 @@ def duo_start(cell: str = "QASmoke", save: str = "", wait: int = 90, disable_hoo
     if save:
         command += ["--save", save]
     command += ["--plugins", plugins]
-    vol = max(0.0, min(1.0, float(audio_volume))) if math.isfinite(audio_volume) else 0.0
-    sink = pulse_sink.strip()
     env = dict(os.environ)
     if PACK:
         env.update(PACK["pin_env"])
@@ -158,17 +152,9 @@ def duo_start(cell: str = "QASmoke", save: str = "", wait: int = 90, disable_hoo
         env["SKYRIMCOOP_DISABLE_HOOKS"] = disable_hooks
     if heap_history:
         env["SKYRIMCOOP_HEAP_HISTORY"] = str(heap_history)
-    if vol > 0.0:
-        env["COOP_AUDIO_VOLUME"] = f"{vol:.4f}"
-    else:
-        env.pop("COOP_AUDIO_VOLUME", None)
-    if sink:
-        env["COOP_PULSE_SINK"] = sink
-    else:
-        env.pop("COOP_PULSE_SINK", None)
     duo["process"] = subprocess.Popen(command, cwd=ROOT, env=env, stdout=duo["log"].open("w"), stderr=subprocess.STDOUT)
     return {"ok": True, "booting": True, "log": str(duo["log"]), "disabled_hooks": disable_hooks, "heap_history": heap_history,
-            "plugins": plugins, "pack": PACK and PACK["name"], "audio_volume": vol, "pulse_sink": sink}
+            "plugins": plugins, "pack": PACK and PACK["name"]}
 
 
 def _normalize_pack_arg(pack):
@@ -889,52 +875,3 @@ def log(game: str = "host", pattern: str = "", since: str = "last", limit: int =
     shared["logs"][str(path)] = size
     matched = [line for line in lines if not pattern or re.search(pattern, line)]
     return {"ok": True, "lines": matched[-limit:], "matched": len(matched), "file": str(path)}
-
-
-@tool
-def audio_state(game: str = "both") -> dict:
-    """Reads BSAudioManager, XAudio2_7 performance data, and listener state from `game` (host, guest, or both)."""
-    targets = (("host", ""), ("guest", "client")) if game == "both" else ((game, _game(game)),)
-    return {"ok": True, **{label: _jsonable(session.player_command(inst, {"cmd": "audio_state"})) for label, inst in targets}}
-
-
-@tool
-def audio_watch(action: str = "read", game: str = "both") -> dict:
-    """Watches audio emitter/DSP/frequency/listener/reverb/voice faults (`action`: start, read, stop) on host, guest, or both."""
-    targets = (("host", ""), ("guest", "client")) if game == "both" else ((game, _game(game)),)
-    return {"ok": True, **{label: _jsonable(session.player_command(inst, {"cmd": "audio_watch", "action": action})) for label, inst in targets}}
-
-
-@tool
-def audio_stress(action: str = "read", game: str = "both", per_frame: int = 4, hold_ms: int = 300, actor: str = "",
-                 voices: str = "") -> dict:
-    """Plays every sound descriptor at the player in turn, `per_frame` a frame, each stopped after `hold_ms`
-    (`action`: start, read, stop), so sounds load, decode and unload fast; audio_watch must be started. With `actor`
-    (hex form id) and `voices` (a JSON file listing voice .wav paths), that actor also stops its line and says the next
-    every hold_ms, as a copy does for each of its owner's lines (per_frame 0: voices only). The reply counts plays,
-    lines said, tapped voices and voices whose decoded output went NaN (their names are in the log)."""
-    targets = (("host", ""), ("guest", "client")) if game == "both" else ((game, _game(game)),)
-    request = {"cmd": "audio_stress", "action": action, "per_frame": per_frame, "hold_ms": hold_ms, "actor": actor or "0",
-               "voices": json.loads(Path(voices).read_text()) if voices else []}
-    return {"ok": True, **{label: _jsonable(session.player_command(inst, request)) for label, inst in targets}}
-
-
-@tool
-def copy_graph_reload(actors: str, rounds: int = 50, gap_ms: int = 60) -> dict:
-    """Loads each owner's saved graph state (the host's graph_state) into its copy on the guest (load_graph_state),
-    `rounds` times over `actors` (hex form ids, comma separated), `gap_ms` apart: what a copy does when the engine
-    refuses a replayed action (AnimationBody::PlayReplayedAction's recover). Returns how many loaded; read the
-    tripwires in the guest's log (AudioWatch BAD CopyPose, NAN HEADNODE, ANOMALY emitter_set_pos)."""
-    forms = [int(part, 16) for part in actors.split(",") if part.strip()]
-    loaded = failed = 0
-    for _ in range(rounds):
-        for form in forms:
-            state = session.player_command("", {"cmd": "graph_state", "actor": form}) or {}
-            if not state.get("ok"):
-                failed += 1
-                continue
-            reply = session.player_command("client", {"cmd": "load_graph_state", "actor": form, "state": state["state"]}) or {}
-            loaded += bool(reply.get("ok"))
-            failed += not reply.get("ok")
-            time.sleep(gap_ms / 1000)
-    return {"ok": True, "loaded": loaded, "failed": failed}

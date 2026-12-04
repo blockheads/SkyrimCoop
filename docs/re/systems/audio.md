@@ -97,7 +97,9 @@ mastering bus 0.5 s later, growing for 30 s while voices came and went. It came 
 Riverwood, 3 s after one reverb change, with about 12 voices created in one millisecond and xWMA voices (format 353,
 44.1 kHz mono: dialogue) among them. That run's watcher did not say which check fired.
 
-### The cause (reproduced 2026-12-04)
+### The cause (2026-12-04)
+
+Read in IDA, step by step; the forced load measured on the duo; the natural race inferred from timing (below).
 
 ```
 a copy's replay step is staged          AnimationSystem: its owner's action, carrying her graph state
@@ -106,7 +108,7 @@ the job plays the action                refused: on the stream it takes its owne
 ReplayGraph::Recover loads the state    BShkbAnimationGraph::LoadState (63602)
   -> 63584 clears both pose outputs, unsets the countdowns; the engine expects a generate pass next update
 our 63587 hook clears +0x246            a copy on the stream generates only where its owner did
-63589 -> 63581 -> 0x140BDFA20             the skeleton posed from cleared outputs: 'NPC Root [Root]' gets a junk
+63589 -> 63581 -> 63856                 the skeleton posed from cleared outputs: 'NPC Root [Root]' gets a junk
                                         quaternion (1e-39), normalised with an unguarded 1/sqrt: inf/NaN rotation
 every bone under the root               world transform NaN, the head included, until the next generate pass
 the NPC speaks (Actor::SpeakSound)      its voice follows the head node (AIProcess middleHigh +0x158)
@@ -117,31 +119,32 @@ the reverb keeps it                     the mix is NaN until the game restarts
 ```
 
 - Hex-Rays shows 68005's test as `dist < maxDist`; the disassembly (0x140cd9dd4, `jb` at 0x140cd9de0) takes NaN in.
-- An owner's action carries her graph state only while she is not streamed (`ReplayState::CarriesGraphState`: before
+- Inferred, not seen whole: an owner's action carries her graph state only while she is not streamed (`ReplayState::CarriesGraphState`: before
   her stream's first frames, in a pair's clip, getting on or off a mount). The copy must stage it one frame before its
   sync point arrives. Only guests have NPC copies that speak. In about 3,000 copy stream starts the log line
   `recovered refused action` came 3 times; the catch's copy spoke 34 ms after one.
-- Measured: the load on an on-stream copy gave a NaN head within 8 ms in every run (`copy_graph_reload`, which loads
-  the state directly); with voice lines on it, the guest's mix went NaN for good.
-- Where the junk comes from (read): 63581's foot IK branch builds a scratch output on the scrap heap (0x140BD72C0,
-  not zeroed; its pose track starts with numData = capacity, 0x140AECBB0), copies outputs[0] into it track by track
-  only where onFraction > 0 (0x140AEB760), then copies the scratch's numData bones into poseLocal with no onFraction
+- Measured: the load on an on-stream copy gave a NaN head within 8 ms in every run (the harness's `graph_state` on the
+  host, then `load_graph_state` on the guest's copy); with voice lines on it, the guest's mix went NaN for good.
+- Where the junk comes from (read): 63581's foot IK branch builds a scratch output on the scrap heap (63666,
+  not zeroed; its pose track starts with numData = capacity, 59298), copies outputs[0] into it track by track
+  only where onFraction > 0 (59284), then copies the scratch's numData bones into poseLocal with no onFraction
   check (0x140bccc5a). So the hazard is exactly: outputs[0]'s pose track off (cleared by 63584), foot IK on (+0x249),
   LOD not 0, and no generate pass that frame. Without foot IK the other branch copies 0 bones and nothing happens.
 - 63584's other callers are safe (read, then measured on on-stream copies: 3 knockdowns, 2 deaths, 2 save reloads,
   74 stream starts, no NaN bone). `AddRagdollToWorld` sets the pose track to 0 bones at onFraction 1.0 right after
-  clearing, the engine's own guard, and 63589 writes no skeleton while ragdolled. Deactivate (0x140BD2F20: Revert,
+  clearing, the engine's own guard, and 63589 writes no skeleton while ragdolled. Deactivate (63603: Revert,
   FinishLoadGame) clears the graph's active byte, and 63587/63589 skip an inactive graph. A fresh graph has LOD 0
   until its first update, and the recorder never parts an update from its generate pass (`GraphRecorder::Take`).
 - The fix: `ReplayGraph::Recover` loads no state on a copy on its stream (its graph is the stream's, as a spawn's
   state already was: `AnimationSystem`, `LoadGraphStateFlags`). Flow: `GameTests`, "A replay step staged before its
   copy is back on its stream loads no graph state there"; the fake's `LoadActorGraphState` clears the pose outputs.
-- The rule at its root: after a copy's replay, a graph whose newer output holds no pose keeps its skeleton that frame
-  (`GraphReplayer::Run` -> `IGraphTarget::KeepSkeleton`: LOD +0x240 = 0, so 63589 writes no bone; its next update sets
+- The rule at its root: after a copy's replay (`GraphStreams::Replay`, every way out), a graph whose newer output holds no pose keeps its skeleton that frame
+  (`IGraphTarget::KeepSkeleton`: LOD +0x240 = 0, so 63589 writes no bone; its next update sets
   the LOD again). Measured: 150 direct state loads on on-stream copies under voice stress, no NaN bone (every run
   before gave one within 8 ms). Flow: "A saved graph state loaded on a copy on its stream never poses its skeleton
   from cleared outputs"; unit test in `[graph-stream]`.
-- The guard: `EmitterGuard` (68007) refuses an emitter position that is not finite, whatever bone it came from.
+- The guard: `EmitterGuard` (68007) copies the position once (67707 passes the node's live translate), refuses it if
+  not finite, whatever bone it came from, and passes the copy.
   Measured with forced NaN heads: 31 positions refused, nothing at the voice calls, the mix clean.
 
 Not the cause (read in IDA or measured on the duo, 2026-12-04):
@@ -160,12 +163,9 @@ Other hazards read, not seen: the reverb transition race (67944 reads `(now - st
 run on every stop, copies a streamed sound's first two packets back into its two 64 KiB buffers and resubmits them; a
 packet over 0x10000 bytes is zeroed and still submitted.
 
-The watcher (test builds, `Code/harness/TestHarness/AudioWatch.cpp`) arms itself once XAudio2 is up: a monitor XAPO on
-the mastering voice, a tap on every new source voice (its decoded output, `VOICE NAN` with format and sound file), and
-hooks on the voice calls that take floats (`BOUNDARY`: the call, value, sound, listener and the engine caller as
-`SkyrimSE+rva` for `scripts/re/id.py`), and a scan of the loaded actors' head nodes (`NAN HEADNODE`: the bone nearest
-the root whose world is not finite). Duo stop prints any catch and appends it to `build/coop-test/audio-catches.log`.
-MCP: `audio_watch`, `audio_state`, `audio_stress`, `copy_graph_reload`.
+The watcher that caught it (test builds: a monitor on the mastering voice, taps on every source voice, checks on the
+voice calls that take floats, a scan of head nodes for NaN; MCP `audio_watch`, `audio_state`, `audio_stress`) is kept
+on the tag `archive/audio-watch`, out of the tree: bring it back if another mute shows up.
 
 | ID | 1.7.104 RVA | Name | Role |
 |---|---|---|---|
@@ -173,7 +173,8 @@ MCP: `audio_watch`, `audio_state`, `audio_stress`, `copy_graph_reload`.
 | `67619` | `0xcc96a0` | `BSSoundHandle::Stop` | |
 | `67631` | `0xcc99c0` | `BSSoundHandle::SetPosition` | (this, x, y, z) |
 | `68005` | `0xcd9b60` | `BSXAudio2GameSound::UpdateEmitterPosition` | X3DAudioCalculate, then the voice's volumes; takes a NaN distance |
-| `68007` | `0xcda2e0` | `BSXAudio2GameSound::SetEmitterPositionImpl` | vfunc 0x15 (this, NiPoint3*); hooked: `EmitterGuard` |
+| `68007` | `0xcda2e0` | `BSXAudio2GameSound::SetEmitterPositionImpl` | vfunc 0x0F, void (this, NiPoint3*); hooked: `EmitterGuard` |
+| `63856` | `0xbdfa20` | (ours: `coop_PoseLocalToBoneNodes`) | Writes poseLocal to the bone nodes; normalises with an unguarded 1/sqrt |
 | `63584` | `0xbcd150` | `BShkbAnimationGraph::ClearPoseOutputs` (our name) | Clears both pose outputs and unsets the countdowns; from `LoadState` (63602) |
 | `68015` | `0xcda740` | `BSXAudio2GameSound::RewindBuffers` | Re-fills and resubmits a stopped sound's buffers |
 | `410141` | `0x3273ae8` | `g_reverbTransitionEndTick` | 0 when no transition runs |

@@ -39,8 +39,7 @@ struct IGraphTarget
     // written there instead (63581 and the ragdoll passes pose the skeleton from it). Empty: none to blend.
     [[nodiscard]] virtual std::span<const PoseBone> GeneratedPose() { return {}; }
     virtual void ShowPose(std::span<const PoseBone>) {}
-    // Its newer output holds no pose (a saved state's load cleared it, 63584): this frame's pose-out (63589) would
-    // write heap junk to its skeleton (docs/re/systems/audio.md, The full mute). KeepSkeleton: it writes nothing.
+    // No pose in its newer output (a state load cleared it, 63584): KeepSkeleton, so 63589 writes no junk (audio.md).
     [[nodiscard]] virtual bool HasPose() { return true; }
     virtual void KeepSkeleton() {}
 };
@@ -137,7 +136,6 @@ struct GraphReplayer
     }
     // The ops due by aPlaybackTick, in order (on the graph's thread): the updates it ran. Then the pose to show at
     // aPlaybackTick, blended from its owner's last generated poses (PoseTimeline).
-    // A graph left with no pose keeps its skeleton this frame (IGraphTarget::KeepSkeleton).
     size_t Run(uint64_t aPlaybackTick, IGraphTarget& aTarget);
     // The owner's update index it runs now or ran last (a readout: the harness's live check).
     [[nodiscard]] uint32_t CurrentUpdate() const noexcept { return m_current.load(std::memory_order_relaxed); }
@@ -148,7 +146,6 @@ struct GraphReplayer
     }
 
   private:
-    size_t RunOps(uint64_t aPlaybackTick, IGraphTarget& aTarget);
     struct Queued
     {
         GraphOp Op;
@@ -251,9 +248,11 @@ struct GraphStreams
     // apGraph: which graph it replays into; another than the one its point loaded into waits for a new point.
     // aProject: that graph's behaviour project; a point of another project's is dropped, and it asks again only with
     // a new graph (its leveled base becoming its owner's reloads its 3D: SeeGraph).
+    // A graph left with no pose keeps its skeleton this frame (IGraphTarget::KeepSkeleton).
     size_t Replay(uint32_t aFormId, IGraphTarget& aTarget, const void* apGraph = nullptr, uint32_t aProject = 0);
 
   private:
+    size_t ReplayOps(uint32_t aFormId, IGraphTarget& aTarget, const void* apGraph, uint32_t aProject);
     struct Owned
     {
         std::mutex Lock;

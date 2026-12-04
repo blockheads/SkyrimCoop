@@ -220,7 +220,7 @@ void FakeEngine::Frame()
                 continue;
             if (!actor.Graph.Updated)
             {
-                // No generate pass: its skeleton posed from its outputs as they are (63581, then sub_140BDFA20).
+                // No generate pass: its skeleton posed from its outputs as they are (63581, then 63856).
                 if (actor.Graph.OutputsCleared && !actor.Graph.LodZero && !PoseHeld(cId) && ActorHas3D(cId))
                 {
                     actor.Graph.SkeletonNaN = true;

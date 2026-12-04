@@ -149,6 +149,7 @@ struct FakeGraphMemory
     std::vector<PoseBone> Pose;
     // A saved state's load (63602) clears both outputs (63584) for the generate pass its next update brings.
     bool OutputsCleared = false;
+    uint32_t StateLoads = 0; // saved states it loaded (LoadActorGraphState)
     // 63589 posed its skeleton from cleared outputs (63581): the root bone's rotation is not finite, nor any bone's
     // world under it, until a generate pass poses it again (docs/re/systems/audio.md, The full mute).
     bool SkeletonNaN = false;
