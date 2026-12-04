@@ -452,6 +452,13 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 
 ### Tests and harness
 
+- **2026-12-03: the timed full run** (`docs/audit/timed-run-2026-12-03.md`, on `33f1a121a`): the default run's 261
+  flows in 88 min, 224 passed; then the seven fixed-but-unrun flows and the audit's mixed ones 5x shuffled (47 min).
+  Proven: `guest-cannot-load`, `dialogue-nobody-moves`, `guest-crime-flags`, `guest-lockpick-party-alarm` and 8 mixed
+  flows 5/5. Failing every run since 2026-12-01: `host-menu-loads-party`, `guest_keeps_own_state_on_reload`,
+  `fus-ro-dah-guest-hits-host`, `guest-drags-dead-host` (`bugs.md`, "Found by the timed run of 2026-12-03"). The duo
+  lock no longer caps a keeper's hold while a batch of its checkout is joined (`capped_hold`): `duo --keep-running`
+  then `scenario` was taken from 15 min in.
 - **2026-12-03: the suite's health check, first fixes.** The two slowest `GameTests` cases (the copy's graph loop,
   48 s and 27 s, `animation_replay_flows.cpp`) set the gate's GameTests time: their fake loop is now 800 frames, not
   4000 (9.7 s and 5.5 s; 64 of 64 at load 26). `check_scenarios.py` compares the registry's names at the base and the branch
@@ -465,7 +472,7 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   three entries already fixed (the frozen speaker, the staging spot, the strafe check) and the deleted green-flash
   bullet, notes deleted flows where they were the repro, and gets the audit's knockdown entry; `testing.md`'s two
   deleted notes point at `b7b43a3bd`. Dated measurements naming deleted flows stay as they are. Still open: GameTests'
-  wall clock (`bugs.md`, "The gate fails on GameTests now and then"), a timed full run, combined runs on a cadence.
+  wall clock (`bugs.md`, "The gate fails on GameTests now and then"), combined runs on a cadence (the timed full run: above).
   `check.sh` fails when ruff is missing (it skipped, and five unused locals had piled up: removed).
 - **2026-12-02: three end-to-end `journey` flows beside the gate.** Added `journey-first-session` (main-menu join, character creation, arrival beside host, chest loot, quit to main menu, rejoin as kept character with items; 51–66 s), `journey-dungeon-trip` (fast travel, load door, pressure plate, host melee + guest spell combat with kill credit and ragdoll rest, corpse + chest Take All, guest-initiated + host quest stages; 45–50 s), and `journey-town-visit` (NPC dialogue, barter with single purse deduction, witnessed theft + guard fine, shared wait across midnight, host save + load keeping party, positions, and items; 65–78 s) under `--tag journey` (`scripts/coop_harness/scenarios/journeys.py`). All three passed **5 of 5** under `--shuffle` (`--seed 264094314`) with zero dirty baselines.
 - **2026-12-02: the full run's audit** (`docs/audit/full-run-2026-12-02.md`): the 395 default flows outside the gate,

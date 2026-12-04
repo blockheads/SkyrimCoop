@@ -8,6 +8,7 @@ import json
 import os
 import re
 import subprocess
+import signal
 import time
 import sys
 import tempfile
@@ -2621,6 +2622,28 @@ class DuoLockTests(unittest.TestCase):
             waiter.acquire("repro session", wait=False, keep_place=True)
         self.assertEqual(stops, [])
 
+    def test_a_keepers_hold_is_capped_only_while_no_batch_is_joined(self):
+        """duo --keep-running, then a scenario run: the keeper's hold is the batch's while it runs; an MCP join is not."""
+        from coop_harness.duo_lock import DuoBusy
+        holder, waiter, stops = self.capped_pair(capped=False)
+        keeper = subprocess.Popen(["sleep", "60"])  # a capped keeper's process is stopped (SIGTERM) when taken
+        self.addCleanup(keeper.wait)
+        with holder._state() as state:
+            state["holder"].update(keeper=True, pid=keeper.pid)
+        mcp = self.lock("/wt/a", "a")
+        self.assertEqual(mcp.acquire("repro session", wait=False, capped=True), "joined")
+        play = self.lock("/wt/a", "a")  # play --attach: joined, unmarked, runs until Ctrl+C
+        self.assertEqual(play.acquire("play --attach", wait=False), "joined")
+        batch = self.lock("/wt/a", "a")
+        self.assertEqual(batch.acquire("scenario", wait=False, batch=True), "joined")
+        with self.assertRaises(DuoBusy):
+            waiter.acquire("repro session", wait=False, keep_place=True)
+        self.assertEqual(stops, [])
+        batch.release()
+        self.assertEqual(waiter.acquire("repro session", wait=False), "holder")
+        self.assertEqual(stops, ["/wt/a"])
+        self.assertEqual(keeper.wait(5), -signal.SIGTERM)
+
     def test_duo_stop_after_the_cap_leaves_the_new_holders_games_alone(self):
         from coop_harness.actions.repro import ReproActions
         holder, waiter, _ = self.capped_pair()
@@ -2796,6 +2819,21 @@ class DuoNudgeTests(unittest.TestCase):
     def test_a_batch_hold_is_never_nudged(self):
         start = self.held(capped=False)
         self.assertIsNone(self.nudge(self.home, now=start + 30 * 60))
+
+    def test_a_keepers_hold_running_a_batch_is_not_nudged(self):
+        """duo --keep-running, then a scenario run: the scenario drives the games, so the hold is not idle."""
+        start = self.held(capped=False)
+        holder = self.lock("/wt/a", "a")
+        with holder._state() as state:
+            state["holder"]["keeper"] = True
+        play = self.lock("/wt/a", "a")  # an unmarked join (play --attach) still leaves it idle
+        self.assertEqual(play.acquire("play --attach", wait=False), "joined")
+        self.assertIsNotNone(self.nudge(self.home, now=start + 30 * 60))
+        (self.home / "nudged.json").unlink()
+        self.assertEqual(holder.acquire("scenario", wait=False, batch=True), "joined")
+        self.assertIsNone(self.nudge(self.home, now=start + 30 * 60))
+        holder.release()
+        self.assertIsNotNone(self.nudge(self.home, now=start + 30 * 60))
 
 
 class WhoWakes(unittest.TestCase):
