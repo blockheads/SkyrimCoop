@@ -4,6 +4,8 @@ import time
 from ..common import (
     ACTIVATE_KEY,
     FLAMES,
+    HEALING,
+    STORM_CALL,
     UNRELENTING_FORCE,
     BOOT_TIMEOUT,
     WORLD_TIMEOUT,
@@ -205,21 +207,23 @@ class JoinActions:
         return {"character": f"{int(reply.get('character', 0)) & 0xFFFFFFFF:08X}", "modded": bool(reply.get("modded"))}
 
 
-    def press_key(ctx, instance, scan):
-        """The player presses and releases a keyboard key (DirectInput scan code), through the game's input dispatch."""
+    def press_key(ctx, instance, scan, sample=None):
+        """The player presses and releases a keyboard key (DirectInput scan code), through the game's input dispatch.
+        Returns sample() as read right before the key-down."""
         ctx.wait_for(f"[{instance or 'host'}] the game takes input", lambda: ctx.takes_input(instance), 10)
+        seen = sample() if sample else None
         ctx.player_command(instance, {"cmd": "key", "scan": scan, "down": True})
         ctx.held_a_frame(instance)
         ctx.player_command(instance, {"cmd": "key", "scan": scan, "down": False})
+        return seen
 
 
     def make_host_quicksave(ctx):
         _game = ctx.game()
         before = ctx.save_files("")
         # The engine saves no game while its player is down (CanSaveGame 35734): a refusal shows no file.
-        ctx.wait_for("[host] the game takes input", lambda: ctx.takes_input(""), 10)
-        pressed = {instance or "host": ctx.death_state(instance).get("down") for instance in ("", "client")}
-        ctx.press_key("", QUICKSAVE_KEY)
+        pressed = ctx.press_key("", QUICKSAVE_KEY, sample=lambda: {
+            instance or "host": ctx.death_state(instance).get("down") for instance in ("", "client")})
         written = ctx.wait_for("the host's quicksave appears", lambda: ctx.save_files("") - before, 15, _game=_game,
                                explain=lambda: {"down at the press": pressed})
         _game = ctx.game('')
@@ -240,13 +244,17 @@ class JoinActions:
         # Save sync: each save the host makes goes ahead to the guest's store (My Games/.../SkyrimCoop/worlds).
         worlds = ctx.game("client").my_games / "SkyrimCoop" / "worlds"
         held = set(worlds.glob("*.world"))
-        # The host's player readies a spell and a shout the guest's has none of: the guest's load of the save applies
+        # The host's player readies a left spell and a shout other than the guest's: the guest's load of the save applies
         # its own record over the host's player, everything equipped off first (JoinBridge's ApplyItems).
         magic = ctx.player_record("client")["magic"]
-        if magic["left"] != "0:0" or magic["shout"] != "0:0":
-            raise ctx.failure(f"[client] holds a left spell or a shout before the save: {magic}")
-        ctx.console_on("", f"player.equipspell {FLAMES:X} left")
-        ctx.console_on("", f"player.equipshout {UNRELENTING_FORCE:X}")
+        spell = next(s for s in (FLAMES, HEALING) if magic["left"] != f"0:{s:X}")
+        shout = next(s for s in (UNRELENTING_FORCE, STORM_CALL) if magic["shout"] != f"0:{s:X}")
+        ctx.console_on("", f"player.equipspell {spell:X} left")
+        ctx.console_on("", f"player.addshout {shout:X}")
+        ctx.console_on("", f"player.equipshout {shout:X}")
+        host = ctx.player_record("")["magic"]
+        if (host["left"], host["shout"]) != (f"0:{spell:X}", f"0:{shout:X}"):
+            raise ctx.failure(f"[host] did not ready {spell:X} and {shout:X} for the save: {host}")
         if quick or menu:
             chosen = ctx.make_host_quicksave()
         else:

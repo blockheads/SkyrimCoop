@@ -123,6 +123,7 @@ every other section needs the duo.
 - [A party quest item left on the copies](#a-party-quest-item-left-on-the-copies): small
 - [A leave's last record over Steam or an instant rejoin](#a-leaves-last-record-over-steam-or-an-instant-rejoin): medium
 - [A guest's console line on its own player](#a-guests-console-line-on-its-own-player): medium
+- [The host crashes disabling a staged wolf](#the-host-crashes-disabling-a-staged-wolf): medium
 - [Seen once in the timed run of 2026-12-03](#seen-once-in-the-timed-run-of-2026-12-03): small
 
 **Test tools**
@@ -1272,6 +1273,19 @@ without our event is not known. The host's side,
 Agent task: trace the guest's shout through the hold (`trace_start`): its graph events and the spell it casts.
 
 Size: small. Needs: the duo.
+
+### The host crashes disabling a staged wolf
+
+`guest-drags-dead-host` once of many (2026-12-04, after `guest-angers-ally-party-enemy`): in `hold_respawn` the host's
+`FF000DDC.disable` of its staged wolf, right after `stopcombat`, crashed the host. Access violation at 29798+0x20 reading
+`0xDBDB...` (heap quarantine: a use after free), under the wolf's own update: 37347 -> 39108 -> 39637 -> 39578 ->
+29575 -> 29798, `HookStartCombat Character FF000DDC` in its heap history. Crash log kept in the run's
+`crash-2026-12-04-15-42-04.log` (host prefix).
+
+Agent task: read 29798 and 39578 in IDA (what 39578 reads from the combat state that a disable frees), then repro with
+heap history (`duo_start heap_history`) on a wolf disabled while it starts combat.
+
+Size: medium. Needs: IDA, then the duo.
 
 ### A guest's console line on its own player
 

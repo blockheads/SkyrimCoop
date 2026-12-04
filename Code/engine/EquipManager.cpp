@@ -199,8 +199,13 @@ void UnequipAllHook(EquipManager* apThis, Actor* apActor)
                                                            s_unequipObject(apThis, apActor, acStack.pItem, acStack.pList, acStack.Count, pSlot, false, false, true, false, nullptr);
                                                        },
                                                        [apThis, apActor] { RealUnequipAll(apThis, apActor); });
-    if (!cAll)
-        spdlog::warn("UnequipAll {:X}: worn stacks stayed; the hands' spells kept", apActor->formID);
+    if (cAll || !apActor->currentProcess)
+        return;
+    // A stack stayed worn, so 38899 is skipped: its hands' spells come off here, as it would (UnequipSpellInSlot).
+    spdlog::warn("UnequipAll {:X}: worn stacks stayed", apActor->formID);
+    for (uint32_t hand = 0; hand < 2; ++hand)
+        if (TESForm* pHeld = apActor->currentProcess->equippedObject[hand]; pHeld && pHeld->formType == FormType::Spell)
+            apThis->UnEquipSpell(apActor, pHeld, hand);
 }
 
 void* EquipHook(EquipManager* apThis, Actor* apActor, TESForm* apItem, EquipData* apData)

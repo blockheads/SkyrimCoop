@@ -1365,17 +1365,29 @@ void UnequipAllUnsynced(uint32_t aFormId) noexcept
     }
 }
 
-void UnequipAll(uint32_t aFormId) noexcept
+namespace
 {
-    if (Actor* pActor = GetActor(aFormId))
-        pActor->UnEquipAll();
-}
-
-void LowerHands(uint32_t aFormId) noexcept
+// An owner here with a process: 38899 reads its hands unchecked, and a copy follows its owner (strip is its own).
+Actor* OwnedWithProcess(uint32_t aFormId) noexcept
 {
     Actor* pActor = GetActor(aFormId);
-    if (!pActor || !pActor->currentProcess)
-        return;
+    return pActor && pActor->currentProcess && !pActor->GetExtension()->IsCopy() ? pActor : nullptr;
+}
+} // namespace
+
+bool UnequipAll(uint32_t aFormId) noexcept
+{
+    Actor* pActor = OwnedWithProcess(aFormId);
+    if (pActor)
+        pActor->UnEquipAll();
+    return pActor != nullptr;
+}
+
+bool LowerHands(uint32_t aFormId) noexcept
+{
+    Actor* pActor = OwnedWithProcess(aFormId);
+    if (!pActor)
+        return false;
     for (uint32_t hand = 0; hand < 2; ++hand)
     {
         TESForm* pHeld = pActor->currentProcess->equippedObject[hand];
@@ -1389,6 +1401,7 @@ void LowerHands(uint32_t aFormId) noexcept
             EquipManager::Get()->UnEquip(pActor, pHeld, nullptr, 1, pSlot, false, false, true, false, nullptr);
         }
     }
+    return true;
 }
 
 std::optional<std::string> GetScriptState(uint32_t aFormId, const char* acpScript) noexcept

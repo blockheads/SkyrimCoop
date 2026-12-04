@@ -303,6 +303,27 @@ SCENARIO("A hand holds the spell or the weapon equipped last, and the record tak
         engine.ApplyPlayer(record);
     });
     CHECK(cRight() == std::pair{kHealing, kHealing});
+
+    // A record's hands are what it holds, whatever the save's player held (ApplyItems unequips everything first).
+    constexpr uint32_t kHuntingBow = 0x13985;
+    const auto cHands = [&] { return std::pair{engine.GetEquippedWeaponFormId(FakeEngine::kPlayer, 0), engine.GetEquippedWeaponFormId(FakeEngine::kPlayer, 1)}; };
+    PlayerRecord sword, bow, empty;
+    party.As(guest, [&] {
+        engine.Actors.at(FakeEngine::kPlayer).Items.Entries.push_back({.BaseId = GameId(0, kHuntingBow), .Count = 1});
+        engine.Equips(FakeEngine::kPlayer, kIronSword);
+        sword = engine.ReadPlayer();
+        engine.Equips(FakeEngine::kPlayer, kHuntingBow);
+        bow = engine.ReadPlayer();
+        engine.Unequips(FakeEngine::kPlayer, kHuntingBow);
+        empty = engine.ReadPlayer();
+    });
+    REQUIRE(cHands() == std::pair{0u, 0u});
+    party.As(guest, [&] { engine.ApplyPlayer(sword); });
+    CHECK(cHands() == std::pair{0u, kIronSword});
+    party.As(guest, [&] { engine.ApplyPlayer(bow); });
+    CHECK(cHands() == std::pair{kHuntingBow, kHuntingBow});
+    party.As(guest, [&] { engine.ApplyPlayer(empty); });
+    CHECK(cHands() == std::pair{0u, 0u});
 }
 
 // quest-rewards-kept-on-rejoin: a permanent reward the host's fragment gave the guest's character stays its own over a

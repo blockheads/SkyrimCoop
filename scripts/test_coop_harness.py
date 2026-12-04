@@ -579,6 +579,7 @@ class Harness(unittest.TestCase):
         session.menus = Mock(side_effect=[{"HUD Menu", "Cursor Menu", "Journal Menu"}] * 2 + [{"HUD Menu"}] * 3)
         session.tap_key = Mock()
         session.apply_session_inis = Mock()
+        session.player_record = Mock(return_value={"magic": {"shout": "0:0"}})
         home = {"items": {"player": {str(0x12EB7): 1, str(0xA): 10}}, "equipment": [], "position": [0, 0, 0], "heading": 0}
         session.reset_player("", home)
         session.tap_key.assert_called_once_with("", 0x01)
@@ -2883,11 +2884,23 @@ class KillMoveActions(unittest.TestCase):
 
     def test_bare_hands_clear_a_spell_and_a_weapon_from_their_own_hands(self):
         ctx = MagicMock()
-        hands = [{"state": {"hands": [0x12FCD, 0x12EB7]}}, {"state": {"hands": [0x12FCD, 0]}}]
+        hands = [{"state": {"hands": [0x12FCD, 0x12EB7]}}, {"state": {"hands": [0, 0]}}]
         ctx.player_snapshot.side_effect = lambda instance: hands.pop(0) if len(hands) > 1 else hands[0]
+        ctx.game.return_value.rpc.return_value = {"ok": True}
         CombatActions.equip_weapon(ctx, "", 0)
         ctx.game.return_value.rpc.assert_called_once_with({"cmd": "lower_hands"})
-        ctx.wait_for.assert_called_once()
+        predicate = ctx.wait_for.call_args.args[1]
+        self.assertTrue(predicate())
+        hands[0] = {"state": {}}
+        self.assertFalse(predicate())
+
+    def test_bare_hands_need_a_hands_readout(self):
+        ctx = MagicMock()
+        ctx.player_snapshot.return_value = {}
+        ctx.failure.side_effect = TestFailure
+        with self.assertRaises(TestFailure):
+            CombatActions.equip_weapon(ctx, "", 0)
+        ctx.game.return_value.rpc.assert_not_called()
 
 
 class KillMoveTableTests(unittest.TestCase):
@@ -3675,6 +3688,21 @@ class TestSpeedAndTiers(unittest.TestCase):
         records = [{"name": "f", "passed": True, "shuffled": True, "commit": c} for c in ("a", "b") * 3]
         self.assertEqual(summarize_history(records)["f"]["shuffled_streak"], 3)
 
+    def test_reset_clears_a_shout_the_baseline_has_none_of(self):
+        session = self.session
+        game = Mock(held_buttons=set())
+        session.game, session.run_console, session.put_player = Mock(return_value=game), Mock(), Mock()
+        session.menus, session.apply_session_inis = Mock(return_value=set()), Mock()
+        session.game_state = Mock(return_value={})
+        session.player_snapshot = Mock(return_value={
+            "equipment": [0x12E46], "state": {}, "values": {},
+            "placement": {"position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 1.57]}})
+        session.player_record = Mock(return_value={"magic": {"shout": "0:13E07"}})
+        home = {"position": [0.0, 0.0, 0.0], "heading": 1.57, "equipment": [0x12E46], "values": {}, "voice": "0:0"}
+        session.reset_player("", home)
+        game.rpc.assert_called_with({"cmd": "unequip_all"})
+        session.run_console.assert_called_with("player.equipitem 00012E46", _game=game)
+
     def test_reset_skips_aligned_angles_and_always_sets_the_world(self):
         session = self.session
         game = Mock(held_buttons=set())
@@ -3690,6 +3718,7 @@ class TestSpeedAndTiers(unittest.TestCase):
             "placement": {"position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 1.57]},
         })
         home = {"position": [0.0, 0.0, 0.0], "heading": 1.57, "equipment": [], "values": {}}
+        session.player_record = Mock(return_value={"magic": {"shout": "0:0"}})
         session.reset_player("", home)
         self.assertEqual(session.run_console.call_count, 0)
         # Off heading or missing rotation: setangle runs.

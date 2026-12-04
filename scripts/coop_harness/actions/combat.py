@@ -126,10 +126,12 @@ class CombatActions:
         if item:
             ctx.equip_in_hand(instance, [f"player.additem {item:08X} 1", f"player.equipitem {item:08X}"], item, "holds the weapon")
             return
-        hands = lambda: (ctx.player_snapshot(instance).get("state") or {}).get("hands", [])
-        if any(hands()):
-            ctx.game(instance).rpc({"cmd": "lower_hands"})
-        ctx.wait_for(f"[{instance or 'host'}] both hands are empty", lambda: not any(hands()), 5)
+        hands = lambda: (ctx.player_snapshot(instance).get("state") or {}).get("hands")
+        if not isinstance(held := hands(), list) or len(held) != 2:
+            raise ctx.failure(f"[{instance or 'host'}] no hands in its snapshot: {held}")
+        if any(held) and not ctx.game(instance).rpc({"cmd": "lower_hands"}).get("ok"):
+            raise ctx.failure(f"[{instance or 'host'}] lower_hands refused")
+        ctx.wait_for(f"[{instance or 'host'}] both hands are empty", lambda: hands() == [0, 0], 5)
 
 
     def kill_move_exchange(ctx, copies, first=None):

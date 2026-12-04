@@ -38,6 +38,7 @@ class LateBaseline(unittest.TestCase):
                          console_on=Mock(), check_desync=Mock(return_value=[]),
                          carried_items=Mock(return_value={}), takes_input=Mock(return_value=True),
                          apply_session_inis=Mock(),
+                         player_record=Mock(return_value=dict(magic=dict(left="0:0", right="0:0", shout="0:0"))),
                          sky=Mock(side_effect=lambda name, region=0: self.sky(functions, name)),
                          atomic_write=Mock(), log=Mock())
         for name, function in functions.items():
@@ -189,6 +190,24 @@ class LateBaseline(unittest.TestCase):
                     {"": dict(down=False), "client": dict(down=False)})
         self.session.reset_baseline()
         self.assertEqual(order[-3:], [("client", "player.stopcombat"), ("", "home"), ("client", "home")])
+
+    def test_cleanup_stops_a_baseline_npc_fighting_the_standing_player(self):
+        functions = self.fixture()
+        order = []
+        functions['console_on'].side_effect = lambda name, command: order.append((name, command))
+        with patch.object(self.session, 'host_world', side_effect=lambda npc: dict(ai=dict(combat_target=0x14))):
+            self.deaths(functions, {"": dict(down=False), "client": dict(down=True)},
+                        {"": dict(down=False), "client": dict(down=False)})
+            self.session.reset_baseline()
+        self.assertIn(("", "1A67F.stopcombat"), order)
+
+    def test_cleanup_fails_at_once_when_the_survivor_falls_while_waiting(self):
+        functions = self.fixture()
+        self.deaths(functions, {"": dict(down=True), "client": dict(down=False)},
+                    {"": dict(down=True), "client": dict(down=True)})
+        with self.assertRaisesRegex(TestFailure, "a wipe"):
+            self.session.reset_baseline()
+        functions['reset_player'].assert_not_called()
 
     def test_cleanup_after_a_wipe_fails_at_once_for_the_save_load(self):
         functions = self.fixture()

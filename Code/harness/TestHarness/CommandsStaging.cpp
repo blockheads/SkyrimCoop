@@ -83,14 +83,16 @@ nlohmann::json Strip(Harness&, const nlohmann::json& acRequest)
 // console `player.unequipall` goes to the host (UnequipAll is no reference function in the engine's table).
 nlohmann::json UnequipAllCommand(Harness&, const nlohmann::json& acRequest)
 {
-    EngineCalls::UnequipAll(acRequest.value("actor", 0x14u));
+    if (!EngineCalls::UnequipAll(acRequest.value("actor", 0x14u)))
+        return Error("no such owner with a process");
     return Ok();
 }
 
 // {"cmd": "lower_hands", "actor": id}: both hands empty, armor kept (EngineCalls::LowerHands).
 nlohmann::json LowerHandsCommand(Harness&, const nlohmann::json& acRequest)
 {
-    EngineCalls::LowerHands(acRequest.value("actor", 0x14u));
+    if (!EngineCalls::LowerHands(acRequest.value("actor", 0x14u)))
+        return Error("no such owner with a process");
     return Ok();
 }
 

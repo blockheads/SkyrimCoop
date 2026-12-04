@@ -93,7 +93,9 @@ class Fixtures:
                              else sorted(a for a in ctx.owned_npcs(name) if a < CREATED_ID) if PACK else []),
                     "copies": (sorted(ctx.remote_npcs(ctx.actors_on(name))) if populated
                                else sorted(a for a in ctx.remote_npcs(ctx.actors_on(name)) if a < CREATED_ID) if PACK else []),
-                    "items": ctx.carried_items(name)}
+                    "items": ctx.carried_items(name),
+                    # The voice slot (a shout or power), which unequip_all clears.
+                    "voice": ctx.player_record(name)["magic"]["shout"]}
             atomic_write(ctx.game(name).control / HOME_FILE, json.dumps(home) + "\n")
         log("Recorded both players' baseline (home.json)")
 
@@ -184,11 +186,18 @@ class Fixtures:
                 if change := then.get(item, 0) - now.get(item, 0):
                     verb = "additem" if change > 0 else "removeitem"
                     ctx.run_console(f"player.{verb} {int(item):08X} {abs(change)}", _game=_game)
-        if sorted(me.get("equipment", [])) != home["equipment"] or ctx.foreign_in_hands(state, home):
+        voice = home.get("voice", "0:0")
+        if (sorted(me.get("equipment", [])) != home["equipment"] or ctx.foreign_in_hands(state, home)
+                or ctx.player_record(instance)["magic"]["shout"] != voice):
             # Not the console's unequipall: a guest's goes to the host (no reference function in the engine's table).
             _game.rpc({"cmd": "unequip_all"})
             for item in home["equipment"]:
                 ctx.run_console(f"player.equipitem {item:08X}", _game=_game)
+            if voice != "0:0":
+                mod, base = voice.split(":")
+                if mod != "0":
+                    raise ctx.failure(f"{instance or 'host'}: cannot restore the baseline's plugin shout {voice}")
+                ctx.run_console(f"player.equipshout {base}", _game=_game)
         if home.get("level") and ctx.game_state(instance).get("level") != home["level"]:
             ctx.run_console(f"player.setlevel {home['level']}", _game=_game)
         values = me.get("values") or {}
@@ -278,15 +287,25 @@ class Fixtures:
         deaths = {name: ctx.death_state(name) for name in ("", "client")}
         if missing := [name or "host" for name, death in deaths.items() if "down" not in death]:
             raise ctx.failure(f"no death state from {missing}")
+        wipe = lambda: ctx.failure("a wipe: every player is down, and only a save load brings them back")
         if all(death["down"] for death in deaths.values()):
-            raise ctx.failure("a wipe: every player is down, and only a save load brings them back")
+            raise wipe()
         if not any(death["down"] for death in deaths.values()):
             return
+        # Nobody may fight a standing player (HostDeath::StandingPlayerFights): the players, and every host NPC in a
+        # fight, the baseline's own too.
         for name, death in deaths.items():
             if not death["down"]:
                 ctx.console_on(name, "player.stopcombat")
-        ctx.wait_for("the downed players respawn",
-                     lambda: all(ctx.death_state(name).get("down") is False for name in deaths), 30,
+        for npc in ctx.owned_npcs(""):
+            if (ctx.host_world(npc).get("ai") or {}).get("combat_target"):
+                ctx.console_on("", f"{npc:X}.stopcombat")
+        def respawned():
+            now = [ctx.death_state(name).get("down") for name in deaths]
+            if all(now):
+                raise wipe()
+            return all(down is False for down in now)
+        ctx.wait_for("the downed players respawn", respawned, 30,
                      explain=lambda: {name or "host": ctx.death_state(name) for name in deaths})
 
     def check_baseline(ctx):
@@ -319,6 +338,8 @@ class Fixtures:
                 problems.append(f"{game}: player holds {state['hands']} in the hands")
             if state.get("weapon_drawn"):
                 problems.append(f"{game}: player's hands are raised")
+            if (voice := ctx.player_record(name)["magic"]["shout"]) != home.get("voice", voice):
+                problems.append(f"{game}: player's voice {voice}, baseline {home['voice']}")
             if sorted(me.get("equipment", [])) != home["equipment"]:
                 problems.append(f"{game}: player wears {sorted(me.get('equipment', []))}, baseline {home['equipment']}")
             for value in PLAYER_VALUES:
