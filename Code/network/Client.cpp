@@ -43,6 +43,7 @@ namespace Net
     Client::~Client()
     {
         Close();
+        DropLeaving();
 
         if (m_pHost != nullptr)
         {
@@ -72,6 +73,7 @@ namespace Net
     {
         std::swap(m_pHost, aRhs.m_pHost);
         std::swap(m_pPeer, aRhs.m_pPeer);
+        std::swap(m_pLeaving, aRhs.m_pLeaving);
         std::swap(m_connected, aRhs.m_connected);
         std::swap(m_clock, aRhs.m_clock);
 
@@ -166,6 +168,7 @@ namespace Net
             }
         };
 
+        DropLeaving();
         if (IsBusy())
             return false;
 
@@ -188,6 +191,7 @@ namespace Net
 
     bool Client::ConnectByIp(const std::string& acEndpoint) noexcept
     {
+        DropLeaving();
         if (IsBusy())
             return false;
 
@@ -260,13 +264,12 @@ namespace Net
     {
         if (m_pPeer != nullptr)
         {
-            enet_peer_disconnect(m_pPeer, static_cast<enet_uint32>(kNormal));
-
-            // Sends the disconnect now, without waiting on the game's frame for an answer.
+            // Its queued packets reach the host first (the leave's record), then the disconnect (Update ends it):
+            // enet_peer_disconnect drops them here, and a disconnect arriving with them drops them on the host (enet's
+            // handle_disconnect resets the queues).
+            enet_peer_disconnect_later(m_pPeer, static_cast<enet_uint32>(kNormal));
             enet_host_flush(m_pHost);
-
-            enet_peer_reset(m_pPeer);
-            m_pPeer = nullptr;
+            m_pLeaving = std::exchange(m_pPeer, nullptr);
 
             m_clock.Reset();
             m_connected = false;
@@ -278,6 +281,14 @@ namespace Net
         {
             uv_cancel(static_cast<uv_req_t*>(m_pHandle));
         }
+    }
+
+    void Client::DropLeaving() noexcept
+    {
+        if (m_pLeaving == nullptr)
+            return;
+        enet_peer_disconnect_now(m_pLeaving, static_cast<enet_uint32>(kNormal));
+        m_pLeaving = nullptr;
     }
 
     void Client::Update() noexcept
@@ -298,6 +309,14 @@ namespace Net
         ENetEvent event;
         while (enet_host_service(m_pHost, &event, 0) > 0)
         {
+            if (event.peer && event.peer == m_pLeaving)
+            {
+                if (event.type == ENET_EVENT_TYPE_RECEIVE)
+                    enet_packet_destroy(event.packet);
+                else if (event.type == ENET_EVENT_TYPE_DISCONNECT || event.type == ENET_EVENT_TYPE_DISCONNECT_TIMEOUT)
+                    m_pLeaving = nullptr;
+                continue;
+            }
             switch (event.type)
             {
             case ENET_EVENT_TYPE_CONNECT:

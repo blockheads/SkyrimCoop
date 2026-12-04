@@ -67,9 +67,12 @@ namespace Net
         void HandleMessage(const void* apData, uint32_t aSize) noexcept;
         void HandleServerTime(const void* apData, uint32_t aSize) noexcept;
         void HandleCompressedPayload(const void* apData, uint32_t aSize) noexcept;
+        // Ends a left peer's disconnect at once (a new connect needs the host's one peer, or the client goes).
+        void DropLeaving() noexcept;
 
         ENetHost* m_pHost;
         ENetPeer* m_pPeer;
+        ENetPeer* m_pLeaving{}; // left: its queued packets still going, then its disconnect (Close)
         SynchronizedClock m_clock;
         uint64_t m_lastStatisticsPoint{};
         mutable Statistics m_currentFrame{};

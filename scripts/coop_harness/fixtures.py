@@ -188,6 +188,8 @@ class Fixtures:
             ctx.run_console("player.unequipall", _game=_game)
             for item in home["equipment"]:
                 ctx.run_console(f"player.equipitem {item:08X}", _game=_game)
+            # unequipall leaves a spell in hand (the console has no unequipspell).
+            _game.rpc({"cmd": "lower_spells"})
         if home.get("level") and ctx.game_state(instance).get("level") != home["level"]:
             ctx.run_console(f"player.setlevel {home['level']}", _game=_game)
         values = me.get("values") or {}

@@ -233,6 +233,7 @@ PlayerRecord FakeEngine::ReadPlayer() const noexcept
     // As JoinBridge: what the player carries, from its inventory, its own stacks only and the world's it wears; no place.
     // Its souls and the words it unlocked.
     record.Items = cPlayer.Items;
+    record.Items.CurrentMagicEquipment = HeldMagic(kPlayer);
     record.WornParty.clear();
     for (const auto& cEntry : record.Items.Entries)
         if (cEntry.IsWorn() && !OwnItem(cEntry))
@@ -325,6 +326,11 @@ void FakeEngine::ApplyPlayer(const PlayerRecord& acRecord) noexcept
         if (cEntry.Count > 0 && OwnItem(cEntry))
             cPlayer.Items.Entries.push_back(cEntry);
     cPlayer.Items.CurrentMagicEquipment = acRecord.Items.CurrentMagicEquipment;
+    // Actor::SetMagicEquipment: EquipSpell (38896) puts each spell the record names in its hand.
+    for (const auto& [cHand, cSpell] : {std::pair{0u, acRecord.Items.CurrentMagicEquipment.LeftHandSpell},
+                                        std::pair{1u, acRecord.Items.CurrentMagicEquipment.RightHandSpell}})
+        if (cSpell && ActorHas3D(kPlayer))
+            cPlayer.HeldSpells[cHand] = ::ItemForm(cSpell);
     for (const PlayerRecord::Worn& cWorn : acRecord.WornParty)
         for (auto& entry : cPlayer.Items.Entries)
             if (entry.BaseId == cWorn.Base && entry.ExtraName == cWorn.Name && !OwnItem(entry))

@@ -452,6 +452,14 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 
 ### Tests and harness
 
+- **2026-12-04: the save/reload flows of the timed run.** `host-menu-loads-party` picked a leftover quicksave: its
+  "newer" console save is no Load row (only this playthrough's are) and a second quicksave replaces the first; the newer
+  row is now a Journal save, and the flow checks the party loads the chosen save (`save-game.md`, "The Load menu's
+  rows"). A guest held after a load a spell a cast had only selected: its record and its copies now take the spells the hands hold
+  (`player-save-state.md`, "Hands"; GameTests "A guest's hands hold after a host load and a rejoin ..."), and the
+  record a guest's leave sends reaches the host (enet dropped it with the disconnect); the flow's "favorites empty after
+  the reload" (1 in 5) waited on a record without the favorited stack and now waits for the record holding it. Verbs
+  `journal_new_save`, `journal_load_list`; harness `lower_spells`; the harness `records` shows a record's `magic`.
 - **2026-12-03: the timed full run** (`docs/audit/timed-run-2026-12-03.md`, on `33f1a121a`): the default run's 261
   flows in 88 min, 224 passed; then the seven fixed-but-unrun flows and the audit's mixed ones 5x shuffled (47 min).
   Proven: `guest-cannot-load`, `dialogue-nobody-moves`, `guest-crime-flags`, `guest-lockpick-party-alarm` and 8 mixed

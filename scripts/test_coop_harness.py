@@ -2887,9 +2887,9 @@ class KillMoveActions(unittest.TestCase):
         ctx.player_snapshot.side_effect = lambda instance: hands.pop(0) if len(hands) > 1 else hands[0]
         CombatActions.equip_weapon(ctx, "", 0)
         lines = [call.args[1] for call in ctx.console_on.call_args_list]
-        self.assertIn("player.unequipspell 00012FCD left", lines)
         self.assertIn("player.unequipitem 00012EB7", lines)
-        self.assertNotIn("player.unequipspell 00012EB7 right", lines)
+        # The spell left in a hand is lowered by the harness (the console has no unequipspell).
+        ctx.game.return_value.rpc.assert_called_once_with({"cmd": "lower_spells"})
         ctx.wait_for.assert_called_once()
 
 

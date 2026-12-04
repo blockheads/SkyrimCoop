@@ -215,6 +215,60 @@ SCENARIO("A guest keeps its own favorites, damage, effects, cooldowns, trainings
     CHECK(hostEngine.Own == cHosts);
 }
 
+// guest_keeps_own_state_on_reload's hands: a load equips no spell its player only selected (Actor::FinishLoadGame
+// 37652), so neither does a party load or a rejoin; a spell its hand held is held again, one readied as it leaves too
+// (player-save-state.md, "Hands").
+SCENARIO("A guest's hands hold after a host load and a rejoin what they held, not a spell a cast only selected",
+         "[records][load][join]")
+{
+    Party party(1, SmokeWorld, false);
+    World& host = party.Host();
+    World& guest = party.Guest();
+    Plays(host, HostsCharacter());
+    Plays(guest, LydiasCharacter());
+    auto& hostEngine = Party::Engine(host);
+    auto& guestEngine = Party::Engine(guest);
+    constexpr uint32_t kBlessing = 0xFB99A; // the scenario's `player.cast FB99A player left`
+    constexpr uint32_t kHealing = 0x12FCD;
+    JoinsWithWorld(party, host, guest, "the guest brings its character into the host's world");
+    party.As(guest, [&] {
+        guestEngine.CastsFromHand(FakeEngine::kPlayer, GameId(0, kBlessing), 0);
+        guestEngine.EquipsSpell(FakeEngine::kPlayer, GameId(0, kHealing), 1);
+    });
+    const auto cHands = [&] {
+        return std::array{guestEngine.GetEquippedWeaponFormId(FakeEngine::kPlayer, 0), guestEngine.GetEquippedWeaponFormId(FakeEngine::kPlayer, 1)};
+    };
+    REQUIRE(cHands() == std::array{0u, kHealing});
+    const auto cKey = KeyOf(guest);
+    party.Until([&] { const auto* cpRecord = Records(host).Find(cKey);
+                      return cpRecord && cpRecord->Items.CurrentMagicEquipment.RightHandSpell == GameId(0, kHealing); },
+                "the host keeps the guest's readied spell for its saves");
+    HostSaves(party, "Chosen");
+    // Readied after the save: the load rolls it back, in the host's kept record too (its leave for the load sends none).
+    constexpr uint32_t kFlames = 0x12FCC;
+    party.As(guest, [&] { guestEngine.EquipsSpell(FakeEngine::kPlayer, GameId(0, kFlames), 0); });
+    party.Frame();
+    party.As(host, [&] { CHECK_FALSE(hostEngine.PlayerLoads("Chosen")); });
+    party.Until([&] { return guestEngine.Loaded.size() == 2 && guest.GetTransport().IsOnline() && !Join(guest).IsJoining(); },
+                "the party loads the chosen save and the guest rejoins", {}, nullptr,
+                std::chrono::seconds{static_cast<int64_t>(JoinService::kLoadSeconds)});
+    CHECK(cHands() == std::array{0u, kHealing});
+    for (int i = 0; i < 30; ++i)
+        party.Frame();
+    CHECK_FALSE(Records(host).Find(cKey)->Items.CurrentMagicEquipment.LeftHandSpell);
+
+    // Readied as it leaves: the record its leave sends reaches the host (enet_peer_disconnect drops what is queued).
+    party.As(guest, [&] { guestEngine.EquipsSpell(FakeEngine::kPlayer, GameId(0, kFlames), 0); });
+    REQUIRE(cHands() == std::array{kFlames, kHealing});
+    party.Frame(); // the change's event runs on the next update (Runner::Trigger)
+    ToMainMenu(party, guest);
+    party.Until([&] { return Records(host).Find(cKey)->Items.CurrentMagicEquipment.LeftHandSpell == GameId(0, kFlames); },
+                "the host keeps the record the guest's leave sent",
+                [&] { return std::format("its left hand {:X}", ::ItemForm(Records(host).Find(cKey)->Items.CurrentMagicEquipment.LeftHandSpell)); });
+    JoinsWithWorld(party, host, guest, "the guest joins again from the main menu");
+    CHECK(cHands() == std::array{kFlames, kHealing});
+}
+
 // quest-rewards-kept-on-rejoin: a permanent reward the host's fragment gave the guest's character stays its own over a
 // host-world join; one the host's player took while the guest was away never reaches it.
 SCENARIO("A guest keeps its permanent rewards over a rejoin with the host's world and gets none granted while away", "[records][rewards][join]")

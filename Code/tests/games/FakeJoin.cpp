@@ -43,6 +43,8 @@ IJoinBridge::SaveFiles FakeEngine::MakeSave()
     const Actor& cPlayer = Actors.at(kPlayer);
     // The save keeps everything its player carries, the world's stacks too.
     player.Items = cPlayer.Items;
+    // Its magic field holds what the hands hold, as a load gives the hands back (37652; the fake keeps no other).
+    player.Items.CurrentMagicEquipment = HeldMagic(kPlayer);
     player.Cell = GameId(0, cPlayer.Cell);
     player.Position = {cPlayer.Position[0], cPlayer.Position[1], cPlayer.Position[2]};
     player.Serialize(writer);
@@ -169,6 +171,9 @@ void FakeEngine::RunMainLoop() noexcept
     ShowFirstPersonRoot(CameraFirstPerson);
     player.Values = FullValues();
     player.Items = saved.Items;
+    // The hands hold what the save's player held (Actor::FinishLoadGame 37652 equips nothing else).
+    player.HeldSpells[0] = ::ItemForm(saved.Items.CurrentMagicEquipment.LeftHandSpell);
+    player.HeldSpells[1] = ::ItemForm(saved.Items.CurrentMagicEquipment.RightHandSpell);
     player.Cell = saved.Cell.BaseId;
     std::copy(saved.Position.begin(), saved.Position.end(), player.Position);
     LoadCell(player.Cell);

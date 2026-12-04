@@ -185,6 +185,10 @@ nlohmann::json Describe(const PlayerRecord& acRecord)
             {"permanent_values", permanent}, {"items", items}, {"tints", tints}, {"weight", acRecord.Weight}, {"words", words},
             {"ingredient_effects", ingredients}, {"enchantments", enchantments}, {"knowledge_present", acRecord.Knowledge.Present},
             {"system_quests", systemQuests}, {"recipes", recipes}, {"own", own},
+            // The spells its hands hold and its voice selects (Actor::GetMagicEquipment), equipped again on applying it.
+            {"magic", {{"left", cId(acRecord.Items.CurrentMagicEquipment.LeftHandSpell)},
+                       {"right", cId(acRecord.Items.CurrentMagicEquipment.RightHandSpell)},
+                       {"shout", cId(acRecord.Items.CurrentMagicEquipment.Shout)}}},
             // Where a kept character arrives (JoinBridge::ApplyPlayer; none: the save's player spot).
             {"cell", std::format("{:X}:{:X}", acRecord.Cell.ModId, acRecord.Cell.BaseId)},
             {"worldspace", std::format("{:X}:{:X}", acRecord.WorldSpace.ModId, acRecord.WorldSpace.BaseId)},

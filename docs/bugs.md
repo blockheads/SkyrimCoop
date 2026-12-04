@@ -99,7 +99,6 @@ every other section needs the duo.
 - [The guest's chat misses a refused start](#the-guests-chat-misses-a-refused-start): small
 - [The guest's Load list never opens](#the-guests-load-list-never-opens): small
 - [A new guest's race list misses a press](#a-new-guests-race-list-misses-a-press): small
-- [A guest's rejoin from the host's menu load](#a-guests-rejoin-from-the-hosts-menu-load): small
 - [Seen once in the run of 2026-11-28](#seen-once-in-the-run-of-2026-11-28): small
 
 **Found by the audit of 2026-12-01**
@@ -122,7 +121,6 @@ every other section needs the duo.
 - [No three-word shout event from the guest](#no-three-word-shout-event-from-the-guest): small
 - [A guest's witnessed theft charges nobody](#a-guests-witnessed-theft-charges-nobody): small
 - [A ridden-across horse's copy gone](#a-ridden-across-horses-copy-gone): small
-- [The guest's hands after its own reload](#the-guests-hands-after-its-own-reload): small
 - [A party quest item left on the copies](#a-party-quest-item-left-on-the-copies): small
 - [Seen once in the timed run of 2026-12-03](#seen-once-in-the-timed-run-of-2026-12-03): small
 
@@ -1091,21 +1089,6 @@ Agent task: when it shows again, read that state at the timeout.
 
 Size: small. Needs: the duo.
 
-### A guest's rejoin from the host's menu load
-
-`host-menu-loads-party`: "the guest loads the save from its store and rejoins" timed out after 120 s (2026-11-22, and
-in the run of 2026-11-28's second rerun). Its full run failed earlier: Aela's copy on the guest with action, event and
-idle 0 against her owner's `torchEquip`. Not seen in 2026-11-28's reruns on a fresh duo (PR #179, which fixed the
-host's empty Load menu after a `coc` boot, a different failure). Since PR #179 the scenario first waits for "[host]
-its load reaches the guest", so a load that never reached the guest fails there. 0 of 6 in the timed run (2026-12-03, after 2 of 2
-on 2026-12-01): four times this timeout, once "the whole party loads and rejoins in the saved world" (120 s), once no
-quicksave (below).
-
-Agent task: when it shows again, read the guest's log from the host's load to the timeout: the store load, then the
-rejoin.
-
-Size: small. Needs: the duo.
-
 ### Seen once in the run of 2026-11-28
 
 Each failed once and passed in a rerun, or ran once. Agent task: when one shows again, give it its own entry.
@@ -1230,7 +1213,6 @@ The flows below left it and join again at 5 of 5 (failures in run 1 of 5, run 2 
   after it, QASmoke's lab `10196B` (FURN BAD0C) has `Emit_LargeOuterArms` and `Emit_LargeOuterArms:0` turned
   differently in the two games, still in both, for minutes (it ended at a host load or a restart). The brewing flow
   itself passes. Start: whether the host's game plays the lab's animation for the guest's copy.
-- `guest_keeps_own_state_on_reload` (1, 1): the guest's `favorite_items` empty after the reload.
 - `kill-moves-cross-frozen-copy` (now `kill-moves-cross`) (0, 1): "the two swings did not start a pair on each game: nothing crossed".
 
 Once in run 1, not in run 2 (still in the gate):
@@ -1269,7 +1251,12 @@ Size: small. Needs: the duo, then GameTests `[corpse-drag]`.
 before it), alone 1 of 1 passed: the host's Quicksave key reaches every input sink ("continue") and no save is written
 ("the host's quicksave appears" timed out after 15 s; the Saves folder holds only `coop-baseline`). The runner loaded
 the baseline save between the two flows. Start: what refuses the save (the engine's own rules, combat or a death
-still held, or our save hooks) after a host's death and respawn.
+still held, or our save hooks) after a host's death and respawn. 2026-12-04: not seen; `host-quickloads-party` saved right
+after `death-spectate-host` and after `guest-drags-dead-host` (1 of 1 each), and 5 of 5 shuffled with the other load
+flows. Our save hook refuses only a guest's save; the engine's own conditions (`BGSSaveLoadManager::CanSaveGame` 35734,
+read in IDA): the player dying or dead (life state, `Actor+0xC8`), `PlayerCharacter+0xB12` bit 0, VATS, getting on or off
+a mount (`flags2` bit 3), a synchronized animation, an animated, transition or furniture camera state, or
+`UI::IsSavingAllowed` (82077) false. When it shows again, read those at the timeout.
 
 Size: small. Needs: the duo.
 
@@ -1298,17 +1285,6 @@ without our event is not known. The host's side,
 `fus-ro-dah-host-hits-guest`, passed.
 
 Agent task: trace the guest's shout through the hold (`trace_start`): its graph events and the spell it casts.
-
-Size: small. Needs: the duo.
-
-### The guest's hands after its own reload
-
-`guest_keeps_own_state_on_reload` 0 of 6 (2 of 2 on 2026-12-01): every step passes, then the cleanup finds the guest
-holding `FB99A` and `13790` against its baseline, the baseline save does not mend it and the duo boots again (about a
-minute each).
-
-Agent task: read what the flow equips last and what the reset unequips; whether the guest's reload gives back hands
-the reset then cannot lower.
 
 Size: small. Needs: the duo.
 

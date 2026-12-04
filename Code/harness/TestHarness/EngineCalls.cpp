@@ -99,6 +99,8 @@
 #include <cmath>
 #include <map>
 #include <RTTI.h>
+#include <EquipManager.h>
+#include <Forms/SpellItem.h>
 #include <VersionDb.h>
 
 // The test harness's own engine calls (scripts/coop_test.py, through the harness's commands): staging, the
@@ -1362,6 +1364,15 @@ void UnequipAllUnsynced(uint32_t aFormId) noexcept
     }
 }
 
+void LowerHandSpells(uint32_t aFormId) noexcept
+{
+    Actor* pActor = GetActor(aFormId);
+    if (!pActor || !pActor->currentProcess)
+        return;
+    for (uint32_t hand = 0; hand < 2; ++hand)
+        if (TESForm* pHeld = pActor->currentProcess->equippedObject[hand]; pHeld && Cast<SpellItem>(pHeld))
+            EquipManager::Get()->UnEquipSpell(pActor, pHeld, hand);
+}
 
 std::optional<std::string> GetScriptState(uint32_t aFormId, const char* acpScript) noexcept
 {

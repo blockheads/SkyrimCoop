@@ -2,12 +2,14 @@
 import argparse
 import time
 from ..common import (
+    ACTIVATE_KEY,
     BOOT_TIMEOUT,
     WORLD_TIMEOUT,
     BACK_TAB,
     BODY_CATEGORY,
     BODY_TAB,
     DOWN_KEY,
+    ESCAPE_KEY,
     EYES_CATEGORY,
     FACE_CATEGORY,
     FINISH_NAMING_OK,
@@ -233,7 +235,7 @@ class JoinActions:
         worlds = ctx.game("client").my_games / "SkyrimCoop" / "worlds"
         held = set(worlds.glob("*.world"))
         if quick or menu:
-            ctx.make_host_quicksave()
+            chosen = ctx.make_host_quicksave()
         else:
             name = f"HostLoadSelected_{int(time.time())}"
             checkpoint = ctx.save_game("", name)
@@ -245,10 +247,15 @@ class JoinActions:
             status = ctx.join_status("client")
             return status.get("timings") if status else None
         before = ctx.wait_for("[client] its last join's timings read", lambda: (t := timing()) is not None and (t,), 10)[0]
-        if not quick:
+        if menu:
+            # A newer row above it, saved as a player saves: a console save's bare name is another playthrough's and
+            # a second quicksave replaces the first (save-game.md, "The Load menu's rows").
+            ctx.journal_new_save("")
+        elif not quick:
             # A later save catches loading the latest (PreviousSave()) instead of the chosen one.
             newer = ctx.save_game("", f"HostLoadNewer_{int(time.time())}")
             ctx.wait_for("the newer save is written", ctx.saves_written(newer), 15)
+        _, mark = ctx.log_trail("", 1 << 62)
         if quick:
             ctx.press_key("", QUICKLOAD_KEY)
         elif menu:
@@ -257,6 +264,10 @@ class JoinActions:
             ctx.console_on("", f"load {name}")
         # The last load's timings stay until the next: a load that never started is not judged by them.
         ctx.wait_for("[host] its load reaches the guest", lambda: (t := timing()) is not None and t != before, 30)
+        loaded = [line["text"] for line in ctx.log_trail("", mark)[0] if "HostService: the party loads " in line["text"]]
+        wanted = chosen.stem if quick or menu else name
+        if not loaded or not loaded[-1].endswith(wanted):
+            raise ctx.failure(f"[host] the party loads another save than the chosen {wanted}: {loaded}")
         ctx.wait_for("the guest loads the save from its store and rejoins",
                      lambda: (t := timing()) is not None and t != before and t.get("from_store") and t.get("outcome") == "joined", 120)
         if (done := timing() or {}).get("payload_bytes"):
@@ -324,6 +335,74 @@ class JoinActions:
             raise ctx.failure("Load is absent from the system menu")
         ctx.tap_key(instance, 0x12)  # E, the menu's Accept action
         return value
+
+
+    def journal_new_save(ctx, instance):
+        """The player opens the Journal's System, Save and picks New Save, as a player saves (the engine names it:
+        MakeSaveName 35749). The save written (.ess), or None when none was (a guest's refused)."""
+        folder = ctx.save_file(instance, "menus").parent
+        before = {p.name: p.stat().st_mtime_ns for p in folder.glob("*.ess")}
+        value = lambda field: ctx.menu_var(instance, "Journal Menu", JOURNAL_SYSTEM + field)
+        try:
+            ctx.tap_key(instance, ESCAPE_KEY)
+            ctx.wait_for("the journal opens", lambda: "Journal Menu" in ctx.menus(instance), 5)
+            ctx.move_cursor(instance, (910, 100))
+            ctx.click(instance)
+            ctx.wait_for("the system tab opens", lambda: ctx.menu_var(instance, "Journal Menu", JOURNAL_ROOT + ".iCurrentTab") == 2, 5)
+            ctx.move_cursor(instance, (700, 300))
+            for _ in range(12):
+                selected = value("CategoryList.selectedIndex")
+                if value(f"CategoryList.entryList.{int(selected)}.text") == "$SAVE":
+                    break
+                ctx.tap_key(instance, DOWN_KEY)
+                ctx.wait_for("the category highlight moves", lambda: value("CategoryList.selectedIndex") != selected, 5)
+            else:
+                raise ctx.failure("Save is absent from the system menu")
+            ctx.tap_key(instance, ACTIVATE_KEY)
+            ctx.wait_for("the save list opens", lambda: value("iCurrentState") == 1 and
+                         value("SaveLoadListHolder.List_mc.entryList.length"), 10)
+            ctx.move_cursor(instance, (700, 150))
+            for _ in range(40):
+                selected = value("SaveLoadListHolder.List_mc.selectedIndex")
+                if selected == 0:
+                    break
+                ctx.tap_key(instance, DOWN_KEY if selected < 0 else UP_KEY)
+                ctx.wait_for("the save highlight moves", lambda: value("SaveLoadListHolder.List_mc.selectedIndex") != selected, 5)
+            else:
+                raise ctx.failure("couldn't select New Save")
+            ctx.tap_key(instance, ACTIVATE_KEY)
+            if instance:
+                return None
+            saved = ctx.wait_for("the host's journal writes its save", lambda: next((p for p in folder.glob("*.ess")
+                                 if before.get(p.name) != p.stat().st_mtime_ns), None), 15)
+            ctx.wait_for("the journal's save and co-save finish", ctx.saves_written(saved), 15)
+            return saved
+        finally:
+            # A save may already have closed the journal. Force-hide only cleans up a refused save's list.
+            if "Journal Menu" in ctx.menus(instance):
+                ctx.player_command(instance, {"cmd": "menu", "name": "Journal Menu", "show": False})
+                ctx.wait_for("the journal closes after saving", lambda: "Journal Menu" not in ctx.menus(instance), 10)
+
+
+    def journal_load_list(ctx, instance):
+        """The Journal's Load list as the player sees it, newest first (52894): each row's text and kind ("QUICK", or
+        the save's number), the Journal then closed again."""
+        names = []
+        try:
+            value = JoinActions.open_journal_load(ctx, instance)
+            ctx.wait_for("the load list opens", lambda: value("iCurrentState") in (1, 17), 10)
+            if value("iCurrentState") == 1:
+                entry = "SaveLoadListHolder.List_mc.entryList"
+                ctx.wait_for("the save rows arrive", lambda: int(value(entry + ".length") or 0), 5)
+                names = [{field: value(f"{entry}.{i}.{field}") for field in ("text", "fileNum")}
+                         for i in range(int(value(entry + ".length") or 0))]
+        finally:
+            for _ in range(3):
+                if "Journal Menu" not in ctx.menus(instance):
+                    break
+                ctx.tap_key(instance, 0x01)
+                time.sleep(0.5)
+        return {"rows": names}
 
 
     def load_latest_from_menu(ctx, instance, row=0):

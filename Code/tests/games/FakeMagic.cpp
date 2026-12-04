@@ -98,6 +98,7 @@ Inventory FakeEngine::GetActorInventory(uint32_t aFormId) const noexcept
         return {};
     // TESObjectREFR::GetInventory: the base container's entries as they are, with the actor's own change of them.
     Inventory inventory = it->second.Items;
+    inventory.CurrentMagicEquipment = HeldMagic(aFormId);
     if (const auto cBase = BaseContainers.find(it->second.Base); cBase != BaseContainers.end())
         for (const auto& [cItem, cCount] : cBase->second)
         {

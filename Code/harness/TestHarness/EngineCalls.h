@@ -417,6 +417,8 @@ using RayHit = GameRaycast::RayHit;
 std::optional<RayHit> CastRay(const float acFrom[3], const float acTo[3], uint32_t aLayer = 30, uint32_t aThrough = 0) noexcept;
 // Unequips everything in this game only, nothing sent (a copy that drifted).
 void UnequipAllUnsynced(uint32_t aFormId) noexcept;
+// Lowers the spells its hands hold (UnEquipSpell 38903, 0 left 1 right): the console has no unequipspell.
+void LowerHandSpells(uint32_t aFormId) noexcept;
 // The engine's own reset of what the actor wears to its base's outfit (TESNPC::ResetWornToOutfit 418622, as a 3D load
 // runs it: inventory-changes.md), through our hook: what it wears right after, before any service answers. None: no
 // such actor or NPC base.

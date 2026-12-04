@@ -228,6 +228,28 @@ JPEXS FFDec: `SystemPage`, `SaveLoadPanel`), read for "in a game, Load lists onl
   it saw both). With the hooks the rows are exactly `0BADF00D`. Vanilla (`disable_hooks=SaveListHooks`) lists
   `FFFFFFFF`, `0C0FFEE0` and `0BADF00D`, and the scenario fails.
 
+## The Load menu's rows (2026-12-04)
+
+IDA 1.7.104, read for `host-menu-loads-party` (0 of 6 in the timed run of 2026-12-03); names and comments in the
+database.
+
+- **A fresh list, newest file first.** The Journal's LOAD (`OpenSaveLoadList` 52924) asks the save thread for a list
+  (`RequestSaveList` 52892 -> `BuildSaveListRequest` `0x50000020` -> `BuildSaveList` 35743, a new scan). Each `.ess`
+  becomes an entry whose time (`+0x50`) is the file's last write time (`GameplaySaveEntry__ReadFileTime` at
+  `0x1406147A0`: `BSSystemFile::GetInfo` 69472, `GetFileTime`'s write time); entries are inserted by that time
+  (`AddFileEntrySorted` 35784, `SaveListEntry__CompareFileTime` 35795).
+- **Only this playthrough's.** Our filter (above) lists the current character `{id, game modded}`. A console
+  `save <name>` with no engine fields parses to id 0 and modded 0, so in a modded game (the duo's) it is not a row:
+  measured 2026-12-04, the Load list held only the two `Quicksave0_00000000_1_...` saves, not `coop-baseline` nor
+  `HostLoadNewer_...`.
+- **A character keeps one quicksave.** `Save_Impl`'s quicksave branch (at `0x140622b3a`) hands the previous
+  `SaveEntry::lastQuicksave` to the save request and names the new one; measured: a second quicksave leaves only the
+  newer file. Older quicksaves stay only when `lastQuicksave` was not theirs (after a load).
+- **So the flow's "newer save above the chosen one"** (d495412cf) picked a leftover quicksave of an earlier flow: the
+  console save was no row, and row 1 was the quicksave before it (the guest had never been sent it, so "the guest loads
+  the save from its store" timed out). The flow now saves the newer one from the Journal (`journal_new_save`, a name the
+  engine makes) and checks the host's log names the chosen save (`HostService: the party loads ...`).
+
 ## A game without a character (2026-11-28)
 
 IDA 1.7.104, read for "`host-menu-loads-party`: the host's Journal opens an empty character list".

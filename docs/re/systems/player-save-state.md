@@ -85,6 +85,31 @@ Before the fix, after a party reload the guest had the host's spell favorite (He
 no item favorites, no damage, no timed effects, and the host's first-person view. The host's own favorites stayed. Always Run
 was unchanged by the reload.
 
+## Hands (2026-12-04)
+
+IDA 1.7.104 and the duo, read for `guest_keeps_own_state_on_reload` (0 of 6 in the timed run of 2026-12-03).
+
+- **Selected is not held.** `Actor::selectedSpells` (`+0x1C8`, four slots) is what a hand would cast; what it holds is
+  `AIProcess::equippedObject` (`+0xF0` left, `+0xF8` right). A cast selects without readying: measured, the console's
+  `player.cast FB99A player left` gave the guest's player selected left `FB99A` and hands `[0, 13790]`.
+- **A load equips no selected spell.** `Actor::FinishLoadGame` (37652, at `0x14069b3c2`) only prepares each selected
+  spell's assets (MagicItem 11303) or reverts it (`RevertSelectedSpell`); the hands come back as saved.
+- **Ours had.** The record's `CurrentMagicEquipment` was the selection (`Actor::GetMagicEquipment`), and applying it
+  (`JoinBridge` `ApplyItems` -> `Actor::SetMagicEquipment` -> `EquipSpell` 38896) put each in its hand: after a host
+  load or a rejoin the guest held the blessing it had only cast, which the harness reset (`unequipall`) cannot lower,
+  and its readied Healing was gone. A copy's spawn read the same selection: the host's copy of the guest held the
+  blessing its owner did not. Now `Actor::GetMagicEquipment` (the record's and a copy's spells) reports what the hands
+  hold, the selection only without a process; GameTests "A guest's hands hold after a host load and a rejoin what they
+  held, not a spell a cast only selected". The console has no `unequipspell` (only Papyrus registers `UnequipSpell`):
+  the harness lowers a hand's spell with `lower_spells` (`UnEquipSpell` 38903).
+- **The record a leave sends was lost.** A guest's leave sends its record (`GuestRecord::OnLeaving`) and closes the
+  connection. `enet_peer_disconnect` resets the peer's queues (`enet_peer_reset_queues`), and a host receiving the
+  disconnect in the same `enet_host_service` as the record resets its queues too (`enet_protocol_handle_disconnect`):
+  measured 2026-12-04, the host never kept the record the leave sent (the hand Healing readied 175 ms before was lost
+  on the rejoin, which takes the host's copy). `Net::Client::Close` now uses `enet_peer_disconnect_later` and lets
+  `Update` finish it (a new connect ends a pending one at once). GameTests, same flow: "the host keeps the record the
+  guest's leave sent".
+
 ## `CastSpellImmediate` skips `FinishCast` on missed target-location effects (2026-12-02)
 
 Verified in both 1.7.104 and 1.6.1170 unpacked binaries (flows `host-loads-party`, `host-menu-loads-party` after

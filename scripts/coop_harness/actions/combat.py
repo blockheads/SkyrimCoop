@@ -130,10 +130,9 @@ class CombatActions:
         for held in hands():
             if held:
                 ctx.console_on(instance, f"player.unequipitem {held:08X}")
-        # What is still held is a spell: the console refuses unequipspell for a weapon.
-        for slot, held in zip(("left", "right"), hands()):
-            if held:
-                ctx.console_on(instance, f"player.unequipspell {held:08X} {slot}")
+        # What is still held is a spell (the console has no unequipspell).
+        if any(hands()):
+            ctx.game(instance).rpc({"cmd": "lower_spells"})
         ctx.wait_for(f"[{instance or 'host'}] both hands are empty", lambda: not any(hands()), 5)
 
 
