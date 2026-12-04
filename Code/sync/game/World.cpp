@@ -165,6 +165,8 @@ World::~World()
     // The services live in the registry's context, which is destroyed after our own members: their
     // connections to m_dispatcher would be released against a dispatcher already gone (it crashed
     // hot reloads now and then). They go first, newest first.
+    if (s_pCurrent == this)
+        WorldGate::Close(); // hooks on other threads find no World from here; the services still do
     m_pEngine->Stopping(*this);
     ctx().erase<FollowerService>();
     ctx().erase<SaveService>();

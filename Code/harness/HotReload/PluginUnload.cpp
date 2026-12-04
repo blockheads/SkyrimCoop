@@ -58,10 +58,9 @@ extern "C" __declspec(dllexport) bool SkyrimCoop_Unload()
         }
         PapyrusNatives::HandOff();
         world.GetTransport().Close();
-        // Engine jobs still run our hooks: the ones reading the World leave first, then none finds it.
+        // Engine jobs still run our hooks: the ones reading the World leave first.
         WorldGate::Close();
         entt::locator<World>::reset();
-        World::SetCurrent(nullptr);
     }
 
     TestHarness::Shutdown();

@@ -307,9 +307,9 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 ### Engine threading and crashes
 
 - **Done 2026-12-04: the guest crashed in the head update during a cog swap** (`party-panel`, `hands-survive-reload-host-player`,
-  reading `0x388`). A queued character's head is attached on the loader thread (13108 -> 13110 -> 24732), and its hook
-  posted through `World::Runner()` while the swap had no World. Hooks now post through `World::Post` / `World::Queue`,
-  gated by `WorldGate`, which `World::SetCurrent` opens and closes (`re/systems/copy-face-tints.md`, "Off the main
+  reading `0x388`). A queued character's worn items and head are set up on the loader thread (13108 -> ... -> 24725,
+  measured; 13110 -> 24732), and the hook posted through `World::Runner()` while the swap had no World. Hooks now post through `World::Post` / `World::Queue`,
+  gated by `WorldGate`, which `World::SetCurrent` opens and the current `~World` closes (`re/systems/copy-face-tints.md`, "Off the main
   thread, and the cog swap"); GameTests `[cog-swap]`.
 
 - **Closing the window crashed** (playtest 2026-11-26, fixed 2026-11-27): the X / Alt+F4 destroyed the window and,

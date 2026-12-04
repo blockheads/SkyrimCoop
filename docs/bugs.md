@@ -105,6 +105,7 @@ every other section needs the duo.
 
 - [The guest's menu never takes a pick](#the-guests-menu-never-takes-a-pick): small
 - [A guest's game hangs at barter](#a-guests-game-hangs-at-barter): small
+- [A guest read freed memory in the head update](#a-guest-read-freed-memory-in-the-head-update): small
 - [The host's combat flag after a live scene](#the-hosts-combat-flag-after-a-live-scene): small
 - [Seen in the audit of 2026-12-01](#seen-in-the-audit-of-2026-12-01): small
 - [Seen in the gate's shuffled run of 2026-12-01](#seen-in-the-gates-shuffled-run-of-2026-12-01): small
@@ -1151,6 +1152,24 @@ Size: small. Needs: the duo.
   - Start: the watchdog's report on the guest's hang (`docs/design/testing.md`, Heap tools on the duo), beside the
     scenario's fix (barter's stock merges the merchant's own lists, 0x14023D080: `InventoryChanges::MergeInto`,
     16135, read in IDA, journal `agent-fabien-crashes.tsv`). The hang's cause is open: nothing here ties it to the merge.
+
+### A guest read freed memory in the head update
+
+Stands alone: one crash.
+
+Agent task: Find the freed memory the guest's head update read in `guest-weather-own-region` (deleted 2026-12-02:
+recreate through the MCP).
+
+Size: small. Needs: the duo.
+
+- **Once, in the third rerun** of `guest-weather-own-region`: the guest crashed in our plugin, reading `0xDBDB...`
+  (freed memory, inferred from the fill pattern; no allocation history was taken) on a job thread, in the `ActorHeadUpdateEvent` handler (`RunnerService`). On the stack: a
+  `BSDynamicTriShape` "MaleHeadNord", its facegen material, and Character `FF000DFA`. Its other two reruns failed
+  differently: an NPC's facing (Enthir, 23 degrees) and 18 banner poses at the end, then the guest stopped answering.
+  The crash log: the guest's `SKSE/crash-2026-12-01-15-58-37.log`. PR #190 changed the head hook.
+- The `0x388` reads of `party-panel` and `hands-survive-reload-host-player` (no World in a cog swap) were fixed
+  2026-12-04 (`re/systems/copy-face-tints.md`, "Off the main thread, and the cog swap"). This one is not shown to be
+  the same: `~World` nulls the pointer before its memory goes, and nothing showed a swap in progress.
 
 ### The host's combat flag after a live scene
 

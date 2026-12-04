@@ -15,3 +15,11 @@ time	op	id	rva	item
 2026-12-04T22:43:35Z	comment	13092	0x197ef0	{"addr": "0x140197ef0", "comment": "AddressLib 13092, our name. QueuedHead vtable slot 1 (task run, loader thread): TESNPC::BuildHead into +0x40 (face node), +0x48. Read 2026-12-04 (head-update-crash)."}
 2026-12-04T22:43:35Z	comment	13094	0x198080	{"addr": "0x140198080", "comment": "AddressLib 13094, our name. (QueuedHead*, Actor*): AttachHead 24732 with the built face node (+0x40), then Character 37628 unless the npc flag 0x20; no code xref (inlined twin of 13110's attach). Read 2026-12-04 (head-update-crash)."}
 2026-12-04T22:43:35Z	comment	13095	0x198150	{"addr": "0x140198150", "comment": "AddressLib 13095, our name. QueuedHead slot 9: queues the head's facegen resources (BSFaceGenManager) and requests the face geometry model. Read 2026-12-04 (head-update-crash)."}
+2026-12-04T23:11:29Z	read	20103	0x2fcff0	{"name": "TESObjectREFR::sub_20103"}
+2026-12-04T23:11:29Z	read	19743	0x2eeaa0	{"name": "Actor::sub_19743"}
+2026-12-04T23:11:33Z	read		0x3c4f90	{"name": "TESNPC::RebuildWornAndHead_24740"}
+2026-12-04T23:11:38Z	name	19743	0x2eeaa0	{"addr": "0x1402eeaa0", "name": "Actor::RebuildWornAndHeadOnLoad_19743"}
+2026-12-04T23:11:38Z	name	20103	0x2fcff0	{"addr": "0x1402fcff0", "name": "TESObjectREFR::FinishLoad3DGraph_20103"}
+2026-12-04T23:11:41Z	comment	19743	0x2eeaa0	{"addr": "0x1402eeaa0", "comment": "AddressLib 19743, our name. An NPC actor's worn and head rebuild after its 3D loads: TESNPC 24740 (non-NPC bases: base vfunc 0x220). Called from 20103's tail. Measured on the loader thread in the 2026-12-03 crash (13049 -> 13108 -> 13019 -> 37177 -> 19727 -> 20103 -> 19743 -> 24740 -> 24725 -> 24724). Read 2026-12-04 (head-update-crash)."}
+2026-12-04T23:11:41Z	comment	20103	0x2fcff0	{"addr": "0x1402fcff0", "comment": "AddressLib 20103, our name. Load3D's tail (19727): makes or loads the reference's animation graph for its 3D, then for an actor with a process 19743 (worn and head). Runs wherever Load3D runs: the loader thread for a QueuedCharacter (13019). Read 2026-12-04 (head-update-crash)."}
+2026-12-04T23:11:41Z	comment		0x3c4fb5	{"addr": "0x1403c4fb5", "comment": "InitWornOn3D 24725 (its +0x2EB call to UpdateHeadState 24724 is our HeadEvents hook site 0): the call on the stack of the 2026-12-03 head-update crash, on the loader thread"}
