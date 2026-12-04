@@ -77,7 +77,7 @@ bool HookOperation(void* apContext, Script* apScript, uint32_t aOpcode, TESObjec
         {
             if (aOpcode == 0x15)
             {
-                World::Runner().Trigger(GuestConsoleCommandEvent{0, {}, std::string(cLine)});
+                World::Post(GuestConsoleCommandEvent{0, {}, std::string(cLine)});
                 return true;
             }
             if (aOpcode >= 0x100)
@@ -95,7 +95,7 @@ bool HookOperation(void* apContext, Script* apScript, uint32_t aOpcode, TESObjec
                         if (GuestEngine::ResolveConsoleTarget(pTarget, event.TargetActorId, event.TargetObject))
                         {
                             event.Line = StripConsoleTargetPrefix(cLine);
-                            World::Runner().Trigger(std::move(event));
+                            World::Post(std::move(event));
                             return true;
                         }
                     }

@@ -1,0 +1,17 @@
+time	op	id	rva	item
+2026-12-04T22:42:26Z	read		0x1980d3	{"name": "QueuedHead::sub_13094"}
+2026-12-04T22:42:28Z	read		0x19800d	{"name": "QueuedHead::sub_13093"}
+2026-12-04T22:43:04Z	read	13095	0x198150	{"name": "QueuedHead::sub_13095"}
+2026-12-04T22:43:05Z	read	13096	0x198250	{"name": "QueuedHead::sub_13096"}
+2026-12-04T22:43:08Z	read	13092	0x197ef0	{"name": "QueuedHead::sub_13092"}
+2026-12-04T22:43:19Z	read	13110	0x198c30	{"name": "QueuedCharacter::sub_13110"}
+2026-12-04T22:43:24Z	read		0x198b71	{"name": "QueuedCharacter::BackgroundLoad3D_13108"}
+2026-12-04T22:43:31Z	name	13110	0x198c30	{"addr": "0x140198c30", "name": "QueuedCharacter::AttachQueuedHead_13110"}
+2026-12-04T22:43:31Z	name	13092	0x197ef0	{"addr": "0x140197ef0", "name": "QueuedHead::BuildHead_13092"}
+2026-12-04T22:43:31Z	name	13094	0x198080	{"addr": "0x140198080", "name": "QueuedHead::AttachHead_13094"}
+2026-12-04T22:43:31Z	name	13095	0x198150	{"addr": "0x140198150", "name": "QueuedHead::QueueResources_13095"}
+2026-12-04T22:43:35Z	comment	13110	0x198c30	{"addr": "0x140198c30", "comment": "AddressLib 13110, our name. QueuedCharacter's head attach, run by BackgroundLoad3D 13108 on the loader thread (also 13109, QueuedPlayer 13114): its QueuedHead child (+0x2E0) built face node (+0x40) goes to TESNPC::AttachHead 24732, which ends in UpdateHeadState 24724 (our HeadEvents call-site hook, off the main thread). Read 2026-12-04 (head-update-crash)."}
+2026-12-04T22:43:35Z	comment		0x198cca	{"addr": "0x140198cca", "comment": "AttachHead 24732 on the loader thread: our HeadEvents hook at 24732+0x169 runs here, during a cog swap too"}
+2026-12-04T22:43:35Z	comment	13092	0x197ef0	{"addr": "0x140197ef0", "comment": "AddressLib 13092, our name. QueuedHead vtable slot 1 (task run, loader thread): TESNPC::BuildHead into +0x40 (face node), +0x48. Read 2026-12-04 (head-update-crash)."}
+2026-12-04T22:43:35Z	comment	13094	0x198080	{"addr": "0x140198080", "comment": "AddressLib 13094, our name. (QueuedHead*, Actor*): AttachHead 24732 with the built face node (+0x40), then Character 37628 unless the npc flag 0x20; no code xref (inlined twin of 13110's attach). Read 2026-12-04 (head-update-crash)."}
+2026-12-04T22:43:35Z	comment	13095	0x198150	{"addr": "0x140198150", "comment": "AddressLib 13095, our name. QueuedHead slot 9: queues the head's facegen resources (BSFaceGenManager) and requests the face geometry model. Read 2026-12-04 (head-update-crash)."}

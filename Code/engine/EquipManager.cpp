@@ -235,7 +235,7 @@ void* EquipHook(EquipManager* apThis, Actor* apActor, TESForm* apItem, EquipData
         evt.EquipSlotId = apData->pSlot ? apData->pSlot->formID : 0;
         evt.IsAmmo = apItem->formType == FormType::Ammo;
 
-        World::Runner().Trigger(evt);
+        World::Post(evt);
     }
 
     ScopedUnequipOverride _;
@@ -269,7 +269,7 @@ void* UnEquipHook(EquipManager* apThis, Actor* apActor, TESForm* apItem, EquipDa
         evt.Unequip = true;
         evt.IsAmmo = apItem->formType == FormType::Ammo;
 
-        World::Runner().Trigger(evt);
+        World::Post(evt);
     }
 
     spdlog::debug("UnEquipHook, actor: {:X}", apActor->formID);
@@ -294,7 +294,7 @@ void* EquipSpellHook(EquipManager* apThis, Actor* apActor, TESForm* apSpell, Mag
         evt.EquipSlotId = apData->pEquipSlot->formID;
         evt.IsSpell = true;
 
-        World::Runner().Trigger(evt);
+        World::Post(evt);
     }
 
     ScopedUnequipOverride _;
@@ -320,7 +320,7 @@ void* UnEquipSpellHook(EquipManager* apThis, Actor* apActor, TESForm* apSpell, M
         evt.Unequip = true;
         evt.IsSpell = true;
 
-        World::Runner().Trigger(evt);
+        World::Post(evt);
     }
 
     return RealUnEquipSpell(apThis, apActor, apSpell, apData);
@@ -343,7 +343,7 @@ void* EquipShoutHook(EquipManager* apThis, Actor* apActor, TESForm* apShout, Sho
         evt.ItemId = apShout->formID;
         evt.IsShout = true;
 
-        World::Runner().Trigger(evt);
+        World::Post(evt);
     }
 
     ScopedUnequipOverride _;
@@ -369,7 +369,7 @@ void* UnEquipShoutHook(EquipManager* apThis, Actor* apActor, TESForm* apShout, S
         evt.Unequip = true;
         evt.IsShout = true;
 
-        World::Runner().Trigger(evt);
+        World::Post(evt);
     }
 
     return RealUnEquipShout(apThis, apActor, apShout, apData);

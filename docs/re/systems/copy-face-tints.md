@@ -65,6 +65,24 @@ reach it through 24725. RaceMenu hooks the same calls to put its face overlays b
 copy with a `FaceGenComponent` whose head is not painted; new tints are painted when they arrive (spawn, looks
 change). A copy spawned before its 3D has no head to paint yet: its first head's update paints it.
 
+### Off the main thread, and the cog swap
+
+Read in IDA (2026-12-04, journal `agent-head-update-crash.tsv`): `QueuedCharacter::BackgroundLoad3D` (13108, slot 24)
+runs on the loader thread and, with a model, calls `QueuedCharacter::AttachQueuedHead` (13110), which hands its
+`QueuedHead` child's built face node (`+0x2E0`, its `+0x40`; built by `QueuedHead::BuildHead` 13092, slot 1) to
+`TESNPC::AttachHead` (24732). Our hook at 24732's call to 24724 therefore runs on the loader thread, whatever the
+main thread is doing, a cog swap included.
+
+The crash (`SkyrimCoop.dll+123E2B7`, `mov r8d, [rbx]`, `rbx = 0x388`): the hook posted through `World::Runner()`,
+which is `s_pCurrent + 0x380` (read in the built DLL); `RunnerService`'s `TaskQueue`, mutex first, is at `+0x8`, so a
+null `s_pCurrent` reads `0x388`. A cog swap has two windows with no World: the new DLL commits its hooks
+(`InitPlugin`) before `Plugin::Start` makes the World, and the old DLL freed its World before removing its hooks
+(`PluginUnload`), leaving `s_pCurrent` pointing at freed memory (the `0xDBDB...` read of 2026-12-01 fits this side;
+inferred, no allocation history was taken). Hooks now post with `World::Post` / `World::Queue`, which hold a
+`WorldGate::Reader` and drop the event while there is no World; `World::SetCurrent` opens the gate and, with null,
+closes it first. `World::Runner()` is private. GameTests: "A head the loader thread attaches during a cog swap waits
+for the next World".
+
 The painted texture is named `SkyrimCoop face tints` (`NiTexture::name`, `+0x20`). `FaceGenSystem::IsPainted` reads
 the current head's face material: painted when its tint texture carries that name, so a worn change leaves a painted
 head alone. The harness snapshot's `face` reads the head (`painted`, and `head`: geometry, material, tint name) and

@@ -103,7 +103,7 @@ void HookToggleControls(BSInputEnableManager* apThis, uint32_t aFlags, bool aEna
     if (flags != aFlags)
         spdlog::debug("PartyNatives: controls {:X} stay taken, another cutscene holds them", aFlags & ~flags);
     RealToggleControls(apThis, flags, aEnable, aStoreState);
-    World::Runner().Trigger(SpectatorRefreshEvent{});
+    World::Post(SpectatorRefreshEvent{});
 }
 
 // The latent party calls: this game's originals by their stack (the key their copies go by), and other games' copies
@@ -126,7 +126,7 @@ void HookReturnFromLatent(BSScript::IVirtualMachine* apThis, uint32_t aStackId, 
         s_copies.Returned(aStackId);
     }
     if (original)
-        World::Runner().Trigger(CallEndedEvent{aStackId, GlobalCall::Read(acValue).value_or(std::monostate{})});
+        World::Post(CallEndedEvent{aStackId, GlobalCall::Read(acValue).value_or(std::monostate{})});
     RealReturnFromLatent(apThis, aStackId, acValue);
 }
 
@@ -413,13 +413,13 @@ void Scope::Ran(BSScript::CallResult aResult, uint32_t aStackId) noexcept
     }
     // Its original already returned: ended once this frame lets it wait.
     if (ended)
-        World::Runner().Queue([aStackId, cResult = std::move(*ended)] { EndWaiting(aStackId, cResult); });
+        World::Queue([aStackId, cResult = std::move(*ended)] { EndWaiting(aStackId, cResult); });
 }
 
 Scope::~Scope() noexcept
 {
     if (m_progressed)
-        World::Runner().Trigger(PlayerProgressEvent{});
+        World::Post(PlayerProgressEvent{});
     if (m_controls)
     {
         t_pCall = m_pOuter;
@@ -434,7 +434,7 @@ Scope::~Scope() noexcept
     if (m_onThisPlayer && !Run(*m_onThisPlayer, 0))
         spdlog::warn("PartyNatives: {}.{} could not be queued on this game's player", m_onThisPlayer->Class, m_onThisPlayer->Function);
     if (m_event)
-        World::Runner().Trigger(std::move(*m_event));
+        World::Post(std::move(*m_event));
 }
 
 bool Run(const LocalCall& acCall, uint32_t aSource, uint32_t aKey) noexcept

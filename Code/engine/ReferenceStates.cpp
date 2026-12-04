@@ -102,7 +102,7 @@ bool ApplyOpen(TESObjectREFR& aObject, const ObjectChange& acChange) noexcept
     aObject.extraData.RemoveByType(ExtraDataType::OpenCloseActivateRef);
     aObject.SetOpenState(acChange.Value != 0, false);
     if (!aObject.GetNiNode())
-        World::Runner().Trigger(LidUnposedEvent{aObject.formID});
+        World::Post(LidUnposedEvent{aObject.formID});
     return true;
 }
 

@@ -105,7 +105,6 @@ every other section needs the duo.
 
 - [The guest's menu never takes a pick](#the-guests-menu-never-takes-a-pick): small
 - [A guest's game hangs at barter](#a-guests-game-hangs-at-barter): small
-- [A guest crash in the head update](#a-guest-crash-in-the-head-update): small
 - [The host's combat flag after a live scene](#the-hosts-combat-flag-after-a-live-scene): small
 - [Seen in the audit of 2026-12-01](#seen-in-the-audit-of-2026-12-01): small
 - [Seen in the gate's shuffled run of 2026-12-01](#seen-in-the-gates-shuffled-run-of-2026-12-01): small
@@ -1152,28 +1151,6 @@ Size: small. Needs: the duo.
   - Start: the watchdog's report on the guest's hang (`docs/design/testing.md`, Heap tools on the duo), beside the
     scenario's fix (barter's stock merges the merchant's own lists, 0x14023D080: `InventoryChanges::MergeInto`,
     16135, read in IDA, journal `agent-fabien-crashes.tsv`). The hang's cause is open: nothing here ties it to the merge.
-
-### A guest crash in the head update
-
-Stands alone: one crash.
-
-Agent task: Find the freed memory the guest's head update read in `guest-weather-own-region` (deleted 2026-12-02:
-recreate through the MCP).
-
-Size: small. Needs: the duo.
-
-- **Once, in the third rerun** of `guest-weather-own-region`: the guest crashed in our plugin, reading `0xDBDB...`
-  (freed memory, inferred from the fill pattern; no allocation history was taken) on a job thread, in the `ActorHeadUpdateEvent` handler (`RunnerService`). On the stack: a
-  `BSDynamicTriShape` "MaleHeadNord", its facegen material, and Character `FF000DFA`. Its other two reruns failed
-  differently: an NPC's facing (Enthir, 23 degrees) and 18 banner poses at the end, then the guest stopped answering.
-  The crash log: the guest's `SKSE/crash-2026-12-01-15-58-37.log`. PR #190 changed the head hook.
-- **Again in the gate's shuffled run (2026-12-01), `party-panel`, 1 of 5:** during the flow's cog swap the guest
-  crashed in our plugin reading `0x388` (`mov r8d, [rbx]`), a `QueuedHead` and a `BSFadeNode` "skeleton.nif" in the
-  registers: `SKSE/crash-2026-12-01-22-16-26.log`. Not shown to be the same fault.
-- **Again in the timed run (2026-12-03), `hands-survive-reload-host-player`, its first step:** the guest crashed
-  reading `0x388` (`mov r8d, [rbx]`, `SkyrimCoop.dll+123E2B7`) in the `ActorHeadUpdateEvent` handler's lambda during
-  the host's cog swap, Ysolda's `Character` and "skeleton_female.nif" on the stack:
-  `SKSE/crash-2026-12-03-18-03-11.log` (the worktree's guest prefix). The same read as `party-panel`'s.
 
 ### The host's combat flag after a live scene
 

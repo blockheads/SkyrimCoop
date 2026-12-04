@@ -754,11 +754,14 @@ void FakeEngine::BuildHeads()
             actor.HeadTints.reset();
         }
         else if (!actor.HeadBuilt)
-        {
-            actor.HeadBuilt = true;
-            World::Get().GetRunner().Trigger(ActorHeadUpdateEvent{cId});
-        }
+            AttachHead(cId);
     }
+}
+
+void FakeEngine::AttachHead(uint32_t aFormId)
+{
+    Actors.at(aFormId).HeadBuilt = true;
+    World::Post(ActorHeadUpdateEvent{aFormId});
 }
 
 std::string FakeEngine::GetFormName(uint32_t aFormId) const noexcept

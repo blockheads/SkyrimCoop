@@ -164,6 +164,10 @@ Deferred until a bug needs them (the lock checker, hang dump and `symbolize_cras
   other order. Running the fills from `MainLoopTasks` would keep them off the job threads. Not done, because no
   deadlock was seen and Papyrus `Alias.Clear()` does the same
   ([2026-10-30-lock-orders-ours-on-stack.md](re/crashes/2026-10-30-lock-orders-ours-on-stack.md)).
+- **The World's other off-thread reads behind the gate (2026-12-04).** `World::Post` / `World::Queue` drop their event
+  while a cog swap has no World (`WorldGate`), but `World::Hosts`, `Connected`, `FrameTick`, `Streams` and `Created`
+  still read the World pointer directly; the hooks that read them off the main thread (`BSTimer`, `GuestScripts`,
+  `Animation`) could read none or a freed one in the same windows. Not seen crashing yet.
 
 ## Testing
 
