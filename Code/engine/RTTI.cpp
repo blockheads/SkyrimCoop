@@ -102,6 +102,8 @@ template struct internal::RttiLocator<bhkRigidBody>;
 internal::RttiLocator<bhkRigidBody> registerRtti_bhkRigidBody(392755);
 template struct internal::RttiLocator<BSGeometry>;
 internal::RttiLocator<BSGeometry> registerRtti_BSGeometry(392797);
+template struct internal::RttiLocator<BSFadeNode>;
+internal::RttiLocator<BSFadeNode> registerRtti_BSFadeNode(399916);
 template struct internal::RttiLocator<BGSLocation>;
 internal::RttiLocator<BGSLocation> registerRtti_BGSLocation(392856);
 template struct internal::RttiLocator<TESWeather>;

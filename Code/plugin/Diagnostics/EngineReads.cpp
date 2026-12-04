@@ -29,6 +29,7 @@
 #include <Misc/SubtitleManager.h>
 #include <Events/EventDispatcher.h>
 #include <items/Overrides.h>
+#include <NetImmerse/BSFadeNode.h>
 #include <NetImmerse/BSGeometry.h>
 #include <NetImmerse/NiAVObject.h>
 #include <References.h>
@@ -451,14 +452,18 @@ static BodyRoot ReadRoot(const NiAVObject& acRoot, const TESObjectREFR& acRef) n
     };
     BodyRoot root;
     root.Hidden = acRoot.flags & NiAVObject::kHidden;
+    for (const NiAVObject* pAbove = acRoot.parent; pAbove; pAbove = pAbove->parent)
+        root.HiddenAbove |= (pAbove->flags & NiAVObject::kHidden) != 0;
     root.Culled = acRoot.flags & NiAVObject::kNotVisible;
     const NiCamera* cpCamera = NiCamera::WorldRoot();
     root.InScene = cpCamera && cTop(&acRoot) == cTop(cpCamera);
     root.Fade = acRoot.fadeAmount;
+    const auto* cpFadeNode = Cast<BSFadeNode>(const_cast<NiAVObject*>(&acRoot));
+    root.CurrentFade = cpFadeNode ? cpFadeNode->currentFade : -1.f;
     root.Offset = cDistance(acRoot.world.translate);
     root.BoundOffset = cDistance(acRoot.worldBound.center);
     root.BoundRadius = acRoot.worldBound.radius;
-    std::vector<std::pair<const NiAVObject*, bool>> queue{{&acRoot, true}};
+    std::vector<std::pair<const NiAVObject*, bool>> queue{{&acRoot, !root.HiddenAbove}};
     while (!queue.empty())
     {
         const auto [cpObject, cShown] = queue.back();
@@ -485,9 +490,12 @@ BodyView GetBody(uint32_t aFormId) noexcept
         return view;
     if (const NiAVObject* cpThird = pActor->Get3D1(false))
         view.Third = ReadRoot(*cpThird, *pActor);
-    if (aFormId == 0x14)
-        if (const NiAVObject* cpFirst = pActor->Get3D1(true))
-            view.First = ReadRoot(*cpFirst, *pActor);
+    if (aFormId != 0x14)
+        return view;
+    if (const NiAVObject* cpFirst = pActor->Get3D1(true))
+        view.First = ReadRoot(*cpFirst, *pActor);
+    if (const PlayerCamera* cpCamera = PlayerCamera::Get(); cpCamera && cpCamera->state)
+        view.Camera = static_cast<int32_t>(cpCamera->state->id);
     return view;
 }
 

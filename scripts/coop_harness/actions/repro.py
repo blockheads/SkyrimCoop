@@ -1076,22 +1076,46 @@ class ReproActions:
         return {"cell": (me.get("placement") or {}).get("cell"), "position": [round(v) for v in here],
                 "menus": sorted(set(status.get("menus") or []) - {"HUD Menu"}), "health": (me.get("values") or {}).get("health"),
                 "character_state": (status.get("player") or {}).get("character_state"),
-                "camera": ctx.camera_body(instance),
+                "camera": ctx.camera_body_or_gap(instance),
                 "nearby": sorted(around, key=lambda actor: actor["distance"])[:12]}
 
     def camera_body(ctx, instance):
-        """The camera state's name and the player's roots ("third", "first", null if missing): what of each can draw
-        (EngineReads::GetBody), and "why_unseen", the third-person root's reasons not to draw (empty if it can)."""
-        view = ctx.camera(instance) or {}
+        """The camera state's name and the player's roots ("third", "first", null if missing), what of each can draw
+        (EngineReads::GetBody). "why_unseen": the third-person root's states that rule out drawing (empty if none);
+        "suspects": what could put it out of view without ruling it out (displaced, partly faded)."""
+        body = ctx.body_view(ctx.camera(instance))
+        if body is None:
+            raise ctx.failure(f"[{instance}] the camera readout has no player_body (an older build?)")
+        return body
+
+    def body_view(ctx, view):
+        """`camera_body` from a harness `camera` response; None without its player_body."""
+        if "player_body" not in (view or {}):
+            return None
         state = view.get("state")
-        body = view.get("player_body") or {}
+        body = view["player_body"]
         third = body.get("third")
         why = ["no root"] if not third else [reason for reason, bad in (
-            ("hidden", third["hidden"]), ("culled", third["culled"]), ("not in the scene", not third["in_scene"]),
-            ("no shape shown", not third["shown"]), ("away from the player", third["offset"] > 100),
-            ("bound away", third["bound_offset"] > third["bound_radius"] + 100), ("faded", third["fade"] < 0.5)) if bad]
+            ("hidden", third["hidden"] or third["hidden_above"]), ("culled", third["culled"]),
+            ("not in the scene", not third["in_scene"]), ("no shape shown", not third["shown"]),
+            ("faded out", third["current_fade"] == 0)) if bad]
+        suspects = [] if not third else [reason for reason, bad in (
+            ("away from the player", third["offset"] > 100),
+            ("bound away", third["bound_offset"] > third["bound_radius"] + 100),
+            ("partly faded", 0 < third["current_fade"] < 1)) if bad]
         return {"state": CAMERA_STATES[state] if isinstance(state, int) and state < len(CAMERA_STATES) else state,
-                **body, "why_unseen": why}
+                **body, "why_unseen": why, "suspects": suspects}
+
+    def camera_body_or_gap(ctx, instance):
+        """`camera_body`, or {"unavailable": why} when the camera cannot be read (a load, no camera, an older build)."""
+        try:
+            view = ctx.game(instance).rpc({"cmd": "camera"}) or {}
+        except (OSError, TimeoutError) as error:
+            return {"unavailable": str(error)}
+        if not view.get("ok"):
+            return {"unavailable": view.get("error", "no answer")}
+        body = ctx.body_view(view)
+        return body if body is not None else {"unavailable": "no player_body (an older build?)"}
 
     def body_after(ctx, instance, how, rounds=1, command="", first=False):
         """That game's player dies and respawns (`how` "respawn") or travels by `command` (`how` "travel"), `rounds`
@@ -1121,16 +1145,17 @@ class ReproActions:
 
     def pov_through_door(ctx, instance, door, delay=0.0):
         """That game's player opens `door` (a form id) and presses the POV key `delay` seconds after; the roots are
-        read all through (`camera_body`). Returns the states seen (missing roots: -1) and the body once arrived."""
-        seen, stop = [], threading.Event()
+        read all through (`camera_body`). Returns each change seen, (seconds, state...) with gaps as "unavailable", and the
+        body once arrived."""
+        seen, stop, started = [], threading.Event(), time.monotonic()
 
         def sample():
             while not stop.is_set():
-                with contextlib.suppress(Exception):
-                    body = ctx.camera_body(instance)
-                    row = (body.get("state"), (body.get("first") or {}).get("hidden"), tuple(body["why_unseen"]))
-                    if not seen or seen[-1] != row:
-                        seen.append(row)
+                body = ctx.camera_body_or_gap(instance)
+                row = (("unavailable", body["unavailable"]) if "unavailable" in body else
+                       (body["state"], (body.get("first") or {}).get("hidden"), tuple(body["why_unseen"])))
+                if not seen or seen[-1][1:] != row:
+                    seen.append((round(time.monotonic() - started, 2), *row))
                 time.sleep(0.03)
 
         watcher = threading.Thread(target=sample, daemon=True)

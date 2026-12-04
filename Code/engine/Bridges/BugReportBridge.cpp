@@ -4,6 +4,7 @@
 #include <BuildVersion.h>
 #include <Diagnostics/Folders.h>
 #include <Diagnostics/LogRing.h>
+#include <core/MainLoopTasks.h>
 #include <core/MessageTrail.h>
 #include <tools/ReportPaths.h>
 #include <Diagnostics/Snapshot.h>
@@ -56,43 +57,46 @@ std::string BugReportBridge::Write(const BugReportPart& acPart) noexcept
     const auto cSaves = BGSSaveLoadManager::SaveFilePath("report").parent_path();
     const auto cFolder = Diagnostics::PartFolder(Diagnostics::Folders::Reports(), acPart.Id, acPart.Host, acPart.Player);
 
-    // Our last engine changes into the log first, so log.txt has them.
-    Breadcrumbs::Dump();
-    std::string snapshot = Diagnostics::Report().dump(1);
-    std::string log = FormatLog(Diagnostics::PluginLog().Since());
-    std::string messages = Diagnostics::FormatMessages(Diagnostics::Messages().Since());
-    const auto cNowMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-    std::string note = std::format("id: {}\nby: {}\ntext: {}\ngame: {} ({})\nbuild: {}\nunix_ms: {}\nsession_tick: {}\n", acPart.Id, acPart.By,
-                                   acPart.Text, acPart.Player, acPart.Host ? "host" : "guest", BuildCommit(), cNowMs, acPart.SessionTick);
-    const auto cSave = acPart.Host ? NewestSave(cSaves) : std::nullopt;
-    const auto cReports = Diagnostics::Folders::Reports();
-
     // Now, not on the writer: Wine names only a path whose folders exist (ForPlayer).
     std::error_code created;
     std::filesystem::create_directories(cFolder, created);
-    std::thread([cFolder, cReports, snapshot = std::move(snapshot), log = std::move(log), messages = std::move(messages), note = std::move(note), cSave] {
-        std::error_code error;
-        WriteText(cFolder / "note.txt", note);
-        WriteText(cFolder / "log.txt", log);
-        WriteText(cFolder / "messages.txt", messages);
-        WriteText(cFolder / "snapshot.json", snapshot);
-        // Kept once in reports/saves however many reports name it: an autosave or quicksave is overwritten later.
-        if (cSave)
-        {
-            const auto cTime = std::filesystem::last_write_time(*cSave, error);
-            const std::string cStored = Diagnostics::StoredSaveName(cSave->stem().string(), cTime.time_since_epoch().count());
-            std::filesystem::create_directories(cReports / "saves", error);
-            for (const char* cpExtension : {".ess", ".skse"})
+    // The snapshot walks the engine's scene graph: on the main thread between frames, not in our update (the VM job).
+    MainLoopTasks::Queue([acPart, cFolder, cSaves] {
+        // Our last engine changes into the log first, so log.txt has them.
+        Breadcrumbs::Dump();
+        std::string snapshot = Diagnostics::Report().dump(1);
+        std::string log = FormatLog(Diagnostics::PluginLog().Since());
+        std::string messages = Diagnostics::FormatMessages(Diagnostics::Messages().Since());
+        const auto cNowMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+        std::string note = std::format("id: {}\nby: {}\ntext: {}\ngame: {} ({})\nbuild: {}\nunix_ms: {}\nsession_tick: {}\n", acPart.Id, acPart.By,
+                                       acPart.Text, acPart.Player, acPart.Host ? "host" : "guest", BuildCommit(), cNowMs, acPart.SessionTick);
+        const auto cSave = acPart.Host ? NewestSave(cSaves) : std::nullopt;
+        const auto cReports = Diagnostics::Folders::Reports();
+
+        std::thread([cFolder, cReports, snapshot = std::move(snapshot), log = std::move(log), messages = std::move(messages), note = std::move(note), cSave] {
+            std::error_code error;
+            WriteText(cFolder / "note.txt", note);
+            WriteText(cFolder / "log.txt", log);
+            WriteText(cFolder / "messages.txt", messages);
+            WriteText(cFolder / "snapshot.json", snapshot);
+            // Kept once in reports/saves however many reports name it: an autosave or quicksave is overwritten later.
+            if (cSave)
             {
-                const auto cFrom = std::filesystem::path(*cSave).replace_extension(cpExtension);
-                const auto cTo = cReports / "saves" / (cStored + cpExtension);
-                if (std::filesystem::exists(cFrom, error) && !std::filesystem::exists(cTo, error))
-                    std::filesystem::copy_file(cFrom, cTo, error);
+                const auto cTime = std::filesystem::last_write_time(*cSave, error);
+                const std::string cStored = Diagnostics::StoredSaveName(cSave->stem().string(), cTime.time_since_epoch().count());
+                std::filesystem::create_directories(cReports / "saves", error);
+                for (const char* cpExtension : {".ess", ".skse"})
+                {
+                    const auto cFrom = std::filesystem::path(*cSave).replace_extension(cpExtension);
+                    const auto cTo = cReports / "saves" / (cStored + cpExtension);
+                    if (std::filesystem::exists(cFrom, error) && !std::filesystem::exists(cTo, error))
+                        std::filesystem::copy_file(cFrom, cTo, error);
+                }
+                WriteText(cFolder / "save.txt", "saves/" + cStored + ".ess\n");
             }
-            WriteText(cFolder / "save.txt", "saves/" + cStored + ".ess\n");
-        }
-        spdlog::info("Bug report written: {}", cFolder.string());
-    }).detach();
+            spdlog::info("Bug report written: {}", cFolder.string());
+        }).detach();
+    });
     return Diagnostics::Folders::ForPlayer(cFolder);
 }
 

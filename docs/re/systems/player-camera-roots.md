@@ -56,10 +56,16 @@ A root that exists with `kHidden` clear still draws nothing if:
 - its parents do not reach the scene the camera draws (a root still under an old cell's node after a cell change);
 - its world position is away from the reference's (its transforms not updated);
 - no geometry under it is shown (its parts removed, or every one hidden on the way down);
-- its fade is 0.
+- a node above it is hidden;
+- its fade node's `currentFade` (+0x130, what `BSFadeNode::UpdateFade` 105486 reached) is 0. `fadeAmount` (+0x100) is
+  only the target, over 1.5 for an instant snap ([actor-state.md](actor-state.md), "Actor alpha").
 
-`EngineReads::GetBody` reads each of these for both roots. The harness's `camera` returns it as `player_body` (the
-`camera_body` verb lists the third-person root's reasons as `why_unseen`), and a report's snapshot as `mod.body`.
+`EngineReads::GetBody` reads each of these for both roots, with the camera's state. A report's snapshot carries it as
+`player_body`, apart from the loaded actors (they leave out a player without its third-person root), and takes the
+snapshot on the main thread between frames (`MainLoopTasks`), not in our update: a guest's report arrives there, on
+the VM job, while the main thread can be detaching the parts the walk reads. The harness's `camera` returns it as
+`player_body`; the `camera_body` verb lists what rules drawing out as `why_unseen` and what only may (displaced,
+partly faded) as `suspects`.
 
 On the duo (USSEP and Alternate Start, Bleak Falls Barrow, 2026-12-04), none of them was ever set in third person: 21
 coc rounds between interiors and exteriors (most from first person, F after arriving), a party follow, 29 respawns

@@ -185,9 +185,11 @@ bool IsBodyHidden(uint32_t aFormId) noexcept;
 struct BodyRoot
 {
     bool Hidden{};       // kHidden
+    bool HiddenAbove{};  // a parent above it has kHidden
     bool Culled{};       // kNotVisible: the renderer culled it last frame
     bool InScene{};      // its parents reach the scene the camera draws (NiCamera::WorldRoot's top node)
-    float Fade{};        // NiAVObject::fadeAmount
+    float Fade{};        // NiAVObject::fadeAmount, the target (over 1.5: an instant snap to it less 2)
+    float CurrentFade{}; // BSFadeNode::currentFade, what the renderer reached; -1 for another node
     float Offset{};      // its world position's distance from the reference's
     float BoundOffset{}; // its world bound's center's distance from the reference's position
     float BoundRadius{};
@@ -196,6 +198,7 @@ struct BodyRoot
 };
 struct BodyView
 {
+    int32_t Camera = -1; // the player camera's state (TESCameraState::Id), for the player only
     std::optional<BodyRoot> Third, First;
 };
 BodyView GetBody(uint32_t aFormId) noexcept;

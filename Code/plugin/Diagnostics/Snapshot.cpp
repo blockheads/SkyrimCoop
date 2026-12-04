@@ -75,11 +75,11 @@ nlohmann::json BodyJson(const EngineReads::BodyView& acView)
     const auto cRoot = [](const std::optional<EngineReads::BodyRoot>& acRoot) -> nlohmann::json {
         if (!acRoot)
             return nullptr;
-        return {{"hidden", acRoot->Hidden}, {"culled", acRoot->Culled}, {"in_scene", acRoot->InScene},
-                {"fade", acRoot->Fade}, {"offset", acRoot->Offset}, {"bound_offset", acRoot->BoundOffset},
+        return {{"hidden", acRoot->Hidden}, {"hidden_above", acRoot->HiddenAbove}, {"culled", acRoot->Culled},
+                {"in_scene", acRoot->InScene}, {"fade", acRoot->Fade}, {"current_fade", acRoot->CurrentFade}, {"offset", acRoot->Offset}, {"bound_offset", acRoot->BoundOffset},
                 {"bound_radius", acRoot->BoundRadius}, {"shapes", acRoot->Shapes}, {"shown", acRoot->Shown}};
     };
-    return {{"third", cRoot(acView.Third)}, {"first", cRoot(acView.First)}};
+    return {{"camera", acView.Camera}, {"third", cRoot(acView.Third)}, {"first", cRoot(acView.First)}};
 }
 
 // Why stamina does or doesn't regenerate (EngineReads::StaminaRegen).
@@ -275,8 +275,6 @@ nlohmann::json ActorSnapshot(uint32_t aFormId)
     mod["fade_state"] = EngineReads::GetFadeState(aFormId);
     // Its third-person 3D hidden (kHidden): a first-person player's is, by its camera; shown, not compared.
     mod["body_hidden"] = EngineReads::IsBodyHidden(aFormId);
-    // What of its 3D can draw (an invisible player: player-camera-roots.md); shown, not compared.
-    mod["body"] = BodyJson(EngineReads::GetBody(aFormId));
     mod["process_me"] = EngineReads::IsProcessMe(aFormId);
     mod["package_type"] = EngineReads::GetPackageType(aFormId);
     mod["subtitle"] = EngineReads::GetSubtitle(aFormId);
@@ -656,7 +654,9 @@ nlohmann::json Report()
         player = {{"position", {position[0], position[1], position[2]}}, {"rotation", ActorRotation(0x14)},
                   {"cell", actors.GetActorParentCellFormId(0x14)}, {"worldspace", actors.GetActorWorldSpaceFormId(0x14)}};
     }
+    // Read apart from the loaded actors, which leave out a player without its third-person root.
     return {{"player", player},
+            {"player_body", BodyJson(EngineReads::GetBody(0x14))},
             {"game", GameStatus()},
             {"actors", Copies()},
             {"world", WorldSnapshot()},

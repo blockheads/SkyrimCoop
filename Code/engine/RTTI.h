@@ -109,6 +109,8 @@ struct bhkRigidBody;
 extern template struct internal::RttiLocator<bhkRigidBody>;
 struct BSGeometry;
 extern template struct internal::RttiLocator<BSGeometry>;
+struct BSFadeNode;
+extern template struct internal::RttiLocator<BSFadeNode>;
 struct BGSLocation;
 extern template struct internal::RttiLocator<BGSLocation>;
 struct TESWeather;
