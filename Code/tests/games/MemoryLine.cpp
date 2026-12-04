@@ -38,6 +38,7 @@ struct Message
     std::vector<uint8_t> Data;
     uint32_t Code{};
     bool Reliable{};
+    bool Later{}; // a disconnect its sender waits on: acked once this side takes it
 };
 
 // One way of a connection. Reliable messages arrive in order, each resent after a lost try (a round trip later);
@@ -203,6 +204,10 @@ struct MemoryLink final : Net::Link
             }
             if (m_message.Kind == LinkEvent::Kind::kDisconnect || m_message.Kind == LinkEvent::Kind::kTimeout)
             {
+                // A later disconnect's sender hears its own end once this side has taken it, one way on.
+                if (m_message.Later)
+                    Far(**it).InFlight.push_back({s_now + ToDuration((*it)->Conditions.DelayMs), Far(**it).NextOrder++,
+                                                  LinkEvent::Kind::kDisconnect, {}, m_message.Code, true});
                 Far(**it).Gone = true;
                 m_pipes.erase(it);
             }
@@ -224,14 +229,24 @@ struct MemoryLink final : Net::Link
 
     void Flush() noexcept override {}
 
-    void Disconnect(ConnectionId_t aConnection, uint32_t aCode, bool) noexcept override
+    void Disconnect(ConnectionId_t aConnection, uint32_t aCode, bool aLater) noexcept override
     {
-        // After what it queued: the far side hears the reason; this side hears nothing more.
-        if (Pipe* pPipe = Find(aConnection))
+        // At once, what it sent and the far side has yet to take is lost (enet_peer_disconnect resets the queues).
+        // Later, it stays this side's until its own disconnect event (once the far side takes it) or a timeout.
+        Pipe* pPipe = Find(aConnection);
+        if (!pPipe)
+            return;
+        Way& far = Far(*pPipe);
+        if (!aLater || far.Gone)
         {
+            std::erase_if(far.InFlight, [](const Message& acMessage) { return acMessage.Kind == LinkEvent::Kind::kReceive; });
             Queue(*pPipe, LinkEvent::Kind::kDisconnect, nullptr, 0, aCode, true);
             Forget(aConnection);
+            return;
         }
+        Queue(*pPipe, LinkEvent::Kind::kDisconnect, nullptr, 0, aCode, true);
+        if (!far.InFlight.empty() && far.InFlight.back().Kind == LinkEvent::Kind::kDisconnect)
+            far.InFlight.back().Later = true;
     }
 
     void Reset(ConnectionId_t aConnection) noexcept override

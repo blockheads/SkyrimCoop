@@ -3,13 +3,10 @@ from ..common import (
     ACTIVATE_KEY,
     AMREN,
     COOKING_SPIT,
-    DOWN_KEY,
     ESCAPE_KEY,
     HOME_CELL,
     IN_FURNITURE,
     ITEM_LISTS,
-    JOURNAL_ROOT,
-    JOURNAL_SYSTEM,
     LISTS_SHOWN,
     MENU_RIGHT_KEY,
     OUTDOOR_CELL,
@@ -17,7 +14,6 @@ from ..common import (
     SPEECH_SKILL,
     SWEETROLL,
     TAB_KEY,
-    UP_KEY,
 )
 from ..errors import TestFailure
 from ..utilities import log
@@ -189,50 +185,13 @@ def journal_saves(ctx):
 def journal_save(ctx, game):
     folder = ctx.save_file(game, "menus").parent
     before = {p.name: p.stat().st_mtime_ns for p in folder.glob("*.ess")}
-    value = lambda field: ctx.menu_var(game, "Journal Menu", JOURNAL_SYSTEM + field)
-    try:
-        ctx.tap_key(game, ESCAPE_KEY)
-        ctx.wait_for("the journal opens", lambda: "Journal Menu" in ctx.menus(game), 5)
-        ctx.move_cursor(game, (910, 100))
-        ctx.click(game)
-        ctx.wait_for("the system tab opens", lambda: ctx.menu_var(game, "Journal Menu", JOURNAL_ROOT + ".iCurrentTab") == 2, 5)
-        ctx.move_cursor(game, (700, 300))
-        for _ in range(12):
-            selected = value("CategoryList.selectedIndex")
-            if value(f"CategoryList.entryList.{int(selected)}.text") == "$SAVE":
-                break
-            ctx.tap_key(game, DOWN_KEY)
-            ctx.wait_for("the category highlight moves", lambda: value("CategoryList.selectedIndex") != selected, 5)
-        else:
-            raise ctx.failure("Save is absent from the system menu")
-        ctx.tap_key(game, ACTIVATE_KEY)
-        ctx.wait_for("the save list opens", lambda: value("iCurrentState") == 1 and
-                    value("SaveLoadListHolder.List_mc.entryList.length"), 10)
-        ctx.move_cursor(game, (700, 150))
-        for _ in range(40):
-            selected = value("SaveLoadListHolder.List_mc.selectedIndex")
-            if selected == 0:
-                break
-            ctx.tap_key(game, DOWN_KEY if selected < 0 else UP_KEY)
-            ctx.wait_for("the save highlight moves", lambda: value("SaveLoadListHolder.List_mc.selectedIndex") != selected, 5)
-        else:
-            raise ctx.failure("couldn't select New Save")
-        ctx.tap_key(game, ACTIVATE_KEY)
-        if game:
-            ctx.wait_for("the guest's journal save is refused in chat", lambda: any("Only the host saves" in
-                        line["text"] for line in ctx.chat(game).get("lines", [])), 10)
-            after = {p.name: p.stat().st_mtime_ns for p in folder.glob("*.ess")}
-            if after != before:
-                raise ctx.failure("the guest's journal wrote a save")
-        else:
-            saved = ctx.wait_for("the host's journal writes its save", lambda: next((p for p in folder.glob("*.ess")
-                                if before.get(p.name) != p.stat().st_mtime_ns), None), 15)
-            ctx.wait_for("the journal's save and co-save finish", ctx.saves_written(saved), 15)
-    finally:
-        # A save may already have closed the journal. Force-hide only cleans up a refused save's list.
-        if "Journal Menu" in ctx.menus(game):
-            ctx.player_command(game, {"cmd": "menu", "name": "Journal Menu", "show": False})
-            ctx.wait_for("the journal closes after saving", lambda: "Journal Menu" not in ctx.menus(game), 10)
+    ctx.journal_new_save(game)
+    if game:
+        ctx.wait_for("the guest's journal save is refused in chat", lambda: any("Only the host saves" in
+                    line["text"] for line in ctx.chat(game).get("lines", [])), 10)
+        after = {p.name: p.stat().st_mtime_ns for p in folder.glob("*.ess")}
+        if after != before:
+            raise ctx.failure("the guest's journal wrote a save")
 
 def offline_journal_pauses(ctx):
     ctx.disconnect_client()

@@ -15,6 +15,7 @@
 #include <characters/ActorPools.h>
 #include <EquipManager.h>
 #include <AI/AIProcess.h>
+#include <Forms/SpellItem.h>
 #include <Misc/MiddleProcess.h>
 #include <Misc/TaskQueueInterface.h>
 #include <Havok/bhkCharacterController.h>
@@ -735,11 +736,18 @@ MagicEquipment Actor::GetMagicEquipment() const noexcept
 {
     MagicEquipment equipment;
 
-    uint32_t mainId = magicItems[0] ? magicItems[0]->formID : 0;
-    equipment.LeftHandSpell = ToSession(mainId).value_or(GameId{});
-
-    uint32_t secondaryId = magicItems[1] ? magicItems[1]->formID : 0;
-    equipment.RightHandSpell = ToSession(secondaryId).value_or(GameId{});
+    // The spells its hands hold (AIProcess::equippedObject), as a load leaves them (37652): a cast only selects one
+    // (selectedSpells); without a process, the selection.
+    for (uint32_t hand = 0; hand < 2; ++hand)
+    {
+        const TESForm* cpSpell = magicItems[hand];
+        if (currentProcess)
+        {
+            const TESForm* cpHeld = currentProcess->equippedObject[hand];
+            cpSpell = cpHeld && Cast<SpellItem>(cpHeld) ? cpHeld : nullptr;
+        }
+        (hand ? equipment.RightHandSpell : equipment.LeftHandSpell) = cpSpell ? ToSession(cpSpell->formID).value_or(GameId{}) : GameId{};
+    }
 
     uint32_t shoutId = equippedShout ? equippedShout->formID : 0;
     equipment.Shout = ToSession(shoutId).value_or(GameId{});
@@ -854,14 +862,10 @@ void Actor::SetFactionRank(const TESFaction* apFaction, int8_t aRank) noexcept
 
 void Actor::UnEquipAll() noexcept
 {
+    // Worn stacks and the hands' spells (38899), then the voice slot: a shout or a power (38904 clears it, 38770).
     EquipManager::Get()->UnequipAll(this);
-
-    // Taken from skyrim's code shouts can be two form types apparently
-    if (equippedShout && ((int)equippedShout->formType - 41) <= 1)
-    {
+    if (equippedShout)
         EquipManager::Get()->UnEquipShout(this, equippedShout);
-        equippedShout = nullptr;
-    }
 }
 
 void Actor::RemoveFromAllFactions() noexcept

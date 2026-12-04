@@ -452,6 +452,20 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 
 ### Tests and harness
 
+- **2026-12-04: the save/reload flows of the timed run.** `host-menu-loads-party` picked a leftover quicksave: its
+  "newer" console save is no Load row (only this playthrough's are) and a second quicksave replaces the first; the newer
+  row is now a Journal save, and the flow checks the party loads the chosen save (`save-game.md`, "The Load menu's
+  rows"). A guest held after a load a spell a cast had only selected: its record and its copies now take the spells the hands hold
+  (`player-save-state.md`, "Hands"; GameTests "A guest's hands hold after a host load and a rejoin ..."), and the
+  record a guest's leave sends reaches the host (enet dropped it with the disconnect; GameTests' line now drops it too); the flow's "favorites empty after
+  the reload" (1 in 5) waited on a record without the favorited stack and now waits for the record holding it. Verbs
+  `journal_new_save`, `journal_load_list`; harness `lower_hands`, `unequip_all`; the harness `records` shows a record's `magic`.
+  A record's apply unequips everything first (`Actor::UnEquipAll`, now with the voice slot), as items always were:
+  the guest kept the host's spell or shout where its record had none. A guest's console `player.unequipall` goes to
+  the host and does nothing (`console.md`); the reset uses `unequip_all`. No quicksave
+  after a death (5 of 5 after `guest-drags-dead-host`): the baseline reset went on with the host still down (its respawn
+  comes 10 s after combat) and the engine saves no game meanwhile (`CanSaveGame` 35734); the reset now waits for the
+  downed players' respawn before putting each home, and the baseline check reports a player down.
 - **2026-12-04: the silent game is fixed** (`docs/re/systems/audio.md`, The full mute). A copy on its owner's stream
   loaded a refused action's graph state; its skeleton was posed from the cleared outputs (NaN bones), and a voice line
   from its NaN head put NaN into the mix for good. `ReplayGraph::Recover` loads no state on the stream, a copy whose

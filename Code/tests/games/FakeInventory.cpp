@@ -217,8 +217,9 @@ void FakeEngine::Equip(uint32_t aActor, uint32_t aItem, uint32_t aSlot)
     if ((cWeapon || cForm->second.Type == kLight) && ActorHas3D(aActor))
     {
         if (cWeapon && cForm->second.TwoHanded)
-            cActor->second.HeldWeapons[0] = aItem; // AddEquippedObject (39192): BothHands covers both hands
+            cActor->second.HeldWeapons[0] = aItem, cActor->second.HeldSpells[0] = 0; // AddEquippedObject (39192): BothHands covers both hands
         cActor->second.HeldWeapons[cLeft ? 0 : 1] = aItem;
+        cActor->second.HeldSpells[cLeft ? 0 : 1] = 0; // one object a hand (equippedObject)
     }
 }
 
@@ -270,7 +271,7 @@ Inventory FakeEngine::GetActorEquipment(uint32_t aActorFormId) const noexcept
     Inventory equipment;
     if (const auto it = Actors.find(aActorFormId); it != Actors.end())
     {
-        equipment.CurrentMagicEquipment = it->second.Items.CurrentMagicEquipment;
+        equipment.CurrentMagicEquipment = HeldMagic(aActorFormId);
         for (const auto& cEntry : it->second.Items.Entries)
             if (cEntry.IsWorn())
                 equipment.Entries.push_back(cEntry);
@@ -992,6 +993,19 @@ uint32_t FakeEngine::GetEquippedWeaponFormId(uint32_t aActorFormId, uint32_t aSl
     return it->second.HeldWeapons[aSlot] ? it->second.HeldWeapons[aSlot] : it->second.HeldSpells[aSlot];
 }
 
+MagicEquipment FakeEngine::HeldMagic(uint32_t aFormId) const
+{
+    const Actor& cActor = Actors.at(aFormId);
+    MagicEquipment magic = cActor.Items.CurrentMagicEquipment;
+    if (ActorHas3D(aFormId))
+    {
+        const auto cHeld = [](uint32_t aSpell) { return aSpell ? ToSession(aSpell).value_or(GameId{}) : GameId{}; };
+        magic.LeftHandSpell = cHeld(cActor.HeldSpells[0]);
+        magic.RightHandSpell = cHeld(cActor.HeldSpells[1]);
+    }
+    return magic;
+}
+
 void FakeEngine::EquipSpells(uint32_t aFormId, const MagicEquipment& acMagic)
 {
     auto& actor = Actors.at(aFormId);
@@ -1008,9 +1022,16 @@ void FakeEngine::EquipsSpell(uint32_t aActor, const GameId& acSpell, uint32_t aH
     auto& actor = Actors.at(aActor);
     if (!actor.Copy)
         World::Get().GetRunner().Trigger(EquipmentChangeEvent{.ActorId = aActor, .ItemId = ::ItemForm(acSpell), .IsSpell = true});
-    MagicEquipment magic = actor.Items.CurrentMagicEquipment;
+    // That hand only: the other keeps what it selects and holds.
+    (aHand == 0 ? actor.Items.CurrentMagicEquipment.LeftHandSpell : actor.Items.CurrentMagicEquipment.RightHandSpell) = acSpell;
+    if (ActorHas3D(aActor))
+        actor.HeldSpells[aHand ? 1 : 0] = ::ItemForm(acSpell), actor.HeldWeapons[aHand ? 1 : 0] = 0; // one object a hand
+}
+
+void FakeEngine::CastsFromHand(uint32_t aActor, const GameId& acSpell, uint32_t aHand)
+{
+    auto& magic = Actors.at(aActor).Items.CurrentMagicEquipment;
     (aHand == 0 ? magic.LeftHandSpell : magic.RightHandSpell) = acSpell;
-    EquipSpells(aActor, magic);
 }
 
 void FakeEngine::EquipsShout(uint32_t aActor, const GameId& acShout)

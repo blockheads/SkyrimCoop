@@ -10,6 +10,7 @@
 #include <Breadcrumbs.h>
 #include <core/FormIds.h>
 #include <Forms/BGSPerk.h>
+#include <AI/AIProcess.h>
 #include <Forms/SpellItem.h>
 #include <Forms/TESNPC.h>
 #include <Forms/TESRace.h>
@@ -108,22 +109,15 @@ void ApplyItems(PlayerCharacter& aPlayer, const PlayerRecord& acRecord) noexcept
     {
         ScopedInventoryOverride inventory;
         ScopedEquipOverride equip;
+        // Everything the save's player has equipped comes off (worn stacks, the hands' spells, its shout); its own
+        // stacks go.
+        aPlayer.UnEquipAll();
         for (Inventory::Entry entry : aPlayer.GetActorInventory().Entries)
-        {
-            auto* pObject = Cast<TESBoundObject>(TESForm::GetById(ItemForm(entry.BaseId)));
-            if (!pObject || entry.Count <= 0)
-                continue;
-            if (IsOwn(entry))
+            if (entry.Count > 0 && IsOwn(entry) && Cast<TESBoundObject>(TESForm::GetById(ItemForm(entry.BaseId))))
             {
                 entry.Count = -entry.Count;
                 aPlayer.AddOrRemoveItem(entry, true);
             }
-            else if (entry.IsWorn())
-            {
-                TESForm* pSlot = entry.ExtraWornLeft ? DefaultObjectManager::Get().leftEquipSlot : nullptr;
-                EquipManager::Get()->UnEquip(&aPlayer, pObject, aPlayer.FindCarriedStack(*pObject, entry), 1, pSlot, false, true, false, false, nullptr);
-            }
-        }
         // An older record may still hold the world's stacks: the save's are the ones this world has.
         for (const Inventory::Entry& cEntry : acRecord.Items.Entries)
             if (cEntry.Count > 0 && IsOwn(cEntry))

@@ -1,0 +1,46 @@
+time	op	id	rva	item
+2026-12-04T16:43:25Z	read	52251	0x961dd0	{"name": "QuickSaveLoadHandler::ProcessButton"}
+2026-12-04T16:43:25Z	read	35734	0x6231f0	{"name": "sub_1406231F0"}
+2026-12-04T16:43:32Z	name	35734	0x6231f0	{"addr": "0x1406231f0", "name": "BGSSaveLoadManager__CanSaveGame"}
+2026-12-04T16:43:32Z	local	35734	0x6231f0	{"func_addr": "0x1406231f0", "old": "Singleton", "new": "pSaveUtility"}
+2026-12-04T16:43:32Z	local	35734	0x6231f0	{"func_addr": "0x1406231f0", "old": "v7", "new": "playerHandle"}
+2026-12-04T16:43:35Z	comment	35734	0x6231f0	{"addr": "0x1406231f0", "comment": "CanSaveGame (35734): quicksave's gate (QuickSaveLoadHandler 52251 queues 0xF0000200 only if true). False when: the save utility is not ready, manager+0x130 clear, the player's life state (Actor+0xC8 bits 21-24) is dying (1) or dead (2), PlayerCharacter+0xB12 bit 0, VATS on, player+0x204 bit 3, the player in a synchronized animation, camera in VATS/furniture/+0xE8 states, or UI::IsSavingAllowed (82077) false. Read 2026-12-04 (saves-reloads-regress)."}
+2026-12-04T16:43:35Z	comment		0x623218	{"addr": "0x140623218", "comment": "life state dying(1)/dead(2): ((flags & 0x1E00000) - 0x200000) & ~0x200000 == 0 refuses the quicksave"}
+2026-12-04T16:45:45Z	comment	35734	0x6231f0	{"addr": "0x1406231f0", "comment": "CanSaveGame (35734): quicksave's gate (QuickSaveLoadHandler 52251 queues 0xF0000200 only if true). False when: the save utility is not ready (109288), manager+0x130 clear, the player's life state (Actor+0xC8 bits 21-24) is dying (1) or dead (2), PlayerCharacter+0xB12 bit 0, VATS on (+0x20), Actor::flags2 (+0x204) bit 3 (getting on/off a mount), the player in a synchronized animation, the camera's state (+0x28) cameraStates[8] Animated (+0xF8) or [6] PCTransition (+0xE8) or a furniture state now or queued, or UI::IsSavingAllowed (82077) false. Read 2026-12-04 (saves-reloads-regress)."}
+2026-12-04T16:55:34Z	read	35760	0x624b40	{"name": "BGSSaveLoadManager::PopulateSaveList"}
+2026-12-04T16:55:35Z	read	52924	0x9914d0	{"name": "sub_1409914D0"}
+2026-12-04T16:55:38Z	read	35752	0x6245d0	{"name": "BGSSaveLoadManager__SetDisplayCharacter"}
+2026-12-04T16:55:41Z	read	35784	0x629280	{"name": "BGSSaveLoadManager::sub_35784"}
+2026-12-04T16:55:42Z	read	35743	0x6236e0	{"name": "BGSSaveLoadManager::sub_35743"}
+2026-12-04T16:55:44Z	read	35795	0x62a590	{"name": "sub_14062A590"}
+2026-12-04T16:56:14Z	read	52892	0x98f910	{"name": "UISaveLoadManager::sub_52892"}
+2026-12-04T16:56:21Z	read	35531	0x614490	{"name": "sub_140614490"}
+2026-12-04T16:56:22Z	read	35537	0x6147a0	{"name": "sub_1406147A0"}
+2026-12-04T16:56:22Z	read	35799	0x62a9c0	{"name": "sub_14062A9C0"}
+2026-12-04T16:56:28Z	read	69472	0xec08f0	{"name": "BSSystemFile::GetInfo"}
+2026-12-04T17:03:06Z	comment		0x69b3c2	{"addr": "0x14069b3c2", "comment": "Each selectedSpells[i] (Actor+0x1C8, 4 slots): with 3D its assets prepared (MagicItem 11303), else RevertSelectedSpell. A load never equips a selected spell into a hand: the hands are the process's equippedObject as saved. A cast selects a spell without holding it (measured 2026-12-04: console cast left -> selected FB99A, hands [0, axe]); a join's record keeps the hands' spells (JoinBridge::ReadPlayer)."}
+2026-12-04T17:03:08Z	name	52924	0x9914d0	{"addr": "0x1409914d0", "name": "UISaveLoadManager__OpenSaveLoadList"}
+2026-12-04T17:03:08Z	name	35795	0x62a590	{"addr": "0x14062A590", "name": "SaveListEntry__CompareFileTime"}
+2026-12-04T17:03:08Z	name	35531	0x614490	{"addr": "0x140614490", "name": "GameplaySaveEntry__ctor"}
+2026-12-04T17:03:08Z	name	35537	0x6147a0	{"addr": "0x1406147A0", "name": "GameplaySaveEntry__ReadFileTime"}
+2026-12-04T17:03:11Z	comment	35795	0x62a590	{"addr": "0x14062A590", "comment": "35795: the save list's order: compares entry+0x50, the file's last write time (GameplaySaveEntry__ReadFileTime, GetFileTime's write time via BSSystemFile::GetInfo 69472). Newest last; the Journal fills newest first (52894)."}
+2026-12-04T17:03:11Z	comment	35537	0x6147a0	{"addr": "0x1406147A0", "comment": "Sets entry+0x50 (when still 0) to the .ess file's last write time (BSSystemFile::GetInfo +8)."}
+2026-12-04T17:03:11Z	comment	35531	0x614490	{"addr": "0x140614490", "comment": "35531: a save list entry for a file name, its fields cleared (+0x50 file time 0)."}
+2026-12-04T17:03:11Z	comment	52924	0x9914d0	{"addr": "0x1409914d0", "comment": "52924 OpenSaveLoadList (Journal SAVE/LOAD): display character = current (+0xD0), then UISaveLoadManager message 3 builds the list (52892 RequestSaveList -> BuildSaveListRequest 0x50000020 on the save thread -> BuildSaveList 35743, a fresh scan)."}
+2026-12-04T17:03:25Z	comment		0x622b3a	{"addr": "0x140622b3a", "comment": "Quicksave (device 4): when SaveEntry::lastQuicksave (+0x40) names another save, its name is copied (v21) into the save request and lastQuicksave becomes the new name. Measured 2026-12-04: the second quicksave of a character leaves only the newer file, so a character keeps one quicksave (older ones survive only when lastQuicksave was not theirs, e.g. after a load)."}
+2026-12-04T17:10:08Z	read	38928	0x6de5c0	{"name": "coop_RealEquipSpell"}
+2026-12-04T17:12:48Z	read	38906	0x6dcfc0	{"name": "sub_1406DCFC0"}
+2026-12-04T17:12:48Z	read	38908	0x6dd410	{"name": "sub_1406DD410"}
+2026-12-04T17:12:53Z	name	38906	0x6dcfc0	{"addr": "0x1406DCFC0", "name": "ActorEquipManager__EquipQueuedObjects"}
+2026-12-04T17:12:53Z	name	38908	0x6dd410	{"addr": "0x1406DD410", "name": "ActorEquipManager__ToggleSpell"}
+2026-12-04T17:12:53Z	name	35799	0x62a9c0	{"addr": "0x14062A9C0", "name": "BGSSaveLoadManager__ScanSaveFolder"}
+2026-12-04T20:56:29Z	read	38904	0x6dce10	{"name": "ActorEquipManager::UnequipShout"}
+2026-12-04T20:56:39Z	read	38935	0x6df550	{"name": "coop_RealUnEquipShout"}
+2026-12-04T20:56:46Z	read	38770	0x6d6e90	{"name": "Character::sub_38770"}
+2026-12-04T20:56:49Z	name	38770	0x6d6e90	{"addr": "0x1406d6e90", "name": "Actor__SetEquippedShout"}
+2026-12-04T20:56:51Z	comment	38770	0x6d6e90	{"addr": "0x1406d6e90", "comment": "Sets Actor::equippedShout (+0x1E8, a TESShout 119 or a power SpellItem 22): an unequip event for the old one, an equip event for the new; null clears the voice slot."}
+2026-12-04T20:56:51Z	comment		0x6df6ee	{"addr": "0x1406df6ee", "comment": "Unequipping a shout clears the voice slot (38770 with null)."}
+2026-12-04T21:00:20Z	read	38899	0x6dc8a0	{"name": "coop_unequipAll"}
+2026-12-04T21:02:12Z	read	22352	0x35c5b0	{"name": "GameFunc::handler::UnequipAll"}
+2026-12-04T21:08:26Z	comment	365533	0x208caa0	{"addr": "0x14208caa0", "comment": "SCRIPT_FUNCTION UnequipAll (opcode 0x12CD): referenceFunction (+0x20) is 0, yet its handler 22352 unequips the line's reference (player.unequipall). EquipSpell's entry (0x142089da0) has 1."}
+2026-12-04T21:08:26Z	comment	22352	0x35c5b0	{"addr": "0x14035c5b0", "comment": "Console UnequipAll: casts the line's reference to Actor and calls ActorEquipManager::UnequipAll 38899; nothing without one."}

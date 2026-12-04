@@ -1669,6 +1669,9 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     // The actor readies a spell in a hand (0 left, 1 right), as EquipSpellHook (38928) then the engine: selected, held
     // with 3D; a local actor's change raised (EquipmentChangeEvent).
     void EquipsSpell(uint32_t aActor, const GameId& acSpell, uint32_t aHand);
+    // The actor casts a spell from a hand without readying it (the console's cast): selected there, not held
+    // (measured 2026-12-04, player-save-state.md "Hands").
+    void CastsFromHand(uint32_t aActor, const GameId& acSpell, uint32_t aHand);
     // The actor's player selects a shout or power (none: clears it), as the favorites menu does (EquipShout).
     void EquipsShout(uint32_t aActor, const GameId& acShout);
     // The native's own write on aActor, as the engine makes it.
@@ -2102,6 +2105,8 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     bool ActorHas3D(uint32_t aFormId) const noexcept override;
     // AIProcess::equippedObjects as the fake has them: the hand spells (weapons not modelled).
     uint32_t GetEquippedWeaponFormId(uint32_t aActorFormId, uint32_t aSlot) const noexcept override;
+    // Actor::GetMagicEquipment: the spells its hands hold with 3D (a process), else the selection; its shout.
+    [[nodiscard]] MagicEquipment HeldMagic(uint32_t aFormId) const;
     // EquipSpell (38928) for each hand: the spell selected, and held only with a process (3D here).
     void EquipSpells(uint32_t aFormId, const MagicEquipment& acMagic);
     // Actor::Set3D(null) (37178) on an NPC: RevertSelectedSpell (38768) clears each hand, selected and held.

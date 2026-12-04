@@ -233,6 +233,7 @@ PlayerRecord FakeEngine::ReadPlayer() const noexcept
     // As JoinBridge: what the player carries, from its inventory, its own stacks only and the world's it wears; no place.
     // Its souls and the words it unlocked.
     record.Items = cPlayer.Items;
+    record.Items.CurrentMagicEquipment = HeldMagic(kPlayer);
     record.WornParty.clear();
     for (const auto& cEntry : record.Items.Entries)
         if (cEntry.IsWorn() && !OwnItem(cEntry))
@@ -316,8 +317,8 @@ void FakeEngine::ApplyPlayer(const PlayerRecord& acRecord) noexcept
     }
     for (const Recipe& cRecipe : acRecord.Recipes)
         World::Get().GetRecipes().Learn(cRecipe);
-    // As JoinBridge's ApplyItems: the save's player's own stacks go, the world's stay unworn, the record's own come,
-    // then the world's stacks it wore go on again.
+    // As JoinBridge's ApplyItems: everything the save's player had equipped comes off (Actor::UnEquipAll), its own
+    // stacks go, the record's own come with what they wear, then the world's stacks it wore go on again.
     std::erase_if(cPlayer.Items.Entries, [this](const Inventory::Entry& acEntry) { return OwnItem(acEntry); });
     for (auto& entry : cPlayer.Items.Entries)
         entry.ExtraWorn = entry.ExtraWornLeft = false;
@@ -332,6 +333,30 @@ void FakeEngine::ApplyPlayer(const PlayerRecord& acRecord) noexcept
                 (cWorn.Left ? entry.ExtraWornLeft : entry.ExtraWorn) = true;
                 break;
             }
+    // The hands hold what the record wears there (a two-hander both), then its spells (SetMagicEquipment 38896).
+    cPlayer.HeldWeapons[0] = cPlayer.HeldWeapons[1] = cPlayer.HeldSpells[0] = cPlayer.HeldSpells[1] = 0;
+    if (ActorHas3D(kPlayer))
+    {
+        for (const auto& cEntry : cPlayer.Items.Entries)
+        {
+            const uint32_t cItem = ::ItemForm(cEntry.BaseId);
+            const auto cForm = ItemForms.find(cItem);
+            if (cForm == ItemForms.end() || (cForm->second.Type != kWeapon && cForm->second.Type != kLight))
+                continue;
+            if (cEntry.ExtraWornLeft)
+                cPlayer.HeldWeapons[0] = cItem;
+            if (cEntry.ExtraWorn)
+            {
+                cPlayer.HeldWeapons[1] = cItem;
+                if (cForm->second.TwoHanded)
+                    cPlayer.HeldWeapons[0] = cItem;
+            }
+        }
+        for (const auto& [cHand, cSpell] : {std::pair{0u, acRecord.Items.CurrentMagicEquipment.LeftHandSpell},
+                                            std::pair{1u, acRecord.Items.CurrentMagicEquipment.RightHandSpell}})
+            if (cSpell)
+                cPlayer.HeldSpells[cHand] = ::ItemForm(cSpell), cPlayer.HeldWeapons[cHand] = 0; // one object a hand
+    }
     AddedSpells[kPlayer].clear();
     for (const auto& cSpell : acRecord.Spells)
         AddedSpells[kPlayer].insert(cSpell.BaseId);

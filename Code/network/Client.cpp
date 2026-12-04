@@ -33,6 +33,7 @@ namespace Net
     Client::~Client()
     {
         Close();
+        DropLeaving();
         m_pLink.reset();
 
         // A lookup still pending ends first: uv_loop_close fails with it, and its thread would later signal a freed loop.
@@ -55,6 +56,7 @@ namespace Net
     {
         std::swap(m_pLink, aRhs.m_pLink);
         std::swap(m_peer, aRhs.m_peer);
+        std::swap(m_leaving, aRhs.m_leaving);
         std::swap(m_connected, aRhs.m_connected);
         std::swap(m_clock, aRhs.m_clock);
 
@@ -149,6 +151,7 @@ namespace Net
             }
         };
 
+        DropLeaving();
         if (IsBusy())
             return false;
 
@@ -176,6 +179,7 @@ namespace Net
 
     bool Client::ConnectByIp(const std::string& acEndpoint) noexcept
     {
+        DropLeaving();
         if (IsBusy())
             return false;
 
@@ -256,13 +260,11 @@ namespace Net
     {
         if (m_peer != 0)
         {
-            m_pLink->Disconnect(m_peer, static_cast<uint32_t>(kNormal));
-
-            // Sends the disconnect now, without waiting on the game's frame for an answer.
+            // Queued packets (the leave's record) reach the host before the disconnect, which Update ends: a plain
+            // enet_peer_disconnect drops them on both sides (player-save-state.md, "Hands").
+            m_pLink->Disconnect(m_peer, static_cast<uint32_t>(kNormal), true);
             m_pLink->Flush();
-
-            m_pLink->Reset(m_peer);
-            m_peer = 0;
+            m_leaving = std::exchange(m_peer, 0);
 
             m_clock.Reset();
             m_connected = false;
@@ -274,6 +276,16 @@ namespace Net
         {
             uv_cancel(static_cast<uv_req_t*>(m_pHandle));
         }
+    }
+
+    void Client::DropLeaving() noexcept
+    {
+        if (m_leaving == 0)
+            return;
+        m_pLink->Disconnect(m_leaving, static_cast<uint32_t>(kNormal));
+        m_pLink->Flush();
+        m_pLink->Reset(m_leaving);
+        m_leaving = 0;
     }
 
     void Client::Update() noexcept
@@ -293,6 +305,12 @@ namespace Net
         LinkEvent event;
         while (m_pLink->Poll(event))
         {
+            if (m_leaving != 0 && event.Connection == m_leaving)
+            {
+                if (event.Type == LinkEvent::Kind::kDisconnect || event.Type == LinkEvent::Kind::kTimeout)
+                    m_leaving = 0;
+                continue;
+            }
             switch (event.Type)
             {
             case LinkEvent::Kind::kConnect:

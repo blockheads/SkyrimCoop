@@ -99,7 +99,6 @@ every other section needs the duo.
 - [The guest's chat misses a refused start](#the-guests-chat-misses-a-refused-start): small
 - [The guest's Load list never opens](#the-guests-load-list-never-opens): small
 - [A new guest's race list misses a press](#a-new-guests-race-list-misses-a-press): small
-- [A guest's rejoin from the host's menu load](#a-guests-rejoin-from-the-hosts-menu-load): small
 - [Seen once in the run of 2026-11-28](#seen-once-in-the-run-of-2026-11-28): small
 
 **Found by the audit of 2026-12-01**
@@ -114,7 +113,6 @@ every other section needs the duo.
 **Found fixing the full run's flows (2026-12-02)**
 
 - [A guest's drag of the dead host](#a-guests-drag-of-the-dead-host): small
-- [No quicksave after a player's death and respawn](#no-quicksave-after-a-players-death-and-respawn): small
 - [The host's copy of a guest off the floor after a knockdown](#the-hosts-copy-of-a-guest-off-the-floor-after-a-knockdown): small
 
 **Found by the timed run of 2026-12-03**
@@ -122,8 +120,10 @@ every other section needs the duo.
 - [No three-word shout event from the guest](#no-three-word-shout-event-from-the-guest): small
 - [A guest's witnessed theft charges nobody](#a-guests-witnessed-theft-charges-nobody): small
 - [A ridden-across horse's copy gone](#a-ridden-across-horses-copy-gone): small
-- [The guest's hands after its own reload](#the-guests-hands-after-its-own-reload): small
 - [A party quest item left on the copies](#a-party-quest-item-left-on-the-copies): small
+- [A leave's last record over Steam or an instant rejoin](#a-leaves-last-record-over-steam-or-an-instant-rejoin): medium
+- [A guest's console line on its own player](#a-guests-console-line-on-its-own-player): medium
+- [The host crashes disabling a staged wolf](#the-host-crashes-disabling-a-staged-wolf): medium
 - [Seen once in the timed run of 2026-12-03](#seen-once-in-the-timed-run-of-2026-12-03): small
 
 **Test tools**
@@ -1090,21 +1090,6 @@ Agent task: when it shows again, read that state at the timeout.
 
 Size: small. Needs: the duo.
 
-### A guest's rejoin from the host's menu load
-
-`host-menu-loads-party`: "the guest loads the save from its store and rejoins" timed out after 120 s (2026-11-22, and
-in the run of 2026-11-28's second rerun). Its full run failed earlier: Aela's copy on the guest with action, event and
-idle 0 against her owner's `torchEquip`. Not seen in 2026-11-28's reruns on a fresh duo (PR #179, which fixed the
-host's empty Load menu after a `coc` boot, a different failure). Since PR #179 the scenario first waits for "[host]
-its load reaches the guest", so a load that never reached the guest fails there. 0 of 6 in the timed run (2026-12-03, after 2 of 2
-on 2026-12-01): four times this timeout, once "the whole party loads and rejoins in the saved world" (120 s), once no
-quicksave (below).
-
-Agent task: when it shows again, read the guest's log from the host's load to the timeout: the store load, then the
-rejoin.
-
-Size: small. Needs: the duo.
-
 ### Seen once in the run of 2026-11-28
 
 Each failed once and passed in a rerun, or ran once. Agent task: when one shows again, give it its own entry.
@@ -1229,7 +1214,6 @@ The flows below left it and join again at 5 of 5 (failures in run 1 of 5, run 2 
   after it, QASmoke's lab `10196B` (FURN BAD0C) has `Emit_LargeOuterArms` and `Emit_LargeOuterArms:0` turned
   differently in the two games, still in both, for minutes (it ended at a host load or a restart). The brewing flow
   itself passes. Start: whether the host's game plays the lab's animation for the guest's copy.
-- `guest_keeps_own_state_on_reload` (1, 1): the guest's `favorite_items` empty after the reload.
 - `kill-moves-cross-frozen-copy` (now `kill-moves-cross`) (0, 1): "the two swings did not start a pair on each game: nothing crossed".
 
 Once in run 1, not in run 2 (still in the gate):
@@ -1262,16 +1246,6 @@ whether the host's game receives the drag and which game's rest the copy keeps.
 
 Size: small. Needs: the duo, then GameTests `[corpse-drag]`.
 
-### No quicksave after a player's death and respawn
-
-`host-menu-loads-party` 2 of 2 right after `guest-drags-dead-host` (2026-12-02; that flow failed once and passed once
-before it), alone 1 of 1 passed: the host's Quicksave key reaches every input sink ("continue") and no save is written
-("the host's quicksave appears" timed out after 15 s; the Saves folder holds only `coop-baseline`). The runner loaded
-the baseline save between the two flows. Start: what refuses the save (the engine's own rules, combat or a death
-still held, or our save hooks) after a host's death and respawn.
-
-Size: small. Needs: the duo.
-
 ### The host's copy of a guest off the floor after a knockdown
 
 `knockdown-front-and-back` 2 of 4 (the full run's audit, 2026-12-01): the host's copy of the guest's player sunk 32
@@ -1300,16 +1274,43 @@ Agent task: trace the guest's shout through the hold (`trace_start`): its graph 
 
 Size: small. Needs: the duo.
 
-### The guest's hands after its own reload
+### The host crashes disabling a staged wolf
 
-`guest_keeps_own_state_on_reload` 0 of 6 (2 of 2 on 2026-12-01): every step passes, then the cleanup finds the guest
-holding `FB99A` and `13790` against its baseline, the baseline save does not mend it and the duo boots again (about a
-minute each).
+`guest-drags-dead-host` once of many (2026-12-04, after `guest-angers-ally-party-enemy`): in `hold_respawn` the host's
+`FF000DDC.disable` of its staged wolf, right after `stopcombat`, crashed the host. Access violation at 29798+0x20 reading
+`0xDBDB...` (heap quarantine: a use after free), under the wolf's own update: 37347 -> 39108 -> 39637 -> 39578 ->
+29575 -> 29798, `HookStartCombat Character FF000DDC` in its heap history. Crash log kept in the run's
+`crash-2026-12-04-15-42-04.log` (host prefix).
 
-Agent task: read what the flow equips last and what the reset unequips; whether the guest's reload gives back hands
-the reset then cannot lower.
+Agent task: read 29798 and 39578 in IDA (what 39578 reads from the combat state that a disable frees), then repro with
+heap history (`duo_start heap_history`) on a wolf disabled while it starts combat.
 
-Size: small. Needs: the duo.
+Size: medium. Needs: IDA, then the duo.
+
+### A guest's console line on its own player
+
+A guest's `player.unequipall` does nothing: the engine's table marks `UnequipAll` no reference function, so the guest
+sends it to the host with its `player.` prefix stripped, and the host runs it on no reference (`console.md`, "A guest's
+`player.unequipall`", measured 2026-12-04). Other non-reference functions whose handler acts on the line's reference
+likely do the same. The prefix alone cannot decide where it runs (`player.setstage` changes a quest).
+
+Agent task: find which non-reference functions' handlers act on their reference (the handler's code, as player natives
+are decided), run those locally for the local player; a `ConsoleCommandRules` unit case and a GameTests console flow.
+
+Size: medium. Needs: IDA, then no duo until the check.
+
+### A leave's last record over Steam or an instant rejoin
+
+A guest's leave sends its record, and since PR #211 `Net::Client::Close` disconnects only once it is delivered
+(`player-save-state.md`, "Hands"). Two paths still lose it (Codex review of #211):
+- A Steam guest: `SteamService::Leave` pumps the loopback once and closes the tunnel at once (Steam's unreliable mode:
+  no resend), and the host's `CloseTunnel` kicks the player before its network update reads what came.
+- An immediate direct rejoin: `Connect` ends the pending disconnect (`DropLeaving`), dropping a record not yet acked.
+
+Agent task: keep the tunnel and the host's player until the leave's packets are acked (bounded), and a rejoin waits
+for the drain; a GameTests flow through a Steam invite that equips and leaves at once.
+
+Size: medium. Needs: no duo (GameTests' Steam fake).
 
 ### A party quest item left on the copies
 

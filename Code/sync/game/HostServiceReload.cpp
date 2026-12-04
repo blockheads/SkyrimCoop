@@ -66,6 +66,7 @@ void HostService::LoadSave(const std::string& acName) noexcept
 {
     if (!IsHosting() || m_loadingSave || m_checkpoint)
         return;
+    spdlog::info("HostService: the party loads {}", acName);
     m_checkpoint = m_world.ctx().at<IJoinBridge&>().ReadSave(acName);
     m_checkpointCharacter = SaveNames::CharacterId(acName);
     if (!m_checkpoint)

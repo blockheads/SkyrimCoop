@@ -3,7 +3,7 @@
 Recorded with the repro MCP (docs/design/repro-mcp.md)."""
 # recorded: 20261123-204109-guest-keeps-own-state-on-reload.jsonl, 42 calls (scripts/check_scenarios.py)
 # Trimmed by hand: the session's searches for a long timed effect and its bare readouts; the spell key check, the
-# post-review checks (damage, Always Run, the key pressed) and the cleanup added.
+# post-review checks (damage, Always Run, the key pressed, the record's stack, the hands after the rejoin) and the cleanup added.
 NAME = 'guest_keeps_own_state_on_reload'
 TAGS = ['join', 'load', 'records']
 DOC = 'A guest keeps its own favorites (spells, items and their keys), timed effects and camera view over a party reload and a rejoin, and the host keeps its own (bug 17).'
@@ -27,6 +27,9 @@ def run(ctx):
         ctx.menu('', 'MagicMenu', True)
         ctx.player_command('', {'cmd': 'favorite', 'form': 77772, 'hotkey': 1})
         ctx.menu('', 'MagicMenu', False)
+        # Hand-written (2026-12-04): the record holds the stack too: the last run's leave record keeps its favorite without it.
+        held = ctx.player_record('client')['items'].get('0:12EB7')
+        ctx.expect('guest record item', 'kept', within=5.0, value=held, field='items.0:12EB7', seconds=10.0)
         ctx.expect('guest record', 'kept', within=5.0, value=[{'hotkey': 2, 'item': '0:12EB7'}], field='own.favorite_items', seconds=10.0)
         ctx.host_loads_party(quick=True)
         ctx.expect('guest favorites', 'player', within=5.0, game='guest', value=['0:12FCD'], field='favorite_spells', seconds=5.0)
@@ -46,6 +49,8 @@ def run(ctx):
         ctx.expect('guest favorites after rejoin', 'player', within=5.0, game='guest', value=['0:12FCD'], field='favorite_spells', seconds=5.0)
         ctx.expect('guest item favorites after rejoin', 'player', within=5.0, game='guest', value=[{'hotkey': 2, 'item': '0:12EB7'}], field='favorite_items', seconds=0.0)
         ctx.expect('guest blessing after rejoin', 'player', within=5.0, game='guest', value=['0:FB99A'], field='effect_spells', seconds=0.0)
+        # Hand-written (2026-12-04): its hands hold what they held, not the blessing its cast only selected.
+        ctx.expect('guest_player', 'actor', game='guest', value=[0x12FCD, 0x13790], field='state.hands', seconds=5.0)
     finally:
         # The guest's view and Always Run back to the baseline's (first person, running).
         state = ctx.player_command('client', {'cmd': 'player_state'})

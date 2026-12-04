@@ -99,6 +99,9 @@
 #include <cmath>
 #include <map>
 #include <RTTI.h>
+#include <EquipManager.h>
+#include <DefaultObjectManager.h>
+#include <Forms/SpellItem.h>
 #include <VersionDb.h>
 
 // The test harness's own engine calls (scripts/coop_test.py, through the harness's commands): staging, the
@@ -1362,6 +1365,44 @@ void UnequipAllUnsynced(uint32_t aFormId) noexcept
     }
 }
 
+namespace
+{
+// An owner here with a process: 38899 reads its hands unchecked, and a copy follows its owner (strip is its own).
+Actor* OwnedWithProcess(uint32_t aFormId) noexcept
+{
+    Actor* pActor = GetActor(aFormId);
+    return pActor && pActor->currentProcess && !pActor->GetExtension()->IsCopy() ? pActor : nullptr;
+}
+} // namespace
+
+bool UnequipAll(uint32_t aFormId) noexcept
+{
+    Actor* pActor = OwnedWithProcess(aFormId);
+    if (pActor)
+        pActor->UnEquipAll();
+    return pActor != nullptr;
+}
+
+bool LowerHands(uint32_t aFormId) noexcept
+{
+    Actor* pActor = OwnedWithProcess(aFormId);
+    if (!pActor)
+        return false;
+    for (uint32_t hand = 0; hand < 2; ++hand)
+    {
+        TESForm* pHeld = pActor->currentProcess->equippedObject[hand];
+        if (!pHeld)
+            continue;
+        if (Cast<SpellItem>(pHeld))
+            EquipManager::Get()->UnEquipSpell(pActor, pHeld, hand);
+        else
+        {
+            TESForm* pSlot = hand ? DefaultObjectManager::Get().rightEquipSlot : DefaultObjectManager::Get().leftEquipSlot;
+            EquipManager::Get()->UnEquip(pActor, pHeld, nullptr, 1, pSlot, false, false, true, false, nullptr);
+        }
+    }
+    return true;
+}
 
 std::optional<std::string> GetScriptState(uint32_t aFormId, const char* acpScript) noexcept
 {

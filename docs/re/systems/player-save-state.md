@@ -85,6 +85,41 @@ Before the fix, after a party reload the guest had the host's spell favorite (He
 no item favorites, no damage, no timed effects, and the host's first-person view. The host's own favorites stayed. Always Run
 was unchanged by the reload.
 
+## Hands (2026-12-04)
+
+IDA 1.7.104 and the duo, read for `guest_keeps_own_state_on_reload` (0 of 6 in the timed run of 2026-12-03).
+
+- **Selected is not held.** `Actor::selectedSpells` (`+0x1C8`, four slots) is what a hand would cast; what it holds is
+  `AIProcess::equippedObject` (`+0xF0` left, `+0xF8` right). A cast from the console selects without readying: measured, its
+  `player.cast FB99A player left` gave the guest's player selected left `FB99A` and hands `[0, 13790]`.
+- **A load equips no selected spell.** Read in IDA: `Actor::FinishLoadGame` (37652, its loop at `0x14069b3c2`) only
+  prepares each selected spell's assets (MagicItem 11303) or reverts it (`RevertSelectedSpell` 38768). Which load
+  routine writes the hands back (`AIProcess::equippedObject`; its writer in play is `AddEquippedObject` 39192,
+  `copy-hand-spells.md`) was not read: that the hands come back as saved is measured on the duo, not read.
+- **Ours had.** The record's `CurrentMagicEquipment` was the selection (`Actor::GetMagicEquipment`), and applying it
+  (`JoinBridge` `ApplyItems` -> `Actor::SetMagicEquipment` -> `EquipSpell` 38896) put each in its hand: after a host
+  load or a rejoin the guest held the blessing it had only cast, and its readied Healing was gone. A copy's spawn read
+  the same selection: the host's copy of the guest held the blessing its owner did not. Now `Actor::GetMagicEquipment`
+  (the record's and a copy's spells) reports what the hands hold, the selection only without a process; GameTests "A
+  guest's hands hold after a host load and a rejoin what they held, not a spell a cast only selected".
+- **The apply was add-only for magic.** Items are clear-then-apply (the save's own stacks go, worn ones unequipped,
+  then the record's), but spells and shouts are no inventory items: a hand's spell is `AIProcess::equippedObject`, the
+  voice `Actor::equippedShout` (`+0x1E8`), and `SetMagicEquipment` only equips. So the guest kept a spell or a shout
+  the loaded save's player (the host's) had where its record has none. Now `ApplyItems` starts with
+  `Actor::UnEquipAll`: worn stacks and the hands' spells (38899 lowers each hand's `SpellItem` after its worn walk,
+  read), then the voice (`UnequipShout` 38904 -> 38935 -> `Actor__SetEquippedShout` 38770 with null, read; it was
+  gated on form types 41 and 42, never a shout 119 nor a power 22). Duo: `host_loads_party` has the host ready
+  Flames and Unrelenting Force before its save, and the guest's hands and shout stay its own.
+- **The harness reset's `unequipall` did nothing on the guest:** the guest's console sends it to the host
+  (`console.md`, "A guest's `player.unequipall`"). The reset unequips through `unequip_all` (`Actor::UnEquipAll`).
+- **The record a leave sends was lost.** A guest's leave sends its record (`GuestRecord::OnLeaving`) and closes the
+  connection. `enet_peer_disconnect` resets the peer's queues (`enet_peer_reset_queues`), and a host receiving the
+  disconnect in the same `enet_host_service` as the record resets its queues too (`enet_protocol_handle_disconnect`):
+  measured 2026-12-04, the host never kept the record the leave sent (the hand Healing readied 175 ms before was lost
+  on the rejoin, which takes the host's copy). `Net::Client::Close` now uses `enet_peer_disconnect_later` and lets
+  `Update` finish it (a new connect ends a pending one at once). GameTests, same flow: "the host keeps the record the
+  guest's leave sent".
+
 ## `CastSpellImmediate` skips `FinishCast` on missed target-location effects (2026-12-02)
 
 Verified in both 1.7.104 and 1.6.1170 unpacked binaries (flows `host-loads-party`, `host-menu-loads-party` after
