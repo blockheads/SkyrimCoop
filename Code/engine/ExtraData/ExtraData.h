@@ -28,6 +28,7 @@ enum class ExtraDataType : uint32_t
     ModelSwap = 0x58,    // a model in place of its base's: a destructible's stage model (SetModelSwap 11967)
     Faction = 0x5B,
     OpenCloseActivateRef = 0x68,
+    PackageData = 0x6C, // ExtraPackageData: ExtraPackage's package data; saved only with ExtraPackage beside it (42528)
     AliasInstanceArray = 0x88,
     OutfitItem = 0x8E,
     TextDisplayData = 0x99,

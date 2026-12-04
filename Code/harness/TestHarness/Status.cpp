@@ -96,7 +96,8 @@ nlohmann::json BuildStatus(const Harness& acHarness)
     {
         if (const auto runtime = EngineCalls::ReadActorRuntime(static_cast<uint32_t>(std::stoul(it.key()))))
             it.value()["mod"]["runtime"] = {{"life_state", runtime->LifeState}, {"state1", runtime->State1}, {"state2", runtime->State2},
-                {"native_scene", runtime->NativeScene}, {"owner_scene", runtime->OwnerScene}, {"effective_scene", runtime->EffectiveScene}};
+                {"native_scene", runtime->NativeScene}, {"owner_scene", runtime->OwnerScene}, {"effective_scene", runtime->EffectiveScene},
+                {"extra_package", runtime->ExtraPackage}, {"extra_package_data", runtime->ExtraPackageData}, {"persistent", runtime->Persistent}, {"changes", runtime->Changes}};
         if (it.value().value("role", std::string{}) == "copy")
             it.value()["mod"]["replay_phase"] = EngineCalls::GetReplayPhase(static_cast<uint32_t>(std::stoul(it.key())));
         if (const auto visibility = EngineCalls::GetPoseVisibility(static_cast<uint32_t>(std::stoul(it.key()))))

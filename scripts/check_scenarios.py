@@ -1,32 +1,54 @@
 #!/usr/bin/env python3
 """Every scenario added since origin/dev says where it came from (docs/design/repro-mcp.md, Robustness): a recorded one
 carries record_export's `# recorded:` stamp, a hand-written registration a `# hand-written: <why>` comment on its line.
-Run by scripts/check.sh."""
+New flows are the registry's names on this branch that the base lacks, so a loop's new input counts and a move into a
+loop does not. Run by scripts/check.sh."""
+import io
+import json
 import re
 import subprocess
 import sys
+import tarfile
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 REGISTRATIONS = "scripts/coop_harness/registrations.py"
 RECORDED = "scripts/coop_harness/scenarios/recorded/"
-ADDED = re.compile(r"^\+\s*registry\.add\('([^']+)'")
-REMOVED = re.compile(r"^-\s*registry\.add\('([^']+)'")
+# A registration's name in either quote, plain or an f-string.
+ADD = re.compile(r"""^\s*registry\.add\(f?(['"])(?P<name>.+?)\1""")
+NAMES = ("import json, sys; sys.path.insert(0, 'scripts'); from coop_harness.registry import Registry; "
+         "from coop_harness.registrations import register_flows; r = Registry(); register_flows(r); print(json.dumps(sorted(r)))")
 
 
-def unstated(registry_diff, recorded_files):
-    """The new flows with no origin: `registry_diff` is registrations.py's diff, `recorded_files` {path: text}."""
-    # A registration edited in place shows as removed and added: only a name with no removed line is new.
-    removed = {match.group(1) for line in registry_diff.splitlines() if (match := REMOVED.match(line))}
-    missing = [f"{match.group(1)} ({REGISTRATIONS})" for line in registry_diff.splitlines()
-               if (match := ADDED.match(line)) and match.group(1) not in removed and "# hand-written:" not in line]
+def spells(template, name):
+    """Whether a registration's name (an f-string's `{...}` matching anything) spells `name`."""
+    return re.fullmatch(".+".join(map(re.escape, re.split(r"\{[^}]*\}", template))), name) is not None
+
+
+def unstated(new_names, registrations, recorded_files):
+    """The new flows with no origin: `new_names` the names the base lacks, `registrations` registrations.py's text,
+    `recorded_files` {path: text} of the recorded scenario files added. A new name no registry.add line spells is a
+    recorded or spec flow: its file says its origin."""
+    lines = [(match["name"], line) for line in registrations.splitlines() if (match := ADD.match(line))]
+    missing = [f"{name} ({REGISTRATIONS})" for name in sorted(new_names)
+               if (adds := [line for template, line in lines if spells(template, name)])
+               and not any("# hand-written:" in line for line in adds)]
     missing += [path for path, text in recorded_files.items()
                 if not path.endswith("__init__.py") and not re.search(r"^# (recorded|hand-written):", text, re.M)]
     return missing
 
 
-def git(*arguments):
-    return subprocess.run(["git", "-C", str(ROOT), *arguments], capture_output=True, text=True).stdout
+def git(*arguments, text=True):
+    return subprocess.run(["git", "-C", str(ROOT), *arguments], capture_output=True, text=text).stdout
+
+
+def flow_names(tree):
+    """The registry's names in a checkout of the scripts at `tree`."""
+    done = subprocess.run([sys.executable, "-c", NAMES], cwd=tree, capture_output=True, text=True)
+    if done.returncode:
+        raise SystemExit(f"check_scenarios: could not list the flows in {tree}:\n{done.stderr[-2000:]}")
+    return set(json.loads(done.stdout))
 
 
 def main():
@@ -34,17 +56,20 @@ def main():
     if not base:
         print("check_scenarios: no origin/dev to compare with; skipped")
         return 0
+    with tempfile.TemporaryDirectory() as tree:
+        tarfile.open(fileobj=io.BytesIO(git("archive", base, "scripts", "Code/tests/specs", text=False))).extractall(tree, filter="data")
+        new_names = flow_names(ROOT) - flow_names(tree)
     added = set(git("diff", "--name-only", "--diff-filter=A", base, "--", RECORDED).split())
     added |= set(git("ls-files", "--others", "--exclude-standard", "--", RECORDED).split())
     files = {path: (ROOT / path).read_text() for path in sorted(added) if path.endswith(".py") and (ROOT / path).exists()}
-    if missing := unstated(git("diff", "-U0", base, "--", REGISTRATIONS), files):
+    if missing := unstated(new_names, (ROOT / REGISTRATIONS).read_text(), files):
         print("New scenarios that don't say where they came from:")
         for each in missing:
             print(f"  {each}")
         print("Record them through the skyrim-coop MCP (record_export stamps them), or say why not: a "
               "`# hand-written: <why>` comment on the registry.add line (or atop the file).")
         return 1
-    print(f"check_scenarios: {len(files)} recorded file(s) and every new registration say their origin")
+    print(f"check_scenarios: {len(new_names)} new flow(s) and {len(files)} recorded file(s) say their origin")
     return 0
 
 

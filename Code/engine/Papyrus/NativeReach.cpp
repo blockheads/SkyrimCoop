@@ -174,7 +174,7 @@ const Sinks& EngineSinks() noexcept
         for (const auto* pFunction : {&s_playIdle, &s_setAiDriven, &s_setVehicle, &s_setRestrained, &s_notifyGraph})
             cAdd(*pFunction, {Call::kBody});
         if (const auto cVtable = reinterpret_cast<uintptr_t>(s_moveToFunctor.GetPtr()))
-            sinks.Objects[cVtable] = {{Call::kBody}};
+            sinks.Objects[cVtable] = {{.Kind = Call::kBody, .Move = true}};
         for (const auto* pFunction : {&s_getDistance, &s_getCurrentLocation, &s_hasLineOfSight, &s_detectionLevel, &s_lightLevel})
             cAdd(*pFunction, {Call::kQuestion});
         for (const uint32_t cField : {0x54u, 0x58u, 0x5Cu, 0x60u}) // TESObjectREFR's position and parentCell

@@ -8,6 +8,7 @@ import json
 import os
 import re
 import subprocess
+import signal
 import time
 import sys
 import tempfile
@@ -23,6 +24,7 @@ from coop_harness.errors import TestFailure
 from coop_harness.game import Game
 from coop_harness.registry import Registry
 from coop_harness.scenarios import dialogue, specs
+from coop_harness.source_tags import tags_for
 
 
 class Harness(unittest.TestCase):
@@ -2620,6 +2622,28 @@ class DuoLockTests(unittest.TestCase):
             waiter.acquire("repro session", wait=False, keep_place=True)
         self.assertEqual(stops, [])
 
+    def test_a_keepers_hold_is_capped_only_while_no_batch_is_joined(self):
+        """duo --keep-running, then a scenario run: the keeper's hold is the batch's while it runs; an MCP join is not."""
+        from coop_harness.duo_lock import DuoBusy
+        holder, waiter, stops = self.capped_pair(capped=False)
+        keeper = subprocess.Popen(["sleep", "60"])  # a capped keeper's process is stopped (SIGTERM) when taken
+        self.addCleanup(keeper.wait)
+        with holder._state() as state:
+            state["holder"].update(keeper=True, pid=keeper.pid)
+        mcp = self.lock("/wt/a", "a")
+        self.assertEqual(mcp.acquire("repro session", wait=False, capped=True), "joined")
+        play = self.lock("/wt/a", "a")  # play --attach: joined, unmarked, runs until Ctrl+C
+        self.assertEqual(play.acquire("play --attach", wait=False), "joined")
+        batch = self.lock("/wt/a", "a")
+        self.assertEqual(batch.acquire("scenario", wait=False, batch=True), "joined")
+        with self.assertRaises(DuoBusy):
+            waiter.acquire("repro session", wait=False, keep_place=True)
+        self.assertEqual(stops, [])
+        batch.release()
+        self.assertEqual(waiter.acquire("repro session", wait=False), "holder")
+        self.assertEqual(stops, ["/wt/a"])
+        self.assertEqual(keeper.wait(5), -signal.SIGTERM)
+
     def test_duo_stop_after_the_cap_leaves_the_new_holders_games_alone(self):
         from coop_harness.actions.repro import ReproActions
         holder, waiter, _ = self.capped_pair()
@@ -2795,6 +2819,21 @@ class DuoNudgeTests(unittest.TestCase):
     def test_a_batch_hold_is_never_nudged(self):
         start = self.held(capped=False)
         self.assertIsNone(self.nudge(self.home, now=start + 30 * 60))
+
+    def test_a_keepers_hold_running_a_batch_is_not_nudged(self):
+        """duo --keep-running, then a scenario run: the scenario drives the games, so the hold is not idle."""
+        start = self.held(capped=False)
+        holder = self.lock("/wt/a", "a")
+        with holder._state() as state:
+            state["holder"]["keeper"] = True
+        play = self.lock("/wt/a", "a")  # an unmarked join (play --attach) still leaves it idle
+        self.assertEqual(play.acquire("play --attach", wait=False), "joined")
+        self.assertIsNotNone(self.nudge(self.home, now=start + 30 * 60))
+        (self.home / "nudged.json").unlink()
+        self.assertEqual(holder.acquire("scenario", wait=False, batch=True), "joined")
+        self.assertIsNone(self.nudge(self.home, now=start + 30 * 60))
+        holder.release()
+        self.assertIsNotNone(self.nudge(self.home, now=start + 30 * 60))
 
 
 class WhoWakes(unittest.TestCase):
@@ -3450,6 +3489,27 @@ class RidersBadClips(unittest.TestCase):
         self.assertEqual(bad_clip_spans("client", self.samples(0.05)), [])
 
 
+class SourceTags(unittest.TestCase):
+    def test_a_file_takes_its_listing_else_its_pattern_else_its_deepest_folder(self):
+        self.assertEqual(tags_for("Code/sync/core/ItemIds.h"), {"objects", "inventory"})  # listed, any extension
+        self.assertEqual(tags_for("Code/sync/core/ItemIds.cpp"), {"objects", "inventory"})
+        self.assertEqual(tags_for("Code/encoding/Structs/AnimationGraphDescriptor_New.h"), {"animation", "hands", "movement"})
+        self.assertEqual(tags_for("Code/sync/combat/Brand_New.cpp"), {"combat"})
+        self.assertEqual(tags_for("Code/plugin/Ui/Deep/Er/New.cpp"), {"session", "ui"})
+        self.assertEqual(tags_for("Code/plugin/Diagnostics/New.cpp"), set())  # no duo flow
+        self.assertEqual(tags_for("scripts/anything.py"), {"core"})
+        self.assertIsNone(tags_for("Elsewhere/New.cpp"))
+
+    def test_a_features_files_select_its_flows(self):
+        session = Session()
+        self.addCleanup(session.close)
+        for path, flow in (("Code/sync/tools/DevCommands.cpp", "killmove-odds-every-swing"),
+                           ("Code/sync/travel/ArrivalStack.h", "party-stacks-on-arrival")):
+            with self.subTest(path):
+                self.assertIn(flow, session.scenario_names([], ",".join(sorted(tags_for(path)))))
+        self.assertEqual(tags_for("Code/sync/combat/hit_rules_tests.cpp"), set())  # the gate runs unit tests
+
+
 class LocalPaths(unittest.TestCase):
     """scripts/local_paths.py: the environment, then ~/.config/skyrimcoop/paths.env, then Steam's default."""
     SCRIPT = Path(__file__).resolve().parent / "local_paths.py"
@@ -3597,6 +3657,25 @@ class TestSpeedAndTiers(unittest.TestCase):
             res = FlowResult("demo-flow", 4.25, [("action", TestFailure("boom"))], True, {})
             self.session.record_flow_history(res, shuffled=False, seed=None, commit="def5678")
             self.assertEqual(summarize_history(read_history(path), gate_streak=5)["demo-flow"]["shuffled_streak"], 0)
+
+    def test_flow_history_is_the_main_checkouts_and_interleaved_commits_keep_their_streaks(self):
+        from coop_harness.runner import summarize_history
+        with patch.dict(os.environ, {"COOP_DUO_HOME": "/shared/coop-test"}):
+            self.assertEqual(self.session.history_path(), Path("/shared/coop-test/flow-history.jsonl"))
+        # A checkout's own older history joins the shared file once, however often it is folded.
+        from coop_harness.runner import read_history
+        with tempfile.TemporaryDirectory() as directory:
+            local, shared = Path(directory) / "local", Path(directory) / "shared"
+            local.mkdir()
+            row = {"ts": "2026-12-01T20:14:35", "name": "f", "seconds": 1.0, "passed": True, "commit": "abc"}
+            (local / "flow-history.jsonl").write_text(json.dumps(row) + "\n")
+            with patch("coop_harness.runner.TEST_HOME", local), patch.dict(os.environ, {"COOP_DUO_HOME": str(shared)}):
+                self.session.fold_local_history()
+                self.session.fold_local_history()
+                self.assertEqual([r["name"] for r in read_history(shared / "flow-history.jsonl")], ["f"])
+        # Two worktrees' shuffled passes at two commits, interleaved: each commit's streak counts its own.
+        records = [{"name": "f", "passed": True, "shuffled": True, "commit": c} for c in ("a", "b") * 3]
+        self.assertEqual(summarize_history(records)["f"]["shuffled_streak"], 3)
 
     def test_reset_skips_aligned_angles_and_always_sets_the_world(self):
         session = self.session
@@ -4068,7 +4147,7 @@ class PackDuoTests(unittest.TestCase):
 
             # finishes_join lowers guest memory.high.
             guest_writes = []
-            with patch.object(session, "apply_pack_world_memcap", side_effect=lambda _game=None: guest_writes.append(_game)) as mem_mock, \
+            with patch.object(session, "apply_pack_world_memcap", side_effect=lambda _game=None: guest_writes.append(_game)), \
                  patch.object(session, "wait_for", return_value=True), \
                  patch.object(session, "join_status", return_value={"joining": False}), \
                  patch.object(session, "game_state", return_value={"online": True}), \

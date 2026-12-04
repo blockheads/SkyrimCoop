@@ -71,7 +71,7 @@ Each verified system has a two-game scenario (`scripts/coop_test.py scenario <na
 | Casting | works: copies replay in step with their graph and cast for free | `cast-client-player`, `flames-*`, GameTests `magic_flows.cpp` |
 | Health | works | GameTests `values_flows.cpp` |
 | NPC death and removal | works: a copy dies with its owner's death action | `death-host-npc` |
-| A player going down (`docs/design/death.md`) | works: a real death in a session (`OnDeath` and `TESDeathEvent` fire, the reload held), copies die by their owner's death action, spectating once dead, revived beside the party (abilities, hands, graph and camera back; 2026-10-26); after a wipe the dead host loads a save it chooses (nothing loads by itself, 2026-11-16) and each guest stands where it stood in it; each player's ragdoll streams from its own game to the others (2026-10-26); any player drags a dead player's body with a held E, the drag reaching every game (2026-11-27, `re/systems/physics.md`, "Dragging a corpse"; until its respawn); an NPC removed mid-fight (disabled, a summon expired) no longer holds the party's respawn (2026-11-29, `re/systems/copy-lifecycle.md`, "A fighter that goes") | `death-spectate-host`, `death-spectate-guest`, `death-wipe-host-loads`, `host-drags-dead-guest`, `guest-drags-dead-host`, GameTests `[death]`, `[corpse-drag]`, HostAuthorityTests `[death]` |
+| A player going down (`docs/design/death.md`) | works: a real death in a session (`OnDeath` and `TESDeathEvent` fire, the reload held), copies die by their owner's death action, spectating once dead, revived beside the party (abilities, hands, graph and camera back; 2026-10-26); after a wipe the dead host loads a save it chooses (nothing loads by itself, 2026-11-16) and each guest stands where it stood in it; each player's ragdoll streams from its own game to the others (2026-10-26); any player drags a dead player's body with a held E, the drag reaching every game (2026-11-27, `re/systems/physics.md`, "Dragging a corpse"; until its respawn); an NPC removed mid-fight (disabled, a summon expired) no longer holds the party's respawn (2026-11-29, `re/systems/copy-lifecycle.md`, "A fighter that goes"); a respawn lands on a floor beside the standing player, checked by rays on the respawning game, never behind a wall or inside a floor (2026-12-02, `re/systems/player-travel.md`, "Respawn") | `death-spectate-host`, `death-spectate-guest`, `guest-respawns-beside-host-at-wall`, `death-wipe-host-loads`, `host-drags-dead-guest`, `guest-drags-dead-host`, GameTests `[death]`, `[corpse-drag]`, HostAuthorityTests `[death]` |
 | Melee and spells on host NPCs | works, with kill credit | `melee-client-hits-host-npc` (now `client-melee-kill-credit`), `firebolt-*`, `flames-*`, `client-*-kill-credit` |
 | Friendly fire (`docs/design/friendly-fire.md`) | built 2026-10-26: a player's sword or spell on another player is applied by the victim's game; a kill is a real death named in every chat; not a crime; kill moves on players work (a copy's ragdoll steered, and kept on it by the engine as its owner; a copy getting up on its own timing: open) | `friendly-fire-*`, `spectator-watches-kill-move`, `kill-move-kills-guest` (fails on the open jitter), GameTests `[friendly-fire]` |
 | Kill moves | works, both ways, with kill credit; players moving and crossed kill moves fixed; crossed, the first swing wins; a copy holds its pose until its owner's death (2026-11-05, `docs/re/systems/kill-moves.md`); a copy whose victim half was cut short (the crossed loser's yield) no longer leaves its skeleton frozen on its ragdoll (2026-11-28, kill-moves.md "A victim half cut short") | `host-kill-move`, `client-kill-move`, `kill-move-runs-full-length`, `kill-moves-cross`, `kill-moves-cross-frozen-copy` (now `kill-moves-cross`) |
@@ -343,6 +343,10 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   NPC to the reference the cell made again and destroyed it there (19529, 12095), under the old reference or a held
   copy. Caught with the heap guard on 0x268-byte blocks; a temporary base is no longer recorded (`BaseChange.h`,
   UnitTests `[base-change]`, `leveled-copy-base.md`).
+- **Done 2026-12-03: a guest's crash on a copy's save as it unloads** (playtest 2026-12-02, Riverwood, `+0x499C10`).
+  A copy taking its do-nothing package removed `ExtraPackage` and left its `ExtraPackageData`; the save as the
+  reference unloaded or an alias let it go read a null package. The copy keeps both now
+  (`actor-ai-and-copies.md`, "A copy's stored package"; `copy-unloads-with-stored-package`, GameTests `[copy-package]`).
 - **Done 2026-12-02: party items narrowed to world items** (agent/party-items). The rule: a party item belongs to the
   save's world. Only an item a quest alias holds stays the party's, its mirrors now named `[Q] <name>`; keys (looted
   or given) and the story's gifts are copied, each player its own (`PartyItems::KindOf`, `HostPartyItems::Gift`,
@@ -452,6 +456,28 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 
 ### Tests and harness
 
+- **2026-12-03: the timed full run** (`docs/audit/timed-run-2026-12-03.md`, on `33f1a121a`): the default run's 261
+  flows in 88 min, 224 passed; then the seven fixed-but-unrun flows and the audit's mixed ones 5x shuffled (47 min).
+  Proven: `guest-cannot-load`, `dialogue-nobody-moves`, `guest-crime-flags`, `guest-lockpick-party-alarm` and 8 mixed
+  flows 5/5. Failing every run since 2026-12-01: `host-menu-loads-party`, `guest_keeps_own_state_on_reload`,
+  `fus-ro-dah-guest-hits-host`, `guest-drags-dead-host` (`bugs.md`, "Found by the timed run of 2026-12-03"). The duo
+  lock no longer caps a keeper's hold while a batch of its checkout is joined (`capped_hold`): `duo --keep-running`
+  then `scenario` was taken from 15 min in.
+- **2026-12-03: the suite's health check, first fixes.** The two slowest `GameTests` cases (the copy's graph loop,
+  48 s and 27 s, `animation_replay_flows.cpp`) set the gate's GameTests time: their fake loop is now 800 frames, not
+  4000 (9.7 s and 5.5 s; 64 of 64 at load 26). `check_scenarios.py` compares the registry's names at the base and the branch
+  (a quoted or f-string name escaped it, and a move into a loop read as new). Dead harness lines removed (`dialogue_stress.py`'s Andurs leftovers,
+  `ANDURS`, `FlightTrace.DELAY`, an unused import). `source_tags.py` rewritten: a file takes its folder's tags unless
+  listed (by path without extension), so the 322 files no pattern matched have tags (their feature's, read file by
+  file after the review) and every file tagged before keeps the same but unit tests (no duo flow); `affected --check` runs in 0.1 s (was 76 s) and is in `check.sh`. The flow history
+  is the main checkout's (`duo_home()`, beside the duo lock) with each run's branch, `history --branch`, streaks per
+  commit; a checkout's own older file is folded in, rows already there skipped (134 rows so far; one worktree's was
+  already gone with it). Docs: `bugs.md` drops
+  three entries already fixed (the frozen speaker, the staging spot, the strafe check) and the deleted green-flash
+  bullet, notes deleted flows where they were the repro, and gets the audit's knockdown entry; `testing.md`'s two
+  deleted notes point at `b7b43a3bd`. Dated measurements naming deleted flows stay as they are. Still open: GameTests'
+  wall clock (`bugs.md`, "The gate fails on GameTests now and then"), combined runs on a cadence (the timed full run: above).
+  `check.sh` fails when ruff is missing (it skipped, and five unused locals had piled up: removed).
 - **2026-12-02: three end-to-end `journey` flows beside the gate.** Added `journey-first-session` (main-menu join, character creation, arrival beside host, chest loot, quit to main menu, rejoin as kept character with items; 51–66 s), `journey-dungeon-trip` (fast travel, load door, pressure plate, host melee + guest spell combat with kill credit and ragdoll rest, corpse + chest Take All, guest-initiated + host quest stages; 45–50 s), and `journey-town-visit` (NPC dialogue, barter with single purse deduction, witnessed theft + guard fine, shared wait across midnight, host save + load keeping party, positions, and items; 65–78 s) under `--tag journey` (`scripts/coop_harness/scenarios/journeys.py`). All three passed **5 of 5** under `--shuffle` (`--seed 264094314`) with zero dirty baselines.
 - **2026-12-02: the full run's audit** (`docs/audit/full-run-2026-12-02.md`): the 395 default flows outside the gate,
   each read against `GameTests`: keep 160, merge 67, delete 110 (16 more after a `GameTests` gap), fix 18, bug 24;
@@ -831,6 +857,25 @@ What the first playtest build has besides what works today (the table above):
     notifications local on both games. `ActorStatePart` now syncs `MiddleProcess::alphaMult` (`+0x2C8` on 1.7.104 and
     1.6.1170, encoding instant fades as `alpha + 2.0f`) through `ActorProcess::SetAlpha` (`39961`) and `UpdateAlpha`.
     Verified on `scripts/check.sh`, 1.6.1170 build, vanilla message-box/cutscene scenarios, and GTS QASmoke.
+24. **Guest console routing, `player.drop`, created-container transfers, NPC `MoveTo`, and live `CommanderId` sync**
+    (`agent/client-spawns-sync`):
+    - **Guest console commands**: `ConsoleHook` (`ScriptCompiler::Compile` `21954`, `Script::Invoke` `21886`) and
+      `GlobalEvents` (`23329`, skipping `RealOperation` when routed) classify guest console lines via
+      `ConsoleCommandRules` (`placeatme`/`placeleveledactoratme` on the local player, non-player reference mutations
+      like `disable`/`enable`/`lock`/`additem`, world-mutating global commands like `setstage`/`fw`/`killall`, and
+      `0x15` `set` globals) and forward `ConsoleCommandRequest` through `GuestWorldState` → `HostObjects` →
+      `HostEngine::RunConsoleOnTarget` to run against the resolved target on the host.
+    - **`player.drop` / `DropMe` (`22002`/`22004`)**: `ReferenceHooks/Item.cpp` (`19689` `RemoveItem`) mirrors
+      `HookDropObject` for `kDropping` on `PlayerCharacter` when not under `ScopedInventoryOverride`.
+    - **Spawned (`0xFF`) container transfers**: `ContainerTransfers` and `HostEngineContainers` resolve `kCreatedModId`
+      containers through `CreatedIds` so guests can loot/store in `placeatme`/runtime-created chests.
+    - **Papyrus NPC `MoveTo` (`218380`)**: `NativeReach` + `PartyRules::RouteOf` route guest `ObjectReference.MoveTo`
+      calls on non-player targets to the host.
+    - **Live `CommanderId` (`39950`)**: `ActorAiState` / `AiStateService` / `SkyrimBridgeState` sync commanding actor
+      changes live via `AIProcess::SetCommandingActor` (`39950`).
+    Verified via `UnitTests` (`[console-commands]`, `[party]`), `HostAuthorityTests` (`[Console]`), `TPTests`,
+    `GameTests` (`world_flows.cpp`, `container_transfer_flows.cpp`, `magic_flows.cpp`), `scripts/check.sh`, and the
+    duo (`guest_console_spawns_and_world_sync`).
 
 Not in 1.0: a player list with kick and a settings screen (players join by Steam invite), the trade menu, mod support
 (RaceMenu adapter, animation mods, mod sync). Party map/compass markers are implemented on dev as recorded above.

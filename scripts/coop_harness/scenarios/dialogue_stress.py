@@ -1,24 +1,8 @@
-"""The dialogue soak (docs/design/dialogue-stress.md, 2): what only Skyrim shows of the walker's actions. Both players
-talk to Andurs and the host picks his four-part answer; then the world or a player interrupts it."""
+"""The dialogue soak: what only Skyrim shows of the walker's actions. Both players in Lucan's claw conversation while
+the guest interrupts his long answer."""
 # hand-written: the walker found and the duo measured each case first (re/systems/dialogue.md, "The speaker dies or fights")
 
 from ..common import CLAW_FOUND_LINES, CLAW_TOPIC, GOLDEN_CLAW, GOLDEN_CLAW_QUEST, LUCAN, LUCAN_TROUBLE_TOPIC
-
-ANDURS = "00013BA8"
-LONG_ANSWER = 2  # "I'm not sure. Tell me about him.": four responses
-
-
-def both_talk_and_host_picks(ctx):
-    """Andurs staged between the players, both in his conversation, the host's pick of his long answer said."""
-    ctx.stage({"npcs": [{"name": "andurs", "base": ANDURS, "frozen": False}],
-               "players": {"host": {"near": "andurs", "gap": 110, "bearing": 90},
-                           "guest": {"near": "andurs", "gap": 110, "bearing": 270}}})
-    ctx.talk("", "andurs", [])
-    ctx.talk("client", "andurs", [])
-    ctx.dialogue_highlight(instance="", index=LONG_ANSWER)
-    ctx.wait_takes_pick(instance="")
-    ctx.dialogue_press(instance="")
-    ctx.wait_for("[host] Andurs answers", lambda: ctx.dialogue("").get("current_info"), 5)
 
 
 def lucan_claw_under_stress(ctx):

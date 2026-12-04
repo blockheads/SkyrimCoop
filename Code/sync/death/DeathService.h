@@ -102,6 +102,7 @@ private:
     uint32_t m_generation{};  // its falls so far: a host message for an older one is stale
     bool m_dying{};           // dying, not yet dead: no spectating yet
     std::optional<NotifyPlayerRespawn> m_respawn; // the host's respawn, travelling to it (the party may move on)
+    bool m_respawnBeside{};                       // still the anchor's spot: placed beside it on arrival
 
     NotifyPartyDeath m_party;                       // the host's last word
     double m_remaining{};                           // its recovery countdown, counted down here for the screen

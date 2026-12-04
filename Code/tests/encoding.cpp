@@ -28,6 +28,7 @@
 #include <Messages/WorldState.h>
 #include <Messages/DroppedItems.h>
 #include <Structs/ActorAiState.h>
+#include <Messages/ConsoleCommandRequest.h>
 #include <Structs/ActorStatePart.h>
 #include <Structs/RecordPart.h>
 #include <Structs/RidePart.h>
@@ -884,11 +885,29 @@ TEST_CASE("An actor's AI state carries its furniture, combat group and targets, 
     state.Combat = 1;
     state.CombatGroup = (uint64_t{2} << 32) | 7;
     state.GroupTargets = {1, 300};
+    state.CommanderId = 42;
     ActorAiState read;
     REQUIRE(FromPartBytes(ToPartBytes(state), read));
     CHECK(read == state);
+    CHECK(read.CommanderId == 42);
     REQUIRE(FromPartBytes(ToPartBytes(ActorAiState{}), read));
     CHECK(read == ActorAiState{});
+}
+
+TEST_CASE("ConsoleCommandRequest roundtrips target and line", "[encoding]")
+{
+    ConsoleCommandRequest sent;
+    sent.TargetActorId = 7;
+    sent.TargetObject = GameId(0xFF, 0x123);
+    sent.Line = "placeatme 64B33 1";
+    Buffer buffer;
+    Buffer::Writer writer(&buffer);
+    sent.Serialize(writer);
+    Buffer::Reader reader(&buffer);
+    auto decoded = RequestMessageFactory{}.Extract(reader);
+    REQUIRE(decoded);
+    REQUIRE(decoded->GetOpcode() == kConsoleCommandRequest);
+    CHECK(static_cast<const ConsoleCommandRequest&>(*decoded) == sent);
 }
 
 TEST_CASE("A guest sends movement unreliably and movement with actions or a teleport reliably", "[encoding.delivery]")

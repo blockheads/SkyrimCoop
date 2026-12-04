@@ -120,4 +120,6 @@ public:
     // A guest's own script's call that changes the world, made here for that guest (aGuestFormId: its copy), as a
     // script's call; aOnReturn is told what it returned. False: it could not be queued.
     virtual bool RunFor(uint32_t aGuestFormId, const LocalCall& acCall, std::function<void(LocalValue)> aOnReturn) noexcept = 0;
+    // A guest's world-mutating console command, run here on the resolved target actor/object (or none for globals).
+    virtual void RunConsoleOnTarget(uint32_t aTargetActorId, const GameId& acTargetObject, const std::string& acLine) noexcept = 0;
 };

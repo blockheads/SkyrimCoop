@@ -617,7 +617,10 @@ void Actor::SetCommandingActor(BSPointerHandle<TESObjectREFR> aCommandingActor) 
     if (currentProcess && currentProcess->middleProcess)
     {
         currentProcess->middleProcess->commandingActor = aCommandingActor;
-        flags2 |= ActorFlags::IS_COMMANDED_ACTOR;
+        if (aCommandingActor)
+            flags2 |= ActorFlags::IS_COMMANDED_ACTOR;
+        else
+            flags2 &= ~ActorFlags::IS_COMMANDED_ACTOR;
     }
 }
 

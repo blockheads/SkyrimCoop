@@ -248,6 +248,18 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     bool PlacementClear = true;
     uint32_t PlacementChecks = 0;
     bool PlaceBesideHost() noexcept override;
+    // A cell's floors (a step, a raised room): none listed is one flat floor at whatever height an actor stands.
+    struct Floor
+    {
+        uint32_t Cell{};
+        glm::vec2 Min{}, Max{};
+        float Z{};
+    };
+    std::vector<Floor> Floors;
+    static constexpr float kFellThrough = -30000.f; // a player under every floor, falling
+    // The highest floor top at (x, y) no higher than aTop, as a ray down at layer 30 meets it.
+    [[nodiscard]] std::optional<float> FloorBelow(uint32_t aCell, float aX, float aY, float aTop) const noexcept;
+    bool PlacePlayerBeside(const glm::vec3& acAnchor, uint32_t aSlot) noexcept override;
 
     // This game's player saves (a menu, quick, auto or console save) through Save_Impl's hook (SaveGameHooks.cpp): made
     // unless SaveService refuses it. The saves made, by name.
@@ -394,10 +406,15 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     // A script's PlaceAtMe (56203: CreateReferenceAtLocation 13723) of aBase at aAt (an actor or a reference): made and
     // recorded as the host's creations are (kCreate).
     uint32_t ScriptPlaces(uint32_t aAt, uint32_t aBase);
+    // NPC base forms for console placeatme in tests (everything else places as a world reference).
+    std::set<uint32_t> NpcBases;
+    // Console command execution in a game: before routing fixes, executes locally; after, guest commands route to host.
+    void RunConsoleCommand(const std::string& acLine, uint32_t aTarget = 0);
     // A created container's contents (HostGame::ReadContents); none for no such container.
     std::optional<ObjectChange> ContentsOf(uint32_t aContainer) const;
     // A container holds exactly the kContents change's items (ApplyContainerContents).
     void ApplyContents(Reference& aContainer, const ObjectChange& acContents);
+    void ApplyItems(Reference& aContainer, const ObjectChange& acItems);
     // Each cell's owner (its ExtraOwnership), by cell: every game has the cells.
     std::map<uint32_t, uint32_t> CellOwners;
     // A script makes a cell another's (Cell.SetFactionOwner, a house bought): the engine records the cell's
@@ -953,7 +970,9 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         std::optional<uint32_t> GroupId;  // its combat group's id (CombatGroup +0x00): the engine's count from 0
         uint64_t CopyGroupKey{};          // a copy: its owner's group (CopyCombatGroups keeps one group per key)
         uint32_t OwnCombatTarget{};       // what its own combat controller fights (AttackedBy)
+        // ExtraPackage (0x19): the package an interrupt one stored (39186), what 37399 reads beneath it; 0 none.
         uint32_t ExtraPackageFallback{};
+        bool ExtraPackageData = false; // ExtraPackageData (0x6C): that package's data, stored with it
         std::set<uint32_t> Visuals;       // an owner's effects with hit visuals on (burning)
         std::set<uint32_t> ShownVisuals;  // a copy's visuals played for its owner's
         std::vector<OwnerEffects::Held> OwnerEffects; // a copy's owner's active effects (SetCopyEffects)
@@ -1856,6 +1875,8 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         if (it != Actors.end() && !it->second.Copy)
             if (const auto cMount = Mounts.find(kPlayer); cMount != Mounts.end() && cMount->second == aFormId)
                 fields.PackageId = 0;
+        if (it != Actors.end())
+            fields.CommanderId = it->second.Commander;
         return fields;
     }
     void SetCopyAiFields(uint32_t aFormId, const ActorAiFields& acFields) noexcept override
@@ -1868,6 +1889,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
             it->second.Ai = acFields;
             it->second.Ai.CombatState = cState;
             it->second.Ai.CombatTargetId = cTarget;
+            it->second.Commander = acFields.CommanderId;
             // Actor::LinkFurnitureGraphs: only with the furniture's graph here.
             it->second.LinkedFurniture = FurnitureUnloaded.contains(acFields.FurnitureId) ? 0 : acFields.FurnitureId;
             if (!acFields.PackageId)
@@ -1882,6 +1904,13 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     // Asking the running package's procedure: GetCurrentAIProcedure (21521) and a former copy's CheckForNewPackage (39213)
     // read a table at this index with no check, and -1 reads what lies before it: Skyrim crashes.
     bool ReadsProcedure(uint32_t aActor) const { return Actors.at(aActor).ProcedureType >= 0; }
+    // Saving its changes as it unloads or is demoted (StoreChangesOnUnload 35570): ExtraDataList::SaveGame (12094) saves
+    // ExtraPackageData with ExtraPackage's package, read unchecked (42528); data alone reads null and Skyrim crashes.
+    bool SavesOnUnload(uint32_t aActor) const
+    {
+        const auto& cActor = Actors.at(aActor);
+        return !cActor.ExtraPackageData || cActor.ExtraPackageFallback;
+    }
     // Detection (stealth.md): a request queued once (42712), a pass installs and clears it (42704, DetectionRules);
     // while queued, 42702 answers the state at any age. Kept by target: the HUD asks of the player each frame, the
     // host of each guest's copy (HostEye).
@@ -2339,6 +2368,8 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         if (const auto it = Actors.find(aFormId); it != Actors.end())
             it->second.Commander = aCommanderFormId;
     }
+    // Live commander change (AIProcess::SetCommandingActor 39950): updates Commander and raises AiStateChangeEvent.
+    void SetActorCommandingActorLive(uint32_t aFormId, uint32_t aCommanderFormId);
     uint32_t GetActorCommandingActorFormId(uint32_t aFormId) const noexcept override
     {
         const auto it = Actors.find(aFormId);

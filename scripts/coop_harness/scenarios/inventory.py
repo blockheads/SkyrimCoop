@@ -44,7 +44,6 @@ def scenario_chest_take_all(ctx):
     # Gold: set back by set_party_gold, not per item.
     held = {name: {item: ctx.item_count(name, 0x14, item) or 0 for item in [*before, SWEETROLL] if item != GOLD}
             for name in ("", "client")}
-    gold = ctx.party_gold()
     start_golds = ctx.player_golds()
     try:
         if (theirs := ctx.container_items("client", chest)) != before:

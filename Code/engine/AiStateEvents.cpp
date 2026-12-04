@@ -203,6 +203,18 @@ void HookProcessTracking(Actor* apActor, float aDelta, NiAVObject* apObject)
         Raise(apActor);
 }
 
+// AIProcess::SetCommandingActor (39950): fired when Reanimate/Summon assigns or clears an actor's commander live.
+using TSetCommandingActor = int(AIProcess*, uint32_t*, Actor*, void*);
+TSetCommandingActor* RealSetCommandingActor = nullptr;
+
+int HookSetCommandingActor(AIProcess* apThis, uint32_t* apCommanderHandle, Actor* apActor, void* apEffect)
+{
+    const int cResult = RealSetCommandingActor(apThis, apCommanderHandle, apActor, apEffect);
+    if (apActor && s_users.load(std::memory_order_relaxed))
+        World::Runner().Trigger(AiStateChangeEvent{apActor->formID});
+    return cResult;
+}
+
 Hooks::Initializer s_aiStateHooks(
     []()
     {
@@ -212,6 +224,7 @@ Hooks::Initializer s_aiStateHooks(
         HOOK_ID(37758, &RealDetectionStateOf, HookDetectionStateOf);
         HOOK_ID(38009, &RealProcessTracking, HookProcessTracking);
         HOOK_ID(41238, &RealUpdatePlayerInCombat, HookUpdatePlayerInCombat);
+        HOOK_ID(39950, &RealSetCommandingActor, HookSetCommandingActor);
     });
 } // namespace
 
