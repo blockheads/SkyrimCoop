@@ -65,3 +65,25 @@ TEST_CASE("A change behind a waiting animation of its object waits behind it, in
     CHECK(applied == std::vector<std::string>{"TRIGGER", "destroyed"});
     CHECK_FALSE(animations.Waiting(1));
 }
+
+TEST_CASE("A live change of an object not here yet waits for it, then the next of it goes", "[ObjectAnimations]")
+{
+    // A /spawn horse: the host's owner row of the new horse came before its spawn (GameTests, dev_command_flows).
+    ObjectAnimations<int, std::string> changes;
+    const std::chrono::steady_clock::time_point cStart{};
+    bool here = false;
+    std::vector<std::string> applied;
+    const auto cSend = [&](const std::string& acChange) {
+        if (!here)
+            return false;
+        applied.push_back(acChange);
+        return true;
+    };
+    changes.Play(2, "owner", cStart, cSend);
+    changes.Play(2, "faction", cStart, cSend);
+    CHECK(applied.empty());
+    here = true;
+    changes.Update(cStart + std::chrono::milliseconds(200), cSend);
+    CHECK(applied == std::vector<std::string>{"owner", "faction"});
+    CHECK(changes.Empty());
+}

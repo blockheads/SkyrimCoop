@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <GameClock.h>
 #include <chrono>
 #include <cstdint>
 #include <vector>
@@ -34,6 +35,6 @@ namespace Net
         uint64_t m_simulatedTick;
         std::chrono::nanoseconds m_previousSimulatedTick;
         std::chrono::nanoseconds m_tickDelta;
-        std::chrono::time_point<std::chrono::high_resolution_clock> m_lastSynchronizationTime{};
+        GameClock::Point m_lastSynchronizationTime{};
     };
 }

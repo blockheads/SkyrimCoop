@@ -1,4 +1,5 @@
 #include <ports/IPlayerBridge.h>
+#include <GameClock.h>
 #include <core/DisconnectedEvent.h>
 #include <core/MenuEvent.h>
 #include <core/UpdateEvent.h>
@@ -31,7 +32,7 @@ void FollowerService::OnTrade(const NotifyFollowerTrade& acMessage) noexcept
     }
     m_trading = acMessage.NpcId;
     m_opened = false;
-    m_until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    m_until = GameClock::Now() + std::chrono::seconds(5);
     m_pendingNpc = Utils::GetFormIdBySessionId(acMessage.NpcId);
     if (!m_pendingNpc)
     {
@@ -59,7 +60,7 @@ void FollowerService::OnUpdate(const UpdateEvent&) noexcept
     PROFILE_ZONE("FollowerService::OnUpdate");
     if (m_pendingNpc && !m_world.ctx().at<DialogueService>().Bridge().IsMenuOpen())
         OpenPending();
-    if (m_trading && !m_opened && std::chrono::steady_clock::now() >= m_until)
+    if (m_trading && !m_opened && GameClock::Now() >= m_until)
         Release();
 }
 void FollowerService::OnDisconnected(const DisconnectedEvent&) noexcept
@@ -79,7 +80,7 @@ void FollowerService::Release() noexcept
 void FollowerService::OpenPending() noexcept
 {
     const uint32_t cNpc = std::exchange(m_pendingNpc, 0u);
-    m_until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    m_until = GameClock::Now() + std::chrono::seconds(5);
     if (!m_player.OpenFollowerInventory(cNpc))
         Release();
 }

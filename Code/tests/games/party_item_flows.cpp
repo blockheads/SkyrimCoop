@@ -109,8 +109,8 @@ SCENARIO("A quest's reward on a guest's character is copied to every player, onc
     party.Until([&] { return PlayerCopies(host).size() == 1; }, "the host has the guest's player");
     party.As(party.Host(), [&] { host.QuestGivesItem(PlayerCopies(host)[0], kSword, 1); }); // rule 2: the guest's copy
     party.Until([&] { return AllCarryPlain(cGames, 1); }, "every player carries one", [&] { return Swords(cGames); });
-    const auto cUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
-    party.Until([&] { return std::chrono::steady_clock::now() > cUntil; }, "a while passes");
+    const auto cUntil = GameClock::Now() + std::chrono::milliseconds(300);
+    party.Until([&] { return GameClock::Now() > cUntil; }, "a while passes");
     CHECK(AllCarryPlain(cGames, 1));
     INFO(Swords(cGames));
 }
@@ -176,8 +176,8 @@ SCENARIO("A guest finds a key: every player gets one, the guest's own never take
         CHECK(host.CountOf(FakeEngine::kPlayer, kKey) == 1); // the host's player keeps its own
         party.As(party.Guest(), [&] { guest.PicksUp(loose); });
         party.Until([&] { return guest.CountOf(FakeEngine::kPlayer, kKey) == 1; }, "the guest carries it again", [&] { return Keys(host, guest); });
-        const auto cUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
-        party.Until([&] { return std::chrono::steady_clock::now() > cUntil; }, "a while passes");
+        const auto cUntil = GameClock::Now() + std::chrono::milliseconds(300);
+        party.Until([&] { return GameClock::Now() > cUntil; }, "a while passes");
         INFO(Keys(host, guest));
         CHECK(OneKeyEach(host, guest)); // nobody got a second
     }
@@ -195,8 +195,8 @@ SCENARIO("The host's player finds a key a guest already carries: nobody gets a s
     party.Until([&] { return OneKeyEach(host, guest); }, "every player carries one key", [&] { return Keys(host, guest); });
     party.As(party.Host(), [&] { host.GetsItem(FakeEngine::kPlayer, kKey, 1); }); // a second, looted
     party.Until([&] { return host.CountOf(FakeEngine::kPlayer, kKey) == 2; }, "the host's player carries two");
-    const auto cUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
-    party.Until([&] { return std::chrono::steady_clock::now() > cUntil; }, "a while passes");
+    const auto cUntil = GameClock::Now() + std::chrono::milliseconds(300);
+    party.Until([&] { return GameClock::Now() > cUntil; }, "a while passes");
     CHECK(guest.CountOf(FakeEngine::kPlayer, kKey) == 1);
 }
 
@@ -297,8 +297,8 @@ SCENARIO("A guest picks up a quest object: the party holds the quest item, every
         for (FakeEngine* pGame : {&host, &guest})
             for (const auto& cEntry : pGame->EntriesOf(FakeEngine::kPlayer, kClaw))
                 CHECK(cEntry.ExtraName == "[Q] Golden Claw");
-        const auto cUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
-        party.Until([&] { return std::chrono::steady_clock::now() > cUntil; }, "a while passes");
+        const auto cUntil = GameClock::Now() + std::chrono::milliseconds(300);
+        party.Until([&] { return GameClock::Now() > cUntil; }, "a while passes");
         CHECK(cOneEach());
         INFO(cClaws());
     }
@@ -507,8 +507,8 @@ SCENARIO("A guest's pickup of an item a quest counts is heard by the host's play
     WHEN("the host's own player picks one")
     {
         party.As(party.Host(), [&] { host.GetsItem(FakeEngine::kPlayer, kNirnroot, 1); });
-        const auto cUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
-        party.Until([&] { return std::chrono::steady_clock::now() > cUntil; }, "a while passes");
+        const auto cUntil = GameClock::Now() + std::chrono::milliseconds(300);
+        party.Until([&] { return GameClock::Now() > cUntil; }, "a while passes");
         CHECK(host.AliasItemEvents.size() == 1); // its engine raises its own
     }
 }

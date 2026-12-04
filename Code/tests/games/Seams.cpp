@@ -1,5 +1,6 @@
 // What the real client links from engine files, for games in this process: World (only the services a flow needs, on
 // the fake engine) and RunningGame (the host's game; the plugins the fake engine lists).
+#include <GameClock.h>
 #include <core/CreatedIds.h>
 #include <animation/ReplayState.h>
 #include <animation/KnockReplay.h>
@@ -152,14 +153,14 @@ public:
         MainLoopTasks::Run();
         mainEngine.AtMainLoop = false;
         aWorld.ctx().at<FakeEngine&>().RunMainLoop();
-        const auto cNow = std::chrono::high_resolution_clock::now();
-        const double cDelta = std::chrono::duration<double>(cNow - m_lastFrameTime).count();
+        // The time since this game's last frame (Party::Frame advances it); its first is one frame.
+        const auto cNow = GameClock::Now();
+        const double cDelta = m_lastFrameTime ? std::chrono::duration<double>(cNow - *m_lastFrameTime).count() : 1.0 / 60;
         m_lastFrameTime = cNow;
         const double cEngineFrameMs = mainEngine.FrameMs > 0.0 ? mainEngine.FrameMs : cDelta * 1000.0;
         if (mainEngine.FrameMs > 0.0)
             mainEngine.EngineMs = mainEngine.EngineMs > 0.0 ? mainEngine.EngineMs + cEngineFrameMs : static_cast<double>(aWorld.GetTick());
-        // A delayed line delivers in wall time: recovery must use that clock too.
-        aWorld.Step(std::getenv("COOP_NET") ? cDelta : 1.0 / 60, cEngineFrameMs);
+        aWorld.Step(cDelta, cEngineFrameMs);
         m_dialogue.EngineFrame(aWorld.GetTransport().IsOnline());
         aWorld.ctx().at<FakeEngine&>().Releasing.clear();
         auto& engine = aWorld.ctx().at<FakeEngine&>();
@@ -194,7 +195,7 @@ private:
     FakeBugReports m_bugReports;
     FakeDevTools m_devTools{m_engine};
     FakeAnimationBody m_animationBodies{m_engine};
-    std::chrono::high_resolution_clock::time_point m_lastFrameTime{std::chrono::high_resolution_clock::now()};
+    std::optional<GameClock::Point> m_lastFrameTime;
 };
 } // namespace
 

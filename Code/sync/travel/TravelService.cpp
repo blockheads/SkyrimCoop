@@ -1,4 +1,5 @@
 #include <travel/TravelService.h>
+#include <GameClock.h>
 
 #include <core/PlayerArrivedEvent.h>
 #include <core/UpdateEvent.h>
@@ -236,7 +237,7 @@ void TravelService::StackOn(const glm::vec3& acSpot) noexcept
     std::vector<uint32_t> players{m_playerBridge.GetPlayerFormId()};
     for (const entt::entity cEntity : m_world.view<FormIdComponent, RemoteComponent, PlayerComponent>())
         players.push_back(m_world.get<FormIdComponent>(cEntity).Id);
-    m_stack.emplace(acSpot, std::chrono::steady_clock::now(), players);
+    m_stack.emplace(acSpot, GameClock::Now(), players);
     UpdateStack();
 }
 
@@ -245,7 +246,7 @@ void TravelService::UpdateStack() noexcept
     std::vector<uint32_t> stacked;
     if (m_stack)
     {
-        stacked = m_stack->Update(PlayersHere(), OthersHere(), std::chrono::steady_clock::now());
+        stacked = m_stack->Update(PlayersHere(), OthersHere(), GameClock::Now());
         if (m_stack->Empty())
             m_stack.reset();
     }
@@ -279,7 +280,7 @@ std::unordered_map<uint32_t, glm::vec3> TravelService::OthersHere() const noexce
 {
     std::unordered_map<uint32_t, glm::vec3> others;
     // After the arrival nobody joins: only the actors still on the stack are read.
-    const bool cJoining = m_stack && std::chrono::steady_clock::now() - m_stack->Since <= ArrivalStack::kArrival;
+    const bool cJoining = m_stack && GameClock::Now() - m_stack->Since <= ArrivalStack::kArrival;
     const auto cOnStack = [this](uint32_t aFormId) {
         return m_stack && std::ranges::any_of(m_stack->Members, [aFormId](const auto& acMember) { return acMember.FormId == aFormId; });
     };

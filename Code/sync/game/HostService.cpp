@@ -1,4 +1,5 @@
 #include <join/GameLoadFailedEvent.h>
+#include <GameClock.h>
 #include <scripts/HostSight.h>
 #include <characters/ActorRenamedEvent.h>
 #include <join/GameLoadedEvent.h>
@@ -231,24 +232,25 @@ void HostService::MakeAuthority() noexcept
     game.TakeObjectChanges = [this] { return m_pEngine->TakeObjectChanges(); };
     game.TakePlaced = [this] { return m_pEngine->TakePlaced(); };
     game.TakeBodies = [this](uint64_t aTick) {
-        HostBodyReads bodies = m_pEngine->TakeBodies(aTick, [this](uint32_t aFormId) -> uint32_t {
+        return m_pEngine->TakeBodies(aTick, [this](uint32_t aFormId) -> uint32_t {
             if (const auto cEntity = m_world.GetActorIndex().ByForm<LocalComponent>(aFormId); cEntity != entt::null)
                 return m_world.get<LocalComponent>(cEntity).Id;
             // A copy's too: its corpse the host's player may drag (HostBodies takes it only then).
             const auto cCopy = m_world.GetActorIndex().ByForm<RemoteComponent>(aFormId);
             return cCopy == entt::null ? 0 : m_world.get<RemoteComponent>(cCopy).Id;
         });
-        // Its actors' ragdoll rests are their record parts; the references' and a dragged copy's go to HostBodies.
+    };
+    // Its actors' ragdoll rests are their record parts; the references' and a dragged copy's stay for HostBodies.
+    game.DeclareRagdolls = [this](uint64_t aTick, std::vector<BodyPose>& aRests, const std::vector<BodyFrame>& acAwake) {
         std::vector<BodyPose> copies;
-        std::erase_if(bodies.Rested, [&](const BodyPose& acRest) {
+        std::erase_if(aRests, [&](const BodyPose& acRest) {
             if (!acRest.Key.Actor || m_world.GetActorIndex().BySession<RemoteComponent>(acRest.Key.Actor) == entt::null)
                 return false;
             copies.push_back(acRest);
             return true;
         });
-        m_world.ctx().at<BodyService>().DeclareRagdolls(aTick, bodies.Rested, bodies.Awake);
-        bodies.Rested.insert(bodies.Rested.end(), copies.begin(), copies.end());
-        return bodies;
+        m_world.ctx().at<BodyService>().DeclareRagdolls(aTick, aRests, acAwake);
+        aRests.insert(aRests.end(), copies.begin(), copies.end());
     };
     // A guest's copy, where the host's game shows it (PlayerComponent: its player id).
     game.ReadPlayerPosition = [this](uint32_t aPlayerId) -> std::optional<glm::vec3> {
@@ -312,11 +314,11 @@ void HostService::MakeAuthority() noexcept
     };
     game.StoreRecord = [cRecords](const PlayerRecord& acRecord) {
         if (auto* pRecords = cRecords())
-            pRecords->Put(acRecord, CharacterRecords::Clock::now());
+            pRecords->Put(acRecord, GameClock::Now());
     };
     game.SettleRecord = [cRecords](uint64_t aId) {
         if (auto* pRecords = cRecords())
-            pRecords->Settle(aId, CharacterRecords::Clock::now());
+            pRecords->Settle(aId, GameClock::Now());
     };
     game.StoreStorySpell = [cRecords](const GameId& acSpell, bool aAdded) {
         if (auto* pRecords = cRecords())

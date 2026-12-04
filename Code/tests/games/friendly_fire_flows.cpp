@@ -528,8 +528,8 @@ SCENARIO("Crossed kill moves: the winner's short clip lands its blow before its 
     party.Until([&] { return CopyOfPlayer(party, party.Host(), party.Guest()) && CopyOfPlayer(party, party.Guest(), party.Host()); },
                 "both games have the other's player");
     host.PairBlows = true;
-    host.PairBlowFrames = 30;                // a short winner: its blow before its pair can play on the loser's game
-    host.PairEndFrames = 3000;               // its clip runs on long after (ShortD: blow 0.34 s, its clip over 1.5 s)
+    host.PairBlowFrames = 20;                // a short winner: its blow before its pair can play on the loser's game
+    host.PairEndFrames = 90;                 // its clip runs on long after (ShortD: blow 0.34 s, its clip over 1.5 s)
     guest.PairStopsDropped = 25;             // the loser's own clip leaves slowly
     StartKillMove(party, party.Host(), party.Guest(), "KillMoveShortD");
     StartKillMove(party, party.Guest(), party.Host(), "KillMoveI");
@@ -616,13 +616,13 @@ SCENARIO("A yielded clip that drops pairedStop never lands its blow", "[combat][
     Party party(1, SmokeWorld);
     FakeEngine& host = Party::Engine(party.Host());
     FakeEngine& guest = Party::Engine(party.Guest());
-    guest.PairBlowFrames = 1000; // the later swing's clip is shorter: its blow would land first
+    guest.PairBlowFrames = 40; // the later swing's clip is shorter: its blow would land first
     CrossKillMoves(party, true, 5, cDropped);
     if (cDropped < ReplayState::cClashStopUpdates)
         CHECK(guest.Actors.at(FakeEngine::kPlayer).InKillMove); // its clip left, so the winner's pair could play
     // A clip that outlasts the resends: the winner's held blow lands as its claim ends, at its clip's KillMoveEnd
-    // (4 x PairBlowFrames after its blow), more frames than 2 s holds under load.
-    party.Until([&] { return !host.IsPlayerAlive() || !guest.IsPlayerAlive(); }, "a blow lands", {}, nullptr, std::chrono::seconds(20));
+    // (4 x PairBlowFrames after its blow).
+    party.Until([&] { return !host.IsPlayerAlive() || !guest.IsPlayerAlive(); }, "a blow lands");
     CHECK(host.IsPlayerAlive());
     CHECK_FALSE(guest.IsPlayerAlive());
 }

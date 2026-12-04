@@ -4,12 +4,13 @@
 #include "ConnectionQuality.h"
 #include <vector>
 
-#include <enet6/enet.h>
 #include <cstdint>
 #include <chrono>
+#include <memory>
+#include <optional>
+#include <GameClock.h>
 #include "ENetInterface.h"
-#include <unordered_map>
-#include <vector>
+#include "Link.h"
 
 namespace Net
 {
@@ -49,7 +50,7 @@ namespace Net
         void Send(ConnectionId_t aConnectionId, Packet* apPacket, EPacketFlags aPacketFlags = kReliable) const noexcept;
         void Kick(ConnectionId_t aConnectionId) noexcept;
 
-        [[nodiscard]] WireTotals GetWireTotals() const noexcept { return ReadTotals(m_pHost); }
+        [[nodiscard]] WireTotals GetWireTotals() const noexcept { return m_pLink ? m_pLink->Totals() : WireTotals{}; }
         [[nodiscard]] std::vector<ConnectionQuality> GetConnections() const noexcept;
         [[nodiscard]] uint16_t GetPort() const noexcept;
         [[nodiscard]] bool IsListening() const noexcept;
@@ -57,7 +58,7 @@ namespace Net
         [[nodiscard]] uint32_t GetTickRate() const noexcept;
         [[nodiscard]] uint64_t GetTick() const noexcept;
         [[nodiscard]] bool IsAlive(ConnectionId_t aConnectionId) const noexcept;
-        [[nodiscard]] ENetPeer* GetPeer(ConnectionId_t aConnectionId) const noexcept;
+        [[nodiscard]] std::optional<ConnectionQuality> GetConnectionQuality(ConnectionId_t aConnectionId) const noexcept;
         // The connection from a port on this machine (a tunnel's end, SteamService); 0 when none.
         [[nodiscard]] ConnectionId_t FindLocalConnection(uint16_t aPort) const noexcept;
 
@@ -71,14 +72,14 @@ namespace Net
         void SynchronizeClientClocks(ConnectionId_t aSpecificConnection = 0) noexcept;
 
         EDisconnectReason m_disconnectReason{Quit};
-        ENetHost* m_pHost;
-        std::unordered_map<ConnectionId_t, ENetPeer*> m_peers;
+        std::unique_ptr<Link> m_pLink;
+        std::vector<ConnectionId_t> m_peers; // in the order they connected
 
         uint32_t m_tickRate;
         uint16_t m_port;
-        std::chrono::time_point<std::chrono::high_resolution_clock> m_lastClockSyncTime;
-        std::chrono::time_point<std::chrono::high_resolution_clock> m_lastUpdateTime;
-        std::chrono::time_point<std::chrono::high_resolution_clock> m_currentTick;
+        GameClock::Point m_lastClockSyncTime{};
+        GameClock::Point m_lastUpdateTime{};
+        GameClock::Point m_currentTick{};
         std::chrono::milliseconds m_timeBetweenUpdates;
     };
 }

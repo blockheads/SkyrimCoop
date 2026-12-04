@@ -1,5 +1,7 @@
 #include "Party.h"
 
+#include <thread>
+
 namespace GameTest
 {
 Party::Party(size_t aGuests, const WorldPlugins& acPlugins, bool aJoin,
@@ -7,6 +9,7 @@ Party::Party(size_t aGuests, const WorldPlugins& acPlugins, bool aJoin,
 {
     if (acNet)
         m_net = *acNet;
+    TestTime::NewParty();
     m_games.push_back(NewGame("Dovahkiin", acPlugins));
     As(Host(), [&] {
         REQUIRE(Host().GetHostService().StartHosting(Port()));
@@ -27,11 +30,16 @@ Party::Party(size_t aGuests, const WorldPlugins& acPlugins, bool aJoin,
 void Party::Join(World& aGuest)
 {
     uint16_t port = Host().GetHostService().GetNetwork()->GetPort();
-    if (m_net.Any())
+    // Each guest's own line, by its place in the party.
+    const auto cIndex = std::ranges::find(m_games, &aGuest, [](const auto& acpGame) { return acpGame.get(); }) - m_games.begin();
+    const uint32_t cSeed = m_net.Seed + static_cast<uint32_t>(cIndex);
+    if (TestTime::On())
+        MemoryLine::SetNextConditions(m_net, cSeed);
+    else if (m_net.Any())
     {
         auto& pRelay = m_relays[&aGuest];
         if (!pRelay)
-            pRelay = std::make_unique<UdpRelay>(port, m_net, m_net.Seed + static_cast<uint32_t>(m_relays.size()));
+            pRelay = std::make_unique<UdpRelay>(port, m_net, cSeed);
         port = pRelay->Port();
     }
     As(aGuest, [&] { REQUIRE(aGuest.GetTransport().Connect(std::format("127.0.0.1:{}", port))); });
@@ -61,28 +69,65 @@ void Party::As(World& aGame, const std::function<void()>& aAction)
     aAction();
 }
 
-void Party::Frame()
+void Party::Advance(std::optional<double> aMs)
 {
+    // A frame is a 60 fps frame either way: the fake's frame counts are a real game's (COOP_NET paced too).
+    if (TestTime::On())
+        TestTime::Advance(aMs.value_or(kFrameMs));
+    else
+        std::this_thread::sleep_until(m_lastFrame + std::chrono::duration<double, std::milli>(aMs.value_or(kFrameMs)));
+    m_lastFrame = std::chrono::steady_clock::now();
+}
+
+void Party::TimeToPoint(GameClock::Point aWhen)
+{
+    if (TestTime::On())
+        TestTime::Advance(std::max(0.0, std::chrono::duration<double, std::milli>(aWhen - GameClock::Now()).count()));
+    else
+        std::this_thread::sleep_until(aWhen);
+    m_lastFrame = std::chrono::steady_clock::now();
+}
+
+void Party::FrameAt(GameClock::Point aStart, double aMs, World* apOnly)
+{
+    TimeToPoint(aStart + std::chrono::duration_cast<GameClock::Point::duration>(std::chrono::duration<double, std::milli>(aMs)));
+    PumpRelays();
+    for (auto& pGame : m_games)
+        if (!apOnly || pGame.get() == apOnly)
+            As(*pGame, [&] { pGame->Update(); });
+}
+
+void Party::Frame(std::optional<double> aMs)
+{
+    Advance(aMs);
     PumpRelays();
     for (auto& pGame : m_games)
         As(*pGame, [&] { pGame->Update(); });
 }
 
-void Party::Step(World& aGame)
+void Party::Step(World& aGame, std::optional<double> aMs)
 {
+    Advance(aMs);
     PumpRelays();
     As(aGame, [&] { aGame.Update(); });
+}
+
+void Party::Run(double aMs)
+{
+    const auto cUntil = GameClock::Now() + std::chrono::duration_cast<GameClock::Point::duration>(std::chrono::duration<double, std::milli>(aMs));
+    while (GameClock::Now() < cUntil)
+        Frame();
 }
 
 void Party::Until(const std::function<bool()>& aDone, const std::string& acStep,
            const std::function<std::string()>& acWhy, World* apOnly,
            std::chrono::seconds aTimeout)
 {
-    const auto cDeadline = std::chrono::steady_clock::now() + std::max(std::chrono::seconds(m_net.Any() ? 20 : 2), aTimeout);
+    const auto cDeadline = GameClock::Now() + std::max(std::chrono::seconds(m_net.Any() ? 60 : 30), aTimeout);
     size_t frames = 0;
     while (!aDone())
     {
-        if (std::chrono::steady_clock::now() > cDeadline)
+        if (GameClock::Now() > cDeadline)
             FAIL("never happened: " << acStep << (acWhy ? " (" + acWhy() + ")" : std::string()) << ", " << frames
                                     << " frames" << (m_net.Any() ? ", " + m_net.Describe() : std::string()));
         apOnly ? Step(*apOnly) : Frame();

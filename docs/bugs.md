@@ -128,7 +128,6 @@ every other section needs the duo.
 
 **Test tools**
 
-- [The gate fails on GameTests now and then](#the-gate-fails-on-gametests-now-and-then): medium to large, no duo
 - [The end comparison's ambient differences](#the-end-comparisons-ambient-differences): medium
 - [Scenario checks that misjudge](#scenario-checks-that-misjudge): small each
 - [S4 has no Skyrim check](#s4-has-no-skyrim-check): small
@@ -1366,31 +1365,6 @@ Each failed in its only run. Agent task: when one shows again, give it its own e
 - `guest-ivarstead-jail-mouse`, failed 1 of 5: "[client] shows server actor D" timed out (15 s).
 
 ## Test tools
-
-### The gate fails on GameTests now and then
-
-`scripts/check.sh` fails on a GameTests case now and then and passes on the next run with nothing changed (since
-2026-11-11; the gate keeps each shard's log and prints the failed case, `build/check/`). The case seen most is "A host
-NPC gets up from a knockdown: its copy's ragdoll follows its owner's until both stand" (`physics_flows.cpp`: the copy's
-head 15.7 to 42.4 units from its owner's, limit 15; about 3 in 100 under load, 13 of 440 on dev `c5265779`; not the
-blend, measured with `RagdollStart`'s blend on and off).
-
-2026-11-27, measured (dev `bba3a3b2`, the gate's eight shards, 28 cores): 0 of 4 runs failed on an idle machine; 6 of 6
-with 26 busy loops beside them, on ten cases of 645: six in `physics_flows.cpp` (the ragdoll cases at 514, 653 and
-997, the bucket cases at 2095 and 2200), `copy_playback_flows.cpp` 178 and 484, `animation_replay_flows.cpp` 605,
-`friendly_fire_flows.cpp` 422, `travel_flows.cpp` 533. Two kinds: a `Party::Until` that gives up after 2 s of wall
-time, and a check of a result that real sleeps were meant to line up within milliseconds. The cause is the harness,
-not the cases: an in-process game runs in wall time (the host's network tick, `SynchronizedClock`, enet's own timers,
-`Seams.cpp`'s frame delta), so a busy machine changes what a test sees. Counting frames instead of seconds would not
-help: the loop spins frames while it waits for real time.
-
-Agent task: time the tests step. The seams that exist: `World::Step(delta, frameMs)`, `FakeEngine::FrameMs`,
-`HostNetwork`'s in-process routes. What is missing: the session tick and `SynchronizedClock` from a clock the test
-advances, an in-memory line in place of enet between the test's games, the 29 `now()` calls in `Code/sync` through
-that clock, and the tests' own `while (now() < until)` loops as "run this many ms". A design first, proven on
-`physics_flows.cpp`.
-
-Size: medium to large. Needs: nothing but the fast suite.
 
 ### The end comparison's ambient differences
 

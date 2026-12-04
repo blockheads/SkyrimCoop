@@ -913,7 +913,7 @@ SCENARIO("A courier's force greet continues on its own: no menu offers its hidde
     party.As(party.Host(), [&] { hostTalk.NpcGreets(courier); });
     party.Until([&] { return hostTalk.MenuOpen && guestTalk.MenuOpen; }, "the courier's greeting opens every menu");
     // Long enough for the host's step list to reach every menu, had it been sent.
-    for (const auto cEnd = std::chrono::steady_clock::now() + std::chrono::milliseconds(300); std::chrono::steady_clock::now() < cEnd;)
+    for (const auto cEnd = GameClock::Now() + std::chrono::milliseconds(300); GameClock::Now() < cEnd;)
     {
         party.Frame();
         INFO("host's menu: " << hostTalk.Options.size() << " options, guest's: " << guestTalk.Options.size());

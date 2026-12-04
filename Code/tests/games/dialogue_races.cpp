@@ -230,12 +230,10 @@ namespace
 const IDialogueBridge::Option kThird{.Topic = 0x1003, .Info = 0x2003, .Text = "Third"};
 const IDialogueBridge::Option kFourth{.Topic = 0x1004, .Info = 0x2004, .Text = "Fourth"};
 
-// Frames for a while of real time: whatever is on the (delayed) line arrives.
-void Settle(Party& aParty, std::chrono::milliseconds aFor = std::chrono::milliseconds(300))
+// Frames for a while: whatever is on the (delayed) line arrives.
+void Settle(Party& aParty, double aMs = 300)
 {
-    const auto cUntil = std::chrono::steady_clock::now() + aFor;
-    while (std::chrono::steady_clock::now() < cUntil)
-        aParty.Frame();
+    aParty.Run(aMs);
 }
 
 // Every game's player talks to the NPC (the first guest first, the host's game in the background), each menu on the
@@ -305,8 +303,8 @@ SCENARIO("A player moving the highlight fast keeps its own place on its menu", "
         party.Step(party.Guest());
         CHECK(guestTalk.Highlight == index);
     }
-    const auto cUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
-    while (std::chrono::steady_clock::now() < cUntil)
+    const auto cUntil = GameClock::Now() + std::chrono::milliseconds(300);
+    while (GameClock::Now() < cUntil)
     {
         party.Frame();
         REQUIRE(guestTalk.Highlight == 3u);
@@ -449,7 +447,7 @@ SCENARIO("A player joining while the NPC answers sees the pick, not the last lis
 
         party.As(party.Host(), [&] { hostTalk.PlayerTalksTo(npc); });
         party.Until([&] { return hostTalk.MenuOpen && party.Host().ctx().at<DialogueService>().Joined(); }, "the host joins mid-line");
-        Settle(party, std::chrono::milliseconds(100));
+        Settle(party, 100);
         CHECK_FALSE(hostTalk.ListShown);
         CHECK(hostTalk.PickedText == kThird.Text);
         party.As(party.Host(), [&] { hostTalk.PlayerPicks(0); });
@@ -461,7 +459,7 @@ SCENARIO("A player joining while the NPC answers sees the pick, not the last lis
         REQUIRE(hostTalk.Speaker);
         party.As(party.Host(), [&] { hostTalk.PlayerTalksTo(npc); });
         party.Until([&] { return hostTalk.MenuOpen && party.Host().ctx().at<DialogueService>().Joined(); }, "the host joins again mid-line");
-        Settle(party, std::chrono::milliseconds(100));
+        Settle(party, 100);
         CHECK_FALSE(hostTalk.ListShown);
         CHECK(hostTalk.PickedText == kThird.Text);
 
@@ -515,7 +513,7 @@ SCENARIO("The host talking to an NPC saying a guest's goodbye leaves the guest's
     REQUIRE(hostTalk.IsSayingGoodbye());
 
     party.As(party.Host(), [&] { hostTalk.PlayerTalksTo(npc); });
-    Settle(party, std::chrono::milliseconds(200));
+    Settle(party, 200);
     CHECK(hostTalk.Speaker == npc);
     CHECK_FALSE(hostTalk.MenuOpen);
     CHECK(guestTalk.MenuOpen);
