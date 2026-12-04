@@ -3640,6 +3640,7 @@ class TestSpeedAndTiers(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "flow-history.jsonl"
             self.session.history_path = lambda: path
+            self.session.fold_local_history = lambda: None  # this checkout's own runs stay out of the count
             for ok, shuf in ((True, False), (True, True), (False, True), *([(True, True)] * 5)):
                 res = FlowResult("demo-flow", 4.25, [] if ok else [("action", TestFailure("boom"))], True, {})
                 self.session.record_flow_history(res, shuffled=shuf, seed=123, commit="abc1234")

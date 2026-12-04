@@ -962,6 +962,30 @@ void FakeEngine::FinishDeath(uint32_t aFormId)
     World::Get().GetRunner().Trigger(ActorDeathChangeEvent{aFormId});
 }
 
+void FakeEngine::Reanimate(uint32_t aFormId)
+{
+    auto& actor = Actors.at(aFormId);
+    if (!actor.Dead)
+        return;
+    actor.Dead = false;
+    actor.GraphUpdating = true;
+    actor.State1 = (actor.State1 & ~ActorStateRules::kLifeMask) | 4u << 21; // SetReanimated (37490): life state 4
+    World::Get().GetRunner().Trigger(ActorDeathChangeEvent{.FormId = aFormId, .Reanimated = true});
+}
+
+// A copy's half of 38820 (Actor::SetReanimated 37490): alive, its graph left as its stream has it.
+void FakeEngine::ReanimateActor(uint32_t aFormId) noexcept
+{
+    if (const auto it = Actors.find(aFormId); it != Actors.end() && it->second.Dead)
+    {
+        ++it->second.ReanimateCalls;
+        it->second.Dead = false;
+        it->second.GraphUpdating = true;
+        it->second.State1 = (it->second.State1 & ~ActorStateRules::kLifeMask) | 4u << 21;
+        it->second.State2 &= ~kGettingUpReanimated; // FinishReanimate's other write
+    }
+}
+
 namespace
 {
 std::set<uint64_t> s_liveLoadLocks;

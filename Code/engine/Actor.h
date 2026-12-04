@@ -375,6 +375,9 @@ struct Actor : TESObjectREFR
     // A copy's kill as its owner's went: KillImpl performs the owner's death action (true if taken).
     bool KillWithDeathAction(const ActionEvent& acAction) noexcept;
     void Respawn() noexcept;
+    // A copy's half of Character::FinishReanimate (38820), which needs a reanimator a copy lacks: life state 4 by
+    // Actor::SetReanimated (37490), the get-up flag cleared. docs/re/systems/reanimate.md
+    void Reanimate() noexcept;
     void DropObject(TESBoundObject* apObject, ExtraDataList* apExtraData, int32_t aCount, NiPoint3* apLocation, NiPoint3* apRotation) noexcept;
     void DropOrPickUpObject(const Inventory::Entry& arEntry, NiPoint3* apPoint, NiPoint3* apRotate) noexcept;
     void SpeakSound(const char* pFile);

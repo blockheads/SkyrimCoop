@@ -39,6 +39,9 @@ struct IActorMagic
     virtual std::vector<ActiveEffectInfo> GetActorActiveEffects(uint32_t aFormId) const noexcept = 0;
     virtual Inventory GetActorInventory(uint32_t aFormId) const noexcept = 0;
     virtual void SetActorInventory(uint32_t aFormId, const Inventory& acInventory) noexcept = 0;
+    // The magic effects whose hit visuals this game's engine draws on that actor, whoever holds them (a reanimate's on
+    // its corpse, not its caster: ActiveEffect::GetVisualsTarget).
+    virtual std::vector<uint32_t> GetEffectsDrawnOn(uint32_t aFormId) const noexcept = 0;
     // Whether that magic effect shows on its target while it runs (a hit shader or hit art, FX Persist).
     virtual bool EffectHasHitVisuals(uint32_t aEffectFormId) const noexcept = 0;
     // A copy's owner's active effects, its answer to "has this effect / spell" (OwnerEffects.h).

@@ -1367,6 +1367,14 @@ void Actor::Respawn() noexcept
     Reset();
 }
 
+void Actor::Reanimate() noexcept
+{
+    using TSetReanimated = void(Actor*, bool);
+    POINTER_SKYRIMSE(TSetReanimated, s_setReanimated, 37490);
+    s_setReanimated(this, true);
+    actorState.flags2 &= ~ActorState::kGettingUpReanimated;
+}
+
 bool Actor::IsVampireLord() const noexcept
 {
     return race && race->formID == 0x200283A;
