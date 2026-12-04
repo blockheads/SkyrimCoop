@@ -117,8 +117,9 @@ void FakeEngine::Frame()
             Strikes(cId, actor.PairVictim, 1000.f);
             actor.KillMoveEndIn = PairEndFrames ? PairEndFrames : 4 * PairBlowFrames; // its clip's KillMoveEnd, well after its blow
         }
+    // Its clip's frames: a graph not stepping (41466's gate, a held pose) never reaches KillMoveEnd (kill-moves.md).
     for (auto& [cId, actor] : Actors)
-        if (actor.KillMoveEndIn && --actor.KillMoveEndIn == 0)
+        if (actor.KillMoveEndIn && actor.GraphUpdating && !PoseHeld(cId) && --actor.KillMoveEndIn == 0)
         {
             actor.InKillMove = actor.InPairClip = actor.InPair = false;
             actor.Killer = 0;

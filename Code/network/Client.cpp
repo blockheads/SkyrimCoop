@@ -1,5 +1,7 @@
 #include <chrono>
 #include "Client.h"
+
+#include <charconv>
 #include "ENetInterface.h"
 #include <cassert>
 #include <Wire/Buffer.h>
@@ -185,7 +187,15 @@ namespace Net
 
         if(pos != std::string::npos)
         {
-            port = static_cast<uint16_t>(std::stoi(acEndpoint.substr(pos + 1)));
+            // Without throwing (noexcept): an empty, nonnumeric or out-of-range port is refused.
+            const char* cpFirst = acEndpoint.data() + pos + 1;
+            const char* cpLast = acEndpoint.data() + acEndpoint.size();
+            const auto [cpEnd, cError] = std::from_chars(cpFirst, cpLast, port);
+            if (cpFirst == cpLast || cError != std::errc{} || cpEnd != cpLast)
+            {
+                spdlog::error("[SkyrimCoopNetworking] CLIENT: Bad port in {}", acEndpoint);
+                return false;
+            }
             ip = acEndpoint.substr(0, pos);
         }
 

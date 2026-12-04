@@ -155,6 +155,7 @@ struct MagicService
 
   private:
     std::queue<MagicAddTargetEventQueue> m_queuedEffects;
+    GameClock::Point m_lastQueueTry{}; // this game's own (GameTests' games share one clock)
     std::queue<MagicNotifyAddTargetQueue> m_queuedRemoteEffects;
 };
 

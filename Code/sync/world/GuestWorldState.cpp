@@ -98,8 +98,7 @@ void GuestWorldState::OnObjectChanges(const NotifyObjectChanges& acMessage) noex
         {
             // A live move of a reference whose body is loaded here is the body stream's: one writer for its pose
             // (physics-authority-plan.md, piece 4). A cell's load, or a reference with no body here, takes the row.
-            if (message.Cell == GameId{} && cChange.Type == ObjectChange::Kind::kMove &&
-                (m_engine.Adopting(cChange.Object) || m_engine.HasLiveBody(cChange.Object)))
+            if (message.Cell == GameId{} && BodysMove(cChange))
             {
                 spdlog::debug("GuestWorldState: {} is its body's to place", WorldStateLog::Describe(cChange));
                 continue;
@@ -110,6 +109,14 @@ void GuestWorldState::OnObjectChanges(const NotifyObjectChanges& acMessage) noex
             // An animation, or a live change (its object's spawn or create may come after it): in the host's order, each
             // once taken.
             const uint64_t cObject = uint64_t{cChange.Object.ModId} << 32 | cChange.Object.BaseId;
+            // Its create is what the rows waiting on it need: made now, then they go.
+            if (cChange.Type == ObjectChange::Kind::kCreate && message.Cell == GameId{} && m_animations.Waiting(cObject))
+            {
+                if (m_engine.ApplyObjectChange(cChange, false))
+                    applied.push_back(cChange);
+                m_animations.Update(GameClock::Now(), [this](const ObjectChange& acChange) { return ApplyInOrder(acChange); });
+                continue;
+            }
             if (cChange.Type == ObjectChange::Kind::kAnimation || message.Cell == GameId{})
             {
                 m_animations.Play(cObject, cChange, GameClock::Now(), [this](const ObjectChange& acChange) { return ApplyInOrder(acChange); });
@@ -134,7 +141,13 @@ void GuestWorldState::OnObjectChanges(const NotifyObjectChanges& acMessage) noex
 
 bool GuestWorldState::ApplyInOrder(const ObjectChange& acChange) noexcept
 {
-    return m_engine.ApplyObjectChange(acChange, false);
+    // A move that waited while its body came: the body stream's now (left, taken).
+    return BodysMove(acChange) || m_engine.ApplyObjectChange(acChange, false);
+}
+
+bool GuestWorldState::BodysMove(const ObjectChange& acChange) noexcept
+{
+    return acChange.Type == ObjectChange::Kind::kMove && (m_engine.Adopting(acChange.Object) || m_engine.HasLiveBody(acChange.Object));
 }
 
 void GuestWorldState::AskCellState(uint32_t aCellFormId) noexcept

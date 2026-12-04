@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <map>
+#include <optional>
 #include <random>
 #include <vector>
 
@@ -50,6 +51,8 @@ struct Way
     bool Gone{}; // its receiver left: nothing more is queued
 };
 
+constexpr int kTries = 10; // a reliable message's sends before enet gives up
+
 struct Pipe
 {
     Way ToServer, ToClient;
@@ -65,8 +68,20 @@ struct Pipe
             return;
         if (aReliable)
         {
-            for (int tries = 0; tries < 10 && Lost(); ++tries)
+            int tries = 0;
+            for (; tries < kTries && Lost(); ++tries)
                 due += ToDuration(2.0 * Conditions.DelayMs + Jitter());
+            // Every try lost: enet gives the connection up, on both sides.
+            if (tries == kTries)
+            {
+                for (Way* pWay : {&ToServer, &ToClient})
+                    if (!pWay->Gone)
+                    {
+                        pWay->InFlight.push_back({due, pWay->NextOrder++, LinkEvent::Kind::kTimeout, {}, 0, true});
+                        pWay->Gone = true;
+                    }
+                return;
+            }
             due = std::max(due, aWay.LastReliable);
             aWay.LastReliable = due;
         }
@@ -149,10 +164,12 @@ struct MemoryLink final : Net::Link
 
     ConnectionId_t Connect(const ENetAddress& acAddress) noexcept override
     {
+        // The line its game was given (Party::Join), kept for its reconnects.
+        if (!m_line)
+            m_line = {std::exchange(s_nextConditions, {}), s_nextSeed};
         auto pPipe = std::make_shared<Pipe>();
-        pPipe->Conditions = s_nextConditions;
-        pPipe->Random.seed(s_nextSeed);
-        s_nextConditions = {};
+        pPipe->Conditions = m_line->first;
+        pPipe->Random.seed(m_line->second);
         m_pipes.push_back(pPipe);
         const auto cListener = s_listeners.find(acAddress.port);
         if (cListener == s_listeners.end())
@@ -228,9 +245,16 @@ struct MemoryLink final : Net::Link
         if (!cpPipe)
             return std::nullopt;
         const auto& cConditions = cpPipe->Conditions;
+        // Reliable messages not delivered yet: their bytes, and as enet's queue of reliable commands.
+        uint32_t bytes = 0, count = 0;
+        for (const Message& cMessage : Far(*cpPipe).InFlight)
+            if (cMessage.Reliable && cMessage.Kind == LinkEvent::Kind::kReceive)
+            {
+                bytes += static_cast<uint32_t>(cMessage.Data.size());
+                ++count;
+            }
         return Net::ConnectionQuality{aConnection, static_cast<uint32_t>(2 * cConditions.DelayMs),
-                                      static_cast<uint32_t>(cConditions.JitterMs),
-                                      static_cast<uint32_t>(Far(*cpPipe).InFlight.size()), 0,
+                                      static_cast<uint32_t>(cConditions.JitterMs), bytes, count,
                                       static_cast<double>(cConditions.LossPercent)};
     }
 
@@ -281,6 +305,7 @@ struct MemoryLink final : Net::Link
 
     bool m_server{};
     uint16_t m_port{};
+    std::optional<std::pair<NetConditions, uint32_t>> m_line;
     std::vector<std::shared_ptr<Pipe>> m_pipes;
     Message m_message; // the last event's, its data valid until the next Poll
     Net::WireTotals m_totals;

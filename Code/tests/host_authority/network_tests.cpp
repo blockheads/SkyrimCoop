@@ -100,3 +100,14 @@ TEST_CASE("Network: a guest's second connect keeps its first connection", "[Host
     REQUIRE(guest.Connect(cEndpoint));
     CHECK(cPump(guest, [&] { return guest.IsConnected() && network.GetClientCount() == 1; }));
 }
+
+TEST_CASE("Network: a literal address with a bad port is refused, never thrown", "[HostAuthority][Network]")
+{
+    // Review of PR #210: the debug Connect field's "127.0.0.1:" reached std::stoi under noexcept.
+    Guest guest;
+    for (const char* cEndpoint : {"127.0.0.1:", "127.0.0.1:abc", "127.0.0.1:70000", "127.0.0.1:12x"})
+    {
+        CHECK_FALSE(guest.Connect(cEndpoint));
+        CHECK_FALSE(guest.IsConnected());
+    }
+}

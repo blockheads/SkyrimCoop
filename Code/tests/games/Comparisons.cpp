@@ -107,9 +107,9 @@ std::vector<std::string> Party::Differences()
         {
             if (!cHost.Attached.contains(cReference.Cell) || !cGuest.Attached.contains(cReference.Cell))
                 continue;
-            // Placed at a copy (a console's placeatme): within CopyStep::kStill of where its owner stands is one place.
+            // A created one placed at a copy (a console's placeatme): within CopyStep::kStill of it is one place.
             FakeEngine::Reference guest = cGuest.References.at(cId);
-            if (glm::distance(guest.Position, cReference.Position) < CopyStep::kStill)
+            if (cReference.Base && glm::distance(guest.Position, cReference.Position) < CopyStep::kStill)
                 guest.Position = cReference.Position;
             if (guest != cReference)
                 differences.push_back(std::format("{}: reference {:X} differs from the host's", cGuest.Name, cId));

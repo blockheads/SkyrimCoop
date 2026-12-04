@@ -439,14 +439,13 @@ void MagicService::OnNotifyRemoveSpell(const NotifyRemoveSpell& acMessage) noexc
 
 void MagicService::ApplyQueuedEffects() noexcept
 {
-    static std::chrono::steady_clock::time_point lastSendTimePoint;
     constexpr auto cDelayBetweenUpdates = 100ms;
 
     const auto now = GameClock::Now();
-    if (now - lastSendTimePoint < cDelayBetweenUpdates)
+    if (now - m_lastQueueTry < cDelayBetweenUpdates)
         return;
 
-    lastSendTimePoint = now;
+    m_lastQueueTry = now;
 
     // Search queued events
     while (!m_queuedEffects.empty())

@@ -81,8 +81,8 @@ struct Party
 
     static constexpr double kFrameMs = 1000.0 / 60.0;
 
-    // aMs of time, then one frame of every game (the host's runs its network and rules, HostService::OnUpdate).
-    // Under COOP_NET time is the wall's: aMs given waits until that long after the last frame.
+    // aMs of time (a 60 fps frame by default; under COOP_NET waited on the wall clock), then one frame of every game
+    // (the host's runs its network and rules, HostService::OnUpdate).
     void Frame(std::optional<double> aMs = {});
 
     // aMs of time, then one frame of aGame alone, the others standing still (to order what each game does).

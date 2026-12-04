@@ -30,7 +30,9 @@ Party::Party(size_t aGuests, const WorldPlugins& acPlugins, bool aJoin,
 void Party::Join(World& aGuest)
 {
     uint16_t port = Host().GetHostService().GetNetwork()->GetPort();
-    const uint32_t cSeed = m_net.Seed + static_cast<uint32_t>(m_relays.size() + 1);
+    // Each guest's own line, by its place in the party.
+    const auto cIndex = std::ranges::find(m_games, &aGuest, [](const auto& acpGame) { return acpGame.get(); }) - m_games.begin();
+    const uint32_t cSeed = m_net.Seed + static_cast<uint32_t>(cIndex);
     if (TestTime::On())
         MemoryLine::SetNextConditions(m_net, cSeed);
     else if (m_net.Any())
@@ -69,10 +71,11 @@ void Party::As(World& aGame, const std::function<void()>& aAction)
 
 void Party::Advance(std::optional<double> aMs)
 {
+    // A frame is a 60 fps frame either way: the fake's frame counts are a real game's (COOP_NET paced too).
     if (TestTime::On())
         TestTime::Advance(aMs.value_or(kFrameMs));
-    else if (aMs)
-        std::this_thread::sleep_until(m_lastFrame + std::chrono::duration<double, std::milli>(*aMs));
+    else
+        std::this_thread::sleep_until(m_lastFrame + std::chrono::duration<double, std::milli>(aMs.value_or(kFrameMs)));
     m_lastFrame = std::chrono::steady_clock::now();
 }
 

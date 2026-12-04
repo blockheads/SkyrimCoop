@@ -564,10 +564,14 @@ bool CharacterService::ReadCopy(uint32_t aSessionId, NotifyCharacterSpawn& aSpaw
     PlaceFromOwner(cEntity, aSpawn);
     aSpawn.IsDead = cState.Data.IsDead;
     aSpawn.LatestAction = cState.LatestAction;
-    // Its owner's newest action, also one this copy plays only a playback delay later.
-    if (const auto* pAnimation = m_world.try_get<RemoteAnimationComponent>(cEntity); pAnimation && !pAnimation->TimePoints.empty())
-        aSpawn.LatestAction = pAnimation->TimePoints.back();
     aSpawn.GraphState = cState.GraphState;
+    // Its owner's newest action, one this copy plays a playback delay later: played on the spawn, not taken as in a
+    // graph state read before it (AnimationSystem pops a spawn's action as in its state).
+    if (const auto* pAnimation = m_world.try_get<RemoteAnimationComponent>(cEntity); pAnimation && !pAnimation->TimePoints.empty())
+    {
+        aSpawn.LatestAction = pAnimation->TimePoints.back();
+        aSpawn.GraphState.clear();
+    }
     return true;
 }
 

@@ -1,8 +1,7 @@
 #pragma once
 
-// Tier 2's network and clock (docs/design/testing.md, Test time): the games' time moves only when a test frame
-// advances it, and their connections are queues in this process that deliver in that time, with the line's delay,
-// jitter and loss drawn from a seed. Under COOP_NET the games run on the wall clock over enet instead (UdpRelay).
+// GameTests' clock and in-memory line (docs/design/testing.md, Test time): time moves only as a test frame advances
+// it; connections deliver in that time with a seeded delay, jitter and loss.
 #include "UdpRelay.h"
 
 #include <GameClock.h>

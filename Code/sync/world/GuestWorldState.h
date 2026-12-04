@@ -77,6 +77,8 @@ private:
     bool AnswerCall(uint32_t aReplyId, const ScriptValue& acResult) noexcept;
     // An animation is taken once its graph takes it; any other change once its object is here.
     bool ApplyInOrder(const ObjectChange& acChange) noexcept;
+    // A live move of a reference whose body is loaded here: the body stream's (one writer for its pose).
+    [[nodiscard]] bool BodysMove(const ObjectChange& acChange) noexcept;
 
     World& m_world;
     IGuestEngine& m_engine;
