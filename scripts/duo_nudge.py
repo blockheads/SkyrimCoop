@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from coop_harness.duo_lock import alive, cap_left, home_of  # noqa: E402
+from coop_harness.duo_lock import alive, cap_left, capped_hold, home_of  # noqa: E402
 
 IDLE_MINUTES = float(os.environ.get("COOP_DUO_NUDGE_IDLE_MINUTES", 4))  # no command to the games for this long
 EVERY_MINUTES = float(os.environ.get("COOP_DUO_NUDGE_EVERY_MINUTES", 10))  # one nudge per hold this often
@@ -25,7 +25,7 @@ def nudge(home, now=None):
         return None
     holder = state.get("holder")
     queue = [entry for entry in state.get("queue", []) if alive(entry.get("token"))]
-    if not holder or not queue or not (holder.get("capped") or holder.get("keeper")) or not holder.get("worktree"):
+    if not holder or not queue or not capped_hold(holder) or not holder.get("worktree"):
         return None  # a batch command's hold ends by itself
     if not any(alive(token) for token in [holder.get("token"), *(join.get("token") for join in holder.get("joined", []))]):
         return None  # stale: the next in line takes it

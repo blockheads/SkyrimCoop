@@ -125,6 +125,25 @@ class PlayActions:
         copy = ctx.resolve(target, "client")
         ctx.wait_on("client", f"its copy {copy:08X} dies", lambda actors: actors.get(str(copy), {}).get("dead"))
 
+    def reanimate(ctx, target, spell="16C3F"):
+        """The host's player casts a target-actor Reanimate spell (default Dread Zombie, 16C3F) on dead `target` and
+        waits until the host's NPC is up and alive (life state 4 at its GetUpEnd, docs/re/systems/reanimate.md)."""
+        npc = ctx.resolve(target, "")
+        life = lambda: ctx.actor_snapshot("", npc).get("mod", {}).get("runtime", {}).get("life_state")
+        resting = lambda: life() == 2 and not (ctx.actor_snapshot("", npc).get("ragdoll") or {}).get("awake")
+        # 34750 needs life state 2 (a cast on a body still dying does nothing); its kActionGetUp was refused while the
+        # ragdoll still moved (the effect held, the body never got up; duo 2026-12-03).
+        ctx.wait_for(f"[host] {npc:X} has finished dying and lies still", ctx.comes_true_for(resting, 0.5), 20)
+        ctx.console_on("", f"player.cast {spell} {npc:08X} left")
+        ctx.wait_for(f"[host] {npc:X} gets up reanimated", lambda: life() == 4, 15)
+
+    def comes_near(ctx, target, to="player", within=200.0, seconds=15):
+        """Waits until the host's `target` has walked up within `within` units of `to` there on its own (a follower
+        catching up with its leader)."""
+        npc, other = ctx.resolve(target, ""), ctx.resolve(to, "")
+        ctx.wait_for(f"[host] {npc:X} comes within {within:.0f} of {other:X}",
+                     lambda: math.dist(ctx.place_of("", npc)[:2], ctx.place_of("", other)[:2]) < within, seconds)
+
     def grab(ctx, instance, target):
         """The player, standing and looking at it, holds Activate until it holds `target` (a grab), then lets go of
         the button: the object stays held. `target`: a form id or a handle name."""

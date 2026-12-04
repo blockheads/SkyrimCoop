@@ -30,6 +30,8 @@ struct IActorIdentity
     virtual void RespawnActor(uint32_t aFormId) noexcept = 0;
     // Brings a dead actor back where it is (the console's `resurrect`), without a Reset.
     virtual void ResurrectActor(uint32_t aFormId) noexcept = 0;
+    // Up as its owner was by a Reanimate effect (life state 4), its graph left playing the owner's get-up.
+    virtual void ReanimateActor(uint32_t aFormId) noexcept = 0;
     // Death stops graph updates and speech; resume them after a confirmed resurrection.
     virtual void ResumeActorAnimation(uint32_t aFormId) noexcept = 0;
     virtual void DeleteActor(uint32_t aFormId) noexcept = 0;

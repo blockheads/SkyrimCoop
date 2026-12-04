@@ -12,6 +12,8 @@ constexpr uint32_t kGuard = 0x0001A67C;
 constexpr uint32_t kFlames = 0x00012FCD;
 constexpr uint32_t kFlamesEffect = 0x00013CA9; // FireDamageConcAimed
 constexpr uint32_t kInvisibility = 0x00027EB6;
+constexpr uint32_t kDreadZombie = 0x00016C3F;
+constexpr uint32_t kReanimateEffect = 0x00016C3D; // ReanimateFFTargetActor75: ReanimateFXShader, ReanimateTargetFX
 
 } // namespace
 
@@ -196,6 +198,42 @@ SCENARIO("A host NPC's burning shows on its copy", "[magic]")
     party.As(party.Host(), [&] { host.Burns(guard, kFlamesEffect, false); });
     party.Until([&] { return !guest.IsPlayingEffectHitVisuals(guest.CopiesOf(kGuard)[0], kFlamesEffect); },
                 "its burning ends with the guard's");
+}
+
+SCENARIO("A reanimate's glow plays on the raised corpse's copy, not on its caster's", "[magic][reanimate]")
+{
+    Party party(1, SmokeWorld);
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& guest = Party::Engine(party.Guest());
+
+    uint32_t guard = 0;
+    party.As(party.Host(), [&] { guard = host.LoadNpc(kGuard, kSmoke, {30.f, 40.f, 0.f}); });
+    party.Until([&] { return guest.CopiesOf(kGuard).size() == 1; }, "the guest's game has a copy of the guard");
+    party.Agree("the games agree on the guard");
+    uint32_t casterCopy = 0;
+    for (const auto& [cId, cActor] : guest.Actors)
+        if (cActor.Player && cActor.Copy)
+            casterCopy = cId;
+    REQUIRE(casterCopy);
+
+    // The caster holds the ReanimateEffect; CommandEffect::GetVisualsTarget (34255) draws it on the corpse (duo 2026-12-03).
+    // Started on an actor job: nothing drawn until its queued ApplyVisuals (34065) runs.
+    party.As(party.Host(), [&] {
+        host.StartsEffect({.Target = FakeEngine::kPlayer, .Caster = FakeEngine::kPlayer, .Spell = kDreadZombie,
+                           .EffectId = kReanimateEffect, .DrawnOn = guard, .Queued = true});
+    });
+    for (int i = 0; i < 10; ++i) // the start's own notifications handled, with nothing drawn yet
+        party.Frame();
+    party.Agree("the games agree while the visuals are queued");
+    const uint32_t cCorpseCopy = guest.CopiesOf(kGuard)[0];
+    CHECK_FALSE(guest.IsPlayingEffectHitVisuals(cCorpseCopy, kReanimateEffect));
+    party.As(party.Host(), [&] { host.AppliesVisuals(FakeEngine::kPlayer, kReanimateEffect); });
+    party.Until([&] { return guest.IsPlayingEffectHitVisuals(cCorpseCopy, kReanimateEffect); }, "the corpse's copy glows");
+    party.Agree("the games agree after the cast");
+    CHECK_FALSE(guest.IsPlayingEffectHitVisuals(casterCopy, kReanimateEffect));
+
+    party.As(party.Host(), [&] { host.EndsEffect(FakeEngine::kPlayer, kReanimateEffect); });
+    party.Until([&] { return !guest.IsPlayingEffectHitVisuals(cCorpseCopy, kReanimateEffect); }, "the corpse's glow stops");
 }
 
 SCENARIO("A guest joining after another's familiar sees it commanded by that guest's character", "[magic][summon]")

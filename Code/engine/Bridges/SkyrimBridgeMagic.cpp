@@ -150,6 +150,13 @@ void SkyrimBridge::SetActorInventory(uint32_t aFormId, const Inventory& acInvent
         pActor->SetActorInventory(acInventory);
 }
 
+std::vector<uint32_t> SkyrimBridge::GetEffectsDrawnOn(uint32_t aFormId) const noexcept
+{
+    Actor* pActor = GetActor(aFormId);
+    ProcessLists* pProcessLists = ProcessLists::Get();
+    return pActor && pProcessLists ? pProcessLists->GetDrawnEffectIds(pActor->GetHandle().handle.iBits) : std::vector<uint32_t>{};
+}
+
 bool SkyrimBridge::EffectHasHitVisuals(uint32_t aEffectFormId) const noexcept
 {
     const HitVisuals cVisuals = GetHitVisuals(aEffectFormId);

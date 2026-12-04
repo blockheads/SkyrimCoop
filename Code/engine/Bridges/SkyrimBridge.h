@@ -39,6 +39,7 @@ public:
     bool DamageActorHealth(uint32_t aFormId, uint32_t aAttackerFormId, float aDamage) noexcept override;
     void RespawnActor(uint32_t aFormId) noexcept override;
     void ResurrectActor(uint32_t aFormId) noexcept override;
+    void ReanimateActor(uint32_t aFormId) noexcept override;
     void ResumeActorAnimation(uint32_t aFormId) noexcept override;
     void DeleteActor(uint32_t aFormId) noexcept override;
     void MoveActorTo(uint32_t aFormId, uint32_t aCellId, float aX, float aY, float aZ) noexcept override;
@@ -170,6 +171,7 @@ public:
     void ActorUpdateInterpolation(uint32_t aFormId, uint64_t aTick) noexcept override;
     bool IsActorFacePainted(uint32_t aFormId) const noexcept override;
     bool PaintActorFace(uint32_t aFormId, const Tints& acTints) noexcept override;
+    std::vector<uint32_t> GetEffectsDrawnOn(uint32_t aFormId) const noexcept override;
     bool EffectHasHitVisuals(uint32_t aEffectFormId) const noexcept override;
     bool PlayEffectHitVisuals(uint32_t aFormId, uint32_t aEffectFormId) noexcept override;
     void StopEffectHitVisuals(uint32_t aFormId, uint32_t aEffectFormId) noexcept override;

@@ -58,6 +58,18 @@ void HookResurrect(Actor* apActor, bool aResetInventory)
         World::Runner().Trigger(ActorDeathChangeEvent{apActor->formID, true, true, tick});
 }
 
+// Character::FinishReanimate (38820): a Reanimate effect's actor up in life state 4, with no death event.
+using TFinishReanimate = void(Actor*);
+TFinishReanimate* RealFinishReanimate = nullptr;
+
+void HookFinishReanimate(Actor* apActor)
+{
+    const bool cWasDead = apActor->IsDead();
+    RealFinishReanimate(apActor);
+    if (s_active && cWasDead && !apActor->IsDead())
+        World::Runner().Trigger(ActorDeathChangeEvent{.FormId = apActor->formID, .Reanimated = true});
+}
+
 struct DeathSink final : BSTEventSink<TESDeathEvent>
 {
     BSTEventResult OnEvent(const TESDeathEvent* apEvent, const EventDispatcher<TESDeathEvent>*) override
@@ -73,6 +85,7 @@ Hooks::Initializer s_hooks([] {
     const HookGate cGate(__FILE__);
     HOOK_ID(38470, &RealUpdate, HookUpdate);
     HOOK_ID(37321, &RealResurrect, HookResurrect);
+    HOOK_ID(38820, &RealFinishReanimate, HookFinishReanimate);
 });
 } // namespace
 
