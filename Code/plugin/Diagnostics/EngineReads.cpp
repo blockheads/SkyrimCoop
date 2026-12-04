@@ -29,6 +29,7 @@
 #include <Misc/SubtitleManager.h>
 #include <Events/EventDispatcher.h>
 #include <items/Overrides.h>
+#include <NetImmerse/BSGeometry.h>
 #include <NetImmerse/NiAVObject.h>
 #include <References.h>
 #include <TES.h>
@@ -435,6 +436,59 @@ bool IsBodyHidden(uint32_t aFormId) noexcept
     Actor* pActor = GetActor(aFormId);
     const NiAVObject* pBody = pActor ? pActor->Get3D1(false) : nullptr;
     return pBody && (pBody->flags & NiAVObject::kHidden);
+}
+
+static BodyRoot ReadRoot(const NiAVObject& acRoot, const TESObjectREFR& acRef) noexcept
+{
+    const auto cTop = [](const NiAVObject* apObject) {
+        while (apObject && apObject->parent)
+            apObject = apObject->parent;
+        return apObject;
+    };
+    const auto cDistance = [&](const NiPoint3& acPoint) {
+        const float cX = acPoint.x - acRef.position.x, cY = acPoint.y - acRef.position.y, cZ = acPoint.z - acRef.position.z;
+        return std::sqrt(cX * cX + cY * cY + cZ * cZ);
+    };
+    BodyRoot root;
+    root.Hidden = acRoot.flags & NiAVObject::kHidden;
+    root.Culled = acRoot.flags & NiAVObject::kNotVisible;
+    const NiCamera* cpCamera = NiCamera::WorldRoot();
+    root.InScene = cpCamera && cTop(&acRoot) == cTop(cpCamera);
+    root.Fade = acRoot.fadeAmount;
+    root.Offset = cDistance(acRoot.world.translate);
+    root.BoundOffset = cDistance(acRoot.worldBound.center);
+    root.BoundRadius = acRoot.worldBound.radius;
+    std::vector<std::pair<const NiAVObject*, bool>> queue{{&acRoot, true}};
+    while (!queue.empty())
+    {
+        const auto [cpObject, cShown] = queue.back();
+        queue.pop_back();
+        const bool cHere = cShown && !(cpObject->flags & NiAVObject::kHidden);
+        if (Cast<BSGeometry>(const_cast<NiAVObject*>(cpObject)))
+        {
+            ++root.Shapes;
+            root.Shown += cHere;
+        }
+        if (const auto* cpNode = Cast<NiNode>(const_cast<NiAVObject*>(cpObject)))
+            for (uint16_t child = 0; child < cpNode->children.length; ++child)
+                if (const NiAVObject* cpChild = cpNode->children.data[child])
+                    queue.emplace_back(cpChild, cHere);
+    }
+    return root;
+}
+
+BodyView GetBody(uint32_t aFormId) noexcept
+{
+    BodyView view;
+    Actor* pActor = GetActor(aFormId);
+    if (!pActor)
+        return view;
+    if (const NiAVObject* cpThird = pActor->Get3D1(false))
+        view.Third = ReadRoot(*cpThird, *pActor);
+    if (aFormId == 0x14)
+        if (const NiAVObject* cpFirst = pActor->Get3D1(true))
+            view.First = ReadRoot(*cpFirst, *pActor);
+    return view;
 }
 
 float GetAlpha(uint32_t aFormId) noexcept

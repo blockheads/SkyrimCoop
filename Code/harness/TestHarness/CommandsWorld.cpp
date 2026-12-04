@@ -14,6 +14,7 @@
 #include <core/World.h>
 #include <Diagnostics/LogRing.h>
 #include <Diagnostics/EngineReads.h>
+#include <Diagnostics/Snapshot.h>
 #include <core/FormIds.h>
 #include <Forms/AlchemyItem.h>
 #include <core/ItemIds.h>
@@ -1283,6 +1284,7 @@ nlohmann::json Camera(Harness&, const nlohmann::json& acRequest)
         response["target"] = {{"on_screen", cView->TargetOnScreen},
                               {"screen", {cView->TargetScreen[0], cView->TargetScreen[1]}},
                               {"off_center", cView->TargetOffCenter}};
+    response["player_body"] = Diagnostics::BodyJson(Diagnostics::EngineReads::GetBody(0x14));
     return response;
 }
 

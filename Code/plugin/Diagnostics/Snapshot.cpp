@@ -69,6 +69,19 @@ nlohmann::json EquippedItems(uint32_t aFormId)
     return items;
 }
 
+// An actor's 3D roots, what of each can draw (EngineReads::GetBody); null for a missing root.
+nlohmann::json BodyJson(const EngineReads::BodyView& acView)
+{
+    const auto cRoot = [](const std::optional<EngineReads::BodyRoot>& acRoot) -> nlohmann::json {
+        if (!acRoot)
+            return nullptr;
+        return {{"hidden", acRoot->Hidden}, {"culled", acRoot->Culled}, {"in_scene", acRoot->InScene},
+                {"fade", acRoot->Fade}, {"offset", acRoot->Offset}, {"bound_offset", acRoot->BoundOffset},
+                {"bound_radius", acRoot->BoundRadius}, {"shapes", acRoot->Shapes}, {"shown", acRoot->Shown}};
+    };
+    return {{"third", cRoot(acView.Third)}, {"first", cRoot(acView.First)}};
+}
+
 // Why stamina does or doesn't regenerate (EngineReads::StaminaRegen).
 nlohmann::json StaminaRegen(uint32_t aFormId)
 {
@@ -262,6 +275,8 @@ nlohmann::json ActorSnapshot(uint32_t aFormId)
     mod["fade_state"] = EngineReads::GetFadeState(aFormId);
     // Its third-person 3D hidden (kHidden): a first-person player's is, by its camera; shown, not compared.
     mod["body_hidden"] = EngineReads::IsBodyHidden(aFormId);
+    // What of its 3D can draw (an invisible player: player-camera-roots.md); shown, not compared.
+    mod["body"] = BodyJson(EngineReads::GetBody(aFormId));
     mod["process_me"] = EngineReads::IsProcessMe(aFormId);
     mod["package_type"] = EngineReads::GetPackageType(aFormId);
     mod["subtitle"] = EngineReads::GetSubtitle(aFormId);

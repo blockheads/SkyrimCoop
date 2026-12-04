@@ -10,10 +10,11 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
-from ..common import BOOT_FILE, GAME, PACK, ROOT, TEST_HOME, WINDOWS
+from ..common import BOOT_FILE, CAMERA_STATES, GAME, PACK, ROOT, TEST_HOME, WINDOWS
 from ..comparisons import body_problems, describe_world_differences, flatten
 from ..duo_lock import IDLE_MINUTES
 from ..errors import TestFailure
@@ -1075,7 +1076,76 @@ class ReproActions:
         return {"cell": (me.get("placement") or {}).get("cell"), "position": [round(v) for v in here],
                 "menus": sorted(set(status.get("menus") or []) - {"HUD Menu"}), "health": (me.get("values") or {}).get("health"),
                 "character_state": (status.get("player") or {}).get("character_state"),
+                "camera": ctx.camera_body(instance),
                 "nearby": sorted(around, key=lambda actor: actor["distance"])[:12]}
+
+    def camera_body(ctx, instance):
+        """The camera state's name and the player's roots ("third", "first", null if missing): what of each can draw
+        (EngineReads::GetBody), and "why_unseen", the third-person root's reasons not to draw (empty if it can)."""
+        view = ctx.camera(instance) or {}
+        state = view.get("state")
+        body = view.get("player_body") or {}
+        third = body.get("third")
+        why = ["no root"] if not third else [reason for reason, bad in (
+            ("hidden", third["hidden"]), ("culled", third["culled"]), ("not in the scene", not third["in_scene"]),
+            ("no shape shown", not third["shown"]), ("away from the player", third["offset"] > 100),
+            ("bound away", third["bound_offset"] > third["bound_radius"] + 100), ("faded", third["fade"] < 0.5)) if bad]
+        return {"state": CAMERA_STATES[state] if isinstance(state, int) and state < len(CAMERA_STATES) else state,
+                **body, "why_unseen": why}
+
+    def body_after(ctx, instance, how, rounds=1, command="", first=False):
+        """That game's player dies and respawns (`how` "respawn") or travels by `command` (`how` "travel"), `rounds`
+        times, from first person with `first`; after each, the body as `camera_body` reads it in third person. Lists
+        the rounds whose body drew nothing."""
+        empty, last = [], {}
+        commands = command.split(";")
+        for round_ in range(rounds):
+            command = commands[round_ % len(commands)].strip()
+            if first and ctx.camera_body(instance).get("state") != "first person":
+                ctx.hold_key(instance, "f", 0.1)
+                ctx.wait_for("first person", lambda: ctx.camera_body(instance).get("state") == "first person", 5)
+            if how == "respawn":
+                ctx.console_on(instance, "player.kill")
+                ctx.wait_for("the player is down", lambda: ctx.death_state(instance).get("down"), 10)
+                ctx.wait_for("the player respawns", lambda: not ctx.death_state(instance).get("down"), 60)
+            else:
+                ctx.travel(instance, lambda: ctx.console_on(instance, command), ctx.player_cell(instance))
+            if ctx.camera_body(instance).get("state") != "third person":
+                ctx.hold_key(instance, "f", 0.1)
+            ctx.wait_for("third person", lambda: ctx.camera_body(instance).get("state") == "third person", 5)
+            time.sleep(1.0)
+            last = ctx.camera_body(instance)
+            if last["why_unseen"]:
+                empty.append({"round": round_, **last})
+        return {"rounds": rounds, "empty": empty, "last": last}
+
+    def pov_through_door(ctx, instance, door, delay=0.0):
+        """That game's player opens `door` (a form id) and presses the POV key `delay` seconds after; the roots are
+        read all through (`camera_body`). Returns the states seen (missing roots: -1) and the body once arrived."""
+        seen, stop = [], threading.Event()
+
+        def sample():
+            while not stop.is_set():
+                with contextlib.suppress(Exception):
+                    body = ctx.camera_body(instance)
+                    row = (body.get("state"), (body.get("first") or {}).get("hidden"), tuple(body["why_unseen"]))
+                    if not seen or seen[-1] != row:
+                        seen.append(row)
+                time.sleep(0.03)
+
+        watcher = threading.Thread(target=sample, daemon=True)
+        watcher.start()
+        try:
+            def go():
+                ctx.activate_on(instance, door)
+                time.sleep(delay)
+                ctx.hold_key(instance, "f", 0.1)
+            ctx.travel(instance, go, ctx.player_cell(instance))
+            time.sleep(1.0)
+        finally:
+            stop.set()
+            watcher.join()
+        return {"seen": seen, "arrived": ctx.camera_body(instance)}
 
     def refresh_handles(ctx):
         """Follows the copies of what the handles name (`current_copies`); a repro's reads and verbs start with this."""

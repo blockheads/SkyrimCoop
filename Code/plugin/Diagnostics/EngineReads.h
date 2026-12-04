@@ -181,6 +181,24 @@ KillState GetKillState(uint32_t aFormId) noexcept;
 std::optional<StaminaRegen> GetStaminaRegen(uint32_t aFormId) noexcept;
 // Its (third-person) 3D root app culled (NiAVObject kHidden): not drawn.
 bool IsBodyHidden(uint32_t aFormId) noexcept;
+// What of an actor's 3D root can draw (docs/re/systems/player-camera-roots.md); the player's first-person root too.
+struct BodyRoot
+{
+    bool Hidden{};       // kHidden
+    bool Culled{};       // kNotVisible: the renderer culled it last frame
+    bool InScene{};      // its parents reach the scene the camera draws (NiCamera::WorldRoot's top node)
+    float Fade{};        // NiAVObject::fadeAmount
+    float Offset{};      // its world position's distance from the reference's
+    float BoundOffset{}; // its world bound's center's distance from the reference's position
+    float BoundRadius{};
+    int32_t Shapes{};    // geometry under it
+    int32_t Shown{};     // of those, with no hidden node on the way down
+};
+struct BodyView
+{
+    std::optional<BodyRoot> Third, First;
+};
+BodyView GetBody(uint32_t aFormId) noexcept;
 // The middle-high process's alphaMult (Papyrus SetAlpha 54746); -1 without one.
 float GetAlpha(uint32_t aFormId) noexcept;
 

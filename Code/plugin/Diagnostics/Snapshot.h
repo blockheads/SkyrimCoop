@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Diagnostics/EngineReads.h>
+
 #include <nlohmann/json.hpp>
 
 #include <cstdint>
@@ -13,6 +15,8 @@ nlohmann::json Report();
 
 // Everything this game knows about one actor (coop_test.py desync pairs an owner's with its copy's).
 nlohmann::json ActorSnapshot(uint32_t aFormId);
+// An actor's 3D roots, what of each can draw (EngineReads::GetBody).
+nlohmann::json BodyJson(const EngineReads::BodyView& acView);
 // Every loaded actor's snapshot, keyed by form id, with "role" ("own" or "copy") and "player".
 nlohmann::json WorldSnapshot();
 // The loaded actors this game simulates itself, with health and position.

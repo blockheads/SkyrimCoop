@@ -1,0 +1,23 @@
+time	op	id	rva	item
+2026-12-03T06:12:33Z	read	40476	0x748d10	{"name": "PlayerCharacter::ShowFirstPersonRoot"}
+2026-12-03T06:12:39Z	read		0x8fd5bc	{"name": "ThirdPersonState::Update"}
+2026-12-03T06:12:50Z	read		0x8f96ae	{"name": "PlayerCamera::sub_50813"}
+2026-12-03T06:12:51Z	read		0x8f46e6	{"name": "FirstPersonState::OnEnterState"}
+2026-12-03T06:13:11Z	read	50894	0x8fd390	{"name": "ThirdPersonState::OnEnterState"}
+2026-12-03T06:13:11Z	read	50899	0x8fd8a0	{"name": "ThirdPersonState::UpdateActorFadeNode"}
+2026-12-03T06:13:23Z	read	40543	0x7508a0	{"name": "sub_1407508A0"}
+2026-12-03T06:14:03Z	comment		0x8fd3fc	{"addr": "0x1408fd3fc", "comment": "word at +0xDD = 0x0100: stateNotActive=0, +0xDE showThirdPersonRoot=1 (Update shows the third-person root once)"}
+2026-12-03T06:14:03Z	comment		0x8fd5aa	{"addr": "0x1408fd5aa", "comment": "+0xDE set by OnEnterState: show the third-person root (40476 false) once, flag cleared even if 40476 changed nothing (a root missing)"}
+2026-12-03T06:14:03Z	comment		0x65b928	{"addr": "0x14065b928", "comment": "before a save loads: first-person root shown, third-person root hidden; FinishLoadGame (40542) shows the camera's again"}
+2026-12-03T06:14:03Z	comment		0x750965	{"addr": "0x140750965", "comment": "Revert: first-person root shown, third-person root hidden"}
+2026-12-03T06:14:03Z	comment		0x7504a4	{"addr": "0x1407504a4", "comment": "only with a first-person skeleton: roots set to the camera's state (first-person state = PlayerCamera+0xB8)"}
+2026-12-03T06:14:03Z	comment		0x748d7b	{"addr": "0x140748d7b", "comment": "Actor::IsDead (vfunc 0x99): a dead player never switches to the first-person root"}
+2026-12-03T06:14:04Z	name	36601	0x65b6c0	{"addr": "0x14065b6c0", "name": "Main::ResetGameForLoad"}
+2026-12-03T06:14:04Z	name	40543	0x7508a0	{"addr": "0x1407508a0", "name": "PlayerCharacter::Revert"}
+2026-12-03T06:25:37Z	read	39033	0x6e49e0	{"name": "TaskQueueInterface::ShouldUseTaskQueue"}
+2026-12-03T06:25:37Z	read	36974	0x669310	{"name": "sub_140669310"}
+2026-12-03T06:26:12Z	read	20314	0x305060	{"name": "BSFadeNode::sub_20314"}
+2026-12-03T21:19:54Z	read		0x5577a4	{"name": "LinearCastPhantom"}
+2026-12-03T21:44:24Z	read	40255	0x739a40	{"name": "Actor::DoReset3D"}
+2026-12-03T21:44:37Z	comment		0x739a79	{"addr": "0x140739a79", "comment": "aUpdateWeight with the player: RemoveAllParts on both bipeds (vfunc 0x7E third, then first person): every worn part's geometry detached"}
+2026-12-03T21:44:37Z	comment		0x739b98	{"addr": "0x140739b98", "comment": "Outside menu mode it does not queue: Update3DModel_Impl rebuilds the 3D inline, on the calling thread (our Revive calls it from the Papyrus VM job, not the main thread)"}

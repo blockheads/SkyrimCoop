@@ -154,6 +154,10 @@ removed (git history keeps them).
 
 - **A dragged object blinked once in play (2026-11-01).** Not reproduced with `body_trace`; nothing traces a hold; a
   scenario that drags an object while both games trace it would catch a recurrence.
+- **The host's own body went invisible in third person (playtest 2026-12-02, Bleak Falls Barrow).** F toggles never
+  brought it back. Not reproduced on the duo (coc, party travel, 29 respawns, from first and third person). A report's
+  snapshot now carries `mod.body` (each root: hidden, culled, in the scene, offset, bound, shapes shown), so the next
+  `/bug` taken while invisible names the cause ([player-camera-roots.md](re/systems/player-camera-roots.md)).
 - **Replace the health faces before a Nexus release (2026-11-18).** `Code/plugin/Ui/assets/moods/*.png` are
   RollerCoaster Tycoon art, not ours and not GPL; swap in our own or CC0 faces.
 
