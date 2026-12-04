@@ -89,8 +89,11 @@ bool HookOperation(void* apContext, Script* apScript, uint32_t aOpcode, TESObjec
                     if (IsConsoleSpawnCommand(cpFn->functionName))
                         pTarget = apTarget ? apTarget : PlayerCharacter::Get();
                     const bool cIsLocalPlayer = pTarget != nullptr && pTarget == PlayerCharacter::Get();
-                    const bool cProgress = NativeReach::CallOf(reinterpret_cast<uintptr_t>(cpFn->executeFunction)).Kind ==
-                                           NativeReach::Call::kProgress;
+                    // Read the handler only where it can change the route: a non-reference world function.
+                    const bool cProgress = aOpcode >= kScriptFunctionOpcodeBase && cpFn->referenceFunction == 0 &&
+                                           !cpFn->conditionFunction &&
+                                           NativeReach::CallOf(reinterpret_cast<uintptr_t>(cpFn->executeFunction)).Kind ==
+                                               NativeReach::Call::kProgress;
                     if (ClassifyConsoleCommand(aOpcode, cpFn->functionName, cpFn->referenceFunction != 0,
                                                cpFn->conditionFunction != nullptr, cIsLocalPlayer, cProgress) == ConsoleRoute::kHost)
                     {

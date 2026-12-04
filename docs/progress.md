@@ -493,8 +493,8 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   lock no longer caps a keeper's hold while a batch of its checkout is joined (`capped_hold`): `duo --keep-running`
   then `scenario` was taken from 15 min in.
 - **2026-12-04: a guest's console `teachword` / `unlockword` teach its own player.** Since `40ce2524e` the guest sent
-  them to the host (no reference function), so the host's player learned the guest's words and the guest's shout
-  scenarios shouted nothing (`fus-ro-dah-guest-hits-host`, `shout-disintegrates-lying-host`). A non-reference console
+  them to the host (no reference function), so the host's player learned the guest's words (measured), and the guest's
+  shout scenarios failed (`fus-ro-dah-guest-hits-host`, `shout-disintegrates-lying-host`; no cast inferred, 3/3 fixed). A non-reference console
   function whose handler calls a player's progression now runs on the guest's game (`console.md`, "A guest's
   `teachword` / `unlockword`"); scenario `guest-console-teaches-own-word`, a GameTests console flow, unit cases.
 - **2026-12-03: the suite's health check, first fixes.** The two slowest `GameTests` cases (the copy's graph loop,

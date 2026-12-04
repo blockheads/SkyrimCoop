@@ -1,7 +1,8 @@
 """A guest's console teachword and unlockword teach its own player, not the host's (the fus-ro-dah guest shouts teach their words this way).
 
 Recorded with the repro MCP (docs/design/repro-mcp.md)."""
-# recorded: 20261204-164817-guest-console-teaches-own-word.jsonl, 4 calls (scripts/check_scenarios.py)
+# hand-written: recorded through the MCP (20261204-164817), then its checks folded into console_teaches_own_word
+# after review: both games start without the word and the other game is read once its routed work could land
 NAME = 'guest-console-teaches-own-word'
 TAGS = ['console', 'shouts']
 DOC = "A guest's console teachword and unlockword teach its own player, not the host's (the fus-ro-dah guest shouts teach their words this way)."
@@ -9,8 +10,6 @@ DOC = "A guest's console teachword and unlockword teach its own player, not the 
 
 def run(ctx):
     try:
-        ctx.console_on('client', 'player.teachword 13E22')
-        ctx.console_on('client', 'player.unlockword 13E22')
-        ctx.expect_own_word(instance='client', word=81442)
+        ctx.console_teaches_own_word(instance='client', word=0x13E22)
     finally:
         ctx.unstage()

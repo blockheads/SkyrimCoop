@@ -99,18 +99,24 @@ scenario's to check.
 
 - **Read:** both are world functions with `referenceFunction` 0: `UnlockWord` `0x1245`, `TeachWord` `0x1246`. Their
   handlers act only on this game's player, never the line's reference:
-  - `TeachWord` (22294, `0x14035A220`): `TESForm::SetPlayerKnows` (14639) on the word, then gives `g_thePlayer` every
-    shout holding it (vtable `+0x678`, `PlayerCharacter::AddShout` 40629).
+  - `TeachWord` (22294, `0x14035A220`): `TESForm::SetPlayerKnows` (14639) on the word, then gives `g_thePlayer` (vtable
+    `+0x678`, `PlayerCharacter::AddShout` 40629) each shout that holds it (23363, the shout's spell for the word) and
+    whose first word is known (23357, the last word known in a row, -1 when the first is not): taught a second word
+    alone, the player knows it but gets no shout.
   - `UnlockWord` (22295, `0x14035A420`): `g_thePlayer`'s vtable `+0x680`, `PlayerCharacter::UnlockWord` (40630), which
     sets the word's unlocked flag.
 - **So a guest sent them to the host** (since `40ce2524e`): the host's player learned the guest's words and the guest's
   none. Measured on the duo: after the guest's two lines the host's player knew and had unlocked `WordFus`, the guest's
-  neither, and the guest's console printed nothing. The guest's three-word shout scenarios teach their words this way,
-  so the guest shouted nothing (`fus-ro-dah-guest-hits-host`, `shout-disintegrates-lying-host`).
-- **Fix:** a non-reference function whose handler's own code calls a player's progression (NativeReach's sinks, the
-  ones Papyrus's `Game.TeachWord` and `Game.UnlockWord` already hit, plus 40630, which only the console's `UnlockWord`
-  reaches) runs on the guest's own game (`HookOperation` → `NativeReach::CallOf(handler)`, `ClassifyConsoleCommand`'s
-  `aPlayersProgress`). Not "addresses the player": `KillAllHostile`, `SendAssaultAlarm`, `SetCellOwnership` and
-  `FastTravel` also read `g_thePlayer` in their handlers and are the world's (listed from the table in IDA).
+  neither, and the guest's console printed nothing. The guest's three-word shout scenarios teach their words this way.
+  Inferred, not traced before the fix: the guest then cast no three-word Unrelenting Force
+  (`fus-ro-dah-guest-hits-host`, `shout-disintegrates-lying-host`); with the fix both pass 3 of 3.
+- **Fix:** a non-reference function whose handler's own code calls a player's progression (NativeReach's sinks, plus
+  40630) runs on the guest's own game (`HookOperation` → `NativeReach::CallOf(handler)`, `ClassifyConsoleCommand`'s
+  `aPlayersProgress`). Papyrus `Game.UnlockWord` (55501) calls both 40630 (`0x140A25824`) and 14639, so it was
+  progression already; the console's `UnlockWord` calls only 40630. `AdvancePCSkill` (22367: the player's `+0x7B8`,
+  40488) runs locally too.
+- **Not "addresses the player":** the handlers that reference `g_thePlayer` (data refs, listed from the table in IDA)
+  include the world's `KillAllHostile` (441587), `SendAssaultAlarm` (22206), `SetCellOwnership` (22374) and
+  `FastTravel` (22612), which keep going to the host.
   Scenario `guest-console-teaches-own-word`; GameTests "A guest's console teachword and unlockword teach its own
   player, not the host's"
