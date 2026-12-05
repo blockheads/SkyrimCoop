@@ -1,0 +1,23 @@
+time	op	id	rva	item
+2026-12-04T22:37:26Z	read	22294	0x35a220	{"name": "GameFunc::handler::TeachWord"}
+2026-12-04T22:37:26Z	read	22295	0x35a420	{"name": "GameFunc::handler::UnlockWord"}
+2026-12-04T22:37:41Z	comment	22294	0x35a220	{"addr": "0x14035a220", "comment": "AddressLib ID 22294. Console TeachWord (opcode 0x1246, referenceFunction 0): marks the word known (TESForm::SetPlayerKnows), then gives g_thePlayer (vfunc +0x678, AddShout) every shout holding it. Acts on this game's player, never the line's reference."}
+2026-12-04T22:37:41Z	comment	22295	0x35a420	{"addr": "0x14035a420", "comment": "AddressLib ID 22295. Console UnlockWord (opcode 0x1245, referenceFunction 0): g_thePlayer vfunc +0x680 (PlayerCharacter::UnlockWord) on the word. Acts on this game's player, never the line's reference."}
+2026-12-04T22:38:23Z	read	40630	0x758450	{"name": "sub_140758450"}
+2026-12-04T22:38:37Z	name	40630	0x758450	{"addr": "0x140758450", "name": "PlayerCharacter__UnlockWord"}
+2026-12-04T22:38:40Z	comment	40630	0x758450	{"addr": "0x140758450", "comment": "AddressLib ID 40630. PlayerCharacter vtable +0x680: sets the word's unlocked flag (a word of power is this game's form state). Called by console UnlockWord (22295)."}
+2026-12-04T23:03:32Z	read		0xa25800	{"name": "papyrus::Game::UnlockWord"}
+2026-12-04T23:03:33Z	read		0x347b40	{"name": "sub_140347AC0"}
+2026-12-04T23:03:43Z	read	23357	0x387da0	{"name": "TESShout::sub_23357"}
+2026-12-04T23:03:44Z	read	23363	0x387fb0	{"name": "TESShout::sub_23363"}
+2026-12-04T23:03:48Z	name	23357	0x387da0	{"addr": "0x140387da0", "name": "TESShout__LastKnownWordIndex"}
+2026-12-04T23:03:48Z	name	23363	0x387fb0	{"addr": "0x140387fb0", "name": "TESShout__SpellForWord"}
+2026-12-04T23:03:50Z	comment	23357	0x387da0	{"addr": "0x140387da0", "comment": "AddressLib ID 23357. Index of the last of the shout's words (variations at +0x60, stride 0x18) known in a row from the first (word vfunc +0xB8); -1 when the first word is unknown."}
+2026-12-04T23:03:50Z	comment	23363	0x387fb0	{"addr": "0x140387fb0", "comment": "AddressLib ID 23363. The shout's spell (+0x68 of the variation) for word a2; 0 when the shout does not hold it."}
+2026-12-04T23:03:50Z	comment	22294	0x35a220	{"addr": "0x14035a220", "comment": "AddressLib ID 22294. Console TeachWord (opcode 0x1246, referenceFunction 0): marks the word known (TESForm::SetPlayerKnows 14639), then for each shout holding it (23363) whose first word is known (23357 != -1) gives g_thePlayer the shout (vfunc +0x678, AddShout 40629). Acts on this game's player, never the line's reference."}
+2026-12-04T23:04:07Z	name	441587	0x34f8c0	{"addr": "0x14034f8c0", "name": "GameFunc__handler__KillAllHostile"}
+2026-12-04T23:04:10Z	comment	441587	0x34f8c0	{"addr": "0x14034f8c0", "comment": "AddressLib ID 441587. Console KillAllHostile (non-reference): reads g_thePlayer but kills other actors: the world's, so a guest's goes to the host (console.md)."}
+2026-12-04T23:04:10Z	comment	22206	0x356aa0	{"addr": "0x140356aa0", "comment": "AddressLib ID 22206. Console SendAssaultAlarm (non-reference): reads g_thePlayer, raises a crime alarm: the world's."}
+2026-12-04T23:04:10Z	comment	22374	0x35d570	{"addr": "0x14035d570", "comment": "AddressLib ID 22374. Console SetCellOwnership (non-reference): reads g_thePlayer, changes a cell's owner: the world's."}
+2026-12-04T23:04:10Z	comment	22612	0x3678f0	{"addr": "0x1403678f0", "comment": "AddressLib ID 22612. Console FastTravel (non-reference): reads g_thePlayer, moves the party: not a progression call."}
+2026-12-04T23:04:10Z	comment	22367	0x35d110	{"addr": "0x14035d110", "comment": "AddressLib ID 22367. Console AdvancePCSkill (non-reference): g_thePlayer vtable +0x7B8 (AddSkillExperience 40488), a progression sink: runs on a guest's own game."}

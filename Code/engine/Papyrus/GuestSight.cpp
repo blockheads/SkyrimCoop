@@ -51,7 +51,7 @@ bool HookHasLineOfSight(Actor* apThis, TESObjectREFR* apTarget, bool& aUsedActor
     aUsedActorLos = false;
     const auto cReading = s_sight.Sees(apThis->formID, apTarget->formID, HostSight::Clock::now());
     if (cReading.Ask)
-        World::Runner().Trigger(RoutedCallEvent{
+        World::Post(RoutedCallEvent{
             .To = CallTo::kOwner,
             .GuestFormId = apThis->formID,
             .ReplyId = cReading.Ask->ReplyId,

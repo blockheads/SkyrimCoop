@@ -15,4 +15,7 @@ namespace NativeReach
 
 // What a native's own code calls (the controls, the screen, the world, a show, a player's progression; CodeReach.h).
 [[nodiscard]] Reach CallOf(BSScript::IFunction* apFunction) noexcept;
+
+// What an engine function's own code calls, read the same way: a console function's handler (docs/re/systems/console.md).
+[[nodiscard]] Reach CallOf(uintptr_t aFunction) noexcept;
 } // namespace NativeReach

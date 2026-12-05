@@ -34,7 +34,7 @@ void HookSetGlobalTimeMultiplier(BSTimer* apThis, float aMultiplier, bool aArg2)
     {
         s_wanted = aMultiplier;
         if (World::Connected()) // also off the main thread (a guest's death)
-            World::Runner().Trigger(TimeScaleEvent{aMultiplier});
+            World::Post(TimeScaleEvent{aMultiplier});
     }
     RealSetGlobalTimeMultiplier(apThis, std::min(s_wanted, s_shared), aArg2);
 }

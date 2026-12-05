@@ -33,7 +33,7 @@ void HookDamageObject(TESObjectREFR* apThis, float aDamage, bool aAllowDestroyed
     const float cBefore = apThis ? Health(*apThis) : -1.f;
     RealDamageObject(apThis, aDamage, aAllowDestroyed);
     if (apThis && !ScopedHostChangeOverride::IsOverriden() && Health(*apThis) != cBefore)
-        World::Runner().Trigger(DestructionEvent{apThis->formID});
+        World::Post(DestructionEvent{apThis->formID});
 }
 
 // TESObjectREFR::ClearDestruction (14181): mends it (a script's ClearDestruction, LumbermillSawScript.Repair, a cell

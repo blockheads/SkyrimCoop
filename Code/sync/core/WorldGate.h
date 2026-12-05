@@ -33,12 +33,12 @@ struct Reader
     bool m_admitted;
 };
 
-// CreateWorld (SkyrimEngine.cpp).
+// World::SetCurrent, with a World.
 inline void Open() noexcept
 {
     g_open.store(true);
 }
-// Before the World goes: no new reader, and the ones inside have left.
+// Before the World goes (World::SetCurrent(nullptr), PluginUnload): no new reader, and the ones inside have left.
 inline void Close() noexcept
 {
     g_open.store(false);

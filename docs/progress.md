@@ -306,6 +306,12 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 
 ### Engine threading and crashes
 
+- **Done 2026-12-04: the guest crashed in the head update during a cog swap** (`party-panel`, `hands-survive-reload-host-player`,
+  reading `0x388`). A queued character's worn items and head are set up on the loader thread (13108 -> ... -> 24725,
+  measured; 13110 -> 24732), and the hook posted through `World::Runner()` while the swap had no World. Hooks now post through `World::Post` / `World::Queue`,
+  gated by `WorldGate`, which `World::SetCurrent` opens and the current `~World` closes (`re/systems/copy-face-tints.md`, "Off the main
+  thread, and the cog swap"); GameTests `[cog-swap]`.
+
 - **Closing the window crashed** (playtest 2026-11-26, fixed 2026-11-27): the X / Alt+F4 destroyed the window and,
   with `bAlwaysActive`, one more frame resized its swap chain; `WM_CLOSE` now quits as `qqq` does
   (`docs/re/systems/game-window.md`, `repro quit-close-window`).
@@ -506,6 +512,11 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   `fus-ro-dah-guest-hits-host`, `guest-drags-dead-host` (`bugs.md`, "Found by the timed run of 2026-12-03"). The duo
   lock no longer caps a keeper's hold while a batch of its checkout is joined (`capped_hold`): `duo --keep-running`
   then `scenario` was taken from 15 min in.
+- **2026-12-04: a guest's console `teachword` / `unlockword` teach its own player.** Since `40ce2524e` the guest sent
+  them to the host (no reference function), so the host's player learned the guest's words (measured), and the guest's
+  shout scenarios failed (`fus-ro-dah-guest-hits-host`, `shout-disintegrates-lying-host`; no cast inferred, 3/3 fixed). A non-reference console
+  function whose handler calls a player's progression now runs on the guest's game (`console.md`, "A guest's
+  `teachword` / `unlockword`"); scenario `guest-console-teaches-own-word`, a GameTests console flow, unit cases.
 - **2026-12-03: the suite's health check, first fixes.** The two slowest `GameTests` cases (the copy's graph loop,
   48 s and 27 s, `animation_replay_flows.cpp`) set the gate's GameTests time: their fake loop is now 800 frames, not
   4000 (9.7 s and 5.5 s; 64 of 64 at load 26). `check_scenarios.py` compares the registry's names at the base and the branch

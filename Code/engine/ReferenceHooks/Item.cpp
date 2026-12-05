@@ -82,7 +82,7 @@ void HookAddInventoryItem(TESObjectREFR* apThis, TESBoundObject* apItem, ExtraDa
         InventoryChangeEvent event(apThis->formID, std::move(item));
         event.StoryGiven = GuestScripts::StoryGiving();
         event.AliasHeld = apExtraData && apExtraData->Contains(ExtraDataType::AliasInstanceArray);
-        World::Runner().Trigger(std::move(event));
+        World::Post(std::move(event));
     }
 
     spdlog::debug("Adding inventory item {:X} to {:X}", apItem->formID, apThis->formID);
@@ -103,7 +103,7 @@ void SendRemoval(TESObjectREFR* apRef, TESBoundObject* apItem, int32_t aCount, E
     item.Count = -aCount;
     InventoryChangeEvent event(apRef->formID, std::move(item));
     event.MovedTo = apTarget ? apTarget->formID : 0;
-    World::Runner().Trigger(std::move(event));
+    World::Post(std::move(event));
 }
 
 // The holder's stacks of the item before and after aCall, the difference raised as item changes (ItemChanges::Diff).
@@ -119,7 +119,7 @@ template <class TCall> static auto SendsTaken(TESObjectREFR* apOwner, TESBoundOb
     {
         InventoryChangeEvent event(apOwner->formID, std::move(change));
         event.MovedTo = apTarget && event.Item.Count < 0 ? apTarget->formID : 0;
-        World::Runner().Trigger(std::move(event));
+        World::Post(std::move(event));
     }
     return result;
 }
@@ -171,14 +171,14 @@ HookRemoveInventoryItem(TESObjectREFR* apThis, BSPointerHandle<TESObjectREFR>* a
         if (apExtraList)
             TESObjectREFR::GetItemFromExtraData(item, apExtraList);
         item.Count = -aCount;
-        World::Runner().Trigger(InventoryChangeEvent(apThis->formID, std::move(item), true));
+        World::Post(InventoryChangeEvent(apThis->formID, std::move(item), true));
 
         ScopedInventoryOverride _;
         ScopedItemRemovalOverride __;
         BSPointerHandle<TESObjectREFR>* pResult =
             RealRemoveInventoryItem(apThis, apResult, apItem, aCount, aReason, apExtraList, apMoveToRef, apDropLoc, apRotate);
         if (const TESObjectREFR* pDropped = pResult ? TESObjectREFR::GetByHandle(pResult->handle.iBits) : nullptr)
-            World::Runner().Trigger(ItemDroppedEvent{pDropped->formID});
+            World::Post(ItemDroppedEvent{pDropped->formID});
         return pResult;
     }
     ScopedItemRemovalOverride _;
@@ -278,7 +278,7 @@ template <class TCall> static auto ImprovesStack(ExtraContainerChanges::Data* ap
     auto result = aCall();
     if (pOwner && !ScopedInventoryOverride::IsOverriden())
         for (auto& change : ItemChanges::Diff(cBefore, cStacks()))
-            World::Runner().Trigger(InventoryChangeEvent(pOwner->formID, std::move(change)));
+            World::Post(InventoryChangeEvent(pOwner->formID, std::move(change)));
     return result;
 }
 

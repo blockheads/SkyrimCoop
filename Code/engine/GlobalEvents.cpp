@@ -6,6 +6,7 @@
 #include <Forms/Script.h>
 #include <Forms/TESGlobal.h>
 #include <PlayerCharacter.h>
+#include <Papyrus/NativeReach.h>
 #include <ScriptAssignments.h>
 #include <HookSwitch.h>
 #include <Hooks/FunctionHook.h>
@@ -77,7 +78,7 @@ bool HookOperation(void* apContext, Script* apScript, uint32_t aOpcode, TESObjec
         {
             if (aOpcode == 0x15)
             {
-                World::Runner().Trigger(GuestConsoleCommandEvent{0, {}, std::string(cLine)});
+                World::Post(GuestConsoleCommandEvent{0, {}, std::string(cLine)});
                 return true;
             }
             if (aOpcode >= 0x100)
@@ -88,14 +89,19 @@ bool HookOperation(void* apContext, Script* apScript, uint32_t aOpcode, TESObjec
                     if (IsConsoleSpawnCommand(cpFn->functionName))
                         pTarget = apTarget ? apTarget : PlayerCharacter::Get();
                     const bool cIsLocalPlayer = pTarget != nullptr && pTarget == PlayerCharacter::Get();
+                    // Read the handler only where it can change the route: a non-reference world function.
+                    const bool cProgress = aOpcode >= kScriptFunctionOpcodeBase && cpFn->referenceFunction == 0 &&
+                                           !cpFn->conditionFunction &&
+                                           NativeReach::CallOf(reinterpret_cast<uintptr_t>(cpFn->executeFunction)).Kind ==
+                                               NativeReach::Call::kProgress;
                     if (ClassifyConsoleCommand(aOpcode, cpFn->functionName, cpFn->referenceFunction != 0,
-                                               cpFn->conditionFunction != nullptr, cIsLocalPlayer) == ConsoleRoute::kHost)
+                                               cpFn->conditionFunction != nullptr, cIsLocalPlayer, cProgress) == ConsoleRoute::kHost)
                     {
                         GuestConsoleCommandEvent event;
                         if (GuestEngine::ResolveConsoleTarget(pTarget, event.TargetActorId, event.TargetObject))
                         {
                             event.Line = StripConsoleTargetPrefix(cLine);
-                            World::Runner().Trigger(std::move(event));
+                            World::Post(std::move(event));
                             return true;
                         }
                     }
