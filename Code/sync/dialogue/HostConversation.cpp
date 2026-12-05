@@ -46,8 +46,11 @@ bool HostConversation::OnTalk(uint32_t aActorFormId) noexcept
 {
     // The conversation runs without its menu: talking to its NPC opens it.
     auto& bridge = m_dialogue.Bridge();
-    const auto cTalk = DialogueMenuPolicy::DecideHostTalk(bridge.IsMenuOpen(), m_dialogue.Conversation() != 0,
-                                                          aActorFormId == bridge.GetSpeaker(), bridge.IsSayingGoodbye());
+    // Under way from the engine's start of a guest's ask, before the open tells this service (dialogue.md, "The
+    // host talking as a guest's conversation starts").
+    const bool cUnderWay = m_dialogue.Conversation() != 0 || bridge.GetSpeaker() != 0;
+    const auto cTalk = DialogueMenuPolicy::DecideHostTalk(bridge.IsMenuOpen(), cUnderWay, aActorFormId == bridge.GetSpeaker(),
+                                                          bridge.IsSayingGoodbye());
     if (cTalk == DialogueMenuPolicy::HostTalk::Engine)
         return false;
     if (cTalk == DialogueMenuPolicy::HostTalk::Ignore)

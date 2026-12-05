@@ -118,8 +118,17 @@ nlohmann::json Heap(Harness&, const nlohmann::json&)
     return {{"ok", true}, {"recording", HeapHistory::Recording()}, {"double_frees", HeapHistory::DoubleFrees()}};
 }
 
-constexpr Command cCommands[] = {
-    {"memory_sites", false, &MemorySites}, {"perf", false, &Perf}, {"stack_walk_check", false, &StackWalkCheck}, {"heap", false, &Heap}};
+// {"cmd": "flush_log"}: writes the plugin log's buffered lines (it flushes on warnings and each second), so a reader
+// of the file sees every line logged so far.
+nlohmann::json FlushLog(Harness&, const nlohmann::json&)
+{
+    spdlog::default_logger()->flush();
+    return {{"ok", true}};
+}
+
+constexpr Command cCommands[] = {{"memory_sites", false, &MemorySites}, {"perf", false, &Perf},
+                                 {"stack_walk_check", false, &StackWalkCheck}, {"heap", false, &Heap},
+                                 {"flush_log", false, &FlushLog}};
 } // namespace
 
 std::span<const Command> MemoryCommands()

@@ -13,6 +13,34 @@ TEST_CASE("A dialogue refresh restores a hidden list even when its options did n
     CHECK(NeedsRefill(false, true, true));
 }
 
+TEST_CASE("An engine's voice ready locks the menu only with the list it came with", "[dialogue]")
+{
+    using DialogueMenuPolicy::EngineShow;
+    using DialogueMenuPolicy::PassesVoiceReady;
+    using DialogueMenuPolicy::PickLock;
+    for (const auto cLock : {PickLock::Unarmed, PickLock::Running, PickLock::Open, PickLock::Spent})
+        CHECK(PassesVoiceReady(EngineShow::Shown, cLock));
+    for (const auto cShow : {EngineShow::AlreadyShown, EngineShow::Held})
+    {
+        CHECK_FALSE(PassesVoiceReady(cShow, PickLock::Open));    // the copy's own line ended: nothing new
+        CHECK_FALSE(PassesVoiceReady(cShow, PickLock::Running)); // would restart the running lock
+        CHECK(PassesVoiceReady(cShow, PickLock::Unarmed));       // a new menu would never take a pick
+        CHECK(PassesVoiceReady(cShow, PickLock::Spent));         // nor one whose pick took the last
+    }
+}
+
+TEST_CASE("The SWF's pick lock is read from its flag, its timer and the picks since the last voice ready", "[dialogue]")
+{
+    using DialogueMenuPolicy::PickLock;
+    using DialogueMenuPolicy::PickLockOf;
+    CHECK(PickLockOf(false, false, false) == PickLock::Unarmed); // a new SWF: no timer yet
+    CHECK(PickLockOf(false, false, true) == PickLock::Unarmed);  // a pick in the last menu
+    CHECK(PickLockOf(false, true, false) == PickLock::Running);
+    CHECK(PickLockOf(false, true, true) == PickLock::Spent);
+    CHECK(PickLockOf(true, true, false) == PickLock::Open);
+    CHECK(PickLockOf(true, false, true) == PickLock::Open);
+}
+
 TEST_CASE("The host offers a list its engine shows, and none the engine says on its own", "[dialogue]")
 {
     using DialogueMenuPolicy::OffersList;

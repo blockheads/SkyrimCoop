@@ -10,6 +10,7 @@
 #include <Misc/MenuTopicManager.h>
 #include <HookSwitch.h>
 #include <Hooks/FunctionHook.h>
+#include <Hooks/CallSite.h>
 #include <Hooks/Initializer.h>
 #include <Interface/FxDelegateArgs.h>
 #include <Interface/GFxMovie.h>
@@ -25,6 +26,7 @@
 #include <TESObjectREFR.h>
 #include <VersionDb.h>
 
+#include <array>
 #include <atomic>
 #include <map>
 #include <mutex>
@@ -49,6 +51,10 @@ std::vector<IDialogueBridge::Option> s_shownElsewhere;
 // A show the List filter held (its aNewList, -1: none): the party's list, once here, is shown by it, since only the
 // engine's show (52857) takes the menu from its greeting to its list (a refill leaves it greeting; Tab then only skips).
 std::atomic<int8_t> s_heldShow{-1};
+// What HookShowList did with the engine's last show (Advance's and SkipLine's voice ready follows).
+DialogueMenuPolicy::EngineShow s_lastShow = DialogueMenuPolicy::EngineShow::Shown;
+// The SWF's TopicClicked or SkipText since the last voice ready: each takes its bAllowProgress (onItemSelect).
+bool s_pickedSinceVoiceReady = false;
 // A list build's topics (AddTopic's), each with the line every other player's character gets for it (Judged).
 struct Judgement
 {
@@ -67,6 +73,8 @@ GFxMovie* DialogueMovie() noexcept;
 std::optional<double> ReadNumber(const GFxMovie& acMovie, const char* acpPath) noexcept;
 // The SWF's eMenuState (DialogueMenuPolicy::kTopicListShown...), none without the menu.
 std::optional<double> MenuState(const GFxMovie* apMovie) noexcept;
+// The SWF's pick lock (DialogueMenu.as bAllowProgress).
+DialogueMenuPolicy::PickLock PickLockOf(const GFxMovie* apMovie) noexcept;
 
 uint32_t IdOf(const TESForm* apForm) noexcept
 {
@@ -238,6 +246,7 @@ TTopicClicked* RealTopicClicked = nullptr;
 
 void HookTopicClicked(const FxDelegateArgs* apArgs)
 {
+    s_pickedSinceVoiceReady = true;
     const bool cIndexGiven = apArgs && apArgs->menu && apArgs->numArgs == 1 &&
                              (apArgs->args[0].type & GFxValue::kTypeMask) == GFxValue::kNumber;
     spdlog::info("Dialogue: the menu's click on option {}", cIndexGiven ? static_cast<int64_t>(apArgs->args[0].value.number) : -1);
@@ -252,6 +261,7 @@ TSkipText* RealSkipText = nullptr;
 
 void HookSkipText(const FxDelegateArgs* apArgs)
 {
+    s_pickedSinceVoiceReady = true;
     if (s_filters.Skip)
         s_filters.Skip();
     RealSkipText(apArgs);
@@ -371,6 +381,7 @@ void HookShowList(bool aNewList)
 {
     MenuTopicManager* pManager = MenuTopicManager::Get();
     const auto cList = s_filters.List ? s_filters.List() : std::nullopt;
+    s_lastShow = DialogueMenuPolicy::EngineShow::Shown;
     if (cList && IsBartering())
         return;
     // Held: the party's list for the step is not here yet; the menu keeps what it shows, its own list never.
@@ -380,6 +391,7 @@ void HookShowList(bool aNewList)
             ReplaceOptions(*pManager, s_shownElsewhere);
         spdlog::info("Dialogue: the engine's list (new {}): held for the party's", aNewList);
         s_heldShow = aNewList;
+        s_lastShow = DialogueMenuPolicy::EngineShow::Held;
         return;
     }
     if (!cList)
@@ -388,6 +400,7 @@ void HookShowList(bool aNewList)
     else if (pManager && !ReplaceOptions(*pManager, *cList))
     {
         spdlog::info("Dialogue: the engine's list (new {}): the menu shows the party's already", aNewList);
+        s_lastShow = DialogueMenuPolicy::EngineShow::AlreadyShown;
         return;
     }
     spdlog::info("Dialogue: the engine's list (new {}): the menu shows {}", aNewList, cList ? "the party's" : "its own");
@@ -396,17 +409,50 @@ void HookShowList(bool aNewList)
         EndWhenDone(*pManager);
 }
 
+// Voice ready (52858): queues the SWF's NotifyVoiceReady, which takes no pick for 750 ms (StartProgressTimer).
+using TVoiceReady = void();
+TVoiceReady* RealVoiceReady = nullptr;
+
+void VoiceReady() noexcept
+{
+    s_pickedSinceVoiceReady = false;
+    RealVoiceReady();
+}
+
+// Advance (35285) and SkipLine (35290) call voice ready right after their show (52857): dropped when that show showed
+// nothing new and the SWF's lock needs none. Each site keeps the target it had (another plugin's hook, perhaps).
+constexpr std::array<std::pair<int, ptrdiff_t>, 2> kVoiceReadyAfterShow{{{35285, 0x342}, {35290, 0x168}}};
+template <size_t I> TVoiceReady* s_realAfterShow = nullptr;
+
+template <size_t I> void VoiceReadyAfterShow()
+{
+    const auto cLock = PickLockOf(DialogueMovie());
+    if (s_lastShow != DialogueMenuPolicy::EngineShow::Shown)
+        spdlog::info("Dialogue: the engine's voice ready after a list it did not show, the SWF's lock {}: {}",
+                     static_cast<int>(cLock), DialogueMenuPolicy::PassesVoiceReady(s_lastShow, cLock) ? "sent" : "dropped");
+    if (DialogueMenuPolicy::PassesVoiceReady(s_lastShow, cLock))
+        s_realAfterShow<I>();
+}
+
+template <size_t I> void SwapVoiceReadyAfterShow(uintptr_t aVoiceReady)
+{
+    VersionDbPtr<uint8_t> function(kVoiceReadyAfterShow[I].first);
+    uint8_t* pCall = function.Get() + kVoiceReadyAfterShow[I].second;
+    if (Hooks::CallTarget(pCall) == aVoiceReady)
+        Hooks::SwapCall(pCall, s_realAfterShow<I>, &VoiceReadyAfterShow<I>);
+    else
+        spdlog::error("Dialogue: {}'s voice-ready call missing; its voice ready always reaches the menu", kVoiceReadyAfterShow[I].first);
+}
+
 // An open menu fills its SWF from the list again (51515), sliding it in as a line's choices (52857), and takes a pick
 // 750 ms after its voice-ready call (52858), as after a line.
 void RefillMenu(bool aChoices) noexcept
 {
-    using TVoiceReady = void();
-    POINTER_SKYRIMSE(TVoiceReady, s_voiceReady, 52858);
     if (!IsMenuShown())
         return;
     spdlog::info("Dialogue: the menu refills with the party's list (no pick for 750 ms)");
     RealShowList(aChoices);
-    s_voiceReady.Get()();
+    VoiceReady();
 }
 
 // MenuTopicManager's menu close sink (35272): the dialogue menu closing ends the conversation (shutMenu).
@@ -442,6 +488,11 @@ Hooks::Initializer s_dialogueHooks(
         HOOK_ID(52853, &RealShowMenu, HookShowMenu);
         HOOK_ID(40496, &RealTurnToSpeaker, HookTurnToSpeaker);
         HOOK_ID(52857, &RealShowList, HookShowList);
+        // The sites first: their call still goes to 52858's entry, which the hook then takes.
+        const uintptr_t cVoiceReady = reinterpret_cast<uintptr_t>(VersionDbPtr<uint8_t>(52858).Get());
+        SwapVoiceReadyAfterShow<0>(cVoiceReady);
+        SwapVoiceReadyAfterShow<1>(cVoiceReady);
+        HOOK_ID(52858, &RealVoiceReady, VoiceReady);
         HOOK_ID(35287, &RealBuildList, HookBuildList);
         HOOK_ID(35303, &RealAddTopic, HookAddTopic);
         HOOK_ID(35272, &RealMenuOpenClose, HookMenuOpenClose);
@@ -628,8 +679,9 @@ bool DialogueBridge::ShowList(const std::vector<Option>& acOptions, bool aChoice
     const bool cListShown = MenuState(DialogueMovie()) == DialogueMenuPolicy::kTopicListShown;
     if (const int8_t cHeld = s_heldShow.exchange(-1); cHeld >= 0 && !aResuming)
     {
-        spdlog::info("Dialogue: the party's list, in the show the engine was held from");
+        spdlog::info("Dialogue: the party's list, in the show the engine was held from (no pick for 750 ms)");
         RealShowList(cHeld != 0);
+        VoiceReady();
     }
     else if (DialogueMenuPolicy::NeedsRefill(cReplaced, cListShown, aResuming))
         RefillMenu(aChoices);
@@ -690,6 +742,16 @@ std::optional<double> ReadNumber(const GFxMovie& acMovie, const char* acpPath) n
 std::optional<double> MenuState(const GFxMovie* apMovie) noexcept
 {
     return apMovie ? ReadNumber(*apMovie, "_root.DialogueMenu_mc.eMenuState") : std::nullopt;
+}
+
+// No timer id (iAllowProgressTimerID, setInterval's): the SWF never had a voice ready.
+DialogueMenuPolicy::PickLock PickLockOf(const GFxMovie* apMovie) noexcept
+{
+    GFxValue value{};
+    const bool cAllowProgress = apMovie && apMovie->GetVariable(&value, "_root.DialogueMenu_mc.bAllowProgress") &&
+                                (value.type & GFxValue::kTypeMask) == GFxValue::kBoolean && value.value.boolean;
+    const bool cArmed = apMovie && ReadNumber(*apMovie, "_root.DialogueMenu_mc.iAllowProgressTimerID").has_value();
+    return DialogueMenuPolicy::PickLockOf(cAllowProgress, cArmed, s_pickedSinceVoiceReady);
 }
 
 GFxValue Number(double aValue) noexcept

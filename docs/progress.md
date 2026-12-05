@@ -330,6 +330,17 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   - Start: `profile --route whiterun --stacks` on the playtest machine with a game on the desktop (the duo runs
     off-screen, so it cannot show a display stall), during a stall.
   - Test: `profile --budget p95=33,p99=70,stalls_per_min=6`, compared against the same run on vanilla.
+- **Done 2026-12-04: the dialogue duo flows of the timed run of 2026-12-03.** A guest's menu now locks for 750 ms only
+  when its list changes: Advance's and SkipLine's voice-ready calls (52858) are swapped, and the one after a show we
+  held or skipped is dropped unless the SWF's lock (read from the SWF, not timed) needs it; the held list's release
+  sends its own (`follower-hireling`, `dialogue-question-answered-by-who-can`;
+  [dialogue.md](re/systems/dialogue.md), "A held list's voice ready"). A copy of a fighting NPC holds the fight, so the
+  guest's own engine ignores the talk press as the host's does (`dialogue-refused-start` updated; "Talking to a fighting
+  NPC"). The engine's `PC` console commands (`ModPCMiscStat`) run on the guest's own game (they had raised the host's
+  stats; `dialogue-picker-gets-speech-experience`; [console.md](re/systems/console.md)). The host's E in
+  the frame between its engine starting a guest's conversation and the open joins it, instead of its engine talking
+  again (Lucan's greeting said twice, `dialogue-lucan-claw-under-stress`). GameTests for each, the fake's SWF lock
+  (`VoiceReadyLockMs`) and combat gate (`FakeDialogue::InCombat`).
 - **Done 2026-11-27: the host's E cut a guest's goodbye.** Pressing E on an NPC answering a guest's goodbye (Lucan's
   golden claw, playtest 2026-11-26) opened the host's menu mid-line, whose fill ends the conversation on `forceGoodbye`
   (51515) for everyone; the host's talk now waits the goodbye out (`re/systems/dialogue.md`, "The host talking to an

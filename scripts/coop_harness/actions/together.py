@@ -323,7 +323,10 @@ class TogetherActions:
         return {"pressed": True}
 
     def voice_log_mark(ctx):
-        """Where each game's plugin log ends now: voice_starts reads the `Voice:` lines after it."""
+        """Where each game's plugin log ends now: voice_starts reads the `Voice:` lines after it. Each log is flushed
+        first: buffered lines written later would land after the mark."""
+        for name in ("", "client"):
+            ctx.player_command(name, {"cmd": "flush_log"})
         ctx.VOICE_LOG_MARK = {name: ctx.plugin_log(name).stat().st_size for name in ("", "client")}
         return ctx.VOICE_LOG_MARK
 
@@ -331,6 +334,7 @@ class TogetherActions:
         """The voice files that game started on the actor since voice_log_mark, counted: its engine's (the host's NPC,
         "Voice: <form> (local) says") or the lines relayed to its copy ("Voice: copy <form> says its owner's")."""
         name = "client" if instance in ("client", "guest") else ""
+        ctx.player_command(name, {"cmd": "flush_log"})
         with open(ctx.plugin_log(name), "rb") as log:
             log.seek(getattr(ctx, "VOICE_LOG_MARK", {}).get(name, 0))
             text = log.read().decode("utf-8", "replace")
