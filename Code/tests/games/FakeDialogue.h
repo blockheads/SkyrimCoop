@@ -88,6 +88,8 @@ struct FakeDialogue final : IDialogueBridge
         if (!MenuOpen)
             return;
         ++VoiceReadies;
+        m_armed = true; // iAllowProgressTimerID set
+        m_pickedSinceVoiceReady = false;
         if (VoiceReadyLockMs <= 0)
         {
             AllowProgress = true;
@@ -158,6 +160,7 @@ struct FakeDialogue final : IDialogueBridge
             return;
         m_pickedShown = true;
         ListShown = false; // the SWF's onSelectionClick, before TopicClicked
+        TakeProgress();
         PickedText = Options[aIndex].Text;
         if (m_filters.Pick && m_filters.Pick(aIndex))
             return;
@@ -197,7 +200,8 @@ struct FakeDialogue final : IDialogueBridge
         else
             Build(std::exchange(m_next, std::nullopt).value_or(m_source));
         // 35285 sends voice ready right after its show (52858); the bridge's hook lets it through or not.
-        if (DialogueMenuPolicy::PassesVoiceReady(m_lastShow, AllowProgress, m_allowAt.has_value()))
+        if (DialogueMenuPolicy::PassesVoiceReady(
+                m_lastShow, DialogueMenuPolicy::PickLockOf(AllowProgress, m_armed, m_pickedSinceVoiceReady)))
             VoiceReady();
     }
     // The said line's end fragment returns (TopicResultCallBack 25644): the line's end goes on.
@@ -223,6 +227,7 @@ struct FakeDialogue final : IDialogueBridge
     {
         if (!MenuOpen || ListShown || !AllowProgress)
             return;
+        TakeProgress();
         if (m_filters.Skip)
             m_filters.Skip();
         SkipLine();
@@ -237,7 +242,10 @@ struct FakeDialogue final : IDialogueBridge
     {
         if (MenuState() == 0)
         {
-            if (AllowProgress && m_filters.Skip)
+            if (!AllowProgress)
+                return;
+            TakeProgress();
+            if (m_filters.Skip)
                 m_filters.Skip();
             return;
         }
@@ -322,6 +330,7 @@ struct FakeDialogue final : IDialogueBridge
         MenuOpen = aShowMenu;
         AllowProgress = !aShowMenu; // a new SWF takes no pick until a voice ready
         m_allowAt.reset();
+        m_armed = !aShowMenu;
         if (GreetingArms)
             VoiceReady();
         m_greeting = aShowMenu;
@@ -352,6 +361,7 @@ struct FakeDialogue final : IDialogueBridge
         }
         MenuOpen = Speaker != 0;
         m_pickedShown = false;
+        m_armed = false; // a new SWF
         // No voice ready while a line is said (Skyrim 2026-11-09, dialogue-host-joins-mid-line): no pick until it ends.
         AllowProgress = !std::exchange(m_suspended, false) && !m_next;
         // The menu opens on the list the engine holds (52857), the last step's while a line is said.
@@ -648,6 +658,15 @@ struct FakeDialogue final : IDialogueBridge
     bool m_heldShow = false;
     DialogueMenuPolicy::EngineShow m_lastShow = DialogueMenuPolicy::EngineShow::Shown; // the last build's show
     std::optional<GameClock::Point> m_allowAt; // the SWF's lock ends
+    bool m_armed = true;                       // the SWF had a voice ready (its iAllowProgressTimerID)
+    bool m_pickedSinceVoiceReady = false;      // the bridge's: a TopicClicked or SkipText since the last voice ready
+    // A press the SWF passes on (onItemSelect) takes its bAllowProgress, when the lock is modelled.
+    void TakeProgress() noexcept
+    {
+        m_pickedSinceVoiceReady = true;
+        if (VoiceReadyLockMs > 0)
+            AllowProgress = false;
+    }
     bool m_goodbye = false; // forceGoodbye: the line being said ends the conversation
     std::optional<Option> m_endScript; // the said line's end fragment, run at its end
     bool m_scriptPending = false;      // its line ended, the fragment not returned yet

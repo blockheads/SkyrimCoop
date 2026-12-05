@@ -794,8 +794,18 @@ GameTests "A guest's goodbye with an end script (Follow me): the conversation en
 ## A held list's voice ready (1.7.104, 2026-12-04)
 
 Bugs "The guest's menu never takes a pick" (`follower-hireling`, `dialogue-question-answered-by-who-can`, each failing
-alone on the duo). The SWF takes a pick only 750 ms after a voice ready (52858 -> `NotifyVoiceReady` ->
-`DialogueMenu.as` `OnVoiceReady`, which restarts its `bAllowProgress` timer; any accepted press clears it).
+alone on the duo).
+
+Read in the vanilla SWF (`interface\dialoguemenu.swf` from `Skyrim - Interface.bsa`, decompiled with JPEXS ffdec):
+`bAllowProgress` gates every press (`onItemSelect`, `SkipText`).
+
+- It starts false in a new menu (the constructor), with `iAllowProgressTimerID` undefined.
+- A voice ready (52858 -> `NotifyVoiceReady` -> `OnVoiceReady` -> `StartProgressTimer`) sets it false, clears the
+  interval and starts a new one: `setInterval(SetAllowProgress, ALLOW_PROGRESS_DELAY)`, 750 ms, into
+  `iAllowProgressTimerID`. `SetAllowProgress` clears the interval (the id stays) and sets it true.
+- A press while it is true sets it false: in `TOPIC_LIST_SHOWN` through `onSelectionClick` -> `TopicClicked` (51509),
+  in `TOPIC_CLICKED` or `SHOW_GREETING` through `SkipText` (51508), in `TRANSITIONING` with no call (a show's own
+  voice ready locks the menu through its slide-in).
 
 Read in IDA (comments there): who sends voice ready, and where.
 
@@ -823,10 +833,12 @@ Measured on the duo (guest logs, harness `dialogue` readout):
   greeting's did not is not read (inferred: queued before the new movie's `InitExtensions` registered its
   `GameDelegate` callbacks); in `follower-guest-recruits` it did arm the SWF.
 
-The fix (`DialogueMenuPolicy::PassesVoiceReady`, `HookVoiceReady`): the hook drops the voice ready that comes right
-after a show it held or skipped (its return address is the show's + 5, a `call rel32`), unless the SWF was never armed
-(no pick and no lock running: `bAllowProgress` reads false through a running lock too, and `StartProgressTimer`
-restarts its interval, so the lock's run is timed from our last voice ready, `kPickLockMs`); the held show's release sends one itself, as `RefillMenu` does. A guest's menu so
+The fix (`DialogueMenuPolicy::PassesVoiceReady`, `VoiceReadyAfterShow`): Advance's and SkipLine's voice-ready calls
+(+0x342 and +0x168, the same on 1.6.1170) are swapped, and the voice ready after a show the list hook held or skipped
+is dropped unless the menu waits for one. The SWF's lock (`PickLockOf`) is read from `bAllowProgress` (true: open),
+`iAllowProgressTimerID` (undefined: never armed) and the bridge's `TopicClicked`/`SkipText` since our last voice ready
+(spent by a pick; else the 750 ms run). A running lock is not restarted. The held show's release sends a voice ready
+itself, as `RefillMenu` does. A guest's menu so
 locks for 750 ms only when its list changes, as single player's does. GameTests "A guest's menu takes a pick once the
 party's list shows, though its copy's greeting armed nothing" and "A guest's engine ending its copy's line leaves the
 party's list taking picks", "A guest's engine ending its copy's line during the menu's lock leaves the lock's end

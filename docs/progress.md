@@ -325,8 +325,9 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
     off-screen, so it cannot show a display stall), during a stall.
   - Test: `profile --budget p95=33,p99=70,stalls_per_min=6`, compared against the same run on vanilla.
 - **Done 2026-12-04: the dialogue duo flows of the timed run of 2026-12-03.** A guest's menu now locks for 750 ms only
-  when its list changes: our hook on the engine's voice ready (52858) drops the one after a show we held or skipped,
-  and the held list's release sends its own (`follower-hireling`, `dialogue-question-answered-by-who-can`;
+  when its list changes: Advance's and SkipLine's voice-ready calls (52858) are swapped, and the one after a show we
+  held or skipped is dropped unless the SWF's lock (read from the SWF, not timed) needs it; the held list's release
+  sends its own (`follower-hireling`, `dialogue-question-answered-by-who-can`;
   [dialogue.md](re/systems/dialogue.md), "A held list's voice ready"). A copy of a fighting NPC holds the fight, so the
   guest's own engine ignores the talk press as the host's does (`dialogue-refused-start` updated; "Talking to a fighting
   NPC"). The engine's `PC` console commands (`ModPCMiscStat`) run on the guest's own game (they had raised the host's
