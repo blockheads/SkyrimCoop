@@ -924,12 +924,10 @@ class CombatActions:
         copy = ctx.other_player(ctx.actors_on(attacker))
         if copy is None:
             raise ctx.failure(f"[{attacker or 'host'}] no copy of the other player")
-        # In the hall, beside the stage (hold_respawn's wolf stands on it): the home spots are in an archway, and a body
-        # fallen against its walls barely drags.
-        stage, home = ctx.stage_spot(), ctx.load_home("")["position"]
-        across = (stage[1] - home[1], home[0] - stage[0])
-        length = math.hypot(*across) or 1.0
-        spot = [stage[0] + across[0] / length * 150.0, stage[1] + across[1] / length * 150.0, stage[2]]
+        # On open floor in the hall, off the stage (hold_respawn's wolf stands on it): a body fallen against a wall or
+        # a table barely drags (duo 2026-12-05: 33 contacts with walls and tables, moved 0 units).
+        stage = ctx.stage_spot()
+        spot = ctx.open_spot(victim, stage, away=[stage])
         ctx.put_player(victim, spot)
         ctx.wait_for(f"[{attacker or 'host'}] the copy of the victim stands in the hall",
                      lambda: math.dist((ctx.actor_place(attacker, copy) or {}).get("position", [0, 0, 0])[:2], spot[:2]) < 40, 5)
@@ -985,11 +983,65 @@ class CombatActions:
                 ctx.console_on("", f"player.setav invisibility {invisible}")
 
 
-    def open_bearing(ctx, instance, at, reach=260.0):
+    def floor_beneath(ctx, instance, x, y, near_z, span=150.0):
+        """The floor's height under (x, y) within `span` of `near_z`, by a ray down that goes on through characters
+        (layer 30) and bodies (32); None when there is none."""
+        top = near_z + span
+        for _ in range(16):  # a lying ragdoll's bones overlap: 6 units past each
+            hit = (ctx.player_command(instance, {"cmd": "ray", "from": [x, y, top], "to": [x, y, near_z - span], "layer": 30})
+                   or {}).get("ray") or {}
+            if not hit.get("hit") or hit.get("layer") not in (30, 32):
+                return hit["point"][2] if hit.get("hit") else None
+            top = hit["point"][2] - 6
+        return None
+
+
+    def open_spot(ctx, instance, around, radius=400.0, step=100.0, need=160.0, away=()):
+        """A floor spot near `around`, on its floor, with `need` units clear in 8 directions at body and waist height
+        (a body falls and is dragged there without meeting a wall or a table), `away`'s points 150 units off. The most
+        open found, once per session (static geometry)."""
+        cached = getattr(ctx, "_open_spot", None)
+        if cached:
+            return cached
+        level = ctx.floor_beneath(instance, around[0], around[1], around[2] + 40)
+        if level is None:
+            raise ctx.failure(f"[{instance or 'host'}] no floor under {[round(v) for v in around]}")
+        best, best_clear = None, -1.0
+        n = int(radius // step)
+        for i in range(-n, n + 1):
+            for j in range(-n, n + 1):
+                x, y = around[0] + i * step, around[1] + j * step
+                if math.hypot(i * step, j * step) > radius or any(math.dist((x, y), p[:2]) < 150 for p in away):
+                    continue
+                floor = ctx.floor_beneath(instance, x, y, level)
+                if floor is None or abs(floor - level) > 10:
+                    continue
+                clear = need + 40
+                for bearing in range(0, 360, 45):
+                    way = (math.sin(math.radians(bearing)), math.cos(math.radians(bearing)))
+                    for lift in (15.0, 60.0):
+                        start = [x, y, floor + lift]
+                        end = [x + way[0] * (need + 40), y + way[1] * (need + 40), floor + lift]
+                        hit = (ctx.player_command(instance, {"cmd": "ray", "from": start, "to": end, "layer": 30}) or {}).get("ray") or {}
+                        if hit.get("hit") and hit.get("layer") not in (30, 32):
+                            clear = min(clear, math.dist(start, hit["point"]))
+                    if clear < need:
+                        break
+                if clear >= need and clear > best_clear:
+                    best, best_clear = [x, y, floor], clear
+        if best is None:
+            raise ctx.failure(f"[{instance or 'host'}] no floor within {radius:.0f} of {[round(v) for v in around]} "
+                              f"with {need:.0f} units clear all round")
+        log(f"[{instance or 'host'}] open spot {[round(v) for v in best]} ({best_clear:.0f} units clear)")
+        ctx._open_spot = best
+        return best
+
+
+    def open_bearing(ctx, instance, at, reach=260.0, bearings=None):
         """The bearing (0 north, 90 east) from `at` with the most open floor: rays at body and waist height in 8
-        directions, the shortest of the two counted. Returns (bearing, clear units)."""
+        directions (or `bearings`), the shortest of the two counted. Returns (bearing, clear units)."""
         best = (0.0, -1.0)
-        for bearing in range(0, 360, 45):
+        for bearing in bearings if bearings is not None else range(0, 360, 45):
             way = (math.sin(math.radians(bearing)), math.cos(math.radians(bearing)))
             clear = reach
             for lift in (15.0, 60.0):
@@ -1017,19 +1069,51 @@ class CombatActions:
         held_from = ctx.ragdoll_of(dragger, copy)[0]["position"]
         # The dragger walks back into open floor: a body pulled against a wall barely moves (its bones pair with the
         # wall's geometry, harness ragdoll_contacts; duo 2026-12-04).
-        bearing, clear = ctx.open_bearing(dragger, held_from)
+        # Across the body from its pelvis: looked at along it, the crosshair ray meets the chest or legs before the
+        # trunk (duo 2026-12-05: the host on the head side picked spine bone 6). Its long axis by its bones' spread.
+        lying = [b["position"] for b in ctx.ragdoll_of(dragger, copy)]
+        mx, my = (sum(p[0] for p in lying) / len(lying), sum(p[1] for p in lying) / len(lying))
+        sxx = sum((p[0] - mx) ** 2 for p in lying)
+        syy = sum((p[1] - my) ** 2 for p in lying)
+        sxy = sum((p[0] - mx) * (p[1] - my) for p in lying)
+        along = math.degrees(0.5 * math.atan2(2 * sxy, sxx - syy))  # from east, counterclockwise
+        across = (90.0 - along + 90.0) % 360.0  # its bearing (0 north, 90 east), turned a right angle
+        # On the body's own floor: a spot up on the stage leaves it out of reach (duo 2026-12-05, 199 units).
+        floor_at = lambda x, y: ctx.floor_beneath(dragger, x, y, held_from[2])
+        level = floor_at(held_from[0], held_from[1])
+        spots = {}
+        for side in (across, (across + 180.0) % 360.0):
+            x, y = held_from[0] + 70 * math.sin(math.radians(side)), held_from[1] + 70 * math.cos(math.radians(side))
+            if level is not None and (floor := floor_at(x, y)) is not None and abs(floor - level) < 20:
+                spots[side] = [x, y, floor + 2]
+        if not spots:
+            raise ctx.failure(f"[{dragger or 'host'}] no spot beside the body's trunk on its floor (bearings {across:.0f}, "
+                              f"{(across + 180) % 360:.0f})")
+        bearing, clear = ctx.open_bearing(dragger, held_from, bearings=list(spots))
         log(f"[{dragger or 'host'}] drags toward bearing {bearing:.0f} ({clear:.0f} units clear)")
-        ctx.place_before(dragger, copy, 70.0, bearing=bearing)
+        ctx.place_before(dragger, copy, 70.0, position=spots[bearing])
         # By its trunk: the grab springs the ragdoll bone under the crosshair (40555), and a spring on a limb only
         # stretches it (duo 2026-12-04: bone 16 moved the body 0 to 6 units in a second, bones 1 to 3 20 to 40).
+        # Aimed from the eyes: a third-person camera's crosshair ray starts behind the player (expect_crosshair).
+        camera = lambda: ctx.player_command(dragger, {"cmd": "camera"})
+        if camera().get("state") in (8, 9):
+            ctx.hold_key(dragger, "f", 0.1)
+            ctx.wait_for(f"[{dragger or 'host'}] first person", lambda: camera().get("state") == 0, 5)
+        picked_index = lambda: ((ctx.game(dragger).rpc({"cmd": "ragdoll", "actor": copy}) or {}).get("picked") or {}).get("ragdoll_index")
         picked = None
         for trunk in TRUNK_BONES:
             ctx.turn_to(instance=dragger, face=ctx.ragdoll_of(dragger, copy)[trunk]["position"])
-            picked = ((ctx.game(dragger).rpc({"cmd": "ragdoll", "actor": copy}) or {}).get("picked") or {}).get("ragdoll_index")
+            with contextlib.suppress(TestFailure):
+                ctx.wait_for(f"[{dragger or 'host'}] the crosshair picks bone {trunk}", lambda: picked_index() in TRUNK_BONES, 1)
+            picked = picked_index()
             if picked in TRUNK_BONES:
                 break
         else:
-            raise ctx.failure(f"[{dragger or 'host'}] the crosshair finds no trunk bone of {copy:X} (last picked {picked})")
+            seen = camera()
+            looking = seen.get("looking") or {}
+            hit = f"{looking.get('ref') or 0:X} at {looking.get('distance', 0):.0f} units" if looking.get("hit") else "nothing"
+            raise ctx.failure(f"[{dragger or 'host'}] the crosshair finds no trunk bone of {copy:X} (last picked {picked}; "
+                              f"camera state {seen.get('state')}, crosshair {seen.get('crosshair') or 0:X}, the view ray meets {hit})")
         ctx.grab(instance=dragger, target=copy)
         stood = ctx.player_snapshot(dragger)["placement"]["position"]
         trace = RagdollTrace(ctx, "drag-dead-player", {dragger: {copy: "the dragger's copy"}, victim: {0x14: "the dead player"}})
@@ -1041,11 +1125,14 @@ class CombatActions:
             raise
         walked = math.dist(stood, ctx.player_snapshot(dragger)["placement"]["position"])
         held = ctx.local_player(dragger).get("grabbed") == copy
-        ctx.hold_key(dragger, "e", 0.1)
         dragged = math.dist(held_from, ctx.ragdoll_of(dragger, copy)[0]["position"])
+        # Read while still held: what the bones are paired with (a pin shows as a partner they grind on).
+        contacts = ctx.ragdoll_contacts(dragger, copy) if dragged < 5 else {}
+        ctx.hold_key(dragger, "e", 0.1)
         if dragged < 5:
             raise ctx.failure(f"[{dragger or 'host'}] the drag moved its copy only {dragged:.0f} units on its own game "
-                              f"(by bone {picked}; the dragger walked {walked:.0f}, still holding it {held})")
+                              f"(by bone {picked}; the dragger walked {walked:.0f}, still holding it {held}; "
+                              f"its bones paired with {contacts})")
         ctx.ragdoll_lies_as_owner(owner=victim, actor=0x14, other=dragger, copy=copy)
         moved = math.dist(before, ctx.ragdoll_of(victim, 0x14)[0]["position"])
         if moved < dragged / 2:

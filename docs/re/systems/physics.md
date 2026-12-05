@@ -425,8 +425,20 @@ this game still simulated waited while the others were put: 5 bodies were put al
 body. Those 5 stayed queued (`BodyService`'s `m_ragdollRests`, retried by `Apply` every update until something
 erases them; which path erases or refills them after the owner's own rest was not traced) past the player's respawn
 and steered its next corpse back to the old spot (`step 5` at the next death; the copy kept the rest declared before
-it, 24 units off). Now an actor's rest waits while this game simulates any of its queued bones, and `BodyBridge::RestRagdoll` drops one for this game's own actor up again (a standing copy keeps its owner's: a
-knocked owner's rest takes it down).
+it, 24 units off). Now an actor's rest waits while this game simulates any bone of it, held ones included
+(`Keeper::SimulatesActor`), and `BodyBridge::RestRagdoll` drops one for this game's own actor up again (a standing
+copy keeps its owner's: a knocked owner's rest takes it down).
+
+- **Held bones count too** (Codex review of #215). A grab claims only the dynamic bones (`GuestEngine::ReadHeld` reads
+  `Dynamic`), and taking a bone drops its queued rest (`GuestBodies::Took`). So a bone not taken kept its queued rest
+  and was put while the hand still pulled the others (GameTests: 32 puts in a 30-frame drag before, none after).
+- **Every claimed bone is cleared by the host's rejection.** `HostBodies::OnStates` rejects each bone a superseded
+  guest streams, so a grab's claims all end there; GameTests' late-joiner flow sent bone 0's rejection only.
+
+Aiming at the trunk (duo 2026-12-05, harness `camera` and `ragdoll`'s `picked`): from the head side, looking along a
+lying body, the crosshair ray to the pelvis meets the spine or an arm first (picked bone 6), and the grab springs
+that bone. The drag flows now stand across the body's long axis from the pelvis, on the body's own floor: a spot
+beside the QASmoke stage put the host 92 units up, 199 units from the body and out of reach.
 
 ## Woken still: awake is not moving (2026-11-13)
 

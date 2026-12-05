@@ -105,9 +105,10 @@ void BodyService::Hold(const BodyKey& acKey, bool aHeld) noexcept
 
 void BodyService::EndRagdoll(uint32_t aSessionId, uint64_t aTick) noexcept
 {
-    std::erase_if(m_ragdollRests, [aSessionId, aTick](const auto& acRest) {
-        return acRest.first.Actor == aSessionId && acRest.second.first <= aTick;
-    });
+    if (std::erase_if(m_ragdollRests, [aSessionId, aTick](const auto& acRest) {
+            return acRest.first.Actor == aSessionId && acRest.second.first <= aTick;
+        }))
+        spdlog::info("BodyService: another game's rest of {:x}'s ragdoll ended", aSessionId);
 }
 
 void BodyService::KnockDown(uint32_t aCopyFormId) noexcept
@@ -254,7 +255,11 @@ void BodyService::Apply() noexcept
         const uint32_t cCopy = ActorOf(cRest.Key.Actor);
         const BodyFrame cFrame{.Key = cRest.Key, .Position = cRest.Position, .Rotation = cRest.Rotation, .Knocked = cRest.Knocked};
         if (!cCopy || !m_bridge.RestRagdoll(cRest, cCopy) || !m_bridge.Drive(cFrame, cCopy))
+        {
+            if (cCopy && cRest.Key.Index == 0)
+                spdlog::info("BodyService: another game's rest of {:x}'s ragdoll dropped: not put on {:X}", cRest.Key.Actor, cCopy);
             it = m_ragdollRests.erase(it);
+        }
         else
             ++it;
     }
