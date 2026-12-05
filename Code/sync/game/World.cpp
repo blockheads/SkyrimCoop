@@ -165,6 +165,8 @@ World::~World()
     // The services live in the registry's context, which is destroyed after our own members: their
     // connections to m_dispatcher would be released against a dispatcher already gone (it crashed
     // hot reloads now and then). They go first, newest first.
+    if (s_pCurrent == this)
+        WorldGate::Close(); // hooks on other threads find no World from here; the services still do
     m_pEngine->Stopping(*this);
     ctx().erase<FollowerService>();
     ctx().erase<SaveService>();
@@ -242,18 +244,31 @@ World& World::Get() noexcept
     return *s_pCurrent;
 }
 
+// Hooks on other threads reach the World only through the gate: it opens with a World and closes before there is none.
 void World::SetCurrent(World* apWorld) noexcept
 {
+    if (!apWorld)
+        WorldGate::Close();
     s_pCurrent = apWorld;
+    if (!apWorld)
+        return;
 #if COOP_TEST_HARNESS || defined(DEBUG)
-    if (apWorld)
-        s_mainThread = std::this_thread::get_id();
+    s_mainThread = std::this_thread::get_id();
 #endif
+    WorldGate::Open();
 }
 
 RunnerService& World::Runner() noexcept
 {
     return s_pCurrent->m_runner;
+}
+
+bool World::Queue(std::function<void()> aFunctor) noexcept
+{
+    const WorldGate::Reader cWorld;
+    if (cWorld)
+        Runner().Queue(std::move(aFunctor));
+    return static_cast<bool>(cWorld);
 }
 
 bool World::Hosts() noexcept

@@ -138,7 +138,7 @@ void HookPutCreatedPackage(Actor* apThis, TESPackage* apPackage, bool aRunOnce, 
         return;
 
     RealPutCreatedPackage(apThis, apPackage, aRunOnce, aCreated, aAllowFromFurniture);
-    World::Runner().Trigger(AiStateChangeEvent{apThis->formID});
+    World::Post(AiStateChangeEvent{apThis->formID});
 }
 
 // Actor::GetCurrentPackage (37399): what GetIsCurrentPackage (21529) and Papyrus read.

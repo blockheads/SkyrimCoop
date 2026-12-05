@@ -30,7 +30,7 @@ namespace
 void Raise(const TESObjectREFR* apActor) noexcept
 {
     if (apActor)
-        World::Runner().Trigger(AiStateChangeEvent{apActor->formID});
+        World::Post(AiStateChangeEvent{apActor->formID});
 }
 
 struct PackageSink final : BSTEventSink<TESPackageEvent>
@@ -69,7 +69,7 @@ struct SceneSink final : BSTEventSink<TESSceneEvent>
 {
     BSTEventResult OnEvent(const TESSceneEvent*, const EventDispatcher<TESSceneEvent>*) override
     {
-        World::Runner().Trigger(AiStateChangeEvent{});
+        World::Post(AiStateChangeEvent{});
         return BSTEventResult::kOk;
     }
 };
@@ -211,7 +211,7 @@ int HookSetCommandingActor(AIProcess* apThis, uint32_t* apCommanderHandle, Actor
 {
     const int cResult = RealSetCommandingActor(apThis, apCommanderHandle, apActor, apEffect);
     if (apActor && s_users.load(std::memory_order_relaxed))
-        World::Runner().Trigger(AiStateChangeEvent{apActor->formID});
+        World::Post(AiStateChangeEvent{apActor->formID});
     return cResult;
 }
 

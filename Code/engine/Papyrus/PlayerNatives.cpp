@@ -67,7 +67,7 @@ BSScript::CallResult Wait(BSScript::IFunction* apFunction, BSScript::Stack& aSta
     }
     reinterpret_cast<BSScript::VirtualMachine*>(apVm)->WaitOnLatent(aStack.stackId);
     aEvent.ReplyId = aStack.stackId;
-    World::Runner().Trigger(std::move(aEvent));
+    World::Post(std::move(aEvent));
     return BSScript::CallResult::kInProgress;
 }
 
@@ -102,7 +102,7 @@ BSScript::CallResult SendToHost(BSScript::IFunction* apFunction, BSScript::Stack
     if (apFunction->GetReturnType().type == BSScript::Variable::kBoolean)
         aStack.returnValue.Set(true);
     spdlog::info("PlayerNatives: {}.{} from this guest's script goes to the host", aCall.Class, aCall.Function);
-    World::Runner().Trigger(RoutedCallEvent{.To = CallTo::kHost, .Call = std::move(aCall)});
+    World::Post(RoutedCallEvent{.To = CallTo::kHost, .Call = std::move(aCall)});
     return BSScript::CallResult::kCompleted;
 }
 
@@ -113,7 +113,7 @@ BSScript::CallResult SendToGuest(BSScript::IFunction* apFunction, BSScript::Stac
     if (apFunction->GetReturnType().type == BSScript::Variable::kEmpty)
     {
         aStack.returnValue.Clear();
-        World::Runner().Trigger(std::move(event));
+        World::Post(std::move(event));
         return BSScript::CallResult::kCompleted;
     }
     return Wait(apFunction, aStack, apVm, std::move(event));

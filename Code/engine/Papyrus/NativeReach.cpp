@@ -116,6 +116,7 @@ const Sinks& EngineSinks() noexcept
     POINTER_SKYRIMSE(void, s_lightLevel, 37775);          // Actor::GetLightLevel
     // A player's progression: any script's but a body's (rewards), or the story's only (kept on a guest's character).
     POINTER_SKYRIMSE(void, s_setPlayerKnows, 14639);      // TESForm::SetPlayerKnows: a word taught or unlocked
+    POINTER_SKYRIMSE(void, s_unlockWord, 40630);          // PlayerCharacter::UnlockWord (0x680): the console's UnlockWord
     POINTER_SKYRIMSE(void, s_incrementSkill, 55616);      // IncrementSkillFromPapyrus
     POINTER_SKYRIMSE(void, s_addPerk, 40681);             // PlayerCharacter::AddPerk (Actor vtable 0x7D8)
     POINTER_SKYRIMSE(void, s_removePerk, 40682);          // PlayerCharacter::RemovePerk (0x7E0)
@@ -163,7 +164,7 @@ const Sinks& EngineSinks() noexcept
         constexpr Reach cReward{Call::kProgress, {.AnyScript = true}};
         constexpr Reach cStory{Call::kProgress, {}};
         constexpr Reach cStoryOnCopy{Call::kProgress, {.OnCopy = true}};
-        for (const auto* pFunction : {&s_setPlayerKnows, &s_incrementSkill, &s_addPerk, &s_removePerk})
+        for (const auto* pFunction : {&s_setPlayerKnows, &s_unlockWord, &s_incrementSkill, &s_addPerk, &s_removePerk})
             cAdd(*pFunction, cReward);
         cAdd(s_modActorValue, cReward, 0);
         cAdd(s_addSkillExperience, cStory);
@@ -392,6 +393,14 @@ Reach CallOf(BSScript::IFunction* apFunction) noexcept
     std::unique_lock _{s_callsLock};
     s_calls.emplace(apFunction, call);
     return call;
+}
+
+Reach CallOf(uintptr_t aFunction) noexcept
+{
+    if (!Game().Contains(aFunction) || !IsCode(aFunction))
+        return {};
+    std::scoped_lock _{s_lock};
+    return ClassifyCallback(aFunction);
 }
 
 bool ReachesThisPlayer(BSScript::IFunction* apFunction) noexcept

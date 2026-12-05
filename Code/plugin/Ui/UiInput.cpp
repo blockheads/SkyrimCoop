@@ -112,7 +112,7 @@ bool Take(const InputEvent* apChain) noexcept
             if (direction)
             {
                 if (cButton.IsPress())
-                    World::Runner().Trigger(SpectateCycleEvent{direction});
+                    World::Post(SpectateCycleEvent{direction});
                 buttons = true;
                 continue;
             }

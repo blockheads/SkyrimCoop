@@ -105,7 +105,7 @@ every other section needs the duo.
 
 - [The guest's menu never takes a pick](#the-guests-menu-never-takes-a-pick): small
 - [A guest's game hangs at barter](#a-guests-game-hangs-at-barter): small
-- [A guest crash in the head update](#a-guest-crash-in-the-head-update): small
+- [A guest read freed memory in the head update](#a-guest-read-freed-memory-in-the-head-update): small
 - [The host's combat flag after a live scene](#the-hosts-combat-flag-after-a-live-scene): small
 - [Seen in the audit of 2026-12-01](#seen-in-the-audit-of-2026-12-01): small
 - [Seen in the gate's shuffled run of 2026-12-01](#seen-in-the-gates-shuffled-run-of-2026-12-01): small
@@ -117,7 +117,6 @@ every other section needs the duo.
 
 **Found by the timed run of 2026-12-03**
 
-- [No three-word shout event from the guest](#no-three-word-shout-event-from-the-guest): small
 - [A guest's witnessed theft charges nobody](#a-guests-witnessed-theft-charges-nobody): small
 - [A ridden-across horse's copy gone](#a-ridden-across-horses-copy-gone): small
 - [A party quest item left on the copies](#a-party-quest-item-left-on-the-copies): small
@@ -1147,7 +1146,7 @@ Size: small. Needs: the duo.
     scenario's fix (barter's stock merges the merchant's own lists, 0x14023D080: `InventoryChanges::MergeInto`,
     16135, read in IDA, journal `agent-fabien-crashes.tsv`). The hang's cause is open: nothing here ties it to the merge.
 
-### A guest crash in the head update
+### A guest read freed memory in the head update
 
 Stands alone: one crash.
 
@@ -1161,13 +1160,9 @@ Size: small. Needs: the duo.
   `BSDynamicTriShape` "MaleHeadNord", its facegen material, and Character `FF000DFA`. Its other two reruns failed
   differently: an NPC's facing (Enthir, 23 degrees) and 18 banner poses at the end, then the guest stopped answering.
   The crash log: the guest's `SKSE/crash-2026-12-01-15-58-37.log`. PR #190 changed the head hook.
-- **Again in the gate's shuffled run (2026-12-01), `party-panel`, 1 of 5:** during the flow's cog swap the guest
-  crashed in our plugin reading `0x388` (`mov r8d, [rbx]`), a `QueuedHead` and a `BSFadeNode` "skeleton.nif" in the
-  registers: `SKSE/crash-2026-12-01-22-16-26.log`. Not shown to be the same fault.
-- **Again in the timed run (2026-12-03), `hands-survive-reload-host-player`, its first step:** the guest crashed
-  reading `0x388` (`mov r8d, [rbx]`, `SkyrimCoop.dll+123E2B7`) in the `ActorHeadUpdateEvent` handler's lambda during
-  the host's cog swap, Ysolda's `Character` and "skeleton_female.nif" on the stack:
-  `SKSE/crash-2026-12-03-18-03-11.log` (the worktree's guest prefix). The same read as `party-panel`'s.
+- The `0x388` reads of `party-panel` and `hands-survive-reload-host-player` (no World in a cog swap) were fixed
+  2026-12-04 (`re/systems/copy-face-tints.md`, "Off the main thread, and the cog swap"). This one is not shown to be
+  the same: `~World` nulls the pointer before its memory goes, and nothing showed a swap in progress.
 
 ### The host's combat flag after a live scene
 
@@ -1262,19 +1257,6 @@ Size: small. Needs: the duo, then GameTests `physics_flows.cpp` (the knockdown c
 
 `agent/duo-timed-run` on `33f1a121a`: the full run once, shuffled, then 20 flows 5x shuffled
 ([the run](audit/timed-run-2026-12-03.md)). One run each unless counted.
-
-### No three-word shout event from the guest
-
-`fus-ro-dah-guest-hits-host` 0 of 6 (3 of 4 in the audit) and `shout-disintegrates-lying-host` 0 of 1: the guest is
-taught the three Unrelenting Force words, equips the shout (its console says so), holds the Shout key 120 game frames
-(the press and release reach every sink, "continue"), and no `spell_cast` event with the player as caster and the
-three-word spell comes within 5 s. Measured only that: whether the guest cast nothing, a weaker word, or the shout
-without our event is not known. The host's side,
-`fus-ro-dah-host-hits-guest`, passed.
-
-Agent task: trace the guest's shout through the hold (`trace_start`): its graph events and the spell it casts.
-
-Size: small. Needs: the duo.
 
 ### The host crashes disabling a staged wolf
 

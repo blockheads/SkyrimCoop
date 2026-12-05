@@ -20,7 +20,7 @@ struct LoadedSink final : BSTEventSink<TESObjectLoadedEvent>
         {
             if (auto* pObject = Cast<TESObjectREFR>(TESForm::GetById(apEvent->formID)))
                 ReferenceStates::ApplyDeferred(*pObject);
-            World::Runner().Trigger(ReferenceLoadedEvent{apEvent->formID});
+            World::Post(ReferenceLoadedEvent{apEvent->formID});
         }
         return BSTEventResult::kOk;
     }

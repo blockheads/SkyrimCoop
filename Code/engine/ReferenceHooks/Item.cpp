@@ -82,7 +82,7 @@ void HookAddInventoryItem(TESObjectREFR* apThis, TESBoundObject* apItem, ExtraDa
         InventoryChangeEvent event(apThis->formID, std::move(item));
         event.StoryGiven = GuestScripts::StoryGiving();
         event.AliasHeld = apExtraData && apExtraData->Contains(ExtraDataType::AliasInstanceArray);
-        World::Runner().Trigger(std::move(event));
+        World::Post(std::move(event));
     }
 
     spdlog::debug("Adding inventory item {:X} to {:X}", apItem->formID, apThis->formID);
@@ -101,7 +101,7 @@ void SendRemoval(TESObjectREFR* apRef, TESBoundObject* apItem, int32_t aCount, E
         apRef->GetItemFromExtraData(item, apExtraList);
     }
     item.Count = -aCount;
-    World::Runner().Trigger(InventoryChangeEvent(apRef->formID, std::move(item)));
+    World::Post(InventoryChangeEvent(apRef->formID, std::move(item)));
 }
 
 static std::atomic<bool> s_movesContainerItems{true};
@@ -144,14 +144,14 @@ HookRemoveInventoryItem(TESObjectREFR* apThis, BSPointerHandle<TESObjectREFR>* a
         if (apExtraList)
             TESObjectREFR::GetItemFromExtraData(item, apExtraList);
         item.Count = -aCount;
-        World::Runner().Trigger(InventoryChangeEvent(apThis->formID, std::move(item), true));
+        World::Post(InventoryChangeEvent(apThis->formID, std::move(item), true));
 
         ScopedInventoryOverride _;
         ScopedItemRemovalOverride __;
         BSPointerHandle<TESObjectREFR>* pResult =
             RealRemoveInventoryItem(apThis, apResult, apItem, aCount, aReason, apExtraList, apMoveToRef, apDropLoc, apRotate);
         if (const TESObjectREFR* pDropped = pResult ? TESObjectREFR::GetByHandle(pResult->handle.iBits) : nullptr)
-            World::Runner().Trigger(ItemDroppedEvent{pDropped->formID});
+            World::Post(ItemDroppedEvent{pDropped->formID});
         return pResult;
     }
     ScopedItemRemovalOverride _;
@@ -251,7 +251,7 @@ template <class TCall> static auto ImprovesStack(ExtraContainerChanges::Data* ap
     auto result = aCall();
     if (pOwner && !ScopedInventoryOverride::IsOverriden())
         for (auto& change : ItemChanges::Diff(cBefore, cStacks()))
-            World::Runner().Trigger(InventoryChangeEvent(pOwner->formID, std::move(change)));
+            World::Post(InventoryChangeEvent(pOwner->formID, std::move(change)));
     return result;
 }
 

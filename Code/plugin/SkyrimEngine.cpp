@@ -4,7 +4,6 @@
 
 #include <core/IEngine.h>
 #include <core/World.h>
-#include <core/WorldGate.h>
 
 #include <Bridges/BodyBridge.h>
 #include <Bridges/BugReportBridge.h>
@@ -140,6 +139,5 @@ void CreateWorld() noexcept
     if (entt::locator<World>::has_value())
         return;
     entt::locator<World>::emplace(std::make_unique<SkyrimEngine>());
-    World::SetCurrent(&entt::locator<World>::value());
-    WorldGate::Open();
+    World::SetCurrent(&entt::locator<World>::value()); // opens the WorldGate
 }
