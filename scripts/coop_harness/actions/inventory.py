@@ -49,16 +49,19 @@ class InventoryActions:
 
 
     def party_carry(ctx, item):
-        """Each player's and copy's count of `item`, by stack name: {"host player": {"[Q] Bucket": 1}, "host copy": ...}."""
+        """Each player's and copy's count of `item`, by stack name: {"host player": {"[Q] Bucket": 1}, "host copy": ...};
+        "all" is None for a missing copy or an unread count."""
         carried = {}
         for game in ("", "client"):
             for who, holder in (("player", 0x14), ("copy", ctx.player_copy(game))):
-                if holder is not None:
-                    stacks = [st for st in ctx.item_stacks(game, holder) if st["item"] == item]
-                    named = sum(st["count"] for st in stacks)
-                    carried[f"{game or 'host'} {who}"] = {**{st["name"] or "plain": st["count"] for st in stacks if st["name"]},
-                                                          "all": ctx.item_count(game, holder, item) or 0,
-                                                          **({"named": named} if named else {})}
+                if holder is None:
+                    carried[f"{game or 'host'} {who}"] = {"all": None}
+                    continue
+                stacks = [st for st in ctx.item_stacks(game, holder) if st["item"] == item]
+                named = sum(st["count"] for st in stacks)
+                carried[f"{game or 'host'} {who}"] = {**{st["name"] or "plain": st["count"] for st in stacks if st["name"]},
+                                                      "all": ctx.item_count(game, holder, item),
+                                                      **({"named": named} if named else {})}
         return carried
 
 

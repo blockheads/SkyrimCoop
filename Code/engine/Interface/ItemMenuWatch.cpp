@@ -184,7 +184,8 @@ Change::Change(const TESObjectREFR* apHolder) noexcept
         if (!s_gate.RemovalBegin(Elapsed(), Pause))
             spdlog::warn("ItemMenuWatch: a change to {:X} went on while the UI read its menu ({} us)", m_pHolder->formID, ItemMenuGate::kWaitMicros);
     }
-    if (cListed & 1u << static_cast<uint32_t>(Kind::Barter) && m_pHolder->formID != s_player.load(std::memory_order_acquire))
+    // Ours only: the UI's own purchase (0x1401C2590) walks the stock and holds its next node.
+    if (m_gated && cListed & 1u << static_cast<uint32_t>(Kind::Barter) && m_pHolder->formID != s_player.load(std::memory_order_acquire))
         ForgetStockLists(m_pHolder);
 }
 

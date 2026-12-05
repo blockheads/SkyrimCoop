@@ -412,7 +412,7 @@ def scenario_journey_town_visit(ctx):
     """Journey 3: NPC dialogue, barter (the guest pays once, from its own gold), crime and fine, shared wait, then the host
     saves and loads and the party is still together with its characters and items."""
     journey = "journey-town-visit"
-    gold_before = ctx.party_gold()
+    golds_start = ctx.player_golds()
     guest_items_before = ctx.container_items("client", 0x14)
     host_items_before = ctx.container_items("", 0x14)
     save_names = []
@@ -426,7 +426,7 @@ def scenario_journey_town_visit(ctx):
             ctx.wait_for("[host] Belethor has a session id",
                          lambda: ctx.host_npc_state(npc).get("session_id", -1) >= 0, 10)
             copy = ctx.copy_of("client", ctx.host_npc_state(npc)["session_id"])
-            ctx.set_party_gold(max(gold_before, 10000))
+            ctx.set_party_gold(max(*golds_start.values(), 10000))
             ctx.place_before("client", copy, 110)
             ctx.wait_for("[client] Belethor copy has faded in",
                          lambda: ctx.actor_state("client", copy).get("mod", {}).get("fade_state") == 0, 10)
@@ -564,6 +564,6 @@ def scenario_journey_town_visit(ctx):
                     continue
                 if diff := before_items.get(item, 0) - now_items.get(item, 0):
                     ctx.console_on(g, f"player.{'additem' if diff > 0 else 'removeitem'} {item:X} {abs(diff)}")
-        ctx.set_party_gold(gold_before, wait=False)
+        ctx.set_golds(golds_start, wait=False)
         if ctx.player_cell("") != ctx.load_home("").get("cell"):
             ctx.both_go(HOME_CELL)

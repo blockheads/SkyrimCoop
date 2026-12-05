@@ -55,8 +55,9 @@ struct HostPartyItems
   private:
     // A key or the story's gift to every player but its finder (NotifyItemGift), and told in chat.
     void Gift(const RequestInventoryChanges& acFound) const noexcept;
-    // A guest's mirror sold or given: the host's player's real stack put into that target; false when not one.
-    [[nodiscard]] bool PutWhereMoved(const RequestInventoryChanges& acRequest) const noexcept;
+    // A guest's mirror sold or given: the host's player's real stack put into that target. None: not one; false: the
+    // target took nothing (gone), the real stack kept.
+    [[nodiscard]] std::optional<bool> PutWhereMoved(const RequestInventoryChanges& acRequest) const noexcept;
     void TellSpent(ConnectionId_t aPlayer, int32_t aGold) const noexcept;
     void TellFound(const RequestInventoryChanges& acRequest, ConnectionId_t aPlayer) const noexcept;
 

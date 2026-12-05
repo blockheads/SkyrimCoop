@@ -307,6 +307,27 @@ TEST_CASE("A guest sells the party's item: the host's player's real one goes to 
         REQUIRE(Heard(session, kOtherPeer));
         CHECK(Heard(session, kOtherPeer)->Item.Count == 0);
     }
+    SECTION("a host's script moving the guest's copy's mirror: no put, the host's game moved it")
+    {
+        sale.MovedToActor = cMerchant;
+        session.Receive(kHost, sale);
+        CHECK(puts.empty());
+    }
+    SECTION("the merchant gone: the real stack kept, the seller's mirror back")
+    {
+        session.Transferred = [&](const ContainerTransferRequest& acPut) {
+            puts.push_back(acPut);
+            Inventory::Entry none = acPut.Item;
+            none.Count = 0;
+            return none;
+        };
+        sale.MovedToActor = cMerchant;
+        session.Receive(kPeer, sale);
+        CHECK(puts.size() == 1);
+        CHECK(session.PartyItems[{kSword, "[Q] Iron Sword"}] == 1);
+        REQUIRE(Heard(session, kPeer));
+        CHECK(Heard(session, kPeer)->Item.Count == 1);
+    }
     SECTION("to another player: no put, the party's count only")
     {
         sale.MovedToActor = cPlayers.at(kOtherPeer);

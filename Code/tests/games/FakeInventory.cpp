@@ -395,7 +395,7 @@ std::vector<Inventory::Entry> FakeEngine::StacksOf(uint32_t aActor, uint32_t aIt
     {
         Inventory::Entry bare = entry;
         bare.ExtraWorn = bare.ExtraWornLeft = bare.IsQuestItem = false;
-        if (!bare.ContainsExtraData())
+        if (!bare.ContainsExtraData() && !entry.IsQuestItem) // a quest alias's list (HasQuestObjectAlias) is a stack
             continue;
         listed += entry.Count;
         stacks.push_back(entry);
@@ -415,15 +415,21 @@ std::vector<Inventory::Entry> FakeEngine::StacksOf(uint32_t aActor, uint32_t aIt
 void FakeEngine::RemovesUnlisted(uint32_t aActor, uint32_t aItem, int32_t aCount)
 {
     const auto cListed = [](Inventory::Entry aEntry) {
+        const bool cQuest = aEntry.IsQuestItem;
         aEntry.ExtraWorn = aEntry.ExtraWornLeft = aEntry.IsQuestItem = false;
-        return aEntry.ContainsExtraData();
+        return cQuest || aEntry.ContainsExtraData();
     };
     int32_t listed = 0;
     for (const auto& cEntry : EntriesOf(aActor, aItem))
         listed += cListed(cEntry) ? cEntry.Count : 0;
     const int32_t cLoose = CountOf(aActor, aItem) - listed;
     const int32_t cFromLoose = std::min(aCount, std::max(cLoose, 0));
+    // Only loose ones: a listed stack's alias stays (AddItems drops it with any removal).
+    const auto cAlias = AliasStacks.find({aActor, aItem});
+    const auto cKept = cAlias != AliasStacks.end() ? std::optional(cAlias->second) : std::nullopt;
     AddItems(aActor, aItem, -cFromLoose);
+    if (cKept && listed > 0)
+        AliasStacks[{aActor, aItem}] = *cKept;
     int32_t rest = aCount - cFromLoose;
     if (rest <= 0 || !Actors.contains(aActor))
         return;

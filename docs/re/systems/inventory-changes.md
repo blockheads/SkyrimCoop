@@ -105,8 +105,11 @@ runs out.
 
 ### A removal given no list, as sent (2026-12-04)
 
-A script's `RemoveItem` (the native passes no list) or the console's reaches `TESObjectREFR::RemoveItem` (19689, which
-passes its list unchanged to 16059) with none. Our hook used to send it as a plain `-n`, so a `[Q]` stack it took
+The console's `removeitem` of a base item reaches `TESObjectREFR::RemoveItem` (19689, which passes its list
+unchanged to 16059) with no list (measured: `party-item-removed-by-script`, an unworn `[Q]` stack). Papyrus differs
+(journal of 2026-11-23): a reference item goes from the functor (56098) to 16061, not this path; a base item goes
+through 56647, which can pass a worn stack's list first (then 19689 has a list, sent as that stack). Our hook given
+no list also returns to the engine at once when the holder has no inventory changes (16039), as 19689 does. Our hook used to send it as a plain `-n`, so a `[Q]` stack it took
 never reached `HostPartyItems` as the party's: every other player and copy kept its mirror (the cleanup leftovers of
 `party-quest-item-*`, `alias-item-guest-drops`, `alias-key-taken-guest`, and the same for a quest's script taking a
 quest item). Now `HookRemoveInventoryItem` given no list reads the holder's stacks of the item before and after the
@@ -423,11 +426,11 @@ each game, OnNotifyItemGift: its own player gets it silently (key: only if none)
 
 ### A guest's sale of a party item (2026-12-04, IDA 1.7.104, read)
 
-`BarterMenu__ItemSelect` (0x1409014E0, ours; registered by 50947) sells through the player's `RemoveItem` (vfunc +0x2B0,
-19689) with reason 2, the stack's own list, and as target the merchant's vendor chest (its faction +0x168, the
-faction's +0xD0) when it has one, else the merchant; then it pays (0x1401C2590). Our hook on 19689 puts that target
-in the event (`InventoryChangeEvent::MovedTo`) and a guest names it in its request (`MovedToActor` / `MovedTo`, as a
-container put names one). The host's player holds the real stack, so a guest's sale used to only lower the party's
+`BarterMenu__ItemSelect` (50951, 0x1409014E0, ours; registered by 50947) sells through the player's `RemoveItem`
+(vfunc +0x2B0, 19689) with reason 2, the stack's own list, and as target the merchant's vendor chest (its faction
++0x168, the faction's +0xD0) when it has one, else the merchant; then the merchant's gold moves through 13771
+(0x1401C2590; a purchase moves the item through it too). Our hook on 19689 puts that target in the event
+(`InventoryChangeEvent::MovedTo`), and a guest names an actor target in its request (`MovedToActor`). The host's player holds the real stack, so a guest's sale used to only lower the party's
 count: no merchant on the host held the sword to buy back (`party-item-sold-guest`).
 
 ```text
@@ -438,8 +441,15 @@ host: HostPartyItems::Change -> PutWhereMoved (a host's NPC or a world object, n
   -> NotifyPartyItem: every player's mirror gone; the merchant's copy follows by its reconcile
 ```
 
-A give to another player (a target that is a player) is not a put: only the count changes, as before. GameTests "A guest
-sells the party's item to a merchant", HostAuthorityTests "A guest sells the party's item".
+- Only an actor target is put: a world container (a vendor chest) reports its own change (`GuestWorldState`,
+  `ContainerChangeRequest`, the mirror stack with it), and a put as well would leave two there.
+- Not for a host script moving a guest copy's mirror (the host's engine moved it already), nor to a player (a give:
+  the count only).
+- The put moves one list at a time until nothing more moves; what the merchant did not take (gone, unloaded) stays
+  the party's, and the seller's mirror comes back with the count.
+
+GameTests "A guest sells the party's item to a merchant", HostAuthorityTests "A guest sells the party's item". Open:
+the seller buying it back (bugs.md, "A party item bought back by its seller").
 
 ## A guest's items heard by the player's aliases (2026-12-02, IDA 1.7.104, read)
 

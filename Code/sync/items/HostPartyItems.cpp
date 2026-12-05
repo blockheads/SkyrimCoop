@@ -110,8 +110,11 @@ bool HostPartyItems::Change(const RequestInventoryChanges& acFound, ConnectionId
             m_refused[{aSender, acRequest.Item.BaseId.LogFormat()}] -= acRequest.Item.Count;
             return true;
         }
-        if (!dropped && !PutWhereMoved(acRequest))
+        // A guest's own sale or give (a host script's move of a copy's mirror already moved it in the host's game).
+        const auto cPut = aSender != cHost && !dropped ? PutWhereMoved(acRequest) : std::nullopt;
+        if (!dropped && !cPut)
             m_game.AddPartyItem(acRequest.Item);
+        // The target gone (the merchant unloaded): the real stack stays, every player's mirror back with the count.
     }
     NotifyPartyItem notify;
     notify.Item = acRequest.Item;
@@ -143,20 +146,27 @@ bool HostPartyItems::Change(const RequestInventoryChanges& acFound, ConnectionId
     return true;
 }
 
-// A guest's mirror sold or given (a removal with a target, not the host's player or another player): the host's player's
-// real stack goes there, alias and all, through the container put (HostEngine::TransferContainer).
-bool HostPartyItems::PutWhereMoved(const RequestInventoryChanges& acRequest) const noexcept
+// A guest's mirror sold or given to a host's NPC: the host's player's real stack goes there, alias and all, through the
+// container put (HostEngine::TransferContainer).
+std::optional<bool> HostPartyItems::PutWhereMoved(const RequestInventoryChanges& acRequest) const noexcept
 {
-    const bool cTarget = acRequest.MovedToActor || acRequest.MovedTo != GameId{};
-    if (!cTarget || acRequest.Drop || acRequest.Item.Count >= 0 || !m_game.TransferContainer ||
-        (acRequest.MovedToActor && (m_characters.IsPlayerCharacter(acRequest.MovedToActor) ||
-                                    m_characters.OwnerOf(acRequest.MovedToActor) != m_players.Host())))
-        return false;
+    if (!acRequest.MovedToActor || acRequest.Drop || acRequest.Item.Count >= 0 || !m_game.TransferContainer ||
+        m_characters.IsPlayerCharacter(acRequest.MovedToActor) || m_characters.OwnerOf(acRequest.MovedToActor) != m_players.Host())
+        return std::nullopt;
     ContainerTransferRequest put;
     put.ContainerActorId = acRequest.MovedToActor;
-    put.Container = acRequest.MovedTo;
     put.Item = ContainerTransfers::Stack(acRequest.Item);
-    return m_game.TransferContainer(put, acRequest.SessionId).Count != 0;
+    // One list at a time (the party put finds one): the rest, until nothing more moves.
+    int32_t moved = 0;
+    while (moved < -acRequest.Item.Count)
+    {
+        put.Item.Count = acRequest.Item.Count + moved;
+        const int32_t cNow = -m_game.TransferContainer(put, acRequest.SessionId).Count;
+        if (cNow <= 0)
+            break;
+        moved += cNow;
+    }
+    return moved != 0;
 }
 
 void HostPartyItems::Gift(const RequestInventoryChanges& acFound) const noexcept

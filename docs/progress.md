@@ -343,8 +343,9 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   - A script's or the console's `RemoveItem` with no list takes the party's named stack once no loose one is left
     (16059); our hook now sends what it took, so the mirrors go too (`inventory-changes.md`, "A removal given no
     list, as sent"; GameTests "A script takes the party's item", `party-item-removed-by-script`).
-  - A guest's sale of a party item: the host's player's real stack goes to the merchant (`inventory-changes.md`, "A
-    guest's sale of a party item"; GameTests and HostAuthorityTests "A guest sells the party's item",
+  - A guest's sale of a party item to a host's NPC: the host's player's real stack goes to the merchant (a vendor
+    chest still gets the mirror; the seller buying it back is open, bugs.md) (`inventory-changes.md`, "A guest's sale
+    of a party item"; GameTests and HostAuthorityTests "A guest sells the party's item",
     `party-item-sold-guest`).
   - A guest's game hung at barter after the merchant copy's reconcile: barter's stock still held a freed list. The
     holder's lists leave the stock first (`item-menus.md`, "Barter's stock and a copy's reconcile"; UnitTests

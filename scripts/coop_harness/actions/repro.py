@@ -1294,8 +1294,8 @@ class ReproActions:
             def counts():
                 return {who: c["all"] for who, c in ctx.party_carry(item).items()}
             with contextlib.suppress(TestFailure):
-                ctx.wait_for(f"{name}: every player and copy carries {want}", lambda: set(counts().values()) == {want}, seconds or 5)
-            if set((read := counts()).values()) != {want}:
+                ctx.wait_for(f"{name}: every player and copy carries {want}", lambda: list(counts().values()) == [want] * 4, seconds or 5)
+            if list((read := counts()).values()) != [want] * 4:
                 raise ctx.failure(f"{name}: not every player and copy carries {want}: {ctx.party_carry(item)}")
             return {"party_carry": read}
         if check == "wears":  # player `name` (host/guest) wears what the `of` player wears in its own game (armor and

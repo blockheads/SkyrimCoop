@@ -120,6 +120,7 @@ every other section needs the duo.
 - [A leave's last record over Steam or an instant rejoin](#a-leaves-last-record-over-steam-or-an-instant-rejoin): medium
 - [A guest's console line on its own player](#a-guests-console-line-on-its-own-player): medium
 - [The host crashes disabling a staged wolf](#the-host-crashes-disabling-a-staged-wolf): medium
+- [A party item bought back by its seller](#a-party-item-bought-back-by-its-seller): medium
 - [Seen once in the timed run of 2026-12-03](#seen-once-in-the-timed-run-of-2026-12-03): small
 
 **Test tools**
@@ -1187,6 +1188,20 @@ Size: small. Needs: the duo, then GameTests `physics_flows.cpp` (the knockdown c
 `agent/duo-timed-run` on `33f1a121a`: the full run once, shuffled, then 20 flows 5x shuffled
 ([the run](audit/timed-run-2026-12-03.md)). One run each unless counted.
 
+### A party item bought back by its seller
+
+Found by the review of PR #216 (read, not yet played): a guest sells the party's sword to a host's NPC, whose real
+stack the host now holds; the same guest buys it back from its copy of the merchant. The purchase (13771) removes it
+from the merchant copy, which `InventoryService` ignores (a copy's items are its owner's), and adds it to the guest's
+player: the host hears only a party arrival and adds one to its player, while its merchant keeps the real one. Two
+then, and the copy's reconcile gives the copy the sword again.
+
+Agent task: send the purchase's source (the removal's target is this game's player: `InventoryChangeEvent::MovedTo` on
+the copy's removal) so the host takes the real stack from its merchant to its player instead of adding one. GameTests
+first: the fake's `Sells` back the other way.
+
+Size: medium. Needs: GameTests, then the duo.
+
 ### No three-word shout event from the guest
 
 `fus-ro-dah-guest-hits-host` 0 of 6 (3 of 4 in the audit) and `shout-disintegrates-lying-host` 0 of 1: the guest is
@@ -1270,7 +1285,9 @@ Each failed in its only run. Agent task: when one shows again, give it its own e
 - `guest-player-in-switched-combat`: the guest's `1A695` did not follow the host's (deleted on the host).
 - `client-beast-form-stays-client`: "[client] human again" timed out (30 s).
 - `dialogue-guest-placed-barter-reopens`: "the merchant offers its barter line" timed out (30 s); the host left in
-  combat.
+  combat. 2026-12-04 (agent/party-items-barter): both Belethor flows pass alone (3 of 3 each) and fail only back to back
+  in one boot: `dialogue-guest-placed-barter-reopens` after `journey-town-visit` at the same step (no combat), and
+  `journey-town-visit` after it at "[host] Belethor runs the party conversation". The first one leaves Belethor's state.
 - `guest-theft-bounty-message`: the bounty 1 in both games, at least 2 expected.
 - `copy-strafes-with-host`, failed 1 of 5: one copy frame off its owner's speed by a third.
 - `guest-murder-party-alarm`, failed 3 of 5: the host's lock order inversion again (above, 2026-12-02), Orgnar not seeing the

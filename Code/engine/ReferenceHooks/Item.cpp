@@ -109,6 +109,9 @@ void SendRemoval(TESObjectREFR* apRef, TESBoundObject* apItem, int32_t aCount, E
 // The holder's stacks of the item before and after aCall, the difference raised as item changes (ItemChanges::Diff).
 template <class TCall> static auto SendsTaken(TESObjectREFR* apOwner, TESBoundObject* apItem, const TESObjectREFR* apTarget, TCall&& aCall)
 {
+    // 19689 returns early with no changes (16039): read nothing that would make them (16040).
+    if (!apOwner->FindContainerChanges())
+        return aCall();
     const auto cStacks = [&] { return apOwner->GetInventory([apItem](TESForm& aForm) { return &aForm == apItem; }).Entries; };
     const auto cBefore = cStacks();
     auto result = aCall();

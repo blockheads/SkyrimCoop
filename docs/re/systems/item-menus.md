@@ -135,8 +135,9 @@ each fill (13770, TESDataHandler__BuildMerchantInventory):
 
 So the engine expects no merchant list to be freed while the stock holds it; a sale or a purchase goes through the
 stock. Our copy reconcile frees one, and the stock's dangling pointer is read (and would be freed again) at the next
-fill. Now `ItemMenuWatch::Change`, around any change to a holder an open BarterMenu lists (not the player), unlinks
-that holder's lists from the stock first (`ForgetStockLists`, `UnlinkIf` in `GameListUnlink.h`, as 16136 unlinks a
+fill. Now `ItemMenuWatch::Change`, around our own change to a holder an open BarterMenu lists (not the player, and not
+the UI's own call: a purchase through 13771 walks the stock holding its next node, 0x1401C2700), unlinks that
+holder's lists from the stock first (`ForgetStockLists`, `UnlinkIf` in `GameListUnlink.h`, as 16136 unlinks a
 node at 0x14023e21b), inside the gate that keeps the UI out; the fill that follows merges the holder again.
 UnitTests `[GameListUnlink]`; duo `guest-barter-follows-merchant-stock`. Not read: whether a 1.6.1170 stock is at the
 same offset (CommonLibSSE-NG gives 0xDB8 for both).
@@ -157,7 +158,7 @@ same offset (CommonLibSSE-NG gives 0xDB8 for both).
 | 50959, 50960 | BarterMenu__FillItemList, BarterMenu__UpdateChangedForms (ours) | full fill; named items only |
 | 0x1401C22F0, 0x14023D080 | barter's stock build, the merge | a fresh InventoryChanges (no owner) merging the merchant's, the faction chest's (+0xD0) and owned area containers' lists, aliased |
 | 16136 (0x14023DFB0) | MerchantInventory__Release (ours) | empties the stock before a fill: unlinks the lists their owners still hold, destroys the rest |
-| 0x1409014E0 | BarterMenu__ItemSelect (ours) | a sale: the player's RemoveItem (19689) reason 2 with the stack's list, target the vendor chest or the merchant |
+| 50951 (0x1409014E0) | BarterMenu__ItemSelect (ours) | a sale: the player's RemoveItem (19689) reason 2 with the stack's list, target the vendor chest or the merchant |
 | 82082, 82083 | UI::ProcessMessages, the movies' advance | where the menus' callbacks run; both hooked (UiCall) |
 | 39042 | Job_UI | one of the callers of 82082 then 82083 |
 | 38934 | our UnEquipHook's target | an unequip; 16067 can merge and free a worn list |
