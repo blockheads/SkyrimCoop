@@ -236,12 +236,12 @@ void BodyService::Apply() noexcept
         return cCopyTick ? cCopyTick : (OwnActorOf(acKey.Actor) ? cAt : 0);
     }, cTick);
     PlaceRests(cTick);
-    // Wait to put the reliable rest while this game still simulates any queued bone of the corpse: a ragdoll's rest is
+    // Wait to put the reliable rest while this game simulates any bone of the corpse, held ones too: a ragdoll's rest is
     // put whole (duo 2026-12-04: 5 of 18 bones put, the rest still this game's). DropRagdollRest clears it on a fresh take.
     std::set<uint32_t> waiting;
     if (m_pKeeper)
         for (const auto& [cKey, cRest] : m_ragdollRests)
-            if (m_pKeeper->Simulates(cKey))
+            if (m_pKeeper->SimulatesActor(cKey.Actor))
                 waiting.insert(cKey.Actor);
     for (auto it = m_ragdollRests.begin(); it != m_ragdollRests.end();)
     {

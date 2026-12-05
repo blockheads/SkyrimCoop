@@ -511,7 +511,7 @@ std::vector<BodyFrame> FakeGuestEngine::ReadHeld(const SessionOf_t&) noexcept
         engine.WatchedCorpses.insert(it->first.Actor);
         std::vector<BodyFrame> frames;
         for (const auto& [cKey, cBody] : engine.Bodies)
-            if (cKey.Actor == it->first.Actor)
+            if (cKey.Actor == it->first.Actor && !cBody.ScriptKeyframed) // read dynamic only, as GuestEngine::ReadHeld
             {
                 BodyFrame frame = cBody.Flight.Body;
                 frame.Key = cKey;

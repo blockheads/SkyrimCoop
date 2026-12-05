@@ -894,6 +894,59 @@ SCENARIO("A guest's player drags a host NPC's corpse: it lies where the guest le
     CHECK(glm::distance(cHostBone(0).Flight.Body.Position, cGuestRest) > 30.f);
 }
 
+SCENARIO("A guest's drag of a corpse puts none of the owner's rest while it holds any bone", "[physics][mover][corpse-drag]")
+{
+    Party party(1, Plugins);
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& guest = Party::Engine(party.Guest());
+
+    uint32_t guard = 0;
+    party.As(party.Host(), [&] { guard = host.LoadNpc(kGuard, kSmoke, {20.f, 20.f, 0.f}); });
+    party.Until([&] { return guest.CopiesOf(kGuard).size() == 1; }, "the guest has the host's guard");
+    const uint32_t cCopy = guest.CopiesOf(kGuard)[0];
+    const uint32_t cSession = SessionOf(party.Host(), guard);
+    for (uint8_t i = 0; i < kRagdollBodies; ++i)
+    {
+        FakeEngine::Body bone;
+        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * i};
+        bone.RagdollOf = guard;
+        host.Bodies[{.Actor = guard, .Index = i}] = bone;
+        bone.RagdollOf = cCopy;
+        guest.Bodies[{.Actor = cSession, .Index = i}] = bone;
+    }
+    party.As(party.Host(), [&] {
+        host.Hit(guard, 200.f);
+        for (uint8_t i = 0; i < kRagdollBodies; ++i)
+            host.Knock({.Actor = guard, .Index = i}, {40.f * i, 30.f, 50.f}, {0.f, 2.f, 1.f});
+    });
+    const auto cBone = [&](uint8_t aIndex) -> FakeEngine::Body& { return guest.Bodies.at({.Actor = cSession, .Index = aIndex}); };
+    party.Until([&] {
+        for (uint8_t i = 0; i < kRagdollBodies; ++i)
+            if (cBone(i).Awake || host.Bodies.at({.Actor = guard, .Index = i}).Awake || !cBone(i).Rests)
+                return false;
+        return true;
+    }, "the guest's copy lies at the host's rest");
+
+    // A bone not dynamic here: the grab does not take it, and the owner's rest of it stays queued.
+    cBone(1).ScriptKeyframed = true;
+    guest.Grabbed = BodyKey{.Actor = cSession, .Index = 0};
+    party.Frame();
+    REQUIRE(guest.Classes.at({.Actor = cSession, .Index = 0}) == BodyClass::kMoving);
+    const size_t cRestsBefore = cBone(1).Rests;
+    for (int frame = 0; frame < 30; ++frame)
+    {
+        for (uint8_t i = 0; i < kRagdollBodies; ++i)
+        {
+            cBone(i).Awake = true;
+            cBone(i).Flight.Resting = false;
+            cBone(i).Flight.Body.Position.x += 2.f;
+        }
+        party.Frame();
+    }
+    // Put against the held bones, it would pull the corpse out of the hand (bugs.md, "A guest's drag of the dead host").
+    CHECK(cBone(1).Rests == cRestsBefore);
+}
+
 SCENARIO("A late-joining guest can drag a host NPC's corpse another guest already dragged", "[physics][mover][corpse-drag]")
 {
     Party party(2, Plugins, false);
@@ -1039,10 +1092,12 @@ SCENARIO("A late-joining guest can drag a host NPC's corpse another guest alread
     party.Frame();
     CHECK(late.Classes.at(cBone0) == BodyClass::kMoving);
 
+    // The host rejects each bone late streams (HostBodies::OnStates): its grab claimed them all.
     NotifyBodyStates supersededClear{};
     supersededClear.Tick = party.Guest(1).GetTransport().GetTick();
-    supersededClear.States.push_back(
-        {.Frame = {.Key = cBone0, .Position = {0.f, 0.f, 0.f}}, .Author = BodyAuthor::kNone, .AuthSeq = 5, .HoldSeq = 10, .AtRest = true, .ConfirmOnly = true, .Rejected = true});
+    for (uint8_t i = 0; i < kRagdollBodies; ++i)
+        supersededClear.States.push_back({.Frame = {.Key = {.Actor = cSession, .Index = i}}, .Author = BodyAuthor::kNone, .AuthSeq = 5,
+                                          .HoldSeq = 10, .AtRest = true, .ConfirmOnly = true, .Rejected = true});
     party.As(party.Guest(1), [&] { party.Guest(1).GetDispatcher().trigger(supersededClear); });
     party.Frame();
     CHECK(late.Classes.at(cBone0) == BodyClass::kPlayed);
@@ -1100,8 +1155,9 @@ SCENARIO("A late-joining guest can drag a host NPC's corpse another guest alread
 
     NotifyBodyStates delayedReject{};
     delayedReject.Tick = party.Guest(1).GetTransport().GetTick();
-    delayedReject.States.push_back(
-        {.Frame = {.Key = cBone0, .Position = {0.f, 0.f, 0.f}}, .Author = BodyAuthor::kNone, .AuthSeq = 6, .HoldSeq = 11, .AtRest = true, .ConfirmOnly = true, .Rejected = true});
+    for (uint8_t i = 0; i < kRagdollBodies; ++i)
+        delayedReject.States.push_back({.Frame = {.Key = {.Actor = cSession, .Index = i}}, .Author = BodyAuthor::kNone, .AuthSeq = 6,
+                                        .HoldSeq = 11, .AtRest = true, .ConfirmOnly = true, .Rejected = true});
     party.As(party.Guest(1), [&] { party.Guest(1).GetDispatcher().trigger(delayedReject); });
     for (int i = 0; i < 60 && glm::distance(cLateBone(0).Flight.Body.Position, cDelayedRejectPose) >= FakeEngine::kRagdollNear; ++i)
         party.Step(party.Guest(1));
