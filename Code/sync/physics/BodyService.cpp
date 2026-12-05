@@ -105,15 +105,8 @@ void BodyService::Hold(const BodyKey& acKey, bool aHeld) noexcept
 
 void BodyService::EndRagdoll(uint32_t aSessionId, uint64_t aTick) noexcept
 {
-    // Its playback's rest too, or the next update's Show puts it back.
-    std::erase_if(m_ragdollRests, [this, aSessionId, aTick](const auto& acRest) {
-        if (acRest.first.Actor != aSessionId || acRest.second.first > aTick)
-            return false;
-        if (aTick == UINT64_MAX)
-            m_ragdolls.Forget(acRest.first);
-        else
-            m_ragdolls.ForgetUntil(acRest.first, aTick);
-        return true;
+    std::erase_if(m_ragdollRests, [aSessionId, aTick](const auto& acRest) {
+        return acRest.first.Actor == aSessionId && acRest.second.first <= aTick;
     });
 }
 
@@ -243,8 +236,8 @@ void BodyService::Apply() noexcept
         return cCopyTick ? cCopyTick : (OwnActorOf(acKey.Actor) ? cAt : 0);
     }, cTick);
     PlaceRests(cTick);
-    // Wait to put the reliable rest while this game still simulates any bone of the corpse: a ragdoll's rest is put
-    // whole (duo 2026-12-04: 5 of 18 bones put, the rest still this game's). DropRagdollRest clears it on a fresh take.
+    // Wait to put the reliable rest while this game still simulates any queued bone of the corpse: a ragdoll's rest is
+    // put whole (duo 2026-12-04: 5 of 18 bones put, the rest still this game's). DropRagdollRest clears it on a fresh take.
     std::set<uint32_t> waiting;
     if (m_pKeeper)
         for (const auto& [cKey, cRest] : m_ragdollRests)

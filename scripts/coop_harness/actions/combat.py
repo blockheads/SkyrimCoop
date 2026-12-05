@@ -338,7 +338,7 @@ class CombatActions:
                 for what, which in (("out of the world", out), ("keyframed", held), ("awake", awake)):
                     if which:
                         report["problems"].append(f"[{said(game)}] the dead victim's ragdoll: bodies {which} {what}")
-            if apart := ctx.ragdoll_apart(bodies[""], bodies["client"], units=8.0, turn=0.25):
+            if apart := ctx.ragdoll_apart(bodies[""], bodies["client"], units=1.0, turn=0.05):
                 report["problems"].append(f"the victim's body lies differently: {apart}")
             # The attacker walks: a kill move or a held pair leaves its controls dead.
             at = ctx.player_snapshot(attacker)["placement"]["position"]
@@ -1028,6 +1028,8 @@ class CombatActions:
             picked = ((ctx.game(dragger).rpc({"cmd": "ragdoll", "actor": copy}) or {}).get("picked") or {}).get("ragdoll_index")
             if picked in TRUNK_BONES:
                 break
+        else:
+            raise ctx.failure(f"[{dragger or 'host'}] the crosshair finds no trunk bone of {copy:X} (last picked {picked})")
         ctx.grab(instance=dragger, target=copy)
         stood = ctx.player_snapshot(dragger)["placement"]["position"]
         trace = RagdollTrace(ctx, "drag-dead-player", {dragger: {copy: "the dragger's copy"}, victim: {0x14: "the dead player"}})

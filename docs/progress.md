@@ -488,8 +488,7 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 - **2026-12-04: bodies, drags and kill moves.** A dead ragdoll stays powered and its motors follow each game's own
   pose (58291, 0x140BF07E0), so a copy put at its owner's rest is now put again and slept in the same update
   (`RestPlacer::kPutAsleep`). A mover's rest of a corpse is put whole (it waits while any bone is this game's) and ends
-  with it: `EndRagdoll` forgets the playback's rest, and one for this game's own actor up again is dropped (it steered
-  the next corpse back). The harness kills `kill_player`'s victim in the hall, not the archway (walls held the drag),
+  with it: one for this game's own actor up again is dropped (it steered the next corpse back). The harness kills `kill_player`'s victim in the hall, not the archway (walls held the drag),
   grabs by a trunk bone and tells a short drag from one that never reached the owner; `kill-moves-by-weapon` waits
   for the copy at its owner's rest. `kill-moves-by-weapon` 3 of 3 for its ragdoll rows, the drags 4 of 6
   (`docs/bugs.md`: A guest's drag of the dead host, A kill move held past its blow).

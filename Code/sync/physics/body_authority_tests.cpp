@@ -283,7 +283,8 @@ TEST_CASE("A ragdoll put at its rest is put there again and slept in one update,
     // Near or not after the place's step: put again, whatever its powered joints did (58291, 0x140BF07E0).
     CHECK(ragdoll.Next(true, false, true, false, false, 16) == Step::kPutAsleep);
     ragdoll.Slept(false, 16);
-    CHECK(ragdoll.Next(false, false, false, false, false, 32) == Step::kPutAsleep);
+    // Its sleep refused (another body moves in its island): tried again, not put again every update.
+    CHECK(ragdoll.Next(false, false, false, false, false, 32) == Step::kSleep);
     ragdoll.Slept(true, 32);
     CHECK(ragdoll.Done);
     CHECK(ragdoll.Next(true, false, true, true, false, 48) == Step::kLeave);

@@ -422,11 +422,11 @@ dragger's own game: not read. The owner's body followed the dragger's copy in ev
 A mover's rest of a corpse is put whole, and ends with it (2026-12-04). The rest a dragger's game sends for another
 game's corpse came to the owner's game bone by bone (3, 13, 4, then 5 of 18 bodies, the host's log), and bones
 this game still simulated waited while the others were put: 5 bodies were put alone, apart from the rest of the
-body. Those 5 stayed queued (`BodyService`'s `m_ragdollRests`, put back from the playback by every update's `Show`)
-past the player's respawn and steered its next corpse back to the old spot (`step 5` at the next death; the copy
-kept the rest declared before it, 24 units off). Now an actor's rest waits while any of its bones is this game's,
-`EndRagdoll` forgets the playback's rest too, and `BodyBridge::RestRagdoll` drops one for this game's own actor up
-again (a standing copy keeps its owner's: a knocked owner's rest takes it down).
+body. Those 5 stayed queued (`BodyService`'s `m_ragdollRests`, retried by `Apply` every update until something
+erases them; which path erases or refills them after the owner's own rest was not traced) past the player's respawn
+and steered its next corpse back to the old spot (`step 5` at the next death; the copy kept the rest declared before
+it, 24 units off). Now an actor's rest waits while this game simulates any of its queued bones, and `BodyBridge::RestRagdoll` drops one for this game's own actor up again (a standing copy keeps its owner's: a
+knocked owner's rest takes it down).
 
 ## Woken still: awake is not moving (2026-11-13)
 
@@ -580,14 +580,15 @@ real death replaced it, `docs/design/death.md`); the engine's side holds for any
   to its owner's rest on every step never sleeps. Its bodies cannot all be brought there one by one either: with the
   others still off, about three of a ragdoll's 18 to 22 are held a little away by their joints. All put at the owner's
   poses in one step they fit, and Havok lets them sleep about half a second later (`BodyPrediction::StepToRest`).
-- **A dead ragdoll's powered joints (read in IDA on 1.7.104, measured 2026-12-04).** A dead player's ragdoll, owner
-  and copy, stays powered at rest: `hkbRagdollDriver::driveToPose` (58291) reads the graph's output tracks, `+0xC7`
-  powered from track 6 and `+0xC8` rigid body from track 4 (harness `ragdoll`'s `driver`: powered 1.0, rigid body 0
-  on both games). While powered, every update runs `hkaRagdollInstance_SetMotorTargetsFromPose` (0x140BF07E0, our
-  name), which sets each joint motor's target from that game's own animation pose (a limited hinge's target angle,
-  a ragdoll constraint's target rotation). Each game's pose is its own, so a copy put at its owner's rest and left
-  awake for one physics step (the old place step) was pulled 1 to 7 units and 3 to 25 degrees off it, then slept
-  there (`kill-moves-by-weapon`, `guest-drags-dead-host`). Now a ragdoll's rest is put again and slept in the same
+- **A dead ragdoll's powered joints (read in IDA on 1.7.104, measured 2026-12-04).** Read: `hkbRagdollDriver::driveToPose`
+  (58291) keeps `+0xC7` powered and `+0xC8` rigid body from the graph's output; with a positive bone count, `+0xC7`
+  set and a nonzero result from 58302 (the jump at `0x140AC80C4`), it calls 64095 at `0x140AC80D0`, which reaches
+  `hkaRagdollInstance_SetMotorTargetsFromPose` (0x140BF07E0, our name): each joint motor's target from that game's
+  own animation pose (a limited hinge's target angle, a ragdoll constraint's target rotation). Measured (harness
+  `ragdoll`'s `driver`): a dead player's ragdoll, owner and copy, at rest with the powered track (6) at 1.0 and the
+  rigid body track (4) at 0; a copy put at its owner's rest and left awake for one physics step (the old place
+  step) slept 1 to 7 units and 3 to 25 degrees off it (`kill-moves-by-weapon`, `guest-drags-dead-host`). Inferred,
+  not measured: that the motors' pull made that drift (their targets and impulses were not read). Now a ragdoll's rest is put again and slept in the same
   update (`RestPlacer::kPutAsleep`), with no step between them; a reference's still gets the step its contacts need
   (A rest needs its contacts, below).
 - Moving the actor (the party's travel, PositionPlayer) leaves its ragdoll's bodies where they lie; getting up then

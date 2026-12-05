@@ -1238,8 +1238,13 @@ to 8 units on the dragger's own game while its player walked 73 units back holdi
 body moved the same, so the drag reached it. The flow fails there ("the drag moved its copy only N units on its own
 game").
 
+Also open (Codex review of #215): a bone this game's player still holds has no rest queued (`Took` drops it), so
+the wait for a whole rest does not see it and the other bones can be put against it. Waiting on every claimed bone
+hung GameTests' late-joiner drag, whose clear covers bone 0 only and leaves the others' hand claims standing.
+
 Agent task: the same drag in a game with no session (`vanilla_start`), then read why the mouse spring
-(`CreateMouseSprings` 40555) moves the body nothing in some runs.
+(`CreateMouseSprings` 40555) moves the body nothing in some runs; then end the hand claims of every bone with the
+grab's end, and wait on the held bones too.
 
 Size: small. Needs: the duo.
 
