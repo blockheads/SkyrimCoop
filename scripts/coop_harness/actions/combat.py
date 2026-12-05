@@ -17,6 +17,7 @@ from ..common import (
     KILL_MOVE_DROP,
     KILL_MOVE_RANDOM,
     KILL_MOVE_SETTLE_S,
+    TRUNK_BONES,
     LYDIA,
     MELEE_GAP,
     ON_GROUND,
@@ -319,10 +320,14 @@ class CombatActions:
                     report["problems"].append(f"[{said(other)}] the pair stands apart from the {said(attacker)}'s: {report['apart']}")
             def lying():
                 return {game: ctx.ragdoll_of(game, victim[game]) if rest and dead(game) else [] for game in games}
+            def settled():
+                bodies = lying()
+                return (not any(body["awake"] for game_bodies in bodies.values() for body in game_bodies)
+                        and not ctx.ragdoll_apart(bodies[""], bodies["client"], units=1.0, turn=0.05))
             try:
-                # The host's body settles in its own time; its copy is put at that rest and sleeps (physics-sync.md).
-                ctx.wait_for("both games' bodies of the victim come to rest",
-                             lambda: not any(body["awake"] for bodies in lying().values() for body in bodies), 30)
+                # The host's body settles in its own time; its copy is put exactly at that rest and sleeps
+                # (physics-sync.md). The copy's own fall can sleep near it first, before that rest arrives, and is woken.
+                ctx.wait_for("both games' bodies of the victim come to rest, the copy at the owner's", settled, 30)
             except TestFailure:
                 pass  # said below, body by body
             bodies = lying()
@@ -919,6 +924,15 @@ class CombatActions:
         copy = ctx.other_player(ctx.actors_on(attacker))
         if copy is None:
             raise ctx.failure(f"[{attacker or 'host'}] no copy of the other player")
+        # In the hall, beside the stage (hold_respawn's wolf stands on it): the home spots are in an archway, and a body
+        # fallen against its walls barely drags.
+        stage, home = ctx.stage_spot(), ctx.load_home("")["position"]
+        across = (stage[1] - home[1], home[0] - stage[0])
+        length = math.hypot(*across) or 1.0
+        spot = [stage[0] + across[0] / length * 150.0, stage[1] + across[1] / length * 150.0, stage[2]]
+        ctx.put_player(victim, spot)
+        ctx.wait_for(f"[{attacker or 'host'}] the copy of the victim stands in the hall",
+                     lambda: math.dist((ctx.actor_place(attacker, copy) or {}).get("position", [0, 0, 0])[:2], spot[:2]) < 40, 5)
         ctx.console_on(attacker, "set KillMoveRandom to 0")
         try:
             ctx.give_sword(attacker)
@@ -971,6 +985,24 @@ class CombatActions:
                 ctx.console_on("", f"player.setav invisibility {invisible}")
 
 
+    def open_bearing(ctx, instance, at, reach=260.0):
+        """The bearing (0 north, 90 east) from `at` with the most open floor: rays at body and waist height in 8
+        directions, the shortest of the two counted. Returns (bearing, clear units)."""
+        best = (0.0, -1.0)
+        for bearing in range(0, 360, 45):
+            way = (math.sin(math.radians(bearing)), math.cos(math.radians(bearing)))
+            clear = reach
+            for lift in (15.0, 60.0):
+                start = [at[0], at[1], at[2] + lift]
+                end = [at[0] + way[0] * reach, at[1] + way[1] * reach, at[2] + lift]
+                hit = (ctx.player_command(instance, {"cmd": "ray", "from": start, "to": end, "layer": 30}) or {}).get("ray") or {}
+                if hit.get("hit"):
+                    clear = min(clear, math.dist(start, hit["point"]))
+            if clear > best[1]:
+                best = (float(bearing), clear)
+        return best
+
+
     def drags_dead_player(ctx, dragger, back=1.0):
         """`dragger`'s player, beside the other player's dead body, holds E on it and walks back with it for `back`
         seconds, then lets go: the dead player's own body (on its game) moved with the drag, and every copy lies as
@@ -982,10 +1014,22 @@ class CombatActions:
         # Where it lies once its fall settled, so only the drag counts.
         ctx.ragdoll_lies_as_owner(owner=victim, actor=0x14, other=dragger, copy=copy)
         before = ctx.ragdoll_of(victim, 0x14)[0]["position"]
-        ctx.go_to(dragger, copy, 70.0)
-        # The crosshair on its pelvis: the grab springs the ragdoll bone it picks (40555).
-        ctx.turn_to(instance=dragger, face=ctx.ragdoll_of(dragger, copy)[0]["position"])
+        held_from = ctx.ragdoll_of(dragger, copy)[0]["position"]
+        # The dragger walks back into open floor: a body pulled against a wall barely moves (its bones pair with the
+        # wall's geometry, harness ragdoll_contacts; duo 2026-12-04).
+        bearing, clear = ctx.open_bearing(dragger, held_from)
+        log(f"[{dragger or 'host'}] drags toward bearing {bearing:.0f} ({clear:.0f} units clear)")
+        ctx.place_before(dragger, copy, 70.0, bearing=bearing)
+        # By its trunk: the grab springs the ragdoll bone under the crosshair (40555), and a spring on a limb only
+        # stretches it (duo 2026-12-04: bone 16 moved the body 0 to 6 units in a second, bones 1 to 3 20 to 40).
+        picked = None
+        for trunk in TRUNK_BONES:
+            ctx.turn_to(instance=dragger, face=ctx.ragdoll_of(dragger, copy)[trunk]["position"])
+            picked = ((ctx.game(dragger).rpc({"cmd": "ragdoll", "actor": copy}) or {}).get("picked") or {}).get("ragdoll_index")
+            if picked in TRUNK_BONES:
+                break
         ctx.grab(instance=dragger, target=copy)
+        stood = ctx.player_snapshot(dragger)["placement"]["position"]
         trace = RagdollTrace(ctx, "drag-dead-player", {dragger: {copy: "the dragger's copy"}, victim: {0x14: "the dead player"}})
         try:
             with trace:
@@ -993,12 +1037,18 @@ class CombatActions:
         except TestFailure:
             log(f"the dragged bodies: {trace.report()}; samples {trace.folder}")
             raise
+        walked = math.dist(stood, ctx.player_snapshot(dragger)["placement"]["position"])
+        held = ctx.local_player(dragger).get("grabbed") == copy
         ctx.hold_key(dragger, "e", 0.1)
+        dragged = math.dist(held_from, ctx.ragdoll_of(dragger, copy)[0]["position"])
+        if dragged < 5:
+            raise ctx.failure(f"[{dragger or 'host'}] the drag moved its copy only {dragged:.0f} units on its own game "
+                              f"(by bone {picked}; the dragger walked {walked:.0f}, still holding it {held})")
         ctx.ragdoll_lies_as_owner(owner=victim, actor=0x14, other=dragger, copy=copy)
         moved = math.dist(before, ctx.ragdoll_of(victim, 0x14)[0]["position"])
-        if moved < 10:
-            raise ctx.failure(f"[{victim or 'host'}] the dead player's own body lies {moved:.0f} units from where it fell: "
-                              f"the drag never reached its game")
+        if moved < dragged / 2:
+            raise ctx.failure(f"[{victim or 'host'}] the dead player's own body lies {moved:.0f} units from where it fell, "
+                              f"the dragger's copy moved {dragged:.0f}: the drag never reached its game")
         if not ctx.death_state(victim).get("down"):
             raise ctx.failure(f"[{victim or 'host'}] the victim respawned during the drag (the party left combat)")
         return moved

@@ -17,6 +17,8 @@
 #include <core/World.h>
 #include <core/Profile.h>
 
+#include <set>
+
 BodyService::BodyService(World& aWorld, entt::dispatcher& aDispatcher, IBodyBridge& aBridge) noexcept
     : m_world(aWorld)
     , m_bridge(aBridge)
@@ -103,8 +105,15 @@ void BodyService::Hold(const BodyKey& acKey, bool aHeld) noexcept
 
 void BodyService::EndRagdoll(uint32_t aSessionId, uint64_t aTick) noexcept
 {
-    std::erase_if(m_ragdollRests, [aSessionId, aTick](const auto& acRest) {
-        return acRest.first.Actor == aSessionId && acRest.second.first <= aTick;
+    // Its playback's rest too, or the next update's Show puts it back.
+    std::erase_if(m_ragdollRests, [this, aSessionId, aTick](const auto& acRest) {
+        if (acRest.first.Actor != aSessionId || acRest.second.first > aTick)
+            return false;
+        if (aTick == UINT64_MAX)
+            m_ragdolls.Forget(acRest.first);
+        else
+            m_ragdolls.ForgetUntil(acRest.first, aTick);
+        return true;
     });
 }
 
@@ -234,11 +243,17 @@ void BodyService::Apply() noexcept
         return cCopyTick ? cCopyTick : (OwnActorOf(acKey.Actor) ? cAt : 0);
     }, cTick);
     PlaceRests(cTick);
+    // Wait to put the reliable rest while this game still simulates any bone of the corpse: a ragdoll's rest is put
+    // whole (duo 2026-12-04: 5 of 18 bones put, the rest still this game's). DropRagdollRest clears it on a fresh take.
+    std::set<uint32_t> waiting;
+    if (m_pKeeper)
+        for (const auto& [cKey, cRest] : m_ragdollRests)
+            if (m_pKeeper->Simulates(cKey))
+                waiting.insert(cKey.Actor);
     for (auto it = m_ragdollRests.begin(); it != m_ragdollRests.end();)
     {
         const auto& cRest = it->second.second;
-        // Wait to put the reliable rest while this game still simulates the corpse; DropRagdollRest clears it on a fresh take.
-        if (m_pKeeper && m_pKeeper->Simulates(cRest.Key))
+        if (waiting.contains(cRest.Key.Actor))
         {
             ++it;
             continue;
@@ -345,6 +360,10 @@ void BodyService::PlaceRests(uint64_t aNow) noexcept
         case Step::kGlide: m_bridge.Glide(resting.Pose); break;
         case Step::kPlace: m_bridge.Place(resting.Pose); break;
         case Step::kSleep: resting.Placer.Slept(m_bridge.Sleep(cKey), aNow); break;
+        case Step::kPutAsleep: // a ragdoll's (Holds false): a reference's rest never gets it
+            m_bridge.Place(resting.Pose);
+            resting.Placer.Slept(m_bridge.Sleep(cKey), aNow);
+            break;
         case Step::kHold:
             resting.Placer.Hold(aNow);
             m_bridge.HoldAt(resting.Pose);

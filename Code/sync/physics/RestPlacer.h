@@ -18,6 +18,7 @@ struct RestPlacer
         kHold,
         kLeave,
         kKeep,
+        kPutAsleep, // a ragdoll's after its place: put there again and slept in that update (its powered joints pull it off)
     };
 
     // aHolds: a reference's (kHold when it left in the place's step); a ragdoll's joints settle it where it lands.
@@ -50,7 +51,7 @@ struct RestPlacer
         if (aNear && aAsleep && !Placed)
             return Step::kSleep;
         if (Placed)
-            return aNear || !Holds ? Step::kSleep : Step::kHold;
+            return !Holds ? Step::kPutAsleep : aNear ? Step::kSleep : Step::kHold;
         // A reference near is put exactly; a ragdoll near and still sleeps where its joints hold it.
         if (!Holds && aNear && aStill)
             return Step::kSleep;
