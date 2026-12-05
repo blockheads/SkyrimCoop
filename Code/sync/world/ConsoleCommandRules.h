@@ -20,6 +20,8 @@ enum class ConsoleRoute
 // Returns true for world-creating console spawn commands (`placeatme`, `placeleveledactoratme`).
 [[nodiscard]] bool IsConsoleSpawnCommand(std::string_view aName) noexcept;
 
-// Decides whether a guest's console command runs locally or routes to the host.
+// Decides whether a guest's console command runs locally or routes to the host. aPlayersProgress: its handler's own
+// code changes this game's player's progression (TeachWord, UnlockWord: docs/re/systems/console.md).
 [[nodiscard]] ConsoleRoute ClassifyConsoleCommand(uint32_t aOpcode, std::string_view aName, bool aReferenceFunction,
-                                                  bool aConditionFunction, bool aTargetIsLocalPlayer) noexcept;
+                                                  bool aConditionFunction, bool aTargetIsLocalPlayer,
+                                                  bool aPlayersProgress = false) noexcept;

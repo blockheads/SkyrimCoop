@@ -341,6 +341,29 @@ class StoryActions:
         return bool(form.get("known")), bool(form.get("unlocked"))
 
 
+    def console_teaches_own_word(ctx, instance, word, seconds=5):
+        """`instance`'s console teachword and unlockword `word`: its own player knows and has unlocked it, the other
+        game's player neither (docs/re/systems/console.md). Both start without it; both are restored after."""
+        other = "" if instance else "client"
+        saved = {name: ctx.word_state(name, word) for name in ("", "client")}
+        try:
+            for name in ("", "client"):
+                ctx.player_command(name, {"cmd": "form_known", "form": word, "known": False, "unlocked": False})
+            ctx.console_on(instance, f"player.teachword {word:X}")
+            ctx.console_on(instance, f"player.unlockword {word:X}")
+            ctx.wait_for(f"[{instance or 'host'}] its player knows and has unlocked word {word:X}",
+                         lambda: ctx.word_state(instance, word) == (True, True), seconds,
+                         explain=lambda: f"own {ctx.word_state(instance, word)}, other {ctx.word_state(other, word)}")
+            # A line sent to the other game runs there within a few frames: wait them out before reading it.
+            frame = ctx.game_frame(other)
+            ctx.wait_for(f"[{other or 'host'}] 60 frames run", lambda: ctx.game_frame(other) >= frame + 60, seconds)
+            if ctx.word_state(other, word) != (False, False):
+                raise ctx.failure(f"[{other or 'host'}] its player took word {word:X} too: {ctx.word_state(other, word)}")
+        finally:
+            for name, (known, unlocked) in saved.items():
+                ctx.player_command(name, {"cmd": "form_known", "form": word, "known": known, "unlocked": unlocked})
+
+
     def expect_word_wall_read(ctx, word, enables=None, seconds=15):
         """A word wall was read: each game's player knows `word` within `seconds`, and the wall's script enabled
         `enables` (WordWallTriggerScript's myEnabler) in each game."""

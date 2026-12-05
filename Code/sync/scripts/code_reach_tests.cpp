@@ -414,6 +414,54 @@ SCENARIO("A player's progression, read from the engine functions a native ends i
     THEN("progression comes before the world") CHECK(cOf({.Callees = {kSetStage, cAddSpell}}) == cStoryOnCopy);
 }
 
+SCENARIO("The console's word handlers change this game's player's progression", "[reach][console]")
+{
+    // 1.7.104, read from IDA: TeachWord (22294) and UnlockWord (22295), g_thePlayer (403521) at 0x143230778.
+    constexpr uintptr_t cPlayerCell = 0x143230778;
+    constexpr uintptr_t cSetPlayerKnows = 0x1401E6150; // TESForm::SetPlayerKnows 14639
+    constexpr uintptr_t cUnlockWord = 0x140758450;     // PlayerCharacter::UnlockWord 40630, the player's vtable at 0x680
+    constexpr Reach cReward{Call::kProgress, {.AnyScript = true}};
+    const std::unordered_set<uintptr_t> cCells{cPlayerCell};
+    const Objects cObjects1_7{cCells, cScreen, cCells};
+    Sinks sinks = cSinks;
+    sinks.Functions[cSetPlayerKnows] = {cReward};
+    sinks.Functions[cUnlockWord] = {cReward};
+    const auto cResolve = [&](const VirtualCall& acCall) -> std::optional<uintptr_t> {
+        return acCall.OnPlayer && acCall.Offset == 0 && acCall.Slot == 0x680 ? std::optional(cUnlockWord) : std::nullopt;
+    };
+    const auto cRead = [&](uintptr_t aAddress, std::string_view aHex) {
+        FakeCode code;
+        const Asm cHandler = Native(aAddress, aHex);
+        code.Add(cHandler);
+        code.AddEntry(cHandler.Extent(), cHandler.Base);
+        return Read(cHandler.Base, kGame, false, code, cObjects1_7);
+    };
+    THEN("TeachWord calls SetPlayerKnows")
+    {
+        const Facts cFacts = cRead(0x14035A220,
+            "4883ec68488d44244048c7442440000000004889442438488b8424980000004889442430488b84249000000048894424284c894c24204d8bc84c8b8424a80000"
+            "00e83aaafeff84c00f849b010000488b4c24404885c90f848d01000048895c2470b20148896c24784889b424800000004c896424604c897424584c897c2450e8"
+            "acbee8ff8b0dceff33034032ed65488b042558000000488b351b3ce4014c8b7c2440ba000600004c8b24c84c03e28b96480b0000450fb6342485d2750433dbeb"
+            "07488b9e380b00004889bc248800000085d2750433c0eb0d488b86380b00008bca488d04c8483bd80f8493000000488b3b498bd7488bcfe894dc02004885c074"
+            "71488bcfe877da020083f8ff7464488b0d4364ed02488bd7488b01ff907806000084c0744d4584f67424488b4720488d4f20488b1d1758e802ff5028488d1565"
+            "404e01488bcb4c8bc0e8424e5b008b96480b000040b50185d2750733dbe96effffff488b86380b0000488d1cd0e95effffff8b96480b00004883c308e94fffff"
+            "ff400fb6cde856423e0041803c24004c8b6424604c8b7c24504c8b742458488bbc2488000000488bb42480000000488b6c24787428488b4c2440488b1d8f57e8"
+            "024883c120488b01ff5028488d15f63f4e01488bcb4c8bc0e8b34d5b00488b5c2470b0014883c468c3b0014883c468c3");
+        CHECK(std::ranges::count(cFacts.Callees, cSetPlayerKnows) == 1);
+        CHECK(ClassifyCall(cFacts, sinks, cResolve) == cReward);
+    }
+    THEN("UnlockWord calls the player's UnlockWord through its vtable")
+    {
+        const Facts cFacts = cRead(0x14035A420,
+            "4883ec58488d44244048c7442440000000004889442438488b8424880000004889442430488b84248000000048894424284c894c24204d8bc84c8b8424980000"
+            "00e83aa8feff84c0747a488b5424404885d27470488b0dfd62ed02488b01ff90800600008b15eefd330365488b0c255800000041b800060000488b0cd141803c"
+            "08007439488b4c24404883c12048895c2450488b1db756e802488b11ff5228488d15423f4e01488bcb4c8bc0e8df4c5b00488b5c2450b0014883c458c3b00148"
+            "83c458c332c04883c458c3");
+        CHECK(std::ranges::count(cFacts.Virtuals, VirtualCall{true, 0, 0x680, std::nullopt}) == 1);
+        CHECK(ClassifyCall(cFacts, sinks, cResolve) == cReward);
+    }
+}
+
 SCENARIO("A player's body moved or driven, read from what a native calls or queues", "[reach][cutscenes]")
 {
     // The real natives (1.6.1170) and the engine's code they end in (NativeReach.cpp's body rows).

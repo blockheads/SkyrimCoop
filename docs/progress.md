@@ -492,6 +492,11 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   `fus-ro-dah-guest-hits-host`, `guest-drags-dead-host` (`bugs.md`, "Found by the timed run of 2026-12-03"). The duo
   lock no longer caps a keeper's hold while a batch of its checkout is joined (`capped_hold`): `duo --keep-running`
   then `scenario` was taken from 15 min in.
+- **2026-12-04: a guest's console `teachword` / `unlockword` teach its own player.** Since `40ce2524e` the guest sent
+  them to the host (no reference function), so the host's player learned the guest's words (measured), and the guest's
+  shout scenarios failed (`fus-ro-dah-guest-hits-host`, `shout-disintegrates-lying-host`; no cast inferred, 3/3 fixed). A non-reference console
+  function whose handler calls a player's progression now runs on the guest's game (`console.md`, "A guest's
+  `teachword` / `unlockword`"); scenario `guest-console-teaches-own-word`, a GameTests console flow, unit cases.
 - **2026-12-03: the suite's health check, first fixes.** The two slowest `GameTests` cases (the copy's graph loop,
   48 s and 27 s, `animation_replay_flows.cpp`) set the gate's GameTests time: their fake loop is now 800 frames, not
   4000 (9.7 s and 5.5 s; 64 of 64 at load 26). `check_scenarios.py` compares the registry's names at the base and the branch

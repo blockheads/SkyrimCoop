@@ -44,6 +44,12 @@ TEST_CASE("ConsoleCommandRules: guest routing classification", "[console-command
         CHECK(ClassifyConsoleCommand(0x112D, "ForceWeather", false, false, true) == ConsoleRoute::kHost);
         CHECK(ClassifyConsoleCommand(0x113F, "KillAllActors", false, false, true) == ConsoleRoute::kHost);
         CHECK(ClassifyConsoleCommand(0x10DA, "ShowRaceMenu", false, false, true) == ConsoleRoute::kLocal);
+        // TeachWord, UnlockWord: their handlers change this game's player's words (TESForm::SetPlayerKnows, 40630).
+        CHECK(ClassifyConsoleCommand(0x1246, "TeachWord", false, false, false, true) == ConsoleRoute::kLocal);
+        CHECK(ClassifyConsoleCommand(0x1245, "UnlockWord", false, false, false, true) == ConsoleRoute::kLocal);
+        CHECK(ClassifyConsoleCommand(0x1246, "TeachWord", false, false, false, false) == ConsoleRoute::kHost);
+        // On a reference that is not this game's player, a progression change stays the host's.
+        CHECK(ClassifyConsoleCommand(0x1176, "AddPerk", true, false, false, true) == ConsoleRoute::kHost);
         CHECK(ClassifyConsoleCommand(0x013F, "ToggleGodMode", false, false, false) == ConsoleRoute::kLocal);
         CHECK(ClassifyConsoleCommand(0x0127, "CenterOnCell", false, false, true) == ConsoleRoute::kLocal);
         CHECK(ClassifyConsoleCommand(0x013E, "SetCameraFOV", false, false, false) == ConsoleRoute::kLocal);
