@@ -103,9 +103,20 @@ advance (crash 2, 82083). Every caller of 82083 runs 82082 just before it (Job_U
 
 `ItemMenuGate` (engine/ItemMenuGate.h) keeps a listed change and the UI's calls apart without an engine lock: each side
 sets its flag, then waits for the other's to clear, at most 5 ms; a change that finds the UI reading steps back
-(uncounts itself) while it waits, so the two never wait on each other. On a timeout the side goes on (logged): the
-crash risk returns for that one overlap instead of a freeze. UnitTests `[item-menu-gate]`: each interleaving, both
-timeouts, and two threads 20,000 rounds each with no overlap. Not measured on the duo: how often a listed change and a
+(uncounts itself) while it waits, so the two never wait on each other. On a timeout:
+
+- our own change (`ContainerItems`: `SetCarriedStacks`, `SetContainerStacks`, `ApplyContainerContents`; a
+  `Change` made `Deferrable`) stays out, uncounted, and changes nothing (`Ready()` false). Its caller tries again: a
+  copy's items part through `InventoryService`'s re-apply (every 0.25 s, 5 s at most), a guest's container change
+  through its live changes' queue (`ObjectAnimations`, 3 s), the host's take of a guest's container change through
+  `HostObjects::Update` (3 s, in order behind it);
+- the engine's own change (our hooks on 16059, 38934, 418622, 37322) goes on (logged): it cannot wait for later, and
+  the crash risk returns for that one overlap instead of a freeze.
+
+Every list our updates free goes through the first kind (the measured cases below), so no list of ours is freed under
+a reading UI. UnitTests `[item-menu-gate]`: each interleaving, the timeouts (a deferrable one uncounted), and two
+threads 20,000 rounds each with no overlap; GameTests "A guest's barter still reading"; HostAuthorityTests "a guest's
+chest change the host's open item menu keeps waiting". Not measured on the duo: how often a listed change and a
 UI call overlap at all (only our update and engine paths through these hooks can).
 
 Measured on the duo: only the target's side of ContainerMenu and barter's merchant side went stale, both through

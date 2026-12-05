@@ -70,7 +70,9 @@ bool ApplyContainerContents(TESObjectREFR& aObject, const ObjectChange& acChange
 {
     if (aObject.formType != FormType::Reference || !aObject.GetContainer())
         return false;
-    const ItemMenuWatch::Change cChange(&aObject);
+    const ItemMenuWatch::Change cChange(&aObject, ItemMenuWatch::Change::Mode::Deferrable);
+    if (!cChange.Ready())
+        return false; // the UI still reads it: its caller tries again
     std::vector<std::pair<TESBoundObject*, int32_t>> wanted;
     for (const auto& cItem : ObjectChange::UnpackContents(acChange.Data))
         if (auto* pItem = Cast<TESBoundObject>(TESForm::GetById(ItemForm(cItem.Item))))
@@ -154,7 +156,9 @@ bool SetContainerStacks(TESObjectREFR& aObject, TESBoundObject& aItem, int32_t a
 {
     if (!aObject.GetContainer())
         return false;
-    const ItemMenuWatch::Change cChange(&aObject);
+    const ItemMenuWatch::Change cChange(&aObject, ItemMenuWatch::Change::Mode::Deferrable);
+    if (!cChange.Ready())
+        return false; // the UI still reads it: its caller tries again
     if (!SameStacks(ReadContainerStacks(aObject, aItem), acStacks))
     {
         ScopedInventoryOverride _;
@@ -237,7 +241,9 @@ bool SetCarriedStacks(TESObjectREFR& aActor, TESBoundObject& aItem, int32_t aCou
 {
     if (!aActor.GetContainer())
         return false;
-    const ItemMenuWatch::Change cChange(&aActor);
+    const ItemMenuWatch::Change cChange(&aActor, ItemMenuWatch::Change::Mode::Deferrable);
+    if (!cChange.Ready())
+        return false; // the UI still reads it: its caller tries again
     ScopedInventoryOverride _;
     std::vector<Inventory::Entry> missing;
     for (Inventory::Entry stack : acStacks)

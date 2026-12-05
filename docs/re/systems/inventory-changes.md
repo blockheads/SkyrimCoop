@@ -448,8 +448,28 @@ host: HostPartyItems::Change -> PutWhereMoved (a host's NPC or a world object, n
 - The put moves one list at a time until nothing more moves; what the merchant did not take (gone, unloaded) stays
   the party's, and the seller's mirror comes back with the count.
 
-GameTests "A guest sells the party's item to a merchant", HostAuthorityTests "A guest sells the party's item". Open:
-the seller buying it back (bugs.md, "A party item bought back by its seller").
+GameTests "A guest sells the party's item to a merchant", HostAuthorityTests "A guest sells the party's item".
+
+### A guest buying back a party item (2026-12-05, IDA 1.7.104, read)
+
+A purchase (13771, 0x1401C2590) walks barter's stock entry for the item; for each list it reads the list's original
+holder (the merchant, or its vendor chest) and calls that holder's `RemoveItem` (+0x2B0, 0x1401c2814) with reason 2,
+the list, and the player as target. 16059 moving to a target calls the target's `AddObjectToContainer` (+0x2D0) with
+the owner as its from-reference (0x14022f1a0; `a1[1]` stored at 0x14022f18b). Our add hooks (37525 and 19688) pass
+that to the event (`InventoryChangeEvent::MovedFrom`), and a guest names an actor source in its arrival
+(`MovedFromActor`).
+
+```text
+guest: 13771 -> merchant copy's 19689(item, reason 2, list, target player) -> player's 37525(..., from = the copy)
+  -> RequestInventoryChanges { +1 "[Q] Iron Sword", MovedFromActor = the merchant's session id }
+host: HostPartyItems::Change -> TookWhereMoved (a host's NPC, not a player)
+  -> HostEngine::TransferContainer's take: an alias's stack moves to the host's player (MoveAliasStack), else it
+     only leaves the merchant and the host's player gets one (AddPartyItem)
+```
+
+Without it the merchant copy's removal was ignored (a copy's items are its owner's) and the host only added one to
+its player, the sold sword staying on its merchant: two. GameTests "A guest sells the party's item", section "the
+seller buys it back"; HostAuthorityTests "A guest buys the party's item back"; duo `party-item-bought-back-guest`.
 
 ## A guest's items heard by the player's aliases (2026-12-02, IDA 1.7.104, read)
 

@@ -564,7 +564,15 @@ SCENARIO("A guest sells the party's item to a merchant: the host's merchant hold
     party.Until([&] { return AllCarry(cGames, 1); }, "every player carries the party's sword", [&] { return Swords(cGames); });
 
     party.As(party.Guest(), [&] { guest.Sells(FakeEngine::kPlayer, tagged, cCopy); });
-    party.Until([&] { return AllCarry(cGames, 0) && PartyCopies(host, merchant) == 1; },
-                "nobody carries the party's sword, the host's merchant holds it to buy back",
-                [&] { return Swords(cGames) + std::format("merchant {}", PartyCopies(host, merchant)); });
+    const auto cHeld = [&] { return Swords(cGames) + std::format("merchant {} copy {}", PartyCopies(host, merchant), PartyCopies(guest, cCopy)); };
+    party.Until([&] { return AllCarry(cGames, 0) && PartyCopies(host, merchant) == 1 && PartyCopies(guest, cCopy) == 1; },
+                "nobody carries the party's sword, the host's merchant holds it to buy back", cHeld);
+
+    SECTION("the seller buys it back: the party's again, the merchant's gone")
+    {
+        party.As(party.Guest(), [&] { guest.Buys(FakeEngine::kPlayer, tagged, cCopy); });
+        party.Until([&] { return AllCarry(cGames, 1) && PartyCopies(host, merchant) == 0 && PartyCopies(guest, cCopy) == 0; },
+                    "every player carries the party's sword once, no merchant holds it", cHeld);
+        CHECK(host.CountOf(FakeEngine::kPlayer, kSword) == 1);
+    }
 }

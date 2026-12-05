@@ -8,7 +8,7 @@ struct RequestInventoryChanges final : MessageOf<RequestInventoryChanges, kReque
 {
     template <class TArchive> void Fields(TArchive& aArchive) noexcept
     {
-        aArchive(SessionId, Item, Drop, UpdateClients, NewPartyItem, StoryGiven, AliasHeld, Wear, MovedToActor);
+        aArchive(SessionId, Item, Drop, UpdateClients, NewPartyItem, StoryGiven, AliasHeld, Wear, MovedToActor, MovedFromActor);
     }
     bool operator==(const RequestInventoryChanges&) const noexcept = default;
 
@@ -25,4 +25,6 @@ struct RequestInventoryChanges final : MessageOf<RequestInventoryChanges, kReque
     bool Wear = false;
     // A removal's target actor (a sale's merchant), its session id; a world container reports its own change.
     uint32_t MovedToActor{};
+    // An arrival's source actor (a purchase's merchant), its session id.
+    uint32_t MovedFromActor{};
 };

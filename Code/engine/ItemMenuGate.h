@@ -26,8 +26,8 @@ public:
     void UiEnd() noexcept { m_reading.store(false, std::memory_order_seq_cst); }
 
     // A listed removal starts: waits for the UI's call in progress, stepping back while it waits. False: still reading
-    // after kWaitMicros (it goes on anyway).
-    template <class Clock, class Pause> [[nodiscard]] bool RemovalBegin(Clock&& aClock, Pause&& aPause) noexcept
+    // after kWaitMicros: it goes on anyway (counted), or, aDeferrable, stays out (uncounted) to try again later.
+    template <class Clock, class Pause> [[nodiscard]] bool RemovalBegin(Clock&& aClock, Pause&& aPause, bool aDeferrable = false) noexcept
     {
         for (;;)
         {
@@ -39,7 +39,8 @@ public:
             {
                 if (aClock() >= kWaitMicros)
                 {
-                    m_inFlight.fetch_add(1, std::memory_order_seq_cst);
+                    if (!aDeferrable)
+                        m_inFlight.fetch_add(1, std::memory_order_seq_cst);
                     return false;
                 }
                 aPause();

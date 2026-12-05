@@ -136,8 +136,9 @@ public:
     virtual int32_t TagStackInPlace(uint32_t aObjectFormId, uint32_t aItemFormId, const std::string& acName, int32_t aCount) noexcept = 0;
     virtual void ObjectAddOrRemoveItem(uint32_t aObjectFormId, const Inventory::Entry& aItem) noexcept = 0;
     // A copy carries aCount of the item, acStacks of them with their extra data (worn flags and charge aside), changed
-    // only where they differ; nothing raised or equipped (InventoryService's items part).
-    virtual void SetCopyItemCount(uint32_t aActorFormId, const GameId& acItem, int32_t aCount,
+    // only where they differ; nothing raised or equipped (InventoryService's items part). False: not changed now (an
+    // open item menu still reads it, or no such copy): tried again.
+    virtual bool SetCopyItemCount(uint32_t aActorFormId, const GameId& acItem, int32_t aCount,
                                   const std::vector<Inventory::Entry>& acStacks) noexcept = 0;
     /// Get worn armor inventory of an actor.
     virtual Inventory GetActorWornArmor(uint32_t aActorFormId) const noexcept = 0;

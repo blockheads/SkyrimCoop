@@ -344,12 +344,14 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
     (16059); our hook now sends what it took, so the mirrors go too (`inventory-changes.md`, "A removal given no
     list, as sent"; GameTests "A script takes the party's item", `party-item-removed-by-script`).
   - A guest's sale of a party item to a host's NPC: the host's player's real stack goes to the merchant (a vendor
-    chest still gets the mirror; the seller buying it back is open, bugs.md) (`inventory-changes.md`, "A guest's sale
-    of a party item"; GameTests and HostAuthorityTests "A guest sells the party's item",
+    chest still gets the mirror), and a guest's purchase of it takes it back (`inventory-changes.md`, "A guest's sale
+    of a party item" and "A guest buying back a party item"; `party-item-bought-back-guest`; GameTests and HostAuthorityTests "A guest sells the party's item",
     `party-item-sold-guest`).
   - A guest's game hung at barter after the merchant copy's reconcile: barter's stock still held a freed list. The
     holder's lists leave the stock first (`item-menus.md`, "Barter's stock and a copy's reconcile"; UnitTests
     `[GameListUnlink]`, `guest-barter-follows-merchant-stock`).
+  - The item menus' gate: our own update of a listed holder no longer goes on when the UI still reads after the
+    wait; it stays out and is tried again (`item-menus.md`, "The gate").
   - `journey-town-visit` now expects a purchase from the guest's own gold (the gold rule of 2026-12-02).
 - **Done 2026-12-03: a guest's crash on a copy's save as it unloads** (playtest 2026-12-02, Riverwood, `+0x499C10`).
   A copy taking its do-nothing package removed `ExtraPackage` and left its `ExtraPackageData`; the save as the

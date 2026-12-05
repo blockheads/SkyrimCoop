@@ -112,7 +112,7 @@ bool HostPartyItems::Change(const RequestInventoryChanges& acFound, ConnectionId
         }
         // A guest's own sale or give (a host script's move of a copy's mirror already moved it in the host's game).
         const auto cPut = aSender != cHost && !dropped ? PutWhereMoved(acRequest) : std::nullopt;
-        if (!dropped && !cPut)
+        if (!dropped && !cPut && !(aSender != cHost && TookWhereMoved(acRequest)))
             m_game.AddPartyItem(acRequest.Item);
         // The target gone (the merchant unloaded): the real stack stays, every player's mirror back with the count.
     }
@@ -167,6 +167,21 @@ std::optional<bool> HostPartyItems::PutWhereMoved(const RequestInventoryChanges&
         moved += cNow;
     }
     return moved != 0;
+}
+
+// A guest's purchase of the party's item from a host's NPC: the host's player takes the real stack from that merchant,
+// alias and all (HostEngine::TransferContainer's alias move); true when the host's player has it so.
+bool HostPartyItems::TookWhereMoved(const RequestInventoryChanges& acRequest) const noexcept
+{
+    if (!acRequest.MovedFromActor || acRequest.Drop || acRequest.Item.Count <= 0 || !m_game.TransferContainer ||
+        m_characters.IsPlayerCharacter(acRequest.MovedFromActor) || m_characters.OwnerOf(acRequest.MovedFromActor) != m_players.Host())
+        return false;
+    ContainerTransferRequest take;
+    take.ContainerActorId = acRequest.MovedFromActor;
+    take.Item = ContainerTransfers::Stack(acRequest.Item);
+    const Inventory::Entry cMoved = m_game.TransferContainer(take, acRequest.SessionId);
+    // Taken off the merchant but not to the host's player (no alias): the party's count rises here as before.
+    return cMoved.Count > 0 && cMoved.IsQuestItem;
 }
 
 void HostPartyItems::Gift(const RequestInventoryChanges& acFound) const noexcept

@@ -476,6 +476,24 @@ void FakeEngine::Sells(uint32_t aActor, const Inventory::Entry& acItem, uint32_t
     AddEntry(aMerchant, acItem);
 }
 
+void FakeEngine::Buys(uint32_t aActor, const Inventory::Entry& acItem, uint32_t aMerchant)
+{
+    // 13771: the stock list's holder RemoveItem to the player (0x1401c2814); the add names that holder (16059, 0x14022f1a0).
+    Inventory::Entry taken = acItem;
+    taken.Count = -acItem.Count;
+    InventoryChangeEvent removal(aMerchant, taken);
+    removal.MovedTo = aActor;
+    InventoryChangeEvent arrival(aActor, acItem);
+    arrival.MovedFrom = aMerchant;
+    if (!ScopedInventoryOverride::IsOverriden())
+    {
+        World::Get().GetRunner().Trigger(std::move(removal));
+        World::Get().GetRunner().Trigger(std::move(arrival));
+    }
+    AddOrRemoveStack(aMerchant, taken);
+    AddEntry(aActor, acItem);
+}
+
 void FakeEngine::Drops(uint32_t aActor, uint32_t aItem, int32_t aCount)
 {
     // The inventory's Drop takes the stack the player picked: one with extra data (a name, tempering) as it is.
@@ -1016,12 +1034,15 @@ void FakeEngine::ShowActorWeaponDrawn(uint32_t aFormId, bool aDrawn) noexcept
 
 // As SetCarriedStacks: the stacks with extra data that differ (worn and charge aside) out and in, then the plain count
 // (with the base container's entries counted, as 16108 does).
-void FakeEngine::SetCopyItemCount(uint32_t aActorFormId, const GameId& acItem, int32_t aCount, const std::vector<Inventory::Entry>& acStacks) noexcept
+bool FakeEngine::SetCopyItemCount(uint32_t aActorFormId, const GameId& acItem, int32_t aCount, const std::vector<Inventory::Entry>& acStacks) noexcept
 {
     const auto cActor = Actors.find(aActorFormId);
     if (cActor == Actors.end())
-        return;
+        return false;
+    if (ItemMenuReads(aActorFormId)) // ContainerItems' deferral: nothing changed, tried again
+        return false;
     ChangesStacks(aActorFormId, [&] { SetCarriedStacks(aActorFormId, acItem, aCount, acStacks); });
+    return true;
 }
 
 void FakeEngine::SetCarriedStacks(uint32_t aActorFormId, const GameId& acItem, int32_t aCount, const std::vector<Inventory::Entry>& acStacks) noexcept

@@ -120,7 +120,6 @@ every other section needs the duo.
 - [A leave's last record over Steam or an instant rejoin](#a-leaves-last-record-over-steam-or-an-instant-rejoin): medium
 - [A guest's console line on its own player](#a-guests-console-line-on-its-own-player): medium
 - [The host crashes disabling a staged wolf](#the-host-crashes-disabling-a-staged-wolf): medium
-- [A party item bought back by its seller](#a-party-item-bought-back-by-its-seller): medium
 - [Seen once in the timed run of 2026-12-03](#seen-once-in-the-timed-run-of-2026-12-03): small
 
 **Test tools**
@@ -1187,20 +1186,6 @@ Size: small. Needs: the duo, then GameTests `physics_flows.cpp` (the knockdown c
 
 `agent/duo-timed-run` on `33f1a121a`: the full run once, shuffled, then 20 flows 5x shuffled
 ([the run](audit/timed-run-2026-12-03.md)). One run each unless counted.
-
-### A party item bought back by its seller
-
-Found by the review of PR #216 (read, not yet played): a guest sells the party's sword to a host's NPC, whose real
-stack the host now holds; the same guest buys it back from its copy of the merchant. The purchase (13771) removes it
-from the merchant copy, which `InventoryService` ignores (a copy's items are its owner's), and adds it to the guest's
-player: the host hears only a party arrival and adds one to its player, while its merchant keeps the real one. Two
-then, and the copy's reconcile gives the copy the sword again.
-
-Agent task: send the purchase's source (the removal's target is this game's player: `InventoryChangeEvent::MovedTo` on
-the copy's removal) so the host takes the real stack from its merchant to its player instead of adding one. GameTests
-first: the fake's `Sells` back the other way.
-
-Size: medium. Needs: GameTests, then the duo.
 
 ### No three-word shout event from the guest
 

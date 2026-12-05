@@ -23,18 +23,26 @@ void Hidden(Kind aKind) noexcept;
 // Around a change to apHolder's stacks, ours or the engine's (RemoveItem 16059, unequip 38934, outfit reset 418622,
 // ResetInventory 37322), on any thread: when an open item menu lists it, the change waits for the UI's call in
 // progress (ItemMenuGate) and the menu is noted before and after it. Reads no engine memory but apHolder's id and type.
+// Deferrable (ours, retried by its caller): when the UI still reads after the wait, Ready() is false and nothing may change.
 class Change
 {
 public:
-    explicit Change(const TESObjectREFR* apHolder) noexcept;
+    enum class Mode
+    {
+        GoesOn,
+        Deferrable,
+    };
+    explicit Change(const TESObjectREFR* apHolder, Mode aMode = Mode::GoesOn) noexcept;
     ~Change();
     Change(const Change&) = delete;
     Change& operator=(const Change&) = delete;
+    [[nodiscard]] bool Ready() const noexcept { return m_ready; }
 
 private:
     const TESObjectREFR* m_pHolder;
     bool m_counted{}; // listed: this thread's depth counts it
     bool m_gated{};   // the outermost listed change: holds the gate
+    bool m_ready{true};
 };
 
 // Around UI::ProcessMessages (82082) and the movies' advance (82083), where the menus' callbacks read their lists: waits

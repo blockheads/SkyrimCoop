@@ -75,8 +75,8 @@ public:
     virtual void TouchTrap(const Payloads::TrapContact& acContact) noexcept = 0;
     virtual void SetLock(const GameId& acObject, bool aLocked, uint8_t aLockLevel) noexcept = 0;
     // A guest's container change (kItems), accepted: the host's container holds that many, its stacks with extra data
-    // as given, and the others get it.
-    virtual void SetItems(const ObjectChange& acItems) noexcept = 0;
+    // as given, and the others get it. False: an open item menu still reads it (tried again).
+    virtual bool SetItems(const ObjectChange& acItems) noexcept = 0;
     // The host's reference's state row of that kind now (ReferenceStates); none for one not here or without it.
     [[nodiscard]] virtual std::optional<ObjectChange> ReadObjectState(const GameId& acObject, ObjectChange::Kind aKind) const noexcept = 0;
     // A guest's state row, accepted (HostObjects): the host's reference takes it with the engine's call, and it goes

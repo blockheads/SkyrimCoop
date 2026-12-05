@@ -1,4 +1,5 @@
 #include "Party.h"
+#include <GameClock.h>
 #include "Fixtures.h"
 #include <items/Overrides.h>
 #include <items/ContainerTransfers.h>
@@ -261,6 +262,35 @@ SCENARIO("A guest's open barter never reads a stack the merchant copy's reconcil
     party.As(party.Guest(), [&] { guest.BarterMerchant = cCopy(); });
     party.As(party.Host(), [&] { host.LosesItem(npc, cBlade); });
     party.Until([&] { return guest.CountOf(cCopy(), kSword) == 0; }, "the copy's reconcile takes the sword");
+    party.As(party.Guest(), [&] { guest.HoversInItemMenu(); });
+    CHECK(guest.ItemMenuFreedReads == 0);
+}
+
+// The gate's timeout (item-menus.md, "The gate"): our own change to a listed holder steps back while the UI's call
+// still reads, and the copy's items part is applied again after.
+SCENARIO("A guest's barter still reading: the merchant copy's reconcile waits, then follows", "[container-transfer][item-menu]")
+{
+    Party party(1, Plugins);
+    auto& host = Party::Engine(party.Host());
+    auto& guest = Party::Engine(party.Guest());
+    uint32_t npc = 0;
+    const Inventory::Entry cBlade{.BaseId = GameId(0, kSword), .Count = 1, .ExtraName = "Merchant's Blade"};
+    party.As(party.Host(), [&] {
+        npc = host.LoadNpc(0x1A67C, kCell, {30.f, 40.f, 0.f});
+        host.GetsItem(npc, cBlade);
+    });
+    const auto cCopy = [&] { return guest.CopiesOf(0x1A67C).empty() ? 0u : guest.CopiesOf(0x1A67C)[0]; };
+    party.Until([&] { return cCopy() && guest.CountOf(cCopy(), kSword) == 1; }, "the merchant's copy carries the named sword");
+    party.As(party.Guest(), [&] {
+        guest.BarterMerchant = cCopy();
+        guest.UiReadsLong = true;
+    });
+    party.As(party.Host(), [&] { host.LosesItem(npc, cBlade); });
+    const auto cUntil = GameClock::Now() + std::chrono::seconds(1);
+    party.Until([&] { return GameClock::Now() > cUntil; }, "a second passes with the UI reading");
+    CHECK(guest.CountOf(cCopy(), kSword) == 1); // nothing changed under the reading UI
+    party.As(party.Guest(), [&] { guest.UiReadsLong = false; });
+    party.Until([&] { return guest.CountOf(cCopy(), kSword) == 0; }, "the copy's reconcile takes the sword once the UI is done");
     party.As(party.Guest(), [&] { guest.HoversInItemMenu(); });
     CHECK(guest.ItemMenuFreedReads == 0);
 }

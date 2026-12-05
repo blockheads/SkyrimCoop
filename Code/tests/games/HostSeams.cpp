@@ -244,10 +244,14 @@ void FakeHostEngine::SetLock(const GameId& acObject, bool aLocked, uint8_t aLock
     engine.SetLock(FormIdOf(acObject), aLocked, aLockLevel);
 }
 
-void FakeHostEngine::SetItems(const ObjectChange& acItems) noexcept
+bool FakeHostEngine::SetItems(const ObjectChange& acItems) noexcept
 {
     FakeEngine& engine = m_engine;
-    engine.SetItems(FormIdOf(acItems.Object), ItemForm(acItems.Item), static_cast<int32_t>(acItems.Value), acItems.Stacks);
+    const uint32_t cContainer = FormIdOf(acItems.Object);
+    if (engine.ItemMenuReads(cContainer)) // ContainerItems' deferral (ItemMenuWatch::Change, Deferrable)
+        return false;
+    engine.SetItems(cContainer, ItemForm(acItems.Item), static_cast<int32_t>(acItems.Value), acItems.Stacks);
+    return true;
 }
 
 std::optional<ObjectChange> FakeHostEngine::ReadObjectState(const GameId& acObject, ObjectChange::Kind aKind) const noexcept

@@ -112,7 +112,7 @@ static TPickUpObject* RealPickUpObject = nullptr;
 static TDropObject* RealDropObject = nullptr;
 
 // An actor got an item: its inventory change, for its copies.
-static void ReportAdd(const Actor& acActor, const TESBoundObject& acItem, ExtraDataList* apExtraData, int32_t aCount) noexcept
+static void ReportAdd(const Actor& acActor, const TESBoundObject& acItem, ExtraDataList* apExtraData, int32_t aCount, const TESObjectREFR* apFrom) noexcept
 {
     if (ScopedInventoryOverride::IsOverriden())
         return;
@@ -124,6 +124,7 @@ static void ReportAdd(const Actor& acActor, const TESBoundObject& acItem, ExtraD
     InventoryChangeEvent event(acActor.formID, std::move(item));
     event.StoryGiven = GuestScripts::StoryGiving();
     event.AliasHeld = apExtraData && apExtraData->Contains(ExtraDataType::AliasInstanceArray);
+    event.MovedFrom = apFrom ? apFrom->formID : 0;
     World::Runner().Trigger(std::move(event));
 }
 
@@ -154,7 +155,7 @@ static void HookScriptEquipItem(void* apVm, uint32_t aStackId, Actor* apThis, TE
 
 void HookAddInventoryItem(Actor* apThis, TESBoundObject* apItem, ExtraDataList* apExtraData, int32_t aCount, TESObjectREFR* apOldOwner)
 {
-    ReportAdd(*apThis, *apItem, apExtraData, aCount);
+    ReportAdd(*apThis, *apItem, apExtraData, aCount, apOldOwner);
     t_addReported = true;
     RealAddInventoryItem(apThis, apItem, apExtraData, aCount, apOldOwner);
     t_addReported = false;
@@ -163,7 +164,7 @@ void HookAddInventoryItem(Actor* apThis, TESBoundObject* apItem, ExtraDataList* 
 void HookAddToInventory(TESObjectREFR* apThis, TESBoundObject* apItem, ExtraDataList* apExtraData, int32_t aCount, TESObjectREFR* apFrom)
 {
     if (const auto* cpActor = Cast<Actor>(apThis); cpActor && apItem && !t_addReported)
-        ReportAdd(*cpActor, *apItem, apExtraData, aCount);
+        ReportAdd(*cpActor, *apItem, apExtraData, aCount, apFrom);
     RealAddToInventory(apThis, apItem, apExtraData, aCount, apFrom);
 }
 

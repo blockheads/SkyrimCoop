@@ -169,7 +169,7 @@ void RebuildNoted() noexcept
 }
 } // namespace
 
-Change::Change(const TESObjectREFR* apHolder) noexcept
+Change::Change(const TESObjectREFR* apHolder, Mode aMode) noexcept
     : m_pHolder(apHolder)
 {
     const uint32_t cListed = Note(m_pHolder);
@@ -181,8 +181,16 @@ Change::Change(const TESObjectREFR* apHolder) noexcept
     if (t_changeDepth++ == 0 && t_uiDepth == 0)
     {
         m_gated = true;
-        if (!s_gate.RemovalBegin(Elapsed(), Pause))
+        if (!s_gate.RemovalBegin(Elapsed(), Pause, aMode == Mode::Deferrable))
+        {
+            if (aMode == Mode::Deferrable)
+            {
+                m_gated = m_ready = false;
+                spdlog::debug("ItemMenuWatch: a change to {:X} waits: the UI still reads its menu", m_pHolder->formID);
+                return;
+            }
             spdlog::warn("ItemMenuWatch: a change to {:X} went on while the UI read its menu ({} us)", m_pHolder->formID, ItemMenuGate::kWaitMicros);
+        }
     }
     // Ours only: the UI's own purchase (0x1401C2590) walks the stock and holds its next node.
     if (m_gated && cListed & 1u << static_cast<uint32_t>(Kind::Barter) && m_pHolder->formID != s_player.load(std::memory_order_acquire))

@@ -333,6 +333,9 @@ def register_flows(registry):
                      lambda ctx, game=game: getattr(party_items, f"scenario_party_item_sold_{game}")(ctx),
                      doc=f"{who.capitalize()} sells the party's sword: nobody carries it and the purse is paid; the other "
                          "player buys it back: everyone carries it.")
+    registry.add("party-item-bought-back-guest", ["party-items", "inventory", "menus"], party_items.scenario_party_item_bought_back_guest,  # hand-written: party-item-sold's flow, the seller buying back
+                 doc="The guest sells the party's sword and buys it back from the same merchant: everyone carries one, the "
+                     "host's merchant none.")
     registry.add("party-buys-horse-host", ["ownership", "dialogue", "movement", "cells"], ownership.buys_horse,
                  doc="The host buys the stable's horse: both games show it the party's, the guest's copy shows its name and "
                      "its crosshair takes it, and the guest rides it with no crime.")

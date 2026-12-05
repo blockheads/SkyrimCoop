@@ -336,3 +336,48 @@ TEST_CASE("A guest sells the party's item: the host's player's real one goes to 
         CHECK(session.PartyItems[{kSword, "[Q] Iron Sword"}] == 0);
     }
 }
+
+TEST_CASE("A guest buys the party's item back: the host's player takes the real one from the merchant", "[HostAuthority][PartyItems]")
+{
+    Session session;
+    const auto cPlayers = Players(session);
+    const uint32_t cMerchant = session.Character(kHost);
+    std::vector<ContainerTransferRequest> takes;
+    RequestInventoryChanges purchase = Sword(cPlayers.at(kPeer), 1);
+    purchase.MovedFromActor = cMerchant;
+
+    SECTION("its alias stack moved to the host's player: no second one made")
+    {
+        session.Transferred = [&](const ContainerTransferRequest& acTake) {
+            takes.push_back(acTake);
+            session.PartyItems[{kSword, "[Q] Iron Sword"}] += acTake.Item.Count;
+            Inventory::Entry moved = acTake.Item;
+            moved.IsQuestItem = true;
+            return moved;
+        };
+        session.Receive(kPeer, purchase);
+        REQUIRE(takes.size() == 1);
+        CHECK(takes[0].ContainerActorId == cMerchant);
+        CHECK(takes[0].Item.Count == 1);
+        CHECK(session.PartyItems[{kSword, "[Q] Iron Sword"}] == 1);
+        REQUIRE(Heard(session, kOtherPeer));
+        CHECK(Heard(session, kOtherPeer)->Item.Count == 1);
+    }
+    SECTION("taken off the merchant only (no alias): the host's player gets one")
+    {
+        session.Transferred = [&](const ContainerTransferRequest& acTake) {
+            takes.push_back(acTake);
+            return acTake.Item;
+        };
+        session.Receive(kPeer, purchase);
+        CHECK(takes.size() == 1);
+        CHECK(session.PartyItems[{kSword, "[Q] Iron Sword"}] == 1);
+    }
+    SECTION("from another player: no take")
+    {
+        purchase.MovedFromActor = cPlayers.at(kOtherPeer);
+        session.Receive(kPeer, purchase);
+        CHECK(takes.empty());
+        CHECK(session.PartyItems[{kSword, "[Q] Iron Sword"}] == 1);
+    }
+}
