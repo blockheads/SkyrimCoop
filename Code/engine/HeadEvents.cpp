@@ -35,7 +35,7 @@ template <size_t I> uint64_t HookUpdateHeadState(TESNPC* apNpc, Actor* apActor, 
 {
     const uint64_t cResult = s_realUpdateHeadState[I](apNpc, apActor, apRoot);
     if (apActor)
-        World::Runner().Trigger(ActorHeadUpdateEvent{apActor->formID});
+        World::Post(ActorHeadUpdateEvent{apActor->formID});
     return cResult;
 }
 

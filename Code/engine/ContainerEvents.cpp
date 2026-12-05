@@ -19,7 +19,7 @@ struct Sink final : BSTEventSink<TESContainerChangedEvent>
             return BSTEventResult::kOk;
         for (const uint32_t cContainer : {apEvent->oldContainerID, apEvent->newContainerID})
             if (cContainer)
-                World::Runner().Trigger(ContainerChangeEvent{cContainer, apEvent->baseObjectID});
+                World::Post(ContainerChangeEvent{cContainer, apEvent->baseObjectID});
         return BSTEventResult::kOk;
     }
 };

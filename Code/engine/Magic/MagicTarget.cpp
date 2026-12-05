@@ -146,10 +146,10 @@ bool HookAddTarget(MagicTarget* apThis, MagicTarget::AddTargetData& arData)
             addTargetEvent.ApplyHealPerkBonus = pCasterActor->HasPerk(0x581f8);
             addTargetEvent.ApplyStaminaPerkBonus = pCasterActor->HasPerk(0x581f9);
         }
-        World::Runner().Trigger(addTargetEvent);
+        World::Post(addTargetEvent);
     }
     if (cVerdict.Hit)
-        World::Runner().Trigger(HitEvent(pCasterActor->formID, pTargetActor->formID));
+        World::Post(HitEvent(pCasterActor->formID, pTargetActor->formID));
     if (!cVerdict.Apply)
         return false;
 
@@ -160,7 +160,7 @@ bool HookAddTarget(MagicTarget* apThis, MagicTarget::AddTargetData& arData)
                               {arData.ExplosionLocation.x, arData.ExplosionLocation.y, arData.ExplosionLocation.z}, arData.bDualCast};
     const bool cTaken = RealAddTarget(apThis, arData);
     if (cTaken)
-        World::Runner().Trigger(cSummon);
+        World::Post(cSummon);
     return cTaken;
 }
 

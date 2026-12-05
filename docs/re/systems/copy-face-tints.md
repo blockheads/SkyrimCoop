@@ -65,6 +65,26 @@ reach it through 24725. RaceMenu hooks the same calls to put its face overlays b
 copy with a `FaceGenComponent` whose head is not painted; new tints are painted when they arrive (spawn, looks
 change). A copy spawned before its 3D has no head to paint yet: its first head's update paints it.
 
+### Off the main thread, and the cog swap
+
+A queued actor's 3D is built on the loader thread, and two of its routes end in our hook (read in IDA 2026-12-04,
+journal `agent-head-update-crash.tsv`):
+
+- Worn items, the crash's (measured: the stack of 2026-12-03): `BackgroundProcessThread` 13049 →
+  `QueuedCharacter::BackgroundLoad3D` 13108 → `QueuedReference::BackgroundLoad3D` 13019 → `Actor::Load3D` 37177 →
+  `TESObjectREFR::Load3D` 19727 → its tail 20103 (graph, then for an NPC) → 19743 → `TESNPC` 24740 → `InitWornOn3D`
+  24725, whose `+0x2EB` call to 24724 is our hook site 0.
+- The head attach: 13108 → `QueuedCharacter::AttachQueuedHead` 13110 → `TESNPC::AttachHead` 24732 (hook site 1), with
+  its `QueuedHead` child's face node (built by `QueuedHead::BuildHead` 13092).
+
+The crash (`SkyrimCoop.dll+123E2B7`, `mov r8d, [rbx]`, `rbx = 0x388`): the hook posted through `World::Runner()`,
+which is `s_pCurrent + 0x380` (read in the built DLL); `RunnerService`'s `TaskQueue`, mutex first, is at `+0x8`, so a
+null `s_pCurrent` reads `0x388`. A cog swap has two windows with a null `s_pCurrent`: the new DLL commits its hooks
+(`InitPlugin`) before `Plugin::Start` makes the World, and the old one's `~World` nulls it before `PluginUnload`
+removes the hooks. Hooks now post with `World::Post` / `World::Queue`, which hold a `WorldGate::Reader` and drop the
+event while there is no World; `World::SetCurrent` opens the gate, and `~World` of the current World closes it first
+(services still find the World while they go). `World::Runner()` is private. GameTests `[cog-swap]`.
+
 The painted texture is named `SkyrimCoop face tints` (`NiTexture::name`, `+0x20`). `FaceGenSystem::IsPainted` reads
 the current head's face material: painted when its tint texture carries that name, so a worn change leaves a painted
 head alone. The harness snapshot's `face` reads the head (`painted`, and `head`: geometry, material, tint name) and

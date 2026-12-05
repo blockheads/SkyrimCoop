@@ -17,7 +17,7 @@ struct MenuSink final : BSTEventSink<MenuOpenCloseEvent>
     {
         const char* cpName = apEvent ? apEvent->menuName.AsAscii() : nullptr;
         if (cpName)
-            World::Runner().Trigger(MenuEvent{cpName, apEvent->opening});
+            World::Post(MenuEvent{cpName, apEvent->opening});
         return BSTEventResult::kOk;
     }
 };
