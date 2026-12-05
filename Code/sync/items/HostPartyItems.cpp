@@ -6,6 +6,8 @@
 #include <core/HostRouter.h>
 
 #include <items/PartyItems.h>
+#include <items/ContainerTransfers.h>
+#include <Messages/ContainerTransferRequest.h>
 #include <Messages/NotifyChatMessageBroadcast.h>
 #include <Messages/Relayed.h>
 #include <Messages/RequestInventoryChanges.h>
@@ -108,7 +110,7 @@ bool HostPartyItems::Change(const RequestInventoryChanges& acFound, ConnectionId
             m_refused[{aSender, acRequest.Item.BaseId.LogFormat()}] -= acRequest.Item.Count;
             return true;
         }
-        if (!dropped)
+        if (!dropped && !PutWhereMoved(acRequest))
             m_game.AddPartyItem(acRequest.Item);
     }
     NotifyPartyItem notify;
@@ -139,6 +141,22 @@ bool HostPartyItems::Change(const RequestInventoryChanges& acFound, ConnectionId
         TellFound(acRequest, finder);
     }
     return true;
+}
+
+// A guest's mirror sold or given (a removal with a target, not the host's player or another player): the host's player's
+// real stack goes there, alias and all, through the container put (HostEngine::TransferContainer).
+bool HostPartyItems::PutWhereMoved(const RequestInventoryChanges& acRequest) const noexcept
+{
+    const bool cTarget = acRequest.MovedToActor || acRequest.MovedTo != GameId{};
+    if (!cTarget || acRequest.Drop || acRequest.Item.Count >= 0 || !m_game.TransferContainer ||
+        (acRequest.MovedToActor && (m_characters.IsPlayerCharacter(acRequest.MovedToActor) ||
+                                    m_characters.OwnerOf(acRequest.MovedToActor) != m_players.Host())))
+        return false;
+    ContainerTransferRequest put;
+    put.ContainerActorId = acRequest.MovedToActor;
+    put.Container = acRequest.MovedTo;
+    put.Item = ContainerTransfers::Stack(acRequest.Item);
+    return m_game.TransferContainer(put, acRequest.SessionId).Count != 0;
 }
 
 void HostPartyItems::Gift(const RequestInventoryChanges& acFound) const noexcept

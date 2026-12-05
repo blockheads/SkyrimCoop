@@ -24,6 +24,7 @@
 #include <ports/IFormBridge.h>
 #include <items/Overrides.h>
 #include <items/PartyItems.h>
+#include <items/ContainerTransfers.h>
 #include <set>
 #include <core/LocalComponent.h>
 #include <animation/RemoteAnimationComponent.h>
@@ -142,6 +143,9 @@ void InventoryService::OnInventoryChangeEvent(const InventoryChangeEvent& acEven
     request.StoryGiven = acEvent.StoryGiven;
     request.AliasHeld = acEvent.AliasHeld;
     request.Wear = cArrival && acEvent.StoryWorn;
+    // A party stack sold or given (a removal with a target): the host puts its real one there (HostPartyItems).
+    if (acEvent.MovedTo && acEvent.Item.Count < 0 && PartyItems::IsParty(acEvent.Item))
+        ContainerTransfers::Name(m_world, acEvent.MovedTo, request.MovedToActor, request.MovedTo);
     if (cArrival && m_decidesArrival &&
         m_decidesArrival(cItemId, m_formBridge.GetFormType(cItemId), acEvent.Item.IsQuestItem, acEvent.StoryGiven, acEvent.AliasHeld))
     {

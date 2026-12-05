@@ -339,6 +339,17 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   NPC to the reference the cell made again and destroyed it there (19529, 12095), under the old reference or a held
   copy. Caught with the heap guard on 0x268-byte blocks; a temporary base is no longer recorded (`BaseChange.h`,
   UnitTests `[base-change]`, `leveled-copy-base.md`).
+- **Done 2026-12-04: party items and barter** (agent/party-items-barter, the duo flows of the run of 2026-12-03).
+  - A script's or the console's `RemoveItem` with no list takes the party's named stack once no loose one is left
+    (16059); our hook now sends what it took, so the mirrors go too (`inventory-changes.md`, "A removal given no
+    list, as sent"; GameTests "A script takes the party's item", `party-item-removed-by-script`).
+  - A guest's sale of a party item: the host's player's real stack goes to the merchant (`inventory-changes.md`, "A
+    guest's sale of a party item"; GameTests and HostAuthorityTests "A guest sells the party's item",
+    `party-item-sold-guest`).
+  - A guest's game hung at barter after the merchant copy's reconcile: barter's stock still held a freed list. The
+    holder's lists leave the stock first (`item-menus.md`, "Barter's stock and a copy's reconcile"; UnitTests
+    `[GameListUnlink]`, `guest-barter-follows-merchant-stock`).
+  - `journey-town-visit` now expects a purchase from the guest's own gold (the gold rule of 2026-12-02).
 - **Done 2026-12-03: a guest's crash on a copy's save as it unloads** (playtest 2026-12-02, Riverwood, `+0x499C10`).
   A copy taking its do-nothing package removed `ExtraPackage` and left its `ExtraPackageData`; the save as the
   reference unloaded or an alias let it go read a null package. The copy keeps both now

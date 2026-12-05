@@ -39,3 +39,19 @@ TEST_CASE("A removal names the carried stack with the same extra data, worn or n
     asked.ExtraHealth = 1.4f;
     CHECK_FALSE(ItemChanges::FindStack(cCarried, asked));
 }
+
+TEST_CASE("A removal given no list that took a named stack: the change carries its name", "[ItemChanges]")
+{
+    // 16059 with no list: the loose ones first, then the lists (inventory-changes.md, "Removing (read)").
+    Inventory::Entry loose;
+    loose.BaseId = GameId(0, 0x747FB);
+    loose.Count = 1;
+    Inventory::Entry party = loose;
+    party.ExtraName = "[Q] Bucket";
+    const auto cChanges = ItemChanges::Diff({loose, party}, {});
+    REQUIRE(cChanges.size() == 2);
+    CHECK(cChanges[0].ExtraName.empty());
+    CHECK(cChanges[0].Count == -1);
+    CHECK(cChanges[1].ExtraName == "[Q] Bucket");
+    CHECK(cChanges[1].Count == -1);
+}

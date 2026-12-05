@@ -6,11 +6,16 @@
 #include <Interface/UI.h>
 #include <PlayerCharacter.h>
 #include <TESObjectREFR.h>
+#include <GameListUnlink.h>
+#include <Memory.h>
+#include <TES.h>
 
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <algorithm>
 #include <thread>
+#include <vector>
 
 namespace ItemMenuWatch
 {
@@ -83,10 +88,10 @@ void Hidden(Kind aKind) noexcept
 
 namespace
 {
-// Notes each open menu listing apHolder; whether any does.
-bool Note(const TESObjectREFR* apHolder) noexcept
+// Notes each open menu listing apHolder; the menus that do (a bit per Kind).
+uint32_t Note(const TESObjectREFR* apHolder) noexcept
 {
-    bool listed = false;
+    uint32_t listed = 0;
     if (!apHolder)
         return listed;
     for (size_t i = 0; i < s_open.size(); ++i)
@@ -98,10 +103,36 @@ bool Note(const TESObjectREFR* apHolder) noexcept
             if (MustRebuildFirst(cView, apHolder->formID, apHolder->formType != FormType::Character))
             {
                 s_changes.Note(i);
-                listed = true;
+                listed |= 1u << i;
             }
         }
     return listed;
+}
+
+// Barter's stock aliases its holders' lists (13770 merges them, 16136 reads each again at the next fill): the holder's
+// lists are unlinked from it before a change that may free one (item-menus.md, "Barter's stock and a copy's reconcile").
+void ForgetStockLists(const TESObjectREFR* apHolder) noexcept
+{
+    const auto* pManager = ModManager::Get();
+    auto* pStock = pManager ? pManager->merchantInventory : nullptr;
+    auto* pChanges = apHolder->GetContainerChanges();
+    if (!pStock || !pStock->entries || !pChanges || !pChanges->entries)
+        return;
+    std::vector<const ExtraDataList*> held;
+    for (auto* pEntry : *pChanges->entries)
+        if (pEntry && pEntry->dataList)
+            for (auto* pList : *pEntry->dataList)
+                if (pList)
+                    held.push_back(pList);
+    if (held.empty())
+        return;
+    size_t taken = 0;
+    for (auto* pEntry : *pStock->entries)
+        if (pEntry && pEntry->dataList)
+            taken += UnlinkIf(*pEntry->dataList, [&](const ExtraDataList* apList) { return std::ranges::find(held, apList) != held.end(); },
+                              [](auto* apNode) { Memory::Free(apNode); });
+    if (taken)
+        spdlog::debug("ItemMenuWatch: {} of {:X}'s lists taken out of barter's stock before its change", taken, apHolder->formID);
 }
 
 // Each noted open menu: its named items' count to 0, so the rebuild is the full one, then Update_Impl (selection hidden
@@ -141,16 +172,20 @@ void RebuildNoted() noexcept
 Change::Change(const TESObjectREFR* apHolder) noexcept
     : m_pHolder(apHolder)
 {
-    if (!Note(m_pHolder))
+    const uint32_t cListed = Note(m_pHolder);
+    if (!cListed)
         return;
     m_counted = true;
     // Inside a listed change on this thread (the outer one holds the gate), or the UI's own (a menu's take, 51141):
     // it is the reader itself.
-    if (t_changeDepth++ > 0 || t_uiDepth > 0)
-        return;
-    m_gated = true;
-    if (!s_gate.RemovalBegin(Elapsed(), Pause))
-        spdlog::warn("ItemMenuWatch: a change to {:X} went on while the UI read its menu ({} us)", m_pHolder->formID, ItemMenuGate::kWaitMicros);
+    if (t_changeDepth++ == 0 && t_uiDepth == 0)
+    {
+        m_gated = true;
+        if (!s_gate.RemovalBegin(Elapsed(), Pause))
+            spdlog::warn("ItemMenuWatch: a change to {:X} went on while the UI read its menu ({} us)", m_pHolder->formID, ItemMenuGate::kWaitMicros);
+    }
+    if (cListed & 1u << static_cast<uint32_t>(Kind::Barter) && m_pHolder->formID != s_player.load(std::memory_order_acquire))
+        ForgetStockLists(m_pHolder);
 }
 
 Change::~Change()

@@ -281,3 +281,37 @@ TEST_CASE("A guest's key arrival stays its own; every other player gets one if i
         CHECK_FALSE(Gifted(session, kHost));
     }
 }
+
+TEST_CASE("A guest sells the party's item: the host's player's real one goes to the merchant", "[HostAuthority][PartyItems]")
+{
+    Session session;
+    const auto cPlayers = Players(session);
+    session.PartyItems[{kSword, "[Q] Iron Sword"}] = 1;
+    const uint32_t cMerchant = session.Character(kHost);
+    std::vector<ContainerTransferRequest> puts;
+    session.Transferred = [&](const ContainerTransferRequest& acPut) {
+        puts.push_back(acPut);
+        session.PartyItems[{kSword, "[Q] Iron Sword"}] += acPut.Item.Count;
+        return acPut.Item;
+    };
+    RequestInventoryChanges sale = Sword(cPlayers.at(kPeer), -1);
+
+    SECTION("to a host's NPC: put there, not deleted")
+    {
+        sale.MovedToActor = cMerchant;
+        session.Receive(kPeer, sale);
+        REQUIRE(puts.size() == 1);
+        CHECK(puts[0].ContainerActorId == cMerchant);
+        CHECK(puts[0].Item.Count == -1);
+        CHECK(session.PartyItems[{kSword, "[Q] Iron Sword"}] == 0);
+        REQUIRE(Heard(session, kOtherPeer));
+        CHECK(Heard(session, kOtherPeer)->Item.Count == 0);
+    }
+    SECTION("to another player: no put, the party's count only")
+    {
+        sale.MovedToActor = cPlayers.at(kOtherPeer);
+        session.Receive(kPeer, sale);
+        CHECK(puts.empty());
+        CHECK(session.PartyItems[{kSword, "[Q] Iron Sword"}] == 0);
+    }
+}

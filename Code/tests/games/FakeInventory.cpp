@@ -378,14 +378,74 @@ void FakeEngine::GetsItem(uint32_t aActor, const Inventory::Entry& acItem)
 
 void FakeEngine::LosesItem(uint32_t aActor, uint32_t aItem, int32_t aCount)
 {
+    // Our hook on 19689 given no list: the stacks' difference raised as item changes.
+    const auto cBefore = StacksOf(aActor, aItem);
+    RemovesUnlisted(aActor, aItem, aCount); // the engine's own (a script's, the console's): a full menu update, measured
     if (!ScopedInventoryOverride::IsOverriden())
+        for (const auto& cChange : ItemChanges::Diff(cBefore, StacksOf(aActor, aItem)))
+            World::Get().GetRunner().Trigger(InventoryChangeEvent(aActor, cChange));
+}
+
+// What the engine's GetInventory lists of the item: its stacks, the loose ones (a base container's too) as one.
+std::vector<Inventory::Entry> FakeEngine::StacksOf(uint32_t aActor, uint32_t aItem) const
+{
+    std::vector<Inventory::Entry> stacks;
+    int32_t listed = 0;
+    for (const auto& entry : EntriesOf(aActor, aItem))
     {
-        Inventory::Entry item;
-        item.BaseId = ServerId(aItem);
-        item.Count = -aCount;
-        World::Get().GetRunner().Trigger(InventoryChangeEvent(aActor, item));
+        Inventory::Entry bare = entry;
+        bare.ExtraWorn = bare.ExtraWornLeft = bare.IsQuestItem = false;
+        if (!bare.ContainsExtraData())
+            continue;
+        listed += entry.Count;
+        stacks.push_back(entry);
     }
-    AddItems(aActor, aItem, -aCount); // the engine's own (a script's, the console's): a full menu update, measured
+    if (const int32_t cLoose = CountOf(aActor, aItem) - listed; cLoose != 0)
+    {
+        Inventory::Entry loose;
+        loose.BaseId = ServerId(aItem);
+        loose.Count = cLoose;
+        stacks.push_back(loose);
+    }
+    return stacks;
+}
+
+// InventoryChanges::RemoveItem 16059 given no list: the loose ones first, the rest from the stacks with extra data in
+// order, the player's worn ones last (read in IDA, 0x14022ebe0 and 0x14022f24d).
+void FakeEngine::RemovesUnlisted(uint32_t aActor, uint32_t aItem, int32_t aCount)
+{
+    const auto cListed = [](Inventory::Entry aEntry) {
+        aEntry.ExtraWorn = aEntry.ExtraWornLeft = aEntry.IsQuestItem = false;
+        return aEntry.ContainsExtraData();
+    };
+    int32_t listed = 0;
+    for (const auto& cEntry : EntriesOf(aActor, aItem))
+        listed += cListed(cEntry) ? cEntry.Count : 0;
+    const int32_t cLoose = CountOf(aActor, aItem) - listed;
+    const int32_t cFromLoose = std::min(aCount, std::max(cLoose, 0));
+    AddItems(aActor, aItem, -cFromLoose);
+    int32_t rest = aCount - cFromLoose;
+    if (rest <= 0 || !Actors.contains(aActor))
+        return;
+    auto& entries = Actors.at(aActor).Items.Entries;
+    for (const bool cWorn : {false, true})
+        for (auto it = entries.begin(); it != entries.end() && rest > 0;)
+        {
+            if (it->BaseId != ServerId(aItem) || !cListed(*it) || it->IsWorn() != cWorn)
+            {
+                ++it;
+                continue;
+            }
+            const int32_t cTaken = std::min(rest, it->Count);
+            rest -= cTaken;
+            if ((it->Count -= cTaken) > 0)
+                ++it;
+            else
+            {
+                AliasStacks.erase({aActor, aItem});
+                it = entries.erase(it);
+            }
+        }
 }
 
 void FakeEngine::LosesItem(uint32_t aActor, const Inventory::Entry& acItem)
@@ -395,6 +455,19 @@ void FakeEngine::LosesItem(uint32_t aActor, const Inventory::Entry& acItem)
     if (!ScopedInventoryOverride::IsOverriden())
         World::Get().GetRunner().Trigger(InventoryChangeEvent(aActor, item));
     AddOrRemoveStack(aActor, item); // the engine's own: a full menu update, measured
+}
+
+void FakeEngine::Sells(uint32_t aActor, const Inventory::Entry& acItem, uint32_t aMerchant)
+{
+    // BarterMenu__ItemSelect: the player's RemoveItem with the stack's list, the merchant (or its vendor chest) the target.
+    Inventory::Entry item = acItem;
+    item.Count = -acItem.Count;
+    InventoryChangeEvent event(aActor, item);
+    event.MovedTo = aMerchant;
+    if (!ScopedInventoryOverride::IsOverriden())
+        World::Get().GetRunner().Trigger(std::move(event));
+    AddOrRemoveStack(aActor, item);
+    AddEntry(aMerchant, acItem);
 }
 
 void FakeEngine::Drops(uint32_t aActor, uint32_t aItem, int32_t aCount)

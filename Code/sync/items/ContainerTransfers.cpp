@@ -22,18 +22,25 @@ bool Propose(World& aWorld, uint32_t aSource, uint32_t aTarget, Inventory::Entry
     aItem.Count *= cTake ? 1 : -1;
     aWorld.GetRunner().Queue([&aWorld, cContainer, cItem = std::move(aItem), aSteal] {
         ContainerTransferRequest request;
-        if (const auto cActor = Utils::GetSessionIdByFormId(cContainer))
-            request.ContainerActorId = *cActor;
-        else if (const auto cObject = ToSession(cContainer))
-            request.Container = *cObject;
-        else if (const auto cCreated = aWorld.ctx().at<CreatedIds>().ToSession(cContainer))
-            request.Container = *cCreated;
-        else
+        if (!Name(aWorld, cContainer, request.ContainerActorId, request.Container))
             return;
         request.Item = cItem;
         request.Steal = aSteal;
         aWorld.GetTransport().Send(request);
     });
+    return true;
+}
+
+bool Name(World& aWorld, uint32_t aContainer, uint32_t& arActor, GameId& arObject) noexcept
+{
+    if (const auto cActor = Utils::GetSessionIdByFormId(aContainer))
+        arActor = *cActor;
+    else if (const auto cObject = ToSession(aContainer))
+        arObject = *cObject;
+    else if (const auto cCreated = aWorld.ctx().at<CreatedIds>().ToSession(aContainer))
+        arObject = *cCreated;
+    else
+        return false;
     return true;
 }
 } // namespace ContainerTransfers

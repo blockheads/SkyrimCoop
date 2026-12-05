@@ -48,6 +48,41 @@ class InventoryActions:
         return ctx.player_command(instance, {"cmd": "item_stacks", "object": holder})["stacks"]
 
 
+    def party_carry(ctx, item):
+        """Each player's and copy's count of `item`, by stack name: {"host player": {"[Q] Bucket": 1}, "host copy": ...}."""
+        carried = {}
+        for game in ("", "client"):
+            for who, holder in (("player", 0x14), ("copy", ctx.player_copy(game))):
+                if holder is not None:
+                    stacks = [st for st in ctx.item_stacks(game, holder) if st["item"] == item]
+                    named = sum(st["count"] for st in stacks)
+                    carried[f"{game or 'host'} {who}"] = {**{st["name"] or "plain": st["count"] for st in stacks if st["name"]},
+                                                          "all": ctx.item_count(game, holder, item) or 0,
+                                                          **({"named": named} if named else {})}
+        return carried
+
+
+    def alias_item(ctx, item, quest=0x39645, alias=16, stage=10, taker=None):
+        """The quest runs at `stage`, its reference alias holding an `item` placed before the host's player (MS13's
+        ArvelsJournal alias by default): the reference, and the guest's twin of it; `taker` (host or guest) picks it up."""
+        ctx.run_console(f"setstage {quest:X} {stage}")
+        ctx.wait_for("[host] the quest runs", lambda: ctx.quest_stage("", quest) == stage, 10)
+        lying = {game: {r for r, f in ctx.world_state(game).items() if f["base"] == item} for game in ("", "client")}
+        ctx.run_console(f"player.placeatme {item:X} 1")
+        ref = ctx.wait_for("[host] the item lies in its world", lambda: next(
+            (r for r, f in ctx.world_state("").items() if r not in lying[""] and f["base"] == item), None), 10)
+        ctx.player_command("", {"cmd": "quest_force_alias", "quest": quest, "alias": alias, "ref": ref})
+        ctx.wait_for(f"[host] the alias holds {ref:X}",
+                     lambda: ctx.quest_snapshot("", quest)["aliases"].get(alias, (0,))[0] == ref, 5)
+        twin = ctx.wait_for("[client] the item lies in its world", lambda: next(
+            (r for r, f in ctx.world_state("client").items() if r not in lying["client"] and f["base"] == item
+             and not f["flags"] & (FORM_DELETED | FORM_DISABLED)), None), 10)
+        if taker is not None:
+            game = "" if taker in ("", "host") else "client"
+            ctx.player_command(game, {"cmd": "activate", "object": twin if game else ref})
+        return {"ref": ref, "twin": twin}
+
+
     def is_heirloom(ctx, stack):
         """The stack is HEIRLOOM's sword, every piece of its extra data kept."""
         return (stack["item"] == IRON_SWORD and stack["name"] == HEIRLOOM["name"] and stack["enchantment"] == HEIRLOOM["enchantment"]

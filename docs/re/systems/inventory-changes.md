@@ -94,11 +94,25 @@ Read in IDA for one-simulator.md piece 3 (names and comments in the database, jo
 
 ## Removing (read)
 
-`InventoryChanges::RemoveItem` (16059). Given a list, it takes from that list. Given none (past `LABEL_286`), it takes
-only the loose count: base container count + entry delta, minus every list's count (the non-stackable ones summed there,
-the stackable ones by `InventoryEntryData::CountStackableListsPruned` 0x14022AF40). So an item held in a list is never
-taken by a plain removal. `SetCarriedStacks` (Bridges/ContainerItems) removes through a plain list when the loose count
+`InventoryChanges::RemoveItem` (16059). Given a list, it takes from that list. Given none (past `LABEL_286`,
+0x14022ebe0), it takes the loose count first: base container count + entry delta, minus every list's count (the
+non-stackable ones summed there, the stackable ones by `InventoryEntryData::CountStackableListsPruned` 0x14022AF40).
+What that does not cover it takes from the entry's lists in list order (`LABEL_408`, 0x14022f24d); on the player its
+worn lists are skipped while the unworn ones cover the rest. Corrected 2026-12-04 (read in IDA, and measured: the
+console's `player.removeitem` took the player's only stack, a `[Q] Bucket`); this section said a plain removal never
+takes a listed stack. `SetCarriedStacks` (Bridges/ContainerItems) removes through a plain list when the loose count
 runs out.
+
+### A removal given no list, as sent (2026-12-04)
+
+A script's `RemoveItem` (the native passes no list) or the console's reaches `TESObjectREFR::RemoveItem` (19689, which
+passes its list unchanged to 16059) with none. Our hook used to send it as a plain `-n`, so a `[Q]` stack it took
+never reached `HostPartyItems` as the party's: every other player and copy kept its mirror (the cleanup leftovers of
+`party-quest-item-*`, `alias-item-guest-drops`, `alias-key-taken-guest`, and the same for a quest's script taking a
+quest item). Now `HookRemoveInventoryItem` given no list reads the holder's stacks of the item before and after the
+engine's removal and sends the difference (`ItemChanges::Diff`, as tempering does), each change named as the stack it
+took. Tests: GameTests "A script takes the party's item from a player: nobody carries it" (the fake's `LosesItem`
+takes loose first, then the lists: `FakeEngine::RemovesUnlisted`); duo `party-item-removed-by-script`.
 
 ## A base container's leveled lists (measured)
 
@@ -406,6 +420,26 @@ an item arrives on a player (PartyItems::KindOf, decided on the host)
 each game, OnNotifyItemGift: its own player gets it silently (key: only if none), worn if the story dressed the
   finder; its items part carries it to its copies
 ```
+
+### A guest's sale of a party item (2026-12-04, IDA 1.7.104, read)
+
+`BarterMenu__ItemSelect` (0x1409014E0, ours; registered by 50947) sells through the player's `RemoveItem` (vfunc +0x2B0,
+19689) with reason 2, the stack's own list, and as target the merchant's vendor chest (its faction +0x168, the
+faction's +0xD0) when it has one, else the merchant; then it pays (0x1401C2590). Our hook on 19689 puts that target
+in the event (`InventoryChangeEvent::MovedTo`) and a guest names it in its request (`MovedToActor` / `MovedTo`, as a
+container put names one). The host's player holds the real stack, so a guest's sale used to only lower the party's
+count: no merchant on the host held the sword to buy back (`party-item-sold-guest`).
+
+```text
+guest: BarterMenu__ItemSelect -> 19689(player, "[Q] Iron Sword", reason 2, list, target)
+  -> RequestInventoryChanges { -1, MovedToActor = the merchant's session id (or a vendor chest's id) }
+host: HostPartyItems::Change -> PutWhereMoved (a host's NPC or a world object, not a player)
+  -> HostEngine::TransferContainer's party put: the host's player's real stack moved there, alias and all
+  -> NotifyPartyItem: every player's mirror gone; the merchant's copy follows by its reconcile
+```
+
+A give to another player (a target that is a player) is not a put: only the count changes, as before. GameTests "A guest
+sells the party's item to a merchant", HostAuthorityTests "A guest sells the party's item".
 
 ## A guest's items heard by the player's aliases (2026-12-02, IDA 1.7.104, read)
 
