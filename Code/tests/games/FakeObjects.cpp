@@ -845,12 +845,16 @@ void FakeEngine::RunConsoleCommand(const std::string& acLine, uint32_t aTarget)
 
     if (!DecidesWorld)
     {
-        const uint32_t cOpcode = (cmd == "tgm" || cmd == "coc" || cmd == "fov") ? 0x0100 : kScriptFunctionOpcodeBase;
+        const uint32_t cOpcode = (cmd == "tgm" || cmd == "coc" || cmd == "fov") ? 0x0100
+                               : cmd == "modpcmiscstat"                           ? 0x1137
+                                                                                  : kScriptFunctionOpcodeBase;
         const bool cRefFunc = cmd == "placeatme" || cmd == "disable" || cmd == "enable" || cmd == "lock" || cmd == "unlock";
         const bool cTargetIsLocalPlayer = aTarget == kPlayer || (aTarget == 0 && IsConsoleSpawnCommand(cmd));
+        // The classifier gets the table's own name (SCRIPT_FUNCTION functionName), as GlobalEvents' hook passes it.
+        const std::string cTableName = cmd == "modpcmiscstat" ? "ModPCMiscStat" : cmd;
         // TeachWord (22294), UnlockWord (22295): no reference; their handlers change this game's player's words.
         const bool cProgress = cmd == "teachword" || cmd == "unlockword";
-        if (ClassifyConsoleCommand(cOpcode, cmd, cRefFunc, false, cTargetIsLocalPlayer, cProgress) == ConsoleRoute::kHost)
+        if (ClassifyConsoleCommand(cOpcode, cTableName, cRefFunc, false, cTargetIsLocalPlayer, cProgress) == ConsoleRoute::kHost)
         {
             GuestConsoleCommandEvent event;
             const uint32_t cResolvedTarget = aTarget ? aTarget : (cTargetIsLocalPlayer ? kPlayer : 0);
@@ -867,6 +871,15 @@ void FakeEngine::RunConsoleCommand(const std::string& acLine, uint32_t aTarget)
         }
     }
 
+    // ModPCMiscStat (22207): this game's player's misc stat += n.
+    if (cmd == "modpcmiscstat")
+    {
+        const size_t cOpen = cRest.find('"');
+        const size_t cClose = cOpen == std::string::npos ? std::string::npos : cRest.find('"', cOpen + 1);
+        if (cClose != std::string::npos)
+            MiscStats[cRest.substr(cOpen + 1, cClose - cOpen - 1)] += std::atoi(cRest.c_str() + cClose + 1);
+        return;
+    }
     if (cmd == "teachword" || cmd == "unlockword")
     {
         const uint32_t cWord = static_cast<uint32_t>(std::strtoul(cRest.c_str(), nullptr, 16));

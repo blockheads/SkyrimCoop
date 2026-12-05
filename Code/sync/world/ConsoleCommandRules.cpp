@@ -28,6 +28,16 @@ bool IsReadCommand(std::string_view aLowerName) noexcept
            StartsWithAscii(aLowerName, "has") || StartsWithAscii(aLowerName, "show") ||
            StartsWithAscii(aLowerName, "print") || StartsWithAscii(aLowerName, "dump");
 }
+
+// The engine's "PC" commands act on this game's player (ModPCMiscStat 22207, AdvancePCSkill, WakeUpPC); its faction
+// ones (SetPCExpelled, SetPCFactionMurder) are the party's crime.
+bool ActsOnThisPlayer(std::string_view aName, std::string_view aLowerName) noexcept
+{
+    for (size_t i = aName.find("PC"); i != std::string_view::npos; i = aName.find("PC", i + 1))
+        if (i == 0 || aName[i - 1] != 'N')
+            return aLowerName.find("faction") == std::string_view::npos && aLowerName.find("expelled") == std::string_view::npos;
+    return false;
+}
 } // namespace
 
 std::string StripConsoleTargetPrefix(std::string_view aLine)
@@ -67,7 +77,7 @@ ConsoleRoute ClassifyConsoleCommand(uint32_t aOpcode, std::string_view aName, bo
         return ConsoleRoute::kHost;
     if (IsReadCommand(cLower))
         return ConsoleRoute::kLocal;
-    if (aReferenceFunction && aTargetIsLocalPlayer)
+    if ((aReferenceFunction && aTargetIsLocalPlayer) || ActsOnThisPlayer(aName, cLower))
         return ConsoleRoute::kLocal;
     if (!aReferenceFunction && aPlayersProgress)
         return ConsoleRoute::kLocal; // no reference: the handler acts on this game's player

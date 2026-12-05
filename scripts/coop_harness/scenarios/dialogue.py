@@ -857,10 +857,11 @@ def scenario_dialogue_picker_gets_speech_experience(ctx):
                 ctx.set_misc_stat(name, stat, value)
 
 def scenario_dialogue_refused_start(ctx):
-    """A conversation the host's game cannot start is refused to the peer who asked: the client talks to the copy
-    of an NPC that is fighting, its menu does not open and its chat says why. Once the fight is over, the host
-    talks to that NPC itself: the client's menu stays closed (the refused ask is forgotten), and the client can
-    then join by talking to the copy as usual."""
+    """An NPC that is fighting talks to nobody: the client talks to its copy, which holds the fight (copy combat
+    groups), and its own engine ignores the press as the host's does (TESNPC::Activate 24715 at 0x1403c08c9):
+    no menu opens on either game. Once the fight is over, the host talks to that NPC itself: the client's menu
+    stays closed, and the client can then join by talking to the copy as usual (dialogue.md, "Talking to a
+    fighting NPC"). The host's refusal of an ask that reached it is HostAuthorityTests' (dialogue_tests.cpp)."""
     npc, _, copy = ctx.spawn_host_npc(LYDIA)
     foe, _, _ = ctx.spawn_host_npc(BRENUIN)
     try:
@@ -868,12 +869,14 @@ def scenario_dialogue_refused_start(ctx):
         ctx.place_before("client", copy, 110)
         ctx.console_on("", f"{foe:08X}.setav health 100000")
         ctx.console_on("", f"{npc:08X}.startcombat {foe:08X}")
-        lines = len(ctx.chat("client").get("lines", []))
+        ctx.wait_for(f"[client] copy {copy:08X} holds the fight", lambda: ctx.ai_state("client", copy).get("in_combat"), 10)
         ctx.activate_on("client", copy)
-        ctx.wait_for("[client] its chat says the host can't talk to them",
-                 lambda: any(l["system"] and "can't talk" in l["text"] for l in ctx.chat("client").get("lines", [])[lines:]), 10)
-        if ctx.dialogue("client").get("menu") or ctx.dialogue("").get("speaker"):
-            raise ctx.failure("[client] a conversation opened with an NPC in combat")
+        frame = ctx.game_frame("client")
+        def nobody_talks():
+            if ctx.dialogue("client").get("menu") or ctx.dialogue("").get("speaker"):
+                raise ctx.failure("[client] a conversation opened with an NPC in combat")
+            return ctx.game_frame("client") > frame + 60
+        ctx.wait_for("[client] no conversation opens with the fighting NPC", nobody_talks, 10)
         ctx.console_on("", f"{npc:08X}.stopcombat")
         ctx.console_on("", f"{foe:08X}.stopcombat")
         ctx.remove_host_npc(foe)

@@ -96,14 +96,12 @@ every other section needs the duo.
 
 **Found by the full run of 2026-11-28**
 
-- [The guest's chat misses a refused start](#the-guests-chat-misses-a-refused-start): small
 - [The guest's Load list never opens](#the-guests-load-list-never-opens): small
 - [A new guest's race list misses a press](#a-new-guests-race-list-misses-a-press): small
 - [Seen once in the run of 2026-11-28](#seen-once-in-the-run-of-2026-11-28): small
 
 **Found by the audit of 2026-12-01**
 
-- [The guest's menu never takes a pick](#the-guests-menu-never-takes-a-pick): small
 - [A guest's game hangs at barter](#a-guests-game-hangs-at-barter): small
 - [A guest read freed memory in the head update](#a-guest-read-freed-memory-in-the-head-update): small
 - [The host's combat flag after a live scene](#the-hosts-combat-flag-after-a-live-scene): small
@@ -1052,16 +1050,6 @@ the prefixes' `SKSE/crash-*.log` in the `bugs-triage` worktree. Engine paths are
 an entry says read.
 
 
-### The guest's chat misses a refused start
-
-`dialogue-refused-start` 2 of 2: the guest talks to a copy whose owner on the host is in combat, and "[client] its
-chat says the host can't talk to them" times out after 10 s; the cleanup then waits for the host's conversation to
-end. `dialogue-refused-pick-restores-list` (now `dialogue-question-answered-by-who-can`) misses its refusal in chat the same way, but only now and then.
-
-Agent task: read whether the host refused (its log) and whether the refusal reached the guest's chat.
-
-Size: small. Needs: the duo.
-
 ### The guest's Load list never opens
 
 `guest-cannot-load` 2 of 2: the guest's console load and quickload are refused in chat as meant; then the host's
@@ -1118,24 +1106,6 @@ Size: small. Needs: the duo.
 
 The full default run (463 flows) on `agent/test-suite-audit`, then each of its 49 failures 3 more times in one boot:
 "2 of 3" counts those reruns. Logs: `build/coop-test/audit/` in that worktree.
-
-### The guest's menu never takes a pick
-
-Stands alone: the guest's dialogue menu after its copy's line.
-
-Agent task: Find why the guest's dialogue menu stays locked after its copy's line in `follower-hireling` and
-`dialogue-question-answered-by-who-can`.
-
-Size: small. Needs: the duo.
-
-- **3 of 3 each, and again alone** (`follower-hireling`, `dialogue-question-answered-by-who-can`,
-  `dialogue-refused-pick-restores-list` (now `dialogue-question-answered-by-who-can`)): "[client] the menu takes a pick" times out after 10 s. The wait's readout
-  shows two shapes. `follower-hireling`: nobody talks, and the guest's SWF holds `allow_progress 0` (state 1,
-  3 options). `dialogue-question-answered-by-who-can`: the speaker's copy still voices its line 10 s on (state 1,
-  `allow_progress 1`). Alone, `dialogue-refused-pick-restores-list` (now `dialogue-question-answered-by-who-can`) instead stops at "[client] its menu lists the
-  client's answer, not being a Nord" (60 s).
-  - Start: the guest's dialogue log and its SWF's `bAllowProgress` through the copy's line end (dialogue.md, "A press
-    after a line's end").
 
 ### A guest's game hangs at barter
 
@@ -1213,7 +1183,6 @@ The flows below left it and join again at 5 of 5 (failures in run 1 of 5, run 2 
 
 Once in run 1, not in run 2 (still in the gate):
 
-- `dialogue-lucan-claw-under-stress`, 2 of 5: the host's engine says `MS13__0003BC61_1` twice more than the guest's copy.
 - `guest-guard-arrest-fine`: "the guest follows the host's weather and calendar" timed out after 5 s.
 - `ragdoll-lies-as-host`: the copy's body 14 turned back 7 times within a second, its owner's once.
 - Four flows "left behind: calendar hour 12.08": the harness skipped the world's reset on a status read from before a
@@ -1274,7 +1243,8 @@ Size: medium. Needs: IDA, then the duo.
 A guest's `player.unequipall` does nothing: the engine's table marks `UnequipAll` no reference function, so the guest
 sends it to the host with its `player.` prefix stripped, and the host runs it on no reference (`console.md`, "A guest's
 `player.unequipall`", measured 2026-12-04). Other non-reference functions whose handler acts on the line's reference
-likely do the same. The prefix alone cannot decide where it runs (`player.setstage` changes a quest).
+likely do the same. The prefix alone cannot decide where it runs (`player.setstage` changes a quest). The
+engine's `PC` commands (`ModPCMiscStat`, `AdvancePCSkill`) run on the guest's own game since 2026-12-04 (`console.md`).
 
 Agent task: find which non-reference functions' handlers act on their reference (the handler's code, as player natives
 are decided), run those locally for the local player; a `ConsoleCommandRules` unit case and a GameTests console flow.
@@ -1334,7 +1304,6 @@ Each failed in its only run. Agent task: when one shows again, give it its own e
 - `race-menu-tab-after-race-change`: container `C2CE8` with items on one game only afterwards.
 - `copy-unloads-with-stored-package`: "[client] 105A25, let go with its cell unloaded, is saved and collected" timed
   out (10 s).
-- `dialogue-picker-gets-speech-experience`: the persuade's `QueryStat` not answered for the guest (10 s).
 - `guest-player-in-switched-combat`: the guest's `1A695` did not follow the host's (deleted on the host).
 - `client-beast-form-stays-client`: "[client] human again" timed out (30 s).
 - `dialogue-guest-placed-barter-reopens`: "the merchant offers its barter line" timed out (30 s); the host left in

@@ -397,6 +397,22 @@ SCENARIO("A guest's console spawns and reference edits route through the host an
     CheckInSync(party);
 }
 
+// dialogue-picker-gets-speech-experience (measured 2026-12-04): a guest's modpcmiscstat went to the host and raised the
+// host's stat (console.md, "A guest's ModPCMiscStat and the PC commands").
+SCENARIO("A guest's console stat change is its own player's", "[world][console]")
+{
+    Party party(1, SmokeWorld);
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& guest = Party::Engine(party.Guest());
+    party.Until([&] { return PlayerCopy(host) != 0; }, "the host has the guest's player");
+
+    party.As(party.Guest(), [&] { guest.RunConsoleCommand("modpcmiscstat \"Bribes\" 3"); });
+    for (int i = 0; i < 30; ++i)
+        party.Frame();
+    CHECK(guest.MiscStats["Bribes"] == 3);
+    CHECK(host.MiscStats["Bribes"] == 0);
+}
+
 SCENARIO("A guest's console teachword and unlockword teach its own player, not the host's", "[world][console]")
 {
     constexpr uint32_t kFus = 0x13E22; // WordFus

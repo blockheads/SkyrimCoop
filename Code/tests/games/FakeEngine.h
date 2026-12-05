@@ -410,6 +410,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     std::set<uint32_t> NpcBases;
     // Console command execution in a game: before routing fixes, executes locally; after, guest commands route to host.
     void RunConsoleCommand(const std::string& acLine, uint32_t aTarget = 0);
+    std::map<std::string, int32_t> MiscStats; // the player's misc stats (MiscStatManager 400661), by name
     // A created container's contents (HostGame::ReadContents); none for no such container.
     std::optional<ObjectChange> ContentsOf(uint32_t aContainer) const;
     // A container holds exactly the kContents change's items (ApplyContainerContents).
