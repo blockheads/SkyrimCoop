@@ -6,7 +6,7 @@ threads taking the same two locks in opposite orders, the first time it sees it.
 `LockOrder::IgnoreFrames` (main loop, VM update, `HookUpdateAI`, `HookCheckForNewPackage`, `HookApplyMovement`'s
 engine path, `HookSendEvent`, the alias name hooks around 24011 and 24012, the 3D job's ends `HookEndLoad3D` and
 `HookFinishLoad3D` since 2026-11-23: 13023 is on the Havok world pattern below, which read as ours once it was hooked;
-`LiveMenuHooks`' `UpdatePlayer` on 36581 too: a guest whose grid shifted by itself detaches cells under it, 19130 >
+`HookUpdateCombatGroup` on 44703 since 2026-12-05 (below), `LiveMenuHooks`' `UpdatePlayer` on 36581 too: a guest whose grid shifted by itself detaches cells under it, 19130 >
 `DetachHavok` 19717 > 12355 > 77803, the list-first side of that pattern, seen in `guest-leash`). Its list once held 8 of the 10 hooks and dropped the
 rest silently, so the engine's own orders read as ours and failed `party-buys-house-host`: the alias walk 39213 > 37172 > 12721 >
 11737 (`[ours]`: its frames were pass-through) against `ClearRefAlias` > 12047 > 12719. Now 32, a critical log past that, and
@@ -131,3 +131,25 @@ lay past its written 0x50-byte size; measured since 2026-11-22 (above).
 - Not seen in these runs: the pair "After the host dies" named (12720 > 37275 against 12047 > 12719), and
   `host-guard-arrest-jail` (now `guest-guard-arrest-jail`)'s guest pair of 2026-11-05 (`+0x10587a6 > +0x16a695` against `+0x17014d > +0x1058a00`, the
   same Havok/list family, which frame made it ours unread).
+
+2026-12-02 and 2026-12-03, `guest-murder-party-alarm` on the host, `[ours]` (`+0x8185a5 > +0x11d4493` against
+`+0x11d394e`/`+0x11d4685 > +0x818c83`): the 2026-11-04 path arbiter / combat group pair again. Read in IDA 1.7.104 from
+the symbolized stacks a later run of the same pattern logged (2026-12-03, `agent/resurrect-follower-frozen`):
+
+```
+combat manager job (Job_Combat_manager 39044 -> CombatManager__UpdateGroups 46869)
+  HookUpdateCombatGroup (ours) -> CombatGroup__Update 44703     group lock +0x160, write (+0x8185a5)
+    44760 (not read) -> Actor__PathingStateHasPath 41623 -> 90868   an actor's path state, arbiter lock, read (+0x11d4493)
+an AI job (Actor::UpdateMovement 37350)
+  HookApplyMovement (ours) -> Actor::ApplyMovement 37356 -> MovementControllerAI 91877
+    MovementPathManagerArbiter::UpdatePath 90873                arbiter lock, write (+0x11d4685; SetGoal 90853 +0x11d394e)
+      90875 -> 92192 -> 93169 -> Character__SeesTarget 37766 (its group's targets first)
+        CombatGroup__HasTarget 44706                            group lock, read (+0x818c83)
+```
+
+The engine's own orders, both under its jobs; our frames are only the two hooks passing the call through.
+`HookApplyMovement` was already listed, so the movement side's report read engine-only; `HookUpdateCombatGroup` was
+not, so the combat side's read `[ours]` and failed the flow. Listed now; what the hook does itself after the update
+(the members' target hash, under the group's read lock) moved out of line (`RaiseTargetChanges`) so it stays ours.
+Not seen in 22 runs of the flow on 2026-12-05, 3 of them with the hook listed.
+

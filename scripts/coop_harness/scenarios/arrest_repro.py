@@ -82,7 +82,7 @@ def ivarstead(ctx, outcome='fine', rapid=False):
         guard_sid = ctx.wait_for('the Ivarstead guard is synchronized',
                                 lambda: (sid := ctx.host_npc_state(guard).get('session_id')) is not None and sid >= 0 and (sid,), 10)[0]
         copy = ctx.copy_of('client', guard_sid)
-        ctx.console_on('', f'{guard:X}.setpos x {ctx.local_player("client")["position"][0] + 100}')
+        ctx.stand_by(guard, guest_copy, 'client', 100, aside_of=GOLD)
         crime.face_guest(ctx, guard)
         ctx.wait_for('the Rift guard sees the guest stealing',
                      lambda: crime.crime(ctx, action='detection', actor=guard, target=guest_copy)['level'] > 0, 10)
@@ -90,8 +90,7 @@ def ivarstead(ctx, outcome='fine', rapid=False):
             if ctx.talking_to('', guard):
                 break
             ctx.place_before('client', ref, 90)
-            ctx.console_on('', f'{guard:X}.moveto {guest_copy:X}')
-            ctx.console_on('', f'{guard:X}.setpos x {ctx.local_player("client")["position"][0] + 100}')
+            ctx.stand_by(guard, guest_copy, 'client', 100, aside_of=ref)
             crime.face_guest(ctx, guard)
             ctx.wait_for(f'the guard sees the guest at {ref:X}',
                          lambda: crime.crime(ctx, action='detection', actor=guard, target=guest_copy)['level'] > 0, 10)

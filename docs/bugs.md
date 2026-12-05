@@ -115,7 +115,6 @@ every other section needs the duo.
 
 **Found by the timed run of 2026-12-03**
 
-- [A guest's witnessed theft charges nobody](#a-guests-witnessed-theft-charges-nobody): small
 - [A ridden-across horse's copy gone](#a-ridden-across-horses-copy-gone): small
 - [A party quest item left on the copies](#a-party-quest-item-left-on-the-copies): small
 - [A leave's last record over Steam or an instant rejoin](#a-leaves-last-record-over-steam-or-an-instant-rejoin): medium
@@ -1194,7 +1193,8 @@ Once in run 1, not in run 2 (still in the gate):
 
 Seen once: `guest-murder-party-alarm` passed its steps and failed its comparison on two lock-order inversions on the
 host, ours on the stack (`SkyrimSE.exe+0x8185a5 > +0x11d4493` against `+0x11d394e > +0x818c83`); 1 of 2 passed
-after its staging fix. When it shows again, give it its own entry.
+after its staging fix. Read 2026-12-05: the engine's own path arbiter / combat group pair, `[ours]` only through the
+pass-through `HookUpdateCombatGroup`, now listed (`re/systems/lock-order.md`).
 
 ### A guest's drag of the dead host
 
@@ -1276,15 +1276,6 @@ follows) and whether the party-item path adds it back.
 
 Size: small. Needs: the duo.
 
-### A guest's witnessed theft charges nobody
-
-`guest-guard-arrest-fine` failed both full-run attempts of 2026-12-03 the same way (2 of 4 in the history before):
-"the witnessed theft charges the party" timed out (10 s), the witness seeing the guest (in view, 110 to 131 units).
-
-Agent task: read what the witness's crime report does with the guest's copy on the host after it sees the theft.
-
-Size: small. Needs: the duo.
-
 ### A ridden-across horse's copy gone
 
 `guest-rides-across-border` failed both full-run attempts of 2026-12-03 the same way (0 of 2 before): its cleanup's
@@ -1308,13 +1299,20 @@ Each failed in its only run. Agent task: when one shows again, give it its own e
 - `client-beast-form-stays-client`: "[client] human again" timed out (30 s).
 - `dialogue-guest-placed-barter-reopens`: "the merchant offers its barter line" timed out (30 s); the host left in
   combat.
-- `guest-theft-bounty-message`: the bounty 1 in both games, at least 2 expected.
 - `journey-town-visit`: "the shared purse decreases on barter" timed out (10 s).
 - `copy-strafes-with-host`, failed 1 of 5: one copy frame off its owner's speed by a third.
-- `guest-murder-party-alarm`, failed 3 of 5: the host's lock order inversion again (above, 2026-12-02), Orgnar not seeing the
-  host for the control, and the Prisoner lying or kneeling on the host (its owner) while its copy on the guest stands.
+- `guest-murder-party-alarm`, failed 3 of 5: the Prisoner lying or kneeling on the host (its owner) while its copy on
+  the guest stands (pelvis 25 against 71, heads 50 units apart), at the end comparison. Not seen in 22 runs on
+  2026-12-05; its other two failures are fixed (crime-flows: the inversion is the engine's, Orgnar now faces the host).
+  Twice in those 22: "the host makes no noise (a bump's is over)" timed out (8 s) after the fresh witness was placed
+  at the first one's spot, 100 units before the host; the step now explains itself with the witness's `sight` readout
+  (distance, noise and its timer).
+- `guest-theft-bounty-message`, failed 1 of 7 on 2026-12-05, right after the murder flow's failure: its cleanup's
+  `player.removeitem 0001397E 1` on the guest (2 to 1) sent its item request, and the host's copy still carried 2 eight
+  seconds later.
 - `dialogue-lucan-claw-under-stress`, failed 1 of 5: Lucan's line said twice on the host, not on the guest's copy.
-- `guest-ivarstead-jail-mouse`, failed 1 of 5: "[client] shows server actor D" timed out (15 s).
+- `guest-ivarstead-jail-mouse`, failed 1 of 5: "[client] shows server actor D" timed out (15 s), the guest never showing
+  the enabled Ivarstead guard's copy. Not seen in 14 runs on 2026-12-05 (its blind guard placement fixed then).
 
 ## Test tools
 

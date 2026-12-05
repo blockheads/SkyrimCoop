@@ -3830,8 +3830,8 @@ class TestAuditScenarioFixes(unittest.TestCase):
             else {"bounty": []} if req["cmd"] == "crime"
             else {"level": 0}
         )
-        t_ctx.local_player.return_value = {"local_actors": {"999": {"session_id": 1}}}
-        t_ctx.host_npc_state.return_value = {"session_id": 1}
+        t_ctx.local_player.return_value = {"local_actors": {"999": {"session_id": 1}}, "position": [0, 100, 0]}
+        t_ctx.host_npc_state.return_value = {"session_id": 1, "position": [0, 0, 0]}
         t_ctx.copy_of.return_value = 0x555
         t_ctx.wait_for.side_effect = TestFailure("stop_after_placement")
         with patch.object(crime, "spawn_npc", return_value=0x999):
@@ -3839,6 +3839,52 @@ class TestAuditScenarioFixes(unittest.TestCase):
                 crime.guest_theft(t_ctx)
         client_places = [c for c in t_ctx.place_before.call_args_list if c.args[0] == "client"]
         self.assertEqual(client_places[0].kwargs.get("bearing"), 45)
+        # Orgnar turns to where the host stands (here north of him), not to a fixed north a blocked bearing misses.
+        self.assertIn(("", "999.setangle z 0.0"), [c.args for c in t_ctx.console_on.call_args_list])
+
+    def test_crime_stand_by_takes_a_clear_bearing(self):
+        from coop_harness.actions.crime import CrimeActions
+        ctx = Mock()
+        ctx.clear_way.side_effect = lambda _player, bearings, _gap: bearings[1]
+        places = {("client", 0x14): [0, 0, 0], ("client", 0xBEEF): [0, 50, 0], ("", 0xC0): [0, 0, 0]}
+        ctx.place_of.side_effect = lambda game, ref: places[(game, ref)]
+        ctx.wait_for.side_effect = lambda _what, fn, _timeout: fn()
+        # North first, the next clear bearing when the rays find it blocked: 45 here, 100 units north-east.
+        self.assertEqual(CrimeActions.stand_by(ctx, 0xAB, 0xC0, "client", 100), 45)
+        self.assertEqual(ctx.console_on.call_args.args, ("", "AB.moveto C0 71 71 0"))
+        # Aside of what the player faces (north): beside it first (east, west), never ahead in its way.
+        CrimeActions.stand_by(ctx, 0xAB, 0xC0, "client", 100, aside_of=0xBEEF)
+        self.assertEqual(ctx.clear_way.call_args.args[1], [90, 270, 135, 225, 180])
+        self.assertEqual(ctx.console_on.call_args.args, ("", "AB.moveto C0 -100 -0 0"))
+
+    def test_crime_guard_arrest_stocks_the_chest_it_steals_from(self):
+        from coop_harness.scenarios import crime
+        ctx = Mock()
+        ctx.container_items.return_value = {}
+        ctx.item_count.return_value = 0
+        ctx.player_golds.return_value = {"": 100, "client": 100}
+        ctx.player_command.side_effect = lambda game, req: (
+            {"references": [{"id": crime.SMALL_CHEST, "owner": 0}]} if req["cmd"] == "world_state"
+            else {"level": 0} if req["cmd"] == "skill" else {"owner": 0x267EE})
+        ctx.crime_command.return_value = {"warnings": 0}
+        ctx.local_player.return_value = {"position": [0, 0, 0], "local_actors": {}}
+        ctx.host_npc_state.return_value = {"session_id": 1, "position": [0, 100, 0]}
+        ctx.menu_var.return_value = None
+        def wait_for(what, fn, *_args, **_kw):
+            if what == "the offender's container menu is ready":
+                raise TestFailure("stop before the theft")
+            return True
+        ctx.wait_for.side_effect = wait_for
+        with patch.object(crime, "spawn_npc", return_value=0x999), \
+             patch.object(crime, "crime", return_value={"bounty": [], "level": 1, "sentence": 0}):
+            with self.assertRaises(TestFailure):
+                crime.guard_arrest(ctx, outcome="fine")
+        commands = [c.args for c in ctx.console_on.call_args_list]
+        stocked = ("", f"{crime.SMALL_CHEST:X}.additem {crime.SWEETROLL:X} 3")
+        # An emptied chest's take-all steals nothing (2026-12-05): the flow stocks it before the guest opens it.
+        self.assertIn(stocked, commands)
+        opened = [c.args for c in ctx.activate_on.call_args_list]
+        self.assertEqual(opened, [("client", crime.SMALL_CHEST)])
 
     def test_hold_respawn_hides_host_only_when_guest_stands(self):
         ctx = Mock()

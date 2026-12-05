@@ -106,15 +106,30 @@ class CrimeActions:
         return {"warnings": count}
 
     def stand_witness(ctx, npc, near="guest_player", gap=180):
-        """Moves the host's `npc` `gap` units north of a player, to witness what they do without them walking."""
+        """Moves the host's `npc` `gap` units from a player, to witness what they do without them walking: north, or
+        the first bearing the player's surroundings rays find clear (a blind spot behind a wall drops it out of the
+        world)."""
         ctx.refresh_handles()
         target = ctx.resolve(near, "host")
-        if near == "guest_player":  # the host's copy follows a teleport a moment later
-            there = lambda: ctx.place_of("client", 0x14)
+        bearing = ctx.stand_by(ctx.resolve(npc, "host"), target, "client" if near == "guest_player" else "", gap)
+        return {"near": near, "bearing": bearing}
+
+    def stand_by(ctx, npc, target, player, gap, bearings=(0, 45, 315, 90, 270, 135, 225, 180), aside_of=None):
+        """Moves the host's `npc` (form id) `gap` units from `target` (the host's form id of `player`'s body: its player
+        or its copy) on the first of `bearings` that `player`'s surroundings rays find clear, never through a wall.
+        `aside_of` (a reference in `player`'s game): beside or behind the player as it faces that, out of its way.
+        Returns the bearing."""
+        if player == "client":  # the host's copy follows a teleport a moment later
             ctx.wait_for("the host's copy of the guest reaches the guest",
-                         lambda: math.dist(ctx.place_of("", target), there()) < 60, 10)
-        ctx.console_on("", f"{ctx.resolve(npc, 'host'):X}.moveto {target:X} 0 {gap} 0")
-        return {"near": near}
+                         lambda: math.dist(ctx.place_of("", target), ctx.place_of("client", 0x14)) < 60, 10)
+        if aside_of is not None:
+            me, at = ctx.place_of(player, 0x14), ctx.place_of(player, aside_of)
+            ahead = math.degrees(math.atan2(at[0] - me[0], at[1] - me[1]))
+            bearings = [round(ahead + turn) % 360 for turn in (90, 270, 135, 225, 180)]
+        bearing = ctx.clear_way(player, list(bearings), gap)
+        dx, dy = gap * math.sin(math.radians(bearing)), gap * math.cos(math.radians(bearing))
+        ctx.console_on("", f"{npc:X}.moveto {target:X} {dx:.0f} {dy:.0f} 0")
+        return bearing
 
     def witness_faces(ctx, npc, toward="guest_player"):
         """Turns the host's `npc` to look at `toward` (setangle z: 0 is north, clockwise)."""
