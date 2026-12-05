@@ -95,6 +95,11 @@ void RestBodies(Actor& aCopy, std::vector<Resting>& aBodies)
         for (const auto& cBody : aBodies)
             PlaceBody(*cBody.pBody, cBody.Frame.Position, cBody.Frame.Rotation, {}, {}, true);
         break;
+    case RestPlacer::Step::kPutAsleep:
+        // Its powered joints pulled it off in the place's step (0x140BF07E0): put again, slept before another step.
+        for (const auto& cBody : aBodies)
+            PlaceBody(*cBody.pBody, cBody.Frame.Position, cBody.Frame.Rotation, {}, {}, true);
+        [[fallthrough]];
     case RestPlacer::Step::kSleep:
     {
         // What this game moves keeps the island awake (sleeping it froze a carried wheel: physics.md, A pile sleeps together).

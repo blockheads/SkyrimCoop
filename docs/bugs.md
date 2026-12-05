@@ -78,7 +78,7 @@ every other section needs the duo.
 
 - [No kill move on a giant, sabre cat or bear](#no-kill-move-on-a-giant-sabre-cat-or-bear): small
 - [A victim the host removes while the guest holds it stays on the guest](#a-victim-the-host-removes-while-the-guest-holds-it-stays-on-the-guest): small
-- [A kill move's dead copy awake or lying apart](#a-kill-moves-dead-copy-awake-or-lying-apart): small
+- [A kill move held past its blow](#a-kill-move-held-past-its-blow): small
 - [A claimed kill's victim holds its pose for the host's replay](#a-claimed-kills-victim-holds-its-pose-for-the-hosts-replay): small
 - [Sync points asked for over and over](#sync-points-asked-for-over-and-over): medium
 
@@ -819,23 +819,17 @@ host's removal of a copy it lends out reaches the holder.
 
 Size: small. Needs: the duo.
 
-### A kill move's dead copy awake or lying apart
+### A kill move held past its blow
 
-`kill-moves-by-weapon`, 4 of 14 rows in one run (2026-11-22), all a guest's kill move, the copy on the guest: its
-ragdoll still awake 30 s after the death, twice (a bandit under `2HMSlash`, a wolf under `1HMWolfA`: the log shows
-`CopyRagdollPhysics: ... at its owner's rest: step 0 (22 bodies, near false, still false, woken true)` and no later
-step), and asleep but 6 to 10 units and 12 to 29 degrees off its owner's body on 8 and 2 bones (`KillMoveD`,
-`ShortC`; `rests asleep` then `step 3 (near false)`). The other 10 rows, the host's four among them, lay alike. The next run: 1 of
-14 (`ShortA`, 11 bones 8 to 9 units off). Also unread: the host's `2HMSlash` row gave no `KillActor` and no dying
-state in its trace on either game, both runs (the verb now says so). Not
-read. Not known: whether the copy's death taken when heard (that day's change, about 100 ms before its owner's
-frames) adds to it; 16 rows on the builds before and after that change lay alike with a 15 s wait.
+`kill-moves-by-weapon`, its ragdoll rows all right since 2026-12-04 (the copy put at its owner's rest and slept in
+one update, `physics.md`, "A dead ragdoll's powered joints"). Left: the pair itself, 1 to 3 rows a run. 2026-12-04:
+the guest's `pa_KillMove2HWB` (Dawnguard war axe `13981`) on a bandit: on the host the attacker still in the kill
+move (`bIsSynced`), the victim's `KillActor` never in the trace, the victim standing 1.77 s past its clip's
+`KillActor` on the guest; another run, the host's `pa_KillMove1HMStabUpFace` and `pa_KillMoveH2HBodySlam` gave no
+`KillActor` on either game (blow to death "None"), as the host's `2HMSlash` row did in 2026-11-22's runs.
 
-2026-11-28, dev `087613325`: 1 of 14, the guest's `pa_KillMove1HMGrappleStab` with an iron dagger: the dead victim's 18 bodies still
-awake.
-
-Agent task: `kill-moves-by-weapon --repeat 3` with a `RagdollTrace` of each victim, then read why the rest's steps
-stop at 0 (`CopyRagdollPhysics`, `BodyPrediction::StepToRest`).
+Agent task: trace one of those rows (`kill_move_ragdoll`, the animation trace) and read whether the victim's clip
+reached its `KillActor` annotation and who ends the pair.
 
 Size: small. Needs: the duo.
 
@@ -1189,6 +1183,9 @@ Size: small. Needs: the duo.
 
 - `death-wipe-host-loads`, 3 of 3: twice "the host's load restores the checkpoint on both games" timed out after
   120 s; once the host's player ended with the checkpoint's items (its baseline save put them back).
+  2026-12-04, 3 runs: never reached its bodies' comparison (the sunk bodies of the timed run were not seen):
+  "[client] its copy on the stage" timed out once, "the load list opens" timed out twice, each time with the
+  reset failing after.
 - `guest-push-mixed-like-vanilla`, 2 of 3: the host's object peaks at 339.7 and 333.3, under vanilla's 340.8
   (Physics, above): the guest's push is slower than vanilla's.
 - `follower-guest-recruits` 2 of 3 and `follower-travels-with-anchor` 3 of 3: "desync before removing" the follower,
@@ -1229,17 +1226,22 @@ after its staging fix. When it shows again, give it its own entry.
 
 ### A guest's drag of the dead host
 
-`guest-drags-dead-host` (its staging fixed: the hidden host while the wolf takes the guest's copy), 1 of 3 passed
-(2026-12-02): once "the dead player's own body lies 1 units from where it fell: the drag never reached its game" (as
-once on 2026-11-28), once "[client] the copy FF000E14 does not lie as the host's body" (bones 15 and 17: 0.1 to 1.7
-units, 5 and 6 degrees). 0 of 6 in the timed run (2026-12-03): three of each failure. The mirror,
-`host-drags-dead-guest`, passed then and failed in the timed run's full run (the drag never reached the guest's game). The guest's held E on its copy of the host's
-body must reach the host's own body, then every game lies as it.
+`guest-drags-dead-host` and `host-drags-dead-guest`, 4 of 6 (2026-12-04, from 0 of 6 the day before). Fixed: the
+copy put at the rest and slept in one update, the victim killed in the hall instead of the archway, a mover's rest
+put whole and ended with the corpse (`physics.md`, "Dragging a corpse"). Left: 2 of 6 drags moved the held corpse 0
+to 8 units on the dragger's own game while its player walked 73 units back holding the pelvis (bone 0); the owner's
+body moved the same, so the drag reached it. The flow fails there ("the drag moved its copy only N units on its own
+game").
 
-Agent task: trace both bodies through the guest's grab and walk (`ragdoll_trace`, the flow's `RagdollTrace`), and read
-whether the host's game receives the drag and which game's rest the copy keeps.
+Also open (Codex review of #215): a bone this game's player still holds has no rest queued (`Took` drops it), so
+the wait for a whole rest does not see it and the other bones can be put against it. Waiting on every claimed bone
+hung GameTests' late-joiner drag, whose clear covers bone 0 only and leaves the others' hand claims standing.
 
-Size: small. Needs: the duo, then GameTests `[corpse-drag]`.
+Agent task: the same drag in a game with no session (`vanilla_start`), then read why the mouse spring
+(`CreateMouseSprings` 40555) moves the body nothing in some runs; then end the hand claims of every bone with the
+grab's end, and wait on the held bones too.
+
+Size: small. Needs: the duo.
 
 ### The host's copy of a guest off the floor after a knockdown
 

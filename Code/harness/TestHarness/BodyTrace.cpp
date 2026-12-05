@@ -113,6 +113,7 @@ void BodyTrace::Poll()
                                    {"rotation", {read.Rotation.x, read.Rotation.y, read.Rotation.z, read.Rotation.w}},
                                    {"spin", {read.AngularVelocity.x, read.AngularVelocity.y, read.AngularVelocity.z}},
                                    {"motion", pBody->referencedObject->motionType},
+                                   {"group", pBody->referencedObject->CollisionFilterInfo() >> 16},
                                    {"awake", read.Active}};
             // Havok's sleep test (physics.md, "When an island sleeps"): each reference's stillness count, the
             // fastest it went since (squared, Havok units), and how many bodies share its island.

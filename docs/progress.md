@@ -491,6 +491,13 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   slept short of its rest by its own physics is steered back (`RestPlacer`). The rest were tests tuned to 1 ms frames:
   frame counts retuned to seconds, waits on state instead of fixed frames; the fake's instance pair ends at its
   clip's length without a blow.
+- **2026-12-04: bodies, drags and kill moves.** A dead ragdoll stays powered and its motors follow each game's own
+  pose (58291, 0x140BF07E0), so a copy put at its owner's rest is now put again and slept in the same update
+  (`RestPlacer::kPutAsleep`). A mover's rest of a corpse is put whole (it waits while any bone is this game's) and ends
+  with it: one for this game's own actor up again is dropped (it steered the next corpse back). The harness kills `kill_player`'s victim in the hall, not the archway (walls held the drag),
+  grabs by a trunk bone and tells a short drag from one that never reached the owner; `kill-moves-by-weapon` waits
+  for the copy at its owner's rest. `kill-moves-by-weapon` 3 of 3 for its ragdoll rows, the drags 4 of 6
+  (`docs/bugs.md`: A guest's drag of the dead host, A kill move held past its blow).
 - **2026-12-03: the timed full run** (`docs/audit/timed-run-2026-12-03.md`, on `33f1a121a`): the default run's 261
   flows in 88 min, 224 passed; then the seven fixed-but-unrun flows and the audit's mixed ones 5x shuffled (47 min).
   Proven: `guest-cannot-load`, `dialogue-nobody-moves`, `guest-crime-flags`, `guest-lockpick-party-alarm` and 8 mixed
