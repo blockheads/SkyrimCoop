@@ -6,6 +6,7 @@
 
 #include <core/FormIdComponent.h>
 #include <core/LocalComponent.h>
+#include <characters/ActorHeadUpdateEvent.h>
 #include <characters/FaceGenComponent.h>
 #include <characters/HeldCopyComponent.h>
 #include <dialogue/DialogueEvent.h>
@@ -13,6 +14,7 @@
 #include <Messages/PlayerLevelRequest.h>
 
 #include <ranges>
+#include <thread>
 
 namespace
 {
@@ -293,6 +295,47 @@ SCENARIO("A player's looks change on the existing copies", "[copies][copy-looks]
     CHECK(PlayerCopy(host) == cHostCopy);
     CHECK(PlayerCopy(guest) == cGuestCopy);
 
+}
+
+SCENARIO("A head the loader thread attaches during a cog swap waits for the next World", "[copies][copy-looks][cog-swap]")
+{
+    // Seen 2026-12-01 and 12-03: the guest crashed reading 0x388 (World::Runner() with no World) in the head hook.
+    Party party(1, PaintedPlayers);
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& guest = Party::Engine(party.Guest());
+    party.Until([&] { return WearsLooks(party.Guest(), host); }, "the guest's copy of the host's player wears its paint");
+    const uint32_t cCopy = PlayerCopy(guest);
+    party.As(party.Guest(), [&] { guest.Unload3D(cCopy); });
+    party.Step(party.Guest());
+
+    WHEN("its QueuedCharacter sets up the copy's worn items and head on the loader thread while no World is there")
+    {
+        // The swap's windows: the old DLL's World gone before its hooks (PluginUnload), the new DLL's hooks before its World.
+        SetCurrentWorld(nullptr);
+        std::thread([&] {
+            guest.Actors.at(cCopy).Loaded = true;
+            guest.AttachHead(cCopy);
+        }).join();
+        party.Step(party.Guest());
+        CHECK_FALSE(guest.IsActorFacePainted(cCopy));
+        party.As(party.Guest(), [&] { guest.Unload3D(cCopy); });
+        party.Step(party.Guest());
+        guest.Actors.at(cCopy).Loaded = true;
+        party.Until([&] { return WearsLooks(party.Guest(), host); }, "the copy's next head is painted");
+    }
+}
+
+SCENARIO("A World destroyed as the current one takes no more events from other threads", "[copies][cog-swap]")
+{
+    {
+        World world(MakeFakeEngine());
+        SetCurrentWorld(&world);
+        CHECK(World::Post(ActorHeadUpdateEvent{0x14}));
+    }
+    std::thread([] {
+        CHECK_FALSE(World::Post(ActorHeadUpdateEvent{0x14}));
+        CHECK_FALSE(World::Queue([] {}));
+    }).join();
 }
 
 SCENARIO("A player's copy keeps its painted face when its 3D is built again", "[copies][copy-looks]")

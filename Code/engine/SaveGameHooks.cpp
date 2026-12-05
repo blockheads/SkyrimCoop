@@ -48,7 +48,7 @@ static void* HookWriteSaveFile(void* apUtility, BGSSaveLoadFile** appFile, void*
     if (!name.empty())
         MainLoopTasks::Queue([name = std::move(name)] {
             if (entt::locator<World>::has_value())
-                World::Runner().Trigger(SaveWrittenEvent{name});
+                World::Post(SaveWrittenEvent{name});
         });
     return pResult;
 }

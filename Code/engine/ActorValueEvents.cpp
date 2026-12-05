@@ -34,7 +34,7 @@ void HookUpdate(Actor* apActor, uint32_t aValue, float aOldValue, float aDelta, 
 {
     RealUpdate(apActor, aValue, aOldValue, aDelta, apSource);
     if (s_active && apActor)
-        World::Runner().Trigger(ActorValueChangeEvent{apActor->formID, aValue});
+        World::Post(ActorValueChangeEvent{apActor->formID, aValue});
 }
 
 // Actor::Resurrect (37321): the 1.6.1170 body consumes only resetInventory (DL).
@@ -55,7 +55,7 @@ void HookResurrect(Actor* apActor, bool aResetInventory)
         tick = cAction.Tick;
     DeathActions::WithLocalReset(g_forceAnimation, [&] { RealResurrect(apActor, aResetInventory); });
     if (s_active && cWasDead != apActor->IsDead())
-        World::Runner().Trigger(ActorDeathChangeEvent{apActor->formID, true, true, tick});
+        World::Post(ActorDeathChangeEvent{apActor->formID, true, true, tick});
 }
 
 // Character::FinishReanimate (38820): a Reanimate effect's actor up in life state 4, with no death event.
@@ -67,7 +67,7 @@ void HookFinishReanimate(Actor* apActor)
     const bool cWasDead = apActor->IsDead();
     RealFinishReanimate(apActor);
     if (s_active && cWasDead && !apActor->IsDead())
-        World::Runner().Trigger(ActorDeathChangeEvent{.FormId = apActor->formID, .Reanimated = true});
+        World::Post(ActorDeathChangeEvent{.FormId = apActor->formID, .Reanimated = true});
 }
 
 struct DeathSink final : BSTEventSink<TESDeathEvent>
@@ -75,7 +75,7 @@ struct DeathSink final : BSTEventSink<TESDeathEvent>
     BSTEventResult OnEvent(const TESDeathEvent* apEvent, const EventDispatcher<TESDeathEvent>*) override
     {
         if (s_active && apEvent && apEvent->pActorDying)
-            World::Runner().Trigger(ActorDeathChangeEvent{apEvent->pActorDying->formID, apEvent->isDead});
+            World::Post(ActorDeathChangeEvent{apEvent->pActorDying->formID, apEvent->isDead});
         return BSTEventResult::kOk;
     }
 };

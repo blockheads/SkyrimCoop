@@ -50,7 +50,7 @@ void HookSpellCast(ActorMagicCaster* apThis, bool abSuccess, int32_t auiTargetCo
         }
     }
 
-    World::Runner().Trigger(SpellCastEvent(pActor->formID, pSpell->formID, targetFormId,
+    World::Post(SpellCastEvent(pActor->formID, pSpell->formID, targetFormId,
                                                    static_cast<uint32_t>(apThis->GetCastingSource()),
                                                    apThis->GetIsDualCasting(), pActor->GetNiNode() != nullptr));
 
@@ -63,7 +63,7 @@ void HookInterruptCast(ActorMagicCaster* apThis, bool abRefund)
     ActorExtension* pExtended = CastingSafety::ExtensionOf(pActor);
 
     if (pExtended && pExtended->IsLocal())
-        World::Runner().Trigger(InterruptCastEvent(apThis->pCasterActor->formID, apThis->eCastingSource));
+        World::Post(InterruptCastEvent(apThis->pCasterActor->formID, apThis->eCastingSource));
 
     RealInterruptCast(apThis, abRefund);
 }

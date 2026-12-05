@@ -258,7 +258,7 @@ bool JoinBridge::WriteAndLoad(const std::string& acName, const SaveFiles& acFile
         if (!pManager || !pManager->Load(cName.c_str()))
         {
             spdlog::error("JoinBridge: the engine did not load {}", cPath);
-            World::Runner().Trigger(GameLoadFailedEvent{cName});
+            World::Post(GameLoadFailedEvent{cName});
         }
     });
     return true;

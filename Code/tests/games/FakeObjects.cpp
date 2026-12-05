@@ -754,11 +754,14 @@ void FakeEngine::BuildHeads()
             actor.HeadTints.reset();
         }
         else if (!actor.HeadBuilt)
-        {
-            actor.HeadBuilt = true;
-            World::Get().GetRunner().Trigger(ActorHeadUpdateEvent{cId});
-        }
+            AttachHead(cId);
     }
+}
+
+void FakeEngine::AttachHead(uint32_t aFormId)
+{
+    Actors.at(aFormId).HeadBuilt = true;
+    World::Post(ActorHeadUpdateEvent{aFormId});
 }
 
 std::string FakeEngine::GetFormName(uint32_t aFormId) const noexcept
@@ -849,7 +852,9 @@ void FakeEngine::RunConsoleCommand(const std::string& acLine, uint32_t aTarget)
         const bool cTargetIsLocalPlayer = aTarget == kPlayer || (aTarget == 0 && IsConsoleSpawnCommand(cmd));
         // The classifier gets the table's own name (SCRIPT_FUNCTION functionName), as GlobalEvents' hook passes it.
         const std::string cTableName = cmd == "modpcmiscstat" ? "ModPCMiscStat" : cmd;
-        if (ClassifyConsoleCommand(cOpcode, cTableName, cRefFunc, false, cTargetIsLocalPlayer) == ConsoleRoute::kHost)
+        // TeachWord (22294), UnlockWord (22295): no reference; their handlers change this game's player's words.
+        const bool cProgress = cmd == "teachword" || cmd == "unlockword";
+        if (ClassifyConsoleCommand(cOpcode, cTableName, cRefFunc, false, cTargetIsLocalPlayer, cProgress) == ConsoleRoute::kHost)
         {
             GuestConsoleCommandEvent event;
             const uint32_t cResolvedTarget = aTarget ? aTarget : (cTargetIsLocalPlayer ? kPlayer : 0);
@@ -873,6 +878,12 @@ void FakeEngine::RunConsoleCommand(const std::string& acLine, uint32_t aTarget)
         const size_t cClose = cOpen == std::string::npos ? std::string::npos : cRest.find('"', cOpen + 1);
         if (cClose != std::string::npos)
             MiscStats[cRest.substr(cOpen + 1, cClose - cOpen - 1)] += std::atoi(cRest.c_str() + cClose + 1);
+        return;
+    }
+    if (cmd == "teachword" || cmd == "unlockword")
+    {
+        const uint32_t cWord = static_cast<uint32_t>(std::strtoul(cRest.c_str(), nullptr, 16));
+        (cmd == "teachword" ? WordsKnown : WordsUnlocked).insert(cWord);
         return;
     }
     if (cmd == "placeatme" || cmd == "placeleveledactoratme")

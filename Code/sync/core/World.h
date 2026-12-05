@@ -8,6 +8,7 @@
 #include <core/CopyClock.h>
 #include <core/RunnerService.h>
 #include <core/TransportService.h>
+#include <core/WorldGate.h>
 
 // Forward declarations only: no bridge or feature header here, so a bridge's interface can change without rebuilding
 // everything that includes this file.
@@ -99,7 +100,15 @@ struct World : entt::registry
     [[nodiscard]] static World& Get() noexcept;
     static void SetCurrent(World* apWorld) noexcept;
     // Its event queue, from any thread (an engine hook on a job thread); Get() is for the update and the main thread.
-    [[nodiscard]] static RunnerService& Runner() noexcept;
+    // With no World (a cog swap's window, WorldGate) the event is dropped and it returns false.
+    template <class T> static bool Post(T aEvent) noexcept
+    {
+        const WorldGate::Reader cWorld;
+        if (cWorld)
+            Runner().Trigger(std::move(aEvent));
+        return static_cast<bool>(cWorld);
+    }
+    static bool Queue(std::function<void()> aFunctor) noexcept;
     // From any thread too (engine hooks on job, script, graph and UI threads): what is safe to read there.
     [[nodiscard]] static bool Hosts() noexcept;
     [[nodiscard]] static bool Connected() noexcept; // TransportService::IsConnected as of the last frame
@@ -108,6 +117,8 @@ struct World : entt::registry
     [[nodiscard]] static CreatedIds& Created() noexcept;
 
 private:
+    static RunnerService& Runner() noexcept;
+
     ActorIndex m_actorIndex{*this}; // before every service: it sees each actor's components from the first
     entt::dispatcher m_dispatcher;
     // First: every service is built on it, and outlives none of them.

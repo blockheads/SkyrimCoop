@@ -525,13 +525,13 @@ void UiService::OnJoinButton(const Rml::String& acId) noexcept
     else if (acId.starts_with("pick-"))
     {
         const size_t cRow = std::strtoul(acId.c_str() + 5, nullptr, 10);
-        World::Runner().Queue([this, cRow] {
+        World::Queue([this, cRow] {
             if (auto* pJoinService = m_world.ctx().find<JoinService>())
                 pJoinService->Choose(cRow);
         });
     }
     else if (acId == "back" || acId == "back-out")
-        World::Runner().Queue([this] {
+        World::Queue([this] {
             if (auto* pJoinService = m_world.ctx().find<JoinService>())
             {
                 // Backing out of the picker ends the join; a refusal's Back only hides it.
@@ -561,7 +561,7 @@ void UiService::UpdateChat(const Snapshot& acShown) noexcept
         case UiInput::cEnter:
         case UiInput::cNumpadEnter:
             if (!m_chat.Draft.empty())
-                World::Runner().Queue([this, cLine = m_chat.Draft] { SendChat(cLine); });
+                World::Queue([this, cLine = m_chat.Draft] { SendChat(cLine); });
             m_chat.Draft.clear();
             UiInput::CloseChat();
             break;

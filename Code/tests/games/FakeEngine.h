@@ -2118,6 +2118,8 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     void DropHead(uint32_t aFormId);
     // Each actor whose 3D is there and has no head gets one, raised as the hook on 24724 does.
     void BuildHeads();
+    // A head set up, raised by the hook on 24724: on the loader thread for a QueuedCharacter (13108: worn 24725, head 24732).
+    void AttachHead(uint32_t aFormId);
     bool IsActorFacePainted(uint32_t aFormId) const noexcept override;
     bool PaintActorFace(uint32_t aFormId, const Tints& acTints) noexcept override;
     // A copy's skeleton is posed by its ragdoll: lying knocked down, or dead with the owner's ragdoll held.
