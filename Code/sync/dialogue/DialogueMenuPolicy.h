@@ -32,11 +32,14 @@ constexpr bool NeedsRefill(bool aOptionsChanged, bool aListShown, bool aResuming
 // the menu shows the party's list already.
 enum class EngineShow { Shown, Held, AlreadyShown };
 
-// The voice ready right after an engine's show (35285, 35290: 52858) locks the SWF's picks for 750 ms. It passes only
-// with a list that showed, or to a SWF that takes no pick yet; a held show's list sends its own once it shows.
-constexpr bool PassesVoiceReady(EngineShow aShow, bool aSwfTakesPicks) noexcept
+// A voice ready (52858) restarts the SWF's lock: no pick for this long (DialogueMenu.as StartProgressTimer).
+constexpr int64_t kPickLockMs = 750;
+
+// The voice ready right after an engine's show (35285, 35290: 52858) locks the SWF's picks. It passes only with a list
+// that showed, or to a SWF never armed (no pick, no lock running); a held show's list sends its own once it shows.
+constexpr bool PassesVoiceReady(EngineShow aShow, bool aSwfTakesPicks, bool aLockRunning) noexcept
 {
-    return aShow == EngineShow::Shown || !aSwfTakesPicks;
+    return aShow == EngineShow::Shown || (!aSwfTakesPicks && !aLockRunning);
 }
 
 // The host's player talking to an NPC (24715): the engine's own talk, a join of the conversation under way, or nothing

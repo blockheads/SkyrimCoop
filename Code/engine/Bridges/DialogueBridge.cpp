@@ -21,6 +21,7 @@
 #include <Papyrus/GuestScripts.h>
 #include <PlayerCharacter.h>
 #include <dialogue/DialogueMenuPolicy.h>
+#include <GameClock.h>
 #include <RTTI.h>
 #include <TESObjectREFR.h>
 #include <VersionDb.h>
@@ -52,6 +53,8 @@ std::atomic<int8_t> s_heldShow{-1};
 // What HookShowList did with the engine's last show, and where the engine called it from (its voice ready follows).
 DialogueMenuPolicy::EngineShow s_lastShow = DialogueMenuPolicy::EngineShow::Shown;
 uintptr_t s_lastShowCaller = 0;
+// When the last voice ready went to the SWF: its lock runs kPickLockMs from then.
+GameClock::Point s_lastVoiceReady{};
 // A list build's topics (AddTopic's), each with the line every other player's character gets for it (Judged).
 struct Judgement
 {
@@ -410,15 +413,23 @@ void HookShowList(bool aNewList)
 using TVoiceReady = void();
 TVoiceReady* RealVoiceReady = nullptr;
 
+void VoiceReady() noexcept
+{
+    s_lastVoiceReady = GameClock::Now();
+    RealVoiceReady();
+}
+
 void HookVoiceReady()
 {
     const bool cAfterShow = reinterpret_cast<uintptr_t>(_ReturnAddress()) == s_lastShowCaller + 5;
-    if (cAfterShow && !DialogueMenuPolicy::PassesVoiceReady(s_lastShow, TakesPicks(DialogueMovie())))
+    const bool cLockRunning =
+        GameClock::Now() - s_lastVoiceReady < std::chrono::milliseconds(DialogueMenuPolicy::kPickLockMs);
+    if (cAfterShow && !DialogueMenuPolicy::PassesVoiceReady(s_lastShow, TakesPicks(DialogueMovie()), cLockRunning))
     {
-        spdlog::info("Dialogue: the engine's voice ready after a list it did not show: the menu keeps taking picks");
+        spdlog::info("Dialogue: the engine's voice ready after a list it did not show: the menu's lock stays as it was");
         return;
     }
-    RealVoiceReady();
+    VoiceReady();
 }
 
 // An open menu fills its SWF from the list again (51515), sliding it in as a line's choices (52857), and takes a pick
@@ -429,7 +440,7 @@ void RefillMenu(bool aChoices) noexcept
         return;
     spdlog::info("Dialogue: the menu refills with the party's list (no pick for 750 ms)");
     RealShowList(aChoices);
-    RealVoiceReady();
+    VoiceReady();
 }
 
 // MenuTopicManager's menu close sink (35272): the dialogue menu closing ends the conversation (shutMenu).
@@ -654,7 +665,7 @@ bool DialogueBridge::ShowList(const std::vector<Option>& acOptions, bool aChoice
     {
         spdlog::info("Dialogue: the party's list, in the show the engine was held from (no pick for 750 ms)");
         RealShowList(cHeld != 0);
-        RealVoiceReady();
+        VoiceReady();
     }
     else if (DialogueMenuPolicy::NeedsRefill(cReplaced, cListShown, aResuming))
         RefillMenu(aChoices);

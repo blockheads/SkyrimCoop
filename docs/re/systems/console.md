@@ -105,6 +105,10 @@ scenario's to check.
 - **Measured:** a guest's `modpcmiscstat "Bribes" 3` left the guest's row at 0 and raised the host's by 3: the
   classifier sent it to the host (a world function, no reference, not a read). So `dialogue-picker-gets-speech-experience`
   had set the host's stats, and the host's persuade asking the guest's `QueryStat("Bribes")` read the guest's true 0.
-- **Rule:** the engine names the commands acting on the player `PC` (`ModPCMiscStat`, `AdvancePCSkill`,
-  `IncrementPCSkill`, `SetPCSleepHours`, `WakeUpPC`); a guest's runs on its own game. Its faction ones
-  (`SetPCExpelled`, `SetPCFactionMurder`, ...) are the party's crime and stay the host's (`ConsoleCommandRules`).
+- **Rule:** the engine names the commands acting on the player `PC`; a guest's runs on its own game. Each handler the
+  rule moves was read and acts on `g_thePlayer` alone, with no reference: `WakeUpPC` 22282, `SetPCSleepHours` 22302
+  (`StartSleep`), `AdvancePCLevel` 22327 (base level + 1), `AdvancePCSkill` 22367 (does nothing in the release build),
+  `IncrementPCSkill` 22368, `SetPCYoung` 22547, `SetPCToddler` 22548 (player flags), `SavePCFace` 22761 (writes the
+  player's face to a file), `ModPCMiscStat` 22207. The faction ones (`SetPCExpelled`, `SetPCFactionMurder`, ...) are
+  the party's crime by design and stay the host's (`ConsoleCommandRules`). GameTests "A guest's console stat change is
+  its own player's" (the fake classifies by the table's name, as the hook does).

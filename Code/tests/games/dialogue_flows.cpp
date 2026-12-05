@@ -1075,21 +1075,24 @@ SCENARIO("A guest talking to the copy of a fighting NPC starts nothing, as the h
     party.Until([&] { return guest.CopiesOf(kGuard).size() == 1 && guest.GetActorAiFields(guest.CopiesOf(kGuard)[0]).CombatState != 0; },
                 "the guest's copy of the guard holds its fight");
 
+    Starts starts(party.Host());
     party.As(party.Host(), [&] { hostTalk.PlayerTalksTo(guard); });
     party.As(party.Guest(), [&] { guestTalk.PlayerTalksTo(guest.CopiesOf(kGuard)[0]); });
     for (int i = 0; i < 60; ++i)
         party.Frame();
-    THEN("neither game talks")
+    THEN("neither game talks, and the guest asks nothing")
     {
         CHECK_FALSE(guestTalk.MenuOpen);
         CHECK_FALSE(hostTalk.MenuOpen);
         CHECK(hostTalk.Speaker == 0);
+        CHECK(starts.Npcs.empty());
     }
 
     party.As(party.Host(), [&] { host.Fights(guard, 0); });
     party.Until([&] { return guest.GetActorAiFields(guest.CopiesOf(kGuard)[0]).CombatState == 0; }, "the copy's fight ends");
     party.As(party.Guest(), [&] { guestTalk.PlayerTalksTo(guest.CopiesOf(kGuard)[0]); });
     party.Until([&] { return guestTalk.MenuOpen && guestTalk.ListShown; }, "the guest's menu opens once the fight is over");
+    CHECK(starts.Npcs.size() == 1);
 }
 
 // dialogue-lucan-claw-under-stress (measured 2026-12-04): the host's E landed after its engine started the guest's
@@ -1108,11 +1111,40 @@ SCENARIO("The host talking as a guest's conversation starts joins it", "[dialogu
     party.As(party.Host(), [&] { guard = host.LoadNpc(kGuard, kSmoke, {30.f, 40.f, 0.f}); });
     party.Until([&] { return guest.CopiesOf(kGuard).size() == 1; }, "the guest's game has a copy of the guard");
 
+    uint32_t greetings = 0;
+    hostTalk.OnGreeting = [&] { ++greetings; };
     party.As(party.Guest(), [&] { guestTalk.PlayerTalksTo(guest.CopiesOf(kGuard)[0]); });
     party.Until([&] { return hostTalk.Speaker == guard; }, "the host's engine runs the guest's conversation");
     REQUIRE(party.Host().ctx().at<DialogueService>().Conversation() == 0); // the open is still on its way
-    const size_t cGreetings = hostTalk.Said.size();
     party.As(party.Host(), [&] { hostTalk.PlayerTalksTo(guard); });
     party.Until([&] { return hostTalk.MenuOpen && party.Host().ctx().at<DialogueService>().Joined(); }, "the host joins");
-    CHECK(hostTalk.Said.size() == cGreetings);
+    CHECK(greetings == 1);
+}
+
+// A skipped show's voice ready inside a running lock would restart it: a press just after the first lock's end is lost
+// on a list that did not change (DialogueMenu.as StartProgressTimer clears and restarts its interval).
+SCENARIO("A guest's engine ending its copy's line during the menu's lock leaves the lock's end where it was", "[dialogue]")
+{
+    Party party(1, SmokeWorld);
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& guest = Party::Engine(party.Guest());
+    Topics(party.Host());
+    Topics(party.Guest());
+    FakeDialogue& guestTalk = Dialogue(party.Guest());
+    guestTalk.GreetingArms = false;
+    guestTalk.VoiceReadyLockMs = 750;
+    party.As(party.Host(), [&] { host.LoadNpc(kGuard, kSmoke, {30.f, 40.f, 0.f}); });
+    party.Until([&] { return guest.CopiesOf(kGuard).size() == 1; }, "the guest's game has a copy of the guard");
+    party.As(party.Guest(), [&] { guestTalk.PlayerTalksTo(guest.CopiesOf(kGuard)[0]); });
+    const uint32_t cArmed = guestTalk.VoiceReadies;
+    party.Until([&] { return guestTalk.ListShown && guestTalk.VoiceReadies > cArmed; }, "the party's list shows, its lock starts");
+    const GameClock::Point cLocked = GameClock::Now();
+
+    while (GameClock::Now() < cLocked + std::chrono::milliseconds(700))
+        party.Frame();
+    REQUIRE_FALSE(guestTalk.AllowProgress);
+    party.As(party.Guest(), [&] { guestTalk.LineEnds(); }); // the engine's show, skipped: the menu shows the list
+    while (GameClock::Now() < cLocked + std::chrono::milliseconds(800))
+        party.Frame();
+    THEN("the menu takes a pick at the first lock's end") CHECK(guestTalk.AllowProgress);
 }

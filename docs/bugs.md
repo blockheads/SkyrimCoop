@@ -1108,7 +1108,76 @@ Size: small. Needs: the duo.
 The full default run (463 flows) on `agent/test-suite-audit`, then each of its 49 failures 3 more times in one boot:
 "2 of 3" counts those reruns. Logs: `build/coop-test/audit/` in that worktree.
 
-These flows join again at 5 of 5 (failures in run 1 of 5, run 2 of 5):
+### A guest's game hangs at barter
+
+Stands alone: barter's stock after the host's script takes an item.
+
+Agent task: Find why the guest's game stops answering in `guest-barter-follows-merchant-stock`.
+
+Size: small. Needs: the duo.
+
+- **3 of 3, and in the full run:** the guest barters with Belethor's copy, the host's script takes the named sword,
+  and "[client] the copy's reconcile takes the sword" times out after 5 s; the guest's game then answers no harness
+  command, and the runner boots the duo again. No crash log: a hang, not a crash.
+  - Start: the watchdog's report on the guest's hang (`docs/design/testing.md`, Heap tools on the duo), beside the
+    scenario's fix (barter's stock merges the merchant's own lists, 0x14023D080: `InventoryChanges::MergeInto`,
+    16135, read in IDA, journal `agent-fabien-crashes.tsv`). The hang's cause is open: nothing here ties it to the merge.
+
+### A guest crash in the head update
+
+Stands alone: one crash.
+
+Agent task: Find the freed memory the guest's head update read in `guest-weather-own-region` (deleted 2026-12-02:
+recreate through the MCP).
+
+Size: small. Needs: the duo.
+
+- **Once, in the third rerun** of `guest-weather-own-region`: the guest crashed in our plugin, reading `0xDBDB...`
+  (freed memory, inferred from the fill pattern; no allocation history was taken) on a job thread, in the `ActorHeadUpdateEvent` handler (`RunnerService`). On the stack: a
+  `BSDynamicTriShape` "MaleHeadNord", its facegen material, and Character `FF000DFA`. Its other two reruns failed
+  differently: an NPC's facing (Enthir, 23 degrees) and 18 banner poses at the end, then the guest stopped answering.
+  The crash log: the guest's `SKSE/crash-2026-12-01-15-58-37.log`. PR #190 changed the head hook.
+- **Again in the gate's shuffled run (2026-12-01), `party-panel`, 1 of 5:** during the flow's cog swap the guest
+  crashed in our plugin reading `0x388` (`mov r8d, [rbx]`), a `QueuedHead` and a `BSFadeNode` "skeleton.nif" in the
+  registers: `SKSE/crash-2026-12-01-22-16-26.log`. Not shown to be the same fault.
+- **Again in the timed run (2026-12-03), `hands-survive-reload-host-player`, its first step:** the guest crashed
+  reading `0x388` (`mov r8d, [rbx]`, `SkyrimCoop.dll+123E2B7`) in the `ActorHeadUpdateEvent` handler's lambda during
+  the host's cog swap, Ysolda's `Character` and "skeleton_female.nif" on the stack:
+  `SKSE/crash-2026-12-03-18-03-11.log` (the worktree's guest prefix). The same read as `party-panel`'s.
+
+### The host's combat flag after a live scene
+
+Stands alone: one field on the host's player.
+
+Agent task: Find why the host's player ends a scene in combat while its copy on the guest does not.
+
+Size: small. Needs: the duo.
+
+- **2 of 3** `copy-leaves-water-with-owner`, **1 of 3** `dive-client-player` (and both in the full run, with
+  `dive-host-player` (now `dive-client-player`) and `party-travel-mounted-guest`): the end comparison has the host's player
+  `ai_state.in_combat` true and the guest's copy of it false. The baseline's reset stops the combat afterwards
+  (`player.stopcombat`), so the next flow starts clean.
+
+### Seen in the audit of 2026-12-01
+
+Size: small. Needs: the duo.
+
+- `death-wipe-host-loads`, 3 of 3: twice "the host's load restores the checkpoint on both games" timed out after
+  120 s; once the host's player ended with the checkpoint's items (its baseline save put them back).
+- `guest-push-mixed-like-vanilla`, 2 of 3: the host's object peaks at 339.7 and 333.3, under vanilla's 340.8
+  (Physics, above): the guest's push is slower than vanilla's.
+- `follower-guest-recruits` 2 of 3 and `follower-travels-with-anchor` 3 of 3: "desync before removing" the follower,
+  on wildlife (an elk or a stump 90 to 120 units apart) and once Hilde's `sit_sleep` (host 3, guest 0).
+- `party-item-sold-guest`, 3 of 3: barter lists the Iron Sword without its "[P]" (The party's sword unnamed at a
+  merchant, above).
+
+### Seen in the gate's shuffled run of 2026-12-01
+
+Size: small. Needs: the duo.
+
+`--tag gate --shuffle --repeat 5` on the audit's and test-speed's merged code, twice (`build/coop-test/audit/gate-5x.log`,
+`gate-5x-2.log`). The second run, without the brewing flow: 45 of 51 flows passed 5 of 5, and those 45 are the gate.
+The flows below left it and join again at 5 of 5 (failures in run 1 of 5, run 2 of 5):
 
 - **The alchemy lab's arms after a guest brews** (`guest-poison-coating-reaches-host`; run 1: 18 failures in 13 later
   flows; the flow was deleted 2026-12-02 and none uses the lab now: recreate through the MCP):

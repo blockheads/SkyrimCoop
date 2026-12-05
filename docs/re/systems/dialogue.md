@@ -824,11 +824,13 @@ Measured on the duo (guest logs, harness `dialogue` readout):
   `GameDelegate` callbacks); in `follower-guest-recruits` it did arm the SWF.
 
 The fix (`DialogueMenuPolicy::PassesVoiceReady`, `HookVoiceReady`): the hook drops the voice ready that comes right
-after a show it held or skipped (its return address is the show's + 5, a `call rel32`), unless the SWF takes no pick
-yet; the held show's release sends one itself, as `RefillMenu` does. A guest's menu so
+after a show it held or skipped (its return address is the show's + 5, a `call rel32`), unless the SWF was never armed
+(no pick and no lock running: `bAllowProgress` reads false through a running lock too, and `StartProgressTimer`
+restarts its interval, so the lock's run is timed from our last voice ready, `kPickLockMs`); the held show's release sends one itself, as `RefillMenu` does. A guest's menu so
 locks for 750 ms only when its list changes, as single player's does. GameTests "A guest's menu takes a pick once the
 party's list shows, though its copy's greeting armed nothing" and "A guest's engine ending its copy's line leaves the
-party's list taking picks" (the fake's `VoiceReadyLockMs`, `GreetingArms`).
+party's list taking picks", "A guest's engine ending its copy's line during the menu's lock leaves the lock's end
+where it was" (the fake's `VoiceReadyLockMs`, `GreetingArms`).
 
 ## Talking to a fighting NPC (1.7.104, 2026-12-04)
 

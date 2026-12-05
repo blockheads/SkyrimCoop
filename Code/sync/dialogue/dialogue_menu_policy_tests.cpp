@@ -17,12 +17,14 @@ TEST_CASE("An engine's voice ready locks the menu only with the list it came wit
 {
     using DialogueMenuPolicy::EngineShow;
     using DialogueMenuPolicy::PassesVoiceReady;
-    CHECK(PassesVoiceReady(EngineShow::Shown, true));
-    CHECK(PassesVoiceReady(EngineShow::Shown, false));
-    CHECK_FALSE(PassesVoiceReady(EngineShow::AlreadyShown, true)); // the copy's own line ended: nothing new to pick
-    CHECK_FALSE(PassesVoiceReady(EngineShow::Held, true));
-    CHECK(PassesVoiceReady(EngineShow::AlreadyShown, false)); // never leaves a locked menu without one
-    CHECK(PassesVoiceReady(EngineShow::Held, false));
+    CHECK(PassesVoiceReady(EngineShow::Shown, true, false));
+    CHECK(PassesVoiceReady(EngineShow::Shown, false, true));
+    CHECK_FALSE(PassesVoiceReady(EngineShow::AlreadyShown, true, false)); // the copy's own line ended: nothing new
+    CHECK_FALSE(PassesVoiceReady(EngineShow::Held, true, false));
+    CHECK(PassesVoiceReady(EngineShow::AlreadyShown, false, false)); // never leaves an unarmed menu without one
+    CHECK(PassesVoiceReady(EngineShow::Held, false, false));
+    CHECK_FALSE(PassesVoiceReady(EngineShow::AlreadyShown, false, true)); // would restart the running lock
+    CHECK_FALSE(PassesVoiceReady(EngineShow::Held, false, true));
 }
 
 TEST_CASE("The host offers a list its engine shows, and none the engine says on its own", "[dialogue]")

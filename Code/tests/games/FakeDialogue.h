@@ -117,6 +117,10 @@ struct FakeDialogue final : IDialogueBridge
             return;
         if (m_filters.Start && !m_filters.Start(aActorFormId, false))
             return;
+        // The player's talk to a speaker held in a conversation without its menu: no menu, its greeting said again
+        // (measured: Lucan, dialogue.md "The host talking as a guest's conversation starts").
+        if (Speaker == aActorFormId && !MenuOpen && OnGreeting)
+            OnGreeting();
         Start(aActorFormId, true);
     }
     // The crosshair's prompt over an actor that is no horse (GetActivateText 24716, in its order): none over another
@@ -193,7 +197,7 @@ struct FakeDialogue final : IDialogueBridge
         else
             Build(std::exchange(m_next, std::nullopt).value_or(m_source));
         // 35285 sends voice ready right after its show (52858); the bridge's hook lets it through or not.
-        if (DialogueMenuPolicy::PassesVoiceReady(m_lastShow, AllowProgress))
+        if (DialogueMenuPolicy::PassesVoiceReady(m_lastShow, AllowProgress, m_allowAt.has_value()))
             VoiceReady();
     }
     // The said line's end fragment returns (TopicResultCallBack 25644): the line's end goes on.
@@ -435,17 +439,15 @@ struct FakeDialogue final : IDialogueBridge
         if (m_heldShow || DialogueMenuPolicy::NeedsRefill(cChanged, ListShown, aResuming))
         {
             m_heldShow = false;
-            if (aResuming)
-                AllowProgress = true;
             Highlight = 0;
             Centre = 0;
             ListShown = MenuOpen;
             m_greeting = m_greeting && !ListShown;
             m_pickedShown = false;
             PickedText.clear();
-            // As DialogueBridge::ShowList: a refill sends its voice ready (RefillMenu), the held show's release too.
-            if (!aResuming)
-                VoiceReady();
+            // As DialogueBridge::ShowList: a refill (a resume's too) sends its voice ready (RefillMenu), the held show's
+            // release too.
+            VoiceReady();
         }
         return true;
     }

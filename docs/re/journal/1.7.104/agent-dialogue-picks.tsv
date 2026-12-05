@@ -44,3 +44,11 @@ time	op	id	rva	item
 2026-12-05T03:21:40Z	comment	16361	0x24a380	{"addr": "0x14024A380", "comment": "Sends the misc stat script event for a stat (16361), only while enabled."}
 2026-12-05T03:21:40Z	comment	36632	0x65d7a0	{"addr": "0x14065D7A0", "comment": "MainInit's late part (36632): registers the player's and the script event sinks, then enables the misc stats (16356)."}
 2026-12-05T03:21:40Z	comment	22207	0x356c90	{"addr": "0x140356C90", "comment": "Console ModPCMiscStat (22207, opcode 0x1137): MiscStats_Add on this game's player's stat; no reference. Co-op: a guest's ran on the host until ConsoleCommandRules kept the PC commands local (2026-12-04)."}
+2026-12-05T03:41:50Z	comment	22282	0x359a50	{"addr": "0x140359a50", "comment": "WakeUpPC (22282): wakes this game's player (g_thePlayer) if sleeping; no reference. Co-op: a guest's runs on its own game (ConsoleCommandRules, PC commands)."}
+2026-12-05T03:41:50Z	comment	22302	0x35aa30	{"addr": "0x14035aa30", "comment": "SetPCSleepHours (22302): PlayerCharacter::StartSleep on this game's player; no reference. Co-op: guest-local (PC commands)."}
+2026-12-05T03:41:50Z	comment	22327	0x35ba40	{"addr": "0x14035ba40", "comment": "AdvancePCLevel (22327): this game's player's base level + 1. Co-op: guest-local (PC commands)."}
+2026-12-05T03:41:50Z	comment	22367	0x35d110	{"addr": "0x14035d110", "comment": "AdvancePCSkill (22367): extracts its arguments and does nothing in the release build. Co-op: guest-local (PC commands)."}
+2026-12-05T03:41:50Z	comment	22368	0x35d1c0	{"addr": "0x14035d1c0", "comment": "IncrementPCSkill (22368): PlayerCharacter::IncrementSkill on this game's player. Co-op: guest-local (PC commands)."}
+2026-12-05T03:41:50Z	comment	22547	0x3647f0	{"addr": "0x1403647f0", "comment": "SetPCYoung (22547): a flag on this game's player (sub_140741980). Co-op: guest-local (PC commands)."}
+2026-12-05T03:41:50Z	comment	22548	0x364860	{"addr": "0x140364860", "comment": "SetPCToddler (22548): a flag on this game's player (sub_1407419C0). Co-op: guest-local (PC commands)."}
+2026-12-05T03:41:50Z	comment	22761	0x36c8f0	{"addr": "0x14036c8f0", "comment": "SavePCFace (22761): writes this game's player's face to <name>.npc (sub_1403C6BD0). Co-op: guest-local (PC commands)."}
