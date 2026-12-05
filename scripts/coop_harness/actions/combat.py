@@ -46,6 +46,12 @@ KILL_MOVE_WEAPONS = {"hands": 0, "dagger": 0x1397E, "sword": IRON_SWORD, "war ax
                      "greatsword": 0x1359D, "battleaxe": 0x13980, "warhammer": 0x13981}
 
 
+def kill_blow(trace, game, who="victim"):
+    """The victim's blow on that game: its clip's KillActor, or its KillMoveEnd for a clip without one (vanilla
+    pa_KillMove2HMSlash: KillMoveEnd's handler 38614 queues the kill; kill-moves.md)."""
+    return trace.find(game, who, "KillActor") or trace.find(game, who, "KillMoveEnd")
+
+
 def ragdoll_fall(bodies, game, actor, blow):
     """kill_move_ragdoll's numbers for one game: the traced ragdoll from its clip's KillActor (`blow`)."""
     frames = bodies.frames(game, actor)
@@ -84,7 +90,7 @@ def kill_move_apart(trace, attacker, other):
         t0 = start(game)
         if t0 is None:
             return []
-        blow = trace.find(game, "victim", "KillActor")
+        blow = kill_blow(trace, game)
         end = min(blow["time"] if blow else t0 + KILL_MOVE_ALIGN_S, t0 + KILL_MOVE_ALIGN_S)
         out = []
         poses = {who: [e for e in trace.entries if e["game"] == game and e["who"] == who and e["kind"] == "pos" and e["time"] >= t0]
@@ -298,12 +304,12 @@ class CombatActions:
                         if started and not any(e["state"].get("kill_move") for e in states):
                             report["problems"].append(f"[{said(game)}] the {who} never entered the kill move")
                         died = next((e for e in states if e["state"].get("life") in (1, 2)), None)  # dying, dead (6: restrained)
-                        blow = trace.find(game, who, "KillActor")
+                        blow = kill_blow(trace, game, who)
                         if who == "victim" and died and started:
                             report[f"{said(game)}_death_s"] = round(died["time"] - started["time"], 2)
                         # A pair that played is measured on each game: its blow, then its death.
                         if who == "victim" and started and not (died and blow):
-                            report["problems"].append(f"[{said(game)}] the victim's {'KillActor' if not blow else 'death'} was never seen in the trace")
+                            report["problems"].append(f"[{said(game)}] the victim's {'blow (KillActor, KillMoveEnd)' if not blow else 'death'} was never seen in the trace")
                         if who == "victim" and died and blow and died["time"] < blow["time"] - 0.1:
                             report["problems"].append(f"[{said(game)}] the victim died {blow['time'] - died['time']:.2f} s before its clip's KillActor")
                         if who == "victim" and died and blow:
@@ -422,7 +428,7 @@ class CombatActions:
                     time.sleep(0.2)
                 trace.take()
             for game in games:
-                report[game or "host"] = ragdoll_fall(bodies, game, victim[game], trace.find(game, "victim", "KillActor"))
+                report[game or "host"] = ragdoll_fall(bodies, game, victim[game], kill_blow(trace, game))
             return report
         finally:
             ctx.console_on(attacker, f"set KillMoveRandom to {KILL_MOVE_RANDOM}")
@@ -1197,13 +1203,20 @@ class CombatActions:
         return {"held": held, "pelvis_moved": round(moved, 1)}
 
 
-    def drag_npc_corpse(ctx, base="00013BA1", back=1.0, dragger="", lift=False):
+    def drag_npc_corpse(ctx, base="00013BA1", back=1.0, dragger="", lift=False, alone=False):
         """drag_once's baseline on a host NPC: the host spawns one of `base` beside the host's player and kills it; after
         its fall `dragger`'s player (the host's own corpse, or the guest's copy of it) grabs it by the pelvis and walks
-        back for `back` s, traced: how far the pelvis moved and for how long the grab held."""
-        npc = ctx.spawn_host_npc(base, restrained=True)[0]
+        back for `back` s, traced: how far the pelvis moved and for how long the grab held. `alone`: the same in one game
+        with no session (vanilla_start(plugin=true))."""
+        if alone:
+            before = set((ctx.game("").read_status() or {}).get("world") or {})
+            ctx.console_on("", f"player.placeatme {base} 1")
+            npc = int(next(iter(ctx.wait_for("[host] the NPC loads", lambda: {key for key in (ctx.game("").read_status() or {}).get("world") or {}
+                                                                              if key not in before}, 10))))
+        else:
+            npc = ctx.spawn_host_npc(base, restrained=True)[0]
         ctx.console_on("", f"{npc:X}.kill")
-        ctx.wait_for(f"[host] {npc:X} dies", lambda: ctx.host_npc_state(npc).get("dead"), 5)
+        ctx.wait_for(f"[host] {npc:X} dies", lambda: ctx.is_dead(ctx.actor_snapshot("", npc)), 5)
         body = npc if dragger == "" else ctx.copy_of(dragger, ctx.host_npc_state(npc)["session_id"])
         ctx.wait_for(f"[{dragger or 'host'}] its body is dead", lambda: ctx.is_dead(ctx.actor_snapshot(dragger, body)), 5)
         ctx.wait_for(f"[{dragger or 'host'}] its body lies still", lambda: not any(b["awake"] for b in ctx.ragdoll_of(dragger, body)), 15)
@@ -1223,11 +1236,14 @@ class CombatActions:
             except TestFailure as failure:
                 found = re.search(r"\(([0-9.]+) s\): holding broke", str(failure))
                 held = float(found.group(1)) if found else 0.0
-        ctx.hold_key(dragger, "e", 0.1)
         frames = trace.frames(dragger, body)
         moved = math.dist(frames[0]["bodies"][0]["position"], frames[-1]["bodies"][0]["position"]) if frames else 0.0
+        result = {"held": held, "pelvis_moved": round(moved, 1)}
+        if moved < 5:  # still held: what its bones meet
+            result["contacts"] = ctx.ragdoll_contacts(dragger, body)
+        ctx.hold_key(dragger, "e", 0.1)
         ctx.console_on("", f"{npc:X}.disable")
-        return {"held": held, "pelvis_moved": round(moved, 1)}
+        return result
 
 
     def drag_rounds(ctx, dragger="", rounds=3, back=1.0, lift=False):
