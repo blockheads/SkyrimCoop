@@ -7,8 +7,10 @@
 #include <world/ActivatePrompts.h>
 #include <dialogue/DialogueMenuPolicy.h>
 #include <dialogue/SpeakerUpdate.h>
+#include <GameClock.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -73,6 +75,28 @@ struct FakeDialogue final : IDialogueBridge
     // shown again.
     bool ListShown = false;
     bool AllowProgress = true;
+    // The SWF's lock after a voice ready (52858; DialogueMenu.as OnVoiceReady: no pick for 750 ms). 0: not modelled,
+    // a voice ready arms it at once.
+    double VoiceReadyLockMs = 0;
+    // The greeting's voice ready (UpdateInDialogue 37541) arms a starting menu. Measured not to in follower-hireling,
+    // a copy's refused greeting queued in the frame its menu opened (dialogue.md, "A held list's voice ready").
+    bool GreetingArms = true;
+    uint32_t VoiceReadies = 0; // that reached the SWF
+    // A voice ready reaching the SWF (OnVoiceReady -> StartProgressTimer).
+    void VoiceReady()
+    {
+        if (!MenuOpen)
+            return;
+        ++VoiceReadies;
+        if (VoiceReadyLockMs <= 0)
+        {
+            AllowProgress = true;
+            return;
+        }
+        AllowProgress = false;
+        m_allowAt = GameClock::Now() + std::chrono::duration_cast<GameClock::Point::duration>(
+                                           std::chrono::duration<double, std::milli>(VoiceReadyLockMs));
+    }
     // The line the menu shows picked while the NPC answers (the SWF's TextCopy_mc), empty with the list shown.
     std::string PickedText;
     // Lines take time (a voiced line): the next list waits for LineEnds, as the engine builds it after the line.
@@ -87,6 +111,9 @@ struct FakeDialogue final : IDialogueBridge
         if (m_filters.Talk && m_filters.Talk(aActorFormId))
             return;
         if (!CanTalkToPlayer(aActorFormId))
+            return;
+        // TESNPC::Activate 24715: an actor in combat (vfunc 0xE3) ignores the press; a copy holds its owner's fight.
+        if (InCombat && InCombat(aActorFormId))
             return;
         if (m_filters.Start && !m_filters.Start(aActorFormId, false))
             return;
@@ -148,9 +175,9 @@ struct FakeDialogue final : IDialogueBridge
             m_next.reset();
             return End();
         }
-        AllowProgress = true; // the next line's voice ready (52858) re-arms the SWF
         if (std::exchange(m_continues, false))
         {
+            AllowProgress = true; // the next line's voice ready (37541)
             if (Options.empty())
                 End();
             else
@@ -160,8 +187,14 @@ struct FakeDialogue final : IDialogueBridge
         // The build takes choices from the picked option first (35287): left on one, its answers.
         if (!m_next && Picked && *Picked < Options.size())
             if (const auto it = After.find(Options[*Picked].Topic); it != After.end() && !it->second.empty())
-                return Build(it->second);
-        Build(std::exchange(m_next, std::nullopt).value_or(m_source));
+                Build(it->second);
+            else
+                Build(std::exchange(m_next, std::nullopt).value_or(m_source));
+        else
+            Build(std::exchange(m_next, std::nullopt).value_or(m_source));
+        // 35285 sends voice ready right after its show (52858); the bridge's hook lets it through or not.
+        if (DialogueMenuPolicy::PassesVoiceReady(m_lastShow, AllowProgress))
+            VoiceReady();
     }
     // The said line's end fragment returns (TopicResultCallBack 25644): the line's end goes on.
     void ScriptReturns()
@@ -279,11 +312,14 @@ struct FakeDialogue final : IDialogueBridge
         if (!HasTopics(aActorFormId))
             return true; // its hello, no conversation; 37200 returns true all the same
         m_suspended = false;
-        AllowProgress = true;
         m_pickedShown = false;
         StartedGreeting = aGreeting;
         Speaker = aActorFormId;
         MenuOpen = aShowMenu;
+        AllowProgress = !aShowMenu; // a new SWF takes no pick until a voice ready
+        m_allowAt.reset();
+        if (GreetingArms)
+            VoiceReady();
         m_greeting = aShowMenu;
         Choices = false;
         LookAtTalker();
@@ -371,8 +407,14 @@ struct FakeDialogue final : IDialogueBridge
     // A speaker that died or started a fight: the engine ends its conversation within the frame (measured,
     // re/systems/dialogue.md, "The speaker dies or fights").
     std::function<bool(uint32_t aSpeaker)> SpeakerDeadOrFighting;
+    std::function<bool(uint32_t aActor)> InCombat; // Actor::IsInCombat (vfunc 0xE3, 38562)
     void EngineFrame(bool aOnline) noexcept
     {
+        if (m_allowAt && GameClock::Now() >= *m_allowAt)
+        {
+            m_allowAt.reset();
+            AllowProgress = MenuOpen; // SetAllowProgress
+        }
         if (Speaker && SpeakerDeadOrFighting && SpeakerDeadOrFighting(Speaker))
             End();
         if (Speaker && MenuOpen && SpeakerResolves && SpeakerResolves(Speaker) && SpeakerHasProcess &&
@@ -401,6 +443,9 @@ struct FakeDialogue final : IDialogueBridge
             m_greeting = m_greeting && !ListShown;
             m_pickedShown = false;
             PickedText.clear();
+            // As DialogueBridge::ShowList: a refill sends its voice ready (RefillMenu), the held show's release too.
+            if (!aResuming)
+                VoiceReady();
         }
         return true;
     }
@@ -563,8 +608,10 @@ struct FakeDialogue final : IDialogueBridge
         }
         std::vector<Option> before = std::exchange(Options, own); // the engine's list, as the filter reads it
         auto shown = m_filters.List ? m_filters.List() : std::nullopt;
+        m_lastShow = DialogueMenuPolicy::EngineShow::Shown;
         if (shown && shown->empty())
         {
+            m_lastShow = DialogueMenuPolicy::EngineShow::Held;
             m_heldShow = true;
             m_built = std::exchange(Options, std::move(before)); // held: the menu keeps what it shows (HookShowList)
             return;
@@ -575,7 +622,10 @@ struct FakeDialogue final : IDialogueBridge
             const bool cAlreadyShown = MenuOpen && m_shownElsewhere == Options;
             m_shownElsewhere = Options;
             if (cAlreadyShown)
+            {
+                m_lastShow = DialogueMenuPolicy::EngineShow::AlreadyShown;
                 return;
+            }
         }
         else
             m_shownElsewhere.clear();
@@ -594,6 +644,8 @@ struct FakeDialogue final : IDialogueBridge
 
     Filters m_filters;
     bool m_heldShow = false;
+    DialogueMenuPolicy::EngineShow m_lastShow = DialogueMenuPolicy::EngineShow::Shown; // the last build's show
+    std::optional<GameClock::Point> m_allowAt; // the SWF's lock ends
     bool m_goodbye = false; // forceGoodbye: the line being said ends the conversation
     std::optional<Option> m_endScript; // the said line's end fragment, run at its end
     bool m_scriptPending = false;      // its line ended, the fragment not returned yet

@@ -790,3 +790,69 @@ locks it on a copy is not read (the copy's line end gets no
 A first try keyed on `current_info` and `canSkip` made it worse (8 of 10 swallowed: neither moves on a guest).
 GameTests "A guest's goodbye with an end script (Follow me): the conversation ends once its script returns, for everyone"
 (the fake's `EndScripts`, `ScriptReturns`): the fragment runs for the picker's character, every menu stays until it returns.
+
+## A held list's voice ready (1.7.104, 2026-12-04)
+
+Bugs "The guest's menu never takes a pick" (`follower-hireling`, `dialogue-question-answered-by-who-can`, each failing
+alone on the duo). The SWF takes a pick only 750 ms after a voice ready (52858 -> `NotifyVoiceReady` ->
+`DialogueMenu.as` `OnVoiceReady`, which restarts its `bAllowProgress` timer; any accepted press clears it).
+
+Read in IDA (comments there): who sends voice ready, and where.
+
+| ID | Where | Voice ready |
+|---|---|---|
+| 35285 `Advance` | 0x1405f01d2 | right after its show (52857 at 0x1405f01cd, the next instruction) |
+| 35290 `SkipLine` | 0x1405f0988 | right after its show (52857 at 0x1405f0983) |
+| 35282 `StartDialogue` | 0x1405efb3b, 0x1405efb68 | none with a greeting's text (the greeting's comes from `UpdateInDialogue` 37541 once voiced); before its show without text; after it only for a noAdvance start |
+| 37541 `UpdateInDialogue` | 0x14068d084 | once a line has its voice, or `SpeakSound` returned -1 (a copy's refused line: at once) |
+
+```text
+guest's engine ends a line (35285): show (52857) -> our hook: held, or skipped (menu shows the party's already)
+                                     voice ready (52858) -> SWF: no pick for 750 ms, nothing new on screen
+party's list arrives: DialogueBridge::ShowList releases the held show (52857 through the trampoline): no voice ready
+```
+
+Measured on the duo (guest logs, harness `dialogue` readout):
+
+- **`dialogue-question-answered-by-who-can`:** the guest's engine ended its copy's refused line 128 ms before the
+  harness's E (`the menu shows the party's already`, then `Accept` with no `the menu's click`): the skipped show's voice
+  ready locked the SWF, as a press within 750 ms of a line's end does in single player, but with no list change.
+- **`follower-hireling`:** the copy's greeting was refused (`SpeakSound` -1, so `UpdateInDialogue` sent voice ready)
+  in the frame the menu's show was queued; the list held for the party's showed 27 ms later with no voice ready, and
+  no key was pressed. The SWF read `allow_progress 0` 10 s on: no voice ready reached `OnVoiceReady`. Why the
+  greeting's did not is not read (inferred: queued before the new movie's `InitExtensions` registered its
+  `GameDelegate` callbacks); in `follower-guest-recruits` it did arm the SWF.
+
+The fix (`DialogueMenuPolicy::PassesVoiceReady`, `HookVoiceReady`): the hook drops the voice ready that comes right
+after a show it held or skipped (its return address is the show's + 5, a `call rel32`), unless the SWF takes no pick
+yet; the held show's release sends one itself, as `RefillMenu` does. A guest's menu so
+locks for 750 ms only when its list changes, as single player's does. GameTests "A guest's menu takes a pick once the
+party's list shows, though its copy's greeting armed nothing" and "A guest's engine ending its copy's line leaves the
+party's list taking picks" (the fake's `VoiceReadyLockMs`, `GreetingArms`).
+
+## Talking to a fighting NPC (1.7.104, 2026-12-04)
+
+Read in IDA: `TESNPC::Activate` (24715) at 0x1403c08c9 returns with nothing done when the actor is in combat
+(vfunc +0x718, `IsInCombat`, index 0xE3: a combat controller whose stopped byte is clear, 38562), unless it bleeds
+out (life state 0xE00000) or is knocked down. The talk branch (`CanTalkToPlayer` 37469, `SetDialogueWithPlayer`
+37200) comes after it.
+
+Since copies hold their owner's combat controller and group (copy combat groups, 2026-11-25), a guest's copy of a
+fighting NPC is in combat on the guest's game too: its press stops there, as the host's player's press on the NPC
+does, and no ask reaches the host (measured: `Activate (rpc)` logged, no `asking the host to talk to`). The host's
+refusal (`HostDialogue::OnStartFailed`, the chat's "The host can't talk to them right now.") is left for an ask
+that reaches it before the copy's fight does. GameTests "A guest talking to the copy of a fighting NPC starts
+nothing, as the host's player talking to it" (the fake's `FakeDialogue::InCombat`); scenario
+`dialogue-refused-start`.
+
+## The host talking as a guest's conversation starts (2026-12-04)
+
+`dialogue-lucan-claw-under-stress` (1 of 5; in the timed run of 2026-12-03 the host's engine said
+`MS13__0003BC61_1` twice more than the copy). Measured (host log): the guest's ask started the host's engine on Lucan
+in the background (`HostConversation::OnStart`, `bridge.Start`, his greeting voiced) at 13.486; the host's E reached
+`TESNPC::Activate` (24715) 30 ms later, before the conversation's open (`NotifyDialogueOpen`, over the host's in-process
+route) set `DialogueService::Conversation()`. `HostConversation::OnTalk` then read no conversation, let the engine's
+own talk run (`SetDialogueWithPlayer` 37200 on a speaker already talking): Lucan said his greeting again and no menu
+opened. A conversation now counts as under way while the host's engine holds a speaker, so the press joins it.
+GameTests "The host talking as a guest's conversation starts joins it" (it holds the window: `Conversation()` still 0
+when the host talks).

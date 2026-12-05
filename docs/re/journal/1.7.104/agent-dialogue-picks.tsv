@@ -1,0 +1,46 @@
+time	op	id	rva	item
+2026-12-05T02:34:39Z	read		0x92a8ed	{"name": "DialogueMenu::ProcessMessage"}
+2026-12-05T02:35:45Z	read	37541	0x68cc00	{"name": "Actor::UpdateInDialogue"}
+2026-12-05T02:40:31Z	comment	38562	0x6c9850	{"addr": "0x1406c9850", "comment": "38562 Actor::IsInCombat: a combat controller (+0x160, made at once by StartCombat 38561) whose stopped byte +0x43 is clear. DialogueBridge::Start refuses a speaker for which this is true."}
+2026-12-05T02:41:56Z	read	52858	0x98e5a0	{"name": "coop_voiceReady"}
+2026-12-05T02:46:37Z	comment		0x5f01d2	{"addr": "0x1405f01d2", "comment": "Voice ready right after the list's show (52857 at 0x1405f01cd, the next instruction): a show our hook skips or holds is followed by this call all the same, restarting the SWF's 750 ms bAllowProgress lock."}
+2026-12-05T02:46:37Z	comment		0x5f0988	{"addr": "0x1405f0988", "comment": "Voice ready right after the list's show (52857 at 0x1405f0983): as in Advance 35285."}
+2026-12-05T02:46:37Z	comment		0x5efb3b	{"addr": "0x1405efb3b", "comment": "StartDialogue with no greeting text: voice ready before the list's show (LABEL_114/116). With greeting text and noAdvance 0 no voice ready here: the greeting's comes from UpdateInDialogue 37541 once its line has its voice."}
+2026-12-05T02:46:37Z	comment		0x5efb68	{"addr": "0x1405efb68", "comment": "noAdvance starts only: voice ready after the list's show (not the next instruction: the a5 test between)."}
+2026-12-05T02:47:22Z	read	33232	0x561300	{"name": "sub_140561300"}
+2026-12-05T02:48:30Z	read	37447	0x685c00	{"name": "Character::sub_37447"}
+2026-12-05T03:02:37Z	read	55489	0xa25360	{"name": "papyrus::Game::QueryStat"}
+2026-12-05T03:02:42Z	read	16362	0x24a450	{"name": "sub_14024A450"}
+2026-12-05T03:06:47Z	read	16360	0x24a2a0	{"name": "sub_14024A2A0"}
+2026-12-05T03:06:48Z	read	16357	0x24a0f0	{"name": "sub_14024A0F0"}
+2026-12-05T03:06:58Z	name	16362	0x24a450	{"addr": "0x14024A450", "name": "MiscStats_Query"}
+2026-12-05T03:06:58Z	name	16360	0x24a2a0	{"addr": "0x14024A2A0", "name": "MiscStats_Increment"}
+2026-12-05T03:06:58Z	name	16357	0x24a0f0	{"addr": "0x14024A0F0", "name": "MiscStats_Clear"}
+2026-12-05T03:07:00Z	comment	16362	0x24a450	{"addr": "0x14024A450", "comment": "Misc stat by name (16362): the table (g_MiscStatManager, 32-byte rows: BSFixedString name +0, value int +0x10) matched by the interned name's pointer; false when unloaded (byte_1431A4F90) or no row. papyrus Game.QueryStat 55489 returns 0 then."}
+2026-12-05T03:07:00Z	comment	16360	0x24a2a0	{"addr": "0x14024A2A0", "comment": "Misc stat += 1 by name (16360), pointer match as MiscStats_Query; a2: sends the misc stat script event. Returns the new value, -1 for no row."}
+2026-12-05T03:07:00Z	comment	33232	0x561300	{"addr": "0x140561300", "comment": "not on the persuade QueryStat path: read while tracing 33232, unrelated"}
+2026-12-05T03:07:14Z	read		0x338144	{"name": "GameFunc::native::GetPCMiscStat"}
+2026-12-05T03:08:14Z	comment		0x3c08c9	{"addr": "0x1403c08c9", "comment": "In combat (vfunc +0x718 IsInCombat 0xE3, 38562's controller) and not bleeding out (0xE00000 life state) nor knocked down: activation does nothing (returns 1, no talk). Co-op: a guest's copy of a fighting NPC holds a real combat controller, so its own engine refuses the talk here, before SetDialogueWithPlayer 37200: no ask reaches the host (dialogue-refused-start, 2026-12-04)."}
+2026-12-05T03:10:54Z	read	69165	0xeb1120	{"name": "Ref::Set"}
+2026-12-05T03:10:55Z	read	69161	0xeb0f90	{"name": "BSFixedString::ctor8"}
+2026-12-05T03:11:00Z	read	16367	0x24a600	{"name": "sub_14024A600"}
+2026-12-05T03:11:06Z	read	16358	0x24a1b0	{"name": "sub_14024A1B0"}
+2026-12-05T03:11:06Z	read	16356	0x24a0e0	{"name": "sub_14024A0E0"}
+2026-12-05T03:11:07Z	read	16359	0x24a230	{"name": "sub_14024A230"}
+2026-12-05T03:11:14Z	read	36632	0x65d7a0	{"name": "sub_14065D7A0"}
+2026-12-05T03:11:20Z	read	16361	0x24a380	{"name": "sub_14024A380"}
+2026-12-05T03:11:41Z	read	22207	0x356c90	{"name": "GameFunc::handler::ModPCMiscStat"}
+2026-12-05T03:13:18Z	read	36835	0x6654f0	{"name": "MiscStatManager::LoadGame"}
+2026-12-05T03:21:36Z	name	16359	0x24a230	{"addr": "0x14024A230", "name": "MiscStats_Add"}
+2026-12-05T03:21:36Z	name	16358	0x24a1b0	{"addr": "0x14024A1B0", "name": "MiscStats_Set"}
+2026-12-05T03:21:36Z	name	16367	0x24a600	{"addr": "0x14024A600", "name": "MiscStats_QueryAnyState"}
+2026-12-05T03:21:36Z	name	16356	0x24a0e0	{"addr": "0x14024A0E0", "name": "MiscStats_Enable"}
+2026-12-05T03:21:36Z	name	16361	0x24a380	{"addr": "0x14024A380", "name": "MiscStats_SendEvent"}
+2026-12-05T03:21:36Z	name	36632	0x65d7a0	{"addr": "0x14065D7A0", "name": "MainInit_RegisterSinks"}
+2026-12-05T03:21:40Z	comment	16359	0x24a230	{"addr": "0x14024A230", "comment": "Misc stat += a2 by name (16359), only while enabled; ModPCMiscStat 22207 calls it. Returns the new value, -1 for no row."}
+2026-12-05T03:21:40Z	comment	16358	0x24a1b0	{"addr": "0x14024A1B0", "comment": "Misc stat = a2 by name (16358), only while enabled; MiscStatManager::LoadGame 36835 sets each saved row through it."}
+2026-12-05T03:21:40Z	comment	16367	0x24a600	{"addr": "0x14024A600", "comment": "Misc stat by name (16367) ignoring the enabled byte: the console's GetPCMiscStat 21579 reads through it."}
+2026-12-05T03:21:40Z	comment	16356	0x24a0e0	{"addr": "0x14024A0E0", "comment": "Enables the misc stats (16356): only from MainInit 36632; cleared only by MiscStats_Clear at the quit teardown 36551."}
+2026-12-05T03:21:40Z	comment	16361	0x24a380	{"addr": "0x14024A380", "comment": "Sends the misc stat script event for a stat (16361), only while enabled."}
+2026-12-05T03:21:40Z	comment	36632	0x65d7a0	{"addr": "0x14065D7A0", "comment": "MainInit's late part (36632): registers the player's and the script event sinks, then enables the misc stats (16356)."}
+2026-12-05T03:21:40Z	comment	22207	0x356c90	{"addr": "0x140356C90", "comment": "Console ModPCMiscStat (22207, opcode 0x1137): MiscStats_Add on this game's player's stat; no reference. Co-op: a guest's ran on the host until ConsoleCommandRules kept the PC commands local (2026-12-04)."}

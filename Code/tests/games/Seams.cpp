@@ -130,6 +130,11 @@ public:
             const auto it = engine.Actors.find(aSpeaker);
             return it != engine.Actors.end() && (it->second.Dead || it->second.OwnCombatTarget);
         };
+        m_dialogue.InCombat = [](uint32_t aActor) {
+            const FakeEngine& engine = FakeEngine::Current();
+            const auto it = engine.Actors.find(aActor);
+            return it != engine.Actors.end() && (it->second.Ai.CombatState != 0 || it->second.OwnCombatTarget);
+        };
         // DialogueBridge::Start refuses a dead or fighting actor.
         m_dialogue.CanTalk = [](uint32_t aActor) {
             const FakeEngine& engine = FakeEngine::Current();

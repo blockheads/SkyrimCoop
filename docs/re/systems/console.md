@@ -94,3 +94,17 @@ scenario's to check.
 - **Open:** the table's flag does not say which non-reference functions act on their reference, and the line's
   `player.` prefix alone cannot decide it (`player.setstage MQ101 10` names the player and changes a quest). The
   harness reset unequips through `unequip_all` meanwhile (`bugs.md`, "A guest's console line on its own player").
+
+## A guest's `ModPCMiscStat` and the PC commands (2026-12-04, IDA 1.7.104 read, duo measured)
+
+- **Read:** `ModPCMiscStat` (opcode `0x1137`, table entry `0x142084bc0`, handler 22207) adds to this game's misc stat
+  (`MiscStats_Add` 16359 on the table 400661) and takes no reference. `QueryStat` (55489) reads the same row
+  (`MiscStats_Query` 16362, the row matched by its pooled name; false while the table's enabled byte, set at MainInit
+  36632 by 16356 and cleared only at the quit teardown 36551, is off). The console's `GetPCMiscStat` (21579) reads by
+  CRC and skips that byte.
+- **Measured:** a guest's `modpcmiscstat "Bribes" 3` left the guest's row at 0 and raised the host's by 3: the
+  classifier sent it to the host (a world function, no reference, not a read). So `dialogue-picker-gets-speech-experience`
+  had set the host's stats, and the host's persuade asking the guest's `QueryStat("Bribes")` read the guest's true 0.
+- **Rule:** the engine names the commands acting on the player `PC` (`ModPCMiscStat`, `AdvancePCSkill`,
+  `IncrementPCSkill`, `SetPCSleepHours`, `WakeUpPC`); a guest's runs on its own game. Its faction ones
+  (`SetPCExpelled`, `SetPCFactionMurder`, ...) are the party's crime and stay the host's (`ConsoleCommandRules`).

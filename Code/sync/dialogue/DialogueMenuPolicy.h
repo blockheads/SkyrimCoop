@@ -28,6 +28,17 @@ constexpr bool NeedsRefill(bool aOptionsChanged, bool aListShown, bool aResuming
     return aResuming || aOptionsChanged || !aListShown;
 }
 
+// What the list hook did with the engine's show (52857): shown, held until the party's list comes, or skipped because
+// the menu shows the party's list already.
+enum class EngineShow { Shown, Held, AlreadyShown };
+
+// The voice ready right after an engine's show (35285, 35290: 52858) locks the SWF's picks for 750 ms. It passes only
+// with a list that showed, or to a SWF that takes no pick yet; a held show's list sends its own once it shows.
+constexpr bool PassesVoiceReady(EngineShow aShow, bool aSwfTakesPicks) noexcept
+{
+    return aShow == EngineShow::Shown || !aSwfTakesPicks;
+}
+
 // The host's player talking to an NPC (24715): the engine's own talk, a join of the conversation under way, or nothing
 // while its speaker says a goodbye (a menu shown then ends it mid-line: 51515 on forceGoodbye).
 enum class HostTalk { Engine, Join, Ignore };

@@ -16,6 +16,7 @@ namespace
 {
 constexpr uint32_t kSmoke = 0x00031D2E;
 constexpr uint32_t kGuard = 0x0001A67C;
+constexpr uint32_t kFoe = 0x000A2C8E; // Lydia
 const IDialogueBridge::Option kNews{.Topic = 0x1001, .Info = 0x2001, .Text = "What's the news?"};
 const IDialogueBridge::Option kGoodbye{.Topic = 0x1002, .Info = 0x2002, .Text = "Goodbye."};
 const IDialogueBridge::Option kMore{.Topic = 0x1003, .Info = 0x2003, .Text = "Tell me more."};
@@ -1004,4 +1005,114 @@ SCENARIO("A guest's goodbye with an end script (Follow me): the conversation end
     party.As(party.Host(), [&] { hostTalk.ScriptReturns(); });
     party.Until([&] { return !hostTalk.Speaker && !guestTalk.MenuOpen; }, "the script returned: the goodbye ends it on both games");
     CHECK(recruitedFor == character);
+}
+
+// follower-hireling: the guest's menu opened on its copy, the copy's refused greeting armed nothing (measured), and the
+// list held for the party's showed with no voice ready: the SWF took no pick (dialogue.md, "A held list's voice ready").
+SCENARIO("A guest's menu takes a pick once the party's list shows, though its copy's greeting armed nothing", "[dialogue]")
+{
+    Party party(1, SmokeWorld);
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& guest = Party::Engine(party.Guest());
+    Topics(party.Host());
+    Topics(party.Guest());
+    FakeDialogue& hostTalk = Dialogue(party.Host());
+    FakeDialogue& guestTalk = Dialogue(party.Guest());
+    guestTalk.GreetingArms = false;
+    guestTalk.VoiceReadyLockMs = 750;
+    party.As(party.Host(), [&] { host.LoadNpc(kGuard, kSmoke, {30.f, 40.f, 0.f}); });
+    party.Until([&] { return guest.CopiesOf(kGuard).size() == 1; }, "the guest's game has a copy of the guard");
+
+    party.As(party.Guest(), [&] { guestTalk.PlayerTalksTo(guest.CopiesOf(kGuard)[0]); });
+    party.Until([&] { return guestTalk.MenuOpen && guestTalk.ListShown && guestTalk.Options == std::vector{kNews, kGoodbye}; },
+                "the guest's menu shows the party's list");
+    party.Until([&] { return guestTalk.AllowProgress; }, "the guest's menu takes a pick 750 ms after the list shows",
+                [&] { return std::format("voice readies {}", guestTalk.VoiceReadies); });
+    party.As(party.Guest(), [&] { guestTalk.PlayerPicks(0); });
+    party.Until([&] { return hostTalk.Said == std::vector{kNews}; }, "the host's game says the guest's pick");
+}
+
+// dialogue-question-answered-by-who-can: the guest's own engine ended its copy's line, showed nothing new (the menu held
+// the party's list) and its voice ready locked the menu for 750 ms: the guest's E went nowhere.
+SCENARIO("A guest's engine ending its copy's line leaves the party's list taking picks", "[dialogue]")
+{
+    Party party(1, SmokeWorld);
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& guest = Party::Engine(party.Guest());
+    Topics(party.Host());
+    Topics(party.Guest());
+    FakeDialogue& hostTalk = Dialogue(party.Host());
+    FakeDialogue& guestTalk = Dialogue(party.Guest());
+    guestTalk.VoiceReadyLockMs = 750;
+    party.As(party.Host(), [&] { host.LoadNpc(kGuard, kSmoke, {30.f, 40.f, 0.f}); });
+    party.Until([&] { return guest.CopiesOf(kGuard).size() == 1; }, "the guest's game has a copy of the guard");
+    party.As(party.Guest(), [&] { guestTalk.PlayerTalksTo(guest.CopiesOf(kGuard)[0]); });
+    party.Until([&] { return guestTalk.ListShown && guestTalk.AllowProgress; }, "the guest's menu takes a pick on the party's list");
+
+    party.As(party.Guest(), [&] { guestTalk.LineEnds(); }); // its engine's line on the copy ends: 35285 shows, voice ready
+    THEN("the menu still takes a pick") CHECK(guestTalk.AllowProgress);
+    party.As(party.Guest(), [&] { guestTalk.PlayerPicks(0); });
+    party.Until([&] { return hostTalk.Said == std::vector{kNews}; }, "the host's game says the guest's pick");
+}
+
+// dialogue-refused-start: the guest's copy holds its owner's fight (copy combat groups), and its engine's activation
+// ignores an actor in combat (24715 at 0x1403c08c9), as the host's does: no ask, no menu, the host's game stays out.
+SCENARIO("A guest talking to the copy of a fighting NPC starts nothing, as the host's player talking to it", "[dialogue]")
+{
+    Party party(1, SmokeWorld);
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& guest = Party::Engine(party.Guest());
+    Topics(party.Host());
+    Topics(party.Guest());
+    FakeDialogue& hostTalk = Dialogue(party.Host());
+    FakeDialogue& guestTalk = Dialogue(party.Guest());
+    uint32_t guard = 0, foe = 0;
+    party.As(party.Host(), [&] {
+        guard = host.LoadNpc(kGuard, kSmoke, {30.f, 40.f, 0.f});
+        foe = host.LoadNpc(kFoe, kSmoke, {60.f, 40.f, 0.f});
+        host.Fights(guard, foe);
+    });
+    party.Until([&] { return guest.CopiesOf(kGuard).size() == 1 && guest.GetActorAiFields(guest.CopiesOf(kGuard)[0]).CombatState != 0; },
+                "the guest's copy of the guard holds its fight");
+
+    party.As(party.Host(), [&] { hostTalk.PlayerTalksTo(guard); });
+    party.As(party.Guest(), [&] { guestTalk.PlayerTalksTo(guest.CopiesOf(kGuard)[0]); });
+    for (int i = 0; i < 60; ++i)
+        party.Frame();
+    THEN("neither game talks")
+    {
+        CHECK_FALSE(guestTalk.MenuOpen);
+        CHECK_FALSE(hostTalk.MenuOpen);
+        CHECK(hostTalk.Speaker == 0);
+    }
+
+    party.As(party.Host(), [&] { host.Fights(guard, 0); });
+    party.Until([&] { return guest.GetActorAiFields(guest.CopiesOf(kGuard)[0]).CombatState == 0; }, "the copy's fight ends");
+    party.As(party.Guest(), [&] { guestTalk.PlayerTalksTo(guest.CopiesOf(kGuard)[0]); });
+    party.Until([&] { return guestTalk.MenuOpen && guestTalk.ListShown; }, "the guest's menu opens once the fight is over");
+}
+
+// dialogue-lucan-claw-under-stress (measured 2026-12-04): the host's E landed after its engine started the guest's
+// conversation and before the open told its service of it: the host's engine talked again (Lucan's greeting said
+// twice) and no menu opened.
+SCENARIO("The host talking as a guest's conversation starts joins it", "[dialogue]")
+{
+    Party party(1, SmokeWorld);
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& guest = Party::Engine(party.Guest());
+    Topics(party.Host());
+    Topics(party.Guest());
+    FakeDialogue& hostTalk = Dialogue(party.Host());
+    FakeDialogue& guestTalk = Dialogue(party.Guest());
+    uint32_t guard = 0;
+    party.As(party.Host(), [&] { guard = host.LoadNpc(kGuard, kSmoke, {30.f, 40.f, 0.f}); });
+    party.Until([&] { return guest.CopiesOf(kGuard).size() == 1; }, "the guest's game has a copy of the guard");
+
+    party.As(party.Guest(), [&] { guestTalk.PlayerTalksTo(guest.CopiesOf(kGuard)[0]); });
+    party.Until([&] { return hostTalk.Speaker == guard; }, "the host's engine runs the guest's conversation");
+    REQUIRE(party.Host().ctx().at<DialogueService>().Conversation() == 0); // the open is still on its way
+    const size_t cGreetings = hostTalk.Said.size();
+    party.As(party.Host(), [&] { hostTalk.PlayerTalksTo(guard); });
+    party.Until([&] { return hostTalk.MenuOpen && party.Host().ctx().at<DialogueService>().Joined(); }, "the host joins");
+    CHECK(hostTalk.Said.size() == cGreetings);
 }

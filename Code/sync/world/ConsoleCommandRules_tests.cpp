@@ -51,4 +51,14 @@ TEST_CASE("ConsoleCommandRules: guest routing classification", "[console-command
         CHECK(ClassifyConsoleCommand(0x011F, "PickRefByID", false, false, false) == ConsoleRoute::kLocal);
         CHECK(ClassifyConsoleCommand(0x01EF, "ToggleControlsDriven", true, false, false) == ConsoleRoute::kLocal);
     }
+
+    SECTION("the engine's PC commands act on this game's player; its faction ones are the party's crime")
+    {
+        CHECK(ClassifyConsoleCommand(0x1137, "ModPCMiscStat", false, false, false) == ConsoleRoute::kLocal);
+        CHECK(ClassifyConsoleCommand(0x1100, "AdvancePCSkill", false, false, false) == ConsoleRoute::kLocal);
+        CHECK(ClassifyConsoleCommand(0x1100, "WakeUpPC", false, false, false) == ConsoleRoute::kLocal);
+        CHECK(ClassifyConsoleCommand(0x1100, "SetPCExpelled", false, false, false) == ConsoleRoute::kHost);
+        CHECK(ClassifyConsoleCommand(0x1100, "SetPCFactionMurder", false, false, false) == ConsoleRoute::kHost);
+        CHECK(ClassifyConsoleCommand(0x1100, "SetNPCRadio", false, false, false) == ConsoleRoute::kHost);
+    }
 }

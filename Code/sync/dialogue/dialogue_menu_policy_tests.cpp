@@ -13,6 +13,18 @@ TEST_CASE("A dialogue refresh restores a hidden list even when its options did n
     CHECK(NeedsRefill(false, true, true));
 }
 
+TEST_CASE("An engine's voice ready locks the menu only with the list it came with", "[dialogue]")
+{
+    using DialogueMenuPolicy::EngineShow;
+    using DialogueMenuPolicy::PassesVoiceReady;
+    CHECK(PassesVoiceReady(EngineShow::Shown, true));
+    CHECK(PassesVoiceReady(EngineShow::Shown, false));
+    CHECK_FALSE(PassesVoiceReady(EngineShow::AlreadyShown, true)); // the copy's own line ended: nothing new to pick
+    CHECK_FALSE(PassesVoiceReady(EngineShow::Held, true));
+    CHECK(PassesVoiceReady(EngineShow::AlreadyShown, false)); // never leaves a locked menu without one
+    CHECK(PassesVoiceReady(EngineShow::Held, false));
+}
+
 TEST_CASE("The host offers a list its engine shows, and none the engine says on its own", "[dialogue]")
 {
     using DialogueMenuPolicy::OffersList;

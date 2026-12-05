@@ -96,14 +96,12 @@ every other section needs the duo.
 
 **Found by the full run of 2026-11-28**
 
-- [The guest's chat misses a refused start](#the-guests-chat-misses-a-refused-start): small
 - [The guest's Load list never opens](#the-guests-load-list-never-opens): small
 - [A new guest's race list misses a press](#a-new-guests-race-list-misses-a-press): small
 - [Seen once in the run of 2026-11-28](#seen-once-in-the-run-of-2026-11-28): small
 
 **Found by the audit of 2026-12-01**
 
-- [The guest's menu never takes a pick](#the-guests-menu-never-takes-a-pick): small
 - [A guest's game hangs at barter](#a-guests-game-hangs-at-barter): small
 - [A guest crash in the head update](#a-guest-crash-in-the-head-update): small
 - [The host's combat flag after a live scene](#the-hosts-combat-flag-after-a-live-scene): small
@@ -1053,16 +1051,6 @@ the prefixes' `SKSE/crash-*.log` in the `bugs-triage` worktree. Engine paths are
 an entry says read.
 
 
-### The guest's chat misses a refused start
-
-`dialogue-refused-start` 2 of 2: the guest talks to a copy whose owner on the host is in combat, and "[client] its
-chat says the host can't talk to them" times out after 10 s; the cleanup then waits for the host's conversation to
-end. `dialogue-refused-pick-restores-list` (now `dialogue-question-answered-by-who-can`) misses its refusal in chat the same way, but only now and then.
-
-Agent task: read whether the host refused (its log) and whether the refusal reached the guest's chat.
-
-Size: small. Needs: the duo.
-
 ### The guest's Load list never opens
 
 `guest-cannot-load` 2 of 2: the guest's console load and quickload are refused in chat as meant; then the host's
@@ -1120,94 +1108,7 @@ Size: small. Needs: the duo.
 The full default run (463 flows) on `agent/test-suite-audit`, then each of its 49 failures 3 more times in one boot:
 "2 of 3" counts those reruns. Logs: `build/coop-test/audit/` in that worktree.
 
-### The guest's menu never takes a pick
-
-Stands alone: the guest's dialogue menu after its copy's line.
-
-Agent task: Find why the guest's dialogue menu stays locked after its copy's line in `follower-hireling` and
-`dialogue-question-answered-by-who-can`.
-
-Size: small. Needs: the duo.
-
-- **3 of 3 each, and again alone** (`follower-hireling`, `dialogue-question-answered-by-who-can`,
-  `dialogue-refused-pick-restores-list` (now `dialogue-question-answered-by-who-can`)): "[client] the menu takes a pick" times out after 10 s. The wait's readout
-  shows two shapes. `follower-hireling`: nobody talks, and the guest's SWF holds `allow_progress 0` (state 1,
-  3 options). `dialogue-question-answered-by-who-can`: the speaker's copy still voices its line 10 s on (state 1,
-  `allow_progress 1`). Alone, `dialogue-refused-pick-restores-list` (now `dialogue-question-answered-by-who-can`) instead stops at "[client] its menu lists the
-  client's answer, not being a Nord" (60 s).
-  - Start: the guest's dialogue log and its SWF's `bAllowProgress` through the copy's line end (dialogue.md, "A press
-    after a line's end").
-
-### A guest's game hangs at barter
-
-Stands alone: barter's stock after the host's script takes an item.
-
-Agent task: Find why the guest's game stops answering in `guest-barter-follows-merchant-stock`.
-
-Size: small. Needs: the duo.
-
-- **3 of 3, and in the full run:** the guest barters with Belethor's copy, the host's script takes the named sword,
-  and "[client] the copy's reconcile takes the sword" times out after 5 s; the guest's game then answers no harness
-  command, and the runner boots the duo again. No crash log: a hang, not a crash.
-  - Start: the watchdog's report on the guest's hang (`docs/design/testing.md`, Heap tools on the duo), beside the
-    scenario's fix (barter's stock merges the merchant's own lists, 0x14023D080: `InventoryChanges::MergeInto`,
-    16135, read in IDA, journal `agent-fabien-crashes.tsv`). The hang's cause is open: nothing here ties it to the merge.
-
-### A guest crash in the head update
-
-Stands alone: one crash.
-
-Agent task: Find the freed memory the guest's head update read in `guest-weather-own-region` (deleted 2026-12-02:
-recreate through the MCP).
-
-Size: small. Needs: the duo.
-
-- **Once, in the third rerun** of `guest-weather-own-region`: the guest crashed in our plugin, reading `0xDBDB...`
-  (freed memory, inferred from the fill pattern; no allocation history was taken) on a job thread, in the `ActorHeadUpdateEvent` handler (`RunnerService`). On the stack: a
-  `BSDynamicTriShape` "MaleHeadNord", its facegen material, and Character `FF000DFA`. Its other two reruns failed
-  differently: an NPC's facing (Enthir, 23 degrees) and 18 banner poses at the end, then the guest stopped answering.
-  The crash log: the guest's `SKSE/crash-2026-12-01-15-58-37.log`. PR #190 changed the head hook.
-- **Again in the gate's shuffled run (2026-12-01), `party-panel`, 1 of 5:** during the flow's cog swap the guest
-  crashed in our plugin reading `0x388` (`mov r8d, [rbx]`), a `QueuedHead` and a `BSFadeNode` "skeleton.nif" in the
-  registers: `SKSE/crash-2026-12-01-22-16-26.log`. Not shown to be the same fault.
-- **Again in the timed run (2026-12-03), `hands-survive-reload-host-player`, its first step:** the guest crashed
-  reading `0x388` (`mov r8d, [rbx]`, `SkyrimCoop.dll+123E2B7`) in the `ActorHeadUpdateEvent` handler's lambda during
-  the host's cog swap, Ysolda's `Character` and "skeleton_female.nif" on the stack:
-  `SKSE/crash-2026-12-03-18-03-11.log` (the worktree's guest prefix). The same read as `party-panel`'s.
-
-### The host's combat flag after a live scene
-
-Stands alone: one field on the host's player.
-
-Agent task: Find why the host's player ends a scene in combat while its copy on the guest does not.
-
-Size: small. Needs: the duo.
-
-- **2 of 3** `copy-leaves-water-with-owner`, **1 of 3** `dive-client-player` (and both in the full run, with
-  `dive-host-player` (now `dive-client-player`) and `party-travel-mounted-guest`): the end comparison has the host's player
-  `ai_state.in_combat` true and the guest's copy of it false. The baseline's reset stops the combat afterwards
-  (`player.stopcombat`), so the next flow starts clean.
-
-### Seen in the audit of 2026-12-01
-
-Size: small. Needs: the duo.
-
-- `death-wipe-host-loads`, 3 of 3: twice "the host's load restores the checkpoint on both games" timed out after
-  120 s; once the host's player ended with the checkpoint's items (its baseline save put them back).
-- `guest-push-mixed-like-vanilla`, 2 of 3: the host's object peaks at 339.7 and 333.3, under vanilla's 340.8
-  (Physics, above): the guest's push is slower than vanilla's.
-- `follower-guest-recruits` 2 of 3 and `follower-travels-with-anchor` 3 of 3: "desync before removing" the follower,
-  on wildlife (an elk or a stump 90 to 120 units apart) and once Hilde's `sit_sleep` (host 3, guest 0).
-- `party-item-sold-guest`, 3 of 3: barter lists the Iron Sword without its "[P]" (The party's sword unnamed at a
-  merchant, above).
-
-### Seen in the gate's shuffled run of 2026-12-01
-
-Size: small. Needs: the duo.
-
-`--tag gate --shuffle --repeat 5` on the audit's and test-speed's merged code, twice (`build/coop-test/audit/gate-5x.log`,
-`gate-5x-2.log`). The second run, without the brewing flow: 45 of 51 flows passed 5 of 5, and those 45 are the gate.
-The flows below left it and join again at 5 of 5 (failures in run 1 of 5, run 2 of 5):
+These flows join again at 5 of 5 (failures in run 1 of 5, run 2 of 5):
 
 - **The alchemy lab's arms after a guest brews** (`guest-poison-coating-reaches-host`; run 1: 18 failures in 13 later
   flows; the flow was deleted 2026-12-02 and none uses the lab now: recreate through the MCP):
@@ -1218,7 +1119,6 @@ The flows below left it and join again at 5 of 5 (failures in run 1 of 5, run 2 
 
 Once in run 1, not in run 2 (still in the gate):
 
-- `dialogue-lucan-claw-under-stress`, 2 of 5: the host's engine says `MS13__0003BC61_1` twice more than the guest's copy.
 - `guest-guard-arrest-fine`: "the guest follows the host's weather and calendar" timed out after 5 s.
 - `ragdoll-lies-as-host`: the copy's body 14 turned back 7 times within a second, its owner's once.
 - Four flows "left behind: calendar hour 12.08": the harness skipped the world's reset on a status read from before a
@@ -1292,7 +1192,8 @@ Size: medium. Needs: IDA, then the duo.
 A guest's `player.unequipall` does nothing: the engine's table marks `UnequipAll` no reference function, so the guest
 sends it to the host with its `player.` prefix stripped, and the host runs it on no reference (`console.md`, "A guest's
 `player.unequipall`", measured 2026-12-04). Other non-reference functions whose handler acts on the line's reference
-likely do the same. The prefix alone cannot decide where it runs (`player.setstage` changes a quest).
+likely do the same. The prefix alone cannot decide where it runs (`player.setstage` changes a quest). The
+engine's `PC` commands (`ModPCMiscStat`, `AdvancePCSkill`) run on the guest's own game since 2026-12-04 (`console.md`).
 
 Agent task: find which non-reference functions' handlers act on their reference (the handler's code, as player natives
 are decided), run those locally for the local player; a `ConsoleCommandRules` unit case and a GameTests console flow.
@@ -1352,7 +1253,6 @@ Each failed in its only run. Agent task: when one shows again, give it its own e
 - `race-menu-tab-after-race-change`: container `C2CE8` with items on one game only afterwards.
 - `copy-unloads-with-stored-package`: "[client] 105A25, let go with its cell unloaded, is saved and collected" timed
   out (10 s).
-- `dialogue-picker-gets-speech-experience`: the persuade's `QueryStat` not answered for the guest (10 s).
 - `guest-player-in-switched-combat`: the guest's `1A695` did not follow the host's (deleted on the host).
 - `client-beast-form-stays-client`: "[client] human again" timed out (30 s).
 - `dialogue-guest-placed-barter-reopens`: "the merchant offers its barter line" timed out (30 s); the host left in
