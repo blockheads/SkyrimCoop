@@ -9,6 +9,7 @@
 #include "Packet.h"
 #include <snappy.h>
 #include <spdlog/spdlog.h>
+#include <algorithm>
 #include <cstring>
 
 namespace Net
@@ -19,7 +20,7 @@ namespace Net
     {
         ENetInterface::Acquire();
 
-        if (!m_pLink->Open(2))
+        if (!m_pLink->Open(kPeers))
         {
             spdlog::critical("[SkyrimCoopNetworking] Failed to create ENet client host");
         }
@@ -57,6 +58,7 @@ namespace Net
         std::swap(m_pLink, aRhs.m_pLink);
         std::swap(m_peer, aRhs.m_peer);
         std::swap(m_leaving, aRhs.m_leaving);
+        std::swap(m_up, aRhs.m_up);
         std::swap(m_connected, aRhs.m_connected);
         std::swap(m_clock, aRhs.m_clock);
 
@@ -245,7 +247,7 @@ namespace Net
         return true;
     }
 
-    // One connection at a time; the second peer is a left one's, still disconnecting.
+    // One connection at a time; the other peers are left ones', still disconnecting.
     bool Client::IsBusy() const noexcept
     {
         if (m_peer == 0 && m_pHandle == nullptr)
@@ -262,8 +264,14 @@ namespace Net
             // enet_peer_disconnect drops them on both sides (player-save-state.md, "Hands").
             m_pLink->Disconnect(m_peer, static_cast<uint32_t>(kNormal), true);
             m_pLink->Flush();
-            DropLeaving();
-            m_leaving = std::exchange(m_peer, 0);
+            // A handshake not done ends at once, its peer reset and free (enet_peer_disconnect on a CONNECTING peer).
+            if (m_up)
+            {
+                DropLeaving(kPeers - 2); // a peer stays free for the next connect
+                m_leaving.push_back(m_peer);
+            }
+            m_peer = 0;
+            m_up = false;
 
             m_clock.Reset();
             m_connected = false;
@@ -277,14 +285,16 @@ namespace Net
         }
     }
 
-    void Client::DropLeaving() noexcept
+    void Client::DropLeaving(size_t aKeep) noexcept
     {
-        if (m_leaving == 0)
-            return;
-        m_pLink->Disconnect(m_leaving, static_cast<uint32_t>(kNormal));
-        m_pLink->Flush();
-        m_pLink->Reset(m_leaving);
-        m_leaving = 0;
+        while (m_leaving.size() > aKeep)
+        {
+            const ConnectionId_t cOldest = m_leaving.front();
+            m_leaving.erase(m_leaving.begin());
+            m_pLink->Disconnect(cOldest, static_cast<uint32_t>(kNormal));
+            m_pLink->Flush();
+            m_pLink->Reset(cOldest);
+        }
     }
 
     void Client::Update() noexcept
@@ -304,15 +314,16 @@ namespace Net
         LinkEvent event;
         while (m_pLink->Poll(event))
         {
-            if (m_leaving != 0 && event.Connection == m_leaving)
+            if (const auto cLeft = std::ranges::find(m_leaving, event.Connection); cLeft != m_leaving.end())
             {
                 if (event.Type == LinkEvent::Kind::kDisconnect || event.Type == LinkEvent::Kind::kTimeout)
-                    m_leaving = 0;
+                    m_leaving.erase(cLeft);
                 continue;
             }
             switch (event.Type)
             {
             case LinkEvent::Kind::kConnect:
+                m_up = true;
                 spdlog::info("[SkyrimCoopNetworking] CLIENT: Connection established, waiting for clock sync");
                 // Don't call OnConnected() yet - wait for clock sync in HandleServerTime()
                 break;
@@ -332,6 +343,7 @@ namespace Net
                 spdlog::info("[SkyrimCoopNetworking] CLIENT: {} (reason: {})", cTimedOut ? "Timed out" : "Disconnected", event.Code);
 
                 m_peer = 0;
+                m_up = false;
                 m_clock.Reset();
                 m_connected = false;
 

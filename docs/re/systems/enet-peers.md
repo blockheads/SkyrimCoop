@@ -20,23 +20,28 @@ next enet_host_service: the host's DISCONNECT for the old connection arrives
 
 Why enet takes it (`enet_protocol_handle_incoming_commands`, read): a datagram goes to `host->peers[peerID]` from its
 header, and is dropped for another session only if `peer->outgoingPeerID < ENET_PROTOCOL_MAXIMUM_PEER_ID &&
-sessionID != peer->incomingSessionID`. `enet_peer_reset` sets `outgoingPeerID` to 0xFFF and `connectID` to 0, and a
-connecting peer keeps them until `VERIFY_CONNECT` (`enet_protocol_handle_verify_connect`). So while the new connection
-waits for the host's answer, the session check is skipped; the address matches (the same host, the same tunnel), and
+sessionID != peer->incomingSessionID`. `enet_peer_reset` sets `outgoingPeerID` to 0xFFF, and a connecting peer keeps
+it until `VERIFY_CONNECT` (`enet_protocol_handle_verify_connect`; `enet_host_connect` gives it a fresh `connectID`, which
+this check does not read). So while the new connection waits for the host's answer, the session check is skipped; the address matches (the same host, the same tunnel), and
 `enet_protocol_handle_disconnect` on a `CONNECTING` peer dispatches it as `ZOMBIE` with the old command's data: a
 disconnect event, reason 2. The host's `DISCONNECT` is reliable and resent until it hears the guest's own, so the
-window is a round trip or more. A connecting guest can be ended by nothing else: the host knows a connection only
-after it is verified.
+window is a round trip or more. Read in the source; measured on the duo only as the timing and the reason (2 on the
+new connection, in the millisecond it was made). That the datagram was the old connection's `DISCONNECT` is inferred:
+no capture. A timeout or a refused `VERIFY_CONNECT` also ends a connect, but neither carries the kick's reason.
 
-Fix: the client's host has two peers (`Client`, `Link::Open(2)`), and a connect no longer resets the leaving one
-(`DropLeaving` only when another connection leaves, or the client goes). `enet_host_connect` takes the first free
-peer, so the new connection is on the other one; the old connection's datagrams carry the old peer's id and end that
-one (its disconnect event, which `Update` ignores for `m_leaving`). Not checked yet: whether this also lets a leave's queued
+Fix: the client's host has four peers (`Client::kPeers`, `Link::Open`), and a left connection keeps its peer until its
+own disconnect event (`m_leaving`, ignored by `Update`); a connect resets none. `enet_host_connect` takes the first free
+peer, so a new connection is never on one an old connection's datagrams still address. Only a fourth connection while
+three still leave drops the oldest (`DropLeaving`). A connect closed before its handshake is not kept: enet resets
+that peer at once (`enet_peer_disconnect_later` falls through to `enet_peer_disconnect`, which resets a peer not
+`CONNECTED`), so it is free and no event of it will come. Not checked yet: whether this also lets a leave's queued
 record reach the host before an immediate direct rejoin (`bugs.md`, "A leave's last record").
 
 GameTests: `MemoryLink` models a game's peers (`Open(n)`, a connection id per peer, the first free one per connect)
-and a reset peer's far side's disconnect still on its way, delivered to a still-connecting holder of that peer
-(`join_flows.cpp`, "A friend's pick joins on a new connection while the host still ends the one that asked").
+and a reset peer's far side's disconnect still on its way, delivered to a holder of that peer still connecting to
+the same host, unless the holder's own connect comes first (`join_flows.cpp`, "A friend's pick joins on a new
+connection while the host still ends the one that asked"; "A join right after a connect given up before the host
+answered is its own").
 
 ## Why it failed 20 s later
 
@@ -44,5 +49,9 @@ The failure was reported by `JoinService::OnUpdate`'s `kConnectSeconds` (20 s) d
 duo flows leave through the session's end (`SessionService::End`, the harness's `leave_session`), which set
 `m_ending`; only a `ConnectedEvent` (an accepted join) cleared it. The character-choice connection is never accepted,
 so `JoinService::OnDisconnected` returned at its `IsEnding()` guard and the join waited out its deadline, reporting
-"unreachable" (and a host's refusal the same way). Now the end clears once it has finished (`SessionService::Finish`).
-GameTests: "A join after leaving through the session's end fails at once when its connection ends".
+"unreachable" (and a host's refusal the same way). Now a new join clears a finished end (`SessionService::JoinStarts`
+from `JoinService::Join`). Not at the end's finish: `ReturnToMainMenu` (papyrus `Game.QuitToMainMenu`, 55490) fades,
+and its `FadeThenMainMenuCallback::Run` (55646) hook calls `QuitToMainMenu` again later, which must still find the end
+finished, or it runs it again and clears a kick's or the host's leaving reason (`session_exit_flows.cpp`, kicked and
+host left, now run that callback). GameTests: "A join after leaving through the session's end fails at once when its
+connection ends".

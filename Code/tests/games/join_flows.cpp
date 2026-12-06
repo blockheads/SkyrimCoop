@@ -866,6 +866,23 @@ SCENARIO("A friend's pick joins on a new connection while the host still ends th
     THEN("she plays in the session") CHECK(KeyOf(guest) == cLydia);
 }
 
+// A connect given up before the host answered: enet resets its peer at once, so nothing of it may stay "left" and
+// swallow the next connection's events on that peer (re/systems/enet-peers.md).
+SCENARIO("A join right after a connect given up before the host answered is its own", "[join][rejoin]")
+{
+    Party party(1, SmokeWorld, false);
+    World& host = party.Host();
+    World& guest = party.Guest();
+    Plays(host, HostsCharacter());
+    Plays(guest, LydiasCharacter());
+    party.As(guest, [&] {
+        REQUIRE(guest.GetTransport().Connect(HostEndpoint(host)));
+        guest.GetTransport().Close();
+    });
+    JoinsWithWorld(party, host, guest, "Lydia joins at once on a new connection");
+    THEN("she plays in the session") CHECK(guest.GetTransport().IsOnline());
+}
+
 // The same duo flows' failure came 20 s late: the left session's end still held (SessionService::IsEnding, cleared
 // only by an accepted join), so the join ignored its connection's end until its own timeout.
 SCENARIO("A join after leaving through the session's end fails at once when its connection ends", "[join][rejoin]")

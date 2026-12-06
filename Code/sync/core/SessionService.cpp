@@ -122,6 +122,10 @@ void SessionService::Finish(bool aReturnToMenu) noexcept
     m_pending = false;
     if (m_end.Finish)
         m_end.Finish(m_endReason, aReturnToMenu);
-    // Ended: the next join's disconnects are its own.
-    m_ending = m_finished = false;
+}
+
+void SessionService::JoinStarts() noexcept
+{
+    if (m_finished)
+        m_ending = m_finished = false;
 }

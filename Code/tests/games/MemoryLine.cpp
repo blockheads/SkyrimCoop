@@ -59,6 +59,7 @@ struct Pipe
 {
     Way ToServer, ToClient;
     size_t Slot{};          // the client's enet peer it holds
+    uint16_t Port{};        // the host's
     bool Verified{};        // the client took its connect: the peer has the host's session (outgoingPeerID) since
     NetConditions Conditions;
     std::mt19937 Random;
@@ -180,6 +181,7 @@ struct MemoryLink final : Net::Link
             return 0;
         auto pPipe = std::make_shared<Pipe>();
         pPipe->Slot = slot;
+        pPipe->Port = acAddress.port;
         pPipe->Conditions = m_line->first;
         pPipe->Random.seed(m_line->second);
         m_pipes.push_back(pPipe);
@@ -209,7 +211,7 @@ struct MemoryLink final : Net::Link
         {
             if (!TakeDue(Near(**it), m_message))
                 continue;
-            if (m_message.Kind == LinkEvent::Kind::kConnect)
+            if (m_message.Kind == LinkEvent::Kind::kConnect && !m_server)
                 (*it)->Verified = true;
             aEvent = {m_message.Kind, Id(**it), m_message.Data, m_message.Code};
             if (m_message.Kind == LinkEvent::Kind::kReceive)
@@ -252,7 +254,8 @@ struct MemoryLink final : Net::Link
         if (!pPipe)
             return;
         Way& far = Far(*pPipe);
-        if (!aLater || far.Gone)
+        // A game's handshake not done ends at once too (enet_peer_disconnect on a CONNECTING peer resets it).
+        if (!aLater || far.Gone || (!m_server && !pPipe->Verified))
         {
             std::erase_if(far.InFlight, [](const Message& acMessage) { return acMessage.Kind == LinkEvent::Kind::kReceive; });
             Queue(*pPipe, LinkEvent::Kind::kDisconnect, nullptr, 0, aCode, true);
@@ -333,7 +336,7 @@ struct MemoryLink final : Net::Link
         if (!m_server)
             for (Message& message : Near(**cIt).InFlight)
                 if (message.Kind == LinkEvent::Kind::kDisconnect)
-                    m_strays.push_back({(*cIt)->Slot, std::move(message)});
+                    m_strays.push_back({(*cIt)->Slot, (*cIt)->Port, std::move(message)});
         Near(**cIt).InFlight.clear();
         m_pipes.erase(cIt);
     }
@@ -345,19 +348,28 @@ struct MemoryLink final : Net::Link
     }
 
     // An old connection's disconnect reaching its slot: enet skips the session check while the peer there still
-    // connects (outgoingPeerID 0xFFF, enet_protocol_handle_incoming_commands) and ends that connection with the old
-    // reason. Else (no peer there, or one with its own session) enet drops it.
+    // connects to the same host (outgoingPeerID 0xFFF, enet_protocol_handle_incoming_commands) and ends that
+    // connection with the old reason. Else (no peer there, another host, or its own session) enet drops it.
     bool TakeStray(LinkEvent& aEvent) noexcept
     {
         for (auto it = m_strays.begin(); it != m_strays.end(); ++it)
         {
-            if (it->second.Due > s_now)
+            if (it->Sent.Due > s_now)
                 continue;
-            const auto [cSlot, cMessage] = std::move(*it);
+            const auto cHolder = std::ranges::find_if(m_pipes, [&](const auto& acpPipe) { return acpPipe->Slot == it->Slot; });
+            if (cHolder != m_pipes.end() && !(*cHolder)->Verified)
+            {
+                // The holder's own connect, due first, verifies it before the stray arrives.
+                const auto& cInFlight = Near(**cHolder).InFlight;
+                const auto cConnect = std::ranges::find(cInFlight, LinkEvent::Kind::kConnect, &Message::Kind);
+                if (cConnect != cInFlight.end() && cConnect->Due < it->Sent.Due && cConnect->Due <= s_now)
+                    continue;
+            }
+            const Stray cStray = std::move(*it);
             m_strays.erase(it);
-            const auto cHolder = std::ranges::find_if(m_pipes, [&](const auto& acpPipe) { return acpPipe->Slot == cSlot; });
-            if (cHolder == m_pipes.end() || (*cHolder)->Verified)
+            if (cHolder == m_pipes.end() || (*cHolder)->Verified || (*cHolder)->Port != cStray.Port)
                 return TakeStray(aEvent);
+            const Message& cMessage = cStray.Sent;
             Pipe& pipe = **cHolder;
             // The host had answered its connect: that peer times out there.
             pipe.ToServer.InFlight.push_back({s_now + ToDuration(kTimeoutMs), pipe.ToServer.NextOrder++, LinkEvent::Kind::kTimeout, {}, 0, true});
@@ -375,7 +387,13 @@ struct MemoryLink final : Net::Link
     std::vector<std::shared_ptr<Pipe>> m_pipes;
     size_t m_slots{}; // a game's enet peers (Open)
     std::array<char, 4> m_slotIds{}; // their ids' addresses
-    std::vector<std::pair<size_t, Message>> m_strays; // a reset connection's far side's disconnect, for its slot
+    struct Stray
+    {
+        size_t Slot{};
+        uint16_t Port{};
+        Message Sent;
+    };
+    std::vector<Stray> m_strays; // a reset connection's far side's disconnect, for its slot
     Message m_message; // the last event's, its data valid until the next Poll
     Net::WireTotals m_totals;
 };

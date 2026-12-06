@@ -4,6 +4,7 @@
 #include <optional>
 #include "ConnectionQuality.h"
 #include <memory>
+#include <vector>
 #include "ENetInterface.h"
 #include "Link.h"
 #include "SynchronizedClock.h"
@@ -68,14 +69,18 @@ namespace Net
         void HandleMessage(const void* apData, uint32_t aSize) noexcept;
         void HandleServerTime(const void* apData, uint32_t aSize) noexcept;
         void HandleCompressedPayload(const void* apData, uint32_t aSize) noexcept;
-        // Ends a left connection's disconnect at once (another leaves, or the client goes).
-        void DropLeaving() noexcept;
+        // Ends left connections' disconnects at once, the oldest first, until aKeep remain.
+        void DropLeaving(size_t aKeep = 0) noexcept;
+
+        // Enet peers: one connection, the rest left ones finishing their disconnect.
+        static constexpr size_t kPeers = 4;
 
         std::unique_ptr<Link> m_pLink;
         ConnectionId_t m_peer{};
-        // Left: its queued packets still going, then its disconnect (Close). Its own peer: the host's packets for it
-        // never reach a new connection still connecting (re/systems/enet-peers.md).
-        ConnectionId_t m_leaving{};
+        // Left: their queued packets still going, then their disconnect (Close). Each keeps its peer until then: the
+        // host's packets for it never reach a new connection still connecting (re/systems/enet-peers.md).
+        std::vector<ConnectionId_t> m_leaving;
+        bool m_up{}; // m_peer's handshake is done (its connect event)
         SynchronizedClock m_clock;
         uint64_t m_lastStatisticsPoint{};
         mutable Statistics m_currentFrame{};
