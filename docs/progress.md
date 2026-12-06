@@ -501,6 +501,14 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 
 ### Tests and harness
 
+- **2026-12-06: test suite audit** ([test-audit-2026-12.md](test-audit-2026-12.md)). The native tiers are green
+  three times in random order, unsharded too, and clean under ASan/UBSan after one test fix: a ragdoll test drove the
+  host's clock backwards, and the test session now refuses that. The duo's default run passed 254 of 269. Two always
+  fail, both on `bugs.md` entries (`knockdown-front-and-back`, `names-in-every-case`), and 12 flake. New: a rejoin
+  race. A guest auto-picking its character reconnects in the frame it drops the kicked connection, and the host's
+  kick lands on the new one ("couldn't join (unreachable)", two flows). Also, the gate flow
+  `dialogue-guest-barter-return-accepts-choice` passed 2 of 3. No retries or skip lists were found; four fixed
+  "nothing happened" sleeps remain.
 - **2026-12-06: a player's drop a quest takes stays its owner's.** The host's drop beside a bystander starts a drop
   quest (`WIRemoveItem02`, started by the `REMP` event) whose alias takes it: a guest's pickup made it a party item,
   and the bystander handing it back gave the guest a copy as a story gift. An alias filled from the event of a quest
