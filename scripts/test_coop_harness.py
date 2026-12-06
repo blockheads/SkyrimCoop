@@ -3830,7 +3830,8 @@ class TestAuditScenarioFixes(unittest.TestCase):
             else {"bounty": []} if req["cmd"] == "crime"
             else {"level": 0}
         )
-        t_ctx.local_player.return_value = {"local_actors": {"999": {"session_id": 1}}, "position": [0, 100, 0]}
+        # The host east of Orgnar: north was blocked.
+        t_ctx.local_player.return_value = {"local_actors": {"999": {"session_id": 1}}, "position": [100, 0, 0]}
         t_ctx.host_npc_state.return_value = {"session_id": 1, "position": [0, 0, 0]}
         t_ctx.copy_of.return_value = 0x555
         t_ctx.wait_for.side_effect = TestFailure("stop_after_placement")
@@ -3838,24 +3839,29 @@ class TestAuditScenarioFixes(unittest.TestCase):
             with self.assertRaises(TestFailure):
                 crime.guest_theft(t_ctx)
         client_places = [c for c in t_ctx.place_before.call_args_list if c.args[0] == "client"]
-        self.assertEqual(client_places[0].kwargs.get("bearing"), 45)
-        # Orgnar turns to where the host stands (here north of him), not to a fixed north a blocked bearing misses.
-        self.assertIn(("", "999.setangle z 0.0"), [c.args for c in t_ctx.console_on.call_args_list])
+        # The guest 45 deg on from the host's side, not from a fixed north: a north fallback near the host bumps it.
+        self.assertEqual(client_places[0].kwargs.get("bearing"), 135)
+        # Orgnar turns to where the host stands (east), not to a fixed north a blocked bearing misses.
+        self.assertIn(("", "999.setangle z 90.0"), [c.args for c in t_ctx.console_on.call_args_list])
 
     def test_crime_stand_by_takes_a_clear_bearing(self):
         from coop_harness.actions.crime import CrimeActions
         ctx = Mock()
-        ctx.clear_way.side_effect = lambda _player, bearings, _gap: bearings[1]
-        places = {("client", 0x14): [0, 0, 0], ("client", 0xBEEF): [0, 50, 0], ("", 0xC0): [0, 0, 0]}
+        ctx.clear_way.side_effect = lambda _game, bearings, _gap: bearings[1]
+        # The host's copy stands 40 units off the guest: the NPC goes where the guest's rays looked, not off the copy.
+        places = {("client", 0x14): [0, 0, 0], ("client", 0xBEEF): [0, 50, 0], ("", 0xC0): [40, 0, 0]}
         ctx.place_of.side_effect = lambda game, ref: places[(game, ref)]
         ctx.wait_for.side_effect = lambda _what, fn, _timeout: fn()
+        def placed():
+            return [c.args for c in ctx.console_on.call_args_list[-3:]]
         # North first, the next clear bearing when the rays find it blocked: 45 here, 100 units north-east.
         self.assertEqual(CrimeActions.stand_by(ctx, 0xAB, 0xC0, "client", 100), 45)
-        self.assertEqual(ctx.console_on.call_args.args, ("", "AB.moveto C0 71 71 0"))
+        self.assertEqual(placed(), [("", "AB.moveto C0"), ("", "AB.setpos x 71"), ("", "AB.setpos y 71")])
+        self.assertEqual(ctx.clear_way.call_args.args[0], "client")
         # Aside of what the player faces (north): beside it first (east, west), never ahead in its way.
         CrimeActions.stand_by(ctx, 0xAB, 0xC0, "client", 100, aside_of=0xBEEF)
         self.assertEqual(ctx.clear_way.call_args.args[1], [90, 270, 135, 225, 180])
-        self.assertEqual(ctx.console_on.call_args.args, ("", "AB.moveto C0 -100 -0 0"))
+        self.assertEqual(placed()[1:], [("", "AB.setpos x -100"), ("", "AB.setpos y 0")])
 
     def test_crime_guard_arrest_stocks_the_chest_it_steals_from(self):
         from coop_harness.scenarios import crime

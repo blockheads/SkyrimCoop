@@ -149,9 +149,8 @@ __declspec(noinline) static void RaiseTargetChanges(CombatGroup* apGroup)
     }
 }
 
-// CombatGroup's update (44703, on the combat manager's job) adds and drops its targets with no event: a change marks
-// each member changed, as its state carries its group (combat-targets.md, "A copy's combat"). A group of copies only
-// holds its owners' fight: its update, which would drop targets on this game's detection, is not run.
+// CombatGroup's update (44703): a target change marks each member changed; a group of copies holds its owners' fight
+// and is not updated (combat-targets.md, "A copy's combat").
 void HookUpdateCombatGroup(CombatGroup* apGroup)
 {
     const WorldGate::Reader cWorld;

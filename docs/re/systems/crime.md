@@ -400,7 +400,8 @@ them with 19014, 19015 and 19017. GameTests "A shopkeeper opens their shop on th
 ## A take-all that steals nothing, and what stole-today says (2026-12-05)
 
 Read in IDA 1.7.104 (37422, 41335, 14988, 38305). A container menu's theft reaches StealAlarm only with a steal value
-(`HookSteal`: no item and `total > 0`, from the takes `HookContainerTake` saw raise the menu's `StealValue`). An empty
+(`HookSteal`: no item and `total > 0`, from the takes `HookContainerTake`, on `ContainerMenu__TransferItem` 51141, saw
+raise the menu's `StealValue`). An empty
 chest's take-all just closes the menu: no theft, no `CrimeRequest`, nothing on the host. `guest-guard-arrest-fine`
 failed that way twice on 2026-12-03, after `guest-container-theft-is-stolen` had emptied the test-room chest (measured:
 that order reproduces it, no `Party crime` line on the host).
@@ -411,13 +412,14 @@ StealAlarm's order on the way (37422):
 owner actor (41335): needs the highest detection of the criminal (41408) + the item's weight factor > 0;
     a container theft's crime has no item: GetWeight(null) is -1.0 (14988), so a detection of 2 or more
 none and no unique owner actor (24684): unwitnessed stolen value, return          (stole-today untouched)
-stole-today (+0xE8 bit 0x8000) set with the day, unless 40600(player, 4)
+stole-today (+0xE8 bit 0x8000): set with the day when clear, unless 40600(player, 4);
+    already set from another day, cleared instead (+0x682329)
 warning (37556) or StartAlarm; the witness loop only when the crime has a faction and its criminal is
     not deleted, disabled or dead (38305)
 ```
 
-So a readout of stole-today still clear after a seen theft (the harness's `actor_state`) means StealAlarm stopped
-before its owner actor, or never ran.
+So stole-today still clear after a seen theft (the harness's `actor_state`) does not say where it stopped: before
+its owner actor, never run, `40600(player, 4)`, or a stale day, the last two going on to the crime.
 
 ## What SkyrimCoop does about it
 

@@ -1306,10 +1306,14 @@ Each failed in its only run. Agent task: when one shows again, give it its own e
   2026-12-05; its other two failures are fixed (crime-flows: the inversion is the engine's, Orgnar now faces the host).
   Twice in those 22: "the host makes no noise (a bump's is over)" timed out (8 s) after the fresh witness was placed
   at the first one's spot, 100 units before the host; the step now explains itself with the witness's `sight` readout
-  (distance, noise and its timer).
-- `guest-theft-bounty-message`, failed 1 of 7 on 2026-12-05, right after the murder flow's failure: its cleanup's
-  `player.removeitem 0001397E 1` on the guest (2 to 1) sent its item request, and the host's copy still carried 2 eight
-  seconds later.
+  (distance, noise and its timer). Its positive control fails ("Orgnar sees the host", detection -6, `sight` 0)
+  whenever it runs after a failed `guest-ivarstead-jail-mouse`: the reset leaves the party on QASmoke's unlit home
+  spot.
+- `guest-theft-bounty-message`, failed 2 of 13 on 2026-12-05 in its cleanup, once right after the murder flow's
+  failure, once on its own: the guest's `player.removeitem 0001397E 1` (2 to 1) sent its item request, and the host's
+  copy still carried 2 eight seconds later.
+- `guest-guard-arrest-fine`, failed 1 of 4 on 2026-12-05 after passing every crime step: "the guest follows the host's
+  weather and calendar" timed out (5 s) in the end comparison, after the fine's tether travel and `coc QASmoke`.
 - `dialogue-lucan-claw-under-stress`, failed 1 of 5: Lucan's line said twice on the host, not on the guest's copy.
 - `guest-ivarstead-jail-mouse`, failed 1 of 5: "[client] shows server actor D" timed out (15 s), the guest never showing
   the enabled Ivarstead guard's copy. Not seen in 14 runs on 2026-12-05 (its blind guard placement fixed then).

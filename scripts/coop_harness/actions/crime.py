@@ -116,19 +116,23 @@ class CrimeActions:
 
     def stand_by(ctx, npc, target, player, gap, bearings=(0, 45, 315, 90, 270, 135, 225, 180), aside_of=None):
         """Moves the host's `npc` (form id) `gap` units from `target` (the host's form id of `player`'s body: its player
-        or its copy) on the first of `bearings` that `player`'s surroundings rays find clear, never through a wall.
+        or its copy) on the first of `bearings` that `player`'s rays find clear, onto the very spot they
+        checked (from `player`'s own position: the host's copy may stand a little off it).
         `aside_of` (a reference in `player`'s game): beside or behind the player as it faces that, out of its way.
         Returns the bearing."""
         if player == "client":  # the host's copy follows a teleport a moment later
             ctx.wait_for("the host's copy of the guest reaches the guest",
                          lambda: math.dist(ctx.place_of("", target), ctx.place_of("client", 0x14)) < 60, 10)
+        me = ctx.place_of(player, 0x14)
         if aside_of is not None:
-            me, at = ctx.place_of(player, 0x14), ctx.place_of(player, aside_of)
+            at = ctx.place_of(player, aside_of)
             ahead = math.degrees(math.atan2(at[0] - me[0], at[1] - me[1]))
             bearings = [round(ahead + turn) % 360 for turn in (90, 270, 135, 225, 180)]
         bearing = ctx.clear_way(player, list(bearings), gap)
-        dx, dy = gap * math.sin(math.radians(bearing)), gap * math.cos(math.radians(bearing))
-        ctx.console_on("", f"{npc:X}.moveto {target:X} {dx:.0f} {dy:.0f} 0")
+        spot = [me[0] + gap * math.sin(math.radians(bearing)), me[1] + gap * math.cos(math.radians(bearing))]
+        ctx.console_on("", f"{npc:X}.moveto {target:X}")
+        ctx.console_on("", f"{npc:X}.setpos x {round(spot[0])}")
+        ctx.console_on("", f"{npc:X}.setpos y {round(spot[1])}")
         return bearing
 
     def witness_faces(ctx, npc, toward="guest_player"):

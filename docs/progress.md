@@ -479,8 +479,9 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   units along x into walls: it stands beside the guest now, out of its way (`stand_by(aside_of=)`).
   `guest-murder-party-alarm` turned Orgnar north whichever side the host stood; he faces the host. Its lock-order
   inversion is the engine's path arbiter / combat group pair (`re/systems/lock-order.md`), `[ours]` only through the
-  pass-through `HookUpdateCombatGroup`, now listed. Harness tests: "stand_by takes a clear bearing", "guard_arrest
-  stocks the chest it steals from", and guest_theft's facing. Left in `bugs.md`: the murder flow's lying Prisoner and
+  pass-through `HookUpdateCombatGroup`, now listed. The harness's `surroundings` takes its spot as `spot`: an `at`
+  field schedules any request (`Commands.cpp`), so it never arrived. Harness tests: "stand_by takes a clear bearing",
+  "guard_arrest stocks the chest it steals from", and guest_theft's facing and spacing. Left in `bugs.md`: the murder flow's lying Prisoner and
   Ivarstead's missing guard copy, neither seen again in a dozen runs each.
 - **2026-12-04: the save/reload flows of the timed run.** `host-menu-loads-party` picked a leftover quicksave: its
   "newer" console save is no Load row (only this playthrough's are) and a second quicksave replaces the first; the newer

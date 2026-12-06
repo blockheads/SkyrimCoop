@@ -929,14 +929,14 @@ nlohmann::json Ray(Harness&, const nlohmann::json& acRequest)
     return {{"ok", true}, {"ray", RayJson(*cHit)}};
 }
 
-// {"cmd": "surroundings", "at": [x, y, z], "radius": 500}: what is around a spot (the player's feet by default), as a
+// {"cmd": "surroundings", "spot": [x, y, z], "radius": 500}: what is around a spot (the player's feet by default), as a
 // walking player meets it: the floor below and the ceiling above, and rings of rays at knee (30) and chest (100)
 // height in 16 directions (bearing 0 north, 90 east), each the first collision within the radius.
 nlohmann::json Surroundings(Harness&, const nlohmann::json& acRequest)
 {
     std::array<float, 3> at{};
-    if (acRequest.contains("at"))
-        at = acRequest["at"].get<std::array<float, 3>>();
+    if (acRequest.contains("spot")) // not "at": any request with "at" is scheduled (Commands.cpp)
+        at = acRequest["spot"].get<std::array<float, 3>>();
     else
         World::Get().GetActorBridge().GetActorPosition(0x14, at[0], at[1], at[2]);
     const float cRadius = acRequest.value("radius", 500.f);

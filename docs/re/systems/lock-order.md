@@ -133,13 +133,15 @@ lay past its written 0x50-byte size; measured since 2026-11-22 (above).
   same Havok/list family, which frame made it ours unread).
 
 2026-12-02 and 2026-12-03, `guest-murder-party-alarm` on the host, `[ours]` (`+0x8185a5 > +0x11d4493` against
-`+0x11d394e`/`+0x11d4685 > +0x818c83`): the 2026-11-04 path arbiter / combat group pair again. Read in IDA 1.7.104 from
-the symbolized stacks a later run of the same pattern logged (2026-12-03, `agent/resurrect-follower-frozen`):
+`+0x11d394e`/`+0x11d4685 > +0x818c83`): the 2026-11-04 path arbiter / combat group pair again. The frames are the
+symbolized stacks a later run of the same pattern logged (2026-12-03, `agent/resurrect-follower-frozen`); read in IDA
+1.7.104: 44703, 41623, 90868, 37766, 44706 and the lock sites; 44760, 90875, 92192, 93169 named from the stack only.
+That the 2026-12-02 murder-flow reports (no stacks logged) took the same path is inferred from their lock sites:
 
 ```
 combat manager job (Job_Combat_manager 39044 -> CombatManager__UpdateGroups 46869)
   HookUpdateCombatGroup (ours) -> CombatGroup__Update 44703     group lock +0x160, write (+0x8185a5)
-    44760 (not read) -> Actor__PathingStateHasPath 41623 -> 90868   an actor's path state, arbiter lock, read (+0x11d4493)
+    44760 -> Actor__PathingStateHasPath 41623 -> 90868   an actor's path state, arbiter lock, read (+0x11d4493)
 an AI job (Actor::UpdateMovement 37350)
   HookApplyMovement (ours) -> Actor::ApplyMovement 37356 -> MovementControllerAI 91877
     MovementPathManagerArbiter::UpdatePath 90873                arbiter lock, write (+0x11d4685; SetGoal 90853 +0x11d394e)

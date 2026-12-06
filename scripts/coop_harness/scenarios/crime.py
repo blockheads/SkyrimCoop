@@ -81,8 +81,12 @@ def guest_theft(ctx, from_menu=False, alarm=None):
         face_guest(ctx, npc, "")  # a blocked north puts the host on another side
         npc_copy = ctx.copy_of("client", ctx.host_npc_state(npc)["session_id"])
         # Measured on the duo: at 20 deg (~43 units apart) the players' capsules bump and the unseen host stays
-        # noisy (detection 100); 45 deg (~86 units) is still in front of Orgnar.
-        ctx.place_before("client", npc_copy, 120, bearing=45)
+        # noisy (detection 100); 45 deg from the host's side (~86 units) is still in front of Orgnar.
+        host, at = ctx.local_player("")["position"], ctx.host_npc_state(npc)["position"]
+        host_bearing = math.degrees(math.atan2(host[0] - at[0], host[1] - at[1]))
+        ctx.place_before("client", npc_copy, 120, bearing=round(host_bearing + 45) % 360)
+        ctx.wait_for("the players stand apart, out of bump range",
+                     lambda: math.dist(ctx.local_player("")["position"][:2], ctx.local_player("client")["position"][:2]) > 70, 5)
         ctx.wait_for("Orgnar sees the host for the positive control",
                     lambda: crime(ctx, action="detection", actor=npc, target=0x14)["level"] > 0, 10,
                     explain=lambda: ctx.player_command("", {"cmd": "sight", "actor": npc, "target": 0x14}))
