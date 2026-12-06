@@ -2427,6 +2427,10 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     void LosesItem(uint32_t aActor, uint32_t aItem, int32_t aCount);
     // That stack (its extra data, acItem.Count of it) leaves by itself: a script's RemoveItem of a named stack.
     void LosesItem(uint32_t aActor, const Inventory::Entry& acItem);
+    // A sale at barter (BarterMenu__ItemSelect): the stack moves to the merchant, the removal naming it as its target.
+    void Sells(uint32_t aActor, const Inventory::Entry& acItem, uint32_t aMerchant);
+    // A purchase at barter (13771): the merchant's stack moves to the actor, the add naming the merchant as its source.
+    void Buys(uint32_t aActor, const Inventory::Entry& acItem, uint32_t aMerchant);
     // A smithing or enchanting table improves one of the stack in place (InventoryChanges 16145 temper, 16146
     // EnchantObject): split off a counted stack and changed, no add or remove for our item hooks to see.
     void Improves(uint32_t aActor, const Inventory::Entry& acStack, const std::function<void(Inventory::Entry&)>& acChange);
@@ -2507,6 +2511,8 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     Inventory::Entry& EntryOf(Actor& aActor, uint32_t aItem);
     // aCount more (or fewer) of the item; an entry at 0 goes, a worn one unequipped first.
     void AddItems(uint32_t aActor, uint32_t aItem, int32_t aCount);
+    void RemovesUnlisted(uint32_t aActor, uint32_t aItem, int32_t aCount);
+    [[nodiscard]] std::vector<Inventory::Entry> StacksOf(uint32_t aActor, uint32_t aItem) const;
     // An entry with extra data is its own stack (merged only with one alike), as the engine's extra data lists are.
     void AddEntry(uint32_t aActor, const Inventory::Entry& acItem);
     // The host's record of a loose item it made or took (kCreate, the deletion).

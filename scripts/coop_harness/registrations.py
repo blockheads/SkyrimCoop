@@ -333,6 +333,9 @@ def register_flows(registry):
                      lambda ctx, game=game: getattr(party_items, f"scenario_party_item_sold_{game}")(ctx),
                      doc=f"{who.capitalize()} sells the party's sword: nobody carries it and the purse is paid; the other "
                          "player buys it back: everyone carries it.")
+    registry.add("party-item-bought-back-guest", ["party-items", "inventory", "menus"], party_items.scenario_party_item_bought_back_guest,  # hand-written: party-item-sold's flow, the seller buying back
+                 doc="The guest sells the party's sword and buys it back from the same merchant: everyone carries one, the "
+                     "host's merchant none.")
     registry.add("party-buys-horse-host", ["ownership", "dialogue", "movement", "cells"], ownership.buys_horse,
                  doc="The host buys the stable's horse: both games show it the party's, the guest's copy shows its name and "
                      "its crosshair takes it, and the guest rides it with no crime.")
@@ -344,7 +347,7 @@ def register_flows(registry):
         registry.add(module.NAME, module.TAGS, module.run, doc=module.DOC)
     registry.add('journey-first-session', ['journey', 'join', 'save', 'session', 'inventory', 'restart'], journeys.scenario_journey_first_session, doc="Journey 1: a new friend joins from the main menu, makes a character, arrives beside the host, picks up an item, leaves, and rejoins as the kept character.")  # hand-written: end-to-end player journey
     registry.add('journey-dungeon-trip', ['journey', 'travel', 'cells', 'combat', 'magic', 'inventory', 'objects', 'quest'], journeys.scenario_journey_dungeon_trip, doc="Journey 2: party fast travels, enters a load door, trips a pressure plate, fights with melee and spell, loots corpse and chest, and advances a quest stage.")  # hand-written: end-to-end player journey
-    registry.add('journey-town-visit', ['journey', 'dialogue', 'barter', 'crime', 'time', 'save', 'join'], journeys.scenario_journey_town_visit, doc="Journey 3: NPC dialogue, barter (shared purse), crime and fine, shared wait, and host save/load keeping the party together.")  # hand-written: end-to-end player journey
+    registry.add('journey-town-visit', ['journey', 'dialogue', 'barter', 'crime', 'time', 'save', 'join'], journeys.scenario_journey_town_visit, doc="Journey 3: NPC dialogue, barter (the guest pays from its own gold), crime and fine, shared wait, and host save/load keeping the party together.")  # hand-written: end-to-end player journey
     for name in GATE_FLOWS:
         flow = registry[name]
         registry._flows[name] = replace(flow, tags=flow.tags | {"gate"})

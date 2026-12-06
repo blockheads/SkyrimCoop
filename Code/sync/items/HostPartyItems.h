@@ -55,6 +55,8 @@ struct HostPartyItems
   private:
     // A key or the story's gift to every player but its finder (NotifyItemGift), and told in chat.
     void Gift(const RequestInventoryChanges& acFound) const noexcept;
+    // A guest's mirror sold or given to a host's NPC, or bought back from one: the real stack moved so. False: not one.
+    [[nodiscard]] bool MovedRealStack(const RequestInventoryChanges& acRequest) const noexcept;
     void TellSpent(ConnectionId_t aPlayer, int32_t aGold) const noexcept;
     void TellFound(const RequestInventoryChanges& acRequest, ConnectionId_t aPlayer) const noexcept;
 
