@@ -509,8 +509,8 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
     named without one was refused as another playthrough's (now restored, and the refusal logged).
   - A copy's base took its owner's spell list only at a race switch: the werewolf script's howl, added and taken
     frames after the switch, left the host's copy one shout behind (`form-state-round-trips` after
-    `client-beast-form-stays-client`). The owner's recorded spell-list change (0x10) now resends its looks, and the
-    copy's 3D is rebuilt only for what it shows. GameTests `[copy-looks]`. `form-state.md`.
+    `client-beast-form-stays-client`). The owner's recorded spell-list change (0x10) now resends its looks.
+    GameTests `[copy-looks]`. `form-state.md`.
   - A door snapped at a 3D load or in an unattached cell posed at its sequence's begin key, short of the end the
     live animation reaches (0.0114 rad on the test-room door). Every snap now ends at the end key (`OpenPose`,
     hook on 14297). `form-state.md`, "A snapped door".

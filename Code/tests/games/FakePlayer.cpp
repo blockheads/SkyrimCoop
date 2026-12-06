@@ -185,7 +185,7 @@ void FakeEngine::PlayerSwitchesRace(uint32_t aRace)
 
 void FakeEngine::PlayerShout(uint32_t aShout, bool aKnows)
 {
-    const std::string cShout = std::format(" shout {:X}", aShout);
+    const std::string cShout = std::format(" shout {:X};", aShout); // whole ids: ABC is not ABCD
     const size_t cAt = Player.Base.find(cShout);
     if (aKnows == (cAt != std::string::npos))
         return;

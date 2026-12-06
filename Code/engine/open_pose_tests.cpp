@@ -1,4 +1,4 @@
-// A snapped door rests where a played Open or Close ends (docs/re/systems/animation-objects.md, "A snapped door").
+// A snapped door rests where a played Open or Close ends (docs/re/systems/form-state.md, "A snapped door").
 #include <catch2/catch.hpp>
 
 #include <OpenPose.h>

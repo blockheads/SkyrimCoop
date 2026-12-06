@@ -122,7 +122,7 @@ so a guest joining after the host opened `200CAAC` differed from the host (`gues
   them, poses it by snap.
 - **`PlayAnimation_Impl` (14297) `(ref, manager, to, from, snap)`**. Played: deactivate `from`, activate `to` from its
   start; the manager runs it to its end key. Snapped: deactivate `to`, activate `from` with offset −FLT_MAX, update
-  the 3D once, deactivate `from`; then `sub_19513(ref, to's name)` and `BSFadeNode::UpdateCollisionObject` (78383).
+  the 3D once, deactivate `from`; then `sub_19513(ref, to's name)` (not read) and `BSFadeNode::UpdateCollisionObject` (78383).
   The pose is `from` at its begin key. For an open, `to` is `Open` and `from` is `Close` (`SetOpenState`).
 - **`NiControllerSequence::Update` (72460)**: an offset of −FLT_MAX becomes −time (it starts now); the local time is
   time + offset. **`ComputeScaledTime` (72474)**: times the frequency, wrapped into [begin, end] for a loop (cycle
@@ -147,11 +147,11 @@ stale).
 - **`TESSpellList::LoadGame` (14942)** replaces all three arrays (spells, leveled spells, shouts; each a count, 0
   frees it): a load sets the list whole.
 - A copy's base took its owner's base only at a race switch (`TESSwitchRaceCompleteEvent`) or the race menu closing.
-  The werewolf script adds the howl after its `SetRace` and takes it after switching back, so the copy kept the
-  base of the moment of the switch.
+  `PlayerWerewolfChangeScript.psc` calls `SetRace` before `AddShout` (the howl) and `RemoveShout` after the
+  `SetRace` back (script order; its lines 127/206 and 402/410 as the PR #224 review cites them, not re-read here).
+  Measured: the host's copy base held one spell-list entry fewer than the guest's own after the transform.
 
-Now the change funnel's `0x10` on the player's base (`PlayerEvents`) sends its base like a race switch does, and a
-copy whose shown sections (all but the spell list) and weight are unchanged keeps its 3D (`ApplyActorLooks`).
+Now the change funnel's `0x10` on the player's base (`PlayerEvents`) sends its base like a race switch does.
 - **Unlocked references with a lock level (`SetLockState`, 2026-12-02).** `Cmd_Unlock` (`0x140358e15`) and
   `LockpickingMenu::Unlock` (51968) call `Lock::SetLock(false)` and `AddLockChange` (19512), keeping `ExtraLock`
   with its lock level (e.g. `{locked: false, level: 25}`). A joining or restarting guest starts with no `ExtraLock`

@@ -670,7 +670,8 @@ GameTests `[purse]`, HostAuthorityTests `[Purse]`; Skyrim `income-shared-spend-o
 returns at once without them: nothing is removed and nothing recorded. A container reference has changes only once
 something made them: 16040 (`MakeInventoryChanges`, read: an empty list, nothing rolled or added), an add, or
 `InitInventoryIfRequired` (16038, read), which makes them only for leveled base entries or an actor. So a chest
-untouched since the game loaded ignores every removal; vanilla's `removeallitems` on it does nothing either.
+untouched since the game loaded ignores every removal (19689's path). The console's `removeallitems` on the host's
+untouched chest also changed nothing (measured once; its own entry point not read).
 
 Measured: the guest restarted, joined and loaded QASmoke; the cell's state carried the host's empty test-room chest
 `C2CE8` (taken by `guest-container-theft-is-stolen`). The guest logged a removal of each item, and its chest still

@@ -39,3 +39,4 @@ time	op	id	rva	item
 2026-12-06T20:38:45Z	read	19689	0x2e7cc0	{"name": "TESObjectREFR::RemoveItem"}
 2026-12-06T20:38:53Z	comment		0x2e7d28	{"addr": "0x1402e7d28", "comment": "No ExtraContainerChanges (16039 makes none): nothing is removed and no change recorded. A chest untouched since load has none unless 16038 rolled leveled entries; 16040 makes one."}
 2026-12-06T20:39:04Z	read	16040	0x22b2e0	{"name": "TESObjectREFR::MakeInventoryChanges"}
+2026-12-06T21:16:14Z	type	14297	0x1da760	{"addr": "0x1401da760", "kind": "function", "signature": "void __fastcall TESObjectREFR__PlayAnimation_Impl(__int64 ref, __int64 manager, __int64 to, __int64 from, char snap)"}

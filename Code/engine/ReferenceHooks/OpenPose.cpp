@@ -1,5 +1,5 @@
 // An open/close form posed at once (snap) rests where a played Open or Close ends, as on a game that watched it play
-// (docs/re/systems/animation-objects.md, "A snapped door").
+// (docs/re/systems/form-state.md, "A snapped door").
 #include <HookSwitch.h>
 #include <OpenPose.h>
 #include <TESObjectREFR.h>
@@ -27,10 +27,8 @@ bool NiControllerSequence::Deactivate() noexcept
 
 namespace
 {
-// TESObjectREFR::PlayAnimation_Impl (14297) (ref, manager, to, from, snap), from SetOpenState (14287) and OpenOrClose
-// (14284). Snapped, it poses `from` at its begin key, which an asset's `to` end key can miss (RuinsWoodDoor01's Close
-// begins 0.0114 rad short of Open's end).
-using TPlayAnimation = uint64_t(TESObjectREFR*, void*, NiControllerSequence*, NiControllerSequence*, bool);
+// TESObjectREFR::PlayAnimation_Impl (14297): void (ref, manager, to, from, snap), CommonLibSSE-NG and IDA.
+using TPlayAnimation = void(TESObjectREFR*, void*, NiControllerSequence*, NiControllerSequence*, bool);
 TPlayAnimation* RealPlayAnimation = nullptr;
 
 // `to` at its end key: Update (72460) starts it at time + offset, clamped to the end (72474).
@@ -49,12 +47,11 @@ void PoseAtEnd(TESObjectREFR& aRef, NiControllerSequence& aTo) noexcept
     s_updateCollision.Get()(p3D, true);
 }
 
-uint64_t HookPlayAnimation(TESObjectREFR* apRef, void* apManager, NiControllerSequence* apTo, NiControllerSequence* apFrom, bool aSnap)
+void HookPlayAnimation(TESObjectREFR* apRef, void* apManager, NiControllerSequence* apTo, NiControllerSequence* apFrom, bool aSnap)
 {
-    const uint64_t cResult = RealPlayAnimation(apRef, apManager, apTo, apFrom, aSnap);
+    RealPlayAnimation(apRef, apManager, apTo, apFrom, aSnap);
     if (aSnap && apRef && apTo)
         PoseAtEnd(*apRef, *apTo);
-    return cResult;
 }
 
 Hooks::Initializer s_openPoseHooks(

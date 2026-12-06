@@ -1180,6 +1180,9 @@ Each failed in its only run. Agent task: when one shows again, give it its own e
 - `follower-travels-with-anchor` (2026-12-05, agent/copy-combat-ai, 1 of 5 runs since): "the follower's native
   pathing target is the requested member" timed out (15 s).
 - `host-quickloads-party`: a created potion `64B33` with flag `0x100` on the host only, after the load.
+- `names-in-every-case` (2026-12-06, agent/world-state-flakes, 1 of 7 runs, its third pass after
+  `client-beast-form-stays-client`): "desync before removing FF0009DD": Mikael (`1A671`) played `IdleLuteStart` (idle
+  `618381`) on the host while his copy on the guest showed `CyclicFreeze` and idle 0.
 - `guest-player-in-switched-combat`: the guest's `1A695` did not follow the host's (deleted on the host). Passed 5 of 5
   on 2026-12-05 (agent/copy-combat-ai, alone and after other combat flows).
 - `dialogue-guest-placed-barter-reopens`: "the merchant offers its barter line" timed out (30 s); the host left in

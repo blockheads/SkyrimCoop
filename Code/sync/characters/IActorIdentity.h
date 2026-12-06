@@ -98,8 +98,7 @@ struct IActorIdentity
     /// acAppearance is a raw byte buffer stored as std::string (same type as AppearanceBuffer in messages).
     virtual uint32_t CreateCustomActor(const std::string& acAppearance,
                                         uint32_t aChangeFlags, float aWeight) noexcept = 0;
-    // On the main thread between frames: loads a copy's base and rebuilds its 3D when what it shows changed (not for its
-    // spell list alone). False while a save/load holds FormState.
+    // On the main thread between frames: loads a copy's base and rebuilds its 3D. False while a save/load holds FormState.
     virtual bool ApplyActorLooks(uint32_t aFormId, const std::string& acAppearance, uint32_t aChangeFlags, float aWeight) noexcept = 0;
     /// Serialize the actor's NPC base form into a std::string buffer. Returns change flags.
     virtual uint32_t SerializeActorNpc(uint32_t aFormId, std::string& aBuffer) noexcept = 0;
