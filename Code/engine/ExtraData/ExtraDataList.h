@@ -44,15 +44,15 @@ struct ExtraDataList
     void SetInteraction(struct RefrInteraction** appInteraction) noexcept;
 
     [[nodiscard]] bool HasQuestObjectAlias() noexcept;
-    // An alias whose quest brought this stack holds it (PartyItems::AliasBrings): the party's.
-    [[nodiscard]] bool HeldForParty() noexcept { return AliasHold() == AliasHolds::Brought; }
-    // Aliases hold it, none whose quest brought it: still whoever's it was, no gift when a script hands it over.
-    [[nodiscard]] bool OnlyNoticed() noexcept { return AliasHold() == AliasHolds::Noticed; }
+    // A quest alias holds this stack, not only a player's drop's quest (PartyItems::AliasBrings): the party's.
+    [[nodiscard]] bool HeldForParty() noexcept { return AliasHold() == AliasHolds::Party; }
+    // Only a drop's quest holds it (PartyItems::AliasBrings): still whoever's it was, no gift when a script hands it over.
+    [[nodiscard]] bool HeldOnlyByDropQuest() noexcept { return AliasHold() == AliasHolds::DropQuest; }
     enum class AliasHolds : uint8_t
     {
         None,
-        Noticed,
-        Brought
+        DropQuest,
+        Party
     };
     [[nodiscard]] AliasHolds AliasHold() noexcept;
 

@@ -260,7 +260,7 @@ SCENARIO("A guest joining carries the party's quest items, not stale ones it bro
 
 // Seen 2026-12-05 (guest-theft-bounty-message): the host's drop beside a bystander started WIRemoveItem02 (18965),
 // whose Item alias is filled from the story event with the dropped reference; the guest's pickup made it the party's.
-SCENARIO("An item a quest only noticed (an alias filled from the story event) stays its finder's own", "[party-items]")
+SCENARIO("A player's drop a quest started by the drop takes stays its finder's own", "[party-items]")
 {
     static constexpr uint32_t kCell = 0x00031D2E;
     Party party(1, [](FakeEngine& aEngine) {
@@ -274,15 +274,15 @@ SCENARIO("An item a quest only noticed (an alias filled from the story event) st
     Inventory::Entry sword;
     sword.BaseId = GameId(0, kSword);
     sword.Count = 1;
-    const auto cDropsNoticed = [&] {
+    const auto cDropsForQuest = [&] {
         party.As(party.Host(), [&] {
             const uint32_t cId = 0xFF000000 | host.CreateLoose(sword, kCell)->BaseId;
-            host.Loose.at(cId).Alias = FakeEngine::AliasStack{0x18965, 0, false, 3};
+            host.Loose.at(cId).Alias = FakeEngine::AliasStack{0x18965, 0, false, 3, PartyItems::cPlayerDropEvent};
         });
     };
     WHEN("the guest picks it up")
     {
-        cDropsNoticed();
+        cDropsForQuest();
         party.Until([&] { return guest.Loose.size() == 1; }, "the sword lies in the guest's world");
         party.As(party.Guest(), [&] { guest.PicksUp(guest.Loose.begin()->first); });
         party.Until([&] { return host.CountOf(PlayerCopies(host)[0], kSword) == 1 && guest.CountOf(FakeEngine::kPlayer, kSword) == 1; },
@@ -300,7 +300,7 @@ SCENARIO("An item a quest only noticed (an alias filled from the story event) st
     }
     WHEN("the host's player picks it up")
     {
-        cDropsNoticed();
+        cDropsForQuest();
         party.As(party.Host(), [&] { host.PicksUp(host.Loose.begin()->first); });
         party.Until([&] { return guest.CountOf(PlayerCopies(guest)[0], kSword) == 1; }, "the guest's copy of the host carries the sword");
         THEN("it is the host's own: the guest gets no mirror")
@@ -316,7 +316,7 @@ SCENARIO("An item a quest only noticed (an alias filled from the story event) st
 
 // Seen 2026-12-06 (duo, WIRemoveItem02): Orgnar picked the host's dropped dagger up and his quest's script handed it
 // back; the guest got a copy as the story's gift.
-SCENARIO("A noticed item a quest's script hands back to its player is no gift: nobody else gets a copy", "[party-items]")
+SCENARIO("A player's drop a quest's script hands back is no gift: nobody else gets a copy", "[party-items]")
 {
     static constexpr uint32_t kOrgnar = 0x00013479;
     static constexpr uint32_t kCell = 0x00031D2E;
@@ -331,7 +331,7 @@ SCENARIO("A noticed item a quest's script hands back to its player is no gift: n
     uint32_t orgnar = 0;
     party.As(party.Host(), [&] {
         orgnar = host.LoadNpc(kOrgnar, kCell, {30.f, 40.f, 0.f});
-        host.AliasCreatesIn(orgnar, kSword, {.Quest = 0x18965, .Stage = 0, .QuestObject = false, .FillType = 3});
+        host.AliasCreatesIn(orgnar, kSword, {.Quest = 0x18965, .Stage = 0, .QuestObject = false, .FillType = 3, .QuestEvent = PartyItems::cPlayerDropEvent});
     });
     party.Until([&] { return guest.CopiesOf(kOrgnar).size() == 1 && guest.CountOf(guest.CopiesOf(kOrgnar)[0], kSword) == 1; }, "the guest sees Orgnar hold it");
     party.As(party.Host(), [&] { host.QuestMovesStack(orgnar, FakeEngine::kPlayer, kSword, 1); });

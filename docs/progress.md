@@ -469,12 +469,12 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 
 ### Tests and harness
 
-- **2026-12-06: party items, brought or noticed.** An alias makes an item the party's unless its quest only noticed
-  it: the alias filled from the story event that started the quest (`BGSBaseAlias::fillType` 3, read in 24013). The host's drop beside a bystander
-  starts a drop quest (`WIRemoveItem02`) whose alias holds it: a guest's pickup made it a party item, and the
-  bystander handing it back gave the guest a copy as a story gift. Both stay the owner's now
-  (`PartyItems::AliasBrings`, `ExtraDataList::AliasHold`). Fast: two `[party-items]` flows and a unit test; duo:
-  `noticed-item-guest-takes`, `noticed-item-handed-back` (3 of 3 each). `inventory-changes.md`, "Brought or noticed".
+- **2026-12-06: a player's drop a quest takes stays its owner's.** The host's drop beside a bystander starts a drop
+  quest (`WIRemoveItem02`, started by the `REMP` event) whose alias takes it: a guest's pickup made it a party item,
+  and the bystander handing it back gave the guest a copy as a story gift. An alias filled from the event of a quest
+  started by the player's drop no longer makes an item the party's (`PartyItems::AliasBrings`, `TESQuest::startEvent`
+  read in `TESQuest::Load`). Fast: two `[party-items]` flows and a unit test; duo: `dropped-item-guest-takes`,
+  `dropped-item-handed-back`. `inventory-changes.md`, "A player's drop a quest takes".
 - **2026-12-05: the crime flows of the timed run.** All four failed on their own staging, not on crime:
   `guest-guard-arrest-fine` took all from the test-room chest after `guest-container-theft-is-stolen` had emptied it,
   so nothing was stolen and no crime reached the host (both timed-run failures followed that flow; the order

@@ -494,7 +494,7 @@ def scenario_guest_items_reach_quest_count(ctx):
 DROP_QUESTS, ORGNAR, IRON_DAGGER = (0x18965, 0x35B67), "13479", 0x1397E
 
 
-def noticed_drop(ctx, freeze):
+def quest_takes_drop(ctx, freeze):
     """The host's drop beside Orgnar that a drop quest notices; `freeze`: Orgnar held before he picks it up."""
     # A drop quest that ran waits 288 game hours (its node's reset): the baseline save has run none.
     ctx.retry(BASELINE_SAVE)
@@ -515,7 +515,7 @@ def noticed_drop(ctx, freeze):
     return quest
 
 
-def noticed_cleanup(ctx):
+def drop_quest_cleanup(ctx):
     ctx.unstage()
     for quest in DROP_QUESTS:
         ctx.console_on("", f"stopquest {quest:X}")
@@ -530,12 +530,12 @@ def daggers(ctx):
             f"{ctx.item_count('', ctx.player_copy(''), IRON_DAGGER)}, guest's player {ctx.item_count('client', 0x14, IRON_DAGGER)}")
 
 
-def scenario_noticed_item_guest_takes(ctx):
-    """The host drops a dagger beside a bystander, whose drop quest's alias holds it; the guest picks it up: the
-    guest's own, no party item (inventory-changes.md, "Brought or noticed")."""
+def scenario_dropped_item_guest_takes(ctx):
+    """The host drops a dagger beside a bystander, whose drop quest's alias takes it; the guest picks it up: the
+    guest's own, no party item (inventory-changes.md, "A player's drop a quest takes")."""
     # hand-written: played through the MCP first (2026-12-06), the bystander frozen so the guest's pickup comes first
     try:
-        noticed_drop(ctx, freeze=True)
+        quest_takes_drop(ctx, freeze=True)
         ctx.stage({"players": {"guest": {"near": "dagger", "gap": 100}}})
         ctx.use("client", "dagger")
         ctx.wait_for("the guest and its copy on the host carry the dagger",
@@ -545,15 +545,15 @@ def scenario_noticed_item_guest_takes(ctx):
         if ctx.item_count("", 0x14, IRON_DAGGER) or ctx.item_count("client", 0x14, IRON_DAGGER) != 1:
             raise ctx.failure(f"the dagger became the party's, not the guest's own: {daggers(ctx)}")
     finally:
-        noticed_cleanup(ctx)
+        drop_quest_cleanup(ctx)
 
 
-def scenario_noticed_item_handed_back(ctx):
+def scenario_dropped_item_handed_back(ctx):
     """The host drops a dagger beside a bystander, who picks it up and hands it back (WIRemoveItem02's script): the
     host's own again, the guest gets no copy as a story gift."""
     # hand-written: played through the MCP first (2026-12-06)
     try:
-        if noticed_drop(ctx, freeze=False) != DROP_QUESTS[0]:
+        if quest_takes_drop(ctx, freeze=False) != DROP_QUESTS[0]:
             raise ctx.failure("WIRemoveItem05 took the drop, not 02: its bystander keeps the item")
         # The host's change and a gift leave in order: the guest's copy of the host shows the one, the gift came or never will.
         ctx.wait_for("the host's player and the guest's copy of it carry the dagger again",
@@ -562,7 +562,7 @@ def scenario_noticed_item_handed_back(ctx):
         if ctx.item_count("client", 0x14, IRON_DAGGER):
             raise ctx.failure(f"the guest got a copy of the host's own dagger as a story gift: {daggers(ctx)}")
     finally:
-        noticed_cleanup(ctx)
+        drop_quest_cleanup(ctx)
 
 
 def items_cleanup(ctx, item, lying):

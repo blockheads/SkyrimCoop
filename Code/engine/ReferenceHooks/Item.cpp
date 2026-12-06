@@ -80,7 +80,7 @@ void HookAddInventoryItem(TESObjectREFR* apThis, TESBoundObject* apItem, ExtraDa
             apThis->GetItemFromExtraData(item, apExtraData);
 
         InventoryChangeEvent event(apThis->formID, std::move(item));
-        event.StoryGiven = GuestScripts::StoryGiving() && !(apExtraData && apExtraData->OnlyNoticed());
+        event.StoryGiven = GuestScripts::StoryGiving() && !(apExtraData && apExtraData->HeldOnlyByDropQuest());
         event.AliasHeld = apExtraData && apExtraData->HeldForParty();
         World::Post(std::move(event));
     }

@@ -534,11 +534,12 @@ nlohmann::json Quest(Harness&, const nlohmann::json& acRequest)
         return Error("no such quest");
     auto aliases = nlohmann::json::array();
     for (const auto& cAlias : cState->Aliases)
-        aliases.push_back({{"id", cAlias.Id}, {"name", cAlias.Name}, {"ref", cAlias.Ref}, {"base", cAlias.Base}, {"location", cAlias.Location}});
+        aliases.push_back({{"id", cAlias.Id}, {"name", cAlias.Name}, {"ref", cAlias.Ref}, {"fill_type", cAlias.FillType}, {"base", cAlias.Base}, {"location", cAlias.Location}});
     return {{"ok", true},
             {"flags", cState->Flags},
             {"current_stage", cState->CurrentStage},
             {"already_run", cState->AlreadyRun},
+            {"start_event", cState->StartEvent},
             {"stages", cState->Stages},
             {"objectives", cState->Objectives},
             {"aliases", aliases}};

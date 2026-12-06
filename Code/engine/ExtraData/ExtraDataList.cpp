@@ -2,6 +2,7 @@
 #include "ExtraData/ExtraTextDisplayData.h"
 #include "ExtraData/ExtraAliasInstanceArray.h"
 #include <Forms/BGSBaseAlias.h>
+#include <Forms/TESQuest.h>
 #include <items/PartyItems.h>
 
 #include <Memory.h>
@@ -227,9 +228,10 @@ ExtraDataList::AliasHolds ExtraDataList::AliasHold() noexcept
         const auto* pAlias = pInstance ? static_cast<const BGSBaseAlias*>(pInstance->alias) : nullptr;
         if (!pAlias)
             continue;
-        if (PartyItems::AliasBrings(pAlias->fillType, pAlias->flags & cQuestObject))
-            return AliasHolds::Brought;
-        holds = AliasHolds::Noticed;
+        const uint32_t cEvent = pAlias->owningQuest ? pAlias->owningQuest->startEvent : 0;
+        if (PartyItems::AliasBrings(pAlias->fillType, pAlias->flags & cQuestObject, cEvent))
+            return AliasHolds::Party;
+        holds = AliasHolds::DropQuest;
     }
     return holds;
 }

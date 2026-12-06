@@ -638,7 +638,7 @@ void FakeEngine::MovesStack(uint32_t aFrom, uint32_t aTo, uint32_t aItem, int32_
     {
         InventoryChangeEvent arrival(aTo, stack);
         arrival.AliasHeld = alias && alias->Brings();
-        // As our add hooks: a stack only noticing aliases hold is no gift (ExtraDataList::OnlyNoticed).
+        // As our add hooks: a stack only a drop's quest holds is no gift (ExtraDataList::HeldOnlyByDropQuest).
         arrival.StoryGiven = StoryGifts::Giving() && !(alias && !arrival.AliasHeld);
         World::Get().GetRunner().Trigger(std::move(arrival));
     }

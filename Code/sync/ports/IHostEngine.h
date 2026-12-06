@@ -99,7 +99,7 @@ public:
     // A guest's copy now carries aChange more of the item: this game's player's quest aliases that filter for it hear
     // it (OnItemAdded / OnItemRemoved), run for that guest.
     virtual void HearItemChange(uint32_t aCopyFormId, const GameId& acItem, int32_t aChange) noexcept = 0;
-    // A loose item held by a quest alias that brought it (PartyItems::AliasBrings), picked up by this game's player for
+    // A loose item a quest alias holds, not only a drop's quest (PartyItems::AliasBrings), picked up by this game's player for
     // the party: the alias follows it into the player's inventory. False for any other item.
     [[nodiscard]] virtual bool TakeQuestObject(const GameId& acObject) noexcept = 0;
     // Since the last call: each reference the game created, the state of each one the funnel saw change, the

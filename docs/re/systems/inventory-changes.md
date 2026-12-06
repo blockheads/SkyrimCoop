@@ -391,8 +391,8 @@ is the AddItem functor's). A base item goes through 56647, which clamps an actor
 
 ## Party items (decided 2026-12-02)
 
-A party item is one that belongs to the save's world, not to a character. Only an item held by a quest alias that
-brought it ("Brought or noticed", below) is the party's: the host's player holds the real stack (aliases and all) and
+A party item is one that belongs to the save's world, not to a character. Only an item a quest alias holds ("A player's
+drop a quest takes", below, the one exception) is the party's: the host's player holds the real stack (aliases and all) and
 every other player and copy a mirror named
 `[Q] <name>`. A key or the story's gift (a quest's script's `AddItem` / `EquipItem`) is copied: every other player
 gets its own plain copy (`NotifyItemGift`; a key only if it has none). Everything else is its finder's own; gold has
@@ -400,7 +400,7 @@ its own path. A player who joins later gets no earlier gift.
 
 ```text
 an item arrives on a player (PartyItems::KindOf, decided on the host)
-  a quest alias that brought it holds it, or a quest object          -> Party: real stack on 0x14, [Q] mirrors
+  a quest alias holds it (not only a drop's quest), or a quest object -> Party: real stack on 0x14, [Q] mirrors
   a key (KEYM) or StoryGiven                                         -> Copy: NotifyItemGift to every game
                                                                         but the finder's, chat "found ... for the party"
   otherwise                                                          -> Own
@@ -408,39 +408,36 @@ each game, OnNotifyItemGift: its own player gets it silently (key: only if none)
   finder; its items part carries it to its copies
 ```
 
-## Brought or noticed (2026-12-06, IDA 1.7.104, read; Skyrim.esm and the DLCs, scanned)
+## A player's drop a quest takes (2026-12-06, IDA 1.7.104, read; Skyrim.esm and the DLCs, scanned)
 
-An alias on an item makes it the party's unless the quest only **noticed** it: the alias is filled from the story
-event that started the quest, so the item is whatever a player just dropped, sold or made. Every other alias holds an
-item its quest **brought** into the story (created, placed, picked by conditions, forced by a script), and a quest
-object always counts as brought (`PartyItems::AliasBrings`).
+An alias on an item makes it the party's, with one exception: a player's own drop that a quest started by the drop
+takes. Such an alias is filled from the story event (`fillType` 3) of a quest whose event is `REMP`
+(Remove-From-Player); the item stays whoever's it was (`PartyItems::AliasBrings`). A quest object always is the
+party's, and a party item dropped keeps its own quest's alias beside the drop quest's, so it stays the party's.
 
 ```text
 BGSBaseAlias::fillType (+0x20, word), as BGSRefAlias::Load 24013 sets it (read; matches CommonLibSSE-NG FILL_TYPE)
-  0 conditions (the start value)
-  1 forced: ALFR, or no fill data and no conditions (a script's ForceRefTo fills it later)
-  2 from a location alias (ALFA)
-  3 from the story event (ALFE)    noticed
-  4 created (ALCO)   5 external (ALEQ)   6 unique actor (ALUA)   7 near alias (ALNA)
-ExtraDataList::AliasHold: the stack's ExtraAliasInstanceArray walked under its lock: Brought if any alias brings it
+  0 conditions   1 forced (ALFR, or no fill and no conditions: a script's ForceRefTo)   2 from a location alias
+  3 from the story event (ALFE)   4 created (ALCO)   5 external   6 unique actor   7 near alias
+TESQuest +0xE0: the start event as CommonLibSSE-NG's QuestEvent index, -1 none (read live: WIRemoveItem02 holds 8,
+  kPlayerRemoveItem; TESQuest::Load 0x1403CE9D0 reads ENAM's code there, converted after)
+ExtraDataList::AliasHold: the stack's ExtraAliasInstanceArray walked under its lock: Party if any alias makes it so
 ```
 
 Seen 2026-12-05 (`guest-theft-bounty-message`, 2 of 13): the host's drop beside a bystander started `WIRemoveItem02`
-(`18965`; story manager node `18967`, event Remove-From-Player, gated by `WIEventChance`, `WINextRemoveItem` and
-`WIEventsEnabled`), whose `Item` alias is filled from the event with the dropped reference; the guest's pickup made a
-plain iron dagger the party's. Now it is the guest's own: the host deletes the reference as any loot's
-(`HostItems::Grant`), its alias with it.
+(`18965`; story manager node `18967`, gated by `WIEventChance` 30, `WINextRemoveItem` and `WIEventsEnabled`; its
+`Bystander` needs a voice in `WIRemoveItem02VoiceTypes`, Orgnar's), whose `Item` alias took the dropped reference; the
+guest's pickup made a plain iron dagger the party's. Now it is the guest's own: the host deletes the reference as any
+loot's (`HostItems::Grant`), its alias with it.
 
-Seen 2026-12-06 (duo): left lying, Orgnar (the quest's `Bystander`) picks the dagger up and the quest's script hands
-it to the host's player about 12 s after the drop, the alias still on its stack; as a script's add it was the story's
-gift, and the guest got a copy. A stack only noticing aliases hold is no gift (`ExtraDataList::OnlyNoticed` at the add
-hooks).
+Seen 2026-12-06 (duo): left lying, Orgnar picks the dagger up and the quest's script hands it to the host's player
+about 12 s after the drop, the alias still on its stack; as a script's add it was the story's gift, and the guest got
+a copy. A stack only a drop's quest holds is no gift (`ExtraDataList::HeldOnlyByDropQuest` at the add hooks).
 
-Scanned (2,274 quests, 14,514 reference aliases): the only item aliases filled from an event are
-`WIRemoveItem01/02/03/05`'s `Item`. Aliases filled by conditions stay brought: none was seen holding a player's own
-item, and a guest's pickup of a noticed item deletes the reference its quest watches.
+Scanned (2,274 quests, 14,514 reference aliases): the vanilla quests started by `REMP` are `WIRemoveItem01` to `05`;
+01, 02, 03 and 05 take the drop in an `Item` alias.
 
-Flows: `noticed-item-guest-takes`, `noticed-item-handed-back`. They load the baseline save first: a drop quest that ran
+Flows: `dropped-item-guest-takes`, `dropped-item-handed-back`. They load the baseline save first: a drop quest that ran
 waits 288 game hours (its node's reset).
 
 ## A guest's items heard by the player's aliases (2026-12-02, IDA 1.7.104, read)
