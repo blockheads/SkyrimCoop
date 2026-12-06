@@ -404,13 +404,55 @@ A corpse's spring is weaker the heavier the corpse (read in IDA, `CreateMouseSpr
 `fZKeyMaxForceScaleLow` (0.2) at `fZKeyMaxForceWeightHigh` (150 in game), by `NiAVObject::GetTotalMass` (26020, our
 name: every body under its 3D, recursively), then x0.2 for a ragdoll. Armor has no bodies; what the hands hold does.
 Measured (harness `ragdoll`'s `mass`): a dead player 82.4 of ragdoll plus 20.0 of the war axe it keeps
-(`death-drops.md`), 102.4, scale 0.45; a bandit's corpse 80 plus 10, scale 0.52; the player stripped 82.4, 0.56. A
-dead player's corpse now weighs its body alone (`DeathDrops::HeldWeighs`, hook on 26020 in `ActorHooks/Item.cpp`):
-82.4 read on the duo. Lifting (`drag_rounds` / `drag_npc_corpse` with `lift`, looking up at 20 degrees a second)
+(`death-drops.md`), 102.4, scale 0.45; a bandit's corpse 80 plus 10, scale 0.52; the player stripped 82.4, 0.56.
+The hold (40556) scales its pull by the same mass, lighter pulling harder. What the hands hold is what stalls a drag
+(measured 2026-12-05 in one game with no session, `drag_npc_corpse` with `alone`, bandits `3DE53`, 1 s pulls): stripped
+(80), 6 of 6 moved 46 to 69 units; with 9 of held gear 30 to 65; with 25 and 35 (a shield or a two-hander) 9.4 and 0.7.
+A dead player keeps its weapon in hand (`death-drops.md`), so its corpse dragged like a geared NPC's: on the duo the
+guest pulled the dead host 0 to 20 units in a second, and 59 to 62 (4 of 4) with the host's axe taken first. Its
+weight was already left out (`DeathDrops::HeldIsBody`, hook on 26020); now the kept weapon's bodies leave collision
+too (`kNonCollidable`, 15, set after `KillImpl` 37896, whose `NiAVObject::SetCollisionLayer` 77998 put the whole 3D on
+32 after its drop call; `ClearDeathState` 37613 puts the 3D back on 8). An NPC's corpse is as in vanilla.
+Weightless was tried and is wrong: the held mass is also the dragger's slowdown (40555 stores it at `+0x8DC`, read by
+the movement speed), and the hold lets go once the spring stretches past 96 units (40556, `0x140753aa2`): at weight 0
+the dragger walked off at full speed and lost the body after 0.5 s.
+
+Where the hand holds matters as much (measured 2026-12-05, `guest-drags-dead-host`, the dragger across the trunk
+walking back): by a spine bone (1, 2, 3) the body moved 69, 37 and 24 units; by the pelvis (0) 1 to 2 units, every
+time, the grab held. Pulled sideways by the pelvis the body pivots on it. The harness aims at the spine
+(`TRUNK_BONES`). Lifting (`drag_rounds` / `drag_npc_corpse` with `lift`, looking up at 20 degrees a second)
 stays noisy round to round, the vanilla bandit's included (held 3 of 3, then 1 of 2 on another boot). Now (`docs/progress.md`): the host keys a copy's ragdoll
 and takes it while its player holds or moves it, any player may claim a dead actor's bodies (`HostBodies::MayClaim`), and the dead
 player's own game plays the dragger's states on its own body without claiming them back (`GuestBodies`). A dead
 player respawns 10 s after the party leaves combat (`HostDeath`), which ends a drag.
+
+A drag against a wall barely moves the body (measured 2026-12-04, harness `ragdoll_contacts` while held): the two
+players' home spots in QASmoke are in an archway, and a dead player fell there lay with 7 to 18 contacts on
+`NorRmSmWallSideExSm01`; held by the pelvis and pulled a second, it moved 0 to 12 units on the dragger's own game, and
+the owner's body moved the same. Fallen in the hall (`kill_player` now stages the victim there), most drags move it
+25 to 30 units; 2 of 6 still moved it 0 to 8 units with the dragger walking 73 units and the grab held, on the
+dragger's own game: its kept weapon and a pelvis grab (above). The owner's body followed the dragger's copy in every run.
+
+A mover's rest of a corpse is put whole, and ends with it (2026-12-04). The rest a dragger's game sends for another
+game's corpse came to the owner's game bone by bone (3, 13, 4, then 5 of 18 bodies, the host's log), and bones
+this game still simulated waited while the others were put: 5 bodies were put alone, apart from the rest of the
+body. Those 5 stayed queued (`BodyService`'s `m_ragdollRests`, retried by `Apply` every update until something
+erases them; which path erases or refills them after the owner's own rest was not traced) past the player's respawn
+and steered its next corpse back to the old spot (`step 5` at the next death; the copy kept the rest declared before
+it, 24 units off). Now an actor's rest waits while this game simulates any bone of it, held ones included
+(`Keeper::SimulatesActor`), and `BodyBridge::RestRagdoll` drops one for this game's own actor up again (a standing
+copy keeps its owner's: a knocked owner's rest takes it down).
+
+- **Held bones count too** (Codex review of #215). A grab claims only the dynamic bones (`GuestEngine::ReadHeld` reads
+  `Dynamic`), and taking a bone drops its queued rest (`GuestBodies::Took`). So a bone not taken kept its queued rest
+  and was put while the hand still pulled the others (GameTests: 32 puts in a 30-frame drag before, none after).
+- **Every claimed bone is cleared by the host's rejection.** `HostBodies::OnStates` rejects each bone a superseded
+  guest streams, so a grab's claims all end there; GameTests' late-joiner flow sent bone 0's rejection only.
+
+Aiming at the trunk (duo 2026-12-05, harness `camera` and `ragdoll`'s `picked`): from the head side, looking along a
+lying body, the crosshair ray to the pelvis meets the spine or an arm first (picked bone 6), and the grab springs
+that bone. The drag flows now stand across the body's long axis from the pelvis, on the body's own floor: a spot
+beside the QASmoke stage put the host 92 units up, 199 units from the body and out of reach.
 
 ## Woken still: awake is not moving (2026-11-13)
 
@@ -564,6 +606,17 @@ real death replaced it, `docs/design/death.md`); the engine's side holds for any
   to its owner's rest on every step never sleeps. Its bodies cannot all be brought there one by one either: with the
   others still off, about three of a ragdoll's 18 to 22 are held a little away by their joints. All put at the owner's
   poses in one step they fit, and Havok lets them sleep about half a second later (`BodyPrediction::StepToRest`).
+- **A dead ragdoll's powered joints (read in IDA on 1.7.104, measured 2026-12-04).** Read: `hkbRagdollDriver::driveToPose`
+  (58291) keeps `+0xC7` powered and `+0xC8` rigid body from the graph's output; with a positive bone count, `+0xC7`
+  set and a nonzero result from 58302 (the jump at `0x140AC80C4`), it calls 64095 at `0x140AC80D0`, which reaches
+  `hkaRagdollInstance_SetMotorTargetsFromPose` (0x140BF07E0, our name): each joint motor's target from that game's
+  own animation pose (a limited hinge's target angle, a ragdoll constraint's target rotation). Measured (harness
+  `ragdoll`'s `driver`): a dead player's ragdoll, owner and copy, at rest with the powered track (6) at 1.0 and the
+  rigid body track (4) at 0; a copy put at its owner's rest and left awake for one physics step (the old place
+  step) slept 1 to 7 units and 3 to 25 degrees off it (`kill-moves-by-weapon`, `guest-drags-dead-host`). Inferred,
+  not measured: that the motors' pull made that drift (their targets and impulses were not read). Now a ragdoll's rest is put again and slept in the same
+  update (`RestPlacer::kPutAsleep`), with no step between them; a reference's still gets the step its contacts need
+  (A rest needs its contacts, below).
 - Moving the actor (the party's travel, PositionPlayer) leaves its ragdoll's bodies where they lie; getting up then
   puts the actor back at its ragdoll. The bodies can be moved with it (78082, motion types kept; the removed
   `KnockDown::Carry` did).

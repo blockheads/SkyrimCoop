@@ -272,7 +272,22 @@ TEST_CASE("A reference that leaves its rest in the place's step is held there; a
     CHECK(refused.Done);
     RestPlacer ragdoll(0, false);
     REQUIRE(ragdoll.Next(false, true, false, false, false, 0) == Step::kPlace);
-    CHECK(ragdoll.Next(false, false, false, false, false, 16) == Step::kSleep);
+    CHECK(ragdoll.Next(false, false, false, false, false, 16) == Step::kPutAsleep);
+}
+
+TEST_CASE("A ragdoll put at its rest is put there again and slept in one update, its joints given no step to pull it off", "[physics][rest-placer]")
+{
+    using Step = RestPlacer::Step;
+    RestPlacer ragdoll(0, false);
+    REQUIRE(ragdoll.Next(false, true, false, false, false, 0) == Step::kPlace);
+    // Near or not after the place's step: put again, whatever its powered joints did (58291, 0x140BF07E0).
+    CHECK(ragdoll.Next(true, false, true, false, false, 16) == Step::kPutAsleep);
+    ragdoll.Slept(false, 16);
+    // Its sleep refused (another body moves in its island): tried again, not put again every update.
+    CHECK(ragdoll.Next(false, false, false, false, false, 32) == Step::kSleep);
+    ragdoll.Slept(true, 32);
+    CHECK(ragdoll.Done);
+    CHECK(ragdoll.Next(true, false, true, true, false, 48) == Step::kLeave);
 }
 
 TEST_CASE("A rest whose island will not sleep is left after kSleepMs; awake off it after, it is kept there by steering, never put again", "[physics][rest-placer]")

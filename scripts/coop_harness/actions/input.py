@@ -240,7 +240,7 @@ class InputActions:
         return ((_game.read_status() or {}).get("frames") or {}).get("frames", 0)
 
 
-    def place_before(ctx, instance, target, gap, bearing=None):
+    def place_before(ctx, instance, target, gap, bearing=None, position=None):
         """The player stands `gap` units from `target`, facing it (yaw and pitch, in the same frame), on a spot the plugin
         checked with rays: a floor under it, headroom, nothing between it and the target. A blocked bearing gives way to
         the nearest clear one (logged); none clear fails, naming what blocked each. Returns once it stands on the ground
@@ -252,6 +252,8 @@ class InputActions:
         request = {"cmd": "place", "target": ctx.resolve(target, instance), "distance": gap}  # a handle replays, a form id may not
         if bearing is not None:
             request["bearing"] = bearing  # its side of the target (0 north, 90 east): two players apart
+        if position is not None:
+            request = {"cmd": "place", "target": request["target"], "position": list(position)}  # a spot the caller checked
         placed = ctx.player_command(instance, request)
         if bearing is not None and abs((placed.get("bearing", bearing) - bearing + 180) % 360 - 180) > 1:
             log(f"[{instance or 'host'}] bearing {bearing:.0f} from {target:X} is blocked: stands at {placed['bearing']:.0f} instead")

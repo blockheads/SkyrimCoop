@@ -43,6 +43,8 @@ struct BodyService
         // This game has authority over that body now: no other game's rest of it is put here (a ragdoll's record part
         // the host declared from playing this game's states, an echo).
         [[nodiscard]] virtual bool Simulates(const BodyKey& acKey) const noexcept = 0;
+        // Any bone of that actor's ragdoll is this game's (held, or moving after the let go).
+        [[nodiscard]] virtual bool SimulatesActor(uint32_t aSessionId) const noexcept = 0;
     };
 
     BodyService(World& aWorld, entt::dispatcher& aDispatcher, IBodyBridge& aBridge) noexcept;

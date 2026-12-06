@@ -9,9 +9,10 @@ namespace DeathDrops
     return aPlayer && aOnline;
 }
 
-// What a kept body's hands hold does not weigh into a grab of its corpse (NiAVObject::GetTotalMass 26020, by which
-// CreateMouseSprings 40555 weakens the spring): it drags as an NPC's corpse, whose weapon fell (physics.md).
-[[nodiscard]] constexpr bool HeldWeighs(bool aKept, bool aDead) noexcept
+// What a kept body's hands hold neither weighs into a grab of its corpse (NiAVObject::GetTotalMass 26020, by which
+// CreateMouseSprings 40555 weakens the spring) nor collides: it drags as a stripped corpse, not anchored by its weapon
+// on the floor (physics.md, "Dragging a corpse").
+[[nodiscard]] constexpr bool HeldIsBody(bool aKept, bool aDead) noexcept
 {
     return !(aKept && aDead);
 }

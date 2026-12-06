@@ -248,6 +248,13 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
         return;
     }
 
+    if (ReplayState::HeldBeforePair(body.InKillMove(aFormId), body.InPairClip(aFormId), !first.TargetEventName.empty()))
+    {
+        spdlog::debug("Copy {:X}: its owner's '{}' taken unplayed before its pair", aFormId, first.EventName);
+        cTaken(first);
+        actions.pop_front();
+        return;
+    }
     if (first.Tick >= aAnimationComponent.VariablesTick)
     {
         aAnimationComponent.Variables = first.Variables;
@@ -266,6 +273,13 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
     const bool cKillMove = ReplayState::EntersKillMove(first.EventName);
     const bool cPartnerCopy = cPartner && body.IsCopy(cPartnerId);
     const bool cPartnerPlayer = cPartner && body.IsPlayer(cPartnerId);
+    if (ReplayState::HalfLeftToPair(first.TargetEventName, cPartner))
+    {
+        spdlog::debug("Copy {:X}: its half '{}' of {:X}'s kill move left to that pair", aFormId, first.EventName, cPartnerId);
+        cTaken(first);
+        actions.pop_front();
+        return;
+    }
     // Refused, its claimer ended it; on an NPC still this game's, it waits for the host's answer.
     const auto cClaim = cClaimOf(cKillMove, first.Tick);
     const auto cClaimOutcome = ReplayState::ClaimOutcome(cClaim, cPartner && ReplayState::ClaimedAway(cKillMove, cPartnerCopy, cPartnerPlayer));

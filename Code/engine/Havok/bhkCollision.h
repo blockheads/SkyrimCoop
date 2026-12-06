@@ -226,6 +226,10 @@ bool SteerKeyframed(bhkWorldObject& aBody, const glm::vec3& acLinearVelocity, co
 // Its collision group (filter info's high 16 bits) set, and its world told (bhkWorldObject::UpdateCollisionFilter
 // 77794); the group it had, none if it is not in a world.
 std::optional<uint16_t> SetBodyGroup(bhkWorldObject& aBody, uint16_t aGroup) noexcept;
+// COL_LAYER kNonCollidable: meets nothing.
+inline constexpr uint8_t kNonCollidableLayer = 15;
+// Its collision layer (filter info's low 7 bits) set, its world told as SetBodyGroup; false if it is not in a world.
+bool SetBodyLayer(bhkWorldObject& aBody, uint8_t aLayer) noexcept;
 // Simulated again as aMotion (the type it had before it was keyframed), moving so: through its collision object
 // (bhkCollisionObject::SetMotionType 78182, vfunc 0x2E), which sets kSetLocal back for a dynamic body, then 78089,
 // 78090; aAsleep: still, never woken (hkpRigidBody::setMotionType 60908 not activating; hkpEntity::deactivate 60850)

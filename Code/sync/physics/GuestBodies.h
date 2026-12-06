@@ -32,6 +32,7 @@ struct GuestBodies final : BodyService::Keeper
     [[nodiscard]] std::vector<BodyKey> Update(uint64_t aTick) noexcept override;
     [[nodiscard]] bool Hears(const BodyState& acState) noexcept override;
     [[nodiscard]] bool Simulates(const BodyKey& acKey) const noexcept override { return m_authority.Is(acKey, kMe); }
+    [[nodiscard]] bool SimulatesActor(uint32_t aSessionId) const noexcept override;
 
 private:
     // A body no physics simulates here and not this game's (a script holds it keyframed, or another game's hand): not

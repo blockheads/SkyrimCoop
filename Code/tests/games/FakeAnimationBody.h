@@ -42,7 +42,7 @@ struct FakeAnimationBody final : IAnimationBody
     bool LoadGraphState(uint32_t aFormId, const std::string& acState) noexcept override { return Engine.LoadActorGraphState(aFormId, acState); }
     void LoadVariables(uint32_t aFormId, const AnimationVariables& acVariables) noexcept override
     {
-        Engine.ActorLoadAnimationVariables(aFormId, acVariables);
+        Engine.LoadReplayVariables(aFormId, acVariables);
     }
     std::shared_ptr<std::atomic<bool>> RequestClips(uint32_t aFormId, const std::string& acEvent) noexcept override
     {

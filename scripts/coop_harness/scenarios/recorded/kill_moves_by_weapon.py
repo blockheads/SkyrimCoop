@@ -36,8 +36,12 @@ CASES = [
 def run(ctx):
     wrong = []
     try:
+        # On open floor: at the stage's edge the victim's front was blocked and a swing 40 degrees off it picked no kill
+        # move (duo 2026-12-05, the wolf).
+        stage = ctx.stage_spot()
+        spot = ctx.open_spot("", stage, away=[stage])
         for attacker, base, weapon, behind in CASES:
-            report = ctx.kill_move_on(attacker=attacker, base=base, weapon=weapon, behind=behind)
+            report = ctx.kill_move_on(attacker=attacker, base=base, weapon=weapon, behind=behind, at=spot)
             what = f"{report['attacker']} with {report['weapon']} on {base}{' from behind' if behind else ''}: {report['action'] or 'no kill move'}"
             log(f"{what}; blow to death host {report.get('host_blow_to_death_s')} s, guest {report.get('client_blow_to_death_s')} s")
             if not report["action"]:

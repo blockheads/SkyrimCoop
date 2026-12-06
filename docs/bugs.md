@@ -69,7 +69,6 @@ every other section needs the duo.
 **Found by the full runs of 2026-11-11 and 2026-11-12**
 
 - [A guest's store of an item held in a list](#a-guests-store-of-an-item-held-in-a-list): small
-- [A party item removed without its tag](#a-party-item-removed-without-its-tag): small
 - [Cover plates after the host leaves](#cover-plates-after-the-host-leaves): small
 - [A follower's party ahead of its copies](#a-followers-party-ahead-of-its-copies): small
 - [Failures only deep in a long run](#failures-only-deep-in-a-long-run): medium
@@ -78,7 +77,7 @@ every other section needs the duo.
 
 - [No kill move on a giant, sabre cat or bear](#no-kill-move-on-a-giant-sabre-cat-or-bear): small
 - [A victim the host removes while the guest holds it stays on the guest](#a-victim-the-host-removes-while-the-guest-holds-it-stays-on-the-guest): small
-- [A kill move's dead copy awake or lying apart](#a-kill-moves-dead-copy-awake-or-lying-apart): small
+- [A kill move held past its blow](#a-kill-move-held-past-its-blow): small
 - [A claimed kill's victim holds its pose for the host's replay](#a-claimed-kills-victim-holds-its-pose-for-the-hosts-replay): small
 - [Sync points asked for over and over](#sync-points-asked-for-over-and-over): medium
 
@@ -89,7 +88,6 @@ every other section needs the duo.
 **Found by the full run of 2026-11-22**
 
 - [A copy at Sheathed while its owner draws](#a-copy-at-sheathed-while-its-owner-draws): small
-- [The party's sword unnamed at a merchant](#the-partys-sword-unnamed-at-a-merchant): small
 - [A dragged corpse's copy apart from its owner](#a-dragged-corpses-copy-apart-from-its-owner): small
 - [Seen once in the run of 2026-11-22](#seen-once-in-the-run-of-2026-11-22): small
 
@@ -101,7 +99,6 @@ every other section needs the duo.
 
 **Found by the audit of 2026-12-01**
 
-- [A guest's game hangs at barter](#a-guests-game-hangs-at-barter): small
 - [A guest read freed memory in the head update](#a-guest-read-freed-memory-in-the-head-update): small
 - [The host's combat flag after a live scene](#the-hosts-combat-flag-after-a-live-scene): small
 - [Seen in the audit of 2026-12-01](#seen-in-the-audit-of-2026-12-01): small
@@ -115,7 +112,6 @@ every other section needs the duo.
 **Found by the timed run of 2026-12-03**
 
 - [A guest's witnessed theft charges nobody](#a-guests-witnessed-theft-charges-nobody): small
-- [A party quest item left on the copies](#a-party-quest-item-left-on-the-copies): small
 - [A leave's last record over Steam or an instant rejoin](#a-leaves-last-record-over-steam-or-an-instant-rejoin): medium
 - [A guest's console line on its own player](#a-guests-console-line-on-its-own-player): medium
 - [The host crashes disabling a staged wolf](#the-host-crashes-disabling-a-staged-wolf): medium
@@ -648,38 +644,6 @@ Size: small. Needs: the duo (the fake holds no plain lists on an actor).
   - Start: in `AddOrRemoveItem`'s plain removal, take the rest through the lists that read as plain, each by its
     `ExtraCount`, as `SetCarriedStacks` does.
 
-### A party item removed without its tag
-
-Stands alone: one party stack on a player's copy.
-
-Agent task: Make a party item a guest's game removes without naming its stack (console `player.removeitem`, a script's
-`RemoveItem` of the base) leave every player as the party's store says.
-
-Size: small. Needs: GameTests, then the duo.
-
-- **The host's copy keeps the key** (2026-11-19, `party-item-moves-guest` then `guest-pickpockets-lucan` in one boot):
-  the first scenario's cleanup removes "[P] Key to Breezehome" (`93B08`) from the guest's player by console; the
-  removal's event names no stack, so it is no party change (HostPartyItems), and since one-simulator.md piece 3 nothing
-  else carries it (a player's items part leaves party stacks out). The host's copy holds 1, the guest 0; the next
-  scenario's end comparison fails on it. Before piece 3 the relay took it off the copy, the party's store still at 1.
-  - Start: `SendRemoval` (TESObjectREFR.cpp) reads no list for a plain removal; what the party's store should do then.
-- **Both copies keep it** (2026-11-19, review of PR #83): a player's copy now applies only its owner's private items and
-  keeps its party stacks as the party's store sets them, so after that cleanup the store's 1 stays on the host's and the
-  guest's copies (players 0), and `party-item-moves-host` run next stops at "a player carries [P] Key to Breezehome to
-  begin with". Alone on a fresh boot it passes.
-- 2026-11-22, dev `aa723513`: the second shape again in the full run, `party-item-moves-guest` stopping at its start
-  (`{'host player': 0, 'host copy': 1, 'client player': 0, 'client copy': 1}`) after the party-item scenarios before
-  it, and `party-quest-item-guest` beside it ("a player carries the Golden Claw to begin with"); both passed in the
-  shuffled rerun.
-- 2026-11-23 (`agent/golden-claw-quest`): `party-item-moves-guest` passed, then `party-item-moves-host` stopped at its
-  start with both copies holding the key: the cleanup removed it from both players by console 0.1 s apart.
-- 2026-12-01 (the audit): the baseline now compares what each player and copy carries, so the flow that leaves the
-  stack fails at its own cleanup, 3 of 3: `party-item-moves-host` and `-guest` (both copies keep the key),
-  `party-quest-item-guest` (the Golden Claw), `party-buys-house-host` and `-guest`. The baseline save puts it back.
-- 2026-12-02 (agent/party-items): a key is no party item now, each player's copy its own (a console removal is an
-  ordinary removal), so the key shapes are gone. Left: a quest item's mirror, 2026-12-02 3 of 3 at cleanup (`party-quest-item-host` and `-guest`'s Golden Claw,
-  `alias-key-taken-guest`'s alias key: both copies keep it).
-
 ### Cover plates after the host leaves
 
 Stands alone: seven references' pose.
@@ -816,25 +780,22 @@ host's removal of a copy it lends out reaches the holder.
 
 Size: small. Needs: the duo.
 
-### A kill move's dead copy awake or lying apart
+### A kill move held past its blow
 
-`kill-moves-by-weapon`, 4 of 14 rows in one run (2026-11-22), all a guest's kill move, the copy on the guest: its
-ragdoll still awake 30 s after the death, twice (a bandit under `2HMSlash`, a wolf under `1HMWolfA`: the log shows
-`CopyRagdollPhysics: ... at its owner's rest: step 0 (22 bodies, near false, still false, woken true)` and no later
-step), and asleep but 6 to 10 units and 12 to 29 degrees off its owner's body on 8 and 2 bones (`KillMoveD`,
-`ShortC`; `rests asleep` then `step 3 (near false)`). The other 10 rows, the host's four among them, lay alike. The next run: 1 of
-14 (`ShortA`, 11 bones 8 to 9 units off). Also unread: the host's `2HMSlash` row gave no `KillActor` and no dying
-state in its trace on either game, both runs (the verb now says so). Not
-read. Not known: whether the copy's death taken when heard (that day's change, about 100 ms before its owner's
-frames) adds to it; 16 rows on the builds before and after that change lay alike with a 15 s wait.
+`kill-moves-by-weapon`, 2 of 3 on open floor (2026-12-05). Its ragdoll rows all right since 2026-12-04 (the copy put
+at its owner's rest and slept in one update, `physics.md`, "A dead ragdoll's powered joints"); the host's `2HMSlash`
+rows were the check's (that clip sends no `KillActor` in vanilla either, its victim dies at `KillMoveEnd`,
+`kill-moves.md`, "A clip without `KillActor`"); the host's swing on the wolf that started no kill move stood 40
+degrees off the wolf's front at the stage's edge (the table now runs on open floor).
 
-2026-11-28, dev `087613325`: 1 of 14, the guest's `pa_KillMove1HMGrappleStab` with an iron dagger: the dead victim's 18 bodies still
-awake.
+Fixed 2026-12-05: the guest's `pa_KillMoveI` and `pa_KillMove2HM3Slash` on a bandit held on the host, its victim
+standing 1.79 s past its `KillActor` on the guest (once each; the guest's `pa_KillMove2HWB` of 2026-12-04 had the same
+marks). The host's copy of the taken victim loaded its owner's in-pair variables (`bIsSynced`) with a replayed action
+before the attacker's pair, which was then refused on it (`kill-moves.md`, "The taken victim before its pair on the
+host"). Not seen since 2026-12-05 and left from before: the host's
+`pa_KillMoveH2HBodySlam` gave no `KillActor`, and once the guest's copy's 18 bodies were still awake at the end.
 
-Agent task: `kill-moves-by-weapon --repeat 3` with a `RagdollTrace` of each victim, then read why the rest's steps
-stop at 0 (`CopyRagdollPhysics`, `BodyPrediction::StepToRest`).
-
-Size: small. Needs: the duo.
+Agent task: read whether `H2HBodySlam` sends a `KillActor` in vanilla (`kill_move_ragdoll` with `alone`).
 
 ### A claimed kill's victim holds its pose for the host's replay
 
@@ -923,26 +884,6 @@ passing state, at the end. Rerunning it settles whether this is left.
 
 Agent task: trace Lydia's weapon state on both games through the fight, then read where the copy's draw starts or
 fails to.
-
-Size: small. Needs: the duo, then GameTests.
-
-### The party's sword unnamed at a merchant
-
-`party-item-sold-guest`: on 2026-11-22 (2 of 2) the guest's barter list lacked "[P] Iron Sword"; on 2026-11-23 the tag
-showed (quest-object tags were fixed 2026-11-27, 606168380) and a later step failed:
-
-2026-11-23 (`agent/golden-claw-quest`, 1 of 1): the guest's sale found "[P] Iron Sword" and went through (nobody
-carried it, the purse was paid); the host's buy-back then failed, Belethor on the host listing no sword. The host's log
-shows the guest's sale only as the guest's count change (`Party item 12EB7 ... asked -1`, no container put): the sold
-sword reaches no merchant on the host, so there is nothing to buy back. Not read: where a guest's barter sale goes.
-
-2026-11-28, dev `087613325`, 2 of 2: the tag missing again, "[P] Iron Sword is absent" with a plain "Iron Sword" listed, after
-606168380.
-
-2026-12-02: party items are only what a quest alias holds now (`[Q]`); the scenario's tagged sword stands for such an
-item (a quest's sword sold), not a reward, which is each player's own copy.
-
-Agent task: read where a guest's barter sale lands on the host, and check the tag in the guest's barter list again.
 
 Size: small. Needs: the duo, then GameTests.
 
@@ -1066,8 +1007,7 @@ Each failed once and passed in a rerun, or ran once. Agent task: when one shows 
 Size: small. Needs: the duo.
 
 - `kill-moves-every`, 40 minutes in: the guest crashed in d3d11 as `BSTriShape::LoadBinary` loaded a water mesh
-  (`Water2048`, `Ripples02`). The runner then could not boot the duo, so `guest-barter-follows-merchant-stock` went
-  unrun (its full run had failed: "[client] the copy's reconcile takes the sword").
+  (`Water2048`, `Ripples02`).
 - `knockdown-front-and-back`: the copy's visible skeleton up to 17.6 units from its owner's.
 - `dive-client-player`: the guest's player at `swimStop` and its copy on the host at `SwimStart`.
 - `party-item-moves-host` and `-guest`: both players' copies carried the house key and neither player did, at the start.
@@ -1088,21 +1028,6 @@ Size: small. Needs: the duo.
 
 The full default run (463 flows) on `agent/test-suite-audit`, then each of its 49 failures 3 more times in one boot:
 "2 of 3" counts those reruns. Logs: `build/coop-test/audit/` in that worktree.
-
-### A guest's game hangs at barter
-
-Stands alone: barter's stock after the host's script takes an item.
-
-Agent task: Find why the guest's game stops answering in `guest-barter-follows-merchant-stock`.
-
-Size: small. Needs: the duo.
-
-- **3 of 3, and in the full run:** the guest barters with Belethor's copy, the host's script takes the named sword,
-  and "[client] the copy's reconcile takes the sword" times out after 5 s; the guest's game then answers no harness
-  command, and the runner boots the duo again. No crash log: a hang, not a crash.
-  - Start: the watchdog's report on the guest's hang (`docs/design/testing.md`, Heap tools on the duo), beside the
-    scenario's fix (barter's stock merges the merchant's own lists, 0x14023D080: `InventoryChanges::MergeInto`,
-    16135, read in IDA, journal `agent-fabien-crashes.tsv`). The hang's cause is open: nothing here ties it to the merge.
 
 ### A guest read freed memory in the head update
 
@@ -1139,14 +1064,10 @@ Size: small. Needs: the duo.
 
 Size: small. Needs: the duo.
 
-- `death-wipe-host-loads`, 3 of 3: twice "the host's load restores the checkpoint on both games" timed out after
-  120 s; once the host's player ended with the checkpoint's items (its baseline save put them back).
 - `guest-push-mixed-like-vanilla`, 2 of 3: the host's object peaks at 339.7 and 333.3, under vanilla's 340.8
   (Physics, above): the guest's push is slower than vanilla's.
 - `follower-guest-recruits` 2 of 3 and `follower-travels-with-anchor` 3 of 3: "desync before removing" the follower,
   on wildlife (an elk or a stump 90 to 120 units apart) and once Hilde's `sit_sleep` (host 3, guest 0).
-- `party-item-sold-guest`, 3 of 3: barter lists the Iron Sword without its "[P]" (The party's sword unnamed at a
-  merchant, above).
 
 ### Seen in the gate's shuffled run of 2026-12-01
 
@@ -1180,17 +1101,18 @@ after its staging fix. When it shows again, give it its own entry.
 
 ### A guest's drag of the dead host
 
-`guest-drags-dead-host` (its staging fixed: the hidden host while the wolf takes the guest's copy), 1 of 3 passed
-(2026-12-02): once "the dead player's own body lies 1 units from where it fell: the drag never reached its game" (as
-once on 2026-11-28), once "[client] the copy FF000E14 does not lie as the host's body" (bones 15 and 17: 0.1 to 1.7
-units, 5 and 6 degrees). 0 of 6 in the timed run (2026-12-03): three of each failure. The mirror,
-`host-drags-dead-guest`, passed then and failed in the timed run's full run (the drag never reached the guest's game). The guest's held E on its copy of the host's
-body must reach the host's own body, then every game lies as it.
+`guest-drags-dead-host` and `host-drags-dead-guest`, 12 of 12 since the fixes (2026-12-05). Fixed: the kept weapon
+anchored a dead player's corpse (its bodies now leave collision while dead), a pelvis grab pulled sideways pivots the
+body, and an arm lying across the trunk (bone 14 or 16) took the crosshair: the harness aims at the spine from both
+sides, standing then crouched, then from the head and the feet; every drag moved the body 6 to 58 units and the
+owner's body followed (`physics.md`, "Dragging a corpse"). Left, seen twice in 6 runs before and not in the 12 since:
+the copy lay apart from its owner after the drag, one bone 3 to 6 degrees off at the same place (bones 8, 13, 14, 16
+in different runs), past the check's 0.05 rad; once the owner's own bones had moved since its rest too.
 
-Agent task: trace both bodies through the guest's grab and walk (`ragdoll_trace`, the flow's `RagdollTrace`), and read
-whether the host's game receives the drag and which game's rest the copy keeps.
+Agent task: read what turns one bone of a copy put at its owner's rest a few degrees (the joint motors, `physics.md`,
+"A dead ragdoll's powered joints").
 
-Size: small. Needs: the duo, then GameTests `[corpse-drag]`.
+Size: small. Needs: the duo.
 
 ### The host's copy of a guest off the floor after a knockdown
 
@@ -1246,18 +1168,6 @@ for the drain; a GameTests flow through a Steam invite that equips and leaves at
 
 Size: medium. Needs: no duo (GameTests' Steam fake).
 
-### A party quest item left on the copies
-
-`party-quest-item-host` (`00039647`), `party-quest-item-guest` (`00039647`), `alias-item-guest-drops` (`000747FB`),
-`alias-key-taken-guest` (`00093B08`), each once, each in its cleanup: the host's and the guest's copies still carry the
-item (baseline 0); the guest's calendar 12.06 against 12.0 in two. Each broke the baseline (a save load). Passed once
-each in the audit's run.
-
-Agent task: read the reset's item return for a copy that carries a party item (the owner gives it back, the copy
-follows) and whether the party-item path adds it back.
-
-Size: small. Needs: the duo.
-
 ### A guest's witnessed theft charges nobody
 
 `guest-guard-arrest-fine` failed both full-run attempts of 2026-12-03 the same way (2 of 4 in the history before):
@@ -1291,9 +1201,10 @@ Each failed in its only run. Agent task: when one shows again, give it its own e
   out (10 s).
 - `guest-player-in-switched-combat`: the guest's `1A695` did not follow the host's (deleted on the host).
 - `dialogue-guest-placed-barter-reopens`: "the merchant offers its barter line" timed out (30 s); the host left in
-  combat.
+  combat. 2026-12-04 (agent/party-items-barter): both Belethor flows pass alone (3 of 3 each) and fail only back to back
+  in one boot: `dialogue-guest-placed-barter-reopens` after `journey-town-visit` at the same step (no combat), and
+  `journey-town-visit` after it at "[host] Belethor runs the party conversation". The first one leaves Belethor's state.
 - `guest-theft-bounty-message`: the bounty 1 in both games, at least 2 expected.
-- `journey-town-visit`: "the shared purse decreases on barter" timed out (10 s).
 - `copy-strafes-with-host`, failed 1 of 5: one copy frame off its owner's speed by a third (-353 against -487).
 - `guest-murder-party-alarm`, failed 3 of 5: the host's lock order inversion again (above, 2026-12-02), Orgnar not seeing the
   host for the control, and the Prisoner lying or kneeling on the host (its owner) while its copy on the guest stands.

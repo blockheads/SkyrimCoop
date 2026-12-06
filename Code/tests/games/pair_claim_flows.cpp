@@ -89,6 +89,48 @@ SCENARIO("A guest's kill move on a host NPC runs on the guest's game alone, and 
                      "the guest's guard is a copy again and dies with its owner");
 }
 
+SCENARIO("The host's copy of a guest's kill move victim leaves its half to the pair, not alone", "[combat][kill-move][pair-claim]")
+{
+    // Skyrim (duo, kill-moves-by-weapon, 2026-12-05): taken by the guest's game, the bandit's latest action was its
+    // half of the pair, which TakeOwnership sends to its copies. The host's copy replayed that half alone (bIsSynced,
+    // no instance) while the attacker's copy was still on an earlier step, and the pa_KillMoveI was then refused on
+    // it: the host never saw the blow.
+    GuardPair pair;
+    pair.host.ClipFiles["attackStart"] = "Attacking";
+    pair.host.ClipLoadFrames = 10;
+    ActionEvent swing;
+    swing.ActionId = 0x13005;
+    swing.EventName = "attackStart";
+    pair.party.As(pair.party.Guest(), [&] { REQUIRE(pair.guest.PerformAnimation(FakeEngine::kPlayer, swing)); });
+    pair.GuestSwings();
+    pair.Lent();
+    pair.party.Until([&] { return pair.host.Actors.at(pair.guard).InPair && pair.host.Actors.at(PlayerCopy(pair.host)).InPair; },
+                     "the host's game plays the pair between its two copies");
+}
+
+SCENARIO("The host's copy of a guest's kill move victim takes its owner's move in the pair unplayed", "[combat][kill-move][pair-claim]")
+{
+    // Skyrim (duo, pa_KillMove2HM3Slash, 2026-12-05): the guest's bandit took a moveStart in its pair. The host's copy,
+    // in the kill move by its record, loaded that action's variables (its owner's bIsSynced) while the attacker's copy
+    // was still on an earlier step; the pa_KillMove2HM3Slash was then refused on it and the host never saw the blow.
+    GuardPair pair;
+    pair.host.ClipFiles["attackStart"] = "Attacking";
+    pair.host.ClipLoadFrames = 10;
+    ActionEvent swing;
+    swing.ActionId = 0x13005;
+    swing.EventName = "attackStart";
+    pair.party.As(pair.party.Guest(), [&] { REQUIRE(pair.guest.PerformAnimation(FakeEngine::kPlayer, swing)); });
+    pair.GuestSwings();
+    pair.Lent();
+    pair.party.Until([&] { return pair.host.Actors.at(pair.guard).InKillMove; }, "the host's copy of the guard is in the kill move, by its record");
+    ActionEvent move;
+    move.ActionId = 0x959F8;
+    move.EventName = "moveStart";
+    pair.party.As(pair.party.Guest(), [&] { REQUIRE(pair.guest.PerformAnimation(pair.copy, move)); });
+    pair.party.Until([&] { return pair.host.Actors.at(pair.guard).InPair && pair.host.Actors.at(PlayerCopy(pair.host)).InPair; },
+                     "the host's game plays the pair between its two copies");
+}
+
 SCENARIO("A kill move whose clip ends in the update of its blow drops its victim then, not a pose hold later", "[combat][kill-move][pair-claim]")
 {
     // Skyrim (duo, pa_KillMoveI on a bandit, 2026-11-22): the victim's clip sent PairEnd, KillMoveEnd and KillActor in one

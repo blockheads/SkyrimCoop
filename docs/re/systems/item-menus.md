@@ -113,6 +113,35 @@ Measured on the duo: only the target's side of ContainerMenu and barter's mercha
 the console's and Papyrus's removals re-list by themselves. Not covered: any other path that frees a listed list
 without these functions.
 
+## Barter's stock and a copy's reconcile (2026-12-04, IDA 1.7.104, read and measured)
+
+`guest-barter-follows-merchant-stock` hung the guest's game (3 of 3): the host's script took the sword from Belethor,
+the guest's copy of him reconciled (our `SetCarriedStacks` -> `RemoveItem` 16059 freed the sword's list), and the next
+barter fill never returned. The watchdog's lock report: the UI job thread in `LockForRead` (68233) on a lock word of
+`0xdbdbdbdb` (the heap quarantine's fill: freed), from `BarterMenu::ProcessMessage` (50945) -> rebuild (50958) ->
+`UpdateChangedForms` (50960) -> the stock build (13770) -> 16136 -> `GetOriginalReferenceHandle` (11682) ->
+`GetExtraData` (12329).
+
+```text
+barter's stock: TESDataHandler +0xDB8 (merchantInventory; ModManager::merchantInventory), made once
+each fill (13770, TESDataHandler__BuildMerchantInventory):
+  stock exists -> 16136 MerchantInventory__Release (our name): for each list in the stock
+                    its original reference (ExtraOriginalReference, read under the list's lock)
+                    that reference's entry (or the player's) still holds the pointer -> unlinked only (an alias)
+                    else                                                              -> the list destroyed
+  then 16135 merges the merchant's, its vendor chest's (faction +0xD0) and owned area containers' lists into it:
+  the same list pointers (aliased)
+```
+
+So the engine expects no merchant list to be freed while the stock holds it; a sale or a purchase goes through the
+stock. Our copy reconcile frees one, and the stock's dangling pointer is read (and would be freed again) at the next
+fill. Now `ItemMenuWatch::Change`, around our own change to a holder an open BarterMenu lists (not the player, and not
+the UI's own call: a purchase through 13771 walks the stock holding its next node, 0x1401C2700), unlinks that
+holder's lists from the stock first (`ForgetStockLists`, `UnlinkIf` in `GameListUnlink.h`, as 16136 unlinks a
+node at 0x14023e21b), inside the gate that keeps the UI out; the fill that follows merges the holder again.
+UnitTests `[GameListUnlink]`; duo `guest-barter-follows-merchant-stock`. Not read: whether a 1.6.1170 stock is at the
+same offset (CommonLibSSE-NG gives 0xDB8 for both).
+
 ## IDs
 
 | ID | Name | What |
@@ -128,6 +157,8 @@ without these functions.
 | 50945, 50958 | BarterMenu::ProcessMessage, its rebuild | lists the player and merchantInventory |
 | 50959, 50960 | BarterMenu__FillItemList, BarterMenu__UpdateChangedForms (ours) | full fill; named items only |
 | 0x1401C22F0, 0x14023D080 | barter's stock build, the merge | a fresh InventoryChanges (no owner) merging the merchant's, the faction chest's (+0xD0) and owned area containers' lists, aliased |
+| 16136 (0x14023DFB0) | MerchantInventory__Release (ours) | empties the stock before a fill: unlinks the lists their owners still hold, destroys the rest |
+| 50951 (0x1409014E0) | BarterMenu__ItemSelect (ours) | a sale: the player's RemoveItem (19689) reason 2 with the stack's list, target the vendor chest or the merchant |
 | 82082, 82083 | UI::ProcessMessages, the movies' advance | where the menus' callbacks run; both hooked (UiCall) |
 | 39042 | Job_UI | one of the callers of 82082 then 82083 |
 | 38934 | our UnEquipHook's target | an unequip; 16067 can merge and free a worn list |
