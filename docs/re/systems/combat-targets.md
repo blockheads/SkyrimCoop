@@ -194,7 +194,7 @@ Hold again with no foe here: CopyCombat::Next said kNone, so no group
    and may fault on null; only then 46899, AddMember, the controller, AddTarget 44704)
 ```
 
-So `HookStopCombat` posts the copy's AI change when the engine (not `Hold`) stops a copy's held fight;
+So `HookStopCombat` posts `CopyCombatStoppedEvent` when the engine (not `Hold`) stops a copy's held fight;
 `AiStateService` puts its owner's record on it again (`CopyRecords::ApplyAgain`). And a copy whose owner is in combat
 with none of this game's actors holds a group with no target (`CopyCombat::Step::kStartEmpty`: 46899 for the group,
 then 46874), as the player's own group does until 41238 removes it. `GarbageCollector::Add` (36459) stops a collected

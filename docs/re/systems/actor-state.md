@@ -126,7 +126,7 @@ Read in IDA 1.7.104 unless marked.
   graph updates, and its copy's stream begins at a later sync point, so the copy never replays that enter. Measured
   (`seated-owner-copy-sits`, 2026-12-06): Embry announced at 40.013, his copy's stream from update 3, seated graph,
   sit state 0 against 3. So `GraphSyncPoint::Sit` carries the owner's sit state at the point's update and the copy
-  takes it with the point (`IGraphTarget::SetSitState`): the graph it loads and its sit flag are of one moment. No
+  takes it with the point (`IGraphTarget::LoadPoint`): the graph it loads and its sit flag are of one moment. No
   furniture handle: only `AIProcess::SetSitSleepState` 39912 stores it (middle-high +0x208), and a copy runs no AI.
 - **Hand slots by equip slot.** `ActorEquipManager::EquipObject` 38894 defaults a weapon to RightHand (38911).
   `coop_RealEquip` 38929 keeps the passed slot when 38926 says so (the race's flags bit 30, a weapon, a hand slot

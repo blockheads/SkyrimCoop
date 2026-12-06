@@ -202,7 +202,6 @@ size_t GraphReplayer::Run(uint64_t aPlaybackTick, IGraphTarget& aTarget)
         }
         aTarget.WriteWords(cPoint.Words);
         aTarget.HoldAnimObjects(cPoint.AnimObjects);
-        aTarget.SetSitState(cPoint.Sit);
         m_poses.Clear(); // the poses before its point are another timeline's
         m_words = aTarget.Words();
         // Its point is its owner's graph as update cPoint.Update began: what came before, the events and loads just

@@ -13,6 +13,7 @@ struct CopyCombatFields;
 struct World;
 struct TransportService;
 struct AiStateChangeEvent;
+struct CopyCombatStoppedEvent;
 struct DisconnectedEvent;
 struct ReferenceLoadedEvent;
 struct Copy3DEvent;
@@ -37,6 +38,7 @@ struct AiStateService
 
 protected:
     void OnAiStateChange(const AiStateChangeEvent& acEvent) noexcept;
+    void OnCopyCombatStopped(const CopyCombatStoppedEvent& acEvent) noexcept;
     void OnDisconnected(const DisconnectedEvent& acEvent) noexcept;
     void OnReferenceLoaded(const ReferenceLoadedEvent& acEvent) noexcept;
     void OnCopy3D(const Copy3DEvent& acEvent) noexcept;

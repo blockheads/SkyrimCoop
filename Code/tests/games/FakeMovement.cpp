@@ -437,6 +437,7 @@ struct FakeGraphTarget final : IGraphTarget
         Actor.Graph.ActiveNodesChanged = acPoint.ActiveNodesChanged; // the restore's own walk cleared it
         Actor.WeaponEventIn = 0; // its own draw's weaponDraw went with the graph it replaced
         Actor.GraphRandom = acPoint.Seed.Seed;
+        Actor.State1 = ActorStateRules::WithSit(Actor.State1, acPoint.Sit);
         if (!Actor.Graph.History.empty())
             Actor.Graph.History.back().Input = "sync point";
         return true;
@@ -454,7 +455,6 @@ struct FakeGraphTarget final : IGraphTarget
     bool HasPose() override { return !Actor.Graph.OutputsCleared; }
     void KeepSkeleton() override { Actor.Graph.LodZero = true; }
     void HoldAnimObjects(std::span<const std::pair<uint32_t, bool>> aObjects) override { FakeEngine::HoldAnimObjects(Actor, aObjects); }
-    void SetSitState(uint8_t aSit) override { Actor.State1 = ActorStateRules::WithSit(Actor.State1, aSit); }
     std::shared_ptr<std::atomic<bool>> RequestClips(uint8_t aSet, uint16_t aEventId) override
     {
         const auto cEvents = Engine.GraphEventTable();
@@ -651,7 +651,7 @@ void FakeEngine::MoveActorTo(uint32_t aFormId, uint32_t aCellId, float aX, float
         it->second.Ai.CombatState = 0;
         it->second.Ai.CombatTargetId = 0;
         it->second.GroupTargets.clear();
-        World::Post(AiStateChangeEvent{aFormId});
+        World::Post(CopyCombatStoppedEvent{aFormId});
     }
     const uint32_t cFrom = it->second.Cell;
     const bool cHad3D = ActorHas3D(aFormId);

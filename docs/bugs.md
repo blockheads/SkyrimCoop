@@ -334,7 +334,7 @@ should take its owner's.
 Size: small. Needs: the duo (`copies_keep_place_on_arrival`), then GameTests.
 
 - **Rabbits `105A35` and `6E297`: `weapon_drawn` false and `weapon_state` 1 on the host, true and 3 on the copy**
-  (2026-12-06, agent/copy-combat-ai): every run of `copies_keep_place_on_arrival` (4 of 4) and once in
+  (2026-12-06, agent/copy-combat-ai): every run of `copies_keep_place_on_arrival` (4 of 4) and 3 of 5 runs of
   `follower-travels-with-anchor`, at the end comparison after the party's arrival in Riverwood. Also on dev's own build
   (dec1a0d2d, 1 of 1), so not this branch's combat or sit changes.
 

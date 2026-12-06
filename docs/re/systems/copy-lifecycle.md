@@ -161,7 +161,9 @@ same, so the package pair plays no part. What still held the guest's copy in mem
 
 So a held copy is kept as one more owner (`IActorIdentity::KeepActor`: 15330 with the reference as its own owner, a
 form no quest or script is expected to promote with: inferred, no caller audit) and let go with the session (15331, `now`), the engine then unloading it as
-any unowned reference whose cell is detached. GameTests "A held copy a quest alias lets go stays kept for the
+any unowned reference whose cell is detached. The hold counts only when the reference carries
+ExtraPromotedRef afterwards (type 0x8C, read in 12059): 15330 refuses some references, and letting go of a hold never
+taken would clear another's persistence (12059 answers true with no owners). GameTests "A held copy a quest alias lets go stays kept for the
 session" (the fake: owners, and the last let-go's unload); the scenario checks the copy still held and persistent.
 Mounts (`MountService::KeepMount`) and players' copies still set the flag alone (not seen to meet an alias).
 

@@ -231,6 +231,7 @@ struct SkyrimGraphTarget final : IGraphTarget
         // Its owner's walk to come: the restore's own walk cleared it (60079).
         Graph.behaviorGraph->stateOrTransitionChanged = acPoint.ActiveNodesChanged;
         SetSeed(acPoint.Seed);
+        Graph.holder->actorState.flags1 = ActorStateRules::WithSit(Graph.holder->actorState.flags1, acPoint.Sit);
         return true;
     }
     void SendEvent(uint16_t aEventId) override
@@ -303,11 +304,6 @@ struct SkyrimGraphTarget final : IGraphTarget
             return;
         for (const auto& [cObject, cDrawn] : aObjects)
             AnimationObjects::Hold(*Graph.holder, {cObject, cDrawn});
-    }
-    void SetSitState(uint8_t aSit) override
-    {
-        if (Graph.holder)
-            Graph.holder->actorState.flags1 = ActorStateRules::WithSit(Graph.holder->actorState.flags1, aSit);
     }
 };
 

@@ -298,7 +298,7 @@ void HookStopCombat(Actor* apActor)
     if (!cHeld)
         return;
     apActor->GetExtension()->OwnerCombatGroup = 0;
-    World::Post(AiStateChangeEvent{apActor->formID});
+    World::Post(CopyCombatStoppedEvent{apActor->formID});
 }
 
 Hooks::Initializer s_copyCombatGroupHooks([]() {
