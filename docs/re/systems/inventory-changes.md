@@ -392,7 +392,8 @@ is the AddItem functor's). A base item goes through 56647, which clamps an actor
 ## Party items (decided 2026-12-02)
 
 A party item is one that belongs to the save's world, not to a character. Only an item held by a quest alias that
-brought it ("Brought or noticed", below) is the party's: the host's player holds the real stack (aliases and all) and every other player and copy a mirror named
+brought it ("Brought or noticed", below) is the party's: the host's player holds the real stack (aliases and all) and
+every other player and copy a mirror named
 `[Q] <name>`. A key or the story's gift (a quest's script's `AddItem` / `EquipItem`) is copied: every other player
 gets its own plain copy (`NotifyItemGift`; a key only if it has none). Everything else is its finder's own; gold has
 its own path. A player who joins later gets no earlier gift.
@@ -409,38 +410,38 @@ each game, OnNotifyItemGift: its own player gets it silently (key: only if none)
 
 ## Brought or noticed (2026-12-06, IDA 1.7.104, read; Skyrim.esm and the DLCs, scanned)
 
-An alias on an item means one of two things. A quest **brought** the item (its alias creates it, names a placed one, or
-a script forces it in): the story's. Or a quest only **noticed** one that was there (its alias is filled from the
-story event, or by a condition search): still whoever's it was. Only the first makes an item the party's
-(`PartyItems::AliasBrings`; a quest object always does).
+An alias on an item makes it the party's unless the quest only **noticed** it: the alias is filled from the story
+event that started the quest, so the item is whatever a player just dropped, sold or made. Every other alias holds an
+item its quest **brought** into the story (created, placed, picked by conditions, forced by a script), and a quest
+object always counts as brought (`PartyItems::AliasBrings`).
 
 ```text
 BGSBaseAlias::fillType (+0x20, word), as BGSRefAlias::Load 24013 sets it (read; matches CommonLibSSE-NG FILL_TYPE)
-  0 conditions (the start value)   noticed
+  0 conditions (the start value)
   1 forced: ALFR, or no fill data and no conditions (a script's ForceRefTo fills it later)
   2 from a location alias (ALFA)
   3 from the story event (ALFE)    noticed
   4 created (ALCO)   5 external (ALEQ)   6 unique actor (ALUA)   7 near alias (ALNA)
-ExtraDataList::HeldForParty: any alias in the stack's ExtraAliasInstanceArray (under its lock) that brings it
+ExtraDataList::AliasHold: the stack's ExtraAliasInstanceArray walked under its lock: Brought if any alias brings it
 ```
 
 Seen 2026-12-05 (`guest-theft-bounty-message`, 2 of 13): the host's drop beside a bystander started `WIRemoveItem02`
 (`18965`; story manager node `18967`, event Remove-From-Player, gated by `WIEventChance`, `WINextRemoveItem` and
 `WIEventsEnabled`), whose `Item` alias is filled from the event with the dropped reference; the guest's pickup made a
-plain iron dagger the party's. Scanned (2,274 quests, 14,514 reference aliases): 605 aliases create or name an item
-(367 quest objects), all brought; the only item aliases filled from an event are `WIRemoveItem01/02/03/05`'s. Of 893
-aliases a script fills, 46 have item-like names, most quest objects; `WIAddItem07`'s `Item` is one that is not, and
-stays the party's under this rule (not seen). Not measured: a story item found by a condition search (about 50 by
-name, mostly letters) picked up by a guest.
+plain iron dagger the party's. Now it is the guest's own: the host deletes the reference as any loot's
+(`HostItems::Grant`), its alias with it.
 
-A noticed item a guest picks up loose is deleted on the host as any loot (`HostItems::Grant`): its alias goes with
-the reference.
+Seen 2026-12-06 (duo): left lying, Orgnar (the quest's `Bystander`) picks the dagger up and the quest's script hands
+it to the host's player about 12 s after the drop, the alias still on its stack; as a script's add it was the story's
+gift, and the guest got a copy. A stack only noticing aliases hold is no gift (`ExtraDataList::OnlyNoticed` at the add
+hooks).
 
-Seen 2026-12-06 (duo): left lying, Orgnar (`WIRemoveItem02`'s `Bystander`) picks the dagger up and the quest's script
-hands it to the host's player about 12 s after the drop, the alias still on its stack; as a script's add it was the
-story's gift, and the guest got a copy. A stack only noticing aliases hold is no gift (`ExtraDataList::OnlyNoticed`
-at the add hooks). Flows: `noticed-item-guest-takes`, `noticed-item-handed-back` (they load the baseline save first:
-a drop quest that ran waits 288 game hours, its node's reset).
+Scanned (2,274 quests, 14,514 reference aliases): the only item aliases filled from an event are
+`WIRemoveItem01/02/03/05`'s `Item`. Aliases filled by conditions stay brought: none was seen holding a player's own
+item, and a guest's pickup of a noticed item deletes the reference its quest watches.
+
+Flows: `noticed-item-guest-takes`, `noticed-item-handed-back`. They load the baseline save first: a drop quest that ran
+waits 288 game hours (its node's reset).
 
 ## A guest's items heard by the player's aliases (2026-12-02, IDA 1.7.104, read)
 

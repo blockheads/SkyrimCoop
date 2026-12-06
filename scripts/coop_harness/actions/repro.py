@@ -669,21 +669,6 @@ class ReproActions:
         mine, theirs = ("guest", "host") if instance else ("host", "guest")
         return ctx.name_handle(name, {mine: dropped, theirs: twin})
 
-    def wait_alias_holds(ctx, quests, alias, name, seconds=10):
-        """Waits until, on the host, `alias` of one of `quests` (hex ids) holds the handle (the console's sqv); that quest."""
-        ref = ctx.resolve(name, "host")
-        seen = {}
-
-        def holding():
-            for quest in quests:
-                lines = [line for line in ctx.console_on("", f"sqv {quest}") or [] if f"REF '{alias}'" in line]
-                seen[quest] = lines
-                if any(f"{ref:08X}" in line.upper() for line in lines):
-                    return quest
-            return None
-
-        return ctx.wait_for(f"a quest's {alias} alias holds {name} ({ref:X})", holding, seconds, explain=lambda: f"sqv read {seen}")
-
     def wait_rest(ctx, name, game="host", seconds=15):
         """Waits until that game's body of the handle sleeps (at rest)."""
         instance = "client" if game in ("guest", "client") else ""

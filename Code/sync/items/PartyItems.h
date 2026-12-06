@@ -14,14 +14,12 @@ inline constexpr std::string_view cTag = "[Q] ";
 inline constexpr uint8_t cKeyFormType = 45; // KEYM (FormType::KeyMaster)
 inline constexpr uint32_t cGold = 0xF;       // Gold001: each player's own, income shared (HostPartyItems), never a party item
 
-// An alias makes its item the party's when its quest brought the item (created, placed, forced by a script, or a quest
-// object), not when it only noticed one that was there: filled by conditions or from the story event
-// (BGSBaseAlias::fillType, 24013; inventory-changes.md, "Brought or noticed").
-inline constexpr uint16_t cFillConditions = 0;
+// An alias makes its item the party's unless its quest only noticed the item: filled from the story event that started
+// it, as a drop's (BGSBaseAlias::fillType, 24013; inventory-changes.md, "Brought or noticed"). A quest object always is.
 inline constexpr uint16_t cFillFromEvent = 3;
 [[nodiscard]] inline bool AliasBrings(uint16_t aFillType, bool aQuestObject) noexcept
 {
-    return aQuestObject || (aFillType != cFillConditions && aFillType != cFillFromEvent);
+    return aQuestObject || aFillType != cFillFromEvent;
 }
 
 // A stack the party owns: tagged, or a quest item (its holder's, tagged in place unless an alias names it).

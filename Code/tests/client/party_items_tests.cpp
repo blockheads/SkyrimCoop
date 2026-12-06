@@ -29,9 +29,8 @@ TEST_CASE("An alias makes an item the party's when its quest brought it, not whe
     CHECK(PartyItems::AliasBrings(1, false));       // forced: a placed reference, or a script's ForceRefTo
     CHECK(PartyItems::AliasBrings(2, false));       // from a location alias
     CHECK_FALSE(PartyItems::AliasBrings(3, false)); // from the story event: WIRemoveItem02's dropped item
-    CHECK_FALSE(PartyItems::AliasBrings(0, false)); // found by conditions
+    CHECK(PartyItems::AliasBrings(0, false));       // found by conditions: the quest's pick of the world's
     CHECK(PartyItems::AliasBrings(3, true));        // a quest object, however it was filled
-    CHECK(PartyItems::AliasBrings(0, true));
 }
 
 TEST_CASE("A party stack is a tagged or quest one; its tag goes in front once", "[PartyItems]")

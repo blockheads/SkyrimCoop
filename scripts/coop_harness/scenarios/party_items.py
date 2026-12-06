@@ -491,7 +491,7 @@ def scenario_guest_items_reach_quest_count(ctx):
 
 # WIRemoveItem02 and 05 (story manager node 18967, on the player's drop): their Item alias is filled from the event
 # with the dropped reference, their Bystander by conditions (Orgnar's voice fits both).
-DROP_QUESTS, ORGNAR, IRON_DAGGER = ["18965", "35B67"], "13479", 0x1397E
+DROP_QUESTS, ORGNAR, IRON_DAGGER = (0x18965, 0x35B67), "13479", 0x1397E
 
 
 def noticed_drop(ctx, freeze):
@@ -506,8 +506,10 @@ def noticed_drop(ctx, freeze):
     ctx.console_on("", "set WINextRemoveItem to 0")
     ctx.stage({"npcs": [{"name": "bystander", "base": ORGNAR, "frozen": False}]})
     ctx.stage({"players": {"host": {"near": "bystander", "gap": 150}}})
-    ctx.drop_item("host", f"{IRON_DAGGER:X}", "dagger")
-    quest = ctx.wait_alias_holds(DROP_QUESTS, "Item", "dagger")
+    dagger = ctx.drop_item("host", f"{IRON_DAGGER:X}", "dagger")["host"]
+    holds = lambda quest: (dagger, "Item") in ctx.quest_snapshot("", quest)["aliases"].values()
+    quest = ctx.wait_for(f"a drop quest's Item alias holds the dagger {dagger:X}",
+                         lambda: next((quest for quest in DROP_QUESTS if holds(quest)), None), 10)
     if freeze:
         ctx.freeze("", "bystander")
     return quest
@@ -516,7 +518,7 @@ def noticed_drop(ctx, freeze):
 def noticed_cleanup(ctx):
     ctx.unstage()
     for quest in DROP_QUESTS:
-        ctx.console_on("", f"stopquest {quest}")
+        ctx.console_on("", f"stopquest {quest:X}")
     ctx.console_on("", "set WIEventChance to 30")
     for game in ("", "client"):
         if held := ctx.item_count(game, 0x14, IRON_DAGGER) or 0:

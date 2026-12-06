@@ -12,7 +12,7 @@ struct BGSBaseAlias
     TESQuest* owningQuest; // 10
     uint32_t aliasId;     // 18 ALST/ALLS
     uint32_t flags;       // 1C FNAM
-    uint16_t fillType;    // 20 as BGSRefAlias::Load (24013) sets it: 0 conditions, 3 from the story event, 4 created
+    uint16_t fillType;    // 20 as BGSRefAlias::Load (24013) sets it: 0 conditions, 1 forced, 3 from the story event, 4 created
     uint16_t pad22;
     uint32_t pad24;
 };

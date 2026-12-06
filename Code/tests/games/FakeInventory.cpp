@@ -446,7 +446,7 @@ void FakeEngine::PicksUp(uint32_t aObject)
     }
     Inventory::Entry cItem = it->second.Item;
     cItem.IsQuestItem = it->second.QuestObject;
-    const bool cAliasHeld = it->second.QuestObject || (it->second.Alias && PartyItems::AliasBrings(it->second.Alias->FillType, it->second.Alias->QuestObject));
+    const bool cAliasHeld = it->second.QuestObject || (it->second.Alias && it->second.Alias->Brings());
     if (it->second.Alias)
         AliasStacks[{kPlayer, ::ItemForm(cItem.BaseId)}] = *it->second.Alias;
     // PlayerCharacter::PickUpObject (40533), before the item goes: a created item's StealAlarm names a loaded actor
@@ -538,7 +538,7 @@ bool FakeEngine::TakeQuestObject(const GameId& acObject)
 {
     const uint32_t cId = 0xFF000000 | acObject.BaseId;
     const auto it = acObject.ModId == ObjectChange::kCreatedModId ? Loose.find(cId) : Loose.end();
-    if (it == Loose.end() || !(it->second.QuestObject || (it->second.Alias && PartyItems::AliasBrings(it->second.Alias->FillType, it->second.Alias->QuestObject))))
+    if (it == Loose.end() || !(it->second.QuestObject || (it->second.Alias && it->second.Alias->Brings())))
         return false;
     PicksUp(cId);
     return true;
@@ -637,7 +637,7 @@ void FakeEngine::MovesStack(uint32_t aFrom, uint32_t aTo, uint32_t aItem, int32_
     if (!ScopedInventoryOverride::IsOverriden())
     {
         InventoryChangeEvent arrival(aTo, stack);
-        arrival.AliasHeld = alias && PartyItems::AliasBrings(alias->FillType, alias->QuestObject);
+        arrival.AliasHeld = alias && alias->Brings();
         // As our add hooks: a stack only noticing aliases hold is no gift (ExtraDataList::OnlyNoticed).
         arrival.StoryGiven = StoryGifts::Giving() && !(alias && !arrival.AliasHeld);
         World::Get().GetRunner().Trigger(std::move(arrival));

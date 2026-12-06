@@ -3,6 +3,7 @@
 #include "FakeGraph.h"
 #include <span>
 #include <followers/State.h>
+#include <items/PartyItems.h>
 
 // One game's engine in tier 2 (docs/design/testing.md): the player's controls (ControlMap's bitmask), a script VM
 // running Game.DisablePlayerControls / EnablePlayerControls through what PartyNatives' glue does around them, the
@@ -529,6 +530,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         bool QuestObject = true;
         // BGSBaseAlias::fillType (24013): 4 created, as MS13's claw; 3 from the story event, as WIRemoveItem02's Item.
         uint16_t FillType = 4;
+        [[nodiscard]] bool Brings() const noexcept { return PartyItems::AliasBrings(FillType, QuestObject); }
     };
     // Loose items (docs/design/dropped-items.md): references made at run time holding an item (its count and extra
     // data), each game's own 0xFF ids. The host's go out as kCreate and their deletion; a guest's are its player's

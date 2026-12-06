@@ -469,9 +469,8 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 
 ### Tests and harness
 
-- **2026-12-06: party items, brought or noticed.** An alias makes an item the party's only when its quest brought it
-  (created, placed, forced by a script, or a quest object), not when it noticed one already there (its alias filled
-  from the story event or by conditions: `BGSBaseAlias::fillType`, read in 24013). The host's drop beside a bystander
+- **2026-12-06: party items, brought or noticed.** An alias makes an item the party's unless its quest only noticed
+  it: the alias filled from the story event that started the quest (`BGSBaseAlias::fillType` 3, read in 24013). The host's drop beside a bystander
   starts a drop quest (`WIRemoveItem02`) whose alias holds it: a guest's pickup made it a party item, and the
   bystander handing it back gave the guest a copy as a story gift. Both stay the owner's now
   (`PartyItems::AliasBrings`, `ExtraDataList::AliasHold`). Fast: two `[party-items]` flows and a unit test; duo:
@@ -488,11 +487,10 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   inversion is the engine's path arbiter / combat group pair (`re/systems/lock-order.md`), `[ours]` only through the
   pass-through `HookUpdateCombatGroup`, now listed. The harness's `surroundings` takes its spot as `spot`: an `at`
   field schedules any request (`Commands.cpp`), so it never arrived. Harness tests: "stand_by takes a clear bearing",
-  "guard_arrest stocks the chest it steals from", and guest_theft's facing and spacing. The bounty flow's host dropped its dagger beside a bystander, which can start `WIRemoveItem02`: its
-  alias made the dagger a party item (open question in `bugs.md`); it is placed now, 6 of 6. A failed Ivarstead flow
-  left the host invisible, so the next flow's witness never saw it: the baseline reset clears invisibility. Left in
-  `bugs.md`: the murder flow's lying Prisoner and
-  Ivarstead's missing guard copy, neither seen again in a dozen runs each.
+  "guard_arrest stocks the chest it steals from", and guest_theft's facing and spacing. The bounty flow's host dropped its dagger beside a bystander, which can start
+  `WIRemoveItem02` (the entry above); it is placed now, 6 of 6. A failed Ivarstead flow left the host invisible, so
+  the next flow's witness never saw it: the baseline reset clears invisibility. Left in `bugs.md`: the murder flow's
+  lying Prisoner and Ivarstead's missing guard copy, neither seen again in a dozen runs each.
 - **2026-12-04: the save/reload flows of the timed run.** `host-menu-loads-party` picked a leftover quicksave: its
   "newer" console save is no Load row (only this playthrough's are) and a second quicksave replaces the first; the newer
   row is now a Journal save, and the flow checks the party loads the chosen save (`save-game.md`, "The Load menu's
