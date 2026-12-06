@@ -2818,10 +2818,14 @@ std::optional<std::array<float, 2>> PlayerAngles() noexcept
     const PlayerCharacter* pPlayer = PlayerCharacter::Get();
     if (!pPlayer)
         return std::nullopt;
-    // On horseback the mount camera turns on its own, and a mounted Forward rides where it looks (measured 2026-12-05).
+    // On horseback the mouse turns the mount camera (HorseCameraState 50770), and a mounted Forward rides where it looks.
     if (const PlayerCamera* pCamera = PlayerCamera::Get(); pCamera && pCamera->state && pCamera->state->id == TESCameraState::kMount)
-        if (const auto cView = GetCameraView(0))
-            return std::array{cView->Yaw, glm::degrees(pPlayer->rotation.x)};
+        if (const NiCamera* pNiCamera = NiCamera::WorldRoot())
+        {
+            const auto& cRotate = pNiCamera->world.rotate; // looks along its local x axis
+            const glm::vec3 cForward = glm::normalize(glm::vec3(cRotate[0][0], cRotate[1][0], cRotate[2][0]));
+            return std::array{glm::degrees(std::atan2(cForward.x, cForward.y)), glm::degrees(std::asin(std::clamp(-cForward.z, -1.f, 1.f)))};
+        }
     return std::array{glm::degrees(pPlayer->rotation.z), glm::degrees(pPlayer->rotation.x)};
 }
 

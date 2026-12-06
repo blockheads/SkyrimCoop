@@ -119,6 +119,7 @@ every other section needs the duo.
 - [A leave's last record over Steam or an instant rejoin](#a-leaves-last-record-over-steam-or-an-instant-rejoin): medium
 - [A guest's console line on its own player](#a-guests-console-line-on-its-own-player): medium
 - [The host crashes disabling a staged wolf](#the-host-crashes-disabling-a-staged-wolf): medium
+- [A load's stack misses a late or moved guest](#a-loads-stack-misses-a-late-or-moved-guest): small
 - [Seen once in the timed run of 2026-12-03](#seen-once-in-the-timed-run-of-2026-12-03): small
 
 **Test tools**
@@ -1265,6 +1266,19 @@ Size: small. Needs: the duo.
 Agent task: read what the witness's crime report does with the guest's copy on the host after it sees the theft.
 
 Size: small. Needs: the duo.
+
+### A load's stack misses a late or moved guest
+
+From the review of PR #220 (read in the code, not measured): a load's arrival stack (`TravelService::OnGameLoaded`)
+takes a player's copy only inside the arrival window, so a guest reconnecting more than 5 s after the host's load can
+shove the host off its saved spot. Guests whose own saved place is elsewhere in the host's cell move there by
+`JoinBridge::ApplyPlayer`'s queued `MoveTo` (56626) in the same cell, which makes no new stack, so two of them saved
+together can shove each other. `player-travel.md`, "A load stacks the party".
+
+Agent task: a GameTests flow for each (an asymmetric reconnect; two guests with a queued move), then stack on the
+expected returning players and on each saved placement's end.
+
+Size: small. Needs: nothing.
 
 ### Seen once in the timed run of 2026-12-03
 

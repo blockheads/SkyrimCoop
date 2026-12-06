@@ -94,8 +94,10 @@ GameTests "/tpa brings every other player onto the summoner's spot, even within 
 
 ### A load stacks the party (2026-12-05, measured on the duo)
 
-A load places each player at its saved place without `ProcessQueuedTravel` (40438: no `PositionPlayerEvent`, none in
-the host's log around a load), and every copy respawns under a new form id. Players saved on one arrival spot (a
+Measured on the host: its load raised no `PositionPlayerEvent` (none in its log around a load), so `ProcessQueuedTravel`
+(40438) was not on the path; which code puts the host's player back at its saved place is not read. A guest loads
+the host's save, then `JoinService::Arrive` → `JoinBridge::ApplyPlayer` moves its player to its own record's place
+(`MoveTo` 56626, a queued move). Every copy respawns under a new form id. Players saved on one arrival spot (a
 `coc` of the whole party) came back on it with no stack for the new copies: the stack from before still held the old
 ids, and a cell the same as the last arrival's makes no new one. So each game's player was pushed by its copy of the
 other, the copy followed its owner's push, and the two walked each other ~1100 units across QASmoke at walking speed
@@ -103,7 +105,9 @@ until a wall stopped them (`held_copy_shown_again_frees_no_list_twice`, "did not
 different point of that walk each run; host and guest players side by side all the way).
 
 Now a load (`GameLoadedEvent`) stacks the party on the player's spot (`TravelService::OnGameLoaded`), and a player's
-copy landing on the spot inside the arrival window joins the stack (`ArrivalStack::Update`). GameTests "A host load of
+copy landing on the spot inside the arrival window joins the stack (`ArrivalStack::Update`). Not covered: a guest
+that reconnects after the window, and guests whose own saved place is elsewhere in the host's cell (their queued
+move ends in the same cell, so no new stack): `bugs.md`, "A load's stack misses a late or moved guest". GameTests "A host load of
 a party saved on its arrival spot shoves nobody off it"; the fake's player copies push their players since (the duo's
 fact: a player's copy collides like any actor).
 

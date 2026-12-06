@@ -20,6 +20,7 @@
 #include <world/GuestConsoleCommandEvent.h>
 
 #include <atomic>
+#include <vector>
 #include <mutex>
 #include <utility>
 
@@ -66,15 +67,18 @@ TESGlobal* Assignment(Script* apScript, uint32_t aOpcode, uint32_t aOffset, bool
     return nullptr;
 }
 
-// The console line names a quest of this game's own (its player's scripts started it, or one per player) or such a
-// quest's global: its forms are the Script's references (ObScript form params, Script::GetReferencedObject 21909).
-bool NamesOwnQuest(Script* apScript) noexcept
+// The console line changes this game's own quest (its player's scripts started it, or one per player): its forms are
+// the Script's references (ObScript form params, Script::GetReferencedObject 21909).
+bool ChangesOwnQuest(Script* apScript, uint32_t aOpcode, uint32_t aOffset) noexcept
 {
+    std::vector<uint32_t> forms;
     for (const auto* pRef : apScript->references)
-        if (pRef && pRef->form &&
-            (PlayerNatives::IsOwnQuest(pRef->form->formID) || SystemQuests::Is(pRef->form->formID) || SystemQuests::IsGlobal(pRef->form->formID)))
-            return true;
-    return false;
+        forms.push_back(pRef && pRef->form ? pRef->form->formID : 0);
+    const TESGlobal* pDestination = aOpcode == 0x15 ? Assignment(apScript, aOpcode, aOffset, false, false) : nullptr;
+    return NamesOwnQuest(
+        aOpcode, pDestination ? pDestination->formID : 0, forms,
+        [](uint32_t aForm) { return PlayerNatives::IsOwnQuest(aForm) || SystemQuests::Is(aForm); },
+        [](uint32_t aForm) { return SystemQuests::IsGlobal(aForm); });
 }
 
 // Interpreter operation 23329: the console and compiled scripts share its 'set' global store.
@@ -89,7 +93,7 @@ bool HookOperation(void* apContext, Script* apScript, uint32_t aOpcode, TESObjec
         const std::string_view cLine = ConsoleHook::CurrentLine();
         if (!cLine.empty())
         {
-            const bool cOwnQuest = NamesOwnQuest(apScript);
+            const bool cOwnQuest = ChangesOwnQuest(apScript, aOpcode, aOffset);
             if (aOpcode == 0x15 && !cOwnQuest)
             {
                 World::Post(GuestConsoleCommandEvent{0, {}, std::string(cLine)});

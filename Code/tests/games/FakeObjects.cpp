@@ -47,6 +47,7 @@
 #include <scripts/SystemQuests.h>
 #include <scripts/SystemQuestLearnedEvent.h>
 #include <core/ScriptValues.h>
+#include <algorithm>
 #include <array>
 #include <ranges>
 #include <cstdio>
@@ -856,7 +857,9 @@ void FakeEngine::RunConsoleCommand(const std::string& acLine, uint32_t aTarget)
         const bool cProgress = cmd == "teachword" || cmd == "unlockword";
         // The line's named forms (the Script's references, 21909): setstage's quest.
         const uint32_t cQuest = cmd == "setstage" ? static_cast<uint32_t>(std::strtoul(cRest.c_str(), nullptr, 16)) : 0;
-        const bool cOwnQuest = cQuest && (OwnQuests.contains(cQuest) || SystemQuestList.Contains(cQuest));
+        const bool cOwnQuest = NamesOwnQuest(
+            cOpcode, 0, std::array{cQuest}, [this](uint32_t aForm) { return OwnQuests.contains(aForm) || SystemQuestList.Contains(aForm); },
+            [](uint32_t) { return false; });
         if (ClassifyConsoleCommand(cOpcode, cTableName, cRefFunc, false, cTargetIsLocalPlayer, cProgress, cOwnQuest) == ConsoleRoute::kHost)
         {
             GuestConsoleCommandEvent event;
@@ -883,14 +886,18 @@ void FakeEngine::RunConsoleCommand(const std::string& acLine, uint32_t aTarget)
             MiscStats[cRest.substr(cOpen + 1, cClose - cOpen - 1)] += std::atoi(cRest.c_str() + cClose + 1);
         return;
     }
-    // SetStage (22151): this game's quest, started first if it is not running (TESQuest::EnsureQuestStarted).
+    // SetStage (22151): a quest this game has, started first if it is not running (TESQuest::EnsureQuestStarted 25003);
+    // TESQuest::SetStage (25004) raises the current stage only (a lower one runs without lowering it).
     if (cmd == "setstage")
     {
         char* pEnd = nullptr;
         const uint32_t cQuest = static_cast<uint32_t>(std::strtoul(cRest.c_str(), &pEnd, 16));
+        const auto cStage = static_cast<uint16_t>(std::strtoul(pEnd, nullptr, 10));
+        if (!Quests.contains(cQuest))
+            return;
         if (!(Quests[cQuest].Flags & 1))
             StartsQuest(cQuest);
-        Quests[cQuest].CurrentStage = static_cast<uint16_t>(std::strtoul(pEnd, nullptr, 10));
+        Quests[cQuest].CurrentStage = std::max(Quests[cQuest].CurrentStage, cStage);
         QuestChanged(cQuest);
         return;
     }
