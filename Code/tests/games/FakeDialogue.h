@@ -441,8 +441,9 @@ struct FakeDialogue final : IDialogueBridge
         if (!Speaker || PlayerMenuOpen)
             return false;
         // As DialogueBridge::ReplaceOptions: a line this game does not have cannot be built ("cannot be shown here").
-        const bool cChanged = !MenuOpen || !DialogueMenuPolicy::SameOnScreen(m_shownElsewhere, acOptions);
-        m_shownElsewhere = acOptions;
+        auto rows = RowsOf(acOptions);
+        const bool cChanged = !MenuOpen || rows != m_shownRows;
+        m_shownRows = std::move(rows);
         Options.clear();
         std::ranges::copy_if(acOptions, std::back_inserter(Options), [this](const Option& acOption) { return LineExists(acOption); });
         Choices = aChoices;
@@ -631,8 +632,9 @@ struct FakeDialogue final : IDialogueBridge
         if (shown)
         {
             Options = std::move(*shown);
-            const bool cAlreadyShown = MenuOpen && DialogueMenuPolicy::SameOnScreen(m_shownElsewhere, Options);
-            m_shownElsewhere = Options;
+            auto rows = RowsOf(Options);
+            const bool cAlreadyShown = MenuOpen && rows == m_shownRows;
+            m_shownRows = std::move(rows);
             if (cAlreadyShown)
             {
                 m_lastShow = DialogueMenuPolicy::EngineShow::AlreadyShown;
@@ -640,7 +642,7 @@ struct FakeDialogue final : IDialogueBridge
             }
         }
         else
-            m_shownElsewhere.clear();
+            m_shownRows.clear();
         ListShown = MenuOpen;
         m_greeting = m_greeting && !ListShown;
         m_pickedShown = false;
@@ -675,7 +677,17 @@ struct FakeDialogue final : IDialogueBridge
     bool m_pickedShown = false;
     bool m_greeting = false; // the SWF's SHOW_GREETING: a start's menu before its first list or pick
     bool m_suspended = false;
-    std::vector<Option> m_shownElsewhere;
+    std::vector<DialogueMenuPolicy::ShownRow> m_shownRows;
+    // As DialogueBridge::ReplaceOptions: the rows the menu draws, from the lines this game can build; a row is new
+    // (its colour) while its line was never said here.
+    [[nodiscard]] std::vector<DialogueMenuPolicy::ShownRow> RowsOf(const std::vector<Option>& acOptions) const
+    {
+        std::vector<DialogueMenuPolicy::ShownRow> rows;
+        for (const auto& cOption : acOptions)
+            if (LineExists(cOption))
+                rows.push_back({cOption.Topic, cOption.Text, std::ranges::find(Said, cOption.Info, &Option::Info) == Said.end()});
+        return rows;
+    }
     std::vector<Option> m_source; // the topics of the last build
     std::vector<Option> m_built;  // the engine's own list a held show left unshown
     std::optional<std::vector<Option>> m_next; // after the line being said (LinesTakeTime)

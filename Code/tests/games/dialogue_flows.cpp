@@ -1055,9 +1055,8 @@ SCENARIO("A guest's engine ending its copy's line leaves the party's list taking
     party.Until([&] { return hostTalk.Said == std::vector{kNews}; }, "the host's game says the guest's pick");
 }
 
-// dialogue-guest-barter-return-accepts-choice (2026-12-06): Belethor's greeting ended on the host, Advance (35285) built
-// the list again and his barter topic rolled another of its random lines; the guest's menu refilled the same texts and
-// locked for 750 ms, and the guest's E 170 ms later was lost.
+// dialogue-guest-barter-return-accepts-choice: the host's build after a greeting (35285) rolled a random topic's other
+// line, the same row on the guest's menu.
 SCENARIO("A topic's other line in the host's next list leaves the guest's menu taking picks", "[dialogue]")
 {
     Party party(1, SmokeWorld);
@@ -1086,6 +1085,38 @@ SCENARIO("A topic's other line in the host's next list leaves the guest's menu t
     party.As(party.Guest(), [&] { guestTalk.PlayerPicks(0); });
     party.Until([&] { return !hostTalk.Said.empty(); }, "the host's game says the guest's pick");
     CHECK((hostTalk.Said[0].Topic == cNewsOther.Topic && hostTalk.Said[0].Info == cNewsOther.Info));
+}
+
+// A row the guest's menu draws otherwise is refilled: the topic's new line said here before (grey, 35254's neverSaid),
+// or a line this game cannot build (the row goes, and a click on it would pick the next).
+SCENARIO("A topic's other line that changes the guest's rows refills its menu", "[dialogue]")
+{
+    Party party(1, SmokeWorld);
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& guest = Party::Engine(party.Guest());
+    Topics(party.Host());
+    Topics(party.Guest());
+    FakeDialogue& hostTalk = Dialogue(party.Host());
+    FakeDialogue& guestTalk = Dialogue(party.Guest());
+    party.As(party.Host(), [&] { host.LoadNpc(kGuard, kSmoke, {30.f, 40.f, 0.f}); });
+    party.Until([&] { return guest.CopiesOf(kGuard).size() == 1; }, "the guest's game has a copy of the guard");
+    party.As(party.Guest(), [&] { guestTalk.PlayerTalksTo(guest.CopiesOf(kGuard)[0]); });
+    party.Until([&] { return guestTalk.ListShown && guestTalk.Options == std::vector{kNews, kGoodbye}; }, "the guest's menu shows the party's list");
+
+    const IDialogueBridge::Option cSaid{.Topic = kNews.Topic, .Info = 0x2004, .Text = kNews.Text};
+    guestTalk.Said.push_back(cSaid);
+    uint32_t armed = guestTalk.VoiceReadies;
+    party.As(party.Host(), [&] { hostTalk.RebuildOptions({cSaid, kGoodbye}); });
+    party.Until([&] { return guestTalk.VoiceReadies > armed; }, "a line said here before: the row turns grey, the menu refills");
+
+    constexpr uint32_t cQuest = 0x7001;
+    const IDialogueBridge::Option cMissing{.Topic = kNews.Topic, .Info = 0x2005, .Text = kNews.Text};
+    guestTalk.LineQuest[cMissing.Info] = cQuest;
+    guestTalk.DialogueLoaded = [](uint32_t aQuest) { return aQuest != cQuest; };
+    armed = guestTalk.VoiceReadies;
+    party.As(party.Host(), [&] { hostTalk.RebuildOptions({cMissing, kGoodbye}); });
+    party.Until([&] { return guestTalk.VoiceReadies > armed && guestTalk.Options == std::vector{kGoodbye}; },
+                "a line the guest cannot build: its row goes, the menu refills");
 }
 
 // dialogue-refused-start: the guest's copy holds its owner's fight (copy combat groups), and its engine's activation

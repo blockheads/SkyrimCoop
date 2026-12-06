@@ -1,8 +1,8 @@
 #pragma once
 
-#include <algorithm>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -25,12 +25,17 @@ constexpr PickedDisplay DisplayPicked(double aMenuState) noexcept
                                          : PickedDisplay::Ignore;
 }
 
-// The menu shows each option's topic text, never its line: a random topic's other line in a new build (35285 after a
-// greeting) is the same list on screen, refilled for nothing (a voice ready: no pick for 750 ms).
-template <class TOption> bool SameOnScreen(const std::vector<TOption>& acShown, const std::vector<TOption>& acNew) noexcept
+// A row as the menu draws it (51515): its topic's text and colour (the Dialogue constructor 35254: neverSaid from the
+// line's saidOnce), never its line. A random topic's other line in a new build (35285 after a greeting) can draw the
+// same row; refilled, the menu would take no pick for 750 ms (its voice ready).
+struct ShownRow
 {
-    return std::ranges::equal(acShown, acNew, [](const TOption& acA, const TOption& acB) { return acA.Topic == acB.Topic && acA.Text == acB.Text; });
-}
+    uint32_t Topic{};
+    std::string Text;
+    bool NeverSaid{};
+
+    bool operator==(const ShownRow&) const noexcept = default;
+};
 
 constexpr bool NeedsRefill(bool aOptionsChanged, bool aListShown, bool aResuming = false) noexcept
 {

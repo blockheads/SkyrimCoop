@@ -861,13 +861,22 @@ guest: the menu showed 7F6BB with line A963E; same topics, same texts, another l
        -> ReplaceOptions: changed -> RefillMenu -> voice ready -> no pick for 750 ms, nothing new on screen
 ```
 
-A random topic (7F6BB "What have you got for sale?": lines A963D, A963E, 806A4) rolls its line at each build. The next
-round's build happened to roll the same line ("the party's list again, as the menu shows it: not refilled"). The menu
-shows a topic's text, never its line (51515 fills text and topic index), so the list on screen had not changed.
+A random topic (7F6BB "What have you got for sale?": lines A963D, A963E, 806A4) can roll another line at each build:
+the list build (35287) adds each topic through `AddTopic` (35303), which takes its line from `TESTopic` 25544, a random
+one of those passing for a random topic (read, "A topic's line for a player" above; that this roll is what changed here
+is inferred from the two lines measured). The next round's build happened to roll the same line ("the party's list
+again, as the menu shows it: not refilled").
 
-The fix (`DialogueMenuPolicy::SameOnScreen`, `DialogueBridge`'s `ReplaceOptions` and the fake's two checks): a list is
-the one shown when its topics and texts are; its lines are still set in the engine's options (`SetOptions`), so a pick
-says the new line. GameTests "A topic's other line in the host's next list leaves the guest's menu taking picks".
+What the menu draws of a row (read): 51515 fills the SWF with each option's text, `neverSaid` and topic index, never its
+line. The Dialogue constructor 35254 sets `neverSaid` (+0x49) from the line's `saidOnce` (+0x3A, at 0x1405ed8ae): a said
+line's row is grey. So another line can draw the same row, or the same text in another colour.
+
+The fix (`DialogueMenuPolicy::ShownRow`, `DialogueBridge`'s `ReplaceOptions`, the fake's `RowsOf`): the menu shows a
+list already when the rows built from it (lines this game cannot build left out) are the rows it drew: topic, text and
+colour. The engine's options still get the new lines (`SetOptions`), so a pick says them. GameTests "A topic's other
+line in the host's next list leaves the guest's menu taking picks" and "A topic's other line that changes the guest's
+rows refills its menu" (a row turned grey; a line the guest cannot build, whose row goes, so a click on the next row
+is not taken for it).
 
 ## Talking to a fighting NPC (1.7.104, 2026-12-04)
 

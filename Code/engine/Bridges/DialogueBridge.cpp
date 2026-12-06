@@ -48,6 +48,8 @@ bool s_hidden = false;
 bool s_keepConversation = false;
 // The options the open menu shows, when they came from another game (ShowList, the List filter).
 std::vector<IDialogueBridge::Option> s_shownElsewhere;
+// The rows those options built, as the menu draws them.
+std::vector<DialogueMenuPolicy::ShownRow> s_shownRows;
 // A show the List filter held (its aNewList, -1: none): the party's list, once here, is shown by it, since only the
 // engine's show (52857) takes the menu from its greeting to its list (a refill leaves it greeting; Tab then only skips).
 std::atomic<int8_t> s_heldShow{-1};
@@ -119,9 +121,9 @@ bool IsMenuShown() noexcept
 // (the Dialogue constructor 35254), no conditions tested. False: the open menu shows these already.
 bool ReplaceOptions(MenuTopicManager& aManager, const std::vector<IDialogueBridge::Option>& acOptions) noexcept
 {
-    const bool cShown = IsMenuShown() && DialogueMenuPolicy::SameOnScreen(s_shownElsewhere, acOptions);
     s_shownElsewhere = acOptions;
     std::vector<EngineOption*> options;
+    std::vector<DialogueMenuPolicy::ShownRow> rows;
     for (const auto& cOption : acOptions)
     {
         auto* pTopic = FormAs<TESTopic>(cOption.Topic);
@@ -130,10 +132,13 @@ bool ReplaceOptions(MenuTopicManager& aManager, const std::vector<IDialogueBridg
         {
             pBuilt->topicText.Set(cOption.Text.c_str());
             options.push_back(pBuilt);
+            rows.push_back({cOption.Topic, cOption.Text, pBuilt->neverSaid});
         }
         else
             spdlog::warn("Dialogue: option {:X} (info {:X}) cannot be shown here", cOption.Topic, cOption.Info);
     }
+    const bool cShown = IsMenuShown() && rows == s_shownRows;
+    s_shownRows = std::move(rows);
     aManager.SetOptions(options);
     return !cShown;
 }
@@ -274,6 +279,7 @@ TShowMenu* RealShowMenu = nullptr;
 uint64_t HookShowMenu(const char* acpSpeakerName)
 {
     s_shownElsewhere.clear();
+    s_shownRows.clear();
     if (s_startingHidden)
         return 0;
     s_hidden = false;
@@ -395,7 +401,10 @@ void HookShowList(bool aNewList)
         return;
     }
     if (!cList)
+    {
         s_shownElsewhere.clear();
+        s_shownRows.clear();
+    }
     // The open menu shows these already: filled again, it would take no pick for 750 ms.
     else if (pManager && !ReplaceOptions(*pManager, *cList))
     {

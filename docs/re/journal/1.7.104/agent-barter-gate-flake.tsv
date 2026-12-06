@@ -8,3 +8,6 @@ time	op	id	rva	item
 2026-12-06T19:35:48Z	local	37279	0x675930	{"func_addr": "0x140675930", "old": "v14", "new": "sheathAccepted"}
 2026-12-06T19:35:48Z	local	37279	0x675930	{"func_addr": "0x140675930", "old": "v17", "new": "actionData"}
 2026-12-06T21:28:04Z	read	40752	0x760e00	{"name": "ActorState::Func21_40752"}
+2026-12-06T21:55:39Z	read		0x5debb0	{"name": "ShaderReferenceEffect::Update"}
+2026-12-06T21:55:47Z	read	35254	0x5ed830	{"name": "coop_construct"}
+2026-12-06T21:56:05Z	comment		0x5ed8ae	{"addr": "0x1405ed8ae", "comment": "neverSaid (+0x49) = the info's saidOnce (+0x3A) is 0: the row's colour in the menu (51515 passes it; said rows grey). So two lines of one topic can show the same text in different colours. Read 2026-12-06."}
