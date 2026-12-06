@@ -2907,9 +2907,9 @@ class KillMoveTableTests(unittest.TestCase):
     """The kill move table and the measures kill_move_on takes per kill move (docs/re/systems/kill-moves.md)."""
 
     @staticmethod
-    def trace(offsets):
+    def trace(offsets, blow="KillActor"):
         """Two games' pairs: each game's attacker at the origin, the victim at `offsets[game]` (gap, height) from it,
-        from that game's own kill move start; the client's clip starts 0.3 s later (a copy's lag)."""
+        from that game's own kill move start, its `blow` event at 1.5 s; the client's clip starts 0.3 s later (a copy's lag)."""
         from coop_harness.objects import AnimTrace
         trace = AnimTrace.__new__(AnimTrace)
         trace.entries, trace.session = [], MagicMock()
@@ -2920,7 +2920,7 @@ class KillMoveTableTests(unittest.TestCase):
                 gap, height = offsets[game](step * 0.1)
                 trace.entries.append({"game": game, "who": "attacker", "kind": "pos", "time": t, "pos": [0, 0, 0], "yaw": 0.0})
                 trace.entries.append({"game": game, "who": "victim", "kind": "pos", "time": t, "pos": [0, gap, height], "yaw": 3.14})
-            trace.entries.append({"game": game, "who": "victim", "kind": "graph", "event": "KillActor", "time": start + 1.5})
+            trace.entries.append({"game": game, "who": "victim", "kind": "graph", "event": blow, "time": start + 1.5})
         return trace
 
     def test_a_copy_behind_its_owner_by_its_lag_shows_the_pair_alike(self):
@@ -2935,6 +2935,13 @@ class KillMoveTableTests(unittest.TestCase):
         higher = lambda t: (60.0, 30.0 if t < 1.55 else 90.0)
         apart = kill_move_apart(self.trace({"": lambda t: (60.0, 0.0), "client": higher}), "", "client")
         self.assertEqual(apart["height"], 30.0)
+
+    def test_a_clip_without_killactor_is_measured_to_its_killmoveend(self):
+        from coop_harness.actions.combat import kill_move_apart
+        # Vanilla pa_KillMove2HMSlash: no KillActor, the kill at KillMoveEnd (kill-moves.md); its fall is not the pair's.
+        higher = lambda t: (60.0, 0.0 if t < 1.55 else 50.0)
+        apart = kill_move_apart(self.trace({"": lambda t: (60.0, 0.0), "client": higher}, blow="KillMoveEnd"), "", "client")
+        self.assertEqual(apart["height"], 0.0)
 
     def test_the_table_has_each_weapons_kill_moves_on_a_person(self):
         from coop_harness.actions.combat import KILL_MOVE_TABLE, KILL_MOVE_WEAPONS

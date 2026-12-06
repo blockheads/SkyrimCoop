@@ -249,3 +249,20 @@ TEST_CASE("A grant naming a claim's member replaces that claim; held blows go by
     // A ride is no kill move: a hit between rider and horse is no kill move's blow.
     CHECK_FALSE(claims.Holds(2, 5, Payloads::Claim::kKillMove));
 }
+
+TEST_CASE("A copy's half of a kill move is left to its attacker's pair on this game", "[copies][replay-state][kill-move]")
+{
+    CHECK(ReplayState::HalfLeftToPair("pa_KillMoveI", true));
+    CHECK_FALSE(ReplayState::HalfLeftToPair("pa_KillMoveI", false)); // no attacker here: its half is all there is
+    CHECK_FALSE(ReplayState::HalfLeftToPair("KillMoveI", true));     // the attacker's own action
+    CHECK_FALSE(ReplayState::HalfLeftToPair("HorseEnter", true));    // a mount's pair: not a kill move
+    CHECK_FALSE(ReplayState::HalfLeftToPair("", true));
+}
+
+TEST_CASE("A copy in a kill move before its pair takes its owner's plain actions unplayed", "[copies][replay-state][kill-move]")
+{
+    CHECK(ReplayState::HeldBeforePair(true, false, false));
+    CHECK_FALSE(ReplayState::HeldBeforePair(true, true, false));  // in its pair: as before (HeldByPair, once staged)
+    CHECK_FALSE(ReplayState::HeldBeforePair(true, false, true));  // a pair's own action
+    CHECK_FALSE(ReplayState::HeldBeforePair(false, false, false)); // no kill move: played
+}

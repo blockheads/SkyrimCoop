@@ -94,11 +94,28 @@ Read in IDA for one-simulator.md piece 3 (names and comments in the database, jo
 
 ## Removing (read)
 
-`InventoryChanges::RemoveItem` (16059). Given a list, it takes from that list. Given none (past `LABEL_286`), it takes
-only the loose count: base container count + entry delta, minus every list's count (the non-stackable ones summed there,
-the stackable ones by `InventoryEntryData::CountStackableListsPruned` 0x14022AF40). So an item held in a list is never
-taken by a plain removal. `SetCarriedStacks` (Bridges/ContainerItems) removes through a plain list when the loose count
+`InventoryChanges::RemoveItem` (16059). Given a list, it takes from that list. Given none (past `LABEL_286`,
+0x14022ebe0), it takes the loose count first: base container count + entry delta, minus every list's count (the
+non-stackable ones summed there, the stackable ones by `InventoryEntryData::CountStackableListsPruned` 0x14022AF40).
+What that does not cover it takes from the entry's lists in list order (`LABEL_408`, 0x14022f24d); on the player its
+worn lists are skipped while the unworn ones cover the rest. Corrected 2026-12-04 (read in IDA, and measured: the
+console's `player.removeitem` took the player's only stack, a `[Q] Bucket`); this section said a plain removal never
+takes a listed stack. `SetCarriedStacks` (Bridges/ContainerItems) removes through a plain list when the loose count
 runs out.
+
+### A removal given no list, as sent (2026-12-04)
+
+The console's `removeitem` of a base item reaches `TESObjectREFR::RemoveItem` (19689, which passes its list
+unchanged to 16059) with no list (measured: `party-item-removed-by-script`, an unworn `[Q]` stack). Papyrus differs
+(journal of 2026-11-23): a reference item goes from the functor (56098) to 16061, not this path; a base item goes
+through 56647, which can pass a worn stack's list first (then 19689 has a list, sent as that stack). Our hook given
+no list also returns to the engine at once when the holder has no inventory changes (16039), as 19689 does. Our hook used to send it as a plain `-n`, so a `[Q]` stack it took
+never reached `HostPartyItems` as the party's: every other player and copy kept its mirror (the cleanup leftovers of
+`party-quest-item-*`, `alias-item-guest-drops`, `alias-key-taken-guest`, and the same for a quest's script taking a
+quest item). Now `HookRemoveInventoryItem` given no list reads the holder's stacks of the item before and after the
+engine's removal and sends the difference (`ItemChanges::Diff`, as tempering does), each change named as the stack it
+took. Tests: GameTests "A script takes the party's item from a player: nobody carries it" (the fake's `LosesItem`
+takes loose first, then the lists: `FakeEngine::RemovesUnlisted`); duo `party-item-removed-by-script`.
 
 ## A base container's leveled lists (measured)
 
@@ -407,6 +424,53 @@ an item arrives on a player (PartyItems::KindOf, decided on the host)
 each game, OnNotifyItemGift: its own player gets it silently (key: only if none), worn if the story dressed the
   finder; its items part carries it to its copies
 ```
+
+### A guest's sale of a party item (2026-12-04, IDA 1.7.104, read)
+
+`BarterMenu__ItemSelect` (50951, 0x1409014E0, ours; registered by 50947) sells through the player's `RemoveItem`
+(vfunc +0x2B0, 19689) with reason 2, the stack's own list, and as target the merchant's vendor chest (its faction
++0x168, the faction's +0xD0) when it has one, else the merchant; then the merchant's gold moves through 13771
+(0x1401C2590; a purchase moves the item through it too). Our hook on 19689 puts that target in the event
+(`InventoryChangeEvent::MovedWith`), and a guest names an actor target in its request (`MovedWithActor`). The host's player holds the real stack, so a guest's sale used to only lower the party's
+count: no merchant on the host held the sword to buy back (`party-item-sold-guest`).
+
+```text
+guest: BarterMenu__ItemSelect -> 19689(player, "[Q] Iron Sword", reason 2, list, target)
+  -> RequestInventoryChanges { -1, MovedWithActor = the merchant's session id (or a vendor chest's id) }
+host: HostPartyItems::Change -> PutWhereMoved (a host's NPC or a world object, not a player)
+  -> HostEngine::TransferContainer's party put: the host's player's real stack moved there, alias and all
+  -> NotifyPartyItem: every player's mirror gone; the merchant's copy follows by its reconcile
+```
+
+- Only an actor target is put: a world container (a vendor chest) reports its own change (`GuestWorldState`,
+  `ContainerChangeRequest`, the mirror stack with it), and a put as well would leave two there.
+- Not for a host script moving a guest copy's mirror (the host's engine moved it already), nor to a player (a give:
+  the count only).
+- The put moves one list at a time until nothing more moves; what the merchant did not take (gone, unloaded) stays
+  the party's, and the seller's mirror comes back with the count.
+
+GameTests "A guest sells the party's item to a merchant", HostAuthorityTests "A guest sells the party's item".
+
+### A guest buying back a party item (2026-12-05, IDA 1.7.104, read)
+
+A purchase (13771, 0x1401C2590) walks barter's stock entry for the item; for each list it reads the list's original
+holder (the merchant, or its vendor chest) and calls that holder's `RemoveItem` (+0x2B0, 0x1401c2814) with reason 2,
+the list, and the player as target. 16059 moving to a target calls the target's `AddObjectToContainer` (+0x2D0) with
+the owner as its from-reference (0x14022f1a0; `a1[1]` stored at 0x14022f18b). Our add hooks (37525 and 19688) pass
+that to the event (`InventoryChangeEvent::MovedWith`), and a guest names an actor source in its arrival
+(`MovedWithActor`).
+
+```text
+guest: 13771 -> merchant copy's 19689(item, reason 2, list, target player) -> player's 37525(..., from = the copy)
+  -> RequestInventoryChanges { +1 "[Q] Iron Sword", MovedWithActor = the merchant's session id }
+host: HostPartyItems::Change -> TookWhereMoved (a host's NPC, not a player)
+  -> HostEngine::TransferContainer's take: an alias's stack moves to the host's player (MoveAliasStack), else it
+     only leaves the merchant and the host's player gets one (AddPartyItem)
+```
+
+Without it the merchant copy's removal was ignored (a copy's items are its owner's) and the host only added one to
+its player, the sold sword staying on its merchant: two. GameTests "A guest sells the party's item", section "the
+seller buys it back"; HostAuthorityTests "A guest buys the party's item back"; duo `party-item-bought-back-guest`.
 
 ## A player's drop a quest takes (2026-12-06, IDA 1.7.104, read; Skyrim.esm and the DLCs, scanned)
 

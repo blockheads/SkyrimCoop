@@ -91,7 +91,7 @@ void HookAddInventoryItem(TESObjectREFR* apThis, TESBoundObject* apItem, ExtraDa
 }
 
 // An item leaving aRef's inventory, as InventoryService sends it.
-void SendRemoval(TESObjectREFR* apRef, TESBoundObject* apItem, int32_t aCount, ExtraDataList* apExtraList) noexcept
+void SendRemoval(TESObjectREFR* apRef, TESBoundObject* apItem, int32_t aCount, ExtraDataList* apExtraList, const TESObjectREFR* apTarget) noexcept
 {
     Inventory::Entry item{};
     item.BaseId = ItemId(apItem->formID).value_or(GameId{});
@@ -101,7 +101,27 @@ void SendRemoval(TESObjectREFR* apRef, TESBoundObject* apItem, int32_t aCount, E
         apRef->GetItemFromExtraData(item, apExtraList);
     }
     item.Count = -aCount;
-    World::Post(InventoryChangeEvent(apRef->formID, std::move(item)));
+    InventoryChangeEvent event(apRef->formID, std::move(item));
+    event.MovedWith = apTarget ? apTarget->formID : 0;
+    World::Post(std::move(event));
+}
+
+// The holder's stacks of the item before and after aCall, the difference raised as item changes (ItemChanges::Diff).
+template <class TCall> static auto SendsTaken(TESObjectREFR* apOwner, TESBoundObject* apItem, const TESObjectREFR* apTarget, TCall&& aCall)
+{
+    // 19689 returns early with no changes (16039): read nothing that would make them (16040).
+    if (!apOwner->FindContainerChanges())
+        return aCall();
+    const auto cStacks = [&] { return apOwner->GetInventory([apItem](TESForm& aForm) { return &aForm == apItem; }).Entries; };
+    const auto cBefore = cStacks();
+    auto result = aCall();
+    for (auto& change : ItemChanges::Diff(cBefore, cStacks()))
+    {
+        InventoryChangeEvent event(apOwner->formID, std::move(change));
+        event.MovedWith = apTarget && event.Item.Count < 0 ? apTarget->formID : 0;
+        World::Post(std::move(event));
+    }
+    return result;
 }
 
 static std::atomic<bool> s_movesContainerItems{true};
@@ -132,8 +152,15 @@ HookRemoveInventoryItem(TESObjectREFR* apThis, BSPointerHandle<TESObjectREFR>* a
     }
     const bool cPlayerDrop = aReason == ITEM_REMOVE_REASON::kDropping && apItem && apThis == PlayerCharacter::Get() &&
                              !ScopedInventoryOverride::IsOverriden();
+    // No list: 16059 takes loose ones, then stacks with extra data (a "[Q]" one): what it took is read after.
+    if (!ScopedInventoryOverride::IsOverriden() && !cPlayerDrop && apItem && !apExtraList)
+    {
+        ScopedItemRemovalOverride _;
+        return SendsTaken(apThis, apItem, apMoveToRef,
+                          [&] { return RealRemoveInventoryItem(apThis, apResult, apItem, aCount, aReason, apExtraList, apMoveToRef, apDropLoc, apRotate); });
+    }
     if (!ScopedInventoryOverride::IsOverriden() && !cPlayerDrop)
-        SendRemoval(apThis, apItem, aCount, apExtraList);
+        SendRemoval(apThis, apItem, aCount, apExtraList, apMoveToRef);
 
     spdlog::debug("Removing inventory item {:X} from {:X}", apItem->formID, apThis->formID);
 
@@ -202,7 +229,7 @@ BSPointerHandle<TESObjectREFR>* HookRemoveFromInventory(ExtraContainerChanges::D
         return apResult;
     }
     if (pOwner && apItem && aCount > 0 && !ScopedInventoryOverride::IsOverriden() && !ScopedItemRemovalOverride::IsOverriden())
-        SendRemoval(pOwner, apItem, aCount, apExtraList);
+        SendRemoval(pOwner, apItem, aCount, apExtraList, apMoveToRef);
     const ItemMenuWatch::Change cChange(pOwner); // it may free a list an open item menu lists
     return RealRemoveFromInventory(apThis, apResult, apRef, apItem, aCount, aReason, apExtraList, apMoveToRef, apDropLoc, apDropRef);
 }

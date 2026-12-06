@@ -356,6 +356,18 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   NPC to the reference the cell made again and destroyed it there (19529, 12095), under the old reference or a held
   copy. Caught with the heap guard on 0x268-byte blocks; a temporary base is no longer recorded (`BaseChange.h`,
   UnitTests `[base-change]`, `leveled-copy-base.md`).
+- **Done 2026-12-04: party items and barter** (agent/party-items-barter, the duo flows of the run of 2026-12-03).
+  - A script's or the console's `RemoveItem` with no list takes the party's named stack once no loose one is left
+    (16059); our hook now sends what it took, so the mirrors go too (`inventory-changes.md`, "A removal given no
+    list, as sent"; GameTests "A script takes the party's item", `party-item-removed-by-script`).
+  - A guest's sale of a party item to a host's NPC: the host's player's real stack goes to the merchant (a vendor
+    chest still gets the mirror), and a guest's purchase of it takes it back (`inventory-changes.md`, "A guest's sale
+    of a party item" and "A guest buying back a party item"; `party-item-bought-back-guest`; GameTests and HostAuthorityTests "A guest sells the party's item",
+    `party-item-sold-guest`).
+  - A guest's game hung at barter after the merchant copy's reconcile: barter's stock still held a freed list. The
+    holder's lists leave the stock first (`item-menus.md`, "Barter's stock and a copy's reconcile"; UnitTests
+    `[GameListUnlink]`, `guest-barter-follows-merchant-stock`).
+  - `journey-town-visit` now expects a purchase from the guest's own gold (the gold rule of 2026-12-02).
 - **Done 2026-12-03: a guest's crash on a copy's save as it unloads** (playtest 2026-12-02, Riverwood, `+0x499C10`).
   A copy taking its do-nothing package removed `ExtraPackage` and left its `ExtraPackageData`; the save as the
   reference unloaded or an alias let it go read a null package. The copy keeps both now
@@ -524,6 +536,25 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   slept short of its rest by its own physics is steered back (`RestPlacer`). The rest were tests tuned to 1 ms frames:
   frame counts retuned to seconds, waits on state instead of fixed frames; the fake's instance pair ends at its
   clip's length without a blow.
+- **2026-12-05: bodies, drags and kill moves, part 2.** A dead player's kept weapon anchored its corpse (vanilla's
+  corpses drag freely stripped, 46 to 69 units in a second, and stall with a shield or two-hander): its bodies now leave
+  collision while dead (hook after `KillImpl` 37896). A rest of a dragged corpse waits while any bone of it is this
+  game's. Kill moves: vanilla's `2HMSlash` sends no `KillActor` (its victim dies at `KillMoveEnd`), which the check now
+  takes as its blow. `death-wipe-host-loads` saves its checkpoint from the Journal (a console save is no Load list
+  row). The drag aims at the spine from both sides, standing then crouched, then from the
+  body's ends (an arm across the trunk took the crosshair); the kill-move table runs on open floor. Duo:
+  `death-wipe-host-loads` 9 of 9, the drags 12 of 12, `kill-moves-by-weapon` held a pair now and then: the host's copy of a
+  guest's taken victim, in its kill move before the pair, loaded its owner's in-pair variables (`bIsSynced`) with a
+  replayed action (a move, a draw, its own half sent by the take), and the attacker's pair was refused on it. Such a
+  copy now takes those unplayed (`ReplayState::HeldBeforePair`, `HalfLeftToPair`; two GameTests flows). `drag_npc_corpse` and
+  `kill_move_ragdoll` run alone in a game with no session (`vanilla_start(plugin=true)`).
+- **2026-12-04: bodies, drags and kill moves.** A dead ragdoll stays powered and its motors follow each game's own
+  pose (58291, 0x140BF07E0), so a copy put at its owner's rest is now put again and slept in the same update
+  (`RestPlacer::kPutAsleep`). A mover's rest of a corpse is put whole (it waits while any bone is this game's) and ends
+  with it: one for this game's own actor up again is dropped (it steered the next corpse back). The harness kills `kill_player`'s victim in the hall, not the archway (walls held the drag),
+  grabs by a trunk bone and tells a short drag from one that never reached the owner; `kill-moves-by-weapon` waits
+  for the copy at its owner's rest. `kill-moves-by-weapon` 3 of 3 for its ragdoll rows, the drags 4 of 6
+  (`docs/bugs.md`: A guest's drag of the dead host, A kill move held past its blow).
 - **2026-12-03: the timed full run** (`docs/audit/timed-run-2026-12-03.md`, on `33f1a121a`): the default run's 261
   flows in 88 min, 224 passed; then the seven fixed-but-unrun flows and the audit's mixed ones 5x shuffled (47 min).
   Proven: `guest-cannot-load`, `dialogue-nobody-moves`, `guest-crime-flags`, `guest-lockpick-party-alarm` and 8 mixed

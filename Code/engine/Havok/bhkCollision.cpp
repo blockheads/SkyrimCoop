@@ -317,6 +317,22 @@ std::optional<uint16_t> SetBodyGroup(bhkWorldObject& aBody, uint16_t aGroup) noe
     return cWas;
 }
 
+bool SetBodyLayer(bhkWorldObject& aBody, uint8_t aLayer) noexcept
+{
+    hkpRigidBody* pBody = aBody.referencedObject;
+    bhkWorld* pWorld = pBody ? WorldOf(*pBody) : nullptr;
+    if (!pWorld)
+        return false;
+    {
+        BSWriteLockGuard _(pWorld->worldLock);
+        pBody->collidable.collisionFilterInfo = (pBody->CollisionFilterInfo() & ~0x7Fu) | (aLayer & 0x7Fu);
+    }
+    using TUpdateCollisionFilter = void(bhkWorldObject*);
+    POINTER_SKYRIMSE(TUpdateCollisionFilter, s_updateCollisionFilter, 77794);
+    s_updateCollisionFilter(&aBody);
+    return true;
+}
+
 bool FreeBody(bhkNiCollisionObject& aCollision, hkpRigidBody::MotionType aMotion, const glm::vec3& acLinearVelocity,
               const glm::vec3& acAngularVelocity, bool aAsleep) noexcept
 {

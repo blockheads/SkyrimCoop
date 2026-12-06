@@ -282,7 +282,7 @@ Inventory::Entry FakeHostEngine::TransferContainer(const ContainerTransferReques
     const int32_t cAvailable = cTake ? (acRequest.ContainerActorId ? engine.CountOf(cContainer, cItem) : engine.ContainerCountOf(cContainer, cItem)) : engine.CountOf(cPlayer, cItem);
     moved.Count = std::min(std::abs(moved.Count), cAvailable) * (cTake ? 1 : -1);
     // As HostEngine::TransferContainer: a put of a party item's mirror moves the host's player's real stack.
-    if (!cTake && moved.Count && PartyItems::IsParty(moved) && !acRequest.ContainerActorId)
+    if (!cTake && moved.Count && PartyItems::IsParty(moved))
     {
         auto& entries = engine.Actors.at(FakeEngine::kPlayer).Items.Entries;
         auto it = std::ranges::find_if(entries, [&](const auto& acEntry) {
@@ -302,13 +302,18 @@ Inventory::Entry FakeHostEngine::TransferContainer(const ContainerTransferReques
             real.Count = cCount;
             if ((it->Count -= cCount) <= 0)
                 entries.erase(it);
-            auto& reference = engine.References.at(cContainer);
-            std::vector<Inventory::Entry> stacks;
-            for (const auto& cStack : reference.Stacks)
-                if (cStack.BaseId == moved.BaseId)
-                    stacks.push_back(cStack);
-            stacks.push_back(real);
-            engine.SetItems(cContainer, cItem, reference.Items[cItem] + cCount, stacks);
+            if (acRequest.ContainerActorId) // a sale's merchant
+                engine.GetsItem(cContainer, real);
+            else
+            {
+                auto& reference = engine.References.at(cContainer);
+                std::vector<Inventory::Entry> stacks;
+                for (const auto& cStack : reference.Stacks)
+                    if (cStack.BaseId == moved.BaseId)
+                        stacks.push_back(cStack);
+                stacks.push_back(real);
+                engine.SetItems(cContainer, cItem, reference.Items[cItem] + cCount, stacks);
+            }
             if (const auto cAlias = engine.AliasStacks.find({FakeEngine::kPlayer, cItem}); cAlias != engine.AliasStacks.end())
             {
                 engine.AliasStacks[{cContainer, cItem}] = cAlias->second;

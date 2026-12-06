@@ -511,7 +511,13 @@ class PhysicsActions:
         try:
             ctx.wait_for(f"[{where}] the copy {copy:X} lies as the {who}'s body ({len(rest)} bones)", lies_as_owner, 10)
         except TestFailure:
-            raise ctx.failure(f"[{where}] the copy {copy:X} does not lie as the {who}'s body: {apart.get('now')}") from None
+            def driver(instance, form):
+                found = (ctx.game(instance).rpc({"cmd": "ragdoll", "actor": form}) or {}).get("driver") or {}
+                return {key: found.get(key) for key in ("powered", "rigid_body", "tracks")}
+            since = ctx.ragdoll_apart(rest, ctx.ragdoll_of(owner, actor)) or "none"
+            raise ctx.failure(f"[{where}] the copy {copy:X} does not lie as the {who}'s body: {apart.get('now')}; "
+                              f"the owner's own bones moved since its rest: {since}; "
+                              f"drivers: owner {driver(owner, actor)}, copy {driver(other, copy)}") from None
 
 
     def bones_off_bodies(ctx, bodies, whose):

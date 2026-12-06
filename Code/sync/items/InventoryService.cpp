@@ -142,6 +142,9 @@ void InventoryService::OnInventoryChangeEvent(const InventoryChangeEvent& acEven
     request.StoryGiven = acEvent.StoryGiven;
     request.AliasHeld = acEvent.AliasHeld;
     request.Wear = cArrival && acEvent.StoryWorn;
+    // A party stack sold or given to an actor, or bought back from one: the host moves its real one so (HostPartyItems).
+    if (acEvent.MovedWith && PartyItems::IsParty(acEvent.Item))
+        request.MovedWithActor = Utils::GetSessionIdByFormId(acEvent.MovedWith).value_or(0);
     if (cArrival && m_decidesArrival &&
         m_decidesArrival(cItemId, m_formBridge.GetFormType(cItemId), acEvent.Item.IsQuestItem, acEvent.StoryGiven, acEvent.AliasHeld))
     {

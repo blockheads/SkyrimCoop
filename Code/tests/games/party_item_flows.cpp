@@ -599,3 +599,67 @@ SCENARIO("A guest's pickup of an item a quest counts is heard by the host's play
         CHECK(host.AliasItemEvents.size() == 1); // its engine raises its own
     }
 }
+
+SCENARIO("A script takes the party's item from a player: nobody carries it", "[party-items]")
+{
+    // RemoveItem with no list (a quest's script, the console) takes the named stack once no loose one is left (16059).
+    for (const bool cByGuest : {false, true})
+    {
+        DYNAMIC_SECTION((cByGuest ? "from the guest's player" : "from the host's player"))
+        {
+            Party party(1, SmokeWorld);
+            NameSword(party);
+            FakeEngine& host = Party::Engine(party.Host());
+            FakeEngine& guest = Party::Engine(party.Guest());
+            const auto cGames = {&party.Host(), &party.Guest()};
+            party.Until([&] { return PlayerCopies(host).size() == 1 && PlayerCopies(guest).size() == 1; }, "each game has the other's player");
+            party.As(party.Host(), [&] {
+                Inventory::Entry tagged;
+                tagged.BaseId = GameId(0, kSword);
+                tagged.Count = 1;
+                tagged.ExtraName = kTagged;
+                host.GetsItem(FakeEngine::kPlayer, tagged);
+            });
+            party.Until([&] { return AllCarry(cGames, 1); }, "every player carries the party's sword", [&] { return Swords(cGames); });
+
+            World& taker = cByGuest ? party.Guest() : party.Host();
+            party.As(taker, [&] { Party::Engine(taker).LosesItem(FakeEngine::kPlayer, kSword, 1); });
+            party.Until([&] { return AllCarry(cGames, 0) && AllCarryPlain(cGames, 0); }, "nobody carries the party's sword",
+                        [&] { return Swords(cGames); });
+        }
+    }
+}
+
+SCENARIO("A guest sells the party's item to a merchant: the host's merchant holds the real one", "[party-items]")
+{
+    // party-item-sold-guest: the sale's removal names the merchant (BarterMenu__ItemSelect); the host puts its real stack there.
+    Party party(1, SmokeWorld);
+    NameSword(party);
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& guest = Party::Engine(party.Guest());
+    const auto cGames = {&party.Host(), &party.Guest()};
+    uint32_t merchant = 0;
+    party.As(party.Host(), [&] { merchant = host.LoadNpc(0x13BA1, 0x31D2E, {}); });
+    party.Until([&] { return PlayerCopies(host).size() == 1 && PlayerCopies(guest).size() == 1 && guest.CopiesOf(0x13BA1).size() == 1; },
+                "each game has the other's player and the guest has Belethor");
+    const uint32_t cCopy = guest.CopiesOf(0x13BA1)[0];
+    Inventory::Entry tagged;
+    tagged.BaseId = GameId(0, kSword);
+    tagged.Count = 1;
+    tagged.ExtraName = kTagged;
+    party.As(party.Host(), [&] { host.GetsItem(FakeEngine::kPlayer, tagged); });
+    party.Until([&] { return AllCarry(cGames, 1); }, "every player carries the party's sword", [&] { return Swords(cGames); });
+
+    party.As(party.Guest(), [&] { guest.Sells(FakeEngine::kPlayer, tagged, cCopy); });
+    const auto cHeld = [&] { return Swords(cGames) + std::format("merchant {} copy {}", PartyCopies(host, merchant), PartyCopies(guest, cCopy)); };
+    party.Until([&] { return AllCarry(cGames, 0) && PartyCopies(host, merchant) == 1 && PartyCopies(guest, cCopy) == 1; },
+                "nobody carries the party's sword, the host's merchant holds it to buy back", cHeld);
+
+    SECTION("the seller buys it back: the party's again, the merchant's gone")
+    {
+        party.As(party.Guest(), [&] { guest.Buys(FakeEngine::kPlayer, tagged, cCopy); });
+        party.Until([&] { return AllCarry(cGames, 1) && PartyCopies(host, merchant) == 0 && PartyCopies(guest, cCopy) == 0; },
+                    "every player carries the party's sword once, no merchant holds it", cHeld);
+        CHECK(host.CountOf(FakeEngine::kPlayer, kSword) == 1);
+    }
+}
