@@ -821,21 +821,25 @@ Size: small. Needs: the duo.
 
 ### A kill move held past its blow
 
-`kill-moves-by-weapon`, its ragdoll rows all right since 2026-12-04 (the copy put at its owner's rest and slept in
-one update, `physics.md`, "A dead ragdoll's powered joints"). The host's `2HMSlash` rows were the check's: that clip
-sends no `KillActor` in vanilla either, its victim dies at `KillMoveEnd` (`kill-moves.md`, "A clip without
-`KillActor`"), and the check now takes that as its blow; 3 of 3 since (2026-12-05). Not seen since, left from
-2026-12-04: the guest's `pa_KillMove2HWB` (Dawnguard war axe `13981`) on a bandit: on the host the attacker still in
-the kill move (`bIsSynced`), the victim standing 1.77 s past its clip's `KillActor` on the guest; another run, the
-host's `pa_KillMove1HMStabUpFace` and `pa_KillMoveH2HBodySlam` gave no `KillActor` on either game (whether those
-clips send one in vanilla is not read: `kill_move_ragdoll` with `alone`). 2026-12-05, once each in 3 runs: the host's
-swing with `12EB7` on a draugr `23ABE` started no kill move (`should_attack_kill` true); after the host's
-`pa_KillMoveH2HBodySlam` the guest's copy's 18 bodies still awake at the end.
+`kill-moves-by-weapon`, 2 of 3 on open floor (2026-12-05). Its ragdoll rows all right since 2026-12-04 (the copy put
+at its owner's rest and slept in one update, `physics.md`, "A dead ragdoll's powered joints"); the host's `2HMSlash`
+rows were the check's (that clip sends no `KillActor` in vanilla either, its victim dies at `KillMoveEnd`,
+`kill-moves.md`, "A clip without `KillActor`"); the host's swing on the wolf that started no kill move stood 40
+degrees off the wolf's front at the stage's edge (the table now runs on open floor).
 
-Agent task: trace one of those rows (`kill_move_ragdoll`, the animation trace) and read whether the victim's clip
-reached its `KillActor` annotation and who ends the pair.
+Left, once in 3: the guest's `pa_KillMoveI` (dagger) on a bandit held on the host. The guest's lent victim took its
+half, then its AI's `WeapEquip` one frame into the pair. On the host both are copies: the attacker's copy goes off its
+stream to play the pair (`ReplayState::PairOnStream`, a taken victim) and waits for its clips, while the victim's copy
+stays on its stream until the pair's start puts it in the pair (`HookSendEvent`, `InPair`). The draw came in that gap:
+the victim's copy drew, and the attacker's `pa_KillMoveI` was refused (`Copy ... refused replayed action`). The host
+never saw the blow; its take-back waited out the pose hold (1.5 s, `cPoseHoldMs`), so the guest's victim stood 1.79 s
+past its `KillActor` (trace `20261205-184258-kill-move-on`). The guest's `pa_KillMove2HWB` row of 2026-12-04 had the
+same marks (1.77 s). Not seen since 2026-12-05 and left from before: the host's `pa_KillMoveH2HBodySlam` gave no
+`KillActor`, and once the guest's copy's 18 bodies were still awake at the end.
 
-Size: small. Needs: the duo.
+Agent task: hold the victim's copy off its stream from its half's action when its partner's copy plays the pair here
+(a GameTests flow: a draw on the victim's stream between its half and the attacker's play), and read whether
+`H2HBodySlam` sends a `KillActor` in vanilla (`kill_move_ragdoll` with `alone`).
 
 ### A claimed kill's victim holds its pose for the host's replay
 
@@ -1225,17 +1229,16 @@ after its staging fix. When it shows again, give it its own entry.
 
 ### A guest's drag of the dead host
 
-`guest-drags-dead-host` and `host-drags-dead-guest`, 4 of 6 (2026-12-05). Fixed: the kept weapon anchored a dead
-player's corpse (its bodies now leave collision while dead) and a pelvis grab pulled sideways pivots the body (the
-harness aims at the spine, nudging the crosshair, from both sides); every drag that held a trunk bone moved the body
-23 to 69 units and the owner's body followed (`physics.md`, "Dragging a corpse"). Left, once each in 6:
-
-- The crosshair found no trunk bone from either side: an arm lying across it (bone 14 or 16) took the ray.
-- The copy lay apart from its owner after the drag: one bone 3 to 6 degrees off at the same place (bones 8, 13, 14,
-  16 in different runs), past the check's 0.05 rad; once the owner's own bones had moved since its rest too.
+`guest-drags-dead-host` and `host-drags-dead-guest`, 12 of 12 since the fixes (2026-12-05). Fixed: the kept weapon
+anchored a dead player's corpse (its bodies now leave collision while dead), a pelvis grab pulled sideways pivots the
+body, and an arm lying across the trunk (bone 14 or 16) took the crosshair: the harness aims at the spine from both
+sides, standing then crouched, then from the head and the feet; every drag moved the body 6 to 58 units and the
+owner's body followed (`physics.md`, "Dragging a corpse"). Left, seen twice in 6 runs before and not in the 12 since:
+the copy lay apart from its owner after the drag, one bone 3 to 6 degrees off at the same place (bones 8, 13, 14, 16
+in different runs), past the check's 0.05 rad; once the owner's own bones had moved since its rest too.
 
 Agent task: read what turns one bone of a copy put at its owner's rest a few degrees (the joint motors, `physics.md`,
-"A dead ragdoll's powered joints"), and aim the drag past a lying arm (a crouched eye, or the head end).
+"A dead ragdoll's powered joints").
 
 Size: small. Needs: the duo.
 

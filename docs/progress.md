@@ -496,8 +496,10 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   collision while dead (hook after `KillImpl` 37896). A rest of a dragged corpse waits while any bone of it is this
   game's. Kill moves: vanilla's `2HMSlash` sends no `KillActor` (its victim dies at `KillMoveEnd`), which the check now
   takes as its blow. `death-wipe-host-loads` saves its checkpoint from the Journal (a console save is no Load list
-  row). Duo: `death-wipe-host-loads` 6 of 6, `kill-moves-by-weapon` 4 of 6 (other rows), the drags 4 of 6
-  (`docs/bugs.md`: A guest's drag of the dead host, A kill move held past its blow). `drag_npc_corpse` and
+  row). The drag aims at the spine from both sides, standing then crouched, then from the
+  body's ends (an arm across the trunk took the crosshair); the kill-move table runs on open floor. Duo:
+  `death-wipe-host-loads` 9 of 9, the drags 12 of 12, `kill-moves-by-weapon` 2 of 3 (a victim's copy drew between its
+  half and the attacker's play on the host; `docs/bugs.md`: A kill move held past its blow). `drag_npc_corpse` and
   `kill_move_ragdoll` run alone in a game with no session (`vanilla_start(plugin=true)`).
 - **2026-12-04: bodies, drags and kill moves.** A dead ragdoll stays powered and its motors follow each game's own
   pose (58291, 0x140BF07E0), so a copy put at its owner's rest is now put again and slept in the same update

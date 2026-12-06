@@ -1095,6 +1095,12 @@ class CombatActions:
         if not spots:
             raise ctx.failure(f"[{dragger or 'host'}] no spot beside the body's trunk on its floor (bearings {across:.0f}, "
                               f"{(across + 180) % 360:.0f})")
+        # Its ends last, pulled along its length: past the head or the feet when its arms hide the trunk from the sides.
+        ends = {}
+        for end in ((90.0 - along) % 360.0, (270.0 - along) % 360.0):
+            x, y = held_from[0] + 90 * math.sin(math.radians(end)), held_from[1] + 90 * math.cos(math.radians(end))
+            if level is not None and (floor := floor_at(x, y)) is not None and abs(floor - level) < 20:
+                ends[end] = [x, y, floor + 2]
         # The more open side first; the other if an arm or the pelvis hides the spine from it (duo 2026-12-05: bone 16).
         sides = sorted(spots, key=lambda side: -ctx.open_bearing(dragger, held_from, bearings=[side])[1])
         # By its spine: the grab springs the ragdoll bone under the crosshair (40555); a spring on a limb only stretches
@@ -1104,9 +1110,13 @@ class CombatActions:
         picked_index = lambda: ((ctx.game(dragger).rpc({"cmd": "ragdoll", "actor": copy}) or {}).get("picked") or {}).get("ragdoll_index")
         picked = None
         spine = TRUNK_BONES[:-1]
-        for bearing in sides:
-            log(f"[{dragger or 'host'}] drags toward bearing {bearing:.0f}")
-            ctx.place_before(dragger, copy, 70.0, position=spots[bearing])
+        # Standing, then crouched: the lower eye's ray passes under an arm lying across the trunk.
+        tries = [(side, low, spots[side]) for low in (False, True) for side in sides] + [(end, True, at) for end, at in ends.items()]
+        picks = []
+        for bearing, crouched, spot in tries:
+            log(f"[{dragger or 'host'}] drags toward bearing {bearing:.0f}{' crouched' if crouched else ''}")
+            ctx.sneak(dragger, crouched)
+            ctx.place_before(dragger, copy, math.dist(spot[:2], held_from[:2]), position=spot)
             if camera().get("state") in (8, 9):
                 ctx.hold_key(dragger, "f", 0.1)
                 ctx.wait_for(f"[{dragger or 'host'}] first person", lambda: camera().get("state") == 0, 5)
@@ -1120,6 +1130,7 @@ class CombatActions:
                     with contextlib.suppress(TestFailure):
                         ctx.wait_for(f"[{dragger or 'host'}] the crosshair picks a spine bone", lambda: picked_index() in spine, 0.5)
                     picked = picked_index()
+                    picks.append(picked)
                     if picked in spine:
                         break
                 if picked in spine:
@@ -1136,8 +1147,8 @@ class CombatActions:
             seen = camera()
             looking = seen.get("looking") or {}
             hit = f"{looking.get('ref') or 0:X} at {looking.get('distance', 0):.0f} units" if looking.get("hit") else "nothing"
-            raise ctx.failure(f"[{dragger or 'host'}] the crosshair finds no trunk bone of {copy:X} from either side (last "
-                              f"picked {picked}; camera state {seen.get('state')}, crosshair {seen.get('crosshair') or 0:X}, "
+            raise ctx.failure(f"[{dragger or 'host'}] the crosshair finds no trunk bone of {copy:X} from its sides or ends "
+                              f"(picked {sorted(set(picks), key=str)}; camera state {seen.get('state')}, crosshair {seen.get('crosshair') or 0:X}, "
                               f"the view ray meets {hit})")
         ctx.grab(instance=dragger, target=copy)
         stood = ctx.player_snapshot(dragger)["placement"]["position"]
@@ -1155,6 +1166,7 @@ class CombatActions:
         # Read while still held: what the bones are paired with (a pin shows as a partner they grind on).
         contacts = ctx.ragdoll_contacts(dragger, copy) if dragged < 5 else {}
         ctx.hold_key(dragger, "e", 0.1)
+        ctx.sneak(dragger, False)
         if dragged < 5:
             raise ctx.failure(f"[{dragger or 'host'}] the drag moved its copy only {dragged:.0f} units on its own game "
                               f"(by bone {picked}; the dragger walked {walked:.0f}, still holding it {held}; "
