@@ -107,7 +107,7 @@ struct TESQuest : BGSStoryManagerTreeForm
     uint16_t flags;       // 0x00DC default init: 256
     uint8_t priority;     // 0x00DE
     Type type;            // 0x00DF
-    int32_t scopedStatus; // 0x00E0 default init: -1, if not -1 outside of story manager scope
+    uint32_t startEvent;  // 0x00E0 ENAM as CommonLibSSE-NG's QuestEvent index (8 REMP, the player's drop; read live), -1 none
     uint32_t padE4;
     GameList<Stage> stages;
     /*
@@ -175,6 +175,7 @@ static_assert(sizeof(TESQuest) == 0x268);
 static_assert(offsetof(TESQuest, fullName) == 0x28);
 static_assert(offsetof(TESQuest, aliases) == 0x58);
 static_assert(offsetof(TESQuest, flags) == 0xDC);
+static_assert(offsetof(TESQuest, startEvent) == 0xE0);
 static_assert(offsetof(TESQuest, stages) == 0xE8);
 static_assert(offsetof(TESQuest, objectives) == 0xF8);
 static_assert(offsetof(TESQuest, currentStage) == 0x228);

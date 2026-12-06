@@ -2,6 +2,7 @@
 #include <HookSwitch.h>
 
 #include <Actor.h>
+#include <BSCore/LockOrder.h>
 #include <AI/AIProcess.h>
 #include <ActorExtension.h>
 #include <Combat/CombatController.h>
@@ -133,17 +134,9 @@ void HookUpdatePlayerInCombat(PlayerCharacter* apPlayer, float aDelta)
 using TUpdateCombatGroup = void(CombatGroup*);
 TUpdateCombatGroup* RealUpdateCombatGroup = nullptr;
 
-// CombatGroup's update (44703, on the combat manager's job) adds and drops its targets with no event: a change marks
-// each member changed, as its state carries its group (combat-targets.md, "A copy's combat"). A group of copies only
-// holds its owners' fight: its update, which would drop targets on this game's detection, is not run.
-void HookUpdateCombatGroup(CombatGroup* apGroup)
+// Out of line: a lock order it starts stays ours on the checker's stacks (LockOrder::IgnoreFrames below).
+__declspec(noinline) static void RaiseTargetChanges(CombatGroup* apGroup)
 {
-    const WorldGate::Reader cWorld;
-    if (cWorld && CopyCombatGroups::HeldByOwners(*apGroup))
-        return;
-    RealUpdateCombatGroup(apGroup);
-    if (!cWorld || !s_users.load(std::memory_order_relaxed))
-        return;
     BSReadLockGuard lock(apGroup->lock);
     uint64_t hash = 0xCBF29CE484222325ull;
     for (const CombatTarget& cTarget : apGroup->targets)
@@ -154,6 +147,18 @@ void HookUpdateCombatGroup(CombatGroup* apGroup)
         if (pActor && pActor->GetExtension()->GroupTargetsSent.exchange(hash, std::memory_order_relaxed) != hash)
             Raise(pActor);
     }
+}
+
+// CombatGroup's update (44703): a target change marks each member changed; a group of copies holds its owners' fight
+// and is not updated (combat-targets.md, "A copy's combat").
+void HookUpdateCombatGroup(CombatGroup* apGroup)
+{
+    const WorldGate::Reader cWorld;
+    if (cWorld && CopyCombatGroups::HeldByOwners(*apGroup))
+        return;
+    RealUpdateCombatGroup(apGroup);
+    if (cWorld && s_users.load(std::memory_order_relaxed))
+        RaiseTargetChanges(apGroup);
 }
 
 // A copy's ProcessTracking is running on this thread.
@@ -221,6 +226,8 @@ Hooks::Initializer s_aiStateHooks(
         const HookGate cGate(__FILE__);
         HOOK_ID(33235, &RealSetCombatTarget, HookSetCombatTarget);
         HOOK_ID(44703, &RealUpdateCombatGroup, HookUpdateCombatGroup);
+        // Every combat group's update: its group-then-path lock order is the engine's (lock-order.md).
+        LockOrder::IgnoreFrames(reinterpret_cast<const void*>(&HookUpdateCombatGroup));
         HOOK_ID(37758, &RealDetectionStateOf, HookDetectionStateOf);
         HOOK_ID(38009, &RealProcessTracking, HookProcessTracking);
         HOOK_ID(41238, &RealUpdatePlayerInCombat, HookUpdatePlayerInCombat);

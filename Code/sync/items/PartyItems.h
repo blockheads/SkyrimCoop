@@ -14,6 +14,16 @@ inline constexpr std::string_view cTag = "[Q] ";
 inline constexpr uint8_t cKeyFormType = 45; // KEYM (FormType::KeyMaster)
 inline constexpr uint32_t cGold = 0xF;       // Gold001: each player's own, income shared (HostPartyItems), never a party item
 
+// An alias makes its item the party's, except a player's drop that a quest started by the drop took (WIRemoveItem02's
+// bystander handing it back): fillType 3 (24013) of a quest whose event is REMP (inventory-changes.md, "A player's drop
+// a quest takes"). A quest object always is the party's.
+inline constexpr uint16_t cFillFromEvent = 3;
+inline constexpr uint32_t cPlayerDropEvent = 8; // QuestEvent::kPlayerRemoveItem
+[[nodiscard]] inline bool AliasBrings(uint16_t aFillType, bool aQuestObject, uint32_t aQuestEvent) noexcept
+{
+    return aQuestObject || aFillType != cFillFromEvent || aQuestEvent != cPlayerDropEvent;
+}
+
 // A stack the party owns: tagged, or a quest item (its holder's, tagged in place unless an alias names it).
 [[nodiscard]] inline bool IsParty(const Inventory::Entry& acItem) noexcept
 {

@@ -201,6 +201,7 @@ struct QuestState
     uint16_t Flags;
     uint16_t CurrentStage;
     bool AlreadyRun;
+    uint32_t StartEvent; // ENAM's code (TESQuest::startEvent)
     std::vector<std::pair<uint16_t, bool>> Stages;      // executed stages: index, done
     std::vector<std::pair<uint16_t, uint8_t>> Objectives; // index, state
     struct Alias
@@ -208,6 +209,7 @@ struct QuestState
         uint32_t Id;
         std::string Name;
         uint32_t Ref;  // the reference filling it (GetAliasedRef 25066), 0 for none or a location alias
+        uint16_t FillType; // BGSBaseAlias::fillType
         uint32_t Base; // that reference's base form
         uint32_t Location; // a location alias's fill (25067), 0 for none or a reference alias
     };

@@ -22,6 +22,18 @@ TEST_CASE("Quest aliases' items arrive as the party's; keys and the story's gift
     CHECK_FALSE(PartyItems::ArrivesAsParty(0x3D5, PartyItems::cKeyFormType, false, false, false));
 }
 
+TEST_CASE("An alias makes an item the party's, except a player's drop a quest started by the drop took", "[PartyItems]")
+{
+    using PartyItems::cPlayerDropEvent;
+    constexpr uint32_t cCraft = 9; // QuestEvent::kCraftItem
+    // BGSBaseAlias::fillType, as BGSRefAlias::Load (24013) sets it.
+    CHECK_FALSE(PartyItems::AliasBrings(3, false, cPlayerDropEvent)); // WIRemoveItem02's Item: the drop
+    CHECK(PartyItems::AliasBrings(3, true, cPlayerDropEvent));        // a quest object, however it was filled
+    CHECK(PartyItems::AliasBrings(3, false, cCraft));                 // from another event
+    CHECK(PartyItems::AliasBrings(4, false, cPlayerDropEvent));       // created by a drop's quest
+    CHECK(PartyItems::AliasBrings(0, false, 0xFFFFFFFF));             // found by conditions
+}
+
 TEST_CASE("A party stack is a tagged or quest one; its tag goes in front once", "[PartyItems]")
 {
     Inventory::Entry item;

@@ -326,7 +326,8 @@ Inventory::Entry FakeHostEngine::TransferContainer(const ContainerTransferReques
     }
     // As HostEngine::MoveAliasStack: a quest alias's stack moves to this game's player, its arrival raised.
     bool aliasMoved = false;
-    if (cTake && moved.Count && engine.AliasStacks.contains({cContainer, cItem}))
+    const auto cAlias = engine.AliasStacks.find({cContainer, cItem});
+    if (cTake && moved.Count && cAlias != engine.AliasStacks.end() && cAlias->second.Brings())
     {
         moved.IsQuestItem = true;
         engine.MovesStack(cContainer, FakeEngine::kPlayer, cItem, moved.Count, acRequest.Steal);

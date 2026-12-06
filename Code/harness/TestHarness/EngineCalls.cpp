@@ -1767,7 +1767,7 @@ std::optional<QuestState> GetQuestState(uint32_t aQuestId) noexcept
     auto* pQuest = Cast<TESQuest>(TESForm::GetById(aQuestId));
     if (!pQuest)
         return std::nullopt;
-    QuestState state{pQuest->flags, pQuest->currentStage, pQuest->alreadyRun};
+    QuestState state{pQuest->flags, pQuest->currentStage, pQuest->alreadyRun, pQuest->startEvent};
     for (TESQuest::Stage* pStage : pQuest->stages)
         if (pStage)
             state.Stages.emplace_back(pStage->stageIndex, pStage->IsDone());
@@ -1781,7 +1781,7 @@ std::optional<QuestState> GetQuestState(uint32_t aQuestId) noexcept
         auto* pRef = pQuest->GetAliasedRef(pAlias->aliasId);
         const BGSLocation* pLocation = pQuest->GetRefAlias(pAlias->aliasId) ? nullptr : pQuest->GetAliasedLocation(pAlias->aliasId);
         state.Aliases.push_back({pAlias->aliasId, pAlias->name.AsAscii() ? pAlias->name.AsAscii() : "",
-                                 pRef ? pRef->formID : 0, pRef && pRef->baseForm ? pRef->baseForm->formID : 0,
+                                 pRef ? pRef->formID : 0, pAlias->fillType, pRef && pRef->baseForm ? pRef->baseForm->formID : 0,
                                  pLocation ? pLocation->formID : 0});
     }
     return state;

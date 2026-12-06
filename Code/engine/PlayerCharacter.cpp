@@ -234,7 +234,7 @@ char HookPickUpObject(PlayerCharacter* apThis, TESObjectREFR* apObject, int32_t 
     bool shouldUpdateClients = apObject->IsTemporary() && !ScopedActivateOverride::IsOverriden();
 
     InventoryChangeEvent event(apThis->formID, std::move(item), false, shouldUpdateClients);
-    event.AliasHeld = apObject->GetExtraDataList() && apObject->GetExtraDataList()->Contains(ExtraDataType::AliasInstanceArray);
+    event.AliasHeld = apObject->GetExtraDataList() && apObject->GetExtraDataList()->HeldForParty();
     World::Post(std::move(event));
 
     ScopedInventoryOverride _;

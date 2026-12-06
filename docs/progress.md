@@ -481,6 +481,28 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 
 ### Tests and harness
 
+- **2026-12-06: a player's drop a quest takes stays its owner's.** The host's drop beside a bystander starts a drop
+  quest (`WIRemoveItem02`, started by the `REMP` event) whose alias takes it: a guest's pickup made it a party item,
+  and the bystander handing it back gave the guest a copy as a story gift. An alias filled from the event of a quest
+  started by the player's drop no longer makes an item the party's (`PartyItems::AliasBrings`, `TESQuest::startEvent`
+  read in `TESQuest::Load`). Fast: two `[party-items]` flows and a unit test; duo: `dropped-item-guest-takes`,
+  `dropped-item-handed-back`. `inventory-changes.md`, "A player's drop a quest takes".
+- **2026-12-05: the crime flows of the timed run.** All four failed on their own staging, not on crime:
+  `guest-guard-arrest-fine` took all from the test-room chest after `guest-container-theft-is-stolen` had emptied it,
+  so nothing was stolen and no crime reached the host (both timed-run failures followed that flow; the order
+  reproduces it): the flow stocks the chest with the guard's sweetrolls and checks they were taken.
+  `guest-theft-bounty-message`'s bystander was moved 180 units north of the guest through the archway's wall and fell
+  out of the world: `stand_witness` takes the first bearing the player's `surroundings` rays find clear (new verb
+  `stand_by`), and the flow, re-recorded, stages in the open hall. `guest-ivarstead-jail-mouse` set the guard 100
+  units along x into walls: it stands beside the guest now, out of its way (`stand_by(aside_of=)`).
+  `guest-murder-party-alarm` turned Orgnar north whichever side the host stood; he faces the host. Its lock-order
+  inversion is the engine's path arbiter / combat group pair (`re/systems/lock-order.md`), `[ours]` only through the
+  pass-through `HookUpdateCombatGroup`, now listed. The harness's `surroundings` takes its spot as `spot`: an `at`
+  field schedules any request (`Commands.cpp`), so it never arrived. Harness tests: "stand_by takes a clear bearing",
+  "guard_arrest stocks the chest it steals from", and guest_theft's facing and spacing. The bounty flow's host dropped its dagger beside a bystander, which can start
+  `WIRemoveItem02` (the entry above); it is placed now, 6 of 6. A failed Ivarstead flow left the host invisible, so
+  the next flow's witness never saw it: the baseline reset clears invisibility. Left in `bugs.md`: the murder flow's
+  lying Prisoner and Ivarstead's missing guard copy, neither seen again in a dozen runs each.
 - **2026-12-04: the save/reload flows of the timed run.** `host-menu-loads-party` picked a leftover quicksave: its
   "newer" console save is no Load row (only this playthrough's are) and a second quicksave replaces the first; the newer
   row is now a Journal save, and the flow checks the party loads the chosen save (`save-game.md`, "The Load menu's

@@ -47,8 +47,9 @@ def spawn_npc(ctx, base, spawned, at=None):
         ctx.console_on("", f"{actor:X}.moveto {at:X}")
     return actor
 
-def face_guest(ctx, witness):
-    guest, npc = ctx.local_player("client")["position"], ctx.host_npc_state(witness)["position"]
+def face_guest(ctx, witness, player="client"):
+    """Turns the host's `witness` toward a player (`player`: "client" the guest, "" the host)."""
+    guest, npc = ctx.local_player(player)["position"], ctx.host_npc_state(witness)["position"]
     yaw = math.degrees(math.atan2(guest[0] - npc[0], guest[1] - npc[1])) % 360
     ctx.console_on("", f"{witness:X}.setangle z {yaw}")
 
@@ -77,13 +78,18 @@ def guest_theft(ctx, from_menu=False, alarm=None):
         npc = spawn_npc(ctx, 0x13479, spawned)
         crime(ctx, action="set_owner", target=ref, owner=0x13479)
         ctx.place_before("", npc, 100, bearing=0)
-        ctx.console_on("", f"{npc:X}.setangle z 0")
+        face_guest(ctx, npc, "")  # a blocked north puts the host on another side
         npc_copy = ctx.copy_of("client", ctx.host_npc_state(npc)["session_id"])
         # Measured on the duo: at 20 deg (~43 units apart) the players' capsules bump and the unseen host stays
-        # noisy (detection 100); 45 deg (~86 units) is still in front of Orgnar.
-        ctx.place_before("client", npc_copy, 120, bearing=45)
+        # noisy (detection 100); 45 deg from the host's side (~86 units) is still in front of Orgnar.
+        host, at = ctx.local_player("")["position"], ctx.host_npc_state(npc)["position"]
+        host_bearing = math.degrees(math.atan2(host[0] - at[0], host[1] - at[1]))
+        ctx.place_before("client", npc_copy, 120, bearing=round(host_bearing + 45) % 360)
+        ctx.wait_for("the players stand apart, out of bump range",
+                     lambda: math.dist(ctx.local_player("")["position"][:2], ctx.local_player("client")["position"][:2]) > 70, 5)
         ctx.wait_for("Orgnar sees the host for the positive control",
-                    lambda: crime(ctx, action="detection", actor=npc, target=0x14)["level"] > 0, 10)
+                    lambda: crime(ctx, action="detection", actor=npc, target=0x14)["level"] > 0, 10,
+                    explain=lambda: ctx.player_command("", {"cmd": "sight", "actor": npc, "target": 0x14}))
         restore(ctx, {})
         crime(ctx, action="theft", target=ref, item=0xF, count=100)
         ctx.wait_for("the positive host theft earns native bounty",
@@ -95,13 +101,14 @@ def guest_theft(ctx, from_menu=False, alarm=None):
         # A fresh witness has never seen the hidden host; keep the same guest placement.
         old_witness = npc
         npc = spawn_npc(ctx, 0x13479, spawned, at=old_witness)
-        ctx.console_on("", f"{npc:X}.setangle z 0")
+        face_guest(ctx, npc)
         crime(ctx, action="reset_alarm", actor=old_witness)
         ctx.console_on("", f"{old_witness:X}.disable")
         # The witness placed beside the host can bump it: a bump's noise (iSoundLevelLoud, 5 s) is heard through
         # invisibility (stealth.md, "A player's noise"). The control starts once the host is quiet.
         ctx.wait_for("the host makes no noise (a bump's is over)",
-                    lambda: not ctx.player_command("", {"cmd": "sight", "actor": npc, "target": 0x14}).get("target_noise"), 8)
+                    lambda: not ctx.player_command("", {"cmd": "sight", "actor": npc, "target": 0x14}).get("target_noise"), 8,
+                    explain=lambda: ctx.player_command("", {"cmd": "sight", "actor": npc, "target": 0x14}))
         ctx.wait_for("the host is unseen in the guest theft control",
                     lambda: crime(ctx, action="detection", actor=npc, target=0x14)["level"] <= 0, 10,
                     explain=lambda: ctx.player_command("", {"cmd": "sight", "actor": npc, "target": 0x14}))
@@ -315,7 +322,8 @@ def guard_arrest(ctx, outcome="jail", offender="client"):
     spawned = []
     old_cell = ctx.player_cell("")
     chest_before = ctx.container_items("", SMALL_CHEST)
-    inventory = {g: {item: ctx.item_count(g, 0x14, item) or 0 for item in (set(chest_before) | set(JAIL_ITEMS)) - {0xF}}
+    inventory = {g: {item: ctx.item_count(g, 0x14, item) or 0
+                     for item in (set(chest_before) | set(JAIL_ITEMS) | {SWEETROLL}) - {0xF}}
                  for g in ("", "client")}
     start_golds = ctx.player_golds()
     refs = ctx.player_command("", {"cmd": "world_state"})["references"]
@@ -339,6 +347,10 @@ def guard_arrest(ctx, outcome="jail", offender="client"):
             ctx.wait_for("the guard cannot see the host", lambda: crime(ctx, action="detection", actor=guard, target=0x14)["level"] <= 0, 10)
         crime(ctx, action="set_owner", target=SMALL_CHEST, owner=0x267EE)
         ctx.wait_for("the offender sees the owned chest", lambda: ctx.player_command(offender, {"cmd": "form", "form": SMALL_CHEST}).get("owner") == 0x267EE, 10)
+        # The chest's own goods to steal: another flow may have emptied it, and an empty take-all steals nothing.
+        ctx.console_on("", f"{SMALL_CHEST:X}.additem {SWEETROLL:X} 3")
+        ctx.wait_for("the offender sees the guard's sweetrolls in the chest",
+                    lambda: ctx.container_items(offender, SMALL_CHEST).get(SWEETROLL, 0) >= 3, 10)
         ctx.place_before(offender, SMALL_CHEST, 100)
         pos, npc_pos = ctx.local_player(offender)["position"], ctx.host_npc_state(guard)["position"]
         yaw = math.degrees(math.atan2(pos[0] - npc_pos[0], pos[1] - npc_pos[1])) % 360
@@ -349,6 +361,8 @@ def guard_arrest(ctx, outcome="jail", offender="client"):
                     lambda: ctx.menu_var(offender, "ContainerMenu", ITEM_LISTS + ".currentState") in LISTS_SHOWN, 5)
         ctx.tap_key(offender, TAKE_ALL_KEY)
         ctx.wait_for("the theft closes the container", lambda: "ContainerMenu" not in ctx.menus(offender), 5)
+        ctx.wait_for("the offender carries the guard's sweetrolls: something was stolen",
+                    lambda: (ctx.item_count(offender, 0x14, SWEETROLL) or 0) >= inventory[offender][SWEETROLL] + 3, 5)
         ctx.wait_for("the witnessed theft charges the party", lambda: sum(bounty(ctx).get(faction, (0, 0))) > 0, 10,
                     explain=lambda: {"seen": ctx.player_command("", {"cmd": "sight", "actor": guard, "target": body}),
                                      "warnings": crime(ctx, action="actor_state", actor=0x14, faction=faction)})

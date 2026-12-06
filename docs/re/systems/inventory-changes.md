@@ -408,15 +408,16 @@ is the AddItem functor's). A base item goes through 56647, which clamps an actor
 
 ## Party items (decided 2026-12-02)
 
-A party item is one that belongs to the save's world, not to a character. Only an item a quest alias holds is the
-party's: the host's player holds the real stack (aliases and all) and every other player and copy a mirror named
+A party item is one that belongs to the save's world, not to a character. Only an item a quest alias holds ("A player's
+drop a quest takes", below, the one exception) is the party's: the host's player holds the real stack (aliases and all) and
+every other player and copy a mirror named
 `[Q] <name>`. A key or the story's gift (a quest's script's `AddItem` / `EquipItem`) is copied: every other player
 gets its own plain copy (`NotifyItemGift`; a key only if it has none). Everything else is its finder's own; gold has
 its own path. A player who joins later gets no earlier gift.
 
 ```text
 an item arrives on a player (PartyItems::KindOf, decided on the host)
-  quest alias holds it (ExtraAliasInstanceArray) or a quest object  -> Party: real stack on 0x14, [Q] mirrors
+  a quest alias holds it (not only a drop's quest), or a quest object -> Party: real stack on 0x14, [Q] mirrors
   a key (KEYM) or StoryGiven                                         -> Copy: NotifyItemGift to every game
                                                                         but the finder's, chat "found ... for the party"
   otherwise                                                          -> Own
@@ -470,6 +471,38 @@ host: HostPartyItems::Change -> TookWhereMoved (a host's NPC, not a player)
 Without it the merchant copy's removal was ignored (a copy's items are its owner's) and the host only added one to
 its player, the sold sword staying on its merchant: two. GameTests "A guest sells the party's item", section "the
 seller buys it back"; HostAuthorityTests "A guest buys the party's item back"; duo `party-item-bought-back-guest`.
+
+## A player's drop a quest takes (2026-12-06, IDA 1.7.104, read; Skyrim.esm and the DLCs, scanned)
+
+An alias on an item makes it the party's, with one exception: a player's own drop that a quest started by the drop
+takes. Such an alias is filled from the story event (`fillType` 3) of a quest whose event is `REMP`
+(Remove-From-Player); the item stays whoever's it was (`PartyItems::AliasBrings`). A quest object always is the
+party's, and a party item dropped keeps its own quest's alias beside the drop quest's, so it stays the party's.
+
+```text
+BGSBaseAlias::fillType (+0x20, word), as BGSRefAlias::Load 24013 sets it (read; matches CommonLibSSE-NG FILL_TYPE)
+  0 conditions   1 forced (ALFR, or no fill and no conditions: a script's ForceRefTo)   2 from a location alias
+  3 from the story event (ALFE)   4 created (ALCO)   5 external   6 unique actor   7 near alias
+TESQuest +0xE0: the start event as CommonLibSSE-NG's QuestEvent index, -1 none (read live: WIRemoveItem02 holds 8,
+  kPlayerRemoveItem; TESQuest::Load 0x1403CE9D0 reads ENAM's code there, converted after)
+ExtraDataList::AliasHold: the stack's ExtraAliasInstanceArray walked under its lock: Party if any alias makes it so
+```
+
+Seen 2026-12-05 (`guest-theft-bounty-message`, 2 of 13): the host's drop beside a bystander started `WIRemoveItem02`
+(`18965`; story manager node `18967`, gated by `WIEventChance` 30, `WINextRemoveItem` and `WIEventsEnabled`; its
+`Bystander` needs a voice in `WIRemoveItem02VoiceTypes`, Orgnar's), whose `Item` alias took the dropped reference; the
+guest's pickup made a plain iron dagger the party's. Now it is the guest's own: the host deletes the reference as any
+loot's (`HostItems::Grant`), its alias with it.
+
+Seen 2026-12-06 (duo): left lying, Orgnar picks the dagger up and the quest's script hands it to the host's player
+about 12 s after the drop, the alias still on its stack; as a script's add it was the story's gift, and the guest got
+a copy. A stack only a drop's quest holds is no gift (`ExtraDataList::HeldOnlyByDropQuest` at the add hooks).
+
+Scanned (2,274 quests, 14,514 reference aliases): the vanilla quests started by `REMP` are `WIRemoveItem01` to `05`;
+01, 02, 03 and 05 take the drop in an `Item` alias.
+
+Flows: `dropped-item-guest-takes`, `dropped-item-handed-back`. They load the baseline save first: a drop quest that ran
+waits 288 game hours (its node's reset).
 
 ## A guest's items heard by the player's aliases (2026-12-02, IDA 1.7.104, read)
 

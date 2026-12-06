@@ -208,7 +208,8 @@ class Runner:
     def comparison_checks(ctx, known_world, known_locks, own_checks=False):
         """The end comparison. own_checks (the tag `own-checks`): the flow's own expects judge its subject, and the
         rest of a live place (walking animals, what each game created) is logged, not failed."""
-        ctx.wait_for("the guest follows the host's weather and calendar", lambda: not ctx.world_sync_problems(), 5)
+        ctx.wait_for("the guest follows the host's weather and calendar", lambda: not ctx.world_sync_problems(), 5,
+                     explain=ctx.world_sync_problems)
         if problems := ctx.check_desync(known=getattr(ctx, "SCENE_KNOWN", ())):
             if not own_checks:
                 raise ctx.failure("desync afterwards: " + " | ".join(problems))

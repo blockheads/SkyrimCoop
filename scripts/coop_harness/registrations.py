@@ -311,6 +311,12 @@ def register_flows(registry):
     registry.add("alias-item-guest-drops", ["party-items", "inventory", "quest", "drops"],  # hand-written: the bug was played first (inventory-changes.md)
                  lambda ctx: party_items.scenario_alias_item_guest_drops(ctx),
                  doc="The guest picks up, drops and picks up again an item a quest alias holds: the alias goes with it.")
+    registry.add("dropped-item-guest-takes", ["party-items", "inventory", "quest", "drops"],  # hand-written: played through the MCP first
+                 lambda ctx: party_items.scenario_dropped_item_guest_takes(ctx),
+                 doc="The guest picks up the host's drop a bystander's drop quest took: the guest's own, no party item.")
+    registry.add("dropped-item-handed-back", ["party-items", "inventory", "quest", "drops"],  # hand-written: played through the MCP first
+                 lambda ctx: party_items.scenario_dropped_item_handed_back(ctx),
+                 doc="A bystander hands the host's dropped item back: the host's own, the guest gets no copy.")
     registry.add("alias-key-taken-guest", ["party-items", "inventory", "quest"],  # hand-written: the bug was played first (inventory-changes.md)
                  lambda ctx: party_items.scenario_alias_key_taken(ctx, "client"),
                  doc="A guest takes a key a quest alias holds from a chest: the party's, its alias kept.")

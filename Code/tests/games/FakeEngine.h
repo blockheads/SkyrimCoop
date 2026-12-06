@@ -3,6 +3,7 @@
 #include "FakeGraph.h"
 #include <span>
 #include <followers/State.h>
+#include <items/PartyItems.h>
 
 // One game's engine in tier 2 (docs/design/testing.md): the player's controls (ControlMap's bitmask), a script VM
 // running Game.DisablePlayerControls / EnablePlayerControls through what PartyNatives' glue does around them, the
@@ -527,6 +528,10 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         uint32_t Quest = 0;
         uint16_t Stage = 0;
         bool QuestObject = true;
+        // BGSBaseAlias::fillType (24013) and its quest's ENAM: 4 created, as MS13's claw; 3 and REMP, WIRemoveItem02's Item.
+        uint16_t FillType = 4;
+        uint32_t QuestEvent = 0xFFFFFFFF;
+        [[nodiscard]] bool Brings() const noexcept { return PartyItems::AliasBrings(FillType, QuestObject, QuestEvent); }
     };
     // Loose items (docs/design/dropped-items.md): references made at run time holding an item (its count and extra
     // data), each game's own 0xFF ids. The host's go out as kCreate and their deletion; a guest's are its player's
@@ -592,6 +597,8 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     std::optional<GameId> DropsPartyItem(const Inventory::Entry& acItem, uint32_t aCopy);
     // 16059 with a target: the stack moves whole, its alias with it; the add's events on the target.
     void MovesStack(uint32_t aFrom, uint32_t aTo, uint32_t aItem, int32_t aCount, bool aSteal = false);
+    // A quest's script moves the stack (RemoveItem with a target, as WIRemoveItem02's bystander handing a drop back).
+    void QuestMovesStack(uint32_t aFrom, uint32_t aTo, uint32_t aItem, int32_t aCount);
     // The actor's entries of that item, extra data and all.
     [[nodiscard]] std::vector<Inventory::Entry> EntriesOf(uint32_t aActor, uint32_t aItem) const;
     // TESObjectREFR::GetInventory: an actor's stacks, each with its extra data (ExtraOwner included).
