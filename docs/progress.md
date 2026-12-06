@@ -501,6 +501,20 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 
 ### Tests and harness
 
+- **2026-12-06: the crime and staging flakes of the test audit.** Both were the runner's cleanup, not crime:
+  - `guest-container-theft-is-stolen` (2/3): `guest_console_spawns_and_world_sync` disables the test-room chest from the
+    guest's console and never enabled it; both games agreed, so the world check passed, and the next flow's aim found
+    no chest (no 3D, the camera's ray met the wall behind). The flow enables it again (and deletes its cheese wheels,
+    which a later reload compared), and the runner's reset puts the
+    host's placed references back to the baseline's enabled state (`home.json` world `disabled`, recorded at `duo`).
+  - `guest-ivarstead-jail-mouse` (2/3): its checkpoint held the guest's record from before the runner's last gold reset
+    (a record goes at most every 5 s, `player-save-state.md`), so the reload gave the guest 100; the runner's reset then
+    added 40 in each game, and income being everyone's, both ended at 180. Gold is now reset once for the party
+    (`reset_golds`).
+  - The fixed sleeps went: a caught lock's next check is read as answered on the guest (no request, so no charge), an
+    unseen theft waits for the host's judgment line, `put_player` waits for the player on its floor, and the
+    `WorldGate` test waits for the gate to shut instead of 50 ms. Harness unit tests for both resets; `crime.md`,
+    `inventory-changes.md` ("Gold").
 - **2026-12-06: a player's drop a quest takes stays its owner's.** The host's drop beside a bystander starts a drop
   quest (`WIRemoveItem02`, started by the `REMP` event) whose alias takes it: a guest's pickup made it a party item,
   and the bystander handing it back gave the guest a copy as a story gift. An alias filled from the event of a quest

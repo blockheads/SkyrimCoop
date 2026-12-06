@@ -566,8 +566,10 @@ class PlayerVerbs:
             if crosshair:
                 raise verb_failure(ctx, "blocked", f"[{instance or 'host'}] {crosshair:X} is between the player and {target}",
                                    blocker=crosshair)
+            view = ctx.player_command(instance, {"cmd": "camera"})
             raise verb_failure(ctx, "out_of_reach", f"[{instance or 'host'}] the crosshair is on nothing, not {target}: "
-                               f"{math.dist(ctx.my_position(instance)[:2], ctx.place_of(instance, ref)[:2]):.0f} units off")
+                               f"{math.dist(ctx.my_position(instance)[:2], ctx.place_of(instance, ref)[:2]):.0f} units off "
+                               f"(camera state {view.get('state')}, pitch {view.get('pitch')}, its ray meets {view.get('looking')})")
         ctx.act(instance, {"name": "presses Activate", "ready": ["takes_input"], "buttons": ["activate"],
                            "until": [{"for": 0.15}], "seconds": 1, "allow_menus": True})
 

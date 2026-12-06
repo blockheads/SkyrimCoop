@@ -663,3 +663,9 @@ A joining guest keeps its own gold (its record's); nothing is sent for gold at a
 player's gold was one purse that every player and copy carried (`progress.md`, item 17).
 GameTests `[purse]`, HostAuthorityTests `[Purse]`; Skyrim `income-shared-spend-own`, `dialogue-picker-trains`,
 `dialogue-options-are-the-hosts`, `dialogue-pick-says-the-hosts-line`, `guest-pays-party-fine`, `chest-take-all`.
+
+Rule 1 holds for a console `player.additem f` as for any gain: a test that puts each player's gold back with one
+`additem` per game gives every player both amounts. The runner's baseline reset did that (`reset_player`) and left both
+players at 180 against 140 after `guest-ivarstead-jail-mouse` (measured 2026-12-06: its checkpoint's guest record held
+100, `player-save-state.md`); it now sets both at once (`reset_golds`, as `set_golds`: the most added on the host, each
+spending down to its own).

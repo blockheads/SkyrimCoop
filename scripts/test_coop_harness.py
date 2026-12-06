@@ -587,6 +587,45 @@ class Harness(unittest.TestCase):
         self.assertIn("player.removeitem 00012EB7 1", commands)
         self.assertIn("player.additem 0000000A 1", commands)
 
+    def test_reset_restores_gold_once_for_the_party(self):
+        # A host load put the guest's stale record (100 gold) on it; one additem per game gave both 180, as income is
+        # every player's (guest-ivarstead-jail-mouse, 2026-12-06).
+        session = self.session
+        homes = {"": {"items": {"player": {"15": 140}}}, "client": {"items": {"player": {"15": 140}}}}
+        session.load_home = Mock(side_effect=lambda name: homes[name])
+        session.item_count = Mock(side_effect=lambda name, holder, item: {"": 140, "client": 100}[name])
+        session.set_golds = Mock()
+        session.reset_golds()
+        session.set_golds.assert_called_once_with({"": 140, "client": 140})
+        session.item_count = Mock(return_value=140)
+        session.set_golds.reset_mock()
+        session.reset_golds()
+        session.set_golds.assert_not_called()
+
+    def test_reset_world_puts_back_what_a_flow_disabled(self):
+        # guest_console_spawns_and_world_sync left the test-room chest disabled in both games: they agreed, so only
+        # guest-container-theft-is-stolen's aim at it failed (2026-12-06).
+        session = self.session
+        session.console_on = Mock()
+        session.disabled_refs = Mock(return_value={0xC2CE8: True, 0x1000: False, 0x2000: False})
+        t = {"year": 201, "month": 7, "day": 17, "hour": 12.0, "scale": 20.0}
+        session.reset_world({"world": {"weather": 0x81A, "time": t, "disabled": [0x2000]}})
+        commands = [c.args[1] for c in session.console_on.call_args_list]
+        self.assertIn("C2CE8.enable", commands)
+        self.assertIn("2000.disable", commands)
+        self.assertFalse([c for c in commands if c.startswith("1000.")])
+
+    def test_reset_player_leaves_gold_to_the_party_reset(self):
+        session = self.session
+        game = Mock(held_buttons=set(), rpc=Mock(return_value={}))
+        session.game, session.player_snapshot = Mock(return_value=game), Mock(return_value={"equipment": []})
+        session.game_state, session.run_console, session.put_player = Mock(return_value={}), Mock(), Mock()
+        session.container_items = Mock(return_value={0xF: 100})
+        session.menus, session.apply_session_inis = Mock(return_value=set()), Mock()
+        session.player_record = Mock(return_value={"magic": {"shout": "0:0"}})
+        session.reset_player("", {"items": {"player": {"15": 140}}, "equipment": [], "position": [0, 0, 0], "heading": 0})
+        self.assertFalse([c for c in session.run_console.call_args_list if "0000000F" in c.args[0]])
+
     def test_a_pose_node_spelled_in_another_case_is_the_same_node(self):
         from coop_harness.comparisons import pose_difference
         node = {"position": [1.0, 2.0, 3.0], "rotate": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]}

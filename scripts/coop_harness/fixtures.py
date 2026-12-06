@@ -8,6 +8,8 @@ from .common import (
     CLEAR_WEATHER,
     CREATED_ID,
     ESCAPE_KEY,
+    FORM_DISABLED,
+    GOLD,
     HOME_CELL,
     HOME_FILE,
     HOME_TOLERANCE,
@@ -39,6 +41,12 @@ class Fixtures:
         if world.get("live"):
             ctx.wait_for("baseline: the guest follows the live story world", lambda: not ctx.world_sync_problems(), 10)
             return
+        # The host's placed references enabled or disabled as at the baseline (a flow's disable left behind agrees in
+        # both games, so the world comparison cannot see it); the guest follows the host's.
+        if (disabled := world.get("disabled")) is not None:
+            for ref, now in ctx.disabled_refs().items():
+                if now != (ref in disabled):
+                    ctx.console_on("", f"{ref:X}.{'enable' if now else 'disable'}")
         # Always: a status read just after a load still shows the hour from before it.
         ctx.console_on("", f"fw {world['weather']:X}")
         for field, global_name in (("year", "gameyear"), ("month", "gamemonth"), ("day", "gameday"),
@@ -55,9 +63,14 @@ class Fixtures:
             world["live"] = True
         else:
             world["time"]["hour"] = 12.0
+            world["disabled"] = sorted(ref for ref, now in ctx.disabled_refs().items() if now)
         ctx.reset_world({"world": world})
         ctx.wait_for("baseline: the guest follows the host's weather and calendar", lambda: not ctx.world_sync_problems(), 10)
         return world
+
+    def disabled_refs(ctx):
+        """The host's placed references in its loaded cells: {id: disabled}."""
+        return {ref: bool(row.get("flags", 0) & FORM_DISABLED) for ref, row in ctx.world_state("").items() if ref < CREATED_ID}
 
     def apply_session_inis(ctx, instance):
         """The camera and subtitle INIs, once per game process: a game started again mid-batch has none."""
@@ -182,7 +195,7 @@ class Fixtures:
         # Items a flow gave or took, back to the baseline's: the copy in the other game follows its owner.
         if (then := home.get("items", {}).get("player")) is not None:
             now = {str(item): count for item, count in ctx.container_items(instance, 0x14).items()}
-            for item in set(then) | set(now):
+            for item in (set(then) | set(now)) - {str(GOLD)}:  # gold: reset_golds
                 if change := then.get(item, 0) - now.get(item, 0):
                     verb = "additem" if change > 0 else "removeitem"
                     ctx.run_console(f"player.{verb} {int(item):08X} {abs(change)}", _game=_game)
@@ -280,9 +293,20 @@ class Fixtures:
                 else:  # a plugin's NPC (staged, or one that walked in) goes back where the game placed it, never deleted
                     ctx.player_command(name, {"cmd": "move_actor", "actor": npc, "home": True})
         ctx.await_respawns()
+        ctx.reset_golds()
         for name in ("", "client"):
             ctx.reset_player(name, ctx.load_home(name))
         ctx.reset_world(home)
+
+    def reset_golds(ctx):
+        """Each player's gold back to the baseline's at once: income is every player's, a spend only its own
+        (inventory-changes.md, "Gold"), so one game's additem would give the other game's player as much."""
+        carried = {name: (ctx.load_home(name) or {}).get("items", {}).get("player") for name in ("", "client")}
+        if any(items is None for items in carried.values()):  # a baseline recorded before items were
+            return
+        golds = {name: int(items.get(str(GOLD), 0)) for name, items in carried.items()}
+        if any(ctx.item_count(name, 0x14, GOLD) != count for name, count in golds.items()):
+            ctx.set_golds(golds)
 
     def await_respawns(ctx):
         """A player a flow left down respawns beside the standing one once the party is out of combat (HostDeath's
