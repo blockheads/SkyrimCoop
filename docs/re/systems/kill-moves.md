@@ -88,6 +88,20 @@ a claimed pair's forwarded blow on the victim's game: held; dropped once the pai
 - Not measured yet: what a host NPC shows when it becomes a copy mid-swing (the scenarios' wolves are restrained or
   frozen). Seen, not read: a frozen wolf (AI off) at -24 health after two plain hits, not dead.
 
+## The taken victim before its pair on the host (2026-12-05, `kill-moves-by-weapon`)
+
+On the host both halves of a guest's claimed pair are copies: the victim is in its kill move by its new owner's
+record (`CopyEnterKillMove`) a few frames before the attacker's copy plays the pair, which waits behind its own
+earlier step (its swing's clips loading). In that gap the victim's copy staged its owner's actions: a plain one in the
+pair (`WeapEquip`, `moveStart`), or its own half, which the take sends (`CharacterService::TakeOwnership` appends the
+action its copy last played). `HeldByPair` keeps the action itself from playing, but the step loads its variables
+first, and an owner in its pair has `bIsSynced` on: the copy was synced with no instance (the trace's `bIsSynced=True`
+the frame before the action), and the attacker's `pa_KillMove...` was refused on it (`Copy ... refused replayed
+action`). The host never saw the blow and the guest's victim stood out the pose hold (1.5 s). Now a copy in a kill move
+before its pair takes its owner's plain actions unplayed, unloaded (`ReplayState::HeldBeforePair`), and its half is
+left to the attacker's pair (`ReplayState::HalfLeftToPair`). Measured, not read: why the engine refuses a pair on a
+target whose `bIsSynced` is already on.
+
 ## A victim half cut short (2026-11-28, playtest "the guest's model stuck somewhere he was not")
 
 Crossed kill moves left the winner's copy on the loser's game with its skeleton frozen where the pair was, for good,
@@ -182,6 +196,11 @@ guest (claimer): the taken victim's graph update, one update
   `2HWChopKick`, `H2HBodySlam`); a wolf's (`KillMove1HMWolfA/B`) sends `KillActor` first and ends updates later,
   which is why the wolf scenarios never showed it. `pa_KillMoveI`: guest `KillActor` at 2.38 s, the host's take-back
   1.52 s after it (`HostClaims: 5 back from claim 1, killed`), the second `pa_KillMoveI` 20 ms after that.
+- **A clip without `KillActor`** (measured 2026-12-05, `kill_move_ragdoll` with `alone`: one game, no session).
+  `pa_KillMove2HMSlash` (greatsword `1359D` on a bandit `3DE53`), 2 of 2: the victim's clip sends `PairEnd` and
+  `KillMoveEnd` 0.63 s into the pair and never `KillActor`; it dies by `KillMoveEnd`'s handler (38614, `QueueKill`).
+  The host in a session does the same (0.58 s). Its other kill moves (`2HMStabA`, `2HMUnderSwingLeg`) send
+  `KillActor`. So the harness takes a victim's blow as its `KillActor`, else its `KillMoveEnd` (`kill_blow`).
 - **Fix.** A taken victim that left its pair is not done while its kill is queued (`ReplayState::PairDone`,
   `IActorBridge::ActorKillQueued`): a frame later it is counted and given back killed, at once. After: the host's
   victim dies 0.01 to 0.07 s after its own clip's `KillActor`, 21 of 21 kill moves.

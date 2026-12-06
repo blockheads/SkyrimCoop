@@ -6,6 +6,8 @@
 #include <core/HostRouter.h>
 
 #include <items/PartyItems.h>
+#include <items/ContainerTransfers.h>
+#include <Messages/ContainerTransferRequest.h>
 #include <Messages/NotifyChatMessageBroadcast.h>
 #include <Messages/Relayed.h>
 #include <Messages/RequestInventoryChanges.h>
@@ -108,7 +110,8 @@ bool HostPartyItems::Change(const RequestInventoryChanges& acFound, ConnectionId
             m_refused[{aSender, acRequest.Item.BaseId.LogFormat()}] -= acRequest.Item.Count;
             return true;
         }
-        if (!dropped)
+        // A guest's own sale, give or purchase (a host script's move of a copy's mirror already moved it in the host's game).
+        if (!dropped && !(aSender != cHost && MovedRealStack(acRequest)))
             m_game.AddPartyItem(acRequest.Item);
     }
     NotifyPartyItem notify;
@@ -137,6 +140,35 @@ bool HostPartyItems::Change(const RequestInventoryChanges& acFound, ConnectionId
             m_finders.erase(it);
         }
         TellFound(acRequest, finder);
+    }
+    return true;
+}
+
+// A guest's mirror sold or given to a host's NPC, or bought back from one: the host's player's real stack goes there or
+// comes back, alias and all, through the container transfer (HostEngine::TransferContainer). True: the count is settled.
+bool HostPartyItems::MovedRealStack(const RequestInventoryChanges& acRequest) const noexcept
+{
+    const uint32_t cActor = acRequest.MovedWithActor;
+    if (!cActor || !acRequest.Item.Count || acRequest.Drop || !m_game.TransferContainer || m_characters.IsPlayerCharacter(cActor) ||
+        m_characters.OwnerOf(cActor) != m_players.Host())
+        return false;
+    ContainerTransferRequest move;
+    move.ContainerActorId = cActor;
+    move.Item = ContainerTransfers::Stack(acRequest.Item);
+    if (acRequest.Item.Count > 0)
+    {
+        // Taken off the merchant but not to the host's player (no alias): the party's count rises as before.
+        const Inventory::Entry cTaken = m_game.TransferContainer(move, acRequest.SessionId);
+        return cTaken.Count > 0 && cTaken.IsQuestItem;
+    }
+    // One list at a time (the party put finds one): the rest, until nothing more moves. A target gone keeps the real stack.
+    for (int32_t left = -acRequest.Item.Count; left > 0;)
+    {
+        move.Item.Count = -left;
+        const int32_t cNow = -m_game.TransferContainer(move, acRequest.SessionId).Count;
+        if (cNow <= 0)
+            break;
+        left -= cNow;
     }
     return true;
 }

@@ -1202,7 +1202,8 @@ class ReproActions:
         `name`, its copy among them), "guest_npcs" (the guest shows no NPC of its own, all
         through `seconds`), "props" (every copy holds its owner's props within `seconds`, at least `value` owners holding one), "stolen" (item `name`,
         hex: `game`'s player holds at least value [n] of it owned by `of`, hex: ExtraOwnership), "party_tag" (item `name`, hex: each
-        game's player carries it and every stack is named "[Q] ...", within `seconds`), "trespass" (each player trespasses in its
+        game's player carries it and every stack is named "[Q] ...", within `seconds`), "party_carry" (item `name`, hex: every
+        player and copy in both games carries value [n] of it, within `seconds`), "trespass" (each player trespasses in its
         own game as the host's does there, both `value` if given, within `seconds`: the cell's flags, owner and friendship
         it read)."""
         if check == "faces":
@@ -1288,6 +1289,15 @@ class ReproActions:
             if not tagged(read := names()):
                 raise ctx.failure(f"{name}: not every player's stack is tagged [Q]: {read}")
             return {"party_tag": read}
+        if check == "party_carry":  # item `name` (hex): every player and copy in both games carries value [n] of it
+            item, want = int(name, 16), (value or [0])[0]
+            def counts():
+                return {who: c["all"] for who, c in ctx.party_carry(item).items()}
+            with contextlib.suppress(TestFailure):
+                ctx.wait_for(f"{name}: every player and copy carries {want}", lambda: list(counts().values()) == [want] * 4, seconds or 5)
+            if list((read := counts()).values()) != [want] * 4:
+                raise ctx.failure(f"{name}: not every player and copy carries {want}: {ctx.party_carry(item)}")
+            return {"party_carry": read}
         if check == "wears":  # player `name` (host/guest) wears what the `of` player wears in its own game (armor and
             # clothing), each in its own game, within `seconds`; value [hex ids]: only those
             def worn(who):

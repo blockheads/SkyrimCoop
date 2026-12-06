@@ -320,6 +320,15 @@ bool FakeEngine::LoadGraphStateFlags(uint32_t aFormId, const std::string& acStat
     return true;
 }
 
+void FakeEngine::LoadReplayVariables(uint32_t aFormId, const AnimationVariables& acVariables) noexcept
+{
+    ActorLoadAnimationVariables(aFormId, acVariables);
+    // Skyrim (duo, 2026-12-05): an owner in its pair sends bIsSynced with each action; loaded on a copy already in the
+    // kill move but not in the pair, the copy is synced with no instance.
+    if (auto& actor = Actors.at(aFormId); actor.Copy && actor.InKillMove && !actor.InPair)
+        actor.InPairClip = true;
+}
+
 void FakeEngine::SetActorLatestAnimation(uint32_t aFormId, const ActionEvent& acAction) noexcept
 {
     if (const auto it = Actors.find(aFormId); it != Actors.end())

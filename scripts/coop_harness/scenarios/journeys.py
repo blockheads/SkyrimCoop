@@ -409,10 +409,10 @@ def scenario_journey_dungeon_trip(ctx):
 
 
 def scenario_journey_town_visit(ctx):
-    """Journey 3: NPC dialogue, barter (shared purse changes once), crime and fine, shared wait, then the host
+    """Journey 3: NPC dialogue, barter (the guest pays once, from its own gold), crime and fine, shared wait, then the host
     saves and loads and the party is still together with its characters and items."""
     journey = "journey-town-visit"
-    gold_before = ctx.party_gold()
+    golds_start = ctx.player_golds()
     guest_items_before = ctx.container_items("client", 0x14)
     host_items_before = ctx.container_items("", 0x14)
     save_names = []
@@ -426,7 +426,7 @@ def scenario_journey_town_visit(ctx):
             ctx.wait_for("[host] Belethor has a session id",
                          lambda: ctx.host_npc_state(npc).get("session_id", -1) >= 0, 10)
             copy = ctx.copy_of("client", ctx.host_npc_state(npc)["session_id"])
-            ctx.set_party_gold(max(gold_before, 10000))
+            ctx.set_party_gold(max(*golds_start.values(), 10000))
             ctx.place_before("client", copy, 110)
             ctx.wait_for("[client] Belethor copy has faded in",
                          lambda: ctx.actor_state("client", copy).get("mod", {}).get("fade_state") == 0, 10)
@@ -439,7 +439,7 @@ def scenario_journey_town_visit(ctx):
                          lambda: any("sale" in o.get("text", "").lower() for o in ctx.dialogue("client").get("options", [])), 30)
             ctx.client_shows_hosts_list("at Belethor's shop")
             topic = next(o["topic"] for o in ctx.dialogue("client")["options"] if "sale" in o.get("text", "").lower())
-            purse_before = ctx.party_gold()
+            golds_before = ctx.player_golds()
             speech_before = {g: ctx.skill(g, SPEECH_SKILL) for g in ("", "client")}
             inv_before = ctx.container_items("client", 0x14)
             host_inv_before = ctx.container_items("", 0x14)
@@ -462,15 +462,17 @@ def scenario_journey_town_visit(ctx):
                          lambda: ctx.skill("client", SPEECH_SKILL) > speech_before["client"], 15)
             if ctx.skill("", SPEECH_SKILL) != speech_before[""]:
                 raise ctx.failure("[host] host's Speech rose from the guest's barter")
-            spent = ctx.wait_for("the shared purse decreases on barter",
-                                 lambda: (d := purse_before - ctx.party_gold()) > 0 and d, 10)
-            ctx.wait_party_gold("the shared purse changed once for barter", purse_before - spent)
+            # A spend is its spender's own (inventory-changes.md, "Gold"): only the guest's gold pays.
+            spent = ctx.wait_for("the guest's gold decreases on barter",
+                                 lambda: (d := golds_before["client"] - ctx.player_golds()["client"]) > 0 and d, 10)
+            paid = {"": golds_before[""], "client": golds_before["client"] - spent}
+            ctx.wait_golds("only the guest paid, once", paid)
 
             inv_after = ctx.container_items("client", 0x14)
             gained = {item: cnt - inv_before.get(item, 0) for item, cnt in inv_after.items()
                       if item != GOLD and cnt > inv_before.get(item, 0)}
             if not gained:
-                raise ctx.failure(f"[client] barter changed purse by {spent} but added no item to guest")
+                raise ctx.failure(f"[client] barter took {spent} gold but added no item to guest")
             for item in gained:
                 if ctx.item_count("", 0x14, item) != host_inv_before.get(item, 0):
                     raise ctx.failure(f"[host] host player received guest's bought item {item:X}")
@@ -482,7 +484,7 @@ def scenario_journey_town_visit(ctx):
             ctx.wait_for("[client] barter menu closes", lambda: BARTER_MENU not in ctx.menus("client"), 5)
             ctx.wait_for("[client] returned dialogue accepts input", lambda: ctx.menu_takes_pick("client"), 15)
             ctx.close_dialogues()
-            ctx.wait_party_gold("the shared purse stayed at a single deduction", purse_before - spent)
+            ctx.wait_golds("the guest's gold stayed at a single payment", paid)
 
         with _step(ctx, journey, "crime-and-fine"):
             ctx.both_go(HOME_CELL)
@@ -562,6 +564,6 @@ def scenario_journey_town_visit(ctx):
                     continue
                 if diff := before_items.get(item, 0) - now_items.get(item, 0):
                     ctx.console_on(g, f"player.{'additem' if diff > 0 else 'removeitem'} {item:X} {abs(diff)}")
-        ctx.set_party_gold(gold_before, wait=False)
+        ctx.set_golds(golds_start, wait=False)
         if ctx.player_cell("") != ctx.load_home("").get("cell"):
             ctx.both_go(HOME_CELL)

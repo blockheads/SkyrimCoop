@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <utility>
 
 // Puts another game's rest on a body this game simulates, a step an update (docs/design/physics-sync.md, "RestPlacer's
 // steps"). No engine: UnitTests.
@@ -18,6 +19,7 @@ struct RestPlacer
         kHold,
         kLeave,
         kKeep,
+        kPutAsleep, // a ragdoll's after its place: put there again and slept in that update (its powered joints pull it off)
     };
 
     // aHolds: a reference's (kHold when it left in the place's step); a ragdoll's joints settle it where it lands.
@@ -50,7 +52,7 @@ struct RestPlacer
         if (aNear && aAsleep && !Placed)
             return Step::kSleep;
         if (Placed)
-            return aNear || !Holds ? Step::kSleep : Step::kHold;
+            return !Holds && !std::exchange(PutAgain, true) ? Step::kPutAsleep : aNear || !Holds ? Step::kSleep : Step::kHold;
         // A reference near is put exactly; a ragdoll near and still sleeps where its joints hold it.
         if (!Holds && aNear && aStill)
             return Step::kSleep;
@@ -79,6 +81,7 @@ struct RestPlacer
     std::optional<uint64_t> Sleeping;
     std::optional<uint64_t> Holding;
     bool Placed{};
+    bool PutAgain{}; // a ragdoll's kPutAsleep is once: a refused sleep then only tries again (no teleport each update)
     bool Done{};
     bool Keeping{}; // done, then woken off it: steered back until it sleeps there
 };

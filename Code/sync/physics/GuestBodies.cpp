@@ -54,6 +54,11 @@ void GuestBodies::Drop(const BodyKey& acKey, bool aKeepHeld) noexcept
     m_last.erase(acKey);
 }
 
+bool GuestBodies::SimulatesActor(uint32_t aSessionId) const noexcept
+{
+    return std::ranges::any_of(m_authority.Bodies(kMe), [aSessionId](const BodyKey& acKey) { return acKey.Actor == aSessionId; });
+}
+
 bool GuestBodies::ScriptKeyframed(const BodyKey& acKey) const noexcept
 {
     if (acKey.Actor || m_authority.Is(acKey, kMe))

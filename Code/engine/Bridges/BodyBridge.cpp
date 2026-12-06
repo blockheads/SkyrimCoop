@@ -468,6 +468,11 @@ bool BodyBridge::HoldAt(const BodyPose& acRest) noexcept
 
 bool BodyBridge::RestRagdoll(const BodyPose& acRest, uint32_t aCopyFormId) noexcept
 {
+    // This game's own actor up again (a respawn): its corpse's rest is over (it steered the next corpse back, duo
+    // 2026-12-04). A standing copy keeps one: a knocked owner's rest takes it down.
+    if (auto* pActor = Cast<Actor>(TESForm::GetById(aCopyFormId)); pActor && !pActor->GetExtension()->IsCopy() && !pActor->IsDead() &&
+                                                                 !KnockReplay::BodiesSimulated(pActor->actorState.GetKnockState()))
+        return false;
     const Found cFound = Find(acRest.Key, aCopyFormId, false);
     if (cFound.Waiting)
         return true;

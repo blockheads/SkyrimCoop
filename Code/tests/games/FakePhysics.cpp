@@ -104,6 +104,10 @@ void FakeEngine::DriveCopyRagdoll(uint32_t aCopy, const std::vector<RagdollPendi
     constexpr float cStep = 1.f / 60.f;
     constexpr float cSettle = 0.05f;          // units an awake, unsteered body is moved by its joints each frame
     constexpr uint16_t cSettleFrames = 30;     // then Havok sleeps it
+    // A dead ragdoll stays powered (58291: track 6); a step awake after a place, its joints' motors pull it toward
+    // this game's own pose (0x140BF07E0): 1 to 8 units off its owner's (duo 2026-12-04, physics.md).
+    constexpr glm::vec3 cPoweredPull{0.f, 3.f, 0.f};
+    bool placed = false;
     const uint64_t cNow = m_frameCount * 16;
     std::set<BodyKey> driven;
     struct Resting
@@ -196,7 +200,17 @@ void FakeEngine::DriveCopyRagdoll(uint32_t aCopy, const std::vector<RagdollPendi
                 pBody->Awake = true;
                 ++pBody->Drives;
             }
+            placed = true;
             break;
+        case RestPlacer::Step::kPutAsleep:
+            for (auto& [cKey, pBody, pRest] : rests)
+            {
+                driven.insert(cKey);
+                pBody->Flight.Body.Position = pRest->Position;
+                pBody->Flight.Body.Rotation = pRest->Rotation;
+                ++pBody->Drives;
+            }
+            [[fallthrough]];
         case RestPlacer::Step::kSleep:
         {
             // 60850 sleeps the island (its joints make the ragdoll one); its own bodies' settling does not keep it awake
@@ -214,6 +228,11 @@ void FakeEngine::DriveCopyRagdoll(uint32_t aCopy, const std::vector<RagdollPendi
         case RestPlacer::Step::kHold:
         case RestPlacer::Step::kLeave: break;
         }
+        // The step after the place: what is still awake is pulled by its powered joints.
+        if (placed)
+            for (auto& [cKey, pBody, pRest] : rests)
+                if (pBody->Awake)
+                    pBody->Flight.Body.Position += cPoweredPull;
     }
     else
         m_copyRests.erase(aCopy);
@@ -427,6 +446,9 @@ bool FakeEngine::RestRagdoll(const BodyPose& acRest, uint32_t aCopyFormId) noexc
         return false;
     ++it->second.RestAttempts;
     if (it->second.RestBusy)
+        return false;
+    // This game's own actor up again: its corpse's rest is over (BodyBridge::RestRagdoll).
+    if (!Actors.at(aCopyFormId).Copy && !IsActorDead(aCopyFormId) && !KnockReplay::BodiesSimulated(KnockStateOf(aCopyFormId)))
         return false;
     if (IsActorDead(aCopyFormId) || KnockReplay::BodiesSimulated(KnockStateOf(aCopyFormId)))
     {

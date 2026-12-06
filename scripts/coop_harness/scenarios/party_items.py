@@ -404,10 +404,11 @@ def close_barter(ctx, game):
         ctx.wait_for(f"[{name(game)}] barter closes", lambda: BARTER not in ctx.menus(game), 5)
 
 
-def scenario_party_item_sold(ctx, seller):
+def scenario_party_item_sold(ctx, seller, buyer=None):
     """The seller sells the party's sword to a merchant: no player carries it, and the party's purse holds the price.
-    The other player buys it back from the same merchant: every player carries it again."""
-    buyer = other(seller)
+    The buyer (the other player by default) buys it back from the same merchant: every player carries it again, and the
+    host's merchant holds none."""
+    buyer = other(seller) if buyer is None else buyer
     tagged = lambda st: st["name"] == SWORD_TAGGED
     npc, _, copy = ctx.spawn_host_npc(BELETHOR, restrained=True)
     gold = ctx.party_gold()
@@ -431,6 +432,8 @@ def scenario_party_item_sold(ctx, seller):
         close_barter(ctx, seller)
         barter_trade(ctx, buyer, copy if buyer else npc, ("Belethor", "WEAPONS"), SWORD_TAGGED)
         everyone_has(ctx, SWORD, tagged, 1, f"{SWORD_TAGGED} (the {name(buyer)}'s player bought it back)")
+        merchant_has = lambda: sum(st["count"] for st in ctx.item_stacks("", npc) if st["item"] == SWORD)
+        ctx.wait_for("[host] the merchant holds no sword after the buy-back", lambda: merchant_has() == 0, 5)
     finally:
         for game in ("", "client"):
             try:
@@ -454,6 +457,10 @@ def scenario_party_item_sold_host(ctx):
 
 def scenario_party_item_sold_guest(ctx):
     scenario_party_item_sold(ctx, "client")
+
+
+def scenario_party_item_bought_back_guest(ctx):
+    scenario_party_item_sold(ctx, "client", "client")
 
 
 # Ingun's "Few and Far Between": FFR04PlayerScript on FFR04PlayerAlias filters Nightshade, Deathbell and Nirnroot and,
