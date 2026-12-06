@@ -19,7 +19,7 @@ namespace Net
     {
         ENetInterface::Acquire();
 
-        if (!m_pLink->Open())
+        if (!m_pLink->Open(2))
         {
             spdlog::critical("[SkyrimCoopNetworking] Failed to create ENet client host");
         }
@@ -151,7 +151,6 @@ namespace Net
             }
         };
 
-        DropLeaving();
         if (IsBusy())
             return false;
 
@@ -179,7 +178,6 @@ namespace Net
 
     bool Client::ConnectByIp(const std::string& acEndpoint) noexcept
     {
-        DropLeaving();
         if (IsBusy())
             return false;
 
@@ -247,7 +245,7 @@ namespace Net
         return true;
     }
 
-    // The host has one peer (enet_host_connect finds no free one while it is in use): a second connect would lose it.
+    // One connection at a time; the second peer is a left one's, still disconnecting.
     bool Client::IsBusy() const noexcept
     {
         if (m_peer == 0 && m_pHandle == nullptr)
@@ -264,6 +262,7 @@ namespace Net
             // enet_peer_disconnect drops them on both sides (player-save-state.md, "Hands").
             m_pLink->Disconnect(m_peer, static_cast<uint32_t>(kNormal), true);
             m_pLink->Flush();
+            DropLeaving();
             m_leaving = std::exchange(m_peer, 0);
 
             m_clock.Reset();

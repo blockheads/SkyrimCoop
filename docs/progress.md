@@ -501,6 +501,13 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 
 ### Tests and harness
 
+- **2026-12-06: the rejoin race ("couldn't join (unreachable)").** A guest's pick connected again on its one enet peer
+  right after resetting it, and the host's disconnect of the asking connection ended the new one: enet skips the
+  session check while a peer still connects. The client now has two peers and lets a left connection finish on its
+  own. The failure came 20 s late because the left session's end (`SessionService::IsEnding`) held until an accepted
+  join, so the join ignored its own disconnects; the end now clears once finished. Fast: two `[rejoin]` flows, with
+  `MemoryLink` modelling enet's peers; duo: `guest-swaps-armor-after-join`, `dialogue-guest-leaves-mid-line`.
+  `re/systems/enet-peers.md`.
 - **2026-12-06: a player's drop a quest takes stays its owner's.** The host's drop beside a bystander starts a drop
   quest (`WIRemoveItem02`, started by the `REMP` event) whose alias takes it: a guest's pickup made it a party item,
   and the bystander handing it back gave the guest a copy as a story gift. An alias filled from the event of a quest

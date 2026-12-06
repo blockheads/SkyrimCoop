@@ -130,6 +130,15 @@ void ToMainMenu(Party& aParty, World& aGuest)
     Plays(aGuest, {});
 }
 
+// The player leaves as the session's menu does (SessionService::End): its game returns to the main menu.
+void LeavesToMainMenu(Party& aParty, World& aGuest)
+{
+    FakeEngine& engine = Party::Engine(aGuest);
+    aParty.As(aGuest, [&] { aGuest.GetSessionService().End(); });
+    aParty.Until([&] { return !aGuest.GetTransport().IsConnected() && engine.AtMainMenu; }, "the friend's game left to the main menu");
+    Plays(aGuest, {});
+}
+
 // The friend's game joins with the host's world, from wherever it is, until it plays in the session.
 void JoinsWithWorld(Party& aParty, World& aHost, World& aGuest, const char* acpStep)
 {
@@ -836,6 +845,47 @@ SCENARIO("A host's load rolls a character back: it rejoins as the loaded save ke
     {
         CHECK(KeyOf(guest) == cLydia);
         CHECK(guestEngine.ReadPlayer().Level == 12);
+    }
+}
+
+// The duo's guest-swaps-armor-after-join: the pick connected again on the one enet peer it had just reset, and the
+// host's disconnect of the asking connection ended the new one (re/systems/enet-peers.md).
+SCENARIO("A friend's pick joins on a new connection while the host still ends the one that asked", "[join][pick][rejoin]")
+{
+    Party party(1, SmokeWorld, false);
+    World& host = party.Host();
+    World& guest = party.Guest();
+    Plays(host, HostsCharacter());
+    Plays(guest, LydiasCharacter());
+    JoinsWithWorld(party, host, guest, "Lydia joins");
+    const uint64_t cLydia = KeyOf(guest);
+    party.Until([&] { return Records(host).Find(cLydia) != nullptr; }, "the host keeps Lydia");
+    LeavesToMainMenu(party, guest);
+
+    JoinsWithWorld(party, host, guest, "Lydia joins again, picked while the host closes the connection that asked");
+    THEN("she plays in the session") CHECK(KeyOf(guest) == cLydia);
+}
+
+// The same duo flows' failure came 20 s late: the left session's end still held (SessionService::IsEnding, cleared
+// only by an accepted join), so the join ignored its connection's end until its own timeout.
+SCENARIO("A join after leaving through the session's end fails at once when its connection ends", "[join][rejoin]")
+{
+    Party party(1, SmokeWorld, false);
+    World& host = party.Host();
+    World& guest = party.Guest();
+    Plays(host, HostsCharacter());
+    Plays(guest, LydiasCharacter());
+    JoinsWithWorld(party, host, guest, "Lydia joins");
+    LeavesToMainMenu(party, guest);
+    const std::string cEndpoint = HostEndpoint(host);
+    party.As(host, [&] { host.GetHostService().StopHosting(); });
+
+    party.As(guest, [&] { REQUIRE(Join(guest).Join(cEndpoint)); });
+    party.Run(2000.0);
+    THEN("the join gives up as the connection fails, not at its deadline")
+    {
+        CHECK_FALSE(Join(guest).IsJoining());
+        CHECK(Join(guest).GetStatus().Reason == "unreachable");
     }
 }
 

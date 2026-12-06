@@ -68,12 +68,14 @@ namespace Net
         void HandleMessage(const void* apData, uint32_t aSize) noexcept;
         void HandleServerTime(const void* apData, uint32_t aSize) noexcept;
         void HandleCompressedPayload(const void* apData, uint32_t aSize) noexcept;
-        // Ends a left connection's disconnect at once (a new connect needs the one peer, or the client goes).
+        // Ends a left connection's disconnect at once (another leaves, or the client goes).
         void DropLeaving() noexcept;
 
         std::unique_ptr<Link> m_pLink;
         ConnectionId_t m_peer{};
-        ConnectionId_t m_leaving{}; // left: its queued packets still going, then its disconnect (Close)
+        // Left: its queued packets still going, then its disconnect (Close). Its own peer: the host's packets for it
+        // never reach a new connection still connecting (re/systems/enet-peers.md).
+        ConnectionId_t m_leaving{};
         SynchronizedClock m_clock;
         uint64_t m_lastStatisticsPoint{};
         mutable Statistics m_currentFrame{};

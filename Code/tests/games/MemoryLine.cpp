@@ -1,6 +1,7 @@
 #include "MemoryLine.h"
 
 #include <algorithm>
+#include <array>
 #include <map>
 #include <optional>
 #include <random>
@@ -57,6 +58,8 @@ constexpr int kTries = 10; // a reliable message's sends before enet gives up
 struct Pipe
 {
     Way ToServer, ToClient;
+    size_t Slot{};          // the client's enet peer it holds
+    bool Verified{};        // the client took its connect: the peer has the host's session (outgoingPeerID) since
     NetConditions Conditions;
     std::mt19937 Random;
 
@@ -158,8 +161,9 @@ struct MemoryLink final : Net::Link
         return true;
     }
 
-    bool Open() noexcept override
+    bool Open(size_t aPeers) noexcept override
     {
+        m_slots = std::min(aPeers, m_slotIds.size());
         return true;
     }
 
@@ -168,7 +172,14 @@ struct MemoryLink final : Net::Link
         // The line its game was given (Party::Join), kept for its reconnects.
         if (!m_line)
             m_line = {std::exchange(s_nextConditions, {}), s_nextSeed};
+        // enet_host_connect takes the first peer that is free (one reset is), or none.
+        size_t slot = 0;
+        while (slot < m_slots && std::ranges::any_of(m_pipes, [&](const auto& acpPipe) { return acpPipe->Slot == slot; }))
+            ++slot;
+        if (slot == m_slots)
+            return 0;
         auto pPipe = std::make_shared<Pipe>();
+        pPipe->Slot = slot;
         pPipe->Conditions = m_line->first;
         pPipe->Random.seed(m_line->second);
         m_pipes.push_back(pPipe);
@@ -178,7 +189,7 @@ struct MemoryLink final : Net::Link
             // Nobody listens: refused after the round trip, as loopback's port unreachable ends enet's try.
             pPipe->ToServer.Gone = true;
             pPipe->ToClient.InFlight.push_back({s_now + ToDuration(2.0 * pPipe->Conditions.DelayMs), 0, LinkEvent::Kind::kTimeout, {}, 0, true});
-            return IdOf(*pPipe);
+            return Id(*pPipe);
         }
         cListener->second->m_pipes.push_back(pPipe);
         // The handshake: the host hears it after one way, this game after the round trip.
@@ -186,17 +197,21 @@ struct MemoryLink final : Net::Link
         pPipe->Queue(pPipe->ToClient, LinkEvent::Kind::kConnect, nullptr, 0, 0, true);
         pPipe->ToClient.InFlight.back().Due += ToDuration(pPipe->Conditions.DelayMs);
         pPipe->ToClient.LastReliable = pPipe->ToClient.InFlight.back().Due;
-        return IdOf(*pPipe);
+        return Id(*pPipe);
     }
 
     bool Poll(LinkEvent& aEvent) noexcept override
     {
+        if (TakeStray(aEvent))
+            return true;
         // The pipes in the order they connected, the earliest message first.
         for (auto it = m_pipes.begin(); it != m_pipes.end(); ++it)
         {
             if (!TakeDue(Near(**it), m_message))
                 continue;
-            aEvent = {m_message.Kind, IdOf(**it), m_message.Data, m_message.Code};
+            if (m_message.Kind == LinkEvent::Kind::kConnect)
+                (*it)->Verified = true;
+            aEvent = {m_message.Kind, Id(**it), m_message.Data, m_message.Code};
             if (m_message.Kind == LinkEvent::Kind::kReceive)
             {
                 m_totals.ReceivedBytes += static_cast<uint32_t>(m_message.Data.size());
@@ -304,24 +319,63 @@ struct MemoryLink final : Net::Link
 
     Pipe* Find(ConnectionId_t aConnection) noexcept
     {
-        const auto cIt = std::ranges::find_if(m_pipes, [&](const auto& acpPipe) { return IdOf(*acpPipe) == aConnection; });
+        const auto cIt = std::ranges::find_if(m_pipes, [&](const auto& acpPipe) { return Id(*acpPipe) == aConnection; });
         return cIt == m_pipes.end() ? nullptr : cIt->get();
     }
 
     void Forget(ConnectionId_t aConnection) noexcept
     {
-        const auto cIt = std::ranges::find_if(m_pipes, [&](const auto& acpPipe) { return IdOf(*acpPipe) == aConnection; });
+        const auto cIt = std::ranges::find_if(m_pipes, [&](const auto& acpPipe) { return Id(*acpPipe) == aConnection; });
         if (cIt == m_pipes.end())
             return;
         Near(**cIt).Gone = true;
+        // The far side's disconnect still on its way is enet's datagram for this peer's slot, whoever holds it next.
+        if (!m_server)
+            for (Message& message : Near(**cIt).InFlight)
+                if (message.Kind == LinkEvent::Kind::kDisconnect)
+                    m_strays.push_back({(*cIt)->Slot, std::move(message)});
         Near(**cIt).InFlight.clear();
         m_pipes.erase(cIt);
+    }
+
+    // A connection's id: the host's peer per pipe; a game's, its enet peer, the same pointer for every connection in it.
+    ConnectionId_t Id(const Pipe& acPipe) const noexcept
+    {
+        return m_server ? IdOf(acPipe) : reinterpret_cast<ConnectionId_t>(&m_slotIds[acPipe.Slot]);
+    }
+
+    // An old connection's disconnect reaching its slot: enet skips the session check while the peer there still
+    // connects (outgoingPeerID 0xFFF, enet_protocol_handle_incoming_commands) and ends that connection with the old
+    // reason. Else (no peer there, or one with its own session) enet drops it.
+    bool TakeStray(LinkEvent& aEvent) noexcept
+    {
+        for (auto it = m_strays.begin(); it != m_strays.end(); ++it)
+        {
+            if (it->second.Due > s_now)
+                continue;
+            const auto [cSlot, cMessage] = std::move(*it);
+            m_strays.erase(it);
+            const auto cHolder = std::ranges::find_if(m_pipes, [&](const auto& acpPipe) { return acpPipe->Slot == cSlot; });
+            if (cHolder == m_pipes.end() || (*cHolder)->Verified)
+                return TakeStray(aEvent);
+            Pipe& pipe = **cHolder;
+            // The host had answered its connect: that peer times out there.
+            pipe.ToServer.InFlight.push_back({s_now + ToDuration(kTimeoutMs), pipe.ToServer.NextOrder++, LinkEvent::Kind::kTimeout, {}, 0, true});
+            m_message = cMessage;
+            aEvent = {LinkEvent::Kind::kDisconnect, Id(pipe), {}, cMessage.Code};
+            Forget(Id(pipe));
+            return true;
+        }
+        return false;
     }
 
     bool m_server{};
     uint16_t m_port{};
     std::optional<std::pair<NetConditions, uint32_t>> m_line;
     std::vector<std::shared_ptr<Pipe>> m_pipes;
+    size_t m_slots{}; // a game's enet peers (Open)
+    std::array<char, 4> m_slotIds{}; // their ids' addresses
+    std::vector<std::pair<size_t, Message>> m_strays; // a reset connection's far side's disconnect, for its slot
     Message m_message; // the last event's, its data valid until the next Poll
     Net::WireTotals m_totals;
 };
