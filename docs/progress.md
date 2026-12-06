@@ -501,6 +501,20 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 
 ### Tests and harness
 
+- **2026-12-06: the world-state flows (agent/world-state-flakes).** Four causes, each order-dependent:
+  - A host's emptied chest stayed full on a guest that had never touched it: `RemoveItem` (19689) removes nothing
+    from a container with no inventory changes yet, and `SetContainerCount` now makes them first (16040).
+    `inventory-changes.md`, "A host's emptied chest on a guest's untouched one" (`names-in-every-case`).
+  - `load-lists-only-playthrough` left the host playing character 0BADF00D, so the next console `load` of a save
+    named without one was refused as another playthrough's (now restored, and the refusal logged).
+  - A copy's base took its owner's spell list only at a race switch: the werewolf script's howl, added and taken
+    frames after the switch, left the host's copy one shout behind (`form-state-round-trips` after
+    `client-beast-form-stays-client`). The owner's recorded spell-list change (0x10) now resends its looks, and the
+    copy's 3D is rebuilt only for what it shows. GameTests `[copy-looks]`. `form-state.md`.
+  - A door snapped at a 3D load or in an unattached cell posed at its sequence's begin key, short of the end the
+    live animation reaches (0.0114 rad on the test-room door). Every snap now ends at the end key (`OpenPose`,
+    hook on 14297). `form-state.md`, "A snapped door".
+
 - **2026-12-06: a player's drop a quest takes stays its owner's.** The host's drop beside a bystander starts a drop
   quest (`WIRemoveItem02`, started by the `REMP` event) whose alias takes it: a guest's pickup made it a party item,
   and the bystander handing it back gave the guest a copy as a story gift. An alias filled from the event of a quest

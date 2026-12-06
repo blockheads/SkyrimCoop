@@ -47,6 +47,7 @@ bool SaveService::OnLoadRequested(const std::string& acName) noexcept
     auto& bridge = m_world.ctx().at<IJoinBridge&>();
     if (!bridge.IsAtMainMenu() && SaveNames::CharacterId(acName) != bridge.CurrentCharacter())
     {
+        spdlog::info("SaveService: {} refused, character {:X} plays here", acName, bridge.CurrentCharacter());
         m_dispatcher.trigger(SessionNoticeEvent{kOtherPlaythrough});
         return false;
     }

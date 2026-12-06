@@ -483,12 +483,21 @@ bool SkyrimBridge::ApplyActorLooks(uint32_t aFormId, const std::string& acAppear
 {
     Actor* pActor = GetActor(aFormId);
     TESNPC* pNpc = pActor ? Cast<TESNPC>(pActor->baseForm) : nullptr;
-    if (!pNpc || !pNpc->IsTemporary() || !pActor->GetExtension()->IsCopy() || !FormState::Load(*pNpc, aChangeFlags, acAppearance))
+    if (!pNpc || !pNpc->IsTemporary() || !pActor->GetExtension()->IsCopy())
+        return false;
+    // Its 3D is rebuilt only for a change it shows: a shout learned changes the spell list (0x10) alone.
+    constexpr uint32_t cSpellList = 0x10;
+    std::string shown;
+    FormState::Save(*pNpc, aChangeFlags & ~cSpellList, shown);
+    const bool cSameWeight = pNpc->weight == aWeight;
+    if (!FormState::Load(*pNpc, aChangeFlags, acAppearance))
         return false;
     pNpc->weight = aWeight;
+    std::string shownNow;
+    FormState::Save(*pNpc, aChangeFlags & ~cSpellList, shownNow);
     if (pActor->race != pNpc->raceForm.race)
         pActor->SwitchRace(pNpc->raceForm.race, false);
-    else
+    else if (shownNow != shown || !cSameWeight)
         pActor->DoReset3D(true);
     return true;
 }

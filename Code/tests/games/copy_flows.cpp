@@ -230,6 +230,20 @@ SCENARIO("A player's looks change on the existing copies", "[copies][copy-looks]
         CHECK(host.GetAnimationGraphDescriptorHash(cHostCopy) == 0);
     }
 
+    WHEN("the guest's player turns werewolf and back: its change script adds the howl after the race switch and takes it after the switch back")
+    {
+        constexpr uint32_t cWerewolfRace = 0xCDD84, cHowlOfTerror = 0xCF790;
+        // The script's AddShout and RemoveShout run frames after the switch's TESSwitchRaceCompleteEvent.
+        for (const auto& [cRace, cKnows] : {std::pair{cWerewolfRace, true}, std::pair{kBretonRace, false}})
+        {
+            party.As(party.Guest(), [&] { guest.PlayerSwitchesRace(cRace); });
+            party.Until([&] { return WearsLooks(party.Host(), guest); }, "the host's copy takes the race");
+            party.As(party.Guest(), [&] { guest.PlayerShout(cHowlOfTerror, cKnows); });
+            party.Until([&] { return WearsLooks(party.Host(), guest); }, "the host's copy's base holds the guest's shouts");
+        }
+        party.Agree("the games agree on the guest's player");
+    }
+
     WHEN("the guest's player tries races in the race menu, then a new build and war paint, and closes it")
     {
         const size_t cMade = CopiesMade(host);

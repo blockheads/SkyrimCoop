@@ -108,6 +108,50 @@ What the change funnel (`AddChangeFlags`) does and does not see of a reference, 
   (on `RuinsWoodDoor01.nif` / `200CAAC`, `Object07` / `Ruins_WoodenDoor02` `Z = ±1.5594 rad`) rather than playing
   `Open` to `t=0.6667` (`±1.5708 rad`), leaving a `0.0114 rad` leaf-pose mismatch against a live open. Cell loads
   (`ReferenceStates::ApplyOpen`) therefore keep `snap=false` (verified 1.7.104 `0x1401d9eb0` / `0x1401da760`).
+  Our hook now ends every snap at the played end; see "A snapped door" below.
+
+## A snapped door (2026-12-06, IDA 1.7.104)
+
+Every game loading a cell with a door left open showed it 0.0114 rad short of where the game that opened it shows it,
+so a guest joining after the host opened `200CAAC` differed from the host (`guest-picks-character-at-join`,
+`guest-swaps-armor-after-join`; measured: the host's leaf world turn `(1, 0, 0, ...)` against the guest's
+`(1, -0.01, ...)`). Read:
+
+- **`TESObjectREFR::InitNonNPCAnimation` (19757)**, at a non-actor's 3D load: an open/close form gets
+  `SetOpenState(ref, open, snap=true)` every time. So any load of a door that is open, the guest's join load among
+  them, poses it by snap.
+- **`PlayAnimation_Impl` (14297) `(ref, manager, to, from, snap)`**. Played: deactivate `from`, activate `to` from its
+  start; the manager runs it to its end key. Snapped: deactivate `to`, activate `from` with offset −FLT_MAX, update
+  the 3D once, deactivate `from`; then `sub_19513(ref, to's name)` and `BSFadeNode::UpdateCollisionObject` (78383).
+  The pose is `from` at its begin key. For an open, `to` is `Open` and `from` is `Close` (`SetOpenState`).
+- **`NiControllerSequence::Update` (72460)**: an offset of −FLT_MAX becomes −time (it starts now); the local time is
+  time + offset. **`ComputeScaledTime` (72474)**: times the frequency, wrapped into [begin, end] for a loop (cycle
+  type 0) and clamped to it otherwise.
+- `BGSOpenCloseForm::OpenOrClose` (14284), an activation, also snaps when the reference's cell is not attached.
+
+So the snapped pose is `Close`'s first key, which on `RuinsWoodDoor01` misses `Open`'s last key: an asset gap. Vanilla
+shows it too (a door opened, then its cell reloaded, turns 0.65 degrees). Our hook (`ReferenceHooks/OpenPose.cpp`)
+lets the snap run, then activates `to` with an offset of its end key over its frequency, updates the 3D at time 0,
+deactivates it and updates the collision: the clamp leaves it at `to`'s end key, where a played Open or Close rests.
+Every game, so a door's pose depends on its open state alone, not on whether that game watched it open.
+
+## A copy's base and its owner's spell list (2026-12-06, IDA 1.7.104)
+
+`form-state-round-trips` compares every section the guest's base records, and failed late in a long run on the spell
+list (0x10): the host's copy's base held one shout more (`CF790`, Howl of Terror) than the guest's own base. The flow
+before it was `client-beast-form-stays-client` (measured: the guest's werewolf round trip leaves the copy's base
+stale).
+
+- **`Actor::AddShout` (38718)** and **`RemoveShout` (38719)** change the actor's base `TESSpellList` (+0xA0), not the
+  reference, and record `0x10` on the base (`AddChange`, vfunc 0x50). A player's shouts are on `TESNPC 7`.
+- **`TESSpellList::LoadGame` (14942)** replaces all three arrays (spells, leveled spells, shouts; each a count, 0
+  frees it): a load sets the list whole.
+- A copy's base took its owner's base only at a race switch (`TESSwitchRaceCompleteEvent`) or the race menu closing.
+  The werewolf script adds the howl after its `SetRace` and takes it after switching back, so the copy kept the
+  base of the moment of the switch.
+
+Now the change funnel's `0x10` on the player's base (`PlayerEvents`) sends its base like a race switch does, and a
+copy whose shown sections (all but the spell list) and weight are unchanged keeps its 3D (`ApplyActorLooks`).
 - **Unlocked references with a lock level (`SetLockState`, 2026-12-02).** `Cmd_Unlock` (`0x140358e15`) and
   `LockpickingMenu::Unlock` (51968) call `Lock::SetLock(false)` and `AddLockChange` (19512), keeping `ExtraLock`
   with its lock level (e.g. `{locked: false, level: 25}`). A joining or restarting guest starts with no `ExtraLock`

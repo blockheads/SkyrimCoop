@@ -138,6 +138,9 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     // The player's race switches (Actor::SwitchRace: its base's race and the race its save data holds), reported as
     // TESSwitchRaceCompleteEvent while a session's engine runs (PlayerEvents).
     void PlayerSwitchesRace(uint32_t aRace);
+    // Actor::AddShout/RemoveShout (38718/38719) on the player: its base's spell list (its save data's " shout <id>"),
+    // 0x10 recorded through the change funnel, raised while a session's engine runs (PlayerEvents).
+    void PlayerShout(uint32_t aShout, bool aKnows);
     // A race's behaviour project (its graph's), 1 unless set: a werewolf's is another than a person's.
     std::map<uint32_t, uint32_t> RaceProjects;
     [[nodiscard]] uint32_t ProjectOfRace(uint32_t aRace) const
