@@ -327,6 +327,8 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     // This game's system quests (SystemQuests' seam); the globals each quest's scripts hold; each instance's script
     // variables and registrations (its timers fire through FiresQuestTimer).
     mutable OwnEvents::SystemQuestList SystemQuestList; // its reads lock
+    // On a guest, the quests its own player's scripts started (PlayerNatives::IsOwnQuest, EnsureQuestStarted 25003's hook).
+    std::set<uint32_t> OwnQuests;
     std::map<uint32_t, std::vector<uint32_t>> QuestGlobals;
     std::map<uint32_t, std::map<std::string, LocalValue>> QuestVariables;
     std::map<uint32_t, std::map<std::string, SystemQuestState::Timer>> QuestTimers;

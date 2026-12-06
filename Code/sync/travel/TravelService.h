@@ -10,6 +10,7 @@
 
 struct World;
 struct UpdateEvent;
+struct GameLoadedEvent;
 struct FastTravelEvent;
 struct PlayerTravelQueuedEvent;
 struct NotifyPartyTravel;
@@ -49,6 +50,8 @@ struct TravelService
     // The party arrived on one spot: the players and actors on it pass through each other until each walks off it.
     void StackOn(const glm::vec3& acSpot) noexcept;
     void OnUpdate(const UpdateEvent&) noexcept;
+    // A save loaded: the party stacks on our player's spot, as on an arrival.
+    void OnGameLoaded(const GameLoadedEvent&) noexcept;
     void OnTravelQueued(const PlayerTravelQueuedEvent& acEvent) noexcept;
     void OnFastTravel(const FastTravelEvent& acEvent) noexcept;
     // Another player travelled by itself: ours goes where it arrived, unless already on that spot.

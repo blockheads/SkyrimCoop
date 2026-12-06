@@ -854,7 +854,10 @@ void FakeEngine::RunConsoleCommand(const std::string& acLine, uint32_t aTarget)
         const std::string cTableName = cmd == "modpcmiscstat" ? "ModPCMiscStat" : cmd;
         // TeachWord (22294), UnlockWord (22295): no reference; their handlers change this game's player's words.
         const bool cProgress = cmd == "teachword" || cmd == "unlockword";
-        if (ClassifyConsoleCommand(cOpcode, cTableName, cRefFunc, false, cTargetIsLocalPlayer, cProgress) == ConsoleRoute::kHost)
+        // The line's named forms (the Script's references, 21909): setstage's quest.
+        const uint32_t cQuest = cmd == "setstage" ? static_cast<uint32_t>(std::strtoul(cRest.c_str(), nullptr, 16)) : 0;
+        const bool cOwnQuest = cQuest && (OwnQuests.contains(cQuest) || SystemQuestList.Contains(cQuest));
+        if (ClassifyConsoleCommand(cOpcode, cTableName, cRefFunc, false, cTargetIsLocalPlayer, cProgress, cOwnQuest) == ConsoleRoute::kHost)
         {
             GuestConsoleCommandEvent event;
             const uint32_t cResolvedTarget = aTarget ? aTarget : (cTargetIsLocalPlayer ? kPlayer : 0);
@@ -878,6 +881,17 @@ void FakeEngine::RunConsoleCommand(const std::string& acLine, uint32_t aTarget)
         const size_t cClose = cOpen == std::string::npos ? std::string::npos : cRest.find('"', cOpen + 1);
         if (cClose != std::string::npos)
             MiscStats[cRest.substr(cOpen + 1, cClose - cOpen - 1)] += std::atoi(cRest.c_str() + cClose + 1);
+        return;
+    }
+    // SetStage (22151): this game's quest, started first if it is not running (TESQuest::EnsureQuestStarted).
+    if (cmd == "setstage")
+    {
+        char* pEnd = nullptr;
+        const uint32_t cQuest = static_cast<uint32_t>(std::strtoul(cRest.c_str(), &pEnd, 16));
+        if (!(Quests[cQuest].Flags & 1))
+            StartsQuest(cQuest);
+        Quests[cQuest].CurrentStage = static_cast<uint16_t>(std::strtoul(pEnd, nullptr, 10));
+        QuestChanged(cQuest);
         return;
     }
     if (cmd == "teachword" || cmd == "unlockword")

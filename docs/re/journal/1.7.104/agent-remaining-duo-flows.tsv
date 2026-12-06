@@ -1,0 +1,15 @@
+time	op	id	rva	item
+2026-12-05T22:34:51Z	read	22151	0x3546c0	{"name": "GameFunc::handler::SetStage"}
+2026-12-05T22:34:56Z	read	21956	0x347ac0	{"name": "sub_140347AC0"}
+2026-12-05T22:35:13Z	read	23329	0x386320	{"name": "coop_RealOperation"}
+2026-12-05T22:35:36Z	comment	22151	0x3546c0	{"addr": "0x1403546c0", "comment": "AddressLib ID 22151. Console/ObScript SetStage (opcode 0x1039, no reference function): ExtractArgs gives the quest (a form param: an index into the compiled Script's references) and the stage; a quest not running (+0xDC bit 0 clear) is started (TESQuest::EnsureQuestStarted), then TESQuest::SetStage on this game's instance. A guest's line on a quest one per player (SystemQuests) must run here, not on the host (client-beast-form-stays-client)."}
+2026-12-05T22:35:36Z	comment		0x35475a	{"addr": "0x14035475a", "comment": "quest not running: start it first (this game's instance)"}
+2026-12-05T22:35:36Z	comment		0x35479d	{"addr": "0x14035479d", "comment": "TESQuest::SetStage(quest, stage): result 1.0 on success"}
+2026-12-05T22:35:55Z	name	21909	0x344b80	{"addr": "0x140344b80", "name": "Script::GetReferencedObject"}
+2026-12-05T22:35:56Z	comment	21909	0x344b80	{"addr": "0x140344b80", "comment": "AddressLib ID 21909. The compiled script's referenced object number a2 (1-based) from its list at +0x60 (count +0x24): SCRIPT_REFERENCED_OBJECT, form at +0x10 (a variable's ref resolved from a3). ObScript_ExtractArgs reads every form param ('r' + index) through it, as the interpreter's set (0x15) does: a console line's named forms are its Script's references."}
+2026-12-05T22:57:01Z	read	40438	0x743090	{"name": "PlayerCharacter::ProcessQueuedTravel"}
+2026-12-05T22:57:07Z	comment	40438	0x743090	{"addr": "0x140743090", "comment": "[re]\nAddressLib ID 40438\nSkyrimCoop: hooked by HookProcessQueuedTravel as RealProcessQueuedTravel (Code/engine/PlayerCharacter.cpp)\nFrom 1.6.1170 (instruction offsets require review): Carries out the move queued by 40442, once a frame from ProcessEvents_Enter; sends PositionPlayerEvent (+0x388). Every door, fast travel, MoveTo and coc ends here. See docs/re/systems/player-travel.md\nNot on a save load's path: a load places the player with no PositionPlayerEvent (measured 2026-12-05), so TravelService stacks the party on GameLoadedEvent instead (player-travel.md, A load stacks the party)."}
+2026-12-05T23:58:13Z	read	50771	0x8f7360	{"name": "HorseCameraState::UpdateRotation"}
+2026-12-05T23:58:13Z	read	50770	0x8f71e0	{"name": "HorseCameraState::HandleLookInput"}
+2026-12-05T23:58:23Z	comment	50771	0x8f7360	{"addr": "0x1408f7360", "comment": "[re]\nAddressLib ID 50771\nWhile the horse moves: freeRotation.x (+0xD4) += lastHeading (+0xEC) - heading, so the camera keeps its world yaw when the horse turns (a console setangle too); +0xEC = heading. A mounted Forward rides where this camera looks (measured 2026-12-05, guest-rides-across-border)."}
+2026-12-05T23:58:23Z	comment	50770	0x8f71e0	{"addr": "0x1408f71e0", "comment": "[re]\nAddressLib ID 50770\nMouse X adds to freeRotation.x (+0xD4): the harness's act turn steers the mount camera this way."}

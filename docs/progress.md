@@ -509,6 +509,16 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   `fus-ro-dah-guest-hits-host`, `guest-drags-dead-host` (`bugs.md`, "Found by the timed run of 2026-12-03"). The duo
   lock no longer caps a keeper's hold while a batch of its checkout is joined (`capped_hold`): `duo --keep-running`
   then `scenario` was taken from 15 min in.
+- **2026-12-05: the timed run's remaining duo flows.** A guest's console line naming a quest of its own (one its
+  player's scripts started, or one per player) runs on its game: `setstage 2BA16 100` went to the host since
+  `40ce2524e`, which started its own PlayerWerewolfQuest, and the guest never changed back
+  (`client-beast-form-stays-client`; `console.md`, "A guest's line on its own quest"). A save load stacks the party on
+  each player's spot as an arrival does (no travel on a load's path), and a player's copy respawned after the stack
+  joins it: two players saved on one spot no longer shove each other off it (`held_copy_shown_again_frees_no_list_twice`,
+  3 of 3; `player-travel.md`, "A load stacks the party"). `guest-rides-across-border` passes for the first time: its rides
+  followed the mount camera, which `setangle` leaves, so the harness's `act` turn now steers that camera on horseback,
+  and its cleanup waits for the horse's give-back (`mounts.md`). `party-shows-levels` was already fixed (a unit case added); the physics flows and
+  `race-menu-tab-after-race-change` passed.
 - **2026-12-04: a guest's console `teachword` / `unlockword` teach its own player.** Since `40ce2524e` the guest sent
   them to the host (no reference function), so the host's player learned the guest's words (measured), and the guest's
   shout scenarios failed (`fus-ro-dah-guest-hits-host`, `shout-disintegrates-lying-host`; no cast inferred, 3/3 fixed). A non-reference console

@@ -41,6 +41,8 @@ TEST_CASE("ConsoleCommandRules: guest routing classification", "[console-command
     {
         CHECK(ClassifyConsoleCommand(0x1039, "SetStage", false, false, false) == ConsoleRoute::kHost);
         CHECK(ClassifyConsoleCommand(0x1039, "SetStage", false, false, true) == ConsoleRoute::kHost);
+        // SetStage (22151) on this game's own quest changes its instance (client-beast-form-stays-client).
+        CHECK(ClassifyConsoleCommand(0x1039, "SetStage", false, false, false, false, true) == ConsoleRoute::kLocal);
         CHECK(ClassifyConsoleCommand(0x112D, "ForceWeather", false, false, true) == ConsoleRoute::kHost);
         CHECK(ClassifyConsoleCommand(0x113F, "KillAllActors", false, false, true) == ConsoleRoute::kHost);
         CHECK(ClassifyConsoleCommand(0x10DA, "ShowRaceMenu", false, false, true) == ConsoleRoute::kLocal);
@@ -63,6 +65,8 @@ TEST_CASE("ConsoleCommandRules: guest routing classification", "[console-command
         CHECK(ClassifyConsoleCommand(0x1137, "ModPCMiscStat", false, false, false) == ConsoleRoute::kLocal);
         CHECK(ClassifyConsoleCommand(0x1100, "AdvancePCSkill", false, false, false) == ConsoleRoute::kLocal);
         CHECK(ClassifyConsoleCommand(0x1100, "WakeUpPC", false, false, false) == ConsoleRoute::kLocal);
+        // AdvancePCLevel (22327, `player.advlevel`): party-shows-levels' guest level-up, at the host before the PC rule.
+        CHECK(ClassifyConsoleCommand(0x1100, "AdvancePCLevel", false, false, false) == ConsoleRoute::kLocal);
         CHECK(ClassifyConsoleCommand(0x1100, "SetPCExpelled", false, false, false) == ConsoleRoute::kHost);
         CHECK(ClassifyConsoleCommand(0x1100, "SetPCFactionMurder", false, false, false) == ConsoleRoute::kHost);
         CHECK(ClassifyConsoleCommand(0x1100, "SetNPCRadio", false, false, false) == ConsoleRoute::kHost);

@@ -76,7 +76,8 @@ void FakeEngine::ShovePlayer() noexcept
     const auto cPasses = [this](uint32_t aFormId) { return std::ranges::find(PassingThrough, aFormId) != PassingThrough.end(); };
     for (const auto& [cId, cActor] : Actors)
     {
-        if (!cActor.Copy || cActor.Player || !cActor.Stepped || cActor.Dead || cActor.Disabled || !cActor.Loaded || cActor.Cell != player.Cell)
+        // A player's copy pushes too (held_copy_shown_again_frees_no_list_twice, duo 2026-12-05).
+        if (!cActor.Copy || !cActor.Stepped || cActor.Dead || cActor.Disabled || !cActor.Loaded || cActor.Cell != player.Cell)
             continue;
         if (std::abs(cActor.Position[2] - player.Position[2]) >= kCapsuleTop || (cPasses(cId) && cPasses(kPlayer)))
             continue;

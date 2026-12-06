@@ -114,6 +114,9 @@ def scenario_client_beast_form_stays_client(ctx):
             # player is not a werewolf: changed back before that, the client would change again.
             ctx.wait_for("[client] the transform visual's script is done",
                      lambda: not ctx.script_running("client", "WerewolfTransformVisual"), 20, _game=_game)
+            # ShiftBack's SetRace reads C00's PlayerOriginalRace (Actor::SwitchRace 37925 does nothing on the race it has).
+            original = ctx.script_var("client", COMPANIONS_HOUSEKEEPING, "CompanionsHousekeepingScript", "PlayerOriginalRace")
+            log(f"[client] C00's PlayerOriginalRace before the change back: {original}")
             ctx.console_on("client", f"setstage {PLAYER_WEREWOLF_QUEST:X} 100")  # the quest's change back
             ctx.wait_for("[client] human again", lambda: ctx.race_of("client", 0x14) != WEREWOLF_BEAST_RACE, 30, _game=_game)
             ctx.wait_for("[client] PlayerWerewolfQuest shuts down", lambda: not ctx.werewolf_running("client"), 30, _game=_game)

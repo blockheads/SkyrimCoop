@@ -47,6 +47,18 @@ interaction. `ChairFurnitureExitHandler` (42835) sets sit state 0 (a copy's repl
 `Actor::Dismount`, which only starts a dismount: the horse went back mid-clip, and a fine, jail or load (no Dismount)
 left it the guest's ("The guest's ride ends with the horse still the guest's", bugs.md).
 
+Measured 2026-12-05 (`guest-rides-across-border`, 3 of 3): the give-back reaches the host a moment after the guest's
+rider is off. A host console `disable` on the horse before that disables its copy, and a temporary copy released is
+deleted (`CharacterService::ReleaseCharacter`), so the flow's `markfordelete` found no reference. The cleanup waits
+for the horse to be the host's first.
+
+**A mounted Forward rides where the mount camera looks** (measured 2026-12-05 on the guest: camera yaw 96, the horse
+went to 134 in 2 s, turning toward it). `HorseCameraState::UpdateRotation` (50771, read) keeps the camera's world yaw
+as the horse turns (`freeRotation.x` +0xD4 takes the heading change since +0xEC), so a console `setangle` on the horse
+or player leaves the camera where it was: the flow's rides went to the mount's old 212 and stopped at a rock, short of
+the border. `HandleLookInput` (50770, read) adds mouse X to `freeRotation.x`; the harness's `act` turn steers by the
+mount camera's yaw on horseback (`EngineCalls::PlayerAngles`). Which call turns the horse toward the camera is not read.
+
 ## Activating a horse
 
 ```

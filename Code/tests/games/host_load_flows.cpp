@@ -602,3 +602,35 @@ SCENARIO("In a game the Journal lists and loads only the loaded playthrough's sa
         }
     }
 }
+
+// held_copy_shown_again_frees_no_list_twice (duo 2026-12-05): the party arrives on one spot and is saved there; after the
+// load the guest's new copy was no member of the stack left from before, and the two players pushed each other away.
+SCENARIO("A host load of a party saved on its arrival spot shoves nobody off it", "[load][join][arrival-stack]")
+{
+    constexpr uint32_t kSinkhole = 0x0009C5E1; // another interior
+    Party party(1, Plugins);
+    auto& host = Party::Engine(party.Host());
+    auto& guest = Party::Engine(party.Guest());
+    party.As(party.Guest(), [&] { guest.Actors.at(FakeEngine::kPlayer).Position[0] = 500.f; });
+    party.Agree("the guest stands apart from the host");
+    const glm::vec2 cSpot{300.f, 200.f};
+    party.As(party.Host(), [&] { host.PlayerTravels(kSinkhole, {cSpot.x, cSpot.y, 0.f}); });
+    const auto cOnSpot = [&](const FakeEngine& acEngine) {
+        const auto& cPlayer = acEngine.Actors.at(FakeEngine::kPlayer);
+        return cPlayer.Cell == kSinkhole && glm::distance(glm::vec2(cPlayer.Position[0], cPlayer.Position[1]), cSpot) < 1.f;
+    };
+    party.Until([&] { return cOnSpot(host) && cOnSpot(guest); }, "the party arrives on the host's spot");
+    party.Agree("the party stands on its arrival spot");
+    Save(party, "OneSpot");
+    const auto cShoves = [&] { return host.PlayerShoves + guest.PlayerShoves; };
+    const size_t cBefore = cShoves();
+
+    party.As(party.Host(), [&] { CHECK_FALSE(host.PlayerLoads("OneSpot")); });
+    Reloads(party, 1, "the party loads the save and rejoins");
+    party.Agree("every restored character has its copies");
+    party.Run(300);
+    INFO("shoves " << host.PlayerShoves << " (host), " << guest.PlayerShoves << " (guest)");
+    CHECK(cShoves() == cBefore);
+    CHECK(cOnSpot(host));
+    CHECK(cOnSpot(guest));
+}

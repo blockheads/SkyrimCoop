@@ -14,6 +14,8 @@
 #include <RTTI.h>
 #include <VersionDb.h>
 #include <core/World.h>
+#include <scripts/PlayerNatives.h>
+#include <scripts/SystemQuests.h>
 #include <world/ConsoleCommandRules.h>
 #include <world/GuestConsoleCommandEvent.h>
 
@@ -64,6 +66,17 @@ TESGlobal* Assignment(Script* apScript, uint32_t aOpcode, uint32_t aOffset, bool
     return nullptr;
 }
 
+// The console line names a quest of this game's own (its player's scripts started it, or one per player) or such a
+// quest's global: its forms are the Script's references (ObScript form params, Script::GetReferencedObject 21909).
+bool NamesOwnQuest(Script* apScript) noexcept
+{
+    for (const auto* pRef : apScript->references)
+        if (pRef && pRef->form &&
+            (PlayerNatives::IsOwnQuest(pRef->form->formID) || SystemQuests::Is(pRef->form->formID) || SystemQuests::IsGlobal(pRef->form->formID)))
+            return true;
+    return false;
+}
+
 // Interpreter operation 23329: the console and compiled scripts share its 'set' global store.
 using TOperation = bool(void*, Script*, uint32_t, TESObjectREFR*, uint32_t*, uint32_t, uint32_t*, uint32_t, bool, bool);
 TOperation* RealOperation = nullptr;
@@ -76,7 +89,8 @@ bool HookOperation(void* apContext, Script* apScript, uint32_t aOpcode, TESObjec
         const std::string_view cLine = ConsoleHook::CurrentLine();
         if (!cLine.empty())
         {
-            if (aOpcode == 0x15)
+            const bool cOwnQuest = NamesOwnQuest(apScript);
+            if (aOpcode == 0x15 && !cOwnQuest)
             {
                 World::Post(GuestConsoleCommandEvent{0, {}, std::string(cLine)});
                 return true;
@@ -95,7 +109,7 @@ bool HookOperation(void* apContext, Script* apScript, uint32_t aOpcode, TESObjec
                                            NativeReach::CallOf(reinterpret_cast<uintptr_t>(cpFn->executeFunction)).Kind ==
                                                NativeReach::Call::kProgress;
                     if (ClassifyConsoleCommand(aOpcode, cpFn->functionName, cpFn->referenceFunction != 0,
-                                               cpFn->conditionFunction != nullptr, cIsLocalPlayer, cProgress) == ConsoleRoute::kHost)
+                                               cpFn->conditionFunction != nullptr, cIsLocalPlayer, cProgress, cOwnQuest) == ConsoleRoute::kHost)
                     {
                         GuestConsoleCommandEvent event;
                         if (GuestEngine::ResolveConsoleTarget(pTarget, event.TargetActorId, event.TargetObject))

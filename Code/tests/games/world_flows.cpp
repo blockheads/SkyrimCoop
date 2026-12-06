@@ -432,6 +432,28 @@ SCENARIO("A guest's console teachword and unlockword teach its own player, not t
     CHECK_FALSE(host.WordsUnlocked.contains(kFus));
 }
 
+// client-beast-form-stays-client (duo 2026-12-05): the guest's `setstage 2BA16 100` went to the host, which started its own
+// PlayerWerewolfQuest at the change back while the guest stayed a werewolf (console.md, "A guest's line on its own quest").
+SCENARIO("A guest's console setstage on its own quest changes its own instance", "[world][console][system-quests]")
+{
+    constexpr uint32_t kPlayerWerewolfQuest = 0x2BA16;
+    Party party(1, Plugins);
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& guest = Party::Engine(party.Guest());
+    party.Until([&] { return PlayerCopy(host) != 0; }, "the host has the guest's player");
+
+    // WerewolfChangeEffectScript's PlayerWerewolfQuest.Start(): the guest's own script started it, its own quest.
+    party.As(party.Guest(), [&] {
+        guest.StartsQuest(kPlayerWerewolfQuest);
+        guest.OwnQuests.insert(kPlayerWerewolfQuest);
+    });
+
+    party.As(party.Guest(), [&] { guest.RunConsoleCommand("setstage 2BA16 100"); });
+    party.Run(500); // a route to the host would have landed by now
+    CHECK(guest.Quests[kPlayerWerewolfQuest].CurrentStage == 100);
+    CHECK_FALSE(host.Quests[kPlayerWerewolfQuest].Flags & 1);
+}
+
 SCENARIO("A guest's Papyrus MoveTo on an NPC routes to the host and moves everyone's copy", "[world][scripts]")
 {
     constexpr uint32_t kMarker = 0x0001C001;

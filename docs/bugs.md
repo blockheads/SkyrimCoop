@@ -88,7 +88,6 @@ every other section needs the duo.
 
 **Found by the full run of 2026-11-22**
 
-- [A host 980 units from its saved place after a load](#a-host-980-units-from-its-saved-place-after-a-load): small
 - [A copy at Sheathed while its owner draws](#a-copy-at-sheathed-while-its-owner-draws): small
 - [The party's sword unnamed at a merchant](#the-partys-sword-unnamed-at-a-merchant): small
 - [A dragged corpse's copy apart from its owner](#a-dragged-corpses-copy-apart-from-its-owner): small
@@ -116,7 +115,6 @@ every other section needs the duo.
 **Found by the timed run of 2026-12-03**
 
 - [A guest's witnessed theft charges nobody](#a-guests-witnessed-theft-charges-nobody): small
-- [A ridden-across horse's copy gone](#a-ridden-across-horses-copy-gone): small
 - [A party quest item left on the copies](#a-party-quest-item-left-on-the-copies): small
 - [A leave's last record over Steam or an instant rejoin](#a-leaves-last-record-over-steam-or-an-instant-rejoin): medium
 - [A guest's console line on its own player](#a-guests-console-line-on-its-own-player): medium
@@ -911,23 +909,6 @@ run and again in a shuffled rerun of every failure, unless it says otherwise. Ev
 `build/coop-test/results/<time>/at-failure.json` and the client prefix's `SKSE/crash-*.log` in the `bugs-audit-suite`
 worktree. Engine paths are still to be read (step 0, CLAUDE.md) unless an entry says read.
 
-### A host 980 units from its saved place after a load
-
-`held_copy_shown_again_frees_no_list_twice` (2026-11-22, `agent/copy-teardown`): 3 of 10 runs failed
-`host_loads_party`'s "[host] did not return to its saved place: at [-1189, 1513, 6976], saved at [-363, 2035, 6976]",
-each the first run after a duo boot inside a batch; alone it passed 5 of 5 and through the MCP 2 of 2. The party had
-gone to the Ivarstead inn and back to QASmoke seconds before the save. Measured: `coc QASmoke` lands the host at
-(-365, 2034), so the saved place is right and the load (or something after it) left the host elsewhere in QASmoke.
-`host-quickloads-party` (no travel first) passed 4 of 4 beside it. Not read: what is at (-1189, 1513), and the
-host's log through the load.
-
-2026-11-28, dev `087613325`, 1 of 1 (after a duo boot in a batch again): at (-1211, 1500), saved at (-363, 2035).
-
-Agent task: read the host's log from `load HostLoadSelected...` to the check in a failing run (a queued travel or an
-arrival placement replayed after the load?), then the engine path it names.
-
-Size: small. Needs: the duo (`held_copy_shown_again_frees_no_list_twice` after another scenario, `--repeat 4`), IDA.
-
 ### A copy at Sheathed while its owner draws
 
 `client-angers-host-ally` (now `guest-angers-ally-party-enemy`) 2 of 2 (2026-11-22): the guest burns the host's ally Lydia until she turns on it; every step
@@ -1285,32 +1266,21 @@ Agent task: read what the witness's crime report does with the guest's copy on t
 
 Size: small. Needs: the duo.
 
-### A ridden-across horse's copy gone
-
-`guest-rides-across-border` failed both full-run attempts of 2026-12-03 the same way (0 of 2 before): its cleanup's
-console found no `FF001189` / `FF001199` (a reference the flow made; which one not read) to delete after the ride
-across a cell border.
-
-Agent task: read which reference the flow deletes there and whether it went with the border's cell.
-
-Size: small. Needs: the duo.
-
 ### Seen once in the timed run of 2026-12-03
 
 Each failed in its only run. Agent task: when one shows again, give it its own entry.
 
-- `party-shows-levels`: "[client] the player is level 2" timed out (5 s).
 - `host-quickloads-party`: a created potion `64B33` with flag `0x100` on the host only, after the load.
-- `race-menu-tab-after-race-change`: container `C2CE8` with items on one game only afterwards.
+- `race-menu-tab-after-race-change`: container `C2CE8` with items on one game only afterwards (passed 1 of 1 on
+  2026-12-05).
 - `copy-unloads-with-stored-package`: "[client] 105A25, let go with its cell unloaded, is saved and collected" timed
   out (10 s).
 - `guest-player-in-switched-combat`: the guest's `1A695` did not follow the host's (deleted on the host).
-- `client-beast-form-stays-client`: "[client] human again" timed out (30 s).
 - `dialogue-guest-placed-barter-reopens`: "the merchant offers its barter line" timed out (30 s); the host left in
   combat.
 - `guest-theft-bounty-message`: the bounty 1 in both games, at least 2 expected.
 - `journey-town-visit`: "the shared purse decreases on barter" timed out (10 s).
-- `copy-strafes-with-host`, failed 1 of 5: one copy frame off its owner's speed by a third.
+- `copy-strafes-with-host`, failed 1 of 5: one copy frame off its owner's speed by a third (-353 against -487).
 - `guest-murder-party-alarm`, failed 3 of 5: the host's lock order inversion again (above, 2026-12-02), Orgnar not seeing the
   host for the control, and the Prisoner lying or kneeling on the host (its owner) while its copy on the guest stands.
 - `dialogue-lucan-claw-under-stress`, failed 1 of 5: Lucan's line said twice on the host, not on the guest's copy.

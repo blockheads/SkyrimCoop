@@ -21,7 +21,8 @@ enum class ConsoleRoute
 [[nodiscard]] bool IsConsoleSpawnCommand(std::string_view aName) noexcept;
 
 // Decides whether a guest's console command runs locally or routes to the host. aPlayersProgress: its handler's own
-// code changes this game's player's progression (TeachWord, UnlockWord: docs/re/systems/console.md).
+// code changes this game's player's progression (TeachWord, UnlockWord: docs/re/systems/console.md). aNamesOwnQuest:
+// the line names a quest of this game's own (PlayerNatives::IsOwnQuest, SystemQuests) or its global.
 [[nodiscard]] ConsoleRoute ClassifyConsoleCommand(uint32_t aOpcode, std::string_view aName, bool aReferenceFunction,
                                                   bool aConditionFunction, bool aTargetIsLocalPlayer,
-                                                  bool aPlayersProgress = false) noexcept;
+                                                  bool aPlayersProgress = false, bool aNamesOwnQuest = false) noexcept;

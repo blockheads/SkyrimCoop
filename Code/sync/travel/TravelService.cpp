@@ -2,6 +2,7 @@
 #include <GameClock.h>
 
 #include <core/PlayerArrivedEvent.h>
+#include <join/GameLoadedEvent.h>
 #include <core/UpdateEvent.h>
 #include <travel/FastTravelEvent.h>
 #include <core/PlayerTravelQueuedEvent.h>
@@ -53,6 +54,7 @@ TravelService::TravelService(World& aWorld, entt::dispatcher& aDispatcher, Trans
     Listen<PlayerTravelQueuedEvent, &TravelService::OnTravelQueued>(m_connections, aDispatcher, this);
     Listen<FastTravelEvent, &TravelService::OnFastTravel>(m_connections, aDispatcher, this);
     Listen<UpdateEvent, &TravelService::OnUpdate>(m_connections, aDispatcher, this);
+    Listen<GameLoadedEvent, &TravelService::OnGameLoaded>(m_connections, aDispatcher, this);
     Listen<NotifyPartyTravel, &TravelService::OnPartyTravel>(m_connections, aDispatcher, this);
     Listen<PartySummonCommandEvent, &TravelService::OnSummonCommand>(m_connections, aDispatcher, this);
     Listen<NotifyPartySummon, &TravelService::OnPartySummon>(m_connections, aDispatcher, this);
@@ -144,6 +146,16 @@ void TravelService::OnUpdate(const UpdateEvent&) noexcept
                         : m_leading  ? Travel::kOwn
                                       : Travel::kBeforeJoining;
     m_dispatcher.trigger(PlayerArrivedEvent{cCellId, m_playerBridge.GetPlayerWorldSpaceId(), cHow});
+}
+
+void TravelService::OnGameLoaded(const GameLoadedEvent&) noexcept
+{
+    // A load places every player at its saved place with no travel (40438 is not on its path): players saved on one
+    // spot arrive on it together, their copies respawned under new form ids.
+    m_arrivalCellId = m_playerBridge.GetPlayerParentCellFormId();
+    glm::vec3 spot;
+    m_playerBridge.GetPlayerPosition(spot.x, spot.y, spot.z);
+    StackOn(spot);
 }
 
 void TravelService::OnPartyTravel(const NotifyPartyTravel& acMessage) noexcept

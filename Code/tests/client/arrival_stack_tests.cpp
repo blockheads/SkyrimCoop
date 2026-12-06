@@ -86,3 +86,20 @@ TEST_CASE("Groups kept across a publish never read as unmarked", "[arrival-stack
     CHECK_FALSE(groups.Has(1));
     CHECK_FALSE(groups.Has(130));
 }
+
+TEST_CASE("A player's copy made after the stack and landing on the spot joins it", "[arrival-stack]")
+{
+    // A load: the guest's copy respawns under a new form id once the stack is made (held_copy_shown_again_...).
+    constexpr uint32_t kNewCopy = 0xFF000E21;
+    ArrivalStack stack(cSpot, cStart, {kPlayer});
+    auto passing = stack.Update({{kPlayer, cSpot}, {kNewCopy, cSpot}}, {}, cStart + 1s);
+    CHECK(Has(passing, kNewCopy));
+    CHECK(Has(passing, kPlayer));
+    // Off the spot, or arriving after the arrival's window, it does not.
+    ArrivalStack late(cSpot, cStart, {kPlayer});
+    passing = late.Update({{kPlayer, cSpot}, {kNewCopy, cSpot}}, {}, cStart + ArrivalStack::kArrival + 1s);
+    CHECK_FALSE(Has(passing, kNewCopy));
+    ArrivalStack apart(cSpot, cStart, {kPlayer});
+    passing = apart.Update({{kPlayer, cSpot}, {kNewCopy, cAway}}, {}, cStart + 1s);
+    CHECK_FALSE(Has(passing, kNewCopy));
+}
