@@ -122,12 +122,7 @@ void TravelService::OnUpdate(const UpdateEvent&) noexcept
     // The party arrives on one spot (a door's, a coc's, the leader's): its players stack there, passing through
     // each other until each walks off (docs/design/host-authority-migration.md, "Party tether").
     if (cCellId != m_arrivalCellId || std::exchange(m_stackNextArrival, false))
-    {
-        m_arrivalCellId = cCellId;
-        glm::vec3 spot;
-        m_playerBridge.GetPlayerPosition(spot.x, spot.y, spot.z);
-        StackOn(spot);
-    }
+        StackHere(cCellId);
 
     // Following: it arrived where the tether sent it, the latest place or an older one (a stop on the way; the
     // engine runs only the latest queued move, so some are never reached). Arriving anywhere else is its own
@@ -148,14 +143,18 @@ void TravelService::OnUpdate(const UpdateEvent&) noexcept
     m_dispatcher.trigger(PlayerArrivedEvent{cCellId, m_playerBridge.GetPlayerWorldSpaceId(), cHow});
 }
 
-void TravelService::OnGameLoaded(const GameLoadedEvent&) noexcept
+void TravelService::StackHere(uint32_t aCellId) noexcept
 {
-    // A load places every player at its saved place with no travel (40438 is not on its path): players saved on one
-    // spot arrive on it together, their copies respawned under new form ids.
-    m_arrivalCellId = m_playerBridge.GetPlayerParentCellFormId();
+    m_arrivalCellId = aCellId;
     glm::vec3 spot;
     m_playerBridge.GetPlayerPosition(spot.x, spot.y, spot.z);
     StackOn(spot);
+}
+
+void TravelService::OnGameLoaded(const GameLoadedEvent&) noexcept
+{
+    // No travel on a load's path (no PositionPlayerEvent): players saved on one spot arrive on it together.
+    StackHere(m_playerBridge.GetPlayerParentCellFormId());
 }
 
 void TravelService::OnPartyTravel(const NotifyPartyTravel& acMessage) noexcept

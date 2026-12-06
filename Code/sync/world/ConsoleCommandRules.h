@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cstdint>
-#include <span>
 #include <string>
 #include <string_view>
 
@@ -22,22 +21,7 @@ enum class ConsoleRoute
 [[nodiscard]] bool IsConsoleSpawnCommand(std::string_view aName) noexcept;
 
 // Decides whether a guest's console command runs locally or routes to the host. aPlayersProgress: its handler's own
-// code changes this game's player's progression (TeachWord, UnlockWord: docs/re/systems/console.md). aNamesOwnQuest:
-// the line names a quest of this game's own (PlayerNatives::IsOwnQuest, SystemQuests) or its global.
+// code changes this game's player's progression (TeachWord, UnlockWord: docs/re/systems/console.md).
 [[nodiscard]] ConsoleRoute ClassifyConsoleCommand(uint32_t aOpcode, std::string_view aName, bool aReferenceFunction,
                                                   bool aConditionFunction, bool aTargetIsLocalPlayer,
-                                                  bool aPlayersProgress = false, bool aNamesOwnQuest = false) noexcept;
-
-// Whether a guest's console line changes a quest of this game's own: a 'set' (opcode 0x15) by its destination global
-// alone (`set TimesAsked to PlayerIsVampire` writes a shared global), a function by its form params.
-template <class TIsOwnQuest, class TIsOwnGlobal>
-[[nodiscard]] bool NamesOwnQuest(uint32_t aOpcode, uint32_t aDestination, std::span<const uint32_t> aForms,
-                                 TIsOwnQuest&& aIsOwnQuest, TIsOwnGlobal&& aIsOwnGlobal) noexcept
-{
-    if (aOpcode == 0x15)
-        return aDestination && aIsOwnGlobal(aDestination);
-    for (const uint32_t cForm : aForms)
-        if (cForm && aIsOwnQuest(cForm))
-            return true;
-    return false;
-}
+                                                  bool aPlayersProgress = false) noexcept;

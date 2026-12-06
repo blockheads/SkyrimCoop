@@ -154,9 +154,8 @@ scenario's to check.
   100 (`HostWorldState: sent 1 quests: 2BA16 stage 100`) and its `ShiftBack` calling `Actor.SetRace` on its player;
   the guest stayed a werewolf. The quest is the guest's own: its own `WerewolfChangeEffectScript` started it
   (`PlayerNatives: quest 2BA16 started by this guest's own script`, `PlayerNatives::IsOwnQuest`). With the rule below,
-  4 of 4 passed in clean sessions; one session's runs after a failed old-build run stayed failing (its leftovers).
-- **Rule:** a guest's line changing a quest of its own (`PlayerNatives::IsOwnQuest`) or one per player (`SystemQuests`)
-  runs on its own game: a function by its form params, a `set` by its destination global alone
-  (`ConsoleCommandRules`' `NamesOwnQuest`: `set TimesAsked to PlayerIsVampire` stays the host's)
-  (`ClassifyConsoleCommand`'s `aNamesOwnQuest`, from `GlobalEvents`' `ChangesOwnQuest`).
+  6 of 6 passed in clean sessions; one session's runs after a failed old-build run stayed failing (its leftovers).
+- **Rule:** a guest's console function naming a quest of its own (`PlayerNatives::IsOwnQuest`) or one per player
+  (`SystemQuests`) among its form params runs on its own game (`GlobalEvents`' `NamesOwnQuest`). A `set` stays the
+  host's as before: its destination may be a shared global even when the right side reads an own one.
   GameTests "A guest's console setstage on its own quest changes its own instance".

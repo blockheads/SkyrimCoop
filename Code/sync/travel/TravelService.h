@@ -49,8 +49,10 @@ struct TravelService
     void FollowBetweenFrames(const GameId& aWorld, const GameId& aCell, const glm::vec3& aPosition, float aHeading, bool aForce) noexcept;
     // The party arrived on one spot: the players and actors on it pass through each other until each walks off it.
     void StackOn(const glm::vec3& acSpot) noexcept;
+    // An arrival in that cell: the party stacks on our player's spot.
+    void StackHere(uint32_t aCellId) noexcept;
     void OnUpdate(const UpdateEvent&) noexcept;
-    // A save loaded: the party stacks on our player's spot, as on an arrival.
+    // A save loaded: an arrival.
     void OnGameLoaded(const GameLoadedEvent&) noexcept;
     void OnTravelQueued(const PlayerTravelQueuedEvent& acEvent) noexcept;
     void OnFastTravel(const FastTravelEvent& acEvent) noexcept;

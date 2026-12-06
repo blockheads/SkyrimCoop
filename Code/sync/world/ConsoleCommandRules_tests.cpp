@@ -2,8 +2,6 @@
 
 #include <world/ConsoleCommandRules.h>
 
-#include <array>
-
 TEST_CASE("ConsoleCommandRules: target prefix stripping", "[console-commands]")
 {
     CHECK(StripConsoleTargetPrefix("player.placeatme 64B33 1") == "placeatme 64B33 1");
@@ -43,8 +41,6 @@ TEST_CASE("ConsoleCommandRules: guest routing classification", "[console-command
     {
         CHECK(ClassifyConsoleCommand(0x1039, "SetStage", false, false, false) == ConsoleRoute::kHost);
         CHECK(ClassifyConsoleCommand(0x1039, "SetStage", false, false, true) == ConsoleRoute::kHost);
-        // SetStage (22151) on this game's own quest changes its instance (client-beast-form-stays-client).
-        CHECK(ClassifyConsoleCommand(0x1039, "SetStage", false, false, false, false, true) == ConsoleRoute::kLocal);
         CHECK(ClassifyConsoleCommand(0x112D, "ForceWeather", false, false, true) == ConsoleRoute::kHost);
         CHECK(ClassifyConsoleCommand(0x113F, "KillAllActors", false, false, true) == ConsoleRoute::kHost);
         CHECK(ClassifyConsoleCommand(0x10DA, "ShowRaceMenu", false, false, true) == ConsoleRoute::kLocal);
@@ -73,18 +69,4 @@ TEST_CASE("ConsoleCommandRules: guest routing classification", "[console-command
         CHECK(ClassifyConsoleCommand(0x1100, "SetPCFactionMurder", false, false, false) == ConsoleRoute::kHost);
         CHECK(ClassifyConsoleCommand(0x1100, "SetNPCRadio", false, false, false) == ConsoleRoute::kHost);
     }
-}
-
-TEST_CASE("ConsoleCommandRules: a guest's line on its own quest", "[console-commands]")
-{
-    constexpr uint32_t cOwnQuest = 0x2BA16, cOwnGlobal = 0xED06C, cShared = 0x3F2D5;
-    const auto cIsOwnQuest = [](uint32_t aForm) { return aForm == cOwnQuest; };
-    const auto cIsOwnGlobal = [](uint32_t aForm) { return aForm == cOwnGlobal; };
-    // setstage 2BA16 100 (SetStage 22151): its quest param.
-    CHECK(NamesOwnQuest(0x1039, 0, std::array{cOwnQuest}, cIsOwnQuest, cIsOwnGlobal));
-    CHECK_FALSE(NamesOwnQuest(0x1039, 0, std::array{cShared}, cIsOwnQuest, cIsOwnGlobal));
-    // A 'set' goes by its destination: an own global read on the right writes a shared one.
-    CHECK(NamesOwnQuest(0x15, cOwnGlobal, std::array{cOwnGlobal}, cIsOwnQuest, cIsOwnGlobal));
-    CHECK_FALSE(NamesOwnQuest(0x15, cShared, std::array{cShared, cOwnGlobal}, cIsOwnQuest, cIsOwnGlobal));
-    CHECK_FALSE(NamesOwnQuest(0x15, 0, std::array{cOwnGlobal}, cIsOwnQuest, cIsOwnGlobal));
 }

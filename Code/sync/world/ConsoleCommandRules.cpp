@@ -66,14 +66,11 @@ bool IsConsoleSpawnCommand(std::string_view aName) noexcept
 }
 
 ConsoleRoute ClassifyConsoleCommand(uint32_t aOpcode, std::string_view aName, bool aReferenceFunction,
-                                    bool aConditionFunction, bool aTargetIsLocalPlayer, bool aPlayersProgress,
-                                    bool aNamesOwnQuest) noexcept
+                                    bool aConditionFunction, bool aTargetIsLocalPlayer, bool aPlayersProgress) noexcept
 {
     // Commands in the 0x0100 console/debug table (< 0x1000) and condition/read functions stay local.
     if (aOpcode < kScriptFunctionOpcodeBase || aName.empty() || aConditionFunction)
         return ConsoleRoute::kLocal;
-    if (aNamesOwnQuest)
-        return ConsoleRoute::kLocal; // this game's own quest (setstage on its PlayerWerewolfQuest)
 
     const std::string cLower = LowerAscii(aName);
     if (cLower == "placeatme" || cLower == "placeleveledactoratme")

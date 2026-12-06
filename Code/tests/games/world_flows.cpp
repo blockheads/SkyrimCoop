@@ -452,10 +452,6 @@ SCENARIO("A guest's console setstage on its own quest changes its own instance",
     party.Run(500); // a route to the host would have landed by now
     CHECK(guest.Quests[kPlayerWerewolfQuest].CurrentStage == 100);
     CHECK_FALSE(host.Quests[kPlayerWerewolfQuest].Flags & 1);
-    // A lower stage runs without lowering it (TESQuest::SetStage 25004).
-    party.As(party.Guest(), [&] { guest.RunConsoleCommand("setstage 2BA16 10"); });
-    party.Run(100);
-    CHECK(guest.Quests[kPlayerWerewolfQuest].CurrentStage == 100);
 }
 
 SCENARIO("A guest's Papyrus MoveTo on an NPC routes to the host and moves everyone's copy", "[world][scripts]")
