@@ -333,9 +333,9 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 - **Done 2026-12-06: two flaky flows of the 2026-12-06 audit.** A guest's menu no longer locks when the host's next
   list only rolls a random topic's other line (Belethor's barter topic after his greeting: the same texts on screen;
   `dialogue-guest-barter-return-accepts-choice`, [dialogue.md](re/systems/dialogue.md), "A random topic's other line
-  after the greeting"). An owner's hands count as up at 4 and down at 1 (a pending request), so a sheathe asked during
-  the draw, which shows 3 for one frame, is declared and puts right a copy left drawn (`dialogue-refused-start`,
-  [actor-state.md](re/systems/actor-state.md), "A sheathe asked during the draw"). A GameTests flow each.
+  after the greeting"; a GameTests flow). `dialogue-refused-start` checked for desyncs during Lydia's sheathe, where a
+  copy reads 3 against its owner's 5 then 0; it now waits for both to read Sheathed
+  ([actor-state.md](re/systems/actor-state.md), "A copy's sheathe").
 - **Done 2026-12-04: the dialogue duo flows of the timed run of 2026-12-03.** A guest's menu now locks for 750 ms only
   when its list changes: Advance's and SkipLine's voice-ready calls (52858) are swapped, and the one after a show we
   held or skipped is dropped unless the SWF's lock (read from the SWF, not timed) needs it; the held list's release

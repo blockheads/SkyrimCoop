@@ -74,16 +74,15 @@ constexpr bool LeavesKillMove(bool aPartInKillMove, bool aCopyInKillMove, bool a
 }
 
 // Drawn hands: an owner's are declared once settled (drawn or sheathed), as the copy's own draw handlers (42824, 42825)
-// reach the same state from its stream. A refused request (37279) leaves its hands as they were: 4 still drawn, 1 still
-// sheathed (a sheathe asked during the draw shows 3 for one frame, then 4). Not a dead or dying owner's: its hands drop
-// with its death, which its copies play later.
+// reach the same state from its stream. Not a dead or dying owner's: its hands drop with its death, which its copies
+// play later.
 constexpr std::optional<bool> SettledHands(WeaponState aOwner, bool aOwnerDead) noexcept
 {
     if (aOwnerDead)
         return std::nullopt;
-    if (aOwner == WeaponState::Drawn || aOwner == WeaponState::WantToSheathe)
+    if (aOwner == WeaponState::Drawn)
         return true;
-    if (aOwner == WeaponState::Sheathed || aOwner == WeaponState::WantToDraw)
+    if (aOwner == WeaponState::Sheathed)
         return false;
     return std::nullopt;
 }

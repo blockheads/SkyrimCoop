@@ -7,3 +7,4 @@ time	op	id	rva	item
 2026-12-06T19:35:48Z	local	37279	0x675930	{"func_addr": "0x140675930", "old": "v5", "new": "drawAccepted"}
 2026-12-06T19:35:48Z	local	37279	0x675930	{"func_addr": "0x140675930", "old": "v14", "new": "sheathAccepted"}
 2026-12-06T19:35:48Z	local	37279	0x675930	{"func_addr": "0x140675930", "old": "v17", "new": "actionData"}
+2026-12-06T21:28:04Z	read	40752	0x760e00	{"name": "ActorState::Func21_40752"}

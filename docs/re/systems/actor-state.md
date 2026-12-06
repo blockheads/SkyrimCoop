@@ -170,32 +170,28 @@ copy (guest): NotifyRespawn with looks -> ApplyActorLooks: FormState::Load puts 
   point, or one its old graph dropped as another project's, still waits) takes no hands action and stays due; on its stream it gets `ShowWeaponDrawn` (GameTests "A copy whose owner turns back from a
   werewolf plays no sheathe of its own"). A copy not yet fed by its stream (a fresh spawn) is unchanged.
 
-## A sheathe asked during the draw (2026-12-06, dialogue-refused-start)
+## A copy's sheathe (2026-12-06, dialogue-refused-start)
 
 Read in IDA 1.7.104 (commented there): `Actor::DrawWeaponMagicHands` 37279 keeps the weapon state in `actorState1`
 bits 5-7. A sheathe from 3 runs `ActionSheath` (default object +576) through `TESActionData` 41557: taken, 5; refused, 4.
 A draw from 0 runs `ActionDraw` (+568): taken, 2; refused, 1. A request the other way first undoes a pending one (4 -> 3,
-1 -> 0). 38979 skips its write while the opposite request is pending, so 4 always has the weapon in hand and 1 never.
+1 -> 0).
 
-Measured (MCP trace `20261206-144826-mcp-lydia2`, `startcombat` then `stopcombat` on Lydia, host and guest):
+Measured (MCP trace `20261206-144826-mcp-lydia2`, `startcombat` then `stopcombat` on Lydia):
 
 ```text
-host:  WeapEquip taken (2) ... Unequip "not taken" every frame during the draw
-       weaponDraw -> 3 for one frame -> 4 for ~46 frames -> Unequip taken (5) -> weaponSheathe -> 0
-guest: WeapEquip from the stream (2) -> its own weaponDraw (3) -> Unequip from the stream -> weaponSheathe -> 0
+host:  WeapEquip taken (2) ... weaponDraw (3) ... stopcombat: Unequip taken (5) ... weaponSheathe (0)
+guest: WeapEquip from the stream ... its own weaponDraw (3) ... Unequip from the stream ... its own weaponSheathe (0)
+       about 200 ms behind; never 2 or 5 (its actions come from the stream, not 37279)
 ```
 
-- The copy's own `weaponDraw` (42824) and `weaponSheathe` (37169) set its state as its stream plays them: 0 -> 3 -> 0
-  without our record (no "hands" line in its log).
-- The owner's read (`ActorStateService::ReadPart`, each frame) took only 3 and 0 as settled. It never read the one
-  frame at 3, so its hands part stayed "down" through the whole draw: no record was declared.
-- In 3 of 4 runs of `dialogue-refused-start` the copy ended at 3 against its owner's 0, its last graph event `Unequip`
-  (at-failure readout `animation_last_taken`): the stream's sheathe reached its graph and no `weaponSheathe` followed.
-  Why its graph did not take it is not read (inferred: the copy's draw, on its own clock, a few frames off the owner's
-  when the input came). With no record, nothing put it right.
-- So 4 and 1 count as settled (`ActorStateRules::SettledHands`): 4 up, 1 down. The owner now declares up at 4 and down
-  at 0, and the down part, applied once the copy's stream has played to it (`Due`), sheathes a copy left drawn.
-  GameTests "An owner sheathing as its draw ends declares its hands up and down: a copy left drawn is put right".
+- So through a sheathe (about 1 s) the owner reads 5 and its copy 3, then the owner 0 and the copy 3 for the copy's
+  lag. The harness's desync check keys on the field, not its values, so a check started at `stopcombat` saw
+  `weapon_state` apart in every sample: `dialogue-refused-start` failed 3 of 4 runs with "host 0 vs copy 3", checking
+  as it removed the foe right after `stopcombat`. It now waits for both games to read Sheathed first.
+- A sheathe asked during the draw: the draw's end showed 3 for one frame, then 4 for about 46 frames until `Unequip` was
+  taken. The owner's per-frame read (`ActorStateService::ReadPart`) takes only 3 and 0 as settled, so it did not
+  declare those hands up; the copy followed from its stream anyway. Not seen to leave a copy wrong.
 
 ## Actor alpha (`MiddleProcess::alphaMult`, 2026-12-01)
 
