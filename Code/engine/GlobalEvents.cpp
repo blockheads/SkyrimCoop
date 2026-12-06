@@ -14,6 +14,8 @@
 #include <RTTI.h>
 #include <VersionDb.h>
 #include <core/World.h>
+#include <scripts/PlayerNatives.h>
+#include <scripts/SystemQuests.h>
 #include <world/ConsoleCommandRules.h>
 #include <world/GuestConsoleCommandEvent.h>
 
@@ -64,6 +66,16 @@ TESGlobal* Assignment(Script* apScript, uint32_t aOpcode, uint32_t aOffset, bool
     return nullptr;
 }
 
+// The line names a quest of this game's own (its player's scripts started it, or one per player): a function's form
+// params are the Script's references (Script::GetReferencedObject 21909).
+bool NamesOwnQuest(Script* apScript) noexcept
+{
+    for (const auto* pRef : apScript->references)
+        if (pRef && pRef->form && (PlayerNatives::IsOwnQuest(pRef->form->formID) || SystemQuests::Is(pRef->form->formID)))
+            return true;
+    return false;
+}
+
 // Interpreter operation 23329: the console and compiled scripts share its 'set' global store.
 using TOperation = bool(void*, Script*, uint32_t, TESObjectREFR*, uint32_t*, uint32_t, uint32_t*, uint32_t, bool, bool);
 TOperation* RealOperation = nullptr;
@@ -94,7 +106,9 @@ bool HookOperation(void* apContext, Script* apScript, uint32_t aOpcode, TESObjec
                                            !cpFn->conditionFunction &&
                                            NativeReach::CallOf(reinterpret_cast<uintptr_t>(cpFn->executeFunction)).Kind ==
                                                NativeReach::Call::kProgress;
-                    if (ClassifyConsoleCommand(aOpcode, cpFn->functionName, cpFn->referenceFunction != 0,
+                    // A line on this game's own quest runs here (setstage on its PlayerWerewolfQuest).
+                    if (!NamesOwnQuest(apScript) &&
+                        ClassifyConsoleCommand(aOpcode, cpFn->functionName, cpFn->referenceFunction != 0,
                                                cpFn->conditionFunction != nullptr, cIsLocalPlayer, cProgress) == ConsoleRoute::kHost)
                     {
                         GuestConsoleCommandEvent event;

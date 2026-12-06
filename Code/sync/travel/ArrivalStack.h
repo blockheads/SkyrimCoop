@@ -40,12 +40,21 @@ struct ArrivalStack
                                  const std::unordered_map<uint32_t, glm::vec3>& acOthers, Clock::time_point aNow) noexcept
     {
         const bool cLate = aNow - Since > kArrival;
-        // An actor landing on the spot while the party arrives joins it (a follower brought along, its copy).
+        // An actor landing on the spot while the party arrives joins it (a follower brought along, its copy; a
+        // player's copy made after the stack, as a load's respawn).
+        const auto cJoins = [&](uint32_t aFormId, const glm::vec3& acAt) {
+            return OnSpot(acAt) && std::ranges::find(Left, aFormId) == Left.end() &&
+                   std::ranges::none_of(Members, [&](const Member& acMember) { return acMember.FormId == aFormId; });
+        };
         if (!cLate)
+        {
+            for (const auto& [cFormId, cAt] : acPlayers)
+                if (cJoins(cFormId, cAt))
+                    Members.push_back({cFormId, true, true});
             for (const auto& [cFormId, cAt] : acOthers)
-                if (OnSpot(cAt) && std::ranges::find(Left, cFormId) == Left.end() &&
-                    std::ranges::none_of(Members, [&](const Member& acMember) { return acMember.FormId == cFormId; }))
+                if (cJoins(cFormId, cAt))
                     Members.push_back({cFormId, false});
+        }
 
         std::erase_if(Members, [&](Member& aMember) {
             const auto& cHere = aMember.Player ? acPlayers : acOthers;

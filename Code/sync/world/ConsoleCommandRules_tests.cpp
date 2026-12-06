@@ -63,6 +63,8 @@ TEST_CASE("ConsoleCommandRules: guest routing classification", "[console-command
         CHECK(ClassifyConsoleCommand(0x1137, "ModPCMiscStat", false, false, false) == ConsoleRoute::kLocal);
         CHECK(ClassifyConsoleCommand(0x1100, "AdvancePCSkill", false, false, false) == ConsoleRoute::kLocal);
         CHECK(ClassifyConsoleCommand(0x1100, "WakeUpPC", false, false, false) == ConsoleRoute::kLocal);
+        // AdvancePCLevel (22327, `player.advlevel`): party-shows-levels' guest level-up, at the host before the PC rule.
+        CHECK(ClassifyConsoleCommand(0x1100, "AdvancePCLevel", false, false, false) == ConsoleRoute::kLocal);
         CHECK(ClassifyConsoleCommand(0x1100, "SetPCExpelled", false, false, false) == ConsoleRoute::kHost);
         CHECK(ClassifyConsoleCommand(0x1100, "SetPCFactionMurder", false, false, false) == ConsoleRoute::kHost);
         CHECK(ClassifyConsoleCommand(0x1100, "SetNPCRadio", false, false, false) == ConsoleRoute::kHost);

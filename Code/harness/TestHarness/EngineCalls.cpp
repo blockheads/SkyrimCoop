@@ -2489,6 +2489,22 @@ Commanding ReadCommanding(uint32_t aFormId) noexcept
     return commanding;
 }
 
+namespace
+{
+// A NiCamera looks along its local x axis: the first column of its world rotation.
+glm::vec3 CameraForward(const NiCamera& acCamera) noexcept
+{
+    const auto& cRotate = acCamera.world.rotate;
+    return glm::normalize(glm::vec3(cRotate[0][0], cRotate[1][0], cRotate[2][0]));
+}
+
+// Its heading clockwise from north and its pitch (positive looks down), in degrees.
+std::array<float, 2> AnglesOf(const glm::vec3& acForward) noexcept
+{
+    return {glm::degrees(std::atan2(acForward.x, acForward.y)), glm::degrees(std::asin(std::clamp(-acForward.z, -1.f, 1.f)))};
+}
+} // namespace
+
 std::optional<CameraView> GetCameraView(uint32_t aTargetFormId) noexcept
 {
     PlayerCamera* pCamera = PlayerCamera::Get();
@@ -2502,12 +2518,12 @@ std::optional<CameraView> GetCameraView(uint32_t aTargetFormId) noexcept
     view.Position[0] = cWorld.translate.x;
     view.Position[1] = cWorld.translate.y;
     view.Position[2] = cWorld.translate.z;
-    // A NiCamera looks along its local x axis: the first column of its world rotation.
-    const glm::vec3 cForward = glm::normalize(glm::vec3(cWorld.rotate[0][0], cWorld.rotate[1][0], cWorld.rotate[2][0]));
+    const glm::vec3 cForward = CameraForward(*pNiCamera);
     for (int axis = 0; axis < 3; ++axis)
         view.Forward[axis] = cForward[axis];
-    view.Yaw = glm::degrees(std::atan2(cForward.x, cForward.y));
-    view.Pitch = glm::degrees(std::asin(std::clamp(-cForward.z, -1.f, 1.f)));
+    const auto cAngles = AnglesOf(cForward);
+    view.Yaw = cAngles[0];
+    view.Pitch = cAngles[1];
     if (const CrosshairPickData* pPick = CrosshairPickData::Get())
         if (TESObjectREFR* pRef = TESObjectREFR::GetByHandle(pPick->targetHandle))
             view.Crosshair = pRef->formID;
@@ -2818,6 +2834,10 @@ std::optional<std::array<float, 2>> PlayerAngles() noexcept
     const PlayerCharacter* pPlayer = PlayerCharacter::Get();
     if (!pPlayer)
         return std::nullopt;
+    // On horseback the mouse turns the mount camera (HorseCameraState 50770), and a mounted Forward rides where it looks.
+    if (const PlayerCamera* pCamera = PlayerCamera::Get(); pCamera && pCamera->state && pCamera->state->id == TESCameraState::kMount)
+        if (const NiCamera* pNiCamera = NiCamera::WorldRoot())
+            return AnglesOf(CameraForward(*pNiCamera));
     return std::array{glm::degrees(pPlayer->rotation.z), glm::degrees(pPlayer->rotation.x)};
 }
 
