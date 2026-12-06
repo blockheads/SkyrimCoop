@@ -31,7 +31,7 @@ ExtraDataList* FindStack(TESObjectREFR& aSource, TESBoundObject& aItem, const In
         if (pEntry && pEntry->form == &aItem && pEntry->dataList)
             for (auto* pExtra : *pEntry->dataList)
             {
-                if (!pExtra || (aAliasOnly && !pExtra->Contains(ExtraDataType::AliasInstanceArray)))
+                if (!pExtra || (aAliasOnly && !pExtra->HeldForParty()))
                     continue;
                 Inventory::Entry item;
                 item.BaseId = acWanted.BaseId;

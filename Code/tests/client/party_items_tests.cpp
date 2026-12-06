@@ -22,6 +22,18 @@ TEST_CASE("Quest aliases' items arrive as the party's; keys and the story's gift
     CHECK_FALSE(PartyItems::ArrivesAsParty(0x3D5, PartyItems::cKeyFormType, false, false, false));
 }
 
+TEST_CASE("An alias makes an item the party's when its quest brought it, not when it only noticed it", "[PartyItems]")
+{
+    // BGSBaseAlias::fillType, as BGSRefAlias::Load (24013) sets it.
+    CHECK(PartyItems::AliasBrings(4, false));       // created: MS13's Arvel's journal
+    CHECK(PartyItems::AliasBrings(1, false));       // forced: a placed reference, or a script's ForceRefTo
+    CHECK(PartyItems::AliasBrings(2, false));       // from a location alias
+    CHECK_FALSE(PartyItems::AliasBrings(3, false)); // from the story event: WIRemoveItem02's dropped item
+    CHECK_FALSE(PartyItems::AliasBrings(0, false)); // found by conditions
+    CHECK(PartyItems::AliasBrings(3, true));        // a quest object, however it was filled
+    CHECK(PartyItems::AliasBrings(0, true));
+}
+
 TEST_CASE("A party stack is a tagged or quest one; its tag goes in front once", "[PartyItems]")
 {
     Inventory::Entry item;

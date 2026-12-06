@@ -1,5 +1,8 @@
 #include "ExtraData/ExtraDataList.h"
 #include "ExtraData/ExtraTextDisplayData.h"
+#include "ExtraData/ExtraAliasInstanceArray.h"
+#include <Forms/BGSBaseAlias.h>
+#include <items/PartyItems.h>
 
 #include <Memory.h>
 #include <items/Overrides.h>
@@ -208,4 +211,25 @@ bool ExtraDataList::HasQuestObjectAlias() noexcept
     using THasQuestObjectAlias = bool(ExtraDataList*);
     POINTER_SKYRIMSE(THasQuestObjectAlias, s_hasQuestObjectAlias, 12052);
     return s_hasQuestObjectAlias(this);
+}
+
+ExtraDataList::AliasHolds ExtraDataList::AliasHold() noexcept
+{
+    auto* pArray = static_cast<ExtraAliasInstanceArray*>(GetByType(ExtraDataType::AliasInstanceArray));
+    if (!pArray)
+        return AliasHolds::None;
+    constexpr uint32_t cQuestObject = 1 << 2; // FNAM, CommonLibSSE-NG BGSBaseAlias::FLAGS::kQuestObject
+    AliasHolds holds = AliasHolds::None;
+    BSReadLockGuard _(pArray->lock);
+    for (void* pEntry : pArray->aliases)
+    {
+        const auto* pInstance = static_cast<const AliasInstance*>(pEntry);
+        const auto* pAlias = pInstance ? static_cast<const BGSBaseAlias*>(pInstance->alias) : nullptr;
+        if (!pAlias)
+            continue;
+        if (PartyItems::AliasBrings(pAlias->fillType, pAlias->flags & cQuestObject))
+            return AliasHolds::Brought;
+        holds = AliasHolds::Noticed;
+    }
+    return holds;
 }

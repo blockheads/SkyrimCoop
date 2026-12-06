@@ -1310,12 +1310,6 @@ Each failed in its only run. Agent task: when one shows again, give it its own e
 - `guest-guard-arrest-fine`, failed 1 of 10 on 2026-12-05 after passing every crime step: "the guest follows the host's
   weather and calendar" timed out (5 s) in the end comparison, after the fine's tether travel and `coc QASmoke` (both
   games on weather `10A241`, the hours 0.02 apart at the failure). The comparison now says what differed.
-- **A dropped item a bystander's quest holds becomes a party item** (found 2026-12-05, `guest-theft-bounty-message` 2 of
-  13): a player's drop beside an NPC can start vanilla's `WIRemoveItem02` (`18965`, Remove-From-Player event; its
-  alias `Item` holds the dropped reference, read from Skyrim.esm). Any alias-held item is the party's
-  (`PartyItems::KindOf`), so another player picking it up gets a `[Q] Iron Dagger` mirror and the host's player the
-  real one: dropping an item for a friend can hand everyone a copy. For the user: whether only quest objects, or
-  aliases other than such world-interaction ones, should make an item the party's. The flow places its dagger now.
 - `dialogue-lucan-claw-under-stress`, failed 1 of 5: Lucan's line said twice on the host, not on the guest's copy.
 - `guest-ivarstead-jail-mouse`, failed 1 of 5: "[client] shows server actor D" timed out (15 s), the guest never showing
   the enabled Ivarstead guard's copy. Not seen in 14 runs on 2026-12-05 (its blind guard placement fixed then).
