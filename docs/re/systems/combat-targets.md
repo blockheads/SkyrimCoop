@@ -177,6 +177,30 @@ What reads the real state now, with no hook of ours: `IsInCombat` (38562) and `G
 caller, the player's in-combat flag (41238 through 41261), the compass (41240, compass.md), the regen rate (38460),
 the swing target (`+0x104`, actor-state.md), Papyrus, conditions and plugins (PapyrusExtender, Acheron read groups).
 
+### Foes left behind, and a warp (read in IDA 1.7.104, 2026-12-05)
+
+`copy-in-combat-foe-left-behind`: a wolf fights the host's player, the party goes into the inn. The host's player
+stays in combat a while (its own group still lists the wolf, 41238), its copy on the guest read out of combat. Two
+causes, each enough (read in IDA, the stop's caller measured with a probe):
+
+```
+the party travel moves the copy: MoveActorTo -> MoveTo_Impl (56626)
+  -> Actor::WarpTo (37313) with resetAI = 1 (always, 0x140A5D514)
+     -> queue task 43 (36960) -> BSTaskPool_HandleTask: StopCombat (vfunc 0xE5, 38566)
+  the copy's controller is freed when the task pool runs it (measured: 31 ms after the move, about a frame; the
+  frame itself inferred); its owner's state did not change, so nothing put it back
+Hold again with no foe here: CopyCombat::Next said kNone, so no group
+  (CombatManager__StartCombatGroup 46873, no controller: CanAttackActor 37532 on the target first, which reads it
+   and may fault on null; only then 46899, AddMember, the controller, AddTarget 44704)
+```
+
+So `HookStopCombat` posts `CopyCombatStoppedEvent` when the engine (not `Hold`) stops a copy's held fight;
+`AiStateService` puts its owner's record on it again (`CopyRecords::ApplyAgain`). And a copy whose owner is in combat
+with none of this game's actors holds a group with no target (`CopyCombat::Step::kStartEmpty`: 46899 for the group,
+then 46874), as the player's own group does until 41238 removes it. `GarbageCollector::Add` (36459) stops a collected
+copy's fight too; `SetCopyCombat` holds none for a copy out of its cell. GameTests "A player's copy stays in combat
+with its player whose foes are left behind" (the fake's `MoveActorTo` stops a copy's fight and posts it).
+
 ## A copy's own combat: closed (2026-11-05, superseded 2026-11-25)
 
 An attack on an actor runs `ActorProcess::unk_Assault_39359` then `AIProcess__StartAssault` (0x14072EB90), which calls

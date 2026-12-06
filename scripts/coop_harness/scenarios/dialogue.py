@@ -118,9 +118,12 @@ def scenario_copy_unloads_with_stored_package(ctx):
     # hand-written: the engine path is read in IDA (ExtraDataList::SaveGame 12094, 42528); the pair needs a harness control.
     """A guest's copy of a game NPC that is not persistent holds a package an interrupt one stored (ExtraPackage and its
     ExtraPackageData, as dialogue, an alarm or a flee leaves them), then its do-nothing one, while a quest alias holds
-    it. The party leaves and the alias lets go: the guest's game saves the NPC's changes (DemoteReference,
-    StoreChangesOnUnload), which reads the data's package from ExtraPackage unchecked. Keep the pair whole, or the guest
-    crashes, as a guest did coming to Riverwood (actor-ai-and-copies.md, "A copy's stored package")."""
+    it. Keep the pair whole: a save of the NPC's changes reads the data's package from ExtraPackage unchecked, and a
+    guest crashed so coming to Riverwood (actor-ai-and-copies.md, "A copy's stored package"). The party leaves: the
+    guest holds the copy for the session, as one more owner beside the alias (PromoteReference). The alias lets go
+    with its cell unloaded (DemoteReference): the copy stays held, in its cell, persistent, where a raw persistence flag
+    was cleared and the copy unloaded under its hold (copy-lifecycle.md, "A held copy and a quest alias"). Its changes
+    are written as a save writes them while the pair is on it (held, measured 2026-12-05, it carries neither)."""
     ctx.both_go("Riverwood", "coc Riverwood")
     def candidates():
         world = (ctx.game("client").read_status() or {}).get("world") or {}
@@ -138,11 +141,22 @@ def scenario_copy_unloads_with_stored_package(ctx):
     extras = runtime(copy)
     log(f"[client] copy {copy:X}: ExtraPackage {extras.get('extra_package')}, ExtraPackageData {extras.get('extra_package_data')}, "
         f"changes {extras.get('changes', 0):08X}")
+    if not (extras.get("extra_package") and extras.get("extra_package_data")):
+        raise ctx.failure(f"[client] copy {copy:X} on its do-nothing package lost its stored pair: {extras}")
+    # The save that crashed, with the pair on it: its changes written as a save does (FormState::Save; ExtraDataList::
+    # SaveGame 12094 -> 42528 reads the data's package from ExtraPackage).
+    saved = ctx.game("client").rpc({"cmd": "form_save", "form": copy}) or {}
+    if not saved.get("ok"):
+        raise ctx.failure(f"[client] copy {copy:X}'s changes were not saved: {saved}")
     ctx.both_go("the blank cell", "coc QASmoke")
     ctx.console_on("client", "pcb")  # Riverwood's cells unload now, not when the buffer next fills
-    ctx.player_command("client", {"cmd": "demote_reference", "ref": copy, "owner": PLAYER})  # the alias clears: saved
-    ctx.wait_for(f"[client] {copy:X}, let go with its cell unloaded, is saved and collected", lambda: not ctx.in_memory("client", copy), 10)
-    if extras.get("extra_package_data") and not extras.get("extra_package"):
+    held = ctx.wait_for(f"[client] {copy:X} is held with its cell unloaded", lambda: (lambda p: p if p.get("copy") and p.get("persistent")
+                        and not p.get("cell_attached") else None)(ctx.actor_place("client", copy)), 10)
+    ctx.player_command("client", {"cmd": "demote_reference", "ref": copy, "owner": PLAYER})  # the alias clears
+    place = ctx.actor_place("client", copy)
+    if not (place.get("copy") and place.get("persistent") and place.get("cell") == held["cell"]):
+        raise ctx.failure(f"[client] copy {copy:X} let go by the alias is no longer held: {place} (before {held})")
+    if place.get("extra_package_data") and not place.get("extra_package"):
         raise ctx.failure(f"[client] copy {copy:X} kept ExtraPackageData without its ExtraPackage (its save reads a null package)")
 
 

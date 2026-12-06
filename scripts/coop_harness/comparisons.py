@@ -572,8 +572,35 @@ def describe_actor(snapshot, form_id, game):
     return f"{name} [{game} {int(form_id):08X}, sid {snapshot['mod']['session_id']}]"
 
 
-def compare_actors(worlds):
-    """Compare already sampled actor worlds, without I/O or waits."""
+def on_trail(position, trail):
+    """The copy stands where its owner was a moment ago (within the position tolerance)."""
+    return bool(position and trail) and any(distance(position, point) <= POSITION_TOLERANCE for point in trail)
+
+
+def owner_positions(worlds):
+    """{(game, session id): position} of each game's own actors, for a trail."""
+    return {(game, owned["mod"]["session_id"]): (owned.get("placement") or {}).get("position")
+            for game, world in worlds.items() for owned in world.values()
+            if owned.get("role") == "own" and (owned.get("placement") or {}).get("position")}
+
+
+# How far back a copy may trail its owner's path (measured 2026-12-05: walkers 45-90 units behind, about half a second).
+TRAIL_WINDOW = 0.5
+
+
+def add_to_trails(trails, worlds, now, window=TRAIL_WINDOW):
+    """Each owner's position at `now` onto its trail, dropping points older than `window` seconds; returns
+    {key: positions} for compare_actors. A copy is accepted up to window x speed + the position tolerance behind."""
+    for key, position in owner_positions(worlds).items():
+        trails.setdefault(key, []).append((now, position))
+    for key in trails:
+        trails[key] = [(t, p) for t, p in trails[key] if now - t <= window]
+    return {key: [p for _, p in points] for key, points in trails.items()}
+
+
+def compare_actors(worlds, trails=None):
+    """Compare already sampled actor worlds, without I/O or waits. `trails`: {(owner's game, session id): positions}
+    the owner stood at earlier in the window; a copy that close to one is behind its owner (interpolation), not apart."""
     problems = []
     copies = {game: {s["mod"]["session_id"]: (fid, s) for fid, s in world.items() if s["role"] == "copy"}
               for game, world in worlds.items()}
@@ -606,6 +633,8 @@ def compare_actors(worlds):
                 if field.startswith("pose.") and not (drawn(copy) and (owned["player"] or drawn(owned))):
                     continue
                 reason = compare_field(field, mine.get(field), theirs.get(field), owned)
+                if reason and field == "placement.position" and on_trail(theirs.get(field), (trails or {}).get((game, sid))):
+                    reason = None
                 if reason:
                     problems.append((f"{who} {field}",
                                      f"{who} {field}: {game} (owner) {mine.get(field)!r} vs {other} copy "

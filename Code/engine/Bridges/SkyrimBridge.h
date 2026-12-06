@@ -32,6 +32,7 @@ public:
     bool IsOtherPlayer(uint32_t aFormId) const noexcept override;
     void SetActorCopy(uint32_t aFormId, bool aCopy) noexcept override;
     bool SetActorPersistent(uint32_t aFormId, bool aPersistent = true) noexcept override;
+    bool KeepActor(uint32_t aFormId, bool aKeep) noexcept override;
     bool IsActorCopy(uint32_t aFormId) const noexcept override;
     void SetActorPlayer(uint32_t aFormId, bool aPlayer) noexcept override;
     uint32_t GetCommandingActor(uint32_t aFormId) const noexcept override;

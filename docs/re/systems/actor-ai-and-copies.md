@@ -1040,4 +1040,5 @@ reference saved as it unloads (StoreChangesOnUnload 35570: only with a change re
 Skyrim keeps the two together (`RestorePackageFromExtra` 39187 reads the data only beside `ExtraPackage`), so a copy
 keeps both. An `ExtraPackageData` with null data (11902 keeps the entry) saves nothing: the crash needs data.
 Measured: the scenario's copy crashed the guest at the playtest's address before the fix. The old package beneath the do-nothing one stays hidden from readers by the 37399 mask ("Empty copied
-packages"), which made the removal redundant. The removal predates that mask (2026-10-28).
+packages"), which made the removal redundant. The removal predates that mask (2026-10-28). A held copy is kept as one more owner since 2026-12-05, so an alias's let-go no longer saves it at all while
+held (copy-lifecycle.md, "A held copy and a quest alias"); the pair stays whole for the save when it is let go.

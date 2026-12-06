@@ -10,6 +10,8 @@ struct CombatGroup;
 struct CombatManager
 {
     [[nodiscard]] static CombatManager* Get() noexcept; // 405246
+    // 46899: a new empty group in the array (its id the slot it took), as 46873 makes one. Under StartCombat's lock.
+    [[nodiscard]] CombatGroup* NewGroup() noexcept;
     // 46877: an actor's lowest stealth points over its combat groups (the eye in combat, 40593).
     [[nodiscard]] float GetLowestStealthPoints(Actor* apActor) noexcept;
 

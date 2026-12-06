@@ -7,7 +7,9 @@
 #include <Combat/CombatGroup.h>
 #include <Combat/CombatManager.h>
 #include <CopyCombat.h>
+#include <actorstate/AiStateChangeEvent.h>
 #include <core/Counters.h>
+#include <core/World.h>
 #include <ActorExtension.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
@@ -25,6 +27,13 @@ CombatManager* CombatManager::Get() noexcept
 {
     POINTER_SKYRIMSE(CombatManager*, s_manager, 405246);
     return *s_manager.Get();
+}
+
+CombatGroup* CombatManager::NewGroup() noexcept
+{
+    using TNewGroup = CombatGroup*(CombatManager*);
+    POINTER_SKYRIMSE(TNewGroup, s_newGroup, 46899);
+    return s_newGroup.Get()(this);
 }
 
 float CombatManager::GetLowestStealthPoints(Actor* apActor) noexcept
@@ -196,13 +205,15 @@ void Hold(Actor& aCopy, const CopyCombatFields& acFields) noexcept
     {
         const StartLock cLock;
         CombatGroup* pOwnerGroup = OwnersGroup(acFields.GroupKey);
+        const bool cOwnerInCombat = acFields.State != 0;
         auto step = CopyCombat::Next(acFields.GroupKey, pExtension->OwnerCombatGroup, aCopy.pCombatController != nullptr,
-                                     pOwnerGroup != nullptr, pFirstTarget != nullptr);
+                                     pOwnerGroup != nullptr, pFirstTarget != nullptr, cOwnerInCombat);
         if (step == CopyCombat::Step::kStop)
         {
             // Its owner left the group, or a controller from another key (a fight it had while this game's).
             Stop(aCopy);
-            step = CopyCombat::Next(acFields.GroupKey, 0, false, pOwnerGroup != nullptr, pFirstTarget != nullptr);
+            step = CopyCombat::Next(acFields.GroupKey, 0, false, pOwnerGroup != nullptr, pFirstTarget != nullptr,
+                                    cOwnerInCombat);
         }
         // 46873 / 46874 return the controller; StartCombat stores it (0x1406C9755).
         CombatController* pNew = nullptr;
@@ -210,6 +221,8 @@ void Hold(Actor& aCopy, const CopyCombatFields& acFields) noexcept
             pNew = RealStartCombatGroup(pManager, &aCopy, pFirstTarget);
         else if (step == CopyCombat::Step::kJoin)
             pNew = RealJoinCombatGroup(pManager, &aCopy, pOwnerGroup);
+        else if (step == CopyCombat::Step::kStartEmpty)
+            pNew = RealJoinCombatGroup(pManager, &aCopy, pManager->NewGroup()); // 46873 without its AddTarget
         if (pNew && !aCopy.pCombatController)
             aCopy.pCombatController = pNew;
 
@@ -273,8 +286,24 @@ void HookUpdateCombat(Actor* apActor)
     s_updateSearchState(apActor);
 }
 
+TUpdateCombat* RealStopCombat = nullptr;
+
+// Actor::StopCombat (38566, vfunc 0xE5). The engine drops a copy's held fight on a warp that resets its AI (37313's
+// task 43): the copy's owner's state is put on it again.
+void HookStopCombat(Actor* apActor)
+{
+    const bool cHeld = !s_holding && apActor->pCombatController && apActor->GetExtension()->IsCopy() &&
+                       apActor->GetExtension()->OwnerCombatGroup;
+    RealStopCombat(apActor);
+    if (!cHeld)
+        return;
+    apActor->GetExtension()->OwnerCombatGroup = 0;
+    World::Post(CopyCombatStoppedEvent{apActor->formID});
+}
+
 Hooks::Initializer s_copyCombatGroupHooks([]() {
     const HookGate cGate(__FILE__);
+    HOOK_ID(38566, &RealStopCombat, HookStopCombat);
     HOOK_ID(46873, &RealStartCombatGroup, HookStartCombatGroup);
     HOOK_ID(46874, &RealJoinCombatGroup, HookJoinCombatGroup);
     HOOK_ID(38565, &RealUpdateCombat, HookUpdateCombat);

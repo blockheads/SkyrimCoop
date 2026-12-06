@@ -18,8 +18,9 @@ void GuestCopies::OnCopyHeld(const CopyHeldEvent& acEvent) noexcept
     if (!pHeld)
         return;
     // Persistent for the session: a cell's unload frees its other references, disabled or not (TESObjectCELL 19113).
-    if (!m_world.all_of<KeptCopyComponent>(acEvent.Entity))
-        m_world.emplace<KeptCopyComponent>(acEvent.Entity, acEvent.FormId, m_actors.SetActorPersistent(acEvent.FormId, true));
+    // Held as one more owner (15330), so a quest alias's let-go does not unload it under us (15331).
+    if (!m_world.all_of<KeptCopyComponent>(acEvent.Entity) && m_actors.KeepActor(acEvent.FormId, true))
+        m_world.emplace<KeptCopyComponent>(acEvent.Entity, acEvent.FormId);
     if (pHeld->Hidden)
         return;
     // Disabled already, or its owner's was: it stays so after the session too.

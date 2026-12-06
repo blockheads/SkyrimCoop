@@ -83,3 +83,13 @@ TEST_CASE("A copy's noise is its owner's: held while its owner's lasts, never it
     CHECK(HoldsOwnersNoise(CopyNoiseTimer(100) - 60.f)); // a minute of its own countdown: still held, ended on release
     CHECK_FALSE(HoldsOwnersNoise(5.f));                  // its own engine's noise runs out by itself
 }
+
+TEST_CASE("A sync point's sit state replaces only the copy's sit bits", "[actor-state]")
+{
+    using namespace ActorStateRules;
+    const uint32_t cOwner = (3u << 14) | kSneaking;
+    CHECK(SitOf(cOwner) == 3);
+    const uint32_t cCopy = kSneaking | (2u << 28);
+    CHECK(WithSit(cCopy, SitOf(cOwner)) == ((3u << 14) | kSneaking | (2u << 28)));
+    CHECK(WithSit(cOwner, 0) == kSneaking);
+}

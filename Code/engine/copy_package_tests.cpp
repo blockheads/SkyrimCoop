@@ -74,17 +74,19 @@ TEST_CASE("A copy's controller follows its owner's group", "[CopyCombat]")
     constexpr uint64_t cKey = (uint64_t{1} << 32) | 0; // the host's first group: id 0
     constexpr uint64_t cOther = (uint64_t{2} << 32) | 3;
     // The owner joins a group: the first copy of it starts it here, the next ones join it.
-    CHECK(CopyCombat::Next(cKey, 0, false, false, true) == kStart);
-    CHECK(CopyCombat::Next(cKey, 0, false, true, true) == kJoin);
-    CHECK(CopyCombat::Next(cKey, cKey, true, true, true) == kNone);
-    // No target here yet: nothing to start a group on.
-    CHECK(CopyCombat::Next(cKey, 0, false, false, false) == kNone);
+    CHECK(CopyCombat::Next(cKey, 0, false, false, true, true) == kStart);
+    CHECK(CopyCombat::Next(cKey, 0, false, true, true, true) == kJoin);
+    CHECK(CopyCombat::Next(cKey, cKey, true, true, true, true) == kNone);
+    // No target here: a member out of combat waits for one; one in combat holds an empty group (46873 needs a target).
+    CHECK(CopyCombat::Next(cKey, 0, false, false, false, false) == kNone);
+    CHECK(CopyCombat::Next(cKey, 0, false, false, false, true) == kStartEmpty);
+    CHECK(CopyCombat::Next(cKey, 0, false, true, false, true) == kJoin);
     // The owner leaves its group.
-    CHECK(CopyCombat::Next(0, cKey, true, true, true) == kStop);
-    CHECK(CopyCombat::Next(0, 0, false, false, false) == kNone);
+    CHECK(CopyCombat::Next(0, cKey, true, true, true, false) == kStop);
+    CHECK(CopyCombat::Next(0, 0, false, false, false, false) == kNone);
     // A controller from another key: a fight it had while this game's (handed to its owner), or a new group.
-    CHECK(CopyCombat::Next(cKey, 0, true, true, true) == kStop);
-    CHECK(CopyCombat::Next(cKey, cOther, true, false, true) == kStop);
+    CHECK(CopyCombat::Next(cKey, 0, true, true, true, true) == kStop);
+    CHECK(CopyCombat::Next(cKey, cOther, true, false, true, true) == kStop);
 }
 
 TEST_CASE("A copy out of combat stays in its owner's group, not in combat", "[CopyCombat]")

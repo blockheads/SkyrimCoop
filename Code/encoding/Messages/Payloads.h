@@ -544,7 +544,8 @@ struct GraphSyncPoint
         aArchive(Id, Update, Tick, State, Wire::List(Words, 65536, [](auto& aWords, uint32_t& aWord) { aWords(Wire::Bits<32>(aWord)); }),
                  Wire::Bits<32>(Seed.Seed), Wire::Bits<32>(Seed.Current), Wire::Bits<1>(ActiveNodesChanged), Wire::Bits<32>(Project),
                  Wire::List(ClipSets, 8, [](auto& aSets, auto& aSet) { aSets(Wire::Bits<8>(aSet.first), Wire::Bits<16>(aSet.second)); }),
-                 Wire::List(AnimObjects, 16, [](auto& aObjects, auto& aObject) { aObjects(Wire::Bits<32>(aObject.first), Wire::Bits<1>(aObject.second)); }));
+                 Wire::List(AnimObjects, 16, [](auto& aObjects, auto& aObject) { aObjects(Wire::Bits<32>(aObject.first), Wire::Bits<1>(aObject.second)); }),
+                 Wire::Bits<4>(Sit));
     }
 
     uint32_t Id{};
@@ -561,5 +562,8 @@ struct GraphSyncPoint
     std::vector<std::pair<uint8_t, uint16_t>> ClipSets;
     // The props its graph shows (AnimationObjects: ANIO form id, drawn): loaded by triggers the point skips past.
     std::vector<std::pair<uint32_t, bool>> AnimObjects;
+    // Its actor's sit state then (ActorState1 bits 14-17): an enter before the point (ChairEnterHandler 42831) is
+    // no event its copy replays.
+    uint8_t Sit{};
 };
 } // namespace Payloads

@@ -5,6 +5,7 @@
 #include <FreedWornList.h>
 #include <Diagnostics/HeadTrackRead.h>
 #include <CopyCombat.h>
+#include <animation/ActorStateRules.h>
 #include <core/MenuEvent.h>
 #include <magic/InterruptCastEvent.h>
 #include <characters/ActorHeadUpdateEvent.h>
@@ -401,7 +402,8 @@ void FakeEngine::UpdateGraph(uint32_t aFormId, Actor& aActor)
         streams.AddPoint(aFormId, {.Tick = streams.Tick(), .State = SaveGraphInternalState(aFormId), .Words = GraphWords(aActor),
                                    .Seed = {aActor.GraphRandom, 0}, .ActiveNodesChanged = aActor.Graph.ActiveNodesChanged,
                                    .Project = aActor.GraphProject,
-                                   .ClipSets = std::move(sets), .AnimObjects = aActor.AnimObjects});
+                                   .ClipSets = std::move(sets), .AnimObjects = aActor.AnimObjects,
+                                   .Sit = ActorStateRules::SitOf(aActor.State1)});
     }
     if (cRecorded)
         streams.OnUpdate(aFormId, streams.Tick(), cStep, GraphWords(aActor), cSeed, GraphIdentity(aActor));
@@ -435,6 +437,7 @@ struct FakeGraphTarget final : IGraphTarget
         Actor.Graph.ActiveNodesChanged = acPoint.ActiveNodesChanged; // the restore's own walk cleared it
         Actor.WeaponEventIn = 0; // its own draw's weaponDraw went with the graph it replaced
         Actor.GraphRandom = acPoint.Seed.Seed;
+        Actor.State1 = ActorStateRules::WithSit(Actor.State1, acPoint.Sit);
         if (!Actor.Graph.History.empty())
             Actor.Graph.History.back().Input = "sync point";
         return true;
@@ -641,6 +644,15 @@ void FakeEngine::MoveActorTo(uint32_t aFormId, uint32_t aCellId, float aX, float
             riders.push_back(cRider);
     for (const uint32_t cRider : riders)
         EndRide(cRider);
+    // The warp resets its AI (37313, resetAI): its fight stops in a later task (43), the change posted.
+    if (it->second.Copy && it->second.CopyGroupKey)
+    {
+        it->second.CopyGroupKey = 0;
+        it->second.Ai.CombatState = 0;
+        it->second.Ai.CombatTargetId = 0;
+        it->second.GroupTargets.clear();
+        World::Post(CopyCombatStoppedEvent{aFormId});
+    }
     const uint32_t cFrom = it->second.Cell;
     const bool cHad3D = ActorHas3D(aFormId);
     const auto cExterior = Exteriors.find(aCellId);

@@ -1,5 +1,6 @@
 // SkyrimBridge: who an actor is (IActorIdentity).
 #include "SkyrimBridgeInternal.h"
+#include <DynamicPersistence.h>
 
 bool SkyrimBridge::ActorExists(uint32_t aFormId) const noexcept
 {
@@ -90,6 +91,20 @@ bool SkyrimBridge::SetActorPersistent(uint32_t aFormId, bool aPersistent) noexce
         return cWasPersistent;
     }
     return false;
+}
+
+bool SkyrimBridge::KeepActor(uint32_t aFormId, bool aKeep) noexcept
+{
+    Breadcrumbs::Record("KeepActor", aFormId, aKeep);
+    Actor* pActor = GetActor(aFormId);
+    BGSDynamicPersistenceManager* pManager = BGSDynamicPersistenceManager::Get();
+    if (!pActor || !pManager)
+        return false;
+    // The reference is its own owner in its ExtraPromotedRef (a form no quest or script is expected to promote with).
+    if (!aKeep)
+        return pManager->Demote(pActor, pActor);
+    pManager->Promote(pActor, pActor); // 15330 refuses a reference whose vfunc 0x238 says no: no owners on it then
+    return pActor->extraData.Contains(ExtraDataType::PromotedRef);
 }
 
 void SkyrimBridge::KillActor(uint32_t aFormId) noexcept

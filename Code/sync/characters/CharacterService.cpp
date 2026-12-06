@@ -335,12 +335,12 @@ void CharacterService::OnDisconnected(const DisconnectedEvent& acDisconnectedEve
         if (m_world.orphan(cEntity))
             m_world.destroy(cEntity);
     }
-    // Kept persistent while a copy (GuestCopies): its own flag back.
+    // Kept persistent while a copy (GuestCopies): our hold ends, the engine's own owners stay.
     const auto cKept = m_world.view<KeptCopyComponent>();
     for (const auto cEntity : std::vector<entt::entity>(cKept.begin(), cKept.end()))
     {
-        if (const auto& cCopy = m_world.get<KeptCopyComponent>(cEntity); !cCopy.WasPersistent && m_actorBridge.ActorExists(cCopy.FormId))
-            m_actorBridge.SetActorPersistent(cCopy.FormId, false);
+        if (const auto& cCopy = m_world.get<KeptCopyComponent>(cEntity); m_actorBridge.ActorExists(cCopy.FormId))
+            m_actorBridge.KeepActor(cCopy.FormId, false);
         m_world.remove<KeptCopyComponent>(cEntity);
         if (m_world.orphan(cEntity))
             m_world.destroy(cEntity);
