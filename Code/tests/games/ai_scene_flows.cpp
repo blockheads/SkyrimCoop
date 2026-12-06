@@ -1,5 +1,6 @@
 #include "Party.h"
 #include "Fixtures.h"
+#include <animation/GraphStream.h>
 #include <actorstate/AiStateChangeEvent.h>
 #include <core/FormIds.h>
 
@@ -137,6 +138,34 @@ std::string MillState(FakeEngine& aEngine, uint32_t aMill)
     return it == aEngine.FurnitureStates.end() ? "Idle" : it->second;
 }
 } // namespace
+
+// seated-owner-copy-sits (Skyrim 2026-12-06): Embry sat at a cell's load (IdleChairEnterInstant, ChairEnterHandler
+// 42831) after his spawn's snapshot and before his copy's sync point; his copy played the seated graph with sit state 0.
+SCENARIO("An owner seated before its copy's stream begins is seated on its copy", "[ai][copies][furniture]")
+{
+    Party party(1, SmokeWorld, true);
+    auto& host = Party::Engine(party.Host());
+    auto& guest = Party::Engine(party.Guest());
+    for (auto* pEngine : {&host, &guest})
+        pEngine->Graph = FakeGraphRules{};
+    uint32_t hod = 0;
+    party.As(party.Host(), [&] {
+        hod = host.LoadNpc(kHod, kHodMarker, {});
+        host.Actors.at(hod).GraphState = "Standing";
+    });
+    party.Until([&] { return guest.CopiesOf(kHod).size() == 1; }, "the guest has Hod's copy, from a standing snapshot");
+    const uint32_t cCopy = guest.CopiesOf(kHod)[0];
+    REQUIRE_FALSE(party.Guest().GetGraphStreams().OnStream(cCopy));
+    // Seated by its graph's enter before the point the copy asked for: no event of it on the stream.
+    party.As(party.Host(), [&] { host.SitsIn(hod, kMill); });
+    party.Until([&] { return party.Guest().GetGraphStreams().OnStream(cCopy); }, "the copy plays its owner's stream");
+    THEN("the copy reads seated as its owner does, from the point its stream began at")
+    {
+        party.Run(500.0);
+        CHECK(guest.SitState(cCopy) == host.SitState(hod));
+        CHECK(guest.SitState(cCopy) == 3);
+    }
+}
 
 SCENARIO("A copy working a furniture drives the furniture's own graph as its owner does", "[ai][copies][furniture]")
 {

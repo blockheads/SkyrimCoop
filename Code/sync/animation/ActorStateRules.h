@@ -29,6 +29,10 @@ constexpr uint32_t Take(uint32_t aOwner, uint32_t aCopy, uint32_t aMask) noexcep
     return (aCopy & ~aMask) | (aOwner & aMask);
 }
 
+// Sit state (flags1 bits 14-17), as a graph sync point carries it.
+constexpr uint8_t SitOf(uint32_t aFlags1) noexcept { return uint8_t(aFlags1 >> 14 & 0xF); }
+constexpr uint32_t WithSit(uint32_t aFlags1, uint8_t aSit) noexcept { return Take(uint32_t(aSit & 0xF) << 14, aFlags1, kSitMask); }
+
 // A copy taking its owner's flags with an action or a graph state (its stream's action, a sync point, a replayed
 // action): all but its part's bits, its own ragdoll (knock) and its own weapon transition. An action's start (attack,
 // sit, recoil: 39004) comes this way, and its own handlers carry it on.

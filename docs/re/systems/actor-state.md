@@ -118,12 +118,16 @@ Read in IDA 1.7.104 unless marked.
   against its owner's 3. Inferred, not traced: the restore (58373) displaces the draw clip before its `weaponDraw`
   reaches 42824 (the log's "events dropped" counts the queue, unnamed). `PutsHandsRight` then waited on `IsAnimating`
   for good. `Actor::ShowWeaponDrawn` (42824 / 37169 called directly) settles any state.
-- **Sit state comes with the spawn's graph state, not the stream's sync point.** A `GraphSyncPoint` holds Havok node
-  state and graph variables only (`LoadPoint` -> 58373). The actor flag words travel in the spawn's snapshot:
-  `LoadAnimationGraphState` (or `LoadGraphStateFlags`, AnimationSystem, when the stream started first) takes the
-  owner's flags1 except the part bits, so sit state included, and flags2 except the weapon bits (read in our code). A
-  later sync point cannot correct a stale sit flag. No furniture handle: only `AIProcess::SetSitSleepState` 39912
-  stores it (middle-high +0x208), and a copy runs no AI.
+- **Sit state comes with the spawn's graph state and with each sync point (2026-12-06).** The actor flag words
+  travel in the spawn's snapshot: `LoadAnimationGraphState` (or `LoadGraphStateFlags`, AnimationSystem, when the
+  stream started first) takes the owner's flags1 except the part bits and flags2 except the weapon bits (read in our
+  code). That snapshot is read when the host announces the actor, which can be before it sits: at a cell's load an NPC
+  enters its chair instantly (`IdleChairEnterInstant`; `ChairEnterHandler` 42831 sets 3, read in IDA) in its first
+  graph updates, and its copy's stream begins at a later sync point, so the copy never replays that enter. Measured
+  (`seated-owner-copy-sits`, 2026-12-06): Embry announced at 40.013, his copy's stream from update 3, seated graph,
+  sit state 0 against 3. So `GraphSyncPoint::Sit` carries the owner's sit state at the point's update and the copy
+  takes it with the point (`IGraphTarget::SetSitState`): the graph it loads and its sit flag are of one moment. No
+  furniture handle: only `AIProcess::SetSitSleepState` 39912 stores it (middle-high +0x208), and a copy runs no AI.
 - **Hand slots by equip slot.** `ActorEquipManager::EquipObject` 38894 defaults a weapon to RightHand (38911).
   `coop_RealEquip` 38929 keeps the passed slot when 38926 says so (the race's flags bit 30, a weapon, a hand slot
   passed) or when the item's own slot has parents and lacks UseAllParents; else the item's own (a bow's BothHands).

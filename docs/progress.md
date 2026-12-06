@@ -356,11 +356,15 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   NPC to the reference the cell made again and destroyed it there (19529, 12095), under the old reference or a held
   copy. Caught with the heap guard on 0x268-byte blocks; a temporary base is no longer recorded (`BaseChange.h`,
   UnitTests `[base-change]`, `leveled-copy-base.md`).
+- **Done 2026-12-06: a copy of an owner seated before its stream sits** (`seated-owner-copy-sits`,
+  `follower-travels-with-anchor`). A copy took its sit state from the spawn's snapshot, read before an NPC's instant
+  chair enter at a cell's load; its stream began after. Each graph sync point now carries the owner's sit state and
+  the copy takes it with the point (`actor-state.md`; GameTests "An owner seated before its copy's stream begins is
+  seated on its copy").
 - **Done 2026-12-05: river flows and the trail** (agent/copy-combat-ai). `copy-leaves-water-with-owner` and
   `dive-client-player` turn the combat AI off before arriving and end every fight against the host's player after
   the trip home (`StopCombatAlarmOnActor`, 41340); the end comparison counts a copy on its owner's trail of the window
-  as behind (`comparisons.on_trail`). `follower-travels-with-anchor` is left with seated owners' copies standing
-  (bugs.md, "A follower's party ahead of its copies").
+  as behind (`comparisons.on_trail`).
 - **Done 2026-12-05: a player's copy stays in combat with its player** (`copy-leaves-water-with-owner`,
   `dive-client-player`; `copy-in-combat-foe-left-behind`, 2 of 2 failing). A party travel's `MoveTo` resets the copy's
   AI (37313), which stops its held fight in a later task; and with its foes left behind no group could start (46873

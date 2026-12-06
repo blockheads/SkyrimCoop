@@ -5,6 +5,7 @@
 #include <FreedWornList.h>
 #include <Diagnostics/HeadTrackRead.h>
 #include <CopyCombat.h>
+#include <animation/ActorStateRules.h>
 #include <core/MenuEvent.h>
 #include <magic/InterruptCastEvent.h>
 #include <characters/ActorHeadUpdateEvent.h>
@@ -401,7 +402,8 @@ void FakeEngine::UpdateGraph(uint32_t aFormId, Actor& aActor)
         streams.AddPoint(aFormId, {.Tick = streams.Tick(), .State = SaveGraphInternalState(aFormId), .Words = GraphWords(aActor),
                                    .Seed = {aActor.GraphRandom, 0}, .ActiveNodesChanged = aActor.Graph.ActiveNodesChanged,
                                    .Project = aActor.GraphProject,
-                                   .ClipSets = std::move(sets), .AnimObjects = aActor.AnimObjects});
+                                   .ClipSets = std::move(sets), .AnimObjects = aActor.AnimObjects,
+                                   .Sit = ActorStateRules::SitOf(aActor.State1)});
     }
     if (cRecorded)
         streams.OnUpdate(aFormId, streams.Tick(), cStep, GraphWords(aActor), cSeed, GraphIdentity(aActor));
@@ -452,6 +454,7 @@ struct FakeGraphTarget final : IGraphTarget
     bool HasPose() override { return !Actor.Graph.OutputsCleared; }
     void KeepSkeleton() override { Actor.Graph.LodZero = true; }
     void HoldAnimObjects(std::span<const std::pair<uint32_t, bool>> aObjects) override { FakeEngine::HoldAnimObjects(Actor, aObjects); }
+    void SetSitState(uint8_t aSit) override { Actor.State1 = ActorStateRules::WithSit(Actor.State1, aSit); }
     std::shared_ptr<std::atomic<bool>> RequestClips(uint8_t aSet, uint16_t aEventId) override
     {
         const auto cEvents = Engine.GraphEventTable();

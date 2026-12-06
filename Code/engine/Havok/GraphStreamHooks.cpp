@@ -2,6 +2,7 @@
 #include <ActorExtension.h>
 #include <Animation/BSAnimationUpdateData.h>
 #include <animation/ActorClipSets.h>
+#include <animation/ActorStateRules.h>
 #include <animation/DeferredClips.h>
 #include <animation/GraphStream.h>
 #include <animation/ReplayState.h>
@@ -303,6 +304,11 @@ struct SkyrimGraphTarget final : IGraphTarget
         for (const auto& [cObject, cDrawn] : aObjects)
             AnimationObjects::Hold(*Graph.holder, {cObject, cDrawn});
     }
+    void SetSitState(uint8_t aSit) override
+    {
+        if (Graph.holder)
+            Graph.holder->actorState.flags1 = ActorStateRules::WithSit(Graph.holder->actorState.flags1, aSit);
+    }
 };
 
 // coop_BShkbAnimationGraph_UpdateInterpolated (63587): one graph's update, its channels already applied (63590).
@@ -372,6 +378,7 @@ void HookBehaviourUpdate(hkbBehaviorGraph* apBehaviour, hkEventContext* apContex
         point.ClipSets = HeldClipSets(*pGraph);
         for (const auto& cHeld : AnimationObjects::Of(*pGraph->holder))
             point.AnimObjects.emplace_back(cHeld.AnimObject, cHeld.Drawn);
+        point.Sit = ActorStateRules::SitOf(pGraph->holder->actorState.flags1);
         streams.AddPoint(cFormId, std::move(point));
     }
     streams.OnUpdate(cFormId, streams.Tick(), aStep, Words(*pGraph), Seed(*pGraph), pGraph);
