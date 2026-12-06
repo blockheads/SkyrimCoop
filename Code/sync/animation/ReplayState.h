@@ -52,6 +52,13 @@ constexpr bool EntersKillMove(std::string_view acEvent) noexcept
     return StartsWithNoCase(acEvent, "pa_kill");
 }
 
+// A copy's half of another's kill move (its target event "pa_Kill..."), its attacker on this game: the attacker's pair
+// plays it (32803 -> 41557). Staged alone, its owner's in-pair variables (bIsSynced) refuse the pair (kill-moves.md).
+constexpr bool HalfLeftToPair(std::string_view acTargetEvent, bool aPartnerHere) noexcept
+{
+    return aPartnerHere && EntersKillMove(acTargetEvent);
+}
+
 // ActorState1::sitSleepState's seated (PairedStopHandler 42868 at the get-on's end).
 constexpr uint8_t kSitSeated = 3;
 
@@ -92,6 +99,13 @@ constexpr bool PairMarkClear(bool aMoved, bool aReplayed) noexcept
 constexpr bool HeldByPair(bool aCopyInKillMove, bool aPaired) noexcept
 {
     return aCopyInKillMove && !aPaired;
+}
+
+// A copy in a kill move, its pair not started here yet: its owner's plain action is taken unplayed (HeldByPair), its
+// variables unloaded too, for its owner's bIsSynced on it would refuse the pair (kill-moves.md).
+constexpr bool HeldBeforePair(bool aCopyInKillMove, bool aInPairClip, bool aPaired) noexcept
+{
+    return HeldByPair(aCopyInKillMove, aPaired) && !aInPairClip;
 }
 
 // A yielded pair: a clip behind an uninterruptible transition (pa_KillMoveI: 0xd04) ignores pairedStop until its blend

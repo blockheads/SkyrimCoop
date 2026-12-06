@@ -1272,6 +1272,8 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     // TESObjectREFR::LoadGraphStateFlags: a saved state's actor state words alone.
     bool LoadGraphStateFlags(uint32_t aFormId, const std::string& acState) noexcept;
     void SetActorLatestAnimation(uint32_t aFormId, const ActionEvent& acAction) noexcept override;
+    // A replayed action's variables loaded on a copy (AnimationBody's step, RunAnimationReplayStep).
+    void LoadReplayVariables(uint32_t aFormId, const AnimationVariables& acVariables) noexcept;
 
     // This game's player travels by itself (a door, coc): to aCell at aPosition, that cell loaded and the one it
     // left unloaded, a teleport the engine reports once (ConsumeTeleported).

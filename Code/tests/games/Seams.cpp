@@ -170,7 +170,7 @@ public:
             {
                 auto& step = engine.Actors.at(form.Id).Replay;
                 RunAnimationReplayStep(step, [&](const AnimationVariables& acVariables) {
-                    engine.ActorLoadAnimationVariables(form.Id, acVariables);
+                    engine.LoadReplayVariables(form.Id, acVariables);
                 }, [&] {
                     if (step.Action.Variables.GraphRandom)
                         engine.Actors.at(form.Id).GraphRandom = step.Action.Variables.GraphRandom;

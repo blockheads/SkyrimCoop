@@ -498,8 +498,10 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   takes as its blow. `death-wipe-host-loads` saves its checkpoint from the Journal (a console save is no Load list
   row). The drag aims at the spine from both sides, standing then crouched, then from the
   body's ends (an arm across the trunk took the crosshair); the kill-move table runs on open floor. Duo:
-  `death-wipe-host-loads` 9 of 9, the drags 12 of 12, `kill-moves-by-weapon` 2 of 3 (a victim's copy drew between its
-  half and the attacker's play on the host; `docs/bugs.md`: A kill move held past its blow). `drag_npc_corpse` and
+  `death-wipe-host-loads` 9 of 9, the drags 12 of 12, `kill-moves-by-weapon` held a pair now and then: the host's copy of a
+  guest's taken victim, in its kill move before the pair, loaded its owner's in-pair variables (`bIsSynced`) with a
+  replayed action (a move, a draw, its own half sent by the take), and the attacker's pair was refused on it. Such a
+  copy now takes those unplayed (`ReplayState::HeldBeforePair`, `HalfLeftToPair`; two GameTests flows). `drag_npc_corpse` and
   `kill_move_ragdoll` run alone in a game with no session (`vanilla_start(plugin=true)`).
 - **2026-12-04: bodies, drags and kill moves.** A dead ragdoll stays powered and its motors follow each game's own
   pose (58291, 0x140BF07E0), so a copy put at its owner's rest is now put again and slept in the same update

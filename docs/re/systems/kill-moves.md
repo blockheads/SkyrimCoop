@@ -88,6 +88,20 @@ a claimed pair's forwarded blow on the victim's game: held; dropped once the pai
 - Not measured yet: what a host NPC shows when it becomes a copy mid-swing (the scenarios' wolves are restrained or
   frozen). Seen, not read: a frozen wolf (AI off) at -24 health after two plain hits, not dead.
 
+## The taken victim before its pair on the host (2026-12-05, `kill-moves-by-weapon`)
+
+On the host both halves of a guest's claimed pair are copies: the victim is in its kill move by its new owner's
+record (`CopyEnterKillMove`) a few frames before the attacker's copy plays the pair, which waits behind its own
+earlier step (its swing's clips loading). In that gap the victim's copy staged its owner's actions: a plain one in the
+pair (`WeapEquip`, `moveStart`), or its own half, which the take sends (`CharacterService::TakeOwnership` appends the
+action its copy last played). `HeldByPair` keeps the action itself from playing, but the step loads its variables
+first, and an owner in its pair has `bIsSynced` on: the copy was synced with no instance (the trace's `bIsSynced=True`
+the frame before the action), and the attacker's `pa_KillMove...` was refused on it (`Copy ... refused replayed
+action`). The host never saw the blow and the guest's victim stood out the pose hold (1.5 s). Now a copy in a kill move
+before its pair takes its owner's plain actions unplayed, unloaded (`ReplayState::HeldBeforePair`), and its half is
+left to the attacker's pair (`ReplayState::HalfLeftToPair`). Measured, not read: why the engine refuses a pair on a
+target whose `bIsSynced` is already on.
+
 ## A victim half cut short (2026-11-28, playtest "the guest's model stuck somewhere he was not")
 
 Crossed kill moves left the winner's copy on the loser's game with its skeleton frozen where the pair was, for good,

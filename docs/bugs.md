@@ -827,19 +827,14 @@ rows were the check's (that clip sends no `KillActor` in vanilla either, its vic
 `kill-moves.md`, "A clip without `KillActor`"); the host's swing on the wolf that started no kill move stood 40
 degrees off the wolf's front at the stage's edge (the table now runs on open floor).
 
-Left, once in 3: the guest's `pa_KillMoveI` (dagger) on a bandit held on the host. The guest's lent victim took its
-half, then its AI's `WeapEquip` one frame into the pair. On the host both are copies: the attacker's copy goes off its
-stream to play the pair (`ReplayState::PairOnStream`, a taken victim) and waits for its clips, while the victim's copy
-stays on its stream until the pair's start puts it in the pair (`HookSendEvent`, `InPair`). The draw came in that gap:
-the victim's copy drew, and the attacker's `pa_KillMoveI` was refused (`Copy ... refused replayed action`). The host
-never saw the blow; its take-back waited out the pose hold (1.5 s, `cPoseHoldMs`), so the guest's victim stood 1.79 s
-past its `KillActor` (trace `20261205-184258-kill-move-on`). The guest's `pa_KillMove2HWB` row of 2026-12-04 had the
-same marks (1.77 s). Not seen since 2026-12-05 and left from before: the host's `pa_KillMoveH2HBodySlam` gave no
-`KillActor`, and once the guest's copy's 18 bodies were still awake at the end.
+Fixed 2026-12-05: the guest's `pa_KillMoveI` and `pa_KillMove2HM3Slash` on a bandit held on the host, its victim
+standing 1.79 s past its `KillActor` on the guest (once each; the guest's `pa_KillMove2HWB` of 2026-12-04 had the same
+marks). The host's copy of the taken victim loaded its owner's in-pair variables (`bIsSynced`) with a replayed action
+before the attacker's pair, which was then refused on it (`kill-moves.md`, "The taken victim before its pair on the
+host"). Not seen since 2026-12-05 and left from before: the host's
+`pa_KillMoveH2HBodySlam` gave no `KillActor`, and once the guest's copy's 18 bodies were still awake at the end.
 
-Agent task: hold the victim's copy off its stream from its half's action when its partner's copy plays the pair here
-(a GameTests flow: a draw on the victim's stream between its half and the attacker's play), and read whether
-`H2HBodySlam` sends a `KillActor` in vanilla (`kill_move_ragdoll` with `alone`).
+Agent task: read whether `H2HBodySlam` sends a `KillActor` in vanilla (`kill_move_ragdoll` with `alone`).
 
 ### A claimed kill's victim holds its pose for the host's replay
 
