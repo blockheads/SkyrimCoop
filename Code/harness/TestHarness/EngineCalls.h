@@ -925,7 +925,7 @@ std::optional<std::array<float, 3>> ReferencePlace(uint32_t aFormId) noexcept;
 // moved sleeps in the air until something touches it, and falls from this.
 bool WakeBodies(uint32_t aFormId) noexcept;
 // The player's heading and pitch in degrees (z clockwise from north, x positive looking down): in first person, where
-// its camera looks.
+// its camera looks; on horseback the mount camera's heading.
 std::optional<std::array<float, 2>> PlayerAngles() noexcept;
 
 // What the player's melee swing would hit now (the engine's own cast, 38628's: GameSwingCast); none without a player.

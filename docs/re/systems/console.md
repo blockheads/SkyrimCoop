@@ -138,3 +138,24 @@ scenario's to check.
   player's face to a file), `ModPCMiscStat` 22207. The faction ones (`SetPCExpelled`, `SetPCFactionMurder`, ...) are
   the party's crime by design and stay the host's (`ConsoleCommandRules`). GameTests "A guest's console stat change is
   its own player's" (the fake classifies by the table's name, as the hook does).
+
+## A guest's line on its own quest (2026-12-05, IDA 1.7.104 read, duo measured)
+
+- **Read:** `SetStage` (opcode `0x1039`, handler 22151 `0x1403546C0`, no reference function) takes the quest as a form
+  param: `ObScript_ExtractArgs` (21910) reads every form param through `Script::GetReferencedObject` (21909,
+  `0x140344B80`: the compiled line's referenced object number n, from its list at `Script` `+0x60`, form at `+0x10`).
+  A quest not running (`+0xDC` bit 0 clear) with `+0xE0` not -1 is left alone; otherwise
+  `TESQuest::EnsureQuestStarted` (25003) must succeed, `TESQuest::FindStage` (25028, the stage list at `+0xE8`) must
+  find the stage ("Stage %i not found"), a just-started quest skips a stage with its flag byte `+2` bit 2, then
+  `TESQuest::SetStage` (25004) changes this game's instance (it raises the current stage only: the review's read of
+  `0x1403D0E14`, the fake follows it).
+- **Measured:** `client-beast-form-stays-client` failed 1 of 1 on dev: the guest's `setstage 2BA16 100` (the change back)
+  went to the host (a world function, no reference). The host's log shows its own `PlayerWerewolfQuest` started at stage
+  100 (`HostWorldState: sent 1 quests: 2BA16 stage 100`) and its `ShiftBack` calling `Actor.SetRace` on its player;
+  the guest stayed a werewolf. The quest is the guest's own: its own `WerewolfChangeEffectScript` started it
+  (`PlayerNatives: quest 2BA16 started by this guest's own script`, `PlayerNatives::IsOwnQuest`). With the rule below,
+  6 of 6 passed in clean sessions; one session's runs after a failed old-build run stayed failing (its leftovers).
+- **Rule:** a guest's console function naming a quest of its own (`PlayerNatives::IsOwnQuest`) or one per player
+  (`SystemQuests`) among its form params runs on its own game (`GlobalEvents`' `NamesOwnQuest`). A `set` stays the
+  host's as before: its destination may be a shared global even when the right side reads an own one.
+  GameTests "A guest's console setstage on its own quest changes its own instance".

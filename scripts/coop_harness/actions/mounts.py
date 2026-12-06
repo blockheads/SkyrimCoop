@@ -133,9 +133,11 @@ class MountsActions:
                 if bearing is None:
                     raise ctx.failure("no clear mounted route crosses this cell's border")
                 # Stage a straight ride along the measured clear path; the border crossing below uses held input.
-                # Strafe controls are camera-relative on horseback and do not reliably turn to an absolute heading.
+                # A mounted Forward rides where the mount camera looks, which setangle leaves: the mouse turns it.
                 ctx.console_on(riding_game, f"{ridden_horse:08X}.setangle z {bearing}")
                 ctx.console_on(riding_game, f"player.setangle z {bearing}")
+                ctx.act(riding_game, {"name": f"looks along {bearing}", "ready": ["takes_input"], "turn": {"yaw": bearing, "rate": 180},
+                                      "until": ["aimed"], "seconds": 4})
                 before_cell = tuple(math.floor(v / 4096) for v in ctx.my_position(riding_game)[:2])
                 before_position = ctx.my_position(riding_game)
                 ctx.press(riding_game, "forward")
@@ -175,6 +177,9 @@ class MountsActions:
             if leave and not ctx.game_state("client").get("online"):
                 ctx.rejoin_client()
             if horse is not None:
+                # A copy's disable deletes it on the host (CharacterService::ReleaseCharacter): the rider's game hands it back first.
+                ctx.wait_for("[host] the horse is its own again for the cleanup",
+                             lambda: ctx.actor_state("", horse).get("role") == "own", 10)
                 ctx.console_on("", f"{horse:08X}.disable")
                 ctx.console_on("", f"{horse:08X}.markfordelete")
             ctx.both_go(HOME_CELL)

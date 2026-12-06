@@ -234,6 +234,8 @@ SCENARIO("A strafing player's copy turns its animation with its movement", "[cop
     party.Until([&] { return HostPlayerCopy(guest) != 0; }, "the guest's game makes a copy of the host's player");
     const uint32_t cCopy = HostPlayerCopy(guest);
     party.Until([&] { return party.Guest().GetGraphStreams().OnStream(cCopy); }, "the copy is on its owner's stream");
+    // The guest stands clear of the host's strafe: a player's copy pushes the player it walks into.
+    party.As(party.Guest(), [&] { guest.Actors.at(FakeEngine::kPlayer).Position[1] += 400.f; });
     auto& graph = host.Actors.at(FakeEngine::kPlayer).GraphVariables;
     graph.Floats = {0.25f, 340.f}; // Direction (right), Speed
     Walk(party, std::chrono::milliseconds(800), 200.f);
