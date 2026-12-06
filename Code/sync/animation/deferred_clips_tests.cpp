@@ -3,6 +3,7 @@
 #include <animation/DeferredClips.h>
 #include <core/WorldGate.h>
 
+#include <chrono>
 #include <thread>
 
 TEST_CASE("A copy's clip request is made at the main loop, and not for a copy released since", "[animation][deferred-clips]")
@@ -56,8 +57,11 @@ TEST_CASE("The World's teardown waits for a hook's reader admitted before it", "
         WorldGate::Close();
         closed = true;
     });
-    while (WorldGate::g_open.load()) // the unload is inside Close: it shut the gate and waits
+    // The unload is inside Close once it shut the gate; bounded, so a Close that waits first still fails and joins.
+    const auto cDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (WorldGate::g_open.load() && std::chrono::steady_clock::now() < cDeadline)
         std::this_thread::yield();
+    CHECK_FALSE(WorldGate::g_open.load());
     {
         const WorldGate::Reader cLate; // a hook entered once the unload began
         CHECK_FALSE(static_cast<bool>(cLate));

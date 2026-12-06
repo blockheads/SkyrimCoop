@@ -43,10 +43,8 @@ class Fixtures:
             return
         # The host's placed references enabled or disabled as at the baseline (a flow's disable left behind agrees in
         # both games, so the world comparison cannot see it); the guest follows the host's.
-        if (disabled := world.get("disabled")) is not None:
-            for ref, now in ctx.disabled_refs().items():
-                if now != (ref in disabled):
-                    ctx.console_on("", f"{ref:X}.{'enable' if now else 'disable'}")
+        for ref, then in ctx.refs_off_baseline("", world):
+            ctx.console_on("", f"{ref:X}.{'disable' if then else 'enable'}")
         # Always: a status read just after a load still shows the hour from before it.
         ctx.console_on("", f"fw {world['weather']:X}")
         for field, global_name in (("year", "gameyear"), ("month", "gamemonth"), ("day", "gameday"),
@@ -63,14 +61,22 @@ class Fixtures:
             world["live"] = True
         else:
             world["time"]["hour"] = 12.0
-            world["disabled"] = sorted(ref for ref, now in ctx.disabled_refs().items() if now)
+            world["disabled"] = {str(ref): now for ref, now in ctx.disabled_refs("").items()}
         ctx.reset_world({"world": world})
         ctx.wait_for("baseline: the guest follows the host's weather and calendar", lambda: not ctx.world_sync_problems(), 10)
         return world
 
-    def disabled_refs(ctx):
-        """The host's placed references in its loaded cells: {id: disabled}."""
-        return {ref: bool(row.get("flags", 0) & FORM_DISABLED) for ref, row in ctx.world_state("").items() if ref < CREATED_ID}
+    def disabled_refs(ctx, instance):
+        """That game's placed references in its loaded cells: {id: disabled}."""
+        return {ref: bool(row.get("flags", 0) & FORM_DISABLED) for ref, row in ctx.world_state(instance).items() if ref < CREATED_ID}
+
+    def refs_off_baseline(ctx, instance, world):
+        """[(id, disabled at the baseline)] for the placed references loaded both then and now whose state differs."""
+        recorded = world.get("disabled")
+        if not isinstance(recorded, dict):  # a baseline recorded before states were
+            return []
+        return [(ref, recorded[str(ref)]) for ref, now in ctx.disabled_refs(instance).items()
+                if str(ref) in recorded and recorded[str(ref)] != now]
 
     def apply_session_inis(ctx, instance):
         """The camera and subtitle INIs, once per game process: a game started again mid-batch has none."""
@@ -395,6 +401,9 @@ class Fixtures:
                 problems.append(f"{game}: still shows NPC copies {[f'{n:08X}' for n in copies]}")
             if "items" in home:  # a home.json recorded before items were: none to compare
                 problems.extend(ctx.items_apart(name, home))
+            if not world.get("live"):
+                problems.extend(f"{game}: {ref:X} {'enabled' if then else 'disabled'}, baseline {'disabled' if then else 'enabled'}"
+                                for ref, then in ctx.refs_off_baseline(name, world))
         if not problems:
             problems = ctx.check_desync(samples=1)
         return problems

@@ -508,10 +508,10 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
     which a later reload compared), and the runner's reset puts the
     host's placed references back to the baseline's enabled state (`home.json` world `disabled`, recorded at `duo`).
   - `guest-ivarstead-jail-mouse` (2/3): its checkpoint held the guest's record from before the runner's last gold reset
-    (a record goes at most every 5 s, `player-save-state.md`), so the reload gave the guest 100; the runner's reset then
+    (a record waits 5 s after the previous one, `player-save-state.md`), so the reload gave the guest 100; the runner's reset then
     added 40 in each game, and income being everyone's, both ended at 180. Gold is now reset once for the party
     (`reset_golds`).
-  - The fixed sleeps went: a caught lock's next check is read as answered on the guest (no request, so no charge), an
+  - The fixed sleeps went: a caught lock's next check must send no crime request over the guest's next updates (`crime requests sent` counter) and charge nothing, an
     unseen theft waits for the host's judgment line, `put_player` waits for the player on its floor, and the
     `WorldGate` test waits for the gate to shut instead of 50 ms. Harness unit tests for both resets; `crime.md`,
     `inventory-changes.md` ("Gold").

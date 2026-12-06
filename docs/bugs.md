@@ -1198,7 +1198,7 @@ Each failed in its only run. Agent task: when one shows again, give it its own e
   weather and calendar" timed out (5 s) in the end comparison, after the fine's tether travel and `coc QASmoke` (both
   games on weather `10A241`, the hours 0.02 apart at the failure). The comparison now says what differed.
 - `dialogue-lucan-claw-under-stress`, failed 1 of 5: Lucan's line said twice on the host, not on the guest's copy.
-- `guest_console_spawns_and_world_sync`, failed 2 of 6 on 2026-12-06: "the games disagree: Prisoner [client 00000014]
+- `guest_console_spawns_and_world_sync`, failed 3 of 9 on 2026-12-06: "the games disagree: Prisoner [client 00000014]
   body: sunk 17-25 units into the floor", the guest's player and the host's copy of it alike, at the end `agree` check
   after the guest's console `placeatme`s. Not read.
 - `guest-ivarstead-jail-mouse`, failed 1 of 5: "[client] shows server actor D" timed out (15 s), the guest never showing

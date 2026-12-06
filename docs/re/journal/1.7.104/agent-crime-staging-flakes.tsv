@@ -11,3 +11,7 @@ time	op	id	rva	item
 2026-12-06T19:34:43Z	read		0x94f975	{"name": "LockpickingMenu::sub_51975"}
 2026-12-06T19:34:56Z	name		0x94f975	{"addr": "0x14094f975", "name": "LockpickingMenu::DamagePick"}
 2026-12-06T19:34:58Z	comment		0x94f975	{"addr": "0x14094f975", "comment": "Pick health drains while forcing; at 0 the pick breaks: break sound, one lockpick removed, crime check 51981 again (each broken pick of one attempt checks once more; a guest's caught attempt is answered locally by HookLockCrime)"}
+2026-12-06T20:52:08Z	comment	51975	0x94f6d0	{"addr": "0x14094f6d0", "comment": "AddressLib ID 51975. Pick health drains while forcing; at 0 the pick breaks: break sound, one lockpick removed, crime check 51981 again (each broken pick of one attempt checks once more)"}
+2026-12-06T20:52:17Z	data			{"old": "LockpickingMenu::DamagePick", "new": ""}
+2026-12-06T20:52:21Z	name	51975	0x94f6d0	{"addr": "0x14094f6d0", "name": "LockpickingMenu::DamagePick"}
+2026-12-06T20:52:21Z	comment		0x94f975	{"addr": "0x14094f975", "comment": "Crime check 51981 after a broken pick"}

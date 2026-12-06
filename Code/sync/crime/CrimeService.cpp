@@ -17,6 +17,7 @@
 #include <core/SessionIds.h>
 #include <core/World.h>
 #include <core/Profile.h>
+#include <core/Counters.h>
 
 CrimeService::CrimeService(World& aWorld, entt::dispatcher& aDispatcher, TransportService& aTransport,
                            ICrimeBridge& aBridge) noexcept
@@ -163,6 +164,7 @@ void CrimeService::OnUpdate(const UpdateEvent& acEvent) noexcept
     for (auto& request : m_bridge.TakeActions())
     {
         request.Sequence = ++m_sequence;
+        COUNT("crime requests sent", 1); // read by guest-lockpick-party-alarm: a caught lock's next check sends none
         m_transport.Send(request);
     }
     if (!m_confiscations.empty())

@@ -439,7 +439,7 @@ near it.
 - One lock attempt checks for a crime more than once: `LockpickingMenu::Unlock` (51968) and each broken pick
   (`LockpickingMenu::DamagePick`, 51975, read 2026-12-06) call 51981. On a guest the first check asks the host; once the
   host answered caught (`NotifyLockCrime`), `HookLockCrime` answers the attempt's later checks itself and sends nothing,
-  so a caught attempt is charged once (`guest-lockpick-party-alarm` checks that answer, no wait). A guest's unseen theft
+  so a caught attempt is charged once (`guest-lockpick-party-alarm` checks that the guest's `crime requests sent` counter stays put over its next updates). A guest's unseen theft
   is judged after the hold: the host logs `Party crime: actor <copy>, action 0, ...` when it judges it, which
   `guest_theft` (crime.py, three flows) waits for before reading the bounty.
 - A witness's later look at a guest's crime (39631) is at that guest's copy ("A hidden guest's theft" above).

@@ -607,13 +607,16 @@ class Harness(unittest.TestCase):
         # guest-container-theft-is-stolen's aim at it failed (2026-12-06).
         session = self.session
         session.console_on = Mock()
-        session.disabled_refs = Mock(return_value={0xC2CE8: True, 0x1000: False, 0x2000: False})
+        # 1001: in a cell loaded since, initially disabled: not the baseline's to change.
+        session.disabled_refs = Mock(return_value={0xC2CE8: True, 0x1000: False, 0x2000: False, 0x1001: True})
         t = {"year": 201, "month": 7, "day": 17, "hour": 12.0, "scale": 20.0}
-        session.reset_world({"world": {"weather": 0x81A, "time": t, "disabled": [0x2000]}})
+        world = {"weather": 0x81A, "time": t, "disabled": {str(0xC2CE8): False, "4096": False, "8192": True}}
+        session.reset_world({"world": world})
         commands = [c.args[1] for c in session.console_on.call_args_list]
         self.assertIn("C2CE8.enable", commands)
         self.assertIn("2000.disable", commands)
-        self.assertFalse([c for c in commands if c.startswith("1000.")])
+        self.assertFalse([c for c in commands if c.startswith(("1000.", "1001."))])
+        self.assertEqual(session.refs_off_baseline("client", world), [(0xC2CE8, False), (0x2000, True)])
 
     def test_reset_player_leaves_gold_to_the_party_reset(self):
         session = self.session

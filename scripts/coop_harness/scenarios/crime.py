@@ -143,8 +143,14 @@ def guest_theft(ctx, from_menu=False, alarm=None):
             ctx.wait_for("the lock menu receives the host's caught answer", lambda: crime(ctx, "client", "lock_check")["caught"], 10)
             charged = bounty(ctx)
             # A caught attempt's next check is answered on the guest (HookLockCrime): no request, no second charge.
+            # CrimeService sends what the bridge queued at its next update: a few frames on, none was sent.
+            sent = lambda: ((ctx.player_command("client", {"cmd": "counters"}).get("counters") or {})
+                            .get("crime requests sent") or {}).get("count", 0)
+            requests, frame = sent(), ctx.game_frame("client")
             if not crime(ctx, "client", "lock_check")["caught"]:
-                raise ctx.failure("a caught lock attempt's next check asked the host again")
+                raise ctx.failure("a caught lock attempt's next check was not answered caught")
+            ctx.wait_for("[client] the guest's updates after the check", lambda: ctx.game_frame("client") > frame + 3, 5)
+            if sent() != requests: raise ctx.failure("a caught lock attempt's next check asked the host again")
             if bounty(ctx) != charged: raise ctx.failure("a caught lock attempt was charged twice")
             ctx.tap_key("client", ESCAPE_KEY)
             ctx.wait_for("the lock menu closes", lambda: "Lockpicking Menu" not in ctx.menus("client"), 5)
