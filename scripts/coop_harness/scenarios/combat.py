@@ -63,8 +63,8 @@ def scenario_death_wipe_host_loads(ctx):
     for instance in ("", "client"):
         ctx.console_on(instance, "player.restoreav health 10000")
     ctx.console_on("", "set gamehour to 12")
-    checkpoint = ctx.save_game("", f"DeathSpectateCheckpoint_{int(time.time())}")
-    ctx.wait_for("the checkpoint and co-save are written", ctx.saves_written(checkpoint), 15)
+    # From the Journal: a console save's name has no character, so the Load list leaves it out (save-game.md).
+    ctx.journal_new_save("")
     ctx.console_on("", "set gamehour to 17")
     npc, _, copy = ctx.spawn_host_npc(WOLF)
     for instance in ("", "client"):

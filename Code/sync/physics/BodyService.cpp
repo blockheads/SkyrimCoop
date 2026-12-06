@@ -17,6 +17,8 @@
 #include <core/World.h>
 #include <core/Profile.h>
 
+#include <set>
+
 BodyService::BodyService(World& aWorld, entt::dispatcher& aDispatcher, IBodyBridge& aBridge) noexcept
     : m_world(aWorld)
     , m_bridge(aBridge)
@@ -103,9 +105,10 @@ void BodyService::Hold(const BodyKey& acKey, bool aHeld) noexcept
 
 void BodyService::EndRagdoll(uint32_t aSessionId, uint64_t aTick) noexcept
 {
-    std::erase_if(m_ragdollRests, [aSessionId, aTick](const auto& acRest) {
-        return acRest.first.Actor == aSessionId && acRest.second.first <= aTick;
-    });
+    if (std::erase_if(m_ragdollRests, [aSessionId, aTick](const auto& acRest) {
+            return acRest.first.Actor == aSessionId && acRest.second.first <= aTick;
+        }))
+        spdlog::info("BodyService: another game's rest of {:x}'s ragdoll ended", aSessionId);
 }
 
 void BodyService::KnockDown(uint32_t aCopyFormId) noexcept
@@ -234,11 +237,17 @@ void BodyService::Apply() noexcept
         return cCopyTick ? cCopyTick : (OwnActorOf(acKey.Actor) ? cAt : 0);
     }, cTick);
     PlaceRests(cTick);
+    // Wait to put the reliable rest while this game simulates any bone of the corpse, held ones too: a ragdoll's rest is
+    // put whole (duo 2026-12-04: 5 of 18 bones put, the rest still this game's). DropRagdollRest clears it on a fresh take.
+    std::set<uint32_t> waiting;
+    if (m_pKeeper)
+        for (const auto& [cKey, cRest] : m_ragdollRests)
+            if (m_pKeeper->SimulatesActor(cKey.Actor))
+                waiting.insert(cKey.Actor);
     for (auto it = m_ragdollRests.begin(); it != m_ragdollRests.end();)
     {
         const auto& cRest = it->second.second;
-        // Wait to put the reliable rest while this game still simulates the corpse; DropRagdollRest clears it on a fresh take.
-        if (m_pKeeper && m_pKeeper->Simulates(cRest.Key))
+        if (waiting.contains(cRest.Key.Actor))
         {
             ++it;
             continue;
@@ -246,7 +255,11 @@ void BodyService::Apply() noexcept
         const uint32_t cCopy = ActorOf(cRest.Key.Actor);
         const BodyFrame cFrame{.Key = cRest.Key, .Position = cRest.Position, .Rotation = cRest.Rotation, .Knocked = cRest.Knocked};
         if (!cCopy || !m_bridge.RestRagdoll(cRest, cCopy) || !m_bridge.Drive(cFrame, cCopy))
+        {
+            if (cCopy && cRest.Key.Index == 0)
+                spdlog::info("BodyService: another game's rest of {:x}'s ragdoll dropped: not put on {:X}", cRest.Key.Actor, cCopy);
             it = m_ragdollRests.erase(it);
+        }
         else
             ++it;
     }
@@ -345,6 +358,10 @@ void BodyService::PlaceRests(uint64_t aNow) noexcept
         case Step::kGlide: m_bridge.Glide(resting.Pose); break;
         case Step::kPlace: m_bridge.Place(resting.Pose); break;
         case Step::kSleep: resting.Placer.Slept(m_bridge.Sleep(cKey), aNow); break;
+        case Step::kPutAsleep: // a ragdoll's (Holds false): a reference's rest never gets it
+            m_bridge.Place(resting.Pose);
+            resting.Placer.Slept(m_bridge.Sleep(cKey), aNow);
+            break;
         case Step::kHold:
             resting.Placer.Hold(aNow);
             m_bridge.HoldAt(resting.Pose);

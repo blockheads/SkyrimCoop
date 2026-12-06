@@ -201,6 +201,10 @@ bool FakeEngine::ReplayAnimation(uint32_t aFormId, const ActionEvent& acAction)
         // 32803 makes an instance and plays the target's half through its graph (63591); a replay names no target
         // event for a copy partner (PlayReplayedAction): no instance, its half is its owner's action.
         const bool cInstance = !Replaying || actor.Replay.PairHere;
+        // Skyrim (duo, pa_KillMoveI and pa_KillMove2HM3Slash, 2026-12-05): a target already synced with no instance
+        // (bIsSynced, its owner's in-pair variables loaded with a replayed action) refuses the pair.
+        if (cInstance && cPartner->second.InPairClip && !cPartner->second.InPair)
+            return false;
         // A copy on its owner's stream takes the half only held off the stream (the engine's 63591 hook); refused,
         // the pair fails.
         if (auto& streams = World::Get().GetGraphStreams();
@@ -274,6 +278,16 @@ bool FakeEngine::ReplayAnimation(uint32_t aFormId, const ActionEvent& acAction)
             }
             cPartner->second.LatestAnimation = half;
             World::Get().GetDispatcher().trigger(half);
+        }
+        // A copy's half is recorded too, never sent (38949's hook, ActionRules::After): its latest animation.
+        else if (cInstance && !cCollapsed && cPartner->second.Copy)
+        {
+            ActionEvent half = acAction;
+            half.ActorId = acAction.TargetId;
+            half.TargetId = aFormId;
+            half.EventName = acAction.TargetEventName;
+            half.TargetEventName = acAction.EventName;
+            cPartner->second.LatestAnimation = half;
         }
         actor.PairedWithCopy = cPartner->second.Copy;
         cPartner->second.PairedWithCopy = actor.Copy;

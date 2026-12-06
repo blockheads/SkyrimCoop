@@ -77,7 +77,7 @@ every other section needs the duo.
 
 - [No kill move on a giant, sabre cat or bear](#no-kill-move-on-a-giant-sabre-cat-or-bear): small
 - [A victim the host removes while the guest holds it stays on the guest](#a-victim-the-host-removes-while-the-guest-holds-it-stays-on-the-guest): small
-- [A kill move's dead copy awake or lying apart](#a-kill-moves-dead-copy-awake-or-lying-apart): small
+- [A kill move held past its blow](#a-kill-move-held-past-its-blow): small
 - [A claimed kill's victim holds its pose for the host's replay](#a-claimed-kills-victim-holds-its-pose-for-the-hosts-replay): small
 - [Sync points asked for over and over](#sync-points-asked-for-over-and-over): medium
 
@@ -781,25 +781,22 @@ host's removal of a copy it lends out reaches the holder.
 
 Size: small. Needs: the duo.
 
-### A kill move's dead copy awake or lying apart
+### A kill move held past its blow
 
-`kill-moves-by-weapon`, 4 of 14 rows in one run (2026-11-22), all a guest's kill move, the copy on the guest: its
-ragdoll still awake 30 s after the death, twice (a bandit under `2HMSlash`, a wolf under `1HMWolfA`: the log shows
-`CopyRagdollPhysics: ... at its owner's rest: step 0 (22 bodies, near false, still false, woken true)` and no later
-step), and asleep but 6 to 10 units and 12 to 29 degrees off its owner's body on 8 and 2 bones (`KillMoveD`,
-`ShortC`; `rests asleep` then `step 3 (near false)`). The other 10 rows, the host's four among them, lay alike. The next run: 1 of
-14 (`ShortA`, 11 bones 8 to 9 units off). Also unread: the host's `2HMSlash` row gave no `KillActor` and no dying
-state in its trace on either game, both runs (the verb now says so). Not
-read. Not known: whether the copy's death taken when heard (that day's change, about 100 ms before its owner's
-frames) adds to it; 16 rows on the builds before and after that change lay alike with a 15 s wait.
+`kill-moves-by-weapon`, 2 of 3 on open floor (2026-12-05). Its ragdoll rows all right since 2026-12-04 (the copy put
+at its owner's rest and slept in one update, `physics.md`, "A dead ragdoll's powered joints"); the host's `2HMSlash`
+rows were the check's (that clip sends no `KillActor` in vanilla either, its victim dies at `KillMoveEnd`,
+`kill-moves.md`, "A clip without `KillActor`"); the host's swing on the wolf that started no kill move stood 40
+degrees off the wolf's front at the stage's edge (the table now runs on open floor).
 
-2026-11-28, dev `087613325`: 1 of 14, the guest's `pa_KillMove1HMGrappleStab` with an iron dagger: the dead victim's 18 bodies still
-awake.
+Fixed 2026-12-05: the guest's `pa_KillMoveI` and `pa_KillMove2HM3Slash` on a bandit held on the host, its victim
+standing 1.79 s past its `KillActor` on the guest (once each; the guest's `pa_KillMove2HWB` of 2026-12-04 had the same
+marks). The host's copy of the taken victim loaded its owner's in-pair variables (`bIsSynced`) with a replayed action
+before the attacker's pair, which was then refused on it (`kill-moves.md`, "The taken victim before its pair on the
+host"). Not seen since 2026-12-05 and left from before: the host's
+`pa_KillMoveH2HBodySlam` gave no `KillActor`, and once the guest's copy's 18 bodies were still awake at the end.
 
-Agent task: `kill-moves-by-weapon --repeat 3` with a `RagdollTrace` of each victim, then read why the rest's steps
-stop at 0 (`CopyRagdollPhysics`, `BodyPrediction::StepToRest`).
-
-Size: small. Needs: the duo.
+Agent task: read whether `H2HBodySlam` sends a `KillActor` in vanilla (`kill_move_ragdoll` with `alone`).
 
 ### A claimed kill's victim holds its pose for the host's replay
 
@@ -1085,8 +1082,6 @@ Size: small. Needs: the duo.
 
 Size: small. Needs: the duo.
 
-- `death-wipe-host-loads`, 3 of 3: twice "the host's load restores the checkpoint on both games" timed out after
-  120 s; once the host's player ended with the checkpoint's items (its baseline save put them back).
 - `guest-push-mixed-like-vanilla`, 2 of 3: the host's object peaks at 339.7 and 333.3, under vanilla's 340.8
   (Physics, above): the guest's push is slower than vanilla's.
 - `follower-guest-recruits` 2 of 3 and `follower-travels-with-anchor` 3 of 3: "desync before removing" the follower,
@@ -1124,17 +1119,18 @@ after its staging fix. When it shows again, give it its own entry.
 
 ### A guest's drag of the dead host
 
-`guest-drags-dead-host` (its staging fixed: the hidden host while the wolf takes the guest's copy), 1 of 3 passed
-(2026-12-02): once "the dead player's own body lies 1 units from where it fell: the drag never reached its game" (as
-once on 2026-11-28), once "[client] the copy FF000E14 does not lie as the host's body" (bones 15 and 17: 0.1 to 1.7
-units, 5 and 6 degrees). 0 of 6 in the timed run (2026-12-03): three of each failure. The mirror,
-`host-drags-dead-guest`, passed then and failed in the timed run's full run (the drag never reached the guest's game). The guest's held E on its copy of the host's
-body must reach the host's own body, then every game lies as it.
+`guest-drags-dead-host` and `host-drags-dead-guest`, 12 of 12 since the fixes (2026-12-05). Fixed: the kept weapon
+anchored a dead player's corpse (its bodies now leave collision while dead), a pelvis grab pulled sideways pivots the
+body, and an arm lying across the trunk (bone 14 or 16) took the crosshair: the harness aims at the spine from both
+sides, standing then crouched, then from the head and the feet; every drag moved the body 6 to 58 units and the
+owner's body followed (`physics.md`, "Dragging a corpse"). Left, seen twice in 6 runs before and not in the 12 since:
+the copy lay apart from its owner after the drag, one bone 3 to 6 degrees off at the same place (bones 8, 13, 14, 16
+in different runs), past the check's 0.05 rad; once the owner's own bones had moved since its rest too.
 
-Agent task: trace both bodies through the guest's grab and walk (`ragdoll_trace`, the flow's `RagdollTrace`), and read
-whether the host's game receives the drag and which game's rest the copy keeps.
+Agent task: read what turns one bone of a copy put at its owner's rest a few degrees (the joint motors, `physics.md`,
+"A dead ragdoll's powered joints").
 
-Size: small. Needs: the duo, then GameTests `[corpse-drag]`.
+Size: small. Needs: the duo.
 
 ### The host's copy of a guest off the floor after a knockdown
 

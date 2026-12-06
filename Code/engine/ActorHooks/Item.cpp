@@ -284,7 +284,7 @@ void HookDropHeldItemsOnDeath(Actor* apThis)
 }
 
 // NiAVObject::GetTotalMass (26020, our name): a 3D's bodies' mass, recursively. A dead player's corpse weighs its body
-// alone, not the weapon its hands kept (DeathDrops::HeldWeighs).
+// alone, not the weapon its hands kept (DeathDrops::HeldIsBody).
 using TGetTotalMass = float(NiAVObject*);
 
 static TGetTotalMass* RealGetTotalMass = nullptr;
@@ -293,12 +293,27 @@ float HookGetTotalMass(NiAVObject* apNode)
 {
     auto* pActor = apNode ? Cast<Actor>(apNode->userData) : nullptr;
     if (!pActor || pActor->GetNiNode() != apNode ||
-        DeathDrops::HeldWeighs(DeathDrops::Kept(pActor->GetExtension()->IsPlayer(), World::Get().GetTransport().IsOnline()), pActor->IsDead()))
+        DeathDrops::HeldIsBody(DeathDrops::Kept(pActor->GetExtension()->IsPlayer(), World::Get().GetTransport().IsOnline()), pActor->IsDead()))
         return RealGetTotalMass(apNode);
     float mass = 0.f;
     for (const bhkWorldObject* pBody : RagdollBodiesOf(*pActor))
         mass += pBody ? BodyMass(*pBody) : 0.f;
     return mass;
+}
+
+// Actor::KillImpl (37896): after its 3D went to layer 32 (77998), a dead player's kept weapon leaves collision
+// (kNonCollidable); ClearDeathState (37613) puts the 3D back on layer 8 (DeathDrops::HeldIsBody).
+using TKillImpl = void(Actor*, Actor*, float, bool, bool);
+
+static TKillImpl* RealKillImpl = nullptr;
+
+void HookKillImpl(Actor* apThis, Actor* apAttacker, float aDamage, bool aSendEvent, bool aRagdollInstant)
+{
+    RealKillImpl(apThis, apAttacker, aDamage, aSendEvent, aRagdollInstant);
+    if (DeathDrops::HeldIsBody(DeathDrops::Kept(apThis->GetExtension()->IsPlayer(), World::Get().GetTransport().IsOnline()), apThis->IsDead()))
+        return;
+    for (bhkWorldObject* pBody : HeldBodiesOf(*apThis))
+        SetBodyLayer(*pBody, kNonCollidableLayer);
 }
 
 static Hooks::Initializer s_actorItemHooks(
@@ -316,4 +331,5 @@ static Hooks::Initializer s_actorItemHooks(
         HOOK_ID(418622, &RealResetWornToOutfit, HookResetWornToOutfit);
         HOOK_ID(37320, &RealDropHeldItemsOnDeath, HookDropHeldItemsOnDeath);
         HOOK_ID(26020, &RealGetTotalMass, HookGetTotalMass);
+        HOOK_ID(37896, &RealKillImpl, HookKillImpl);
     });
