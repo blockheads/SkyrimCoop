@@ -44,7 +44,7 @@ The pass count is over the three runs (the full pass, then two reruns).
 | `two-players-race-for-horse` | 1/3 | cleanup: four `ACTI 1B` created on the guest only; "[host] its player is up on its horse" timed out | `bugs.md` (the race's loser left mid-mount). The leftover activators are not read |
 | `guest-drags-dead-host` | 1/3 | a 0.1-unit / 3° bone difference while "the owner's own bones moved since its rest"; "the crosshair finds no trunk bone" | Pass 1: the owner itself moved after its rest, so the check compares against a moving target. Rerun: the aim helper found no trunk bone. Neither is a sync failure as read; `bugs.md` lists its earlier causes |
 | `guest_pile_release_falls` | 1/3 | a jump of 25.6 against vanilla's up to 4.8; "grabs FF000E39: holding not reached: holds FF000E38" | `bugs.md` (pile release against vanilla). The second failure is staging: the grab took the neighbouring object |
-| `form-state-round-trips` | 2/3 | "the copy's base saves other bytes than the client's own, in change flags 0x10" | 0x10 is `TESNPC` `kSpellList` (CommonLibSSE-NG). The guest's base held one spell more than the host's copy of it. The flow failed only late in the full pass and passed both reruns (run 4th), so an earlier flow adds a spell to the guest's player that the baseline does not restore. That is test isolation, not sync |
+| `form-state-round-trips` | 2/3 | "the copy's base saves other bytes than the client's own, in change flags 0x10" | 0x10 is `TESNPC` `kSpellList` (CommonLibSSE-NG). The host's copy's base held one spell entry more than the guest's own base (`copy_base_differences` prints the guest's bytes first). It failed only late in the full pass and passed both reruns (run 4th), so an earlier flow changes the lists. Which flow, and which side is stale, is open: it needs a before/after snapshot |
 | `dialogue-refused-start` | 2/3 | "desync before removing Lydia: `state.weapon_state` host 0 vs copy 3" | Lydia's copy was left drawn; `bugs.md` lists this flow's chat-line failure, not this one |
 | `guest-ivarstead-jail-mouse` | 2/3 | cleanup: both players carry 180 gold against the baseline's 140 | The fine's gold was not taken back. Not read; `bugs.md` lists a different failure (1 of 5) |
 | `guest-container-theft-is-stolen` | 2/3 | "[client] the crosshair is on nothing, not chest: 90 units off" after three aims | Staging: three aims each "done" but the crosshair never on the chest |
@@ -54,24 +54,26 @@ cleanup then left the host off its baseline, which the runner restored.
 
 ### The rejoin race ("couldn't join (unreachable)")
 
-Seen in two flows, three times in the guest's log, each the same way. The logic is read in the code; the enet part is
-an inference, not proven on the duo:
+Seen in two flows, three times in the guest's log, each the same way. What the log shows, then the code path; the enet part is a
+hypothesis, not proven on the duo:
 
 ```
 guest connects, asks to choose (Choosing)
   host: HostSession sends NotifyCharacterChoices, then Server::Kick (disconnect_later, reason 2)
 guest, same Poll loop: OnCharacterChoices -> OfferCharacters
   Transport.Close()      m_leaving = old peer (it waits for the disconnect to finish)
-  one option -> Choose(0) -> JoinSession -> Connect -> ConnectByIp
+  one option -> Choose(0) -> ConnectAgain -> Connect -> ConnectByIp
     DropLeaving()        enet_peer_reset(old peer)            the client host has 1 peer
     enet_host_connect    the new connection gets that same peer
   "Disconnected (reason: 2)" in the same millisecond, on the new connection
-JoinService waits kConnectSeconds (20 s) with m_reached false -> "unreachable"
+"couldn't join (unreachable)" 20 s later in each log (12:51:22.6 -> 12:51:42.6)
 ```
 
-Reason 2 is the host's kick of the old connection (`Server::EDisconnectReason`). Probably enet takes the host's
-repeated DISCONNECT for the old session on the new peer: a connecting peer has no outgoing peer id yet, so the
-session check is skipped. To confirm, read enet6's `enet_protocol_handle_incoming_commands` session check, or trace
+Observed: the new connection's disconnect, with the old kick's reason 2 (`Server::EDisconnectReason`), in the
+millisecond it was made; the join's failure 20 s later. Which `JoinService` path reports it is not read
+(`OnDisconnected` with `m_reached` false would fail at once; the 20 s matches the `kConnectSeconds` timeout).
+Hypothesis: enet takes the host's repeated DISCONNECT for the old session on the new peer, since a connecting peer
+has no outgoing peer id yet and the session check is skipped. To confirm, read enet6's `enet_protocol_handle_incoming_commands` session check, or trace
 both peers. Fix directions:
 
 - reconnect only after the old connection's disconnect event (`m_leaving` cleared)
@@ -87,15 +89,20 @@ the old session.
   and UBSan reported the float-to-`uint32` overflow in `DateTime::Update`. The frames now move forward. The test
   session's `Frame` now checks that the host's clock never goes back, so a new case cannot repeat it.
 - **`recorded/guest_console_spawns_and_world_sync.py`:** it had only the tag `recorded`, so `affected` and tag runs
-  never picked it. It now has `console, world`.
+  never picked it. It now has `console` and `world` beside `recorded`.
 - **`docs/design/testing.md`:** the gate has 42 flows (`GATE_FLOWS`), not 37. The default selection also leaves out
   scene flows (`runner.py`, `scenario_names`).
 
 ## Masking and weak checks
 
-There are no retries, no xfail, known-bug or skip lists, no hidden Catch2 cases, `#if 0` or `[!mayfail]`. The runner
-never reruns a failed flow; a dirty baseline is restored (a load, else a boot) and still counts as that flow's
-failure.
+There are no xfail, known-bug or skip lists, no hidden Catch2 cases, `#if 0` or `[!mayfail]`. The runner never
+reruns a failed flow; a dirty baseline is restored (a load, else a boot) and still counts as that flow's failure.
+What a green flow does not rule out:
+
+- Single actions may try again: `actions/play_verbs.py:581` activates a conversation up to three times when the
+  target moved out of reach.
+- The end checks leave out reviewed engine-only lock-order reports (`scripts/lock_order_known-1.7.104.txt`); one with
+  our code on the stack always fails.
 
 - **Fixed sleeps that prove nothing happened:**
   - `scenarios/crime.py:146`: 0.5 s, then "not charged twice".
@@ -133,7 +140,8 @@ failure.
 - **A GameTests near-duplicate:** `mount_flows.cpp:651` and `:874` share setup and join; the second asserts a subset
   of the first.
 - **Still registered after their verdicts in [the full run's audit](audit/full-run-2026-12-02.md):**
-  - DELETE: `marriage-is-the-partys`, `late-join-gets-quests`.
+  - DELETE: `late-join-gets-quests`. `marriage-is-the-partys` is "DELETE after a gap": it stays until a GameTests
+    case asserts that a relationship rank set on a guest's copy is written for the host's player (G-marry).
   - MERGE: `guest-ivarstead-fine-mouse-sweep`, `kill-move-drops-at-blow`, `relief-takes-client-relics`,
     `party-quest-item-host`.
 
@@ -148,8 +156,9 @@ and the flaky flows above:
   - `guest-lockpick-menu-builds-lock`: an engine seam.
   - `guest-leaves-crafting-mid-craft`: only the NPC case exists, `ai_scene_flows.cpp:110`.
 - **Flaky or bug flows:**
-  - `dialogue-refused-start` (no chat-line case)
-  - `follower-hireling`
+  - `dialogue-refused-start`: its refusal and recovery are `dialogue_flows.cpp:1059` and the chat line
+    `host_authority/dialogue_tests.cpp:918`. Its failure here (Lydia's copy left drawn) has no fast case
+  - `follower-hireling`: its menu pick is `dialogue_flows.cpp:1010`; the hire fee has no fast case
   - `copy-leaves-water-with-owner`
   - `dive-client-player`
   - `guest-rides-across-border`
@@ -187,12 +196,12 @@ and the flaky flows above:
    failing `join_flows` case, and fix (reconnect after the old disconnect).
 2. **Take `dialogue-guest-barter-return-accepts-choice` out of the gate,** or fix it, until it passes 5/5 shuffled
    again. A pick pressed during the party-list refill is the lead; read the refill's input handling.
-3. **Restore spells in the baseline** (or have `form-state-round-trips` compare against a fresh spawn), so the flow
-   stops depending on its order.
+3. **Find which flow makes `form-state-round-trips`' spell lists differ** (a before/after snapshot per flow), and
+   which side is stale, before changing the baseline or the comparison: either could hide a stale copy.
 4. **Replace the four fixed "nothing happened" sleeps** (`crime.py` ×2, `traps.py:43`, the `deferred_clips` test) with
    event waits (`marker`, a stand check, a latch).
 5. **Log `World::Get()`'s caller module-relative,** then read the four off-thread callers.
 6. **Run the sanitizer build at a cadence** (nightly or before merges), not in the gate.
-7. **Do the old audit's remaining DELETE/MERGE verdicts and the duplicate `duo:false` specs** (least code).
+7. **Do the old audit's remaining DELETE/MERGE verdicts (after their gaps) and the duplicate `duo:false` specs** (least code).
 8. **The cleanup misses:** `guest-ivarstead-jail-mouse` (the fine's gold), `two-players-race-for-horse` (the guest's
    `ACTI 1B`), `dialogue-guest-leaves-mid-line` (the host moved). Each should be read and fixed in its flow.
