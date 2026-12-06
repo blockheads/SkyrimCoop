@@ -918,6 +918,8 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         bool Created = false;    // made by Actor::Create (a copy): deleted with its cell unless persistent
         bool Persistent = false; // kept when its cell unloads (SetActorPersistent); no parent cell outdoors out of it
         std::set<uint32_t> PromotedBy; // its ExtraPromotedRef's owners (PromoteReference 15330: a quest alias, KeepActor)
+        bool OriginalPersistent = false; // persistent in its plugin (19596): kept when its last owner lets go
+        bool Unpromotable = false;       // 15330 refuses it (the reference's vfunc 0x238)
         bool Collectable = false; // a plugin's non-persistent reference: moved out of the loaded cells, the engine
                                   // frees it (37501, 19113; a guard on the guest, 2026-11-06 and 2026-11-07)
         bool Hidden = false;      // a held copy hidden: its enables refused (HookEnable, HookSetDisabled)
@@ -1880,7 +1882,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         if (it == Actors.end() || !it->second.Copy)
             return;
         // Membership follows the owner's group, the combat state its IsInCombat (CopyCombat::Next, Inactive). A group
-        // starts on a target here (46873 refuses none) unless the copy joins one another copy holds.
+        // starts on a target here (46873 needs one), else empty while its owner fights, unless it joins another copy's.
         auto& actor = it->second;
         const bool cTargetHere = (acFields.TargetId && Actors.contains(acFields.TargetId)) ||
                                  std::ranges::any_of(acFields.GroupTargetIds, [&](uint32_t aId) { return Actors.contains(aId); });
@@ -2197,12 +2199,13 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     bool IsOtherPlayer(uint32_t aFormId) const noexcept override;
     bool IsTemporaryActor(uint32_t aFormId) const noexcept override { return IsActorTemporary(aFormId); }
     bool SetActorPersistent(uint32_t aFormId, bool aPersistent = true) noexcept override;
-    void KeepActor(uint32_t aFormId, bool aKeep) noexcept override;
+    bool KeepActor(uint32_t aFormId, bool aKeep) noexcept override;
     // A quest alias fills with the reference (PromoteReference 15330): persistent while an owner holds it.
     void Promote(uint32_t aFormId, uint32_t aOwner);
     // The owner lets go (DemoteReference 15331, now): the last owner clears persistence, whoever set it (19597), and
-    // with its cell detached the reference is saved (SavesOnUnload) and goes to the garbage collector.
-    void Demote(uint32_t aFormId, uint32_t aOwner);
+    // with its cell detached the reference is saved (SavesOnUnload) and goes to the garbage collector. A reference with
+    // no owners at all counts as let go (12059). True: persistence cleared.
+    bool Demote(uint32_t aFormId, uint32_t aOwner);
     uint32_t UnloadSaveCrashes = 0; // saves of an unloading reference that read a null package (SavesOnUnload)
     void SetActorPlayerFaction(uint32_t aFormId) noexcept override;
     bool ApplyRemoteMovement(uint32_t aFormId, const float aPosition[3], const float aRotation[3], float aDirection,

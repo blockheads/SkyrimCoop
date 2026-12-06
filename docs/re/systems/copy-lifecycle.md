@@ -141,11 +141,14 @@ comments in the database:
 ```
 PromoteReference 15330 (manager, ref, owner)    the owner into ExtraPromotedRef, persistent (19597) if not
 DemoteReference 15331 (manager, ref, owner, now)
-  owner out of ExtraPromotedRef (0x1401730A0); the last one:
+  owner out of ExtraPromotedRef (ExtraDataList::RemovePromotedOwner 12059: true when none is left, and also when the
+  reference has no ExtraPromotedRef at all); the last one:
     kRefOriginalPersistent (19596, form flag 0x40, persistent in its plugin) -> stays
-    else 19597(ref, 0): persistence cleared, whoever set it
-         cell detached (+0x60 cell +0x44 == 0) or no 3D:
-           StoreChangesOnUnload 35570, out of its cell (19032), GarbageCollector::Add 36459
+    else two branches, then 19597(ref, 0): persistence cleared, whoever set it
+         its cell missing or detached (+0x60 cell +0x44 == 0): StoreChangesOnUnload 35570 (+0x17E), then collected
+         kWantsDelete (+0x18 bit 0) and no 3D: collected without the save, its cell attached or not
+         collected: out of its cell (19032), GarbageCollector::Add 36459
+  returns true only when it cleared persistence
 GarbageCollector::Add 36459: StopCombat (vfunc 0xE5), off the process lists, its handle freed, queued; the form
   goes when its last reference count does
 ```
@@ -157,7 +160,7 @@ host's own wolf, promoted and demoted the same way, was gone at once; a guest co
 same, so the package pair plays no part. What still held the guest's copy in memory was not read.
 
 So a held copy is kept as one more owner (`IActorIdentity::KeepActor`: 15330 with the reference as its own owner, a
-form no quest or script promotes with) and let go with the session (15331, `now`), the engine then unloading it as
+form no quest or script is expected to promote with: inferred, no caller audit) and let go with the session (15331, `now`), the engine then unloading it as
 any unowned reference whose cell is detached. GameTests "A held copy a quest alias lets go stays kept for the
 session" (the fake: owners, and the last let-go's unload); the scenario checks the copy still held and persistent.
 Mounts (`MountService::KeepMount`) and players' copies still set the flag alone (not seen to meet an alias).

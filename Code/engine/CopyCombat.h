@@ -27,11 +27,8 @@ enum class Step : uint8_t
     kStop,  // its owner left its group, or the controller holds another key (StopCombat 38566)
 };
 
-// Membership follows the owner's group (`aOwnerKey`, 0 none), not its combat state: 41240 lists a member out of
-// combat too. A controller holding another key (a fight it had while this game's, a key change) is stopped first.
-// A player's copy too: its controller holds its player's own group (the player has no controller of its own).
-// 46873 refuses a null target (AddTarget 44704): an owner in combat whose targets are not here gets an empty group,
-// its targets added as they arrive (an unloaded foe still holding a player in combat, combat-targets.md).
+// Membership follows the owner's group (`aOwnerKey`), not its combat state (41240 lists a member out of combat).
+// No target here and its owner in combat: an empty group (46899, 46874; 46873 needs a target). combat-targets.md.
 [[nodiscard]] constexpr Step Next(uint64_t aOwnerKey, uint64_t aHeldKey, bool aHasController, bool aOwnerGroupHere,
                                   bool aHasTarget, bool aOwnerInCombat) noexcept
 {

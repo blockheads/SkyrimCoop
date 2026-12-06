@@ -1023,7 +1023,8 @@ nlohmann::json DestructionState(Harness&, const nlohmann::json& acRequest)
 // {"cmd": "actor_place", "actor": id}: where this game has the actor, loaded or not, whether it is a copy here and
 // still loading (kStillLoading: a spawn for it waits), its running package and process level (-1: no process), where the
 // game placed it (home: GetEditorLocation 19514), whether its parent cell is attached here and, for a mount, whether a
-// get-off may dismount at once (mount_point_clear), and whether it is persistent (kept as its cell unloads).
+// get-off may dismount at once (mount_point_clear), whether it is persistent (kept as its cell unloads), and its
+// stored package pair (ExtraPackage, ExtraPackageData).
 nlohmann::json ActorPlace(Harness&, const nlohmann::json& acRequest)
 {
     auto& actors = World::Get().GetActorBridge();
@@ -1036,6 +1037,7 @@ nlohmann::json ActorPlace(Harness&, const nlohmann::json& acRequest)
     nlohmann::json home;
     if (const auto cHome = EngineCalls::GetEditorHome(cActor))
         home = {{"world_or_cell", cHome->WorldOrCell}, {"position", {cHome->Position[0], cHome->Position[1], cHome->Position[2]}}};
+    const auto cRuntime = EngineCalls::ReadActorRuntime(cActor);
     return {{"ok", true},
             {"home", home},
             {"cell_attached", EngineCalls::IsParentCellAttached(cActor)},
@@ -1050,7 +1052,9 @@ nlohmann::json ActorPlace(Harness&, const nlohmann::json& acRequest)
             {"package", actors.GetActorAiFields(cActor).PackageId},
             {"process_level", cLevel ? int(*cLevel) : -1},
             {"mount_point_clear", EngineCalls::MountPointClear(cActor).value_or(false)},
-            {"persistent", EngineCalls::ReadActorRuntime(cActor).transform([](const auto& acRuntime) { return acRuntime.Persistent; }).value_or(false)}};
+            {"persistent", cRuntime && cRuntime->Persistent},
+            {"extra_package", cRuntime && cRuntime->ExtraPackage},
+            {"extra_package_data", cRuntime && cRuntime->ExtraPackageData}};
 }
 
 // {"cmd": "is_current_package", "actor": id, "package": id}: the condition GetIsCurrentPackage on the actor here.

@@ -584,6 +584,20 @@ def owner_positions(worlds):
             if owned.get("role") == "own" and (owned.get("placement") or {}).get("position")}
 
 
+# How far back a copy may trail its owner's path (measured 2026-12-05: walkers 45-90 units behind, about half a second).
+TRAIL_WINDOW = 0.5
+
+
+def add_to_trails(trails, worlds, now, window=TRAIL_WINDOW):
+    """Each owner's position at `now` onto its trail, dropping points older than `window` seconds; returns
+    {key: positions} for compare_actors. A copy is accepted up to window x speed + the position tolerance behind."""
+    for key, position in owner_positions(worlds).items():
+        trails.setdefault(key, []).append((now, position))
+    for key in trails:
+        trails[key] = [(t, p) for t, p in trails[key] if now - t <= window]
+    return {key: [p for _, p in points] for key, points in trails.items()}
+
+
 def compare_actors(worlds, trails=None):
     """Compare already sampled actor worlds, without I/O or waits. `trails`: {(owner's game, session id): positions}
     the owner stood at earlier in the window; a copy that close to one is behind its owner (interpolation), not apart."""

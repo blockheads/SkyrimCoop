@@ -181,15 +181,17 @@ the swing target (`+0x104`, actor-state.md), Papyrus, conditions and plugins (Pa
 
 `copy-in-combat-foe-left-behind`: a wolf fights the host's player, the party goes into the inn. The host's player
 stays in combat a while (its own group still lists the wolf, 41238), its copy on the guest read out of combat. Two
-causes, each enough:
+causes, each enough (read in IDA, the stop's caller measured with a probe):
 
 ```
 the party travel moves the copy: MoveActorTo -> MoveTo_Impl (56626)
   -> Actor::WarpTo (37313) with resetAI = 1 (always, 0x140A5D514)
-     -> queue task 43 (0x140668F20) -> BSTaskPool_HandleTask: StopCombat (vfunc 0xE5, 38566)
-  the copy's controller is freed a frame later; its owner's state did not change, so nothing put it back
-Hold again with no foe here:
-  CombatManager__StartCombatGroup (46873) -> AddTarget (44704) returns 0 for a null target: no group
+     -> queue task 43 (36960) -> BSTaskPool_HandleTask: StopCombat (vfunc 0xE5, 38566)
+  the copy's controller is freed when the task pool runs it (measured: 31 ms after the move, about a frame; the
+  frame itself inferred); its owner's state did not change, so nothing put it back
+Hold again with no foe here: CopyCombat::Next said kNone, so no group
+  (CombatManager__StartCombatGroup 46873, no controller: CanAttackActor 37532 on the target first, which reads it
+   and may fault on null; only then 46899, AddMember, the controller, AddTarget 44704)
 ```
 
 So `HookStopCombat` posts the copy's AI change when the engine (not `Hold`) stops a copy's held fight;

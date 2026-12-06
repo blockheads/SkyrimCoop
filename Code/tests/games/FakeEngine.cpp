@@ -1090,37 +1090,42 @@ bool FakeEngine::SetActorPersistent(uint32_t aFormId, bool aPersistent) noexcept
     return false;
 }
 
-void FakeEngine::KeepActor(uint32_t aFormId, bool aKeep) noexcept
+bool FakeEngine::KeepActor(uint32_t aFormId, bool aKeep) noexcept
 {
-    if (aKeep)
-        Promote(aFormId, aFormId);
-    else
-        Demote(aFormId, aFormId);
+    if (!aKeep)
+        return Demote(aFormId, aFormId);
+    Promote(aFormId, aFormId);
+    const auto it = Actors.find(aFormId);
+    return it != Actors.end() && it->second.PromotedBy.contains(aFormId);
 }
 
 void FakeEngine::Promote(uint32_t aFormId, uint32_t aOwner)
 {
-    if (const auto it = Actors.find(aFormId); it != Actors.end())
+    if (const auto it = Actors.find(aFormId); it != Actors.end() && !it->second.Unpromotable)
     {
         it->second.PromotedBy.insert(aOwner);
         it->second.Persistent = true;
     }
 }
 
-void FakeEngine::Demote(uint32_t aFormId, uint32_t aOwner)
+bool FakeEngine::Demote(uint32_t aFormId, uint32_t aOwner)
 {
     const auto it = Actors.find(aFormId);
-    if (it == Actors.end() || !it->second.PromotedBy.erase(aOwner) || !it->second.PromotedBy.empty())
-        return;
+    if (it == Actors.end())
+        return false;
+    it->second.PromotedBy.erase(aOwner);
+    if (!it->second.PromotedBy.empty() || it->second.OriginalPersistent)
+        return false;
     it->second.Persistent = false;
     if (Attached.contains(it->second.Cell))
-        return;
+        return true;
     if (!SavesOnUnload(aFormId))
         ++UnloadSaveCrashes;
     if (it->second.Created)
         DeleteActor(aFormId);
     else
         Actors.erase(it);
+    return true;
 }
 
 // The player's faction is not modelled.

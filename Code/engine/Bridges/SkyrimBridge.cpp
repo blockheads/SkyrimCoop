@@ -93,18 +93,18 @@ bool SkyrimBridge::SetActorPersistent(uint32_t aFormId, bool aPersistent) noexce
     return false;
 }
 
-void SkyrimBridge::KeepActor(uint32_t aFormId, bool aKeep) noexcept
+bool SkyrimBridge::KeepActor(uint32_t aFormId, bool aKeep) noexcept
 {
     Breadcrumbs::Record("KeepActor", aFormId, aKeep);
     Actor* pActor = GetActor(aFormId);
     BGSDynamicPersistenceManager* pManager = BGSDynamicPersistenceManager::Get();
     if (!pActor || !pManager)
-        return;
-    // The reference is its own owner in its ExtraPromotedRef: no quest or script promotes with that form.
-    if (aKeep)
-        pManager->Promote(pActor, pActor);
-    else
-        pManager->Demote(pActor, pActor);
+        return false;
+    // The reference is its own owner in its ExtraPromotedRef (a form no quest or script is expected to promote with).
+    if (!aKeep)
+        return pManager->Demote(pActor, pActor);
+    pManager->Promote(pActor, pActor); // 15330 refuses a reference whose vfunc 0x238 says no
+    return (pActor->flags & TESForm::PERSISTENT) != 0;
 }
 
 void SkyrimBridge::KillActor(uint32_t aFormId) noexcept

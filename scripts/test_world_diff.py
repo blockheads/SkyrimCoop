@@ -6,7 +6,7 @@ import copy
 from coop_harness.common import log_time
 from coop_harness import smoothness
 from coop_harness.common import FORM_TYPE_NAMES
-from coop_harness.comparisons import compare_actors, dialogue_differences, reference_differences, refused_replays, world_differences
+from coop_harness.comparisons import add_to_trails, compare_actors, dialogue_differences, reference_differences, refused_replays, world_differences
 
 
 EXPL_TYPE = next(k for k, v in FORM_TYPE_NAMES.items() if v == "EXPL")
@@ -304,6 +304,16 @@ class CopyOnOwnersTrail(unittest.TestCase):
         worlds = self.worlds([100.0, 0.0, 0.0], [5.0, 0.0, 0.0])
         self.assertTrue(any("placement.position" in key for key, _ in compare_actors(worlds)))
         self.assertEqual(compare_actors(worlds, {("host", 14): [[0.0, 0.0, 0.0], [50.0, 0.0, 0.0]]}), [])
+
+    def test_a_copy_a_second_late_on_the_route_stays_apart_every_sample(self):
+        # The owner runs 150 units/s along x; its copy follows the same route a full second behind.
+        trails, apart = {}, []
+        for step in range(30):
+            now = step * 0.1
+            worlds = self.worlds([150.0 * now + 150.0, 0.0, 0.0], [150.0 * now, 0.0, 0.0])
+            recent = add_to_trails(trails, worlds, now)
+            apart.append(any("placement.position" in key for key, _ in compare_actors(worlds, recent)))
+        self.assertTrue(all(apart))
 
     def test_a_copy_off_its_owners_path_is_apart(self):
         worlds = self.worlds([100.0, 0.0, 0.0], [5.0, 80.0, 0.0])

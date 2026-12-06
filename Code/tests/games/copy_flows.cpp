@@ -731,6 +731,37 @@ SCENARIO("A held copy a quest alias lets go stays kept for the session", "[copie
     }
 }
 
+SCENARIO("The session's end releases only a hold the guest took", "[copies]")
+{
+    Party party(1, OutdoorsWithOlava);
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& guest = Party::Engine(party.Guest());
+    party.Until([&] { return guest.IsActorCopy(kOlava); }, "the guest's guard is the host's copy");
+    GIVEN("a guard persistent in its plugin (19596)")
+    {
+        party.As(party.Guest(), [&] { guest.Actors.at(kOlava).OriginalPersistent = true; });
+        party.As(party.Host(), [&] { host.MoveActorTo(kOlava, host.CellAt(kTamriel, kFarOutside), kFarOutside.x, kFarOutside.y, 0.f); });
+        party.Until([&] { return HeldHere(party.Guest(), kOlava); }, "the guest holds its guard with no owner");
+        party.As(party.Guest(), [&] { party.Guest().GetDispatcher().trigger(DisconnectedEvent{}); });
+        THEN("our let-go leaves it where its plugin keeps it") CHECK(guest.Actors.contains(kOlava));
+    }
+    GIVEN("a guard the engine refuses to promote, persistent by another flag")
+    {
+        party.As(party.Guest(), [&] {
+            guest.Actors.at(kOlava).Unpromotable = true;
+            guest.Actors.at(kOlava).Persistent = true;
+        });
+        party.As(party.Host(), [&] { host.MoveActorTo(kOlava, host.CellAt(kTamriel, kFarOutside), kFarOutside.x, kFarOutside.y, 0.f); });
+        party.Until([&] { return HeldHere(party.Guest(), kOlava); }, "the guest holds its guard with no owner");
+        party.As(party.Guest(), [&] { party.Guest().GetDispatcher().trigger(DisconnectedEvent{}); });
+        THEN("no hold was taken, so none is let go (12059 would clear a reference with no owners)")
+        {
+            REQUIRE(guest.Actors.contains(kOlava));
+            CHECK(guest.Actors.at(kOlava).Persistent);
+        }
+    }
+}
+
 // A copy held as its owner's actor is disabled stays so: no enable shows it, nor the session's end.
 SCENARIO("The host disables its placed NPC: the guest's copy refuses enables and stays disabled after the session", "[copies]")
 {
