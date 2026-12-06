@@ -102,7 +102,7 @@ void SendRemoval(TESObjectREFR* apRef, TESBoundObject* apItem, int32_t aCount, E
     }
     item.Count = -aCount;
     InventoryChangeEvent event(apRef->formID, std::move(item));
-    event.MovedTo = apTarget ? apTarget->formID : 0;
+    event.MovedWith = apTarget ? apTarget->formID : 0;
     World::Post(std::move(event));
 }
 
@@ -118,7 +118,7 @@ template <class TCall> static auto SendsTaken(TESObjectREFR* apOwner, TESBoundOb
     for (auto& change : ItemChanges::Diff(cBefore, cStacks()))
     {
         InventoryChangeEvent event(apOwner->formID, std::move(change));
-        event.MovedTo = apTarget && event.Item.Count < 0 ? apTarget->formID : 0;
+        event.MovedWith = apTarget && event.Item.Count < 0 ? apTarget->formID : 0;
         World::Post(std::move(event));
     }
     return result;

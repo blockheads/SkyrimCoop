@@ -159,37 +159,6 @@ TEST_CASE("Items: a guest's chest change carries its items' extra data", "[HostA
     CHECK(session.ItemsSet[0].Stacks == items.Stacks);
 }
 
-TEST_CASE("Items: a guest's chest change the host's open item menu keeps waiting is taken after, in order", "[HostAuthority][Items]")
-{
-    Session session;
-    session.Frame(1000);
-    ContainerChangeRequest items;
-    items.Container = GameId(0, 0xA05B5);
-    items.Item = GameId(0, 0x12EB7);
-    items.Count = 3;
-    session.ItemMenuReads = true;
-    session.Receive(kPeer, items);
-    items.Count = 2;
-    session.ItemMenuReads = false;
-    session.Receive(kPeer, items); // behind the first
-    CHECK(session.ItemsSet.empty());
-    session.Frame(1100);
-    REQUIRE(session.ItemsSet.size() == 2);
-    CHECK(session.ItemsSet[0].Value == 3);
-    CHECK(session.ItemsSet[1].Value == 2);
-
-    SECTION("one that keeps waiting is dropped after the retries")
-    {
-        session.ItemMenuReads = true;
-        session.Receive(kPeer, items);
-        session.Frame(2000);
-        session.Frame(6000);
-        session.ItemMenuReads = false;
-        session.Frame(6100);
-        CHECK(session.ItemsSet.size() == 2);
-    }
-}
-
 TEST_CASE("Items: a guest picking up a quest object: the host's player takes it for the party, no grant", "[HostAuthority][Items][PartyItems]")
 {
     Session session;

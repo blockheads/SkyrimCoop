@@ -62,7 +62,7 @@ public:
     void Summon(uint32_t aCasterId, const SummonRequest& acSummon) noexcept override;
     void TouchTrap(const Payloads::TrapContact& acContact) noexcept override;
     void SetLock(const GameId& acObject, bool aLocked, uint8_t aLockLevel) noexcept override;
-    bool SetItems(const ObjectChange& acItems) noexcept override;
+    void SetItems(const ObjectChange& acItems) noexcept override;
     [[nodiscard]] std::optional<ObjectChange> ReadObjectState(const GameId& acObject, ObjectChange::Kind aKind) const noexcept override;
     void SetObjectState(const ObjectChange& acState) noexcept override;
     [[nodiscard]] Inventory::Entry TransferContainer(const ContainerTransferRequest&, uint32_t aPlayer) noexcept override;

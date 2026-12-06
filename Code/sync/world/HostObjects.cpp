@@ -7,7 +7,6 @@
 
 #include <Messages/ActivateRequest.h>
 #include <Messages/ContainerChangeRequest.h>
-#include <algorithm>
 #include <Messages/LockChangeRequest.h>
 #include <Messages/ObjectStateRequest.h>
 #include <Messages/ConsoleCommandRequest.h>
@@ -40,7 +39,7 @@ void HostObjects::OnLockChange(const LockChangeRequest& acRequest, ConnectionId_
         m_game.SetLock(acRequest.Id, acRequest.IsLocked, acRequest.LockLevel);
 }
 
-void HostObjects::OnContainerChange(const ContainerChangeRequest& acRequest, ConnectionId_t aSender) noexcept
+void HostObjects::OnContainerChange(const ContainerChangeRequest& acRequest, ConnectionId_t aSender) const noexcept
 {
     if (aSender == m_players.Host() || !m_game.SetItems)
         return;
@@ -48,23 +47,7 @@ void HostObjects::OnContainerChange(const ContainerChangeRequest& acRequest, Con
     items.Item = acRequest.Item;
     items.Value = acRequest.Count;
     items.Stacks = acRequest.Stacks;
-    // In order: a later change of that container goes behind one still waiting.
-    const bool cBehind = std::ranges::any_of(m_waiting, [&](const auto& acWaiting) { return acWaiting.first.Object == items.Object; });
-    if (cBehind || !m_game.SetItems(items))
-        m_waiting.emplace_back(std::move(items), 0);
-}
-
-void HostObjects::Update(uint64_t aTick) noexcept
-{
-    while (!m_waiting.empty())
-    {
-        auto& [change, since] = m_waiting.front();
-        if (!since)
-            since = aTick;
-        if (!m_game.SetItems(change) && aTick - since < kRetryTicks)
-            return;
-        m_waiting.pop_front();
-    }
+    m_game.SetItems(items);
 }
 
 void HostObjects::OnObjectState(const ObjectStateRequest& acRequest, ConnectionId_t aSender) const noexcept

@@ -292,7 +292,7 @@ void HostService::MakeAuthority() noexcept
     game.Summon = [this](uint32_t aCasterId, const SummonRequest& acSummon) { m_pEngine->Summon(aCasterId, acSummon); };
     game.TouchTrap = [this](const Payloads::TrapContact& acContact) { m_pEngine->TouchTrap(acContact); };
     game.SetLock = [this](const GameId& acObject, bool aLocked, uint8_t aLevel) { m_pEngine->SetLock(acObject, aLocked, aLevel); };
-    game.SetItems = [this](const ObjectChange& acItems) { return m_pEngine->SetItems(acItems); };
+    game.SetItems = [this](const ObjectChange& acItems) { m_pEngine->SetItems(acItems); };
     game.ReadObjectState = [this](const GameId& acObject, ObjectChange::Kind aKind) { return m_pEngine->ReadObjectState(acObject, aKind); };
     game.SetObjectState = [this](const ObjectChange& acState) { m_pEngine->SetObjectState(acState); };
     game.RunConsoleOnTarget = [this](uint32_t aTargetActorId, const GameId& acTargetObject, const std::string& acLine) {

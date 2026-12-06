@@ -124,7 +124,7 @@ static void ReportAdd(const Actor& acActor, const TESBoundObject& acItem, ExtraD
     InventoryChangeEvent event(acActor.formID, std::move(item));
     event.StoryGiven = GuestScripts::StoryGiving();
     event.AliasHeld = apExtraData && apExtraData->Contains(ExtraDataType::AliasInstanceArray);
-    event.MovedFrom = apFrom ? apFrom->formID : 0;
+    event.MovedWith = apFrom ? apFrom->formID : 0;
     World::Post(std::move(event));
 }
 

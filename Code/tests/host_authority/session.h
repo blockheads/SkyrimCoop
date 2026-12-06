@@ -248,7 +248,6 @@ struct Session
     std::vector<std::tuple<GameId, bool, uint8_t>> LocksSet; // guests' lock changes the host's game took
     std::vector<StoryEvent> StoriesRaised;                    // guests' story events the host's story manager queued
     std::vector<ObjectChange> ItemsSet;                      // guests' container changes the host's game took
-    bool ItemMenuReads = false;                              // the host's open item menu keeps a container change waiting
     std::map<uint32_t, ObjectChange> ObjectStates;           // the host's references' state rows by base id (a web's health)
     std::vector<ObjectChange> StatesSet;                     // guests' state rows the host's game took
     std::vector<ConsoleCommandRequest> ConsoleCommands;      // guests' console commands the host's game ran
@@ -416,12 +415,7 @@ private:
         game.Activate = [this](const GameId& acObject, uint32_t aNpcId, uint32_t aActivatorId) { Activations.emplace_back(acObject, aNpcId, aActivatorId); };
         game.TouchTrap = [this](const Payloads::TrapContact& acContact) { TrapsTouched.push_back(acContact); };
         game.SetLock = [this](const GameId& acObject, bool aLocked, uint8_t aLevel) { LocksSet.emplace_back(acObject, aLocked, aLevel); };
-        game.SetItems = [this](const ObjectChange& acItems) {
-            if (ItemMenuReads)
-                return false;
-            ItemsSet.push_back(acItems);
-            return true;
-        };
+        game.SetItems = [this](const ObjectChange& acItems) { ItemsSet.push_back(acItems); };
         game.ReadObjectState = [this](const GameId& acObject, ObjectChange::Kind aKind) -> std::optional<ObjectChange> {
             const auto it = ObjectStates.find(acObject.BaseId);
             return it != ObjectStates.end() && it->second.Type == aKind ? std::optional(it->second) : std::nullopt;

@@ -566,23 +566,19 @@ void HostEngine::RaiseStoryEvent(const StoryEvent& acEvent) noexcept
         spdlog::warn("HostEngine: a guest's story event {}: no such type here, or its members do not fit it", cType);
 }
 
-bool HostEngine::SetItems(const ObjectChange& acItems) noexcept
+void HostEngine::SetItems(const ObjectChange& acItems) noexcept
 {
     const uint32_t cObjectId = ToGame(acItems.Object);
     auto* pObject = Cast<TESObjectREFR>(TESForm::GetById(cObjectId));
-    auto* pItem = TESForm::GetById(ItemForm(acItems.Item));
-    if (!pObject || !pItem || Cast<Actor>(pObject) || !pObject->GetContainer())
+    if (pObject && ApplyContainerItems(*pObject, acItems))
     {
+        spdlog::info("HostEngine: took a guest's items {:X} holds {} of {:X} ({} with extra data)", acItems.Object.LogFormat(), acItems.Value,
+                     acItems.Item.LogFormat(), acItems.Stacks.size());
+        RecordItems(cObjectId, ItemForm(acItems.Item));
+    }
+    else
         spdlog::warn("HostEngine: a guest's items {:X} holds {} of {:X}: no such container or item here", acItems.Object.LogFormat(),
                      acItems.Value, acItems.Item.LogFormat());
-        return true;
-    }
-    if (!ApplyContainerItems(*pObject, acItems))
-        return false; // an open item menu still reads it
-    spdlog::info("HostEngine: took a guest's items {:X} holds {} of {:X} ({} with extra data)", acItems.Object.LogFormat(), acItems.Value,
-                 acItems.Item.LogFormat(), acItems.Stacks.size());
-    RecordItems(cObjectId, ItemForm(acItems.Item));
-    return true;
 }
 
 // A reference by its session id; one this game created by its 0xFF id.

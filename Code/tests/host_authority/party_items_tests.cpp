@@ -298,7 +298,7 @@ TEST_CASE("A guest sells the party's item: the host's player's real one goes to 
 
     SECTION("to a host's NPC: put there, not deleted")
     {
-        sale.MovedToActor = cMerchant;
+        sale.MovedWithActor = cMerchant;
         session.Receive(kPeer, sale);
         REQUIRE(puts.size() == 1);
         CHECK(puts[0].ContainerActorId == cMerchant);
@@ -309,7 +309,7 @@ TEST_CASE("A guest sells the party's item: the host's player's real one goes to 
     }
     SECTION("a host's script moving the guest's copy's mirror: no put, the host's game moved it")
     {
-        sale.MovedToActor = cMerchant;
+        sale.MovedWithActor = cMerchant;
         session.Receive(kHost, sale);
         CHECK(puts.empty());
     }
@@ -321,7 +321,7 @@ TEST_CASE("A guest sells the party's item: the host's player's real one goes to 
             none.Count = 0;
             return none;
         };
-        sale.MovedToActor = cMerchant;
+        sale.MovedWithActor = cMerchant;
         session.Receive(kPeer, sale);
         CHECK(puts.size() == 1);
         CHECK(session.PartyItems[{kSword, "[Q] Iron Sword"}] == 1);
@@ -330,7 +330,7 @@ TEST_CASE("A guest sells the party's item: the host's player's real one goes to 
     }
     SECTION("to another player: no put, the party's count only")
     {
-        sale.MovedToActor = cPlayers.at(kOtherPeer);
+        sale.MovedWithActor = cPlayers.at(kOtherPeer);
         session.Receive(kPeer, sale);
         CHECK(puts.empty());
         CHECK(session.PartyItems[{kSword, "[Q] Iron Sword"}] == 0);
@@ -344,7 +344,7 @@ TEST_CASE("A guest buys the party's item back: the host's player takes the real 
     const uint32_t cMerchant = session.Character(kHost);
     std::vector<ContainerTransferRequest> takes;
     RequestInventoryChanges purchase = Sword(cPlayers.at(kPeer), 1);
-    purchase.MovedFromActor = cMerchant;
+    purchase.MovedWithActor = cMerchant;
 
     SECTION("its alias stack moved to the host's player: no second one made")
     {
@@ -375,7 +375,7 @@ TEST_CASE("A guest buys the party's item back: the host's player takes the real 
     }
     SECTION("from another player: no take")
     {
-        purchase.MovedFromActor = cPlayers.at(kOtherPeer);
+        purchase.MovedWithActor = cPlayers.at(kOtherPeer);
         session.Receive(kPeer, purchase);
         CHECK(takes.empty());
         CHECK(session.PartyItems[{kSword, "[Q] Iron Sword"}] == 1);

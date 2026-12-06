@@ -95,7 +95,7 @@ void InventoryService::OnUpdate(const UpdateEvent& acUpdateEvent) noexcept
         const uint32_t cId = it->first;
         if (since >= kGiveUp)
         {
-            spdlog::warn("InventoryService: copy {:X}'s items or worn set did not settle in {} s", cId, kGiveUp);
+            spdlog::warn("InventoryService: copy {:X}'s worn set did not settle in {} s", cId, kGiveUp);
             it = m_unsettled.erase(it);
             continue;
         }
@@ -142,12 +142,9 @@ void InventoryService::OnInventoryChangeEvent(const InventoryChangeEvent& acEven
     request.StoryGiven = acEvent.StoryGiven;
     request.AliasHeld = acEvent.AliasHeld;
     request.Wear = cArrival && acEvent.StoryWorn;
-    // A party stack sold or given to an actor: the host puts its real one there (HostPartyItems).
-    if (acEvent.MovedTo && acEvent.Item.Count < 0 && PartyItems::IsParty(acEvent.Item))
-        request.MovedToActor = Utils::GetSessionIdByFormId(acEvent.MovedTo).value_or(0);
-    // A party stack bought back: the host takes its real one from that merchant (HostPartyItems).
-    if (acEvent.MovedFrom && acEvent.Item.Count > 0 && PartyItems::IsParty(acEvent.Item))
-        request.MovedFromActor = Utils::GetSessionIdByFormId(acEvent.MovedFrom).value_or(0);
+    // A party stack sold or given to an actor, or bought back from one: the host moves its real one so (HostPartyItems).
+    if (acEvent.MovedWith && PartyItems::IsParty(acEvent.Item))
+        request.MovedWithActor = Utils::GetSessionIdByFormId(acEvent.MovedWith).value_or(0);
     if (cArrival && m_decidesArrival &&
         m_decidesArrival(cItemId, m_formBridge.GetFormType(cItemId), acEvent.Item.IsQuestItem, acEvent.StoryGiven, acEvent.AliasHeld))
     {
@@ -410,7 +407,6 @@ void InventoryService::ApplyItems(uint32_t aId, const std::string& acBytes) noex
         }
         return aHave.empty();
     };
-    bool deferred = false; // an open item menu still read one: the part is applied again (m_unsettled)
     for (const GameId& cItem : items)
     {
         const auto [cWantedCount, cWantedStacks] = cOf(part.Items.Entries, cItem);
@@ -425,12 +421,11 @@ void InventoryService::ApplyItems(uint32_t aId, const std::string& acBytes) noex
             count += cPartyCount;
             stacks.insert(stacks.end(), cPartyStacks.begin(), cPartyStacks.end());
         }
-        if (!m_formBridge.SetCopyItemCount(cFormId, cItem, count, stacks))
-            deferred = true;
+        m_formBridge.SetCopyItemCount(cFormId, cItem, count, stacks);
         if (cPlayer && m_hearsCopyItems && cItem != Payloads::PartyGold::kGold)
             m_hearsCopyItems(cFormId, cItem, cWantedCount - cHeldCount);
     }
-    if (ApplyWorn(cFormId, part.Items) && !deferred)
+    if (ApplyWorn(cFormId, part.Items))
         m_unsettled.erase(aId);
     else
         m_unsettled.try_emplace(aId, 0.0, 0.0);

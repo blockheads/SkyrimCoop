@@ -430,12 +430,12 @@ each game, OnNotifyItemGift: its own player gets it silently (key: only if none)
 (vfunc +0x2B0, 19689) with reason 2, the stack's own list, and as target the merchant's vendor chest (its faction
 +0x168, the faction's +0xD0) when it has one, else the merchant; then the merchant's gold moves through 13771
 (0x1401C2590; a purchase moves the item through it too). Our hook on 19689 puts that target in the event
-(`InventoryChangeEvent::MovedTo`), and a guest names an actor target in its request (`MovedToActor`). The host's player holds the real stack, so a guest's sale used to only lower the party's
+(`InventoryChangeEvent::MovedWith`), and a guest names an actor target in its request (`MovedWithActor`). The host's player holds the real stack, so a guest's sale used to only lower the party's
 count: no merchant on the host held the sword to buy back (`party-item-sold-guest`).
 
 ```text
 guest: BarterMenu__ItemSelect -> 19689(player, "[Q] Iron Sword", reason 2, list, target)
-  -> RequestInventoryChanges { -1, MovedToActor = the merchant's session id (or a vendor chest's id) }
+  -> RequestInventoryChanges { -1, MovedWithActor = the merchant's session id (or a vendor chest's id) }
 host: HostPartyItems::Change -> PutWhereMoved (a host's NPC or a world object, not a player)
   -> HostEngine::TransferContainer's party put: the host's player's real stack moved there, alias and all
   -> NotifyPartyItem: every player's mirror gone; the merchant's copy follows by its reconcile
@@ -456,12 +456,12 @@ A purchase (13771, 0x1401C2590) walks barter's stock entry for the item; for eac
 holder (the merchant, or its vendor chest) and calls that holder's `RemoveItem` (+0x2B0, 0x1401c2814) with reason 2,
 the list, and the player as target. 16059 moving to a target calls the target's `AddObjectToContainer` (+0x2D0) with
 the owner as its from-reference (0x14022f1a0; `a1[1]` stored at 0x14022f18b). Our add hooks (37525 and 19688) pass
-that to the event (`InventoryChangeEvent::MovedFrom`), and a guest names an actor source in its arrival
-(`MovedFromActor`).
+that to the event (`InventoryChangeEvent::MovedWith`), and a guest names an actor source in its arrival
+(`MovedWithActor`).
 
 ```text
 guest: 13771 -> merchant copy's 19689(item, reason 2, list, target player) -> player's 37525(..., from = the copy)
-  -> RequestInventoryChanges { +1 "[Q] Iron Sword", MovedFromActor = the merchant's session id }
+  -> RequestInventoryChanges { +1 "[Q] Iron Sword", MovedWithActor = the merchant's session id }
 host: HostPartyItems::Change -> TookWhereMoved (a host's NPC, not a player)
   -> HostEngine::TransferContainer's take: an alias's stack moves to the host's player (MoveAliasStack), else it
      only leaves the merchant and the host's player gets one (AddPartyItem)

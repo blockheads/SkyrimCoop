@@ -367,8 +367,6 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   - A guest's game hung at barter after the merchant copy's reconcile: barter's stock still held a freed list. The
     holder's lists leave the stock first (`item-menus.md`, "Barter's stock and a copy's reconcile"; UnitTests
     `[GameListUnlink]`, `guest-barter-follows-merchant-stock`).
-  - The item menus' gate: our own update of a listed holder no longer goes on when the UI still reads after the
-    wait; it stays out and is tried again (`item-menus.md`, "The gate").
   - `journey-town-visit` now expects a purchase from the guest's own gold (the gold rule of 2026-12-02).
 - **Done 2026-12-03: a guest's crash on a copy's save as it unloads** (playtest 2026-12-02, Riverwood, `+0x499C10`).
   A copy taking its do-nothing package removed `ExtraPackage` and left its `ExtraPackageData`; the save as the

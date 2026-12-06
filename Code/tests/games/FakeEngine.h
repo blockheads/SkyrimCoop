@@ -1690,14 +1690,6 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     int ItemMenuFreedLists{};      // the target's listed lists freed since the menu last listed
     int ItemMenuFreedReads{};      // a take or hover read a freed list (the 2026-11-22 guest crashes, GetExtraData 12329)
     [[nodiscard]] size_t ItemMenuKind() const noexcept { return LootMenuOf || ChestMenuOf ? 0 : BarterMerchant ? 1 : 2; }
-    // The UI's call reading the open item menu longer than the gate waits (ItemMenuGate::kWaitMicros): our own changes
-    // to a holder it lists stay out until it ends (ItemMenuWatch::Change, Deferrable).
-    bool UiReadsLong{};
-    [[nodiscard]] bool ItemMenuReads(uint32_t aHolder) const noexcept
-    {
-        const ItemMenuView cView = ItemMenuOf();
-        return UiReadsLong && cView.Open && aHolder && std::ranges::find(cView.Lists, aHolder) != cView.Lists.end();
-    }
     [[nodiscard]] ItemMenuView ItemMenuOf() const noexcept
     {
         if (LootMenuOf || ChestMenuOf)
@@ -2459,7 +2451,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     int32_t TagStackInPlace(uint32_t aObjectFormId, uint32_t aItemFormId, const std::string& acName, int32_t aCount) noexcept override;
     void ObjectAddOrRemoveItem(uint32_t aObjectFormId, const Inventory::Entry& aItem) noexcept override;
     void AddOrRemoveStack(uint32_t aObjectFormId, const Inventory::Entry& aItem) noexcept;
-    bool SetCopyItemCount(uint32_t aActorFormId, const GameId& acItem, int32_t aCount, const std::vector<Inventory::Entry>& acStacks) noexcept override;
+    void SetCopyItemCount(uint32_t aActorFormId, const GameId& acItem, int32_t aCount, const std::vector<Inventory::Entry>& acStacks) noexcept override;
     void SetCarriedStacks(uint32_t aActorFormId, const GameId& acItem, int32_t aCount, const std::vector<Inventory::Entry>& acStacks) noexcept;
     // What the actor wears: each worn item (its server id) and whether in the left hand.
     [[nodiscard]] std::set<std::tuple<uint32_t, uint32_t, bool>> Worn(uint32_t aActor) const;

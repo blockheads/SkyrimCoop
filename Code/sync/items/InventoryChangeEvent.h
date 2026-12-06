@@ -40,8 +40,7 @@ struct InventoryChangeEvent
     bool AliasHeld = false;
     // A quest's script's EquipItem added and put it on (ScriptEquips): every player wears its party copy.
     bool StoryWorn = false;
-    // A removal's target (RemoveItem's apMoveToRef: a sale's merchant or vendor chest, a give): its form id, else 0.
-    uint32_t MovedTo{};
-    // An add's source (AddObjectToContainer's from: a purchase's merchant, 16059 moving to a target): its form id, else 0.
-    uint32_t MovedFrom{};
+    // A removal's target (RemoveItem's apMoveToRef: a sale's merchant or vendor chest, a give) or an add's source
+    // (AddObjectToContainer's from: a purchase's merchant, 16059 moving to a target): its form id, else 0.
+    uint32_t MovedWith{};
 };

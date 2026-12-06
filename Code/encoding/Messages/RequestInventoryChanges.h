@@ -8,7 +8,7 @@ struct RequestInventoryChanges final : MessageOf<RequestInventoryChanges, kReque
 {
     template <class TArchive> void Fields(TArchive& aArchive) noexcept
     {
-        aArchive(SessionId, Item, Drop, UpdateClients, NewPartyItem, StoryGiven, AliasHeld, Wear, MovedToActor, MovedFromActor);
+        aArchive(SessionId, Item, Drop, UpdateClients, NewPartyItem, StoryGiven, AliasHeld, Wear, MovedWithActor);
     }
     bool operator==(const RequestInventoryChanges&) const noexcept = default;
 
@@ -23,8 +23,7 @@ struct RequestInventoryChanges final : MessageOf<RequestInventoryChanges, kReque
     bool AliasHeld = false;
     // The story put it on (a quest's script's EquipItem): every player wears its party copy.
     bool Wear = false;
-    // A removal's target actor (a sale's merchant), its session id; a world container reports its own change.
-    uint32_t MovedToActor{};
-    // An arrival's source actor (a purchase's merchant), its session id.
-    uint32_t MovedFromActor{};
+    // The actor a party stack moved to (a removal: a sale's merchant) or came from (an arrival: a purchase's), its
+    // session id; a world container reports its own change.
+    uint32_t MovedWithActor{};
 };

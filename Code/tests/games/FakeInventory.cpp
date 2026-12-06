@@ -386,6 +386,14 @@ void FakeEngine::LosesItem(uint32_t aActor, uint32_t aItem, int32_t aCount)
             World::Get().GetRunner().Trigger(InventoryChangeEvent(aActor, cChange));
 }
 
+// A stack with its own list: extra data (worn marks aside), or a quest alias's (HasQuestObjectAlias).
+static bool Listed(Inventory::Entry aEntry)
+{
+    const bool cQuest = aEntry.IsQuestItem;
+    aEntry.ExtraWorn = aEntry.ExtraWornLeft = aEntry.IsQuestItem = false;
+    return cQuest || aEntry.ContainsExtraData();
+}
+
 // What the engine's GetInventory lists of the item: its stacks, the loose ones (a base container's too) as one.
 std::vector<Inventory::Entry> FakeEngine::StacksOf(uint32_t aActor, uint32_t aItem) const
 {
@@ -393,9 +401,7 @@ std::vector<Inventory::Entry> FakeEngine::StacksOf(uint32_t aActor, uint32_t aIt
     int32_t listed = 0;
     for (const auto& entry : EntriesOf(aActor, aItem))
     {
-        Inventory::Entry bare = entry;
-        bare.ExtraWorn = bare.ExtraWornLeft = bare.IsQuestItem = false;
-        if (!bare.ContainsExtraData() && !entry.IsQuestItem) // a quest alias's list (HasQuestObjectAlias) is a stack
+        if (!Listed(entry))
             continue;
         listed += entry.Count;
         stacks.push_back(entry);
@@ -414,14 +420,9 @@ std::vector<Inventory::Entry> FakeEngine::StacksOf(uint32_t aActor, uint32_t aIt
 // order, the player's worn ones last (read in IDA, 0x14022ebe0 and 0x14022f24d).
 void FakeEngine::RemovesUnlisted(uint32_t aActor, uint32_t aItem, int32_t aCount)
 {
-    const auto cListed = [](Inventory::Entry aEntry) {
-        const bool cQuest = aEntry.IsQuestItem;
-        aEntry.ExtraWorn = aEntry.ExtraWornLeft = aEntry.IsQuestItem = false;
-        return cQuest || aEntry.ContainsExtraData();
-    };
     int32_t listed = 0;
     for (const auto& cEntry : EntriesOf(aActor, aItem))
-        listed += cListed(cEntry) ? cEntry.Count : 0;
+        listed += Listed(cEntry) ? cEntry.Count : 0;
     const int32_t cLoose = CountOf(aActor, aItem) - listed;
     const int32_t cFromLoose = std::min(aCount, std::max(cLoose, 0));
     // Only loose ones: a listed stack's alias stays (AddItems drops it with any removal).
@@ -437,7 +438,7 @@ void FakeEngine::RemovesUnlisted(uint32_t aActor, uint32_t aItem, int32_t aCount
     for (const bool cWorn : {false, true})
         for (auto it = entries.begin(); it != entries.end() && rest > 0;)
         {
-            if (it->BaseId != ServerId(aItem) || !cListed(*it) || it->IsWorn() != cWorn)
+            if (it->BaseId != ServerId(aItem) || !Listed(*it) || it->IsWorn() != cWorn)
             {
                 ++it;
                 continue;
@@ -469,7 +470,7 @@ void FakeEngine::Sells(uint32_t aActor, const Inventory::Entry& acItem, uint32_t
     Inventory::Entry item = acItem;
     item.Count = -acItem.Count;
     InventoryChangeEvent event(aActor, item);
-    event.MovedTo = aMerchant;
+    event.MovedWith = aMerchant;
     if (!ScopedInventoryOverride::IsOverriden())
         World::Get().GetRunner().Trigger(std::move(event));
     AddOrRemoveStack(aActor, item);
@@ -482,9 +483,9 @@ void FakeEngine::Buys(uint32_t aActor, const Inventory::Entry& acItem, uint32_t 
     Inventory::Entry taken = acItem;
     taken.Count = -acItem.Count;
     InventoryChangeEvent removal(aMerchant, taken);
-    removal.MovedTo = aActor;
+    removal.MovedWith = aActor;
     InventoryChangeEvent arrival(aActor, acItem);
-    arrival.MovedFrom = aMerchant;
+    arrival.MovedWith = aMerchant;
     if (!ScopedInventoryOverride::IsOverriden())
     {
         World::Get().GetRunner().Trigger(std::move(removal));
@@ -1034,15 +1035,12 @@ void FakeEngine::ShowActorWeaponDrawn(uint32_t aFormId, bool aDrawn) noexcept
 
 // As SetCarriedStacks: the stacks with extra data that differ (worn and charge aside) out and in, then the plain count
 // (with the base container's entries counted, as 16108 does).
-bool FakeEngine::SetCopyItemCount(uint32_t aActorFormId, const GameId& acItem, int32_t aCount, const std::vector<Inventory::Entry>& acStacks) noexcept
+void FakeEngine::SetCopyItemCount(uint32_t aActorFormId, const GameId& acItem, int32_t aCount, const std::vector<Inventory::Entry>& acStacks) noexcept
 {
     const auto cActor = Actors.find(aActorFormId);
     if (cActor == Actors.end())
-        return false;
-    if (ItemMenuReads(aActorFormId)) // ContainerItems' deferral: nothing changed, tried again
-        return false;
+        return;
     ChangesStacks(aActorFormId, [&] { SetCarriedStacks(aActorFormId, acItem, aCount, acStacks); });
-    return true;
 }
 
 void FakeEngine::SetCarriedStacks(uint32_t aActorFormId, const GameId& acItem, int32_t aCount, const std::vector<Inventory::Entry>& acStacks) noexcept

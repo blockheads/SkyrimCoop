@@ -72,15 +72,6 @@ TEST_CASE("The item menu gate keeps a listed removal and the UI's read apart", "
         gate.RemovalEnd();
         gate.UiEnd();
     }
-    SECTION("a UI call that does not end: a deferrable removal stays out, uncounted, and the UI never waits on it")
-    {
-        CHECK(gate.UiBegin(clock, [] {}));
-        CHECK_FALSE(gate.RemovalBegin(clock, [] {}, true));
-        CHECK(gate.InFlight() == 0);
-        gate.UiEnd();
-        CHECK(gate.UiBegin(clock, [] { FAIL("waited on a removal that stayed out"); }));
-        gate.UiEnd();
-    }
     SECTION("a removal that does not end: the UI goes on after the wait, counted")
     {
         CHECK(gate.RemovalBegin(clock, [] {}));

@@ -128,7 +128,6 @@ void HostAuthority::Update(uint64_t aTick, double aDelta, uint64_t aFrameTick) n
     m_leash.Update(aDelta);
     m_transfer.Update(aTick);
     m_weather.Update();
-    m_objects.Update(aTick);
     m_eye.Update();
     m_worldState.Update(aTick);
     m_items.Update();
