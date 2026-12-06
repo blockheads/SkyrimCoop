@@ -822,11 +822,15 @@ Size: small. Needs: the duo.
 ### A kill move held past its blow
 
 `kill-moves-by-weapon`, its ragdoll rows all right since 2026-12-04 (the copy put at its owner's rest and slept in
-one update, `physics.md`, "A dead ragdoll's powered joints"). Left: the pair itself, 1 to 3 rows a run. 2026-12-04:
-the guest's `pa_KillMove2HWB` (Dawnguard war axe `13981`) on a bandit: on the host the attacker still in the kill
-move (`bIsSynced`), the victim's `KillActor` never in the trace, the victim standing 1.77 s past its clip's
-`KillActor` on the guest; another run, the host's `pa_KillMove1HMStabUpFace` and `pa_KillMoveH2HBodySlam` gave no
-`KillActor` on either game (blow to death "None"), as the host's `2HMSlash` row did in 2026-11-22's runs.
+one update, `physics.md`, "A dead ragdoll's powered joints"). The host's `2HMSlash` rows were the check's: that clip
+sends no `KillActor` in vanilla either, its victim dies at `KillMoveEnd` (`kill-moves.md`, "A clip without
+`KillActor`"), and the check now takes that as its blow; 3 of 3 since (2026-12-05). Not seen since, left from
+2026-12-04: the guest's `pa_KillMove2HWB` (Dawnguard war axe `13981`) on a bandit: on the host the attacker still in
+the kill move (`bIsSynced`), the victim standing 1.77 s past its clip's `KillActor` on the guest; another run, the
+host's `pa_KillMove1HMStabUpFace` and `pa_KillMoveH2HBodySlam` gave no `KillActor` on either game (whether those
+clips send one in vanilla is not read: `kill_move_ragdoll` with `alone`). 2026-12-05, once each in 3 runs: the host's
+swing with `12EB7` on a draugr `23ABE` started no kill move (`should_attack_kill` true); after the host's
+`pa_KillMoveH2HBodySlam` the guest's copy's 18 bodies still awake at the end.
 
 Agent task: trace one of those rows (`kill_move_ragdoll`, the animation trace) and read whether the victim's clip
 reached its `KillActor` annotation and who ends the pair.
@@ -1181,11 +1185,6 @@ Size: small. Needs: the duo.
 
 Size: small. Needs: the duo.
 
-- `death-wipe-host-loads`, 3 of 3: twice "the host's load restores the checkpoint on both games" timed out after
-  120 s; once the host's player ended with the checkpoint's items (its baseline save put them back).
-  2026-12-04, 3 runs: never reached its bodies' comparison (the sunk bodies of the timed run were not seen):
-  "[client] its copy on the stage" timed out once, "the load list opens" timed out twice, each time with the
-  reset failing after.
 - `guest-push-mixed-like-vanilla`, 2 of 3: the host's object peaks at 339.7 and 333.3, under vanilla's 340.8
   (Physics, above): the guest's push is slower than vanilla's.
 - `follower-guest-recruits` 2 of 3 and `follower-travels-with-anchor` 3 of 3: "desync before removing" the follower,
@@ -1226,20 +1225,17 @@ after its staging fix. When it shows again, give it its own entry.
 
 ### A guest's drag of the dead host
 
-`guest-drags-dead-host` and `host-drags-dead-guest`, 4 of 6 (2026-12-04, from 0 of 6 the day before). Fixed: the
-copy put at the rest and slept in one update, the victim killed in the hall instead of the archway, a mover's rest
-put whole and ended with the corpse (`physics.md`, "Dragging a corpse"). Left: 2 of 6 drags moved the held corpse 0
-to 8 units on the dragger's own game while its player walked 73 units back holding the pelvis (bone 0); the owner's
-body moved the same, so the drag reached it. The flow fails there ("the drag moved its copy only N units on its own
-game").
+`guest-drags-dead-host` and `host-drags-dead-guest`, 4 of 6 (2026-12-05). Fixed: the kept weapon anchored a dead
+player's corpse (its bodies now leave collision while dead) and a pelvis grab pulled sideways pivots the body (the
+harness aims at the spine, nudging the crosshair, from both sides); every drag that held a trunk bone moved the body
+23 to 69 units and the owner's body followed (`physics.md`, "Dragging a corpse"). Left, once each in 6:
 
-Also open (Codex review of #215): a bone this game's player still holds has no rest queued (`Took` drops it), so
-the wait for a whole rest does not see it and the other bones can be put against it. Waiting on every claimed bone
-hung GameTests' late-joiner drag, whose clear covers bone 0 only and leaves the others' hand claims standing.
+- The crosshair found no trunk bone from either side: an arm lying across it (bone 14 or 16) took the ray.
+- The copy lay apart from its owner after the drag: one bone 3 to 6 degrees off at the same place (bones 8, 13, 14,
+  16 in different runs), past the check's 0.05 rad; once the owner's own bones had moved since its rest too.
 
-Agent task: the same drag in a game with no session (`vanilla_start`), then read why the mouse spring
-(`CreateMouseSprings` 40555) moves the body nothing in some runs; then end the hand claims of every bone with the
-grab's end, and wait on the held bones too.
+Agent task: read what turns one bone of a copy put at its owner's rest a few degrees (the joint motors, `physics.md`,
+"A dead ragdoll's powered joints"), and aim the drag past a lying arm (a crouched eye, or the head end).
 
 Size: small. Needs: the duo.
 

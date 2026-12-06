@@ -404,9 +404,23 @@ A corpse's spring is weaker the heavier the corpse (read in IDA, `CreateMouseSpr
 `fZKeyMaxForceScaleLow` (0.2) at `fZKeyMaxForceWeightHigh` (150 in game), by `NiAVObject::GetTotalMass` (26020, our
 name: every body under its 3D, recursively), then x0.2 for a ragdoll. Armor has no bodies; what the hands hold does.
 Measured (harness `ragdoll`'s `mass`): a dead player 82.4 of ragdoll plus 20.0 of the war axe it keeps
-(`death-drops.md`), 102.4, scale 0.45; a bandit's corpse 80 plus 10, scale 0.52; the player stripped 82.4, 0.56. A
-dead player's corpse now weighs its body alone (`DeathDrops::HeldWeighs`, hook on 26020 in `ActorHooks/Item.cpp`):
-82.4 read on the duo. Lifting (`drag_rounds` / `drag_npc_corpse` with `lift`, looking up at 20 degrees a second)
+(`death-drops.md`), 102.4, scale 0.45; a bandit's corpse 80 plus 10, scale 0.52; the player stripped 82.4, 0.56.
+The hold (40556) scales its pull by the same mass, lighter pulling harder. What the hands hold is what stalls a drag
+(measured 2026-12-05 in one game with no session, `drag_npc_corpse` with `alone`, bandits `3DE53`, 1 s pulls): stripped
+(80), 6 of 6 moved 46 to 69 units; with 9 of held gear 30 to 65; with 25 and 35 (a shield or a two-hander) 9.4 and 0.7.
+A dead player keeps its weapon in hand (`death-drops.md`), so its corpse dragged like a geared NPC's: on the duo the
+guest pulled the dead host 0 to 20 units in a second, and 59 to 62 (4 of 4) with the host's axe taken first. Its
+weight was already left out (`DeathDrops::HeldIsBody`, hook on 26020); now the kept weapon's bodies leave collision
+too (`kNonCollidable`, 15, set after `KillImpl` 37896, whose `NiAVObject::SetCollisionLayer` 77998 put the whole 3D on
+32 after its drop call; `ClearDeathState` 37613 puts the 3D back on 8). An NPC's corpse is as in vanilla.
+Weightless was tried and is wrong: the held mass is also the dragger's slowdown (40555 stores it at `+0x8DC`, read by
+the movement speed), and the hold lets go once the spring stretches past 96 units (40556, `0x140753aa2`): at weight 0
+the dragger walked off at full speed and lost the body after 0.5 s.
+
+Where the hand holds matters as much (measured 2026-12-05, `guest-drags-dead-host`, the dragger across the trunk
+walking back): by a spine bone (1, 2, 3) the body moved 69, 37 and 24 units; by the pelvis (0) 1 to 2 units, every
+time, the grab held. Pulled sideways by the pelvis the body pivots on it. The harness aims at the spine
+(`TRUNK_BONES`). Lifting (`drag_rounds` / `drag_npc_corpse` with `lift`, looking up at 20 degrees a second)
 stays noisy round to round, the vanilla bandit's included (held 3 of 3, then 1 of 2 on another boot). Now (`docs/progress.md`): the host keys a copy's ragdoll
 and takes it while its player holds or moves it, any player may claim a dead actor's bodies (`HostBodies::MayClaim`), and the dead
 player's own game plays the dragger's states on its own body without claiming them back (`GuestBodies`). A dead
@@ -417,7 +431,7 @@ players' home spots in QASmoke are in an archway, and a dead player fell there l
 `NorRmSmWallSideExSm01`; held by the pelvis and pulled a second, it moved 0 to 12 units on the dragger's own game, and
 the owner's body moved the same. Fallen in the hall (`kill_player` now stages the victim there), most drags move it
 25 to 30 units; 2 of 6 still moved it 0 to 8 units with the dragger walking 73 units and the grab held, on the
-dragger's own game: not read. The owner's body followed the dragger's copy in every run.
+dragger's own game: its kept weapon and a pelvis grab (above). The owner's body followed the dragger's copy in every run.
 
 A mover's rest of a corpse is put whole, and ends with it (2026-12-04). The rest a dragger's game sends for another
 game's corpse came to the owner's game bone by bone (3, 13, 4, then 5 of 18 bodies, the host's log), and bones

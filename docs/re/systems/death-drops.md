@@ -49,7 +49,8 @@ Decided 2026-11-06 (the user): nobody takes a dead player's weapon, and it is th
   share the gate 37523, are untouched) skips it for a player's character, its own or a copy, in a session
   (`sync/death/DeathDrops.h`). The shield, torch and drawn weapons stay in the dead body's hands, out of reach (a
   player's body opens no loot menu, `party-items.md`); `PlayerCharacter::Revive` (`death.md`) takes them off and
-  equips them again. NPCs still drop theirs. Measured on the duo 2026-11-06: nothing on either game after the
+  equips them again. NPCs still drop theirs. While dead, what the hands kept neither weighs into a grab nor collides
+  (`DeathDrops::HeldIsBody`): it anchored the corpse on the floor (`physics.md`, "Dragging a corpse"). Measured on the duo 2026-11-06: nothing on either game after the
   guest's death or the host's, and each held its sword again once respawned (`dead-player-keeps-weapon` (now `death-spectate-guest`)).
 - What differs between a death drop and its twin on another game is each game's own (measured on a player's drop):
   the 3D's node names, the reference's stale position, its `changes` bit 0x400, and flag 0x100000 (set by the

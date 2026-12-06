@@ -491,6 +491,14 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   slept short of its rest by its own physics is steered back (`RestPlacer`). The rest were tests tuned to 1 ms frames:
   frame counts retuned to seconds, waits on state instead of fixed frames; the fake's instance pair ends at its
   clip's length without a blow.
+- **2026-12-05: bodies, drags and kill moves, part 2.** A dead player's kept weapon anchored its corpse (vanilla's
+  corpses drag freely stripped, 46 to 69 units in a second, and stall with a shield or two-hander): its bodies now leave
+  collision while dead (hook after `KillImpl` 37896). A rest of a dragged corpse waits while any bone of it is this
+  game's. Kill moves: vanilla's `2HMSlash` sends no `KillActor` (its victim dies at `KillMoveEnd`), which the check now
+  takes as its blow. `death-wipe-host-loads` saves its checkpoint from the Journal (a console save is no Load list
+  row). Duo: `death-wipe-host-loads` 6 of 6, `kill-moves-by-weapon` 4 of 6 (other rows), the drags 4 of 6
+  (`docs/bugs.md`: A guest's drag of the dead host, A kill move held past its blow). `drag_npc_corpse` and
+  `kill_move_ragdoll` run alone in a game with no session (`vanilla_start(plugin=true)`).
 - **2026-12-04: bodies, drags and kill moves.** A dead ragdoll stays powered and its motors follow each game's own
   pose (58291, 0x140BF07E0), so a copy put at its owner's rest is now put again and slept in the same update
   (`RestPlacer::kPutAsleep`). A mover's rest of a corpse is put whole (it waits while any bone is this game's) and ends

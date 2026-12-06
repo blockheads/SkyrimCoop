@@ -1095,31 +1095,50 @@ class CombatActions:
         if not spots:
             raise ctx.failure(f"[{dragger or 'host'}] no spot beside the body's trunk on its floor (bearings {across:.0f}, "
                               f"{(across + 180) % 360:.0f})")
-        bearing, clear = ctx.open_bearing(dragger, held_from, bearings=list(spots))
-        log(f"[{dragger or 'host'}] drags toward bearing {bearing:.0f} ({clear:.0f} units clear)")
-        ctx.place_before(dragger, copy, 70.0, position=spots[bearing])
-        # By its trunk: the grab springs the ragdoll bone under the crosshair (40555), and a spring on a limb only
-        # stretches it (duo 2026-12-04: bone 16 moved the body 0 to 6 units in a second, bones 1 to 3 20 to 40).
+        # The more open side first; the other if an arm or the pelvis hides the spine from it (duo 2026-12-05: bone 16).
+        sides = sorted(spots, key=lambda side: -ctx.open_bearing(dragger, held_from, bearings=[side])[1])
+        # By its spine: the grab springs the ragdoll bone under the crosshair (40555); a spring on a limb only stretches
+        # it, and on the pelvis the body pivots (physics.md, "Dragging a corpse").
         # Aimed from the eyes: a third-person camera's crosshair ray starts behind the player (expect_crosshair).
         camera = lambda: ctx.player_command(dragger, {"cmd": "camera"})
-        if camera().get("state") in (8, 9):
-            ctx.hold_key(dragger, "f", 0.1)
-            ctx.wait_for(f"[{dragger or 'host'}] first person", lambda: camera().get("state") == 0, 5)
         picked_index = lambda: ((ctx.game(dragger).rpc({"cmd": "ragdoll", "actor": copy}) or {}).get("picked") or {}).get("ragdoll_index")
         picked = None
-        for trunk in TRUNK_BONES:
-            ctx.turn_to(instance=dragger, face=ctx.ragdoll_of(dragger, copy)[trunk]["position"])
-            with contextlib.suppress(TestFailure):
-                ctx.wait_for(f"[{dragger or 'host'}] the crosshair picks bone {trunk}", lambda: picked_index() in TRUNK_BONES, 1)
-            picked = picked_index()
-            if picked in TRUNK_BONES:
+        spine = TRUNK_BONES[:-1]
+        for bearing in sides:
+            log(f"[{dragger or 'host'}] drags toward bearing {bearing:.0f}")
+            ctx.place_before(dragger, copy, 70.0, position=spots[bearing])
+            if camera().get("state") in (8, 9):
+                ctx.hold_key(dragger, "f", 0.1)
+                ctx.wait_for(f"[{dragger or 'host'}] first person", lambda: camera().get("state") == 0, 5)
+            # Nudged around each bone, as a player moves the crosshair: an arm across the trunk takes the ray (bone 14).
+            ax, ay = math.cos(math.radians(along)), math.sin(math.radians(along))
+            nudges = [(0, 0, 0), (0, 0, -8), (0, 0, 8), (8 * ax, 8 * ay, 0), (-8 * ax, -8 * ay, 0)]
+            for trunk in spine:
+                for dx, dy, dz in nudges:
+                    at = ctx.ragdoll_of(dragger, copy)[trunk]["position"]
+                    ctx.turn_to(instance=dragger, face=[at[0] + dx, at[1] + dy, at[2] + dz])
+                    with contextlib.suppress(TestFailure):
+                        ctx.wait_for(f"[{dragger or 'host'}] the crosshair picks a spine bone", lambda: picked_index() in spine, 0.5)
+                    picked = picked_index()
+                    if picked in spine:
+                        break
+                if picked in spine:
+                    break
+            if picked in spine:
                 break
         else:
+            # Neither side shows the spine: its pelvis, from the last side.
+            ctx.turn_to(instance=dragger, face=ctx.ragdoll_of(dragger, copy)[0]["position"])
+            with contextlib.suppress(TestFailure):
+                ctx.wait_for(f"[{dragger or 'host'}] the crosshair picks bone 0", lambda: picked_index() == 0, 1)
+            picked = picked_index()
+        if picked not in TRUNK_BONES:
             seen = camera()
             looking = seen.get("looking") or {}
             hit = f"{looking.get('ref') or 0:X} at {looking.get('distance', 0):.0f} units" if looking.get("hit") else "nothing"
-            raise ctx.failure(f"[{dragger or 'host'}] the crosshair finds no trunk bone of {copy:X} (last picked {picked}; "
-                              f"camera state {seen.get('state')}, crosshair {seen.get('crosshair') or 0:X}, the view ray meets {hit})")
+            raise ctx.failure(f"[{dragger or 'host'}] the crosshair finds no trunk bone of {copy:X} from either side (last "
+                              f"picked {picked}; camera state {seen.get('state')}, crosshair {seen.get('crosshair') or 0:X}, "
+                              f"the view ray meets {hit})")
         ctx.grab(instance=dragger, target=copy)
         stood = ctx.player_snapshot(dragger)["placement"]["position"]
         trace = RagdollTrace(ctx, "drag-dead-player", {dragger: {copy: "the dragger's copy"}, victim: {0x14: "the dead player"}})
@@ -1132,6 +1151,7 @@ class CombatActions:
         walked = math.dist(stood, ctx.player_snapshot(dragger)["placement"]["position"])
         held = ctx.local_player(dragger).get("grabbed") == copy
         dragged = math.dist(held_from, ctx.ragdoll_of(dragger, copy)[0]["position"])
+        log(f"[{dragger or 'host'}] dragged {dragged:.0f} units by bone {picked}")
         # Read while still held: what the bones are paired with (a pin shows as a partner they grind on).
         contacts = ctx.ragdoll_contacts(dragger, copy) if dragged < 5 else {}
         ctx.hold_key(dragger, "e", 0.1)
@@ -1203,11 +1223,11 @@ class CombatActions:
         return {"held": held, "pelvis_moved": round(moved, 1)}
 
 
-    def drag_npc_corpse(ctx, base="00013BA1", back=1.0, dragger="", lift=False, alone=False):
+    def drag_npc_corpse(ctx, base="00013BA1", back=1.0, dragger="", lift=False, alone=False, strip=False):
         """drag_once's baseline on a host NPC: the host spawns one of `base` beside the host's player and kills it; after
         its fall `dragger`'s player (the host's own corpse, or the guest's copy of it) grabs it by the pelvis and walks
         back for `back` s, traced: how far the pelvis moved and for how long the grab held. `alone`: the same in one game
-        with no session (vanilla_start(plugin=true))."""
+        with no session (vanilla_start(plugin=true)). `strip`: its armor and weapons taken first."""
         if alone:
             before = set((ctx.game("").read_status() or {}).get("world") or {})
             ctx.console_on("", f"player.placeatme {base} 1")
@@ -1215,6 +1235,8 @@ class CombatActions:
                                                                               if key not in before}, 10))))
         else:
             npc = ctx.spawn_host_npc(base, restrained=True)[0]
+        if strip:
+            ctx.console_on("", f"{npc:X}.removeallitems")
         ctx.console_on("", f"{npc:X}.kill")
         ctx.wait_for(f"[host] {npc:X} dies", lambda: ctx.is_dead(ctx.actor_snapshot("", npc)), 5)
         body = npc if dragger == "" else ctx.copy_of(dragger, ctx.host_npc_state(npc)["session_id"])
@@ -1238,7 +1260,7 @@ class CombatActions:
                 held = float(found.group(1)) if found else 0.0
         frames = trace.frames(dragger, body)
         moved = math.dist(frames[0]["bodies"][0]["position"], frames[-1]["bodies"][0]["position"]) if frames else 0.0
-        result = {"held": held, "pelvis_moved": round(moved, 1)}
+        result = {"held": held, "pelvis_moved": round(moved, 1), "mass": ctx.game(dragger).rpc({"cmd": "ragdoll", "actor": body}).get("mass")}
         if moved < 5:  # still held: what its bones meet
             result["contacts"] = ctx.ragdoll_contacts(dragger, body)
         ctx.hold_key(dragger, "e", 0.1)
