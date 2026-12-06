@@ -567,9 +567,11 @@ nlohmann::json QuestForceAlias(Harness&, const nlohmann::json& acRequest)
 // cell the reference is stored and collected, its aliases kept in its stored changes.
 nlohmann::json DemoteReferenceCommand(Harness&, const nlohmann::json& acRequest)
 {
-    if (!EngineCalls::DemoteReference(acRequest.value("ref", 0u), acRequest.value("owner", 0u)))
-        return Error("no such reference or owner, or the reference is still held");
-    return {{"ok", true}};
+    const auto cLetGo = EngineCalls::DemoteReference(acRequest.value("ref", 0u), acRequest.value("owner", 0u));
+    if (!cLetGo)
+        return Error("no such reference or owner");
+    // 15331's result: false while another owner still holds it.
+    return {{"ok", true}, {"let_go", *cLetGo}};
 }
 
 // {"cmd": "global", "global": id}: a global variable's value.
@@ -1021,7 +1023,7 @@ nlohmann::json DestructionState(Harness&, const nlohmann::json& acRequest)
 // {"cmd": "actor_place", "actor": id}: where this game has the actor, loaded or not, whether it is a copy here and
 // still loading (kStillLoading: a spawn for it waits), its running package and process level (-1: no process), where the
 // game placed it (home: GetEditorLocation 19514), whether its parent cell is attached here and, for a mount, whether a
-// get-off may dismount at once (mount_point_clear).
+// get-off may dismount at once (mount_point_clear), and whether it is persistent (kept as its cell unloads).
 nlohmann::json ActorPlace(Harness&, const nlohmann::json& acRequest)
 {
     auto& actors = World::Get().GetActorBridge();
@@ -1047,7 +1049,8 @@ nlohmann::json ActorPlace(Harness&, const nlohmann::json& acRequest)
             {"copy", actors.IsActorCopy(cActor)},
             {"package", actors.GetActorAiFields(cActor).PackageId},
             {"process_level", cLevel ? int(*cLevel) : -1},
-            {"mount_point_clear", EngineCalls::MountPointClear(cActor).value_or(false)}};
+            {"mount_point_clear", EngineCalls::MountPointClear(cActor).value_or(false)},
+            {"persistent", EngineCalls::ReadActorRuntime(cActor).transform([](const auto& acRuntime) { return acRuntime.Persistent; }).value_or(false)}};
 }
 
 // {"cmd": "is_current_package", "actor": id, "package": id}: the condition GetIsCurrentPackage on the actor here.

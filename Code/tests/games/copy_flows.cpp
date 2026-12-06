@@ -688,11 +688,8 @@ SCENARIO("The guest's non-persistent reference follows the host's NPC out of the
     AND_WHEN("the session ends")
     {
         party.As(party.Guest(), [&] { party.Guest().GetDispatcher().trigger(DisconnectedEvent{}); });
-        THEN("the guest's reference is its own, shown, not persistent")
-        {
-            CHECK_FALSE(guest.IsActorDisabled(kOlava));
-            CHECK_FALSE(guest.Actors.at(kOlava).Persistent);
-        }
+        THEN("nobody holds it out of the loaded cells: the engine saves and frees it (15331)")
+            CHECK_FALSE(guest.Actors.contains(kOlava));
     }
     AND_WHEN("the host's guard comes back")
     {
@@ -700,6 +697,37 @@ SCENARIO("The guest's non-persistent reference follows the host's NPC out of the
         party.Until([&] { return guest.IsActorCopy(kOlava) && guest.ActorHas3D(kOlava) && !HeldHere(party.Guest(), kOlava); },
                     "the guest's own reference is its copy again");
         party.Agree("the games agree with the guard back");
+    }
+}
+
+// copy-unloads-with-stored-package (Skyrim 2026-12-05): a quest alias's let-go (DemoteReference 15331) of a held copy
+// cleared the persistence we set by the flag alone (19597) and, its cell detached, saved it, took it out of its cell and
+// freed its handle while the copy was still held. Held as one more owner (15330), the alias's let-go leaves it kept.
+SCENARIO("A held copy a quest alias lets go stays kept for the session", "[copies]")
+{
+    constexpr uint32_t cQuest = 0x000D1CEA;
+    Party party(1, OutdoorsWithOlava);
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& guest = Party::Engine(party.Guest());
+    party.As(party.Guest(), [&] { guest.Actors.at(kOlava).Collectable = true; });
+    party.Until([&] { return guest.IsActorCopy(kOlava); }, "the guest's guard is the host's copy");
+    party.As(party.Guest(), [&] { guest.Promote(kOlava, cQuest); });
+
+    party.As(party.Host(), [&] { host.MoveActorTo(kOlava, host.CellAt(kTamriel, kFarOutside), kFarOutside.x, kFarOutside.y, 0.f); });
+    party.Until([&] { return HeldHere(party.Guest(), kOlava); }, "the guest holds its guard with no owner");
+    party.As(party.Guest(), [&] { guest.Demote(kOlava, cQuest); });
+    THEN("the alias's let-go leaves it held, persistent, where the host's went")
+    {
+        REQUIRE(guest.Actors.contains(kOlava));
+        CHECK(guest.Actors.at(kOlava).Persistent);
+        CHECK(HeldHere(party.Guest(), kOlava));
+        CHECK(guest.UnloadSaveCrashes == 0);
+        party.Agree("the games agree with the guard away");
+    }
+    AND_WHEN("the session ends")
+    {
+        party.As(party.Guest(), [&] { party.Guest().GetDispatcher().trigger(DisconnectedEvent{}); });
+        THEN("nobody holds it out of the loaded cells: the engine saves and frees it") CHECK_FALSE(guest.Actors.contains(kOlava));
     }
 }
 

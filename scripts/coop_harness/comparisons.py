@@ -572,8 +572,21 @@ def describe_actor(snapshot, form_id, game):
     return f"{name} [{game} {int(form_id):08X}, sid {snapshot['mod']['session_id']}]"
 
 
-def compare_actors(worlds):
-    """Compare already sampled actor worlds, without I/O or waits."""
+def on_trail(position, trail):
+    """The copy stands where its owner was a moment ago (within the position tolerance)."""
+    return bool(position and trail) and any(distance(position, point) <= POSITION_TOLERANCE for point in trail)
+
+
+def owner_positions(worlds):
+    """{(game, session id): position} of each game's own actors, for a trail."""
+    return {(game, owned["mod"]["session_id"]): (owned.get("placement") or {}).get("position")
+            for game, world in worlds.items() for owned in world.values()
+            if owned.get("role") == "own" and (owned.get("placement") or {}).get("position")}
+
+
+def compare_actors(worlds, trails=None):
+    """Compare already sampled actor worlds, without I/O or waits. `trails`: {(owner's game, session id): positions}
+    the owner stood at earlier in the window; a copy that close to one is behind its owner (interpolation), not apart."""
     problems = []
     copies = {game: {s["mod"]["session_id"]: (fid, s) for fid, s in world.items() if s["role"] == "copy"}
               for game, world in worlds.items()}
@@ -606,6 +619,8 @@ def compare_actors(worlds):
                 if field.startswith("pose.") and not (drawn(copy) and (owned["player"] or drawn(owned))):
                     continue
                 reason = compare_field(field, mine.get(field), theirs.get(field), owned)
+                if reason and field == "placement.position" and on_trail(theirs.get(field), (trails or {}).get((game, sid))):
+                    reason = None
                 if reason:
                     problems.append((f"{who} {field}",
                                      f"{who} {field}: {game} (owner) {mine.get(field)!r} vs {other} copy "

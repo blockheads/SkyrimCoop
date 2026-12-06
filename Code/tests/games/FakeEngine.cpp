@@ -1090,6 +1090,39 @@ bool FakeEngine::SetActorPersistent(uint32_t aFormId, bool aPersistent) noexcept
     return false;
 }
 
+void FakeEngine::KeepActor(uint32_t aFormId, bool aKeep) noexcept
+{
+    if (aKeep)
+        Promote(aFormId, aFormId);
+    else
+        Demote(aFormId, aFormId);
+}
+
+void FakeEngine::Promote(uint32_t aFormId, uint32_t aOwner)
+{
+    if (const auto it = Actors.find(aFormId); it != Actors.end())
+    {
+        it->second.PromotedBy.insert(aOwner);
+        it->second.Persistent = true;
+    }
+}
+
+void FakeEngine::Demote(uint32_t aFormId, uint32_t aOwner)
+{
+    const auto it = Actors.find(aFormId);
+    if (it == Actors.end() || !it->second.PromotedBy.erase(aOwner) || !it->second.PromotedBy.empty())
+        return;
+    it->second.Persistent = false;
+    if (Attached.contains(it->second.Cell))
+        return;
+    if (!SavesOnUnload(aFormId))
+        ++UnloadSaveCrashes;
+    if (it->second.Created)
+        DeleteActor(aFormId);
+    else
+        Actors.erase(it);
+}
+
 // The player's faction is not modelled.
 void FakeEngine::SetActorPlayerFaction(uint32_t) noexcept
 {

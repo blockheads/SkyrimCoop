@@ -120,6 +120,13 @@ void AiStateService::OnAiStateChange(const AiStateChangeEvent& acEvent) noexcept
 {
     if (!m_transport.IsConnected())
         return;
+    // A copy's own engine changed it (a warp's AI reset stops its fight): its owner's state goes on it again.
+    if (acEvent.ActorId && m_actorBridge.IsActorCopy(acEvent.ActorId))
+    {
+        if (const auto cSessionId = Utils::GetSessionIdByFormId(acEvent.ActorId))
+            m_records.ApplyAgain(*cSessionId, RecordKind::kAiState);
+        return;
+    }
     auto view = m_world.view<FormIdComponent, LocalComponent>();
     for (const auto cEntity : view)
     {

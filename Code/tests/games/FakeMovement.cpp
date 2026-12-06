@@ -641,6 +641,15 @@ void FakeEngine::MoveActorTo(uint32_t aFormId, uint32_t aCellId, float aX, float
             riders.push_back(cRider);
     for (const uint32_t cRider : riders)
         EndRide(cRider);
+    // The warp resets its AI (37313, resetAI): its fight stops in a later task (43), the change posted.
+    if (it->second.Copy && it->second.CopyGroupKey)
+    {
+        it->second.CopyGroupKey = 0;
+        it->second.Ai.CombatState = 0;
+        it->second.Ai.CombatTargetId = 0;
+        it->second.GroupTargets.clear();
+        World::Post(AiStateChangeEvent{aFormId});
+    }
     const uint32_t cFrom = it->second.Cell;
     const bool cHad3D = ActorHas3D(aFormId);
     const auto cExterior = Exteriors.find(aCellId);

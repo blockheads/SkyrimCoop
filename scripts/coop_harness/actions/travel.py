@@ -106,11 +106,12 @@ class TravelActions:
         there (gasp, Surface package, drowning damage) must not act. It plays the owner's line only, once,
         and keeps the do-nothing package and its owner's health."""
         _game = ctx.game()
-        ctx.both_go("river", RIVER_CELL)
         # The river's wildlife (wolves within 3000 units) would join in: a fight, grunts on the voice line.
-        # The host runs every NPC's AI: its combat AI off (tcai, a toggle) keeps them out until the end.
+        # The host runs every NPC's AI: its combat AI off (tcai, a toggle) from before the arrival keeps them out
+        # until the party is home (a fight started meanwhile outlasted the trip home, still targeting the host).
         ctx.console_on("", "tcai")
         try:
+            ctx.both_go("river", RIVER_CELL)
             for name, spot in ((diver, RIVER_SPOT), (observer, RIVER_BANK)):
                 for axis, value in zip("xyz", spot):
                     ctx.console_on(name, f"player.setpos {axis} {value}")
@@ -177,8 +178,13 @@ class TravelActions:
                 raise ctx.failure(f"copy's health while under water {sorted(healths)}, owner's {owner_health}")
             ctx.hold()
         finally:
-            ctx.console_on("", "tcai")
-            ctx.both_go(HOME_CELL)
+            try:
+                ctx.both_go(HOME_CELL)
+            finally:
+                ctx.console_on("", "tcai")
+                # A fight the wildlife started keeps the host's player as its group's target past the trip home, its AI
+                # frozen: every fight against it ends (ProcessLists::StopCombatAndAlarmOnActor 41340).
+                ctx.console_on("", "player.stopcombatalarmonactor")
 
 
     def travel(ctx, instance, how, cell_before):

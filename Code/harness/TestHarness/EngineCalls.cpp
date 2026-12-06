@@ -889,12 +889,10 @@ bool StorePackageInExtra(uint32_t aFormId) noexcept
 
 bool PromoteReference(uint32_t aRefId, uint32_t aOwnerId) noexcept
 {
-    using TPromote = bool(BGSDynamicPersistenceManager*, TESObjectREFR*, TESForm*);
-    POINTER_SKYRIMSE(TPromote, s_promote, 15330);
     auto* pRef = Cast<TESObjectREFR>(TESForm::GetById(aRefId));
     TESForm* pOwner = TESForm::GetById(aOwnerId);
     BGSDynamicPersistenceManager* pManager = BGSDynamicPersistenceManager::Get();
-    return pRef && pOwner && pManager && s_promote(pManager, pRef, pOwner);
+    return pRef && pOwner && pManager && pManager->Promote(pRef, pOwner);
 }
 
 bool PutOnMount(uint32_t aRiderId, uint32_t aMountId) noexcept
@@ -1808,14 +1806,14 @@ bool ForceQuestAlias(uint32_t aQuestId, uint32_t aAliasId, uint32_t aRefId, uint
     return true;
 }
 
-bool DemoteReference(uint32_t aRefId, uint32_t aOwnerId) noexcept
+std::optional<bool> DemoteReference(uint32_t aRefId, uint32_t aOwnerId) noexcept
 {
-    using TDemote = bool(BGSDynamicPersistenceManager*, TESObjectREFR*, TESForm*, bool);
-    POINTER_SKYRIMSE(TDemote, s_demote, 15331);
     auto* pRef = Cast<TESObjectREFR>(TESForm::GetById(aRefId));
     TESForm* pOwner = TESForm::GetById(aOwnerId);
     BGSDynamicPersistenceManager* pManager = BGSDynamicPersistenceManager::Get();
-    return pRef && pOwner && pManager && s_demote(pManager, pRef, pOwner, true);
+    if (!pRef || !pOwner || !pManager)
+        return std::nullopt;
+    return pManager->Demote(pRef, pOwner);
 }
 
 std::optional<SavedForm> SaveFormState(uint32_t aFormId, bool aBaseForm, std::optional<uint32_t> aChangeFlags) noexcept

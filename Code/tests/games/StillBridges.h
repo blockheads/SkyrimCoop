@@ -484,6 +484,9 @@ struct StillBridges : IActorBridge, IPlayerBridge, IFormBridge, IWorldBridge
     {
         return false;
     }
+    void KeepActor(uint32_t, bool) noexcept override
+    {
+    }
     bool IsActorCopy(uint32_t aFormId) const noexcept override
     {
         return {};

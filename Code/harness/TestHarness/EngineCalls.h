@@ -220,8 +220,8 @@ bool AllowQuestRerun(uint32_t aQuestId) noexcept;
 // aParentId its cell; outdoors: its worldspace and grid cell); false if either is missing.
 bool ForceQuestAlias(uint32_t aQuestId, uint32_t aAliasId, uint32_t aRefId, uint32_t aParentId, int16_t aGridX, int16_t aGridY) noexcept;
 // Lets the owner's hold on a promoted reference go now (DemoteReference 15331): with its cell unloaded the reference
-// stores its changes, aliases included, and is collected; false if either is missing or another owner keeps it.
-bool DemoteReference(uint32_t aRefId, uint32_t aOwnerId) noexcept;
+// stores its changes, aliases included, and is collected; false while another owner keeps it, none if either is missing.
+std::optional<bool> DemoteReference(uint32_t aRefId, uint32_t aOwnerId) noexcept;
 
 // --- Magic ---
 

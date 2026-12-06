@@ -104,7 +104,6 @@ every other section needs the duo.
 
 - [A guest's game hangs at barter](#a-guests-game-hangs-at-barter): small
 - [A guest read freed memory in the head update](#a-guest-read-freed-memory-in-the-head-update): small
-- [The host's combat flag after a live scene](#the-hosts-combat-flag-after-a-live-scene): small
 - [Seen in the audit of 2026-12-01](#seen-in-the-audit-of-2026-12-01): small
 - [Seen in the gate's shuffled run of 2026-12-01](#seen-in-the-gates-shuffled-run-of-2026-12-01): small
 
@@ -741,9 +740,18 @@ The common shape of the end comparisons in towns: copies of the host's townsfolk
 off their owners' furniture, when a scenario compares the games after a travel, a rejoin or a load. A player would see
 an NPC standing apart or not sitting, if it lasts.
 
-Agent task: Find why NPCs' copies are 65-150 units from their owners when `follower-travels-with-anchor` compares:
-whether the same actors agree two seconds later (`expect stays`). If they do, the scenarios' waits are the bug and this
-moves to Test tools; if not, read what holds the copy (its goal, its furniture).
+Agent task: Find what seats an owner whose copy never sits (sit state 3 against 0) and how the copy should learn it.
+
+Measured 2026-12-05 (agent/copy-combat-ai, a 4 s readout after the failing comparison): the walking copies (Stump,
+Sven, an elk) stood 1-8 units from a place their owner had passed, a steady 45-90 units behind; the comparison now
+counts a copy on its owner's trail of the window as behind, not apart (`comparisons.on_trail`). What is left:
+Embry and Hilde, at their owners' very spot, `sit_sleep` 3 on the host and 0 on the guest all through the 4 s. Both
+copies were made on their owners' stream at the arrival ("starts on its owner's graph stream at update 22"), where
+the sit state comes with the owner's flags at the spawn (`actor-state.md`, "Sit state comes with the spawn's graph
+state"); an owner seated after that by no action on its stream is never seen sitting by its copy. Unread: what seats
+the owner (a cell's load placing an NPC in its furniture, 39912 from where) and when, against the spawn's snapshot.
+  The second of two runs that day failed earlier, on "the follower's native pathing target is the requested member"
+  (15 s).
 
 Size: small. Needs: the duo.
 
@@ -1140,19 +1148,6 @@ Size: small. Needs: the duo.
   2026-12-04 (`re/systems/copy-face-tints.md`, "Off the main thread, and the cog swap"). This one is not shown to be
   the same: `~World` nulls the pointer before its memory goes, and nothing showed a swap in progress.
 
-### The host's combat flag after a live scene
-
-Stands alone: one field on the host's player.
-
-Agent task: Find why the host's player ends a scene in combat while its copy on the guest does not.
-
-Size: small. Needs: the duo.
-
-- **2 of 3** `copy-leaves-water-with-owner`, **1 of 3** `dive-client-player` (and both in the full run, with
-  `dive-host-player` (now `dive-client-player`) and `party-travel-mounted-guest`): the end comparison has the host's player
-  `ai_state.in_combat` true and the guest's copy of it false. The baseline's reset stops the combat afterwards
-  (`player.stopcombat`), so the next flow starts clean.
-
 ### Seen in the audit of 2026-12-01
 
 Size: small. Needs: the duo.
@@ -1302,9 +1297,8 @@ Each failed in its only run. Agent task: when one shows again, give it its own e
 - `party-shows-levels`: "[client] the player is level 2" timed out (5 s).
 - `host-quickloads-party`: a created potion `64B33` with flag `0x100` on the host only, after the load.
 - `race-menu-tab-after-race-change`: container `C2CE8` with items on one game only afterwards.
-- `copy-unloads-with-stored-package`: "[client] 105A25, let go with its cell unloaded, is saved and collected" timed
-  out (10 s).
-- `guest-player-in-switched-combat`: the guest's `1A695` did not follow the host's (deleted on the host).
+- `guest-player-in-switched-combat`: the guest's `1A695` did not follow the host's (deleted on the host). Passed 5 of 5
+  on 2026-12-05 (agent/copy-combat-ai, alone and after other combat flows).
 - `client-beast-form-stays-client`: "[client] human again" timed out (30 s).
 - `dialogue-guest-placed-barter-reopens`: "the merchant offers its barter line" timed out (30 s); the host left in
   combat.

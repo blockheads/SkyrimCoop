@@ -106,8 +106,8 @@ enables it again
     the enable-parent sync 20271 they run, which sets each child's flag with no Enable
 ```
 
-So a held copy is kept by making it persistent (19597, as players' copies are) for the rest of the session, its own
-flag back at the session's end, and hidden by disabling it: no 3D, and no per-frame free either. What can show it
+So a held copy is kept persistent for the rest of the session, as one more owner of the reference (below, "A held copy
+and a quest alias"), our hold ending with the session, and hidden by disabling it: no 3D, and no per-frame free either. What can show it
 again is an enable: `HookEnable` (19800) returns for a form id in `HiddenCopies`, and `HookSetDisabled` (14646) keeps its flag set
 (it returns true, the flag's state). Our own `SkyrimBridge::SetActorHidden` adds the id before the disable and removes
 it before the enable. Out of a session nothing is hidden, so neither hook changes anything.
@@ -131,6 +131,36 @@ it before the enable. Out of a session nothing is hidden, so neither hook change
   spawn that showed it and gave its flag back in one frame, its new cell still loading on the guest, lost it to 37501
   (`gone where its owner is not: dropped`): it stays persistent until the session ends. Persistent, the two passes
   of `leveled-placed-npc-is-hosts` in one session both find it.
+
+## A held copy and a quest alias (read 2026-12-05)
+
+`copy-unloads-with-stored-package` failed 2 of 2 (and once in the timed run of 2026-12-03): the guest's copy that a
+quest alias had promoted, held once the party left, was never collected after the alias let it go. Read in IDA 1.7.104,
+comments in the database:
+
+```
+PromoteReference 15330 (manager, ref, owner)    the owner into ExtraPromotedRef, persistent (19597) if not
+DemoteReference 15331 (manager, ref, owner, now)
+  owner out of ExtraPromotedRef (0x1401730A0); the last one:
+    kRefOriginalPersistent (19596, form flag 0x40, persistent in its plugin) -> stays
+    else 19597(ref, 0): persistence cleared, whoever set it
+         cell detached (+0x60 cell +0x44 == 0) or no 3D:
+           StoreChangesOnUnload 35570, out of its cell (19032), GarbageCollector::Add 36459
+GarbageCollector::Add 36459: StopCombat (vfunc 0xE5), off the process lists, its handle freed, queued; the form
+  goes when its last reference count does
+```
+
+The held copy was kept with the flag alone (19597, `SetActorPersistent`): the manager counted only the alias, so its
+let-go cleared our persistence and unloaded the copy under its hold. Measured on the duo (2026-12-05): after the
+demote the copy was out of its cell's attachment, disabled, and still in memory 10 s later (`form` found it), while the
+host's own wolf, promoted and demoted the same way, was gone at once; a guest copy with no stored package stayed the
+same, so the package pair plays no part. What still held the guest's copy in memory was not read.
+
+So a held copy is kept as one more owner (`IActorIdentity::KeepActor`: 15330 with the reference as its own owner, a
+form no quest or script promotes with) and let go with the session (15331, `now`), the engine then unloading it as
+any unowned reference whose cell is detached. GameTests "A held copy a quest alias lets go stays kept for the
+session" (the fake: owners, and the last let-go's unload); the scenario checks the copy still held and persistent.
+Mounts (`MountService::KeepMount`) and players' copies still set the flag alone (not seen to meet an alias).
 
 ## What a copy does (`CharacterService::OnRemoveCharacter`)
 

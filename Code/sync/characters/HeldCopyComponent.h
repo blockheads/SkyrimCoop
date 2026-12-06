@@ -9,9 +9,8 @@ struct HeldCopyComponent
 };
 
 // One of this game's references made persistent while the session lasts, so no cell unload frees it as a copy
-// (GuestCopies; TESObjectCELL 19113, copy-lifecycle.md). Its own flag is back at the session's end.
+// (GuestCopies; TESObjectCELL 19113, copy-lifecycle.md): we hold it as one of its owners (KeepActor) until then.
 struct KeptCopyComponent
 {
     uint32_t FormId = 0;
-    bool WasPersistent = false;
 };

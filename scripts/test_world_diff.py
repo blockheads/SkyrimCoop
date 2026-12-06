@@ -289,6 +289,28 @@ class PoseVisibility(unittest.TestCase):
         self.assertTrue(any("pose.head" in key for key, _ in compare_actors(self.worlds(player=True))))
 
 
+class CopyOnOwnersTrail(unittest.TestCase):
+    """A walking copy trails its owner by its interpolation delay (follower-travels-with-anchor, 2026-12-05: Stump 45-55
+    units behind, 1-8 units off a place his owner passed)."""
+    def worlds(self, owner_at, copy_at):
+        owner = {"role": "own", "player": False, "identity": {"name": "Stump"}, "placement": {"position": owner_at},
+                 "mod": {"session_id": 14, "components": ["Local"]}}
+        duplicate = copy.deepcopy(owner)
+        duplicate["role"], duplicate["placement"]["position"] = "copy", copy_at
+        duplicate["mod"]["components"] = ["Remote", "Interpolation"]
+        return {"host": {"124459": owner}, "client": {"124459": duplicate}}
+
+    def test_a_copy_where_its_owner_was_is_behind_not_apart(self):
+        worlds = self.worlds([100.0, 0.0, 0.0], [5.0, 0.0, 0.0])
+        self.assertTrue(any("placement.position" in key for key, _ in compare_actors(worlds)))
+        self.assertEqual(compare_actors(worlds, {("host", 14): [[0.0, 0.0, 0.0], [50.0, 0.0, 0.0]]}), [])
+
+    def test_a_copy_off_its_owners_path_is_apart(self):
+        worlds = self.worlds([100.0, 0.0, 0.0], [5.0, 80.0, 0.0])
+        self.assertTrue(any("placement.position" in key
+                            for key, _ in compare_actors(worlds, {("host", 14): [[0.0, 0.0, 0.0], [50.0, 0.0, 0.0]]})))
+
+
 class Smoothness(unittest.TestCase):
     """coop_harness/smoothness.py: speeds per engine frame, so uneven frames moving evenly in time read as smooth."""
 

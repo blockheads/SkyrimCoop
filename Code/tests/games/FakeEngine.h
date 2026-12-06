@@ -917,6 +917,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         bool Deleted = false;    // marked deleted (DisableActor's aDelete)
         bool Created = false;    // made by Actor::Create (a copy): deleted with its cell unless persistent
         bool Persistent = false; // kept when its cell unloads (SetActorPersistent); no parent cell outdoors out of it
+        std::set<uint32_t> PromotedBy; // its ExtraPromotedRef's owners (PromoteReference 15330: a quest alias, KeepActor)
         bool Collectable = false; // a plugin's non-persistent reference: moved out of the loaded cells, the engine
                                   // frees it (37501, 19113; a guard on the guest, 2026-11-06 and 2026-11-07)
         bool Hidden = false;      // a held copy hidden: its enables refused (HookEnable, HookSetDisabled)
@@ -1878,12 +1879,23 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         const auto it = Actors.find(aFormId);
         if (it == Actors.end() || !it->second.Copy)
             return;
-        // Membership follows the owner's group, the combat state its IsInCombat (CopyCombat::Next, Inactive).
-        const bool cMember = acFields.GroupKey != 0;
+        // Membership follows the owner's group, the combat state its IsInCombat (CopyCombat::Next, Inactive). A group
+        // starts on a target here (46873 refuses none) unless the copy joins one another copy holds.
+        auto& actor = it->second;
+        const bool cTargetHere = (acFields.TargetId && Actors.contains(acFields.TargetId)) ||
+                                 std::ranges::any_of(acFields.GroupTargetIds, [&](uint32_t aId) { return Actors.contains(aId); });
+        const bool cGroupHere = acFields.GroupKey && std::ranges::any_of(Actors, [&](const auto& acEntry) {
+                                    return acEntry.first != aFormId && acEntry.second.CopyGroupKey == acFields.GroupKey;
+                                });
+        auto step = CopyCombat::Next(acFields.GroupKey, actor.CopyGroupKey, actor.CopyGroupKey != 0, cGroupHere,
+                                     cTargetHere, acFields.State != 0);
+        if (step == CopyCombat::Step::kStop)
+            step = CopyCombat::Next(acFields.GroupKey, 0, false, cGroupHere, cTargetHere, acFields.State != 0);
+        const bool cMember = step != CopyCombat::Step::kNone || (acFields.GroupKey && actor.CopyGroupKey == acFields.GroupKey);
         it->second.Ai.CombatState = cMember ? acFields.State : 0;
         it->second.Ai.CombatTargetId = cMember ? acFields.TargetId : 0;
         it->second.GroupTargets = cMember ? acFields.GroupTargetIds : std::vector<uint32_t>{};
-        it->second.CopyGroupKey = acFields.GroupKey;
+        it->second.CopyGroupKey = cMember ? acFields.GroupKey : 0;
     }
     ActorAiFields GetActorAiFields(uint32_t aFormId) const noexcept override
     {
@@ -2185,6 +2197,13 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     bool IsOtherPlayer(uint32_t aFormId) const noexcept override;
     bool IsTemporaryActor(uint32_t aFormId) const noexcept override { return IsActorTemporary(aFormId); }
     bool SetActorPersistent(uint32_t aFormId, bool aPersistent = true) noexcept override;
+    void KeepActor(uint32_t aFormId, bool aKeep) noexcept override;
+    // A quest alias fills with the reference (PromoteReference 15330): persistent while an owner holds it.
+    void Promote(uint32_t aFormId, uint32_t aOwner);
+    // The owner lets go (DemoteReference 15331, now): the last owner clears persistence, whoever set it (19597), and
+    // with its cell detached the reference is saved (SavesOnUnload) and goes to the garbage collector.
+    void Demote(uint32_t aFormId, uint32_t aOwner);
+    uint32_t UnloadSaveCrashes = 0; // saves of an unloading reference that read a null package (SavesOnUnload)
     void SetActorPlayerFaction(uint32_t aFormId) noexcept override;
     bool ApplyRemoteMovement(uint32_t aFormId, const float aPosition[3], const float aRotation[3], float aDirection,
                              const AnimationVariables& aVariables, CopyMove aMove) noexcept override;

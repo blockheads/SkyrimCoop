@@ -187,7 +187,8 @@ void SkyrimBridge::StaggerActor(uint32_t aFormId, float aMagnitude, uint32_t aHi
 
 void SkyrimBridge::SetCopyCombat(uint32_t aFormId, const CopyCombatFields& acFields) noexcept
 {
-    if (Actor* pActor = GetActor(aFormId); pActor && pActor->GetExtension()->IsCopy())
+    // Out of its cell: collected (GarbageCollector::Add 36459 stopped its fight), no group for it.
+    if (Actor* pActor = GetActor(aFormId); pActor && pActor->GetExtension()->IsCopy() && pActor->parentCell)
         CopyCombatGroups::Hold(*pActor, acFields);
 }
 

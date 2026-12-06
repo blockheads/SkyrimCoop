@@ -1,0 +1,24 @@
+time	op	id	rva	item
+2026-12-05T22:22:21Z	read	41261	0x779090	{"name": "CombatManager::CountGroupsTargetingPlayer"}
+2026-12-05T22:23:27Z	read	46873	0x852060	{"name": "CombatManager__StartCombatGroup"}
+2026-12-05T22:23:31Z	read	46874	0x8521a0	{"name": "CombatManager__JoinCombatGroup"}
+2026-12-05T22:24:54Z	read	44704	0x818870	{"name": "CombatGroup__AddTarget"}
+2026-12-05T22:24:59Z	comment		0x8188ac	{"addr": "0x1408188ac", "comment": "No target: refused (returns 0). So 46873 with a null target deletes the controller it made and returns null: a group cannot be started without a target here (CopyCombatGroups::Hold, combat-targets.md)."}
+2026-12-05T22:24:59Z	comment		0x852149	{"addr": "0x140852149", "comment": "AddTarget refused (a null target, or a member that may not attack it): the new controller is deleted, null returned; the group made by 46899 stays, with the actor as member and no controller."}
+2026-12-05T22:25:03Z	read	46899	0x854230	{"name": "NiTPrimitiveArray_CombatGroup__::sub_46899"}
+2026-12-05T22:26:05Z	read	46869	0x851910	{"name": "CombatManager__UpdateGroups"}
+2026-12-05T22:37:12Z	read	15331	0x204ba0	{"name": "BGSDynamicPersistenceManager::DemoteReference"}
+2026-12-05T22:37:24Z	read	19596	0x2e4b10	{"name": "TESObjectREFR::sub_19596"}
+2026-12-05T22:40:43Z	read	36459	0x64dab0	{"name": "GarbageCollector::Add"}
+2026-12-05T22:43:02Z	name	19596	0x2e4b10	{"addr": "0x1402e4b10", "name": "TESObjectREFR::IsOriginalPersistent"}
+2026-12-05T22:43:04Z	comment	19596	0x2e4b10	{"addr": "0x1402e4b10", "comment": "19596. Form flag kRefOriginalPersistent (0x40): persistent in its plugin. DemoteReference (15331) leaves such a reference persistent and in memory."}
+2026-12-05T22:43:04Z	comment		0x204cdc	{"addr": "0x140204cdc", "comment": "Last owner gone: a plugin-persistent ref (19596) stays; else persistence cleared (19597) and, cell detached or no 3D, saved (35570), out of its cell (19032) and GarbageCollector::Add (36459)."}
+2026-12-05T22:43:07Z	read	36501	0x650740	{"name": "sub_140650740"}
+2026-12-05T22:48:19Z	read	38566	0x6c9b20	{"name": "Actor::StopCombat"}
+2026-12-05T22:56:54Z	comment		0x64dc1d	{"addr": "0x14064dc1d", "comment": "Actor: StopCombat (vfunc 0xE5, 38566: the controller freed), then off the process lists (0x140781460)."}
+2026-12-05T22:56:54Z	comment		0x64dcd9	{"addr": "0x14064dcd9", "comment": "Its handle freed here: GetByHandle finds it no more. The form itself goes when its reference count (+0x28 & 0x3FF) reaches 0 (the decrement at the end)."}
+2026-12-05T23:19:13Z	read	37313	0x677370	{"name": "TESObjectREFR::sub_37313"}
+2026-12-05T23:24:44Z	read		0x66a3b0	{"name": "BSTaskPool_HandleTask"}
+2026-12-05T23:27:35Z	comment	36960	0x668f20	{"addr": "0x140668f20", "comment": "TaskQueueInterface: queue StopCombat by handle (task 43, run by BSTaskPool_HandleTask: vfunc 0xE5 38566). Queued by Actor::WarpTo 37313 when it resets AI (MoveTo_Impl 56626 always does): a warped copy loses its held fight."}
+2026-12-05T23:27:35Z	comment		0x66a9de	{"addr": "0x14066a9de", "comment": "Task 43: StopCombat (vfunc 0xE5) on the handle's actor, queued by 0x140668F20 (WarpTo's AI reset)."}
+2026-12-05T23:27:35Z	comment		0xa5d514	{"addr": "0x140a5d514", "comment": "WarpTo's resetAI = 1: every MoveTo_Impl move resets the actor's AI, its combat stopped through task 43 (0x140668F20)."}
