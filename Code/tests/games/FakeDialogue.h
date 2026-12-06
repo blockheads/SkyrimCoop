@@ -441,7 +441,7 @@ struct FakeDialogue final : IDialogueBridge
         if (!Speaker || PlayerMenuOpen)
             return false;
         // As DialogueBridge::ReplaceOptions: a line this game does not have cannot be built ("cannot be shown here").
-        const bool cChanged = !MenuOpen || m_shownElsewhere != acOptions;
+        const bool cChanged = !MenuOpen || !DialogueMenuPolicy::SameOnScreen(m_shownElsewhere, acOptions);
         m_shownElsewhere = acOptions;
         Options.clear();
         std::ranges::copy_if(acOptions, std::back_inserter(Options), [this](const Option& acOption) { return LineExists(acOption); });
@@ -631,7 +631,7 @@ struct FakeDialogue final : IDialogueBridge
         if (shown)
         {
             Options = std::move(*shown);
-            const bool cAlreadyShown = MenuOpen && m_shownElsewhere == Options;
+            const bool cAlreadyShown = MenuOpen && DialogueMenuPolicy::SameOnScreen(m_shownElsewhere, Options);
             m_shownElsewhere = Options;
             if (cAlreadyShown)
             {

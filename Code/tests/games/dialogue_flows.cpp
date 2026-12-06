@@ -1055,6 +1055,39 @@ SCENARIO("A guest's engine ending its copy's line leaves the party's list taking
     party.Until([&] { return hostTalk.Said == std::vector{kNews}; }, "the host's game says the guest's pick");
 }
 
+// dialogue-guest-barter-return-accepts-choice (2026-12-06): Belethor's greeting ended on the host, Advance (35285) built
+// the list again and his barter topic rolled another of its random lines; the guest's menu refilled the same texts and
+// locked for 750 ms, and the guest's E 170 ms later was lost.
+SCENARIO("A topic's other line in the host's next list leaves the guest's menu taking picks", "[dialogue]")
+{
+    Party party(1, SmokeWorld);
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& guest = Party::Engine(party.Guest());
+    Topics(party.Host());
+    Topics(party.Guest());
+    FakeDialogue& hostTalk = Dialogue(party.Host());
+    FakeDialogue& guestTalk = Dialogue(party.Guest());
+    guestTalk.VoiceReadyLockMs = 750;
+    party.As(party.Host(), [&] { host.LoadNpc(kGuard, kSmoke, {30.f, 40.f, 0.f}); });
+    party.Until([&] { return guest.CopiesOf(kGuard).size() == 1; }, "the guest's game has a copy of the guard");
+    party.As(party.Guest(), [&] { guestTalk.PlayerTalksTo(guest.CopiesOf(kGuard)[0]); });
+    party.Until([&] { return guestTalk.ListShown && guestTalk.AllowProgress; }, "the guest's menu takes a pick on the party's list");
+
+    const IDialogueBridge::Option cNewsOther{.Topic = kNews.Topic, .Info = 0x2004, .Text = kNews.Text};
+    const uint32_t cArmed = guestTalk.VoiceReadies;
+    party.As(party.Host(), [&] { hostTalk.RebuildOptions({cNewsOther, kGoodbye}); });
+    party.Until([&] { return !guestTalk.Options.empty() && guestTalk.Options[0].Info == cNewsOther.Info; },
+                "the guest's menu holds the topic's other line");
+    THEN("the menu shows the same texts and still takes a pick")
+    {
+        CHECK(guestTalk.VoiceReadies == cArmed);
+        CHECK(guestTalk.AllowProgress);
+    }
+    party.As(party.Guest(), [&] { guestTalk.PlayerPicks(0); });
+    party.Until([&] { return !hostTalk.Said.empty(); }, "the host's game says the guest's pick");
+    CHECK((hostTalk.Said[0].Topic == cNewsOther.Topic && hostTalk.Said[0].Info == cNewsOther.Info));
+}
+
 // dialogue-refused-start: the guest's copy holds its owner's fight (copy combat groups), and its engine's activation
 // ignores an actor in combat (24715 at 0x1403c08c9), as the host's does: no ask, no menu, the host's game stays out.
 SCENARIO("A guest talking to the copy of a fighting NPC starts nothing, as the host's player talking to it", "[dialogue]")

@@ -119,7 +119,7 @@ bool IsMenuShown() noexcept
 // (the Dialogue constructor 35254), no conditions tested. False: the open menu shows these already.
 bool ReplaceOptions(MenuTopicManager& aManager, const std::vector<IDialogueBridge::Option>& acOptions) noexcept
 {
-    const bool cShown = IsMenuShown() && s_shownElsewhere == acOptions;
+    const bool cShown = IsMenuShown() && DialogueMenuPolicy::SameOnScreen(s_shownElsewhere, acOptions);
     s_shownElsewhere = acOptions;
     std::vector<EngineOption*> options;
     for (const auto& cOption : acOptions)

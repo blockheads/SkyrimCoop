@@ -1,8 +1,10 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <utility>
+#include <vector>
 
 namespace DialogueMenuPolicy
 {
@@ -21,6 +23,13 @@ constexpr PickedDisplay DisplayPicked(double aMenuState) noexcept
          : aMenuState == kTopicClicked   ? PickedDisplay::ReplaceText
          : aMenuState == kShowGreeting   ? PickedDisplay::FromGreeting
                                          : PickedDisplay::Ignore;
+}
+
+// The menu shows each option's topic text, never its line: a random topic's other line in a new build (35285 after a
+// greeting) is the same list on screen, refilled for nothing (a voice ready: no pick for 750 ms).
+template <class TOption> bool SameOnScreen(const std::vector<TOption>& acShown, const std::vector<TOption>& acNew) noexcept
+{
+    return std::ranges::equal(acShown, acNew, [](const TOption& acA, const TOption& acB) { return acA.Topic == acB.Topic && acA.Text == acB.Text; });
 }
 
 constexpr bool NeedsRefill(bool aOptionsChanged, bool aListShown, bool aResuming = false) noexcept

@@ -844,6 +844,31 @@ party's list shows, though its copy's greeting armed nothing" and "A guest's eng
 party's list taking picks", "A guest's engine ending its copy's line during the menu's lock leaves the lock's end
 where it was" (the fake's `VoiceReadyLockMs`, `GreetingArms`).
 
+## A random topic's other line after the greeting (1.7.104, 2026-12-06)
+
+Gate flow `dialogue-guest-barter-return-accepts-choice` (2 of 3 in the 2026-12-06 audit): the guest's E landed 170 ms
+after its menu "refills with the party's list (no pick for 750 ms)", and barter never opened.
+
+Read in IDA: `Advance` 35285 (comments there), at the end of a line with nothing left to say, builds the list again
+(35287), shows it (52857) and sends voice ready (52858). A greeting's end is one.
+
+Measured on the duo (host and guest logs, a passing round):
+
+```text
+host:  guest's ask -> Belethor greets (6.8 s line), step 1: 3 options sent
+       greeting ends: Advance builds again, step 1: 3 options sent, the barter topic 7F6BB now line A963D
+guest: the menu showed 7F6BB with line A963E; same topics, same texts, another line
+       -> ReplaceOptions: changed -> RefillMenu -> voice ready -> no pick for 750 ms, nothing new on screen
+```
+
+A random topic (7F6BB "What have you got for sale?": lines A963D, A963E, 806A4) rolls its line at each build. The next
+round's build happened to roll the same line ("the party's list again, as the menu shows it: not refilled"). The menu
+shows a topic's text, never its line (51515 fills text and topic index), so the list on screen had not changed.
+
+The fix (`DialogueMenuPolicy::SameOnScreen`, `DialogueBridge`'s `ReplaceOptions` and the fake's two checks): a list is
+the one shown when its topics and texts are; its lines are still set in the engine's options (`SetOptions`), so a pick
+says the new line. GameTests "A topic's other line in the host's next list leaves the guest's menu taking picks".
+
 ## Talking to a fighting NPC (1.7.104, 2026-12-04)
 
 Read in IDA: `TESNPC::Activate` (24715) at 0x1403c08c9 returns with nothing done when the actor is in combat

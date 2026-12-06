@@ -161,6 +161,30 @@ SCENARIO("A dying owner's dropped hands do not sheathe its copy before its death
     CHECK(guest.GetWeaponState(kGuard) == WeaponState::Drawn);
 }
 
+// dialogue-refused-start (traced 2026-12-06): stopcombat during the owner's draw asks for its sheathe each frame; the
+// draw's end shows 3 for one frame (unread), then 4 until the sheathe is taken. The copy, on its own clock, finished its
+// draw and did not take the sheathe: it stayed drawn against its sheathed owner.
+SCENARIO("An owner sheathing as its draw ends declares its hands up and down: a copy left drawn is put right", "[actor-state][weapon-draw]")
+{
+    Party party(1, TwoNpcs(0));
+    auto& host = Party::Engine(party.Host());
+    auto& guest = Party::Engine(party.Guest());
+    party.Until([&] { return guest.IsActorCopy(kGuard); }, "the guest has the guard's copy");
+    auto& owner = host.Actors.at(kGuard);
+    const auto cHold = [&](WeaponState aState, int aFrames) {
+        owner.Weapon = aState;
+        for (int i = 0; i < aFrames; ++i)
+            party.Frame();
+    };
+    cHold(WeaponState::Drawing, 10);
+    guest.Actors.at(kGuard).Weapon = WeaponState::Drawn; // the copy's own draw end, from its stream
+    cHold(WeaponState::WantToSheathe, 20);
+    cHold(WeaponState::Sheathing, 10);
+    cHold(WeaponState::Sheathed, 0);
+    party.Until([&] { return guest.GetWeaponState(kGuard) == WeaponState::Sheathed; }, "the copy's hands are down as its owner's",
+                [&] { return std::format("copy weapon state {}", static_cast<int>(guest.GetWeaponState(kGuard))); });
+}
+
 SCENARIO("A copy whose draw the engine refused draws once it can, its owner's hands unchanged", "[actor-state][weapon-draw]")
 {
     // 37279 (DrawWeaponMagicHands) leaves weapon state 1 when its action is refused (a graph not ready while its 3D

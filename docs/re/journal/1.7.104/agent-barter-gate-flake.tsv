@@ -1,0 +1,9 @@
+time	op	id	rva	item
+2026-12-06T19:34:43Z	read	35285	0x5efe90	{"name": "MenuTopicManager::sub_35285"}
+2026-12-06T19:35:36Z	read	37279	0x675930	{"name": "Actor::DrawWeaponMagicHands"}
+2026-12-06T19:35:44Z	comment	37279	0x675930	{"addr": "0x140675930", "comment": "37279 Actor::DrawWeaponMagicHands(draw), CommonLibSSE vfunc. Weapon state = actorState1 bits 5-7 (+0xCC). Draw: from 4 (WantToSheathe) back to 3; else unless 2/3, runs ActionDraw (default object +568) through TESActionData 41557: accepted -> 2 Drawing, refused -> 1 WantToDraw. Sheathe: from 1 back to 0; else unless 5/0, runs ActionSheath (+576): accepted -> 5 Sheathing, refused -> 4 WantToSheathe. A refused action leaves the request pending (1 or 4). Read 2026-12-06."}
+2026-12-06T19:35:44Z	comment		0x675b15	{"addr": "0x140675b15", "comment": "ActionSheath through the graph: false when the behaviour graph refuses the sheathe event -> state 4 (WantToSheathe), else 5 (Sheathing)."}
+2026-12-06T19:35:48Z	local	37279	0x675930	{"func_addr": "0x140675930", "old": "a2", "new": "draw"}
+2026-12-06T19:35:48Z	local	37279	0x675930	{"func_addr": "0x140675930", "old": "v5", "new": "drawAccepted"}
+2026-12-06T19:35:48Z	local	37279	0x675930	{"func_addr": "0x140675930", "old": "v14", "new": "sheathAccepted"}
+2026-12-06T19:35:48Z	local	37279	0x675930	{"func_addr": "0x140675930", "old": "v17", "new": "actionData"}

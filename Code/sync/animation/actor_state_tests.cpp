@@ -53,6 +53,9 @@ TEST_CASE("Drawn hands: the owner's settled state, put right on a copy once it i
     CHECK(SettledHands(WeaponState::Drawn, false) == true);
     CHECK(SettledHands(WeaponState::Sheathed, false) == false);
     CHECK_FALSE(SettledHands(WeaponState::Drawing, false).has_value()); // its copy's own draw handlers are on their way
+    // stopcombat mid-draw (dialogue-refused-start): 3 for one frame, then 4 until its sheathe is taken.
+    CHECK(SettledHands(WeaponState::WantToSheathe, false) == true);
+    CHECK(SettledHands(WeaponState::WantToDraw, false) == false);
     // A dying owner's hands drop with its death, which its copies play later: sent now, a copy would sheathe first.
     CHECK_FALSE(SettledHands(WeaponState::Sheathed, true).has_value());
     CHECK(PutsHandsRight(true, WeaponState::Sheathed, false));

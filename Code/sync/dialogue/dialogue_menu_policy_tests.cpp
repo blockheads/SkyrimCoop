@@ -2,6 +2,8 @@
 #include <world/ActivatePrompts.h>
 #include <dialogue/DialogueMenuPolicy.h>
 #include <dialogue/VoiceFiles.h>
+#include <string>
+#include <vector>
 
 TEST_CASE("A dialogue refresh restores a hidden list even when its options did not change", "[dialogue]")
 {
@@ -11,6 +13,22 @@ TEST_CASE("A dialogue refresh restores a hidden list even when its options did n
     CHECK(NeedsRefill(true, false));
     CHECK(NeedsRefill(false, false));
     CHECK(NeedsRefill(false, true, true));
+}
+
+TEST_CASE("A list is the one on screen when its topics and texts are, whatever lines they say", "[dialogue]")
+{
+    struct Option
+    {
+        uint32_t Topic{};
+        uint32_t Info{};
+        std::string Text;
+    };
+    using DialogueMenuPolicy::SameOnScreen;
+    const std::vector<Option> cShown{{1, 10, "Buy"}, {2, 20, "Bye"}};
+    CHECK(SameOnScreen(cShown, std::vector<Option>{{1, 11, "Buy"}, {2, 20, "Bye"}})); // a random topic's other line
+    CHECK_FALSE(SameOnScreen(cShown, std::vector<Option>{{1, 10, "Buy (Ann)"}, {2, 20, "Bye"}}));
+    CHECK_FALSE(SameOnScreen(cShown, std::vector<Option>{{3, 10, "Buy"}, {2, 20, "Bye"}}));
+    CHECK_FALSE(SameOnScreen(cShown, std::vector<Option>{{1, 10, "Buy"}}));
 }
 
 TEST_CASE("An engine's voice ready locks the menu only with the list it came with", "[dialogue]")
