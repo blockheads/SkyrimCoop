@@ -29,6 +29,9 @@ every other section needs the duo.
 - [A copy without its weapon](#a-copy-without-its-weapon): medium
 - [A refused rider left crouched](#a-refused-rider-left-crouched): small
 - [The Greybeards scene never casts the host's player](#the-greybeards-scene-never-casts-the-hosts-player): small
+- [A rabbit's copy with its weapon drawn](#a-rabbits-copy-with-its-weapon-drawn): small
+- [Seated copies shake as they get up](#seated-copies-shake-as-they-get-up): small
+- [A guest's horse in a trap has no copy on the host](#a-guests-horse-in-a-trap-has-no-copy-on-the-host): small
 
 **Ragdolls and death poses**
 
@@ -70,7 +73,6 @@ every other section needs the duo.
 
 - [A guest's store of an item held in a list](#a-guests-store-of-an-item-held-in-a-list): small
 - [Cover plates after the host leaves](#cover-plates-after-the-host-leaves): small
-- [A follower's party ahead of its copies](#a-followers-party-ahead-of-its-copies): small
 - [Failures only deep in a long run](#failures-only-deep-in-a-long-run): medium
 
 **Seen in the final review's duo runs (2026-11-12)**
@@ -100,7 +102,6 @@ every other section needs the duo.
 **Found by the audit of 2026-12-01**
 
 - [A guest read freed memory in the head update](#a-guest-read-freed-memory-in-the-head-update): small
-- [The host's combat flag after a live scene](#the-hosts-combat-flag-after-a-live-scene): small
 - [Seen in the audit of 2026-12-01](#seen-in-the-audit-of-2026-12-01): small
 - [Seen in the gate's shuffled run of 2026-12-01](#seen-in-the-gates-shuffled-run-of-2026-12-01): small
 
@@ -111,7 +112,6 @@ every other section needs the duo.
 
 **Found by the timed run of 2026-12-03**
 
-- [A guest's witnessed theft charges nobody](#a-guests-witnessed-theft-charges-nobody): small
 - [A leave's last record over Steam or an instant rejoin](#a-leaves-last-record-over-steam-or-an-instant-rejoin): medium
 - [A guest's console line on its own player](#a-guests-console-line-on-its-own-player): medium
 - [The host crashes disabling a staged wolf](#the-host-crashes-disabling-a-staged-wolf): medium
@@ -319,6 +319,38 @@ Size: small. Needs: the duo with the late save.
 - 2026-11-22, dev `aa723513` (`duo --save LateAfterDragonRising`): 1 of 1 again, the same step.
 - **Unclear (triage 2026-11-28):** whether a player at High Hrothgar would see it or the scenario stages the party
   where the scene's actors are not loaded is not told apart; reading the stage 270 fragment settles which.
+
+### A rabbit's copy with its weapon drawn
+
+Agent task: find what draws a Riverwood rabbit's copy (weapon state 3) while its owner reads 1, and how the copy
+should take its owner's.
+
+Size: small. Needs: the duo (`copies_keep_place_on_arrival`), then GameTests.
+
+- **Rabbits `105A35` and `6E297`: `weapon_drawn` false and `weapon_state` 1 on the host, true and 3 on the copy**
+  (2026-12-06, agent/copy-combat-ai): every run of `copies_keep_place_on_arrival` (4 of 4) and 3 of 5 runs of
+  `follower-travels-with-anchor`, at the end comparison after the party's arrival in Riverwood. Also on dev's own build
+  (dec1a0d2d, 1 of 1), so not this branch's combat or sit changes.
+
+### Seated copies shake as they get up
+
+Agent task: find why a copy leaving its chair turns back on itself, where its owner does not.
+
+Size: small. Needs: the duo (`copy-leaves-furniture-steady`, `jitter`), then GameTests.
+
+- **`copy-leaves-furniture-steady`: "copies shook, frames turned back"** (2026-12-06): Frodnar 22-36 frames, Embry
+  13-52, in 3 of 3 runs, dev's build included (dec1a0d2d).
+
+### A guest's horse in a trap has no copy on the host
+
+Agent task: find where the guest's horse's copy goes on the host in `guest-horse-in-trap`, and why the guest's player
+copy reads not riding.
+
+Size: small. Needs: the duo (`guest-horse-in-trap`).
+
+- **The guest rides on its game, not on the host's** (2026-12-06, 2 of 2 runs, dev's build included): at the end
+  comparison the guest's player (sid 2) has `placement.riding` true on its game and false on its copy, and the guest's
+  horse (`FF000E..`, a reference the guest made) has no copy on the host.
 
 ## Ragdolls and death poses
 
@@ -698,35 +730,6 @@ Size: small. Needs: the duo.
   same activators (`402A89C`, `402A8AA`, `402A89B` among the seven), after the duo booted with the mods and again
   without them (no quit to the main menu in it): a boot or load, not the quit, is the common part.
 
-### A follower's party ahead of its copies
-
-The common shape of the end comparisons in towns: copies of the host's townsfolk and animals trailing their owners, or
-off their owners' furniture, when a scenario compares the games after a travel, a rejoin or a load. A player would see
-an NPC standing apart or not sitting, if it lasts.
-
-Agent task: Find why NPCs' copies are 65-150 units from their owners when `follower-travels-with-anchor` compares:
-whether the same actors agree two seconds later (`expect stays`). If they do, the scenarios' waits are the bug and this
-moves to Test tools; if not, read what holds the copy (its goal, its furniture).
-
-Size: small. Needs: the duo.
-
-- **`follower-travels-with-anchor`** (every run since 2026-11-11): Stump 111-159 units from his copy, Dorthe 124, an elk
-  65 (41 of it in height: the copy on the ground plane, z -147.0, its owner at -105.9). The actors differ each run and
-  all were moving.
-- The same shape elsewhere (2026-11-22 to 2026-11-26): `save-load-gate` (Dorthe 103 units; Hilde sitting on the host
-  and standing on the guest, `sit_sleep` 3 against 0), `copy_holds_furniture_prop` (Dorthe 58), `guest_shows_only_hosts_npcs`
-  after its rejoin (Olava, Lucia and Sigurd sitting on the host and not on the guest; Mila Valentia 66 off),
-  `rejoined-guest-sees-rider` (villagers' sit state, a rabbit 121 units off, Dorthe 94, an elk's facing),
-  `copies_keep_place_on_arrival` (Embry and Hilde `sit_sleep` 0 against 3; rabbits drawn against sheathed), and in
-  Solitude `guest-trips-platform-guard` (townsfolk scattering from the interrupted execution 57-94 units off; Roggvir
-  facing 57 degrees apart).
-- Creatures' copies 57-58 units off their owners in height alone, x and y within a unit (`wolf_copy_turns_with_owner` (now `copies_follow_owners_graphs_in_town`),
-  2026-11-09: wolf `9B0DB` 58 below, deer `8480B` 57 above), their graphs equal to their owners' throughout. Unread:
-  what holds the copy's capsule at that height.
-- 2026-11-28, dev `087613325`: `follower-travels-with-anchor` 2 of 2 (Stump 152 units, Dorthe 124, Hilde seated on the host only, an
-  elk). `save-load-gate` failed twice at other points: "the door's autosave did not restore the party outside the
-  inn", then a wolf's `stamina_regen.delay` 2.7 on the host and 0.0 on its copy.
-
 ### Failures only deep in a long run
 
 Each passed alone on both builds: something an earlier scenario leaves behind, or a rare race.
@@ -917,7 +920,7 @@ Size: small. Needs: the duo.
 - `guest-steals-created-item` (now `guest-theft-bounty-message`) (scene, one run): "the party's bounty is {'host': {}, 'guest': {}}, expected at least 1".
 - `object-rests-beside-orgnar` (scene, one run): "[guest] cheese has the host's rest" timed out after 2 s.
 - `guest-rejoins-while-joined` and `guest_shows_only_hosts_npcs` (scenes): see [Headtracking on copies](#headtracking-on-copies)
-  and [A follower's party ahead of its copies](#a-followers-party-ahead-of-its-copies).
+
 - `guest-weather-own-region` (2026-11-23, every step passed): its end comparison found a Snow Fox (`107C2B`, Winterhold)
   at `weapon_state` 0 on the host and its copy on the guest at 3 (Drawn). The reverse of
   [A copy at Sheathed while its owner draws](#a-copy-at-sheathed-while-its-owner-draws); not read whether its copy
@@ -1047,19 +1050,6 @@ Size: small. Needs: the duo.
   2026-12-04 (`re/systems/copy-face-tints.md`, "Off the main thread, and the cog swap"). This one is not shown to be
   the same: `~World` nulls the pointer before its memory goes, and nothing showed a swap in progress.
 
-### The host's combat flag after a live scene
-
-Stands alone: one field on the host's player.
-
-Agent task: Find why the host's player ends a scene in combat while its copy on the guest does not.
-
-Size: small. Needs: the duo.
-
-- **2 of 3** `copy-leaves-water-with-owner`, **1 of 3** `dive-client-player` (and both in the full run, with
-  `dive-host-player` (now `dive-client-player`) and `party-travel-mounted-guest`): the end comparison has the host's player
-  `ai_state.in_combat` true and the guest's copy of it false. The baseline's reset stops the combat afterwards
-  (`player.stopcombat`), so the next flow starts clean.
-
 ### Seen in the audit of 2026-12-01
 
 Size: small. Needs: the duo.
@@ -1097,7 +1087,8 @@ Once in run 1, not in run 2 (still in the gate):
 
 Seen once: `guest-murder-party-alarm` passed its steps and failed its comparison on two lock-order inversions on the
 host, ours on the stack (`SkyrimSE.exe+0x8185a5 > +0x11d4493` against `+0x11d394e > +0x818c83`); 1 of 2 passed
-after its staging fix. When it shows again, give it its own entry.
+after its staging fix. Read 2026-12-05: the engine's own path arbiter / combat group pair, `[ours]` only through the
+pass-through `HookUpdateCombatGroup`, now listed (`re/systems/lock-order.md`).
 
 ### A guest's drag of the dead host
 
@@ -1168,15 +1159,6 @@ for the drain; a GameTests flow through a Steam invite that equips and leaves at
 
 Size: medium. Needs: no duo (GameTests' Steam fake).
 
-### A guest's witnessed theft charges nobody
-
-`guest-guard-arrest-fine` failed both full-run attempts of 2026-12-03 the same way (2 of 4 in the history before):
-"the witnessed theft charges the party" timed out (10 s), the witness seeing the guest (in view, 110 to 131 units).
-
-Agent task: read what the witness's crime report does with the guest's copy on the host after it sees the theft.
-
-Size: small. Needs: the duo.
-
 ### A load's stack misses a late or moved guest
 
 From the review of PR #220 (read in the code, not measured): a load's arrival stack (`TravelService::OnGameLoaded`)
@@ -1194,22 +1176,30 @@ Size: small. Needs: nothing.
 
 Each failed in its only run. Agent task: when one shows again, give it its own entry.
 
+- `follower-travels-with-anchor` (2026-12-05, agent/copy-combat-ai, 1 of 5 runs since): "the follower's native
+  pathing target is the requested member" timed out (15 s).
 - `host-quickloads-party`: a created potion `64B33` with flag `0x100` on the host only, after the load.
 - `race-menu-tab-after-race-change`: container `C2CE8` with items on one game only afterwards (passed 1 of 1 on
   2026-12-05).
-- `copy-unloads-with-stored-package`: "[client] 105A25, let go with its cell unloaded, is saved and collected" timed
-  out (10 s).
-- `guest-player-in-switched-combat`: the guest's `1A695` did not follow the host's (deleted on the host).
+- `guest-player-in-switched-combat`: the guest's `1A695` did not follow the host's (deleted on the host). Passed 5 of 5
+  on 2026-12-05 (agent/copy-combat-ai, alone and after other combat flows).
 - `dialogue-guest-placed-barter-reopens`: "the merchant offers its barter line" timed out (30 s); the host left in
   combat. 2026-12-04 (agent/party-items-barter): both Belethor flows pass alone (3 of 3 each) and fail only back to back
   in one boot: `dialogue-guest-placed-barter-reopens` after `journey-town-visit` at the same step (no combat), and
   `journey-town-visit` after it at "[host] Belethor runs the party conversation". The first one leaves Belethor's state.
-- `guest-theft-bounty-message`: the bounty 1 in both games, at least 2 expected.
 - `copy-strafes-with-host`, failed 1 of 5: one copy frame off its owner's speed by a third (-353 against -487).
-- `guest-murder-party-alarm`, failed 3 of 5: the host's lock order inversion again (above, 2026-12-02), Orgnar not seeing the
-  host for the control, and the Prisoner lying or kneeling on the host (its owner) while its copy on the guest stands.
+- `guest-murder-party-alarm`, failed 3 of 5: the Prisoner lying or kneeling on the host (its owner) while its copy on
+  the guest stands (pelvis 25 against 71, heads 50 units apart), at the end comparison. Not seen in 22 runs on
+  2026-12-05; its other two failures are fixed (crime-flows: the inversion is the engine's, Orgnar now faces the host).
+  Twice in those 22: "the host makes no noise (a bump's is over)" timed out (8 s) after the fresh witness was placed
+  at the first one's spot, 100 units before the host; the step now explains itself with the witness's `sight` readout
+  (distance, noise and its timer).
+- `guest-guard-arrest-fine`, failed 1 of 10 on 2026-12-05 after passing every crime step: "the guest follows the host's
+  weather and calendar" timed out (5 s) in the end comparison, after the fine's tether travel and `coc QASmoke` (both
+  games on weather `10A241`, the hours 0.02 apart at the failure). The comparison now says what differed.
 - `dialogue-lucan-claw-under-stress`, failed 1 of 5: Lucan's line said twice on the host, not on the guest's copy.
-- `guest-ivarstead-jail-mouse`, failed 1 of 5: "[client] shows server actor D" timed out (15 s).
+- `guest-ivarstead-jail-mouse`, failed 1 of 5: "[client] shows server actor D" timed out (15 s), the guest never showing
+  the enabled Ivarstead guard's copy. Not seen in 14 runs on 2026-12-05 (its blind guard placement fixed then).
 
 ## Test tools
 

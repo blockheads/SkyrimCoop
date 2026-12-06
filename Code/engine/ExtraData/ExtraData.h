@@ -30,6 +30,7 @@ enum class ExtraDataType : uint32_t
     OpenCloseActivateRef = 0x68,
     PackageData = 0x6C, // ExtraPackageData: ExtraPackage's package data; saved only with ExtraPackage beside it (42528)
     AliasInstanceArray = 0x88,
+    PromotedRef = 0x8C, // ExtraPromotedRef: the owners holding the reference persistent (15330, 12059)
     OutfitItem = 0x8E,
     TextDisplayData = 0x99,
     Enchantment = 0x9B,

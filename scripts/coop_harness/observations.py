@@ -19,7 +19,7 @@ from .common import (
     SYNCED_QUEST_FLAGS,
 )
 from .errors import TestFailure
-from .comparisons import (GRAPH_PAIRS_REFRESH, GraphApart, SLIDE_DISTANCE, choose_pairs, active_states, compare_actors, graph_apart_line, head_track_one_sided, dialogue_differences, drawn_walks, refused_replays,
+from .comparisons import (GRAPH_PAIRS_REFRESH, GraphApart, SLIDE_DISTANCE, choose_pairs, active_states, compare_actors, add_to_trails, graph_apart_line, head_track_one_sided, dialogue_differences, drawn_walks, refused_replays,
                           sliding_actors, unwatched_games)
 from .utilities import log
 
@@ -210,8 +210,9 @@ class Observations:
         except Exception as error:  # a log line's own failure never fails the flow
             return f"not read: {error}"
 
-    def find_desyncs(ctx):
-        """Compares both games once. Returns a list of (key, message)."""
+    def find_desyncs(ctx, trails=None):
+        """Compares both games once. Returns a list of (key, message). `trails` (lasting_desyncs) gathers each owner's
+        positions as it goes."""
         _game = ctx.game()
         worlds = {}
         for instance, game in (("", "host"), ("client", "client")):
@@ -220,14 +221,15 @@ class Observations:
             if "world" not in status:
                 raise ctx.failure(f"{game} game reports no world snapshot (old DLL or not running)")
             worlds[game] = status["world"]
-        return compare_actors(worlds)
+        recent = add_to_trails(trails, worlds, time.monotonic()) if trails is not None else None
+        return compare_actors(worlds, recent)
 
     def lasting_desyncs(ctx, samples=int(DESYNC_WINDOW / DESYNC_INTERVAL) + 1, interval=DESYNC_INTERVAL, known=()):
         """{key: message}: only differences seen in every sample count (copies legitimately lag for a moment), without
         the `known` keys (a scene's own start: ReproActions.scene)."""
-        persistent = None
+        persistent, trails = None, {}
         for index in range(samples):
-            current = {k: v for k, v in ctx.find_desyncs() if k not in known}
+            current = {k: v for k, v in ctx.find_desyncs(trails) if k not in known}
             persistent = current if persistent is None else {k: v for k, v in current.items() if k in persistent}
             if not persistent:
                 return {}

@@ -24,7 +24,7 @@ struct IGraphTarget
     [[nodiscard]] virtual std::vector<uint32_t> Words() = 0;
     virtual void WriteWords(std::span<const uint32_t> aWords) = 0;
     virtual void SetSeed(const GraphSeed& acSeed) = 0;
-    [[nodiscard]] virtual bool LoadPoint(const Payloads::GraphSyncPoint& acPoint) = 0; // its state (63602), seed, counters
+    [[nodiscard]] virtual bool LoadPoint(const Payloads::GraphSyncPoint& acPoint) = 0; // its state (63602), seed, counters, its actor's sit state
     virtual void SendEvent(uint16_t aEventId) = 0;                        // 63591, as the copy's replay
     // The event's clip files loading into a process's set, as its owner's process did (ActionClips): null when it
     // needs none or has them. A clip started without its file lasts 0.0133 s (59263).

@@ -356,6 +356,26 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   NPC to the reference the cell made again and destroyed it there (19529, 12095), under the old reference or a held
   copy. Caught with the heap guard on 0x268-byte blocks; a temporary base is no longer recorded (`BaseChange.h`,
   UnitTests `[base-change]`, `leveled-copy-base.md`).
+- **Done 2026-12-06: a copy of an owner seated before its stream sits** (`seated-owner-copy-sits`,
+  `follower-travels-with-anchor`). A copy took its sit state from the spawn's snapshot, read before an NPC's instant
+  chair enter at a cell's load; its stream began after. Each graph sync point now carries the owner's sit state and
+  the copy takes it with the point (`actor-state.md`; GameTests "An owner seated before its copy's stream begins is
+  seated on its copy").
+- **Done 2026-12-05: river flows and the trail** (agent/copy-combat-ai). `copy-leaves-water-with-owner` and
+  `dive-client-player` turn the combat AI off before arriving and end every fight against the host's player after
+  the trip home (`StopCombatAlarmOnActor`, 41340); the end comparison counts a copy on its owner's trail of the window
+  as behind (`comparisons.on_trail`).
+- **Done 2026-12-05: a player's copy stays in combat with its player** (`copy-leaves-water-with-owner`,
+  `dive-client-player`; `copy-in-combat-foe-left-behind`, 2 of 2 failing). A party travel's `MoveTo` resets the copy's
+  AI (37313), which stops its held fight in a later task; and with its foes left behind no group could start (46873
+  wants a target). The engine's stop now puts the owner's state back (`HookStopCombat`, `CopyRecords::ApplyAgain`),
+  and a copy whose owner fights none of this game's actors holds an empty group (`combat-targets.md`, "Foes left
+  behind, and a warp"; GameTests "A player's copy stays in combat with its player whose foes are left behind").
+- **Done 2026-12-05: a held copy outlives a quest alias's let-go** (`copy-unloads-with-stored-package`, 2 of 2 failing).
+  A held copy was kept persistent by the flag alone (19597); an alias's `DemoteReference` (15331) counted only itself,
+  cleared that flag and unloaded the copy under its hold (saved, out of its cell, its handle freed). The guest now holds
+  it as one more owner (`IActorIdentity::KeepActor`, 15330) until the session ends (`copy-lifecycle.md`, "A held copy
+  and a quest alias"; GameTests "A held copy a quest alias lets go stays kept for the session").
 - **Done 2026-12-04: party items and barter** (agent/party-items-barter, the duo flows of the run of 2026-12-03).
   - A script's or the console's `RemoveItem` with no list takes the party's named stack once no loose one is left
     (16059); our hook now sends what it took, so the mirrors go too (`inventory-changes.md`, "A removal given no
@@ -481,6 +501,28 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 
 ### Tests and harness
 
+- **2026-12-06: a player's drop a quest takes stays its owner's.** The host's drop beside a bystander starts a drop
+  quest (`WIRemoveItem02`, started by the `REMP` event) whose alias takes it: a guest's pickup made it a party item,
+  and the bystander handing it back gave the guest a copy as a story gift. An alias filled from the event of a quest
+  started by the player's drop no longer makes an item the party's (`PartyItems::AliasBrings`, `TESQuest::startEvent`
+  read in `TESQuest::Load`). Fast: two `[party-items]` flows and a unit test; duo: `dropped-item-guest-takes`,
+  `dropped-item-handed-back`. `inventory-changes.md`, "A player's drop a quest takes".
+- **2026-12-05: the crime flows of the timed run.** All four failed on their own staging, not on crime:
+  `guest-guard-arrest-fine` took all from the test-room chest after `guest-container-theft-is-stolen` had emptied it,
+  so nothing was stolen and no crime reached the host (both timed-run failures followed that flow; the order
+  reproduces it): the flow stocks the chest with the guard's sweetrolls and checks they were taken.
+  `guest-theft-bounty-message`'s bystander was moved 180 units north of the guest through the archway's wall and fell
+  out of the world: `stand_witness` takes the first bearing the player's `surroundings` rays find clear (new verb
+  `stand_by`), and the flow, re-recorded, stages in the open hall. `guest-ivarstead-jail-mouse` set the guard 100
+  units along x into walls: it stands beside the guest now, out of its way (`stand_by(aside_of=)`).
+  `guest-murder-party-alarm` turned Orgnar north whichever side the host stood; he faces the host. Its lock-order
+  inversion is the engine's path arbiter / combat group pair (`re/systems/lock-order.md`), `[ours]` only through the
+  pass-through `HookUpdateCombatGroup`, now listed. The harness's `surroundings` takes its spot as `spot`: an `at`
+  field schedules any request (`Commands.cpp`), so it never arrived. Harness tests: "stand_by takes a clear bearing",
+  "guard_arrest stocks the chest it steals from", and guest_theft's facing and spacing. The bounty flow's host dropped its dagger beside a bystander, which can start
+  `WIRemoveItem02` (the entry above); it is placed now, 6 of 6. A failed Ivarstead flow left the host invisible, so
+  the next flow's witness never saw it: the baseline reset clears invisibility. Left in `bugs.md`: the murder flow's
+  lying Prisoner and Ivarstead's missing guard copy, neither seen again in a dozen runs each.
 - **2026-12-04: the save/reload flows of the timed run.** `host-menu-loads-party` picked a leftover quicksave: its
   "newer" console save is no Load row (only this playthrough's are) and a second quicksave replaces the first; the newer
   row is now a Journal save, and the flow checks the party loads the chosen save (`save-game.md`, "The Load menu's

@@ -258,6 +258,93 @@ SCENARIO("A guest joining carries the party's quest items, not stale ones it bro
     CHECK(guest.CountOf(FakeEngine::kPlayer, kSword) == 0);
 }
 
+// Seen 2026-12-05 (guest-theft-bounty-message): the host's drop beside a bystander started WIRemoveItem02 (18965),
+// whose Item alias is filled from the story event with the dropped reference; the guest's pickup made it the party's.
+SCENARIO("A player's drop a quest started by the drop takes stays its finder's own", "[party-items]")
+{
+    static constexpr uint32_t kCell = 0x00031D2E;
+    Party party(1, [](FakeEngine& aEngine) {
+        aEngine.Actors.at(FakeEngine::kPlayer).Cell = kCell;
+        aEngine.LoadCell(kCell);
+        aEngine.FormNames[kSword] = "Iron Sword";
+    });
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& guest = Party::Engine(party.Guest());
+    party.Until([&] { return PlayerCopies(host).size() == 1 && PlayerCopies(guest).size() == 1; }, "each game has the other's player");
+    Inventory::Entry sword;
+    sword.BaseId = GameId(0, kSword);
+    sword.Count = 1;
+    const auto cDropsForQuest = [&] {
+        party.As(party.Host(), [&] {
+            const uint32_t cId = 0xFF000000 | host.CreateLoose(sword, kCell)->BaseId;
+            host.Loose.at(cId).Alias = FakeEngine::AliasStack{0x18965, 0, false, 3, PartyItems::cPlayerDropEvent};
+        });
+    };
+    WHEN("the guest picks it up")
+    {
+        cDropsForQuest();
+        party.Until([&] { return guest.Loose.size() == 1; }, "the sword lies in the guest's world");
+        party.As(party.Guest(), [&] { guest.PicksUp(guest.Loose.begin()->first); });
+        party.Until([&] { return host.CountOf(PlayerCopies(host)[0], kSword) == 1 && guest.CountOf(FakeEngine::kPlayer, kSword) == 1; },
+                    "the guest and its copy on the host carry the sword", [&] { return Swords({&party.Host(), &party.Guest()}); });
+        THEN("it is the guest's own: the host's player has none, nobody's is tagged")
+        {
+            const auto cUntil = GameClock::Now() + std::chrono::milliseconds(300);
+            party.Until([&] { return GameClock::Now() > cUntil; }, "a while passes");
+            INFO(Swords({&party.Host(), &party.Guest()}));
+            CHECK(host.CountOf(FakeEngine::kPlayer, kSword) == 0);
+            CHECK(guest.CountOf(PlayerCopies(guest)[0], kSword) == 0);
+            CHECK(PartyCopies(guest, FakeEngine::kPlayer) == 0);
+            CHECK(PartyCopies(host, PlayerCopies(host)[0]) == 0);
+        }
+    }
+    WHEN("the host's player picks it up")
+    {
+        cDropsForQuest();
+        party.As(party.Host(), [&] { host.PicksUp(host.Loose.begin()->first); });
+        party.Until([&] { return guest.CountOf(PlayerCopies(guest)[0], kSword) == 1; }, "the guest's copy of the host carries the sword");
+        THEN("it is the host's own: the guest gets no mirror")
+        {
+            const auto cUntil = GameClock::Now() + std::chrono::milliseconds(300);
+            party.Until([&] { return GameClock::Now() > cUntil; }, "a while passes");
+            INFO(Swords({&party.Host(), &party.Guest()}));
+            CHECK(guest.CountOf(FakeEngine::kPlayer, kSword) == 0);
+            CHECK(PartyCopies(host, FakeEngine::kPlayer) == 0);
+        }
+    }
+}
+
+// Seen 2026-12-06 (duo, WIRemoveItem02): Orgnar picked the host's dropped dagger up and his quest's script handed it
+// back; the guest got a copy as the story's gift.
+SCENARIO("A player's drop a quest's script hands back is no gift: nobody else gets a copy", "[party-items]")
+{
+    static constexpr uint32_t kOrgnar = 0x00013479;
+    static constexpr uint32_t kCell = 0x00031D2E;
+    Party party(1, [](FakeEngine& aEngine) {
+        aEngine.Actors.at(FakeEngine::kPlayer).Cell = kCell;
+        aEngine.LoadCell(kCell);
+        aEngine.FormNames[kSword] = "Iron Sword";
+    });
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& guest = Party::Engine(party.Guest());
+    party.Until([&] { return PlayerCopies(host).size() == 1 && PlayerCopies(guest).size() == 1; }, "each game has the other's player");
+    uint32_t orgnar = 0;
+    party.As(party.Host(), [&] {
+        orgnar = host.LoadNpc(kOrgnar, kCell, {30.f, 40.f, 0.f});
+        host.AliasCreatesIn(orgnar, kSword, {.Quest = 0x18965, .Stage = 0, .QuestObject = false, .FillType = 3, .QuestEvent = PartyItems::cPlayerDropEvent});
+    });
+    party.Until([&] { return guest.CopiesOf(kOrgnar).size() == 1 && guest.CountOf(guest.CopiesOf(kOrgnar)[0], kSword) == 1; }, "the guest sees Orgnar hold it");
+    party.As(party.Host(), [&] { host.QuestMovesStack(orgnar, FakeEngine::kPlayer, kSword, 1); });
+    party.Until([&] { return guest.CountOf(PlayerCopies(guest)[0], kSword) == 1; }, "the guest's copy of the host carries the sword");
+    const auto cUntil = GameClock::Now() + std::chrono::milliseconds(300);
+    party.Until([&] { return GameClock::Now() > cUntil; }, "a while passes");
+    INFO(Swords({&party.Host(), &party.Guest()}));
+    CHECK(host.CountOf(FakeEngine::kPlayer, kSword) == 1);
+    CHECK(guest.CountOf(FakeEngine::kPlayer, kSword) == 0);
+    CHECK(host.CountOf(PlayerCopies(host)[0], kSword) == 0);
+    CHECK(PartyCopies(host, FakeEngine::kPlayer) == 0);
+}
+
 SCENARIO("A guest picks up a quest object: the party holds the quest item, every player carries it", "[party-items]")
 {
     static constexpr uint32_t kClaw = 0x00039647; // the Golden Claw, MS13's GoldenClaw alias holding it

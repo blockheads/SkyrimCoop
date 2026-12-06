@@ -21,6 +21,10 @@ struct IActorIdentity
     // Kept by the engine when its cell unloads: another player's copy, which travels with the party.
     // Sets persistence and returns its previous value.
     virtual bool SetActorPersistent(uint32_t aFormId, bool aPersistent = true) noexcept = 0;
+    // Held persistent by this mod as one more owner of the reference (PromoteReference 15330), beside a quest's; false:
+    // our hold ends (DemoteReference 15331), the engine unloading it if nobody else holds it and its cell is detached.
+    // Keeping: whether the hold was taken.
+    virtual bool KeepActor(uint32_t aFormId, bool aKeep) noexcept = 0;
     /// True for copies (another game owns them), false for actors this game simulates.
     virtual bool IsActorCopy(uint32_t aFormId) const noexcept = 0;
     // A player's character, here or a copy.

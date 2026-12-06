@@ -2,6 +2,7 @@
 #include <ActorExtension.h>
 #include <Animation/BSAnimationUpdateData.h>
 #include <animation/ActorClipSets.h>
+#include <animation/ActorStateRules.h>
 #include <animation/DeferredClips.h>
 #include <animation/GraphStream.h>
 #include <animation/ReplayState.h>
@@ -230,6 +231,7 @@ struct SkyrimGraphTarget final : IGraphTarget
         // Its owner's walk to come: the restore's own walk cleared it (60079).
         Graph.behaviorGraph->stateOrTransitionChanged = acPoint.ActiveNodesChanged;
         SetSeed(acPoint.Seed);
+        Graph.holder->actorState.flags1 = ActorStateRules::WithSit(Graph.holder->actorState.flags1, acPoint.Sit);
         return true;
     }
     void SendEvent(uint16_t aEventId) override
@@ -372,6 +374,7 @@ void HookBehaviourUpdate(hkbBehaviorGraph* apBehaviour, hkEventContext* apContex
         point.ClipSets = HeldClipSets(*pGraph);
         for (const auto& cHeld : AnimationObjects::Of(*pGraph->holder))
             point.AnimObjects.emplace_back(cHeld.AnimObject, cHeld.Drawn);
+        point.Sit = ActorStateRules::SitOf(pGraph->holder->actorState.flags1);
         streams.AddPoint(cFormId, std::move(point));
     }
     streams.OnUpdate(cFormId, streams.Tick(), aStep, Words(*pGraph), Seed(*pGraph), pGraph);

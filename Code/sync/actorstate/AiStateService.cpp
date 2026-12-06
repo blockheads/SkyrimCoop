@@ -37,6 +37,7 @@ AiStateService::AiStateService(World& aWorld, entt::dispatcher& aDispatcher, Tra
         [this](uint32_t aFormId) -> std::optional<std::string> { return ToPartBytes(ReadState(aFormId)); });
     Listen<UpdateEvent, &AiStateService::OnUpdate>(m_connections, aDispatcher, this);
     Listen<AiStateChangeEvent, &AiStateService::OnAiStateChange>(m_connections, aDispatcher, this);
+    Listen<CopyCombatStoppedEvent, &AiStateService::OnCopyCombatStopped>(m_connections, aDispatcher, this);
     Listen<DisconnectedEvent, &AiStateService::OnDisconnected>(m_connections, aDispatcher, this);
     Listen<ReferenceLoadedEvent, &AiStateService::OnReferenceLoaded>(m_connections, aDispatcher, this);
     Listen<Copy3DEvent, &AiStateService::OnCopy3D>(m_connections, aDispatcher, this);
@@ -127,6 +128,12 @@ void AiStateService::OnAiStateChange(const AiStateChangeEvent& acEvent) noexcept
         if (!acEvent.ActorId || acEvent.ActorId == cFormId)
             SendOwned(cFormId, view.get<LocalComponent>(cEntity).Id);
     }
+}
+
+void AiStateService::OnCopyCombatStopped(const CopyCombatStoppedEvent& acEvent) noexcept
+{
+    if (const auto cSessionId = Utils::GetSessionIdByFormId(acEvent.ActorId))
+        m_records.ApplyAgain(*cSessionId, RecordKind::kAiState);
 }
 
 void AiStateService::SendOwned(uint32_t aFormId, uint32_t aSessionId) noexcept

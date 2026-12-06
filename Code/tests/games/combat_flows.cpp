@@ -14,6 +14,8 @@ constexpr uint32_t kFireboltProjectile = 0x0010FBED;
 constexpr uint32_t kStormBolt = 0x000E4CB7;  // StormCallLightningBolt01, cast by magicProjectileStormScript
 constexpr uint32_t kStormBoltProjectile = 0x000E4CB5; // ShockBoltAimStorm, a beam that makes no explosion
 constexpr uint32_t kStormActivator = 0xFF000900; // the script's PlaceAtMe'd activator in the sky
+constexpr uint32_t kVilkas = 0x0001A695, kVilkasBase = 0x0001A694;
+constexpr uint32_t kSinkhole = 0x0009C5E1; // another interior
 
 } // namespace
 
@@ -246,4 +248,34 @@ SCENARIO("A player's copy is in combat while a group targets its player, with no
     party.As(party.Host(), [&] { host.GroupTargets(wolf, {PlayerCopy(host)}); });
     party.Until([&] { return guest.GetActorAiFields(PlayerCopy(guest)).CombatState == 0; },
                 "out of combat once no group targets its player");
+}
+
+SCENARIO("A player's copy stays in combat with its player whose foes are left behind", "[combat][copy-combat]")
+{
+    // Skyrim (copy-leaves-water-with-owner, dive-client-player): the river's wolves fight the host's player, the party
+    // leaves them; their group still targets the host's player (in combat, regen 1.75) where no copy of them is.
+    Party party(1, [](FakeEngine& aEngine) {
+        SmokeWorld(aEngine);
+        aEngine.PlaceNpc(kVilkas, kVilkasBase, kSmoke, {100.f, 0.f, 0.f});
+    });
+    FakeEngine& host = Party::Engine(party.Host());
+    FakeEngine& guest = Party::Engine(party.Guest());
+    party.Until([&] { return guest.IsActorCopy(kVilkas) && PlayerCopy(guest) != 0; }, "each game has the other's actors");
+
+    party.As(party.Host(), [&] { host.Fights(kVilkas, FakeEngine::kPlayer); });
+    party.Until([&] { return guest.GetActorAiFields(PlayerCopy(guest)).CombatState == 1; }, "the host's player's copy is in combat");
+
+    party.As(party.Host(), [&] { host.PlayerTravels(kSinkhole, {10.f, 10.f, 0.f}); });
+    party.Until([&] { return guest.Actors.at(FakeEngine::kPlayer).Cell == kSinkhole && guest.Actors.at(PlayerCopy(guest)).Cell == kSinkhole; },
+                "the party arrives in the sinkhole");
+    party.Run(2000.0);
+    REQUIRE(host.GetActorAiFields(FakeEngine::kPlayer).CombatState == 1);
+    THEN("its copy is in combat with it, holding a group with no target here")
+    {
+        CHECK(guest.GetActorAiFields(PlayerCopy(guest)).CombatState == 1);
+        party.Agree("the games agree on the host's player in combat");
+    }
+
+    party.As(party.Host(), [&] { host.Fights(kVilkas, 0); });
+    party.Until([&] { return guest.GetActorAiFields(PlayerCopy(guest)).CombatState == 0; }, "out of combat with its player");
 }

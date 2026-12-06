@@ -544,7 +544,7 @@ void FakeEngine::PicksUp(uint32_t aObject)
     }
     Inventory::Entry cItem = it->second.Item;
     cItem.IsQuestItem = it->second.QuestObject;
-    const bool cAliasHeld = it->second.Alias.has_value() || it->second.QuestObject;
+    const bool cAliasHeld = it->second.QuestObject || (it->second.Alias && it->second.Alias->Brings());
     if (it->second.Alias)
         AliasStacks[{kPlayer, ::ItemForm(cItem.BaseId)}] = *it->second.Alias;
     // PlayerCharacter::PickUpObject (40533), before the item goes: a created item's StealAlarm names a loaded actor
@@ -636,7 +636,7 @@ bool FakeEngine::TakeQuestObject(const GameId& acObject)
 {
     const uint32_t cId = 0xFF000000 | acObject.BaseId;
     const auto it = acObject.ModId == ObjectChange::kCreatedModId ? Loose.find(cId) : Loose.end();
-    if (it == Loose.end() || (!it->second.QuestObject && !it->second.Alias))
+    if (it == Loose.end() || !(it->second.QuestObject || (it->second.Alias && it->second.Alias->Brings())))
         return false;
     PicksUp(cId);
     return true;
@@ -688,6 +688,14 @@ void FakeEngine::AliasCreatesIn(uint32_t aHolder, uint32_t aItem, const AliasSta
     AliasStacks[{aHolder, aItem}] = acAlias;
 }
 
+void FakeEngine::QuestMovesStack(uint32_t aFrom, uint32_t aTo, uint32_t aItem, int32_t aCount)
+{
+    const int cFunctor = 0;
+    StoryGifts::Queued(StoryGifts::Queue::kPostRender, &cFunctor, true, true);
+    const StoryGifts::Run cRun(&cFunctor);
+    MovesStack(aFrom, aTo, aItem, aCount);
+}
+
 void FakeEngine::MovesStack(uint32_t aFrom, uint32_t aTo, uint32_t aItem, int32_t aCount, bool aSteal)
 {
     // The list moves whole (0x14022C310): its alias is re-keyed to the new holder before the removal below.
@@ -727,7 +735,9 @@ void FakeEngine::MovesStack(uint32_t aFrom, uint32_t aTo, uint32_t aItem, int32_
     if (!ScopedInventoryOverride::IsOverriden())
     {
         InventoryChangeEvent arrival(aTo, stack);
-        arrival.AliasHeld = alias.has_value();
+        arrival.AliasHeld = alias && alias->Brings();
+        // As our add hooks: a stack only a drop's quest holds is no gift (ExtraDataList::HeldOnlyByDropQuest).
+        arrival.StoryGiven = StoryGifts::Giving() && !(alias && !arrival.AliasHeld);
         World::Get().GetRunner().Trigger(std::move(arrival));
     }
     {

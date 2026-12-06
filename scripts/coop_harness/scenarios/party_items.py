@@ -2,7 +2,7 @@
 player carrying a mirror named "[Q] <name>"; a drop or a store takes it from everyone, a pickup or a take gives it back
 to everyone. A key or the story's gift is copied: every player gets its own, plain. Each step is checked on every
 player: each game's own player and its copy of the other."""
-from ..common import ACTIVATE_KEY, DOWN_KEY, FORM_DELETED, FORM_DISABLED, MENU_RIGHT_KEY, SMALL_CHEST, TAB_KEY, UP_KEY
+from ..common import ACTIVATE_KEY, BASELINE_SAVE, DOWN_KEY, FORM_DELETED, FORM_DISABLED, MENU_RIGHT_KEY, SMALL_CHEST, TAB_KEY, UP_KEY
 from ..errors import TestFailure
 from ..utilities import log
 
@@ -494,6 +494,82 @@ def scenario_guest_items_reach_quest_count(ctx):
     finally:
         items_cleanup(ctx, NIGHTSHADE, lying)
         ctx.console_on("", "set FFR04NightshadeCount to 0")
+
+
+# WIRemoveItem02 and 05 (story manager node 18967, on the player's drop): their Item alias is filled from the event
+# with the dropped reference, their Bystander by conditions (Orgnar's voice fits both).
+DROP_QUESTS, ORGNAR, IRON_DAGGER = (0x18965, 0x35B67), "13479", 0x1397E
+
+
+def quest_takes_drop(ctx, freeze):
+    """The host's drop beside Orgnar that a drop quest notices; `freeze`: Orgnar held before he picks it up."""
+    # A drop quest that ran waits 288 game hours (its node's reset): the baseline save has run none.
+    ctx.retry(BASELINE_SAVE)
+    ctx.name_players()
+    for game in ("", "client"):
+        if held := ctx.item_count(game, 0x14, IRON_DAGGER) or 0:
+            ctx.console_on(game, f"player.removeitem {IRON_DAGGER:X} {held}")
+    ctx.console_on("", "set WIEventChance to 100")
+    ctx.console_on("", "set WINextRemoveItem to 0")
+    ctx.stage({"npcs": [{"name": "bystander", "base": ORGNAR, "frozen": False}]})
+    ctx.stage({"players": {"host": {"near": "bystander", "gap": 150}}})
+    dagger = ctx.drop_item("host", f"{IRON_DAGGER:X}", "dagger")["host"]
+    holds = lambda quest: (dagger, "Item") in ctx.quest_snapshot("", quest)["aliases"].values()
+    quest = ctx.wait_for(f"a drop quest's Item alias holds the dagger {dagger:X}",
+                         lambda: next((quest for quest in DROP_QUESTS if holds(quest)), None), 10)
+    if freeze:
+        ctx.freeze("", "bystander")
+    return quest
+
+
+def drop_quest_cleanup(ctx):
+    ctx.unstage()
+    for quest in DROP_QUESTS:
+        ctx.console_on("", f"stopquest {quest:X}")
+    ctx.console_on("", "set WIEventChance to 30")
+    for game in ("", "client"):
+        if held := ctx.item_count(game, 0x14, IRON_DAGGER) or 0:
+            ctx.console_on(game, f"player.removeitem {IRON_DAGGER:X} {held}")
+
+
+def daggers(ctx):
+    return (f"host's player {ctx.item_count('', 0x14, IRON_DAGGER)}, its copy of the guest "
+            f"{ctx.item_count('', ctx.player_copy(''), IRON_DAGGER)}, guest's player {ctx.item_count('client', 0x14, IRON_DAGGER)}")
+
+
+def scenario_dropped_item_guest_takes(ctx):
+    """The host drops a dagger beside a bystander, whose drop quest's alias takes it; the guest picks it up: the
+    guest's own, no party item (inventory-changes.md, "A player's drop a quest takes")."""
+    # hand-written: played through the MCP first (2026-12-06), the bystander frozen so the guest's pickup comes first
+    try:
+        quest_takes_drop(ctx, freeze=True)
+        ctx.stage({"players": {"guest": {"near": "dagger", "gap": 100}}})
+        ctx.use("client", "dagger")
+        ctx.wait_for("the guest and its copy on the host carry the dagger",
+                     lambda: ctx.item_count("client", 0x14, IRON_DAGGER) == 1 and ctx.item_count("", ctx.player_copy(""), IRON_DAGGER) == 1,
+                     10, explain=lambda: daggers(ctx))
+        # A party item's real stack lands on the host's player in the frame its copy's count changes.
+        if ctx.item_count("", 0x14, IRON_DAGGER) or ctx.item_count("client", 0x14, IRON_DAGGER) != 1:
+            raise ctx.failure(f"the dagger became the party's, not the guest's own: {daggers(ctx)}")
+    finally:
+        drop_quest_cleanup(ctx)
+
+
+def scenario_dropped_item_handed_back(ctx):
+    """The host drops a dagger beside a bystander, who picks it up and hands it back (WIRemoveItem02's script): the
+    host's own again, the guest gets no copy as a story gift."""
+    # hand-written: played through the MCP first (2026-12-06)
+    try:
+        if quest_takes_drop(ctx, freeze=False) != DROP_QUESTS[0]:
+            raise ctx.failure("WIRemoveItem05 took the drop, not 02: its bystander keeps the item")
+        # The host's change and a gift leave in order: the guest's copy of the host shows the one, the gift came or never will.
+        ctx.wait_for("the host's player and the guest's copy of it carry the dagger again",
+                     lambda: ctx.item_count("", 0x14, IRON_DAGGER) == 1 and ctx.item_count("client", ctx.player_copy("client"), IRON_DAGGER) == 1,
+                     30, explain=lambda: daggers(ctx))
+        if ctx.item_count("client", 0x14, IRON_DAGGER):
+            raise ctx.failure(f"the guest got a copy of the host's own dagger as a story gift: {daggers(ctx)}")
+    finally:
+        drop_quest_cleanup(ctx)
 
 
 def items_cleanup(ctx, item, lying):

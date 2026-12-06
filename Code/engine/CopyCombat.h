@@ -22,15 +22,15 @@ enum class Step : uint8_t
 {
     kNone,
     kStart, // a new group and controller (46873), the owner's group not here yet
+    kStartEmpty, // the owner fights none of this game's actors: a group with no target (46899, then 46874)
     kJoin,  // the group another copy of the owner's group holds (46874)
     kStop,  // its owner left its group, or the controller holds another key (StopCombat 38566)
 };
 
-// Membership follows the owner's group (`aOwnerKey`, 0 none), not its combat state: 41240 lists a member out of
-// combat too. A controller holding another key (a fight it had while this game's, a key change) is stopped first.
-// A player's copy too: its controller holds its player's own group (the player has no controller of its own).
+// Membership follows the owner's group (`aOwnerKey`), not its combat state (41240 lists a member out of combat).
+// No target here and its owner in combat: an empty group (46899, 46874; 46873 needs a target). combat-targets.md.
 [[nodiscard]] constexpr Step Next(uint64_t aOwnerKey, uint64_t aHeldKey, bool aHasController, bool aOwnerGroupHere,
-                                  bool aHasTarget) noexcept
+                                  bool aHasTarget, bool aOwnerInCombat) noexcept
 {
     if (aHasController)
         return aOwnerKey && aHeldKey == aOwnerKey ? Step::kNone : Step::kStop;
@@ -38,7 +38,9 @@ enum class Step : uint8_t
         return Step::kNone;
     if (aOwnerGroupHere)
         return Step::kJoin;
-    return aHasTarget ? Step::kStart : Step::kNone;
+    if (aHasTarget)
+        return Step::kStart;
+    return aOwnerInCombat ? Step::kStartEmpty : Step::kNone;
 }
 
 // IsInCombat (38562) is a controller whose +0x43 is clear: set while its owner is out of combat, still in its group.

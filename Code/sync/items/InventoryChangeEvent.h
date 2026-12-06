@@ -36,7 +36,7 @@ struct InventoryChangeEvent
     bool UpdateClients = true;
     // Added by a quest's script (a quest, alias, dialogue line or scene): the story gave it (party-items.md).
     bool StoryGiven = false;
-    // Its stack a quest alias holds (ExtraAliasInstanceArray): the party's, a quest object or not (shared-items.md).
+    // A quest alias holds its stack, not only a drop's quest (PartyItems::AliasBrings): the party's.
     bool AliasHeld = false;
     // A quest's script's EquipItem added and put it on (ScriptEquips): every player wears its party copy.
     bool StoryWorn = false;

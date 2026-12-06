@@ -41,9 +41,10 @@ def scenario_copy_leaves_water_with_owner(ctx):
     on the client swims while it does and stops swimming with it, though a copy's own controller never gets the
     support that ends a swim (Character::sub_37946, docs/progress.md)."""
     _game = ctx.game()
-    ctx.both_go("river", RIVER_CELL)
+    # The river's wildlife stays out of it (tcai, from before the arrival until the party is home: dive_roundtrip).
     ctx.console_on("", "tcai")
     try:
+        ctx.both_go("river", RIVER_CELL)
         for name, spot in (("", RIVER_SPOT), ("client", RIVER_BANK)):
             for axis, value in zip("xyz", spot):
                 ctx.console_on(name, f"player.setpos {axis} {value}")
@@ -58,8 +59,13 @@ def scenario_copy_leaves_water_with_owner(ctx):
         ctx.wait_for("[client] the host's character stops swimming with it", lambda: not ctx.water("client", copy).get("swimming"), 10, _game=_game)
         ctx.hold()
     finally:
-        ctx.console_on("", "tcai")
-        ctx.both_go(HOME_CELL)
+        try:
+            ctx.both_go(HOME_CELL)
+        finally:
+            ctx.console_on("", "tcai")
+            # A fight the wildlife started keeps the host's player as its group's target past the trip home, its AI
+            # frozen: every fight against it ends (ProcessLists::StopCombatAndAlarmOnActor 41340).
+            ctx.console_on("", "player.stopcombatalarmonactor")
 
 
 def scenario_dive_client_player(ctx):

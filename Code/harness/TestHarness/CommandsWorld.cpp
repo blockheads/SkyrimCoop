@@ -534,11 +534,12 @@ nlohmann::json Quest(Harness&, const nlohmann::json& acRequest)
         return Error("no such quest");
     auto aliases = nlohmann::json::array();
     for (const auto& cAlias : cState->Aliases)
-        aliases.push_back({{"id", cAlias.Id}, {"name", cAlias.Name}, {"ref", cAlias.Ref}, {"base", cAlias.Base}, {"location", cAlias.Location}});
+        aliases.push_back({{"id", cAlias.Id}, {"name", cAlias.Name}, {"ref", cAlias.Ref}, {"fill_type", cAlias.FillType}, {"base", cAlias.Base}, {"location", cAlias.Location}});
     return {{"ok", true},
             {"flags", cState->Flags},
             {"current_stage", cState->CurrentStage},
             {"already_run", cState->AlreadyRun},
+            {"start_event", cState->StartEvent},
             {"stages", cState->Stages},
             {"objectives", cState->Objectives},
             {"aliases", aliases}};
@@ -567,9 +568,11 @@ nlohmann::json QuestForceAlias(Harness&, const nlohmann::json& acRequest)
 // cell the reference is stored and collected, its aliases kept in its stored changes.
 nlohmann::json DemoteReferenceCommand(Harness&, const nlohmann::json& acRequest)
 {
-    if (!EngineCalls::DemoteReference(acRequest.value("ref", 0u), acRequest.value("owner", 0u)))
-        return Error("no such reference or owner, or the reference is still held");
-    return {{"ok", true}};
+    const auto cLetGo = EngineCalls::DemoteReference(acRequest.value("ref", 0u), acRequest.value("owner", 0u));
+    if (!cLetGo)
+        return Error("no such reference or owner");
+    // 15331's result: false while another owner still holds it.
+    return {{"ok", true}, {"let_go", *cLetGo}};
 }
 
 // {"cmd": "global", "global": id}: a global variable's value.
@@ -929,14 +932,14 @@ nlohmann::json Ray(Harness&, const nlohmann::json& acRequest)
     return {{"ok", true}, {"ray", RayJson(*cHit)}};
 }
 
-// {"cmd": "surroundings", "at": [x, y, z], "radius": 500}: what is around a spot (the player's feet by default), as a
+// {"cmd": "surroundings", "spot": [x, y, z], "radius": 500}: what is around a spot (the player's feet by default), as a
 // walking player meets it: the floor below and the ceiling above, and rings of rays at knee (30) and chest (100)
 // height in 16 directions (bearing 0 north, 90 east), each the first collision within the radius.
 nlohmann::json Surroundings(Harness&, const nlohmann::json& acRequest)
 {
     std::array<float, 3> at{};
-    if (acRequest.contains("at"))
-        at = acRequest["at"].get<std::array<float, 3>>();
+    if (acRequest.contains("spot")) // not "at": any request with "at" is scheduled (Commands.cpp)
+        at = acRequest["spot"].get<std::array<float, 3>>();
     else
         World::Get().GetActorBridge().GetActorPosition(0x14, at[0], at[1], at[2]);
     const float cRadius = acRequest.value("radius", 500.f);
@@ -1021,7 +1024,8 @@ nlohmann::json DestructionState(Harness&, const nlohmann::json& acRequest)
 // {"cmd": "actor_place", "actor": id}: where this game has the actor, loaded or not, whether it is a copy here and
 // still loading (kStillLoading: a spawn for it waits), its running package and process level (-1: no process), where the
 // game placed it (home: GetEditorLocation 19514), whether its parent cell is attached here and, for a mount, whether a
-// get-off may dismount at once (mount_point_clear).
+// get-off may dismount at once (mount_point_clear), whether it is persistent (kept as its cell unloads), and its
+// stored package pair (ExtraPackage, ExtraPackageData).
 nlohmann::json ActorPlace(Harness&, const nlohmann::json& acRequest)
 {
     auto& actors = World::Get().GetActorBridge();
@@ -1034,6 +1038,7 @@ nlohmann::json ActorPlace(Harness&, const nlohmann::json& acRequest)
     nlohmann::json home;
     if (const auto cHome = EngineCalls::GetEditorHome(cActor))
         home = {{"world_or_cell", cHome->WorldOrCell}, {"position", {cHome->Position[0], cHome->Position[1], cHome->Position[2]}}};
+    const auto cRuntime = EngineCalls::ReadActorRuntime(cActor);
     return {{"ok", true},
             {"home", home},
             {"cell_attached", EngineCalls::IsParentCellAttached(cActor)},
@@ -1047,7 +1052,10 @@ nlohmann::json ActorPlace(Harness&, const nlohmann::json& acRequest)
             {"copy", actors.IsActorCopy(cActor)},
             {"package", actors.GetActorAiFields(cActor).PackageId},
             {"process_level", cLevel ? int(*cLevel) : -1},
-            {"mount_point_clear", EngineCalls::MountPointClear(cActor).value_or(false)}};
+            {"mount_point_clear", EngineCalls::MountPointClear(cActor).value_or(false)},
+            {"persistent", cRuntime && cRuntime->Persistent},
+            {"extra_package", cRuntime && cRuntime->ExtraPackage},
+            {"extra_package_data", cRuntime && cRuntime->ExtraPackageData}};
 }
 
 // {"cmd": "is_current_package", "actor": id, "package": id}: the condition GetIsCurrentPackage on the actor here.

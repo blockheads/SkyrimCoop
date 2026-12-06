@@ -638,7 +638,7 @@ bool HostEngine::TakeQuestObject(const GameId& acObject) noexcept
     auto* pObject = cFormId ? Cast<TESObjectREFR>(TESForm::GetById(cFormId)) : nullptr;
     PlayerCharacter* pPlayer = PlayerCharacter::Get();
     ExtraDataList* pExtra = pObject ? pObject->GetExtraDataList() : nullptr;
-    if (!pPlayer || !pExtra || pObject->IsDeleted() || pObject->IsDisabled() || !pExtra->Contains(ExtraDataType::AliasInstanceArray))
+    if (!pPlayer || !pExtra || pObject->IsDeleted() || pObject->IsDisabled() || !pExtra->HeldForParty())
         return false;
     pPlayer->PickUpGranted(*pObject, 1);
     return true;

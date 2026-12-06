@@ -201,6 +201,7 @@ struct QuestState
     uint16_t Flags;
     uint16_t CurrentStage;
     bool AlreadyRun;
+    uint32_t StartEvent; // ENAM's code (TESQuest::startEvent)
     std::vector<std::pair<uint16_t, bool>> Stages;      // executed stages: index, done
     std::vector<std::pair<uint16_t, uint8_t>> Objectives; // index, state
     struct Alias
@@ -208,6 +209,7 @@ struct QuestState
         uint32_t Id;
         std::string Name;
         uint32_t Ref;  // the reference filling it (GetAliasedRef 25066), 0 for none or a location alias
+        uint16_t FillType; // BGSBaseAlias::fillType
         uint32_t Base; // that reference's base form
         uint32_t Location; // a location alias's fill (25067), 0 for none or a reference alias
     };
@@ -220,8 +222,8 @@ bool AllowQuestRerun(uint32_t aQuestId) noexcept;
 // aParentId its cell; outdoors: its worldspace and grid cell); false if either is missing.
 bool ForceQuestAlias(uint32_t aQuestId, uint32_t aAliasId, uint32_t aRefId, uint32_t aParentId, int16_t aGridX, int16_t aGridY) noexcept;
 // Lets the owner's hold on a promoted reference go now (DemoteReference 15331): with its cell unloaded the reference
-// stores its changes, aliases included, and is collected; false if either is missing or another owner keeps it.
-bool DemoteReference(uint32_t aRefId, uint32_t aOwnerId) noexcept;
+// stores its changes, aliases included, and is collected; false while another owner keeps it, none if either is missing.
+std::optional<bool> DemoteReference(uint32_t aRefId, uint32_t aOwnerId) noexcept;
 
 // --- Magic ---
 
