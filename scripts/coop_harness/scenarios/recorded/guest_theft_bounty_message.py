@@ -1,7 +1,7 @@
 """A guest steals the host's created dagger owned by Orgnar, seen by a bystander, the far host beside the owner: the party's bounty shows in both games, and the guest's HUD shows the host's "N bounty added to <hold>" line (docs/re/systems/crime.md, "Every player hears the bounty"). Staged in the open hall: a witness stood blind behind the archway's wall fell out of the world (2026-12-05).
 
 Recorded with the repro MCP (docs/design/repro-mcp.md)."""
-# recorded: 20261205-170443-guest-theft-bounty-message.jsonl, 20 calls; a doubled name_players taken out, the bounty and HUD marks read before the theft made variables after review (scripts/check_scenarios.py)
+# recorded: 20261205-170443-guest-theft-bounty-message.jsonl, 20 calls; a doubled name_players taken out, the bounty and HUD marks read before the theft made variables after review, the host's drop made a placed object (scripts/check_scenarios.py)
 NAME = 'guest-theft-bounty-message'
 TAGS = ['crime']
 DOC = 'A guest steals the host\'s created dagger owned by Orgnar, seen by a bystander, the far host beside the owner: the party\'s bounty shows in both games, and the guest\'s HUD shows the host\'s "N bounty added to <hold>" line (docs/re/systems/crime.md, "Every player hears the bounty"). Staged in the open hall: a witness stood blind behind the archway\'s wall fell out of the world (2026-12-05).'
@@ -14,7 +14,8 @@ def run(ctx):
         ctx.use_up_warnings()
         ctx.stage({'npcs': [{'name': 'owner', 'base': '13479', 'frozen': False}, {'name': 'bystander', 'base': '13475', 'frozen': False}]})
         ctx.stage({'players': {'host': {'near': 'bystander', 'gap': 150}}})
-        ctx.drop_item(game='host', item='1397E', name='dagger')
+        # Placed, not dropped: a drop beside a bystander can start WIRemoveItem02, whose alias makes it a party item.
+        ctx.stage({'objects': [{'name': 'dagger', 'base': '1397E'}]})
         ctx.own(target='dagger', owner='13479')
         ctx.stage({'players': {'guest': {'near': 'dagger', 'gap': 100}}})
         ctx.stand_witness(npc='bystander', near='guest_player')

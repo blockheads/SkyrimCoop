@@ -481,7 +481,10 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   inversion is the engine's path arbiter / combat group pair (`re/systems/lock-order.md`), `[ours]` only through the
   pass-through `HookUpdateCombatGroup`, now listed. The harness's `surroundings` takes its spot as `spot`: an `at`
   field schedules any request (`Commands.cpp`), so it never arrived. Harness tests: "stand_by takes a clear bearing",
-  "guard_arrest stocks the chest it steals from", and guest_theft's facing and spacing. Left in `bugs.md`: the murder flow's lying Prisoner and
+  "guard_arrest stocks the chest it steals from", and guest_theft's facing and spacing. The bounty flow's host dropped its dagger beside a bystander, which can start `WIRemoveItem02`: its
+  alias made the dagger a party item (open question in `bugs.md`); it is placed now, 6 of 6. A failed Ivarstead flow
+  left the host invisible, so the next flow's witness never saw it: the baseline reset clears invisibility. Left in
+  `bugs.md`: the murder flow's lying Prisoner and
   Ivarstead's missing guard copy, neither seen again in a dozen runs each.
 - **2026-12-04: the save/reload flows of the timed run.** `host-menu-loads-party` picked a leftover quicksave: its
   "newer" console save is no Load row (only this playthrough's are) and a second quicksave replaces the first; the newer

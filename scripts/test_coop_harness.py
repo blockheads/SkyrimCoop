@@ -571,7 +571,7 @@ class Harness(unittest.TestCase):
 
     def test_reset_closes_a_left_menu_and_restores_the_players_items(self):
         session = self.session
-        game = Mock(held_buttons=set())
+        game = Mock(held_buttons=set(), rpc=Mock(return_value={}))
         session.game, session.player_snapshot = Mock(return_value=game), Mock(return_value={"equipment": []})
         session.game_state, session.run_console, session.put_player = Mock(return_value={}), Mock(), Mock()
         session.container_items = Mock(return_value={0x12EB7: 2, 0xA: 9})
@@ -3690,7 +3690,7 @@ class TestSpeedAndTiers(unittest.TestCase):
 
     def test_reset_clears_a_shout_the_baseline_has_none_of(self):
         session = self.session
-        game = Mock(held_buttons=set())
+        game = Mock(held_buttons=set(), rpc=Mock(return_value={}))
         session.game, session.run_console, session.put_player = Mock(return_value=game), Mock(), Mock()
         session.menus, session.apply_session_inis = Mock(return_value=set()), Mock()
         session.game_state = Mock(return_value={})
@@ -3700,12 +3700,26 @@ class TestSpeedAndTiers(unittest.TestCase):
         session.player_record = Mock(return_value={"magic": {"shout": "0:13E07"}})
         home = {"position": [0.0, 0.0, 0.0], "heading": 1.57, "equipment": [0x12E46], "values": {}, "voice": "0:0"}
         session.reset_player("", home)
-        game.rpc.assert_called_with({"cmd": "unequip_all"})
+        game.rpc.assert_any_call({"cmd": "unequip_all"})
         session.run_console.assert_called_with("player.equipitem 00012E46", _game=game)
+
+    def test_reset_makes_an_invisible_player_seen_again(self):
+        # A failed guest-ivarstead-jail-mouse left the host invisible: the next flow's witness never saw it (2026-12-05).
+        session = self.session
+        game = Mock(held_buttons=set(), rpc=Mock(side_effect=lambda r: {"level": 1.0} if r == {"cmd": "skill", "actor": 0x14, "index": 54} else {}))
+        session.game, session.run_console, session.put_player = Mock(return_value=game), Mock(), Mock()
+        session.menus, session.apply_session_inis = Mock(return_value=set()), Mock()
+        session.game_state = Mock(return_value={})
+        session.player_snapshot = Mock(return_value={
+            "equipment": [], "state": {}, "values": {},
+            "placement": {"position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 1.57]}})
+        session.player_record = Mock(return_value={"magic": {"shout": "0:0"}})
+        session.reset_player("", {"position": [0.0, 0.0, 0.0], "heading": 1.57, "equipment": [], "values": {}})
+        session.run_console.assert_called_with("player.setav invisibility 0", _game=game)
 
     def test_reset_skips_aligned_angles_and_always_sets_the_world(self):
         session = self.session
-        game = Mock(held_buttons=set())
+        game = Mock(held_buttons=set(), rpc=Mock(return_value={}))
         session.game = Mock(return_value=game)
         session.run_console = Mock()
         session.console_on = Mock()

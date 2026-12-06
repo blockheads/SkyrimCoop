@@ -207,6 +207,9 @@ class Fixtures:
                 ctx.run_console(f"player.setav {value} {target:g}", _game=_game)
             if values.get(value, 0) < (target if target is not None else values.get(f"max_{value}", 0)) - 0.5:
                 ctx.run_console(f"player.restoreav {value} 100000", _game=_game)
+        # A failed flow's invisible player (actor value 54) is unseen by the next flow's witnesses.
+        if (_game.rpc({"cmd": "skill", "actor": 0x14, "index": 54}) or {}).get("level"):
+            ctx.run_console("player.setav invisibility 0", _game=_game)
         if (me.get("ai") or {}).get("combat_target") or (me.get("ai_state") or {}).get("in_combat"):
             ctx.run_console("player.stopcombat", _game=_game)
         position = (me.get("placement") or {}).get("position")
