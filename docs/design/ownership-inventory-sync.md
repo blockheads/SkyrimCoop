@@ -432,13 +432,13 @@ No test on the sending side: SpeechService.cpp:35, :77 send for any actor with a
 | IActorState | 7 | 0 | 8 (done) | 1 | 0 | 0 |
 | IActorAnimation | 3 | 0 | 1 (done) | 0 | 0 | 0 |
 | IAnimationBody | 13 | 0 | 13 (YieldPair also needs an OWNED) | 2 | 0 | 1 |
-| IActorIdentity | 26 | 1 | 24 | 7 | 2 | 1 |
+| IActorIdentity | 26 | 1 | 24 | 7 | 1 (PayCrimeGoldToAllFactions deleted) | 1 |
 | IActorCombat | 6 | 8 (done) | 3 (done) | 0 | 0 | 0 |
-| ICrimeBridge | 1 | 0 | 2 | 0 | 0 | 0 |
+| ICrimeBridge | 1 | 0 | 2 (done) | 0 | 0 | 0 |
 | IActorSpeech | 0 | 0 | 3 (done) | 0 | 0 | 0 |
 | IDialogueBridge | 1 | 0 | 0 | 1 | 0 | 1 |
-| IActorItems | 3 | 0 | 2 | 0 | 0 | 0 |
-| IActorMagic | 6 | 0 | 8 (4 by intent, unguarded) | 1 | 2 | 1 |
+| IActorItems | 3 | 0 | 2 (done) | 0 | 0 | 0 |
+| IActorMagic | 6 | 0 | 6 (done) | 3 (InterruptCast, StopEffectHitVisuals found in 3e) | 0 (2 deleted) | 1 |
 | IActorMovement | 11 | 0 | 3 (done) | 2 | 0 | 0 |
 | IPlayerBridge | 0 | 1 | 3 | 0 | 1 | 3 |
 | IHostEngine | 1 | 0 | 3 | 0 | 1 | 3 |
