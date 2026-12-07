@@ -3,6 +3,7 @@
 
 #include <Events/EventDispatcher.h>
 #include <core/PlayerFormChangeEvent.h>
+#include <Forms/FormChanges.h>
 #include <Forms/TESActorBase.h>
 #include <Events.h>
 #include <Hooks/FunctionHook.h>
@@ -22,10 +23,18 @@ constexpr uint32_t cPlayerBaseId = 0x7;
 
 std::atomic<uint32_t> s_users{0};
 
-void Raise() noexcept
+void Raise(bool aSpellList = false) noexcept
 {
     if (s_users.load(std::memory_order_relaxed))
-        World::Post(PlayerFormChangeEvent{});
+        World::Post(PlayerFormChangeEvent{aSpellList});
+}
+
+// The base's spell list recorded (0x10, CHANGE_ACTOR_BASE_SPELLLIST): Actor::AddShout/RemoveShout (38718/38719).
+void OnFormChange(const TESForm& acForm, uint32_t aFlags, bool aForced, bool aRecorded) noexcept
+{
+    constexpr uint32_t cSpellList = 0x10;
+    if (aRecorded && !aForced && (aFlags & cSpellList) && acForm.formID == cPlayerBaseId)
+        Raise(true);
 }
 
 struct RaceSink final : BSTEventSink<TESSwitchRaceCompleteEvent>
@@ -66,6 +75,8 @@ void Start() noexcept
     if (!pEvents || s_users++ != 0)
         return;
     pEvents->switchRaceCompleteEvent.RegisterSink(&s_race);
+    if (!FormChanges::Watch(&OnFormChange))
+        spdlog::error("PlayerEvents: no slot to watch the player's spell list");
 }
 
 void Stop() noexcept
@@ -74,5 +85,6 @@ void Stop() noexcept
     if (!pEvents || !s_users || --s_users != 0)
         return;
     pEvents->switchRaceCompleteEvent.UnRegisterSink(&s_race);
+    FormChanges::Unwatch(&OnFormChange);
 }
 } // namespace PlayerEvents

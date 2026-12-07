@@ -170,6 +170,29 @@ copy (guest): NotifyRespawn with looks -> ApplyActorLooks: FormState::Load puts 
   point, or one its old graph dropped as another project's, still waits) takes no hands action and stays due; on its stream it gets `ShowWeaponDrawn` (GameTests "A copy whose owner turns back from a
   werewolf plays no sheathe of its own"). A copy not yet fed by its stream (a fresh spawn) is unchanged.
 
+## A copy's sheathe (2026-12-06, dialogue-refused-start)
+
+Read in IDA 1.7.104 (commented there): `Actor::DrawWeaponMagicHands` 37279 keeps the weapon state in `actorState1`
+bits 5-7. A sheathe from 3 runs `ActionSheath` (default object +576) through `TESActionData` 41557: taken, 5; refused, 4.
+A draw from 0 runs `ActionDraw` (+568): taken, 2; refused, 1. A request the other way first undoes a pending one (4 -> 3,
+1 -> 0).
+
+Measured (MCP trace `20261206-144826-mcp-lydia2`, `startcombat` then `stopcombat` on Lydia):
+
+```text
+host:  WeapEquip taken (2) ... weaponDraw (3) ... stopcombat: Unequip taken (5) ... weaponSheathe (0)
+guest: WeapEquip from the stream ... its own weaponDraw (3) ... Unequip from the stream ... its own weaponSheathe (0)
+       about 200 ms behind; never 2 or 5 (its actions come from the stream, not 37279)
+```
+
+- So through a sheathe (about 1 s) the owner reads 5 and its copy 3, then the owner 0 and the copy 3 for the copy's
+  lag. The harness's desync check keys on the field, not its values, so a check started at `stopcombat` saw
+  `weapon_state` apart in every sample: `dialogue-refused-start` failed 3 of 4 runs with "host 0 vs copy 3", checking
+  as it removed the foe right after `stopcombat`. It now waits for both games to read Sheathed first.
+- A sheathe asked during the draw: the draw's end showed 3 for one frame, then 4 for about 46 frames until `Unequip` was
+  taken. The owner's per-frame read (`ActorStateService::ReadPart`) takes only 3 and 0 as settled, so it did not
+  declare those hands up; the copy followed from its stream anyway. Not seen to leave a copy wrong.
+
 ## Actor alpha (`MiddleProcess::alphaMult`, 2026-12-01)
 
 Read in IDA on 1.7.104 (journaled in `agent-third-party-natives.tsv`, plus `40098` in `agent-shout-kill-crash.tsv`),

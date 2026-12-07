@@ -197,12 +197,15 @@ class JoinActions:
         return {"rows": rows}
 
 
-    def current_character(ctx, instance, character=None):
+    def current_character(ctx, instance, character=None, modded=None):
         """The engine's current character id (harness set_character), set first when given, as loading that
-        character's save would (SetCurrentCharacter 35751, with this game's modded flag); its id and modded flag."""
+        character's save would (SetCurrentCharacter 35751, with this game's modded flag, or `modded` when given: a
+        pair read before, put back); its id and modded flag."""
         request = {"cmd": "set_character"}
         if character is not None:
             request.update(id=int(character, 16))
+        if character is not None and modded is not None:
+            request.update(modded=bool(modded))
         reply = ctx.game(instance).rpc(request) or {}
         return {"character": f"{int(reply.get('character', 0)) & 0xFFFFFFFF:08X}", "modded": bool(reply.get("modded"))}
 

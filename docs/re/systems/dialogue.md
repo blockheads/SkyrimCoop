@@ -844,6 +844,40 @@ party's list shows, though its copy's greeting armed nothing" and "A guest's eng
 party's list taking picks", "A guest's engine ending its copy's line during the menu's lock leaves the lock's end
 where it was" (the fake's `VoiceReadyLockMs`, `GreetingArms`).
 
+## A random topic's other line after the greeting (1.7.104, 2026-12-06)
+
+Gate flow `dialogue-guest-barter-return-accepts-choice` (2 of 3 in the 2026-12-06 audit): the guest's E landed 170 ms
+after its menu "refills with the party's list (no pick for 750 ms)", and barter never opened.
+
+Read in IDA: `Advance` 35285 (comments there), at the end of a line with nothing left to say, builds the list again
+(35287), shows it (52857) and sends voice ready (52858). A greeting's end is one.
+
+Measured on the duo (host and guest logs, a passing round):
+
+```text
+host:  guest's ask -> Belethor greets (6.8 s line), step 1: 3 options sent
+       greeting ends: Advance builds again, step 1: 3 options sent, the barter topic 7F6BB now line A963D
+guest: the menu showed 7F6BB with line A963E; same topics, same texts, another line
+       -> ReplaceOptions: changed -> RefillMenu -> voice ready -> no pick for 750 ms, nothing new on screen
+```
+
+A random topic (7F6BB "What have you got for sale?": lines A963D, A963E, 806A4) can roll another line at each build:
+the list build (35287) adds each topic through `AddTopic` (35303), which takes its line from `TESTopic` 25544, a random
+one of those passing for a random topic (read, "A topic's line for a player" above; that this roll is what changed here
+is inferred from the two lines measured). The next round's build happened to roll the same line ("the party's list
+again, as the menu shows it: not refilled").
+
+What the menu draws of a row (read): 51515 fills the SWF with each option's text, `neverSaid` and topic index, never its
+line. The Dialogue constructor 35254 sets `neverSaid` (+0x49) from the line's `saidOnce` (+0x3A, at 0x1405ed8ae): a said
+line's row is grey. So another line can draw the same row, or the same text in another colour.
+
+The fix (`DialogueMenuPolicy::ShownRow`, `DialogueBridge`'s `ReplaceOptions`, the fake's `RowsOf`): the menu shows a
+list already when the rows built from it (lines this game cannot build left out) are the rows it drew: topic, text and
+colour. The engine's options still get the new lines (`SetOptions`), so a pick says them. GameTests "A topic's other
+line in the host's next list leaves the guest's menu taking picks" and "A topic's other line that changes the guest's
+rows refills its menu" (a row turned grey; a line the guest cannot build, whose row goes, so a click on the next row
+is not taken for it).
+
 ## Talking to a fighting NPC (1.7.104, 2026-12-04)
 
 Read in IDA: `TESNPC::Activate` (24715) at 0x1403c08c9 returns with nothing done when the actor is in combat

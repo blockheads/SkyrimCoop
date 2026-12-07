@@ -663,3 +663,17 @@ A joining guest keeps its own gold (its record's); nothing is sent for gold at a
 player's gold was one purse that every player and copy carried (`progress.md`, item 17).
 GameTests `[purse]`, HostAuthorityTests `[Purse]`; Skyrim `income-shared-spend-own`, `dialogue-picker-trains`,
 `dialogue-options-are-the-hosts`, `dialogue-pick-says-the-hosts-line`, `guest-pays-party-fine`, `chest-take-all`.
+
+## A host's emptied chest on a guest's untouched one (2026-12-06, IDA 1.7.104, read; measured on the duo)
+
+`TESObjectREFR::RemoveItem` (19689, read) gets the reference's inventory changes through 16039, which makes none, and
+returns at once without them: nothing is removed and nothing recorded. A container reference has changes only once
+something made them: 16040 (`MakeInventoryChanges`, read: an empty list, nothing rolled or added), an add, or
+`InitInventoryIfRequired` (16038, read), which makes them only for leveled base entries or an actor. So a chest
+untouched since the game loaded ignores every removal (19689's path). The console's `removeallitems` on the host's
+untouched chest also changed nothing (measured once; its own entry point not read).
+
+Measured: the guest restarted, joined and loaded QASmoke; the cell's state carried the host's empty test-room chest
+`C2CE8` (taken by `guest-container-theft-is-stolen`). The guest logged a removal of each item, and its chest still
+held them all (`names-in-every-case`'s end comparison). `SetContainerCount` now makes the changes (16040) before it
+removes.

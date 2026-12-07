@@ -33,8 +33,8 @@ struct Link
 
     // The host's listener: up to aPeers connections on aPort (dual stack: IPv4 clients too).
     virtual bool Listen(uint16_t aPort, bool aDualStack, size_t aPeers) noexcept = 0;
-    // A game's one outgoing connection.
-    virtual bool Open() noexcept = 0;
+    // A game's outgoing side: aPeers enet peers, one per connection it holds at a time.
+    virtual bool Open(size_t aPeers) noexcept = 0;
     virtual ConnectionId_t Connect(const ENetAddress& acAddress) noexcept = 0;
 
     // The next event; false when there is none.

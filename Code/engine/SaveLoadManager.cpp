@@ -111,12 +111,12 @@ bool BGSSaveLoadManager::IsGameModded() noexcept
     return pData && s_isGameModded(pData, true);
 }
 
-void BGSSaveLoadManager::SetCurrentCharacter(uint32_t aCharacterId) noexcept
+void BGSSaveLoadManager::SetCurrentCharacter(uint32_t aCharacterId, bool aModded) noexcept
 {
     // The engine's {id, modded} pair (CommonLibSSE-NG currentCharacterID, currentCharacterModded).
     using TSetCurrent = void(BGSSaveLoadManager*, const uint32_t*);
     POINTER_SKYRIMSE(TSetCurrent, s_setCurrent, 35751);
-    const uint32_t cPair[2]{aCharacterId, IsGameModded() ? 1u : 0u};
+    const uint32_t cPair[2]{aCharacterId, aModded ? 1u : 0u};
     s_setCurrent(this, cPair);
 }
 

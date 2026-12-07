@@ -2,7 +2,9 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <utility>
+#include <vector>
 
 namespace DialogueMenuPolicy
 {
@@ -22,6 +24,18 @@ constexpr PickedDisplay DisplayPicked(double aMenuState) noexcept
          : aMenuState == kShowGreeting   ? PickedDisplay::FromGreeting
                                          : PickedDisplay::Ignore;
 }
+
+// A row as the menu draws it (51515): its topic's text and colour (the Dialogue constructor 35254: neverSaid from the
+// line's saidOnce), never its line. A random topic's other line in a new build (35285 after a greeting) can draw the
+// same row; refilled, the menu would take no pick for 750 ms (its voice ready).
+struct ShownRow
+{
+    uint32_t Topic{};
+    std::string Text;
+    bool NeverSaid{};
+
+    bool operator==(const ShownRow&) const noexcept = default;
+};
 
 constexpr bool NeedsRefill(bool aOptionsChanged, bool aListShown, bool aResuming = false) noexcept
 {

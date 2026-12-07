@@ -76,16 +76,48 @@ bool FakeEngine::ActivateMount(uint32_t aActivator, uint32_t aMount)
         MountRetryOf[aActivator] = aMount;
         return true;
     }
+    if (ApproachFrames && aActivator == kPlayer)
+    {
+        ApproachIn[aActivator] = {aMount, ApproachFrames}; // 37905's flag now, the link once at the saddle (39669)
+        GettingOnOff.insert(aActivator);
+        return true;
+    }
+    LinkGetOn(aActivator, aMount);
+    return true;
+}
+
+void FakeEngine::LinkGetOn(uint32_t aActivator, uint32_t aMount)
+{
+    // A rider linked there already loses its link (RefrInteraction_AttachToRef detaches the mount's old interaction),
+    // and the horse's half is no longer this get-on's: the rider's clip never ends (mounts.md).
+    for (auto it = Mounts.begin(); it != Mounts.end();)
+        if (it->second == aMount && it->first != aActivator)
+        {
+            PairBroken.insert(aActivator);
+            it = Mounts.erase(it);
+        }
+        else
+            ++it;
     Mounts[aActivator] = aMount;
     MountSlots[aMount] = aActivator;
     if (aActivator == kPlayer)
         Reins[aMount] = aActivator; // OnMountStarted (40725), its package the player's ride
-    return true;
+    if (GetOnFrames)
+    {
+        GetOnIn[aActivator] = GetOnFrames;
+        GettingOnOff.insert(aActivator);
+        GettingOnOff.insert(aMount);
+        SetSitState(aActivator, 2);
+    }
 }
 
 void FakeEngine::EndRide(uint32_t aRider) noexcept
 {
     DismountIn.erase(aRider);
+    GetOnIn.erase(aRider);
+    PairTailIn.erase(aRider);
+    PairBroken.erase(aRider);
+    ApproachIn.erase(aRider);
     const auto cMount = Mounts.find(aRider);
     if (cMount == Mounts.end())
         return;
@@ -175,10 +207,27 @@ void FakeEngine::PlayerSwitchesRace(uint32_t aRace)
         Actors.at(kPlayer).Weapon = WeaponState::Sheathed;
         ReloadGraph(kPlayer, Actors.at(kPlayer).GraphState, ProjectOfRace(aRace));
     }
-    Player.Base = std::format("race {:X}", aRace);
+    // The race section changes; the spell list's shouts stay.
+    const size_t cShouts = Player.Base.find(" shout ");
+    Player.Base = std::format("race {:X}", aRace) + (cShouts == std::string::npos ? "" : Player.Base.substr(cShouts));
     Player.BaseFlags |= 0x2000000; // CHANGE_NPC_RACE
     if (InSession)
         World::Get().GetRunner().Trigger(PlayerFormChangeEvent{});
+}
+
+void FakeEngine::PlayerShout(uint32_t aShout, bool aKnows)
+{
+    const std::string cShout = std::format(" shout {:X};", aShout); // whole ids: ABC is not ABCD
+    const size_t cAt = Player.Base.find(cShout);
+    if (aKnows == (cAt != std::string::npos))
+        return;
+    if (aKnows)
+        Player.Base += cShout;
+    else
+        Player.Base.erase(cAt, cShout.size());
+    Player.BaseFlags |= 0x10; // CHANGE_ACTOR_BASE_SPELLLIST
+    if (InSession)
+        World::Get().GetRunner().Trigger(PlayerFormChangeEvent{true});
 }
 
 void FakeEngine::PlayerUsesRaceMenu(const std::function<void()>& acChanges)
