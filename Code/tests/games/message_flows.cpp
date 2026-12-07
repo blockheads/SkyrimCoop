@@ -1,6 +1,5 @@
 // The host's messages on every game (docs/design/party-model.md, rule 5; party-calls.md): a story's notification or
 // message box shows on every game; a player's own action's shows on that player's game alone.
-#include "Party.h"
 #include "Fixtures.h"
 
 #include <scripts/RoutedCallEvent.h>
@@ -16,8 +15,7 @@ const LocalCall cNotification{
 void InSmoke(FakeEngine& aEngine)
 {
     constexpr uint32_t cSmoke = 0x00031D2E;
-    aEngine.Actors.at(FakeEngine::kPlayer).Cell = cSmoke;
-    aEngine.LoadCell(cSmoke);
+    PlayerCell(aEngine, cSmoke);
 }
 } // namespace
 

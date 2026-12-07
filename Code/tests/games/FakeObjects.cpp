@@ -801,7 +801,7 @@ void FakeEngine::LoadAroundPlayer(uint32_t aFrom)
     if (const auto cCentre = Exteriors.find(cPlayer.Cell); cCentre != Exteriors.end())
         for (const auto& [cId, cCell] : Exteriors)
             if (cCell.WorldSpace == cCentre->second.WorldSpace &&
-                GridCellCoords::IsCellInGridCell({cCell.X, cCell.Y}, {cCentre->second.X, cCentre->second.Y}, false))
+                GridCellCoords::IsCellInGridCell({cCell.X, cCell.Y}, {cCentre->second.X, cCentre->second.Y}))
                 cells.insert(cId);
     std::set<uint32_t> left = std::exchange(m_playerCells, cells);
     left.insert(aFrom);

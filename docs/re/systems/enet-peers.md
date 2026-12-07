@@ -11,7 +11,7 @@ new connection. The guest picked at once (one option) inside the same `Client::U
 
 ```
 OfferCharacters -> Transport.Close()       old peer: disconnect_later, m_leaving
-Choose -> ConnectAgain -> ConnectByIp
+Choose -> ConnectAgain -> Connect (then ConnectByIp)
   DropLeaving: enet_peer_reset(old)        the client's host had one peer
   enet_host_connect                        the new connection gets that same peer, CONNECTING
 next enet_host_service: the host's DISCONNECT for the old connection arrives

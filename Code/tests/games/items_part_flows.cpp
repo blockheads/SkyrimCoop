@@ -1,17 +1,15 @@
 // Items as their owner's part (docs/design/one-simulator.md, piece 3): a copy holds what its owner's actor holds, by
 // count, whatever reached it first.
-#include "Party.h"
 #include "Fixtures.h"
 #include <items/Overrides.h>
 #include <items/ContainerTransfers.h>
 
 namespace
 {
-constexpr uint32_t kSmoke = 0x00031D2E;
 constexpr uint32_t kIronSword = 0x00012EB7;
 constexpr uint32_t kBandit = 0x0003DE8D;      // a bandit whose base lists leveled lists, as Skyrim's does
 constexpr uint32_t kBanditList = 0x00037C1B;  // one of them (LVLI)
-constexpr uint32_t kGuard = 0xD8C56, kGuardBase = 0x3DEE0;
+constexpr uint32_t kPlacedGuard = 0xD8C56, kGuardBase = 0x3DEE0;
 
 void BanditWorld(FakeEngine& aEngine)
 {
@@ -24,10 +22,10 @@ void BanditWorld(FakeEngine& aEngine)
 void GuardWorld(FakeEngine& aEngine)
 {
     SmokeWorld(aEngine);
-    aEngine.PlaceNpc(kGuard, kGuardBase, kSmoke, {});
-    aEngine.Actors.at(kGuard).Items.Entries.push_back({.BaseId = GameId(0, kIronSword), .Count = 1});
+    aEngine.PlaceNpc(kPlacedGuard, kGuardBase, kSmoke, {});
+    aEngine.Actors.at(kPlacedGuard).Items.Entries.push_back({.BaseId = GameId(0, kIronSword), .Count = 1});
     if (aEngine.Name != "Dovahkiin")
-        aEngine.Actors.at(kGuard).Loaded = false;
+        aEngine.Actors.at(kPlacedGuard).Loaded = false;
 }
 
 bool Wears(const FakeEngine& acEngine, uint32_t aActor, uint32_t aItem)
@@ -36,22 +34,19 @@ bool Wears(const FakeEngine& acEngine, uint32_t aActor, uint32_t aItem)
 }
 } // namespace
 
-SCENARIO("An equip sent after the spawn was read survives it", "[items][items-part]")
+SCENARIO_METHOD(PartyOfTwo<GuardWorld>, "An equip sent after the spawn was read survives it", "[items][items-part]")
 {
-    Party party(1, GuardWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
-    party.Until([&] { return guest.IsActorCopy(kGuard); }, "the guest's guard is the host's copy, its 3D not in");
+    party.Until([&] { return guest.IsActorCopy(kPlacedGuard); }, "the guest's guard is the host's copy, its 3D not in");
 
     // Read after the spawn: the owner equips the sword it carried.
-    party.As(party.Host(), [&] { host.Equips(kGuard, kIronSword); });
+    party.As(party.Host(), [&] { host.Equips(kPlacedGuard, kIronSword); });
     int frames = 0;
     party.Until([&] { return ++frames > 120; }, "the equip has had time to reach the guest");
-    party.As(party.Guest(), [&] { guest.Load3D(kGuard); });
-    party.Until([&] { return guest.ActorHas3D(kGuard); }, "the copy's 3D is in");
+    party.As(party.Guest(), [&] { guest.Load3D(kPlacedGuard); });
+    party.Until([&] { return guest.ActorHas3D(kPlacedGuard); }, "the copy's 3D is in");
     for (int i = 0; i < 3; ++i)
         party.Frame();
-    CHECK(Wears(guest, kGuard, kIronSword)); // the spawn read before the equip must not take it off
+    CHECK(Wears(guest, kPlacedGuard, kIronSword)); // the spawn read before the equip must not take it off
     party.Agree("the copy wears what its owner wears");
 }
 
@@ -239,11 +234,8 @@ SCENARIO("A player's copy keeps its party sword when its owner gets a plain one"
     CHECK(Tagged(host, cCopy) == 1);
 }
 
-SCENARIO("A player's copy wears the party sword its owner equips", "[items][items-part][party-items]")
+SCENARIO_METHOD(PartyOfTwo<>, "A player's copy wears the party sword its owner equips", "[items][items-part][party-items]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     const uint32_t cCopy = GivePartySword(party);
     party.As(party.Guest(), [&] { guest.Equips(FakeEngine::kPlayer, kIronSword); });
     party.Until([&] { return Wears(host, cCopy, kIronSword); }, "the host's copy wears the party sword");

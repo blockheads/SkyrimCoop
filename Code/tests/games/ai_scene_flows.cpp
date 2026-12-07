@@ -1,14 +1,10 @@
-#include "Party.h"
 #include "Fixtures.h"
 #include <animation/GraphStream.h>
 #include <actorstate/AiStateChangeEvent.h>
 #include <core/FormIds.h>
 
-SCENARIO("A native scene clears after its end event and the gameplay copies follow", "[ai][scene-clear]")
+SCENARIO_METHOD(PartyOfTwo<>, "A native scene clears after its end event and the gameplay copies follow", "[ai][scene-clear]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     uint32_t merchant = 0;
     party.As(party.Host(), [&] { merchant = host.LoadNpc(0x13BA1, 0x31D2E, {}); });
     party.Until([&] { return guest.CopiesOf(0x13BA1).size() == 1; }, "the guest has Belethor");
@@ -28,15 +24,11 @@ SCENARIO("A native scene clears after its end event and the gameplay copies foll
     party.Agree("the merchants agree after the scene ends");
 }
 
-SCENARIO("A copy forgets the old package when its owner's package clears", "[ai][party-aggro][package-clear]")
+SCENARIO_METHOD(PartyOfTwo<>, "A copy forgets the old package when its owner's package clears", "[ai][party-aggro][package-clear]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     uint32_t npc = 0;
     party.As(party.Host(), [&] { npc = host.LoadNpc(0x13BA1, 0x31D2E, {}); });
-    party.Until([&] { return guest.CopiesOf(0x13BA1).size() == 1; }, "the guest has the actor");
-    const auto cCopy = guest.CopiesOf(0x13BA1).front();
+    const auto cCopy = OneCopy(party, guest, 0x13BA1, "the guest has the actor");
     constexpr uint32_t cPackage = 0x5C84B;
     party.As(party.Host(), [&] {
         host.Actors.at(npc).Ai.PackageId = cPackage;
@@ -51,15 +43,11 @@ SCENARIO("A copy forgets the old package when its owner's package clears", "[ai]
     party.Until([&] { return guest.GetActorAiFields(cCopy).PackageId == 0; }, "the copy's gameplay reader no longer exposes the old fallback package");
 }
 
-SCENARIO("A copy keeps its stored package with the package's data when it takes its do-nothing one", "[ai][package-clear][copy-package]")
+SCENARIO_METHOD(PartyOfTwo<>, "A copy keeps its stored package with the package's data when it takes its do-nothing one", "[ai][package-clear][copy-package]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     uint32_t npc = 0;
     party.As(party.Host(), [&] { npc = host.LoadNpc(0x13BA1, 0x31D2E, {}); });
-    party.Until([&] { return guest.CopiesOf(0x13BA1).size() == 1; }, "the guest has the actor");
-    const auto cCopy = guest.CopiesOf(0x13BA1).front();
+    const auto cCopy = OneCopy(party, guest, 0x13BA1, "the guest has the actor");
     constexpr uint32_t cPackage = 0x5C84B;
     party.As(party.Host(), [&] {
         host.Actors.at(npc).Ai.PackageId = cPackage;
@@ -82,11 +70,8 @@ SCENARIO("A copy keeps its stored package with the package's data when it takes 
     CHECK(guest.SavesOnUnload(cCopy));
 }
 
-SCENARIO("A copy looks at an actor whose session id came after its owner's look", "[ai][headtrack]")
+SCENARIO_METHOD(PartyOfTwo<>, "A copy looks at an actor whose session id came after its owner's look", "[ai][headtrack]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     uint32_t speaker = 0;
     party.As(party.Host(), [&] { speaker = host.LoadNpc(0x13BA1, 0x31D2E, {}); });
     party.Until([&] { return guest.CopiesOf(0x13BA1).size() == 1; }, "the guest has the speaker");
@@ -167,11 +152,8 @@ SCENARIO("An owner seated before its copy's stream begins is seated on its copy"
     }
 }
 
-SCENARIO("A copy working a furniture drives the furniture's own graph as its owner does", "[ai][copies][furniture]")
+SCENARIO_METHOD(PartyOfTwo<>, "A copy working a furniture drives the furniture's own graph as its owner does", "[ai][copies][furniture]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     uint32_t hod = 0;
     party.As(party.Host(), [&] { hod = host.LoadNpc(kHod, kHodMarker, {}); });
     party.Until([&] { return guest.CopiesOf(kHod).size() == 1; }, "the guest has Hod's copy");
@@ -201,11 +183,8 @@ SCENARIO("A copy working a furniture drives the furniture's own graph as its own
     CHECK(guest.FurnitureGraphEvents[kMill].size() == cGuestEvents);
 }
 
-SCENARIO("A copy sitting in a furniture whose 3D loads after links to it as the 3D loads", "[ai][copies][furniture]")
+SCENARIO_METHOD(PartyOfTwo<>, "A copy sitting in a furniture whose 3D loads after links to it as the 3D loads", "[ai][copies][furniture]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     uint32_t hod = 0;
     party.As(party.Host(), [&] { hod = host.LoadNpc(kHod, kHodMarker, {}); });
     party.Until([&] { return guest.CopiesOf(kHod).size() == 1; }, "the guest has Hod's copy");
@@ -225,11 +204,8 @@ SCENARIO("A copy sitting in a furniture whose 3D loads after links to it as the 
                 [&] { return std::format("guest's mill {}", MillState(guest, kMill)); });
 }
 
-SCENARIO("A copy sits in the guest's twin of a furniture the host's script placed", "[ai][copies][furniture][created]")
+SCENARIO_METHOD(PartyOfTwo<>, "A copy sits in the guest's twin of a furniture the host's script placed", "[ai][copies][furniture][created]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     uint32_t hod = 0, mill = 0;
     party.As(party.Host(), [&] { hod = host.LoadNpc(kHod, kHodMarker, {}); });
     party.Until([&] { return guest.CopiesOf(kHod).size() == 1; }, "the guest has Hod's copy");

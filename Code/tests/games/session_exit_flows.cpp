@@ -1,4 +1,3 @@
-#include "Party.h"
 #include "Fixtures.h"
 
 #include <core/MenuEvent.h>

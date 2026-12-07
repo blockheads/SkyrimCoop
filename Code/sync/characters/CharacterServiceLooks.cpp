@@ -91,8 +91,6 @@ void CharacterService::ApplyPendingLooks() noexcept
             continue;
         }
         m_world.ctx().at<ActorValueService>().RestoreCopyValues(it->first);
-        // A different race has a different variable layout; derive it from the rebuilt graph.
-        m_actorBridge.SetAnimationGraphDescriptorHash(cFormId, 0);
         if (const auto cEntity = m_world.GetActorIndex().ByForm<RemoteComponent>(cFormId); cEntity != entt::null)
         {
             m_world.remove<FaceGenComponent>(cEntity);

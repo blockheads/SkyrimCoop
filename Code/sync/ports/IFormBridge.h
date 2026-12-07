@@ -34,32 +34,11 @@ public:
 
     // --- Cell / world ---
     virtual uint32_t LookupCellByCoords(uint32_t aWorldSpaceFormId, int32_t aX, int32_t aY) const noexcept = 0;
-    virtual uint32_t LookupWorldSpaceByFormId(uint32_t aFormId) const noexcept = 0;
 
-    // --- Quest ---
-    virtual bool QuestExists(uint32_t aFormId) const noexcept = 0;
-    virtual uint32_t GetQuestStage(uint32_t aFormId) const noexcept = 0;
-    virtual bool IsQuestStopped(uint32_t aFormId) const noexcept = 0;
-    virtual uint8_t GetQuestType(uint32_t aFormId) const noexcept = 0;
-    virtual std::string GetQuestName(uint32_t aFormId) const noexcept = 0;
-    virtual void SetQuestActive(uint32_t aFormId, bool aActive) noexcept = 0;
-    virtual uint32_t FindQuestByNameId(const std::string& aNameId) const noexcept = 0;
-    /// Programmatically set quest stage (equivalent to TESQuest::ScriptSetStage).
-    virtual void ScriptSetQuestStage(uint32_t aFormId, uint32_t aStage) noexcept = 0;
-    /// Force-stop a quest (equivalent to TESQuest::SetStopped).
-    virtual void SetQuestStopped(uint32_t aFormId) noexcept = 0;
-    /// Returns true if the quest has no stage entries (non-syncable quest check).
-    virtual bool IsQuestStagesEmpty(uint32_t aFormId) const noexcept = 0;
-
-    // --- Mod registry ---
-    virtual uint32_t GetModCount() const noexcept = 0;
-    virtual uint32_t GetModFormIdBySpellId(uint32_t aModStandardId, uint32_t aSpellLocalId) const noexcept = 0;
     /// Returns a flat list of all currently loaded mods (IsLoaded() == true).
     /// Used by TransportService to build the authentication mod list without touching ModManager directly.
     virtual std::vector<ModEntry> GetLoadedMods() const noexcept = 0;
 
-    // --- Typed lookup helpers ---
-    virtual bool IsSpellItem(uint32_t aFormId) const noexcept = 0;
     virtual bool IsConcentrationSpell(uint32_t aFormId) const noexcept = 0;
     virtual bool IsHealingSpell(uint32_t aFormId) const noexcept = 0;
     virtual bool IsBuffSpell(uint32_t aFormId) const noexcept = 0;
@@ -67,14 +46,6 @@ public:
     virtual bool IsInvisibilitySpell(uint32_t aFormId) const noexcept = 0;
     virtual bool IsBoundWeaponSpell(uint32_t aFormId) const noexcept = 0;
     virtual bool IsMagicItem(uint32_t aFormId) const noexcept = 0;
-    /// Returns the casting type enum value for a spell (0=Fire, 1=Duration, 2=Concentration, 3=Constant).
-    virtual uint32_t GetSpellCastingType(uint32_t aFormId) const noexcept = 0;
-    /// Returns true if the given effect item (by effectFormId within spellFormId) is the werewolf effect.
-    virtual bool IsSpellEffectWerewolf(uint32_t aSpellFormId, uint32_t aEffectFormId) const noexcept = 0;
-    /// Returns true if the given effect item is the vampire lord effect.
-    virtual bool IsSpellEffectVampireLord(uint32_t aSpellFormId, uint32_t aEffectFormId) const noexcept = 0;
-    /// Returns true if the given effect item is a slow-time effect.
-    virtual bool IsSpellEffectSlow(uint32_t aSpellFormId, uint32_t aEffectFormId) const noexcept = 0;
     /// Apply a spell's effect on an actor as the engine adds any (MagicTarget::AddTarget 34526): its own add check
     /// (34525: the effect's conditions, resistance, invulnerability) decides whether it lands.
     virtual void AddMagicTargetEffect(uint32_t aTargetFormId, uint32_t aCasterFormId,
@@ -91,8 +62,6 @@ public:
     virtual uint8_t GetObjectLockLevel(uint32_t aObjectFormId) const noexcept = 0;
     /// Set the lock state on an object (creates lock if needed).
     virtual bool SetObjectLock(uint32_t aObjectFormId, bool aLocked, uint8_t aLockLevel) noexcept = 0;
-    /// Returns the form ID of the object's parent cell.
-    virtual uint32_t GetObjectParentCellId(uint32_t aObjectFormId) const noexcept = 0;
     /// Returns the open state of an object (for door sync).
     virtual uint8_t GetObjectOpenState(uint32_t aObjectFormId) const noexcept = 0;
     /// Puts a door's or container's lid at its open state at once, as a 3D load does. False while it is disabled or
@@ -104,15 +73,6 @@ public:
     virtual bool IsLoadDoor(uint32_t aObjectFormId) const noexcept = 0;
     /// Get the current inventory contents of an object (container).
     virtual Inventory GetObjectInventory(uint32_t aObjectFormId) const noexcept = 0;
-    /// Overwrite the inventory of an object, retaining quest items from the current inventory.
-    virtual void SetObjectInventoryRetainingQuestItems(uint32_t aObjectFormId,
-                                                        const Inventory& aCurrentInventory,
-                                                        const Inventory& aNewInventory) noexcept = 0;
-    /// Overwrite the inventory of an object entirely.
-    virtual void SetObjectInventory(uint32_t aObjectFormId, const Inventory& aInventory) noexcept = 0;
-    /// Returns true if the given equip slot form ID is the right-hand equip slot
-    /// (DefaultObjectManager::Get().rightEquipSlot).
-    virtual bool IsRightHandEquipSlot(uint32_t aEquipSlotFormId) const noexcept = 0;
 
     // --- Projectile launch (for CombatService) ---
     /// Launch a projectile from a remote shooter.
@@ -139,18 +99,12 @@ public:
     // only where they differ; nothing raised or equipped (InventoryService's items part).
     virtual void SetCopyItemCount(uint32_t aActorFormId, const GameId& acItem, int32_t aCount,
                                   const std::vector<Inventory::Entry>& acStacks) noexcept = 0;
-    /// Get worn armor inventory of an actor.
-    virtual Inventory GetActorWornArmor(uint32_t aActorFormId) const noexcept = 0;
     /// Returns true if the actor is wearing a body piece.
     virtual bool ActorIsWearingBodyPiece(uint32_t aActorFormId) const noexcept = 0;
     /// Returns true if the actor should be wearing a body piece (NPC check).
     virtual bool ActorShouldWearBodyPiece(uint32_t aActorFormId) const noexcept = 0;
     /// Reset an actor's inventory to defaults.
     virtual void ActorResetInventory(uint32_t aActorFormId, bool aBroadcast) noexcept = 0;
-    /// Equip a spell on an actor using EquipManager.
-    virtual void ActorEquipSpell(uint32_t aActorFormId, uint32_t aSpellFormId, uint32_t aSlotId) noexcept = 0;
-    /// Unequip a spell from an actor using EquipManager.
-    virtual void ActorUnequipSpell(uint32_t aActorFormId, uint32_t aSpellFormId, uint32_t aSlotId) noexcept = 0;
     /// Equip a shout on an actor using EquipManager.
     virtual void ActorEquipShout(uint32_t aActorFormId, uint32_t aShoutFormId) noexcept = 0;
     /// Unequip a shout from an actor using EquipManager.

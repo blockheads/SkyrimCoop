@@ -3,7 +3,6 @@
 #include <cstdint>
 #include <iosfwd>
 #include <string>
-#include "AnimationVariables.h"
 #include <Wire/Buffer.h>
 
 struct ActionEvent
@@ -23,7 +22,7 @@ struct ActionEvent
     uint32_t Type{0};
     std::string EventName{};
     std::string TargetEventName{};
-    AnimationVariables Variables{};
+    uint32_t GraphRandom{0}; // the seed of its graph's picks (hkbBehaviorGraph's generator); 0: none read
     // The resulting graph for an unpaired action, used if a copy cannot take its event.
     std::string GraphState{};
 

@@ -1,5 +1,4 @@
 // Every name in a session on every game: players' copies, the party's lists, NPC copies (docs/re/systems/names.md).
-#include "Party.h"
 #include "Fixtures.h"
 #include <join/GameLoadedEvent.h>
 #include <mounts/MountEvent.h>
@@ -230,8 +229,7 @@ TEST_CASE("The host's quest names a horse its guest rider owns", "[names][mounts
     constexpr uint32_t cCell = 0x31D2E;
     constexpr uint32_t cHorseBase = 0x109E3D;
     Party party(2, [&](FakeEngine& aEngine) {
-        aEngine.Actors.at(FakeEngine::kPlayer).Cell = cCell;
-        aEngine.LoadCell(cCell);
+        PlayerCell(aEngine, cCell);
         aEngine.Npcs[cHorseBase].Name = "Horse";
     });
     party.Agree("all three players and their copies are present");
@@ -269,8 +267,7 @@ std::string NameAfterStablesFill(uint32_t aFilledFlags, bool aOtherAliasNamed)
 {
     constexpr uint32_t cOther = 7;
     Party party(1, [&](FakeEngine& aEngine) {
-        aEngine.Actors.at(FakeEngine::kPlayer).Cell = kStablesCell;
-        aEngine.LoadCell(kStablesCell);
+        PlayerCell(aEngine, kStablesCell);
         aEngine.Npcs[kHorseBase].Name = "Horse";
         aEngine.AliasFlags[kStables][kPlayersHorse] = aFilledFlags;
         aEngine.AliasNameMessages[kStables].insert(aOtherAliasNamed ? cOther : kPlayersHorse);

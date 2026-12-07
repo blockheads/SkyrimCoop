@@ -2,7 +2,6 @@
 // record reaches the host's store and its saves (HostRecords, CharacterRecords); a friend joining from a game of its
 // own brings its character into the host's save, a friend the host's save knows joins from the main menu as that
 // character (JoinService, HostSaveTransfer).
-#include "Party.h"
 #include <join/SaveStore.h>
 #include "Fixtures.h"
 
@@ -19,8 +18,6 @@
 
 namespace
 {
-constexpr uint32_t kSmoke = 0x00031D2E;
-
 Inventory::Entry Item(uint32_t aBase, int32_t aCount, bool aQuest = false)
 {
     Inventory::Entry entry;
@@ -1398,7 +1395,6 @@ SCENARIO("A host's creation whose id is a guest's copy of another keeps both apa
 SCENARIO("A guest's script placing an actor gets its copy, the host's answer waiting for its announcement", "[summon]")
 {
     // PR #88's review: the host's PlaceActorAtMe returns before its discovery gives the actor a session id.
-    constexpr uint32_t kGuard = 0x0001A67C;
     Party party(1, SmokeWorld);
     FakeEngine& host = Party::Engine(party.Host());
     FakeEngine& guest = Party::Engine(party.Guest());

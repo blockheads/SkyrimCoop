@@ -114,14 +114,6 @@ namespace Hooks
 #endif
     }
 
-    // jump class member function
-    template<typename T>
-    MEM_STRONG_INLINE constexpr void JumpCMF(mem::pointer aEa, const T& aFunc) noexcept
-    {
-        if (IsVAOnly(aEa)) TuneBase(aEa);
-        Jump(aEa, detail::PunType<const void*>(aFunc));
-    }
-
     template <typename T>
     MEM_STRONG_INLINE T GetCall(mem::pointer aEa)
     {

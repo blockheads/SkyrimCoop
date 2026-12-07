@@ -34,8 +34,6 @@ struct ActorExtension
     uint32_t ClashPartner = 0; // a copy: the player whose pair yielded to its own
     uint64_t ClashUntil = 0;   // its clip's blow is dropped until then (ReplayState::CancelledBlow)
     uint8_t PairStops = 0;     // a copy: pairedStops left to send after a clash
-    size_t GraphDescriptorHash = 0;
-    uint64_t GraphDescriptorProjectKey = 0;
     // A copy: its owner's AI state (SkyrimBridge::SetCopyAiFields). The package (0: none or engine-made) is put back
     // in its running slot when the engine asks for a new one; its scene is answered (CopyAiState.cpp). Its fight is a
     // real controller and group (CopyCombatGroups).

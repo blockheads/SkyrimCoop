@@ -4,8 +4,6 @@
 #include <catch2/catch.hpp>
 #include <animation/KnockReplay.h>
 #include <animation/PoseMatch.h>
-#include <Structs/AnimationGraphDescriptorManager.h>
-#include <Structs/Skyrim/AnimationGraphDescriptor_Master_Behavior.h>
 
 #include "../FakeFlight.h"
 
@@ -42,13 +40,6 @@ TEST_CASE("A pending ragdoll bootstrap keeps the newest pose and stays a placeme
     REQUIRE(cRemade.size() == 1);
     CHECK(cRemade[0].Frame.Position.x == 30.f);
     CHECK_FALSE(cRemade[0].Place);
-}
-
-TEST_CASE("A humanoid copy receives the owner's get-up animation choice", "[physics][knock-replay]")
-{
-    const auto* cpDescriptor = AnimationGraphDescriptorManager::Get().GetDescriptor(AnimationGraphDescriptor_Master_Behavior::m_key);
-    REQUIRE(cpDescriptor);
-    CHECK(cpDescriptor->IsSynced(187)); // iGetUpType, set by Actor::BeginGetUp (40150)
 }
 
 namespace

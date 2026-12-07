@@ -37,12 +37,3 @@ float DateTime::GetDeltaTime(uint64_t aDeltaTick) const noexcept
     return (deltaSeconds * (m_timeModel.TimeScale * 0.00027777778f));
 }
 
-float DateTime::GetTimeInDays() const noexcept
-{
-    float totalDays = static_cast<float>(m_timeModel.Year) * 365.f;
-    for (uint32_t i = 0u; i < m_timeModel.Month; i++)
-        totalDays += GetNumberOfDaysByMonthIndex(i);
-    totalDays += m_timeModel.Day;
-    totalDays += (m_timeModel.Time / 24.f);
-    return totalDays;
-}
