@@ -102,8 +102,6 @@ struct BSScript
             // static_assert(false);
         }
 
-        template <class T> T* ExtractComplexType() noexcept;
-
         enum Type : uint64_t
         {
             kEmpty,

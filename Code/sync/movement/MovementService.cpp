@@ -41,7 +41,6 @@
 #include <Messages/Relayed.h>
 #include <animation/GraphStream.h>
 #include <travel/TravelService.h>
-#include <characters/CharacterInternal.h>
 
 MovementService::MovementService(World& aWorld, entt::dispatcher& aDispatcher, TransportService& aTransport, IActorBridge& aActorBridge,
                                  IPlayerBridge& aPlayerBridge) noexcept
@@ -79,7 +78,6 @@ void MovementService::OnReferencesMoveRequest(const NotifyReferencesMove& acMess
         point.Tick = acMessage.Tick;
         point.Position = movement.Position;
         point.Rotation = {movement.Rotation.x, 0.f, movement.Rotation.y};
-        point.Variables = movement.Variables;
         point.Direction = movement.Direction;
         point.Lying = movement.Lying;
         point.Knocked = movement.Knocked;
@@ -187,9 +185,8 @@ void MovementService::HoldCopy(entt::entity aEntity, uint32_t aFormId) const noe
     m_actorBridge.GetActorRotation(aFormId, rotation.x, rotation.y, rotation.z);
     const float cAt[3]{at.x, at.y, at.z};
     const float cRotation[3]{rotation.x, rotation.y, rotation.z};
-    static const AnimationVariables s_none;
     const CopyMove cMove = CopyStep::Hold(m_actorBridge.IsLyingInRagdoll(aFormId), m_actorBridge.GetActorMount(aFormId) != 0);
-    m_actorBridge.ApplyRemoteMovement(aFormId, cAt, cRotation, 0.f, s_none, cMove);
+    m_actorBridge.ApplyRemoteMovement(aFormId, cAt, cRotation, 0.f, cMove);
 }
 
 void MovementService::RunRemoteUpdates() noexcept
@@ -245,9 +242,8 @@ void MovementService::RunRemoteUpdates() noexcept
             const uint8_t cSit = m_actorBridge.GetActorSitState(pFormIdComponent->Id);
             if (cSit == ReplayState::kSitSeated)
             {
-                static const AnimationVariables s_still;
                 const float cHere[3]{position.x, position.y, position.z};
-                m_actorBridge.ApplyRemoteMovement(pFormIdComponent->Id, cHere, cHere, 0.f, s_still, CopyMove::Leave);
+                m_actorBridge.ApplyRemoteMovement(pFormIdComponent->Id, cHere, cHere, 0.f, CopyMove::Leave);
                 continue;
             }
             if (cSit == ReplayState::kSitWantsToStand)
@@ -255,28 +251,6 @@ void MovementService::RunRemoteUpdates() noexcept
         }
         if (pFormIdComponent)
         {
-            // Booleans and integers: the current snapshot's, never older (graphs react to their changes). Floats
-            // (Direction, Speed): while it stands, the nearest snapshot's, what moved its owner there, so a strafe's
-            // animation turns with the copy's movement, within half an interval (S10, copy-clock.md).
-            const AnimationVariables* pVariables = &first.Variables;
-            if (auto* pAnimation = m_world.try_get<RemoteAnimationComponent>(entity))
-            {
-                if (first.Tick > pAnimation->VariablesTick && HasVariables(first.Variables))
-                {
-                    pAnimation->Variables = first.Variables;
-                    pAnimation->VariablesTick = first.Tick;
-                }
-                pVariables = &pAnimation->Variables;
-            }
-            const bool cStanding = !first.Lying && !second.Lying && !first.Knocked && !second.Knocked;
-            const bool cNearerSecond = cStanding && (tick >= second.Tick || (tick > first.Tick && 2 * (tick - first.Tick) >= second.Tick - first.Tick));
-            AnimationVariables shown;
-            if (cNearerSecond && second.Variables.Floats.size() == pVariables->Floats.size() && second.Variables.Floats != pVariables->Floats)
-            {
-                shown = *pVariables;
-                shown.Floats = second.Variables.Floats;
-                pVariables = &shown;
-            }
             // Its owner lying, or the copy itself: its own ragdoll places it. Up again, it is eased from where its
             // engine stood it onto its owner's place (physics-sync.md, "A copy's ragdoll, steered").
             auto& ease = interpolationComponent.Ease;
@@ -318,11 +292,7 @@ void MovementService::RunRemoteUpdates() noexcept
                 const auto& cOwner = tick >= second.Tick ? second : first;
                 m_actorBridge.SetCopyPhysics(pFormIdComponent->Id, cOwner.BodiesLayer, cOwner.GraphsStepPhysics);
             }
-            // On its stream its graph's variables are the stream's alone.
-            static const AnimationVariables s_none;
-            if (m_world.GetGraphStreams().OnStream(pFormIdComponent->Id))
-                pVariables = &s_none;
-            m_actorBridge.ApplyRemoteMovement(pFormIdComponent->Id, cPosition, cRotation, second.Direction, *pVariables, cMove);
+            m_actorBridge.ApplyRemoteMovement(pFormIdComponent->Id, cPosition, cRotation, second.Direction, cMove);
         }
     }
 

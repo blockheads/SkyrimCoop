@@ -1,14 +1,11 @@
 // Magic across games (MagicService): a concentration spell's cast replays on the caster's copies (other spells
 // travel as projectiles, CombatService); a spell on another game's actor is applied by that actor's owner.
-#include "Party.h"
 #include "Fixtures.h"
 
 #include <core/SessionIds.h>
 
 namespace
 {
-constexpr uint32_t kSmoke = 0x00031D2E;
-constexpr uint32_t kGuard = 0x0001A67C;
 constexpr uint32_t kFlames = 0x00012FCD;
 constexpr uint32_t kFlamesEffect = 0x00013CA9; // FireDamageConcAimed
 constexpr uint32_t kInvisibility = 0x00027EB6;
@@ -17,11 +14,8 @@ constexpr uint32_t kReanimateEffect = 0x00016C3D; // ReanimateFFTargetActor75: R
 
 } // namespace
 
-SCENARIO("A guest's Flames plays on its copy on the host's game", "[magic]")
+SCENARIO_METHOD(PartyOfTwo<>, "A guest's Flames plays on its copy on the host's game", "[magic]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return PlayerCopy(host) != 0; }, "the host's game has the guest's player");
 
     party.As(party.Guest(), [&] { guest.CastsSpell(FakeEngine::kPlayer, kFlames, 1); });
@@ -120,11 +114,8 @@ std::pair<std::vector<uint32_t>, std::vector<uint32_t>> ActorsOf(const FakeEngin
     return actors;
 }
 
-SCENARIO("A guest's familiar is one actor on every game", "[magic][summon]")
+SCENARIO_METHOD(PartyOfTwo<>, "A guest's familiar is one actor on every game", "[magic][summon]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return PlayerCopy(host) != 0; }, "the host's game has the guest's player");
 
     const auto cCast = [&] {
@@ -153,12 +144,8 @@ SCENARIO("A guest's familiar is one actor on every game", "[magic][summon]")
     }
 }
 
-SCENARIO("A guest's spell on a host NPC is the host's to apply", "[magic]")
+SCENARIO_METHOD(PartyOfTwo<>, "A guest's spell on a host NPC is the host's to apply", "[magic]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
-
     uint32_t guard = 0;
     party.As(party.Host(), [&] { guard = host.LoadNpc(kGuard, kSmoke, {30.f, 40.f, 0.f}); });
     party.Until([&] { return guest.CopiesOf(kGuard).size() == 1 && PlayerCopy(host) != 0; },
@@ -180,12 +167,8 @@ SCENARIO("A guest's spell on a host NPC is the host's to apply", "[magic]")
     }
 }
 
-SCENARIO("A host NPC's burning shows on its copy", "[magic]")
+SCENARIO_METHOD(PartyOfTwo<>, "A host NPC's burning shows on its copy", "[magic]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
-
     uint32_t guard = 0;
     party.As(party.Host(), [&] { guard = host.LoadNpc(kGuard, kSmoke, {30.f, 40.f, 0.f}); });
     party.Until([&] { return guest.CopiesOf(kGuard).size() == 1; }, "the guest's game has a copy of the guard");
@@ -200,12 +183,8 @@ SCENARIO("A host NPC's burning shows on its copy", "[magic]")
                 "its burning ends with the guard's");
 }
 
-SCENARIO("A reanimate's glow plays on the raised corpse's copy, not on its caster's", "[magic][reanimate]")
+SCENARIO_METHOD(PartyOfTwo<>, "A reanimate's glow plays on the raised corpse's copy, not on its caster's", "[magic][reanimate]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
-
     uint32_t guard = 0;
     party.As(party.Host(), [&] { guard = host.LoadNpc(kGuard, kSmoke, {30.f, 40.f, 0.f}); });
     party.Until([&] { return guest.CopiesOf(kGuard).size() == 1; }, "the guest's game has a copy of the guard");
@@ -287,12 +266,8 @@ SCENARIO("A host NPC already burning when its copy is made burns on the copy onc
     party.Until([&] { return guest.IsPlayingEffectHitVisuals(cCopy, kFlamesEffect); }, "the copy burns once its 3D is there");
 }
 
-SCENARIO("A host NPC fighting the guest's player fights it on the guest's game too", "[ai]")
+SCENARIO_METHOD(PartyOfTwo<>, "A host NPC fighting the guest's player fights it on the guest's game too", "[ai]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
-
     uint32_t guard = 0;
     party.As(party.Host(), [&] { guard = host.LoadNpc(kGuard, kSmoke, {30.f, 40.f, 0.f}); });
     party.Until([&] { return guest.CopiesOf(kGuard).size() == 1 && PlayerCopy(host) != 0; },
@@ -310,11 +285,8 @@ SCENARIO("A host NPC fighting the guest's player fights it on the guest's game t
                 "the fight ends on both");
 }
 
-SCENARIO("An instant FX Persist effect gone before the frame still flashes on copies", "[magic][instant-visuals]")
+SCENARIO_METHOD(PartyOfTwo<>, "An instant FX Persist effect gone before the frame still flashes on copies", "[magic][instant-visuals]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     constexpr uint32_t cCure = 0xFBFF5;
     host.EffectVisualFlags[cCure] = guest.EffectVisualFlags[cCure] = HitVisualsRules::kPersist;
     uint32_t guard = 0;
@@ -332,11 +304,8 @@ SCENARIO("An instant FX Persist effect gone before the frame still flashes on co
 
 // copy-flashes-one-shot-effects: Gift of Charity (an hour, no FX Persist) flashes on the copy once and is not held
 // there while the effect runs on its owner (re/systems/change-events.md).
-SCENARIO("A lasting effect without FX Persist flashes once on copies, not held while it runs", "[magic][instant-visuals]")
+SCENARIO_METHOD(PartyOfTwo<>, "A lasting effect without FX Persist flashes once on copies, not held while it runs", "[magic][instant-visuals]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     constexpr uint32_t cCharity = 0xD6947; // AlchFortifyPersuasion
     host.EffectVisualFlags[cCharity] = guest.EffectVisualFlags[cCharity] = 0;
     uint32_t guard = 0;
@@ -420,11 +389,8 @@ SCENARIO("A relayed effect whose conditions ask for a dual cast lands on a dual 
     THEN("the dual-cast effect lands as the cast was") CHECK(cHas(FakeEngine::kDualCastEffect) == cDual);
 }
 
-SCENARIO("An actor's commander set after spawn reaches every game live", "[magic][summon]")
+SCENARIO_METHOD(PartyOfTwo<>, "An actor's commander set after spawn reaches every game live", "[magic][summon]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return PlayerCopy(host) != 0; }, "the host's game has the guest's player");
 
     uint32_t npc = 0;

@@ -4,7 +4,6 @@
 #include <DynamicPersistence.h>
 #include <Memory.h>
 #include <animation/GraphReference.h>
-#include <Animation/VariableSync.h>
 #include <animation/ActorStateRules.h>
 #include <animation/ReplayState.h>
 #include <Havok/AnimationGraphState.h>
@@ -63,9 +62,6 @@
 #include <Animation/TESActionData.h>
 #include <Forms/TESWorldSpace.h>
 
-#include <Structs/AnimationGraphDescriptorManager.h>
-#include <Structs/AnimationVariables.h>
-#include <Structs/Skyrim/AnimationGraphDescriptor_Master_Behavior.h>
 #include <Camera/PlayerCamera.h>
 
 #include <Hooks/FunctionHook.h>
@@ -247,70 +243,6 @@ bool TESObjectREFR::LoadGraphStateFlags(const std::string& acState) const noexce
     pActor->actorState.flags1 = ActorStateRules::FromSnapshot1(flags[0], pActor->actorState.flags1);
     pActor->actorState.flags2 = ActorStateRules::FromSnapshot2(flags[1], pActor->actorState.flags2);
     return true;
-}
-
-// Called with the manager locked: its selected graph and descriptor must describe the same project.
-static const AnimationGraphDescriptor* DescriptorFor(BSAnimationGraphManager& aManager, Actor& aActor, int aIndex)
-{
-    auto* pExtension = aActor.GetExtension();
-    if (!pExtension)
-        return nullptr;
-    const auto cProject = aManager.GetProjectKey(aIndex);
-    if (VariableSync::NeedsDescriptor(pExtension->GraphDescriptorHash, pExtension->GraphDescriptorProjectKey, cProject))
-    {
-        pExtension->GraphDescriptorHash = aManager.GetDescriptorKey(aIndex);
-        pExtension->GraphDescriptorProjectKey = cProject;
-    }
-    auto* pDescriptor = AnimationGraphDescriptorManager::Get().GetDescriptor(pExtension->GraphDescriptorHash);
-    if (pDescriptor)
-        return pDescriptor;
-    // The player's first-person graph has no descriptor: use the humanoid one.
-    if (aActor.formID == 0x14 && PlayerCamera::Get()->IsFirstPerson())
-        return AnimationGraphDescriptorManager::Get().GetDescriptor(AnimationGraphDescriptor_Master_Behavior::m_key);
-    return nullptr;
-}
-
-static std::span<const hkbVariableInfo> VariableInfos(const hkbBehaviorGraph& acGraph)
-{
-    const auto* pData = acGraph.data;
-    return pData && pData->variableInfos.data && pData->variableInfos.size > 0
-               ? std::span<const hkbVariableInfo>(pData->variableInfos.data, pData->variableInfos.size)
-               : std::span<const hkbVariableInfo>{};
-}
-
-// An actor's graph aIndex (-1: the selected one) with its descriptor, its variable words and their types, the manager
-// locked while aWork runs.
-template <class T> static bool WithVariables(const TESObjectREFR& acRef, int aIndex, T&& aWork) noexcept
-{
-    return WithGraphs(acRef, [&](BSAnimationGraphManager* apManager) {
-        BSScopedLock<BSRecursiveLock> lock{apManager->lock};
-        auto* pActor = Cast<Actor>(const_cast<TESObjectREFR*>(&acRef));
-        const auto* pGraph = apManager->GetGraph(aIndex);
-        if (!pActor || !pGraph || !pGraph->behaviorGraph)
-            return false;
-        const auto* pBehavior = pGraph->behaviorGraph;
-        auto* pValues = pBehavior->animationVariables;
-        const auto* pDescriptor = DescriptorFor(*apManager, *pActor, aIndex);
-        if (!pDescriptor || !pValues || !pValues->data)
-            return false;
-        aWork(*pDescriptor, std::span<uint32_t>(pValues->data, pValues->size), VariableInfos(*pBehavior));
-        return true;
-    });
-}
-
-void TESObjectREFR::SaveAnimationVariables(AnimationVariables& aVariables) const noexcept
-{
-    // The player's third-person graph (0), whichever is selected.
-    WithVariables(*this, formID == 0x14 ? 0 : -1, [&](const AnimationGraphDescriptor& acDescriptor, std::span<uint32_t> aWords, auto acInfos) {
-        aVariables = VariableSync::Read(acDescriptor, aWords, acInfos);
-    });
-}
-
-void TESObjectREFR::LoadAnimationVariables(const AnimationVariables& aVariables) const noexcept
-{
-    WithVariables(*this, -1, [&](const AnimationGraphDescriptor& acDescriptor, std::span<uint32_t> aWords, auto acInfos) {
-        VariableSync::Write(acDescriptor, aWords, acInfos, aVariables);
-    });
 }
 
 // The generator of the graph aIndex selects, the manager locked while aWork runs.

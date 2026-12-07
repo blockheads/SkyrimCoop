@@ -205,28 +205,6 @@ nlohmann::json KillMoveCheckCommand(Harness&, const nlohmann::json& acRequest)
             {"right_object", cCheck.RightObject}};
 }
 
-// {"cmd": "idle_conditions", "idle": id, "subject": id, "target": id}: the idle and its parents with their
-// events and whether each one's list holds (EngineCalls::CheckIdleTree), and each condition evaluated alone
-// (EngineCalls::CheckIdleConditions).
-nlohmann::json IdleConditions(Harness&, const nlohmann::json& acRequest)
-{
-    auto idles = nlohmann::json::array();
-    for (const auto& cNode : EngineCalls::CheckIdleTree(acRequest.value("idle", 0u), acRequest.value("subject", 0x14u),
-                                                        acRequest.value("target", 0u)))
-        idles.push_back({{"idle", cNode.Idle}, {"event", cNode.Event}, {"passes", cNode.Passes}});
-    auto conditions = nlohmann::json::array();
-    for (const auto& cCondition : EngineCalls::CheckIdleConditions(
-             acRequest.value("idle", 0u), acRequest.value("subject", 0x14u), acRequest.value("target", 0u)))
-        conditions.push_back({{"idle", cCondition.Idle},
-                              {"function", cCondition.Function},
-                              {"op", cCondition.OpCode},
-                              {"or", cCondition.Or},
-                              {"run_on", cCondition.RunOn},
-                              {"comparison", cCondition.Comparison},
-                              {"true", cCondition.True}});
-    return {{"ok", true}, {"idles", idles}, {"conditions", conditions}};
-}
-
 // {"cmd": "anim_trace", "actors": [id, ...], "bools": ["bIsSynced", ...], "ints": [...]}: starts recording these actors'
 // animations (AnimationTrace), or adds them; {"cmd": "anim_trace"} alone takes what was recorded so far, and
 // {"cmd": "anim_trace", "stop": true} stops and takes the rest.
@@ -312,39 +290,10 @@ nlohmann::json GraphMachines(Harness&, const nlohmann::json& acRequest)
     return {{"ok", true}, {"machines", machines}};
 }
 
-// {"cmd": "graph_expressions", "actor": id}: the actor's expression modifier clones; "uncompiled" counts clones with
-// expressions and no compiled set, enabled or not (an enabled one faults on its next update, 60025 +0x18).
-nlohmann::json GraphExpressions(Harness&, const nlohmann::json& acRequest)
-{
-    const auto cModifiers = EngineCalls::GetGraphExpressionModifiers(acRequest.value("actor", 0x14u));
-    if (!cModifiers)
-        return Error("no such actor or no graph manager");
-    nlohmann::json modifiers = nlohmann::json::array();
-    int uncompiled = 0;
-    for (const auto& cModifier : *cModifiers)
-    {
-        if (cModifier.Expressions > 0 && !cModifier.CloneCompiled)
-            ++uncompiled;
-        modifiers.push_back({{"graph", cModifier.Graph}, {"behaviour", cModifier.Behaviour}, {"name", cModifier.Name},
-                             {"expressions", cModifier.Expressions}, {"enabled", cModifier.Enabled},
-                             {"compiled", cModifier.CloneCompiled}, {"template_compiled", cModifier.TemplateCompiled},
-                             {"clone", std::format("{:X}", cModifier.Clone)}});
-    }
-    return {{"ok", true}, {"uncompiled", uncompiled}, {"modifiers", modifiers}};
-}
-
 // {"cmd": "graph_stream", ...}: the graph input stream's live check (GraphStreamCheck.h).
 nlohmann::json GraphStreamCommand(Harness&, const nlohmann::json& acRequest)
 {
     return GraphStreamCheck::Command(acRequest);
-}
-
-// {"cmd": "load_graph_state", "actor": id, "state": hex}: loads it into the actor or object now.
-nlohmann::json LoadGraphState(Harness&, const nlohmann::json& acRequest)
-{
-    int64_t micros = 0;
-    const bool cLoaded = EngineCalls::LoadGraphState(acRequest.value("actor", 0u), FromHex(acRequest.value("state", std::string{})), micros);
-    return {{"ok", cLoaded}, {"micros", micros}};
 }
 
 // {"cmd": "form_save", "form": id, "flags": n, "base": false}: what the form (with "base", the reference's base
@@ -384,16 +333,6 @@ nlohmann::json GetLogTrail(Harness&, const nlohmann::json& acRequest)
     for (const auto& cLine : cRing.Since(acRequest.value("since", uint64_t(0))))
         lines.push_back({{"seq", cLine.Seq}, {"time_ms", cLine.TimeMs}, {"level", cLine.Level}, {"text", cLine.Text}});
     return {{"ok", true}, {"lines", lines}, {"next", cNext}};
-}
-
-// {"cmd": "graph_writers", "actor": id}: the variables the actor's graphs write themselves, by node.
-nlohmann::json GraphWriters(Harness&, const nlohmann::json& acRequest)
-{
-    auto writers = nlohmann::json::array();
-    for (const auto& cWriter : EngineCalls::GetGraphWriters(acRequest.value("actor", 0x14u)))
-        writers.push_back({{"project", cWriter.Project}, {"variable", cWriter.Variable}, {"project_name", cWriter.ProjectName},
-                           {"behaviour", cWriter.Behaviour}, {"node", cWriter.Node}, {"index", cWriter.Index}});
-    return {{"ok", true}, {"writers", writers}};
 }
 
 // {"cmd": "objects"}: the doors, containers, furniture and activators in the player's cell (state, lock, load door,
@@ -796,33 +735,6 @@ nlohmann::json Store(Harness&, const nlohmann::json& acRequest)
                                    acRequest.value("plain", false)))
         return Error("the player holds no such stack, or no such container");
     return Ok();
-}
-
-// {"cmd": "improve", "item": id, "health": 1.2, "enchantment": id, "charge": 1000}: the player's stack of the item with
-// extra data tempered and/or enchanted as the smithing and enchanting tables do (EngineCalls::PlayerImproves).
-nlohmann::json Improve(Harness&, const nlohmann::json& acRequest)
-{
-    if (!EngineCalls::PlayerImproves(acRequest.value("item", 0u), acRequest.value("health", 0.f), acRequest.value("enchantment", 0u),
-                                     static_cast<uint16_t>(acRequest.value("charge", 0u))))
-        return Error("the player holds no such stack with extra data, or no such enchantment");
-    return Ok();
-}
-
-// {"cmd": "inventory_entry", "object": id, "item": id}: the item on the holder, every way it is counted
-// (EngineCalls::GetInventoryEntry).
-nlohmann::json InventoryEntry(Harness&, const nlohmann::json& acRequest)
-{
-    const auto cRead = EngineCalls::GetInventoryEntry(acRequest.value("object", 0u), acRequest.value("item", 0u));
-    if (!cRead)
-        return Error("no such holder or item");
-    auto base = nlohmann::json::array();
-    for (const auto& [cForm, cCount] : cRead->Base)
-        base.push_back({{"form", cForm}, {"count", cCount}});
-    auto lists = nlohmann::json::array();
-    for (const auto& [cCount, cTypes] : cRead->Lists)
-        lists.push_back({{"count", cCount}, {"types", cTypes}});
-    return {{"ok", true}, {"base", base}, {"has_entry", cRead->HasEntry}, {"delta", cRead->Delta}, {"lists", lists},
-            {"count", cRead->Count}, {"listed", cRead->Listed}};
 }
 
 // {"cmd": "stack_extras", "object": id, "item": id}: each of the holder's stacks of the item with an extra data list,
@@ -1368,20 +1280,6 @@ nlohmann::json PapyrusResult(Harness&, const nlohmann::json& acRequest)
     return {{"ok", true}, {"done", cValue.has_value()}, {"value", cValue.value_or(nullptr)}};
 }
 
-// {"cmd": "add_effect", "spell": id, "target": id, "caster": id, "effect": mgef (default: the spell's first),
-// "magnitude": m}: the effect put on the target as its owner applies a request, past our AddTarget hook.
-nlohmann::json AddEffect(Harness&, const nlohmann::json& acRequest)
-{
-    const uint32_t cSpell = acRequest.value("spell", 0u);
-    const auto cEffects = EngineCalls::SpellEffects(cSpell);
-    const uint32_t cEffect = acRequest.value("effect", cEffects.empty() ? 0u : cEffects.front());
-    if (!cEffect)
-        return {{"ok", false}, {"error", "the spell has no effect"}};
-    World::Get().GetFormBridge().AddMagicTargetEffect(acRequest.value("target", 0x14u), acRequest.value("caster", 0u), cSpell, cEffect,
-                                                      acRequest.value("magnitude", 0.f), false, false, false);
-    return {{"ok", true}, {"effect", cEffect}, {"effects", cEffects}};
-}
-
 // {"cmd": "commanded", "actor": id}: who commands it and whom it commands.
 nlohmann::json Commanded(Harness&, const nlohmann::json& acRequest)
 {
@@ -1390,7 +1288,6 @@ nlohmann::json Commanded(Harness&, const nlohmann::json& acRequest)
 }
 
 constexpr Command cCommands[] = {
-    {"add_effect", true, &AddEffect},
     {"commanded", true, &Commanded},
     {"combat_targets", true, &ReadCombat},
     {"sight", true, &ReadSight},
@@ -1425,7 +1322,6 @@ constexpr Command cCommands[] = {
     {"body_trace", true, &BodyTraceCommand},
     {"gait", true, &Gait},
     {"jitter", true, &Jitter},
-    {"idle_conditions", true, &IdleConditions},
     {"objects", true, &Objects},
     {"world_state", true, nullptr, &WorldState},
     {"quest", true, &Quest},
@@ -1467,18 +1363,13 @@ constexpr Command cCommands[] = {
     {"give_item", true, &GiveItem},
     {"drop", true, &Drop},
     {"store", true, &Store},
-    {"improve", true, &Improve},
     {"stack_extras", true, &StackExtras},
-    {"inventory_entry", true, &InventoryEntry},
     {"lock", true, &Lock},
     {"door_lock", true, &DoorLock},
     {"door_open", true, &DoorOpen},
     {"graph_state", true, &GraphState},
-    {"load_graph_state", true, &LoadGraphState},
     {"graph_machines", true, &GraphMachines},
-    {"graph_expressions", true, &GraphExpressions},
     {"graph_stream", true, &GraphStreamCommand},
-    {"graph_writers", true, &GraphWriters},
 };
 } // namespace
 

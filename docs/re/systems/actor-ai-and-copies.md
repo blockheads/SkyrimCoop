@@ -403,6 +403,8 @@ owner's, since removed) had four causes, each fixed where it starts:
    `CastStop` each time. Both are no longer synced (`AnimationGraphDescriptor_Master_Behavior`).
    The owner's values also come from its active graph, which is the first-person one for a
    first-person player.
+   Since 2026-12-06 no variable is forced from the owner: the descriptor tables are gone, a copy's
+   variables are its stream's.
 4. **Throttled graph updates off-screen.** `Actor::ModifyAnimationUpdateData` (38054) marks the
    update not visible for a culled actor, and its graph is then updated only now and then. A copy
    behind the camera held `bWantCastRight` true in its variable set for 11 frames before the
@@ -957,6 +959,7 @@ reference's own Disable (19801) before Enable: `Actor::Disable` (37267) only que
   `IsAttacking`, `bInJumpState`. List them with `behavior_dump.py writers`. They were left synced
   because no trace showed harm yet, and some names are also used by the engine (in the exe).
   `currentDefaultState` is also synced by the troll, draugr, werewolf, steam and falmer descriptors.
+  (History: the descriptor variable sync was removed 2026-12-06.)
 - With `HookUpdateAI` on the path, the lock checker reported `+0x768b30 > +0x3d1507 vs +0x3d21c8 >
   +0x767bdb` as `[ours]`: an NPC's package travel under `UpdateLowActorsAI` against a Character being
   constructed during a cell load, our frames only the pass-throughs `HookUpdateAI` and

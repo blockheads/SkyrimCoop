@@ -122,12 +122,6 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     std::set<uint32_t> FurnitureUnloaded;
     void LoadsFurniture(uint32_t aFurniture);
     void FurnitureReceives(uint32_t aFurniture, const std::string& acEvent);
-    std::map<uint32_t, std::map<std::string, bool>> GraphBools; // what a graph event sets (Skyrim: BleedOutStart's IsBleedingOut)
-    [[nodiscard]] bool GraphBool(uint32_t aActor, const std::string& acName) const
-    {
-        const auto it = GraphBools.find(aActor);
-        return it != GraphBools.end() && it->second.contains(acName) && it->second.at(acName);
-    }
     bool AiDriven = false;
     uint32_t ScenePackage{};
     PartyRules::ControlHolds Holds;   // PartyNatives' holds on this game
@@ -882,7 +876,6 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         float Position[3]{};
         float Rotation[3]{};
         bool Dead = false;
-        uint64_t GraphHash = 0;
         bool GraphUpdating = true; // KillImpl clears kShouldAnimGraphUpdate; resurrection leaves it stopped.
         bool KillHeld = false;    // a scripted deferred kill (38616): every copy's (UpdateCopyAI), and it outlives the
                                   // copy (no engine path ends one, 38618's callers); held, a kill is only counted (37896)
@@ -1013,7 +1006,6 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
                 Phase.store(acOther.Phase.load());
                 Retries = acOther.Retries;
                 Action = acOther.Action;
-                Variables = acOther.Variables;
                 PairHere = acOther.PairHere;
                 ClipsLoaded = acOther.ClipsLoaded;
                 return *this;
@@ -1025,7 +1017,11 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         std::set<std::string> LoadedClips; // the event whose clip files its process holds: one action set (KeepSet 40055)
         std::shared_ptr<const void> GraphManager; // its BSAnimationGraphManager, made on first use (GraphManagerKey)
         std::vector<std::pair<uint32_t, bool>> AnimObjects; // its props (AnimationObjects 400328): ANIO, drawn
-        AnimationVariables GraphVariables; // an owner's to send; a copy's as last loaded (ApplyRemoteMovement)
+        struct
+        {
+            std::vector<uint32_t> Integers;
+            std::vector<float> Floats;
+        } GraphVariables; // its graph's variables: an owner's own, a copy's its stream's (GraphWords)
         uint32_t GraphRandom = 0;          // its graph's generator: each game's graph runs its own (hkbBehaviorGraph +0x78)
         uint32_t LyingPose = 0;            // the get-up candidate its own ragdoll lies closest to (FakeGraphRules::Match)
         uint32_t LoopFrames = 0, LoopsSeen = 0, LoopsToSend = 1;
@@ -1037,7 +1033,6 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         uint32_t GraphGeneration = 0;         // which graph: a 3D reload makes a new one (ReloadGraph)
         uint32_t GraphProject = 1;            // its graph's behaviour project, its race's (projectName hashed)
         uint32_t ForeignPoints = 0;           // another project's sync points restored into its graph (58373)
-        AnimationVariables ReplayedOn;        // a copy's graph variables as its last replayed event was sent
         std::vector<uint32_t> LoopDraws;   // each number of loops its graph drew (BSEventEveryNEventsModifier)
         // Native skeleton observations are independent of the latest action and saved state-machine IDs.
         // Optional: the fake has no Havok/IK solver; fixtures supply readings at an observed boundary.
@@ -1213,6 +1208,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     // Clip requests made inside a copy's graph update, its graph manager's lock held (63358): the loader's job takes
     // that lock under the locks a request takes (63997), so Skyrim can stop there for good (animation-file-loads.md).
     size_t ClipRequestsUnderGraphLock = 0;
+    std::vector<std::string> ActionClipsAsked; // every RequestActionClips event, in order
     struct ClipLoad
     {
         uint32_t FormId;
@@ -1256,11 +1252,6 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     };
     HeldClipLoads<MovementSet, FakeLoadLock> MovementSets;
     bool NewCopiesGraphReady = true; // a copy's graph ready as it is made (Skyrim: its 3D can come later)
-    void ActorSaveAnimationVariables(uint32_t aFormId, AnimationVariables& aVars) const noexcept override
-    {
-        if (const auto it = Actors.find(aFormId); it != Actors.end())
-            aVars = it->second.GraphVariables;
-    }
     bool IsAnimationGraphReady(uint32_t aFormId) const noexcept override
     {
         const auto it = Actors.find(aFormId);
@@ -1287,9 +1278,6 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     bool LoadGraphNodes(uint32_t aFormId, const std::string& acState) noexcept;
     // TESObjectREFR::LoadGraphStateFlags: a saved state's actor state words alone.
     bool LoadGraphStateFlags(uint32_t aFormId, const std::string& acState) noexcept;
-    void SetActorLatestAnimation(uint32_t aFormId, const ActionEvent& acAction) noexcept override;
-    // A replayed action's variables loaded on a copy (AnimationBody's step, RunAnimationReplayStep).
-    void LoadReplayVariables(uint32_t aFormId, const AnimationVariables& acVariables) noexcept;
 
     // This game's player travels by itself (a door, coc): to aCell at aPosition, that cell loaded and the one it
     // left unloaded, a teleport the engine reports once (ConsumeTeleported).
@@ -2203,7 +2191,6 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     }
     bool DamageActorHealth(uint32_t aFormId, uint32_t aAttackerFormId, float aDamage) noexcept override;
     bool IsBleedingOut(uint32_t aFormId) const noexcept override;
-    bool IsActorBleedingOut(uint32_t aFormId) const noexcept override { return IsBleedingOut(aFormId); }
     // The dying player's ragdoll comes to rest this many frames after its death (TESDeathEvent, dead).
     static constexpr uint32_t kDyingFrames = 30;
     // fPlayerDeathReloadTime (5 s): a dead player not held loads the last save then (Reloaded).
@@ -2211,7 +2198,6 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     bool DeathReloadHeld = false;
     bool Reloaded = false;
     bool IsOtherPlayer(uint32_t aFormId) const noexcept override;
-    bool IsTemporaryActor(uint32_t aFormId) const noexcept override { return IsActorTemporary(aFormId); }
     bool SetActorPersistent(uint32_t aFormId, bool aPersistent = true) noexcept override;
     bool KeepActor(uint32_t aFormId, bool aKeep) noexcept override;
     // A quest alias fills with the reference (PromoteReference 15330): persistent while an owner holds it.
@@ -2223,7 +2209,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     uint32_t UnloadSaveCrashes = 0; // saves of an unloading reference that read a null package (SavesOnUnload)
     void SetActorPlayerFaction(uint32_t aFormId) noexcept override;
     bool ApplyRemoteMovement(uint32_t aFormId, const float aPosition[3], const float aRotation[3], float aDirection,
-                             const AnimationVariables& aVariables, CopyMove aMove) noexcept override;
+                             CopyMove aMove) noexcept override;
     float GetActorValue(uint32_t aFormId, int32_t aIndex) const noexcept override;
     float GetActorPermanentValue(uint32_t aFormId, int32_t aIndex) const noexcept override;
     float GetActorTemporaryValue(uint32_t aFormId, int32_t aIndex) const noexcept override;
@@ -2251,17 +2237,6 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     void MarkForDelete(uint32_t aFormId);
     uint32_t SpawnActorFromNpc(uint32_t aNpcFormId) noexcept override;
     uint32_t CreateCustomActor(const std::string& acAppearance, uint32_t aChangeFlags, float aWeight) noexcept override;
-    // The player's base save data is its record's (Player.Base, BaseFlags), its tints too.
-    uint64_t GetAnimationGraphDescriptorHash(uint32_t aFormId) const noexcept override
-    {
-        const auto it = Actors.find(aFormId);
-        return it != Actors.end() ? it->second.GraphHash : 0;
-    }
-    void SetAnimationGraphDescriptorHash(uint32_t aFormId, uint64_t aHash) noexcept override
-    {
-        if (const auto it = Actors.find(aFormId); it != Actors.end())
-            it->second.GraphHash = aHash;
-    }
     bool BlockAppearance = false;
     mutable std::vector<uint32_t> WorkerCellLoads;
     std::vector<uint32_t> WorkerQuestWrites;
@@ -2333,10 +2308,6 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     }
     bool IsPlayerAlive() const noexcept override { return !Actors.at(kPlayer).Dead; }
     float GetPlayerActorValue(int32_t aIndex) const noexcept override { return GetActorValue(kPlayer, aIndex); }
-    void ForcePlayerActorValue(int32_t aForceMode, int32_t aIndex, float aValue) noexcept override
-    {
-        ForceActorValue(kPlayer, aForceMode, aIndex, aValue);
-    }
     uint32_t GetDifficulty() const noexcept override { return Difficulty; }
     void SetDifficulty(uint32_t aDifficulty) noexcept override { Difficulty = aDifficulty; }
     float GetGreetDistance() const noexcept override { return GreetDistance; }
@@ -2497,9 +2468,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         const auto it = ItemForms.find(aFormId);
         return it != ItemForms.end() && it->second.TwoHanded;
     }
-    bool IsRightHandEquipSlot(uint32_t aEquipSlotFormId) const noexcept override { return aEquipSlotFormId == kRightHand; }
     Inventory GetActorEquipment(uint32_t aActorFormId) const noexcept override;
-    Inventory GetActorWornArmor(uint32_t aActorFormId) const noexcept override;
     // EquipManager's, ours: under ScopedEquipOverride, as EquipManager::Equip and UnEquip set it.
     void ActorResetEquipment(uint32_t aActorFormId, const MagicEquipment& acMagic) noexcept override;
     void ActorEquipItem(uint32_t aActorFormId, uint32_t aItemFormId, uint32_t aEquipSlotFormId, int32_t aCount) noexcept override;

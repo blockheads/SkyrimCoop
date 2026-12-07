@@ -14,7 +14,7 @@ from local_paths import setting
 
 CLI_HELP = """Co-op game tests and diagnostics.
 
-Use scenario --dry-run or coop_specs.py --dry to discover flows without games.
+Use scenario --dry-run to discover flows without games.
 Use duo --keep-running, then scenario <names>, to run targeted Skyrim flows.
 See docs/design/testing.md for fixtures, ownership, selection and reporting.
 """

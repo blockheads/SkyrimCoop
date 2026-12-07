@@ -1,4 +1,4 @@
-#include "Party.h"
+#include "Fixtures.h"
 
 SCENARIO("Guests hold the host's difficulty and get their own back on leaving", "[session][settings]")
 {

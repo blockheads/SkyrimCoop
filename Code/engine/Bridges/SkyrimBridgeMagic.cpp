@@ -62,13 +62,6 @@ void SkyrimBridge::RemoveSpell(uint32_t aActorFormId, uint32_t aSpellFormId) noe
         pActor->RemoveSpell(pSpell);
 }
 
-uint32_t SkyrimBridge::GetEquippedShoutFormId(uint32_t aFormId) const noexcept
-{
-    if (Actor* pActor = GetActor(aFormId))
-        return pActor->equippedShout ? pActor->equippedShout->formID : 0;
-    return 0;
-}
-
 uint32_t SkyrimBridge::GetActiveMagicItemFormId(uint32_t aFormId, uint32_t aSlot) const noexcept
 {
     if (Actor* pActor = GetActor(aFormId))
@@ -114,15 +107,6 @@ std::vector<IActorBridge::ActiveEffectInfo> SkyrimBridge::GetActorActiveEffects(
         result.push_back(info);
     }
     return result;
-}
-
-void SkyrimBridge::ActorEquipSpell(uint32_t aActorFormId, uint32_t aSpellFormId, uint32_t aSlotId) noexcept
-{
-    Breadcrumbs::Record("ActorEquipSpell", aActorFormId, aSpellFormId);
-    Actor* pActor = GetActor(aActorFormId);
-    TESForm* pSpell = TESForm::GetById(aSpellFormId);
-    if (pActor && pSpell)
-        EquipManager::Get()->EquipSpell(pActor, pSpell, static_cast<int>(aSlotId));
 }
 
 void SkyrimBridge::ActorEquipShout(uint32_t aActorFormId, uint32_t aShoutFormId) noexcept

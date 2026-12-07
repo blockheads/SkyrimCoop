@@ -1,11 +1,9 @@
 // Dropped items (docs/design/dropped-items.md): a loose item exists once in the party's world, the host's, with its
 // extra data; whoever picks it up gets it and it is gone for everyone. Chests keep their items' extra data too.
-#include "Party.h"
 #include "Fixtures.h"
 
 namespace
 {
-constexpr uint32_t kSmoke = 0x00031D2E;   // a cell everyone stands in
 constexpr uint32_t kSinkhole = 0x0009C5E1; // a cell only a guest has loaded
 constexpr uint32_t kChest = 0x0001A001;   // a chest in kSmoke
 constexpr uint32_t kIronSword = 0x00012EB7;
@@ -13,8 +11,7 @@ constexpr uint32_t kIronSword = 0x00012EB7;
 void Plugins(FakeEngine& aEngine)
 {
     aEngine.References[kChest] = {.Cell = kSmoke};
-    aEngine.Actors.at(FakeEngine::kPlayer).Cell = kSmoke;
-    aEngine.LoadCell(kSmoke);
+    PlayerCell(aEngine, kSmoke);
 }
 
 // An enchanted, tempered, renamed sword.
@@ -67,11 +64,8 @@ void Settle(Party& aParty)
 
 } // namespace
 
-SCENARIO("The host's player drops an heirloom: the guest sees it with its extra data, picks it up, it is gone for everyone", "[items][loose]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "The host's player drops an heirloom: the guest sees it with its extra data, picks it up, it is gone for everyone", "[items][loose]")
 {
-    Party party(1, Plugins);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return PlayerCopies(host).size() == 1; }, "the host's game has the guest's player");
 
     party.As(party.Host(), [&] { host.GetsItem(FakeEngine::kPlayer, Heirloom()); });
@@ -133,12 +127,8 @@ SCENARIO("Two guests reach for one item: the first gets it, the other nothing", 
     THEN("and only one") CHECK(CarriedByAll(party, 2, Heirloom()) == 1);
 }
 
-SCENARIO("A guest's drop where the host's game has no cell loaded waits; picked up again, it comes back", "[items][loose]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A guest's drop where the host's game has no cell loaded waits; picked up again, it comes back", "[items][loose]")
 {
-    Party party(1, Plugins);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
-
     party.As(party.Guest(), [&] {
         guest.LoadCell(kSinkhole);
         guest.Actors.at(FakeEngine::kPlayer).Cell = kSinkhole;
@@ -157,11 +147,8 @@ SCENARIO("A guest's drop where the host's game has no cell loaded waits; picked 
     THEN("the host's game never makes it") CHECK(host.Loose.empty());
 }
 
-SCENARIO("A guest's drop the host's game cannot make stays its own, picked up without asking", "[items][loose]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A guest's drop the host's game cannot make stays its own, picked up without asking", "[items][loose]")
 {
-    Party party(1, Plugins);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     host.MissingForms.insert(kIronSword);
 
     party.As(party.Guest(), [&] { guest.GetsItem(FakeEngine::kPlayer, Heirloom()); });
@@ -176,12 +163,8 @@ SCENARIO("A guest's drop the host's game cannot make stays its own, picked up wi
     party.Until([&] { return CarriedByAll(party, 1, Heirloom()) == 1; }, "it carries it again");
 }
 
-SCENARIO("A chest keeps its items' extra data, the host's and a guest's", "[items][world]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A chest keeps its items' extra data, the host's and a guest's", "[items][world]")
 {
-    Party party(1, Plugins);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
-
     WHEN("the host's player stores the heirloom")
     {
         party.As(party.Host(), [&] { host.PlayerSetsItems(kChest, kIronSword, 1, {Heirloom()}); });
@@ -195,11 +178,8 @@ SCENARIO("A chest keeps its items' extra data, the host's and a guest's", "[item
     CHECK(party.Differences().empty());
 }
 
-SCENARIO("Dropping a stack removes that exact count once across the party", "[items][loose][drops]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "Dropping a stack removes that exact count once across the party", "[items][loose][drops]")
 {
-    Party party(1, Plugins);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return PlayerCopies(host).size() == 1; }, "the host's game has the guest's player");
 
     Inventory::Entry held;

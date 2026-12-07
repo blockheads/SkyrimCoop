@@ -245,34 +245,6 @@ class CollisionActions:
                 raise ctx.failure(f"[{game or 'host'}] the walker moved none of the {kind} objects")
         return result
 
-    def body_watch(ctx, instance="", refs=(), seconds=3.0, limit=60):
-        """Watches these references' bodies in that game for `seconds` (body_trace): for each, the frames where it
-        moved, woke, slept or changed its motion type, as short lines (the newest `limit`): what moves a body that
-        should lie still, and how often."""
-        game = ctx.game(instance)
-        ids = [ctx.resolve(ref, instance) for ref in refs]
-        game.rpc({"cmd": "body_trace", "stop": True}, timeout=10)
-        if not (game.rpc({"cmd": "body_trace", "refs": ids}) or {}).get("ok"):
-            raise ctx.failure(f"[{instance or 'host'}] the body trace did not start")
-        entries, end = [], time.monotonic() + seconds
-        try:
-            while time.monotonic() < end:
-                entries.extend((game.rpc({"cmd": "body_trace"}, timeout=10) or {}).get("entries", []))
-        finally:
-            entries.extend((game.rpc({"cmd": "body_trace", "stop": True}, timeout=10) or {}).get("entries", []))
-        watched = {}
-        for ref in ids:
-            mine = [e for e in entries if e.get("id") == ref and not e.get("rendered") and e.get("bodies")]
-            lines = []
-            for before, now in zip(mine, mine[1:]):
-                a, b = before["bodies"][0], now["bodies"][0]
-                step = math.dist(a["position"], b["position"])
-                if step > collision_metrics.MOVE or a["awake"] != b["awake"] or a["motion"] != b["motion"]:
-                    lines.append(f"{(now['t'] - mine[0]['t']) / 1e6:.3f}s step {step:.2f} to ({b['position'][0]:.1f}, {b['position'][1]:.1f}, "
-                                 f"{b['position'][2]:.1f}) speed {math.hypot(*b['velocity']):.0f} motion {b['motion']} {'awake' if b['awake'] else 'asleep'}")
-            watched[f"{ref:X}"] = {"frames": len(mine), "changes": len(lines), "lines": lines[-limit:]}
-        return watched
-
     def collision_restless(ctx, walker="client", kind="drop_wheel_on_wheels", rounds=6, seconds=4.0, after=4.5):
         """Trials until one leaves `walker`'s game creeping: `after` seconds past the let go its objects still move a
         little (0.1 to 3 units in a second, no rest). Then, still inside that trial, who_wakes on them there for
@@ -299,18 +271,6 @@ class CollisionActions:
         finally:
             ctx.COLLISION_PROBE = None
         return {"rounds": rounds, "crept": {}}
-
-    def collision_apart(ctx, apart=0.5):
-        """Every trial object made this session whose body the two games have at different places (more than `apart`
-        units), with both places and whether each is awake: what a pile that will not settle disagrees about."""
-        off = []
-        for kind, objects in ctx.__dict__.get("COLLISION_OBJECTS", {}).items():
-            for (base, *_), ids in zip(TRIALS[kind]["items"], objects):
-                host, guest = ctx.body_of("", ids[""]), ctx.body_of("client", ids["client"])
-                if host and guest and (gap := math.dist(host["position"], guest["position"])) > apart:
-                    where = lambda b: f"({b['position'][0]:.1f}, {b['position'][1]:.1f}, {b['position'][2]:.1f}) {'awake' if b['awake'] else 'asleep'}"
-                    off.append(f"{kind} {base} {ids['']:X}/{ids['client']:X}: {gap:.1f} apart, host {where(host)}, guest {where(guest)}")
-        return off
 
     def collision_baseline(ctx, kind="push_line", rounds=20, sample="session_idle"):
         """In a game with no session: `rounds` trials kept as one sample of the baseline, whose ranges are every
@@ -366,23 +326,6 @@ class CollisionActions:
         if wrong:
             raise ctx.failure(f"{walker or 'host'}'s {kind} is not as vanilla's: " + "; ".join(wrong) + f" ({traces})")
         return {"rounds": [{g: run[g] for g in ("host", "client")} for run in runs], "traces": traces}
-
-    def collision_check_alone(ctx, kind="push_line", rounds=4):
-        """In one game with no session: `rounds` trials held to the vanilla baseline, one line each (what is outside,
-        or "as vanilla"). With the plugin's hooks on, it shows what the plugin alone changes."""
-        baseline = json.loads(BASELINE.read_text())[kind]
-        lines = []
-        for _ in range(rounds):
-            run = ctx.collision_trial("", kind, alone=True)
-            off = [f"{'the objects' if i == 'all' else i}: " + ", ".join(found)
-                   for i, ranges in baseline["ranges"].items() if (found := collision_metrics.outside(run["host"][i], ranges))]
-            lines.append("; ".join(off) or "as vanilla")
-            log(f"alone {kind}: {lines[-1]}")
-        return lines
-
-    def collision_baselines(ctx, rounds=20, kinds=None, sample="session_idle"):
-        """collision_baseline for every trial (or `kinds`), one after the other: how many rounds were outside before."""
-        return {kind: ctx.collision_baseline(kind, rounds, sample)["outside_before"] for kind in (kinds or list(TRIALS))}
 
     def collision_suite(ctx, kinds=None, walkers=("guest", "host")):
         """Every trial with each walker against the vanilla baseline: one line each, "as vanilla" or what is outside."""

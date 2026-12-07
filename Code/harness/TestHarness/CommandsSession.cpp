@@ -32,16 +32,6 @@ nlohmann::json Disconnect(Harness&, const nlohmann::json&)
     return Ok();
 }
 
-// {"cmd": "kick", "player": id}: the host removes a player from the session.
-nlohmann::json Kick(Harness&, const nlohmann::json& acRequest)
-{
-    auto& host = World::Get().GetHostService();
-    if (!host.IsHosting())
-        return Error("not hosting");
-    host.KickPlayer(acRequest.value("player", 0u));
-    return Ok();
-}
-
 // {"cmd": "difficulty", "value": 0-5}: sets the player's difficulty, as the settings menu does;
 // answers with the difficulty right after (before the session's own update can change it).
 nlohmann::json Difficulty(Harness&, const nlohmann::json& acRequest)
@@ -272,7 +262,6 @@ constexpr Command cCommands[] = {
     {"bug_report", false, &BugReport},
     {"steam_invite", false, &SteamInvite},
     {"disconnect", false, &Disconnect},
-    {"kick", false, &Kick},
     {"difficulty", false, &Difficulty},
     {"reload", false, &Reload},
 };

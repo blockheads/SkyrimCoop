@@ -279,16 +279,6 @@ Inventory FakeEngine::GetActorEquipment(uint32_t aActorFormId) const noexcept
     return equipment;
 }
 
-// TESObjectREFR::GetWornArmor: the worn armors.
-Inventory FakeEngine::GetActorWornArmor(uint32_t aActorFormId) const noexcept
-{
-    Inventory armor = GetActorEquipment(aActorFormId);
-    std::erase_if(armor.Entries, [&](const Inventory::Entry& acEntry) {
-        return GetFormType(::ItemForm(acEntry.BaseId)) != kArmor;
-    });
-    return armor;
-}
-
 void FakeEngine::AddItems(uint32_t aActor, uint32_t aItem, int32_t aCount)
 {
     const auto cActor = Actors.find(aActor);

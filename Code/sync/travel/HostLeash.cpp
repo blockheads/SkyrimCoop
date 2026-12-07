@@ -65,7 +65,7 @@ void HostLeash::Update(double aDelta) noexcept
         const bool cApplies = cHostAt && cAt && cAt->WorldSpaceId == cHostAt->WorldSpaceId && !m_death.Down(cPlayer) &&
                               !m_death.Down(cHost);
         const bool cOut = cApplies && !GridCellCoords::IsCellInGridCell(GridCellCoords::CalculateGridCellCoords(cAt->Position),
-                                                                        GridCellCoords::CalculateGridCellCoords(cHostAt->Position), false);
+                                                                        GridCellCoords::CalculateGridCellCoords(cHostAt->Position));
         if (cOut && it == m_out.end())
         {
             // Nothing said yet: a step over the grid's edge and back is no warning.
