@@ -138,7 +138,9 @@ ActorStateService::Applied ActorStateService::TryApply(uint32_t aId) noexcept
     const ActorStateFields cFields = m_actorBridge.GetActorStateFields(cFormId);
     m_actorBridge.SetCopyActorStateFlags(cFormId,
                                          ActorStateRules::StandsWithOwner(part.Flags1, ActorStateRules::FromPart1(part.Flags1, cFields.Flags1),
-                                                                          cPlayback.has_value()),
+                                                                          cPlayback.has_value(),
+                                                                          !m_actorBridge.GetActorMount(cFormId) &&
+                                                                              !m_actorBridge.GetActorAiFields(cFormId).FurnitureId),
                                          ActorStateRules::FromPart2(part.Flags2, cFields.Flags2));
     // Its owner's noise, which the host's detection of it hears (stealth.md, "A player's noise").
     if (cFields.Noise != static_cast<int32_t>(part.Noise))

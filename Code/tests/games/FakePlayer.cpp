@@ -76,6 +76,28 @@ bool FakeEngine::ActivateMount(uint32_t aActivator, uint32_t aMount)
         MountRetryOf[aActivator] = aMount;
         return true;
     }
+    if (ApproachFrames && aActivator == kPlayer)
+    {
+        ApproachIn[aActivator] = {aMount, ApproachFrames}; // 37905's flag now, the link once at the saddle (39669)
+        GettingOnOff.insert(aActivator);
+        return true;
+    }
+    LinkGetOn(aActivator, aMount);
+    return true;
+}
+
+void FakeEngine::LinkGetOn(uint32_t aActivator, uint32_t aMount)
+{
+    // A rider linked there already loses its link (RefrInteraction_AttachToRef detaches the mount's old interaction),
+    // and the horse's half is no longer this get-on's: the rider's clip never ends (mounts.md).
+    for (auto it = Mounts.begin(); it != Mounts.end();)
+        if (it->second == aMount && it->first != aActivator)
+        {
+            PairBroken.insert(aActivator);
+            it = Mounts.erase(it);
+        }
+        else
+            ++it;
     Mounts[aActivator] = aMount;
     MountSlots[aMount] = aActivator;
     if (aActivator == kPlayer)
@@ -87,7 +109,6 @@ bool FakeEngine::ActivateMount(uint32_t aActivator, uint32_t aMount)
         GettingOnOff.insert(aMount);
         SetSitState(aActivator, 2);
     }
-    return true;
 }
 
 void FakeEngine::EndRide(uint32_t aRider) noexcept
@@ -95,6 +116,8 @@ void FakeEngine::EndRide(uint32_t aRider) noexcept
     DismountIn.erase(aRider);
     GetOnIn.erase(aRider);
     PairTailIn.erase(aRider);
+    PairBroken.erase(aRider);
+    ApproachIn.erase(aRider);
     const auto cMount = Mounts.find(aRider);
     if (cMount == Mounts.end())
         return;

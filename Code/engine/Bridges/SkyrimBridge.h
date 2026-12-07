@@ -244,6 +244,7 @@ public:
     bool IsPlayerAlive() const noexcept override;
     bool IsPlayerMounted() const noexcept override;
     bool IsPlayerGettingOnOffMount() const noexcept override;
+    bool PlayerEndsMountPair() noexcept override;
     void PlayerStopRiding() noexcept override;
     bool PlayerSitOnMountQuick(uint32_t aMountFormId) noexcept override;
     void PlayerTakeReins(uint32_t aMountFormId) noexcept override;

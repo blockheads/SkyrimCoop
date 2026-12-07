@@ -208,6 +208,30 @@ the refusal, 23-40 ms after the activation (loopback): the player linked, its cl
   nothing carried the 0. Built: the actor-state record carries the owner's sit state, and a copy on its stream takes its
   owner's 0 at the record's frame (`ActorStateRules::StandsWithOwner`); every other sit state stays its actions' and
   handlers'.
+- Held instead (2 of 13 runs, read in the code): on the host the guest's get-on pairs with the host's own horse, so
+  `AnimationSystem` holds the copy off its stream (`HoldUntilPoint`). It replays the stop's `IdleForceDefaultState`
+  and takes 4, and `CopyOwnBody` keeps a copy at 4 held for an exit clip that never comes; the record waited for its
+  stream (`WaitsToStand`), so neither moved. Built: a held copy at 4 with no mount or furniture left takes its owner's 0
+  from the record (`StandsWithOwner`'s `aLeftAll`), and is then out of its own body.
+- The winner's copy linked onto the horse while our player's get-on still runs breaks that get-on for good. Read:
+  `PutOnMount` builds a MountInteraction and attaches it to the horse (41532 → `RefrInteraction_AttachToRef`); a horse
+  already holding one has the old detached first (`RefrInteraction_Detach`: its rider's ExtraInteraction cleared, both
+  handles invalidated). Measured (1 of 7): the host's ride heard mid get-on, the guest's player stayed riding at sit
+  state 3 with `bIsSynced` on, the refusal's stop never came. The other way round too (1 of 6): the host's ride came
+  1.6 s after the guest's Activate, while its player still walked to the saddle (37905's flag on, 39669 not linked
+  yet); the copy linked first, our player's link then replaced it on the horse and its get-on never ended. Built:
+  `OnNotifyMount` holds the copy's link (`m_heldRides`, `HoldsRideOn`) while our player (not a passenger) has its own
+  ride on that horse unanswered (`m_riddenMount`), refused and not over (`m_refusedRide`), or is on it, and links it
+  once none holds. The fake walks to the saddle too (`ApproachFrames`). Seen on the duo: held unlinked, the copy
+  stepped toward its owner's saddle with its capsule colliding and shoved the horse; a held copy now counts as getting
+  on (`MountService::RideHeld` into `ReplayState::GettingOnMount`) and collides with nothing, as a linked one does.
+- The horse copy's half is gone in any refused ride (read in `GraphStreamHooks::HookSendEvent`): the claim refused,
+  the horse stays a copy on its stream, which drops its own graph's events, and a mount get-on is in no
+  synchronized-animation instance that would hold it off (32808 false for rider and mount all through it, measured).
+  So the pair's end, and the `PairEnd` it sends each half (Deactivate 32797), may never reach our player: seen 3 of 20
+  runs after a long approach (the host's word 1.5-2.4 s after Activate), the player at sit state 3 with `bIsSynced`
+  on for good. Usually the rider's clip ends by itself. Built: once 42881 clears the flag, a refused ride sends our
+  player that `PairEnd` (`PlayerEndsMountPair`), then stops the ride when its clip is over.
 - The scenario delays the line 150 ms each way (`line_delay`, now also on the duo namespace's loopback for the game's
   port, where both games meet): the host's own ride always reaches the host first and the guest's is refused. On
   loopback either player could win, or the guest board as a passenger (the host's ride heard first: seen 1 of 3).

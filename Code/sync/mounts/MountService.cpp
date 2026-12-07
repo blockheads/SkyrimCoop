@@ -67,17 +67,47 @@ void MountService::ApplyDueRides() noexcept
     for (const uint32_t cId : std::exchange(m_dueRides, {}))
         m_world.ctx().at<CopyRecords>().ApplyAgain(cId, RecordKind::kRide);
     EndRefusedRide();
+    // A driver held off our player's mount: linked once our player is off it.
+    for (auto it = m_heldRides.begin(); it != m_heldRides.end();)
+    {
+        if (HoldsRideOn(it->first, m_characters.FormOfSession(it->first)))
+        {
+            ++it;
+            continue;
+        }
+        NotifyMount again;
+        again.MountId = it->first;
+        again.RiderId = it->second;
+        it = m_heldRides.erase(it);
+        OnNotifyMount(again);
+    }
 }
 
 // Our player's refused ride ends once its get-on is over (42881 cleared kGettingOnOffMount, Dismount 37906's own gate,
 // and its pair clip ended): forced off sooner, 40352's exit is refused and its graph stays in the get-on pose (mounts.md).
+bool MountService::HoldsRideOn(uint32_t aMountId, uint32_t aMountFormId) const noexcept
+{
+    if (m_boardedMount == aMountId)
+        return false; // a passenger: the driver's seat is the other one
+    return m_riddenMount == aMountId || m_refusedRide ||
+           (aMountFormId && m_actorBridge.GetActorMount(m_playerBridge.GetPlayerFormId()) == aMountFormId);
+}
+
 void MountService::EndRefusedRide() noexcept
 {
-    if (!m_refusedRide || m_playerBridge.IsPlayerGettingOnOffMount())
+    if (!m_refusedRide)
         return;
+    if (m_playerBridge.IsPlayerGettingOnOffMount())
+    {
+        if (!m_pairEnded)
+            m_pairEnded = m_playerBridge.PlayerEndsMountPair();
+        return;
+    }
     m_refusedRide = false;
-    if (m_playerBridge.IsPlayerMounted())
-        m_playerBridge.PlayerStopRiding();
+    if (!m_playerBridge.IsPlayerMounted())
+        return;
+    spdlog::info("Refused ride: our player's get-on is over, off it now");
+    m_playerBridge.PlayerStopRiding();
 }
 
 void MountService::ReleaseAll() noexcept
@@ -95,6 +125,7 @@ void MountService::Clear() noexcept
     m_boardedMount = 0;
     m_boardingMount = 0;
     m_refusedRide = false;
+    m_heldRides.clear();
     m_dueRides.clear();
     m_drivers.clear();
 }
@@ -163,6 +194,7 @@ void MountService::OnMountEvent(const MountEvent& acEvent) noexcept
 void MountService::OnNotifyMount(const NotifyMount& acMessage) noexcept
 {
     m_pendingRides.erase(acMessage.MountId);
+    m_heldRides.erase(acMessage.MountId);
     m_drivers[acMessage.MountId] = acMessage.RiderId;
     if (m_world.GetActorIndex().BySession<PlayerComponent>(acMessage.RiderId) != entt::null)
         m_partyMounts.insert(acMessage.MountId);
@@ -217,6 +249,10 @@ void MountService::OnNotifyMount(const NotifyMount& acMessage) noexcept
         m_pendingRides[acMessage.MountId] = acMessage.RiderId;
     else if (cRiderFormId && m_actorBridge.GetActorMount(cRiderFormId) == mountFormId)
         m_actorBridge.ActorHoldMount(cRiderFormId, mountFormId); // a passenger driving now, seated already
+    // Our player's own ride on it unanswered, refused and not over, or still on it: a second link breaks its get-on for
+    // good, or ours links over it (mounts.md). Linked once our player is off.
+    else if (cRiderFormId && HoldsRideOn(acMessage.MountId, mountFormId))
+        m_heldRides[acMessage.MountId] = acMessage.RiderId;
     else if (cRiderFormId)
         m_actorBridge.ActorPutOnMount(cRiderFormId, mountFormId);
 }
@@ -245,6 +281,7 @@ void MountService::OnNotifyMountRefused(const NotifyMountRefused& acMessage) noe
     {
         m_riddenMount = 0;
         m_refusedRide = true;
+        m_pairEnded = false;
         return EndRefusedRide();
     }
     if (m_boardedMount != acMessage.MountId)
@@ -415,6 +452,7 @@ void MountService::OnDismountEvent(const DismountEvent& acEvent) noexcept
 void MountService::OnNotifyDismount(const NotifyDismount& acMessage) noexcept
 {
     m_partyMounts.erase(acMessage.MountId);
+    m_heldRides.erase(acMessage.MountId);
     m_pendingRides.erase(acMessage.MountId);
     m_drivers.erase(acMessage.MountId);
     if (m_boardedMount == acMessage.MountId)
@@ -433,6 +471,7 @@ void MountService::OnNotifyDismount(const NotifyDismount& acMessage) noexcept
     if (acMessage.RiderId == m_characters.CharacterId() && cMountFormId && m_actorBridge.GetActorMount(m_playerBridge.GetPlayerFormId()) == cMountFormId)
     {
         m_refusedRide = true;
+        m_pairEnded = false;
         EndRefusedRide();
     }
 }

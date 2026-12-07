@@ -29,3 +29,10 @@ time	op	id	rva	item
 2026-12-07T00:31:49Z	name	38696	0x6d25c0	{"addr": "0x1406d25c0", "name": "Actor::FinishDismount"}
 2026-12-07T00:31:50Z	comment	38696	0x6d25c0	{"addr": "0x1406d25c0", "comment": "AddressLib 38696. Places the rider at a bone of its 3D (flying mount: ray down), then with ExtraInteraction (169) and a MountInteraction: clears kGettingOnOffMount on rider and mount (37462) and ends the interaction (41535 -> Detach); flags2 &= ~0x100. Never touches sit state."}
 2026-12-07T00:31:50Z	comment		0x6d294c	{"addr": "0x1406d294c", "comment": "EndMountInteraction (41535): the rider unlinked here"}
+2026-12-07T04:35:44Z	read	41532	0x78cf30	{"name": "coop_attach"}
+2026-12-07T04:35:47Z	read	41540	0x78d720	{"name": "sub_14078D720"}
+2026-12-07T04:35:52Z	read	41539	0x78d610	{"name": "sub_14078D610"}
+2026-12-07T04:35:58Z	name	41540	0x78d720	{"addr": "0x14078D720", "name": "RefrInteraction_AttachToRef"}
+2026-12-07T04:35:58Z	name	41539	0x78d610	{"addr": "0x14078D610", "name": "RefrInteraction_Detach"}
+2026-12-07T04:35:59Z	comment		0x78d7c3	{"addr": "0x14078d7c3", "comment": "the ref already holds another interaction (a rider mid get-on): that one is detached first (RefrInteraction_Detach), its handles invalidated; its rider's get-on pair then never ends"}
+2026-12-07T04:35:59Z	comment		0x78d6d3	{"addr": "0x14078d6d3", "comment": "both handles of the old interaction invalidated: its rider and mount no longer find each other through it"}

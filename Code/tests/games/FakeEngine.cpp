@@ -96,6 +96,15 @@ void FakeEngine::Frame()
     StepCopiesToGoals();
     for (const auto [cRider, cMount] : std::map(std::exchange(MountRetryOf, {})))
         ActivateMount(cRider, cMount);
+    for (auto it = ApproachIn.begin(); it != ApproachIn.end();)
+        if (--it->second.second == 0)
+        {
+            const auto [cRider, cApproach] = *it;
+            it = ApproachIn.erase(it);
+            LinkGetOn(cRider, cApproach.first);
+        }
+        else
+            ++it;
     for (auto it = GetOnIn.begin(); it != GetOnIn.end();)
         if (--it->second == 0)
         {

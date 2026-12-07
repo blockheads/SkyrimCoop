@@ -908,6 +908,8 @@ Size: small. Needs: the duo.
 - `guest-mounts-bought-horse` (now `party-buys-horse-host`) (2026-11-23, every step passed): its end comparison found Ria (`1A6D8`, QASmoke) at
   `values.stamina_regen.delay` 1.17 on the host and 0.0 on its copy. A new readout (the stamina-regen gates, same
   day); not read whether a copy's delay should follow its owner's at all.
+- `party-buys-horse-host` (2026-12-06, `agent/mount-flakes`, 1 of 3): the host's `activate 1A69C` (the stable's
+  seller) opened no menu in 10 s ("the menu opens on 0001A69C"), before any horse; the other runs passed. Not read.
 - `guest-rides-host-horse` (2026-11-28, `agent/killmove-simultaneous-race`, right after `furniture-client-player`): the
   guest crashed (c0000005) 0.2 s after its mount package began, replaying the host's copy's graph input stream:
   `GraphStreams::Replay` -> `SkyrimGraphTarget::SendEvent` -> `BShkbAnimationGraph::SendEvent` 63591 ->

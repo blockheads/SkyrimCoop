@@ -454,7 +454,8 @@ class MountsActions:
             parts.append(f"[{game or 'host'} {form:X}] {state.get('role')} riding={placement.get('riding')} "
                          f"ridden={placement.get('ridden')} getting_on_off={placement.get('getting_on_off')} "
                          f"sit={state.get('state', {}).get('sit_sleep')} process={place.get('process_level')} "
-                         f"package={place.get('package', 0):X} point_clear={place.get('mount_point_clear')}")
+                         f"package={place.get('package', 0):X} point_clear={place.get('mount_point_clear')} "
+                         f"synced={place.get('synced')}")
         return "; ".join(parts)
 
     def rider_readout(ctx, instance):
