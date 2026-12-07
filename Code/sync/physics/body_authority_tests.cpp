@@ -67,7 +67,7 @@ TEST_CASE("A player's touch takes a body; a held one is not taken", "[physics][a
     CHECK(authority.Of(kPlate) == BodyAuthority::Claim{kGuest, 0, 1, true, false});
     CHECK_FALSE(authority.Touch(kPlate, kOther, 110));
     CHECK_FALSE(authority.Grab(kPlate, kOther, 110));
-    authority.Release(kPlate, kGuest);
+    authority.Release(*authority.Own(kPlate, kGuest));
     CHECK(authority.Of(kPlate) == BodyAuthority::Claim{kGuest, 0, 1, false, false});
     CHECK(authority.Grab(kPlate, kOther, 120));
 }
@@ -160,7 +160,7 @@ TEST_CASE("A held body is its holder's alone at the host, whatever numbers anoth
     other.Touch(kBucket, kOther, 20000);
     CHECK_FALSE(host.Accept(kOther, StateOf(other, kBucket, kOther)));
     // The holder lets go: still its until it rests.
-    guest.Release(kBucket, kGuest);
+    guest.Release(*guest.Own(kBucket, kGuest));
     CHECK(host.Accept(kGuest, StateOf(guest, kBucket, kGuest)));
     CHECK_FALSE(host.Of(kBucket).Held);
     CHECK(host.Is(kBucket, kGuest));
@@ -520,8 +520,9 @@ TEST_CASE("A guest keeps its highest HoldSeq across a lower-epoch host stream an
     const BodyKey cBone{.Actor = 9, .Index = 0};
     for (int i = 0; i < 3; ++i)
     {
-        REQUIRE(guest.Grab(cBone, kGuest, 20 * i));
-        guest.Release(cBone, kGuest);
+        const auto cHeld = guest.Grab(cBone, kGuest, 20 * i);
+        REQUIRE(cHeld);
+        guest.Release(*cHeld);
         REQUIRE(guest.Rest(kGuest, {cBone}, {}, 10000 + 20 * i).size() == 1);
     }
     REQUIRE(guest.Of(cBone).HoldSeq == 3);
@@ -533,4 +534,69 @@ TEST_CASE("A guest keeps its highest HoldSeq across a lower-epoch host stream an
     CHECK(guest.Hear({.Frame = {.Key = cBone}, .Author = BodyAuthor::kNone, .AuthSeq = 1, .HoldSeq = 1, .AtRest = true}, kGuest) == BodyAuthority::Heard::kApply);
     REQUIRE(guest.Grab(cBone, kGuest, 5000));
     CHECK(guest.Of(cBone).HoldSeq == 4);
+}
+
+TEST_CASE("Own gives proof only of the asker's body: not another's, nobody's or an unknown one", "[physics][authority]")
+{
+    BodyAuthority authority;
+    authority.Touch(kBucket, kGuest, 0);
+    authority.Touch(kPlate, kOther, 0);
+    authority.Touch(kCup, kGuest, 0);
+    authority.Unclaim(kCup);
+
+    const auto cMine = authority.Own(kBucket, kGuest);
+    REQUIRE(cMine);
+    CHECK(cMine->Key() == kBucket);
+    CHECK_FALSE(cMine->AtRest());
+    CHECK_FALSE(authority.Own(kPlate, kGuest));
+    CHECK_FALSE(authority.Own(kCup, kGuest));
+    CHECK_FALSE(authority.Own(BodyKey{.Object = {0, 0x12FE2}}, kGuest));
+}
+
+TEST_CASE("Touch and Grab give proof exactly when they take the body", "[physics][authority]")
+{
+    BodyAuthority authority;
+    const auto cTouched = authority.Touch(kBucket, kGuest, 0);
+    REQUIRE(cTouched);
+    CHECK(cTouched->Key() == kBucket);
+    CHECK(authority.Touch(kBucket, kGuest, 10)); // touching on
+
+    const auto cGrabbed = authority.Grab(kPlate, kGuest, 0);
+    REQUIRE(cGrabbed);
+    CHECK(authority.Grab(kPlate, kGuest, 10)); // holding on
+    CHECK_FALSE(authority.Touch(kPlate, kOther, 20));
+    CHECK_FALSE(authority.Grab(kPlate, kOther, 20));
+    CHECK(authority.Grab(kBucket, kOther, 20)); // only touched: a grab takes it
+
+    // Let go by its proof: another may take it.
+    authority.Release(*cGrabbed);
+    CHECK_FALSE(authority.Of(kPlate).Held);
+    CHECK(authority.Touch(kPlate, kOther, 30));
+}
+
+TEST_CASE("Publish gives a holder's state exactly as Stamp does for it", "[physics][authority]")
+{
+    const BodyFrame cFrame{.Key = kBucket, .Position = {1.f, 2.f, 3.f}, .LinearVelocity = {4.f, 0.f, 0.f}, .AngularVelocity = {0.f, 5.f, 0.f}, .Gravity = true};
+    BodyAuthority authority;
+    const auto cTouched = authority.Touch(kBucket, kGuest, 0);
+    REQUIRE(cTouched);
+    CHECK(BodyAuthority::Publish(*cTouched, cFrame) == authority.Stamp(cFrame, kGuest));
+    CHECK(authority.Stamp(cFrame, kGuest).Author == BodyAuthor::kYou);
+
+    const auto cGrabbed = authority.Grab(kBucket, kGuest, 10);
+    REQUIRE(cGrabbed);
+    CHECK(BodyAuthority::Publish(*cGrabbed, cFrame) == authority.Stamp(cFrame, kGuest));
+    CHECK(authority.Stamp(cFrame, kGuest).Held);
+
+    // At rest: velocities zeroed, the rest's number.
+    authority.Release(*cGrabbed);
+    REQUIRE(authority.Rest(kGuest, {kBucket}, {}, 100000).size() == 1);
+    const auto cRested = authority.Own(kBucket, kGuest);
+    REQUIRE(cRested);
+    CHECK(cRested->AtRest());
+    const BodyState cState = BodyAuthority::Publish(*cRested, cFrame);
+    CHECK(cState == authority.Stamp(cFrame, kGuest));
+    CHECK(cState.AtRest);
+    CHECK(cState.Frame.LinearVelocity == glm::vec3{});
+    CHECK(cState.Frame.AngularVelocity == glm::vec3{});
 }

@@ -291,7 +291,8 @@ void HostBodies::TakeHands(uint64_t aTick, const std::vector<BodyKey>& acHeld) n
             cTake(cKey, false);
     for (const BodyKey& cKey : m_held)
         if (std::ranges::find(acHeld, cKey) == acHeld.end())
-            m_authority.Release(cKey, cHost);
+            if (const auto cOwned = m_authority.Own(cKey, cHost))
+                m_authority.Release(*cOwned);
     for (const BodyKey& cKey : acHeld)
         if (std::ranges::find(m_held, cKey) == m_held.end())
             cTake(cKey, true);

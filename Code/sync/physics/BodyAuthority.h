@@ -19,6 +19,8 @@
 //
 // The host arbitrates with Accept; a guest hears the host's verdict with Hear. Players are numbers, 0 nobody (the
 // host's game simulates it). No engine: UnitTests.
+class OwnedBody;
+
 class BodyAuthority
 {
 public:
@@ -40,12 +42,14 @@ public:
     // The bodies aPlayer has authority over.
     [[nodiscard]] std::vector<BodyKey> Bodies(uint32_t aPlayer) const noexcept;
 
-    // aPlayer's own push, hit or drop: false if another player holds it.
-    bool Touch(const BodyKey& acKey, uint32_t aPlayer, uint64_t aTick) noexcept;
-    // aPlayer's grab: false if another player holds it.
-    bool Grab(const BodyKey& acKey, uint32_t aPlayer, uint64_t aTick) noexcept;
-    // Let go: still aPlayer's until it rests.
-    void Release(const BodyKey& acKey, uint32_t aPlayer) noexcept;
+    // Proof that aPlayer holds the body now (Is), to publish its state or let it go.
+    [[nodiscard]] std::optional<OwnedBody> Own(const BodyKey& acKey, uint32_t aPlayer) const noexcept;
+    // aPlayer's own push, hit or drop: none if another player holds it.
+    std::optional<OwnedBody> Touch(const BodyKey& acKey, uint32_t aPlayer, uint64_t aTick) noexcept;
+    // aPlayer's grab: none if another player holds it.
+    std::optional<OwnedBody> Grab(const BodyKey& acKey, uint32_t aPlayer, uint64_t aTick) noexcept;
+    // Let go: still its holder's until it rests.
+    void Release(const OwnedBody& acOwned) noexcept;
     // Bodies nobody has that touch one of aPlayer's moving bodies (acContacts: pairs Havok made), taken recursively. Havok
     // pairs bodies whose AABBs overlap (64648), before any touch: one is taken only once acMoved says it left where it lay.
     std::vector<BodyKey> Spread(uint32_t aPlayer, const std::vector<std::pair<BodyKey, BodyKey>>& acContacts, uint64_t aTick,
@@ -75,6 +79,8 @@ public:
     };
     Heard Hear(const BodyState& acState, uint32_t aMe) noexcept;
 
+    // A holder's own state of its body: Stamp(frame, holder), read off the proof.
+    [[nodiscard]] static BodyState Publish(const OwnedBody& acOwned, const BodyFrame& acFrame) noexcept;
     // The state of a body as aReceiver hears it (who it is, from its side).
     [[nodiscard]] BodyState Stamp(const BodyFrame& acFrame, uint32_t aReceiver) const noexcept;
     // a's numbers newer than b's: a newer HoldSeq wins over any AuthSeq.
@@ -96,6 +102,26 @@ private:
         std::optional<uint64_t> StillSince; // its group's, while waiting to rest
     };
     static void Remember(Entry& aEntry) noexcept;
+    [[nodiscard]] static BodyState StateOf(const BodyFrame& acFrame, const Claim& acClaim, uint32_t aReceiver) noexcept;
 
     std::map<BodyKey, Entry> m_bodies;
+};
+
+// Proof that a player holds a body now: only BodyAuthority makes one (Own, Touch, Grab). Made where its state is
+// published and never kept (docs/design/ownership.md, phase 6).
+class OwnedBody
+{
+public:
+    [[nodiscard]] const BodyKey& Key() const noexcept { return m_key; }
+    [[nodiscard]] bool AtRest() const noexcept { return m_claim.AtRest; }
+
+private:
+    friend class BodyAuthority;
+    OwnedBody(const BodyKey& acKey, const BodyAuthority::Claim& acClaim) noexcept
+        : m_key(acKey)
+        , m_claim(acClaim)
+    {
+    }
+    BodyKey m_key;
+    BodyAuthority::Claim m_claim;
 };
