@@ -1034,6 +1034,30 @@ Size: small. Needs: the duo.
   2026-12-04 (`re/systems/copy-face-tints.md`, "Off the main thread, and the cog swap"). This one is not shown to be
   the same: `~World` nulls the pointer before its memory goes, and nothing showed a swap in progress.
 
+### A guest publishes a ragdoll bone another player holds
+
+Size: small. Needs: a GameTests flow.
+
+`GuestBodies::Ragdoll` sends every awake bone of its player's ragdoll, whether or not `Touch` took it. A bone another
+player holds goes out stamped as that player's (`Author` other, its numbers, `Held`); the host's `Accept` refuses it.
+Wasted traffic every frame of a drag, no wrong state seen. Found reading the code (ownership phase 6), not in play.
+
+### Seen in the ownership runs of 2026-12-07
+
+Size: unknown. Needs: the duo, on dev first (not yet run there as a whole).
+
+The 24 physics scenarios in one session, on `feature/ownership` with and without phase 6 (three sessions), fail 4 to 6
+each, never the same set; alone, each passes but `guest-push-mixed-like-vanilla` (below, on dev too):
+
+- `guest-drags-dead-host` 3 of 3: the copy's body off its ragdoll (3 bones, 16 units) or bones a degree off.
+- `guest-bucket-trick` 2 of 3: the host's bucket does not come to rest after the let go.
+- `knockdown-front-and-back` 2 of 3: the copy's skeleton up to 94 units from its owner's.
+- `host-drags-dead-guest` 2 of 3: no trunk bone under the crosshair; or the drag moved its copy 3 units.
+- Once each: `guest-swing-moves-host` (the host's copy of the guest wears a sword its owner does not),
+  `guest_drops_on_bottles_like_vanilla` (turns 10, vanilla up to 5), `guest-throw-lands-where-thrown` (staging: no
+  clear bearing).
+- `World::Get() off the game's thread` logged 2 to 4 times a session.
+
 ### Seen in the audit of 2026-12-01
 
 Size: small. Needs: the duo.

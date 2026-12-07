@@ -171,7 +171,7 @@ return OnOwned(*apThis->AsOwned(), ...);
 - Each touched hook: its signature against the community name and the disassembly (the repo's rule), in the PR.
 - Proof: GameTests cannot see the engine. `scripts/check.sh`, then the duo for the scenarios `affected` names per file.
 
-### 6. Bodies: the same hold, proven where a body's state is published (designed 2026-12-07, second try)
+### 6. Bodies: the same hold, proven where a body's state is published (built 2026-12-07, #242)
 
 **One idea for both.** A player interacts with something its game does not simulate; its game simulates it for the
 interaction and hands it back after. That is a **hold** (glossary), and a kill move's lease and a body's claim are both
@@ -218,6 +218,11 @@ BodyState Stamp(const BodyFrame&, uint32_t aReceiver) const;             // stay
 **Done when** the bytes on the wire are the same (`[body-authority]` unit tests and the GameTests physics flows pass
 with no expectation changed), no body costs a lookup more than before, and the physics scenarios `affected` names pass
 on the duo.
+
+**As built.** `Publish` is static (it reads only the proof). Two sites still use `Stamp(frame, kMe)`: the rests waiting
+for the host's word (no ownership test there today, so none was added) and a ragdoll bone whose `Touch` failed
+(`docs/bugs.md`). The moving bodies keep their proofs in a second vector beside the frames, since `BodyMotions::Mark`
+fills the frames in between.
 
 ### 7. Keep it true
 A gate step in `scripts/check.sh` (a script beside `check_layout.py`, no marker comments) that fails on:
