@@ -138,18 +138,15 @@ def compare(rounds, ranges, limit):
 
 
 def slept_moving(entries, ref, speed=20.0):
-    """How often a reference's first body went from awake to asleep while it moved faster than `speed` units/s: our
-    island sleeps once took a carried or falling wheel along (physics.md, "When an island sleeps"); Havok's own never
-    does."""
-    count, before = 0, None
-    for entry in entries:
-        if entry.get("id") != ref or not entry.get("bodies") or not entry["bodies"][0]:
-            continue
-        body = entry["bodies"][0]
-        if before and before["awake"] and not body["awake"] and math.hypot(*before["velocity"]) > speed:
-            count += 1
-        before = body
-    return count
+    """How often a reference's first body went from awake to asleep while it moved faster than `speed` units/s and
+    stayed asleep the next sample: our island sleeps once froze a carried or falling wheel there (physics.md, "When an
+    island sleeps"). Havok's own last test (62264) lets a rocking body sleep under twice the speed of its last check,
+    and a steered copy is woken at once (duo 2026-12-06: the host's copy for one sample at 21 units/s)."""
+    bodies = [entry["bodies"][0] for entry in entries
+              if entry.get("id") == ref and entry.get("bodies") and entry["bodies"][0]]
+    return sum(1 for before, body, after in zip(bodies, bodies[1:], bodies[2:] + [None])
+               if before["awake"] and not body["awake"] and math.hypot(*before["velocity"]) > speed
+               and not (after and after["awake"]))
 
 
 def object_name(key, objects):

@@ -102,6 +102,10 @@ class SleptMoving(unittest.TestCase):
     def test_havok_sleeping_a_still_body_does_not(self):
         self.assertEqual(metrics.slept_moving(self.frames((True, 40.0), (True, 1.0), (False, 0.0)), 7), 0)
 
+    def test_a_sleep_woken_the_next_sample_does_not(self):
+        self.assertEqual(metrics.slept_moving(self.frames((True, 25.0), (False, 0.0), (True, 9.0)), 7), 0)
+        self.assertEqual(metrics.slept_moving(self.frames((True, 25.0), (False, 0.0), (False, 0.0)), 7), 1)
+
 
 class ObjectName(unittest.TestCase):
     def test_every_key_a_trial_reports_has_words(self):
