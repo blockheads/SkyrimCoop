@@ -594,6 +594,13 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   `fus-ro-dah-guest-hits-host`, `guest-drags-dead-host` (`bugs.md`, "Found by the timed run of 2026-12-03"). The duo
   lock no longer caps a keeper's hold while a batch of its checkout is joined (`capped_hold`): `duo --keep-running`
   then `scenario` was taken from 15 min in.
+- **2026-12-07: a held copy is put, steers aim the centre of mass.** The host's copy of a wheel a guest holds was
+  steered by a velocity the end of Havok's step zeroes, from a node left at its last pose (77851, 78178): it sat 0.1
+  to 0.2 units off and turned back up to 20 times; it is now put on each frame. Every steer aims the centre of mass,
+  which Havok moves and turns a body about (applyHardKeyFrame 62478; `BodyRead::Center`). Test side: `slept_moving`
+  leaves out Havok's own sleep after its quiet checks (a wheel sliding off the pile); knockdown puts Lydia back each
+  round (physics.md, "A held copy is put, not steered"). A copy's ragdoll rest is put once no body of it follows
+  frames: a mover's rests come body by body, and a sleep of the first froze the rest (the drag's bone 8 degrees off).
 - **2026-12-06: the audit's ragdoll flows.** A copy's ragdoll is driven in every Havok step (63562 from the step
   listener's prePhysics, two in most frames), and getting up its own rigid body controller pulls it toward its own
   animation in each: only the first step was steered, so its bodies shook. Every step of a frame now steers to that

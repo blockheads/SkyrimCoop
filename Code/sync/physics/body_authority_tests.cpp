@@ -440,7 +440,7 @@ Watched Watch(float aSpeed)
             if (cPose.Rest)
                 rest = cPose.Body.Position;
             else
-                shown += BodyPrediction::Follow(shown, cTurn, cPose.Body, 0.016f).Linear * 0.016f;
+                shown += BodyPrediction::Follow({.Position = shown, .Rotation = cTurn}, cPose.Body, 0.016f).Linear * 0.016f;
         }
         // RestPlacer: near, put there; off, glided.
         if (rest && glm::distance(shown, *rest) >= BodyTolerances::kSameDistance)

@@ -33,3 +33,12 @@ time	op	id	rva	item
 2026-12-07T06:33:31Z	read	63551	0xbc9810	{"name": "GraphPhysicsStepListener::prePhysics"}
 2026-12-07T06:34:32Z	comment		0xbc984b	{"addr": "0x140bc984b", "comment": "xmm2 (prePhysics' second float, the step's delta: inferred from its use) goes to 63562 as its third argument and from there unchanged (xmm8) to driveToPose 58291 / 58292 as aDelta: each step's own simulated time"}
 2026-12-07T06:35:16Z	read	78612	0x10815c0	{"name": "bhkRigidBodyT::Func55_78612"}
+2026-12-07T07:19:09Z	read	78178	0x105d0e0	{"name": "bhkCollisionObject::Func44_78178"}
+2026-12-07T07:19:09Z	read	78100	0x1059920	{"name": "bhkRigidBody::sub_78100"}
+2026-12-07T07:30:09Z	read	78082	0x1058a40	{"name": "bhkRigidBody::SetPositionAndRotation"}
+2026-12-07T07:30:34Z	read		0xe4b2c0	{"name": "sub_140E4A3C0"}
+2026-12-07T07:30:41Z	read	77851	0x104ac30	{"name": "bhkWorld::Func50_77851"}
+2026-12-07T07:33:07Z	read	62478	0xb9a9c0	{"name": "hkpKeyFrameUtility::applyHardKeyFrame"}
+2026-12-07T07:33:32Z	comment		0xb9aa82	{"addr": "0x140b9aa82", "comment": "Linear velocity = (pos + rot * centerOfMassLocal (+0x1F0) - centerOfMass1 (+0x1C0)) * invDt: the centre of mass is steered, and the angular velocity (from rotation1 +0x1E0) turns the body about it. A steer that aims the origin moves it by w x (origin - centre) too (physics.md, \"Steering aims the centre of mass\")."}
+2026-12-07T07:33:32Z	comment		0x104b1c9	{"addr": "0x14104b1c9", "comment": "After the frame's substeps: every active keyframed entity (motion 4) not on layer 8, 32 or 33 (biped, dead biped, biped no CC) gets its linear and angular velocity zeroed (activated first). So a keyframed clutter body's velocity lasts one frame's step: set it each frame before the step. Read 2026-12-07."}
+2026-12-07T07:42:16Z	read	78109	0x105a590	{"name": "sub_14105A590"}

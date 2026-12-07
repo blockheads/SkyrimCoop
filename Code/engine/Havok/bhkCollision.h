@@ -101,7 +101,8 @@ struct hkpRigidBody
     float translation[4];   // 1A0: motionState (20), its transform's translation
     uint8_t pad1B0[0x1D0 - 0x1B0];
     float rotations[2][4];  // 1D0: sweptTransform's rotation0 and rotation1 (x, y, z, w): rotation1 is now
-    uint8_t pad1F0[0x230 - 0x1F0];
+    float centerOfMassLocal[4]; // 1F0: sweptTransform's (applyHardKeyFrame 62478 steers pos + rot * this)
+    uint8_t pad200[0x230 - 0x200];
     float linearVelocity[4];  // 230: motion's (E0)
     float angularVelocity[4]; // 240: (F0)
     // 250: motion's deactivation references (100), high and low frequency: a position, and in w the fastest it went
@@ -233,9 +234,6 @@ struct CollisionPartner
 [[nodiscard]] std::vector<CollisionPartner> CollisionPartnersOf(const bhkWorldObject& acBody) noexcept;
 // The dynamic bodies Havok paired with it (its collidable's collision entries), read under the world's read lock.
 [[nodiscard]] std::vector<const hkpRigidBody*> TouchingOf(const bhkWorldObject& acBody) noexcept;
-// Keyframed and moving so: Havok carries it over the next step (swept, pushing what it meets at that speed), where
-// placing it each frame (60898) starts its contacts over every frame.
-bool SteerKeyframed(bhkWorldObject& aBody, const glm::vec3& acLinearVelocity, const glm::vec3& acAngularVelocity) noexcept;
 // Its collision group (filter info's high 16 bits) set, and its world told (bhkWorldObject::UpdateCollisionFilter
 // 77794); the group it had, none if it is not in a world.
 std::optional<uint16_t> SetBodyGroup(bhkWorldObject& aBody, uint16_t aGroup) noexcept;
@@ -281,6 +279,7 @@ static_assert(offsetof(hkpRigidBody, motion) == 0x150);
 static_assert(offsetof(hkpRigidBody, motionType) == 0x160);
 static_assert(offsetof(hkpRigidBody, translation) == 0x1A0);
 static_assert(offsetof(hkpRigidBody, rotations) == 0x1D0);
+static_assert(offsetof(hkpRigidBody, centerOfMassLocal) == 0x1F0);
 static_assert(offsetof(hkpRigidBody, linearVelocity) == 0x230);
 static_assert(offsetof(hkpRigidBody, angularVelocity) == 0x240);
 static_assert(offsetof(hkpRigidBody, deactivationIntegrateCount) == 0x161);

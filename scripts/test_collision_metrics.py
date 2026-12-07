@@ -108,6 +108,15 @@ class SleptMoving(unittest.TestCase):
         # Unconfirmed at the trace's end: not counted.
         self.assertEqual(metrics.slept_moving(self.frames((True, 25.0), (False, 0.0)), 7), 0)
 
+    def test_havoks_own_sleep_after_its_quiet_checks_does_not(self):
+        # guest_pile_release_falls (duo 2026-12-07): a wheel sliding off the pile at 24 units/s, counts [6, 2].
+        frames = self.frames((True, 24.0), (False, 0.0), (False, 0.0))
+        for frame, counts in zip(frames, ([6, 2], [6, 2], [6, 2])):
+            frame["bodies"][0]["sleep"] = {"counts": counts}
+        self.assertEqual(metrics.slept_moving(frames, 7), 0)
+        frames[1]["bodies"][0]["sleep"] = {"counts": [3, 1]}
+        self.assertEqual(metrics.slept_moving(frames, 7), 1)
+
 
 class ObjectName(unittest.TestCase):
     def test_every_key_a_trial_reports_has_words(self):

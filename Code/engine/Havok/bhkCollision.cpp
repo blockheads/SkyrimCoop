@@ -228,6 +228,7 @@ bool ReadBody(const bhkWorldObject& acBody, BodyRead& aRead) noexcept
     aRead.AngularVelocity = cVector(pBody->angularVelocity);
     aRead.Dynamic = pBody->IsDynamic();
     aRead.Active = pBody->IsActive();
+    aRead.Center = cVector(pBody->centerOfMassLocal) * cHavokToGame;
     return true;
 }
 
@@ -249,14 +250,6 @@ bool PlaceBody(bhkWorldObject& aBody, const glm::vec3& acPosition, const glm::qu
 bool SteerBody(bhkWorldObject& aBody, const glm::vec3& acLinearVelocity, const glm::vec3& acAngularVelocity) noexcept
 {
     if (!aBody.referencedObject || !WorldOf(*aBody.referencedObject))
-        return false;
-    SetVelocities(aBody, acLinearVelocity, acAngularVelocity);
-    return true;
-}
-
-bool SteerKeyframed(bhkWorldObject& aBody, const glm::vec3& acLinearVelocity, const glm::vec3& acAngularVelocity) noexcept
-{
-    if (!aBody.referencedObject || !WorldOf(*aBody.referencedObject) || !Keyframe(aBody))
         return false;
     SetVelocities(aBody, acLinearVelocity, acAngularVelocity);
     return true;

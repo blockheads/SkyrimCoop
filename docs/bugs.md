@@ -107,9 +107,8 @@ every other section needs the duo.
 
 **Found fixing the full run's flows (2026-12-02)**
 
-- [A guest's drag of the dead host](#a-guests-drag-of-the-dead-host): small
+- [A copy's skeleton pops as it gets up](#a-copys-skeleton-pops-as-it-gets-up): small
 - [A guest's grab let go at the pile](#a-guests-grab-let-go-at-the-pile): small
-- [The host's copy of a held wheel shakes in sub-unit steps](#the-hosts-copy-of-a-held-wheel-shakes-in-sub-unit-steps): small
 - [The host's copy of a guest off the floor after a knockdown](#the-hosts-copy-of-a-guest-off-the-floor-after-a-knockdown): small
 
 **Found by the timed run of 2026-12-03**
@@ -1094,26 +1093,21 @@ host, ours on the stack (`SkyrimSE.exe+0x8185a5 > +0x11d4493` against `+0x11d394
 after its staging fix. Read 2026-12-05: the engine's own path arbiter / combat group pair, `[ours]` only through the
 pass-through `HookUpdateCombatGroup`, now listed (`re/systems/lock-order.md`).
 
-### A guest's drag of the dead host
+### A copy's skeleton pops as it gets up
 
-`guest-drags-dead-host` and `host-drags-dead-guest`, 12 of 12 since the fixes (2026-12-05). Fixed: the kept weapon
-anchored a dead player's corpse (its bodies now leave collision while dead), a pelvis grab pulled sideways pivots the
-body, and an arm lying across the trunk (bone 14 or 16) took the crosshair: the harness aims at the spine from both
-sides, standing then crouched, then from the head and the feet; every drag moved the body 6 to 58 units and the
-owner's body followed (`physics.md`, "Dragging a corpse"). Left, seen twice in 6 runs before and not in the 12 since:
-the copy lay apart from its owner after the drag, one bone 3 to 6 degrees off at the same place (bones 8, 13, 14, 16
-in different runs), past the check's 0.05 rad. Since 2026-12-06 the check compares the copy with its owner's bones
-now (an owner whose ragdoll moved after its rest failed it) and the aim tries diagonals after the sides; then 4 of 5
-passed, the other with bones 14 and 16 5 and 6 degrees off while the owner's had not moved. Once in run 10 (2026-12-07,
-`guest-drags-dead-host`): the host's own corpse moved after its rest (bone 0 1.2 units and 5 degrees, bone 2 17
-degrees) and read asleep again, and the guest's copy kept the earlier rest: no newer rest reached it. Bone 0's turn is
-past `LeftRest`'s 0.05 rad, so either the move went unheard (an island that woke with no listener, as the pile's
-wheel's) or it was not sent.
+`knockdown-front-and-back` 3 of 6 on 2026-12-07 after 8 of 8 earlier that day: the copy's visible skeleton flickered
+in one frame of its get-up (knock state 6, 1.7 to 2.2 s after the push), every bone at once, 5 to 20 units. The host's
+own Lydia pops in the same frame of its own get-up (7 bones, up to 14 units, or under the trace's 5-unit flicker),
+so the check (its owner's count, a margin only when the owner flickers) fails on a copy whose pop is a little larger.
+Read from the traces: always a single frame, every bone, the bodies smooth. Not read in IDA: the hand-off from the
+ragdoll (the owner's frames) to the copy's own get-up animation, and why the copy's pop is larger. The same run's
+reset once failed 3 rounds in a row: the copy stayed 250 units off its owner after `move_actor` (MoveTo); a staging
+`setpos` put it back but the rounds after it popped worse (58 units).
 
-Agent task: read what turns one bone of a copy put at its owner's rest a few degrees (the joint motors, `physics.md`,
-"A dead ragdoll's powered joints").
+Agent task: read the get-up hand-off in IDA (hkbRagdollDriver's blend out of the ragdoll, its pose at the switch) and
+what the copy's bones are in that frame against its bodies; then the check's flicker for one frame of every bone.
 
-Size: small. Needs: the duo.
+Size: small. Needs: IDA, the duo.
 
 ### A guest's grab let go at the pile
 
@@ -1126,21 +1120,6 @@ Agent task: read the kept trace of the next one (the player's feet and head, the
 it, then whether a session changes it.
 
 Size: small. Needs: the duo.
-
-### The host's copy of a held wheel shakes in sub-unit steps
-
-`guest_pile_release_falls` 2 of 6 rounds (runs 10 and 11, 2026-12-07): the host's copy of the wheel the guest's player
-holds still turned back 13 and 20 times (vanilla's let go wheel up to 11.2), against 3 to 8 in the other rounds. It no
-longer sinks and snaps back (held frames wait at their last); it steps 0.2 to 0.5 units up and down, past the guest's
-own wobble (7009.8 to 7010.2 there, 7009.8 to 7010.4 on the host). Lead, not read: `BodyBridge::Drive`'s held branch
-steers onto each frame with that frame's velocity, the chord between two frames, which flips with every frame of the
-hand's wobble; the not held branch dropped the target's speed for the same 0.3 to 0.5 unit overshoot at stops
-(`BodyPrediction::Follow`).
-
-Agent task: show it in GameTests first (a held wheel wobbling ±0.2 units with frames 40 to 100 ms apart, the turns
-of the host's copy), then steer a held body without carrying a stale speed, checking a carried one does not lag.
-
-Size: small. Needs: GameTests, then the duo.
 
 ### The host's copy of a guest off the floor after a knockdown
 

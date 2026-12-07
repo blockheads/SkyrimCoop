@@ -542,6 +542,27 @@ Probed in the duo (harness `ragdoll`, which also reads the character controller'
 - A keyframed body put at a pose each frame (`SetPositionAndRotation` 78082) meets nothing; a simulated body steered
   by its velocity (78089/78090) is stopped like the grab's.
 
+## A held copy is put, not steered (read in IDA on 1.7.104, 2026-12-07)
+
+The host's copy of what a guest's player holds is keyframed (motion 4). Steering it by velocity onto each frame left
+it 0.1 to 0.2 units off its frames and turning back 13 to 20 times a round (`guest_pile_release_falls`); putting it on
+each frame (`PlaceBody`, its node with it) takes it to 3 to 8, vanilla's let go wheel up to 11.
+
+```text
+bhkWorld::Step (77851): substeps (step listeners +8 each), listeners +16 once, then
+  every active keyframed entity but layers 8, 32, 33: activated, velocities zeroed   -> a velocity lasts one step
+78178 (a keyframed body from its node): flags & 0x40 clear and (flags & 0x60 == 0x20 or 14105A590(motion): 1-3, 6)
+  -> DriveToPoseByVelocity (78100) onto the node
+  else -> placed at the node (vfunc 0x37, SetPositionAndRotation 78082), velocity kept     (a held wheel: 0x8D)
+applyHardKeyFrame (62478): linear = (target + R*centerOfMassLocal(+0x1F0) - centerOfMass(+0x1C0)) / dt
+```
+
+- Our steer set a velocity the end of the step zeroes, from a node `FollowBody` had put at the body's last pose: the
+  node held it back each frame.
+- Havok moves a body's centre of mass and turns it about it (62478): `BodyPrediction::Steer` aims the centre
+  (`BodyRead::Center`, +0x1F0); aiming the origin moved a turning body by w x (origin - centre). It steers follows,
+  glides and a copy's ragdoll bones.
+
 ## kFarAway
 
 `bhkCharacterController` flag bit 18 (`kFarAway`, CommonLibSSE-NG) is set by `Actor::UpdateFadeSettings` (37992)
@@ -649,6 +670,10 @@ real death replaced it, `docs/design/death.md`); the engine's side holds for any
   to its owner's rest on every step never sleeps. Its bodies cannot all be brought there one by one either: with the
   others still off, about three of a ragdoll's 18 to 22 are held a little away by their joints. All put at the owner's
   poses in one step they fit, and Havok lets them sleep about half a second later (`BodyPrediction::StepToRest`).
+  A mover's rests come body by body as each settles (4 at a time over 200 ms in a drag): a sleep of the first ones
+  sleeps the island (60850), freezing the bodies still on their frames where they were, and the host took that
+  frozen pose for its own rest and ended the guest's (`guest-drags-dead-host`, duo 2026-12-07: bone 8 8 degrees
+  off). The resting bodies glide until no body of the ragdoll follows frames (`RestBodies`' aWhole).
 - **A dead ragdoll's powered joints (read in IDA on 1.7.104, measured 2026-12-04).** Read: `hkbRagdollDriver::driveToPose`
   (58291) keeps `+0xC7` powered and `+0xC8` rigid body from the graph's output; with a positive bone count, `+0xC7`
   set and a nonzero result from 58302 (the jump at `0x140AC80C4`), it calls 64095 at `0x140AC80D0`, which reaches

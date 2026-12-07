@@ -147,7 +147,7 @@ TEST_CASE("A steered body joins its frame's path from where it is, without overs
     for (int frame = 0; frame < 30; ++frame)
     {
         const BodyFrame cDue = Predict(target, frame * 2.f / 60.f);
-        const auto cSteer = Steer(position, rotation, cDue);
+        const auto cSteer = Steer({.Position = position, .Rotation = rotation}, cDue);
         for (int step = 0; step < 2; ++step)
         {
             position += cSteer.Linear / 60.f;
@@ -164,12 +164,30 @@ TEST_CASE("A steered body joins its frame's path from where it is, without overs
             CHECK(Between({.Position = position, .Rotation = rotation}, cThen).Angle < 1e-3f);
         }
     }
-    THEN("on its path it moves as its frame") CHECK(Steer(target.Position, target.Rotation, target).Linear == target.LinearVelocity);
+    THEN("on its path it moves as its frame") CHECK(Steer({.Position = target.Position, .Rotation = target.Rotation}, target).Linear == target.LinearVelocity);
     THEN("steered over the update's time, it is on its path when the update ends")
     {
-        const auto cSteer = Steer({0.f, 20.f, 50.f}, target.Rotation, target, 2.f / 60.f);
+        const auto cSteer = Steer({.Position = {0.f, 20.f, 50.f}, .Rotation = target.Rotation}, target, 2.f / 60.f);
         CHECK(glm::distance(glm::vec3(0.f, 20.f, 50.f) + cSteer.Linear * (2.f / 60.f), Predict(target, 2.f / 60.f).Position) < 1e-3f);
     }
+}
+
+TEST_CASE("A steered body turning about its centre of mass lands on its frame", "[physics][steer]")
+{
+    // Havok moves the centre at the linear velocity and turns the body about it (applyHardKeyFrame 62478): a held
+    // wheel's centre is off its origin, and a steer that aimed the origin left it 0.1 to 0.2 units off (duo 2026-12-07).
+    const glm::vec3 cCenter{0.f, 0.f, 6.f};
+    const BodyFrame cTarget{.Position = {10.f, 0.f, 100.f}, .Rotation = glm::angleAxis(0.3f, glm::normalize(glm::vec3(1.f, 1.f, 0.f)))};
+    BodyRead body{.Position = {9.8f, 0.1f, 100.2f}, .Rotation = glm::angleAxis(0.25f, glm::vec3(1.f, 0.f, 0.f)), .Center = cCenter};
+    const float cSeconds = 1.f / 60.f;
+    const auto cSteer = Steer(body, cTarget, cSeconds);
+    // One step of cSeconds, as Havok integrates it.
+    const glm::vec3 cMass = body.Position + body.Rotation * cCenter + cSteer.Linear * cSeconds;
+    if (const float cSpeed = glm::length(cSteer.Angular); cSpeed > 1e-6f)
+        body.Rotation = glm::normalize(glm::angleAxis(cSpeed * cSeconds, cSteer.Angular / cSpeed) * body.Rotation);
+    body.Position = cMass - body.Rotation * cCenter;
+    CHECK(glm::distance(body.Position, cTarget.Position) < 0.01f);
+    CHECK(Between({.Position = body.Position, .Rotation = body.Rotation}, cTarget).Angle < 1e-3f);
 }
 
 TEST_CASE("A copy up from its own ragdoll is eased onto its owner's place, never jumped there", "[physics]")
@@ -709,10 +727,10 @@ TEST_CASE("A played body on the ground chases its target and no further; in free
     BodyFrame frame{.Position = {100.f, 0.f, 0.f}, .Rotation = {1.f, 0.f, 0.f, 0.f}, .LinearVelocity = {300.f, 0.f, 0.f}};
     const float cFrame = 1.f / 60.f;
     // Behind its target: toward it, not carried on by the target's own speed (it ran past a body slowing down).
-    CHECK(BodyPrediction::Follow({95.f, 0.f, 0.f}, frame.Rotation, frame, cFrame).Linear.x == Approx(5.f / BodyPrediction::kSteerSeconds));
-    CHECK(BodyPrediction::Follow(frame.Position, frame.Rotation, frame, cFrame).Linear == glm::vec3(0.f));
+    CHECK(BodyPrediction::Follow({.Position = {95.f, 0.f, 0.f}, .Rotation = frame.Rotation}, frame, cFrame).Linear.x == Approx(5.f / BodyPrediction::kSteerSeconds));
+    CHECK(BodyPrediction::Follow({.Position = frame.Position, .Rotation = frame.Rotation}, frame, cFrame).Linear == glm::vec3(0.f));
     frame.Gravity = true;
-    CHECK(BodyPrediction::Follow(frame.Position, frame.Rotation, frame, cFrame).Linear.x == Approx(300.f));
+    CHECK(BodyPrediction::Follow({.Position = frame.Position, .Rotation = frame.Rotation}, frame, cFrame).Linear.x == Approx(300.f));
 }
 
 TEST_CASE("An island is put to sleep only when every body in it is dynamic and still", "[physics]")

@@ -139,11 +139,17 @@ def compare(rounds, ranges, limit):
 
 def slept_moving(entries, ref, speed=20.0):
     """How often a reference's first body was put to sleep moving faster than `speed` units/s and stayed asleep the
-    next sample: a freeze (physics.md, "When an island sleeps")."""
+    next sample: a freeze (physics.md, "When an island sleeps"). Havok's own sleep after 5 quiet checks is vanilla's
+    (a wheel sliding slowly off a pile): a sleep whose counts reached that is not counted."""
     bodies = [entry["bodies"][0] for entry in entries
               if entry.get("id") == ref and entry.get("bodies") and entry["bodies"][0]]
     return sum(1 for before, body, after in zip(bodies, bodies[1:], bodies[2:])
-               if before["awake"] and not body["awake"] and not after["awake"] and math.hypot(*before["velocity"]) > speed)
+               if before["awake"] and not body["awake"] and not after["awake"] and math.hypot(*before["velocity"]) > speed
+               and max(body.get("sleep", {}).get("counts") or [0]) <= HAVOK_QUIET_CHECKS)
+
+
+# hkpContinuousSimulation's island test: a least count over 5 marks the island to sleep (physics.md).
+HAVOK_QUIET_CHECKS = 5
 
 
 def object_name(key, objects):
