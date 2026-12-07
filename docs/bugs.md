@@ -564,11 +564,6 @@ On PR #191's final code (2026-11-30) `guest-theft-warned` reached its end and fa
 
 Also open from the same entry ("The older crime scenarios"):
 
-- `guest-ivarstead-fine-mouse` (deleted 2026-12-01), `-fine-mouse-sweep` and `-jail-mouse` (a Rift guard, placed items; not the
-  `guard_arrest` fixture): 2 of 2 each on 2026-11-28, dev `087613325`, "the guard naturally arrests the party" timed out
-  after 20 s. On PR #191's final code (2026-11-30, one combined run): `-jail-mouse` passed; `-fine-mouse-sweep` the
-  same timeout; `-fine-mouse` reached its end and failed the comparison on the sharpening wheel 101970 (FURN 6E9C2,
-  its pose turned differently).
 - A warned guest's give-back is proposed once (`CrimeService::GiveBack`): if the host's copy of the guest does not hold
   the stolen stack yet (its items part pending), the host moves less or nothing and nothing retries.
 
@@ -1191,6 +1186,9 @@ Each failed in its only run. Agent task: when one shows again, give it its own e
   weather and calendar" timed out (5 s) in the end comparison, after the fine's tether travel and `coc QASmoke` (both
   games on weather `10A241`, the hours 0.02 apart at the failure). The comparison now says what differed.
 - `dialogue-lucan-claw-under-stress`, failed 1 of 5: Lucan's line said twice on the host, not on the guest's copy.
+- `guest_console_spawns_and_world_sync`, failed 3 of 9 on 2026-12-06: "the games disagree: Prisoner [client 00000014]
+  body: sunk 17-25 units into the floor", the guest's player and the host's copy of it alike, at the end `agree` check
+  after the guest's console `placeatme`s. Not read.
 - `guest-ivarstead-jail-mouse`, failed 1 of 5: "[client] shows server actor D" timed out (15 s), the guest never showing
   the enabled Ivarstead guard's copy. Not seen in 14 runs on 2026-12-05 (its blind guard placement fixed then).
 

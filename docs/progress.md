@@ -507,6 +507,26 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 
 ### Tests and harness
 
+- **2026-12-07: the Ivarstead arrest's fight** (`guest-ivarstead-jail-mouse`, `-fine-mouse-sweep`): the flow's theft
+  loop moved the guard for its next theft just after his arrest greeting began (the bounty came at the second theft,
+  his menu not open yet), which ended the greeting; his resist-arrest line then made the Rift faction a player enemy
+  and he fought. The loop now waits for the host's judgment of each theft and stops at the first bounty
+  (`crime.md`, "An arrest greeting cut short"). The harness `crime reaction` readout gives `ShouldAttack`'s three
+  player terms.
+- **2026-12-06: the crime and staging flakes of the test audit.** Both were the runner's cleanup, not crime:
+  - `guest-container-theft-is-stolen` (2/3): `guest_console_spawns_and_world_sync` disables the test-room chest from the
+    guest's console and never enabled it; both games agreed, so the world check passed, and the next flow's aim found
+    no chest (no 3D, the camera's ray met the wall behind). The flow enables it again (and deletes its cheese wheels,
+    which a later reload compared), and the runner's reset puts the
+    host's placed references back to the baseline's enabled state (`home.json` world `disabled`, recorded at `duo`).
+  - `guest-ivarstead-jail-mouse` (2/3): its checkpoint held the guest's record from before the runner's last gold reset
+    (a record waits 5 s after the previous one, `player-save-state.md`), so the reload gave the guest 100; the runner's reset then
+    added 40 in each game, and income being everyone's, both ended at 180. Gold is now reset once for the party
+    (`reset_golds`).
+  - The fixed sleeps went: a caught lock's next check must send no crime request over the guest's next updates (`crime requests sent` counter) and charge nothing, an
+    unseen theft waits for the host's judgment line, `put_player` waits for the player on its floor, and the
+    `WorldGate` test waits for the gate to shut instead of 50 ms. Harness unit tests for both resets; `crime.md`,
+    `inventory-changes.md` ("Gold").
 - **2026-12-06: the world-state flows (agent/world-state-flakes).** Four causes, each order-dependent:
   - A host's emptied chest stayed full on a guest that had never touched it: `RemoveItem` (19689) removes nothing
     from a container with no inventory changes yet, and `SetContainerCount` now makes them first (16040).

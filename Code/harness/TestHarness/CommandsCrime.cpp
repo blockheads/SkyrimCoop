@@ -167,11 +167,14 @@ nlohmann::json Crime(Harness&, const nlohmann::json& aRequest)
         using TShouldAttack = bool(Actor*, Actor*, int32_t, uint32_t);
         static VersionDbPtr<TIsCombatTarget> isCombatTarget(38571);
         static VersionDbPtr<TShouldAttack> shouldAttack(37534);
+        // ShouldAttack's player terms: angry (+0x204 0x800), a guard's crime faction an enemy (37429) or the player escaping.
+        static VersionDbPtr<bool(Actor*)> factionHostile(37429);
         const auto cAggression = static_cast<int32_t>(actor->GetActorValue(ActorValueInfo::kAggression));
         return {{"ok", true}, {"reaction", actor->GetFactionReaction(other)}, {"hostile", actor->IsHostileToActor(other)},
                 {"combat_target", isCombatTarget.Get()(actor, other)}, {"targets_me", isCombatTarget.Get()(other, actor)},
                 {"should_attack", shouldAttack.Get()(actor, other, cAggression, 0xFF)},
-                {"crime_faction", crimeFaction ? crimeFaction->formID : 0}};
+                {"crime_faction", crimeFaction ? crimeFaction->formID : 0}, {"angry", actor->IsAngryWithPlayer()},
+                {"faction_enemy", factionHostile.Get()(actor)}, {"escaping", player && (player->playerFlags0 & 0x40)}};
     }
     else if (action == "known_crime")
     {

@@ -57,12 +57,16 @@ TEST_CASE("The World's teardown waits for a hook's reader admitted before it", "
         WorldGate::Close();
         closed = true;
     });
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    CHECK_FALSE(closed); // the reader is still inside
+    // The unload is inside Close once it shut the gate; bounded, so a Close that waits first still fails and joins.
+    const auto cDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (WorldGate::g_open.load() && std::chrono::steady_clock::now() < cDeadline)
+        std::this_thread::yield();
+    CHECK_FALSE(WorldGate::g_open.load());
     {
         const WorldGate::Reader cLate; // a hook entered once the unload began
         CHECK_FALSE(static_cast<bool>(cLate));
     }
+    CHECK_FALSE(closed); // the reader is still inside
     release = true;
     worker.join();
     unload.join();

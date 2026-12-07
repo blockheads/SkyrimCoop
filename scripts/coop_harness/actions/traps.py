@@ -2,6 +2,7 @@
 import math
 import time
 
+from ..common import ON_GROUND
 from ..comparisons import first_body
 
 
@@ -39,11 +40,14 @@ class TrapActions:
             ctx.player_command(instance, {"cmd": "place", "target": int(at, 16), "distance": gap or 1.0})
             return
         floor = ctx.floor_under(instance, at)
+        moved = ctx.game_frame(instance)
         ctx.player_command(instance, {"cmd": "place", "position": [floor[0], floor[1], floor[2] + 2.0]})
-        time.sleep(0.5)
-        where = (ctx.actor_place(instance, 0x14) or {}).get("position") or [0, 0, -1e9]
-        if abs(where[2] - floor[2]) > 60:
-            raise ctx.failure(f"[{instance or 'host'}] put on the floor at {floor}, it is at {where}: it fell")
+        where = lambda: (ctx.actor_place(instance, 0x14) or {}).get("position") or [0, 0, -1e9]
+        # The controller moves it a frame later: from a few frames on, on the ground and on that floor.
+        ctx.wait_for(f"[{instance or 'host'}] stands on the floor at {[round(v) for v in floor]}",
+                     lambda: ctx.game_frame(instance) >= moved + 3 and abs(where()[2] - floor[2]) <= 60
+                     and ctx.local_player(instance).get("character_state") == ON_GROUND, 5,
+                     explain=lambda: {"at": where(), "character_state": ctx.local_player(instance).get("character_state")})
 
     def trap_rounds(ctx, who, at, away, rounds=4, seconds=6.0, health=1000, holder_at=None, gap=0.0, use=None, pull=None, walk_on=None, walk_within=60.0):
         """`walk_on` (a plate, hex): `who` walks onto it from `away` along the navmesh instead of being put on `at`. `pull` (a lever, hex): the other player walks up and pulls it once `who` stands at `at`. `who` (host or guest) put on `at` (a trap's plate) and back to `away`, `rounds` times, with `health` points: the

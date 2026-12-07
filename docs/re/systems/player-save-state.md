@@ -70,6 +70,10 @@ on the stack the record names: the given list, or for a plain stack the unbound 
 Time between a record and a save. A guest's record is sent on its changes; timed state keeps running after. The host's
 `CharacterRecords` keeps when each guest record came and ages its effects and cooldowns by the time since then in what a
 save writes (`PlayerOwnState::Age`); a guest leaving settles it, so time does not run while it is away.
+The record itself is the last one sent: a change goes at its next update once 5 s passed since the previous send
+(`GuestRecord::kSeconds`), so a save made just after a change can hold the guest as it was before it. Measured 2026-12-06 (the audit's `guest-ivarstead-jail-mouse` failure): the
+runner set the guest's gold back to 140 and the flow saved its checkpoint seconds later; loading it gave the guest the
+record's 100 (`Removing item F, count 140` / `Adding item F, count 100` on the guest at the load).
 
 The engine's loaders check no bounds: the count reader 36004 (low 2 bits: 1, 2 or 4 bytes; 3 reads nothing), the
 string reader 36002 (a u16 length copied into a 1024-byte stack buffer: a longer one overflows the stack). A global

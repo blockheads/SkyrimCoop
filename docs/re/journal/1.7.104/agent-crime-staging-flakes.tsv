@@ -1,0 +1,24 @@
+time	op	id	rva	item
+2026-12-06T19:26:08Z	read	26127	0x409fd0	{"name": "CrosshairPickData::Pick"}
+2026-12-06T19:26:39Z	read	40620	0x757700	{"name": "PlayerCharacter::PickCrosshairReference"}
+2026-12-06T19:33:41Z	comment		0x757736	{"addr": "0x140757736", "comment": "No pick while UI+0x160 or UI+0x170 (menu counters: a pausing or modal menu) is nonzero: the crosshair keeps its last target"}
+2026-12-06T19:33:41Z	comment		0x75775e	{"addr": "0x14075775e", "comment": "Camera not in a pickable state or player controls off: CrosshairPickData cleared (no target)"}
+2026-12-06T19:33:41Z	comment		0x7577a5	{"addr": "0x1407577a5", "comment": "Ray direction: the world root NiCamera's forward (first rotation column), from the first person node (or the camera's position when following the player in its own state)"}
+2026-12-06T19:33:41Z	comment		0x40a129	{"addr": "0x14040a129", "comment": "Cast length: mounted reach (dword_14209F5F0) when mounted, else max(player+0xAE4, fActivatePickLength)"}
+2026-12-06T19:33:45Z	local	26127	0x409fd0	{"func_addr": "0x140409fd0", "old": "v31", "new": "pickDistance"}
+2026-12-06T19:33:45Z	local	26127	0x409fd0	{"func_addr": "0x140409fd0", "old": "v47", "new": "picked"}
+2026-12-06T19:33:45Z	local	26127	0x409fd0	{"func_addr": "0x140409fd0", "old": "v10", "new": "castLength"}
+2026-12-06T19:34:43Z	read		0x94f975	{"name": "LockpickingMenu::sub_51975"}
+2026-12-06T19:34:56Z	name		0x94f975	{"addr": "0x14094f975", "name": "LockpickingMenu::DamagePick"}
+2026-12-06T19:34:58Z	comment		0x94f975	{"addr": "0x14094f975", "comment": "Pick health drains while forcing; at 0 the pick breaks: break sound, one lockpick removed, crime check 51981 again (each broken pick of one attempt checks once more; a guest's caught attempt is answered locally by HookLockCrime)"}
+2026-12-06T20:52:08Z	comment	51975	0x94f6d0	{"addr": "0x14094f6d0", "comment": "AddressLib ID 51975. Pick health drains while forcing; at 0 the pick breaks: break sound, one lockpick removed, crime check 51981 again (each broken pick of one attempt checks once more)"}
+2026-12-06T20:52:17Z	data			{"old": "LockpickingMenu::DamagePick", "new": ""}
+2026-12-06T20:52:21Z	name	51975	0x94f6d0	{"addr": "0x14094f6d0", "name": "LockpickingMenu::DamagePick"}
+2026-12-06T20:52:21Z	comment		0x94f975	{"addr": "0x14094f975", "comment": "Crime check 51981 after a broken pick"}
+2026-12-07T06:04:21Z	read	37534	0x68c170	{"name": "Actor__ShouldAttack"}
+2026-12-07T06:04:37Z	read	37429	0x684450	{"name": "Actor__CrimeFactionIsHostileNow"}
+2026-12-07T06:06:00Z	read	40076	0x72d690	{"name": "AIProcess__ConfrontAlarmTarget"}
+2026-12-07T06:21:53Z	read	24505	0x3b4b40	{"name": "TESFaction::SetPlayerEnemy"}
+2026-12-07T06:43:28Z	read	55055	0xa0ee30	{"name": "sub_140A0EE30"}
+2026-12-07T06:44:36Z	comment		0x6844c6	{"addr": "0x1406844c6", "comment": "Papyrus Actor.SetPlayerResistingArrest (the guard's DGCrimeResistArrest line, 2C169, e.g. after an arrest greeting that ended unanswered): the crime faction becomes a player enemy, so a guard's ShouldAttack (37534) attacks"}
+2026-12-07T06:44:36Z	comment		0x68c4d7	{"addr": "0x14068c4d7", "comment": "Player target, a guard (+0xE8 0x40000000): attacks when the player escapes jail (PlayerFlags +0xBE0 bit 0x40, +8 on 1.7) or its crime faction is a player enemy (37429)"}

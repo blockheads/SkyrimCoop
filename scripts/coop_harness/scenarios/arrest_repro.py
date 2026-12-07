@@ -87,7 +87,9 @@ def ivarstead(ctx, outcome='fine', rapid=False):
         ctx.wait_for('the Rift guard sees the guest stealing',
                      lambda: crime.crime(ctx, action='detection', actor=guard, target=guest_copy)['level'] > 0, 10)
         for ref, item in THEFTS:
-            if ctx.talking_to('', guard):
+            # A bounty makes the guard's alarm the arrest (40076's force greet): moving him then ends his greeting,
+            # which his resist-arrest line answers with SetPlayerResistingArrest, a fight (crime.md).
+            if sum(crime.bounty(ctx).get(RIFT, (0, 0))) > 0:
                 break
             ctx.place_before('client', ref, 90)
             ctx.stand_by(guard, guest_copy, 'client', 100, aside_of=ref)
@@ -95,9 +97,13 @@ def ivarstead(ctx, outcome='fine', rapid=False):
             ctx.wait_for(f'the guard sees the guest at {ref:X}',
                          lambda: crime.crime(ctx, action='detection', actor=guard, target=guest_copy)['level'] > 0, 10)
             count = ctx.item_count('client', 0x14, item)
+            mark = ctx.log_trail('', 1 << 62)[1]
             ctx.activate_on('client', ref)
             ctx.wait_for(f'the guest picks up {ref:X}',
                          lambda: ctx.item_count('client', 0x14, item) > count, 10)
+            judged = f'Party crime: actor {guest_copy:X}, action {crime.THEFT_ACTION}, target {ref:X}'
+            ctx.wait_for(f'the host judges the theft of {ref:X}',
+                         lambda: any(judged in line['text'] for line in ctx.log_trail('', mark)[0]), 10)
             capture(ctx, folder, f'after-theft-{ref:X}',
                     guard=crime.crime(ctx, action='reaction', actor=guard, target=guest_copy))
         ctx.wait_for('the theft adds a Rift bounty', lambda: sum(crime.bounty(ctx).get(RIFT, (0, 0))) > 0, 10)

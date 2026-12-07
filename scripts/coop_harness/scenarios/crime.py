@@ -12,9 +12,9 @@ from ..comparisons import distance
 from ..utilities import log
 from ..objects import GodMode
 
-import time
 import math
 FALKREATH, SECOND_HOLD = 0x28170, 0x2816B
+THEFT_ACTION = 0  # CrimeAction::Theft (CrimeMessages.h), as the host logs it
 
 
 def crime(ctx, game="", action="read", **values):
@@ -142,8 +142,15 @@ def guest_theft(ctx, from_menu=False, alarm=None):
             crime(ctx, "client", "lock_check")
             ctx.wait_for("the lock menu receives the host's caught answer", lambda: crime(ctx, "client", "lock_check")["caught"], 10)
             charged = bounty(ctx)
-            crime(ctx, "client", "lock_check")
-            time.sleep(.5)
+            # A caught attempt's next check is answered on the guest (HookLockCrime): no request, no second charge.
+            # CrimeService sends what the bridge queued at its next update: a few frames on, none was sent.
+            sent = lambda: ((ctx.player_command("client", {"cmd": "counters"}).get("counters") or {})
+                            .get("crime requests sent") or {}).get("count", 0)
+            requests, frame = sent(), ctx.game_frame("client")
+            if not crime(ctx, "client", "lock_check")["caught"]:
+                raise ctx.failure("a caught lock attempt's next check was not answered caught")
+            ctx.wait_for("[client] the guest's updates after the check", lambda: ctx.game_frame("client") > frame + 3, 5)
+            if sent() != requests: raise ctx.failure("a caught lock attempt's next check asked the host again")
             if bounty(ctx) != charged: raise ctx.failure("a caught lock attempt was charged twice")
             ctx.tap_key("client", ESCAPE_KEY)
             ctx.wait_for("the lock menu closes", lambda: "Lockpicking Menu" not in ctx.menus("client"), 5)
@@ -173,8 +180,13 @@ def guest_theft(ctx, from_menu=False, alarm=None):
         restore(ctx, {})
         ctx.console_on("", "tdetect")
         disabled_detection = True
+        mark = ctx.log_trail("", 1 << 62)[1]
         crime(ctx, "client", "theft", target=ref, item=0xF, count=100)
-        time.sleep(2)
+        # The host judges a held theft once its witnesses answered (CrimeService::JudgeHeld): its log line, then the bounty.
+        judged = f"Party crime: actor {copy:X}, action {THEFT_ACTION}, target {ref:X}, count 100"
+        ctx.wait_for("the host judges the unseen guest theft",
+                     lambda: any(judged in line["text"] for line in ctx.log_trail("", mark)[0]), 10,
+                     explain=lambda: [line["text"] for line in ctx.log_trail("", mark)[0] if "Party crime" in line["text"]])
         if any(v or n for v, n in bounty(ctx).values()):
             raise ctx.failure("an unseen guest theft acquired bounty")
     finally:

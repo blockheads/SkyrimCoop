@@ -421,6 +421,25 @@ warning (37556) or StartAlarm; the witness loop only when the crime has a factio
 So stole-today still clear after a seen theft (the harness's `actor_state`) does not say where it stopped: before
 its owner actor, never run, `40600(player, 4)`, or a stale day, the last two going on to the crime.
 
+## An arrest greeting cut short is resisting arrest (2026-12-07)
+
+Read in IDA, caught with a probe on `TESFaction::SetPlayerEnemy` (24505). Once a theft adds a bounty, the guard's alarm
+reaches its target and force-greets (40076, the arrest). If that greeting ends unanswered (here: a `moveto` of the
+guard, `guest-ivarstead-jail-mouse` staging its next theft), the guard says `DGCrimeResistArrest` (2C169) and its
+script calls `Actor.SetPlayerResistingArrest`, which makes the crime faction a player enemy (0x1406844C6). From then
+on `ShouldAttack` (37534) answers yes for any guard of that faction:
+
+```
+target is the player, no 0x8000 on it:
+    guard (+0xE8 0x40000000) and (player escaping, PlayerFlags +0xBE0 bit 0x40 (+8 on 1.7), or faction enemy 37429)
+        -> attack
+    angry (+0x204 0x800) -> attack
+    else aggression and reaction (37667)
+```
+
+Vanilla does the same when a player walks off the arrest. The harness `crime reaction` readout gives the three terms
+(`angry`, `faction_enemy`, `escaping`).
+
 ## What SkyrimCoop does about it
 
 The party rule (`party-model.md`, Crime): one player's crime flags the whole party, and a hostile NPC attacks whoever is
@@ -436,6 +455,12 @@ near it.
 - `CrimeService` holds a guest's theft 0.5 s, asking every witness each frame (41408), then judges: the greeting pass
   does this for the real player, and a copy's state has to be fresh in that one call. Actions after it wait behind it;
   a lock check is answered at once.
+- One lock attempt checks for a crime more than once: `LockpickingMenu::Unlock` (51968) and each broken pick
+  (`LockpickingMenu::DamagePick`, 51975, read 2026-12-06) call 51981. On a guest the first check asks the host; once the
+  host answered caught (`NotifyLockCrime`), `HookLockCrime` answers the attempt's later checks itself and sends nothing,
+  so a caught attempt is charged once (`guest-lockpick-party-alarm` checks that the guest's `crime requests sent` counter stays put over its next updates). A guest's unseen theft
+  is judged after the hold: the host logs `Party crime: actor <copy>, action 0, ...` when it judges it, which
+  `guest_theft` (crime.py, three flows) waits for before reading the bounty.
 - A witness's later look at a guest's crime (39631) is at that guest's copy ("A hidden guest's theft" above).
 - A guest's seen theft is warned like the host's (2026-11-13, "The steal warning" below): the warning's calls that name
   `g_thePlayer` get the guest's copy, and the given-back runs on the guest's game.
