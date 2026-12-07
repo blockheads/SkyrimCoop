@@ -108,6 +108,7 @@ every other section needs the duo.
 **Found fixing the full run's flows (2026-12-02)**
 
 - [A guest's drag of the dead host](#a-guests-drag-of-the-dead-host): small
+- [A guest's grab let go at the pile](#a-guests-grab-let-go-at-the-pile): small
 
 **Found by the timed run of 2026-12-03**
 
@@ -1103,6 +1104,18 @@ passed, the other with bones 14 and 16 5 and 6 degrees off while the owner's had
 
 Agent task: read what turns one bone of a copy put at its owner's rest a few degrees (the joint motors, `physics.md`,
 "A dead ragdoll's powered joints").
+
+Size: small. Needs: the duo.
+
+### A guest's grab let go at the pile
+
+`guest_pile_release_falls` once in about 50 rounds (2026-12-06): the guest's grab of the top wheel let go in the frames
+after the forward walk stopped among the pile (`holding broke` at the back walk's first frame). The grab lets go when
+the spring's pivot is over 96 units from its last target or the player stands on the held body (`physics.md`, "The
+hold each frame"); which one is not known: the trial kept no trace on a failure then (it does now).
+
+Agent task: read the kept trace of the next one (the player's feet and head, the held wheel) for a jam or a step onto
+it, then whether a session changes it.
 
 Size: small. Needs: the duo.
 
