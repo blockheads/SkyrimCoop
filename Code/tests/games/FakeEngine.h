@@ -1677,10 +1677,10 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     void TouchesTrap(uint32_t aActor, uint32_t aTrap);
     // The trap's script on a contact: in CanHit, ProcessTrapHit on the target (Actor::DoTrap1 37509, our hook).
     void RunsTrapScript(uint32_t aTrap, uint32_t aActor);
-    void TakeTrapHit(uint32_t aFormId, uint32_t aTrapFormId, const Payloads::TrapHit& acHit) noexcept override;
-    void StaggerActor(uint32_t aFormId, float aMagnitude, uint32_t aHitterId) noexcept override
+    void TakeTrapHit(const OwnedActor& acOwn, uint32_t aTrapFormId, const Payloads::TrapHit& acHit) noexcept override;
+    void StaggerActor(const OwnedActor& acOwn, float aMagnitude, uint32_t aHitterId) noexcept override
     {
-        Staggers.emplace_back(aFormId, aHitterId, aMagnitude);
+        Staggers.emplace_back(acOwn.FormId(), aHitterId, aMagnitude);
     }
     std::vector<std::tuple<uint32_t, uint32_t, float>> Staggers;
     std::map<uint32_t, std::vector<PlayerRecord::Perk>> ActorPerks;
@@ -1902,10 +1902,11 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         return {true, it->second.GroupId.value_or(aFormId), targets};
     }
     // CopyCombatGroups::Hold: a copy's real controller and group hold its owner's fight (a player's: its own group).
-    void SetCopyCombat(uint32_t aFormId, const CopyCombatFields& acFields) noexcept override
+    void SetCopyCombat(const CopyActor& acCopy, const CopyCombatFields& acFields) noexcept override
     {
-        const auto it = Actors.find(aFormId);
-        if (it == Actors.end() || !it->second.Copy)
+        const uint32_t cFormId = acCopy.FormId();
+        const auto it = Actors.find(cFormId);
+        if (it == Actors.end())
             return;
         // Membership follows the owner's group, the combat state its IsInCombat (CopyCombat::Next, Inactive). A group
         // starts on a target here (46873 needs one), else empty while its owner fights, unless it joins another copy's.
@@ -1913,7 +1914,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         const bool cTargetHere = (acFields.TargetId && Actors.contains(acFields.TargetId)) ||
                                  std::ranges::any_of(acFields.GroupTargetIds, [&](uint32_t aId) { return Actors.contains(aId); });
         const bool cGroupHere = acFields.GroupKey && std::ranges::any_of(Actors, [&](const auto& acEntry) {
-                                    return acEntry.first != aFormId && acEntry.second.CopyGroupKey == acFields.GroupKey;
+                                    return acEntry.first != cFormId && acEntry.second.CopyGroupKey == acFields.GroupKey;
                                 });
         auto step = CopyCombat::Next(acFields.GroupKey, actor.CopyGroupKey, actor.CopyGroupKey != 0, cGroupHere,
                                      cTargetHere, acFields.State != 0);
@@ -2419,10 +2420,10 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     bool SetCopyAlpha(uint32_t aFormId, float aAlpha) noexcept override;
     // Actor::SetActionValue (37711) as its engine calls it (a swing, a cast, the player's bump), with HookSetActionValue.
     void SetActionValue(uint32_t aFormId, int32_t aNoise) noexcept;
-    void CopyEnterKillMove(uint32_t aFormId, uint32_t aKillerFormId) noexcept override;
-    void CopyLeaveKillMove(uint32_t aFormId) noexcept override;
-    void ActorHoldKill(uint32_t aFormId, bool aHold) noexcept override;
-    void KillActorBy(uint32_t aFormId, uint32_t aKillerFormId) noexcept override;
+    void CopyEnterKillMove(const CopyActor& acCopy, uint32_t aKillerFormId) noexcept override;
+    void CopyLeaveKillMove(const CopyActor& acCopy) noexcept override;
+    void ActorHoldKill(const OwnedActor& acOwn, bool aHold) noexcept override;
+    void KillActorBy(const OwnedActor& acOwn, uint32_t aKillerFormId) noexcept override;
     void ActorYieldPair(const OwnedActor& acOwn, uint32_t aCopyFormId) noexcept override;
     void YieldPairOf(uint32_t aOwnFormId, uint32_t aCopyFormId) noexcept; // the engine's own end of a pair
     bool ActorPerformPlainly(const OwnedActor& acActor, uint32_t aActionId) noexcept override;

@@ -160,10 +160,11 @@ std::vector<uint32_t> AiStateService::ApplyToCopy(uint32_t aSessionId, const std
 {
     const uint32_t cFormId = Utils::GetFormIdBySessionId(aSessionId);
     ActorAiState state;
-    if (!cFormId || !m_actorBridge.IsActorCopy(cFormId) || !Wire::FromBytes(acBytes, state))
+    const auto cCopy = m_actorBridge.Copy(cFormId);
+    if (!cCopy || !Wire::FromBytes(acBytes, state))
         return {};
     m_actorBridge.SetCopyAiFields(cFormId, ToFields(state));
-    m_actorBridge.SetCopyCombat(cFormId, ToCombat(state));
+    m_actorBridge.SetCopyCombat(*cCopy, ToCombat(state));
     m_world.GetDispatcher().trigger(CopyAiStateEvent{aSessionId, state});
     return NotHere(state);
 }

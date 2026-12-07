@@ -100,20 +100,20 @@ void SkyrimBridge::ReactToAttack(uint32_t aVictimFormId, uint32_t aAttackerFormI
     spdlog::debug("ReactToAttack: {:X} attacked by {:X} (aggression {})", aVictimFormId, aAttackerFormId, cAggression);
 }
 
-void SkyrimBridge::CopyLeaveKillMove(uint32_t aFormId) noexcept
+void SkyrimBridge::CopyLeaveKillMove(const CopyActor& acCopy) noexcept
 {
-    Actor* pActor = GetActor(aFormId);
-    if (!pActor || !pActor->GetExtension()->IsCopy())
+    Actor* pActor = GetActor(acCopy.FormId());
+    if (!pActor)
         return;
-    Breadcrumbs::Record("CopyLeaveKillMove", aFormId);
+    Breadcrumbs::Record("CopyLeaveKillMove", acCopy.FormId());
     pActor->killerHandle = *TESObjectREFR::GetNullHandle();
     pActor->EndKillMove();
 }
 
-void SkyrimBridge::ActorHoldKill(uint32_t aFormId, bool aHold) noexcept
+void SkyrimBridge::ActorHoldKill(const OwnedActor& acOwn, bool aHold) noexcept
 {
-    Breadcrumbs::Record("ActorHoldKill", aFormId, static_cast<uint32_t>(aHold));
-    if (Actor* pActor = GetActor(aFormId))
+    Breadcrumbs::Record("ActorHoldKill", acOwn.FormId(), static_cast<uint32_t>(aHold));
+    if (Actor* pActor = GetActor(acOwn.FormId()))
         pActor->HoldKill(aHold);
 }
 
@@ -129,10 +129,10 @@ bool SkyrimBridge::ActorKillQueued(uint32_t aFormId) const noexcept
     return pActor && pActor->KillQueued();
 }
 
-void SkyrimBridge::KillActorBy(uint32_t aFormId, uint32_t aKillerFormId) noexcept
+void SkyrimBridge::KillActorBy(const OwnedActor& acOwn, uint32_t aKillerFormId) noexcept
 {
-    Breadcrumbs::Record("KillActorBy", aFormId, aKillerFormId);
-    if (Actor* pActor = GetActor(aFormId))
+    Breadcrumbs::Record("KillActorBy", acOwn.FormId(), aKillerFormId);
+    if (Actor* pActor = GetActor(acOwn.FormId()))
         pActor->KillBy(aKillerFormId ? GetActor(aKillerFormId) : nullptr);
 }
 
@@ -158,26 +158,26 @@ bool SkyrimBridge::ActorCanPair(uint32_t aFormId) const noexcept
     return pActor && !pActor->IsDead() && (pActor->flags1 & Actor::kProcessMe) != 0 && !pActor->IsPlayerSummon();
 }
 
-void SkyrimBridge::CopyEnterKillMove(uint32_t aFormId, uint32_t aKillerFormId) noexcept
+void SkyrimBridge::CopyEnterKillMove(const CopyActor& acCopy, uint32_t aKillerFormId) noexcept
 {
-    Actor* pActor = GetActor(aFormId);
-    if (!pActor || !pActor->GetExtension()->IsCopy())
+    Actor* pActor = GetActor(acCopy.FormId());
+    if (!pActor)
         return;
-    Breadcrumbs::Record("CopyEnterKillMove", aFormId, aKillerFormId);
+    Breadcrumbs::Record("CopyEnterKillMove", acCopy.FormId(), aKillerFormId);
     pActor->EnterKillMove(aKillerFormId ? GetActor(aKillerFormId) : nullptr);
 }
 
-void SkyrimBridge::TakeTrapHit(uint32_t aFormId, uint32_t aTrapFormId, const Payloads::TrapHit& acHit) noexcept
+void SkyrimBridge::TakeTrapHit(const OwnedActor& acOwn, uint32_t aTrapFormId, const Payloads::TrapHit& acHit) noexcept
 {
-    Breadcrumbs::Record("TakeTrapHit", aFormId, aTrapFormId);
-    if (Actor* pActor = GetActor(aFormId); pActor && !pActor->GetExtension()->IsCopy())
+    Breadcrumbs::Record("TakeTrapHit", acOwn.FormId(), aTrapFormId);
+    if (Actor* pActor = GetActor(acOwn.FormId()))
         Traps::TakeHit(*pActor, Cast<TESObjectREFR>(TESForm::GetById(aTrapFormId)), acHit);
 }
 
-void SkyrimBridge::StaggerActor(uint32_t aFormId, float aMagnitude, uint32_t aHitterId) noexcept
+void SkyrimBridge::StaggerActor(const OwnedActor& acOwn, float aMagnitude, uint32_t aHitterId) noexcept
 {
-    Actor* pActor = GetActor(aFormId);
-    if (!pActor || pActor->GetExtension()->IsCopy())
+    Actor* pActor = GetActor(acOwn.FormId());
+    if (!pActor)
         return;
     // Actor::Stagger (37710): native perks, direction and the stagger action, without applying damage again.
     using TStagger = void(Actor*, float, Actor*);
@@ -185,10 +185,10 @@ void SkyrimBridge::StaggerActor(uint32_t aFormId, float aMagnitude, uint32_t aHi
     s_stagger(pActor, aMagnitude, GetActor(aHitterId));
 }
 
-void SkyrimBridge::SetCopyCombat(uint32_t aFormId, const CopyCombatFields& acFields) noexcept
+void SkyrimBridge::SetCopyCombat(const CopyActor& acCopy, const CopyCombatFields& acFields) noexcept
 {
     // Out of its cell: collected (GarbageCollector::Add 36459 stopped its fight), no group for it.
-    if (Actor* pActor = GetActor(aFormId); pActor && pActor->GetExtension()->IsCopy() && pActor->parentCell)
+    if (Actor* pActor = GetActor(acCopy.FormId()); pActor && pActor->parentCell)
         CopyCombatGroups::Hold(*pActor, acFields);
 }
 

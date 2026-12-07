@@ -554,6 +554,8 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   messages; the duo's three kill move scenarios pass. The plan for the rest: `docs/design/ownership.md`.
   Phase 2: `OwnedActor` and `CopyActor` (`core/ActorProof.h`) hold a form id and are made only by the bridge
   (`IActorIdentity::Own`, `Copy`) from the engine's flag; `ClaimService::Own` is gone. Lands on `feature/ownership`.
+  Phase 3a: `IActorCombat`'s kill-move, trap, stagger and copy-combat calls take the token (their bridges' own copy
+  tests gone); `DamageActorHealth` and `ReactToAttack` wait for 3d (the held blow's site).
 - **2026-12-06: code audit cleanup** (`agent/code-audit`). Gone: the F3 debug views with ImGui (they took no input),
   38 port methods nothing called, `StillBridges`' stubs the fake overrides again, `BSTScatterTable` (now a read-only
   layout in `BSTHashMap.h`), `DInputHook` and the IAT hooks, libuv (the transport dials addresses only), the
