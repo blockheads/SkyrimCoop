@@ -385,9 +385,13 @@ void ActorValueService::OnHealthChangeBroadcast(const NotifyHealthChangeBroadcas
         return;
     }
 
-    // The server only forwards hits to the actor's owner; never apply one to a copy.
-    if (m_actorBridge.IsActorCopy(formId))
+    // The host only forwards hits to the actor's owner; never apply one to a copy.
+    const auto cOwn = m_actorBridge.Own(formId);
+    if (!cOwn)
+    {
+        spdlog::debug("Forwarded hit on {:X}: not this game's actor, dropped", formId);
         return;
+    }
 
     // A claimed kill move's blow: held until its pair plays here or ends (RunHeldBlows).
     if (acMessage.DeltaHealth < 0.f && acMessage.HasAttacker && m_world.GetActionClaims().Holds(acMessage.AttackerId, acMessage.Id, Payloads::Claim::kKillMove))
@@ -395,7 +399,7 @@ void ActorValueService::OnHealthChangeBroadcast(const NotifyHealthChangeBroadcas
         m_heldBlows.push_back(acMessage);
         return;
     }
-    ApplyForwardedHit(acMessage, formId);
+    ApplyForwardedHit(acMessage, *cOwn);
 }
 
 void ActorValueService::RunHeldBlows() noexcept
@@ -413,37 +417,42 @@ void ActorValueService::RunHeldBlows() noexcept
         }
         if (m_world.GetActionClaims().Holds(acBlow.AttackerId, acBlow.Id, Payloads::Claim::kKillMove))
             return false;
-        ApplyForwardedHit(acBlow, cFormId); // the pair ended without playing here: a plain hit
+        // The pair ended without playing here: a plain hit, if the actor is still this game's.
+        if (const auto cOwn = m_actorBridge.Own(cFormId))
+            ApplyForwardedHit(acBlow, *cOwn);
+        else
+            spdlog::warn("Held blow on {:X}: no longer this game's actor, dropped", cFormId);
         return true;
     });
 }
 
-void ActorValueService::ApplyForwardedHit(const NotifyHealthChangeBroadcast& acMessage, uint32_t formId) const noexcept
+void ActorValueService::ApplyForwardedHit(const NotifyHealthChangeBroadcast& acMessage, const OwnedActor& acOwn) const noexcept
 {
+    const uint32_t cFormId = acOwn.FormId();
     const uint32_t cAttackerFormId = acMessage.HasAttacker ? Utils::GetFormIdBySessionId(acMessage.AttackerId) : 0;
     if (acMessage.DeltaHealth < 0.f)
     {
         // As the engine's own hit takes it: its death rules, death animation and kill credit.
-        if (!m_actorBridge.DamageActorHealth(formId, cAttackerFormId, -acMessage.DeltaHealth))
+        if (!m_actorBridge.DamageActorHealth(acOwn, cAttackerFormId, -acMessage.DeltaHealth))
         {
-            spdlog::debug("Forwarded hit on {:X} by {:X} not applied (gone, or held by a kill move)", formId, cAttackerFormId);
+            spdlog::debug("Forwarded hit on {:X} by {:X} not applied (gone, or held by a kill move)", cFormId, cAttackerFormId);
             return;
         }
     }
     else
     {
         // kHealth = 24 (ActorValueInfo::kHealth)
-        const float cNewHealth = m_actorBridge.GetActorValue(formId, 24) + acMessage.DeltaHealth;
-        m_actorBridge.ForceActorValue(formId, 2 /* ForceMode::DAMAGE */, 24, cNewHealth);
+        const float cNewHealth = m_actorBridge.GetActorValue(cFormId, 24) + acMessage.DeltaHealth;
+        m_actorBridge.ForceActorValue(cFormId, 2 /* ForceMode::DAMAGE */, 24, cNewHealth);
     }
-    spdlog::debug("Applied forwarded hit on {:X}: delta {:f}, health now {:f}, attacker {:X}", formId, acMessage.DeltaHealth,
-                  m_actorBridge.GetActorValue(formId, 24), cAttackerFormId);
+    spdlog::debug("Applied forwarded hit on {:X}: delta {:f}, health now {:f}, attacker {:X}", cFormId, acMessage.DeltaHealth,
+                  m_actorBridge.GetActorValue(cFormId, 24), cAttackerFormId);
 
     // A player is a person: a teammate's hit turns no one on the attacker (friendly-fire.md).
-    if (cAttackerFormId && formId != 0x14 && acMessage.DeltaHealth < 0.f && m_actorBridge.GetActorValue(formId, 24) > 0.f)
+    if (cAttackerFormId && cFormId != 0x14 && acMessage.DeltaHealth < 0.f && m_actorBridge.GetActorValue(cFormId, 24) > 0.f)
     {
         // The hit happened in the attacker's game: react here as if it had landed here.
-        m_actorBridge.ReactToAttack(formId, cAttackerFormId);
+        m_actorBridge.ReactToAttack(acOwn, cAttackerFormId);
     }
 }
 
@@ -468,8 +477,13 @@ void ActorValueService::OnActorValueChanges(const NotifyActorValueChanges& acMes
 
     const uint32_t formId = m_world.get<FormIdComponent>(cCopy).Id;
 
-    if (!m_actorBridge.ActorExists(formId))
+    const auto cCopyActor = m_actorBridge.Copy(formId);
+    if (!cCopyActor)
+    {
+        if (m_actorBridge.ActorExists(formId))
+            spdlog::debug("Actor values for {:X}: not a copy here, not applied", formId);
         return;
+    }
 
     for (const auto& [key, value] : acMessage.Values)
     {
@@ -483,7 +497,7 @@ void ActorValueService::OnActorValueChanges(const NotifyActorValueChanges& acMes
             // The owner's value as is: a copy is in deferred kill (HookUpdateAI), its death is its owner's.
             continue;
         }
-        m_actorBridge.SetActorValue(formId, key, value);
+        m_actorBridge.SetActorValue(*cCopyActor, key, value);
     }
 }
 
@@ -521,8 +535,10 @@ void ActorValueService::RestoreCopyValues(uint32_t aSessionId) noexcept
 {
     const uint32_t cFormId = Utils::GetFormIdBySessionId(aSessionId);
     const auto it = m_copyValues.find(aSessionId);
-    if (it != m_copyValues.end() && cFormId && m_actorBridge.IsActorCopy(cFormId))
-        m_actorBridge.SetActorValues(cFormId, it->second);
+    if (it == m_copyValues.end())
+        return;
+    if (const auto cCopy = m_actorBridge.Copy(cFormId))
+        m_actorBridge.SetActorValues(*cCopy, it->second);
 }
 
 void ActorValueService::ApplyCopyPools() noexcept

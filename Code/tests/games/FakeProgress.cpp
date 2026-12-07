@@ -191,10 +191,10 @@ Perks FakeEngine::GetPlayerPerks() const noexcept
     return perks;
 }
 
-void FakeEngine::SetCopyPerks(uint32_t aFormId, const Perks& acPerks) noexcept
+void FakeEngine::SetCopyPerks(const CopyActor& acCopy, const Perks& acPerks) noexcept
 {
-    ActorPerks[aFormId] = acPerks.Ranks;
-    auto& spells = AddedSpells[aFormId];
+    ActorPerks[acCopy.FormId()] = acPerks.Ranks;
+    auto& spells = AddedSpells[acCopy.FormId()];
     spells.clear();
     for (const GameId& cId : acPerks.Spells)
         spells.insert(ToGame(cId));

@@ -29,10 +29,10 @@ float SkyrimBridge::GetActorBaseValue(uint32_t aFormId, int32_t aIndex) const no
     return 0.f;
 }
 
-void SkyrimBridge::SetActorValue(uint32_t aFormId, int32_t aIndex, float aValue) noexcept
+void SkyrimBridge::SetActorValue(const CopyActor& acCopy, int32_t aIndex, float aValue) noexcept
 {
-    Breadcrumbs::Record("SetActorValue", aFormId, static_cast<uint32_t>(aIndex));
-    if (Actor* pActor = GetActor(aFormId))
+    Breadcrumbs::Record("SetActorValue", acCopy.FormId(), static_cast<uint32_t>(aIndex));
+    if (Actor* pActor = GetActor(acCopy.FormId()))
         pActor->SetActorValue(static_cast<uint32_t>(aIndex), aValue);
 }
 
@@ -48,10 +48,10 @@ int32_t SkyrimBridge::GetActorValueCount() const noexcept
     return ActorValueInfo::kActorValueCount;
 }
 
-void SkyrimBridge::SetActorValues(uint32_t aFormId, const ActorValues& acValues) noexcept
+void SkyrimBridge::SetActorValues(const CopyActor& acCopy, const ActorValues& acValues) noexcept
 {
-    Breadcrumbs::Record("SetActorValues", aFormId);
-    Actor* pActor = GetActor(aFormId);
+    Breadcrumbs::Record("SetActorValues", acCopy.FormId());
+    Actor* pActor = GetActor(acCopy.FormId());
     if (pActor)
         pActor->SetActorValues(acValues);
 }
@@ -64,10 +64,10 @@ Factions SkyrimBridge::GetActorFactions(uint32_t aFormId) const noexcept
     return pActor->GetFactions();
 }
 
-void SkyrimBridge::SetActorFactions(uint32_t aFormId, const Factions& acFactions) noexcept
+void SkyrimBridge::SetActorFactions(const CopyActor& acCopy, const Factions& acFactions) noexcept
 {
-    Breadcrumbs::Record("SetActorFactions", aFormId);
-    Actor* pActor = GetActor(aFormId);
+    Breadcrumbs::Record("SetActorFactions", acCopy.FormId());
+    Actor* pActor = GetActor(acCopy.FormId());
     if (pActor)
         pActor->SetFactions(acFactions);
 }
@@ -92,28 +92,28 @@ ActorStateFields SkyrimBridge::GetActorStateFields(uint32_t aFormId) const noexc
     return fields;
 }
 
-void SkyrimBridge::SetCopyActorStateFlags(uint32_t aFormId, uint32_t aFlags1, uint32_t aFlags2) noexcept
+void SkyrimBridge::SetCopyActorStateFlags(const CopyActor& acCopy, uint32_t aFlags1, uint32_t aFlags2) noexcept
 {
-    Actor* pActor = GetActor(aFormId);
-    if (!pActor || !pActor->GetExtension()->IsCopy())
+    Actor* pActor = GetActor(acCopy.FormId());
+    if (!pActor)
         return;
     pActor->actorState.flags1 = aFlags1;
     pActor->actorState.flags2 = aFlags2;
 }
 
-void SkyrimBridge::SetCopyNoise(uint32_t aFormId, int32_t aNoise) noexcept
+void SkyrimBridge::SetCopyNoise(const CopyActor& acCopy, int32_t aNoise) noexcept
 {
-    Actor* pActor = GetActor(aFormId);
-    if (!pActor || !pActor->GetExtension()->IsCopy())
+    Actor* pActor = GetActor(acCopy.FormId());
+    if (!pActor)
         return;
     pActor->iActionValue = aNoise;
     pActor->fTimerOnAction = ActorStateRules::CopyNoiseTimer(aNoise);
 }
 
-bool SkyrimBridge::SetCopyAlpha(uint32_t aFormId, float aAlpha) noexcept
+bool SkyrimBridge::SetCopyAlpha(const CopyActor& acCopy, float aAlpha) noexcept
 {
-    Actor* pActor = GetActor(aFormId);
-    if (!pActor || !pActor->GetExtension()->IsCopy() || !pActor->currentProcess || !pActor->currentProcess->middleProcess)
+    Actor* pActor = GetActor(acCopy.FormId());
+    if (!pActor || !pActor->currentProcess || !pActor->currentProcess->middleProcess)
         return false;
     pActor->currentProcess->SetAlpha(aAlpha);
     pActor->UpdateAlpha();
@@ -165,9 +165,9 @@ Perks SkyrimBridge::GetPlayerPerks() const noexcept
     return perks;
 }
 
-void SkyrimBridge::SetCopyPerks(uint32_t aFormId, const Perks& acPerks) noexcept
+void SkyrimBridge::SetCopyPerks(const CopyActor& acCopy, const Perks& acPerks) noexcept
 {
-    MainLoopTasks::Queue([aFormId, acPerks] {
+    MainLoopTasks::Queue([aFormId = acCopy.FormId(), acPerks] {
         Actor* pActor = GetActor(aFormId);
         if (!pActor || !pActor->GetExtension()->IsOtherPlayer())
             return;
@@ -194,10 +194,10 @@ void SkyrimBridge::SetCopyPerks(uint32_t aFormId, const Perks& acPerks) noexcept
     });
 }
 
-void SkyrimBridge::SetCopyAiFields(uint32_t aFormId, const ActorAiFields& acFields) noexcept
+void SkyrimBridge::SetCopyAiFields(const CopyActor& acCopy, const ActorAiFields& acFields) noexcept
 {
-    Actor* pActor = GetActor(aFormId);
-    if (!pActor || !pActor->GetExtension()->IsCopy())
+    Actor* pActor = GetActor(acCopy.FormId());
+    if (!pActor)
         return;
     pActor->GetExtension()->OwnerPackageId = acFields.PackageId;
     pActor->GetExtension()->OwnerSceneId = acFields.SceneId;
@@ -215,7 +215,7 @@ void SkyrimBridge::SetCopyAiFields(uint32_t aFormId, const ActorAiFields& acFiel
     auto* pPackage = acFields.PackageId ? Cast<TESPackage>(TESForm::GetById(acFields.PackageId)) : nullptr;
     if (pPackage && cRunning.package != pPackage)
     {
-        Breadcrumbs::Record("PutOwnerPackage", aFormId, acFields.PackageId);
+        Breadcrumbs::Record("PutOwnerPackage", acCopy.FormId(), acFields.PackageId);
         pActor->PutOwnerPackage(pPackage);
     }
     else if (!pPackage)

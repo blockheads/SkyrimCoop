@@ -941,37 +941,37 @@ ActorStateFields FakeEngine::GetActorStateFields(uint32_t aFormId) const noexcep
     return factions;
 }
 
-void FakeEngine::SetActorFactions(uint32_t aFormId, const ::Factions& acFactions) noexcept
+void FakeEngine::SetActorFactions(const CopyActor& acCopy, const ::Factions& acFactions) noexcept
 {
-    auto& factions = Factions[aFormId];
+    auto& factions = Factions[acCopy.FormId()];
     factions.clear();
     for (const auto& cFaction : acFactions.ExtraFactions)
         factions[cFaction.Id.BaseId] = cFaction.Rank;
 }
 
-void FakeEngine::SetCopyActorStateFlags(uint32_t aFormId, uint32_t aFlags1, uint32_t aFlags2) noexcept
+void FakeEngine::SetCopyActorStateFlags(const CopyActor& acCopy, uint32_t aFlags1, uint32_t aFlags2) noexcept
 {
-    const auto it = Actors.find(aFormId);
-    if (it == Actors.end() || !it->second.Copy)
+    const auto it = Actors.find(acCopy.FormId());
+    if (it == Actors.end())
         return;
     it->second.State1 = aFlags1;
     it->second.State2 = aFlags2 & ~ActorStateRules::kWeaponMask;
     it->second.Weapon = WeaponState(aFlags2 >> 5 & 7);
 }
 
-void FakeEngine::SetCopyNoise(uint32_t aFormId, int32_t aNoise) noexcept
+void FakeEngine::SetCopyNoise(const CopyActor& acCopy, int32_t aNoise) noexcept
 {
-    if (const auto it = Actors.find(aFormId); it != Actors.end() && it->second.Copy)
+    if (const auto it = Actors.find(acCopy.FormId()); it != Actors.end())
     {
         it->second.Noise = aNoise;
         it->second.NoiseHeld = ActorStateRules::CopyNoiseTimer(aNoise) == ActorStateRules::kHeldNoise;
     }
 }
 
-bool FakeEngine::SetCopyAlpha(uint32_t aFormId, float aAlpha) noexcept
+bool FakeEngine::SetCopyAlpha(const CopyActor& acCopy, float aAlpha) noexcept
 {
-    const auto it = Actors.find(aFormId);
-    if (it == Actors.end() || !it->second.Copy || !it->second.HasAlpha)
+    const auto it = Actors.find(acCopy.FormId());
+    if (it == Actors.end() || !it->second.HasAlpha)
         return false;
     it->second.Alpha = aAlpha;
     return true;

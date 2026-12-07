@@ -103,7 +103,7 @@ SCENARIO("A part a game asks for comes again from its owner, under a new version
     const uint32_t cVersion = cRecords.Find(id, RecordKind::kAiState)->Version;
     // The copy drifted (here: by hand); the guest asks.
     party.As(party.Guest(), [&] {
-        guest.SetCopyAiFields(kPlacedGuard, {});
+        guest.SetCopyAiFields(*guest.Copy(kPlacedGuard), {});
         party.Guest().ctx().at<CopyRecordsService>().Ask(id, RecordKind::kAiState);
     });
     party.Until([&] { return cRecords.Find(id, RecordKind::kAiState)->Version > cVersion; }, "the owner's part comes again");

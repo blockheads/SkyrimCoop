@@ -58,12 +58,13 @@ void AiStateService::OnCopy3D(const Copy3DEvent& acEvent) noexcept
 void AiStateService::RelinkSeats(uint32_t aFormId) noexcept
 {
     m_records.ForEach(RecordKind::kAiState, [&](uint32_t aSessionId, const std::string& acBytes) {
-        const uint32_t cCopy = Utils::GetFormIdBySessionId(aSessionId);
+        const uint32_t cFormId = Utils::GetFormIdBySessionId(aSessionId);
         ActorAiState state;
-        if (!cCopy || !m_actorBridge.IsActorCopy(cCopy) || !Wire::FromBytes(acBytes, state) || state.Furniture == AiTarget{})
+        const auto cCopy = m_actorBridge.Copy(cFormId);
+        if (!cCopy || !Wire::FromBytes(acBytes, state) || state.Furniture == AiTarget{})
             return;
-        if (cCopy == aFormId || ToFormId(state.Furniture) == aFormId)
-            m_actorBridge.SetCopyAiFields(cCopy, ToFields(state));
+        if (cFormId == aFormId || ToFormId(state.Furniture) == aFormId)
+            m_actorBridge.SetCopyAiFields(*cCopy, ToFields(state));
     });
 }
 
@@ -163,7 +164,7 @@ std::vector<uint32_t> AiStateService::ApplyToCopy(uint32_t aSessionId, const std
     const auto cCopy = m_actorBridge.Copy(cFormId);
     if (!cCopy || !Wire::FromBytes(acBytes, state))
         return {};
-    m_actorBridge.SetCopyAiFields(cFormId, ToFields(state));
+    m_actorBridge.SetCopyAiFields(*cCopy, ToFields(state));
     m_actorBridge.SetCopyCombat(*cCopy, ToCombat(state));
     m_world.GetDispatcher().trigger(CopyAiStateEvent{aSessionId, state});
     return NotHere(state);
