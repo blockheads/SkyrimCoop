@@ -324,7 +324,7 @@ bool FakeEngine::ReplayAnimation(uint32_t aFormId, const ActionEvent& acAction)
         {
             ++RefusedAnimations[aFormId];
             if (!ReplayGraph::Recover(false, acAction.GraphState, cDropped, [&](std::string_view) {
-                return LoadActorGraphState(aFormId, acAction.GraphState);
+                return LoadActorGraphStateOf(aFormId, acAction.GraphState);
             }))
             {
                 actor.Weapon = cWeaponBefore;

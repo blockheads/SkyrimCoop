@@ -45,17 +45,17 @@ public:
     void DeleteActor(uint32_t aFormId) noexcept override;
     void MoveActorTo(uint32_t aFormId, uint32_t aCellId, float aX, float aY, float aZ) noexcept override;
     void SetActorRotation(uint32_t aFormId, float aX, float aZ) noexcept override;
-    bool ApplyRemoteMovement(uint32_t aFormId, const float aPosition[3],
+    bool ApplyRemoteMovement(const CopyActor& acCopy, const float aPosition[3],
         const float aRotation[3], float aDirection, CopyMove aMove) noexcept override;
     void GetActorPosition(uint32_t aFormId, float& aX, float& aY, float& aZ) const noexcept override;
     bool IsKnockedDown(uint32_t aFormId) const noexcept override;
     bool IsLyingInRagdoll(uint32_t aFormId) const noexcept override;
     bool IsOnGround(uint32_t aFormId) const noexcept override;
     bool CapsuleCollides(uint32_t aFormId) const noexcept override;
-    void SetCapsuleCollision(uint32_t aFormId, bool aCollides) noexcept override;
+    void SetCapsuleCollision(const CopyActor& acCopy, bool aCollides) noexcept override;
     uint8_t BodiesLayer(uint32_t aFormId) const noexcept override;
     bool GraphsStepPhysics(uint32_t aFormId) const noexcept override;
-    void SetCopyPhysics(uint32_t aFormId, uint8_t aBodiesLayer, bool aGraphsStep) noexcept override;
+    void SetCopyPhysics(const CopyActor& acCopy, uint8_t aBodiesLayer, bool aGraphsStep) noexcept override;
     void GetActorRotation(uint32_t aFormId, float& aX, float& aY, float& aZ) const noexcept override;
     float GetActorValue(uint32_t aFormId, int32_t aIndex) const noexcept override;
     float GetActorPermanentValue(uint32_t aFormId, int32_t aIndex) const noexcept override;
@@ -137,7 +137,7 @@ public:
     void SetCopyCombat(const CopyActor& acCopy, const CopyCombatFields& acFields) noexcept override;
     CombatGroupRead GetCombatGroup(uint32_t aFormId) const noexcept override;
     std::string SaveActorGraphState(uint32_t aFormId) const noexcept override;
-    bool LoadActorGraphState(uint32_t aFormId, const std::string& acState) noexcept override;
+    bool LoadActorGraphState(const CopyActor& acCopy, const std::string& acState) noexcept override;
     ActionEvent GetActorLatestAnimation(uint32_t aFormId) const noexcept override;
     void ActorFixVampireLordModel(uint32_t aFormId) noexcept override;
     void ActorPutOnMount(uint32_t aRiderFormId, uint32_t aMountFormId) noexcept override;

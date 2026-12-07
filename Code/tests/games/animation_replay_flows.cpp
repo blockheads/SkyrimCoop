@@ -1913,7 +1913,7 @@ TEST_CASE("A saved graph state loaded on a copy on its stream never poses its sk
     {
         std::string state;
         party.As(party.Host(), [&] { state = host.SaveActorGraphState(dorthe); });
-        party.As(party.Guest(), [&] { REQUIRE(guest.LoadActorGraphState(cCopy, state)); });
+        party.As(party.Guest(), [&] { REQUIRE(guest.LoadActorGraphState(*static_cast<const IActorIdentity&>(guest).Copy(cCopy), state)); });
         REQUIRE(guest.Actors.at(cCopy).Graph.OutputsCleared);
         party.Step(party.Guest()); // a frame with none of its owner's ops due
         party.As(party.Host(), [&] { party.Host().GetDispatcher().trigger(DialogueEvent(dorthe, "dorthe.fuz")); });
