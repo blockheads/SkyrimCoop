@@ -109,8 +109,10 @@ void EffectVisualsService::OnNotifyEffectFlash(const NotifyEffectFlash& acMessag
 {
     const uint32_t cFormId = Utils::GetFormIdBySessionId(acMessage.SessionId);
     const uint32_t cEffectId = ToGame(acMessage.EffectId);
-    if (cFormId && cEffectId && m_actorBridge.ActorExists(cFormId) && m_actorBridge.IsActorCopy(cFormId))
-        m_actorBridge.FlashEffectHitVisuals(cFormId, cEffectId);
+    if (!cFormId || !cEffectId)
+        return;
+    if (const auto cCopy = m_actorBridge.Copy(cFormId))
+        m_actorBridge.FlashEffectHitVisuals(*cCopy, cEffectId);
 }
 
 void EffectVisualsService::OnReferenceLoaded(const ReferenceLoadedEvent& acEvent) noexcept
@@ -207,13 +209,16 @@ void EffectVisualsService::PlayMissing(uint32_t aSessionId) noexcept
 {
     const auto cShown = m_shown.find(aSessionId);
     const uint32_t cFormId = Utils::GetFormIdBySessionId(aSessionId);
-    if (cShown == m_shown.end() || !cFormId || !m_actorBridge.ActorExists(cFormId) || !m_actorBridge.IsActorCopy(cFormId))
+    if (cShown == m_shown.end() || !cFormId)
+        return;
+    const auto cCopy = m_actorBridge.Copy(cFormId);
+    if (!cCopy)
         return;
     cShown->second.FormId = cFormId;
-    m_actorBridge.SetCopyEffects(cFormId, cShown->second.Held);
+    m_actorBridge.SetCopyEffects(*cCopy, cShown->second.Held);
     for (const uint32_t cId : cShown->second.EffectIds)
         if (!m_actorBridge.IsPlayingEffectHitVisuals(cFormId, cId))
-            m_actorBridge.PlayEffectHitVisuals(cFormId, cId);
+            m_actorBridge.PlayEffectHitVisuals(*cCopy, cId);
 }
 
 void EffectVisualsService::StopShown(uint32_t aSessionId) noexcept

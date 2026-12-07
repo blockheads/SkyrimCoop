@@ -130,6 +130,13 @@ std::vector<uint32_t> MagicService::ApplyCast(uint32_t aId, const std::string& a
     const uint32_t cFormId = Utils::GetFormIdBySessionId(aId);
     if (!cFormId || !Wire::FromBytes(acBytes, part))
         return {};
+    // Applied to a copy only: OnSessionId also runs this for an actor this game owns (a part held from before a take).
+    const auto cCopy = m_actorBridge.Copy(cFormId);
+    if (!cCopy)
+    {
+        spdlog::debug("MagicService: cast part of {:X} not applied: {:X} is no copy here", aId, cFormId);
+        return {};
+    }
     Applied& applied = m_applied[aId];
     if (applied.FormId != cFormId)
         applied = {cFormId, {}};
@@ -147,10 +154,10 @@ std::vector<uint32_t> MagicService::ApplyCast(uint32_t aId, const std::string& a
             continue;
         }
         if (cHeld)
-            CastOn(cFormId, source, *cHeld);
+            CastOn(*cCopy, source, *cHeld);
         else if (m_formBridge.IsConcentrationSpell(ToGame(was->Spell))) // a one-shot cast has nothing to stop
         {
-            m_actorBridge.GenerateMagicCasters(cFormId);
+            m_actorBridge.GenerateMagicCasters(*cCopy);
             m_actorBridge.InterruptCast(cFormId, source);
         }
         was = cHeld;
@@ -158,16 +165,16 @@ std::vector<uint32_t> MagicService::ApplyCast(uint32_t aId, const std::string& a
     return waiting;
 }
 
-void MagicService::CastOn(uint32_t aFormId, uint32_t aSource, const HeldCast& acCast) const noexcept
+void MagicService::CastOn(const CopyActor& acCopy, uint32_t aSource, const HeldCast& acCast) const noexcept
 {
-    m_actorBridge.GenerateMagicCasters(aFormId);
+    m_actorBridge.GenerateMagicCasters(acCopy);
     // The dual flag on caster 1 (RIGHT_HAND, MagicSystem.h), as the old cast message did; which caster reads it is unread.
-    m_actorBridge.SetMagicCasterDualCasting(aFormId, 1u, acCast.Dual);
+    m_actorBridge.SetMagicCasterDualCasting(acCopy, 1u, acCast.Dual);
 
     // The owner's spell, else the one equipped in that source.
     uint32_t spellFormId = ToGame(acCast.Spell);
     if (!spellFormId || !m_formBridge.FormExists(spellFormId))
-        spellFormId = m_actorBridge.GetActiveMagicItemFormId(aFormId, aSource);
+        spellFormId = m_actorBridge.GetActiveMagicItemFormId(acCopy.FormId(), aSource);
     if (!spellFormId)
     {
         spdlog::error("MagicService: no spell {:X}:{:X} here to cast", acCast.Spell.ModId, acCast.Spell.BaseId);
@@ -176,7 +183,7 @@ void MagicService::CastOn(uint32_t aFormId, uint32_t aSource, const HeldCast& ac
     const uint32_t cTarget = acCast.Target ? Utils::GetFormIdBySessionId(acCast.Target) : 0;
 
     ScopedSpellCastOverride _;
-    m_actorBridge.CastSpell(aFormId, spellFormId, aSource, cTarget);
+    m_actorBridge.CastSpell(acCopy, spellFormId, aSource, cTarget);
 }
 
 void MagicService::OnInterruptCastEvent(const InterruptCastEvent& acEvent) noexcept
@@ -233,8 +240,15 @@ void MagicService::OnNotifyInterruptCast(const NotifyInterruptCast& acMessage) c
         spdlog::warn("Caster with remote id {:X} not found.", acMessage.CasterId);
         return;
     }
+    // Relayed from its owner: here a copy, unless this game took it since.
+    const auto cCopy = m_actorBridge.Copy(cFormId);
+    if (!cCopy)
+    {
+        spdlog::debug("{}: {:X} is no copy here, its cast not interrupted", __FUNCTION__, cFormId);
+        return;
+    }
 
-    m_actorBridge.GenerateMagicCasters(cFormId);
+    m_actorBridge.GenerateMagicCasters(*cCopy);
     m_actorBridge.InterruptCast(cFormId, acMessage.CastingSource);
 
     spdlog::debug("Interrupt remote cast successful");

@@ -130,10 +130,10 @@ struct StillBridges : IActorBridge, IPlayerBridge, IFormBridge, IWorldBridge
     {
         return {};
     }
-    void GenerateMagicCasters(uint32_t aFormId) noexcept override
+    void GenerateMagicCasters(const CopyActor& acCopy) noexcept override
     {
     }
-    void SetMagicCasterDualCasting(uint32_t aFormId, uint32_t aCastingSource, bool aDual) noexcept override
+    void SetMagicCasterDualCasting(const CopyActor& acCopy, uint32_t aCastingSource, bool aDual) noexcept override
     {
     }
     void RemoveSpell(uint32_t aActorFormId, uint32_t aSpellFormId) noexcept override
