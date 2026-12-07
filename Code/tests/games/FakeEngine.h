@@ -1852,23 +1852,24 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     bool AudioDead = false;
     uint32_t PosedFromClearedOutputs = 0; // frames a skeleton was posed with no generate pass after a state load
     std::vector<uint32_t> LinesStopped; // actors told to stop their line
-    void ActorStopCurrentDialogue(uint32_t aFormId) noexcept override
+    void ActorStopCurrentDialogue(const CopyActor& acCopy) noexcept override
     {
-        LinesStopped.push_back(aFormId);
+        LinesStopped.push_back(acCopy.FormId());
     }
-    void ActorSpeakSound(uint32_t aFormId, const std::string& acFilename) noexcept override
+    void ActorSpeakSound(const CopyActor& acCopy, const std::string& acFilename) noexcept override
     {
-        if (!ActorHas3D(aFormId))
+        const uint32_t cFormId = acCopy.FormId();
+        if (!ActorHas3D(cFormId))
             ++SpokeWithout3D;
-        else if (Actors.at(aFormId).Graph.SkeletonNaN)
+        else if (Actors.at(cFormId).Graph.SkeletonNaN)
             AudioDead = true;
-        Lines.emplace_back(aFormId, acFilename);
+        Lines.emplace_back(cFormId, acFilename);
     }
     // Subtitles shown over actors (SubtitleManager::ShowSubtitle; an open dialogue menu shows its speaker's).
     std::vector<std::pair<uint32_t, std::string>> Subtitles;
-    void ActorShowSubtitle(uint32_t aFormId, const std::string& acText, uint32_t, bool) noexcept override
+    void ActorShowSubtitle(const CopyActor& acCopy, const std::string& acText, uint32_t, bool) noexcept override
     {
-        Subtitles.emplace_back(aFormId, acText);
+        Subtitles.emplace_back(acCopy.FormId(), acText);
     }
     // AI: the actor fights a target by itself (its combat AI); our hooks raise AiStateChangeEvent (AiEvents.cpp).
     void Fights(uint32_t aActor, uint32_t aTarget);

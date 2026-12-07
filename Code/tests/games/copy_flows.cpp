@@ -381,6 +381,9 @@ SCENARIO_METHOD(PartyOfTwo<PlacedNpcs>, "The host's NPC goes away: its copy does
         {
             CHECK(guest.IsActorCopy(kVilkas));
             CHECK(HeldHere(party.Guest(), kVilkas));
+            // In no session here, and still a copy to what acts on it.
+            CHECK(static_cast<const IActorBridge&>(guest).Copy(kVilkas));
+            CHECK_FALSE(static_cast<const IActorBridge&>(guest).Own(kVilkas));
             CHECK(guest.IsActorDisabled(kVilkas));
             party.Agree("the games agree on the moved Vilkas");
         }
