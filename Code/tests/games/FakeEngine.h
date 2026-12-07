@@ -1,6 +1,6 @@
 #pragma once
 
-#include <core/OwnedActor.h>
+#include <core/ActorProof.h>
 #include "FakeGraph.h"
 #include <span>
 #include <followers/State.h>

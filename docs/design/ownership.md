@@ -1,7 +1,7 @@
 # Ownership: proof to act
 
 The plan (2026-12-07), written to be implemented one PR at a time by an agent that follows it literally. Built and
-proven: the lease and `OwnedActor` for kill moves only (GameTests `[kill-move]`, the duo's `kill-moves-cross`,
+proven: the lease for kill moves, and both tokens made by the bridge (phases 1 and 2) (GameTests `[kill-move]`, the duo's `kill-moves-cross`,
 `kill-move-drops-at-blow`, `kill-moves-by-weapon`). Everything else here is not built.
 
 The numbers and tables come from two inventories read by agents, not re-checked line by line:
@@ -91,8 +91,11 @@ conversion needs a token kept across frames; a hook in phase 5 is not in its "ye
 ### 1. Land what is built
 `OwnedActor`, `Lease`, `KillMoveService` on them (this branch). Nothing to do but ship.
 
-### 2. The tokens, finished
-- `Code/sync/core/OwnedActor.h` becomes `ActorProof.h`: `OwnedActor` and `CopyActor`, each a form id, private
+### 2. The tokens, finished (done 2026-12-07)
+As written below, with one change: the test is a GameTests flow (`[ownership]` in `pair_claim_flows.cpp`), since
+`IActorIdentity` has no fake outside GameTests.
+
+- `Code/sync/core/ActorProof.h` becomes `ActorProof.h`: `OwnedActor` and `CopyActor`, each a form id, private
   constructor, `friend class IActorIdentity`.
 - `IActorIdentity`: `[[nodiscard]] std::optional<OwnedActor> Own(uint32_t) const noexcept` and `Copy(...)`, non-virtual,
   from `ActorExists` and `IsActorCopy`.

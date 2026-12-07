@@ -1,6 +1,8 @@
 #pragma once
 
 #include <Structs/Tints.h>
+#include <core/ActorProof.h>
+#include <optional>
 #include <string>
 #include <vector>
 #include <cstdint>
@@ -26,6 +28,15 @@ struct IActorIdentity
     virtual bool KeepActor(uint32_t aFormId, bool aKeep) noexcept = 0;
     /// True for copies (another game owns them), false for actors this game simulates.
     virtual bool IsActorCopy(uint32_t aFormId) const noexcept = 0;
+    // The proof what acts on an actor takes, from the engine's own flag: none for an actor not in this game.
+    [[nodiscard]] std::optional<OwnedActor> Own(uint32_t aFormId) const noexcept
+    {
+        return ActorExists(aFormId) && !IsActorCopy(aFormId) ? std::optional(OwnedActor(aFormId)) : std::nullopt;
+    }
+    [[nodiscard]] std::optional<CopyActor> Copy(uint32_t aFormId) const noexcept
+    {
+        return ActorExists(aFormId) && IsActorCopy(aFormId) ? std::optional(CopyActor(aFormId)) : std::nullopt;
+    }
     // A player's character, here or a copy.
     virtual void SetActorPlayer(uint32_t aFormId, bool aPlayer) noexcept = 0;
     virtual uint32_t GetCommandingActor(uint32_t aFormId) const noexcept = 0;

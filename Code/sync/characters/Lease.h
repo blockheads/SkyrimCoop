@@ -1,6 +1,6 @@
 #pragma once
 
-#include <core/OwnedActor.h>
+#include <core/ActorProof.h>
 
 #include <cstdint>
 #include <memory>

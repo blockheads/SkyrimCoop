@@ -28,7 +28,6 @@ struct ClaimService
     ~ClaimService() noexcept;
 
     // Proof this game simulates the actor now (its own, or taken by a claim).
-    [[nodiscard]] std::optional<OwnedActor> Own(uint32_t aFormId) const noexcept;
     // acFor's action on aTargets has begun: claims them from the host. Keep the lease; letting it go gives them back.
     [[nodiscard]] Lease Borrow(uint8_t aKind, const OwnedActor& acFor, uint64_t aTick, std::vector<Lease::Target> aTargets) noexcept;
 

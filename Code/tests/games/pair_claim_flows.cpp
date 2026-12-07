@@ -20,6 +20,12 @@ ActionEvent KillMoveOn(uint32_t aTarget)
     return kill;
 }
 
+// The fake as the bridge sync code holds (FakeEngine::Own is a player's own state).
+const IActorIdentity& Side(const FakeEngine& acEngine)
+{
+    return static_cast<const IActorBridge&>(acEngine);
+}
+
 // A host guard and a guest's copy of it.
 struct GuardPair
 {
@@ -502,7 +508,7 @@ SCENARIO("A lease gives back only what its own claim holds, and a repeat of a ru
     Lease first, second;
     pair.party.As(guest, [&] {
         guardId = *Utils::GetSessionIdByFormId(pair.copy);
-        const auto cPlayer = claims.Own(FakeEngine::kPlayer);
+        const auto cPlayer = Side(pair.guest).Own(FakeEngine::kPlayer);
         REQUIRE(cPlayer);
         first = claims.Borrow(Payloads::Claim::kKillMove, *cPlayer, 1, {{guardId, true, true}});
         second = claims.Borrow(Payloads::Claim::kKillMove, *cPlayer, 2, {{guardId, true, true}});
@@ -516,11 +522,31 @@ SCENARIO("A lease gives back only what its own claim holds, and a repeat of a ru
     // Let go: the guard is the host's again, and the same pair can be borrowed anew.
     pair.party.As(guest, [&] { first = {}; });
     pair.party.Until([&] { return pair.guest.Actors.at(pair.copy).Copy && !pair.host.Actors.at(pair.guard).Copy; }, "the guard is back with the host");
-    pair.party.As(guest, [&] { second = claims.Borrow(Payloads::Claim::kKillMove, *claims.Own(FakeEngine::kPlayer), 3, {{guardId, true, true}}); });
+    pair.party.As(guest, [&] { second = claims.Borrow(Payloads::Claim::kKillMove, *Side(pair.guest).Own(FakeEngine::kPlayer), 3, {{guardId, true, true}}); });
     pair.party.Until([&] { return second.GetState() == Lease::State::kHeld; }, "a new lease on the same pair is granted");
 
     // The guest leaves: what outlives the session reads ended, with nothing taken.
     pair.party.Leave(guest);
     CHECK(second.GetState() == Lease::State::kEnded);
     CHECK_FALSE(second.Taken());
+}
+
+SCENARIO("The bridge proves an actor's side from the engine's flag: owned, a copy, a held copy, none", "[combat][pair-claim][ownership]")
+{
+    GuardPair pair;
+    // Owned with or without a session, a copy only of an actor that is here.
+    CHECK(Side(pair.guest).Own(FakeEngine::kPlayer));
+    CHECK_FALSE(Side(pair.guest).Copy(FakeEngine::kPlayer));
+    CHECK(Side(pair.guest).Copy(pair.copy));
+    CHECK_FALSE(Side(pair.guest).Own(pair.copy));
+    CHECK(Side(pair.host).Own(pair.guard));
+    CHECK_FALSE(Side(pair.guest).Own(0xDEAD));
+    CHECK_FALSE(Side(pair.guest).Copy(0xDEAD));
+
+    // Taken for a pair, the sides swap in both games.
+    pair.GuestSwings();
+    pair.Lent();
+    CHECK(Side(pair.guest).Own(pair.copy));
+    CHECK(Side(pair.host).Copy(pair.guard));
+    CHECK(Side(pair.host).Copy(pair.guard)->FormId() == pair.guard);
 }
