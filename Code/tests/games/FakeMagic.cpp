@@ -113,20 +113,6 @@ Inventory FakeEngine::GetActorInventory(uint32_t aFormId) const noexcept
     return inventory;
 }
 
-void FakeEngine::SetActorInventory(uint32_t aFormId, const Inventory& acInventory) noexcept
-{
-    const auto it = Actors.find(aFormId);
-    if (it == Actors.end())
-        return;
-    // As AddOrRemoveItem: an item with no form here is not added, a coating with no poison here is lost.
-    it->second.Items = acInventory;
-    std::erase_if(it->second.Items.Entries, [](const Inventory::Entry& acEntry) { return !::ItemForm(acEntry.BaseId); });
-    for (auto& entry : it->second.Items.Entries)
-        if (entry.ExtraPoisonId && !::ItemForm(entry.ExtraPoisonId))
-            entry.ExtraPoisonId = {}, entry.ExtraPoisonCount = 0;
-    EquipSpells(aFormId, acInventory.CurrentMagicEquipment); // Actor::SetMagicEquipment
-}
-
 std::vector<IActorBridge::ActiveEffectInfo> FakeEngine::GetActorActiveEffects(uint32_t aFormId) const noexcept
 {
     std::vector<ActiveEffectInfo> effects;

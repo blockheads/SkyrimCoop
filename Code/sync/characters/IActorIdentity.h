@@ -50,7 +50,6 @@ struct IActorIdentity
     virtual void ResumeActorAnimation(uint32_t aFormId) noexcept = 0;
     virtual void DeleteActor(uint32_t aFormId) noexcept = 0;
     virtual bool IsBleedingOut(uint32_t aFormId) const noexcept = 0;
-    virtual void PayCrimeGoldToAllFactions(uint32_t aFormId) noexcept = 0;
     virtual uint32_t GetActorBaseFormId(uint32_t aFormId) const noexcept = 0;
     // Changes this reference's NPC base and reloads its model; false if either form is missing.
     virtual bool SetActorBaseFormId(uint32_t aFormId, uint32_t aBaseFormId) noexcept = 0;

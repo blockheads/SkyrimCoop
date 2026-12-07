@@ -1001,13 +1001,14 @@ void FakeEngine::CopyLeaveKillMove(const CopyActor& acCopy) noexcept
     it->second.Killer = 0;
 }
 
-void FakeEngine::SetActorWeaponDrawnEx(uint32_t aFormId, bool aDraw) noexcept
+void FakeEngine::SetActorWeaponDrawnEx(const CopyActor& acCopy, bool aDraw) noexcept
 {
-    const auto it = Actors.find(aFormId);
+    const uint32_t cFormId = acCopy.FormId();
+    const auto it = Actors.find(cFormId);
     if (it == Actors.end())
         return;
     // On its owner's stream its graph drops its own events (63591's hook): the draw action is refused (37279).
-    if (Graph && it->second.Copy && World::Get().GetGraphStreams().OnStream(aFormId))
+    if (Graph && World::Get().GetGraphStreams().OnStream(cFormId))
     {
         if (aDraw || it->second.Weapon >= WeaponState::Drawn)
             it->second.Weapon = aDraw ? WeaponState::WantToDraw : WeaponState::WantToSheathe;
@@ -1026,9 +1027,9 @@ void FakeEngine::SetActorWeaponDrawnEx(uint32_t aFormId, bool aDraw) noexcept
     ++it->second.OwnWeaponActions;
 }
 
-void FakeEngine::ShowActorWeaponDrawn(uint32_t aFormId, bool aDrawn) noexcept
+void FakeEngine::ShowActorWeaponDrawn(const CopyActor& acCopy, bool aDrawn) noexcept
 {
-    if (const auto it = Actors.find(aFormId); it != Actors.end())
+    if (const auto it = Actors.find(acCopy.FormId()); it != Actors.end())
     {
         it->second.Weapon = aDrawn ? WeaponState::Drawn : WeaponState::Sheathed;
         it->second.WeaponEventIn = 0;

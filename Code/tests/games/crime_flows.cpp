@@ -29,7 +29,8 @@ SCENARIO("Host bounty reaches every guest and corrects a local overwrite", "[cri
 
 SCENARIO("A guest's witnessed theft shows the bounty line in every game", "[crime]")
 {
-    Party party(2);
+    Party party(2, SmokeWorld);
+    party.Agree("the thief's copy exists on the host");
     auto& host = Crime(party.Host());
     auto& guest = Crime(party.Guest());
     // Skyrim: 37679 writes the bounty and shows its HUD line on the host only (2026-11-10, guest-theft-bounty-message).
@@ -56,7 +57,8 @@ SCENARIO("A guest's witnessed theft shows the bounty line in every game", "[crim
 
 SCENARIO("Guest crime actions go to the host engine once and its judgment returns", "[crime]")
 {
-    Party party;
+    Party party(1, SmokeWorld);
+    party.Agree("the thief's copy exists on the host");
     auto& host = Crime(party.Host());
     auto& guest = Crime(party.Guest());
     bool seen = false;
@@ -84,7 +86,8 @@ SCENARIO("Guest crime actions go to the host engine once and its judgment return
 
 SCENARIO("A guest's theft is judged after the witnesses looked, and what follows keeps its order", "[crime]")
 {
-    Party party;
+    Party party(1, SmokeWorld);
+    party.Agree("the thief's copy exists on the host");
     auto& host = Crime(party.Host());
     auto& guest = Crime(party.Guest());
     std::vector<std::pair<CrimeAction, uint32_t>> judged; // action, asks by then
@@ -298,7 +301,7 @@ SCENARIO("A steal warning's given-back waits on the guest until the owner NPC is
 
 SCENARIO("A reconnecting guest replaces stale bounty and receives its own lock decision", "[crime]")
 {
-    Party party(2);
+    Party party(2, SmokeWorld);
     auto& host = Crime(party.Host());
     auto& guest = Crime(party.Guest());
     party.As(party.Guest(), [&] { party.Guest().GetTransport().Close(); });
@@ -306,6 +309,7 @@ SCENARIO("A reconnecting guest replaces stale bounty and receives its own lock d
     guest.Gold = {{GameId(0, 0x28170), 1, 2}};
     party.Join(party.Guest());
     party.Until([&] { return guest.Gold == host.Gold; }, "the rejoining game receives authoritative bounty");
+    party.Agree("the lockpicker's copy exists on the host");
     host.JudgeAction = [](uint32_t, const CrimeRequest&) { return true; };
     CrimeRequest lock;
     lock.Action = CrimeAction::Lockpick;

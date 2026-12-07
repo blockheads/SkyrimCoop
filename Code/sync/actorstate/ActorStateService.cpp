@@ -161,9 +161,9 @@ ActorStateService::Applied ActorStateService::TryApply(uint32_t aId) noexcept
         spdlog::debug("Copy {:X}: hands {} as its owner's (weapon state {})", cFormId, part.HandsUp ? "up" : "down", static_cast<int>(cWeapon));
         // On its owner's stream its graph is its owner's already and drops its own events: the result alone.
         if (cPlayback)
-            m_actorBridge.ShowActorWeaponDrawn(cFormId, part.HandsUp);
+            m_actorBridge.ShowActorWeaponDrawn(*cCopy, part.HandsUp);
         else
-            m_actorBridge.SetActorWeaponDrawnEx(cFormId, part.HandsUp);
+            m_actorBridge.SetActorWeaponDrawnEx(*cCopy, part.HandsUp);
     }
 
     if (ActorStateRules::EntersKillMove(part.InKillMove, cFields.InKillMove, cFields.Dead))

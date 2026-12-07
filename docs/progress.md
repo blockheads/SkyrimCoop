@@ -562,6 +562,11 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   `CopyActor` (`MovementService` makes one per driven copy).
   Phase 3d: `IActorState`'s eight copy writes take a `CopyActor`; `DamageActorHealth` and `ReactToAttack` take an
   `OwnedActor`, and a held blow whose actor is no longer this game's is dropped with a warning.
+  Phase 3e: `IActorMagic`: a copy's casters, cast, held effects and hit visuals take a `CopyActor`; a cast part is
+  applied to a copy only (not to an actor this game took since). `InterruptCast` and `StopEffectHitVisuals` are
+  reached for both sides and stay on form ids. `IActorMagic::ActorEquipShout` gone (no caller).
+  Phase 3f: `ICrimeBridge::Judge` and `AskWitnesses`, and a copy's hands (`SetActorWeaponDrawnEx`,
+  `ShowActorWeaponDrawn`), take a `CopyActor`. Gone, with no caller: `PayCrimeGoldToAllFactions`, `SetActorInventory`.
 - **2026-12-06: code audit cleanup** (`agent/code-audit`). Gone: the F3 debug views with ImGui (they took no input),
   38 port methods nothing called, `StillBridges`' stubs the fake overrides again, `BSTScatterTable` (now a read-only
   layout in `BSTHashMap.h`), `DInputHook` and the IAT hooks, libuv (the transport dials addresses only), the

@@ -155,16 +155,6 @@ bool SkyrimBridge::IsBleedingOut(uint32_t aFormId) const noexcept
     return false;
 }
 
-void SkyrimBridge::PayCrimeGoldToAllFactions(uint32_t aFormId) noexcept
-{
-    Breadcrumbs::Record("PayCrimeGoldToAllFactions", aFormId);
-    if (Actor* pActor = GetActor(aFormId))
-    {
-        if (auto* pPlayer = Cast<PlayerCharacter>(pActor))
-            pPlayer->PayCrimeGoldToAllFactions();
-    }
-}
-
 uint32_t SkyrimBridge::GetActorBaseFormId(uint32_t aFormId) const noexcept
 {
     if (Actor* pActor = GetActor(aFormId))

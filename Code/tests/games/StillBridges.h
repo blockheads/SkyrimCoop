@@ -139,9 +139,6 @@ struct StillBridges : IActorBridge, IPlayerBridge, IFormBridge, IWorldBridge
     void RemoveSpell(uint32_t aActorFormId, uint32_t aSpellFormId) noexcept override
     {
     }
-    void PayCrimeGoldToAllFactions(uint32_t aFormId) noexcept override
-    {
-    }
     uint32_t GetActiveMagicItemFormId(uint32_t aFormId, uint32_t aSlot) const noexcept override
     {
         return {};

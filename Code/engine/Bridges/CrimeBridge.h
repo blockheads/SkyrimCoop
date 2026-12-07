@@ -10,8 +10,8 @@ class CrimeBridge final : public ICrimeBridge
     std::vector<CrimeRequest> TakeActions() noexcept override;
     std::vector<CrimeGold> ReadGold() const noexcept override;
     void ApplyGold(const std::vector<CrimeGold>&) noexcept override;
-    bool Judge(uint32_t aActorFormId, const CrimeRequest&) noexcept override;
-    void AskWitnesses(uint32_t aActorFormId) noexcept override;
+    bool Judge(const CopyActor& acActor, const CrimeRequest&) noexcept override;
+    void AskWitnesses(const CopyActor& acActor) noexcept override;
     bool PartyIsCriminalTo(uint32_t aActorFormId) const noexcept override;
     void LockCaught(uint32_t aAttempt) noexcept override;
     std::vector<CrimeConfiscation> TakeConfiscations() noexcept override;

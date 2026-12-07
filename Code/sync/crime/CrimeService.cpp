@@ -10,6 +10,7 @@
 #include <items/ContainerTransfers.h>
 #include <items/PartyItems.h>
 #include <utility>
+#include <ports/IActorBridge.h>
 #include <ports/IFormBridge.h>
 #include <ports/IPlayerBridge.h>
 #include <core/FormIds.h>
@@ -39,15 +40,24 @@ bool CrimeService::Judge(uint32_t aActorSessionId, const CrimeRequest& aRequest)
 {
     const bool cTheft = aRequest.Action == CrimeAction::Theft || aRequest.Action == CrimeAction::ContainerTheft;
     // The lock menu needs its answer now; anything else keeps its place behind a held theft.
+    auto& actors = m_world.GetActorBridge();
+    const uint32_t cActor = Utils::GetFormIdBySessionId(aActorSessionId);
     if (aRequest.Action == CrimeAction::Lockpick || (!cTheft && m_held.empty()))
     {
-        const bool cCaught = m_bridge.Judge(Utils::GetFormIdBySessionId(aActorSessionId), aRequest);
+        const auto cCopy = actors.Copy(cActor);
+        if (!cCopy)
+            spdlog::debug("Crime: not judged, {:X} is not a copy", cActor);
+        const bool cCaught = cCopy && m_bridge.Judge(*cCopy, aRequest);
         EndFinedFights();
         return cCaught;
     }
     m_held.push_back({aActorSessionId, aRequest, 0.0, 0});
-    if (cTheft)
-        m_bridge.AskWitnesses(Utils::GetFormIdBySessionId(aActorSessionId));
+    if (!cTheft)
+        return false;
+    if (const auto cCopy = actors.Copy(cActor))
+        m_bridge.AskWitnesses(*cCopy);
+    else
+        spdlog::debug("Crime: witnesses not asked, {:X} is not a copy", cActor);
     return false;
 }
 
@@ -59,16 +69,19 @@ void CrimeService::JudgeHeld(double aDelta) noexcept
     {
         auto& held = m_held.front();
         const auto cActor = Utils::GetFormIdBySessionId(held.ActorSessionId);
+        const auto cCopy = m_world.GetActorBridge().Copy(cActor);
+        if (cActor && !cCopy)
+            spdlog::debug("Crime: held crime of {:X} not judged, it is not a copy", cActor);
         const bool cTheft = held.Request.Action == CrimeAction::Theft || held.Request.Action == CrimeAction::ContainerTheft;
-        if (cActor && cTheft && (held.Asks < 2 || held.Waited < cWitnessWait))
+        if (cCopy && cTheft && (held.Asks < 2 || held.Waited < cWitnessWait))
         {
-            m_bridge.AskWitnesses(cActor);
+            m_bridge.AskWitnesses(*cCopy);
             ++held.Asks;
             held.Waited += aDelta;
             return;
         }
-        if (cActor) // a guest gone meanwhile has no copy to judge
-            m_bridge.Judge(cActor, held.Request);
+        if (cCopy) // a guest gone meanwhile has no copy to judge
+            m_bridge.Judge(*cCopy, held.Request);
         m_held.erase(m_held.begin());
         EndFinedFights();
     }
