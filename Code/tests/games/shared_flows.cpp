@@ -1,5 +1,4 @@
 // What the party shares besides the world: map markers (MapService) and the clock's speed (TimeScaleService).
-#include "Party.h"
 #include "Fixtures.h"
 
 namespace
@@ -47,12 +46,8 @@ SCENARIO("A guest joining after a marker was placed has it on its map", "[shared
     CHECK(glm::distance(late.Waypoint->Position, glm::vec3(1000.f, 2000.f, 30.f)) < 1.f);
 }
 
-SCENARIO("A player's slowed clock slows everyone's", "[shared]")
+SCENARIO_METHOD(PartyOfTwo<>, "A player's slowed clock slows everyone's", "[shared]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
-
     // A kill cam on the guest's game.
     party.As(party.Guest(), [&] { guest.SlowsTime(0.25f); });
     party.Until([&] { return host.TimeMultiplier() == 0.25f; }, "the host's clock runs at the kill cam's speed");
@@ -64,11 +59,8 @@ SCENARIO("A player's slowed clock slows everyone's", "[shared]")
 }
 
 // clock-slows-for-everyone: the host slowing reaches the guest too; two slowing at once, the slowest holds both until it ends.
-SCENARIO("The host's slowed clock slows everyone's; two at once, the slowest holds", "[shared]")
+SCENARIO_METHOD(PartyOfTwo<>, "The host's slowed clock slows everyone's; two at once, the slowest holds", "[shared]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     const auto cBothAt = [&](float aSpeed) { return host.TimeMultiplier() == aSpeed && guest.TimeMultiplier() == aSpeed; };
 
     party.As(party.Host(), [&] { host.SlowsTime(0.5f); });

@@ -258,11 +258,3 @@ TEST_CASE("A copy's half of a kill move is left to its attacker's pair on this g
     CHECK_FALSE(ReplayState::HalfLeftToPair("HorseEnter", true));    // a mount's pair: not a kill move
     CHECK_FALSE(ReplayState::HalfLeftToPair("", true));
 }
-
-TEST_CASE("A copy in a kill move before its pair takes its owner's plain actions unplayed", "[copies][replay-state][kill-move]")
-{
-    CHECK(ReplayState::HeldBeforePair(true, false, false));
-    CHECK_FALSE(ReplayState::HeldBeforePair(true, true, false));  // in its pair: as before (HeldByPair, once staged)
-    CHECK_FALSE(ReplayState::HeldBeforePair(true, false, true));  // a pair's own action
-    CHECK_FALSE(ReplayState::HeldBeforePair(false, false, false)); // no kill move: played
-}

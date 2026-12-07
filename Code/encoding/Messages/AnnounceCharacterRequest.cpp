@@ -15,7 +15,6 @@ void AnnounceCharacterRequest::SerializeRaw(Wire::Buffer::Writer& aWriter) const
     LatestAction.GenerateDifferential(ActionEvent{}, aWriter);
     FaceTints.Serialize(aWriter);
     Serialization::WriteFloat(aWriter, Weight);
-    Serialization::WriteBool(aWriter, IsDragon);
     Serialization::WriteBool(aWriter, IsMount);
     Serialization::WriteVarInt(aWriter, CommanderId);
     CurrentActorData.Serialize(aWriter);
@@ -52,7 +51,6 @@ void AnnounceCharacterRequest::DeserializeRaw(Wire::Buffer::Reader& aReader) noe
     FaceTints.Deserialize(aReader);
     Weight = Serialization::ReadFloat(aReader);
 
-    IsDragon = Serialization::ReadBool(aReader);
     IsMount = Serialization::ReadBool(aReader);
     CommanderId = Serialization::ReadVarInt(aReader) & 0xFFFFFFFF;
 

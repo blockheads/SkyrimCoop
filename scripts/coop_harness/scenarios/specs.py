@@ -24,8 +24,8 @@ def instance(ctx, step, key="game"):
     return GAMES[name]
 
 def ref(ctx, value):
-    """A reference: a hex id, or a role this runner finds in the cell ("inner-door": coop_test.inner_door())."""
-    return ctx.inner_door() if value == "inner-door" else int(value, 16)
+    """A reference's hex id."""
+    return int(value, 16)
 
 def argument(ctx, value):
     """A script call's argument; {"form": "guest-character"} is the host's copy of the guest's player."""
@@ -94,13 +94,8 @@ def run_step(ctx, spec, index, step, cleanup=False, actors=None):
         elif kind == "join":
             if ctx.game_state("client").get("online") is False:
                 ctx.rejoin_client()
-        elif kind == "lock":
-            ctx.lock_on(instance(ctx, step), ref(ctx, step["ref"]), step["locked"], step.get("level", 0))
-        elif kind in ("add_items", "remove_items"):
-            verb = "additem" if kind == "add_items" else "removeitem"
-            ctx.console_on(instance(ctx, step), f"{ref(ctx, step['ref']):X}.{verb} {ref(ctx, step['item']):X} {step['count']}")
-        elif kind == "marker":
-            ctx.screen_marker(instance(ctx, step, "from"), instance(ctx, step, "to"))
+        elif kind == "add_items":
+            ctx.console_on(instance(ctx, step), f"{ref(ctx, step['ref']):X}.additem {ref(ctx, step['item']):X} {step['count']}")
         elif kind == "spawn_npc":
             form, session_id, copy = ctx.spawn_host_npc(f"{ref(ctx, step['base']):08X}")
             actors[step["as"]] = {"host": form, "session_id": session_id, "copy": copy, "spawned": True}
@@ -108,12 +103,9 @@ def run_step(ctx, spec, index, step, cleanup=False, actors=None):
             actor = actors[step["as"]] = {"host": ref(ctx, step["ref"]), "frozen": True}
             actor["copy"] = ctx.stage_host_npc(actor["host"])
             actor["session_id"] = ctx.host_npc_state(actor["host"])["session_id"]
-        elif kind in ("kill", "disable", "enable", "send_home"):
+        elif kind == "kill":
             actor = actors[step["actor"]] if step["actor"] in actors else {"host": ref(ctx, step["actor"])}
-            if kind == "send_home":
-                send_home(ctx, actor)
-            else:
-                ctx.console_on("", f"{actor['host']:X}.{kind}")
+            ctx.console_on("", f"{actor['host']:X}.kill")
         elif kind == "deadly_hit":
             game = instance(ctx, step)
             health = ctx.player_snapshot(game)["values"]["health"]
@@ -136,11 +128,6 @@ def run_step(ctx, spec, index, step, cleanup=False, actors=None):
         holds = lambda: ctx.screen(game)["controls"] == mask
     elif expect == "controls" and "taken" in step:
         holds = lambda: (ctx.screen(game)["controls"] != ALL_CONTROLS) == step["taken"]
-    elif expect == "shake":
-        holds = lambda: (ctx.screen(game)["shake"]["seconds"] > 0) == step["shaking"]
-    elif expect == "lock":
-        door = ref(ctx, step["ref"])
-        holds = lambda: ctx.door_lock(game, door)[0] == step["locked"] and ("level" not in step or ctx.door_lock(game, door)[1] == step["level"])
     elif expect == "items":
         holder, item = ref(ctx, step["ref"]), ref(ctx, step["item"])
         holds = lambda: (ctx.item_count(game, holder, item) or 0) == step["count"]
@@ -163,9 +150,8 @@ def run_step(ctx, spec, index, step, cleanup=False, actors=None):
         raise ctx.failure(f"{what}: no such expectation")
     if step.get("now"):
         if not holds():
-            if expect in ("controls", "shake"):
-                state = ctx.screen(game)
-                raise ctx.failure(f"{what}: controls {state['controls']:X}, shake {state['shake']['seconds']:.2f}")
+            if expect == "controls":
+                raise ctx.failure(f"{what}: controls {ctx.screen(game)['controls']:X}")
             state = actor_state(ctx, step["actor"], game, actors) if expect == "actor" else "not so"
             raise ctx.failure(f"{what}: {state}")
     else:
@@ -211,11 +197,9 @@ def run(ctx, spec):
 
 def dry(ctx, names):
     """Each step as the harness call it makes, nothing run: checks the specs speak the runner's vocabulary."""
-    calls = {"script": "script_call", "leave": "disconnect_client", "join": "rejoin_client", "marker": "screen_marker",
-             "lock": "lock_on", "add_items": "console_on additem", "remove_items": "console_on removeitem",
-             "spawn_npc": "spawn_host_npc", "stage_npc": "stage_host_npc", "send_home": "move_actor home; thaw if frozen",
-             "kill": "console_on host kill", "disable": "console_on host disable", "enable": "console_on host enable",
-             "deadly_hit": "console_on damageav health", "go": "console_on coc; wait_for arrival"}
+    calls = {"script": "script_call", "leave": "disconnect_client", "join": "rejoin_client",
+             "add_items": "console_on additem", "spawn_npc": "spawn_host_npc", "stage_npc": "stage_host_npc",
+             "kill": "console_on host kill", "deadly_hit": "console_on damageav health", "go": "console_on coc; wait_for arrival"}
     for spec in load(ctx, names):
         print(f"spec:{spec['name']}")
         for part in ("steps", "cleanup"):
@@ -227,7 +211,6 @@ def dry(ctx, names):
                     call = "player_script_call" if step.get("by") == "player" else calls[step["do"]]
                     print(f"  {label:7s} {index + 1:2d}  {call} {json.dumps({k: v for k, v in step.items() if k != 'do'})}")
                 else:
-                    if step.get("expect") not in ("controls", "shake", "lock", "items", "actors agree", "actor", "together", "down",
-                                                 "graph bool"):
+                    if step.get("expect") not in ("controls", "items", "actors agree", "actor", "together", "down", "graph bool"):
                         raise SystemExit(f"{describe(ctx, spec, index, step, part == 'cleanup')}: no such expectation")
                     print(f"  {label:7s} {index + 1:2d}  {'check' if step.get('now') else 'wait_for'} {json.dumps(step)}")

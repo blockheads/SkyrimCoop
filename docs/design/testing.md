@@ -515,7 +515,7 @@ progress and physics domains; this does not change its state or timing model.
 ```bash
 scripts/xmake-linux.sh build -j8 GameTests
 build/linux/x86_64/debug/GameTests '[items],[equipment]'
-build/linux/x86_64/debug/GameTests 'spec:npc-disabled-copy-follows'
+build/linux/x86_64/debug/GameTests 'spec:guest-joins-elsewhere'
 ```
 
 Use sequential checkpoints when actions belong to one lifecycle. Catch2 `SECTION`/`WHEN`/`THEN` rebuild the fixture

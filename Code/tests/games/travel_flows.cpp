@@ -1,7 +1,6 @@
 // The party tether across games (docs/design/host-authority-migration.md, "Party tether"; copy-contract.md):
 // a player who travels by itself leads, everyone else follows; the players' copies travel with the party, the
 // NPCs' stay with their cells.
-#include "Party.h"
 #include "Fixtures.h"
 #include "FakeDialogue.h"
 #include <dialogue/DialogueService.h>
@@ -26,9 +25,7 @@
 
 namespace
 {
-constexpr uint32_t kSmoke = 0x00031D2E;    // where everyone starts
 constexpr uint32_t kSinkhole = 0x0009C5E1; // another interior
-constexpr uint32_t kGuard = 0x0001A67C;
 constexpr uint32_t kVilkas = 0x0001A695; // an NPC placed in kSmoke (the same reference in every game)
 
 // The cells each game sees the party in: its own player's, and each player copy's.
@@ -114,12 +111,8 @@ SCENARIO("A guest travels: the host and the other guest follow", "[travel]")
     party.Agree("the three games agree on the players");
 }
 
-SCENARIO("An NPC stays with its cell when the party leaves it", "[travel]")
+SCENARIO_METHOD(PartyOfTwo<>, "An NPC stays with its cell when the party leaves it", "[travel]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
-
     party.As(party.Host(), [&] { host.LoadNpc(kGuard, kSmoke); });
     party.Until([&] { return !guest.CopiesOf(kGuard).empty(); }, "the guest has the host's guard");
 
@@ -204,11 +197,8 @@ SCENARIO("A placed NPC stays with its cell when the party leaves it, and is the 
     }
 }
 
-SCENARIO("An NPC the host's game loads as a following guest's arrival reaches it: the guest gets its copy", "[travel]")
+SCENARIO_METHOD(PartyOfTwo<>, "An NPC the host's game loads as a following guest's arrival reaches it: the guest gets its copy", "[travel]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Agree("the games agree on the players");
 
     // The host leads; the guest follows and its arrival is on its way to the host (sent on its next frame).
@@ -228,11 +218,8 @@ SCENARIO("An NPC the host's game loads as a following guest's arrival reaches it
     }
 }
 
-SCENARIO("A copy that travels stands at its owner's new place, never racing toward its old one", "[travel][copy-step]")
+SCENARIO_METHOD(PartyOfTwo<>, "A copy that travels stands at its owner's new place, never racing toward its old one", "[travel][copy-step]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Agree("the games agree on the players");
     const auto cCopyOf = [&] {
         for (const uint32_t cId : guest.CopiesOf())
@@ -417,11 +404,8 @@ SCENARIO("A spawn built from a copy carries its owner's newest place, cell and t
     CHECK(glm::distance(glm::vec3(spawn.Position), glm::vec3(1500.f, 20.f, 0.f)) < 1.f);
 }
 
-SCENARIO("A follower landing on a guest's arrival spot does not shove the guest", "[travel]")
+SCENARIO_METHOD(PartyOfTwo<>, "A follower landing on a guest's arrival spot does not shove the guest", "[travel]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Agree("the games agree on the players");
     const glm::vec3 cSpot{300.f, 300.f, 0.f};
 
@@ -531,11 +515,8 @@ SCENARIO("Party travel closes a following guest's dialogue and takes both guests
 
 // dialogue-ends-on-travel: travel frees the guest's copy of its speaker mid-conversation; back home, the next
 // conversation opens on the guest's game as usual.
-SCENARIO("After party travel ends a guest's conversation, the guest joins the next one", "[travel][dialogue]")
+SCENARIO_METHOD(PartyOfTwo<>, "After party travel ends a guest's conversation, the guest joins the next one", "[travel][dialogue]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     auto& hostTalk = party.Host().ctx().at<FakeDialogue&>();
     auto& guestTalk = party.Guest().ctx().at<FakeDialogue&>();
     const IDialogueBridge::Option cHello{.Topic = 0x1001, .Info = 0x2001, .Text = "Hello"};
@@ -691,11 +672,8 @@ SCENARIO("Paying a fine: the host's release inside its worldspace brings the gue
     party.Agree("the games agree on the players");
 }
 
-SCENARIO("A follower that walked off is not pulled back by its leader's late arrival", "[travel]")
+SCENARIO_METHOD(PartyOfTwo<>, "A follower that walked off is not pulled back by its leader's late arrival", "[travel]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return Together(party, 2, kSmoke); }, "the party is together in QASmoke");
     const glm::vec3 cSpot{1500.f, 1500.f, 0.f};
 

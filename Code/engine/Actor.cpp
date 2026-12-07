@@ -85,7 +85,6 @@
 #include <core/ItemIds.h>
 #include <Forms/TESObjectCELL.h>
 
-#include <Structs/Skyrim/AnimationGraphDescriptor_BHR_Master.h>
 
 #include <items/Overrides.h>
 #include <BSAnimationGraphManager.h>
@@ -1106,12 +1105,6 @@ bool Actor::HasLineOfSight(TESObjectREFR* apTarget, bool& aUnknown) noexcept
     using THasLineOfSight = bool(Actor*, TESObjectREFR*, bool&);
     POINTER_SKYRIMSE(THasLineOfSight, s_hasLineOfSight, 53829);
     return s_hasLineOfSight.Get()(this, apTarget, aUnknown);
-}
-
-bool Actor::IsDragon() const noexcept
-{
-    const ActorExtension* pExtension = const_cast<Actor*>(this)->GetExtension();
-    return pExtension->GraphDescriptorHash == AnimationGraphDescriptor_BHR_Master::m_key;
 }
 
 void Actor::StartDeferredKill() noexcept

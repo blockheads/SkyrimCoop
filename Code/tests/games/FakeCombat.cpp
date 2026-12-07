@@ -189,8 +189,6 @@ void FakeEngine::EndKillMove(uint32_t aFormId)
 bool FakeEngine::ReplayAnimation(uint32_t aFormId, const ActionEvent& acAction)
 {
     auto& actor = Actors.at(aFormId);
-    if (actor.Copy)
-        actor.ReplayedOn = actor.GraphVariables;
     if (const auto cPartner = Actors.find(acAction.TargetId); !acAction.TargetEventName.empty() && cPartner != Actors.end())
     {
         if (!(actor.InKillMove && cPartner->second.InKillMove) && !::ReplayState::PairMarkClear(!PairMarkBlocked, actor.Copy))
@@ -267,8 +265,7 @@ bool FakeEngine::ReplayAnimation(uint32_t aFormId, const ActionEvent& acAction)
             half.TargetId = aFormId;
             half.EventName = acAction.TargetEventName;
             half.TargetEventName = acAction.EventName;
-            half.Variables = cPartner->second.GraphVariables;
-            half.Variables.GraphRandom = cPartner->second.GraphRandom;
+            half.GraphRandom = cPartner->second.GraphRandom;
             half.GraphState.clear();
             if (!GraphTransitions.empty() && !cPartner->second.GraphState.empty())
             {
@@ -426,8 +423,7 @@ bool FakeEngine::PerformAnimation(uint32_t aFormId, ActionEvent aAction, bool aQ
     aAction.Type = 2 | (flags ? 4 : 0);
     aAction.Tick = World::Get().GetFrameTick();
     aAction.ActorId = aFormId;
-    aAction.Variables = Actors.at(aFormId).GraphVariables; // SaveAnimationVariables, as Animation.cpp's hook
-    aAction.Variables.GraphRandom = Actors.at(aFormId).GraphRandom;
+    aAction.GraphRandom = Actors.at(aFormId).GraphRandom;
     if (ClipFiles.contains(aAction.EventName))
     {
         // Its process loads the action's clip set first (39625), in its stream's place.

@@ -132,7 +132,7 @@ inline void FillValue(FillArchive& aFill, RecordPart& aValue)
 inline void FillValue(FillArchive& aFill, ActionEvent& aValue)
 {
     aFill(aValue.Tick, aValue.ActionId, aValue.TargetId, aValue.TargetActor, aValue.IdleId, aValue.State1, aValue.State2, aValue.StateAfter1,
-          aValue.StateAfter2, aValue.Type, aValue.EventName, aValue.TargetEventName, aValue.GraphState);
+          aValue.StateAfter2, aValue.Type, aValue.EventName, aValue.TargetEventName, aValue.GraphRandom, aValue.GraphState);
 }
 inline void FillValue(FillArchive& aFill, Movement& aValue)
 {
@@ -200,7 +200,7 @@ inline void FillValue(FillArchive& aFill, AuthenticationRequest& aValue)
 inline void FillValue(FillArchive& aFill, AnnounceCharacterRequest& aValue)
 {
     aFill(aValue.Tick, aValue.SessionId, aValue.ReferenceId, aValue.FormId, aValue.CellId, aValue.WorldSpaceId, aValue.Position, aValue.Rotation,
-          aValue.ChangeFlags, aValue.AppearanceBuffer, aValue.LatestAction, aValue.FaceTints, aValue.Weight, aValue.IsDragon, aValue.IsMount,
+          aValue.ChangeFlags, aValue.AppearanceBuffer, aValue.LatestAction, aValue.FaceTints, aValue.Weight, aValue.IsMount,
           aValue.CommanderId, aValue.CurrentActorData, aValue.GraphState, aValue.Record, aValue.PerksContent, Wire::List(aValue.EffectIds, 2),
           Wire::List(aValue.HeldEffects, 2));
 }

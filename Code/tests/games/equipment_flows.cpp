@@ -1,6 +1,5 @@
 // Equipment across games (InventoryService): what an owner's actor equips or unequips, its copies wear. Each ends
 // with the actor checksum (Party::Agree), which compares what each copy wears with its owner's actor.
-#include "Party.h"
 #include <animation/GraphStream.h>
 #include "Fixtures.h"
 #include <core/CopyRecords.h>
@@ -9,8 +8,6 @@
 
 namespace
 {
-constexpr uint32_t kSmoke = 0x00031D2E;
-constexpr uint32_t kGuard = 0x0001A67C;
 constexpr uint32_t kIronSword = 0x00012EB7;
 constexpr uint32_t kSteelSword = 0x00013989;
 constexpr uint32_t kIronDagger = 0x0001397E;
@@ -30,11 +27,8 @@ bool Wears(const FakeEngine& acEngine, uint32_t aActor, uint32_t aItem, bool aLe
 }
 } // namespace
 
-TEST_CASE("Players carry, equip, swap, draw and remove their own items", "[items][equipment]")
+TEST_CASE_METHOD(PartyOfTwo<>, "Players carry, equip, swap, draw and remove their own items", "[items][equipment]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return PlayerCopy(host) && PlayerCopy(guest); }, "each game has the other's player");
     party.Agree("the games agree on the players");
     const uint32_t cGuestCopy = PlayerCopy(host);
@@ -108,12 +102,8 @@ TEST_CASE("Players carry, equip, swap, draw and remove their own items", "[items
     party.Agree("the games agree on the apple");
 }
 
-TEST_CASE("A host NPC carries gold and equips its sword", "[items][equipment]")
+TEST_CASE_METHOD(PartyOfTwo<>, "A host NPC carries gold and equips its sword", "[items][equipment]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
-
     uint32_t guard = 0;
     party.As(party.Host(), [&] { guard = host.LoadNpc(kGuard, kSmoke, {30.f, 40.f, 0.f}); });
     party.Until([&] { return guest.CopiesOf(kGuard).size() == 1; }, "the guest's game has a copy of the guard");
@@ -135,11 +125,8 @@ TEST_CASE("A host NPC carries gold and equips its sword", "[items][equipment]")
     }
 }
 
-SCENARIO("An NPC's outfit put back on with no item change still dresses its copy", "[equipment]")
+SCENARIO_METHOD(PartyOfTwo<>, "An NPC's outfit put back on with no item change still dresses its copy", "[equipment]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     uint32_t guard = 0;
     party.As(party.Host(), [&] {
         guard = host.LoadNpc(kGuard, kSmoke, {30.f, 40.f, 0.f});
@@ -311,11 +298,8 @@ SCENARIO("A copy whose owner turns back from a werewolf plays no sheathe of its 
     party.Agree("the guest's copy of the host's player is its owner's");
 }
 
-SCENARIO("A quest's outfit rebuild cannot leave a player's copy partly undressed", "[equipment][outfit-rebuild]")
+SCENARIO_METHOD(PartyOfTwo<>, "A quest's outfit rebuild cannot leave a player's copy partly undressed", "[equipment][outfit-rebuild]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     party.Until([&] { return PlayerCopy(host) != 0; }, "the guest's player has a copy");
     party.As(party.Guest(), [&] {
         for (const auto item : {kIronArmor, kIronHelmet, kIronSword})
@@ -443,8 +427,7 @@ TEST_CASE("An NPC that readies its weapon while its copy loads keeps it ready on
     guest.MadeActors3D = false; // the copy's 3D loads later
     uint32_t wolf = 0;
     party.As(party.Host(), [&] { wolf = host.LoadNpc(0x23ABE, kSmoke, {}); });
-    party.Until([&] { return guest.CopiesOf(0x23ABE).size() == 1; }, "the wolf's copy is made, waiting for its 3D");
-    const uint32_t cCopy = guest.CopiesOf(0x23ABE).front();
+    const uint32_t cCopy = OneCopy(party, guest, 0x23ABE, "the wolf's copy is made, waiting for its 3D");
     REQUIRE_FALSE(guest.ActorHas3D(cCopy));
     party.As(party.Host(), [&] { host.Draws(wolf, true); });
     for (int i = 0; i < 30; ++i)

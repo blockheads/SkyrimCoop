@@ -5,7 +5,6 @@
 #include "ENetInterface.h"
 #include <cassert>
 #include <Wire/Buffer.h>
-#include <uv.h>
 #include "Packet.h"
 #include <snappy.h>
 #include <spdlog/spdlog.h>
@@ -23,11 +22,6 @@ namespace Net
         {
             spdlog::critical("[SkyrimCoopNetworking] Failed to create ENet client host");
         }
-
-        m_pLoop = malloc(sizeof(uv_loop_t));
-        auto* pLoop = static_cast<uv_loop_t*>(m_pLoop);
-        uv_loop_init(pLoop);
-        pLoop->data = this;
     }
 
     Client::~Client()
@@ -35,13 +29,6 @@ namespace Net
         Close();
         DropLeaving();
         m_pLink.reset();
-
-        // A lookup still pending ends first: uv_loop_close fails with it, and its thread would later signal a freed loop.
-        auto* pLoop = static_cast<uv_loop_t*>(m_pLoop);
-        pLoop->data = nullptr;
-        uv_run(pLoop, UV_RUN_DEFAULT);
-        uv_loop_close(pLoop);
-        free(m_pLoop);
         ENetInterface::Release();
     }
 
@@ -64,120 +51,6 @@ namespace Net
     }
 
     bool Client::Connect(const std::string& acEndpoint) noexcept
-    {
-        static auto GetAddrInfoCallback = [](uv_getaddrinfo_t* apHandle, int aStatus, struct addrinfo* apResult)
-        {
-            ENetAddress address;
-            bool valid = false;
-
-            auto* pClient = static_cast<Client*>(apHandle->loop->data);
-            if (!pClient) // the client is going (~Client)
-            {
-                uv_freeaddrinfo(apResult);
-                free(apHandle);
-                return;
-            }
-            pClient->m_pHandle = nullptr;
-
-            if (aStatus == 0)
-            {
-                switch (apResult->ai_family)
-                {
-                case AF_INET:
-                {
-                    const auto port = ntohs(reinterpret_cast<sockaddr_in*>(apResult->ai_addr)->sin_port);
-                    const auto ip = ntohl(reinterpret_cast<sockaddr_in*>(apResult->ai_addr)->sin_addr.s_addr);
-
-                    address.type = ENET_ADDRESS_TYPE_IPV4;
-                    address.host.v4[0] = (ip >> 24) & 0xFF;
-                    address.host.v4[1] = (ip >> 16) & 0xFF;
-                    address.host.v4[2] = (ip >> 8) & 0xFF;
-                    address.host.v4[3] = ip & 0xFF;
-                    address.port = port;
-                    valid = true;
-                } break;
-                case AF_INET6:
-                {
-                    // enet6 supports IPv6
-                    const auto port = ntohs(reinterpret_cast<sockaddr_in6*>(apResult->ai_addr)->sin6_port);
-                    address.type = ENET_ADDRESS_TYPE_IPV6;
-                    std::memcpy(&address.host.v6, &reinterpret_cast<sockaddr_in6*>(apResult->ai_addr)->sin6_addr, 16);
-                    address.port = port;
-                    valid = true;
-                } break;
-                }
-            }
-
-            uv_freeaddrinfo(apResult);
-            free(apHandle);
-
-            if(aStatus == UV_ECANCELED)
-            {
-                pClient->OnDisconnected(kAborted);
-                return;
-            }
-
-            if (!valid)
-            {
-                pClient->OnDisconnected(kCannotResolve);
-                return;
-            }
-
-            // enet6: Server typically binds IPv6 (dual-stack). Map IPv4 to IPv4-mapped IPv6.
-            if (address.type == ENET_ADDRESS_TYPE_IPV4)
-            {
-                uint8_t v4[4];
-                std::memcpy(v4, address.host.v4, 4);
-
-                address.type = ENET_ADDRESS_TYPE_IPV6;
-                std::memset(address.host.v6, 0, sizeof(address.host.v6));
-                address.host.v6[5] = 0xFFFF;
-                address.host.v6[6] = static_cast<uint16_t>((v4[0] << 8) | v4[1]);
-                address.host.v6[7] = static_cast<uint16_t>((v4[2] << 8) | v4[3]);
-
-                spdlog::debug("[SkyrimCoopNetworking] CLIENT: Mapped IPv4 to IPv4-mapped IPv6 for server connection");
-            }
-
-            // Connect to server
-            pClient->m_peer = pClient->m_pLink->Connect(address);
-            if (pClient->m_peer == 0)
-            {
-                spdlog::error("[SkyrimCoopNetworking] CLIENT: Failed to create peer for connection");
-                pClient->OnDisconnected(kLocalProblem);
-            }
-            else
-            {
-                spdlog::debug("[SkyrimCoopNetworking] CLIENT: Connecting to server...");
-            }
-        };
-
-        DropLeaving();
-        if (IsBusy())
-            return false;
-
-        const auto pos = acEndpoint.find_last_of(':');
-        // An address needs no lookup: connected at once, as ConnectByIp.
-        ENetAddress literal;
-        if (enet_address_set_host_ip(&literal, acEndpoint.substr(0, pos).c_str()) == 0)
-            return ConnectByIp(acEndpoint);
-
-        auto* pHandle = static_cast<uv_getaddrinfo_t*>(malloc(sizeof(uv_getaddrinfo_t)));
-
-        std::string endpoint = acEndpoint;
-        std::string serviceName = "10578";  // Default Skyrim Together port
-        if(pos != std::string::npos)
-        {
-            serviceName = acEndpoint.c_str() + 1 + pos;
-            endpoint = endpoint.substr(0, pos);
-        }
-
-        m_pHandle = pHandle;
-        uv_getaddrinfo(static_cast<uv_loop_t*>(m_pLoop), pHandle, GetAddrInfoCallback, endpoint.c_str(), serviceName.c_str(), nullptr);
-
-        return true;
-    }
-
-    bool Client::ConnectByIp(const std::string& acEndpoint) noexcept
     {
         DropLeaving();
         if (IsBusy())
@@ -250,9 +123,9 @@ namespace Net
     // The host has one peer (enet_host_connect finds no free one while it is in use): a second connect would lose it.
     bool Client::IsBusy() const noexcept
     {
-        if (m_peer == 0 && m_pHandle == nullptr)
+        if (m_peer == 0)
             return false;
-        spdlog::warn("[SkyrimCoopNetworking] CLIENT: not connecting: {}", m_peer ? "already connected" : "already resolving");
+        spdlog::warn("[SkyrimCoopNetworking] CLIENT: not connecting: already connected");
         return true;
     }
 
@@ -270,11 +143,6 @@ namespace Net
             m_connected = false;
 
             OnDisconnected(kAborted);
-        }
-
-        if(m_pHandle != nullptr)
-        {
-            uv_cancel(static_cast<uv_req_t*>(m_pHandle));
         }
     }
 
@@ -298,9 +166,6 @@ namespace Net
             m_previousFrame = m_currentFrame;
             m_currentFrame = {};
         }
-
-        // Process DNS resolution
-        uv_run(static_cast<uv_loop_t*>(m_pLoop), UV_RUN_NOWAIT);
 
         LinkEvent event;
         while (m_pLink->Poll(event))
@@ -495,10 +360,5 @@ namespace Net
         {
             OnConsume(data.data(), data.size() & 0xFFFFFFFF);
         }
-    }
-
-    void ShutdownNetworkWorkers() noexcept
-    {
-        uv_library_shutdown();
     }
 }

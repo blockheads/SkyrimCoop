@@ -847,7 +847,7 @@ class Harness(unittest.TestCase):
         self.assertEqual(selected, [])
         self.assertEqual(len(refused), 2)
         result = subprocess.run([sys.executable, str(Path(__file__).resolve().parent / "coop_specs.py"),
-                                 "lock-reaches-others"], capture_output=True, text=True)
+                                 "no-such-spec"], capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("cannot run on the duo", result.stderr)
 
@@ -3510,7 +3510,6 @@ class SourceTags(unittest.TestCase):
     def test_a_file_takes_its_listing_else_its_pattern_else_its_deepest_folder(self):
         self.assertEqual(tags_for("Code/sync/core/ItemIds.h"), {"objects", "inventory"})  # listed, any extension
         self.assertEqual(tags_for("Code/sync/core/ItemIds.cpp"), {"objects", "inventory"})
-        self.assertEqual(tags_for("Code/encoding/Structs/AnimationGraphDescriptor_New.h"), {"animation", "hands", "movement"})
         self.assertEqual(tags_for("Code/sync/combat/Brand_New.cpp"), {"combat"})
         self.assertEqual(tags_for("Code/plugin/Ui/Deep/Er/New.cpp"), {"session", "ui"})
         self.assertEqual(tags_for("Code/plugin/Diagnostics/New.cpp"), set())  # no duo flow
@@ -3623,14 +3622,13 @@ class TestSpeedAndTiers(unittest.TestCase):
         default_names = set(self.session.scenario_names([], None))
         heavy_names = set(self.session.scenario_names([], "heavy"))
         gate_names = set(self.session.scenario_names([], "gate"))
-        self.assertEqual(len(heavy_names), 21)
+        self.assertEqual(len(heavy_names), 18)
         self.assertEqual(len(gate_names), 42)
         self.assertFalse(default_names & heavy_names)
         self.assertTrue(gate_names <= default_names)
         self.assertIn("save-load-gate", heavy_names)
         self.assertNotIn("save-load-gate", gate_names)
         self.assertIn("dialogue-guest-barter-return-accepts-choice", gate_names)
-        self.assertIn("green-flash-observer-of-host", heavy_names)
         self.assertEqual(self.session.scenario_names(["kill-moves-every"], None), ["kill-moves-every"])
 
     def test_journey_tier_registration_and_selection(self):

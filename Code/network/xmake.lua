@@ -6,7 +6,7 @@ target("Network")
     add_files("*.cpp")
     add_includedirs(".", "..", "../common", "../encoding", {public = true})
     add_headerfiles("*.h")
-    add_packages("enet6", "snappy", "libuv", "spdlog")
+    add_packages("enet6", "snappy", "spdlog")
     if is_plat("linux") then
         add_cxflags("-fPIC")
     end

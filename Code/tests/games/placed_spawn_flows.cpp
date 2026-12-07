@@ -1,4 +1,4 @@
-#include "Party.h"
+#include "Fixtures.h"
 
 #include <core/FormIdComponent.h>
 #include <core/LocalComponent.h>
@@ -41,8 +41,7 @@ SCENARIO("Two placed wildlife copies take their owner's bases despite different 
     const bool cLoaded = GENERATE(false, true);
     CAPTURE(cDifferentRolls, cLoaded);
     Party party(1, [=](FakeEngine& aEngine) {
-        aEngine.Actors.at(FakeEngine::kPlayer).Cell = kCell;
-        aEngine.LoadCell(kCell);
+        PlayerCell(aEngine, kCell);
         aEngine.Npcs[kRabbitBase] = {"Rabbit", 449689};
         aEngine.Npcs[kFoxBase] = {"Fox", 1088636};
         const bool cSwap = cDifferentRolls && aEngine.Name != "Dovahkiin";
@@ -97,8 +96,7 @@ SCENARIO("Two placed wildlife copies take their owner's bases despite different 
 SCENARIO("A placed spawn waits for native initialization before applying the owner's state", "[copies][spawn-loading]")
 {
     Party party(1, [](FakeEngine& aEngine) {
-        aEngine.Actors.at(FakeEngine::kPlayer).Cell = kCell;
-        aEngine.LoadCell(kCell);
+        PlayerCell(aEngine, kCell);
         aEngine.Npcs[kRabbitBase] = {"Rabbit", 449689};
         aEngine.Npcs[kFoxBase] = {"Fox", 1088636};
         aEngine.PlaceNpc(kRabbitRef, aEngine.Name == "Dovahkiin" ? kRabbitBase : kFoxBase, kCell, {100.f, 0.f, 0.f});

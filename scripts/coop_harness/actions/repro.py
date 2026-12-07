@@ -267,16 +267,6 @@ class ReproActions:
         return {"actors": [f"{owner:X}" for owner in sorted(watch["actors"])], "samples": apart.samples,
                 "apart": [{**run, "actor": f"{run['actor']:X}", "at": round(run["at"] - start, 1)} for run in apart.finish(time.time())]}
 
-    def hands_compared(ctx):
-        """Each player's hands and worn items against its copy's on the other game: the process's hands and the worn marks
-        are separate (docs/bugs-map.md, A copy's hands)."""
-        def row(game, form):
-            snapshot = ctx.actor_snapshot(game, form) or {}
-            return {"hands": (snapshot.get("state") or {}).get("hands"), "worn": sorted(snapshot.get("equipment") or []),
-                    "drawn": (snapshot.get("state") or {}).get("weapon_drawn")}
-        return {"host": row("", 0x14), "host_copy": row("client", ctx.other_player(ctx.actors_on("client"))),
-                "guest": row("client", 0x14), "guest_copy": row("", ctx.other_player(ctx.actors_on("")))}
-
     def handles(ctx):
         if not hasattr(ctx, "REPRO_HANDLES"):
             ctx.REPRO_HANDLES = {}
@@ -295,20 +285,6 @@ class ReproActions:
             return {f"{m['behaviour']}/{m['name']}": {k: m[k] for k in ("active", "state", "start_override", "clone", "template_active", "template_state", "template_start") if k in m}
                     for m in reply.get("machines", [])}
         return {"host": read("", "host"), "guest": read("client", "guest")}
-
-    def graph_machines_watch(ctx, who, name="", seconds=30.0, every=0.05):
-        """graph_machines on both games for `seconds`: each change of a machine (appearing, gone, active, state, start
-        override), stamped in seconds from the start and in wall-clock time (@, as the animation trace's)."""
-        start, last, changes = time.time(), {}, []
-        while time.time() - start < seconds:
-            for game, machines in ctx.graph_machines(who, name).items():
-                for key in set(machines) | {k for (g, k) in last if g == game}:
-                    now = machines.get(key)
-                    if last.get((game, key)) != now:
-                        changes.append(f"{time.time() - start:6.2f} @{time.time():.2f} {game:5} {key.split('/')[-1]}: {now or 'gone'}")
-                        last[(game, key)] = now
-            time.sleep(every)
-        return changes
 
     def graph_stream(ctx, game, request, timeout=10):
         """A game's graph_stream reply; fails at once when the check is off there (SKYRIMCOOP_GRAPH_CHECK=0)."""
@@ -440,15 +416,6 @@ class ReproActions:
                 "owner_updates": {(value["form"] if actor[0] == 0 else f"guest:{value['form']}"): len(value["hashes"]) for actor, value in owners.items()},
                 "copies": {shown(actor): value for actor, value in copies.items()},
                 "unmatched": len(pending), "owners": len(owners)}
-
-    def name_owner(ctx, name, owner):
-        """Names an NPC by its owner's form id on the host (hex string or number) and its copy on the guest: `find`
-        names only NPCs near the host."""
-        owner = int(owner, 16) if isinstance(owner, str) else owner
-        copy_form = next((pair[1] for pair in ctx.copy_pairs().values() if pair[0] == owner), None)
-        if copy_form is None:
-            raise ctx.failure(f"{owner:X} has no owner on the host with a copy on the guest, both in 3D")
-        return ctx.name_handle(name, {"host": owner, "guest": copy_form})
 
     def resolve(ctx, value, game):
         """A form id in that game for a handle name, "player", or a number (or hex string) as given."""
@@ -836,67 +803,6 @@ class ReproActions:
             if cut_now(state):
                 return {"swings": len(healths), "healths": healths}
         raise ctx.failure(f"[{mine}] {swings} swings did not cut {name}: health after each {healths}, now {state}")
-
-
-    def swing_at_moving(ctx, name, game="guest", speed=40.0, knock=40.0, seconds=6, gap=60):
-        """That game's player lines its swing up on the handle's resting object, the host sets its object sliding across
-        that line at `speed` units/s (harness body_velocity: the console's ApplyHavokImpulse is fixed by the body's
-        mass, 22611 -> ScaleGameplayImpulseForce), and while the host's frames move it the
-        player swings: in its own game the swing knocks it (its velocity leaves the host's by `knock` units/s; a played
-        body keeps its mass, physics-sync.md "One rule"), and both games come to show it at one place."""
-        instance = "client" if game in ("guest", "client") else ""
-        mine = "guest" if instance else "host"
-        refs = {"host": ctx.resolve(name, "host"), "guest": ctx.resolve(name, "guest")}
-        games = {"host": "", "guest": "client"}
-        body = lambda who: ctx.body_of(games[who], refs[who])
-        ctx.draw(instance)
-        ctx.place_before(instance, refs[mine], gap)
-        lined = ctx.line_up_swing(instance, refs[mine], lifts=(0, 3, 6, 9))
-        look = lined["direction"]
-        flat = math.hypot(look[0], look[1]) or 1.0
-        swings_before = ctx.player_command(instance, {"cmd": "last_swing"})["count"]
-        reply = ctx.player_command("", {"cmd": "body_velocity", "target": refs["host"],
-                                        "velocity": [-look[1] / flat * speed, look[0] / flat * speed, 0.0]})
-        if not reply or not reply.get("ok"):
-            raise ctx.failure(f"[host] body_velocity refused: {reply}")
-        seen_moving = {}
-        def moves():
-            seen_moving["speed"] = math.hypot(*body("host")["velocity"])
-            return seen_moving["speed"] > 3
-        ctx.wait_for(f"[host] {name} moves", moves, seconds)
-        # Still moving on the host's frames as the swing starts, or this is swing_at's still case.
-        moving = seen_moving["speed"]
-        ctx.attack(instance)
-        at_swing = ctx.describe_bodies(refs, mine)
-        seen = {"apart": 0.0, "motion": None}
-        def knocked():
-            mine_now, host_now = body(mine), body("host")
-            seen["motion"] = mine_now["motion"]
-            seen["apart"] = max(seen["apart"], math.dist(mine_now["velocity"], host_now["velocity"]))
-            return seen["apart"] > knock
-        try:
-            ctx.wait_for(f"[{mine}] the swing knocks the moving {name}", knocked, 2)
-        except TestFailure as failure:
-            raise ctx.failure(f"{failure}: its velocity at most {seen['apart']:.1f} units/s off the host's, motion "
-                              f"{seen['motion']}; {ctx.describe_swing(instance, lined, swings_before, refs[mine])}; "
-                              f"at the swing {at_swing}") from None
-        def one_place():
-            host, guest = body("host"), body("guest")
-            return not host["awake"] and math.dist(host["position"], guest["position"]) < 1.0
-        ctx.wait_for(f"{name} comes to lie at one place in both games", one_place, seconds * 5)
-        return {"apart": round(seen["apart"], 1), "moving": round(moving, 1)}
-
-    def knock_to_rest(ctx, name, push=(1.0, 0.0, 0.1), force=3.0, lift=0.0, seconds=10):
-        """The host moves the handle's object (ApplyHavokImpulse `push` x `force` on the host's; with `lift`, sets it that
-        far up instead, to drop and settle), then guest_gets_rest."""
-        ref = ctx.resolve(name, "host")
-        start = ctx.body_of("", ref)["position"]
-        if lift:
-            ctx.console_on("", f"{ref:X}.setpos z {ctx.world_state('', [ref])[ref]['position'][2] + lift:.1f}")
-        else:
-            ctx.console_on("", f"{ref:X}.applyhavokimpulse {push[0]} {push[1]} {push[2]} {force}")
-        ctx.wait_for(f"[host] {name} moves", lambda: math.dist(ctx.body_of("", ref)["position"], start) > 2, seconds)
-        return ctx.guest_gets_rest(name, seconds)
 
     def guest_gets_rest(ctx, name, seconds=10):
         """The host's moving object stops; within 2 s the guest places the host's rest of it (its `BodyService: placed

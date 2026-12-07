@@ -1,12 +1,13 @@
 // Cutscenes for the whole party across games (docs/design/cutscenes.md): a world script's controls reach every game,
 // and a leaver's cutscene gives back what it held.
-#include "Party.h"
+#include "Fixtures.h"
 #include <characters/CopyAiStateEvent.h>
 #include <Messages/Relayed.h>
 #include <core/FormIdComponent.h>
 #include <core/LocalComponent.h>
 #include <core/PlayerComponent.h>
 #include <core/RemoteComponent.h>
+#include <scripts/ScriptTags.h>
 
 using namespace PartyRules;
 
@@ -165,6 +166,7 @@ SCENARIO("A restriction stays with its game", "[cutscene]")
     WHEN("a world script on the host takes fighting only")
     {
         party.WorldScript(host, DisablePlayerControls(false, true, false, false, false, false, false));
+        CHECK(Party::Engine(host).Controls == 0xFFFFFFBF);
         // A marker after it: the guest has had every message the host sent before.
         party.WorldScript(host, DisablePlayerControls(true, false, false, false, false, false, false));
         party.Until([&] { return !Party::Engine(guest).Has(kMovement); }, "the marker reaches the guest");
@@ -180,7 +182,6 @@ SCENARIO("A restriction stays with its game", "[cutscene]")
 // Step 2 (cutscenes.md): what a story does to the player's body, each game does to its own player.
 namespace
 {
-constexpr uint32_t kSmoke = 0x00031D2E;    // where everyone starts
 constexpr uint32_t kSinkhole = 0x0009C5E1; // another interior
 constexpr uint32_t kMarker = 0x000A1B2C;   // an XMarker in the sinkhole (MQ206's Alias_TimeWound)
 constexpr uint32_t kBack = 0x000A1B2D;     // one back in QASmoke (the vision over)
@@ -188,8 +189,7 @@ constexpr uint32_t kIdle = 0x0006A1F3;     // an idle (IdleForm)
 
 void SceneWorld(FakeEngine& aEngine)
 {
-    aEngine.Actors.at(FakeEngine::kPlayer).Cell = kSmoke;
-    aEngine.LoadCell(kSmoke);
+    PlayerCell(aEngine, kSmoke);
     aEngine.References[kMarker] = {.Cell = kSinkhole, .Position = {100.f, 200.f, 0.f}};
     aEngine.References[kBack] = {.Cell = kSmoke, .Position = {-50.f, 30.f, 0.f}};
 }
@@ -215,11 +215,8 @@ uint32_t GuestCharacter(const FakeEngine& acHost)
 }
 } // namespace
 
-SCENARIO("A story's MoveTo on the player moves each game's own player; the mirrored move leads no one", "[cutscene][body]")
+SCENARIO_METHOD(PartyOfTwo<SceneWorld>, "A story's MoveTo on the player moves each game's own player; the mirrored move leads no one", "[cutscene][body]")
 {
-    Party party(1, SceneWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return GuestCharacter(host) != 0; }, "the host shows the guest's character");
     const size_t cHostTravels = host.Travels;
 
@@ -238,12 +235,8 @@ SCENARIO("A story's MoveTo on the player moves each game's own player; the mirro
     party.Agree("the games agree on the players back in QASmoke");
 }
 
-SCENARIO("A story's idle on the player plays on each game's own player", "[cutscene][body]")
+SCENARIO_METHOD(PartyOfTwo<SceneWorld>, "A story's idle on the player plays on each game's own player", "[cutscene][body]")
 {
-    Party party(1, SceneWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
-
     party.WorldScript(party.Host(), {.Class = "Actor", .Function = "PlayIdle", .Self = LocalForm{FakeEngine::kPlayer},
                                      .Arguments = {LocalForm{kIdle}}});
     party.Until([&] { return !guest.Idles[FakeEngine::kPlayer].empty(); }, "the guest's player plays the idle");
@@ -263,11 +256,8 @@ LocalCall SendAnimationEvent(uint32_t aWho, const char* acpEvent)
 }
 } // namespace
 
-SCENARIO("A story's Debug.SendAnimationEvent on a player plays on each game's own player", "[cutscene][body]")
+SCENARIO_METHOD(PartyOfTwo<SceneWorld>, "A story's Debug.SendAnimationEvent on a player plays on each game's own player", "[cutscene][body]")
 {
-    Party party(1, SceneWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return GuestCharacter(host) != 0; }, "the host shows the guest's character");
     const std::vector<std::string> cEvent{"IdleForceDefaultState"};
 
@@ -361,4 +351,43 @@ SCENARIO("The host's script's shake and fade outside a cutscene reach the guest"
     party.WorldScript(party.Host(), Imod("Remove"));
     party.Until([&] { return guest.Imods.empty(); }, "the guest's fade clears with the host's");
     CHECK(guest.Has(kMovement | kFighting | kMainFour));
+}
+
+// A shared cutscene and the guest player's own moment overlap on the guest (PartyNatives' holds).
+SCENARIO("The host's cutscene and the guest player's own moment: the first to end gives back only what the other holds not",
+         "[cutscene]")
+{
+    constexpr uint32_t cTaken = 0xFFFFFABE; // movement and jumping, fighting, menus: as Skyrim takes them
+    Party party;
+    auto& host = Party::Engine(party.Host());
+    auto& guest = Party::Engine(party.Guest());
+    const auto cOwn = [&](const LocalCall& acCall) {
+        party.As(party.Guest(), [&] { guest.RunScript(acCall, GuestScripts::kThisPlayer); });
+    };
+    const auto cBothBack = [&] { return host.Controls == FakeEngine::kAllControls && guest.Controls == FakeEngine::kAllControls; };
+
+    WHEN("the guest's own moment ends first")
+    {
+        party.WorldScript(party.Host(), DisablePlayerControls());
+        party.Until([&] { return host.Controls == cTaken && guest.Controls == cTaken; }, "the host's cutscene takes both games' controls");
+        cOwn(DisablePlayerControls());
+        cOwn(EnablePlayerControls());
+        cOwn(Shake());
+        party.Until([&] { return guest.ShakeSeconds > 0; }, "the guest's own shake");
+        THEN("the host's cutscene still holds the guest's") CHECK(guest.Controls == cTaken);
+        party.WorldScript(party.Host(), EnablePlayerControls());
+        party.Until(cBothBack, "both games' controls come back with the host's cutscene");
+    }
+    WHEN("the host's cutscene ends first")
+    {
+        cOwn(DisablePlayerControls());
+        party.Until([&] { return guest.Controls == cTaken; }, "the guest's own moment takes its controls");
+        party.WorldScript(party.Host(), DisablePlayerControls());
+        party.WorldScript(party.Host(), EnablePlayerControls());
+        party.WorldScript(party.Host(), Shake()); // a marker: the guest has had the host's calls before it
+        party.Until([&] { return guest.ShakeSeconds > 0; }, "the marker reaches the guest");
+        THEN("the guest's own moment still holds its controls") CHECK(guest.Controls == cTaken);
+        cOwn(EnablePlayerControls());
+        party.Until(cBothBack, "both games' controls come back with the guest's moment");
+    }
 }

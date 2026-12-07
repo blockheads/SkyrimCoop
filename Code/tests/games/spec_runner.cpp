@@ -1,6 +1,6 @@
 // The shared specs (Code/tests/specs/*.json) against the fake engine: the same files run in Skyrim
 // (docs/design/testing.md, "Shared specs"). Each spec is a runtime-discovered Catch2 case: `GameTests "spec:<name>"`.
-#include "Party.h"
+#include "Fixtures.h"
 
 #include <Structs/GridCellCoords.h>
 #include <scripts/ScriptTags.h>
@@ -45,10 +45,8 @@ LocalValue ValueOf(const Json& acValue)
     return std::monostate{};
 }
 
-// The scenarios' cell (QASmoke) as each game's plugins hold it here: the references the specs name. The ids of
-// fixed references are Skyrim's; a role ("inner-door") is what coop_test.py looks up in the cell there.
+// The scenarios' cell (QASmoke) as each game's plugins hold it here: the references the specs name, by Skyrim's ids.
 constexpr uint32_t kQaSmoke = 0x00031D2E;
-constexpr uint32_t kInnerDoor = 0x0001686E; // a stand-in id: coop_test.py's inner_door() finds the real one
 constexpr uint32_t kSmallChest = 0x000C2CE8;
 constexpr uint32_t kVilkas = 0x0001A695;
 constexpr uint32_t kVilkasHome = 0x00016EF6; // a stand-in for where the game placed him (Jorrvaskr)
@@ -58,20 +56,15 @@ constexpr glm::vec3 kElsewhere{4096.f * 5 + 100.f, 0.f, 0.f}; // "elsewhere": Ri
 
 void QaSmoke(FakeEngine& aEngine)
 {
-    aEngine.References[kInnerDoor] = {.Cell = kQaSmoke};
     aEngine.References[kSmallChest] = {.Cell = kQaSmoke, .Items = {{0x0000000A, 3}, {0x0003AD5B, 1}}}; // lockpicks, a potion
-    aEngine.Actors.at(FakeEngine::kPlayer).Cell = kQaSmoke;
-    aEngine.LoadCell(kQaSmoke);
+    PlayerCell(aEngine, kQaSmoke);
     aEngine.PlaceNpc(kVilkas, 0x0001A694, kVilkasHome, {300.f, 300.f, 0.f});
     aEngine.Exterior(kTamriel, 0x00020000, 6);
 }
 
 uint32_t Id(const Json& acValue)
 {
-    const std::string cText = acValue.get<std::string>();
-    if (cText == "inner-door")
-        return kInnerDoor;
-    return static_cast<uint32_t>(std::stoul(cText, nullptr, 16));
+    return static_cast<uint32_t>(std::stoul(acValue.get<std::string>(), nullptr, 16));
 }
 
 // The host's copy of the guest's character ("guest-character"; 0 on a guest or with none).
@@ -144,7 +137,7 @@ struct SpecRun
             const auto cAt = [](const FakeEngine::Actor& acActor) {
                 return GridCellCoords::CalculateGridCellCoords(acActor.Position[0], acActor.Position[1]);
             };
-            if (cHost.WorldSpace ? cGuest.WorldSpace != cHost.WorldSpace || !GridCellCoords::IsCellInGridCell(cAt(cGuest), cAt(cHost), false)
+            if (cHost.WorldSpace ? cGuest.WorldSpace != cHost.WorldSpace || !GridCellCoords::IsCellInGridCell(cAt(cGuest), cAt(cHost))
                                  : cGuest.Cell != cHost.Cell)
                 return false;
         }
@@ -188,21 +181,6 @@ struct SpecRun
         {
             const bool cTaken = acStep["taken"].get<bool>();
             holds = [&cEngine, cTaken] { return (cEngine.Controls != FakeEngine::kAllControls) == cTaken; };
-        }
-        else if (cExpect == "shake")
-        {
-            const bool cShaking = acStep["shaking"].get<bool>();
-            holds = [&cEngine, cShaking] { return (cEngine.ShakeSeconds > 0) == cShaking; };
-        }
-        else if (cExpect == "lock")
-        {
-            const uint32_t cRef = Id(acStep["ref"]);
-            const bool cLocked = acStep["locked"].get<bool>();
-            const std::optional<int> cLevel = acStep.contains("level") ? std::optional(acStep["level"].get<int>()) : std::nullopt;
-            holds = [&cEngine, cRef, cLocked, cLevel] {
-                const auto& cReference = cEngine.References.at(cRef);
-                return cReference.Locked == cLocked && (!cLevel || cReference.LockLevel == *cLevel);
-            };
         }
         else if (cExpect == "actors agree")
         {
@@ -259,7 +237,7 @@ struct SpecRun
             FAIL(acWhat << ": no such expectation");
         if (acStep.value("now", false))
         {
-            INFO(std::format("controls {:X}, shake {:.2f}", cEngine.Controls, cEngine.ShakeSeconds));
+            INFO(std::format("controls {:X}", cEngine.Controls));
             CHECK(holds());
         }
         else
@@ -313,25 +291,16 @@ struct SpecRun
             if (!game.GetTransport().IsOnline())
                 Games.Join(game);
         }
-        else if (cDo == "lock")
+        else if (cDo == "add_items")
         {
-            // The player locks or picks it (the harness's `lock`).
-            World& game = Game(acStep.value("game", "host"));
-            Games.As(game, [&] {
-                Party::Engine(game).PlayerSetsLock(Id(acStep["ref"]), acStep["locked"].get<bool>(), acStep.value("level", 0));
-            });
-        }
-        else if (cDo == "add_items" || cDo == "remove_items")
-        {
-            // The console's additem / removeitem on a container: the host's world takes it, a guest's proposes it.
+            // The console's additem on a container: the host's world takes it, a guest's proposes it.
             World& game = Game(acStep.value("game", "host"));
             FakeEngine& engine = Party::Engine(game);
             const uint32_t cRef = Id(acStep["ref"]);
             const uint32_t cItem = Id(acStep["item"]);
-            const int32_t cCount = acStep["count"].get<int32_t>() * (cDo == "add_items" ? 1 : -1);
+            const int32_t cCount = acStep["count"].get<int32_t>();
             Games.As(game, [&] {
-                const int32_t cNow = std::max(0, engine.References.at(cRef).Items[cItem] + cCount);
-                engine.PlayerSetsItems(cRef, cItem, cNow);
+                engine.PlayerSetsItems(cRef, cItem, engine.References.at(cRef).Items[cItem] + cCount);
             });
         }
         else if (cDo == "spawn_npc")
@@ -355,25 +324,11 @@ struct SpecRun
             Games.As(Games.Host(), [&] { Party::Engine(Games.Host()).MoveActorTo(cNpc, kQaSmoke, kStage.x, kStage.y, kStage.z); });
             Games.Until([&] { return Shown(cNpc); }, acWhat + " (the host's game owns it, every guest has a copy)");
         }
-        else if (cDo == "send_home")
-        {
-            // Back where the game placed it (move_actor's home).
-            const uint32_t cNpc = HostActor(acStep["actor"], acWhat);
-            Games.As(Games.Host(), [&] { Party::Engine(Games.Host()).MoveActorTo(cNpc, kVilkasHome, 300.f, 300.f, 0.f); });
-        }
-        else if (cDo == "kill" || cDo == "disable" || cDo == "enable")
+        else if (cDo == "kill")
         {
             // The host's console on its actor.
             const uint32_t cNpc = HostActor(acStep["actor"], acWhat);
-            FakeEngine& host = Party::Engine(Games.Host());
-            Games.As(Games.Host(), [&] {
-                if (cDo == "kill")
-                    host.KillActor(cNpc);
-                else if (cDo == "disable")
-                    host.DisableActor(cNpc, false);
-                else
-                    host.EnableActor(cNpc);
-            });
+            Games.As(Games.Host(), [&] { Party::Engine(Games.Host()).KillActor(cNpc); });
         }
         else if (cDo == "deadly_hit")
         {
@@ -387,17 +342,6 @@ struct SpecRun
                 FAIL(acWhat << ": no such place");
             FakeEngine& engine = Party::Engine(game);
             Games.As(game, [&] { engine.PlayerTravels(engine.CellAt(kTamriel, kElsewhere), kElsewhere); });
-        }
-        else if (cDo == "marker")
-        {
-            // A party shake after the calls before it: once the other game shakes, they have all run there.
-            World& from = Game(acStep["from"].get<std::string>());
-            const FakeEngine& cTo = Party::Engine(Game(acStep["to"].get<std::string>()));
-            Games.Until([&] { return cTo.ShakeSeconds <= 0; }, acWhat + " (no shake before the marker)");
-            const LocalCall cShake{
-                .Class = "Game", .Function = "ShakeCamera", .Arguments = {std::monostate{}, 0.5f, 2.0f}};
-            Games.As(from, [&] { Party::Engine(from).RunScript(cShake); });
-            Games.Until([&] { return cTo.ShakeSeconds > 0; }, acWhat + " (the marker's shake arrives)");
         }
         else
             FAIL(acWhat << ": no such step");

@@ -83,7 +83,7 @@ Each verified system has a two-game scenario (`scripts/coop_test.py scenario <na
 | A player's looks changing in a session (race menu, vampirism, any race switch) | works: its copies respawn from its new base data, tints (the shown ones: a vampire's overlay) and weight (2026-10-24); a copy's head built again (a new area) is painted again (2026-11-08, `docs/re/systems/copy-face-tints.md`) | `guest-changes-looks-in-session`, GameTests "A player's looks change", "A player's copy keeps its painted face" |
 | Furniture (live, while the copy is loaded) | works | `furniture-*` |
 | Voice lines, subtitles, lip sync | works | `copy-ends-voice-line` |
-| Doors, locks | works | `load-door-not-replayed`, `guest-lockpick-menu-builds-lock`, GameTests `world_flows.cpp`, `spec:lock-reaches-others` |
+| Doors, locks | works | `load-door-not-replayed`, `guest-lockpick-menu-builds-lock`, GameTests `world_flows.cpp` |
 | Containers' items (changes, as counts per base item) | works both ways; the host's contents (its leveled roll) when a guest's cell loads (slice 2, 2026-10-21); an item's extra data (enchantment, tempering, poison) does not travel | `chest-take-reaches-others`, `guest-loots-hosts-roll` |
 | Time, weather | works; weather per region (2026-11-22: a guest holds the weather the host's game gives its own region, the host's where forced or shared, faded into; `docs/re/systems/weather.md`) | `shared-wait-guest`, `shared-sleep-host`/`-guest`, `party-fast-travels` (days passed), GameTests `clock_weather_flows.cpp` (calendar over a rejoin), `wait_flows.cpp`, HostAuthorityTests `[Time]` |
 | Party panel (RmlUi) | works alone; fails after other scenarios | `party-panel` |
@@ -501,6 +501,17 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 
 ### Tests and harness
 
+- **2026-12-06: code audit cleanup** (`agent/code-audit`). Gone: the F3 debug views with ImGui (they took no input),
+  38 port methods nothing called, `StillBridges`' stubs the fake overrides again, `BSTScatterTable` (now a read-only
+  layout in `BSTHashMap.h`), `DInputHook` and the IAT hooks, libuv (the transport dials addresses only), the
+  green-flash probe, 22 harness commands and 25 verbs nothing called, and GameTests' repeated openings (`PartyOfTwo`
+  in `Fixtures.h`). The animation descriptor tables and their variable sync went too
+  (32 upstream tables, `AnimationVariables` on movement and actions, `VariableSync`, the descriptor hash): measured on the
+  duo, 98% of their loads zeroed the variables of copies already on their stream (an empty set written every frame,
+  put back by the stream's next op). A copy off its stream now takes its owner's actions alone; an action keeps its
+  graph seed (`ActionEvent::GraphRandom`). With them went `HeldBeforePair` (it only kept a step from loading variables) and the
+  replay step's one-update wait after them; `HalfLeftToPair` stays (a half played alone refuses its pair, GameTests).
+  Duo: 12 kill-move, mount, revive and clip flows, 36 of 36. Left open: the shared specs' two interpreters, enet under the Steam tunnel.
 - **2026-12-06: a player's drop a quest takes stays its owner's.** The host's drop beside a bystander starts a drop
   quest (`WIRemoveItem02`, started by the `REMP` event) whose alias takes it: a guest's pickup made it a party item,
   and the bystander handing it back gave the guest a copy as a story gift. An alias filled from the event of a quest

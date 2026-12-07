@@ -1,4 +1,3 @@
-#include "Party.h"
 #include "Fixtures.h"
 
 #include <characters/CharacterService.h>
@@ -21,8 +20,7 @@ TEST_CASE("A copied NPC name retains the first pooled spelling in each game", "[
     auto& guest = Party::Engine(party.Guest());
     guest.PooledNames["bandit chief"] = "bandit chief";
     party.As(party.Host(), [&] { host.LoadNpc(cResolved, 0x31D2E, {}); });
-    party.Until([&] { return guest.CopiesOf(cFace).size() == 1; }, "the resolved NPC copy appears");
-    const uint32_t cCopy = guest.CopiesOf(cFace).front();
+    const uint32_t cCopy = OneCopy(party, guest, cFace, "the resolved NPC copy appears");
     CHECK(guest.GetActorDisplayName(cCopy) == "bandit chief");
     party.Agree("the same pooled NPC name identifies the same choice");
 }

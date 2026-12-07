@@ -1,12 +1,11 @@
-#include "Party.h"
+#include "Fixtures.h"
 
 using namespace GameTest;
 namespace
 {
 void Plugins(FakeEngine& aEngine)
 {
-    aEngine.Actors.at(FakeEngine::kPlayer).Cell = 0x30A4F;
-    aEngine.LoadCell(0x30A4F);
+    PlayerCell(aEngine, 0x30A4F);
 }
 } // namespace
 
@@ -118,11 +117,8 @@ SCENARIO("Direct dialogue and book rewards share levels, perks, points and perma
     }
 }
 
-SCENARIO("A picked line's Speech and a body's buff do not reach the party", "[rewards]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A picked line's Speech and a body's buff do not reach the party", "[rewards]")
 {
-    Party party(1, Plugins);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     party.As(party.Host(), [&] {
         host.RunScript({.Class = "Game", .Function = "AdvanceSkill", .Arguments = {std::string("Speechcraft"), 10.f}},
                        0x14, false);

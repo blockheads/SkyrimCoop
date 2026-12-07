@@ -13,7 +13,6 @@
 #include <Messages/Message.h>
 #include <NoCopyMove.h>
 
-struct ImguiService;
 struct UpdateEvent;
 struct RequestMessage;
 struct AuthenticationResponse;

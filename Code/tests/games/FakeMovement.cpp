@@ -582,14 +582,11 @@ void FakeEngine::GetActorRotation(uint32_t aFormId, float& aX, float& aY, float&
 // Stepped or placed, never a copy lying in its ragdoll (SkyrimBridge); graph variables not modelled. A step reaches the
 // goal across, never up: Havok's step leaves height to support and gravity (actor-movement.md; flat ground here).
 bool FakeEngine::ApplyRemoteMovement(uint32_t aFormId, const float aPosition[3], const float aRotation[3], float,
-                                     const AnimationVariables& acVariables, CopyMove aMove) noexcept
+                                     CopyMove aMove) noexcept
 {
     const auto it = Actors.find(aFormId);
     if (it == Actors.end())
         return false;
-    // VariableSync::Write writes the variables it is given: none, the graph keeps its own.
-    if (!acVariables.Booleans.empty() || !acVariables.Integers.empty() || !acVariables.Floats.empty())
-        it->second.GraphVariables = acVariables;
     it->second.Stepped = aMove == CopyMove::Step && !RagdollPosed(aFormId);
     if (aMove == CopyMove::Leave || RagdollPosed(aFormId))
         return true;

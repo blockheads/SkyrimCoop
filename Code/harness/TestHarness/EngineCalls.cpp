@@ -69,7 +69,6 @@
 #include <Havok/hkbNode.h>
 #include <Havok/hkbVariableValueSet.h>
 #include <Havok/BShkbHkxDB.h>
-#include <Havok/GraphVariableWriters.h>
 #include <Interface/CrosshairPickData.h>
 #include <Interface/FxDelegateArgs.h>
 #include <Interface/MenuCursor.h>
@@ -920,37 +919,6 @@ bool SitOnMountQuick(uint32_t aRiderId, uint32_t aMountId) noexcept
     return pRider && pMount && pRider->SitOnMountQuick(pMount);
 }
 
-bool BoardRiddenMount(uint32_t aRiderId, uint32_t aMountId) noexcept
-{
-    Actor* pRider = Cast<Actor>(TESForm::GetById(aRiderId));
-    Actor* pMount = Cast<Actor>(TESForm::GetById(aMountId));
-    if (!pRider || !pMount)
-        return false;
-    // The horse forgets its rider (CanRide 38706 refuses a ridden one); the rider keeps its own interaction.
-    RefrInteraction* pNone = nullptr; // null removes it
-    pMount->extraData.SetInteraction(&pNone);
-    return pRider->InitiateMountPackage(pMount);
-}
-
-bool TakeReins(uint32_t aRiderId, uint32_t aMountId) noexcept
-{
-    Actor* pRider = Cast<Actor>(TESForm::GetById(aRiderId));
-    Actor* pMount = Cast<Actor>(TESForm::GetById(aMountId));
-    auto* pOwn = pRider ? static_cast<ExtraInteraction*>(pRider->extraData.GetByType(ExtraDataType::Interaction)) : nullptr;
-    if (!pMount || !pOwn || !pOwn->interaction)
-        return false;
-    RefrInteraction* pNone = nullptr;
-    pMount->extraData.SetInteraction(&pNone);
-    pMount->extraData.SetInteraction(&pOwn->interaction); // adds only when the horse has none
-    if (pRider == PlayerCharacter::Get())
-    {
-        pMount->EndMountPair();
-        PlayerCharacter::Get()->StartedRiding(pMount); // the camera, controls, EnablePlayerControl (41710)
-        pMount->EvaluatePackageNow();
-    }
-    return true;
-}
-
 std::optional<std::string> GetActivateText(uint32_t aRefId) noexcept
 {
     using TGetActivateText = bool(TESNPC*, TESObjectREFR*, BSString*);
@@ -1345,15 +1313,6 @@ std::optional<std::vector<uint32_t>> ResetWornToOutfit(uint32_t aFormId) noexcep
     return worn;
 }
 
-bool Reset3D(uint32_t aFormId) noexcept
-{
-    Actor* pActor = GetActor(aFormId);
-    if (!pActor)
-        return false;
-    pActor->DoReset3D(false);
-    return true;
-}
-
 void UnequipAllUnsynced(uint32_t aFormId) noexcept
 {
     if (Actor* pActor = GetActor(aFormId))
@@ -1702,64 +1661,6 @@ std::optional<std::vector<std::pair<int32_t, std::vector<uint32_t>>>> GetStackEx
     return stacks;
 }
 
-std::optional<InventoryEntryRead> GetInventoryEntry(uint32_t aHolder, uint32_t aItem) noexcept
-{
-    auto* pHolder = Cast<TESObjectREFR>(TESForm::GetById(aHolder));
-    auto* pItem = Cast<TESBoundObject>(TESForm::GetById(aItem));
-    if (!pHolder || !pItem)
-        return std::nullopt;
-    InventoryEntryRead read;
-    if (const TESContainer* pBase = pHolder->GetContainer())
-        for (uint32_t i = 0; i < pBase->count; ++i)
-            if (const auto* pEntry = pBase->entries[i]; pEntry && pEntry->form &&
-                (pEntry->form == pItem || pEntry->form->formType == FormType::LeveledItem))
-                read.Base.emplace_back(pEntry->form->formID, static_cast<int32_t>(pEntry->count));
-    if (const auto* pChanges = pHolder->FindContainerChanges(); pChanges && pChanges->entries)
-        for (auto* pEntry : *pChanges->entries)
-            if (pEntry && pEntry->form == pItem)
-            {
-                read.HasEntry = true;
-                read.Delta = pEntry->count;
-                if (pEntry->dataList)
-                    for (ExtraDataList* pList : *pEntry->dataList)
-                        if (pList)
-                        {
-                            std::vector<uint32_t> types;
-                            for (const BSExtraData* pData = pList->data; pData; pData = pData->next)
-                                types.push_back(static_cast<uint32_t>(pData->GetType()));
-                            read.Lists.emplace_back(pList->GetCount(), std::move(types));
-                        }
-            }
-    read.Count = pHolder->GetContainerCount(pItem).value_or(0);
-    for (const auto& cEntry : pHolder->GetInventory([pItem](TESForm& aForm) { return &aForm == pItem; }).Entries)
-        read.Listed += cEntry.Count;
-    return read;
-}
-
-bool PlayerImproves(uint32_t aItemFormId, float aHealth, uint32_t aEnchantment, uint16_t aCharge) noexcept
-{
-    PlayerCharacter* pPlayer = PlayerCharacter::Get();
-    auto* pItem = Cast<TESBoundObject>(TESForm::GetById(aItemFormId));
-    auto* pEnchantment = aEnchantment ? Cast<EnchantmentItem>(TESForm::GetById(aEnchantment)) : nullptr;
-    ExtraDataList* pStack = nullptr;
-    auto* pChanges = pPlayer ? pPlayer->GetContainerChanges() : nullptr;
-    if (!pChanges || !pItem || (aEnchantment && !pEnchantment) || !FindPlayerStack(*pItem, false, pStack) || !pStack)
-        return false;
-    // Their addresses, which our hooks patched: the change as the smithing and enchanting tables make it.
-    using TTemper = void*(ExtraContainerChanges::Data*, TESBoundObject*, ExtraDataList*, float);
-    using TEnchantObject = ExtraDataList*(ExtraContainerChanges::Data*, TESBoundObject*, ExtraDataList*, EnchantmentItem*, uint16_t);
-    POINTER_SKYRIMSE(TTemper, s_temper, 16145);
-    POINTER_SKYRIMSE(TEnchantObject, s_enchantObject, 16146);
-    if (aHealth > 0.f)
-        s_temper.Get()(pChanges, pItem, pStack, aHealth);
-    if (pEnchantment)
-    {
-        FindPlayerStack(*pItem, false, pStack);
-        s_enchantObject.Get()(pChanges, pItem, pStack, pEnchantment, aCharge);
-    }
-    return true;
-}
-
 std::optional<QuestState> GetQuestState(uint32_t aQuestId) noexcept
 {
     auto* pQuest = Cast<TESQuest>(TESForm::GetById(aQuestId));
@@ -1990,40 +1891,6 @@ KillMoveCheck CheckKillMove(uint32_t aAttackerFormId, uint32_t aVictimFormId) no
             cRightObject};
 }
 
-std::vector<IdleCondition> CheckIdleConditions(uint32_t aIdleFormId, uint32_t aSubjectFormId,
-                                               uint32_t aTargetFormId) noexcept
-{
-    std::vector<IdleCondition> results;
-    ConditionCheckParams params;
-    params.actionRef = Cast<TESObjectREFR>(TESForm::GetById(aSubjectFormId));
-    params.targetRef = Cast<TESObjectREFR>(TESForm::GetById(aTargetFormId));
-    if (!params.actionRef)
-        return results;
-    for (const TESIdleForm* pIdle = Cast<TESIdleForm>(TESForm::GetById(aIdleFormId)); pIdle; pIdle = pIdle->parentIdle)
-        for (const TESConditionItem* pItem = pIdle->conditions.pHead; pItem; pItem = pItem->next)
-        {
-            const float cComparison = !pItem->flags.global       ? pItem->comparison.value
-                                      : pItem->comparison.global ? pItem->comparison.global->f
-                                                                 : 0.f;
-            results.push_back({pIdle->formID, pItem->function, pItem->flags.opCode, pItem->flags.isOr != 0,
-                               static_cast<uint8_t>(pItem->runOn), cComparison, pItem->IsTrue(params)});
-        }
-    return results;
-}
-
-std::vector<IdleNode> CheckIdleTree(uint32_t aIdleFormId, uint32_t aSubjectFormId, uint32_t aTargetFormId) noexcept
-{
-    std::vector<IdleNode> idles;
-    auto* pSubject = Cast<TESObjectREFR>(TESForm::GetById(aSubjectFormId));
-    auto* pTarget = Cast<TESObjectREFR>(TESForm::GetById(aTargetFormId));
-    if (!pSubject)
-        return idles;
-    for (const TESIdleForm* pIdle = Cast<TESIdleForm>(TESForm::GetById(aIdleFormId)); pIdle; pIdle = pIdle->parentIdle)
-        idles.push_back({pIdle->formID, pIdle->animEventName.data ? pIdle->animEventName.data : "",
-                         pIdle->conditions.IsTrue(pSubject, pTarget)});
-    return idles;
-}
-
 std::string SaveGraphState(uint32_t aFormId, int64_t& aMicroseconds) noexcept
 {
     aMicroseconds = 0;
@@ -2096,39 +1963,6 @@ void CollectMachines(const hkbBehaviorGraphNode* apGraph, const std::string& acF
     }
 }
 
-void CollectExpressionModifiers(const hkbBehaviorGraphNode* apGraph, uint32_t aGraph, std::vector<GraphExpressionModifier>& aOut,
-                                std::vector<const hkbBehaviorGraphNode*>& aSeen)
-{
-    const hkPointerMapView* pMap = apGraph ? apGraph->nodeTemplateToCloneMap : nullptr;
-    if (!pMap || !pMap->elements || std::find(aSeen.begin(), aSeen.end(), apGraph) != aSeen.end())
-        return;
-    aSeen.push_back(apGraph);
-    const auto cName = [](const char* apName) { return reinterpret_cast<const char*>(reinterpret_cast<uintptr_t>(apName) & ~uintptr_t(1)); };
-    for (int32_t i = 0; i <= pMap->hashMod; ++i)
-    {
-        const auto& cPair = pMap->elements[i];
-        const auto* pNode = cPair.key == ~uintptr_t(0) ? nullptr : reinterpret_cast<const hkbNode*>(cPair.value);
-        const hkClass* pClass = pNode ? pNode->GetClassType() : nullptr;
-        if (!pClass || !pClass->name)
-            continue;
-        const std::string_view cClass = pClass->name;
-        if (cClass == "hkbBehaviorReferenceGenerator")
-            CollectExpressionModifiers(static_cast<const hkbBehaviorReferenceGenerator*>(pNode)->behavior, aGraph, aOut, aSeen);
-        if (cClass != "hkbEvaluateExpressionModifier")
-            continue;
-        const auto* pClone = static_cast<const hkbEvaluateExpressionModifier*>(pNode);
-        const auto* pTemplate = reinterpret_cast<const hkbEvaluateExpressionModifier*>(cPair.key);
-        GraphExpressionModifier& modifier = aOut.emplace_back();
-        modifier.Graph = aGraph;
-        modifier.Behaviour = apGraph->name ? cName(apGraph->name) : "";
-        modifier.Name = pNode->name ? cName(pNode->name) : "";
-        modifier.Expressions = pClone->expressions ? pClone->expressions->expressions.size : 0;
-        modifier.Enabled = pClone->enable;
-        modifier.CloneCompiled = pClone->compiledExpressionSet != nullptr;
-        modifier.TemplateCompiled = pTemplate->compiledExpressionSet != nullptr;
-        modifier.Clone = cPair.value;
-    }
-}
 } // namespace
 
 std::vector<GraphMachine> GetGraphMachines(uint32_t aFormId, const std::string& acFilter, int aGraph) noexcept
@@ -2145,63 +1979,6 @@ std::vector<GraphMachine> GetGraphMachines(uint32_t aFormId, const std::string& 
     }
     pManager->Release();
     return machines;
-}
-
-std::optional<std::vector<GraphExpressionModifier>> GetGraphExpressionModifiers(uint32_t aFormId) noexcept
-{
-    Actor* pActor = GetActor(aFormId);
-    BSAnimationGraphManager* pManager = nullptr;
-    if (!pActor || !EngineVirtual(pActor->animationGraphHolder).GetBSAnimationGraph(&pManager) || !pManager)
-        return std::nullopt;
-    std::vector<GraphExpressionModifier> modifiers;
-    {
-        BSScopedLock<BSRecursiveLock> _{pManager->lock};
-        for (uint32_t i = 0; i < pManager->animationGraphs.size; ++i)
-            if (const BShkbAnimationGraph* pGraph = pManager->animationGraphs.Get(i))
-            {
-                std::vector<const hkbBehaviorGraphNode*> seen;
-                CollectExpressionModifiers(reinterpret_cast<const hkbBehaviorGraphNode*>(pGraph->behaviorGraph), i, modifiers, seen);
-            }
-    }
-    pManager->Release();
-    return modifiers;
-}
-
-std::vector<GraphWriter> GetGraphWriters(uint32_t aFormId) noexcept
-{
-    std::vector<GraphWriter> writers;
-    Actor* pActor = GetActor(aFormId);
-    BSAnimationGraphManager* pManager = nullptr;
-    if (!pActor || !EngineVirtual(pActor->animationGraphHolder).GetBSAnimationGraph(&pManager) || !pManager)
-        return writers;
-    {
-        BSScopedLock<BSRecursiveLock> _{pManager->lock};
-        for (uint32_t i = 0; i < pManager->animationGraphs.size; ++i)
-        {
-            BShkbAnimationGraph* pGraph = pManager->animationGraphs.Get(i);
-            if (!pGraph || !pGraph->hkxDB)
-                continue;
-            // The project's variables by index (BShkbHkxDB::animationVariables), as the descriptor key reads them.
-            std::map<int32_t, std::string> projectNames;
-            const auto& cTable = pGraph->hkxDB->animationVariables;
-            for (uint32_t b = 0; cTable.buckets && b < cTable.bucketCount; ++b)
-            {
-                auto* pEntry = &cTable.buckets[b];
-                if (!pEntry->next)
-                    continue;
-                for (; pEntry != cTable.end; pEntry = pEntry->next)
-                    projectNames[pEntry->value] = pEntry->key.AsAscii();
-            }
-            for (const auto& cWriter : GraphVariableWriters::Collect(pGraph))
-            {
-                const auto cIt = projectNames.find(cWriter.Index);
-                writers.push_back({pGraph->projectName ? pGraph->projectName : "", cWriter.Variable.c_str(),
-                                   cIt != projectNames.end() ? cIt->second : std::string{}, cWriter.Behaviour.c_str(), cWriter.Node.c_str(), cWriter.Index});
-            }
-        }
-    }
-    pManager->Release();
-    return writers;
 }
 
 DialogueState GetDialogue() noexcept
@@ -2458,16 +2235,6 @@ bool IsInRagdollState(uint32_t aFormId) noexcept
 {
     const Actor* pActor = GetActor(aFormId);
     return pActor && pActor->IsInRagdollState();
-}
-
-std::vector<uint32_t> SpellEffects(uint32_t aSpellId) noexcept
-{
-    std::vector<uint32_t> effects;
-    if (auto* pSpell = Cast<MagicItem>(TESForm::GetById(aSpellId)))
-        for (EffectItem* pEffect : pSpell->listOfEffects)
-            if (pEffect && pEffect->pEffectSetting)
-                effects.push_back(pEffect->pEffectSetting->formID);
-    return effects;
 }
 
 Commanding ReadCommanding(uint32_t aFormId) noexcept

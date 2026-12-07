@@ -2,7 +2,6 @@
 // character, a player command on every game's own player.
 #include "FakeDevTools.h"
 #include "Fixtures.h"
-#include "Party.h"
 
 #include <tools/DevToolsService.h>
 
@@ -16,11 +15,8 @@ FakeDevTools& Tools(World& aGame)
 }
 } // namespace
 
-SCENARIO("A guest's /heal heals every player, each on its own game", "[dev-commands]")
+SCENARIO_METHOD(PartyOfTwo<>, "A guest's /heal heals every player, each on its own game", "[dev-commands]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return PlayerCopy(host) != 0; }, "the host's game has the guest's player");
     for (FakeEngine* pEngine : {&host, &guest})
         pEngine->Actors.at(FakeEngine::kPlayer).Values.ActorValuesList[FakeEngine::kHealth] = 20.f;
@@ -36,12 +32,9 @@ SCENARIO("A guest's /heal heals every player, each on its own game", "[dev-comma
     CHECK(std::ranges::count(Tools(party.Guest()).Lines, "player.restoreav health 100000") == 1);
 }
 
-SCENARIO("A guest's /spawn places the wolves at its character in the host's game; the guest sees copies",
+SCENARIO_METHOD(PartyOfTwo<>, "A guest's /spawn places the wolves at its character in the host's game; the guest sees copies",
          "[dev-commands]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return PlayerCopy(host) != 0; }, "the host's game has the guest's player");
 
     party.As(party.Guest(), [&] { party.Guest().ctx().at<DevToolsService>().Run("/spawn wolf 2"); });
@@ -65,11 +58,8 @@ SCENARIO("A guest's /spawn places the wolves at its character in the host's game
     }
 }
 
-SCENARIO("A guest's /spawn horse places a horse at its character, the party's on both games", "[dev-commands]")
+SCENARIO_METHOD(PartyOfTwo<>, "A guest's /spawn horse places a horse at its character, the party's on both games", "[dev-commands]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return PlayerCopy(host) != 0; }, "the host's game has the guest's player");
 
     party.As(party.Guest(), [&] { party.Guest().ctx().at<DevToolsService>().Run("/spawn horse"); });

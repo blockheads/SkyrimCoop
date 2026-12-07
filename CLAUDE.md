@@ -123,7 +123,7 @@ Targets:
 
 ```
 Code/
-├── plugin/              # Starts everything: SKSE entry, crash handler, the in-game UI (Ui/), debug views, bug reports
+├── plugin/              # Starts everything: SKSE entry, crash handler, the in-game UI (Ui/), bug reports
 ├── engine/              # Skyrim itself: typed engine structs and our hooks, in Skyrim's own groups (Forms/, AI/, Papyrus/, ...)
 │   ├── Bridges/         # The ports' real side: SkyrimBridge, HostEngine (the host's reads), GuestEngine
 │   └── Hooks/           # MinHook wrapper (HOOK, Hooks::Initializer), patch helpers, D3D11/input hooks
@@ -137,7 +137,6 @@ Code/
 ├── encoding/            # Messages (Messages/), shared structs (Structs/), the wire buffer (Wire/), opcodes
 ├── network/             # The enet transport (Net::Server under HostNetwork, Net::Client under TransportService)
 ├── common/, base/       # Build version, DateTime, NO_COPY_MOVE; rpmalloc as global new/delete, thread names
-├── components/imgui/    # The debug views' renderer
 ├── hotreload/           # Hot reload's loader
 ├── vanilla_harness/     # The harness without our plugin
 └── tests/               # TPTests (encoding.cpp, encoding_fields.cpp), host_authority/ (HostAuthorityTests), client/ (UnitTests that span layers), games/ (GameTests),
@@ -182,8 +181,8 @@ the host's own game: the same, over an in-process route instead of enet
 
 ## Animation Synchronization
 
-- `AnimationSystem` interpolates copies' animations; `LocalAnimationComponent` / `RemoteAnimationComponent` track state
-- Animation variables are sent with differential encoding
+- A copy's graph follows its owner's graph input stream (`sync/animation/GraphStream`, `engine/Havok/GraphStreamHooks`)
+- Off its stream (a pair, a kill move, before its first sync point) it replays its owner's actions (`AnimationSystem`)
 
 ## Conventions
 

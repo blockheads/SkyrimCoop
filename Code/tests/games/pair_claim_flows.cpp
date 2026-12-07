@@ -1,6 +1,5 @@
 // Kill moves as action claims (docs/design/one-simulator.md, piece 4b; docs/re/systems/kill-moves.md): the host's
 // first claim holds, an NPC partner is its claimer's game's for the pair, and its death is the host's.
-#include "Party.h"
 #include <animation/GraphStream.h>
 #include "Fixtures.h"
 
@@ -10,9 +9,6 @@
 
 namespace
 {
-constexpr uint32_t kSmoke = 0x00031D2E;
-constexpr uint32_t kGuard = 0x0001A67C;
-
 ActionEvent KillMoveOn(uint32_t aTarget)
 {
     ActionEvent kill;

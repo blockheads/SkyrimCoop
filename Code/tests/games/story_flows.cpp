@@ -1,21 +1,19 @@
 // A guest's story events (party-model.md rule 4): the host's story manager starts the party's quests, so each event a
 // guest's game raises is raised in the host's game for its character (its own game's start no quest).
-#include "Party.h"
+#include "Fixtures.h"
 
 #include <core/SessionIds.h>
 
 namespace
 {
-constexpr uint32_t kSmoke = 0x00031D2E;    // where everyone starts
 constexpr uint32_t kSinkhole = 0x0009C5E1; // another interior
 constexpr uint32_t kSmokeLocation = 0x0001B1A1;
 constexpr uint32_t kSinkholeLocation = 0x0001B2C2;
 
 void Plugins(FakeEngine& aEngine)
 {
-    aEngine.Actors.at(FakeEngine::kPlayer).Cell = kSmoke;
     aEngine.Locations = {{kSmoke, kSmokeLocation}, {kSinkhole, kSinkholeLocation}};
-    aEngine.LoadCell(kSmoke);
+    PlayerCell(aEngine, kSmoke);
 }
 
 bool Together(Party& aParty, uint32_t aCell)
@@ -80,11 +78,8 @@ SCENARIO("The host's arrival raises nothing for anyone: its engine raises its ow
         CHECK(cRaised.Members.back() == StoryEvent::Member{StoryEvent::Member::kForm, GameId(0, kSinkholeLocation)});
 }
 
-SCENARIO("Any story event a guest's game raises is the host's, but one naming another game's actor", "[story]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "Any story event a guest's game raises is the host's, but one naming another game's actor", "[story]")
 {
-    Party party(1, Plugins);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return Together(party, kSmoke); }, "the party is together in QASmoke");
     host.StoriesRaised.clear();
 

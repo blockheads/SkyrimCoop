@@ -599,16 +599,6 @@ class PlayerVerbs:
             log(f"[{instance or 'host'}] Activate found {target} {apart():.0f} units off (it walks on); closer again")
         return ctx.wait_for(f"[{instance or 'host'}] the menu lists options", lambda: ctx.dialogue(instance).get("options"), 10)
 
-    def talk_twice(ctx, instance, target):
-        """The player presses Activate on `target` twice in a row, the second before the host can answer the first (an
-        impatient double press; under line_delay on the duo's loopback). Returns its options once the menu shows them."""
-        ref = ctx.resolve(target, "guest" if instance else "host")
-        ctx.activate_ref(instance, ref, target)
-        ctx.act(instance, {"name": "presses Activate again", "ready": ["takes_input"], "buttons": ["activate"],
-                           "until": [{"for": 0.15}], "seconds": 1, "allow_menus": True})
-        ctx.wait_for(f"[{instance or 'host'}] the conversation with {target} opens", lambda: ctx.talking_to(instance, ref), 10)
-        return ctx.wait_for(f"[{instance or 'host'}] the menu lists options", lambda: ctx.dialogue(instance).get("options"), 10)
-
     def pick(ctx, instance, line):
         """Picks a line in that game's open conversation: its index, or (a string) the first whose text contains it."""
         options = ctx.dialogue(instance).get("options") or []
@@ -904,23 +894,6 @@ class PlayerVerbs:
         ctx.tap_key(instance, MENU_RIGHT_KEY)
         ctx.wait_for(f"{who} barter's items take input", lambda: value(ITEM_LISTS + ".currentState") == 2, 10)
         return {"listed": ctx.menu_entries(instance, "BarterMenu")}
-
-    def open_inventory(ctx, instance, category="$Apparel"):
-        """The player opens its inventory (Tab, the character menu's Items, real input) at `category`'s list, and
-        leaves it open."""
-        from ..common import ACTIVATE_KEY, ITEM_LISTS, MENU_RIGHT_KEY, TAB_KEY
-        who = f"[{instance or 'host'}]"
-        ctx.can_play(instance)
-        ctx.tap_key(instance, TAB_KEY)
-        ctx.wait_for(f"{who} the character menu opens", lambda: "TweenMenu" in ctx.menus(instance), 5)
-        ctx.tap_key(instance, MENU_RIGHT_KEY)
-        ctx.tap_key(instance, ACTIVATE_KEY)
-        ctx.wait_for(f"{who} the inventory opens", lambda: "InventoryMenu" in ctx.menus(instance), 5)
-        ctx.select_entry(instance, "InventoryMenu", ITEM_LISTS + ".CategoriesList", category)
-        ctx.tap_key(instance, MENU_RIGHT_KEY)
-        ctx.wait_for(f"{who} the {category} list opens",
-                     lambda: ctx.menu_var(instance, "InventoryMenu", ITEM_LISTS + ".currentState") == 2, 5)
-        return {"listed": ctx.menu_entries(instance, "InventoryMenu")}
 
     @goal
     def fight(ctx, instance, target, hits=30, until_dead=True):

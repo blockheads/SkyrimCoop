@@ -2,7 +2,6 @@
 import collections
 from ..common import (
     ACTIVATE_KEY,
-    ALL_CONTROLS,
     CLAW_DOOR_CELL,
     CLAW_KEYHOLE,
     CLIENT_NETNS,
@@ -425,14 +424,6 @@ class StoryActions:
         ctx.wait_for(f"[{other or 'host'}] no shake before the marker", lambda: ctx.screen(other)["shake"]["seconds"] <= 0, 5)
         ctx.script_call(instance, "Game", "ShakeCamera", [None, 0.5, 2.0])
         ctx.wait_for(f"[{other or 'host'}] the marker's shake arrives", lambda: ctx.screen(other)["shake"]["seconds"] > 0, 5)
-
-
-    def party_controls(ctx, state, what):
-        """Both games' controls are `state` (a ControlMap mask; None: anything but all on)."""
-        for name in ("", "client"):
-            ctx.wait_for(f"[{name or 'host'}] controls {what}",
-                     lambda name=name: (ctx.screen(name)["controls"] != ALL_CONTROLS) if state is None else ctx.screen(name)["controls"] == state, 5)
-
 
     def needs_quest(ctx, quest, label, save):
         """The duo was booted from the save the scenario needs: its quest is there to drive."""

@@ -12,7 +12,6 @@
 #include <Structs/Inventory.h>
 #include <ExtraData/ExtraDataList.h>
 
-struct AnimationVariables;
 struct TESWorldSpace;
 struct TESBoundObject;
 struct TESContainer;
@@ -209,8 +208,6 @@ struct TESObjectREFR : TESForm
     void SetBaseObject(TESBoundObject* apBase) noexcept;
     TESObjectCELL* GetParentCellEx() const noexcept;
 
-    void SaveAnimationVariables(AnimationVariables& aWriter) const noexcept;
-    void LoadAnimationVariables(const AnimationVariables& aReader) const noexcept;
     // The seed of its selected graph's random picks (hkbBehaviorGraph's generator); 0 with no graph.
     [[nodiscard]] uint32_t GetGraphRandom() const noexcept;
     void SetGraphRandom(uint32_t aSeed) const noexcept;

@@ -5,7 +5,6 @@
 #include <deque>
 #include <Hooks/FunctionHook.h>
 
-#include <Hooks/DInputHook.h>
 
 #include <SkyrimEngine.h>
 #include <core/World.h>
@@ -23,7 +22,6 @@
 #include <RenderSystemD3D11.h>
 #include <Ui/UiService.h>
 
-#include <ImguiService.h>
 
 #include <NvidiaUtil.h>
 #include <Hooks/Initializer.h>
@@ -75,7 +73,7 @@ Plugin::~Plugin() = default;
 void Plugin::Start()
 {
     CreateWorld();
-    World::Get().ctx().emplace<RenderSystemD3D11>(World::Get().ctx().at<ImguiService>(), World::Get().ctx().at<UiService>());
+    World::Get().ctx().emplace<RenderSystemD3D11>(World::Get().ctx().at<UiService>());
 
     // TODO: Figure out a way to un-blacklist NvCamera64.dll (see DllBlocklist.cpp). Then this hack can be removed
     if (IsNvidiaOverlayLoaded())
@@ -135,8 +133,6 @@ void Plugin::InstallHooks()
     Hooks::SetHookObserver(&Breadcrumbs::RecordHook, &Breadcrumbs::ObservesHook);
     Hooks::Initializer::RunAll();
     InstallProbes();
-
-    Hooks::DInputHook::Install();
 }
 
 void Plugin::ApplyNvidiaFix() noexcept

@@ -75,8 +75,6 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
                 {
                     spdlog::debug("Copy {:X} starts in its owner's graph state; spawn action {:X} '{}' taken", aFormId, spawnAction.ActionId,
                                   spawnAction.EventName);
-                    aAnimationComponent.Variables = spawnAction.Variables;
-                    aAnimationComponent.VariablesTick = spawnAction.Tick;
                 }
                 cTaken(spawnAction);
                 actions.pop_front();
@@ -191,12 +189,11 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
         if (ClipWaitOver(step, ++aAnimationComponent.StagedUpdates))
         {
             aAnimationComponent.StagedUpdates = 0;
-            step.Phase.store(ReplayStep::kVariables, std::memory_order_release);
+            step.Phase.store(ReplayStep::kAction, std::memory_order_release);
         }
         return;
     }
     const auto cPlayNow = [&] {
-        body.LoadVariables(aFormId, step.Variables);
         step.Phase.store(body.PlayReplayed(aFormId, step) ? ReplayStep::kTaken : ReplayStep::kRefused, std::memory_order_release);
     };
     if (phase != ReplayStep::kIdle)
@@ -248,21 +245,7 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
         return;
     }
 
-    if (ReplayState::HeldBeforePair(body.InKillMove(aFormId), body.InPairClip(aFormId), !first.TargetEventName.empty()))
-    {
-        spdlog::debug("Copy {:X}: its owner's '{}' taken unplayed before its pair", aFormId, first.EventName);
-        cTaken(first);
-        actions.pop_front();
-        return;
-    }
-    if (first.Tick >= aAnimationComponent.VariablesTick)
-    {
-        aAnimationComponent.Variables = first.Variables;
-        aAnimationComponent.VariablesTick = first.Tick;
-    }
-
     step.Action = first;
-    step.Variables = aAnimationComponent.Variables;
     step.Retries = 0;
     aAnimationComponent.StagedUpdates = 0;
 
@@ -323,10 +306,10 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
         return;
     }
 
-    // Applied in step with the copy's graph: variables, one graph update, the action, as on the owner
-    // (docs/re/systems/actor-ai-and-copies.md, "Replay in step with the graph"). Its clips first, as on the owner.
+    // Played in the copy's graph update (docs/re/systems/actor-ai-and-copies.md, "Replay in step with the graph"),
+    // its clips first, as on the owner.
     step.ClipsLoaded = body.RequestClips(aFormId, first.EventName);
-    step.Phase.store(step.ClipsLoaded ? ReplayStep::kClips : ReplayStep::kVariables, std::memory_order_release);
+    step.Phase.store(step.ClipsLoaded ? ReplayStep::kClips : ReplayStep::kAction, std::memory_order_release);
 }
 
 void AnimationSystem::TargetToNetwork(ActionEvent& aAction) noexcept
@@ -378,9 +361,6 @@ void AnimationSystem::Serialize(World& aWorld, ReferencesMoveRequest& aMovementS
     movement.Rotation.x = x;
     movement.Rotation.y = z;
 
-    // A streamed owner's graph variables go in its stream (graph-input-stream.md).
-    if (!aWorld.GetGraphStreams().Streaming(cFormId))
-        cActors.ActorSaveAnimationVariables(cFormId, movement.Variables);
     movement.Direction = aWorld.ctx().at<IAnimationBody&>().Direction(cFormId);
 
     for (auto& entry : animationComponent.Actions)

@@ -16,7 +16,7 @@ target("GameTests")
     -- Forward slashes: a Windows path's backslashes would be escapes in the C++ string.
     add_defines('COOP_SPECS_DIR="' .. path.unix(path.join(os.projectdir(), "Code/tests/specs")) .. '"')
     add_deps("SkyrimEncoding", "Network", "CommonLib")
-    add_packages("catch2", "glm", "spdlog", "rpmalloc", "enet6", "entt", "snappy", "libuv", "nlohmann_json", "zstd", "lz4", "zlib")
+    add_packages("catch2", "glm", "spdlog", "rpmalloc", "enet6", "entt", "snappy", "nlohmann_json", "zstd", "lz4", "zlib")
     if is_plat("linux") then add_syslinks("pthread") end
     if is_plat("windows") then add_syslinks("bcrypt") end
 target_end()

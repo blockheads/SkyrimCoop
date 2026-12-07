@@ -48,7 +48,6 @@ struct IAnimationBody
     // A saved graph state's actor state words alone, or the whole state.
     virtual bool LoadGraphStateFlags(uint32_t aFormId, const std::string& acState) noexcept = 0;
     virtual bool LoadGraphState(uint32_t aFormId, const std::string& acState) noexcept = 0;
-    virtual void LoadVariables(uint32_t aFormId, const AnimationVariables& acVariables) noexcept = 0;
     // The action's clips asked for, as on the owner; null when there is nothing to wait for.
     virtual std::shared_ptr<std::atomic<bool>> RequestClips(uint32_t aFormId, const std::string& acEvent) noexcept = 0;
     virtual bool PlayReplayed(uint32_t aFormId, const AnimationReplayStep& acStep) noexcept = 0;
