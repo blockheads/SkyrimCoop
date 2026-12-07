@@ -589,6 +589,10 @@ Also open from the same entry ("The older crime scenarios"):
   after 20 s. On PR #191's final code (2026-11-30, one combined run): `-jail-mouse` passed; `-fine-mouse-sweep` the
   same timeout; `-fine-mouse` reached its end and failed the comparison on the sharpening wheel 101970 (FURN 6E9C2,
   its pose turned differently).
+  On 2026-12-06 (`agent/crime-staging-flakes`, before and after merging #227) `-jail-mouse` hit it 2 of 18 runs, each
+  right after `guest_console_spawns_and_world_sync` and `guest-container-theft-is-stolen`: the guard fought instead and
+  downed both players (a wipe). The runs after a wipe then timed out at "[client] shows server actor" (the entry
+  below). Alone it passed 6 of 6.
 - A warned guest's give-back is proposed once (`CrimeService::GiveBack`): if the host's copy of the guest does not hold
   the stolen stack yet (its items part pending), the host moves less or nothing and nothing retries.
 
