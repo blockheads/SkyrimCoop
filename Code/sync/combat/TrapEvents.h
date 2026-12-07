@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Messages/Payloads.h>
+#include <Structs/CombatMessages.h>
 
 #include <cstdint>
 

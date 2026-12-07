@@ -1,20 +1,16 @@
 #include <EffectEvents.h>
 #include <HitVisualsRules.h>
-#include <HookSwitch.h>
-
 #include <Actor.h>
 #include <Effects/ActiveEffect.h>
 #include <magic/EffectVisualsChangeEvent.h>
 #include <Forms/EffectSetting.h>
 #include <Magic/EffectItem.h>
-#include <Hooks/FunctionHook.h>
-#include <Hooks/Initializer.h>
 #include <Magic/MagicTarget.h>
 #include <Effects/DrawnEffects.h>
-#include <VersionDb.h>
 #include <core/World.h>
 
 #include <atomic>
+#include <HookSwitch.h>
 
 // The rules' bits are the engine's (EffectSetting's flags).
 static_assert(HitVisualsRules::kPersist == EffectSetting::kFXPersist && HitVisualsRules::kNoHit == EffectSetting::kNoHitEffect);
@@ -63,10 +59,9 @@ void RecordVisuals(const ActiveEffect* apEffect) noexcept
         DrawnEffects::Record(apEffect->VisualsController(), cId);
 }
 
-using TActiveEffectVisuals = void(ActiveEffect*);
-TActiveEffectVisuals* RealStartHitEffects = nullptr;
-TActiveEffectVisuals* RealStopHitEffects = nullptr;
-TActiveEffectVisuals* RealApplyVisuals = nullptr; // its caller (task case 17) reads no result
+Hooks::Trampoline<void(ActiveEffect*)> RealStartHitEffects;
+Hooks::Trampoline<void(ActiveEffect*)> RealStopHitEffects;
+Hooks::Trampoline<void(ActiveEffect*)> RealApplyVisuals; // its caller (task case 17) reads no result
 
 // 34094 (ours: ActiveEffect::StartHitEffects), from ActiveEffect::Update when the effect starts, again too when its
 // conditions hold again: starts the hit visuals, or queues ApplyVisuals (34065) for the main thread.
@@ -100,9 +95,9 @@ Hooks::Initializer s_effectHooks(
     []()
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(34094, &RealStartHitEffects, HookStartHitEffects);
-        HOOK_ID(34050, &RealStopHitEffects, HookStopHitEffects);
-        HOOK_ID(34065, &RealApplyVisuals, HookApplyVisuals);
+        HOOK_ID(34094, RealStartHitEffects, HookStartHitEffects);
+        HOOK_ID(34050, RealStopHitEffects, HookStopHitEffects);
+        HOOK_ID(34065, RealApplyVisuals, HookApplyVisuals);
     });
 } // namespace
 

@@ -17,9 +17,7 @@
 #include <NetImmerse/BSMaskedShaderMaterial.h>
 #include <BSGraphics/BSGraphicsRenderer.h>
 #include <Memory.h>
-#include <RTTI.h>
 #include <Ui/UiRenderer.h>
-#include <VersionDb.h>
 
 __declspec(noinline) NiTriBasedGeom* GetHeadTriBasedGeom(Actor* apActor, uint32_t aPartType)
 {

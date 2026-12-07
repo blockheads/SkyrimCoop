@@ -16,10 +16,6 @@
 #include <NetImmerse/NiUpdateData.h>
 
 #include <cstring>
-#include <mutex>
-#include <unordered_map>
-#include <RTTI.h>
-#include <VersionDb.h>
 #include <Forms/TESBoundObject.h>
 #include <ExtraData/ExtraLock.h>
 #include <ExtraData/ExtraObjectHealth.h>

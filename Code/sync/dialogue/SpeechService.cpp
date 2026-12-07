@@ -12,7 +12,7 @@
 #include <core/TransportService.h>
 #include <core/World.h>
 
-#include <Messages/Relayed.h>
+#include <Structs/DialogueMessages.h>
 
 SpeechService::SpeechService(World& aWorld, entt::dispatcher& aDispatcher, TransportService& aTransport, IActorSpeech& aSpeech,
                              IActorIdentity& aActors) noexcept

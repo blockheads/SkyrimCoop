@@ -1,5 +1,5 @@
 #include "session.h"
-#include <Messages/DeathMessages.h>
+#include <Structs/DeathMessages.h>
 
 namespace
 {
@@ -120,7 +120,7 @@ TEST_CASE("Followers: teammate recruitment retains its cause until vanilla fills
     CHECK(session.FollowerBindings.Desired(kFollower) == "guest");
 }
 
-#include <Messages/FollowerMessages.h>
+#include <Structs/FollowerMessages.h>
 
 TEST_CASE("Followers: trade goes only to its picker and the host serializes access to that NPC",
           "[HostAuthority][followers]")

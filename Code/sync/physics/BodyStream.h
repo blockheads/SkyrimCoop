@@ -6,6 +6,12 @@
 #include <map>
 #include <vector>
 
+// Roughly the bytes a body's state takes on the stream: exact at rest, quantized moving.
+[[nodiscard]] constexpr size_t BodyWireBytes(const BodyState& acState) noexcept
+{
+    return acState.AtRest ? 40 : BodyFrame::kWireBytes + 5;
+}
+
 // The state stream to one receiver, Fiedler's priority accumulator (docs/design/physics-authority-plan.md):
 //
 //   changed   its claim, held, at rest or its rest's pose differ from what the receiver got: first, kChangedRepeats

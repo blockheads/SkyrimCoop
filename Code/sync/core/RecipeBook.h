@@ -8,6 +8,15 @@
 #include <unordered_map>
 #include <vector>
 
+// A recipe's id in the session, the same in every game (ModId Recipe::kModId).
+[[nodiscard]] GameId RecipeId(const Recipe& acRecipe) noexcept;
+[[nodiscard]] inline bool IsRecipeId(const GameId& acId) noexcept
+{
+    return acId.ModId == Recipe::kModId;
+}
+// The same potion: poison or not, the same effects in any order (an effect's cost is each game's own).
+[[nodiscard]] bool SameRecipe(const Recipe& acLhs, const Recipe& acRhs) noexcept;
+
 // The player-made potions' recipes this game knows, in the order it learned them: its players' own and those the
 // session told it, with this game's form for each (docs/design/crafted-potions.md). Used on any thread.
 struct RecipeBook

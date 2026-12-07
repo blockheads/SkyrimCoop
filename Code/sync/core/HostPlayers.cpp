@@ -4,10 +4,7 @@
 #include <core/HostNetwork.h>
 #include <core/HostRouter.h>
 
-#include <Messages/NotifyPlayerLevel.h>
-#include <Messages/PlayerLevelRequest.h>
-#include <Messages/RelayedMessages.h>
-#include <Messages/Relayed.h>
+#include <Structs/SessionMessages.h>
 
 HostPlayers::HostPlayers(HostNetwork& aNetwork) noexcept
     : m_network(aNetwork)

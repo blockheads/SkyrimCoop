@@ -12,7 +12,7 @@
 #include <string>
 #include <utility>
 #include <vector>
-#include <Messages/RelayedMessages.h>
+#include <Structs/ItemMessages.h>
 #include <Structs/Inventory.h>
 #include <Structs/GameId.h>
 #include <items/EquipmentRepair.h>

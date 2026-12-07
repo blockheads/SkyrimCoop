@@ -1,9 +1,7 @@
 #include "FakeDialogue.h"
 #include "Fixtures.h"
 #include <dialogue/DialogueService.h>
-#include <Messages/SharedDialogue.h>
-#include <Messages/RelayedMessages.h>
-#include <Messages/Relayed.h>
+#include <Structs/DialogueMessages.h>
 #include <core/SessionIds.h>
 #include <dialogue/DialogueEvent.h>
 

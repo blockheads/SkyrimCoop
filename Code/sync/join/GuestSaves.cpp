@@ -1,7 +1,7 @@
 #include <join/GuestSaves.h>
 
 #include <join/IJoinBridge.h>
-#include <Messages/JoinMessages.h>
+#include <Structs/JoinMessages.h>
 #include <join/SaveStore.h>
 #include <core/TransportService.h>
 #include <core/World.h>

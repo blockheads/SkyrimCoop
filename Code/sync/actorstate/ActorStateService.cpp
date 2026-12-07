@@ -36,14 +36,14 @@ ActorStateService::ActorStateService(World& aWorld, entt::dispatcher& aDispatche
                 m_due.insert(aId);
             return std::move(applied.Missing);
         },
-        [this](uint32_t aFormId) -> std::optional<std::string> { return ToPartBytes(ReadPart(aFormId)); });
+        [this](uint32_t aFormId) -> std::optional<std::string> { return Wire::ToBytes(ReadPart(aFormId)); });
     m_records.Register(
         RecordKind::kFactions,
         [this](uint32_t aId, const std::string& acBytes) {
             ApplyFactions(aId, acBytes);
             return std::vector<uint32_t>{};
         },
-        [this](uint32_t aFormId) -> std::optional<std::string> { return ToPartBytes(m_actorBridge.GetActorFactions(aFormId)); });
+        [this](uint32_t aFormId) -> std::optional<std::string> { return Wire::ToBytes(m_actorBridge.GetActorFactions(aFormId)); });
     m_records.Register(
         RecordKind::kName,
         [this](uint32_t aId, const std::string& acName) {
@@ -97,10 +97,10 @@ void ActorStateService::OnUpdate(const UpdateEvent& acEvent) noexcept
             continue;
         const auto cLast = m_sent.find(cId);
         const ActorStatePart cPart = ReadPart(cFormId, cLast != m_sent.end() ? &cLast->second : nullptr);
-        if (cLast != m_sent.end() && cLast->second.SameState(cPart))
+        if (cLast != m_sent.end() && ActorStateRules::SameState(cLast->second, cPart))
             continue;
         m_sent[cId] = cPart;
-        m_records.Declare(cId, RecordKind::kActorState, ToPartBytes(cPart));
+        m_records.Declare(cId, RecordKind::kActorState, Wire::ToBytes(cPart));
     }
     for (const auto cEntity : view)
         if (const uint32_t cFormId = view.get<FormIdComponent>(cEntity).Id; m_actorBridge.ActorExists(cFormId))
@@ -129,7 +129,7 @@ ActorStateService::Applied ActorStateService::TryApply(uint32_t aId) noexcept
     ActorStatePart part;
     const uint32_t cFormId = Utils::GetFormIdBySessionId(aId);
     // Not a copy here: OnSessionId applies it when one is made.
-    if (!cpRecord || !FromPartBytes(cpRecord->Bytes, part) || !cFormId || !m_actorBridge.IsActorCopy(cFormId))
+    if (!cpRecord || !Wire::FromBytes(cpRecord->Bytes, part) || !cFormId || !m_actorBridge.IsActorCopy(cFormId))
         return {true, {}};
     const auto cPlayback = m_world.GetGraphStreams().StreamPlayback(cFormId);
     if (!m_actorBridge.ActorHas3D(cFormId) || !ActorStateRules::Due(cPlayback.has_value(), cPlayback.value_or(0), part.Tick))
@@ -194,7 +194,7 @@ void ActorStateService::OnFactionsChange(const FactionsChangeEvent& acEvent) noe
     const auto cId = Utils::GetSessionIdByFormId(acEvent.ActorId);
     if (!cId || m_actorBridge.IsActorCopy(acEvent.ActorId))
         return;
-    DeclareIfChanged(*cId, RecordKind::kFactions, ToPartBytes(m_actorBridge.GetActorFactions(acEvent.ActorId)));
+    DeclareIfChanged(*cId, RecordKind::kFactions, Wire::ToBytes(m_actorBridge.GetActorFactions(acEvent.ActorId)));
 }
 
 bool ActorStateService::DeclareIfChanged(uint32_t aId, RecordKind aKind, std::string aBytes) noexcept
@@ -219,7 +219,7 @@ void ActorStateService::ApplyFactions(uint32_t aId, const std::string& acBytes) 
 {
     const uint32_t cFormId = Utils::GetFormIdBySessionId(aId);
     Factions factions;
-    if (!cFormId || !m_actorBridge.IsActorCopy(cFormId) || !FromPartBytes(acBytes, factions))
+    if (!cFormId || !m_actorBridge.IsActorCopy(cFormId) || !Wire::FromBytes(acBytes, factions))
         return;
     m_actorBridge.SetActorFactions(cFormId, factions);
 }

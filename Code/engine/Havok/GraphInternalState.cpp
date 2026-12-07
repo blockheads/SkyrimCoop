@@ -8,14 +8,8 @@
 #include <Havok/hkbCharacter.h>
 #include <Havok/hkbNode.h>
 #include <Havok/hkEventContext.h>
-#include <Hooks/FunctionHook.h>
-#include <Hooks/Initializer.h>
-#include <Wire/Serialization.h>
 #include <bit>
 #include <cstring>
-#include <memory>
-#include <mutex>
-#include <unordered_map>
 
 namespace
 {

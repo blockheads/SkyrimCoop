@@ -9,15 +9,11 @@
 #include <combat/ActorUpkeep.h>
 #include <ActorExtension.h>
 #include <Havok/Raycast.h>
-#include <HookSwitch.h>
-#include <Hooks/FunctionHook.h>
-#include <Hooks/Initializer.h>
 #include <combat/PartyThreat.h>
-#include <VersionDb.h>
 #include <core/World.h>
 #include <atomic>
 #include <cmath>
-#include <memory>
+#include <HookSwitch.h>
 
 namespace
 {
@@ -104,8 +100,7 @@ bool IsAngryWithParty(Actor* apActor, Actor* apOther) noexcept
 std::atomic<std::shared_ptr<const PartyThreat::State>> s_state;
 std::atomic<bool> s_active{false};
 
-using THandleDamage = void(Actor*, Actor*, float);
-THandleDamage* RealHandleDamage{};
+Hooks::Trampoline<void(Actor*, Actor*, float)> RealHandleDamage;
 // Actor/Character/PlayerCharacter vfunc 0x104 all use 38606 on both supported runtimes.
 void HandleDamage(Actor* apVictim, Actor* apAttacker, float aDelta)
 {
@@ -115,8 +110,7 @@ void HandleDamage(Actor* apVictim, Actor* apAttacker, float aDelta)
         World::Post(ActorDamagedEvent{apVictim->formID, apAttacker->formID, -aDelta});
 }
 
-using TSelect = uint32_t*(CombatTargetSelectorStandard*, uint32_t*);
-TSelect* RealSelect{};
+Hooks::Trampoline<uint32_t*(CombatTargetSelectorStandard*, uint32_t*)> RealSelect;
 // 47191 returns its 32-bit handle through the caller's second-argument buffer (vfunc 6).
 uint32_t* Select(CombatTargetSelectorStandard* apSelector, uint32_t* apResult)
 {
@@ -198,8 +192,8 @@ uint32_t* Select(CombatTargetSelectorStandard* apSelector, uint32_t* apResult)
 }
 Hooks::Initializer s_hooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(38606, &RealHandleDamage, HandleDamage);
-    HOOK_ID(47191, &RealSelect, Select);
+    HOOK_ID(38606, RealHandleDamage, HandleDamage);
+    HOOK_ID(47191, RealSelect, Select);
 });
 } // namespace
 bool IsPartyEnemy(Actor* apActor, Actor* apTarget) noexcept

@@ -8,9 +8,8 @@
 #include <magic/EffectVisualsChangeEvent.h>
 #include <characters/ReferenceLoadedEvent.h>
 #include <characters/Copy3DEvent.h>
-#include <Messages/Relayed.h>
-#include <Messages/NotifyCharacterSpawn.h>
-#include <Messages/NotifyRemoveCharacter.h>
+#include <Structs/CharacterMessages.h>
+#include <Structs/MagicMessages.h>
 #include <core/SessionIds.h>
 #include <core/World.h>
 #include <core/FormIds.h>

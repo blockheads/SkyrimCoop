@@ -21,5 +21,5 @@ target("SkyrimCoopSync")
         add_defines("TRACY_ENABLE")
     end
     add_deps("SkyrimEncoding", "Network", "CommonLib")
-    add_packages("glm", "spdlog", "rpmalloc", "enet6", "entt", "snappy", "nlohmann_json", "zstd", "lz4", "zlib", "zydis")
+    add_packages("glm", "spdlog", "enet6", "entt", "snappy", "nlohmann_json", "zstd", "lz4", "zlib", "zydis")
 target_end()

@@ -2,7 +2,7 @@
 
 #include <core/Listen.h>
 #include <NoCopyMove.h>
-#include <Messages/RelayedMessages.h>
+#include <Structs/ScriptMessages.h>
 
 struct World;
 struct TransportService;

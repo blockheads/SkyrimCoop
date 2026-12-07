@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Messages/Message.h>
+#include <Wire/Message.h>
 #include <NoCopyMove.h>
 #include <Opcodes.h>
 #include <network/ENetInterface.h>
@@ -62,9 +62,7 @@ struct HostRouter
         static_assert(std::is_same_v<typename TRequest::Payload, typename TNotify::Payload>);
         m_rules[TRequest::Opcode] = [this, aDelivery, apActor](const RequestMessage& acMessage, ConnectionId_t aSender) {
             const auto& cRequest = static_cast<const TRequest&>(acMessage);
-            TNotify notify;
-            static_cast<typename TNotify::Payload&>(notify) = cRequest;
-            Deliver(notify, aDelivery, apActor ? cRequest.*apActor : 0, aSender);
+            Deliver(MessageFrom<TNotify>(cRequest), aDelivery, apActor ? cRequest.*apActor : 0, aSender);
         };
     }
 

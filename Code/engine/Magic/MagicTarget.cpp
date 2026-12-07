@@ -1,11 +1,9 @@
 #include "Magic/MagicTarget.h"
-#include <HookSwitch.h>
 #include <magic/CastingSafety.h>
 
 #include <Actor.h>
 #include <ActorExtension.h>
 #include <core/World.h>
-#include <ActorExtension.h>
 #include "Magic/EffectItem.h"
 
 
@@ -27,20 +25,13 @@
 #include <Projectiles/Projectile.h>
 #include <Utils.h>
 #include <Forms/EffectSetting.h>
-#include <Hooks/FunctionHook.h>
-#include <Hooks/Initializer.h>
-#include <RTTI.h>
-#include <VersionDb.h>
+#include <HookSwitch.h>
 
-using TAddTarget = bool(MagicTarget*, MagicTarget::AddTargetData& arData);
-using TAdjustForPerks = void(ActiveEffect*, Actor* apCaster, MagicTarget* apTarget);
-using THasPerk = bool(Actor*, TESForm* apPerk, void* apUnk1, double* afReturnValue);
-using TEvaluateEntryConditions = void(ActiveEffect*, float aDelta, bool aForce);
 
-static TAddTarget* RealAddTarget = nullptr;
-static TAdjustForPerks* RealAdjustForPerks = nullptr;
-static THasPerk* RealHasPerk = nullptr;
-static TEvaluateEntryConditions* RealEvaluateEntryConditions = nullptr;
+static Hooks::Trampoline<bool(MagicTarget*, MagicTarget::AddTargetData& arData)> RealAddTarget;
+static Hooks::Trampoline<void(ActiveEffect*, Actor* apCaster, MagicTarget* apTarget)> RealAdjustForPerks;
+static Hooks::Trampoline<bool(Actor*, TESForm* apPerk, void* apUnk1, double* afReturnValue)> RealHasPerk;
+static Hooks::Trampoline<void(ActiveEffect*, float aDelta, bool aForce)> RealEvaluateEntryConditions;
 
 namespace
 {
@@ -160,12 +151,9 @@ bool HookAddTarget(MagicTarget* apThis, MagicTarget::AddTargetData& arData)
 
 // MagicTarget::HasMagicEffect (34517) / HasMagicEffectWithKeyword (34518) / MagicItem::IsSpellTarget (34513): a copy
 // answers with its owner's effects, to scripts, conditions, hazards and plugins alike (copy-contract.md).
-using THasMagicEffect = bool(MagicTarget*, EffectSetting*);
-static THasMagicEffect* RealHasMagicEffect = nullptr;
-using THasMagicEffectWithKeyword = bool(MagicTarget*, BGSKeyword*, MagicItem**);
-static THasMagicEffectWithKeyword* RealHasMagicEffectWithKeyword = nullptr;
-using TIsSpellTarget = bool(MagicTarget*, MagicItem*);
-static TIsSpellTarget* RealIsSpellTarget = nullptr;
+static Hooks::Trampoline<bool(MagicTarget*, EffectSetting*)> RealHasMagicEffect;
+static Hooks::Trampoline<bool(MagicTarget*, BGSKeyword*, MagicItem**)> RealHasMagicEffectWithKeyword;
+static Hooks::Trampoline<bool(MagicTarget*, MagicItem*)> RealIsSpellTarget;
 
 namespace
 {
@@ -250,11 +238,11 @@ void HookEvaluateEntryConditions(ActiveEffect* apThis, float aDelta, bool aForce
 
 static Hooks::Initializer s_magicTargetHooks([]() {
     const HookGate cGate(__FILE__);
-    HOOK_ID(34526, &RealAddTarget, HookAddTarget);
-    HOOK_ID(34517, &RealHasMagicEffect, HookHasMagicEffect);
-    HOOK_ID(34518, &RealHasMagicEffectWithKeyword, HookHasMagicEffectWithKeyword);
-    HOOK_ID(34513, &RealIsSpellTarget, HookIsSpellTarget);
-    HOOK_ID(34053, &RealAdjustForPerks, HookAdjustForPerks);
-    HOOK_ID(21622, &RealHasPerk, HookHasPerk);
-    HOOK_ID(34062, &RealEvaluateEntryConditions, HookEvaluateEntryConditions);
+    HOOK_ID(34526, RealAddTarget, HookAddTarget);
+    HOOK_ID(34517, RealHasMagicEffect, HookHasMagicEffect);
+    HOOK_ID(34518, RealHasMagicEffectWithKeyword, HookHasMagicEffectWithKeyword);
+    HOOK_ID(34513, RealIsSpellTarget, HookIsSpellTarget);
+    HOOK_ID(34053, RealAdjustForPerks, HookAdjustForPerks);
+    HOOK_ID(21622, RealHasPerk, HookHasPerk);
+    HOOK_ID(34062, RealEvaluateEntryConditions, HookEvaluateEntryConditions);
 });

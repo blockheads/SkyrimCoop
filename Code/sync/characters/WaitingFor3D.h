@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Messages/NotifyCharacterSpawn.h>
+#include <Structs/CharacterMessages.h>
 
 struct WaitingFor3D
 {

@@ -18,7 +18,6 @@ struct ActorValues
                  Wire::List(ActorTemporaryValuesList, kMaxActorValues));
     }
 
-    COOP_SERIALIZE_FIELDS
 
     std::map<uint32_t, float> ActorValuesList{};
     std::map<uint32_t, float> ActorMaxValuesList{};

@@ -1,3 +1,4 @@
+#include <core/ItemsParts.h>
 #include <items/InventoryService.h>
 #include <GameClock.h>
 #include <animation/GraphStream.h>
@@ -5,9 +6,7 @@
 #include <core/PlayerProgressEvent.h>
 #include <ports/IPlayerBridge.h>
 
-#include <Messages/RequestInventoryChanges.h>
-#include <Messages/NotifyInventoryChanges.h>
-#include <Messages/Relayed.h>
+#include <Structs/ItemMessages.h>
 
 #include <core/UpdateEvent.h>
 #include <items/InventoryChangeEvent.h>
@@ -49,7 +48,7 @@ InventoryService::InventoryService(World& aWorld, entt::dispatcher& aDispatcher,
             ApplyItems(aId, acBytes);
             return std::vector<uint32_t>{};
         },
-        [this](uint32_t aFormId) -> std::optional<std::string> { return ToPartBytes(ItemsPart::Of(ReadItems(aFormId))); });
+        [this](uint32_t aFormId) -> std::optional<std::string> { return Wire::ToBytes(ItemsParts::Of(ReadItems(aFormId))); });
     Listen<UpdateEvent, &InventoryService::OnUpdate>(m_connections, m_dispatcher, this);
     Listen<InventoryChangeEvent, &InventoryService::OnInventoryChangeEvent>(m_connections, m_dispatcher, this);
     Listen<EquipmentChangeEvent, &InventoryService::OnEquipmentChangeEvent>(m_connections, m_dispatcher, this);
@@ -345,15 +344,15 @@ void InventoryService::DeclareChanges() noexcept
         const Inventory cNow = ReadItems(cFormId);
         ItemsPart held;
         const RecordPart* cpHeld = m_records.Find(cId, RecordKind::kItems);
-        if (!cpHeld || !FromPartBytes(cpHeld->Bytes, held))
+        if (!cpHeld || !Wire::FromBytes(cpHeld->Bytes, held))
         {
-            m_records.Declare(cId, RecordKind::kItems, ToPartBytes(ItemsPart::Of(cNow)));
+            m_records.Declare(cId, RecordKind::kItems, Wire::ToBytes(ItemsParts::Of(cNow)));
             continue;
         }
-        if (const auto cChange = ItemsPart::Change(held, cNow))
+        if (const auto cChange = ItemsParts::Change(held, cNow))
         {
             spdlog::debug("Items of {:X}: {} stacks changed", cFormId, cChange->Items.Entries.size());
-            m_records.Declare(cId, RecordKind::kItems, ToPartBytes(*cChange));
+            m_records.Declare(cId, RecordKind::kItems, Wire::ToBytes(*cChange));
         }
     }
 }
@@ -363,7 +362,7 @@ void InventoryService::ApplyItems(uint32_t aId, const std::string& acBytes) noex
     const uint32_t cFormId = Utils::GetFormIdBySessionId(aId);
     ItemsPart part;
     // Not a copy here, or its 3D not in yet: applied once it is (m_waiting3D; a new copy's at its first 3D, CharacterService).
-    if (!cFormId || !m_actorBridge.IsActorCopy(cFormId) || !FromPartBytes(acBytes, part))
+    if (!cFormId || !m_actorBridge.IsActorCopy(cFormId) || !Wire::FromBytes(acBytes, part))
         return;
     if (!m_actorBridge.ActorHas3D(cFormId))
     {
@@ -389,7 +388,7 @@ void InventoryService::ApplyItems(uint32_t aId, const std::string& acBytes) noex
             stack.ExtraWorn = stack.ExtraWornLeft = stack.IsQuestItem = false;
             if (!stack.ContainsExtraData())
                 continue;
-            const auto it = std::ranges::find_if(of.second, [&](const auto& acSame) { return ItemsPart::SameStack(acSame, stack); });
+            const auto it = std::ranges::find_if(of.second, [&](const auto& acSame) { return ItemsParts::SameStack(acSame, stack); });
             if (it != of.second.end())
                 it->Count += stack.Count;
             else
@@ -400,7 +399,7 @@ void InventoryService::ApplyItems(uint32_t aId, const std::string& acBytes) noex
     const auto cSameStacks = [](std::vector<Inventory::Entry> aHave, const std::vector<Inventory::Entry>& acWanted) {
         for (const auto& cWanted : acWanted)
         {
-            const auto it = std::ranges::find_if(aHave, [&](const auto& acHave) { return acHave.Count == cWanted.Count && ItemsPart::SameStack(acHave, cWanted); });
+            const auto it = std::ranges::find_if(aHave, [&](const auto& acHave) { return acHave.Count == cWanted.Count && ItemsParts::SameStack(acHave, cWanted); });
             if (it == aHave.end())
                 return false;
             aHave.erase(it);

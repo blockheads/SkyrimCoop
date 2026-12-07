@@ -2,8 +2,7 @@
 
 #include <ports/IGuestEngine.h>
 #include <core/UpdateEvent.h>
-#include <Messages/NotifyWeatherChange.h>
-#include <Messages/WeatherRegionRequest.h>
+#include <Structs/TimeMessages.h>
 #include <core/TransportService.h>
 #include <core/World.h>
 #include <core/Profile.h>

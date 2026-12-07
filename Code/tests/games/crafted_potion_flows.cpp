@@ -1,6 +1,7 @@
 // Player-made potions and poisons (docs/design/crafted-potions.md): each game makes its own form for one, the session
 // names it by its recipe, so it travels as any item does: to its brewer's copies, through chests, dropped, on a weapon.
 // A character record keeps them (join_flows.cpp).
+#include <core/RecipeBook.h>
 #include "Fixtures.h"
 
 #include <items/ContainerTransfers.h>
@@ -40,7 +41,7 @@ int32_t Holds(const FakeEngine& acEngine, uint32_t aActor, const Recipe& acRecip
 {
     int32_t count = 0;
     for (const auto& cEntry : acEngine.Actors.at(aActor).Items.Entries)
-        if (cEntry.BaseId == acRecipe.Id())
+        if (cEntry.BaseId == RecipeId(acRecipe))
             count += cEntry.Count;
     return count;
 }
@@ -155,7 +156,7 @@ SCENARIO_METHOD(PartyOfTwo<Plugins>, "A guest's weapon coated with its brewed po
                 return std::pair(cEntry.ExtraPoisonId, cEntry.ExtraPoisonCount);
         return std::pair(GameId{}, 0u);
     };
-    party.Until([&] { return cCoating().first == Venom().Id(); }, "the copy's sword carries the guest's poison");
+    party.Until([&] { return cCoating().first == RecipeId(Venom()); }, "the copy's sword carries the guest's poison");
     CHECK(cCoating().second == 3);
     THEN("the host has the poison as its own") CHECK(host.Brewed.at(FormFor(host, Venom())).IsPoison);
 }
@@ -181,6 +182,6 @@ SCENARIO("A guest joining later gets the recipes of what the others carry", "[it
         },
         "the late guest's copy of the first guest carries the potions");
     uint32_t made = 0;
-    party.As(party.Guest(1), [&] { made = ItemForm(Fortify().Id()); });
+    party.As(party.Guest(1), [&] { made = ItemForm(RecipeId(Fortify())); });
     CHECK(late.Brewed.at(made) == Fortify());
 }

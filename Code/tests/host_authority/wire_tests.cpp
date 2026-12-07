@@ -3,10 +3,17 @@
 // notification here is read back from the request's own bytes.
 #include <catch2/catch.hpp>
 
-#include <Messages/Relayed.h>
+#include <Structs/ActorStateMessages.h>
+#include <Structs/CharacterMessages.h>
+#include <Structs/CombatMessages.h>
+#include <Structs/DialogueMessages.h>
+#include <Structs/MagicMessages.h>
+#include <Structs/MountMessages.h>
 
 #include <map>
 #include <string>
+
+using Wire::Buffer;
 
 namespace
 {

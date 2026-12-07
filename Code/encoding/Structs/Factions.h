@@ -14,7 +14,6 @@ struct Factions
     bool operator==(const Factions&) const noexcept = default;
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Wire::List(NpcFactions, kMaxFactions), Wire::List(ExtraFactions, kMaxFactions)); }
 
-    COOP_SERIALIZE_FIELDS
 
     std::vector<Faction> NpcFactions;
     std::vector<Faction> ExtraFactions;

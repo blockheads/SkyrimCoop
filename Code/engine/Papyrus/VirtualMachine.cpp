@@ -1,5 +1,4 @@
 #include <Misc/BSScript.h>
-#include <HookSwitch.h>
 #include <Misc/NativeFunction.h>
 
 #include <Memory.h>
@@ -7,10 +6,10 @@
 #include <Hooks/Initializer.h>
 #include <VersionDb.h>
 #include <Bridges/PapyrusService.h>
+#include <HookSwitch.h>
 
-using TRegisterPapyrusFunction = void(BSScript::IVirtualMachine*, NativeFunction*);
 
-TRegisterPapyrusFunction* RealRegisterPapyrusFunction = nullptr;
+Hooks::Trampoline<void(BSScript::IVirtualMachine*, NativeFunction*)> RealRegisterPapyrusFunction;
 
 void HookRegisterPapyrusFunction(BSScript::IVirtualMachine* apThis, NativeFunction* apFunction)
 {
@@ -24,5 +23,5 @@ static Hooks::Initializer s_vmHooks(
     []()
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(104788, &RealRegisterPapyrusFunction, HookRegisterPapyrusFunction);
+        HOOK_ID(104788, RealRegisterPapyrusFunction, HookRegisterPapyrusFunction);
     });

@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Messages/RelayedMessages.h>
+#include <Structs/WorldMessages.h>
 #include <NoCopyMove.h>
 #include <network/ENetInterface.h>
 

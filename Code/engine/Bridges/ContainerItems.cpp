@@ -1,3 +1,4 @@
+#include <core/ItemsParts.h>
 #include <items/ContainerItems.h>
 
 #include <core/FormIds.h>
@@ -252,7 +253,7 @@ bool SetCarriedStacks(TESObjectREFR& aActor, TESBoundObject& aItem, int32_t aCou
         for (ExtraDataList* pList : *pEntry->dataList)
             if (const auto cStack = pList ? ReadStack(aItem, pList) : std::nullopt)
             {
-                const auto it = std::ranges::find_if(missing, [&](const auto& acWanted) { return acWanted.Count > 0 && ItemsPart::SameStack(acWanted, *cStack); });
+                const auto it = std::ranges::find_if(missing, [&](const auto& acWanted) { return acWanted.Count > 0 && ItemsParts::SameStack(acWanted, *cStack); });
                 const int32_t cKept = it != missing.end() ? std::min(it->Count, cStack->Count) : 0;
                 if (it != missing.end())
                     it->Count -= cKept;

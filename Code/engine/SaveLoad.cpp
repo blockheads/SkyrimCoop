@@ -1,5 +1,3 @@
-#include <HookSwitch.h>
-
 #include <SaveLoad.h>
 #include <items/Overrides.h>
 
@@ -7,12 +5,8 @@
 
 #include <core/World.h>
 
-#include <Wire/Serialization.h>
-#include <Wire/Buffer.h>
-#include <Hooks/FunctionHook.h>
-#include <Hooks/Initializer.h>
-#include <VersionDb.h>
 #include <core/FormIds.h>
+#include <HookSwitch.h>
 
 using Wire::Serialization;
 
@@ -123,13 +117,9 @@ void BGSSaveLoadGame::EndLoading(bool aWasClear) noexcept
     s_setLoading(this, aWasClear);
 }
 
-using TBGSLoadFormBuffer_ReadFormId = bool(BGSLoadFormBuffer*, uint32_t&);
-using TBGSSaveFormBuffer_WriteFormId = void(BGSSaveFormBuffer*, TESForm*);
-using TBGSSaveFormBuffer_WriteId = void(BGSSaveFormBuffer*, uint64_t);
-
-static TBGSSaveFormBuffer_WriteFormId* RealBGSSaveFormBuffer_WriteFormId = nullptr;
-static TBGSLoadFormBuffer_ReadFormId* RealBGSLoadFormBuffer_ReadFormId = nullptr;
-static TBGSSaveFormBuffer_WriteId* RealBGSSaveFormBuffer_WriteId = nullptr;
+static Hooks::Trampoline<void(BGSSaveFormBuffer*, TESForm*)> RealBGSSaveFormBuffer_WriteFormId;
+static Hooks::Trampoline<bool(BGSLoadFormBuffer*, uint32_t&)> RealBGSLoadFormBuffer_ReadFormId;
+static Hooks::Trampoline<void(BGSSaveFormBuffer*, uint64_t)> RealBGSSaveFormBuffer_WriteId;
 
 void BGSSaveFormBuffer_WriteFormId(BGSSaveFormBuffer* apThis, TESForm* apForm)
 {
@@ -180,7 +170,7 @@ static Hooks::Initializer s_saveLoadHooks(
     []()
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(36000, &RealBGSLoadFormBuffer_ReadFormId, BGSLoadFormBuffer_LoadFormId);
-        HOOK_ID(36048, &RealBGSSaveFormBuffer_WriteFormId, BGSSaveFormBuffer_WriteFormId);
-        HOOK_ID(36047, &RealBGSSaveFormBuffer_WriteId, BGSSaveFormBuffer_WriteId);
+        HOOK_ID(36000, RealBGSLoadFormBuffer_ReadFormId, BGSLoadFormBuffer_LoadFormId);
+        HOOK_ID(36048, RealBGSSaveFormBuffer_WriteFormId, BGSSaveFormBuffer_WriteFormId);
+        HOOK_ID(36047, RealBGSSaveFormBuffer_WriteId, BGSSaveFormBuffer_WriteId);
     });

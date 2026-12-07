@@ -42,7 +42,7 @@
 #include <travel/RemoveWaypointEvent.h>
 #include <travel/SetWaypointEvent.h>
 #include <time/TimeScaleEvent.h>
-#include <Structs/GridCellCoords.h>
+#include <core/GridCells.h>
 #include <scripts/PartyNatives.h>
 #include <scripts/SystemQuests.h>
 #include <scripts/SystemQuestLearnedEvent.h>
@@ -785,7 +785,7 @@ uint32_t FakeEngine::LookupCellByCoords(uint32_t aWorldSpaceFormId, int32_t aX, 
 
 uint32_t FakeEngine::CellAt(uint32_t aWorldSpace, const glm::vec3& acPosition) const noexcept
 {
-    const auto cAt = GridCellCoords::CalculateGridCellCoords(acPosition.x, acPosition.y);
+    const auto cAt = GridCells::At(acPosition.x, acPosition.y);
     // Native movement resolves an already known cell; the bridge lookup can load one from disk.
     for (const auto& [cId, cCell] : Exteriors)
         if (cCell.WorldSpace == aWorldSpace && cCell.X == cAt.X && cCell.Y == cAt.Y)
@@ -801,7 +801,7 @@ void FakeEngine::LoadAroundPlayer(uint32_t aFrom)
     if (const auto cCentre = Exteriors.find(cPlayer.Cell); cCentre != Exteriors.end())
         for (const auto& [cId, cCell] : Exteriors)
             if (cCell.WorldSpace == cCentre->second.WorldSpace &&
-                GridCellCoords::IsCellInGridCell({cCell.X, cCell.Y}, {cCentre->second.X, cCentre->second.Y}))
+                GridCells::InLoadedGrid({cCell.X, cCell.Y}, {cCentre->second.X, cCentre->second.Y}))
                 cells.insert(cId);
     std::set<uint32_t> left = std::exchange(m_playerCells, cells);
     left.insert(aFrom);

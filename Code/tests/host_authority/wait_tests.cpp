@@ -1,5 +1,5 @@
 #include "session.h"
-#include <Messages/WaitMessages.h>
+#include <Structs/TimeMessages.h>
 
 namespace
 {

@@ -1,6 +1,7 @@
 #include <tools/HostDevTools.h>
 
-#include <Messages/Relayed.h>
+#include <Structs/ToolMessages.h>
+#include <Structs/TravelMessages.h>
 #include <tools/DevCommands.h>
 #include <core/HostChat.h>
 #include <core/HostRouter.h>

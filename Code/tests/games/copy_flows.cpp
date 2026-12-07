@@ -10,7 +10,7 @@
 #include <characters/HeldCopyComponent.h>
 #include <dialogue/DialogueEvent.h>
 #include <core/PlayerLooksChangeEvent.h>
-#include <Messages/PlayerLevelRequest.h>
+#include <Structs/SessionMessages.h>
 
 #include <ranges>
 #include <thread>

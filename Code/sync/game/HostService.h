@@ -7,10 +7,10 @@
 #include <string>
 #include <network/ENetInterface.h>
 #include <join/IJoinBridge.h>
-#include <Messages/AuthenticationRequest.h>
+#include <Structs/JoinMessages.h>
 #include <spdlog/spdlog.h>
 #include <NoCopyMove.h>
-#include <Messages/RelayedMessages.h>
+#include <Structs/ScriptMessages.h>
 #include <Structs/ScriptValue.h>
 
 #include <chrono>

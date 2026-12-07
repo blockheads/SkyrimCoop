@@ -8,8 +8,7 @@
 #include <set>
 #include <vector>
 #include <unordered_map>
-#include <Messages/Relayed.h>
-#include <Messages/RelayedMessages.h>
+#include <Structs/ScriptMessages.h>
 
 struct HostRouter;
 struct HostCharacters;

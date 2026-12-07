@@ -2,7 +2,7 @@
 
 #include <core/Listen.h>
 #include <core/MainLoopTasks.h>
-#include <Messages/RelayedMessages.h>
+#include <Structs/PhysicsMessages.h>
 #include <physics/BodyPlayback.h>
 #include <physics/RestPlacer.h>
 

@@ -1,7 +1,7 @@
 #pragma once
 
 #include <core/Listen.h>
-#include <Messages/WaitMessages.h>
+#include <Structs/TimeMessages.h>
 #include <NoCopyMove.h>
 
 struct World;

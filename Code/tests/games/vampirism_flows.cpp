@@ -1,6 +1,7 @@
 // Vampirism is each player's own (docs/design/system-quests.md): a guest's disease turns the guest only, through its
 // own instance of PlayerVampireQuest; each player hungers on its own; the story's cure cures them all; a guest's
 // vampirism is kept in its record.
+#include <core/SystemQuestBlob.h>
 #include "Fixtures.h"
 
 #include <scripts/SystemQuests.h>
@@ -210,8 +211,8 @@ SCENARIO("A guest's vampirism is kept across leaving and joining again", "[vampi
         [&] {
             const PlayerRecord* cpKept = host.ctx().at<SaveService>().GetRecords().Find(guest.ctx().at<JoinService>().CharacterId());
             const auto cQuests = cpKept ? cpKept->Extras.find(SystemQuestState::kExtra) : std::map<std::string, std::string>::const_iterator{};
-            const auto cState = cpKept && cQuests != cpKept->Extras.end() ? SystemQuestState::Decode(cQuests->second) : std::nullopt;
-            const auto* cpQuest = cState ? cState->Find(GameId(0, kVampireQuest)) : nullptr;
+            const auto cState = cpKept && cQuests != cpKept->Extras.end() ? SystemQuestBlob::Decode(cQuests->second) : std::nullopt;
+            const auto* cpQuest = cState ? SystemQuestBlob::Find(*cState, GameId(0, kVampireQuest)) : nullptr;
             return cpQuest && std::ranges::any_of(cpQuest->Variables, [](const auto& acVariable) {
                        return acVariable.Name == "VampireStatus" && acVariable.Value == ScriptValue{int32_t{1}};
                    });

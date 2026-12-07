@@ -1,7 +1,7 @@
 #pragma once
 
 #include <network/ENetInterface.h>
-#include <Messages/NotifyPartyTravel.h>
+#include <Structs/TravelMessages.h>
 
 #include <NoCopyMove.h>
 
@@ -63,7 +63,7 @@ private:
     void OnEnterCell(const EnterCellRequest& acRequest, ConnectionId_t aSender) noexcept;
     // /tpa: everyone else goes to the sender's spot; the tether's last place becomes it.
     void OnPartySummon(const PartySummonRequest& acRequest, ConnectionId_t aSender) noexcept;
-    // Indoors anywhere; outdoors within the host's player's loaded grid (GridCellCoords::IsCellInGridCell).
+    // Indoors anywhere; outdoors within the host's player's loaded grid (GridCells::InLoadedGrid).
     [[nodiscard]] bool InHostGrid(const Vector3_NetQuantize& acPosition) const noexcept;
     // A player that joined where the host is not, or outdoors out of its grid, goes there (the party tether).
     void BringToParty(ConnectionId_t aPlayer) noexcept;

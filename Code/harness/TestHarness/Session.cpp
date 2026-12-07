@@ -4,8 +4,8 @@
 #include <ports/IActorBridge.h>
 #include <ports/IFormBridge.h>
 #include <ports/IPlayerBridge.h>
-#include <Messages/AuthenticationRequest.h>
-#include <Messages/AnnounceCharacterRequest.h>
+#include <Structs/JoinMessages.h>
+#include <Structs/CharacterMessages.h>
 #include <core/RunningGame.h>
 #include <animation/AnimationSystem.h>
 #include <Structs/GameVersions.h>

@@ -1,7 +1,7 @@
 
 #include <core/TransportService.h>
 
-#include <Messages/Delivery.h>
+#include <core/Delivery.h>
 
 #include <core/ConnectedEvent.h>
 #include <core/JoinRefusal.h>
@@ -15,11 +15,12 @@
 #include <ports/IFormBridge.h>
 #include <ports/IWorldBridge.h>
 
-#include <Messages/AuthenticationRequest.h>
-#include <Messages/NotifyMessageFactory.h>
+#include <Structs/JoinMessages.h>
+#include <Wire/NotifyMessageFactory.h>
 #include <core/HostNetwork.h>
-#include <Messages/NotifySettingsChange.h>
-#include <Messages/Relayed.h>
+#include <Structs/SessionMessages.h>
+#include <Structs/ItemMessages.h>
+#include <Structs/TimeMessages.h>
 #include <network/Packet.h>
 
 #include <core/RunningGame.h>

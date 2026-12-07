@@ -1,13 +1,13 @@
 // Every name in a session on every game: players' copies, the party's lists, NPC copies (docs/re/systems/names.md).
+#include <core/CopyRecords.h>
 #include "Fixtures.h"
 #include <join/GameLoadedEvent.h>
 #include <mounts/MountEvent.h>
 #include <join/JoinService.h>
 #include <join/SaveService.h>
-#include <Messages/NotifyCharacterSpawn.h>
-#include <Messages/WorldState.h>
+#include <Structs/CharacterMessages.h>
+#include <Structs/WorldMessages.h>
 #include <core/SessionIds.h>
-#include <Messages/Relayed.h>
 #include <algorithm>
 #include <core/SessionService.h>
 #include <core/TransportService.h>
@@ -67,7 +67,7 @@ struct SpawnsHeard
     }
     void On(const NotifyCharacterSpawn& acSpawn)
     {
-        if (const RecordPart* cpName = acSpawn.Record.Find(RecordKind::kName))
+        if (const RecordPart* cpName = FindPart(acSpawn.Record, RecordKind::kName))
             Names.push_back(cpName->Bytes);
     }
     [[nodiscard]] bool Named(const std::string& acName) const { return std::ranges::find(Names, acName) != Names.end(); }

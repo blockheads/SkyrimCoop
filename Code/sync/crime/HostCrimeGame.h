@@ -1,7 +1,7 @@
 #pragma once
 
 #include <crime/DetectionRules.h>
-#include <Messages/CrimeMessages.h>
+#include <Structs/CrimeMessages.h>
 
 #include <cstdint>
 #include <functional>

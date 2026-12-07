@@ -1,3 +1,4 @@
+#include <core/PlayerOwn.h>
 #include <core/CharacterRecords.h>
 
 #include <Wire/Serialization.h>
@@ -70,7 +71,7 @@ void CharacterRecords::Settle(uint64_t aId, Clock::time_point aNow) noexcept
     if (cReceived == m_received.end())
         return;
     if (const auto it = m_records.find(aId); it != m_records.end())
-        it->second.Own.Age(SecondsBetween(cReceived->second, aNow));
+        PlayerOwn::Age(it->second.Own, SecondsBetween(cReceived->second, aNow));
     m_received.erase(cReceived);
 }
 
@@ -110,18 +111,18 @@ std::string CharacterRecords::Encode(Clock::time_point aNow) const noexcept
         if (const auto cReceived = m_received.find(cKey); cReceived != m_received.end())
         {
             PlayerRecord aged = cRecord;
-            aged.Own.Age(SecondsBetween(cReceived->second, aNow));
-            aged.Serialize(recordWriter);
+            PlayerOwn::Age(aged.Own, SecondsBetween(cReceived->second, aNow));
+            Wire::Write(recordWriter, aged);
         }
         else
-            cRecord.Serialize(recordWriter);
+            Wire::Write(recordWriter, cRecord);
         Serialization::WriteVarInt(writer, recordWriter.Size());
         writer.WriteBytes(std::span(one.GetData(), recordWriter.Size()));
     }
     Serialization::WriteVarInt(writer, m_storySpells.size());
     for (const auto& [cSpell, cAdded] : m_storySpells)
     {
-        cSpell.Serialize(writer);
+        Wire::Write(writer, cSpell);
         Serialization::WriteBool(writer, cAdded);
     }
     return {reinterpret_cast<const char*>(buffer.GetData()), writer.Size()};
@@ -156,7 +157,13 @@ bool CharacterRecords::Decode(std::string_view aData, uint32_t aVersion) noexcep
         }
         Wire::Buffer::Reader recordReader(std::span(reinterpret_cast<const uint8_t*>(aData.data()) + cStart, size));
         PlayerRecord record;
-        record.Deserialize(recordReader, aVersion >= 4);
+        Wire::Read(recordReader, record, aVersion);
+        if (recordReader.Failed())
+        {
+            // Cut short: its own state is not applied in part (cooldowns and timed effects would be cleared).
+            spdlog::warn("CharacterRecords: record {} of {} ('{}') ends early, its own state dropped", i + 1, count, record.Name);
+            record.Own = {};
+        }
         if (aVersion < 5)
             FromKey(record);
         Put(std::move(record));
@@ -192,7 +199,7 @@ std::string CharacterRecords::EncodeOne(const PlayerRecord& acRecord) noexcept
     Wire::Buffer buffer;
     Wire::Buffer::Writer writer(&buffer);
     Serialization::WriteVarInt(writer, kVersion);
-    acRecord.Serialize(writer);
+    Wire::Write(writer, acRecord);
     return {reinterpret_cast<const char*>(buffer.GetData()), writer.Size()};
 }
 
@@ -203,7 +210,7 @@ std::optional<PlayerRecord> CharacterRecords::DecodeOne(std::string_view aData) 
     if (!Serialization::TryReadVarInt(reader, version) || version != kVersion)
         return std::nullopt;
     PlayerRecord record;
-    record.Deserialize(reader);
+    Wire::Read(reader, record);
     if (!record.CharacterId)
         return std::nullopt;
     return record;

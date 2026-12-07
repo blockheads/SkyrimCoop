@@ -2,10 +2,9 @@
 
 #include <ports/IHostEngine.h>
 #include <crime/DetectionRules.h>
-#include <Messages/CellStateRequest.h>
+#include <Structs/WorldMessages.h>
 #include <Bridges/BodyReads.h>
 #include <physics/PhysicsBodies.h>
-#include <Messages/WorldState.h>
 #include <game/HostGame.h>
 #include <Structs/GameId.h>
 

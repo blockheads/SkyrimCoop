@@ -1,12 +1,11 @@
 #include <DragonSouls.h>
 
 #include <Actor.h>
-#include <HookSwitch.h>
-
 #include <utility>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <VersionDb.h>
+#include <HookSwitch.h>
 
 namespace DragonSouls
 {
@@ -15,8 +14,7 @@ namespace
 thread_local bool t_silent = false;
 
 // ActorValueUpdateSinks[133], from Actor::SendActorValueUpdate (38470).
-using TSoulSink = void(Actor*, uint32_t aValue, float aOld, float aDelta, Actor* apCause);
-TSoulSink* RealSoulSink = nullptr;
+Hooks::Trampoline<void(Actor*, uint32_t aValue, float aOld, float aDelta, Actor* apCause)> RealSoulSink;
 
 void HookSoulSink(Actor* apActor, uint32_t aValue, float aOld, float aDelta, Actor* apCause)
 {
@@ -26,7 +24,7 @@ void HookSoulSink(Actor* apActor, uint32_t aValue, float aOld, float aDelta, Act
 
 Hooks::Initializer s_hooks([]() {
     const HookGate cGate(__FILE__);
-    HOOK_ID(38505, &RealSoulSink, HookSoulSink);
+    HOOK_ID(38505, RealSoulSink, HookSoulSink);
 });
 } // namespace
 

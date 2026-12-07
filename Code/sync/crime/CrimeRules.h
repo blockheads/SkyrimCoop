@@ -2,12 +2,47 @@
 
 // CrimeBridge::Judge's checks with no engine (docs/re/systems/crime.md, "A created item's theft names its owner"):
 // UnitTests check them; the bridge and GameTests' fake follow them.
-#include <Messages/CrimeMessages.h>
+#include <Structs/CrimeMessages.h>
 #include <cstdint>
 #include <map>
 
 namespace CrimeRules
 {
+// A guest's crime the host can judge: an action with what it names, counts the native item calls take.
+[[nodiscard]] inline bool ValidRequest(const CrimeRequest& acRequest) noexcept
+{
+    if (!acRequest.Sequence || (!acRequest.Target && !acRequest.TargetActor))
+        return false;
+    switch (acRequest.Action)
+    {
+    case CrimeAction::Theft:
+        return acRequest.Item && acRequest.Count && acRequest.Count <= 0x7FFFFFFFu;
+    case CrimeAction::Pickpocket:
+        return true; // the caught alarm (PickpocketAlarm 37423) names only its victim: nothing was taken
+    case CrimeAction::Lockpick:
+        return acRequest.Count != 0;
+    case CrimeAction::PayFine:
+        return bool(acRequest.Target);
+    case CrimeAction::ContainerTheft:
+    {
+        size_t entries = acRequest.Items.size();
+        if (!entries || entries > CrimeRequest::kMaxEntries)
+            return false;
+        for (const auto& line : acRequest.Items)
+        {
+            entries += line.Owners.size();
+            if (!line.Item.BaseId || line.Item.Count <= 0 || entries > CrimeRequest::kMaxEntries)
+                return false;
+            for (const auto& owner : line.Owners)
+                if (!owner.Count || owner.Count > 0x7FFFu) // native ExtraCount is signed 16-bit
+                    return false;
+        }
+        return true;
+    }
+    }
+    return false;
+}
+
 // What Judge checks of a guest's crime's target before the native call.
 struct Checks
 {

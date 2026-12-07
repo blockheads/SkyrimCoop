@@ -9,18 +9,11 @@
 #include <scripts/OwnEvents.h>
 #include <scripts/PartyNatives.h>
 #include <Papyrus/BodyScripts.h>
-#include <core/EngineNames.h>
-#include <HookSwitch.h>
 #include <Misc/GameVM.h>
 #include <core/World.h>
 
 #include <atomic>
-#include <map>
-#include <mutex>
-#include <vector>
-#include <Hooks/FunctionHook.h>
-#include <Hooks/Initializer.h>
-#include <VersionDb.h>
+#include <HookSwitch.h>
 
 namespace PlayerNatives
 {
@@ -37,8 +30,7 @@ OwnEvents::OwnQuests s_ownQuests;
 
 // TESQuest::EnsureQuestStarted (25003, CommonLibSSE-NG `EnsureQuestStarted(bool& a_result, bool a_startNow)`): every
 // start, Quest.Start's and the engine's.
-using TQuestStarted = bool(TESQuest*, bool*, bool);
-TQuestStarted* RealQuestStarted = nullptr;
+Hooks::Trampoline<bool(TESQuest*, bool*, bool)> RealQuestStarted;
 
 bool HookQuestStarted(TESQuest* apThis, bool* apResult, bool aNow)
 {
@@ -53,7 +45,7 @@ bool HookQuestStarted(TESQuest* apThis, bool* apResult, bool aNow)
 
 Hooks::Initializer s_hooks([]() {
     const HookGate cGate(__FILE__);
-    HOOK_ID(25003, &RealQuestStarted, HookQuestStarted);
+    HOOK_ID(25003, RealQuestStarted, HookQuestStarted);
 });
 
 // The call goes out with the stack waiting, as on a latent native (NativeFunctionBase::Call 104651: 104851, then
@@ -70,7 +62,6 @@ BSScript::CallResult Wait(BSScript::IFunction* apFunction, BSScript::Stack& aSta
     World::Post(std::move(aEvent));
     return BSScript::CallResult::kInProgress;
 }
-
 
 } // namespace
 

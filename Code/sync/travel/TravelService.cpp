@@ -8,10 +8,9 @@
 #include <core/PlayerTravelQueuedEvent.h>
 #include <travel/PartySummonCommandEvent.h>
 #include <core/SessionNoticeEvent.h>
-#include <Messages/TravelMessages.h>
+#include <Structs/TravelMessages.h>
 
-#include <Messages/NotifyPartyTravel.h>
-#include <Structs/GridCellCoords.h>
+#include <core/GridCells.h>
 
 #include <ports/IActorBridge.h>
 #include <ports/IFormBridge.h>
@@ -39,8 +38,8 @@ bool SamePlace(const GameId& acWorldSpaceA, const GameId& acCellA, const glm::ve
         return false;
     if (!acWorldSpaceA)
         return acCellA == acCellB;
-    return GridCellCoords::IsCellInGridCell(GridCellCoords::CalculateGridCellCoords(acPositionA.x, acPositionA.y),
-                                            GridCellCoords::CalculateGridCellCoords(acPositionB.x, acPositionB.y));
+    return GridCells::InLoadedGrid(GridCells::At(acPositionA.x, acPositionA.y),
+                                            GridCells::At(acPositionB.x, acPositionB.y));
 }
 } // namespace
 
@@ -69,8 +68,8 @@ bool TravelService::IsAroundPlayer(const GameId& acWorldSpaceId, const GameId& a
         return false;
     float x, y, z;
     m_playerBridge.GetPlayerPosition(x, y, z);
-    return GridCellCoords::IsCellInGridCell(GridCellCoords::CalculateGridCellCoords(acPosition.x, acPosition.y),
-                                            GridCellCoords::CalculateGridCellCoords(x, y));
+    return GridCells::InLoadedGrid(GridCells::At(acPosition.x, acPosition.y),
+                                            GridCells::At(x, y));
 }
 
 bool TravelService::OnSpot(const glm::vec3& acSpot) const noexcept
@@ -85,7 +84,7 @@ uint32_t TravelService::CellAt(const GameId& acWorldSpaceId, const GameId& acCel
 {
     if (!acWorldSpaceId)
         return ToGame(acCellId);
-    const GridCellCoords cCoordinates = GridCellCoords::CalculateGridCellCoords(acPosition.x, acPosition.y);
+    const GridCells::Cell cCoordinates = GridCells::At(acPosition.x, acPosition.y);
     return m_formBridge.LookupCellByCoords(ToGame(acWorldSpaceId), cCoordinates.X, cCoordinates.Y);
 }
 
@@ -178,13 +177,13 @@ void TravelService::OnSummonCommand(const PartySummonCommandEvent&) noexcept
         return;
     }
     PartySummonRequest request;
-    request.Destination.WorldSpaceId = *cWorld;
-    request.Destination.CellId = *cCell;
+    request.WorldSpaceId = *cWorld;
+    request.CellId = *cCell;
     // Onto our player's spot, as a door's arrival: the stack lets everyone pass through until each walks off.
     glm::vec3 spot;
     m_playerBridge.GetPlayerPosition(spot.x, spot.y, spot.z);
-    request.Destination.Position = spot;
-    request.Destination.Heading = m_playerBridge.GetPlayerHeading();
+    request.Position = spot;
+    request.Heading = m_playerBridge.GetPlayerHeading();
     m_transport.Send(request);
     // We never travel, so our game stacks here too: the others' copies land on us.
     StackOn(spot);
@@ -333,10 +332,10 @@ void TravelService::OnTravelQueued(const PlayerTravelQueuedEvent& acEvent) noexc
         if (SamePlace(*cWorld, *cCell, acEvent.Position, cTarget.WorldSpaceId, cTarget.CellId, cTarget.Position))
             return;
     PartyTravelRequest request;
-    request.Destination.WorldSpaceId = *cWorld;
-    request.Destination.CellId = *cCell;
-    request.Destination.Position = acEvent.Position;
-    request.Destination.Heading = acEvent.Heading;
+    request.WorldSpaceId = *cWorld;
+    request.CellId = *cCell;
+    request.Position = acEvent.Position;
+    request.Heading = acEvent.Heading;
     m_transport.Send(request);
     spdlog::info("Party travel: queued destination sent before loading");
 }

@@ -1,5 +1,6 @@
 // Player-made potions' recipes (docs/design/crafted-potions.md): a guest's become the host's, and each game gets the
 // ones it has not had before the host's next message to it.
+#include <core/RecipeBook.h>
 #include "session.h"
 
 namespace
@@ -31,7 +32,7 @@ TEST_CASE("A guest's recipes are the host's; another game gets them before the n
     RecipesRequest brewed;
     brewed.Known = {Fortify()};
     session.Receive(kPeer, brewed);
-    CHECK(session.Recipes.Find(Fortify().Id()) == Fortify());
+    CHECK(session.Recipes.Find(RecipeId(Fortify())) == Fortify());
     CHECK(session.Outbox.empty());
 
     // A message relayed to the others: the recipes first.

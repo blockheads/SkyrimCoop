@@ -7,10 +7,8 @@
 
 #include <items/PartyItems.h>
 #include <items/ContainerTransfers.h>
-#include <Messages/ContainerTransferRequest.h>
-#include <Messages/NotifyChatMessageBroadcast.h>
-#include <Messages/Relayed.h>
-#include <Messages/RequestInventoryChanges.h>
+#include <Structs/ItemMessages.h>
+#include <Structs/SessionMessages.h>
 
 #include <random>
 

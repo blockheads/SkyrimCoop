@@ -17,14 +17,9 @@
 #include <Havok/hkbVariableValueSet.h>
 #include <Havok/hkEventContext.h>
 #include <Havok/bhkWorldM.h>
-#include <Hooks/FunctionHook.h>
-#include <Hooks/Initializer.h>
 #include <Misc/BSFixedString.h>
 #include <core/World.h>
 #include <core/WorldGate.h>
-#include <algorithm>
-#include <string>
-#include <unordered_map>
 
 // The graph input stream's hooks (docs/design/graph-input-stream.md): an owned actor's graph inputs recorded; a copy on
 // the stream driven by its owner's ops instead of its own update and events.

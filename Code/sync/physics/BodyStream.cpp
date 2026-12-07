@@ -90,11 +90,11 @@ std::vector<BodyState> BodyStream::Due(const std::vector<BodyState>& acStates, u
     std::vector<BodyState> due;
     for (const auto& cCandidate : candidates)
     {
-        const auto cBytes = static_cast<float>(cCandidate.pState->WireBytes());
+        const auto cBytes = static_cast<float>(BodyWireBytes(*cCandidate.pState));
         if (m_allowance < cBytes)
             break;
         m_allowance -= cBytes;
-        const BodyState cState = cCandidate.pState->Quantized();
+        const BodyState cState = Wire::Quantized(*cCandidate.pState, 2 * BodyFrame::kWireBytes);
         const auto [it, cNew] = m_sent.try_emplace(cState.Frame.Key);
         Sent& sent = it->second;
         if (cNew)

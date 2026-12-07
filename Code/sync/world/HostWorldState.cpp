@@ -5,7 +5,7 @@
 #include <world/HostWorldGame.h>
 #include <core/HostPlayers.h>
 
-#include <Messages/WorldState.h>
+#include <Structs/WorldMessages.h>
 #include <world/WorldStateLog.h>
 
 #include <bit>

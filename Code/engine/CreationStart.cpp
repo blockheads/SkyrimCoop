@@ -4,19 +4,14 @@
 #include <core/FormIds.h>
 #include <Forms/TESObjectCELL.h>
 #include <TES.h>
-#include <HookSwitch.h>
-#include <Hooks/FunctionHook.h>
-#include <Hooks/Initializer.h>
 #include <Interface/UI.h>
 #include <core/MainLoopTasks.h>
 #include <Papyrus/GlobalCall.h>
 #include <PlayerCharacter.h>
-#include <RTTI.h>
 #include <SaveLoadManager.h>
-#include <VersionDb.h>
 
 #include <atomic>
-#include <memory>
+#include <HookSwitch.h>
 
 namespace CreationStart
 {
@@ -43,8 +38,7 @@ TESObjectCELL* Room() noexcept
     return pMod && pMod->IsLoaded() ? Cast<TESObjectCELL>(TESForm::GetById(pMod->GetFormId(0x800))) : nullptr;
 }
 
-using TChangeName = void(void*, const char*);
-TChangeName* RealChangeName = nullptr;
+Hooks::Trampoline<void(void*, const char*)> RealChangeName;
 
 // Native naming confirmation, not simply a menu disappearing. Unrelated renames pass through unchanged.
 void HookChangeName(void* apMenu, const char* acpName)
@@ -56,7 +50,7 @@ void HookChangeName(void* apMenu, const char* acpName)
 
 Hooks::Initializer s_hooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(52415, &RealChangeName, HookChangeName);
+    HOOK_ID(52415, RealChangeName, HookChangeName);
 });
 
 // IDA 1.6.1170: 55576 reads only the three booleans, writing PlayerCharacter::byCharGenFlag (0xB0A).

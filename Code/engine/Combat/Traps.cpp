@@ -4,26 +4,18 @@
 #include <Combat/HitOwnership.h>
 #include <Events/EventDispatcher.h>
 #include <combat/TrapEvents.h>
-#include <ActorExtension.h>
-#include <HookSwitch.h>
-#include <Hooks/FunctionHook.h>
-#include <Hooks/Initializer.h>
-#include <RTTI.h>
 #include <core/RunnerService.h>
 #include <core/TransportService.h>
 #include <combat/TrapRules.h>
 #include <Combat/WorldHits.h>
-#include <VersionDb.h>
 #include <core/World.h>
-
-#include <algorithm>
+#include <HookSwitch.h>
 
 namespace
 {
 // The VM's sink on TESTrapHitEvent (53999): OnTrapHitStart, OnTrapHitStop, OnTrapHit on the trap's scripts. Raised in
 // the physics step.
-using TTrapHitSink = uint32_t(void*, const TESTrapHitEvent*, void*);
-TTrapHitSink* RealTrapHitSink = nullptr;
+Hooks::Trampoline<uint32_t(void*, const TESTrapHitEvent*, void*)> RealTrapHitSink;
 
 thread_local bool t_fromRequest = false;
 
@@ -56,8 +48,7 @@ uint32_t HookTrapHitSink(void* apThis, const TESTrapHitEvent* apEvent, void* apS
 }
 
 // Actor::DoTrap1 (37509, TESObjectREFR vfunc 0x58, void): a script's ProcessTrapHit on the actor.
-using TDoTrap = void(Actor*, TrapData&);
-TDoTrap* RealDoTrap = nullptr;
+Hooks::Trampoline<void(Actor*, TrapData&)> RealDoTrap;
 
 void HookDoTrap(Actor* apThis, TrapData& arData)
 {
@@ -81,8 +72,8 @@ void HookDoTrap(Actor* apThis, TrapData& arData)
 
 Hooks::Initializer s_trapHooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(53999, &RealTrapHitSink, HookTrapHitSink);
-    HOOK_ID(37509, &RealDoTrap, HookDoTrap);
+    HOOK_ID(53999, RealTrapHitSink, HookTrapHitSink);
+    HOOK_ID(37509, RealDoTrap, HookDoTrap);
 });
 } // namespace
 

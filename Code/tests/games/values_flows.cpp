@@ -1,7 +1,7 @@
 // Actor values across games (ActorValueService): an owner's health lost and regained shows on its copies.
 #include "Fixtures.h"
 #include <characters/ReferenceLoadedEvent.h>
-#include <Messages/Relayed.h>
+#include <Structs/ActorStateMessages.h>
 #include <core/FormIdComponent.h>
 #include <core/LocalComponent.h>
 #include <core/RemoteComponent.h>

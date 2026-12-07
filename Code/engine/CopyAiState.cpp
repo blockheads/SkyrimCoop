@@ -1,5 +1,3 @@
-#include <HookSwitch.h>
-
 #include <Actor.h>
 #include <Forms/TESQuest.h>
 #include <Forms/TESPackage.h>
@@ -11,13 +9,14 @@
 #include <Hooks/Initializer.h>
 #include <RTTI.h>
 #include <VersionDb.h>
+#include <HookSwitch.h>
 
 
 // The AI state a copy answers from its owner's where the engine asks an object, not a field
 // (docs/design/copy-contract.md, "AI state"; the fields are written by IActorBridge::SetCopyAiFields).
 
 using TGetCurrentScene = BGSScene*(Actor*);
-static TGetCurrentScene* RealGetCurrentScene = nullptr;
+static Hooks::Trampoline<BGSScene*(Actor*)> RealGetCurrentScene;
 
 // Actor::GetCurrentScene (37247, the Actor override of TESObjectREFR vfunc 0x4A): what IsInScene (21682) and
 // Papyrus GetCurrentScene read.
@@ -42,8 +41,7 @@ BGSScene* Actor::GetCurrentScene() const noexcept
     return s_getCurrentScene(const_cast<Actor*>(this));
 }
 
-using TGetCurrentPackage = TESPackage*(const Actor*);
-static TGetCurrentPackage* RealGetCurrentPackage = nullptr;
+static Hooks::Trampoline<TESPackage*(const Actor*)> RealGetCurrentPackage;
 
 // 37399 can return an old ExtraPackage behind the copy's idle placeholder. An owner's explicit none stays none.
 static TESPackage* HookGetCurrentPackage(const Actor* apActor)
@@ -54,8 +52,7 @@ static TESPackage* HookGetCurrentPackage(const Actor* apActor)
                              pPackage ? pPackage->formID : 0) ? pPackage : nullptr;
 }
 
-using TStartCombat = bool(Actor*, Actor* apTarget, void* apGroup);
-static TStartCombat* RealStartCombat = nullptr;
+static Hooks::Trampoline<bool(Actor*, Actor* apTarget, void* apGroup)> RealStartCombat;
 
 // Actor::StartCombat (38561): an NPC's attack runs it on its victim (AIProcess::StartAssault). It decides (ends
 // packages, equips, leaves the scene): never on a copy, whose fight CopyCombatGroups::Hold puts on it.
@@ -73,7 +70,7 @@ static Hooks::Initializer s_copyAiStateHooks(
     []()
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(37247, &RealGetCurrentScene, HookGetCurrentScene);
-        HOOK_ID(37399, &RealGetCurrentPackage, HookGetCurrentPackage);
-        HOOK_ID(38561, &RealStartCombat, HookStartCombat);
+        HOOK_ID(37247, RealGetCurrentScene, HookGetCurrentScene);
+        HOOK_ID(37399, RealGetCurrentPackage, HookGetCurrentPackage);
+        HOOK_ID(38561, RealStartCombat, HookStartCombat);
     });

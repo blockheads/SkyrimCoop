@@ -214,7 +214,7 @@ def scan_our_code():
     pointer = re.compile(r"POINTER_SKYRIMSE\(\s*([^,]+?)\s*,\s*(\w+)\s*,\s*(\d+)\s*\)")
     hook_call = re.compile(r'\bHooks::Hook<\s*(\d+)\s*>\(\s*&\s*(\w+)\s*,\s*&\s*(\w+)\s*,\s*"[^"]*"'
                            r'(?:\s*,\s*(?:true|false))?\s*\)')
-    hook_macro = re.compile(r"\bHOOK_ID(?:_IMMEDIATE)?\(\s*(\d+)\s*,\s*&\s*(\w+)\s*,\s*&?(\w+)\s*\)")
+    hook_macro = re.compile(r"\bHOOK_ID(?:_IMMEDIATE)?\(\s*(\d+)\s*,\s*&?\s*(\w+)\s*,\s*&?(\w+)\s*\)")
     resolve = re.compile(r"\bHooks::Resolve<\s*(\d+)\s*>\(\s*&\s*(\w+)\s*\)")
     uses = defaultdict(list)
     for path in sorted(path for folder in SOURCES for path in folder.rglob("*")):

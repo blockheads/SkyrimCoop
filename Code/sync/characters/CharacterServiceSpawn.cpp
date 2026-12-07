@@ -1,5 +1,6 @@
 // CharacterService: spawning copies, announcing this game's actors, looks and respawns.
 #include <characters/NpcSnapshot.h>
+#include <characters/CharacterSpawn.h>
 #include <GameClock.h>
 #include <characters/ActorPools.h>
 #include <characters/CharacterService.h>
@@ -24,11 +25,8 @@
 #include <core/PlayerLooksChangeEvent.h>
 #include <characters/ActorHeadUpdateEvent.h>
 
-#include <Messages/AnnounceCharacterRequest.h>
-#include <Messages/NotifyCharacterSpawn.h>
-#include <Messages/RequestRespawn.h>
-#include <Messages/NotifyRespawn.h>
-#include <Messages/NotifyPlayerLevel.h>
+#include <Structs/CharacterMessages.h>
+#include <Structs/SessionMessages.h>
 #include <core/CopyRecords.h>
 #include <magic/EffectVisualsService.h>
 
@@ -44,7 +42,6 @@
 #include <core/SessionIds.h>
 #include <core/FormIds.h>
 
-#include <Messages/Relayed.h>
 #include <travel/TravelService.h>
 #include <core/EngineNames.h>
 #include <core/Hosting.h>
@@ -511,7 +508,7 @@ std::vector<NotifyCharacterSpawn> CharacterService::BuildSpawnRequests(uint32_t 
         if (cFormId != m_playerBridge.GetPlayerFormId() && !m_actorBridge.ActorHas3D(cFormId))
             continue;
         if (const auto cAssignment = BuildAnnouncement(cEntity))
-            spawns.push_back(NotifyCharacterSpawn::FromAnnouncement(*cAssignment, cSessionId, m_transport.GetLocalPlayerId()));
+            spawns.push_back(SpawnFromAnnouncement(*cAssignment, cSessionId, m_transport.GetLocalPlayerId()));
     }
 
     return spawns;
@@ -525,7 +522,7 @@ std::optional<NotifyCharacterSpawn> CharacterService::BuildCopySpawn(uint32_t aS
     const auto cAnnouncement = BuildAnnouncement(cEntity);
     if (!cAnnouncement)
         return std::nullopt;
-    auto spawn = NotifyCharacterSpawn::FromAnnouncement(*cAnnouncement, aSessionId, 0);
+    auto spawn = SpawnFromAnnouncement(*cAnnouncement, aSessionId, 0);
     PlaceFromOwner(cEntity, spawn);
     return spawn;
 }

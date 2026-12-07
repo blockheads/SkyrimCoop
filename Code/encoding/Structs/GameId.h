@@ -2,33 +2,30 @@
 
 #include <Wire/Archive.h>
 
-#include <Wire/Buffer.h>
+#include <cstdint>
+#include <functional>
 
-using Wire::Buffer;
-
+// A form from the game's data, the same in every game of the session: its plugin's index in the session (ModId) and
+// its id within that plugin (BaseId). Empty: none.
 struct GameId
 {
     GameId() = default;
-    GameId(uint32_t aModId, uint32_t aBaseId) noexcept;
-    ~GameId() = default;
+    GameId(uint32_t aModId, uint32_t aBaseId) noexcept
+        : BaseId(aBaseId)
+        , ModId(aModId)
+    {
+    }
 
     bool operator==(const GameId&) const noexcept = default;
-
-    operator bool() const noexcept;
-
+    explicit(false) operator bool() const noexcept { return BaseId || ModId; }
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(BaseId, ModId); }
-    COOP_SERIALIZE_FIELDS
-    inline uint64_t LogFormat() const noexcept { return static_cast<uint64_t>(ModId) << 32 | BaseId; }
+    [[nodiscard]] uint64_t LogFormat() const noexcept { return static_cast<uint64_t>(ModId) << 32 | BaseId; }
 
     uint32_t BaseId{};
     uint32_t ModId{};
 };
 
-namespace std
+template <> struct std::hash<GameId>
 {
-template <> class hash<GameId>
-{
-public:
-    size_t operator()(const GameId& gameId) const { return hash<uint32_t>()(gameId.BaseId) ^ (hash<uint32_t>()(gameId.ModId) << 1); }
+    size_t operator()(const GameId& acId) const noexcept { return hash<uint32_t>()(acId.BaseId) ^ (hash<uint32_t>()(acId.ModId) << 1); }
 };
-} // namespace std

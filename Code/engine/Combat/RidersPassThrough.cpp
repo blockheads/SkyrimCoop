@@ -3,16 +3,14 @@
 #include <Actor.h>
 #include <Combat/HitOwnership.h>
 #include <Havok/SwingCast.h>
-#include <HookSwitch.h>
 #include <Hooks/Initializer.h>
 #include <PlayerHands.h>
+#include <HookSwitch.h>
 
 namespace
 {
 // Actor::IsInAttackCone (47297): is aTarget, any reference (not only an actor), within the attack's hit cone.
-using TInAttackCone = bool(Actor* apAttacker, TESObjectREFR* apTarget, const float* apFrom, const float* apTo, void* apAttackData,
-                           float aConeMult, float* apAngle, bool aIgnoreAngleOffset);
-TInAttackCone* RealInAttackCone = nullptr;
+Hooks::Trampoline<bool(Actor* apAttacker, TESObjectREFR* apTarget, const float* apFrom, const float* apTo, void* apAttackData, float aConeMult, float* apAngle, bool aIgnoreAngleOffset)> RealInAttackCone;
 
 bool HookInAttackCone(Actor* apAttacker, TESObjectREFR* apTarget, const float* apFrom, const float* apTo, void* apAttackData, float aConeMult,
                       float* apAngle, bool aIgnoreAngleOffset)
@@ -24,8 +22,7 @@ bool HookInAttackCone(Actor* apAttacker, TESObjectREFR* apTarget, const float* a
 
 // hkpAllCdPointCollector's linear cast (25931), called only by the swing's sweep (38628): its hits on the swinger's
 // fellow rider are taken out, so the sweep takes the next body behind it.
-using TSwingCast = bool(void* apCollector, void* apWorld, const float* apFrom, const float* apDirection, float aLength);
-TSwingCast* RealSwingCast = nullptr;
+Hooks::Trampoline<bool(void* apCollector, void* apWorld, const float* apFrom, const float* apDirection, float aLength)> RealSwingCast;
 
 bool HookSwingCast(void* apCollector, void* apWorld, const float* apFrom, const float* apDirection, float aLength)
 {
@@ -39,6 +36,6 @@ bool HookSwingCast(void* apCollector, void* apWorld, const float* apFrom, const 
 
 static Hooks::Initializer s_ridersPassThroughHooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(47297, &RealInAttackCone, HookInAttackCone);
-    HOOK_ID(25931, &RealSwingCast, HookSwingCast);
+    HOOK_ID(47297, RealInAttackCone, HookInAttackCone);
+    HOOK_ID(25931, RealSwingCast, HookSwingCast);
 });

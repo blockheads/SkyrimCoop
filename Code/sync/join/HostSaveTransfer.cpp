@@ -3,8 +3,8 @@
 #include <join/HostJoinGame.h>
 #include <core/HostNetwork.h>
 
-#include <Messages/AuthenticationResponse.h>
-#include <Messages/DeathMessages.h>
+#include <Structs/JoinMessages.h>
+#include <Structs/DeathMessages.h>
 
 #include <algorithm>
 

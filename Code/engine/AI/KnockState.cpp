@@ -3,13 +3,12 @@
 #include <Actor.h>
 #include <ActorExtension.h>
 #include <items/Overrides.h>
-#include <HookSwitch.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
+#include <HookSwitch.h>
 
 // AIProcess::UpdateKnockState (39896): the timer/stillness chooses a get-up; graph lead-in and get-up still run.
-using TUpdateKnockState = void(AIProcess*, Actor*);
-static TUpdateKnockState* RealUpdateKnockState = nullptr;
+static Hooks::Trampoline<void(AIProcess*, Actor*)> RealUpdateKnockState;
 
 static void HookUpdateKnockState(AIProcess* apProcess, Actor* apActor)
 {
@@ -30,5 +29,5 @@ void PrepareCopyGetUp(Actor& aActor) noexcept
 
 static Hooks::Initializer s_knockStateHooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(39896, &RealUpdateKnockState, HookUpdateKnockState);
+    HOOK_ID(39896, RealUpdateKnockState, HookUpdateKnockState);
 });

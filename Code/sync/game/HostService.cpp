@@ -44,8 +44,13 @@
 #include <tools/DevCommands.h>
 #include <core/RunningGame.h>
 #include <Structs/GameVersions.h>
-#include <Messages/Relayed.h>
-#include <Messages/SummonRequest.h>
+#include <Structs/CharacterMessages.h>
+#include <Structs/CombatMessages.h>
+#include <Structs/CrimeMessages.h>
+#include <Structs/ItemMessages.h>
+#include <Structs/MagicMessages.h>
+#include <Structs/ScriptMessages.h>
+#include <Structs/WorldMessages.h>
 #include <core/CreatedIds.h>
 #include <core/ScriptValues.h>
 #include <scripts/PlayerNatives.h>

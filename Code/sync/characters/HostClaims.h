@@ -2,8 +2,7 @@
 
 #include <network/ENetInterface.h>
 #include <NoCopyMove.h>
-#include <Messages/Payloads.h>
-#include <Messages/RelayedMessages.h>
+#include <Structs/CharacterMessages.h>
 
 #include <functional>
 #include <unordered_map>

@@ -17,9 +17,8 @@
 #include <travel/PartySummonCommandEvent.h>
 #include <Interface/MenuCursor.h>
 #include <Interface/UI.h>
-#include <Messages/NotifyChatMessageBroadcast.h>
-#include <Messages/Relayed.h>
-#include <Messages/SendChatMessageRequest.h>
+#include <Structs/SessionMessages.h>
+#include <Structs/ItemMessages.h>
 #include <join/JoinService.h>
 #include <join/SteamService.h>
 #include <core/SessionService.h>

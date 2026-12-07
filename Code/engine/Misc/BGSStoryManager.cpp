@@ -17,8 +17,7 @@ namespace
 std::atomic<bool> s_picksQuests{true};
 // BGSStoryManager::ProcessEvent (32372): walks the story tree for one event and adds the quests it starts to
 // apStartQuests; BGSStoryTeller::Update (32483) then starts them and ends the event unless it timed out.
-using TProcessEvent = uint64_t(void* apThis, const BGSStoryEvent* apEvent, void* apTimer, bool* apTimedOut, bool* apUnk, bool* apUnk2, void* apStartQuests);
-TProcessEvent* RealProcessEvent = nullptr;
+Hooks::Trampoline<uint64_t(void* apThis, const BGSStoryEvent* apEvent, void* apTimer, bool* apTimedOut, bool* apUnk, bool* apUnk2, void* apStartQuests)> RealProcessEvent;
 
 uint64_t HookProcessEvent(void* apThis, const BGSStoryEvent* apEvent, void* apTimer, bool* apTimedOut, bool* apUnk, bool* apUnk2, void* apStartQuests)
 {
@@ -71,7 +70,7 @@ Hooks::Initializer s_storyManagerHooks(
     []()
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(32372, &RealProcessEvent, HookProcessEvent);
+        HOOK_ID(32372, RealProcessEvent, HookProcessEvent);
         POINTER_SKYRIMSE(uint8_t, s_nodeVisitor, 32429);
         POINTER_SKYRIMSE(uint8_t, s_questVisitor, 32430);
         if (IsParamsCall(s_nodeVisitor.Get(), 0x19D))

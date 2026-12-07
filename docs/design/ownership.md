@@ -1,0 +1,198 @@
+# Ownership: proof to act
+
+The plan (2026-12-07), written to be implemented one PR at a time by an agent that follows it literally. Built and
+proven: the lease and `OwnedActor` for kill moves only (GameTests `[kill-move]`, the duo's `kill-moves-cross`,
+`kill-move-drops-at-blow`, `kill-moves-by-weapon`). Everything else here is not built.
+
+The numbers and tables come from two inventories read by agents, not re-checked line by line:
+[`ownership-inventory-sync.md`](ownership-inventory-sync.md) (every port method and check site in `Code/sync`) and
+[`ownership-inventory-engine.md`](ownership-inventory-engine.md) (every `IsCopy()` / `IsLocal()` in `Code/engine`).
+Each PR re-reads its own rows before changing them.
+
+## The rule
+
+Code that acts on an actor takes proof of which side of it this game has. The proof is made where it is used, by one
+maker, and never kept.
+
+```
+make (the bridge: it reads the engine's flag)
+  bridge.Own(formId)   -> optional<OwnedActor>    this game simulates it (also with no session)
+  bridge.Copy(formId)  -> optional<CopyActor>     another game's: this game only shows it
+
+use
+  owner's acts:  bridge.ActorPerformPlainly(const OwnedActor&, ...)   cannot be called for a copy
+  copy's acts:   bridge.SetActorHidden(const CopyActor&, ...)         cannot be called for an owner
+  reads, and acts right for both:  by form id, as today
+```
+
+What this buys, plainly: a wrong-side call stops compiling, and the 10 acting calls that test nothing today get a test.
+It does not shrink the code: of 122 ownership tests in `Code/sync`, 37 become a `Own()` / `Copy()` call, 10 are the
+places ownership changes, and 75 route data and stay.
+
+## Decisions (made; do not reopen in a PR)
+
+1. **The engine's flag is the truth for a token.** `ActorExtension::IsCopy()` is one bit, `IsLocal()` is its
+   negation, and every write comes from `Code/sync/characters` through `SetActorCopy` (7 callers) or from
+   `Actor::Create`. The components (`LocalComponent`, `RemoteComponent`) keep routing data. Why not the components: a
+   held copy has neither and no session id but is acted on, and a spawning copy is acted on about 15 times before its
+   `RemoteComponent` exists (`CharacterServiceSpawn.cpp:142` to `:207`).
+2. **A token holds a form id only.** `OwnedActor::SessionId()` goes; `ClaimService::Borrow` looks the session id up.
+3. **Owned means "not a copy"**, with or without a session: an offline actor is owned, as `IsLocal()` says today.
+   Nothing may start to require a session where it did not.
+4. **The maker is the bridge**: two non-virtual methods on `IActorIdentity` (`Own`, `Copy`), built on its
+   `ActorExists` and `IsActorCopy`. `ClaimService::Own` goes.
+5. **Sites that ask both the flag and a component** (a reused form id: `CharacterService.cpp:211`, `:407+410`,
+   `:511+521`, `ActorStateService.cpp:91+108`) keep both tests. The component test is routing.
+6. **EITHER and READ methods stay on form ids.** So does `DeleteActor` on an actor in no session.
+7. **An acting call that made no test before**: its caller makes the token and skips the call with a `spdlog::debug`
+   line when there is none. That is a behaviour change: each is listed in its phase and needs its feature's flows green.
+8. **Hooks that weigh two actors or a rule's input stay as they are** (listed in phase 5).
+9. **Bodies get the token, not the lease.** Their protocol (`BodyAuthority`, Fiedler's numbers) does not change.
+
+## The two protocols behind the one rule
+
+```
+actors: a lease (ClaimService::Borrow, HostClaims)      bodies: touch and number (BodyAuthority)
+  ask the host, begin at once                             take at the touch, no message of its own
+  pending -> held | refused                               AuthSeq / HoldSeq ride the body's own stream
+  refused: undo what began                                the newer number wins, the loser is corrected
+  one action, seconds, a handful at once                  hundreds of bodies, spreading by contact
+  given back by letting the lease go                      given back by coming to rest
+```
+
+An actor cannot be taken silently (its AI and scripts are the host's; a take is `CharacterService::TakeOwnership`), so
+the host answers. A body cannot wait a round trip, so its claim rides its state.
+
+## Every PR, the same way
+
+1. Read this phase's rows in the inventory and each method's callers again (`grep -rn "MethodName(" Code`), the
+   engine's too: the sync inventory read only `Code/sync` callers.
+2. Change the port's signature, its two implementations (`Code/engine/Bridges/`, `Code/tests/games/Fake*.cpp`), then
+   each caller. A caller makes its token on the line before the call:
+   ```cpp
+   if (const auto cCopy = m_actorBridge.Copy(cFormId))
+       m_actorBridge.SetActorHidden(*cCopy, true);
+   ```
+   A test the caller already made with `IsActorCopy` on the same form id becomes that `Copy()` / `Own()`.
+3. No token as a struct member, a container element, a lambda capture that outlives the frame, or a function's return
+   value other than the maker's.
+4. No behaviour change beyond decision 7. If a caller holds the wrong side (an owned actor reaches a COPY method), stop:
+   the class in the inventory is wrong. Mark the method EITHER in the inventory, leave it on form ids, say so in the PR.
+5. Build and run, in this order, `-j8`: `GameTests`, `UnitTests`, `HostAuthorityTests`, then
+   `scripts/xmake-msvc.sh build -j8 SkyrimCoopPlugin`, then `scripts/check.sh`.
+6. The duo: `scripts/coop_test.py affected` names the scenarios; run those. No full suite.
+7. Update the inventory's rows (done / EITHER) and `docs/progress.md`. Leave it uncommitted for review unless told.
+
+Stop and ask when: a method has callers on both sides; a flow fails and the cause is not the missing token; a
+conversion needs a token kept across frames; a hook in phase 5 is not in its "yes" list.
+
+## Phases
+
+### 1. Land what is built
+`OwnedActor`, `Lease`, `KillMoveService` on them (this branch). Nothing to do but ship.
+
+### 2. The tokens, finished
+- `Code/sync/core/OwnedActor.h` becomes `ActorProof.h`: `OwnedActor` and `CopyActor`, each a form id, private
+  constructor, `friend class IActorIdentity`.
+- `IActorIdentity`: `[[nodiscard]] std::optional<OwnedActor> Own(uint32_t) const noexcept` and `Copy(...)`, non-virtual,
+  from `ActorExists` and `IsActorCopy`.
+- `ClaimService::Own` goes; `Borrow` takes `const OwnedActor&` and finds the session id (`Utils::GetSessionIdByFormId`),
+  returning an ended lease when there is none.
+- `KillMoveService` and `IActorCombat`'s two converted methods follow.
+- Tests: a `UnitTests` case beside the header (owned, copy, missing actor, a held copy is a copy); `[kill-move]` green.
+
+### 3. The ports, a feature a PR (103 acting methods: 73 COPY, 10 OWNED, 14 EITHER, 6 UNSURE)
+In this order; each row is one PR. "Adds a test" lists decision 7's sites.
+
+| PR | Port | Converts | Adds a test at |
+|---|---|---|---|
+| 3a | `IActorCombat` | the 6 OWNED left, 3 COPY | none |
+| 3b | `IActorSpeech`, `IDialogueBridge` | 3 COPY | `GuestDialogue.cpp:105,138,176,178` |
+| 3c | `IActorMovement`, `IActorAnimation` | 4 COPY | none |
+| 3d | `IActorState` | 8 COPY | `ActorValueService.cpp:416` (a held blow, applied frames after its test) |
+| 3e | `IActorMagic` | 8 COPY | `MagicService.cpp:127-179`, `:230-238`, `:422-437`, `EffectVisualsService.cpp:225` |
+| 3f | `ICrimeBridge`, `IActorItems` | 4 COPY | `CrimeService.cpp:44,50,65,71` |
+| 3g | `IAnimationBody` | 13 COPY; `YieldPair` takes both | none |
+| 3h | `IActorIdentity` | 24 COPY, 1 OWNED | `CharacterServiceLooks.cpp:84`, `CharacterServicePlacement.cpp:168,176`, `CharacterServiceSpawn.cpp:247` |
+| 3i | `IPlayerBridge`, `IHostEngine` | 6 COPY, 1 OWNED | `DeathService.cpp:248` |
+
+- 3e first settles `MagicService::ApplyCast`: it is a record applier and `CopyRecords::OnSessionId` runs appliers for
+  an owned actor too (`CharacterServiceSpawn.cpp:482`). Read which side reaches it; if both, those methods are EITHER.
+- 3h: in `OnCharacterSpawn` the copy exists from `SetActorCopy(true)` at `:142`; make the token once there and use it
+  to `:207`. `SetupActorFaceGen` and `PaintFace` (`:105`, `:107`) run before it: move `SetActorCopy` above them only if
+  the read of both shows no dependence on the flag; else they stay on form ids.
+- The 6 UNSURE: `PayCrimeGoldToAllFactions`, `SetActorInventory` and `IActorMagic::ActorEquipShout` have no sync
+  caller. Grep `Code/engine` and `Code/harness`; with no caller anywhere, delete them in their port's PR.
+  `ActorEndMountPair`, `OpenFollowerInventory`, `RunConsoleOnTarget`: leave on form ids.
+- Not in phase 3: `IFormBridge` (16 acting methods, where items' acting calls live). Its own PR after 3i, by the same
+  recipe, once its methods are classified (the inventory skipped it).
+
+### 4. Mounts on `Lease`
+After phase 3, and not while a mount flake is open in `docs/bugs.md`. `Lease` needs two additions first, each with a
+`UnitTests` case:
+- **A lease this game did not ask for** (a passenger handed the reins, `HostClaims::PassOn`): `ClaimService::Adopt(kind,
+  forId)` returns a held lease for a claim heard with this game's actor as `ForId` and no pending lease.
+- **A give-back that sends the feature's own message first and waits for the graph's next update** (today's
+  `GiveBack(id, false, false, before)`): `Lease::Return(std::function<void()> aBefore)`.
+
+Then `MountService` keeps one `Lease` for its ridden mount in place of `m_riddenMount` plus its hand-built
+`ClaimRequest` (`MountService.cpp:180`) and its `GiveBack` call (`:450`). Its other state (`m_drivers`, `m_partyMounts`,
+`m_heldRides`, `m_pendingRides`) is not ownership and stays. Proof: GameTests `[mount]`, the duo's `guest-rides-host-horse`
+and the horse scenarios `affected` names.
+
+### 5. The engine's hooks (97 tests in 38 files: 34 branch, 25 in bridges, 21 gate a copy, 14 a rule's input)
+After the hook migration (the `Detour` work) has landed. Engine tokens are the engine's own, since they hold the actor:
+
+```cpp
+// Code/engine/ActorExtension.h
+struct OwnedRef { Actor* pActor; };   // made only by Actor::AsOwned()
+struct CopyRef  { Actor* pActor; };   // made only by Actor::AsCopy()
+
+// a hook whose first decision is the flag
+if (const auto cCopy = apThis->AsCopy())
+    return OnCopy(*cCopy, ...);
+return OnOwned(*apThis->AsOwned(), ...);
+```
+
+- The 25 bridge tests go with phase 3: a method taking a token needs none.
+- **Split** (the inventory's "yes"): `EquipManager.cpp`, `CopyAiState.cpp`, `Combat/CopyCombatGroups.cpp`,
+  `ReferenceHooks/World.cpp`, `ActorHooks/Item.cpp`, `ActorHooks/Speech.cpp` (its dead arms at `:34` and `:39` go),
+  `Misc/SubtitleManager.cpp`, `Magic/ActorMagicCaster.cpp`, `Magic/MagicTarget.cpp`, `AI/KnockState.cpp`,
+  `Effects/InvisibilityEffect.cpp`, 25616 in `Bridges/DialogueBridge.cpp`, 37356 and 37347 in
+  `ActorHooks/Movement.cpp`, 39114 and 37570 in `References.cpp`. One file a PR.
+- **Leave as they are**: `HookPerformAction` 38949 (the flag is one of five inputs to `ActionRules`), detection 42704
+  and the hit path (`HitRules::PartyOf`: two actors), 20123, 42838, 58291, 58292 (the test is "copy or `KillHeld`"),
+  `PartyAggro` 47191 and 38606, and all 14 rule inputs (their `UnitTests` take the bool).
+- A hook with a "partly" (19790, 37996, 38959): only if the split leaves no shared code duplicated; else leave.
+- Each touched hook: its signature against the community name and the disassembly (the repo's rule), in the PR.
+- Proof: GameTests cannot see the engine. `scripts/check.sh`, then the duo for the scenarios `affected` names per file.
+
+### 6. Bodies
+- `OwnedBody` (a `BodyKey`), made only by `BodyAuthority::Own(key, me)` where `Is(key, me)` is tested today.
+- `IBodyBridge`: classify its 13 acting methods first as the actors' were (which are an authority's acts, which place
+  another's state). Not done; do it as this phase's first step and add the table to the sync inventory.
+- `GuestBodies.cpp`'s 13 authority tests: those guarding a bridge call become the token; the rest route.
+- `HostBodies.cpp`'s 5 are the arbiter's and stay.
+- Proof: `UnitTests` `[body-authority]`, GameTests' physics flows, the duo's physics scenarios `affected` names.
+
+### 7. Keep it true
+A gate step in `scripts/check.sh` (a script beside `check_layout.py`, no marker comments) that fails on:
+- `IsActorCopy(` in `Code/sync` outside `IActorIdentity.h` and an allowlist file of the routing sites left after phase 3;
+- `IsCopy()` / `IsLocal()` in a hook file split in phase 5;
+- `OwnedActor`, `CopyActor`, `OwnedRef`, `CopyRef` or `OwnedBody` as a member, a container's element or a return type
+  outside their makers.
+
+## Not in this plan
+
+- Host or guest: already split by file (`Host*`, `Guest*`).
+- Either protocol's rules.
+- `ClashUntil` and the held blows: both are an aborted pair's own state (set and read inside the engine, and keyed on
+  the claim), not ownership tests. Left alone. Separately, `HookDamageActor` posts `HitEvent` before it tests a
+  cancelled blow (`ActorHooks/Combat.cpp:39-44`): a possible bug for `docs/bugs.md`, by the bug-fix flow.
+
+## Not verified
+
+- Each inventory's own list (their last sections): the sync one read no engine callers and not the fake; the engine
+  one did not check in IDA whether its about 20 unchecked actor hooks can get null.
+- How long the flag and the components differ around spawn and `OnActorAdded`.
+- Whether `Lease::Adopt` and `Return(before)` are enough for mounts: read `MountService` whole before phase 4.

@@ -1,5 +1,4 @@
 #include <Forms/TESQuest.h>
-#include <HookSwitch.h>
 #include <TESObjectREFR.h>
 
 #include <Bridges/PapyrusService.h>
@@ -11,6 +10,7 @@
 #include <Hooks/Initializer.h>
 #include <core/World.h>
 #include <VersionDb.h>
+#include <HookSwitch.h>
 
 TESObjectREFR* TESQuest::GetAliasedRef(uint32_t aAliasID) noexcept
 {
@@ -162,8 +162,7 @@ struct StageItemCallback
 
 // The Papyrus VM's TESQuestStageEvent sink (53987): runs the item's fragment, then its callback; an item
 // without a fragment gets the callback at once.
-using TQuestStageEventSink = uint32_t(void*, const TESQuestStageEvent*, void*);
-TQuestStageEventSink* RealQuestStageEventSink = nullptr;
+Hooks::Trampoline<uint32_t(void*, const TESQuestStageEvent*, void*)> RealQuestStageEventSink;
 
 // Set while SetStageWithoutFragments runs: the stage's events are sent on this thread (25260).
 thread_local bool s_skipFragments = false;
@@ -192,5 +191,5 @@ static Hooks::Initializer s_questInitHooks(
     []()
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(53987, &RealQuestStageEventSink, HookQuestStageEventSink);
+        HOOK_ID(53987, RealQuestStageEventSink, HookQuestStageEventSink);
     });

@@ -1,6 +1,5 @@
 #include <Bridges/WaitBridge.h>
 
-#include <HookSwitch.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <Interface/Menus/SleepWaitMenu.h>
@@ -11,6 +10,7 @@
 #include <VersionDb.h>
 
 #include <cmath>
+#include <HookSwitch.h>
 
 struct ProcessLists;
 
@@ -33,14 +33,10 @@ SleepWaitMenu* Menu() noexcept
     return pUI && pUI->GetMenuOpen(kMenu) ? static_cast<SleepWaitMenu*>(pUI->FindMenuByName(kMenu)) : nullptr;
 }
 
-using TOkay = void(const FxDelegateArgs&);
-using TCancel = void(const FxDelegateArgs&);
-using TProcess = UI_MESSAGE_RESULTS(SleepWaitMenu*, UIMessage&);
-using TStep = uint64_t(PlayerCharacter*);
-TOkay* RealOkay{};
-TCancel* RealCancel{};
-TProcess* RealProcess{};
-TStep* RealStep{};
+Hooks::Trampoline<void(const FxDelegateArgs&)> RealOkay;
+Hooks::Trampoline<void(const FxDelegateArgs&)> RealCancel;
+Hooks::Trampoline<UI_MESSAGE_RESULTS(SleepWaitMenu*, UIMessage&)> RealProcess;
+Hooks::Trampoline<uint64_t(PlayerCharacter*)> RealStep;
 
 void HookOkay(const FxDelegateArgs& acArgs)
 {
@@ -122,13 +118,13 @@ uint64_t HookStep(PlayerCharacter* apPlayer)
 static Hooks::Initializer s_hooks([] {
     const HookGate cGate(__FILE__);
 #if COOP_SKYRIM_1_6_1170
-    HOOK_ID(52488, &RealOkay, HookOkay);
+    HOOK_ID(52488, RealOkay, HookOkay);
 #else
-    HOOK_ID(524025, &RealOkay, HookOkay);
+    HOOK_ID(524025, RealOkay, HookOkay);
 #endif
-    HOOK_ID(52489, &RealCancel, HookCancel);
-    HOOK_ID(52486, &RealProcess, HookProcess);
-    HOOK_ID(40485, &RealStep, HookStep);
+    HOOK_ID(52489, RealCancel, HookCancel);
+    HOOK_ID(52486, RealProcess, HookProcess);
+    HOOK_ID(40485, RealStep, HookStep);
 });
 } // namespace
 

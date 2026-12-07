@@ -2,20 +2,18 @@
 #include <Camera/PlayerCamera.h>
 #include <CriticalStage.h>
 #include <CriticalStageRules.h>
-#include <HookSwitch.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <core/MainLoopTasks.h>
 #include <NetImmerse/NiAVObject.h>
 #include <PlayerCharacter.h>
+#include <HookSwitch.h>
 
 // Actor::SetCriticalStage (37615): the Papyrus native's and the console's; the ash pile scripts reach it on death.
-using TSetCriticalStage = void(Actor*, uint32_t);
-static TSetCriticalStage* RealSetCriticalStage = nullptr;
+static Hooks::Trampoline<void(Actor*, uint32_t)> RealSetCriticalStage;
 
 // PlayerCharacter::ShowFirstPersonRoot (40476): the camera's switch of the two roots' kHidden.
-using TShowFirstPersonRoot = void(PlayerCharacter*, bool);
-static TShowFirstPersonRoot* RealShowFirstPersonRoot = nullptr;
+static Hooks::Trampoline<void(PlayerCharacter*, bool)> RealShowFirstPersonRoot;
 
 // This game's player died to an ash or goo end: its third-person root kept hidden until it lives again.
 static std::atomic_bool s_ashDead{false};
@@ -69,8 +67,7 @@ static void HookSetCriticalStage(Actor* apActor, uint32_t aStage)
 }
 
 // Papyrus Actor.AttachAshPile (54655): queues the functor that places the pile at the actor.
-using TAttachAshPile = void(void*, uint32_t, Actor*, TESForm*);
-static TAttachAshPile* RealAttachAshPile = nullptr;
+static Hooks::Trampoline<void(void*, uint32_t, Actor*, TESForm*)> RealAttachAshPile;
 
 static void HookAttachAshPile(void* apVm, uint32_t aStackId, Actor* apActor, TESForm* apPile)
 {
@@ -84,7 +81,7 @@ static void HookAttachAshPile(void* apVm, uint32_t aStackId, Actor* apActor, TES
 
 static Hooks::Initializer s_criticalStageHooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(37615, &RealSetCriticalStage, HookSetCriticalStage);
-    HOOK_ID(54655, &RealAttachAshPile, HookAttachAshPile);
-    HOOK_ID(40476, &RealShowFirstPersonRoot, HookShowFirstPersonRoot);
+    HOOK_ID(37615, RealSetCriticalStage, HookSetCriticalStage);
+    HOOK_ID(54655, RealAttachAshPile, HookAttachAshPile);
+    HOOK_ID(40476, RealShowFirstPersonRoot, HookShowFirstPersonRoot);
 });

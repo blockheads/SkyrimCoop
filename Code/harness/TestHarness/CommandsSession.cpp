@@ -1,3 +1,5 @@
+#include <core/SystemQuestBlob.h>
+#include <core/RecipeBook.h>
 #include "TestHarness/Commands.h"
 #include "TestHarness/Status.h"
 #include "TestHarness/EngineCalls.h"
@@ -131,7 +133,7 @@ nlohmann::json Describe(const PlayerRecord& acRecord)
     // Its own system quests' instances (docs/design/system-quests.md): numbers, bools and the registrations' natives.
     nlohmann::json systemQuests = nlohmann::json::object();
     if (const auto cExtra = acRecord.Extras.find(SystemQuestState::kExtra); cExtra != acRecord.Extras.end())
-        if (const auto cState = SystemQuestState::Decode(cExtra->second))
+        if (const auto cState = SystemQuestBlob::Decode(cExtra->second))
             for (const auto& cQuest : cState->Quests)
             {
                 nlohmann::json variables = nlohmann::json::object();
@@ -168,7 +170,7 @@ nlohmann::json Describe(const PlayerRecord& acRecord)
     // Its player-made potions' recipes, by their session ids (crafted-potions.md).
     nlohmann::json recipes = nlohmann::json::array();
     for (const Recipe& cRecipe : acRecord.Recipes)
-        recipes.push_back(cRecipe.Id().BaseId);
+        recipes.push_back(RecipeId(cRecipe).BaseId);
     return {{"key", std::format("{:016x}", acRecord.CharacterId)}, {"account", acRecord.Account}, {"last_world", acRecord.LastWorld},
             {"name", acRecord.Name}, {"level", acRecord.Level}, {"base_bytes", acRecord.Base.size()},
             {"perk_points", acRecord.PerkPoints}, {"perks", perks}, {"spells", spells}, {"skills", skills}, {"values", values},

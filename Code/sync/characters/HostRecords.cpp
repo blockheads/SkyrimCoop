@@ -1,12 +1,14 @@
 #include <characters/HostRecords.h>
+#include <core/CopyRecords.h>
 
 #include <core/HostRouter.h>
 #include <characters/HostCharacters.h>
 #include <characters/HostCharactersGame.h>
 #include <core/HostPlayers.h>
 
-#include <Messages/JoinMessages.h>
-#include <Messages/Relayed.h>
+#include <Structs/JoinMessages.h>
+#include <Structs/CharacterMessages.h>
+#include <Structs/ScriptMessages.h>
 
 HostRecords::HostRecords(HostRouter& aRouter, const HostPlayers& acPlayers, const HostCharacters& acCharacters, const HostCharactersGame& acGame) noexcept
     : m_players(acPlayers)

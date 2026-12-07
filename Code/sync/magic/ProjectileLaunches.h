@@ -3,7 +3,7 @@
 #include <ports/IFormBridge.h>
 #include <magic/ProjectileLaunchedEvent.h>
 #include <core/FormIds.h>
-#include <Messages/Payloads.h>
+#include <Structs/CombatMessages.h>
 
 // A launch on the wire (its shooter aside) and made again here: an actor's (CombatService) and an object's (HostTraps, GuestTraps).
 namespace ProjectileLaunches

@@ -3,13 +3,13 @@
 #include <Actor.h>
 #include <Combat/HitData.h>
 #include <Combat/HitOwnership.h>
-#include <HookSwitch.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <RTTI.h>
 #include <VersionDb.h>
 
 #include <utility>
+#include <HookSwitch.h>
 
 namespace
 {
@@ -18,8 +18,7 @@ thread_local bool t_judgedHere = false;
 
 // TESObjectREFR::ProcessHit (38586): a hit with no actor aggressor and no mark of ours is the world's, scoped around its
 // DoDamage. Queued off the main thread it copies the hit whole (ProcessHit_QueueTask), the mark included.
-using TProcessHit = uint64_t(TESObjectREFR*, HitData*);
-TProcessHit* RealProcessHit = nullptr;
+Hooks::Trampoline<uint64_t(TESObjectREFR*, HitData*)> RealProcessHit;
 
 uint64_t HookProcessHit(TESObjectREFR* apTarget, HitData* apHit)
 {
@@ -33,8 +32,7 @@ uint64_t HookProcessHit(TESObjectREFR* apTarget, HitData* apHit)
 
 // Actor::TakeImpactFromBody (38185): a body the actor's own move step met hits it. Judged in that actor's own game,
 // not on another player's copy (HitRules::JudgesImpact).
-using TImpactFromBody = uint64_t(Actor**, uint64_t, void*);
-TImpactFromBody* RealImpactFromBody = nullptr;
+Hooks::Trampoline<uint64_t(Actor**, uint64_t, void*)> RealImpactFromBody;
 
 uint64_t HookImpactFromBody(Actor** appThis, uint64_t a2, void* apContact)
 {
@@ -47,8 +45,8 @@ uint64_t HookImpactFromBody(Actor** appThis, uint64_t a2, void* apContact)
 
 Hooks::Initializer s_worldHitHooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(38586, &RealProcessHit, HookProcessHit);
-    HOOK_ID(38185, &RealImpactFromBody, HookImpactFromBody);
+    HOOK_ID(38586, RealProcessHit, HookProcessHit);
+    HOOK_ID(38185, RealImpactFromBody, HookImpactFromBody);
 });
 } // namespace
 

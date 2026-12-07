@@ -1,6 +1,9 @@
 #pragma once
 
+#include <Structs/ActorStatePart.h>
 #include <Structs/WeaponState.h>
+
+#include <cmath>
 
 #include <cstdint>
 #include <optional>
@@ -132,5 +135,11 @@ constexpr float CopyNoiseTimer(int32_t aNoise) noexcept
 constexpr bool HoldsOwnersNoise(float aTimer) noexcept
 {
     return aTimer >= kHeldNoise;
+}
+// The part's state alone, its tick aside: whether an owner has anything new to declare.
+inline bool SameState(const ActorStatePart& acLhs, const ActorStatePart& acRhs) noexcept
+{
+    return acLhs.Flags1 == acRhs.Flags1 && acLhs.Flags2 == acRhs.Flags2 && acLhs.InKillMove == acRhs.InKillMove && acLhs.Killer == acRhs.Killer &&
+           acLhs.HandsUp == acRhs.HandsUp && acLhs.Noise == acRhs.Noise && std::fabs(acLhs.Alpha - acRhs.Alpha) <= 1e-4f;
 }
 } // namespace ActorStateRules

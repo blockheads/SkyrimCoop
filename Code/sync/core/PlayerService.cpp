@@ -9,9 +9,7 @@
 #include <core/PlayerFormChangeEvent.h>
 #include <core/DifficultyChangeEvent.h>
 
-#include <Messages/PlayerLevelRequest.h>
-#include <Messages/Relayed.h>
-#include <Messages/NotifySettingsChange.h>
+#include <Structs/SessionMessages.h>
 
 #include <ports/IPlayerBridge.h>
 #include <ports/IFormBridge.h>

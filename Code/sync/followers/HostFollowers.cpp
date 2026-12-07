@@ -1,8 +1,8 @@
 #include <followers/HostFollowers.h>
 
 #include <core/FormIds.h>
-#include <Messages/FollowerMessages.h>
-#include <Messages/NotifyChatMessageBroadcast.h>
+#include <Structs/FollowerMessages.h>
+#include <Structs/SessionMessages.h>
 #include <core/HostRouter.h>
 #include <characters/HostCharacters.h>
 #include <death/HostDeath.h>

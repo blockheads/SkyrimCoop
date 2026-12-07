@@ -1,76 +1,45 @@
 // TESObjectREFR's world hooks: activation, moves and turns, locks, enabling, scripted animations.
-#include <BSCore/LockOrder.h>
-#include <FreedWornList.h>
-#include <Memory.h>
-#include <animation/GraphReference.h>
-#include <animation/ActorStateRules.h>
 #include <animation/ReplayState.h>
-#include <Havok/AnimationGraphState.h>
-#include <atomic>
-#include <cstring>
-#include <SaveLoad.h>
-#include <HookSwitch.h>
 
 #include <References.h>
 #include <items/Overrides.h>
-#include <ItemChanges.h>
 #include <HiddenCopies.h>
-#include <GuestNpcs.h>
-#include <ExtraData/ExtraOwnership.h>
 
 #include <core/World.h>
 #include <physics/BodyService.h>
-#include <Bridges/PapyrusService.h>
 #include <world/ActivateEvent.h>
-#include <Papyrus/GuestScripts.h>
-#include <items/InventoryChangeEvent.h>
 #include <animation/ScriptAnimationEvent.h>
 #include <world/LockChangeEvent.h>
-#include <ContainerCount.h>
 #include <characters/ReferenceJumpEvent.h>
 
-#include <ExtraData/ExtraContainerChanges.h>
-#include <items/ContainerTransfers.h>
-#include <Interface/ItemMenuWatch.h>
-#include <Interface/UI.h>
 #include <ExtraData/ExtraDataList.h>
 #include <Forms/TESObjectCELL.h>
 #include <Forms/TESWorldSpace.h>
+#include <HookSwitch.h>
 
-using TActivate = bool(TESObjectREFR*, TESObjectREFR* apActivator, uint8_t aUnk1, TESBoundObject* apObjectToGet, int32_t aCount, char aDefaultProcessing);
 
 // TESObjectREFR::MoveTo_Impl (56626: a script's MoveTo, SetPosition and SetAngle), the console's setpos and setangle
 // (22053, 22054). Their callers read no result.
-using TMoveTo = void(TESObjectREFR*, void* apTargetHandle, TESObjectCELL* apCell, TESWorldSpace* apWorldSpace, const NiPoint3& acPosition, const NiPoint3& acRotation);
 
-using TPlayAnimationAndWait = bool(void*, uint32_t auiStackID, TESObjectREFR* apSelf, BSFixedString* apAnimation, BSFixedString* apEventName);
+static Hooks::Trampoline<bool(TESObjectREFR*, TESObjectREFR* apActivator, uint8_t aUnk1, TESBoundObject* apObjectToGet, int32_t aCount, char aDefaultProcessing)> RealActivate;
 
-using TPlayAnimation = bool(void*, uint32_t auiStackID, TESObjectREFR* apSelf, BSFixedString* apEventName);
+static Hooks::Trampoline<void(TESObjectREFR*, void* apTargetHandle, TESObjectCELL* apCell, TESWorldSpace* apWorldSpace, const NiPoint3& acPosition, const NiPoint3& acRotation)> RealMoveTo;
 
-using TRotate = void(TESObjectREFR*, float aAngle);
+static Hooks::Trampoline<void(TESObjectREFR*, char aAxis, float aValue)> RealSetPositionOnAxis;
 
-using TLockChange = void(TESObjectREFR*);
+static Hooks::Trampoline<void(TESObjectREFR*, char aAxis, float aValue)> RealSetAngleOnAxis;
 
-static TActivate* RealActivate = nullptr;
+static Hooks::Trampoline<bool(void*, uint32_t auiStackID, TESObjectREFR* apSelf, BSFixedString* apAnimation, BSFixedString* apEventName)> RealPlayAnimationAndWait;
 
-static TMoveTo* RealMoveTo = nullptr;
+static Hooks::Trampoline<bool(void*, uint32_t auiStackID, TESObjectREFR* apSelf, BSFixedString* apEventName)> RealPlayAnimation;
 
-using TSetOnAxis = void(TESObjectREFR*, char aAxis, float aValue);
-static TSetOnAxis* RealSetPositionOnAxis = nullptr;
+static Hooks::Trampoline<void(TESObjectREFR*, float aAngle)> RealRotateX;
 
-static TSetOnAxis* RealSetAngleOnAxis = nullptr;
+static Hooks::Trampoline<void(TESObjectREFR*, float aAngle)> RealRotateY;
 
-static TPlayAnimationAndWait* RealPlayAnimationAndWait = nullptr;
+static Hooks::Trampoline<void(TESObjectREFR*, float aAngle)> RealRotateZ;
 
-static TPlayAnimation* RealPlayAnimation = nullptr;
-
-static TRotate* RealRotateX = nullptr;
-
-static TRotate* RealRotateY = nullptr;
-
-static TRotate* RealRotateZ = nullptr;
-
-static TLockChange* RealLockChange = nullptr;
+static Hooks::Trampoline<void(TESObjectREFR*)> RealLockChange;
 
 void TESObjectREFR::SetRotation(float aX, float aY, float aZ) noexcept
 {
@@ -239,9 +208,8 @@ void HookLockChange(TESObjectREFR* apThis)
 }
 
 // LockpickingMenu::Unlock (51968, `void (LockpickingMenu*)`): the player's lockpick opened it.
-using TLockpickUnlock = void(void*);
 
-static TLockpickUnlock* RealLockpickUnlock = nullptr;
+static Hooks::Trampoline<void(void*)> RealLockpickUnlock;
 
 void HookLockpickUnlock(void* apThis)
 {
@@ -250,9 +218,8 @@ void HookLockpickUnlock(void* apThis)
 }
 
 // TESObjectREFR::SetAngle (19786, `void (TESObjectREFR*, const NiPoint3&)`): its move reaches the funnel (RecordMove).
-using TSetAngle = void(TESObjectREFR*, const NiPoint3&);
 
-static TSetAngle* RealSetAngle = nullptr;
+static Hooks::Trampoline<void(TESObjectREFR*, const NiPoint3&)> RealSetAngle;
 
 void HookSetAngle(TESObjectREFR* apThis, const NiPoint3& acAngle)
 {
@@ -263,9 +230,8 @@ void HookSetAngle(TESObjectREFR* apThis, const NiPoint3& acAngle)
 
 // A hidden copy's enables refused (copy-lifecycle.md): Enable 19800, and SetDisabled 14646 for the raw ones (20271).
 // By form id only: SetDisabled also runs on forms still loading.
-using TEnable = void(TESObjectREFR*, bool aResetInventory);
 
-static TEnable* RealEnable = nullptr;
+static Hooks::Trampoline<void(TESObjectREFR*, bool aResetInventory)> RealEnable;
 
 void HookEnable(TESObjectREFR* apThis, bool aResetInventory)
 {
@@ -274,9 +240,7 @@ void HookEnable(TESObjectREFR* apThis, bool aResetInventory)
     RealEnable(apThis, aResetInventory);
 }
 
-using TSetDisabled = bool(TESForm*, bool aDisabled);
-
-static TSetDisabled* RealSetDisabled = nullptr;
+static Hooks::Trampoline<bool(TESForm*, bool aDisabled)> RealSetDisabled;
 
 bool HookSetDisabled(TESForm* apThis, bool aDisabled)
 {
@@ -289,18 +253,18 @@ static Hooks::Initializer s_objectReferenceWorldHooks(
     []()
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(19512, &RealLockChange, HookLockChange);
-        HOOK_ID(19787, &RealRotateX, HookRotateX);
-        HOOK_ID(19788, &RealRotateY, HookRotateY);
-        HOOK_ID(19789, &RealRotateZ, HookRotateZ);
-        HOOK_ID(19796, &RealActivate, HookActivate);
-        HOOK_ID(56626, &RealMoveTo, HookMoveTo);
-        HOOK_ID(22053, &RealSetPositionOnAxis, HookSetPositionOnAxis);
-        HOOK_ID(22054, &RealSetAngleOnAxis, HookSetAngleOnAxis);
-        HOOK_ID(56206, &RealPlayAnimationAndWait, HookPlayAnimationAndWait);
-        HOOK_ID(56205, &RealPlayAnimation, HookPlayAnimation);
-        HOOK_ID(51968, &RealLockpickUnlock, HookLockpickUnlock);
-        HOOK_ID(19786, &RealSetAngle, HookSetAngle);
-        HOOK_ID(19800, &RealEnable, HookEnable);
-        HOOK_ID(14646, &RealSetDisabled, HookSetDisabled);
+        HOOK_ID(19512, RealLockChange, HookLockChange);
+        HOOK_ID(19787, RealRotateX, HookRotateX);
+        HOOK_ID(19788, RealRotateY, HookRotateY);
+        HOOK_ID(19789, RealRotateZ, HookRotateZ);
+        HOOK_ID(19796, RealActivate, HookActivate);
+        HOOK_ID(56626, RealMoveTo, HookMoveTo);
+        HOOK_ID(22053, RealSetPositionOnAxis, HookSetPositionOnAxis);
+        HOOK_ID(22054, RealSetAngleOnAxis, HookSetAngleOnAxis);
+        HOOK_ID(56206, RealPlayAnimationAndWait, HookPlayAnimationAndWait);
+        HOOK_ID(56205, RealPlayAnimation, HookPlayAnimation);
+        HOOK_ID(51968, RealLockpickUnlock, HookLockpickUnlock);
+        HOOK_ID(19786, RealSetAngle, HookSetAngle);
+        HOOK_ID(19800, RealEnable, HookEnable);
+        HOOK_ID(14646, RealSetDisabled, HookSetDisabled);
     });

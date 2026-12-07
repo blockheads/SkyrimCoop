@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 #include <network/Client.h>
-#include <Messages/Message.h>
+#include <Wire/Message.h>
 #include <NoCopyMove.h>
 
 struct UpdateEvent;

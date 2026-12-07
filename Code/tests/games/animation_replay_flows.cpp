@@ -3,7 +3,7 @@
 #include <Structs/ActorStatePart.h>
 #include "Fixtures.h"
 #include <characters/CharacterService.h>
-#include <Messages/NotifyReferencesMove.h>
+#include <Structs/MovementMessages.h>
 #include <movement/InterpolationSystem.h>
 #include <movement/InterpolationComponent.h>
 #include <core/SessionIds.h>
@@ -1293,7 +1293,7 @@ TEST_CASE("A streamed copy sneaks as its owner does, from its record", "[animati
         CHECK(party.Guest().GetGraphStreams().OnStream(copy));
         // Not ahead of its graph: applied once its stream's playback reached the owner's frame (ActorStateRules::Due).
         ActorStatePart part;
-        REQUIRE(FromPartBytes(party.Guest().ctx().at<CopyRecords>().Find(session, RecordKind::kActorState)->Bytes, part));
+        REQUIRE(Wire::FromBytes(party.Guest().ctx().at<CopyRecords>().Find(session, RecordKind::kActorState)->Bytes, part));
         CHECK(party.Guest().GetGraphStreams().StreamPlayback(copy).value_or(0) >= part.Tick);
     }
 }

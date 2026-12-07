@@ -3,7 +3,7 @@
 #include <characters/HostCharacters.h>
 #include <core/HostPlayers.h>
 #include <core/HostRouter.h>
-#include <Messages/Relayed.h>
+#include <Structs/AnimationMessages.h>
 
 HostGraph::HostGraph(HostRouter& aRouter, const HostPlayers& acPlayers, const HostCharacters& acCharacters) noexcept
     : m_players(acPlayers)

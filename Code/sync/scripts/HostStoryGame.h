@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Messages/StoryEventRequest.h>
+#include <Structs/ScriptMessages.h>
 
 #include <cstdint>
 #include <functional>

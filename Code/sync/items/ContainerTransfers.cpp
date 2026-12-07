@@ -1,6 +1,6 @@
 #include <ports/IPlayerBridge.h>
 #include <core/FormIds.h>
-#include <Messages/ContainerTransferRequest.h>
+#include <Structs/ItemMessages.h>
 #include <items/ContainerTransfers.h>
 #include <core/RunnerService.h>
 #include <core/TransportService.h>

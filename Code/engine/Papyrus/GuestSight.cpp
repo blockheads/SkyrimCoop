@@ -5,7 +5,6 @@
 
 #include <Actor.h>
 #include <ActorExtension.h>
-#include <HookSwitch.h>
 #include <Misc/BSScript.h>
 #include <Misc/GameVM.h>
 #include <core/World.h>
@@ -13,6 +12,7 @@
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <VersionDb.h>
+#include <HookSwitch.h>
 
 namespace GuestSight
 {
@@ -41,8 +41,7 @@ bool UnknownInPoll(SkyrimVM& aVm, uint32_t aViewer, uint32_t aTarget) noexcept
 }
 
 // Actor::HasLineOfSight (53829): every script question about sight, Actor.HasLOS and the LOS registrations' poll (54037).
-using THasLineOfSight = bool(Actor*, TESObjectREFR*, bool&);
-THasLineOfSight* RealHasLineOfSight = nullptr;
+Hooks::Trampoline<bool(Actor*, TESObjectREFR*, bool&)> RealHasLineOfSight;
 
 bool HookHasLineOfSight(Actor* apThis, TESObjectREFR* apTarget, bool& aUsedActorLos)
 {
@@ -62,8 +61,7 @@ bool HookHasLineOfSight(Actor* apThis, TESObjectREFR* apTarget, bool& aUsedActor
 }
 
 // SkyrimVM::UpdateLOSRegistrations (54037), each VM update.
-using TUpdateLosRegistrations = uint64_t(SkyrimVM*);
-TUpdateLosRegistrations* RealUpdateLosRegistrations = nullptr;
+Hooks::Trampoline<uint64_t(SkyrimVM*)> RealUpdateLosRegistrations;
 
 uint64_t HookUpdateLosRegistrations(SkyrimVM* apThis)
 {
@@ -74,8 +72,7 @@ uint64_t HookUpdateLosRegistrations(SkyrimVM* apThis)
 }
 
 // papyrus::Actor::HasLOS (54698, (vm, stackId, self, akOther)): refuses a non-player's sight of a non-actor before 53829.
-using TPapyrusHasLos = bool(BSScript::IVirtualMachine*, uint32_t, Actor*, TESObjectREFR*);
-TPapyrusHasLos* RealPapyrusHasLos = nullptr;
+Hooks::Trampoline<bool(BSScript::IVirtualMachine*, uint32_t, Actor*, TESObjectREFR*)> RealPapyrusHasLos;
 
 bool HookPapyrusHasLos(BSScript::IVirtualMachine* apVm, uint32_t aStackId, Actor* apSelf, TESObjectREFR* apOther)
 {
@@ -86,8 +83,7 @@ bool HookPapyrusHasLos(BSScript::IVirtualMachine* apVm, uint32_t aStackId, Actor
 }
 
 // The RegisterForLOS natives' gate (53830, (viewer, target, vm, stackId)): the same refusal.
-using TCanRegisterForLos = bool(Actor*, TESObjectREFR*, BSScript::IVirtualMachine*, uint32_t);
-TCanRegisterForLos* RealCanRegisterForLos = nullptr;
+Hooks::Trampoline<bool(Actor*, TESObjectREFR*, BSScript::IVirtualMachine*, uint32_t)> RealCanRegisterForLos;
 
 bool HookCanRegisterForLos(Actor* apViewer, TESObjectREFR* apTarget, BSScript::IVirtualMachine* apVm, uint32_t aStackId)
 {
@@ -96,10 +92,10 @@ bool HookCanRegisterForLos(Actor* apViewer, TESObjectREFR* apTarget, BSScript::I
 
 Hooks::Initializer s_hooks([]() {
     const HookGate cGate(__FILE__);
-    HOOK_ID(53829, &RealHasLineOfSight, HookHasLineOfSight);
-    HOOK_ID(54037, &RealUpdateLosRegistrations, HookUpdateLosRegistrations);
-    HOOK_ID(54698, &RealPapyrusHasLos, HookPapyrusHasLos);
-    HOOK_ID(53830, &RealCanRegisterForLos, HookCanRegisterForLos);
+    HOOK_ID(53829, RealHasLineOfSight, HookHasLineOfSight);
+    HOOK_ID(54037, RealUpdateLosRegistrations, HookUpdateLosRegistrations);
+    HOOK_ID(54698, RealPapyrusHasLos, HookPapyrusHasLos);
+    HOOK_ID(53830, RealCanRegisterForLos, HookCanRegisterForLos);
 });
 } // namespace
 

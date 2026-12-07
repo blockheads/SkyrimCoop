@@ -1,8 +1,8 @@
 // libFuzzer on both message factories (docs/design/testing.md, Sanitizers and fuzzing). The first byte picks the
 // factory, the rest is a message. What decodes must encode and decode again, reading every bit it wrote, and encode
 // to as many bits (not the same ones: the quantized rotations, BodyFrame's, can move a step).
-#include <Messages/NotifyMessageFactory.h>
-#include <Messages/RequestMessageFactory.h>
+#include <Wire/NotifyMessageFactory.h>
+#include <Wire/RequestMessageFactory.h>
 
 #include <cstdio>
 #include <cstdlib>

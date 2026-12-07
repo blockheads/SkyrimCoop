@@ -19,11 +19,10 @@ struct GameHeap
     }
 };
 
-using TFormAllocate = void*(GameHeap*, size_t aSize, size_t aAlignment, bool aAligned);
 using TFormFree = void(GameHeap*, void* apPtr, bool aAligned);
 using TFormReallocate = void*(GameHeap*, void* apOld, size_t aSize, uint32_t aAlignment, bool aAligned);
 
-TFormAllocate* RealFormAllocate = nullptr;
+Hooks::Trampoline<void*(GameHeap*, size_t aSize, size_t aAlignment, bool aAligned)> RealFormAllocate;
 TFormFree* RealFormFree = nullptr;
 TFormReallocate* RealFormReallocate = nullptr;
 
@@ -119,7 +118,7 @@ static Hooks::Initializer s_memoryHooks(
         Hooks::Resolve<68117>(&RealFormFree);
         Hooks::Resolve<68116>(&RealFormReallocate);
 
-        HOOK_ID(68115, &RealFormAllocate, HookFormAllocate);
+        HOOK_ID(68115, RealFormAllocate, HookFormAllocate);
         if (HeapHistory::Start())
         {
             HOOK(&RealFormFree, HookFormFree);

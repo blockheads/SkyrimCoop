@@ -1,7 +1,7 @@
 #pragma once
 
 #include <network/ENetInterface.h>
-#include <Messages/NotifyPartyTravel.h>
+#include <Structs/TravelMessages.h>
 
 #include <NoCopyMove.h>
 

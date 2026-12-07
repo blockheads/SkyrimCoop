@@ -1,6 +1,7 @@
+#include <core/Versions.h>
 #include <core/JoinRefusal.h>
 
-#include <Structs/LoadOrder.h>
+#include <core/LoadOrder.h>
 
 #include <spdlog/spdlog.h>
 
@@ -13,7 +14,7 @@ namespace
 // "Skyrim 1.6.1170 with SKSE 2.2.6"
 std::string Describe(const GameVersions& acGame)
 {
-    return std::format("Skyrim {} with SKSE {}", GameVersions::Format(acGame.Runtime), GameVersions::Format(acGame.Skse));
+    return std::format("Skyrim {} with SKSE {}", Versions::Format(acGame.Runtime), Versions::Format(acGame.Skse));
 }
 
 // One line per difference, from the player's side: what they lack, have extra, or load differently.

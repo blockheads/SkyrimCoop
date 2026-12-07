@@ -48,7 +48,7 @@ bool RendererWindow::IsForeground()
     return GetForegroundWindow() == hWnd;
 }
 
-void (*Renderer_Init)(Renderer*, BSGraphics::RendererInitOSData*, const BSGraphics::ApplicationWindowProperties*, BSGraphics::RendererInitReturn*) = nullptr;
+Hooks::Trampoline<void(Renderer*, BSGraphics::RendererInitOSData*, const BSGraphics::ApplicationWindowProperties*, BSGraphics::RendererInitReturn*)> Renderer_Init;
 
 // WNDPROC seems to be part of the renderer
 LRESULT CALLBACK Hook_WndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
@@ -143,6 +143,6 @@ static Hooks::Initializer s_viewportHooks(
 
         // Once we find a proper way to locate it for different versions, go back to swapcall
         // Hooks::SwapCall(mem::pointer(initLoc.GetPtr()) + 0xD1A, Renderer_Init, &Hook_Renderer_Init);
-        HOOK_ID_IMMEDIATE(77226, &Renderer_Init, &Hook_Renderer_Init);
+        HOOK_ID_IMMEDIATE(77226, Renderer_Init, &Hook_Renderer_Init);
     });
 } // namespace BSGraphics

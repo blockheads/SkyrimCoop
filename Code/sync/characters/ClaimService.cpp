@@ -9,7 +9,7 @@
 #include <core/DisconnectedEvent.h>
 #include <core/UpdateEvent.h>
 #include <animation/GraphStream.h>
-#include <Messages/Relayed.h>
+#include <Structs/CharacterMessages.h>
 #include <characters/CharacterService.h>
 #include <core/TransportService.h>
 #include <core/SessionIds.h>
@@ -55,9 +55,150 @@ std::vector<uint32_t> MemberIds(const Payloads::Claim& acClaim)
 }
 } // namespace
 
+ClaimService::~ClaimService() noexcept
+{
+    for (const auto& pRecord : m_leases)
+    {
+        pRecord->pClaims = nullptr;
+        pRecord->Current = Lease::State::kEnded;
+    }
+}
+
+std::optional<OwnedActor> ClaimService::Own(uint32_t aFormId) const noexcept
+{
+    const auto cSessionId = Utils::GetSessionIdByFormId(aFormId);
+    if (!cSessionId || m_actorBridge.IsActorCopy(aFormId))
+        return std::nullopt;
+    return OwnedActor(aFormId, *cSessionId);
+}
+
+std::optional<OwnedActor> Lease::Member(uint32_t aSessionId) const noexcept
+{
+    if (!m_pRecord || !m_pRecord->pClaims || m_pRecord->Current != State::kHeld || !m_pRecord->pClaims->HeldIn(aSessionId, m_pRecord->ClaimId))
+        return std::nullopt;
+    const auto cMember = std::ranges::find(m_pRecord->Targets, aSessionId, &Lease::Target::SessionId);
+    if (cMember == m_pRecord->Targets.end() || !cMember->Take)
+        return std::nullopt;
+    return m_pRecord->pClaims->Own(Utils::GetFormIdBySessionId(aSessionId));
+}
+
+bool ClaimService::HeldIn(uint32_t aSessionId, uint32_t aClaimId) const noexcept
+{
+    const auto cHeld = m_held.find(aSessionId);
+    return cHeld != m_held.end() && cHeld->second.ClaimId == aClaimId;
+}
+
+// Let go: held, its members go back now; pending, once the host's word comes.
+void Lease::Drop() noexcept
+{
+    if (!m_pRecord)
+        return;
+    m_pRecord->Dropped = true;
+    if (m_pRecord->pClaims && m_pRecord->Current == State::kHeld && !m_pRecord->Returning)
+        m_pRecord->pClaims->Return(*m_pRecord);
+    m_pRecord.reset();
+}
+
+Lease ClaimService::Borrow(uint8_t aKind, const OwnedActor& acFor, uint64_t aTick, std::vector<Lease::Target> aTargets) noexcept
+{
+    if (!m_transport.IsConnected())
+        return {};
+    // The same action again before its lease ended (a second swing in a running pair): the host answers a repeat with
+    // nothing, and the first lease covers it.
+    const bool cRepeat = std::ranges::any_of(m_leases, [&](const LeaseRecord& acpRecord) {
+        return !acpRecord->Returning && acpRecord->Kind == aKind && acpRecord->ForId == acFor.SessionId() &&
+               std::ranges::equal(acpRecord->Targets, aTargets, {}, &Lease::Target::SessionId, &Lease::Target::SessionId);
+    });
+    if (cRepeat)
+        return {};
+    ClaimRequest request;
+    request.Kind = aKind;
+    request.ForId = acFor.SessionId();
+    request.Tick = aTick;
+    request.Members.push_back({acFor.SessionId(), false, false}); // the acting actor: locked
+    for (const auto& cMember : aTargets)
+        request.Members.push_back({cMember.SessionId, cMember.Take, cMember.DeathOnGiveBack});
+    auto pRecord = std::make_shared<Lease::Record>();
+    pRecord->pClaims = this;
+    pRecord->Kind = aKind;
+    pRecord->ForId = acFor.SessionId();
+    pRecord->Tick = aTick;
+    pRecord->Targets = std::move(aTargets);
+    m_leases.push_back(pRecord);
+    m_transport.Send(request);
+    return Lease(std::move(pRecord));
+}
+
+std::vector<ClaimService::LeaseRecord>::iterator ClaimService::LeaseOf(const Payloads::Claim& acClaim) noexcept
+{
+    return std::ranges::find_if(m_leases, [&](const LeaseRecord& acpRecord) {
+        return acpRecord->Current == Lease::State::kPending && acpRecord->Kind == acClaim.Kind && acpRecord->ForId == acClaim.ForId &&
+               acpRecord->Tick == acClaim.Tick;
+    });
+}
+
 void ClaimService::OnRefused(const NotifyClaimRefused& acMessage) noexcept
 {
     m_world.GetActionClaims().Set(acMessage.ForId, {acMessage.Tick, 0, MemberIds(acMessage), false, acMessage.Kind});
+    const auto cLease = LeaseOf(acMessage);
+    if (cLease == m_leases.end())
+        return;
+    (*cLease)->Current = Lease::State::kRefused;
+    (*cLease)->Reason = acMessage.Reason;
+    m_leases.erase(cLease);
+}
+
+// Held: its members taken just before (TakeMember). Let go meanwhile: back at once.
+void ClaimService::OnLeaseHeld(const NotifyClaim& acMessage) noexcept
+{
+    const auto cLease = LeaseOf(acMessage);
+    if (cLease == m_leases.end())
+        return;
+    Lease::Record& record = **cLease;
+    record.Current = Lease::State::kHeld;
+    record.ClaimId = acMessage.ClaimId;
+    const auto cToTake = [](const Lease::Target& acMember) { return acMember.Take; };
+    record.Taken = std::ranges::any_of(record.Targets, cToTake) &&
+                   std::ranges::all_of(record.Targets, [&](const Lease::Target& acMember) { return !acMember.Take || HeldIn(acMember.SessionId, record.ClaimId); });
+    if (record.Dropped)
+        Return(record);
+}
+
+// Its acting actor left this game before the host's word: nothing here to simulate its members, so each goes back
+// by the claim's own id and the lease ends.
+void ClaimService::OnLeaseOrphaned(const NotifyClaim& acMessage) noexcept
+{
+    const auto cLease = LeaseOf(acMessage);
+    if (cLease == m_leases.end())
+        return;
+    spdlog::warn("Claim {} for {:X}: its actor left this game, given back", acMessage.ClaimId, acMessage.ForId);
+    for (const auto& cMember : acMessage.Members)
+    {
+        ActorGiveBackRequest request;
+        request.ActorId = cMember.ActorId;
+        request.ClaimId = acMessage.ClaimId;
+        m_transport.Send(request);
+    }
+    (*cLease)->Current = Lease::State::kEnded;
+    m_leases.erase(cLease);
+}
+
+// Each member still held under this lease's claim goes back: one in a newer claim, or back already, is left alone.
+void ClaimService::Return(Lease::Record& aRecord) noexcept
+{
+    aRecord.Returning = true;
+    // Locks at once; a taken member after its next update, or at once if killed (kill-moves.md).
+    if (HeldIn(aRecord.ForId, aRecord.ClaimId))
+        GiveBack(aRecord.ForId, false, true);
+    for (const auto& cMember : aRecord.Targets)
+    {
+        if (!HeldIn(cMember.SessionId, aRecord.ClaimId))
+            continue;
+        // Its own take, not the lease's: one member gone before the grant leaves the others taken.
+        const bool cTaken = cMember.Take && m_held.at(cMember.SessionId).Took;
+        const bool cKilled = cTaken && aRecord.Killed;
+        GiveBack(cMember.SessionId, cKilled, !cTaken || cKilled);
+    }
 }
 
 void ClaimService::OnClaim(const NotifyClaim& acMessage) noexcept
@@ -81,6 +222,10 @@ void ClaimService::OnClaim(const NotifyClaim& acMessage) noexcept
         else if (auto* pInterpolation = cEntity != entt::null && cMember.Take ? m_world.try_get<InterpolationComponent>(cEntity) : nullptr)
             pInterpolation->RestartTick = 0; // another owner's clock from here
     }
+    if (cOurs)
+        OnLeaseHeld(acMessage);
+    else
+        OnLeaseOrphaned(acMessage);
 }
 
 void ClaimService::TakeMember(const Payloads::ClaimMember& acMember, const NotifyClaim& acClaim) noexcept
@@ -175,7 +320,15 @@ void ClaimService::RunGiveBacks() noexcept
 void ClaimService::OnGiveBack(const NotifyActorGiveBack& acMessage) noexcept
 {
     if (acMessage.Ended)
+    {
         m_world.GetActionClaims().End(acMessage.ClaimId);
+        std::erase_if(m_leases, [&](const LeaseRecord& acpRecord) {
+            if (!acpRecord->ClaimId || acpRecord->ClaimId != acMessage.ClaimId)
+                return false;
+            acpRecord->Current = Lease::State::kEnded;
+            return true;
+        });
+    }
     const auto cHeld = m_held.find(acMessage.ActorId);
     const bool cTook = cHeld != m_held.end() && cHeld->second.Took;
     if (cHeld != m_held.end())
@@ -211,5 +364,8 @@ void ClaimService::OnDisconnected(const DisconnectedEvent&) noexcept
 {
     m_held.clear();
     m_giveBacks.clear();
+    for (const auto& pRecord : m_leases)
+        pRecord->Current = Lease::State::kEnded;
+    m_leases.clear();
     m_world.GetActionClaims().Clear();
 }

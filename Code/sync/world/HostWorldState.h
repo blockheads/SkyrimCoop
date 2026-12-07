@@ -2,8 +2,7 @@
 
 #include <network/ENetInterface.h>
 
-#include <Messages/CellStateRequest.h>
-#include <Messages/WorldState.h>
+#include <Structs/WorldMessages.h>
 #include <deque>
 #include <list>
 #include <map>

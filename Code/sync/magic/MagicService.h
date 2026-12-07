@@ -3,7 +3,7 @@
 #include <core/Listen.h>
 #include <GameClock.h>
 #include <combat/AddTargetEvent.h>
-#include <Messages/Relayed.h>
+#include <Structs/MagicMessages.h>
 #include <spdlog/spdlog.h>
 #include <chrono>
 #include <NoCopyMove.h>

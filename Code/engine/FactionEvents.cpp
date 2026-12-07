@@ -1,6 +1,4 @@
 #include <FactionEvents.h>
-#include <HookSwitch.h>
-
 #include <Actor.h>
 #include <actorstate/FactionsChangeEvent.h>
 #include <Hooks/FunctionHook.h>
@@ -9,6 +7,7 @@
 #include <core/World.h>
 
 #include <atomic>
+#include <HookSwitch.h>
 
 namespace FactionEvents
 {
@@ -23,15 +22,11 @@ void Raise(const Actor* apActor) noexcept
 }
 
 // Each writes the base's faction list (a unique actor) or the reference's ExtraFactionChanges, which GetFactions reads.
-using TAddToFaction = uint64_t(Actor*, TESFaction*, int8_t);
-using TRemoveFromFaction = uint64_t(Actor*, TESFaction*);
-using TSetFactionRank = void(Actor*, TESFaction*, int8_t);
-using TRemoveFromAllFactions = uint64_t(void* apVm, uint32_t aStackId, Actor* apActor);
-TAddToFaction* RealAddToFaction = nullptr;
-TRemoveFromFaction* RealRemoveFromFaction = nullptr;
-TSetFactionRank* RealSetFactionRank = nullptr;
-TRemoveFromFaction* RealSetCrimeFaction = nullptr;
-TRemoveFromAllFactions* RealRemoveFromAllFactions = nullptr;
+Hooks::Trampoline<uint64_t(Actor*, TESFaction*, int8_t)> RealAddToFaction;
+Hooks::Trampoline<uint64_t(Actor*, TESFaction*)> RealRemoveFromFaction;
+Hooks::Trampoline<void(Actor*, TESFaction*, int8_t)> RealSetFactionRank;
+Hooks::Trampoline<uint64_t(Actor*, TESFaction*)> RealSetCrimeFaction;
+Hooks::Trampoline<uint64_t(void* apVm, uint32_t aStackId, Actor* apActor)> RealRemoveFromAllFactions;
 
 // Actor::AddToFaction (37686): the console's AddToFaction.
 uint64_t HookAddToFaction(Actor* apThis, TESFaction* apFaction, int8_t aRank)
@@ -76,11 +71,11 @@ Hooks::Initializer s_factionHooks(
     []()
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(37686, &RealAddToFaction, HookAddToFaction);
-        HOOK_ID(37688, &RealRemoveFromFaction, HookRemoveFromFaction);
-        HOOK_ID(37677, &RealSetFactionRank, HookSetFactionRank);
-        HOOK_ID(37381, &RealSetCrimeFaction, HookSetCrimeFaction);
-        HOOK_ID(54735, &RealRemoveFromAllFactions, HookRemoveFromAllFactions);
+        HOOK_ID(37686, RealAddToFaction, HookAddToFaction);
+        HOOK_ID(37688, RealRemoveFromFaction, HookRemoveFromFaction);
+        HOOK_ID(37677, RealSetFactionRank, HookSetFactionRank);
+        HOOK_ID(37381, RealSetCrimeFaction, HookSetCrimeFaction);
+        HOOK_ID(54735, RealRemoveFromAllFactions, HookRemoveFromAllFactions);
     });
 } // namespace
 

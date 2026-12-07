@@ -1,13 +1,12 @@
 #include <BSTimer.h>
 #include <time/TimeScaleEvent.h>
-#include <HookSwitch.h>
 #include <core/World.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <VersionDb.h>
+#include <HookSwitch.h>
 
-using TSetGlobalTimeMultiplier = void(BSTimer*, float aMultiplier, bool aArg2);
-static TSetGlobalTimeMultiplier* RealSetGlobalTimeMultiplier = nullptr;
+static Hooks::Trampoline<void(BSTimer*, float aMultiplier, bool aArg2)> RealSetGlobalTimeMultiplier;
 
 namespace
 {
@@ -43,5 +42,5 @@ static Hooks::Initializer s_timerHooks(
     []()
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(68245, &RealSetGlobalTimeMultiplier, HookSetGlobalTimeMultiplier); // BSTimer::SetGlobalTimeMultiplier
+        HOOK_ID(68245, RealSetGlobalTimeMultiplier, HookSetGlobalTimeMultiplier); // BSTimer::SetGlobalTimeMultiplier
     });

@@ -1,5 +1,4 @@
 #include "Magic/ActorMagicCaster.h"
-#include <HookSwitch.h>
 #include <magic/CastingSafety.h>
 
 #include <magic/SpellCastEvent.h>
@@ -12,16 +11,13 @@
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <VersionDb.h>
+#include <HookSwitch.h>
 
-using TSpellCast = void(ActorMagicCaster*, bool sbSuccess, int32_t auiTargetCount, MagicItem* apSpell);
-using TInterruptCast = void(ActorMagicCaster*, bool);
-using TCasterUpdate = void(ActorMagicCaster*, float aDelta);
-using TCheckCast = bool(ActorMagicCaster*, MagicItem* apSpell, bool abDualCast, float* apEffectStrength, uint32_t* apReason, bool abUseBaseValueForCost);
 
-static TSpellCast* RealSpellCast = nullptr;
-static TInterruptCast* RealInterruptCast = nullptr;
-static TCasterUpdate* RealCasterUpdate = nullptr;
-static TCheckCast* RealCheckCast = nullptr;
+static Hooks::Trampoline<void(ActorMagicCaster*, bool sbSuccess, int32_t auiTargetCount, MagicItem* apSpell)> RealSpellCast;
+static Hooks::Trampoline<void(ActorMagicCaster*, bool)> RealInterruptCast;
+static Hooks::Trampoline<void(ActorMagicCaster*, float aDelta)> RealCasterUpdate;
+static Hooks::Trampoline<bool(ActorMagicCaster*, MagicItem* apSpell, bool abDualCast, float* apEffectStrength, uint32_t* apReason, bool abUseBaseValueForCost)> RealCheckCast;
 
 void HookSpellCast(ActorMagicCaster* apThis, bool abSuccess, int32_t auiTargetCount, MagicItem* apSpell)
 {
@@ -94,8 +90,8 @@ static Hooks::Initializer s_actorMagicCasterHooks(
     []()
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(34144, &RealSpellCast, HookSpellCast);
-        HOOK_ID(34140, &RealInterruptCast, HookInterruptCast);
-        HOOK_ID(34143, &RealCasterUpdate, HookCasterUpdate);
-        HOOK_ID(34145, &RealCheckCast, HookCheckCast);
+        HOOK_ID(34144, RealSpellCast, HookSpellCast);
+        HOOK_ID(34140, RealInterruptCast, HookInterruptCast);
+        HOOK_ID(34143, RealCasterUpdate, HookCasterUpdate);
+        HOOK_ID(34145, RealCheckCast, HookCheckCast);
     });

@@ -1,7 +1,8 @@
 #pragma once
 
 #include <core/Listen.h>
-#include <Messages/RelayedMessages.h>
+#include <Structs/ItemMessages.h>
+#include <Structs/SessionMessages.h>
 #include <NoCopyMove.h>
 #include <core/JoinStatus.h>
 #include <mutex>

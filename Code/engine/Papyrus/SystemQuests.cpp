@@ -1,3 +1,5 @@
+#include <core/ScriptValues.h>
+#include <core/SystemQuestBlob.h>
 #include <scripts/SystemQuests.h>
 #include <Papyrus/GlobalCall.h>
 #include <scripts/OwnEvents.h>
@@ -153,7 +155,7 @@ ScriptValue ToValue(const RawVariable& acRaw) noexcept
 
 LocalValue ToLocal(const ScriptValue& acValue) noexcept
 {
-    return MapForm<LocalForm>(acValue, [](const ScriptForm& acForm) -> std::optional<LocalForm> {
+    return Utils::MapForm<LocalForm>(acValue, [](const ScriptForm& acForm) -> std::optional<LocalForm> {
                return LocalForm{ToGame(acForm.Form)};
            }).value_or(std::monostate{});
 }
@@ -240,7 +242,7 @@ std::string ReadState() noexcept
         if (const auto* cpGlobal = Cast<TESGlobal>(TESForm::GetById(cGlobal)))
             if (const auto cId = ToSession(cGlobal))
                 state.Globals.push_back({*cId, cpGlobal->f});
-    return state.Encode();
+    return SystemQuestBlob::Encode(state);
 }
 
 void ApplyState(std::string_view aState) noexcept
@@ -248,11 +250,11 @@ void ApplyState(std::string_view aState) noexcept
     BSScript::IVirtualMachine* pVm = Vm();
     if (!pVm)
         return;
-    const auto cState = SystemQuestState::Decode(aState);
+    const auto cState = SystemQuestBlob::Decode(aState);
     for (const uint32_t cQuest : s_list.All())
     {
         const auto cId = ToSession(cQuest);
-        const SystemQuestState::Quest* cpKept = cState && cId ? cState->Find(*cId) : nullptr;
+        const SystemQuestState::Quest* cpKept = cState && cId ? SystemQuestBlob::Find(*cState, *cId) : nullptr;
         const uint64_t cHandle = HandleOf(cQuest);
         if (!cHandle)
             continue;

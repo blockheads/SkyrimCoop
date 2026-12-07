@@ -42,19 +42,12 @@
 #include <characters/NpcHeldEvent.h>
 
 #include <Structs/ActionEvent.h>
-#include <Structs/GridCellCoords.h>
-#include <Messages/AnnounceCharacterRequest.h>
-#include <Messages/NotifyReferencesMove.h>
-#include <Messages/ReferencesMoveRequest.h>
-#include <Messages/NotifyCharacterSpawn.h>
-#include <Messages/NotifyRemoveCharacter.h>
-#include <Messages/RequestRemoveCharacter.h>
-#include <Messages/Relayed.h>
-#include <Messages/RequestRespawn.h>
-#include <Messages/EnterCellRequest.h>
-#include <Messages/NotifyRespawn.h>
+#include <core/GridCells.h>
+#include <Structs/CharacterMessages.h>
+#include <Structs/MovementMessages.h>
+#include <Structs/SessionMessages.h>
+#include <Structs/TravelMessages.h>
 #include <core/EngineNames.h>
-#include <Messages/NotifyPlayerLevel.h>
 #include <core/PlayerArrivedEvent.h>
 #include <travel/TravelService.h>
 #include <core/CopyRecords.h>

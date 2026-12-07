@@ -4,7 +4,7 @@
 #include <combat/HostCombatGame.h>
 #include <core/HostPlayers.h>
 #include <core/HostRouter.h>
-#include <Messages/Relayed.h>
+#include <Structs/CombatMessages.h>
 
 #include <algorithm>
 #include <array>

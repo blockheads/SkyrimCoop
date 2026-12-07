@@ -13,11 +13,6 @@
 #include <NetImmerse/NiCamera.h>
 #include <PlayerCharacter.h>
 #include <HookSwitch.h>
-#include <Hooks/FunctionHook.h>
-#include <Hooks/Initializer.h>
-#include <VersionDb.h>
-#include <mutex>
-#include <algorithm>
 
 namespace PartyMarkerDisplay
 {
@@ -209,8 +204,7 @@ void DrawMap(GFxMovie* apMovie, const PartyMarkerSet& acSet, const char* acpMap,
     }
 }
 
-using TMapUpdate = uint64_t(MapMenu*);
-TMapUpdate* RealMapUpdate{};
+Hooks::Trampoline<uint64_t(MapMenu*)> RealMapUpdate;
 uint64_t MapUpdate(MapMenu* apMenu)
 {
     const uint64_t cResult = RealMapUpdate(apMenu);
@@ -236,7 +230,7 @@ Hooks::Initializer s_hooks([] {
         Hooks::SwapCall(pCall, RealCompassMarkers, &CompassMarkers);
     else
         spdlog::error("Party markers: expected Compass::Update marker call missing");
-    HOOK_ID(53111, &RealMapUpdate, MapUpdate);
+    HOOK_ID(53111, RealMapUpdate, MapUpdate);
 });
 } // namespace
 

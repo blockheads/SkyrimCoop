@@ -1,4 +1,28 @@
 #include <core/CopyRecords.h>
+#include <core/ItemsParts.h>
+
+#include <algorithm>
+
+const RecordPart* FindPart(const RecordParts& acParts, RecordKind aKind) noexcept
+{
+    const auto it = std::ranges::find(acParts.Parts, aKind, &RecordPart::Kind);
+    return it != acParts.Parts.end() ? &*it : nullptr;
+}
+
+std::optional<std::string> MergedPart(const RecordPart* apHeld, const RecordPart& acChange) noexcept
+{
+    if (acChange.Kind != RecordKind::kItems)
+        return acChange.Bytes;
+    ItemsPart change;
+    if (!Wire::FromBytes(acChange.Bytes, change))
+        return std::nullopt;
+    if (change.Full)
+        return acChange.Bytes;
+    ItemsPart held;
+    if (!apHeld || apHeld->Version + 1 != acChange.Version || !Wire::FromBytes(apHeld->Bytes, held))
+        return std::nullopt;
+    return Wire::ToBytes(ItemsParts::Merged(held, change));
+}
 
 void CopyRecords::Register(RecordKind aKind, Apply_t aApply, Read_t aRead)
 {

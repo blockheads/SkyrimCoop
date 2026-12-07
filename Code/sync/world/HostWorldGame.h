@@ -1,7 +1,6 @@
 #pragma once
 
-#include <Messages/CellStateRequest.h>
-#include <Messages/WorldState.h>
+#include <Structs/WorldMessages.h>
 #include <Structs/GameId.h>
 
 #include <cstdint>

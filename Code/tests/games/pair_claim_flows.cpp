@@ -4,6 +4,7 @@
 #include "Fixtures.h"
 
 #include <core/FormIdComponent.h>
+#include <characters/ClaimService.h>
 #include <characters/HeldCopyComponent.h>
 #include <core/SessionIds.h>
 
@@ -488,4 +489,38 @@ SCENARIO("A kill move's NPC the claimer's game lost before the host's answer goe
     int frames = 0;
     pair.party.Until([&] { return ++frames > 90; }, "the claim's round trip and the take-back");
     CHECK_FALSE(pair.host.Actors.at(pair.guard).Copy);
+}
+
+SCENARIO("A lease gives back only what its own claim holds, and a repeat of a running one is no second lease", "[combat][kill-move][pair-claim][lease]")
+{
+    // Review of PR 229: a second borrow of the same pair got no answer from the host and stayed pending, and letting a
+    // lease go released whatever claim its actors were in by then.
+    GuardPair pair;
+    World& guest = pair.party.Guest();
+    auto& claims = guest.ctx().at<ClaimService>();
+    uint32_t guardId = 0;
+    Lease first, second;
+    pair.party.As(guest, [&] {
+        guardId = *Utils::GetSessionIdByFormId(pair.copy);
+        const auto cPlayer = claims.Own(FakeEngine::kPlayer);
+        REQUIRE(cPlayer);
+        first = claims.Borrow(Payloads::Claim::kKillMove, *cPlayer, 1, {{guardId, true, true}});
+        second = claims.Borrow(Payloads::Claim::kKillMove, *cPlayer, 2, {{guardId, true, true}});
+    });
+    CHECK(first.GetState() == Lease::State::kPending);
+    CHECK(second.GetState() == Lease::State::kEnded);
+    pair.party.Until([&] { return first.GetState() == Lease::State::kHeld; }, "the host grants the first");
+    CHECK(first.Taken());
+    pair.party.As(guest, [&] { CHECK(first.Member(guardId)); });
+
+    // Let go: the guard is the host's again, and the same pair can be borrowed anew.
+    pair.party.As(guest, [&] { first = {}; });
+    pair.party.Until([&] { return pair.guest.Actors.at(pair.copy).Copy && !pair.host.Actors.at(pair.guard).Copy; }, "the guard is back with the host");
+    pair.party.As(guest, [&] { second = claims.Borrow(Payloads::Claim::kKillMove, *claims.Own(FakeEngine::kPlayer), 3, {{guardId, true, true}}); });
+    pair.party.Until([&] { return second.GetState() == Lease::State::kHeld; }, "a new lease on the same pair is granted");
+
+    // The guest leaves: what outlives the session reads ended, with nothing taken.
+    pair.party.Leave(guest);
+    CHECK(second.GetState() == Lease::State::kEnded);
+    CHECK_FALSE(second.Taken());
 }

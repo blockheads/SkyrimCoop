@@ -1,7 +1,7 @@
 #pragma once
 
-#include <Messages/DeathMessages.h>
-#include <Messages/RelayedMessages.h>
+#include <Structs/DeathMessages.h>
+#include <Structs/CharacterMessages.h>
 #include <Structs/ActorAiState.h>
 #include <network/ENetInterface.h>
 

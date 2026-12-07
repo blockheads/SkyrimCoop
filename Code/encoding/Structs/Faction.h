@@ -13,7 +13,6 @@ struct Faction
     bool operator==(const Faction&) const noexcept = default;
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Id, Wire::Bits<8>(Rank)); }
 
-    COOP_SERIALIZE_FIELDS
 
     GameId Id;
     int8_t Rank{};

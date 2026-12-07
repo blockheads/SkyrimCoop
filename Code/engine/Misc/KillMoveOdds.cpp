@@ -2,7 +2,6 @@
 
 #include <Actor.h>
 
-#include <HookSwitch.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <tools/DevCommands.h>
@@ -11,6 +10,7 @@
 #include <chrono>
 #include <mutex>
 #include <random>
+#include <HookSwitch.h>
 
 namespace
 {
@@ -58,9 +58,8 @@ bool Killable(void* apSubject, void* apTarget) noexcept
 // Condition functions: (subject, param1, param2, result); an empty reference param1 is the check's target
 // (TESConditionItem::IsTrue 29924). ShouldAttackKill 21744: param1 the target, 1.0 when
 // Actor::WouldAttackKill (38559); IsLastHostileActor 21743: 1.0 when no other hostile is near (ProcessLists).
-using TCondition = bool(void* apSubject, void* apParam1, void* apParam2, double* apResult);
-TCondition* RealShouldAttackKill = nullptr;
-TCondition* RealIsLastHostileActor = nullptr;
+Hooks::Trampoline<bool(void* apSubject, void* apParam1, void* apParam2, double* apResult)> RealShouldAttackKill;
+Hooks::Trampoline<bool(void* apSubject, void* apParam1, void* apParam2, double* apResult)> RealIsLastHostileActor;
 
 bool HookShouldAttackKill(void* apSubject, void* apParam1, void* apParam2, double* apResult)
 {
@@ -83,8 +82,8 @@ bool HookIsLastHostileActor(void* apSubject, void* apParam1, void* apParam2, dou
 
 Hooks::Initializer s_killMoveOddsHooks([]() {
     const HookGate cGate(__FILE__);
-    HOOK_ID(21744, &RealShouldAttackKill, HookShouldAttackKill);
-    HOOK_ID(21743, &RealIsLastHostileActor, HookIsLastHostileActor);
+    HOOK_ID(21744, RealShouldAttackKill, HookShouldAttackKill);
+    HOOK_ID(21743, RealIsLastHostileActor, HookIsLastHostileActor);
 });
 } // namespace
 

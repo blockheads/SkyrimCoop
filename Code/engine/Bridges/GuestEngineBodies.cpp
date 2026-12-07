@@ -15,10 +15,6 @@
 #include <PlayerCharacter.h>
 #include <TESObjectREFR.h>
 
-#include <algorithm>
-#include <map>
-#include <RTTI.h>
-
 bool GuestEngine::PlaceAtHostRest(TESObjectREFR& aObject, const ObjectChange& acMove) noexcept
 {
     if (!ReferenceStates::Apply(aObject, acMove))

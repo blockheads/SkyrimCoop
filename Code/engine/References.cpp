@@ -2,38 +2,25 @@
 
 #include <References.h>
 
-#include <RTTI.h>
-
 #include <BSCore/LockOrder.h>
 
-#include <Forms/BGSHeadPart.h>
-#include <Forms/TESNPC.h>
 #include <Forms/TESPackage.h>
-#include <Forms/TESWeather.h>
 #include <SaveLoad.h>
 
 #include <Misc/GameVM.h>
 
 #include <TES.h>
 #include <items/Overrides.h>
-#include <Misc/Lock.h>
 #include <AI/AIProcess.h>
 #include <CopyPackage.h>
 #include <Magic/MagicCaster.h>
 #include <Sky/Sky.h>
-
-
-#include <Wire/Serialization.h>
 
 #include <Bridges/PapyrusService.h>
 #include <core/World.h>
 #include <actorstate/AiStateChangeEvent.h>
 
 #include <AI/AITimer.h>
-#include <Combat/CombatTargetSelector.h>
-#include <Hooks/FunctionHook.h>
-#include <Hooks/Initializer.h>
-#include <VersionDb.h>
 
 namespace Settings
 {
@@ -75,8 +62,7 @@ float CalculateRealDamage(Actor* apHittee, float aDamage, bool aKillMove) noexce
 
 } // namespace GameplayFormulas
 
-using TCheckForNewPackage = bool(void*, Actor* apActor, uint64_t aUnk1);
-static TCheckForNewPackage* RealCheckForNewPackage = nullptr;
+static Hooks::Trampoline<bool(void*, Actor* apActor, uint64_t aUnk1)> RealCheckForNewPackage;
 
 // A copy picks no packages (copy contract): it holds its owner's (SetCopyAiFields), else the engine's do-nothing one,
 // so the engine treats it like any NPC with a package; HookUpdateAI keeps it from running. Not inlined: the hook's
@@ -107,7 +93,7 @@ bool HookCheckForNewPackage(void* apThis, Actor* apActor, uint64_t aUnk1)
 // ActorPackage::InitFromPackage (38959), every package put in an actor's slot: a copy's running slot keeps its owner's
 // (CopyPackage). Its own game can pick one anyway, a follower alias's combat override (actor-ai-and-copies.md).
 using TInitFromPackage = void(ActorPackage*, TESPackage*, TESObjectREFR* apTarget, Actor*);
-static TInitFromPackage* RealInitFromPackage = nullptr;
+static Hooks::Trampoline<void(ActorPackage*, TESPackage*, TESObjectREFR* apTarget, Actor*)> RealInitFromPackage;
 
 void HookInitFromPackage(ActorPackage* apThis, TESPackage* apPackage, TESObjectREFR* apTarget, Actor* apActor)
 {
@@ -128,8 +114,7 @@ void HookInitFromPackage(ActorPackage* apThis, TESPackage* apPackage, TESObjectR
 
 // Packages the engine creates on the fly (movement blocked, flee, a ridden mount's DoNothing, ...) all arrive here,
 // with no TESPackageEvent: an owned actor's AI state goes out again.
-using TPutCreatedPackage = void(Actor*, TESPackage* apPackage, bool aRunOnce, bool aCreated, bool aAllowFromFurniture);
-static TPutCreatedPackage* RealPutCreatedPackage = nullptr;
+static Hooks::Trampoline<void(Actor*, TESPackage* apPackage, bool aRunOnce, bool aCreated, bool aAllowFromFurniture)> RealPutCreatedPackage;
 
 void HookPutCreatedPackage(Actor* apThis, TESPackage* apPackage, bool aRunOnce, bool aCreated, bool aAllowFromFurniture)
 {
@@ -198,9 +183,9 @@ static Hooks::Initializer s_referencesHooks(
     []()
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(38959, &RealInitFromPackage, HookInitFromPackage);
-        HOOK_ID(39114, &RealCheckForNewPackage, HookCheckForNewPackage);
+        HOOK_ID(38959, RealInitFromPackage, HookInitFromPackage);
+        HOOK_ID(39114, RealCheckForNewPackage, HookCheckForNewPackage);
         // Every actor's package pick runs through it: a lock order there is the engine's unless a copy's (KeepCopyPackage).
         LockOrder::IgnoreFrames(reinterpret_cast<const void*>(&HookCheckForNewPackage));
-        HOOK_ID(37570, &RealPutCreatedPackage, HookPutCreatedPackage);
+        HOOK_ID(37570, RealPutCreatedPackage, HookPutCreatedPackage);
     });

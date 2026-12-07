@@ -1,89 +1,27 @@
 // Actor's combat hooks: damage, effects' damage, regeneration, hostility.
 #include <CopyCombat.h>
 #include <CopyCombatGroups.h>
-#include <Forms/BGSAction.h>
-#include <Interface/ItemMenuWatch.h>
-#include <animation/ActorMediator.h>
-#include <Animation/TESActionData.h>
 #include <animation/ReplayState.h>
-#include <animation/ActorStateRules.h>
-#include <animation/GraphReference.h>
 #include <CrashHandler.h>
-#include <HookSwitch.h>
 #include <BSCore/LockOrder.h>
-#include <core/EngineNames.h>
 #include <References.h>
-#include <characters/ActorPools.h>
-#include <EquipManager.h>
-#include <AI/AIProcess.h>
-#include <Misc/MiddleProcess.h>
-#include <Havok/bhkCharacterController.h>
-#include <Havok/bhkCollision.h>
-#include <Havok/Ragdoll.h>
-#include <movement/CopyStep.h>
 #include <Combat/WorldHits.h>
-#include <Misc/GameVM.h>
-#include <DefaultObjectManager.h>
-#include <Forms/TESNPC.h>
-#include <Forms/TESFaction.h>
-#include <Components/TESActorBaseData.h>
-#include <ExtraData/ExtraFactionChanges.h>
-#include <Memory.h>
-#include <RefrInteraction.h>
-#include <Forms/TESLevItem.h>
-#include <Combat/CombatController.h>
 
 #include <actorstate/HealthChangeEvent.h>
-#include <characters/ActorDeathChangeEvent.h>
-#include <Papyrus/GuestScripts.h>
-#include <items/InventoryChangeEvent.h>
-#include <items/WornResetEvent.h>
-#include <items/LooseItemEvents.h>
-#include <mounts/MountEvent.h>
-#include <mounts/DismountEvent.h>
-#include <mounts/BoardEvent.h>
-#include <dialogue/DialogueEvent.h>
 #include <combat/HitEvent.h>
 #include <Combat/HitOwnership.h>
 #include <Combat/PartyAggro.h>
-#include <magic/RemoveSpellEvent.h>
 
-#include <TES.h>
 #include <GuestNpcs.h>
-#include <characters/NpcHeldEvent.h>
 #include <core/World.h>
 #include <ports/IActorBridge.h>
-#include <world/ActivatePrompts.h>
-#include <dialogue/SpeakerUpdate.h>
-#include <Bridges/PapyrusService.h>
-#include <death/DeathDrops.h>
 
 #include <Forms/ActorValueInfo.h>
-#include <Forms/TESRace.h>
-
 #include <Effects/ValueModifierEffect.h>
+#include <HookSwitch.h>
 
-#include <Misc/InventoryEntry.h>
-#include <ExtraData/ExtraCount.h>
-#include <Misc/ActorKnowledge.h>
-#include <Crime.h>
-#include <crime/DetectionRules.h>
 
-#include <ExtraData/ExtraDataList.h>
-#include <ExtraData/ExtraInteraction.h>
-#include <ExtraData/ExtraCharge.h>
-#include <ExtraData/ExtraCount.h>
-#include <ExtraData/ExtraEnchantment.h>
-#include <ExtraData/ExtraHealth.h>
-#include <ExtraData/ExtraPoison.h>
-
-#include <BSAnimationGraphManager.h>
-
-#include <Hooks/Initializer.h>
-
-using TDamageActor = bool(Actor*, float aDamage, Actor* apHitter, bool aKillMove);
-
-static TDamageActor* RealDamageActor = nullptr;
+static Hooks::Trampoline<bool(Actor*, float aDamage, Actor* apHitter, bool aKillMove)> RealDamageActor;
 
 // TODO: this is flawed, since it does not account for invulnerable actors
 // Set while an active effect applies its value (HookApplyActorEffect): damage then comes from an
@@ -123,9 +61,8 @@ bool HookDamageActor(Actor* apThis, float aDamage, Actor* apHitter, bool aKillMo
 
 // DealDamage 38627 (Precision's name; void: its early returns leave RAX unset): one weapon hit on its chosen target.
 // Dropped between players on one horse (HitRules::RideTogether, docs/re/systems/player-mount.md).
-using TDealDamage = void(Actor* apAttacker, Actor* apTarget, void* apArrow, bool aLeftHand);
 
-static TDealDamage* RealDealDamage = nullptr;
+static Hooks::Trampoline<void(Actor* apAttacker, Actor* apTarget, void* apArrow, bool aLeftHand)> RealDealDamage;
 
 void HookDealDamage(Actor* apAttacker, Actor* apTarget, void* apArrow, bool aLeftHand)
 {
@@ -137,16 +74,15 @@ void HookDealDamage(Actor* apAttacker, Actor* apTarget, void* apArrow, bool aLef
     RealDealDamage(apAttacker, apTarget, apArrow, aLeftHand);
 }
 
-using TApplyActorEffect = void(ActiveEffect*, Actor* apTarget, float aEffectValue, unsigned int unk1);
-
-static TApplyActorEffect* RealApplyActorEffect = nullptr;
+static Hooks::Trampoline<void(ActiveEffect*, Actor* apTarget, float aEffectValue, unsigned int unk1)> RealApplyActorEffect;
 
 void HookApplyActorEffect(ActiveEffect* apThis, Actor* apTarget, float aEffectValue, unsigned int unk1)
 {
     struct ScopedEffect
     {
-        ScopedEffect() { s_applyingEffect = true; }
-        ~ScopedEffect() { s_applyingEffect = false; }
+        bool m_prev = s_applyingEffect;
+        ScopedEffect() noexcept { s_applyingEffect = true; }
+        ~ScopedEffect() noexcept { s_applyingEffect = m_prev; }
     } scope;
 
     const auto* pValueModEffect = Cast<ValueModifierEffect>(apThis);
@@ -175,9 +111,8 @@ void HookApplyActorEffect(ActiveEffect* apThis, Actor* apTarget, float aEffectVa
 // into the damage modifier. The per-value updates (38451 health, 38452 stamina, 38453 magicka) call it every
 // frame. Copies take these values from their owner, so they never regenerate. (Upstream hooked 37448,
 // Actor::GetSubmergedLevel, here since its 2021 AE port; see docs/re/systems/actor-values.md.)
-using TRegenerateActorValue = void(Actor*, int32_t aActorValue, float aDelta);
 
-static TRegenerateActorValue* RealRegenerateActorValue = nullptr;
+static Hooks::Trampoline<void(Actor*, int32_t aActorValue, float aDelta)> RealRegenerateActorValue;
 
 void HookRegenerateActorValue(Actor* apThis, int32_t aActorValue, float aDelta)
 {
@@ -187,9 +122,7 @@ void HookRegenerateActorValue(Actor* apThis, int32_t aActorValue, float aDelta)
     RealRegenerateActorValue(apThis, aActorValue, aDelta);
 }
 
-using TIsFleeing = bool(Actor*);
-
-static TIsFleeing* RealIsFleeing = nullptr;
+static Hooks::Trampoline<bool(Actor*)> RealIsFleeing;
 
 bool HookIsFleeing(Actor* apThis)
 {
@@ -201,9 +134,7 @@ bool HookIsFleeing(Actor* apThis)
     return RealIsFleeing(apThis);
 }
 
-using TIsHostileToActor = bool(Actor*, Actor* apOther);
-
-static TIsHostileToActor* RealIsHostileToActor = nullptr;
+static Hooks::Trampoline<bool(Actor*, Actor* apOther)> RealIsHostileToActor;
 
 // Hang diagnostics: every loaded actor's reference lock (TESObjectREFR+0x88, BSReadWriteLock
 // {writer thread id, lock word}); held ones are logged from the watchdog thread (read-only peeks
@@ -267,9 +198,7 @@ bool HookIsHostileToActor(Actor* apThis, Actor* apOther)
 // of an actor angry with one or fighting one (combat-targets.md, A fight with one player is the party's).
 constexpr int32_t cReactionEnemy = 1;
 
-using TGetFactionReaction = int32_t(Actor*, Actor* apOther);
-
-static TGetFactionReaction* RealGetFactionReaction = nullptr;
+static Hooks::Trampoline<int32_t(Actor*, Actor* apOther)> RealGetFactionReaction;
 
 int32_t HookGetFactionReaction(Actor* apThis, Actor* apOther)
 {
@@ -281,9 +210,8 @@ int32_t HookGetFactionReaction(Actor* apThis, Actor* apOther)
 // The core "may this actor attack that one" check (CanAttackActor, IsHostileToActor and combat
 // use it). It reads the relationship cached in the actor's knowledge of the other directly, which
 // still says ally right after the actor got angry, so answer it here too.
-using TShouldAttack = bool(Actor*, Actor* apOther, int32_t aAggression, uint8_t aFlags);
 
-static TShouldAttack* RealShouldAttack = nullptr;
+static Hooks::Trampoline<bool(Actor*, Actor* apOther, int32_t aAggression, uint8_t aFlags)> RealShouldAttack;
 
 bool HookShouldAttack(Actor* apThis, Actor* apOther, int32_t aAggression, uint8_t aFlags)
 {
@@ -294,9 +222,7 @@ bool HookShouldAttack(Actor* apThis, Actor* apOther, int32_t aAggression, uint8_
     return RealShouldAttack(apThis, apOther, aAggression, CopyCombat::ShouldAttackMode(cPlayerCopy, aFlags));
 }
 
-using TComputeReaction = int32_t(Actor*, Actor* apOther, bool aUnk);
-
-static TComputeReaction* RealComputeReaction = nullptr;
+static Hooks::Trampoline<int32_t(Actor*, Actor* apOther, bool aUnk)> RealComputeReaction;
 
 int32_t HookComputeReaction(Actor* apThis, Actor* apOther, bool aUnk)
 {
@@ -309,13 +235,13 @@ static Hooks::Initializer s_actorCombatHooks(
     []()
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(37335, &RealDamageActor, HookDamageActor);
-        HOOK_ID(38627, &RealDealDamage, HookDealDamage);
-        HOOK_ID(35086, &RealApplyActorEffect, HookApplyActorEffect);
-        HOOK_ID(38459, &RealRegenerateActorValue, HookRegenerateActorValue);
-        HOOK_ID(37537, &RealIsHostileToActor, HookIsHostileToActor);
-        HOOK_ID(37666, &RealGetFactionReaction, HookGetFactionReaction);
-        HOOK_ID(37534, &RealShouldAttack, HookShouldAttack);
-        HOOK_ID(37667, &RealComputeReaction, HookComputeReaction);
-        HOOK_ID(37577, &RealIsFleeing, HookIsFleeing);
+        HOOK_ID(37335, RealDamageActor, HookDamageActor);
+        HOOK_ID(38627, RealDealDamage, HookDealDamage);
+        HOOK_ID(35086, RealApplyActorEffect, HookApplyActorEffect);
+        HOOK_ID(38459, RealRegenerateActorValue, HookRegenerateActorValue);
+        HOOK_ID(37537, RealIsHostileToActor, HookIsHostileToActor);
+        HOOK_ID(37666, RealGetFactionReaction, HookGetFactionReaction);
+        HOOK_ID(37534, RealShouldAttack, HookShouldAttack);
+        HOOK_ID(37667, RealComputeReaction, HookComputeReaction);
+        HOOK_ID(37577, RealIsFleeing, HookIsFleeing);
     });

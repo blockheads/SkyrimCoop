@@ -1,5 +1,4 @@
 #include <time/GuestClock.h>
-#include <HookSwitch.h>
 #include <TimeManager.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
@@ -10,6 +9,7 @@
 #include <core/World.h>
 
 #include <utility>
+#include <HookSwitch.h>
 
 TimeData* TimeData::Get() noexcept
 {
@@ -17,11 +17,9 @@ TimeData* TimeData::Get() noexcept
     return *(s_instance.Get());
 }
 
-using TSimulateTime = void(TimeData*, float);
-static TSimulateTime* RealSimulateTime;
+static Hooks::Trampoline<void(TimeData*, float)> RealSimulateTime;
 static thread_local bool s_fastTravel = false;
-using TFastTravel = uintptr_t(PlayerCharacter*, TESObjectREFR*, bool);
-static TFastTravel* RealFastTravel;
+static Hooks::Trampoline<uintptr_t(PlayerCharacter*, TESObjectREFR*, bool)> RealFastTravel;
 
 static uintptr_t HookFastTravel(PlayerCharacter* apPlayer, TESObjectREFR* apMarker, bool aAutoSave)
 {
@@ -52,6 +50,6 @@ static Hooks::Initializer s_loadingScreenHooks(
     []()
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(40445, &RealFastTravel, HookFastTravel);
-        HOOK_ID(36291, &RealSimulateTime, HookSimulateTime);
+        HOOK_ID(40445, RealFastTravel, HookFastTravel);
+        HOOK_ID(36291, RealSimulateTime, HookSimulateTime);
     });

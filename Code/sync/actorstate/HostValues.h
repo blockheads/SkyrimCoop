@@ -1,7 +1,7 @@
 #pragma once
 
 #include <network/ENetInterface.h>
-#include <Messages/RelayedMessages.h>
+#include <Structs/ActorStateMessages.h>
 
 #include <NoCopyMove.h>
 

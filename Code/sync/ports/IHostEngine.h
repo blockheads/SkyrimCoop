@@ -2,9 +2,8 @@
 
 #include <followers/State.h>
 #include <crime/DetectionRules.h>
-#include <Messages/CellStateRequest.h>
-#include <Messages/StoryEventRequest.h>
-#include <Messages/WorldState.h>
+#include <Structs/WorldMessages.h>
+#include <Structs/ScriptMessages.h>
 #include <core/ScriptValues.h>
 #include <physics/HostBodiesGame.h>
 #include <time/HostTimeGame.h>

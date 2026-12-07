@@ -6,7 +6,7 @@
 #include <functional>
 #include <memory>
 #include <NoCopyMove.h>
-#include <Messages/RelayedMessages.h>
+#include <Structs/ScriptMessages.h>
 
 struct World;
 struct ConnectedEvent;

@@ -1,5 +1,4 @@
 #include "Misc/SubtitleManager.h"
-#include <HookSwitch.h>
 
 #include <dialogue/SubtitleEvent.h>
 
@@ -14,6 +13,7 @@
 #include <RTTI.h>
 #include <core/World.h>
 #include <VersionDb.h>
+#include <HookSwitch.h>
 
 SubtitleManager* SubtitleManager::Get() noexcept
 {
@@ -21,8 +21,7 @@ SubtitleManager* SubtitleManager::Get() noexcept
     return *s_singleton.Get();
 }
 
-using TShowSubtitle = void(SubtitleManager*, TESObjectREFR* apSpeaker, const char* apSubtitleText, bool aForceDisplay);
-static TShowSubtitle* RealShowSubtitle = nullptr;
+static Hooks::Trampoline<void(SubtitleManager*, TESObjectREFR* apSpeaker, const char* apSubtitleText, bool aForceDisplay)> RealShowSubtitle;
 
 void SubtitleManager::ShowSubtitle(TESObjectREFR* apSpeaker, const char* apSubtitleText, TESTopicInfo* apTopicInfo, bool aForceDisplay) noexcept
 {
@@ -47,5 +46,5 @@ static Hooks::Initializer s_subtitleHooks(
     []()
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(52626, &RealShowSubtitle, HookShowSubtitle);
+        HOOK_ID(52626, RealShowSubtitle, HookShowSubtitle);
     });

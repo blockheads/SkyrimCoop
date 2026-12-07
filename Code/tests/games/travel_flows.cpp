@@ -15,8 +15,8 @@
 #include <travel/FastTravelEvent.h>
 #include <core/PlayerTravelQueuedEvent.h>
 #include <travel/PartySummonCommandEvent.h>
-#include <Messages/NotifyCharacterSpawn.h>
-#include <Messages/NotifyReferencesMove.h>
+#include <Structs/CharacterMessages.h>
+#include <Structs/MovementMessages.h>
 #include <characters/CharacterService.h>
 
 #include <chrono>

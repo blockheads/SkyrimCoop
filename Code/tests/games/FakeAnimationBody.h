@@ -56,7 +56,7 @@ struct FakeAnimationBody final : IAnimationBody
         if (aKiller)
             Engine.Actors.at(aFormId).Killer = aKiller;
     }
-    void YieldPair(uint32_t aCopy, uint32_t aOwn) noexcept override { Engine.ActorYieldPair(aOwn, aCopy); }
+    void YieldPair(uint32_t aCopy, uint32_t aOwn) noexcept override { Engine.YieldPairOf(aOwn, aCopy); }
     void KillBesideGraph(uint32_t aFormId, const ActionEvent& acAction) noexcept override { Engine.KillBesideGraph(aFormId, acAction); }
     bool KillWithDeathAction(uint32_t aFormId, const ActionEvent& acAction) noexcept override
     {

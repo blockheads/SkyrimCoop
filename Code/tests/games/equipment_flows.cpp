@@ -286,7 +286,7 @@ SCENARIO("A copy whose owner turns back from a werewolf plays no sheathe of its 
     party.Until([&] {
         ActorStatePart part;
         const RecordPart* cpPart = party.Guest().ctx().at<CopyRecords>().Find(id, RecordKind::kActorState);
-        return guest.AppearanceAttempts > 0 && cpPart && FromPartBytes(cpPart->Bytes, part) && !part.HandsUp;
+        return guest.AppearanceAttempts > 0 && cpPart && Wire::FromBytes(cpPart->Bytes, part) && !part.HandsUp;
     }, "its owner's hands down reach it before its looks");
     for (int i = 0; i < 30; ++i)
         party.Frame(); // its record's turn in ActorStateService

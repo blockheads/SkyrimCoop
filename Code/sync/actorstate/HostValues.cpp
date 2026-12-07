@@ -4,7 +4,7 @@
 #include <characters/HostCharacters.h>
 #include <core/HostPlayers.h>
 #include <core/HostRouter.h>
-#include <Messages/Relayed.h>
+#include <Structs/ActorStateMessages.h>
 
 namespace
 {

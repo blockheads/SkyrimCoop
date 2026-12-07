@@ -51,7 +51,7 @@
 #include <Forms/MagicItem.h>
 #include <Magic/EffectItem.h>
 #include <Magic/MagicTarget.h>
-#include <Messages/SummonRequest.h>
+#include <Structs/MagicMessages.h>
 #include <ActorExtension.h>
 #include <ExtraData/ExtraDataList.h>
 #include <PlayerCharacter.h>

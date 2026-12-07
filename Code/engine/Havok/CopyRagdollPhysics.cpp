@@ -4,19 +4,13 @@
 #include <Havok/BShkbAnimationGraph.h>
 #include <Havok/Ragdoll.h>
 #include <HookSwitch.h>
-#include <Hooks/FunctionHook.h>
-#include <Hooks/Initializer.h>
 #include <physics/BodyGroups.h>
 #include <physics/BodyPrediction.h>
 #include <physics/BodyTolerances.h>
 #include <physics/RagdollPending.h>
 #include <physics/RagdollStart.h>
 #include <physics/RestPlacer.h>
-#include <RTTI.h>
-#include <chrono>
-#include <map>
 #include <set>
-#include <mutex>
 
 struct hkbContext;
 struct hkbGeneratorOutput;
@@ -211,14 +205,14 @@ void ApplyBodies(Actor& aCopy, hkbRagdollDriver& aDriver)
 }
 
 // Both native paths use this ABI (Precision, 63562; checked in IDA).
-using TDriveToPose = void(hkbRagdollDriver*, float, const hkbContext*, hkbGeneratorOutput*);
-TDriveToPose* RealDriveToPose = nullptr;
-TDriveToPose* RealDriveWithoutAnimation = nullptr;
+using TDriveToPose = Hooks::Trampoline<void(hkbRagdollDriver*, float, const hkbContext*, hkbGeneratorOutput*)>;
+TDriveToPose RealDriveToPose;
+TDriveToPose RealDriveWithoutAnimation;
 
-void DriveToPose(TDriveToPose* apOriginal, hkbRagdollDriver* apDriver, float aDelta, const hkbContext* apContext,
+void DriveToPose(const TDriveToPose& aOriginal, hkbRagdollDriver* apDriver, float aDelta, const hkbContext* apContext,
                  hkbGeneratorOutput* apOutput)
 {
-    apOriginal(apDriver, aDelta, apContext, apOutput);
+    aOriginal(apDriver, aDelta, apContext, apOutput);
     auto* pGraph = apDriver->character
                        ? reinterpret_cast<BShkbAnimationGraph*>(reinterpret_cast<uint8_t*>(apDriver->character) -
                                                                 offsetof(BShkbAnimationGraph, character))
@@ -244,9 +238,10 @@ void HookDriveWithoutAnimation(hkbRagdollDriver* apDriver, float aDelta, const h
 
 Hooks::Initializer s_ragdollPhysicsHooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(58291, &RealDriveToPose, HookDriveToPose);
-    HOOK_ID(58292, &RealDriveWithoutAnimation, HookDriveWithoutAnimation);
+    HOOK_ID(58291, RealDriveToPose, HookDriveToPose);
+    HOOK_ID(58292, RealDriveWithoutAnimation, HookDriveWithoutAnimation);
 });
+
 } // namespace
 
 void HoldCopyRagdollStill(Actor& aCopy) noexcept

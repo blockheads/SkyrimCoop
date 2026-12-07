@@ -2,8 +2,6 @@
 
 #include <Wire/Archive.h>
 
-#include <Wire/Buffer.h>
-
 #include <cstdint>
 
 // An actor's state beside its graph, as its owner last had it (one-simulator.md, piece 2): its masked flags, its kill
@@ -12,11 +10,6 @@ struct ActorStatePart
 {
     bool operator==(const ActorStatePart&) const noexcept = default;
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Tick, Flags1, Flags2, InKillMove, Killer, HandsUp, Noise, Alpha); }
-    // The state alone, its tick aside: whether an owner has anything new to declare.
-    [[nodiscard]] bool SameState(const ActorStatePart& acRhs) const noexcept;
-
-    COOP_SERIALIZE_FIELDS
-
     uint64_t Tick{};   // the owner's frame, on the session's clock
     uint32_t Flags1{}; // ActorState flags1 under ActorStateRules::kRecordBits1
     uint32_t Flags2{}; // flags2 under kPartBits2

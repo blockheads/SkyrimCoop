@@ -1,91 +1,23 @@
 // Actor's mount hooks: getting on, riding along, getting off.
-#include <CopyCombatGroups.h>
-#include <Forms/BGSAction.h>
-#include <Interface/ItemMenuWatch.h>
-#include <animation/ActorMediator.h>
-#include <Animation/TESActionData.h>
-#include <animation/ReplayState.h>
-#include <animation/ActorStateRules.h>
-#include <animation/GraphReference.h>
-#include <CrashHandler.h>
-#include <HookSwitch.h>
-#include <BSCore/LockOrder.h>
-#include <core/EngineNames.h>
 #include <References.h>
-#include <characters/ActorPools.h>
-#include <EquipManager.h>
-#include <AI/AIProcess.h>
-#include <Misc/MiddleProcess.h>
-#include <Havok/bhkCharacterController.h>
-#include <Havok/bhkCollision.h>
-#include <Havok/Ragdoll.h>
-#include <movement/CopyStep.h>
-#include <Combat/WorldHits.h>
-#include <Misc/GameVM.h>
-#include <DefaultObjectManager.h>
 #include <Forms/TESNPC.h>
-#include <Forms/TESFaction.h>
-#include <Components/TESActorBaseData.h>
-#include <ExtraData/ExtraFactionChanges.h>
-#include <Memory.h>
+#include <Misc/BSString.h>
 #include <RefrInteraction.h>
-#include <Forms/TESLevItem.h>
-#include <Combat/CombatController.h>
 
-#include <actorstate/HealthChangeEvent.h>
-#include <characters/ActorDeathChangeEvent.h>
-#include <Papyrus/GuestScripts.h>
-#include <items/InventoryChangeEvent.h>
-#include <items/WornResetEvent.h>
-#include <items/LooseItemEvents.h>
 #include <mounts/MountEvent.h>
 #include <mounts/DismountEvent.h>
 #include <mounts/BoardEvent.h>
-#include <dialogue/DialogueEvent.h>
-#include <combat/HitEvent.h>
-#include <Combat/HitOwnership.h>
-#include <Combat/PartyAggro.h>
-#include <magic/RemoveSpellEvent.h>
 
 #include <TES.h>
-#include <GuestNpcs.h>
-#include <characters/NpcHeldEvent.h>
 #include <core/World.h>
-#include <ports/IActorBridge.h>
 #include <world/ActivatePrompts.h>
-#include <dialogue/SpeakerUpdate.h>
-#include <Bridges/PapyrusService.h>
-#include <death/DeathDrops.h>
-
-#include <Forms/ActorValueInfo.h>
-#include <Forms/TESRace.h>
-
-#include <Effects/ValueModifierEffect.h>
-
-#include <Misc/InventoryEntry.h>
-#include <ExtraData/ExtraCount.h>
-#include <Misc/ActorKnowledge.h>
-#include <Crime.h>
-#include <crime/DetectionRules.h>
-
 #include <ExtraData/ExtraDataList.h>
-#include <ExtraData/ExtraInteraction.h>
-#include <ExtraData/ExtraCharge.h>
-#include <ExtraData/ExtraCount.h>
-#include <ExtraData/ExtraEnchantment.h>
-#include <ExtraData/ExtraHealth.h>
+#include <HookSwitch.h>
 
-#include <BSAnimationGraphManager.h>
 
-#include <Hooks/Initializer.h>
+static Hooks::Trampoline<bool(Actor*, Actor* apMount)> RealInitiateMountPackage;
 
-using TInitiateMountPackage = bool(Actor*, Actor* apMount);
-
-static TInitiateMountPackage* RealInitiateMountPackage = nullptr;
-
-using TDetachInteraction = uint64_t(RefrInteraction*, bool);
-
-static TDetachInteraction* RealDetachInteraction = nullptr;
+static Hooks::Trampoline<uint64_t(RefrInteraction*, bool)> RealDetachInteraction;
 
 bool Actor::InitiateMountPackage(Actor* apMount) noexcept
 {
@@ -114,9 +46,7 @@ uint64_t HookDetachInteraction(RefrInteraction* apThis, bool aUnk)
     return cResult;
 }
 
-using TActivateMount = void(Actor*, TESObjectREFR* apTarget, int32_t, int32_t, uint8_t);
-
-static TActivateMount* RealActivateMount = nullptr;
+static Hooks::Trampoline<void(Actor*, TESObjectREFR* apTarget, int32_t, int32_t, uint8_t)> RealActivateMount;
 
 // A horse a party player drives: our player may board it (CharacterService::OnBoardEvent).
 static bool OffersBoarding(Actor* apMount) noexcept
@@ -129,9 +59,7 @@ static bool OffersBoarding(Actor* apMount) noexcept
     return pRider && pRider != pPlayer && pRider->GetExtension()->IsOtherPlayer();
 }
 
-using TGetActivateText = bool(TESNPC*, TESObjectREFR* apTarget, BSString* apText);
-
-static TGetActivateText* RealGetActivateText = nullptr;
+static Hooks::Trampoline<bool(TESNPC*, TESObjectREFR* apTarget, BSString* apText)> RealGetActivateText;
 
 // The crosshair's prompt (TESNPC::GetActivateText 24716; false: none, UpdateCrosshairs 40621): none over another
 // player's character, but Disrespect over its dead body (a hold drags it). A horse offers Ride only when CanRide (38706) passes, which refuses a ridden one; a horse a party
@@ -179,8 +107,8 @@ static Hooks::Initializer s_actorMountHooks(
     []()
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(37905, &RealInitiateMountPackage, HookInitiateMountPackage);
-        HOOK_ID(41539, &RealDetachInteraction, HookDetachInteraction);
-        HOOK_ID(37864, &RealActivateMount, HookActivateMount);
-        HOOK_ID(24716, &RealGetActivateText, HookGetActivateText);
+        HOOK_ID(37905, RealInitiateMountPackage, HookInitiateMountPackage);
+        HOOK_ID(41539, RealDetachInteraction, HookDetachInteraction);
+        HOOK_ID(37864, RealActivateMount, HookActivateMount);
+        HOOK_ID(24716, RealGetActivateText, HookGetActivateText);
     });

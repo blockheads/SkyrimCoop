@@ -1,3 +1,4 @@
+#include <core/PlayerOwn.h>
 #include <PlayerSaveState.h>
 
 #include <Camera/PlayerCamera.h>
@@ -193,7 +194,7 @@ void Apply(PlayerCharacter& aPlayer, const PlayerOwnState& acState) noexcept
     ApplyFavoriteItems(aPlayer, acState);
     for (const auto& [cType, cData] : acState.Globals)
         if (std::ranges::find(PlayerOwnState::kGlobals, cType) == PlayerOwnState::kGlobals.end() ||
-            !PlayerOwnState::GlobalReadable(cType, cData) || !FormState::LoadGlobal(cType, cData))
+            !PlayerOwn::GlobalReadable(cType, cData) || !FormState::LoadGlobal(cType, cData))
             spdlog::warn("PlayerSaveState: save global {} did not load ({} bytes)", cType, cData.size());
     ApplyEffects(aPlayer, acState);
     // After the effects, whose fortifications set the maximum the damage counts from.

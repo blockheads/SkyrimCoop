@@ -13,22 +13,30 @@
 // A quest alias's name on an actor: the host's game tells the others (HostService, docs/re/systems/names.md).
 namespace
 {
-using TAliasOnReference = void(void* apAlias, const uint32_t* apHandle);
-TAliasOnReference* RealInitializeRefAlias = nullptr;
-TAliasOnReference* RealClearRefAlias = nullptr;
+using TAliasOnReference = Hooks::Trampoline<void(void* apAlias, const uint32_t* apHandle)>;
+TAliasOnReference RealInitializeRefAlias;
+TAliasOnReference RealClearRefAlias;
 
-template <TAliasOnReference** tReal>
-void AliasOnReference(void* apAlias, const uint32_t* apHandle)
+void AliasOnReference(const TAliasOnReference& aOrig, void* apAlias, const uint32_t* apHandle)
 {
     Actor* pActor = apHandle ? Cast<Actor>(TESObjectREFR::GetByHandle(*apHandle)) : nullptr;
     const std::string cBefore = pActor ? pActor->GetDisplayFullName() : "";
-    (*tReal)(apAlias, apHandle);
+    aOrig(apAlias, apHandle);
     if (std::string after = pActor ? pActor->GetDisplayFullName() : ""; pActor && cBefore != after)
         World::Post(ActorRenamedEvent{pActor->formID, std::move(after)});
 }
 
-using TClearCachedName = void(ExtraTextDisplayData*);
-TClearCachedName* RealClearCachedName = nullptr;
+void HookInitializeRefAlias(void* apAlias, const uint32_t* apHandle)
+{
+    AliasOnReference(RealInitializeRefAlias, apAlias, apHandle);
+}
+
+void HookClearRefAlias(void* apAlias, const uint32_t* apHandle)
+{
+    AliasOnReference(RealClearRefAlias, apAlias, apHandle);
+}
+
+Hooks::Trampoline<void(ExtraTextDisplayData*)> RealClearCachedName;
 
 // ExtraTextDisplayData::ClearCachedName (12769), from a stores-text alias's fill (25052): a custom name is only its
 // cache, so it is kept (a copy's name from its owner: names.md).
@@ -41,11 +49,11 @@ void HookClearCachedName(ExtraTextDisplayData* apText)
 
 Hooks::Initializer s_hooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(24011, &RealInitializeRefAlias, AliasOnReference<&RealInitializeRefAlias>);
-    HOOK_ID(24012, &RealClearRefAlias, AliasOnReference<&RealClearRefAlias>);
-    HOOK_ID(12769, &RealClearCachedName, HookClearCachedName);
+    HOOK_ID(24011, RealInitializeRefAlias, HookInitializeRefAlias);
+    HOOK_ID(24012, RealClearRefAlias, HookClearRefAlias);
+    HOOK_ID(12769, RealClearCachedName, HookClearCachedName);
     // Pass-through: the quest and alias locks the call takes are the engine's own order (lock-order.md).
-    LockOrder::IgnoreFrames(reinterpret_cast<const void*>(&AliasOnReference<&RealInitializeRefAlias>));
-    LockOrder::IgnoreFrames(reinterpret_cast<const void*>(&AliasOnReference<&RealClearRefAlias>));
+    LockOrder::IgnoreFrames(reinterpret_cast<const void*>(&HookInitializeRefAlias));
+    LockOrder::IgnoreFrames(reinterpret_cast<const void*>(&HookClearRefAlias));
 });
 } // namespace

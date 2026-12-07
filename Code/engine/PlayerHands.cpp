@@ -8,17 +8,10 @@
 #include <PlayerCharacter.h>
 #include <TESObjectREFR.h>
 
-#include <RTTI.h>
-
-#include <algorithm>
 #include <atomic>
 #include <shared_mutex>
-#include <mutex>
-#include <Hooks/FunctionHook.h>
 #include <Hooks/Memory.h>
-#include <Hooks/Initializer.h>
 #include <RuntimeVersion.h>
-#include <VersionDb.h>
 
 namespace
 {

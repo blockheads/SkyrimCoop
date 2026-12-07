@@ -18,7 +18,7 @@
 #include <Forms/TESObjectCELL.h>
 #include <Forms/TESWorldSpace.h>
 #include <FormState.h>
-#include <Structs/GridCellCoords.h>
+#include <core/GridCells.h>
 #include <Interface/UI.h>
 #include <Misc/TintMask.h>
 #include <PlayerCharacter.h>
@@ -147,7 +147,7 @@ TESObjectCELL* PlaceCell(const PlayerRecord& acRecord) noexcept
     if (acRecord.WorldSpace)
     {
         TESWorldSpace* pWorldSpace = FormOf<TESWorldSpace>(acRecord.WorldSpace);
-        const auto cCoordinates = GridCellCoords::CalculateGridCellCoords(acRecord.Position[0], acRecord.Position[1]);
+        const auto cCoordinates = GridCells::At(acRecord.Position[0], acRecord.Position[1]);
         return pWorldSpace ? pWorldSpace->LoadCell(cCoordinates.X, cCoordinates.Y) : nullptr;
     }
     return acRecord.Cell ? FormOf<TESObjectCELL>(acRecord.Cell) : nullptr;
@@ -324,7 +324,7 @@ PlayerRecord JoinBridge::ReadPlayer() const noexcept
     for (const Inventory::Entry& cEntry : record.Items.Entries)
         if (cEntry.IsWorn() && !IsOwn(cEntry))
             record.WornParty.push_back({cEntry.BaseId, cEntry.ExtraName, cEntry.ExtraWornLeft});
-    record.Items.RemoveByFilter([](const Inventory::Entry& acEntry) { return !IsOwn(acEntry); });
+    std::erase_if(record.Items.Entries, [](const Inventory::Entry& acEntry) { return !IsOwn(acEntry); });
     record.Recipes = World::Get().GetRecipes().Of(record.Items);
     // Its own system quests' instances (docs/design/system-quests.md): the save's are the host's player's.
     if (SystemQuests::Any())

@@ -1,38 +1,26 @@
 #pragma once
 
-#include <Wire/Buffer.h>
+#include <Wire/Quantize.h>
+
 #include <glm/vec3.hpp>
 
-using Wire::Buffer;
-
-//! Network optimized 3d vector
+// A position on the wire: quarter units, x and y over 22 bits (±524288), z over 20 (±131072). Whole units made a
+// walking copy step unevenly (docs/design/copy-clock.md, "Measuring smoothness"). Equal: the same on the wire.
 struct Vector3_NetQuantize : glm::vec3
 {
+    static constexpr float kScale = 4.f;
+
     Vector3_NetQuantize() = default;
-    ~Vector3_NetQuantize() = default;
+    Vector3_NetQuantize& operator=(const glm::vec3& acRhs) noexcept
+    {
+        glm::vec3::operator=(acRhs);
+        return *this;
+    }
 
-    bool operator==(const Vector3_NetQuantize& acRhs) const noexcept;
-    bool operator!=(const Vector3_NetQuantize& acRhs) const noexcept;
-
-    Vector3_NetQuantize& operator=(const glm::vec3& acRhs) noexcept;
-
-    /**
-     * Serialize to a buffer.
-     * @param aWriter Writer wrapping the buffer.
-     */
-    void Serialize(Buffer::Writer& aWriter) const noexcept;
-    /**
-     * Deserialize from a buffer.
-     * @param aReader Reader wrapping the buffer.
-     */
-    void Deserialize(Buffer::Reader& aReader) noexcept;
-    /**
-     * Packs the vector into a 64 bits representation of the network vector
-     */
-    [[nodiscard]] uint64_t Pack() const noexcept;
-    /**
-     * Unpack a 64 bits representation of a network vector
-     * @param aValue The 64bits representation of a vector.
-     */
-    void Unpack(uint64_t aValue) noexcept;
+    bool operator==(const Vector3_NetQuantize& acRhs) const noexcept
+    {
+        return Wire::FixedBits<22>(x, kScale) == Wire::FixedBits<22>(acRhs.x, kScale) && Wire::FixedBits<22>(y, kScale) == Wire::FixedBits<22>(acRhs.y, kScale) &&
+               Wire::FixedBits<20>(z, kScale) == Wire::FixedBits<20>(acRhs.z, kScale);
+    }
+    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Wire::Fixed<22>(x, kScale), Wire::Fixed<22>(y, kScale), Wire::Fixed<20>(z, kScale)); }
 };

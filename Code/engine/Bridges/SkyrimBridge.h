@@ -1,5 +1,6 @@
 #pragma once
 
+#include <core/OwnedActor.h>
 #include <ports/IActorBridge.h>
 #include <ports/IFormBridge.h>
 #include <ports/IPlayerBridge.h>
@@ -107,8 +108,8 @@ public:
     [[nodiscard]] bool ActorKillCounted(uint32_t aFormId) const noexcept override;
     [[nodiscard]] bool ActorKillQueued(uint32_t aFormId) const noexcept override;
     void KillActorBy(uint32_t aFormId, uint32_t aKillerFormId) noexcept override;
-    void ActorYieldPair(uint32_t aOwnFormId, uint32_t aCopyFormId) noexcept override;
-    bool ActorPerformPlainly(uint32_t aFormId, uint32_t aActionId) noexcept override;
+    void ActorYieldPair(const OwnedActor& acOwn, uint32_t aCopyFormId) noexcept override;
+    bool ActorPerformPlainly(const OwnedActor& acActor, uint32_t aActionId) noexcept override;
     [[nodiscard]] bool ActorCanPair(uint32_t aFormId) const noexcept override;
     bool IsActorTemporary(uint32_t aFormId) const noexcept override;
     bool IsActorMount(uint32_t aFormId) const noexcept override;

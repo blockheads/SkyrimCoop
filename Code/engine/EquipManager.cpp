@@ -1,6 +1,4 @@
 #include <Interface/ItemMenuWatch.h>
-#include <HookSwitch.h>
-
 #include <EquipManager.h>
 #include <References.h>
 #include <WornStacks.h>
@@ -15,9 +13,7 @@
 #include <AI/AIProcess.h>
 #include <Misc/MiddleProcess.h>
 #include <DefaultObjectManager.h>
-#include <Hooks/FunctionHook.h>
-#include <Hooks/Initializer.h>
-#include <VersionDb.h>
+#include <HookSwitch.h>
 
 struct BGSEquipSlot : TESForm
 {
@@ -52,19 +48,12 @@ struct ShoutEquipData
 };
 static_assert(sizeof(MagicEquipData) == 0x10);
 
-using TEquip = void*(EquipManager*, Actor* apActor, TESForm* apItem, EquipData* apData);
-using TUnEquip = void*(EquipManager*, Actor* apActor, TESForm* apItem, EquipData* apData);
-using TEquipSpell = void*(EquipManager*, Actor* apActor, TESForm* apSpell, MagicEquipData* apData);
-using TUnEquipSpell = void*(EquipManager*, Actor* apActor, TESForm* apSpell, MagicEquipData* apData);
-using TEquipShout = void*(EquipManager*, Actor* apActor, TESForm* apShout, ShoutEquipData* apData);
-using TUnEquipShout = void*(EquipManager*, Actor* apActor, TESForm* apShout, ShoutEquipData* apData);
-
-TUnEquip* RealUnEquip = nullptr;
-TEquip* RealEquip = nullptr;
-TEquipSpell* RealEquipSpell = nullptr;
-TUnEquipSpell* RealUnEquipSpell = nullptr;
-TEquipShout* RealEquipShout = nullptr;
-TUnEquipShout* RealUnEquipShout = nullptr;
+Hooks::Trampoline<void*(EquipManager*, Actor* apActor, TESForm* apItem, EquipData* apData)> RealUnEquip;
+Hooks::Trampoline<void*(EquipManager*, Actor* apActor, TESForm* apItem, EquipData* apData)> RealEquip;
+Hooks::Trampoline<void*(EquipManager*, Actor* apActor, TESForm* apSpell, MagicEquipData* apData)> RealEquipSpell;
+Hooks::Trampoline<void*(EquipManager*, Actor* apActor, TESForm* apSpell, MagicEquipData* apData)> RealUnEquipSpell;
+Hooks::Trampoline<void*(EquipManager*, Actor* apActor, TESForm* apShout, ShoutEquipData* apData)> RealEquipShout;
+Hooks::Trampoline<void*(EquipManager*, Actor* apActor, TESForm* apShout, ShoutEquipData* apData)> RealUnEquipShout;
 
 EquipManager* EquipManager::Get() noexcept
 {
@@ -167,7 +156,7 @@ static std::vector<WornStack> WornStacksOf(Actor* apActor) noexcept
 }
 
 using TUnEquipAll = void(EquipManager*, Actor*);
-TUnEquipAll* RealUnequipAll = nullptr;
+Hooks::Trampoline<void(EquipManager*, Actor*)> RealUnequipAll;
 
 void EquipManager::UnequipAll(Actor* apActor)
 {
@@ -380,11 +369,11 @@ static Hooks::Initializer s_equipmentHooks(
     {
         const HookGate cGate(__FILE__);
 
-        HOOK_ID(38929, &RealEquip, EquipHook);
-        HOOK_ID(38934, &RealUnEquip, UnEquipHook);
-        HOOK_ID(38928, &RealEquipSpell, EquipSpellHook);
-        HOOK_ID(38933, &RealUnEquipSpell, UnEquipSpellHook);
-        HOOK_ID(38930, &RealEquipShout, EquipShoutHook);
-        HOOK_ID(38935, &RealUnEquipShout, UnEquipShoutHook);
-        HOOK_ID(38899, &RealUnequipAll, UnequipAllHook); // ActorEquipManager::UnequipAll(this, actor)
+        HOOK_ID(38929, RealEquip, EquipHook);
+        HOOK_ID(38934, RealUnEquip, UnEquipHook);
+        HOOK_ID(38928, RealEquipSpell, EquipSpellHook);
+        HOOK_ID(38933, RealUnEquipSpell, UnEquipSpellHook);
+        HOOK_ID(38930, RealEquipShout, EquipShoutHook);
+        HOOK_ID(38935, RealUnEquipShout, UnEquipShoutHook);
+        HOOK_ID(38899, RealUnequipAll, UnequipAllHook); // ActorEquipManager::UnequipAll(this, actor)
     });

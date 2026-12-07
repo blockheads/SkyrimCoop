@@ -1,5 +1,5 @@
 #include "session.h"
-#include <Messages/CrimeMessages.h>
+#include <Structs/CrimeMessages.h>
 
 namespace
 {

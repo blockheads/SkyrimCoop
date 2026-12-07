@@ -13,7 +13,7 @@ target("GameTests")
     -- ../../plugin: the diagnostics readouts the fake engine fills.
     add_includedirs(".", "../../plugin", "../../engine")
     add_deps("SkyrimEncoding", "Network", "CommonLib")
-    add_packages("catch2", "glm", "spdlog", "rpmalloc", "enet6", "entt", "snappy", "nlohmann_json", "zstd", "lz4", "zlib")
+    add_packages("catch2", "glm", "spdlog", "enet6", "entt", "snappy", "nlohmann_json", "zstd", "lz4", "zlib")
     if is_plat("linux") then add_syslinks("pthread") end
     if is_plat("windows") then add_syslinks("bcrypt") end
 target_end()

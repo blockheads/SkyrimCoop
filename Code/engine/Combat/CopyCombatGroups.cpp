@@ -1,5 +1,4 @@
 #include <CopyCombatGroups.h>
-#include <HookSwitch.h>
 
 #include <Actor.h>
 #include <ports/IActorBridge.h>
@@ -11,14 +10,7 @@
 #include <core/Counters.h>
 #include <core/World.h>
 #include <ActorExtension.h>
-#include <Hooks/FunctionHook.h>
-#include <Hooks/Initializer.h>
-#include <RTTI.h>
-#include <VersionDb.h>
-
-#include <algorithm>
-#include <unordered_map>
-#include <vector>
+#include <HookSwitch.h>
 
 // A copy holds a real controller and group filled from its owner's fight; nothing on this game decides for it
 // (docs/re/systems/combat-targets.md, "A copy's combat").
@@ -50,10 +42,8 @@ thread_local bool s_holding = false;
 // the manager's array is not read (the combat job grows it without a lock, 46899).
 std::unordered_map<uint64_t, std::vector<uint32_t>> s_holders;
 
-using TStartCombatGroup = CombatController*(CombatManager*, Actor*, Actor* apTarget);
-using TJoinCombatGroup = CombatController*(CombatManager*, Actor*, CombatGroup*);
-TStartCombatGroup* RealStartCombatGroup = nullptr;
-TJoinCombatGroup* RealJoinCombatGroup = nullptr;
+Hooks::Trampoline<CombatController*(CombatManager*, Actor*, Actor* apTarget)> RealStartCombatGroup;
+Hooks::Trampoline<CombatController*(CombatManager*, Actor*, CombatGroup*)> RealJoinCombatGroup;
 
 // StartCombat's spinlock (403935) around the group primitives and storing the controller, taken as it does.
 struct StartLock
@@ -270,8 +260,7 @@ CombatController* HookJoinCombatGroup(CombatManager* apManager, Actor* apActor, 
     return RealJoinCombatGroup(apManager, apActor, apGroup);
 }
 
-using TUpdateCombat = void(Actor*);
-TUpdateCombat* RealUpdateCombat = nullptr;
+Hooks::Trampoline<void(Actor*)> RealUpdateCombat;
 
 // Actor::UpdateCombat (38565, CommonLib void UpdateCombat()): the deciders are not run for a copy; its guard and its
 // tail, UpdateCombatSearchState (37273: +0x104, kSearchingInCombat), are.
@@ -286,7 +275,7 @@ void HookUpdateCombat(Actor* apActor)
     s_updateSearchState(apActor);
 }
 
-TUpdateCombat* RealStopCombat = nullptr;
+Hooks::Trampoline<void(Actor*)> RealStopCombat;
 
 // Actor::StopCombat (38566, vfunc 0xE5). The engine drops a copy's held fight on a warp that resets its AI (37313's
 // task 43): the copy's owner's state is put on it again.
@@ -303,9 +292,9 @@ void HookStopCombat(Actor* apActor)
 
 Hooks::Initializer s_copyCombatGroupHooks([]() {
     const HookGate cGate(__FILE__);
-    HOOK_ID(38566, &RealStopCombat, HookStopCombat);
-    HOOK_ID(46873, &RealStartCombatGroup, HookStartCombatGroup);
-    HOOK_ID(46874, &RealJoinCombatGroup, HookJoinCombatGroup);
-    HOOK_ID(38565, &RealUpdateCombat, HookUpdateCombat);
+    HOOK_ID(38566, RealStopCombat, HookStopCombat);
+    HOOK_ID(46873, RealStartCombatGroup, HookStartCombatGroup);
+    HOOK_ID(46874, RealJoinCombatGroup, HookJoinCombatGroup);
+    HOOK_ID(38565, RealUpdateCombat, HookUpdateCombat);
 });
 } // namespace

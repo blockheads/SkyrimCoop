@@ -3,9 +3,7 @@
 #include <core/HostNetwork.h>
 #include <core/HostRouter.h>
 
-#include <Messages/NotifyRemoveWaypoint.h>
-#include <Messages/RequestRemoveWaypoint.h>
-#include <Messages/RequestSetWaypoint.h>
+#include <Structs/TravelMessages.h>
 
 HostMap::HostMap(HostRouter& aRouter, HostNetwork& aNetwork) noexcept
     : m_router(aRouter)

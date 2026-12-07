@@ -17,7 +17,6 @@ struct RagdollPart
     bool operator==(const RagdollPart&) const noexcept = default;
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Tick, Wire::List(Rests, kMaxBodies)); }
 
-    COOP_SERIALIZE_FIELDS
 
     uint64_t Tick{}; // the session's time it rested
     std::vector<BodyPose> Rests;

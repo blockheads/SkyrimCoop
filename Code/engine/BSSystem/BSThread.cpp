@@ -8,7 +8,7 @@
 
 namespace
 {
-void (*BSThread_Initialize)(BSThread*, int, const char*){nullptr};
+Hooks::Trampoline<void(BSThread*, int, const char*)> BSThread_Initialize;
 
 void Hook_BSThread_Initialize(BSThread* apThis, int aStackSize, const char* apName)
 {
@@ -49,7 +49,7 @@ static Hooks::Initializer s_BSThreadInit(
     {
         const HookGate cGate(__FILE__);
         // need to detour this for now :/
-        HOOK_ID_IMMEDIATE(68261, &BSThread_Initialize, &Hook_BSThread_Initialize);
+        HOOK_ID_IMMEDIATE(68261, BSThread_Initialize, &Hook_BSThread_Initialize);
 
         const VersionDbPtr<uint8_t> setThreadName(69066);
         Hooks::Jump(setThreadName.Get(), &Hook_SetThreadName);

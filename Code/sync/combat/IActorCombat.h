@@ -1,5 +1,6 @@
 #pragma once
 
+#include <core/OwnedActor.h>
 #include <vector>
 #include <cstdint>
 
@@ -55,9 +56,9 @@ struct IActorCombat
     // The host's game kills its NPC a claimed kill move's clip killed, credited to aKillerFormId.
     virtual void KillActorBy(uint32_t aFormId, uint32_t aKillerFormId) noexcept = 0;
     // This game's actor ends its pair with a copy: the host refused its claim, or gave another the claim.
-    virtual void ActorYieldPair(uint32_t aOwnFormId, uint32_t aCopyFormId) noexcept = 0;
+    virtual void ActorYieldPair(const OwnedActor& acOwn, uint32_t aCopyFormId) noexcept = 0;
     // The action again with no target, as the engine's own second try after a refused pair (42350); true if taken.
-    virtual bool ActorPerformPlainly(uint32_t aFormId, uint32_t aActionId) noexcept = 0;
+    virtual bool ActorPerformPlainly(const OwnedActor& acActor, uint32_t aActionId) noexcept = 0;
     // Alive, its graph running (kProcessMe), no player's summon: it can be lent for a pair's half.
     [[nodiscard]] virtual bool ActorCanPair(uint32_t aFormId) const noexcept = 0;
     // One of this game's actors: its combat group, for its AI state record.

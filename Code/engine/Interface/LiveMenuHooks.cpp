@@ -1,6 +1,4 @@
 #include <HookSwitch.h>
-#include <Hooks/Initializer.h>
-#include <Hooks/FunctionHook.h>
 #include <Actor.h>
 #include <BSCore/LockOrder.h>
 #include <Interface/IMenu.h>
@@ -35,14 +33,14 @@ bool MapRuns() noexcept
 
 // A container's or merchant's live menu closes when its target goes, dies or leaves (Skyrim Souls RE's
 // AutoCloseManager): watched from the menu's kShow, checked each frame (UpdatePlayer; barter gets no kUpdate).
-using TMenuProcess = UI_MESSAGE_RESULTS(IMenu*, UIMessage&);
+using TMenuProcess = Hooks::Trampoline<UI_MESSAGE_RESULTS(IMenu*, UIMessage&)>;
 
 struct AutoClosed
 {
     const char* Name;
     ItemMenuWatch::Kind Kind;
     uint32_t (*TargetHandle)();
-    TMenuProcess* Real{};
+    TMenuProcess Real{};
     MenuAutoClose::Watch Watch{};
     bool Watching{};
 };
@@ -114,7 +112,7 @@ UI_MESSAGE_RESULTS BarterProcess(IMenu* apMenu, UIMessage& aMessage)
 }
 
 // InventoryMenu lists the player's stacks too (ItemMenuWatch); no target to auto-close on.
-TMenuProcess* RealInventoryProcess{};
+TMenuProcess RealInventoryProcess;
 
 UI_MESSAGE_RESULTS InventoryProcess(IMenu* apMenu, UIMessage& aMessage)
 {
@@ -131,8 +129,7 @@ uintptr_t HasPlayerModel(PlayerCharacter* apPlayer)
     return apPlayer->GetNiNode() || MapRuns();
 }
 
-using TUpdatePlayer = uint64_t(void*);
-TUpdatePlayer* RealUpdatePlayer{};
+Hooks::Trampoline<uint64_t(void*)> RealUpdatePlayer;
 NiNode* s_hiddenModel{};
 bool s_wasHidden{};
 
@@ -157,8 +154,7 @@ uint64_t UpdatePlayer(void* apMain)
     return cResult;
 }
 
-using TLocalMap = uint64_t(MapMenu*, bool);
-TLocalMap* RealLocalMap{};
+Hooks::Trampoline<uint64_t(MapMenu*, bool)> RealLocalMap;
 using TFreezeBackground = void(void*);
 TFreezeBackground* RealFreezeBackground{};
 
@@ -176,8 +172,7 @@ uint64_t LocalMap(MapMenu* apMenu, bool aShown)
     return cResult;
 }
 
-using TMapProcess = UI_MESSAGE_RESULTS(MapMenu*, UIMessage&);
-TMapProcess* RealMapProcess{};
+Hooks::Trampoline<UI_MESSAGE_RESULTS(MapMenu*, UIMessage&)> RealMapProcess;
 
 UI_MESSAGE_RESULTS MapProcess(MapMenu* apMenu, UIMessage& aMessage)
 {
@@ -189,10 +184,8 @@ UI_MESSAGE_RESULTS MapProcess(MapMenu* apMenu, UIMessage& aMessage)
 
 // UI::ProcessMessages (82082) and the movies' advance (82083) run the menus' callbacks: kept apart from listed item
 // changes, noted item menus marked to rebuild first (ItemMenuWatch::UiCall).
-using TUiMessages = uint64_t(UI*);
-TUiMessages* RealUiMessages{};
-using TUiMovies = uint64_t(UI*);
-TUiMovies* RealUiMovies{};
+Hooks::Trampoline<uint64_t(UI*)> RealUiMessages;
+Hooks::Trampoline<uint64_t(UI*)> RealUiMovies;
 
 uint64_t UiMessages(UI* apUI)
 {
@@ -208,7 +201,7 @@ uint64_t UiMovies(UI* apUI)
 
 // LockpickingMenu::ProcessMessage (51950, vtable slot 4): a live menu's kUpdate comes from Job_UI and never builds the
 // lock; one kUpdate between frames on the main thread builds it, as a paused game's would.
-TMenuProcess* RealLockpickProcess{};
+TMenuProcess RealLockpickProcess;
 MenuPauseRules::MainThreadBuild s_lockpickBuild;
 
 void BuildLockpickOnMainThread()
@@ -250,24 +243,24 @@ Hooks::Initializer s_hooks([] {
     VersionDbPtr<uint8_t> updatePlayer(36581);
     Hooks::Nop(updatePlayer.Get() + 0x7A, 6);
     Hooks::PutCall(updatePlayer.Get() + 0x7A, &HasPlayerModel);
-    HOOK_ID(36581, &RealUpdatePlayer, UpdatePlayer);
+    HOOK_ID(36581, RealUpdatePlayer, UpdatePlayer);
     // The frame's world update (the grid's cell attach and detach) runs inside: its lock orders are the engine's.
     LockOrder::IgnoreFrames(reinterpret_cast<const void*>(&UpdatePlayer));
 
     // 1.6.1170: MapMenu's local-map updater sets the background flag and freezes the render frame.
     VersionDbPtr<uint8_t> localMap(53112);
     Hooks::SwapCall(localMap.Get() + 0xC2, RealFreezeBackground, &FreezeMapBackground);
-    HOOK_ID(53112, &RealLocalMap, LocalMap);
-    HOOK_ID(53102, &RealMapProcess, MapProcess);
+    HOOK_ID(53112, RealLocalMap, LocalMap);
+    HOOK_ID(53102, RealMapProcess, MapProcess);
 
     // ProcessMessage, vtable slot 4 (ContainerMenu 215061, BarterMenu 214926; InventoryMenu 51848).
-    HOOK_ID(51126, &s_container.Real, ContainerProcess);
-    HOOK_ID(50945, &s_barter.Real, BarterProcess);
-    HOOK_ID(51848, &RealInventoryProcess, InventoryProcess);
-    HOOK_ID(82082, &RealUiMessages, UiMessages);
-    HOOK_ID(82083, &RealUiMovies, UiMovies);
+    HOOK_ID(51126, s_container.Real, ContainerProcess);
+    HOOK_ID(50945, s_barter.Real, BarterProcess);
+    HOOK_ID(51848, RealInventoryProcess, InventoryProcess);
+    HOOK_ID(82082, RealUiMessages, UiMessages);
+    HOOK_ID(82083, RealUiMovies, UiMovies);
 
-    HOOK_ID(51950, &RealLockpickProcess, LockpickProcess);
+    HOOK_ID(51950, RealLockpickProcess, LockpickProcess);
 
     VersionDbPtr<uint8_t> bookProcess(51049);
     constexpr ptrdiff_t cBookModeCall = SkyrimRuntime::BookModeCall;

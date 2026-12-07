@@ -1,12 +1,12 @@
 #include <FarAnimations.h>
 
 #include <ClipHolds.h>
-#include <HookSwitch.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <NetImmerse/NiNode.h>
 #include <TESObjectREFR.h>
 #include <VersionDb.h>
+#include <HookSwitch.h>
 
 
 namespace
@@ -14,8 +14,7 @@ namespace
 ClipHolds<const void*> s_holds; // by the object's 3D (its fade node)
 
 // BSFadeNode::IsFadedIn (our name, 19384): an object's graph is updated (UpdateAnimationJob 19204) only while it is.
-using TIsFadedIn = bool(const void* apFadeNode);
-TIsFadedIn* RealIsFadedIn = nullptr;
+Hooks::Trampoline<bool(const void* apFadeNode)> RealIsFadedIn;
 
 bool HookIsFadedIn(const void* apFadeNode)
 {
@@ -24,7 +23,7 @@ bool HookIsFadedIn(const void* apFadeNode)
 
 Hooks::Initializer s_farAnimationHooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(19384, &RealIsFadedIn, HookIsFadedIn);
+    HOOK_ID(19384, RealIsFadedIn, HookIsFadedIn);
 });
 } // namespace
 

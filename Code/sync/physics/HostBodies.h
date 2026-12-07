@@ -2,7 +2,7 @@
 
 #include <network/ENetInterface.h>
 
-#include <Messages/RelayedMessages.h>
+#include <Structs/PhysicsMessages.h>
 #include <physics/BodyAuthority.h>
 #include <physics/BodyMotions.h>
 #include <physics/BodyStream.h>

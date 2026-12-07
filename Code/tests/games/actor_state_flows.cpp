@@ -36,7 +36,7 @@ ActorStatePart HeldPart(Party& aParty, World& aGame, uint32_t aFormId)
     aParty.As(aParty.Host(), [&] { id = Utils::GetSessionIdByFormId(aFormId).value_or(0); });
     ActorStatePart part;
     if (const RecordPart* cpPart = aGame.ctx().at<CopyRecords>().Find(id, RecordKind::kActorState))
-        (void)FromPartBytes(cpPart->Bytes, part);
+        (void)Wire::FromBytes(cpPart->Bytes, part);
     return part;
 }
 } // namespace

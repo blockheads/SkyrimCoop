@@ -1,8 +1,8 @@
-#include <HookSwitch.h>
 #include <Primitives.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <VersionDb.h>
+#include <HookSwitch.h>
 
 // Engine bug fix: a cell change in the middle of a frame (coc, a teleport out of an interior) can
 // crash the renderer on the cell's freed portals (docs/re/crashes/2026-10-11-qasmoke-exit-portal-graph.md).
@@ -43,8 +43,7 @@ static_assert(offsetof(RoomList, Size) == 0x10);
 constexpr size_t cPortalGraph = 0x228;        // ShadowSceneNode::portalGraph (CommonLibSSE)
 constexpr size_t cCameraEntry = 0x30190;      // the accumulating culler's BSPortalGraphEntry (TES::sub_13408)
 
-using TSetPortalGraph = void(ShadowSceneNode*, void* apPortalGraph);
-TSetPortalGraph* RealSetPortalGraph = nullptr;
+Hooks::Trampoline<void(ShadowSceneNode*, void* apPortalGraph)> RealSetPortalGraph;
 
 // The camera's portal graph entry, or null if it is not one (checked by its vtable).
 BSPortalGraphEntry* CameraEntry() noexcept
@@ -101,5 +100,5 @@ static Hooks::Initializer s_portalGraphFix(
     []()
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(106385, &RealSetPortalGraph, HookSetPortalGraph);
+        HOOK_ID(106385, RealSetPortalGraph, HookSetPortalGraph);
     });

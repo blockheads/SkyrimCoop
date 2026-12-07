@@ -11,7 +11,7 @@
 #include <combat/MeleeStaggerEvent.h>
 #include <core/SessionIds.h>
 
-#include <Messages/Relayed.h>
+#include <Structs/CombatMessages.h>
 
 #include <core/FormIds.h>
 #include <core/World.h>

@@ -12,7 +12,7 @@ target("HostAuthorityTests")
     add_files("../../sync/*/Host*.cpp|combat/HostAggro.cpp|combat/HostTakeBacks.cpp|combat/HostTraps.cpp" ..
               "|dialogue/HostConversation.cpp|game/HostService.cpp|game/HostServiceReload.cpp|game/HostWorldCalls.cpp")
     -- What those rules use, with no engine behind it.
-    add_files("../../sync/combat/PartyThreat.cpp", "../../sync/core/JoinRefusal.cpp", "../../sync/join/CharacterChoice.cpp",
+    add_files("../../sync/combat/PartyThreat.cpp", "../../sync/core/JoinRefusal.cpp", "../../sync/core/LoadOrder.cpp", "../../sync/core/CopyRecords.cpp", "../../sync/core/ItemsParts.cpp", "../../sync/join/CharacterChoice.cpp",
               "../../sync/physics/BodyAuthority.cpp", "../../sync/physics/BodyMotions.cpp",
               "../../sync/physics/BodyPlayback.cpp", "../../sync/physics/BodyPrediction.cpp",
               "../../sync/physics/BodyStream.cpp", "../../sync/core/RecipeBook.cpp",
@@ -20,6 +20,6 @@ target("HostAuthorityTests")
               "../../sync/dialogue/PartyOptionText.cpp", "../../sync/tools/DevCommands.cpp")
     add_includedirs(".", "../../sync")
     add_deps("SkyrimEncoding", "Network", "CommonLib")
-    add_packages("catch2", "glm", "spdlog", "rpmalloc", "enet6", "entt", "snappy")
+    add_packages("catch2", "glm", "spdlog", "enet6", "entt", "snappy")
     if is_plat("linux") then add_syslinks("pthread") end
 target_end()

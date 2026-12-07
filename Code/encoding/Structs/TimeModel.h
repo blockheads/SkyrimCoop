@@ -19,7 +19,6 @@ struct TimeModel
     // Whole days since the game started (the calendar's rawDaysPassed): GameDaysPassed is this + Time / 24.
     uint32_t DaysPassed = 0;
 
-    COOP_SERIALIZE_FIELDS
 
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(TimeScale, Time, Day, Month, Year, DaysPassed); }
     bool operator==(const TimeModel&) const noexcept = default;

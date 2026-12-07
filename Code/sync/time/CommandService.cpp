@@ -7,7 +7,7 @@
 
 #include <time/SetTimeCommandEvent.h>
 
-#include "Messages/SetTimeCommandRequest.h"
+#include <Structs/TimeMessages.h>
 
 
 CommandService::CommandService(TransportService& aTransport, entt::dispatcher& aDispatcher)

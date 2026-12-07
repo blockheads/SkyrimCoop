@@ -1,5 +1,6 @@
 #pragma once
 
+#include <core/OwnedActor.h>
 #include "FakeGraph.h"
 #include <span>
 #include <followers/State.h>
@@ -36,8 +37,7 @@
 #include <core/MainLoopTasks.h>
 #include <combat/HitRules.h>
 #include <crime/DetectionRules.h>
-#include <Messages/CellStateRequest.h>
-#include <Messages/WorldState.h>
+#include <Structs/WorldMessages.h>
 #include <core/ItemIds.h>
 #include <scripts/StoryEventRules.h>
 #include <CopyCombat.h>
@@ -2101,7 +2101,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     // NPC bases that go down instead of dying, even at the console's kill (measured: Lydia, owner and copy).
     std::set<uint32_t> EssentialBases{0x000A2C8E};
 
-    // A worldspace's exterior cells: (x, y) for |x|, |y| <= aRadius, 4096 units each (GridCellCoords), form ids
+    // A worldspace's exterior cells: (x, y) for |x|, |y| <= aRadius, 4096 units each (GridCells), form ids
     // from aFirstCell on.
     void Exterior(uint32_t aWorldSpace, uint32_t aFirstCell, int32_t aRadius);
     struct ExteriorCell
@@ -2423,8 +2423,9 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     void CopyLeaveKillMove(uint32_t aFormId) noexcept override;
     void ActorHoldKill(uint32_t aFormId, bool aHold) noexcept override;
     void KillActorBy(uint32_t aFormId, uint32_t aKillerFormId) noexcept override;
-    void ActorYieldPair(uint32_t aOwnFormId, uint32_t aCopyFormId) noexcept override;
-    bool ActorPerformPlainly(uint32_t aFormId, uint32_t aActionId) noexcept override;
+    void ActorYieldPair(const OwnedActor& acOwn, uint32_t aCopyFormId) noexcept override;
+    void YieldPairOf(uint32_t aOwnFormId, uint32_t aCopyFormId) noexcept; // the engine's own end of a pair
+    bool ActorPerformPlainly(const OwnedActor& acActor, uint32_t aActionId) noexcept override;
     [[nodiscard]] bool ActorCanPair(uint32_t aFormId) const noexcept override
     {
         const auto it = Actors.find(aFormId);

@@ -1,7 +1,7 @@
 #include "FakeWait.h"
 #include "Fixtures.h"
 #include <join/GameLoadedEvent.h>
-#include <Messages/WaitMessages.h>
+#include <Structs/TimeMessages.h>
 
 namespace
 {

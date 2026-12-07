@@ -6,14 +6,8 @@
 #include <AI/AIProcess.h>
 #include <physics/BodyGroups.h>
 #include <Havok/bhkCharacterController.h>
-#include <HookSwitch.h>
 #include <Misc/MiddleProcess.h>
-
-#include <algorithm>
-#include <Hooks/FunctionHook.h>
-#include <Hooks/Initializer.h>
-#include <RTTI.h>
-#include <VersionDb.h>
+#include <HookSwitch.h>
 
 namespace
 {
@@ -35,8 +29,7 @@ uint16_t GroupOf(uint32_t aFormId) noexcept
 
 // bhkCollisionFilter::CompareFilterInfo (78553): whether two bodies' filter infos collide; every Havok
 // collision and query asks it (Precision hooks its seven callers).
-using TCompareFilterInfo = bool(void*, uint32_t aFilterA, uint32_t aFilterB);
-TCompareFilterInfo* RealCompareFilterInfo = nullptr;
+Hooks::Trampoline<bool(void*, uint32_t aFilterA, uint32_t aFilterB)> RealCompareFilterInfo;
 
 bool HookCompareFilterInfo(void* apThis, uint32_t aFilterA, uint32_t aFilterB)
 {
@@ -60,7 +53,7 @@ bool HookCompareFilterInfo(void* apThis, uint32_t aFilterA, uint32_t aFilterB)
 
 Hooks::Initializer s_playerCollisionHooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(78553, &RealCompareFilterInfo, HookCompareFilterInfo);
+    HOOK_ID(78553, RealCompareFilterInfo, HookCompareFilterInfo);
 });
 } // namespace
 

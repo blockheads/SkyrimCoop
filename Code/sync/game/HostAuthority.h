@@ -1,7 +1,7 @@
 #pragma once
 
 #include <network/ENetInterface.h>
-#include <Messages/Message.h>
+#include <Wire/Message.h>
 #include <Opcodes.h>
 #include <characters/HostCharacters.h>
 #include <actorstate/HostValues.h>
@@ -42,7 +42,6 @@
 #include <string_view>
 
 #include <NoCopyMove.h>
-#include <Messages/RelayedMessages.h>
 
 
 struct HostNetwork;

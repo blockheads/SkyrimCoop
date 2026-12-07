@@ -1,16 +1,14 @@
 #include <characters/HostCharacters.h>
+#include <characters/CharacterSpawn.h>
 
 #include <core/HostNetwork.h>
 #include <characters/HostCharactersGame.h>
 #include <core/HostPlayers.h>
 #include <core/HostRouter.h>
 
-#include <Messages/AnnounceCharacterRequest.h>
-#include <Messages/Relayed.h>
-#include <Messages/NotifyRemoveCharacter.h>
-#include <Messages/NotifyRespawn.h>
-#include <Messages/RequestRemoveCharacter.h>
-#include <Messages/RequestRespawn.h>
+#include <Structs/CharacterMessages.h>
+#include <Structs/MagicMessages.h>
+#include <Structs/SessionMessages.h>
 
 
 namespace
@@ -64,7 +62,7 @@ void HostCharacters::OnAnnounceCharacter(const AnnounceCharacterRequest& acReque
     }
 
     const uint32_t cPlayerId = cIsPlayer ? m_players.PlayerIdOf(aSender) : 0;
-    auto cSpawn = NotifyCharacterSpawn::FromAnnouncement(acRequest, cSessionId, cPlayerId);
+    auto cSpawn = SpawnFromAnnouncement(acRequest, cSessionId, cPlayerId);
     // A seat the host did not give it: its copies stay standing.
     std::erase_if(cSpawn.Record.Parts, [&](const RecordPart& acPart) { return !m_rides.RideGranted(cSessionId, acPart); });
 

@@ -66,7 +66,7 @@
 #include <travel/RemoveWaypointEvent.h>
 #include <travel/SetWaypointEvent.h>
 #include <time/TimeScaleEvent.h>
-#include <Structs/GridCellCoords.h>
+#include <core/GridCells.h>
 #include <scripts/PartyNatives.h>
 #include <scripts/SystemQuests.h>
 #include <scripts/SystemQuestLearnedEvent.h>

@@ -10,6 +10,7 @@
 struct FillArchive
 {
     static constexpr bool kReading = true;
+    static constexpr uint32_t Version = Wire::kCurrentVersion;
 
     template <class... T> void operator()(T&&... aFields) noexcept { (Field(aFields), ...); }
 
@@ -39,14 +40,15 @@ struct FillArchive
                 Field(element);
         else if constexpr (Wire::kIsOptional<T>)
             Field(aValue.emplace());
-        else if constexpr (Wire::kHasFields<T>)
-        {
-            aValue.Fields(*this);
-            m_filled |= cOuter;
-        }
+        // A fill of its own first: the values its Fields cannot make (a variant, a field another gates).
         else if constexpr (requires { FillValue(*this, aValue); })
         {
             FillValue(*this, aValue);
+            m_filled |= cOuter;
+        }
+        else if constexpr (Wire::kHasFields<T>)
+        {
+            aValue.Fields(*this);
             m_filled |= cOuter;
         }
         --m_depth;
@@ -59,6 +61,18 @@ struct FillArchive
             aField.Value = static_cast<T>(N >= 64 ? Next() : Next() & ((uint64_t{1} << N) - 1));
     }
     template <class TAs, class T> void Field(Wire::AsField<TAs, T>& aField) noexcept { Field(aField.Value); }
+    void Field(Wire::BlobField& aField) noexcept { Field(aField.Value); }
+    template <class T> void Field(Wire::TailField<T>& aField) noexcept { Field(aField.Value); }
+    template <class... T> void Field(Wire::PresentField<T...>& aField) noexcept
+    {
+        Wire::ForEachPresent(aField, [&](auto& aValue) { Field(aValue); });
+    }
+    // A quantized float: a value its steps keep.
+    template <size_t N, class T> void Field(Wire::FixedField<N, T>& aField) noexcept
+    {
+        if constexpr (std::is_same_v<T, float>)
+            aField.Value = static_cast<float>(m_counter++ % 8) + 0.25f;
+    }
     template <class T, class TEach> void Field(Wire::ListField<T, TEach>& aField) noexcept
     {
         const uint64_t cCount = aField.Max < 2 ? aField.Max : 2;
@@ -149,7 +163,7 @@ inline void FillValue(FillArchive& aFill, BodyState& aValue)
 {
     aFill(aValue.Frame.Key.Object, aValue.Frame.Key.Actor, aValue.Frame.Key.Index, aValue.Frame.Position.x, aValue.Frame.Position.y,
           aValue.Frame.Position.z, aValue.Frame.LinearVelocity.x, aValue.Frame.Gravity, aValue.Author, aValue.AuthSeq, aValue.HoldSeq, aValue.Held);
-    aValue = aValue.Quantized();
+    aValue = Wire::Quantized(aValue);
 }
 inline void FillValue(FillArchive& aFill, GraphOps& aValue)
 {
@@ -259,3 +273,4 @@ inline void FillValue(FillArchive& aFill, Payloads::GraphOpsBatch& aValue)
 {
     aFill(aValue.Ops);
 }
+

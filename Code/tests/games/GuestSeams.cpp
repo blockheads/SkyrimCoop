@@ -29,11 +29,13 @@
 #include <world/GuestWorldState.h>
 #include <time/GuestWait.h>
 #include <game/HostService.h>
-#include <Messages/Relayed.h>
+#include <Structs/ItemMessages.h>
+#include <Structs/ScriptMessages.h>
+#include <Structs/TimeMessages.h>
+#include <Structs/WorldMessages.h>
 #include <core/ScriptValues.h>
 #include <core/World.h>
 #include <core/ScriptValues.h>
-#include <Messages/Relayed.h>
 #include <core/SessionIds.h>
 #include <scripts/PartyRules.h>
 

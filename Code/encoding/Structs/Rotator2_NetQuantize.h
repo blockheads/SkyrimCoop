@@ -1,24 +1,15 @@
 #pragma once
 
-#include <Wire/Buffer.h>
+#include <Wire/Quantize.h>
 
-using Wire::Buffer;
+#include <glm/vec2.hpp>
 
+// A pitch (x) and heading (y) on the wire: 65536 steps a turn each. Equal: the same on the wire.
 struct Rotator2_NetQuantize : glm::vec2
 {
-    Rotator2_NetQuantize() = default;
-    ~Rotator2_NetQuantize() = default;
-    Rotator2_NetQuantize(const Rotator2_NetQuantize&) = default;
-    Rotator2_NetQuantize(Rotator2_NetQuantize&&) = default;
-    Rotator2_NetQuantize& operator=(const Rotator2_NetQuantize&) = default;
-    Rotator2_NetQuantize& operator=(Rotator2_NetQuantize&&) = default;
-
-    bool operator==(const Rotator2_NetQuantize& acRhs) const noexcept;
-    bool operator!=(const Rotator2_NetQuantize& acRhs) const noexcept;
-
-    void Serialize(Wire::Buffer::Writer& aWriter) const noexcept;
-    void Deserialize(Wire::Buffer::Reader& aReader) noexcept;
-
-    [[nodiscard]] uint32_t Pack() const noexcept;
-    void Unpack(uint32_t aValue) noexcept;
+    bool operator==(const Rotator2_NetQuantize& acRhs) const noexcept
+    {
+        return Wire::AngleBits<16>(x) == Wire::AngleBits<16>(acRhs.x) && Wire::AngleBits<16>(y) == Wire::AngleBits<16>(acRhs.y);
+    }
+    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Wire::Angle<16>(x), Wire::Angle<16>(y)); }
 };
