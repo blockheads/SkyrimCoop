@@ -73,7 +73,6 @@ FOLDER_TAGS = {
     "Code/sync/tools": {"dev-commands"},
     "Code/sync/travel": {"ui", "world"},
     "Code/sync/world": {"objects", "world"},
-    "Code/tests": {"spec"},
     "Code/ui_models": {"ui"},
     "Code/ui_workbench": {"ui"},
     "Code/vanilla_harness": {"core"},

@@ -9,7 +9,7 @@ Fake-engine and Skyrim coverage exercise different boundaries; neither replaces 
 | Layer | Location | Purpose | When |
 |---|---|---|---|
 | Unit | `*_tests.cpp` beside the code (and `Code/tests/client` for those spanning layers), `host_authority`, encoding tests | Pure rules, state transitions, wire encoding | Every change |
-| In-process games | `Code/tests/games`, `Code/tests/specs` | Real services and transport on a fake engine | Every change |
+| In-process games | `Code/tests/games` | Real services and transport on a fake engine | Every change |
 | Skyrim | `scripts/coop_harness/scenarios` | Real engine behavior, input, integration | Target affected flows |
 | Soak | The same Skyrim flows with fresh launches and shuffle | Crashes and order dependence | Release acceptance |
 
@@ -55,9 +55,7 @@ python3 scripts/coop_test.py scenario --dry-run
 python3 scripts/coop_test.py scenario --tag inventory,hands --dry-run
 python3 scripts/coop_test.py affected --check
 python3 scripts/coop_test.py affected --files Code/sync/items/InventoryService.cpp
-python3 scripts/coop_specs.py --dry
 build/linux/x86_64/debug/GameTests --list-test-names-only
-build/linux/x86_64/debug/GameTests --list-tests '[spec]'
 ```
 
 A flow has one registration in `scripts/coop_harness/registrations.py`: name, tags, fixture requirement and callable.
@@ -221,7 +219,7 @@ The summary names each flow that broke the baseline and how it was restored. The
 off the baseline before the first flow. `--no-restart` stops the batch there instead.
 
 Failures are reported as `setup`, `action`, `comparison` or `cleanup`. The original error stays first if cleanup
-also fails. Named waits and spec steps emit checkpoints. Evidence is written under `build/coop-test/results/`
+also fails. Named waits emit checkpoints. Evidence is written under `build/coop-test/results/`
 before runner restoration, with both games' status captured at a harness failure. A failed restoration stops the
 batch even without `--fail-fast`. `--until-fail N` stops at the first failure, requests both games' bug reports and
 skips batch restoration; a flow's own `finally` cleanup still runs. Reports retain at-failure snapshots even if a
@@ -386,8 +384,7 @@ stage / drop / name_handle          a scene in one call; handles name things per
 act / press / mouse / console       checked actions, real input, console lines
 observe / wait_rest / screenshot    both games side by side (apart: how far the two games have it)
 expect                              the correct behaviour; a failing expect is the bug
-spec_step                           one shared-spec step (a session of these exports as a spec)
-record_start / record_export        the session as scenarios/recorded/<name>.py (and Code/tests/specs/<name>.json)
+record_start / record_export        the session as scenarios/recorded/<name>.py
 walk_to / steer_to                  navmesh walks (AI-driven, PathToReference, in legs) / straight by real input
 talk_to / pick / menu               conversations by Activate (pick waits for the response); menus
 travel / arrives_with_party         a far trip (coc) and the party tether's arrival
@@ -515,7 +512,6 @@ progress and physics domains; this does not change its state or timing model.
 ```bash
 scripts/xmake-linux.sh build -j8 GameTests
 build/linux/x86_64/debug/GameTests '[items],[equipment]'
-build/linux/x86_64/debug/GameTests 'spec:guest-joins-elsewhere'
 ```
 
 Use sequential checkpoints when actions belong to one lifecycle. Catch2 `SECTION`/`WHEN`/`THEN` rebuild the fixture
@@ -560,28 +556,9 @@ mkdir -p build/sanitize/fuzz/corpus && build/sanitize/linux/x86_64/debug/FuzzMes
     -max_total_time=600 -timeout=5 -rss_limit_mb=2048 -artifact_prefix=build/sanitize/fuzz/
 ```
 
-## Shared specs and soak
-
-Each JSON file in `Code/tests/specs` runs on both the fake engine and Skyrim, unless it says `"duo": false` (GameTests
-only: its engine part is trivial or a gate flow crosses it). Its `steps` perform actions or state
-expectations, and `cleanup` runs even after assertion failures. Both runners attempt every cleanup step; the Python
-runner also restores every tracked actor. Specialized native flows remain code when internal assertions or message
-ordering would become more complex as data.
-
-A `script` step's call is queued as the harness's `papyrus_call` queues it, so it gets the cause
-`GuestScripts::CauseOfCall` gives a queued call: a guest's character among its arguments makes it that guest's, this
-game's player makes it this player's (an engine event naming the player); the fake's runner asks `CauseOfCall` too.
-So a quest's call on the host's own player cannot be written as a step (it reads as the player's own moment); a
-GameTests flow covers it. `{"form": "guest-character"}` is the host's copy of the guest's player; `graph bool` reads
-that game's player's behavior graph boolean (`graph_bool`).
-
-Every spec is a Catch2 case named `spec:<name>`, with `[spec]` and its JSON tags. Runtime discovery occurs before
-Catch2 selection, so listing, filtering, timing and sharding work per spec. JSON edits and added specs require no
-rebuild. The old aggregate test and section-based selection are removed. Skyrim uses the same canonical names:
+## Soak
 
 ```bash
-python3 scripts/coop_specs.py guest-joins-elsewhere
-python3 scripts/coop_test.py scenario spec:guest-joins-elsewhere
 python3 scripts/coop_test.py soak --rounds 2 --tag inventory --seed 42 --dry-run
 ```
 

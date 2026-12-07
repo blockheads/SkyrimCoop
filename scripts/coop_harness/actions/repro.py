@@ -1020,28 +1020,13 @@ class ReproActions:
             seen[name] = entry
         return seen
 
-    def spec_step(ctx, step):
-        """One shared-spec step (Code/tests/specs, scenarios/specs.run_step): a session of these exports as a spec."""
-        from ..scenarios import specs
-        return specs.run_step(ctx, {"name": "repro", "steps": [step]}, 0, step)
-
     def record_export(ctx, name, doc, tags=("recorded",)):
-        """The recording as scenarios/recorded/<name>.py, and as Code/tests/specs/<name>.json when it is all spec steps."""
+        """The recording as scenarios/recorded/<name>.py."""
         entries = [json.loads(line) for line in ctx.REPRO_RECORDING.read_text().splitlines() if line]
         module = name.replace("-", "_")
         path = ROOT / "scripts/coop_harness/scenarios/recorded" / f"{module}.py"
         path.write_text(export_scenario(entries, name, doc, tags, recorded=ctx.REPRO_RECORDING.name))
-        written = {"scenario": str(path)}
-        if spec := export_spec(entries, name, doc, tags):
-            spec_path = ROOT / "Code/tests/specs" / f"{name}.json"
-            spec_path.write_text(json.dumps(spec, indent=2) + "\n")
-            written["spec"] = str(spec_path)
-        else:  # out of Code/tests/specs: every file there is a test
-            draft, written["leftovers"] = spec_draft(entries, name, doc)
-            draft_path = RECORDINGS / f"{name}.spec-draft.json"
-            draft_path.write_text(json.dumps(draft, indent=2) + "\n")
-            written["spec_draft"] = str(draft_path)
-        return written
+        return {"scenario": str(path)}
 
     # --- observe and expect ---
 
@@ -1753,8 +1738,6 @@ def _line(tool, args):
             return f"ctx.kill_move_exchange({{g: ctx.other_player(ctx.actors_on(g)) for g in ('', 'client')}}{first})"
         case "menu":
             return f"ctx.menu({game}, {args['name']!r}, {args.get('show', True)!r})"
-        case "spec_step":
-            return f"ctx.spec_step({args['step']!r})"
         case "checkpoint":
             return f"ctx.checkpoint({args.get('name', 'mcp-checkpoint')!r})"
         case "retry":
@@ -1828,47 +1811,6 @@ def export_scenario(entries, name, doc, tags, recorded=None):
     return (f'"""{doc}\n\nRecorded with the repro MCP (docs/design/repro-mcp.md)."""\n{stamp}'
             f"NAME = {name!r}\nTAGS = {sorted(set(tags))!r}\nDOC = {doc!r}\n\n\n"
             f"def run(ctx):\n    try:\n{body}\n    finally:\n        ctx.unstage()\n")
-
-
-def export_spec(entries, name, doc, tags):
-    """A recorded session made only of spec steps, as a shared spec (Code/tests/specs): None when a call isn't one."""
-    replayed = [entry for entry in entries if _line(entry["tool"], entry["args"])]
-    if not replayed or any(entry["tool"] != "spec_step" for entry in replayed):
-        return None
-    return {"name": name, "doc": doc, "tags": sorted(set(tags)), "steps": [entry["args"]["step"] for entry in replayed]}
-
-
-def _spec_steps(tool, args):
-    """A recorded call as shared-spec steps, None when it has none (the fake has no walking, talking or menus)."""
-    match tool:
-        case "spec_step":
-            return [args["step"]]
-        case "stage":
-            spec = args["spec"]
-            if spec.get("players") or spec.get("objects"):
-                return None
-            steps = [{"do": "stage_npc", "ref": npc["ref"], "as": npc["name"]} if "ref" in npc else
-                     {"do": "spawn_npc", "base": npc["base"], "as": npc["name"]} for npc in spec.get("npcs", [])]
-            steps += [{"do": "add_items", "game": item.get("who", "host"), "ref": "0x14", "item": f"0x{item['item']}"
-                       if isinstance(item["item"], str) else hex(item["item"]), "count": item.get("count", 1)} for item in spec.get("items", [])]
-            return steps
-        case "expect" if args.get("check") == "agree":
-            return [{"expect": "actors agree"}]
-    return None
-
-
-def spec_draft(entries, name, doc):
-    """As much of a recording as the shared specs can say, and a line for each call they can't: step 2 of the bug-fix
-    flow starts from this; a flow on the fake is written by hand from what is left."""
-    steps, leftovers = [], []
-    for entry in entries:
-        if not (entry["ok"] or _is_expect(entry)) or not (line := _line(entry["tool"], _replayed(entry))):
-            continue
-        if (mapped := _spec_steps(entry["tool"], entry["args"])) is None:
-            leftovers.append(f"no spec step: {line}")
-        else:
-            steps += mapped
-    return {"name": name, "doc": doc, "steps": steps}, leftovers
 
 
 class PressTiming:

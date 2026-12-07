@@ -23,7 +23,7 @@ from coop_harness.common import WINDOWS
 from coop_harness.errors import TestFailure
 from coop_harness.game import Game
 from coop_harness.registry import Registry
-from coop_harness.scenarios import dialogue, specs
+from coop_harness.scenarios import dialogue
 from coop_harness.source_tags import tags_for
 
 
@@ -608,25 +608,6 @@ class Harness(unittest.TestCase):
             with self.assertRaisesRegex(TestFailure, "no boot.json"):
                 session.restart_duo()
 
-    def test_shared_spec_attempts_every_cleanup_and_actor_after_failure(self):
-        session = self.session
-        original = TestFailure("original action")
-        visited = []
-        def step(ctx, spec, index, value, cleanup=False, actors=None):
-            visited.append(value["id"])
-            if not cleanup:
-                actors.update({"one": {"host": 1}, "two": {"host": 2}})
-                raise original
-            if index == 0:
-                raise RuntimeError("first cleanup failed")
-        restore = Mock(side_effect=[RuntimeError("first actor failed"), None])
-        with patch.object(specs, "run_step", side_effect=step), patch.object(specs, "restore_actor", restore), self.assertRaises(TestFailure) as caught:
-            specs.run(session, {"steps": [{"id": "action"}], "cleanup": [{"id": "cleanup1"}, {"id": "cleanup2"}]})
-        self.assertIs(caught.exception, original)
-        self.assertEqual(visited, ["action", "cleanup1", "cleanup2"])
-        self.assertEqual(restore.call_count, 2)
-        self.assertEqual(len(session.cleanup_errors), 2)
-
     def test_a_gait_window_with_nothing_drawn_proves_nothing(self):
         from coop_harness.comparisons import drawn_walks, unwatched_games
         culled = {"1": {"travelled": 0.0, "feet": 0.0, "frames": 0, "hidden_frames": 120}}
@@ -837,27 +818,12 @@ class Harness(unittest.TestCase):
             with patch.object(quit, "quit_to_desktop"), self.assertRaisesRegex(TestFailure, "could not stop"):
                 quit.reproduce(session, argparse.Namespace(runs=1), main_menu=True, game=session.host)
 
-    def test_specs_refuse_a_named_spec_the_duo_cannot_run(self):
-        sys.path.insert(0, str(Path(__file__).resolve().parent))
-        from coop_specs import duo_specs
-        specs = [{"name": "a"}, {"name": "b", "duo": False}]
-        self.assertEqual(duo_specs(specs, []), (["a"], []))
-        self.assertEqual(duo_specs(specs, ["a"]), (["a"], []))
-        selected, refused = duo_specs(specs, ["b", "c"])
-        self.assertEqual(selected, [])
-        self.assertEqual(len(refused), 2)
-        result = subprocess.run([sys.executable, str(Path(__file__).resolve().parent / "coop_specs.py"),
-                                 "no-such-spec"], capture_output=True, text=True)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("cannot run on the duo", result.stderr)
-
     def test_discovery_commands_need_no_running_games(self):
         scripts = Path(__file__).resolve().parent
-        for command in ([sys.executable, str(scripts / "coop_test.py"), "scenario", "--dry-run", "--tag", "inventory"],
-                        [sys.executable, str(scripts / "coop_specs.py"), "--dry"]):
-            result = subprocess.run(command, capture_output=True, text=True)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertTrue(result.stdout.strip())
+        result = subprocess.run([sys.executable, str(scripts / "coop_test.py"), "scenario", "--dry-run", "--tag", "inventory"],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(result.stdout.strip())
 
 
 class DuoPlugins(unittest.TestCase):
@@ -1631,7 +1597,7 @@ class Scenes(unittest.TestCase):
         ReproActions.forget_scene(ctx)
         self.assertEqual((ctx.REPRO_PLACE, ctx.SCENE_KNOWN, ctx.REPRO_SEEN), (None, set(), {}))
 
-    def test_a_goal_recording_exports_with_its_scene_and_a_spec_draft(self):
+    def test_a_goal_recording_exports_with_its_scene(self):
         from coop_harness.actions import repro
         entries = [{"tool": "scene", "args": {"save": "Late", "at": "coc Riverwood", "pin": True}, "ok": True},
                    {"tool": "stage", "args": {"spec": {"npcs": [{"name": "wolf", "base": "23ABE"}]}}, "ok": True},
@@ -1646,10 +1612,6 @@ class Scenes(unittest.TestCase):
         namespace["run"](ctx)
         self.assertEqual([c[0] for c in ctx.method_calls], ["scene", "stage", "go_to", "expect", "unstage"])
         ctx.scene.assert_called_with(save="Late", at="coc Riverwood", pin=True)
-        draft, leftovers = repro.spec_draft(entries, "scene-repro", "doc")
-        self.assertEqual(draft["steps"], [{"do": "spawn_npc", "base": "23ABE", "as": "wolf"}, {"expect": "actors agree"}])
-        self.assertEqual(len(leftovers), 2)  # the scene and the walk; a failed fight isn't replayed
-        self.assertTrue(all(line.startswith("no spec step: ctx.") for line in leftovers))
 
     def test_a_scene_flow_is_run_only_by_name_and_alone(self):
         session = Session()
@@ -1697,15 +1659,6 @@ class Repro(unittest.TestCase):
         self.assertEqual([c[0] for c in ctx.method_calls],
                          ["stage", "freeze_world", "hold_key", "expect", "unstage"])
         ctx.hold_key.assert_called_with("client", "r", 0.2)
-        self.assertIsNone(repro.export_spec(entries, "guest-drop-repro", "x", []))
-
-    def test_a_recording_of_spec_steps_exports_as_a_spec(self):
-        from coop_harness.actions import repro
-        step = {"do": "add_items", "game": "host", "ref": "0xC2CE8", "item": "0x64B3D", "count": 2}
-        entries = [{"tool": "spec_step", "args": {"step": step}, "ok": True},
-                   {"tool": "observe", "args": {"names": []}, "ok": True}]
-        spec = repro.export_spec(entries, "chest-repro", "doc", ["inventory"])
-        self.assertEqual(spec["steps"], [step])
 
     def test_player_verbs_record_as_their_session_calls(self):
         from coop_harness.actions import repro

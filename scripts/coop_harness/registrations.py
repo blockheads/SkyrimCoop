@@ -1,5 +1,5 @@
 """One registration per canonical Skyrim flow."""
-from .scenarios import arrest_repro, combat, crime, dialogue_regression, dialogue_repro, dialogue_stress, followers, menus, rewards, specs, v1
+from .scenarios import arrest_repro, combat, crime, dialogue_regression, dialogue_repro, dialogue_stress, followers, menus, rewards, v1
 from .scenarios import (
     ai,
     dialogue,
@@ -62,7 +62,7 @@ GATE_FLOWS = frozenset({
     "plate-counts-client",
     "shared-wait-guest",
     "guest-guard-arrest-fine",
-    "spec:cutscene-controls-reach-party",
+    "cutscene-controls-reach-party",
     "world-changes-reach-guest",
     "host-cannot-loot-guest",
     "host-menu-loads-party",
@@ -341,9 +341,9 @@ def register_flows(registry):
     registry.add("party-buys-horse-host", ["ownership", "dialogue", "movement", "cells"], ownership.buys_horse,
                  doc="The host buys the stable's horse: both games show it the party's, the guest's copy shows its name and "
                      "its crosshair takes it, and the guest rides it with no crime.")
-    for spec in (spec for spec in registry.specs() if spec.get("duo", True)):  # "duo": false runs in GameTests only
-        registry.add("spec:" + spec["name"], ["spec", *spec.get("tags", ["scripts"]), *(["session"] if spec["name"] == "cutscene-controls-reach-party" else [])],
-                     lambda ctx, spec=spec: specs.run(ctx, spec), doc=spec.get("doc", spec["name"]))
+    registry.add("cutscene-controls-reach-party", ["scripts", "session"], story.scenario_cutscene_controls_reach_party)  # hand-written: the shared spec of this name, as a scenario
+    registry.add("guest-joins-elsewhere", ["session", "spawn", "cells"], join.scenario_guest_joins_elsewhere)  # hand-written: the shared spec of this name, as a scenario
+    registry.add("story-animation-event-reaches-guest", ["cutscenes", "scripts"], story.scenario_story_animation_event_reaches_guest)  # hand-written: the shared spec of this name, as a scenario
     from .scenarios import recorded
     for module in recorded.modules():
         registry.add(module.NAME, module.TAGS, module.run, doc=module.DOC)

@@ -12,9 +12,6 @@ target("GameTests")
     add_deps("SkyrimCoopSync")
     -- ../../plugin: the diagnostics readouts the fake engine fills.
     add_includedirs(".", "../../plugin", "../../engine")
-    -- The shared specs, which coop_test.py runs in Skyrim too.
-    -- Forward slashes: a Windows path's backslashes would be escapes in the C++ string.
-    add_defines('COOP_SPECS_DIR="' .. path.unix(path.join(os.projectdir(), "Code/tests/specs")) .. '"')
     add_deps("SkyrimEncoding", "Network", "CommonLib")
     add_packages("catch2", "glm", "spdlog", "rpmalloc", "enet6", "entt", "snappy", "nlohmann_json", "zstd", "lz4", "zlib")
     if is_plat("linux") then add_syslinks("pthread") end

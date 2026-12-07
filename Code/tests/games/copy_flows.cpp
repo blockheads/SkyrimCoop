@@ -470,6 +470,26 @@ SCENARIO("A guest joins while the party is elsewhere: it is brought there and ge
     }
 }
 
+// The duo's guest-joins-elsewhere: the same for a guest that was in the session and left.
+SCENARIO_METHOD(PartyOfTwo<PlacedNpcs>, "A guest that left and went elsewhere joins again: it is brought back, its copy of a dead NPC dead", "[copies][session]")
+{
+    uint32_t guard = 0;
+    party.As(party.Host(), [&] {
+        guard = host.LoadNpc(kGuard, kSmoke, {60.f, 0.f, 0.f});
+        host.KillActor(guard);
+    });
+    const auto cDeadCopy = [&] { return guest.CopiesOf(kGuard).size() == 1 && guest.IsActorDead(guest.CopiesOf(kGuard)[0]); };
+    party.Until(cDeadCopy, "the guest's copy of the guard is dead");
+
+    party.Leave(party.Guest());
+    party.Until([&] { return !party.Guest().GetTransport().IsOnline(); }, "the guest has left");
+    party.As(party.Guest(), [&] { guest.PlayerTravels(kSinkhole, {10.f, 10.f, 0.f}); });
+    party.Join(party.Guest());
+    party.Until([&] { return guest.GetPlayerParentCellId() == kSmoke; }, "the guest is brought to the party");
+    party.Agree("the games agree on every actor");
+    CHECK(cDeadCopy());
+}
+
 namespace
 {
 constexpr uint32_t kTamriel = 0x0000003C;

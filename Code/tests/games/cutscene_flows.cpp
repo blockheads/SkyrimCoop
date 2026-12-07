@@ -285,6 +285,19 @@ SCENARIO_METHOD(PartyOfTwo<SceneWorld>, "A story's Debug.SendAnimationEvent on a
             CHECK(!host.GraphEvents.contains(cCharacter));
         }
     }
+    // The duo's story-animation-event-reaches-guest: a queued call runs for the guest's character among its arguments.
+    WHEN("on the guest's character, for that player")
+    {
+        const uint32_t cCharacter = GuestCharacter(host);
+        for (const char* cpEvent : {"BleedOutStart", "BleedOutStop"})
+            party.As(party.Host(), [&] { host.RunScript(SendAnimationEvent(cCharacter, cpEvent), cCharacter); });
+        party.Until([&] { return guest.GraphEvents[FakeEngine::kPlayer].size() == 2; }, "the guest's player gets both events");
+        THEN("the guest's own player alone, in order")
+        {
+            CHECK(guest.GraphEvents[FakeEngine::kPlayer] == std::vector<std::string>{"BleedOutStart", "BleedOutStop"});
+            CHECK(host.GraphEvents.empty());
+        }
+    }
     WHEN("on a reference no player is")
     {
         party.WorldScript(party.Host(), SendAnimationEvent(kBack, "Open"));

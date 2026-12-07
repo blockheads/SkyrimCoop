@@ -140,7 +140,7 @@ Code/
 ├── hotreload/           # Hot reload's loader
 ├── vanilla_harness/     # The harness without our plugin
 └── tests/               # TPTests (encoding.cpp, encoding_fields.cpp), host_authority/ (HostAuthorityTests), client/ (UnitTests that span layers), games/ (GameTests),
-                         # specs/ (shared specs: GameTests and scripts/coop_specs.py), peer/ (coop_peer)
+                         # peer/ (coop_peer)
 ```
 
 Includes name the folder under the layer: `<characters/CharacterService.h>`, `<core/World.h>`, `<Forms/TESForm.h>`
