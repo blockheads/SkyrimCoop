@@ -42,6 +42,9 @@ struct SessionService
     void QuitToMainMenu() noexcept;
     void End(std::string aReason = {}) noexcept;
     [[nodiscard]] bool IsEnding() const noexcept { return m_ending; }
+    // A new join: an ended session's end is over, so the join's disconnects are its own (the fade's later
+    // QuitToMainMenu still finds it finished before then).
+    void JoinStarts() noexcept;
     // What ending a session runs, and whether a join is under way: the game's wiring sets them (SessionEnd.h).
     struct Ending
     {

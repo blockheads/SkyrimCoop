@@ -1031,6 +1031,64 @@ SCENARIO_METHOD(PartyOfTwo<>, "A guest's engine ending its copy's line leaves th
     party.Until([&] { return hostTalk.Said == std::vector{kNews}; }, "the host's game says the guest's pick");
 }
 
+// dialogue-guest-barter-return-accepts-choice: the host's build after a greeting (35285) rolled a random topic's other
+// line, the same row on the guest's menu.
+SCENARIO_METHOD(PartyOfTwo<>, "A topic's other line in the host's next list leaves the guest's menu taking picks", "[dialogue]")
+{
+    Topics(party.Host());
+    Topics(party.Guest());
+    FakeDialogue& hostTalk = Dialogue(party.Host());
+    FakeDialogue& guestTalk = Dialogue(party.Guest());
+    guestTalk.VoiceReadyLockMs = 750;
+    party.As(party.Host(), [&] { host.LoadNpc(kGuard, kSmoke, {30.f, 40.f, 0.f}); });
+    party.Until([&] { return guest.CopiesOf(kGuard).size() == 1; }, "the guest's game has a copy of the guard");
+    party.As(party.Guest(), [&] { guestTalk.PlayerTalksTo(guest.CopiesOf(kGuard)[0]); });
+    party.Until([&] { return guestTalk.ListShown && guestTalk.AllowProgress; }, "the guest's menu takes a pick on the party's list");
+
+    const IDialogueBridge::Option cNewsOther{.Topic = kNews.Topic, .Info = 0x2004, .Text = kNews.Text};
+    const uint32_t cArmed = guestTalk.VoiceReadies;
+    party.As(party.Host(), [&] { hostTalk.RebuildOptions({cNewsOther, kGoodbye}); });
+    party.Until([&] { return !guestTalk.Options.empty() && guestTalk.Options[0].Info == cNewsOther.Info; },
+                "the guest's menu holds the topic's other line");
+    THEN("the menu shows the same texts and still takes a pick")
+    {
+        CHECK(guestTalk.VoiceReadies == cArmed);
+        CHECK(guestTalk.AllowProgress);
+    }
+    party.As(party.Guest(), [&] { guestTalk.PlayerPicks(0); });
+    party.Until([&] { return !hostTalk.Said.empty(); }, "the host's game says the guest's pick");
+    CHECK((hostTalk.Said[0].Topic == cNewsOther.Topic && hostTalk.Said[0].Info == cNewsOther.Info));
+}
+
+// A row the guest's menu draws otherwise is refilled: the topic's new line said here before (grey, 35254's neverSaid),
+// or a line this game cannot build (the row goes, and a click on it would pick the next).
+SCENARIO_METHOD(PartyOfTwo<>, "A topic's other line that changes the guest's rows refills its menu", "[dialogue]")
+{
+    Topics(party.Host());
+    Topics(party.Guest());
+    FakeDialogue& hostTalk = Dialogue(party.Host());
+    FakeDialogue& guestTalk = Dialogue(party.Guest());
+    party.As(party.Host(), [&] { host.LoadNpc(kGuard, kSmoke, {30.f, 40.f, 0.f}); });
+    party.Until([&] { return guest.CopiesOf(kGuard).size() == 1; }, "the guest's game has a copy of the guard");
+    party.As(party.Guest(), [&] { guestTalk.PlayerTalksTo(guest.CopiesOf(kGuard)[0]); });
+    party.Until([&] { return guestTalk.ListShown && guestTalk.Options == std::vector{kNews, kGoodbye}; }, "the guest's menu shows the party's list");
+
+    const IDialogueBridge::Option cSaid{.Topic = kNews.Topic, .Info = 0x2004, .Text = kNews.Text};
+    guestTalk.Said.push_back(cSaid);
+    uint32_t armed = guestTalk.VoiceReadies;
+    party.As(party.Host(), [&] { hostTalk.RebuildOptions({cSaid, kGoodbye}); });
+    party.Until([&] { return guestTalk.VoiceReadies > armed; }, "a line said here before: the row turns grey, the menu refills");
+
+    constexpr uint32_t cQuest = 0x7001;
+    const IDialogueBridge::Option cMissing{.Topic = kNews.Topic, .Info = 0x2005, .Text = kNews.Text};
+    guestTalk.LineQuest[cMissing.Info] = cQuest;
+    guestTalk.DialogueLoaded = [](uint32_t aQuest) { return aQuest != cQuest; };
+    armed = guestTalk.VoiceReadies;
+    party.As(party.Host(), [&] { hostTalk.RebuildOptions({cMissing, kGoodbye}); });
+    party.Until([&] { return guestTalk.VoiceReadies > armed && guestTalk.Options == std::vector{kGoodbye}; },
+                "a line the guest cannot build: its row goes, the menu refills");
+}
+
 // dialogue-refused-start: the guest's copy holds its owner's fight (copy combat groups), and its engine's activation
 // ignores an actor in combat (24715 at 0x1403c08c9), as the host's does: no ask, no menu, the host's game stays out.
 SCENARIO_METHOD(PartyOfTwo<>, "A guest talking to the copy of a fighting NPC starts nothing, as the host's player talking to it", "[dialogue]")
