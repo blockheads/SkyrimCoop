@@ -247,6 +247,7 @@ void FakeEngine::StepGraph(Actor& aActor, double aStepMs)
     graph.Timeline += aStepMs;
     graph.CrossBlendLeftMs = std::max(0.0, graph.CrossBlendLeftMs - aStepMs);
     graph.Updated = true;
+    graph.RagdollListed = true; // 63587 lists it for the frame's physics steps (63761)
     graph.LastStepMs = aStepMs;
     auto& floats = aActor.GraphVariables.Floats;
     if (const auto& cDamp = Graph->Damping)
@@ -455,6 +456,7 @@ struct FakeGraphTarget final : IGraphTarget
     void ShowPose(std::span<const PoseBone> aPose) override { Actor.Graph.Pose.assign(aPose.begin(), aPose.end()); }
     bool HasPose() override { return !Actor.Graph.OutputsCleared; }
     void KeepSkeleton() override { Actor.Graph.LodZero = true; }
+    void StepRagdoll() override { Actor.Graph.RagdollListed = true; }
     void HoldAnimObjects(std::span<const std::pair<uint32_t, bool>> aObjects) override { FakeEngine::HoldAnimObjects(Actor, aObjects); }
     std::shared_ptr<std::atomic<bool>> RequestClips(uint8_t aSet, uint16_t aEventId) override
     {

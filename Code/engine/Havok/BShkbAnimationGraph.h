@@ -88,7 +88,9 @@ struct BShkbAnimationGraph
     uint8_t pad230[0x238 - 0x230];
     bhkWorldM* hkWorldM; // 238 (CommonLib physicsWorld): null, its ragdoll update (63562) does nothing
     uint16_t lod; // 240: its pose's level of detail, set each update (63587: the maximum when forced, else 63575)
-    uint8_t pad242[0x246 - 0x242];
+    uint8_t pad242;
+    bool noRagdollPasses; // 243: 63587 lists no ragdoll passes while set (LoadState sets it)
+    uint8_t pad244[0x246 - 0x244];
     bool behaviourUpdated; // 246: it updated this frame (63587), so 63589 runs its generate pass (63568)
 
 };
@@ -105,4 +107,5 @@ static_assert(offsetof(BShkbAnimationGraph, hkWorldM) == 0x238);
 static_assert(offsetof(BShkbAnimationGraph, generatorOutputs) == 0x220);
 static_assert(offsetof(BShkbAnimationGraph, interpCountdown) == 0x1E8);
 static_assert(offsetof(BShkbAnimationGraph, lod) == 0x240);
+static_assert(offsetof(BShkbAnimationGraph, noRagdollPasses) == 0x243);
 static_assert(offsetof(BShkbAnimationGraph, behaviourUpdated) == 0x246);

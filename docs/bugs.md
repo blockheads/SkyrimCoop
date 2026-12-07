@@ -106,7 +106,7 @@ every other section needs the duo.
 
 **Found fixing the full run's flows (2026-12-02)**
 
-- [A guest's drag of the dead host](#a-guests-drag-of-the-dead-host): small
+- [A guest's grab let go at the pile](#a-guests-grab-let-go-at-the-pile): small
 - [The host's copy of a guest off the floor after a knockdown](#the-hosts-copy-of-a-guest-off-the-floor-after-a-knockdown): small
 
 **Found by the timed run of 2026-12-03**
@@ -995,6 +995,8 @@ Size: small. Needs: the duo.
 - `kill-moves-every`, 40 minutes in: the guest crashed in d3d11 as `BSTriShape::LoadBinary` loaded a water mesh
   (`Water2048`, `Ripples02`).
 - `knockdown-front-and-back`: the copy's visible skeleton up to 17.6 units from its owner's.
+- `knockdown-front-and-back` (run 11, 2026-12-07): the copy's bone 12 27 units off its body in two frames at the
+  fall's start, its owner's 18, past the check's 25. The copies of runs 1 to 7 (2026-12-06) reached 24 to 26 there.
 - `dive-client-player`: the guest's player at `swimStop` and its copy on the host at `SwimStart`.
 - `party-item-moves-host` and `-guest`: both players' copies carried the house key and neither player did, at the start.
 - `created-chest-reaches-guest-empty`: "[client] does not take input: menus ['Fader Menu']".
@@ -1074,25 +1076,24 @@ host, ours on the stack (`SkyrimSE.exe+0x8185a5 > +0x11d4493` against `+0x11d394
 after its staging fix. Read 2026-12-05: the engine's own path arbiter / combat group pair, `[ours]` only through the
 pass-through `HookUpdateCombatGroup`, now listed (`re/systems/lock-order.md`).
 
-### A guest's drag of the dead host
+### A guest's grab let go at the pile
 
-`guest-drags-dead-host` and `host-drags-dead-guest`, 12 of 12 since the fixes (2026-12-05). Fixed: the kept weapon
-anchored a dead player's corpse (its bodies now leave collision while dead), a pelvis grab pulled sideways pivots the
-body, and an arm lying across the trunk (bone 14 or 16) took the crosshair: the harness aims at the spine from both
-sides, standing then crouched, then from the head and the feet; every drag moved the body 6 to 58 units and the
-owner's body followed (`physics.md`, "Dragging a corpse"). Left, seen twice in 6 runs before and not in the 12 since:
-the copy lay apart from its owner after the drag, one bone 3 to 6 degrees off at the same place (bones 8, 13, 14, 16
-in different runs), past the check's 0.05 rad; once the owner's own bones had moved since its rest too.
+`guest_pile_release_falls` once in about 50 rounds (2026-12-06): the guest's grab of the top wheel let go in the frames
+after the forward walk stopped among the pile (`holding broke` at the back walk's first frame). The grab lets go when
+the spring's pivot is over 96 units from its last target or the player stands on the held body (`physics.md`, "The
+hold each frame"); which one is not known: the trial kept no trace on a failure then (it does now).
 
-Agent task: read what turns one bone of a copy put at its owner's rest a few degrees (the joint motors, `physics.md`,
-"A dead ragdoll's powered joints").
+Agent task: read the kept trace of the next one (the player's feet and head, the held wheel) for a jam or a step onto
+it, then whether a session changes it.
 
 Size: small. Needs: the duo.
 
 ### The host's copy of a guest off the floor after a knockdown
 
 `knockdown-front-and-back` 2 of 4 (the full run's audit, 2026-12-01): the host's copy of the guest's player sunk 32
-units, or floating 34, in the check before Lydia is removed, while its owner stands. Cause not read.
+units, or floating 34, in the check before Lydia is removed, while its owner stands. Cause not read. Not seen in the 12
+runs since 2026-12-06, but the fix of that date (every Havok step steered) is for the shake while getting up, and
+`ApplyBodies` stops once a copy stands: the two are not shown to be one bug.
 
 Agent task: trace the guest's player and its copy on the host through the get-up (`RagdollTrace`), and read which
 game's pose the copy keeps once its owner stands.

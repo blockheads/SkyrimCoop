@@ -53,8 +53,18 @@ struct Resting
 };
 
 // Its owner's rest, all its bodies together (RestPlacer): glided there, put there once, put to sleep, then left alone.
-void RestBodies(Actor& aCopy, std::vector<Resting>& aBodies)
+// aWhole: no body of it follows frames still; until then its resting ones glide (a sleep then froze the others).
+void RestBodies(Actor& aCopy, std::vector<Resting>& aBodies, bool aWhole)
 {
+    if (!aWhole)
+    {
+        for (const auto& cBody : aBodies)
+        {
+            const auto cSteer = BodyPrediction::Steer(cBody.Read, cBody.Frame, BodyPrediction::kRestGlideStep);
+            SteerBody(*cBody.pBody, cSteer.Linear, cSteer.Angular);
+        }
+        return;
+    }
     bool fresh = false, allNear = true, anyFar = false, allStill = true, allAsleep = true, anyWoken = false;
     std::unique_lock lock(s_bodyLock);
     CopyRest& rest = s_rests[aCopy.formID];
@@ -86,7 +96,7 @@ void RestBodies(Actor& aCopy, std::vector<Resting>& aBodies)
     case RestPlacer::Step::kKeep:
         for (const auto& cBody : aBodies)
         {
-            const auto cSteer = BodyPrediction::Steer(cBody.Read.Position, cBody.Read.Rotation, cBody.Frame, BodyPrediction::kRestGlideStep);
+            const auto cSteer = BodyPrediction::Steer(cBody.Read, cBody.Frame, BodyPrediction::kRestGlideStep);
             SteerBody(*cBody.pBody, cSteer.Linear, cSteer.Angular);
         }
         break;
@@ -126,7 +136,7 @@ void RestBodies(Actor& aCopy, std::vector<Resting>& aBodies)
 bool Played(uint32_t aFormId) noexcept
 {
     std::scoped_lock lock(s_bodyLock);
-    return s_bodies.Has(aFormId) || s_rests.contains(aFormId);
+    return s_bodies.HasStep(aFormId) || s_rests.contains(aFormId);
 }
 
 void LogPlaces(uint32_t aFormId, uint32_t aPlaces)
@@ -135,12 +145,12 @@ void LogPlaces(uint32_t aFormId, uint32_t aPlaces)
         spdlog::info("CopyRagdollPhysics: {:X} put on its owner's frames {} updates in a row", aFormId, aPlaces);
 }
 
-void ApplyBodies(Actor& aCopy, hkbRagdollDriver& aDriver)
+void ApplyBodies(Actor& aCopy, hkbRagdollDriver& aDriver, float aDelta)
 {
     std::vector<RagdollPending::Drive> bodies;
     {
         std::scoped_lock lock(s_bodyLock);
-        bodies = s_bodies.Take(aCopy.formID);
+        bodies = s_bodies.TakeStep(aCopy.formID, aDelta);
     }
     if (!aCopy.IsDead() && !KnockReplay::BodiesSimulated(aCopy.actorState.GetKnockState()))
         return;
@@ -148,6 +158,7 @@ void ApplyBodies(Actor& aCopy, hkbRagdollDriver& aDriver)
     std::vector<Resting> resting;
     std::vector<RagdollStart::Body> driven;
     std::vector<bhkWorldObject*> drivenBodies;
+    std::vector<BodyRead> drivenReads;
     for (const auto& cDrive : bodies)
     {
         const auto& cFrame = cDrive.Frame;
@@ -165,6 +176,7 @@ void ApplyBodies(Actor& aCopy, hkbRagdollDriver& aDriver)
         }
         driven.push_back({cFrame, read.Position, read.Rotation, cDrive.Place});
         drivenBodies.push_back(pBody);
+        drivenReads.push_back(read);
     }
     RagdollStart::Plan plan;
     if (!driven.empty())
@@ -182,7 +194,7 @@ void ApplyBodies(Actor& aCopy, hkbRagdollDriver& aDriver)
             PlaceBody(*drivenBodies[i], cTarget.Position, cTarget.Rotation, cTarget.LinearVelocity, cTarget.AngularVelocity, true);
             continue;
         }
-        const auto cSteer = BodyPrediction::Steer(driven[i].Position, driven[i].Rotation, cTarget);
+        const auto cSteer = BodyPrediction::Steer(drivenReads[i], cTarget);
         SteerBody(*drivenBodies[i], cSteer.Linear, cSteer.Angular);
     }
     // A run of puts logs its first and its length (a run is its bodies kept far from the frames).
@@ -201,7 +213,7 @@ void ApplyBodies(Actor& aCopy, hkbRagdollDriver& aDriver)
                 s_starts.erase(it);
             }
         }
-        RestBodies(aCopy, resting);
+        RestBodies(aCopy, resting, driven.empty());
     }
     else if (!bodies.empty())
     {
@@ -227,7 +239,7 @@ void DriveToPose(TDriveToPose* apOriginal, hkbRagdollDriver* apDriver, float aDe
     Actor* pActor = pGraph ? Cast<Actor>(static_cast<TESForm*>(pGraph->holder)) : nullptr;
     // A copy's, or this game's own corpse another game's player moves (its frames queued here).
     if (pActor && (pActor->GetExtension()->IsCopy() || Played(pActor->formID)))
-        ApplyBodies(*pActor, *apDriver);
+        ApplyBodies(*pActor, *apDriver, aDelta);
 }
 
 void HookDriveToPose(hkbRagdollDriver* apDriver, float aDelta, const hkbContext* apContext,
@@ -254,6 +266,12 @@ void HoldCopyRagdollStill(Actor& aCopy) noexcept
     for (bhkWorldObject* pBody : RagdollBodiesOf(aCopy))
         if (pBody && pBody->referencedObject && pBody->referencedObject->IsDynamic())
             SteerBody(*pBody, {}, {});
+}
+
+void NextCopyRagdollFrame() noexcept
+{
+    std::scoped_lock lock(s_bodyLock);
+    s_bodies.NextFrame();
 }
 
 void QueueCopyBodyFrame(uint32_t aFormId, const BodyFrame& acFrame, bool aPlace, bool aRest) noexcept

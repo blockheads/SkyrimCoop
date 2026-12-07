@@ -19,9 +19,6 @@
 class PhysicsBodies
 {
 public:
-    // A body's node further off than this was left behind by the engine (followed, it sits on the body to 0.1 units).
-    static constexpr float kLeftBehind = 1.f;
-    static constexpr float kLeftBehindAngle = 0.01f; // radians
     // A rest this near the last one sent is the same rest, sent again only after kRestAgainMs (physics-sync.md,
     // "One rule").
     static constexpr float kSameRest = 0.05f;

@@ -655,6 +655,8 @@ size_t GraphStreams::Replay(uint32_t aFormId, IGraphTarget& aTarget, const void*
     const size_t cUpdates = ReplayOps(aFormId, aTarget, apGraph, aProject);
     if (!aTarget.HasPose())
         aTarget.KeepSkeleton();
+    if (!cUpdates)
+        aTarget.StepRagdoll();
     return cUpdates;
 }
 

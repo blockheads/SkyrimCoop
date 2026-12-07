@@ -17,4 +17,5 @@ struct BodyRead
     glm::vec3 AngularVelocity{};
     bool Dynamic{};
     bool Active{};
+    glm::vec3 Center{}; // its centre of mass from its origin, in its own frame (Havok steers that)
 };

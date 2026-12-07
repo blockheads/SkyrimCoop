@@ -42,6 +42,9 @@ struct IGraphTarget
     // No pose in its newer output (a state load cleared it, 63584): KeepSkeleton, so 63589 writes no junk (audio.md).
     [[nodiscard]] virtual bool HasPose() { return true; }
     virtual void KeepSkeleton() {}
+    // No update ran this frame: its ragdoll passes at the frame's physics steps all the same, as its own update lists
+    // them (63587 -> 63761). Without them its bodies move and its skeleton stays.
+    virtual void StepRagdoll() {}
 };
 
 // An op with its frame, before batching.

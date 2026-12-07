@@ -29,17 +29,6 @@ void OnFormChange(const TESForm& acForm, uint32_t aFlags, bool, bool aRecorded) 
     s_moved.insert(acForm.formID);
 }
 
-// Its node's world pose; its rotation (row-major) as a quaternion, as a body reads.
-std::pair<glm::vec3, glm::quat> NodePose(const NiAVObject& acNode) noexcept
-{
-    glm::mat3 rotation;
-    for (int row = 0; row < 3; ++row)
-        for (int column = 0; column < 3; ++column)
-            rotation[column][row] = acNode.world.rotate[row][column];
-    const auto& cAt = acNode.world.translate;
-    return {glm::vec3(cAt.x, cAt.y, cAt.z), glm::quat_cast(rotation)};
-}
-
 TESObjectREFR* Loaded(uint32_t aFormId, NiNode*& apNode) noexcept
 {
     auto* pObject = Cast<TESObjectREFR>(TESForm::GetById(aFormId));

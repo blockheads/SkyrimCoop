@@ -52,7 +52,8 @@ struct RestPlacer
         if (aNear && aAsleep && !Placed)
             return Step::kSleep;
         if (Placed)
-            return !Holds && !std::exchange(PutAgain, true) ? Step::kPutAsleep : aNear || !Holds ? Step::kSleep : Step::kHold;
+            // A reference moving after it (rocked by its contacts) is held there, not slept moving.
+            return !Holds && !std::exchange(PutAgain, true) ? Step::kPutAsleep : (aNear && aStill) || !Holds ? Step::kSleep : Step::kHold;
         // A reference near is put exactly; a ragdoll near and still sleeps where its joints hold it.
         if (!Holds && aNear && aStill)
             return Step::kSleep;

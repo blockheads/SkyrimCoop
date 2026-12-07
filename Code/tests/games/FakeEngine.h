@@ -636,6 +636,9 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         // (docs/re/systems/physics.md). A node write on a body the engine already followed re-places the body, which
         // loses its contacts (the bucket that sank into a head): counted in Replaced.
         bool NodeLeftBehind = false;
+        // Its island slept and woke and its 3D stopped updating (guest_pile_release_falls, duo 2026-12-06); inferred: no
+        // activation listener ran (25849/25857), leaving it off the cell's DynamicNode (25850). So NodeLeftBehind too.
+        bool WokeUnheard = false;
         glm::vec3 NodePosition{};
         glm::quat NodeRotation{1.f, 0.f, 0.f, 0.f};
         size_t NodeWrites = 0;
@@ -650,12 +653,17 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         // falls; held there asleep and never woken (HoldAt) it stays.
         bool OnlyAsleep = false;
         bool PlacedByGame = false; // this game placed it, not yet read (engine/Bridges/PlacedByGame): another game's states leave it
+        // Units its contacts move it in the step after its place (a wheel put on another rocks: duo 2026-12-06, 24 u/s).
+        float RocksOnPlace = 0.f;
+        bool RockPending = false;
+        size_t SleptMoving = 0; // put to sleep by us faster than 20 u/s (collision_metrics.slept_moving)
         bool Placing = false;   // another game's rest being put here (BodyBridge's m_placing): its wakes are not this game's moves
         bool RestStep = false;  // awake at or onto its rest this frame: read awake, not stepped (BodyBridge::Glide, Place)
         size_t Thrown = 0;
         size_t MoveRows = 0;  // world state move rows written into its 3D (GuestEngine::PlaceAtHostRest)
         uint64_t Tick = 0;    // the host's: where its flight is
         uint32_t RagdollOf = 0; // an actor's ragdoll body: its animation drives it while the actor lives
+        std::optional<glm::vec3> SteeredTo; // a copy's ragdoll body: the frame its last steer took it to
         std::optional<glm::vec3> RestAt; // a copy's ragdoll body: its owner's rest it is being taken to
         glm::quat RestTurn{1.f, 0.f, 0.f, 0.f};
         // A copy's ragdoll body awake that nothing steered: its joints settle it off where it was put, until Havok
@@ -670,11 +678,16 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         bool KeptAwake = false;
     };
     float RagdollJump = 0.f;   // the furthest a steer took one of its bodies in a frame
+    float RagdollOffFrame = 0.f; // getting up: the furthest a copy's body ended a frame it was steered in from its frame
     // How long an actor takes to get up (knock states 5 and 6), and how fast its get-up moves its ragdoll's bodies.
     static constexpr double kRisingMs = 600.0;
     static constexpr float kRisingSpeed = 200.f;
     // Where its animation has that ragdoll body once it stands.
     [[nodiscard]] glm::vec3 StandingPose(uint32_t aFormId, uint8_t aIndex) const;
+    // Havok steps a frame (63562 from prePhysics each): a copy's ragdoll is driven in each (duo 2026-12-06: two in most).
+    static constexpr int kStepsPerFrame = 2;
+    // One step of its get-up animation pulling that body toward StandingPose (58291's rigid body controller).
+    void PullToStanding(uint32_t aFormId, uint8_t aIndex, Body& aBody, float aSeconds) const;
     // Lying no longer: with a ragdoll its bodies stay simulated while it gets up (Rising).
     void StandUp(uint32_t aFormId);
     // Its knock state as ActorState's: 1 lying, 6 getting up, 0 standing.
@@ -797,7 +810,12 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         }
         return bodies;
     }
-    void SetCopies(const std::vector<uint32_t>& acCopyFormIds) noexcept override { CopiesPushNothing = acCopyFormIds; }
+    // Once an update, first (BodyService::Apply): also a frame for the copies' ragdoll drives (BodyBridge::SetCopies).
+    void SetCopies(const std::vector<uint32_t>& acCopyFormIds) noexcept override
+    {
+        CopiesPushNothing = acCopyFormIds;
+        m_pendingRagdolls.NextFrame();
+    }
     std::vector<uint32_t> CopiesPushNothing; // the copies whose capsules this game told the engine push nothing
     // A character's capsule walks into the body in this game (79133): knocked at that velocity, unless it is a
     // copy's the game named (SetCopies).
@@ -1057,6 +1075,9 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         glm::vec3 RagdollAt{};
         uint32_t Snaps = 0;
         float WorstSnap = 0.f; // units: the move, and the turn at a body's reach (kSnapReach)
+        // Frames its ragdoll simulated with its graph not listed: no drive, and its skeleton left where it was while
+        // its bodies moved (duo 2026-12-07: 4% of a copy's frames, its 18 bones unmoved).
+        uint32_t RagdollPassesMissed = 0;
     };
     void RenderBodyPose(uint32_t aActor, Actor::BodyPose aPose)
     {

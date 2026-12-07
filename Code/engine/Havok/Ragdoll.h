@@ -44,6 +44,11 @@ bool QueueRagdollOutOfWorld(TESObjectREFR& aActor) noexcept;
 // bodies (63562). The engine detaches every graph in furniture (40063) and attaches them again as the actor gets up (39912).
 // None without a graph.
 [[nodiscard]] std::optional<bool> GraphsStepPhysics(const TESObjectREFR& acActor) noexcept;
+// Its ragdoll passes at this frame's physics steps (63562 before each, 63563 after), as its own update lists it
+// (63587): a graph not updated in a frame gets none. Call under its update.
+void ListForPhysicsStep(struct BShkbAnimationGraph& aGraph) noexcept;
+// It has a physics world and its ragdoll is in one (63564).
+[[nodiscard]] bool RagdollInWorld(const struct BShkbAnimationGraph& acGraph) noexcept;
 // Every graph attached to its cell's physics world, each ragdoll reset first (39912), or detached (40063), through
 // IAnimationGraphManagerHolder::SetWorld (38087). False: as wanted already.
 bool SetGraphsStepPhysics(TESObjectREFR& aActor, bool aStep) noexcept;
@@ -59,3 +64,5 @@ static_assert(offsetof(hkbRagdollDriver, allBonesKeyframed) == 0xCB);
 // A copy holding its pose takes no graph update, so nothing drives its ragdoll: its limbs would fall.
 void HoldCopyRagdollStill(Actor& aCopy) noexcept;
 void QueueCopyBodyFrame(uint32_t aFormId, const BodyFrame& acFrame, bool aPlace, bool aRest = false) noexcept;
+// A new frame for the queued drives: a frame's later Havok steps repeat only that frame's (RagdollPending::NextFrame).
+void NextCopyRagdollFrame() noexcept;

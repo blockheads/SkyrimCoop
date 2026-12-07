@@ -1923,3 +1923,26 @@ TEST_CASE("A saved graph state loaded on a copy on its stream never poses its sk
     CHECK(guest.PosedFromClearedOutputs == 0);
     CHECK_FALSE(guest.AudioDead);
 }
+
+// knockdown-front-and-back (duo 2026-12-07): the copy's 18 bones unmoved for a frame while its bodies moved 7 units, in
+// 4% of its frames: a graph is listed for the physics step by its own update alone (63587), which a copy on its
+// stream runs only for an owner's update due.
+TEST_CASE("A knocked down copy on its stream runs its ragdoll passes in a frame with none of its owner's updates due", "[animation][physics][replay-graph]")
+{
+    Party party(1, SmokeWorld, true);
+    auto& host = Party::Engine(party.Host());
+    auto& guest = Party::Engine(party.Guest());
+    for (auto* engine : {&host, &guest})
+        engine->Graph = FakeGraphRules{};
+    uint32_t dorthe = 0;
+    party.As(party.Host(), [&] {
+        dorthe = host.LoadNpc(0x13484, 0x31D2E, {});
+        host.Actors.at(dorthe).GraphState = "Standing";
+    });
+    const uint32_t cCopy = OneCopy(party, guest, 0x13484, "Dorthe's copy appears");
+    party.Until([&] { return party.Guest().GetGraphStreams().OnStream(cCopy); }, "the copy's graph is on its owner's stream");
+    party.As(party.Guest(), [&] { guest.Actors.at(cCopy).KnockedDown = true; });
+    for (int frame = 0; frame < 5; ++frame)
+        party.Step(party.Guest()); // frames with none of its owner's ops due
+    CHECK(guest.Actors.at(cCopy).RagdollPassesMissed == 0);
+}

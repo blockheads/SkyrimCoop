@@ -94,6 +94,22 @@ went 21 units deeper into a head than in a game without a session (2026-11-01, `
 "Matches a game without co-op"). That holds with the node's `NiAVObject::Update` and the collision object's
 `kNotify` both left out: the write (vfunc 0x2B) itself does it.
 
+### A sleep and wake can leave it off the DynamicNode (read in IDA on 1.7.104, measured 2026-12-06)
+
+Read: a sleeping island's callback (`FOIslandActivationListener::islandDeactivatedCallback` 25850) takes each body's
+3D out of its cell's DynamicNode (`TESObjectCELL::GetDynamicNode` 19339: the cell 3D's child 4) and attaches it
+elsewhere in the cell (19413, read only at its call); the activation callback (25849 -> 25857) records the havok move
+and puts it back (directly, or through the task queue). Measured (`guest_pile_release_falls`, `body_trace`'s
+geometry `updated_frame`): the host's played cheese wheel, let go by the guest's player, read asleep for one frame and
+woke into its fall; from that frame its 3D was never updated again (its node and reference 26 units over its body for
+0.8 s, written only by the rest's place). Inferred, not read: that only DynamicNode's subtree is updated each frame,
+and that this wake reached no activation listener (no havok move either, so `PhysicsBodies` never watched it). Why
+the wake skipped the listener is not read. `body_trace` now reports `dynamic_node`.
+
+So a played body steered on its owner's frames (`BodyBridge::Drive`) has its node written where the engine left it
+behind (`FollowLeftBehind`, the same rule as `PhysicsBodies`: more than 1 unit or 0.01 rad off its body); a followed
+node is not written again (its contacts). GameTests "A guest lets go of a held wheel".
+
 ## Still in an awake island (measured, 2026-11-24)
 
 WarehouseTraps' falling rocks land in one island with the log trap's ropes (15 to 28 bodies), which never stop
@@ -362,6 +378,18 @@ pickup is a theft (`StealAlarm` 37422, `crime.md`). A grab holds the object wher
 the crosshair was (carried looking down at the floor, it hangs just off it); turning the player at once
 (`setangle`) drops it, as does jamming it against something that does not give.
 
+The hold each frame (read in IDA on 1.7.104, 2026-12-06): `PlayerCharacter::UpdateGrab_40556` (40556, `0x140753580`)
+aims each spring (`hkpMouseSpringAction` 62469) at the eye plus the look direction times the grab distance (`+0x8E0`),
+shortened by a ray's hits on other references. The eye is `PlayerCharacter::GetEyeVector` (40505, Actor vfunc 0xC2):
+the first-person camera node's position (`PlayerCamera::GetFirstPersonNodePosition`, read as a call, not inside).
+Measured on the duo, 2026-12-06: a cheese wheel held at z 6996 to 6998 with the player's head at 7101.0 and 7002 to 7003
+with it at 7101.5, two clusters in 40 vanilla rounds and in sessions alike. That the camera node and the head move
+together with the idle animation is inferred from that, not read. The grab lets go (`DestroyMouseSprings` 40557) when
+the spring's pivot on the body is over 96 units from its last target, or when the player's character controller stands
+on the held body. A body held still reads a velocity it does not move by: 6 to 10 units/s down (measured on the duo,
+2026-12-06; inferred: gravity's step, undone by the spring), so another game showing it waits at its last frame rather
+than coasting on it (`BodyPlayback::Add`'s held frames).
+
 ## Dragging a corpse (read in IDA on 1.7.104, 2026-11-27)
 
 Vanilla's corpse drag is the hand grab above, nothing of its own:
@@ -514,6 +542,27 @@ Probed in the duo (harness `ragdoll`, which also reads the character controller'
 - A keyframed body put at a pose each frame (`SetPositionAndRotation` 78082) meets nothing; a simulated body steered
   by its velocity (78089/78090) is stopped like the grab's.
 
+## A held copy is put, not steered (read in IDA on 1.7.104, 2026-12-07)
+
+The host's copy of what a guest's player holds is keyframed (motion 4). Steering it by velocity onto each frame left
+it 0.1 to 0.2 units off its frames and turning back 13 to 20 times a round (`guest_pile_release_falls`); putting it on
+each frame (`PlaceBody`, its node with it) takes it to 3 to 8, vanilla's let go wheel up to 11.
+
+```text
+bhkWorld::Step (77851): substeps (step listeners +8 each), listeners +16 once, then
+  every active keyframed entity but layers 8, 32, 33: activated, velocities zeroed   -> a velocity lasts one step
+78178 (a keyframed body from its node): flags & 0x40 clear and (flags & 0x60 == 0x20 or 14105A590(motion): 1-3, 6)
+  -> DriveToPoseByVelocity (78100) onto the node
+  else -> placed at the node (vfunc 0x37, SetPositionAndRotation 78082), velocity kept     (a held wheel: 0x8D)
+applyHardKeyFrame (62478): linear = (target + R*centerOfMassLocal(+0x1F0) - centerOfMass(+0x1C0)) / dt
+```
+
+- Our steer set a velocity the end of the step zeroes, from a node `FollowBody` had put at the body's last pose: the
+  node held it back each frame.
+- Havok moves a body's centre of mass and turns it about it (62478): `BodyPrediction::Steer` aims the centre
+  (`BodyRead::Center`, +0x1F0); aiming the origin moved a turning body by w x (origin - centre). It steers follows,
+  glides and a copy's ragdoll bones.
+
 ## kFarAway
 
 `bhkCharacterController` flag bit 18 (`kFarAway`, CommonLibSSE-NG) is set by `Actor::UpdateFadeSettings` (37992)
@@ -584,6 +633,21 @@ real death replaced it, `docs/design/death.md`); the engine's side holds for any
     1 or 2 queues task 14 (`TaskQueueInterface::QueueEndKnockState`, 36918), and the task runs
     `AIProcess::EndKnockState` (39897: ragdoll keyframed or out of the world, knock state 0, the player's
     bleedout camera left). A graph that never sends `GetUpEnd` leaves the actor at 6 for good.
+  - **A copy is driven in every Havok step (read in IDA on 1.7.104, measured 2026-12-06).** Read:
+    `GraphPhysicsStepListener::prePhysics` (63551, `0x140BC9810`; slot 1 of the step listener) runs
+    `BShkbAnimationGraph::UpdateRagdollPrePhysics` (63562) on each listed graph before every Havok step, and 63562
+    calls `driveToPose` (58291) or `driveWithoutAnimation` (58292), passing on prePhysics' second float as their delta
+    (read; that it is the step's delta is inferred). In 58291, while the output's rigid body track (4, `+0xC8`) is on,
+    it calls `hkaRagdollRigidBodyController_driveToPose` (64100, our name), which calls
+    `hkaKeyFrameHierarchyUtility_applyKeyFrame` (65268, our name). That 65268 pulls each body toward this game's own
+    animation pose is from its caller and Havok's reference, not read in 65268 itself. Measured (`knockdown-front-and-back`,
+    a log in our 58291 hook): two calls in most game frames, back to back on one thread (0 to 1 ms apart); lying the
+    driver read powered on and rigid body off, getting up (state 6) powered off and rigid body on. The owner's frames
+    came once a frame, so the first call steered to them and the second ran with none, and the bodies turned back 6 to
+    8 times a second (±1.3 units), against 3 or 4 on the owner. Inferred, not read: that the step count per frame is
+    Havok's fixed step against the frame time. Now every step of a frame steers to that frame's frames again, moved on
+    by the steps' deltas (`RagdollPending::TakeStep`), within the game frame counted by our update (`NextFrame`); a frame
+    with none repeats nothing.
 - **A kill move's victim copy keeps its ragdoll** (read in IDA and measured 2026-11-18). The victim state sends the
   graph event `AddRagdollToWorld` at the pair's start (`AddRagdollHandler` 42873: the 3D's collision, its ragdoll's
   bodies included, into the cell's world, biped layer 8; `RemoveRagdollHandler` 42877 takes it out with
@@ -606,6 +670,10 @@ real death replaced it, `docs/design/death.md`); the engine's side holds for any
   to its owner's rest on every step never sleeps. Its bodies cannot all be brought there one by one either: with the
   others still off, about three of a ragdoll's 18 to 22 are held a little away by their joints. All put at the owner's
   poses in one step they fit, and Havok lets them sleep about half a second later (`BodyPrediction::StepToRest`).
+  A mover's rests come body by body as each settles (4 at a time over 200 ms in a drag): a sleep of the first ones
+  sleeps the island (60850), freezing the bodies still on their frames where they were, and the host took that
+  frozen pose for its own rest and ended the guest's (`guest-drags-dead-host`, duo 2026-12-07: bone 8 8 degrees
+  off). The resting bodies glide until no body of the ragdoll follows frames (`RestBodies`' aWhole).
 - **A dead ragdoll's powered joints (read in IDA on 1.7.104, measured 2026-12-04).** Read: `hkbRagdollDriver::driveToPose`
   (58291) keeps `+0xC7` powered and `+0xC8` rigid body from the graph's output; with a positive bone count, `+0xC7`
   set and a nonzero result from 58302 (the jump at `0x140AC80C4`), it calls 64095 at `0x140AC80D0`, which reaches
@@ -633,6 +701,39 @@ real death replaced it, `docs/design/death.md`); the engine's side holds for any
   `fPlayerDeathReloadTime` down while dying or dead. `Actor::Resurrect` (37321) dispels every effect (abilities too)
   and leaves the player's skeleton in the death ragdoll and its camera in the bleedout state (11); the revive there
   puts all of them back.
+
+## A graph's ragdoll passes (read in IDA on 1.7.104, 2026-12-07)
+
+```
+graph update 63587 (0x140BCF13D)
+  if 63564 (a world, its ragdoll in it) and graph +0x243 clear (LoadState sets it)
+    hkbRagdollDriver 58290        the frame's controller and pose flags cleared
+    GraphPhysicsStepListener::AddGraph 63761   (the one listener, 385965)
+    bhkWorldM 77924               the listener into the world's step listeners, once
+each physics step
+  listener prePhysics   -> 63562 on each listed graph: driveToPose 58291 (our steer runs in its hook)
+  listener postPhysics 63552 -> 63563 on each: the skeleton posed from the ragdoll (58293 -> 58311)
+                              then the list emptied
+```
+
+Nothing else lists a graph. A graph whose 63587 does not run in a frame gets neither pass: its bodies are not driven
+and its skeleton stays where it was while Havok moves its bodies.
+
+A copy on its owner's stream runs 63587 once per owner update due (`GraphReplayer::Run`), so a frame with none due
+listed nothing. Measured on `knockdown-front-and-back` (78 traces, 2026-12-07): the copy's 18 bones exactly unmoved for
+a frame while its bodies moved, 1,342 times (4% of its ragdoll frames; the host's own Lydia 10), the next frame a
+double move (7 then 14 units in a fall). The replay now lists the graph itself in such a frame
+(`IGraphTarget::StepRagdoll`, `ListForPhysicsStep`: 63587's own block). After: 0 of 3,507 frames.
+
+### The get-up's first frame
+
+On the frame the knock state goes 5 to 6 the whole skeleton is drawn turned rigidly about its pelvis for that one
+frame: its shape changes under 1.6 units while bones move up to 17; the 3D root does not move. About 19 to 24 degrees
+on a push from behind, 1 to 4 on the others, on the host's own NPC as on its copy (the copy's sometimes larger,
+sometimes smaller). The ragdoll and animation tracks switch cleanly in that frame (powered 1 to 0, rigid body 0 to 1,
+read per frame), so 58311's blend does not run. Inferred, not read: that frame's extracted pose is drawn with the
+worldFromModel `hkbGetUpModifier`'s first modify (59766) has just rewritten. The ragdoll trace's flicker count leaves
+that frame out (`RagdollTrace.measure`).
 
 ## The engine's own wake and rest events (read in IDA on 1.7.104, 2026-11-15)
 
@@ -764,6 +865,9 @@ then hkpWorldOperationUtil__cleanupDirtyIslands (61522) drains the queue:
 
 - The last test is what keeps a moving body awake: a falling or carried body goes faster than it went at its last
   check. Under about 14 units/s it passes whatever its w (the 0.01).
+- So a rocking body can sleep moving: under twice the speed of its last check. Measured on the duo (2026-12-07): the
+  host's steered copy of a let go wheel read asleep one sample at 21 units/s, its check's fastest 32, and our steer
+  woke it the next; the guest's own wheel slept at 7. `slept_moving` counts only a sleep that holds a sample.
 - `hkpEntity::Activate` (60849) zeroes the counts only when it wakes a sleeping island. The let go
   (`DestroyMouseSprings` 40557) only activates. Measured in a game with no session: a wheel held still in the hand
   reaches 6 counts and Havok sleeps it there (an island of one, about 0.5 s); the let go wakes it, its counts start

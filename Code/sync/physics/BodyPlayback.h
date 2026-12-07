@@ -6,12 +6,13 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <set>
 #include <vector>
 
 // The target each body another game simulates is steered to, at a time behind the sender's
 // (docs/design/physics-authority-plan.md, piece 4): between the two states around that time, on the curve through
 // both with their speeds, never a guess past them. The next one not here: a free fall's arc is guessed on
-// (BodyPrediction), a body on the ground coasts kCoastMs. A rest is handed over once it is due.
+// (BodyPrediction), a body on the ground coasts kCoastMs (a held one waits at its last). A rest is handed over once it is due.
 // No engine: UnitTests.
 class BodyPlayback
 {
@@ -32,7 +33,8 @@ public:
         uint32_t Frames{};
     };
 
-    void Add(uint64_t aTick, const std::vector<BodyFrame>& acFrames) noexcept;
+    // acHeld: the frames' bodies held in their sender's hand (its speed is the spring's, not its motion).
+    void Add(uint64_t aTick, const std::vector<BodyFrame>& acFrames, const std::set<BodyKey>& acHeld = {}) noexcept;
     [[nodiscard]] bool Has(const BodyKey& acKey) const noexcept { return m_tracks.contains(acKey); }
     void Rest(uint64_t aTick, const std::vector<BodyPose>& acRests) noexcept;
     // The pose each body shows at aTick (the host's time, behind it): the moving ones each update, a rest once.
@@ -55,6 +57,7 @@ private:
         std::deque<std::pair<uint64_t, BodyFrame>> Frames; // ascending; the first is the one shown
         std::optional<std::pair<uint64_t, BodyPose>> Rest;
         uint32_t Received{}; // frames since the last rest
+        std::set<uint64_t> HeldAt; // the ticks of its frames sent held
 
         // Its rest once due (the frames before it dropped), once.
         [[nodiscard]] std::optional<Pose> TakeRest(uint64_t aTick) noexcept;

@@ -326,13 +326,8 @@ void FakeEngine::Frame()
             body.Held = false;
             if (cStands || body.Caught)
                 continue;
-            const glm::vec3 cTo = StandingPose(cId, cKey.Index) - body.Flight.Body.Position;
-            const float cDt = static_cast<float>(cFrameMs / 1000.0);
-            const float cStep = kRisingSpeed * cDt;
-            const glm::vec3 cMove = glm::length(cTo) > cStep ? glm::normalize(cTo) * cStep : cTo;
-            body.Flight.Body.Position += cMove;
-            if (cDt > 0.f)
-                body.Flight.Body.LinearVelocity = cMove / cDt;
+            // The frame's first Havok step; a copy's later ones come between its drives (below).
+            PullToStanding(cId, cKey.Index, body, static_cast<float>(cFrameMs / 1000.0) / (actor.Copy ? kStepsPerFrame : 1));
         }
     }
     for (auto& [cId, actor] : Actors)
@@ -340,16 +335,39 @@ void FakeEngine::Frame()
         // This game's own corpse another game's player moves: its frames drive it too (CopyRagdollPhysics' Played).
         if (!actor.Copy)
         {
-            if (actor.Dead && (m_pendingRagdolls.Has(cId) || m_copyRests.contains(cId)))
-                DriveCopyRagdoll(cId, m_pendingRagdolls.Take(cId));
+            // Each Havok step, as a copy's (CopyRagdollPhysics' Played sees this frame's drives too).
+            for (int step = 0; step < kStepsPerFrame; ++step)
+                if (actor.Dead && (m_pendingRagdolls.HasStep(cId) || m_copyRests.contains(cId)))
+                    DriveCopyRagdoll(cId, m_pendingRagdolls.TakeStep(cId, static_cast<float>(cFrameMs / 1000.0) / kStepsPerFrame));
             continue;
         }
         if (actor.KnockIn && !--actor.KnockIn)
             actor.KnockedDown = true;
-        // After its own physics (CopyRagdollPhysics steers after 58291): lying or getting up, never standing.
-        const auto cDrives = m_pendingRagdolls.Take(cId);
-        if (actor.Dead || KnockReplay::BodiesSimulated(KnockStateOf(cId)))
-            DriveCopyRagdoll(cId, cDrives);
+        // After its own physics (CopyRagdollPhysics steers after 58291, run every Havok step): lying or getting up,
+        // never standing. Getting up, its animation pulls its bodies again in each step (58291's rigid body controller).
+        std::map<BodyKey, size_t> drivesBefore;
+        for (const auto& [cKey, body] : Bodies)
+            if (body.RagdollOf == cId)
+                drivesBefore[cKey] = body.Drives;
+        // Its ragdoll passes run only in a frame its graph was listed in (63587; the fake's graphs with rules on).
+        const bool cListed = !Graph || std::exchange(actor.Graph.RagdollListed, false);
+        if (!cListed && (actor.Dead || KnockReplay::BodiesSimulated(KnockStateOf(cId))))
+            ++actor.RagdollPassesMissed;
+        for (int step = 0; cListed && step < kStepsPerFrame; ++step)
+        {
+            if (step > 0 && actor.Rising > 0.0)
+                for (auto& [cKey, body] : Bodies)
+                    if (body.RagdollOf == cId && !body.Caught)
+                        PullToStanding(cId, cKey.Index, body, static_cast<float>(cFrameMs / 1000.0) / kStepsPerFrame);
+            const auto cDrives = m_pendingRagdolls.TakeStep(cId, static_cast<float>(cFrameMs / 1000.0) / kStepsPerFrame);
+            if (actor.Dead || KnockReplay::BodiesSimulated(KnockStateOf(cId)))
+                DriveCopyRagdoll(cId, cDrives);
+        }
+        // Getting up, a frame it was steered in ends with its bodies on the frames they were steered to.
+        if (actor.Rising > 0.0)
+            for (const auto& [cKey, body] : Bodies)
+                if (body.RagdollOf == cId && body.SteeredTo && !body.Caught && body.Drives > drivesBefore[cKey])
+                    RagdollOffFrame = std::max(RagdollOffFrame, glm::distance(body.Flight.Body.Position, *body.SteeredTo));
         // Drawn: moved since its graph update while its ragdoll poses it, its old pose shows at the new place.
         const float cTurn = std::abs(std::remainder(actor.Rotation[2] - actor.GraphPlace[3], 6.28318531f));
         const float cSnap = glm::distance(glm::vec3(actor.Position[0], actor.Position[1], actor.Position[2]),

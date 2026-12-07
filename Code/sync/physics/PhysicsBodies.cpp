@@ -6,15 +6,11 @@
 
 namespace
 {
-// The engine skipped its body to node write (it leaves the node exactly at the body otherwise). Writing a followed
-// body's node again re-places it, losing its contacts: a dropped bucket sank 21 units into a head.
+// The engine skipped its body to node write (a dropped bucket sank 21 units into a head when written anyway).
 bool NodeLeftBehind(const IBodyReads::Body& acBody) noexcept
 {
-    if (!acBody.Node)
-        return false;
-    const auto cApart = BodyPrediction::Between({.Position = acBody.Node->first, .Rotation = acBody.Node->second},
-                                                {.Position = acBody.Read.Position, .Rotation = acBody.Read.Rotation});
-    return cApart.Distance > PhysicsBodies::kLeftBehind || cApart.Angle > PhysicsBodies::kLeftBehindAngle;
+    return acBody.Node && BodyPrediction::NodeLeftBehind({.Position = acBody.Node->first, .Rotation = acBody.Node->second},
+                                                         {.Position = acBody.Read.Position, .Rotation = acBody.Read.Rotation});
 }
 
 // Every body where the last rest had it (PhysicsBodies::kSameRest).

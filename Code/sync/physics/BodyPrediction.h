@@ -1,5 +1,6 @@
 #pragma once
 
+#include <physics/BodyRead.h>
 #include <Structs/BodyFrame.h>
 
 // What every game guesses a body does after a frame (docs/design/physics-sync.md, "Sent when the guess goes
@@ -25,21 +26,21 @@ struct Error
 // How long a steered body takes to close its gap to its frame's path (Steer).
 constexpr float kSteerSeconds = 0.05f;
 
-// The velocities that take a simulated body from where it is onto acTarget's path: the frame's own, plus its gap
-// closed over aSeconds. A copy's ragdoll is steered so, not placed: its ragdoll driver keeps it simulated.
+// The velocities that take a body from where it is onto acTarget's path: the frame's own, plus its gap closed over
+// aSeconds, its centre of mass aimed (Havok turns it about that). A copy's ragdoll is steered so, not placed: its
+// ragdoll driver keeps it simulated.
 struct Velocities
 {
     glm::vec3 Linear{};
     glm::vec3 Angular{};
 };
-[[nodiscard]] Velocities Steer(const glm::vec3& acPosition, const glm::quat& acRotation, const BodyFrame& acTarget,
-                               float aSeconds = kSteerSeconds) noexcept;
+[[nodiscard]] Velocities Steer(const BodyRead& acBody, const BodyFrame& acTarget, float aSeconds = kSteerSeconds) noexcept;
 // The correction time for a body steered once a frame, given the last frame's seconds: past the frame Havok integrates
 // it over, or the gap overshoots (clamped to kSteerSeconds..0.5 s).
 [[nodiscard]] float SteerSeconds(float aLastFrameSeconds) noexcept;
 // A played reference body's velocities toward its playback's target (docs/design/physics-sync.md, "A watcher's
 // object stops where its owner's does"): on the ground it chases the target, in free fall it joins the arc.
-[[nodiscard]] Velocities Follow(const glm::vec3& acPosition, const glm::quat& acRotation, const BodyFrame& acTarget, float aLastFrameSeconds) noexcept;
+[[nodiscard]] Velocities Follow(const BodyRead& acBody, const BodyFrame& acTarget, float aLastFrameSeconds) noexcept;
 
 // A body off its rest is steered onto it closing its gap over kRestGlideStep each update (RestPlacer's glide).
 constexpr float kRestGlideStep = 0.1f;
@@ -59,6 +60,13 @@ constexpr bool StillToSleep(bool aDynamic, float aSpeed, float aTurnSpeed) noexc
 // Whether a woken body has left where it woke (physics.md, "Woken still"): its pose past the send limits
 // (BodySendLimits: 2 units, 0.05 rad). Skyrim wakes islands it never moves, with velocity bursts that go nowhere.
 [[nodiscard]] bool LeftRest(const BodyFrame& acNow, const BodyFrame& acWoke) noexcept;
+// Whether a dynamic body's node was left behind by the engine (physics.md, "A flying body's node is sometimes left
+// behind"): followed, it sits on the body to 0.1 units. Writing a followed node again re-places the body, losing its contacts.
+constexpr float kLeftBehind = 1.f;
+constexpr float kLeftBehindAngle = 0.01f; // radians
+[[nodiscard]] bool NodeLeftBehind(const BodyFrame& acNode, const BodyFrame& acBody) noexcept;
+// Where a node puts its body set off it by a local offset (bhkRigidBodyT, 78612): its pose times the offset.
+[[nodiscard]] BodyFrame ThroughOffset(const BodyFrame& acNode, const glm::vec3& acShift, const glm::quat& acTurn) noexcept;
 
 // A body at rest by its own motion (physics-sync.md, "One rule"): within kDistance and kAngle of one pose for kMs,
 // whatever Havok's island says (an animated body or a character beside it keeps the island awake).

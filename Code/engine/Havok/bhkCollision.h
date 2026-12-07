@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstring>
 #include <functional>
+#include <utility>
 #include <vector>
 
 // A 3D node's physics, as far as reading and moving its bodies (CommonLibSSE-NG bhkNiCollisionObject, bhkWorldObject,
@@ -100,7 +101,8 @@ struct hkpRigidBody
     float translation[4];   // 1A0: motionState (20), its transform's translation
     uint8_t pad1B0[0x1D0 - 0x1B0];
     float rotations[2][4];  // 1D0: sweptTransform's rotation0 and rotation1 (x, y, z, w): rotation1 is now
-    uint8_t pad1F0[0x230 - 0x1F0];
+    float centerOfMassLocal[4]; // 1F0: sweptTransform's (applyHardKeyFrame 62478 steers pos + rot * this)
+    uint8_t pad200[0x230 - 0x200];
     float linearVelocity[4];  // 230: motion's (E0)
     float angularVelocity[4]; // 240: (F0)
     // 250: motion's deactivation references (100), high and low frequency: a position, and in w the fastest it went
@@ -135,6 +137,17 @@ struct bhkWorldObject
     uint8_t pad0[0x10];
     hkpRigidBody* referencedObject; // 10, a rigid body's for a bhkRigidBody
 };
+
+// A body set off its node (bhkRigidBodyT): its SetPositionAndRotation (78612, vfunc 0x37) puts the Havok body at the
+// node's pose times this local offset (read in IDA on 1.7.104, 2026-12-07).
+struct bhkRigidBodyT : bhkWorldObject
+{
+    uint8_t pad18[0x40 - 0x18];
+    float localRotation[4];    // 40: x, y, z, w
+    float localTranslation[4]; // 50: Havok units
+};
+static_assert(offsetof(bhkRigidBodyT, localRotation) == 0x40);
+static_assert(offsetof(bhkRigidBodyT, localTranslation) == 0x50);
 
 struct NiAVObject;
 
@@ -187,6 +200,11 @@ constexpr float cHavokToGame = 1.f / 0.0142875f;
 // object's vfunc 0x2B, bhkCollisionObject 0x140E972C0, through 78382), which a keyframed body never gets; kSetLocal on
 // for it (a keyframed body's collision object has it off: 78182).
 void FollowBody(bhkNiCollisionObject& aCollision) noexcept;
+// FollowBody only when the engine left its node behind (BodyPrediction::NodeLeftBehind): a sleeping island's 3D leaves
+// the cell's DynamicNode (25850) and a wake may not put it back (physics.md). True when it wrote.
+bool FollowLeftBehind(bhkNiCollisionObject& aCollision) noexcept;
+// A node's world pose, its rotation (row-major) as a quaternion as a body reads.
+[[nodiscard]] std::pair<glm::vec3, glm::quat> NodePose(const NiAVObject& acNode) noexcept;
 
 // A rigid body's read (sync/physics/BodyRead.h), under its world's read lock.
 [[nodiscard]] bool ReadBody(const bhkWorldObject& acBody, BodyRead& aRead) noexcept;
@@ -216,9 +234,6 @@ struct CollisionPartner
 [[nodiscard]] std::vector<CollisionPartner> CollisionPartnersOf(const bhkWorldObject& acBody) noexcept;
 // The dynamic bodies Havok paired with it (its collidable's collision entries), read under the world's read lock.
 [[nodiscard]] std::vector<const hkpRigidBody*> TouchingOf(const bhkWorldObject& acBody) noexcept;
-// Keyframed and moving so: Havok carries it over the next step (swept, pushing what it meets at that speed), where
-// placing it each frame (60898) starts its contacts over every frame.
-bool SteerKeyframed(bhkWorldObject& aBody, const glm::vec3& acLinearVelocity, const glm::vec3& acAngularVelocity) noexcept;
 // Its collision group (filter info's high 16 bits) set, and its world told (bhkWorldObject::UpdateCollisionFilter
 // 77794); the group it had, none if it is not in a world.
 std::optional<uint16_t> SetBodyGroup(bhkWorldObject& aBody, uint16_t aGroup) noexcept;
@@ -264,6 +279,7 @@ static_assert(offsetof(hkpRigidBody, motion) == 0x150);
 static_assert(offsetof(hkpRigidBody, motionType) == 0x160);
 static_assert(offsetof(hkpRigidBody, translation) == 0x1A0);
 static_assert(offsetof(hkpRigidBody, rotations) == 0x1D0);
+static_assert(offsetof(hkpRigidBody, centerOfMassLocal) == 0x1F0);
 static_assert(offsetof(hkpRigidBody, linearVelocity) == 0x230);
 static_assert(offsetof(hkpRigidBody, angularVelocity) == 0x240);
 static_assert(offsetof(hkpRigidBody, deactivationIntegrateCount) == 0x161);

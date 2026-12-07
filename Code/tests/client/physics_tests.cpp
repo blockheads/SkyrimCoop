@@ -25,6 +25,7 @@ using namespace BodyPrediction;
 TEST_CASE("A pending ragdoll bootstrap keeps the newest pose and stays a placement", "[physics][ragdoll-pending]")
 {
     RagdollPending pending;
+    pending.NextFrame();
     BodyFrame frame{.Key = {.Actor = 7, .Index = 3}, .Position = {1.f, 2.f, 3.f}};
     pending.Put(0xFF000800, frame, true);
     frame.Position.x = 20.f;
@@ -40,6 +41,28 @@ TEST_CASE("A pending ragdoll bootstrap keeps the newest pose and stays a placeme
     REQUIRE(cRemade.size() == 1);
     CHECK(cRemade[0].Frame.Position.x == 30.f);
     CHECK_FALSE(cRemade[0].Place);
+}
+
+TEST_CASE("A copy's later Havok steps of a frame steer to that frame's frames again, moved on by the steps, never placed", "[physics][ragdoll-pending]")
+{
+    RagdollPending pending;
+    pending.NextFrame();
+    BodyFrame frame{.Key = {.Actor = 7, .Index = 3}, .Position = {0.f, 0.f, 10.f}, .LinearVelocity = {100.f, 0.f, 0.f}};
+    pending.Put(0xFF000800, frame, true);
+    const auto cFirst = pending.TakeStep(0xFF000800, 0.008f);
+    REQUIRE(cFirst.size() == 1);
+    CHECK(cFirst[0].Place);
+    // The frame's later steps, whatever the clock (two in one millisecond, or after a stall): moved on 8 ms each.
+    const auto cAgain = pending.TakeStep(0xFF000800, 0.008f);
+    REQUIRE(cAgain.size() == 1);
+    CHECK_FALSE(cAgain[0].Place);
+    CHECK(std::abs(cAgain[0].Frame.Position.x - 0.8f) < 0.01f);
+    CHECK(std::abs(pending.TakeStep(0xFF000800, 0.008f)[0].Frame.Position.x - 1.6f) < 0.01f);
+    CHECK(pending.HasStep(0xFF000800));
+    // A whole frame with none: nothing (this game's player may hold the body now).
+    pending.NextFrame();
+    CHECK_FALSE(pending.HasStep(0xFF000800));
+    CHECK(pending.TakeStep(0xFF000800, 0.008f).empty());
 }
 
 namespace
@@ -124,7 +147,7 @@ TEST_CASE("A steered body joins its frame's path from where it is, without overs
     for (int frame = 0; frame < 30; ++frame)
     {
         const BodyFrame cDue = Predict(target, frame * 2.f / 60.f);
-        const auto cSteer = Steer(position, rotation, cDue);
+        const auto cSteer = Steer({.Position = position, .Rotation = rotation}, cDue);
         for (int step = 0; step < 2; ++step)
         {
             position += cSteer.Linear / 60.f;
@@ -141,12 +164,30 @@ TEST_CASE("A steered body joins its frame's path from where it is, without overs
             CHECK(Between({.Position = position, .Rotation = rotation}, cThen).Angle < 1e-3f);
         }
     }
-    THEN("on its path it moves as its frame") CHECK(Steer(target.Position, target.Rotation, target).Linear == target.LinearVelocity);
+    THEN("on its path it moves as its frame") CHECK(Steer({.Position = target.Position, .Rotation = target.Rotation}, target).Linear == target.LinearVelocity);
     THEN("steered over the update's time, it is on its path when the update ends")
     {
-        const auto cSteer = Steer({0.f, 20.f, 50.f}, target.Rotation, target, 2.f / 60.f);
+        const auto cSteer = Steer({.Position = {0.f, 20.f, 50.f}, .Rotation = target.Rotation}, target, 2.f / 60.f);
         CHECK(glm::distance(glm::vec3(0.f, 20.f, 50.f) + cSteer.Linear * (2.f / 60.f), Predict(target, 2.f / 60.f).Position) < 1e-3f);
     }
+}
+
+TEST_CASE("A steered body turning about its centre of mass lands on its frame", "[physics][steer]")
+{
+    // Havok moves the centre at the linear velocity and turns the body about it (applyHardKeyFrame 62478): a held
+    // wheel's centre is off its origin, and a steer that aimed the origin left it 0.1 to 0.2 units off (duo 2026-12-07).
+    const glm::vec3 cCenter{0.f, 0.f, 6.f};
+    const BodyFrame cTarget{.Position = {10.f, 0.f, 100.f}, .Rotation = glm::angleAxis(0.3f, glm::normalize(glm::vec3(1.f, 1.f, 0.f)))};
+    BodyRead body{.Position = {9.8f, 0.1f, 100.2f}, .Rotation = glm::angleAxis(0.25f, glm::vec3(1.f, 0.f, 0.f)), .Center = cCenter};
+    const float cSeconds = 1.f / 60.f;
+    const auto cSteer = Steer(body, cTarget, cSeconds);
+    // One step of cSeconds, as Havok integrates it.
+    const glm::vec3 cMass = body.Position + body.Rotation * cCenter + cSteer.Linear * cSeconds;
+    if (const float cSpeed = glm::length(cSteer.Angular); cSpeed > 1e-6f)
+        body.Rotation = glm::normalize(glm::angleAxis(cSpeed * cSeconds, cSteer.Angular / cSpeed) * body.Rotation);
+    body.Position = cMass - body.Rotation * cCenter;
+    CHECK(glm::distance(body.Position, cTarget.Position) < 0.01f);
+    CHECK(Between({.Position = body.Position, .Rotation = body.Rotation}, cTarget).Angle < 1e-3f);
 }
 
 TEST_CASE("A copy up from its own ragdoll is eased onto its owner's place, never jumped there", "[physics]")
@@ -261,6 +302,21 @@ SCENARIO("A guest's budget sends the most wrong first and the rest later", "[phy
     }
 }
 
+TEST_CASE("A body followed off its node by a local offset is not left behind; one the node lost is", "[physics][left-behind]")
+{
+    // bhkRigidBodyT (78612): its body is its node's pose times the offset, every step of a correct follow.
+    const glm::quat cNodeTurn = glm::angleAxis(1.2f, glm::vec3(0.f, 0.f, 1.f));
+    const BodyFrame cNode{.Position = {100.f, 50.f, 20.f}, .Rotation = cNodeTurn};
+    const glm::vec3 cShift{0.f, 12.f, 3.f};
+    const glm::quat cTurn = glm::angleAxis(0.4f, glm::vec3(1.f, 0.f, 0.f));
+    const BodyFrame cBody{.Position = cNode.Position + cNodeTurn * cShift, .Rotation = cNodeTurn * cTurn};
+    CHECK(BodyPrediction::NodeLeftBehind(cNode, cBody)); // compared raw: always "left behind"
+    CHECK_FALSE(BodyPrediction::NodeLeftBehind(BodyPrediction::ThroughOffset(cNode, cShift, cTurn), cBody));
+    BodyFrame fallen = cBody;
+    fallen.Position.z -= 10.f;
+    CHECK(BodyPrediction::NodeLeftBehind(BodyPrediction::ThroughOffset(cNode, cShift, cTurn), fallen));
+}
+
 SCENARIO("A guest's playback arrives at a frame it has before the frame is due", "[physics]")
 {
     BodyPlayback playback;
@@ -292,6 +348,38 @@ SCENARIO("A guest's playback arrives at a frame it has before the frame is due",
         CHECK(playback.At(1050)[0].Body.LinearVelocity.x == Approx(40.f));
         CHECK(playback.At(1075)[0].Body.LinearVelocity.x == Approx(40.f));
     }
+}
+
+SCENARIO("A held body past its last frame waits there; a free one on the ground coasts on its speed", "[physics][held-coast]")
+{
+    BodyPlayback playback;
+    const BodyKey cHeld{.Object = GameId(0, 7)}, cFree{.Object = GameId(0, 8)};
+    // A hand's spring holds it still while its body reads gravity's step down (duo 2026-12-06: 6 to 10 units/s).
+    playback.Add(1000, {{.Key = cHeld, .Position = {0.f, 0.f, 100.f}, .LinearVelocity = {0.f, 0.f, -8.f}},
+                        {.Key = cFree, .Position = {0.f, 0.f, 0.f}, .LinearVelocity = {100.f, 0.f, 0.f}}},
+                 {cHeld});
+    const auto cLater = playback.At(1050);
+    REQUIRE(cLater.size() == 2);
+    for (const auto& cPose : cLater)
+        if (cPose.Body.Key == cHeld)
+        {
+            CHECK(cPose.Body.Position.z == Approx(100.f));
+            CHECK(cPose.Body.LinearVelocity.z == Approx(0.f));
+        }
+        else
+            CHECK(cPose.Body.Position.x == Approx(5.f));
+}
+
+SCENARIO("A late held frame after a let go one plays nothing held: the released frame's fall goes on", "[physics][held-coast]")
+{
+    BodyPlayback playback;
+    const BodyKey cKey{.Object = GameId(0, 7)};
+    playback.Add(1200, {{.Key = cKey, .Position = {0.f, 0.f, 100.f}, .LinearVelocity = {0.f, 0.f, -100.f}}});
+    // Unreliable, out of order: the hold from before the let go arrives after it, and is dropped.
+    playback.Add(1100, {{.Key = cKey, .Position = {0.f, 0.f, 110.f}}}, {cKey});
+    const auto cLater = playback.At(1250);
+    REQUIRE(cLater.size() == 1);
+    CHECK(cLater[0].Body.Position.z == Approx(95.f));
 }
 
 SCENARIO("A playback takes a late frame as its target at once (the steer smooths it) and hands a rest over once", "[physics]")
@@ -639,10 +727,10 @@ TEST_CASE("A played body on the ground chases its target and no further; in free
     BodyFrame frame{.Position = {100.f, 0.f, 0.f}, .Rotation = {1.f, 0.f, 0.f, 0.f}, .LinearVelocity = {300.f, 0.f, 0.f}};
     const float cFrame = 1.f / 60.f;
     // Behind its target: toward it, not carried on by the target's own speed (it ran past a body slowing down).
-    CHECK(BodyPrediction::Follow({95.f, 0.f, 0.f}, frame.Rotation, frame, cFrame).Linear.x == Approx(5.f / BodyPrediction::kSteerSeconds));
-    CHECK(BodyPrediction::Follow(frame.Position, frame.Rotation, frame, cFrame).Linear == glm::vec3(0.f));
+    CHECK(BodyPrediction::Follow({.Position = {95.f, 0.f, 0.f}, .Rotation = frame.Rotation}, frame, cFrame).Linear.x == Approx(5.f / BodyPrediction::kSteerSeconds));
+    CHECK(BodyPrediction::Follow({.Position = frame.Position, .Rotation = frame.Rotation}, frame, cFrame).Linear == glm::vec3(0.f));
     frame.Gravity = true;
-    CHECK(BodyPrediction::Follow(frame.Position, frame.Rotation, frame, cFrame).Linear.x == Approx(300.f));
+    CHECK(BodyPrediction::Follow({.Position = frame.Position, .Rotation = frame.Rotation}, frame, cFrame).Linear.x == Approx(300.f));
 }
 
 TEST_CASE("An island is put to sleep only when every body in it is dynamic and still", "[physics]")

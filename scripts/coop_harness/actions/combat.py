@@ -1082,7 +1082,9 @@ class CombatActions:
         floor_at = lambda x, y: ctx.floor_beneath(dragger, x, y, held_from[2])
         level = floor_at(held_from[0], held_from[1])
         spots = {}
-        for side in (across, (across + 180.0) % 360.0):
+        # Square across first, then the diagonals: an arm lying over the trunk can hide it from both square sides
+        # (duo 2026-12-06: bones 5, 9, 10, 13, 14, 16, 17 and the pelvis picked, never the spine).
+        for side in [(across + turn) % 360.0 for turn in (0.0, 180.0, 45.0, -45.0, 135.0, 225.0)]:
             x, y = held_from[0] + 70 * math.sin(math.radians(side)), held_from[1] + 70 * math.cos(math.radians(side))
             if level is not None and (floor := floor_at(x, y)) is not None and abs(floor - level) < 20:
                 spots[side] = [x, y, floor + 2]
@@ -1096,7 +1098,9 @@ class CombatActions:
             if level is not None and (floor := floor_at(x, y)) is not None and abs(floor - level) < 20:
                 ends[end] = [x, y, floor + 2]
         # The more open side first; the other if an arm or the pelvis hides the spine from it (duo 2026-12-05: bone 16).
-        sides = sorted(spots, key=lambda side: -ctx.open_bearing(dragger, held_from, bearings=[side])[1])
+        square = [side for side in spots if min(abs((side - across) % 180.0), 180.0 - abs((side - across) % 180.0)) < 1.0]
+        sides = sorted(square, key=lambda side: -ctx.open_bearing(dragger, held_from, bearings=[side])[1]) + \
+            [side for side in spots if side not in square]
         # By its spine: the grab springs the ragdoll bone under the crosshair (40555); a spring on a limb only stretches
         # it, and on the pelvis the body pivots (physics.md, "Dragging a corpse").
         # Aimed from the eyes: a third-person camera's crosshair ray starts behind the player (expect_crosshair).

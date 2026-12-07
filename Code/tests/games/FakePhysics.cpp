@@ -59,6 +59,16 @@ float FakeEngine::HeadingOf(const glm::quat& acRotation) noexcept
     return cHeading < 0.f ? cHeading + 6.28318531f : cHeading;
 }
 
+void FakeEngine::PullToStanding(uint32_t aFormId, uint8_t aIndex, Body& aBody, float aSeconds) const
+{
+    const glm::vec3 cTo = StandingPose(aFormId, aIndex) - aBody.Flight.Body.Position;
+    const float cStep = kRisingSpeed * aSeconds;
+    const glm::vec3 cMove = glm::length(cTo) > cStep ? glm::normalize(cTo) * cStep : cTo;
+    aBody.Flight.Body.Position += cMove;
+    if (aSeconds > 0.f)
+        aBody.Flight.Body.LinearVelocity = cMove / aSeconds;
+}
+
 glm::vec3 FakeEngine::StandingPose(uint32_t aFormId, uint8_t aIndex) const
 {
     const auto& cActor = Actors.at(aFormId);
@@ -149,6 +159,7 @@ void FakeEngine::DriveCopyRagdoll(uint32_t aCopy, const std::vector<RagdollPendi
         if (!cPlan.Place)
             RagdollJump = std::max(RagdollJump, glm::distance(body.Flight.Body.Position, cTarget.Position));
         body.RestAt.reset();
+        body.SteeredTo = cTarget.Position;
         body.Flight.Body.Position = cTarget.Position;
         body.Flight.Body.Rotation = cTarget.Rotation;
         body.Flight.Body.LinearVelocity = cTarget.LinearVelocity;
@@ -390,9 +401,18 @@ bool FakeEngine::Drive(const BodyFrame& acFrame, uint32_t aCopyFormId, bool aHel
     body.Flight.Body.Rotation = acFrame.Rotation;
     body.Flight.Body.LinearVelocity = aHeld ? glm::vec3{} : acFrame.LinearVelocity;
     body.Flight.Body.AngularVelocity = aHeld ? glm::vec3{} : acFrame.AngularVelocity;
-    body.SceneWritesDuringJobs += !AtMainLoop;
-    body.NodePosition = acFrame.Position;
-    body.NodeRotation = acFrame.Rotation;
+    // Held: keyframed, its node written by the bridge (FollowBody); simulated, by the engine, and by the bridge where
+    // the engine left it behind (FollowLeftBehind): until then such a node stays where it is.
+    const bool cLeft = !aHeld && body.NodeLeftBehind;
+    const size_t cWritesBefore = body.NodeWrites;
+    if (cLeft && BodyPrediction::NodeLeftBehind({.Position = body.NodePosition, .Rotation = body.NodeRotation}, body.Flight.Body))
+        ++body.NodeWrites;
+    if (!cLeft || body.NodeWrites > cWritesBefore)
+    {
+        body.SceneWritesDuringJobs += !AtMainLoop;
+        body.NodePosition = acFrame.Position;
+        body.NodeRotation = acFrame.Rotation;
+    }
     ++body.Drives;
     return true;
 }
@@ -501,6 +521,7 @@ bool FakeEngine::Place(const BodyPose& acRest) noexcept
     body.Flight.Body.Position = acRest.Position;
     body.Flight.Body.Rotation = acRest.Rotation;
     body.Flight.Body.LinearVelocity = body.Flight.Body.AngularVelocity = {};
+    body.RockPending = body.RocksOnPlace > 0.f;
     body.SceneWritesDuringJobs += !AtMainLoop;
     body.NodePosition = acRest.Position;
     body.NodeRotation = acRest.Rotation;
@@ -540,6 +561,7 @@ bool FakeEngine::Sleep(const BodyKey& acKey) noexcept
         ++body.Rests;
         return true;
     }
+    body.SleptMoving += glm::length(body.Flight.Body.LinearVelocity) > 20.f;
     body.Awake = false;
     body.Flight.Resting = true;
     body.Flight.Body.LinearVelocity = body.Flight.Body.AngularVelocity = {};
@@ -680,7 +702,7 @@ std::vector<uint32_t> FakeEngine::TakeMovedReferences() noexcept
     std::vector<uint32_t> moved;
     for (auto& [cKey, body] : Bodies)
     {
-        const bool cWoke = body.Awake && !body.Held && !(body.KeptAwake && body.ReportedAwake);
+        const bool cWoke = body.Awake && !body.Held && !(body.KeptAwake && body.ReportedAwake) && !body.WokeUnheard;
         body.ReportedAwake = body.Awake && !body.Held;
         if (cWoke && std::ranges::find(moved, ReferenceOf(cKey)) == moved.end())
             moved.push_back(ReferenceOf(cKey));
@@ -773,6 +795,11 @@ std::optional<IBodyReads::Reference> FakeEngine::ReadReference(uint32_t aFormId,
         // At an owner's rest awake for its step: read awake once, where this game's world pushed it.
         const bool cRestStep = std::exchange(body.RestStep, false);
         body.Contacts |= cRestStep;
+        if (cRestStep && std::exchange(body.RockPending, false))
+        {
+            body.Flight.Body.Position.x += body.RocksOnPlace;
+            body.Flight.Body.LinearVelocity = {body.RocksOnPlace / 0.016f, 0.f, 0.f};
+        }
         // This game's player's hold keeps it in its hands (the grab's spring), not falling. Getting up, its frame moved it.
         if (!cRestStep && body.Awake && !body.Held && Grabbed != cKey && !cRising)
             StepBody(body, PhysicsTick, FrameMs > 0.0);

@@ -275,6 +275,17 @@ TEST_CASE("A reference that leaves its rest in the place's step is held there; a
     CHECK(ragdoll.Next(false, false, false, false, false, 16) == Step::kPutAsleep);
 }
 
+TEST_CASE("A reference near its rest but still moving after the place's step is held there, not slept moving", "[physics][rest-placer]")
+{
+    using Step = RestPlacer::Step;
+    RestPlacer rocking(0);
+    REQUIRE(rocking.Next(false, true, false, false, false, 0) == Step::kPlace);
+    CHECK(rocking.Next(true, false, false, false, false, 16) == Step::kHold);
+    RestPlacer still(0);
+    REQUIRE(still.Next(false, true, false, false, false, 0) == Step::kPlace);
+    CHECK(still.Next(true, false, true, false, false, 16) == Step::kSleep);
+}
+
 TEST_CASE("A ragdoll put at its rest is put there again and slept in one update, its joints given no step to pull it off", "[physics][rest-placer]")
 {
     using Step = RestPlacer::Step;
@@ -429,7 +440,7 @@ Watched Watch(float aSpeed)
             if (cPose.Rest)
                 rest = cPose.Body.Position;
             else
-                shown += BodyPrediction::Follow(shown, cTurn, cPose.Body, 0.016f).Linear * 0.016f;
+                shown += BodyPrediction::Follow({.Position = shown, .Rotation = cTurn}, cPose.Body, 0.016f).Linear * 0.016f;
         }
         // RestPlacer: near, put there; off, glided.
         if (rest && glm::distance(shown, *rest) >= BodyTolerances::kSameDistance)

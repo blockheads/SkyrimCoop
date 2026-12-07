@@ -1,6 +1,7 @@
 """Checked actions (docs/design/checked-actions.md): the player acts frame by frame inside the game, which checks
 the action's conditions every frame and reports how it ended. The verbs scenarios and the MCP layer play with."""
 import bisect
+import json
 import math
 import time
 
@@ -151,10 +152,12 @@ class PlayActions:
         return ctx.act(instance, {"name": f"grabs {target:X}", "ready": ["takes_input", "on_ground"], "buttons": ["activate"],
                                   "until": [{"holding": target}], "seconds": 3})
 
-    def carry(ctx, instance, held, buttons, seconds, *, keep=(), watch=()):
-        """The player walks with `held` for that long (`buttons`: forward, back, strafes), failing on the frame it is
-        no longer held. `held`: a form id or a handle name."""
+    def carry(ctx, instance, held, buttons, seconds, *, until=None, keep=(), watch=()):
+        """The player walks with `held` for that long (`buttons`: forward, back, strafes), or until `until` (act's
+        conditions; `seconds` then bounds it), failing on the frame it is no longer held. `held`: a form id or a handle
+        name."""
         held = ctx.resolve(held, instance)
-        return ctx.act(instance, {"name": f"carries {held:X} ({' '.join(buttons)} {seconds:g} s)", "ready": ["takes_input"],
-                                  "buttons": list(buttons), "until": [{"for": seconds}], "seconds": seconds + 2,
+        goal = f"{seconds:g} s" if until is None else json.dumps(until)
+        return ctx.act(instance, {"name": f"carries {held:X} ({' '.join(buttons)} {goal})", "ready": ["takes_input"],
+                                  "buttons": list(buttons), "until": until or [{"for": seconds}], "seconds": seconds + 2,
                                   "keep": [{"holding": held}, *keep], "watch": list(watch)})

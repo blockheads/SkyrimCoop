@@ -97,10 +97,25 @@ class SleptMoving(unittest.TestCase):
         return [{"id": 7, "bodies": [{"awake": awake, "velocity": [speed, 0.0, 0.0]}]} for awake, speed in states]
 
     def test_a_falling_wheel_put_to_sleep_counts(self):
-        self.assertEqual(metrics.slept_moving(self.frames((True, 0.0), (True, 90.0), (False, 0.0)), 7), 1)
+        self.assertEqual(metrics.slept_moving(self.frames((True, 0.0), (True, 90.0), (False, 0.0), (False, 0.0)), 7), 1)
 
     def test_havok_sleeping_a_still_body_does_not(self):
         self.assertEqual(metrics.slept_moving(self.frames((True, 40.0), (True, 1.0), (False, 0.0)), 7), 0)
+
+    def test_a_sleep_woken_the_next_sample_does_not(self):
+        self.assertEqual(metrics.slept_moving(self.frames((True, 25.0), (False, 0.0), (True, 9.0)), 7), 0)
+        self.assertEqual(metrics.slept_moving(self.frames((True, 25.0), (False, 0.0), (False, 0.0)), 7), 1)
+        # Unconfirmed at the trace's end: not counted.
+        self.assertEqual(metrics.slept_moving(self.frames((True, 25.0), (False, 0.0)), 7), 0)
+
+    def test_havoks_own_sleep_after_its_quiet_checks_does_not(self):
+        # guest_pile_release_falls (duo 2026-12-07): a wheel sliding off the pile at 24 units/s, counts [6, 2].
+        frames = self.frames((True, 24.0), (False, 0.0), (False, 0.0))
+        for frame, counts in zip(frames, ([6, 2], [6, 2], [6, 2])):
+            frame["bodies"][0]["sleep"] = {"counts": counts}
+        self.assertEqual(metrics.slept_moving(frames, 7), 0)
+        frames[1]["bodies"][0]["sleep"] = {"counts": [3, 1]}
+        self.assertEqual(metrics.slept_moving(frames, 7), 1)
 
 
 class ObjectName(unittest.TestCase):
