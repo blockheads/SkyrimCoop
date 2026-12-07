@@ -122,9 +122,11 @@ SCENARIO("The host's copy of a guest's kill move victim takes its owner's move i
     ActionEvent move;
     move.ActionId = 0x959F8;
     move.EventName = "moveStart";
+    pair.host.ClipFiles["moveStart"] = "Moving"; // a file to load: asked for, it would hold the copy's queue
     pair.party.As(pair.party.Guest(), [&] { REQUIRE(pair.guest.PerformAnimation(pair.copy, move)); });
     pair.party.Until([&] { return pair.host.Actors.at(pair.guard).InPair && pair.host.Actors.at(PlayerCopy(pair.host)).InPair; },
                      "the host's game plays the pair between its two copies");
+    CHECK(std::ranges::count(pair.host.ActionClipsAsked, "moveStart") == 0);
 }
 
 SCENARIO("A kill move whose clip ends in the update of its blow drops its victim then, not a pose hold later", "[combat][kill-move][pair-claim]")

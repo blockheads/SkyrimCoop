@@ -365,6 +365,7 @@ std::shared_ptr<std::atomic<bool>> FakeEngine::RequestMovementClips(uint32_t aFo
 std::shared_ptr<std::atomic<bool>> FakeEngine::RequestActionClips(uint32_t aFormId, const std::string& acEvent,
                                                                  std::shared_ptr<std::atomic<bool>> aDone, uint8_t aSet)
 {
+    ActionClipsAsked.push_back(acEvent);
     ClipRequestsUnderGraphLock += m_replaying;
     if (!ClipFiles.contains(acEvent) && !OtherSetClips.contains(acEvent))
         return nullptr;

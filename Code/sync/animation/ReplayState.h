@@ -101,6 +101,13 @@ constexpr bool HeldByPair(bool aCopyInKillMove, bool aPaired) noexcept
     return aCopyInKillMove && !aPaired;
 }
 
+// A copy in a kill move, its pair not started here yet: its owner's plain action is taken unplayed at once (HeldByPair),
+// before it asks for clips and holds the queue its pair waits in (kill-moves.md).
+constexpr bool HeldBeforePair(bool aCopyInKillMove, bool aInPairClip, bool aPaired) noexcept
+{
+    return HeldByPair(aCopyInKillMove, aPaired) && !aInPairClip;
+}
+
 // A yielded pair: a clip behind an uninterruptible transition (pa_KillMoveI: 0xd04) ignores pairedStop until its blend
 // ends, so it is sent again while that clip plays; a new kill move is left alone.
 constexpr uint8_t cClashStopUpdates = 30;

@@ -443,6 +443,40 @@ class MountsActions:
                                                     "sit": (state.get("state") or {}).get("sit_sleep")}
         return bodies
 
+    def bought_horse_ride(ctx, instance, seller="skulvar_sable_hilt", horse="horse"):
+        """The host buys the stable's horse from `seller` (the scene's handles), then that game's player gets on and
+        off it (ride_once); returns ride_once's bodies, or fails naming the step, the horse's readout with it."""
+        ctx.set_party_gold(count=ctx.party_gold() + 1000)
+        ctx.talk("", seller, ["Can I buy a horse?", "Here's my offer"])
+        ctx.leave_dialogue(instance="")
+        try:
+            return ctx.ride_once(instance, horse)
+        except TestFailure as failure:
+            raise ctx.failure(f"{failure}; {ctx.mount_readout([[instance, 0x14], [instance, horse]])}") from None
+
+    def mount_timeline(ctx, instance, seconds=4.0, horse=None, press=False):
+        """Samples that game's player every 0.1 s for `seconds`: riding, getting on/off, sit state and the graph's
+        bIsSynced / bIsRiding (and the `horse` handle's role, last event and graph), one line per change."""
+        lines, last, start = [], None, time.monotonic()
+        if press:
+            ctx.tap_key(instance, ACTIVATE_KEY)
+        while time.monotonic() - start < seconds:
+            state = ctx.actor_state(instance, 0x14)
+            placement = state.get("placement", {})
+            bools = ctx.graph_bools(instance, "bIsSynced", "bIsRiding")
+            mount = ctx.actor_state(instance, ctx.resolve(horse, instance)) if horse else {}
+            horse_bools = ctx.player_command(instance, {"cmd": "graph_bool", "actor": ctx.resolve(horse, instance),
+                                                        "names": ["bIsSynced"]}).get("values", {}) if horse else {}
+            now = (placement.get("riding"), placement.get("getting_on_off"), state.get("state", {}).get("sit_sleep"),
+                   bools.get("bIsSynced"), bools.get("bIsRiding"), mount.get("role"),
+                   (mount.get("animation") or {}).get("event"), f"synced={horse_bools.get('bIsSynced')}")
+            if now != last:
+                lines.append(f"{time.monotonic() - start:4.1f}s riding={now[0]} getting_on_off={now[1]} sit={now[2]} "
+                             f"synced={now[3]} graph_riding={now[4]}" + (f" horse {now[5]} {now[6]} {now[7]}" if horse else ""))
+                last = now
+            time.sleep(0.1)
+        return lines
+
     def copy_drawn(ctx, expected):
         return lambda actors: ctx.other_player(actors) is not None and actors[str(ctx.other_player(actors))].get("weapon_drawn") == expected
 

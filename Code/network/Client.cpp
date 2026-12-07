@@ -76,15 +76,11 @@ namespace Net
             ip = acEndpoint.substr(0, pos);
         }
 
-        // Try to parse as IP address string (supports both IPv4 and IPv6)
+        // An address literal only (IPv4 or IPv6): a name's lookup would block the game thread.
         if (enet_address_set_host_ip(&address, ip.c_str()) != 0)
         {
-            // If parsing as IP failed, try DNS resolution
-            if (enet_address_set_host(&address, ENET_ADDRESS_TYPE_ANY, ip.c_str()) != 0)
-            {
-                spdlog::error("[SkyrimCoopNetworking] CLIENT: Failed to parse/resolve address: {}", ip);
-                return false;
-            }
+            spdlog::error("[SkyrimCoopNetworking] CLIENT: Not an address: {}", ip);
+            return false;
         }
 
         // enet6: Server typically binds IPv6 (dual-stack). If the parsed address is IPv4,

@@ -245,6 +245,14 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
         return;
     }
 
+    if (ReplayState::HeldBeforePair(body.InKillMove(aFormId), body.InPairClip(aFormId), !first.TargetEventName.empty()))
+    {
+        spdlog::debug("Copy {:X}: its owner's '{}' taken unplayed before its pair", aFormId, first.EventName);
+        cTaken(first);
+        actions.pop_front();
+        return;
+    }
+
     step.Action = first;
     step.Retries = 0;
     aAnimationComponent.StagedUpdates = 0;

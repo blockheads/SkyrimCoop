@@ -509,8 +509,8 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   (32 upstream tables, `AnimationVariables` on movement and actions, `VariableSync`, the descriptor hash): measured on the
   duo, 98% of their loads zeroed the variables of copies already on their stream (an empty set written every frame,
   put back by the stream's next op). A copy off its stream now takes its owner's actions alone; an action keeps its
-  graph seed (`ActionEvent::GraphRandom`). With them went `HeldBeforePair` (it only kept a step from loading variables) and the
-  replay step's one-update wait after them; `HalfLeftToPair` stays (a half played alone refuses its pair, GameTests).
+  graph seed (`ActionEvent::GraphRandom`). With them went the replay step's one-update wait; `HeldBeforePair` and
+  `HalfLeftToPair` stay (a plain action must not ask for clips before the pair; a half played alone refuses it).
   Duo: 12 kill-move, mount, revive and clip flows, 36 of 36. Left open: the shared specs' two interpreters, enet under the Steam tunnel.
 - **2026-12-06: a player's drop a quest takes stays its owner's.** The host's drop beside a bystander starts a drop
   quest (`WIRemoveItem02`, started by the `REMP` event) whose alias takes it: a guest's pickup made it a party item,

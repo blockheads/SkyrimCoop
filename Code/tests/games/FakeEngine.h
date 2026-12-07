@@ -1211,6 +1211,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     // Clip requests made inside a copy's graph update, its graph manager's lock held (63358): the loader's job takes
     // that lock under the locks a request takes (63997), so Skyrim can stop there for good (animation-file-loads.md).
     size_t ClipRequestsUnderGraphLock = 0;
+    std::vector<std::string> ActionClipsAsked; // every RequestActionClips event, in order
     struct ClipLoad
     {
         uint32_t FormId;
