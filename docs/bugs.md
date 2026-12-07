@@ -27,7 +27,6 @@ every other section needs the duo.
 - [Creature copies wobble](#creature-copies-wobble): small
 - [A copy of an NPC frozen at spawn bobs](#a-copy-of-an-npc-frozen-at-spawn-bobs): small
 - [A copy without its weapon](#a-copy-without-its-weapon): medium
-- [A refused rider left crouched](#a-refused-rider-left-crouched): small
 - [The Greybeards scene never casts the host's player](#the-greybeards-scene-never-casts-the-hosts-player): small
 - [A rabbit's copy with its weapon drawn](#a-rabbits-copy-with-its-weapon-drawn): small
 - [Seated copies shake as they get up](#seated-copies-shake-as-they-get-up): small
@@ -282,27 +281,6 @@ Size: medium. Needs: IDA, a harness readout, duo, then GameTests.
   would show its hands and worn marks.
 - Still open: the `[0, bow]` writer is unread (39811 sets one hand per call: outfit reset, MoveToHigh, disarm;
   `re/systems/actor-state.md`), and a weapon's 3D missing in play is not observed: the 3D readout is the next step.
-
-### A refused rider left crouched
-
-`two-players-race-for-horse`, when the host wins the race: the guest's ride is refused and its player taken off
-(`OnNotifyMountRefused`, `PlayerStopRiding` -> `StopRidingQuick`), but sometimes it is left with its pelvis at its feet
-and sit state 0 on its own game while the host's copy of it stays at sit state 2 (getting on). A player would see the
-loser of a race for a horse stuck crouched, or getting on, on the other game.
-
-Agent task: read what `StopRidingQuick` does to a player still in its get-on clip (the mount interaction, 37905's
-package, the graph's state), and whether the refusal's arrival time within that clip decides it.
-
-Size: small. Needs: IDA, the duo.
-
-- **Measured** (2026-11-20, `agent/piece-4b`, action claims): 3 of 7 runs (`fe9a7048` and the next build); 0 of 3 later
-  runs where the host also won and "Ride on 1C refused ... our player gets off" logged; 0 of 2 runs before the claim
-  refactor (those failed on Riverwood's drift). Not read yet whether the refactor changed the refusal's timing.
-- 2026-11-22, dev `aa723513`: 1 of 4 runs passed; the three failures were other shapes (a rabbit's and a fox's copy off
-  their owners, the mill's log: fixed by piece F, 2026-11-22), none crouched. Not enough
-  runs to say the crouch is gone.
-- **Unclear (triage 2026-11-28):** 0 crouched in the 9 runs since 2026-11-20. `two-players-race-for-horse --repeat 8`
-  with the host winning settles it; none crouched there, delete this.
 
 ### The Greybeards scene never casts the host's player
 
@@ -1014,7 +992,6 @@ Size: small. Needs: the duo.
 - `knockdown-front-and-back`: the copy's visible skeleton up to 17.6 units from its owner's.
 - `dive-client-player`: the guest's player at `swimStop` and its copy on the host at `SwimStart`.
 - `party-item-moves-host` and `-guest`: both players' copies carried the house key and neither player did, at the start.
-- `party-buys-horse-host`: "[client] its player is off its horse" timed out (riding true, sit state 3).
 - `created-chest-reaches-guest-empty`: "[client] does not take input: menus ['Fader Menu']".
 - `dialogue-guest-s9-exits` (now `dialogue-guest-exits-alone`) ("the guest opens dialogue alone" timed out) and `dialogue-guest-picks-at-greeting-end` (now `dialogue-pick-reaches-host`)
   ("the host accepts the selected topic and INFO", the guest's SWF unchanged by the press).

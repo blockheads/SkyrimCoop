@@ -45,6 +45,9 @@ public:
     // --- State ---
     virtual bool IsPlayerAlive() const noexcept = 0;
     virtual bool IsPlayerMounted() const noexcept = 0;
+    // Its get-on or get-off not over: flags2 kGettingOnOffMount (37905 or 37906 until 42881), or its own pair clip still
+    // running (bIsSynced, which outlasts the flag).
+    virtual bool IsPlayerGettingOnOffMount() const noexcept = 0;
     // Off its mount, with no Dismount (a ride the host refused).
     virtual void PlayerStopRiding() noexcept = 0;
     // Onto a horse another player drives, seated at once: linked (40345, 41532; the horse keeps its driver), then the

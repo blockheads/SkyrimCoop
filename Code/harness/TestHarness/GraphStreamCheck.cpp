@@ -354,6 +354,7 @@ nlohmann::json GraphStreamCheck::Command(const nlohmann::json& acRequest) noexce
                                 {"actor", streams.ActorIdOf(cFormId)},
                                 {"role", cOwner ? "owner" : "copy"},
                                 {"on_stream", cOwner || streams.OnStream(cFormId)},
+                                {"held", !cOwner && streams.Held(cFormId)},
                                 {"last", hashes.Last ? nlohmann::json(*hashes.Last) : nlohmann::json()}};
         if (cTake)
         {

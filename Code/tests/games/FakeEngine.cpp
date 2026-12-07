@@ -96,6 +96,22 @@ void FakeEngine::Frame()
     StepCopiesToGoals();
     for (const auto [cRider, cMount] : std::map(std::exchange(MountRetryOf, {})))
         ActivateMount(cRider, cMount);
+    for (auto it = GetOnIn.begin(); it != GetOnIn.end();)
+        if (--it->second == 0)
+        {
+            const uint32_t cRider = it->first;
+            it = GetOnIn.erase(it);
+            SetSitState(cRider, ::ReplayState::kSitSeated); // 42868
+            GettingOnOff.erase(cRider);                       // 42881, on both
+            if (Mounts.contains(cRider))
+                GettingOnOff.erase(Mounts.at(cRider));
+            if (GetOnPairTailFrames)
+                PairTailIn[cRider] = GetOnPairTailFrames;
+        }
+        else
+            ++it;
+    for (auto it = PairTailIn.begin(); it != PairTailIn.end();)
+        it = --it->second == 0 ? PairTailIn.erase(it) : std::next(it);
     for (auto it = DismountIn.begin(); it != DismountIn.end();)
         if (--it->second == 0)
         {
@@ -825,10 +841,26 @@ void FakeEngine::StopRiding(uint32_t aRider, uint32_t aMode, uint32_t aFrames) n
 {
     if (!Mounts.contains(aRider))
         return;
+    if (aMode != 0 && (GetOnIn.erase(aRider) + PairTailIn.erase(aRider)))
+        LeftInGetOnPose.insert(aRider);
     if (aMode == 0)
+    {
         DismountIn[aRider] = aFrames;
-    else
-        EndRide(aRider); // 40352 forced: sit state 0, FinishDismount (38696), Detach
+        return;
+    }
+    // 40352: sit state 4, ActionActivate (with no clip of the ride's left, the default state; a copy hears it), then
+    // forced: sit state 0 with no action, FinishDismount (38696), Detach.
+    if (!Actors.at(aRider).Copy && !LeftInGetOnPose.contains(aRider))
+    {
+        SetSitState(aRider, ::ReplayState::kSitWantsToStand);
+        ActionEvent exit;
+        exit.ActionId = 0x13009; // ActionActivate
+        exit.EventName = "IdleForceDefaultState";
+        exit.TargetId = Mounts.at(aRider);
+        PerformAnimation(aRider, exit);
+        SetSitState(aRider, 0);
+    }
+    EndRide(aRider);
 }
 
 // A copy still seated is off at once (its owner got off with no exit clip); one getting off ends by its clip.

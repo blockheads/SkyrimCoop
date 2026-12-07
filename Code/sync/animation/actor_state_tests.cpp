@@ -14,6 +14,15 @@ TEST_CASE("Each bit of a copy's actor state has one writer: the record, its owne
     constexpr uint32_t cSwimming = 1u << 10, cFlying = 2u << 18, cStaggered = 1u << 13;
     CHECK(FromSnapshot1(kSneaking | 2u << 28 | 3u << 14 | cSwimming | cFlying | 1u << 25, 2u << 25) == (2u << 28 | 3u << 14 | cSwimming | cFlying | 2u << 25));
     CHECK(FromSnapshot1(0, kSneaking | 3u << 14 | cSwimming) == kSneaking); // sneak stays the record's
+    // A copy on its stream stands with its owner's record (sit state 0); any other sit state is its actions'.
+    CHECK(StandsWithOwner(0, 4u << 14 | cSwimming, true) == cSwimming);
+    CHECK(StandsWithOwner(0, 4u << 14, false) == 4u << 14);
+    CHECK(StandsWithOwner(3u << 14, 4u << 14, true) == 4u << 14);
+    // Off its stream, the record waits for it while the copy holds a sit state its owner has left.
+    CHECK(WaitsToStand(0, 4u << 14, false));
+    CHECK_FALSE(WaitsToStand(0, 4u << 14, true));
+    CHECK_FALSE(WaitsToStand(0, 0, false));
+    CHECK_FALSE(WaitsToStand(3u << 14, 4u << 14, false));
     CHECK(FromSnapshot2(kWantBlocking | 3u << 5 | kRecoilMask | cStaggered, 2u << 5) == (kRecoilMask | cStaggered | 2u << 5));
 }
 

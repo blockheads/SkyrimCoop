@@ -1,0 +1,31 @@
+time	op	id	rva	item
+2026-12-06T19:24:52Z	read	37906	0x6ac260	{"name": "Actor::Dismount"}
+2026-12-06T19:31:37Z	read	41521	0x78c670	{"name": "sub_14078C670"}
+2026-12-06T19:31:37Z	read	41531	0x78cce0	{"name": "sub_14078CCE0"}
+2026-12-06T19:31:45Z	name	38705	0x6d3660	{"addr": "0x1406d3660", "name": "Actor::StopRidingQuick"}
+2026-12-06T19:31:45Z	name	41531	0x78cce0	{"addr": "0x14078cce0", "name": "MountInteraction::StopRiding"}
+2026-12-06T19:31:45Z	name	41521	0x78c670	{"addr": "0x14078c670", "name": "RefrInteraction::TargetIs"}
+2026-12-06T19:31:45Z	name	37864	0x6a77c0	{"addr": "0x1406a77c0", "name": "Character::ActivateMount"}
+2026-12-06T19:31:45Z	local	38705	0x6d3660	{"func_addr": "0x1406d3660", "old": "a1", "new": "rider"}
+2026-12-06T19:31:45Z	local	38705	0x6d3660	{"func_addr": "0x1406d3660", "old": "a2", "new": "mode"}
+2026-12-06T19:31:45Z	local	38705	0x6d3660	{"func_addr": "0x1406d3660", "old": "v9", "new": "interaction"}
+2026-12-06T19:31:52Z	comment	38705	0x6d3660	{"addr": "0x1406d3660", "comment": "38705 Actor::StopRidingQuick(rider, mode): only for a rider already linked (IsOnMount: its ExtraInteraction) -> MountInteraction::StopRiding 41531; a rider still walking to or starting its mount package (37905, not linked yet) is left alone and returns 0. Co-op: a refused ride (NotifyMountRefused) that arrives before the link changes nothing (mount-flakes)."}
+2026-12-06T19:31:52Z	comment	41531	0x78cce0	{"addr": "0x14078cce0", "comment": "41531 MountInteraction::StopRiding(interaction, mode): rider's sit state to its wants-to-stand value (SetSitSleepState 39912), ActionActivate rider->mount (default object 55) through vfunc 0x78 (PlayExitOrFinish 40352); mode 1/2 set the process's force flags first (0x725B00 / 0x725B40) so the finish runs at once. No rider, mount or process: ends the interaction (0x78D610)."}
+2026-12-06T19:31:52Z	comment	41521	0x78c670	{"addr": "0x14078c670", "comment": "41521: whether the interaction's target handle (+0x10) is this reference. ActivateMount 37864 uses it for 'riding this mount'."}
+2026-12-06T19:33:01Z	read	39930	0x725ba0	{"name": "sub_140725BA0"}
+2026-12-06T19:33:07Z	name	39669	0x716fb0	{"addr": "0x140716fb0", "name": "AIProcess::MountProcedureStep"}
+2026-12-06T19:33:07Z	name	39930	0x725ba0	{"addr": "0x140725ba0", "name": "AIProcess::QReadyToMount"}
+2026-12-06T19:33:07Z	local	39669	0x716fb0	{"func_addr": "0x140716fb0", "old": "a2", "new": "rider"}
+2026-12-06T19:33:07Z	local	39669	0x716fb0	{"func_addr": "0x140716fb0", "old": "v4", "new": "mount"}
+2026-12-06T19:33:09Z	comment	39669	0x716fb0	{"addr": "0x140716fb0", "comment": "39669 AIProcess::MountProcedureStep(process, rider, mount): each step of the mount package (type 41). Waits until QReadyToMount (middleHigh+0x32E, set once the rider has walked to its mount point: inferred, the writer not read); then TryStartMountInteraction 38704 links the rider (its ExtraInteraction); refused -> InitiateMountPackage 37905 again. So from the activation (37905, our MountEvent) to the link the rider walks: a refusal heard meanwhile finds no link (StopRidingQuick 38705 needs IsOnMount) (co-op: mount-flakes)."}
+2026-12-06T19:33:09Z	comment	39930	0x725ba0	{"addr": "0x140725ba0", "comment": "middleHigh+0x32E: the rider is ready to start its mount interaction (MountProcedureStep 39669 waits on it). Name inferred from that one use."}
+2026-12-06T19:33:41Z	comment		0x6ac094	{"addr": "0x1406ac094", "comment": "The mount package (type 41, procedure 21) for a high-process rider: interrupt package via vfunc 0xDF; kGettingOnOffMount (flags2 8) and a deferred kill on both, the rider's 3D on layer 33 in the mount's group. No link yet: MountProcedureStep 39669 links once the rider reaches its mount point (co-op: mount-flakes)."}
+2026-12-06T19:33:50Z	read	37474	0x687080	{"name": "Actor::EndInterruptPackage"}
+2026-12-06T19:55:23Z	name	42881	0x7ced60	{"addr": "0x1407ced60", "name": "MountDismountEndHandler::Handle"}
+2026-12-06T19:55:23Z	name	37462	0x686420	{"addr": "0x140686420", "name": "Actor::SetGettingOnOffMount"}
+2026-12-06T19:55:23Z	comment	42881	0x7ced60	{"addr": "0x1407ced60", "comment": "42881 MountDismountEndHandler: the rider's get-on or get-off clip's end annotation: kGettingOnOffMount cleared on the rider and its mount (37462). Until then Dismount 37906 refuses: vanilla never ends a ride mid get-on. Co-op: a refused ride waits for this (sit 3, flag clear) before StopRidingQuick, else the forced finish leaves the graph in its get-on pose (mount-flakes)."}
+2026-12-06T21:48:26Z	read	38696	0x6d25c0	{"name": "sub_1406D25C0"}
+2026-12-06T21:48:26Z	read	42835	0x7cd1f0	{"name": "ChairFurnitureExitHandler::Handle"}
+2026-12-07T00:31:49Z	name	38696	0x6d25c0	{"addr": "0x1406d25c0", "name": "Actor::FinishDismount"}
+2026-12-07T00:31:50Z	comment	38696	0x6d25c0	{"addr": "0x1406d25c0", "comment": "AddressLib 38696. Places the rider at a bone of its 3D (flying mount: ray down), then with ExtraInteraction (169) and a MountInteraction: clears kGettingOnOffMount on rider and mount (37462) and ends the interaction (41535 -> Detach); flags2 &= ~0x100. Never touches sit state."}
+2026-12-07T00:31:50Z	comment		0x6d294c	{"addr": "0x1406d294c", "comment": "EndMountInteraction (41535): the rider unlinked here"}

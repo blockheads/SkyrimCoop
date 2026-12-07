@@ -66,6 +66,18 @@ void MountService::ApplyDueRides() noexcept
     // Each due part waits again in ApplyRide; one whose record went is dropped.
     for (const uint32_t cId : std::exchange(m_dueRides, {}))
         m_world.ctx().at<CopyRecords>().ApplyAgain(cId, RecordKind::kRide);
+    EndRefusedRide();
+}
+
+// Our player's refused ride ends once its get-on is over (42881 cleared kGettingOnOffMount, Dismount 37906's own gate,
+// and its pair clip ended): forced off sooner, 40352's exit is refused and its graph stays in the get-on pose (mounts.md).
+void MountService::EndRefusedRide() noexcept
+{
+    if (!m_refusedRide || m_playerBridge.IsPlayerGettingOnOffMount())
+        return;
+    m_refusedRide = false;
+    if (m_playerBridge.IsPlayerMounted())
+        m_playerBridge.PlayerStopRiding();
 }
 
 void MountService::ReleaseAll() noexcept
@@ -82,6 +94,7 @@ void MountService::Clear() noexcept
     m_pendingRides.clear();
     m_boardedMount = 0;
     m_boardingMount = 0;
+    m_refusedRide = false;
     m_dueRides.clear();
     m_drivers.clear();
 }
@@ -138,6 +151,7 @@ void MountService::OnMountEvent(const MountEvent& acEvent) noexcept
     request.Members = {{cMountId, true, false}};
     if (acEvent.RiderID == m_playerBridge.GetPlayerFormId())
     {
+        m_refusedRide = false;
         m_riddenMount = cMountId;
         m_partyMounts.insert(cMountId);
         m_drivers[cMountId] = cpRider->Id;
@@ -228,11 +242,14 @@ void MountService::OnNotifyMountRefused(const NotifyMountRefused& acMessage) noe
         return;
     }
     if (m_riddenMount == acMessage.MountId)
+    {
         m_riddenMount = 0;
-    else if (m_boardedMount == acMessage.MountId)
-        LeaveBoard();
-    else
+        m_refusedRide = true;
+        return EndRefusedRide();
+    }
+    if (m_boardedMount != acMessage.MountId)
         return;
+    LeaveBoard();
     m_playerBridge.PlayerStopRiding();
 }
 

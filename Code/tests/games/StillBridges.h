@@ -65,6 +65,7 @@ struct StillBridges : IActorBridge, IPlayerBridge, IFormBridge, IWorldBridge
         return {};
     }
     bool IsPlayerMounted() const noexcept override { return false; }
+    bool IsPlayerGettingOnOffMount() const noexcept override { return false; }
     void PlayerStopRiding() noexcept override {}
     bool PlayerSitOnMountQuick(uint32_t) noexcept override { return false; }
     void PlayerTakeReins(uint32_t) noexcept override {}

@@ -80,12 +80,21 @@ bool FakeEngine::ActivateMount(uint32_t aActivator, uint32_t aMount)
     MountSlots[aMount] = aActivator;
     if (aActivator == kPlayer)
         Reins[aMount] = aActivator; // OnMountStarted (40725), its package the player's ride
+    if (GetOnFrames)
+    {
+        GetOnIn[aActivator] = GetOnFrames;
+        GettingOnOff.insert(aActivator);
+        GettingOnOff.insert(aMount);
+        SetSitState(aActivator, 2);
+    }
     return true;
 }
 
 void FakeEngine::EndRide(uint32_t aRider) noexcept
 {
     DismountIn.erase(aRider);
+    GetOnIn.erase(aRider);
+    PairTailIn.erase(aRider);
     const auto cMount = Mounts.find(aRider);
     if (cMount == Mounts.end())
         return;

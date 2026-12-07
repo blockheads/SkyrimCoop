@@ -235,7 +235,7 @@ class MountsActions:
     def wait_seated(ctx, instance):
         """That game's player, having activated a horse, is up on it (seated_on_mount), else fails with the readout."""
         ctx.wait_for(f"[{instance or 'host'}] its player is up on its horse", lambda: ctx.seated_on_mount(instance), 10,
-                     explain=lambda: ctx.mount_readout([(instance, 0x14)]))
+                     explain=lambda: ctx.rider_readout(instance))
 
     def get_off(ctx, instance):
         """That game's player looks clear of anything to activate and presses Activate: off its horse (wait_off). A
@@ -259,6 +259,41 @@ class MountsActions:
         ctx.tap_key(instance, ACTIVATE_KEY)
         ctx.wait_off(instance)
 
+    def ride_out(ctx, instance, least=300):
+        """That game's riding player rides `least` units along the first bearing clear at a horse's knee and chest height
+        (a rider's own rays pass over fences; rays from its feet hit the horse), as a player rides out of a stall:
+        Actor::Dismount (37906) refuses a player whose dismount spot is walled in."""
+        start = ctx.my_position(instance)
+        heading = math.degrees((ctx.actor_state(instance, 0x14).get("placement") or {}).get("rotation", [0, 0, 0])[2])
+        world = (ctx.game(instance).read_status() or {}).get("world") or {}
+        horse = next(int(form) for form, row in world.items() if (row.get("placement") or {}).get("ridden"))
+        feet = (ctx.actor_state(instance, horse).get("placement") or {}).get("position")
+
+        def hit(bearing, height):
+            way = (math.sin(math.radians(bearing)), math.cos(math.radians(bearing)))
+            at = lambda reach: [feet[0] + way[0] * reach, feet[1] + way[1] * reach, feet[2] + height]
+            ray = (ctx.game(instance).rpc({"cmd": "ray", "from": at(130), "to": at(least + 250)}) or {}).get("ray") or {}
+            return ray.get("hit", True) and f"{bearing}: {ray.get('distance', 0) + 130:.0f}"
+
+        hits = []
+        for bearing in (round(heading + turn) % 360 for turn in range(0, 360, 45)):
+            blocked = [h for side in (-22, 0, 22) for height in (30, 100) if (h := hit(bearing + side, height))]
+            if not blocked:
+                break
+            hits += blocked[:1]
+        else:
+            raise ctx.failure(f"[{instance or 'host'}] no way out {least} units clear from the horse (first hits: {'; '.join(hits)})")
+        # A mounted Forward rides where the mount camera looks (mounts.md): the mouse turns it.
+        ctx.act(instance, {"name": f"looks along {bearing}", "ready": ["takes_input"], "turn": {"yaw": bearing, "rate": 180},
+                           "until": ["aimed"], "seconds": 4})
+        ctx.press(instance, "forward")
+        try:
+            ctx.wait_for(f"[{instance or 'host'}] rides {least} units out along {bearing}",
+                         lambda: distance(ctx.my_position(instance)[:2], start[:2]) >= least, 10,
+                         explain=lambda: f"{distance(ctx.my_position(instance)[:2], start[:2]):.0f} units; {ctx.rider_readout(instance)}")
+        finally:
+            ctx.release(instance, "forward")
+
     def wait_off(ctx, instance):
         """That game's player is off any horse: not riding, not getting on or off, standing (sit state 0)."""
         def off():
@@ -267,7 +302,7 @@ class MountsActions:
             return (not placement.get("riding") and not placement.get("getting_on_off")
                     and not state.get("state", {}).get("sit_sleep"))
         ctx.wait_for(f"[{instance or 'host'}] its player is off its horse", off, 15,
-                     explain=lambda: ctx.mount_readout([(instance, 0x14)]))
+                     explain=lambda: ctx.rider_readout(instance))
 
 
     def horse_owned_by(ctx, horse, owner):
@@ -423,6 +458,17 @@ class MountsActions:
                          f"sit={state.get('state', {}).get('sit_sleep')} process={place.get('process_level')} "
                          f"package={place.get('package', 0):X} point_clear={place.get('mount_point_clear')}")
         return "; ".join(parts)
+
+    def rider_readout(ctx, instance):
+        """mount_readout of that game's player and of every horse ridden there, with each one's place and heading."""
+        world = (ctx.game(instance).read_status() or {}).get("world") or {}
+        horses = [int(form) for form, row in world.items() if (row.get("placement") or {}).get("ridden")]
+        places = []
+        for form in [0x14, *horses]:
+            placement = ctx.actor_state(instance, form).get("placement") or {}
+            at, rotation = placement.get("position") or [0, 0, 0], placement.get("rotation") or [0, 0, 0]
+            places.append(f"{form:X} at ({at[0]:.0f}, {at[1]:.0f}, {at[2]:.0f}) facing {math.degrees(rotation[2]) % 360:.0f}")
+        return ctx.mount_readout([(instance, form) for form in [0x14, *horses]]) + "; " + ", ".join(places)
 
     def ride_once(ctx, instance, horse, gap=130, settle=0.0):
         """That game's player walks up to the horse, gets on with Activate, and off again `settle` seconds after it is
