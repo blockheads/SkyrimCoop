@@ -580,8 +580,8 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   `CopyActor`; `AddMagicTargetEffect`, `ActorResetInventory` and `ActorWearStack` an `OwnedActor`.
   `TagStackInPlace`, `ObjectAddOrRemoveItem` (both sides) and `ActorDropOrPickUpObject` (its one caller looks dead)
   stay on form ids. Phase 3 is done: every port method that is one side's takes that side's proof.
-  Phase 6 (bodies): classified and not built. No `IBodyBridge` method is one side's behind an authority test
-  (`docs/design/ownership.md`, phase 6), so bodies keep `BodyKey`.
+  Phase 6 (bodies): the bridge classified (nothing to prove there); redesigned as one idea with the lease, a hold,
+  proven where a body's state is published (`docs/design/ownership.md`, phase 6). Not built yet.
 - **2026-12-06: code audit cleanup** (`agent/code-audit`). Gone: the F3 debug views with ImGui (they took no input),
   38 port methods nothing called, `StillBridges`' stubs the fake overrides again, `BSTScatterTable` (now a read-only
   layout in `BSTHashMap.h`), `DInputHook` and the IAT hooks, libuv (the transport dials addresses only), the

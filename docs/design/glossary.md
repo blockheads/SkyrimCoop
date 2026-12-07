@@ -20,6 +20,7 @@ clients; some of its words are still in the code until the migration removes the
 | **owner** | The game that simulates an actor: the host for NPCs, each player's own game for their character. Explaining an NPC, say "the host" | `HostCharacters::OwnerOf` |
 | **local** | Owned by this game | `ActorExtension::IsLocal`, `LocalComponent` |
 | **copy** | What every other game shows for an actor: an NPC body that runs no AI and does what its owner says (`copy-contract.md`) | `ActorExtension::IsCopy`, `IActorBridge::IsActorCopy` |
+| **hold** | A game simulating something for as long as its player interacts with it, then handing it back: a kill move holds its victim, a rider its horse, a hand or a push a physics body. The host decides who holds what (`design/ownership.md`) | `Lease` (actors), `BodyAuthority::Claim` (bodies) |
 | **other player** | Another player's character, shown on this game as a copy: on the host, the guests' characters; on a guest, the host player's and the other guests' | `ActorExtension::IsOtherPlayer`, `IActorBridge::IsOtherPlayer` |
 | **guest scripts** | On the host, the script rules for guests' actions: a guest's character is the player in scripts, and `Game.GetPlayer()` is the guest whose action started the script (`party-model.md`) | `engine/Papyrus/GuestScripts.cpp` |
 

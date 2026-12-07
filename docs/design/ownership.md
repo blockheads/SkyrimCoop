@@ -47,7 +47,8 @@ places ownership changes, and 75 route data and stay.
 7. **An acting call that made no test before**: its caller makes the token and skips the call with a `spdlog::debug`
    line when there is none. That is a behaviour change: each is listed in its phase and needs its feature's flows green.
 8. **Hooks that weigh two actors or a rule's input stay as they are** (listed in phase 5).
-9. **Bodies get the token, not the lease.** Their protocol (`BodyAuthority`, Fiedler's numbers) does not change.
+9. **Bodies get the token, not the lease.** Their protocol (`BodyAuthority`, Fiedler's numbers) does not change; the
+   proof sits where a holder publishes its state, not on the bridge (phase 6).
 
 ## The two protocols behind the one rule
 
@@ -170,22 +171,55 @@ return OnOwned(*apThis->AsOwned(), ...);
 - Each touched hook: its signature against the community name and the disassembly (the repo's rule), in the PR.
 - Proof: GameTests cannot see the engine. `scripts/check.sh`, then the duo for the scenarios `affected` names per file.
 
-### 6. Bodies (not built: the classification says no, 2026-12-07)
-Classified first, as planned (`ownership-inventory-sync.md`, IBodyBridge), and the premise did not hold:
+### 6. Bodies: the same hold, proven where a body's state is published (designed 2026-12-07, second try)
 
-- No bridge method is the authority's alone. Its one act, `SetMoving(key, true)`, is the same method that gives a body
-  up (`false`), and one caller is in the engine layer (`HostEngineBodies::TakeBodies`), which has no `BodyAuthority`.
-- The six that place another game's state (`Drive`, `Glide`, `Place`, `Sleep`, `HoldAt`, `RestRagdoll`) sit behind no
-  authority test: the stream decides what reaches them. A follower's token would cost a new lookup per body per frame,
-  and `BodyService` on the host has no authority to ask.
-- `GuestBodies.cpp`'s 14 authority tests guard no acting bridge call: two guard reads, twelve route data.
+**One idea for both.** A player interacts with something its game does not simulate; its game simulates it for the
+interaction and hands it back after. That is a **hold** (glossary), and a kill move's lease and a body's claim are both
+one:
 
-So bodies keep `BodyKey`. A token would first need a design change (`SetMoving` split into take and give up, or
-`BodyService` given the authority), which changes the protocol's shape: its own decision, not this plan's. Decision 9
-stands as "bodies keep their protocol"; the token half of it is withdrawn.
+```
+                  an actor (ClaimService, Lease)        a body (BodyAuthority, Claim)
+interact          a kill move, getting on a horse       Touch (push, hit, drop), Grab
+start at once     the pair plays while pending          the body moves this frame
+the host decides  grants or refuses (HostClaims)        Accept: the newer number stands
+lost              refused: the pair is ended            Hear: the host's state replaces this game's
+exclusive         the lease                             Grab (a HoldSeq beats any AuthSeq)
+handed back       the lease is let go                   the body rests
+proof to act      OwnedActor, on the engine call        OwnedBody, on the state it sends
+```
+
+What differs is how the claim travels (a message; numbers on the body's own state) and that is all that stays
+different. Neither protocol changes.
+
+**Why the first try found nothing.** It looked for the proof on `IBodyBridge`. An actor's owner acts by calling the
+engine; a body's holder does nothing to the engine (Havok simulates it), it *publishes the body's state*. The proof
+belongs there.
+
+**The shape** (`Code/sync/physics/BodyAuthority.h`; a sketch, the worker settles names against the code):
+
+```cpp
+class OwnedBody { BodyKey Key; Claim Mine; /* made only by BodyAuthority */ };
+
+std::optional<OwnedBody> Own(const BodyKey&, uint32_t aMe) const;        // where Is(key, me) is asked to act
+std::optional<OwnedBody> Touch(const BodyKey&, uint32_t aMe, uint64_t);  // was bool: taking a body gives its proof
+std::optional<OwnedBody> Grab(const BodyKey&, uint32_t aMe, uint64_t);   // was bool
+void Release(const OwnedBody&);                                          // was (key, player)
+BodyState Publish(const OwnedBody&, const BodyFrame&) const;             // a holder's own state: no lookup, the proof carries the claim
+BodyState Stamp(const BodyFrame&, uint32_t aReceiver) const;             // stays: the host telling a game whose a body is
+```
+
+- `GuestBodies` publishes only through `Publish`: its four `Stamp(frame, kMe)` sites, each behind a hand-written
+  `Is(key, kMe)` today, take the proof instead. `cWasMine` and the `Is(...) && !Of(...).AtRest` pairs read off it.
+- `HostBodies` is the arbiter: it follows the changed signatures (its own player's `Touch` / `Grab` / `Release`) and is
+  otherwise left alone. `Accept`, `Hear`, `Spread`, `Rest`, the numbers and the wire stay as they are.
+- The bridge (`IBodyBridge`) stays on `BodyKey` (the classification in `ownership-inventory-sync.md` stands).
+- Made and used in one frame, never kept: `m_held` and the rest stay sets of keys.
+
+**Done when** the bytes on the wire are the same (`[body-authority]` unit tests and the GameTests physics flows pass
+with no expectation changed), no body costs a lookup more than before, and the physics scenarios `affected` names pass
+on the duo.
 
 ### 7. Keep it true
-(Its `OwnedBody` item goes with phase 6.)
 A gate step in `scripts/check.sh` (a script beside `check_layout.py`, no marker comments) that fails on:
 - `IsActorCopy(` in `Code/sync` outside `IActorIdentity.h` and an allowlist file of the routing sites left after phase 3;
 - `IsCopy()` / `IsLocal()` in a hook file split in phase 5;
