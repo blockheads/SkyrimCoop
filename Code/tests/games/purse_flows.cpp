@@ -1,6 +1,5 @@
 // The party's income (inventory-changes.md, "Gold"): gold a player gains every player gains; a spend (training, a
 // purchase, a fine) is only its spender's. Each copy carries what its owner does.
-#include "Party.h"
 #include "Fixtures.h"
 #include <Messages/NotifyChatMessageBroadcast.h>
 
@@ -61,11 +60,8 @@ std::string Golds(std::initializer_list<World*> aGames)
 }
 } // namespace
 
-SCENARIO("Income is every player's, a spend only its spender's", "[purse]")
+SCENARIO_METHOD(PartyOfTwo<>, "Income is every player's, a spend only its spender's", "[purse]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return PlayerCopies(host).size() == 1 && PlayerCopies(guest).size() == 1; },
                 "each game has the other's player");
     const auto cCarry = [&](int32_t aHost, int32_t aGuest, const std::string& acStep) {

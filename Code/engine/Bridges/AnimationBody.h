@@ -37,7 +37,6 @@ struct AnimationBody final : IAnimationBody
     void SetLatestAnimation(uint32_t aFormId, const ActionEvent& acAction) noexcept override;
     bool LoadGraphStateFlags(uint32_t aFormId, const std::string& acState) noexcept override;
     bool LoadGraphState(uint32_t aFormId, const std::string& acState) noexcept override;
-    void LoadVariables(uint32_t aFormId, const AnimationVariables& acVariables) noexcept override;
     std::shared_ptr<std::atomic<bool>> RequestClips(uint32_t aFormId, const std::string& acEvent) noexcept override;
     bool PlayReplayed(uint32_t aFormId, const AnimationReplayStep& acStep) noexcept override;
     void StopPairClip(uint32_t aFormId) noexcept override;

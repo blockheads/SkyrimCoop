@@ -97,10 +97,11 @@ pair (`WeapEquip`, `moveStart`), or its own half, which the take sends (`Charact
 action its copy last played). `HeldByPair` keeps the action itself from playing, but the step loads its variables
 first, and an owner in its pair has `bIsSynced` on: the copy was synced with no instance (the trace's `bIsSynced=True`
 the frame before the action), and the attacker's `pa_KillMove...` was refused on it (`Copy ... refused replayed
-action`). The host never saw the blow and the guest's victim stood out the pose hold (1.5 s). Now a copy in a kill move
-before its pair takes its owner's plain actions unplayed, unloaded (`ReplayState::HeldBeforePair`), and its half is
-left to the attacker's pair (`ReplayState::HalfLeftToPair`). Measured, not read: why the engine refuses a pair on a
-target whose `bIsSynced` is already on.
+action`). The host never saw the blow and the guest's victim stood out the pose hold (1.5 s). Now a copy in a kill move before its pair takes its
+owner's plain actions unplayed (`ReplayState::HeldBeforePair`: before it asks for their clips, which would hold the queue
+its pair waits in), and its half is left to the attacker's pair (`ReplayState::HalfLeftToPair`: played alone, it refuses
+that pair). Both rules are active. Since 2026-12-06 no step loads variables (the descriptor tables are gone). Measured, not read: why the engine refuses a pair on a target whose
+`bIsSynced` is already on.
 
 ## A victim half cut short (2026-11-28, playtest "the guest's model stuck somewhere he was not")
 

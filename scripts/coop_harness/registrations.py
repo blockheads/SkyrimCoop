@@ -1,5 +1,5 @@
 """One registration per canonical Skyrim flow."""
-from .scenarios import arrest_repro, combat, crime, dialogue_regression, dialogue_repro, dialogue_stress, followers, menus, rewards, specs, v1
+from .scenarios import arrest_repro, combat, crime, dialogue_regression, dialogue_repro, dialogue_stress, followers, menus, rewards, v1
 from .scenarios import (
     ai,
     dialogue,
@@ -16,7 +16,6 @@ from .scenarios import (
     ownership,
     party_items,
     physics,
-    physics_green,
     session,
     story,
     travel,
@@ -63,7 +62,7 @@ GATE_FLOWS = frozenset({
     "plate-counts-client",
     "shared-wait-guest",
     "guest-guard-arrest-fine",
-    "spec:cutscene-controls-reach-party",
+    "cutscene-controls-reach-party",
     "world-changes-reach-guest",
     "host-cannot-loot-guest",
     "host-menu-loads-party",
@@ -86,9 +85,6 @@ def register_flows(registry):
     from .scenarios import party_markers
     registry.add("party-compass-markers", ["party-markers", "map", "ui"], party_markers.compass, doc="Every other player has a native compass icon.")
     registry.add("party-world-map-markers", ["party-markers", "map", "ui", "travel"], party_markers.world_map, doc="Every other player is named on the native world and local maps, outdoors and in an interior.")
-    registry.add('green-flash-observer-of-guest-fast', ['restart', 'green-flash', 'visual', 'heavy'], lambda ctx: physics_green.observer_probe(ctx, holder='client', fast=True), doc='S2: a farther guest grab and fast mouse reversals exercise the host observer correction path.')
-    registry.add('green-flash-observer-of-host', ['restart', 'green-flash', 'visual', 'heavy'], physics_green.observer_probe, doc='S2: Sleeping Giant Inn, host grabs and moves a normal prop; inspect the guest watching it.')
-    registry.add('green-flash-observer-of-guest', ['restart', 'green-flash', 'visual', 'heavy'], lambda ctx: physics_green.observer_probe(ctx, holder='client'), doc='S2: Sleeping Giant Inn, guest grabs and moves a normal prop; inspect the host steering it.')
     registry.add('dialogue-host-barter-return-accepts-choice', ['restart', 'dialogue', 'barter'], lambda ctx: menus.barter_speech(ctx, '', ('stay', 'reopen')), doc='Closing real host barter returns to usable dialogue; a second purchase needs no new conversation, a third closes and reopens it.')
     registry.add('dialogue-guest-barter-return-accepts-choice', ['restart', 'dialogue', 'barter'], lambda ctx: menus.barter_speech(ctx, 'client', ('stay',)), doc='Closing real guest barter returns to usable dialogue; a second purchase needs no host intervention.')
     registry.add('dialogue-competing-picks-recover', ['restart', 'dialogue'], dialogue_regression.competing_picks, doc='Concurrent different-choice input (the guest\'s a real double click) says one winning line, charges once and restores both usable lists.')
@@ -345,9 +341,9 @@ def register_flows(registry):
     registry.add("party-buys-horse-host", ["ownership", "dialogue", "movement", "cells"], ownership.buys_horse,
                  doc="The host buys the stable's horse: both games show it the party's, the guest's copy shows its name and "
                      "its crosshair takes it, and the guest rides it with no crime.")
-    for spec in (spec for spec in registry.specs() if spec.get("duo", True)):  # "duo": false runs in GameTests only
-        registry.add("spec:" + spec["name"], ["spec", *spec.get("tags", ["scripts"]), *(["session"] if spec["name"] == "cutscene-controls-reach-party" else [])],
-                     lambda ctx, spec=spec: specs.run(ctx, spec), doc=spec.get("doc", spec["name"]))
+    registry.add("cutscene-controls-reach-party", ["scripts", "session"], story.scenario_cutscene_controls_reach_party)  # hand-written: the shared spec of this name, as a scenario
+    registry.add("guest-joins-elsewhere", ["session", "spawn", "cells"], join.scenario_guest_joins_elsewhere)  # hand-written: the shared spec of this name, as a scenario
+    registry.add("story-animation-event-reaches-guest", ["cutscenes", "scripts"], story.scenario_story_animation_event_reaches_guest)  # hand-written: the shared spec of this name, as a scenario
     from .scenarios import recorded
     for module in recorded.modules():
         registry.add(module.NAME, module.TAGS, module.run, doc=module.DOC)

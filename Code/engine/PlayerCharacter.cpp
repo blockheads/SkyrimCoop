@@ -7,8 +7,6 @@
 #include <HookSwitch.h>
 #include <ActorExtension.h>
 
-#include <Structs/Skyrim/AnimationGraphDescriptor_Master_Behavior.h>
-#include <Structs/Skyrim/AnimationGraphDescriptor_VampireLordBehavior.h>
 
 #include <items/Overrides.h>
 
@@ -54,14 +52,12 @@
 #include <utility>
 
 using TPickUpObject = char(PlayerCharacter*, TESObjectREFR* apObject, int32_t aCount, bool aUnk1, bool aUnk2);
-using TSetBeastForm = void(void*, void* apUnk1, void* apUnk2, bool aEntering);
 using TAddSkillExperience = void(PlayerCharacter*, int32_t aSkill, float aExperience, TESForm* apAdvanceObject, uint32_t aAdvanceAction);
 using TSetWaypoint = void(PlayerCharacter*, NiPoint3* apPosition, TESForm* apWorldOrCell);
 using TRemoveWaypoint = void(PlayerCharacter*);
 using TSetDifficulty = void(PlayerCharacter*, int32_t aDifficulty);
 
 static TPickUpObject* RealPickUpObject = nullptr;
-static TSetBeastForm* RealSetBeastForm = nullptr;
 static TAddSkillExperience* RealAddSkillExperience = nullptr;
 static TSetWaypoint* RealSetWaypoint = nullptr;
 static TRemoveWaypoint* RealRemoveWaypoint = nullptr;
@@ -254,15 +250,6 @@ void PlayerCharacter::PickUpGranted(TESObjectREFR& aObject, int32_t aCount) noex
     t_pickUpGranted = false;
 }
 
-void HookSetBeastForm(void* apThis, void* apUnk1, void* apUnk2, bool aEntering)
-{
-    // SetBeastForm (55497): the race changed back; its installed graph decides the descriptor.
-    if (!aEntering)
-        PlayerCharacter::Get()->GetExtension()->GraphDescriptorHash = 0;
-
-    RealSetBeastForm(apThis, apUnk1, apUnk2, aEntering);
-}
-
 // PlayerCharacter::AddSkillExperience (40488, CommonLibSSE-NG): the advance object is r9, action the fifth argument.
 void HookAddSkillExperience(PlayerCharacter* apThis, int32_t aSkill, float aExperience, TESForm* apAdvanceObject, uint32_t aAdvanceAction)
 {
@@ -424,7 +411,6 @@ static Hooks::Initializer s_playerCharacterHooks(
         LockOrder::IgnoreFrames(reinterpret_cast<const void*>(&HookProcessQueuedTravel));
         HOOK_ID(40438, &RealProcessQueuedTravel, HookProcessQueuedTravel);
         HOOK_ID(40533, &RealPickUpObject, HookPickUpObject);
-        HOOK_ID(55497, &RealSetBeastForm, HookSetBeastForm);
         HOOK_ID(40488, &RealAddSkillExperience, HookAddSkillExperience);
         HOOK_ID(40535, &RealSetWaypoint, HookSetWaypoint);
         HOOK_ID(40536, &RealRemoveWaypoint, HookRemoveWaypoint);

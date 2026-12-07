@@ -166,27 +166,10 @@ class TogetherActions:
                 dialogue_mouse.hover(ctx, instance, index, scale, settle=False)
         return {"swept": rounds * count}
 
-    def press_activate_at(ctx, instance, target):
-        """That game's player faces a handle and presses E (Activate) once, not waiting for what it starts."""
-        ctx.face(instance, ctx.resolve(target, instance))
-        ctx.tap_key(instance, ACTIVATE_KEY)
-        return {"pressed": target}
-
     def dialogue_mark(ctx):
         """Where the host's log is now: expect_lines_said counts the picks said after it."""
         ctx.DIALOGUE_MARK = ctx.log_trail("", 1 << 62)[1]
         return {"mark": ctx.DIALOGUE_MARK}
-
-    def talk_again_as_menu_closes(ctx, instance):
-        """That game's player leaves its conversation (Tab) and presses E the moment its dialogue menu is gone, while the
-        NPC's goodbye still plays (it starts after the menu's fade, dialogue.md "A start during the NPC's last line")."""
-        who = f"[{instance or 'host'}]"
-        ctx.tap_key(instance, 0x0F)
-        ctx.wait_for(f"{who} the dialogue menu is gone", lambda: "Dialogue Menu" not in ctx.menus(instance), 5)
-        ctx.tap_key(instance, ACTIVATE_KEY)
-        ctx.wait_for(f"{who} the dialogue menu opens again", lambda: "Dialogue Menu" in ctx.menus(instance), 5)
-        return {"again": True}
-
 
     def voice_mark(ctx, name, game="host", wait=5.0):
         """Starts watching the actor's voice line in that game (coop_harness/voice_watch.py): each sound its voice handle
@@ -263,23 +246,6 @@ class TogetherActions:
             raise ctx.failure(f"the host's game said {len(said)} line(s), not {count}: {said}")
         return {"said": said}
 
-    def expect_one_conversation(ctx, seconds=3.0, settle=2.0):
-        """Within `settle` seconds exactly one game's player is in a conversation, and it stays the only one for `seconds`.
-        A guest's ask can open its menu a moment before the host's own talk ends it (the host turning to another NPC
-        ends the old conversation first, shared-dialogue.md): that settles, two that stay do not."""
-        def open_menus():
-            return [game or "host" for game in ("", "client") if ctx.dialogue(game).get("menu")]
-        try:
-            ctx.wait_for("one conversation is left", lambda: len(open_menus()) == 1, settle)
-        except TestFailure:
-            raise ctx.failure(f"the conversations never settled to one: {open_menus()}")
-        deadline = time.monotonic() + seconds
-        while time.monotonic() < deadline:
-            if len(menus := open_menus()) != 1:
-                raise ctx.failure(f"{len(menus)} conversations at once after settling: {menus}")
-        return {"talking": open_menus()[0]}
-
-
     def dialogue_press_after_moves(ctx, instance, watch, moves=2):
         """That game's player presses E once the `watch` game's menu highlight has moved `moves` times: a press in the
         middle of another player's highlighting. expect_said_pressed then checks what it said."""
@@ -351,10 +317,3 @@ class TogetherActions:
         if host != guest:
             raise ctx.failure(f"{name}'s lines: host's engine {dict(host - guest)} more, the guest's copy {dict(guest - host)} more")
         return {"lines": sum(host.values())}
-
-    def speak_calls(ctx, instance=""):
-        """That game's voice starts so far: the engine's Actor::SpeakSound calls through our hook (37542,
-        HookSpeakSoundFunction) and our own relayed ones (ActorSpeakSound), from the harness's perf readout."""
-        _game = ctx.game(instance)
-        calls = (ctx.player_command(instance, {"cmd": "perf", "window_ms": 1000}).get("perf") or {}).get("calls") or {}
-        return {"engine": calls.get("HookSpeakSoundFunction", 0), "relayed": calls.get("ActorSpeakSound", 0)}

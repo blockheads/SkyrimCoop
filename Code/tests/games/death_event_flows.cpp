@@ -1,4 +1,3 @@
-#include "Party.h"
 #include "Fixtures.h"
 
 #include <characters/ActorDeathChangeEvent.h>
@@ -10,9 +9,6 @@
 
 namespace
 {
-constexpr uint32_t kSmoke = 0x31D2E;
-constexpr uint32_t kGuard = 0x1A67C;
-
 uint32_t SessionOf(World& aGame, uint32_t aFormId)
 {
     for (auto&& [cEntity, form, copy] : aGame.view<FormIdComponent, RemoteComponent>().each())
@@ -22,11 +18,8 @@ uint32_t SessionOf(World& aGame, uint32_t aFormId)
 }
 } // namespace
 
-SCENARIO("A death state waits for its exact owner action, in either arrival order", "[death][values]")
+SCENARIO_METHOD(PartyOfTwo<>, "A death state waits for its exact owner action, in either arrival order", "[death][values]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     party.As(party.Host(), [&] { host.LoadNpc(kGuard, kSmoke, {}); });
     party.Until([&] { return guest.CopiesOf(kGuard).size() == 1; }, "the guest has the guard");
     const uint32_t cCopy = guest.CopiesOf(kGuard)[0];
@@ -60,11 +53,8 @@ SCENARIO("A death state waits for its exact owner action, in either arrival orde
     CHECK(guest.IsActorDead(cCopy));
 }
 
-SCENARIO("A resurrection refused during dying retries on the copy's final death event", "[death][values]")
+SCENARIO_METHOD(PartyOfTwo<>, "A resurrection refused during dying retries on the copy's final death event", "[death][values]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     party.As(party.Host(), [&] { host.LoadNpc(kGuard, kSmoke, {}); });
     party.Until([&] { return guest.CopiesOf(kGuard).size() == 1; }, "the guest has the guard");
     const uint32_t cCopy = guest.CopiesOf(kGuard)[0];
@@ -126,11 +116,8 @@ SCENARIO("Small hits are coalesced and flushed on the frame", "[values]")
     CHECK(seen->size() == 1);
 }
 
-SCENARIO("Resurrection before the delayed death action stays alive", "[death][values]")
+SCENARIO_METHOD(PartyOfTwo<>, "Resurrection before the delayed death action stays alive", "[death][values]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     uint32_t guard = 0;
     party.As(party.Host(), [&] { guard = host.LoadNpc(kGuard, kSmoke, {}); });
     party.Until([&] { return guest.CopiesOf(kGuard).size() == 1; }, "the guest has the guard");
@@ -147,11 +134,8 @@ SCENARIO("Resurrection before the delayed death action stays alive", "[death][va
                 "the old death action cannot undo the owner's resurrection");
 }
 
-SCENARIO("A newer death action is not undone by an older alive state", "[death][values]")
+SCENARIO_METHOD(PartyOfTwo<>, "A newer death action is not undone by an older alive state", "[death][values]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     party.As(party.Host(), [&] { host.LoadNpc(kGuard, kSmoke, {}); });
     party.Until([&] { return guest.CopiesOf(kGuard).size() == 1; }, "the guest has the guard");
     const uint32_t cCopy = guest.CopiesOf(kGuard)[0];
@@ -192,11 +176,8 @@ SCENARIO("A following player's copy applies the confirmed death after a refused 
     CHECK(guest.IsActorDead(copy));
 }
 
-SCENARIO("An NPC killed after party travel dies on its newly loaded copy", "[death][travel][death-after-travel]")
+SCENARIO_METHOD(PartyOfTwo<>, "An NPC killed after party travel dies on its newly loaded copy", "[death][travel][death-after-travel]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     uint32_t actor = 0;
     party.As(party.Host(), [&] { actor = host.LoadNpc(kGuard, kSmoke, {}); });
     party.Until([&] { return guest.CopiesOf(kGuard).size() == 1; }, "the guest has the NPC");

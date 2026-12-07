@@ -96,22 +96,6 @@ nlohmann::json LowerHandsCommand(Harness&, const nlohmann::json& acRequest)
     return Ok();
 }
 
-// {"cmd": "reset_worn", "actor": id}: the engine resets what it wears to its base's outfit (EngineCalls::ResetWornToOutfit):
-// a copy's drift as Skyrim makes it; worn_after: what it wears as the reset returns.
-nlohmann::json ResetWorn(Harness&, const nlohmann::json& acRequest)
-{
-    const auto cWorn = EngineCalls::ResetWornToOutfit(acRequest.value("actor", 0u));
-    if (!cWorn)
-        return Error("no such actor or NPC base");
-    return {{"ok", true}, {"worn_after", *cWorn}};
-}
-
-// {"cmd": "reset_3d", "actor": id}: DoReset3D(false) in this game only (EngineCalls::Reset3D).
-nlohmann::json Reset3DCommand(Harness&, const nlohmann::json& acRequest)
-{
-    return EngineCalls::Reset3D(acRequest.value("actor", 0u)) ? Ok() : Error("no such actor");
-}
-
 // {"cmd": "freeze", "actor": id, "frozen": true}: freezes the actor in this game (EngineCalls::FreezeActor): a
 // scenario's target stands still, does not fight back and lets players pass through; false thaws it.
 nlohmann::json Freeze(Harness& aHarness, const nlohmann::json& acRequest)
@@ -157,18 +141,6 @@ nlohmann::json PromoteReferenceCommand(Harness&, const nlohmann::json& acRequest
     return EngineCalls::PromoteReference(acRequest.value("ref", 0u), acRequest.value("owner", 0u)) ? Ok() : Error("no such reference or owner, or not promoted");
 }
 
-// {"cmd": "put_on_mount", "rider": id, "mount": id}: the rider on the mount at once (EngineCalls::PutOnMount). This game only.
-nlohmann::json PutOnMount(Harness&, const nlohmann::json& acRequest)
-{
-    return EngineCalls::PutOnMount(acRequest.value("rider", 0u), acRequest.value("mount", 0u)) ? Ok() : Error("no such rider or mount");
-}
-
-// {"cmd": "board_ridden", "rider": id, "mount": id}: the engine's get-on onto a ridden horse (EngineCalls::BoardRiddenMount).
-nlohmann::json BoardRidden(Harness&, const nlohmann::json& acRequest)
-{
-    return EngineCalls::BoardRiddenMount(acRequest.value("rider", 0u), acRequest.value("mount", 0u)) ? Ok() : Error("refused, or no such rider or mount");
-}
-
 // {"cmd": "activate_text", "ref": id}: the prompt the crosshair shows for it (EngineCalls::GetActivateText).
 nlohmann::json ActivateTextCommand(Harness&, const nlohmann::json& acRequest)
 {
@@ -190,36 +162,6 @@ nlohmann::json NameDataCommand(Harness&, const nlohmann::json& acRequest)
                          {"temper", cData.Temper}, {"custom_length", cData.CustomLength},
                          {"text_pointer", std::format("{:X}", cData.TextPointer)}, {"entry_flags", std::format("{:X}", cData.EntryFlags)}};
     return reply;
-}
-
-// {"cmd": "set_name", "ref": id, "name": "..."}: its custom name set again (EngineCalls::SetCustomName). Probe.
-nlohmann::json SetNameCommand(Harness&, const nlohmann::json& acRequest)
-{
-    return EngineCalls::SetCustomName(acRequest.value("ref", 0u), acRequest.value("name", std::string{})) ? Ok() : Error("no such reference");
-}
-
-// {"cmd": "graph_event", "actor": id, "event": "PairEnd"}: the event to its graphs (EngineCalls::SendGraphEvent).
-nlohmann::json GraphEventCommand(Harness&, const nlohmann::json& acRequest)
-{
-    return {{"ok", true}, {"taken", EngineCalls::SendGraphEvent(acRequest.value("actor", 0u), acRequest.value("event", std::string{}))}};
-}
-
-// {"cmd": "take_reins", "rider": id, "mount": id}: the horse names this rider (EngineCalls::TakeReins). This game only.
-nlohmann::json TakeReinsCommand(Harness&, const nlohmann::json& acRequest)
-{
-    return EngineCalls::TakeReins(acRequest.value("rider", 0u), acRequest.value("mount", 0u)) ? Ok() : Error("no rider interaction or mount");
-}
-
-// {"cmd": "seat_on_mount", "rider": id, "mount": id}: linked and seated at once (EngineCalls::SeatOnMount).
-nlohmann::json SeatOnMountCommand(Harness&, const nlohmann::json& acRequest)
-{
-    return EngineCalls::SeatOnMount(acRequest.value("rider", 0u), acRequest.value("mount", 0u)) ? Ok() : Error("no such rider or mount");
-}
-
-// {"cmd": "sit_on_mount_quick", "rider": id, "mount": id}: the engine's quick get-on (EngineCalls::SitOnMountQuick).
-nlohmann::json SitOnMountQuickCommand(Harness&, const nlohmann::json& acRequest)
-{
-    return EngineCalls::SitOnMountQuick(acRequest.value("rider", 0u), acRequest.value("mount", 0u)) ? Ok() : Error("refused, or no such rider or mount");
 }
 
 // {"cmd": "put_package", "actor": id, "package": id}: the actor runs that package (EngineCalls::PutPackage). This game only.
@@ -278,25 +220,6 @@ nlohmann::json LastSwing(Harness&, const nlohmann::json&)
     return answer;
 }
 
-// {"cmd": "ragdoll_adds", "clear": false}: each time this game's player's ragdoll was added to the world, with the
-// caller's RVA, and each pre-physics pass that found it out of the world and put it back (TestHarness::RagdollWatch).
-nlohmann::json RagdollAdds(Harness&, const nlohmann::json& acRequest)
-{
-    auto adds = nlohmann::json::array();
-    for (const auto& cAdd : RagdollWatch::Adds(acRequest.value("clear", false)))
-        adds.push_back({{"tick", cAdd.Tick}, {"caller", std::format("{:X}", 0x140000000 + cAdd.CallerRva)}});
-    auto readds = nlohmann::json::array();
-    for (const auto& cReadd : RagdollWatch::PrePhysicsReadds(acRequest.value("clear", false)))
-        readds.push_back(cReadd.Tick);
-    return {{"ok", true}, {"adds", adds}, {"pre_physics_readds", readds}, {"now", GetTickCount64()}};
-}
-
-// {"cmd": "ragdoll_out", "queued": false}: the player's ragdoll out of the world now (TestHarness::RagdollWatch::TakeOut).
-nlohmann::json RagdollOut(Harness&, const nlohmann::json& acRequest)
-{
-    return RagdollWatch::TakeOut(acRequest.value("queued", false)) ? Ok() : Error("no player or no graph");
-}
-
 // {"cmd": "place", "target": id, "distance": 120, "bearing": 90}: the player stands that far from the reference (on the
 // bearing's side if given), facing it (a move, not a teleport). With "position": [x, y, z], it stands there (its
 // feet), facing the target if one is given: coop_test.py picks a spot it checked with rays.
@@ -338,8 +261,8 @@ nlohmann::json Wake(Harness&, const nlohmann::json& acRequest)
 
 constexpr Command cCommands[] = {
     {"console", true, &Console}, {"console_result", false, &ConsoleResult}, {"menu", false, &Menu}, {"menu_flags", false, &MenuFlags}, {"first_person", true, &FirstPerson}, {"third_person", true, &ThirdPerson},
-    {"strip", true, &Strip}, {"unequip_all", true, &UnequipAllCommand}, {"lower_hands", true, &LowerHandsCommand},     {"reset_worn", true, &ResetWorn}, {"reset_3d", true, &Reset3DCommand},     {"face", true, &Face},  {"place", true, &Place}, {"swing_cast", true, &SwingCast}, {"aim_swing", true, &AimSwing}, {"last_swing", false, &LastSwing}, {"ragdoll_adds", false, &RagdollAdds}, {"ragdoll_out", false, &RagdollOut},
-    {"freeze", true, &Freeze},   {"move_actor", true, &MoveActor}, {"put_package", true, &PutPackage}, {"copy_do_nothing", true, &CopyDoNothing}, {"store_package_in_extra", true, &StorePackageInExtra}, {"promote_reference", true, &PromoteReferenceCommand}, {"put_on_mount", true, &PutOnMount}, {"board_ridden", true, &BoardRidden}, {"seat_on_mount", true, &SeatOnMountCommand}, {"sit_on_mount_quick", true, &SitOnMountQuickCommand}, {"take_reins", true, &TakeReinsCommand}, {"graph_event", true, &GraphEventCommand}, {"activate_text", true, &ActivateTextCommand}, {"name_data", true, &NameDataCommand}, {"set_name", true, &SetNameCommand}, {"clear_map_marker", true, &ClearMapMarker},
+    {"strip", true, &Strip}, {"unequip_all", true, &UnequipAllCommand}, {"lower_hands", true, &LowerHandsCommand}, {"face", true, &Face},  {"place", true, &Place}, {"swing_cast", true, &SwingCast}, {"aim_swing", true, &AimSwing}, {"last_swing", false, &LastSwing},
+    {"freeze", true, &Freeze},   {"move_actor", true, &MoveActor}, {"put_package", true, &PutPackage}, {"copy_do_nothing", true, &CopyDoNothing}, {"store_package_in_extra", true, &StorePackageInExtra}, {"promote_reference", true, &PromoteReferenceCommand}, {"activate_text", true, &ActivateTextCommand}, {"name_data", true, &NameDataCommand}, {"clear_map_marker", true, &ClearMapMarker},
     {"wake", true, &Wake},
     {"body_velocity", true, &BodyVelocity},
 };

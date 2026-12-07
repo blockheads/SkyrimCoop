@@ -1,10 +1,7 @@
 """Canonical flow registration and fixture requirements, available without running games."""
 from collections.abc import Mapping
 from dataclasses import dataclass
-import json
 from typing import Callable
-
-from .common import ROOT
 
 
 @dataclass(frozen=True)
@@ -28,13 +25,6 @@ class Registry(Mapping):
         if fixture not in ("baseline", "saved-story", "scene"):
             raise ValueError(f"unknown fixture: {fixture}")
         self._flows[name] = Flow(name, tags, fixture, run, doc or run.__doc__ or name)
-
-    @staticmethod
-    def specs():
-        paths = sorted((ROOT / "Code/tests/specs").glob("*.json"))
-        if not paths:
-            raise ValueError("no shared specs found")
-        return [json.loads(path.read_text()) for path in paths]
 
     def __getitem__(self, name):
         return self._flows[name]

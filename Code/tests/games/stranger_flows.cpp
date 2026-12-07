@@ -1,6 +1,5 @@
 // A connection that never joined sends crafted bytes (HostNetwork's gate, the decoders' bounds, the snappy cap): the
 // host drops them and its session goes on. Hand-written: a wire bug with no engine path.
-#include "Party.h"
 #include "Fixtures.h"
 
 #include <Messages/AuthenticationRequest.h>

@@ -1,6 +1,5 @@
 // The stealth eye (docs/re/systems/stealth.md): another player's copy is never a witness of this game's player.
 #include "Fixtures.h"
-#include "Party.h"
 
 namespace
 {

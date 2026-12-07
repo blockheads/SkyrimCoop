@@ -1,5 +1,4 @@
 // Actor values across games (ActorValueService): an owner's health lost and regained shows on its copies.
-#include "Party.h"
 #include "Fixtures.h"
 #include <characters/ReferenceLoadedEvent.h>
 #include <Messages/Relayed.h>
@@ -7,18 +6,8 @@
 #include <core/LocalComponent.h>
 #include <core/RemoteComponent.h>
 
-namespace
+SCENARIO_METHOD(PartyOfTwo<>, "Health lost and regained shows on the copies", "[values]")
 {
-constexpr uint32_t kSmoke = 0x00031D2E;
-constexpr uint32_t kGuard = 0x0001A67C;
-
-} // namespace
-
-SCENARIO("Health lost and regained shows on the copies", "[values]")
-{
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return PlayerCopy(host) != 0; }, "the host's game has the guest's player");
     const auto cHealth = [](const FakeEngine& acEngine, uint32_t aId) {
         return acEngine.GetActorValue(aId, FakeEngine::kHealth);
@@ -45,11 +34,8 @@ SCENARIO("Health lost and regained shows on the copies", "[values]")
     }
 }
 
-SCENARIO("A value write reads and sends only that value on the next update", "[values]")
+SCENARIO_METHOD(PartyOfTwo<>, "A value write reads and sends only that value on the next update", "[values]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     uint32_t guard = 0;
     party.As(party.Host(), [&] { guard = host.LoadNpc(kGuard, kSmoke, {30.f, 40.f, 0.f}); });
     party.Until([&] { return guest.CopiesOf(kGuard).size() == 1; }, "the guard has a copy");
@@ -65,11 +51,8 @@ SCENARIO("A value write reads and sends only that value on the next update", "[v
     CHECK(guest.GetActorPermanentValue(cCopy, 73) == 60.f);
 }
 
-SCENARIO("A copy restores its owner's pools on writes without an owner resend", "[values]")
+SCENARIO_METHOD(PartyOfTwo<>, "A copy restores its owner's pools on writes without an owner resend", "[values]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     uint32_t guard = 0;
     party.As(party.Host(), [&] {
         guard = host.LoadNpc(kGuard, kSmoke, {30.f, 40.f, 0.f});
@@ -99,11 +82,8 @@ SCENARIO("A copy restores its owner's pools on writes without an owner resend", 
     CHECK(guest.GetActorValue(cCopy, FakeEngine::kHealth) == 250.f);
 }
 
-SCENARIO("Converged pools stay quiet and discrete values are not scanned", "[values]")
+SCENARIO_METHOD(PartyOfTwo<>, "Converged pools stay quiet and discrete values are not scanned", "[values]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     party.Until([&] { return PlayerCopy(host) != 0; }, "the host has the guest's player");
     const auto cSettled = GameClock::Now() + std::chrono::milliseconds(1100);
     party.Until([&] { return GameClock::Now() >= cSettled; }, "initial traffic settles");
@@ -115,11 +95,8 @@ SCENARIO("Converged pools stay quiet and discrete values are not scanned", "[val
     CHECK(guest.ValueReads[{FakeEngine::kPlayer, 73}] == cReads);
 }
 
-SCENARIO("Pool packets received while a copy is absent apply when its 3D returns", "[values]")
+SCENARIO_METHOD(PartyOfTwo<>, "Pool packets received while a copy is absent apply when its 3D returns", "[values]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     party.As(party.Host(), [&] { host.LoadNpc(kGuard, kSmoke, {}); });
     party.Until([&] { return guest.CopiesOf(kGuard).size() == 1; }, "the guard has a copy");
     const uint32_t cCopy = guest.CopiesOf(kGuard)[0];
@@ -148,11 +125,8 @@ SCENARIO("Pool packets received while a copy is absent apply when its 3D returns
     CHECK(guest.GetActorValue(cCopy, FakeEngine::kHealth) == 250.f);
 }
 
-SCENARIO("An enchanted NPC's fortified pool reaches its copy", "[values][fortified-pools]")
+SCENARIO_METHOD(PartyOfTwo<>, "An enchanted NPC's fortified pool reaches its copy", "[values][fortified-pools]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     uint32_t onmund = 0;
     party.As(party.Host(), [&] {
         onmund = host.LoadNpc(kGuard, kSmoke, {30.f, 40.f, 0.f});

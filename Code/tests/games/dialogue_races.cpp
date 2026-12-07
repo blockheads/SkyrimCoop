@@ -1,5 +1,4 @@
 #include "FakeDialogue.h"
-#include "Party.h"
 #include "Fixtures.h"
 #include <dialogue/DialogueService.h>
 #include <Messages/SharedDialogue.h>

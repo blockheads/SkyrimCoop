@@ -28,17 +28,6 @@ void SkyrimBridge::GetPlayerPosition(float& aX, float& aY, float& aZ) const noex
     }
 }
 
-uint32_t SkyrimBridge::GetPlayerCellId() const noexcept
-{
-    PlayerCharacter* pPlayer = PlayerCharacter::Get();
-    if (pPlayer)
-    {
-        if (TESObjectCELL* pCell = pPlayer->GetParentCell())
-            return pCell->formID;
-    }
-    return 0;
-}
-
 uint32_t SkyrimBridge::GetPlayerParentCellId() const noexcept
 {
     PlayerCharacter* pPlayer = PlayerCharacter::Get();
@@ -211,27 +200,6 @@ float SkyrimBridge::GetPlayerActorValue(int32_t aIndex) const noexcept
     return 0.f;
 }
 
-void SkyrimBridge::ForcePlayerActorValue(int32_t aForceMode, int32_t aIndex, float aValue) noexcept
-{
-    Breadcrumbs::Record("ForcePlayerActorValue", static_cast<uint32_t>(aForceMode), static_cast<uint32_t>(aIndex));
-    if (PlayerCharacter* pPlayer = PlayerCharacter::Get())
-        pPlayer->ForceActorValue(static_cast<ActorValueOwner::ForceMode>(aForceMode), aIndex, aValue);
-}
-
-uint32_t SkyrimBridge::GetPlayerActiveMagicItemFormId(uint32_t aSlot) const noexcept
-{
-    if (PlayerCharacter* pPlayer = PlayerCharacter::Get())
-        return pPlayer->magicItems[aSlot] ? pPlayer->magicItems[aSlot]->formID : 0;
-    return 0;
-}
-
-uint32_t SkyrimBridge::GetPlayerEquippedShoutFormId() const noexcept
-{
-    if (PlayerCharacter* pPlayer = PlayerCharacter::Get())
-        return pPlayer->equippedShout ? pPlayer->equippedShout->formID : 0;
-    return 0;
-}
-
 void SkyrimBridge::EquipSpell(uint32_t aSpellFormId, uint32_t aSlot) noexcept
 {
     Breadcrumbs::Record("EquipSpell", aSpellFormId, aSlot);
@@ -255,18 +223,6 @@ uint32_t SkyrimBridge::GetPlayerRaceFormId() const noexcept
     if (PlayerCharacter* pPlayer = PlayerCharacter::Get())
         return pPlayer->race ? pPlayer->race->formID : 0;
     return 0;
-}
-
-std::vector<uint32_t> SkyrimBridge::GetPlayerActiveQuestFormIds() const noexcept
-{
-    std::vector<uint32_t> ids;
-    PlayerCharacter* pPlayer = PlayerCharacter::Get();
-    if (!pPlayer)
-        return ids;
-    for (auto& objective : pPlayer->objectives)
-        if (objective.instance && objective.instance->quest)
-            ids.push_back(objective.instance->quest->formID);
-    return ids;
 }
 
 bool SkyrimBridge::IsPlayerLoaded() const noexcept
@@ -335,31 +291,6 @@ void SkyrimBridge::ShowEnemyHealth(uint32_t aActorFormId) noexcept
     s_showEnemyHealth(&cHandle);
 }
 
-std::string SkyrimBridge::GetPlayerLocationName() const noexcept
-{
-    PlayerCharacter* pPlayer = PlayerCharacter::Get();
-    if (!pPlayer)
-        return {};
-    auto* pLocation = pPlayer->locationForm;
-    if (!pLocation)
-        return {};
-    const char* pName = pLocation->GetName();
-    return pName ? pName : std::string{};
-}
-
-std::string SkyrimBridge::GetPlayerWorldSpaceName() const noexcept
-{
-    PlayerCharacter* pPlayer = PlayerCharacter::Get();
-    if (!pPlayer)
-        return {};
-    TESWorldSpace* pWorldspace = pPlayer->GetWorldSpace();
-    if (!pWorldspace)
-        return {};
-    if (pWorldspace->fullName.value.data)
-        return pWorldspace->fullName.value.AsAscii();
-    return {};
-}
-
 Tints SkyrimBridge::GetPlayerFaceTints() const noexcept
 {
     PlayerCharacter* pPlayer = PlayerCharacter::Get();
@@ -374,14 +305,6 @@ uint32_t SkyrimBridge::GetPlayerParentCellFormId() const noexcept
     if (!pPlayer || !pPlayer->parentCell)
         return 0;
     return pPlayer->parentCell->formID;
-}
-
-bool SkyrimBridge::IsActorBleedingOut(uint32_t aFormId) const noexcept
-{
-    Actor* pActor = GetActor(aFormId);
-    if (!pActor)
-        return false;
-    return pActor->actorState.IsBleedingOut();
 }
 
 void SkyrimBridge::HoldDeathControls(bool aHold) noexcept

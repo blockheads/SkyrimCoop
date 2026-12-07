@@ -536,3 +536,29 @@ def scenario_host_loads_active_summon(ctx):
         if not had_spell:
             ctx.console_on("client", f"player.removespell {summon:X}")
         ctx.unstage()
+
+
+def scenario_guest_joins_elsewhere(ctx):
+    """The guest leaves, goes elsewhere (Riverwood) and joins again: it is brought to the host's player and gets every
+    copy, a dead NPC's dead."""
+    chicken, session_id, _ = ctx.spawn_host_npc("000FA6D9")
+    def copy_is_dead():  # by session id: the guest's copy is a new reference after it joins again
+        copy = next((form for form, state in ctx.actors_on("client").items() if state.get("session_id") == session_id), None)
+        return copy is not None and bool(ctx.actor_place("client", int(copy))) and ctx.is_dead(ctx.actor_snapshot("client", copy))
+    try:
+        ctx.console_on("", f"{chicken:X}.kill")
+        ctx.wait_for("[client] the chicken's copy is dead", copy_is_dead, 5)
+        ctx.disconnect_client()
+        before = ctx.player_cell("client")
+        ctx.console_on("client", "coc Riverwood")
+        ctx.wait_for("[client] is in Riverwood, out of the session",
+                     lambda: ctx.player_cell("client") not in (None, before) and ctx.takes_input("client"), 60)
+        ctx.rejoin_client()
+        ctx.players_together("the guest joined from Riverwood")
+        ctx.wait_for("the games agree on every actor", lambda: ctx.check_desync() == [], 5)
+        ctx.wait_for("[client] the chicken's copy is dead after joining", copy_is_dead, 5)
+    finally:
+        if ctx.game_state("client").get("online") is False:
+            ctx.rejoin_client()
+        ctx.players_together("the guest is back with the host")
+        ctx.remove_host_npc(chicken)
