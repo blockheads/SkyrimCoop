@@ -4,10 +4,11 @@
 #include <AiStateEvents.h>
 #include <CopyCombat.h>
 
-bool SkyrimBridge::DamageActorHealth(uint32_t aFormId, uint32_t aAttackerFormId, float aDamage) noexcept
+bool SkyrimBridge::DamageActorHealth(const OwnedActor& acOwn, uint32_t aAttackerFormId, float aDamage) noexcept
 {
-    Breadcrumbs::Record("DamageActorHealth", aFormId, aAttackerFormId);
-    Actor* pActor = GetActor(aFormId);
+    const uint32_t cFormId = acOwn.FormId();
+    Breadcrumbs::Record("DamageActorHealth", cFormId, aAttackerFormId);
+    Actor* pActor = GetActor(cFormId);
     // The kill move decides its victim's death: a hit now would only queue a kill credited to the local player
     // (EndDeferredKill 38618), not to the kill move's partner.
     if (!pActor || pActor->IsHeldByKillMove())
@@ -36,10 +37,11 @@ uint32_t SkyrimBridge::GetKillerFormId(uint32_t aFormId) const noexcept
     return pKiller ? pKiller->formID : 0;
 }
 
-void SkyrimBridge::ReactToAttack(uint32_t aVictimFormId, uint32_t aAttackerFormId) noexcept
+void SkyrimBridge::ReactToAttack(const OwnedActor& acVictim, uint32_t aAttackerFormId) noexcept
 {
-    Breadcrumbs::Record("ReactToAttack", aVictimFormId, aAttackerFormId);
-    Actor* pVictim = GetActor(aVictimFormId);
+    const uint32_t cVictimFormId = acVictim.FormId();
+    Breadcrumbs::Record("ReactToAttack", cVictimFormId, aAttackerFormId);
+    Actor* pVictim = GetActor(cVictimFormId);
     Actor* pAttacker = GetActor(aAttackerFormId);
     if (!pVictim || !pAttacker || pVictim == pAttacker)
         return;
@@ -67,7 +69,7 @@ void SkyrimBridge::ReactToAttack(uint32_t aVictimFormId, uint32_t aAttackerFormI
                 std::chrono::steady_clock::time_point Last{};
             };
             static std::unordered_map<uint64_t, Hits> s_friendlyHits;
-            auto& hits = s_friendlyHits[(uint64_t(aVictimFormId) << 32) | aAttackerFormId];
+            auto& hits = s_friendlyHits[(uint64_t(cVictimFormId) << 32) | aAttackerFormId];
             const auto cNow = std::chrono::steady_clock::now();
             // One spell arrives as one request per effect: those are the same hit.
             if (cNow - hits.Last < std::chrono::milliseconds(250))
@@ -76,14 +78,14 @@ void SkyrimBridge::ReactToAttack(uint32_t aVictimFormId, uint32_t aAttackerFormI
                 hits.Count = 0;
             hits.Last = cNow;
 
-            spdlog::debug("ReactToAttack: {:X} hit by remote player {:X} ({}), friendly hit {}/{}", aVictimFormId,
+            spdlog::debug("ReactToAttack: {:X} hit by remote player {:X} ({}), friendly hit {}/{}", cVictimFormId,
                           aAttackerFormId, cReaction == cFriend ? "friend" : "ally", hits.Count + 1, cAllowed);
             if (++hits.Count <= cAllowed)
                 return;
 
             hits.Count = 0;
             MarkAngryWithRemotePlayer(pVictim, pAttacker);
-            spdlog::info("ReactToAttack: {:X} is now angry with remote player {:X}", aVictimFormId, aAttackerFormId);
+            spdlog::info("ReactToAttack: {:X} is now angry with remote player {:X}", cVictimFormId, aAttackerFormId);
             // Now hostile: react to this hit the way the engine reacts to an enemy's (below).
         }
     }
@@ -97,7 +99,7 @@ void SkyrimBridge::ReactToAttack(uint32_t aVictimFormId, uint32_t aAttackerFormI
 
     const uint32_t cAggression = (s_getAggression.Get())(pVictim);
     s_attacked.Get()(pVictim, pAttacker, 0, cAggression);
-    spdlog::debug("ReactToAttack: {:X} attacked by {:X} (aggression {})", aVictimFormId, aAttackerFormId, cAggression);
+    spdlog::debug("ReactToAttack: {:X} attacked by {:X} (aggression {})", cVictimFormId, aAttackerFormId, cAggression);
 }
 
 void SkyrimBridge::CopyLeaveKillMove(const CopyActor& acCopy) noexcept

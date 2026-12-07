@@ -29,6 +29,7 @@ NOT-ACTOR / UNSURE. "guard" = the ownership test the caller makes before the cal
      `Copy()` before each, a debug line when there is none.
    - `crime/CrimeService.cpp:44,50,65,71` `Judge/AskWitnesses`; `death/DeathService.cpp:248` `SetSpectatorTarget`.
    - `actorstate/ActorValueService.cpp:416` held blow applied later with no re-check (guard was at `:389`, frames before).
+     Done (3d): `Own()` before it, a warn and the blow dropped when the actor is no longer this game's.
    - `mounts/MountService.cpp:409,412` `ActorHoldMount/ActorEndMountPair`.
 6. **Order problem**: in `OnCharacterSpawn` the copy is marked at `characters/CharacterServiceSpawn.cpp:142`, but
    `SetupActorFaceGen:105` and `PaintFace:107` run before it, and `RemoteComponent` is only added at `:207` after ~15
@@ -43,18 +44,18 @@ NOT-ACTOR / UNSURE. "guard" = the ownership test the caller makes before the cal
 | method | class | evidence |
 |---|---|---|
 | GetActorValue / GetActorPermanentValue / GetActorTemporaryValue / GetActorBaseValue | READ | const |
-| SetActorValue | COPY | comment; actorstate/ActorValueService.cpp:486 (guard :465 BySession<..Remote>) |
+| SetActorValue | COPY (done) | comment; actorstate/ActorValueService.cpp:486 (guard :465 BySession<..Remote>) |
 | ForceActorValue | EITHER (owner heals; copy's max and pools) | owned :437 (guard :389); copy :516 (guard :499), :540 (guard :535) |
-| SetActorValues | COPY | ActorValueService.cpp:525 (guard :524); characters/CharacterServiceSpawn.cpp:179 (after SetActorCopy :142) |
+| SetActorValues | COPY (done) | ActorValueService.cpp:525 (guard :524); characters/CharacterServiceSpawn.cpp:179 (after SetActorCopy :142) |
 | GetActorFactions | READ | const |
-| SetActorFactions | COPY | actorstate/ActorStateService.cpp:224 (guard :222) |
+| SetActorFactions | COPY (done) | actorstate/ActorStateService.cpp:224 (guard :222) |
 | GetActorStateFields | READ | const |
-| SetCopyActorStateFlags | COPY | comment; ActorStateService.cpp:139 (guard :132) |
-| SetCopyNoise | COPY | comment; ActorStateService.cpp:147 |
-| SetCopyAlpha | COPY | comment; ActorStateService.cpp:150 |
+| SetCopyActorStateFlags | COPY (done) | comment; ActorStateService.cpp:139 (guard :132) |
+| SetCopyNoise | COPY (done) | comment; ActorStateService.cpp:147 |
+| SetCopyAlpha | COPY (done) | comment; ActorStateService.cpp:150 |
 | GetActorAiFields | READ | const (read for copies too: ActorStateService.cpp:143) |
-| SetCopyPerks | COPY | actorstate/PerkService.cpp:52 (guard :50) |
-| SetCopyAiFields | COPY | actorstate/AiStateService.cpp:66 (guard :63), :165 (guard :163) |
+| SetCopyPerks | COPY (done) | actorstate/PerkService.cpp:52 (guard :50) |
+| SetCopyAiFields | COPY (done) | actorstate/AiStateService.cpp:66 (guard :63), :165 (guard :163) |
 
 ### animation/IActorAnimation.h
 | method | class | evidence |
@@ -130,9 +131,9 @@ Not listed (no id): GetLoadedActorFormIds, CreateCustomActor.
 ### combat/IActorCombat.h
 | method | class | evidence |
 |---|---|---|
-| DamageActorHealth | OWNED (left for 3d) | actorstate/ActorValueService.cpp:427 (guard :389); also reached from RunHeldBlows :416, 3d's decision 7 site: converts with it |
+| DamageActorHealth | OWNED (done, 3d) | actorstate/ActorValueService.cpp ApplyForwardedHit (guard: Own() in OnHealthChange); RunHeldBlows makes its own Own() frames later, a warn and the blow dropped when none (decision 7) |
 | GetCombatTargetFormId, GetKillerFormId, ActorKillCounted, ActorKillQueued, ActorCanPair, GetCombatGroup | READ | const |
-| ReactToAttack | OWNED (left for 3d) | comment; ActorValueService.cpp:446 (guard :389, and RunHeldBlows :416 as above); magic/MagicService.cpp:385 (guard :364) |
+| ReactToAttack | OWNED (done, 3d) | comment; ActorValueService.cpp ApplyForwardedHit (as DamageActorHealth); magic/MagicService.cpp:385 (Own() at the call; the :364 copy test stays for IFormBridge::AddMagicTargetEffect, 3e) |
 | CopyEnterKillMove | COPY (done) | comment; actorstate/ActorStateService.cpp:174 (guard :132) |
 | CopyLeaveKillMove | COPY (done) | comment; ActorStateService.cpp:179 |
 | ActorHoldKill | OWNED (done; at the take itself) | characters/CharacterService.cpp:144, 4 lines after SetActorCopy(false) :140 |
@@ -427,11 +428,11 @@ No test on the sending side: SpeechService.cpp:35, :77 send for any actor with a
 ### Per interface (methods with an id first)
 | interface | READ | OWNED | COPY | EITHER | UNSURE | NOT-ACTOR |
 |---|---|---|---|---|---|---|
-| IActorState | 7 | 0 | 8 | 1 | 0 | 0 |
+| IActorState | 7 | 0 | 8 (done) | 1 | 0 | 0 |
 | IActorAnimation | 3 | 0 | 1 (done) | 0 | 0 | 0 |
 | IAnimationBody | 13 | 0 | 13 (YieldPair also needs an OWNED) | 2 | 0 | 1 |
 | IActorIdentity | 26 | 1 | 24 | 7 | 2 | 1 |
-| IActorCombat | 6 | 8 (6 done; 2 with 3d) | 3 (done) | 0 | 0 | 0 |
+| IActorCombat | 6 | 8 (done) | 3 (done) | 0 | 0 | 0 |
 | ICrimeBridge | 1 | 0 | 2 | 0 | 0 | 0 |
 | IActorSpeech | 0 | 0 | 3 (done) | 0 | 0 | 0 |
 | IDialogueBridge | 1 | 0 | 0 | 1 | 0 | 1 |

@@ -47,9 +47,11 @@ void PerkService::OnUpdate(const UpdateEvent&) noexcept
     for (auto& [cSession, copy] : m_copies)
     {
         const uint32_t cForm = Utils::GetFormIdBySessionId(cSession);
-        if (cForm && cForm != copy.AppliedTo && m_bridge.ActorExists(cForm) && m_bridge.IsActorCopy(cForm))
+        if (cForm == copy.AppliedTo)
+            continue;
+        if (const auto cCopy = m_bridge.Copy(cForm))
         {
-            m_bridge.SetCopyPerks(cForm, copy.Content);
+            m_bridge.SetCopyPerks(*cCopy, copy.Content);
             copy.AppliedTo = cForm;
         }
     }

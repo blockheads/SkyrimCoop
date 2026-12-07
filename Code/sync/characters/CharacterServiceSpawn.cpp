@@ -176,7 +176,10 @@ void CharacterService::OnCharacterSpawn(const NotifyCharacterSpawn& acMessage) n
         m_actorBridge.EnableActor(actorFormId);
     }
 
-    m_actorBridge.SetActorValues(actorFormId, acMessage.InitialActorValues);
+    if (const auto cCopy = m_actorBridge.Copy(actorFormId))
+        m_actorBridge.SetActorValues(*cCopy, acMessage.InitialActorValues);
+    else
+        spdlog::debug("NotifyCharacterSpawn {:X}: {:X} is no copy, its initial values not applied", acMessage.SessionId, actorFormId);
 
     m_actorBridge.SetActorPlayer(actorFormId, acMessage.IsPlayer);
     if (acMessage.IsPlayer)

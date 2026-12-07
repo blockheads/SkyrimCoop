@@ -137,7 +137,7 @@ ActorStateService::Applied ActorStateService::TryApply(uint32_t aId) noexcept
         return {false, {}};
 
     const ActorStateFields cFields = m_actorBridge.GetActorStateFields(cFormId);
-    m_actorBridge.SetCopyActorStateFlags(cFormId,
+    m_actorBridge.SetCopyActorStateFlags(*cCopy,
                                          ActorStateRules::StandsWithOwner(part.Flags1, ActorStateRules::FromPart1(part.Flags1, cFields.Flags1),
                                                                           cPlayback.has_value(),
                                                                           !m_actorBridge.GetActorMount(cFormId) &&
@@ -145,10 +145,10 @@ ActorStateService::Applied ActorStateService::TryApply(uint32_t aId) noexcept
                                          ActorStateRules::FromPart2(part.Flags2, cFields.Flags2));
     // Its owner's noise, which the host's detection of it hears (stealth.md, "A player's noise").
     if (cFields.Noise != static_cast<int32_t>(part.Noise))
-        m_actorBridge.SetCopyNoise(cFormId, static_cast<int32_t>(part.Noise));
+        m_actorBridge.SetCopyNoise(*cCopy, static_cast<int32_t>(part.Noise));
     bool alphaApplied = true;
     if (!cFields.HasAlpha || std::fabs(cFields.Alpha - part.Alpha) > 1e-4f)
-        alphaApplied = m_actorBridge.SetCopyAlpha(cFormId, part.Alpha);
+        alphaApplied = m_actorBridge.SetCopyAlpha(*cCopy, part.Alpha);
     const WeaponState cWeapon = m_actorBridge.GetWeaponState(cFormId);
     // Waiting for its sync point, its hands come with it: an action now plays on the graph that point replaces.
     const bool cAwaitingPoint = m_world.GetGraphStreams().AwaitingPoint(cFormId);
@@ -220,9 +220,10 @@ void ActorStateService::ApplyFactions(uint32_t aId, const std::string& acBytes) 
 {
     const uint32_t cFormId = Utils::GetFormIdBySessionId(aId);
     Factions factions;
-    if (!cFormId || !m_actorBridge.IsActorCopy(cFormId) || !Wire::FromBytes(acBytes, factions))
+    const auto cCopy = m_actorBridge.Copy(cFormId);
+    if (!cCopy || !Wire::FromBytes(acBytes, factions))
         return;
-    m_actorBridge.SetActorFactions(cFormId, factions);
+    m_actorBridge.SetActorFactions(*cCopy, factions);
 }
 
 void ActorStateService::OnLocalRemoved(entt::registry& aRegistry, entt::entity aEntity) noexcept

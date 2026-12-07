@@ -558,6 +558,10 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   tests gone); `DamageActorHealth` and `ReactToAttack` wait for 3d (the held blow's site).
   Phase 3b: `IActorSpeech`'s three methods take a `CopyActor`; `GuestDialogue`'s four untested calls (a skipped
   line, a late answer's subtitle, the greeting's replay) now skip with a debug line when the NPC is not a copy.
+  Phase 3c: `IActorMovement` and `IActorAnimation`: a copy's movement, capsule, physics and graph-state load take a
+  `CopyActor` (`MovementService` makes one per driven copy).
+  Phase 3d: `IActorState`'s eight copy writes take a `CopyActor`; `DamageActorHealth` and `ReactToAttack` take an
+  `OwnedActor`, and a held blow whose actor is no longer this game's is dropped with a warning.
 - **2026-12-06: code audit cleanup** (`agent/code-audit`). Gone: the F3 debug views with ImGui (they took no input),
   38 port methods nothing called, `StillBridges`' stubs the fake overrides again, `BSTScatterTable` (now a read-only
   layout in `BSTHashMap.h`), `DInputHook` and the IAT hooks, libuv (the transport dials addresses only), the

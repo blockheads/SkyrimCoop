@@ -187,7 +187,7 @@ SCENARIO_METHOD(PartyOfTwo<>, "A copy holding the do-nothing package can be aske
     const uint32_t cCopy = OneCopy(party, guest, 0xA2C8E, "the copy appears");
 
     // Its owner's package is one the engine made: no id both games share, so it holds its own do-nothing.
-    guest.SetCopyAiFields(cCopy, {});
+    guest.SetCopyAiFields(*guest.Copy(cCopy), {});
     // Skyrim: a condition asks a live copy GetCurrentAIProcedure; a released one checks for a new package when it next loads.
     CHECK(guest.ReadsProcedure(cCopy));
     guest.SetActorCopy(cCopy, false);

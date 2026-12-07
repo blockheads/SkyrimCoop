@@ -1596,9 +1596,9 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         const auto it = Actors.find(aFormId);
         return it != Actors.end() && it->second.Dead ? it->second.KilledBy : 0;
     }
-    void ReactToAttack(uint32_t aVictimFormId, uint32_t aAttackerFormId) noexcept override
+    void ReactToAttack(const OwnedActor& acVictim, uint32_t aAttackerFormId) noexcept override
     {
-        Reactions.emplace_back(aVictimFormId, aAttackerFormId);
+        Reactions.emplace_back(acVictim.FormId(), aAttackerFormId);
     }
     // A player's progression (docs/design/dragonborn.md, "The party's calls"): what its natives write. Words are the
     // world's (form flags, in a save); souls, factions and spells each actor's; the rewards this game's player's.
@@ -1674,7 +1674,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         return it != Actors.end() && !it->second.Dead && (!it->second.InFurniture || it->second.BodiesLayer != 0);
     }
     Perks GetPlayerPerks() const noexcept override;
-    void SetCopyPerks(uint32_t aFormId, const Perks& acPerks) noexcept override;
+    void SetCopyPerks(const CopyActor& acCopy, const Perks& acPerks) noexcept override;
     // A character's step touches a trap (TESTrapHitEvent, as our hook on its VM sink 53999 takes it): its script's event,
     // a request to the host, or nothing (TrapRules). The engine itself deals no damage.
     void TouchesTrap(uint32_t aActor, uint32_t aTrap);
@@ -1950,9 +1950,9 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
             fields.CommanderId = it->second.Commander;
         return fields;
     }
-    void SetCopyAiFields(uint32_t aFormId, const ActorAiFields& acFields) noexcept override
+    void SetCopyAiFields(const CopyActor& acCopy, const ActorAiFields& acFields) noexcept override
     {
-        if (const auto it = Actors.find(aFormId); it != Actors.end())
+        if (const auto it = Actors.find(acCopy.FormId()); it != Actors.end())
         {
             // Its fight is SetCopyCombat's (a real controller), not these fields.
             const uint8_t cState = it->second.Ai.CombatState;
@@ -2218,7 +2218,12 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
             }
         });
     }
-    bool DamageActorHealth(uint32_t aFormId, uint32_t aAttackerFormId, float aDamage) noexcept override;
+    bool DamageActorHealth(const OwnedActor& acOwn, uint32_t aAttackerFormId, float aDamage) noexcept override
+    {
+        return DamageActorHealth(acOwn.FormId(), aAttackerFormId, aDamage);
+    }
+    // The engine's own hit (Actor::DamageHealth) on any actor: a test's or the fake's.
+    bool DamageActorHealth(uint32_t aFormId, uint32_t aAttackerFormId, float aDamage) noexcept;
     bool IsBleedingOut(uint32_t aFormId) const noexcept override;
     // The dying player's ragdoll comes to rest this many frames after its death (TESDeathEvent, dead).
     static constexpr uint32_t kDyingFrames = 30;
@@ -2243,7 +2248,12 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     float GetActorPermanentValue(uint32_t aFormId, int32_t aIndex) const noexcept override;
     float GetActorTemporaryValue(uint32_t aFormId, int32_t aIndex) const noexcept override;
     float GetActorBaseValue(uint32_t aFormId, int32_t aIndex) const noexcept override;
-    void SetActorValue(uint32_t aFormId, int32_t aIndex, float aValue) noexcept override;
+    void SetActorValue(const CopyActor& acCopy, int32_t aIndex, float aValue) noexcept override
+    {
+        SetActorValue(acCopy.FormId(), aIndex, aValue);
+    }
+    // The engine's own Actor::SetActorValue on any actor (a script's, a perk's): a test's or the fake's.
+    void SetActorValue(uint32_t aFormId, int32_t aIndex, float aValue) noexcept;
     void ForceActorValue(uint32_t aFormId, int32_t aForceMode, int32_t aIndex, float aValue) noexcept override;
     int32_t GetActorValueCount() const noexcept override { return 164; } // ActorValueInfo::kActorValueCount
     bool IsActorDisabled(uint32_t aFormId) const noexcept override;
@@ -2305,7 +2315,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     std::set<uint32_t> DestroyedNpcs; // NPC forms the collector destroyed: no longer found by id
     Inventory GetActorInventory(uint32_t aFormId) const noexcept override;
     void SetActorInventory(uint32_t aFormId, const Inventory& acInventory) noexcept override;
-    void SetActorValues(uint32_t aFormId, const ActorValues& acValues) noexcept override;
+    void SetActorValues(const CopyActor& acCopy, const ActorValues& acValues) noexcept override;
     bool OpenFollowerInventory(uint32_t aNpcFormId) noexcept override;
     std::vector<Followers::State> PartyFollowers;
     std::vector<Followers::Order> FollowerOrders;
@@ -2418,10 +2428,10 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     ActorStateFields GetActorStateFields(uint32_t aFormId) const noexcept override;
     // Actor::GetFactions / SetFactions over Factions (Skyrim.esm factions: mod 0).
     ::Factions GetActorFactions(uint32_t aFormId) const noexcept override;
-    void SetActorFactions(uint32_t aFormId, const ::Factions& acFactions) noexcept override;
-    void SetCopyActorStateFlags(uint32_t aFormId, uint32_t aFlags1, uint32_t aFlags2) noexcept override;
-    void SetCopyNoise(uint32_t aFormId, int32_t aNoise) noexcept override;
-    bool SetCopyAlpha(uint32_t aFormId, float aAlpha) noexcept override;
+    void SetActorFactions(const CopyActor& acCopy, const ::Factions& acFactions) noexcept override;
+    void SetCopyActorStateFlags(const CopyActor& acCopy, uint32_t aFlags1, uint32_t aFlags2) noexcept override;
+    void SetCopyNoise(const CopyActor& acCopy, int32_t aNoise) noexcept override;
+    bool SetCopyAlpha(const CopyActor& acCopy, float aAlpha) noexcept override;
     // Actor::SetActionValue (37711) as its engine calls it (a swing, a cast, the player's bump), with HookSetActionValue.
     void SetActionValue(uint32_t aFormId, int32_t aNoise) noexcept;
     void CopyEnterKillMove(const CopyActor& acCopy, uint32_t aKillerFormId) noexcept override;

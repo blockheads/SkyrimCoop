@@ -95,21 +95,22 @@ void FakeEngine::ForceActorValue(uint32_t aFormId, int32_t aForceMode, int32_t a
 
 // Each value listed; the others stay. As Actor::SetActorValues: a pool's maximum and current; any other value's base
 // made the current one, its maximum with it.
-void FakeEngine::SetActorValues(uint32_t aFormId, const ActorValues& acValues) noexcept
+void FakeEngine::SetActorValues(const CopyActor& acCopy, const ActorValues& acValues) noexcept
 {
-    const auto it = Actors.find(aFormId);
+    const uint32_t cFormId = acCopy.FormId();
+    const auto it = Actors.find(cFormId);
     if (it == Actors.end())
         return;
     const auto cPool = [](uint32_t aIndex) { return aIndex >= kHealth && aIndex <= kStamina; };
     for (const auto& [cIndex, cValue] : acValues.ActorMaxValuesList)
         if (cPool(cIndex))
-            ForceActorValue(aFormId, 0, cIndex, cValue);
+            ForceActorValue(cFormId, 0, cIndex, cValue);
     for (const auto& [cIndex, cValue] : acValues.ActorTemporaryValuesList)
         if (cPool(cIndex))
-            ForceActorValue(aFormId, 1, cIndex, GetActorValue(aFormId, cIndex) + cValue - GetActorTemporaryValue(aFormId, cIndex));
+            ForceActorValue(cFormId, 1, cIndex, GetActorValue(cFormId, cIndex) + cValue - GetActorTemporaryValue(cFormId, cIndex));
     for (const auto& [cIndex, cValue] : acValues.ActorValuesList)
         if (cPool(cIndex))
-            ForceActorValue(aFormId, 2, cIndex, cValue);
+            ForceActorValue(cFormId, 2, cIndex, cValue);
         else
-            SetActorValue(aFormId, cIndex, cValue);
+            SetActorValue(cFormId, cIndex, cValue);
 }
