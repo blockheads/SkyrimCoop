@@ -64,14 +64,6 @@ ClaimService::~ClaimService() noexcept
     }
 }
 
-std::optional<OwnedActor> ClaimService::Own(uint32_t aFormId) const noexcept
-{
-    const auto cSessionId = Utils::GetSessionIdByFormId(aFormId);
-    if (!cSessionId || m_actorBridge.IsActorCopy(aFormId))
-        return std::nullopt;
-    return OwnedActor(aFormId, *cSessionId);
-}
-
 std::optional<OwnedActor> Lease::Member(uint32_t aSessionId) const noexcept
 {
     if (!m_pRecord || !m_pRecord->pClaims || m_pRecord->Current != State::kHeld || !m_pRecord->pClaims->HeldIn(aSessionId, m_pRecord->ClaimId))
@@ -79,7 +71,11 @@ std::optional<OwnedActor> Lease::Member(uint32_t aSessionId) const noexcept
     const auto cMember = std::ranges::find(m_pRecord->Targets, aSessionId, &Lease::Target::SessionId);
     if (cMember == m_pRecord->Targets.end() || !cMember->Take)
         return std::nullopt;
-    return m_pRecord->pClaims->Own(Utils::GetFormIdBySessionId(aSessionId));
+    // The form is still that member's (a form id is reused once its actor is gone).
+    const uint32_t cFormId = Utils::GetFormIdBySessionId(aSessionId);
+    if (Utils::GetSessionIdByFormId(cFormId) != aSessionId)
+        return std::nullopt;
+    return m_pRecord->pClaims->m_actorBridge.Own(cFormId);
 }
 
 bool ClaimService::HeldIn(uint32_t aSessionId, uint32_t aClaimId) const noexcept
@@ -101,27 +97,33 @@ void Lease::Drop() noexcept
 
 Lease ClaimService::Borrow(uint8_t aKind, const OwnedActor& acFor, uint64_t aTick, std::vector<Lease::Target> aTargets) noexcept
 {
-    if (!m_transport.IsConnected())
+    // An actor in no session has nothing to claim for.
+    const auto cForId = Utils::GetSessionIdByFormId(acFor.FormId());
+    if (!m_transport.IsConnected() || !cForId)
+        return {};
+    // Its session id is this actor's, not a copy's the engine gave the same form id after.
+    const entt::entity cFor = EntityOf(*cForId);
+    if (cFor == entt::null || !m_world.all_of<LocalComponent, FormIdComponent>(cFor) || m_world.get<FormIdComponent>(cFor).Id != acFor.FormId())
         return {};
     // The same action again before its lease ended (a second swing in a running pair): the host answers a repeat with
     // nothing, and the first lease covers it.
     const bool cRepeat = std::ranges::any_of(m_leases, [&](const LeaseRecord& acpRecord) {
-        return !acpRecord->Returning && acpRecord->Kind == aKind && acpRecord->ForId == acFor.SessionId() &&
+        return !acpRecord->Returning && acpRecord->Kind == aKind && acpRecord->ForId == *cForId &&
                std::ranges::equal(acpRecord->Targets, aTargets, {}, &Lease::Target::SessionId, &Lease::Target::SessionId);
     });
     if (cRepeat)
         return {};
     ClaimRequest request;
     request.Kind = aKind;
-    request.ForId = acFor.SessionId();
+    request.ForId = *cForId;
     request.Tick = aTick;
-    request.Members.push_back({acFor.SessionId(), false, false}); // the acting actor: locked
+    request.Members.push_back({*cForId, false, false}); // the acting actor: locked
     for (const auto& cMember : aTargets)
         request.Members.push_back({cMember.SessionId, cMember.Take, cMember.DeathOnGiveBack});
     auto pRecord = std::make_shared<Lease::Record>();
     pRecord->pClaims = this;
     pRecord->Kind = aKind;
-    pRecord->ForId = acFor.SessionId();
+    pRecord->ForId = *cForId;
     pRecord->Tick = aTick;
     pRecord->Targets = std::move(aTargets);
     m_leases.push_back(pRecord);

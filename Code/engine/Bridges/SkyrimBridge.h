@@ -1,6 +1,6 @@
 #pragma once
 
-#include <core/OwnedActor.h>
+#include <core/ActorProof.h>
 #include <ports/IActorBridge.h>
 #include <ports/IFormBridge.h>
 #include <ports/IPlayerBridge.h>

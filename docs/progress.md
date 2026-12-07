@@ -552,6 +552,8 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   (`ClaimService::Borrow`, move-only, given back when let go) and what acts takes an `OwnedActor`
   (`ActorYieldPair`, `ActorPerformPlainly`); `KillMoveService` reads its lease's state, no claim messages. Same
   messages; the duo's three kill move scenarios pass. The plan for the rest: `docs/design/ownership.md`.
+  Phase 2: `OwnedActor` and `CopyActor` (`core/ActorProof.h`) hold a form id and are made only by the bridge
+  (`IActorIdentity::Own`, `Copy`) from the engine's flag; `ClaimService::Own` is gone. Lands on `feature/ownership`.
 - **2026-12-06: code audit cleanup** (`agent/code-audit`). Gone: the F3 debug views with ImGui (they took no input),
   38 port methods nothing called, `StillBridges`' stubs the fake overrides again, `BSTScatterTable` (now a read-only
   layout in `BSTHashMap.h`), `DInputHook` and the IAT hooks, libuv (the transport dials addresses only), the

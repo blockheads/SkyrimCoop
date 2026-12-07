@@ -31,6 +31,7 @@ private:
     struct Move
     {
         Lease Claim;
+        uint32_t ActorId{}; // the attacker's session id: its form id is its own only while they still match
         uint32_t ActorFormId{};
         uint32_t VictimFormId{};
         uint32_t ActionId{};
@@ -39,10 +40,13 @@ private:
     // A refused kill move's plain swing, once the yielded clip has left.
     struct Swing
     {
+        uint32_t ActorId{};
         uint32_t FormId{};
         uint32_t ActionId{};
         uint64_t Until{};
     };
+    // The attacker, if that form is still the actor the move began with and this game's.
+    [[nodiscard]] std::optional<OwnedActor> Attacker(uint32_t aSessionId, uint32_t aFormId) const noexcept;
     // True once the move is over here: its lease is let go.
     [[nodiscard]] bool Run(Move& aMove) noexcept;
     void EndPair(const Move& acMove) noexcept;
