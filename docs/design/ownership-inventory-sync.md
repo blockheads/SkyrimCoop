@@ -250,6 +250,29 @@ none of these but `SetObjectLock`). Paths are as of 3j.
 | ActorEquipShout, ActorUnequipShout, ActorResetEquipment, ActorEquipItem, ActorUnequipItem | COPY, done (3j) | InventoryService.cpp ApplyWorn, reached only from ApplyItems after its `Copy()`; ApplyWorn and CarryForEquip take the token (CarryForEquip's own copy test goes) |
 | ActorWearStack | OWNED, done (3j) | InventoryService.cpp: OnNotifyItemGift and WearPartyItem (this game's player); OnNotifyInventoryChanges (HostItems delivers `ToOwner`, or to the looter's own player): `Own()` before each, a warn when the owner changed in flight |
 
+### physics/IBodyBridge.h (classified in phase 6; not converted)
+Callers read in `Code/sync`, `Code/engine`, `Code/plugin`, `Code/harness` and `Code/tests` (the harness calls none).
+Classes are of a body (a `BodyKey`): AUTHORITY (this game is its `BodyAuthority`), FOLLOWER (another game is: its
+state placed here), EITHER, NOT-BODY. "Test" is the `BodyAuthority` test at the call today, if any.
+| method | class | evidence |
+|---|---|---|
+| Read, ReadTouching, ReferenceFormId | READ | const or reads; the only bridge calls behind a `GuestBodies` authority test (`ScriptKeyframed`, `Elsewhere`: `!Is(key, me)`, then `Read`) |
+| Drive | FOLLOWER | physics/BodyService.cpp Show (another game's frames, from the playback the keeper's `Hears` let through) and Apply (a copy's ragdoll rest); no test at the call: on the host's game there is no `BodyAuthority` in `BodyService` at all |
+| Glide, Place, Sleep, HoldAt | FOLLOWER | physics/BodyService.cpp PlaceRests: `RestPlacer`'s steps of another game's rest; no test at the call (`m_rests` is fed by the stream) |
+| RestRagdoll | FOLLOWER | physics/BodyService.cpp Apply: another game's ragdoll rest on a copy or this game's own corpse; the only test is per actor (`SimulatesActor(session)`, waiting), not per body |
+| Release | EITHER (an ownership change) | game/HostService.cpp EndPlayback (HostBodies' `EndPlayback`): a guest's states end and the host's own physics has the body again |
+| SetMoving | EITHER | `true` is the authority's act: physics/BodyService.cpp Apply (the keys `GuestBodies::Update` took: no test, its `Touch`/`Grab`/`Spread` just made it so) and engine/Bridges/HostEngineBodies.cpp TakeBodies (the host's engine reads a body awake; the engine has no `BodyAuthority`). `false` gives it up: GuestBodies Drop (authority lost) and Update (its rest), HostEngineBodies (rested) |
+| Forget | EITHER (an ownership change) | physics/BodyService.cpp Forget: on a take (this game becomes the authority), on a lost stream, from GuestBodies' confirm and HostService's EndPlayback |
+| KeepMotion, Settle | NOT-BODY authority (world state) | engine/Bridges/GuestEngineBodies.cpp PlaceAtHostRest / FreePlaced: a host's world state row placed on a guest; no `BodyAuthority` in the engine |
+| KnockDown, SetCopies | NOT-BODY | a copy's form id: BodyService KnockDown, Apply (the copies list) |
+| ForgetAll, SetReferences | NOT-BODY | session end (BodyService OnDisconnected, HostEngine teardown); id lookups (HostEngine, GuestEngine) |
+
+Result: no AUTHORITY-only method. The one authority act, `SetMoving(key, true)`, shares its method with giving a body
+up, and one caller (`HostEngineBodies`) is in the engine, which holds no `BodyAuthority`. The 6 FOLLOWER methods sit
+behind no authority test (the stream decides what they get), so a follower token would be a new per-body lookup and,
+on the host's game, a new authority to ask: both outside phase 6's rules. Of `GuestBodies.cpp`'s 14 `Is`/`Of` tests,
+none guards an acting bridge call (two guard `Read`; the rest route data). Phase 6 stops at this table.
+
 ## Part 2: check sites (Code/sync, non-test)
 
 Left out as not ownership tests: `on_construct/on_destroy/on_update<Local|Remote>` listeners and their handlers'
