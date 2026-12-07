@@ -2314,7 +2314,6 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     void ResetLeveledActor(uint32_t aFormId, uint32_t aPick);
     std::set<uint32_t> DestroyedNpcs; // NPC forms the collector destroyed: no longer found by id
     Inventory GetActorInventory(uint32_t aFormId) const noexcept override;
-    void SetActorInventory(uint32_t aFormId, const Inventory& acInventory) noexcept override;
     void SetActorValues(const CopyActor& acCopy, const ActorValues& acValues) noexcept override;
     bool OpenFollowerInventory(uint32_t aNpcFormId) noexcept override;
     std::vector<Followers::State> PartyFollowers;
@@ -2476,9 +2475,9 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     // Actor::SetWeaponDrawnEx: 37279 takes the draw (state 2 or 5), its own end comes WeaponClipFrames later; refused
     // on a copy on its owner's stream (1 or 4).
     uint32_t WeaponClipFrames = 4;
-    void SetActorWeaponDrawnEx(uint32_t aFormId, bool aDraw) noexcept override;
+    void SetActorWeaponDrawnEx(const CopyActor& acCopy, bool aDraw) noexcept override;
     // Actor::ShowWeaponDrawn: the weaponDraw or weaponSheathe event's result (42824, 37169), no action.
-    void ShowActorWeaponDrawn(uint32_t aFormId, bool aDrawn) noexcept override;
+    void ShowActorWeaponDrawn(const CopyActor& acCopy, bool aDrawn) noexcept override;
     // Items. The actor gets or loses some by itself (a script's AddItem, a sale, eating), as our hooks on
     // AddInventoryItem and RemoveItem: raised (InventoryChangeEvent) unless under ScopedInventoryOverride; the last of
     // a worn item comes off first (through UnEquipHook).

@@ -839,17 +839,19 @@ bool CrimeBridge::PartyIsCriminalTo(uint32_t aActorFormId) const noexcept
     return CriminalInterest(Cast<Actor>(TESForm::GetById(aActorFormId)));
 }
 
-void CrimeBridge::AskWitnesses(uint32_t aActorFormId) noexcept
+void CrimeBridge::AskWitnesses(const CopyActor& acActor) noexcept
 {
+    const uint32_t cActorFormId = acActor.FormId();
     // 41408 reads each high actor's fresh state (37758), which queues an update for a stale one.
     uint32_t seeing{};
-    if (auto* actor = Cast<Actor>(TESForm::GetById(aActorFormId)))
+    if (auto* actor = Cast<Actor>(TESForm::GetById(cActorFormId)))
         ProcessLists::Get()->RequestHighestDetectionLevelAgainstActor(actor, seeing);
 }
 
-bool CrimeBridge::Judge(uint32_t aActorFormId, const CrimeRequest& aRequest) noexcept
+bool CrimeBridge::Judge(const CopyActor& acActor, const CrimeRequest& aRequest) noexcept
 {
-    auto* actor = Cast<Actor>(TESForm::GetById(aActorFormId));
+    const uint32_t cActorFormId = acActor.FormId();
+    auto* actor = Cast<Actor>(TESForm::GetById(cActorFormId));
     auto* player = PlayerCharacter::Get();
     if (!player || !OtherPlayer(actor) || !actor->currentProcess)
         return false;
@@ -861,7 +863,7 @@ bool CrimeBridge::Judge(uint32_t aActorFormId, const CrimeRequest& aRequest) noe
         static VersionDbPtr<TGet> get(40641);
         if (!faction || !gold || actor->GetItemCountInInventory(gold) < get(player, faction))
             return false;
-        GuestScripts::ScopedCause cause(aActorFormId);
+        GuestScripts::ScopedCause cause(cActorFormId);
         HookPayFine(player, faction, aRequest.GoToJail, aRequest.RemoveStolenItems);
         return false;
     }
@@ -874,19 +876,19 @@ bool CrimeBridge::Judge(uint32_t aActorFormId, const CrimeRequest& aRequest) noe
     if (!target || (cChecks.SameCell && target->GetParentCellEx() != actor->GetParentCellEx()) ||
         (!cChecks.SameCell && !targetActor->currentProcess))
     {
-        spdlog::info("Party crime: actor {:X}, action {}: its target is {} here", aActorFormId,
+        spdlog::info("Party crime: actor {:X}, action {}: its target is {} here", cActorFormId,
                      static_cast<uint32_t>(aRequest.Action), target ? "elsewhere" : "not");
         return false;
     }
     // Recheck permission in the host's world; the guest's ownership information can be stale.
     if (cChecks.Ownership && target->IsAnOwner(player, true, false))
     {
-        spdlog::info("Party crime: actor {:X}, action {}, target {:X}: the party owns it", aActorFormId,
+        spdlog::info("Party crime: actor {:X}, action {}, target {:X}: the party owns it", cActorFormId,
                      static_cast<uint32_t>(aRequest.Action), target->formID);
         return false;
     }
     ScopedCriminal scope(actor);
-    GuestScripts::ScopedCause cause(aActorFormId);
+    GuestScripts::ScopedCause cause(cActorFormId);
     if (aRequest.Action == CrimeAction::ContainerTheft)
     {
         using TValue = uint32_t(TESObjectREFR*, ExtraContainerChanges::Entry*, int32_t, bool);
@@ -919,14 +921,14 @@ bool CrimeBridge::Judge(uint32_t aActorFormId, const CrimeRequest& aRequest) noe
             if (total > 0x7FFFFFFF)
                 return false;
         }
-        spdlog::info("Party crime: actor {:X}, container theft, target {:X}, value {}", aActorFormId, target->formID, total);
+        spdlog::info("Party crime: actor {:X}, container theft, target {:X}, value {}", cActorFormId, target->formID, total);
         if (total)
             RealSteal(player, target, nullptr, 0, static_cast<int32_t>(total), target->GetOwner(), aRequest.AllowWarning);
         return false;
     }
     if (aRequest.Action == CrimeAction::Pickpocket)
     {
-        spdlog::info("Party crime: actor {:X}, caught pickpocketing {:X}", aActorFormId, target->formID);
+        spdlog::info("Party crime: actor {:X}, caught pickpocketing {:X}", cActorFormId, target->formID);
         if (targetActor)
             RealPickpocket(player, targetActor, nullptr, 0);
         return false;
@@ -946,7 +948,7 @@ bool CrimeBridge::Judge(uint32_t aActorFormId, const CrimeRequest& aRequest) noe
     }
     if (!item || aRequest.Count > 0x7FFFFFFFu)
         return false;
-    spdlog::info("Party crime: actor {:X}, action {}, target {:X}, count {}", aActorFormId,
+    spdlog::info("Party crime: actor {:X}, action {}, target {:X}, count {}", cActorFormId,
                  static_cast<uint32_t>(aRequest.Action), target->formID, aRequest.Count);
     // A created item's target is its owner actor (40533), whose own owner is not the item's.
     auto* given = aRequest.Owner ? TESForm::GetById(ToGame(aRequest.Owner)) : nullptr;

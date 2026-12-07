@@ -163,8 +163,6 @@ struct PlayerCharacter : Actor
     // While held, a dying or dead player never reloads (fPlayerDeathReloadTime raised; 40748 counts it down).
     static void HoldDeathReload(bool aHold) noexcept;
 
-    void PayCrimeGoldToAllFactions() noexcept;
-
     // The player's map marker (40535): apWorldOrCell is the worldspace or interior cell it is in, never null.
     void SetWaypoint(NiPoint3* apPosition, TESForm* apWorldOrCell) noexcept;
     void RemoveWaypoint() noexcept;

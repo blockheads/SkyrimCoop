@@ -18,18 +18,18 @@ uint32_t SkyrimBridge::GetEquippedWeaponFormId(uint32_t aActorFormId, uint32_t a
     return pObject ? pObject->formID : 0;
 }
 
-void SkyrimBridge::SetActorWeaponDrawnEx(uint32_t aFormId, bool aDraw) noexcept
+void SkyrimBridge::SetActorWeaponDrawnEx(const CopyActor& acCopy, bool aDraw) noexcept
 {
-    Breadcrumbs::Record("SetActorWeaponDrawnEx", aFormId, static_cast<uint32_t>(aDraw));
-    Actor* pActor = GetActor(aFormId);
+    Breadcrumbs::Record("SetActorWeaponDrawnEx", acCopy.FormId(), static_cast<uint32_t>(aDraw));
+    Actor* pActor = GetActor(acCopy.FormId());
     if (pActor)
         pActor->SetWeaponDrawnEx(aDraw);
 }
 
-void SkyrimBridge::ShowActorWeaponDrawn(uint32_t aFormId, bool aDrawn) noexcept
+void SkyrimBridge::ShowActorWeaponDrawn(const CopyActor& acCopy, bool aDrawn) noexcept
 {
-    Breadcrumbs::Record("ShowActorWeaponDrawn", aFormId, static_cast<uint32_t>(aDrawn));
-    if (Actor* pActor = GetActor(aFormId))
+    Breadcrumbs::Record("ShowActorWeaponDrawn", acCopy.FormId(), static_cast<uint32_t>(aDrawn));
+    if (Actor* pActor = GetActor(acCopy.FormId()))
         pActor->ShowWeaponDrawn(aDrawn);
 }
 

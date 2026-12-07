@@ -74,7 +74,6 @@ public:
     uint32_t GetCastingSpellFormId(uint32_t aFormId, uint32_t aCastingSource) const noexcept override;
     void RemoveSpell(uint32_t aActorFormId, uint32_t aSpellFormId) noexcept override;
     bool IsBleedingOut(uint32_t aFormId) const noexcept override;
-    void PayCrimeGoldToAllFactions(uint32_t aFormId) noexcept override;
     uint32_t GetActiveMagicItemFormId(uint32_t aFormId, uint32_t aSlot) const noexcept override;
     uint32_t GetCombatTargetFormId(uint32_t aFormId) const noexcept override;
     uint32_t GetActorBaseFormId(uint32_t aFormId) const noexcept override;
@@ -92,11 +91,10 @@ public:
     std::vector<uint32_t> GetLoadedActorFormIds() const noexcept override;
     void SetActorValues(const CopyActor& acCopy, const ActorValues& acValues) noexcept override;
     Inventory GetActorInventory(uint32_t aFormId) const noexcept override;
-    void SetActorInventory(uint32_t aFormId, const Inventory& acInventory) noexcept override;
     Factions GetActorFactions(uint32_t aFormId) const noexcept override;
     void SetActorFactions(const CopyActor& acCopy, const Factions& acFactions) noexcept override;
-    void SetActorWeaponDrawnEx(uint32_t aFormId, bool aDraw) noexcept override;
-    void ShowActorWeaponDrawn(uint32_t aFormId, bool aDrawn) noexcept override;
+    void SetActorWeaponDrawnEx(const CopyActor& acCopy, bool aDraw) noexcept override;
+    void ShowActorWeaponDrawn(const CopyActor& acCopy, bool aDrawn) noexcept override;
     WeaponState GetWeaponState(uint32_t aFormId) const noexcept override;
     ActorStateFields GetActorStateFields(uint32_t aFormId) const noexcept override;
     void SetCopyActorStateFlags(const CopyActor& acCopy, uint32_t aFlags1, uint32_t aFlags2) noexcept override;

@@ -28,6 +28,7 @@ NOT-ACTOR / UNSURE. "guard" = the ownership test the caller makes before the cal
    - `dialogue/GuestDialogue.cpp:105,138,176,178` speech on `NpcSessionId()`'s form (copy by role only). Done (3b):
      `Copy()` before each, a debug line when there is none.
    - `crime/CrimeService.cpp:44,50,65,71` `Judge/AskWitnesses`; `death/DeathService.cpp:248` `SetSpectatorTarget`.
+     Crime done (3f): `Copy()` before each, a debug line and no judgment (not caught) when there is none.
    - `actorstate/ActorValueService.cpp:416` held blow applied later with no re-check (guard was at `:389`, frames before).
      Done (3d): `Own()` before it, a warn and the blow dropped when the actor is no longer this game's.
    - `mounts/MountService.cpp:409,412` `ActorHoldMount/ActorEndMountPair`.
@@ -101,7 +102,7 @@ Every acting call is in `AnimationSystem::Update`, reached only from `movement/M
 | ReanimateActor | COPY | comment; ActorValueService.cpp:579 |
 | ResumeActorAnimation | COPY | ActorValueService.cpp:584 |
 | DeleteActor | EITHER (copy; or an actor in no session: finding 3) | copy CharacterService.cpp:380 (:369), :415 (:407,:410); stranger :258 (:254), :299 |
-| PayCrimeGoldToAllFactions | UNSURE | no caller in Code/sync; no comment (engine's is PlayerCharacter's: Code/engine/PlayerCharacter.cpp:162) |
+| PayCrimeGoldToAllFactions | UNSURE (deleted, 3f) | no caller anywhere; PlayerCharacter's, its only use, went too |
 | SetActorBaseFormId | COPY | CharacterServiceSpawn.cpp:265 via ApplyNpcSnapshot (:143 after :142; :289 from :74) |
 | SetActorDisplayName | EITHER (owner's name on copy; host's quest name on own) | copy actorstate/ActorStateService.cpp:215 (guard :213); own CharacterServiceSpawn.cpp:282 (guard :281) |
 | SetActorBaseLevel | COPY | CharacterServiceLooks.cpp:106 (from :96 under :90, and Spawn :191), :113 (view :111) |
@@ -147,8 +148,8 @@ Not listed (no id): GetLoadedActorFormIds, CreateCustomActor.
 ### crime/ICrimeBridge.h
 | method | class | evidence |
 |---|---|---|
-| Judge | COPY (host: a guest's character) | crime/CrimeService.cpp:44,71; only guests' requests: crime/HostCrime.cpp:18-28. No guard in CrimeService |
-| AskWitnesses | COPY | comment ("this copy"); CrimeService.cpp:50,65 |
+| Judge | COPY (done) (host: a guest's character) | crime/CrimeService.cpp:44,71; only guests' requests: crime/HostCrime.cpp:18-28. No guard in CrimeService |
+| AskWitnesses | COPY (done) | comment ("this copy"); CrimeService.cpp:50,65 |
 | PartyIsCriminalTo | READ | const |
 Not id-first: UpdatePlayers(span of copies' form ids, CrimeService.cpp:157-159), LockCaught(attempt).
 
@@ -171,8 +172,8 @@ The Filters' callbacks take actor ids from the engine (not port calls into it).
 | method | class | evidence |
 |---|---|---|
 | IsWeaponDrawn, GetEquippedWeaponFormId, GetWeaponState | READ | const |
-| SetActorWeaponDrawnEx | COPY (in sync; name is general) | actorstate/ActorStateService.cpp:165 (guard :132), its only caller |
-| ShowActorWeaponDrawn | COPY | comment; ActorStateService.cpp:163 |
+| SetActorWeaponDrawnEx | COPY (done) (in sync; name is general) | actorstate/ActorStateService.cpp:165 (guard :132), its only caller |
+| ShowActorWeaponDrawn | COPY (done) | comment; ActorStateService.cpp:163 |
 
 ### magic/IActorMagic.h
 | method | class | evidence |
@@ -184,7 +185,7 @@ The Filters' callbacks take actor ids from the engine (not port calls into it).
 | InterruptCast | COPY (by intent; no guard) | MagicService.cpp:154, :238 |
 | GetCastingSpellFormId, GetActiveMagicItemFormId, GetActorActiveEffects, GetActorInventory, GetEffectsDrawnOn, IsPlayingEffectHitVisuals | READ | const |
 | RemoveSpell | EITHER (relayed to every other game, no test) | MagicService.cpp:437; HostMagic.cpp:21 (FromAnyone); sent for any target :401-417 |
-| SetActorInventory | UNSURE | no caller in Code/sync; no comment |
+| SetActorInventory | UNSURE (deleted, 3f) | no caller anywhere (Actor::SetActorInventory stays: CreationStart.cpp) |
 | EffectHasHitVisuals | NOT-ACTOR | a magic effect |
 | SetCopyEffects | COPY | comment; magic/EffectVisualsService.cpp:213 (guard :210) |
 | PlayEffectHitVisuals | COPY | EffectVisualsService.cpp:216 (guard :210) |

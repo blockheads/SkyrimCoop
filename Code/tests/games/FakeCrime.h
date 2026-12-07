@@ -132,13 +132,14 @@ struct FakeCrime final : ICrimeBridge
         for (const auto& warning : std::exchange(Warnings, {}))
             Confiscations.push_back({.Actor = warning.Thief, .Owner = warning.Owner, .ToActor = aOwnerActor});
     }
-    bool Judge(uint32_t aActor, const CrimeRequest& aRequest) noexcept override
+    bool Judge(const CopyActor& acActor, const CrimeRequest& aRequest) noexcept override
     {
-        Judged.emplace_back(aActor, aRequest);
+        const uint32_t cActor = acActor.FormId();
+        Judged.emplace_back(cActor, aRequest);
         if (aRequest.Action == CrimeAction::PayFine)
             PayFine(aRequest.Target);
         const auto cTarget = aRequest.TargetActor ? m_engine.Actors.find(Utils::GetFormIdBySessionId(aRequest.TargetActor)) : m_engine.Actors.end();
-        const auto cCriminal = m_engine.Actors.find(aActor);
+        const auto cCriminal = m_engine.Actors.find(cActor);
         const bool cActorTarget = cTarget != m_engine.Actors.end();
         const auto cChecks = CrimeRules::ChecksFor(aRequest.Action, cActorTarget);
         const bool cElsewhere = cActorTarget && cCriminal != m_engine.Actors.end() && cTarget->second.Cell != cCriminal->second.Cell;
@@ -154,14 +155,14 @@ struct FakeCrime final : ICrimeBridge
         // A warned theft returns before the witness loop (37556, then 37422 returns).
         const bool cWarned = SeenThefts && cTheft && aRequest.AllowWarning && TheftWarnings < 2;
         if (cTheft && !cWarned)
-            GiveWitnessesTheCrime(aActor);
+            GiveWitnessesTheCrime(cActor);
         if (SeenThefts && cTheft)
         {
             if (cWarned)
             {
                 ++TheftWarnings;
                 // Skyrim: 37556 names g_thePlayer; the bridge's swaps put the criminal's copy there (CrimeRules::Warned).
-                const uint32_t cWarned = CrimeRules::Warned<uint32_t>(FakeEngine::kPlayer, FakeEngine::kPlayer, aActor);
+                const uint32_t cWarned = CrimeRules::Warned<uint32_t>(FakeEngine::kPlayer, FakeEngine::kPlayer, cActor);
                 Warnings.push_back({cWarned, Stolen.empty() ? aRequest.Owner : Stolen.back().Owner});
             }
             else if (Gold.empty())
@@ -169,11 +170,11 @@ struct FakeCrime final : ICrimeBridge
             else
                 Gold.front().NonViolent += 5;
         }
-        return JudgeAction && JudgeAction(aActor, aRequest);
+        return JudgeAction && JudgeAction(cActor, aRequest);
     }
     // Skyrim: a witness's state of a copy goes stale, and an ask is answered by a later detection pass (crime.md).
     uint32_t Asks{};
-    void AskWitnesses(uint32_t) noexcept override
+    void AskWitnesses(const CopyActor&) noexcept override
     {
         ++Asks;
     }

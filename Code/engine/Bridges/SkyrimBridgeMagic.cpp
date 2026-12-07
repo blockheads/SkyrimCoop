@@ -126,14 +126,6 @@ Inventory SkyrimBridge::GetActorInventory(uint32_t aFormId) const noexcept
     return pActor->GetActorInventory();
 }
 
-void SkyrimBridge::SetActorInventory(uint32_t aFormId, const Inventory& acInventory) noexcept
-{
-    Breadcrumbs::Record("SetActorInventory", aFormId);
-    Actor* pActor = GetActor(aFormId);
-    if (pActor)
-        pActor->SetActorInventory(acInventory);
-}
-
 std::vector<uint32_t> SkyrimBridge::GetEffectsDrawnOn(uint32_t aFormId) const noexcept
 {
     Actor* pActor = GetActor(aFormId);
