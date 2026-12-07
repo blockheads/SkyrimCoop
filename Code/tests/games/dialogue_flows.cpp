@@ -1033,11 +1033,8 @@ SCENARIO_METHOD(PartyOfTwo<>, "A guest's engine ending its copy's line leaves th
 
 // dialogue-guest-barter-return-accepts-choice: the host's build after a greeting (35285) rolled a random topic's other
 // line, the same row on the guest's menu.
-SCENARIO("A topic's other line in the host's next list leaves the guest's menu taking picks", "[dialogue]")
+SCENARIO_METHOD(PartyOfTwo<>, "A topic's other line in the host's next list leaves the guest's menu taking picks", "[dialogue]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     Topics(party.Host());
     Topics(party.Guest());
     FakeDialogue& hostTalk = Dialogue(party.Host());
@@ -1065,11 +1062,8 @@ SCENARIO("A topic's other line in the host's next list leaves the guest's menu t
 
 // A row the guest's menu draws otherwise is refilled: the topic's new line said here before (grey, 35254's neverSaid),
 // or a line this game cannot build (the row goes, and a click on it would pick the next).
-SCENARIO("A topic's other line that changes the guest's rows refills its menu", "[dialogue]")
+SCENARIO_METHOD(PartyOfTwo<>, "A topic's other line that changes the guest's rows refills its menu", "[dialogue]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     Topics(party.Host());
     Topics(party.Guest());
     FakeDialogue& hostTalk = Dialogue(party.Host());
