@@ -1306,6 +1306,13 @@ SCENARIO("A host NPC gets up from a knockdown: its copy's ragdoll follows its ow
     // The copy gets up along its owner's streamed frames (58291): it stands near its owner's head, not held back (85 units).
     THEN("the copy's head rose with its owner's, whatever its own room held")
         CHECK(glm::distance(guest.Bodies.at(cHead).Flight.Body.Position, cOwners) < 25.f);
+    // Steered in every Havok step of a frame, not the first alone (duo 2026-12-06: knockdown-front-and-back's copy's
+    // bodies turned back 7 to 8 times a second, its own animation pulling them in the other step).
+    THEN("each frame its bodies end on the frames they were steered to")
+    {
+        INFO("up to " << guest.RagdollOffFrame << " units off");
+        CHECK(guest.RagdollOffFrame < 0.5f);
+    }
 }
 
 SCENARIO("A living ragdoll's reliable rest survives lost moving frames and is held until its owner gets up", "[physics][held-knock-rest]")
@@ -1741,6 +1748,42 @@ SCENARIO("An observer plays a held reference between frames, clear of the render
     CHECK(watched.SceneWritesDuringJobs == 0);
 }
 
+SCENARIO("A guest lets go of a held wheel: the host's 3D falls with its body though its engine left the node behind", "[physics]")
+{
+    // guest_pile_release_falls (duo 2026-12-06): the host's played wheel slept one frame as it was let go and woke into
+    // its fall; its 3D stayed off the cell's DynamicNode (25850), unwritten, 26 units over its body until the rest.
+    Party party(1, Plugins);
+    auto& holder = Party::Engine(party.Guest());
+    auto& held = BodyOf(party, party.Guest(), kBucket);
+    auto& watched = BodyOf(party, party.Host(), kBucket);
+    held.Flight.Floor = watched.Flight.Floor = kTable;
+    holder.Grabbed = kBucket;
+    party.As(party.Guest(), [&] { holder.Knock(kBucket, {0.f, 0.f, 0.f}); });
+    const auto cBegan = GameClock::Now();
+    const glm::vec3 cUp = held.Flight.Body.Position + glm::vec3(0.f, 0.f, 30.f);
+    party.Until([&] {
+        held.Flight.Body.Position = cUp;
+        held.Flight.Body.LinearVelocity = {};
+        return watched.Drives > 5 && std::chrono::duration<float>(GameClock::Now() - cBegan).count() > 0.3f;
+    }, "the host shows the guest's player holding it up");
+    REQUIRE(watched.Held);
+    holder.Grabbed.reset();
+    watched.NodeLeftBehind = watched.WokeUnheard = true;
+    float worst = 0.f;
+    party.Until([&] {
+        if (!watched.Held)
+            worst = std::max(worst, glm::distance(watched.NodePosition, watched.Flight.Body.Position));
+        return !held.Awake && watched.Rests > 0;
+    }, "the let go wheel rests on both games");
+    THEN("the host's 3D stayed on its body all the way down, written only where the engine left it")
+    {
+        INFO("the host's 3D up to " << worst << " units off its body");
+        CHECK(worst < BodyPrediction::kLeftBehind + 1.f);
+        CHECK(watched.NodeWrites > 0);
+        CHECK(watched.Replaced == 0);
+    }
+}
+
 SCENARIO("A body's left-behind scene node is repaired between frames through its rest", "[physics][body-scene-phase]")
 {
     Party party(1, Plugins);
@@ -1751,7 +1794,7 @@ SCENARIO("A body's left-behind scene node is repaired between frames through its
     Party::Engine(party.Host()).Knock(kBucket, {60.f, 0.f, 0.f});
     party.Until([&] { return !held.Awake && watched.Rests > 0; }, "the repaired reference settles on both games");
     REQUIRE(held.NodeWrites > 0);
-    CHECK(glm::distance(held.NodePosition, held.Flight.Body.Position) < PhysicsBodies::kLeftBehind);
+    CHECK(glm::distance(held.NodePosition, held.Flight.Body.Position) < BodyPrediction::kLeftBehind);
     CHECK(held.SceneWritesDuringJobs == 0);
     CHECK(watched.SceneWritesDuringJobs == 0);
 }

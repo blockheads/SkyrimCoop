@@ -94,6 +94,22 @@ went 21 units deeper into a head than in a game without a session (2026-11-01, `
 "Matches a game without co-op"). That holds with the node's `NiAVObject::Update` and the collision object's
 `kNotify` both left out: the write (vfunc 0x2B) itself does it.
 
+### A sleep and wake can leave it off the DynamicNode (read in IDA on 1.7.104, measured 2026-12-06)
+
+Read: a sleeping island's callback (`FOIslandActivationListener::islandDeactivatedCallback` 25850) takes each body's
+3D out of its cell's DynamicNode (`TESObjectCELL::GetDynamicNode` 19339: the cell 3D's child 4) and attaches it
+elsewhere in the cell (19413, read only at its call); the activation callback (25849 -> 25857) records the havok move
+and puts it back (directly, or through the task queue). Measured (`guest_pile_release_falls`, `body_trace`'s
+geometry `updated_frame`): the host's played cheese wheel, let go by the guest's player, read asleep for one frame and
+woke into its fall; from that frame its 3D was never updated again (its node and reference 26 units over its body for
+0.8 s, written only by the rest's place). Inferred, not read: that only DynamicNode's subtree is updated each frame,
+and that this wake reached no activation listener (no havok move either, so `PhysicsBodies` never watched it). Why
+the wake skipped the listener is not read. `body_trace` now reports `dynamic_node`.
+
+So a played body steered on its owner's frames (`BodyBridge::Drive`) has its node written where the engine left it
+behind (`FollowLeftBehind`, the same rule as `PhysicsBodies`: more than 1 unit or 0.01 rad off its body); a followed
+node is not written again (its contacts). GameTests "A guest lets go of a held wheel".
+
 ## Still in an awake island (measured, 2026-11-24)
 
 WarehouseTraps' falling rocks land in one island with the log trap's ropes (15 to 28 bodies), which never stop
@@ -584,6 +600,19 @@ real death replaced it, `docs/design/death.md`); the engine's side holds for any
     1 or 2 queues task 14 (`TaskQueueInterface::QueueEndKnockState`, 36918), and the task runs
     `AIProcess::EndKnockState` (39897: ragdoll keyframed or out of the world, knock state 0, the player's
     bleedout camera left). A graph that never sends `GetUpEnd` leaves the actor at 6 for good.
+  - **A copy is driven in every Havok step (read in IDA on 1.7.104, measured 2026-12-06).** Read:
+    `GraphPhysicsStepListener::prePhysics` (slot 1 of the step listener, `0x140BC9854`) runs
+    `BShkbAnimationGraph::UpdateRagdollPrePhysics` (63562) on each listed graph before every Havok step, and 63562
+    calls `driveToPose` (58291) or `driveWithoutAnimation` (58292). In 58291, while the output's rigid body track (4,
+    `+0xC8`) is on, `hkaRagdollRigidBodyController_driveToPose` (`0x140BF0FE0`, our name) runs
+    `hkaKeyFrameHierarchyUtility_applyKeyFrame` (`0x140C452C0`), which pulls each body toward this game's own
+    animation pose. Measured (`knockdown-front-and-back`, a log in our 58291 hook): two calls in most game frames, back
+    to back on one thread (0 to 1 ms apart); lying the driver read powered on and rigid body off, getting up (state 6)
+    powered off and rigid body on. The owner's frames came once a frame, so the first call steered to them and the
+    second ran with none: its own animation pulled the bodies back, and they turned back 6 to 8 times a second
+    (±1.3 units), against 3 or 4 on the owner. Inferred, not read: that the step count per frame is Havok's fixed
+    step against the frame time. Now every step of a frame steers to that frame's frames again, moved on by their
+    velocities (`RagdollPending::TakeStep`); a frame with none repeats nothing.
 - **A kill move's victim copy keeps its ragdoll** (read in IDA and measured 2026-11-18). The victim state sends the
   graph event `AddRagdollToWorld` at the pair's start (`AddRagdollHandler` 42873: the 3D's collision, its ragdoll's
   bodies included, into the cell's world, biped layer 8; `RemoveRagdollHandler` 42877 takes it out with

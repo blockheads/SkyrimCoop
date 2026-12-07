@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstring>
 #include <functional>
+#include <utility>
 #include <vector>
 
 // A 3D node's physics, as far as reading and moving its bodies (CommonLibSSE-NG bhkNiCollisionObject, bhkWorldObject,
@@ -187,6 +188,11 @@ constexpr float cHavokToGame = 1.f / 0.0142875f;
 // object's vfunc 0x2B, bhkCollisionObject 0x140E972C0, through 78382), which a keyframed body never gets; kSetLocal on
 // for it (a keyframed body's collision object has it off: 78182).
 void FollowBody(bhkNiCollisionObject& aCollision) noexcept;
+// FollowBody only when the engine left its node behind (BodyPrediction::NodeLeftBehind): a sleeping island's 3D leaves
+// the cell's DynamicNode (25850) and a wake may not put it back (physics.md). True when it wrote.
+bool FollowLeftBehind(bhkNiCollisionObject& aCollision) noexcept;
+// A node's world pose, its rotation (row-major) as a quaternion as a body reads.
+[[nodiscard]] std::pair<glm::vec3, glm::quat> NodePose(const NiAVObject& acNode) noexcept;
 
 // A rigid body's read (sync/physics/BodyRead.h), under its world's read lock.
 [[nodiscard]] bool ReadBody(const bhkWorldObject& acBody, BodyRead& aRead) noexcept;

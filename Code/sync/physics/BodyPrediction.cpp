@@ -67,6 +67,12 @@ bool FallsFreely(const glm::vec3& acPreviousVelocity, const glm::vec3& acVelocit
     return std::abs(cAcceleration.x) < cTolerance && std::abs(cAcceleration.y) < cTolerance &&
            std::abs(cAcceleration.z - aGravity) < cTolerance;
 }
+bool NodeLeftBehind(const BodyFrame& acNode, const BodyFrame& acBody) noexcept
+{
+    const auto cApart = Between(acNode, acBody);
+    return cApart.Distance > kLeftBehind || cApart.Angle > kLeftBehindAngle;
+}
+
 bool LeftRest(const BodyFrame& acNow, const BodyFrame& acWoke) noexcept
 {
     constexpr float cDistance = 2.f;

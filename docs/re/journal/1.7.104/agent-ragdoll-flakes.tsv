@@ -1,0 +1,25 @@
+time	op	id	rva	item
+2026-12-06T19:24:53Z	read	58291	0xac6fb0	{"name": "hkbRagdollDriver::driveToPose"}
+2026-12-06T19:26:05Z	read	64100	0xbf0fe0	{"name": "sub_140BF0FE0"}
+2026-12-06T19:26:12Z	name	64100	0xbf0fe0	{"addr": "0x140bf0fe0", "name": "hkaRagdollRigidBodyController_driveToPose"}
+2026-12-06T19:26:12Z	name	65268	0xc452c0	{"addr": "0x140c452c0", "name": "hkaKeyFrameHierarchyUtility_applyKeyFrame"}
+2026-12-06T19:26:12Z	name	64103	0xbf1240	{"addr": "0x140bf1240", "name": "hkaRagdollRigidBodyController_setBoneWeights"}
+2026-12-06T19:26:12Z	read	64103	0xbf1240	{"name": "hkaRagdollRigidBodyController_setBoneWeights"}
+2026-12-06T19:28:01Z	read	25857	0x3fd450	{"name": "hkpRigidBody::OnActivated__our_name_"}
+2026-12-06T19:28:59Z	read	25952	0x401ce0	{"name": "sub_140401CE0"}
+2026-12-06T19:29:27Z	read		0x3fd19b	{"name": "FOIslandActivationListener::islandDeactivatedCallback"}
+2026-12-06T19:30:16Z	read	19339	0x2d4580	{"name": "sub_1402D4580"}
+2026-12-06T19:30:17Z	read	19413	0x2d77d0	{"name": "sub_1402D77D0"}
+2026-12-06T19:30:22Z	name	19339	0x2d4580	{"addr": "0x1402D4580", "name": "TESObjectCELL_GetDynamicNode"}
+2026-12-06T19:30:22Z	name	19413	0x2d77d0	{"addr": "0x1402D77D0", "name": "TESObjectCELL_AttachReference3D"}
+2026-12-06T19:30:22Z	name	25952	0x401ce0	{"addr": "0x140401CE0", "name": "bhkRigidBody_FreezeKeyframedWriteNode"}
+2026-12-06T19:30:27Z	comment	19339	0x2d4580	{"addr": "0x1402D4580", "comment": "TESObjectCELL::GetDynamicNode (19339, our name): cell->loadedData(+0x130)->cell3D(+8)->children[4] (CELL_NODE_TYPE kDynamic), else null. Read 2026-12-06."}
+2026-12-06T19:30:27Z	comment	19413	0x2d77d0	{"addr": "0x1402D77D0", "comment": "(19413, our name, inferred from its caller) Attaches a reference's 3D in its cell. islandDeactivatedCallback (25850) calls it (cell, ref, 0) for a body whose 3D sits under the cell's DynamicNode: the sleeping reference's 3D leaves DynamicNode. Not read in full."}
+2026-12-06T19:30:27Z	comment	25952	0x401ce0	{"addr": "0x140401CE0", "comment": "(25952, our name) Not on the drag/pile path: sets a body keyframed (4) and deactivated, writes its node once from the body (78382) and zeroes its velocities."}
+2026-12-06T19:30:27Z	comment		0x3fcf8f	{"addr": "0x1403fcf8f", "comment": "A sleeping island's body whose 3D parent is the cell's DynamicNode (19339): its 3D is attached elsewhere in the cell (19413), so the per-frame scene update stops writing its node from its body until an island activation (25857) moves it back under DynamicNode. Read 2026-12-06 (pile release, physics.md)."}
+2026-12-06T19:38:02Z	comment		0xac8055	{"addr": "0x140ac8055", "comment": "While the rigid body track (+0xC8, output track 4) is on: hkaRagdollRigidBodyController::driveToPose sets every ragdoll body's velocities toward this game's own animation pose (hkaKeyFrameHierarchyUtility applyKeyFrame), each call. A copy's steer after 58291 overrides them only in the updates it has a frame for (knockdown get-up, read 2026-12-06)."}
+2026-12-06T19:38:02Z	comment	64100	0xbf0fe0	{"addr": "0x140bf0fe0", "comment": "hkaRagdollRigidBodyController::driveToPose (our name; Havok 2010 hkaRagdollRigidBodyController): (controller, dt, poseLocal, worldFromModel, output) -> hkaKeyFrameHierarchyUtility::applyKeyFrame (0x140C452C0): velocities that pull each body toward the pose. Called from hkbRagdollDriver::driveToPose (58291) at 0x140AC8055. Read 2026-12-06."}
+2026-12-06T20:16:28Z	read		0xbcaa96	{"name": "BShkbAnimationGraph::UpdateRagdollPrePhysics"}
+2026-12-06T20:16:33Z	read		0xbd3c92	{"name": "BShkbAnimationGraph::Func6_63625"}
+2026-12-06T20:16:37Z	read		0xbc98a5	{"name": "GraphPhysicsStepListener::prePhysics"}
+2026-12-06T20:16:52Z	comment		0xbc9854	{"addr": "0x140bc9854", "comment": "GraphPhysicsStepListener slot 1 (prePhysics): UpdateRagdollPrePhysics (63562) on each listed graph, once per Havok step. Measured 2026-12-06 (knockdown-front-and-back, a copy's driveToPose hook): two calls in most game frames, the second in the same frame on the same thread. So a ragdoll's driveToPose (58291) and its controllers run every step, not every frame."}

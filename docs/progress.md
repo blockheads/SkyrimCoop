@@ -582,6 +582,15 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   `fus-ro-dah-guest-hits-host`, `guest-drags-dead-host` (`bugs.md`, "Found by the timed run of 2026-12-03"). The duo
   lock no longer caps a keeper's hold while a batch of its checkout is joined (`capped_hold`): `duo --keep-running`
   then `scenario` was taken from 15 min in.
+- **2026-12-06: the audit's ragdoll flows.** A copy's ragdoll is driven in every Havok step (63562 from the step
+  listener's prePhysics, two in most frames), and getting up its own rigid body controller pulls it toward its own
+  animation in each: only the first step was steered, so its bodies shook. Every step of a frame now steers to that
+  frame's frames (`RagdollPending::TakeStep`; physics.md, "A copy is driven in every Havok step"). The host's played
+  wheel whose island slept and woke unheard was left off the DynamicNode, its 3D frozen while the body fell (25850);
+  the bridge now writes such a node as it steers (`FollowLeftBehind`; physics.md, "A sleep and wake can leave it off the
+  DynamicNode"). Test side: the drag's check compares the copy with the owner's bones now, its aim tries diagonals,
+  the pile trial walks to distances (a timed walk fell short). `knockdown-front-and-back` and `guest-drags-dead-host`
+  3 of 3; two GameTests flows.
 - **2026-12-05: the timed run's remaining duo flows.** A guest's console line naming a quest of its own (one its
   player's scripts started, or one per player) runs on its game: `setstage 2BA16 100` went to the host since
   `40ce2524e`, which started its own PlayerWerewolfQuest, and the guest never changed back

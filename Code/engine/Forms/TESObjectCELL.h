@@ -8,6 +8,7 @@ struct TESWorldSpace;
 struct BGSEncounterZone;
 struct LoadedCellData;
 struct NavMeshArray;
+struct NiNode;
 #include <ExtraData/ExtraDataList.h>
 
 struct TESObjectCELL : TESForm
@@ -60,11 +61,14 @@ struct TESObjectCELL : TESForm
 
     struct LoadedCellData
     {
-        uint8_t pad0[0x160];
+        uint8_t pad0[0x8];
+        NiNode* cell3D; // 08: its children by CELL_NODE_TYPE, kDynamic (4) the moving references' (19339)
+        uint8_t pad10[0x160 - 0x10];
         BGSEncounterZone* encounterZone;
         uint8_t pad168[0x17C - 0x168];
         bool fullyLoaded; // 17C: TESCellFullyLoadedEvent sent (19146), its references all in
     };
+    static_assert(offsetof(LoadedCellData, cell3D) == 0x8);
     static_assert(offsetof(LoadedCellData, encounterZone) == 0x160);
     static_assert(offsetof(LoadedCellData, fullyLoaded) == 0x17C);
 

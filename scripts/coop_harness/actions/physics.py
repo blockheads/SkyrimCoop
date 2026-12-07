@@ -500,13 +500,19 @@ class PhysicsActions:
         def lies_as_owner():
             if trace:
                 trace.take()
+            # Against the owner's bones now: a resting ragdoll's powered joints can still turn one a few degrees, and
+            # another game's rest (a drag's) can move it (duo 2026-12-06: bone 13 turned 3 degrees after its rest).
+            now = ctx.ragdoll_of(owner, actor)
+            if any(b["awake"] for b in now):
+                apart["now"] = "the owner's ragdoll woke again"
+                return False
             bodies = ctx.ragdoll_of(other, copy)
             if owner_dead and not ctx.is_dead(ctx.actor_snapshot(other, copy)):
                 apart["now"] = "the owner's actor is dead and the copy lives"
                 return False
             # What a person sees too: each bone on its body, and the bones where the owner's lie.
-            apart["now"] = "; ".join(filter(None, [ctx.ragdoll_apart(rest, bodies), ctx.bones_off_bodies(bodies, "the copy's"),
-                                                    ctx.bones_apart(rest, bodies)]))
+            apart["now"] = "; ".join(filter(None, [ctx.ragdoll_apart(now, bodies), ctx.bones_off_bodies(bodies, "the copy's"),
+                                                    ctx.bones_apart(now, bodies)]))
             return not apart["now"]
         try:
             ctx.wait_for(f"[{where}] the copy {copy:X} lies as the {who}'s body ({len(rest)} bones)", lies_as_owner, 10)

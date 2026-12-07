@@ -29,7 +29,8 @@ def _grid(bases, columns, first=120, spacing=32):
 # What a trial stages: items as (base to spawn or "ref:<id>" of the cell's own, units along the lane, units across),
 # the height they drop from (above the tallest item's centre: a cabbage set 6 units up was in the floor and shot out
 # sideways), and how long the player walks. `group`: held to vanilla as a whole (a pile's objects
-# trade places run to run), not object by object.
+# trade places run to run), not object by object. `moves`: (buttons, seconds) carrying the grabbed item, or (buttons,
+# seconds, {"far_xy" or "near_xy": units}) walked until the player is that far across from where the moves began.
 TRIALS = {
     "push_line": {"items": [("ref:32AFE", 120, 0), ("ref:32AFF", 170, 0)], "lift": 20, "walk": 1.5},
     "push_mixed": {"items": [(CHEESE_WHEEL, 120, 0), (CABBAGE, 165, 0), (BUCKET, 215, 0)], "lift": 8, "walk": 2.0},
@@ -47,7 +48,8 @@ TRIALS = {
     # As the playtest's (2026-11-16): the top wheel of a stack in a pile of wheels, carried forward through the pile and
     # back (`moves`), lifted, held still over the stack and let go.
     "pile_carry_release": {"items": [(CHEESE_WHEEL, 100, 0), (CHEESE_WHEEL, 100, 0, 16)] + _grid([CHEESE_WHEEL] * 4, columns=2, first=135, spacing=34),
-                           "lift": 8, "walk": 0, "grab": 1, "moves": [(["forward"], 0.5), (["back"], 0.4)], "hold": 1.5, "group": True},
+                           "lift": 8, "walk": 0, "grab": 1, "moves": [(["forward"], 0.5, {"far_xy": 165}), (["back"], 0.4, {"near_xy": 87})],
+                           "hold": 1.5, "group": True},
     # Picked up and dropped on a pile: the first item grabbed, lifted (`raise` degrees, before the walk: `lift_first`),
     # carried over the pile, held still there and let go, so it falls onto a pile asleep (docs/re/systems/physics.md,
     # "A body landing on a sleeping pile"). A bucket onto a tavern pile, a cheese wheel onto wheels, a cabbage onto
@@ -185,8 +187,12 @@ class CollisionActions:
                     ctx.turn_to(walker, pitch=pitch - trial.get("raise", 12), rate=30, keep=[{"holding": held_id}], name="lifts it")
                 if trial.get("lift_first"):
                     lifts()
-                for buttons, seconds in trial.get("moves", []):
-                    ctx.carry(walker, held_id, buttons, seconds)
+                # A move with a distance walks until the player is that far across from where the moves began (a timed
+                # walk fell short after a slow frame: duo 2026-12-06, 75 units of the usual 155 to 180).
+                moves_from = ctx.my_position(walker)
+                for buttons, seconds, *goal in trial.get("moves", []):
+                    until = [{kind: ["player", list(moves_from), d]} for kind, d in goal[0].items()] if goal else None
+                    ctx.carry(walker, held_id, buttons, seconds * 3 if goal else seconds, until=until)
                 if not trial.get("lift_first"):
                     lifts()
                 ctx.carry(walker, held_id, [], trial["hold"])

@@ -639,6 +639,9 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         // (docs/re/systems/physics.md). A node write on a body the engine already followed re-places the body, which
         // loses its contacts (the bucket that sank into a head): counted in Replaced.
         bool NodeLeftBehind = false;
+        // Its island slept and woke with no activation listener run (25849/25857): no havok move reported, its 3D left
+        // off the cell's DynamicNode (25850), so NodeLeftBehind too (guest_pile_release_falls, duo 2026-12-06).
+        bool WokeUnheard = false;
         glm::vec3 NodePosition{};
         glm::quat NodeRotation{1.f, 0.f, 0.f, 0.f};
         size_t NodeWrites = 0;
@@ -659,6 +662,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         size_t MoveRows = 0;  // world state move rows written into its 3D (GuestEngine::PlaceAtHostRest)
         uint64_t Tick = 0;    // the host's: where its flight is
         uint32_t RagdollOf = 0; // an actor's ragdoll body: its animation drives it while the actor lives
+        std::optional<glm::vec3> SteeredTo; // a copy's ragdoll body: the frame its last steer took it to
         std::optional<glm::vec3> RestAt; // a copy's ragdoll body: its owner's rest it is being taken to
         glm::quat RestTurn{1.f, 0.f, 0.f, 0.f};
         // A copy's ragdoll body awake that nothing steered: its joints settle it off where it was put, until Havok
@@ -673,11 +677,16 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         bool KeptAwake = false;
     };
     float RagdollJump = 0.f;   // the furthest a steer took one of its bodies in a frame
+    float RagdollOffFrame = 0.f; // getting up: the furthest a copy's body ended a frame it was steered in from its frame
     // How long an actor takes to get up (knock states 5 and 6), and how fast its get-up moves its ragdoll's bodies.
     static constexpr double kRisingMs = 600.0;
     static constexpr float kRisingSpeed = 200.f;
     // Where its animation has that ragdoll body once it stands.
     [[nodiscard]] glm::vec3 StandingPose(uint32_t aFormId, uint8_t aIndex) const;
+    // Havok steps a frame (63562 from prePhysics each): a copy's ragdoll is driven in each (duo 2026-12-06: two in most).
+    static constexpr int kStepsPerFrame = 2;
+    // One step of its get-up animation pulling that body toward StandingPose (58291's rigid body controller).
+    void PullToStanding(uint32_t aFormId, uint8_t aIndex, Body& aBody, float aSeconds) const;
     // Lying no longer: with a ragdoll its bodies stay simulated while it gets up (Rising).
     void StandUp(uint32_t aFormId);
     // Its knock state as ActorState's: 1 lying, 6 getting up, 0 standing.

@@ -182,6 +182,28 @@ void FollowBody(bhkNiCollisionObject& aCollision) noexcept
         pNode->Update();
 }
 
+std::pair<glm::vec3, glm::quat> NodePose(const NiAVObject& acNode) noexcept
+{
+    glm::mat3 rotation;
+    for (int row = 0; row < 3; ++row)
+        for (int column = 0; column < 3; ++column)
+            rotation[column][row] = acNode.world.rotate[row][column];
+    const auto& cAt = acNode.world.translate;
+    return {glm::vec3(cAt.x, cAt.y, cAt.z), glm::quat_cast(rotation)};
+}
+
+bool FollowLeftBehind(bhkNiCollisionObject& aCollision) noexcept
+{
+    BodyRead read;
+    if (!aCollision.sceneObject || !aCollision.body || !ReadBody(*aCollision.body, read))
+        return false;
+    const auto [cPosition, cRotation] = NodePose(*aCollision.sceneObject);
+    if (!BodyPrediction::NodeLeftBehind({.Position = cPosition, .Rotation = cRotation}, {.Position = read.Position, .Rotation = read.Rotation}))
+        return false;
+    FollowBody(aCollision);
+    return true;
+}
+
 bool ReadBody(const bhkWorldObject& acBody, BodyRead& aRead) noexcept
 {
     const hkpRigidBody* pBody = acBody.referencedObject;

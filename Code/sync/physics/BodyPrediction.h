@@ -59,6 +59,11 @@ constexpr bool StillToSleep(bool aDynamic, float aSpeed, float aTurnSpeed) noexc
 // Whether a woken body has left where it woke (physics.md, "Woken still"): its pose past the send limits
 // (BodySendLimits: 2 units, 0.05 rad). Skyrim wakes islands it never moves, with velocity bursts that go nowhere.
 [[nodiscard]] bool LeftRest(const BodyFrame& acNow, const BodyFrame& acWoke) noexcept;
+// Whether a dynamic body's node was left behind by the engine (physics.md, "A flying body's node is sometimes left
+// behind"): followed, it sits on the body to 0.1 units. Writing a followed node again re-places the body, losing its contacts.
+constexpr float kLeftBehind = 1.f;
+constexpr float kLeftBehindAngle = 0.01f; // radians
+[[nodiscard]] bool NodeLeftBehind(const BodyFrame& acNode, const BodyFrame& acBody) noexcept;
 
 // A body at rest by its own motion (physics-sync.md, "One rule"): within kDistance and kAngle of one pose for kMs,
 // whatever Havok's island says (an animated body or a character beside it keeps the island awake).

@@ -140,7 +140,7 @@ void ApplyBodies(Actor& aCopy, hkbRagdollDriver& aDriver)
     std::vector<RagdollPending::Drive> bodies;
     {
         std::scoped_lock lock(s_bodyLock);
-        bodies = s_bodies.Take(aCopy.formID);
+        bodies = s_bodies.TakeStep(aCopy.formID, NowMs());
     }
     if (!aCopy.IsDead() && !KnockReplay::BodiesSimulated(aCopy.actorState.GetKnockState()))
         return;

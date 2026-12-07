@@ -59,6 +59,16 @@ float FakeEngine::HeadingOf(const glm::quat& acRotation) noexcept
     return cHeading < 0.f ? cHeading + 6.28318531f : cHeading;
 }
 
+void FakeEngine::PullToStanding(uint32_t aFormId, uint8_t aIndex, Body& aBody, float aSeconds) const
+{
+    const glm::vec3 cTo = StandingPose(aFormId, aIndex) - aBody.Flight.Body.Position;
+    const float cStep = kRisingSpeed * aSeconds;
+    const glm::vec3 cMove = glm::length(cTo) > cStep ? glm::normalize(cTo) * cStep : cTo;
+    aBody.Flight.Body.Position += cMove;
+    if (aSeconds > 0.f)
+        aBody.Flight.Body.LinearVelocity = cMove / aSeconds;
+}
+
 glm::vec3 FakeEngine::StandingPose(uint32_t aFormId, uint8_t aIndex) const
 {
     const auto& cActor = Actors.at(aFormId);
@@ -149,6 +159,7 @@ void FakeEngine::DriveCopyRagdoll(uint32_t aCopy, const std::vector<RagdollPendi
         if (!cPlan.Place)
             RagdollJump = std::max(RagdollJump, glm::distance(body.Flight.Body.Position, cTarget.Position));
         body.RestAt.reset();
+        body.SteeredTo = cTarget.Position;
         body.Flight.Body.Position = cTarget.Position;
         body.Flight.Body.Rotation = cTarget.Rotation;
         body.Flight.Body.LinearVelocity = cTarget.LinearVelocity;
@@ -390,6 +401,11 @@ bool FakeEngine::Drive(const BodyFrame& acFrame, uint32_t aCopyFormId, bool aHel
     body.Flight.Body.Rotation = acFrame.Rotation;
     body.Flight.Body.LinearVelocity = aHeld ? glm::vec3{} : acFrame.LinearVelocity;
     body.Flight.Body.AngularVelocity = aHeld ? glm::vec3{} : acFrame.AngularVelocity;
+    // Held: keyframed, its node written by the bridge (FollowBody); simulated, by the engine, and by the bridge where
+    // the engine left it behind (FollowLeftBehind).
+    if (!aHeld && body.NodeLeftBehind && BodyPrediction::NodeLeftBehind({.Position = body.NodePosition, .Rotation = body.NodeRotation},
+                                                                         body.Flight.Body))
+        ++body.NodeWrites;
     body.SceneWritesDuringJobs += !AtMainLoop;
     body.NodePosition = acFrame.Position;
     body.NodeRotation = acFrame.Rotation;
@@ -680,7 +696,7 @@ std::vector<uint32_t> FakeEngine::TakeMovedReferences() noexcept
     std::vector<uint32_t> moved;
     for (auto& [cKey, body] : Bodies)
     {
-        const bool cWoke = body.Awake && !body.Held && !(body.KeptAwake && body.ReportedAwake);
+        const bool cWoke = body.Awake && !body.Held && !(body.KeptAwake && body.ReportedAwake) && !body.WokeUnheard;
         body.ReportedAwake = body.Awake && !body.Held;
         if (cWoke && std::ranges::find(moved, ReferenceOf(cKey)) == moved.end())
             moved.push_back(ReferenceOf(cKey));

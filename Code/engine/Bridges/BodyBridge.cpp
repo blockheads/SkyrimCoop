@@ -3,6 +3,7 @@
 #include <Bridges/PlacedByGame.h>
 #include <Bridges/ReferenceBodies.h>
 #include <physics/BodyGroups.h>
+#include <physics/BodyLog.h>
 #include <Havok/bhkCollision.h>
 #include <Havok/Ragdoll.h>
 #include <AI/AIProcess.h>
@@ -357,7 +358,12 @@ bool BodyBridge::Drive(const BodyFrame& acFrame, uint32_t aCopyFormId, bool aHel
         if (glm::distance(read.Position, acFrame.Position) <= BodyTolerances::kPlaceFar)
         {
             const auto cSteer = BodyPrediction::Follow(read.Position, read.Rotation, acFrame, m_frameSeconds);
-            return SteerBody(*cFound.pBody, cSteer.Linear, cSteer.Angular);
+            if (!SteerBody(*cFound.pBody, cSteer.Linear, cSteer.Angular))
+                return false;
+            // A sleep and wake of its island can leave its 3D off the DynamicNode, unwritten (25850; physics.md).
+            if (FollowLeftBehind(*cFound.pCollision))
+                spdlog::info("BodyBridge: {}'s node left behind, written", BodyLog::Describe(acFrame.Key));
+            return true;
         }
         if (!PlaceBody(*cFound.pBody, acFrame.Position, acFrame.Rotation, acFrame.LinearVelocity, acFrame.AngularVelocity, true))
             return false;

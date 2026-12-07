@@ -44,6 +44,25 @@ TEST_CASE("A pending ragdoll bootstrap keeps the newest pose and stays a placeme
     CHECK_FALSE(cRemade[0].Place);
 }
 
+TEST_CASE("A copy's later Havok steps of a frame steer to that frame's frames again, moved on, never placed", "[physics][ragdoll-pending]")
+{
+    RagdollPending pending;
+    BodyFrame frame{.Key = {.Actor = 7, .Index = 3}, .Position = {0.f, 0.f, 10.f}, .LinearVelocity = {100.f, 0.f, 0.f}};
+    pending.Put(0xFF000800, frame, true);
+    const auto cFirst = pending.TakeStep(0xFF000800, 1000);
+    REQUIRE(cFirst.size() == 1);
+    CHECK(cFirst[0].Place);
+    // The frame's second step, 1 ms on: the same frame again, moved by its velocity, steered rather than put.
+    const auto cAgain = pending.TakeStep(0xFF000800, 1001);
+    REQUIRE(cAgain.size() == 1);
+    CHECK_FALSE(cAgain[0].Place);
+    CHECK(cAgain[0].Frame.Position.x > 0.f);
+    CHECK(cAgain[0].Frame.Position.x < 1.f);
+    // A whole frame with none: nothing (this game's player may hold the body now).
+    CHECK(pending.TakeStep(0xFF000800, 1001 + RagdollPending::kRepeatMs + 1).empty());
+    CHECK(pending.TakeStep(0xFF000800, 1002).empty());
+}
+
 TEST_CASE("A humanoid copy receives the owner's get-up animation choice", "[physics][knock-replay]")
 {
     const auto* cpDescriptor = AnimationGraphDescriptorManager::Get().GetDescriptor(AnimationGraphDescriptor_Master_Behavior::m_key);

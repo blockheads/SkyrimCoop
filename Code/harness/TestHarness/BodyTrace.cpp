@@ -4,6 +4,7 @@
 #include <Actor.h>
 #include <Havok/Ragdoll.h>
 #include <Havok/bhkCollision.h>
+#include <Forms/TESObjectCELL.h>
 #include <Misc/BSFixedString.h>
 #include <NetImmerse/BSGeometry.h>
 #include <NetImmerse/BSLightingShaderMaterial.h>
@@ -132,6 +133,12 @@ void BodyTrace::Poll()
         entry["flags_3d"] = p3D->flags;
         if (!pActor)
             entry["geometry"] = GeometryJson(*p3D);
+        // Under its cell's DynamicNode (CELL_NODE_TYPE 4): an island's wake puts it there, its sleep takes it out (25857, 25850).
+        if (const auto* pCell = pObject->parentCell; pCell && pCell->loadedCellData && pCell->loadedCellData->cell3D)
+        {
+            const NiNode& cCell3D = *pCell->loadedCellData->cell3D;
+            entry["dynamic_node"] = cCell3D.children.length > 4 && p3D->parent && p3D->parent == cCell3D.children.data[4];
+        }
         if (pActor)
         {
             static const BSFixedString s_pelvis("NPC Pelvis [Pelv]");
