@@ -517,8 +517,16 @@ def scenario_ragdoll_lies_as_host(ctx):
 def scenario_knockdown_front_and_back(ctx):
     """Push a living NPC from the front and behind; each whole fall and get-up follows its owner."""
     npc, _, copy = ctx.spawn_host_npc(LYDIA)
+    start = ctx.host_npc_state(npc)["position"]
     try:
         for index, offset in enumerate((math.pi, 0, math.pi)):
+            # Each push carries her ~200 units: back to the first spot, or the third slides her down a slope (duo
+            # 2026-12-07: 180 units down, her own bones 226 units off their bodies).
+            if index:
+                ctx.player_command("", {"cmd": "move_actor", "actor": npc, "position": start})
+                ctx.wait_for(f"[host] {npc:X} stands at its first spot",
+                             lambda: distance(ctx.host_npc_state(npc)["position"][:2], start[:2]) < 40, 5)
+                ctx.copy_follows_host(npc, "is back at its first spot with the host's")
             ctx.place_before("", npc, 250, bearing=0)
             ctx.place_before("client", copy, 300, bearing=90)
             yaw = ctx.local_player("")["rotation"][2] + offset

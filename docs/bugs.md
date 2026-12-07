@@ -109,6 +109,7 @@ every other section needs the duo.
 
 - [A guest's drag of the dead host](#a-guests-drag-of-the-dead-host): small
 - [A guest's grab let go at the pile](#a-guests-grab-let-go-at-the-pile): small
+- [The host's copy of a held wheel shakes in sub-unit steps](#the-hosts-copy-of-a-held-wheel-shakes-in-sub-unit-steps): small
 - [The host's copy of a guest off the floor after a knockdown](#the-hosts-copy-of-a-guest-off-the-floor-after-a-knockdown): small
 
 **Found by the timed run of 2026-12-03**
@@ -1013,6 +1014,8 @@ Size: small. Needs: the duo.
 - `kill-moves-every`, 40 minutes in: the guest crashed in d3d11 as `BSTriShape::LoadBinary` loaded a water mesh
   (`Water2048`, `Ripples02`).
 - `knockdown-front-and-back`: the copy's visible skeleton up to 17.6 units from its owner's.
+- `knockdown-front-and-back` (run 11, 2026-12-07): the copy's bone 12 27 units off its body in two frames at the
+  fall's start, its owner's 18, past the check's 25. The copies of runs 1 to 7 (2026-12-06) reached 24 to 26 there.
 - `dive-client-player`: the guest's player at `swimStop` and its copy on the host at `SwimStart`.
 - `party-item-moves-host` and `-guest`: both players' copies carried the house key and neither player did, at the start.
 - `party-buys-horse-host`: "[client] its player is off its horse" timed out (riding true, sit state 3).
@@ -1101,7 +1104,11 @@ owner's body followed (`physics.md`, "Dragging a corpse"). Left, seen twice in 6
 the copy lay apart from its owner after the drag, one bone 3 to 6 degrees off at the same place (bones 8, 13, 14, 16
 in different runs), past the check's 0.05 rad. Since 2026-12-06 the check compares the copy with its owner's bones
 now (an owner whose ragdoll moved after its rest failed it) and the aim tries diagonals after the sides; then 4 of 5
-passed, the other with bones 14 and 16 5 and 6 degrees off while the owner's had not moved.
+passed, the other with bones 14 and 16 5 and 6 degrees off while the owner's had not moved. Once in run 10 (2026-12-07,
+`guest-drags-dead-host`): the host's own corpse moved after its rest (bone 0 1.2 units and 5 degrees, bone 2 17
+degrees) and read asleep again, and the guest's copy kept the earlier rest: no newer rest reached it. Bone 0's turn is
+past `LeftRest`'s 0.05 rad, so either the move went unheard (an island that woke with no listener, as the pile's
+wheel's) or it was not sent.
 
 Agent task: read what turns one bone of a copy put at its owner's rest a few degrees (the joint motors, `physics.md`,
 "A dead ragdoll's powered joints").
@@ -1119,6 +1126,21 @@ Agent task: read the kept trace of the next one (the player's feet and head, the
 it, then whether a session changes it.
 
 Size: small. Needs: the duo.
+
+### The host's copy of a held wheel shakes in sub-unit steps
+
+`guest_pile_release_falls` 2 of 6 rounds (runs 10 and 11, 2026-12-07): the host's copy of the wheel the guest's player
+holds still turned back 13 and 20 times (vanilla's let go wheel up to 11.2), against 3 to 8 in the other rounds. It no
+longer sinks and snaps back (held frames wait at their last); it steps 0.2 to 0.5 units up and down, past the guest's
+own wobble (7009.8 to 7010.2 there, 7009.8 to 7010.4 on the host). Lead, not read: `BodyBridge::Drive`'s held branch
+steers onto each frame with that frame's velocity, the chord between two frames, which flips with every frame of the
+hand's wobble; the not held branch dropped the target's speed for the same 0.3 to 0.5 unit overshoot at stops
+(`BodyPrediction::Follow`).
+
+Agent task: show it in GameTests first (a held wheel wobbling ±0.2 units with frames 40 to 100 ms apart, the turns
+of the host's copy), then steer a held body without carrying a stale speed, checking a carried one does not lag.
+
+Size: small. Needs: GameTests, then the duo.
 
 ### The host's copy of a guest off the floor after a knockdown
 
