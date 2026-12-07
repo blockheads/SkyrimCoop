@@ -1,5 +1,6 @@
 #pragma once
 
+#include <core/OwnedActor.h>
 #include "FakeGraph.h"
 #include <span>
 #include <followers/State.h>
@@ -2422,8 +2423,9 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     void CopyLeaveKillMove(uint32_t aFormId) noexcept override;
     void ActorHoldKill(uint32_t aFormId, bool aHold) noexcept override;
     void KillActorBy(uint32_t aFormId, uint32_t aKillerFormId) noexcept override;
-    void ActorYieldPair(uint32_t aOwnFormId, uint32_t aCopyFormId) noexcept override;
-    bool ActorPerformPlainly(uint32_t aFormId, uint32_t aActionId) noexcept override;
+    void ActorYieldPair(const OwnedActor& acOwn, uint32_t aCopyFormId) noexcept override;
+    void YieldPairOf(uint32_t aOwnFormId, uint32_t aCopyFormId) noexcept; // the engine's own end of a pair
+    bool ActorPerformPlainly(const OwnedActor& acActor, uint32_t aActionId) noexcept override;
     [[nodiscard]] bool ActorCanPair(uint32_t aFormId) const noexcept override
     {
         const auto it = Actors.find(aFormId);

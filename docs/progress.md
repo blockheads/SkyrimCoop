@@ -548,6 +548,10 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   `Versions`, `LoadOrder`, `SystemQuestBlob`, `ItemsParts`, `PlayerOwn`, `RecipeId`) or its feature. Bytes unchanged
   (each struct checked against the old code; a pinned recipe id). Read changes: a bad script value or graph batch
   fails the read; a record keeps every global, the engine loading only the readable ones.
+  Ownership proof, kill moves only: an action on an actor this game does not own is a `Lease`
+  (`ClaimService::Borrow`, move-only, given back when let go) and what acts takes an `OwnedActor`
+  (`ActorYieldPair`, `ActorPerformPlainly`); `KillMoveService` reads its lease's state, no claim messages. Same
+  messages; the duo's three kill move scenarios pass. The plan for the rest: `docs/design/ownership.md`.
 - **2026-12-06: code audit cleanup** (`agent/code-audit`). Gone: the F3 debug views with ImGui (they took no input),
   38 port methods nothing called, `StillBridges`' stubs the fake overrides again, `BSTScatterTable` (now a read-only
   layout in `BSTHashMap.h`), `DInputHook` and the IAT hooks, libuv (the transport dials addresses only), the

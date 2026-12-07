@@ -136,19 +136,19 @@ void SkyrimBridge::KillActorBy(uint32_t aFormId, uint32_t aKillerFormId) noexcep
         pActor->KillBy(aKillerFormId ? GetActor(aKillerFormId) : nullptr);
 }
 
-void SkyrimBridge::ActorYieldPair(uint32_t aOwnFormId, uint32_t aCopyFormId) noexcept
+void SkyrimBridge::ActorYieldPair(const OwnedActor& acOwn, uint32_t aCopyFormId) noexcept
 {
-    Breadcrumbs::Record("ActorYieldPair", aOwnFormId, aCopyFormId);
-    Actor* pOwn = GetActor(aOwnFormId);
+    Breadcrumbs::Record("ActorYieldPair", acOwn.FormId(), aCopyFormId);
+    Actor* pOwn = GetActor(acOwn.FormId());
     Actor* pCopy = GetActor(aCopyFormId);
     if (pOwn && pCopy)
         AnimationBody::YieldPair(World::Get(), pCopy, pOwn);
 }
 
-bool SkyrimBridge::ActorPerformPlainly(uint32_t aFormId, uint32_t aActionId) noexcept
+bool SkyrimBridge::ActorPerformPlainly(const OwnedActor& acActor, uint32_t aActionId) noexcept
 {
-    Breadcrumbs::Record("ActorPerformPlainly", aFormId, aActionId);
-    Actor* pActor = GetActor(aFormId);
+    Breadcrumbs::Record("ActorPerformPlainly", acActor.FormId(), aActionId);
+    Actor* pActor = GetActor(acActor.FormId());
     return pActor && pActor->PerformPlainly(Cast<BGSAction>(TESForm::GetById(aActionId)));
 }
 

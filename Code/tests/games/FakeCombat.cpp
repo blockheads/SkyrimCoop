@@ -142,7 +142,12 @@ void FakeEngine::KillActorBy(uint32_t aFormId, uint32_t aKillerFormId) noexcept
     CheckHealth(aFormId, it->second);
 }
 
-void FakeEngine::ActorYieldPair(uint32_t aOwnFormId, uint32_t aCopyFormId) noexcept
+void FakeEngine::ActorYieldPair(const OwnedActor& acOwn, uint32_t aCopyFormId) noexcept
+{
+    YieldPairOf(acOwn.FormId(), aCopyFormId);
+}
+
+void FakeEngine::YieldPairOf(uint32_t aOwnFormId, uint32_t aCopyFormId) noexcept
 {
     if (!Actors.contains(aOwnFormId) || !Actors.contains(aCopyFormId))
         return;
@@ -156,12 +161,13 @@ void FakeEngine::ActorYieldPair(uint32_t aOwnFormId, uint32_t aCopyFormId) noexc
     Actors.at(aOwnFormId).ClashUntil = World::Get().GetFrameTick() + ::ReplayState::cClashGuardMs;
 }
 
-bool FakeEngine::ActorPerformPlainly(uint32_t aFormId, uint32_t aActionId) noexcept
+bool FakeEngine::ActorPerformPlainly(const OwnedActor& acActor, uint32_t aActionId) noexcept
 {
+    const uint32_t cFormId = acActor.FormId();
     ActionEvent swing;
     swing.ActionId = aActionId;
     swing.EventName = kPlainSwing;
-    if (!Actors.contains(aFormId) || !PerformAnimation(aFormId, swing))
+    if (!Actors.contains(cFormId) || !PerformAnimation(cFormId, swing))
         return false;
     ++PlainSwings;
     return true;

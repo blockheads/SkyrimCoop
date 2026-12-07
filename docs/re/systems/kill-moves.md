@@ -88,6 +88,32 @@ a claimed pair's forwarded blow on the victim's game: held; dropped once the pai
 - Not measured yet: what a host NPC shows when it becomes a copy mid-swing (the scenarios' wolves are restrained or
   frozen). Seen, not read: a frozen wolf (AI off) at -24 health after two plain hits, not dead.
 
+## Hold first: what the engine allows (step 0, read 2026-12-07; nothing built)
+
+For a design where a pair starts only once its claim is held (no refusal after it began). Read in IDA, not played.
+
+```
+PlayerControls 42350 (a press, action 45)
+  target = Actor_PickSwingTarget 47272
+  try 1: Func5 41557 -> 38949 with the target      accepted -> coop_AfterPlayerAction 40574
+  refused, with a target:
+  try 2, same call: names and target cleared        accepted -> 40574 (a plain swing)
+  both refused: the stamina meter's flash at 0 stamina, nothing else
+```
+
+- **A refused pair swings at once.** Try 2 is in the same call, so "refuse now, start the pair when the claim comes"
+  gives a plain swing first. And a kill move is picked only for a blow that would kill (`WouldAttackKill` 38559, the
+  predicted hit's `kFatal`, no random number): that plain swing kills the victim before any answer.
+- **A press can be swallowed.** With both tries refused 42350 writes nothing (`0x1407ae749`: only the stamina flash);
+  40574 (VATS attack bookkeeping, the last action at player `+0xB00`) runs only for an accepted try.
+- **The engine resolves and performs in two calls.** 38949 with flags (`+0x58`) bit 0 runs the selection (the idle
+  picked, both event names set), performs nothing and leaves flags 2; the action passed again skips the selection and
+  performs the pick. So "would this press be a pair, and on whom" can be asked before anything starts. Not read: which
+  engine callers use it, and whether the idle tree's `GetRandomPercent` makes a second resolve pick another kill move.
+- **Calling 42350 again** is the whole press: target pick, the tree, the fallback, 40574. Not read: its other
+  arguments' sources (`a3`), and what it needs of the controls' state when called outside an input event.
+- Not read: an NPC attacker's path to 38949 (combat AI, not 42350) and its own fallback.
+
 ## The taken victim before its pair on the host (2026-12-05, `kill-moves-by-weapon`)
 
 On the host both halves of a guest's claimed pair are copies: the victim is in its kill move by its new owner's

@@ -1,0 +1,474 @@
+# Ownership inventory: Code/sync (read 2026-12-07, branch agent/code-tour, working tree)
+
+Paths are under `Code/sync/` unless said. Tests (`*_tests.cpp`) left out. Classes: READ / OWNED / COPY / EITHER /
+NOT-ACTOR / UNSURE. "guard" = the ownership test the caller makes before the call.
+
+## Findings that change the plan (read first)
+
+1. **Most acting methods are COPY, not OWNED**: 73 COPY, 10 OWNED, 14 EITHER, 6 UNSURE (103 acting; 78 READ, 16 NOT-ACTOR).
+   `CopyActor` (phase 2) carries the weight; `OwnedActor` alone converts only combat (8) and two others.
+2. **A third state exists: a held copy.** `HeldCopyComponent` actors have neither Local nor Remote and no session id
+   (`core/SessionIds.cpp:33`), yet are acted on: `KeepActor` (`characters/GuestCopies.cpp:22`), `SetActorHidden` (`:29`),
+   `SetActorCopy/SetActorHidden/EnableActor` (`characters/CharacterService.cpp:318-325`). `OwnedActor` holds a session id;
+   a `CopyActor` for these cannot.
+3. **A fourth: an actor in no session.** `DeleteActor` on a guest-made stranger (`characters/CharacterService.cpp:254-258`,
+   `:297-299`): not a copy, not owned. No token fits; stays on form id or needs its own.
+4. **Two sources of truth disagree in the checks**: 39 `IsActorCopy(` (engine flag) vs ~80 Local/Remote component tests.
+   Several sites ask both for one actor (`characters/CharacterService.cpp:211`, `:407+410`, `:511+521`;
+   `actorstate/ActorStateService.cpp:91+108`): the second catches a reused form id. A token made from one source loses that.
+5. **Acting calls with no guard today** (a token would add a check, not remove one):
+   - `magic/MagicService.cpp:127-157` ApplyCast -> `GenerateMagicCasters:153,163`, `SetMagicCasterDualCasting:165`,
+     `CastSpell:179`, `InterruptCast:154`. A record applier, and `CopyRecords::OnSessionId` runs appliers for an owned
+     actor too (`characters/CharacterServiceSpawn.cpp:482`).
+   - `magic/MagicService.cpp:230-238` (`InterruptCast`), `:422-437` (`RemoveSpell`).
+   - `magic/EffectVisualsService.cpp:225` `StopEffectHitVisuals` on a cached form id.
+   - `characters/CharacterServiceLooks.cpp:84` `ApplyActorLooks` (session id only).
+   - `characters/CharacterServicePlacement.cpp:168,176` `KillActor/RespawnActor/ActorFixVampireLordModel` (WaitingFor3D view).
+   - `characters/CharacterServiceSpawn.cpp:247` `SetActorCommandingActor`.
+   - `dialogue/GuestDialogue.cpp:105,138,176,178` speech on `NpcSessionId()`'s form (copy by role only).
+   - `crime/CrimeService.cpp:44,50,65,71` `Judge/AskWitnesses`; `death/DeathService.cpp:248` `SetSpectatorTarget`.
+   - `actorstate/ActorValueService.cpp:416` held blow applied later with no re-check (guard was at `:389`, frames before).
+   - `mounts/MountService.cpp:409,412` `ActorHoldMount/ActorEndMountPair`.
+6. **Order problem**: in `OnCharacterSpawn` the copy is marked at `characters/CharacterServiceSpawn.cpp:142`, but
+   `SetupActorFaceGen:105` and `PaintFace:107` run before it, and `RemoteComponent` is only added at `:207` after ~15
+   acting calls. A `CopyActor` made from the component cannot exist for lines 142-206.
+7. `IActorMagic::ActorEquipShout` duplicates `IFormBridge::ActorEquipShout` (`ports/IFormBridge.h:109`); sync calls only
+   the IFormBridge one (`items/InventoryService.cpp:280`). Items' acting calls are almost all on IFormBridge (skipped
+   here), so phase 4 "items first" converts 2 methods unless IFormBridge is in scope.
+
+## Part 1: port methods
+
+### actorstate/IActorState.h
+| method | class | evidence |
+|---|---|---|
+| GetActorValue / GetActorPermanentValue / GetActorTemporaryValue / GetActorBaseValue | READ | const |
+| SetActorValue | COPY | comment; actorstate/ActorValueService.cpp:486 (guard :465 BySession<..Remote>) |
+| ForceActorValue | EITHER (owner heals; copy's max and pools) | owned :437 (guard :389); copy :516 (guard :499), :540 (guard :535) |
+| SetActorValues | COPY | ActorValueService.cpp:525 (guard :524); characters/CharacterServiceSpawn.cpp:179 (after SetActorCopy :142) |
+| GetActorFactions | READ | const |
+| SetActorFactions | COPY | actorstate/ActorStateService.cpp:224 (guard :222) |
+| GetActorStateFields | READ | const |
+| SetCopyActorStateFlags | COPY | comment; ActorStateService.cpp:139 (guard :132) |
+| SetCopyNoise | COPY | comment; ActorStateService.cpp:147 |
+| SetCopyAlpha | COPY | comment; ActorStateService.cpp:150 |
+| GetActorAiFields | READ | const (read for copies too: ActorStateService.cpp:143) |
+| SetCopyPerks | COPY | actorstate/PerkService.cpp:52 (guard :50) |
+| SetCopyAiFields | COPY | actorstate/AiStateService.cpp:66 (guard :63), :165 (guard :163) |
+
+### animation/IActorAnimation.h
+| method | class | evidence |
+|---|---|---|
+| IsAnimationGraphReady | READ | const |
+| SaveActorGraphState | READ | const |
+| LoadActorGraphState | COPY | comment ("loading it into a copy"); no caller in Code/sync |
+| GetActorLatestAnimation | READ | const |
+
+### animation/IAnimationBody.h
+Every acting call is in `AnimationSystem::Update`, reached only from `movement/MovementService.cpp:298-305`, a
+`view<RemoteComponent, RemoteAnimationComponent, FormIdComponent>`: `aFormId` is a copy.
+| method | class | evidence |
+|---|---|---|
+| Exists, IsDead, IsCopy, IsPlayer, IsMount, InKillMove, InPairClip, GraphReady, KnockState, StateOf, Direction, ClashPartner, PoseHeldUntil | READ | const |
+| KindOf | NOT-ACTOR | an action id |
+| Step | COPY | comment; animation/AnimationSystem.cpp:95 |
+| PairStops | COPY | comment; AnimationSystem.cpp:43 |
+| DriveGraph | COPY | comment; AnimationSystem.cpp:40 |
+| SetState | COPY | AnimationSystem.cpp:160 |
+| SetLatestAnimation | COPY | AnimationSystem.cpp:37 |
+| LoadGraphStateFlags / LoadGraphState | COPY | AnimationSystem.cpp:67 |
+| RequestClips | COPY | AnimationSystem.cpp:319 |
+| PlayReplayed | COPY | AnimationSystem.cpp:197 |
+| StopPairClip | EITHER (copy, then this game's player) | AnimationSystem.cpp:48 (copy), :52 (cPlayer = ClashPartner) |
+| EnterKillMove | EITHER (copy half; partner copy or taken) | AnimationSystem.cpp:141 (copy), :142 (action.TargetId, either per :133) |
+| YieldPair(aCopy, aOwn) | COPY + OWNED (two tokens) | AnimationSystem.cpp:298; partner own per :287-289 |
+| KillBesideGraph | COPY | AnimationSystem.cpp:111 |
+| KillWithDeathAction | COPY | AnimationSystem.cpp:229 |
+| StandUp | COPY | AnimationSystem.cpp:150 |
+
+### characters/IActorIdentity.h
+| method | class | evidence |
+|---|---|---|
+| ActorExists, IsActorStillLoading, IsActorDead, IsPlayerSummon, IsOtherPlayer, IsActorCopy, GetCommandingActor, IsBleedingOut, GetActorBaseFormId, GetActorDisplayName, GetActorRaceFormId, GetActorBaseWeight, ActorHas3D, IsActorTemporary, IsActorMount, IsActorVampireLord, IsActorDisabled, IsActorDeleted, GetActorCommandingActorFormId, GetActorMount, GetActorSitState, GetActorNpcTemplateBaseFormId, IsActorNpcTemporary, IsActorLeveled, GetActorFaceTints, IsActorFacePainted | READ | const (26) |
+| SetActorCopy | EITHER (it is the transition itself) | characters/CharacterService.cpp:140,162,188,320,420; CharacterServiceSpawn.cpp:142,486 |
+| SetActorPersistent | EITHER (own ridden mount; players' copies, party mounts) | mounts/MountService.cpp:212 (own, guard :208), :244 (any); CharacterServiceSpawn.cpp:186 (copy) |
+| KeepActor | COPY (a held copy: finding 2) | characters/GuestCopies.cpp:22; CharacterService.cpp:336 |
+| SetActorPlayer | EITHER (own 0x14; a player's copy) | CharacterService.cpp:172; CharacterServiceSpawn.cpp:181 |
+| KillActor | COPY | actorstate/ActorValueService.cpp:577 (guard :563); CharacterServiceSpawn.cpp:196; CharacterServicePlacement.cpp:168 |
+| RespawnActor | COPY | CharacterServiceSpawn.cpp:196; CharacterServicePlacement.cpp:168 |
+| ResurrectActor | COPY | ActorValueService.cpp:582 (guard :563) |
+| ReanimateActor | COPY | comment; ActorValueService.cpp:579 |
+| ResumeActorAnimation | COPY | ActorValueService.cpp:584 |
+| DeleteActor | EITHER (copy; or an actor in no session: finding 3) | copy CharacterService.cpp:380 (:369), :415 (:407,:410); stranger :258 (:254), :299 |
+| PayCrimeGoldToAllFactions | UNSURE | no caller in Code/sync; no comment (engine's is PlayerCharacter's: Code/engine/PlayerCharacter.cpp:162) |
+| SetActorBaseFormId | COPY | CharacterServiceSpawn.cpp:265 via ApplyNpcSnapshot (:143 after :142; :289 from :74) |
+| SetActorDisplayName | EITHER (owner's name on copy; host's quest name on own) | copy actorstate/ActorStateService.cpp:215 (guard :213); own CharacterServiceSpawn.cpp:282 (guard :281) |
+| SetActorBaseLevel | COPY | CharacterServiceLooks.cpp:106 (from :96 under :90, and Spawn :191), :113 (view :111) |
+| EnableActor | COPY | CharacterServiceSpawn.cpp:153,176; CharacterService.cpp:325 (held, guard :318) |
+| DisableActor | COPY | comment-free; CharacterServicePlacement.cpp:97 (FollowOwner, from CharacterService.cpp:385 guard :384, ClaimService.cpp:309) |
+| SetActorHidden | COPY (held copy) | comment; GuestCopies.cpp:29; CharacterService.cpp:323; CharacterServiceSpawn.cpp:175 |
+| SetActorIgnoreFriendlyHit | COPY | CharacterServiceSpawn.cpp:187 |
+| SetActorNotOnStealthMeter | COPY | comment; CharacterServiceSpawn.cpp:188 |
+| SetActorPlayerFaction | COPY | CharacterServiceSpawn.cpp:189 |
+| SetActorCommandingActor | COPY | CharacterServiceSpawn.cpp:202, :247 (no guard at :247) |
+| ActorFixVampireLordModel | COPY | CharacterServicePlacement.cpp:176 (WaitingFor3D, set only at Spawn :220, :293) |
+| ActorPutOnMount | COPY (rider; the mount is either) | comment; mounts/MountService.cpp:258 (guard :229), :375 (guard :359) |
+| ActorEndRide | COPY | comment; MountService.cpp:395 (guard :394), :463 (guard :462) |
+| ActorSeatOnMount | COPY | comment; MountService.cpp:384 (guard :359) |
+| ActorHoldMount | EITHER (copy rider; or the driver, maybe own player) | MountService.cpp:252 (copy, :229); :409 (driver, no guard) |
+| ActorFinishDismount | COPY | movement/MovementService.cpp:248 (view :196) |
+| ActorEndMountPair | UNSURE | MountService.cpp:412: caller tests the driver is this game's player, never whose the mount is |
+| SpawnActorFromNpc | NOT-ACTOR | an NPC base id; CharacterServiceSpawn.cpp:99 |
+| ApplyActorLooks | COPY | comment; CharacterServiceLooks.cpp:84 (no guard) |
+| SerializeActorNpc | EITHER (a read in effect; non-const) | own CharacterServiceLooks.cpp:141, Spawn :427 via :470,:510; copy via :522 |
+| MarkActorNpcChanged | OWNED (this game's player only) | CharacterServiceLooks.cpp:140 (0x14); CharacterServiceSpawn.cpp:424 (isPlayer) |
+| RelevelActor | COPY | CharacterServiceSpawn.cpp:264 |
+| SetupActorFaceGen | COPY (before it is marked: finding 6) | CharacterServiceSpawn.cpp:105 |
+| PaintActorFace | COPY | CharacterServiceLooks.cpp:121 (from :94 under :90; Spawn :107; :128 by FaceGenComponent) |
+Not listed (no id): GetLoadedActorFormIds, CreateCustomActor.
+
+### combat/IActorCombat.h
+| method | class | evidence |
+|---|---|---|
+| DamageActorHealth | OWNED | actorstate/ActorValueService.cpp:427 (guard :389) |
+| GetCombatTargetFormId, GetKillerFormId, ActorKillCounted, ActorKillQueued, ActorCanPair, GetCombatGroup | READ | const |
+| ReactToAttack | OWNED | comment; ActorValueService.cpp:446 (guard :389); magic/MagicService.cpp:385 (guard :364) |
+| CopyEnterKillMove | COPY | comment; actorstate/ActorStateService.cpp:174 (guard :132) |
+| CopyLeaveKillMove | COPY | comment; ActorStateService.cpp:179 |
+| ActorHoldKill | OWNED (at the take itself) | characters/CharacterService.cpp:144, 4 lines after SetActorCopy(false) :140 |
+| KillActorBy | OWNED | comment; combat/HostTakeBacks.cpp:67 (after TakeOwnership :57) |
+| ActorYieldPair | OWNED (done) | combat/KillMoveService.cpp:47 |
+| ActorPerformPlainly | OWNED (done) | KillMoveService.cpp:101 |
+| TakeTrapHit | OWNED | comment; combat/GuestTraps.cpp:50 (guard :46) |
+| StaggerActor | OWNED | combat/CombatService.cpp:131 (guard :130) |
+| SetCopyCombat | COPY | comment; actorstate/AiStateService.cpp:166 (guard :163) |
+
+### crime/ICrimeBridge.h
+| method | class | evidence |
+|---|---|---|
+| Judge | COPY (host: a guest's character) | crime/CrimeService.cpp:44,71; only guests' requests: crime/HostCrime.cpp:18-28. No guard in CrimeService |
+| AskWitnesses | COPY | comment ("this copy"); CrimeService.cpp:50,65 |
+| PartyIsCriminalTo | READ | const |
+Not id-first: UpdatePlayers(span of copies' form ids, CrimeService.cpp:157-159), LockCaught(attempt).
+
+### dialogue/IActorSpeech.h
+| method | class | evidence |
+|---|---|---|
+| ActorSpeakSound | COPY | dialogue/SpeechService.cpp:69 (guard :55); GuestDialogue.cpp:176 (no guard) |
+| ActorStopCurrentDialogue | COPY | SpeechService.cpp:68; GuestDialogue.cpp:105 (no guard) |
+| ActorShowSubtitle | COPY | comment; SpeechService.cpp:109 (guard :99); GuestDialogue.cpp:138,178 (no guard) |
+
+### dialogue/IDialogueBridge.h
+| method | class | evidence |
+|---|---|---|
+| GetOptionsFor | READ | const; dialogue/HostConversation.cpp:292 |
+| GetVoiceSource | NOT-ACTOR | a topic info |
+| Start | EITHER (host talks to own NPC; guest to a copy) | HostConversation.cpp:100; GuestDialogue.cpp:51,69 |
+The Filters' callbacks take actor ids from the engine (not port calls into it).
+
+### items/IActorItems.h
+| method | class | evidence |
+|---|---|---|
+| IsWeaponDrawn, GetEquippedWeaponFormId, GetWeaponState | READ | const |
+| SetActorWeaponDrawnEx | COPY (in sync; name is general) | actorstate/ActorStateService.cpp:165 (guard :132), its only caller |
+| ShowActorWeaponDrawn | COPY | comment; ActorStateService.cpp:163 |
+
+### magic/IActorMagic.h
+| method | class | evidence |
+|---|---|---|
+| ActorEquipShout | UNSURE | no caller through IActorMagic; IFormBridge's twin is called for a copy's worn repair (items/InventoryService.cpp:280) |
+| GenerateMagicCasters | COPY (by intent; no guard) | magic/MagicService.cpp:153,163 (ApplyCast), :237 (relay FromOwner, magic/HostMagic.cpp:19) |
+| SetMagicCasterDualCasting | COPY (by intent; no guard) | MagicService.cpp:165 |
+| CastSpell | COPY (by intent; no guard) | comment ("remote spell cast sync"); MagicService.cpp:179 |
+| InterruptCast | COPY (by intent; no guard) | MagicService.cpp:154, :238 |
+| GetCastingSpellFormId, GetActiveMagicItemFormId, GetActorActiveEffects, GetActorInventory, GetEffectsDrawnOn, IsPlayingEffectHitVisuals | READ | const |
+| RemoveSpell | EITHER (relayed to every other game, no test) | MagicService.cpp:437; HostMagic.cpp:21 (FromAnyone); sent for any target :401-417 |
+| SetActorInventory | UNSURE | no caller in Code/sync; no comment |
+| EffectHasHitVisuals | NOT-ACTOR | a magic effect |
+| SetCopyEffects | COPY | comment; magic/EffectVisualsService.cpp:213 (guard :210) |
+| PlayEffectHitVisuals | COPY | EffectVisualsService.cpp:216 (guard :210) |
+| StopEffectHitVisuals | COPY | EffectVisualsService.cpp:201 (guard :198); :225 (no guard, cached form id) |
+| FlashEffectHitVisuals | COPY | EffectVisualsService.cpp:113 (guard :112) |
+
+### movement/IActorMovement.h
+| method | class | evidence |
+|---|---|---|
+| MoveActorTo | EITHER (copy follows owner; own player, mount, taken-back NPC) | copy characters/CharacterServicePlacement.cpp:86,148, Spawn :170; own travel/TravelService.cpp:240 (0x14), mounts/MountService.cpp:487 (guard :484), Placement :55 from combat/HostTakeBacks.cpp:64 |
+| SetActorRotation | EITHER (same callers) | copy Placement :87, Spawn :171; own Placement :56 (HostTakeBacks.cpp:64) |
+| ApplyRemoteMovement | COPY | movement/MovementService.cpp:187,244,294 (view :196) |
+| GetActorPosition, IsKnockedDown, IsLyingInRagdoll, IsOnGround, CapsuleCollides, BodiesLayer, GraphsStepPhysics, GetActorRotation, GetActorParentCellFormId, GetActorWorldSpaceFormId, IsActorCellAttached | READ | const |
+| SetCapsuleCollision | COPY | comment; MovementService.cpp:287 |
+| SetCopyPhysics | COPY | comment; MovementService.cpp:292 |
+
+### ports/IPlayerBridge.h (the id is another actor; the player itself is always own)
+| method | class | evidence |
+|---|---|---|
+| OpenFollowerInventory | UNSURE | followers/FollowerService.cpp:84: no ownership test; the NPC is own on the host, a copy on a guest, if both take this path |
+| PlayerSitOnMountQuick | COPY (the horse another player drives) | comment; mounts/MountService.cpp:330 (asked only for a copy :301; no test at :328) |
+| PlayerTakeReins | OWNED (the mount) | MountService.cpp:221 (guard :208 + Holds :209) |
+| SetSpectatorTarget | COPY (camera only; 0 = none) | death/DeathService.cpp:248 (own character left out :227) |
+| ShowEnemyHealth | COPY (HUD only) | combat/CombatService.cpp:149 (guard :142), :166 |
+| ShowItemChangeMessage, EquipSpell, EquipShout | NOT-ACTOR | item / spell / shout |
+Not id-first: SetPassThrough(vector: own player + players' copies, travel/TravelService.cpp:246-264).
+
+### ports/IHostEngine.h
+| method | class | evidence |
+|---|---|---|
+| ReadEye | READ | const (a session id) |
+| RecordActivation, RecordAnimation, RecordItems | NOT-ACTOR | an object (the 2nd id is an actor, data only) |
+| Summon | COPY (a guest's character) | comment; magic/HostMagic.cpp:30-33 (host's own sender left out) |
+| HearItemChange | COPY | comment (`aCopyFormId`); game/HostService.cpp:356 |
+| RunFor | COPY | comment ("its copy"); game/HostService.cpp:123,139 |
+| RunConsoleOnTarget | UNSURE | world/HostObjects.cpp:69: the target is whatever the guest's console named (a host NPC or a player's copy); no test |
+Not id-first: Activate(GameId, aNpcId, aActivatorId): the activator is a guest's copy (comment).
+
+### ports/IGuestEngine.h
+| method | class | evidence |
+|---|---|---|
+| ReadContainerItems, ReadObjectState, ReadCellChanges, ReadDrop, AdoptDrop, ReadPickUp | NOT-ACTOR | object / cell / drop tag |
+No actor-id method.
+
+## Part 2: check sites (Code/sync, non-test)
+
+Left out as not ownership tests: `on_construct/on_destroy/on_update<Local|Remote>` listeners and their handlers'
+`get<>` (actorstate 5, animation 2, combat 2, magic 3, core/ActorIndex 16), `emplace/remove/clear` of the components
+(characters/CharacterService.cpp:116,145,159-160,341,438; CharacterServiceSpawn.cpp:207,478), the component headers.
+"-> token": the test becomes making the token. "making place": an ownership transition, stays (moves to core).
+
+### actorstate (25 sites; 12 -> token)
+| file:line | guards | acting calls that would take the token |
+|---|---|---|
+| ActorStateService.cpp:91 view<FormId,Local> | owners declare state and name | none: reads, Declare |
+| ActorStateService.cpp:108 !IsActorCopy | renamed event for own player only (second test inside the Local view) | none |
+| ActorStateService.cpp:132 !IsActorCopy | state record applied to a copy | SetCopyActorStateFlags:139, SetCopyNoise:147, SetCopyAlpha:150, ShowActorWeaponDrawn:163, SetActorWeaponDrawnEx:165, CopyEnterKillMove:174, CopyLeaveKillMove:179 |
+| ActorStateService.cpp:195 IsActorCopy | owner declares factions | none |
+| ActorStateService.cpp:213 !IsActorCopy | owner's name onto copy | SetActorDisplayName:215 |
+| ActorStateService.cpp:222 !IsActorCopy | owner's factions onto copy | SetActorFactions:224 |
+| ActorValueService.cpp:124 ByForm<Remote> | copy's pools queued again | none here (-> :535) |
+| ActorValueService.cpp:141 ByForm<Remote> | copy's death after its replayed action | none here (-> :563) |
+| ActorValueService.cpp:153 ByForm<Remote> | copy loaded: pools, death again | none here (-> :535, :563) |
+| ActorValueService.cpp:181 view Local | owners send value changes | none |
+| ActorValueService.cpp:235 all_of<Local> | a hit on own actor is not sent | none |
+| ActorValueService.cpp:305 view Local | owners send pools | none |
+| ActorValueService.cpp:345 view Local | owners send death state | none |
+| ActorValueService.cpp:374 view Remote | copy's death on a local death event | none here (-> :563) |
+| ActorValueService.cpp:389 IsActorCopy | forwarded hit only on own | DamageActorHealth:427, ForceActorValue:437, ReactToAttack:446 (also reached late from :416) |
+| ActorValueService.cpp:465 BySession<FormId,Remote> | owner's values onto copy | SetActorValue:486 |
+| ActorValueService.cpp:499 BySession<FormId,Remote> | owner's maxima onto copy | ForceActorValue:516 |
+| ActorValueService.cpp:524 IsActorCopy | copy's values after looks | SetActorValues:525 |
+| ActorValueService.cpp:535 !IsActorCopy | copy's pools restored | ForceActorValue:540 |
+| ActorValueService.cpp:563 !IsActorCopy | owner's death state onto copy | KillActor:577, ReanimateActor:579, ResurrectActor:582, ResumeActorAnimation:584 |
+| AiStateService.cpp:63 !IsActorCopy | seated copy relinked | SetCopyAiFields:66 |
+| AiStateService.cpp:90 IsActorCopy | only own read for scene refresh | none |
+| AiStateService.cpp:123 view Local | owners send AI state | none |
+| AiStateService.cpp:163 !IsActorCopy | AI record onto copy | SetCopyAiFields:165, SetCopyCombat:166 |
+| PerkService.cpp:50 IsActorCopy | owner's perks onto copy | SetCopyPerks:52 |
+
+### animation (5 sites; 0 -> token, 1 partly)
+| file:line | guards | acting calls |
+|---|---|---|
+| AnimationSystem.cpp:121 body.IsCopy(partner) | pair on stream: whose the partner is | rule input (ReplayState); EnterKillMove:142 takes the partner either way |
+| AnimationSystem.cpp:265 body.IsCopy(partner) | pair off stream | rule input; partly: YieldPair:298's own half |
+| GraphStreamService.cpp:42 BySession<Remote,FormId> | ops fed to a copy's stream | none: GraphStreams::Feed (not a listed port) |
+| GraphStreamService.cpp:61 BySession<Local,FormId> | owner asked for a sync point | none: WantPoint |
+| GraphStreamService.cpp:67 BySession<Remote,FormId> | sync point loaded on a copy | none: GraphStreams::Load |
+Signature: `AnimationSystem::Serialize(..., LocalComponent&, ...)` (AnimationSystem.cpp:350): owner-only by type already.
+
+### characters (35 sites; 8 -> token, 10 making place)
+| file:line | guards | acting calls |
+|---|---|---|
+| CharacterService.cpp:157 all_of<Local> | give up ownership | making place: SetActorCopy:162 |
+| CharacterService.cpp:177 view<Remote> by CachedRefId | a loaded actor is a known copy | making place: SetActorCopy:188 |
+| CharacterService.cpp:211 all_of<Remote,Player> && IsActorCopy | party copy kept on unload | none |
+| CharacterService.cpp:254 !IsActorCopy && no session | guest-made actor refused | DeleteActor:258 (no token fits) |
+| CharacterService.cpp:318 IsActorCopy (held copy) | held copy returned at disconnect | making place: SetActorCopy:320, SetActorHidden:323, EnableActor:325 |
+| CharacterService.cpp:369 BySession<Remote> | a copy's removal | DeleteActor:380 |
+| CharacterService.cpp:384 IsActorCopy | placed copy follows its owner | FollowOwner -> MoveActorTo/SetActorRotation (Placement :86-87), DisableActor (:97) |
+| CharacterService.cpp:407 all_of<Remote> | release: a copy | making place (with :410) |
+| CharacterService.cpp:410 IsActorCopy | still our copy (form id not reused) | making place: DeleteActor:415, SetActorCopy:420 |
+| CharacterService.cpp:429 try_get<Local> | owner tells others it left | none |
+| CharacterService.cpp:454 view<Remote,FormId> | party copies listed for travel | none |
+| CharacterService.cpp:464 IsActorCopy | party copy not dropped | none |
+| CharacterService.cpp:511 view<Remote,...> | presence of copies | with :521 |
+| CharacterService.cpp:521 !IsActorCopy | a reused form id is a stranger | MoveActor:545 -> MoveActorTo (Placement :148) |
+| CharacterService.cpp:566 view<Remote> | drop copies | none here (-> :407) |
+| CharacterServiceLooks.cpp:57 BySession<FormId,Remote> | respawn a copy | none here (-> :407) |
+| CharacterServiceLooks.cpp:90 ByForm<Remote> | face and level after looks | PaintActorFace:121, SetActorBaseLevel:106 (ApplyActorLooks:84 is before it) |
+| CharacterServiceLooks.cpp:111 view<..Player,Remote> | level onto players' copies | SetActorBaseLevel:113 |
+| CharacterServiceLooks.cpp:133 ByForm<Local>(0x14) | own player's looks sent | MarkActorNpcChanged:140, SerializeActorNpc:141 |
+| CharacterServiceLooks.cpp:158 ByForm<Local>(0x14) | own player's revive sent | none |
+| CharacterServicePlacement.cpp:171 try_get<Remote> | records applied at 3D | none |
+| CharacterServiceSpawn.cpp:74 BySession<Remote> | spawn of a known copy: refresh | RelevelActor:264, SetActorBaseFormId:265 (via :289) |
+| CharacterServiceSpawn.cpp:114 ByForm<Local> | spawn of an actor that is ours: ignored | none (it gates the whole copy-making body :142-207) |
+| CharacterServiceSpawn.cpp:281 !IsActorCopy | host's name for own actor | SetActorDisplayName:282 |
+| CharacterServiceSpawn.cpp:346 try_get<Remote> | a copy is not announced | none |
+| CharacterServiceSpawn.cpp:352 any_of<Remote,Local> | in the session already | none |
+| CharacterServiceSpawn.cpp:501 view<FormId,Local> | spawns of own actors | none |
+| CharacterServiceSpawn.cpp:519 BySession<FormId,Remote> | spawn read from a copy | none (SerializeActorNpc, a read in effect) |
+| CharacterServiceSpawn.cpp:551 BySession<FormId,Remote> | copy's live state read | none |
+| ClaimService.cpp:67 IsActorCopy | `Own()` | THE making place |
+| ClaimService.cpp:167 all_of<Local> | the claim is this game's | making place: TakeMember |
+| ClaimService.cpp:179 all_of<Local> | ours taken by another game | making place: GiveUpOwnership:180 |
+| ClaimService.cpp:206 !all_of<Remote> | take only a copy | making place: TakeOwnership:209 (SetActorCopy, ActorHoldKill) |
+| ClaimService.cpp:231 all_of<Local> | give-back reads own actor | none |
+| ClaimService.cpp:299 all_of<Local> | given back: a copy again, or copy follows | making place: GiveUpOwnership:302; FollowOwner:309 |
+`GuestCopies.cpp` tests `HeldCopyComponent` only (finding 2).
+
+### combat (10 sites; 3 -> token, +1 if the HUD call takes one)
+| file:line | guards | acting calls |
+|---|---|---|
+| CombatService.cpp:71 ByForm<Local> | only own shots sent | none |
+| CombatService.cpp:97 BySession<Remote,FormId> | shot relaunched from a copy | IFormBridge (ProjectileLaunches::Launch:109), not in Part 1 |
+| CombatService.cpp:118 !IsActorCopy | own player's stagger of a copy sent | none |
+| CombatService.cpp:130 !IsActorCopy | stagger applied to own | StaggerActor:131 |
+| CombatService.cpp:142 ByForm<Remote> | hit feedback for a copy | ShowEnemyHealth:149 (HUD) |
+| GuestTraps.cpp:46 IsActorCopy | trap hit on own | TakeTrapHit:50 |
+| HostAggro.cpp:36 !IsActorCopy | threat counted for host's NPCs | none |
+| HostAggro.cpp:69 IsActorCopy | pairs with copies dropped | none |
+| HostAggro.cpp:78 view<FormId,Local> excl Player | host NPCs fighting the party | none |
+| HostTakeBacks.cpp:45 !all_of<Remote> | take back only a copy | TakeOwnership:57, then PlaceAt:64 (MoveActorTo), KillActorBy:67 |
+`KillMoveService.cpp:34,36,46,95` already use `claims.Own()`.
+
+### core (2 sites; 0)
+| file:line | guards | acting calls |
+|---|---|---|
+| CopyRecordsService.cpp:52 BySession<Local> | only the owner answers a record ask | none |
+| SessionIds.cpp:12-19 try_get<Local>, try_get<Remote> | session id of either | none: pure data routing |
+`ActorIndex.cpp:59-72` reads both components to key its index: where a single making place would sit.
+
+### crime (1 site; 0)
+| file:line | guards | acting calls |
+|---|---|---|
+| CrimeService.cpp:157 view<Remote,Player,FormId> | host: the players' copies | UpdatePlayers:159 (a span, not id-first) |
+
+### death (1 site; 0)
+| file:line | guards | acting calls |
+|---|---|---|
+| DeathService.cpp:266 BySession<Remote,Player> | spectated copy's name | none |
+
+### dialogue (3 sites; 2 -> token)
+| file:line | guards | acting calls |
+|---|---|---|
+| DialogueService.cpp:91 ByForm<Remote> (CopySessionId) | is the speaker a copy | none: session id out (GuestDialogue.cpp:128 closes the menu) |
+| SpeechService.cpp:55 BySession<Remote,FormId> | owner's voice on the copy | ActorStopCurrentDialogue:68, ActorSpeakSound:69 |
+| SpeechService.cpp:99 BySession<Remote,FormId> | owner's subtitle on the copy | ActorShowSubtitle:109 |
+No test on the sending side: SpeechService.cpp:35, :77 send for any actor with a session id.
+
+### game (2 sites; 0)
+| file:line | guards | acting calls |
+|---|---|---|
+| HostService.cpp:241-245 ByForm<Local> else ByForm<Remote> | session id of either, for bodies | none: pure data routing |
+| HostService.cpp:252 BySession<Remote> | copies' ragdoll rests kept for HostBodies | none (bodies, phase 6) |
+
+### items (7 sites; 0 with the listed ports, 3 if IFormBridge is converted)
+| file:line | guards | acting calls |
+|---|---|---|
+| InventoryService.cpp:80 IsActorCopy | waits for a copy's 3D | none |
+| InventoryService.cpp:299 !IsActorCopy | only own actors' items touched | none |
+| InventoryService.cpp:327 !IsActorCopy | own: declare; copy: apply again | none |
+| InventoryService.cpp:338 view<FormId,Local> | owners declare items | none |
+| InventoryService.cpp:365 !IsActorCopy | items record onto copy | IFormBridge only (add/remove, equip, :256-282) |
+| InventoryService.cpp:637 !IsActorCopy | carry-for-equip on a copy | IFormBridge::ObjectAddOrRemoveItem:646 |
+| InventoryService.cpp:697 IsOtherPlayer or IsActorCopy | naked fix on own only | IFormBridge::ActorResetInventory:714 |
+
+### magic (7 sites; 4 -> token)
+| file:line | guards | acting calls |
+|---|---|---|
+| EffectVisualsService.cpp:88 ByForm<Local> | own effects sent | none |
+| EffectVisualsService.cpp:112 IsActorCopy | flash on copy | FlashEffectHitVisuals:113 |
+| EffectVisualsService.cpp:198 IsActorCopy | visuals stopped on copy | StopEffectHitVisuals:201 |
+| EffectVisualsService.cpp:210 !IsActorCopy | owner's effects shown on copy | SetCopyEffects:213, PlayEffectHitVisuals:216 |
+| MagicService.cpp:36 ByForm<Local> (LocalIdOf; used :106, :188) | own caster's cast declared | none |
+| MagicService.cpp:212 try_get<Remote> | applied casts forgotten with the copy | none |
+| MagicService.cpp:364 IsActorCopy | effect applied to own only | ReactToAttack:385 (and IFormBridge::AddMagicTargetEffect:378) |
+
+### mounts (11 sites; 6 -> token)
+| file:line | guards | acting calls |
+|---|---|---|
+| MountService.cpp:160 try_get<Local> | only own rider claims a ride | none |
+| MountService.cpp:206 BySession<Local> (rider) | the ride is ours | with :208 |
+| MountService.cpp:208 BySession<Local,FormId> (mount) + Holds | the mount is ours now | SetActorPersistent (KeepMount:212), PlayerTakeReins:221 |
+| MountService.cpp:229 BySession<Remote,FormId> | copy rider onto its mount | ActorHoldMount:252, ActorPutOnMount:258 |
+| MountService.cpp:301 ByForm<Remote> | board only a copy horse | none (request; PlayerSitOnMountQuick:330 comes a message later) |
+| MountService.cpp:359 !IsActorCopy | ride part onto a copy | ActorPutOnMount:375, ActorSeatOnMount:384 |
+| MountService.cpp:394 IsActorCopy | copy gets off | ActorEndRide:395 |
+| MountService.cpp:441 ByForm<Local> (rider) | own ride's end sent | none |
+| MountService.cpp:443 ByForm<Local> (mount) | own mount given back | none (ClaimService::GiveBack) |
+| MountService.cpp:462 BySession<Remote,FormId> | copy rider off | ActorEndRide:463 |
+| MountService.cpp:484 BySession<Local,FormId> | own mount carried on travel | MoveActorTo:487 |
+
+### movement (4 sites; 2 -> token)
+| file:line | guards | acting calls |
+|---|---|---|
+| MovementService.cpp:62 BySession<Remote,Interp,RemoteAnim> | snapshot points for a copy | none |
+| MovementService.cpp:127 view<Local,LocalAnim,FormId> | own snapshots sent | none |
+| MovementService.cpp:196 view<Remote,Interp> | copies driven | ApplyRemoteMovement:187,244,294, ActorFinishDismount:248, SetCapsuleCollision:287, SetCopyPhysics:292 |
+| MovementService.cpp:298 view<Remote,RemoteAnim,FormId> | copies replayed | AnimationSystem::Update: every IAnimationBody acting call |
+
+### physics (5 sites; 0 here: bodies are phase 6)
+| file:line | guards | acting calls |
+|---|---|---|
+| BodyService.cpp:185 BySession<Remote> (CopyEntity/CopyOf) | a copy's ragdoll target | physics ports (skipped) |
+| BodyService.cpp:197 BySession<Local,FormId> (OwnActorOf) | own corpse another moves | physics ports |
+| BodyService.cpp:221 view<Remote,FormId> | the copies list | physics port SetCopies:224 |
+| GuestBodies.cpp:355 ByForm<Remote> | copy's session id | none |
+| GuestBodies.cpp:362 ByForm<Local>(0x14) | own player's session id | none |
+
+### scripts (1), travel (2), world (1): 0 -> token
+| file:line | guards | acting calls |
+|---|---|---|
+| scripts/GuestScene.cpp:27 BySession<Remote,Player> | host player's copy drives the scene | none |
+| travel/TravelService.cpp:247 view<FormId,Remote,Player> | players' copies on the stack | SetPassThrough:264 (a mixed vector) |
+| travel/TravelService.cpp:273 view<..Remote,Player..> | copies' places | none |
+| world/ObjectService.cpp:84 !all_of<Local> | only own actors' activations sent | none |
+
+## Part 3: totals
+
+### Per interface (methods with an id first)
+| interface | READ | OWNED | COPY | EITHER | UNSURE | NOT-ACTOR |
+|---|---|---|---|---|---|---|
+| IActorState | 7 | 0 | 8 | 1 | 0 | 0 |
+| IActorAnimation | 3 | 0 | 1 | 0 | 0 | 0 |
+| IAnimationBody | 13 | 0 | 13 (YieldPair also needs an OWNED) | 2 | 0 | 1 |
+| IActorIdentity | 26 | 1 | 24 | 7 | 2 | 1 |
+| IActorCombat | 6 | 8 (2 done) | 3 | 0 | 0 | 0 |
+| ICrimeBridge | 1 | 0 | 2 | 0 | 0 | 0 |
+| IActorSpeech | 0 | 0 | 3 | 0 | 0 | 0 |
+| IDialogueBridge | 1 | 0 | 0 | 1 | 0 | 1 |
+| IActorItems | 3 | 0 | 2 | 0 | 0 | 0 |
+| IActorMagic | 6 | 0 | 8 (4 by intent, unguarded) | 1 | 2 | 1 |
+| IActorMovement | 11 | 0 | 3 | 2 | 0 | 0 |
+| IPlayerBridge | 0 | 1 | 3 | 0 | 1 | 3 |
+| IHostEngine | 1 | 0 | 3 | 0 | 1 | 3 |
+| IGuestEngine | 0 | 0 | 0 | 0 | 0 | 6 |
+| **total** | **78** | **10** | **73** | **14** | **6** | **16** |
+Acting (OWNED+COPY+EITHER+UNSURE): 103.
+
+### Per feature folder (check sites)
+| folder | sites | -> token (the test goes into making it) | making place | pure routing / other |
+|---|---|---|---|---|
+| actorstate | 25 | 12 | 0 | 13 |
+| animation | 5 | 0 (1 partly) | 0 | 5 |
+| characters | 35 | 8 | 10 | 17 |
+| combat | 10 | 3 (+1 HUD) | 0 | 7 |
+| core | 2 | 0 | 0 | 2 |
+| crime | 1 | 0 | 0 | 1 |
+| death | 1 | 0 | 0 | 1 |
+| dialogue | 3 | 2 | 0 | 1 |
+| game | 2 | 0 | 0 | 2 |
+| items | 7 | 0 (3 with IFormBridge) | 0 | 7 |
+| magic | 7 | 4 | 0 | 3 |
+| mounts | 11 | 6 | 0 | 5 |
+| movement | 4 | 2 | 0 | 2 |
+| physics | 5 | 0 (phase 6) | 0 | 5 |
+| scripts | 1 | 0 | 0 | 1 |
+| travel | 2 | 0 | 0 | 2 |
+| world | 1 | 0 | 0 | 1 |
+| **total** | **122** | **37** | **10** | **75** |
+Of the 39 `IsActorCopy(` calls: 21 -> token, 4 making place (ClaimService.cpp:67, CharacterService.cpp:318, :410, and
+:254's no-token case), 14 pure routing. A site counted "-> token" does not vanish: its test becomes `Own()` / `Copy()`.
+
+## Not verified
+- Only Code/sync callers were read; the engine's own callers of these bridge methods (hooks, Papyrus) were not, so a
+  COPY here may still have an owned caller in Code/engine (SetActorWeaponDrawnEx and KillActor are the likely ones).
+- The fake engine was not consulted: every class came from a comment or a caller.
+- The "making place" split of the IsActorCopy count is by reading, not by tool.

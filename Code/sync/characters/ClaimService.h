@@ -1,11 +1,13 @@
 #pragma once
 
+#include <characters/Lease.h>
 #include <core/Listen.h>
 #include <Structs/CharacterMessages.h>
 
 #include <NoCopyMove.h>
 
 #include <functional>
+#include <optional>
 #include <unordered_map>
 #include <vector>
 
@@ -22,6 +24,13 @@ struct ClaimService
     ClaimService(World& aWorld, entt::dispatcher& aDispatcher, TransportService& aTransport, IActorBridge& aActorBridge) noexcept;
 
     NO_COPY_MOVE(ClaimService);
+
+    ~ClaimService() noexcept;
+
+    // Proof this game simulates the actor now (its own, or taken by a claim).
+    [[nodiscard]] std::optional<OwnedActor> Own(uint32_t aFormId) const noexcept;
+    // acFor's action on aTargets has begun: claims them from the host. Keep the lease; letting it go gives them back.
+    [[nodiscard]] Lease Borrow(uint8_t aKind, const OwnedActor& acFor, uint64_t aTick, std::vector<Lease::Target> aTargets) noexcept;
 
     // This game holds the actor (session id) through a claim, from its NotifyClaim to its give-back.
     [[nodiscard]] bool Holds(uint32_t aSessionId) const noexcept;
@@ -57,6 +66,11 @@ private:
         std::function<void()> Before;
     };
     void RunGiveBacks() noexcept;
+    friend class Lease;
+    using LeaseRecord = std::shared_ptr<Lease::Record>;
+    [[nodiscard]] std::vector<LeaseRecord>::iterator LeaseOf(const Payloads::Claim& acClaim) noexcept;
+    void OnLeaseHeld(const NotifyClaim& acMessage) noexcept;
+    void Return(Lease::Record& aRecord) noexcept;
     [[nodiscard]] entt::entity EntityOf(uint32_t aSessionId) const noexcept;
 
     World& m_world;
@@ -64,5 +78,6 @@ private:
     IActorBridge& m_actorBridge;
     std::unordered_map<uint32_t, Held> m_held;
     std::vector<Pending> m_giveBacks;
+    std::vector<LeaseRecord> m_leases;
     std::vector<entt::scoped_connection> m_connections;
 };
