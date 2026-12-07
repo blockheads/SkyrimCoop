@@ -170,15 +170,22 @@ return OnOwned(*apThis->AsOwned(), ...);
 - Each touched hook: its signature against the community name and the disassembly (the repo's rule), in the PR.
 - Proof: GameTests cannot see the engine. `scripts/check.sh`, then the duo for the scenarios `affected` names per file.
 
-### 6. Bodies
-- `OwnedBody` (a `BodyKey`), made only by `BodyAuthority::Own(key, me)` where `Is(key, me)` is tested today.
-- `IBodyBridge`: classify its 13 acting methods first as the actors' were (which are an authority's acts, which place
-  another's state). Not done; do it as this phase's first step and add the table to the sync inventory.
-- `GuestBodies.cpp`'s 13 authority tests: those guarding a bridge call become the token; the rest route.
-- `HostBodies.cpp`'s 5 are the arbiter's and stay.
-- Proof: `UnitTests` `[body-authority]`, GameTests' physics flows, the duo's physics scenarios `affected` names.
+### 6. Bodies (not built: the classification says no, 2026-12-07)
+Classified first, as planned (`ownership-inventory-sync.md`, IBodyBridge), and the premise did not hold:
+
+- No bridge method is the authority's alone. Its one act, `SetMoving(key, true)`, is the same method that gives a body
+  up (`false`), and one caller is in the engine layer (`HostEngineBodies::TakeBodies`), which has no `BodyAuthority`.
+- The six that place another game's state (`Drive`, `Glide`, `Place`, `Sleep`, `HoldAt`, `RestRagdoll`) sit behind no
+  authority test: the stream decides what reaches them. A follower's token would cost a new lookup per body per frame,
+  and `BodyService` on the host has no authority to ask.
+- `GuestBodies.cpp`'s 14 authority tests guard no acting bridge call: two guard reads, twelve route data.
+
+So bodies keep `BodyKey`. A token would first need a design change (`SetMoving` split into take and give up, or
+`BodyService` given the authority), which changes the protocol's shape: its own decision, not this plan's. Decision 9
+stands as "bodies keep their protocol"; the token half of it is withdrawn.
 
 ### 7. Keep it true
+(Its `OwnedBody` item goes with phase 6.)
 A gate step in `scripts/check.sh` (a script beside `check_layout.py`, no marker comments) that fails on:
 - `IsActorCopy(` in `Code/sync` outside `IActorIdentity.h` and an allowlist file of the routing sites left after phase 3;
 - `IsCopy()` / `IsLocal()` in a hook file split in phase 5;
