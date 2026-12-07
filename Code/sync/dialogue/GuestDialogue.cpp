@@ -101,8 +101,12 @@ std::optional<std::vector<IDialogueBridge::Option>> GuestDialogue::OnListBuilt()
 
 void GuestDialogue::OnLineSkipped() noexcept
 {
-    if (const uint32_t cCopy = Utils::GetFormIdBySessionId(m_dialogue.NpcSessionId()))
-        m_world.GetActorBridge().ActorStopCurrentDialogue(cCopy);
+    auto& actors = m_world.GetActorBridge();
+    const uint32_t cNpc = Utils::GetFormIdBySessionId(m_dialogue.NpcSessionId());
+    if (const auto cCopy = actors.Copy(cNpc))
+        actors.ActorStopCurrentDialogue(*cCopy);
+    else
+        spdlog::debug("Dialogue: skipped line not stopped, {:X} is not a copy", cNpc);
 }
 
 void GuestDialogue::OnLeft() noexcept
@@ -133,9 +137,15 @@ void GuestDialogue::OnUpdate(bool aMenuOpen, uint32_t aSpeaker) noexcept
     else if (aMenuOpen && !m_menuOpen && m_dialogue.Conversation() && m_dialogue.Step() > 1 && !m_dialogue.PartyList())
     {
         const auto cSubtitle = m_lastSubtitles.find(m_dialogue.NpcSessionId());
-        const uint32_t cCopy = Utils::GetFormIdBySessionId(m_dialogue.NpcSessionId());
-        if (cSubtitle != m_lastSubtitles.end() && cSubtitle->second.At >= m_pickedAt && cCopy) // the answer's, not an older line
-            m_world.GetActorBridge().ActorShowSubtitle(cCopy, cSubtitle->second.Text, cSubtitle->second.TopicInfo, false);
+        if (cSubtitle != m_lastSubtitles.end() && cSubtitle->second.At >= m_pickedAt) // the answer's, not an older line
+        {
+            auto& actors = m_world.GetActorBridge();
+            const uint32_t cNpc = Utils::GetFormIdBySessionId(m_dialogue.NpcSessionId());
+            if (const auto cCopy = actors.Copy(cNpc))
+                actors.ActorShowSubtitle(*cCopy, cSubtitle->second.Text, cSubtitle->second.TopicInfo, false);
+            else
+                spdlog::debug("Dialogue: answer's subtitle not shown, {:X} is not a copy", cNpc);
+        }
     }
     if (aMenuOpen)
         m_replayGreeting = false;
@@ -162,18 +172,24 @@ void GuestDialogue::ReplayGreeting() noexcept
     constexpr auto cRecent = std::chrono::seconds(3);
     const auto cNow = GameClock::Now();
     const uint32_t cNpc = m_dialogue.NpcSessionId();
-    const uint32_t cCopy = Utils::GetFormIdBySessionId(cNpc);
-    if (!cCopy)
-        return;
     auto& actors = m_world.GetActorBridge();
+    const uint32_t cNpcForm = Utils::GetFormIdBySessionId(cNpc);
+    if (!cNpcForm)
+        return;
     // Only the greeting's line: an answer said before the menu opened (a pick, or the host's own click) is the copy's
     // still, and a replay would layer it. Its subtitle goes with it (a subtitle names no info in Skyrim).
     const auto cLine = m_lastLines.find(cNpc);
     if (cLine == m_lastLines.end() || cNow - cLine->second.At >= cRecent || !m_greetingVoice ||
         !VoiceFiles::IsLineOf(cLine->second.Text, m_greetingVoice->Info, m_greetingVoice->Plugin))
         return;
-    spdlog::info("Dialogue: the menu opens: the NPC's last line again on copy {:X}", cCopy);
-    actors.ActorSpeakSound(cCopy, cLine->second.Text);
+    const auto cCopy = actors.Copy(cNpcForm);
+    if (!cCopy)
+    {
+        spdlog::debug("Dialogue: greeting not replayed, {:X} is not a copy", cNpcForm);
+        return;
+    }
+    spdlog::info("Dialogue: the menu opens: the NPC's last line again on copy {:X}", cNpcForm);
+    actors.ActorSpeakSound(*cCopy, cLine->second.Text);
     if (const auto cSubtitle = m_lastSubtitles.find(cNpc); cSubtitle != m_lastSubtitles.end() && cNow - cSubtitle->second.At < cRecent)
-        actors.ActorShowSubtitle(cCopy, cSubtitle->second.Text, cSubtitle->second.TopicInfo, false);
+        actors.ActorShowSubtitle(*cCopy, cSubtitle->second.Text, cSubtitle->second.TopicInfo, false);
 }
