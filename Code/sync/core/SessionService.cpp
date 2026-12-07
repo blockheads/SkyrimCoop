@@ -123,3 +123,9 @@ void SessionService::Finish(bool aReturnToMenu) noexcept
     if (m_end.Finish)
         m_end.Finish(m_endReason, aReturnToMenu);
 }
+
+void SessionService::JoinStarts() noexcept
+{
+    if (m_finished)
+        m_ending = m_finished = false;
+}

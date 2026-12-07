@@ -7,7 +7,12 @@
 
 namespace
 {
-
+// ReturnToMainMenu's fade ends in FadeThenMainMenuCallback::Run (55646), whose hook leaves the session again.
+void FadeCallback(Party& aParty, World& aGame)
+{
+    aParty.As(aGame, [&] { aGame.GetSessionService().QuitToMainMenu(); });
+    aParty.Frame();
+}
 } // namespace
 
 SCENARIO("A guest quitting to the main menu leaves the session", "[session-exit]")
@@ -35,6 +40,7 @@ SCENARIO("The host quitting to the main menu ends the session for its guest", "[
     party.Until([&] { return !party.Host().IsHosting() && Party::Engine(party.Guest()).AtMainMenu; },
                 "hosting ends and the guest returns to the main menu");
     CHECK_FALSE(party.Guest().GetTransport().IsConnected());
+    FadeCallback(party, party.Guest());
     CHECK(party.Guest().ctx().at<JoinService>().GetStatus().Reason == "host_left");
 }
 
@@ -44,6 +50,7 @@ SCENARIO("A kicked guest returns to the main menu with its reason", "[session-ex
     party.As(party.Host(),
              [&] { party.Host().GetHostService().KickPlayer(party.Guest().GetTransport().GetLocalPlayerId()); });
     party.Until([&] { return Party::Engine(party.Guest()).AtMainMenu; }, "the kicked guest returns to the main menu");
+    FadeCallback(party, party.Guest());
     CHECK(party.Guest().ctx().at<JoinService>().GetStatus().Reason == "kicked");
     CHECK_FALSE(party.Guest().ctx().at<JoinService>().IsJoining());
 }

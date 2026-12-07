@@ -501,6 +501,13 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 
 ### Tests and harness
 
+- **2026-12-06: the rejoin race ("couldn't join (unreachable)").** A guest's pick connected again on its one enet peer
+  right after resetting it, and the host's disconnect of the asking connection ended the new one: enet skips the
+  session check while a peer still connects. The client now has four peers and lets a left connection finish on its
+  own. The failure came 20 s late because the left session's end (`SessionService::IsEnding`) held until an accepted
+  join, so the join ignored its own disconnects; a new join now clears a finished end. Fast: three `[rejoin]` flows, the fade's callback in two `[session-exit]` flows, with
+  `MemoryLink` modelling enet's peers; duo: `guest-swaps-armor-after-join`, `dialogue-guest-leaves-mid-line`.
+  `re/systems/enet-peers.md`.
 - **2026-12-06: code audit cleanup** (`agent/code-audit`). Gone: the F3 debug views with ImGui (they took no input),
   38 port methods nothing called, `StillBridges`' stubs the fake overrides again, `BSTScatterTable` (now a read-only
   layout in `BSTHashMap.h`), `DInputHook` and the IAT hooks, libuv (the transport dials addresses only), the

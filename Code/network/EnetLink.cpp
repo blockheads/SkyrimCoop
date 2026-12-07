@@ -40,10 +40,10 @@ struct EnetLink final : Link
         return m_pHost != nullptr;
     }
 
-    bool Open() noexcept override
+    bool Open(size_t aPeers) noexcept override
     {
-        // No bind address: outgoing only, one connection, IPv4 and IPv6.
-        m_pHost = enet_host_create(ENET_ADDRESS_TYPE_ANY, nullptr, 1, kChannels, 0, 0);
+        // No bind address: outgoing only, IPv4 and IPv6.
+        m_pHost = enet_host_create(ENET_ADDRESS_TYPE_ANY, nullptr, aPeers, kChannels, 0, 0);
         return m_pHost != nullptr;
     }
 
