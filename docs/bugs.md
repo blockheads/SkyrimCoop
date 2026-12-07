@@ -1182,11 +1182,8 @@ Each failed in its only run. Agent task: when one shows again, give it its own e
 - `host-quickloads-party`: a created potion `64B33` with flag `0x100` on the host only, after the load.
 - `guest-picks-character-at-join` (2026-12-06, agent/world-state-flakes): fails once the guest's own character store
   (its prefix's `SkyrimCoop/characters`) has piled up records from earlier runs (each restart of the guest leaves one).
-  Measured on one duo: with 6 to 8 records it passes 3 of 3, with 17 to 18 it fails 3 of 3 and with 21 it fails 1 of 1.
-  - With 17 or more: after the gate's answer the host kicks the first connection (reason 2), and the guest reads that
-    kick as the end of its new connection ("couldn't join (unreachable)"). This is the guest reconnecting on the
-    same enet peer slot after `DropLeaving` (`Net::Client`): a real join race with many characters.
-  - With 21: the save's row lies beyond the nine rows the picker's number keys reach.
+  With 21 records the save's row lies beyond the nine rows the picker's number keys reach (1 of 1). Measured with 6 to 8:
+  3 of 3. With 17 to 18 it also hit the rejoin race #222 fixed.
 - `names-in-every-case` (2026-12-06, agent/world-state-flakes, 1 of 7 runs, its third pass after
   `client-beast-form-stays-client`): "desync before removing FF0009DD": Mikael (`1A671`) played `IdleLuteStart` (idle
   `618381`) on the host while his copy on the guest showed `CyclicFreeze` and idle 0.
@@ -1196,6 +1193,10 @@ Each failed in its only run. Agent task: when one shows again, give it its own e
   combat. 2026-12-04 (agent/party-items-barter): both Belethor flows pass alone (3 of 3 each) and fail only back to back
   in one boot: `dialogue-guest-placed-barter-reopens` after `journey-town-visit` at the same step (no combat), and
   `journey-town-visit` after it at "[host] Belethor runs the party conversation". The first one leaves Belethor's state.
+  2026-12-06 (agent/barter-gate-flake): `dialogue-guest-barter-return-accepts-choice` failed 1 of 10 at the same step,
+  its third run in one boot: the guest's activate opened no conversation in either game (no "asking the host" line). Both
+  games' `MenuTopicManager` read `close_in_progress` with no speaker 30 s later. The plugin logs were unflushed, so the
+  failing run is not in them.
 - `copy-strafes-with-host`, failed 1 of 5: one copy frame off its owner's speed by a third (-353 against -487).
 - `guest-murder-party-alarm`, failed 3 of 5: the Prisoner lying or kneeling on the host (its owner) while its copy on
   the guest stands (pelvis 25 against 71, heads 50 units apart), at the end comparison. Not seen in 22 runs on

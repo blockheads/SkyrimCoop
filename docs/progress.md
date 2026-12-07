@@ -330,6 +330,12 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   - Start: `profile --route whiterun --stacks` on the playtest machine with a game on the desktop (the duo runs
     off-screen, so it cannot show a display stall), during a stall.
   - Test: `profile --budget p95=33,p99=70,stalls_per_min=6`, compared against the same run on vanilla.
+- **Done 2026-12-06: two flaky flows of the 2026-12-06 audit.** A guest's menu no longer locks when the host's next
+  list only rolls a random topic's other line (Belethor's barter topic after his greeting: the same texts on screen;
+  `dialogue-guest-barter-return-accepts-choice`, [dialogue.md](re/systems/dialogue.md), "A random topic's other line
+  after the greeting"; a GameTests flow). `dialogue-refused-start` checked for desyncs during Lydia's sheathe, where a
+  copy reads 3 against its owner's 5 then 0; it now waits for both to read Sheathed
+  ([actor-state.md](re/systems/actor-state.md), "A copy's sheathe").
 - **Done 2026-12-04: the dialogue duo flows of the timed run of 2026-12-03.** A guest's menu now locks for 750 ms only
   when its list changes: Advance's and SkipLine's voice-ready calls (52858) are swapped, and the one after a show we
   held or skipped is dropped unless the SWF's lock (read from the SWF, not timed) needs it; the held list's release
@@ -515,6 +521,13 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
     live animation reaches (0.0114 rad on the test-room door). Every snap now ends at the end key (`OpenPose`,
     hook on 14297). `form-state.md`, "A snapped door".
 
+- **2026-12-06: the rejoin race ("couldn't join (unreachable)").** A guest's pick connected again on its one enet peer
+  right after resetting it, and the host's disconnect of the asking connection ended the new one: enet skips the
+  session check while a peer still connects. The client now has four peers and lets a left connection finish on its
+  own. The failure came 20 s late because the left session's end (`SessionService::IsEnding`) held until an accepted
+  join, so the join ignored its own disconnects; a new join now clears a finished end. Fast: three `[rejoin]` flows, the fade's callback in two `[session-exit]` flows, with
+  `MemoryLink` modelling enet's peers; duo: `guest-swaps-armor-after-join`, `dialogue-guest-leaves-mid-line`.
+  `re/systems/enet-peers.md`.
 - **2026-12-06: code audit cleanup** (`agent/code-audit`). Gone: the F3 debug views with ImGui (they took no input),
   38 port methods nothing called, `StillBridges`' stubs the fake overrides again, `BSTScatterTable` (now a read-only
   layout in `BSTHashMap.h`), `DInputHook` and the IAT hooks, libuv (the transport dials addresses only), the

@@ -107,6 +107,7 @@ bool JoinService::Join(const std::string& acEndpoint, bool aChoose) noexcept
     m_metrics = {};
     m_metrics.Outcome = "joining";
     m_joinStarted = Clock::now();
+    m_world.GetSessionService().JoinStarts();
     m_partyReload = false;
     m_playerKey.clear();
     m_playerKey = PlayerKey();
