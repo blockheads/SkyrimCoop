@@ -543,6 +543,17 @@ SCENARIO("The bridge proves an actor's side from the engine's flag: owned, a cop
     CHECK_FALSE(Side(pair.guest).Own(0xDEAD));
     CHECK_FALSE(Side(pair.guest).Copy(0xDEAD));
 
+    // Owned before it has a session id, with nothing to claim for.
+    pair.party.As(pair.party.Guest(), [&] {
+        const uint32_t cNew = pair.guest.LoadNpc(kGuard, kSmoke, {60.f, 40.f, 0.f});
+        REQUIRE_FALSE(Utils::GetSessionIdByFormId(cNew));
+        const auto cOwned = Side(pair.guest).Own(cNew);
+        REQUIRE(cOwned);
+        const uint32_t cGuardId = *Utils::GetSessionIdByFormId(pair.copy);
+        CHECK(pair.party.Guest().ctx().at<ClaimService>().Borrow(Payloads::Claim::kKillMove, *cOwned, 1, {{cGuardId, true, true}}).GetState() ==
+              Lease::State::kEnded);
+    });
+
     // Taken for a pair, the sides swap in both games.
     pair.GuestSwings();
     pair.Lent();
