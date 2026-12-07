@@ -1569,12 +1569,12 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     bool IsInvisibilitySpell(uint32_t aFormId) const noexcept override { return Spell(aFormId).Invisibility; }
     bool IsBuffSpell(uint32_t aFormId) const noexcept override { return Spell(aFormId).Buff; }
     bool IsMagicItem(uint32_t aFormId) const noexcept override { return SpellForms.contains(aFormId); }
-    void CastSpell(uint32_t aActorFormId, uint32_t aSpellFormId, uint32_t aCastingSource,
+    void CastSpell(const CopyActor& acCopy, uint32_t aSpellFormId, uint32_t aCastingSource,
                    uint32_t aDesiredTargetFormId) noexcept override
     {
-        Casts.push_back({aActorFormId, aSpellFormId, aCastingSource, aDesiredTargetFormId});
+        Casts.push_back({acCopy.FormId(), aSpellFormId, aCastingSource, aDesiredTargetFormId});
         if (Spell(aSpellFormId).Concentration)
-            Channels[{aActorFormId, aCastingSource}] = aSpellFormId;
+            Channels[{acCopy.FormId(), aCastingSource}] = aSpellFormId;
     }
     void AddMagicTargetEffect(uint32_t aTargetFormId, uint32_t aCasterFormId, uint32_t aSpellFormId,
                               uint32_t aEffectFormId, float aMagnitude, bool aIsDualCasting, bool aApplyHealPerkBonus,
@@ -2045,12 +2045,13 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     }
     std::vector<std::pair<uint32_t, uint32_t>> FlashedVisuals;
     void StartsHitVisuals(uint32_t aActor, uint32_t aEffect, float aDuration, uint32_t aCastingType);
-    bool FlashEffectHitVisuals(uint32_t aFormId, uint32_t aEffectFormId) noexcept override
+    bool FlashEffectHitVisuals(const CopyActor& acCopy, uint32_t aEffectFormId) noexcept override
     {
-        if (!Actors.contains(aFormId) || !Actors.at(aFormId).Loaded ||
+        const uint32_t cFormId = acCopy.FormId();
+        if (!Actors.contains(cFormId) || !Actors.at(cFormId).Loaded ||
             !HitVisualsRules::Allowed(VisualFlagsOf(aEffectFormId), false))
             return false;
-        FlashedVisuals.emplace_back(aFormId, aEffectFormId);
+        FlashedVisuals.emplace_back(cFormId, aEffectFormId);
         return true;
     }
     std::vector<ActiveEffectInfo> GetActorActiveEffects(uint32_t aFormId) const noexcept override;
@@ -2061,18 +2062,19 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         return !EffectVisualFlags.contains(aEffectFormId) || HitVisualsRules::Allowed(VisualFlagsOf(aEffectFormId), true);
     }
     // Nothing plays on an actor with no 3D (SkyrimBridge: no NiNode, ApplyHitVisuals has nothing to attach to).
-    bool PlayEffectHitVisuals(uint32_t aFormId, uint32_t aEffectFormId) noexcept override
+    bool PlayEffectHitVisuals(const CopyActor& acCopy, uint32_t aEffectFormId) noexcept override
     {
-        return Actors.contains(aFormId) && ActorHas3D(aFormId) && Actors.at(aFormId).ShownVisuals.insert(aEffectFormId).second;
+        const uint32_t cFormId = acCopy.FormId();
+        return Actors.contains(cFormId) && ActorHas3D(cFormId) && Actors.at(cFormId).ShownVisuals.insert(aEffectFormId).second;
     }
     void StopEffectHitVisuals(uint32_t aFormId, uint32_t aEffectFormId) noexcept override
     {
         if (const auto it = Actors.find(aFormId); it != Actors.end())
             it->second.ShownVisuals.erase(aEffectFormId);
     }
-    void SetCopyEffects(uint32_t aFormId, std::vector<OwnerEffects::Held> aHeld) noexcept override
+    void SetCopyEffects(const CopyActor& acCopy, std::vector<OwnerEffects::Held> aHeld) noexcept override
     {
-        if (const auto it = Actors.find(aFormId); it != Actors.end() && it->second.Copy)
+        if (const auto it = Actors.find(acCopy.FormId()); it != Actors.end())
             it->second.OwnerEffects = std::move(aHeld);
     }
     bool IsPlayingEffectHitVisuals(uint32_t aFormId, uint32_t aEffectFormId) const noexcept override
