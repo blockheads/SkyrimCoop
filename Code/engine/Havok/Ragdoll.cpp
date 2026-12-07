@@ -2,6 +2,8 @@
 
 #include <BSAnimationGraphManager.h>
 #include <Forms/TESObjectCELL.h>
+#include <Havok/bhkWorldM.h>
+#include <Havok/hkEventContext.h>
 #include <Misc/TaskQueueInterface.h>
 #include <TESObjectREFR.h>
 #include <Utils.h>
@@ -30,6 +32,31 @@ bool QueueRagdollOutOfWorld(TESObjectREFR& aActor) noexcept
         return false;
     pQueue->QueueRemoveFromWorld(p3D);
     return true;
+}
+
+bool RagdollInWorld(const BShkbAnimationGraph& acGraph) noexcept
+{
+    using TRagdollInWorld = bool(const BShkbAnimationGraph*);
+    POINTER_SKYRIMSE(TRagdollInWorld, s_ragdollInWorld, 63564);
+    return s_ragdollInWorld(&acGraph);
+}
+
+void ListForPhysicsStep(BShkbAnimationGraph& aGraph) noexcept
+{
+    using TResetFrameFlags = void(hkbRagdollDriver*, hkEventContext*);
+    using TAddGraph = char(void*, BShkbAnimationGraph*);
+    using TAddStepListener = int64_t(bhkWorldM*, void*);
+    POINTER_SKYRIMSE(TResetFrameFlags, s_resetFrameFlags, 58290);
+    POINTER_SKYRIMSE(TAddGraph, s_addGraph, 63761);
+    POINTER_SKYRIMSE(TAddStepListener, s_addStepListener, 77924);
+    POINTER_SKYRIMSE(void, s_listener, 385965); // GraphPhysicsStepListener
+    // 63587's own block (0x140BCF13D).
+    if (!RagdollInWorld(aGraph) || aGraph.noRagdollPasses)
+        return;
+    hkEventContext context(&aGraph.character, aGraph.hkWorldM->GetWorld());
+    s_resetFrameFlags(aGraph.character.ragdollDriver, &context);
+    s_addGraph(s_listener.Get(), &aGraph);
+    s_addStepListener(aGraph.hkWorldM, s_listener.Get());
 }
 
 std::optional<bool> GraphsStepPhysics(const TESObjectREFR& acActor) noexcept

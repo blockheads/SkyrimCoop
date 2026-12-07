@@ -702,6 +702,39 @@ real death replaced it, `docs/design/death.md`); the engine's side holds for any
   and leaves the player's skeleton in the death ragdoll and its camera in the bleedout state (11); the revive there
   puts all of them back.
 
+## A graph's ragdoll passes (read in IDA on 1.7.104, 2026-12-07)
+
+```
+graph update 63587 (0x140BCF13D)
+  if 63564 (a world, its ragdoll in it) and graph +0x243 clear (LoadState sets it)
+    hkbRagdollDriver 58290        the frame's controller and pose flags cleared
+    GraphPhysicsStepListener::AddGraph 63761   (the one listener, 385965)
+    bhkWorldM 77924               the listener into the world's step listeners, once
+each physics step
+  listener prePhysics   -> 63562 on each listed graph: driveToPose 58291 (our steer runs in its hook)
+  listener postPhysics 63552 -> 63563 on each: the skeleton posed from the ragdoll (58293 -> 58311)
+                              then the list emptied
+```
+
+Nothing else lists a graph. A graph whose 63587 does not run in a frame gets neither pass: its bodies are not driven
+and its skeleton stays where it was while Havok moves its bodies.
+
+A copy on its owner's stream runs 63587 once per owner update due (`GraphReplayer::Run`), so a frame with none due
+listed nothing. Measured on `knockdown-front-and-back` (78 traces, 2026-12-07): the copy's 18 bones exactly unmoved for
+a frame while its bodies moved, 1,342 times (4% of its ragdoll frames; the host's own Lydia 10), the next frame a
+double move (7 then 14 units in a fall). The replay now lists the graph itself in such a frame
+(`IGraphTarget::StepRagdoll`, `ListForPhysicsStep`: 63587's own block). After: 0 of 3,507 frames.
+
+### The get-up's first frame
+
+On the frame the knock state goes 5 to 6 the whole skeleton is drawn turned rigidly about its pelvis for that one
+frame: its shape changes under 1.6 units while bones move up to 17; the 3D root does not move. About 19 to 24 degrees
+on a push from behind, 1 to 4 on the others, on the host's own NPC as on its copy (the copy's sometimes larger,
+sometimes smaller). The ragdoll and animation tracks switch cleanly in that frame (powered 1 to 0, rigid body 0 to 1,
+read per frame), so 58311's blend does not run. Inferred, not read: that frame's extracted pose is drawn with the
+worldFromModel `hkbGetUpModifier`'s first modify (59766) has just rewritten. The ragdoll trace's flicker count leaves
+that frame out (`RagdollTrace.measure`).
+
 ## The engine's own wake and rest events (read in IDA on 1.7.104, 2026-11-15)
 
 `FOIslandActivationListener` is the engine's `hkpIslandActivationListener`; both callbacks get the island.

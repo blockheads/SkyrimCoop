@@ -639,11 +639,9 @@ std::optional<RagdollDriverRead> GetRagdollDriver(uint32_t aActorFormId) noexcep
                                                 : nullptr;
         if (const hkbRagdollDriver* pDriver = pGraph ? pGraph->character.ragdollDriver : nullptr; pDriver && pDriver->ragdoll)
         {
-            using THasRagdoll = bool(const BShkbAnimationGraph*);
-            POINTER_SKYRIMSE(THasRagdoll, s_hasRagdoll, 63564);
             read = RagdollDriverRead{pDriver->isEnabled, pDriver->isPoweredControllerEnabled, pDriver->isRigidBodyControllerEnabled,
                                      pDriver->ragdollPoseWasUsed, pDriver->allBonesKeyframed, pGraph->hkWorldM != nullptr,
-                                     s_hasRagdoll(pGraph), {-1.f, -1.f, -1.f, -1.f}, {}};
+                                     RagdollInWorld(*pGraph), {-1.f, -1.f, -1.f, -1.f}, {}};
             const hkbGeneratorOutput* pOutput = pGraph->generatorOutputs[0];
             if (const hkbGeneratorOutputTracks* pTracks = pOutput ? pOutput->tracks : nullptr)
             {

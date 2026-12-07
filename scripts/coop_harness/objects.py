@@ -554,9 +554,13 @@ class RagdollTrace:
         if len(frames) < 3:
             return None
         t0 = frames[0]["t"] / 1e6
+        # The get-up's first frame (knock state 5 to 6) draws the whole skeleton turned about its pelvis for that one
+        # frame, on an owner as on its copy (1 to 24 degrees by the pose; physics.md, "The get-up's first frame").
+        get_up = {f["t"] / 1e6 for before, f in zip(frames, frames[1:]) if before.get("knock") == 5 and f.get("knock") == 6}
         per = {}
         for name, path in self.series(frames).items():
             turns, flickers = self.shake(path)
+            flickers = [(t, d) for t, d in flickers if t not in get_up]
             count, at = self.worst_second(turns)
             per[name] = {"turns": len(turns), "worst": count, "at": (at - t0) if at else None,
                          "size": sum(s for _, s in turns) / len(turns) if turns else 0.0, "flickers": [(t - t0, d) for t, d in flickers]}

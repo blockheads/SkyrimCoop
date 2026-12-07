@@ -526,7 +526,8 @@ def scenario_knockdown_front_and_back(ctx):
                 ctx.player_command("", {"cmd": "move_actor", "actor": npc, "position": start})
                 ctx.wait_for(f"[host] {npc:X} stands at its first spot",
                              lambda: distance(ctx.host_npc_state(npc)["position"][:2], start[:2]) < 40, 5)
-                ctx.copy_follows_host(npc, "is back at its first spot with the host's")
+                ctx.wait_on("client", f"its copy {copy:X} is back at its first spot with the host's",
+                            lambda actors: distance((actors.get(str(copy), {}).get("actual") or [1e9, 1e9])[:2], start[:2]) < 60, 10)
             ctx.place_before("", npc, 250, bearing=0)
             ctx.place_before("client", copy, 300, bearing=90)
             yaw = ctx.local_player("")["rotation"][2] + offset

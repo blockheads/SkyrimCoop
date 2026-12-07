@@ -594,6 +594,12 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   `fus-ro-dah-guest-hits-host`, `guest-drags-dead-host` (`bugs.md`, "Found by the timed run of 2026-12-03"). The duo
   lock no longer caps a keeper's hold while a batch of its checkout is joined (`capped_hold`): `duo --keep-running`
   then `scenario` was taken from 15 min in.
+- **2026-12-07: a copy's ragdoll passes run every frame.** Only a graph's own update lists it for the physics step
+  (63587 -> 63761), and a copy on its owner's stream updates once per owner update due: a frame with none left its
+  skeleton still while its bodies moved (4% of a knocked down copy's frames, the next frame a double move). The
+  replay lists it in such a frame (`IGraphTarget::StepRagdoll`); 0 of 3,507 frames after. The get-up's first frame
+  turns the whole skeleton about its pelvis on an owner as on its copy, so the flicker count leaves it out
+  (physics.md, "A graph's ragdoll passes").
 - **2026-12-07: a held copy is put, steers aim the centre of mass.** The host's copy of a wheel a guest holds was
   steered by a velocity the end of Havok's step zeroes, from a node left at its last pose (77851, 78178): it sat 0.1
   to 0.2 units off and turned back up to 20 times; it is now put on each frame. Every steer aims the centre of mass,

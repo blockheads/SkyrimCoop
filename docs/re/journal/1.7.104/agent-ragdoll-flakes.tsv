@@ -42,3 +42,24 @@ time	op	id	rva	item
 2026-12-07T07:33:32Z	comment		0xb9aa82	{"addr": "0x140b9aa82", "comment": "Linear velocity = (pos + rot * centerOfMassLocal (+0x1F0) - centerOfMass1 (+0x1C0)) * invDt: the centre of mass is steered, and the angular velocity (from rotation1 +0x1E0) turns the body about it. A steer that aims the origin moves it by w x (origin - centre) too (physics.md, \"Steering aims the centre of mass\")."}
 2026-12-07T07:33:32Z	comment		0x104b1c9	{"addr": "0x14104b1c9", "comment": "After the frame's substeps: every active keyframed entity (motion 4) not on layer 8, 32 or 33 (biped, dead biped, biped no CC) gets its linear and angular velocity zeroed (activated first). So a keyframed clutter body's velocity lasts one frame's step: set it each frame before the step. Read 2026-12-07."}
 2026-12-07T07:42:16Z	read	78109	0x105a590	{"name": "sub_14105A590"}
+2026-12-07T14:50:25Z	read	58293	0xac8b80	{"name": "hkbRagdollDriver::postPhysics"}
+2026-12-07T14:50:35Z	read		0xac9f20	{"name": "hkbRagdollDriver::sub_58307"}
+2026-12-07T14:50:43Z	read	58311	0xaca440	{"name": "hkbRagdollDriver::sub_58311"}
+2026-12-07T15:03:05Z	name	58311	0xaca440	{"addr": "0x140aca440", "name": "hkbRagdollDriver::extractRagdollPose_58311"}
+2026-12-07T15:03:09Z	comment	58311	0xaca440	{"addr": "0x140aca440", "comment": "58311 hkbRagdollDriver::extractRagdollPose (our name, from Havok's): (driver, context, output, rigidBodyOnFraction a4, poweredOnFraction a5, blend a6, computeWorldFromModel, 3 bones). Maps the ragdoll's bodies into the output's pose (track 2). With a6 and a control's fraction falling since the last postPhysics (+0xB4 rigid body, +0xB8 powered): (a4 < last && a5 == 0) || (a5 < last && a4 == 0) || both lower, the pose is hkbBlendPoses(ragdoll pose, the graph's animation pose, weight 1 - max(a4, a5)) at 0x140ACAA9D; else the ragdoll's pose alone. So the frame powered falls before rigid body is on (lying -> getting up) shows the skeleton part way to the animation pose for that frame."}
+2026-12-07T15:03:09Z	comment		0xacaa9d	{"addr": "0x140acaa9d", "comment": "weight = 1 - max(rigidBodyOnFraction, poweredOnFraction): the ragdoll's pose blended toward the animation's as a control fades"}
+2026-12-07T15:22:22Z	read	58289	0xac6f10	{"name": "sub_140AC6F10"}
+2026-12-07T15:22:26Z	read		0xb15ec4	{"name": "hkbExtractRagdollPoseModifier::Func23_59846"}
+2026-12-07T15:27:52Z	read	58290	0xac6f60	{"name": "hkbRagdollDriver::sub_58290"}
+2026-12-07T15:27:53Z	read	63761	0xbd9ad0	{"name": "GraphPhysicsStepListener::AddGraph"}
+2026-12-07T15:27:53Z	read	63552	0xbc9920	{"name": "GraphPhysicsStepListener::postPhysics"}
+2026-12-07T15:28:57Z	name	58290	0xac6f60	{"addr": "0x140ac6f60", "name": "hkbRagdollDriver::resetFrameFlags_58290"}
+2026-12-07T15:28:57Z	name	58289	0xac6f10	{"addr": "0x140AC6F10", "name": "hkbRagdollDriver::extractRagdollPoseUnblended_58289"}
+2026-12-07T15:28:57Z	name	77924	0x104fa60	{"addr": "0x14104fa60", "name": "bhkWorldM::AddStepListener_77924"}
+2026-12-07T15:28:57Z	data			{"old": "off_1420C5B40", "new": "g_graphPhysicsStepListener"}
+2026-12-07T15:28:57Z	read	77924	0x104fa60	{"name": "bhkWorldM::AddStepListener_77924"}
+2026-12-07T15:29:06Z	comment	58290	0xac6f60	{"addr": "0x140ac6f60", "comment": "58290 (our name): before a frame's ragdoll passes, clears the driver's controller flags (+0xC7 powered, +0xC8 rigid body) and pose flags (+0xCA pose was used, +0xCB all bones keyframed). The graph update 63587 calls it as it lists the graph for the step (0x140BCF187)."}
+2026-12-07T15:29:06Z	comment	58289	0xac6f10	{"addr": "0x140AC6F10", "comment": "58289 (our name): extractRagdollPose 58311 with both fractions 0 and no blend; hkbExtractRagdollPoseModifier's modify (59846) calls it during generate."}
+2026-12-07T15:29:06Z	comment	77924	0x104fa60	{"addr": "0x14104fa60", "comment": "77924 (our name): the listener into the world's step listeners (bhkWorldM +0xC530), once. 63587 adds g_graphPhysicsStepListener (385965) each time it lists a graph."}
+2026-12-07T15:29:06Z	comment		0xbcf146	{"addr": "0x140bcf146", "comment": "The only place a graph is listed for the physics step: 63564 (a world, its ragdoll in one) and +0x243 clear (LoadState sets it) -> 58290, GraphPhysicsStepListener::AddGraph 63761, the listener into the world 77924. The listener's postPhysics (63552) empties the list after every step. So a graph whose 63587 does not run in a frame gets no ragdoll pass that frame: no driveToPose before the step, no skeleton pose from the ragdoll after it (measured 2026-12-07: a copy on its owner's stream with no op due, its 18 bones unmoved for the frame while its bodies moved, 4% of frames; the host's own NPC 0.03%)."}
+2026-12-07T15:29:06Z	comment	63552	0xbc9920	{"addr": "0x140bc9920", "comment": "63552 GraphPhysicsStepListener::postPhysics: UpdateRagdollPostPhysics (63563) on each listed graph, then the list emptied (+0x10 count, +0x108 array)."}

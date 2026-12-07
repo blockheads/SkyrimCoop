@@ -324,7 +324,11 @@ void FakeEngine::Frame()
         for (const auto& [cKey, body] : Bodies)
             if (body.RagdollOf == cId)
                 drivesBefore[cKey] = body.Drives;
-        for (int step = 0; step < kStepsPerFrame; ++step)
+        // Its ragdoll passes run only in a frame its graph was listed in (63587; the fake's graphs with rules on).
+        const bool cListed = !Graph || std::exchange(actor.Graph.RagdollListed, false);
+        if (!cListed && (actor.Dead || KnockReplay::BodiesSimulated(KnockStateOf(cId))))
+            ++actor.RagdollPassesMissed;
+        for (int step = 0; cListed && step < kStepsPerFrame; ++step)
         {
             if (step > 0 && actor.Rising > 0.0)
                 for (auto& [cKey, body] : Bodies)

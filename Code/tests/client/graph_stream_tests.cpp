@@ -82,6 +82,7 @@ struct ToyGraph final : IGraphTarget
     bool Pose = true; // its output holds one; a saved state's load clears it
     bool HasPose() override { return Pose; }
     void KeepSkeleton() override { Calls.push_back("keep skeleton"); }
+    void StepRagdoll() override { Calls.push_back("step ragdoll"); }
 };
 
 // The owner's side of one update: inputs recorded, the update run, what it wrote noted.
@@ -238,7 +239,7 @@ TEST_CASE("A copy whose graph is another project's drops its owner's point and a
     point.Project = 7;
     streams.Load(0x99, point);
     CHECK(streams.Replay(0x99, hare, &hare, 8) == 0);
-    CHECK(hare.Calls.empty());
+    CHECK(hare.Calls == std::vector<std::string>{"step ragdoll"});
     CHECK_FALSE(streams.OnStream(0x99));
     CHECK_FALSE(streams.ShouldAsk(0x99)); // nothing fits this graph
     streams.SeeGraph(0x99, &hare);
@@ -803,12 +804,31 @@ TEST_CASE("A copy whose output holds no pose keeps its skeleton, whether or not 
     copy.Pose = false;
     copy.Calls.clear();
     CHECK(streams.Replay(0x99, copy, &copy, 7) == 0); // no op due this frame
-    CHECK(copy.Calls == std::vector<std::string>{"keep skeleton"});
+    CHECK(copy.Calls == std::vector<std::string>{"keep skeleton", "step ragdoll"});
     // A point of another project's: dropped before any op runs, and its pose still kept.
     streams.Load(0x99, point);
     ToyGraph other;
     other.Pose = false;
     streams.SeeGraph(0x99, &other);
     CHECK(streams.Replay(0x99, other, &other, 8) == 0);
-    CHECK(other.Calls == std::vector<std::string>{"keep skeleton"});
+    CHECK(other.Calls == std::vector<std::string>{"keep skeleton", "step ragdoll"});
+}
+
+TEST_CASE("A copy's ragdoll passes are listed in a frame none of its owner's updates is due", "[graph-stream]")
+{
+    // Skyrim (duo, 2026-12-07): only its own update lists a graph for the physics step (63587); a frame without one
+    // left the copy's skeleton where it was while its bodies moved (physics.md, "A graph's ragdoll passes").
+    GraphStreams streams;
+    GraphOpsRun run{1, 0, {{.Frame = 0}}};
+    streams.Feed(0x99, run, {{1, 0.016f}});
+    ToyGraph copy;
+    Payloads::GraphSyncPoint point = Point(copy, 0);
+    point.Project = 7;
+    streams.Load(0x99, point);
+    streams.SetPlayback(0x99, 100);
+    CHECK(streams.Replay(0x99, copy, &copy, 7) == 1);
+    CHECK(std::ranges::count(copy.Calls, "step ragdoll") == 0); // its update listed it
+    copy.Calls.clear();
+    CHECK(streams.Replay(0x99, copy, &copy, 7) == 0);
+    CHECK(copy.Calls == std::vector<std::string>{"step ragdoll"});
 }

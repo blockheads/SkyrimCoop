@@ -107,7 +107,6 @@ every other section needs the duo.
 
 **Found fixing the full run's flows (2026-12-02)**
 
-- [A copy's skeleton pops as it gets up](#a-copys-skeleton-pops-as-it-gets-up): small
 - [A guest's grab let go at the pile](#a-guests-grab-let-go-at-the-pile): small
 - [The host's copy of a guest off the floor after a knockdown](#the-hosts-copy-of-a-guest-off-the-floor-after-a-knockdown): small
 
@@ -1092,22 +1091,6 @@ Seen once: `guest-murder-party-alarm` passed its steps and failed its comparison
 host, ours on the stack (`SkyrimSE.exe+0x8185a5 > +0x11d4493` against `+0x11d394e > +0x818c83`); 1 of 2 passed
 after its staging fix. Read 2026-12-05: the engine's own path arbiter / combat group pair, `[ours]` only through the
 pass-through `HookUpdateCombatGroup`, now listed (`re/systems/lock-order.md`).
-
-### A copy's skeleton pops as it gets up
-
-`knockdown-front-and-back` 3 of 6 on 2026-12-07 after 8 of 8 earlier that day: the copy's visible skeleton flickered
-in one frame of its get-up (knock state 6, 1.7 to 2.2 s after the push), every bone at once, 5 to 20 units. The host's
-own Lydia pops in the same frame of its own get-up (7 bones, up to 14 units, or under the trace's 5-unit flicker),
-so the check (its owner's count, a margin only when the owner flickers) fails on a copy whose pop is a little larger.
-Read from the traces: always a single frame, every bone, the bodies smooth. Not read in IDA: the hand-off from the
-ragdoll (the owner's frames) to the copy's own get-up animation, and why the copy's pop is larger. The same run's
-reset once failed 3 rounds in a row: the copy stayed 250 units off its owner after `move_actor` (MoveTo); a staging
-`setpos` put it back but the rounds after it popped worse (58 units).
-
-Agent task: read the get-up hand-off in IDA (hkbRagdollDriver's blend out of the ragdoll, its pose at the switch) and
-what the copy's bones are in that frame against its bodies; then the check's flicker for one frame of every bone.
-
-Size: small. Needs: IDA, the duo.
 
 ### A guest's grab let go at the pile
 

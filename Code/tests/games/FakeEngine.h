@@ -1072,6 +1072,9 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         glm::vec3 RagdollAt{};
         uint32_t Snaps = 0;
         float WorstSnap = 0.f; // units: the move, and the turn at a body's reach (kSnapReach)
+        // Frames its ragdoll simulated with its graph not listed: no drive, and its skeleton left where it was while
+        // its bodies moved (duo 2026-12-07: 4% of a copy's frames, its 18 bones unmoved).
+        uint32_t RagdollPassesMissed = 0;
     };
     void RenderBodyPose(uint32_t aActor, Actor::BodyPose aPose)
     {

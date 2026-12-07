@@ -155,6 +155,9 @@ struct FakeGraphMemory
     bool SkeletonNaN = false;
     // +0x240 at 0: this frame's pose-out writes no bone (63589); its next update sets its LOD again (63587).
     bool LodZero = false;
+    // Listed for this frame's physics steps (63587 -> 63761; the listener empties its list after each step, 63552):
+    // its ragdoll passes run (63562 drives its bodies, 63563 poses its skeleton from them).
+    bool RagdollListed = false;
     // After each update and each event the graph took: (Timeline, state). The live check compares a copy's with its
     // owner's.
     struct Entry

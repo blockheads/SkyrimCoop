@@ -15,6 +15,7 @@
 #include <Havok/GraphInternalState.h>
 #include <Havok/hkbNode.h>
 #include <Havok/hkbVariableValueSet.h>
+#include <Havok/Ragdoll.h>
 #include <Havok/hkEventContext.h>
 #include <Havok/bhkWorldM.h>
 #include <Hooks/FunctionHook.h>
@@ -298,6 +299,7 @@ struct SkyrimGraphTarget final : IGraphTarget
     }
     // LOD 0: 63589 poses no bone and writes none; its next update (63587) sets the LOD again.
     void KeepSkeleton() override { Graph.lod = 0; }
+    void StepRagdoll() override { ListForPhysicsStep(Graph); }
     void HoldAnimObjects(std::span<const std::pair<uint32_t, bool>> aObjects) override
     {
         if (!Graph.holder)

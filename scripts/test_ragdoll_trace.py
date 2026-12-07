@@ -37,6 +37,17 @@ class GetUpSkeleton(unittest.TestCase):
         flicker = [50, 60, 50, 50, 50]
         trace(flicker, flicker, owner_bones=flicker).check_copy_skeleton("", 1, "client", 2)
 
+    def test_the_get_ups_first_frame_is_skyrims_turn(self):
+        # knockdown-front-and-back, 2026-12-07: the skeleton drawn turned for the frame its knock state goes 5 to 6,
+        # the owner's bone 4.7 units and its copy's 5.2 (one over the flicker's 5, one under).
+        result = trace([50, 56, 50, 50, 50], [50] * 5, owner_bones=[50, 54, 50, 50, 50])
+        for frames in result.samples.values():
+            frames[0]["knock"] = 5
+        result.check_copy_skeleton("", 1, "client", 2)
+        # The same flicker a frame later is the copy's own.
+        with self.assertRaises(TestFailure):
+            trace([50, 50, 56, 50, 50], [50] * 5, owner_bones=[50, 54, 50, 50, 50]).check_copy_skeleton("", 1, "client", 2)
+
     def test_a_delay_anywhere_in_its_range_follows_the_owner(self):
         # The copy went down sooner once knocked by its owner's action: 160 ms behind, not the old fixed 300.
         result = trace([50] * 5, [50] * 5)
