@@ -505,15 +505,15 @@ void HostEngine::Activate(const GameId& acObject, uint32_t aNpcId, uint32_t aAct
     spdlog::info("HostEngine: {:X} pulled by {:X}'s copy: '{}'", cObjectId, pActor->formID, cPull);
 }
 
-void HostEngine::Summon(uint32_t aCasterId, const SummonRequest& acSummon) noexcept
+void HostEngine::Summon(const CopyActor& acCaster, const SummonRequest& acSummon) noexcept
 {
     const GameId& acSpell = acSummon.SpellId;
-    auto* pCopy = Cast<Actor>(TESForm::GetById(Utils::GetFormIdBySessionId(aCasterId)));
+    auto* pCopy = Cast<Actor>(TESForm::GetById(acCaster.FormId()));
     auto* pSpell = Cast<MagicItem>(TESForm::GetById(ToGame(acSpell)));
     EffectItem* pEffect = pSpell ? pSpell->GetEffect(ToGame(acSummon.EffectId)) : nullptr;
     if (!pCopy || !pCopy->GetExtension()->IsOtherPlayer() || !pEffect || !pEffect->IsSummonEffect())
     {
-        spdlog::warn("HostEngine: a guest's summon {:X} on {:X} not made: no such copy or summon effect", acSpell.LogFormat(), aCasterId);
+        spdlog::warn("HostEngine: a guest's summon {:X} on {:X} not made: no such copy or summon effect", acSpell.LogFormat(), acCaster.FormId());
         return;
     }
     // As an owner applies a request (MagicTarget::AddTarget, past our hook): Update 34992 makes it, commanded by the copy.
@@ -528,7 +528,7 @@ void HostEngine::Summon(uint32_t aCasterId, const SummonRequest& acSummon) noexc
     data.ExplosionLocation.y = acSummon.Location[1];
     data.ExplosionLocation.z = acSummon.Location[2];
     data.bDualCast = acSummon.DualCast;
-    spdlog::info("HostEngine: guest {:X}'s summon {:X} made by its copy {:X}", aCasterId, pSpell->formID, pCopy->formID);
+    spdlog::info("HostEngine: a guest's summon {:X} made by its copy {:X}", pSpell->formID, pCopy->formID);
     pCopy->magicTarget.AddTarget(data, false, false);
 }
 
@@ -833,14 +833,14 @@ std::vector<std::pair<GameId, glm::vec3>> HostEngine::TakePlaced() noexcept
     return std::exchange(m_placed, {});
 }
 
-bool HostEngine::RunFor(uint32_t aGuestFormId, const LocalCall& acCall, std::function<void(LocalValue)> aOnReturn) noexcept
+bool HostEngine::RunFor(const CopyActor& acGuest, const LocalCall& acCall, std::function<void(LocalValue)> aOnReturn) noexcept
 {
     if (!GlobalCall::IsAllowedRoutedCall(acCall))
     {
-        spdlog::warn("HostEngine: refused non-engine native {}.{} from guest {:X}", acCall.Class, acCall.Function, aGuestFormId);
+        spdlog::warn("HostEngine: refused non-engine native {}.{} from guest {:X}", acCall.Class, acCall.Function, acGuest.FormId());
         return false;
     }
-    const GuestScripts::ScopedCause cCause(aGuestFormId); // the call runs for that guest (rule 2)
+    const GuestScripts::ScopedCause cCause(acGuest.FormId()); // the call runs for that guest (rule 2)
     return GlobalCall::QueueCall(acCall, std::move(aOnReturn));
 }
 

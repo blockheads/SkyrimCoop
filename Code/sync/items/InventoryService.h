@@ -16,6 +16,7 @@
 #include <Structs/ItemMessages.h>
 #include <Structs/Inventory.h>
 #include <Structs/GameId.h>
+#include <core/ActorProof.h>
 #include <items/EquipmentRepair.h>
 
 class IActorBridge;
@@ -76,7 +77,7 @@ struct InventoryService
     using DecidesArrival = std::function<bool(uint32_t aItem, uint8_t aFormType, bool aQuestItem, bool aStoryGiven, bool aAliasHeld)>;
     void SetArrivalDecider(DecidesArrival aDecider) noexcept { m_decidesArrival = std::move(aDecider); }
     // The host's game hears a guest's character's items once its copy carries them (HostService installs it).
-    using HearsCopyItems = std::function<void(uint32_t aCopyFormId, const GameId& acItem, int32_t aChange)>;
+    using HearsCopyItems = std::function<void(const CopyActor& acCopy, const GameId& acItem, int32_t aChange)>;
     void SetCopyItemsHearer(HearsCopyItems aHearer) noexcept { m_hearsCopyItems = std::move(aHearer); }
     [[nodiscard]] std::vector<Inventory::Entry> PartyItemsOf(uint32_t aActorFormId) const noexcept;
     [[nodiscard]] std::string ItemName(const GameId& acItem) const noexcept;

@@ -368,7 +368,7 @@ void InventoryService::ApplyItems(uint32_t aId, const std::string& acBytes) noex
     const uint32_t cFormId = Utils::GetFormIdBySessionId(aId);
     ItemsPart part;
     // Not a copy here, or its 3D not in yet: applied once it is (m_waiting3D; a new copy's at its first 3D, CharacterService).
-    const auto cCopy = cFormId ? m_actorBridge.Copy(cFormId) : std::nullopt;
+    const auto cCopy = m_actorBridge.Copy(cFormId);
     if (!cCopy || !Wire::FromBytes(acBytes, part))
         return;
     if (!m_actorBridge.ActorHas3D(cFormId))
@@ -429,7 +429,7 @@ void InventoryService::ApplyItems(uint32_t aId, const std::string& acBytes) noex
         }
         m_formBridge.SetCopyItemCount(*cCopy, cItem, count, stacks);
         if (cPlayer && m_hearsCopyItems && cItem != Payloads::PartyGold::kGold)
-            m_hearsCopyItems(cFormId, cItem, cWantedCount - cHeldCount);
+            m_hearsCopyItems(*cCopy, cItem, cWantedCount - cHeldCount);
     }
     if (ApplyWorn(*cCopy, part.Items))
         m_unsettled.erase(aId);

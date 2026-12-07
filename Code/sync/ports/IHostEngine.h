@@ -8,6 +8,7 @@
 #include <physics/HostBodiesGame.h>
 #include <time/HostTimeGame.h>
 #include <Structs/GameId.h>
+#include <core/ActorProof.h>
 
 #include <cstdint>
 #include <functional>
@@ -68,7 +69,7 @@ public:
     // A guest's activation, run by its player's copy (TESObjectREFR::ActivateRef 19796, our hook passing it by).
     virtual void Activate(const GameId& acObject, uint32_t aNpcId, uint32_t aActivatorId) noexcept = 0;
     // A guest's summon on its copy, cast by the copy (HostGame::Summon): the engine's SummonCreatureEffect makes it.
-    virtual void Summon(uint32_t aCasterId, const SummonRequest& acSummon) noexcept = 0;
+    virtual void Summon(const CopyActor& acCaster, const SummonRequest& acSummon) noexcept = 0;
     // A guest's lock change, accepted: the host's object takes it, and the others get it as the host's change.
     // A trap touched a guest's player in its game (docs/design/traps.md).
     virtual void TouchTrap(const Payloads::TrapContact& acContact) noexcept = 0;
@@ -97,7 +98,7 @@ public:
     [[nodiscard]] virtual std::optional<GameId> DropPartyItem(const Inventory::Entry& acItem, uint32_t aPlayer) noexcept = 0;
     // A guest's copy now carries aChange more of the item: this game's player's quest aliases that filter for it hear
     // it (OnItemAdded / OnItemRemoved), run for that guest.
-    virtual void HearItemChange(uint32_t aCopyFormId, const GameId& acItem, int32_t aChange) noexcept = 0;
+    virtual void HearItemChange(const CopyActor& acCopy, const GameId& acItem, int32_t aChange) noexcept = 0;
     // A loose item a quest alias holds, not only a drop's quest (PartyItems::AliasBrings), picked up by this game's player for
     // the party: the alias follows it into the player's inventory. False for any other item.
     [[nodiscard]] virtual bool TakeQuestObject(const GameId& acObject) noexcept = 0;
@@ -116,9 +117,9 @@ public:
     // Every row of each reference in the cell that this game, or a guest's (acChanged), holds changes for, then each
     // container's contents after this game rolled it; none while the cell is not attached here.
     [[nodiscard]] virtual std::optional<std::vector<ObjectChange>> ReadCellState(const GameId& acCell, const std::vector<ChangedReference>& acChanged) const noexcept = 0;
-    // A guest's own script's call that changes the world, made here for that guest (aGuestFormId: its copy), as a
+    // A guest's own script's call that changes the world, made here for that guest (acGuest: its copy), as a
     // script's call; aOnReturn is told what it returned. False: it could not be queued.
-    virtual bool RunFor(uint32_t aGuestFormId, const LocalCall& acCall, std::function<void(LocalValue)> aOnReturn) noexcept = 0;
+    virtual bool RunFor(const CopyActor& acGuest, const LocalCall& acCall, std::function<void(LocalValue)> aOnReturn) noexcept = 0;
     // A guest's world-mutating console command, run here on the resolved target actor/object (or none for globals).
     virtual void RunConsoleOnTarget(uint32_t aTargetActorId, const GameId& acTargetObject, const std::string& acLine) noexcept = 0;
 };

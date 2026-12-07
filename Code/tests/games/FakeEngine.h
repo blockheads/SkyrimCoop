@@ -1854,7 +1854,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
             Shots.push_back({aShooterFormId, aSpellId, {aOriginX, aOriginY, aOriginZ}});
     }
     std::vector<uint32_t> HealthBarsShown; // HUD's enemy health (ShowEnemyHealth)
-    void ShowEnemyHealth(uint32_t aActorFormId) noexcept override { HealthBarsShown.push_back(aActorFormId); }
+    void ShowEnemyHealth(const CopyActor& acActor) noexcept override { HealthBarsShown.push_back(acActor.FormId()); }
     // Voice lines (Actor::SpeakSound 37542): it reads the actor's process unchecked, so one without 3D crashes the game.
     std::vector<std::pair<uint32_t, std::string>> Lines;
     uint32_t SpokeWithout3D = 0;
@@ -2369,12 +2369,13 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         return true;
     }
     size_t PlayerPairEnds = 0;
-    bool PlayerSitOnMountQuick(uint32_t aMount) noexcept override;
-    void PlayerTakeReins(uint32_t aMount) noexcept override
+    bool PlayerSitOnMountQuick(const CopyActor& acMount) noexcept override;
+    void PlayerTakeReins(const OwnedActor& acMount) noexcept override
     {
-        ActorEndMountPair(aMount); // SkyrimBridge::PlayerTakeReins sends PairEnd too
-        MountSlots[aMount] = kPlayer;
-        Reins[aMount] = kPlayer;
+        const uint32_t cMount = acMount.FormId();
+        ActorEndMountPair(cMount); // SkyrimBridge::PlayerTakeReins sends PairEnd too
+        MountSlots[cMount] = kPlayer;
+        Reins[cMount] = kPlayer;
     }
     bool IsPlayerAlive() const noexcept override { return !Actors.at(kPlayer).Dead; }
     float GetPlayerActorValue(int32_t aIndex) const noexcept override { return GetActorValue(kPlayer, aIndex); }
@@ -2398,7 +2399,8 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     uint32_t CameraTarget = kPlayer;
     uint32_t DeathControlsBefore{};
     bool DeathControlsHeld{};
-    void SetSpectatorTarget(uint32_t aFormId) noexcept override { CameraTarget = aFormId ? aFormId : kPlayer; }
+    void SetSpectatorTarget(const CopyActor& acTarget) noexcept override { CameraTarget = acTarget.FormId(); }
+    void ClearSpectatorTarget() noexcept override { CameraTarget = kPlayer; }
     bool FirstPerson{}; // the camera's view: in its target's head (PlayerCamera::KeepSpectating)
     void KeepSpectatorView() noexcept override
     {

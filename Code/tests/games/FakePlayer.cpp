@@ -16,12 +16,13 @@
 
 using namespace PartyRules;
 
-bool FakeEngine::PlayerSitOnMountQuick(uint32_t aMount) noexcept
+bool FakeEngine::PlayerSitOnMountQuick(const CopyActor& acMount) noexcept
 {
-    if (!Actors.contains(aMount))
+    const uint32_t cMount = acMount.FormId();
+    if (!Actors.contains(cMount))
         return false;
-    Mounts[kPlayer] = aMount;
-    MountSlots.try_emplace(aMount, kPlayer); // 12074 adds only to an empty slot: the driver keeps it
+    Mounts[kPlayer] = cMount;
+    MountSlots.try_emplace(cMount, kPlayer); // 12074 adds only to an empty slot: the driver keeps it
     if (RefuseQuickSeat)
     {
         EndRide(kPlayer); // 40356 ends a rider not seated: its Detach (41539) empties the slot
@@ -31,7 +32,7 @@ bool FakeEngine::PlayerSitOnMountQuick(uint32_t aMount) noexcept
     ActionEvent instant;
     instant.ActionId = 0x13009; // ActionActivate (default object 55)
     instant.EventName = "HorseEnterInstant";
-    instant.TargetId = aMount;
+    instant.TargetId = cMount;
     if (!PerformAnimation(kPlayer, instant))
         return false;
     SeatedRiders.insert(kPlayer); // 41530's OnSeated (40353)

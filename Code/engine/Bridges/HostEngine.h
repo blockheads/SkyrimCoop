@@ -58,7 +58,7 @@ public:
     void RecordAnimation(uint32_t aObjectFormId, const std::string& acAnimation, const std::string& acEvent, uint32_t aPullerFormId) noexcept override;
     void RecordItems(uint32_t aObjectFormId, uint32_t aItemFormId) noexcept override;
     void Activate(const GameId& acObject, uint32_t aNpcId, uint32_t aActivatorId) noexcept override;
-    void Summon(uint32_t aCasterId, const SummonRequest& acSummon) noexcept override;
+    void Summon(const CopyActor& acCaster, const SummonRequest& acSummon) noexcept override;
     void TouchTrap(const Payloads::TrapContact& acContact) noexcept override;
     void SetLock(const GameId& acObject, bool aLocked, uint8_t aLockLevel) noexcept override;
     void SetItems(const ObjectChange& acItems) noexcept override;
@@ -69,7 +69,7 @@ public:
     [[nodiscard]] std::optional<GameId> CreateItem(const Inventory::Entry& acItem, const ObjectChange::Placement& acPlacement) noexcept override;
     [[nodiscard]] std::optional<Inventory::Entry> TakeItem(const GameId& acObject) noexcept override;
     [[nodiscard]] std::optional<GameId> DropPartyItem(const Inventory::Entry& acItem, uint32_t aPlayer) noexcept override;
-    void HearItemChange(uint32_t aCopyFormId, const GameId& acItem, int32_t aChange) noexcept override;
+    void HearItemChange(const CopyActor& acCopy, const GameId& acItem, int32_t aChange) noexcept override;
     [[nodiscard]] bool TakeQuestObject(const GameId& acObject) noexcept override;
     [[nodiscard]] std::vector<ObjectChange> TakeObjectChanges() noexcept override;
     [[nodiscard]] std::vector<BodyKey> TakeTouches() noexcept override;
@@ -77,7 +77,7 @@ public:
     [[nodiscard]] HostBodyReads TakeBodies(uint64_t aTick, const std::function<uint32_t(uint32_t aFormId)>& aSessionOf) noexcept override;
     [[nodiscard]] std::optional<ObjectChange> ReadContents(const GameId& acObject) const noexcept override;
     [[nodiscard]] std::optional<std::vector<ObjectChange>> ReadCellState(const GameId& acCell, const std::vector<ChangedReference>& acChanged) const noexcept override;
-    bool RunFor(uint32_t aGuestFormId, const LocalCall& acCall, std::function<void(LocalValue)> aOnReturn) noexcept override;
+    bool RunFor(const CopyActor& acGuest, const LocalCall& acCall, std::function<void(LocalValue)> aOnReturn) noexcept override;
     void RunConsoleOnTarget(uint32_t aTargetActorId, const GameId& acTargetObject, const std::string& acLine) noexcept override;
 
 private:

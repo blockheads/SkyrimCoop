@@ -225,10 +225,10 @@ void FakeHostEngine::Activate(const GameId& acObject, uint32_t aNpcId, uint32_t 
     }
 }
 
-void FakeHostEngine::Summon(uint32_t aCasterId, const SummonRequest& acSummon) noexcept
+void FakeHostEngine::Summon(const CopyActor& acCaster, const SummonRequest& acSummon) noexcept
 {
     FakeEngine& engine = m_engine;
-    const uint32_t cCopy = Utils::GetFormIdBySessionId(aCasterId);
+    const uint32_t cCopy = acCaster.FormId();
     const uint32_t cSpell = FormIdOf(acSummon.SpellId);
     if (cCopy && engine.IsOtherPlayer(cCopy) && engine.SpellForms.contains(cSpell) && engine.SpellForms.at(cSpell).Summons)
         engine.AddsTargetEffect(cCopy, cCopy, cSpell, FormIdOf(acSummon.EffectId), acSummon.Magnitude, acSummon.DualCast);
@@ -407,10 +407,10 @@ std::optional<GameId> FakeHostEngine::DropPartyItem(const Inventory::Entry& acIt
     return engine.DropsPartyItem(acItem, Utils::GetFormIdBySessionId(aPlayer));
 }
 
-void FakeHostEngine::HearItemChange(uint32_t aCopyFormId, const GameId& acItem, int32_t aChange) noexcept
+void FakeHostEngine::HearItemChange(const CopyActor& acCopy, const GameId& acItem, int32_t aChange) noexcept
 {
     FakeEngine& engine = m_engine;
-    engine.AliasesHear(ToGame(acItem), aChange, aCopyFormId);
+    engine.AliasesHear(ToGame(acItem), aChange, acCopy.FormId());
 }
 
 bool FakeHostEngine::TakeQuestObject(const GameId& acObject) noexcept
@@ -495,11 +495,11 @@ std::optional<std::vector<ObjectChange>> FakeHostEngine::ReadCellState(const Gam
     return engine.CellState(acCell, acChanged);
 }
 
-bool FakeHostEngine::RunFor(uint32_t aGuestFormId, const LocalCall& acCall, std::function<void(LocalValue)> aOnReturn) noexcept
+bool FakeHostEngine::RunFor(const CopyActor& acGuest, const LocalCall& acCall, std::function<void(LocalValue)> aOnReturn) noexcept
 {
     if (!FakeEngine::IsAllowedRoutedCall(acCall))
         return false;
-    m_engine.Queue(acCall, aGuestFormId, std::move(aOnReturn));
+    m_engine.Queue(acCall, acGuest.FormId(), std::move(aOnReturn));
     return true;
 }
 
