@@ -421,6 +421,25 @@ warning (37556) or StartAlarm; the witness loop only when the crime has a factio
 So stole-today still clear after a seen theft (the harness's `actor_state`) does not say where it stopped: before
 its owner actor, never run, `40600(player, 4)`, or a stale day, the last two going on to the crime.
 
+## An arrest greeting cut short is resisting arrest (2026-12-07)
+
+Read in IDA, caught with a probe on `TESFaction::SetPlayerEnemy` (24505). Once a theft adds a bounty, the guard's alarm
+reaches its target and force-greets (40076, the arrest). If that greeting ends unanswered (here: a `moveto` of the
+guard, `guest-ivarstead-jail-mouse` staging its next theft), the guard says `DGCrimeResistArrest` (2C169) and its
+script calls `Actor.SetPlayerResistingArrest`, which makes the crime faction a player enemy (0x1406844C6). From then
+on `ShouldAttack` (37534) answers yes for any guard of that faction:
+
+```
+target is the player, no 0x8000 on it:
+    guard (+0xE8 0x40000000) and (player escaping, PlayerFlags +0xBE0 bit 0x40 (+8 on 1.7), or faction enemy 37429)
+        -> attack
+    angry (+0x204 0x800) -> attack
+    else aggression and reaction (37667)
+```
+
+Vanilla does the same when a player walks off the arrest. The harness `crime reaction` readout gives the three terms
+(`angry`, `faction_enemy`, `escaping`).
+
 ## What SkyrimCoop does about it
 
 The party rule (`party-model.md`, Crime): one player's crime flags the whole party, and a hostile NPC attacks whoever is

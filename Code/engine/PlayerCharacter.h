@@ -219,7 +219,10 @@ struct PlayerCharacter : Actor
     uint8_t padB0B[0xB18 - 0xB0B];
     GameArray<TintMask*> baseTints;
     GameArray<TintMask*>* overlayTints;
-    uint8_t padB38[0xBE3 - 0xB38];
+    uint8_t padB38[0xBE0 - 0xB38];
+    // CommonLib PlayerFlags byte 0; 0x40 escaping (from jail): a guard's ShouldAttack (37534) attacks on it.
+    uint8_t playerFlags0;
+    uint8_t padBE1[0xBE3 - 0xBE1];
     // CommonLib PlayerFlags (0xBE0) byte 3; 0x20 isInCombat, set by UpdateInCombat (41238), read by IsInCombat (41024).
     uint8_t playerFlags3;
     uint8_t padBE4[0xBE8 - 0xBE4];
@@ -244,5 +247,6 @@ static_assert(offsetof(PlayerCharacter, combatGroup) == 0x9D8 + SkyrimRuntime::P
 static_assert(offsetof(PlayerCharacter, locationForm) == 0xAD0 + SkyrimRuntime::PlayerShift);
 static_assert(offsetof(PlayerCharacter, baseTints) == 0xB18 + SkyrimRuntime::PlayerShift);
 static_assert(offsetof(PlayerCharacter, overlayTints) == 0xB30 + SkyrimRuntime::PlayerShift);
+static_assert(offsetof(PlayerCharacter, playerFlags0) == 0xBE0 + SkyrimRuntime::PlayerShift);
 static_assert(offsetof(PlayerCharacter, playerFlags3) == 0xBE3 + SkyrimRuntime::PlayerShift);
 static_assert(sizeof(PlayerCharacter) == 0xBE8 + SkyrimRuntime::PlayerShift);

@@ -507,6 +507,12 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 
 ### Tests and harness
 
+- **2026-12-07: the Ivarstead arrest's fight** (`guest-ivarstead-jail-mouse`, `-fine-mouse-sweep`): the flow's theft
+  loop moved the guard for its next theft just after his arrest greeting began (the bounty came at the second theft,
+  his menu not open yet), which ended the greeting; his resist-arrest line then made the Rift faction a player enemy
+  and he fought. The loop now waits for the host's judgment of each theft and stops at the first bounty
+  (`crime.md`, "An arrest greeting cut short"). The harness `crime reaction` readout gives `ShouldAttack`'s three
+  player terms.
 - **2026-12-06: the crime and staging flakes of the test audit.** Both were the runner's cleanup, not crime:
   - `guest-container-theft-is-stolen` (2/3): `guest_console_spawns_and_world_sync` disables the test-room chest from the
     guest's console and never enabled it; both games agreed, so the world check passed, and the next flow's aim found

@@ -15,3 +15,10 @@ time	op	id	rva	item
 2026-12-06T20:52:17Z	data			{"old": "LockpickingMenu::DamagePick", "new": ""}
 2026-12-06T20:52:21Z	name	51975	0x94f6d0	{"addr": "0x14094f6d0", "name": "LockpickingMenu::DamagePick"}
 2026-12-06T20:52:21Z	comment		0x94f975	{"addr": "0x14094f975", "comment": "Crime check 51981 after a broken pick"}
+2026-12-07T06:04:21Z	read	37534	0x68c170	{"name": "Actor__ShouldAttack"}
+2026-12-07T06:04:37Z	read	37429	0x684450	{"name": "Actor__CrimeFactionIsHostileNow"}
+2026-12-07T06:06:00Z	read	40076	0x72d690	{"name": "AIProcess__ConfrontAlarmTarget"}
+2026-12-07T06:21:53Z	read	24505	0x3b4b40	{"name": "TESFaction::SetPlayerEnemy"}
+2026-12-07T06:43:28Z	read	55055	0xa0ee30	{"name": "sub_140A0EE30"}
+2026-12-07T06:44:36Z	comment		0x6844c6	{"addr": "0x1406844c6", "comment": "Papyrus Actor.SetPlayerResistingArrest (the guard's DGCrimeResistArrest line, 2C169, e.g. after an arrest greeting that ended unanswered): the crime faction becomes a player enemy, so a guard's ShouldAttack (37534) attacks"}
+2026-12-07T06:44:36Z	comment		0x68c4d7	{"addr": "0x14068c4d7", "comment": "Player target, a guard (+0xE8 0x40000000): attacks when the player escapes jail (PlayerFlags +0xBE0 bit 0x40, +8 on 1.7) or its crime faction is a player enemy (37429)"}
