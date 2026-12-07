@@ -876,19 +876,21 @@ void FakeEngine::StopRiding(uint32_t aRider, uint32_t aMode, uint32_t aFrames) n
 }
 
 // A copy still seated is off at once (its owner got off with no exit clip); one getting off ends by its clip.
-void FakeEngine::ActorEndRide(uint32_t aRider) noexcept
+void FakeEngine::ActorEndRide(const CopyActor& acRider) noexcept
 {
-    if (Actors.contains(aRider) && SitState(aRider) != ::ReplayState::kSitWantsToStand)
-        EndRide(aRider);
+    const uint32_t cRider = acRider.FormId();
+    if (Actors.contains(cRider) && SitState(cRider) != ::ReplayState::kSitWantsToStand)
+        EndRide(cRider);
 }
 
-void FakeEngine::ActorSeatOnMount(uint32_t aRider, uint32_t aMount) noexcept
+void FakeEngine::ActorSeatOnMount(const CopyActor& acRider, uint32_t aMount) noexcept
 {
-    if (!Actors.contains(aRider))
+    const uint32_t cRider = acRider.FormId();
+    if (!Actors.contains(cRider))
         return;
-    ActorPutOnMount(aRider, aMount);
-    Actors.at(aRider).State1 = (Actors.at(aRider).State1 & ~(0xFu << kSitShift)) | uint32_t(::ReplayState::kSitSeated) << kSitShift;
-    SeatedRiders.insert(aRider);
+    ActorPutOnMount(cRider, aMount);
+    Actors.at(cRider).State1 = (Actors.at(cRider).State1 & ~(0xFu << kSitShift)) | uint32_t(::ReplayState::kSitSeated) << kSitShift;
+    SeatedRiders.insert(cRider);
 }
 
 void FakeEngine::SetActorCopy(uint32_t aFormId, bool aCopy) noexcept
@@ -930,9 +932,10 @@ uint32_t FakeEngine::GetActorBaseFormId(uint32_t aFormId) const noexcept
     return it != Actors.end() ? it->second.Base : 0;
 }
 
-bool FakeEngine::SetActorBaseFormId(uint32_t aFormId, uint32_t aBaseFormId) noexcept
+bool FakeEngine::SetActorBaseFormId(const CopyActor& acCopy, uint32_t aBaseFormId) noexcept
 {
-    const auto it = Actors.find(aFormId);
+    const uint32_t cFormId = acCopy.FormId();
+    const auto it = Actors.find(cFormId);
     if (it == Actors.end() || !aBaseFormId || DestroyedNpcs.contains(aBaseFormId))
         return false;
     it->second.Base = aBaseFormId;
@@ -1031,9 +1034,10 @@ void FakeEngine::Reanimate(uint32_t aFormId)
 }
 
 // A copy's half of 38820 (Actor::SetReanimated 37490): alive, its graph left as its stream has it.
-void FakeEngine::ReanimateActor(uint32_t aFormId) noexcept
+void FakeEngine::ReanimateActor(const CopyActor& acCopy) noexcept
 {
-    if (const auto it = Actors.find(aFormId); it != Actors.end() && it->second.Dead)
+    const uint32_t cFormId = acCopy.FormId();
+    if (const auto it = Actors.find(cFormId); it != Actors.end() && it->second.Dead)
     {
         ++it->second.ReanimateCalls;
         it->second.Dead = false;
@@ -1173,7 +1177,7 @@ bool FakeEngine::Demote(uint32_t aFormId, uint32_t aOwner)
 }
 
 // The player's faction is not modelled.
-void FakeEngine::SetActorPlayerFaction(uint32_t) noexcept
+void FakeEngine::SetActorPlayerFaction(const CopyActor&) noexcept
 {
 }
 
@@ -1338,12 +1342,13 @@ uint32_t FakeEngine::SerializeActorNpc(uint32_t aFormId, std::string& aBuffer) n
 }
 
 // TESForm::MarkChanged: the sections are saved from now on.
-void FakeEngine::MarkActorNpcChanged(uint32_t aFormId, uint32_t aFlags) noexcept
+void FakeEngine::MarkActorNpcChanged(const OwnedActor& acOwned, uint32_t aFlags) noexcept
 {
-    if (aFormId == kPlayer)
+    const uint32_t cFormId = acOwned.FormId();
+    if (cFormId == kPlayer)
         Player.BaseFlags |= aFlags;
-    else if (const auto it = Npcs.find(GetActorBaseFormId(aFormId));
-             it != Npcs.end() && GetActorBaseFormId(aFormId) < 0xFF000000)
+    else if (const auto it = Npcs.find(GetActorBaseFormId(cFormId));
+             it != Npcs.end() && GetActorBaseFormId(cFormId) < 0xFF000000)
         it->second.ChangeFlags |= aFlags;
 }
 
@@ -1522,22 +1527,23 @@ void ApplyState(std::string_view aState) noexcept
 }
 } // namespace SystemQuests
 
-bool FakeEngine::ApplyActorLooks(uint32_t aFormId, const std::string& acAppearance, uint32_t aChangeFlags, float aWeight) noexcept
+bool FakeEngine::ApplyActorLooks(const CopyActor& acCopy, const std::string& acAppearance, uint32_t aChangeFlags, float aWeight) noexcept
 {
+    const uint32_t cFormId = acCopy.FormId();
     ++AppearanceAttempts;
-    if (!AtMainLoop || BlockAppearance || !Actors.contains(aFormId) || !Actors.at(aFormId).Copy)
+    if (!AtMainLoop || BlockAppearance || !Actors.contains(cFormId))
         return false;
-    auto& base = Npcs.at(GetActorBaseFormId(aFormId));
-    LoadBase(GetActorBaseFormId(aFormId), acAppearance, aChangeFlags);
+    auto& base = Npcs.at(GetActorBaseFormId(cFormId));
+    LoadBase(GetActorBaseFormId(cFormId), acAppearance, aChangeFlags);
     const uint32_t cRace = RaceInLooks(base.Looks);
     if (base.Race != cRace)
     {
-        auto& actor = Actors.at(aFormId);
+        auto& actor = Actors.at(cFormId);
         actor.Values = FullValues(); // SwitchRace recalculates values without a discrete value-write event.
         actor.Bases = actor.Values.ActorMaxValuesList;
         actor.TemporaryValues.clear();
         // Its base already holds the race: 37925 skips its actor part (24669 false), weapon state kept; new 3D, new graph.
-        ReloadGraph(aFormId, actor.GraphState, ProjectOfRace(cRace));
+        ReloadGraph(cFormId, actor.GraphState, ProjectOfRace(cRace));
     }
     base.Race = cRace;
     base.Weight = aWeight;

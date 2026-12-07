@@ -22,9 +22,12 @@ NOT-ACTOR / UNSURE. "guard" = the ownership test the caller makes before the cal
      actor too (`characters/CharacterServiceSpawn.cpp:482`).
    - `magic/MagicService.cpp:230-238` (`InterruptCast`), `:422-437` (`RemoveSpell`).
    - `magic/EffectVisualsService.cpp:225` `StopEffectHitVisuals` on a cached form id.
-   - `characters/CharacterServiceLooks.cpp:84` `ApplyActorLooks` (session id only).
+   - `characters/CharacterServiceLooks.cpp:84` `ApplyActorLooks` (session id only). Done (3h): `Copy()`, a non-copy's
+     looks stay pending with a debug line, as the bridge's own copy test kept them before.
    - `characters/CharacterServicePlacement.cpp:168,176` `KillActor/RespawnActor/ActorFixVampireLordModel` (WaitingFor3D view).
-   - `characters/CharacterServiceSpawn.cpp:247` `SetActorCommandingActor`.
+     Done (3h): `Copy()` once per actor, both skipped with a debug line when there is none.
+   - `characters/CharacterServiceSpawn.cpp:247` `SetActorCommandingActor`. Done (3h): `Copy()` of the summon, a debug line
+     when there is none.
    - `dialogue/GuestDialogue.cpp:105,138,176,178` speech on `NpcSessionId()`'s form (copy by role only). Done (3b):
      `Copy()` before each, a debug line when there is none.
    - `crime/CrimeService.cpp:44,50,65,71` `Judge/AskWitnesses`; `death/DeathService.cpp:248` `SetSpectatorTarget`.
@@ -94,39 +97,39 @@ Every acting call is in `AnimationSystem::Update`, reached only from `movement/M
 | ActorExists, IsActorStillLoading, IsActorDead, IsPlayerSummon, IsOtherPlayer, IsActorCopy, GetCommandingActor, IsBleedingOut, GetActorBaseFormId, GetActorDisplayName, GetActorRaceFormId, GetActorBaseWeight, ActorHas3D, IsActorTemporary, IsActorMount, IsActorVampireLord, IsActorDisabled, IsActorDeleted, GetActorCommandingActorFormId, GetActorMount, GetActorSitState, GetActorNpcTemplateBaseFormId, IsActorNpcTemporary, IsActorLeveled, GetActorFaceTints, IsActorFacePainted | READ | const (26) |
 | SetActorCopy | EITHER (it is the transition itself) | characters/CharacterService.cpp:140,162,188,320,420; CharacterServiceSpawn.cpp:142,486 |
 | SetActorPersistent | EITHER (own ridden mount; players' copies, party mounts) | mounts/MountService.cpp:212 (own, guard :208), :244 (any); CharacterServiceSpawn.cpp:186 (copy) |
-| KeepActor | COPY (a held copy: finding 2) | characters/GuestCopies.cpp:22; CharacterService.cpp:336 |
+| KeepActor | EITHER (3h: OnDisconnected lets go of kept copies after DropCopies and SetActorCopy(false) made them this game's) | characters/GuestCopies.cpp:22; CharacterService.cpp:336 |
 | SetActorPlayer | EITHER (own 0x14; a player's copy) | CharacterService.cpp:172; CharacterServiceSpawn.cpp:181 |
-| KillActor | COPY | actorstate/ActorValueService.cpp:577 (guard :563); CharacterServiceSpawn.cpp:196; CharacterServicePlacement.cpp:168 |
-| RespawnActor | COPY | CharacterServiceSpawn.cpp:196; CharacterServicePlacement.cpp:168 |
-| ResurrectActor | COPY | ActorValueService.cpp:582 (guard :563) |
-| ReanimateActor | COPY | comment; ActorValueService.cpp:579 |
-| ResumeActorAnimation | COPY | ActorValueService.cpp:584 |
+| KillActor | COPY (done, 3h) | actorstate/ActorValueService.cpp:577 (guard :563); CharacterServiceSpawn.cpp:196; CharacterServicePlacement.cpp:168 |
+| RespawnActor | COPY (done, 3h) | CharacterServiceSpawn.cpp:196; CharacterServicePlacement.cpp:168 |
+| ResurrectActor | COPY (done, 3h) | ActorValueService.cpp:582 (guard :563) |
+| ReanimateActor | COPY (done, 3h) | comment; ActorValueService.cpp:579 |
+| ResumeActorAnimation | COPY (done, 3h) | ActorValueService.cpp:584 |
 | DeleteActor | EITHER (copy; or an actor in no session: finding 3) | copy CharacterService.cpp:380 (:369), :415 (:407,:410); stranger :258 (:254), :299 |
 | PayCrimeGoldToAllFactions | UNSURE (deleted, 3f) | no caller anywhere; PlayerCharacter's, its only use, went too |
-| SetActorBaseFormId | COPY | CharacterServiceSpawn.cpp:265 via ApplyNpcSnapshot (:143 after :142; :289 from :74) |
+| SetActorBaseFormId | COPY (done, 3h) | CharacterServiceSpawn.cpp:265 via ApplyNpcSnapshot (:143 after :142; :289 from :74) |
 | SetActorDisplayName | EITHER (owner's name on copy; host's quest name on own) | copy actorstate/ActorStateService.cpp:215 (guard :213); own CharacterServiceSpawn.cpp:282 (guard :281) |
-| SetActorBaseLevel | COPY | CharacterServiceLooks.cpp:106 (from :96 under :90, and Spawn :191), :113 (view :111) |
-| EnableActor | COPY | CharacterServiceSpawn.cpp:153,176; CharacterService.cpp:325 (held, guard :318) |
-| DisableActor | COPY | comment-free; CharacterServicePlacement.cpp:97 (FollowOwner, from CharacterService.cpp:385 guard :384, ClaimService.cpp:309) |
-| SetActorHidden | COPY (held copy) | comment; GuestCopies.cpp:29; CharacterService.cpp:323; CharacterServiceSpawn.cpp:175 |
-| SetActorIgnoreFriendlyHit | COPY | CharacterServiceSpawn.cpp:187 |
-| SetActorNotOnStealthMeter | COPY | comment; CharacterServiceSpawn.cpp:188 |
-| SetActorPlayerFaction | COPY | CharacterServiceSpawn.cpp:189 |
-| SetActorCommandingActor | COPY | CharacterServiceSpawn.cpp:202, :247 (no guard at :247) |
-| ActorFixVampireLordModel | COPY | CharacterServicePlacement.cpp:176 (WaitingFor3D, set only at Spawn :220, :293) |
-| ActorPutOnMount | COPY (rider; the mount is either) | comment; mounts/MountService.cpp:258 (guard :229), :375 (guard :359) |
-| ActorEndRide | COPY | comment; MountService.cpp:395 (guard :394), :463 (guard :462) |
-| ActorSeatOnMount | COPY | comment; MountService.cpp:384 (guard :359) |
+| SetActorBaseLevel | COPY (done, 3h) | CharacterServiceLooks.cpp:106 (from :96 under :90, and Spawn :191), :113 (view :111) |
+| EnableActor | EITHER (3h: OnDisconnected enables a held copy after SetActorCopy(false)) | CharacterServiceSpawn.cpp:153,176; CharacterService.cpp:325 (held, guard :318) |
+| DisableActor | COPY (done, 3h) | comment-free; CharacterServicePlacement.cpp:97 (FollowOwner, from CharacterService.cpp:385 guard :384, ClaimService.cpp:309) |
+| SetActorHidden | EITHER (3h: OnDisconnected unhides a held copy after SetActorCopy(false)) | comment; GuestCopies.cpp:29; CharacterService.cpp:323; CharacterServiceSpawn.cpp:175 |
+| SetActorIgnoreFriendlyHit | COPY (done, 3h) | CharacterServiceSpawn.cpp:187 |
+| SetActorNotOnStealthMeter | COPY (done, 3h) | comment; CharacterServiceSpawn.cpp:188 |
+| SetActorPlayerFaction | COPY (done, 3h) | CharacterServiceSpawn.cpp:189 |
+| SetActorCommandingActor | COPY (done, 3h) | CharacterServiceSpawn.cpp:202, :247 (no guard at :247) |
+| ActorFixVampireLordModel | COPY (done, 3h) | CharacterServicePlacement.cpp:176 (WaitingFor3D, set only at Spawn :220, :293) |
+| ActorPutOnMount | COPY (rider; the mount is either) (done, 3h) | comment; mounts/MountService.cpp:258 (guard :229), :375 (guard :359) |
+| ActorEndRide | COPY (done, 3h) | comment; MountService.cpp:395 (guard :394), :463 (guard :462) |
+| ActorSeatOnMount | COPY (done, 3h) | comment; MountService.cpp:384 (guard :359) |
 | ActorHoldMount | EITHER (copy rider; or the driver, maybe own player) | MountService.cpp:252 (copy, :229); :409 (driver, no guard) |
-| ActorFinishDismount | COPY | movement/MovementService.cpp:248 (view :196) |
+| ActorFinishDismount | COPY (done, 3h) | movement/MovementService.cpp:248 (view :196) |
 | ActorEndMountPair | UNSURE | MountService.cpp:412: caller tests the driver is this game's player, never whose the mount is |
 | SpawnActorFromNpc | NOT-ACTOR | an NPC base id; CharacterServiceSpawn.cpp:99 |
-| ApplyActorLooks | COPY | comment; CharacterServiceLooks.cpp:84 (no guard) |
+| ApplyActorLooks | COPY (done, 3h) | comment; CharacterServiceLooks.cpp:84 (no guard) |
 | SerializeActorNpc | EITHER (a read in effect; non-const) | own CharacterServiceLooks.cpp:141, Spawn :427 via :470,:510; copy via :522 |
-| MarkActorNpcChanged | OWNED (this game's player only) | CharacterServiceLooks.cpp:140 (0x14); CharacterServiceSpawn.cpp:424 (isPlayer) |
-| RelevelActor | COPY | CharacterServiceSpawn.cpp:264 |
-| SetupActorFaceGen | COPY (before it is marked: finding 6) | CharacterServiceSpawn.cpp:105 |
-| PaintActorFace | COPY | CharacterServiceLooks.cpp:121 (from :94 under :90; Spawn :107; :128 by FaceGenComponent) |
+| MarkActorNpcChanged | OWNED (this game's player only) (done, 3h) | CharacterServiceLooks.cpp:140 (0x14); CharacterServiceSpawn.cpp:424 (isPlayer) |
+| RelevelActor | COPY (done, 3h) | CharacterServiceSpawn.cpp:264 |
+| SetupActorFaceGen | COPY, on form ids (3h: runs before SetActorCopy at spawn; that call releases a guest's held 3D, which painting needs, so it was not moved) | CharacterServiceSpawn.cpp:105 |
+| PaintActorFace | COPY, on form ids (3h: as SetupActorFaceGen; its spawn call precedes SetActorCopy) | CharacterServiceLooks.cpp:121 (from :94 under :90; Spawn :107; :128 by FaceGenComponent) |
 Not listed (no id): GetLoadedActorFormIds, CreateCustomActor.
 
 ### combat/IActorCombat.h
@@ -431,8 +434,8 @@ No test on the sending side: SpeechService.cpp:35, :77 send for any actor with a
 |---|---|---|---|---|---|---|
 | IActorState | 7 | 0 | 8 (done) | 1 | 0 | 0 |
 | IActorAnimation | 3 | 0 | 1 (done) | 0 | 0 | 0 |
-| IAnimationBody | 13 | 0 | 13 (YieldPair also needs an OWNED) | 2 | 0 | 1 |
-| IActorIdentity | 26 | 1 | 24 | 7 | 1 (PayCrimeGoldToAllFactions deleted) | 1 |
+| IAnimationBody | 13 | 0 | 13 (done; YieldPair takes both) | 2 | 0 | 1 |
+| IActorIdentity | 26 | 1 (done) | 19 (done) | 10 (KeepActor, EnableActor, SetActorHidden found in 3h) | 1 (PayCrimeGoldToAllFactions deleted) | 1 |
 | IActorCombat | 6 | 8 (done) | 3 (done) | 0 | 0 | 0 |
 | ICrimeBridge | 1 | 0 | 2 (done) | 0 | 0 | 0 |
 | IActorSpeech | 0 | 0 | 3 (done) | 0 | 0 | 0 |

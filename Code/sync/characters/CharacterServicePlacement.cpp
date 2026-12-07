@@ -94,7 +94,10 @@ void CharacterService::FollowOwner(entt::entity aEntity, uint32_t aFormId, const
         // the host's save carries the deletion.
         spdlog::info("Copy {:X}: its owner's actor was {}", aFormId,
                      acWhereabouts.Where == ActorWhereabouts::State::kDeleted ? "deleted" : "disabled");
-        m_actorBridge.DisableActor(aFormId, false);
+        if (const auto cCopy = m_actorBridge.Copy(aFormId))
+            m_actorBridge.DisableActor(*cCopy, false);
+        else
+            spdlog::debug("Copy {:X}: no longer a copy, not disabled", aFormId);
         return;
     default:
         return;
@@ -163,17 +166,21 @@ void CharacterService::RunCopy3D() noexcept
         if (!m_actorBridge.ActorHas3D(formIdComponent.Id))
             continue;
 
+        // Its spawn's life and model: only while it is still a copy (a taken one is its game's own now).
+        const auto cCopy = m_actorBridge.Copy(formIdComponent.Id);
+        if (!cCopy)
+            spdlog::debug("Copy 3D {:X}: not a copy, its spawn's life and model not applied", formIdComponent.Id);
         const bool cIsDead = m_actorBridge.IsActorDead(formIdComponent.Id);
-        if (cIsDead != waitingFor3D.SpawnRequest.IsDead)
-            waitingFor3D.SpawnRequest.IsDead ? m_actorBridge.KillActor(formIdComponent.Id) : m_actorBridge.RespawnActor(formIdComponent.Id);
+        if (cCopy && cIsDead != waitingFor3D.SpawnRequest.IsDead)
+            waitingFor3D.SpawnRequest.IsDead ? m_actorBridge.KillActor(*cCopy) : m_actorBridge.RespawnActor(*cCopy);
 
         toRemove.push_back(entity);
         if (const auto* pCopy = m_world.try_get<RemoteComponent>(entity))
             SessionIdHere(pCopy->Id);
 
         // After its owner's items (its record's part), as after the spawn's inventory before.
-        if (m_actorBridge.IsActorVampireLord(formIdComponent.Id))
-            m_actorBridge.ActorFixVampireLordModel(formIdComponent.Id);
+        if (cCopy && m_actorBridge.IsActorVampireLord(formIdComponent.Id))
+            m_actorBridge.ActorFixVampireLordModel(*cCopy);
 
         spdlog::info("Applied 3D for actor, form id: {:X}", formIdComponent.Id);
         m_dispatcher.trigger(Copy3DEvent{formIdComponent.Id});

@@ -1293,7 +1293,9 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     void PlayerTravelsUnannounced(uint32_t aCell, const glm::vec3& acPosition);
     // The native mount interaction, replayed for copies by CharacterService.
     std::map<uint32_t, uint32_t> Mounts;
-    void ActorPutOnMount(uint32_t aRider, uint32_t aMount) noexcept override
+    void ActorPutOnMount(const CopyActor& acRider, uint32_t aMount) noexcept override { ActorPutOnMount(acRider.FormId(), aMount); }
+    // The engine's PutOnMount on any actor (a test's own rider, or the copy's call above).
+    void ActorPutOnMount(uint32_t aRider, uint32_t aMount) noexcept
     {
         for (const auto [cOther, cHorse] : Mounts)
             if (cHorse == aMount && cOther != aRider && (GetOnIn.contains(cOther) || PairTailIn.contains(cOther)))
@@ -1304,8 +1306,8 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         if (const auto it = Actors.find(aRider); it != Actors.end() && it->second.Copy && SitState(aRider) == 0)
             it->second.State1 = (it->second.State1 & ~(0xFu << kSitShift)) | 2u << kSitShift;
     }
-    void ActorEndRide(uint32_t aRider) noexcept override;
-    void ActorSeatOnMount(uint32_t aRider, uint32_t aMount) noexcept override;
+    void ActorEndRide(const CopyActor& acRider) noexcept override;
+    void ActorSeatOnMount(const CopyActor& acRider, uint32_t aMount) noexcept override;
     // Riders only: a mount's slot holds its rider's link, which is no mount of its own.
     uint32_t GetActorMount(uint32_t aRider) const noexcept override
     {
@@ -1315,7 +1317,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     void ActorHoldMount(uint32_t aRider, uint32_t aMount) noexcept override { MountSlots.try_emplace(aMount, aRider); }
     void ActorEndMountPair(uint32_t aMount) noexcept override { SendGraphEvent(aMount, "PairEnd"); }
     uint8_t GetActorSitState(uint32_t aFormId) const noexcept override { return Actors.contains(aFormId) ? SitState(aFormId) : 0; }
-    void ActorFinishDismount(uint32_t aRider) noexcept override { EndRide(aRider); } // its sit state its clip's
+    void ActorFinishDismount(const CopyActor& acRider) noexcept override { EndRide(acRider.FormId()); } // its sit state its clip's
     // A mount's half of its rider's exit (MountBehavior: pa_HorseExit -> DismountSynced, left only on PairEnd, which only
     // the pair's instance sends: 32797, in the frame of the owner rider's Detach, just before it; duo 2026-11-19). A copy
     // takes both from its owner's stream; a mount this game took before its copy ran that PairEnd stays synced and
@@ -2006,9 +2008,9 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     // Actor__ForceDetected (37765): the player talked to the witness, a conversation with it ended, or an alarm: level
     // 100 through 42705, which keeps a queued request (no pass, no hook of ours).
     void ForcesDetected(uint32_t aWitness);
-    void SetActorNotOnStealthMeter(uint32_t aFormId, bool aNotShown) noexcept override
+    void SetActorNotOnStealthMeter(const CopyActor& acCopy, bool aNotShown) noexcept override
     {
-        if (const auto it = Actors.find(aFormId); it != Actors.end())
+        if (const auto it = Actors.find(acCopy.FormId()); it != Actors.end())
             it->second.NotOnStealthMeter = aNotShown;
     }
     // The HUD's eye: the highest fresh detection of the player among loaded actors (40593 through 41408).
@@ -2181,16 +2183,16 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     bool IsActorCopy(uint32_t aFormId) const noexcept override;
     void SetActorPlayer(uint32_t aFormId, bool aPlayer) noexcept override;
     uint32_t GetActorBaseFormId(uint32_t aFormId) const noexcept override;
-    bool SetActorBaseFormId(uint32_t aFormId, uint32_t aBaseFormId) noexcept override;
+    bool SetActorBaseFormId(const CopyActor& acCopy, uint32_t aBaseFormId) noexcept override;
     std::string GetActorDisplayName(uint32_t aFormId) const noexcept override;
     void SetActorDisplayName(uint32_t aFormId, const std::string& acName) noexcept override;
     // Base 0x7's name, as the engine's GetFormName reads it: the character's.
     std::string GetFormName(uint32_t aFormId) const noexcept override;
     [[nodiscard]] std::string PlayerCharacterName() const noexcept { return Player.Name.empty() ? Name : Player.Name; }
     float GetActorBaseWeight(uint32_t aFormId) const noexcept override;
-    void SetActorBaseLevel(uint32_t aFormId, uint16_t aLevel) noexcept override
+    void SetActorBaseLevel(const CopyActor& acCopy, uint16_t aLevel) noexcept override
     {
-        if (const auto it = Npcs.find(GetActorBaseFormId(aFormId)); it != Npcs.end())
+        if (const auto it = Npcs.find(GetActorBaseFormId(acCopy.FormId())); it != Npcs.end())
             it->second.Level = aLevel;
     }
     uint32_t GetActorRaceFormId(uint32_t aFormId) const noexcept override;
@@ -2206,14 +2208,19 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     bool IsLyingInRagdoll(uint32_t aFormId) const noexcept override;
     void GetActorRotation(uint32_t aFormId, float& aX, float& aY, float& aZ) const noexcept override;
     bool IsActorDead(uint32_t aFormId) const noexcept override;
-    void KillActor(uint32_t aFormId) noexcept override;
-    void RespawnActor(uint32_t aFormId) noexcept override;
-    void ResurrectActor(uint32_t aFormId) noexcept override;
-    void ReanimateActor(uint32_t aFormId) noexcept override;
-    void ResumeActorAnimation(uint32_t aFormId) noexcept override
+    // The engine's Kill, Respawn and Resurrect on any actor (a test's or the fake's own); the port's take a copy.
+    void KillActor(uint32_t aFormId) noexcept;
+    void RespawnActor(uint32_t aFormId) noexcept;
+    void ResurrectActor(uint32_t aFormId) noexcept;
+    void KillActor(const CopyActor& acCopy) noexcept override { KillActor(acCopy.FormId()); }
+    void RespawnActor(const CopyActor& acCopy) noexcept override { RespawnActor(acCopy.FormId()); }
+    void ResurrectActor(const CopyActor& acCopy) noexcept override { ResurrectActor(acCopy.FormId()); }
+    void ReanimateActor(const CopyActor& acCopy) noexcept override;
+    void ResumeActorAnimation(const CopyActor& acCopy) noexcept override
     {
-        MainLoopTasks::Queue([this, aFormId] {
-            if (auto it = Actors.find(aFormId); it != Actors.end() && !it->second.Dead)
+        const uint32_t cFormId = acCopy.FormId();
+        MainLoopTasks::Queue([this, cFormId] {
+            if (auto it = Actors.find(cFormId); it != Actors.end() && !it->second.Dead)
             {
                 it->second.GraphUpdating = true;
                 it->second.GraphState.clear();
@@ -2243,7 +2250,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     // no owners at all counts as let go (12059). True: persistence cleared.
     bool Demote(uint32_t aFormId, uint32_t aOwner);
     uint32_t UnloadSaveCrashes = 0; // saves of an unloading reference that read a null package (SavesOnUnload)
-    void SetActorPlayerFaction(uint32_t aFormId) noexcept override;
+    void SetActorPlayerFaction(const CopyActor& acCopy) noexcept override;
     bool ApplyRemoteMovement(const CopyActor& acCopy, const float aPosition[3], const float aRotation[3], float aDirection,
                              CopyMove aMove) noexcept override;
     float GetActorValue(uint32_t aFormId, int32_t aIndex) const noexcept override;
@@ -2268,7 +2275,9 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     uint32_t WornListDoubleFrees = 0;
     // Worn lists an enable's reset unequipped that merged into an equal twin (freed), whoever answered for them.
     uint32_t WornListsMerged = 0;
-    void DisableActor(uint32_t aFormId, bool aDelete) noexcept override;
+    // The engine's Disable on any actor (a test's); the port's takes a copy.
+    void DisableActor(uint32_t aFormId, bool aDelete) noexcept;
+    void DisableActor(const CopyActor& acCopy, bool aDelete) noexcept override { DisableActor(acCopy.FormId(), aDelete); }
     void SetActorHidden(uint32_t aFormId, bool aHidden) noexcept override;
     // An enable parent made from its file or a save (InitItemImpl, InitLoadGame): 20271 sets each child's flag raw
     // (TESForm::SetDisabled 14646, no Enable), which the plugin refuses to clear for a hidden copy.
@@ -2291,11 +2300,11 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     uint64_t LastFrameTick = 0; // Frame's previous frame tick: the graphs' step without FrameMs
     std::deque<std::function<void()>> MainTasks;
     uint32_t AppearanceAttempts = 0;
-    bool ApplyActorLooks(uint32_t aFormId, const std::string& acAppearance, uint32_t aChangeFlags, float aWeight) noexcept override;
+    bool ApplyActorLooks(const CopyActor& acCopy, const std::string& acAppearance, uint32_t aChangeFlags, float aWeight) noexcept override;
     uint32_t GetActorNpcTemplateBaseFormId(uint32_t aFormId) const noexcept override;
     uint32_t SerializeActorNpc(uint32_t aFormId, std::string& aBuffer) noexcept override;
     void LoadBase(uint32_t aBase, const std::string& acAppearance, uint32_t aChangeFlags);
-    void MarkActorNpcChanged(uint32_t aFormId, uint32_t aFlags) noexcept override;
+    void MarkActorNpcChanged(const OwnedActor& acOwned, uint32_t aFlags) noexcept override;
     uint32_t GetPlayerRaceFormId() const noexcept override { return GetActorRaceFormId(kPlayer); }
     Tints GetPlayerFaceTints() const noexcept override { return Player.FaceTints; }
     void MoveActorTo(uint32_t aFormId, uint32_t aCellId, float aX, float aY, float aZ) noexcept override;
@@ -2311,7 +2320,8 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     bool IsActorTemporary(uint32_t aFormId) const noexcept override { return aFormId >= 0xFF000000; }
     bool IsActorNpcTemporary(uint32_t aFormId) const noexcept override;
     bool IsActorLeveled(uint32_t aFormId) const noexcept override;
-    bool RelevelActor(uint32_t aFormId, uint32_t aPickId) noexcept override;
+    bool RelevelActor(const CopyActor& acCopy, uint32_t aPickId) noexcept override { return RelevelActor(acCopy.FormId(), aPickId); }
+    bool RelevelActor(uint32_t aFormId, uint32_t aPickId) noexcept; // the engine's leveled build on any actor
     // A leveled actor's re-roll (37323/37292): its current base destroyed (36460, temporary or not), rolled to aPick.
     void ResetLeveledActor(uint32_t aFormId, uint32_t aPick);
     std::set<uint32_t> DestroyedNpcs; // NPC forms the collector destroyed: no longer found by id
@@ -2457,7 +2467,11 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         const auto it = Actors.find(aFormId);
         return it != Actors.end() && it->second.KillQueued;
     }
-    void SetActorCommandingActor(uint32_t aFormId, uint32_t aCommanderFormId) noexcept override
+    void SetActorCommandingActor(const CopyActor& acCopy, uint32_t aCommanderFormId) noexcept override
+    {
+        SetActorCommandingActor(acCopy.FormId(), aCommanderFormId);
+    }
+    void SetActorCommandingActor(uint32_t aFormId, uint32_t aCommanderFormId) noexcept // the engine's, any actor
     {
         if (const auto it = Actors.find(aFormId); it != Actors.end())
             it->second.Commander = aCommanderFormId;

@@ -140,7 +140,14 @@ void CharacterService::OnCharacterSpawn(const NotifyCharacterSpawn& acMessage) n
     spdlog::info("NotifyCharacterSpawn, session id: {:X}, form id: {:X}", acMessage.SessionId, actorFormId);
 
     m_actorBridge.SetActorCopy(actorFormId, true);
-    if (!ApplyNpcSnapshot(actorFormId, acMessage))
+    // A copy from here: what follows acts on it as one.
+    const auto cCopy = m_actorBridge.Copy(actorFormId);
+    if (!cCopy)
+    {
+        spdlog::warn("NotifyCharacterSpawn {:X}: {:X} is no copy after SetActorCopy, not spawned", acMessage.SessionId, actorFormId);
+        return;
+    }
+    if (!ApplyNpcSnapshot(*cCopy, acMessage))
         return;
 
     // A held copy hidden without its owner (GuestCopies) is shown once it is where its owner is, below.
@@ -176,10 +183,7 @@ void CharacterService::OnCharacterSpawn(const NotifyCharacterSpawn& acMessage) n
         m_actorBridge.EnableActor(actorFormId);
     }
 
-    if (const auto cCopy = m_actorBridge.Copy(actorFormId))
-        m_actorBridge.SetActorValues(*cCopy, acMessage.InitialActorValues);
-    else
-        spdlog::debug("NotifyCharacterSpawn {:X}: {:X} is no copy, its initial values not applied", acMessage.SessionId, actorFormId);
+    m_actorBridge.SetActorValues(*cCopy, acMessage.InitialActorValues);
 
     m_actorBridge.SetActorPlayer(actorFormId, acMessage.IsPlayer);
     if (acMessage.IsPlayer)
@@ -187,22 +191,22 @@ void CharacterService::OnCharacterSpawn(const NotifyCharacterSpawn& acMessage) n
         // Lives as long as the player is in the session and travels with the party, never with its cell
         // (docs/design/copy-contract.md, "Players' copies").
         m_actorBridge.SetActorPersistent(actorFormId);
-        m_actorBridge.SetActorIgnoreFriendlyHit(actorFormId, true);
-        m_actorBridge.SetActorNotOnStealthMeter(actorFormId, true); // never a witness on this player's eye (stealth.md)
-        m_actorBridge.SetActorPlayerFaction(actorFormId);
+        m_actorBridge.SetActorIgnoreFriendlyHit(*cCopy, true);
+        m_actorBridge.SetActorNotOnStealthMeter(*cCopy, true); // never a witness on this player's eye (stealth.md)
+        m_actorBridge.SetActorPlayerFaction(*cCopy);
         m_world.emplace_or_replace<PlayerComponent>(*entity, acMessage.PlayerId);
-        SetCopyLevel(actorFormId, acMessage.PlayerId);
+        SetCopyLevel(*cCopy, acMessage.PlayerId);
     }
 
     const bool cIsDead = m_actorBridge.IsActorDead(actorFormId);
     if (cIsDead != acMessage.IsDead)
-        acMessage.IsDead ? m_actorBridge.KillActor(actorFormId) : m_actorBridge.RespawnActor(actorFormId);
+        acMessage.IsDead ? m_actorBridge.KillActor(*cCopy) : m_actorBridge.RespawnActor(*cCopy);
 
     // A summon's commander here: the caster's game sees its own player (summons.md).
     if (acMessage.CommanderId)
     {
         if (const uint32_t cCommander = Utils::GetFormIdBySessionId(acMessage.CommanderId))
-            m_actorBridge.SetActorCommandingActor(actorFormId, cCommander);
+            m_actorBridge.SetActorCommandingActor(*cCopy, cCommander);
         else
             m_pendingCommanders[acMessage.SessionId] = acMessage.CommanderId; // its caster's copy comes later (R5)
     }
@@ -246,32 +250,37 @@ void CharacterService::LinkPendingCommanders(uint32_t aSessionId) noexcept
             return false;
         const uint32_t cSummonId = Utils::GetFormIdBySessionId(cSummon);
         const uint32_t cCommanderId = Utils::GetFormIdBySessionId(cCommander);
-        if (cSummonId && cCommanderId)
-            m_actorBridge.SetActorCommandingActor(cSummonId, cCommanderId);
+        if (!cSummonId || !cCommanderId)
+            return true;
+        if (const auto cCopy = m_actorBridge.Copy(cSummonId))
+            m_actorBridge.SetActorCommandingActor(*cCopy, cCommanderId);
+        else
+            spdlog::debug("Summon {:X}: {:X} is not a copy, not commanded by {:X}", cSummon, cSummonId, cCommanderId);
         return true;
     });
 }
 
-bool CharacterService::ApplyNpcSnapshot(uint32_t aFormId, const NotifyCharacterSpawn& acMessage) const noexcept
+bool CharacterService::ApplyNpcSnapshot(const CopyActor& acCopy, const NotifyCharacterSpawn& acMessage) const noexcept
 {
+    const uint32_t cFormId = acCopy.FormId();
     if (acMessage.BaseId == GameId{})
         return true;
     const uint32_t cBaseId = ToGame(acMessage.BaseId);
     bool applied = cBaseId != 0;
     if (applied)
     {
-        switch (NpcSnapshot::ChooseBaseApply(m_actorBridge.IsActorLeveled(aFormId), m_actorBridge.IsActorNpcTemporary(aFormId),
-                                             m_actorBridge.GetActorNpcTemplateBaseFormId(aFormId), cBaseId))
+        switch (NpcSnapshot::ChooseBaseApply(m_actorBridge.IsActorLeveled(cFormId), m_actorBridge.IsActorNpcTemporary(cFormId),
+                                             m_actorBridge.GetActorNpcTemplateBaseFormId(cFormId), cBaseId))
         {
         case NpcSnapshot::BaseApply::Keep: break;
-        case NpcSnapshot::BaseApply::Relevel: applied = m_actorBridge.RelevelActor(aFormId, cBaseId); break;
-        case NpcSnapshot::BaseApply::Swap: applied = m_actorBridge.SetActorBaseFormId(aFormId, cBaseId); break;
+        case NpcSnapshot::BaseApply::Relevel: applied = m_actorBridge.RelevelActor(acCopy, cBaseId); break;
+        case NpcSnapshot::BaseApply::Swap: applied = m_actorBridge.SetActorBaseFormId(acCopy, cBaseId); break;
         }
     }
     if (!applied)
     {
         spdlog::error("Failed to apply owner's NPC base {:X}:{:X} to actor {:X}", acMessage.BaseId.ModId,
-                      acMessage.BaseId.BaseId, aFormId);
+                      acMessage.BaseId.BaseId, cFormId);
         return false;
     }
     return true;
@@ -289,8 +298,16 @@ void CharacterService::RefreshCopy(entt::entity aEntity, const NotifyCharacterSp
 {
     const auto* pFormId = m_world.try_get<FormIdComponent>(aEntity);
     const uint32_t cOldBase = pFormId ? m_actorBridge.GetActorBaseFormId(pFormId->Id) : 0;
-    if (pFormId && !ApplyNpcSnapshot(pFormId->Id, acMessage))
-        return;
+    if (pFormId)
+    {
+        if (const auto cCopy = m_actorBridge.Copy(pFormId->Id))
+        {
+            if (!ApplyNpcSnapshot(*cCopy, acMessage))
+                return;
+        }
+        else
+            spdlog::debug("RefreshCopy {:X}: {:X} is not a copy, its base not applied", acMessage.SessionId, pFormId->Id);
+    }
     const bool cBaseChanged = pFormId && cOldBase != m_actorBridge.GetActorBaseFormId(pFormId->Id);
     if (cBaseChanged)
         m_world.emplace_or_replace<WaitingFor3D>(aEntity, acMessage);
@@ -424,7 +441,10 @@ std::optional<AnnounceCharacterRequest> CharacterService::BuildAnnouncement(cons
 
     if (isPlayer)
     {
-        m_actorBridge.MarkActorNpcChanged(formIdComponent.Id, kPlayerLooksFlags);
+        if (const auto cOwned = m_actorBridge.Own(formIdComponent.Id))
+            m_actorBridge.MarkActorNpcChanged(*cOwned, kPlayerLooksFlags);
+        else
+            spdlog::debug("Announce: the player {:X} is not this game's, its looks not marked", formIdComponent.Id);
     }
 
     const auto changeFlags = m_actorBridge.SerializeActorNpc(formIdComponent.Id, message.AppearanceBuffer);

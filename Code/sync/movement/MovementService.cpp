@@ -251,7 +251,12 @@ void MovementService::RunRemoteUpdates() noexcept
                 continue;
             }
             if (cSit == ReplayState::kSitWantsToStand)
-                m_actorBridge.ActorFinishDismount(pFormIdComponent->Id);
+            {
+                if (const auto cCopy = m_actorBridge.Copy(pFormIdComponent->Id))
+                    m_actorBridge.ActorFinishDismount(*cCopy);
+                else
+                    spdlog::debug("Movement: {:X} is not a copy, its dismount not finished", pFormIdComponent->Id);
+            }
         }
         if (pFormIdComponent)
         {

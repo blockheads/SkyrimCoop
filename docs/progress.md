@@ -567,6 +567,12 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   reached for both sides and stay on form ids. `IActorMagic::ActorEquipShout` gone (no caller).
   Phase 3f: `ICrimeBridge::Judge` and `AskWitnesses`, and a copy's hands (`SetActorWeaponDrawnEx`,
   `ShowActorWeaponDrawn`), take a `CopyActor`. Gone, with no caller: `PayCrimeGoldToAllFactions`, `SetActorInventory`.
+  Phase 3g: `IAnimationBody`'s 13 copy calls take a `CopyActor`, made once at the top of `AnimationSystem::Update`;
+  `YieldPair` takes the copy and this game's own actor.
+  Phase 3h: `IActorIdentity`: 19 copy calls (life, base, level, looks, faction, commander, mount seat) take a
+  `CopyActor`, made once in `OnCharacterSpawn` after `SetActorCopy`; `MarkActorNpcChanged` takes an `OwnedActor`.
+  `KeepActor`, `EnableActor` and `SetActorHidden` run after a copy is released at disconnect and stay on form ids, as
+  do the face-gen calls (they run before the flag is set).
 - **2026-12-06: code audit cleanup** (`agent/code-audit`). Gone: the F3 debug views with ImGui (they took no input),
   38 port methods nothing called, `StillBridges`' stubs the fake overrides again, `BSTScatterTable` (now a read-only
   layout in `BSTHashMap.h`), `DInputHook` and the IAT hooks, libuv (the transport dials addresses only), the

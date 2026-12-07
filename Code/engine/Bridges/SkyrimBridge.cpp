@@ -100,37 +100,37 @@ bool SkyrimBridge::KeepActor(uint32_t aFormId, bool aKeep) noexcept
     return pActor->extraData.Contains(ExtraDataType::PromotedRef);
 }
 
-void SkyrimBridge::KillActor(uint32_t aFormId) noexcept
+void SkyrimBridge::KillActor(const CopyActor& acCopy) noexcept
 {
-    Breadcrumbs::Record("KillActor", aFormId);
-    if (Actor* pActor = GetActor(aFormId))
+    Breadcrumbs::Record("KillActor", acCopy.FormId());
+    if (Actor* pActor = GetActor(acCopy.FormId()))
         pActor->Kill();
 }
 
-void SkyrimBridge::RespawnActor(uint32_t aFormId) noexcept
+void SkyrimBridge::RespawnActor(const CopyActor& acCopy) noexcept
 {
-    Breadcrumbs::Record("RespawnActor", aFormId);
-    if (Actor* pActor = GetActor(aFormId))
+    Breadcrumbs::Record("RespawnActor", acCopy.FormId());
+    if (Actor* pActor = GetActor(acCopy.FormId()))
         pActor->Respawn();
 }
 
-void SkyrimBridge::ResurrectActor(uint32_t aFormId) noexcept
+void SkyrimBridge::ResurrectActor(const CopyActor& acCopy) noexcept
 {
-    Breadcrumbs::Record("ResurrectActor", aFormId);
-    if (Actor* pActor = GetActor(aFormId))
+    Breadcrumbs::Record("ResurrectActor", acCopy.FormId());
+    if (Actor* pActor = GetActor(acCopy.FormId()))
         pActor->Resurrect(false);
 }
 
-void SkyrimBridge::ReanimateActor(uint32_t aFormId) noexcept
+void SkyrimBridge::ReanimateActor(const CopyActor& acCopy) noexcept
 {
-    Breadcrumbs::Record("ReanimateActor", aFormId);
-    if (Actor* pActor = GetActor(aFormId); pActor && pActor->IsDead())
+    Breadcrumbs::Record("ReanimateActor", acCopy.FormId());
+    if (Actor* pActor = GetActor(acCopy.FormId()); pActor && pActor->IsDead())
         pActor->Reanimate();
 }
 
-void SkyrimBridge::ResumeActorAnimation(uint32_t aFormId) noexcept
+void SkyrimBridge::ResumeActorAnimation(const CopyActor& acCopy) noexcept
 {
-    Actor* pActor = GetActor(aFormId);
+    Actor* pActor = GetActor(acCopy.FormId());
     if (!pActor || pActor->IsDead())
         return;
     const uint32_t cHandle = pActor->GetHandle().handle.iBits;
@@ -162,10 +162,10 @@ uint32_t SkyrimBridge::GetActorBaseFormId(uint32_t aFormId) const noexcept
     return 0;
 }
 
-bool SkyrimBridge::SetActorBaseFormId(uint32_t aFormId, uint32_t aBaseFormId) noexcept
+bool SkyrimBridge::SetActorBaseFormId(const CopyActor& acCopy, uint32_t aBaseFormId) noexcept
 {
-    Breadcrumbs::Record("SetActorBaseFormId", aFormId, aBaseFormId);
-    Actor* pActor = GetActor(aFormId);
+    Breadcrumbs::Record("SetActorBaseFormId", acCopy.FormId(), aBaseFormId);
+    Actor* pActor = GetActor(acCopy.FormId());
     TESNPC* pNpc = Cast<TESNPC>(TESForm::GetById(aBaseFormId));
     if (!pActor || !pNpc)
         return false;
@@ -192,9 +192,9 @@ void SkyrimBridge::SetActorDisplayName(uint32_t aFormId, const std::string& acNa
     }
 }
 
-void SkyrimBridge::SetActorBaseLevel(uint32_t aFormId, uint16_t aLevel) noexcept
+void SkyrimBridge::SetActorBaseLevel(const CopyActor& acCopy, uint16_t aLevel) noexcept
 {
-    if (Actor* pActor = GetActor(aFormId); pActor && pActor->GetExtension()->IsCopy())
+    if (Actor* pActor = GetActor(acCopy.FormId()))
         if (auto* pNpc = Cast<TESNPC>(pActor->baseForm))
         {
             pNpc->actorData.level = aLevel;
@@ -309,10 +309,10 @@ void SkyrimBridge::SetActorHidden(uint32_t aFormId, bool aHidden) noexcept
         pActor->DisableImpl();
 }
 
-void SkyrimBridge::DisableActor(uint32_t aFormId, bool aDelete) noexcept
+void SkyrimBridge::DisableActor(const CopyActor& acCopy, bool aDelete) noexcept
 {
-    Breadcrumbs::Record("DisableActor", aFormId, static_cast<uint32_t>(aDelete));
-    Actor* pActor = GetActor(aFormId);
+    Breadcrumbs::Record("DisableActor", acCopy.FormId(), static_cast<uint32_t>(aDelete));
+    Actor* pActor = GetActor(acCopy.FormId());
     if (!pActor)
         return;
     // TESObjectREFR::Disable (19801, vfunc DisableImpl), as the world state's enabled row applies it.
@@ -322,32 +322,32 @@ void SkyrimBridge::DisableActor(uint32_t aFormId, bool aDelete) noexcept
         pActor->SetDelete(true);
 }
 
-void SkyrimBridge::SetActorIgnoreFriendlyHit(uint32_t aFormId, bool aIgnore) noexcept
+void SkyrimBridge::SetActorIgnoreFriendlyHit(const CopyActor& acCopy, bool aIgnore) noexcept
 {
-    Breadcrumbs::Record("SetActorIgnoreFriendlyHit", aFormId, static_cast<uint32_t>(aIgnore));
-    Actor* pActor = GetActor(aFormId);
+    Breadcrumbs::Record("SetActorIgnoreFriendlyHit", acCopy.FormId(), static_cast<uint32_t>(aIgnore));
+    Actor* pActor = GetActor(acCopy.FormId());
     if (pActor)
         pActor->SetIgnoreFriendlyHit(aIgnore);
 }
 
-void SkyrimBridge::SetActorNotOnStealthMeter(uint32_t aFormId, bool aNotShown) noexcept
+void SkyrimBridge::SetActorNotOnStealthMeter(const CopyActor& acCopy, bool aNotShown) noexcept
 {
-    Breadcrumbs::Record("SetActorNotOnStealthMeter", aFormId, static_cast<uint32_t>(aNotShown));
-    if (Actor* pActor = GetActor(aFormId))
+    Breadcrumbs::Record("SetActorNotOnStealthMeter", acCopy.FormId(), static_cast<uint32_t>(aNotShown));
+    if (Actor* pActor = GetActor(acCopy.FormId()))
         pActor->SetNotShowOnStealthMeter(aNotShown);
 }
 
-void SkyrimBridge::SetActorPlayerFaction(uint32_t aFormId) noexcept
+void SkyrimBridge::SetActorPlayerFaction(const CopyActor& acCopy) noexcept
 {
-    Breadcrumbs::Record("SetActorPlayerFaction", aFormId);
-    if (Actor* pActor = GetActor(aFormId))
+    Breadcrumbs::Record("SetActorPlayerFaction", acCopy.FormId());
+    if (Actor* pActor = GetActor(acCopy.FormId()))
         pActor->JoinPlayerFaction();
 }
 
-void SkyrimBridge::SetActorCommandingActor(uint32_t aFormId, uint32_t aCommanderFormId) noexcept
+void SkyrimBridge::SetActorCommandingActor(const CopyActor& acCopy, uint32_t aCommanderFormId) noexcept
 {
-    Breadcrumbs::Record("SetActorCommandingActor", aFormId, aCommanderFormId);
-    Actor* pActor = GetActor(aFormId);
+    Breadcrumbs::Record("SetActorCommandingActor", acCopy.FormId(), aCommanderFormId);
+    Actor* pActor = GetActor(acCopy.FormId());
     Actor* pCommander = GetActor(aCommanderFormId);
     if (pActor && pCommander)
         pActor->SetCommandingActor(pCommander->GetHandle());
@@ -364,35 +364,35 @@ uint32_t SkyrimBridge::GetActorCommandingActorFormId(uint32_t aFormId) const noe
     return handle->formID;
 }
 
-void SkyrimBridge::ActorFixVampireLordModel(uint32_t aFormId) noexcept
+void SkyrimBridge::ActorFixVampireLordModel(const CopyActor& acCopy) noexcept
 {
-    Breadcrumbs::Record("ActorFixVampireLordModel", aFormId);
-    Actor* pActor = GetActor(aFormId);
+    Breadcrumbs::Record("ActorFixVampireLordModel", acCopy.FormId());
+    Actor* pActor = GetActor(acCopy.FormId());
     if (pActor)
         pActor->FixVampireLordModel();
 }
 
-void SkyrimBridge::ActorPutOnMount(uint32_t aRiderFormId, uint32_t aMountFormId) noexcept
+void SkyrimBridge::ActorPutOnMount(const CopyActor& acRider, uint32_t aMountFormId) noexcept
 {
-    Breadcrumbs::Record("ActorPutOnMount", aRiderFormId, aMountFormId);
-    Actor* pRider = GetActor(aRiderFormId);
+    Breadcrumbs::Record("ActorPutOnMount", acRider.FormId(), aMountFormId);
+    Actor* pRider = GetActor(acRider.FormId());
     Actor* pMount = GetActor(aMountFormId);
     if (pRider && pMount)
         pRider->PutOnMount(pMount);
 }
 
-void SkyrimBridge::ActorEndRide(uint32_t aRiderFormId) noexcept
+void SkyrimBridge::ActorEndRide(const CopyActor& acRider) noexcept
 {
-    Breadcrumbs::Record("ActorEndRide", aRiderFormId);
-    Actor* pRider = GetActor(aRiderFormId);
+    Breadcrumbs::Record("ActorEndRide", acRider.FormId());
+    Actor* pRider = GetActor(acRider.FormId());
     if (pRider && pRider->actorState.GetSitSleepState() != ReplayState::kSitWantsToStand)
         pRider->EndRideNow();
 }
 
-void SkyrimBridge::ActorSeatOnMount(uint32_t aRiderFormId, uint32_t aMountFormId) noexcept
+void SkyrimBridge::ActorSeatOnMount(const CopyActor& acRider, uint32_t aMountFormId) noexcept
 {
-    Breadcrumbs::Record("ActorSeatOnMount", aRiderFormId, aMountFormId);
-    Actor* pRider = GetActor(aRiderFormId);
+    Breadcrumbs::Record("ActorSeatOnMount", acRider.FormId(), aMountFormId);
+    Actor* pRider = GetActor(acRider.FormId());
     Actor* pMount = GetActor(aMountFormId);
     if (pRider && pMount)
         pRider->SeatOnMount(pMount);
@@ -419,10 +419,10 @@ uint8_t SkyrimBridge::GetActorSitState(uint32_t aFormId) const noexcept
     return pActor ? pActor->actorState.GetSitSleepState() : 0;
 }
 
-void SkyrimBridge::ActorFinishDismount(uint32_t aRiderFormId) noexcept
+void SkyrimBridge::ActorFinishDismount(const CopyActor& acRider) noexcept
 {
-    Breadcrumbs::Record("ActorFinishDismount", aRiderFormId);
-    if (Actor* pRider = GetActor(aRiderFormId))
+    Breadcrumbs::Record("ActorFinishDismount", acRider.FormId());
+    if (Actor* pRider = GetActor(acRider.FormId()))
         pRider->FinishDismount();
 }
 
@@ -453,11 +453,11 @@ uint32_t SkyrimBridge::CreateCustomActor(const std::string& acAppearance, uint32
     return pActor ? pActor->formID : 0;
 }
 
-bool SkyrimBridge::ApplyActorLooks(uint32_t aFormId, const std::string& acAppearance, uint32_t aChangeFlags, float aWeight) noexcept
+bool SkyrimBridge::ApplyActorLooks(const CopyActor& acCopy, const std::string& acAppearance, uint32_t aChangeFlags, float aWeight) noexcept
 {
-    Actor* pActor = GetActor(aFormId);
+    Actor* pActor = GetActor(acCopy.FormId());
     TESNPC* pNpc = pActor ? Cast<TESNPC>(pActor->baseForm) : nullptr;
-    if (!pNpc || !pNpc->IsTemporary() || !pActor->GetExtension()->IsCopy() || !FormState::Load(*pNpc, aChangeFlags, acAppearance))
+    if (!pNpc || !pNpc->IsTemporary() || !FormState::Load(*pNpc, aChangeFlags, acAppearance))
         return false;
     pNpc->weight = aWeight;
     if (pActor->race != pNpc->raceForm.race)
@@ -482,10 +482,10 @@ uint32_t SkyrimBridge::SerializeActorNpc(uint32_t aFormId, std::string& aBuffer)
     return cFlags;
 }
 
-void SkyrimBridge::MarkActorNpcChanged(uint32_t aFormId, uint32_t aFlags) noexcept
+void SkyrimBridge::MarkActorNpcChanged(const OwnedActor& acOwned, uint32_t aFlags) noexcept
 {
-    Breadcrumbs::Record("MarkActorNpcChanged", aFormId, aFlags);
-    Actor* pActor = GetActor(aFormId);
+    Breadcrumbs::Record("MarkActorNpcChanged", acOwned.FormId(), aFlags);
+    Actor* pActor = GetActor(acOwned.FormId());
     if (!pActor)
         return;
     TESNPC* pNpc = Cast<TESNPC>(pActor->baseForm);
@@ -524,10 +524,10 @@ bool SkyrimBridge::IsActorLeveled(uint32_t aFormId) const noexcept
 
 // As ExtraDataList::LoadGame's ExtraLeveledCreature case (0x140177F8F): 14375(original, pick), the pick recorded, the
 // new base set. The old temporary is left: a queued 3D load can still read it (leveled-copy-base.md).
-bool SkyrimBridge::RelevelActor(uint32_t aFormId, uint32_t aPickId) noexcept
+bool SkyrimBridge::RelevelActor(const CopyActor& acCopy, uint32_t aPickId) noexcept
 {
-    Breadcrumbs::Record("RelevelActor", aFormId, aPickId);
-    Actor* pActor = GetActor(aFormId);
+    Breadcrumbs::Record("RelevelActor", acCopy.FormId(), aPickId);
+    Actor* pActor = GetActor(acCopy.FormId());
     auto* pExtra = GetLeveledCreature(pActor);
     auto* pOriginal = pExtra ? Cast<TESNPC>(pExtra->originalBase) : nullptr;
     auto* pPick = Cast<TESNPC>(TESForm::GetById(aPickId));
