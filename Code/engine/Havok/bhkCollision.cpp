@@ -198,7 +198,16 @@ bool FollowLeftBehind(bhkNiCollisionObject& aCollision) noexcept
     if (!aCollision.sceneObject || !aCollision.body || !ReadBody(*aCollision.body, read))
         return false;
     const auto [cPosition, cRotation] = NodePose(*aCollision.sceneObject);
-    if (!BodyPrediction::NodeLeftBehind({.Position = cPosition, .Rotation = cRotation}, {.Position = read.Position, .Rotation = read.Rotation}))
+    BodyFrame node{.Position = cPosition, .Rotation = cRotation};
+    // Where its node puts the body: through a bhkRigidBodyT's local offset (78612).
+    if (const auto* pOffset = Cast<bhkRigidBodyT>(aCollision.body))
+    {
+        const auto& cTurn = pOffset->localRotation;
+        const auto& cShift = pOffset->localTranslation;
+        node = BodyPrediction::ThroughOffset(node, glm::vec3(cShift[0], cShift[1], cShift[2]) * cHavokToGame,
+                                             glm::quat(cTurn[3], cTurn[0], cTurn[1], cTurn[2]));
+    }
+    if (!BodyPrediction::NodeLeftBehind(node, {.Position = read.Position, .Rotation = read.Rotation}))
         return false;
     FollowBody(aCollision);
     return true;

@@ -109,6 +109,7 @@ every other section needs the duo.
 
 - [A guest's drag of the dead host](#a-guests-drag-of-the-dead-host): small
 - [A guest's grab let go at the pile](#a-guests-grab-let-go-at-the-pile): small
+- [The host's copy of a guest off the floor after a knockdown](#the-hosts-copy-of-a-guest-off-the-floor-after-a-knockdown): small
 
 **Found by the timed run of 2026-12-03**
 
@@ -1118,6 +1119,18 @@ Agent task: read the kept trace of the next one (the player's feet and head, the
 it, then whether a session changes it.
 
 Size: small. Needs: the duo.
+
+### The host's copy of a guest off the floor after a knockdown
+
+`knockdown-front-and-back` 2 of 4 (the full run's audit, 2026-12-01): the host's copy of the guest's player sunk 32
+units, or floating 34, in the check before Lydia is removed, while its owner stands. Cause not read. Not seen in the 12
+runs since 2026-12-06, but the fix of that date (every Havok step steered) is for the shake while getting up, and
+`ApplyBodies` stops once a copy stands: the two are not shown to be one bug.
+
+Agent task: trace the guest's player and its copy on the host through the get-up (`RagdollTrace`), and read which
+game's pose the copy keeps once its owner stands.
+
+Size: small. Needs: the duo, then GameTests `physics_flows.cpp` (the knockdown cases).
 
 ## Found by the timed run of 2026-12-03
 

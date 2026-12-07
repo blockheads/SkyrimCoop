@@ -507,6 +507,10 @@ class PhysicsActions:
                 apart["now"] = "the owner's ragdoll woke again"
                 return False
             bodies = ctx.ragdoll_of(other, copy)
+            # Both ragdolls whole and the owner's simulated, or there is nothing to compare.
+            if len(now) != len(rest) or len(bodies) != len(rest) or not any(b["motion"] in DYNAMIC_MOTIONS for b in now):
+                apart["now"] = f"ragdolls not readable: the owner's {len(now)} bones, the copy's {len(bodies)}, of {len(rest)}"
+                return False
             if owner_dead and not ctx.is_dead(ctx.actor_snapshot(other, copy)):
                 apart["now"] = "the owner's actor is dead and the copy lives"
                 return False

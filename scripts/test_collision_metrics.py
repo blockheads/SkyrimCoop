@@ -97,7 +97,7 @@ class SleptMoving(unittest.TestCase):
         return [{"id": 7, "bodies": [{"awake": awake, "velocity": [speed, 0.0, 0.0]}]} for awake, speed in states]
 
     def test_a_falling_wheel_put_to_sleep_counts(self):
-        self.assertEqual(metrics.slept_moving(self.frames((True, 0.0), (True, 90.0), (False, 0.0)), 7), 1)
+        self.assertEqual(metrics.slept_moving(self.frames((True, 0.0), (True, 90.0), (False, 0.0), (False, 0.0)), 7), 1)
 
     def test_havok_sleeping_a_still_body_does_not(self):
         self.assertEqual(metrics.slept_moving(self.frames((True, 40.0), (True, 1.0), (False, 0.0)), 7), 0)
@@ -105,6 +105,8 @@ class SleptMoving(unittest.TestCase):
     def test_a_sleep_woken_the_next_sample_does_not(self):
         self.assertEqual(metrics.slept_moving(self.frames((True, 25.0), (False, 0.0), (True, 9.0)), 7), 0)
         self.assertEqual(metrics.slept_moving(self.frames((True, 25.0), (False, 0.0), (False, 0.0)), 7), 1)
+        # Unconfirmed at the trace's end: not counted.
+        self.assertEqual(metrics.slept_moving(self.frames((True, 25.0), (False, 0.0)), 7), 0)
 
 
 class ObjectName(unittest.TestCase):

@@ -402,13 +402,17 @@ bool FakeEngine::Drive(const BodyFrame& acFrame, uint32_t aCopyFormId, bool aHel
     body.Flight.Body.LinearVelocity = aHeld ? glm::vec3{} : acFrame.LinearVelocity;
     body.Flight.Body.AngularVelocity = aHeld ? glm::vec3{} : acFrame.AngularVelocity;
     // Held: keyframed, its node written by the bridge (FollowBody); simulated, by the engine, and by the bridge where
-    // the engine left it behind (FollowLeftBehind).
-    if (!aHeld && body.NodeLeftBehind && BodyPrediction::NodeLeftBehind({.Position = body.NodePosition, .Rotation = body.NodeRotation},
-                                                                         body.Flight.Body))
+    // the engine left it behind (FollowLeftBehind): until then such a node stays where it is.
+    const bool cLeft = !aHeld && body.NodeLeftBehind;
+    const size_t cWritesBefore = body.NodeWrites;
+    if (cLeft && BodyPrediction::NodeLeftBehind({.Position = body.NodePosition, .Rotation = body.NodeRotation}, body.Flight.Body))
         ++body.NodeWrites;
-    body.SceneWritesDuringJobs += !AtMainLoop;
-    body.NodePosition = acFrame.Position;
-    body.NodeRotation = acFrame.Rotation;
+    if (!cLeft || body.NodeWrites > cWritesBefore)
+    {
+        body.SceneWritesDuringJobs += !AtMainLoop;
+        body.NodePosition = acFrame.Position;
+        body.NodeRotation = acFrame.Rotation;
+    }
     ++body.Drives;
     return true;
 }

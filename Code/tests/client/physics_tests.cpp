@@ -43,24 +43,26 @@ TEST_CASE("A pending ragdoll bootstrap keeps the newest pose and stays a placeme
     CHECK_FALSE(cRemade[0].Place);
 }
 
-TEST_CASE("A copy's later Havok steps of a frame steer to that frame's frames again, moved on, never placed", "[physics][ragdoll-pending]")
+TEST_CASE("A copy's later Havok steps of a frame steer to that frame's frames again, moved on by the steps, never placed", "[physics][ragdoll-pending]")
 {
     RagdollPending pending;
     pending.NextFrame();
     BodyFrame frame{.Key = {.Actor = 7, .Index = 3}, .Position = {0.f, 0.f, 10.f}, .LinearVelocity = {100.f, 0.f, 0.f}};
     pending.Put(0xFF000800, frame, true);
-    const auto cFirst = pending.TakeStep(0xFF000800, 1000);
+    const auto cFirst = pending.TakeStep(0xFF000800, 0.008f);
     REQUIRE(cFirst.size() == 1);
     CHECK(cFirst[0].Place);
-    // The frame's second step, however late (a slow solve): the same frame again, moved by its velocity, steered.
-    const auto cAgain = pending.TakeStep(0xFF000800, 1008);
+    // The frame's later steps, whatever the clock (two in one millisecond, or after a stall): moved on 8 ms each.
+    const auto cAgain = pending.TakeStep(0xFF000800, 0.008f);
     REQUIRE(cAgain.size() == 1);
     CHECK_FALSE(cAgain[0].Place);
     CHECK(std::abs(cAgain[0].Frame.Position.x - 0.8f) < 0.01f);
+    CHECK(std::abs(pending.TakeStep(0xFF000800, 0.008f)[0].Frame.Position.x - 1.6f) < 0.01f);
+    CHECK(pending.HasStep(0xFF000800));
     // A whole frame with none: nothing (this game's player may hold the body now).
     pending.NextFrame();
-    CHECK(pending.TakeStep(0xFF000800, 1016).empty());
-    CHECK(pending.TakeStep(0xFF000800, 1017).empty());
+    CHECK_FALSE(pending.HasStep(0xFF000800));
+    CHECK(pending.TakeStep(0xFF000800, 0.008f).empty());
 }
 
 namespace
@@ -282,6 +284,21 @@ SCENARIO("A guest's budget sends the most wrong first and the rest later", "[phy
     }
 }
 
+TEST_CASE("A body followed off its node by a local offset is not left behind; one the node lost is", "[physics][left-behind]")
+{
+    // bhkRigidBodyT (78612): its body is its node's pose times the offset, every step of a correct follow.
+    const glm::quat cNodeTurn = glm::angleAxis(1.2f, glm::vec3(0.f, 0.f, 1.f));
+    const BodyFrame cNode{.Position = {100.f, 50.f, 20.f}, .Rotation = cNodeTurn};
+    const glm::vec3 cShift{0.f, 12.f, 3.f};
+    const glm::quat cTurn = glm::angleAxis(0.4f, glm::vec3(1.f, 0.f, 0.f));
+    const BodyFrame cBody{.Position = cNode.Position + cNodeTurn * cShift, .Rotation = cNodeTurn * cTurn};
+    CHECK(BodyPrediction::NodeLeftBehind(cNode, cBody)); // compared raw: always "left behind"
+    CHECK_FALSE(BodyPrediction::NodeLeftBehind(BodyPrediction::ThroughOffset(cNode, cShift, cTurn), cBody));
+    BodyFrame fallen = cBody;
+    fallen.Position.z -= 10.f;
+    CHECK(BodyPrediction::NodeLeftBehind(BodyPrediction::ThroughOffset(cNode, cShift, cTurn), fallen));
+}
+
 SCENARIO("A guest's playback arrives at a frame it has before the frame is due", "[physics]")
 {
     BodyPlayback playback;
@@ -321,8 +338,8 @@ SCENARIO("A held body past its last frame waits there; a free one on the ground 
     const BodyKey cHeld{.Object = GameId(0, 7)}, cFree{.Object = GameId(0, 8)};
     // A hand's spring holds it still while its body reads gravity's step down (duo 2026-12-06: 6 to 10 units/s).
     playback.Add(1000, {{.Key = cHeld, .Position = {0.f, 0.f, 100.f}, .LinearVelocity = {0.f, 0.f, -8.f}},
-                        {.Key = cFree, .Position = {0.f, 0.f, 0.f}, .LinearVelocity = {100.f, 0.f, 0.f}}});
-    playback.Hold(cHeld, true);
+                        {.Key = cFree, .Position = {0.f, 0.f, 0.f}, .LinearVelocity = {100.f, 0.f, 0.f}}},
+                 {cHeld});
     const auto cLater = playback.At(1050);
     REQUIRE(cLater.size() == 2);
     for (const auto& cPose : cLater)
@@ -333,6 +350,18 @@ SCENARIO("A held body past its last frame waits there; a free one on the ground 
         }
         else
             CHECK(cPose.Body.Position.x == Approx(5.f));
+}
+
+SCENARIO("A late held frame after a let go one plays nothing held: the released frame's fall goes on", "[physics][held-coast]")
+{
+    BodyPlayback playback;
+    const BodyKey cKey{.Object = GameId(0, 7)};
+    playback.Add(1200, {{.Key = cKey, .Position = {0.f, 0.f, 100.f}, .LinearVelocity = {0.f, 0.f, -100.f}}});
+    // Unreliable, out of order: the hold from before the let go arrives after it, and is dropped.
+    playback.Add(1100, {{.Key = cKey, .Position = {0.f, 0.f, 110.f}}}, {cKey});
+    const auto cLater = playback.At(1250);
+    REQUIRE(cLater.size() == 1);
+    CHECK(cLater[0].Body.Position.z == Approx(95.f));
 }
 
 SCENARIO("A playback takes a late frame as its target at once (the steer smooths it) and hands a rest over once", "[physics]")

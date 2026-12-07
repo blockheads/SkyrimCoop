@@ -73,6 +73,11 @@ bool NodeLeftBehind(const BodyFrame& acNode, const BodyFrame& acBody) noexcept
     return cApart.Distance > kLeftBehind || cApart.Angle > kLeftBehindAngle;
 }
 
+BodyFrame ThroughOffset(const BodyFrame& acNode, const glm::vec3& acShift, const glm::quat& acTurn) noexcept
+{
+    return {.Key = acNode.Key, .Position = acNode.Position + acNode.Rotation * acShift, .Rotation = glm::normalize(acNode.Rotation * acTurn)};
+}
+
 bool LeftRest(const BodyFrame& acNow, const BodyFrame& acWoke) noexcept
 {
     constexpr float cDistance = 2.f;

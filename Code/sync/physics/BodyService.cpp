@@ -87,7 +87,6 @@ void BodyService::Forget(const BodyKey& acKey, uint64_t aUntil) noexcept
 
 void BodyService::Hold(const BodyKey& acKey, bool aHeld) noexcept
 {
-    m_playback.Hold(acKey, aHeld);
     if (aHeld && !m_held.contains(acKey))
     {
         if (const uint32_t cFormId = m_bridge.ReferenceFormId(acKey))
@@ -121,6 +120,7 @@ void BodyService::OnStates(const NotifyBodyStates& acMessage) noexcept
 {
     std::vector<BodyFrame> frames, ragdolls;
     std::vector<BodyPose> rests, ragdollRests;
+    std::set<BodyKey> held;
     for (const BodyState& cState : acMessage.States)
     {
         if (m_pKeeper && !m_pKeeper->Hears(cState))
@@ -141,12 +141,14 @@ void BodyService::OnStates(const NotifyBodyStates& acMessage) noexcept
         if (!cKey.Actor)
         {
             Hold(cKey, cState.Held);
+            if (cState.Held)
+                held.insert(cKey);
             if (const auto it = m_rests.find(cKey); it != m_rests.end() && acMessage.Tick > it->second.Tick)
                 m_rests.erase(it); // moving again: a new rest will come
         }
         (cKey.Actor ? ragdolls : frames).push_back(cState.Frame);
     }
-    m_playback.Add(acMessage.Tick, frames);
+    m_playback.Add(acMessage.Tick, frames, held);
     m_ragdolls.Add(acMessage.Tick, ragdolls);
     m_playback.Rest(acMessage.Tick, rests);
     m_ragdolls.Rest(acMessage.Tick, ragdollRests);

@@ -64,6 +64,8 @@ constexpr bool StillToSleep(bool aDynamic, float aSpeed, float aTurnSpeed) noexc
 constexpr float kLeftBehind = 1.f;
 constexpr float kLeftBehindAngle = 0.01f; // radians
 [[nodiscard]] bool NodeLeftBehind(const BodyFrame& acNode, const BodyFrame& acBody) noexcept;
+// Where a node puts its body set off it by a local offset (bhkRigidBodyT, 78612): its pose times the offset.
+[[nodiscard]] BodyFrame ThroughOffset(const BodyFrame& acNode, const glm::vec3& acShift, const glm::quat& acTurn) noexcept;
 
 // A body at rest by its own motion (physics-sync.md, "One rule"): within kDistance and kAngle of one pose for kMs,
 // whatever Havok's island says (an animated body or a character beside it keeps the island awake).

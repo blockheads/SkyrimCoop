@@ -126,7 +126,7 @@ void RestBodies(Actor& aCopy, std::vector<Resting>& aBodies)
 bool Played(uint32_t aFormId) noexcept
 {
     std::scoped_lock lock(s_bodyLock);
-    return s_bodies.Has(aFormId) || s_rests.contains(aFormId);
+    return s_bodies.HasStep(aFormId) || s_rests.contains(aFormId);
 }
 
 void LogPlaces(uint32_t aFormId, uint32_t aPlaces)
@@ -135,12 +135,12 @@ void LogPlaces(uint32_t aFormId, uint32_t aPlaces)
         spdlog::info("CopyRagdollPhysics: {:X} put on its owner's frames {} updates in a row", aFormId, aPlaces);
 }
 
-void ApplyBodies(Actor& aCopy, hkbRagdollDriver& aDriver)
+void ApplyBodies(Actor& aCopy, hkbRagdollDriver& aDriver, float aDelta)
 {
     std::vector<RagdollPending::Drive> bodies;
     {
         std::scoped_lock lock(s_bodyLock);
-        bodies = s_bodies.TakeStep(aCopy.formID, NowMs());
+        bodies = s_bodies.TakeStep(aCopy.formID, aDelta);
     }
     if (!aCopy.IsDead() && !KnockReplay::BodiesSimulated(aCopy.actorState.GetKnockState()))
         return;
@@ -227,7 +227,7 @@ void DriveToPose(TDriveToPose* apOriginal, hkbRagdollDriver* apDriver, float aDe
     Actor* pActor = pGraph ? Cast<Actor>(static_cast<TESForm*>(pGraph->holder)) : nullptr;
     // A copy's, or this game's own corpse another game's player moves (its frames queued here).
     if (pActor && (pActor->GetExtension()->IsCopy() || Played(pActor->formID)))
-        ApplyBodies(*pActor, *apDriver);
+        ApplyBodies(*pActor, *apDriver, aDelta);
 }
 
 void HookDriveToPose(hkbRagdollDriver* apDriver, float aDelta, const hkbContext* apContext,

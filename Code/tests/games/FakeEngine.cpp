@@ -310,8 +310,10 @@ void FakeEngine::Frame()
         // This game's own corpse another game's player moves: its frames drive it too (CopyRagdollPhysics' Played).
         if (!actor.Copy)
         {
-            if (actor.Dead && (m_pendingRagdolls.Has(cId) || m_copyRests.contains(cId)))
-                DriveCopyRagdoll(cId, m_pendingRagdolls.Take(cId));
+            // Each Havok step, as a copy's (CopyRagdollPhysics' Played sees this frame's drives too).
+            for (int step = 0; step < kStepsPerFrame; ++step)
+                if (actor.Dead && (m_pendingRagdolls.HasStep(cId) || m_copyRests.contains(cId)))
+                    DriveCopyRagdoll(cId, m_pendingRagdolls.TakeStep(cId, static_cast<float>(cFrameMs / 1000.0) / kStepsPerFrame));
             continue;
         }
         if (actor.KnockIn && !--actor.KnockIn)
@@ -328,7 +330,7 @@ void FakeEngine::Frame()
                 for (auto& [cKey, body] : Bodies)
                     if (body.RagdollOf == cId && !body.Caught)
                         PullToStanding(cId, cKey.Index, body, static_cast<float>(cFrameMs / 1000.0) / kStepsPerFrame);
-            const auto cDrives = m_pendingRagdolls.TakeStep(cId, m_frameCount * 16 + step * kStepGapMs);
+            const auto cDrives = m_pendingRagdolls.TakeStep(cId, static_cast<float>(cFrameMs / 1000.0) / kStepsPerFrame);
             if (actor.Dead || KnockReplay::BodiesSimulated(KnockStateOf(cId)))
                 DriveCopyRagdoll(cId, cDrives);
         }

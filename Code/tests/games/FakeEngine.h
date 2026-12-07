@@ -633,8 +633,8 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         // (docs/re/systems/physics.md). A node write on a body the engine already followed re-places the body, which
         // loses its contacts (the bucket that sank into a head): counted in Replaced.
         bool NodeLeftBehind = false;
-        // Its island slept and woke with no activation listener run (25849/25857): no havok move reported, its 3D left
-        // off the cell's DynamicNode (25850), so NodeLeftBehind too (guest_pile_release_falls, duo 2026-12-06).
+        // Its island slept and woke and its 3D stopped updating (guest_pile_release_falls, duo 2026-12-06); inferred: no
+        // activation listener ran (25849/25857), leaving it off the cell's DynamicNode (25850). So NodeLeftBehind too.
         bool WokeUnheard = false;
         glm::vec3 NodePosition{};
         glm::quat NodeRotation{1.f, 0.f, 0.f, 0.f};
@@ -683,7 +683,6 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     [[nodiscard]] glm::vec3 StandingPose(uint32_t aFormId, uint8_t aIndex) const;
     // Havok steps a frame (63562 from prePhysics each): a copy's ragdoll is driven in each (duo 2026-12-06: two in most).
     static constexpr int kStepsPerFrame = 2;
-    static constexpr int kStepGapMs = 6; // a loaded machine's solve between them (inferred: the duo's first round, 2026-12-06)
     // One step of its get-up animation pulling that body toward StandingPose (58291's rigid body controller).
     void PullToStanding(uint32_t aFormId, uint8_t aIndex, Body& aBody, float aSeconds) const;
     // Lying no longer: with a ragdoll its bodies stay simulated while it gets up (Rising).

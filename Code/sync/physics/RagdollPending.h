@@ -9,9 +9,8 @@
 class RagdollPending
 {
   public:
-    // A copy's driver runs every Havok step (63562 from prePhysics, two in most frames) and its frames come once a frame:
-    // the later steps of that frame steer to them again. Not in a later frame: one with none (this game's player took
-    // the body) repeats nothing. Called once a frame, before that frame's frames are put.
+    // Once a frame, before that frame's frames: a copy's later Havok steps repeat only its own (physics.md, "A copy is
+    // driven in every Havok step").
     void NextFrame() noexcept { ++m_frame; }
 
     struct Drive
@@ -32,6 +31,12 @@ class RagdollPending
     }
 
     [[nodiscard]] bool Has(uint32_t aActor) const noexcept { return m_copies.contains(aActor); }
+    // Frames for its next step: queued, or this frame's to repeat (TakeStep).
+    [[nodiscard]] bool HasStep(uint32_t aActor) const noexcept
+    {
+        const auto it = m_last.find(aActor);
+        return Has(aActor) || (it != m_last.end() && it->second.Frame == m_frame);
+    }
 
     std::vector<Drive> Take(uint32_t aCopy)
     {
@@ -45,17 +50,16 @@ class RagdollPending
         return out;
     }
 
-    // For one Havok step at aNowMs: its fresh frames, else this frame's again (never a place), moved on by their
-    // velocities (knockdown-front-and-back, 2026-12-06: steered every other step, its own controllers pulled it back in
-    // the others and its bodies shook). A rest's too: its placer sees each step (its powered joints).
-    std::vector<Drive> TakeStep(uint32_t aCopy, uint64_t aNowMs)
+    // One Havok step of aStepSeconds (58291's delta): its fresh frames, else this frame's again moved on by the steps
+    // since, never a place.
+    std::vector<Drive> TakeStep(uint32_t aCopy, float aStepSeconds)
     {
         auto fresh = Take(aCopy);
         if (!fresh.empty())
         {
             if (m_last.size() >= 512 && !m_last.contains(aCopy))
                 m_last.clear();
-            Last& last = m_last[aCopy] = {.At = aNowMs, .Frame = m_frame};
+            Last& last = m_last[aCopy] = {.Frame = m_frame};
             for (const Drive& cDrive : fresh)
                 last.Drives.push_back({.Frame = cDrive.Frame, .Rest = cDrive.Rest});
             return fresh;
@@ -67,17 +71,17 @@ class RagdollPending
                 m_last.erase(it);
             return {};
         }
-        const float cSeconds = static_cast<float>(aNowMs - it->second.At) / 1000.f;
+        it->second.Seconds += aStepSeconds;
         std::vector<Drive> again;
         for (const Drive& cDrive : it->second.Drives)
-            again.push_back({.Frame = cDrive.Rest ? cDrive.Frame : BodyPrediction::Predict(cDrive.Frame, cSeconds), .Rest = cDrive.Rest});
+            again.push_back({.Frame = cDrive.Rest ? cDrive.Frame : BodyPrediction::Predict(cDrive.Frame, it->second.Seconds), .Rest = cDrive.Rest});
         return again;
     }
 
   private:
     struct Last
     {
-        uint64_t At{};
+        float Seconds{}; // simulated since its frames were taken
         uint64_t Frame{};
         std::vector<Drive> Drives;
     };

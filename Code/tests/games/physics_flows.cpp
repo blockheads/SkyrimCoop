@@ -2765,6 +2765,9 @@ void DragsDeadPlayer(Party& aParty, World& aDragger, World& aVictim, bool aLeave
     std::vector<glm::vec3> starts;
     for (uint8_t i = 0; i < kRagdollBodies; ++i)
         starts.push_back(cCopyBone(aDragger, i).Flight.Body.Position);
+    // Its own body is driven in each Havok step of a frame its frames came in, not only the first (CopyRagdollPhysics'
+    // Played sees the frame's drives after the first step took them).
+    size_t mostDrivesInAFrame = 0;
     for (int frame = 1; frame <= 60; ++frame)
     {
         for (uint8_t i = 0; i < aMoved; ++i)
@@ -2775,8 +2778,11 @@ void DragsDeadPlayer(Party& aParty, World& aDragger, World& aVictim, bool aLeave
             bone.Flight.Body.Position = starts[i] + cDrag * (frame / 60.f);
             bone.Flight.Body.LinearVelocity = {};
         }
+        const size_t cDrives = cOwnBone(0).Drives;
         aParty.Frame();
+        mostDrivesInAFrame = std::max(mostDrivesInAFrame, cOwnBone(0).Drives - cDrives);
     }
+    CHECK(mostDrivesInAFrame == FakeEngine::kStepsPerFrame);
     // It stands still a second with the body in its hands: no frames go (BodyStream sends a body that moved), and the dead
     // player's own body sleeps between them (duo, 2026-11-27: "ragdoll rests" twice mid-drag, the copy pulled out of the
     // host's hands to it). Asleep between another player's frames is not its rest.

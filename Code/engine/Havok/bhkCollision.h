@@ -137,6 +137,17 @@ struct bhkWorldObject
     hkpRigidBody* referencedObject; // 10, a rigid body's for a bhkRigidBody
 };
 
+// A body set off its node (bhkRigidBodyT): its SetPositionAndRotation (78612, vfunc 0x37) puts the Havok body at the
+// node's pose times this local offset (read in IDA on 1.7.104, 2026-12-07).
+struct bhkRigidBodyT : bhkWorldObject
+{
+    uint8_t pad18[0x40 - 0x18];
+    float localRotation[4];    // 40: x, y, z, w
+    float localTranslation[4]; // 50: Havok units
+};
+static_assert(offsetof(bhkRigidBodyT, localRotation) == 0x40);
+static_assert(offsetof(bhkRigidBodyT, localTranslation) == 0x50);
+
 struct NiAVObject;
 
 struct bhkNiCollisionObject

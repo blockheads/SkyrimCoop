@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <utility>
 
-void BodyPlayback::Add(uint64_t aTick, const std::vector<BodyFrame>& acFrames) noexcept
+void BodyPlayback::Add(uint64_t aTick, const std::vector<BodyFrame>& acFrames, const std::set<BodyKey>& acHeld) noexcept
 {
     for (const auto& cFrame : acFrames)
     {
@@ -16,6 +16,8 @@ void BodyPlayback::Add(uint64_t aTick, const std::vector<BodyFrame>& acFrames) n
         if ((track.Rest && aTick <= track.Rest->first) || (!track.Frames.empty() && aTick <= track.Frames.back().first))
             continue;
         track.Frames.emplace_back(aTick, cFrame);
+        if (acHeld.contains(cFrame.Key))
+            track.HeldAt.insert(aTick);
         ++track.Received;
     }
 }
@@ -57,9 +59,10 @@ void BodyPlayback::Track::Advance(uint64_t aTick) noexcept
     {
         Frames.pop_front();
     }
+    std::erase_if(HeldAt, [this](uint64_t aHeldTick) { return aHeldTick < Frames.front().first; });
 }
 
-BodyFrame BodyPlayback::Track::Show(uint64_t aTick, float aGravity, bool aHeld) noexcept
+BodyFrame BodyPlayback::Track::Show(uint64_t aTick, float aGravity) noexcept
 {
     const auto& [cTick, cFrame] = Frames.front();
     // The next state (or the rest) known: where its authority had it.
@@ -73,7 +76,7 @@ BodyFrame BodyPlayback::Track::Show(uint64_t aTick, float aGravity, bool aHeld) 
     if (!next)
     {
         const float cSeconds = Seconds(cTick, aTick);
-        if (aHeld)
+        if (HeldAt.contains(cTick))
             return BodyFrame{.Key = cFrame.Key, .Position = cFrame.Position, .Rotation = cFrame.Rotation, .Knocked = cFrame.Knocked};
         return BodyPrediction::Predict(cFrame, cFrame.Gravity ? cSeconds : std::min(cSeconds, static_cast<float>(BodyTolerances::kCoastMs) / 1000.f), aGravity);
     }
@@ -140,7 +143,7 @@ std::vector<BodyPlayback::Pose> BodyPlayback::At(const TickOf& acTickOf, float a
             it = m_tracks.erase(it);
             continue;
         }
-        poses.push_back({track.Show(aTick, aGravity, m_held.contains(it->first))});
+        poses.push_back({track.Show(aTick, aGravity)});
         ++it;
     }
     return poses;

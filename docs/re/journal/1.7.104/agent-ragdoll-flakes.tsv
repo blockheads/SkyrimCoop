@@ -30,3 +30,6 @@ time	op	id	rva	item
 2026-12-07T05:27:21Z	comment		0x74a55c	{"addr": "0x14074a55c", "comment": "Actor vfunc 0xC2 GetEyeVector: origin = the first-person camera node (rides the head's idle animation, so a grab's hold height swings ~5 units with the idle's phase: duo 2026-12-06), direction from heading (vfunc 0x148) and pitch (GetRotationX)"}
 2026-12-07T05:27:21Z	comment		0x753a8c	{"addr": "0x140753a8c", "comment": "grab's held point (the spring's pivot on the body) to the hand's target (eye + look * grab distance +0x8E0), game units: over 96 the grab lets go (DestroyMouseSprings); also when standing on the held body"}
 2026-12-07T05:27:21Z	comment		0x753e2f	{"addr": "0x140753e2f", "comment": "the hand's target: eye origin + look direction * grab distance (+0x8E0, shortened by the ray's hits on other references); goes to each hkpMouseSpringAction (62469)"}
+2026-12-07T06:33:31Z	read	63551	0xbc9810	{"name": "GraphPhysicsStepListener::prePhysics"}
+2026-12-07T06:34:32Z	comment		0xbc984b	{"addr": "0x140bc984b", "comment": "xmm2 (prePhysics' second float, the step's delta: inferred from its use) goes to 63562 as its third argument and from there unchanged (xmm8) to driveToPose 58291 / 58292 as aDelta: each step's own simulated time"}
+2026-12-07T06:35:16Z	read	78612	0x10815c0	{"name": "bhkRigidBodyT::Func55_78612"}
