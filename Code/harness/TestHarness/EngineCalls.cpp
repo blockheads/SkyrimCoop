@@ -1499,6 +1499,12 @@ bool CurrentCharacterModded() noexcept
     return cpManager && cpManager->currentCharacterModded;
 }
 
+void RestoreCharacter(uint32_t aId, bool aModded) noexcept
+{
+    if (BGSSaveLoadManager* pManager = BGSSaveLoadManager::Get())
+        pManager->SetCurrentCharacter(aId, aModded);
+}
+
 void ForgetCharactersHere(uint64_t aId) noexcept
 {
     std::error_code error;

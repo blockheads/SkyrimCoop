@@ -692,6 +692,9 @@ Size: small. Needs: the duo.
   ambient animation each game runs on its own clock, which the world check should then not compare, or a state one
   game misses.
   - Start: whether the plates animate with nobody touching them (two world checks a few seconds apart on one game).
+- 2026-12-06, agent/world-state-flakes: `guest-picks-character-at-join` passes 4 of 4 since every snapped animation
+  ends at its end key with its 3D updated (`OpenPose`, form-state.md "A snapped door"); its check covers the plates.
+  Not measured: the plates' world turn read directly, and the host's quit and load.
 - 2026-12-02, `agent/transfer-simplify`: `guest-joins-from-main-menu-as-kept-character` (now `guest-picks-character-at-join`) fails on the same seven plates
   after every join step passed. Measured on a fresh duo, dev `7a42189ca` too (`world_state` details, plate `402A8AA`):
   right after boot the **host** (`coc QASmoke`, no load) has `CoverPlate01`'s world rotation (the node's
@@ -910,8 +913,6 @@ Agent task: when one shows again, give it its own entry.
 Size: small. Needs: the duo.
 
 - `dive-host-player` (now `dive-client-player`): "copy's health while under water [97, 98, 99, 100], owner's 100".
-- `names-in-every-case`: its end comparison found a container (`C2CE8`, CONT `C2CDD`) with 1 of each of about 15
-  items on one game and 0 on the other.
 - `guest-sets-down-item` (now `guest-throw-lands-where-thrown`): "[host] shows it where it rests" timed out after 5 s.
 - `guest-bump-moves-host`: "[host] 1 objects back where they were" timed out after 30 s.
 - `world-changes-reach-guest`: "the client's world does not follow the host's". Second sighting 2026-11-27 (the
@@ -1179,8 +1180,13 @@ Each failed in its only run. Agent task: when one shows again, give it its own e
 - `follower-travels-with-anchor` (2026-12-05, agent/copy-combat-ai, 1 of 5 runs since): "the follower's native
   pathing target is the requested member" timed out (15 s).
 - `host-quickloads-party`: a created potion `64B33` with flag `0x100` on the host only, after the load.
-- `race-menu-tab-after-race-change`: container `C2CE8` with items on one game only afterwards (passed 1 of 1 on
-  2026-12-05).
+- `guest-picks-character-at-join` (2026-12-06, agent/world-state-flakes): fails once the guest's own character store
+  (its prefix's `SkyrimCoop/characters`) has piled up records from earlier runs (each restart of the guest leaves one).
+  With 21 records the save's row lies beyond the nine rows the picker's number keys reach (1 of 1). Measured with 6 to 8:
+  3 of 3. With 17 to 18 it also hit the rejoin race #222 fixed.
+- `names-in-every-case` (2026-12-06, agent/world-state-flakes, 1 of 7 runs, its third pass after
+  `client-beast-form-stays-client`): "desync before removing FF0009DD": Mikael (`1A671`) played `IdleLuteStart` (idle
+  `618381`) on the host while his copy on the guest showed `CyclicFreeze` and idle 0.
 - `guest-player-in-switched-combat`: the guest's `1A695` did not follow the host's (deleted on the host). Passed 5 of 5
   on 2026-12-05 (agent/copy-combat-ai, alone and after other combat flows).
 - `dialogue-guest-placed-barter-reopens`: "the merchant offers its barter line" timed out (30 s); the host left in

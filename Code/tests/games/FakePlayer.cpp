@@ -175,10 +175,27 @@ void FakeEngine::PlayerSwitchesRace(uint32_t aRace)
         Actors.at(kPlayer).Weapon = WeaponState::Sheathed;
         ReloadGraph(kPlayer, Actors.at(kPlayer).GraphState, ProjectOfRace(aRace));
     }
-    Player.Base = std::format("race {:X}", aRace);
+    // The race section changes; the spell list's shouts stay.
+    const size_t cShouts = Player.Base.find(" shout ");
+    Player.Base = std::format("race {:X}", aRace) + (cShouts == std::string::npos ? "" : Player.Base.substr(cShouts));
     Player.BaseFlags |= 0x2000000; // CHANGE_NPC_RACE
     if (InSession)
         World::Get().GetRunner().Trigger(PlayerFormChangeEvent{});
+}
+
+void FakeEngine::PlayerShout(uint32_t aShout, bool aKnows)
+{
+    const std::string cShout = std::format(" shout {:X};", aShout); // whole ids: ABC is not ABCD
+    const size_t cAt = Player.Base.find(cShout);
+    if (aKnows == (cAt != std::string::npos))
+        return;
+    if (aKnows)
+        Player.Base += cShout;
+    else
+        Player.Base.erase(cAt, cShout.size());
+    Player.BaseFlags |= 0x10; // CHANGE_ACTOR_BASE_SPELLLIST
+    if (InSession)
+        World::Get().GetRunner().Trigger(PlayerFormChangeEvent{true});
 }
 
 void FakeEngine::PlayerUsesRaceMenu(const std::function<void()>& acChanges)

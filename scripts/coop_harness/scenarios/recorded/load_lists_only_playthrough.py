@@ -8,6 +8,9 @@ DOC = "In a game the Journal's Load lists only the loaded playthrough. The host 
 
 
 def run(ctx):
+    # The host's own character again after: a later console load of a save named without one (id 0) is refused
+    # as another playthrough's (SaveService::OnLoadRequested).
+    own = ctx.current_character(instance='')
     try:
         ctx.current_character(instance='', character='0BADF00D')
         ctx.make_host_quicksave()
@@ -15,5 +18,8 @@ def run(ctx):
         ctx.expect_scan_sees(instance='', characters=['0BADF00D', '0C0FFEE0'])
         ctx.expect_rows_only(instance='')
     finally:
+        now = ctx.current_character(instance='', character=own['character'], modded=own['modded'])
         ctx.drop_planted_saves(instance='')
         ctx.unstage()
+    if now != own:
+        raise ctx.failure(f"[host] its own character {own} is not restored: {now}")

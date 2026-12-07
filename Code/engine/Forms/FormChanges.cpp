@@ -14,7 +14,7 @@ namespace FormChanges
 {
 namespace
 {
-std::array<std::atomic<Watcher>, 4> s_watchers{};
+std::array<std::atomic<Watcher>, 6> s_watchers{};
 
 void Notify(const TESForm* apForm, uint32_t aFlags, bool aForced, bool aRecorded) noexcept
 {
