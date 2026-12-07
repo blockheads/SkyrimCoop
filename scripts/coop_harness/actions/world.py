@@ -138,10 +138,3 @@ class WorldActions:
         """How fast the game's clock runs (1 normal; a kill cam or Slow Time slows it)."""
         _game = ctx.game(instance)
         return (_game.read_status() or {}).get("clock_speed")
-
-
-    def clocks_run_at(ctx, speed, why):
-        for name in ("", "client"):
-            ctx.wait_for(f"[{name or 'host'}] its clock runs at {speed} ({why})",
-                     lambda name=name: abs((ctx.clock_speed(name) or 0) - speed) < 0.01, 3)
-

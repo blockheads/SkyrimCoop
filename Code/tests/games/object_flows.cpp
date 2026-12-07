@@ -1,6 +1,5 @@
 // Objects across games (ObjectService): a guest's activation of an object runs on the host's game, by its copy; the
 // other games get what changed as the host's rows. A locked one's is a lockpick attempt, not passed on.
-#include "Party.h"
 #include "Fixtures.h"
 
 #include <spdlog/sinks/ringbuffer_sink.h>
@@ -10,7 +9,6 @@
 
 namespace
 {
-constexpr uint32_t kSmoke = 0x00031D2E;
 constexpr uint32_t kLever = 0x000F1B2C; // a placed reference in QASmoke
 constexpr uint32_t kGate = 0x000F1B2D;  // a locked one
 constexpr uint32_t kChest = 0x000C2CE8; // QASmoke's small chest, a lid that opens
@@ -22,8 +20,7 @@ constexpr uint32_t kOtherWeb = 0x000F1B32;  // another, health 10 and two stages
 
 void Plugins(FakeEngine& aEngine)
 {
-    aEngine.Actors.at(FakeEngine::kPlayer).Cell = kSmoke;
-    aEngine.LoadCell(kSmoke);
+    PlayerCell(aEngine, kSmoke);
     aEngine.References[kLever] = {.Cell = kSmoke};
     aEngine.References[kGate] = {.Cell = kSmoke, .Locked = true, .LockLevel = 50};
     aEngine.References[kChest] = {.Cell = kSmoke, .Chest = true};
@@ -66,11 +63,8 @@ private:
 
 } // namespace
 
-SCENARIO("A guest pulling a lever pulls it on the host's game, by its copy", "[objects]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A guest pulling a lever pulls it on the host's game, by its copy", "[objects]")
 {
-    Party party(1, Plugins);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return PlayerCopy(host) != 0; }, "the host's game has the guest's player");
 
     party.As(party.Guest(), [&] {
@@ -210,11 +204,8 @@ SCENARIO("A plant one player picks is picked on every game", "[objects]")
 }
 
 // Scenario guest-chest-lid-after-disable; docs/re/systems/guest-world-events.md, "A lid after a disable".
-SCENARIO("A chest the host disables under a guest's open menu shows one lid once enabled", "[objects]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A chest the host disables under a guest's open menu shows one lid once enabled", "[objects]")
 {
-    Party party(1, Plugins);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return PlayerCopy(host) != 0; }, "the host's game has the guest's player");
 
     party.As(party.Guest(), [&] { guest.Activates(FakeEngine::kPlayer, kChest); });
@@ -236,11 +227,8 @@ SCENARIO("A chest the host disables under a guest's open menu shows one lid once
 
 // warehouse_traps_hurt_both (2026-11-23): a tripped tripwire's script marks it destroyed (form flag 0x800000); the
 // guest's stayed whole, the world check finding it on every tripwire.
-SCENARIO("A reference the host's script marks destroyed is destroyed on the guest", "[objects]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A reference the host's script marks destroyed is destroyed on the guest", "[objects]")
 {
-    Party party(1, Plugins);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return PlayerCopy(host) != 0; }, "the host's game has the guest's player");
     party.As(party.Host(), [&] { host.ScriptSetsDestroyed(kChest, true); });
     party.Until([&] { return guest.References.at(kChest).Destroyed; }, "the guest's is destroyed");
@@ -250,11 +238,8 @@ SCENARIO("A reference the host's script marks destroyed is destroyed on the gues
 // Playtest 2026-11-26 (Bleak Falls Barrow, 1FC43): the host cut the web Arvel hangs in; the guest's got only the
 // destroyed flag (the enabled row), kept its whole model and collision, and its own hits did nothing (DamageObject 19526
 // refuses a destroyed one). The damage is game-only extra data the rows never sent (docs/re/systems/destruction.md).
-SCENARIO("A web the host cuts is cut on the guest", "[objects]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A web the host cuts is cut on the guest", "[objects]")
 {
-    Party party(1, Plugins);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return PlayerCopy(host) != 0; }, "the host's game has the guest's player");
 
     party.As(party.Host(), [&] { host.PlayerDamagesObject(kWeb, 10.f); });
@@ -268,11 +253,8 @@ SCENARIO("A web the host cuts is cut on the guest", "[objects]")
 }
 
 // The same playtest's second half: the guest cuts a web itself; the host's world takes it, as for a lock.
-SCENARIO("A web the guest cuts is cut on the host", "[objects]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A web the guest cuts is cut on the host", "[objects]")
 {
-    Party party(1, Plugins);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return PlayerCopy(host) != 0; }, "the host's game has the guest's player");
 
     party.As(party.Guest(), [&] { guest.PlayerDamagesObject(kOtherWeb, 4.f); }); // stops at the cap, 9.9
@@ -289,11 +271,8 @@ SCENARIO("A web the guest cuts is cut on the host", "[objects]")
 }
 
 // A guest that loads the cell later finds the web as the host left it (the cell's state), its 3D loading after.
-SCENARIO("A web the host cut before the guest's 3D loaded is cut when it loads", "[objects]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A web the host cut before the guest's 3D loaded is cut when it loads", "[objects]")
 {
-    Party party(1, Plugins);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return PlayerCopy(host) != 0; }, "the host's game has the guest's player");
 
     guest.References.at(kWeb).Has3D = false;
@@ -310,11 +289,8 @@ SCENARIO("A web the host cut before the guest's 3D loaded is cut when it loads",
 
 // Codex review: ClearDestruction (14181) records no change of its own; a mended web (LumbermillSawScript.Repair's kind)
 // stayed cut on the guest. And a row that mends it before the guest's 3D loads cancels the cut still waiting there.
-SCENARIO("A web the host mends is whole on the guest, loaded or not", "[objects]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A web the host mends is whole on the guest, loaded or not", "[objects]")
 {
-    Party party(1, Plugins);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return PlayerCopy(host) != 0; }, "the host's game has the guest's player");
 
     party.As(party.Host(), [&] {
@@ -341,11 +317,8 @@ SCENARIO("A web the host mends is whole on the guest, loaded or not", "[objects]
 }
 
 // Scenario host-menus-close-when-target-goes: the same on the host's own chest.
-SCENARIO("A chest the host disables under its own open menu shows one lid once enabled", "[objects]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A chest the host disables under its own open menu shows one lid once enabled", "[objects]")
 {
-    Party party(1, Plugins);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return PlayerCopy(guest) != 0; }, "the guest's game has the host's player");
 
     party.As(party.Host(), [&] { host.Activates(FakeEngine::kPlayer, kChest); });

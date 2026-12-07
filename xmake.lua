@@ -91,7 +91,6 @@ add_requires(
     "rpmalloc",
     "snappy 1.1.10",
     "enet6",
-    "libuv v1.48.0",
     "nlohmann_json v3.11.3",
     "zlib v1.3.1", -- bug report zips (Diagnostics/Zip)
     "zstd v1.5.6", -- a save sent as its difference from one the guest holds (Services/SaveDelta)

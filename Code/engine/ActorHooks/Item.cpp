@@ -83,7 +83,6 @@
 #include <core/ItemIds.h>
 #include <Forms/TESObjectCELL.h>
 
-#include <Structs/Skyrim/AnimationGraphDescriptor_BHR_Master.h>
 
 #include <items/Overrides.h>
 #include <BSAnimationGraphManager.h>
@@ -218,15 +217,6 @@ void Actor::DropObject(TESBoundObject* apObject, ExtraDataList* apExtraData, int
     RealDropObject(this, &result, apObject, apExtraData, aCount, apLocation, apRotation);
 }
 
-using TUnequipObject = void(Actor*, void* apUnk1, TESBoundObject* apObject, int32_t aUnk2, void* apUnk3);
-
-static TUnequipObject* RealUnequipObject = nullptr;
-
-void HookUnequipObject(Actor* apThis, void* apUnk1, TESBoundObject* apObject, int32_t aUnk2, void* apUnk3)
-{
-    RealUnequipObject(apThis, apUnk1, apObject, aUnk2, apUnk3);
-}
-
 // Actor::ResetInventory (37322): back to its base's template, outfit taken off and put on again, as enabling
 // it does (TESObjectREFR::Enable 19800). A copy's inventory is its owner's: never reset (copy-contract.md).
 using TResetInventory = void(Actor*, bool aLeveledOnly);
@@ -326,7 +316,6 @@ static Hooks::Initializer s_actorItemHooks(
         HOOK_ID(19688, &RealAddToInventory, HookAddToInventory);
         HOOK_ID(37521, &RealPickUpObject, HookPickUpObject);
         HOOK_ID(40454, &RealDropObject, HookDropObject);
-        HOOK_ID(37975, &RealUnequipObject, HookUnequipObject);
         HOOK_ID(37198, &RealAddDeathItems, HookAddDeathItems);
         HOOK_ID(418622, &RealResetWornToOutfit, HookResetWornToOutfit);
         HOOK_ID(37320, &RealDropHeldItemsOnDeath, HookDropHeldItemsOnDeath);

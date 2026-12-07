@@ -20,6 +20,6 @@ every Scaleform menu. That put the join panel over Skyrim's mouse cursor.
 `CursorMenu`'s vtable (215246) slot 6 is patched (`BSGraphicsRenderer.cpp`). Before the cursor's movie draws,
 `RenderSystemD3D11::OnCursorDisplay` draws our UI. This puts it above every other menu and under the cursor. That
 frame's end-of-frame draw is then skipped. Without a Cursor Menu up (gameplay, the HUD, the chat), the UI still
-draws at the end of the frame. ImGui's debug views always draw at the end of the frame, on top.
+draws at the end of the frame.
 
 PhotoMode does the same on `HUDMenu`'s slot 6 (`reference/plugins/PhotoMode/src/ImGui/Renderer.cpp`).

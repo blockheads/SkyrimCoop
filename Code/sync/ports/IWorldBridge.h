@@ -17,9 +17,6 @@ public:
     // --- Weather ---
     virtual uint32_t GetCurrentWeatherId() const noexcept = 0;
 
-    // --- Mod registry ---
-    virtual uint32_t GetModCount() const noexcept = 0;
-
 
     // --- Time ---
     /// Game time as hours (0.0 – 24.0).

@@ -26,21 +26,12 @@ public:
 
     // --- Position / world ---
     virtual void GetPlayerPosition(float& aX, float& aY, float& aZ) const noexcept = 0;
-    virtual uint32_t GetPlayerCellId() const noexcept = 0;
     virtual uint32_t GetPlayerParentCellId() const noexcept = 0;
     virtual uint32_t GetPlayerWorldSpaceId() const noexcept = 0;
     virtual void SetPlayerWaypoint(float aX, float aY, float aZ, uint32_t aWorldSpaceFormId) noexcept = 0;
     virtual void RemovePlayerWaypoint() noexcept = 0;
     // UI-only party locations; a complete replacement, including an empty set on disconnect.
     virtual void SetPartyMarkers(const PartyMarkerSet& acMarkers) noexcept = 0;
-
-    // --- Location / discord presence ---
-    /// Returns the display name of the player's current location form (e.g. "Riverwood").
-    /// Returns an empty string if no location is available.
-    virtual std::string GetPlayerLocationName() const noexcept = 0;
-    /// Returns the full name of the player's current worldspace (e.g. "Tamriel").
-    /// Returns an empty string if in an interior with no worldspace.
-    virtual std::string GetPlayerWorldSpaceName() const noexcept = 0;
 
     // --- State ---
     virtual bool IsPlayerAlive() const noexcept = 0;
@@ -82,19 +73,12 @@ public:
 
     // --- Actor values (player convenience accessors) ---
     virtual float GetPlayerActorValue(int32_t aIndex) const noexcept = 0;
-    virtual void ForcePlayerActorValue(int32_t aForceMode, int32_t aIndex, float aValue) noexcept = 0;
 
-    // --- Equipment / spells ---
-    virtual uint32_t GetPlayerActiveMagicItemFormId(uint32_t aSlot) const noexcept = 0;
-    virtual uint32_t GetPlayerEquippedShoutFormId() const noexcept = 0;
     virtual void EquipSpell(uint32_t aSpellFormId, uint32_t aSlot) noexcept = 0;
     virtual void EquipShout(uint32_t aShoutFormId) noexcept = 0;
 
     // --- Race ---
     virtual uint32_t GetPlayerRaceFormId() const noexcept = 0;
-
-    // --- Objectives ---
-    virtual std::vector<uint32_t> GetPlayerActiveQuestFormIds() const noexcept = 0;
 
     // --- 3D loaded ---
     virtual bool IsPlayerLoaded() const noexcept = 0;
@@ -124,6 +108,4 @@ public:
     // --- Player parent cell for actor MoveTo ---
     virtual uint32_t GetPlayerParentCellFormId() const noexcept = 0;
 
-    // --- BleedingOut ---
-    virtual bool IsActorBleedingOut(uint32_t aFormId) const noexcept = 0;
 };

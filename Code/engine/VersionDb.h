@@ -62,16 +62,6 @@ public:
         return false;
     }
 
-    bool FindIdByAddress(void* ptr, unsigned long long& result) const
-    {
-        unsigned long long b = _base;
-        if (b == 0)
-            return false;
-
-        unsigned long long addr = FromPointer(ptr);
-        return FindIdByOffset(addr - b, result);
-    }
-
     bool FindIdByOffset(unsigned long long offset, unsigned long long& result) const
     {
         auto itr = _rdata.find(offset);
@@ -80,61 +70,6 @@ public:
 
         result = itr->second;
         return true;
-    }
-
-    bool GetExecutableVersion(int& major, int& minor, int& revision, int& build) const
-    {
-        TCHAR szVersionFile[MAX_PATH];
-        GetModuleFileName(NULL, szVersionFile, MAX_PATH);
-
-        DWORD verHandle = 0;
-        DWORD verSize = GetFileVersionInfoSize(szVersionFile, &verHandle);
-
-        if (verSize != NULL)
-        {
-            LPSTR verData = new char[verSize];
-
-            if (GetFileVersionInfo(szVersionFile, verHandle, verSize, verData))
-            {
-                {
-                    char* vstr = NULL;
-                    UINT vlen = 0;
-                    if (VerQueryValueA(verData, "\\StringFileInfo\\040904B0\\ProductVersion", (LPVOID*)&vstr, &vlen) && vlen && vstr && *vstr)
-                    {
-                        if (ParseVersionFromString(vstr, major, minor, revision, build))
-                        {
-                            delete[] verData;
-                            return true;
-                        }
-                    }
-                }
-
-                {
-                    char* vstr = NULL;
-                    UINT vlen = 0;
-                    if (VerQueryValueA(verData, "\\StringFileInfo\\040904B0\\FileVersion", (LPVOID*)&vstr, &vlen) && vlen && vstr && *vstr)
-                    {
-                        if (ParseVersionFromString(vstr, major, minor, revision, build))
-                        {
-                            delete[] verData;
-                            return true;
-                        }
-                    }
-                }
-            }
-
-            delete[] verData;
-        }
-
-        return false;
-    }
-
-    void GetLoadedVersion(int& major, int& minor, int& revision, int& build) const
-    {
-        major = _ver[0];
-        minor = _ver[1];
-        revision = _ver[2];
-        build = _ver[3];
     }
 
     void Clear()
@@ -185,24 +120,6 @@ public:
         return true;
     }
 
-    bool DumpToTextFile(const std::string& path)
-    {
-        std::ofstream f = std::ofstream(path.c_str());
-        if (!f.good())
-            return false;
-
-        for (auto itr = _data.begin(); itr != _data.end(); itr++)
-        {
-            f << std::dec;
-            f << itr->first;
-            f << '\t';
-            f << std::hex;
-            f << itr->second + 0x140000000;
-            f << '\n';
-        }
-
-        return true;
-    }
 };
 
 template <class T> struct VersionDbPtr

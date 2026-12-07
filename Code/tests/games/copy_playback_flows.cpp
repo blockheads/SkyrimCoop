@@ -1,6 +1,5 @@
 // A copy's playback time (CopyClock, CopyPlayback; docs/design/copy-clock.md): as far behind its owner as the line
 // needs, moving on smoothly when snapshots come late.
-#include "Party.h"
 #include <animation/GraphStream.h>
 #include "Fixtures.h"
 
@@ -18,9 +17,6 @@
 
 namespace
 {
-constexpr uint32_t kSmoke = 0x00031D2E; // the cell everyone stands in
-constexpr uint32_t kGuard = 0x0001A67C; // an NPC's base
-
 // The guest's copy of the host's player, 0 before it has one.
 uint32_t HostPlayerCopy(FakeEngine& aGuest)
 {
@@ -120,11 +116,8 @@ SCENARIO("A copy plays its owner's time as far behind as the line needs, not a f
     CHECK(cNow - cShown < 200);                       // and its owner's send interval
 }
 
-SCENARIO("A copy's capsule collides only when its owner's does: in furniture it is not pushed off", "[copies][copy-step]")
+SCENARIO_METHOD(PartyOfTwo<>, "A copy's capsule collides only when its owner's does: in furniture it is not pushed off", "[copies][copy-step]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     party.Until([&] { return HostPlayerCopy(guest) != 0; }, "the guest's game makes a copy of the host's player");
     Walk(party, std::chrono::milliseconds(300), 100.f);
     const uint32_t cCopy = HostPlayerCopy(guest);
@@ -195,11 +188,8 @@ SCENARIO("Over a slow, jittery line a walking copy never steps back", "[copies][
     CHECK(party.Guest().GetCopyClock().Network() <= 80 + 40 + 50);
 }
 
-SCENARIO("Players and fights are sent 30 times a second, other actors 10", "[copies][copy-clock]")
+SCENARIO_METHOD(PartyOfTwo<>, "Players and fights are sent 30 times a second, other actors 10", "[copies][copy-clock]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     uint32_t idle = 0, fighting = 0;
     party.As(party.Host(), [&] {
         idle = host.LoadNpc(kGuard, kSmoke, {30.f, 40.f, 0.f});
@@ -524,8 +514,7 @@ SCENARIO("A refreshed spawn drops a copy's guess and correction with its points"
     auto& guest = Party::Engine(party.Guest());
     uint32_t wolf = 0;
     party.As(party.Host(), [&] { wolf = host.LoadNpc(0x23ABE, 0x31D2E, {}); });
-    party.Until([&] { return guest.CopiesOf(0x23ABE).size() == 1; }, "the wolf's copy appears");
-    const uint32_t cCopy = guest.CopiesOf(0x23ABE).front();
+    const uint32_t cCopy = OneCopy(party, guest, 0x23ABE, "the wolf's copy appears");
     const auto cEntity = CopyEntity(party.Guest(), cCopy);
     REQUIRE((cEntity != entt::null));
     auto& interpolation = party.Guest().get<InterpolationComponent>(cEntity);

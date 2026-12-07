@@ -1,7 +1,6 @@
 // Steam sessions (SteamService on FakeSteam; docs/design/join-flow.md, "Steam"): the host's game makes a lobby and
 // invites a friend; the friend's player accepts, its game joins the lobby, connects to the lobby's owner, and joins
 // the host's session through that connection (enet tunnelled over it).
-#include "Party.h"
 #include "Fixtures.h"
 
 #include <join/GameLoadedEvent.h>

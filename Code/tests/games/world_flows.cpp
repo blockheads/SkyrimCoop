@@ -1,20 +1,19 @@
 // World-state sync across games (docs/design/world-state-sync.md): the host's world decides; a guest's player's
 // changes are proposals the host's world takes; a cell a guest loads gets the host's state there. The checksum is
 // Party::Differences: every reference in a cell two games have loaded is the same.
-#include "Party.h"
 #include "Fixtures.h"
 
 #include <world/LockChangeEvent.h>
 
 namespace
 {
-constexpr uint32_t kSmoke = 0x00031D2E;         // a cell everyone stands in
 constexpr uint32_t kSinkhole = 0x0009C5E1;      // another cell
 constexpr uint32_t kDoor = 0x0001A002;          // a locked door in kSmoke (level 25)
 constexpr uint32_t kGate = 0x0001A003;          // another locked door there
 constexpr uint32_t kChest = 0x0001A001;         // a chest in kSmoke: 50 gold
 constexpr uint32_t kSinkholeChest = 0x0001B001; // a chest in kSinkhole: 10 gold
 constexpr uint32_t kGold = 0x0000000F;
+constexpr uint32_t kSweetroll = 0x00064B3D;
 constexpr uint32_t kInnDoor = 0x0001A004;    // an unlocked door in kSmoke
 constexpr uint32_t kTimesAsked = 0x0003F1D6; // a global the host's quests count with
 constexpr uint32_t kBreezehome = 0x000165A8;  // a house's cell, unowned until bought
@@ -42,8 +41,7 @@ void Plugins(FakeEngine& aEngine)
     aEngine.CellOwners[kShop] = kShopFaction;
     aEngine.PlaceNpc(kHorse, kHorseBase, kSmoke, {300.f, 0.f, 0.f});
     aEngine.PlaceNpc(kFarHorse, kHorseBase, kSinkhole, {});
-    aEngine.Actors.at(FakeEngine::kPlayer).Cell = kSmoke;
-    aEngine.LoadCell(kSmoke);
+    PlayerCell(aEngine, kSmoke);
 }
 
 void CheckInSync(Party& aParty)
@@ -142,6 +140,16 @@ SCENARIO("A guest picks a lock: the host's world takes it, and it comes back as 
     CheckInSync(party);
 }
 
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "The host's player locks a door: the guest's locks at its level, and the guest's unlocking reaches the host", "[world]")
+{
+    party.As(party.Host(), [&] { host.PlayerSetsLock(kInnDoor, true, 50); });
+    party.Until([&] { return guest.References[kInnDoor].Locked && guest.References[kInnDoor].LockLevel == 50; },
+                "the guest's door locks at level 50");
+    party.As(party.Guest(), [&] { guest.PlayerSetsLock(kInnDoor, false, 50); });
+    party.Until([&] { return !host.References[kInnDoor].Locked; }, "the host's door unlocks");
+    CheckInSync(party);
+}
+
 SCENARIO("A guest's world changing a lock is no proposal", "[world]")
 {
     Party party(1, Plugins);
@@ -164,12 +172,23 @@ SCENARIO("A guest takes gold from a chest: the host's chest holds what the guest
     CheckInSync(party);
 }
 
-SCENARIO("A cell a guest never loaded: the host's changes there arrive when it loads it", "[world]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "The host puts items in a chest: the guest's holds them, and the guest's taking them reaches the host", "[world]")
 {
-    Party party(1, Plugins);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
+    const auto cRolls = [](const FakeEngine& acEngine) {
+        const auto& cItems = acEngine.References.at(kChest).Items;
+        return cItems.contains(kSweetroll) ? cItems.at(kSweetroll) : 0;
+    };
+    REQUIRE(cRolls(host) == 0);
+    party.As(party.Host(), [&] { host.PlayerSetsItems(kChest, kSweetroll, 2); });
+    party.Until([&] { return cRolls(guest) == 2; }, "the guest's chest holds 2");
+    CHECK(cRolls(host) == 2);
+    party.As(party.Guest(), [&] { guest.PlayerSetsItems(kChest, kSweetroll, 0); });
+    party.Until([&] { return cRolls(host) == 0; }, "the host's chest holds none");
+    CheckInSync(party);
+}
 
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A cell a guest never loaded: the host's changes there arrive when it loads it", "[world]")
+{
     party.As(party.Host(), [&] {
         host.LoadCell(kSinkhole);
         host.PlayerSetsItems(kSinkholeChest, kGold, 3);
@@ -188,12 +207,8 @@ SCENARIO("A cell a guest never loaded: the host's changes there arrive when it l
     }
 }
 
-SCENARIO("A guest away while the host changes things gets them when it joins again", "[world]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A guest away while the host changes things gets them when it joins again", "[world]")
 {
-    Party party(1, Plugins);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
-
     party.Leave(party.Guest());
     party.As(party.Host(), [&] {
         host.PlayerSetsLock(kDoor, false, 25);
@@ -261,11 +276,8 @@ SCENARIO("Two guests: one's proposal reaches the other through the host", "[worl
     CheckInSync(party);
 }
 
-SCENARIO("A guest opens a door: it opens on the host's game, and the host's closing reaches the guest", "[world]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A guest opens a door: it opens on the host's game, and the host's closing reaches the guest", "[world]")
 {
-    Party party(1, Plugins);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return !host.CopiesOf().empty(); }, "the host's game has the guest's player");
 
     party.As(party.Guest(), [&] { guest.Activates(FakeEngine::kPlayer, kInnDoor); });
@@ -290,11 +302,8 @@ SCENARIO("The host's globals reach the guests: at the join and as they change", 
 }
 
 // global-reaches-guest: a guest's own write to a global (the console's set) stays its game's; the host's keeps its value.
-SCENARIO("A guest's own write to a global stays on its game and never reaches the host", "[world]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A guest's own write to a global stays on its game and never reaches the host", "[world]")
 {
-    Party party(1, Plugins);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.As(party.Host(), [&] { host.SetGlobal(kTimesAsked, 3.f); });
     party.Until([&] { return guest.Globals[kTimesAsked] == 3.f; }, "the host's value reaches the guest");
 
@@ -399,11 +408,8 @@ SCENARIO("A guest's console spawns and reference edits route through the host an
 
 // dialogue-picker-gets-speech-experience (measured 2026-12-04): a guest's modpcmiscstat went to the host and raised the
 // host's stat (console.md, "A guest's ModPCMiscStat and the PC commands").
-SCENARIO("A guest's console stat change is its own player's", "[world][console]")
+SCENARIO_METHOD(PartyOfTwo<>, "A guest's console stat change is its own player's", "[world][console]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return PlayerCopy(host) != 0; }, "the host has the guest's player");
 
     party.As(party.Guest(), [&] { guest.RunConsoleCommand("modpcmiscstat \"Bribes\" 3"); });

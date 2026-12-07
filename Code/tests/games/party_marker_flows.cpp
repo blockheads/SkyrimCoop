@@ -1,4 +1,3 @@
-#include "Party.h"
 #include "Fixtures.h"
 #include "FakeMapMovie.h"
 #include <Interface/PartyMarkerLabel.h>
@@ -65,11 +64,8 @@ SCENARIO("Party markers disappear on departure and return once on rejoin", "[par
                 "rejoining creates one marker per other player");
 }
 
-SCENARIO("Finding party members leaves the shared destination waypoint alone", "[party-markers][shared]")
+SCENARIO_METHOD(PartyOfTwo<>, "Finding party members leaves the shared destination waypoint alone", "[party-markers][shared]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     party.As(party.Host(), [&] { host.PlacesMarker({20.f, 30.f, 0.f}, 0x3C); });
     party.Until([&] { return guest.Waypoint && !host.PartyMarkers.Members.empty(); }, "both kinds of marker coexist");
     party.Leave(party.Guest());

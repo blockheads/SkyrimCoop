@@ -54,90 +54,6 @@ uint32_t SkyrimBridge::LookupCellByCoords(uint32_t aWorldSpaceFormId, int32_t aX
     return pCell ? pCell->formID : 0;
 }
 
-uint32_t SkyrimBridge::LookupWorldSpaceByFormId(uint32_t aFormId) const noexcept
-{
-    // WorldSpace lookup by form ID is identity — the form IS the worldspace
-    TESWorldSpace* pWS = Cast<TESWorldSpace>(TESForm::GetById(aFormId));
-    return pWS ? pWS->formID : 0;
-}
-
-bool SkyrimBridge::QuestExists(uint32_t aFormId) const noexcept
-{
-    return Cast<TESQuest>(TESForm::GetById(aFormId)) != nullptr;
-}
-
-uint32_t SkyrimBridge::GetQuestStage(uint32_t aFormId) const noexcept
-{
-    if (TESQuest* pQ = Cast<TESQuest>(TESForm::GetById(aFormId)))
-        return pQ->currentStage;
-    return 0;
-}
-
-bool SkyrimBridge::IsQuestStopped(uint32_t aFormId) const noexcept
-{
-    if (TESQuest* pQ = Cast<TESQuest>(TESForm::GetById(aFormId)))
-        return pQ->IsStopped();
-    return false;
-}
-
-uint8_t SkyrimBridge::GetQuestType(uint32_t aFormId) const noexcept
-{
-    if (TESQuest* pQ = Cast<TESQuest>(TESForm::GetById(aFormId)))
-        return static_cast<uint8_t>(pQ->type);
-    return 0;
-}
-
-std::string SkyrimBridge::GetQuestName(uint32_t aFormId) const noexcept
-{
-    if (TESQuest* pQ = Cast<TESQuest>(TESForm::GetById(aFormId)))
-        return pQ->fullName.value.AsAscii();
-    return {};
-}
-
-void SkyrimBridge::SetQuestActive(uint32_t aFormId, bool aActive) noexcept
-{
-    Breadcrumbs::Record("SetQuestActive", aFormId, static_cast<uint32_t>(aActive));
-    if (TESQuest* pQ = Cast<TESQuest>(TESForm::GetById(aFormId)))
-        pQ->SetActive(aActive);
-}
-
-void SkyrimBridge::ScriptSetQuestStage(uint32_t aFormId, uint32_t aStage) noexcept
-{
-    Breadcrumbs::Record("ScriptSetQuestStage", aFormId, aStage);
-    if (TESQuest* pQ = Cast<TESQuest>(TESForm::GetById(aFormId)))
-        pQ->ScriptSetStage(static_cast<uint16_t>(aStage));
-}
-
-void SkyrimBridge::SetQuestStopped(uint32_t aFormId) noexcept
-{
-    Breadcrumbs::Record("SetQuestStopped", aFormId);
-    if (TESQuest* pQ = Cast<TESQuest>(TESForm::GetById(aFormId)))
-        pQ->SetStopped();
-}
-
-bool SkyrimBridge::IsQuestStagesEmpty(uint32_t aFormId) const noexcept
-{
-    if (TESQuest* pQ = Cast<TESQuest>(TESForm::GetById(aFormId)))
-        return pQ->stages.Empty();
-    return true;
-}
-
-uint32_t SkyrimBridge::FindQuestByNameId(const std::string& aNameId) const noexcept
-{
-    auto& questRegistry = ModManager::Get()->quests;
-    for (auto* pQ : questRegistry)
-    {
-        if (pQ && pQ->idName.AsAscii() && SameName(pQ->idName.AsAscii(), aNameId))
-            return pQ->formID;
-    }
-    return 0;
-}
-
-uint32_t SkyrimBridge::GetModCount() const noexcept
-{
-    return static_cast<uint32_t>(ModManager::Get()->mods.Size());
-}
-
 std::vector<IFormBridge::ModEntry> SkyrimBridge::GetLoadedMods() const noexcept
 {
     std::vector<ModEntry> result;
@@ -158,16 +74,6 @@ std::vector<IFormBridge::ModEntry> SkyrimBridge::GetLoadedMods() const noexcept
     }
 
     return result;
-}
-
-uint32_t SkyrimBridge::GetModFormIdBySpellId(uint32_t aModStandardId, uint32_t aSpellLocalId) const noexcept
-{
-    return (aModStandardId << 24) | aSpellLocalId;
-}
-
-bool SkyrimBridge::IsSpellItem(uint32_t aFormId) const noexcept
-{
-    return Cast<SpellItem>(TESForm::GetById(aFormId)) != nullptr;
 }
 
 bool SkyrimBridge::IsConcentrationSpell(uint32_t aFormId) const noexcept
@@ -260,14 +166,6 @@ bool SkyrimBridge::SetObjectLock(uint32_t aObjectFormId, bool aLocked, uint8_t a
     return true;
 }
 
-uint32_t SkyrimBridge::GetObjectParentCellId(uint32_t aObjectFormId) const noexcept
-{
-    if (TESObjectREFR* pObj = GetRefr(aObjectFormId))
-        if (TESObjectCELL* pCell = pObj->GetParentCellEx())
-            return pCell->formID;
-    return 0;
-}
-
 uint8_t SkyrimBridge::GetObjectOpenState(uint32_t aObjectFormId) const noexcept
 {
     if (TESObjectREFR* pObj = GetRefr(aObjectFormId))
@@ -299,31 +197,6 @@ Inventory SkyrimBridge::GetObjectInventory(uint32_t aObjectFormId) const noexcep
     if (TESObjectREFR* pObj = GetRefr(aObjectFormId))
         return pObj->GetInventory();
     return {};
-}
-
-void SkyrimBridge::SetObjectInventoryRetainingQuestItems(uint32_t aObjectFormId,
-                                                           const Inventory& aCurrentInventory,
-                                                           const Inventory& aNewInventory) noexcept
-{
-    Breadcrumbs::Record("SetObjectInventoryRetainingQuestItems", aObjectFormId);
-    TESObjectREFR* pObj = GetRefr(aObjectFormId);
-    if (!pObj)
-        return;
-    Inventory current = aCurrentInventory; // SetInventoryRetainingQuestItems takes non-const ref
-    pObj->SetInventoryRetainingQuestItems(current, aNewInventory);
-}
-
-void SkyrimBridge::SetObjectInventory(uint32_t aObjectFormId, const Inventory& aInventory) noexcept
-{
-    Breadcrumbs::Record("SetObjectInventory", aObjectFormId);
-    if (TESObjectREFR* pObj = GetRefr(aObjectFormId))
-        pObj->SetInventory(aInventory);
-}
-
-bool SkyrimBridge::IsRightHandEquipSlot(uint32_t aEquipSlotFormId) const noexcept
-{
-    TESForm* pSlot = TESForm::GetById(aEquipSlotFormId);
-    return pSlot && (pSlot == DefaultObjectManager::Get().rightEquipSlot);
 }
 
 void SkyrimBridge::LaunchProjectile(uint32_t aShooterFormId, uint32_t aCellFormId,
@@ -412,13 +285,6 @@ void SkyrimBridge::SetCopyItemCount(uint32_t aActorFormId, const GameId& acItem,
         SetCarriedStacks(*pActor, *pItem, aCount, acStacks);
 }
 
-Inventory SkyrimBridge::GetActorWornArmor(uint32_t aActorFormId) const noexcept
-{
-    if (Actor* pActor = GetActor(aActorFormId))
-        return pActor->GetWornArmor();
-    return {};
-}
-
 bool SkyrimBridge::ActorIsWearingBodyPiece(uint32_t aActorFormId) const noexcept
 {
     if (Actor* pActor = GetActor(aActorFormId))
@@ -438,15 +304,6 @@ void SkyrimBridge::ActorResetInventory(uint32_t aActorFormId, bool aBroadcast) n
     Breadcrumbs::Record("ActorResetInventory", aActorFormId, static_cast<uint32_t>(aBroadcast));
     if (TESObjectREFR* pObj = GetRefr(aActorFormId))
         pObj->ResetInventory(aBroadcast);
-}
-
-void SkyrimBridge::ActorUnequipSpell(uint32_t aActorFormId, uint32_t aSpellFormId, uint32_t aSlotId) noexcept
-{
-    Breadcrumbs::Record("ActorUnequipSpell", aActorFormId, aSpellFormId);
-    Actor* pActor = GetActor(aActorFormId);
-    TESForm* pSpell = TESForm::GetById(aSpellFormId);
-    if (pActor && pSpell)
-        EquipManager::Get()->UnEquipSpell(pActor, pSpell, static_cast<int>(aSlotId));
 }
 
 void SkyrimBridge::ActorUnequipShout(uint32_t aActorFormId, uint32_t aShoutFormId) noexcept
@@ -505,41 +362,6 @@ bool SkyrimBridge::IsBoundWeaponSpell(uint32_t aFormId) const noexcept
     return pSpell ? pSpell->IsBoundWeaponSpell() : false;
 }
 
-uint32_t SkyrimBridge::GetSpellCastingType(uint32_t aFormId) const noexcept
-{
-    SpellItem* pSpell = Cast<SpellItem>(TESForm::GetById(aFormId));
-    if (!pSpell)
-        return 0;
-    return static_cast<uint32_t>(pSpell->eCastingType);
-}
-
-bool SkyrimBridge::IsSpellEffectWerewolf(uint32_t aSpellFormId, uint32_t aEffectFormId) const noexcept
-{
-    MagicItem* pSpell = Cast<MagicItem>(TESForm::GetById(aSpellFormId));
-    if (!pSpell)
-        return false;
-    EffectItem* pEffect = pSpell->GetEffect(aEffectFormId);
-    return pEffect ? pEffect->IsWerewolfEffect() : false;
-}
-
-bool SkyrimBridge::IsSpellEffectVampireLord(uint32_t aSpellFormId, uint32_t aEffectFormId) const noexcept
-{
-    MagicItem* pSpell = Cast<MagicItem>(TESForm::GetById(aSpellFormId));
-    if (!pSpell)
-        return false;
-    EffectItem* pEffect = pSpell->GetEffect(aEffectFormId);
-    return pEffect ? pEffect->IsVampireLordEffect() : false;
-}
-
-bool SkyrimBridge::IsSpellEffectSlow(uint32_t aSpellFormId, uint32_t aEffectFormId) const noexcept
-{
-    MagicItem* pSpell = Cast<MagicItem>(TESForm::GetById(aSpellFormId));
-    if (!pSpell)
-        return false;
-    EffectItem* pEffect = pSpell->GetEffect(aEffectFormId);
-    return pEffect ? pEffect->IsSlowEffect() : false;
-}
-
 void SkyrimBridge::AddMagicTargetEffect(uint32_t aTargetFormId, uint32_t aCasterFormId,
                                          uint32_t aSpellFormId, uint32_t aEffectFormId,
                                          float aMagnitude, bool aIsDualCasting,
@@ -562,9 +384,6 @@ void SkyrimBridge::AddMagicTargetEffect(uint32_t aTargetFormId, uint32_t aCaster
     // For slow effects, redirect to player
     if (pEffect->IsSlowEffect())
         pTarget = PlayerCharacter::Get();
-
-    if (pEffect->IsWerewolfEffect() || pEffect->IsVampireLordEffect())
-        pTarget->GetExtension()->GraphDescriptorHash = 0;
 
     MagicTarget::AddTargetData data{};
     data.pCaster = pCaster;

@@ -1,6 +1,5 @@
 // Friendly fire (docs/design/friendly-fire.md): a player's hit or spell on another player's copy goes to that
 // player's game, which applies it to its real player; a teammate's kill is a real death, named in every chat.
-#include "Party.h"
 #include "Fixtures.h"
 #include <animation/ReplayState.h>
 #include <movement/InterpolationSystem.h>
@@ -15,7 +14,6 @@
 
 namespace
 {
-constexpr uint32_t kSmoke = 0x00031D2E;
 constexpr uint32_t kFirebolt = 0x0001C789;
 constexpr uint32_t kFireboltEffect = 0x00012EF7;
 
@@ -62,12 +60,9 @@ void Strike(Party& aParty, World& aAttacker, World& aVictim, float aDamage)
 }
 } // namespace
 
-SCENARIO("A guest's sword on the host's player: the host's game applies it, and nobody turns on the guest",
+SCENARIO_METHOD(PartyOfTwo<>, "A guest's sword on the host's player: the host's game applies it, and nobody turns on the guest",
          "[combat][friendly-fire]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     const float cFull = Health(host);
 
     Strike(party, party.Guest(), party.Host(), 30.f);
@@ -95,11 +90,8 @@ SCENARIO("A guest's sword on another guest's player: the host passes it to that 
     CHECK(Health(host) == cHostFull);
 }
 
-SCENARIO("A guest's fire bolt on the host's player burns the host's own player", "[magic][friendly-fire]")
+SCENARIO_METHOD(PartyOfTwo<>, "A guest's fire bolt on the host's player burns the host's own player", "[magic][friendly-fire]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return CopyOfPlayer(party, party.Guest(), party.Host()) != 0; }, "the guest's game has the host's player");
     const float cFull = Health(host);
 
@@ -117,11 +109,8 @@ SCENARIO("A guest's fire bolt on the host's player burns the host's own player",
 }
 
 // friendly-fire-host-firebolt: the host's spell on a guest's player copy is applied by the guest's game.
-SCENARIO("The host's fire bolt on a guest's player burns the guest's own player", "[magic][friendly-fire]")
+SCENARIO_METHOD(PartyOfTwo<>, "The host's fire bolt on a guest's player burns the guest's own player", "[magic][friendly-fire]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return CopyOfPlayer(party, party.Host(), party.Guest()) != 0; }, "the host's game has the guest's player");
     const float cFull = Health(guest);
 
@@ -326,11 +315,8 @@ void BothCatchUp(Party& aParty, uint32_t aHostIdle, uint32_t aGuestIdle, int& aF
                  "both copies caught up with their owners' actions");
 }
 
-SCENARIO("A kill move plays both halves on the victim's game", "[combat][friendly-fire][kill-move]")
+SCENARIO_METHOD(PartyOfTwo<>, "A kill move plays both halves on the victim's game", "[combat][friendly-fire][kill-move]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return CopyOfPlayer(party, party.Host(), party.Guest()) && CopyOfPlayer(party, party.Guest(), party.Host()); },
                 "both games have the other's player");
 
@@ -379,11 +365,8 @@ SCENARIO("A kill move's victim brushing a wall lives on to the clip's own kill",
     CHECK(guest.IsPlayerAlive());
 }
 
-SCENARIO("A kill move's copy holds its pose from its clip's KillActor to its owner's death", "[combat][friendly-fire][kill-move]")
+SCENARIO_METHOD(PartyOfTwo<>, "A kill move's copy holds its pose from its clip's KillActor to its owner's death", "[combat][friendly-fire][kill-move]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return CopyOfPlayer(party, party.Host(), party.Guest()) && CopyOfPlayer(party, party.Guest(), party.Host()); },
                 "both games have the other's player");
     StartKillMove(party, party.Host(), party.Guest(), "KillMove1HMGrappleStab");
@@ -450,12 +433,9 @@ SCENARIO("A copy still getting up keeps its simulated bodies though its owner al
     CHECK(copy.DynamicBodies == 0);
 }
 
-SCENARIO("A kill move plays on a victim's game that has no room at the mark, and an attacker's own check still counts",
+SCENARIO_METHOD(PartyOfTwo<>, "A kill move plays on a victim's game that has no room at the mark, and an attacker's own check still counts",
          "[combat][friendly-fire][kill-move]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return CopyOfPlayer(party, party.Host(), party.Guest()) && CopyOfPlayer(party, party.Guest(), party.Host()); },
                 "both games have the other's player");
 
@@ -578,11 +558,8 @@ SCENARIO("A kill move starts on its victim's game at playback, not behind a plai
     CHECK(shown < swung + 100);
 }
 
-SCENARIO("Two players' kill moves on the same tick: both games pick the same winner", "[combat][friendly-fire][kill-move]")
+SCENARIO_METHOD(PartyOfTwo<>, "Two players' kill moves on the same tick: both games pick the same winner", "[combat][friendly-fire][kill-move]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     CrossKillMoves(party, true, 0, 0);
     party.Until([&] { return !host.IsPlayerAlive() || !guest.IsPlayerAlive(); }, "a blow lands");
     CHECK(host.IsPlayerAlive() != guest.IsPlayerAlive());
@@ -627,11 +604,8 @@ SCENARIO("A yielded clip that drops pairedStop never lands its blow", "[combat][
     CHECK_FALSE(guest.IsPlayerAlive());
 }
 
-SCENARIO("After yielding, a player's fresh swing lands", "[combat][friendly-fire][kill-move]")
+SCENARIO_METHOD(PartyOfTwo<>, "After yielding, a player's fresh swing lands", "[combat][friendly-fire][kill-move]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     host.PairBlowFrames = guest.PairBlowFrames = 1000000; // the winner's blow is not this flow's
     CrossKillMoves(party, true, 5, 0);
     ActionEvent swing;

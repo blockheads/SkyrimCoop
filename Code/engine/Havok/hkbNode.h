@@ -118,9 +118,6 @@ struct hkbVariableBindingSet
         uint8_t pad25[3];
     };
 
-    // Whether the binding writes its variable, resolved from the class reflection as the engine's own
-    // cacheBindables (58524) does it on a node's first activation; works on a copy, any node.
-    static bool IsOutput(const Binding& acBinding, const struct hkbNode* apNode) noexcept;
 
     void* vtable;
     uint64_t refCount;

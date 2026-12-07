@@ -1,7 +1,6 @@
 #pragma once
 
 #include <core/CopyClock.h>
-#include <Structs/AnimationVariables.h>
 #include <movement/CopyCorrection.h>
 #include <movement/CopyEase.h>
 
@@ -15,7 +14,6 @@ struct InterpolationComponent
         uint64_t Tick{};
         glm::vec3 Position{};
         glm::vec3 Rotation{};
-        AnimationVariables Variables{};
         float Direction{};
         bool Knocked{};
         bool Lying{}; // its owner lying in its ragdoll (Movement::Lying)

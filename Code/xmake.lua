@@ -1,6 +1,5 @@
 includes("network")
 includes("common")
-includes("components")
 includes("base")
 includes("encoding")
 includes("hotreload")
@@ -11,7 +10,6 @@ includes("sync")
 
 -- The SKSE plugin: clang-cl targeting Windows (scripts/xmake-msvc.sh).
 if is_plat("windows") then
-    includes("external/imgui")
     includes("plugin")
 end
 

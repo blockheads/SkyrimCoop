@@ -12,8 +12,6 @@ __attribute__((constructor(101))) static void EarlyRpmallocInit()
     rpmalloc_initialize();
 }
 
-void RegisterSpecs();
-
 int main(int argc, char* argv[])
 {
     // Every leave logs a warning; GAMETESTS_LOG=debug (or info) shows the services' logs, for a failing flow.
@@ -22,6 +20,5 @@ int main(int argc, char* argv[])
     // COOP_NET (scripts/net_check.sh): enet through UdpRelay on the wall clock, the real stack over a bad line.
     if (!std::getenv("COOP_NET"))
         GameTest::TestTime::Install();
-    RegisterSpecs();
     return Catch::Session().run(argc, argv);
 }

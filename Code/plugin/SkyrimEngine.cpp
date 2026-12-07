@@ -21,8 +21,6 @@
 #include <core/Profile.h>
 #include <LoadGameEvents.h>
 #include <MenuEvents.h>
-#include <DebugService.h>
-#include <ImguiService.h>
 #include <Bridges/PapyrusService.h>
 #include <Ui/UiService.h>
 
@@ -49,25 +47,21 @@ public:
 
     void AddFirstServices(World& aWorld) override
     {
-        aWorld.ctx().emplace<ImguiService>();
         aWorld.ctx().emplace<UiService>(aWorld, Actors());
     }
 
     void AddServicesAfterCharacters(World& aWorld) override
     {
-        aWorld.ctx().emplace<DebugService>(aWorld.GetDispatcher(), aWorld, aWorld.GetTransport(), aWorld.ctx().at<ImguiService>());
         PapyrusNatives::TakeHandOff();
     }
 
     void RemoveServicesAfterCharacters(World& aWorld) noexcept override
     {
-        aWorld.ctx().erase<DebugService>();
     }
 
     void RemoveFirstServices(World& aWorld) noexcept override
     {
         aWorld.ctx().erase<UiService>();
-        aWorld.ctx().erase<ImguiService>();
     }
 
     void Started(World&) override
