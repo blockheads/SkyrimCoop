@@ -25,7 +25,8 @@ NOT-ACTOR / UNSURE. "guard" = the ownership test the caller makes before the cal
    - `characters/CharacterServiceLooks.cpp:84` `ApplyActorLooks` (session id only).
    - `characters/CharacterServicePlacement.cpp:168,176` `KillActor/RespawnActor/ActorFixVampireLordModel` (WaitingFor3D view).
    - `characters/CharacterServiceSpawn.cpp:247` `SetActorCommandingActor`.
-   - `dialogue/GuestDialogue.cpp:105,138,176,178` speech on `NpcSessionId()`'s form (copy by role only).
+   - `dialogue/GuestDialogue.cpp:105,138,176,178` speech on `NpcSessionId()`'s form (copy by role only). Done (3b):
+     `Copy()` before each, a debug line when there is none.
    - `crime/CrimeService.cpp:44,50,65,71` `Judge/AskWitnesses`; `death/DeathService.cpp:248` `SetSpectatorTarget`.
    - `actorstate/ActorValueService.cpp:416` held blow applied later with no re-check (guard was at `:389`, frames before).
    - `mounts/MountService.cpp:409,412` `ActorHoldMount/ActorEndMountPair`.
@@ -153,9 +154,9 @@ Not id-first: UpdatePlayers(span of copies' form ids, CrimeService.cpp:157-159),
 ### dialogue/IActorSpeech.h
 | method | class | evidence |
 |---|---|---|
-| ActorSpeakSound | COPY | dialogue/SpeechService.cpp:69 (guard :55); GuestDialogue.cpp:176 (no guard) |
-| ActorStopCurrentDialogue | COPY | SpeechService.cpp:68; GuestDialogue.cpp:105 (no guard) |
-| ActorShowSubtitle | COPY | comment; SpeechService.cpp:109 (guard :99); GuestDialogue.cpp:138,178 (no guard) |
+| ActorSpeakSound | COPY, done (3b) | dialogue/SpeechService.cpp:69 (guard :55); GuestDialogue.cpp:176 (no guard) |
+| ActorStopCurrentDialogue | COPY, done (3b) | SpeechService.cpp:68; GuestDialogue.cpp:105 (no guard) |
+| ActorShowSubtitle | COPY, done (3b) | comment; SpeechService.cpp:109 (guard :99); GuestDialogue.cpp:138,178 (no guard) |
 
 ### dialogue/IDialogueBridge.h
 | method | class | evidence |
@@ -349,8 +350,8 @@ Signature: `AnimationSystem::Serialize(..., LocalComponent&, ...)` (AnimationSys
 | file:line | guards | acting calls |
 |---|---|---|
 | DialogueService.cpp:91 ByForm<Remote> (CopySessionId) | is the speaker a copy | none: session id out (GuestDialogue.cpp:128 closes the menu) |
-| SpeechService.cpp:55 BySession<Remote,FormId> | owner's voice on the copy | ActorStopCurrentDialogue:68, ActorSpeakSound:69 |
-| SpeechService.cpp:99 BySession<Remote,FormId> | owner's subtitle on the copy | ActorShowSubtitle:109 |
+| SpeechService.cpp:55 BySession<Remote,FormId> (+ `Copy()`, 3b) | owner's voice on the copy | ActorStopCurrentDialogue:68, ActorSpeakSound:69 |
+| SpeechService.cpp:99 BySession<Remote,FormId> (+ `Copy()`, 3b) | owner's subtitle on the copy | ActorShowSubtitle:109 |
 No test on the sending side: SpeechService.cpp:35, :77 send for any actor with a session id.
 
 ### game (2 sites; 0)
@@ -432,7 +433,7 @@ No test on the sending side: SpeechService.cpp:35, :77 send for any actor with a
 | IActorIdentity | 26 | 1 | 24 | 7 | 2 | 1 |
 | IActorCombat | 6 | 8 (2 done) | 3 | 0 | 0 | 0 |
 | ICrimeBridge | 1 | 0 | 2 | 0 | 0 | 0 |
-| IActorSpeech | 0 | 0 | 3 | 0 | 0 | 0 |
+| IActorSpeech | 0 | 0 | 3 (done) | 0 | 0 | 0 |
 | IDialogueBridge | 1 | 0 | 0 | 1 | 0 | 1 |
 | IActorItems | 3 | 0 | 2 | 0 | 0 | 0 |
 | IActorMagic | 6 | 0 | 8 (4 by intent, unguarded) | 1 | 2 | 1 |
