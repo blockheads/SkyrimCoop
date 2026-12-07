@@ -233,6 +233,23 @@ Not id-first: Activate(GameId, aNpcId, aActivatorId): the activator is a guest's
 | ReadContainerItems, ReadObjectState, ReadCellChanges, ReadDrop, AdoptDrop, ReadPickUp | NOT-ACTOR | object / cell / drop tag |
 No actor-id method.
 
+### ports/IFormBridge.h (classified in 3j)
+Callers read in `Code/sync`, `Code/engine`, `Code/plugin`, `Code/harness` and `Code/tests` (the engine and harness call
+none of these but `SetObjectLock`). Paths are as of 3j.
+| method | class | evidence |
+|---|---|---|
+| FormExists, GetFormType, IsTwoHandedWeapon, GetFormName, GetGlobalValue, LookupCellByCoords, GetLoadedMods, Is*Spell, IsMagicItem, ObjectHasLock, ObjectIsLocked, GetObjectLockLevel, GetObjectOpenState, IsObjectBaseFormType, IsLoadDoor, GetObjectInventory, GetActorEquipment, ActorIsWearingBodyPiece, ActorShouldWearBodyPiece | READ | const |
+| SetGlobalValue, SetObjectLock, PoseObjectOpenState | NOT-ACTOR | a global; a door's or container's lock and lid |
+| AddMagicTargetEffect | OWNED, done (3j) | magic/MagicService.cpp OnNotifyAddTarget (its copy test becomes `Own()`; the token also serves ReactToAttack below it). The fake models the engine's own AddTarget on any actor with its helper `AddsTargetEffect` |
+| LaunchProjectile | NOT-ACTOR (acts on the world) | magic/ProjectileLaunches.h:47 from combat/CombatService.cpp:109: the shooter is attribution, a copy found by `RemoteComponent` (routing) or 0 for an object's shot; left on form ids |
+| ActorDropOrPickUpObject | UNSURE | items/InventoryService.cpp OnNotifyInventoryChanges' Drop arm: no host rule sends `NotifyInventoryChanges` with `Drop` set (HostItems.cpp:37, :186), so it is never reached; left on form ids |
+| TagStackInPlace | EITHER | items/InventoryService.cpp RenameAsParty: this game's player (0x14) and, from OnInventoryChangeEvent, another player's copy (`IsOtherPlayer`) |
+| ObjectAddOrRemoveItem | EITHER | InventoryService.cpp: own player (OnNotifyItemGift, SetPartyItem(0x14), SetGold), other players' copies (SetPartyItem, CarryForEquip), the owner by routing (OnNotifyInventoryChanges), containers |
+| SetCopyItemCount | COPY, done (3j) | InventoryService.cpp ApplyItems (its copy test becomes `Copy()`) |
+| ActorResetInventory | OWNED, done (3j) | InventoryService.cpp RunNakedNPCBugChecks (its copy test becomes `Own()`) |
+| ActorEquipShout, ActorUnequipShout, ActorResetEquipment, ActorEquipItem, ActorUnequipItem | COPY, done (3j) | InventoryService.cpp ApplyWorn, reached only from ApplyItems after its `Copy()`; ApplyWorn and CarryForEquip take the token (CarryForEquip's own copy test goes) |
+| ActorWearStack | OWNED, done (3j) | InventoryService.cpp: OnNotifyItemGift and WearPartyItem (this game's player); OnNotifyInventoryChanges (HostItems delivers `ToOwner`, or to the looter's own player): `Own()` before each, a warn when the owner changed in flight |
+
 ## Part 2: check sites (Code/sync, non-test)
 
 Left out as not ownership tests: `on_construct/on_destroy/on_update<Local|Remote>` listeners and their handlers'
@@ -372,9 +389,9 @@ No test on the sending side: SpeechService.cpp:35, :77 send for any actor with a
 | InventoryService.cpp:299 !IsActorCopy | only own actors' items touched | none |
 | InventoryService.cpp:327 !IsActorCopy | own: declare; copy: apply again | none |
 | InventoryService.cpp:338 view<FormId,Local> | owners declare items | none |
-| InventoryService.cpp:365 !IsActorCopy | items record onto copy | IFormBridge only (add/remove, equip, :256-282) |
-| InventoryService.cpp:637 !IsActorCopy | carry-for-equip on a copy | IFormBridge::ObjectAddOrRemoveItem:646 |
-| InventoryService.cpp:697 IsOtherPlayer or IsActorCopy | naked fix on own only | IFormBridge::ActorResetInventory:714 |
+| InventoryService.cpp:365 !IsActorCopy | items record onto copy | IFormBridge only (add/remove, equip, :256-282). Done (3j): `Copy()` |
+| InventoryService.cpp:637 !IsActorCopy | carry-for-equip on a copy | IFormBridge::ObjectAddOrRemoveItem:646. Done (3j): gone, CarryForEquip takes ApplyWorn's token |
+| InventoryService.cpp:697 IsOtherPlayer or IsActorCopy | naked fix on own only | IFormBridge::ActorResetInventory:714. Done (3j): `Own()` |
 
 ### magic (7 sites; 4 -> token)
 | file:line | guards | acting calls |
@@ -385,7 +402,7 @@ No test on the sending side: SpeechService.cpp:35, :77 send for any actor with a
 | EffectVisualsService.cpp:210 !IsActorCopy | owner's effects shown on copy | SetCopyEffects:213, PlayEffectHitVisuals:216 |
 | MagicService.cpp:36 ByForm<Local> (LocalIdOf; used :106, :188) | own caster's cast declared | none |
 | MagicService.cpp:212 try_get<Remote> | applied casts forgotten with the copy | none |
-| MagicService.cpp:364 IsActorCopy | effect applied to own only | ReactToAttack:385 (and IFormBridge::AddMagicTargetEffect:378) |
+| MagicService.cpp:364 IsActorCopy | effect applied to own only | ReactToAttack:385 (and IFormBridge::AddMagicTargetEffect:378). Done (3j): `Own()` for both |
 
 ### mounts (11 sites; 6 -> token)
 | file:line | guards | acting calls |

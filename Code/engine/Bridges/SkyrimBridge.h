@@ -188,7 +188,7 @@ public:
     bool IsInvisibilitySpell(uint32_t aFormId) const noexcept override;
     bool IsMagicItem(uint32_t aFormId) const noexcept override;
     bool IsBoundWeaponSpell(uint32_t aFormId) const noexcept override;
-    void AddMagicTargetEffect(uint32_t aTargetFormId, uint32_t aCasterFormId,
+    void AddMagicTargetEffect(const OwnedActor& acTarget, uint32_t aCasterFormId,
                                uint32_t aSpellFormId, uint32_t aEffectFormId,
                                float aMagnitude, bool aIsDualCasting,
                                bool aApplyHealPerkBonus, bool aApplyStaminaPerkBonus) noexcept override;
@@ -217,16 +217,16 @@ public:
     void ActorDropOrPickUpObject(uint32_t aActorFormId, const Inventory::Entry& aItem) noexcept override;
     int32_t TagStackInPlace(uint32_t aObjectFormId, uint32_t aItemFormId, const std::string& acName, int32_t aCount) noexcept override;
     void ObjectAddOrRemoveItem(uint32_t aObjectFormId, const Inventory::Entry& aItem) noexcept override;
-    void SetCopyItemCount(uint32_t aActorFormId, const GameId& acItem, int32_t aCount, const std::vector<Inventory::Entry>& acStacks) noexcept override;
+    void SetCopyItemCount(const CopyActor& acCopy, const GameId& acItem, int32_t aCount, const std::vector<Inventory::Entry>& acStacks) noexcept override;
     bool ActorIsWearingBodyPiece(uint32_t aActorFormId) const noexcept override;
     bool ActorShouldWearBodyPiece(uint32_t aActorFormId) const noexcept override;
-    void ActorResetInventory(uint32_t aActorFormId, bool aBroadcast) noexcept override;
-    void ActorEquipShout(uint32_t aActorFormId, uint32_t aShoutFormId) noexcept override;
-    void ActorUnequipShout(uint32_t aActorFormId, uint32_t aShoutFormId) noexcept override;
-    void ActorResetEquipment(uint32_t aActorFormId, const MagicEquipment& acMagic) noexcept override;
-    void ActorEquipItem(uint32_t aActorFormId, uint32_t aItemFormId, uint32_t aEquipSlotFormId, int32_t aCount) noexcept override;
-    void ActorWearStack(uint32_t aActorFormId, const Inventory::Entry& acStack) noexcept override;
-    void ActorUnequipItem(uint32_t aActorFormId, uint32_t aItemFormId, uint32_t aEquipSlotFormId, int32_t aCount) noexcept override;
+    void ActorResetInventory(const OwnedActor& acActor, bool aBroadcast) noexcept override;
+    void ActorEquipShout(const CopyActor& acCopy, uint32_t aShoutFormId) noexcept override;
+    void ActorUnequipShout(const CopyActor& acCopy, uint32_t aShoutFormId) noexcept override;
+    void ActorResetEquipment(const CopyActor& acCopy, const MagicEquipment& acMagic) noexcept override;
+    void ActorEquipItem(const CopyActor& acCopy, uint32_t aItemFormId, uint32_t aEquipSlotFormId, int32_t aCount) noexcept override;
+    void ActorWearStack(const OwnedActor& acActor, const Inventory::Entry& acStack) noexcept override;
+    void ActorUnequipItem(const CopyActor& acCopy, uint32_t aItemFormId, uint32_t aEquipSlotFormId, int32_t aCount) noexcept override;
 
     // -----------------------------------------------------------------
     // IPlayerBridge

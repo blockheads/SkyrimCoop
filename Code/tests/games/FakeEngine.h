@@ -1578,9 +1578,15 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         if (Spell(aSpellFormId).Concentration)
             Channels[{acCopy.FormId(), aCastingSource}] = aSpellFormId;
     }
-    void AddMagicTargetEffect(uint32_t aTargetFormId, uint32_t aCasterFormId, uint32_t aSpellFormId,
+    void AddMagicTargetEffect(const OwnedActor& acTarget, uint32_t aCasterFormId, uint32_t aSpellFormId,
                               uint32_t aEffectFormId, float aMagnitude, bool aIsDualCasting, bool aApplyHealPerkBonus,
                               bool aApplyStaminaPerkBonus) noexcept override
+    {
+        AddsTargetEffect(acTarget.FormId(), aCasterFormId, aSpellFormId, aEffectFormId, aMagnitude, aIsDualCasting);
+    }
+    // MagicTarget::AddTarget (34526) on any actor: the engine's own casts, and ours above.
+    void AddsTargetEffect(uint32_t aTargetFormId, uint32_t aCasterFormId, uint32_t aSpellFormId, uint32_t aEffectFormId,
+                          float aMagnitude, bool aIsDualCasting) noexcept
     {
         // The engine's own add check (34525) runs for a relayed effect too: its conditions decide.
         if (!EffectHolds(aEffectFormId, aIsDualCasting, aCasterFormId))
@@ -2527,7 +2533,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     int32_t TagStackInPlace(uint32_t aObjectFormId, uint32_t aItemFormId, const std::string& acName, int32_t aCount) noexcept override;
     void ObjectAddOrRemoveItem(uint32_t aObjectFormId, const Inventory::Entry& aItem) noexcept override;
     void AddOrRemoveStack(uint32_t aObjectFormId, const Inventory::Entry& aItem) noexcept;
-    void SetCopyItemCount(uint32_t aActorFormId, const GameId& acItem, int32_t aCount, const std::vector<Inventory::Entry>& acStacks) noexcept override;
+    void SetCopyItemCount(const CopyActor& acCopy, const GameId& acItem, int32_t aCount, const std::vector<Inventory::Entry>& acStacks) noexcept override;
     void SetCarriedStacks(uint32_t aActorFormId, const GameId& acItem, int32_t aCount, const std::vector<Inventory::Entry>& acStacks) noexcept;
     // What the actor wears: each worn item (its server id) and whether in the left hand.
     [[nodiscard]] std::set<std::tuple<uint32_t, uint32_t, bool>> Worn(uint32_t aActor) const;
@@ -2539,13 +2545,13 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     }
     Inventory GetActorEquipment(uint32_t aActorFormId) const noexcept override;
     // EquipManager's, ours: under ScopedEquipOverride, as EquipManager::Equip and UnEquip set it.
-    void ActorResetEquipment(uint32_t aActorFormId, const MagicEquipment& acMagic) noexcept override;
-    void ActorEquipItem(uint32_t aActorFormId, uint32_t aItemFormId, uint32_t aEquipSlotFormId, int32_t aCount) noexcept override;
+    void ActorResetEquipment(const CopyActor& acCopy, const MagicEquipment& acMagic) noexcept override;
+    void ActorEquipItem(const CopyActor& acCopy, uint32_t aItemFormId, uint32_t aEquipSlotFormId, int32_t aCount) noexcept override;
     // 38894 with that stack's own list, unforced (no ForcedWorn): only that stack of the base is worn.
-    void ActorWearStack(uint32_t aActorFormId, const Inventory::Entry& acStack) noexcept override;
-    void ActorEquipShout(uint32_t aActorFormId, uint32_t aShoutFormId) noexcept override;
-    void ActorUnequipShout(uint32_t aActorFormId, uint32_t aShoutFormId) noexcept override;
-    void ActorUnequipItem(uint32_t aActorFormId, uint32_t aItemFormId, uint32_t aEquipSlotFormId, int32_t aCount) noexcept override;
+    void ActorWearStack(const OwnedActor& acActor, const Inventory::Entry& acStack) noexcept override;
+    void ActorEquipShout(const CopyActor& acCopy, uint32_t aShoutFormId) noexcept override;
+    void ActorUnequipShout(const CopyActor& acCopy, uint32_t aShoutFormId) noexcept override;
+    void ActorUnequipItem(const CopyActor& acCopy, uint32_t aItemFormId, uint32_t aEquipSlotFormId, int32_t aCount) noexcept override;
     // Its two-hander left in the right hand only, as Faendal's copy was at its first repair after a rejoin (measured,
     // rejoined-guest-sees-rider 2026-11-23; the writer is not read). hand-slots.md.
     void LeavesTwoHanderInRightOnly(uint32_t aFormId) { Actors.at(aFormId).HeldWeapons[0] = 0; }

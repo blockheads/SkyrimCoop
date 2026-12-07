@@ -127,47 +127,47 @@ void FakeEngine::RebuildCopyEquipment(uint32_t aActor, uint32_t aRemainingItem)
     World::Get().GetRunner().Trigger(WornResetEvent{aActor});
 }
 
-void FakeEngine::ActorResetEquipment(uint32_t aActorFormId, const MagicEquipment& acMagic) noexcept
+void FakeEngine::ActorResetEquipment(const CopyActor& acCopy, const MagicEquipment& acMagic) noexcept
 {
-    if (auto actor = Actors.find(aActorFormId); actor != Actors.end())
+    if (auto actor = Actors.find(acCopy.FormId()); actor != Actors.end())
     {
         actor->second.EquipmentNeedsReset = false;
         ++actor->second.EquipmentResets;
         actor->second.HeldWeapons[0] = actor->second.HeldWeapons[1] = 0;
         for (auto& item : actor->second.Items.Entries)
             item.ExtraWorn = item.ExtraWornLeft = false;
-        EquipSpells(aActorFormId, acMagic);
+        EquipSpells(acCopy.FormId(), acMagic);
     }
 }
 
-void FakeEngine::ActorEquipItem(uint32_t aActorFormId, uint32_t aItemFormId, uint32_t aEquipSlotFormId, int32_t) noexcept
+void FakeEngine::ActorEquipItem(const CopyActor& acCopy, uint32_t aItemFormId, uint32_t aEquipSlotFormId, int32_t) noexcept
 {
     ScopedEquipOverride _;
-    Equip(aActorFormId, aItemFormId, aEquipSlotFormId);
+    Equip(acCopy.FormId(), aItemFormId, aEquipSlotFormId);
     // Ours forces the equip (abForceEquip): 16066 marks the worn list cannot wear.
-    if (const auto actor = Actors.find(aActorFormId); actor != Actors.end() &&
+    if (const auto actor = Actors.find(acCopy.FormId()); actor != Actors.end() &&
         std::ranges::any_of(actor->second.Items.Entries, [&](const auto& acEntry) { return ::ItemForm(acEntry.BaseId) == aItemFormId && acEntry.IsWorn(); }))
         actor->second.ForcedWorn.insert(aItemFormId);
 }
 
-void FakeEngine::ActorWearStack(uint32_t aActorFormId, const Inventory::Entry& acStack) noexcept
+void FakeEngine::ActorWearStack(const OwnedActor& acActor, const Inventory::Entry& acStack) noexcept
 {
     const uint32_t cItem = ::ItemForm(acStack.BaseId);
-    const auto cActor = Actors.find(aActorFormId);
+    const auto cActor = Actors.find(acActor.FormId());
     if (cActor == Actors.end() || std::ranges::none_of(cActor->second.Items.Entries, [&](const auto& acEntry) {
             return acEntry.BaseId == acStack.BaseId && acEntry.ExtraName == acStack.ExtraName && acEntry.Count > 0; }))
         return;
     ScopedEquipOverride _;
-    Equip(aActorFormId, cItem, 0);
+    Equip(acActor.FormId(), cItem, 0);
     for (auto& entry : cActor->second.Items.Entries)
         if (entry.BaseId == acStack.BaseId)
             entry.ExtraWorn = entry.ExtraName == acStack.ExtraName;
 }
 
-void FakeEngine::ActorUnequipItem(uint32_t aActorFormId, uint32_t aItemFormId, uint32_t aEquipSlotFormId, int32_t) noexcept
+void FakeEngine::ActorUnequipItem(const CopyActor& acCopy, uint32_t aItemFormId, uint32_t aEquipSlotFormId, int32_t) noexcept
 {
     ScopedEquipOverride _;
-    Unequip(aActorFormId, aItemFormId, aEquipSlotFormId);
+    Unequip(acCopy.FormId(), aItemFormId, aEquipSlotFormId);
 }
 
 // EquipHook, then the engine: a hand holds one weapon, an armor takes its slots from what wore them; what it
@@ -1038,12 +1038,12 @@ void FakeEngine::ShowActorWeaponDrawn(const CopyActor& acCopy, bool aDrawn) noex
 
 // As SetCarriedStacks: the stacks with extra data that differ (worn and charge aside) out and in, then the plain count
 // (with the base container's entries counted, as 16108 does).
-void FakeEngine::SetCopyItemCount(uint32_t aActorFormId, const GameId& acItem, int32_t aCount, const std::vector<Inventory::Entry>& acStacks) noexcept
+void FakeEngine::SetCopyItemCount(const CopyActor& acCopy, const GameId& acItem, int32_t aCount, const std::vector<Inventory::Entry>& acStacks) noexcept
 {
-    const auto cActor = Actors.find(aActorFormId);
+    const auto cActor = Actors.find(acCopy.FormId());
     if (cActor == Actors.end())
         return;
-    ChangesStacks(aActorFormId, [&] { SetCarriedStacks(aActorFormId, acItem, aCount, acStacks); });
+    ChangesStacks(acCopy.FormId(), [&] { SetCarriedStacks(acCopy.FormId(), acItem, aCount, acStacks); });
 }
 
 void FakeEngine::SetCarriedStacks(uint32_t aActorFormId, const GameId& acItem, int32_t aCount, const std::vector<Inventory::Entry>& acStacks) noexcept

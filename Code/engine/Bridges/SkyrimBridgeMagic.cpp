@@ -112,10 +112,10 @@ std::vector<IActorBridge::ActiveEffectInfo> SkyrimBridge::GetActorActiveEffects(
     return result;
 }
 
-void SkyrimBridge::ActorEquipShout(uint32_t aActorFormId, uint32_t aShoutFormId) noexcept
+void SkyrimBridge::ActorEquipShout(const CopyActor& acCopy, uint32_t aShoutFormId) noexcept
 {
-    Breadcrumbs::Record("ActorEquipShout", aActorFormId, aShoutFormId);
-    Actor* pActor = GetActor(aActorFormId);
+    Breadcrumbs::Record("ActorEquipShout", acCopy.FormId(), aShoutFormId);
+    Actor* pActor = GetActor(acCopy.FormId());
     TESForm* pShout = TESForm::GetById(aShoutFormId);
     if (pActor && pShout)
         EquipManager::Get()->EquipShout(pActor, pShout);

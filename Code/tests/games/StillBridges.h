@@ -88,7 +88,7 @@ struct StillBridges : IActorBridge, IPlayerBridge, IFormBridge, IWorldBridge
     {
         return {};
     }
-    void ActorResetInventory(uint32_t aActorFormId, bool aBroadcast) noexcept override
+    void ActorResetInventory(const OwnedActor& acActor, bool aBroadcast) noexcept override
     {
     }
 

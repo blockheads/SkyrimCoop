@@ -191,16 +191,22 @@ void InventoryService::OnNotifyInventoryChanges(const NotifyInventoryChanges& ac
             m_formBridge.ObjectAddOrRemoveItem(cObjectFormId, item);
         }
         if (cWear)
-            m_formBridge.ActorWearStack(cObjectFormId, item);
+        {
+            if (const auto cOwn = m_actorBridge.Own(cObjectFormId))
+                m_formBridge.ActorWearStack(*cOwn, item);
+            else
+                spdlog::warn("{}: {:X} is no longer this game's actor: its owner wears item {:X}", __FUNCTION__, cObjectFormId,
+                             item.BaseId.LogFormat());
+        }
         Touch(cObjectFormId); // silent above: this game's own actor's items part goes out
         if (cObjectFormId == m_world.ctx().at<IPlayerBridge&>().GetPlayerFormId())
             m_dispatcher.trigger(PlayerProgressEvent{});
     }
 }
 
-bool InventoryService::ApplyWorn(uint32_t aFormId, const Inventory& acWanted) noexcept
+bool InventoryService::ApplyWorn(const CopyActor& acCopy, const Inventory& acWanted) noexcept
 {
-    const uint32_t cActorFormId = aFormId;
+    const uint32_t cActorFormId = acCopy.FormId();
 
     // Worn items as (game form id, left hand) on each side.
     const auto worn = [&](const Inventory& acInventory) {
@@ -253,7 +259,7 @@ bool InventoryService::ApplyWorn(uint32_t aFormId, const Inventory& acWanted) no
     EquipmentRepair::Apply(cWanted, [&] { return worn(m_formBridge.GetActorEquipment(cActorFormId)); }, cSameHands,
         [&] {
             spdlog::info("Equipment reconcile {:X}: reset worn set", cActorFormId);
-            m_formBridge.ActorResetEquipment(cActorFormId, acWanted.CurrentMagicEquipment);
+            m_formBridge.ActorResetEquipment(acCopy, acWanted.CurrentMagicEquipment);
         },
         [&](uint32_t aItemId, bool aLeft) {
             if (!m_formBridge.FormExists(aItemId))
@@ -261,15 +267,15 @@ bool InventoryService::ApplyWorn(uint32_t aFormId, const Inventory& acWanted) no
             for (const auto& cEntry : acWanted.Entries)
                 if (ToGame(cEntry.BaseId) == aItemId)
                 {
-                    CarryForEquip(cActorFormId, cEntry.BaseId);
+                    CarryForEquip(acCopy, cEntry.BaseId);
                     break;
                 }
-            m_formBridge.ActorEquipItem(cActorFormId, aItemId,
+            m_formBridge.ActorEquipItem(acCopy, aItemId,
                                         EquipmentRepair::EquipSlot(m_formBridge.GetFormType(aItemId), aLeft, m_formBridge.IsTwoHandedWeapon(aItemId)), 1);
         },
         [&](uint32_t aItemId, bool aLeft) {
             if (m_formBridge.FormExists(aItemId))
-                m_formBridge.ActorUnequipItem(cActorFormId, aItemId,
+                m_formBridge.ActorUnequipItem(acCopy, aItemId,
                                               EquipmentRepair::EquipSlot(m_formBridge.GetFormType(aItemId), aLeft, m_formBridge.IsTwoHandedWeapon(aItemId)), 1);
         });
     // The selected shout or power (EquipShout): no worn flag, apart from the worn set.
@@ -277,9 +283,9 @@ bool InventoryService::ApplyWorn(uint32_t aFormId, const Inventory& acWanted) no
     if (cShout != cWantedMagic.Shout)
     {
         if (cWantedMagic.Shout)
-            m_formBridge.ActorEquipShout(cActorFormId, ToGame(cWantedMagic.Shout));
+            m_formBridge.ActorEquipShout(acCopy, ToGame(cWantedMagic.Shout));
         else
-            m_formBridge.ActorUnequipShout(cActorFormId, ToGame(cShout));
+            m_formBridge.ActorUnequipShout(acCopy, ToGame(cShout));
     }
     const Inventory cAfter = m_formBridge.GetActorEquipment(cActorFormId);
     return worn(cAfter) == cWanted && cHandsAgree(cAfter) && cAfter.CurrentMagicEquipment.Shout == cWantedMagic.Shout;
@@ -362,7 +368,8 @@ void InventoryService::ApplyItems(uint32_t aId, const std::string& acBytes) noex
     const uint32_t cFormId = Utils::GetFormIdBySessionId(aId);
     ItemsPart part;
     // Not a copy here, or its 3D not in yet: applied once it is (m_waiting3D; a new copy's at its first 3D, CharacterService).
-    if (!cFormId || !m_actorBridge.IsActorCopy(cFormId) || !Wire::FromBytes(acBytes, part))
+    const auto cCopy = cFormId ? m_actorBridge.Copy(cFormId) : std::nullopt;
+    if (!cCopy || !Wire::FromBytes(acBytes, part))
         return;
     if (!m_actorBridge.ActorHas3D(cFormId))
     {
@@ -420,11 +427,11 @@ void InventoryService::ApplyItems(uint32_t aId, const std::string& acBytes) noex
             count += cPartyCount;
             stacks.insert(stacks.end(), cPartyStacks.begin(), cPartyStacks.end());
         }
-        m_formBridge.SetCopyItemCount(cFormId, cItem, count, stacks);
+        m_formBridge.SetCopyItemCount(*cCopy, cItem, count, stacks);
         if (cPlayer && m_hearsCopyItems && cItem != Payloads::PartyGold::kGold)
             m_hearsCopyItems(cFormId, cItem, cWantedCount - cHeldCount);
     }
-    if (ApplyWorn(cFormId, part.Items))
+    if (ApplyWorn(*cCopy, part.Items))
         m_unsettled.erase(aId);
     else
         m_unsettled.try_emplace(aId, 0.0, 0.0);
@@ -498,7 +505,12 @@ void InventoryService::OnNotifyItemGift(const NotifyItemGift& acMessage) noexcep
         m_formBridge.ObjectAddOrRemoveItem(cPlayer, gift);
     }
     if (acMessage.Wear)
-        m_formBridge.ActorWearStack(cPlayer, gift);
+    {
+        if (const auto cOwn = m_actorBridge.Own(cPlayer))
+            m_formBridge.ActorWearStack(*cOwn, gift);
+        else
+            spdlog::debug("{}: no player {:X} to wear the gift", __FUNCTION__, cPlayer);
+    }
     Touch(cPlayer); // silent above: its items part reaches its copies
     m_world.ctx().at<IPlayerBridge&>().ShowItemChangeMessage(ToGame(gift.BaseId), gift.Count);
     spdlog::info("InventoryService: the party's gift {:X} x{}{}", gift.BaseId.LogFormat(), gift.Count, acMessage.Wear ? ", worn" : "");
@@ -509,7 +521,10 @@ void InventoryService::WearPartyItem(const Inventory::Entry& acItem) noexcept
     const auto cCarried = m_actorBridge.GetActorInventory(0x14);
     if (std::ranges::any_of(cCarried.Entries, [&](const Inventory::Entry& acEntry) { return acEntry.IsWorn() && PartyItems::SameStack(acItem, acEntry); }))
         return;
-    m_formBridge.ActorWearStack(0x14, acItem);
+    if (const auto cOwn = m_actorBridge.Own(0x14))
+        m_formBridge.ActorWearStack(*cOwn, acItem);
+    else
+        spdlog::debug("{}: no player to wear it", __FUNCTION__);
 }
 
 // That stack (its base and name) set to the party's count, silently.
@@ -632,18 +647,17 @@ uint32_t InventoryService::GoldOf(uint32_t aActorFormId) const noexcept
 
 // The owner wears it, so it has it: an item its engine gave back with no container event (an outfit put on again
 // after removeallitems) is added to the copy first. EquipManager::Equip does nothing for an item not carried.
-void InventoryService::CarryForEquip(uint32_t aActorFormId, const GameId& acItem) const noexcept
+void InventoryService::CarryForEquip(const CopyActor& acCopy, const GameId& acItem) const noexcept
 {
-    if (!m_actorBridge.IsActorCopy(aActorFormId))
-        return;
-    for (const auto& cEntry : m_actorBridge.GetActorInventory(aActorFormId).Entries)
+    const uint32_t cActorFormId = acCopy.FormId();
+    for (const auto& cEntry : m_actorBridge.GetActorInventory(cActorFormId).Entries)
         if (cEntry.BaseId == acItem && cEntry.Count > 0)
             return;
     Inventory::Entry carried;
     carried.BaseId = acItem;
     carried.Count = 1;
     ScopedInventoryOverride _;
-    m_formBridge.ObjectAddOrRemoveItem(aActorFormId, carried);
+    m_formBridge.ObjectAddOrRemoveItem(cActorFormId, carried);
 }
 
 void InventoryService::SetGold(uint32_t aActorFormId, uint32_t aGold) const noexcept
@@ -690,11 +704,9 @@ void InventoryService::RunNakedNPCBugChecks() noexcept
         const auto& formIdComponent = view.get<FormIdComponent>(entity);
         const uint32_t formId = formIdComponent.Id;
 
-        if (!m_actorBridge.ActorExists(formId))
-            continue;
-
         // A copy wears its owner's (its items part); ResetInventory does nothing to one (HookResetInventory).
-        if (m_actorBridge.IsOtherPlayer(formId) || m_actorBridge.IsActorCopy(formId))
+        const auto cOwn = m_actorBridge.Own(formId);
+        if (!cOwn || m_actorBridge.IsOtherPlayer(formId))
             continue;
 
         if (m_actorBridge.IsActorDead(formId))
@@ -711,7 +723,7 @@ void InventoryService::RunNakedNPCBugChecks() noexcept
         ScopedEquipOverride seo;
         ScopedInventoryOverride sio;
 
-        m_formBridge.ActorResetInventory(formId, false);
+        m_formBridge.ActorResetInventory(*cOwn, false);
         Touch(formId); // silent above: its items part goes out
     }
 }
