@@ -8,7 +8,8 @@
 #include <core/RemoteComponent.h>
 #include <core/DisconnectedEvent.h>
 #include <core/UpdateEvent.h>
-#include <Messages/Relayed.h>
+#include <Structs/PhysicsMessages.h>
+#include <Structs/TimeMessages.h>
 #include <core/CopyRecords.h>
 #include <core/TransportService.h>
 #include <Structs/RagdollPart.h>
@@ -29,7 +30,7 @@ BodyService::BodyService(World& aWorld, entt::dispatcher& aDispatcher, IBodyBrid
     // Its owner's ragdoll rest, also for a copy made after it (docs/design/one-simulator.md, piece 10).
     m_world.ctx().at<CopyRecords>().Register(RecordKind::kRagdoll, [this](uint32_t aId, const std::string& acBytes) {
         RagdollPart part;
-        if (!CopyOf(aId) || !FromPartBytes(acBytes, part))
+        if (!CopyOf(aId) || !Wire::FromBytes(acBytes, part))
             return std::vector<uint32_t>{};
         // Its record's actor alone (the host checked who declared it): a body naming another is dropped.
         std::erase_if(part.Rests, [aId](const BodyPose& acRest) { return acRest.Key.Actor != aId || acRest.Key.Object != GameId{}; });
@@ -52,7 +53,7 @@ void BodyService::DeclareRagdolls(uint64_t aTick, std::vector<BodyPose>& aRests,
     // Awake again: the rest it had is gone (a spawn meanwhile lies it where its frames take it).
     for (const BodyFrame& cFrame : acAwake)
         if (cFrame.Key.Actor && m_declaredRests.erase(cFrame.Key.Actor))
-            records.Declare(cFrame.Key.Actor, RecordKind::kRagdoll, ToPartBytes(RagdollPart{.Tick = aTick}));
+            records.Declare(cFrame.Key.Actor, RecordKind::kRagdoll, Wire::ToBytes(RagdollPart{.Tick = aTick}));
     std::map<uint32_t, RagdollPart> parts;
     std::erase_if(aRests, [&parts, aTick](const BodyPose& acRest) {
         if (!acRest.Key.Actor)
@@ -64,7 +65,7 @@ void BodyService::DeclareRagdolls(uint64_t aTick, std::vector<BodyPose>& aRests,
     });
     for (const auto& [cId, cPart] : parts)
     {
-        records.Declare(cId, RecordKind::kRagdoll, ToPartBytes(cPart));
+        records.Declare(cId, RecordKind::kRagdoll, Wire::ToBytes(cPart));
         m_declaredRests.insert(cId);
         // Its own physics has its rest now: a rest another game's mover put on it here is played no more.
         EndRagdoll(cId, UINT64_MAX);

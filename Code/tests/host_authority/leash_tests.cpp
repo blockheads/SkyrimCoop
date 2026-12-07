@@ -1,10 +1,11 @@
 // HostLeash: a guest outdoors out of the host's grid hears a countdown, then goes to the host (party-travel.md).
 #include "session.h"
 
-#include <Messages/EnterCellRequest.h>
-#include <Messages/RelayedMessages.h>
-#include <Messages/NotifyPartyTravel.h>
-#include <Messages/TravelMessages.h>
+#include <Structs/TravelMessages.h>
+#include <Structs/CharacterMessages.h>
+#include <Structs/DeathMessages.h>
+#include <Structs/MovementMessages.h>
+#include <Structs/ToolMessages.h>
 
 namespace
 {
@@ -326,9 +327,9 @@ TEST_CASE("Leash: a running countdown stops, unsaid, when a trip takes over", "[
     SECTION("the guest announces a trip of its own (fast travel) before its load")
     {
         PartyTravelRequest trip;
-        trip.Destination.CellId = GameId(0, 0x9740);
-        trip.Destination.WorldSpaceId = GameId(0, 0x3C);
-        trip.Destination.Position = glm::vec3(9 * kCell, 0.f, 0.f);
+        trip.CellId = GameId(0, 0x9740);
+        trip.WorldSpaceId = GameId(0, 0x3C);
+        trip.Position = glm::vec3(9 * kCell, 0.f, 0.f);
         session.Receive(kPeer, trip);
         clock.Pass(100);
         CHECK(Leashes(session, kPeer) == std::vector{Kind::kOff});

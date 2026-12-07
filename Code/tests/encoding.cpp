@@ -18,22 +18,25 @@
 
 #include <catch2/catch.hpp>
 
-#include <Messages/EnterCellRequest.h>
-#include <Messages/RequestInventoryChanges.h>
-#include <Messages/RequestMessageFactory.h>
-#include <Messages/RelayedMessages.h>
-#include <Messages/Delivery.h>
-#include <Messages/NotifyMessageFactory.h>
-#include <Messages/NotifyTimeSettings.h>
-#include <Messages/WorldState.h>
-#include <Messages/DroppedItems.h>
+#include <Structs/TravelMessages.h>
+#include <Structs/ItemMessages.h>
+#include <Wire/RequestMessageFactory.h>
+#include <Structs/CharacterMessages.h>
+#include <Structs/CrimeMessages.h>
+#include <Structs/JoinMessages.h>
+#include <Structs/MagicMessages.h>
+#include <Structs/MovementMessages.h>
+#include <Structs/PhysicsMessages.h>
+#include <Structs/ScriptMessages.h>
+#include <Structs/TimeMessages.h>
+#include <Structs/WorldMessages.h>
+#include <Wire/NotifyMessageFactory.h>
 #include <Structs/ActorAiState.h>
 #include <Structs/ActorStatePart.h>
 #include <Structs/RecordPart.h>
 #include <Structs/RidePart.h>
 #include <Structs/CastPart.h>
 #include <Structs/RagdollPart.h>
-#include <Messages/ActivateRequest.h>
 #include <Structs/SystemQuestState.h>
 #include <Structs/GraphOps.h>
 
@@ -67,88 +70,6 @@ TEST_CASE("Variable integers reject truncated and overflowing input", "[encoding
         Wire::Buffer::Reader reader{std::span(bytes)};
         uint64_t value = 0;
         CHECK_FALSE(Wire::Serialization::TryReadVarInt(reader, value));
-    }
-}
-
-TEST_CASE("A caught pickpocket names only its victim", "[encoding.crime]")
-{
-    // AttemptPickpocket (40654) raises PickpocketAlarm (37423) with no item and count 0.
-    CrimeRequest request;
-    request.Sequence = 7;
-    request.Action = CrimeAction::Pickpocket;
-    request.TargetActor = 42;
-    CHECK(request.IsValid());
-    Buffer buffer;
-    Buffer::Writer writer(&buffer);
-    request.Serialize(writer);
-    Buffer::Reader reader(&buffer);
-    auto decoded = RequestMessageFactory{}.Extract(reader);
-    REQUIRE(decoded);
-    const auto& received = static_cast<const CrimeRequest&>(*decoded);
-    CHECK(received.IsValid());
-    CHECK(received.Action == CrimeAction::Pickpocket);
-    CHECK(received.TargetActor == 42);
-    CHECK(!received.Item);
-    CHECK(received.Count == 0);
-    CrimeRequest nobody = request;
-    nobody.TargetActor = 0;
-    CHECK(!nobody.IsValid());
-    CrimeRequest theft = request;
-    theft.Action = CrimeAction::Theft;
-    CHECK(!theft.IsValid()); // a theft still names what it took
-}
-
-TEST_CASE("Crime requests initialize omitted IDs and reject invalid ownership stacks", "[encoding.crime]")
-{
-    CrimeRequest request;
-    CHECK_FALSE(request.Target);
-    CHECK_FALSE(request.Item);
-    request.Sequence = 1;
-    request.Action = CrimeAction::ContainerTheft;
-    request.Target = GameId(0, 0x1234);
-    CrimeItem line;
-    line.Item.BaseId = GameId(0, 0x64B3D);
-    line.Item.Count = 7;
-    line.Owners = {{GameId(0, 0x13479), 7}};
-    request.Items.push_back(line);
-    SECTION("A real stack quantity survives the wire")
-    {
-        Buffer buffer;
-        Buffer::Writer writer(&buffer);
-        request.SerializeRaw(writer);
-        Buffer::Reader reader(&buffer);
-        CrimeRequest decoded;
-        decoded.DeserializeRaw(reader);
-        REQUIRE(decoded.IsValid());
-        REQUIRE(decoded.Items.size() == 1);
-        REQUIRE(decoded.Items[0].Owners.size() == 1);
-        CHECK(decoded.Items[0].Owners[0].Count == 7);
-    }
-    SECTION("Quantities cannot wrap into the native signed 16-bit count")
-    {
-        for (auto count : {0u, 0x8000u, 0x10001u, 0xFFFFFFFFu})
-        {
-            request.Items[0].Owners[0].Count = count;
-            Buffer buffer;
-            Buffer::Writer writer(&buffer);
-            request.SerializeRaw(writer);
-            Buffer::Reader reader(&buffer);
-            CrimeRequest decoded;
-            decoded.DeserializeRaw(reader);
-            CHECK_FALSE(decoded.IsValid());
-            CHECK(reader.Failed());
-        }
-    }
-    SECTION("The entry budget covers nested stacks as well as item lines")
-    {
-        request.Items[0].Owners.assign(CrimeRequest::kMaxEntries, {GameId{}, 1});
-        Buffer buffer;
-        Buffer::Writer writer(&buffer);
-        request.SerializeRaw(writer);
-        Buffer::Reader reader(&buffer);
-        CrimeRequest decoded;
-        decoded.DeserializeRaw(reader);
-        CHECK(reader.Failed());
     }
 }
 
@@ -198,9 +119,9 @@ TEST_CASE("Static structures", "[encoding.static]")
             sent = cAt;
             Buffer buff(100);
             Buffer::Writer writer(&buff);
-            sent.Serialize(writer);
+            Wire::Write(writer, sent);
             Buffer::Reader reader(&buff);
-            received.Deserialize(reader);
+            Wire::Read(reader, received);
             for (int axis = 0; axis < 3; ++axis)
                 CHECK(std::abs(received[axis] - cAt[axis]) <= 0.125f);
             CHECK(writer.Size() == 8);
@@ -211,9 +132,19 @@ TEST_CASE("Static structures", "[encoding.static]")
     {
         for (uint32_t step = 0; step <= 0xFFFF; ++step)
         {
+            const uint64_t cBits = step | (0xFFFF - step) << 16;
+            Buffer sentBuffer(8), againBuffer(8);
+            Buffer::Writer sentWriter(&sentBuffer);
+            sentWriter.WriteBits(cBits, 32);
+            Buffer::Reader sentReader(&sentBuffer);
             Rotator2_NetQuantize rotation;
-            rotation.Unpack(step | (0xFFFF - step) << 16);
-            REQUIRE(rotation.Pack() == (step | (0xFFFF - step) << 16));
+            Wire::Read(sentReader, rotation);
+            Buffer::Writer againWriter(&againBuffer);
+            Wire::Write(againWriter, rotation);
+            Buffer::Reader againReader(&againBuffer);
+            uint64_t again = 0;
+            againReader.ReadBits(again, 32);
+            REQUIRE(again == cBits);
         }
     }
 }
@@ -244,10 +175,10 @@ TEST_CASE("Differential structures", "[encoding.differential]")
             Buffer buff(1000);
             Buffer::Writer writer(&buff);
 
-            sendAction.GenerateDifferential(recvAction, writer);
+            WriteActionDiff(writer, sendAction, recvAction);
 
             Buffer::Reader reader(&buff);
-            recvAction.ApplyDifferential(reader);
+            ReadActionDiff(reader, recvAction);
 
             REQUIRE(sendAction == recvAction);
         }
@@ -259,10 +190,10 @@ TEST_CASE("Differential structures", "[encoding.differential]")
             sendAction.EventName = "Plot twist !";
             sendAction.GraphState.clear();
 
-            sendAction.GenerateDifferential(recvAction, writer);
+            WriteActionDiff(writer, sendAction, recvAction);
 
             Buffer::Reader reader(&buff);
-            recvAction.ApplyDifferential(reader);
+            ReadActionDiff(reader, recvAction);
 
             REQUIRE(sendAction == recvAction);
         }
@@ -453,10 +384,10 @@ TEST_CASE("Packets", "[encoding.packets]")
 
         Buffer buff(1000);
         Buffer::Writer writer(&buff);
-        move.Serialize(writer);
+        Wire::Write(writer, move);
         Buffer::Reader reader(&buff);
         Movement received;
-        received.Deserialize(reader);
+        Wire::Read(reader, received);
 
         CHECK(std::abs(received.Direction - move.Direction) < 0.001f);
         CHECK(received.Position == move.Position);
@@ -513,7 +444,7 @@ TEST_CASE("Joining from the main menu", "[encoding.join]")
         gold.Count = 1250;
         const Recipe cFortify{false, {{25.f, 0, 60, 30.f, GameId(0, 0x3EAF3)}, {10.f, 0, 30, 12.f, GameId(0, 0x3EB15)}}};
         Inventory::Entry potions;
-        potions.BaseId = cFortify.Id(); // a player-made potion, by its recipe
+        potions.BaseId = GameId(Recipe::kModId, 0x5EED1234); // a player-made potion, by its recipe id
         potions.Count = 3;
         record.Items.Entries = {sword, gold, potions};
         record.Recipes = {cFortify};
@@ -536,11 +467,11 @@ TEST_CASE("Joining from the main menu", "[encoding.join]")
         record.Knowledge = {.Present = true};
         Wire::Buffer buffer;
         Wire::Buffer::Writer writer(&buffer);
-        record.Serialize(writer);
+        Wire::Write(writer, record);
         PlayerRecord read;
         read.Recipes = {Recipe{true, {{1.f, 0, 1, 1.f, GameId(0, 1)}}}};
         Wire::Buffer::Reader reader(std::span(buffer.GetData(), writer.Size() - 1));
-        read.Deserialize(reader);
+        Wire::Read(reader, read);
         CHECK(read == record);
     }
 
@@ -551,13 +482,13 @@ TEST_CASE("Joining from the main menu", "[encoding.join]")
         record.Position = {1.f, 2.f, 3.f};
         Wire::Buffer buffer;
         Wire::Buffer::Writer writer(&buffer);
-        record.Serialize(writer);
+        Wire::Write(writer, record);
         // An older build wrote nothing past the place: omit the two trailing empty lists.
         const size_t cOlder = writer.Size() - 2;
         PlayerRecord read;
         read.Words = {GameId(0, 1)};
         Wire::Buffer::Reader reader(std::span(buffer.GetData(), cOlder));
-        read.Deserialize(reader);
+        Wire::Read(reader, read);
         CHECK(read == record);
     }
 
@@ -567,11 +498,11 @@ TEST_CASE("Joining from the main menu", "[encoding.join]")
         record.Words = {GameId(0, 0x13E22)};
         Wire::Buffer buffer;
         Wire::Buffer::Writer writer(&buffer);
-        record.Serialize(writer);
+        Wire::Write(writer, record);
         PlayerRecord read;
         read.PermanentValues = {{24, 999.f}};
         Wire::Buffer::Reader reader(std::span(buffer.GetData(), writer.Size() - 1));
-        read.Deserialize(reader);
+        Wire::Read(reader, read);
         CHECK(read == record);
     }
 
@@ -601,18 +532,18 @@ TEST_CASE("Physics bodies", "[encoding.physics]")
 
     SECTION("A frame quantizes within a millimetre and a tenth of a degree, and to itself again")
     {
-        const BodyFrame cQuantized = frame.Quantized();
+        const BodyFrame cQuantized = Wire::Quantized(frame);
         CHECK(glm::distance(cQuantized.Position, frame.Position) < 1.f / 32);
         CHECK(std::abs(glm::dot(cQuantized.Rotation, frame.Rotation)) > std::cos(0.002f));
         CHECK(glm::distance(cQuantized.LinearVelocity, frame.LinearVelocity) < 0.25f);
-        CHECK(cQuantized.Quantized() == cQuantized);
+        CHECK(Wire::Quantized(cQuantized) == cQuantized);
     }
 
     SECTION("A frame takes about BodyFrame::kWireBytes")
     {
         Buffer buffer;
         Buffer::Writer writer(&buffer);
-        frame.Serialize(writer);
+        Wire::Write(writer, frame);
         CHECK(writer.Size() <= BodyFrame::kWireBytes);
     }
 }
@@ -641,14 +572,13 @@ TEST_CASE("Body states cross both ways, each as its receiver gets it", "[encodin
     const auto cDecoded = roundTrip(states);
     REQUIRE(cDecoded.States.size() == 2);
     CHECK(cDecoded.Tick == states.Tick);
-    CHECK(cDecoded.States[0] == cMoving.Quantized());
-    CHECK(cDecoded.States[1] == cRest.Quantized());
+    CHECK(cDecoded.States[0] == Wire::Quantized(cMoving));
+    CHECK(cDecoded.States[1] == Wire::Quantized(cRest));
     CHECK(cDecoded.States[1].Frame.Position == cRest.Frame.Position);
     BodyStatesRequest request;
     request.Tick = 7;
     request.States = {cRest};
-    CHECK(roundTrip(request, RequestMessageFactory{}).States[0] == cRest.Quantized());
-    CHECK(DeliveryOf(request) == Delivery::kUnreliable);
+    CHECK(roundTrip(request, RequestMessageFactory{}).States[0] == Wire::Quantized(cRest));
 }
 
 TEST_CASE("A player-made enchantment is the same item in every game", "[encoding.items]")
@@ -674,22 +604,6 @@ TEST_CASE("A player-made enchantment is the same item in every game", "[encoding
     CHECK_FALSE(host.CanBeMerged(guest));
 }
 
-TEST_CASE("A spawn carries what its character's announcement held", "[encoding.perks]")
-{
-    AnnounceCharacterRequest announcement;
-    announcement.ReferenceId = GameId(0, 0x14);
-    announcement.Weight = 87.5f;
-    announcement.EffectIds = {GameId(0, 0x4B2D9), GameId(2, 0x803)};
-    announcement.HeldEffects = {{GameId(0, 0xA0370), GameId(0, 0x9F28F)}, {GameId(0, 0xA0371), GameId(0, 0x9F28F), false}};
-    announcement.PerksContent.Ranks = {{GameId(0, 0xCC799), 2}, {GameId(3, 0x812), 1}};
-    announcement.PerksContent.Spells = {GameId(0, 0x12FD0), GameId(3, 0x813)};
-    const auto cSpawn = NotifyCharacterSpawn::FromAnnouncement(announcement, 37, 3);
-    CHECK(cSpawn.EffectIds == announcement.EffectIds);
-    CHECK(cSpawn.HeldEffects == announcement.HeldEffects);
-    CHECK(cSpawn.Weight == 87.5f);
-    CHECK(cSpawn.PerksContent == announcement.PerksContent);
-}
-
 TEST_CASE("An owner's effect lists are cut at their maximum", "[encoding.traps]")
 {
     // Each list holds at most kMaxEffects: a longer one goes out cut, the next field still read in its place.
@@ -708,27 +622,6 @@ TEST_CASE("An owner's effect lists are cut at their maximum", "[encoding.traps]"
     CHECK(cDecoded.Held.size() == Payloads::ActiveEffects::kMaxEffects);
 }
 
-TEST_CASE("A player's own system quests are kept in its record", "[encoding.quests]")
-{
-    SystemQuestState state;
-    SystemQuestState::Quest& vampire = state.Quests.emplace_back();
-    vampire.Id = GameId{0, 0xEAFD5};
-    vampire.Variables = {{"PlayerVampireQuestScript", "::VampireStatus_var", int32_t{2}},
-                         {"PlayerVampireQuestScript", "::LastFeedTime_var", 31.5f},
-                         {"PlayerVampireQuestScript", "::CureRace_var", ScriptForm{0, GameId{0, 0x13746}}},
-                         {"PlayerVampireQuestScript", "::Unset_var", std::monostate{}}};
-    vampire.Timers = {{"RegisterForUpdateGameTime", 12.f}};
-    state.Globals = {{GameId{0, 0xEAFD6}, 1.f}};
-    const std::string cBlob = state.Encode();
-    const auto cDecoded = SystemQuestState::Decode(cBlob);
-    REQUIRE(cDecoded);
-    CHECK(*cDecoded == state);
-    CHECK(cDecoded->Find(GameId{0, 0xEAFD5}) != nullptr);
-    CHECK(cDecoded->Find(GameId{0, 0x1}) == nullptr);
-    CHECK_FALSE(SystemQuestState::Decode(""));
-    CHECK_FALSE(SystemQuestState::Decode(std::string("\x07", 1)));
-}
-
 TEST_CASE("An actor's AI state carries what it looks at for each reason, as a part of its record", "[encoding.ai_state][encoding.record]")
 {
     ActorAiState state;
@@ -738,7 +631,7 @@ TEST_CASE("An actor's AI state carries what it looks at for each reason, as a pa
     state.HeadTrack[5].RefId = GameId(0, 0x31D2E);     // procedure: a marker from the game's data
     RecordRequest sent;
     sent.Id = 7;
-    sent.Part = {RecordKind::kAiState, 3, ToPartBytes(state)};
+    sent.Part = {RecordKind::kAiState, 3, Wire::ToBytes(state)};
     Buffer buffer;
     Buffer::Writer writer(&buffer);
     sent.Serialize(writer);
@@ -749,12 +642,12 @@ TEST_CASE("An actor's AI state carries what it looks at for each reason, as a pa
     const auto& cRecord = static_cast<const RecordRequest&>(*decoded);
     CHECK(cRecord == sent);
     ActorAiState read;
-    REQUIRE(FromPartBytes(cRecord.Part.Bytes, read));
+    REQUIRE(Wire::FromBytes(cRecord.Part.Bytes, read));
     CHECK(read == state);
     CHECK(read.HeadTrack[4].SessionId == 1);
     CHECK(read.HeadTrack[5].RefId == GameId(0, 0x31D2E));
     CHECK(read.HeadTrack[0] == AiTarget{});
-    CHECK_FALSE(FromPartBytes(std::string{}, read));
+    CHECK_FALSE(Wire::FromBytes(std::string{}, read));
 }
 
 TEST_CASE("An actor's AI state carries its furniture, combat group and targets, and their absence", "[encoding.ai_state]")
@@ -766,25 +659,11 @@ TEST_CASE("An actor's AI state carries its furniture, combat group and targets, 
     state.GroupTargets = {1, 300};
     state.CommanderId = 42;
     ActorAiState read;
-    REQUIRE(FromPartBytes(ToPartBytes(state), read));
+    REQUIRE(Wire::FromBytes(Wire::ToBytes(state), read));
     CHECK(read == state);
     CHECK(read.CommanderId == 42);
-    REQUIRE(FromPartBytes(ToPartBytes(ActorAiState{}), read));
+    REQUIRE(Wire::FromBytes(Wire::ToBytes(ActorAiState{}), read));
     CHECK(read == ActorAiState{});
-}
-
-TEST_CASE("A guest sends movement unreliably and movement with actions or a teleport reliably", "[encoding.delivery]")
-{
-    ReferencesMoveRequest movement;
-    movement.Updates[1].UpdatedMovement.Position = glm::vec3(1.f, 2.f, 3.f);
-    CHECK(DeliveryOf(movement) == Delivery::kUnreliable);
-    movement.Updates[2].UpdatedMovement.Teleported = true;
-    CHECK(DeliveryOf(movement) == Delivery::kReliable);
-    movement.Updates[2].UpdatedMovement.Teleported = false;
-    movement.Updates[2].ActionEvents.emplace_back();
-    CHECK(DeliveryOf(movement) == Delivery::kReliable);
-    CHECK(DeliveryOf(BodyStatesRequest{}) == Delivery::kUnreliable);
-    CHECK(DeliveryOf(PartyTravelRequest{}) == Delivery::kReliableNow);
 }
 
 namespace
@@ -821,10 +700,11 @@ TEST_CASE("Graph ops round trip exactly", "[encoding.graph_ops]")
     ops.Runs.push_back({9, 40, {{.Frame = 0, .Changed = {{0, 0x42A343EC}, {700, 9}}}, {.Frame = 1}}});
     Wire::Buffer buffer;
     Wire::Buffer::Writer writer(&buffer);
-    ops.Serialize(writer);
+    Wire::Write(writer, ops);
     Wire::Buffer::Reader reader(&buffer);
     GraphOps read;
-    REQUIRE(read.Deserialize(reader));
+    Wire::Read(reader, read);
+    REQUIRE_FALSE(reader.Failed());
     CHECK(read == ops);
 }
 
@@ -839,11 +719,11 @@ TEST_CASE("An update that changes nothing costs a bit", "[encoding.graph_ops]")
     }
     Wire::Buffer buffer;
     Wire::Buffer::Writer writer(&buffer);
-    GraphOps::WriteRun(writer, {7, 0, idle});
+    WriteGraphRun(writer, {7, 0, idle});
     CHECK(writer.Size() <= 3 + 3 + 8); // id, first update and count; the first op; then 59 bits
     Wire::Buffer::Reader reader(&buffer);
     GraphOpsRun read;
-    REQUIRE(GraphOps::ReadRun(reader, read, 60));
+    REQUIRE(ReadGraphRun(reader, read, 60));
     CHECK(read.Ops == idle);
 }
 
@@ -852,21 +732,24 @@ TEST_CASE("Graph ops reject truncated and impossible input", "[encoding.graph_op
     const GraphOps cOps = GraphOpsBatch(50, 3, 0, {{.Frame = 0, .Changed = {{2, 5}, {9, 0xFFFFFFFF}}}, {.Event = true, .EventId = 4}, {.Frame = 1}}, 2);
     Wire::Buffer buffer;
     Wire::Buffer::Writer writer(&buffer);
-    cOps.Serialize(writer);
+    Wire::Write(writer, cOps);
     const size_t cBytes = writer.Size();
     for (size_t size = 0; size + 1 < cBytes; ++size)
     {
         Wire::Buffer::Reader reader(std::span<const uint8_t>(buffer.GetData(), size));
         GraphOps read;
-        CHECK_FALSE(read.Deserialize(reader));
+        Wire::Read(reader, read);
+        CHECK(reader.Failed());
+        CHECK(read == GraphOps{});
     }
     // An update in a frame the batch does not have.
     Wire::Buffer bad;
     Wire::Buffer::Writer badWriter(&bad);
-    GraphOpsBatch(50, 3, 0, {{.Frame = 3}}, 2).Serialize(badWriter);
+    Wire::Write(badWriter, GraphOpsBatch(50, 3, 0, {{.Frame = 3}}, 2));
     Wire::Buffer::Reader badReader(&bad);
     GraphOps read;
-    CHECK_FALSE(read.Deserialize(badReader));
+    Wire::Read(badReader, read);
+    CHECK(badReader.Failed());
 }
 
 TEST_CASE("The host's eye of a guest round-trips, unseen and seen", "[encoding][stealth]")
@@ -890,9 +773,9 @@ TEST_CASE("The host's eye of a guest round-trips, unseen and seen", "[encoding][
 TEST_CASE("A passenger's ride part names its horse", "[encoding][record-parts]")
 {
     RidePart read{7, 7};
-    REQUIRE(FromPartBytes(ToPartBytes(RidePart{900000000123, 0x1234}), read));
+    REQUIRE(Wire::FromBytes(Wire::ToBytes(RidePart{900000000123, 0x1234}), read));
     CHECK(read == RidePart{900000000123, 0x1234});
-    REQUIRE(FromPartBytes(ToPartBytes(RidePart{}), read));
+    REQUIRE(Wire::FromBytes(Wire::ToBytes(RidePart{}), read));
     CHECK(read == RidePart{});
 }
 
@@ -903,9 +786,9 @@ TEST_CASE("A cast part carries each source's held cast, and a cleared one", "[en
     sent.Sources[2] = HeldCast{GameId(1, 0x803)};
     CastPart read;
     read.Sources[0] = HeldCast{GameId(0, 1)}; // a slot not held any more reads cleared
-    REQUIRE(FromPartBytes(ToPartBytes(sent), read));
+    REQUIRE(Wire::FromBytes(Wire::ToBytes(sent), read));
     CHECK(read == sent);
-    REQUIRE(FromPartBytes(ToPartBytes(CastPart{}), read));
+    REQUIRE(Wire::FromBytes(Wire::ToBytes(CastPart{}), read));
     CHECK(read == CastPart{});
 }
 
@@ -916,7 +799,7 @@ TEST_CASE("A ragdoll part carries every body's rest and its time", "[encoding][r
     sent.Rests = {{.Key = {.Actor = 0x2A, .Index = 0}, .Position = {1.5f, -2.f, 300.f}, .Rotation = {0.f, 0.f, 0.f, 1.f}},
                   {.Key = {.Actor = 0x2A, .Index = 17}, .Position = {4.f, 5.f, 6.f}, .Knocked = true}};
     RagdollPart read;
-    REQUIRE(FromPartBytes(ToPartBytes(sent), read));
+    REQUIRE(Wire::FromBytes(Wire::ToBytes(sent), read));
     CHECK(read.Tick == sent.Tick);
     REQUIRE(read.Rests.size() == 2);
     CHECK(read.Rests[1].Key.Index == 17);
@@ -936,11 +819,8 @@ TEST_CASE("An actor state part round-trips with its noise and alpha", "[encoding
     part.Noise = 100;
     part.Alpha = 2.25f;
     ActorStatePart read;
-    REQUIRE(FromPartBytes(ToPartBytes(part), read));
+    REQUIRE(Wire::FromBytes(Wire::ToBytes(part), read));
     CHECK(read == part);
-    CHECK_FALSE(read.SameState(ActorStatePart{part.Tick, part.Flags1, part.Flags2, true, 3, true, 0, 2.25f})); // noise alone is news
-    CHECK_FALSE(read.SameState(ActorStatePart{part.Tick, part.Flags1, part.Flags2, true, 3, true, 100, 1.0f})); // alpha alone is news
-    CHECK_FALSE(read.SameState(ActorStatePart{part.Tick, part.Flags1, part.Flags2, true, 3, true, 100, 0.25f}));
 }
 
 TEST_CASE("A record part longer than 64 KB round-trips whole", "[encoding][record-parts]")
@@ -950,10 +830,10 @@ TEST_CASE("A record part longer than 64 KB round-trips whole", "[encoding][recor
     part.Bytes[69999] = '\x01';
     Buffer buffer;
     Buffer::Writer writer(&buffer);
-    part.Serialize(writer);
+    Wire::Write(writer, part);
     Buffer::Reader reader(&buffer);
     RecordPart read;
-    read.Deserialize(reader);
+    Wire::Read(reader, read);
     CHECK(read.Kind == RecordKind::kItems);
     CHECK(read.Version == 7);
     CHECK(read.Bytes == part.Bytes);

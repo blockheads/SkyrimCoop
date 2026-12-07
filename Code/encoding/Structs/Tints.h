@@ -1,18 +1,12 @@
 #pragma once
 
-#include <deque>
-#include <list>
-#include <map>
-#include <memory>
-#include <queue>
+#include <Wire/Archive.h>
+
+#include <cstdint>
 #include <string>
-#include <unordered_map>
-#include <unordered_set>
 #include <vector>
-#include <Wire/Buffer.h>
 
-using Wire::Buffer;
-
+// A face's tint layers (TESNPC's tint masks).
 struct Tints
 {
     struct Entry
@@ -22,18 +16,12 @@ struct Tints
         uint32_t Color{};
         uint32_t Type{};
 
-        bool operator==(const Entry& acRhs) const noexcept;
-        bool operator!=(const Entry& acRhs) const noexcept;
+        bool operator==(const Entry&) const noexcept = default;
+        template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Type, Wire::Bits<32>(Color), Name, Wire::Bits<32>(Alpha)); }
     };
 
-    Tints() = default;
-    ~Tints() = default;
-
-    bool operator==(const Tints& acRhs) const noexcept;
-    bool operator!=(const Tints& acRhs) const noexcept;
-
-    void Serialize(Wire::Buffer::Writer& aWriter) const noexcept;
-    void Deserialize(Wire::Buffer::Reader& aReader) noexcept;
-
     std::vector<Entry> Entries;
+
+    bool operator==(const Tints&) const noexcept = default;
+    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Wire::ClampedList(Entries, 0xFF, 8)); }
 };

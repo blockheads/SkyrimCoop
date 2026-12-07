@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Messages/WaitMessages.h>
+#include <Structs/TimeMessages.h>
 #include <NoCopyMove.h>
 #include <network/ENetInterface.h>
 #include <optional>

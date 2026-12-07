@@ -6,9 +6,8 @@
 #include <characters/HostCharacters.h>
 #include <core/HostPlayers.h>
 
-#include <Messages/NotifyChatMessageBroadcast.h>
-#include <Messages/Relayed.h>
-#include <Messages/SharedDialogue.h>
+#include <Structs/SessionMessages.h>
+#include <Structs/DialogueMessages.h>
 #include <dialogue/PartyOptionText.h>
 
 #include <algorithm>

@@ -10,7 +10,7 @@
 #include <ActorExtension.h>
 #include <core/FormIds.h>
 #include <animation/KnockReplay.h>
-#include <Messages/WorldState.h>
+#include <Structs/WorldMessages.h>
 #include <physics/BodyPrediction.h>
 #include <physics/BodyTolerances.h>
 #include <PlayerHands.h>

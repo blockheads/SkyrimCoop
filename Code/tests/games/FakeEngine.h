@@ -36,8 +36,7 @@
 #include <core/MainLoopTasks.h>
 #include <combat/HitRules.h>
 #include <crime/DetectionRules.h>
-#include <Messages/CellStateRequest.h>
-#include <Messages/WorldState.h>
+#include <Structs/WorldMessages.h>
 #include <core/ItemIds.h>
 #include <scripts/StoryEventRules.h>
 #include <CopyCombat.h>
@@ -2101,7 +2100,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     // NPC bases that go down instead of dying, even at the console's kill (measured: Lydia, owner and copy).
     std::set<uint32_t> EssentialBases{0x000A2C8E};
 
-    // A worldspace's exterior cells: (x, y) for |x|, |y| <= aRadius, 4096 units each (GridCellCoords), form ids
+    // A worldspace's exterior cells: (x, y) for |x|, |y| <= aRadius, 4096 units each (GridCells), form ids
     // from aFirstCell on.
     void Exterior(uint32_t aWorldSpace, uint32_t aFirstCell, int32_t aRadius);
     struct ExteriorCell

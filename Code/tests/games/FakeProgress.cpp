@@ -1,3 +1,4 @@
+#include <core/CharacterRecords.h>
 #include <core/MenuEvent.h>
 #include <join/PlayerEffectRules.h>
 #include <CheckedPlacement.h>
@@ -34,7 +35,7 @@
 #include <travel/RemoveWaypointEvent.h>
 #include <travel/SetWaypointEvent.h>
 #include <time/TimeScaleEvent.h>
-#include <Structs/GridCellCoords.h>
+#include <core/GridCells.h>
 #include <scripts/PartyNatives.h>
 #include <scripts/SystemQuests.h>
 #include <scripts/SystemQuestLearnedEvent.h>
@@ -372,7 +373,7 @@ void FakeEngine::ApplyPlayer(const PlayerRecord& acRecord) noexcept
         RewardStats[cValue.Index] = cValue.Base;
     Player.Words.clear();
     // As JoinBridge: at the record's place (kept in the host's save), else where the save put it, the host's spot.
-    if (acRecord.HasPlace())
+    if (HasPlace(acRecord))
     {
         cPlayer.Cell = acRecord.Cell.BaseId;
         std::ranges::copy(acRecord.Position, cPlayer.Position);

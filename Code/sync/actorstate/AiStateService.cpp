@@ -11,7 +11,6 @@
 #include <characters/CopyAiStateEvent.h>
 #include <core/CopyRecords.h>
 #include <core/DisconnectedEvent.h>
-#include <Messages/Relayed.h>
 #include <core/SessionIds.h>
 #include <core/World.h>
 #include <core/FormIds.h>
@@ -34,7 +33,7 @@ AiStateService::AiStateService(World& aWorld, entt::dispatcher& aDispatcher, Tra
 {
     m_records.Register(
         RecordKind::kAiState, [this](uint32_t aSessionId, const std::string& acBytes) { return ApplyToCopy(aSessionId, acBytes); },
-        [this](uint32_t aFormId) -> std::optional<std::string> { return ToPartBytes(ReadState(aFormId)); });
+        [this](uint32_t aFormId) -> std::optional<std::string> { return Wire::ToBytes(ReadState(aFormId)); });
     Listen<UpdateEvent, &AiStateService::OnUpdate>(m_connections, aDispatcher, this);
     Listen<AiStateChangeEvent, &AiStateService::OnAiStateChange>(m_connections, aDispatcher, this);
     Listen<CopyCombatStoppedEvent, &AiStateService::OnCopyCombatStopped>(m_connections, aDispatcher, this);
@@ -61,7 +60,7 @@ void AiStateService::RelinkSeats(uint32_t aFormId) noexcept
     m_records.ForEach(RecordKind::kAiState, [&](uint32_t aSessionId, const std::string& acBytes) {
         const uint32_t cCopy = Utils::GetFormIdBySessionId(aSessionId);
         ActorAiState state;
-        if (!cCopy || !m_actorBridge.IsActorCopy(cCopy) || !FromPartBytes(acBytes, state) || state.Furniture == AiTarget{})
+        if (!cCopy || !m_actorBridge.IsActorCopy(cCopy) || !Wire::FromBytes(acBytes, state) || state.Furniture == AiTarget{})
             return;
         if (cCopy == aFormId || ToFormId(state.Furniture) == aFormId)
             m_actorBridge.SetCopyAiFields(cCopy, ToFields(state));
@@ -146,7 +145,7 @@ void AiStateService::SendOwned(uint32_t aFormId, uint32_t aSessionId) noexcept
         return;
     m_sent[aSessionId] = cState;
 
-    m_records.Declare(aSessionId, RecordKind::kAiState, ToPartBytes(cState));
+    m_records.Declare(aSessionId, RecordKind::kAiState, Wire::ToBytes(cState));
     spdlog::debug("AI state of {:X} (session {}): package {:X}:{:X}, scene {:X}:{:X}, combat {} on {}, group {:X} of {}",
                   aFormId, aSessionId, cState.Package.ModId, cState.Package.BaseId, cState.Scene.ModId, cState.Scene.BaseId,
                   cState.Combat, cState.CombatTarget.SessionId, cState.CombatGroup, cState.GroupTargets.size());
@@ -161,7 +160,7 @@ std::vector<uint32_t> AiStateService::ApplyToCopy(uint32_t aSessionId, const std
 {
     const uint32_t cFormId = Utils::GetFormIdBySessionId(aSessionId);
     ActorAiState state;
-    if (!cFormId || !m_actorBridge.IsActorCopy(cFormId) || !FromPartBytes(acBytes, state))
+    if (!cFormId || !m_actorBridge.IsActorCopy(cFormId) || !Wire::FromBytes(acBytes, state))
         return {};
     m_actorBridge.SetCopyAiFields(cFormId, ToFields(state));
     m_actorBridge.SetCopyCombat(cFormId, ToCombat(state));

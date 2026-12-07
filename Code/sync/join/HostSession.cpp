@@ -1,3 +1,4 @@
+#include <core/Versions.h>
 #include <join/HostSession.h>
 
 #include <core/HostNetwork.h>
@@ -9,14 +10,9 @@
 #include <core/JoinRefusal.h>
 
 #include <BuildVersion.h>
-#include <Messages/AuthenticationRequest.h>
-#include <Messages/AuthenticationResponse.h>
-#include <Messages/JoinMessages.h>
-#include <Messages/NotifyChatMessageBroadcast.h>
-#include <Messages/NotifyPlayerJoined.h>
-#include <Messages/NotifyPlayerLeft.h>
-#include <Messages/NotifySettingsChange.h>
-#include <Structs/LoadOrder.h>
+#include <Structs/JoinMessages.h>
+#include <Structs/SessionMessages.h>
+#include <core/LoadOrder.h>
 
 HostSession::HostSession(HostRouter& aRouter, HostNetwork& aNetwork, HostPlayers& aPlayers, HostCharacters& aCharacters,
                          HostSaveTransfer& aTransfer, const HostJoinGame& acGame) noexcept
@@ -76,8 +72,8 @@ void HostSession::OnAuthentication(const AuthenticationRequest& acRequest, Conne
     if (acRequest.Game != m_game.Versions)
     {
         spdlog::info("HostSession: {:x} '{}' runs Skyrim {} with SKSE {}, the host Skyrim {} with SKSE {}: refused", aSender,
-                     acRequest.Username.c_str(), GameVersions::Format(acRequest.Game.Runtime), GameVersions::Format(acRequest.Game.Skse),
-                     GameVersions::Format(m_game.Versions.Runtime), GameVersions::Format(m_game.Versions.Skse));
+                     acRequest.Username.c_str(), Versions::Format(acRequest.Game.Runtime), Versions::Format(acRequest.Game.Skse),
+                     Versions::Format(m_game.Versions.Runtime), Versions::Format(m_game.Versions.Skse));
         return refuse(kWrongGame);
     }
     if (const auto cDifferences = CompareLoadOrders(m_game.Plugins, acRequest.UserMods); !cDifferences.empty())

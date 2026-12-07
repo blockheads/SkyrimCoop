@@ -1,8 +1,8 @@
 // HostAuthority's relays: who receives each request's notification.
 #include "session.h"
+#include <characters/CharacterSpawn.h>
 #include <Structs/ItemsPart.h>
-#include <Messages/NotifyInventoryChanges.h>
-#include <Messages/RequestInventoryChanges.h>
+#include <Structs/ItemMessages.h>
 
 TEST_CASE("Active effects: relayed from the owner only, to everyone else", "[HostAuthority][Magic]")
 {
@@ -140,7 +140,7 @@ TEST_CASE("An item change from a game that does not own the actor is dropped", "
     session.Receive(kPeer, change);
     RecordRequest stolen;
     stolen.Id = cHostNpc;
-    stolen.Part = {RecordKind::kItems, 1, ToPartBytes(sword)};
+    stolen.Part = {RecordKind::kItems, 1, Wire::ToBytes(sword)};
     session.Receive(kPeer, stolen);
     CHECK(session.Outbox.empty());
 
@@ -173,7 +173,7 @@ TEST_CASE("An items change the host cannot merge asks its owner for the whole pa
     change.Items.Entries.push_back({.BaseId = GameId(0, 0xF), .Count = 3});
     RecordRequest late;
     late.Id = cCharacter;
-    late.Part = {RecordKind::kItems, 7, ToPartBytes(change)};
+    late.Part = {RecordKind::kItems, 7, Wire::ToBytes(change)};
     session.Receive(kPeer, late);
     CHECK(session.SentTo<NotifyRecord>(kOtherPeer).empty());
     const auto cAsked = session.SentTo<NotifyRecordAsk>(kPeer);
@@ -650,7 +650,7 @@ TEST_CASE("A record's part: its owner's reaches everyone else; nobody else's cou
     ai.CombatTarget.SessionId = 7;
     RecordRequest part;
     part.Id = cHostNpc;
-    part.Part = {RecordKind::kAiState, 2, ToPartBytes(ai)};
+    part.Part = {RecordKind::kAiState, 2, Wire::ToBytes(ai)};
     session.Receive(kPeer, part); // not its
     CHECK(session.Outbox.empty());
 
@@ -679,7 +679,7 @@ TEST_CASE("A joiner gets every part: each spawn carries its actor's record as la
     announce.ReferenceId = GameId(1, 0x2000);
     ActorAiState ai;
     ai.Package = GameId(0, 0x1A6A5);
-    announce.Record.Parts.push_back({RecordKind::kAiState, 1, ToPartBytes(ai)});
+    announce.Record.Parts.push_back({RecordKind::kAiState, 1, Wire::ToBytes(ai)});
     session.Receive(kHost, announce);
     const auto cFirst = session.SentTo<NotifyCharacterSpawn>(kPeer);
     REQUIRE(cFirst.size() == 1);
@@ -689,9 +689,9 @@ TEST_CASE("A joiner gets every part: each spawn carries its actor's record as la
     ai.Combat = 1;
     RecordRequest part;
     part.Id = announce.SessionId;
-    part.Part = {RecordKind::kAiState, 2, ToPartBytes(ai)};
+    part.Part = {RecordKind::kAiState, 2, Wire::ToBytes(ai)};
     session.Receive(kHost, part);
-    session.Spawns.push_back(NotifyCharacterSpawn::FromAnnouncement(announce, announce.SessionId, 0));
+    session.Spawns.push_back(SpawnFromAnnouncement(announce, announce.SessionId, 0));
     session.Outbox.clear();
 
     const ConnectionId_t cJoiner = 4;

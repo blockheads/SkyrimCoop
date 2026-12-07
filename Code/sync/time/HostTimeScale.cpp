@@ -4,8 +4,7 @@
 #include <core/HostRouter.h>
 #include <core/HostPlayers.h>
 
-#include <Messages/NotifyTimeScale.h>
-#include <Messages/TimeScaleRequest.h>
+#include <Structs/TimeMessages.h>
 
 #include <algorithm>
 

@@ -1,8 +1,8 @@
 // HostSaveTransfer: the host's saves on their way to the guests (docs/design/join-flow.md, "Save sync").
 #include "session.h"
 
-#include <Messages/DeathMessages.h>
-#include <Messages/JoinMessages.h>
+#include <Structs/DeathMessages.h>
+#include <Structs/JoinMessages.h>
 #include <join/HostSaveTransfer.h>
 
 namespace

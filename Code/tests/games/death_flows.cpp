@@ -3,8 +3,8 @@
 #include "Fixtures.h"
 
 #include <core/SessionNoticeEvent.h>
-#include <Messages/NotifyRespawn.h>
-#include <Messages/NotifyPartyTravel.h>
+#include <Structs/CharacterMessages.h>
+#include <Structs/TravelMessages.h>
 #include <core/RemoteComponent.h>
 #include <core/PlayerComponent.h>
 #include <core/PlayerDeathEvent.h>

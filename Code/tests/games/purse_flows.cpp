@@ -1,7 +1,7 @@
 // The party's income (inventory-changes.md, "Gold"): gold a player gains every player gains; a spend (training, a
 // purchase, a fine) is only its spender's. Each copy carries what its owner does.
 #include "Fixtures.h"
-#include <Messages/NotifyChatMessageBroadcast.h>
+#include <Structs/SessionMessages.h>
 
 namespace
 {

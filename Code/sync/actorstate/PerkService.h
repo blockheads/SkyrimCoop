@@ -1,7 +1,8 @@
 #pragma once
 
 #include <core/Listen.h>
-#include <Messages/RelayedMessages.h>
+#include <Structs/ActorStateMessages.h>
+#include <Structs/CharacterMessages.h>
 #include <NoCopyMove.h>
 #include <Structs/Perks.h>
 #include <optional>

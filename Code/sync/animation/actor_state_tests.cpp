@@ -107,3 +107,12 @@ TEST_CASE("A sync point's sit state replaces only the copy's sit bits", "[actor-
     CHECK(WithSit(cCopy, SitOf(cOwner)) == ((3u << 14) | kSneaking | (2u << 28)));
     CHECK(WithSit(cOwner, 0) == kSneaking);
 }
+
+TEST_CASE("An owner's actor state part is news when any of its state changes, its tick aside", "[actor-state]")
+{
+    const ActorStatePart cPart{900000000123, kSneaking, kWantBlocking, true, 3, true, 100, 2.25f};
+    CHECK(SameState(cPart, ActorStatePart{1, kSneaking, kWantBlocking, true, 3, true, 100, 2.25f}));
+    CHECK_FALSE(SameState(cPart, ActorStatePart{cPart.Tick, kSneaking, kWantBlocking, true, 3, true, 0, 2.25f})); // noise alone is news
+    CHECK_FALSE(SameState(cPart, ActorStatePart{cPart.Tick, kSneaking, kWantBlocking, true, 3, true, 100, 1.0f})); // alpha alone is news
+    CHECK_FALSE(SameState(cPart, ActorStatePart{cPart.Tick, kSneaking, kWantBlocking, true, 3, true, 100, 0.25f}));
+}

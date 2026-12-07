@@ -1,3 +1,4 @@
+#include <core/PlayerOwn.h>
 #include <core/CharacterRecords.h>
 #include <Wire/Serialization.h>
 #include <catch2/catch.hpp>
@@ -47,13 +48,13 @@ TEST_CASE("A record an older build saved has no own state, so a load applies non
     original.Name = "Older character";
     Wire::Buffer buffer;
     Wire::Buffer::Writer writer(&buffer);
-    original.Serialize(writer);
+    Wire::Write(writer, original);
     // The previous layout ended before the own state's 'present' flag.
     Wire::Buffer::Reader reader(std::span(buffer.GetData(), writer.Size() - 1));
     PlayerRecord read;
     read.Own.Present = true;
     read.Own.Trainings = 4;
-    read.Deserialize(reader);
+    Wire::Read(reader, read);
     CHECK(read.Own == PlayerOwnState{});
     CHECK(read.Name == original.Name);
 }
@@ -92,7 +93,7 @@ TEST_CASE("Only the player's globals in a layout their engine loader reads withi
 {
     // MagicFavorites: a count (36004: 1 << 2) and a form id (two varints), then an empty hotkey list.
     const std::string cFavorites("\x04\x00\xCD\x7F\x00", 5);
-    CHECK(PlayerOwnState::GlobalReadable(PlayerOwnState::kMagicFavorites, cFavorites));
+    CHECK(PlayerOwn::GlobalReadable(PlayerOwnState::kMagicFavorites, cFavorites));
     {
         // As MagicFavorites::SaveGame writes it under our save hook (SaveLoad.cpp, WriteId): Flames, no keys.
         Wire::Buffer buffer;
@@ -102,34 +103,35 @@ TEST_CASE("Only the player's globals in a layout their engine loader reads withi
         Wire::Serialization::WriteVarInt(writer, 0);
         Wire::Serialization::WriteVarInt(writer, 0x12FCD);
         writer.WriteBytes(std::span(&cNone, 1));
-        CHECK(PlayerOwnState::GlobalReadable(PlayerOwnState::kMagicFavorites,
+        CHECK(PlayerOwn::GlobalReadable(PlayerOwnState::kMagicFavorites,
                                              std::string(reinterpret_cast<const char*>(buffer.GetData()), writer.Size())));
     }
-    CHECK_FALSE(PlayerOwnState::GlobalReadable(PlayerOwnState::kMagicFavorites, cFavorites.substr(0, 3)));
-    CHECK_FALSE(PlayerOwnState::GlobalReadable(PlayerOwnState::kMagicFavorites, std::string("\xFC\xFF", 2))); // a count of 63
-    CHECK_FALSE(PlayerOwnState::GlobalReadable(PlayerOwnState::kMagicFavorites, std::string("\x03", 1)));     // kind 3
+    CHECK_FALSE(PlayerOwn::GlobalReadable(PlayerOwnState::kMagicFavorites, cFavorites.substr(0, 3)));
+    CHECK_FALSE(PlayerOwn::GlobalReadable(PlayerOwnState::kMagicFavorites, std::string("\xFC\xFF", 2))); // a count of 63
+    CHECK_FALSE(PlayerOwn::GlobalReadable(PlayerOwnState::kMagicFavorites, std::string("\x03", 1)));     // kind 3
     // Misc stats: a u32 count, a u16-length name, a category byte, a u32 value. A name past 1023 overflows 36002's stack.
     const std::string stat = std::string("\x01\x00\x00\x00\x04\x00", 6) + "Days" + std::string("\x00\x05\x00\x00\x00", 5);
-    CHECK(PlayerOwnState::GlobalReadable(PlayerOwnState::kMiscStats, stat));
+    CHECK(PlayerOwn::GlobalReadable(PlayerOwnState::kMiscStats, stat));
     std::string longName("\x01\x00\x00\x00\x00\x04", 6);
     longName += std::string(1024 + 5, 'n');
-    CHECK_FALSE(PlayerOwnState::GlobalReadable(PlayerOwnState::kMiscStats, longName));
-    CHECK(PlayerOwnState::GlobalReadable(PlayerOwnState::kPlayerControls, std::string(6, '\0')));
-    CHECK_FALSE(PlayerOwnState::GlobalReadable(102, std::string(6, '\0')));
+    CHECK_FALSE(PlayerOwn::GlobalReadable(PlayerOwnState::kMiscStats, longName));
+    CHECK(PlayerOwn::GlobalReadable(PlayerOwnState::kPlayerControls, std::string(6, '\0')));
+    CHECK_FALSE(PlayerOwn::GlobalReadable(102, std::string(6, '\0')));
 
-    // A record holding another type, or a global cut short, keeps none of them.
+    // A record keeps the globals as they came; the engine loads only the player's readable ones (PlayerSaveState's
+    // Apply asks GlobalReadable). A global cut short fails the read.
     PlayerOwnState state{.Present = true};
     state.Globals = {{102, std::string(6, '\0')}, {PlayerOwnState::kMagicFavorites, cFavorites}};
     Wire::Buffer buffer;
     Wire::Buffer::Writer writer(&buffer);
-    state.Serialize(writer);
+    Wire::Write(writer, state);
     Wire::Buffer::Reader reader(std::span(buffer.GetData(), writer.Size()));
     PlayerOwnState read;
-    read.Deserialize(reader);
-    CHECK(read.Globals == std::map<uint32_t, std::string>{{PlayerOwnState::kMagicFavorites, cFavorites}});
+    Wire::Read(reader, read);
+    CHECK(read == state);
     Wire::Buffer::Reader cut(std::span(buffer.GetData(), 8));
-    read.Deserialize(cut);
-    CHECK(read == PlayerOwnState{});
+    Wire::Read(cut, read);
+    CHECK(cut.Failed());
 }
 
 TEST_CASE("An older character record has no knowledge snapshot", "[records][knowledge]")
@@ -138,13 +140,13 @@ TEST_CASE("An older character record has no knowledge snapshot", "[records][know
     original.Name = "Older character";
     Wire::Buffer buffer;
     Wire::Buffer::Writer writer(&buffer);
-    original.Serialize(writer);
+    Wire::Write(writer, original);
     REQUIRE(writer.Size() > 1);
     // The previous layout ended before the final 'snapshot present' varint.
     Wire::Buffer::Reader reader(std::span(buffer.GetData(), writer.Size() - 1));
     PlayerRecord read;
     read.Knowledge.Present = true;
-    read.Deserialize(reader);
+    Wire::Read(reader, read);
     CHECK_FALSE(read.Knowledge.Present);
     CHECK(read.Name == original.Name);
 }
@@ -174,7 +176,7 @@ TEST_CASE("A guest's new record keeps the place the host's game set", "[records]
     records.Put(guest);
     REQUIRE(records.Find(7));
     CHECK(records.Find(7)->Level == 12);
-    CHECK(records.Find(7)->HasPlace());
+    CHECK(HasPlace(*records.Find(7)));
     CHECK(records.Find(7)->Position == std::array<float, 3>{100.f, 200.f, 300.f});
 }
 
@@ -228,7 +230,7 @@ TEST_CASE("An older co-save's keys become each character's account and a lasting
             record.Name = cKey;
             Wire::Buffer one;
             Wire::Buffer::Writer recordWriter(&one);
-            record.Serialize(recordWriter);
+            Wire::Write(recordWriter, record);
             Wire::Serialization::WriteVarInt(writer, recordWriter.Size());
             writer.WriteBytes(std::span(one.GetData(), recordWriter.Size()));
         }

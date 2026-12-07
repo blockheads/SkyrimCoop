@@ -12,9 +12,9 @@
 #include <core/PlayerArrivedEvent.h>
 #include <characters/ReferenceLoadedEvent.h>
 #include <core/UpdateEvent.h>
-#include <Messages/NotifyCharacterSpawn.h>
-#include <Messages/NotifyPartyTravel.h>
-#include <Messages/NotifySettingsChange.h>
+#include <Structs/CharacterMessages.h>
+#include <Structs/TravelMessages.h>
+#include <Structs/SessionMessages.h>
 #include <core/SessionService.h>
 #include <core/TransportService.h>
 #include <travel/TravelService.h>
@@ -162,7 +162,7 @@ void DeathService::OnPartyTravel(const NotifyPartyTravel& acMessage) noexcept
 
 void DeathService::OnPartySummon(const NotifyPartySummon& acMessage) noexcept
 {
-    OnPartyTravel(acMessage.Destination);
+    OnPartyTravel(MessageFrom<NotifyPartyTravel>(acMessage.Destination));
 }
 
 void DeathService::OnRespawnArrival(const PlayerArrivedEvent& acEvent) noexcept

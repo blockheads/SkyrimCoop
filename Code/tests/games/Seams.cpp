@@ -1,5 +1,6 @@
 // What the real client links from engine files, for games in this process: World (only the services a flow needs, on
 // the fake engine) and RunningGame (the host's game; the plugins the fake engine lists).
+#include <core/Versions.h>
 #include <GameClock.h>
 #include <core/CreatedIds.h>
 #include <animation/ReplayState.h>
@@ -217,7 +218,7 @@ namespace RunningGame
 {
 const GameVersions& GetVersions()
 {
-    static const GameVersions s_versions{GameVersions::Pack(1, 6, 1170), GameVersions::Pack(2, 2, 6)};
+    static const GameVersions s_versions{Versions::Pack(1, 6, 1170), Versions::Pack(2, 2, 6)};
     return s_versions;
 }
 

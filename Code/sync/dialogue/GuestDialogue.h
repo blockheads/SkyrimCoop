@@ -7,7 +7,7 @@
 #include <map>
 #include <optional>
 #include <string>
-#include <Messages/RelayedMessages.h>
+#include <Structs/DialogueMessages.h>
 
 struct World;
 struct NotifyDialogueRefused;

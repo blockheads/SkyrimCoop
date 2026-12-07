@@ -1,7 +1,7 @@
 #pragma once
 
 #include <network/ENetInterface.h>
-#include <Messages/RelayedMessages.h>
+#include <Structs/DialogueMessages.h>
 #include <Structs/DialogueOption.h>
 #include <Structs/GameId.h>
 

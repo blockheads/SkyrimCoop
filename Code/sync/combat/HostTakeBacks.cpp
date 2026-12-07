@@ -6,7 +6,7 @@
 #include <core/UpdateEvent.h>
 #include <animation/GraphStream.h>
 #include <animation/ReplayState.h>
-#include <Messages/Relayed.h>
+#include <Structs/CharacterMessages.h>
 #include <characters/CharacterService.h>
 #include <core/SessionIds.h>
 #include <core/World.h>

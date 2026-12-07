@@ -62,7 +62,7 @@ Each verified system has a two-game scenario (`scripts/coop_test.py scenario <na
 | Session, join, leave, kick, host rejoin | works | `guest-quits-to-main-menu`, GameTests `session_flows.cpp`, `session_exit_flows.cpp` |
 | Picking a character at join (2026-11-29, one id per character 2026-12-02) | works: a Steam invite's join shows the join panel's picker after the host's gate: this player's characters once each by id (this machine's files, the newest first, then the host's save's others), the game's own character in a game (a new id unless it is still the one it joined as), a new one at the main menu; keys 1-9, Up/Down/Enter or a click, Back ends the join; kept rows say "Last seen in <host>'s world"; the UI draws under Skyrim's cursor, [ui-rendering.md](re/systems/ui-rendering.md). A character's record holds only its own things (no quest item, party item or key) and lives in the host's save and in `SkyrimCoop/characters/<id>.rec` here; the host's copy joins when this machine last played it in that world, else this machine's ([save-game.md](re/systems/save-game.md), "Characters: as built") | `guest-picks-character-at-join`; GameTests `[pick]`, `[travel]`, `[party-items]`, HostAuthorityTests "A game asking for its characters", "keeps a guest's records of its own account's", UnitTests `character_choice_tests.cpp`, `[PartyItems]`, `[records]` |
 | Crafted or truncated messages (2026-11-26) | dropped: a non-player's messages other than a join go unread, every count is bounded (`Serialization::ReadCount`), a short read drops the message, snappy output is capped at 16 MB | tier 1 `[encoding.decoder]`, tier 2 `stranger_flows.cpp` |
-| One field list per message (2026-11-27) | a message or struct lists its fields once (`Fields`, `Wire/Archive.h`), both archives walk them, `==` defaulted; the hand-written serializers left: differential (`ActionEvent` and the messages carrying it), quantizers, versioned or validated reads | tier 1 `[encoding.fields]`: every opcode against bytes recorded from the old serializers |
+| One field list per message (2026-11-27) | a message or struct lists its fields once (`Fields`, `Wire/Archive.h`), both archives walk them, `==` defaulted; `Structs/` has no .cpp (2026-12-07): quantized floats are fields (`Wire/Quantize.h`), and the three real codecs (`ActionEvent`'s difference, `ScriptValue`'s variant, `GraphOps`) are `WriteValue`/`ReadValue` in `Wire/` | tier 1 `[encoding.fields]`: every opcode against bytes recorded from the old serializers |
 | Movement (players, host NPCs) | works | `copy-poses-every-frame-guest`, GameTests `travel_flows.cpp` `[copy-step]` |
 | Cell changes (`coc`, doors, fast travel) | works | `teleport-keeps-copies`, `party-uses-door`, `party-fast-travels` |
 | Equipment and hands | works | `equip-*`, `repair-equipment-drift`, `hands-survive-reload-*` |
@@ -528,6 +528,26 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   join, so the join ignored its own disconnects; a new join now clears a finished end. Fast: three `[rejoin]` flows, the fade's callback in two `[session-exit]` flows, with
   `MemoryLink` modelling enet's peers; duo: `guest-swaps-armor-after-join`, `dialogue-guest-leaves-mid-line`.
   `re/systems/enet-peers.md`.
+- **2026-12-07: code tour cleanup** (`agent/code-tour`). Messages are plain structs: the last hand-written ones
+  list their `Fields` (same bytes), `Message.cpp`/`Payloads.cpp` and the unused differential virtuals are gone;
+  `AuthenticationRequest` stays hand-written (another build must decode to its version). The spawn built from an
+  announcement moved to `sync/characters/CharacterSpawn.h`, the crime request check to `CrimeRules::ValidRequest`.
+  The tests' unused rpmalloc setup is gone; `ThreadUtils` is one Windows-only function.
+  Step 1 of the message cleanup: every message is a plain `Payloads` struct under one template
+  (`struct NotifyX final : MessageOf<Payloads::X, kNotifyX> {};`); `Relayed.h` and `RelayedMessages.h` are gone, five
+  request/notification pairs share one struct. Left: structs into per-feature headers (`Messages/` goes), the
+  hand-written `Structs/*.cpp` to `Fields`, the lint rules.
+  Step 2: `encoding/Messages/` is gone. Each feature's messages are one header, `Structs/<Feature>Messages.h` (20,
+  mirroring `Code/sync/`); the message base and factories are in `Wire/`, `Delivery.h` in `sync/core`.
+  `AuthenticationRequest` lists its fields too (`Wire::Tail` reads its last fields only if another build wrote them);
+  the party travel and summon requests carry `Payloads::PartyTravel` itself. Bytes unchanged (`encoding_golden.h`).
+  Step 3: `Structs/` is data and `Fields` only, no .cpp. Quantized floats are fields (`Wire/Quantize.h`: `Fixed`,
+  `Angle`, `Rotation`), the codecs left are `WriteValue`/`ReadValue` in `Wire/` (`ActionEventCodec`,
+  `ScriptValueCodec`, `GraphOpsCodec`); `COOP_SERIALIZE_FIELDS` and the member serializers are gone (`Wire::Write`/
+  `Wire::Read`, the co-save version in `ReadArchive::Version`). Their logic moved to `sync/core` (`GridCells`,
+  `Versions`, `LoadOrder`, `SystemQuestBlob`, `ItemsParts`, `PlayerOwn`, `RecipeId`) or its feature. Bytes unchanged
+  (each struct checked against the old code; a pinned recipe id). Read changes: a bad script value or graph batch
+  fails the read; a record keeps every global, the engine loading only the readable ones.
 - **2026-12-06: code audit cleanup** (`agent/code-audit`). Gone: the F3 debug views with ImGui (they took no input),
   38 port methods nothing called, `StillBridges`' stubs the fake overrides again, `BSTScatterTable` (now a read-only
   layout in `BSTHashMap.h`), `DInputHook` and the IAT hooks, libuv (the transport dials addresses only), the

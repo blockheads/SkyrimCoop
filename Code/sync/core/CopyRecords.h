@@ -8,6 +8,14 @@
 #include <set>
 #include <unordered_map>
 
+// The part of aKind among a spawn's, or none.
+[[nodiscard]] const RecordPart* FindPart(const RecordParts& acParts, RecordKind aKind) noexcept;
+
+// The part to hold once acChange arrives over apHeld: its bytes as they are, or for a kItems change of only some stacks,
+// apHeld's merged with it. None: that change cannot be merged (no part held, or one other than the version just before):
+// its owner is asked for the whole part (R3).
+[[nodiscard]] std::optional<std::string> MergedPart(const RecordPart* apHeld, const RecordPart& acChange) noexcept;
+
 // Every actor's last declared state, in versioned parts by session id; a part waits for its copy and for the actors it
 // names (docs/design/one-simulator.md, piece 1).
 struct CopyRecords

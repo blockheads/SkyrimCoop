@@ -5,8 +5,8 @@
 #include <core/DisconnectedEvent.h>
 #include <scripts/CallEndedEvent.h>
 #include <scripts/RoutedCallEvent.h>
-#include <Messages/NotifyPlayerLeft.h>
-#include <Messages/Relayed.h>
+#include <Structs/SessionMessages.h>
+#include <Structs/ScriptMessages.h>
 #include <scripts/PartyNatives.h>
 #include <core/ScriptValues.h>
 #include <core/SessionIds.h>

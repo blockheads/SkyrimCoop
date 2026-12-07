@@ -2,6 +2,7 @@
 #include <catch2/catch.hpp>
 
 #include <crime/CrimeRules.h>
+#include <Wire/RequestMessageFactory.h>
 
 using namespace CrimeRules;
 
@@ -82,5 +83,86 @@ TEST_CASE("A guest's pending crime is looked at from the guest's copy, the host'
         CHECK(pending.Of(cWitness, cCrime) == cCopy);
         pending.Judged(cWitness, 0);
         CHECK(pending.Size() == 0);
+    }
+}
+
+TEST_CASE("A caught pickpocket names only its victim", "[CrimeRules]")
+{
+    // AttemptPickpocket (40654) raises PickpocketAlarm (37423) with no item and count 0.
+    CrimeRequest request;
+    request.Sequence = 7;
+    request.Action = CrimeAction::Pickpocket;
+    request.TargetActor = 42;
+    CHECK(ValidRequest(request));
+    Wire::Buffer buffer;
+    Wire::Buffer::Writer writer(&buffer);
+    request.Serialize(writer);
+    Wire::Buffer::Reader reader(&buffer);
+    auto decoded = RequestMessageFactory{}.Extract(reader);
+    REQUIRE(decoded);
+    const auto& received = static_cast<const CrimeRequest&>(*decoded);
+    CHECK(ValidRequest(received));
+    CHECK(received.Action == CrimeAction::Pickpocket);
+    CHECK(received.TargetActor == 42);
+    CHECK(!received.Item);
+    CHECK(received.Count == 0);
+    CrimeRequest nobody = request;
+    nobody.TargetActor = 0;
+    CHECK(!ValidRequest(nobody));
+    CrimeRequest theft = request;
+    theft.Action = CrimeAction::Theft;
+    CHECK(!ValidRequest(theft)); // a theft still names what it took
+}
+
+TEST_CASE("Crime requests initialize omitted IDs and reject invalid ownership stacks", "[CrimeRules]")
+{
+    CrimeRequest request;
+    CHECK_FALSE(request.Target);
+    CHECK_FALSE(request.Item);
+    request.Sequence = 1;
+    request.Action = CrimeAction::ContainerTheft;
+    request.Target = GameId(0, 0x1234);
+    CrimeItem line;
+    line.Item.BaseId = GameId(0, 0x64B3D);
+    line.Item.Count = 7;
+    line.Owners = {{GameId(0, 0x13479), 7}};
+    request.Items.push_back(line);
+    SECTION("A real stack quantity survives the wire")
+    {
+        Wire::Buffer buffer;
+        Wire::Buffer::Writer writer(&buffer);
+        request.SerializeRaw(writer);
+        Wire::Buffer::Reader reader(&buffer);
+        CrimeRequest decoded;
+        decoded.DeserializeRaw(reader);
+        REQUIRE(ValidRequest(decoded));
+        REQUIRE(decoded.Items.size() == 1);
+        REQUIRE(decoded.Items[0].Owners.size() == 1);
+        CHECK(decoded.Items[0].Owners[0].Count == 7);
+    }
+    SECTION("Quantities cannot wrap into the native signed 16-bit count")
+    {
+        for (auto count : {0u, 0x8000u, 0x10001u, 0xFFFFFFFFu})
+        {
+            request.Items[0].Owners[0].Count = count;
+            Wire::Buffer buffer;
+            Wire::Buffer::Writer writer(&buffer);
+            request.SerializeRaw(writer);
+            Wire::Buffer::Reader reader(&buffer);
+            CrimeRequest decoded;
+            decoded.DeserializeRaw(reader);
+            CHECK_FALSE(ValidRequest(decoded));
+        }
+    }
+    SECTION("The entry budget covers nested stacks as well as item lines")
+    {
+        request.Items[0].Owners.assign(CrimeRequest::kMaxEntries, {GameId{}, 1});
+        Wire::Buffer buffer;
+        Wire::Buffer::Writer writer(&buffer);
+        request.SerializeRaw(writer);
+        Wire::Buffer::Reader reader(&buffer);
+        CrimeRequest decoded;
+        decoded.DeserializeRaw(reader);
+        CHECK_FALSE(ValidRequest(decoded));
     }
 }

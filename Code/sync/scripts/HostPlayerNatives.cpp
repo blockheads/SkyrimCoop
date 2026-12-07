@@ -5,7 +5,7 @@
 #include <core/HostNetwork.h>
 #include <core/HostPlayers.h>
 
-#include <Messages/Relayed.h>
+#include <Structs/ScriptMessages.h>
 
 #include <spdlog/spdlog.h>
 

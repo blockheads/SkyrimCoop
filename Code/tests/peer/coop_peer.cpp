@@ -6,6 +6,7 @@
 //       a game on build V (default: this one), Skyrim G and SKSE S (versions as "1.6.1170") asking
 //       127.0.0.1:P to join; prints the answer ("accepted", "refused <type>") and exits 0, or exits 1
 //       without one in 10 s
+#include <core/Versions.h>
 #include <chrono>
 #include <mutex>
 #include <optional>
@@ -33,12 +34,10 @@ using Net::ConnectionId_t;
 #include <network/Server.h>
 
 #include <BuildVersion.h>
-#include <Messages/AuthenticationRequest.h>
-#include <Messages/AuthenticationResponse.h>
-#include <Messages/RequestMessageFactory.h>
-#include <Messages/NotifyMessageFactory.h>
+#include <Structs/JoinMessages.h>
+#include <Wire/RequestMessageFactory.h>
+#include <Wire/NotifyMessageFactory.h>
 
-#include <rpmalloc.h>
 #include <spdlog/spdlog.h>
 
 #include <chrono>
@@ -47,11 +46,6 @@ using Net::ConnectionId_t;
 #include <optional>
 #include <string>
 #include <thread>
-
-__attribute__((constructor(101))) static void InitRpMalloc()
-{
-    rpmalloc_initialize();
-}
 
 namespace
 {
@@ -136,7 +130,7 @@ uint32_t ParseVersion(const std::string& acText)
 {
     uint32_t parts[3]{};
     std::sscanf(acText.c_str(), "%u.%u.%u", &parts[0], &parts[1], &parts[2]);
-    return GameVersions::Pack(parts[0], parts[1], parts[2]);
+    return Versions::Pack(parts[0], parts[1], parts[2]);
 }
 
 int Usage()

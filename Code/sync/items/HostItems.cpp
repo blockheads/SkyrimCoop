@@ -1,13 +1,10 @@
 #include <items/HostItems.h>
 #include <characters/HostCharacters.h>
 #include <items/HostPartyItems.h>
-#include <Messages/ContainerTransferRequest.h>
-#include <Messages/RequestInventoryChanges.h>
-#include <Messages/NotifyInventoryChanges.h>
+#include <Structs/ItemMessages.h>
 
 #include <core/RecipeBook.h>
 #include <core/HostRouter.h>
-#include <Messages/Relayed.h>
 #include <items/HostItemsGame.h>
 #include <core/HostNetwork.h>
 #include <core/HostPlayers.h>

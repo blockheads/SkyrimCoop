@@ -1,8 +1,12 @@
 #pragma once
 
-#include <cstdint>
-#include <Wire/Buffer.h>
+#include <Wire/Archive.h>
 
+#include <cstdint>
+#include <string>
+#include <vector>
+
+// A game's plugins in load order (sync/core/LoadOrder.h compares two).
 struct Mods
 {
     struct Entry
@@ -11,19 +15,12 @@ struct Mods
         uint16_t Id{};
         bool IsLite{};
 
-        bool operator==(const Entry& acRhs) const noexcept { return Filename == acRhs.Filename && Id == acRhs.Id && IsLite == acRhs.IsLite; }
-
-        bool operator!=(const Entry& acRhs) const noexcept { return !this->operator==(acRhs); }
+        bool operator==(const Entry&) const noexcept = default;
+        template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Wire::Bits<16>(Id), IsLite, Filename); }
     };
 
     std::vector<Entry> ModList{};
 
-    Mods() = default;
-    ~Mods() = default;
-
-    bool operator==(const Mods& acRhs) const noexcept;
-    bool operator!=(const Mods& acRhs) const noexcept;
-
-    void Serialize(Wire::Buffer::Writer& aWriter) const noexcept;
-    void Deserialize(Wire::Buffer::Reader& aReader) noexcept;
+    bool operator==(const Mods&) const noexcept = default;
+    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Wire::ClampedList(ModList, 4096, 13)); }
 };

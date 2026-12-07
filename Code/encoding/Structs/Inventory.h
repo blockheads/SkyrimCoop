@@ -2,13 +2,10 @@
 
 #include <Wire/Archive.h>
 
-#include <functional>
-#include <optional>
-#include <string>
-#include "MagicEquipment.h"
-#include <Wire/Buffer.h>
+#include <Structs/MagicEquipment.h>
 
-using Wire::Buffer;
+#include <string>
+#include <vector>
 
 struct Inventory
 {
@@ -22,8 +19,6 @@ struct Inventory
 
         bool operator==(const EffectItem&) const noexcept = default;
         template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Magnitude, Area, Duration, RawCost, EffectId); }
-
-        COOP_SERIALIZE_FIELDS
     };
 
     struct EnchantmentData
@@ -60,12 +55,17 @@ struct Inventory
         bool ExtraWornLeft{};
         bool IsQuestItem{};
 
-        bool operator==(const Entry& acRhs) const noexcept;
-        bool operator!=(const Entry& acRhs) const noexcept;
+        // A character co-save's version from which a stack has its owner (Wire::ReadArchive::Version).
+        static constexpr uint32_t kOwnerSince = 4;
 
-        void Serialize(Wire::Buffer::Writer& aWriter) const noexcept;
-        // aOwner false: written before ExtraOwner (character co-saves of version 3).
-        void Deserialize(Wire::Buffer::Reader& aReader, bool aOwner = true) noexcept;
+        bool operator==(const Entry& acRhs) const noexcept { return BaseId == acRhs.BaseId && Count == acRhs.Count && IsExtraDataEquals(acRhs); }
+        template <class TArchive> void Fields(TArchive& aArchive) noexcept
+        {
+            aArchive(BaseId, Count, ExtraCharge, ExtraEnchantId, ExtraEnchantCharge, Wire::List(EnchantData.Effects, 256), ExtraHealth, ExtraPoisonId,
+                     ExtraPoisonCount, ExtraSoulLevel, EnchantData.IsWeapon, ExtraEnchantRemoveUnequip, ExtraWorn, ExtraWornLeft, IsQuestItem, ExtraName);
+            if (aArchive.Version >= kOwnerSince)
+                aArchive(ExtraOwner);
+        }
 
         bool ContainsExtraData() const noexcept { return !IsExtraDataEquals(Entry{}); }
 
@@ -92,20 +92,10 @@ struct Inventory
         }
     };
 
-    bool operator==(const Inventory& acRhs) const noexcept;
-    bool operator!=(const Inventory& acRhs) const noexcept;
-
-    void Serialize(Wire::Buffer::Writer& aWriter) const noexcept;
-    void Deserialize(Wire::Buffer::Reader& aReader, bool aOwners = true) noexcept;
-
-    std::optional<Entry> GetEntryById(GameId& aItemId) const noexcept;
-    int32_t GetEntryCountById(GameId& aItemId) const noexcept;
-
-    void RemoveByFilter(std::function<bool(const Entry&)> aFilter) noexcept;
-    void AddOrRemoveEntry(const Entry& acEntry) noexcept;
-    void UpdateEquipment(const Inventory& acNewInventory) noexcept;
-    bool ContainsQuestItems() const noexcept;
-
     std::vector<Entry> Entries{};
     MagicEquipment CurrentMagicEquipment{};
+
+    // The same stacks (its hands' spells aside).
+    bool operator==(const Inventory& acRhs) const noexcept { return Entries == acRhs.Entries; }
+    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Wire::List(Entries, 0xFFFF), CurrentMagicEquipment); }
 };

@@ -10,7 +10,7 @@
 #include <combat/AddTargetEvent.h>
 #include <magic/RemoveSpellEvent.h>
 
-#include <Messages/Relayed.h>
+#include <Structs/MagicMessages.h>
 
 
 
@@ -56,7 +56,7 @@ MagicService::MagicService(World& aWorld, entt::dispatcher& aDispatcher, Transpo
             const auto it = m_held.find(aFormId);
             if (it == m_held.end() || std::ranges::none_of(it->second.Sources, [](const auto& acCast) { return acCast.has_value(); }))
                 return std::nullopt;
-            return ToPartBytes(it->second);
+            return Wire::ToBytes(it->second);
         });
     Listen<&MagicService::OnCopyRemoved>(m_connections, m_world.on_destroy<RemoteComponent>(), this);
     Listen<&MagicService::OnLocalRemoved>(m_connections, m_world.on_destroy<LocalComponent>(), this);
@@ -115,12 +115,12 @@ void MagicService::OnSpellCastEvent(const SpellCastEvent& acEvent) noexcept
     part.Sources[acEvent.CastingSource] = cast;
     spdlog::debug("MagicService: {:X} casts {:X} in source {}", *cId, cSpell->BaseId, acEvent.CastingSource);
     auto& records = m_world.ctx().at<CopyRecords>();
-    records.Declare(*cId, RecordKind::kCast, ToPartBytes(part));
+    records.Declare(*cId, RecordKind::kCast, Wire::ToBytes(part));
     // A one-shot cast (invisibility) holds nothing: its copies cast it once, a joiner gets none.
     if (!m_formBridge.IsConcentrationSpell(cSpellFormId))
     {
         part.Sources[acEvent.CastingSource].reset();
-        records.Declare(*cId, RecordKind::kCast, ToPartBytes(part));
+        records.Declare(*cId, RecordKind::kCast, Wire::ToBytes(part));
     }
 }
 
@@ -128,7 +128,7 @@ std::vector<uint32_t> MagicService::ApplyCast(uint32_t aId, const std::string& a
 {
     CastPart part;
     const uint32_t cFormId = Utils::GetFormIdBySessionId(aId);
-    if (!cFormId || !FromPartBytes(acBytes, part))
+    if (!cFormId || !Wire::FromBytes(acBytes, part))
         return {};
     Applied& applied = m_applied[aId];
     if (applied.FormId != cFormId)
@@ -197,7 +197,7 @@ void MagicService::OnInterruptCastEvent(const InterruptCastEvent& acEvent) noexc
                                                  it->second.Sources[acEvent.CastingSource])
     {
         it->second.Sources[acEvent.CastingSource].reset();
-        m_world.ctx().at<CopyRecords>().Declare(*cId, RecordKind::kCast, ToPartBytes(it->second));
+        m_world.ctx().at<CopyRecords>().Declare(*cId, RecordKind::kCast, Wire::ToBytes(it->second));
         return;
     }
 

@@ -1,7 +1,7 @@
 // HostDialogue: one conversation for the party, run by the host's game (docs/design/shared-dialogue.md).
 #include "session.h"
 
-#include <Messages/SharedDialogue.h>
+#include <Structs/DialogueMessages.h>
 
 namespace
 {

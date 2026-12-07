@@ -4,7 +4,8 @@
 
 #include <core/Listen.h>
 #include <NoCopyMove.h>
-#include <Messages/RelayedMessages.h>
+#include <Structs/CharacterMessages.h>
+#include <Structs/MountMessages.h>
 
 #include <glm/vec3.hpp>
 #include <string>

@@ -59,15 +59,14 @@ struct GraphOps
     std::vector<GraphOpFrame> Frames;
     std::vector<GraphOpsRun> Runs;
     bool operator==(const GraphOps&) const noexcept = default;
-
-    // An update in the frame after its run's last one that changes nothing, its generate pass right after it, is one
-    // bit; otherwise a few bits of kind, then each variable's index step and the non-zero bytes of its XOR with its last
-    // value in the run (each batch decodes alone: the host relays it to every guest).
-    void Serialize(Wire::Buffer::Writer& aWriter) const;
-    [[nodiscard]] bool Deserialize(Wire::Buffer::Reader& aReader);
-
-    static void WriteRun(Wire::Buffer::Writer& aWriter, const GraphOpsRun& acRun);
-    [[nodiscard]] static bool ReadRun(Wire::Buffer::Reader& aReader, GraphOpsRun& aRun, size_t aFrames);
-    static void WriteFrames(Wire::Buffer::Writer& aWriter, const std::vector<GraphOpFrame>& acFrames);
-    [[nodiscard]] static bool ReadFrames(Wire::Buffer::Reader& aReader, std::vector<GraphOpFrame>& aFrames);
 };
+
+// The codec (Wire/GraphOpsCodec.cpp). An update in the frame after its run's last one that changes nothing, its
+// generate pass right after it, is one bit; otherwise a few bits of kind, then each variable's index step and the
+// non-zero bytes of its XOR with its last value in the run (each batch decodes alone: the host relays it to every
+// guest). Bad input fails the read, the ops empty.
+void WriteValue(Wire::Buffer::Writer& aWriter, const GraphOps& acOps) noexcept;
+void ReadValue(Wire::Buffer::Reader& aReader, GraphOps& aOps) noexcept;
+// One run, its updates' frames below aFrames.
+void WriteGraphRun(Wire::Buffer::Writer& aWriter, const GraphOpsRun& acRun) noexcept;
+[[nodiscard]] bool ReadGraphRun(Wire::Buffer::Reader& aReader, GraphOpsRun& aRun, size_t aFrames) noexcept;

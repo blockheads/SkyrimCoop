@@ -1,11 +1,10 @@
 // HostCharacters: ids, owners, spawns, removal and respawn.
+#include <core/CopyRecords.h>
 #include "session.h"
 #include <Structs/ItemsPart.h>
 #include <Structs/RidePart.h>
 
-#include <Messages/EnterCellRequest.h>
-#include <Messages/NotifyPartyTravel.h>
-#include <Messages/TravelMessages.h>
+#include <Structs/TravelMessages.h>
 
 TEST_CASE("Characters: a player's own goes under the id from its join, everyone else gets a spawn, and it everyone else's", "[HostAuthority][Characters]")
 {
@@ -449,16 +448,16 @@ TEST_CASE("/tpa: everyone else goes to the summoner's spot, even from its cell",
     session.Outbox.clear();
 
     PartySummonRequest summon;
-    summon.Destination.CellId = GameId(0, 0x32AE7);
-    summon.Destination.Position = glm::vec3(120.f, 5.f, 3.f);
-    summon.Destination.Heading = 0.5f;
+    summon.CellId = GameId(0, 0x32AE7);
+    summon.Position = glm::vec3(120.f, 5.f, 3.f);
+    summon.Heading = 0.5f;
     session.Receive(kPeer, summon);
     CHECK(session.SentTo<NotifyPartySummon>(kPeer).empty());
     for (const auto cTo : {kHost, kOtherPeer})
     {
         const auto cSummons = session.SentTo<NotifyPartySummon>(cTo);
         REQUIRE(cSummons.size() == 1);
-        CHECK(cSummons[0]->Destination == summon.Destination);
+        CHECK(cSummons[0]->Destination == static_cast<const Payloads::PartyTravel&>(summon));
         CHECK(cSummons[0]->Username == "Lydia");
     }
 
@@ -491,8 +490,8 @@ TEST_CASE("Party tether: a trip announced before its load is not sent again on a
     BothInQASmoke(session);
 
     PartyTravelRequest queued;
-    queued.Destination.CellId = GameId(0, 0x32AE7);
-    queued.Destination.Position = {400.f, 400.f, 0.f};
+    queued.CellId = GameId(0, 0x32AE7);
+    queued.Position = {400.f, 400.f, 0.f};
     session.Receive(kPeer, queued);
     CHECK(session.SentTo<NotifyPartyTravel>(kHost).size() == 1);
     CHECK(session.SentTo<NotifyPartyTravel>(kOtherPeer).size() == 1);
@@ -693,7 +692,7 @@ TEST_CASE("Arriving: a fresh spawn of a player is as it arrived, not as it joine
     sword.Items.Entries.push_back({.BaseId = GameId(0, 0x12EB7), .Count = 1, .ExtraWorn = true});
     RecordRequest items;
     items.Id = cPeerPlayer;
-    items.Part = {RecordKind::kItems, 1, ToPartBytes(sword)};
+    items.Part = {RecordKind::kItems, 1, Wire::ToBytes(sword)};
     session.Receive(kPeer, items);
     session.Receive(kHost, Arrival(0x9732, 0x3C));
     session.Receive(kPeer, Arrival(0x9732, 0x3C));
@@ -704,7 +703,7 @@ TEST_CASE("Arriving: a fresh spawn of a player is as it arrived, not as it joine
     session.Receive(kHost, again);
     const auto cToHost = session.SentTo<NotifyCharacterSpawn>(kHost);
     REQUIRE(cToHost.size() == 1);
-    const RecordPart* cpItems = cToHost[0]->Record.Find(RecordKind::kItems);
+    const RecordPart* cpItems = FindPart(cToHost[0]->Record, RecordKind::kItems);
     REQUIRE(cpItems);
     CHECK(cpItems->Bytes == items.Part.Bytes);
 }
@@ -1088,7 +1087,7 @@ TEST_CASE("Mounts: a Ride part naming a horse the host gave no seat on goes nowh
     Ride ride;
     RecordRequest seat;
     seat.Id = ride.Passenger;
-    seat.Part = {RecordKind::kRide, 1, ToPartBytes(RidePart{1, ride.Horse})};
+    seat.Part = {RecordKind::kRide, 1, Wire::ToBytes(RidePart{1, ride.Horse})};
     ride.session.Receive(kOtherPeer, seat); // never asked: no seat
     CHECK(ride.session.SentTo<NotifyRecord>(kHost).empty());
     CHECK(ride.session.SentTo<NotifyRecord>(kPeer).empty());
@@ -1106,7 +1105,7 @@ TEST_CASE("Mounts: a Ride part naming a horse the host gave no seat on goes nowh
     seat.Part.Version = 3;
     ride.session.Receive(kOtherPeer, seat);
     CHECK(ride.session.SentTo<NotifyRecord>(kHost).empty());
-    seat.Part = {RecordKind::kRide, 4, ToPartBytes(RidePart{2, 0})};
+    seat.Part = {RecordKind::kRide, 4, Wire::ToBytes(RidePart{2, 0})};
     ride.session.Receive(kOtherPeer, seat);
     CHECK(ride.session.SentTo<NotifyRecord>(kHost).size() == 1);
 }
@@ -1215,7 +1214,7 @@ TEST_CASE("Mounts: the driver leaving hands the horse to its passenger; a late j
     ride.Board();
     RecordRequest seat; // the passenger's game, seated
     seat.Id = ride.Passenger;
-    seat.Part = {RecordKind::kRide, 1, ToPartBytes(RidePart{1, ride.Horse})};
+    seat.Part = {RecordKind::kRide, 1, Wire::ToBytes(RidePart{1, ride.Horse})};
     ride.session.Receive(kOtherPeer, seat);
     constexpr ConnectionId_t cLate = 4;
     ride.session.Join(cLate, JoinRequest("Serana"));
@@ -1228,7 +1227,7 @@ TEST_CASE("Mounts: the driver leaving hands the horse to its passenger; a late j
     bool seated = false; // its Ride part, on the passenger's spawn
     for (const auto* cpSpawn : ride.session.SentTo<NotifyCharacterSpawn>(cLate))
         if (cpSpawn->SessionId == ride.Passenger)
-            if (const RecordPart* cpRide = cpSpawn->Record.Find(RecordKind::kRide))
+            if (const RecordPart* cpRide = FindPart(cpSpawn->Record, RecordKind::kRide))
                 seated = cpRide->Bytes == seat.Part.Bytes;
     CHECK(seated);
 

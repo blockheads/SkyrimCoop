@@ -10,6 +10,12 @@
 #include <string>
 #include <string_view>
 
+// Where the host's game last showed this character: none when the host's save has no place for it.
+[[nodiscard]] inline bool HasPlace(const PlayerRecord& acRecord) noexcept
+{
+    return acRecord.Cell || acRecord.WorldSpace;
+}
+
 /**
  * @brief The players' characters a save keeps (docs/design/join-flow.md, "As built"), by id: read from the loaded
  * save's co-save, kept up to date by the host's game from its guests, written into its saves. No engine.

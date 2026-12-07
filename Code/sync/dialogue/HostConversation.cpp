@@ -1,7 +1,7 @@
 #include <dialogue/HostConversation.h>
 #include <dialogue/DialogueMenuPolicy.h>
 
-#include <Messages/SharedDialogue.h>
+#include <Structs/DialogueMessages.h>
 #include <core/FormIdComponent.h>
 #include <core/PlayerComponent.h>
 #include <core/RunnerService.h>

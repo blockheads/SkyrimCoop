@@ -1,4 +1,5 @@
 // No game or client World here: tests build it with in-process games (Code/tests/host_authority).
+#include <core/CopyRecords.h>
 #include <game/HostAuthority.h>
 
 #include <core/HostNetwork.h>
@@ -54,13 +55,13 @@ HostAuthority::HostAuthority(HostNetwork& aNetwork, HostGame aGame) noexcept
     });
     m_records.OnKept = [this](uint32_t aId, const RecordPart& acPart) {
         ActorAiState state;
-        if (acPart.Kind == RecordKind::kAiState && FromPartBytes(acPart.Bytes, state))
+        if (acPart.Kind == RecordKind::kAiState && Wire::FromBytes(acPart.Bytes, state))
             m_death.OnAiState(aId, state);
         // A player's character's name is that player's in the party's lists.
         if (acPart.Kind == RecordKind::kName && m_characters.IsPlayerCharacter(aId))
             m_players.Rename(m_characters.OwnerOf(aId), acPart.Bytes);
         RagdollPart ragdoll;
-        if (acPart.Kind == RecordKind::kRagdoll && FromPartBytes(acPart.Bytes, ragdoll) &&
+        if (acPart.Kind == RecordKind::kRagdoll && Wire::FromBytes(acPart.Bytes, ragdoll) &&
             std::ranges::any_of(ragdoll.Rests, [aId](const BodyPose& acRest) { return acRest.Key.Actor == aId && acRest.Key.Object == GameId{}; }))
             m_bodies.OnRagdollRested(aId, ragdoll.Tick);
     };
@@ -151,7 +152,7 @@ void HostAuthority::ActorAnnounced(uint32_t aId, const RecordParts& acRecord) no
 {
     m_records.Announced(aId, acRecord);
     ActorAiState state;
-    if (const RecordPart* cpAi = acRecord.Find(RecordKind::kAiState); cpAi && FromPartBytes(cpAi->Bytes, state))
+    if (const RecordPart* cpAi = FindPart(acRecord, RecordKind::kAiState); cpAi && Wire::FromBytes(cpAi->Bytes, state))
         m_death.InitialAi(aId, state);
 }
 

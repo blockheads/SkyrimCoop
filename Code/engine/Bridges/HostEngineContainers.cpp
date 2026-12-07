@@ -10,7 +10,7 @@
 #include <core/ItemIds.h>
 #include <items/Overrides.h>
 #include <items/PartyItems.h>
-#include <Messages/ContainerTransferRequest.h>
+#include <Structs/ItemMessages.h>
 #include <PlayerCharacter.h>
 #include <RTTI.h>
 #include <items/ContainerTransfers.h>

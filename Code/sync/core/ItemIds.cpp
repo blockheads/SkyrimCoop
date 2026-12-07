@@ -1,3 +1,4 @@
+#include <core/RecipeBook.h>
 #include <core/ItemIds.h>
 
 #include <core/FormIds.h>
@@ -13,7 +14,7 @@ std::optional<GameId> ItemId(uint32_t aFormId) noexcept
 
 uint32_t ItemForm(const GameId& acId) noexcept
 {
-    if (!Recipe::IsId(acId))
+    if (!IsRecipeId(acId))
         return ToGame(acId);
     return World::Get().GetRecipes().FormFor(acId, &CreatedItems::RecipeOf, &CreatedItems::Make);
 }

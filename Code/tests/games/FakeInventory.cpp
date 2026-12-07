@@ -1,3 +1,5 @@
+#include <core/ItemsParts.h>
+#include <core/RecipeBook.h>
 #include <animation/ActorStateRules.h>
 #include <animation/GraphStream.h>
 #include <core/MenuEvent.h>
@@ -43,7 +45,7 @@
 #include <travel/RemoveWaypointEvent.h>
 #include <travel/SetWaypointEvent.h>
 #include <time/TimeScaleEvent.h>
-#include <Structs/GridCellCoords.h>
+#include <core/GridCells.h>
 #include <scripts/PartyNatives.h>
 #include <scripts/SystemQuests.h>
 #include <scripts/SystemQuestLearnedEvent.h>
@@ -844,7 +846,7 @@ int32_t FakeEngine::CountOf(uint32_t aActor, uint32_t aItem) const
     const auto cBrewed = Brewed.find(aItem);
     if (const auto it = Actors.find(aActor); it != Actors.end())
         for (const auto& cEntry : it->second.Items.Entries)
-            if (cBrewed != Brewed.end() ? cEntry.BaseId == cBrewed->second.Id() : cEntry.BaseId.BaseId == (aItem & 0x00FFFFFF))
+            if (cBrewed != Brewed.end() ? cEntry.BaseId == RecipeId(cBrewed->second) : cEntry.BaseId.BaseId == (aItem & 0x00FFFFFF))
                 count += cEntry.Count;
     return count;
 }
@@ -1062,7 +1064,7 @@ void FakeEngine::SetCarriedStacks(uint32_t aActorFormId, const GameId& acItem, i
         bare.ExtraWorn = bare.ExtraWornLeft = bare.IsQuestItem = false;
         if (!bare.ContainsExtraData())
             continue;
-        const auto it = std::ranges::find_if(missing, [&](const auto& acWanted) { return acWanted.Count > 0 && ItemsPart::SameStack(acWanted, bare); });
+        const auto it = std::ranges::find_if(missing, [&](const auto& acWanted) { return acWanted.Count > 0 && ItemsParts::SameStack(acWanted, bare); });
         const int32_t cKept = it != missing.end() ? std::min(it->Count, entry.Count) : 0;
         if (it != missing.end())
             it->Count -= cKept;

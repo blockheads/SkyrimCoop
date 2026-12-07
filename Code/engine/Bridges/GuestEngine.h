@@ -4,11 +4,9 @@
 #include <ports/IGuestEngine.h>
 #include <crime/DetectionRules.h>
 #include <physics/PhysicsBodies.h>
-#include <Messages/CellStateRequest.h>
-#include <Messages/DroppedItems.h>
-#include <Messages/Payloads.h>
-#include <Messages/StoryEventRequest.h>
-#include <Messages/WorldState.h>
+#include <Structs/WorldMessages.h>
+#include <Structs/ItemMessages.h>
+#include <Structs/ScriptMessages.h>
 #include <Structs/BodyFrame.h>
 #include <Structs/GameId.h>
 #include <Structs/TimeModel.h>

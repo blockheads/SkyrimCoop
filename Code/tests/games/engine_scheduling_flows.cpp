@@ -1,7 +1,7 @@
 #include "Fixtures.h"
 
-#include <Messages/NotifyPartyTravel.h>
-#include <Messages/WorldState.h>
+#include <Structs/TravelMessages.h>
+#include <Structs/WorldMessages.h>
 
 SCENARIO("Party travel loads exterior cells between frames", "[travel][engine-scheduling]")
 {

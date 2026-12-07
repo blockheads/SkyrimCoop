@@ -2,7 +2,7 @@
 #include <catch2/catch.hpp>
 
 #include <combat/TrapRules.h>
-#include <Messages/Payloads.h>
+#include <Structs/CombatMessages.h>
 #include <scripts/PartyRules.h>
 
 using namespace TrapRules;

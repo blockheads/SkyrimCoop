@@ -41,13 +41,13 @@ TEST_CASE("A body's state crosses the wire: moving quantized, at rest exact", "[
     {
         Wire::Buffer buffer(256);
         Wire::Buffer::Writer writer(&buffer);
-        cState.Serialize(writer);
+        Wire::Write(writer, cState);
         Wire::Buffer::Reader reader(&buffer);
         BodyState read;
-        read.Deserialize(reader);
-        CHECK(read == cState.Quantized());
+        Wire::Read(reader, read);
+        CHECK(read == Wire::Quantized(cState));
     }
-    CHECK(cRest.Quantized().Frame.Position.x == 10.123456f);
+    CHECK(Wire::Quantized(cRest).Frame.Position.x == 10.123456f);
 }
 
 TEST_CASE("A player's touch takes a body; a held one is not taken", "[physics][authority]")

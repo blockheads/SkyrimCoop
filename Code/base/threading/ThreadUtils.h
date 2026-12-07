@@ -2,9 +2,6 @@
 
 namespace Base
 {
-// set to thread handle
+// Names a thread for debuggers, Tracy and the harness sampler (SetThreadDescription).
 bool SetThreadName(void* apThreadHandle, const char* apThreadName);
-
-// call this on current thread
-bool SetCurrentThreadName(const char* apThreadName);
 } // namespace Base

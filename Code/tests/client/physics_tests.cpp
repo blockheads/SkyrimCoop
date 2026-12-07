@@ -234,7 +234,7 @@ TEST_CASE("A woken body that never left where it woke is not moving", "[physics]
 
 SCENARIO("A guest's budget sends the most wrong first and the rest later", "[physics]")
 {
-    const size_t cBytes = BodyState{}.WireBytes();
+    const size_t cBytes = BodyWireBytes(BodyState{});
     BodyStream::Limits limits;
     limits.BurstBytes = 10.f * static_cast<float>(cBytes);
     BodyStream sends(limits);

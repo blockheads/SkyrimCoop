@@ -1,7 +1,7 @@
 #pragma once
 
 #include <Primitives.h>
-#include <Messages/StoryEventRequest.h>
+#include <Structs/ScriptMessages.h>
 #include <Misc/BSString.h>
 
 #include <cstdint>

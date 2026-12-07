@@ -2,9 +2,7 @@
 
 #include <core/LocalComponent.h>
 #include <core/DisconnectedEvent.h>
-#include <Messages/NotifyCharacterSpawn.h>
-#include <Messages/NotifyRemoveCharacter.h>
-#include <Messages/Relayed.h>
+#include <Structs/CharacterMessages.h>
 #include <core/TransportService.h>
 #include <core/World.h>
 

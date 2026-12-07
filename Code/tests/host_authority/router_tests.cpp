@@ -3,8 +3,7 @@
 #include <core/HostPlayers.h>
 #include <core/HostRouter.h>
 
-#include <Messages/Relayed.h>
-#include <Messages/RelayedMessages.h>
+#include <Structs/MagicMessages.h>
 
 #include <catch2/catch.hpp>
 

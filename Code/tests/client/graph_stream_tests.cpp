@@ -706,10 +706,11 @@ TEST_CASE("A node's pick from outside the graph goes with its update, and the co
 
     Wire::Buffer buffer;
     Wire::Buffer::Writer writer(&buffer);
-    cOps.Serialize(writer);
+    Wire::Write(writer, cOps);
     Wire::Buffer::Reader reader(&buffer);
     GraphOps read;
-    REQUIRE(read.Deserialize(reader));
+    Wire::Read(reader, read);
+    REQUIRE_FALSE(reader.Failed());
     CHECK(read == cOps);
 
     copy.Outside = 1; // its own ragdoll lies face up: never read

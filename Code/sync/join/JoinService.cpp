@@ -1,7 +1,8 @@
+#include <core/CharacterRecords.h>
 #include <join/JoinService.h>
 
 #include <join/GameLoadFailedEvent.h>
-#include <Messages/DeathMessages.h>
+#include <Structs/DeathMessages.h>
 
 #include <join/CharacterChoice.h>
 #include <join/IJoinBridge.h>
@@ -11,8 +12,7 @@
 #include <join/NewGameEvent.h>
 #include <core/SessionNoticeEvent.h>
 #include <core/UpdateEvent.h>
-#include <Messages/AuthenticationResponse.h>
-#include <Messages/JoinMessages.h>
+#include <Structs/JoinMessages.h>
 #include <core/JoinRefusal.h>
 #include <join/SaveService.h>
 #include <join/SaveStore.h>
@@ -519,7 +519,7 @@ void JoinService::Arrive() noexcept
     m_metrics.ApplyMs = Since(cApplyStart);
     m_brought.reset();
     // This game's copy, or the host's without a place (it would stand on the save's player, the host's own spot).
-    if (cpCharacter != cpKept || !character.HasPlace())
+    if (cpCharacter != cpKept || !HasPlace(character))
     {
         To(Step::kPlacing, JoinStatus::State::kCreatingCharacter);
         return;

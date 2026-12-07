@@ -15,7 +15,7 @@
 #include <physics/BodyService.h>
 #include <ports/IActorBridge.h>
 
-#include <Messages/ReferencesMoveRequest.h>
+#include <Structs/MovementMessages.h>
 #include <Wire/Buffer.h>
 
 namespace
@@ -343,7 +343,7 @@ void AnimationSystem::AddAction(RemoteAnimationComponent& aAnimationComponent, c
 {
     auto& lastProcessedAction = aAnimationComponent.LastProcessedAction;
     Wire::Buffer::Reader reader(std::span(reinterpret_cast<const uint8_t*>(acActionDiff.data()), acActionDiff.size()));
-    lastProcessedAction.ApplyDifferential(reader);
+    ReadActionDiff(reader, lastProcessedAction);
     aAnimationComponent.TimePoints.push_back(lastProcessedAction);
 }
 
@@ -382,7 +382,7 @@ bool AnimationSystem::Serialize(World& aWorld, const ActionEvent& aActionEvent, 
 {
     Wire::Buffer buffer;
     Wire::Buffer::Writer writer{&buffer};
-    aActionEvent.GenerateDifferential(aLastProcessedAction, writer);
+    WriteActionDiff(writer, aActionEvent, aLastProcessedAction);
     apData->assign(reinterpret_cast<const char*>(buffer.GetData()), writer.Size());
     return true;
 }

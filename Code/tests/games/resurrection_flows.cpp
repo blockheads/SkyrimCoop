@@ -3,7 +3,7 @@
 #include <actorstate/DeathActions.h>
 #include <characters/ActorDeathChangeEvent.h>
 #include <animation/ActorStateRules.h>
-#include <Messages/Relayed.h>
+#include <Structs/ActorStateMessages.h>
 #include <actorstate/ActorValuesComponent.h>
 #include <core/FormIdComponent.h>
 #include <core/LocalComponent.h>

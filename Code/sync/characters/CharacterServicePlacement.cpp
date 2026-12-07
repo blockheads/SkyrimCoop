@@ -19,8 +19,7 @@
 #include <characters/ReferenceJumpEvent.h>
 
 #include <Structs/ActionEvent.h>
-#include <Messages/NotifyReferencesMove.h>
-#include <Messages/ReferencesMoveRequest.h>
+#include <Structs/MovementMessages.h>
 #include <physics/BodyService.h>
 
 #include <ports/IActorBridge.h>
@@ -36,7 +35,6 @@
 #include <core/SessionIds.h>
 #include <core/FormIds.h>
 
-#include <Messages/Relayed.h>
 #include <animation/GraphStream.h>
 #include <travel/TravelService.h>
 #include <characters/CharacterInternal.h>

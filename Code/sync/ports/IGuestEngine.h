@@ -1,11 +1,10 @@
 #pragma once
 
 #include <crime/DetectionRules.h>
-#include <Messages/CellStateRequest.h>
-#include <Messages/DroppedItems.h>
-#include <Messages/Payloads.h>
-#include <Messages/StoryEventRequest.h>
-#include <Messages/WorldState.h>
+#include <Structs/WorldMessages.h>
+#include <Structs/ItemMessages.h>
+#include <Structs/CrimeMessages.h>
+#include <Structs/ScriptMessages.h>
 #include <core/ScriptValues.h>
 #include <Structs/BodyFrame.h>
 #include <Structs/GameId.h>

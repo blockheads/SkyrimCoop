@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Messages/CrimeMessages.h>
+#include <Structs/CrimeMessages.h>
 #include <span>
 
 class ICrimeBridge

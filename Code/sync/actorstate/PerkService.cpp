@@ -3,9 +3,8 @@
 #include <ports/IActorBridge.h>
 #include <core/DisconnectedEvent.h>
 #include <core/UpdateEvent.h>
-#include <Messages/NotifyCharacterSpawn.h>
-#include <Messages/NotifyRemoveCharacter.h>
-#include <Messages/Relayed.h>
+#include <Structs/CharacterMessages.h>
+#include <Structs/ActorStateMessages.h>
 #include <core/TransportService.h>
 #include <core/SessionIds.h>
 #include <core/Profile.h>

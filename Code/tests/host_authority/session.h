@@ -4,52 +4,27 @@
 // the peers "Lydia", 12, and "Aela", 8), each an in-process route of the host's network, joined as their games do,
 // a fake host game, messages in as the transport sends them, and what goes out captured per connection.
 // Characters are announced through it, as the games do.
+#include <core/Versions.h>
 #include <catch2/catch.hpp>
 
 #include <game/HostAuthority.h>
-#include <Messages/ContainerTransferRequest.h>
+#include <Structs/ItemMessages.h>
 #include <core/HostNetwork.h>
 #include <core/RecipeBook.h>
 
-#include <Messages/Relayed.h>
-#include <Messages/ActivateRequest.h>
-#include <Messages/SummonRequest.h>
-#include <Messages/LockChangeRequest.h>
-#include <Messages/ObjectStateRequest.h>
-#include <Messages/ConsoleCommandRequest.h>
+#include <Structs/CharacterMessages.h>
+#include <Structs/CombatMessages.h>
+#include <Structs/CrimeMessages.h>
+#include <Structs/JoinMessages.h>
+#include <Structs/MagicMessages.h>
+#include <Structs/MovementMessages.h>
+#include <Structs/ScriptMessages.h>
+#include <Structs/SessionMessages.h>
+#include <Structs/TimeMessages.h>
+#include <Structs/TravelMessages.h>
+#include <Structs/WorldMessages.h>
 #include <world/DestructionRow.h>
-#include <Messages/ContainerChangeRequest.h>
-#include <Messages/CellStateRequest.h>
-#include <Messages/NotifyWeatherChange.h>
-#include <Messages/WeatherRegionRequest.h>
-#include <Messages/WorldState.h>
-#include <Messages/NotifyTimeSettings.h>
-#include <Messages/SetTimeCommandRequest.h>
-#include <Messages/TravelMessages.h>
-#include <Messages/AnnounceCharacterRequest.h>
-#include <Messages/NotifyCharacterSpawn.h>
-#include <Messages/ReferencesMoveRequest.h>
-#include <Messages/NotifyRemoveCharacter.h>
-#include <Messages/NotifyRespawn.h>
-#include <Messages/RequestRemoveCharacter.h>
-#include <Messages/RequestRespawn.h>
-#include <Messages/NotifyInventoryChanges.h>
-#include <Messages/RelayedMessages.h>
-#include <Messages/RequestInventoryChanges.h>
-#include <Messages/NotifyChatMessageBroadcast.h>
-#include <Messages/NotifyRemoveWaypoint.h>
-#include <Messages/NotifySetWaypoint.h>
-#include <Messages/RequestRemoveWaypoint.h>
-#include <Messages/RequestSetWaypoint.h>
-#include <Messages/SendChatMessageRequest.h>
-#include <Messages/NotifyMessageFactory.h>
-#include <Messages/AuthenticationRequest.h>
-#include <Messages/AuthenticationResponse.h>
-#include <Messages/NotifyPlayerJoined.h>
-#include <Messages/NotifyStealthEye.h>
-#include <Messages/NotifyPlayerLevel.h>
-#include <Messages/NotifySettingsChange.h>
-#include <Messages/PlayerLevelRequest.h>
+#include <Wire/NotifyMessageFactory.h>
 #include <BuildVersion.h>
 
 #include <map>
@@ -63,7 +38,7 @@ constexpr ConnectionId_t kHost = 1;
 constexpr ConnectionId_t kPeer = 2;
 constexpr ConnectionId_t kOtherPeer = 3;
 // The host's Skyrim 1.6.1170 with SKSE 2.2.6.
-constexpr GameVersions kHostGame{GameVersions::Pack(1, 6, 1170), GameVersions::Pack(2, 2, 6)};
+constexpr GameVersions kHostGame{Versions::Pack(1, 6, 1170), Versions::Pack(2, 2, 6)};
 
 // The host's plugins: Skyrim.esm, Update.esm, a light ccBGSSSE001-Fish.esm.
 inline Mods HostPlugins()

@@ -16,5 +16,4 @@ struct Perks
     bool operator==(const Perks&) const noexcept = default;
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Wire::List(Ranks, kMaxEntries), Wire::List(Spells, kMaxEntries)); }
 
-    COOP_SERIALIZE_FIELDS
 };

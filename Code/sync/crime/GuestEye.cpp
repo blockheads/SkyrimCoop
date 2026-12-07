@@ -1,7 +1,7 @@
 #include <crime/GuestEye.h>
 
 #include <ports/IGuestEngine.h>
-#include <Messages/NotifyStealthEye.h>
+#include <Structs/CrimeMessages.h>
 
 GuestEye::GuestEye(entt::dispatcher& aDispatcher, IGuestEngine& aEngine) noexcept
     : m_engine(aEngine)

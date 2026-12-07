@@ -2,8 +2,7 @@
 
 #include <network/ENetInterface.h>
 
-#include <Messages/DroppedItems.h>
-#include <Messages/RelayedMessages.h>
+#include <Structs/ItemMessages.h>
 
 #include <map>
 #include <utility>

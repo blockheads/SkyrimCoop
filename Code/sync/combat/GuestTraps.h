@@ -1,7 +1,7 @@
 #pragma once
 
 #include <core/Listen.h>
-#include <Messages/RelayedMessages.h>
+#include <Structs/CombatMessages.h>
 #include <NoCopyMove.h>
 #include <Structs/GameId.h>
 

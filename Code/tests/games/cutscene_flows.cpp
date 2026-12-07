@@ -2,7 +2,6 @@
 // and a leaver's cutscene gives back what it held.
 #include "Fixtures.h"
 #include <characters/CopyAiStateEvent.h>
-#include <Messages/Relayed.h>
 #include <core/FormIdComponent.h>
 #include <core/LocalComponent.h>
 #include <core/PlayerComponent.h>

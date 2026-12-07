@@ -6,9 +6,8 @@
 #include <core/HostRouter.h>
 #include <movement/SnapshotAge.h>
 
-#include <Messages/EnterCellRequest.h>
-#include <Messages/TravelMessages.h>
-#include <Structs/GridCellCoords.h>
+#include <Structs/TravelMessages.h>
+#include <core/GridCells.h>
 
 HostArrivals::HostArrivals(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& acPlayers, HostCharacters& aCharacters) noexcept
     : m_network(aNetwork)
@@ -118,8 +117,8 @@ bool HostArrivals::At(const NotifyPartyTravel& acPlace, const EnterCellRequest& 
     if (!acArrival.WorldSpaceId)
         return !acPlace.WorldSpaceId && acArrival.CellId == acPlace.CellId;
     return acArrival.WorldSpaceId == acPlace.WorldSpaceId &&
-           GridCellCoords::IsCellInGridCell(GridCellCoords::CalculateGridCellCoords(acArrival.Position),
-                                            GridCellCoords::CalculateGridCellCoords(acPlace.Position));
+           GridCells::InLoadedGrid(GridCells::At(acArrival.Position),
+                                            GridCells::At(acPlace.Position));
 }
 
 void HostArrivals::BringToParty(ConnectionId_t aPlayer) noexcept
@@ -164,8 +163,8 @@ bool HostArrivals::InHostGrid(const Vector3_NetQuantize& acPosition) const noexc
     const auto cHostPlace = m_places.find(cHost);
     if (!cpRecord || cHostPlace == m_places.end() || !cHostPlace->second.WorldSpaceId)
         return true;
-    return GridCellCoords::IsCellInGridCell(GridCellCoords::CalculateGridCellCoords(acPosition),
-                                            GridCellCoords::CalculateGridCellCoords(cpRecord->Position));
+    return GridCells::InLoadedGrid(GridCells::At(acPosition),
+                                            GridCells::At(cpRecord->Position));
 }
 
 std::optional<NotifyPartyTravel> HostArrivals::CharacterPlace(uint32_t aSessionId) const noexcept
@@ -201,8 +200,8 @@ void HostArrivals::OnTravelQueued(const PartyTravelRequest& acRequest, Connectio
 {
     if (!m_characters.PlayerCharacterOf(aSender))
         return;
-    m_partyTravel = acRequest.Destination;
-    m_announced[aSender] = acRequest.Destination;
+    m_partyTravel = MessageFrom<NotifyPartyTravel>(acRequest);
+    m_announced[aSender] = *m_partyTravel;
     m_players.SendToOthers(*m_partyTravel, aSender, Net::kReliableNoNagle);
 }
 
@@ -210,9 +209,9 @@ void HostArrivals::OnPartySummon(const PartySummonRequest& acRequest, Connection
 {
     if (!m_characters.PlayerCharacterOf(aSender))
         return;
-    m_partyTravel = acRequest.Destination;
+    m_partyTravel = MessageFrom<NotifyPartyTravel>(acRequest);
     NotifyPartySummon summon;
-    summon.Destination = acRequest.Destination;
+    summon.Destination = acRequest;
     summon.Username = m_players.PlayerNameOf(aSender);
     m_players.SendToOthers(summon, aSender, Net::kReliableNoNagle);
     spdlog::info("HostArrivals: {:x} brought the party to cell {:x}:{:x}", aSender, summon.Destination.CellId.ModId,

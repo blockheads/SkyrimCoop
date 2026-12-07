@@ -68,7 +68,7 @@ struct JoinBridge::Worker
 
     void Run() noexcept
     {
-        Base::SetCurrentThreadName("SkyrimCoop saves");
+        Base::SetThreadName(GetCurrentThread(), "SkyrimCoop saves");
         for (;;)
         {
             std::unique_lock lock(Lock);

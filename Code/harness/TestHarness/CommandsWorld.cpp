@@ -17,6 +17,7 @@
 #include <core/FormIds.h>
 #include <Forms/AlchemyItem.h>
 #include <core/ItemIds.h>
+#include <core/RecipeBook.h>
 #include <Papyrus/GuestScripts.h>
 #include <ports/IActorBridge.h>
 #include <ports/IFormBridge.h>
@@ -643,7 +644,7 @@ nlohmann::json RecipeOf(Harness&, const nlohmann::json& acRequest)
     auto effects = nlohmann::json::array();
     for (const auto& cEffect : cRecipe->Effects)
         effects.push_back({{"effect", ToGame(cEffect.EffectId)}, {"magnitude", cEffect.Magnitude}, {"duration", cEffect.Duration}});
-    return {{"ok", true}, {"id", cRecipe->Id().BaseId}, {"poison", cRecipe->IsPoison}, {"effects", effects}};
+    return {{"ok", true}, {"id", RecipeId(*cRecipe).BaseId}, {"poison", cRecipe->IsPoison}, {"effects", effects}};
 }
 
 // An item with its extra data as the commands read and write it: base and enchantment (and poison) form ids, health

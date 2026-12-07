@@ -4,8 +4,9 @@
 #include <NoCopyMove.h>
 #include <core/MainLoopTasks.h>
 #include <animation/ObjectAnimations.h>
-#include <Messages/RelayedMessages.h>
-#include <Messages/WorldState.h>
+#include <Structs/ItemMessages.h>
+#include <Structs/ScriptMessages.h>
+#include <Structs/WorldMessages.h>
 #include <Structs/ScriptValue.h>
 
 #include <chrono>

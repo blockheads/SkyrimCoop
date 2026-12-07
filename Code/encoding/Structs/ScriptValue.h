@@ -1,7 +1,7 @@
 #pragma once
 
 #include <Structs/GameId.h>
-#include <Wire/Buffer.h>
+#include <Wire/Archive.h>
 
 #include <optional>
 #include <string>
@@ -11,24 +11,6 @@
 
 // A Papyrus value: None, a number, a bool, a string or a form (as TForm: this game's, or the session's).
 template <class TForm> using ScriptValueOf = std::variant<std::monostate, int32_t, float, bool, std::string, TForm>;
-
-// The value with its form made a TTo (aToForm: none when it cannot be), the rest as it is.
-template <class TTo, class TFrom, class TToForm>
-std::optional<ScriptValueOf<TTo>> MapForm(const ScriptValueOf<TFrom>& acValue, TToForm&& aToForm) noexcept
-{
-    return std::visit(
-        [&aToForm]<class T>(const T& acAlternative) -> std::optional<ScriptValueOf<TTo>> {
-            if constexpr (std::is_same_v<T, TFrom>)
-            {
-                if (auto form = aToForm(acAlternative))
-                    return ScriptValueOf<TTo>{std::in_place_type<TTo>, *form};
-                return std::nullopt;
-            }
-            else
-                return ScriptValueOf<TTo>{std::in_place_type<T>, acAlternative};
-        },
-        acValue);
-}
 
 // An actor in the session (its session id), else a form from the game's data (its GameId).
 struct ScriptForm
@@ -80,19 +62,22 @@ template <class TForm> struct ScriptCallOf
 {
     bool operator==(const ScriptCallOf&) const noexcept = default;
 
+    // A native takes a handful; anything past it is a corrupt message.
+    static constexpr uint64_t kMaxArguments = 16;
+
     std::string Class{};
     std::string Function{};
     ScriptValueOf<TForm> Self{};
     std::vector<ScriptValueOf<TForm>> Arguments{};
+
+    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Class, Function, Self, Wire::List(Arguments, kMaxArguments)); }
 };
 
 // A call as the session carries it, and as one game's script makes it.
 using ScriptCall = ScriptCallOf<ScriptForm>;
 using LocalCall = ScriptCallOf<LocalForm>;
 
-void SerializeScriptValue(Wire::Buffer::Writer& aWriter, const ScriptValue& acValue) noexcept;
-// False: a kind this build does not know, so nothing after it can be read.
-bool DeserializeScriptValue(Wire::Buffer::Reader& aReader, ScriptValue& aValue) noexcept;
-
-void SerializeScriptCall(Wire::Buffer::Writer& aWriter, const ScriptCall& acCall) noexcept;
-void DeserializeScriptCall(Wire::Buffer::Reader& aReader, ScriptCall& aCall) noexcept;
+// The codec (Wire/ScriptValueCodec.cpp): its kind's index in 8 bits, then its value (an integer zero-extended); a kind
+// this build does not know fails the read.
+void WriteValue(Wire::Buffer::Writer& aWriter, const ScriptValue& acValue) noexcept;
+void ReadValue(Wire::Buffer::Reader& aReader, ScriptValue& aValue) noexcept;

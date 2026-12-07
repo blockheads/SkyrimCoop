@@ -11,15 +11,18 @@
 #include <tools/IDevToolsBridge.h>
 #include <tools/DevCommands.h>
 #include <crime/CrimeService.h>
-#include <Messages/ContainerTransferRequest.h>
+#include <Structs/ItemMessages.h>
 #include <items/Overrides.h>
 
 #include "FakeHostEngine.h"
 #include <ports/IActorBridge.h>
-#include <Messages/ReferencesMoveRequest.h>
-#include <Messages/Relayed.h>
+#include <Structs/MovementMessages.h>
+#include <Structs/CombatMessages.h>
+#include <Structs/MagicMessages.h>
+#include <Structs/ScriptMessages.h>
+#include <Structs/TimeMessages.h>
+#include <Structs/WorldMessages.h>
 #include <core/ScriptValues.h>
-#include <Messages/SummonRequest.h>
 #include <core/CreatedIds.h>
 #include <core/FormIds.h>
 #include <core/SessionIds.h>

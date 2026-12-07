@@ -2,7 +2,7 @@
 
 #include <ports/IPlayerBridge.h>
 #include <core/UpdateEvent.h>
-#include <Messages/NotifyPartyTravel.h>
+#include <Structs/TravelMessages.h>
 #include <core/World.h>
 
 #include <algorithm>

@@ -1,7 +1,8 @@
 #pragma once
 
 #include <NoCopyMove.h>
-#include <Messages/RelayedMessages.h>
+#include <Structs/ActorStateMessages.h>
+#include <Structs/CharacterMessages.h>
 #include <Structs/ActorValues.h>
 #include <map>
 #include <optional>

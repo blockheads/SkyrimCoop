@@ -26,7 +26,8 @@
 #include <core/SessionIds.h>
 #include <core/FormIds.h>
 
-#include <Messages/Relayed.h>
+#include <Structs/CharacterMessages.h>
+#include <Structs/MountMessages.h>
 #include <animation/GraphStream.h>
 #include <characters/CharacterInternal.h>
 
@@ -43,7 +44,7 @@ MountService::MountService(World& aWorld, entt::dispatcher& aDispatcher, Transpo
         [this](uint32_t aFormId) -> std::optional<std::string> {
             if (aFormId != m_playerBridge.GetPlayerFormId() || !m_boardedMount)
                 return std::nullopt;
-            return ToPartBytes(RidePart{m_world.GetFrameTick(), m_boardedMount});
+            return Wire::ToBytes(RidePart{m_world.GetFrameTick(), m_boardedMount});
         });
     Listen<MountEvent, &MountService::OnMountEvent>(m_connections, aDispatcher, this);
     Listen<NotifyMount, &MountService::OnNotifyMount>(m_connections, aDispatcher, this);
@@ -337,7 +338,7 @@ void MountService::OnNotifyBoard(const NotifyBoard& acMessage) noexcept
     }
     spdlog::info("Board {:X}: on as a passenger", cMount);
     m_boardedMount = acMessage.MountId;
-    m_world.ctx().at<CopyRecords>().Declare(m_characters.CharacterId(), RecordKind::kRide, ToPartBytes(RidePart{m_world.GetFrameTick(), m_boardedMount}));
+    m_world.ctx().at<CopyRecords>().Declare(m_characters.CharacterId(), RecordKind::kRide, Wire::ToBytes(RidePart{m_world.GetFrameTick(), m_boardedMount}));
 }
 
 // Our player is no passenger now (off, or driving it): its copies stop being seated by its Ride part.
@@ -345,7 +346,7 @@ void MountService::LeaveBoard() noexcept
 {
     m_boardedMount = 0;
     if (m_characters.CharacterId())
-        m_world.ctx().at<CopyRecords>().Declare(m_characters.CharacterId(), RecordKind::kRide, ToPartBytes(RidePart{m_world.GetFrameTick(), 0}));
+        m_world.ctx().at<CopyRecords>().Declare(m_characters.CharacterId(), RecordKind::kRide, Wire::ToBytes(RidePart{m_world.GetFrameTick(), 0}));
 }
 
 // A passenger's copy seated on its horse once both are here (R5) and its stream reached its owner's quick get-on;
@@ -355,7 +356,7 @@ std::vector<uint32_t> MountService::ApplyRide(uint32_t aId, const std::string& a
     m_dueRides.erase(aId);
     RidePart part;
     const uint32_t cRider = m_characters.FormOfSession(aId);
-    if (!FromPartBytes(acBytes, part) || !part.Mount || !cRider || !m_actorBridge.IsActorCopy(cRider))
+    if (!Wire::FromBytes(acBytes, part) || !part.Mount || !cRider || !m_actorBridge.IsActorCopy(cRider))
         return {};
     const uint32_t cMount = m_characters.FormOfSession(part.Mount);
     if (!cMount)

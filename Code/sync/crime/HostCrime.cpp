@@ -2,6 +2,7 @@
 #include <characters/HostCharacters.h>
 #include <crime/HostCrime.h>
 #include <crime/HostCrimeGame.h>
+#include <crime/CrimeRules.h>
 #include <core/HostNetwork.h>
 #include <core/HostPlayers.h>
 
@@ -14,7 +15,7 @@ HostCrime::HostCrime(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlaye
 
 void HostCrime::OnRequest(const CrimeRequest& aRequest, ConnectionId_t aSender) noexcept
 {
-    if (!m_players.IsPlayer(aSender) || aSender == m_players.Host() || !m_game.JudgeCrime || !aRequest.IsValid() ||
+    if (!m_players.IsPlayer(aSender) || aSender == m_players.Host() || !m_game.JudgeCrime || !CrimeRules::ValidRequest(aRequest) ||
         aRequest.Sequence <= m_sequences[aSender])
         return;
     const auto actor = m_characters.PlayerCharacterOf(aSender);

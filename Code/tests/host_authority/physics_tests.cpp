@@ -469,7 +469,7 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
 
     RecordRequest rested;
     rested.Id = cGuest;
-    rested.Part = {RecordKind::kRagdoll, 1, ToPartBytes(RagdollPart{.Tick = 1050, .Rests = {{.Key = cBone, .Position = {10.f, 0.f, 100.f}}}})};
+    rested.Part = {RecordKind::kRagdoll, 1, Wire::ToBytes(RagdollPart{.Tick = 1050, .Rests = {{.Key = cBone, .Position = {10.f, 0.f, 100.f}}}})};
     session.Receive(kPeer, rested);
 
     session.Outbox.clear();
@@ -494,7 +494,7 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
 
         RecordRequest olderRest;
         olderRest.Id = cGuest;
-        olderRest.Part = {RecordKind::kRagdoll, 2, ToPartBytes(RagdollPart{.Tick = 1090, .Rests = {{.Key = cBone, .Position = {10.f, 0.f, 100.f}}}})};
+        olderRest.Part = {RecordKind::kRagdoll, 2, Wire::ToBytes(RagdollPart{.Tick = 1090, .Rests = {{.Key = cBone, .Position = {10.f, 0.f, 100.f}}}})};
         session.Receive(kPeer, olderRest);
 
         session.Outbox.clear();
@@ -512,7 +512,7 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
 
         RecordRequest lateRest;
         lateRest.Id = cGuest;
-        lateRest.Part = {RecordKind::kRagdoll, 2, ToPartBytes(RagdollPart{.Tick = 1670, .Rests = {{.Key = cBone, .Position = {10.f, 0.f, 100.f}}}})};
+        lateRest.Part = {RecordKind::kRagdoll, 2, Wire::ToBytes(RagdollPart{.Tick = 1670, .Rests = {{.Key = cBone, .Position = {10.f, 0.f, 100.f}}}})};
         session.Receive(kPeer, lateRest);
 
         session.Outbox.clear();
@@ -536,7 +536,7 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         invalidRest.Id = cActor;
         invalidRest.Part = {RecordKind::kRagdoll,
                             1,
-                            ToPartBytes(RagdollPart{
+                            Wire::ToBytes(RagdollPart{
                                 .Tick = 1050,
                                 .Rests = {{.Key = cForeignBone, .Position = {10.f, 0.f, 100.f}}, {.Key = kLadle, .Position = {10.f, 0.f, 100.f}}},
                             })};
@@ -573,7 +573,7 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
 
         RecordRequest settled;
         settled.Id = cCorpse;
-        settled.Part = {RecordKind::kRagdoll, 1, ToPartBytes(RagdollPart{.Tick = 1750, .Rests = {{.Key = cCorpseBone, .Position = {17.f, 0.f, 100.f}}}})};
+        settled.Part = {RecordKind::kRagdoll, 1, Wire::ToBytes(RagdollPart{.Tick = 1750, .Rests = {{.Key = cCorpseBone, .Position = {17.f, 0.f, 100.f}}}})};
         corpseSession.Receive(kPeer, settled);
 
         corpseSession.Outbox.clear();
@@ -695,7 +695,7 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         settledSession.Frame(4616);
         RecordRequest settled;
         settled.Id = cActor;
-        settled.Part = {RecordKind::kRagdoll, 1, ToPartBytes(RagdollPart{.Tick = 4650, .Rests = {{.Key = cActorBone, .Position = {30.f, 0.f, 100.f}}}})};
+        settled.Part = {RecordKind::kRagdoll, 1, Wire::ToBytes(RagdollPart{.Tick = 4650, .Rests = {{.Key = cActorBone, .Position = {30.f, 0.f, 100.f}}}})};
         settledSession.Receive(kPeer, settled);
 
         // Delayed rest from the timed-out drag (HoldSeq 1, AuthSeq 1) must not reach host playback,
@@ -767,7 +767,7 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         ownerWakeSession.Frame(1036);
         RecordRequest ownerSettled;
         ownerSettled.Id = cActor;
-        ownerSettled.Part = {RecordKind::kRagdoll, 1, ToPartBytes(RagdollPart{.Tick = 1050, .Rests = {{.Key = cActorBone, .Position = {11.f, 0.f, 100.f}}}})};
+        ownerSettled.Part = {RecordKind::kRagdoll, 1, Wire::ToBytes(RagdollPart{.Tick = 1050, .Rests = {{.Key = cActorBone, .Position = {11.f, 0.f, 100.f}}}})};
         ownerWakeSession.Receive(kPeer, ownerSettled);
 
         ownerWakeSession.Receive(kOtherPeer, StateOf(1100, 20.f, 0, 1, true, false, cActorBone));
@@ -806,7 +806,7 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         // preserving the release row so kNone notices keep streaming until the 2-second window expires.
         RecordRequest olderRest;
         olderRest.Id = cActor;
-        olderRest.Part = {RecordKind::kRagdoll, 1, ToPartBytes(RagdollPart{.Tick = 900, .Rests = {{.Key = cActorBone, .Position = {11.f, 0.f, 100.f}}}})};
+        olderRest.Part = {RecordKind::kRagdoll, 1, Wire::ToBytes(RagdollPart{.Tick = 900, .Rests = {{.Key = cActorBone, .Position = {11.f, 0.f, 100.f}}}})};
         releasedSession.Receive(kPeer, olderRest);
 
         releasedSession.Outbox.clear();
@@ -849,7 +849,7 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
 
         RecordRequest lateRest;
         lateRest.Id = cActor;
-        lateRest.Part = {RecordKind::kRagdoll, 2, ToPartBytes(RagdollPart{.Tick = 6550, .Rests = {{.Key = cActorBone, .Position = {11.f, 0.f, 100.f}}}})};
+        lateRest.Part = {RecordKind::kRagdoll, 2, Wire::ToBytes(RagdollPart{.Tick = 6550, .Rests = {{.Key = cActorBone, .Position = {11.f, 0.f, 100.f}}}})};
         releasedSession.Receive(kPeer, lateRest);
 
         releasedSession.Outbox.clear();
@@ -921,7 +921,7 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
 
         RecordRequest ownerSettled;
         ownerSettled.Id = cActor;
-        ownerSettled.Part = {RecordKind::kRagdoll, 1, ToPartBytes(RagdollPart{.Tick = 1050, .Rests = {{.Key = cActorBone, .Position = {10.f, 0.f, 100.f}}}})};
+        ownerSettled.Part = {RecordKind::kRagdoll, 1, Wire::ToBytes(RagdollPart{.Tick = 1050, .Rests = {{.Key = cActorBone, .Position = {10.f, 0.f, 100.f}}}})};
         refusedDragSession.Receive(kPeer, ownerSettled);
 
         refusedDragSession.Outbox.clear();

@@ -1,0 +1,11 @@
+time	op	id	rva	item
+2026-12-07T15:07:21Z	read	69066	0xeaed40	{"name": "coop_setThreadName"}
+2026-12-07T15:07:22Z	read	68261	0xce40a0	{"name": "BSThread::sub_68261"}
+2026-12-07T15:07:22Z	read	69554	0xec3870	{"name": "BSWin32TaskletManager::GetSingleton"}
+2026-12-07T15:07:42Z	read	67734	0xcd00d0	{"name": "sub_140CD00D0"}
+2026-12-07T15:07:52Z	name	68261	0xce40a0	{"addr": "0x140ce40a0", "name": "BSThread__StartThread"}
+2026-12-07T15:07:52Z	name	69066	0xeaed40	{"addr": "0x140eaed40", "name": "BSThreadUtils__SetThreadName"}
+2026-12-07T15:07:52Z	name	69605	0xec4f30	{"addr": "0x140ec4f30", "name": "BSWin32TaskletManager__ctor"}
+2026-12-07T15:07:57Z	comment	68261	0xce40a0	{"addr": "0x140ce40a0", "comment": "[re]\nAddressLib ID 68261\nSkyrimCoop: hooked by Hook_BSThread_Initialize as BSThread_Initialize (Code/engine/BSSystem/BSThread.cpp:52)\nBSThread::StartThread(this, stackSize): if no thread yet, CreateThread suspended into this+0x30/+0x40, priority -1, resume. Returns true if it created one. Callers still pass a debug name in r8 (e.g. \"LibAudioUpdate\" from sub_140CD00D0) though the body never reads it; our hook uses that r8 name."}
+2026-12-07T15:07:57Z	comment	69066	0xeaed40	{"addr": "0x140eaed40", "comment": "[re]\nAddressLib ID 69066\nSkyrimCoop: data as setThreadName (Code/engine/BSSystem/BSThread.cpp:54)\nBSThreadUtils::SetThreadName(threadId, name): the old MSVC naming trick, RaiseException 0x406D1388 with THREADNAME_INFO; only a debugger attached sees it. 6 callers, fewer than StartThread's 16. Our Hooks::Jump replaces it with SetThreadDescription."}
+2026-12-07T15:07:57Z	comment		0xec38d3	{"addr": "0x140ec38d3", "comment": "BSWin32TaskletManager ctor (6 threads); GetSingleton+0x63, SwapCall'd by Hook_Construct_TaskletManager (Code/engine/BSSystem/BSTaskletManager.cpp) to name the tasklet threads."}

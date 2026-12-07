@@ -26,7 +26,6 @@ struct ActorWhereabouts
             aArchive(CellId, WorldSpaceId, Position, Heading);
     }
 
-    COOP_SERIALIZE_FIELDS
 
     State Where{State::kUnknown};
     GameId CellId{};

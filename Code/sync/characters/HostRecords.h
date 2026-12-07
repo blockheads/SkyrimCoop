@@ -2,7 +2,9 @@
 
 #include <network/ENetInterface.h>
 #include <NoCopyMove.h>
-#include <Messages/RelayedMessages.h>
+#include <Structs/CharacterMessages.h>
+#include <Structs/JoinMessages.h>
+#include <Structs/ScriptMessages.h>
 #include <Structs/RecordPart.h>
 
 #include <functional>

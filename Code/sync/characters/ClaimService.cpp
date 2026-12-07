@@ -9,7 +9,7 @@
 #include <core/DisconnectedEvent.h>
 #include <core/UpdateEvent.h>
 #include <animation/GraphStream.h>
-#include <Messages/Relayed.h>
+#include <Structs/CharacterMessages.h>
 #include <characters/CharacterService.h>
 #include <core/TransportService.h>
 #include <core/SessionIds.h>

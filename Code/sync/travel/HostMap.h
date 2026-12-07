@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Messages/NotifySetWaypoint.h>
+#include <Structs/TravelMessages.h>
 #include <NoCopyMove.h>
 #include <network/ENetInterface.h>
 

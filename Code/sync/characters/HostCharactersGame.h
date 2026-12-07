@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Messages/NotifyCharacterSpawn.h>
+#include <Structs/CharacterMessages.h>
 #include <Structs/GameId.h>
 #include <Structs/PlayerRecord.h>
 

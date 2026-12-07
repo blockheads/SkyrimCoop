@@ -3,15 +3,15 @@
 #include <glm/vec3.hpp>
 #include "Structs/Inventory.h"
 #include "Structs/ActorData.h"
-#include <Messages/AnnounceCharacterRequest.h>
-#include <Messages/NotifyCharacterSpawn.h>
-#include <Messages/NotifyRespawn.h>
+#include <Structs/CharacterMessages.h>
 #include <Structs/ActorWhereabouts.h>
 #include <NoCopyMove.h>
 #include <core/MainLoopTasks.h>
 #include <atomic>
 #include <memory>
-#include <Messages/RelayedMessages.h>
+#include <Structs/ItemMessages.h>
+#include <Structs/MovementMessages.h>
+#include <Structs/SessionMessages.h>
 
 struct ActorAddedEvent;
 struct ActorRemovedEvent;

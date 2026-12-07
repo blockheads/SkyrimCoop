@@ -5,7 +5,8 @@
 #include <core/RemoteComponent.h>
 #include <physics/BodyService.h>
 #include <physics/GuestBodies.h>
-#include <Messages/Relayed.h>
+#include <Structs/PhysicsMessages.h>
+#include <Structs/WorldMessages.h>
 #include <physics/BodyPlayback.h>
 #include <physics/BodyPrediction.h>
 #include <physics/BodyTolerances.h>
@@ -748,7 +749,7 @@ SCENARIO("A guest joining beside a host corpse sees it lie as the host's", "[phy
     const auto cRestsHeld = [&] {
         RagdollPart part;
         const auto* pPart = party.Host().ctx().at<CopyRecords>().Find(cSession, RecordKind::kRagdoll);
-        return pPart && FromPartBytes(pPart->Bytes, part) ? part.Rests.size() : 0;
+        return pPart && Wire::FromBytes(pPart->Bytes, part) ? part.Rests.size() : 0;
     };
     REQUIRE(cRestsHeld() == kRagdollBodies);
     // Woken again (a kick), its rest is gone until it lies still once more: a spawn meanwhile gets none.
@@ -1057,7 +1058,7 @@ SCENARIO("A late-joining guest can drag a host NPC's corpse another guest alread
     const uint64_t cRestTick = std::max(party.Guest(1).GetTransport().GetTick(), party.Guest(1).GetFrameTick()) + 1;
     party.As(party.Guest(1), [&] {
         lateRecords.Take(cSession, {RecordKind::kRagdoll, ++ragdollVersion,
-                                    ToPartBytes(RagdollPart{.Tick = cRestTick, .Rests = {{.Key = cBone0, .Position = cOwnerPose}}})});
+                                    Wire::ToBytes(RagdollPart{.Tick = cRestTick, .Rests = {{.Key = cBone0, .Position = cOwnerPose}}})});
     });
     // Until it is due at the copy's time, late still simulating.
     party.Until([&] {
@@ -1116,7 +1117,7 @@ SCENARIO("A late-joining guest can drag a host NPC's corpse another guest alread
     ragdollVersion = lateRecords.Find(cSession, RecordKind::kRagdoll) ? lateRecords.Find(cSession, RecordKind::kRagdoll)->Version : 0;
     party.As(party.Guest(1), [&] {
         REQUIRE(lateRecords.Take(cSession, {RecordKind::kRagdoll, ++ragdollVersion,
-                                            ToPartBytes(RagdollPart{.Tick = cDelayedRestTick, .Rests = {{.Key = cBone0, .Position = cDelayedRejectPose}}})}));
+                                            Wire::ToBytes(RagdollPart{.Tick = cDelayedRestTick, .Rests = {{.Key = cBone0, .Position = cDelayedRejectPose}}})}));
     });
     const auto cRejectWaitStart = GameClock::Now();
     for (int i = 1; i <= 15; ++i)
@@ -1167,7 +1168,7 @@ SCENARIO("A late-joining guest can drag a host NPC's corpse another guest alread
     ragdollVersion = lateRecords.Find(cSession, RecordKind::kRagdoll) ? lateRecords.Find(cSession, RecordKind::kRagdoll)->Version : 0;
     party.As(party.Guest(1), [&] {
         REQUIRE(lateRecords.Take(cSession, {RecordKind::kRagdoll, ++ragdollVersion,
-                                            ToPartBytes(RagdollPart{.Tick = cBufferedTick, .Rests = {{.Key = cBone0, .Position = cStaleBufferedPose}}})}));
+                                            Wire::ToBytes(RagdollPart{.Tick = cBufferedTick, .Rests = {{.Key = cBone0, .Position = cStaleBufferedPose}}})}));
     });
 
     NotifyBodyStates ownConfirm{};
@@ -2869,7 +2870,7 @@ SCENARIO("A guest's resting ragdoll does not spike the host's copy clock", "[phy
         party.FrameAt(cWakeStart, frame * cFrameMs);
     uint32_t ragdollVersion = hostRecords.Find(cSession, RecordKind::kRagdoll) ? hostRecords.Find(cSession, RecordKind::kRagdoll)->Version : 0;
     party.As(party.Host(), [&] {
-        hostRecords.Take(cSession, {RecordKind::kRagdoll, ++ragdollVersion, ToPartBytes(RagdollPart{.Tick = cMoveTick + 50})});
+        hostRecords.Take(cSession, {RecordKind::kRagdoll, ++ragdollVersion, Wire::ToBytes(RagdollPart{.Tick = cMoveTick + 50})});
         party.Host().GetDispatcher().trigger(moving);
     });
     CHECK(party.Host().GetCopyClock().Network() < 100);
@@ -2882,7 +2883,7 @@ SCENARIO("A guest's resting ragdoll does not spike the host's copy clock", "[phy
     olderMoving.Tick = cRestTick - 400;
     party.As(party.Host(), [&] {
         hostRecords.Take(cSession, {RecordKind::kRagdoll, ++ragdollVersion,
-                                    ToPartBytes(RagdollPart{.Tick = cRestTick, .Rests = {{.Key = cHead, .Position = {20.f, 20.f, 40.f}}}})});
+                                    Wire::ToBytes(RagdollPart{.Tick = cRestTick, .Rests = {{.Key = cHead, .Position = {20.f, 20.f, 40.f}}}})});
         party.Host().GetDispatcher().trigger(olderMoving);
     });
     CHECK(party.Host().GetCopyClock().Network() < 100);

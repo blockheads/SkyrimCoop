@@ -1,8 +1,7 @@
 #pragma once
 
 #include <core/Listen.h>
-#include <Messages/Payloads.h>
-#include <Messages/RelayedMessages.h>
+#include <Structs/CharacterMessages.h>
 
 #include <NoCopyMove.h>
 

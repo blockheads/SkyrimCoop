@@ -4,8 +4,8 @@
 
 #include <items/HostPartyItems.h>
 
-#include <Messages/NotifyChatMessageBroadcast.h>
-#include <Messages/RequestInventoryChanges.h>
+#include <Structs/SessionMessages.h>
+#include <Structs/ItemMessages.h>
 
 namespace
 {

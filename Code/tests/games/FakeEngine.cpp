@@ -1,3 +1,4 @@
+#include <core/SystemQuestBlob.h>
 #include <GameClock.h>
 #include <CriticalStageRules.h>
 #include <animation/DeferredClips.h>
@@ -69,7 +70,7 @@
 #include <travel/RemoveWaypointEvent.h>
 #include <travel/SetWaypointEvent.h>
 #include <time/TimeScaleEvent.h>
-#include <Structs/GridCellCoords.h>
+#include <core/GridCells.h>
 #include <scripts/PartyNatives.h>
 #include <scripts/SystemQuests.h>
 #include <scripts/SystemQuestLearnedEvent.h>
@@ -500,19 +501,19 @@ std::string FakeEngine::ReadSystemQuests() const
     }
     for (const uint32_t cGlobal : SystemQuestList.Globals())
         state.Globals.push_back({GameId(0, cGlobal), Globals.contains(cGlobal) ? Globals.at(cGlobal) : 0.f});
-    return state.Encode();
+    return SystemQuestBlob::Encode(state);
 }
 
 void FakeEngine::ApplySystemQuests(std::string_view aState)
 {
-    const auto cState = SystemQuestState::Decode(aState);
+    const auto cState = SystemQuestBlob::Decode(aState);
     for (const uint32_t cQuest : SystemQuestList.All())
     {
         // As SystemQuests::ApplyState: the save's instance (the host's player's) goes; this player's comes back, or
         // its scripts start over.
         QuestVariables.erase(cQuest);
         QuestTimers.erase(cQuest);
-        const SystemQuestState::Quest* cpKept = cState ? cState->Find(GameId(0, cQuest)) : nullptr;
+        const SystemQuestState::Quest* cpKept = cState ? SystemQuestBlob::Find(*cState, GameId(0, cQuest)) : nullptr;
         if (!cpKept)
             continue;
         for (const SystemQuestState::Variable& cVariable : cpKept->Variables)

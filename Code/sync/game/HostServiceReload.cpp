@@ -12,7 +12,7 @@
 #include <join/JoinService.h>
 #include <core/Profile.h>
 #include <core/SessionNoticeEvent.h>
-#include <Messages/AuthenticationResponse.h>
+#include <Structs/JoinMessages.h>
 #include <game/HostAuthority.h>
 #include <dialogue/HostConversation.h>
 #include <core/HostNetwork.h>

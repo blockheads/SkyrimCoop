@@ -4,7 +4,7 @@
 #include <tools/IBugReportBridge.h>
 #include <tools/ReportPaths.h>
 #include <core/SessionNoticeEvent.h>
-#include <Messages/Relayed.h>
+#include <Structs/ToolMessages.h>
 #include <core/RunnerService.h>
 #include <core/World.h>
 

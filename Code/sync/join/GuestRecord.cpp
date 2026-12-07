@@ -10,8 +10,8 @@
 #include <core/MenuEvent.h>
 #include <core/SessionLeavingEvent.h>
 #include <core/UpdateEvent.h>
-#include <Messages/JoinMessages.h>
-#include <Messages/Relayed.h>
+#include <Structs/JoinMessages.h>
+#include <Structs/ItemMessages.h>
 #include <join/JoinService.h>
 #include <core/TransportService.h>
 #include <core/World.h>

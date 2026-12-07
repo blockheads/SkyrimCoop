@@ -134,7 +134,8 @@ Code/
 │   ├── <feature>/       # Its service, its Host* (host only) and Guest* (guest only) files, events, components, port
 │   └── ports/           # The ports every feature shares (IActorBridge, IHostEngine, IGuestEngine)
 ├── harness/             # TestHarness/ (what scripts/coop_harness drives) and HotReload/; test builds only
-├── encoding/            # Messages (Messages/), shared structs (Structs/), the wire buffer (Wire/), opcodes
+├── encoding/            # Structs/ (shared structs, and each feature's messages: <Feature>Messages.h), Wire/ (buffer,
+│                        # archive, the message base and factories), Opcodes.h
 ├── network/             # The enet transport (Net::Server under HostNetwork, Net::Client under TransportService)
 ├── common/, base/       # Build version, DateTime, NO_COPY_MOVE; rpmalloc as global new/delete, thread names
 ├── hotreload/           # Hot reload's loader
@@ -159,10 +160,12 @@ the host's own game: the same, over an in-process route instead of enet
 
 ### Adding a message
 
-1. A request and notification carrying the same payload: the payload in `Messages/Payloads.h` and a `using` line each in
-   `Messages/RelayedMessages.h` (`Relayed<Payload, Opcode>`). Otherwise its own struct in `Code/encoding/Messages/`
-   (`struct X final : MessageOf<X, kX>`), included in `RequestMessageFactory.h` / `NotifyMessageFactory.h`. Either way
-   its fields are listed once, in wire order, in `Fields` (`Wire/Archive.h`), with `operator==` defaulted: no .cpp
+1. In its feature's `Code/encoding/Structs/<Feature>Messages.h`: a plain struct in `namespace Payloads` (its data, its
+   fields listed once in wire order in `Fields` (`Wire/Archive.h`), `operator==` defaulted; no logic, no .cpp), then one
+   line a message under it: `struct NotifyX final : MessageOf<Payloads::X, kNotifyX> {};` (a request and its
+   notification can share the struct). A value the fields cannot say (a variant, a difference) gets
+   `WriteValue`/`ReadValue` in `Wire/<Name>Codec.cpp`; quantized floats use `Wire/Quantize.h`. A new feature's header goes in `Wire/RequestMessageFactory.h` /
+   `Wire/NotifyMessageFactory.h`
 2. Its name at the end of its list in `Code/encoding/Opcodes.h`: that makes its opcode and its factory entry
 3. The host's rule: in its feature's `Host*` part (`Code/sync/<feature>/`), registered with `HostRouter::On` (or a `Relay`) in that part's
    constructor, with a `HostAuthorityTests` case. A new part is built in `HostAuthority`, which holds no rules itself

@@ -5,9 +5,8 @@
 #include <core/HostPlayers.h>
 #include <core/HostRouter.h>
 
-#include <Messages/NotifyTimeSettings.h>
-#include <Messages/SetTimeCommandRequest.h>
-#include <Messages/TravelMessages.h>
+#include <Structs/TimeMessages.h>
+#include <Structs/TravelMessages.h>
 
 #include <cmath>
 

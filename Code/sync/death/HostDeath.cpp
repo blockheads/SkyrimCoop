@@ -5,7 +5,9 @@
 #include <core/HostNetwork.h>
 #include <core/HostPlayers.h>
 
-#include <Messages/Relayed.h>
+#include <Structs/CharacterMessages.h>
+#include <Structs/DeathMessages.h>
+#include <Structs/TravelMessages.h>
 
 #include <algorithm>
 #include <cmath>

@@ -6,7 +6,7 @@
 #include <core/HostNetwork.h>
 #include <core/HostPlayers.h>
 
-#include <Messages/Relayed.h>
+#include <Structs/PhysicsMessages.h>
 #include <physics/BodyPlayback.h>
 #include <physics/BodyPrediction.h>
 #include <physics/BodyRelevance.h>

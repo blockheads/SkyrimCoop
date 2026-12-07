@@ -1,7 +1,9 @@
 #pragma once
 
 #include <Structs/GameId.h>
-#include <Wire/Buffer.h>
+#include <Wire/Quantize.h>
+
+#include <algorithm>
 
 #include <glm/gtc/quaternion.hpp>
 #include <glm/vec3.hpp>
@@ -18,11 +20,12 @@ struct BodyKey
     uint32_t Actor{};
     uint8_t Index{};
 
-    bool operator==(const BodyKey& acRhs) const noexcept { return Object == acRhs.Object && Actor == acRhs.Actor && Index == acRhs.Index; }
+    bool operator==(const BodyKey&) const noexcept = default;
     auto operator<=>(const BodyKey& acRhs) const noexcept
     {
         return std::tie(Object.ModId, Object.BaseId, Actor, Index) <=> std::tie(acRhs.Object.ModId, acRhs.Object.BaseId, acRhs.Actor, acRhs.Index);
     }
+    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Object, Actor, Wire::Bits<8>(Index)); }
 };
 
 // Where a body is and how it moves, in game units (positions, units/s) and radians; Gravity: it is falling freely,
@@ -38,13 +41,22 @@ struct BodyFrame
     bool Gravity{};
     bool Knocked{};
 
-    bool operator==(const BodyFrame& acRhs) const noexcept = default;
-
-    // As the wire carries it: what the receiver gets (Quantized), and roughly how many bytes that is.
-    void Serialize(Wire::Buffer::Writer& aWriter) const noexcept;
-    void Deserialize(Wire::Buffer::Reader& aReader) noexcept;
-    [[nodiscard]] BodyFrame Quantized() const noexcept;
+    // On the wire (what its receiver gets: Wire::Quantized), about kWireBytes: positions in 1/32 unit over 24 bits
+    // (±262144: every worldspace), velocities in 1/4 unit/s and angular ones in 1/512 rad/s over 16 bits, its rotation
+    // the smallest three.
+    static constexpr float kPositionScale = 32.f;
+    static constexpr float kVelocityScale = 4.f;
+    static constexpr float kAngularScale = 512.f;
     static constexpr size_t kWireBytes = 32;
+
+    bool operator==(const BodyFrame& acRhs) const noexcept = default;
+    template <class TArchive> void Fields(TArchive& aArchive) noexcept
+    {
+        aArchive(Key, Wire::Fixed<24>(Position, kPositionScale), Wire::Rotation(Rotation), Wire::Fixed<16>(LinearVelocity, kVelocityScale),
+                 Wire::Fixed<16>(AngularVelocity, kAngularScale), Gravity);
+        if (Key.Actor)
+            aArchive(Knocked);
+    }
 };
 
 // Where a body is, with full precision: a rest (where it stays), or where a guest drives it.
@@ -56,9 +68,12 @@ struct BodyPose
     bool Knocked{}; // a living owner still down: keep steering here until its movement says it gets up
 
     bool operator==(const BodyPose& acRhs) const noexcept = default;
-
-    void Serialize(Wire::Buffer::Writer& aWriter) const noexcept;
-    void Deserialize(Wire::Buffer::Reader& aReader) noexcept;
+    template <class TArchive> void Fields(TArchive& aArchive) noexcept
+    {
+        aArchive(Key, Position.x, Position.y, Position.z, Rotation.x, Rotation.y, Rotation.z, Rotation.w);
+        if (Key.Actor)
+            aArchive(Knocked);
+    }
 };
 
 // Who simulates a body, as the game receiving its state hears it (docs/design/physics-authority-plan.md).
@@ -76,7 +91,7 @@ enum class BodyAuthor : uint8_t
 }
 
 // A body's state on the stream (Fiedler's scheme): its authority and two sequence numbers, held or at rest, and its
-// frame. At rest its pose goes exact and still; moving, quantized as a BodyFrame.
+// frame. At rest its pose goes exact and still; moving, quantized as a BodyFrame (what its receiver gets: Wire::Quantized).
 struct BodyState
 {
     BodyFrame Frame{};
@@ -90,10 +105,23 @@ struct BodyState
     bool Rejected{};    // with ConfirmOnly: host refused a superseded claim, not a confirmed own rest
 
     bool operator==(const BodyState& acRhs) const noexcept = default;
-
-    void Serialize(Wire::Buffer::Writer& aWriter) const noexcept;
-    void Deserialize(Wire::Buffer::Reader& aReader) noexcept;
-    // As the receiver gets it.
-    [[nodiscard]] BodyState Quantized() const noexcept;
-    [[nodiscard]] size_t WireBytes() const noexcept { return AtRest ? 40 : BodyFrame::kWireBytes + 5; }
+    template <class TArchive> void Fields(TArchive& aArchive) noexcept
+    {
+        aArchive(Frame.Key, Wire::Bits<2>(Author), Wire::Bits<16>(AuthSeq), Wire::Bits<16>(HoldSeq), Held, AtRest);
+        if constexpr (TArchive::kReading)
+            Author = std::min(Author, BodyAuthor::kOther);
+        if (AtRest)
+        {
+            aArchive(Placed, ConfirmOnly);
+            if (ConfirmOnly)
+                aArchive(Rejected);
+            aArchive(Frame.Position.x, Frame.Position.y, Frame.Position.z, Frame.Rotation.x, Frame.Rotation.y, Frame.Rotation.z, Frame.Rotation.w);
+        }
+        else
+            aArchive(Wire::Fixed<24>(Frame.Position, BodyFrame::kPositionScale), Wire::Rotation(Frame.Rotation),
+                     Wire::Fixed<16>(Frame.LinearVelocity, BodyFrame::kVelocityScale), Wire::Fixed<16>(Frame.AngularVelocity, BodyFrame::kAngularScale),
+                     Frame.Gravity);
+        if (Frame.Key.Actor)
+            aArchive(Frame.Knocked);
+    }
 };

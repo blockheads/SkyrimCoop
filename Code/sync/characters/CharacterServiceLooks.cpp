@@ -23,11 +23,8 @@
 #include <core/PlayerLooksChangeEvent.h>
 #include <characters/ActorHeadUpdateEvent.h>
 
-#include <Messages/AnnounceCharacterRequest.h>
-#include <Messages/NotifyCharacterSpawn.h>
-#include <Messages/RequestRespawn.h>
-#include <Messages/NotifyRespawn.h>
-#include <Messages/NotifyPlayerLevel.h>
+#include <Structs/CharacterMessages.h>
+#include <Structs/SessionMessages.h>
 #include <core/CopyRecords.h>
 #include <magic/EffectVisualsService.h>
 
@@ -43,7 +40,6 @@
 #include <core/SessionIds.h>
 #include <core/FormIds.h>
 
-#include <Messages/Relayed.h>
 #include <travel/TravelService.h>
 #include <core/EngineNames.h>
 #include <core/Hosting.h>

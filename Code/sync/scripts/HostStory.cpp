@@ -5,7 +5,7 @@
 #include <scripts/HostStoryGame.h>
 #include <core/HostPlayers.h>
 
-#include <Messages/StoryEventRequest.h>
+#include <Structs/ScriptMessages.h>
 
 HostStory::HostStory(HostRouter& aRouter, const HostPlayers& acPlayers, const HostCharacters& acCharacters, const HostStoryGame& acGame) noexcept
     : m_players(acPlayers), m_characters(acCharacters), m_game(acGame)

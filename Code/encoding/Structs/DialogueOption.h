@@ -14,7 +14,6 @@ struct DialogueOption
     bool operator==(const DialogueOption&) const noexcept = default;
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Topic, Info, Quest, Text, Wire::List(Players, kMaxPartyPlayers)); }
 
-    COOP_SERIALIZE_FIELDS
 
     GameId Topic{};
     GameId Info{}; // the info said when picked

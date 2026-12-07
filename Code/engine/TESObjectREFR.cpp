@@ -824,7 +824,7 @@ Inventory TESObjectREFR::GetInventory(std::function<bool(TESForm&)> aFilter) con
 
     inventory.Entries.insert(inventory.Entries.end(), minimizedExtraInventory.Entries.begin(), minimizedExtraInventory.Entries.end());
 
-    inventory.RemoveByFilter([](const auto& entry) { return entry.Count == 0; });
+    std::erase_if(inventory.Entries, [](const auto& entry) { return entry.Count == 0; });
 
     return inventory;
 }
@@ -837,7 +837,7 @@ Inventory TESObjectREFR::GetArmor() const noexcept
 Inventory TESObjectREFR::GetWornArmor() const noexcept
 {
     Inventory wornArmor = GetArmor();
-    wornArmor.RemoveByFilter([](const auto& entry) { return !entry.IsWorn(); });
+    std::erase_if(wornArmor.Entries, [](const auto& entry) { return !entry.IsWorn(); });
     return wornArmor;
 }
 

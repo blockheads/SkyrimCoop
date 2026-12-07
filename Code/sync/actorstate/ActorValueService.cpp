@@ -1,7 +1,8 @@
 #include <actorstate/ActorValueService.h>
 #include <GameClock.h>
 #include <animation/ActionClaims.h>
-#include <Messages/Payloads.h>
+#include <Structs/ActorStateMessages.h>
+#include <Structs/CharacterMessages.h>
 #include <core/World.h>
 #include <core/FormIdComponent.h>
 #include <core/LocalComponent.h>
@@ -19,10 +20,7 @@
 #include <characters/ReferenceLoadedEvent.h>
 #include <actorstate/DeathActions.h>
 #include <characters/ActorPools.h>
-#include <Messages/NotifyCharacterSpawn.h>
-#include <Messages/NotifyRemoveCharacter.h>
 
-#include <Messages/Relayed.h>
 
 #include <ports/IActorBridge.h>
 #include <core/Profile.h>

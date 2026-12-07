@@ -3,7 +3,7 @@
 #include <core/DisconnectedEvent.h>
 #include <core/MenuEvent.h>
 #include <core/UpdateEvent.h>
-#include <Messages/FollowerMessages.h>
+#include <Structs/FollowerMessages.h>
 #include <dialogue/DialogueService.h>
 #include <followers/FollowerService.h>
 #include <core/TransportService.h>

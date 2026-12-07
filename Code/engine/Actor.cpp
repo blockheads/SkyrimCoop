@@ -757,7 +757,7 @@ MagicEquipment Actor::GetMagicEquipment() const noexcept
 Inventory Actor::GetEquipment() const noexcept
 {
     Inventory inventory = GetInventory();
-    inventory.RemoveByFilter([](const auto& entry) { return !entry.IsWorn(); });
+    std::erase_if(inventory.Entries, [](const auto& entry) { return !entry.IsWorn(); });
     inventory.CurrentMagicEquipment = GetMagicEquipment();
     return inventory;
 }
@@ -779,7 +779,7 @@ void Actor::SetActorInventory(const Inventory& acInventory) noexcept
 
     Inventory currentInventory = GetActorInventory();
 
-    if (!this->GetExtension()->IsPlayer() && currentInventory.ContainsQuestItems())
+    if (!this->GetExtension()->IsPlayer() && std::ranges::any_of(currentInventory.Entries, &Inventory::Entry::IsQuestItem))
         SetInventoryRetainingQuestItems(currentInventory, acInventory);
     else
         SetInventory(acInventory);

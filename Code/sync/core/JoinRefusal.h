@@ -1,7 +1,6 @@
 #pragma once
 
-#include <Messages/AuthenticationRequest.h>
-#include <Messages/AuthenticationResponse.h>
+#include <Structs/JoinMessages.h>
 #include <core/JoinStatus.h>
 #include <Structs/GameVersions.h>
 #include <Structs/Mods.h>

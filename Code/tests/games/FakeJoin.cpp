@@ -1,4 +1,5 @@
 // FakeEngine: saves, loads and joining (IJoinBridge).
+#include <core/SystemQuestBlob.h>
 #include <CopyCombat.h>
 #include <magic/InterruptCastEvent.h>
 #include <CheckedPlacement.h>
@@ -47,7 +48,7 @@ IJoinBridge::SaveFiles FakeEngine::MakeSave()
     player.Items.CurrentMagicEquipment = HeldMagic(kPlayer);
     player.Cell = GameId(0, cPlayer.Cell);
     player.Position = {cPlayer.Position[0], cPlayer.Position[1], cPlayer.Position[2]};
-    player.Serialize(writer);
+    Wire::Write(writer, player);
     Serialization::WriteVarInt(writer, References.size());
     // Created ones keep their ids in a save (measured, summons.md): their base, cell and state with them.
     for (const auto& [id, r] : References)
@@ -73,7 +74,7 @@ IJoinBridge::SaveFiles FakeEngine::MakeSave()
         Serialization::WriteVarInt(writer, cFaction);
         Serialization::WriteVarInt(writer, static_cast<uint32_t>(cRank));
     }
-    Own.Serialize(writer);
+    Wire::Write(writer, Own);
     return SaveFiles{std::string(reinterpret_cast<const char*>(buffer.GetData()), writer.Size()) + SavePadding, World::Get().ctx().at<SaveService>().WriteCoSave()};
 }
 
@@ -110,7 +111,7 @@ void FakeEngine::RunMainLoop() noexcept
     ScriptMotions.Clear();
     Wire::Buffer::Reader reader(std::span(reinterpret_cast<const uint8_t*>(cFiles.Game.data()), cFiles.Game.size()));
     PlayerRecord saved;
-    saved.Deserialize(reader);
+    Wire::Read(reader, saved);
     const auto count = Serialization::ReadVarInt(reader);
     for (size_t i = 0; i < count; ++i)
     {
@@ -138,7 +139,7 @@ void FakeEngine::RunMainLoop() noexcept
         factions[cFaction] = static_cast<int32_t>(Serialization::ReadVarInt(reader));
     }
     // The save's player's own state (save global 109, its stacks' hotkeys, effects, ...): the saving game's player's.
-    Own.Deserialize(reader);
+    Wire::Read(reader, Own);
     // The save's player's souls: its value in the save (the record sets the joining character's own).
     Souls[kPlayer] = 0.f;
     for (const PlayerRecord::Value& cValue : saved.Values)
@@ -149,7 +150,7 @@ void FakeEngine::RunMainLoop() noexcept
     QuestVariables.clear();
     QuestTimers.clear();
     if (const auto cQuests = saved.Extras.find(SystemQuestState::kExtra); cQuests != saved.Extras.end())
-        if (const auto cState = SystemQuestState::Decode(cQuests->second))
+        if (const auto cState = SystemQuestBlob::Decode(cQuests->second))
         {
             for (const SystemQuestState::Quest& cQuest : cState->Quests)
                 SystemQuests::Learn(cQuest.Id.BaseId, false);

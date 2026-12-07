@@ -8,7 +8,6 @@
 #include <Structs/PlayerOwnState.h>
 #include <Structs/Recipe.h>
 #include <Structs/Tints.h>
-#include <Wire/Buffer.h>
 
 #include <array>
 #include <map>
@@ -31,6 +30,7 @@ struct PlayerRecord
         float Threshold{}; // experience to its next level
         uint32_t Legendary{};
         bool operator==(const Skill&) const = default;
+        template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Level, Experience, Threshold, Legendary); }
     };
 
     struct Perk
@@ -46,6 +46,7 @@ struct PlayerRecord
         uint8_t Index{}; // ActorValue
         float Base{};
         bool operator==(const Value&) const = default;
+        template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Index, Base); }
     };
 
     // A world's stack it wore (a party stack, a quest object, a key): its base and name, worn again after a join.
@@ -55,6 +56,7 @@ struct PlayerRecord
         std::string Name;
         bool Left{}; // in the left hand
         bool operator==(const Worn&) const = default;
+        template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Base, Name, Left); }
     };
 
     // Its player's account, "steam:<SteamID64>" or "id:<16 hex digits>" (JoinService::PlayerKey).
@@ -85,7 +87,6 @@ struct PlayerRecord
     GameId Cell{};
     GameId WorldSpace{};
     std::array<float, 3> Position{};
-    [[nodiscard]] bool HasPlace() const noexcept { return Cell || WorldSpace; }
 
     // The words of power this player has unlocked: its own, bought with its souls (docs/design/dragonborn.md). A record
     // an older build saved has none.
@@ -103,9 +104,15 @@ struct PlayerRecord
     std::string LastWorld;
     std::vector<Worn> WornParty;
 
-    bool operator==(const PlayerRecord& acRhs) const noexcept;
-
-    void Serialize(Wire::Buffer::Writer& aWriter) const noexcept;
-    // aItemOwners false: a record written before Inventory::Entry::ExtraOwner (co-save version 3).
-    void Deserialize(Wire::Buffer::Reader& aReader, bool aItemOwners = true) noexcept;
+    bool operator==(const PlayerRecord&) const noexcept = default;
+    // Read with a co-save's version (Wire::Read): its stacks' owners from version 4. The fields from Words on are each
+    // absent from a record an older build wrote.
+    template <class TArchive> void Fields(TArchive& aArchive) noexcept
+    {
+        const auto cExtra = [](auto& aExtraArchive, std::string& aName, std::string& aData) { aExtraArchive(aName, Wire::Blob(aData, 0xFFFFFF)); };
+        aArchive(Account, Name, Level, Base, BaseFlags, FaceTints, Weight, LevelExperience, LevelThreshold, Skills, PerkPoints, Wire::List(Perks, 0xFFFF),
+                 Wire::List(Spells, 0xFFFF), Wire::List(Values, 0xFF), Items, Wire::List(Extras, 0xFF, cExtra), Cell, WorldSpace, Position,
+                 Wire::Tail(Wire::List(Words, 0xFFFF)), Wire::Tail(Wire::List(PermanentValues, 0xFF)), Wire::Tail(Knowledge),
+                 Wire::Tail(Wire::List(Recipes, 0xFFFF)), Wire::Tail(Own), Wire::Tail(CharacterId), Wire::Tail(LastWorld), Wire::Tail(Wire::List(WornParty, 0xFF)));
+    }
 };

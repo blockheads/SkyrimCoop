@@ -2,6 +2,7 @@
 // record reaches the host's store and its saves (HostRecords, CharacterRecords); a friend joining from a game of its
 // own brings its character into the host's save, a friend the host's save knows joins from the main menu as that
 // character (JoinService, HostSaveTransfer).
+#include <core/RecipeBook.h>
 #include <join/SaveStore.h>
 #include "Fixtures.h"
 
@@ -9,7 +10,7 @@
 #include <core/UpdateEvent.h>
 #include <join/NewGameEvent.h>
 #include <join/GameLoadedEvent.h>
-#include <Messages/AuthenticationResponse.h>
+#include <Structs/JoinMessages.h>
 #include <core/SessionNoticeEvent.h>
 #include <join/JoinService.h>
 #include <join/SaveService.h>
@@ -429,12 +430,12 @@ SCENARIO("A character joining again keeps its brewed potions, made again from th
     guestEngine.Brewed.clear();
     JoinsWithWorld(party, host, guest, "the guest joins again from the main menu");
     uint32_t made = 0;
-    party.As(guest, [&] { made = ItemForm(cFortify.Id()); });
+    party.As(guest, [&] { made = ItemForm(RecipeId(cFortify)); });
     CHECK(made != 0);
     CHECK(guestEngine.Brewed.at(made) == cFortify);
     int32_t carried = 0;
     for (const auto& cEntry : guestEngine.Actors.at(FakeEngine::kPlayer).Items.Entries)
-        if (cEntry.BaseId == cFortify.Id())
+        if (cEntry.BaseId == RecipeId(cFortify))
             carried += cEntry.Count;
     CHECK(carried == 2);
 }

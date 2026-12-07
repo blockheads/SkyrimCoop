@@ -6,7 +6,9 @@
 #include <core/HostPlayers.h>
 #include <core/HostRouter.h>
 
-#include <Messages/Relayed.h>
+#include <Structs/CharacterMessages.h>
+#include <Structs/MountMessages.h>
+#include <Structs/SessionMessages.h>
 #include <Structs/RidePart.h>
 
 #include <algorithm>
@@ -156,7 +158,7 @@ void HostRides::SendRides(ConnectionId_t aPlayer) const noexcept
 bool HostRides::RideGranted(uint32_t aRider, const RecordPart& acPart) const noexcept
 {
     RidePart ride;
-    if (acPart.Kind != RecordKind::kRide || (FromPartBytes(acPart.Bytes, ride) && !ride.Mount))
+    if (acPart.Kind != RecordKind::kRide || (Wire::FromBytes(acPart.Bytes, ride) && !ride.Mount))
         return true;
     const RideSeats* cpSeats = m_characters.SeatsOf(ride.Mount);
     return cpSeats && std::ranges::find(cpSeats->Passengers, aRider) != cpSeats->Passengers.end();

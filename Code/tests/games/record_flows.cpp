@@ -1,7 +1,7 @@
 #include "Fixtures.h"
 #include <actorstate/AiStateChangeEvent.h>
 #include <core/Listen.h>
-#include <Messages/Relayed.h>
+#include <Structs/CharacterMessages.h>
 #include <core/CopyRecords.h>
 #include <core/CopyRecordsService.h>
 #include <core/FormIdComponent.h>

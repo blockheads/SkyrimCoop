@@ -1,11 +1,11 @@
 #include <travel/HostLeash.h>
 
-#include <Messages/NotifyPartyTravel.h>
+#include <Structs/TravelMessages.h>
 #include <travel/HostArrivals.h>
 #include <death/HostDeath.h>
 #include <core/HostNetwork.h>
 #include <core/HostPlayers.h>
-#include <Structs/GridCellCoords.h>
+#include <core/GridCells.h>
 
 HostLeash::HostLeash(HostNetwork& aNetwork, const HostPlayers& acPlayers, HostArrivals& aArrivals, const HostDeath& acDeath) noexcept
     : m_network(aNetwork)
@@ -64,8 +64,8 @@ void HostLeash::Update(double aDelta) noexcept
         // doors take everyone), a downed player's place is its respawn's (HostDeath).
         const bool cApplies = cHostAt && cAt && cAt->WorldSpaceId == cHostAt->WorldSpaceId && !m_death.Down(cPlayer) &&
                               !m_death.Down(cHost);
-        const bool cOut = cApplies && !GridCellCoords::IsCellInGridCell(GridCellCoords::CalculateGridCellCoords(cAt->Position),
-                                                                        GridCellCoords::CalculateGridCellCoords(cHostAt->Position));
+        const bool cOut = cApplies && !GridCells::InLoadedGrid(GridCells::At(cAt->Position),
+                                                                        GridCells::At(cHostAt->Position));
         if (cOut && it == m_out.end())
         {
             // Nothing said yet: a step over the grid's edge and back is no warning.

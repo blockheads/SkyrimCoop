@@ -1,12 +1,13 @@
 // HostSession: who gets into the session (docs/design/join-flow.md).
+#include <core/Versions.h>
 #include "session.h"
 
-#include <Messages/AuthenticationResponse.h>
+#include <Structs/JoinMessages.h>
 #include <core/JoinRefusal.h>
-#include <Messages/NotifyPlayerLeft.h>
-#include <Messages/DeathMessages.h>
-#include <Messages/EnterCellRequest.h>
-#include <Structs/LoadOrder.h>
+#include <Structs/SessionMessages.h>
+#include <Structs/DeathMessages.h>
+#include <Structs/TravelMessages.h>
+#include <core/LoadOrder.h>
 
 #include <map>
 #include <tuple>
@@ -108,8 +109,8 @@ TEST_CASE("Join: a game on another build is refused, told the host's build, and 
 TEST_CASE("Join: a game on another Skyrim or SKSE version is refused and told the host's", "[HostAuthority][Session]")
 {
     auto join = Join("Serana");
-    SECTION("Skyrim") { join.Game.Runtime = GameVersions::Pack(1, 6, 640); }
-    SECTION("SKSE") { join.Game.Skse = GameVersions::Pack(2, 2, 3); }
+    SECTION("Skyrim") { join.Game.Runtime = Versions::Pack(1, 6, 640); }
+    SECTION("SKSE") { join.Game.Skse = Versions::Pack(2, 2, 3); }
 
     Session session;
     session.Receive(kNewcomer, join);
@@ -213,7 +214,7 @@ TEST_CASE("Join: a refused game's status has the reason's code and words", "[Hos
     CHECK(status.Message == "The host runs SkyrimCoop v1.0.0-3-gcafe, you run v1.0.0-0-gdeadbeef. You both need the same build.");
 
     refusal.Type = kWrongGame;
-    refusal.Game = {GameVersions::Pack(1, 6, 640), GameVersions::Pack(2, 2, 3)};
+    refusal.Game = {Versions::Pack(1, 6, 640), Versions::Pack(2, 2, 3)};
     status = JoinRefusal::ForPlayer(refusal, Ours());
     CHECK(status.Reason == "wrong_game");
     CHECK(status.Message == "The host runs Skyrim 1.6.640 with SKSE 2.2.3, you run Skyrim 1.6.1170 with SKSE 2.2.6. You both need the same versions.");
@@ -234,7 +235,7 @@ TEST_CASE("Join: a refused game's status has the reason's code and words", "[Hos
 
     // The host's line, and a game that sent no name.
     AuthenticationRequest join;
-    join.Game = {GameVersions::Pack(1, 6, 640), GameVersions::Pack(2, 2, 3)};
+    join.Game = {Versions::Pack(1, 6, 640), Versions::Pack(2, 2, 3)};
     CHECK(JoinRefusal::ForHost(kWrongGame, join, Ours()) ==
           "A player couldn't join: they run Skyrim 1.6.640 with SKSE 2.2.3, you run Skyrim 1.6.1170 with SKSE 2.2.6.");
     CHECK(JoinRefusal::ForHost(kModsMismatch, join, Ours()) == "A player couldn't join: their plugins differ from yours (3 differences).");
@@ -329,7 +330,7 @@ TEST_CASE("An older AI state part does not end the fight that holds a downed pla
         ai.CombatTarget.SessionId = aFighting ? cStanding : 0;
         RecordRequest part;
         part.Id = cNpc;
-        part.Part = {RecordKind::kAiState, aVersion, ToPartBytes(ai)};
+        part.Part = {RecordKind::kAiState, aVersion, Wire::ToBytes(ai)};
         return part;
     };
     const auto cCombat = [&] {
@@ -363,7 +364,7 @@ TEST_CASE("A host NPC removed mid-fight (disabled, a summon expired) no longer h
     ai.CombatTarget.SessionId = cStanding;
     RecordRequest part;
     part.Id = cNpc;
-    part.Part = {RecordKind::kAiState, 1, ToPartBytes(ai)};
+    part.Part = {RecordKind::kAiState, 1, Wire::ToBytes(ai)};
     session.Receive(kHost, part);
     const auto cCombat = [&] {
         const auto cParty = session.SentTo<NotifyPartyDeath>(kPeer);

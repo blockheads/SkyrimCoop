@@ -9,8 +9,7 @@
 #include <core/UpdateEvent.h>
 #include <core/MenuEvent.h>
 #include <core/SessionNoticeEvent.h>
-#include <Messages/Relayed.h>
-#include <Messages/SharedDialogue.h>
+#include <Structs/DialogueMessages.h>
 #include <dialogue/PartyOptionText.h>
 #include <core/SessionService.h>
 #include <core/TransportService.h>
