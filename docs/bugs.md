@@ -525,6 +525,8 @@ Size: small. Needs: IDA, the duo (`party-shares-a-horse`), then GameTests.
   other two passed whole (their end comparisons too).
 - 2026-11-28 (`agent/idle-clips-crash`, heap history and quarantine on): 1 of 1, at another step, "the guest gets
   on: [host FF000834] jumped 67 units in 31 ms at 1.67 s" (the host's game, its horse).
+- 2026-12-07 (`agent/mount-flakes`): the same at get-on, "[host FF000E2D] jumped 67 units in 34 ms at 1.61 s", 1 of 4;
+  once (1 of 4) its end comparison on another horse in the plains (`FF000F38`, not the shared one), 59 units apart.
 
 ## Plugin compatibility
 
@@ -1005,6 +1007,8 @@ Size: small. Needs: the duo.
 - `host-drags-dead-guest` (2026-11-29): its end comparison on the wolf's `ai_state.head_track`, the host ['session 1']
   against the guest's copy [].
 - `party-travel-mounted-guest` (2026-11-29): "[client] does not take input: menus ['Fader Menu']".
+- `party-travel-mounted-guest` (2026-12-07, `agent/mount-flakes`, 2 of 4): every step passed, then its cleanup: "host:
+  player in combat" (the baseline reloaded). Not read what it fought.
 
 ## Found by the audit of 2026-12-01
 
