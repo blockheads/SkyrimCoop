@@ -81,7 +81,10 @@ void CharacterService::ApplyPendingLooks() noexcept
     {
         const uint32_t cFormId = Utils::GetFormIdBySessionId(it->first);
         const auto& cLooks = it->second;
-        if (!cFormId || !m_actorBridge.ApplyActorLooks(cFormId, cLooks.AppearanceBuffer, cLooks.ChangeFlags, cLooks.Weight))
+        const auto cCopy = m_actorBridge.Copy(cFormId);
+        if (cFormId && !cCopy)
+            spdlog::debug("Looks of {:X}: {:X} is not a copy, kept for later", it->first, cFormId);
+        if (!cCopy || !m_actorBridge.ApplyActorLooks(*cCopy, cLooks.AppearanceBuffer, cLooks.ChangeFlags, cLooks.Weight))
         {
             ++it;
             continue;
@@ -93,24 +96,29 @@ void CharacterService::ApplyPendingLooks() noexcept
             KeepFaceTints(m_world, cEntity, cLooks.FaceTints);
             PaintFace(cEntity, cFormId);
             if (const auto* cpPlayer = m_world.try_get<PlayerComponent>(cEntity))
-                SetCopyLevel(cFormId, cpPlayer->Id);
+                SetCopyLevel(*cCopy, cpPlayer->Id);
         }
         it = m_pendingLooks.erase(it);
     }
 }
 
-void CharacterService::SetCopyLevel(uint32_t aFormId, uint32_t aPlayerId) const noexcept
+void CharacterService::SetCopyLevel(const CopyActor& acCopy, uint32_t aPlayerId) const noexcept
 {
     const auto& cPlayers = m_world.ctx().at<SessionService>().GetPlayers();
     if (const auto it = cPlayers.find(aPlayerId); it != cPlayers.end())
-        m_actorBridge.SetActorBaseLevel(aFormId, it->second.Level);
+        m_actorBridge.SetActorBaseLevel(acCopy, it->second.Level);
 }
 
 void CharacterService::OnPlayerLevel(const NotifyPlayerLevel& acMessage) const noexcept
 {
     for (auto&& [cEntity, form, player, copy] : m_world.view<FormIdComponent, PlayerComponent, RemoteComponent>().each())
         if (player.Id == acMessage.PlayerId)
-            m_actorBridge.SetActorBaseLevel(form.Id, acMessage.NewLevel);
+        {
+            if (const auto cCopy = m_actorBridge.Copy(form.Id))
+                m_actorBridge.SetActorBaseLevel(*cCopy, acMessage.NewLevel);
+            else
+                spdlog::debug("Level of player {:X}: {:X} is not a copy, not set", player.Id, form.Id);
+        }
 }
 
 void CharacterService::PaintFace(entt::entity aEntity, uint32_t aFormId) noexcept
@@ -137,7 +145,10 @@ void CharacterService::OnPlayerLooksChange(const PlayerLooksChangeEvent&) const 
 
     RequestRespawn request;
     request.ActorId = m_world.get<LocalComponent>(cPlayer).Id;
-    m_actorBridge.MarkActorNpcChanged(0x14, kPlayerLooksFlags);
+    if (const auto cOwned = m_actorBridge.Own(0x14))
+        m_actorBridge.MarkActorNpcChanged(*cOwned, kPlayerLooksFlags);
+    else
+        spdlog::debug("Player looks: the player is not this game's, not marked");
     request.ChangeFlags = m_actorBridge.SerializeActorNpc(0x14, request.AppearanceBuffer);
     request.FaceTints = m_playerBridge.GetPlayerFaceTints();
     request.Weight = m_actorBridge.GetActorBaseWeight(0x14);

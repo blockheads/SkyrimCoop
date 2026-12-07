@@ -576,7 +576,8 @@ void ActorValueService::ApplyDeathState(uint32_t aSessionId) noexcept
     const auto& cDesired = it->second;
     if (!cFormId || !m_actorBridge.ActorExists(cFormId))
         return;
-    if (!m_actorBridge.IsActorCopy(cFormId) || (!cDesired.IsDead && m_actorBridge.IsOtherPlayer(cFormId)))
+    const auto cCopy = m_actorBridge.Copy(cFormId);
+    if (!cCopy || (!cDesired.IsDead && m_actorBridge.IsOtherPlayer(cFormId)))
     {
         m_copyDeathStates.erase(it);
         return;
@@ -590,13 +591,13 @@ void ActorValueService::ApplyDeathState(uint32_t aSessionId) noexcept
             return;
     }
     if (cDesired.IsDead)
-        m_actorBridge.KillActor(cFormId);
+        m_actorBridge.KillActor(*cCopy);
     else if (cDesired.Reanimated)
-        m_actorBridge.ReanimateActor(cFormId); // its graph already plays the owner's get-up: no Resurrect reset
+        m_actorBridge.ReanimateActor(*cCopy); // its graph already plays the owner's get-up: no Resurrect reset
     else
     {
-        m_actorBridge.ResurrectActor(cFormId);
+        m_actorBridge.ResurrectActor(*cCopy);
         if (!m_actorBridge.IsActorDead(cFormId))
-            m_actorBridge.ResumeActorAnimation(cFormId);
+            m_actorBridge.ResumeActorAnimation(*cCopy);
     }
 }

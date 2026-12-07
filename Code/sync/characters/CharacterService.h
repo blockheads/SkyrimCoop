@@ -7,6 +7,7 @@
 #include <Structs/ActorWhereabouts.h>
 #include <NoCopyMove.h>
 #include <core/MainLoopTasks.h>
+#include <core/ActorProof.h>
 #include <atomic>
 #include <memory>
 #include <Structs/ItemMessages.h>
@@ -81,7 +82,7 @@ struct CharacterService
     void ApplyPendingLooks() noexcept;
     void OnPlayerLevel(const NotifyPlayerLevel& acMessage) const noexcept;
     // A player's copy at its owner's level (SessionService's roster).
-    void SetCopyLevel(uint32_t aFormId, uint32_t aPlayerId) const noexcept;
+    void SetCopyLevel(const CopyActor& acCopy, uint32_t aPlayerId) const noexcept;
     // Its base, build and tints reach the existing copies through the host.
     void OnPlayerLooksChange(const PlayerLooksChangeEvent& acEvent) const noexcept;
     // A copy's face tints on its head: new tints, and each head built again (a new area, TESNPC 24724).
@@ -157,7 +158,7 @@ private:
     void RunCopy3D() noexcept;
     // A spawn for a copy we already have: its owner's latest place and spawn data.
     void RefreshCopy(entt::entity aEntity, const NotifyCharacterSpawn& acMessage) const noexcept;
-    bool ApplyNpcSnapshot(uint32_t aFormId, const NotifyCharacterSpawn& acMessage) const noexcept;
+    bool ApplyNpcSnapshot(const CopyActor& acCopy, const NotifyCharacterSpawn& acMessage) const noexcept;
     // Drops the copy and asks the host to spawn it again.
     void RespawnCopy(entt::entity aEntity, uint32_t aSessionId) const noexcept;
     // Drops our entities for the copies acShouldDrop picks (by form id).

@@ -151,10 +151,10 @@ struct StillBridges : IActorBridge, IPlayerBridge, IFormBridge, IWorldBridge
     {
         return {};
     }
-    void SetActorIgnoreFriendlyHit(uint32_t aFormId, bool aIgnore) noexcept override
+    void SetActorIgnoreFriendlyHit(const CopyActor& acCopy, bool aIgnore) noexcept override
     {
     }
-    void ActorFixVampireLordModel(uint32_t aFormId) noexcept override
+    void ActorFixVampireLordModel(const CopyActor& acCopy) noexcept override
     {
     }
     Tints GetActorFaceTints(uint32_t aFormId) const noexcept override

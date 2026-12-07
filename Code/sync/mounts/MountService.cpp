@@ -254,8 +254,10 @@ void MountService::OnNotifyMount(const NotifyMount& acMessage) noexcept
     // good, or ours links over it (mounts.md). Linked once our player is off.
     else if (cRiderFormId && HoldsRideOn(acMessage.MountId, mountFormId))
         m_heldRides[acMessage.MountId] = acMessage.RiderId;
+    else if (const auto cCopy = m_actorBridge.Copy(cRiderFormId))
+        m_actorBridge.ActorPutOnMount(*cCopy, mountFormId);
     else if (cRiderFormId)
-        m_actorBridge.ActorPutOnMount(cRiderFormId, mountFormId);
+        spdlog::debug("Ride {:X}: rider {:X} is not a copy, not put on {:X}", acMessage.RiderId, cRiderFormId, mountFormId);
 }
 
 // The ride of one of this game's actors ended (any path): the host takes its mount back.
@@ -356,7 +358,8 @@ std::vector<uint32_t> MountService::ApplyRide(uint32_t aId, const std::string& a
     m_dueRides.erase(aId);
     RidePart part;
     const uint32_t cRider = m_characters.FormOfSession(aId);
-    if (!Wire::FromBytes(acBytes, part) || !part.Mount || !cRider || !m_actorBridge.IsActorCopy(cRider))
+    const auto cCopy = m_actorBridge.Copy(cRider);
+    if (!Wire::FromBytes(acBytes, part) || !part.Mount || !cCopy)
         return {};
     const uint32_t cMount = m_characters.FormOfSession(part.Mount);
     if (!cMount)
@@ -372,7 +375,7 @@ std::vector<uint32_t> MountService::ApplyRide(uint32_t aId, const std::string& a
     // Linked at once: its capsule collides with nothing until seated (GettingOnMount); unlinked, stepped toward its
     // owner on the saddle, it pushed the horse (player-mount.md).
     if (m_actorBridge.GetActorMount(cRider) != cMount)
-        m_actorBridge.ActorPutOnMount(cRider, cMount);
+        m_actorBridge.ActorPutOnMount(*cCopy, cMount);
     const auto cPlayback = m_world.GetGraphStreams().StreamPlayback(cRider);
     if (!ActorStateRules::Due(cPlayback.has_value(), cPlayback.value_or(0), part.Tick))
     {
@@ -381,7 +384,7 @@ std::vector<uint32_t> MountService::ApplyRide(uint32_t aId, const std::string& a
     }
     // Seated by 41533 even at sit state 3 (its stream's HorseEnterInstant): SeatRider puts the REFRSyncController
     // (20318) that carries its reference; without it the reference stayed where it got on (the duo).
-    m_actorBridge.ActorSeatOnMount(cRider, cMount);
+    m_actorBridge.ActorSeatOnMount(*cCopy, cMount);
     return {};
 }
 
@@ -391,8 +394,8 @@ void MountService::OnNotifyUnboard(const NotifyUnboard& acMessage) noexcept
     const uint32_t cRider = m_characters.FormOfSession(acMessage.RiderId);
     const uint32_t cMount = m_characters.FormOfSession(acMessage.MountId);
     spdlog::info("Unboard {:X}: its copy on {:X}, sit state {}", cRider, m_actorBridge.GetActorMount(cRider), m_actorBridge.GetActorSitState(cRider));
-    if (cRider && m_actorBridge.IsActorCopy(cRider) && m_actorBridge.GetActorMount(cRider) == cMount)
-        m_actorBridge.ActorEndRide(cRider);
+    if (const auto cCopy = m_actorBridge.Copy(cRider); cCopy && m_actorBridge.GetActorMount(cRider) == cMount)
+        m_actorBridge.ActorEndRide(*cCopy);
 }
 
 void MountService::KeepDriverOn(const DismountEvent& acEvent) noexcept
@@ -460,7 +463,13 @@ void MountService::OnNotifyDismount(const NotifyDismount& acMessage) noexcept
         LeaveBoard();
     // Its owner's ride ended: a copy rider still seated gets off now (its owner's ride ended with no exit clip).
     if (const auto cRider = m_world.GetActorIndex().BySession<RemoteComponent, FormIdComponent>(acMessage.RiderId); cRider != entt::null)
-        m_actorBridge.ActorEndRide(m_world.get<FormIdComponent>(cRider).Id);
+    {
+        const uint32_t cRiderFormId = m_world.get<FormIdComponent>(cRider).Id;
+        if (const auto cCopy = m_actorBridge.Copy(cRiderFormId))
+            m_actorBridge.ActorEndRide(*cCopy);
+        else
+            spdlog::debug("Dismount {:X}: rider {:X} is not a copy, its ride not ended", acMessage.MountId, cRiderFormId);
+    }
     // Its owner (the host, given back: ClaimService) keeps it as it would.
     const uint32_t cMountFormId = m_characters.FormOfSession(acMessage.MountId);
     if (cMountFormId)
