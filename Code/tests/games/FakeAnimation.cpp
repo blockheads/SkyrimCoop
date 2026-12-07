@@ -256,7 +256,12 @@ std::string FakeEngine::SaveActorGraphState(uint32_t aFormId) const noexcept
     return std::string(reinterpret_cast<const char*>(cFlags), sizeof(cFlags)) + FakeGraphBlock(it->second.GraphState, it->second.Graph);
 }
 
-bool FakeEngine::LoadActorGraphState(uint32_t aFormId, const std::string& acState) noexcept
+bool FakeEngine::LoadActorGraphState(const CopyActor& acCopy, const std::string& acState) noexcept
+{
+    return LoadActorGraphStateOf(acCopy.FormId(), acState);
+}
+
+bool FakeEngine::LoadActorGraphStateOf(uint32_t aFormId, const std::string& acState) noexcept
 {
     if (!LoadGraphNodes(aFormId, acState))
         return false;

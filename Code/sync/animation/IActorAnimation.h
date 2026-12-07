@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Structs/ActionEvent.h>
+#include <core/ActorProof.h>
 #include <string>
 #include <cstdint>
 
@@ -13,6 +14,6 @@ struct IActorAnimation
     virtual bool IsAnimationGraphReady(uint32_t aFormId) const noexcept = 0;
     // The actor's behaviour graph state as a savegame keeps it, and loading it into a copy.
     virtual std::string SaveActorGraphState(uint32_t aFormId) const noexcept = 0;
-    virtual bool LoadActorGraphState(uint32_t aFormId, const std::string& acState) noexcept = 0;
+    virtual bool LoadActorGraphState(const CopyActor& acCopy, const std::string& acState) noexcept = 0;
     virtual ActionEvent GetActorLatestAnimation(uint32_t aFormId) const noexcept = 0;
 };

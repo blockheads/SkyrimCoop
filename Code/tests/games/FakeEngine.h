@@ -1277,7 +1277,9 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     // Graphs restored from a point taken in a cross-blend: Skyrim crashes at their next update (59960, null blenders).
     uint32_t RestoredMidCrossBlend = 0;
     bool LoadGraphInternalState(uint32_t aFormId, const std::string& acState);
-    bool LoadActorGraphState(uint32_t aFormId, const std::string& aState) noexcept override;
+    bool LoadActorGraphState(const CopyActor& acCopy, const std::string& acState) noexcept override;
+    // LoadActorGraphState on any actor: the fake's own replay recovery and IAnimationBody's LoadGraphState take it.
+    bool LoadActorGraphStateOf(uint32_t aFormId, const std::string& acState) noexcept;
     // The state itself, without LoadState's cleared outputs: Havok's own restore (58373) takes it too.
     bool LoadGraphNodes(uint32_t aFormId, const std::string& acState) noexcept;
     // TESObjectREFR::LoadGraphStateFlags: a saved state's actor state words alone.
@@ -1625,20 +1627,21 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     static constexpr float kFurnitureOffset = 0.4f;
     bool IsOnGround(uint32_t aFormId) const noexcept override { return Actors.contains(aFormId) && !Actors.at(aFormId).InAir; }
     bool CapsuleCollides(uint32_t aFormId) const noexcept override { return !Actors.contains(aFormId) || Actors.at(aFormId).Collides; }
-    void SetCapsuleCollision(uint32_t aFormId, bool aCollides) noexcept override
+    void SetCapsuleCollision(const CopyActor& acCopy, bool aCollides) noexcept override
     {
-        if (Actors.contains(aFormId))
-            Actors.at(aFormId).Collides = aCollides;
+        if (Actors.contains(acCopy.FormId()))
+            Actors.at(acCopy.FormId()).Collides = aCollides;
     }
     uint8_t BodiesLayer(uint32_t aFormId) const noexcept override { return Actors.contains(aFormId) ? Actors.at(aFormId).BodiesLayer : 0; }
     bool GraphsStepPhysics(uint32_t aFormId) const noexcept override { return !Actors.contains(aFormId) || Actors.at(aFormId).GraphsStepPhysics; }
-    void SetCopyPhysics(uint32_t aFormId, uint8_t aBodiesLayer, bool aGraphsStep) noexcept override
+    void SetCopyPhysics(const CopyActor& acCopy, uint8_t aBodiesLayer, bool aGraphsStep) noexcept override
     {
-        if (!Actors.contains(aFormId) || !Actors.at(aFormId).Copy ||
-            !::ReplayState::TakesOwnerBodies(IsLyingInRagdoll(aFormId), KnockStateOf(aFormId), Actors.at(aFormId).InKillMove,
-                                             Actors.at(aFormId).Dead || PoseHeld(aFormId)))
+        const uint32_t cFormId = acCopy.FormId();
+        if (!Actors.contains(cFormId) ||
+            !::ReplayState::TakesOwnerBodies(IsLyingInRagdoll(cFormId), KnockStateOf(cFormId), Actors.at(cFormId).InKillMove,
+                                             Actors.at(cFormId).Dead || PoseHeld(cFormId)))
             return;
-        auto& actor = Actors.at(aFormId);
+        auto& actor = Actors.at(cFormId);
         // Actor::SetBodiesLayer's queued calls, as the engine runs them.
         for (const auto cOp : BodiesLayer::For(actor.BodiesLayer, aBodiesLayer, true, actor.DynamicBodies != 0, actor.BodiesLayer != 0))
             switch (cOp)
@@ -2234,7 +2237,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     bool Demote(uint32_t aFormId, uint32_t aOwner);
     uint32_t UnloadSaveCrashes = 0; // saves of an unloading reference that read a null package (SavesOnUnload)
     void SetActorPlayerFaction(uint32_t aFormId) noexcept override;
-    bool ApplyRemoteMovement(uint32_t aFormId, const float aPosition[3], const float aRotation[3], float aDirection,
+    bool ApplyRemoteMovement(const CopyActor& acCopy, const float aPosition[3], const float aRotation[3], float aDirection,
                              CopyMove aMove) noexcept override;
     float GetActorValue(uint32_t aFormId, int32_t aIndex) const noexcept override;
     float GetActorPermanentValue(uint32_t aFormId, int32_t aIndex) const noexcept override;

@@ -581,14 +581,15 @@ void FakeEngine::GetActorRotation(uint32_t aFormId, float& aX, float& aY, float&
 
 // Stepped or placed, never a copy lying in its ragdoll (SkyrimBridge); graph variables not modelled. A step reaches the
 // goal across, never up: Havok's step leaves height to support and gravity (actor-movement.md; flat ground here).
-bool FakeEngine::ApplyRemoteMovement(uint32_t aFormId, const float aPosition[3], const float aRotation[3], float,
+bool FakeEngine::ApplyRemoteMovement(const CopyActor& acCopy, const float aPosition[3], const float aRotation[3], float,
                                      CopyMove aMove) noexcept
 {
-    const auto it = Actors.find(aFormId);
+    const uint32_t cFormId = acCopy.FormId();
+    const auto it = Actors.find(cFormId);
     if (it == Actors.end())
         return false;
-    it->second.Stepped = aMove == CopyMove::Step && !RagdollPosed(aFormId);
-    if (aMove == CopyMove::Leave || RagdollPosed(aFormId))
+    it->second.Stepped = aMove == CopyMove::Step && !RagdollPosed(cFormId);
+    if (aMove == CopyMove::Leave || RagdollPosed(cFormId))
         return true;
     ++it->second.Movements;
     const float cHeight = it->second.Position[2];
@@ -619,7 +620,7 @@ bool FakeEngine::ApplyRemoteMovement(uint32_t aFormId, const float aPosition[3],
         if (const uint32_t cCell = CellAt(it->second.WorldSpace, {aPosition[0], aPosition[1], aPosition[2]}))
         {
             const uint32_t cFrom = std::exchange(it->second.Cell, cCell);
-            CellChanged(aFormId, cFrom);
+            CellChanged(cFormId, cFrom);
         }
     return true;
 }

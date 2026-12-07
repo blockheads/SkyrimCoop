@@ -15,10 +15,10 @@ std::string SkyrimBridge::SaveActorGraphState(uint32_t aFormId) const noexcept
     return state;
 }
 
-bool SkyrimBridge::LoadActorGraphState(uint32_t aFormId, const std::string& acState) noexcept
+bool SkyrimBridge::LoadActorGraphState(const CopyActor& acCopy, const std::string& acState) noexcept
 {
-    Breadcrumbs::Record("LoadActorGraphState", aFormId);
-    Actor* pActor = GetActor(aFormId);
+    Breadcrumbs::Record("LoadActorGraphState", acCopy.FormId());
+    Actor* pActor = GetActor(acCopy.FormId());
     return pActor && pActor->LoadAnimationGraphState(acState);
 }
 
