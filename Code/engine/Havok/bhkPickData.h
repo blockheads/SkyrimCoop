@@ -3,13 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 
-// CommonLibSSE-NG hkpCollidable::broadPhaseHandle.collisionFilterInfo.
-struct hkpCollidable
-{
-    uint8_t pad0[0x2C];
-    uint32_t filterInfo;
-};
-static_assert(offsetof(hkpCollidable, filterInfo) == 0x2C);
+struct hkpLinkedCollidable; // bhkCollision.h
 
 // CommonLibSSE-NG bhkPickData; bhkWorld::PickObject (77860) fills its output under the world's read lock.
 struct alignas(16) bhkPickData
@@ -28,7 +22,7 @@ struct alignas(16) bhkPickData
     uint32_t ShapeKeys[8]; // 50
     int32_t ShapeKeyIndex; // 70
     uint8_t Pad74[0x80 - 0x74];
-    const hkpCollidable* RootCollidable; // 80: the hit's hkpCollidable, null for none
+    const hkpLinkedCollidable* RootCollidable; // 80: the hit's hkpCollidable, null for none
     uint64_t Pad88;
     float Ray[4];         // 90
     void* AabbCache;      // A0

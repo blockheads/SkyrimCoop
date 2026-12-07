@@ -507,6 +507,11 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 
 ### Tests and harness
 
+- **2026-12-07: a guest's console line runs on the host at once** (`guest_console_spawns_and_world_sync`): the host
+  queued it through the console and found its target again by matching the line's text, so the harness's
+  `FF000DDA.disable` on the host could take a stale guest `C2CE8.disable`'s target. The host now builds, compiles and
+  runs the line itself on its target (`console.md`, "A guest's line runs on the host at once"). The body readout's
+  floor ray also looks past simulated bodies (a placed wheel of cheese read the player sunk; `physics.md`).
 - **2026-12-07: the Ivarstead arrest's fight** (`guest-ivarstead-jail-mouse`, `-fine-mouse-sweep`): the flow's theft
   loop moved the guard for its next theft just after his arrest greeting began (the bounty came at the second theft,
   his menu not open yet), which ended the greeting; his resist-arrest line then made the Rift faction a player enemy

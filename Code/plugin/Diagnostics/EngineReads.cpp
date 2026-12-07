@@ -233,10 +233,13 @@ std::optional<BodyPose> GetBodyPose(uint32_t aFormId) noexcept
     const float cFrom[3]{cFeet.x, cFeet.y, cFeet.z + 50.f};
     const float cTo[3]{cFeet.x, cFeet.y, cFeet.z - 2000.f};
     auto cFloor = GameRaycast::CastRay(cFrom, cTo, 30, aFormId);
-    // A character never stands on an actor's body (its capsule passes a corpse, layer 30 against 32) nor on a trigger
-    // (layer 12: a pressure plate's volume, 15 above the floor it stands on, measured): looked past.
+    // Looked past, as a character's floor never is: an actor's body (its capsule passes a corpse), a trigger (layer 12:
+    // a pressure plate's volume, 15 above its floor) and a simulated body (a placed wheel of cheese at its feet).
     constexpr uint32_t cTriggerLayer = 12;
-    for (int i = 0; i < 3 && cFloor && cFloor->Hit && (Cast<Actor>(TESForm::GetById(cFloor->Reference)) || cFloor->Layer == cTriggerLayer); ++i)
+    const auto cNotFloor = [](const GameRaycast::RayHit& acHit) {
+        return acHit.Simulated || acHit.Layer == cTriggerLayer || Cast<Actor>(TESForm::GetById(acHit.Reference));
+    };
+    for (int i = 0; i < 3 && cFloor && cFloor->Hit && cNotFloor(*cFloor); ++i)
     {
         const float cBelow[3]{cFeet.x, cFeet.y, cFloor->Point[2] - 0.5f};
         cFloor = GameRaycast::CastRay(cBelow, cTo, 30, aFormId);

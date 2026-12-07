@@ -861,5 +861,5 @@ void HostEngine::RunConsoleOnTarget(uint32_t aTargetActorId, const GameId& acTar
         if (!targetFormId)
             return;
     }
-    ConsoleHook::QueueHostCommand(acLine, targetFormId);
+    ConsoleHook::RunHostCommand(acLine, targetFormId);
 }

@@ -16,10 +16,10 @@ struct hkpRootCdPoint
 {
     float position[4];                    // 00, Havok units
     float separatingNormal[4];            // 10
-    const hkpCollidable* rootCollidableA; // 20: the cast's phantom
+    const hkpLinkedCollidable* rootCollidableA; // 20: the cast's phantom
     uint32_t shapeKeyA;                   // 28
     uint8_t pad2C[4];
-    const hkpCollidable* rootCollidableB; // 30: what it met (38628 reads +0x30)
+    const hkpLinkedCollidable* rootCollidableB; // 30: what it met (38628 reads +0x30)
     uint32_t shapeKeyB;                   // 38
     uint8_t pad3C[4];
 };
@@ -62,7 +62,7 @@ std::vector<Hit> HitsOf(const void* apCollector) noexcept
         {
             if (const TESObjectREFR* pRef = FindCollidableRef(cPoint.rootCollidableB))
                 hit.Reference = pRef->formID;
-            hit.Layer = cPoint.rootCollidableB->filterInfo & 0x7F;
+            hit.Layer = cPoint.rootCollidableB->collisionFilterInfo & 0x7F;
         }
         for (int axis = 0; axis < 3; ++axis)
             hit.Point[axis] = cPoint.position[axis] * cHavokToGame;

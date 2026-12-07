@@ -37,6 +37,28 @@ it checks (`GetIsID >> 0.00`). In the 2,551-plugin pack that was 118 M lines and
 (40437, which starts the world from the main menu itself), so the harness's boot `coc` calls 40437 directly
 (`EngineCalls::CenterOnCell`, the vanilla harness too) and prints nothing.
 
+## A guest's line runs on the host at once (2026-12-07, IDA 1.7.104 read)
+
+A guest's console line that changes the world goes to the host (`HostObjects::OnConsoleCommand`), which runs it on its
+target reference. It used to queue the line through `ExecuteCommand` and pick the target back up in its `Compile`
+hook by matching the compiled script's text against a queue of guest lines, first match. One entry left unconsumed
+made every later line with the same text take a wrong target. On the duo the guest's `C2CE8.disable` did nothing,
+and the harness's `FF000DDA.disable` 5.6 s later disabled the chest instead of the wheel
+(`guest_console_spawns_and_world_sync`).
+
+The host now runs the line the way `RunQueuedCommands` runs each queued one, with the target passed in
+(`ConsoleLines::Run`):
+
+```
+Script::Script (441580)        in place, 0x80 bytes, form type 19, no form id: the queue's are an array of these
+Script::SetText (21883)        the line, into a main-heap buffer at +0x38
+CompileAndRun_Impl (441582)    compiler name 1 (console mode around the run), the target reference
+Script__Destroy (441581)       frees the text and the bytecode (+0x40)
+```
+
+The guest's own typed line still sets the console script in the `Compile` hook, and its `Invoke` routes it; a line
+the host runs for a guest is never routed again.
+
 ## What the console prints (1.6.1170, read 2026-10-21)
 
 | Line | Printed |

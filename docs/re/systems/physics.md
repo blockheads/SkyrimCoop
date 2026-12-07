@@ -901,7 +901,9 @@ L_BIPED (8) meets      the world only: no clutter, no weapons, no other bipeds
 
 - A character never pushes a corpse with its capsule (30 against 32: no), in any game. The harness's floor probe
   (`GetBodyPose`, a layer-30 ray) still hit a corpse under a player's feet and read the player 30 to 40 units sunk
-  (measured, 2026-11-21): it looks past actors' bodies now.
+  (measured, 2026-11-21): it looks past actors' bodies now. A simulated body (motion type dynamic, the
+  `hkpRigidBody` behind the hit collidable, +0x160) is looked past too: a wheel of cheese placed at the feet read the
+  player 17 to 25 units sunk (`guest_console_spawns_and_world_sync`, 2026-12-07).
 - A lying ragdoll pushes loose objects and other lying ragdolls, and is stopped by them. A copy's ragdoll does
   that in its own game too, where its owner's never touched them.
 - `Actor::IsInRagdollState` (37491): true when `Actor+0xE8` bit 31 is set, when dead (vfunc 0x99) without flags2

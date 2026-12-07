@@ -22,3 +22,23 @@ time	op	id	rva	item
 2026-12-07T06:43:28Z	read	55055	0xa0ee30	{"name": "sub_140A0EE30"}
 2026-12-07T06:44:36Z	comment		0x6844c6	{"addr": "0x1406844c6", "comment": "Papyrus Actor.SetPlayerResistingArrest (the guard's DGCrimeResistArrest line, 2C169, e.g. after an arrest greeting that ended unanswered): the crime faction becomes a player enemy, so a guard's ShouldAttack (37534) attacks"}
 2026-12-07T06:44:36Z	comment		0x68c4d7	{"addr": "0x14068c4d7", "comment": "Player target, a guard (+0xE8 0x40000000): attacks when the player escapes jail (PlayerFlags +0xBE0 bit 0x40, +8 on 1.7) or its crime faction is a player enemy (37429)"}
+2026-12-07T07:17:03Z	read		0x1094390	{"name": "sub_141094350"}
+2026-12-07T07:17:50Z	read	79151	0x1098e90	{"name": "sub_141098E90"}
+2026-12-07T07:18:08Z	comment	79151	0x1098e90	{"addr": "0x141098e90", "comment": "bhkCharProxyController::CheckSupportImpl (vtable slot 0x14 here, CommonLib 0x0D): clears flag 0x400, asks the hkpCharacterProxy (+0x340) for its support into surfaceInfo (+0x1A0) under the world's read lock"}
+2026-12-07T07:18:08Z	comment	55055	0xa0ee30	{"addr": "0x140a0ee30", "comment": "Papyrus native thunk for an Actor method with no arguments (Actor.SetPlayerResistingArrest called through it): not read further"}
+2026-12-07T07:18:08Z	comment		0x1094390	{"addr": "0x141094390", "comment": "not on the path: read by mistake through a misnumbered vtable slot"}
+2026-12-07T07:27:14Z	read		0x90ae60	{"name": "sub_14090A930"}
+2026-12-07T07:27:18Z	read	442672	0x909f90	{"name": "coop_executeCommand"}
+2026-12-07T07:27:29Z	read		0x90a327	{"name": "Console::RunQueuedCommands"}
+2026-12-07T07:28:48Z	read	441580	0x342a40	{"name": "sub_140342A40"}
+2026-12-07T07:28:48Z	read	441581	0x342ac0	{"name": "sub_140342AC0"}
+2026-12-07T07:28:57Z	read	21883	0x3435e0	{"name": "Script::sub_21883"}
+2026-12-07T07:29:06Z	read		0x909988	{"name": "sub_1409092D0"}
+2026-12-07T07:29:26Z	name	441580	0x342a40	{"addr": "0x140342a40", "name": "Script::Script"}
+2026-12-07T07:29:26Z	name	21883	0x3435e0	{"addr": "0x1403435e0", "name": "Script::SetText"}
+2026-12-07T07:29:29Z	comment	441580	0x342a40	{"addr": "0x140342a40", "comment": "Script constructor in place (0x80 bytes, form type 19, no form id): the console's pending lines are Scripts in a plain array (442672)"}
+2026-12-07T07:29:29Z	comment	441581	0x342ac0	{"addr": "0x140342ac0", "comment": "Script destructor (non-deleting): frees its text (+0x38) and bytecode (+0x40) from the main heap"}
+2026-12-07T07:29:29Z	comment	21883	0x3435e0	{"addr": "0x1403435e0", "comment": "Script::SetText: copies the line into a main-heap buffer at +0x38 (CommonLib Script::SetCommand)"}
+2026-12-07T07:29:29Z	comment	442672	0x909f90	{"addr": "0x140909f90", "comment": "Console::ExecuteCommand: does not run the line; parses it into Scripts on the pending array (0x143256070, count +0x10) that Console::RunQueuedCommands (442673) compiles and runs at its next Main::Update"}
+2026-12-07T07:29:29Z	comment		0x90ae60	{"addr": "0x14090ae60", "comment": "not on the path: a mistyped address while looking for ExecuteCommand"}
+2026-12-07T07:29:33Z	name	441581	0x342ac0	{"addr": "0x140342ac0", "name": "Script__Destroy"}

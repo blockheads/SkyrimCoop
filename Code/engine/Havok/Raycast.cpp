@@ -88,7 +88,10 @@ std::optional<RayHit> CastRayOnce(const float acFrom[3], const float acTo[3], ui
     {
         if (const TESObjectREFR* pRef = FindCollidableRef(pick.RootCollidable))
             hit.Reference = pRef->formID;
-        hit.Layer = pick.RootCollidable->filterInfo & 0x7F;
+        hit.Layer = pick.RootCollidable->collisionFilterInfo & 0x7F;
+        const auto* pBody = pick.RootCollidable->Owner();
+        hit.Simulated = pBody && pBody->motionType != hkpRigidBody::kFixed && pBody->motionType != hkpRigidBody::kKeyframed &&
+                        pBody->motionType != hkpRigidBody::kCharacter;
     }
     return hit;
 }
