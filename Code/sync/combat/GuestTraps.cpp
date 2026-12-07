@@ -43,9 +43,10 @@ void GuestTraps::OnTrapHit(const NotifyTrapHit& acMessage) const noexcept
 {
     auto& actors = m_world.ctx().at<IActorBridge&>();
     const uint32_t cTarget = Utils::GetFormIdBySessionId(acMessage.TargetId);
-    if (!cTarget || !actors.ActorExists(cTarget) || actors.IsActorCopy(cTarget))
+    const auto cOwn = actors.Own(cTarget);
+    if (!cOwn)
         return;
     const uint32_t cTrap = FromWire(acMessage.Trap);
     spdlog::info("GuestTraps: {:X} takes the hit of {:X} for {:.1f}", cTarget, cTrap, acMessage.Damage);
-    actors.TakeTrapHit(cTarget, cTrap, acMessage);
+    actors.TakeTrapHit(*cOwn, cTrap, acMessage);
 }

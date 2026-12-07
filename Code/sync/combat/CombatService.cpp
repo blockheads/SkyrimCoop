@@ -127,8 +127,8 @@ void CombatService::OnMeleeStagger(const MeleeStaggerEvent& acEvent) noexcept
 void CombatService::OnNotifyMeleeStagger(const NotifyMeleeStagger& acMessage) noexcept
 {
     const uint32_t cHittee = Utils::GetFormIdBySessionId(acMessage.HitteeId);
-    if (cHittee && m_actorBridge.ActorExists(cHittee) && !m_actorBridge.IsActorCopy(cHittee))
-        m_actorBridge.StaggerActor(cHittee, acMessage.Magnitude, Utils::GetFormIdBySessionId(acMessage.HitterId));
+    if (const auto cOwn = m_actorBridge.Own(cHittee))
+        m_actorBridge.StaggerActor(*cOwn, acMessage.Magnitude, Utils::GetFormIdBySessionId(acMessage.HitterId));
 }
 
 void CombatService::OnHitEvent(const HitEvent& acEvent) noexcept

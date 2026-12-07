@@ -554,6 +554,8 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   messages; the duo's three kill move scenarios pass. The plan for the rest: `docs/design/ownership.md`.
   Phase 2: `OwnedActor` and `CopyActor` (`core/ActorProof.h`) hold a form id and are made only by the bridge
   (`IActorIdentity::Own`, `Copy`) from the engine's flag; `ClaimService::Own` is gone. Lands on `feature/ownership`.
+  Phase 3a: `IActorCombat`'s kill-move, trap, stagger and copy-combat calls take the token (their bridges' own copy
+  tests gone); `DamageActorHealth` and `ReactToAttack` wait for 3d (the held blow's site).
   Phase 3b: `IActorSpeech`'s three methods take a `CopyActor`; `GuestDialogue`'s four untested calls (a skipped
   line, a late answer's subtitle, the greeting's replay) now skip with a debug line when the NPC is not a copy.
 - **2026-12-06: code audit cleanup** (`agent/code-audit`). Gone: the F3 debug views with ImGui (they took no input),

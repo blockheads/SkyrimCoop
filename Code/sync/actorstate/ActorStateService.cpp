@@ -129,7 +129,8 @@ ActorStateService::Applied ActorStateService::TryApply(uint32_t aId) noexcept
     ActorStatePart part;
     const uint32_t cFormId = Utils::GetFormIdBySessionId(aId);
     // Not a copy here: OnSessionId applies it when one is made.
-    if (!cpRecord || !Wire::FromBytes(cpRecord->Bytes, part) || !cFormId || !m_actorBridge.IsActorCopy(cFormId))
+    const auto cCopy = m_actorBridge.Copy(cFormId);
+    if (!cpRecord || !Wire::FromBytes(cpRecord->Bytes, part) || !cCopy)
         return {true, {}};
     const auto cPlayback = m_world.GetGraphStreams().StreamPlayback(cFormId);
     if (!m_actorBridge.ActorHas3D(cFormId) || !ActorStateRules::Due(cPlayback.has_value(), cPlayback.value_or(0), part.Tick))
@@ -171,12 +172,12 @@ ActorStateService::Applied ActorStateService::TryApply(uint32_t aId) noexcept
         if (part.Killer && !cKiller)
             applied.Missing.push_back(part.Killer - 1);
         else
-            m_actorBridge.CopyEnterKillMove(cFormId, cKiller);
+            m_actorBridge.CopyEnterKillMove(*cCopy, cKiller);
     }
     else if (ActorStateRules::LeavesKillMove(part.InKillMove, cFields.InKillMove, cFields.InPair, cFields.Dead))
     {
         spdlog::debug("Copy {:X}: out of a kill move its owner left", cFormId);
-        m_actorBridge.CopyLeaveKillMove(cFormId);
+        m_actorBridge.CopyLeaveKillMove(*cCopy);
     }
     // In its pair still: its own KillMoveEnd ends it; looked at again in case that never comes.
     else if (!part.InKillMove && cFields.InKillMove && !cFields.Dead)

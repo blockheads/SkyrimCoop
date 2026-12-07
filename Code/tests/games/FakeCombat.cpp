@@ -119,9 +119,9 @@ void FakeEngine::RunNativeCombat() noexcept
     }
 }
 
-void FakeEngine::ActorHoldKill(uint32_t aFormId, bool aHold) noexcept
+void FakeEngine::ActorHoldKill(const OwnedActor& acOwn, bool aHold) noexcept
 {
-    const auto it = Actors.find(aFormId);
+    const auto it = Actors.find(acOwn.FormId());
     if (it == Actors.end())
         return;
     it->second.KillHeld = aHold;
@@ -130,16 +130,17 @@ void FakeEngine::ActorHoldKill(uint32_t aFormId, bool aHold) noexcept
         it->second.KillCounted = false;
 }
 
-void FakeEngine::KillActorBy(uint32_t aFormId, uint32_t aKillerFormId) noexcept
+void FakeEngine::KillActorBy(const OwnedActor& acOwn, uint32_t aKillerFormId) noexcept
 {
-    const auto it = Actors.find(aFormId);
+    const uint32_t cFormId = acOwn.FormId();
+    const auto it = Actors.find(cFormId);
     if (it == Actors.end() || it->second.Dead)
         return;
     it->second.KillHeld = it->second.KillCounted = false;
     it->second.PoseHeldUntil = 0;
     it->second.KilledBy = aKillerFormId;
     it->second.Values.ActorValuesList[kHealth] = 0.f;
-    CheckHealth(aFormId, it->second);
+    CheckHealth(cFormId, it->second);
 }
 
 void FakeEngine::ActorYieldPair(const OwnedActor& acOwn, uint32_t aCopyFormId) noexcept
@@ -495,9 +496,9 @@ bool FakeEngine::DamageActorHealth(uint32_t aFormId, uint32_t aAttackerFormId, f
     return true;
 }
 
-void FakeEngine::TakeTrapHit(uint32_t aFormId, uint32_t, const Payloads::TrapHit& acHit) noexcept
+void FakeEngine::TakeTrapHit(const OwnedActor& acOwn, uint32_t, const Payloads::TrapHit& acHit) noexcept
 {
-    TakesDamage(aFormId, 0, acHit.Damage, false);
+    TakesDamage(acOwn.FormId(), 0, acHit.Damage, false);
 }
 
 void FakeEngine::Strikes(uint32_t aHitter, uint32_t aHittee, float aDamage)

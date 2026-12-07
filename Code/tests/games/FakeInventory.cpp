@@ -983,19 +983,19 @@ void FakeEngine::SetActionValue(uint32_t aFormId, int32_t aNoise) noexcept
         it->second.Noise = aNoise;
 }
 
-void FakeEngine::CopyEnterKillMove(uint32_t aFormId, uint32_t aKillerFormId) noexcept
+void FakeEngine::CopyEnterKillMove(const CopyActor& acCopy, uint32_t aKillerFormId) noexcept
 {
-    const auto it = Actors.find(aFormId);
-    if (it == Actors.end() || !it->second.Copy)
+    const auto it = Actors.find(acCopy.FormId());
+    if (it == Actors.end())
         return;
     it->second.InKillMove = true;
     it->second.Killer = aKillerFormId;
 }
 
-void FakeEngine::CopyLeaveKillMove(uint32_t aFormId) noexcept
+void FakeEngine::CopyLeaveKillMove(const CopyActor& acCopy) noexcept
 {
-    const auto it = Actors.find(aFormId);
-    if (it == Actors.end() || !it->second.Copy)
+    const auto it = Actors.find(acCopy.FormId());
+    if (it == Actors.end())
         return;
     it->second.InKillMove = false; // no killer: 38614 queues no kill
     it->second.Killer = 0;

@@ -63,8 +63,8 @@ bool HostTakeBacks::Take(const TakeBack& acTakeBack) noexcept
     spdlog::info("Actor {:X}: taken back, its last holder's ops run through {}", cFormId, acTakeBack.Tick);
     characters.PlaceAt(cFormId, acTakeBack.Whereabouts);
     // Its holder's clip killed it there under the hold: its death is this game's (KillImpl 37896).
-    if (acTakeBack.KillerId)
-        m_actors.KillActorBy(cFormId, Utils::GetFormIdBySessionId(acTakeBack.KillerId));
+    if (const auto cOwn = m_actors.Own(cFormId); acTakeBack.KillerId && cOwn)
+        m_actors.KillActorBy(*cOwn, Utils::GetFormIdBySessionId(acTakeBack.KillerId));
     m_taken(acTakeBack.SessionId);
     return true;
 }

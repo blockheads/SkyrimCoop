@@ -141,7 +141,8 @@ bool CharacterService::TakeOwnership(const uint32_t acFormId, const uint32_t acS
     // Ours now: no longer a copy its owner left (FollowOwner's mark would drop it at a disconnect).
     m_world.remove<HeldCopyComponent>(acEntity);
     // A copy's scripted deferred kill (UpdateCopyAI) outlives the copy: no engine path ends one (kill-moves.md).
-    m_actorBridge.ActorHoldKill(acFormId, aHoldKill);
+    if (const auto cOwn = m_actorBridge.Own(acFormId))
+        m_actorBridge.ActorHoldKill(*cOwn, aHoldKill);
     m_world.emplace_or_replace<LocalComponent>(acEntity, acSessionId);
     // Its copies hold the last owner's action and AI state until this game sends its own (the action as played here
     // while it was a copy: a mount's half of its rider's paired getting on).

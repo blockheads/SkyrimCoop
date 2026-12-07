@@ -130,18 +130,18 @@ Not listed (no id): GetLoadedActorFormIds, CreateCustomActor.
 ### combat/IActorCombat.h
 | method | class | evidence |
 |---|---|---|
-| DamageActorHealth | OWNED | actorstate/ActorValueService.cpp:427 (guard :389) |
+| DamageActorHealth | OWNED (left for 3d) | actorstate/ActorValueService.cpp:427 (guard :389); also reached from RunHeldBlows :416, 3d's decision 7 site: converts with it |
 | GetCombatTargetFormId, GetKillerFormId, ActorKillCounted, ActorKillQueued, ActorCanPair, GetCombatGroup | READ | const |
-| ReactToAttack | OWNED | comment; ActorValueService.cpp:446 (guard :389); magic/MagicService.cpp:385 (guard :364) |
-| CopyEnterKillMove | COPY | comment; actorstate/ActorStateService.cpp:174 (guard :132) |
-| CopyLeaveKillMove | COPY | comment; ActorStateService.cpp:179 |
-| ActorHoldKill | OWNED (at the take itself) | characters/CharacterService.cpp:144, 4 lines after SetActorCopy(false) :140 |
-| KillActorBy | OWNED | comment; combat/HostTakeBacks.cpp:67 (after TakeOwnership :57) |
+| ReactToAttack | OWNED (left for 3d) | comment; ActorValueService.cpp:446 (guard :389, and RunHeldBlows :416 as above); magic/MagicService.cpp:385 (guard :364) |
+| CopyEnterKillMove | COPY (done) | comment; actorstate/ActorStateService.cpp:174 (guard :132) |
+| CopyLeaveKillMove | COPY (done) | comment; ActorStateService.cpp:179 |
+| ActorHoldKill | OWNED (done; at the take itself) | characters/CharacterService.cpp:144, 4 lines after SetActorCopy(false) :140 |
+| KillActorBy | OWNED (done) | comment; combat/HostTakeBacks.cpp:67 (after TakeOwnership :57) |
 | ActorYieldPair | OWNED (done) | combat/KillMoveService.cpp:47 |
 | ActorPerformPlainly | OWNED (done) | KillMoveService.cpp:101 |
-| TakeTrapHit | OWNED | comment; combat/GuestTraps.cpp:50 (guard :46) |
-| StaggerActor | OWNED | combat/CombatService.cpp:131 (guard :130) |
-| SetCopyCombat | COPY | comment; actorstate/AiStateService.cpp:166 (guard :163) |
+| TakeTrapHit | OWNED (done) | comment; combat/GuestTraps.cpp:50 (guard :46) |
+| StaggerActor | OWNED (done) | combat/CombatService.cpp:131 (guard :130) |
+| SetCopyCombat | COPY (done) | comment; actorstate/AiStateService.cpp:166 (guard :163) |
 
 ### crime/ICrimeBridge.h
 | method | class | evidence |
@@ -431,7 +431,7 @@ No test on the sending side: SpeechService.cpp:35, :77 send for any actor with a
 | IActorAnimation | 3 | 0 | 1 | 0 | 0 | 0 |
 | IAnimationBody | 13 | 0 | 13 (YieldPair also needs an OWNED) | 2 | 0 | 1 |
 | IActorIdentity | 26 | 1 | 24 | 7 | 2 | 1 |
-| IActorCombat | 6 | 8 (2 done) | 3 | 0 | 0 | 0 |
+| IActorCombat | 6 | 8 (6 done; 2 with 3d) | 3 (done) | 0 | 0 | 0 |
 | ICrimeBridge | 1 | 0 | 2 | 0 | 0 | 0 |
 | IActorSpeech | 0 | 0 | 3 (done) | 0 | 0 | 0 |
 | IDialogueBridge | 1 | 0 | 0 | 1 | 0 | 1 |
