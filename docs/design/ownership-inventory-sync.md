@@ -178,19 +178,19 @@ The Filters' callbacks take actor ids from the engine (not port calls into it).
 ### magic/IActorMagic.h
 | method | class | evidence |
 |---|---|---|
-| ActorEquipShout | UNSURE | no caller through IActorMagic; IFormBridge's twin is called for a copy's worn repair (items/InventoryService.cpp:280) |
-| GenerateMagicCasters | COPY (by intent; no guard) | magic/MagicService.cpp:153,163 (ApplyCast), :237 (relay FromOwner, magic/HostMagic.cpp:19) |
-| SetMagicCasterDualCasting | COPY (by intent; no guard) | MagicService.cpp:165 |
-| CastSpell | COPY (by intent; no guard) | comment ("remote spell cast sync"); MagicService.cpp:179 |
-| InterruptCast | COPY (by intent; no guard) | MagicService.cpp:154, :238 |
+| ActorEquipShout | UNSURE, deleted (3e) | no caller through IActorMagic anywhere (Code/engine, Code/harness too); IFormBridge's twin stays, called for a copy's worn repair (items/InventoryService.cpp:280) |
+| GenerateMagicCasters | COPY, done (3e: tests added at ApplyCast and OnNotifyInterruptCast) | magic/MagicService.cpp:153,163 (ApplyCast), :237 (relay FromOwner, magic/HostMagic.cpp:19) |
+| SetMagicCasterDualCasting | COPY, done (3e) | MagicService.cpp:165 |
+| CastSpell | COPY, done (3e) | comment ("remote spell cast sync"); MagicService.cpp:179 |
+| InterruptCast | EITHER (3e: the harness's `interrupt` ends this game's own cast, caster 0x14 by default) | MagicService.cpp:154, :238 (copy, behind the GenerateMagicCasters token); harness/TestHarness/CommandsInput.cpp:107 (own) |
 | GetCastingSpellFormId, GetActiveMagicItemFormId, GetActorActiveEffects, GetActorInventory, GetEffectsDrawnOn, IsPlayingEffectHitVisuals | READ | const |
 | RemoveSpell | EITHER (relayed to every other game, no test) | MagicService.cpp:437; HostMagic.cpp:21 (FromAnyone); sent for any target :401-417 |
 | SetActorInventory | UNSURE (deleted, 3f) | no caller anywhere (Actor::SetActorInventory stays: CreationStart.cpp) |
 | EffectHasHitVisuals | NOT-ACTOR | a magic effect |
-| SetCopyEffects | COPY | comment; magic/EffectVisualsService.cpp:213 (guard :210) |
-| PlayEffectHitVisuals | COPY | EffectVisualsService.cpp:216 (guard :210) |
-| StopEffectHitVisuals | COPY | EffectVisualsService.cpp:201 (guard :198); :225 (no guard, cached form id) |
-| FlashEffectHitVisuals | COPY | EffectVisualsService.cpp:113 (guard :112) |
+| SetCopyEffects | COPY, done (3e) | comment; magic/EffectVisualsService.cpp:213 (guard :210) |
+| PlayEffectHitVisuals | COPY, done (3e) | EffectVisualsService.cpp:216 (guard :210) |
+| StopEffectHitVisuals | EITHER (3e: StopShown stops them on an actor that is no longer a copy: on disconnect CharacterService::OnDisconnected runs first and gives every placed copy back to its game, SetActorCopy(false)) | EffectVisualsService.cpp:201 (guard :198); :225 (no guard, cached form id) |
+| FlashEffectHitVisuals | COPY, done (3e) | EffectVisualsService.cpp:113 (guard :112) |
 
 ### movement/IActorMovement.h
 | method | class | evidence |

@@ -66,9 +66,9 @@ public:
     int32_t GetActorValueCount() const noexcept override;
     bool IsWeaponDrawn(uint32_t aFormId) const noexcept override;
     uint32_t GetEquippedWeaponFormId(uint32_t aActorFormId, uint32_t aSlot) const noexcept override;
-    void GenerateMagicCasters(uint32_t aFormId) noexcept override;
-    void SetMagicCasterDualCasting(uint32_t aFormId, uint32_t aCastingSource, bool aDual) noexcept override;
-    void CastSpell(uint32_t aActorFormId, uint32_t aSpellFormId, uint32_t aCastingSource,
+    void GenerateMagicCasters(const CopyActor& acCopy) noexcept override;
+    void SetMagicCasterDualCasting(const CopyActor& acCopy, uint32_t aCastingSource, bool aDual) noexcept override;
+    void CastSpell(const CopyActor& acCopy, uint32_t aSpellFormId, uint32_t aCastingSource,
                    uint32_t aDesiredTargetFormId) noexcept override;
     void InterruptCast(uint32_t aFormId, uint32_t aCastingSource) noexcept override;
     uint32_t GetCastingSpellFormId(uint32_t aFormId, uint32_t aCastingSource) const noexcept override;
@@ -164,11 +164,11 @@ public:
     bool PaintActorFace(uint32_t aFormId, const Tints& acTints) noexcept override;
     std::vector<uint32_t> GetEffectsDrawnOn(uint32_t aFormId) const noexcept override;
     bool EffectHasHitVisuals(uint32_t aEffectFormId) const noexcept override;
-    bool PlayEffectHitVisuals(uint32_t aFormId, uint32_t aEffectFormId) noexcept override;
+    bool PlayEffectHitVisuals(const CopyActor& acCopy, uint32_t aEffectFormId) noexcept override;
     void StopEffectHitVisuals(uint32_t aFormId, uint32_t aEffectFormId) noexcept override;
-    void SetCopyEffects(uint32_t aFormId, std::vector<OwnerEffects::Held> aHeld) noexcept override;
+    void SetCopyEffects(const CopyActor& acCopy, std::vector<OwnerEffects::Held> aHeld) noexcept override;
     bool IsPlayingEffectHitVisuals(uint32_t aFormId, uint32_t aEffectFormId) const noexcept override;
-    bool FlashEffectHitVisuals(uint32_t aFormId, uint32_t aEffectFormId) noexcept override;
+    bool FlashEffectHitVisuals(const CopyActor& acCopy, uint32_t aEffectFormId) noexcept override;
 
     // -----------------------------------------------------------------
     // IFormBridge

@@ -1,17 +1,19 @@
 // SkyrimBridge: an actor's spells and effects (IActorMagic).
 #include "SkyrimBridgeInternal.h"
 
-void SkyrimBridge::GenerateMagicCasters(uint32_t aFormId) noexcept
+void SkyrimBridge::GenerateMagicCasters(const CopyActor& acCopy) noexcept
 {
-    Breadcrumbs::Record("GenerateMagicCasters", aFormId);
-    if (Actor* pActor = GetActor(aFormId))
+    const uint32_t cFormId = acCopy.FormId();
+    Breadcrumbs::Record("GenerateMagicCasters", cFormId);
+    if (Actor* pActor = GetActor(cFormId))
         pActor->GenerateMagicCasters();
 }
 
-void SkyrimBridge::SetMagicCasterDualCasting(uint32_t aFormId, uint32_t aCastingSource, bool aDual) noexcept
+void SkyrimBridge::SetMagicCasterDualCasting(const CopyActor& acCopy, uint32_t aCastingSource, bool aDual) noexcept
 {
-    Breadcrumbs::Record("SetMagicCasterDualCasting", aFormId, aCastingSource);
-    if (Actor* pActor = GetActor(aFormId))
+    const uint32_t cFormId = acCopy.FormId();
+    Breadcrumbs::Record("SetMagicCasterDualCasting", cFormId, aCastingSource);
+    if (Actor* pActor = GetActor(cFormId))
     {
         using CS = MagicSystem::CastingSource;
         MagicCaster* pCaster = pActor->GetMagicCaster(static_cast<CS>(aCastingSource));
@@ -20,15 +22,16 @@ void SkyrimBridge::SetMagicCasterDualCasting(uint32_t aFormId, uint32_t aCasting
     }
 }
 
-void SkyrimBridge::CastSpell(uint32_t aActorFormId, uint32_t aSpellFormId, uint32_t aCastingSource,
+void SkyrimBridge::CastSpell(const CopyActor& acCopy, uint32_t aSpellFormId, uint32_t aCastingSource,
                              uint32_t aDesiredTargetFormId) noexcept
 {
-    Breadcrumbs::Record("CastSpell", aActorFormId, aSpellFormId);
+    const uint32_t cActorFormId = acCopy.FormId();
+    Breadcrumbs::Record("CastSpell", cActorFormId, aSpellFormId);
     MagicItem* pSpell = Cast<MagicItem>(TESForm::GetById(aSpellFormId));
-    MagicCaster* pCaster = GetCaster(GetActor(aActorFormId), aCastingSource);
+    MagicCaster* pCaster = GetCaster(GetActor(cActorFormId), aCastingSource);
     if (!pSpell || !pCaster)
     {
-        spdlog::warn("{}: no spell {:X} or caster {} for actor {:X}", __FUNCTION__, aSpellFormId, aCastingSource, aActorFormId);
+        spdlog::warn("{}: no spell {:X} or caster {} for actor {:X}", __FUNCTION__, aSpellFormId, aCastingSource, cActorFormId);
         return;
     }
     TESObjectREFR* pTarget = aDesiredTargetFormId ? Cast<TESObjectREFR>(TESForm::GetById(aDesiredTargetFormId)) : nullptr;
@@ -139,20 +142,22 @@ bool SkyrimBridge::EffectHasHitVisuals(uint32_t aEffectFormId) const noexcept
     return cVisuals.pShader || cVisuals.pArt;
 }
 
-bool SkyrimBridge::PlayEffectHitVisuals(uint32_t aFormId, uint32_t aEffectFormId) noexcept
+bool SkyrimBridge::PlayEffectHitVisuals(const CopyActor& acCopy, uint32_t aEffectFormId) noexcept
 {
-    Breadcrumbs::Record("PlayEffectHitVisuals", aFormId, aEffectFormId);
-    Actor* pActor = GetActor(aFormId);
+    const uint32_t cFormId = acCopy.FormId();
+    Breadcrumbs::Record("PlayEffectHitVisuals", cFormId, aEffectFormId);
+    Actor* pActor = GetActor(cFormId);
     if (!pActor || !pActor->GetNiNode())
         return false;
     ApplyHitVisuals(pActor, GetHitVisuals(aEffectFormId), -1.f);
-    return IsPlayingEffectHitVisuals(aFormId, aEffectFormId);
+    return IsPlayingEffectHitVisuals(cFormId, aEffectFormId);
 }
 
-bool SkyrimBridge::FlashEffectHitVisuals(uint32_t aFormId, uint32_t aEffectFormId) noexcept
+bool SkyrimBridge::FlashEffectHitVisuals(const CopyActor& acCopy, uint32_t aEffectFormId) noexcept
 {
-    Breadcrumbs::Record("FlashEffectHitVisuals", aFormId, aEffectFormId);
-    Actor* pActor = GetActor(aFormId);
+    const uint32_t cFormId = acCopy.FormId();
+    Breadcrumbs::Record("FlashEffectHitVisuals", cFormId, aEffectFormId);
+    Actor* pActor = GetActor(cFormId);
     const HitVisuals cVisuals = GetHitVisuals(aEffectFormId, false);
     if (!pActor || !pActor->GetNiNode() || !(cVisuals.pShader || cVisuals.pArt))
         return false;
@@ -175,10 +180,10 @@ bool SkyrimBridge::IsPlayingEffectHitVisuals(uint32_t aFormId, uint32_t aEffectF
     return (cVisuals.pShader || cVisuals.pArt) && cIsPlaying(cVisuals.pShader) && cIsPlaying(cVisuals.pArt);
 }
 
-void SkyrimBridge::SetCopyEffects(uint32_t aFormId, std::vector<OwnerEffects::Held> aHeld) noexcept
+void SkyrimBridge::SetCopyEffects(const CopyActor& acCopy, std::vector<OwnerEffects::Held> aHeld) noexcept
 {
-    Actor* pActor = GetActor(aFormId);
-    if (!pActor || !pActor->GetExtension()->IsCopy())
+    Actor* pActor = GetActor(acCopy.FormId());
+    if (!pActor)
         return;
     pActor->GetExtension()->OwnerEffects.store(std::make_shared<const std::vector<OwnerEffects::Held>>(std::move(aHeld)));
 }

@@ -8,6 +8,7 @@
 #include <chrono>
 #include <NoCopyMove.h>
 #include <Structs/CastPart.h>
+#include <core/ActorProof.h>
 #include <unordered_map>
 
 class IActorBridge;
@@ -81,7 +82,7 @@ struct MagicService
     void ApplyQueuedEffects() noexcept;
     // A copy's cast part: a slot newly held is cast on it, one cleared interrupted (piece 9).
     std::vector<uint32_t> ApplyCast(uint32_t aId, const std::string& acBytes) noexcept;
-    void CastOn(uint32_t aFormId, uint32_t aSource, const HeldCast& acCast) const noexcept;
+    void CastOn(const CopyActor& acCopy, uint32_t aSource, const HeldCast& acCast) const noexcept;
     void OnCopyRemoved(entt::registry& aRegistry, entt::entity aEntity) noexcept;
     void OnLocalRemoved(entt::registry& aRegistry, entt::entity aEntity) noexcept;
 

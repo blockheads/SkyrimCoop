@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Structs/Inventory.h>
+#include <core/ActorProof.h>
 #include <magic/OwnerEffects.h>
 #include <vector>
 #include <cstdint>
@@ -10,13 +11,13 @@ struct IActorMagic
 {
     virtual ~IActorMagic() = default;
 
-    virtual void ActorEquipShout(uint32_t aActorFormId, uint32_t aShoutFormId) noexcept = 0;
-    virtual void GenerateMagicCasters(uint32_t aFormId) noexcept = 0;
-    virtual void SetMagicCasterDualCasting(uint32_t aFormId, uint32_t aCastingSource, bool aDual) noexcept = 0;
+    virtual void GenerateMagicCasters(const CopyActor& acCopy) noexcept = 0;
+    virtual void SetMagicCasterDualCasting(const CopyActor& acCopy, uint32_t aCastingSource, bool aDual) noexcept = 0;
     /// Casts immediately from the actor's caster for that source (remote spell cast sync);
     /// aDesiredTargetFormId 0 = no target.
-    virtual void CastSpell(uint32_t aActorFormId, uint32_t aSpellFormId, uint32_t aCastingSource,
+    virtual void CastSpell(const CopyActor& acCopy, uint32_t aSpellFormId, uint32_t aCastingSource,
                            uint32_t aDesiredTargetFormId) noexcept = 0;
+    // Either side: a copy's held cast its owner ended, or this game's own (the harness's interrupt).
     virtual void InterruptCast(uint32_t aFormId, uint32_t aCastingSource) noexcept = 0;
     /// Spell currently being cast from that source (0 if none).
     virtual uint32_t GetCastingSpellFormId(uint32_t aFormId, uint32_t aCastingSource) const noexcept = 0;
@@ -42,13 +43,14 @@ struct IActorMagic
     // Whether that magic effect shows on its target while it runs (a hit shader or hit art, FX Persist).
     virtual bool EffectHasHitVisuals(uint32_t aEffectFormId) const noexcept = 0;
     // A copy's owner's active effects, its answer to "has this effect / spell" (OwnerEffects.h).
-    virtual void SetCopyEffects(uint32_t aFormId, std::vector<OwnerEffects::Held> aHeld) noexcept = 0;
+    virtual void SetCopyEffects(const CopyActor& acCopy, std::vector<OwnerEffects::Held> aHeld) noexcept = 0;
     // Plays only that effect's hit visuals on the actor until stopped; true if they now play (not
     // before the actor has 3D, nor the first time a shader is used in this game: it loads).
-    virtual bool PlayEffectHitVisuals(uint32_t aFormId, uint32_t aEffectFormId) noexcept = 0;
+    virtual bool PlayEffectHitVisuals(const CopyActor& acCopy, uint32_t aEffectFormId) noexcept = 0;
+    // Either side: also stopped on an actor that is no longer a copy (a dropped copy, EffectVisualsService::StopShown).
     virtual void StopEffectHitVisuals(uint32_t aFormId, uint32_t aEffectFormId) noexcept = 0;
     virtual bool IsPlayingEffectHitVisuals(uint32_t aFormId, uint32_t aEffectFormId) const noexcept = 0;
     // Plays that effect's hit visuals once on the actor, as its start does when it is not FX Persist (each runs its
     // own pass and ends); false if it has none or the actor has no 3D.
-    virtual bool FlashEffectHitVisuals(uint32_t aFormId, uint32_t aEffectFormId) noexcept = 0;
+    virtual bool FlashEffectHitVisuals(const CopyActor& acCopy, uint32_t aEffectFormId) noexcept = 0;
 };
