@@ -1180,6 +1180,13 @@ Each failed in its only run. Agent task: when one shows again, give it its own e
 - `follower-travels-with-anchor` (2026-12-05, agent/copy-combat-ai, 1 of 5 runs since): "the follower's native
   pathing target is the requested member" timed out (15 s).
 - `host-quickloads-party`: a created potion `64B33` with flag `0x100` on the host only, after the load.
+- `guest-picks-character-at-join` (2026-12-06, agent/world-state-flakes): fails once the guest's own character store
+  (its prefix's `SkyrimCoop/characters`) has piled up records from earlier runs (each restart of the guest leaves one).
+  Measured on one duo: with 6 to 8 records it passes 3 of 3, with 17 to 18 it fails 3 of 3 and with 21 it fails 1 of 1.
+  - With 17 or more: after the gate's answer the host kicks the first connection (reason 2), and the guest reads that
+    kick as the end of its new connection ("couldn't join (unreachable)"). This is the guest reconnecting on the
+    same enet peer slot after `DropLeaving` (`Net::Client`): a real join race with many characters.
+  - With 21: the save's row lies beyond the nine rows the picker's number keys reach.
 - `names-in-every-case` (2026-12-06, agent/world-state-flakes, 1 of 7 runs, its third pass after
   `client-beast-form-stays-client`): "desync before removing FF0009DD": Mikael (`1A671`) played `IdleLuteStart` (idle
   `618381`) on the host while his copy on the guest showed `CyclicFreeze` and idle 0.
