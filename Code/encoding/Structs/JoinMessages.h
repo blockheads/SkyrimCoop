@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Wire/Message.h>
+#include <algorithm>
 #include <Structs/CharacterMessages.h>
 #include <Structs/CharacterSummary.h>
 #include <Structs/GameId.h>
@@ -42,6 +43,10 @@ struct AuthenticationRequest
         // The tail last: another build's request still reads up to Version, and is refused with it.
         aArchive(Game, Version, UserMods, Username, WorldSpaceId, CellId, Level, PlayerTime, PlayerKey, WantsWorld, HasCharacter,
                  Wire::List(HeldSaves, kMaxHeldSaves), Wire::Tail(Choosing), Wire::Tail(CharacterId));
+        // A save's id is a SHA-256: anything else and none are kept.
+        if constexpr (TArchive::kReading)
+            if (std::ranges::any_of(HeldSaves, [](const std::string& acSave) { return acSave.size() != 32; }))
+                HeldSaves.clear();
     }
     bool operator==(const AuthenticationRequest&) const noexcept = default;
 };

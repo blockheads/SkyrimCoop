@@ -993,3 +993,51 @@ TEST_CASE("Another build's join request without Choosing still reads, for the ve
     CHECK_FALSE(cRead.Choosing);
     CHECK(cRead.CharacterId == 0);
 }
+
+TEST_CASE("A join request's last flag reads from one left bit, its saves' ids only as digests", "[encoding][join]")
+{
+    Payloads::AuthenticationRequest sent;
+    sent.Username = "abc";
+    sent.Choosing = true;
+    sent.HeldSaves = {std::string(32, 'a'), std::string(32, 'b')};
+    // As a build before CharacterId wrote it: up to Choosing, the last byte padded.
+    Wire::Buffer buffer;
+    Wire::Buffer::Writer writer(&buffer);
+    Wire::WriteArchive archive(writer);
+    archive(sent.Game, sent.Version, sent.UserMods, sent.Username, sent.WorldSpaceId, sent.CellId, sent.Level, sent.PlayerTime, sent.PlayerKey,
+            sent.WantsWorld, sent.HasCharacter, Wire::List(sent.HeldSaves, Payloads::AuthenticationRequest::kMaxHeldSaves), sent.Choosing);
+    Wire::Buffer::Reader reader(std::span(buffer.GetData(), writer.Size()));
+    Payloads::AuthenticationRequest read;
+    Wire::Read(reader, read);
+    CHECK(read.Choosing);
+    CHECK(read.CharacterId == 0);
+    CHECK(read.HeldSaves == sent.HeldSaves);
+
+    sent.HeldSaves[1] = "short";
+    CHECK(Wire::Quantized(sent).HeldSaves.empty());
+}
+
+TEST_CASE("A crime's owner quantity past 32 bits stays too large, and its lines share one budget", "[encoding][crime]")
+{
+    Wire::Buffer buffer;
+    Wire::Buffer::Writer writer(&buffer);
+    Wire::Write(writer, GameId(0, 0x12EB7));
+    Wire::Serialization::WriteVarInt(writer, 0x1'0000'0005ull);
+    Wire::Buffer::Reader reader(std::span(buffer.GetData(), writer.Size()));
+    CrimeItemOwner owner;
+    Wire::Read(reader, owner);
+    CHECK(owner.Count == UINT32_MAX);
+
+    // Two lines, the first with every owner the budget leaves: the second's list has room for none.
+    Payloads::Crime crime;
+    crime.Items.resize(2);
+    crime.Items[0].Owners.resize(Payloads::Crime::kMaxEntries - 2, CrimeItemOwner{GameId(0, 7), 1});
+    crime.Items[1].Owners.resize(1, CrimeItemOwner{GameId(0, 7), 1});
+    Wire::Buffer crimeBuffer;
+    Wire::Buffer::Writer crimeWriter(&crimeBuffer);
+    Wire::Write(crimeWriter, crime);
+    Wire::Buffer::Reader crimeReader(std::span(crimeBuffer.GetData(), crimeWriter.Size()));
+    Payloads::Crime read;
+    Wire::Read(crimeReader, read);
+    CHECK(crimeReader.Failed());
+}

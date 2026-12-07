@@ -163,6 +163,7 @@ TEST_CASE("Crime requests initialize omitted IDs and reject invalid ownership st
         Wire::Buffer::Reader reader(&buffer);
         CrimeRequest decoded;
         decoded.DeserializeRaw(reader);
-        CHECK_FALSE(ValidRequest(decoded));
+        // Past the budget the read itself fails (the factory drops the message), before the rule is asked.
+        CHECK(reader.Failed());
     }
 }

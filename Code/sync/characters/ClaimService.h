@@ -70,6 +70,9 @@ private:
     using LeaseRecord = std::shared_ptr<Lease::Record>;
     [[nodiscard]] std::vector<LeaseRecord>::iterator LeaseOf(const Payloads::Claim& acClaim) noexcept;
     void OnLeaseHeld(const NotifyClaim& acMessage) noexcept;
+    void OnLeaseOrphaned(const NotifyClaim& acMessage) noexcept;
+    // The actor is held here under that claim.
+    [[nodiscard]] bool HeldIn(uint32_t aSessionId, uint32_t aClaimId) const noexcept;
     void Return(Lease::Record& aRecord) noexcept;
     [[nodiscard]] entt::entity EntityOf(uint32_t aSessionId) const noexcept;
 

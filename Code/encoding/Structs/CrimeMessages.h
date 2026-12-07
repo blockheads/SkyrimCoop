@@ -11,7 +11,13 @@ struct CrimeItemOwner
     bool operator==(const CrimeItemOwner&) const noexcept = default;
     GameId Owner{};
     uint32_t Count{};
-    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Owner, Count); }
+    template <class TArchive> void Fields(TArchive& aArchive) noexcept
+    {
+        // Its whole wire value: one past 32 bits stays too large (CrimeRules::ValidRequest), never its low bits.
+        uint64_t quantity = Count;
+        aArchive(Owner, quantity);
+        Count = static_cast<uint32_t>(std::min<uint64_t>(quantity, UINT32_MAX));
+    }
 };
 
 struct CrimeItem
@@ -55,8 +61,15 @@ struct Crime
 
     template <class TArchive> void Fields(TArchive& aArchive) noexcept
     {
+        // Lines and their owners share kMaxEntries: each owner list may take what the ones before left.
+        size_t owners = 0;
+        const auto cLine = [&](auto& aLineArchive, CrimeItem& aLine) {
+            const size_t cTaken = std::min(kMaxEntries, Items.size() + owners);
+            aLineArchive(aLine.Item, aLine.Taking, Wire::List(aLine.Owners, TArchive::kReading ? kMaxEntries - cTaken : kMaxEntries));
+            owners += aLine.Owners.size();
+        };
         aArchive(Sequence, Wire::Bits<8>(Action), Target, TargetActor, Item, Owner, Count, GoToJail, RemoveStolenItems, AllowWarning,
-                 Wire::List(Items, kMaxEntries));
+                 Wire::List(Items, kMaxEntries, cLine));
     }
     bool operator==(const Crime&) const noexcept = default;
 };

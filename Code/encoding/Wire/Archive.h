@@ -295,7 +295,8 @@ struct ReadArchive
     {
         if constexpr (std::is_lvalue_reference_v<T>)
             aField.Value = std::remove_reference_t<T>{};
-        if (m_reader.BitsLeft() >= 8)
+        // A flag needs one bit (a last byte's padding reads false), anything else a byte.
+        if (m_reader.BitsLeft() >= (std::is_same_v<std::remove_cvref_t<T>, bool> ? 1u : 8u))
             Field(aField.Value);
     }
     template <class... T> void Field(PresentField<T...>& aField) noexcept
@@ -374,9 +375,9 @@ template <class T> [[nodiscard]] bool FromBytes(std::string_view aBytes, T& aVal
 }
 
 // A value as its receiver gets it: written and read back (what a quantized field keeps).
-template <class T> [[nodiscard]] T Quantized(const T& acValue) noexcept
+template <class T> [[nodiscard]] T Quantized(const T& acValue, size_t aBytes = 0) noexcept
 {
-    Buffer buffer;
+    Buffer buffer(aBytes); // aBytes: about what it takes, for one small allocation
     Buffer::Writer writer(&buffer);
     Write(writer, acValue);
     Buffer::Reader reader(std::span(buffer.GetData(), writer.Size()));

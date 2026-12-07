@@ -48,7 +48,7 @@ public:
     // A refusal's reason (Payloads::Claim::Refusal).
     [[nodiscard]] uint8_t Refusal() const noexcept { return m_pRecord ? m_pRecord->Reason : 0; }
     // Held, and every member to take is this game's.
-    [[nodiscard]] bool Taken() const noexcept { return m_pRecord && m_pRecord->Taken; }
+    [[nodiscard]] bool Taken() const noexcept { return m_pRecord && m_pRecord->Current == State::kHeld && m_pRecord->Taken; }
     // A taken member, this game's while the lease is held.
     [[nodiscard]] std::optional<OwnedActor> Member(uint32_t aSessionId) const noexcept;
     // What its taken members go back with.

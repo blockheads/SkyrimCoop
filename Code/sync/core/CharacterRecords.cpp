@@ -158,6 +158,12 @@ bool CharacterRecords::Decode(std::string_view aData, uint32_t aVersion) noexcep
         Wire::Buffer::Reader recordReader(std::span(reinterpret_cast<const uint8_t*>(aData.data()) + cStart, size));
         PlayerRecord record;
         Wire::Read(recordReader, record, aVersion);
+        if (recordReader.Failed())
+        {
+            // Cut short: its own state is not applied in part (cooldowns and timed effects would be cleared).
+            spdlog::warn("CharacterRecords: record {} of {} ('{}') ends early, its own state dropped", i + 1, count, record.Name);
+            record.Own = {};
+        }
         if (aVersion < 5)
             FromKey(record);
         Put(std::move(record));
