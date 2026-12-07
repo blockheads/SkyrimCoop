@@ -120,7 +120,7 @@ void HostService::OnWorldCall(const NotifyRoutedCall& acMessage) noexcept
 {
     if (acMessage.To != CallTo::kHost)
         return;
-    const uint32_t cGuest = Utils::GetFormIdBySessionId(acMessage.SessionId);
+    const auto cGuest = m_world.GetActorBridge().Copy(Utils::GetFormIdBySessionId(acMessage.SessionId));
     const auto cCall = Utils::ToLocalCall(acMessage.Call);
     if (!IsHosting() || !cGuest || !cCall)
     {
@@ -129,14 +129,14 @@ void HostService::OnWorldCall(const NotifyRoutedCall& acMessage) noexcept
             QueueWorldAnswer(acMessage.ReplyId, acMessage.SessionId, std::monostate{}); // its waiting script gets None
         return;
     }
-    spdlog::info("HostService: {}.{} from guest {:X}'s own script runs here, for it", acMessage.Call.Class, acMessage.Call.Function, cGuest);
+    spdlog::info("HostService: {}.{} from guest {:X}'s own script runs here, for it", acMessage.Call.Class, acMessage.Call.Function, cGuest->FormId());
     // Its script waits (a created reference): what the call returns goes back to it, on the VM's thread.
     std::function<void(LocalValue)> answer;
     if (acMessage.ReplyId)
         answer = [this, cReplyId = acMessage.ReplyId, cSessionId = acMessage.SessionId](LocalValue aResult) {
             QueueWorldAnswer(cReplyId, cSessionId, std::move(aResult));
         };
-    if (!m_pEngine->RunFor(cGuest, *cCall, answer) && answer)
+    if (!m_pEngine->RunFor(*cGuest, *cCall, answer) && answer)
         answer(std::monostate{});
 }
 
@@ -294,7 +294,12 @@ void HostService::MakeAuthority() noexcept
     };
     game.ReadContents = [this](const GameId& acObject) { return m_pEngine->ReadContents(acObject); };
     game.Activate = [this](const GameId& acObject, uint32_t aNpcId, uint32_t aActivatorId) { m_pEngine->Activate(acObject, aNpcId, aActivatorId); };
-    game.Summon = [this](uint32_t aCasterId, const SummonRequest& acSummon) { m_pEngine->Summon(aCasterId, acSummon); };
+    game.Summon = [this](uint32_t aCasterId, const SummonRequest& acSummon) {
+        if (const auto cCopy = m_world.GetActorBridge().Copy(Utils::GetFormIdBySessionId(aCasterId)))
+            m_pEngine->Summon(*cCopy, acSummon);
+        else
+            spdlog::warn("HostService: guest {:X}'s summon not made: its character has no copy here", aCasterId);
+    };
     game.TouchTrap = [this](const Payloads::TrapContact& acContact) { m_pEngine->TouchTrap(acContact); };
     game.SetLock = [this](const GameId& acObject, bool aLocked, uint8_t aLevel) { m_pEngine->SetLock(acObject, aLocked, aLevel); };
     game.SetItems = [this](const ObjectChange& acItems) { m_pEngine->SetItems(acItems); };
@@ -353,7 +358,7 @@ void HostService::MakeAuthority() noexcept
     m_pAuthority = std::make_unique<HostAuthority>(*m_pNetwork, std::move(game));
     m_world.ctx().at<InventoryService>().SetArrivalDecider(&PartyItems::ArrivesAsParty);
     m_world.ctx().at<InventoryService>().SetCopyItemsHearer(
-        [this](uint32_t aCopy, const GameId& acItem, int32_t aChange) { m_pEngine->HearItemChange(aCopy, acItem, aChange); });
+        [this](const CopyActor& acCopy, const GameId& acItem, int32_t aChange) { m_pEngine->HearItemChange(acCopy, acItem, aChange); });
     m_pConversation = std::make_unique<HostConversation>(m_world, m_dispatcher, m_world.ctx().at<DialogueService>());
 
     InstallFrontDoor();

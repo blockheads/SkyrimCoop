@@ -103,19 +103,19 @@ void SkyrimBridge::PlayerStopRiding() noexcept
         pPlayer->StopRidingQuick();
 }
 
-bool SkyrimBridge::PlayerSitOnMountQuick(uint32_t aMountFormId) noexcept
+bool SkyrimBridge::PlayerSitOnMountQuick(const CopyActor& acMount) noexcept
 {
-    Breadcrumbs::Record("PlayerSitOnMountQuick", aMountFormId);
+    Breadcrumbs::Record("PlayerSitOnMountQuick", acMount.FormId());
     auto* pPlayer = PlayerCharacter::Get();
-    Actor* pMount = GetActor(aMountFormId);
+    Actor* pMount = GetActor(acMount.FormId());
     return pPlayer && pMount && pPlayer->SitOnMountQuick(pMount);
 }
 
-void SkyrimBridge::PlayerTakeReins(uint32_t aMountFormId) noexcept
+void SkyrimBridge::PlayerTakeReins(const OwnedActor& acMount) noexcept
 {
-    Breadcrumbs::Record("PlayerTakeReins", aMountFormId);
+    Breadcrumbs::Record("PlayerTakeReins", acMount.FormId());
     auto* pPlayer = PlayerCharacter::Get();
-    Actor* pMount = GetActor(aMountFormId);
+    Actor* pMount = GetActor(acMount.FormId());
     if (!pPlayer || !pMount)
         return;
     pMount->EndMountPair();
@@ -292,12 +292,12 @@ void SkyrimBridge::ShowItemChangeMessage(uint32_t aItemFormId, int32_t aCount) n
     Utils::ShowHudMessage(cCount == 1 ? std::format("{} {}", pName, pPhrase) : std::format("{} ({}) {}", pName, cCount, pPhrase));
 }
 
-void SkyrimBridge::ShowEnemyHealth(uint32_t aActorFormId) noexcept
+void SkyrimBridge::ShowEnemyHealth(const CopyActor& acActor) noexcept
 {
     // Posts the HUD's enemy-meter message (HUDData type 8 with the actor's handle); the engine
     // sends it when the player's hit lowers an actor's health (38492). The meter shows the actor
     // if the player is its combat target or its health is damaged (EnemyHealth 51672).
-    Actor* pActor = GetActor(aActorFormId);
+    Actor* pActor = GetActor(acActor.FormId());
     if (!pActor)
         return;
     using TShowEnemyHealth = void(const BSPointerHandle<TESObjectREFR>*);
@@ -338,12 +338,17 @@ void SkyrimBridge::KeepSpectatorView() noexcept
         pCamera->KeepSpectating();
 }
 
-void SkyrimBridge::SetSpectatorTarget(uint32_t aFormId) noexcept
+void SkyrimBridge::SetSpectatorTarget(const CopyActor& acTarget) noexcept
 {
     PlayerCamera* pCamera = PlayerCamera::Get();
-    Actor* pWatched = aFormId ? GetActor(aFormId) : nullptr;
-    if (pCamera && (pWatched || !aFormId))
+    if (Actor* pWatched = GetActor(acTarget.FormId()); pCamera && pWatched)
         pCamera->Spectate(pWatched);
+}
+
+void SkyrimBridge::ClearSpectatorTarget() noexcept
+{
+    if (PlayerCamera* pCamera = PlayerCamera::Get())
+        pCamera->Spectate(nullptr);
 }
 
 bool SkyrimBridge::OpenFollowerInventory(uint32_t aNpcFormId) noexcept { return FollowerTargets::OpenInventory(aNpcFormId); }

@@ -245,13 +245,14 @@ public:
     bool IsPlayerGettingOnOffMount() const noexcept override;
     bool PlayerEndsMountPair() noexcept override;
     void PlayerStopRiding() noexcept override;
-    bool PlayerSitOnMountQuick(uint32_t aMountFormId) noexcept override;
-    void PlayerTakeReins(uint32_t aMountFormId) noexcept override;
+    bool PlayerSitOnMountQuick(const CopyActor& acMount) noexcept override;
+    void PlayerTakeReins(const OwnedActor& acMount) noexcept override;
     void HoldPlayerDeathReload(bool aHold) noexcept override;
     void RevivePlayer() noexcept override;
     void EndPlayerRagdoll() noexcept override;
     bool PlacePlayerBeside(const glm::vec3& acAnchor, uint32_t aSlot) noexcept override;
-    void SetSpectatorTarget(uint32_t aFormId) noexcept override;
+    void SetSpectatorTarget(const CopyActor& acTarget) noexcept override;
+    void ClearSpectatorTarget() noexcept override;
     void KeepSpectatorView() noexcept override;
     void HoldDeathControls(bool aHold) noexcept override;
     bool IsScriptCameraHeld() const noexcept override;
@@ -272,7 +273,7 @@ public:
     void StopTeleportEvents() noexcept override;
     void ShowHudMessage(const std::string& aMessage) noexcept override;
     void ShowItemChangeMessage(uint32_t aItemFormId, int32_t aCount) noexcept override;
-    void ShowEnemyHealth(uint32_t aActorFormId) noexcept override;
+    void ShowEnemyHealth(const CopyActor& acActor) noexcept override;
     Tints GetPlayerFaceTints() const noexcept override;
     uint32_t GetPlayerParentCellFormId() const noexcept override;
 

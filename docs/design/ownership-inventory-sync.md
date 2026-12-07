@@ -208,11 +208,11 @@ The Filters' callbacks take actor ids from the engine (not port calls into it).
 ### ports/IPlayerBridge.h (the id is another actor; the player itself is always own)
 | method | class | evidence |
 |---|---|---|
-| OpenFollowerInventory | UNSURE | followers/FollowerService.cpp:84: no ownership test; the NPC is own on the host, a copy on a guest, if both take this path |
-| PlayerSitOnMountQuick | COPY (the horse another player drives) | comment; mounts/MountService.cpp:330 (asked only for a copy :301; no test at :328) |
-| PlayerTakeReins | OWNED (the mount) | MountService.cpp:221 (guard :208 + Holds :209) |
-| SetSpectatorTarget | COPY (camera only; 0 = none) | death/DeathService.cpp:248 (own character left out :227) |
-| ShowEnemyHealth | COPY (HUD only) | combat/CombatService.cpp:149 (guard :142), :166 |
+| OpenFollowerInventory | UNSURE, left on form ids (plan) | followers/FollowerService.cpp:84: no ownership test; the NPC is own on the host, a copy on a guest, if both take this path |
+| PlayerSitOnMountQuick | COPY, done (3i): a non-copy is a refused seat (the seat goes back) | comment; mounts/MountService.cpp:330 (asked only for a copy :301; no test at :328) |
+| PlayerTakeReins | OWNED, done (3i): `Own()`, a warn when the horse is a copy here | MountService.cpp:221 (guard :208 + Holds :209) |
+| SetSpectatorTarget | COPY, done (3i): 0 became `ClearSpectatorTarget()`; a non-copy is skipped with a debug line (decision 7) | death/DeathService.cpp:248 (own character left out :227) |
+| ShowEnemyHealth | COPY, done (3i): `Copy()` after the component test (kept); skipped with a debug line | combat/CombatService.cpp:149 (guard :142), :166 |
 | ShowItemChangeMessage, EquipSpell, EquipShout | NOT-ACTOR | item / spell / shout |
 Not id-first: SetPassThrough(vector: own player + players' copies, travel/TravelService.cpp:246-264).
 
@@ -221,10 +221,10 @@ Not id-first: SetPassThrough(vector: own player + players' copies, travel/Travel
 |---|---|---|
 | ReadEye | READ | const (a session id) |
 | RecordActivation, RecordAnimation, RecordItems | NOT-ACTOR | an object (the 2nd id is an actor, data only) |
-| Summon | COPY (a guest's character) | comment; magic/HostMagic.cpp:30-33 (host's own sender left out) |
-| HearItemChange | COPY | comment (`aCopyFormId`); game/HostService.cpp:356 |
-| RunFor | COPY | comment ("its copy"); game/HostService.cpp:123,139 |
-| RunConsoleOnTarget | UNSURE | world/HostObjects.cpp:69: the target is whatever the guest's console named (a host NPC or a player's copy); no test |
+| Summon | COPY, done (3i): HostService's `HostGame::Summon` makes the token (session id there), a warn without | comment; magic/HostMagic.cpp:30-33 (host's own sender left out) |
+| HearItemChange | COPY, done (3i): `InventoryService::ApplyItems`'s `IsActorCopy` became the `Copy()` handed to the hearer | comment (`aCopyFormId`); game/HostService.cpp:356 |
+| RunFor | COPY, done (3i): `HostService::OnWorldCall` makes it, the existing warn without | comment ("its copy"); game/HostService.cpp:123,139 |
+| RunConsoleOnTarget | UNSURE, left on form ids (plan) | world/HostObjects.cpp:69: the target is whatever the guest's console named (a host NPC or a player's copy); no test |
 Not id-first: Activate(GameId, aNpcId, aActivatorId): the activator is a guest's copy (comment).
 
 ### ports/IGuestEngine.h
