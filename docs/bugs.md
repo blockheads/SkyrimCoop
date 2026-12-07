@@ -1187,6 +1187,10 @@ Each failed in its only run. Agent task: when one shows again, give it its own e
   combat. 2026-12-04 (agent/party-items-barter): both Belethor flows pass alone (3 of 3 each) and fail only back to back
   in one boot: `dialogue-guest-placed-barter-reopens` after `journey-town-visit` at the same step (no combat), and
   `journey-town-visit` after it at "[host] Belethor runs the party conversation". The first one leaves Belethor's state.
+  2026-12-06 (agent/barter-gate-flake): `dialogue-guest-barter-return-accepts-choice` failed 1 of 10 at the same step,
+  its third run in one boot: the guest's activate opened no conversation in either game (no "asking the host" line). Both
+  games' `MenuTopicManager` read `close_in_progress` with no speaker 30 s later. The plugin logs were unflushed, so the
+  failing run is not in them.
 - `copy-strafes-with-host`, failed 1 of 5: one copy frame off its owner's speed by a third (-353 against -487).
 - `guest-murder-party-alarm`, failed 3 of 5: the Prisoner lying or kneeling on the host (its owner) while its copy on
   the guest stands (pelvis 25 against 71, heads 50 units apart), at the end comparison. Not seen in 22 runs on
