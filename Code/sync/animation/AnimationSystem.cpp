@@ -29,18 +29,24 @@ bool IsDying(const ActionEvent& acAction) noexcept
 void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t aFormId, RemoteAnimationComponent& aAnimationComponent, const uint64_t aTick) noexcept
 {
     auto& body = aWorld.ctx().at<IAnimationBody&>();
-    if (!body.Exists(aFormId))
+    const auto& cActors = aWorld.ctx().at<IActorBridge&>();
+    const auto cCopy = cActors.Copy(aFormId);
+    if (!cCopy)
+    {
+        if (body.Exists(aFormId))
+            spdlog::debug("Animation: {:X} is not a copy, its owner's actions not replayed", aFormId);
         return;
+    }
     auto& actions = aAnimationComponent.TimePoints;
     const auto cTaken = [&](const ActionEvent& acAction) {
         aAnimationComponent.LastRanAction = acAction;
-        body.SetLatestAnimation(aFormId, acAction);
+        body.SetLatestAnimation(*cCopy, acAction);
     };
 
-    body.DriveGraph(aFormId);
+    body.DriveGraph(*cCopy);
 
     // A yielded pair: its clip has to leave before the pair that won can start.
-    if (uint8_t& pairStops = body.PairStops(aFormId); pairStops)
+    if (uint8_t& pairStops = body.PairStops(*cCopy); pairStops)
     {
         --pairStops;
         const uint32_t cPlayer = body.ClashPartner(aFormId);
@@ -64,7 +70,7 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
         const bool cOnStream = streams.OnStream(aFormId);
         if (!cOnStream && (aWorld.all_of<WaitingFor3D>(aEntity) || !body.GraphReady(aFormId)))
             return;
-        if (cOnStream ? body.LoadGraphStateFlags(aFormId, pSpawn->State) : body.LoadGraphState(aFormId, pSpawn->State))
+        if (cOnStream ? body.LoadGraphStateFlags(*cCopy, pSpawn->State) : body.LoadGraphState(*cCopy, pSpawn->State))
         {
             // The state holds the spawn action's result: it is taken, not replayed.
             if (!actions.empty())
@@ -92,7 +98,7 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
     const bool cPoseHeld = ReplayState::PoseHeld(aWorld.GetFrameTick(), body.PoseHeldUntil(aFormId), body.IsDead(aFormId));
     // A stale step still waiting for its clips (ours alone to end) goes with the queue; one in the job plays out first.
     using ReplayStep = AnimationReplayStep;
-    auto& step = body.Step(aFormId);
+    auto& step = body.Step(*cCopy);
     if (uint8_t waiting = ReplayStep::kClips; cPoseHeld && step.Phase.compare_exchange_strong(waiting, ReplayStep::kIdle))
         aAnimationComponent.StagedUpdates = 0;
     const bool cStepFree = streams.OnStream(aFormId) || step.Phase.load(std::memory_order_acquire) == ReplayStep::kIdle;
@@ -108,7 +114,7 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
             if (IsDying(action) && !body.IsDead(aFormId))
             {
                 spdlog::debug("Copy {:X} dies on its owner's stream at its death action {:X} '{}'", aFormId, action.ActionId, action.EventName);
-                body.KillBesideGraph(aFormId, action);
+                body.KillBesideGraph(*cCopy, action);
             }
             TargetFromNetwork(action);
             // Its owner's pair: with its partner this game's own, or not here, its half is its own body's, by this
@@ -147,7 +153,7 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
             // the stream.
             const auto cKind = body.KindOf(action.ActionId);
             if (KnockReplay::StandsUp(body.KnockState(aFormId), cKind == IAnimationBody::Action::kGetUp))
-                body.StandUp(aFormId);
+                body.StandUp(*cCopy);
             // Its owner's knock: its own body goes down in the same step as its graph's Ragdoll input (39895).
             if (!body.IsDead(aFormId) && KnockReplay::GoesDown(body.KnockState(aFormId), cKind == IAnimationBody::Action::kRagdoll))
             {
@@ -157,7 +163,7 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
             // Its owner's flags once it took the action (39004's start of an attack, a sit, a recoil), but the record's
             // bits (ActorStateService), its own ragdoll and its own weapon transition.
             const auto cState = body.StateOf(aFormId);
-            body.SetState(aFormId, {ActorStateRules::FromSnapshot1(action.StateAfter1, cState.Flags1),
+            body.SetState(*cCopy, {ActorStateRules::FromSnapshot1(action.StateAfter1, cState.Flags1),
                                     ActorStateRules::FromSnapshot2(action.StateAfter2, cState.Flags2)});
             cTaken(action);
         }
@@ -194,7 +200,7 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
         return;
     }
     const auto cPlayNow = [&] {
-        step.Phase.store(body.PlayReplayed(aFormId, step) ? ReplayStep::kTaken : ReplayStep::kRefused, std::memory_order_release);
+        step.Phase.store(body.PlayReplayed(*cCopy, step) ? ReplayStep::kTaken : ReplayStep::kRefused, std::memory_order_release);
     };
     if (phase != ReplayStep::kIdle)
     {
@@ -226,7 +232,7 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
     // The owner's kill performed this action: the copy dies the same way, on the owner's timeline.
     if (IsDying(first) && !body.IsDead(aFormId))
     {
-        if (body.KillWithDeathAction(aFormId, first))
+        if (body.KillWithDeathAction(*cCopy, first))
         {
             spdlog::debug("Copy {:X} died with its owner's death action {:X} '{}'", aFormId, first.ActionId, first.EventName);
             cTaken(first);
@@ -295,7 +301,10 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
         if (cOutcome == ReplayState::PairOutcome::kYield)
         {
             spdlog::debug("{:X}'s pair yields to {:X}'s '{}', the host's claim", cPartnerId, aFormId, first.EventName);
-            body.YieldPair(aFormId, cPartnerId);
+            if (const auto cOwn = cActors.Own(cPartnerId))
+                body.YieldPair(*cCopy, *cOwn);
+            else
+                spdlog::debug("{:X} is not this game's actor: its pair with {:X} not yielded", cPartnerId, aFormId);
             return; // the action stays first: played once the clips have left
         }
         if (cOutcome == ReplayState::PairOutcome::kSkip)
@@ -316,7 +325,7 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
 
     // Played in the copy's graph update (docs/re/systems/actor-ai-and-copies.md, "Replay in step with the graph"),
     // its clips first, as on the owner.
-    step.ClipsLoaded = body.RequestClips(aFormId, first.EventName);
+    step.ClipsLoaded = body.RequestClips(*cCopy, first.EventName);
     step.Phase.store(step.ClipsLoaded ? ReplayStep::kClips : ReplayStep::kAction, std::memory_order_release);
 }
 

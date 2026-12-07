@@ -73,20 +73,20 @@ Every acting call is in `AnimationSystem::Update`, reached only from `movement/M
 |---|---|---|
 | Exists, IsDead, IsCopy, IsPlayer, IsMount, InKillMove, InPairClip, GraphReady, KnockState, StateOf, Direction, ClashPartner, PoseHeldUntil | READ | const |
 | KindOf | NOT-ACTOR | an action id |
-| Step | COPY | comment; animation/AnimationSystem.cpp:95 |
-| PairStops | COPY | comment; AnimationSystem.cpp:43 |
-| DriveGraph | COPY | comment; AnimationSystem.cpp:40 |
-| SetState | COPY | AnimationSystem.cpp:160 |
-| SetLatestAnimation | COPY | AnimationSystem.cpp:37 |
-| LoadGraphStateFlags / LoadGraphState | COPY | AnimationSystem.cpp:67 |
-| RequestClips | COPY | AnimationSystem.cpp:319 |
-| PlayReplayed | COPY | AnimationSystem.cpp:197 |
+| Step | COPY, done (3g) | comment; animation/AnimationSystem.cpp:95 |
+| PairStops | COPY, done (3g) | comment; AnimationSystem.cpp:43 |
+| DriveGraph | COPY, done (3g) | comment; AnimationSystem.cpp:40 |
+| SetState | COPY, done (3g) | AnimationSystem.cpp:160 |
+| SetLatestAnimation | COPY, done (3g) | AnimationSystem.cpp:37 |
+| LoadGraphStateFlags / LoadGraphState | COPY, done (3g) | AnimationSystem.cpp:67 |
+| RequestClips | COPY, done (3g) | AnimationSystem.cpp:319 |
+| PlayReplayed | COPY, done (3g) | AnimationSystem.cpp:197 |
 | StopPairClip | EITHER (copy, then this game's player) | AnimationSystem.cpp:48 (copy), :52 (cPlayer = ClashPartner) |
 | EnterKillMove | EITHER (copy half; partner copy or taken) | AnimationSystem.cpp:141 (copy), :142 (action.TargetId, either per :133) |
-| YieldPair(aCopy, aOwn) | COPY + OWNED (two tokens) | AnimationSystem.cpp:298; partner own per :287-289 |
-| KillBesideGraph | COPY | AnimationSystem.cpp:111 |
-| KillWithDeathAction | COPY | AnimationSystem.cpp:229 |
-| StandUp | COPY | AnimationSystem.cpp:150 |
+| YieldPair(aCopy, aOwn) | COPY + OWNED (two tokens), done (3g) | AnimationSystem.cpp:298; partner own per :287-289 |
+| KillBesideGraph | COPY, done (3g) | AnimationSystem.cpp:111 |
+| KillWithDeathAction | COPY, done (3g) | AnimationSystem.cpp:229 |
+| StandUp | COPY, done (3g) | AnimationSystem.cpp:150 |
 
 ### characters/IActorIdentity.h
 | method | class | evidence |
