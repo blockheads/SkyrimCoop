@@ -509,7 +509,9 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   connection ends at once with the kick's reason ("couldn't join (unreachable)", two flows). The enet mechanism is a
   hypothesis, not yet confirmed. Also, the gate flow
   `dialogue-guest-barter-return-accepts-choice` passed 2 of 3. No whole-flow reruns or skip lists were found
-  (a few actions retry, listed there); four fixed "nothing happened" sleeps remain.
+  (a few actions retry, listed there); four fixed "nothing happened" sleeps remain. Rerun after PR #227: it fixed none of
+  them. `guest-picks-character-at-join` now fails on a new cause: the guest's kept characters pile up between runs
+  and push the picker's row past key 9.
 - **2026-12-06: code audit cleanup** (`agent/code-audit`). Gone: the F3 debug views with ImGui (they took no input),
   38 port methods nothing called, `StillBridges`' stubs the fake overrides again, `BSTScatterTable` (now a read-only
   layout in `BSTHashMap.h`), `DInputHook` and the IAT hooks, libuv (the transport dials addresses only), the

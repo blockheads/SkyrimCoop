@@ -82,6 +82,29 @@ both peers. Fix directions:
 The fast test is a `join_flows.cpp` case once `MemoryLink` models a peer reused while the other side still sends for
 the old session.
 
+### After the code-audit cleanup (PR #227, `dev` at `a48075bf9`)
+
+The 14 failing and flaky flows were rerun twice each on the merged tree. #227 changed no path these flows depend
+on: the rejoin path is unchanged by reading (`Connect` still calls `DropLeaving()` and then connects on the one peer;
+only libuv's name lookup went), and it touched no world, crime or dialogue sync. Its animation-table removal is the
+only change near the mount and ragdoll flows, and both still fail.
+
+- **Passed 2/2:** the barter gate flow, `guest-swaps-armor-after-join`, `dialogue-guest-leaves-mid-line`,
+  `guest_pile_release_falls`, `form-state-round-trips`, `guest-ivarstead-jail-mouse`,
+  `guest-container-theft-is-stolen`. These were flaky at 1-2 of 3; two passes do not clear them.
+- **Still failing:**
+  - `knockdown-front-and-back` 0/2 (the same skeleton difference)
+  - `names-in-every-case` 1/2 (the same chest `C2CE8`)
+  - `party-buys-horse-host` 1/2 (the same "off its horse")
+  - `two-players-race-for-horse` 1/2 (the guest's player lying, created objects left behind)
+  - `guest-drags-dead-host` 1/2 (new step: "[client] swings" timed out at 2 s)
+  - `dialogue-refused-start` 1/2 (new: a lock-order inversion with our code on the host's stack)
+- **`guest-picks-character-at-join` 0/2, a new cause: test isolation.** The guest's game keeps every character it
+  has joined with (`JoinBridge::WriteCharacter`, `SkyrimCoop/characters/*.rec` beside the saves), and nothing
+  clears them between flows or runs. On the shared duo the picker now lists 9 "mine" rows before the "bring" row,
+  which falls 10th, past the number keys 1-9 (`joins_picking`). The flow needs a clean character store at its start
+  (a harness control). The store should not be emptied by hand on the shared duo.
+
 ## Fixed here (trivial)
 
 - **`physics_tests.cpp`, a guest's ragdoll rest:** three branches drove the host's clock backwards, `Frame(1566)` and
