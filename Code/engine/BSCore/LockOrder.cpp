@@ -624,7 +624,7 @@ static Hooks::Initializer s_lockOrderHooks([]() {
     LockOrder::IgnoreFrames(reinterpret_cast<const void*>(&HookListDestroyed));
     s_enabled = true;
     spdlog::info("LockOrder: tracking BSReadWriteLock at SkyrimSE.exe+{:#x}",
-                 reinterpret_cast<uintptr_t>(RealLockForRead) - s_engineBase);
+                 reinterpret_cast<uintptr_t>(RealLockForRead.m_fn) - s_engineBase);
 });
 
 namespace LockOrder

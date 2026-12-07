@@ -33,6 +33,7 @@
 #include <References.h>
 
 #include <Forms/TESObjectCELL.h>
+#include <Forms/TESWorldSpace.h>
 #include <Interface/UI.h>
 
 #include <core/FormIds.h>
