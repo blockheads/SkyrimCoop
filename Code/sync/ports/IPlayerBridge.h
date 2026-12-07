@@ -7,6 +7,7 @@
 #include <Structs/Inventory.h>
 #include <Structs/ActionEvent.h>
 #include <glm/vec3.hpp>
+#include <core/ActorProof.h>
 
 struct PartyMarkerSet;
 
@@ -46,10 +47,10 @@ public:
     virtual void PlayerStopRiding() noexcept = 0;
     // Onto a horse another player drives, seated at once: linked (40345, 41532; the horse keeps its driver), then the
     // engine's quick get-on (PutActorOnMountQuick, HorseEnterInstant, no paired clip). False when it refuses.
-    virtual bool PlayerSitOnMountQuick(uint32_t aMountFormId) noexcept = 0;
+    virtual bool PlayerSitOnMountQuick(const CopyActor& acMount) noexcept = 0;
     // A passenger drives now: the horse names it (12074), its get-on's player step (40725: controls, the mount's
     // EnablePlayerControl 41710) and the horse's package evaluated again (player-mount.md, probe 4c).
-    virtual void PlayerTakeReins(uint32_t aMountFormId) noexcept = 0;
+    virtual void PlayerTakeReins(const OwnedActor& acMount) noexcept = 0;
     // In a session a dead player waits for the party instead of loading the last save.
     virtual void HoldPlayerDeathReload(bool aHold) noexcept = 0;
     // Back alive from a real death (docs/design/death.md, "Real death").
@@ -59,7 +60,9 @@ public:
     // The player beside acAnchor on a floor rays found (CheckedPlacement), from bearing aSlot (one per player); false
     // while its cell's physics is not loaded or no spot passes.
     [[nodiscard]] virtual bool PlacePlayerBeside(const glm::vec3& acAnchor, uint32_t aSlot) noexcept = 0;
-    virtual void SetSpectatorTarget(uint32_t aFormId) noexcept = 0;
+    virtual void SetSpectatorTarget(const CopyActor& acTarget) noexcept = 0;
+    // The camera back on this game's player.
+    virtual void ClearSpectatorTarget() noexcept = 0;
     // Each frame while spectating: the view stays third person (docs/design/death.md, "Spectating").
     virtual void KeepSpectatorView() noexcept = 0;
     virtual void HoldDeathControls(bool aHold) noexcept = 0;
@@ -103,7 +106,7 @@ public:
     // The engine's notice of an item added (aCount > 0) or removed: "Gold (40) Removed".
     virtual void ShowItemChangeMessage(uint32_t aItemFormId, int32_t aCount) noexcept = 0;
     // Shows that actor's health bar on the HUD, as when the player's hit lowers its health.
-    virtual void ShowEnemyHealth(uint32_t aActorFormId) noexcept = 0;
+    virtual void ShowEnemyHealth(const CopyActor& acActor) noexcept = 0;
 
     virtual Tints GetPlayerFaceTints() const noexcept = 0;
 

@@ -141,12 +141,18 @@ void CombatService::OnHitEvent(const HitEvent& acEvent) noexcept
         return;
     if (m_world.GetActorIndex().ByForm<RemoteComponent>(acEvent.HitteeId) == entt::null)
         return;
+    const auto cCopy = m_actorBridge.Copy(acEvent.HitteeId);
+    if (!cCopy)
+    {
+        spdlog::debug("Hit feedback {:X}: not a copy here", acEvent.HitteeId);
+        return;
+    }
 
     const float cHealth = m_actorBridge.GetActorValue(acEvent.HitteeId, 24 /* kHealth */);
     if (!m_recentHits.contains(acEvent.HitteeId))
         m_recentHits[acEvent.HitteeId].Health = cHealth;
     m_recentHits[acEvent.HitteeId].At = GameClock::Now();
-    m_playerBridge.ShowEnemyHealth(acEvent.HitteeId);
+    m_playerBridge.ShowEnemyHealth(*cCopy);
 }
 
 void CombatService::RunHitFeedback() noexcept
@@ -163,7 +169,12 @@ void CombatService::RunHitFeedback() noexcept
         }
         const float cHealth = m_actorBridge.GetActorValue(it->first, 24 /* kHealth */);
         if (cHealth < hit.Health)
-            m_playerBridge.ShowEnemyHealth(it->first);
+        {
+            if (const auto cCopy = m_actorBridge.Copy(it->first))
+                m_playerBridge.ShowEnemyHealth(*cCopy);
+            else
+                spdlog::debug("Hit feedback {:X}: no longer a copy here", it->first);
+        }
         hit.Health = cHealth;
         ++it;
     }

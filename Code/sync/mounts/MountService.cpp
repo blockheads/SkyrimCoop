@@ -218,7 +218,12 @@ void MountService::OnNotifyMount(const NotifyMount& acMessage) noexcept
             if (cHandedOver)
             {
                 if (m_actorBridge.GetActorMount(m_playerBridge.GetPlayerFormId()) == cHorse)
-                    m_playerBridge.PlayerTakeReins(cHorse);
+                {
+                    if (const auto cOwn = m_actorBridge.Own(cHorse))
+                        m_playerBridge.PlayerTakeReins(*cOwn);
+                    else
+                        spdlog::warn("Mount {:X}: handed over but a copy here, the reins not taken", cHorse);
+                }
                 else
                     OnDismountEvent(DismountEvent{m_playerBridge.GetPlayerFormId(), cHorse});
             }
@@ -328,10 +333,11 @@ void MountService::OnNotifyBoard(const NotifyBoard& acMessage) noexcept
     if (acMessage.RiderId != m_characters.CharacterId() || acMessage.MountId != std::exchange(m_boardingMount, 0u))
         return;
     const uint32_t cMount = m_characters.FormOfSession(acMessage.MountId);
+    const auto cCopy = m_actorBridge.Copy(cMount);
     // On another horse meanwhile (its own ride): the seat goes back, PutOnMount would take it off that one.
-    if (!cMount || m_riddenMount || m_playerBridge.IsPlayerMounted() || !m_playerBridge.PlayerSitOnMountQuick(cMount))
+    if (!cCopy || m_riddenMount || m_playerBridge.IsPlayerMounted() || !m_playerBridge.PlayerSitOnMountQuick(*cCopy))
     {
-        spdlog::info("Board {:X}: riding {:X}, or the engine's quick get-on refused (41530)", cMount, m_riddenMount);
+        spdlog::info("Board {:X}: not a copy, riding {:X}, or the engine's quick get-on refused (41530)", cMount, m_riddenMount);
         UnboardRequest unboard;
         unboard.RiderId = m_characters.CharacterId();
         unboard.MountId = acMessage.MountId;

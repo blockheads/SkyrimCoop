@@ -61,7 +61,7 @@ void DeathService::StandUp() noexcept
 {
     m_down = m_dying = false;
     m_spectating = m_shown = 0;
-    m_playerBridge.SetSpectatorTarget(0);
+    m_playerBridge.ClearSpectatorTarget();
     m_playerBridge.HoldDeathControls(false);
 }
 
@@ -205,7 +205,7 @@ void DeathService::OnPartyDeath(const NotifyPartyDeath& acMessage) noexcept
     if (acMessage.Wiped)
     {
         m_spectating = m_shown = 0;
-        m_playerBridge.SetSpectatorTarget(0);
+        m_playerBridge.ClearSpectatorTarget();
     }
     ChooseSpectator();
 }
@@ -245,7 +245,12 @@ void DeathService::ChooseSpectator(int aDirection) noexcept
     {
         m_spectating = target;
         m_shown = cShown;
-        m_playerBridge.SetSpectatorTarget(cShown);
+        if (!cShown)
+            m_playerBridge.ClearSpectatorTarget();
+        else if (const auto cCopy = m_actorBridge.Copy(cShown))
+            m_playerBridge.SetSpectatorTarget(*cCopy);
+        else
+            spdlog::debug("Spectate {:X}: not a copy here, the camera stays", cShown);
     }
 }
 
