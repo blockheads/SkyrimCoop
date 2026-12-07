@@ -1462,18 +1462,19 @@ class ReproActions:
         """`name`, a player, stands on its feet as a person sees it in `game` (or each) within `seconds` (stand_problems)."""
         games = [("guest", "client")] if game in ("guest", "client") else [("host", "")] if game else [("host", ""), ("guest", "client")]
         ctx.refresh_handles()
-        def problems():
-            found = {}
+        found = {}
+        def stands():  # judged on the last sample read: a second read could catch a moment the first did not
+            found.clear()
             for label, instance in games:
                 if wrong := stand_problems(ctx.actor_row(instance, ctx.resolve(name, label))):
                     found[label] = wrong
-            return found
-        if seconds and problems():
+            return not found
+        if not stands() and seconds:
             try:
-                ctx.wait_for(f"{name}: stands on its feet", lambda: not problems(), seconds)
+                ctx.wait_for(f"{name}: stands on its feet", stands, seconds)
             except TestFailure:
                 pass
-        if found := problems():
+        if found:
             raise ctx.failure(f"{name}: does not stand: " + " | ".join(f"[{label}] {'; '.join(p)}" for label, p in found.items()))
         return {"stands": [label for label, _ in games]}
 

@@ -8,6 +8,7 @@ from ..errors import TestFailure
 from .. import game as game_module
 from ..voice_watch import VoiceWatch, layered
 
+GAME_PORT = 10578  # the host's enet port (HostService::StartHosting)
 # How far ahead the shared moment is: each lane reads its game's clock and queues its input before it.
 LEAD_SECONDS = 0.4
 FRAME_MS = 40.0  # each input runs in its game's first frame past the moment: one slow frame (25 fps) apart at most
@@ -68,15 +69,32 @@ class TogetherActions:
 
     def line_delay(ctx, ms=0, jitter_ms=0):
         """The line between the two games delays each packet `ms` (each way, plus up to `jitter_ms`), as between two
-        machines: netem on the guest's namespace link (runtime.py, ensure_client_netns). 0 takes it off; unstage and
-        every duo boot do too. One machine's loopback-fast line hides races two players over the internet meet. The link
-        is the duo's: refused without a current hold, so a stale session never changes another's."""
+        machines: netem on the guest's namespace link (runtime.py, ensure_client_netns), and on that namespace's loopback
+        for the game's port (both games run in it in the default duo and meet on 127.0.0.1; the command sockets go over
+        the link). 0 takes it off; unstage and every duo boot do too. One machine's loopback-fast line hides races two
+        players over the internet meet. The link is the duo's: refused without a current hold, so a stale session never
+        changes another's."""
         game_module.check_duo_held({"cmd": "line_delay"})
-        for device, prefix in (("coop2-host", []), ("coop2-ns", ["ip", "netns", "exec", CLIENT_NETNS])):
+        netem = ["netem", "delay", f"{ms}ms", *([f"{jitter_ms}ms"] if jitter_ms else [])]
+        inside = ["ip", "netns", "exec", CLIENT_NETNS]
+        for device, prefix in (("coop2-host", []), ("coop2-ns", inside), ("lo", inside)):
             ctx.sudo(*prefix, "tc", "qdisc", "del", "dev", device, "root")
-            if ms or jitter_ms:
-                if (result := ctx.sudo(*prefix, "tc", "qdisc", "add", "dev", device, "root", "netem", "delay", f"{ms}ms",
-                                       *([f"{jitter_ms}ms"] if jitter_ms else []))).returncode != 0:
+            if not (ms or jitter_ms):
+                continue
+            if device != "lo":
+                commands = [["tc", "qdisc", "add", "dev", device, "root", *netem]]
+            else:  # only the game's packets: a prio band with netem, chosen by the port (GAME_PORT) either way
+                commands = [["tc", "qdisc", "add", "dev", "lo", "root", "handle", "1:", "prio", "bands", "4",
+                             "priomap", *["1"] * 16],
+                            ["tc", "qdisc", "add", "dev", "lo", "parent", "1:4", "handle", "40:", *netem],
+                            *[["tc", "filter", "add", "dev", "lo", "parent", "1:0", "protocol", "ip", "prio", "1", "u32",
+                               "match", "ip", direction, str(GAME_PORT), "0xffff", "flowid", "1:4"]
+                              for direction in ("dport", "sport")]]
+            for command in commands:
+                if (result := ctx.sudo(*prefix, *command)).returncode != 0:
+                    for undo, undo_prefix in (("coop2-host", []), ("coop2-ns", inside), ("lo", inside)):
+                        ctx.sudo(*undo_prefix, "tc", "qdisc", "del", "dev", undo, "root")  # none half on
+                    ctx.LINE_DELAY = 0
                     raise ctx.failure(f"line_delay: {device}: {result.stderr.strip()}")
         ctx.LINE_DELAY = ms or jitter_ms
         return {"delay_ms": ms, "jitter_ms": jitter_ms}

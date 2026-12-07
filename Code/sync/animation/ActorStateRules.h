@@ -53,6 +53,23 @@ constexpr uint32_t FromPart1(uint32_t aOwner, uint32_t aCopy) noexcept
 }
 constexpr uint32_t FromPart2(uint32_t aOwner, uint32_t aCopy) noexcept { return Take(aOwner, aCopy, kPartBits2); }
 
+// The record carries its owner's sit state too: an owner forced off its mount (40352, modes 1-2) gets sit state 0 with
+// no action after one carrying 4. A copy on its stream takes that 0 at the record's frame; actions and its own handlers
+// carry the rest.
+constexpr uint32_t kRecordBits1 = kPartBits1 | kSitMask;
+// Off its stream too when it wants to stand (4) with nothing left to leave, no mount or furniture: held on its own body
+// by that 4 (CopyOwnBody), it waited for an exit clip its owner's forced stop never plays (mounts.md).
+constexpr uint32_t StandsWithOwner(uint32_t aOwner, uint32_t aCopy, bool aOnStream, bool aLeftAll) noexcept
+{
+    return SitOf(aOwner) == 0 && (aOnStream || (aLeftAll && SitOf(aCopy) == 4)) ? WithSit(aCopy, 0) : aCopy;
+}
+// Off its stream with a sit state its owner has left, or held or awaiting its sync point (one taken before its owner's
+// 0 would write its old sit state back): the record waits for its stream.
+constexpr bool WaitsToStand(uint32_t aOwner, uint32_t aCopy, bool aOnStream, bool aPointDue) noexcept
+{
+    return !aOnStream && SitOf(aOwner) == 0 && (SitOf(aCopy) != 0 || aPointDue);
+}
+
 // On its stream, a part applies once the copy's playback reaches the owner's frame it was read at.
 constexpr bool Due(bool aOnStream, uint64_t aPlayback, uint64_t aPartTick) noexcept
 {

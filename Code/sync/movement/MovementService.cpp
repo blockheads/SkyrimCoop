@@ -278,7 +278,8 @@ void MovementService::RunRemoteUpdates() noexcept
             const bool cOwnerOnGround = tick >= second.Tick ? second.OnGround : (first.OnGround && second.OnGround);
             // Getting onto a mount its capsule collides with nothing, as its owner's clip carries it through the horse:
             // colliding, it shoved this game's own horse 60 units, and its owner's get-on ended beside it (the duo).
-            const bool cGettingOn = ReplayState::GettingOnMount(m_actorBridge.GetActorMount(pFormIdComponent->Id) != 0,
+            const bool cGettingOn = ReplayState::GettingOnMount(m_actorBridge.GetActorMount(pFormIdComponent->Id) != 0 ||
+                                                                    m_world.ctx().at<MountService>().RideHeld(m_world.get<RemoteComponent>(entity).Id),
                                                                 m_actorBridge.GetActorSitState(pFormIdComponent->Id));
             const bool cOwnerCollides = !cGettingOn && (tick >= second.Tick ? second.CapsuleCollides : first.CapsuleCollides);
             const CopyMove cMove = CopyStep::Choose(!cPlace, cOwnerOnGround, cOwnerCollides, at, position);

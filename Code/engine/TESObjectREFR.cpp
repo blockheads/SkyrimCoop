@@ -482,7 +482,11 @@ bool TESObjectREFR::SetContainerCount(TESBoundObject* apItem, int32_t aCount) no
     if (aCount > *cHeld)
         AddObjectToContainer(apItem, nullptr, aCount - *cHeld, nullptr);
     else if (aCount < *cHeld)
+    {
+        // RemoveItem (19689) removes nothing from a container with no changes yet: made first (16040).
+        GetContainerChanges();
         RemoveItem(apItem, *cHeld - aCount, ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+    }
     return true;
 }
 

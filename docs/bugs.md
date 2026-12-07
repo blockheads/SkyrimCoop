@@ -27,7 +27,6 @@ every other section needs the duo.
 - [Creature copies wobble](#creature-copies-wobble): small
 - [A copy of an NPC frozen at spawn bobs](#a-copy-of-an-npc-frozen-at-spawn-bobs): small
 - [A copy without its weapon](#a-copy-without-its-weapon): medium
-- [A refused rider left crouched](#a-refused-rider-left-crouched): small
 - [The Greybeards scene never casts the host's player](#the-greybeards-scene-never-casts-the-hosts-player): small
 - [A rabbit's copy with its weapon drawn](#a-rabbits-copy-with-its-weapon-drawn): small
 - [Seated copies shake as they get up](#seated-copies-shake-as-they-get-up): small
@@ -283,27 +282,6 @@ Size: medium. Needs: IDA, a harness readout, duo, then GameTests.
 - Still open: the `[0, bow]` writer is unread (39811 sets one hand per call: outfit reset, MoveToHigh, disarm;
   `re/systems/actor-state.md`), and a weapon's 3D missing in play is not observed: the 3D readout is the next step.
 
-### A refused rider left crouched
-
-`two-players-race-for-horse`, when the host wins the race: the guest's ride is refused and its player taken off
-(`OnNotifyMountRefused`, `PlayerStopRiding` -> `StopRidingQuick`), but sometimes it is left with its pelvis at its feet
-and sit state 0 on its own game while the host's copy of it stays at sit state 2 (getting on). A player would see the
-loser of a race for a horse stuck crouched, or getting on, on the other game.
-
-Agent task: read what `StopRidingQuick` does to a player still in its get-on clip (the mount interaction, 37905's
-package, the graph's state), and whether the refusal's arrival time within that clip decides it.
-
-Size: small. Needs: IDA, the duo.
-
-- **Measured** (2026-11-20, `agent/piece-4b`, action claims): 3 of 7 runs (`fe9a7048` and the next build); 0 of 3 later
-  runs where the host also won and "Ride on 1C refused ... our player gets off" logged; 0 of 2 runs before the claim
-  refactor (those failed on Riverwood's drift). Not read yet whether the refactor changed the refusal's timing.
-- 2026-11-22, dev `aa723513`: 1 of 4 runs passed; the three failures were other shapes (a rabbit's and a fox's copy off
-  their owners, the mill's log: fixed by piece F, 2026-11-22), none crouched. Not enough
-  runs to say the crouch is gone.
-- **Unclear (triage 2026-11-28):** 0 crouched in the 9 runs since 2026-11-20. `two-players-race-for-horse --repeat 8`
-  with the host winning settles it; none crouched there, delete this.
-
 ### The Greybeards scene never casts the host's player
 
 `greybeards-scene-casts-party` runs from its story save now (`duo --save LateAfterDragonRising`, from
@@ -547,6 +525,8 @@ Size: small. Needs: IDA, the duo (`party-shares-a-horse`), then GameTests.
   other two passed whole (their end comparisons too).
 - 2026-11-28 (`agent/idle-clips-crash`, heap history and quarantine on): 1 of 1, at another step, "the guest gets
   on: [host FF000834] jumped 67 units in 31 ms at 1.67 s" (the host's game, its horse).
+- 2026-12-07 (`agent/mount-flakes`): the same at get-on, "[host FF000E2D] jumped 67 units in 34 ms at 1.61 s", 1 of 4;
+  once (1 of 4) its end comparison on another horse in the plains (`FF000F38`, not the shared one), 59 units apart.
 
 ## Plugin compatibility
 
@@ -687,6 +667,9 @@ Size: small. Needs: the duo.
   ambient animation each game runs on its own clock, which the world check should then not compare, or a state one
   game misses.
   - Start: whether the plates animate with nobody touching them (two world checks a few seconds apart on one game).
+- 2026-12-06, agent/world-state-flakes: `guest-picks-character-at-join` passes 4 of 4 since every snapped animation
+  ends at its end key with its 3D updated (`OpenPose`, form-state.md "A snapped door"); its check covers the plates.
+  Not measured: the plates' world turn read directly, and the host's quit and load.
 - 2026-12-02, `agent/transfer-simplify`: `guest-joins-from-main-menu-as-kept-character` (now `guest-picks-character-at-join`) fails on the same seven plates
   after every join step passed. Measured on a fresh duo, dev `7a42189ca` too (`world_state` details, plate `402A8AA`):
   right after boot the **host** (`coc QASmoke`, no load) has `CoverPlate01`'s world rotation (the node's
@@ -905,8 +888,6 @@ Agent task: when one shows again, give it its own entry.
 Size: small. Needs: the duo.
 
 - `dive-host-player` (now `dive-client-player`): "copy's health while under water [97, 98, 99, 100], owner's 100".
-- `names-in-every-case`: its end comparison found a container (`C2CE8`, CONT `C2CDD`) with 1 of each of about 15
-  items on one game and 0 on the other.
 - `guest-sets-down-item` (now `guest-throw-lands-where-thrown`): "[host] shows it where it rests" timed out after 5 s.
 - `guest-bump-moves-host`: "[host] 1 objects back where they were" timed out after 30 s.
 - `world-changes-reach-guest`: "the client's world does not follow the host's". Second sighting 2026-11-27 (the
@@ -925,6 +906,8 @@ Size: small. Needs: the duo.
 - `guest-mounts-bought-horse` (now `party-buys-horse-host`) (2026-11-23, every step passed): its end comparison found Ria (`1A6D8`, QASmoke) at
   `values.stamina_regen.delay` 1.17 on the host and 0.0 on its copy. A new readout (the stamina-regen gates, same
   day); not read whether a copy's delay should follow its owner's at all.
+- `party-buys-horse-host` (2026-12-06, `agent/mount-flakes`, 1 of 3): the host's `activate 1A69C` (the stable's
+  seller) opened no menu in 10 s ("the menu opens on 0001A69C"), before any horse; the other runs passed. Not read.
 - `guest-rides-host-horse` (2026-11-28, `agent/killmove-simultaneous-race`, right after `furniture-client-player`): the
   guest crashed (c0000005) 0.2 s after its mount package began, replaying the host's copy's graph input stream:
   `GraphStreams::Replay` -> `SkyrimGraphTarget::SendEvent` -> `BShkbAnimationGraph::SendEvent` 63591 ->
@@ -1009,7 +992,6 @@ Size: small. Needs: the duo.
 - `knockdown-front-and-back`: the copy's visible skeleton up to 17.6 units from its owner's.
 - `dive-client-player`: the guest's player at `swimStop` and its copy on the host at `SwimStart`.
 - `party-item-moves-host` and `-guest`: both players' copies carried the house key and neither player did, at the start.
-- `party-buys-horse-host`: "[client] its player is off its horse" timed out (riding true, sit state 3).
 - `created-chest-reaches-guest-empty`: "[client] does not take input: menus ['Fader Menu']".
 - `dialogue-guest-s9-exits` (now `dialogue-guest-exits-alone`) ("the guest opens dialogue alone" timed out) and `dialogue-guest-picks-at-greeting-end` (now `dialogue-pick-reaches-host`)
   ("the host accepts the selected topic and INFO", the guest's SWF unchanged by the press).
@@ -1021,6 +1003,8 @@ Size: small. Needs: the duo.
 - `host-drags-dead-guest` (2026-11-29): its end comparison on the wolf's `ai_state.head_track`, the host ['session 1']
   against the guest's copy [].
 - `party-travel-mounted-guest` (2026-11-29): "[client] does not take input: menus ['Fader Menu']".
+- `party-travel-mounted-guest` (2026-12-07, `agent/mount-flakes`, 2 of 4): every step passed, then its cleanup: "host:
+  player in combat" (the baseline reloaded). Not read what it fought.
 
 ## Found by the audit of 2026-12-01
 
@@ -1174,8 +1158,13 @@ Each failed in its only run. Agent task: when one shows again, give it its own e
 - `follower-travels-with-anchor` (2026-12-05, agent/copy-combat-ai, 1 of 5 runs since): "the follower's native
   pathing target is the requested member" timed out (15 s).
 - `host-quickloads-party`: a created potion `64B33` with flag `0x100` on the host only, after the load.
-- `race-menu-tab-after-race-change`: container `C2CE8` with items on one game only afterwards (passed 1 of 1 on
-  2026-12-05).
+- `guest-picks-character-at-join` (2026-12-06, agent/world-state-flakes): fails once the guest's own character store
+  (its prefix's `SkyrimCoop/characters`) has piled up records from earlier runs (each restart of the guest leaves one).
+  With 21 records the save's row lies beyond the nine rows the picker's number keys reach (1 of 1). Measured with 6 to 8:
+  3 of 3. With 17 to 18 it also hit the rejoin race #222 fixed.
+- `names-in-every-case` (2026-12-06, agent/world-state-flakes, 1 of 7 runs, its third pass after
+  `client-beast-form-stays-client`): "desync before removing FF0009DD": Mikael (`1A671`) played `IdleLuteStart` (idle
+  `618381`) on the host while his copy on the guest showed `CyclicFreeze` and idle 0.
 - `guest-player-in-switched-combat`: the guest's `1A695` did not follow the host's (deleted on the host). Passed 5 of 5
   on 2026-12-05 (agent/copy-combat-ai, alone and after other combat flows).
 - `dialogue-guest-placed-barter-reopens`: "the merchant offers its barter line" timed out (30 s); the host left in

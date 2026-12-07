@@ -82,8 +82,16 @@ void PlayerService::OnDifficultySet(const DifficultyChangeEvent& acEvent) const 
         m_playerBridge.SetDifficulty(*m_hostDifficulty);
 }
 
-void PlayerService::OnPlayerFormChange(const PlayerFormChangeEvent&) noexcept
+void PlayerService::OnPlayerFormChange(const PlayerFormChangeEvent& acEvent) noexcept
 {
+    // A shout learned or taken: the copies' bases hold the owner's spell list too.
+    if (acEvent.SpellList)
+    {
+        if (!m_inRaceMenu)
+            m_world.GetDispatcher().trigger(PlayerLooksChangeEvent());
+        return;
+    }
+
     const uint16_t cLevel = m_playerBridge.GetPlayerLevel();
     if (cLevel != m_lastLevel)
     {

@@ -35,7 +35,7 @@ protected:
     void OnDifficultyChange(const NotifySettingsChange& acMessage) noexcept;
     // A guest holds the host's difficulty even if its settings menu changes it.
     void OnDifficultySet(const DifficultyChangeEvent& acEvent) const noexcept;
-    // The level reaches the others; a new race respawns the player's copies (PlayerLooksChangeEvent).
+    // The level reaches the others; a new race or spell list goes to the player's copies (PlayerLooksChangeEvent).
     void OnPlayerFormChange(const PlayerFormChangeEvent& acEvent) noexcept;
     // The race menu closing respawns them once, for all it changed.
     void OnMenu(const MenuEvent& acEvent) noexcept;

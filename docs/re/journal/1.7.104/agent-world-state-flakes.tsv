@@ -1,0 +1,42 @@
+time	op	id	rva	item
+2026-12-06T19:48:38Z	read	14297	0x1da760	{"name": "TESObjectREFR::PlayAnimation_Impl"}
+2026-12-06T19:48:55Z	read		0x2ef25a	{"name": "TESObjectREFR::InitNonNPCAnimation"}
+2026-12-06T19:49:05Z	comment		0x2ef1a8	{"addr": "0x1402ef1a8", "comment": "TESObjectREFR::InitNonNPCAnimation (19757) (ref, root3D): at a non-actor's 3D load. An open/close form (DOOR/CONT/ACTI) gets SetOpenState(ref, open, snap=true): a door loaded open shows the snapped pose (the Close sequence at t=0), not the end of a live Open. Then Idle/SpecialIdle sequences start, else the first sequence at its end."}
+2026-12-06T19:49:05Z	comment		0x2ef25f	{"addr": "0x1402ef25f", "comment": "snap=true always: a door whose 3D loads open is posed by PlayAnimation_Impl's snap branch (Close activated at t=0, RuinsWoodDoor01 Object07 1.5594 rad vs a live Open's 1.5708)"}
+2026-12-06T19:49:07Z	local		0x2ef1a8	{"func_addr": "0x1402ef1a8", "old": "a1", "new": "ref"}
+2026-12-06T19:49:07Z	local		0x2ef1a8	{"func_addr": "0x1402ef1a8", "old": "a2", "new": "root3D"}
+2026-12-06T19:49:07Z	local		0x2ef1a8	{"func_addr": "0x1402ef1a8", "old": "v7", "new": "controllerManager"}
+2026-12-06T19:49:07Z	local		0x2ef1a8	{"func_addr": "0x1402ef1a8", "old": "v9", "new": "open"}
+2026-12-06T19:49:07Z	local		0x2ef1a8	{"func_addr": "0x1402ef1a8", "old": "v8", "new": "openStateSet"}
+2026-12-06T19:49:12Z	comment		0x1da7cd	{"addr": "0x1401da7cd", "comment": "snap: deactivate toSeq (a3), activate fromSeq (a4) at its start and update the 3D, then deactivate it: the pose is fromSeq's first key (a door opened by snap shows Close at t=0), collision follows"}
+2026-12-06T19:49:12Z	comment		0x1da888	{"addr": "0x1401da888", "comment": "no snap: deactivate fromSeq, play toSeq from its start (a live Open runs to its end key)"}
+2026-12-06T19:52:40Z	read	24388	0x3b05d0	{"name": "TESActorBase::LoadGame"}
+2026-12-06T19:52:45Z	read	14942	0x1f2280	{"name": "TESSpellList::sub_14942"}
+2026-12-06T19:52:52Z	name	14942	0x1f2280	{"addr": "0x1401f2280", "name": "TESSpellList::LoadGame"}
+2026-12-06T19:52:52Z	local	14942	0x1f2280	{"func_addr": "0x1401f2280", "old": "a1", "new": "spellList"}
+2026-12-06T19:52:52Z	local	14942	0x1f2280	{"func_addr": "0x1401f2280", "old": "a2", "new": "buffer"}
+2026-12-06T19:52:52Z	local	14942	0x1f2280	{"func_addr": "0x1401f2280", "old": "v6", "new": "spellCount"}
+2026-12-06T19:52:52Z	local	14942	0x1f2280	{"func_addr": "0x1401f2280", "old": "v14", "new": "levSpellCount"}
+2026-12-06T19:52:52Z	local	14942	0x1f2280	{"func_addr": "0x1401f2280", "old": "v25", "new": "shoutCount"}
+2026-12-06T19:52:53Z	comment		0x1f22ac	{"addr": "0x1401f22ac", "comment": "TESSpellList::LoadGame (14942) (list at TESActorBase+0xA0, buffer): only with change flag 0x10 (kSpellList). Three counted arrays read in order, each replacing the list's own: spells (+0x0, count +0x18), leveled spells (+0x8, +0x1C), shouts (+0x10, +0x20); a count of 0 frees the array. So a load sets the whole list, never merges."}
+2026-12-06T20:00:25Z	read	38718	0x6d4200	{"name": "Actor::AddShout"}
+2026-12-06T20:00:26Z	read	38719	0x6d4260	{"name": "Actor::RemoveShout"}
+2026-12-06T20:00:33Z	comment		0x6d421d	{"addr": "0x1406d421d", "comment": "Actor::AddShout (38718) (actor, shout): adds to the actor's BASE TESSpellList (+0x40 base, +0xA0 list; TESSpellList add 14932), then base->AddChange(0x10 kSpellList) (vfunc 0x50). A player's shouts live on TESNPC 7, not the reference."}
+2026-12-06T20:00:33Z	comment		0x6d428a	{"addr": "0x1406d428a", "comment": "Actor::RemoveShout (38719): removes from the base's TESSpellList, base->AddChange(0x10), unequips it (+0x1E8 selected power) with an equip event. Papyrus' PlayerWerewolfChangeScript adds/removes the howl around SetRace, so these land after the race switch."}
+2026-12-06T20:01:52Z	read	14607	0x1e5650	{"name": "TESForm::AddChange"}
+2026-12-06T20:07:08Z	read	14287	0x1d9eb0	{"name": "BGSOpenCloseForm::SetOpenState"}
+2026-12-06T20:11:36Z	read	72463	0xf57d50	{"name": "NiControllerSequence::Activate"}
+2026-12-06T20:12:11Z	read	72460	0xf573e0	{"name": "NiControllerSequence::sub_72460"}
+2026-12-06T20:12:16Z	read	72474	0xf58a80	{"name": "NiControllerSequence::sub_72474"}
+2026-12-06T20:14:01Z	read		0x1d9890	{"name": "BGSOpenCloseForm::OpenOrClose"}
+2026-12-06T20:14:08Z	comment		0x1d9877	{"addr": "0x1401d9877", "comment": "snap unless the parent cell (+0x60) is attached (state 7): an activation in an unattached cell poses at once"}
+2026-12-06T20:14:08Z	comment		0xf57438	{"addr": "0x140f57438", "comment": "NiControllerSequence::Update (72460) (seq, time, updateInterps): offset (+0x6C) == -FLT_MAX takes -time (the sequence starts now); the local time is time+offset, scaled by 72474"}
+2026-12-06T20:14:08Z	comment		0xf58a8e	{"addr": "0x140f58a8e", "comment": "NiControllerSequence::ComputeScaledTime (72474) (seq, localTime, store): (localTime - lastTime(+0x50)) * frequency(+0x44) from lastScaledTime; kLoop (cycleType +0x40 == 0) wraps in [begin(+0x48), end(+0x4C)], every other cycle clamps to it; stores +0x50/+0x54/+0x58"}
+2026-12-06T20:14:09Z	name	72460	0xf573e0	{"addr": "0x140f573e0", "name": "NiControllerSequence::Update"}
+2026-12-06T20:14:09Z	name	72474	0xf58a80	{"addr": "0x140f58a80", "name": "NiControllerSequence::ComputeScaledTime"}
+2026-12-06T20:36:45Z	read	16038	0x22b060	{"name": "TESObjectREFR::InitInventoryIfRequired"}
+2026-12-06T20:36:45Z	read	16039	0x22b2c0	{"name": "TESObjectREFR::GetInventoryChanges"}
+2026-12-06T20:38:45Z	read	19689	0x2e7cc0	{"name": "TESObjectREFR::RemoveItem"}
+2026-12-06T20:38:53Z	comment		0x2e7d28	{"addr": "0x1402e7d28", "comment": "No ExtraContainerChanges (16039 makes none): nothing is removed and no change recorded. A chest untouched since load has none unless 16038 rolled leveled entries; 16040 makes one."}
+2026-12-06T20:39:04Z	read	16040	0x22b2e0	{"name": "TESObjectREFR::MakeInventoryChanges"}
+2026-12-06T21:16:14Z	type	14297	0x1da760	{"addr": "0x1401da760", "kind": "function", "signature": "void __fastcall TESObjectREFR__PlayAnimation_Impl(__int64 ref, __int64 manager, __int64 to, __int64 from, char snap)"}

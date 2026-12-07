@@ -326,6 +326,8 @@ std::optional<Destruction> GetDestruction(uint32_t aFormId) noexcept;
 [[nodiscard]] std::vector<uint32_t> ScanAllSaves() noexcept;
 // The engine's current character's modded flag (BGSSaveLoadManager currentCharacterModded, +0xD4).
 [[nodiscard]] bool CurrentCharacterModded() noexcept;
+// The engine's current character set to exactly {aId, aModded} (SetCurrentCharacter 35751): a pair read before, put back.
+void RestoreCharacter(uint32_t aId, bool aModded) noexcept;
 // This machine's own characters gone (JoinBridge's My Games/.../SkyrimCoop/characters), or only aId's: a player new
 // to co-op.
 void ForgetCharactersHere(uint64_t aId = 0) noexcept;

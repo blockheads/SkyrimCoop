@@ -1,7 +1,9 @@
 #include "Fixtures.h"
 #include <animation/GraphStream.h>
 
+#include <characters/CharacterService.h>
 #include <mounts/DismountEvent.h>
+#include <mounts/MountService.h>
 #include <mounts/MountEvent.h>
 #include <animation/ReplayState.h>
 #include <core/SessionIds.h>
@@ -897,16 +899,124 @@ SCENARIO("A ride on the host player's summoned horse is refused before the host 
     CHECK(ride.guest.IsActorCopy(ride.copy));
 }
 
+// two-players-race-for-horse: the host's ride came first, the guest's refusal arrived mid get-on, or after its flag
+// cleared with its pair clip still on; forced off then (StopRidingQuick 38705), its exit was refused and it stayed
+// crouched. Forced off after it, 40352's exit action carried sit state 4 to the host's copy and its forced end (0)
+// none (mounts.md).
+SCENARIO("A guest whose ride the host refuses mid get-on gets on, then off, and stands on both games", "[mounts][claims]")
+{
+    HorseParty ride;
+    ride.guest.GetOnFrames = 30;
+    ride.guest.GetOnPairTailFrames = 20;
+    for (auto* engine : {&ride.host, &ride.guest})
+    {
+        engine->Actors.at(FakeEngine::kPlayer).GraphState = "Standing"; // players' copies on their owners' streams
+        engine->GraphTransitions[{"Standing", "IdleForceDefaultState"}] = "Standing";
+    }
+    auto& streams = ride.party.Host().GetGraphStreams();
+    ride.party.Until([&] { return streams.OnStream(PlayerCopies(ride.host).at(0)); }, "the host's copy of the guest plays its owner's stream");
+    ride.party.As(ride.party.Host(), [&] { ride.host.Activates(FakeEngine::kPlayer, ride.horse); });
+    ride.GuestRides();
+    ride.party.Until([&] { return ride.guest.IsPlayerMounted() && ride.guest.GetOnIn.contains(FakeEngine::kPlayer); },
+                     "the guest's player gets on, its clip running");
+    ride.party.Until([&] { return !ride.guest.IsPlayerMounted(); }, "the guest's player is off it, its ride refused", {}, nullptr,
+                     std::chrono::seconds(5));
+    CHECK_FALSE(ride.guest.LeftInGetOnPose.contains(FakeEngine::kPlayer));
+    REQUIRE(ride.guest.Actors.at(FakeEngine::kPlayer).LatestAnimation.EventName == "IdleForceDefaultState");
+    ride.party.Until([&] { return streams.OnStream(PlayerCopies(ride.host).at(0)); }, "the host's copy plays its owner's stream");
+    for (int i = 0; i < 60; ++i)
+        ride.party.Frame();
+    CHECK(ride.host.SitState(PlayerCopies(ride.host).at(0)) == 0); // the record's 0, at its frame
+    CHECK(ride.host.IsPlayerMounted());
+    CHECK(Owns(ride.party.Host(), ride.horse));
+    CHECK(ride.guest.IsActorCopy(ride.copy));
+}
+
+SCENARIO("A refused get-on whose horse half is gone is ended by hand, then its player gets off", "[mounts][claims]")
+{
+    // The guest's horse copy on its stream drops its own graph's events: the get-on pair's end, and its PairEnd to our
+    // player, never come (the duo: bIsSynced on, sit state 3, for good). Ended once 42881 clears the flag (mounts.md).
+    HorseParty ride;
+    ride.guest.GetOnFrames = 30;
+    ride.party.As(ride.party.Host(), [&] { ride.host.Activates(FakeEngine::kPlayer, ride.horse); });
+    ride.GuestRides();
+    ride.party.Until([&] { return ride.guest.GetOnIn.contains(FakeEngine::kPlayer); }, "the guest's player gets on");
+    ride.guest.PairBroken.insert(FakeEngine::kPlayer);
+    ride.party.Until([&] { return !ride.guest.IsPlayerMounted(); }, "the guest's player is off it, its ride refused", {}, nullptr,
+                     std::chrono::seconds(5));
+    CHECK(ride.guest.PlayerPairEnds == 1);
+    CHECK_FALSE(ride.guest.LeftInGetOnPose.contains(FakeEngine::kPlayer));
+}
+
+SCENARIO("A guest whose ride the host refuses while it walks to the saddle gets on, then off", "[mounts][claims]")
+{
+    // The host's ride comes while the guest's player walks to its horse, not linked yet: the host's copy linked then is
+    // linked over by our player's get-on, and the get-on never ends (mounts.md).
+    HorseParty ride;
+    ride.guest.ApproachFrames = 40;
+    ride.guest.GetOnFrames = 30;
+    ride.guest.GetOnPairTailFrames = 20;
+    ride.party.As(ride.party.Host(), [&] { ride.host.Activates(FakeEngine::kPlayer, ride.horse); });
+    ride.GuestRides();
+    REQUIRE(ride.guest.ApproachIn.contains(FakeEngine::kPlayer));
+    // Its link held meanwhile, the host's copy collides with nothing: colliding, it shoved the horse (the duo).
+    const auto& mounts = ride.party.Guest().ctx().at<MountService>();
+    ride.party.Until([&] { return mounts.RideHeld(ride.party.Host().ctx().at<CharacterService>().CharacterId()); },
+                     "the host's copy's link waits on the guest's game");
+    ride.party.Frame();
+    CHECK_FALSE(ride.guest.CapsuleCollides(PlayerCopies(ride.guest).at(0)));
+    ride.party.Until([&] { return ride.guest.IsPlayerMounted(); }, "the guest's player reaches the saddle and gets on");
+    ride.party.Until([&] { return !ride.guest.IsPlayerMounted(); }, "the guest's player is off it, its ride refused", {}, nullptr,
+                     std::chrono::seconds(5));
+    CHECK_FALSE(ride.guest.LeftInGetOnPose.contains(FakeEngine::kPlayer));
+    ride.party.Until([&] { return ride.guest.GetActorMount(PlayerCopies(ride.guest).at(0)) == ride.copy; },
+                     "the host's copy rides it on the guest's game");
+}
+
+SCENARIO("A guest's copy held off its stream through a refused ride stands with its owner", "[mounts][claims]")
+{
+    // The guest's get-on pairs with the host's own horse: the host's copy plays its own body (HoldUntilPoint). The stop's
+    // IdleForceDefaultState leaves it at 4, which holds it (CopyOwnBody); the owner's 0 comes in no action (mounts.md).
+    HorseParty ride;
+    ride.guest.GetOnFrames = 30;
+    ride.guest.GetOnPairTailFrames = 20;
+    for (auto* engine : {&ride.host, &ride.guest})
+    {
+        engine->Actors.at(FakeEngine::kPlayer).GraphState = "Standing";
+        engine->GraphTransitions[{"Standing", "IdleForceDefaultState"}] = "Standing";
+    }
+    auto& streams = ride.party.Host().GetGraphStreams();
+    ride.party.Until([&] { return streams.OnStream(PlayerCopies(ride.host).at(0)); }, "the host's copy of the guest plays its owner's stream");
+    ride.party.As(ride.party.Host(), [&] { ride.host.Activates(FakeEngine::kPlayer, ride.horse); });
+    ride.GuestRides();
+    ride.party.Until([&] { return ride.guest.IsPlayerMounted() && ride.guest.GetOnIn.contains(FakeEngine::kPlayer); },
+                     "the guest's player gets on, its clip running");
+    const uint32_t cCopy = PlayerCopies(ride.host).at(0);
+    ride.host.ActionStates["IdleForceDefaultState"] = {4u << 14, true}; // the stop's action takes a copy to 4 (the duo)
+    streams.HoldUntilPoint(cCopy, std::numeric_limits<uint64_t>::max()); // its get-on pair, as AnimationSystem holds it
+    ride.party.Until([&] { return !ride.guest.IsPlayerMounted(); }, "the guest's player is off it, its ride refused", {}, nullptr,
+                     std::chrono::seconds(5));
+    ride.party.Until([&] { return ride.host.SitState(cCopy) == 4 && streams.Held(cCopy); },
+                     "the host's held copy takes the stop's action (4)");
+    ride.party.Until([&] { return ride.host.SitState(cCopy) == 0; }, "the host's held copy stands with its owner", {}, nullptr,
+                     std::chrono::seconds(5));
+}
+
 SCENARIO("A ride its game could not take ends there too: its player gets off", "[mounts][claims]")
 {
     // The guest's game alone refuses the horse (a summon to it): the claim comes straight back, the host ends the ride
     // (HostClaims::OnEnded), and the guest's player, seated already, gets off.
+    // Its get-on still running when the host's word comes: off once it is over, never in the get-on pose (mounts.md).
     HorseParty ride;
+    ride.guest.GetOnFrames = 30;
+    ride.guest.GetOnPairTailFrames = 20;
     ride.guest.Actors.at(ride.copy).Commander = FakeEngine::kPlayer;
     ride.GuestRides();
     ride.party.Until([&] { return ride.guest.IsPlayerMounted(); }, "the guest's player gets on");
-    ride.party.Until([&] { return !ride.guest.IsPlayerMounted(); }, "the guest's player is off it");
+    ride.party.Until([&] { return !ride.guest.IsPlayerMounted(); }, "the guest's player is off it", {}, nullptr, std::chrono::seconds(5));
     ride.party.Until([&] { return Owns(ride.party.Host(), ride.horse); }, "the host's game has it");
+    CHECK_FALSE(ride.guest.LeftInGetOnPose.contains(FakeEngine::kPlayer));
+    CHECK(ride.guest.SitState(FakeEngine::kPlayer) == 0);
     CHECK(ride.guest.IsActorCopy(ride.copy));
 }
 
