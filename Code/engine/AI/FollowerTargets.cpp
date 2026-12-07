@@ -4,24 +4,17 @@
 #include <Actor.h>
 #include <Forms/TESPackage.h>
 #include <ActorExtension.h>
-#include <HookSwitch.h>
-#include <Hooks/FunctionHook.h>
-#include <Hooks/Initializer.h>
 #include <Interface/UI.h>
 #include <core/MainLoopTasks.h>
 #include <Misc/ActorValueOwner.h>
 #include <Papyrus/GuestScripts.h>
 #include <PlayerCharacter.h>
-#include <RTTI.h>
 #include <core/SessionIds.h>
 #include <items/ContainerOpens.h>
 #include <TESObjectREFR.h>
-#include <VersionDb.h>
 #include <atomic>
-#include <map>
-#include <memory>
-#include <mutex>
 #include <utility>
+#include <HookSwitch.h>
 
 namespace FollowerTargets
 {
@@ -69,8 +62,7 @@ void Record(Actor* apActor, Followers::Command aWhat) noexcept
     s_orders.push_back({apActor->formID, cPlayer, aWhat});
 }
 
-using TTeammate = void(Actor*, bool, bool);
-TTeammate* RealTeammate;
+Hooks::Trampoline<void(Actor*, bool, bool)> RealTeammate;
 void HookTeammate(Actor* apActor, bool aSet, bool aFavors)
 {
     RealTeammate(apActor, aSet, aFavors);
@@ -78,8 +70,7 @@ void HookTeammate(Actor* apActor, bool aSet, bool aFavors)
 }
 
 // 38465 receives the ActorValueOwner subobject (Actor +B8), as CommonLib's vfunc 04 does.
-using TSetBase = void(ActorValueOwner*, uint32_t, float);
-TSetBase* RealSetBase;
+Hooks::Trampoline<void(ActorValueOwner*, uint32_t, float)> RealSetBase;
 void HookSetBase(ActorValueOwner* apOwner, uint32_t aValue, float aAmount)
 {
     RealSetBase(apOwner, aValue, aAmount);
@@ -88,8 +79,7 @@ void HookSetBase(ActorValueOwner* apOwner, uint32_t aValue, float aAmount)
                aAmount == 0.f ? Followers::Command::Follow : Followers::Command::Wait);
 }
 
-using TOpenInventory = void(TESObjectREFR*, int32_t);
-TOpenInventory* RealOpenInventory;
+Hooks::Trampoline<void(TESObjectREFR*, int32_t)> RealOpenInventory;
 void HookOpenInventory(TESObjectREFR* apRef, int32_t aMode)
 {
     // Players don't loot or pickpocket each other (TESNPC::Activate opens a corpse or a pickpocket here).
@@ -108,8 +98,7 @@ void HookOpenInventory(TESObjectREFR* apRef, int32_t aMode)
     RealOpenInventory(apRef, aMode);
 }
 
-using TResolve = uint32_t*(PackageTarget*, uint32_t*, Context*);
-TResolve* RealResolve;
+Hooks::Trampoline<uint32_t*(PackageTarget*, uint32_t*, Context*)> RealResolve;
 uint32_t* HookResolve(PackageTarget* apTarget, uint32_t* apOut, Context* apContext)
 {
     auto* pResult = RealResolve(apTarget, apOut, apContext);
@@ -148,10 +137,10 @@ void Reevaluate(const Targets& acBefore, const Targets& acAfter) noexcept
 
 Hooks::Initializer s_hooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(37717, &RealTeammate, HookTeammate);
-    HOOK_ID(38465, &RealSetBase, HookSetBase);
-    HOOK_ID(29846, &RealResolve, HookResolve);
-    HOOK_ID(51140, &RealOpenInventory, HookOpenInventory);
+    HOOK_ID(37717, RealTeammate, HookTeammate);
+    HOOK_ID(38465, RealSetBase, HookSetBase);
+    HOOK_ID(29846, RealResolve, HookResolve);
+    HOOK_ID(51140, RealOpenInventory, HookOpenInventory);
 });
 } // namespace
 

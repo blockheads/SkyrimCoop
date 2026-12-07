@@ -9,9 +9,7 @@
 #include <ActorExtension.h>
 #include <Misc/MenuTopicManager.h>
 #include <HookSwitch.h>
-#include <Hooks/FunctionHook.h>
 #include <Hooks/CallSite.h>
-#include <Hooks/Initializer.h>
 #include <Interface/FxDelegateArgs.h>
 #include <Interface/GFxMovie.h>
 #include <Interface/IMenu.h>
@@ -22,14 +20,9 @@
 #include <Papyrus/GuestScripts.h>
 #include <PlayerCharacter.h>
 #include <dialogue/DialogueMenuPolicy.h>
-#include <RTTI.h>
 #include <TESObjectREFR.h>
-#include <VersionDb.h>
 
-#include <array>
 #include <atomic>
-#include <map>
-#include <mutex>
 
 namespace
 {
@@ -155,8 +148,7 @@ void EndWhenDone(MenuTopicManager& aManager) noexcept
 
 // Actor::SetDialogueWithPlayer (37200, CommonLibSSE-NG vfunc 0x41): starts (aStart) or stops the player's
 // conversation with the actor; activating an NPC and force greets come here.
-using TSetDialogueWithPlayer = bool(Actor*, bool aStart, bool aForceGreet, TESTopicInfo* apTopic);
-TSetDialogueWithPlayer* RealSetDialogueWithPlayer = nullptr;
+Hooks::Trampoline<bool(Actor*, bool aStart, bool aForceGreet, TESTopicInfo* apTopic)> RealSetDialogueWithPlayer;
 
 bool HookSetDialogueWithPlayer(Actor* apThis, bool aStart, bool aForceGreet, TESTopicInfo* apTopic)
 {
@@ -167,8 +159,7 @@ bool HookSetDialogueWithPlayer(Actor* apThis, bool aStart, bool aForceGreet, TES
 
 // TESTopicInfo::Begin (25616): a line starts (aStage 0) or ends (1), its speaker's: queues its fragment there (the
 // topic info event, 53997) and marks it said. A copy's lines are its owner's: its owner's game runs them.
-using TBeginTopicInfo = uint64_t(TESTopicInfo*, int32_t aStage, uint32_t* apSpeakerHandle, bool aAnySpeaker);
-TBeginTopicInfo* RealBeginTopicInfo = nullptr;
+Hooks::Trampoline<uint64_t(TESTopicInfo*, int32_t aStage, uint32_t* apSpeakerHandle, bool aAnySpeaker)> RealBeginTopicInfo;
 
 uint64_t HookBeginTopicInfo(TESTopicInfo* apThis, int32_t aStage, uint32_t* apSpeakerHandle, bool aAnySpeaker)
 {
@@ -184,8 +175,7 @@ uint64_t HookBeginTopicInfo(TESTopicInfo* apThis, int32_t aStage, uint32_t* apSp
 
 // ActorProcess::SetDialogueHeadtrackSlot (39465): the speaker looks at this game's player, at a conversation's start
 // (37200) and each line (37541). The LookAt filter names the player it talks to instead.
-using TSetDialogueHeadtrack = void(AIProcess*, TESObjectREFR* apTarget);
-TSetDialogueHeadtrack* RealSetDialogueHeadtrack = nullptr;
+Hooks::Trampoline<void(AIProcess*, TESObjectREFR* apTarget)> RealSetDialogueHeadtrack;
 
 void HookSetDialogueHeadtrack(AIProcess* apThis, TESObjectREFR* apTarget)
 {
@@ -199,8 +189,7 @@ void HookSetDialogueHeadtrack(AIProcess* apThis, TESObjectREFR* apTarget)
 
 // Character::ShouldRotateToTrack (38011, from UpdateAI): whether the body turns to the head's target. Talking to this game's
 // player it turns only to that player (IsTalkingToPC 37199): the player the LookAt filter names counts as that player.
-using TShouldRotateToTrack = bool(Actor*);
-TShouldRotateToTrack* RealShouldRotateToTrack = nullptr;
+Hooks::Trampoline<bool(Actor*)> RealShouldRotateToTrack;
 
 bool HookShouldRotateToTrack(Actor* apThis)
 {
@@ -222,9 +211,7 @@ bool HookShouldRotateToTrack(Actor* apThis)
 
 // TESNPC::Activate (24715, CommonLibSSE-NG TESBoundObject::Activate): the player talking to an NPC. Talking to its
 // last speaker again can do nothing (a copy never leaves its conversation), so joins are decided here.
-using TNpcActivate = bool(TESForm*, TESObjectREFR* apTarget, TESObjectREFR* apActivator, uint8_t aUnk1, TESForm* apObject,
-                          int32_t aCount);
-TNpcActivate* RealNpcActivate = nullptr;
+Hooks::Trampoline<bool(TESForm*, TESObjectREFR* apTarget, TESObjectREFR* apActivator, uint8_t aUnk1, TESForm* apObject, int32_t aCount)> RealNpcActivate;
 
 bool HookNpcActivate(TESForm* apThis, TESObjectREFR* apTarget, TESObjectREFR* apActivator, uint8_t aUnk1, TESForm* apObject,
                      int32_t aCount)
@@ -235,8 +222,7 @@ bool HookNpcActivate(TESForm* apThis, TESObjectREFR* apTarget, TESObjectREFR* ap
 }
 
 // Actor::CanTalkToPlayer (37469): asked only by TESNPC::Activate (24715) and TESNPC::GetActivateText (24716).
-using TCanTalkToPlayer = bool(Actor*);
-TCanTalkToPlayer* RealCanTalkToPlayer = nullptr;
+Hooks::Trampoline<bool(Actor*)> RealCanTalkToPlayer;
 
 bool HookCanTalkToPlayer(Actor* apThis)
 {
@@ -246,8 +232,7 @@ bool HookCanTalkToPlayer(Actor* apThis)
 
 // DialogueMenu's TopicClicked (51509): the SWF's click on an option, its index in the list; the original selects
 // and says it (35269, 35283).
-using TTopicClicked = void(const FxDelegateArgs* apArgs);
-TTopicClicked* RealTopicClicked = nullptr;
+Hooks::Trampoline<void(const FxDelegateArgs* apArgs)> RealTopicClicked;
 
 void HookTopicClicked(const FxDelegateArgs* apArgs)
 {
@@ -261,8 +246,7 @@ void HookTopicClicked(const FxDelegateArgs* apArgs)
 }
 
 // DialogueMenu's SkipText (51508): the SWF's press during a line; the original moves this game's conversation on (35290).
-using TSkipText = void(const FxDelegateArgs* apArgs);
-TSkipText* RealSkipText = nullptr;
+Hooks::Trampoline<void(const FxDelegateArgs* apArgs)> RealSkipText;
 
 void HookSkipText(const FxDelegateArgs* apArgs)
 {
@@ -273,8 +257,7 @@ void HookSkipText(const FxDelegateArgs* apArgs)
 }
 
 // Shows the dialogue menu with the speaker's name (52853, from MenuTopicManager::StartDialogue 35282).
-using TShowMenu = uint64_t(const char* acpSpeakerName);
-TShowMenu* RealShowMenu = nullptr;
+Hooks::Trampoline<uint64_t(const char* acpSpeakerName)> RealShowMenu;
 
 uint64_t HookShowMenu(const char* acpSpeakerName)
 {
@@ -287,8 +270,7 @@ uint64_t HookShowMenu(const char* acpSpeakerName)
 }
 
 // Turns the player to the speaker (40496, PlayerCharacter; called only from 35282).
-using TTurnToSpeaker = void(PlayerCharacter*);
-TTurnToSpeaker* RealTurnToSpeaker = nullptr;
+Hooks::Trampoline<void(PlayerCharacter*)> RealTurnToSpeaker;
 
 void HookTurnToSpeaker(PlayerCharacter* apThis)
 {
@@ -299,8 +281,7 @@ void HookTurnToSpeaker(PlayerCharacter* apThis)
 // The list build (35287): clears the list, then AddTopics the said line's choices, the speaker's exclusive branch, or
 // its topics (35276). Each other player's character gets its own list from the same topics (AddTopic below): the menu's
 // topics it has a line for, in the menu's order (the engine sorts it), then those only it has.
-using TBuildList = uint64_t(MenuTopicManager*);
-TBuildList* RealBuildList = nullptr;
+Hooks::Trampoline<uint64_t(MenuTopicManager*)> RealBuildList;
 
 uint64_t HookBuildList(MenuTopicManager* apThis)
 {
@@ -347,8 +328,7 @@ uint64_t HookBuildList(MenuTopicManager* apThis)
 
 // MenuTopicManager::AddTopic (35303): the speaker's line for the topic to this game's player (TESTopic 25544, at
 // +0x88), as an option in the list. In a build, the topic is judged for each other player's character too.
-using TAddTopic = EngineOption*(MenuTopicManager*, TESTopic*, void* apPrevious, bool aFront);
-TAddTopic* RealAddTopic = nullptr;
+Hooks::Trampoline<EngineOption*(MenuTopicManager*, TESTopic*, void* apPrevious, bool aFront)> RealAddTopic;
 
 EngineOption* HookAddTopic(MenuTopicManager* apThis, TESTopic* apTopic, void* apPrevious, bool aFront)
 {
@@ -380,8 +360,7 @@ EngineOption* HookAddTopic(MenuTopicManager* apThis, TESTopic* apTopic, void* ap
 
 // Asks the menu to show the list (52857), which the engine has just built (35287): after each line, and at the
 // start. The menu's fill then ends the conversation when nothing is left to say or a goodbye was said (51515).
-using TShowList = void(bool aNewList);
-TShowList* RealShowList = nullptr;
+Hooks::Trampoline<void(bool aNewList)> RealShowList;
 
 void HookShowList(bool aNewList)
 {
@@ -420,7 +399,7 @@ void HookShowList(bool aNewList)
 
 // Voice ready (52858): queues the SWF's NotifyVoiceReady, which takes no pick for 750 ms (StartProgressTimer).
 using TVoiceReady = void();
-TVoiceReady* RealVoiceReady = nullptr;
+Hooks::Trampoline<void()> RealVoiceReady;
 
 void VoiceReady() noexcept
 {
@@ -465,8 +444,7 @@ void RefillMenu(bool aChoices) noexcept
 }
 
 // MenuTopicManager's menu close sink (35272): the dialogue menu closing ends the conversation (shutMenu).
-using TMenuOpenClose = uint32_t(MenuTopicManager*, const MenuOpenCloseEvent* apEvent, void* apSource);
-TMenuOpenClose* RealMenuOpenClose = nullptr;
+Hooks::Trampoline<uint32_t(MenuTopicManager*, const MenuOpenCloseEvent* apEvent, void* apSource)> RealMenuOpenClose;
 
 uint32_t HookMenuOpenClose(MenuTopicManager* apThis, const MenuOpenCloseEvent* apEvent, void* apSource)
 {
@@ -486,25 +464,25 @@ Hooks::Initializer s_dialogueHooks(
     []()
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(37200, &RealSetDialogueWithPlayer, HookSetDialogueWithPlayer);
-        HOOK_ID(25616, &RealBeginTopicInfo, HookBeginTopicInfo);
-        HOOK_ID(39465, &RealSetDialogueHeadtrack, HookSetDialogueHeadtrack);
-        HOOK_ID(38011, &RealShouldRotateToTrack, HookShouldRotateToTrack);
-        HOOK_ID(24715, &RealNpcActivate, HookNpcActivate);
-        HOOK_ID(37469, &RealCanTalkToPlayer, HookCanTalkToPlayer);
-        HOOK_ID(51509, &RealTopicClicked, HookTopicClicked);
-        HOOK_ID(51508, &RealSkipText, HookSkipText);
-        HOOK_ID(52853, &RealShowMenu, HookShowMenu);
-        HOOK_ID(40496, &RealTurnToSpeaker, HookTurnToSpeaker);
-        HOOK_ID(52857, &RealShowList, HookShowList);
+        HOOK_ID(37200, RealSetDialogueWithPlayer, HookSetDialogueWithPlayer);
+        HOOK_ID(25616, RealBeginTopicInfo, HookBeginTopicInfo);
+        HOOK_ID(39465, RealSetDialogueHeadtrack, HookSetDialogueHeadtrack);
+        HOOK_ID(38011, RealShouldRotateToTrack, HookShouldRotateToTrack);
+        HOOK_ID(24715, RealNpcActivate, HookNpcActivate);
+        HOOK_ID(37469, RealCanTalkToPlayer, HookCanTalkToPlayer);
+        HOOK_ID(51509, RealTopicClicked, HookTopicClicked);
+        HOOK_ID(51508, RealSkipText, HookSkipText);
+        HOOK_ID(52853, RealShowMenu, HookShowMenu);
+        HOOK_ID(40496, RealTurnToSpeaker, HookTurnToSpeaker);
+        HOOK_ID(52857, RealShowList, HookShowList);
         // The sites first: their call still goes to 52858's entry, which the hook then takes.
         const uintptr_t cVoiceReady = reinterpret_cast<uintptr_t>(VersionDbPtr<uint8_t>(52858).Get());
         SwapVoiceReadyAfterShow<0>(cVoiceReady);
         SwapVoiceReadyAfterShow<1>(cVoiceReady);
-        HOOK_ID(52858, &RealVoiceReady, VoiceReady);
-        HOOK_ID(35287, &RealBuildList, HookBuildList);
-        HOOK_ID(35303, &RealAddTopic, HookAddTopic);
-        HOOK_ID(35272, &RealMenuOpenClose, HookMenuOpenClose);
+        HOOK_ID(52858, RealVoiceReady, VoiceReady);
+        HOOK_ID(35287, RealBuildList, HookBuildList);
+        HOOK_ID(35303, RealAddTopic, HookAddTopic);
+        HOOK_ID(35272, RealMenuOpenClose, HookMenuOpenClose);
     });
 } // namespace
 

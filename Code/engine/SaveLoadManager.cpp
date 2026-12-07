@@ -1,7 +1,6 @@
 #include <SaveLoadManager.h>
 
 #include <ReferenceStates.h>
-#include <HookSwitch.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <Interface/UI.h>
@@ -9,12 +8,13 @@
 #include <join/SaveService.h>
 #include <VersionDb.h>
 #include <core/World.h>
+#include <HookSwitch.h>
 
 namespace
 {
 // CommonLibSSE-NG Load_Impl (35728): menu and console loads. Quickload queues its own request.
 using TLoadImpl = bool(BGSSaveLoadManager*, const char*, int32_t, uint32_t, bool);
-TLoadImpl* RealLoadImpl = nullptr;
+Hooks::Trampoline<bool(BGSSaveLoadManager*, const char*, int32_t, uint32_t, bool)> RealLoadImpl;
 
 bool HookLoadImpl(BGSSaveLoadManager* apManager, const char* apName, int32_t aDevice, uint32_t aOutputStats, bool aCheckForMods)
 {
@@ -33,8 +33,7 @@ bool HookLoadImpl(BGSSaveLoadManager* apManager, const char* apName, int32_t aDe
 }
 
 // QuickSaveLoadHandler queues 0xD0000400 through 35769; 35772 inlines the load instead of calling 35728.
-using TQueueSaveLoad = void(BGSSaveLoadManager*, uint32_t);
-TQueueSaveLoad* RealQueueSaveLoad = nullptr;
+Hooks::Trampoline<void(BGSSaveLoadManager*, uint32_t)> RealQueueSaveLoad;
 
 void HookQueueSaveLoad(BGSSaveLoadManager* apManager, uint32_t aEvent)
 {
@@ -49,8 +48,7 @@ void HookQueueSaveLoad(BGSSaveLoadManager* apManager, uint32_t aEvent)
 
 // PrepareForLoad (35779), called only by Thread::LoadGame_HookTarget (35600): every load (menu, quickload, Continue,
 // the party's) forgets the states remembered from the save before it.
-using TPrepareForLoad = uint64_t(BGSSaveLoadManager*, uint32_t);
-TPrepareForLoad* RealPrepareForLoad = nullptr;
+Hooks::Trampoline<uint64_t(BGSSaveLoadManager*, uint32_t)> RealPrepareForLoad;
 
 uint64_t HookPrepareForLoad(BGSSaveLoadManager* apManager, uint32_t aRequest)
 {
@@ -60,9 +58,9 @@ uint64_t HookPrepareForLoad(BGSSaveLoadManager* apManager, uint32_t aRequest)
 
 Hooks::Initializer s_loadHook([]() {
     const HookGate cGate(__FILE__);
-    HOOK_ID(35728, &RealLoadImpl, HookLoadImpl);
-    HOOK_ID(35769, &RealQueueSaveLoad, HookQueueSaveLoad);
-    HOOK_ID(35779, &RealPrepareForLoad, HookPrepareForLoad);
+    HOOK_ID(35728, RealLoadImpl, HookLoadImpl);
+    HOOK_ID(35769, RealQueueSaveLoad, HookQueueSaveLoad);
+    HOOK_ID(35779, RealPrepareForLoad, HookPrepareForLoad);
 });
 } // namespace
 

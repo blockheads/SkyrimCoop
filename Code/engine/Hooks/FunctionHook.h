@@ -3,8 +3,10 @@
 #include <windows.h>
 
 #include <array>
+#include <concepts>
 #include <cstdint>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 #include <Hooks/Memory.h>
 #include <VersionDb.h>
@@ -68,6 +70,7 @@ namespace Hooks
         void ReportPatchedOver() noexcept;
 
         template<class T, class U>
+            requires std::same_as<T, U>
         void Add(T** aSystemFunction, U* aHookFunction, bool aDelayed = false, const char* acpName = nullptr) noexcept
         {
             Add(FunctionHook(reinterpret_cast<void**>(aSystemFunction), reinterpret_cast<void*>(aHookFunction), acpName), aDelayed);
@@ -101,10 +104,42 @@ namespace Hooks
 
     // Resolve an Address Library ID and keep the original hook name for crash breadcrumbs.
     template<uint32_t Id, class T, class U>
+        requires std::same_as<T, U>
     void Hook(T** appSystemFunction, U* apHookFunction, const char* acpName, bool aDelayed = true) noexcept
     {
         Resolve<Id>(appSystemFunction);
         FunctionHookManager::GetInstance().Add(appSystemFunction, apHookFunction, aDelayed, acpName);
+    }
+
+    template<class Sig>
+    struct Trampoline;
+
+    template<class Ret, class... Args>
+    struct Trampoline<Ret(Args...)>
+    {
+        using Fn = Ret (*)(Args...);
+        Fn m_fn = nullptr;
+
+        Ret operator()(Args... aArgs) const
+        {
+            return m_fn(std::forward<Args>(aArgs)...);
+        }
+
+        explicit operator bool() const noexcept { return m_fn != nullptr; }
+        Fn* Slot() noexcept { return &m_fn; }
+    };
+
+    template<uint32_t Id, class Ret, class... Args>
+    void Resolve(Trampoline<Ret(Args...)>& aTrampoline) noexcept
+    {
+        Resolve<Id>(aTrampoline.Slot());
+    }
+
+    template<uint32_t Id, class Ret, class... Args>
+    void Hook(Trampoline<Ret(Args...)>& aTrampoline, Ret (*apHookFunction)(Args...), const char* acpName, bool aDelayed = true) noexcept
+    {
+        Resolve<Id>(aTrampoline.Slot());
+        FunctionHookManager::GetInstance().Add(aTrampoline.Slot(), apHookFunction, aDelayed, acpName);
     }
 }
 

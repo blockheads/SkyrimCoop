@@ -7,14 +7,11 @@
 #include <ActorExtension.h>
 #include <actorstate/DeathActions.h>
 #include <Events.h>
-#include <HookSwitch.h>
-#include <Hooks/FunctionHook.h>
-#include <Hooks/Initializer.h>
 #include <Misc/ActorState.h>
-#include <VersionDb.h>
 #include <core/World.h>
 
 #include <atomic>
+#include <HookSwitch.h>
 
 static_assert((DeathActions::kDying >> 21) == ActorState::kLifeDying);
 extern thread_local bool g_forceAnimation;
@@ -27,8 +24,7 @@ std::atomic<bool> s_active = false;
 uint32_t s_users = 0;
 
 // 38470: every nonzero base/modifier write calls the engine's update sinks after storing the value.
-using TUpdate = void(Actor*, uint32_t, float, float, Actor*);
-TUpdate* RealUpdate = nullptr;
+Hooks::Trampoline<void(Actor*, uint32_t, float, float, Actor*)> RealUpdate;
 
 void HookUpdate(Actor* apActor, uint32_t aValue, float aOldValue, float aDelta, Actor* apSource)
 {
@@ -38,8 +34,7 @@ void HookUpdate(Actor* apActor, uint32_t aValue, float aOldValue, float aDelta, 
 }
 
 // Actor::Resurrect (37321): the 1.6.1170 body consumes only resetInventory (DL).
-using TResurrect = void(Actor*, bool);
-TResurrect* RealResurrect = nullptr;
+Hooks::Trampoline<void(Actor*, bool)> RealResurrect;
 
 void HookResurrect(Actor* apActor, bool aResetInventory)
 {
@@ -59,8 +54,7 @@ void HookResurrect(Actor* apActor, bool aResetInventory)
 }
 
 // Character::FinishReanimate (38820): a Reanimate effect's actor up in life state 4, with no death event.
-using TFinishReanimate = void(Actor*);
-TFinishReanimate* RealFinishReanimate = nullptr;
+Hooks::Trampoline<void(Actor*)> RealFinishReanimate;
 
 void HookFinishReanimate(Actor* apActor)
 {
@@ -83,9 +77,9 @@ DeathSink s_death;
 
 Hooks::Initializer s_hooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(38470, &RealUpdate, HookUpdate);
-    HOOK_ID(37321, &RealResurrect, HookResurrect);
-    HOOK_ID(38820, &RealFinishReanimate, HookFinishReanimate);
+    HOOK_ID(38470, RealUpdate, HookUpdate);
+    HOOK_ID(37321, RealResurrect, HookResurrect);
+    HOOK_ID(38820, RealFinishReanimate, HookFinishReanimate);
 });
 } // namespace
 

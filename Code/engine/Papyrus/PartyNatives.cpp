@@ -20,22 +20,14 @@
 #include <Forms/BGSMessage.h>
 #include <Forms/TESObjectCELL.h>
 #include <Actor.h>
-#include <RTTI.h>
 #include <Misc/GameVM.h>
-#include <HookSwitch.h>
 #include <core/World.h>
 
-#include <array>
 #include <atomic>
-#include <mutex>
 #include <set>
 #include <shared_mutex>
-#include <unordered_map>
 #include <utility>
-#include <vector>
-#include <Hooks/FunctionHook.h>
-#include <Hooks/Initializer.h>
-#include <VersionDb.h>
+#include <HookSwitch.h>
 
 namespace PartyNatives
 {
@@ -78,8 +70,7 @@ bool IsGetPlayer(BSScript::IFunction* apFunction) noexcept
 thread_local ControlsCall* t_pCall = nullptr;
 
 // ControlMap::ToggleControls (68545, CommonLibSSE-NG `ToggleControls(UEFlag, bool a_enable, bool a_storeState)`).
-using TToggleControls = void(BSInputEnableManager*, uint32_t aFlags, bool aEnable, bool aStoreState);
-TToggleControls* RealToggleControls = nullptr;
+Hooks::Trampoline<void(BSInputEnableManager*, uint32_t aFlags, bool aEnable, bool aStoreState)> RealToggleControls;
 
 // aHolder takes the controls, or gives them back: what changes then is what no other holder still has.
 uint32_t Hold(uint32_t aHolder, uint32_t aFlags, bool aEnable) noexcept
@@ -113,8 +104,7 @@ std::set<uint32_t> s_originals;
 PartyRules::LatentCopies s_copies;
 
 // VirtualMachine::ReturnFromLatent (104807, CommonLibSSE-NG): a stack waiting on a latent call goes on with its result.
-using TReturnFromLatent = void(BSScript::IVirtualMachine*, uint32_t aStackId, const BSScript::Variable& acValue);
-TReturnFromLatent* RealReturnFromLatent = nullptr;
+Hooks::Trampoline<void(BSScript::IVirtualMachine*, uint32_t aStackId, const BSScript::Variable& acValue)> RealReturnFromLatent;
 
 // An original's result goes to its copies' games (CallEndedEvent); a copy its player answered here is forgotten.
 void HookReturnFromLatent(BSScript::IVirtualMachine* apThis, uint32_t aStackId, const BSScript::Variable& acValue)
@@ -146,8 +136,8 @@ void EndWaiting(uint32_t aStack, const LocalValue& acResult) noexcept
 
 Hooks::Initializer s_hooks([]() {
     const HookGate cGate(__FILE__);
-    HOOK_ID(68545, &RealToggleControls, HookToggleControls);
-    HOOK_ID(104807, &RealReturnFromLatent, HookReturnFromLatent);
+    HOOK_ID(68545, RealToggleControls, HookToggleControls);
+    HOOK_ID(104807, RealReturnFromLatent, HookReturnFromLatent);
 });
 } // namespace
 

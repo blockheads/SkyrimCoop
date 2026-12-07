@@ -1,8 +1,6 @@
 #include <StealthEye.h>
 #include <Bridges/GuestEngine.h>
 #include <atomic>
-#include <mutex>
-#include <unordered_set>
 #include <core/CreatedIds.h>
 #include <core/World.h>
 #include <GuestNpcs.h>
@@ -34,9 +32,7 @@
 #include <FormChangeRows.h>
 #include <Forms/TESObjectCELL.h>
 #include <Forms/TESPackage.h>
-#include <ActorExtension.h>
 #include <Forms/TESQuest.h>
-#include <Forms/TESWorldSpace.h>
 #include <Forms/TESWeather.h>
 #include <Misc/BGSStoryManager.h>
 #include <Misc/StoryEvents.h>
@@ -52,7 +48,6 @@
 #include <PlayerCharacter.h>
 #include <TESObjectREFR.h>
 #include <TimeManager.h>
-#include <RTTI.h>
 
 namespace
 {

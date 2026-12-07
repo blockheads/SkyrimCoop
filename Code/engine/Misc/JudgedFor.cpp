@@ -1,7 +1,5 @@
 #include <Misc/JudgedFor.h>
 
-#include <HookSwitch.h>
-
 #include <Actor.h>
 #include <BSCore/LockOrder.h>
 #include <Components/TESCondition.h>
@@ -10,23 +8,19 @@
 #include <Forms/TESGlobal.h>
 #include <Forms/TESQuest.h>
 #include <TES.h>
-#include <Hooks/FunctionHook.h>
-#include <Hooks/Initializer.h>
 #include <Misc/JudgedRules.h>
 #include <PlayerCharacter.h>
 #include <TESObjectREFR.h>
-#include <VersionDb.h>
 
 #include <bit>
-#include <optional>
+#include <HookSwitch.h>
 
 namespace
 {
 thread_local TESObjectREFR* t_pJudged = nullptr;
 thread_local JudgedFor::Mode t_mode = JudgedFor::Mode::kAsThePlayer;
 
-using TIsTrue = bool(const TESConditionItem*, ConditionCheckParams&);
-TIsTrue* RealIsTrue = nullptr;
+Hooks::Trampoline<bool(const TESConditionItem*, ConditionCheckParams&)> RealIsTrue;
 
 // Whom the item runs on, when that is fixed by the item rather than by the params' subject and target.
 TESObjectREFR* FixedRunOn(const TESConditionItem& acItem, const ConditionCheckParams& acParams) noexcept
@@ -174,7 +168,7 @@ Hooks::Initializer s_judgedHooks(
     []()
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(29924, &RealIsTrue, HookIsTrue);
+        HOOK_ID(29924, RealIsTrue, HookIsTrue);
         // On every condition's stack: a lock report there is the engine's unless a judgement runs (JudgedIsTrue).
         LockOrder::IgnoreFrames(reinterpret_cast<const void*>(&HookIsTrue));
     });

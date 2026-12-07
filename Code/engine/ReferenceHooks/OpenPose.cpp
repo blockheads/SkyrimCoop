@@ -1,6 +1,5 @@
 // An open/close form posed at once (snap) rests where a played Open or Close ends, as on a game that watched it play
 // (docs/re/systems/form-state.md, "A snapped door").
-#include <HookSwitch.h>
 #include <OpenPose.h>
 #include <TESObjectREFR.h>
 
@@ -8,9 +7,7 @@
 #include <NetImmerse/NiControllerSequence.h>
 #include <NetImmerse/NiNode.h>
 #include <NetImmerse/NiUpdateData.h>
-#include <Hooks/FunctionHook.h>
-#include <Hooks/Initializer.h>
-#include <VersionDb.h>
+#include <HookSwitch.h>
 
 bool NiControllerSequence::Activate(uint8_t aPriority, bool aStartOver, float aWeight, float aEaseIn) noexcept
 {
@@ -28,8 +25,7 @@ bool NiControllerSequence::Deactivate() noexcept
 namespace
 {
 // TESObjectREFR::PlayAnimation_Impl (14297): void (ref, manager, to, from, snap), CommonLibSSE-NG and IDA.
-using TPlayAnimation = void(TESObjectREFR*, void*, NiControllerSequence*, NiControllerSequence*, bool);
-TPlayAnimation* RealPlayAnimation = nullptr;
+Hooks::Trampoline<void(TESObjectREFR*, void*, NiControllerSequence*, NiControllerSequence*, bool)> RealPlayAnimation;
 
 // `to` at its end key: Update (72460) starts it at time + offset, clamped to the end (72474).
 void PoseAtEnd(TESObjectREFR& aRef, NiControllerSequence& aTo) noexcept
@@ -58,6 +54,6 @@ Hooks::Initializer s_openPoseHooks(
     []()
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(14297, &RealPlayAnimation, HookPlayAnimation);
+        HOOK_ID(14297, RealPlayAnimation, HookPlayAnimation);
     });
 } // namespace

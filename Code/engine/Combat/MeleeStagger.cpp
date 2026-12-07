@@ -2,7 +2,6 @@
 #include <Combat/HitOwnership.h>
 #include <combat/MeleeStaggerEvent.h>
 #include <ActorExtension.h>
-#include <HookSwitch.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <core/RunnerService.h>
@@ -10,11 +9,11 @@
 #include <core/World.h>
 
 #include <intrin.h>
+#include <HookSwitch.h>
 
 namespace
 {
-using TStagger = void(Actor*, float, Actor*);
-TStagger* RealStagger = nullptr;
+Hooks::Trampoline<void(Actor*, float, Actor*)> RealStagger;
 
 void HookStagger(Actor* apActor, float aMagnitude, Actor* apHitter)
 {
@@ -37,6 +36,6 @@ void HookStagger(Actor* apActor, float aMagnitude, Actor* apHitter)
 
 Hooks::Initializer s_meleeStaggerHooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(37710, &RealStagger, HookStagger);
+    HOOK_ID(37710, RealStagger, HookStagger);
 });
 } // namespace

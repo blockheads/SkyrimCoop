@@ -11,10 +11,6 @@
 #include <core/RunningGame.h>
 
 #include <atomic>
-#include <intrin.h>
-#include <Hooks/FunctionHook.h>
-#include <Hooks/Initializer.h>
-#include <VersionDb.h>
 
 namespace WorldEvents
 {
@@ -36,8 +32,7 @@ bool IsOwnEvent(uint64_t aHandle, const BSFixedString& acEvent, const void* apCa
 
 // Internal::VirtualMachine::SendEvent (104800, vtable slot 0x24, SKSE's QueueEvent): every event to a handle's
 // scripts; RelayEvent (54033) sends a reference's event to its aliases and magic effects through it too.
-using TSendEvent = void(void*, uint64_t, const BSFixedString&, void*);
-TSendEvent* RealSendEvent = nullptr;
+Hooks::Trampoline<void(void*, uint64_t, const BSFixedString&, void*)> RealSendEvent;
 
 void HookSendEvent(void* apThis, uint64_t aHandle, const BSFixedString& acEvent, void* apArguments)
 {
@@ -61,7 +56,7 @@ Hooks::Initializer s_hooks(
     []()
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(104800, &RealSendEvent, HookSendEvent);
+        HOOK_ID(104800, RealSendEvent, HookSendEvent);
         // Passes every script event through (trigger events under the Havok world lock): their lock orders are the engine's.
         LockOrder::IgnoreFrames(reinterpret_cast<const void*>(&HookSendEvent));
     });

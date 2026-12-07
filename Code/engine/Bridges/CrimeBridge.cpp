@@ -15,19 +15,12 @@
 #include <TES.h>
 #include <Utils.h>
 #include <HookSwitch.h>
-#include <Hooks/FunctionHook.h>
-#include <Hooks/Initializer.h>
 #include <Papyrus/GuestScripts.h>
 #include <PlayerCharacter.h>
-#include <RTTI.h>
 #include <crime/CrimeRules.h>
 #include <core/SessionIds.h>
-#include <VersionDb.h>
-#include <spdlog/spdlog.h>
 
-#include <algorithm>
 #include <atomic>
-#include <mutex>
 
 namespace
 {
@@ -130,49 +123,32 @@ void QueueItemCrime(CrimeAction aAction, TESObjectREFR* aTarget, TESForm* aItem,
     }
 }
 
-using TSteal = void(Actor*, TESObjectREFR*, TESForm*, int32_t, int32_t, TESForm*, bool);
-using TPickpocket = void(PlayerCharacter*, TESObjectREFR*, TESForm*, int32_t);
-using TAssault = void(Actor*, Actor*, bool, uint32_t);
-using TMurder = void(Actor*, Actor*);
-using TTrespass = void(Actor*, TESObjectREFR*, TESForm*, uint32_t);
-using TProcessKnowledge = void*(void*, Actor*, Actor*);
 using TCrimeReaction = int32_t(Actor*, Actor*, bool);
 using TCrimeGold = uint32_t(Actor*, TESFaction*);
 using TCrimeAttack = bool(Actor*, Actor*, int32_t, uint8_t);
-using TKnownCrime = bool(ProcessLists*, TESObjectREFR*, TESObjectREFR*, Actor*, uint32_t, int32_t, int32_t);
-using TPayFine = void(PlayerCharacter*, TESFaction*, bool, bool);
-using TPayGold = uintptr_t(TESObjectREFR*, TESObjectREFR*, uint32_t);
 // 16120 (from, to, owner filter, every stolen item, show the removal): the 4th is a form, not a count (read in IDA).
-using TConfiscate = uintptr_t(ExtraContainerChanges::Data*, TESObjectREFR*, TESObjectREFR*, TESForm*, bool, bool);
-using TLockOpen = uintptr_t(TESObjectREFR*);
-using TLockCrime = bool(void*);
-using TContainerTake = bool(void*, ExtraContainerChanges::Entry*, uint32_t, bool);
-using TReportCrime = void(Actor*, CrimeEngine::Crime*);
-using TSetPendingCrime = void*(AIProcess*, void*);
-using TProcessPendingCrime = void*(AIProcess*, Actor*);
-using TFindKnowledgeState = void*(Actor*, Actor*);
 using TRemoveWitness = void(CrimeEngine::Crime*, const uint32_t*);
-TSteal* RealSteal{};
-TPickpocket* RealPickpocket{};
-TAssault* RealAssault{};
-TMurder* RealMurder{};
-TMurder* RealWerewolf{};
-TTrespass* RealTrespass{};
-TProcessKnowledge* RealProcessKnowledge{};
+Hooks::Trampoline<void(Actor*, TESObjectREFR*, TESForm*, int32_t, int32_t, TESForm*, bool)> RealSteal;
+Hooks::Trampoline<void(PlayerCharacter*, TESObjectREFR*, TESForm*, int32_t)> RealPickpocket;
+Hooks::Trampoline<void(Actor*, Actor*, bool, uint32_t)> RealAssault;
+Hooks::Trampoline<void(Actor*, Actor*)> RealMurder;
+Hooks::Trampoline<void(Actor*, Actor*)> RealWerewolf;
+Hooks::Trampoline<void(Actor*, TESObjectREFR*, TESForm*, uint32_t)> RealTrespass;
+Hooks::Trampoline<void*(void*, Actor*, Actor*)> RealProcessKnowledge;
 TCrimeReaction* RealCrimeReaction{};
-TCrimeGold* RealCrimeGold{};
+Hooks::Trampoline<uint32_t(Actor*, TESFaction*)> RealCrimeGold;
 TCrimeAttack* RealCrimeAttack{};
-TKnownCrime* RealKnownCrime{};
-TPayFine* RealPayFine{};
-TPayGold* RealPayGold{};
-TConfiscate* RealConfiscate{};
-TLockOpen* RealLockOpen{};
-TLockCrime* RealLockCrime{};
-TContainerTake* RealContainerTake{};
-TReportCrime* RealReportCrime{};
-TSetPendingCrime* RealSetPendingCrime{};
-TProcessPendingCrime* RealProcessPendingCrime{};
-TFindKnowledgeState* RealFindKnowledgeState{};
+Hooks::Trampoline<bool(ProcessLists*, TESObjectREFR*, TESObjectREFR*, Actor*, uint32_t, int32_t, int32_t)> RealKnownCrime;
+Hooks::Trampoline<void(PlayerCharacter*, TESFaction*, bool, bool)> RealPayFine;
+Hooks::Trampoline<uintptr_t(TESObjectREFR*, TESObjectREFR*, uint32_t)> RealPayGold;
+Hooks::Trampoline<uintptr_t(ExtraContainerChanges::Data*, TESObjectREFR*, TESObjectREFR*, TESForm*, bool, bool)> RealConfiscate;
+Hooks::Trampoline<uintptr_t(TESObjectREFR*)> RealLockOpen;
+Hooks::Trampoline<bool(void*)> RealLockCrime;
+Hooks::Trampoline<bool(void*, ExtraContainerChanges::Entry*, uint32_t, bool)> RealContainerTake;
+Hooks::Trampoline<void(Actor*, CrimeEngine::Crime*)> RealReportCrime;
+Hooks::Trampoline<void*(AIProcess*, void*)> RealSetPendingCrime;
+Hooks::Trampoline<void*(AIProcess*, Actor*)> RealProcessPendingCrime;
+Hooks::Trampoline<void*(Actor*, Actor*)> RealFindKnowledgeState;
 std::mutex s_pendingMutex; // 39631 runs on the AI threads
 CrimeRules::PendingCriminals s_pending; // by the witness's process
 
@@ -488,7 +464,6 @@ using TGetHandle = uint32_t*(uint32_t*, TESObjectREFR*);
 using TSay = uintptr_t(void*, Actor*, uint32_t, uint32_t, TESObjectREFR*, uintptr_t, uintptr_t, uintptr_t, uintptr_t,
                        uintptr_t);
 using TPlayAction = bool(void*, Actor*, uint32_t, TESForm*, TESObjectREFR*);
-using TWarningStep = void(AIProcess*, Actor*);
 TSetLocation* RealWarningLocation{};
 TSetTarget* RealWarningTarget{};
 TIsFacing* RealWarnIsFacing{};
@@ -496,7 +471,7 @@ TTurnBody* RealWarnTurnBody{};
 TGetHandle* RealWarnHandle{};
 TSay* RealWarnSay{};
 TPlayAction* RealWarnAction{};
-TWarningStep* RealWarningStep{};
+Hooks::Trampoline<void(AIProcess*, Actor*)> RealWarningStep;
 
 TESObjectREFR* Warned(TESObjectREFR* aPassed, Actor* aCopy) noexcept
 {
@@ -663,25 +638,25 @@ void UpdateGuestTrespass(Actor* aActor)
 
 static Hooks::Initializer s_hooks([] {
     const HookGate gate(__FILE__);
-    HOOK_ID(37422, &RealSteal, HookSteal);
-    HOOK_ID(37423, &RealPickpocket, HookPickpocket);
-    HOOK_ID(37425, &RealAssault, HookAssault);
-    HOOK_ID(37379, &RealCrimeGold, HookCrimeGold);
-    HOOK_ID(41354, &RealKnownCrime, HookKnownCrime);
-    HOOK_ID(37426, &RealMurder, HookMurder);
-    HOOK_ID(37428, &RealWerewolf, HookWerewolf);
-    HOOK_ID(37427, &RealTrespass, HookTrespass);
-    HOOK_ID(39515, &RealProcessKnowledge, HookProcessKnowledge);
-    HOOK_ID(40659, &RealPayFine, HookPayFine);
-    HOOK_ID(37511, &RealPayGold, HookPayGold);
-    HOOK_ID(16120, &RealConfiscate, HookConfiscate);
-    HOOK_ID(51959, &RealLockOpen, HookLockOpen);
-    HOOK_ID(51981, &RealLockCrime, HookLockCrime);
-    HOOK_ID(51141, &RealContainerTake, HookContainerTake);
-    HOOK_ID(37679, &RealReportCrime, HookReportCrime);
-    HOOK_ID(39557, &RealSetPendingCrime, HookSetPendingCrime);
-    HOOK_ID(39631, &RealProcessPendingCrime, HookProcessPendingCrime);
-    HOOK_ID(37757, &RealFindKnowledgeState, HookFindKnowledgeState);
+    HOOK_ID(37422, RealSteal, HookSteal);
+    HOOK_ID(37423, RealPickpocket, HookPickpocket);
+    HOOK_ID(37425, RealAssault, HookAssault);
+    HOOK_ID(37379, RealCrimeGold, HookCrimeGold);
+    HOOK_ID(41354, RealKnownCrime, HookKnownCrime);
+    HOOK_ID(37426, RealMurder, HookMurder);
+    HOOK_ID(37428, RealWerewolf, HookWerewolf);
+    HOOK_ID(37427, RealTrespass, HookTrespass);
+    HOOK_ID(39515, RealProcessKnowledge, HookProcessKnowledge);
+    HOOK_ID(40659, RealPayFine, HookPayFine);
+    HOOK_ID(37511, RealPayGold, HookPayGold);
+    HOOK_ID(16120, RealConfiscate, HookConfiscate);
+    HOOK_ID(51959, RealLockOpen, HookLockOpen);
+    HOOK_ID(51981, RealLockCrime, HookLockCrime);
+    HOOK_ID(51141, RealContainerTake, HookContainerTake);
+    HOOK_ID(37679, RealReportCrime, HookReportCrime);
+    HOOK_ID(39557, RealSetPendingCrime, HookSetPendingCrime);
+    HOOK_ID(39631, RealProcessPendingCrime, HookProcessPendingCrime);
+    HOOK_ID(37757, RealFindKnowledgeState, HookFindKnowledgeState);
     // The same offsets on 1.7.104 and 1.6.1170 (read in IDA, compared on both); the callees by Address Library ID.
     SwapWarningCall(37556, 0xF0, 29811, RealWarningLocation, &WarningLocation);
     SwapWarningCall(37556, 0x13A, 29855, RealWarningTarget, &WarningTarget);
@@ -690,7 +665,7 @@ static Hooks::Initializer s_hooks([] {
     SwapWarningCall(39673, 0x250, 12325, RealWarnHandle, &WarnHandle);
     SwapWarningCall(39673, 0x29C, 39333, RealWarnSay, &WarnSay);
     SwapWarningCall(39673, 0x2C8, 39255, RealWarnAction, &WarnAction);
-    HOOK_ID(39673, &RealWarningStep, HookWarningStep);
+    HOOK_ID(39673, RealWarningStep, HookWarningStep);
 });
 } // namespace
 

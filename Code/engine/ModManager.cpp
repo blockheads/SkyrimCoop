@@ -1,5 +1,3 @@
-#include <HookSwitch.h>
-
 #include <TES.h>
 
 #include <Actor.h>
@@ -10,6 +8,7 @@
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <VersionDb.h>
+#include <HookSwitch.h>
 
 ModManager* ModManager::Get() noexcept
 {
@@ -35,14 +34,12 @@ uint32_t Mod::GetFormId(uint32_t aBaseId) const noexcept
     return aBaseId;
 }
 
-using TSpawnNewREFR = uint32_t&(ModManager*, uint32_t& aRefHandleOut, TESForm* apBaseForm, NiPoint3* apPosition, NiPoint3* apRotation, TESObjectCELL* apParentCell, TESWorldSpace* apWorldSpace, Actor* apActor, uintptr_t a9, uintptr_t a10, char aForcePersist, char a12);
-TSpawnNewREFR* RealSpawnNewREFR;
+Hooks::Trampoline<uint32_t&(ModManager*, uint32_t& aRefHandleOut, TESForm* apBaseForm, NiPoint3* apPosition, NiPoint3* apRotation, TESObjectCELL* apParentCell, TESWorldSpace* apWorldSpace, Actor* apActor, uintptr_t a9, uintptr_t a10, char aForcePersist, char a12)> RealSpawnNewREFR;
 
 static std::atomic<void (*)(uint32_t)> s_createdWatcher{nullptr};
 
 // Explosion::Initialize (43830, vfunc 0xA2): places its BGSExplosion +0xB8 object (a hazard) through 13723.
-using TExplosionInitialize = void(void* apExplosion);
-TExplosionInitialize* RealExplosionInitialize = nullptr;
+Hooks::Trampoline<void(void* apExplosion)> RealExplosionInitialize;
 thread_local bool t_explosionPlaces = false;
 
 void ExplosionInitialize(void* apExplosion)
@@ -122,6 +119,6 @@ static Hooks::Initializer s_tesHooks(
     []()
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(13723, &RealSpawnNewREFR, SpawnNewREFR);
-        HOOK_ID(43830, &RealExplosionInitialize, ExplosionInitialize);
+        HOOK_ID(13723, RealSpawnNewREFR, SpawnNewREFR);
+        HOOK_ID(43830, RealExplosionInitialize, ExplosionInitialize);
     });

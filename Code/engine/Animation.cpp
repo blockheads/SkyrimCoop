@@ -1,4 +1,3 @@
-#include <HookSwitch.h>
 #include <animation/GraphStream.h>
 #include <core/Counters.h>
 
@@ -23,24 +22,17 @@
 
 #include <core/World.h>
 #include <Bridges/AnimationBody.h>
-#include <Hooks/FunctionHook.h>
-#include <Hooks/Initializer.h>
 #include <Utils.h>
 #include <animation/ActionRules.h>
 #include <animation/ReplayCapture.h>
 #include <animation/ReplayState.h>
-#include <VersionDb.h>
+#include <HookSwitch.h>
 
-using TPerformAction = uint8_t(ActorMediator*, TESActionData* apAction);
-static TPerformAction* RealPerformAction;
-using TUpdateAnimationGraphs = bool(TESObjectREFR*, float aDelta);
-static TUpdateAnimationGraphs* RealUpdateAnimationGraphs;
-using TKillActorEvent = bool(void*, Actor*);
-static TKillActorEvent* RealKillActorEvent;
-using TContactPoint = void(BSRagdollContactListener*, const hkpContactPointEvent*);
-static TContactPoint* RealContactPoint;
-using TTryMoveTo = bool(bhkCharacterController*, const void* apPosition, void* apArgument, bool aIgnoreDepth);
-static TTryMoveTo* RealTryMoveTo;
+static Hooks::Trampoline<uint8_t(ActorMediator*, TESActionData* apAction)> RealPerformAction;
+static Hooks::Trampoline<bool(TESObjectREFR*, float aDelta)> RealUpdateAnimationGraphs;
+static Hooks::Trampoline<bool(void*, Actor*)> RealKillActorEvent;
+static Hooks::Trampoline<void(BSRagdollContactListener*, const hkpContactPointEvent*)> RealContactPoint;
+static Hooks::Trampoline<bool(bhkCharacterController*, const void* apPosition, void* apArgument, bool aIgnoreDepth)> RealTryMoveTo;
 
 // TODO: make scoped override
 thread_local bool g_forceAnimation = false;
@@ -287,9 +279,9 @@ static Hooks::Initializer s_animationHook(
     []()
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(38949, &RealPerformAction, HookPerformAction);
-        HOOK_ID(20123, &RealUpdateAnimationGraphs, HookUpdateAnimationGraphs);
-        HOOK_ID(63092, &RealContactPoint, HookContactPoint);
-        HOOK_ID(42838, &RealKillActorEvent, HookKillActorEvent);
-        HOOK_ID(78260, &RealTryMoveTo, HookTryMoveTo);
+        HOOK_ID(38949, RealPerformAction, HookPerformAction);
+        HOOK_ID(20123, RealUpdateAnimationGraphs, HookUpdateAnimationGraphs);
+        HOOK_ID(63092, RealContactPoint, HookContactPoint);
+        HOOK_ID(42838, RealKillActorEvent, HookKillActorEvent);
+        HOOK_ID(78260, RealTryMoveTo, HookTryMoveTo);
     });

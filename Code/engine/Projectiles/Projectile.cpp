@@ -13,17 +13,9 @@
 #include <Forms/TESObjectCELL.h>
 #include <Forms/TESWorldSpace.h>
 #include <Forms/SpellItem.h>
-#include <Hooks/FunctionHook.h>
-#include <Hooks/Initializer.h>
-#include <Hooks/JitAssembly.h>
-#include <RTTI.h>
-#include <VersionDb.h>
 #include <core/Counters.h>
 
-#include <format>
-
-using TLaunch = BSPointerHandle<Projectile>*(BSPointerHandle<Projectile>*, Projectile::LaunchData& arData);
-static TLaunch* RealLaunch = nullptr;
+static Hooks::Trampoline<BSPointerHandle<Projectile>*(BSPointerHandle<Projectile>*, Projectile::LaunchData& arData)> RealLaunch;
 
 namespace
 {
@@ -132,8 +124,7 @@ thread_local bool t_worldImpact = false;
 
 // Projectile::HandleHits (44204, vfunc 0xBE of every projectile type): its step's cast hits, in order. A weapon's
 // enchantment is cast in HandleRefImpact (44205) by the hit actor's own caster; shot by no actor, that is the world's.
-using TImpact = bool(Projectile*, void*);
-TImpact* RealImpact = nullptr;
+Hooks::Trampoline<bool(Projectile*, void*)> RealImpact;
 
 bool HookImpact(Projectile* apThis, void* apHit)
 {
@@ -158,8 +149,8 @@ static Hooks::Initializer s_projectileHooks(
     []()
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(44108, &RealLaunch, HookLaunch);
-        HOOK_ID(44204, &RealImpact, HookImpact);
+        HOOK_ID(44108, RealLaunch, HookLaunch);
+        HOOK_ID(44204, RealImpact, HookImpact);
 
         VersionDbPtr<uint8_t> hookLoc(34452);
 

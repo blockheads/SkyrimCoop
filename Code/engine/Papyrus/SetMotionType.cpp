@@ -1,9 +1,9 @@
 #include <ScriptMotion.h>
 
-#include <HookSwitch.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <TESObjectREFR.h>
+#include <HookSwitch.h>
 
 ScriptMotion::Store& ScriptMotion::Get() noexcept
 {
@@ -28,8 +28,7 @@ static_assert(offsetof(SetMotionTypeFunctor, reference) == 0x10);
 static_assert(offsetof(SetMotionTypeFunctor, motionType) == 0x14);
 static_assert(offsetof(SetMotionTypeFunctor, allowActivate) == 0x20);
 
-using TRun = void*(SetMotionTypeFunctor*, void*);
-TRun* RealRun = nullptr;
+Hooks::Trampoline<void*(SetMotionTypeFunctor*, void*)> RealRun;
 
 // SetMotionTypeFunctor::Run (56332): the script's motion type, remembered for the host's world row.
 void* HookRun(SetMotionTypeFunctor* apThis, void* apResult)
@@ -42,6 +41,6 @@ void* HookRun(SetMotionTypeFunctor* apThis, void* apResult)
 
 Hooks::Initializer s_setMotionTypeHooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(56332, &RealRun, HookRun);
+    HOOK_ID(56332, RealRun, HookRun);
 });
 } // namespace

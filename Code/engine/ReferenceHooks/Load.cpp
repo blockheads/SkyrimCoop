@@ -1,43 +1,13 @@
 // TESObjectREFR's load hooks: a reference's 3D loading and its end.
 #include <BSCore/LockOrder.h>
-#include <FreedWornList.h>
-#include <Memory.h>
-#include <animation/GraphReference.h>
-#include <animation/ActorStateRules.h>
-#include <animation/ReplayState.h>
-#include <Havok/AnimationGraphState.h>
-#include <atomic>
-#include <cstring>
-#include <SaveLoad.h>
 #include <HookSwitch.h>
-
 #include <References.h>
-#include <items/Overrides.h>
-#include <ItemChanges.h>
-#include <HiddenCopies.h>
 #include <GuestNpcs.h>
-#include <ExtraData/ExtraOwnership.h>
-
-#include <core/World.h>
-#include <physics/BodyService.h>
-#include <Bridges/PapyrusService.h>
-#include <world/ActivateEvent.h>
-#include <Papyrus/GuestScripts.h>
-#include <items/InventoryChangeEvent.h>
-#include <animation/ScriptAnimationEvent.h>
-#include <world/LockChangeEvent.h>
-#include <ContainerCount.h>
-#include <characters/ReferenceJumpEvent.h>
-
-#include <ExtraData/ExtraContainerChanges.h>
-#include <items/ContainerTransfers.h>
-#include <Interface/ItemMenuWatch.h>
 
 // TESObjectREFR::Load3D (19727; Actor::Load3D 37177 calls it first): a guest's own NPC gets none until the host
 // spawns its copy, as a disabled reference (GuestNpcs, actor-ai-and-copies.md). Runs on the loader threads too.
-using TLoad3D = NiAVObject*(TESObjectREFR*, bool aBackground);
 
-static TLoad3D* RealLoad3D = nullptr;
+static Hooks::Trampoline<NiAVObject*(TESObjectREFR*, bool aBackground)> RealLoad3D;
 
 NiAVObject* HookLoad3D(TESObjectREFR* apThis, bool aBackground)
 {
@@ -63,11 +33,9 @@ __declspec(noinline) static void EndHeldLoad(uint32_t aHandle)
             pActor->FinishLoad3D();
 }
 
-using TFinishLoad3D = uint64_t(QueuedReference*);
+static Hooks::Trampoline<uint64_t(QueuedReference*)> RealFinishLoad3D;
 
-static TFinishLoad3D* RealFinishLoad3D = nullptr;
-
-static TFinishLoad3D* RealEndLoad3D = nullptr;
+static Hooks::Trampoline<uint64_t(QueuedReference*)> RealEndLoad3D;
 
 uint64_t HookFinishLoad3D(QueuedReference* apThis)
 {
@@ -89,9 +57,9 @@ static Hooks::Initializer s_objectReferenceLoadHooks(
     []()
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(19727, &RealLoad3D, HookLoad3D);
-        HOOK_ID(13022, &RealFinishLoad3D, HookFinishLoad3D);
-        HOOK_ID(13023, &RealEndLoad3D, HookEndLoad3D);
+        HOOK_ID(19727, RealLoad3D, HookLoad3D);
+        HOOK_ID(13022, RealFinishLoad3D, HookFinishLoad3D);
+        HOOK_ID(13023, RealEndLoad3D, HookEndLoad3D);
         // Every reference's 3D job ends through them: a lock order inside is the engine's (lock-order.md, the Havok
         // world against a reference's extra-data list).
         LockOrder::IgnoreFrames(reinterpret_cast<const void*>(&HookFinishLoad3D));

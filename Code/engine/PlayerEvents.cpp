@@ -1,6 +1,4 @@
 #include <PlayerEvents.h>
-#include <HookSwitch.h>
-
 #include <Events/EventDispatcher.h>
 #include <core/PlayerFormChangeEvent.h>
 #include <Forms/FormChanges.h>
@@ -13,6 +11,7 @@
 #include <core/World.h>
 
 #include <atomic>
+#include <HookSwitch.h>
 
 namespace PlayerEvents
 {
@@ -49,8 +48,7 @@ struct RaceSink final : BSTEventSink<TESSwitchRaceCompleteEvent>
 
 RaceSink s_race;
 
-using TSetLevel = void(TESActorBaseData*, uint16_t);
-TSetLevel* RealSetLevel = nullptr;
+Hooks::Trampoline<void(TESActorBaseData*, uint16_t)> RealSetLevel;
 
 // TESActorBaseData::SetLevel (14385): every level write (a level-up after its LevelIncrease event, advlevel, setlevel).
 void HookSetLevel(TESActorBaseData* apData, uint16_t aLevel)
@@ -65,7 +63,7 @@ Hooks::Initializer s_playerHooks(
     []()
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(14385, &RealSetLevel, HookSetLevel);
+        HOOK_ID(14385, RealSetLevel, HookSetLevel);
     });
 } // namespace
 

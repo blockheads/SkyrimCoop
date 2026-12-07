@@ -23,20 +23,8 @@
 #include <PlayerCharacter.h>
 #include <core/World.h>
 
-#include <algorithm>
-#include <array>
 #include <atomic>
-#include <map>
-#include <mutex>
-#include <unordered_set>
 #include <ranges>
-#include <span>
-#include <string>
-#include <string_view>
-#include <Hooks/FunctionHook.h>
-#include <Hooks/Initializer.h>
-#include <RTTI.h>
-#include <VersionDb.h>
 
 // On the host, scripts treat a guest's character as the player:
 //   Rule 1: `x == Game.GetPlayer()` is true when x is a guest's character.

@@ -10,12 +10,8 @@
 #include <Memory.h>
 #include <TES.h>
 
-#include <array>
 #include <atomic>
-#include <chrono>
-#include <algorithm>
 #include <thread>
-#include <vector>
 
 namespace ItemMenuWatch
 {

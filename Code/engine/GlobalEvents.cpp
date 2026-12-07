@@ -8,11 +8,6 @@
 #include <PlayerCharacter.h>
 #include <Papyrus/NativeReach.h>
 #include <ScriptAssignments.h>
-#include <HookSwitch.h>
-#include <Hooks/FunctionHook.h>
-#include <Hooks/Initializer.h>
-#include <RTTI.h>
-#include <VersionDb.h>
 #include <core/World.h>
 #include <scripts/PlayerNatives.h>
 #include <scripts/SystemQuests.h>
@@ -20,8 +15,8 @@
 #include <world/GuestConsoleCommandEvent.h>
 
 #include <atomic>
-#include <mutex>
 #include <utility>
+#include <HookSwitch.h>
 
 struct StatsMenu;
 
@@ -42,8 +37,7 @@ void Raise(const TESGlobal* apGlobal)
 }
 
 // po3-Tweaks Papyrus_SetGlobal (55923); Mod and the Value property call this native through SetValue.
-using TSetValue = void(void*, uint32_t, TESGlobal*, float);
-TSetValue* RealSetValue = nullptr;
+Hooks::Trampoline<void(void*, uint32_t, TESGlobal*, float)> RealSetValue;
 
 void HookSetValue(void* apVm, uint32_t aStack, TESGlobal* apGlobal, float aValue)
 {
@@ -77,8 +71,7 @@ bool NamesOwnQuest(Script* apScript) noexcept
 }
 
 // Interpreter operation 23329: the console and compiled scripts share its 'set' global store.
-using TOperation = bool(void*, Script*, uint32_t, TESObjectREFR*, uint32_t*, uint32_t, uint32_t*, uint32_t, bool, bool);
-TOperation* RealOperation = nullptr;
+Hooks::Trampoline<bool(void*, Script*, uint32_t, TESObjectREFR*, uint32_t*, uint32_t, uint32_t*, uint32_t, bool, bool)> RealOperation;
 
 bool HookOperation(void* apContext, Script* apScript, uint32_t aOpcode, TESObjectREFR* apTarget, uint32_t* apLength,
                    uint32_t aOffset, uint32_t* apDepth, uint32_t aLine, bool aSkip, bool aScan)
@@ -131,8 +124,7 @@ bool HookOperation(void* apContext, Script* apScript, uint32_t aOpcode, TESObjec
 }
 
 // StatsMenu::ModifyPerkPoints (52538) writes the beast perk global directly, without Papyrus or a script.
-using TPerkPoints = void(StatsMenu*, int32_t);
-TPerkPoints* RealPerkPoints = nullptr;
+Hooks::Trampoline<void(StatsMenu*, int32_t)> RealPerkPoints;
 
 void HookPerkPoints(StatsMenu* apMenu, int32_t aDelta)
 {
@@ -143,9 +135,9 @@ void HookPerkPoints(StatsMenu* apMenu, int32_t aDelta)
 
 Hooks::Initializer s_hooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(55923, &RealSetValue, HookSetValue);
-    HOOK_ID(23329, &RealOperation, HookOperation);
-    HOOK_ID(52538, &RealPerkPoints, HookPerkPoints);
+    HOOK_ID(55923, RealSetValue, HookSetValue);
+    HOOK_ID(23329, RealOperation, HookOperation);
+    HOOK_ID(52538, RealPerkPoints, HookPerkPoints);
 });
 } // namespace
 

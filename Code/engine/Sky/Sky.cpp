@@ -1,15 +1,13 @@
 #include "Sky/Sky.h"
 #include <TES.h>
-#include <HookSwitch.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <VersionDb.h>
+#include <HookSwitch.h>
 
-using TSetWeather = void(Sky*, TESWeather* apWeather, bool abOverride, bool abAccelerate);
-using TForceWeather = void(Sky*, TESWeather* apWeather, bool abOverride);
 
-static TSetWeather* RealSetWeather = nullptr;
-static TForceWeather* RealForceWeather = nullptr;
+static Hooks::Trampoline<void(Sky*, TESWeather* apWeather, bool abOverride, bool abAccelerate)> RealSetWeather;
+static Hooks::Trampoline<void(Sky*, TESWeather* apWeather, bool abOverride)> RealForceWeather;
 
 Sky* Sky::Get() noexcept
 {
@@ -109,8 +107,7 @@ void HookForceWeather(Sky* apThis, TESWeather* apWeather, bool abOverride)
     RealForceWeather(apThis, apWeather, abOverride);
 }
 
-using TUpdateWeather = void(Sky*);
-static TUpdateWeather* RealUpdateWeather = nullptr;
+static Hooks::Trampoline<void(Sky*)> RealUpdateWeather;
 
 void HookUpdateWeather(Sky* apThis)
 {
@@ -127,7 +124,7 @@ static Hooks::Initializer s_skyHooks(
     []()
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(26241, &RealSetWeather, HookSetWeather);
-        HOOK_ID(26243, &RealForceWeather, HookForceWeather);
-        HOOK_ID(26231, &RealUpdateWeather, HookUpdateWeather);
+        HOOK_ID(26241, RealSetWeather, HookSetWeather);
+        HOOK_ID(26243, RealForceWeather, HookForceWeather);
+        HOOK_ID(26231, RealUpdateWeather, HookUpdateWeather);
     });

@@ -1,20 +1,19 @@
 #include <ExtraData/ExtraContainerChanges.h>
 
-#include <HookSwitch.h>
 #include <TESObjectREFR.h>
 
 #include <atomic>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <VersionDb.h>
+#include <HookSwitch.h>
 
 namespace
 {
 std::atomic<bool> s_rollsWorldContainers{true};
 
 // InventoryChanges::InitLeveledItems (16129): rolls each leveled entry of the owner's base container not rolled yet.
-using TInitLeveledItems = void*(ExtraContainerChanges::Data*);
-TInitLeveledItems* RealInitLeveledItems = nullptr;
+Hooks::Trampoline<void*(ExtraContainerChanges::Data*)> RealInitLeveledItems;
 
 void* HookInitLeveledItems(ExtraContainerChanges::Data* apThis)
 {
@@ -28,7 +27,7 @@ Hooks::Initializer s_leveledItemsHooks(
     []()
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(16129, &RealInitLeveledItems, HookInitLeveledItems);
+        HOOK_ID(16129, RealInitLeveledItems, HookInitLeveledItems);
     });
 } // namespace
 

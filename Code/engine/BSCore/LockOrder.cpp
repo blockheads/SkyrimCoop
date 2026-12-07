@@ -1,4 +1,3 @@
-#include <array>
 #include <HookSwitch.h>
 
 #include "BSCore/LockOrder.h"
@@ -12,12 +11,6 @@
 #include <Hooks/SkseBranchPatch.h>
 
 #include <charconv>
-#include <intrin.h>
-#include <mutex>
-#include <span>
-#include <Hooks/FunctionHook.h>
-#include <Hooks/Initializer.h>
-#include <VersionDb.h>
 
 // BSReadWriteLock (1.6.1170): {uint32 writer thread id, uint32 lock word}. The word holds the
 // reader count, or 0x80000001 plus nested acquisitions while a thread writes. The writer may
@@ -192,11 +185,10 @@ std::atomic<LockOrder::TDescribeLock> s_describe{nullptr};
 std::mutex s_reportLock;
 std::vector<std::string> s_reports;
 
-using TLockFunction = void(void*);
-TLockFunction* RealLockForRead = nullptr;
-TLockFunction* RealLockForWrite = nullptr;
-TLockFunction* RealUnlockForRead = nullptr;
-TLockFunction* RealUnlockForWrite = nullptr;
+Hooks::Trampoline<void(void*)> RealLockForRead;
+Hooks::Trampoline<void(void*)> RealLockForWrite;
+Hooks::Trampoline<void(void*)> RealUnlockForRead;
+Hooks::Trampoline<void(void*)> RealUnlockForWrite;
 
 // Destroyed extra data lists' locks (ExtraDataList__Destroy 11572): a list at a reused address starts with no pairs.
 LockOrderHistory::LockGenerations<1 << 16> s_generations;
@@ -212,8 +204,7 @@ uint64_t PairOf(const void* apOuter, const void* apInner, uint8_t aOuterMode, ui
                                  GenerationOf(apOuter), GenerationOf(apInner));
 }
 
-using TListDestroyed = void*(void*);
-TListDestroyed* RealListDestroyed = nullptr;
+Hooks::Trampoline<void*(void*)> RealListDestroyed;
 void* HookListDestroyed(void* apList)
 {
     void* pResult = RealListDestroyed(apList);
@@ -625,11 +616,11 @@ static Hooks::Initializer s_lockOrderHooks([]() {
     ModuleRange(GetModuleHandleW(nullptr), s_engineBase, s_engineEnd);
     ModuleRange(reinterpret_cast<HMODULE>(&__ImageBase), s_ourBase, s_ourEnd);
 
-    HOOK_ID(68233, &RealLockForRead, HookLockForRead);
-    HOOK_ID(68234, &RealLockForWrite, HookLockForWrite);
-    HOOK_ID(68239, &RealUnlockForRead, HookUnlockForRead);
-    HOOK_ID(68240, &RealUnlockForWrite, HookUnlockForWrite);
-    HOOK_ID(11572, &RealListDestroyed, HookListDestroyed);
+    HOOK_ID(68233, RealLockForRead, HookLockForRead);
+    HOOK_ID(68234, RealLockForWrite, HookLockForWrite);
+    HOOK_ID(68239, RealUnlockForRead, HookUnlockForRead);
+    HOOK_ID(68240, RealUnlockForWrite, HookUnlockForWrite);
+    HOOK_ID(11572, RealListDestroyed, HookListDestroyed);
     LockOrder::IgnoreFrames(reinterpret_cast<const void*>(&HookListDestroyed));
     s_enabled = true;
     spdlog::info("LockOrder: tracking BSReadWriteLock at SkyrimSE.exe+{:#x}",

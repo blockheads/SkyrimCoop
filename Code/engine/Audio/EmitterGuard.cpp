@@ -10,8 +10,7 @@
 namespace
 {
 // BSXAudio2GameSound::SetEmitterPositionImpl (68007, vfunc 0x0F): 67707 passes the followed node's live translation.
-using TSetEmitterPosition = void(BSXAudio2GameSound*, const NiPoint3*);
-TSetEmitterPosition* RealSetEmitterPosition = nullptr;
+Hooks::Trampoline<void(BSXAudio2GameSound*, const NiPoint3*)> RealSetEmitterPosition;
 std::atomic<bool> s_warned{false};
 
 void HookSetEmitterPosition(BSXAudio2GameSound* apSound, const NiPoint3* apPosition)
@@ -27,5 +26,5 @@ void HookSetEmitterPosition(BSXAudio2GameSound* apSound, const NiPoint3* apPosit
                      apSound ? apSound->soundId : 0, apSound ? apSound->resourceFile : 0);
 }
 
-Hooks::Initializer s_emitterGuardHooks([]() { HOOK_ID(68007, &RealSetEmitterPosition, HookSetEmitterPosition); });
+Hooks::Initializer s_emitterGuardHooks([]() { HOOK_ID(68007, RealSetEmitterPosition, HookSetEmitterPosition); });
 } // namespace

@@ -7,21 +7,16 @@
 #include <ExtraData/AliasArrayWalks.h>
 #include <ExtraData/ExtraAliasInstanceArray.h>
 #include <ExtraData/ExtraDataList.h>
-#include <Hooks/FunctionHook.h>
-#include <Hooks/Initializer.h>
-#include <VersionDb.h>
 
 namespace
 {
 thread_local AliasArrayWalks<ExtraDataList> s_walks;
 
 // ExtraAliasInstanceArray::FinishLoadGame (12728): clears each alias whose quest no longer holds the reference.
-using TFinishLoadGame = void(ExtraAliasInstanceArray*, void* apReference);
-TFinishLoadGame* RealFinishLoadGame = nullptr;
+Hooks::Trampoline<void(ExtraAliasInstanceArray*, void* apReference)> RealFinishLoadGame;
 
 // ExtraDataList::RemoveAliasInstance (12047): 12719 on the list's array, then frees the array if emptied.
-using TRemoveAliasInstance = void(ExtraDataList*, void* apAlias);
-TRemoveAliasInstance* RealRemoveAliasInstance = nullptr;
+Hooks::Trampoline<void(ExtraDataList*, void* apAlias)> RealRemoveAliasInstance;
 
 bool SaveLoading() noexcept
 {
@@ -56,8 +51,8 @@ void HookRemoveAliasInstance(ExtraDataList* apList, void* apAlias)
 
 Hooks::Initializer s_aliasInstanceHooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(12728, &RealFinishLoadGame, HookFinishLoadGame);
-    HOOK_ID(12047, &RealRemoveAliasInstance, HookRemoveAliasInstance);
+    HOOK_ID(12728, RealFinishLoadGame, HookFinishLoadGame);
+    HOOK_ID(12047, RealRemoveAliasInstance, HookRemoveAliasInstance);
     // The engine's own lock order (list > array, as 12047 takes them).
     LockOrder::IgnoreFrames(reinterpret_cast<const void*>(&HookFinishLoadGame));
     LockOrder::IgnoreFrames(reinterpret_cast<const void*>(&HookRemoveAliasInstance));

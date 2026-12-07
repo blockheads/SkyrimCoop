@@ -1,70 +1,32 @@
 // TESObjectREFR's item hooks: a container's items added, removed, improved.
-#include <BSCore/LockOrder.h>
 #include <FreedWornList.h>
-#include <Memory.h>
-#include <animation/GraphReference.h>
-#include <animation/ActorStateRules.h>
-#include <animation/ReplayState.h>
-#include <Havok/AnimationGraphState.h>
 #include <atomic>
-#include <cstring>
-#include <SaveLoad.h>
-#include <HookSwitch.h>
-
 #include <References.h>
 #include <items/Overrides.h>
 #include <ItemChanges.h>
-#include <HiddenCopies.h>
-#include <GuestNpcs.h>
-#include <ExtraData/ExtraOwnership.h>
 
 #include <core/World.h>
-#include <physics/BodyService.h>
-#include <Bridges/PapyrusService.h>
-#include <world/ActivateEvent.h>
 #include <Papyrus/GuestScripts.h>
 #include <items/InventoryChangeEvent.h>
 #include <items/LooseItemEvents.h>
-#include <PlayerCharacter.h>
-#include <animation/ScriptAnimationEvent.h>
-#include <world/LockChangeEvent.h>
-#include <ContainerCount.h>
-#include <characters/ReferenceJumpEvent.h>
 
 #include <ExtraData/ExtraContainerChanges.h>
 #include <items/ContainerTransfers.h>
 #include <Interface/ItemMenuWatch.h>
 #include <Interface/UI.h>
 #include <ExtraData/ExtraDataList.h>
-#include <ExtraData/ExtraCharge.h>
-#include <ExtraData/ExtraCount.h>
-#include <ExtraData/ExtraEnchantment.h>
-#include <ExtraData/ExtraHealth.h>
-#include <ExtraData/ExtraPoison.h>
-#include <ExtraData/ExtraSoul.h>
-#include <ExtraData/ExtraTextDisplayData.h>
-#include <ExtraData/ExtraWorn.h>
-#include <ExtraData/ExtraWornLeft.h>
 #include <Forms/EnchantmentItem.h>
-#include <Forms/AlchemyItem.h>
 #include <core/ItemIds.h>
-#include <EquipManager.h>
-#include <DefaultObjectManager.h>
-#include <BSAnimationGraphManager.h>
+#include <HookSwitch.h>
 
-using TAddInventoryItem = void(TESObjectREFR*, TESBoundObject* apItem, ExtraDataList* apExtraData, int32_t aCount, TESObjectREFR* apOldOwner);
-
-using TRemoveInventoryItem = BSPointerHandle<TESObjectREFR>*(TESObjectREFR*, BSPointerHandle<TESObjectREFR>* apResult, TESBoundObject* apItem, int32_t aCount, ITEM_REMOVE_REASON aReason, ExtraDataList* apExtraList, TESObjectREFR* apMoveToRef, const NiPoint3* apDropLoc, const NiPoint3* apRotate);
 
 // InventoryChanges::RemoveItem (16059, CommonLibSSE-NG): apRef is the inventory's owner, apDropLoc a reference.
-using TRemoveFromInventory = BSPointerHandle<TESObjectREFR>*(ExtraContainerChanges::Data*, BSPointerHandle<TESObjectREFR>* apResult, TESObjectREFR* apRef, TESBoundObject* apItem, int32_t aCount,
-                                                            ITEM_REMOVE_REASON aReason, ExtraDataList* apExtraList, TESObjectREFR* apMoveToRef, const NiPoint3* apDropLoc, TESObjectREFR* apDropRef);
 
-static TAddInventoryItem* RealAddInventoryItem = nullptr;
+static Hooks::Trampoline<void(TESObjectREFR*, TESBoundObject* apItem, ExtraDataList* apExtraData, int32_t aCount, TESObjectREFR* apOldOwner)> RealAddInventoryItem;
 
-static TRemoveInventoryItem* RealRemoveInventoryItem = nullptr;
+static Hooks::Trampoline<BSPointerHandle<TESObjectREFR>*(TESObjectREFR*, BSPointerHandle<TESObjectREFR>* apResult, TESBoundObject* apItem, int32_t aCount, ITEM_REMOVE_REASON aReason, ExtraDataList* apExtraList, TESObjectREFR* apMoveToRef, const NiPoint3* apDropLoc, const NiPoint3* apRotate)> RealRemoveInventoryItem;
 
-static TRemoveFromInventory* RealRemoveFromInventory = nullptr;
+static Hooks::Trampoline<BSPointerHandle<TESObjectREFR>*(ExtraContainerChanges::Data*, BSPointerHandle<TESObjectREFR>* apResult, TESObjectREFR* apRef, TESBoundObject* apItem, int32_t aCount, ITEM_REMOVE_REASON aReason, ExtraDataList* apExtraList, TESObjectREFR* apMoveToRef, const NiPoint3* apDropLoc, TESObjectREFR* apDropRef)> RealRemoveFromInventory;
 
 void HookAddInventoryItem(TESObjectREFR* apThis, TESBoundObject* apItem, ExtraDataList* apExtraData, int32_t aCount, TESObjectREFR* apOldOwner)
 {
@@ -187,9 +149,8 @@ HookRemoveInventoryItem(TESObjectREFR* apThis, BSPointerHandle<TESObjectREFR>* a
 
 // RemoveItem's unequip of a worn stack for an owner with no process (19694): it may free the stack's list (16067)
 // and always answers 1. The freed list is remembered for the RemoveItem that follows.
-using TUnequipForRemove = bool(TESObjectREFR*, TESBoundObject* apItem, uint32_t aCount, ExtraDataList* apList);
 
-static TUnequipForRemove* RealUnequipForRemove = nullptr;
+static Hooks::Trampoline<bool(TESObjectREFR*, TESBoundObject* apItem, uint32_t aCount, ExtraDataList* apList)> RealUnequipForRemove;
 
 static thread_local FreedWornList s_freedWornList;
 
@@ -237,9 +198,7 @@ BSPointerHandle<TESObjectREFR>* HookRemoveFromInventory(ExtraContainerChanges::D
 // the list, takes the pick as its base (19785) and records it (0x80).
 static std::atomic<bool> s_picksLeveledBases{true};
 
-using TPickLeveledBase = void*(TESObjectREFR*);
-
-static TPickLeveledBase* RealPickLeveledBase = nullptr;
+static Hooks::Trampoline<void*(TESObjectREFR*)> RealPickLeveledBase;
 
 void* HookPickLeveledBase(TESObjectREFR* apThis)
 {
@@ -261,13 +220,10 @@ void TESObjectREFR::SetMovesContainerItems(bool aMoves) noexcept
 // Tempering (InventoryChanges 16145) and enchanting (EnchantObject 16146) change one of a carried stack in place, past
 // our add/remove hooks: the owner's stacks of the item before and after, the difference raised as item changes
 // (ItemChanges::Diff; party-items.md, re/systems/inventory-changes.md).
-using TTemper = void*(ExtraContainerChanges::Data*, TESBoundObject*, ExtraDataList*, float);
 
-using TEnchantObject = ExtraDataList*(ExtraContainerChanges::Data*, TESBoundObject*, ExtraDataList*, EnchantmentItem*, uint16_t);
+static Hooks::Trampoline<void*(ExtraContainerChanges::Data*, TESBoundObject*, ExtraDataList*, float)> RealTemper;
 
-static TTemper* RealTemper = nullptr;
-
-static TEnchantObject* RealEnchantObject = nullptr;
+static Hooks::Trampoline<ExtraDataList*(ExtraContainerChanges::Data*, TESBoundObject*, ExtraDataList*, EnchantmentItem*, uint16_t)> RealEnchantObject;
 
 template <class TCall> static auto ImprovesStack(ExtraContainerChanges::Data* apChanges, TESBoundObject* apObject, TCall&& aCall)
 {
@@ -296,11 +252,11 @@ static Hooks::Initializer s_objectReferenceItemHooks(
     []()
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(19708, &RealAddInventoryItem, HookAddInventoryItem);
-        HOOK_ID(16145, &RealTemper, HookTemper);
-        HOOK_ID(16146, &RealEnchantObject, HookEnchantObject);
-        HOOK_ID(19689, &RealRemoveInventoryItem, HookRemoveInventoryItem);
-        HOOK_ID(16059, &RealRemoveFromInventory, HookRemoveFromInventory);
-        HOOK_ID(19694, &RealUnequipForRemove, HookUnequipForRemove);
-        HOOK_ID(20232, &RealPickLeveledBase, HookPickLeveledBase);
+        HOOK_ID(19708, RealAddInventoryItem, HookAddInventoryItem);
+        HOOK_ID(16145, RealTemper, HookTemper);
+        HOOK_ID(16146, RealEnchantObject, HookEnchantObject);
+        HOOK_ID(19689, RealRemoveInventoryItem, HookRemoveInventoryItem);
+        HOOK_ID(16059, RealRemoveFromInventory, HookRemoveFromInventory);
+        HOOK_ID(19694, RealUnequipForRemove, HookUnequipForRemove);
+        HOOK_ID(20232, RealPickLeveledBase, HookPickLeveledBase);
     });

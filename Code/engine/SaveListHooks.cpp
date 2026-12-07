@@ -1,13 +1,13 @@
 // The Journal's Load lists only the saves SaveList allows (docs/re/systems/save-game.md, "Only this playthrough's saves").
 #include <SaveLoadManager.h>
 
-#include <HookSwitch.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <Interface/GFxArray.h>
 #include <VersionDb.h>
 
 #include <atomic>
+#include <HookSwitch.h>
 
 namespace
 {
@@ -33,8 +33,7 @@ struct CharacterRows
 
 // BuildSaveList (35743): saveGameList for a filter {id, flags}: flags bit 1 filters by id, bit 2 is the modded flag
 // (35924), bit 0 picks the folder.
-using TBuildSaveList = uint64_t(BGSSaveLoadManager*, const uint32_t*);
-TBuildSaveList* RealBuildSaveList = nullptr;
+Hooks::Trampoline<uint64_t(BGSSaveLoadManager*, const uint32_t*)> RealBuildSaveList;
 
 uint64_t HookBuildSaveList(BGSSaveLoadManager* apManager, const uint32_t* apFilter)
 {
@@ -51,8 +50,7 @@ uint64_t HookBuildSaveList(BGSSaveLoadManager* apManager, const uint32_t* apFilt
 }
 
 // PushCharacterRows (52917): the Journal's character rows; the "Show all saves" row is already in.
-using TPushRows = bool(void*, CharacterRows*);
-TPushRows* RealPushRows = nullptr;
+Hooks::Trampoline<bool(void*, CharacterRows*)> RealPushRows;
 
 bool HookPushRows(void* apMap, CharacterRows* apRows)
 {
@@ -75,8 +73,8 @@ bool HookPushRows(void* apMap, CharacterRows* apRows)
 
 Hooks::Initializer s_hooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(35743, &RealBuildSaveList, HookBuildSaveList);
-    HOOK_ID(52917, &RealPushRows, HookPushRows);
+    HOOK_ID(35743, RealBuildSaveList, HookBuildSaveList);
+    HOOK_ID(52917, RealPushRows, HookPushRows);
 });
 } // namespace
 

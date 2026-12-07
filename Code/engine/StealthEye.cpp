@@ -5,14 +5,8 @@
 #include <Crime.h>
 #include <ActorExtension.h>
 #include <TES.h>
-#include <HookSwitch.h>
-#include <Hooks/FunctionHook.h>
-#include <Hooks/Initializer.h>
 #include <PlayerCharacter.h>
-#include <VersionDb.h>
-
-#include <algorithm>
-#include <mutex>
+#include <HookSwitch.h>
 
 namespace
 {
@@ -29,8 +23,7 @@ std::optional<DetectionRules::EyeReading> HeldFor(const Actor* apTarget) noexcep
 
 // ProcessLists::RequestHighestDetectionLevelAgainstActor (41408; int32 in eax, 40593 tests all of it, CommonLib says
 // int16): the eye, lockpicking, alarms, a stolen item's owner. On a guest its player's answer is the host's NPCs'.
-using THighest = int32_t(ProcessLists*, Actor*, uint32_t&);
-THighest* RealHighest = nullptr;
+Hooks::Trampoline<int32_t(ProcessLists*, Actor*, uint32_t&)> RealHighest;
 
 int32_t HookHighest(ProcessLists* apThis, Actor* apTarget, uint32_t& aSeeing)
 {
@@ -43,8 +36,7 @@ int32_t HookHighest(ProcessLists* apThis, Actor* apTarget, uint32_t& aSeeing)
 }
 
 // CombatManager's lowest stealth points of an actor over its combat groups (46877): the eye in combat (40593).
-using TLowestStealth = float(void*, Actor*);
-TLowestStealth* RealLowestStealth = nullptr;
+Hooks::Trampoline<float(void*, Actor*)> RealLowestStealth;
 
 float HookLowestStealth(void* apManager, Actor* apActor)
 {
@@ -55,8 +47,8 @@ float HookLowestStealth(void* apManager, Actor* apActor)
 
 Hooks::Initializer s_stealthEyeHooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(41408, &RealHighest, HookHighest);
-    HOOK_ID(46877, &RealLowestStealth, HookLowestStealth);
+    HOOK_ID(41408, RealHighest, HookHighest);
+    HOOK_ID(46877, RealLowestStealth, HookLowestStealth);
 });
 } // namespace
 

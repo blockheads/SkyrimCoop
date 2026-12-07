@@ -4,12 +4,12 @@
 #include <Forms/FormChanges.h>
 #include <Forms/TESQuest.h>
 #include <Events.h>
-#include <HookSwitch.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <VersionDb.h>
 
 #include <atomic>
+#include <HookSwitch.h>
 
 namespace QuestEvents
 {
@@ -85,15 +85,11 @@ EventDispatcher<ObjectiveEvent>* Objectives()
     return getSource.Get()();
 }
 
-using TReset = void(TESQuest*);
-using TClear = void(TESQuest*, BGSBaseAlias*);
-using TForceRef = void(TESQuest*, uint32_t, TESObjectREFR*);
-using TForceLocation = void(TESQuest*, uint32_t, BGSLocation*);
-TReset* RealReset = nullptr;
-TClear* RealClearRef = nullptr;
-TClear* RealClearLocation = nullptr;
-TForceRef* RealForceRef = nullptr;
-TForceLocation* RealForceLocation = nullptr;
+Hooks::Trampoline<void(TESQuest*)> RealReset;
+Hooks::Trampoline<void(TESQuest*, BGSBaseAlias*)> RealClearRef;
+Hooks::Trampoline<void(TESQuest*, BGSBaseAlias*)> RealClearLocation;
+Hooks::Trampoline<void(TESQuest*, uint32_t, TESObjectREFR*)> RealForceRef;
+Hooks::Trampoline<void(TESQuest*, uint32_t, BGSLocation*)> RealForceLocation;
 
 void HookReset(TESQuest* apQuest)
 {
@@ -127,11 +123,11 @@ void HookForceLocation(TESQuest* apQuest, uint32_t aAlias, BGSLocation* apLocati
 
 Hooks::Initializer s_hooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(25014, &RealReset, HookReset);
-    HOOK_ID(25051, &RealClearRef, HookClearRef);
-    HOOK_ID(25052, &RealForceRef, HookForceRef);
-    HOOK_ID(25053, &RealClearLocation, HookClearLocation);
-    HOOK_ID(25054, &RealForceLocation, HookForceLocation);
+    HOOK_ID(25014, RealReset, HookReset);
+    HOOK_ID(25051, RealClearRef, HookClearRef);
+    HOOK_ID(25052, RealForceRef, HookForceRef);
+    HOOK_ID(25053, RealClearLocation, HookClearLocation);
+    HOOK_ID(25054, RealForceLocation, HookForceLocation);
 });
 } // namespace
 

@@ -1,15 +1,13 @@
 #include "Effects/InvisibilityEffect.h"
-#include <HookSwitch.h>
-
 #include <Actor.h>
 #include <ActorExtension.h>
 #include <Forms/ActorValueInfo.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <VersionDb.h>
+#include <HookSwitch.h>
 
-using TFinish = void(InvisibilityEffect*);
-static TFinish* RealFinish = nullptr;
+static Hooks::Trampoline<void(InvisibilityEffect*)> RealFinish;
 
 // This needs to be done because the actor value does not update in time
 void HookFinish(InvisibilityEffect* apThis)
@@ -30,5 +28,5 @@ static Hooks::Initializer s_invisibilityEffectsHooks(
     []()
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(34370, &RealFinish, HookFinish);
+        HOOK_ID(34370, RealFinish, HookFinish);
     });

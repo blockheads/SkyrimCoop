@@ -2,9 +2,7 @@
 #include <CriticalStage.h>
 #include <BSCore/LockOrder.h>
 
-#include <Forms/TESTopicInfo.h>
 #include <core/ItemIds.h>
-#include <HookSwitch.h>
 #include <ActorExtension.h>
 
 
@@ -24,7 +22,6 @@
 #include <core/World.h>
 
 #include <Forms/ActorValueInfo.h>
-#include <ActorExtension.h>
 #include <TES.h>
 #include <Camera/PlayerCamera.h>
 #include <Forms/SpellItem.h>
@@ -34,34 +31,23 @@
 #include <EquipManager.h>
 #include <Magic/MagicCaster.h>
 #include <References.h>
-#include <Forms/TESWorldSpace.h>
 
 #include <Forms/TESObjectCELL.h>
 #include <Interface/UI.h>
 
-#include <Hooks/FunctionHook.h>
-#include <Hooks/Initializer.h>
-#include <RTTI.h>
-#include <VersionDb.h>
 #include <core/FormIds.h>
 
-#include <algorithm>
 #include <atomic>
 #include <bit>
-#include <optional>
 #include <utility>
+#include <HookSwitch.h>
 
-using TPickUpObject = char(PlayerCharacter*, TESObjectREFR* apObject, int32_t aCount, bool aUnk1, bool aUnk2);
-using TAddSkillExperience = void(PlayerCharacter*, int32_t aSkill, float aExperience, TESForm* apAdvanceObject, uint32_t aAdvanceAction);
-using TSetWaypoint = void(PlayerCharacter*, NiPoint3* apPosition, TESForm* apWorldOrCell);
-using TRemoveWaypoint = void(PlayerCharacter*);
-using TSetDifficulty = void(PlayerCharacter*, int32_t aDifficulty);
 
-static TPickUpObject* RealPickUpObject = nullptr;
-static TAddSkillExperience* RealAddSkillExperience = nullptr;
-static TSetWaypoint* RealSetWaypoint = nullptr;
-static TRemoveWaypoint* RealRemoveWaypoint = nullptr;
-static TSetDifficulty* RealSetDifficulty = nullptr;
+static Hooks::Trampoline<char(PlayerCharacter*, TESObjectREFR* apObject, int32_t aCount, bool aUnk1, bool aUnk2)> RealPickUpObject;
+static Hooks::Trampoline<void(PlayerCharacter*, int32_t aSkill, float aExperience, TESForm* apAdvanceObject, uint32_t aAdvanceAction)> RealAddSkillExperience;
+static Hooks::Trampoline<void(PlayerCharacter*, NiPoint3* apPosition, TESForm* apWorldOrCell)> RealSetWaypoint;
+static Hooks::Trampoline<void(PlayerCharacter*)> RealRemoveWaypoint;
+static Hooks::Trampoline<void(PlayerCharacter*, int32_t aDifficulty)> RealSetDifficulty;
 
 PlayerCharacter* PlayerCharacter::Get() noexcept
 {
@@ -359,8 +345,7 @@ void PlayerCharacter::StopTeleportEvents() noexcept
         pSource->UnRegisterSink(&s_positionPlayerSink);
 }
 
-using TProcessQueuedTravel = uintptr_t(PlayerCharacter*);
-static TProcessQueuedTravel* RealProcessQueuedTravel;
+static Hooks::Trampoline<uintptr_t(PlayerCharacter*)> RealProcessQueuedTravel;
 static uint64_t s_queuedTravel = 0;
 static std::atomic<uint64_t> s_announcedTravel = 0;
 static std::optional<PlayerTargetLocation> s_pendingTravel;
@@ -409,12 +394,12 @@ static Hooks::Initializer s_playerCharacterHooks(
         const HookGate cGate(__FILE__);
         // 40438 runs native travel on its original thread; its locks are not introduced by this wrapper.
         LockOrder::IgnoreFrames(reinterpret_cast<const void*>(&HookProcessQueuedTravel));
-        HOOK_ID(40438, &RealProcessQueuedTravel, HookProcessQueuedTravel);
-        HOOK_ID(40533, &RealPickUpObject, HookPickUpObject);
-        HOOK_ID(40488, &RealAddSkillExperience, HookAddSkillExperience);
-        HOOK_ID(40535, &RealSetWaypoint, HookSetWaypoint);
-        HOOK_ID(40536, &RealRemoveWaypoint, HookRemoveWaypoint);
-        HOOK_ID(40563, &RealSetDifficulty, HookSetDifficulty);
+        HOOK_ID(40438, RealProcessQueuedTravel, HookProcessQueuedTravel);
+        HOOK_ID(40533, RealPickUpObject, HookPickUpObject);
+        HOOK_ID(40488, RealAddSkillExperience, HookAddSkillExperience);
+        HOOK_ID(40535, RealSetWaypoint, HookSetWaypoint);
+        HOOK_ID(40536, RealRemoveWaypoint, HookRemoveWaypoint);
+        HOOK_ID(40563, RealSetDifficulty, HookSetDifficulty);
     });
 
 void PlayerCharacter::StartedRiding(Actor* apMount) noexcept

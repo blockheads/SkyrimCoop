@@ -1,7 +1,6 @@
 #include <Bridges/BugReportBridge.h>
 
 #include <Breadcrumbs.h>
-#include <BuildVersion.h>
 #include <Diagnostics/Folders.h>
 #include <Diagnostics/LogRing.h>
 #include <core/MessageTrail.h>
@@ -9,10 +8,6 @@
 #include <Diagnostics/Snapshot.h>
 #include <SaveLoadManager.h>
 
-#include <chrono>
-#include <format>
-#include <fstream>
-#include <optional>
 #include <thread>
 
 namespace

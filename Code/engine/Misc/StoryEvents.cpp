@@ -1,21 +1,15 @@
 #include <Misc/StoryEvents.h>
-#include <HookSwitch.h>
-
 #include <Actor.h>
 #include <scripts/StoryEvents.h>
 #include <core/FormIds.h>
 #include <ActorExtension.h>
-#include <Hooks/FunctionHook.h>
-#include <Hooks/Initializer.h>
 #include <Misc/PartyArrivals.h>
 #include <scripts/StoryEventRules.h>
 #include <core/SessionIds.h>
-#include <VersionDb.h>
 #include <core/World.h>
 
 #include <atomic>
-#include <mutex>
-#include <unordered_map>
+#include <HookSwitch.h>
 
 BGSStoryEventManager* BGSStoryEventManager::Get() noexcept
 {
@@ -109,8 +103,7 @@ uint32_t Add(uint32_t aIndex, const void* apEvent, const Actor& acJudged)
 }
 
 // BGSStoryEvent from its raw event (32330), inside AddEvent_Impl (its one caller): a guest's own events, for the host.
-using TBuildEvent = BGSStoryEvent*(BGSStoryEvent*, uint32_t, const void*);
-TBuildEvent* RealBuildEvent = nullptr;
+Hooks::Trampoline<BGSStoryEvent*(BGSStoryEvent*, uint32_t, const void*)> RealBuildEvent;
 
 BGSStoryEvent* HookBuildEvent(BGSStoryEvent* apThis, uint32_t aIndex, const void* apRaw)
 {
@@ -128,7 +121,7 @@ Hooks::Initializer s_storyEventHooks(
     []()
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(32330, &RealBuildEvent, HookBuildEvent);
+        HOOK_ID(32330, RealBuildEvent, HookBuildEvent);
     });
 } // namespace
 

@@ -1,5 +1,3 @@
-#include <HookSwitch.h>
-
 #include <join/SaveWrittenEvent.h>
 #include <join/SaveService.h>
 #include <core/MainLoopTasks.h>
@@ -9,11 +7,11 @@
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <VersionDb.h>
+#include <HookSwitch.h>
 
 // Every save goes through BGSSaveLoadManager::Save_Impl (35727): menu and console saves (device 2),
 // quicksaves (4), the engine's autosaves (3, 5). Its callers ignore the result (docs/re/systems/save-game.md).
-using TSaveImpl = bool(BGSSaveLoadManager* apManager, int32_t aDevice, uint32_t aOutputStats, const char* apName);
-static TSaveImpl* RealSaveImpl = nullptr;
+static Hooks::Trampoline<bool(BGSSaveLoadManager* apManager, int32_t aDevice, uint32_t aOutputStats, const char* apName)> RealSaveImpl;
 
 static bool HookSaveImpl(BGSSaveLoadManager* apManager, int32_t aDevice, uint32_t aOutputStats, const char* apName)
 {
@@ -37,8 +35,7 @@ static bool HookSaveImpl(BGSSaveLoadManager* apManager, int32_t aDevice, uint32_
 
 // BSWin32SaveDataSystemUtility's write of a save's file (109353, vfunc 0x68): on the main thread for a menu save, on
 // the save thread for a quicksave or autosave. When it returns the .ess is in place under the save's name.
-using TWriteSaveFile = void*(void* apUtility, BGSSaveLoadFile** appFile, void* apRequest);
-static TWriteSaveFile* RealWriteSaveFile = nullptr;
+static Hooks::Trampoline<void*(void* apUtility, BGSSaveLoadFile** appFile, void* apRequest)> RealWriteSaveFile;
 
 static void* HookWriteSaveFile(void* apUtility, BGSSaveLoadFile** appFile, void* apRequest)
 {
@@ -57,6 +54,6 @@ static Hooks::Initializer s_saveGameHooks(
     []()
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(35727, &RealSaveImpl, HookSaveImpl);
-        HOOK_ID(109353, &RealWriteSaveFile, HookWriteSaveFile);
+        HOOK_ID(35727, RealSaveImpl, HookSaveImpl);
+        HOOK_ID(109353, RealWriteSaveFile, HookWriteSaveFile);
     });

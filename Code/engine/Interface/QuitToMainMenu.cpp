@@ -1,16 +1,15 @@
-#include <HookSwitch.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <core/SessionService.h>
 #include <VersionDb.h>
 #include <core/World.h>
+#include <HookSwitch.h>
 
 namespace
 {
 // FadeThenMainMenuCallback::Run (53290 / 55646): sets Main's return-to-menu flag before world teardown.
-using TQuit = void(void*);
-TQuit* RealMenuQuit = nullptr;
-TQuit* RealScriptQuit = nullptr;
+Hooks::Trampoline<void(void*)> RealMenuQuit;
+Hooks::Trampoline<void(void*)> RealScriptQuit;
 
 void LeaveSession() noexcept
 {
@@ -32,7 +31,7 @@ void HookScriptQuit(void* apCallback)
 
 Hooks::Initializer s_hooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(53290, &RealMenuQuit, HookMenuQuit);
-    HOOK_ID(55646, &RealScriptQuit, HookScriptQuit);
+    HOOK_ID(53290, RealMenuQuit, HookMenuQuit);
+    HOOK_ID(55646, RealScriptQuit, HookScriptQuit);
 });
 } // namespace

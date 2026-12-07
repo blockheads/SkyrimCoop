@@ -1,9 +1,9 @@
 #include <TES.h>
-#include <HookSwitch.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <physics/HavokStep.h>
 #include <VersionDb.h>
+#include <HookSwitch.h>
 
 // Engine bug fix: Havok steps by fMaxTime (1/60) whatever the frame rate; above 60 fps a step longer than the
 // frame wakes resting clutter, which creeps. Each frame's step is the frame, as HIGGS and HavokFix do
@@ -11,8 +11,7 @@
 
 namespace
 {
-using TUpdatePhysicsTimes = void(float aSeconds, bool aComplex, bool aVats);
-TUpdatePhysicsTimes* RealUpdatePhysicsTimes = nullptr;
+Hooks::Trampoline<void(float aSeconds, bool aComplex, bool aVats)> RealUpdatePhysicsTimes;
 
 constexpr float cLongestStep = 1.f / 60.f; // the step Skyrim's physics is tuned to
 
@@ -42,5 +41,5 @@ void HookUpdatePhysicsTimes(float aSeconds, bool aComplex, bool aVats)
 
 static Hooks::Initializer s_havokStepHooks([]() {
     const HookGate cGate(__FILE__);
-    HOOK_ID(77850, &RealUpdatePhysicsTimes, HookUpdatePhysicsTimes); // bhkWorld's per-frame physics times
+    HOOK_ID(77850, RealUpdatePhysicsTimes, HookUpdatePhysicsTimes); // bhkWorld's per-frame physics times
 });

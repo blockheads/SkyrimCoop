@@ -1,7 +1,6 @@
 #include <Forms/FormChanges.h>
 
 #include <Forms/TESForm.h>
-#include <HookSwitch.h>
 #include <SaveLoad.h>
 
 #include <array>
@@ -9,6 +8,7 @@
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <VersionDb.h>
+#include <HookSwitch.h>
 
 namespace FormChanges
 {
@@ -26,10 +26,8 @@ void Notify(const TESForm* apForm, uint32_t aFlags, bool aForced, bool aRecorded
 }
 
 // Both return whether the funnel recorded the change (the forced one in its low byte).
-using TAddChange = bool(TESForm*, uint32_t);
-using TAddChangeForced = uint64_t(TESForm*, uint32_t);
-TAddChange* RealAddChange = nullptr;
-TAddChangeForced* RealAddChangeForced = nullptr;
+Hooks::Trampoline<bool(TESForm*, uint32_t)> RealAddChange;
+Hooks::Trampoline<uint64_t(TESForm*, uint32_t)> RealAddChangeForced;
 
 bool HookAddChange(TESForm* apThis, uint32_t aFlags)
 {
@@ -48,8 +46,7 @@ uint64_t HookAddChangeForced(TESForm* apThis, uint32_t aFlags)
 // The change records' own remove (35511, (map, form id, flags)): TESForm::RemoveChange (14609) calls it, and so does
 // StoreChangesOnUnload (35570) for the flags a reference it stores or demotes does not keep. Recorded: the record held
 // a flag before and not after.
-using TRemoveFlags = bool(void*, uint32_t, uint32_t);
-TRemoveFlags* RealRemoveFlags = nullptr;
+Hooks::Trampoline<bool(void*, uint32_t, uint32_t)> RealRemoveFlags;
 
 bool HookRemoveFlags(void* apThis, uint32_t aFormId, uint32_t aFlags)
 {
@@ -66,9 +63,9 @@ Hooks::Initializer s_formChangesHooks(
     []()
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(14607, &RealAddChange, HookAddChange);
-        HOOK_ID(14608, &RealAddChangeForced, HookAddChangeForced);
-        HOOK_ID(35511, &RealRemoveFlags, HookRemoveFlags);
+        HOOK_ID(14607, RealAddChange, HookAddChange);
+        HOOK_ID(14608, RealAddChangeForced, HookAddChangeForced);
+        HOOK_ID(35511, RealRemoveFlags, HookRemoveFlags);
     });
 } // namespace
 

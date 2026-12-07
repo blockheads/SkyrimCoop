@@ -12,16 +12,11 @@
 #include <actorstate/AiStateChangeEvent.h>
 #include <Events/EventDispatcher.h>
 #include <Events.h>
-#include <Hooks/FunctionHook.h>
-#include <Hooks/Initializer.h>
 #include <PlayerCharacter.h>
-#include <RTTI.h>
-#include <VersionDb.h>
 #include <core/World.h>
 #include <core/WorldGate.h>
 
 #include <atomic>
-#include <mutex>
 
 namespace AiStateEvents
 {
@@ -93,8 +88,7 @@ DeathSink s_death;
 SceneSink s_scene;
 std::atomic<uint32_t> s_users{0};
 
-using TSetCombatTarget = void(CombatController*, Actor*);
-TSetCombatTarget* RealSetCombatTarget = nullptr;
+Hooks::Trampoline<void(CombatController*, Actor*)> RealSetCombatTarget;
 
 // CombatController::SetTarget (33235), from Actor::UpdateCombat: writes Actor::currentCombatTarget (+0x104). A
 // switch inside a fight sends no TESCombatEvent (that is a combat state change).
@@ -105,8 +99,7 @@ void HookSetCombatTarget(CombatController* apController, Actor* apTarget)
         Raise(apController->GetAttacker());
 }
 
-using TUpdatePlayerInCombat = void(PlayerCharacter*, float);
-TUpdatePlayerInCombat* RealUpdatePlayerInCombat = nullptr;
+Hooks::Trampoline<void(PlayerCharacter*, float)> RealUpdatePlayerInCombat;
 
 std::mutex s_foesLock;
 std::vector<uint32_t> s_foes;
@@ -131,8 +124,7 @@ void HookUpdatePlayerInCombat(PlayerCharacter* apPlayer, float aDelta)
         Raise(apPlayer);
 }
 
-using TUpdateCombatGroup = void(CombatGroup*);
-TUpdateCombatGroup* RealUpdateCombatGroup = nullptr;
+Hooks::Trampoline<void(CombatGroup*)> RealUpdateCombatGroup;
 
 // Out of line: a lock order it starts stays ours on the checker's stacks (LockOrder::IgnoreFrames below).
 __declspec(noinline) static void RaiseTargetChanges(CombatGroup* apGroup)
@@ -164,8 +156,7 @@ void HookUpdateCombatGroup(CombatGroup* apGroup)
 // A copy's ProcessTracking is running on this thread.
 thread_local bool s_copyTracking = false;
 
-using TDetectionStateOf = void*(Actor*, Actor*, uint32_t);
-TDetectionStateOf* RealDetectionStateOf = nullptr;
+Hooks::Trampoline<void*(Actor*, Actor*, uint32_t)> RealDetectionStateOf;
 
 // Actor__GetFreshDetectionStateOf (37758): the actor's fresh detection state of a target, null with none.
 // ProcessTracking asks it of this game's player and drops the look when it is not detected.
@@ -176,8 +167,7 @@ void* HookDetectionStateOf(Actor* apActor, Actor* apTarget, uint32_t aPriority)
     return RealDetectionStateOf(apActor, apTarget, aPriority);
 }
 
-using TProcessTracking = void(Actor*, float, NiAVObject*);
-TProcessTracking* RealProcessTracking = nullptr;
+Hooks::Trampoline<void(Actor*, float, NiAVObject*)> RealProcessTracking;
 
 // Actor::ProcessTracking (38009, vfunc 0x122, from Actor::UpdateAnimation, copies too): turns the head to the
 // highest set headtrack slot. The AI, packages and scripts set the slots (HighProcessData::SetHeadtrackTarget 39783)
@@ -209,8 +199,7 @@ void HookProcessTracking(Actor* apActor, float aDelta, NiAVObject* apObject)
 }
 
 // AIProcess::SetCommandingActor (39950): fired when Reanimate/Summon assigns or clears an actor's commander live.
-using TSetCommandingActor = int(AIProcess*, uint32_t*, Actor*, void*);
-TSetCommandingActor* RealSetCommandingActor = nullptr;
+Hooks::Trampoline<int(AIProcess*, uint32_t*, Actor*, void*)> RealSetCommandingActor;
 
 int HookSetCommandingActor(AIProcess* apThis, uint32_t* apCommanderHandle, Actor* apActor, void* apEffect)
 {
@@ -224,14 +213,14 @@ Hooks::Initializer s_aiStateHooks(
     []()
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(33235, &RealSetCombatTarget, HookSetCombatTarget);
-        HOOK_ID(44703, &RealUpdateCombatGroup, HookUpdateCombatGroup);
+        HOOK_ID(33235, RealSetCombatTarget, HookSetCombatTarget);
+        HOOK_ID(44703, RealUpdateCombatGroup, HookUpdateCombatGroup);
         // Every combat group's update: its group-then-path lock order is the engine's (lock-order.md).
         LockOrder::IgnoreFrames(reinterpret_cast<const void*>(&HookUpdateCombatGroup));
-        HOOK_ID(37758, &RealDetectionStateOf, HookDetectionStateOf);
-        HOOK_ID(38009, &RealProcessTracking, HookProcessTracking);
-        HOOK_ID(41238, &RealUpdatePlayerInCombat, HookUpdatePlayerInCombat);
-        HOOK_ID(39950, &RealSetCommandingActor, HookSetCommandingActor);
+        HOOK_ID(37758, RealDetectionStateOf, HookDetectionStateOf);
+        HOOK_ID(38009, RealProcessTracking, HookProcessTracking);
+        HOOK_ID(41238, RealUpdatePlayerInCombat, HookUpdatePlayerInCombat);
+        HOOK_ID(39950, RealSetCommandingActor, HookSetCommandingActor);
     });
 } // namespace
 

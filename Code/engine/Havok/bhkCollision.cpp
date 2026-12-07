@@ -4,15 +4,10 @@
 #include <physics/BodyPrediction.h>
 #include <NetImmerse/NiAVObject.h>
 #include <NetImmerse/NiNode.h>
-#include <RTTI.h>
-#include <VersionDb.h>
 #include <TESObjectREFR.h>
 
-#include <algorithm>
-#include <array>
 #include <iterator>
 #include <utility>
-#include <vector>
 
 namespace
 {

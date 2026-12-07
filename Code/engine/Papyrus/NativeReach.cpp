@@ -1,19 +1,8 @@
 #include <Papyrus/NativeReach.h>
 
-#include <VersionDb.h>
 #include <PlayerCharacter.h>
 
-#include <windows.h>
-
-#include <algorithm>
-#include <array>
-#include <functional>
-#include <mutex>
-#include <optional>
 #include <shared_mutex>
-#include <unordered_map>
-#include <unordered_set>
-#include <vector>
 
 namespace NativeReach
 {
