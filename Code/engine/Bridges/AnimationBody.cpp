@@ -92,8 +92,8 @@ bool AnimationBody::PlayReplayedAction(Actor* apActor, const AnimationReplayStep
     actionData.idleForm = Cast<TESIdleForm>(TESForm::GetById(cAction.IdleId));
     actionData.someFlag = ((cAction.Type & 0x4) != 0) ? 1 : 0;
     // The action's picks are its owner's: a gesture's, an idle's variant.
-    if (cAction.Variables.GraphRandom)
-        apActor->SetGraphRandom(cAction.Variables.GraphRandom);
+    if (cAction.GraphRandom)
+        apActor->SetGraphRandom(cAction.GraphRandom);
 
     const bool cGetUp = pAction && pAction == DefaultObjectManager::GetObject(DefaultObjectManager::kActionGetUp);
     const uint8_t cKnockBefore = apActor->actorState.GetKnockState();
@@ -128,8 +128,7 @@ bool AnimationBody::PlayReplayedAction(Actor* apActor, const AnimationReplayStep
 void AnimationBody::RunReplayStep(Actor* apActor) noexcept
 {
     auto& step = apActor->GetExtension()->Replay;
-    RunAnimationReplayStep(step, [&](const AnimationVariables& acVariables) { apActor->LoadAnimationVariables(acVariables); },
-                           [&] { return PlayReplayedAction(apActor, step); });
+    RunAnimationReplayStep(step, [&] { return PlayReplayedAction(apActor, step); });
 }
 
 namespace
@@ -253,11 +252,6 @@ bool AnimationBody::LoadGraphStateFlags(uint32_t aFormId, const std::string& acS
 bool AnimationBody::LoadGraphState(uint32_t aFormId, const std::string& acState) noexcept
 {
     return ActorOf(aFormId)->LoadAnimationGraphState(acState);
-}
-
-void AnimationBody::LoadVariables(uint32_t aFormId, const AnimationVariables& acVariables) noexcept
-{
-    ActorOf(aFormId)->LoadAnimationVariables(acVariables);
 }
 
 std::shared_ptr<std::atomic<bool>> AnimationBody::RequestClips(uint32_t aFormId, const std::string& acEvent) noexcept

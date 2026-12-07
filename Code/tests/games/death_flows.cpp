@@ -1,6 +1,5 @@
 // Death and respawn across games (docs/design/copy-contract.md): a copy dies by its owner's death, never by its own
 // health; a player dies on its own game and is revived there, and the others spawn its copy again.
-#include "Party.h"
 #include "Fixtures.h"
 
 #include <core/SessionNoticeEvent.h>
@@ -17,14 +16,11 @@
 
 namespace
 {
-constexpr uint32_t kSmoke = 0x00031D2E;
-constexpr uint32_t kGuard = 0x0001A67C;
 constexpr glm::vec3 kSmokeMarker{500.f, 400.f, 0.f}; // QASmoke's COC marker
 
 void Plugins(FakeEngine& aEngine)
 {
-    aEngine.Actors.at(FakeEngine::kPlayer).Cell = kSmoke;
-    aEngine.LoadCell(kSmoke);
+    PlayerCell(aEngine, kSmoke);
     aEngine.CocMarkers[kSmoke] = kSmokeMarker;
     aEngine.Player.Level = 7;
     aEngine.References[0xECA].Cell = kSmoke;
@@ -54,12 +50,8 @@ size_t DeadPlayerCopies(const FakeEngine& acEngine)
 }
 } // namespace
 
-SCENARIO("A host NPC dies: its copy dies with it", "[death]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A host NPC dies: its copy dies with it", "[death]")
 {
-    Party party(1, Plugins);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
-
     uint32_t guard = 0;
     party.As(party.Host(), [&] { guard = host.LoadNpc(kGuard, kSmoke, {20.f, 20.f, 0.f}); });
     party.Until([&] { return guest.CopiesOf(kGuard).size() == 1; }, "the guest has the host's guard");
@@ -130,11 +122,8 @@ void Frames(Party& aParty, size_t aCount)
 }
 }
 
-SCENARIO("A guest stays down through combat, then respawns beside the standing host", "[death]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A guest stays down through combat, then respawns beside the standing host", "[death]")
 {
-    Party party(1, Plugins);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     party.Agree("the players are present");
     party.As(party.Host(), [&] { host.PlayerStands(kSmoke, {700.f, 800.f, 0.f}); });
     party.As(party.Guest(), [&] {
@@ -274,11 +263,8 @@ SCENARIO("A player really dies: its copies die with it, it spectates once dead, 
     }
 }
 
-SCENARIO("Spectating follows a standing player's replacement copy", "[death]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "Spectating follows a standing player's replacement copy", "[death]")
 {
-    Party party(1, Plugins);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     party.Agree("both players are present");
     party.As(party.Host(), [&] { host.Fights(FakeEngine::kPlayer, PlayerCopy(host)); });
     party.As(party.Guest(), [&] { guest.Hit(FakeEngine::kPlayer, 200.f); });
@@ -291,11 +277,8 @@ SCENARIO("Spectating follows a standing player's replacement copy", "[death]")
     CHECK(death.IsDown());
 }
 
-SCENARIO("A party wipe loads nothing until the host loads the save it chooses", "[death][join]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A party wipe loads nothing until the host loads the save it chooses", "[death][join]")
 {
-    Party party(1, Plugins);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     party.Agree("both players are present");
     // The guest stands away from the host at the checkpoint, where the host's load brings it back.
     auto& guestPlayer = guest.Actors.at(FakeEngine::kPlayer);
@@ -373,11 +356,8 @@ SCENARIO("A guest joining a wiped party and dying waits for the host's load too"
     CHECK(late.Loaded.empty());
 }
 
-SCENARIO("A standing guest's combat holds a downed host", "[death]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A standing guest's combat holds a downed host", "[death]")
 {
-    Party party(1, Plugins);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     party.Agree("both players are present");
     party.As(party.Guest(), [&] { guest.Fights(FakeEngine::kPlayer, PlayerCopy(guest)); });
     party.As(party.Host(), [&] { host.Hit(FakeEngine::kPlayer, 200.f); });
@@ -408,11 +388,8 @@ SCENARIO("Respawning a downed player does not give back a cutscene's controls", 
     party.Until([&] { return guest.Has(PartyRules::kMovement); }, "the cutscene gives movement back");
 }
 
-SCENARIO("A guest respawning beside a host at an outer wall stands on the host's side of it", "[death]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A guest respawning beside a host at an outer wall stands on the host's side of it", "[death]")
 {
-    Party party(1, Plugins);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     party.Agree("the players are present");
     // The room's floor ends at an outer wall 50 units east of the host: past it nothing, out of the map.
     guest.Floors = {{kSmoke, {-2000.f, -2000.f}, {750.f, 2000.f}, 0.f}};
@@ -481,11 +458,8 @@ SCENARIO("A /tpa landing while a down player's respawn move is queued stands it 
     CHECK(At(guest) == glm::vec3(800.f, 900.f, 0.f)); // on the summon's spot, not placed beside it
 }
 
-SCENARIO("Rebuilding a player's copy retains its owner's latest magicka", "[death][values]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "Rebuilding a player's copy retains its owner's latest magicka", "[death][values]")
 {
-    Party party(1, Plugins);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     party.Agree("the player was announced with 100 magicka");
     party.As(party.Guest(), [&] { guest.ForceActorValue(FakeEngine::kPlayer, 0, FakeEngine::kMagicka, 5000.f); });
     party.Until([&] { return host.GetActorValue(PlayerCopy(host), FakeEngine::kMagicka) == 5000.f; },
@@ -529,11 +503,8 @@ SCENARIO("Spectating is third person only: a view dropped into the watched playe
     }
 }
 
-SCENARIO("Players can't loot each other: a dead player's body opens no loot menu, an NPC's does", "[death][items]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "Players can't loot each other: a dead player's body opens no loot menu, an NPC's does", "[death][items]")
 {
-    Party party(1, Plugins);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     party.Agree("both players are present");
     uint32_t guard{};
     party.As(party.Host(), [&] {

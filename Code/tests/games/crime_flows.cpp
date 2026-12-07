@@ -1,7 +1,6 @@
 #include "FakeCrime.h"
 #include "FakeDialogue.h"
 #include "Fixtures.h"
-#include "Party.h"
 #include <core/TransportService.h>
 #include <core/SessionIds.h>
 
@@ -117,10 +116,7 @@ namespace
 struct WatchedTheft
 {
     static constexpr uint32_t kCell = 0x00031D2E;
-    Party party{1, [](FakeEngine& aEngine) {
-                    aEngine.Actors.at(FakeEngine::kPlayer).Cell = kCell;
-                    aEngine.LoadCell(kCell);
-                }};
+    Party party{1, SmokeWorld};
     FakeEngine& engine = Party::Engine(party.Host());
     FakeCrime& host = Crime(party.Host());
     uint32_t npc = 0, thief = 0;
@@ -322,10 +318,7 @@ SCENARIO("A reconnecting guest replaces stale bounty and receives its own lock d
 
 SCENARIO("Confiscation runs once on the chooser's game with its own stolen-item ownership", "[crime]")
 {
-    Party party(2, [](FakeEngine& aEngine) {
-        aEngine.Actors.at(FakeEngine::kPlayer).Cell = 0x31D2E;
-        aEngine.LoadCell(0x31D2E);
-    });
+    Party party(2, SmokeWorld);
     party.Agree("the payer's copy exists on the host");
     auto& engine = Party::Engine(party.Host());
     auto& host = Crime(party.Host());
@@ -351,10 +344,7 @@ SCENARIO("Confiscation runs once on the chooser's game with its own stolen-item 
 
 SCENARIO("Criminal flags reach the whole party and the host maintains only player-copy crime state", "[crime]")
 {
-    Party party(2, [](FakeEngine& aEngine) {
-        aEngine.Actors.at(FakeEngine::kPlayer).Cell = 0x31D2E;
-        aEngine.LoadCell(0x31D2E);
-    });
+    Party party(2, SmokeWorld);
     party.Agree("the party's copies exist");
     auto& host = Crime(party.Host());
     host.Gold = {{GameId(0, 0x267EA), 0, 0, 0, 0, true}};
@@ -380,10 +370,7 @@ SCENARIO("A guard's arrest greeting reaches both guests and their jail choice te
 {
     constexpr uint32_t smoke = 0x31D2E, jail = 0x30EF9, guardBase = 0x267EE, greeting = 0x2A37C;
     const IDialogueBridge::Option submit{.Topic = 0x267DD, .Info = 0xAD7C7, .Text = "I submit. Take me to jail."};
-    Party party(2, [](FakeEngine& aEngine) {
-        aEngine.Actors.at(FakeEngine::kPlayer).Cell = smoke;
-        aEngine.LoadCell(smoke);
-    });
+    Party party(2, SmokeWorld);
     auto& host = Party::Engine(party.Host());
     auto& hostTalk = party.Host().ctx().at<FakeDialogue&>();
     hostTalk.Greeting = {submit};
@@ -452,12 +439,10 @@ struct CreatedTheft
 
 CreatedTheft StealCreated(uint32_t aOwnerCell)
 {
-    constexpr uint32_t kSmoke = 0x00031D2E;
     constexpr uint32_t kIronDagger = 0x0001397E;
     constexpr uint32_t kOwnerBase = 0x00013479;
     Party party(1, [aOwnerCell](FakeEngine& aEngine) {
-        aEngine.Actors.at(FakeEngine::kPlayer).Cell = kSmoke;
-        aEngine.LoadCell(kSmoke);
+        PlayerCell(aEngine, kSmoke);
         aEngine.LoadCell(aOwnerCell);
     });
     FakeEngine& host = Party::Engine(party.Host());
@@ -514,10 +499,7 @@ namespace
 struct Pickpocket
 {
     static constexpr uint32_t kCell = 0x00031D2E, kNpcBase = 0x0001A67C, kSword = 0x00012EB7;
-    Party party{1, [](FakeEngine& aEngine) {
-                    aEngine.Actors.at(FakeEngine::kPlayer).Cell = kCell;
-                    aEngine.LoadCell(kCell);
-                }};
+    Party party{1, SmokeWorld};
     FakeEngine& host = Party::Engine(party.Host());
     FakeEngine& guest = Party::Engine(party.Guest());
     uint32_t npc = 0;

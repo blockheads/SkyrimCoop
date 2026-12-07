@@ -208,7 +208,7 @@ int main(int argc, char** argv)
         joining.Request.Game = game;
         joining.Request.Username = name.c_str();
         joining.Request.Level = 1;
-        if (!joining.ConnectByIp("127.0.0.1:" + std::to_string(port)))
+        if (!joining.Connect("127.0.0.1:" + std::to_string(port)))
             return 1;
         const auto cDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
         while (!joining.Answer && std::chrono::steady_clock::now() < cDeadline)

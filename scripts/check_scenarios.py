@@ -57,7 +57,9 @@ def main():
         print("check_scenarios: no origin/dev to compare with; skipped")
         return 0
     with tempfile.TemporaryDirectory() as tree:
-        tarfile.open(fileobj=io.BytesIO(git("archive", base, "scripts", "Code/tests/specs", text=False))).extractall(tree, filter="data")
+        # A base from before the shared specs went registers them from their folder.
+        paths = ["scripts", *git("ls-tree", "--name-only", base, "Code/tests/specs").split()]
+        tarfile.open(fileobj=io.BytesIO(git("archive", base, *paths, text=False))).extractall(tree, filter="data")
         new_names = flow_names(ROOT) - flow_names(tree)
     added = set(git("diff", "--name-only", "--diff-filter=A", base, "--", RECORDED).split())
     added |= set(git("ls-files", "--others", "--exclude-standard", "--", RECORDED).split())

@@ -1,7 +1,6 @@
 // Party items (inventory-changes.md, "Party items"): a stack a quest alias holds is the party's, every player carrying a
 // mirror named "[Q] <name>"; a key or the story's gift is copied, every player getting its own plain one. Ordinary loot
 // stays the finder's own.
-#include "Party.h"
 #include "Fixtures.h"
 
 #include <items/Overrides.h>
@@ -150,11 +149,8 @@ std::string Keys(const FakeEngine& acHost, const FakeEngine& acGuest)
 }
 } // namespace
 
-SCENARIO("A guest finds a key: every player gets one, the guest's own never taken back", "[party-items]")
+SCENARIO_METHOD(PartyOfTwo<>, "A guest finds a key: every player gets one, the guest's own never taken back", "[party-items]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     NameKey(host);
     NameKey(guest);
     party.Until([&] { return PlayerCopies(host).size() == 1 && PlayerCopies(guest).size() == 1; }, "each game has the other's player");
@@ -183,11 +179,8 @@ SCENARIO("A guest finds a key: every player gets one, the guest's own never take
     }
 }
 
-SCENARIO("The host's player finds a key a guest already carries: nobody gets a second", "[party-items]")
+SCENARIO_METHOD(PartyOfTwo<>, "The host's player finds a key a guest already carries: nobody gets a second", "[party-items]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     NameKey(host);
     NameKey(guest);
     party.Until([&] { return PlayerCopies(host).size() == 1 && PlayerCopies(guest).size() == 1; }, "each game has the other's player");
@@ -264,8 +257,7 @@ SCENARIO("A player's drop a quest started by the drop takes stays its finder's o
 {
     static constexpr uint32_t kCell = 0x00031D2E;
     Party party(1, [](FakeEngine& aEngine) {
-        aEngine.Actors.at(FakeEngine::kPlayer).Cell = kCell;
-        aEngine.LoadCell(kCell);
+        PlayerCell(aEngine, kCell);
         aEngine.FormNames[kSword] = "Iron Sword";
     });
     FakeEngine& host = Party::Engine(party.Host());
@@ -321,8 +313,7 @@ SCENARIO("A player's drop a quest's script hands back is no gift: nobody else ge
     static constexpr uint32_t kOrgnar = 0x00013479;
     static constexpr uint32_t kCell = 0x00031D2E;
     Party party(1, [](FakeEngine& aEngine) {
-        aEngine.Actors.at(FakeEngine::kPlayer).Cell = kCell;
-        aEngine.LoadCell(kCell);
+        PlayerCell(aEngine, kCell);
         aEngine.FormNames[kSword] = "Iron Sword";
     });
     FakeEngine& host = Party::Engine(party.Host());
@@ -350,8 +341,7 @@ SCENARIO("A guest picks up a quest object: the party holds the quest item, every
     static constexpr uint32_t kClaw = 0x00039647; // the Golden Claw, MS13's GoldenClaw alias holding it
     static constexpr uint32_t kCell = 0x00031D2E;
     Party party(1, [](FakeEngine& aEngine) {
-        aEngine.Actors.at(FakeEngine::kPlayer).Cell = kCell;
-        aEngine.LoadCell(kCell);
+        PlayerCell(aEngine, kCell);
         aEngine.FormNames[kClaw] = "Golden Claw";
     });
     FakeEngine& host = Party::Engine(party.Host());

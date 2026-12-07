@@ -1,4 +1,3 @@
-#include "Party.h"
 #include "Fixtures.h"
 
 TEST_CASE("The smoke actor check catches Skyrim's NPC copy mismatches before cleanup", "[copies][desync-checks]")
@@ -13,8 +12,7 @@ TEST_CASE("The smoke actor check catches Skyrim's NPC copy mismatches before cle
     auto& guest = Party::Engine(party.Guest());
     uint32_t npc = 0;
     party.As(party.Host(), [&] { npc = host.LoadNpc(0x1C194, 0x31D2E, {}); });
-    party.Until([&] { return guest.CopiesOf(0x1C194).size() == 1; }, "the NPC copy appears");
-    const auto copy = guest.CopiesOf(0x1C194).front();
+    const auto copy = OneCopy(party, guest, 0x1C194, "the NPC copy appears");
     ActionEvent gesture;
     gesture.ActionId = 0x489F1;
     gesture.IdleId = 0x10DEB8;
@@ -44,18 +42,14 @@ TEST_CASE("The smoke actor check catches Skyrim's NPC copy mismatches before cle
     REQUIRE(std::ranges::any_of(differences, [&](const std::string& difference) { return difference.contains(fault); }));
 }
 
-TEST_CASE("An off-screen NPC's old skeleton pose is not its current animation", "[copies][animation][culled-pose]")
+TEST_CASE_METHOD(PartyOfTwo<>, "An off-screen NPC's old skeleton pose is not its current animation", "[copies][animation][culled-pose]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     uint32_t lydia = 0;
     party.As(party.Host(), [&] {
         lydia = host.LoadNpc(0xA2C8E, 0x31D2E, {});
         host.Actors.at(lydia).GraphState = "StandingIdle";
     });
-    party.Until([&] { return guest.CopiesOf(0xA2C8E).size() == 1; }, "Lydia's copy appears");
-    const auto copy = guest.CopiesOf(0xA2C8E).front();
+    const auto copy = OneCopy(party, guest, 0xA2C8E, "Lydia's copy appears");
     const FakeEngine::Actor::BodyPose landing{88.f, 52.f, -1.4f}, standing{124.f, 71.f, 0.f};
     host.RenderBodyPose(lydia, landing);
     guest.RenderBodyPose(copy, standing);
@@ -77,15 +71,11 @@ TEST_CASE("An off-screen NPC's old skeleton pose is not its current animation", 
     CHECK(party.ActorDifferences().empty());
 }
 
-TEST_CASE("Look targets compare only where the engine reads them", "[copies][desync-checks][headtrack]")
+TEST_CASE_METHOD(PartyOfTwo<>, "Look targets compare only where the engine reads them", "[copies][desync-checks][headtrack]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     uint32_t wolf = 0;
     party.As(party.Host(), [&] { wolf = host.LoadNpc(0xA2C8E, 0x31D2E, {}); });
-    party.Until([&] { return guest.CopiesOf(0xA2C8E).size() == 1; }, "the copy appears");
-    const uint32_t cCopy = guest.CopiesOf(0xA2C8E).front();
+    const uint32_t cCopy = OneCopy(party, guest, 0xA2C8E, "the copy appears");
     const uint32_t cElsewhere = FakeEngine::kPlayer; // the guest's own player: not whom the owner looks at
     const auto cApart = [&] {
         return std::ranges::any_of(party.ActorDifferences(), [](const std::string& acDifference) { return acDifference.contains("looks at"); });

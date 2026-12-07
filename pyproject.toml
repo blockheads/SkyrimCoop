@@ -6,7 +6,6 @@ requires-python = ">=3.10"
 dependencies = [
     "mcp<2",   # coop_mcp.py, the repro MCP (brings anyio); 2.x renamed FastMCP
     "lz4",     # re/save_diff.py, re/behavior_dump.py
-    "Pillow",  # analyze_green_flash.py, the physics_green scenario
     "psutil",  # coop_harness/windows.py (Windows only)
 ]
 

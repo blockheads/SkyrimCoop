@@ -1,7 +1,6 @@
 // The dialogue walker (docs/design/dialogue-stress.md): random players' and world's actions on one shared conversation,
 // with the rules that must always hold checked after the games settle. A failure prints its seed and its actions.
 #include "FakeDialogue.h"
-#include "Party.h"
 #include "Fixtures.h"
 #include <core/FormIdComponent.h>
 #include <core/RemoteComponent.h>

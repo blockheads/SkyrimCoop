@@ -201,26 +201,10 @@ Deferred until a bug needs them (the lock checker, hang dump and `symbolize_cras
 
 ## Code cleanup
 
-- ~~One template for relayed messages~~ (done 2026-10-23, progress.md "Test suite"). A new message's header is still
-  included in its factory by hand: the preprocessor cannot make includes from the list, and a missing one fails
-  the build naming the type.
-- ~~One line per hook~~ (done 2026-10-23). `HOOK_ID(ID, &Real, HookFn)` replaces 122 initializer triples;
-  a thin macro supplies the breadcrumb name to `Hooks::Hook`, and `HOOK_ID_IMMEDIATE` selects immediate
-  installation. All verified function types and globals stay, including originals called outside their hooks.
-  Left unchanged: 24 installs with setup in between, reused relocation names or another target form (listed in
-  progress.md, "Test suite"). IAT, vtable and raw patches stay as they were.
-- ~~Event connections without a member each~~ (done 2026-10-23, progress.md "Test suite"): `sync/core/Listen.h`, 123
-  connections in 26 vectors.
 - **Events over polling** (user, 2026-10-22: "we always want to use events over polling if possible"). Discrete
   state should go out when an engine event or hook says it changed, not from a timer that re-reads it.
   Continuous state (movement, animation variables) on the tick is fine. What each engine event covers and misses:
   `docs/re/systems/change-events.md`. Left, with why:
-  - `ActorValueService`: done (2026-10-23, progress.md "Test suite"). Actor::SendActorValueUpdate (38470)
-    marks written values; TESDeathEvent and Resurrect (37321) mark death. Small hits flush on the frame.
-    Pools keep their 100 ms comparison for regeneration; copies converge from cached owner values on writes
-    and 3D loads, then stay quiet. Copy death waits for the owner's replayed action (optional tick on the wire).
-    GameTests cover immediate resurrection, owner/copy refusal and stale replay, and fail with resurrection
-    event handling omitted. Evidence and signatures: change-events.md.
   - `InventoryService` (unchanged, stalled 2026-10-22). Equipment snapshots (3 s): the owner's `TESEquipEvent` covers
     its own changes, but the case the snapshot exists for is a copy drifting in its own game (`repair-equipment-drift`
     strips the copy only), where the owner sees nothing. Looked at 2026-10-23, stays: the equip hooks refuse every
@@ -239,34 +223,12 @@ Deferred until a bug needs them (the lock checker, hang dump and `symbolize_cras
     events, logging what they missed) for a scan that costs a few dozen actors a frame and is never late.
   - `CharacterService` presence (2 s): a spacing between moves of a copy the engine may drop, not a poll; nothing
     says a move was dropped. Stays.
-  - `HostWorldState` quests and globals: done (2026-10-23, progress.md "Test suite"). Initial snapshots,
-    then quest events, alias-fill/clear and Reset hooks, quest change flags and alias-reference invalidation;
-    globals from Papyrus SetValue/Mod, console/compiled-script assignment and beast perk writes. No timers;
-    the calendar stays with HostClock. GameTests isolate both alias clears and both beast globals decreasing
-    to zero; they fail with delta handling omitted. Evidence and signatures: change-events.md.
   - `DialogueService`'s menu and speaker check: left for the shared dialogue rework (main checkout, 2026-10-22).
-  - Done: `AiStateService` (`TESPackageEvent`, `TESCombatEvent`, `TESSceneEvent`, `TESDeathEvent`, combat target
-    switches, the player's combat flag), `EffectVisualsService`, `PlayerService` race and level, `CharacterService`
-    factions and experience, difficulty (progress.md, "Events over polling").
 
-- ~~Rename `BridgeTests` to `HostAuthorityTests`~~ (done 2026-10-23, progress.md "Test suite").
-- ~~One call for a form's session id~~ (done 2026-10-23 as no translation at all, progress.md "Test suite"). Left:
-  `AnimationSystem::Serialize` maps an action's form and target only to drop an action on a created form, and
-  sends neither.
 - **Upstream's MMO leftovers** (survey 2026-10-23; the order is the user's call). The host is the only authority,
   and every game has the same build and plugins:
-  - ~~The character assignment round trip~~ (done 2026-10-23, progress.md "Test suite"): the host hands out every
-    id, a player's in its join answer.
-  - ~~Taking ownership of an actor~~ (done 2026-10-23): mounts work end to end (progress.md "Test suite"). Open: a
-    copy made while its owner rides (progress.md, loose ends "Mounts").
-  - ~~Server settings and unused password~~ (done 2026-10-23, progress.md "Test suite"). Difficulty alone in
-    auth and `NotifySettingsChange`; fixed greetings/PvP/death rules stay in code, homes/calendar flags and the
-    unchecked token/password are gone.
-  - ~~Extra chat channels~~ (done 2026-10-23). One player-chat category, including dialogue picks, plus system
-    lines. Player requests carry text only; the host chooses the category and name.
-  - "Server" names go as their code is touched: settings now use host difficulty, and the debug address/connect
-    panel is Connection. The existing Session roster panel keeps its name.
-  - Stays: clock sync (interpolation's time base), compression, the connect's name lookup, kick. Actor session
+  - "Server" names go as their code is touched: settings now use host difficulty.
+  - Stays: clock sync (interpolation's time base), compression, kick. Actor session
     ids: a placed NPC could go by its form id now, but created NPCs and players' copies still need one; a redesign,
     not a deletion.
 - **Client services by role.** The client keeps upstream's layout, one service per message family, so each
@@ -281,8 +243,6 @@ Deferred until a bug needs them (the lock checker, hang dump and `symbolize_cras
   side's engine calls, `HostBridge` became `HostAuthority`. After phase 5 (the listener moving into the bridge
   changes how messages reach these services): a short survey and plan in `docs/design/`, then one piece at
   a time with its scenarios, deleted from the old place in the same change.
-- ~~Drop the engine bridge interfaces~~ (struck 2026-10-23): tier 2's fake engine (`GameTests`) now runs every
-  service through those interfaces, so they are the seam the fast tests stand on.
 - **One id scheme for references.** Two today: actors travel by a session id the host hands out (`SessionId`,
   `HostCharacters`), created objects by a `GameId` under `ObjectChange::kCreatedModId` (`HostEngine`'s
   `m_created`, `GuestEngine`'s twins). Only references whose form id differs between games need a session id:
@@ -291,23 +251,6 @@ Deferred until a bug needs them (the lock checker, hang dump and `symbolize_cras
   `GameId` like a placed object. Unified: a reference's id is its `GameId`, and the session-id space covers only
   the per-game ones, actors and objects alike. About 40 messages carry actor ids, and `CharacterService` keys its
   maps by them; its own refactor, after the `SessionId` → `SessionId` rename (2026-10-21).
-- **Modern C++ over `TiltedPhoques`.** Done 2026-10-21 (`docs/progress.md`): no `TiltedPhoques` code is left. A track of its own now the server is gone (phase 5, 2026-10-21). What is
-  left of `TiltedPhoques`: `TiltedCore`, `libraries/networking` (the enet transport under `HostNetwork` and a
-  guest's `TransportService`), `libraries/hooks` and `libraries/reverse`.
-  - Containers: `Vector`, `String`, `List`, `Deque`, `UniquePtr` are std types with TiltedCore's
-    allocator (`Code/TiltedCore/Stl.hpp`); `Map`/`Set` are `tsl::hopscotch` (iterators need
-    `it.value()` to assign). Plain std types would end the copies between `String` and `std::string`
-    at every boundary (spdlog, nlohmann, RmlUi, engine strings).
-  - First the allocator question: the DLL replaces global `new`/`delete`
-    (`AllocatorSymbolOverride.hpp`), tied to SKSE load order, foreign threads and hot reload
-    (`test_allocator_startup.py`, `Code/tests/hot_reload/allocator_startup.cpp`). Changing a container
-    changes which allocator frees what; check the `ScopedAllocator` uses (`TransportService.cpp`) too.
-  - Interfaces: `std::span`/`std::string_view` at boundaries, `std::expected` in place of `Outcome`
-    (both builds are C++23 since 2026-10-21).
-  - `Buffer`/`Serialization` stay as the wire format (pinned by `wire_tests.cpp`); only their
-    interface could change. `ThisCall`/hooks have no std equivalent.
-  - Start with a clang-tidy `modernize-*`/`readability-*` baseline count, then a short plan
-    (`docs/design/`), then one area per change with the bridge tests and the affected scenarios.
 
 ## Join flow, later (2026-10-24)
 

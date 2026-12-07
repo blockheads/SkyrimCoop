@@ -20,6 +20,6 @@ target("HostAuthorityTests")
               "../../sync/dialogue/PartyOptionText.cpp", "../../sync/tools/DevCommands.cpp")
     add_includedirs(".", "../../sync")
     add_deps("SkyrimEncoding", "Network", "CommonLib")
-    add_packages("catch2", "glm", "spdlog", "rpmalloc", "enet6", "entt", "snappy", "libuv")
+    add_packages("catch2", "glm", "spdlog", "rpmalloc", "enet6", "entt", "snappy")
     if is_plat("linux") then add_syslinks("pthread") end
 target_end()

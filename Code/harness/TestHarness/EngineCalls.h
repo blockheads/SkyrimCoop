@@ -306,26 +306,9 @@ std::optional<uint32_t> PlayerDrops(uint32_t aItemFormId, int32_t aCount, bool a
 // kStoreInContainer), the same stack as PlayerDrops; no container (0): removed, as the console's RemoveItem; false for
 // no such stack or container.
 bool PlayerStores(uint32_t aItemFormId, int32_t aCount, uint32_t aContainerFormId, bool aPlain) noexcept;
-// The player's stack of the item with extra data (as PlayerDrops) improved as the tables do, through their engine
-// calls and so our hooks: tempered to aHealth (InventoryChanges 16145) when above 0, enchanted with aEnchantment and
-// its charge (EnchantObject 16146) when given. False: no such stack or enchantment.
-bool PlayerImproves(uint32_t aItemFormId, float aHealth, uint32_t aEnchantment, uint16_t aCharge) noexcept;
 // Each of the holder's stacks of the item with an extra data list: its count and the types its list holds
 // (BSExtraData::GetType), past the fields Inventory::Entry reads. None: no such holder or item.
 std::optional<std::vector<std::pair<int32_t, std::vector<uint32_t>>>> GetStackExtraTypes(uint32_t aHolder, uint32_t aItem) noexcept;
-// One item on a holder, every way it is counted: its base container's entries naming it or a leveled list (form,
-// count), its changes entry (delta and each list's count and extra types), GetContainerCount (ContainerCount) and what
-// TESObjectREFR::GetInventory lists for it. None: no such holder or item.
-struct InventoryEntryRead
-{
-    std::vector<std::pair<uint32_t, int32_t>> Base;
-    bool HasEntry{};
-    int32_t Delta{};
-    std::vector<std::pair<int32_t, std::vector<uint32_t>>> Lists;
-    int32_t Count{};
-    int32_t Listed{};
-};
-std::optional<InventoryEntryRead> GetInventoryEntry(uint32_t aHolder, uint32_t aItem) noexcept;
 // Whether the reference is enabled (its disabled flag, TESForm 0x800); none: no such reference.
 std::optional<bool> IsReferenceEnabled(uint32_t aFormId) noexcept;
 // A destructible's state: its health (ExtraObjectHealth, -1 while undamaged), destroyed flag, whether its stage model
@@ -429,9 +412,6 @@ void UnequipAllUnsynced(uint32_t aFormId) noexcept;
 // runs it: inventory-changes.md), through our hook: what it wears right after, before any service answers. None: no
 // such actor or NPC base.
 std::optional<std::vector<uint32_t>> ResetWornToOutfit(uint32_t aFormId) noexcept;
-// DoReset3D(false) (40255) in this game only: its 3D rebuilt, possibly queued; whether its worn init (24725) runs is
-// not checked. False: no such actor.
-bool Reset3D(uint32_t aFormId) noexcept;
 // As the game does them, through its own entry points, so our hooks see them as they see the game's
 // (the bridge's Activate and lock replays call past the hooks): the player activates the object
 // (pressing E on it), and the object's lock changes.
@@ -554,14 +534,10 @@ bool StorePackageInExtra(uint32_t aFormId) noexcept;
 bool PromoteReference(uint32_t aRefId, uint32_t aOwnerId) noexcept;
 // Probe: the rider on the mount at once, its own MountInteraction (Actor::PutOnMount), even with another rider on it.
 bool PutOnMount(uint32_t aRiderId, uint32_t aMountId) noexcept;
-// Probe: the engine's own get-on (InitiateMountPackage 37905, not our hook) onto a horse someone already rides.
-bool BoardRiddenMount(uint32_t aRiderId, uint32_t aMountId) noexcept;
 // Probe: PutOnMount, then seated (sit state 3) as the get-on clip's end leaves a rider, with no clip.
 bool SeatOnMount(uint32_t aRiderId, uint32_t aMountId) noexcept;
 // Probe: the engine's quick get-on (Actor::SitOnMountQuick), a ridden mount too.
 bool SitOnMountQuick(uint32_t aRiderId, uint32_t aMountId) noexcept;
-// Probe: the horse's slot set to this rider's own interaction (12074), as a new driver would need.
-bool TakeReins(uint32_t aRiderId, uint32_t aMountId) noexcept;
 // Probe: a graph event to the actor's graphs (TESObjectREFR::SendAnimationEvent); true when one took it.
 bool SendGraphEvent(uint32_t aFormId, const std::string& acEvent) noexcept;
 // The crosshair's prompt for this actor (TESNPC::GetActivateText 24716, our hook's answer too); empty for none, nothing
@@ -727,17 +703,6 @@ struct IdleCondition
     float Comparison;  // a global's value when it compares against one
     bool True;
 };
-std::vector<IdleCondition> CheckIdleConditions(uint32_t aIdleFormId, uint32_t aSubjectFormId,
-                                               uint32_t aTargetFormId) noexcept;
-// The idle and its parents up the idle tree: the behaviour event each sends (ENAM; empty on a branch) and
-// whether its whole condition list holds for the subject on the target, as the engine groups it.
-struct IdleNode
-{
-    uint32_t Idle;
-    std::string Event;
-    bool Passes;
-};
-std::vector<IdleNode> CheckIdleTree(uint32_t aIdleFormId, uint32_t aSubjectFormId, uint32_t aTargetFormId) noexcept;
 // Puts the package in the actor's running slot and sends its package event, as package evaluation would
 // (ActorPackage::InitFromPackage 38959, TESPackageEvent): staging on the owner, with the actor frozen so evaluation
 // does not replace it.
@@ -762,8 +727,6 @@ std::optional<int32_t> GetFactionRank(uint32_t aFormId, uint32_t aFactionId) noe
 std::string SaveGraphState(uint32_t aFormId, int64_t& aMicroseconds) noexcept;
 // Loads a saved state into the actor now, as a spawn does (LoadAnimationGraphState); false if it failed.
 bool LoadGraphState(uint32_t aFormId, const std::string& acState, int64_t& aMicroseconds) noexcept;
-// The variables each of the actor's graphs writes itself (GraphVariableWriters), with the node writing it and
-// the project-wide name of the node's index, to check how sub-behaviours index variables.
 // A behaviour's state machine as this character's clone holds it, active or not.
 struct GraphMachine
 {
@@ -781,35 +744,9 @@ struct GraphMachine
 // holds `acFilter`: what an inactive machine will resume or start in.
 // aGraph: its manager's graph by index (a player's: 0 third person), -1 the one it shows.
 std::vector<GraphMachine> GetGraphMachines(uint32_t aFormId, const std::string& acFilter, int aGraph = -1) noexcept;
-// An expression modifier's clone in the actor's graphs and its compiled expressions (59688, 59684): its update
-// evaluates them unchecked (59686), so a clone with expressions and no set faults (docs/re/systems/behaviour-expressions.md).
-struct GraphExpressionModifier
-{
-    uint32_t Graph = 0; // its manager's graph index
-    std::string Behaviour;
-    std::string Name;
-    int32_t Expressions = 0;
-    bool Enabled = false;
-    bool CloneCompiled = false;
-    bool TemplateCompiled = false;
-    uintptr_t Clone = 0;
-};
-// Every expression modifier clone in all of the actor's graphs (each behaviour's template-to-clone map, 58359), each
-// behaviour once per graph; nullopt when the actor or its graph manager is not there.
-std::optional<std::vector<GraphExpressionModifier>> GetGraphExpressionModifiers(uint32_t aFormId) noexcept;
 // An input event into one graph, through BShkbAnimationGraph::SendEvent (63591) and its hooks: whether a node took it.
 bool SendGraphEvent(BShkbAnimationGraph* apGraph, const BSFixedString& acEvent) noexcept;
 
-struct GraphWriter
-{
-    std::string Project;
-    std::string Variable;
-    std::string ProjectName; // the project's variable at the node's index
-    std::string Behaviour;
-    std::string Node;
-    int32_t Index = -1;
-};
-std::vector<GraphWriter> GetGraphWriters(uint32_t aFormId) noexcept;
 // The player's conversation (MenuTopicManager): the speaker and the options in menu order.
 struct DialogueOption
 {
@@ -933,8 +870,6 @@ std::optional<GameSwingCast::Cast> PlayerSwingCast(GameSwingCast::Reach aReach) 
 // Turns the player so its eye (GetEyeVector's origin, where a swing starts) looks at that point, in first person.
 bool AimPlayerEyeAt(const float acPoint[3]) noexcept;
 
-// The MGEF ids of a spell's effects, in order.
-std::vector<uint32_t> SpellEffects(uint32_t aSpellId) noexcept;
 // Who commands an actor (a summon's caster) and whom it commands (MiddleProcess 0x218, 0x100).
 struct Commanding
 {

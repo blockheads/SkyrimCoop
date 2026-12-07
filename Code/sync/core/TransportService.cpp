@@ -29,7 +29,6 @@
 #include <core/FormIds.h>
 #include <core/Profile.h>
 
-// #include <imgui_internal.h>
 
 using Net::Packet;
 

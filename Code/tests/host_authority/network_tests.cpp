@@ -65,7 +65,7 @@ TEST_CASE("Network: the host's listener and a guest's connection never block the
     const uint16_t cPort = network.GetPort();
     CHECK(Timed([&] { network.Close(); }) < 50ms);
     Guest unanswered;
-    REQUIRE(unanswered.ConnectByIp(std::format("127.0.0.1:{}", cPort)));
+    REQUIRE(unanswered.Connect(std::format("127.0.0.1:{}", cPort)));
     CHECK(Timed([&] { unanswered.Close(); }) < 50ms);
 }
 
@@ -90,7 +90,7 @@ TEST_CASE("Network: a guest's second connect keeps its first connection", "[Host
     REQUIRE(cPump(guest, [&] { return guest.IsConnected() && network.GetClientCount() == 1; }));
 
     CHECK_FALSE(guest.Connect(cEndpoint));
-    CHECK_FALSE(guest.ConnectByIp(cEndpoint));
+    CHECK_FALSE(guest.Connect(cEndpoint));
     cPump(guest, [] { return false; }); // the resolve a refused connect would have started
     CHECK(guest.IsConnected());
 

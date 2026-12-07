@@ -1,7 +1,6 @@
 // Physics sync across games (docs/design/physics-sync.md): the host's game simulates every body, a guest's shows the
 #include "Fixtures.h"
 // host's: held keyframed, following the host's flight a little behind, resting exactly where the host's rests.
-#include "Party.h"
 
 #include <core/RemoteComponent.h>
 #include <physics/BodyService.h>
@@ -23,7 +22,6 @@
 
 namespace
 {
-constexpr uint32_t kSmoke = 0x00031D2E;
 const BodyKey kBucket{.Object = GameId(0, 0x0001A0F3)};
 const BodyKey kPlate{.Object = GameId(0, 0x0001A0F4)};
 constexpr float kTable = 80.f; // the height they stand at
@@ -31,8 +29,7 @@ constexpr float kTable = 80.f; // the height they stand at
 // Each game's plugins: a bucket and a plate on a table in kSmoke, at rest.
 void Plugins(FakeEngine& aEngine)
 {
-    aEngine.Actors.at(FakeEngine::kPlayer).Cell = kSmoke;
-    aEngine.LoadCell(kSmoke);
+    PlayerCell(aEngine, kSmoke);
     FakeEngine::Body bucket;
     bucket.Flight.Body.Position = {100.f, 200.f, kTable};
     aEngine.Bodies[kBucket] = bucket;
@@ -521,7 +518,6 @@ SCENARIO("A guest's player carries the plate and lets go: the host shows it in i
 
 namespace
 {
-constexpr uint32_t kGuard = 0x0001A67C;
 constexpr uint8_t kRagdollBodies = 3;
 
 // The session id of aGame's actor (its own) or copy, by form id.
@@ -539,11 +535,8 @@ uint32_t SessionOf(World& aGame, uint32_t aFormId)
 }
 } // namespace
 
-SCENARIO("A copy's body correction waits for the engine update that maps its bones", "[physics][ragdoll-stage]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A copy's body correction waits for the engine update that maps its bones", "[physics][ragdoll-stage]")
 {
-    Party party(1, Plugins);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     uint32_t guard = 0;
     party.As(party.Host(), [&] { guard = host.LoadNpc(kGuard, kSmoke); });
     party.Until([&] { return guest.CopiesOf(kGuard).size() == 1; }, "the copy exists");
@@ -567,11 +560,8 @@ SCENARIO("A copy's body correction waits for the engine update that maps its bon
     CHECK(glm::distance(body.Flight.Body.Position, frame.Position) < 1e-3f);
 }
 
-SCENARIO("A host NPC dies and ragdolls: its copy's body lies as the host's, bone by bone", "[physics][corpse-rest]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A host NPC dies and ragdolls: its copy's body lies as the host's, bone by bone", "[physics][corpse-rest]")
 {
-    Party party(1, Plugins);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     uint32_t guard = 0;
     party.As(party.Host(), [&] { guard = host.LoadNpc(kGuard, kSmoke, {20.f, 20.f, 0.f}); });
     party.Until([&] { return guest.CopiesOf(kGuard).size() == 1; }, "the guest has the host's guard");
@@ -648,11 +638,8 @@ SCENARIO("A host NPC dies and ragdolls: its copy's body lies as the host's, bone
 
 // Skyrim (duo, 2026-11-23, kill_move_ragdoll): a kill move's victim on the guest starts its fall 10 to 46 units behind its
 // owner's, limb by limb. Its bodies 16 or more off were put there and the rest steered: 17-unit jumps, 32 flickers.
-SCENARIO("A copy's ragdoll starts its fall whole, its gap to its owner's blended out", "[physics][ragdoll-start][kill-move]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A copy's ragdoll starts its fall whole, its gap to its owner's blended out", "[physics][ragdoll-start][kill-move]")
 {
-    Party party(1, Plugins);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     uint32_t guard = 0;
     party.As(party.Host(), [&] { guard = host.LoadNpc(kGuard, kSmoke, {20.f, 20.f, 0.f}); });
     party.Until([&] { return guest.CopiesOf(kGuard).size() == 1; }, "the guest has the host's guard");
@@ -684,11 +671,8 @@ SCENARIO("A copy's ragdoll starts its fall whole, its gap to its owner's blended
 // Skyrim (duo, death-spectate-host's RagdollTrace, 2026-11-12, 11 of 13 traces): the dead player's copy reached its
 // owner's rest and slept, then woke at the rest's arrival and again 30 steps on (steered, then put there awake), and
 // settled again 3 to 14 degrees off. Its bodies rest as a pile's: steered there, put there once, put to sleep, left.
-SCENARIO("A dead copy at its owner's rest falls asleep there and stays asleep", "[physics][corpse-rest][ragdoll-rest]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A dead copy at its owner's rest falls asleep there and stays asleep", "[physics][corpse-rest][ragdoll-rest]")
 {
-    Party party(1, Plugins);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     uint32_t guard = 0;
     party.As(party.Host(), [&] { guard = host.LoadNpc(kGuard, kSmoke, {20.f, 20.f, 0.f}); });
     party.Until([&] { return guest.CopiesOf(kGuard).size() == 1; }, "the guest has the host's guard");
@@ -796,11 +780,8 @@ SCENARIO("A guest joining beside a host corpse sees it lie as the host's", "[phy
 // Skyrim (duo, guest-drags-host-corpse, 2026-11-21): the guest dragged its copy of a host wolf's corpse 120 units back;
 // the host's never moved and the two lay 151 units apart for good. A grab of a corpse (40555 takes a dead actor) is the
 // mover's until it rests, as an object's: its frames move the host's corpse, its rest is where it lies everywhere.
-SCENARIO("A guest's player drags a host NPC's corpse: it lies where the guest left it, in every game", "[physics][mover][corpse-drag]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A guest's player drags a host NPC's corpse: it lies where the guest left it, in every game", "[physics][mover][corpse-drag]")
 {
-    Party party(1, Plugins);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     uint32_t guard = 0;
     party.As(party.Host(), [&] { guard = host.LoadNpc(kGuard, kSmoke, {20.f, 20.f, 0.f}); });
     party.Until([&] { return guest.CopiesOf(kGuard).size() == 1; }, "the guest has the host's guard");
@@ -894,12 +875,8 @@ SCENARIO("A guest's player drags a host NPC's corpse: it lies where the guest le
     CHECK(glm::distance(cHostBone(0).Flight.Body.Position, cGuestRest) > 30.f);
 }
 
-SCENARIO("A guest's drag of a corpse puts none of the owner's rest while it holds any bone", "[physics][mover][corpse-drag]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A guest's drag of a corpse puts none of the owner's rest while it holds any bone", "[physics][mover][corpse-drag]")
 {
-    Party party(1, Plugins);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
-
     uint32_t guard = 0;
     party.As(party.Host(), [&] { guard = host.LoadNpc(kGuard, kSmoke, {20.f, 20.f, 0.f}); });
     party.Until([&] { return guest.CopiesOf(kGuard).size() == 1; }, "the guest has the host's guard");
@@ -1207,11 +1184,8 @@ SCENARIO("A late-joining guest can drag a host NPC's corpse another guest alread
     CHECK(glm::distance(cLateBone(0).Flight.Body.Position, cConfirmedPos) < FakeEngine::kRagdollNear);
 }
 
-SCENARIO("A host NPC is knocked down alive: its copy goes down with it and lies as the host's, bone by bone", "[physics]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A host NPC is knocked down alive: its copy goes down with it and lies as the host's, bone by bone", "[physics]")
 {
-    Party party(1, Plugins);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     uint32_t guard = 0;
     party.As(party.Host(), [&] { guard = host.LoadNpc(kGuard, kSmoke, {20.f, 20.f, 0.f}); });
     party.Until([&] { return guest.CopiesOf(kGuard).size() == 1; }, "the guest has the host's guard");
@@ -1315,11 +1289,8 @@ SCENARIO("A host NPC gets up from a knockdown: its copy's ragdoll follows its ow
     }
 }
 
-SCENARIO("A living ragdoll's reliable rest survives lost moving frames and is held until its owner gets up", "[physics][held-knock-rest]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A living ragdoll's reliable rest survives lost moving frames and is held until its owner gets up", "[physics][held-knock-rest]")
 {
-    Party party(1, Plugins);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     uint32_t guard = 0;
     party.As(party.Host(), [&] { guard = host.LoadNpc(kGuard, kSmoke); });
     party.Until([&] { return guest.CopiesOf(kGuard).size() == 1; }, "the copy exists");
@@ -1531,11 +1502,8 @@ SCENARIO("A guest's player holds the plate: the host's player cannot grab it, no
                 "let go, anyone may take it again");
 }
 
-SCENARIO("The host's player holds a bucket: a guest's player cannot grab it", "[physics]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "The host's player holds a bucket: a guest's player cannot grab it", "[physics]")
 {
-    Party party(1, Plugins);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     auto& hostBucket = BodyOf(party, party.Host(), kBucket);
     host.Grabbed = kBucket;
     hostBucket.Flight.Floor = kTable;

@@ -53,7 +53,7 @@ constexpr bool EntersKillMove(std::string_view acEvent) noexcept
 }
 
 // A copy's half of another's kill move (its target event "pa_Kill..."), its attacker on this game: the attacker's pair
-// plays it (32803 -> 41557). Staged alone, its owner's in-pair variables (bIsSynced) refuse the pair (kill-moves.md).
+// plays it (32803 -> 41557). Played alone first, its clip refuses that pair (kill-moves.md).
 constexpr bool HalfLeftToPair(std::string_view acTargetEvent, bool aPartnerHere) noexcept
 {
     return aPartnerHere && EntersKillMove(acTargetEvent);
@@ -101,8 +101,8 @@ constexpr bool HeldByPair(bool aCopyInKillMove, bool aPaired) noexcept
     return aCopyInKillMove && !aPaired;
 }
 
-// A copy in a kill move, its pair not started here yet: its owner's plain action is taken unplayed (HeldByPair), its
-// variables unloaded too, for its owner's bIsSynced on it would refuse the pair (kill-moves.md).
+// A copy in a kill move, its pair not started here yet: its owner's plain action is taken unplayed at once (HeldByPair),
+// before it asks for clips and holds the queue its pair waits in (kill-moves.md).
 constexpr bool HeldBeforePair(bool aCopyInKillMove, bool aInPairClip, bool aPaired) noexcept
 {
     return HeldByPair(aCopyInKillMove, aPaired) && !aInPairClip;

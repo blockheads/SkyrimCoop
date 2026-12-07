@@ -210,10 +210,6 @@ bool SteerBody(bhkWorldObject& aBody, const glm::vec3& acLinearVelocity, const g
 // whose motion does not count (a copy's ragdoll's own, pushed by their joints as they settle).
 bool SleepBody(bhkWorldObject& aBody, const std::function<bool(const bhkWorldObject*)>& acKeepsAwake,
                const std::function<bool(const bhkWorldObject*)>& acOwnMotion = {}) noexcept;
-// The other dynamic bodies in its simulation island (hkpSimulationIsland's entities, read under the world's read
-// lock): what Havok simulates and sleeps with it (61509 merges islands as their bodies' AABBs meet). None while the
-// island sleeps or the body is not dynamic.
-[[nodiscard]] std::optional<std::vector<hkpRigidBody*>> IslandMatesOf(const bhkWorldObject& acBody) noexcept;
 // Its mass (hkpMotion::getMass 60959 on its motion); 0 for a keyframed or fixed body.
 [[nodiscard]] float BodyMass(const bhkWorldObject& acBody) noexcept;
 // Every collidable Havok paired with it (its collision entries: bodies of any motion, phantoms), with its filter info

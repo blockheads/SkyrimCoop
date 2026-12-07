@@ -4,8 +4,6 @@
 #include <catch2/catch.hpp>
 #include <animation/KnockReplay.h>
 #include <animation/PoseMatch.h>
-#include <Structs/AnimationGraphDescriptorManager.h>
-#include <Structs/Skyrim/AnimationGraphDescriptor_Master_Behavior.h>
 
 #include "../FakeFlight.h"
 
@@ -61,13 +59,6 @@ TEST_CASE("A copy's later Havok steps of a frame steer to that frame's frames ag
     // A whole frame with none: nothing (this game's player may hold the body now).
     CHECK(pending.TakeStep(0xFF000800, 1001 + RagdollPending::kRepeatMs + 1).empty());
     CHECK(pending.TakeStep(0xFF000800, 1002).empty());
-}
-
-TEST_CASE("A humanoid copy receives the owner's get-up animation choice", "[physics][knock-replay]")
-{
-    const auto* cpDescriptor = AnimationGraphDescriptorManager::Get().GetDescriptor(AnimationGraphDescriptor_Master_Behavior::m_key);
-    REQUIRE(cpDescriptor);
-    CHECK(cpDescriptor->IsSynced(187)); // iGetUpType, set by Actor::BeginGetUp (40150)
 }
 
 namespace

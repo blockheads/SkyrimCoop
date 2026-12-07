@@ -83,7 +83,6 @@
 #include <core/ItemIds.h>
 #include <Forms/TESObjectCELL.h>
 
-#include <Structs/Skyrim/AnimationGraphDescriptor_BHR_Master.h>
 
 #include <items/Overrides.h>
 #include <BSAnimationGraphManager.h>

@@ -13,7 +13,7 @@ enum DifferentialFlags
     kType = 1 << 4,
     kEventName = 1 << 5,
     kTargetEventName = 1 << 6,
-    kVariables = 1 << 7,
+    kGraphRandom = 1 << 7,
     kTargetActor = 1 << 8,
     kGraphState = 1 << 9,
     kStateAfter = 1 << 10
@@ -24,7 +24,7 @@ bool ActionEvent::operator==(const ActionEvent& acRhs) const noexcept
 {
     return Tick == acRhs.Tick &&
            // ActorId == acRhs.ActorId && // ActorId is a local field as it is filled up latter by the game client
-           ActionId == acRhs.ActionId && State1 == acRhs.State1 && State2 == acRhs.State2 && Type == acRhs.Type && TargetId == acRhs.TargetId && TargetActor == acRhs.TargetActor && IdleId == acRhs.IdleId && EventName == acRhs.EventName && TargetEventName == acRhs.TargetEventName && Variables == acRhs.Variables && GraphState == acRhs.GraphState && StateAfter1 == acRhs.StateAfter1 && StateAfter2 == acRhs.StateAfter2;
+           ActionId == acRhs.ActionId && State1 == acRhs.State1 && State2 == acRhs.State2 && Type == acRhs.Type && TargetId == acRhs.TargetId && TargetActor == acRhs.TargetActor && IdleId == acRhs.IdleId && EventName == acRhs.EventName && TargetEventName == acRhs.TargetEventName && GraphRandom == acRhs.GraphRandom && GraphState == acRhs.GraphState && StateAfter1 == acRhs.StateAfter1 && StateAfter2 == acRhs.StateAfter2;
 }
 
 bool ActionEvent::operator!=(const ActionEvent& acRhs) const noexcept
@@ -59,8 +59,8 @@ void ActionEvent::GenerateDifferential(const ActionEvent& aPrevious, Wire::Buffe
     if (TargetEventName != aPrevious.TargetEventName)
         flags |= kTargetEventName;
 
-    if (Variables != aPrevious.Variables)
-        flags |= kVariables;
+    if (GraphRandom != aPrevious.GraphRandom)
+        flags |= kGraphRandom;
 
     if (TargetActor != aPrevious.TargetActor)
         flags |= kTargetActor;
@@ -111,10 +111,8 @@ void ActionEvent::GenerateDifferential(const ActionEvent& aPrevious, Wire::Buffe
         Serialization::WriteString(aWriter, TargetEventName);
     }
 
-    if (flags & kVariables)
-    {
-        Variables.GenerateDiff(aPrevious.Variables, aWriter);
-    }
+    if (flags & kGraphRandom)
+        Serialization::WriteVarInt(aWriter, GraphRandom);
 
     if (flags & kTargetActor)
     {
@@ -179,10 +177,8 @@ void ActionEvent::ApplyDifferential(Wire::Buffer::Reader& aReader) noexcept
         TargetEventName = Serialization::ReadString(aReader);
     }
 
-    if (flags & kVariables)
-    {
-        Variables.ApplyDiff(aReader);
-    }
+    if (flags & kGraphRandom)
+        GraphRandom = Serialization::ReadVarInt(aReader) & 0xFFFFFFFF;
 
     if (flags & kTargetActor)
     {

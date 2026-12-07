@@ -3,7 +3,6 @@
 #include <FreedWornList.h>
 #include <Memory.h>
 #include <animation/GraphReference.h>
-#include <Animation/VariableSync.h>
 #include <animation/ActorStateRules.h>
 #include <animation/ReplayState.h>
 #include <Havok/AnimationGraphState.h>

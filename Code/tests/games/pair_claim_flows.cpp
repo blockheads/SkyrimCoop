@@ -1,6 +1,5 @@
 // Kill moves as action claims (docs/design/one-simulator.md, piece 4b; docs/re/systems/kill-moves.md): the host's
 // first claim holds, an NPC partner is its claimer's game's for the pair, and its death is the host's.
-#include "Party.h"
 #include <animation/GraphStream.h>
 #include "Fixtures.h"
 
@@ -10,9 +9,6 @@
 
 namespace
 {
-constexpr uint32_t kSmoke = 0x00031D2E;
-constexpr uint32_t kGuard = 0x0001A67C;
-
 ActionEvent KillMoveOn(uint32_t aTarget)
 {
     ActionEvent kill;
@@ -126,9 +122,11 @@ SCENARIO("The host's copy of a guest's kill move victim takes its owner's move i
     ActionEvent move;
     move.ActionId = 0x959F8;
     move.EventName = "moveStart";
+    pair.host.ClipFiles["moveStart"] = "Moving"; // a file to load: asked for, it would hold the copy's queue
     pair.party.As(pair.party.Guest(), [&] { REQUIRE(pair.guest.PerformAnimation(pair.copy, move)); });
     pair.party.Until([&] { return pair.host.Actors.at(pair.guard).InPair && pair.host.Actors.at(PlayerCopy(pair.host)).InPair; },
                      "the host's game plays the pair between its two copies");
+    CHECK(std::ranges::count(pair.host.ActionClipsAsked, "moveStart") == 0);
 }
 
 SCENARIO("A kill move whose clip ends in the update of its blow drops its victim then, not a pose hold later", "[combat][kill-move][pair-claim]")

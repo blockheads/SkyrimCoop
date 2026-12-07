@@ -33,13 +33,11 @@
 #include <VersionDb.h>
 
 using TAddTarget = bool(MagicTarget*, MagicTarget::AddTargetData& arData);
-using TFindTargets = bool(MagicCaster*, float afEffectivenessMult, int32_t* aruiTargetCount, TESBoundObject* apSource, char abLoadCast, char abAdjust);
 using TAdjustForPerks = void(ActiveEffect*, Actor* apCaster, MagicTarget* apTarget);
 using THasPerk = bool(Actor*, TESForm* apPerk, void* apUnk1, double* afReturnValue);
 using TEvaluateEntryConditions = void(ActiveEffect*, float aDelta, bool aForce);
 
 static TAddTarget* RealAddTarget = nullptr;
-static TFindTargets* RealFindTargets = nullptr;
 static TAdjustForPerks* RealAdjustForPerks = nullptr;
 static THasPerk* RealHasPerk = nullptr;
 static TEvaluateEntryConditions* RealEvaluateEntryConditions = nullptr;
@@ -108,10 +106,6 @@ bool HookAddTarget(MagicTarget* apThis, MagicTarget::AddTargetData& arData)
 
     Actor* pCasterActor = Cast<Actor>(arData.pCaster);
     const bool cForbidden = arData.IsForbiddenEffect(pTargetActor);
-
-    // The effect precedes the graph switch: derive the descriptor from the graph actually installed.
-    if (!cForbidden && (arData.pEffectItem->IsWerewolfEffect() || arData.pEffectItem->IsVampireLordEffect()))
-        pTargetActor->GetExtension()->GraphDescriptorHash = 0;
 
     // A spell's own facts are read only where the rule uses them.
     const bool cPassed = cForbidden || ScopedSpellCastOverride::IsOverriden();
@@ -213,11 +207,6 @@ bool HookHasMagicEffectWithKeyword(MagicTarget* apThis, BGSKeyword* apKeyword, M
     return RealHasMagicEffectWithKeyword(apThis, apKeyword, appSpell);
 }
 
-bool HookFindTargets(MagicCaster* apThis, float afEffectivenessMult, int32_t* aruiTargetCount, TESBoundObject* apSource, char abLoadCast, char abAdjust)
-{
-    return RealFindTargets(apThis, afEffectivenessMult, aruiTargetCount, apSource, abLoadCast, abAdjust);
-}
-
 void HookAdjustForPerks(ActiveEffect* apThis, Actor* apCaster, MagicTarget* apTarget)
 {
     RealAdjustForPerks(apThis, apCaster, apTarget);
@@ -262,7 +251,6 @@ void HookEvaluateEntryConditions(ActiveEffect* apThis, float aDelta, bool aForce
 static Hooks::Initializer s_magicTargetHooks([]() {
     const HookGate cGate(__FILE__);
     HOOK_ID(34526, &RealAddTarget, HookAddTarget);
-    HOOK_ID(34410, &RealFindTargets, HookFindTargets);
     HOOK_ID(34517, &RealHasMagicEffect, HookHasMagicEffect);
     HOOK_ID(34518, &RealHasMagicEffectWithKeyword, HookHasMagicEffectWithKeyword);
     HOOK_ID(34513, &RealIsSpellTarget, HookIsSpellTarget);
