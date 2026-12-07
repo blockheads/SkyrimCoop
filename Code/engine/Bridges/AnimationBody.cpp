@@ -207,14 +207,14 @@ IAnimationBody::Action AnimationBody::KindOf(uint32_t aActionId) const noexcept
     return cIs(DefaultObjectManager::kActionGetUp) ? Action::kGetUp : cIs(DefaultObjectManager::kActionRagdoll) ? Action::kRagdoll : Action::kOther;
 }
 
-AnimationReplayStep& AnimationBody::Step(uint32_t aFormId) noexcept
+AnimationReplayStep& AnimationBody::Step(const CopyActor& acCopy) noexcept
 {
-    return ActorOf(aFormId)->GetExtension()->Replay;
+    return ActorOf(acCopy.FormId())->GetExtension()->Replay;
 }
 
-uint8_t& AnimationBody::PairStops(uint32_t aFormId) noexcept
+uint8_t& AnimationBody::PairStops(const CopyActor& acCopy) noexcept
 {
-    return ActorOf(aFormId)->GetExtension()->PairStops;
+    return ActorOf(acCopy.FormId())->GetExtension()->PairStops;
 }
 
 uint32_t AnimationBody::ClashPartner(uint32_t aFormId) const noexcept
@@ -227,41 +227,41 @@ uint64_t AnimationBody::PoseHeldUntil(uint32_t aFormId) const noexcept
     return ActorOf(aFormId)->GetExtension()->PoseHeldUntil.load(std::memory_order_relaxed);
 }
 
-void AnimationBody::DriveGraph(uint32_t aFormId) noexcept
+void AnimationBody::DriveGraph(const CopyActor& acCopy) noexcept
 {
-    ActorOf(aFormId)->flags2 |= Actor::kForceAnimGraphUpdate;
+    ActorOf(acCopy.FormId())->flags2 |= Actor::kForceAnimGraphUpdate;
 }
 
-void AnimationBody::SetState(uint32_t aFormId, State aState) noexcept
+void AnimationBody::SetState(const CopyActor& acCopy, State aState) noexcept
 {
-    auto& state = ActorOf(aFormId)->actorState;
+    auto& state = ActorOf(acCopy.FormId())->actorState;
     state.flags1 = aState.Flags1;
     state.flags2 = aState.Flags2;
 }
 
-void AnimationBody::SetLatestAnimation(uint32_t aFormId, const ActionEvent& acAction) noexcept
+void AnimationBody::SetLatestAnimation(const CopyActor& acCopy, const ActionEvent& acAction) noexcept
 {
-    ActorOf(aFormId)->GetExtension()->LatestAnimation.Write(acAction);
+    ActorOf(acCopy.FormId())->GetExtension()->LatestAnimation.Write(acAction);
 }
 
-bool AnimationBody::LoadGraphStateFlags(uint32_t aFormId, const std::string& acState) noexcept
+bool AnimationBody::LoadGraphStateFlags(const CopyActor& acCopy, const std::string& acState) noexcept
 {
-    return ActorOf(aFormId)->LoadGraphStateFlags(acState);
+    return ActorOf(acCopy.FormId())->LoadGraphStateFlags(acState);
 }
 
-bool AnimationBody::LoadGraphState(uint32_t aFormId, const std::string& acState) noexcept
+bool AnimationBody::LoadGraphState(const CopyActor& acCopy, const std::string& acState) noexcept
 {
-    return ActorOf(aFormId)->LoadAnimationGraphState(acState);
+    return ActorOf(acCopy.FormId())->LoadAnimationGraphState(acState);
 }
 
-std::shared_ptr<std::atomic<bool>> AnimationBody::RequestClips(uint32_t aFormId, const std::string& acEvent) noexcept
+std::shared_ptr<std::atomic<bool>> AnimationBody::RequestClips(const CopyActor& acCopy, const std::string& acEvent) noexcept
 {
-    return ActionClips::Request(*ActorOf(aFormId), acEvent.c_str());
+    return ActionClips::Request(*ActorOf(acCopy.FormId()), acEvent.c_str());
 }
 
-bool AnimationBody::PlayReplayed(uint32_t aFormId, const AnimationReplayStep& acStep) noexcept
+bool AnimationBody::PlayReplayed(const CopyActor& acCopy, const AnimationReplayStep& acStep) noexcept
 {
-    return PlayReplayedAction(ActorOf(aFormId), acStep);
+    return PlayReplayedAction(ActorOf(acCopy.FormId()), acStep);
 }
 
 void AnimationBody::StopPairClip(uint32_t aFormId) noexcept
@@ -274,24 +274,24 @@ void AnimationBody::EnterKillMove(uint32_t aFormId, uint32_t aKiller) noexcept
     ActorOf(aFormId)->EnterKillMove(aKiller ? ActorOf(aKiller) : nullptr);
 }
 
-void AnimationBody::YieldPair(uint32_t aCopy, uint32_t aOwn) noexcept
+void AnimationBody::YieldPair(const CopyActor& acCopy, const OwnedActor& acOwn) noexcept
 {
-    YieldPair(World::Get(), ActorOf(aCopy), ActorOf(aOwn));
+    YieldPair(World::Get(), ActorOf(acCopy.FormId()), ActorOf(acOwn.FormId()));
 }
 
-void AnimationBody::KillBesideGraph(uint32_t aFormId, const ActionEvent& acAction) noexcept
+void AnimationBody::KillBesideGraph(const CopyActor& acCopy, const ActionEvent& acAction) noexcept
 {
-    ActorOf(aFormId)->KillBesideGraph(acAction);
+    ActorOf(acCopy.FormId())->KillBesideGraph(acAction);
 }
 
-bool AnimationBody::KillWithDeathAction(uint32_t aFormId, const ActionEvent& acAction) noexcept
+bool AnimationBody::KillWithDeathAction(const CopyActor& acCopy, const ActionEvent& acAction) noexcept
 {
-    return ActorOf(aFormId)->KillWithDeathAction(acAction);
+    return ActorOf(acCopy.FormId())->KillWithDeathAction(acAction);
 }
 
-void AnimationBody::StandUp(uint32_t aFormId) noexcept
+void AnimationBody::StandUp(const CopyActor& acCopy) noexcept
 {
-    Actor* pActor = ActorOf(aFormId);
+    Actor* pActor = ActorOf(acCopy.FormId());
     PrepareCopyGetUp(*pActor);
     pActor->actorState.flags1 = (pActor->actorState.flags1 & ~ActorState::kKnockMask) | (5u << 25);
 }
