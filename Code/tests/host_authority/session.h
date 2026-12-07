@@ -179,6 +179,7 @@ struct Session
     }
     void Frame(uint64_t aTick)
     {
+        REQUIRE(aTick >= m_lastTick); // the host's clock never goes back
         m_authority.Update(aTick, static_cast<double>(aTick - std::exchange(m_lastTick, aTick)) / 1000.0);
     }
     // The host's game shows a character change location (its engine's TESActorLocationChangeEvent).

@@ -507,6 +507,17 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 
 ### Tests and harness
 
+- **2026-12-06: test suite audit** ([test-audit-2026-12.md](test-audit-2026-12.md)). The native tiers are green
+  three times in random order, unsharded too, and clean under ASan/UBSan after one test fix: a ragdoll test drove the
+  host's clock backwards, and the test session now refuses that. The duo's default run passed 254 of 269. Two always
+  fail, both on `bugs.md` entries (`knockdown-front-and-back`, `names-in-every-case`), and 12 flake. New: a rejoin
+  race. A guest auto-picking its character reconnects in the frame it drops the kicked connection, and the new
+  connection ends at once with the kick's reason ("couldn't join (unreachable)", two flows). The enet mechanism is a
+  hypothesis, not yet confirmed. Also, the gate flow
+  `dialogue-guest-barter-return-accepts-choice` passed 2 of 3. No whole-flow reruns or skip lists were found
+  (a few actions retry, listed there); four fixed "nothing happened" sleeps remain. Rerun after PR #227: it fixed none of
+  them. `guest-picks-character-at-join` now fails on a new cause: the guest's kept characters pile up between runs
+  and push the picker's row past key 9.
 - **2026-12-06: the world-state flows (agent/world-state-flakes).** Four causes, each order-dependent:
   - A host's emptied chest stayed full on a guest that had never touched it: `RemoveItem` (19689) removes nothing
     from a container with no inventory changes yet, and `SetContainerCount` now makes them first (16040).
