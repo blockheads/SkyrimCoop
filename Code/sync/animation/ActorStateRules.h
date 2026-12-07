@@ -61,10 +61,11 @@ constexpr uint32_t StandsWithOwner(uint32_t aOwner, uint32_t aCopy, bool aOnStre
 {
     return aOnStream && SitOf(aOwner) == 0 ? WithSit(aCopy, 0) : aCopy;
 }
-// Off its stream (awaiting its sync point) with a sit state its owner has left: the record waits for its stream.
-constexpr bool WaitsToStand(uint32_t aOwner, uint32_t aCopy, bool aOnStream) noexcept
+// Off its stream with a sit state its owner has left, or held or awaiting its sync point (one taken before its owner's
+// 0 would write its old sit state back): the record waits for its stream.
+constexpr bool WaitsToStand(uint32_t aOwner, uint32_t aCopy, bool aOnStream, bool aPointDue) noexcept
 {
-    return !aOnStream && SitOf(aOwner) == 0 && SitOf(aCopy) != 0;
+    return !aOnStream && SitOf(aOwner) == 0 && (SitOf(aCopy) != 0 || aPointDue);
 }
 
 // On its stream, a part applies once the copy's playback reaches the owner's frame it was read at.

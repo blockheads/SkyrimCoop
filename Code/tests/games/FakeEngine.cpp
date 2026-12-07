@@ -848,8 +848,8 @@ void FakeEngine::StopRiding(uint32_t aRider, uint32_t aMode, uint32_t aFrames) n
         DismountIn[aRider] = aFrames;
         return;
     }
-    // 40352: sit state 4, ActionActivate (with no clip of the ride's left, the default state; a copy hears it), then
-    // forced: sit state 0 with no action, FinishDismount (38696), Detach.
+    // 40352: sit state 4, ActionActivate (with no clip of the ride's left, the default state; a copy hears it; refused
+    // mid get-on), then forced: sit state 0 with no action, FinishDismount (38696: the flag off both), Detach.
     if (!Actors.at(aRider).Copy && !LeftInGetOnPose.contains(aRider))
     {
         SetSitState(aRider, ::ReplayState::kSitWantsToStand);
@@ -858,8 +858,10 @@ void FakeEngine::StopRiding(uint32_t aRider, uint32_t aMode, uint32_t aFrames) n
         exit.EventName = "IdleForceDefaultState";
         exit.TargetId = Mounts.at(aRider);
         PerformAnimation(aRider, exit);
-        SetSitState(aRider, 0);
     }
+    SetSitState(aRider, 0);
+    GettingOnOff.erase(aRider);
+    GettingOnOff.erase(Mounts.at(aRider));
     EndRide(aRider);
 }
 

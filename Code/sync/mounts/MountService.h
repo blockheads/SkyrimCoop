@@ -68,7 +68,7 @@ private:
     void ReleaseMount(uint32_t aFormId) noexcept;
     void LeaveBoard() noexcept;
     std::vector<uint32_t> ApplyRide(uint32_t aId, const std::string& acBytes) noexcept;
-    // Our player off its refused ride, once its get-on is over.
+    // Our player off a ride the host refused or ended, once its get-on is over.
     void EndRefusedRide() noexcept;
     // Any rider's Detach empties its mount's one slot: the driver still on holds it again.
     void KeepDriverOn(const DismountEvent& acEvent) noexcept;
@@ -84,7 +84,7 @@ private:
     std::unordered_map<uint32_t, uint32_t> m_pendingRides; // mount -> rider session ids, heard before both copies were made
     uint32_t m_boardedMount{};  // session id: our player rides along on it
     uint32_t m_boardingMount{}; // session id: asked the host for a seat on it
-    bool m_refusedRide{};       // our player's ride was refused while it got on: off once on
+    bool m_refusedRide{};       // our player's ride the host refused or ended: off once its get-on is over
     std::unordered_map<uint32_t, uint32_t> m_drivers; // mount -> its driver, session ids
     std::unordered_set<uint32_t> m_dueRides; // session ids: a Ride part waiting for its copy's stream
 

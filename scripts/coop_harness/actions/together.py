@@ -92,6 +92,9 @@ class TogetherActions:
                               for direction in ("dport", "sport")]]
             for command in commands:
                 if (result := ctx.sudo(*prefix, *command)).returncode != 0:
+                    for undo, undo_prefix in (("coop2-host", []), ("coop2-ns", inside), ("lo", inside)):
+                        ctx.sudo(*undo_prefix, "tc", "qdisc", "del", "dev", undo, "root")  # none half on
+                    ctx.LINE_DELAY = 0
                     raise ctx.failure(f"line_delay: {device}: {result.stderr.strip()}")
         ctx.LINE_DELAY = ms or jitter_ms
         return {"delay_ms": ms, "jitter_ms": jitter_ms}

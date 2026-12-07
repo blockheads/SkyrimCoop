@@ -259,15 +259,13 @@ class MountsActions:
         ctx.tap_key(instance, ACTIVATE_KEY)
         ctx.wait_off(instance)
 
-    def ride_out(ctx, instance, least=300):
+    def ride_out(ctx, instance, horse, least=300):
         """That game's riding player rides `least` units along the first bearing clear at a horse's knee and chest height
         (a rider's own rays pass over fences; rays from its feet hit the horse), as a player rides out of a stall:
         Actor::Dismount (37906) refuses a player whose dismount spot is walled in."""
         start = ctx.my_position(instance)
         heading = math.degrees((ctx.actor_state(instance, 0x14).get("placement") or {}).get("rotation", [0, 0, 0])[2])
-        world = (ctx.game(instance).read_status() or {}).get("world") or {}
-        horse = next(int(form) for form, row in world.items() if (row.get("placement") or {}).get("ridden"))
-        feet = (ctx.actor_state(instance, horse).get("placement") or {}).get("position")
+        feet = (ctx.actor_state(instance, ctx.resolve(horse, instance)).get("placement") or {}).get("position")
 
         def hit(bearing, height):
             way = (math.sin(math.radians(bearing)), math.cos(math.radians(bearing)))

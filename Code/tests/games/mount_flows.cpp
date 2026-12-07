@@ -1022,12 +1022,17 @@ SCENARIO("A ride its game could not take ends there too: its player gets off", "
 {
     // The guest's game alone refuses the horse (a summon to it): the claim comes straight back, the host ends the ride
     // (HostClaims::OnEnded), and the guest's player, seated already, gets off.
+    // Its get-on still running when the host's word comes: off once it is over, never in the get-on pose (mounts.md).
     HorseParty ride;
+    ride.guest.GetOnFrames = 30;
+    ride.guest.GetOnPairTailFrames = 20;
     ride.guest.Actors.at(ride.copy).Commander = FakeEngine::kPlayer;
     ride.GuestRides();
     ride.party.Until([&] { return ride.guest.IsPlayerMounted(); }, "the guest's player gets on");
-    ride.party.Until([&] { return !ride.guest.IsPlayerMounted(); }, "the guest's player is off it");
+    ride.party.Until([&] { return !ride.guest.IsPlayerMounted(); }, "the guest's player is off it", {}, nullptr, std::chrono::seconds(5));
     ride.party.Until([&] { return Owns(ride.party.Host(), ride.horse); }, "the host's game has it");
+    CHECK_FALSE(ride.guest.LeftInGetOnPose.contains(FakeEngine::kPlayer));
+    CHECK(ride.guest.SitState(FakeEngine::kPlayer) == 0);
     CHECK(ride.guest.IsActorCopy(ride.copy));
 }
 

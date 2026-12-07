@@ -179,7 +179,8 @@ ActorStateService::Applied ActorStateService::TryApply(uint32_t aId) noexcept
     // In its pair still: its own KillMoveEnd ends it; looked at again in case that never comes.
     else if (!part.InKillMove && cFields.InKillMove && !cFields.Dead)
         applied.Done = false;
-    if (ActorStateRules::WaitsToStand(part.Flags1, cFields.Flags1, cPlayback.has_value()))
+    if (ActorStateRules::WaitsToStand(part.Flags1, cFields.Flags1, cPlayback.has_value(),
+                                      cAwaitingPoint || m_world.GetGraphStreams().Held(cFormId)))
         applied.Done = false;
     return applied;
 }

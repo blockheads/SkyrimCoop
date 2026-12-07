@@ -431,7 +431,10 @@ void MountService::OnNotifyDismount(const NotifyDismount& acMessage) noexcept
     // Our player's ride ended by the host's word with our player still on it (this game could not take the horse:
     // HostClaims::OnEnded): off it too. Off already in a dismount of its own.
     if (acMessage.RiderId == m_characters.CharacterId() && cMountFormId && m_actorBridge.GetActorMount(m_playerBridge.GetPlayerFormId()) == cMountFormId)
-        m_playerBridge.PlayerStopRiding();
+    {
+        m_refusedRide = true;
+        EndRefusedRide();
+    }
 }
 
 void MountService::CarryMountTo(uint32_t aCellId, const glm::vec3& acPosition) noexcept

@@ -19,10 +19,12 @@ TEST_CASE("Each bit of a copy's actor state has one writer: the record, its owne
     CHECK(StandsWithOwner(0, 4u << 14, false) == 4u << 14);
     CHECK(StandsWithOwner(3u << 14, 4u << 14, true) == 4u << 14);
     // Off its stream, the record waits for it while the copy holds a sit state its owner has left.
-    CHECK(WaitsToStand(0, 4u << 14, false));
-    CHECK_FALSE(WaitsToStand(0, 4u << 14, true));
-    CHECK_FALSE(WaitsToStand(0, 0, false));
-    CHECK_FALSE(WaitsToStand(3u << 14, 4u << 14, false));
+    CHECK(WaitsToStand(0, 4u << 14, false, false));
+    CHECK_FALSE(WaitsToStand(0, 4u << 14, true, false));
+    CHECK_FALSE(WaitsToStand(0, 0, false, false));
+    CHECK_FALSE(WaitsToStand(3u << 14, 4u << 14, false, false));
+    // Standing already but held or awaiting its point: that point may carry its owner's older sit state.
+    CHECK(WaitsToStand(0, 0, false, true));
     CHECK(FromSnapshot2(kWantBlocking | 3u << 5 | kRecoilMask | cStaggered, 2u << 5) == (kRecoilMask | cStaggered | 2u << 5));
 }
 

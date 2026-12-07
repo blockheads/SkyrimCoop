@@ -189,15 +189,18 @@ the refusal, 23-40 ms after the activation (loopback): the player linked, its cl
 
 - Measured: 3 of 3 runs on loopback; twice the guest's player stood crouched (pelvis 0 above its feet) on both
   games, once its Activate landed after the host's ride reached it and it boarded as a passenger (a correct outcome).
-- Vanilla never ends a ride mid get-on: Dismount 37906 refuses while kGettingOnOffMount is set. So a refused ride now
-  waits for the get-on's end (`MountService::EndRefusedRide`, checked each frame while one waits): the loser gets on,
-  then off with its exit clip, and stands. A rider never linked (refused before 39669 linked it) has nothing to stop.
+- A player's own get-off never ends a ride mid get-on: Dismount 37906 refuses while kGettingOnOffMount is set (read).
+  The forced stops (38705's callers above: a fine, jail, a load) skip that gate; whether they can land mid get-on is
+  not read. So a ride the host refuses or ends now waits for the get-on's end (`MountService::EndRefusedRide`, checked
+  each frame while one waits; also `OnNotifyDismount`'s ride this game could not take): the loser gets on, then off,
+  and stands. A rider never linked (refused before 39669 linked it) has nothing to stop.
 - Measured (duo, 150 ms line, 2026-12-06): the flag alone is not enough. 42881 clears it while the rider's own pair clip
   still runs (the graph's `bIsSynced` true, sit state 3, `bIsRiding` true); stopped then, 40352's exit is refused the
   same way and the player stays crouched (3 of 3 runs). So the wait also covers the rider's pair clip (`bIsSynced`,
   `Actor::InPairClip`): `IsPlayerGettingOnOffMount` is the flag or that clip. Not the mount's: the horse copy's
-  `bIsSynced` follows the host's own ride and stayed on (a refused ride that never ended, 1 of 3). Inferred: the exit
-  action needs the pair instance over, as a kill move's pairedStop does; not yet read in IDA.
+  `bIsSynced` follows the host's own ride and stayed on (a refused ride that never ended, 1 of 3). Not read: which condition of
+  the idle tree or the graph refuses 40352's ActionActivate while the clip runs; measured only that it is refused while
+  `bIsSynced` is on and taken (as `IdleForceDefaultState`) once it is off.
 - The stop after the get-on (40352, mode 2): ActionActivate goes through as `IdleForceDefaultState` with sit state 4,
   then sit state 0 is forced with no action, FinishDismount (38696, read: places the rider, clears the flag, ends the
   interaction 41535) and Detach. Measured: the host's copy of the loser (on its stream, not held: `graph_stream`'s

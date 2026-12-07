@@ -243,7 +243,7 @@ def ride(ctx, user, ridden):
     ctx.use(user, ridden)  # a player's Activate: the mount clip plays out (the harness's activate skipped it)
     ctx.wait_seated(user)
     no_crime(ctx, before, f"[{name(user)}] riding the party's horse")
-    ctx.ride_out(user)  # the stable's horse walks into its stall, where no dismount fits (mounts.md)
+    ctx.ride_out(user, ridden)  # the stable's horse walks into its stall, where no dismount fits (mounts.md)
     ctx.get_off(user)
 
 
