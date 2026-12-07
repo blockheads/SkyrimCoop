@@ -61,7 +61,7 @@ NOT-ACTOR / UNSURE. "guard" = the ownership test the caller makes before the cal
 |---|---|---|
 | IsAnimationGraphReady | READ | const |
 | SaveActorGraphState | READ | const |
-| LoadActorGraphState | COPY | comment ("loading it into a copy"); no caller in Code/sync |
+| LoadActorGraphState | COPY, done (3c) | comment ("loading it into a copy"); no caller in Code/sync (GameTests only) |
 | GetActorLatestAnimation | READ | const |
 
 ### animation/IAnimationBody.h
@@ -195,10 +195,10 @@ The Filters' callbacks take actor ids from the engine (not port calls into it).
 |---|---|---|
 | MoveActorTo | EITHER (copy follows owner; own player, mount, taken-back NPC) | copy characters/CharacterServicePlacement.cpp:86,148, Spawn :170; own travel/TravelService.cpp:240 (0x14), mounts/MountService.cpp:487 (guard :484), Placement :55 from combat/HostTakeBacks.cpp:64 |
 | SetActorRotation | EITHER (same callers) | copy Placement :87, Spawn :171; own Placement :56 (HostTakeBacks.cpp:64) |
-| ApplyRemoteMovement | COPY | movement/MovementService.cpp:187,244,294 (view :196) |
+| ApplyRemoteMovement | COPY, done (3c) | movement/MovementService.cpp:187,244,294 (view :196) |
 | GetActorPosition, IsKnockedDown, IsLyingInRagdoll, IsOnGround, CapsuleCollides, BodiesLayer, GraphsStepPhysics, GetActorRotation, GetActorParentCellFormId, GetActorWorldSpaceFormId, IsActorCellAttached | READ | const |
-| SetCapsuleCollision | COPY | comment; MovementService.cpp:287 |
-| SetCopyPhysics | COPY | comment; MovementService.cpp:292 |
+| SetCapsuleCollision | COPY, done (3c) | comment; MovementService.cpp:287 |
+| SetCopyPhysics | COPY, done (3c) | comment; MovementService.cpp:292 |
 
 ### ports/IPlayerBridge.h (the id is another actor; the player itself is always own)
 | method | class | evidence |
@@ -402,7 +402,7 @@ No test on the sending side: SpeechService.cpp:35, :77 send for any actor with a
 |---|---|---|
 | MovementService.cpp:62 BySession<Remote,Interp,RemoteAnim> | snapshot points for a copy | none |
 | MovementService.cpp:127 view<Local,LocalAnim,FormId> | own snapshots sent | none |
-| MovementService.cpp:196 view<Remote,Interp> | copies driven | ApplyRemoteMovement:187,244,294, ActorFinishDismount:248, SetCapsuleCollision:287, SetCopyPhysics:292 |
+| MovementService.cpp:196 view<Remote,Interp> (+ `Copy()`, 3c) | copies driven | ApplyRemoteMovement:187,244,294, ActorFinishDismount:248, SetCapsuleCollision:287, SetCopyPhysics:292 |
 | MovementService.cpp:298 view<Remote,RemoteAnim,FormId> | copies replayed | AnimationSystem::Update: every IAnimationBody acting call |
 
 ### physics (5 sites; 0 here: bodies are phase 6)
@@ -428,7 +428,7 @@ No test on the sending side: SpeechService.cpp:35, :77 send for any actor with a
 | interface | READ | OWNED | COPY | EITHER | UNSURE | NOT-ACTOR |
 |---|---|---|---|---|---|---|
 | IActorState | 7 | 0 | 8 | 1 | 0 | 0 |
-| IActorAnimation | 3 | 0 | 1 | 0 | 0 | 0 |
+| IActorAnimation | 3 | 0 | 1 (done) | 0 | 0 | 0 |
 | IAnimationBody | 13 | 0 | 13 (YieldPair also needs an OWNED) | 2 | 0 | 1 |
 | IActorIdentity | 26 | 1 | 24 | 7 | 2 | 1 |
 | IActorCombat | 6 | 8 (6 done; 2 with 3d) | 3 (done) | 0 | 0 | 0 |
@@ -437,7 +437,7 @@ No test on the sending side: SpeechService.cpp:35, :77 send for any actor with a
 | IDialogueBridge | 1 | 0 | 0 | 1 | 0 | 1 |
 | IActorItems | 3 | 0 | 2 | 0 | 0 | 0 |
 | IActorMagic | 6 | 0 | 8 (4 by intent, unguarded) | 1 | 2 | 1 |
-| IActorMovement | 11 | 0 | 3 | 2 | 0 | 0 |
+| IActorMovement | 11 | 0 | 3 (done) | 2 | 0 | 0 |
 | IPlayerBridge | 0 | 1 | 3 | 0 | 1 | 3 |
 | IHostEngine | 1 | 0 | 3 | 0 | 1 | 3 |
 | IGuestEngine | 0 | 0 | 0 | 0 | 0 | 6 |

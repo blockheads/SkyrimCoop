@@ -43,7 +43,7 @@ struct FakeAnimationBody final : IAnimationBody
             it->second.LatestAnimation = acAction;
     }
     bool LoadGraphStateFlags(uint32_t aFormId, const std::string& acState) noexcept override { return Engine.LoadGraphStateFlags(aFormId, acState); }
-    bool LoadGraphState(uint32_t aFormId, const std::string& acState) noexcept override { return Engine.LoadActorGraphState(aFormId, acState); }
+    bool LoadGraphState(uint32_t aFormId, const std::string& acState) noexcept override { return Engine.LoadActorGraphStateOf(aFormId, acState); }
     std::shared_ptr<std::atomic<bool>> RequestClips(uint32_t aFormId, const std::string& acEvent) noexcept override
     {
         return Engine.RequestActionClips(aFormId, acEvent);

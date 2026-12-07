@@ -184,7 +184,10 @@ void MovementService::HoldCopy(entt::entity aEntity, uint32_t aFormId) const noe
     const float cAt[3]{at.x, at.y, at.z};
     const float cRotation[3]{rotation.x, rotation.y, rotation.z};
     const CopyMove cMove = CopyStep::Hold(m_actorBridge.IsLyingInRagdoll(aFormId), m_actorBridge.GetActorMount(aFormId) != 0);
-    m_actorBridge.ApplyRemoteMovement(aFormId, cAt, cRotation, 0.f, cMove);
+    if (const auto cCopy = m_actorBridge.Copy(aFormId))
+        m_actorBridge.ApplyRemoteMovement(*cCopy, cAt, cRotation, 0.f, cMove);
+    else
+        spdlog::debug("Movement: {:X} is not a copy, not held", aFormId);
 }
 
 void MovementService::RunRemoteUpdates() noexcept
@@ -241,7 +244,10 @@ void MovementService::RunRemoteUpdates() noexcept
             if (cSit == ReplayState::kSitSeated)
             {
                 const float cHere[3]{position.x, position.y, position.z};
-                m_actorBridge.ApplyRemoteMovement(pFormIdComponent->Id, cHere, cHere, 0.f, CopyMove::Leave);
+                if (const auto cCopy = m_actorBridge.Copy(pFormIdComponent->Id))
+                    m_actorBridge.ApplyRemoteMovement(*cCopy, cHere, cHere, 0.f, CopyMove::Leave);
+                else
+                    spdlog::debug("Movement: {:X} is not a copy, its seat not kept", pFormIdComponent->Id);
                 continue;
             }
             if (cSit == ReplayState::kSitWantsToStand)
@@ -283,15 +289,21 @@ void MovementService::RunRemoteUpdates() noexcept
             const CopyMove cMove = CopyStep::Choose(!cPlace, cOwnerOnGround, cOwnerCollides, at, position);
             const float cPosition[3]{position.x, position.y, position.z};
             const float cRotation[3]{rotation.x, rotation.y, rotation.z};
+            const auto cCopy = m_actorBridge.Copy(pFormIdComponent->Id);
+            if (!cCopy)
+            {
+                spdlog::debug("Movement: {:X} is not a copy, its owner's movement not applied", pFormIdComponent->Id);
+                continue;
+            }
             // Its capsule collides as its owner's: in furniture it does not, else physics pushes it out (actor-movement.md).
-            m_actorBridge.SetCapsuleCollision(pFormIdComponent->Id, cOwnerCollides);
+            m_actorBridge.SetCapsuleCollision(*cCopy, cOwnerCollides);
             // Its bodies and graphs as its owner's: seated, its bodies take the crosshair (re/systems/dialogue.md).
             if (!cOwnerLies)
             {
                 const auto& cOwner = tick >= second.Tick ? second : first;
-                m_actorBridge.SetCopyPhysics(pFormIdComponent->Id, cOwner.BodiesLayer, cOwner.GraphsStepPhysics);
+                m_actorBridge.SetCopyPhysics(*cCopy, cOwner.BodiesLayer, cOwner.GraphsStepPhysics);
             }
-            m_actorBridge.ApplyRemoteMovement(pFormIdComponent->Id, cPosition, cRotation, second.Direction, cMove);
+            m_actorBridge.ApplyRemoteMovement(*cCopy, cPosition, cRotation, second.Direction, cMove);
         }
     }
 

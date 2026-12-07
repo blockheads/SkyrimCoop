@@ -27,11 +27,11 @@ void SkyrimBridge::SetActorRotation(uint32_t aFormId, float aX, float aZ) noexce
         pActor->SetRotation(aX, 0.f, aZ);
 }
 
-bool SkyrimBridge::ApplyRemoteMovement(uint32_t aFormId, const float aPosition[3],
+bool SkyrimBridge::ApplyRemoteMovement(const CopyActor& acCopy, const float aPosition[3],
     const float aRotation[3], float aDirection, CopyMove aMove) noexcept
 {
-    Breadcrumbs::Record("ApplyRemoteMovement", aFormId);
-    auto* actor = GetActor(aFormId);
+    Breadcrumbs::Record("ApplyRemoteMovement", acCopy.FormId());
+    auto* actor = GetActor(acCopy.FormId());
     if (!actor) return false;
     NiPoint3 position;
     position.x = aPosition[0];
@@ -89,9 +89,9 @@ bool SkyrimBridge::CapsuleCollides(uint32_t aFormId) const noexcept
     return !pActor || pActor->CapsuleCollides();
 }
 
-void SkyrimBridge::SetCapsuleCollision(uint32_t aFormId, bool aCollides) noexcept
+void SkyrimBridge::SetCapsuleCollision(const CopyActor& acCopy, bool aCollides) noexcept
 {
-    if (Actor* pActor = GetActor(aFormId); pActor && pActor->GetExtension()->IsCopy())
+    if (Actor* pActor = GetActor(acCopy.FormId()))
         pActor->SetCapsuleCollision(aCollides);
 }
 
@@ -108,11 +108,11 @@ bool SkyrimBridge::GraphsStepPhysics(uint32_t aFormId) const noexcept
     return !pActor || ::GraphsStepPhysics(*pActor).value_or(true);
 }
 
-void SkyrimBridge::SetCopyPhysics(uint32_t aFormId, uint8_t aBodiesLayer, bool aGraphsStep) noexcept
+void SkyrimBridge::SetCopyPhysics(const CopyActor& acCopy, uint8_t aBodiesLayer, bool aGraphsStep) noexcept
 {
     // Not while those bodies are its own ragdoll's (ReplayState::TakesOwnerBodies).
-    Actor* pActor = GetActor(aFormId);
-    if (!pActor || !pActor->GetExtension()->IsCopy())
+    Actor* pActor = GetActor(acCopy.FormId());
+    if (!pActor)
         return;
     const bool cDying = pActor->IsDead() ||
                         ReplayState::PoseHeld(World::FrameTick(), pActor->GetExtension()->PoseHeldUntil.load(std::memory_order_relaxed), false);
@@ -122,7 +122,7 @@ void SkyrimBridge::SetCopyPhysics(uint32_t aFormId, uint8_t aBodiesLayer, bool a
         SetGraphsStepPhysics(*pActor, false);
     // Linked to a mount, its bodies take the mount's collision group, as its owner's do (SeatRider 40358): in its own
     // group the horse climbed onto them and slid 70 units off (player-mount.md).
-    pActor->SetBodiesLayer(aBodiesLayer, GetActor(GetActorMount(aFormId)));
+    pActor->SetBodiesLayer(aBodiesLayer, GetActor(GetActorMount(acCopy.FormId())));
     if (aGraphsStep)
         SetGraphsStepPhysics(*pActor, true);
 }
