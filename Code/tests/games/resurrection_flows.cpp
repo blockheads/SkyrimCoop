@@ -1,4 +1,3 @@
-#include "Party.h"
 #include "Fixtures.h"
 
 #include <actorstate/DeathActions.h>
@@ -12,9 +11,6 @@
 
 namespace
 {
-constexpr uint32_t kSmoke = 0x31D2E;
-constexpr uint32_t kGuard = 0x1A67C;
-
 uint32_t SessionOf(World& aGame, uint32_t aFormId)
 {
     for (auto&& [cEntity, form, copy] : aGame.view<FormIdComponent, RemoteComponent>().each())
@@ -164,11 +160,8 @@ SCENARIO("A copy's refused resurrection follows its owner's confirmed revival",
     ResurrectOwner(false, true);
 }
 
-SCENARIO("A resurrected NPC copy draws and attacks on its living graph", "[death][resurrect-animation]")
+SCENARIO_METHOD(PartyOfTwo<>, "A resurrected NPC copy draws and attacks on its living graph", "[death][resurrect-animation]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     uint32_t guard = 0;
     party.As(party.Host(), [&] { guard = host.LoadNpc(kGuard, kSmoke, {}); });
     party.Until([&] { return guest.CopiesOf(kGuard).size() == 1 && OwnerReady(party.Host(), guard); },
@@ -199,11 +192,8 @@ SCENARIO("A resurrected NPC copy draws and attacks on its living graph", "[death
 }
 
 // Scenario reanimated-npc-stands-on-copies: a Reanimate effect raises the owner with no death event or Resurrect.
-SCENARIO("A reanimated NPC's copy comes up alive with its owner and dies again with it", "[death][reanimate]")
+SCENARIO_METHOD(PartyOfTwo<>, "A reanimated NPC's copy comes up alive with its owner and dies again with it", "[death][reanimate]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     uint32_t guard = 0;
     party.As(party.Host(), [&] { guard = host.LoadNpc(kGuard, kSmoke, {}); });
     party.Until([&] { return guest.CopiesOf(kGuard).size() == 1 && OwnerReady(party.Host(), guard); },
@@ -249,11 +239,8 @@ SCENARIO("A guest joining while an NPC is reanimated gets a reanimated copy", "[
 }
 
 // ReanimateEffect::Start's no-ragdoll branch calls 38820 at once: the death and the reanimation in one owner update.
-SCENARIO("An NPC reanimated in the update it died in comes back up on its copy", "[death][reanimate]")
+SCENARIO_METHOD(PartyOfTwo<>, "An NPC reanimated in the update it died in comes back up on its copy", "[death][reanimate]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     uint32_t guard = 0;
     party.As(party.Host(), [&] { guard = host.LoadNpc(kGuard, kSmoke, {}); });
     party.Until([&] { return guest.CopiesOf(kGuard).size() == 1 && OwnerReady(party.Host(), guard); },

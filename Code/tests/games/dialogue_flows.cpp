@@ -5,7 +5,6 @@
 #include <cmath>
 #include <dialogue/DialogueService.h>
 #include <core/MenuEvent.h>
-#include "Party.h"
 #include "Fixtures.h"
 #include <core/SessionNoticeEvent.h>
 #include <Messages/NotifyChatMessageBroadcast.h>
@@ -14,8 +13,6 @@
 
 namespace
 {
-constexpr uint32_t kSmoke = 0x00031D2E;
-constexpr uint32_t kGuard = 0x0001A67C;
 constexpr uint32_t kFoe = 0x000A2C8E; // Lydia
 const IDialogueBridge::Option kNews{.Topic = 0x1001, .Info = 0x2001, .Text = "What's the news?"};
 const IDialogueBridge::Option kGoodbye{.Topic = 0x1002, .Info = 0x2002, .Text = "Goodbye."};
@@ -60,11 +57,8 @@ void Topics(World& aGame)
 }
 } // namespace
 
-SCENARIO("A guest talks to a host NPC: the host's game runs the conversation, the guest picks its lines", "[dialogue]")
+SCENARIO_METHOD(PartyOfTwo<>, "A guest talks to a host NPC: the host's game runs the conversation, the guest picks its lines", "[dialogue]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     Topics(party.Host());
     Topics(party.Guest());
     FakeDialogue& hostTalk = Dialogue(party.Host());
@@ -126,11 +120,8 @@ SCENARIO("A guest talks to a host NPC: the host's game runs the conversation, th
 }
 
 // dialogue-options-are-the-hosts: a guest's pick reads in every game's chat under the picker's name.
-SCENARIO("A guest's pick is named in every game's chat with the guest's name", "[dialogue]")
+SCENARIO_METHOD(PartyOfTwo<>, "A guest's pick is named in every game's chat with the guest's name", "[dialogue]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     Topics(party.Host());
     Topics(party.Guest());
     FakeDialogue& guestTalk = Dialogue(party.Guest());
@@ -519,11 +510,8 @@ SCENARIO("A picked barter line opens only the trader's game and its Speech stays
     CHECK(other.RewardExperience[17] == 0.f);
 }
 
-SCENARIO("The host's own pick runs its fragment for its player", "[dialogue][rewards]")
+SCENARIO_METHOD(PartyOfTwo<>, "The host's own pick runs its fragment for its player", "[dialogue][rewards]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     Topics(party.Host());
     Topics(party.Guest());
     auto& talk = Dialogue(party.Host());
@@ -781,11 +769,8 @@ SCENARIO("A guest's crosshair takes an NPC copy seated in its furniture, as the 
     CHECK(guest.CrosshairTakes(cCopy));
 }
 
-SCENARIO("A guest talks to an NPC with nothing to say: the host's game opens nothing, and the guest is told", "[dialogue]")
+SCENARIO_METHOD(PartyOfTwo<>, "A guest talks to an NPC with nothing to say: the host's game opens nothing, and the guest is told", "[dialogue]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     Topics(party.Host());
     Topics(party.Guest());
     FakeDialogue& hostTalk = Dialogue(party.Host());
@@ -842,11 +827,8 @@ SCENARIO("A guest talks to an NPC from behind it: its body turns to the guest, o
     party.Until([&] { return cBehind(guest.Actors.at(cCopy).Rotation[2]); }, "the copy turns with it", cHeadings);
 }
 
-SCENARIO("A player's character offers no prompt to the other players, on every game", "[dialogue][copies][crosshair]")
+SCENARIO_METHOD(PartyOfTwo<>, "A player's character offers no prompt to the other players, on every game", "[dialogue][copies][crosshair]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     Topics(party.Host());
     Topics(party.Guest());
     FakeDialogue& hostTalk = Dialogue(party.Host());
@@ -1009,11 +991,8 @@ SCENARIO("A guest's goodbye with an end script (Follow me): the conversation end
 
 // follower-hireling: the guest's menu opened on its copy, the copy's refused greeting armed nothing (measured), and the
 // list held for the party's showed with no voice ready: the SWF took no pick (dialogue.md, "A held list's voice ready").
-SCENARIO("A guest's menu takes a pick once the party's list shows, though its copy's greeting armed nothing", "[dialogue]")
+SCENARIO_METHOD(PartyOfTwo<>, "A guest's menu takes a pick once the party's list shows, though its copy's greeting armed nothing", "[dialogue]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     Topics(party.Host());
     Topics(party.Guest());
     FakeDialogue& hostTalk = Dialogue(party.Host());
@@ -1034,11 +1013,8 @@ SCENARIO("A guest's menu takes a pick once the party's list shows, though its co
 
 // dialogue-question-answered-by-who-can: the guest's own engine ended its copy's line, showed nothing new (the menu held
 // the party's list) and its voice ready locked the menu for 750 ms: the guest's E went nowhere.
-SCENARIO("A guest's engine ending its copy's line leaves the party's list taking picks", "[dialogue]")
+SCENARIO_METHOD(PartyOfTwo<>, "A guest's engine ending its copy's line leaves the party's list taking picks", "[dialogue]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     Topics(party.Host());
     Topics(party.Guest());
     FakeDialogue& hostTalk = Dialogue(party.Host());
@@ -1121,11 +1097,8 @@ SCENARIO("A topic's other line that changes the guest's rows refills its menu", 
 
 // dialogue-refused-start: the guest's copy holds its owner's fight (copy combat groups), and its engine's activation
 // ignores an actor in combat (24715 at 0x1403c08c9), as the host's does: no ask, no menu, the host's game stays out.
-SCENARIO("A guest talking to the copy of a fighting NPC starts nothing, as the host's player talking to it", "[dialogue]")
+SCENARIO_METHOD(PartyOfTwo<>, "A guest talking to the copy of a fighting NPC starts nothing, as the host's player talking to it", "[dialogue]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     Topics(party.Host());
     Topics(party.Guest());
     FakeDialogue& hostTalk = Dialogue(party.Host());
@@ -1162,11 +1135,8 @@ SCENARIO("A guest talking to the copy of a fighting NPC starts nothing, as the h
 // dialogue-lucan-claw-under-stress (measured 2026-12-04): the host's E landed after its engine started the guest's
 // conversation and before the open told its service of it: the host's engine talked again (Lucan's greeting said
 // twice) and no menu opened.
-SCENARIO("The host talking as a guest's conversation starts joins it", "[dialogue]")
+SCENARIO_METHOD(PartyOfTwo<>, "The host talking as a guest's conversation starts joins it", "[dialogue]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     Topics(party.Host());
     Topics(party.Guest());
     FakeDialogue& hostTalk = Dialogue(party.Host());
@@ -1187,11 +1157,8 @@ SCENARIO("The host talking as a guest's conversation starts joins it", "[dialogu
 
 // A skipped show's voice ready inside a running lock would restart it: a press just after the first lock's end is lost
 // on a list that did not change (DialogueMenu.as StartProgressTimer clears and restarts its interval).
-SCENARIO("A guest's engine ending its copy's line during the menu's lock leaves the lock's end where it was", "[dialogue]")
+SCENARIO_METHOD(PartyOfTwo<>, "A guest's engine ending its copy's line during the menu's lock leaves the lock's end where it was", "[dialogue]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     Topics(party.Host());
     Topics(party.Guest());
     FakeDialogue& guestTalk = Dialogue(party.Guest());

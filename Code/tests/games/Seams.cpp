@@ -174,11 +174,9 @@ public:
             if (engine.IsAnimationGraphReady(form.Id) && engine.Actors.at(form.Id).GraphUpdating && !aWorld.all_of<WaitingFor3D>(cEntity))
             {
                 auto& step = engine.Actors.at(form.Id).Replay;
-                RunAnimationReplayStep(step, [&](const AnimationVariables& acVariables) {
-                    engine.LoadReplayVariables(form.Id, acVariables);
-                }, [&] {
-                    if (step.Action.Variables.GraphRandom)
-                        engine.Actors.at(form.Id).GraphRandom = step.Action.Variables.GraphRandom;
+                RunAnimationReplayStep(step, [&] {
+                    if (step.Action.GraphRandom)
+                        engine.Actors.at(form.Id).GraphRandom = step.Action.GraphRandom;
                     return engine.PlayReplayed(form.Id, step.Action);
                 });
             }

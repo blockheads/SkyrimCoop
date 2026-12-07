@@ -119,7 +119,7 @@ bool HostArrivals::At(const NotifyPartyTravel& acPlace, const EnterCellRequest& 
         return !acPlace.WorldSpaceId && acArrival.CellId == acPlace.CellId;
     return acArrival.WorldSpaceId == acPlace.WorldSpaceId &&
            GridCellCoords::IsCellInGridCell(GridCellCoords::CalculateGridCellCoords(acArrival.Position),
-                                            GridCellCoords::CalculateGridCellCoords(acPlace.Position), false);
+                                            GridCellCoords::CalculateGridCellCoords(acPlace.Position));
 }
 
 void HostArrivals::BringToParty(ConnectionId_t aPlayer) noexcept
@@ -165,7 +165,7 @@ bool HostArrivals::InHostGrid(const Vector3_NetQuantize& acPosition) const noexc
     if (!cpRecord || cHostPlace == m_places.end() || !cHostPlace->second.WorldSpaceId)
         return true;
     return GridCellCoords::IsCellInGridCell(GridCellCoords::CalculateGridCellCoords(acPosition),
-                                            GridCellCoords::CalculateGridCellCoords(cpRecord->Position), false);
+                                            GridCellCoords::CalculateGridCellCoords(cpRecord->Position));
 }
 
 std::optional<NotifyPartyTravel> HostArrivals::CharacterPlace(uint32_t aSessionId) const noexcept

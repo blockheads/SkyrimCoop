@@ -72,9 +72,8 @@ extern "C" __declspec(dllexport) bool SkyrimCoop_Unload()
     CoopSkse::HandOffJit(); // Only the patches just restored branched into it.
     Profile::Stop(); // its threads run our code
 
-    // Our threads: the hang watchdog (crash handler), the network library's, spdlog's flusher.
+    // Our threads: the hang watchdog (crash handler), spdlog's flusher.
     g_plugin.reset();
-    Net::ShutdownNetworkWorkers();
     spdlog::info("Hot reload: unloaded");
     spdlog::shutdown();
     return true;

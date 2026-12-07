@@ -1,5 +1,5 @@
 #include "FakeWait.h"
-#include "Party.h"
+#include "Fixtures.h"
 #include <join/GameLoadedEvent.h>
 #include <Messages/WaitMessages.h>
 
@@ -7,8 +7,7 @@ namespace
 {
 void Plugins(FakeEngine& aEngine)
 {
-    aEngine.Actors.at(FakeEngine::kPlayer).Cell = 0x00031D2E;
-    aEngine.LoadCell(0x00031D2E);
+    PlayerCell(aEngine, 0x00031D2E);
     aEngine.Calendar.TimeScale = 0;
     aEngine.Calendar.Time = 22.5f;
 }

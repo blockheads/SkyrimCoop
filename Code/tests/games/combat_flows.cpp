@@ -1,13 +1,10 @@
 // Combat across games: a hit on another game's actor is a request its owner applies, with the kill credited to
 // the attacker (ActorValueService); a projectile replays from the shooter's copies (CombatService).
-#include "Party.h"
 #include "Fixtures.h"
 #include <actorstate/AiStateChangeEvent.h>
 
 namespace
 {
-constexpr uint32_t kSmoke = 0x00031D2E;
-constexpr uint32_t kGuard = 0x0001A67C;
 constexpr uint32_t kFirebolt = 0x0001C789;
 constexpr uint32_t kFollower = 0x000A2C8E; // Lydia
 constexpr uint32_t kFireboltProjectile = 0x0010FBED;
@@ -19,12 +16,8 @@ constexpr uint32_t kSinkhole = 0x0009C5E1; // another interior
 
 } // namespace
 
-SCENARIO("A guest's sword on a host NPC: the host's game applies it, and the kill is the guest's", "[combat]")
+SCENARIO_METHOD(PartyOfTwo<>, "A guest's sword on a host NPC: the host's game applies it, and the kill is the guest's", "[combat]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
-
     uint32_t guard = 0;
     party.As(party.Host(), [&] { guard = host.LoadNpc(kGuard, kSmoke, {30.f, 40.f, 0.f}); });
     party.Until([&] { return guest.CopiesOf(kGuard).size() == 1 && PlayerCopy(host) != 0; },
@@ -48,11 +41,8 @@ SCENARIO("A guest's sword on a host NPC: the host's game applies it, and the kil
     party.Agree("the guest's copy of the guard dies with it");
 }
 
-SCENARIO("A guest's fire bolt flies on the host's game", "[combat]")
+SCENARIO_METHOD(PartyOfTwo<>, "A guest's fire bolt flies on the host's game", "[combat]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return PlayerCopy(host) != 0; }, "the host's game has the guest's player");
 
     party.As(party.Guest(), [&] { guest.Shoots(FakeEngine::kPlayer, kFirebolt, kFireboltProjectile, {10.f, 20.f, 120.f}); });
@@ -67,11 +57,8 @@ SCENARIO("A guest's fire bolt flies on the host's game", "[combat]")
     THEN("the guest's own bolt is not sent back to it") CHECK(guest.Shots.size() == 1);
 }
 
-SCENARIO("A storm bolt a script casts from an activator shows on every game", "[combat]")
+SCENARIO_METHOD(PartyOfTwo<>, "A storm bolt a script casts from an activator shows on every game", "[combat]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return PlayerCopy(host) != 0 && PlayerCopy(guest) != 0; }, "each game has the other's player");
     const auto cShows = [](const FakeEngine& acEngine, const glm::vec3& acOrigin) {
         return std::ranges::any_of(acEngine.Shots, [&](const auto& acShot) {
@@ -104,12 +91,8 @@ SCENARIO("A storm bolt a script casts from an activator shows on every game", "[
     }
 }
 
-SCENARIO("A host NPC whose combat group targets a player is an enemy on that player's compass", "[combat][compass]")
+SCENARIO_METHOD(PartyOfTwo<>, "A host NPC whose combat group targets a player is an enemy on that player's compass", "[combat][compass]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
-
     uint32_t wolf = 0, follower = 0;
     party.As(party.Host(), [&] {
         wolf = host.LoadNpc(kGuard, kSmoke, {30.f, 40.f, 0.f});
@@ -151,12 +134,8 @@ SCENARIO("A host NPC whose combat group targets a player is an enemy on that pla
                 "the fight ends on both compasses");
 }
 
-SCENARIO("Copies of one host combat group hold one group on the guest's game", "[combat][copy-combat]")
+SCENARIO_METHOD(PartyOfTwo<>, "Copies of one host combat group hold one group on the guest's game", "[combat][copy-combat]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
-
     uint32_t first = 0, second = 0;
     party.As(party.Host(), [&] {
         first = host.LoadNpc(kGuard, kSmoke, {30.f, 40.f, 0.f});
@@ -187,12 +166,8 @@ SCENARIO("Copies of one host combat group hold one group on the guest's game", "
                 "the fight ends: the copies leave the group");
 }
 
-SCENARIO("A player's copy is in combat while its player's own group holds enemies", "[combat][copy-combat]")
+SCENARIO_METHOD(PartyOfTwo<>, "A player's copy is in combat while its player's own group holds enemies", "[combat][copy-combat]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
-
     uint32_t guard = 0;
     party.As(party.Host(), [&] { guard = host.LoadNpc(kGuard, kSmoke, {30.f, 40.f, 0.f}); });
     party.Until([&] { return guest.CopiesOf(kGuard).size() == 1 && PlayerCopy(guest) != 0; }, "each game has the other's actors");
@@ -212,12 +187,8 @@ SCENARIO("A player's copy is in combat while its player's own group holds enemie
     party.Until([&] { return guest.GetActorAiFields(PlayerCopy(guest)).CombatState == 0; }, "out of combat with its player");
 }
 
-SCENARIO("A player's copy is in combat while a group targets its player, with no group of its own", "[combat][copy-combat]")
+SCENARIO_METHOD(PartyOfTwo<>, "A player's copy is in combat while a group targets its player, with no group of its own", "[combat][copy-combat]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
-
     uint32_t wolf = 0;
     party.As(party.Host(), [&] { wolf = host.LoadNpc(kGuard, kSmoke, {30.f, 40.f, 0.f}); });
     party.Until([&] { return guest.CopiesOf(kGuard).size() == 1 && PlayerCopy(guest) != 0; }, "each game has the other's actors");

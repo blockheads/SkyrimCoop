@@ -79,11 +79,6 @@ class CrimeActions:
             time.sleep(every)
         return {"rows": rows, "stole_today": stole, "bounty": ctx.bounty_total()}
 
-    def make_angry(ctx, npc):
-        """Gives the host's `npc` kAngryWithPlayer, the state an NPC keeps from an earlier fight (crime.md)."""
-        ctx.crime_command("", "set_angry", actor=ctx.resolve(npc, "host"))
-        return ctx.witness_mood(npc)
-
     def use_up_warnings(ctx):
         """Spends the party's two theft warnings on the host: a seen theft then alarms and adds bounty at once (crime.md)."""
         ctx.crime_command("", "set_warnings", warnings=2)

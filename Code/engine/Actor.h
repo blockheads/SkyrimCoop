@@ -212,7 +212,6 @@ struct Actor : TESObjectREFR
     [[nodiscard]] bool IsDead() const noexcept;
     // It lies in its ragdoll, dead or knocked down (Actor::IsInRagdollState 37491): the engine keeps it on the ragdoll.
     [[nodiscard]] bool LiesInRagdoll() const noexcept;
-    [[nodiscard]] bool IsDragon() const noexcept;
     [[nodiscard]] bool IsPlayerSummon() const noexcept;
     [[nodiscard]] bool IsInCombat() const noexcept;
     [[nodiscard]] Actor* GetCombatTarget() const noexcept;

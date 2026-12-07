@@ -184,20 +184,6 @@ static nlohmann::json ActiveEffects(uint32_t aFormId)
     return effects;
 }
 
-// What the actor's animation graph holds right now (the variables the animation sync carries),
-// as opposed to "animation", which is the last action the mod recorded.
-static nlohmann::json GraphVariables(uint32_t aFormId)
-{
-    AnimationVariables variables;
-    World::Get().GetActorBridge().ActorSaveAnimationVariables(aFormId, variables);
-    auto bools = nlohmann::json::array();
-    for (const bool cValue : variables.Booleans)
-        bools.push_back(cValue);
-    return {{"booleans", bools},
-            {"integers", std::vector<uint32_t>(variables.Integers.begin(), variables.Integers.end())},
-            {"floats", std::vector<float>(variables.Floats.begin(), variables.Floats.end())}};
-}
-
 // Everything this game knows about one actor, for the desync checker (coop_test.py desync): the
 // harness pairs an owner's snapshot with its copy's in the other game and reports every field
 // that differs. Add a field here and it is checked automatically.
@@ -281,7 +267,7 @@ nlohmann::json ActorSnapshot(uint32_t aFormId)
                                {"race", actors.GetActorRaceFormId(aFormId)},
                                {"template_base", actors.GetActorNpcTemplateBaseFormId(aFormId)},
                                {"temporary_base", actors.IsActorNpcTemporary(aFormId)},
-                               {"mount", actors.IsActorMount(aFormId)}, {"dragon", actors.IsActorDragon(aFormId)}};
+                               {"mount", actors.IsActorMount(aFormId)}};
     if (const auto cLooks = EngineReads::GetBaseLooks(aFormId))
         identity.update({{"female", cLooks->Female}, {"weight", cLooks->Weight}, {"level", cLooks->Level}});
     // Its ragdoll now: how many bodies are in the physics world and awake, and the fastest one's speed (a body still
@@ -341,7 +327,6 @@ nlohmann::json ActorSnapshot(uint32_t aFormId)
         {"animation", {{"event", latest.EventName.c_str()}, {"target_event", latest.TargetEventName.c_str()},
                        {"action", latest.ActionId}, {"idle", latest.IdleId},
                        {"state1", latest.State1}, {"state2", latest.State2}}},
-        {"graph", GraphVariables(aFormId)},
         {"mod", mod},
         // AI runs only on the owner (a copy's is disabled), so this is shown, not compared.
         {"ai", {{"combat_target", actors.GetCombatTargetFormId(aFormId)}, {"killer", actors.GetKillerFormId(aFormId)},

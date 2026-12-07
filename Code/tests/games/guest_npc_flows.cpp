@@ -1,14 +1,12 @@
 // A guest's own NPCs (docs/design/copy-contract.md, "A guest's own NPCs"): each game's engine runs its NPCs' AI on its
 // own clock, so a guest's walks them where the host's does not (Skyrim 2026-11-09: Aela and Ria in the Whiterun market
 // on the guest, in Jorrvaskr on the host). A guest holds them, without AI or 3D, until the host spawns their copies.
-#include "Party.h"
 #include "Fixtures.h"
 
 #include <mounts/MountEvent.h>
 
 namespace
 {
-constexpr uint32_t kSmoke = 0x00031D2E;    // the cell everyone stands in
 constexpr uint32_t kSinkhole = 0x0009C5E1; // another interior, nobody's loaded
 constexpr uint32_t kRia = 0x0001A6D8;      // an NPC placed in kSinkhole (the same reference in every game)
 constexpr uint32_t kRiaBase = 0x0001A6D7;
@@ -29,13 +27,9 @@ void Settle(Party& aParty)
 }
 } // namespace
 
-SCENARIO("A guest's engine walks its own NPC to the party: the guest shows her only as the host's copy",
+SCENARIO_METHOD(PartyOfTwo<RiaInTheSinkhole>, "A guest's engine walks its own NPC to the party: the guest shows her only as the host's copy",
          "[copies][guest-own-npc]")
 {
-    Party party(1, RiaInTheSinkhole);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
-
     WHEN("the guest's engine walks its Ria to the party while the host's stays in the sinkhole")
     {
         party.As(party.Guest(), [&] { guest.NpcWalks(kRia, kSmoke, kBesideParty); });
@@ -98,11 +92,8 @@ SCENARIO("A guest's engine walks its own NPC to the party: the guest shows her o
     }
 }
 
-SCENARIO("A guest's own player and the horse it rides keep their AI", "[copies][guest-own-npc][mounts]")
+SCENARIO_METHOD(PartyOfTwo<>, "A guest's own player and the horse it rides keep their AI", "[copies][guest-own-npc][mounts]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     uint32_t horse = 0;
     party.As(party.Host(), [&] { horse = host.LoadNpc(kHorse, kSmoke); });
     party.Until([&] { return guest.CopiesOf(kHorse).size() == 1; }, "the guest has the host's horse");
@@ -137,11 +128,8 @@ SCENARIO("A guest joins with its own NPC already shown: it is hidden", "[copies]
 }
 
 // QueueReference (13057) of a reference whose job is still out only changes its priority (the PR 45 review).
-SCENARIO("The host's spawn lands while the guest's refused load is still out", "[copies][guest-own-npc]")
+SCENARIO_METHOD(PartyOfTwo<RiaInTheSinkhole>, "The host's spawn lands while the guest's refused load is still out", "[copies][guest-own-npc]")
 {
-    Party party(1, RiaInTheSinkhole);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.As(party.Guest(), [&] {
         guest.LoadsHeld = true;
         guest.Actors.at(kRia).Cell = kSmoke;

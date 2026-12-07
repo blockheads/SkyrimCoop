@@ -1,22 +1,19 @@
 // Player-made potions and poisons (docs/design/crafted-potions.md): each game makes its own form for one, the session
 // names it by its recipe, so it travels as any item does: to its brewer's copies, through chests, dropped, on a weapon.
 // A character record keeps them (join_flows.cpp).
-#include "Party.h"
 #include "Fixtures.h"
 
 #include <items/ContainerTransfers.h>
 
 namespace
 {
-constexpr uint32_t kSmoke = 0x00031D2E;
 constexpr uint32_t kChest = 0x0001A001; // a chest in kSmoke
 constexpr uint32_t kIronSword = 0x00012EB7;
 
 void Plugins(FakeEngine& aEngine)
 {
     aEngine.References[kChest] = {.Cell = kSmoke};
-    aEngine.Actors.at(FakeEngine::kPlayer).Cell = kSmoke;
-    aEngine.LoadCell(kSmoke);
+    PlayerCell(aEngine, kSmoke);
 }
 
 // Fortify Health, Restore Health, Damage Health (a poison): magnitude, area, duration, cost, effect.
@@ -81,11 +78,8 @@ void Transfer(World& aGame, uint32_t aItem, int32_t aCount)
 }
 } // namespace
 
-SCENARIO("A guest's brewed potion reaches its copy on the host, the host's own form for its recipe", "[items][potions]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A guest's brewed potion reaches its copy on the host, the host's own form for its recipe", "[items][potions]")
 {
-    Party party(1, Plugins);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return PlayerCopies(host).size() == 1 && PlayerCopies(guest).size() == 1; }, "each game has the other's player");
 
     // Each game numbers its created forms itself: the host brewed something else first.
@@ -102,11 +96,8 @@ SCENARIO("A guest's brewed potion reaches its copy on the host, the host's own f
     party.Agree("the games agree on the potions");
 }
 
-SCENARIO("A guest stores brewed potions in a chest; the host's game holds them and its player takes them", "[items][potions][container-transfer]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A guest stores brewed potions in a chest; the host's game holds them and its player takes them", "[items][potions][container-transfer]")
 {
-    Party party(1, Plugins);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return PlayerCopies(host).size() == 1; }, "the host has the guest's player");
 
     uint32_t brewed = 0;
@@ -131,11 +122,8 @@ SCENARIO("A guest stores brewed potions in a chest; the host's game holds them a
     party.Agree("the games agree on who carries the potions");
 }
 
-SCENARIO("A guest drops a brewed potion; the host's world makes it and its player picks it up", "[items][potions][loose]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A guest drops a brewed potion; the host's world makes it and its player picks it up", "[items][potions][loose]")
 {
-    Party party(1, Plugins);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.As(party.Host(), [&] { host.PlayerBrews(Restore(), 1); });
     Inventory::Entry potion;
     party.As(party.Guest(), [&] {
@@ -149,11 +137,8 @@ SCENARIO("A guest drops a brewed potion; the host's world makes it and its playe
     CHECK(Holds(host, FakeEngine::kPlayer, Fortify()) == 1);
 }
 
-SCENARIO("A guest's weapon coated with its brewed poison keeps the coating on its copy", "[items][potions]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A guest's weapon coated with its brewed poison keeps the coating on its copy", "[items][potions]")
 {
-    Party party(1, Plugins);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return PlayerCopies(host).size() == 1; }, "the host has the guest's player");
 
     party.As(party.Guest(), [&] {

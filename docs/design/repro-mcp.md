@@ -13,7 +13,7 @@ clients this order (`INSTRUCTIONS`, `coop_mcp.py`):
 2 play  <-----------------+
 3 watch    what changed?  |  not reproduced: adjust
 4 expect   oracle --------+
-5 export   scenario (fails on the duo) + spec draft + leftovers
+5 export   scenario (fails on the duo)
    duo_stop, then GameTests
 ```
 
@@ -49,8 +49,7 @@ clients this order (`INSTRUCTIONS`, `coop_mcp.py`):
   sees only stacks with extra data), `actor` (`field`, `value`, `seconds`), `crosshair` (the player faces a handle in
   first person and the engine's crosshair takes it, as for its name and Activate prompt; the failure names what the
   camera's ray hit), `dialogue`, `agree`.
-- **export**: the scenario always; a spec when every call was a `spec_step`; else a draft in `build/coop-test/mcp/` and
-  `leftovers`, the calls a flow on the fake says by hand. Walking and talking mean nothing on the fake, so no full export.
+- **export**: the scenario. The flow on the fake is written by hand: walking and talking mean nothing there.
 
 ### First proofs (2026-11-03, agent from the bug entries)
 
@@ -231,7 +230,7 @@ reproduces, save the session as a replayable test. Later the same tools grow int
 player would.
 
 Most of the parts exist: about 140 harness commands, checked actions (`ctx.act`), checked placement, the QASmoke
-baseline, traces, and shared specs that run on both the fake and Skyrim. What's missing is a live session over
+baseline and traces. What's missing is a live session over
 them, a world freeze, a recorder, and a few readouts.
 
 ## As built (2026-11-02)
@@ -241,7 +240,7 @@ Phases 1-3 are built and accepted on the duo; what is still open is listed at th
 - **Server:** `scripts/coop_mcp.py` (FastMCP, `mcp` 1.30 installed for the user; `.mcp.json` registers it as
   `skyrim-coop`). The harness's prints go to stderr: MCP speaks on stdout. Tools: `duo_start` (attaches when our duo
   already runs), `duo_wait`, `duo_stop`, `scene_reset`, `world_freeze`, `step`, `stage`, `drop`, `wait_rest`,
-  `observe`, `expect`, `act`, `press`, `mouse`, `console`, `spec_step`, `screenshot`, `harness`, `name_handle`,
+  `observe`, `expect`, `act`, `press`, `mouse`, `console`, `screenshot`, `harness`, `name_handle`,
   `record_start`, `record_export`, `status`, `unstage`, the play flow's (above), and since 2026-11-04 `mcp_reload`,
   `verb`, `verbs`, `rounds`, `trace_*` and `log` (Robustness). The tools live in `coop_harness/mcp_tools.py`.
 - **Verbs as Session methods** (`actions/repro.py`), so exported scenarios call the same code.
@@ -253,8 +252,6 @@ Phases 1-3 are built and accepted on the duo; what is still open is listed at th
   2. `guest-drops-item-stays` (now `guest-drop-reaches-host`) recreated from a blank slate (`drop`, `wait_rest` on both, `expect at_rest_of`):
      the host's sword 143.8 units from the guest's rest. Exported, the scenario failed the same way, 126 off,
      without the MCP. Deleted afterwards (it duplicates the existing scenario).
-  3. The chest spec's steps run as `spec_step` calls exported as a spec: it passed on the duo
-     (`spec:mcp-chest-repro`) and in GameTests. Deleted afterwards.
 - **Lessons:**
   - An `expect` has to state the property the bug breaks. "Same place now" passed while the bug was there (the
     host's rest had already moved the guest's copy), so `expect` gained `at_rest_of`.
@@ -358,7 +355,6 @@ Claude ── MCP (stdio) ──> scripts/coop_mcp.py          one Session, kept
           host Skyrim + guest Skyrim (TestHarness: commands, Actions, new: world freeze + frame step)
 
 record_export ──> scenarios/recorded/<bug>.py   (ctx.* calls, one per recorded tool call)
-             └──> Code/tests/specs/<bug>.json  (when every step is a spec verb: runs in GameTests AND the duo)
 ```
 
 ## Phase 1: the repro loop (the main deliverable)
@@ -438,15 +434,12 @@ console(game, line) / script(game, call)        escape hatches, recorded like th
 ```
 expect(name, field, value | same_on_both, within)   the correct behaviour: checked now, recorded
                                                     ("wears": a player wears value's items in its own game)
-record_export(bug, kind="scenario"|"spec")
-  scenario: scenarios/recorded/<bug>.py + a registry line; each recorded call -> its ctx.* line
-  spec:     Code/tests/specs/<bug>.json if every step maps to a spec verb (specs.py: add_items, kill,
-            stage_npc, ...); otherwise it says which steps don't map
+record_export(bug)
+  scenarios/recorded/<bug>.py + a registry line; each recorded call -> its ctx.* line
 ```
 
 - Recording on this frozen, staged base, the exported scenario starts from the baseline and runs on its own, with
-  the same steps the bug-fix flow's step 1 asks for. Step 2 (the GameTests flow) gets a head start when the export
-  is a spec.
+  the same steps the bug-fix flow's step 1 asks for.
 
 ## Phase 2: readouts the repros need (found in red flags 1–5)
 
@@ -478,8 +471,8 @@ record_export(bug, kind="scenario"|"spec")
 
 ## Verification
 
-- **Python units** (`scripts/test_coop_harness.py`): the recorder turns a recorded call list into scenario code
-  and spec JSON; handle resolution; refusal when the duo is held by someone else.
+- **Python units** (`scripts/test_coop_harness.py`): the recorder turns a recorded call list into scenario code;
+  handle resolution; refusal when the duo is held by someone else.
 - **UnitTests:** the pure half of the frame step (counting requested against advanced frames), if any logic
   ends up outside the engine call.
 - **Duo acceptance, end to end through the MCP:**
@@ -487,9 +480,7 @@ record_export(bug, kind="scenario"|"spec")
   2. Recreate a known bug from scratch: `guest-drops-item-stays` (now `guest-drop-reaches-host`) (fails on committed code today). Stage the
      sword, drop it as the guest, `observe`, `expect` the host's sword within 5 units of the guest's.
   3. `record_export` -> the scenario fails the same way when run with `coop_test.py scenario`, without the MCP.
-  4. A spec-shaped repro (a chest's items) exports as JSON and passes or fails identically in GameTests
-     (`spec:<name>`) and on the duo.
-  5. `duo_stop` frees the duo and leaves 0 Skyrim processes.
+  4. `duo_stop` frees the duo and leaves 0 Skyrim processes.
 - `scripts/check.sh` passes throughout. No `net_check.sh`.
 
 ## Order
@@ -522,8 +513,8 @@ Each piece lands with its tests, and commits only when the user asks.
     Throat of the World failed for the setup: the nearest NPC (on the summit) had no reachable path, and the guest
     loads 4,100 units from the host.
   - A recording started after `stage` now starts with that stage (the recorder keeps the scene since the last
-    `scene_reset`); the exported walk replayed with `coop_test.py scenario` and passed. A recorded spec exported as
-    JSON passed in GameTests. `vanilla_start` + `press_to_motion(vanilla=True)`: 2 frames a press once warm.
+    `scene_reset`); the exported walk replayed with `coop_test.py scenario` and passed.
+    `vanilla_start` + `press_to_motion(vanilla=True)`: 2 frames a press once warm.
   - `observe` also shows a game's own actors (the host's NPCs), which it returned as null before.
 - The quest walk's closing save: a guest saves nothing in a session (`SaveService`), so the walk's guest now leaves
   first (`save_both(guest_leaves=True)`); MQ202 then ran to its report.

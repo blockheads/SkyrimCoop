@@ -1,26 +1,58 @@
 #pragma once
 
-#include "BSCore/BSTScatterTable.h"
+#include <cstddef>
+#include <cstdint>
 
 namespace creation
 {
-// Verified to be same on FT as ST
-
-// Taken off libskyrim, see himika
-// https://github.com/himika/libSkyrim
-
-template <class Key, class Value, class Table> struct BSTHashMapTraits
+// The engine's hash map, read only: its layout (CommonLibSSE's BSTHashMap) and a walk over its used slots.
+template <class Key, class Value> struct BSTHashMap
 {
-    typedef Table table_type;
-};
+    struct Entry
+    {
+        Key key;
+        Value value;
+        Entry* next; // null: the slot is free
+    };
 
-template <class Traits> class BSTHashMapBase : public Traits, public Traits::table_type
-{
-};
+    struct Iterator
+    {
+        Entry* pEntry;
+        Entry* pEnd;
 
-template <class Key, class Value, template <class, class> class Table = BSTDefaultScatterTable> class BSTHashMap : public BSTHashMapBase<BSTHashMapTraits<Key, Value, Table<Key, Value>>>
-{
-};
+        Entry& operator*() const noexcept { return *pEntry; }
+        Iterator& operator++() noexcept
+        {
+            do
+                ++pEntry;
+            while (pEntry < pEnd && !pEntry->next);
+            return *this;
+        }
+        bool operator!=(const Iterator& acOther) const noexcept { return pEntry != acOther.pEntry; }
+    };
 
-// static_assert(sizeof(BSTHashMap<uint32_t, void*>) == 0x30);
+    [[nodiscard]] Iterator begin() const noexcept
+    {
+        Iterator it{entries, end().pEntry};
+        if (it.pEntry < it.pEnd && !it.pEntry->next)
+            ++it;
+        return it;
+    }
+    [[nodiscard]] Iterator end() const noexcept
+    {
+        Entry* pEnd = entries ? entries + capacity : nullptr;
+        return {pEnd, pEnd};
+    }
+
+    uint64_t pad00;
+    uint32_t pad08;
+    uint32_t capacity;    // 0C: slots, a power of 2
+    uint32_t freeCount;   // 10
+    uint32_t lastFree;    // 14
+    const void* sentinel; // 18
+    uint64_t pad20;
+    Entry* entries;       // 28
+};
+using BSTHashMapOfIds = BSTHashMap<uint32_t, void*>;
+static_assert(sizeof(BSTHashMapOfIds) == 0x30 && offsetof(BSTHashMapOfIds, capacity) == 0xC && offsetof(BSTHashMapOfIds, entries) == 0x28);
 } // namespace creation

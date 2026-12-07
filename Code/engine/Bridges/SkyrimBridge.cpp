@@ -21,13 +21,6 @@ bool SkyrimBridge::IsPlayerSummon(uint32_t aFormId) const noexcept
     return false;
 }
 
-bool SkyrimBridge::IsTemporaryActor(uint32_t aFormId) const noexcept
-{
-    // Runtime-created references (placeatme, spawned remote players) live in the 0xFF range.
-    Actor* pActor = GetActor(aFormId);
-    return pActor && pActor->IsTemporary();
-}
-
 bool SkyrimBridge::IsOtherPlayer(uint32_t aFormId) const noexcept
 {
     const ActorExtension* pExt = GetExtension(aFormId);
@@ -188,7 +181,6 @@ bool SkyrimBridge::SetActorBaseFormId(uint32_t aFormId, uint32_t aBaseFormId) no
         return false;
     if (pActor->baseForm != pNpc)
     {
-        pActor->GetExtension()->GraphDescriptorHash = 0;
         pActor->SetBaseObject(pNpc);
     }
     return true;
@@ -277,14 +269,6 @@ bool SkyrimBridge::IsActorMount(uint32_t aFormId) const noexcept
     if (!pActor)
         return false;
     return pActor->IsMount();
-}
-
-bool SkyrimBridge::IsActorDragon(uint32_t aFormId) const noexcept
-{
-    Actor* pActor = GetActor(aFormId);
-    if (!pActor)
-        return false;
-    return pActor->IsDragon();
 }
 
 bool SkyrimBridge::IsActorVampireLord(uint32_t aFormId) const noexcept
@@ -563,7 +547,6 @@ bool SkyrimBridge::RelevelActor(uint32_t aFormId, uint32_t aPickId) noexcept
     if (!pBuilt)
         return false;
     pExtra->templateBase = pPick;
-    pActor->GetExtension()->GraphDescriptorHash = 0;
     pActor->SetBaseObject(pBuilt);
     return true;
 }

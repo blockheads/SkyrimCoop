@@ -28,7 +28,6 @@
 #include <Messages/WorldState.h>
 #include <Messages/DroppedItems.h>
 #include <Structs/ActorAiState.h>
-#include <Messages/ConsoleCommandRequest.h>
 #include <Structs/ActorStatePart.h>
 #include <Structs/RecordPart.h>
 #include <Structs/RidePart.h>
@@ -97,51 +96,6 @@ TEST_CASE("A caught pickpocket names only its victim", "[encoding.crime]")
     CrimeRequest theft = request;
     theft.Action = CrimeAction::Theft;
     CHECK(!theft.IsValid()); // a theft still names what it took
-}
-
-TEST_CASE("Crime messages retain actions and absolute faction buckets", "[encoding.crime]")
-{
-    CrimeRequest request;
-    request.Sequence = 1234;
-    request.Action = CrimeAction::ContainerTheft;
-    request.Target = GameId(0xFE, 0x100812);
-    request.TargetActor = 987;
-    request.Item = GameId(2, 0xABC);
-    request.Owner = GameId(0, 0x13479);
-    request.Count = 81;
-    CrimeItem item;
-    item.Item.BaseId = GameId(0, 0x12EB7);
-    item.Item.Count = 3;
-    item.Item.ExtraHealth = 1.2f;
-    item.Owners = {{GameId(0, 0x13477), 1}, {GameId{}, 2}};
-    item.Taking = true;
-    request.Items.push_back(item);
-    request.GoToJail = request.RemoveStolenItems = request.AllowWarning = true;
-    Buffer buffer;
-    Buffer::Writer writer(&buffer);
-    request.Serialize(writer);
-    Buffer::Reader reader(&buffer);
-    auto decoded = RequestMessageFactory{}.Extract(reader);
-    REQUIRE(decoded);
-    REQUIRE(decoded->GetOpcode() == CrimeRequest::Opcode);
-    const auto& received = static_cast<const CrimeRequest&>(*decoded);
-    CHECK(received.IsValid());
-    CHECK(received.Sequence == request.Sequence);
-    CHECK(received.Action == request.Action);
-    CHECK(received.Target == request.Target);
-    CHECK(received.TargetActor == request.TargetActor);
-    CHECK(received.Item == request.Item);
-    CHECK(received.Owner == request.Owner);
-    CHECK(received.Count == request.Count);
-    CHECK(received.GoToJail);
-    CHECK(received.RemoveStolenItems);
-    CHECK(received.AllowWarning);
-    REQUIRE(received.Items.size() == 1);
-    CHECK(received.Items[0].Item == item.Item);
-    CHECK(received.Items[0].Taking);
-    REQUIRE(received.Items[0].Owners.size() == 2);
-    CHECK(received.Items[0].Owners[0].Owner == item.Owners[0].Owner);
-    CHECK(received.Items[0].Owners[1].Count == 2);
 }
 
 TEST_CASE("Crime requests initialize omitted IDs and reject invalid ownership stacks", "[encoding.crime]")
@@ -283,6 +237,7 @@ TEST_CASE("Differential structures", "[encoding.differential]")
         sendAction.TargetId = 963741;
         sendAction.TargetActor = 0x1200003;
         sendAction.Type = 4;
+        sendAction.GraphRandom = 0xC34A5C6E;
         sendAction.GraphState = std::string("graph\0state", 11);
 
         {
@@ -310,67 +265,6 @@ TEST_CASE("Differential structures", "[encoding.differential]")
             recvAction.ApplyDifferential(reader);
 
             REQUIRE(sendAction == recvAction);
-        }
-    }
-
-    GIVEN("AnimationVariables")
-    {
-        AnimationVariables vars, recvVars;
- 
-        vars.Booleans.resize(76);
-        std::string testString("\xDE\xAD\xBE\xEF"
-                          "\xDE\xAD\xBE\xEF\x76\xB");
-        vars.String_to_VectorBool(testString, vars.Booleans);
-
-        vars.Floats.push_back(1.f);
-        vars.Floats.push_back(7.f);
-        vars.Floats.push_back(12.f);
-        vars.Floats.push_back(0.f);
-        vars.Floats.push_back(145.f);
-        vars.Floats.push_back(100.f);
-        vars.Floats.push_back(-1.f);
-
-        vars.Integers.push_back(0);
-        vars.Integers.push_back(12000);
-        vars.Integers.push_back(06);
-        vars.Integers.push_back(7778);
-        vars.Integers.push_back(41104539);
-        vars.GraphRandom = 0xC34A5C6E;
-
-        Buffer buff(1000);
-        {
-            Buffer::Writer writer(&buff);
-
-            vars.GenerateDiff(recvVars, writer);
-
-            Buffer::Reader reader(&buff);
-            recvVars.ApplyDiff(reader);
-
-            REQUIRE(vars.Booleans == recvVars.Booleans);
-            REQUIRE(vars.Floats == recvVars.Floats);
-            REQUIRE(vars.Integers == recvVars.Integers);
-        }
-
-        vars.Booleans.resize(33);
-        vars.Booleans[16] = false;
-        vars.Booleans[17] = false;
-        vars.Booleans[18] = false;
-        vars.Booleans[19] = false;
-        vars.Floats[3] = 42.f;
-        vars.Integers[0] = 18;
-        vars.Integers[3] = 0;
-
-        {
-            Buffer::Writer writer(&buff);
-
-            vars.GenerateDiff(recvVars, writer);
-
-            Buffer::Reader reader(&buff);
-            recvVars.ApplyDiff(reader);
-
-            REQUIRE(vars.Booleans == recvVars.Booleans);
-            REQUIRE(vars.Floats == recvVars.Floats);
-            REQUIRE(vars.Integers == recvVars.Integers);
         }
     }
 }
@@ -549,8 +443,6 @@ TEST_CASE("Packets", "[encoding.packets]")
 
     GIVEN("A walking humanoid's movement snapshot")
     {
-        // The human graph's synced variables (Master_Behavior: 59 booleans, 13 floats, 14 integers), as walking sets
-        // them: most are zero. Measured on Skyrim before: 112 bytes a snapshot (smooth-movement baseline).
         Movement move;
         move.CellId = GameId(0, 0x31D2E);
         move.Position = glm::vec3(1234.56f, -9876.5f, 512.25f);
@@ -558,18 +450,6 @@ TEST_CASE("Packets", "[encoding.packets]")
         move.Rotation.y = 2.5f;
         move.Direction = 1.5707f;
         move.OnGround = true;
-        move.Variables.Booleans.assign(59, false);
-        move.Variables.Booleans[3] = move.Variables.Booleans[26] = move.Variables.Booleans[34] = true;
-        move.Variables.Floats.assign(13, 0.f);
-        move.Variables.Floats[0] = -0.03f; // TurnDelta
-        move.Variables.Floats[1] = 0.25f;  // Direction
-        move.Variables.Floats[2] = 84.2f;  // SpeedSampled
-        move.Variables.Floats[4] = 84.f;   // Speed
-        move.Variables.Floats[7] = 83.7f;  // SpeedDamped
-        move.Variables.Floats[8] = 0.12f;  // Pitch
-        move.Variables.Integers.assign(14, 0);
-        move.Variables.Integers[0] = move.Variables.Integers[1] = 1;
-        move.Variables.GraphRandom = 0x1234;
 
         Buffer buff(1000);
         Buffer::Writer writer(&buff);
@@ -578,7 +458,6 @@ TEST_CASE("Packets", "[encoding.packets]")
         Movement received;
         received.Deserialize(reader);
 
-        CHECK(received.Variables == move.Variables);
         CHECK(std::abs(received.Direction - move.Direction) < 0.001f);
         CHECK(received.Position == move.Position);
         INFO(writer.Size() << " bytes");
@@ -892,22 +771,6 @@ TEST_CASE("An actor's AI state carries its furniture, combat group and targets, 
     CHECK(read.CommanderId == 42);
     REQUIRE(FromPartBytes(ToPartBytes(ActorAiState{}), read));
     CHECK(read == ActorAiState{});
-}
-
-TEST_CASE("ConsoleCommandRequest roundtrips target and line", "[encoding]")
-{
-    ConsoleCommandRequest sent;
-    sent.TargetActorId = 7;
-    sent.TargetObject = GameId(0xFF, 0x123);
-    sent.Line = "placeatme 64B33 1";
-    Buffer buffer;
-    Buffer::Writer writer(&buffer);
-    sent.Serialize(writer);
-    Buffer::Reader reader(&buffer);
-    auto decoded = RequestMessageFactory{}.Extract(reader);
-    REQUIRE(decoded);
-    REQUIRE(decoded->GetOpcode() == kConsoleCommandRequest);
-    CHECK(static_cast<const ConsoleCommandRequest&>(*decoded) == sent);
 }
 
 TEST_CASE("A guest sends movement unreliably and movement with actions or a teleport reliably", "[encoding.delivery]")

@@ -10,7 +10,6 @@ struct IActorMagic
 {
     virtual ~IActorMagic() = default;
 
-    virtual void ActorEquipSpell(uint32_t aActorFormId, uint32_t aSpellFormId, uint32_t aSlot) noexcept = 0;
     virtual void ActorEquipShout(uint32_t aActorFormId, uint32_t aShoutFormId) noexcept = 0;
     virtual void GenerateMagicCasters(uint32_t aFormId) noexcept = 0;
     virtual void SetMagicCasterDualCasting(uint32_t aFormId, uint32_t aCastingSource, bool aDual) noexcept = 0;
@@ -22,7 +21,6 @@ struct IActorMagic
     /// Spell currently being cast from that source (0 if none).
     virtual uint32_t GetCastingSpellFormId(uint32_t aFormId, uint32_t aCastingSource) const noexcept = 0;
     virtual void RemoveSpell(uint32_t aActorFormId, uint32_t aSpellFormId) noexcept = 0;
-    virtual uint32_t GetEquippedShoutFormId(uint32_t aFormId) const noexcept = 0;
     virtual uint32_t GetActiveMagicItemFormId(uint32_t aFormId, uint32_t aSlot) const noexcept = 0;
     // One active magic effect on an actor (debugging / desync checks).
     struct ActiveEffectInfo

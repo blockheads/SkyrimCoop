@@ -1,11 +1,9 @@
-#include "Party.h"
 #include "Fixtures.h"
 #include <core/FormIdComponent.h>
 #include <core/LocalComponent.h>
 
 namespace
 {
-constexpr uint32_t kSmoke = 0x31D2E;
 constexpr uint32_t kQuest = 0x36191;
 constexpr uint32_t kWerewolfPerks = 0x10001;
 constexpr uint32_t kVampirePerks = 0x10002;
@@ -91,11 +89,8 @@ SCENARIO("A reference alias clear alone reaches the guest", "[world][write-event
     ClearAlias(false);
 }
 
-SCENARIO("A created actor's quest role waits for its copy, then clears when the host clears it", "[world][actor-alias]")
+SCENARIO_METHOD(PartyOfTwo<>, "A created actor's quest role waits for its copy, then clears when the host clears it", "[world][actor-alias]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     uint32_t actor = 0;
     party.As(party.Host(), [&] { actor = host.LoadNpc(0x1A67C, kSmoke); });
     party.Step(party.Host());
