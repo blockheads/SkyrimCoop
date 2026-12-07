@@ -82,6 +82,21 @@ bool SkyrimBridge::IsPlayerMounted() const noexcept
     return pPlayer && pPlayer->extraData.Contains(ExtraDataType::Interaction);
 }
 
+bool SkyrimBridge::IsPlayerGettingOnOffMount() const noexcept
+{
+    auto* pPlayer = PlayerCharacter::Get();
+    return pPlayer && ((pPlayer->flags2 & Actor::GETTING_ON_OFF_MOUNT) || pPlayer->InPairClip());
+}
+
+bool SkyrimBridge::PlayerEndsMountPair() noexcept
+{
+    auto* pPlayer = PlayerCharacter::Get();
+    if (!pPlayer || (pPlayer->flags2 & Actor::GETTING_ON_OFF_MOUNT) || !pPlayer->InPairClip())
+        return false;
+    pPlayer->EndMountPair();
+    return true;
+}
+
 void SkyrimBridge::PlayerStopRiding() noexcept
 {
     if (auto* pPlayer = PlayerCharacter::Get())

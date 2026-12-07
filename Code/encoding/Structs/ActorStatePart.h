@@ -18,7 +18,7 @@ struct ActorStatePart
     COOP_SERIALIZE_FIELDS
 
     uint64_t Tick{};   // the owner's frame, on the session's clock
-    uint32_t Flags1{}; // ActorState flags1 under ActorStateRules::kPartBits1
+    uint32_t Flags1{}; // ActorState flags1 under ActorStateRules::kRecordBits1
     uint32_t Flags2{}; // flags2 under kPartBits2
     bool InKillMove{}; // Actor::IsInKillMove (38615)
     uint32_t Killer{}; // its killer's session id + 1 (the victim's half), 0 none

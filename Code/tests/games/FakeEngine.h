@@ -1200,6 +1200,10 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     std::map<std::string, uint32_t> ExitClips;
     static constexpr uint32_t kSitShift = 14;
     [[nodiscard]] uint8_t SitState(uint32_t aFormId) const { return Actors.at(aFormId).State1 >> kSitShift & 0xF; }
+    void SetSitState(uint32_t aFormId, uint8_t aState)
+    {
+        Actors.at(aFormId).State1 = (Actors.at(aFormId).State1 & ~(0xFu << kSitShift)) | uint32_t(aState) << kSitShift;
+    }
     uint32_t ClipLoadFrames = 3;
     // AIProcess's action load (39625's half), or an instant interaction's (set 4, ActionClips::Request): nothing when
     // the event needs no file; set once it is in (aDone, or a new one).
@@ -1289,6 +1293,9 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     std::map<uint32_t, uint32_t> Mounts;
     void ActorPutOnMount(uint32_t aRider, uint32_t aMount) noexcept override
     {
+        for (const auto [cOther, cHorse] : Mounts)
+            if (cHorse == aMount && cOther != aRider && (GetOnIn.contains(cOther) || PairTailIn.contains(cOther)))
+                PairBroken.insert(cOther);
         Mounts[aRider] = aMount;
         MountSlots.try_emplace(aMount, aRider); // 12074 adds only to an empty slot
         // A copy replays its owner's get-on: HorseEnter (39004) sets sit state 2. The fake plays no clip.
@@ -1350,6 +1357,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     // A character activating a mount (Character::ActivateMount 37864): its own mount -> Dismount; free ->
     // InitiateMountPackage (an own actor rides, our hook raising MountEvent); ridden by another -> nothing.
     bool ActivateMount(uint32_t aActivator, uint32_t aMount);
+    void LinkGetOn(uint32_t aActivator, uint32_t aMount);
     // Actor::Dismount (37906) on a rider: its exit clip ends the ride aFrames later (FinishDismount 38696).
     void StartDismount(uint32_t aRider, uint32_t aFrames = 3) noexcept;
     // StopRidingQuick (38705) -> StopRiding (41531), no Dismount. Mode 2 (jail, a fine, a load, a low-process mount,
@@ -1359,6 +1367,22 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     // RefrInteraction::Detach (41539), every ride's end: off its mount; our hook tells this game's services.
     void EndRide(uint32_t aRider) noexcept;
     std::map<uint32_t, uint32_t> DismountIn; // rider -> frames until its exit clip ends its ride
+    // A test's lever: an own rider's get-on clip lasts this many frames, linked at once, sit state 2 and
+    // kGettingOnOffMount on both until its end (42868 seats it, 42881 clears the flag). 0: seated at once.
+    uint32_t GetOnFrames = 0;
+    std::map<uint32_t, uint32_t> GetOnIn; // rider -> frames until its get-on clip ends
+    // A test's lever: the player walks to the saddle this many frames first, kGettingOnOffMount on, not linked (37905's
+    // package; 39669 links it at the saddle).
+    uint32_t ApproachFrames = 0;
+    std::map<uint32_t, std::pair<uint32_t, uint32_t>> ApproachIn; // rider -> its mount, frames until linked
+    // Its pair clip's bIsSynced outlasts the flag (measured on the duo, 2026-12-06): frames after GetOnIn's end.
+    uint32_t GetOnPairTailFrames = 0;
+    std::map<uint32_t, uint32_t> PairTailIn; // rider -> frames until its pair clip ends
+    // A second rider linked to its mount mid get-on: its pair never ends, bIsSynced on for good (duo, 2026-12-06).
+    std::set<uint32_t> PairBroken;
+    // Forced off mid get-on or in its pair clip's tail (StopRiding mode 1 or 2): 40352's exit action refused, its graph
+    // left in the get-on pose, pelvis at its feet (duo, two-players-race-for-horse, 2026-12-06).
+    std::set<uint32_t> LeftInGetOnPose;
     bool Teleported = false;
     float Heading = 0.f; // the player's (SetPlayerHeading)
     size_t Travels = 0;  // the player's teleports, ever
@@ -2298,7 +2322,21 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     float GetPlayerHeading() const noexcept override { return Heading; }
     void SetPlayerHeading(float aHeading) noexcept override { Heading = aHeading; }
     bool IsPlayerMounted() const noexcept override { return Mounts.contains(kPlayer); }
+    bool IsPlayerGettingOnOffMount() const noexcept override
+    {
+        return GettingOnOff.contains(kPlayer) || PairTailIn.contains(kPlayer) || PairBroken.contains(kPlayer);
+    }
     void PlayerStopRiding() noexcept override { StopRiding(kPlayer); }
+    bool PlayerEndsMountPair() noexcept override
+    {
+        if (GettingOnOff.contains(kPlayer) || !(PairTailIn.contains(kPlayer) || PairBroken.contains(kPlayer)))
+            return false;
+        PairTailIn.erase(kPlayer);
+        PairBroken.erase(kPlayer);
+        ++PlayerPairEnds;
+        return true;
+    }
+    size_t PlayerPairEnds = 0;
     bool PlayerSitOnMountQuick(uint32_t aMount) noexcept override;
     void PlayerTakeReins(uint32_t aMount) noexcept override
     {

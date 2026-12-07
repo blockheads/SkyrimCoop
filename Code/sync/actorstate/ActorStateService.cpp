@@ -69,7 +69,7 @@ ActorStatePart ActorStateService::ReadPart(uint32_t aFormId, const ActorStatePar
     const ActorStateFields cFields = m_actorBridge.GetActorStateFields(aFormId);
     ActorStatePart part;
     part.Tick = m_world.GetFrameTick();
-    part.Flags1 = cFields.Flags1 & ActorStateRules::kPartBits1;
+    part.Flags1 = cFields.Flags1 & ActorStateRules::kRecordBits1;
     part.Flags2 = cFields.Flags2 & ActorStateRules::kPartBits2;
     part.InKillMove = cFields.InKillMove;
     if (const auto cKiller = cFields.KillerFormId ? Utils::GetSessionIdByFormId(cFields.KillerFormId) : std::nullopt)
@@ -136,7 +136,11 @@ ActorStateService::Applied ActorStateService::TryApply(uint32_t aId) noexcept
         return {false, {}};
 
     const ActorStateFields cFields = m_actorBridge.GetActorStateFields(cFormId);
-    m_actorBridge.SetCopyActorStateFlags(cFormId, ActorStateRules::FromPart1(part.Flags1, cFields.Flags1),
+    m_actorBridge.SetCopyActorStateFlags(cFormId,
+                                         ActorStateRules::StandsWithOwner(part.Flags1, ActorStateRules::FromPart1(part.Flags1, cFields.Flags1),
+                                                                          cPlayback.has_value(),
+                                                                          !m_actorBridge.GetActorMount(cFormId) &&
+                                                                              !m_actorBridge.GetActorAiFields(cFormId).FurnitureId),
                                          ActorStateRules::FromPart2(part.Flags2, cFields.Flags2));
     // Its owner's noise, which the host's detection of it hears (stealth.md, "A player's noise").
     if (cFields.Noise != static_cast<int32_t>(part.Noise))
@@ -176,6 +180,9 @@ ActorStateService::Applied ActorStateService::TryApply(uint32_t aId) noexcept
     }
     // In its pair still: its own KillMoveEnd ends it; looked at again in case that never comes.
     else if (!part.InKillMove && cFields.InKillMove && !cFields.Dead)
+        applied.Done = false;
+    if (ActorStateRules::WaitsToStand(part.Flags1, cFields.Flags1, cPlayback.has_value(),
+                                      cAwaitingPoint || m_world.GetGraphStreams().Held(cFormId)))
         applied.Done = false;
     return applied;
 }

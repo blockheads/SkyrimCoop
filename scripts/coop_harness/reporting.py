@@ -13,6 +13,21 @@ class Reporting:
         response = ctx.player_command(instance, {"cmd": "log_trail", "since": since})
         return response["lines"], response["next"]
 
+    def log_mark(ctx, instance):
+        """Where that game's log trail is now: expect_logged reads from here."""
+        return ctx.log_trail(instance, 1 << 62)[1]
+
+    def expect_logged(ctx, instance, pattern, since, seconds=5.0):
+        """That game's plugin log has a line matching `pattern` (a regex) at or after `since` (log_mark), within
+        `seconds`; that line."""
+        import re
+        found = []
+        def logged():
+            found[:] = [line for line in ctx.log_trail(instance, since)[0] if re.search(pattern, str(line))]
+            return bool(found)
+        ctx.wait_for(f"[{instance or 'host'}] logs /{pattern}/", logged, seconds)
+        return str(found[0])
+
     def trail_marks(ctx):
         """Where each game's log trail is now, to read from on a failure."""
         marks = {}

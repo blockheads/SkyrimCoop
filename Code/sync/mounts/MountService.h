@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+
 #include <core/Listen.h>
 #include <NoCopyMove.h>
 #include <Messages/RelayedMessages.h>
@@ -34,6 +36,12 @@ struct MountService
 
     // The mount our player rides, given to this game by the host (its form id), or 0.
     [[nodiscard]] uint32_t RiddenMount() const noexcept { return m_riddenMount; }
+    // A copy's link onto a mount waits for our player's ride there (m_heldRides): getting on all the same, it collides with
+    // nothing (MovementService), or it shoves the horse.
+    [[nodiscard]] bool RideHeld(uint32_t aRiderId) const noexcept
+    {
+        return std::ranges::any_of(m_heldRides, [aRiderId](const auto& acHeld) { return acHeld.second == aRiderId; });
+    }
     // Our player rides or rides along.
     [[nodiscard]] bool PlayerOnMount() const noexcept { return m_riddenMount || m_boardedMount; }
     // Ridden by a player (a session id): kept through cell loads, travels with the party.
@@ -68,6 +76,10 @@ private:
     void ReleaseMount(uint32_t aFormId) noexcept;
     void LeaveBoard() noexcept;
     std::vector<uint32_t> ApplyRide(uint32_t aId, const std::string& acBytes) noexcept;
+    // Our player off a ride the host refused or ended, once its get-on is over.
+    // Our player's own ride on that mount still runs: a copy's link onto it waits (m_heldRides).
+    [[nodiscard]] bool HoldsRideOn(uint32_t aMountId, uint32_t aMountFormId) const noexcept;
+    void EndRefusedRide() noexcept;
     // Any rider's Detach empties its mount's one slot: the driver still on holds it again.
     void KeepDriverOn(const DismountEvent& acEvent) noexcept;
 
@@ -82,7 +94,10 @@ private:
     std::unordered_map<uint32_t, uint32_t> m_pendingRides; // mount -> rider session ids, heard before both copies were made
     uint32_t m_boardedMount{};  // session id: our player rides along on it
     uint32_t m_boardingMount{}; // session id: asked the host for a seat on it
+    bool m_refusedRide{};       // our player's ride the host refused or ended: off once its get-on is over
+    bool m_pairEnded{};         // that ride's get-on pair ended by hand (PlayerEndsMountPair)
     std::unordered_map<uint32_t, uint32_t> m_drivers; // mount -> its driver, session ids
+    std::unordered_map<uint32_t, uint32_t> m_heldRides; // mount -> a copy driver held off it while our player is on it
     std::unordered_set<uint32_t> m_dueRides; // session ids: a Ride part waiting for its copy's stream
 
     std::vector<entt::scoped_connection> m_connections;

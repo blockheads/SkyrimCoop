@@ -965,6 +965,7 @@ nlohmann::json ActorPlace(Harness&, const nlohmann::json& acRequest)
             {"package", actors.GetActorAiFields(cActor).PackageId},
             {"process_level", cLevel ? int(*cLevel) : -1},
             {"mount_point_clear", EngineCalls::MountPointClear(cActor).value_or(false)},
+            {"synced", EngineCalls::GetGraphBool(cActor, "bIsSynced")},
             {"persistent", cRuntime && cRuntime->Persistent},
             {"extra_package", cRuntime && cRuntime->ExtraPackage},
             {"extra_package_data", cRuntime && cRuntime->ExtraPackageData}};
