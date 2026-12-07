@@ -6,12 +6,13 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <set>
 #include <vector>
 
 // The target each body another game simulates is steered to, at a time behind the sender's
 // (docs/design/physics-authority-plan.md, piece 4): between the two states around that time, on the curve through
 // both with their speeds, never a guess past them. The next one not here: a free fall's arc is guessed on
-// (BodyPrediction), a body on the ground coasts kCoastMs. A rest is handed over once it is due.
+// (BodyPrediction), a body on the ground coasts kCoastMs (a held one waits at its last). A rest is handed over once it is due.
 // No engine: UnitTests.
 class BodyPlayback
 {
@@ -40,6 +41,8 @@ public:
     // The same, each body at its own time (a copy's ragdoll at its copy's); 0 shows nothing for it yet.
     using TickOf = std::function<uint64_t(const BodyKey&)>;
     [[nodiscard]] std::vector<Pose> At(const TickOf& acTickOf, float aGravity = BodyPrediction::kGravity) noexcept;
+    // Held in its sender's hand: its speed is the spring's, not its motion.
+    void Hold(const BodyKey& acKey, bool aHeld) noexcept { aHeld ? (void)m_held.insert(acKey) : (void)m_held.erase(acKey); }
     void Forget(const BodyKey& acKey) noexcept;
     // A release already applied locally: queued older frames must not restart its playback.
     void ForgetUntil(const BodyKey& acKey, uint64_t aTick) noexcept;
@@ -63,10 +66,11 @@ private:
         [[nodiscard]] bool Showing(uint64_t aTick) const noexcept { return !Frames.empty() && Frames.front().first <= aTick; }
         [[nodiscard]] bool IsLost(uint64_t aTick) const noexcept { return Frames.size() == 1 && aTick - Frames.front().first > kLostMs && !Rest; }
         // Where it shows at aTick, from the frame shown.
-        [[nodiscard]] BodyFrame Show(uint64_t aTick, float aGravity) noexcept;
+        [[nodiscard]] BodyFrame Show(uint64_t aTick, float aGravity, bool aHeld) noexcept;
     };
 
     std::map<BodyKey, Track> m_tracks;
     std::map<BodyKey, uint64_t> m_ended;
+    std::set<BodyKey> m_held;
     std::vector<Lost> m_lost;
 };

@@ -650,6 +650,10 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         // falls; held there asleep and never woken (HoldAt) it stays.
         bool OnlyAsleep = false;
         bool PlacedByGame = false; // this game placed it, not yet read (engine/Bridges/PlacedByGame): another game's states leave it
+        // Units its contacts move it in the step after its place (a wheel put on another rocks: duo 2026-12-06, 24 u/s).
+        float RocksOnPlace = 0.f;
+        bool RockPending = false;
+        size_t SleptMoving = 0; // put to sleep by us faster than 20 u/s (collision_metrics.slept_moving)
         bool Placing = false;   // another game's rest being put here (BodyBridge's m_placing): its wakes are not this game's moves
         bool RestStep = false;  // awake at or onto its rest this frame: read awake, not stepped (BodyBridge::Glide, Place)
         size_t Thrown = 0;
@@ -679,6 +683,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     [[nodiscard]] glm::vec3 StandingPose(uint32_t aFormId, uint8_t aIndex) const;
     // Havok steps a frame (63562 from prePhysics each): a copy's ragdoll is driven in each (duo 2026-12-06: two in most).
     static constexpr int kStepsPerFrame = 2;
+    static constexpr int kStepGapMs = 6; // a loaded machine's solve between them (inferred: the duo's first round, 2026-12-06)
     // One step of its get-up animation pulling that body toward StandingPose (58291's rigid body controller).
     void PullToStanding(uint32_t aFormId, uint8_t aIndex, Body& aBody, float aSeconds) const;
     // Lying no longer: with a ragdoll its bodies stay simulated while it gets up (Rising).
@@ -803,7 +808,12 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         }
         return bodies;
     }
-    void SetCopies(const std::vector<uint32_t>& acCopyFormIds) noexcept override { CopiesPushNothing = acCopyFormIds; }
+    // Once an update, first (BodyService::Apply): also a frame for the copies' ragdoll drives (BodyBridge::SetCopies).
+    void SetCopies(const std::vector<uint32_t>& acCopyFormIds) noexcept override
+    {
+        CopiesPushNothing = acCopyFormIds;
+        m_pendingRagdolls.NextFrame();
+    }
     std::vector<uint32_t> CopiesPushNothing; // the copies whose capsules this game told the engine push nothing
     // A character's capsule walks into the body in this game (79133): knocked at that velocity, unless it is a
     // copy's the game named (SetCopies).

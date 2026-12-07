@@ -59,3 +59,5 @@ static_assert(offsetof(hkbRagdollDriver, allBonesKeyframed) == 0xCB);
 // A copy holding its pose takes no graph update, so nothing drives its ragdoll: its limbs would fall.
 void HoldCopyRagdollStill(Actor& aCopy) noexcept;
 void QueueCopyBodyFrame(uint32_t aFormId, const BodyFrame& acFrame, bool aPlace, bool aRest = false) noexcept;
+// A new frame for the queued drives: a frame's later Havok steps repeat only that frame's (RagdollPending::NextFrame).
+void NextCopyRagdollFrame() noexcept;

@@ -23,3 +23,10 @@ time	op	id	rva	item
 2026-12-06T20:16:33Z	read		0xbd3c92	{"name": "BShkbAnimationGraph::Func6_63625"}
 2026-12-06T20:16:37Z	read		0xbc98a5	{"name": "GraphPhysicsStepListener::prePhysics"}
 2026-12-06T20:16:52Z	comment		0xbc9854	{"addr": "0x140bc9854", "comment": "GraphPhysicsStepListener slot 1 (prePhysics): UpdateRagdollPrePhysics (63562) on each listed graph, once per Havok step. Measured 2026-12-06 (knockdown-front-and-back, a copy's driveToPose hook): two calls in most game frames, the second in the same frame on the same thread. So a ragdoll's driveToPose (58291) and its controllers run every step, not every frame."}
+2026-12-07T05:25:38Z	read		0x753530	{"name": "PlayerCharacter::sub_40555"}
+2026-12-07T05:27:10Z	read	40505	0x74a530	{"name": "sub_14074A530"}
+2026-12-07T05:27:17Z	name	40505	0x74a530	{"addr": "0x14074a530", "name": "PlayerCharacter::GetEyeVector"}
+2026-12-07T05:27:17Z	name	40556	0x753580	{"addr": "0x140753580", "name": "PlayerCharacter::UpdateGrab_40556"}
+2026-12-07T05:27:21Z	comment		0x74a55c	{"addr": "0x14074a55c", "comment": "Actor vfunc 0xC2 GetEyeVector: origin = the first-person camera node (rides the head's idle animation, so a grab's hold height swings ~5 units with the idle's phase: duo 2026-12-06), direction from heading (vfunc 0x148) and pitch (GetRotationX)"}
+2026-12-07T05:27:21Z	comment		0x753a8c	{"addr": "0x140753a8c", "comment": "grab's held point (the spring's pivot on the body) to the hand's target (eye + look * grab distance +0x8E0), game units: over 96 the grab lets go (DestroyMouseSprings); also when standing on the held body"}
+2026-12-07T05:27:21Z	comment		0x753e2f	{"addr": "0x140753e2f", "comment": "the hand's target: eye origin + look direction * grab distance (+0x8E0, shortened by the ray's hits on other references); goes to each hkpMouseSpringAction (62469)"}

@@ -25,6 +25,7 @@ using namespace BodyPrediction;
 TEST_CASE("A pending ragdoll bootstrap keeps the newest pose and stays a placement", "[physics][ragdoll-pending]")
 {
     RagdollPending pending;
+    pending.NextFrame();
     BodyFrame frame{.Key = {.Actor = 7, .Index = 3}, .Position = {1.f, 2.f, 3.f}};
     pending.Put(0xFF000800, frame, true);
     frame.Position.x = 20.f;
@@ -45,20 +46,21 @@ TEST_CASE("A pending ragdoll bootstrap keeps the newest pose and stays a placeme
 TEST_CASE("A copy's later Havok steps of a frame steer to that frame's frames again, moved on, never placed", "[physics][ragdoll-pending]")
 {
     RagdollPending pending;
+    pending.NextFrame();
     BodyFrame frame{.Key = {.Actor = 7, .Index = 3}, .Position = {0.f, 0.f, 10.f}, .LinearVelocity = {100.f, 0.f, 0.f}};
     pending.Put(0xFF000800, frame, true);
     const auto cFirst = pending.TakeStep(0xFF000800, 1000);
     REQUIRE(cFirst.size() == 1);
     CHECK(cFirst[0].Place);
-    // The frame's second step, 1 ms on: the same frame again, moved by its velocity, steered rather than put.
-    const auto cAgain = pending.TakeStep(0xFF000800, 1001);
+    // The frame's second step, however late (a slow solve): the same frame again, moved by its velocity, steered.
+    const auto cAgain = pending.TakeStep(0xFF000800, 1008);
     REQUIRE(cAgain.size() == 1);
     CHECK_FALSE(cAgain[0].Place);
-    CHECK(cAgain[0].Frame.Position.x > 0.f);
-    CHECK(cAgain[0].Frame.Position.x < 1.f);
+    CHECK(std::abs(cAgain[0].Frame.Position.x - 0.8f) < 0.01f);
     // A whole frame with none: nothing (this game's player may hold the body now).
-    CHECK(pending.TakeStep(0xFF000800, 1001 + RagdollPending::kRepeatMs + 1).empty());
-    CHECK(pending.TakeStep(0xFF000800, 1002).empty());
+    pending.NextFrame();
+    CHECK(pending.TakeStep(0xFF000800, 1016).empty());
+    CHECK(pending.TakeStep(0xFF000800, 1017).empty());
 }
 
 namespace
@@ -311,6 +313,26 @@ SCENARIO("A guest's playback arrives at a frame it has before the frame is due",
         CHECK(playback.At(1050)[0].Body.LinearVelocity.x == Approx(40.f));
         CHECK(playback.At(1075)[0].Body.LinearVelocity.x == Approx(40.f));
     }
+}
+
+SCENARIO("A held body past its last frame waits there; a free one on the ground coasts on its speed", "[physics][held-coast]")
+{
+    BodyPlayback playback;
+    const BodyKey cHeld{.Object = GameId(0, 7)}, cFree{.Object = GameId(0, 8)};
+    // A hand's spring holds it still while its body reads gravity's step down (duo 2026-12-06: 6 to 10 units/s).
+    playback.Add(1000, {{.Key = cHeld, .Position = {0.f, 0.f, 100.f}, .LinearVelocity = {0.f, 0.f, -8.f}},
+                        {.Key = cFree, .Position = {0.f, 0.f, 0.f}, .LinearVelocity = {100.f, 0.f, 0.f}}});
+    playback.Hold(cHeld, true);
+    const auto cLater = playback.At(1050);
+    REQUIRE(cLater.size() == 2);
+    for (const auto& cPose : cLater)
+        if (cPose.Body.Key == cHeld)
+        {
+            CHECK(cPose.Body.Position.z == Approx(100.f));
+            CHECK(cPose.Body.LinearVelocity.z == Approx(0.f));
+        }
+        else
+            CHECK(cPose.Body.Position.x == Approx(5.f));
 }
 
 SCENARIO("A playback takes a late frame as its target at once (the steer smooths it) and hands a rest over once", "[physics]")

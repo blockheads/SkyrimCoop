@@ -256,6 +256,12 @@ void HoldCopyRagdollStill(Actor& aCopy) noexcept
             SteerBody(*pBody, {}, {});
 }
 
+void NextCopyRagdollFrame() noexcept
+{
+    std::scoped_lock lock(s_bodyLock);
+    s_bodies.NextFrame();
+}
+
 void QueueCopyBodyFrame(uint32_t aFormId, const BodyFrame& acFrame, bool aPlace, bool aRest) noexcept
 {
     std::scoped_lock lock(s_bodyLock);

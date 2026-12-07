@@ -108,7 +108,6 @@ every other section needs the duo.
 **Found fixing the full run's flows (2026-12-02)**
 
 - [A guest's drag of the dead host](#a-guests-drag-of-the-dead-host): small
-- [A guest's grab holds higher in a session](#a-guests-grab-holds-higher-in-a-session): small
 
 **Found by the timed run of 2026-12-03**
 
@@ -1106,19 +1105,6 @@ Agent task: read what turns one bone of a copy put at its owner's rest a few deg
 "A dead ragdoll's powered joints").
 
 Size: small. Needs: the duo.
-
-### A guest's grab holds higher in a session
-
-`guest_pile_release_falls` (2026-12-06, 9 rounds): the guest's grab held the top wheel about 6 units higher than a
-game with no session, from the grab on (z 7000 to 7002 against 6994 to 6997), and let it go at z 7019 every round;
-the baseline's games let go there in 4 of 20 (hooks off) and 8 of 20 (`session_idle`), else at 7014. From there it
-fell to the floor in 3 of 9 rounds (fell 42.5); 40 vanilla rounds never did. Both games agreed on every rest. Not read:
-what a session changes in the grab's hold (camera pitch, the grab spring, the player's height).
-
-Agent task: read the guest's camera pitch and the grab's target at the grab in both kinds of game, then the engine's
-grab hold (the player's grab spring) for what a session changes.
-
-Size: small. Needs: duo (`collision_trial` with the guest walking, `vanilla_start(plugin=true)`), IDA.
 
 ## Found by the timed run of 2026-12-03
 

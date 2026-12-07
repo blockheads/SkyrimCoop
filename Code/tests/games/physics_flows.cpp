@@ -1752,6 +1752,42 @@ SCENARIO("A guest lets go of a held wheel: the host's 3D falls with its body tho
     }
 }
 
+SCENARIO("A guest holds a wheel still in the air: the host's copy of it stays there between its sparse frames", "[physics][held-coast]")
+{
+    // guest_pile_release_falls (duo 2026-12-06): a hand's spring holds the wheel still while its body reads 6 to 10
+    // units/s down (gravity's step, undone by the spring); its states came every 40 to 100 ms, and the host coasted on
+    // that speed between them, sinking up to 0.4 units and snapping back each time (18 turn-backs, vanilla's 11).
+    Party party(1, Plugins);
+    auto& holder = Party::Engine(party.Guest());
+    auto& held = BodyOf(party, party.Guest(), kBucket);
+    auto& watched = BodyOf(party, party.Host(), kBucket);
+    held.Flight.Floor = watched.Flight.Floor = kTable;
+    holder.Grabbed = kBucket;
+    party.As(party.Guest(), [&] { holder.Knock(kBucket, {0.f, 0.f, 0.f}); });
+    const glm::vec3 cUp = held.Flight.Body.Position + glm::vec3(0.f, 0.f, 30.f);
+    const auto cHold = [&] {
+        held.Flight.Body.Position = cUp;
+        held.Flight.Body.LinearVelocity = {0.f, 0.f, -8.f};
+    };
+    party.Until([&] {
+        cHold();
+        return watched.Drives > 5 && std::abs(watched.Flight.Body.Position.z - cUp.z) < 1.f;
+    }, "the host shows the guest's player holding it up");
+    float lowest = watched.Flight.Body.Position.z, highest = lowest;
+    for (int i = 0; i < 120; ++i)
+    {
+        cHold();
+        party.Frame();
+        lowest = std::min(lowest, watched.Flight.Body.Position.z);
+        highest = std::max(highest, watched.Flight.Body.Position.z);
+    }
+    THEN("the host's copy stays where the hand holds it, not sinking between its frames")
+    {
+        INFO("the host's copy moved over " << highest - lowest << " units");
+        CHECK(highest - lowest < 0.1f);
+    }
+}
+
 SCENARIO("A body's left-behind scene node is repaired between frames through its rest", "[physics][body-scene-phase]")
 {
     Party party(1, Plugins);
@@ -2053,6 +2089,32 @@ SCENARIO("The host puts the guest's rest of the bucket in place: its step awake 
         CHECK_FALSE(hostBucket.Awake);
         CHECK(guestBucket.Drives == cDrives);
         CHECK(glm::distance(guestBucket.Flight.Body.Position, hostBucket.Flight.Body.Position) < 0.01f);
+    }
+}
+
+SCENARIO("The host puts the guest's rest of a wheel on another: rocking there after the place, it is held there, not slept moving", "[physics][mover]")
+{
+    // guest_pile_release_falls (duo 2026-12-06, 1 of 12 rounds): put on the wheel under it, the host's let go wheel
+    // rocked half a unit the step after and was slept at 24 units/s (RestPlacer: near sleeps, moving or not).
+    Party party(1, Plugins);
+    auto& hostWheel = BodyOf(party, party.Host(), kBucket);
+    auto& guestWheel = BodyOf(party, party.Guest(), kBucket);
+    hostWheel.Flight.Floor = guestWheel.Flight.Floor = kTable;
+    hostWheel.RocksOnPlace = 0.4f;
+    party.As(party.Guest(), [&] {
+        auto& engine = Party::Engine(party.Guest());
+        engine.PlayerPushes.push_back({kBucket, {160.f, 0.f, 0.f}, guestWheel.Flight.Body.Position});
+        engine.Knock(kBucket, {160.f, 0.f, 0.f});
+    });
+    party.Until([&] {
+        if (!hostWheel.RestAttempts)
+            hostWheel.Flight.Body.Position = guestWheel.Flight.Body.Position - glm::vec3(1.5f, 0.f, 0.f);
+        return hostWheel.Rests > 0 && !hostWheel.Awake;
+    }, "the host puts the guest's rest");
+    THEN("it sleeps still, exactly at the guest's rest")
+    {
+        CHECK(hostWheel.SleptMoving == 0);
+        CHECK(glm::distance(guestWheel.Flight.Body.Position, hostWheel.Flight.Body.Position) < 0.01f);
     }
 }
 

@@ -378,6 +378,17 @@ pickup is a theft (`StealAlarm` 37422, `crime.md`). A grab holds the object wher
 the crosshair was (carried looking down at the floor, it hangs just off it); turning the player at once
 (`setangle`) drops it, as does jamming it against something that does not give.
 
+The hold each frame (read in IDA on 1.7.104, 2026-12-06): `PlayerCharacter::UpdateGrab_40556` (40556, `0x140753580`)
+aims each spring (`hkpMouseSpringAction` 62469) at the eye plus the look direction times the grab distance (`+0x8E0`),
+shortened by a ray's hits on other references. The eye is `PlayerCharacter::GetEyeVector` (Actor vfunc 0xC2,
+`0x14074a530`): the first-person camera node, which rides the head's idle animation. So the hold's height follows the
+idle's phase at the grab, in vanilla too: measured on the duo, 2026-12-06, a cheese wheel held at z 6996 to 6998 with
+the head at 7101.0 and 7002 to 7003 with it at 7101.5, two clusters in 40 vanilla rounds and in sessions alike. The
+grab lets go (`DestroyMouseSprings`) when the spring's pivot on the body is over 96 units from its last target, or when
+the player's character controller stands on the held body. A body held still reads a velocity it does not move by: 6 to 10 units/s down
+(measured on the duo, 2026-12-06; inferred: gravity's step, undone by the spring), so another game showing it waits
+at its last frame rather than coasting on it (`BodyPlayback::Hold`).
+
 ## Dragging a corpse (read in IDA on 1.7.104, 2026-11-27)
 
 Vanilla's corpse drag is the hand grab above, nothing of its own:
@@ -612,7 +623,8 @@ real death replaced it, `docs/design/death.md`); the engine's side holds for any
     second ran with none: its own animation pulled the bodies back, and they turned back 6 to 8 times a second
     (±1.3 units), against 3 or 4 on the owner. Inferred, not read: that the step count per frame is Havok's fixed
     step against the frame time. Now every step of a frame steers to that frame's frames again, moved on by their
-    velocities (`RagdollPending::TakeStep`); a frame with none repeats nothing.
+    velocities (`RagdollPending::TakeStep`), counted by our update (`NextFrame`, not a clock: a window of 4 ms once lost
+    a step, inferred from a loaded first round with 100-300 ms frame stalls); a frame with none repeats nothing.
 - **A kill move's victim copy keeps its ragdoll** (read in IDA and measured 2026-11-18). The victim state sends the
   graph event `AddRagdollToWorld` at the pair's start (`AddRagdollHandler` 42873: the 3D's collision, its ragdoll's
   bodies included, into the cell's world, biped layer 8; `RemoveRagdollHandler` 42877 takes it out with

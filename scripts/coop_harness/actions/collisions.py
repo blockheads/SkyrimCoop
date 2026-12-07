@@ -180,6 +180,11 @@ class CollisionActions:
                 ctx.grab(walker, first[mine])
             if "grab" in trial:
                 held_id = objects[trial["grab"]][mine]
+                # Placed facing the first object, the crosshair can be on a neighbour (duo 2026-12-06: the stack's other
+                # wheel): then faced first. Already on it, the grab's pitch stays as the baseline's.
+                if ctx.camera(walker).get("crosshair") != held_id:
+                    ctx.turn_to(walker, face=list(ctx.body_of(walker, held_id)["position"]), rate=60, name="faces it")
+                    ctx.wait_for(f"[{walker or 'host'}] the crosshair on {held_id:X}", lambda: ctx.camera(walker).get("crosshair") == held_id, 2)
                 ctx.grab(walker, held_id)
                 # Lifted by looking up (the hand holds it on the crosshair's line), before or after the walk, then held still.
                 def lifts():
@@ -226,9 +231,10 @@ class CollisionActions:
         finally:
             for game in games:
                 samples[game].extend((ctx.game(game).rpc({"cmd": "body_trace", "stop": True}, timeout=10) or {}).get("entries", []))
-        folder = TRACES / f"{time.strftime('%Y%m%d-%H%M%S')}-collision-{kind}"
-        folder.mkdir(parents=True, exist_ok=True)
-        (folder / "bodies.json").write_text(json.dumps({"objects": objects, "items": trial["items"], "samples": samples}))
+            # Kept when a step failed too: the trace is what explains it.
+            folder = TRACES / f"{time.strftime('%Y%m%d-%H%M%S')}-collision-{kind}"
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / "bodies.json").write_text(json.dumps({"objects": objects, "items": trial["items"], "samples": samples}))
         result = {"kind": kind, "walker": walker or "host", "trace": str(folder), "rests": {},
                   "objects": [f"{base} {o['']:X}" for o, (base, *_) in zip(objects, trial["items"])]}
         if "grab" in trial:

@@ -59,7 +59,7 @@ void BodyPlayback::Track::Advance(uint64_t aTick) noexcept
     }
 }
 
-BodyFrame BodyPlayback::Track::Show(uint64_t aTick, float aGravity) noexcept
+BodyFrame BodyPlayback::Track::Show(uint64_t aTick, float aGravity, bool aHeld) noexcept
 {
     const auto& [cTick, cFrame] = Frames.front();
     // The next state (or the rest) known: where its authority had it.
@@ -68,10 +68,13 @@ BodyFrame BodyPlayback::Track::Show(uint64_t aTick, float aGravity) noexcept
         next = {Rest->first, BodyFrame{.Key = cFrame.Key, .Position = Rest->second.Position, .Rotation = Rest->second.Rotation}};
     else if (Frames.size() >= 2)
         next = Frames[1];
-    // None yet: a free fall's arc is guessed on; on the ground it coasts kCoastMs and no further.
+    // None yet: a free fall's arc is guessed on; on the ground it coasts kCoastMs and no further. A held one waits at its
+    // frame: its speed is the hand's spring (a wheel held still read 6 to 10 units/s down), and a hand stops at once.
     if (!next)
     {
         const float cSeconds = Seconds(cTick, aTick);
+        if (aHeld)
+            return BodyFrame{.Key = cFrame.Key, .Position = cFrame.Position, .Rotation = cFrame.Rotation, .Knocked = cFrame.Knocked};
         return BodyPrediction::Predict(cFrame, cFrame.Gravity ? cSeconds : std::min(cSeconds, static_cast<float>(BodyTolerances::kCoastMs) / 1000.f), aGravity);
     }
     const float cSpan = Seconds(cTick, next->first);
@@ -137,7 +140,7 @@ std::vector<BodyPlayback::Pose> BodyPlayback::At(const TickOf& acTickOf, float a
             it = m_tracks.erase(it);
             continue;
         }
-        poses.push_back({track.Show(aTick, aGravity)});
+        poses.push_back({track.Show(aTick, aGravity, m_held.contains(it->first))});
         ++it;
     }
     return poses;

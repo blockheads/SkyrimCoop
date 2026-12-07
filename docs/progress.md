@@ -601,8 +601,13 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   wheel whose island slept and woke unheard was left off the DynamicNode, its 3D frozen while the body fell (25850);
   the bridge now writes such a node as it steers (`FollowLeftBehind`; physics.md, "A sleep and wake can leave it off the
   DynamicNode"). Test side: the drag's check compares the copy with the owner's bones now, its aim tries diagonals,
-  the pile trial walks to distances (a timed walk fell short). `knockdown-front-and-back` and `guest-drags-dead-host`
-  3 of 3; two GameTests flows.
+  the pile trial walks to distances (a timed walk fell short), faces the wheel it grabs and keeps its trace when a step
+  fails. The host held a placed guest's rest still moving (rocked by its contacts) instead of sleeping it at 24 u/s
+  (`RestPlacer`). A body held in another game's hand waits at its last frame instead of coasting on its speed (the
+  spring's: a wheel held still read 6 to 10 units/s down, and the host's copy sank and snapped back between the
+  guest's sparse frames: `BodyPlayback::Hold`). A copy's later Havok steps repeat only the frame's own frames, counted
+  by our update (`RagdollPending::NextFrame`), not within 4 ms. A higher grab in a session was vanilla: the hold
+  follows the head's idle phase (physics.md, "The hold each frame"). Four GameTests flows.
 - **2026-12-05: the timed run's remaining duo flows.** A guest's console line naming a quest of its own (one its
   player's scripts started, or one per player) runs on its game: `setstage 2BA16 100` went to the host since
   `40ce2524e`, which started its own PlayerWerewolfQuest, and the guest never changed back

@@ -58,6 +58,8 @@ bool BodyBridge::KnockedDown(Actor& aCopy, bool aKnock) noexcept
 
 void BodyBridge::SetCopies(const std::vector<uint32_t>& acCopyFormIds) noexcept
 {
+    // Once an update, before its frames: the copies' drives repeat only within it.
+    NextCopyRagdollFrame();
     PlayerHands::SetCopies(acCopyFormIds);
 }
 

@@ -328,7 +328,7 @@ void FakeEngine::Frame()
                 for (auto& [cKey, body] : Bodies)
                     if (body.RagdollOf == cId && !body.Caught)
                         PullToStanding(cId, cKey.Index, body, static_cast<float>(cFrameMs / 1000.0) / kStepsPerFrame);
-            const auto cDrives = m_pendingRagdolls.TakeStep(cId, m_frameCount * 16 + step);
+            const auto cDrives = m_pendingRagdolls.TakeStep(cId, m_frameCount * 16 + step * kStepGapMs);
             if (actor.Dead || KnockReplay::BodiesSimulated(KnockStateOf(cId)))
                 DriveCopyRagdoll(cId, cDrives);
         }

@@ -87,6 +87,7 @@ void BodyService::Forget(const BodyKey& acKey, uint64_t aUntil) noexcept
 
 void BodyService::Hold(const BodyKey& acKey, bool aHeld) noexcept
 {
+    m_playback.Hold(acKey, aHeld);
     if (aHeld && !m_held.contains(acKey))
     {
         if (const uint32_t cFormId = m_bridge.ReferenceFormId(acKey))

@@ -517,6 +517,7 @@ bool FakeEngine::Place(const BodyPose& acRest) noexcept
     body.Flight.Body.Position = acRest.Position;
     body.Flight.Body.Rotation = acRest.Rotation;
     body.Flight.Body.LinearVelocity = body.Flight.Body.AngularVelocity = {};
+    body.RockPending = body.RocksOnPlace > 0.f;
     body.SceneWritesDuringJobs += !AtMainLoop;
     body.NodePosition = acRest.Position;
     body.NodeRotation = acRest.Rotation;
@@ -556,6 +557,7 @@ bool FakeEngine::Sleep(const BodyKey& acKey) noexcept
         ++body.Rests;
         return true;
     }
+    body.SleptMoving += glm::length(body.Flight.Body.LinearVelocity) > 20.f;
     body.Awake = false;
     body.Flight.Resting = true;
     body.Flight.Body.LinearVelocity = body.Flight.Body.AngularVelocity = {};
@@ -789,6 +791,11 @@ std::optional<IBodyReads::Reference> FakeEngine::ReadReference(uint32_t aFormId,
         // At an owner's rest awake for its step: read awake once, where this game's world pushed it.
         const bool cRestStep = std::exchange(body.RestStep, false);
         body.Contacts |= cRestStep;
+        if (cRestStep && std::exchange(body.RockPending, false))
+        {
+            body.Flight.Body.Position.x += body.RocksOnPlace;
+            body.Flight.Body.LinearVelocity = {body.RocksOnPlace / 0.016f, 0.f, 0.f};
+        }
         // This game's player's hold keeps it in its hands (the grab's spring), not falling. Getting up, its frame moved it.
         if (!cRestStep && body.Awake && !body.Held && Grabbed != cKey && !cRising)
             StepBody(body, PhysicsTick, FrameMs > 0.0);
