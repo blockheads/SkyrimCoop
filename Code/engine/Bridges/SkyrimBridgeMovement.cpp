@@ -28,7 +28,7 @@ void SkyrimBridge::SetActorRotation(uint32_t aFormId, float aX, float aZ) noexce
 }
 
 bool SkyrimBridge::ApplyRemoteMovement(uint32_t aFormId, const float aPosition[3],
-    const float aRotation[3], float aDirection, const AnimationVariables& aVariables, CopyMove aMove) noexcept
+    const float aRotation[3], float aDirection, CopyMove aMove) noexcept
 {
     Breadcrumbs::Record("ApplyRemoteMovement", aFormId);
     auto* actor = GetActor(aFormId);
@@ -46,7 +46,6 @@ bool SkyrimBridge::ApplyRemoteMovement(uint32_t aFormId, const float aPosition[3
     std::copy_n(aPosition, 3, pExtension->CopyGoal);
     if (cMove == CopyMove::Place)
         actor->ForcePosition(position);
-    actor->LoadAnimationVariables(aVariables);
     if (actor->currentProcess && actor->currentProcess->middleProcess)
         actor->currentProcess->middleProcess->direction = aDirection;
     if (cPlace)
@@ -161,8 +160,3 @@ bool SkyrimBridge::IsActorCellAttached(uint32_t aFormId) const noexcept
     return pActor && pActor->parentCell && pActor->parentCell->IsValid();
 }
 
-void SkyrimBridge::ActorUpdateInterpolation(uint32_t aFormId, uint64_t aTick) noexcept
-{
-    Breadcrumbs::Record("ActorUpdateInterpolation", aFormId);
-    // InterpolationSystem::Update requires InterpolationComponent; called directly in CharacterService
-}

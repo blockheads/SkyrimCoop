@@ -40,8 +40,7 @@ bool SamePlace(const GameId& acWorldSpaceA, const GameId& acCellA, const glm::ve
     if (!acWorldSpaceA)
         return acCellA == acCellB;
     return GridCellCoords::IsCellInGridCell(GridCellCoords::CalculateGridCellCoords(acPositionA.x, acPositionA.y),
-                                            GridCellCoords::CalculateGridCellCoords(acPositionB.x, acPositionB.y),
-                                            false);
+                                            GridCellCoords::CalculateGridCellCoords(acPositionB.x, acPositionB.y));
 }
 } // namespace
 
@@ -71,7 +70,7 @@ bool TravelService::IsAroundPlayer(const GameId& acWorldSpaceId, const GameId& a
     float x, y, z;
     m_playerBridge.GetPlayerPosition(x, y, z);
     return GridCellCoords::IsCellInGridCell(GridCellCoords::CalculateGridCellCoords(acPosition.x, acPosition.y),
-                                            GridCellCoords::CalculateGridCellCoords(x, y), false);
+                                            GridCellCoords::CalculateGridCellCoords(x, y));
 }
 
 bool TravelService::OnSpot(const glm::vec3& acSpot) const noexcept

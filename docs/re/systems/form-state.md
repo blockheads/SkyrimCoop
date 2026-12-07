@@ -176,8 +176,7 @@ save is loading.
 
 A look change uses `FormState::Load` on the copy's existing temporary TESNPC base. Weight is separate, as at spawn;
 its runtime race follows the new base, then its 3D and FaceGen tints are rebuilt. This runs through `MainLoopTasks`
-between frames, with retries while a save/load holds FormState. The graph descriptor is invalidated so a new race
-cannot write variables using the old race's indices. The actor and base form ids remain unchanged.
+between frames, with retries while a save/load holds FormState. The actor and base form ids remain unchanged.
 
 GameTests models the main-loop restriction and deferred loads. Skyrim's RaceMenu/vampire scenario compares the
 same actor's base sections and painted tints; Beast Form checks the different graph and return to human. Findings

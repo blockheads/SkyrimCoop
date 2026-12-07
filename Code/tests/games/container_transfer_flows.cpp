@@ -1,4 +1,3 @@
-#include "Party.h"
 #include "Fixtures.h"
 #include <items/Overrides.h>
 #include <items/ContainerTransfers.h>
@@ -10,9 +9,8 @@ namespace
 constexpr uint32_t kCell = 0x31D2E, kChest = 0x1A001, kSword = 0x12EB7;
 void Plugins(FakeEngine& aEngine)
 {
-    aEngine.Actors.at(FakeEngine::kPlayer).Cell = kCell;
     aEngine.References[kChest] = {.Cell = kCell, .Items = {{kSword, 1}}};
-    aEngine.LoadCell(kCell);
+    PlayerCell(aEngine, kCell);
 }
 
 // Native container-menu transfer: a guest's proposed to the host (TESObjectREFR's hook, off while the game decides its
@@ -30,11 +28,8 @@ void Transfer(World& aGame, int32_t aCount, uint32_t aItem = kSword)
     engine.PlayerSetsItems(kChest, aItem, engine.References.at(kChest).Items[aItem] - aCount);
 }
 
-SCENARIO("A guest takes part of a stack and stores it again", "[container-transfer]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A guest takes part of a stack and stores it again", "[container-transfer]")
 {
-    Party party(1, Plugins);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     party.As(party.Host(), [&] { host.PlayerSetsItems(kChest, kSword, 5); });
     party.Until([&] { return guest.References.at(kChest).Items[kSword] == 5; }, "the chest contains five swords");
     party.As(party.Guest(), [&] { Transfer(party.Guest(), 3); });
@@ -125,11 +120,8 @@ SCENARIO("Two stores of a guest's last sword before its items part arrives put o
     CHECK(host.References.at(kChest).Items[kSword] == 1);
 }
 
-SCENARIO("A guest taking container gold changes the party purse once", "[container-transfer]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A guest taking container gold changes the party purse once", "[container-transfer]")
 {
-    Party party(1, Plugins);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     party.As(party.Host(), [&] { host.PlayerSetsItems(kChest, 0xF, 20); });
     party.Until([&] { return guest.References.at(kChest).Items[0xF] == 20; }, "the chest contains gold");
     const int32_t cBefore = host.CountOf(FakeEngine::kPlayer, 0xF);
@@ -179,11 +171,8 @@ SCENARIO("Two guests taking the last chest item do not duplicate it", "[containe
     CHECK(Owned(party, 2) == 1);
 }
 
-SCENARIO("A guest loots a host NPC's inventory once", "[container-transfer]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A guest loots a host NPC's inventory once", "[container-transfer]")
 {
-    Party party(1, Plugins);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     uint32_t npc = 0;
     party.As(party.Host(), [&] {
         npc = host.LoadNpc(0x1A67C, kCell, {30.f, 40.f, 0.f});
@@ -209,11 +198,8 @@ SCENARIO("A guest loots a host NPC's inventory once", "[container-transfer]")
 
 // guest-loot-menu-follows-corpse, the 2026-11-22 playtest's guest crashes: the take's reconcile freed the corpse's
 // worn stack while the open menu still listed it (docs/re/systems/item-menus.md).
-SCENARIO("A guest's open loot menu never reads a stack the copy's reconcile freed", "[container-transfer][item-menu]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A guest's open loot menu never reads a stack the copy's reconcile freed", "[container-transfer][item-menu]")
 {
-    Party party(1, Plugins);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     uint32_t npc = 0;
     party.As(party.Host(), [&] {
         npc = host.LoadNpc(0x1A67C, kCell, {30.f, 40.f, 0.f});
@@ -245,11 +231,8 @@ SCENARIO("A guest's open loot menu never reads a stack the copy's reconcile free
 
 // guest-barter-follows-merchant-stock: barter merges the merchant's own lists into its stock (0x14023D080), and the copy's
 // reconcile frees one as the loot menu's did (docs/re/systems/item-menus.md).
-SCENARIO("A guest's open barter never reads a stack the merchant copy's reconcile freed", "[container-transfer][item-menu]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A guest's open barter never reads a stack the merchant copy's reconcile freed", "[container-transfer][item-menu]")
 {
-    Party party(1, Plugins);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     uint32_t npc = 0;
     const Inventory::Entry cBlade{.BaseId = GameId(0, kSword), .Count = 1, .ExtraName = "Merchant's Blade"};
     party.As(party.Host(), [&] {
@@ -265,11 +248,8 @@ SCENARIO("A guest's open barter never reads a stack the merchant copy's reconcil
     CHECK(guest.ItemMenuFreedReads == 0);
 }
 
-SCENARIO("A guest taking a party item from a chest gives it to every player", "[container-transfer][party-items]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A guest taking a party item from a chest gives it to every player", "[container-transfer][party-items]")
 {
-    Party party(1, Plugins);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     Inventory::Entry tagged;
     tagged.BaseId = GameId(0, kSword);
     tagged.Count = 1;
@@ -307,11 +287,8 @@ void WithTributeChest(FakeEngine& aEngine)
 }
 } // namespace
 
-SCENARIO("A chest the host's script places reaches a guest with what it rolled", "[container-transfer][created]")
+SCENARIO_METHOD(PartyOfTwo<WithTributeChest>, "A chest the host's script places reaches a guest with what it rolled", "[container-transfer][created]")
 {
-    Party party(1, WithTributeChest);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     party.As(party.Host(), [&] { host.ScriptPlacesContainer(kCell, kTributeChest, {{kGarnet, 1}, {kGold, 50}}); });
     const auto cGuestChest = [&]() -> const FakeEngine::Reference* {
         for (const auto& [cId, cReference] : guest.References)

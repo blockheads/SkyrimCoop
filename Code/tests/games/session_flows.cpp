@@ -1,6 +1,5 @@
 // The session (HostService, HostPlayers, JoinService): the host removes a guest, which can join again; a guest that
 // loses the host reconnects by itself, and says so when it can't.
-#include "Party.h"
 #include "Fixtures.h"
 
 #include <join/JoinService.h>

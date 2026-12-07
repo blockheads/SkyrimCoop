@@ -132,7 +132,7 @@ frame N, the job table in order
                        the goal set by frame N-1's update (velocity = delta / dt)
   Job_Actor_animation
   Job_VM_update        HookVMUpdate -> World::Update: copies' goals for N+1,
-                       graph variables, Place (ForcePosition) at once
+                       Place (ForcePosition) at once
   Job_Cell_animations  13291 -> 18870 -> bhkWorld::Step: Havok integrates the
                        controller velocity over this frame's step
   Job_Ragdoll_post_physics, then render

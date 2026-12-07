@@ -73,8 +73,7 @@ uint8_t HookPerformAction(ActorMediator* apThis, TESActionData* apAction)
     action.ActionId = apAction->action->formID;
     action.TargetId = apAction->target ? apAction->target->formID : 0;
 
-    pActor->SaveAnimationVariables(action.Variables);
-    action.Variables.GraphRandom = pActor->GetGraphRandom();
+    action.GraphRandom = pActor->GetGraphRandom();
 
     const bool cOuterPlayerAction = pActor == PlayerCharacter::Get() && !s_playerAction;
     s_playerAction |= cOuterPlayerAction;
@@ -206,33 +205,7 @@ ActorMediator* ActorMediator::Get() noexcept
 
 bool ActorMediator::PerformAction(TESActionData* apAction) noexcept
 {
-    if (apAction->actor->formID == 0x13482)
-    {
-        /*static std::unordered_set<uint32_t> s_ids;
-
-        spdlog::error("New frame");
-        for(auto i = 0; i < action.Variables.size(); ++i)
-        {
-            auto& oldVars = pExtension->LatestVariables.Variables;
-            auto& newVars = action.Variables;
-            if(oldVars[i] != newVars[i] && s_ids.count(i) == 0)
-            {
-                //s_ids.insert(i);
-                spdlog::info("Var {} changed from {} to {}", i, oldVars[i], newVars[i]);
-            }
-        }*/
-        // spdlog::info("Play animation name: {} with idle {:X} and target {:X} and unk {:X}", apAction->action->keyword.AsAscii(), (apAction->idleForm ? apAction->idleForm->formID : 0), (apAction->target ? apAction->target->formID : 0), apAction->unkInput);
-    }
-
-    const auto res = RealPerformAction(this, apAction);
-    // const auto res = RePerformAction(apAction, aValue);
-
-    if (res && apAction->actor->formID == 0x13482)
-    {
-        //    spdlog::info("Passed !");
-    }
-
-    return res != 0;
+    return RealPerformAction(this, apAction) != 0;
 }
 
 bool ActorMediator::ForceAction(TESActionData* apAction) noexcept

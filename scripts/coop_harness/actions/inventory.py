@@ -103,17 +103,6 @@ class InventoryActions:
         return {ref: fields for ref, fields in ctx.world_state(instance).items()
                 if fields["base"] == IRON_SWORD and ref >> 24 == 0xFF and not fields["flags"] & (FORM_DELETED | FORM_DISABLED)}
 
-
-    def loose_sword_rows(ctx, instance):
-        """Each loose iron sword in that game in a line: id, flags, owner, where its reference and its body are, the body's state."""
-        def row(fields):
-            body = (fields.get("collision") or [{}])[0]
-            return {"id": f"{fields['id']:X}", "flags": f"{fields['flags']:X}", "owner": fields.get("owner"),
-                    "position": [round(v) for v in fields["position"]], "body": body.get("node"), "in_world": body.get("in_world"),
-                    "motion": body.get("motion"), "awake": body.get("awake"), "body_position": [round(v) for v in body.get("position", ())]}
-        return [row(fields) for fields in ctx.loose_swords(instance).values()]
-
-
     def describe_stacks(ctx, stacks):
         return "; ".join(f"{s['count']}x {s['item']:X} health {s['health']:.2f} ench {s['enchantment']:X} ({s['enchant_charge']}, "
                          f"charge {s['charge']:.0f}) name '{s['name']}'" for s in stacks) or "none"

@@ -10,7 +10,7 @@ void PlayerCell(FakeEngine& aEngine, uint32_t aCell)
 
 void SmokeWorld(FakeEngine& aEngine)
 {
-    PlayerCell(aEngine, 0x00031D2E);
+    PlayerCell(aEngine, kSmoke);
 }
 
 std::vector<uint32_t> PlayerCopies(const FakeEngine& acEngine)
@@ -28,5 +28,11 @@ uint32_t PlayerCopy(const FakeEngine& acEngine, size_t aSkip)
         if (acEngine.Actors.at(cId).Player && aSkip-- == 0)
             return cId;
     return 0;
+}
+
+uint32_t OneCopy(Party& aParty, const FakeEngine& acEngine, uint32_t aBase, const std::string& acStep)
+{
+    aParty.Until([&] { return acEngine.CopiesOf(aBase).size() == 1; }, acStep);
+    return acEngine.CopiesOf(aBase).front();
 }
 } // namespace GameTest

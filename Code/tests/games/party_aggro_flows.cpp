@@ -1,6 +1,5 @@
 #include "FakeCrime.h"
 #include "Fixtures.h"
-#include "Party.h"
 #include <actorstate/AiStateChangeEvent.h>
 #include <core/UpdateEvent.h>
 
@@ -52,11 +51,8 @@ void DamageSwitches(bool aGuestFirst)
 }
 } // namespace
 
-SCENARIO("After the host dies its NPC fights the guest, whose copy runs no combat of its own", "[party-aggro][combat][death]")
+SCENARIO_METHOD(PartyOfTwo<>, "After the host dies its NPC fights the guest, whose copy runs no combat of its own", "[party-aggro][combat][death]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     uint32_t enemy = 0;
     party.As(party.Host(), [&] { enemy = host.LoadNpc(0x23ABE, 0x31D2E, {100.f, 0.f, 0.f}); });
     party.Until([&] { return guest.CopiesOf(0x23ABE).size() == 1 && PlayerCopy(host); },
@@ -162,11 +158,8 @@ SCENARIO("A guard a script set on the guest turns on the host beside it", "[part
                 "the guard turns from the far guest to the host beside it");
 }
 
-SCENARIO("Party threat retires actors and players and stops with the host", "[party-aggro][combat]")
+SCENARIO_METHOD(PartyOfTwo<>, "Party threat retires actors and players and stops with the host", "[party-aggro][combat]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     uint32_t enemy = 0;
     party.As(party.Host(), [&] { enemy = host.LoadNpc(0x23ABE, 0x31D2E, {100.f, 0.f, 0.f}); });
     party.Until([&] { return guest.CopiesOf(0x23ABE).size() == 1 && PlayerCopy(host); }, "the fight is loaded");

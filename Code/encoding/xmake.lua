@@ -3,17 +3,13 @@ target(name)
     set_kind("static")
     set_group("common")
     add_includedirs(".", "../", "../common", {public = true})
-    add_headerfiles("**.h|Structs/Skyrim/**", {prefixdir = "Encoding"})
-    add_files("**.cpp|Structs/Skyrim/**")
+    add_headerfiles("**.h", {prefixdir = "Encoding"})
+    add_files("**.cpp")
     set_pcxxheader("EncodingPch.h")
 
     if is_plat("linux") then
         add_cxxflags("-fPIC")
     end    
-
-    add_files("Structs/Skyrim/**.cpp")
-    add_headerfiles("Structs/Skyrim/**.h")
-    add_includedirs("Structs/Skyrim")
 
     add_packages("glm")
 end

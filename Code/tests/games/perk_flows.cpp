@@ -1,4 +1,4 @@
-#include "Party.h"
+#include "Fixtures.h"
 #include <characters/ActorValueChangeEvent.h>
 
 #include <core/PlayerProgressEvent.h>
@@ -9,8 +9,7 @@ SCENARIO("A player's earned perks follow only its copies, initially and after ch
     const std::vector<PlayerRecord::Perk> cFirst{{GameId(0, 0xCC799), 1}};
     const std::vector<PlayerRecord::Perk> cSecond{{GameId(0, 0xCC799), 2}};
     Party party(2, [&](FakeEngine& aEngine) {
-        aEngine.Actors.at(FakeEngine::kPlayer).Cell = 0x31D2E;
-        aEngine.LoadCell(0x31D2E);
+        PlayerCell(aEngine, 0x31D2E);
         if (aEngine.Name == "Lydia")
             aEngine.Player.Perks = cFirst;
     });
@@ -54,8 +53,7 @@ SCENARIO("A player's skills are on its copies from their spawn", "[perks][values
     // maximum (62 of 60), the copy shows the owner's current value.
     constexpr uint32_t cSpeech = 17;
     Party party(2, [&](FakeEngine& aEngine) {
-        aEngine.Actors.at(FakeEngine::kPlayer).Cell = 0x31D2E;
-        aEngine.LoadCell(0x31D2E);
+        PlayerCell(aEngine, 0x31D2E);
         if (aEngine.Name == "Lydia")
         {
             aEngine.Actors.at(FakeEngine::kPlayer).Values.ActorValuesList[cSpeech] = 62.f;
@@ -76,8 +74,7 @@ SCENARIO("A value a player's ability changes is on its copy again after a rejoin
     // of the player, so the copy made on its rejoin carries it too.
     constexpr uint32_t cCarryWeight = 32;
     Party party(1, [&](FakeEngine& aEngine) {
-        aEngine.Actors.at(FakeEngine::kPlayer).Cell = 0x31D2E;
-        aEngine.LoadCell(0x31D2E);
+        PlayerCell(aEngine, 0x31D2E);
     });
     auto& host = Party::Engine(party.Host());
     auto& guest = Party::Engine(party.Guest());
@@ -112,8 +109,7 @@ SCENARIO("A player's added spells follow its copies, initially and after changes
     // A host condition judged for a guest (a trainer's HasSpell) reads the copy's added spells.
     constexpr uint32_t cFirebolt = 0x12FD0, cMagelight = 0x43323;
     Party party(2, [&](FakeEngine& aEngine) {
-        aEngine.Actors.at(FakeEngine::kPlayer).Cell = 0x31D2E;
-        aEngine.LoadCell(0x31D2E);
+        PlayerCell(aEngine, 0x31D2E);
         if (aEngine.Name == "Lydia")
             aEngine.AddedSpells[FakeEngine::kPlayer] = {cFirebolt};
     });

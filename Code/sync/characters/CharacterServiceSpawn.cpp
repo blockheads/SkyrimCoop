@@ -436,7 +436,6 @@ std::optional<AnnounceCharacterRequest> CharacterService::BuildAnnouncement(cons
         message.FaceTints = m_playerBridge.GetPlayerFaceTints();
     }
 
-    message.IsDragon = m_actorBridge.IsActorDragon(formIdComponent.Id);
     message.IsMount = m_actorBridge.IsActorMount(formIdComponent.Id);
 
     if (const uint32_t cCommander = m_actorBridge.GetActorCommandingActorFormId(formIdComponent.Id))
@@ -587,7 +586,6 @@ CharacterService::ActorLiveState CharacterService::ReadLiveState(uint32_t aFormI
     state.Data = BuildActorData(aFormId);
     state.LatestAction = m_actorBridge.GetActorLatestAnimation(aFormId);
     AnimationSystem::TargetToNetwork(state.LatestAction);
-    m_actorBridge.ActorSaveAnimationVariables(aFormId, state.LatestAction.Variables);
     state.GraphState = m_actorBridge.SaveActorGraphState(aFormId);
     return state;
 }

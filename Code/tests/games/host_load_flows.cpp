@@ -1,5 +1,5 @@
 // Host loads reuse the wipe's transfer and rejoin; guest-initiated loads are refused in chat.
-#include "Party.h"
+#include "Fixtures.h"
 
 #include <join/GameLoadFailedEvent.h>
 #include <core/MenuEvent.h>
@@ -11,12 +11,9 @@
 
 namespace
 {
-constexpr uint32_t kSmoke = 0x00031D2E;
-
 void Plugins(FakeEngine& aEngine)
 {
-    aEngine.Actors.at(FakeEngine::kPlayer).Cell = kSmoke;
-    aEngine.LoadCell(kSmoke);
+    PlayerCell(aEngine, kSmoke);
     aEngine.Player.Level = 7;
     aEngine.References[0xECA].Cell = kSmoke;
     aEngine.References[0xECA].Locked = true;
@@ -262,11 +259,8 @@ SCENARIO("An unreadable host save leaves the party playing and a later valid loa
                 "the valid save loads and the party rejoins");
 }
 
-SCENARIO("A guest reconnecting after a failed host load is refused instead of joining the old world", "[load][join]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "A guest reconnecting after a failed host load is refused instead of joining the old world", "[load][join]")
 {
-    Party party(1, Plugins);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     Notices notices(party.Host());
     Save(party, "BeforeLoad");
     party.As(party.Host(), [&] { (void)host.PlayerLoads("BeforeLoad"); });
@@ -454,11 +448,8 @@ SCENARIO("A guest whose held save is damaged still loads a save it was never sen
 // The main menu's Continue loads the newest save of any character, and the Journal's Load list shows the current
 // character's (save-game.md, "Continue"): a scratch save left behind is both. Continue stays vanilla's: the newest
 // players' save, whichever playthrough it is.
-SCENARIO("After a host load, Continue and the Load list keep to the newest player save's playthrough", "[load][saves]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "After a host load, Continue and the Load list keep to the newest player save's playthrough", "[load][saves]")
 {
-    Party party(1, Plugins);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     const std::string cOther = "Save3_0C0FFEE0_0_4C79646961_RiftenWorld_000050_20261101120000_1_1";
     const std::string cChosen = "Save12_0BADF00D_0_4C79646961_WhiterunWorld_000030_20261108213000_1_1";
     host.CharacterId = 0x0BADF00D; // the playthrough the host plays: its own saves are named with it
@@ -550,11 +541,8 @@ SCENARIO("A join whose save is only partly written leaves no scratch save for Co
 
 // In a game the Journal's Load lists only the loaded playthrough (SaveListHooks.cpp: whatever row the player picks,
 // BuildSaveList takes the current character; other characters' rows and "Show all saves" are gone).
-SCENARIO("In a game the Journal lists and loads only the loaded playthrough's saves", "[load][saves]")
+SCENARIO_METHOD(PartyOfTwo<Plugins>, "In a game the Journal lists and loads only the loaded playthrough's saves", "[load][saves]")
 {
-    Party party(1, Plugins);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     const std::string cOther = "Save3_0C0FFEE0_0_4C79646961_RiftenWorld_000050_20261101120000_1_1";
     const std::string cChosen = "Save12_0BADF00D_0_4C79646961_WhiterunWorld_000030_20261108213000_1_1";
     host.CharacterId = 0x0BADF00D; // the playthrough the host plays: its own saves are named with it

@@ -41,7 +41,6 @@ target(name)
         "UiModels",
         "CommonLib",
         "BaseLib",
-        "ImGuiImpl",
         "Network",
         {inherit = true}
     )
@@ -65,8 +64,8 @@ target(name)
     -- mem is header-only; vendored copy
     add_includedirs("../external/mem", {public = false})
 
-    -- ImGui (debug views), RmlUi (the in-game UI, Code/plugin/Ui)
-    add_packages("imgui", "rmlui")
+    -- RmlUi (the in-game UI, Code/plugin/Ui)
+    add_packages("rmlui")
     add_syslinks("bcrypt", "d3dcompiler", "windowscodecs", "ole32", "version", "dbghelp", "kernel32", "dxguid", "dinput8", "d3d11", "shell32")
 end
 

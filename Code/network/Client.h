@@ -42,7 +42,6 @@ namespace Net
         Client& operator=(Client&&) noexcept;
 
         bool Connect(const std::string& acEndpoint) noexcept;
-        bool ConnectByIp(const std::string& acEndpoint) noexcept;
         // A peer or a resolve under way: a second connect is refused (logged).
         [[nodiscard]] bool IsBusy() const noexcept;
         void Close() noexcept;
@@ -78,12 +77,6 @@ namespace Net
         uint64_t m_lastStatisticsPoint{};
         mutable Statistics m_currentFrame{};
         Statistics m_previousFrame{};
-        void* m_pLoop{};
-        void* m_pHandle{};
         bool m_connected{};
     };
-
-    // Stops the network library's worker threads (libuv's thread pool): the plugin is about to be
-    // unloaded (hot reload). No network object may be used afterwards.
-    void ShutdownNetworkWorkers() noexcept;
 }

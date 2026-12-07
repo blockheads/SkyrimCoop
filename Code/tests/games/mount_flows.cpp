@@ -1,4 +1,4 @@
-#include "Party.h"
+#include "Fixtures.h"
 #include <animation/GraphStream.h>
 
 #include <mounts/DismountEvent.h>
@@ -14,6 +14,12 @@ namespace
 constexpr uint32_t kCell = 0x31D2E;
 constexpr uint32_t kHorse = 0x109E3D;
 
+void MountWorld(FakeEngine& aEngine)
+{
+    FakeEngine::MountGraph(aEngine);
+    PlayerCell(aEngine, kCell);
+}
+
 bool Owns(World& aGame, uint32_t aForm)
 {
     for (const auto cEntity : aGame.view<FormIdComponent, LocalComponent>())
@@ -25,11 +31,7 @@ bool Owns(World& aGame, uint32_t aForm)
 
 SCENARIO("A mounted guest owns the horse until dismount or disconnect, then the host takes it back", "[mounts]")
 {
-    Party party(2, [](FakeEngine& aEngine) {
-        FakeEngine::MountGraph(aEngine);
-        aEngine.Actors.at(FakeEngine::kPlayer).Cell = kCell;
-        aEngine.LoadCell(kCell);
-    });
+    Party party(2, MountWorld);
     party.Agree("all three players and their copies are present");
     auto& host = Party::Engine(party.Host());
     auto& rider = Party::Engine(party.Guest());
@@ -84,11 +86,7 @@ SCENARIO("A mounted guest owns the horse until dismount or disconnect, then the 
 
 SCENARIO("A horse's empty package is published when its rider becomes its owner", "[mounts][mount-package]")
 {
-    Party party(1, [](FakeEngine& aEngine) {
-        FakeEngine::MountGraph(aEngine);
-        aEngine.Actors.at(FakeEngine::kPlayer).Cell = kCell;
-        aEngine.LoadCell(kCell);
-    });
+    Party party(1, MountWorld);
     auto& host = Party::Engine(party.Host());
     auto& rider = Party::Engine(party.Guest());
     uint32_t horse = 0;
@@ -126,11 +124,7 @@ SCENARIO("A horse's empty package is published when its rider becomes its owner"
 
 SCENARIO("The host rides its own horse and both guests put their copies on it", "[mounts]")
 {
-    Party party(2, [](FakeEngine& aEngine) {
-        FakeEngine::MountGraph(aEngine);
-        aEngine.Actors.at(FakeEngine::kPlayer).Cell = kCell;
-        aEngine.LoadCell(kCell);
-    });
+    Party party(2, MountWorld);
     party.Agree("all three players and their copies are present");
     auto& host = Party::Engine(party.Host());
     uint32_t horse = 0;
@@ -159,11 +153,7 @@ SCENARIO("The host rides its own horse and both guests put their copies on it", 
 
 TEST_CASE("The host dismounts without giving up its own horse", "[mounts]")
 {
-    Party party(1, [](FakeEngine& aEngine) {
-        FakeEngine::MountGraph(aEngine);
-        aEngine.Actors.at(FakeEngine::kPlayer).Cell = kCell;
-        aEngine.LoadCell(kCell);
-    });
+    Party party(1, MountWorld);
     party.Agree("the players are present");
     auto& host = Party::Engine(party.Host());
     uint32_t horse = 0;
@@ -181,11 +171,7 @@ TEST_CASE("The host dismounts without giving up its own horse", "[mounts]")
 
 SCENARIO("A guest's horse stays its game's until the ride itself ends, by any path", "[mounts][ride-end]")
 {
-    Party party(1, [](FakeEngine& aEngine) {
-        FakeEngine::MountGraph(aEngine);
-        aEngine.Actors.at(FakeEngine::kPlayer).Cell = kCell;
-        aEngine.LoadCell(kCell);
-    });
+    Party party(1, MountWorld);
     party.Agree("the players are present");
     auto& host = Party::Engine(party.Host());
     auto& rider = Party::Engine(party.Guest());
@@ -228,11 +214,7 @@ SCENARIO("A guest's horse stays its game's until the ride itself ends, by any pa
 
 TEST_CASE("Two guests get on the host's horse at once: the first keeps it, the other's player gets off", "[mounts][one-rider]")
 {
-    Party party(2, [](FakeEngine& aEngine) {
-        FakeEngine::MountGraph(aEngine);
-        aEngine.Actors.at(FakeEngine::kPlayer).Cell = kCell;
-        aEngine.LoadCell(kCell);
-    });
+    Party party(2, MountWorld);
     party.Agree("all three players and their copies are present");
     auto& host = Party::Engine(party.Host());
     auto& first = Party::Engine(party.Guest());
@@ -265,11 +247,7 @@ TEST_CASE("Two guests get on the host's horse at once: the first keeps it, the o
 
 TEST_CASE("A guest joining while another rides sees its copy on the horse", "[mounts][late-ride]")
 {
-    Party party(2, [](FakeEngine& aEngine) {
-        FakeEngine::MountGraph(aEngine);
-        aEngine.Actors.at(FakeEngine::kPlayer).Cell = kCell;
-        aEngine.LoadCell(kCell);
-    }, false);
+    Party party(2, MountWorld, false);
     party.Join(party.Guest());
     auto& host = Party::Engine(party.Host());
     auto& rider = Party::Engine(party.Guest());
@@ -299,16 +277,9 @@ TEST_CASE("A guest joining while another rides sees its copy on the horse", "[mo
     CHECK(late.IsActorCopy(cRide->second));
 }
 
-TEST_CASE("A horse passes from rider to rider: the host, a guest, the host again", "[mounts][riders]")
+TEST_CASE_METHOD(PartyOfTwo<MountWorld>, "A horse passes from rider to rider: the host, a guest, the host again", "[mounts][riders]")
 {
-    Party party(1, [](FakeEngine& aEngine) {
-        FakeEngine::MountGraph(aEngine);
-        aEngine.Actors.at(FakeEngine::kPlayer).Cell = kCell;
-        aEngine.LoadCell(kCell);
-    });
     party.Agree("the players are present");
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     uint32_t horse = 0;
     party.As(party.Host(), [&] { horse = host.LoadNpc(kHorse, kCell); });
     party.Until([&] { return guest.CopiesOf(kHorse).size() == 1; }, "the guest has the horse");
@@ -350,11 +321,7 @@ TEST_CASE("A horse taken back over a slow line plays its rider's exit to its end
     // Skyrim (duo, 2026-11-19): the exit pair's PairEnd (32797) reaches the rider's horse in its Detach's frame, due on
     // its copies with the update after it; a copy plays ~100 ms behind. Taken at the hand-back's arrival, the host's
     // horse missed it, stayed in DismountSynced and refused the host's next get-on five times (mounts.md).
-    Party party(1, [](FakeEngine& aEngine) {
-        FakeEngine::MountGraph(aEngine);
-        aEngine.Actors.at(FakeEngine::kPlayer).Cell = kCell;
-        aEngine.LoadCell(kCell);
-    }, true, NetConditions{.DelayMs = 80});
+    Party party(1, MountWorld, true, NetConditions{.DelayMs = 80});
     party.Agree("the players are present");
     auto& host = Party::Engine(party.Host());
     auto& guest = Party::Engine(party.Guest());
@@ -380,11 +347,7 @@ TEST_CASE("A guest gets on the horse the host just got off", "[mounts][ride-end]
 {
     // Skyrim (duo, horse-passes-between-riders, 2026-11-17): the guest's Activate did nothing, and the host's copy of
     // the guest kept kGettingOnOffMount (docs/re/systems/mounts.md).
-    Party party(1, [](FakeEngine& aEngine) {
-        FakeEngine::MountGraph(aEngine);
-        aEngine.Actors.at(FakeEngine::kPlayer).Cell = kCell;
-        aEngine.LoadCell(kCell);
-    });
+    Party party(1, MountWorld);
     party.Agree("the players are present");
     auto& host = Party::Engine(party.Host());
     auto& guest = Party::Engine(party.Guest());
@@ -409,11 +372,7 @@ TEST_CASE("A guest gets on the horse the host just got off", "[mounts][ride-end]
 TEST_CASE("A ride the engine refuses reserves no horse", "[mounts][one-rider]")
 {
     // InitiateMountPackage (37905) returns early when CanRide (38706) refuses (in midair): no ride, no MountEvent.
-    Party party(1, [](FakeEngine& aEngine) {
-        FakeEngine::MountGraph(aEngine);
-        aEngine.Actors.at(FakeEngine::kPlayer).Cell = kCell;
-        aEngine.LoadCell(kCell);
-    });
+    Party party(1, MountWorld);
     party.Agree("the players are present");
     auto& host = Party::Engine(party.Host());
     auto& guest = Party::Engine(party.Guest());
@@ -439,8 +398,7 @@ struct Passenger
 {
     Party party{1, [](FakeEngine& aEngine) {
                     FakeEngine::MountGraph(aEngine);
-                    aEngine.Actors.at(FakeEngine::kPlayer).Cell = kCell;
-                    aEngine.LoadCell(kCell);
+                    PlayerCell(aEngine, kCell);
                 }};
     FakeEngine& host = Party::Engine(party.Host());
     FakeEngine& guest = Party::Engine(party.Guest());
@@ -550,16 +508,9 @@ TEST_CASE("A passenger sits at once: no get-on clip on any game, the driver keep
     CHECK(ride.host.PlayerSteers(ride.horse));
 }
 
-TEST_CASE("A passenger's copy its stream sat first is still seated by its Ride part", "[mounts][passengers]")
+TEST_CASE_METHOD(PartyOfTwo<MountWorld>, "A passenger's copy its stream sat first is still seated by its Ride part", "[mounts][passengers]")
 {
-    Party party(1, [](FakeEngine& aEngine) {
-        FakeEngine::MountGraph(aEngine);
-        aEngine.Actors.at(FakeEngine::kPlayer).Cell = kCell;
-        aEngine.LoadCell(kCell);
-    });
     party.Agree("the players are present");
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     uint32_t horse = 0;
     party.As(party.Host(), [&] { horse = host.LoadNpc(kHorse, kCell); });
     party.Until([&] { return guest.CopiesOf(kHorse).size() == 1; }, "the guest has the horse");
@@ -582,11 +533,7 @@ TEST_CASE("A passenger's copy its stream sat first is still seated by its Ride p
 
 TEST_CASE("A board the host refuses leaves the player standing", "[mounts][passengers]")
 {
-    Party party(1, [](FakeEngine& aEngine) {
-        FakeEngine::MountGraph(aEngine);
-        aEngine.Actors.at(FakeEngine::kPlayer).Cell = kCell;
-        aEngine.LoadCell(kCell);
-    }, true, NetConditions{.DelayMs = 300}); // the guest hears the ride's end long after the host's game ends it
+    Party party(1, MountWorld, true, NetConditions{.DelayMs = 300}); // the guest hears the ride's end long after the host's game ends it
     party.Agree("the players are present");
     auto& host = Party::Engine(party.Host());
     auto& guest = Party::Engine(party.Guest());
@@ -614,16 +561,9 @@ TEST_CASE("A board the host refuses leaves the player standing", "[mounts][passe
     party.Until([&] { return Owns(party.Guest(), cHorse); }, "the guest rides the horse itself");
 }
 
-TEST_CASE("A seat granted after the player took a horse of its own is given back", "[mounts][passengers]")
+TEST_CASE_METHOD(PartyOfTwo<MountWorld>, "A seat granted after the player took a horse of its own is given back", "[mounts][passengers]")
 {
-    Party party(1, [](FakeEngine& aEngine) {
-        FakeEngine::MountGraph(aEngine);
-        aEngine.Actors.at(FakeEngine::kPlayer).Cell = kCell;
-        aEngine.LoadCell(kCell);
-    });
     party.Agree("the players are present");
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     uint32_t driven = 0, spare = 0;
     party.As(party.Host(), [&] {
         driven = host.LoadNpc(kHorse, kCell);
@@ -650,11 +590,7 @@ TEST_CASE("A seat granted after the player took a horse of its own is given back
 
 TEST_CASE("A guest joining while a passenger rides sees it seated on the horse", "[mounts][passengers][late-ride]")
 {
-    Party party(2, [](FakeEngine& aEngine) {
-        FakeEngine::MountGraph(aEngine);
-        aEngine.Actors.at(FakeEngine::kPlayer).Cell = kCell;
-        aEngine.LoadCell(kCell);
-    }, false);
+    Party party(2, MountWorld, false);
     party.Join(party.Guest());
     auto& host = Party::Engine(party.Host());
     auto& guest = Party::Engine(party.Guest());
@@ -782,11 +718,7 @@ TEST_CASE("The driver's ride ends with no exit clip: the passenger drives, the d
 
 TEST_CASE("A get-on the engine refuses leaves the horse its driver's", "[mounts][passengers]")
 {
-    Party party(1, [](FakeEngine& aEngine) {
-        FakeEngine::MountGraph(aEngine);
-        aEngine.Actors.at(FakeEngine::kPlayer).Cell = kCell;
-        aEngine.LoadCell(kCell);
-    });
+    Party party(1, MountWorld);
     FakeEngine& host = Party::Engine(party.Host());
     FakeEngine& guest = Party::Engine(party.Guest());
     party.Agree("the players are present");
@@ -808,16 +740,9 @@ TEST_CASE("A get-on the engine refuses leaves the horse its driver's", "[mounts]
     CHECK_FALSE(Owns(party.Guest(), cGuestHorse));
 }
 
-TEST_CASE("No boarding a horse an NPC rides", "[mounts][passengers]")
+TEST_CASE_METHOD(PartyOfTwo<MountWorld>, "No boarding a horse an NPC rides", "[mounts][passengers]")
 {
-    Party party(1, [](FakeEngine& aEngine) {
-        FakeEngine::MountGraph(aEngine);
-        aEngine.Actors.at(FakeEngine::kPlayer).Cell = kCell;
-        aEngine.LoadCell(kCell);
-    });
     party.Agree("the players are present");
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     uint32_t horse = 0, rider = 0;
     party.As(party.Host(), [&] {
         horse = host.LoadNpc(kHorse, kCell);
@@ -873,11 +798,7 @@ TEST_CASE("The horse handed to a passenger no longer on it goes back to the host
 
 TEST_CASE("A guest joining while a passenger rides along sees both on the horse", "[mounts][passengers][late-ride]")
 {
-    Party party(2, [](FakeEngine& aEngine) {
-        FakeEngine::MountGraph(aEngine);
-        aEngine.Actors.at(FakeEngine::kPlayer).Cell = kCell;
-        aEngine.LoadCell(kCell);
-    }, false);
+    Party party(2, MountWorld, false);
     party.Join(party.Guest());
     auto& host = Party::Engine(party.Host());
     auto& rider = Party::Engine(party.Guest());
@@ -902,16 +823,9 @@ TEST_CASE("A guest joining while a passenger rides along sees both on the horse"
         CHECK(cMount == cLateHorse);
 }
 
-TEST_CASE("The host rides along on the horse a guest drives, then drives it when the guest gets off", "[mounts][passengers]")
+TEST_CASE_METHOD(PartyOfTwo<MountWorld>, "The host rides along on the horse a guest drives, then drives it when the guest gets off", "[mounts][passengers]")
 {
-    Party party(1, [](FakeEngine& aEngine) {
-        FakeEngine::MountGraph(aEngine);
-        aEngine.Actors.at(FakeEngine::kPlayer).Cell = kCell;
-        aEngine.LoadCell(kCell);
-    });
     party.Agree("the players are present");
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     uint32_t horse = 0;
     party.As(party.Host(), [&] { horse = host.LoadNpc(kHorse, kCell); });
     party.Until([&] { return guest.CopiesOf(kHorse).size() == 1; }, "the guest has the horse");
@@ -936,8 +850,7 @@ struct HorseParty
 {
     Party party{1, [](FakeEngine& aEngine) {
                     FakeEngine::MountGraph(aEngine);
-                    aEngine.Actors.at(FakeEngine::kPlayer).Cell = kCell;
-                    aEngine.LoadCell(kCell);
+                    PlayerCell(aEngine, kCell);
                 }};
     FakeEngine& host = Party::Engine(party.Host());
     FakeEngine& guest = Party::Engine(party.Guest());

@@ -3,7 +3,6 @@
 #include <NoCopyMove.h>
 
 
-struct ImguiService;
 struct UiService;
 struct IDXGISwapChain;
 
@@ -12,7 +11,7 @@ struct IDXGISwapChain;
  */
 struct RenderSystemD3D11
 {
-    RenderSystemD3D11(ImguiService& aImguiService, UiService& aUiService);
+    explicit RenderSystemD3D11(UiService& aUiService);
     ~RenderSystemD3D11() = default;
 
     NO_COPY_MOVE(RenderSystemD3D11);
@@ -31,7 +30,6 @@ struct RenderSystemD3D11
 private:
     IDXGISwapChain* m_pSwapChain;
     bool m_uiUnderCursor = false;
-    ImguiService& m_imguiService;
     UiService& m_uiService;
 };
 

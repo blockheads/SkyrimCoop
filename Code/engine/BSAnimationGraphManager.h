@@ -31,8 +31,6 @@ struct BSAnimationGraphManager
 
     std::map<uint32_t, std::string> DumpAnimationVariables(bool aPrintVariables);
     BShkbAnimationGraph* GetGraph(int aForceIndex = -1) noexcept;
-    uint64_t GetProjectKey(int aForceIndex = -1) noexcept;
-    uint64_t GetDescriptorKey(int aForceIndex = -1);
 };
 
 static_assert(offsetof(BSAnimationGraphManager, boundChannels) == 0x10);
