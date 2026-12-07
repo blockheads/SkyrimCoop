@@ -375,9 +375,13 @@ void MagicService::OnNotifyAddTarget(const NotifyAddTarget& acMessage) noexcept
     }
 
     // Only the owner applies effects; a copy shows the owner's result.
-    if (m_actorBridge.IsActorCopy(cTargetFormId))
+    const auto cOwn = m_actorBridge.Own(cTargetFormId);
+    if (!cOwn)
     {
-        spdlog::warn("{}: effect for a copy ({:X}) ignored", __FUNCTION__, cTargetFormId);
+        if (m_actorBridge.Copy(cTargetFormId))
+            spdlog::warn("{}: effect for a copy ({:X}) ignored", __FUNCTION__, cTargetFormId);
+        else
+            spdlog::debug("{}: no actor {:X} here, effect ignored", __FUNCTION__, cTargetFormId);
         return;
     }
 
@@ -389,15 +393,14 @@ void MagicService::OnNotifyAddTarget(const NotifyAddTarget& acMessage) noexcept
     if (TrapRules::SkipsWorldEffect(!cCasterFormId, cActive))
         return;
 
-    m_formBridge.AddMagicTargetEffect(cTargetFormId, cCasterFormId, cSpellId, cEffectId,
+    m_formBridge.AddMagicTargetEffect(*cOwn, cCasterFormId, cSpellId, cEffectId,
                                        acMessage.Magnitude, acMessage.IsDualCasting,
                                        acMessage.ApplyHealPerkBonus, acMessage.ApplyStaminaPerkBonus);
 
     // A harmful spell from another player: our actor reacts as if it had physically been hit
     // (fights back, flees, raises the alarm), against that player's character here. Our player does not.
     if (cCasterFormId && cTargetFormId != 0x14 && !m_formBridge.IsHealingSpell(cSpellId) && !m_formBridge.IsBuffSpell(cSpellId))
-        if (const auto cOwn = m_actorBridge.Own(cTargetFormId))
-            m_actorBridge.ReactToAttack(*cOwn, cCasterFormId);
+        m_actorBridge.ReactToAttack(*cOwn, cCasterFormId);
     spdlog::debug("Applied remote magic effect");
 }
 

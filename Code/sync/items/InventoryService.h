@@ -2,6 +2,7 @@
 
 #include <functional>
 
+#include <core/ActorProof.h>
 #include <core/Listen.h>
 #include <NoCopyMove.h>
 
@@ -84,7 +85,7 @@ struct InventoryService
 
 
     // A copy about to equip an item it does not carry gets one, silently (its owner wears it).
-    void CarryForEquip(uint32_t aActorFormId, const GameId& acItem) const noexcept;
+    void CarryForEquip(const CopyActor& acCopy, const GameId& acItem) const noexcept;
     // How much gold (Gold001) the actor carries, and setting it, silently (not sent).
     [[nodiscard]] uint32_t GoldOf(uint32_t aActorFormId) const noexcept;
     void SetGold(uint32_t aActorFormId, uint32_t aGold) const noexcept;
@@ -113,7 +114,7 @@ private:
     void ApplyItems(uint32_t aId, const std::string& acBytes) noexcept;
     // The part's worn items and hand spells on the copy (EquipmentRepair). False: not settled (an equip refused, a hand
     // its process does not fill yet).
-    bool ApplyWorn(uint32_t aFormId, const Inventory& acWanted) noexcept;
+    bool ApplyWorn(const CopyActor& acCopy, const Inventory& acWanted) noexcept;
     // Copies whose worn set did not settle: seconds since, tried again every kRetry until kGiveUp (as piece 2's hands).
     static constexpr double kRetry = 0.25, kGiveUp = 5.0;
     // A copy's spawn items are on it now (CharacterService): a player's carries the party's items, not its spawn's.

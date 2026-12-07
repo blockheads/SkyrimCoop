@@ -714,9 +714,9 @@ std::optional<CellStateRequest> FakeEngine::CellChanges(uint32_t aCell) const
     return request;
 }
 
-void FakeEngine::ActorUnequipShout(uint32_t aActorFormId, uint32_t aShoutFormId) noexcept
+void FakeEngine::ActorUnequipShout(const CopyActor& acCopy, uint32_t aShoutFormId) noexcept
 {
-    if (auto it = Actors.find(aActorFormId); it != Actors.end() && ::ItemForm(it->second.Items.CurrentMagicEquipment.Shout) == aShoutFormId)
+    if (auto it = Actors.find(acCopy.FormId()); it != Actors.end() && ::ItemForm(it->second.Items.CurrentMagicEquipment.Shout) == aShoutFormId)
         it->second.Items.CurrentMagicEquipment.Shout = {};
 }
 

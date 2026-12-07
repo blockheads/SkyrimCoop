@@ -335,7 +335,7 @@ void FakeEngine::SpellHits(uint32_t aTarget, uint32_t aCaster, uint32_t aSpell, 
         World::Get().GetRunner().Trigger(SummonEvent{aSpell, aEffect, aMagnitude});
     // A summon on its caster makes its creature (a guest's CreateSummon makes nothing).
     if (cSpell.Summons && aTarget == aCaster)
-        AddMagicTargetEffect(aTarget, aCaster, aSpell, aEffect, aMagnitude, false, false, false);
+        AddsTargetEffect(aTarget, aCaster, aSpell, aEffect, aMagnitude, false);
     else if (EffectHolds(aEffect, aDualCast, aCaster))
         StartsEffect({aTarget, aCaster, aSpell, aEffect});
 }

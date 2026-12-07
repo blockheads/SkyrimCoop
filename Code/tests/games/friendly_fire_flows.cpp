@@ -226,17 +226,15 @@ SCENARIO("The disintegrate effect turns an NPC to ash only if it dies while the 
         pushed = host.LoadNpc(0x13BA1, kSmoke, {});
         expired = host.LoadNpc(0x13BA1, kSmoke, {});
         ashed = host.LoadNpc(0x13BA1, kSmoke, {});
-        host.AddMagicTargetEffect(pushed, FakeEngine::kPlayer, FakeEngine::kUnrelentingForce3, kPushEffect, 10.f, false, false, false);
-        host.AddMagicTargetEffect(expired, FakeEngine::kPlayer, FakeEngine::kUnrelentingForce3, FakeEngine::kDisintegrateEffect, 10.f,
-                                  false, false, false);
+        host.AddsTargetEffect(pushed, FakeEngine::kPlayer, FakeEngine::kUnrelentingForce3, kPushEffect, 10.f, false);
+        host.AddsTargetEffect(expired, FakeEngine::kPlayer, FakeEngine::kUnrelentingForce3, FakeEngine::kDisintegrateEffect, 10.f, false);
     });
     const uint64_t cHit = World::Get().GetTick();
     party.Until([&] { return World::Get().GetTick() > cHit + 1100; }, "the disintegrate effect has run out");
     party.As(party.Host(), [&] {
         host.DamageActorHealth(pushed, FakeEngine::kPlayer, 10000.f);
         host.DamageActorHealth(expired, FakeEngine::kPlayer, 10000.f);
-        host.AddMagicTargetEffect(ashed, FakeEngine::kPlayer, FakeEngine::kUnrelentingForce3, FakeEngine::kDisintegrateEffect, 10000.f,
-                                  false, false, false);
+        host.AddsTargetEffect(ashed, FakeEngine::kPlayer, FakeEngine::kUnrelentingForce3, FakeEngine::kDisintegrateEffect, 10000.f, false);
     });
     CHECK(host.AshPiles == std::vector<uint32_t>{ashed});
     CHECK(host.Actors.at(ashed).CriticalStage == CriticalStage::kDisintegrateEnd);

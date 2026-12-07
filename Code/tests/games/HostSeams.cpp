@@ -231,7 +231,7 @@ void FakeHostEngine::Summon(const CopyActor& acCaster, const SummonRequest& acSu
     const uint32_t cCopy = acCaster.FormId();
     const uint32_t cSpell = FormIdOf(acSummon.SpellId);
     if (cCopy && engine.IsOtherPlayer(cCopy) && engine.SpellForms.contains(cSpell) && engine.SpellForms.at(cSpell).Summons)
-        engine.AddMagicTargetEffect(cCopy, cCopy, cSpell, FormIdOf(acSummon.EffectId), acSummon.Magnitude, acSummon.DualCast, false, false);
+        engine.AddsTargetEffect(cCopy, cCopy, cSpell, FormIdOf(acSummon.EffectId), acSummon.Magnitude, acSummon.DualCast);
 }
 
 void FakeHostEngine::TouchTrap(const Payloads::TrapContact& acContact) noexcept

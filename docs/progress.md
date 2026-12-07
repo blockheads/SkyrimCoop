@@ -573,6 +573,13 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   `CopyActor`, made once in `OnCharacterSpawn` after `SetActorCopy`; `MarkActorNpcChanged` takes an `OwnedActor`.
   `KeepActor`, `EnableActor` and `SetActorHidden` run after a copy is released at disconnect and stay on form ids, as
   do the face-gen calls (they run before the flag is set).
+  Phase 3i: `IPlayerBridge` and `IHostEngine`: the quick seat, spectator target, enemy health bar, a guest's summon,
+  its heard item change and its routed call take a `CopyActor`; `PlayerTakeReins` an `OwnedActor`.
+  `ClearSpectatorTarget` replaces target 0.
+  Phase 3j: `IFormBridge`, classified in the inventory first: a copy's item count, worn set and shout take a
+  `CopyActor`; `AddMagicTargetEffect`, `ActorResetInventory` and `ActorWearStack` an `OwnedActor`.
+  `TagStackInPlace`, `ObjectAddOrRemoveItem` (both sides) and `ActorDropOrPickUpObject` (its one caller looks dead)
+  stay on form ids. Phase 3 is done: every port method that is one side's takes that side's proof.
 - **2026-12-06: code audit cleanup** (`agent/code-audit`). Gone: the F3 debug views with ImGui (they took no input),
   38 port methods nothing called, `StillBridges`' stubs the fake overrides again, `BSTScatterTable` (now a read-only
   layout in `BSTHashMap.h`), `DInputHook` and the IAT hooks, libuv (the transport dials addresses only), the

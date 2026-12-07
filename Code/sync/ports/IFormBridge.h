@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include <core/ActorProof.h>
 #include <Structs/Inventory.h>
 
 /// TESForm lookups and typed Cast<> operations.
@@ -48,7 +49,7 @@ public:
     virtual bool IsMagicItem(uint32_t aFormId) const noexcept = 0;
     /// Apply a spell's effect on an actor as the engine adds any (MagicTarget::AddTarget 34526): its own add check
     /// (34525: the effect's conditions, resistance, invulnerability) decides whether it lands.
-    virtual void AddMagicTargetEffect(uint32_t aTargetFormId, uint32_t aCasterFormId,
+    virtual void AddMagicTargetEffect(const OwnedActor& acTarget, uint32_t aCasterFormId,
                                        uint32_t aSpellFormId, uint32_t aEffectFormId,
                                        float aMagnitude, bool aIsDualCasting,
                                        bool aApplyHealPerkBonus, bool aApplyStaminaPerkBonus) noexcept = 0;
@@ -97,26 +98,26 @@ public:
     virtual void ObjectAddOrRemoveItem(uint32_t aObjectFormId, const Inventory::Entry& aItem) noexcept = 0;
     // A copy carries aCount of the item, acStacks of them with their extra data (worn flags and charge aside), changed
     // only where they differ; nothing raised or equipped (InventoryService's items part).
-    virtual void SetCopyItemCount(uint32_t aActorFormId, const GameId& acItem, int32_t aCount,
+    virtual void SetCopyItemCount(const CopyActor& acCopy, const GameId& acItem, int32_t aCount,
                                   const std::vector<Inventory::Entry>& acStacks) noexcept = 0;
     /// Returns true if the actor is wearing a body piece.
     virtual bool ActorIsWearingBodyPiece(uint32_t aActorFormId) const noexcept = 0;
     /// Returns true if the actor should be wearing a body piece (NPC check).
     virtual bool ActorShouldWearBodyPiece(uint32_t aActorFormId) const noexcept = 0;
     /// Reset an actor's inventory to defaults.
-    virtual void ActorResetInventory(uint32_t aActorFormId, bool aBroadcast) noexcept = 0;
+    virtual void ActorResetInventory(const OwnedActor& acActor, bool aBroadcast) noexcept = 0;
     /// Equip a shout on an actor using EquipManager.
-    virtual void ActorEquipShout(uint32_t aActorFormId, uint32_t aShoutFormId) noexcept = 0;
+    virtual void ActorEquipShout(const CopyActor& acCopy, uint32_t aShoutFormId) noexcept = 0;
     /// Unequip a shout from an actor using EquipManager.
-    virtual void ActorUnequipShout(uint32_t aActorFormId, uint32_t aShoutFormId) noexcept = 0;
+    virtual void ActorUnequipShout(const CopyActor& acCopy, uint32_t aShoutFormId) noexcept = 0;
     // Clears stale worn state, retaining the owner's spells and shout.
-    virtual void ActorResetEquipment(uint32_t aActorFormId, const MagicEquipment& acMagic) noexcept = 0;
+    virtual void ActorResetEquipment(const CopyActor& acCopy, const MagicEquipment& acMagic) noexcept = 0;
     /// Full equip via EquipManager (item, no extra data, count, equip slot).
-    virtual void ActorEquipItem(uint32_t aActorFormId, uint32_t aItemFormId, uint32_t aEquipSlotFormId,
+    virtual void ActorEquipItem(const CopyActor& acCopy, uint32_t aItemFormId, uint32_t aEquipSlotFormId,
                                   int32_t aCount) noexcept = 0;
     // Equips the carried stack of acStack's base named as it is (its own list), unforced: the player can take it off.
-    virtual void ActorWearStack(uint32_t aActorFormId, const Inventory::Entry& acStack) noexcept = 0;
+    virtual void ActorWearStack(const OwnedActor& acActor, const Inventory::Entry& acStack) noexcept = 0;
     /// Full unequip via EquipManager (item, no extra data, count, equip slot).
-    virtual void ActorUnequipItem(uint32_t aActorFormId, uint32_t aItemFormId, uint32_t aEquipSlotFormId,
+    virtual void ActorUnequipItem(const CopyActor& acCopy, uint32_t aItemFormId, uint32_t aEquipSlotFormId,
                                     int32_t aCount) noexcept = 0;
 };
