@@ -1,6 +1,5 @@
 // The party is the Dragonborn (docs/design/dragonborn.md): words of power, dragon souls and the story's factions and
 // spells a player takes reach every player, whichever game's engine wrote them; a player's own moment stays theirs.
-#include "Party.h"
 #include "Fixtures.h"
 
 namespace
@@ -11,11 +10,11 @@ constexpr uint32_t kHarbinger = 0x1070DD;    // CompanionsHarbingerFaction (a ti
 constexpr uint32_t kWerewolfFaction = 0x91822; // PlayerWerewolfFaction (a beast form's)
 constexpr uint32_t kBeastForm = 0x92C48;     // the Companions' Beast Form power
 constexpr uint32_t kWerewolfQuest = 0x2BA16; // PlayerWerewolfQuest, started by the beast form's effect
-constexpr uint32_t kSmoke = 0x30A4F;          // QASmoke
+constexpr uint32_t kQASmoke = 0x30A4F;          // QASmoke
 
 void TitleWorld(FakeEngine& aEngine)
 {
-    PlayerCell(aEngine, kSmoke);
+    PlayerCell(aEngine, kQASmoke);
 }
 
 float SoulsOf(FakeEngine& aEngine)
@@ -196,7 +195,7 @@ SCENARIO("A dragon dissolving shows on every game, though the guest's kill start
     auto& hostEngine = Party::Engine(host);
     auto& guestEngine = Party::Engine(guest);
     uint32_t dragon = 0;
-    party.As(host, [&] { dragon = hostEngine.LoadNpc(kDragon, kSmoke, {300.f, 0.f, 0.f}); });
+    party.As(host, [&] { dragon = hostEngine.LoadNpc(kDragon, kQASmoke, {300.f, 0.f, 0.f}); });
     party.Until([&] { return guestEngine.CopiesOf(kDragon).size() == 1 && PlayerCopy(hostEngine) != 0; }, "each game has the other's actors");
     const uint32_t cKiller = PlayerCopy(hostEngine);
     const uint32_t cDragonCopy = guestEngine.CopiesOf(kDragon)[0];

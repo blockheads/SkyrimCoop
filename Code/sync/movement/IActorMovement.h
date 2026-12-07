@@ -1,6 +1,5 @@
 #pragma once
 
-#include <Structs/AnimationVariables.h>
 #include <movement/CopyStep.h>
 #include <cstdint>
 
@@ -11,10 +10,10 @@ struct IActorMovement
 
     virtual void MoveActorTo(uint32_t aFormId, uint32_t aCellId, float aX, float aY, float aZ) noexcept = 0;
     virtual void SetActorRotation(uint32_t aFormId, float aX, float aZ) noexcept = 0;
-    // Resident game-thread operation; no pointers into a reloadable DLL retained. Leave: only its graph's variables
+    // Resident game-thread operation; no pointers into a reloadable DLL retained. Leave: not moved
     // (its ragdoll places it); Step: its engine steps it there this frame; Place: put there.
     virtual bool ApplyRemoteMovement(uint32_t aFormId, const float aPosition[3],
-        const float aRotation[3], float aDirection, const AnimationVariables& aVariables, CopyMove aMove) noexcept = 0;
+        const float aRotation[3], float aDirection, CopyMove aMove) noexcept = 0;
     virtual void GetActorPosition(uint32_t aFormId, float& aX, float& aY, float& aZ) const noexcept = 0;
     // Alive and in knock states 1-4.
     [[nodiscard]] virtual bool IsKnockedDown(uint32_t aFormId) const noexcept = 0;
@@ -40,6 +39,4 @@ struct IActorMovement
     virtual uint32_t GetActorWorldSpaceFormId(uint32_t aFormId) const noexcept = 0;
     // Its parent cell is attached here (in this game's loaded grid; TESObjectCELL state 7).
     virtual bool IsActorCellAttached(uint32_t aFormId) const noexcept = 0;
-    /// Run interpolation update for a remote actor.
-    virtual void ActorUpdateInterpolation(uint32_t aFormId, uint64_t aTick) noexcept = 0;
 };

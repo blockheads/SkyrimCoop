@@ -24,20 +24,6 @@ struct TESTopicInfo : TESForm
     uint16_t timeUntilReset; // 3E, not 0: not said again to the player within its reset hours
     uint32_t fileOffset;     // 40, its record in its plugin: the responses are read from there (GetResponseList 25626)
 
-    // Marks it said, as TESTopicInfo::Begin (25616) does when it is said (with the change flag the save keeps).
-    void MarkSaid() noexcept
-    {
-        if (flags & kInfoRefusal)
-            return;
-        saidOnce = true;
-        MarkChanged(0x80000000);
-    }
-
-    // Whether this game could say it for the topic: one of its lines, not a say-once line said already.
-    [[nodiscard]] bool CanSayFor(const TESTopic* apTopic) const noexcept
-    {
-        return parentTopic == apTopic && !((flags & kSayOnce) && saidOnce);
-    }
 };
 
 static_assert(offsetof(TESTopicInfo, parentTopic) == 0x20);

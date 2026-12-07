@@ -14,7 +14,6 @@ struct IActorIdentity
     virtual bool IsActorStillLoading(uint32_t aFormId) const noexcept = 0;
     virtual bool IsActorDead(uint32_t aFormId) const noexcept = 0;
     virtual bool IsPlayerSummon(uint32_t aFormId) const noexcept = 0;
-    virtual bool IsTemporaryActor(uint32_t aFormId) const noexcept = 0;
     // Another player's character, shown here.
     virtual bool IsOtherPlayer(uint32_t aFormId) const noexcept = 0;
     virtual void SetActorCopy(uint32_t aFormId, bool aCopy) noexcept = 0;
@@ -58,7 +57,6 @@ struct IActorIdentity
     virtual std::vector<uint32_t> GetLoadedActorFormIds() const noexcept = 0;
     virtual bool IsActorTemporary(uint32_t aFormId) const noexcept = 0;
     virtual bool IsActorMount(uint32_t aFormId) const noexcept = 0;
-    virtual bool IsActorDragon(uint32_t aFormId) const noexcept = 0;
     virtual bool IsActorVampireLord(uint32_t aFormId) const noexcept = 0;
     virtual bool IsActorDisabled(uint32_t aFormId) const noexcept = 0;
     virtual bool IsActorDeleted(uint32_t aFormId) const noexcept = 0;

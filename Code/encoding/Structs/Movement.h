@@ -4,7 +4,6 @@
 
 #include <Structs/Vector3_NetQuantize.h>
 #include <Structs/Rotator2_NetQuantize.h>
-#include <Structs/AnimationVariables.h>
 #include <Wire/Buffer.h>
 
 using Wire::Buffer;
@@ -24,7 +23,6 @@ struct Movement
     GameId WorldSpaceId{};
     Vector3_NetQuantize Position{};
     Rotator2_NetQuantize Rotation{};
-    AnimationVariables Variables{};
     float Direction{};
     // Put there at once (a script's MoveTo, the console's setpos): the copy jumps, never slides across.
     bool Teleported{};

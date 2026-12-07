@@ -15,7 +15,7 @@ constexpr uint32_t kDirectionBits = 16;
 
 bool Movement::operator==(const Movement& acRhs) const noexcept
 {
-    return CellId == acRhs.CellId && WorldSpaceId == acRhs.WorldSpaceId && Position == acRhs.Position && Rotation == acRhs.Rotation && Variables == acRhs.Variables && Direction == acRhs.Direction &&
+    return CellId == acRhs.CellId && WorldSpaceId == acRhs.WorldSpaceId && Position == acRhs.Position && Rotation == acRhs.Rotation && Direction == acRhs.Direction &&
            Teleported == acRhs.Teleported && Lying == acRhs.Lying && Knocked == acRhs.Knocked &&
            OnGround == acRhs.OnGround && CapsuleCollides == acRhs.CapsuleCollides && BodiesLayer == acRhs.BodiesLayer &&
            GraphsStepPhysics == acRhs.GraphsStepPhysics;
@@ -32,12 +32,6 @@ void Movement::Serialize(Wire::Buffer::Writer& aWriter) const noexcept
     WorldSpaceId.Serialize(aWriter);
     Position.Serialize(aWriter);
     Rotation.Serialize(aWriter);
-    // Against zeros of its sizes: only the variables set travel (ApplyDiff fills the rest with zeros).
-    AnimationVariables zeros;
-    zeros.Booleans.resize(Variables.Booleans.size());
-    zeros.Integers.resize(Variables.Integers.size());
-    zeros.Floats.resize(Variables.Floats.size());
-    Variables.GenerateDiff(zeros, aWriter);
     constexpr int64_t cHalf = int64_t{1} << (kDirectionBits - 1);
     const int64_t cDirection = std::isfinite(Direction) ? std::clamp<int64_t>(std::llround(Direction * kDirectionScale), -cHalf, cHalf - 1) : 0;
     aWriter.WriteBits(static_cast<uint64_t>(cDirection + cHalf), kDirectionBits);
@@ -56,9 +50,6 @@ void Movement::Deserialize(Wire::Buffer::Reader& aReader) noexcept
     WorldSpaceId.Deserialize(aReader);
     Position.Deserialize(aReader);
     Rotation.Deserialize(aReader);
-    Variables = AnimationVariables{};
-    Variables.ApplyDiff(aReader);
-
     uint64_t direction = 0;
     aReader.ReadBits(direction, kDirectionBits);
     Direction = static_cast<float>(static_cast<int64_t>(direction) - (int64_t{1} << (kDirectionBits - 1))) / kDirectionScale;

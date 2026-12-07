@@ -646,14 +646,6 @@ def job_wait(name: str, seconds: int = 50) -> dict:
 
 
 @tool
-def spec_step(step: dict) -> dict:
-    """One shared-spec step (Code/tests/specs: do add_items, kill, stage_npc, script...; expect items, actor...).
-    A session of these exports as a spec that runs in GameTests and on the duo."""
-    session.spec_step(step)
-    return {"ok": True}
-
-
-@tool
 def screenshot(game: str = "host") -> dict:
     """A PNG of that game's screen; returns its path (read it to see the image)."""
     path = TEST_HOME / "mcp" / f"{game}-{time.strftime('%H%M%S')}.png"
@@ -664,9 +656,7 @@ def screenshot(game: str = "host") -> dict:
 
 @tool
 def record_export(name: str, doc: str, tags: list[str] | None = None) -> dict:
-    """Writes the recording as scripts/coop_harness/scenarios/recorded/<name>.py (run with coop_test.py scenario
-    <name>), and as Code/tests/specs/<name>.json when every replayed call was a spec_step; otherwise a spec draft and
-    the leftovers: the calls a flow on the fake has to say by hand."""
+    """Writes the recording as scripts/coop_harness/scenarios/recorded/<name>.py (run with coop_test.py scenario <name>)."""
     return {"ok": True, "written": session.record_export(name, doc, tags or ["recorded"])}
 
 

@@ -77,13 +77,13 @@ Each verified system has a two-game scenario (`scripts/coop_test.py scenario <na
 | Kill moves | works, both ways, with kill credit; players moving and crossed kill moves fixed; crossed, the first swing wins; a copy holds its pose until its owner's death (2026-11-05, `docs/re/systems/kill-moves.md`); a copy whose victim half was cut short (the crossed loser's yield) no longer leaves its skeleton frozen on its ragdoll (2026-11-28, kill-moves.md "A victim half cut short") | `host-kill-move`, `client-kill-move`, `kill-move-runs-full-length`, `kill-moves-cross`, `kill-moves-cross-frozen-copy` (now `kill-moves-cross`) |
 | Hostility | works | `client-angers-host-ally` (now `guest-angers-ally-party-enemy`) |
 | Effect visuals (burning, hit shaders) | works | `burning-shows-on-copy` |
-| Cutscenes (step 1: scripts' controls, fades, camera, shakes, music for the party) | works, from any game; a player's own moment stays theirs; two at once keep their controls; each player's own character in the scene not yet (step 2) | `cutscene-controls-reach-party`, `player-moment-stays-theirs`, `player-stage-cutscene-reaches-party`; GameTests `[cutscene][screen]`, specs `restriction-stays-with-game`, `overlapping-cutscenes-keep-controls`, `leaver-cutscene-gives-back` |
+| Cutscenes (step 1: scripts' controls, fades, camera, shakes, music for the party) | works, from any game; a player's own moment stays theirs; two at once keep their controls; each player's own character in the scene not yet (step 2) | `cutscene-controls-reach-party`, `player-moment-stays-theirs`, `player-stage-cutscene-reaches-party`; GameTests `[cutscene]` |
 | Word walls and a guest's sight (2026-11-27) | works: on the host a guest's line of sight is its own game's answer (`Papyrus/GuestSight`: `Actor::HasLineOfSight` 53829 and the two refusals before it, 54698, 53830; `HostSight`: last answer per target, one question out; a LOS registration's poll with no answer keeps its state; a guest's one-off question waits for its game), and a world object's update timer polling "the player" asks the party and shows the party (`PartyRules::RouteOf`, `Cause::Timer`). Bleak Falls Barrow's wall stalled in the 2026-11-26 playtest: the guest walked in first, its loop could never see its look and blocked the host's (one stack in a script object) | `guest-reads-word-wall`; GameTests `[questions][sight]` |
 | Beast form (a guest's werewolf change) | works: the guest's game runs it (owner-applied effect), its copies respawn for each race from the owner's state; upstream's host-player bug does not occur (2026-10-20) | `client-beast-form-stays-client` |
 | A player's looks changing in a session (race menu, vampirism, any race switch) | works: its copies respawn from its new base data, tints (the shown ones: a vampire's overlay) and weight (2026-10-24); a copy's head built again (a new area) is painted again (2026-11-08, `docs/re/systems/copy-face-tints.md`) | `guest-changes-looks-in-session`, GameTests "A player's looks change", "A player's copy keeps its painted face" |
 | Furniture (live, while the copy is loaded) | works | `furniture-*` |
 | Voice lines, subtitles, lip sync | works | `copy-ends-voice-line` |
-| Doors, locks | works | `load-door-not-replayed`, `guest-lockpick-menu-builds-lock`, GameTests `world_flows.cpp`, `spec:lock-reaches-others` |
+| Doors, locks | works | `load-door-not-replayed`, `guest-lockpick-menu-builds-lock`, GameTests `world_flows.cpp` |
 | Containers' items (changes, as counts per base item) | works both ways; the host's contents (its leveled roll) when a guest's cell loads (slice 2, 2026-10-21); an item's extra data (enchantment, tempering, poison) does not travel | `chest-take-reaches-others`, `guest-loots-hosts-roll` |
 | Time, weather | works; weather per region (2026-11-22: a guest holds the weather the host's game gives its own region, the host's where forced or shared, faded into; `docs/re/systems/weather.md`) | `shared-wait-guest`, `shared-sleep-host`/`-guest`, `party-fast-travels` (days passed), GameTests `clock_weather_flows.cpp` (calendar over a rejoin), `wait_flows.cpp`, HostAuthorityTests `[Time]` |
 | Party panel (RmlUi) | works alone; fails after other scenarios | `party-panel` |
@@ -510,6 +510,18 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   hypothesis, not yet confirmed. Also, the gate flow
   `dialogue-guest-barter-return-accepts-choice` passed 2 of 3. No whole-flow reruns or skip lists were found
   (a few actions retry, listed there); four fixed "nothing happened" sleeps remain.
+- **2026-12-06: code audit cleanup** (`agent/code-audit`). Gone: the F3 debug views with ImGui (they took no input),
+  38 port methods nothing called, `StillBridges`' stubs the fake overrides again, `BSTScatterTable` (now a read-only
+  layout in `BSTHashMap.h`), `DInputHook` and the IAT hooks, libuv (the transport dials addresses only), the
+  green-flash probe, 22 harness commands and 25 verbs nothing called, and GameTests' repeated openings (`PartyOfTwo`
+  in `Fixtures.h`). The animation descriptor tables and their variable sync went too
+  (32 upstream tables, `AnimationVariables` on movement and actions, `VariableSync`, the descriptor hash): measured on the
+  duo, 98% of their loads zeroed the variables of copies already on their stream (an empty set written every frame,
+  put back by the stream's next op). A copy off its stream now takes its owner's actions alone; an action keeps its
+  graph seed (`ActionEvent::GraphRandom`). With them went the replay step's one-update wait; `HeldBeforePair` and
+  `HalfLeftToPair` stay (a plain action must not ask for clips before the pair; a half played alone refuses it).
+  Duo: 12 kill-move, mount, revive and clip flows, 36 of 36. The shared specs and both their interpreters went too
+  (their three flows are hand-written scenarios now). Left open: enet under the Steam tunnel.
 - **2026-12-06: a player's drop a quest takes stays its owner's.** The host's drop beside a bystander starts a drop
   quest (`WIRemoveItem02`, started by the `REMP` event) whose alias takes it: a guest's pickup made it a party item,
   and the bystander handing it back gave the guest a copy as a story gift. An alias filled from the event of a quest
@@ -649,7 +661,7 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 - **2026-12-02: the audit after its review (PR #197).** Ten flows kept as the only real checks of their seams
   (Journal save list 35743/52917, 21521 on a copy, instant clip-load callbacks, one-shot shader, follower rebind on
   death, both two-accounts joins, the world-cache delta, the guest's double click, the host's arrest and jail); the
-  host's death drops nothing with its sword drawn. `coop_specs` refuses a spec the duo cannot run; `unstage` takes
+  host's death drops nothing with its sword drawn. `unstage` takes
   back only staged surplus. `frozen-wolf-kill-move` (3 of 3): the wolf lands before it is frozen; frozen as it
   spawned, its copy bobbed under the guest and the guest's own `StartPair` refused the pair (kill-moves.md, "What a
   first blow needs"; bugs.md, "A copy of an NPC frozen at spawn bobs"). `clutter-rests-at-any-frame-rate` dropped:
@@ -845,7 +857,7 @@ What the first playtest build has besides what works today (the table above):
    code reader follows a native's first argument (r9) and resolves its graph holder's slot 1 (38048), so a story's
    event on a player plays on each game's own player, on any other reference on the host only (UnitTests
    `code_reach_tests.cpp`, GameTests `cutscene_flows.cpp`; [party-calls.md](design/party-calls.md)). Checked in Skyrim:
-   spec `story-animation-event-reaches-guest` (recorded through the MCP; a host script's event on the guest's
+   scenario `story-animation-event-reaches-guest` (a host script's event on the guest's
    character bleeds out the guest's own player).
 10. **Mounts:** ready for v1.0.0 testing (user accepted 2026-10-27); on dev: host/guest riding, exterior border crossing, dismount and disconnect; a following rider's horse accompanies it and native travel's implicit dismount returns ownership at the horse's latest position. [Party travel](design/party-travel.md).
 11. **The party is the Dragonborn** ([dragonborn.md](design/dragonborn.md); built 2026-10-27 with feature 3,

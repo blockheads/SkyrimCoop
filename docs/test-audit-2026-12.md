@@ -107,11 +107,11 @@ What a green flow does not rule out:
 - **Fixed sleeps that prove nothing happened:**
   - `scenarios/crime.py:146`: 0.5 s, then "not charged twice".
   - `crime.py:177`: 2 s, then "an unseen theft got no bounty".
-  - A slow host passes both without checking. The spec runner's `marker` step (everything sent before has arrived)
-    is the event-based form.
+  - A slow host passes both without checking. The event-based form is a round trip that proves everything sent
+    before has arrived (the deleted spec runner's `marker` step was one; PR #227 removed it).
 - **Settle sleeps where a state wait belongs:**
   - `actions/traps.py:43`: `put_player` says "returns once it stands there" but sleeps 0.5 s and reads once.
-  - `traps.py:56, 91, 93`.
+  - `traps.py:62, 64` (in `trap_rounds`).
   - `scenarios/physics.py:139, 180, 189, 204`, in `bucket_on_npc_head` (a gate flow).
 - **`Code/sync/animation/deferred_clips_tests.cpp:60`:** sleeps 50 ms, then `CHECK_FALSE(closed)`. If the unload
   thread has not reached `WorldGate::Close` yet, it passes without checking anything. It cannot flake red, only
@@ -131,13 +131,9 @@ What a green flow does not rule out:
   - Every scenario function is registered (five families through `getattr`, `registrations.py`).
   - No two registrations share a body.
   - Recorded flows register themselves.
-- **`"duo": false` specs that repeat a GameTests case:**
-  - `restriction-stays-with-game`, `overlapping-cutscenes-keep-controls` and `leaver-cutscene-gives-back` repeat
-    `cutscene_flows.cpp`.
-  - `npc-death-reaches-copy` repeats `death_flows.cpp`.
-  - `npc-disabled-copy-follows` and `npc-sent-home-copy-follows` repeat `copy_flows.cpp`.
-  - `story-animation-event-reaches-guest` (duo too) repeats `cutscene_flows.cpp`.
-- **A GameTests near-duplicate:** `mount_flows.cpp:651` and `:874` share setup and join; the second asserts a subset
+- **The `"duo": false` specs that repeated GameTests cases** (cutscene, death and copy flows) went in PR #227 with
+  the shared specs; `story-animation-event-reaches-guest` and `guest-joins-elsewhere` stay as hand-written scenarios.
+- **A GameTests near-duplicate:** `mount_flows.cpp:591` and `:799` share setup and join; the second asserts a subset
   of the first.
 - **Still registered after their verdicts in [the full run's audit](audit/full-run-2026-12-02.md):**
   - DELETE: `late-join-gets-quests`. `marriage-is-the-partys` is "DELETE after a gap": it stays until a GameTests
@@ -202,6 +198,6 @@ and the flaky flows above:
    event waits (`marker`, a stand check, a latch).
 5. **Log `World::Get()`'s caller module-relative,** then read the four off-thread callers.
 6. **Run the sanitizer build at a cadence** (nightly or before merges), not in the gate.
-7. **Do the old audit's remaining DELETE/MERGE verdicts (after their gaps) and the duplicate `duo:false` specs** (least code).
+7. **Do the old audit's remaining DELETE/MERGE verdicts (after their gaps)** (least code).
 8. **The cleanup misses:** `guest-ivarstead-jail-mouse` (the fine's gold), `two-players-race-for-horse` (the guest's
    `ACTI 1B`), `dialogue-guest-leaves-mid-line` (the host moved). Each should be read and fixed in its flow.

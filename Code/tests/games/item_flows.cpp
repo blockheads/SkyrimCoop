@@ -1,7 +1,6 @@
 // Items across games (InventoryService): what an owner's actor gets, loses or drops, its copies carry; a player's
 // items stay its own (docs/design/party-model.md), its gold is the party's (purse_flows.cpp). Each ends with the actor checksum (Party::Agree), which
 // compares what each copy carries with its owner's actor.
-#include "Party.h"
 #include "Fixtures.h"
 
 #include <core/FormIdComponent.h>

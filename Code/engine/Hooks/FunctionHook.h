@@ -41,14 +41,6 @@ namespace Hooks
 
     class FunctionHookManager
     {
-    protected:
-
-        struct IATHook
-        {
-            void** pThunk;
-            void* pOriginal;
-        };
-
     public:
 
         FunctionHookManager(const FunctionHookManager&) = delete;
@@ -74,14 +66,6 @@ namespace Hooks
         // Logs, once each, our hooks whose first bytes another plugin rewrote after us, and whose patch that is:
         // ours still runs only if it relocated our jump (re/systems/hook-coexistence.md).
         void ReportPatchedOver() noexcept;
-        void* Add(void* apFunctionDetour, const char* acpLibraryName, const char* acpMethod) noexcept;
-
-        // Template overload for function references (GCC does not implicitly convert to void*)
-        template<class T>
-        void* Add(T& aFunctionDetour, const char* acpLibraryName, const char* acpMethod) noexcept
-        {
-            return Add(reinterpret_cast<void*>(&aFunctionDetour), acpLibraryName, acpMethod);
-        }
 
         template<class T, class U>
         void Add(T** aSystemFunction, U* aHookFunction, bool aDelayed = false, const char* acpName = nullptr) noexcept
@@ -106,23 +90,7 @@ namespace Hooks
         std::vector<FunctionHook> m_installedHooks;
         // Each hooked function's first bytes as our jump left them; empty once reported.
         std::unordered_map<void*, std::array<uint8_t, 5>> m_heads;
-        std::vector<IATHook> m_iatHooks;
     };
-
-    template<class T, class Func>
-    Func HookVTable(T* pInstance, const size_t aIndex, Func aFunctionPtr)
-    {
-        auto pVTable = *reinterpret_cast<uintptr_t * *>(pInstance);
-        Func pRealFunction = reinterpret_cast<Func>(pVTable[aIndex]);
-        if (PatchesSuppressed())
-            return pRealFunction;
-
-        RecordPatch(&pVTable[aIndex], sizeof(pVTable[aIndex]));
-        const vp::ScopedContext memory(&pVTable[aIndex], sizeof(&pVTable[aIndex]));
-        memory.Write(aFunctionPtr);
-
-        return pRealFunction;
-    }
 
     // Points *appFunction at the engine function with Address Library ID Id, for a hook added later (HOOK).
     template<uint32_t Id, class T> void Resolve(T** appFunction) noexcept
@@ -145,8 +113,6 @@ namespace Hooks
 
 #define HOOK_ID(id, systemFunction, hookFunction) Hooks::Hook<id>(systemFunction, hookFunction, #hookFunction)
 #define HOOK_ID_IMMEDIATE(id, systemFunction, hookFunction) Hooks::Hook<id>(systemFunction, hookFunction, #hookFunction, false)
-
-#define HOOK_IAT(functionName, libraryName) Real ##functionName = (T ##functionName)Hooks::FunctionHookManager::GetInstance().Add(Hook ## functionName, libraryName, #functionName)
 
 #define HOOK_COMMIT Hooks::FunctionHookManager::GetInstance().InstallDelayedHooks();
 

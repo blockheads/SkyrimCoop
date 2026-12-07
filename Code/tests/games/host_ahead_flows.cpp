@@ -1,6 +1,5 @@
 // The host walks ahead outdoors (playtest 2026-11-22, report 1951-468): its NPCs there reach a guest whose grid gets
 // to them later, and a guest that stays out of the host's grid is brought back by the soft leash (party-travel.md).
-#include "Party.h"
 #include "Fixtures.h"
 
 #include <core/DisconnectedEvent.h>
@@ -38,12 +37,9 @@ void Frames(Party& aParty, int aCount)
 }
 } // namespace
 
-SCENARIO("The host walks ahead to a wolf the guest has not loaded: it shows once the guest's grid reaches it",
+SCENARIO_METHOD(PartyOfTwo<OutdoorsWithAWolfAhead>, "The host walks ahead to a wolf the guest has not loaded: it shows once the guest's grid reaches it",
          "[copies][guest-own-npc][leash]")
 {
-    Party party(1, OutdoorsWithAWolfAhead);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return PlayerCopy(host) && PlayerCopy(guest); }, "both players are in");
 
     party.As(party.Host(), [&] { host.PlayerWalks({4 * 4096.f, 3 * 4096.f, 0.f}); });
@@ -107,11 +103,8 @@ struct Told
     [[nodiscard]] bool Showing() const { return !Last.empty(); }
 };
 
-SCENARIO("A guest out of the host's grid sees a countdown, then is brought to the host", "[leash]")
+SCENARIO_METHOD(PartyOfTwo<OutdoorsWithAWolfAhead>, "A guest out of the host's grid sees a countdown, then is brought to the host", "[leash]")
 {
-    Party party(1, OutdoorsWithAWolfAhead);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return PlayerCopy(host) && PlayerCopy(guest); }, "both players are in");
     Told told{party, party.Guest()};
     Told hostTold{party, party.Host()};
@@ -195,11 +188,8 @@ SCENARIO("A guest out of the host's grid sees a countdown, then is brought to th
 }
 
 // PR 109 review: its game holds the trip as its tether's target, so the host's repeats must still move it.
-SCENARIO("A leashed guest whose first move never happened is moved by the host's repeat", "[leash]")
+SCENARIO_METHOD(PartyOfTwo<OutdoorsWithAWolfAhead>, "A leashed guest whose first move never happened is moved by the host's repeat", "[leash]")
 {
-    Party party(1, OutdoorsWithAWolfAhead);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return PlayerCopy(host) && PlayerCopy(guest); }, "both players are in");
     Told told{party, party.Guest()};
 
@@ -239,11 +229,8 @@ SCENARIO("With two guests, only the one out of the host's grid is counted down a
 // The host walks off, so the cell its copy of the guest stands in detaches there; then the guest catches up: its copy
 // follows by position but keeps the detached cell, gets no UpdateAI and drops below high process, unseen
 // (Skyrim 2026-11-22, player-copies-after-setpos). It is moved into the cell it stands in.
-SCENARIO("A player's copy left in a cell that detached is moved into the cell it stands in", "[copies][leash]")
+SCENARIO_METHOD(PartyOfTwo<OutdoorsWithAWolfAhead>, "A player's copy left in a cell that detached is moved into the cell it stands in", "[copies][leash]")
 {
-    Party party(1, OutdoorsWithAWolfAhead);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return PlayerCopy(host) && PlayerCopy(guest); }, "both players are in");
     const uint32_t cCopy = PlayerCopy(host);
     const uint32_t cStart = host.Actors.at(cCopy).Cell;

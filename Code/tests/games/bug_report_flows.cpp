@@ -1,6 +1,6 @@
 // A player's /bug (docs/design/bug-reports.md): every game writes its part under the host's one id.
 #include "FakeBugReports.h"
-#include "Party.h"
+#include "Fixtures.h"
 
 #include <tools/BugReportService.h>
 

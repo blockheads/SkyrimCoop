@@ -1,7 +1,6 @@
 // Copies across games (docs/design/copy-contract.md): an NPC the host's game loads gets a copy on each guest's game;
 // a guest's player gets a copy on the host's; each goes, or follows, when its owner's actor does. Each ends with the
 // actor checksum (Party::Agree).
-#include "Party.h"
 #include "Fixtures.h"
 
 #include <core/FormIdComponent.h>
@@ -18,9 +17,7 @@
 
 namespace
 {
-constexpr uint32_t kSmoke = 0x00031D2E;    // the cell everyone stands in
 constexpr uint32_t kSinkhole = 0x0009C5E1; // another interior
-constexpr uint32_t kGuard = 0x0001A67C;    // an NPC's base (a guard)
 constexpr uint32_t kVilkas = 0x0001A695;   // an NPC placed in kSmoke (the same reference in every game)
 constexpr uint32_t kVilkasBase = 0x0001A694;
 constexpr uint32_t kAela = 0x0001A697; // an NPC placed in kSinkhole
@@ -124,12 +121,8 @@ void PlacedNpcs(FakeEngine& aEngine)
 }
 } // namespace
 
-SCENARIO("An NPC the host's game loads gets a copy on the guest's game", "[copies]")
+SCENARIO_METHOD(PartyOfTwo<>, "An NPC the host's game loads gets a copy on the guest's game", "[copies]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
-
     uint32_t npc = 0;
     party.As(party.Host(), [&] { npc = host.LoadNpc(kGuard, kSmoke, {30.f, 40.f, 0.f}); });
     party.Until([&] { return !guest.CopiesOf(kGuard).empty(); }, "the guest's game makes a copy of the host's guard");
@@ -188,14 +181,10 @@ SCENARIO("A guest's player gets a copy on the host's game", "[copies]")
     }
 }
 
-SCENARIO("A copy holding the do-nothing package can be asked its procedure, as a copy and after", "[copies][copy-package]")
+SCENARIO_METHOD(PartyOfTwo<>, "A copy holding the do-nothing package can be asked its procedure, as a copy and after", "[copies][copy-package]")
 {
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.As(party.Host(), [&] { host.LoadNpc(0xA2C8E, 0x31D2E, {}); });
-    party.Until([&] { return guest.CopiesOf(0xA2C8E).size() == 1; }, "the copy appears");
-    const uint32_t cCopy = guest.CopiesOf(0xA2C8E).front();
+    const uint32_t cCopy = OneCopy(party, guest, 0xA2C8E, "the copy appears");
 
     // Its owner's package is one the engine made: no id both games share, so it holds its own do-nothing.
     guest.SetCopyAiFields(cCopy, {});
@@ -207,11 +196,8 @@ SCENARIO("A copy holding the do-nothing package can be asked its procedure, as a
     CHECK(guest.Actors.at(cCopy).RunningPackageType != 27);
 }
 
-SCENARIO("A player's looks change on the existing copies", "[copies][copy-looks]")
+SCENARIO_METHOD(PartyOfTwo<PaintedPlayers>, "A player's looks change on the existing copies", "[copies][copy-looks]")
 {
-    Party party(1, PaintedPlayers);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return WearsLooks(party.Host(), guest) && WearsLooks(party.Guest(), host); },
                 "each game's copy of the other's player wears its looks");
     party.Agree("each game has the other's player");
@@ -220,14 +206,12 @@ SCENARIO("A player's looks change on the existing copies", "[copies][copy-looks]
 
     WHEN("the guest's player catches vampirism: its race switches, its skin with it")
     {
-        host.SetAnimationGraphDescriptorHash(cHostCopy, 0x1234);
         party.As(party.Guest(), [&] {
             guest.Player.FaceTints = PaintedTints(0x101010);
             guest.PlayerSwitchesRace(kNordVampireRace);
         });
         party.Until([&] { return WearsLooks(party.Host(), guest); }, "the host's existing copy wears the vampire skin");
         party.Agree("the games agree on the guest's player");
-        CHECK(host.GetAnimationGraphDescriptorHash(cHostCopy) == 0);
     }
 
     WHEN("the guest's player tries races in the race menu, then a new build and war paint, and closes it")
@@ -365,12 +349,8 @@ SCENARIO("A player's copy keeps its painted face when its 3D is built again", "[
     CHECK(PlayerCopy(guest) == cCopy);
 }
 
-SCENARIO("The host's NPC goes away: its copy does what it does", "[copies]")
+SCENARIO_METHOD(PartyOfTwo<PlacedNpcs>, "The host's NPC goes away: its copy does what it does", "[copies]")
 {
-    Party party(1, PlacedNpcs);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
-
     uint32_t guard = 0;
     party.As(party.Host(), [&] { guard = host.LoadNpc(kGuard, kSmoke, {-30.f, 10.f, 0.f}); });
     party.Until([&] { return guest.IsActorCopy(kVilkas) && guest.CopiesOf(kGuard).size() == 1; },
@@ -387,6 +367,7 @@ SCENARIO("The host's NPC goes away: its copy does what it does", "[copies]")
         {
             CHECK(guest.IsActorCopy(kVilkas));
             CHECK(HeldHere(party.Guest(), kVilkas));
+            CHECK(guest.IsActorDisabled(kVilkas));
             party.Agree("the games agree on the moved Vilkas");
         }
 
@@ -405,6 +386,14 @@ SCENARIO("The host's NPC goes away: its copy does what it does", "[copies]")
         party.Until([&] { return guest.IsActorDisabled(kVilkas); }, "the guest's Vilkas is disabled");
         THEN("still a copy") CHECK(guest.IsActorCopy(kVilkas));
         party.Agree("the games agree on the disabled Vilkas");
+
+        AND_WHEN("the host enables him again")
+        {
+            party.As(party.Host(), [&] { host.EnableActor(kVilkas); });
+            party.Until([&] { return !guest.IsActorDisabled(kVilkas); }, "the guest's Vilkas is shown again");
+            THEN("still a copy") CHECK(guest.IsActorCopy(kVilkas));
+            party.Agree("the games agree on Vilkas enabled again");
+        }
     }
 
     // A plugin's reference marked deleted on a guest was in both guest crashes loading the host's save
@@ -430,11 +419,8 @@ SCENARIO("The host's NPC goes away: its copy does what it does", "[copies]")
     }
 }
 
-SCENARIO("The host's NPC speaks while the guest's copy has no 3D yet: the copy stays silent", "[copies]")
+SCENARIO_METHOD(PartyOfTwo<PlacedNpcs>, "The host's NPC speaks while the guest's copy has no 3D yet: the copy stays silent", "[copies]")
 {
-    Party party(1, PlacedNpcs);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     uint32_t guard = 0;
     party.As(party.Host(), [&] { guard = host.LoadNpc(kGuard, kSmoke, {-30.f, 10.f, 0.f}); });
     party.Until([&] { return guest.IsActorCopy(kVilkas) && guest.CopiesOf(kGuard).size() == 1; },
@@ -482,6 +468,26 @@ SCENARIO("A guest joins while the party is elsewhere: it is brought there and ge
             CHECK(guest.IsActorDead(guest.CopiesOf(kGuard)[0]));
         }
     }
+}
+
+// The duo's guest-joins-elsewhere: the same for a guest that was in the session and left.
+SCENARIO_METHOD(PartyOfTwo<PlacedNpcs>, "A guest that left and went elsewhere joins again: it is brought back, its copy of a dead NPC dead", "[copies][session]")
+{
+    uint32_t guard = 0;
+    party.As(party.Host(), [&] {
+        guard = host.LoadNpc(kGuard, kSmoke, {60.f, 0.f, 0.f});
+        host.KillActor(guard);
+    });
+    const auto cDeadCopy = [&] { return guest.CopiesOf(kGuard).size() == 1 && guest.IsActorDead(guest.CopiesOf(kGuard)[0]); };
+    party.Until(cDeadCopy, "the guest's copy of the guard is dead");
+
+    party.Leave(party.Guest());
+    party.Until([&] { return !party.Guest().GetTransport().IsOnline(); }, "the guest has left");
+    party.As(party.Guest(), [&] { guest.PlayerTravels(kSinkhole, {10.f, 10.f, 0.f}); });
+    party.Join(party.Guest());
+    party.Until([&] { return guest.GetPlayerParentCellId() == kSmoke; }, "the guest is brought to the party");
+    party.Agree("the games agree on every actor");
+    CHECK(cDeadCopy());
 }
 
 namespace
@@ -542,11 +548,8 @@ SCENARIO("The host's NPC in an exterior cell the engine made gets a copy on the 
     party.Agree("the games agree on Vilkas");
 }
 
-SCENARIO("A player's level follows its owner on the existing copy", "[copies][copy-level]")
+SCENARIO_METHOD(PartyOfTwo<>, "A player's level follows its owner on the existing copy", "[copies][copy-level]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     party.Until([&] { return PlayerCopy(host) && PlayerCopy(guest); }, "both games have the other player's copy");
     for (auto* pOwner : {&party.Guest(), &party.Host()})
     {
@@ -582,11 +585,8 @@ void OutdoorsWithOlava(FakeEngine& aEngine)
 
 // held-copy-goes-with-owner (Skyrim 2026-11-06): a persistent reference there has no parent cell. The host's events alone
 // decide when a copy appears: hidden as its owner goes, nothing in the guest's game shows it again (copy-lifecycle.md).
-SCENARIO("A quest moves the host's persistent NPC outdoors out of the loaded cells: the guest's follows, hidden", "[copies]")
+SCENARIO_METHOD(PartyOfTwo<OutdoorsWithOlava>, "A quest moves the host's persistent NPC outdoors out of the loaded cells: the guest's follows, hidden", "[copies]")
 {
-    Party party(1, OutdoorsWithOlava);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.As(party.Guest(), [&] { guest.Actors.at(kOlava).Persistent = true; });
     party.As(party.Host(), [&] { host.Actors.at(kOlava).Persistent = true; });
     party.Until([&] { return guest.IsActorCopy(kOlava); }, "the guest's Olava is the host's copy");
@@ -636,11 +636,8 @@ SCENARIO("A quest moves the host's persistent NPC outdoors out of the loaded cel
 }
 
 // A rabbit at the host's grid's edge; Olava read with nothing to follow (bugs-map.md, D).
-SCENARIO("The host's game drops a placed NPC where the guest still has it: a copy with no owner goes", "[copies]")
+SCENARIO_METHOD(PartyOfTwo<OutdoorsWithOlava>, "The host's game drops a placed NPC where the guest still has it: a copy with no owner goes", "[copies]")
 {
-    Party party(1, OutdoorsWithOlava);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return guest.IsActorCopy(kOlava) && guest.ActorHas3D(kOlava); }, "the guest shows the host's Olava");
 
     party.As(party.Host(), [&] { host.Actors.at(kOlava).Loaded = false; });
@@ -668,11 +665,8 @@ SCENARIO("The host's game drops a placed NPC where the guest still has it: a cop
 // A placed guard's trip home (leveled-placed-npc-is-hosts, Skyrim 2026-11-06 and 2026-11-07): the engine frees a
 // non-persistent reference out of the loaded cells, enabled (37501) or disabled (its cell's unload, 19113). Kept
 // persistent while held, it is there for the host's next spawn.
-SCENARIO("The guest's non-persistent reference follows the host's NPC out of the loaded cells: kept, hidden", "[copies]")
+SCENARIO_METHOD(PartyOfTwo<OutdoorsWithOlava>, "The guest's non-persistent reference follows the host's NPC out of the loaded cells: kept, hidden", "[copies]")
 {
-    Party party(1, OutdoorsWithOlava);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.As(party.Guest(), [&] { guest.Actors.at(kOlava).Collectable = true; });
     party.Until([&] { return guest.IsActorCopy(kOlava); }, "the guest's guard is the host's copy");
 
@@ -731,11 +725,8 @@ SCENARIO("A held copy a quest alias lets go stays kept for the session", "[copie
     }
 }
 
-SCENARIO("The session's end releases only a hold the guest took", "[copies]")
+SCENARIO_METHOD(PartyOfTwo<OutdoorsWithOlava>, "The session's end releases only a hold the guest took", "[copies]")
 {
-    Party party(1, OutdoorsWithOlava);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return guest.IsActorCopy(kOlava); }, "the guest's guard is the host's copy");
     GIVEN("a guard persistent in its plugin (19596)")
     {
@@ -763,11 +754,8 @@ SCENARIO("The session's end releases only a hold the guest took", "[copies]")
 }
 
 // A copy held as its owner's actor is disabled stays so: no enable shows it, nor the session's end.
-SCENARIO("The host disables its placed NPC: the guest's copy refuses enables and stays disabled after the session", "[copies]")
+SCENARIO_METHOD(PartyOfTwo<OutdoorsWithOlava>, "The host disables its placed NPC: the guest's copy refuses enables and stays disabled after the session", "[copies]")
 {
-    Party party(1, OutdoorsWithOlava);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return guest.IsActorCopy(kOlava) && guest.ActorHas3D(kOlava); }, "the guest shows the host's Olava");
 
     party.As(party.Host(), [&] { host.DisableActor(kOlava, false); });
@@ -791,11 +779,8 @@ SCENARIO("The host disables its placed NPC: the guest's copy refuses enables and
 // its outfit item, worn by our forced equip beside an equal unworn one, had its list freed twice (16059, 19694).
 constexpr uint32_t kOutfitArmor = 0x00013952; // Steel Armor
 
-SCENARIO("A held copy wearing its outfit beside a twin is shown again: no worn list is freed twice", "[copies]")
+SCENARIO_METHOD(PartyOfTwo<OutdoorsWithOlava>, "A held copy wearing its outfit beside a twin is shown again: no worn list is freed twice", "[copies]")
 {
-    Party party(1, OutdoorsWithOlava);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     party.As(party.Host(), [&] {
         host.GetsItem(kOlava, kOutfitArmor, 1);
         host.OutfitPutsOn(kOlava, kOutfitArmor);
@@ -819,11 +804,8 @@ SCENARIO("A held copy wearing its outfit beside a twin is shown again: no worn l
     }
 }
 
-SCENARIO("A held copy wearing its outfit beside an unequal stack is shown again: its worn list stays", "[copies]")
+SCENARIO_METHOD(PartyOfTwo<OutdoorsWithOlava>, "A held copy wearing its outfit beside an unequal stack is shown again: its worn list stays", "[copies]")
 {
-    Party party(1, OutdoorsWithOlava);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
     Inventory::Entry tempered;
     tempered.BaseId = SessionIdOf(kOutfitArmor);
     tempered.Count = 1;

@@ -5,7 +5,6 @@
 #include <barrier>
 #include <string>
 #include <thread>
-#include <vector>
 
 namespace
 {
@@ -16,8 +15,6 @@ ActionEvent MakeAction(uint32_t aId)
     action.Tick = aId;
     action.EventName.assign(64 + aId * 16, static_cast<char>('a' + aId));
     action.TargetEventName.assign(128 + aId, static_cast<char>('A' + aId));
-    action.Variables.Integers.assign(32 + aId, aId);
-    action.Variables.Floats.assign(48 + aId, static_cast<float>(aId));
     return action;
 }
 
@@ -26,9 +23,7 @@ bool Complete(const ActionEvent& acAction)
     const uint32_t cId = acAction.ActionId;
     return (cId == 1 || cId == 2) && acAction.Tick == cId &&
            acAction.EventName == std::string(64 + cId * 16, static_cast<char>('a' + cId)) &&
-           acAction.TargetEventName == std::string(128 + cId, static_cast<char>('A' + cId)) &&
-           acAction.Variables.Integers == std::vector<uint32_t>(32 + cId, cId) &&
-           acAction.Variables.Floats == std::vector<float>(48 + cId, static_cast<float>(cId));
+           acAction.TargetEventName == std::string(128 + cId, static_cast<char>('A' + cId));
 }
 } // namespace
 

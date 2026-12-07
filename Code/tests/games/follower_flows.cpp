@@ -1,5 +1,5 @@
 #include "FakeDialogue.h"
-#include "Party.h"
+#include "Fixtures.h"
 #include <items/ContainerTransfers.h>
 #include <characters/ActorAddedEvent.h>
 #include <core/MenuEvent.h>
@@ -13,11 +13,6 @@ namespace
 constexpr uint32_t kCell = 0x31D2E;
 constexpr uint32_t kLydia = 0xA2C8E;
 constexpr uint32_t kPick = 0xA;
-void Plugins(FakeEngine& aEngine)
-{
-    aEngine.Actors.at(FakeEngine::kPlayer).Cell = kCell;
-    aEngine.LoadCell(kCell);
-}
 uint32_t Character(Party& aParty, World& aGame)
 {
     uint32_t id{};
@@ -32,7 +27,7 @@ SCENARIO("A follower already in the host's loaded world survives hosting", "[fol
     World world(MakeFakeEngine());
     SetCurrentWorld(&world);
     auto& engine = Party::Engine(world);
-    Plugins(engine);
+    SmokeWorld(engine);
     const uint32_t cFollower = engine.LoadNpc(kLydia, kCell);
     engine.PartyFollowers.push_back({cFollower});
     world.GetDispatcher().trigger(ActorAddedEvent{cFollower});
@@ -48,7 +43,7 @@ SCENARIO("A follower already in the host's loaded world survives hosting", "[fol
 SCENARIO("Three players share a follower while its pathing anchor and trade inventory belong to their pickers",
          "[followers][items]")
 {
-    Party party(2, Plugins);
+    Party party(2, SmokeWorld);
     party.Agree("all three players are present");
     auto& host = Party::Engine(party.Host());
     auto& first = Party::Engine(party.Guest());
@@ -101,7 +96,7 @@ SCENARIO("Three players share a follower while its pathing anchor and trade inve
 
 SCENARIO("A guest activates a follower copy and its owner's actor receives that activation once", "[followers][actors]")
 {
-    Party party(2, Plugins);
+    Party party(2, SmokeWorld);
     auto& host = Party::Engine(party.Host());
     auto& guest = Party::Engine(party.Guest());
     auto& other = Party::Engine(party.Guest(1));
@@ -116,12 +111,9 @@ SCENARIO("A guest activates a follower copy and its owner's actor receives that 
     CHECK(other.Activations.empty());
 }
 
-SCENARIO("A saved temporary NPC discovered after a guest connects does not become a second follower",
+SCENARIO_METHOD(PartyOfTwo<>, "A saved temporary NPC discovered after a guest connects does not become a second follower",
          "[followers][actors]")
 {
-    Party party(1, Plugins);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     uint32_t npc{};
     party.As(party.Host(), [&] { npc = host.LoadNpc(kLydia, kCell); });
     party.Until([&] { return guest.CopiesOf(kLydia).size() == 1; }, "the guest sees its follower copy");
@@ -139,7 +131,7 @@ SCENARIO("A guest-anchored follower falls back to the host while its guest is do
 {
     const bool cDies = GENERATE(true, false);
     INFO((cDies ? "the guest dies" : "the guest leaves"));
-    Party party(1, Plugins);
+    Party party(1, SmokeWorld);
     party.Agree("both players are present");
     auto& host = Party::Engine(party.Host());
     auto& guest = Party::Engine(party.Guest());

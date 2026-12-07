@@ -1,7 +1,6 @@
 // Vampirism is each player's own (docs/design/system-quests.md): a guest's disease turns the guest only, through its
 // own instance of PlayerVampireQuest; each player hungers on its own; the story's cure cures them all; a guest's
 // vampirism is kept in its record.
-#include "Party.h"
 #include "Fixtures.h"
 
 #include <scripts/SystemQuests.h>
@@ -10,7 +9,7 @@
 
 namespace
 {
-constexpr uint32_t kSmoke = 0x30A4F;          // QASmoke
+constexpr uint32_t kQASmoke = 0x30A4F;          // QASmoke
 constexpr uint32_t kFalion = 0x5C625;         // VC01: Rising at Dawn
 constexpr uint32_t kVampireQuest = 0xEAFD5;   // PlayerVampireQuest
 constexpr uint32_t kPlayerIsVampire = 0xED06D; // its script's global
@@ -31,8 +30,7 @@ int32_t Status(FakeEngine& aGame)
 // VampireCure (the cure race, if it is one).
 void VampireQuest(FakeEngine& aEngine)
 {
-    aEngine.Actors.at(FakeEngine::kPlayer).Cell = kSmoke;
-    aEngine.LoadCell(kSmoke);
+    PlayerCell(aEngine, kQASmoke);
     aEngine.QuestGlobals[kVampireQuest] = {kPlayerIsVampire};
     aEngine.Globals[kPlayerIsVampire] = 0.f;
     const auto cOn = [](const LocalCall& acCall) { return std::get<LocalForm>(acCall.Arguments.at(0)).FormId; };

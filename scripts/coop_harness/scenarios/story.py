@@ -533,6 +533,46 @@ def scenario_player_moment_stays_theirs(ctx):
                 ctx.player_script_call(name, "ImageSpaceModifier", "Remove", [], on=FADE_TO_BLACK_IMOD)
                 ctx.player_script_call(name, "Game", "EnablePlayerControls", GIVE_CONTROLS)
 
+def scenario_cutscene_controls_reach_party(ctx):
+    """A script on the host takes its player's controls, as a cutscene does: the guest's are taken too, the same ones,
+    and come back with the host's. Then the host takes them again and the guest leaves mid-cutscene: its game gives its
+    own back."""
+    taken = 0xFFFFFABE  # TAKE_CONTROLS: movement, fighting, menus and activation
+    def controls(mask, *games):
+        for game in games:
+            ctx.wait_for(f"[{game or 'host'}] its controls are {mask:X}", lambda game=game: ctx.screen(game)["controls"] == mask, 5)
+    try:
+        ctx.script_call("", "Game", "DisablePlayerControls", TAKE_CONTROLS)
+        controls(taken, "", "client")
+        ctx.script_call("", "Game", "EnablePlayerControls", GIVE_CONTROLS)
+        controls(ALL_CONTROLS, "", "client")
+        ctx.script_call("", "Game", "DisablePlayerControls", TAKE_CONTROLS)
+        controls(taken, "client")
+        ctx.disconnect_client()
+        controls(ALL_CONTROLS, "client")
+    finally:
+        if ctx.game_state("client").get("online") is False:
+            ctx.rejoin_client()
+        ctx.script_call("", "Game", "EnablePlayerControls", GIVE_CONTROLS)
+        controls(ALL_CONTROLS, "", "client")
+
+def scenario_story_animation_event_reaches_guest(ctx):
+    """A script on the host sends an animation event to the guest's character (Debug.SendAnimationEvent, a graph event
+    on its argument, 55380): the guest's own player takes it (IsBleedingOut), not the host's, and the stop comes back
+    the same way (docs/design/party-calls.md)."""
+    bleeding = lambda game: ctx.graph_bools(game, "IsBleedingOut")["IsBleedingOut"]
+    if bleeding("client"):
+        raise ctx.failure("[client] its player bleeds out before the event")
+    character = {"form": ctx.player_copy("")}
+    try:
+        ctx.script_call("", "Debug", "SendAnimationEvent", [character, "BleedOutStart"])
+        ctx.wait_for("[client] its own player takes the event", lambda: bleeding("client"), 5)
+        if bleeding(""):
+            raise ctx.failure("[host] its player took the event sent to the guest's character")
+    finally:
+        ctx.script_call("", "Debug", "SendAnimationEvent", [character, "BleedOutStop"])
+        ctx.wait_for("[client] its own player takes the stop", lambda: not bleeding("client"), 5)
+
 def scenario_elder_scroll_vision_reaches_party(ctx):
     """(duo --save LateAfterElderKnowledge) MQ206's stage sends Game.GetPlayer() into the Elder Scroll's vision
     (moveTo its marker): the story's call on the player, so each game's own player goes there by its own MoveTo. The

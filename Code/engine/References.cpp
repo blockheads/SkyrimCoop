@@ -26,7 +26,6 @@
 #include <Wire/Serialization.h>
 
 #include <Bridges/PapyrusService.h>
-#include <DebugService.h>
 #include <core/World.h>
 #include <actorstate/AiStateChangeEvent.h>
 
@@ -195,23 +194,6 @@ void Actor::InitiateDoNothingPackage() noexcept
     }
 }
 
-struct Console;
-using TSetCurrentPickREFR = void(Console*, BSPointerHandle<TESObjectREFR>* apRefr);
-static TSetCurrentPickREFR* RealSetCurrentPickREFR = nullptr;
-
-void HookSetCurrentPickREFR(Console* apThis, BSPointerHandle<TESObjectREFR>* apRefr)
-{
-    uint32_t formId = 0;
-
-    TESObjectREFR* pObject = TESObjectREFR::GetByHandle(apRefr->handle.iBits);
-    if (pObject)
-        formId = pObject->formID;
-
-    World::Get().ctx().at<DebugService>().SetDebugId(formId);
-
-    return RealSetCurrentPickREFR(apThis, apRefr);
-}
-
 static Hooks::Initializer s_referencesHooks(
     []()
     {
@@ -220,6 +202,5 @@ static Hooks::Initializer s_referencesHooks(
         HOOK_ID(39114, &RealCheckForNewPackage, HookCheckForNewPackage);
         // Every actor's package pick runs through it: a lock order there is the engine's unless a copy's (KeepCopyPackage).
         LockOrder::IgnoreFrames(reinterpret_cast<const void*>(&HookCheckForNewPackage));
-        HOOK_ID(51093, &RealSetCurrentPickREFR, HookSetCurrentPickREFR);
         HOOK_ID(37570, &RealPutCreatedPackage, HookPutCreatedPackage);
     });

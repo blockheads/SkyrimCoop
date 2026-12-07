@@ -525,8 +525,6 @@ class Commands:
 
 
     def affected_source(ctx, path):
-        if path.startswith("Code/tests/specs/"):
-            return True
         if path.startswith(("docs/", "Code/tests/")):
             return False
         return path.startswith(("Code/", "scripts/")) or Path(path).suffix in {
@@ -552,7 +550,7 @@ class Commands:
                 print(f"no tag for {path}")
             if uncovered:
                 raise ctx.failure(f"{len(uncovered)} source file(s) have no tags (scripts/coop_harness/source_tags.py)")
-            print(f"source_tags.py tags all {len(sources)} files under Code/ (excluding other Code/tests/).")
+            print(f"source_tags.py tags all {len(sources)} files under Code/ (excluding Code/tests/).")
             if not args.run:
                 return
 
@@ -1015,7 +1013,7 @@ class Commands:
         affected = commands.add_parser("affected", help="select scenarios from changed source files")
         affected.add_argument("--base", default="HEAD", metavar="REF", help="compare against REF (default HEAD), including untracked files")
         affected.add_argument("--run", action="store_true", help="run the selected scenarios; never expand core into the full suite")
-        affected.add_argument("--check", action="store_true", help="check Code/ coverage, including shared specs but excluding other Code/tests/")
+        affected.add_argument("--check", action="store_true", help="check Code/ coverage, excluding Code/tests/")
         affected.add_argument("--dry-run", action="store_true", help="with --run: print what scenario would run without contacting Skyrim")
         affected.add_argument("--files", nargs="*", help=argparse.SUPPRESS)
         soak = commands.add_parser("soak", help="fresh duo and shuffled scenarios each round; --tag limits a smoke test")

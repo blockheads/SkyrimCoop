@@ -37,13 +37,13 @@ struct FakeAnimationBody final : IAnimationBody
         Engine.Actors.at(aFormId).State1 = aState.Flags1;
         Engine.Actors.at(aFormId).State2 = aState.Flags2;
     }
-    void SetLatestAnimation(uint32_t aFormId, const ActionEvent& acAction) noexcept override { Engine.SetActorLatestAnimation(aFormId, acAction); }
+    void SetLatestAnimation(uint32_t aFormId, const ActionEvent& acAction) noexcept override
+    {
+        if (const auto it = Engine.Actors.find(aFormId); it != Engine.Actors.end())
+            it->second.LatestAnimation = acAction;
+    }
     bool LoadGraphStateFlags(uint32_t aFormId, const std::string& acState) noexcept override { return Engine.LoadGraphStateFlags(aFormId, acState); }
     bool LoadGraphState(uint32_t aFormId, const std::string& acState) noexcept override { return Engine.LoadActorGraphState(aFormId, acState); }
-    void LoadVariables(uint32_t aFormId, const AnimationVariables& acVariables) noexcept override
-    {
-        Engine.LoadReplayVariables(aFormId, acVariables);
-    }
     std::shared_ptr<std::atomic<bool>> RequestClips(uint32_t aFormId, const std::string& acEvent) noexcept override
     {
         return Engine.RequestActionClips(aFormId, acEvent);

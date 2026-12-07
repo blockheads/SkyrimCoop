@@ -1,4 +1,3 @@
-#include "Party.h"
 #include <animation/GraphStream.h>
 #include <core/CopyRecords.h>
 #include <Structs/ActorStatePart.h>
@@ -16,10 +15,6 @@
 #include <core/RemoteComponent.h>
 #include <movement/MovementService.h>
 
-namespace
-{
-} // namespace
-
 TEST_CASE("An NPC movement replay does not restore the owner's finished sheathe transition", "[copies][animation][replay-weapon]")
 {
     const bool cRecover = GENERATE(false, true);
@@ -28,8 +23,7 @@ TEST_CASE("An NPC movement replay does not restore the owner's finished sheathe 
     auto& guest = Party::Engine(party.Guest());
     uint32_t elk = 0;
     party.As(party.Host(), [&] { elk = host.LoadNpc(0x23AB2, 0x31D2E, {}); });
-    party.Until([&] { return guest.CopiesOf(0x23AB2).size() == 1; }, "the elk's copy appears");
-    const uint32_t cCopy = guest.CopiesOf(0x23AB2).front();
+    const uint32_t cCopy = OneCopy(party, guest, 0x23AB2, "the elk's copy appears");
     if (cRecover)
     {
         host.GraphTransitions[{"Moving", "moveStart"}] = "Moving";
@@ -51,11 +45,8 @@ TEST_CASE("An NPC movement replay does not restore the owner's finished sheathe 
     party.Agree("the elk keeps its current hands state after the movement replay");
 }
 
-TEST_CASE("A dialogue idle query never advances a copy before the owner performs it", "[animation][dialogue][replay-query]")
+TEST_CASE_METHOD(PartyOfTwo<>, "A dialogue idle query never advances a copy before the owner performs it", "[animation][dialogue][replay-query]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     for (auto* engine : {&host, &guest})
         engine->GraphTransitions = {{{"MotionDrivenDialogue", "MotionDrivenDialogueGeneric"}, "DialogueGeneric"}};
     uint32_t lydia = 0;
@@ -63,8 +54,7 @@ TEST_CASE("A dialogue idle query never advances a copy before the owner performs
         lydia = host.LoadNpc(0xA2C8E, 0x31D2E, {});
         host.Actors.at(lydia).GraphState = "MotionDrivenDialogue";
     });
-    party.Until([&] { return guest.CopiesOf(0xA2C8E).size() == 1; }, "Lydia's copy appears");
-    const uint32_t cCopy = guest.CopiesOf(0xA2C8E).front();
+    const uint32_t cCopy = OneCopy(party, guest, 0xA2C8E, "Lydia's copy appears");
     party.Until([&] { return guest.Actors.at(cCopy).GraphState == "MotionDrivenDialogue"; },
                 "the copy loads its owner's starting graph");
     ActionEvent query;
@@ -88,11 +78,8 @@ TEST_CASE("A dialogue idle query never advances a copy before the owner performs
     CHECK(guest.Actors.at(cCopy).GraphState == host.Actors.at(lydia).GraphState);
 }
 
-TEST_CASE("A refused replay recovers the owner's graph after a local clip advanced", "[animation][dialogue][replay-graph]")
+TEST_CASE_METHOD(PartyOfTwo<>, "A refused replay recovers the owner's graph after a local clip advanced", "[animation][dialogue][replay-graph]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     for (auto* engine : {&host, &guest})
         engine->GraphTransitions = {{{"DialogueGeneric", "IdleStopInstant"}, "MotionDrivenDialogue"}};
     uint32_t lydia = 0;
@@ -100,8 +87,7 @@ TEST_CASE("A refused replay recovers the owner's graph after a local clip advanc
         lydia = host.LoadNpc(0xA2C8E, 0x31D2E, {});
         host.Actors.at(lydia).GraphState = "DialogueGeneric";
     });
-    party.Until([&] { return guest.CopiesOf(0xA2C8E).size() == 1; }, "Lydia's copy appears");
-    const uint32_t cCopy = guest.CopiesOf(0xA2C8E).front();
+    const uint32_t cCopy = OneCopy(party, guest, 0xA2C8E, "Lydia's copy appears");
     party.Until([&] { return guest.Actors.at(cCopy).GraphState == "DialogueGeneric"; }, "the spawn graph loads");
     // Native clips advance autonomously: the copy has already left the state's IdleStop transition.
     guest.Actors.at(cCopy).GraphState = "MotionDrivenDialogue";
@@ -116,11 +102,8 @@ TEST_CASE("A refused replay recovers the owner's graph after a local clip advanc
     CHECK(guest.RefusedAnimations[cCopy] > 0);
 }
 
-TEST_CASE("A copy plays an idle's first clip, not what follows it", "[animation][dialogue][replay-clips]")
+TEST_CASE_METHOD(PartyOfTwo<>, "A copy plays an idle's first clip, not what follows it", "[animation][dialogue][replay-clips]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     // Skyrim (Lucan): the owner's MT_IdleHDLeftEnter plays 5 s; its copy's reads t=0.01333 at_end, then HDLeftIdle.
     for (auto* engine : {&host, &guest})
     {
@@ -133,8 +116,7 @@ TEST_CASE("A copy plays an idle's first clip, not what follows it", "[animation]
         lucan = host.LoadNpc(0x13487, 0x31D2E, {});
         host.Actors.at(lucan).GraphState = "Standing";
     });
-    party.Until([&] { return guest.CopiesOf(0x13487).size() == 1; }, "Lucan's copy appears");
-    const uint32_t cCopy = guest.CopiesOf(0x13487).front();
+    const uint32_t cCopy = OneCopy(party, guest, 0x13487, "Lucan's copy appears");
     party.Until([&] { return guest.Actors.at(cCopy).GraphState == "Standing"; }, "the spawn graph loads");
 
     ActionEvent idle;
@@ -148,11 +130,8 @@ TEST_CASE("A copy plays an idle's first clip, not what follows it", "[animation]
     CHECK(guest.Actors.at(cCopy).GraphState == "IdleHDLeftEnter");
 }
 
-TEST_CASE("A copy's graph makes its owner's random picks", "[animation][dialogue][replay-picks]")
+TEST_CASE_METHOD(PartyOfTwo<>, "A copy's graph makes its owner's random picks", "[animation][dialogue][replay-picks]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     // Skyrim (Lucan): one action, ExpressiveE on the host and ExpressiveH on the guest; each graph draws its own.
     for (auto* engine : {&host, &guest})
     {
@@ -165,8 +144,7 @@ TEST_CASE("A copy's graph makes its owner's random picks", "[animation][dialogue
         host.Actors.at(lucan).GraphState = "Standing";
         host.Actors.at(lucan).GraphRandom = 0x7DE6C53E;
     });
-    party.Until([&] { return guest.CopiesOf(0x13487).size() == 1; }, "Lucan's copy appears");
-    const uint32_t cCopy = guest.CopiesOf(0x13487).front();
+    const uint32_t cCopy = OneCopy(party, guest, 0x13487, "Lucan's copy appears");
     party.Until([&] { return guest.Actors.at(cCopy).GraphState == "Standing"; }, "the spawn graph loads");
     guest.Actors.at(cCopy).GraphRandom = 0xC34A5C6E;
 
@@ -179,11 +157,8 @@ TEST_CASE("A copy's graph makes its owner's random picks", "[animation][dialogue
     CHECK(guest.Actors.at(cCopy).GraphState == host.Actors.at(lucan).GraphState);
 }
 
-TEST_CASE("A copy's graph loops as its owner's with no action to follow", "[animation][replay-picks]")
+TEST_CASE_METHOD(PartyOfTwo<>, "A copy's graph loops as its owner's with no action to follow", "[animation][replay-picks]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     // Skyrim (Lucan's counter): the host drew 3 loops and the guest 1, their clips 0.45 s apart: arms cross 19 s apart.
     // The copy's graph takes its owner's steps and seed from its stream.
     for (auto* engine : {&host, &guest})
@@ -197,8 +172,7 @@ TEST_CASE("A copy's graph loops as its owner's with no action to follow", "[anim
         host.Actors.at(lucan).GraphState = "CounterIdle";
         host.Actors.at(lucan).GraphRandom = 0x7DE6C53E;
     });
-    party.Until([&] { return guest.CopiesOf(0x13487).size() == 1; }, "Lucan's copy appears");
-    const uint32_t cCopy = guest.CopiesOf(0x13487).front();
+    const uint32_t cCopy = OneCopy(party, guest, 0x13487, "Lucan's copy appears");
     party.Until([&] { return guest.Actors.at(cCopy).GraphState == "CounterIdle"; }, "the spawn graph loads");
     guest.Actors.at(cCopy).GraphRandom = 0xC34A5C6E;
 
@@ -210,11 +184,8 @@ TEST_CASE("A copy's graph loops as its owner's with no action to follow", "[anim
     CHECK(std::ranges::search(cOwner.LoopDraws, cLast).begin() != cOwner.LoopDraws.end());
 }
 
-TEST_CASE("A copy arriving mid-loop is in its owner's loop from its sync point", "[animation][replay-points]")
+TEST_CASE_METHOD(PartyOfTwo<>, "A copy arriving mid-loop is in its owner's loop from its sync point", "[animation][replay-points]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     // Skyrim (Lucan's counter, a second visit): the copy came up a loop ahead, in the other clip, and stayed there. Its
     // spawn's graph state holds no clip time or loop count; its stream's sync point does (Havok's internal state).
     for (auto* engine : {&host, &guest})
@@ -232,8 +203,7 @@ TEST_CASE("A copy arriving mid-loop is in its owner's loop from its sync point",
         owner.LoopsSeen = 1;
         owner.LoopsToSend = 2;
     });
-    party.Until([&] { return guest.CopiesOf(0x13487).size() == 1; }, "Lucan's copy appears");
-    const uint32_t cCopy = guest.CopiesOf(0x13487).front();
+    const uint32_t cCopy = OneCopy(party, guest, 0x13487, "Lucan's copy appears");
     party.Until([&] { return party.Guest().GetGraphStreams().OnStream(cCopy); }, "the copy is on its owner's stream");
     const auto& copied = guest.Actors.at(cCopy);
     const auto& cOwner = host.Actors.at(lucan);
@@ -252,15 +222,11 @@ TEST_CASE("A copy arriving mid-loop is in its owner's loop from its sync point",
     CHECK(apart * 4 < frames);
 }
 
-TEST_CASE("NPC actions wait for the same playback time as their movement", "[animation][replay-time]")
+TEST_CASE_METHOD(PartyOfTwo<>, "NPC actions wait for the same playback time as their movement", "[animation][replay-time]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     uint32_t lydia = 0;
     party.As(party.Host(), [&] { lydia = host.LoadNpc(0xA2C8E, 0x31D2E, {}); });
-    party.Until([&] { return guest.CopiesOf(0xA2C8E).size() == 1; }, "Lydia's copy appears");
-    const auto cCopy = guest.CopiesOf(0xA2C8E).front();
+    const auto cCopy = OneCopy(party, guest, 0xA2C8E, "Lydia's copy appears");
     uint32_t sid = 0;
     for (auto&& [entity, form, local] : party.Host().view<FormIdComponent, LocalComponent>().each())
         if (form.Id == lydia) sid = local.Id;
@@ -281,18 +247,14 @@ TEST_CASE("NPC actions wait for the same playback time as their movement", "[ani
                 "the copy performs the gesture when playback reaches it");
 }
 
-TEST_CASE("A burst of NPC actions advances through graph updates in order", "[animation][replay-staging]")
+TEST_CASE_METHOD(PartyOfTwo<>, "A burst of NPC actions advances through graph updates in order", "[animation][replay-staging]")
 {
-    Party party(1, SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
     uint32_t lydia = 0;
     party.As(party.Host(), [&] {
         lydia = host.LoadNpc(0xA2C8E, 0x31D2E, {});
         host.Actors.at(lydia).GraphState = "MotionDrivenDialogue";
     });
-    party.Until([&] { return guest.CopiesOf(0xA2C8E).size() == 1; }, "Lydia's copy appears");
-    const auto cCopy = guest.CopiesOf(0xA2C8E).front();
+    const auto cCopy = OneCopy(party, guest, 0xA2C8E, "Lydia's copy appears");
     entt::entity entity = entt::null;
     for (auto&& [id, form, remote] : party.Guest().view<FormIdComponent, RemoteComponent>().each())
         if (form.Id == cCopy) entity = id;
@@ -327,8 +289,7 @@ TEST_CASE("Attached NPC copies retain actions until their behavior graph is read
     auto& guest = Party::Engine(party.Guest());
     uint32_t lydia = 0;
     party.As(party.Host(), [&] { lydia = host.LoadNpc(0xA2C8E, 0x31D2E, {}); });
-    party.Until([&] { return guest.CopiesOf(0xA2C8E).size() == 1; }, "Lydia's copy appears");
-    const auto cCopy = guest.CopiesOf(0xA2C8E).front();
+    const auto cCopy = OneCopy(party, guest, 0xA2C8E, "Lydia's copy appears");
     party.Agree("the copy starts in sync");
     guest.Actors.at(cCopy).GraphReady = cGraphReady;
     guest.Actors.at(cCopy).GraphUpdating = !cGraphReady;
@@ -399,8 +360,7 @@ struct WolfTurn
             host.Actors.at(wolf).GraphState = "Standing";
             host.Actors.at(wolf).GraphVariables.Integers = {0, 2};
         });
-        party.Until([&] { return guest.CopiesOf(0x23AB2).size() == 1; }, "the wolf's copy appears");
-        copy = guest.CopiesOf(0x23AB2).front();
+        copy = OneCopy(party, guest, 0x23AB2, "the wolf's copy appears");
         party.Until([&] { return guest.Actors.at(copy).GraphState == "Standing"; }, "the spawn graph loads");
         party.Until([&] { return guest.Actors.at(copy).GraphVariables.Integers.size() > 1 && guest.Actors.at(copy).GraphVariables.Integers[1] == 2; },
                     "the copy has its owner's variables from before the turn");
@@ -671,8 +631,7 @@ TEST_CASE("A copy on its owner's stream keeps it when its spawn's graph state co
         npc = host.LoadNpc(0x23AB2, 0x31D2E, {});
         host.Actors.at(npc).GraphState = "Sitting";
     });
-    party.Until([&] { return guest.CopiesOf(0x23AB2).size() == 1; }, "the copy appears");
-    const uint32_t cCopy = guest.CopiesOf(0x23AB2).front();
+    const uint32_t cCopy = OneCopy(party, guest, 0x23AB2, "the copy appears");
     party.Until([&] { return party.Guest().GetGraphStreams().OnStream(cCopy) && guest.Actors.at(cCopy).GraphState == "Sitting"; },
                 "the copy's graph starts on its owner's stream");
     ActionEvent standUp;
@@ -1084,37 +1043,6 @@ TEST_CASE("A copy in a kill move keeps its own ragdoll in the world, whatever it
     CHECK(cCopy.BodiesLayer == FakeEngine::kBipedLayer);
 }
 
-TEST_CASE("A streamed owner's movement carries no graph variables, and its copy's graph takes its stream's alone", "[animation][replay-start]")
-{
-    // Phase 3 (graph-input-stream.md): a streamed copy's variables are its stream's; the snapshot's were loaded into
-    // its graph every frame (ApplyRemoteMovement) and restored away before each op.
-    WolfTurn wolf;
-    entt::entity entity{entt::null};
-    for (auto&& [id, form, interpolation] : wolf.party.Guest().view<FormIdComponent, InterpolationComponent>().each())
-        if (form.Id == wolf.copy)
-            entity = id;
-    REQUIRE(wolf.party.Guest().valid(entity));
-    auto& points = wolf.party.Guest().get<InterpolationComponent>(entity).TimePoints;
-    const auto cWithVariables = [&] {
-        return std::ranges::count_if(points, [](const auto& acPoint) {
-            return !acPoint.Variables.Booleans.empty() || !acPoint.Variables.Integers.empty() || !acPoint.Variables.Floats.empty();
-        });
-    };
-    uint64_t last = 0;
-    int fresh = 0;
-    wolf.party.Until([&] {
-        if (!points.empty() && points.back().Tick != last)
-        {
-            last = points.back().Tick;
-            ++fresh;
-        }
-        return fresh > 20;
-    }, "twenty snapshots of the streamed owner arrive");
-    CHECK(cWithVariables() == 0);
-    // Its graph still turns with its owner's, from the stream.
-    wolf.Turn();
-}
-
 TEST_CASE("Each player's copy is on its owner's graph stream on every other game", "[animation][replay-start][players]")
 {
     // Phase 4 (graph-input-stream.md): a game records its own player's graph as it does its NPCs'; the host passes a
@@ -1399,8 +1327,7 @@ TEST_CASE("A copy made after its owner sat down is seated, not about to sit as i
         REQUIRE(host.SitState(npc) == 1);
         owner.State1 = (owner.State1 & ~cSitMask) | 3u << FakeEngine::kSitShift; // its procedure, once it sits
     });
-    party.Until([&] { return guest.CopiesOf(0x13487).size() == 1; }, "the copy appears");
-    const uint32_t cCopy = guest.CopiesOf(0x13487).front();
+    const uint32_t cCopy = OneCopy(party, guest, 0x13487, "the copy appears");
     party.Until([&] { return party.Guest().GetGraphStreams().OnStream(cCopy); }, "the copy is on its owner's stream");
     const uint64_t cFrom = party.Guest().GetFrameTick();
     party.Until([&] { return party.Guest().GetFrameTick() > cFrom + 300; }, "300 ms on");
@@ -1425,8 +1352,7 @@ TEST_CASE("A streamed owner's action carries no graph state, and its copy still 
         npc = host.LoadNpc(0x13487, 0x31D2E, {});
         host.Actors.at(npc).GraphState = "Standing";
     });
-    party.Until([&] { return guest.CopiesOf(0x13487).size() == 1; }, "the copy appears");
-    const uint32_t cCopy = guest.CopiesOf(0x13487).front();
+    const uint32_t cCopy = OneCopy(party, guest, 0x13487, "the copy appears");
     party.Until([&] { return party.Guest().GetGraphStreams().OnStream(cCopy); }, "the copy is on its owner's stream");
     party.As(party.Host(), [&] {
         REQUIRE(party.Host().GetGraphStreams().Streaming(npc));
@@ -1648,8 +1574,7 @@ TEST_CASE("A copy starting after its owner's idle loads that idle's clip files, 
         look.EventName = "IdleLook";
         REQUIRE(host.PerformAnimation(npc, look));
     });
-    party.Until([&] { return guest.CopiesOf(0x1A684).size() == 1; }, "the copy appears");
-    const uint32_t cCopy = guest.CopiesOf(0x1A684).front();
+    const uint32_t cCopy = OneCopy(party, guest, 0x1A684, "the copy appears");
     party.Until([&] { return party.Guest().GetGraphStreams().OnStream(cCopy) && SyncPoints(guest.Actors.at(cCopy)) >= 1; },
                 "the copy starts on its owner's stream");
     const auto& cOwner = host.Actors.at(npc);
@@ -1683,8 +1608,7 @@ TEST_CASE("A copy keeps its owner's idle's clip files through a turn its owner's
         npc = host.LoadNpc(0x1A684, 0x31D2E, {});
         host.Actors.at(npc).GraphState = "Standing";
     });
-    party.Until([&] { return guest.CopiesOf(0x1A684).size() == 1; }, "the copy appears");
-    const uint32_t cCopy = guest.CopiesOf(0x1A684).front();
+    const uint32_t cCopy = OneCopy(party, guest, 0x1A684, "the copy appears");
     party.Until([&] { return party.Guest().GetGraphStreams().OnStream(cCopy); }, "the copy starts on its owner's stream");
     ActionEvent idle;
     idle.ActionId = 0x13004;
@@ -1724,8 +1648,7 @@ TEST_CASE("A copy deleted while its movement idle's clips load leaves no load on
         npc = host.LoadNpc(0x1A684, 0x31D2E, {});
         host.Actors.at(npc).GraphState = "Standing";
     });
-    party.Until([&] { return guest.CopiesOf(0x1A684).size() == 1; }, "the copy appears");
-    const uint32_t cCopy = guest.CopiesOf(0x1A684).front();
+    const uint32_t cCopy = OneCopy(party, guest, 0x1A684, "the copy appears");
     party.Until([&] { return party.Guest().GetGraphStreams().OnStream(cCopy); }, "the copy starts on its owner's stream");
     // A second NPC, made first so its copy has an id of its own (a deleted copy's id is the next one made).
     uint32_t other = 0;
@@ -1733,8 +1656,7 @@ TEST_CASE("A copy deleted while its movement idle's clips load leaves no load on
         other = host.LoadNpc(0x1A685, 0x31D2E, {});
         host.Actors.at(other).GraphState = "Standing";
     });
-    party.Until([&] { return guest.CopiesOf(0x1A685).size() == 1; }, "a second copy appears");
-    const uint32_t cOther = guest.CopiesOf(0x1A685).front();
+    const uint32_t cOther = OneCopy(party, guest, 0x1A685, "a second copy appears");
     party.Until([&] { return party.Guest().GetGraphStreams().OnStream(cOther); }, "the second copy starts on its stream");
     party.As(party.Host(), [&] { host.LoadMovementClips(npc, "TurnToWalk"); });
     party.Until([&] { return std::ranges::any_of(guest.ClipLoads, [&](const auto& acLoad) { return acLoad.FormId == cCopy; }); },
@@ -1773,8 +1695,7 @@ TEST_CASE("A copy's second instant idle while its first's clips load leaves the 
         npc = host.LoadNpc(0x1A684, 0x31D2E, {});
         host.Actors.at(npc).GraphState = "Standing";
     });
-    party.Until([&] { return guest.CopiesOf(0x1A684).size() == 1; }, "the copy appears");
-    const uint32_t cCopy = guest.CopiesOf(0x1A684).front();
+    const uint32_t cCopy = OneCopy(party, guest, 0x1A684, "the copy appears");
     party.Until([&] { return party.Guest().GetGraphStreams().OnStream(cCopy); }, "the copy starts on its owner's stream");
     party.As(party.Host(), [&] { host.LoadMovementClips(npc, "IdleWoodPickUpEnter", 4); });
     party.Until([&] { return std::ranges::any_of(guest.ClipLoads, [&](const auto& acLoad) { return acLoad.FormId == cCopy; }); },
@@ -1804,8 +1725,7 @@ TEST_CASE("A copy's interaction ending while its next idle's clips load leaves n
         npc = host.LoadNpc(0x1A684, 0x31D2E, {});
         host.Actors.at(npc).GraphState = "Standing";
     });
-    party.Until([&] { return guest.CopiesOf(0x1A684).size() == 1; }, "the copy appears");
-    const uint32_t cCopy = guest.CopiesOf(0x1A684).front();
+    const uint32_t cCopy = OneCopy(party, guest, 0x1A684, "the copy appears");
     party.Until([&] { return party.Guest().GetGraphStreams().OnStream(cCopy); }, "the copy starts on its owner's stream");
     party.As(party.Host(), [&] { host.LoadMovementClips(npc, "IdleWoodPickUpEnter", 4); });
     party.Until([&] { return guest.ClipLoads.empty() && guest.Actors.at(cCopy).LoadedClips.contains("IdleWoodPickUpEnter"); },
@@ -1851,8 +1771,7 @@ TEST_CASE("A new NPC at a gone one's graph manager's address holds none of its c
         npc = host.LoadNpc(0x1A685, 0x31D2E, {});
         host.Actors.at(npc).GraphState = "Standing";
     });
-    party.Until([&] { return guest.CopiesOf(0x1A685).size() == 1; }, "the second NPC's copy appears");
-    const uint32_t cCopy = guest.CopiesOf(0x1A685).front();
+    const uint32_t cCopy = OneCopy(party, guest, 0x1A685, "the second NPC's copy appears");
     party.Until([&] { return party.Guest().GetGraphStreams().OnStream(cCopy) && SyncPoints(guest.Actors.at(cCopy)) >= 1; },
                 "the copy starts on its owner's stream");
     REQUIRE(host.Actors.at(npc).GraphManager.get() == cManager);
@@ -1887,8 +1806,7 @@ TEST_CASE("A copy starting mid-idle holds the props its owner's idle drew before
     const auto& cOwner = host.Actors.at(npc);
     party.Until([&] { return cOwner.GraphState == "AnvilLoop"; }, "the owner hammers in its loop");
     REQUIRE(cOwner.AnimObjects == std::vector<std::pair<uint32_t, bool>>{{cHammer, true}});
-    party.Until([&] { return guest.CopiesOf(0x13482).size() == 1; }, "the copy appears");
-    const uint32_t cCopy = guest.CopiesOf(0x13482).front();
+    const uint32_t cCopy = OneCopy(party, guest, 0x13482, "the copy appears");
     party.Until([&] { return party.Guest().GetGraphStreams().OnStream(cCopy) && SyncPoints(guest.Actors.at(cCopy)) >= 1; },
                 "the copy starts on its owner's stream");
     CHECK(guest.Actors.at(cCopy).AnimObjects == cOwner.AnimObjects);
@@ -1913,8 +1831,7 @@ TEST_CASE("A replay step staged before its copy is back on its stream loads no g
         dorthe = host.LoadNpc(0x13484, 0x31D2E, {});
         host.Actors.at(dorthe).GraphState = "Standing";
     });
-    party.Until([&] { return guest.CopiesOf(0x13484).size() == 1; }, "Dorthe's copy appears");
-    const uint32_t cCopy = guest.CopiesOf(0x13484).front();
+    const uint32_t cCopy = OneCopy(party, guest, 0x13484, "Dorthe's copy appears");
     auto& streams = party.Guest().GetGraphStreams();
     party.Until([&] { return streams.OnStream(cCopy); }, "the copy's graph is on its owner's stream");
 
@@ -1948,7 +1865,8 @@ TEST_CASE("A replay step staged before its copy is back on its stream loads no g
     const uint64_t cAsked = party.Guest().GetTick();
     party.Until([&] { return party.Guest().GetTick() >= cAsked + 100; }, "its ask waits at the host");
     REQUIRE(streams.Held(cCopy));
-    // In that clip she turns: off the stream, the action carries her graph, and the copy stages it.
+    // In that clip she turns: off the stream, the action carries her graph, and the copy stages it for its graph's job.
+    guest.Actors.at(cCopy).GraphUpdating = false;
     party.As(party.Host(), [&] {
         REQUIRE(host.PerformAnimation(dorthe, turn));
         REQUIRE_FALSE(host.Actors.at(dorthe).LatestAnimation.GraphState.empty());
@@ -1960,6 +1878,7 @@ TEST_CASE("A replay step staged before its copy is back on its stream loads no g
     REQUIRE(streams.Held(cCopy));
     // The host answers, and the sync point arrives in the very next frame, before the copy's job plays the step.
     cHostAlone(50, "the host answers with her sync point");
+    guest.Actors.at(cCopy).GraphUpdating = true;
     party.Step(party.Guest());
     INFO(std::format("held {} owner sit {} streaming {} phase {}", streams.Held(cCopy), host.SitState(dorthe), party.Host().GetGraphStreams().Streaming(dorthe), cStep.Phase.load()));
     REQUIRE(streams.OnStream(cCopy));
@@ -1987,8 +1906,7 @@ TEST_CASE("A saved graph state loaded on a copy on its stream never poses its sk
         dorthe = host.LoadNpc(0x13484, 0x31D2E, {});
         host.Actors.at(dorthe).GraphState = "Standing";
     });
-    party.Until([&] { return guest.CopiesOf(0x13484).size() == 1; }, "Dorthe's copy appears");
-    const uint32_t cCopy = guest.CopiesOf(0x13484).front();
+    const uint32_t cCopy = OneCopy(party, guest, 0x13484, "Dorthe's copy appears");
     party.Until([&] { return party.Guest().GetGraphStreams().OnStream(cCopy); }, "the copy's graph is on its owner's stream");
     // As the harness's load_graph_state does in Skyrim: 63602 on the copy, between two frames.
     for (int round = 0; round < 5; ++round)

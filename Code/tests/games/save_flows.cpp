@@ -1,6 +1,5 @@
 // Saving in a session (SaveService; docs/design/join-flow.md, "Saving: only the host"): a guest's game refuses every
 // save and its chat says why; the host's game saves.
-#include "Party.h"
 #include "Fixtures.h"
 
 #include <core/SessionNoticeEvent.h>

@@ -32,7 +32,7 @@ buffer that `IDXGISwapChain::GetBuffer` did not give. The dump's registers and s
    texture's `GetDesc`, with no HRESULT checked. With the window destroyed the resize has no buffer to give: the
    views come back `E_INVALIDARG` (RAX at the crash) and `GetDesc` on the null texture faults.
 
-Our D3D11 code holds no back-buffer reference (`UiRenderer` and ImGui's DX11 backend keep the bound state only
+Our D3D11 code holds no back-buffer reference (`UiRenderer` keeps the bound state only
 between their begin and end, on the same thread as `Renderer::Begin`; there is no Present or ResizeBuffers hook), so
 the suspicion that we block the resize was wrong: a live window resizes fine.
 
