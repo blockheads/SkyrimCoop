@@ -13,6 +13,7 @@
 #include <core/World.h>
 
 #include <algorithm>
+#include <ranges>
 
 namespace
 {
@@ -79,10 +80,10 @@ bool GuestBodies::Elsewhere(const BodyKey& acKey) const noexcept
 void GuestBodies::TakeHands(uint64_t aTick, std::map<BodyKey, BodyFrame>& aHeld, std::vector<BodyKey>& aTaken) noexcept
 {
     const auto cTake = [&](const BodyKey& acKey, const char* acpHow) {
-        const bool cWasMine = m_authority.Is(acKey, kMe) && !m_authority.Of(acKey).AtRest;
+        const auto cWas = m_authority.Own(acKey, kMe);
         if (Elsewhere(acKey) || ScriptKeyframed(acKey))
             return;
-        if (m_authority.Touch(acKey, kMe, aTick) && !cWasMine)
+        if (m_authority.Touch(acKey, kMe, aTick) && !(cWas && !cWas->AtRest()))
             Took(acKey, acpHow, aTaken);
     };
     // Its player's drop falls as this game's physics drops it.
@@ -102,20 +103,20 @@ void GuestBodies::TakeHands(uint64_t aTick, std::map<BodyKey, BodyFrame>& aHeld,
             ++it;
             continue;
         }
-        if (m_authority.Is(*it, kMe))
+        if (const auto cMine = m_authority.Own(*it, kMe))
         {
             spdlog::info("GuestBodies: this game's player let go of the host's {}", BodyLog::Describe(*it));
-            m_authority.Release(*it, kMe);
+            m_authority.Release(*cMine);
         }
         it = m_held.erase(it);
     }
     for (const auto& [cKey, cFrame] : aHeld)
     {
-        const bool cWasMine = m_authority.Is(cKey, kMe) && !m_authority.Of(cKey).AtRest;
+        const auto cWas = m_authority.Own(cKey, kMe);
         if (m_held.contains(cKey) || ScriptKeyframed(cKey) || !m_authority.Grab(cKey, kMe, aTick))
             continue;
         m_held.insert(cKey);
-        if (!cWasMine)
+        if (!(cWas && !cWas->AtRest()))
             Took(cKey, "holds", aTaken);
     }
 }
@@ -173,31 +174,38 @@ std::vector<BodyKey> GuestBodies::Update(uint64_t aTick) noexcept
                      rest.Position.x, rest.Position.y, rest.Position.z);
     }
 
-    // Its states: held, moving (free fall marked), and its rests until confirmed.
+    // Its states: held, moving (free fall marked), and its rests until confirmed. movers[i] is moving[i]'s proof.
     std::vector<BodyFrame> moving;
+    std::vector<OwnedBody> movers;
     for (const BodyFrame& cFrame : own.Objects)
-        if (m_authority.Is(cFrame.Key, kMe) && !held.contains(cFrame.Key) && !m_authority.Of(cFrame.Key).AtRest)
+        if (const auto cMine = m_authority.Own(cFrame.Key, kMe); cMine && !held.contains(cFrame.Key) && !cMine->AtRest())
+        {
             moving.push_back(cFrame);
+            movers.push_back(*cMine);
+        }
     // Its bodies lying still (a capsule leans on one, its pile waits): read where they are, so the stream keeps the
     // host hearing from this game (BodyTolerances::kSilentMs).
     for (const BodyKey& cKey : m_authority.Bodies(kMe))
     {
-        const auto cClaim = m_authority.Of(cKey);
-        if (cClaim.AtRest || awake.contains(cKey) || held.contains(cKey) || (cKey.Actor && cKey.Actor == cPlayer))
+        const auto cMine = m_authority.Own(cKey, kMe);
+        if (!cMine || cMine->AtRest() || awake.contains(cKey) || held.contains(cKey) || (cKey.Actor && cKey.Actor == cPlayer))
             continue;
         if (const auto cRead = cKey.Actor ? std::nullopt : bridge.Read(cKey))
             moving.push_back({.Key = cKey, .Position = cRead->Position, .Rotation = cRead->Rotation, .LinearVelocity = cRead->LinearVelocity,
                               .AngularVelocity = cRead->AngularVelocity});
         else if (const auto cLast = m_last.find(cKey); cLast != m_last.end())
             moving.push_back({.Key = cKey, .Position = cLast->second.Position, .Rotation = cLast->second.Rotation});
+        else
+            continue;
+        movers.push_back(*cMine);
     }
     m_motions.Mark(moving, aTick);
     std::vector<BodyState> states;
-    for (const BodyFrame& cFrame : moving)
-        states.push_back(m_authority.Stamp(cFrame, kMe));
+    for (const auto& [cMover, cFrame] : std::views::zip(movers, moving))
+        states.push_back(BodyAuthority::Publish(cMover, cFrame));
     for (const auto& [cKey, cFrame] : held)
-        if (m_authority.Is(cKey, kMe))
-            states.push_back(m_authority.Stamp(cFrame, kMe));
+        if (const auto cMine = m_authority.Own(cKey, kMe))
+            states.push_back(BodyAuthority::Publish(*cMine, cFrame));
     for (const auto& [cKey, cRest] : m_rests)
         states.push_back(m_authority.Stamp({.Key = cKey, .Position = cRest.Position, .Rotation = cRest.Rotation}, kMe));
     Ragdoll(aTick, own, states);
@@ -320,13 +328,15 @@ void GuestBodies::Ragdoll(uint64_t aTick, IGuestEngine::OwnBodies& aOwn, std::ve
         frame.Key.Actor = cPlayer;
     // Moved by another player's states, not this game's physics: not taken back.
     std::erase_if(aOwn.Ragdoll, [this](const BodyFrame& acFrame) { return m_playedOwn.contains(acFrame.Key); });
-    for (const BodyFrame& cFrame : aOwn.Ragdoll)
-        m_authority.Touch(cFrame.Key, kMe, aTick);
     m_motions.Mark(aOwn.Ragdoll, aTick);
     if (!aOwn.Ragdoll.empty() && m_ragdollFrames++ == 0)
         spdlog::info("GuestBodies: this game's player's ragdoll moves ({} bodies awake)", aOwn.Ragdoll.size());
+    // A bone another player holds is published as Stamp gives it: as that player's, which the host refuses.
     for (const BodyFrame& cFrame : aOwn.Ragdoll)
-        aStates.push_back(m_authority.Stamp(cFrame, kMe));
+    {
+        const auto cMine = m_authority.Touch(cFrame.Key, kMe, aTick);
+        aStates.push_back(cMine ? BodyAuthority::Publish(*cMine, cFrame) : m_authority.Stamp(cFrame, kMe));
+    }
     for (BodyPose& rest : aOwn.RagdollRested)
         rest.Key.Actor = cPlayer;
     // Asleep between another player's states is not its rest: that player's rest comes from the host.

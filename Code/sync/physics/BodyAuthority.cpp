@@ -38,32 +38,38 @@ std::vector<BodyKey> BodyAuthority::Bodies(uint32_t aPlayer) const noexcept
     return bodies;
 }
 
-bool BodyAuthority::Touch(const BodyKey& acKey, uint32_t aPlayer, uint64_t aTick) noexcept
+std::optional<OwnedBody> BodyAuthority::Own(const BodyKey& acKey, uint32_t aPlayer) const noexcept
+{
+    const Claim cClaim = Of(acKey);
+    return cClaim.Player == aPlayer ? std::optional(OwnedBody(acKey, cClaim)) : std::nullopt;
+}
+
+std::optional<OwnedBody> BodyAuthority::Touch(const BodyKey& acKey, uint32_t aPlayer, uint64_t aTick) noexcept
 {
     Entry& entry = m_bodies[acKey];
     if (entry.Is.Held && entry.Is.Player != aPlayer)
-        return false;
+        return std::nullopt;
     entry.Touched = aTick;
     // Already moving under it: the same claim.
     if (entry.Is.Player == aPlayer && !entry.Is.AtRest)
-        return true;
+        return OwnedBody(acKey, entry.Is);
     const Claim cFloor = Newer(entry.Highest, entry.Is) ? entry.Highest : entry.Is;
     entry.Is.Player = aPlayer;
     entry.Is.AtRest = false;
     entry.Is.HoldSeq = cFloor.HoldSeq;
     entry.Is.AuthSeq = static_cast<uint16_t>(cFloor.AuthSeq + 1);
     Remember(entry);
-    return true;
+    return OwnedBody(acKey, entry.Is);
 }
 
-bool BodyAuthority::Grab(const BodyKey& acKey, uint32_t aPlayer, uint64_t aTick) noexcept
+std::optional<OwnedBody> BodyAuthority::Grab(const BodyKey& acKey, uint32_t aPlayer, uint64_t aTick) noexcept
 {
     Entry& entry = m_bodies[acKey];
     if (entry.Is.Held && entry.Is.Player != aPlayer)
-        return false;
+        return std::nullopt;
     entry.Touched = aTick;
     if (entry.Is.Held)
-        return true;
+        return OwnedBody(acKey, entry.Is);
     const Claim cFloor = Newer(entry.Highest, entry.Is) ? entry.Highest : entry.Is;
     entry.Is.Player = aPlayer;
     entry.Is.Held = true;
@@ -71,12 +77,12 @@ bool BodyAuthority::Grab(const BodyKey& acKey, uint32_t aPlayer, uint64_t aTick)
     entry.Is.HoldSeq = static_cast<uint16_t>(cFloor.HoldSeq + 1);
     entry.Is.AuthSeq = cFloor.AuthSeq;
     Remember(entry);
-    return true;
+    return OwnedBody(acKey, entry.Is);
 }
 
-void BodyAuthority::Release(const BodyKey& acKey, uint32_t aPlayer) noexcept
+void BodyAuthority::Release(const OwnedBody& acOwned) noexcept
 {
-    if (const auto it = m_bodies.find(acKey); it != m_bodies.end() && it->second.Is.Player == aPlayer)
+    if (const auto it = m_bodies.find(acOwned.Key()); it != m_bodies.end() && it->second.Is.Player == acOwned.m_claim.Player)
         it->second.Is.Held = false;
 }
 
@@ -250,11 +256,20 @@ BodyAuthority::Heard BodyAuthority::Hear(const BodyState& acState, uint32_t aMe)
     return Heard::kOld;
 }
 
+BodyState BodyAuthority::Publish(const OwnedBody& acOwned, const BodyFrame& acFrame) noexcept
+{
+    return StateOf(acFrame, acOwned.m_claim, acOwned.m_claim.Player);
+}
+
 BodyState BodyAuthority::Stamp(const BodyFrame& acFrame, uint32_t aReceiver) const noexcept
 {
-    const Claim cClaim = Of(acFrame.Key);
-    BodyState state{.Frame = acFrame, .AuthSeq = cClaim.AuthSeq, .HoldSeq = cClaim.HoldSeq, .Held = cClaim.Held, .AtRest = cClaim.AtRest};
-    state.Author = cClaim.Player == kNobody ? BodyAuthor::kNone : cClaim.Player == aReceiver ? BodyAuthor::kYou : BodyAuthor::kOther;
+    return StateOf(acFrame, Of(acFrame.Key), aReceiver);
+}
+
+BodyState BodyAuthority::StateOf(const BodyFrame& acFrame, const Claim& acClaim, uint32_t aReceiver) noexcept
+{
+    BodyState state{.Frame = acFrame, .AuthSeq = acClaim.AuthSeq, .HoldSeq = acClaim.HoldSeq, .Held = acClaim.Held, .AtRest = acClaim.AtRest};
+    state.Author = acClaim.Player == kNobody ? BodyAuthor::kNone : acClaim.Player == aReceiver ? BodyAuthor::kYou : BodyAuthor::kOther;
     if (state.AtRest)
         state.Frame.LinearVelocity = state.Frame.AngularVelocity = {};
     return state;
