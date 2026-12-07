@@ -42,6 +42,7 @@ from ..common import (
     UNGRIEN,
     UNGRIEN_PERSUADE_TOPIC,
     UNGRIEN_TOPIC,
+    WEAPON_SHEATHED,
 )
 from ..errors import TestFailure
 from ..objects import AnimTrace
@@ -893,6 +894,9 @@ def scenario_dialogue_refused_start(ctx):
         ctx.wait_for("[client] no conversation opens with the fighting NPC", nobody_talks, 10)
         ctx.console_on("", f"{npc:08X}.stopcombat")
         ctx.console_on("", f"{foe:08X}.stopcombat")
+        # Her sheathe takes about a second; the copy reads 3 through it (actor-state.md, "A copy's sheathe").
+        ctx.wait_for(f"[both] {npc:08X} sheathes after the fight", lambda: all(
+            ctx.actor_state(g, a).get("state", {}).get("weapon_state") == WEAPON_SHEATHED for g, a in (("", npc), ("client", copy))), 10)
         ctx.remove_host_npc(foe)
         foe = None
         ctx.place_before("", npc, 110)
