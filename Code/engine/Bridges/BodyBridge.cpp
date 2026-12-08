@@ -3,6 +3,7 @@
 #include <Bridges/PlacedByGame.h>
 #include <Bridges/ReferenceBodies.h>
 #include <physics/BodyGroups.h>
+#include <Bridges/BodyReads.h>
 #include <Havok/bhkCollision.h>
 #include <Havok/Ragdoll.h>
 #include <AI/AIProcess.h>
@@ -20,6 +21,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <PhysicsCalls.h>
 
 void BodyBridge::SetReferences(std::function<uint32_t(const GameId& acId)> aFormIdOf, std::function<std::optional<GameId>(uint32_t aFormId)> aIdOf) noexcept
 {
@@ -270,7 +272,7 @@ BodyBridge::Found BodyBridge::Find(const BodyKey& acKey, uint32_t aCopyFormId, b
             first = true;
             // A copy's: its owner's game settled what it lies among; it meets the world, characters and what this game
             // moves (this game's own corpse another game moves stays as the engine has it).
-            if (pCopy->GetExtension()->IsCopy())
+            if (ExtensionOf(*pCopy)->IsCopy())
                 if (const auto cOwn = SetBodyGroup(*pBody, BodyGroups::kPlayed); cOwn && *cOwn != BodyGroups::kPlayed)
                 {
                     GroupHeld(*pCopy, BodyGroups::kPlayed);
@@ -470,7 +472,7 @@ bool BodyBridge::RestRagdoll(const BodyPose& acRest, uint32_t aCopyFormId) noexc
 {
     // This game's own actor up again (a respawn): its corpse's rest is over (it steered the next corpse back, duo
     // 2026-12-04). A standing copy keeps one: a knocked owner's rest takes it down.
-    if (auto* pActor = Cast<Actor>(TESForm::GetById(aCopyFormId)); pActor && !pActor->GetExtension()->IsCopy() && !pActor->IsDead() &&
+    if (auto* pActor = Cast<Actor>(TESForm::GetById(aCopyFormId)); pActor && !ExtensionOf(*pActor)->IsCopy() && !pActor->IsDead() &&
                                                                  !KnockReplay::BodiesSimulated(pActor->actorState.GetKnockState()))
         return false;
     const Found cFound = Find(acRest.Key, aCopyFormId, false);

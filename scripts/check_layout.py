@@ -80,6 +80,7 @@ def main(argv):
         ("sync uses the engine (must be 0)", count(lambda a, b: a.startswith("sync/") and b == "engine")),
         ("sync uses the plugin or the harness (must be 0)", count(lambda a, b: a.startswith("sync/") and b in ("plugin", "harness"))),
         ("the engine uses the plugin", count(lambda a, b: a == "engine" and b == "plugin")),
+        ("the engine uses the harness (must be 0)", count(lambda a, b: a == "engine" and b == "harness")),
         ("the engine uses sync (ports and events are fine; decisions are not)", count(lambda a, b: a == "engine" and b.startswith("sync/"))),
         ("two features use each other", {pair: uses for pair, uses in edges.items()
                                          if is_feature(pair[0]) and is_feature(pair[1]) and (pair[1], pair[0]) in edges}),

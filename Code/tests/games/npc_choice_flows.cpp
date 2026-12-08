@@ -1,7 +1,7 @@
 #include "Fixtures.h"
 
 #include <characters/CharacterService.h>
-#include <core/EngineNames.h>
+#include <EngineNames.h>
 #include <core/FormIdComponent.h>
 #include <core/LocalComponent.h>
 #include <core/RemoteComponent.h>

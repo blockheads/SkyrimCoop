@@ -16,14 +16,6 @@
 
 namespace QuestEvents
 {
-// ObjectiveState::Event (CommonLibSSE-NG): raised before SetState writes, read on the host's next update.
-struct ObjectiveEvent
-{
-    TESQuest::Objective* objective;
-    uint32_t oldState;
-    uint32_t newState;
-};
-
 namespace
 {
 QuestChanges s_changes;
@@ -54,8 +46,6 @@ template <class T> struct QuestSink final : BSTEventSink<T>
         return BSTEventResult::kOk;
     }
 };
-
-static_assert(sizeof(ObjectiveEvent) == 0x10 && offsetof(ObjectiveEvent, newState) == 0xC);
 
 struct ObjectiveSink final : BSTEventSink<ObjectiveEvent>
 {

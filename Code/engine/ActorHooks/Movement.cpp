@@ -1,6 +1,7 @@
 // Actor's movement hooks: placing, its AI update.
 #include <animation/ReplayState.h>
 #include <HookSwitch.h>
+#include <MovementCalls.h>
 #include <Hooks/Sides.h>
 #include <BSCore/LockOrder.h>
 #include <References.h>
@@ -13,6 +14,9 @@
 #include <items/Overrides.h>
 #include <Functions/Actor.h>
 #include <Functions/Core.h>
+#include <CharacterCalls.h>
+#include <ActorExtension.h>
+#include <PlayerCharacter.h>
 
 
 namespace
@@ -23,7 +27,7 @@ struct SetPosition : Hooks::Detour<19790>
 {
     static char Hook(Actor* apThis, NiPoint3& aPosition)
     {
-        const auto pExtension = apThis->GetExtension();
+        const auto pExtension = ExtensionOf(*apThis);
         const auto bIsCopy = pExtension && pExtension->IsCopy();
 
         // A copy is placed by the sync, except while its engine steps it (its controller's place written back after
@@ -85,7 +89,7 @@ struct UpdateAI : Hooks::OnOwned<37347>
     static void Hook(OwnedRef aOwned, float aDelta)
     {
         // A guest's own NPC stands still until the host spawns its copy (GuestNpcs).
-        if (aOwned->IsHeldOnGuest())
+        if (CharacterCalls::IsHeldOnGuest(*aOwned.Get()))
             return;
         Real(aOwned.Get(), aDelta);
     }
@@ -103,3 +107,17 @@ Hooks::Initializer s_actorMovementHooks(
         Hooks::Install<ForceState>();
     });
 } // namespace
+
+void MovementCalls::MoveTo(const TESObjectREFR& aReference, TESObjectCELL* apCell, const NiPoint3& acPosition) noexcept
+{
+    const ScopedReferencesOverride recursionGuard;
+    aReference.MoveTo(apCell, acPosition);
+}
+
+void MovementCalls::ForcePosition(Actor& aActor, const NiPoint3& acPosition) noexcept
+{
+    const ScopedReferencesOverride recursionGuard;
+
+    // It just works TM
+    aActor.SetPosition(acPosition, true);
+}

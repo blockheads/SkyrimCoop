@@ -19,6 +19,8 @@
 #include <Hooks/Sides.h>
 #include <Functions/AI.h>
 #include <Functions/Actor.h>
+#include <ActorStateCalls.h>
+#include <CombatCalls.h>
 
 namespace
 {
@@ -35,7 +37,7 @@ uint64_t AngerKey(const Actor* apActor, const Actor* apOther) noexcept
 }
 } // namespace
 
-void MarkAngryWithRemotePlayer(const Actor* apActor, const Actor* apRemotePlayer) noexcept
+void CombatCalls::MarkAngryWithRemotePlayer(const Actor* apActor, const Actor* apRemotePlayer) noexcept
 {
     const uint64_t cKey = AngerKey(apActor, apRemotePlayer);
     size_t free = cAngerSlots;
@@ -73,7 +75,7 @@ void UpdateRemotePlayerAnger() noexcept
         if (!resolved)
         {
             Actor* pTarget = pActor->GetCombatTarget();
-            s_angerFought[i] = PartyThreat::AngerFought(s_angerFought[i], pTarget && pTarget->GetExtension()->IsPlayer());
+            s_angerFought[i] = PartyThreat::AngerFought(s_angerFought[i], pTarget && ExtensionOf(*pTarget)->IsPlayer());
             if (s_angerFought[i] && !pActor->IsInCombat())
                 resolved = true;
         }
@@ -95,7 +97,7 @@ bool IsAngryWithParty(const Actor* apActor, Actor* apOther) noexcept
 {
     if (!apActor || !apOther || s_angerCount.load(std::memory_order_relaxed) == 0)
         return false;
-    const bool cOtherIsPlayer = apOther->GetExtension()->IsPlayer();
+    const bool cOtherIsPlayer = ExtensionOf(*apOther)->IsPlayer();
     for (const auto& cSlot : s_angerKeys)
         if (PartyThreat::AngerCovers(cSlot.load(std::memory_order_acquire), apActor->formID, cOtherIsPlayer))
             return true;
@@ -111,7 +113,7 @@ struct HandleDamage : Hooks::OnOwned<38606>
     static void Hook(OwnedRef aVictim, Actor* apAttacker, float aDelta)
     {
         Real(aVictim.Get(), apAttacker, aDelta);
-        if (s_active.load(std::memory_order_acquire) && apAttacker && !aVictim->GetExtension()->IsPlayer() &&
+        if (s_active.load(std::memory_order_acquire) && apAttacker && !ExtensionOf(*aVictim.Get())->IsPlayer() &&
             std::isfinite(aDelta) && aDelta < 0)
             World::Post(ActorDamagedEvent{aVictim->formID, apAttacker->formID, -aDelta});
     }
@@ -138,8 +140,8 @@ struct SelectTarget : Hooks::Detour<47191>
             return pResult;
         const auto* pController = apSelector->pCombatController;
         auto* pActor = OwnedActor(pController ? pController->GetAttacker() : nullptr);
-        if (!pActor || pActor->GetExtension()->IsPlayer() ||
-            pActor->VirtIsDead(false) || pActor->GetOwnCurrentScene() || (pActor->actorState.flags1 >> 28) != 0 ||
+        if (!pActor || ExtensionOf(*pActor)->IsPlayer() ||
+            pActor->VirtIsDead(false) || ActorStateCalls::GetOwnCurrentScene(*pActor) || (pActor->actorState.flags1 >> 28) != 0 ||
             !cState->Combats.contains(pActor->formID))
             return pResult;
         const auto* pOriginal = TESObjectREFR::GetByHandle(*pResult);
@@ -216,8 +218,8 @@ bool IsPartyEnemy(Actor* apActor, Actor* apTarget) noexcept
 {
     if (IsAngryWithParty(apActor, apTarget))
         return true;
-    if (!apActor || !apTarget || !s_active.load(std::memory_order_acquire) || !apTarget->GetExtension()->IsPlayer() ||
-        !OwnedActor(apActor) || apActor->GetExtension()->IsPlayer())
+    if (!apActor || !apTarget || !s_active.load(std::memory_order_acquire) || !ExtensionOf(*apTarget)->IsPlayer() ||
+        !OwnedActor(apActor) || ExtensionOf(*apActor)->IsPlayer())
         return false;
     const auto cState = s_state.load(std::memory_order_acquire);
     return cState && cState->IsPartyFoe(apActor->formID, apTarget->formID);
@@ -272,7 +274,7 @@ struct ShouldAttack : Hooks::Detour<37534>
         // Inside CopyCombatGroups::Hold the copy's owner's fight already answered it; a copy has no knowledge of its own.
         if (PartyAggroNative::IsPartyEnemy(apThis, apOther) || CopyCombatGroups::Holding())
             return true;
-        const bool cPlayerCopy = apOther && apOther->GetExtension()->IsOtherPlayer();
+        const bool cPlayerCopy = apOther && ExtensionOf(*apOther)->IsOtherPlayer();
         return Real(apThis, apOther, aAggression, CopyCombat::ShouldAttackMode(cPlayerCopy, aFlags));
     }
 };

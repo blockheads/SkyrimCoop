@@ -4,8 +4,6 @@
 #include <DynamicPersistence.h>
 #include <Memory.h>
 #include <animation/GraphReference.h>
-#include <animation/ActorStateRules.h>
-#include <animation/ReplayState.h>
 #include <Havok/AnimationGraphState.h>
 #include <atomic>
 #include <cstring>
@@ -13,26 +11,16 @@
 #include <HookSwitch.h>
 
 #include <References.h>
-#include <items/Overrides.h>
 #include <ItemChanges.h>
 #include <HiddenCopies.h>
 #include <GuestNpcs.h>
 #include <ExtraData/ExtraOwnership.h>
 
-#include <core/World.h>
-#include <physics/BodyService.h>
 #include <Bridges/PapyrusService.h>
-#include <world/ActivateEvent.h>
 #include <Papyrus/GuestScripts.h>
-#include <items/InventoryChangeEvent.h>
-#include <animation/ScriptAnimationEvent.h>
-#include <world/LockChangeEvent.h>
-#include <world/LockRow.h>
 #include <ContainerCount.h>
-#include <characters/ReferenceJumpEvent.h>
 
 #include <ExtraData/ExtraContainerChanges.h>
-#include <items/ContainerTransfers.h>
 #include <Interface/ItemMenuWatch.h>
 #include <Interface/UI.h>
 #include <ExtraData/ExtraDataList.h>
@@ -47,7 +35,6 @@
 #include <ExtraData/ExtraWornLeft.h>
 #include <Forms/EnchantmentItem.h>
 #include <Forms/AlchemyItem.h>
-#include <core/ItemIds.h>
 #include <EquipManager.h>
 #include <DefaultObjectManager.h>
 #include <BSAnimationGraphManager.h>
@@ -72,10 +59,11 @@
 
 #include <Utils.h>
 
-#include <core/FormIds.h>
 #include <Functions/Core.h>
 #include <Functions/References.h>
 #include <Functions/SaveLoad.h>
+#include <ItemCalls.h>
+#include <WorldCalls.h>
 
 TESObjectREFR* TESObjectREFR::GetByHandle(uint32_t aHandle) noexcept
 {
@@ -227,38 +215,6 @@ bool TESObjectREFR::SaveAnimationGraphState(std::string& aState) const noexcept
     return true;
 }
 
-bool TESObjectREFR::LoadAnimationGraphState(const std::string& acState) const noexcept
-{
-    auto* pActor = Cast<Actor>(const_cast<TESObjectREFR*>(this));
-    uint32_t flags[2]{};
-    if (!pActor || acState.size() < sizeof(flags))
-        return false;
-    std::memcpy(flags, acState.data(), sizeof(flags));
-    const uint32_t cPreviousFlags1 = pActor->actorState.flags1;
-    const uint32_t cPreviousFlags2 = pActor->actorState.flags2;
-    const bool cLoaded = LoadGraphs(acState.substr(sizeof(flags)));
-    if (cLoaded)
-    {
-        // A copy's part bits are its record's (ActorStateService), which can be newer than this state.
-        pActor->actorState.flags1 = pActor->GetExtension()->IsCopy() ? ActorStateRules::Take(flags[0], cPreviousFlags1, ~ActorStateRules::kPartBits1) : flags[0];
-        // Weapon choice has its live owner messages; a graph snapshot's transition is historical.
-        pActor->actorState.flags2 = pActor->GetExtension()->IsCopy() ? ActorStateRules::FromSnapshot2(flags[1], cPreviousFlags2) : flags[1];
-    }
-    return cLoaded;
-}
-
-bool TESObjectREFR::LoadGraphStateFlags(const std::string& acState) const noexcept
-{
-    auto* pActor = Cast<Actor>(const_cast<TESObjectREFR*>(this));
-    uint32_t flags[2]{};
-    if (!pActor || acState.size() < sizeof(flags))
-        return false;
-    std::memcpy(flags, acState.data(), sizeof(flags));
-    pActor->actorState.flags1 = ActorStateRules::FromSnapshot1(flags[0], pActor->actorState.flags1);
-    pActor->actorState.flags2 = ActorStateRules::FromSnapshot2(flags[1], pActor->actorState.flags2);
-    return true;
-}
-
 uint32_t TESObjectREFR::GetGraphRandom() const noexcept
 {
     uint32_t seed = 0;
@@ -298,7 +254,6 @@ void TESObjectREFR::Delete() const noexcept
 // Skyrim: MoveTo() can fail, causing the object to be deleted
 void TESObjectREFR::MoveTo(TESObjectCELL* apCell, const NiPoint3& acPosition) const noexcept
 {
-    const ScopedReferencesOverride recursionGuard;
     ENGINE_FUNCTION(s_internalMoveTo, 56626);
 
     // No target reference: the null handle, by reference (MoveTo_Impl 56626).
@@ -392,8 +347,6 @@ void TESObjectREFR::RemoveAllItems() noexcept
 
     PAPYRUS_FUNCTION(void, ObjectReference, RemoveAllItems, TESObjectREFR*, bool, bool);
 
-    const ScopedEquipOverride equipOverride;
-
     s_pRemoveAllItems(this, nullptr, false, true);
 }
 
@@ -427,71 +380,6 @@ ExtraContainerChanges::Data* TESObjectREFR::FindContainerChanges() const noexcep
     return s_getInventoryChanges(this);
 }
 
-// ContainerCount's rule (engine/ContainerCount.h), read from the changes: not 16108 (16214's entry at 0 reads as one).
-std::optional<int32_t> TESObjectREFR::GetContainerCount(TESBoundObject* apItem) const noexcept
-{
-    const TESContainer* pContainer = GetContainer();
-    if (!apItem || !pContainer)
-        return std::nullopt;
-    const int32_t cBase = std::abs(static_cast<int32_t>(pContainer->GetItemCount(apItem))); // 14529 returns an int
-    std::optional<int32_t> entry;
-    bool rolled = false;
-    if (const auto* pChanges = FindContainerChanges(); pChanges && pChanges->entries)
-        for (const auto* pEntry : *pChanges->entries)
-            if (pEntry && pEntry->form == apItem)
-            {
-                entry = pEntry->count;
-                if (pEntry->dataList)
-                    for (const auto* pList : *pEntry->dataList)
-                        rolled = rolled || (pList && pList->Contains(ExtraDataType::LeveledItem));
-                break;
-            }
-    return ContainerCount(cBase, entry, rolled);
-}
-
-bool TESObjectREFR::SetContainerCount(TESBoundObject* apItem, int32_t aCount) noexcept
-{
-    const auto cHeld = GetContainerCount(apItem);
-    if (!cHeld)
-        return false;
-    const ScopedInventoryOverride _;
-    if (aCount > *cHeld)
-        AddObjectToContainer(apItem, nullptr, aCount - *cHeld, nullptr);
-    else if (aCount < *cHeld)
-    {
-        // RemoveItem (19689) removes nothing from a container with no changes yet: made first (16040).
-        GetContainerChanges();
-        RemoveItem(apItem, *cHeld - aCount, ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
-    }
-    return true;
-}
-
-std::vector<std::pair<TESBoundObject*, int32_t>> TESObjectREFR::GetContainerItems() const noexcept
-{
-    std::vector<std::pair<TESBoundObject*, int32_t>> items;
-    const TESContainer* pContainer = GetContainer();
-    if (!pContainer)
-        return items;
-    std::vector<TESBoundObject*> forms;
-    for (uint32_t i = 0; i < pContainer->count; ++i)
-        if (pContainer->entries[i] && pContainer->entries[i]->form && pContainer->entries[i]->form->formType != FormType::LeveledItem)
-            if (auto* pItem = Cast<TESBoundObject>(pContainer->entries[i]->form))
-                forms.push_back(pItem);
-    if (const auto* pChanges = FindContainerChanges(); pChanges && pChanges->entries)
-        for (const auto* pEntry : *pChanges->entries)
-            if (pEntry && pEntry->form)
-                if (auto* pItem = Cast<TESBoundObject>(pEntry->form))
-                    forms.push_back(pItem);
-    for (TESBoundObject* pItem : forms)
-    {
-        if (std::ranges::any_of(items, [pItem](const auto& acItem) { return acItem.first == pItem; }))
-            continue;
-        if (const auto cCount = GetContainerCount(pItem))
-            items.emplace_back(pItem, *cCount);
-    }
-    return items;
-}
-
 uint32_t TESObjectREFR::CountLeveledEntries() const noexcept
 {
     const TESContainer* pContainer = GetContainer();
@@ -506,21 +394,6 @@ bool TESObjectREFR::InitInventoryIfRequired() noexcept
 {
     ENGINE_FUNCTION(s_initInventoryIfRequired, 16038);
     return s_initInventoryIfRequired(this, false);
-}
-
-void TESObjectREFR::SetBaseObject(TESBoundObject* apBase) noexcept
-{
-    // Actor's override (37466) also sets its race from the new NPC base.
-    SetBaseForm(apBase);
-    // A temporary base is never recorded, and an older record goes (BaseChange.h).
-    if (apBase && RecordsBaseChange(apBase->formID))
-        MarkChanged(CHANGE_REFR_BASEOBJECT);
-    else
-        UnsetChanged(CHANGE_REFR_BASEOBJECT);
-    if (!GetNiNode() || IsDisabled())
-        return;
-    // The 3D is the old base's.
-    Reload3D();
 }
 
 void TESObjectREFR::Reload3D() noexcept
@@ -538,373 +411,6 @@ void TESObjectREFR::Reload3D() noexcept
 TESObjectCELL* TESObjectREFR::GetParentCellEx() const noexcept
 {
     return parentCell ? parentCell : GetParentCell();
-}
-
-void TESObjectREFR::GetItemFromExtraData(Inventory::Entry& arEntry, ExtraDataList* apExtraDataList) noexcept
-{
-    if (const ExtraCount* pExtraCount = Cast<ExtraCount>(apExtraDataList->GetByType(ExtraDataType::Count)))
-    {
-        arEntry.Count = pExtraCount->count;
-    }
-
-    if (const ExtraCharge* pExtraCharge = Cast<ExtraCharge>(apExtraDataList->GetByType(ExtraDataType::Charge)))
-    {
-        arEntry.ExtraCharge = pExtraCharge->fCharge;
-    }
-
-    if (const ExtraEnchantment* pExtraEnchantment = Cast<ExtraEnchantment>(apExtraDataList->GetByType(ExtraDataType::Enchantment)))
-    {
-        Utils::Assert(pExtraEnchantment->pEnchantment, "Null enchantment in ExtraEnchantment");
-
-        arEntry.ExtraEnchantId = ToSessionOrCreated(pExtraEnchantment->pEnchantment->formID).value_or(GameId{});
-
-        if (pExtraEnchantment->pEnchantment->formID & 0xFF000000)
-        {
-            arEntry.EnchantData.Effects = pExtraEnchantment->pEnchantment->SessionEffects().value_or(std::vector<Inventory::EffectItem>{});
-
-            const uint32_t objectId = ToGame(arEntry.BaseId);
-            const TESForm* pObject = TESForm::GetById(objectId);
-            if (pObject)
-                arEntry.EnchantData.IsWeapon = pObject->formType == FormType::Weapon;
-        }
-
-        arEntry.ExtraEnchantCharge = pExtraEnchantment->usCharge;
-        arEntry.ExtraEnchantRemoveUnequip = pExtraEnchantment->bRemoveOnUnequip;
-    }
-
-    if (const ExtraHealth* pExtraHealth = Cast<ExtraHealth>(apExtraDataList->GetByType(ExtraDataType::Health)))
-    {
-        arEntry.ExtraHealth = pExtraHealth->fHealth;
-    }
-
-    if (const ExtraPoison* pExtraPoison = Cast<ExtraPoison>(apExtraDataList->GetByType(ExtraDataType::Poison)))
-    {
-        Utils::Assert(pExtraPoison->pPoison, "Null poison in ExtraPoison");
-        if (pExtraPoison && pExtraPoison->pPoison)
-        {
-            arEntry.ExtraPoisonId = ItemId(pExtraPoison->pPoison->formID).value_or(GameId{});
-            arEntry.ExtraPoisonCount = pExtraPoison->uiCount;
-        }
-    }
-
-    if (const ExtraSoul* pExtraSoul = Cast<ExtraSoul>(apExtraDataList->GetByType(ExtraDataType::Soul)))
-    {
-        arEntry.ExtraSoulLevel = static_cast<int32_t>(pExtraSoul->cSoul);
-    }
-
-    // A player's name, without the temper suffix the engine appends.
-    if (const auto* pText = static_cast<const ExtraTextDisplayData*>(apExtraDataList->GetByType(ExtraDataType::TextDisplayData));
-        pText && pText->iOwnerInstance == ExtraTextDisplayData::kCustomName && pText->DisplayName.data)
-    {
-        const std::string_view cName(pText->DisplayName.data);
-        arEntry.ExtraName = std::string(cName.substr(0, pText->usCustomNameLength ? pText->usCustomNameLength : cName.size()));
-    }
-
-    if (const auto* pOwnership = static_cast<const ExtraOwnership*>(apExtraDataList->GetByType(ExtraDataType::Ownership));
-        pOwnership && pOwnership->owner)
-        arEntry.ExtraOwner = ToSession(pOwnership->owner->formID).value_or(GameId{}); // a created owner: none
-
-    arEntry.ExtraWorn = apExtraDataList->Contains(ExtraDataType::Worn);
-    arEntry.ExtraWornLeft = apExtraDataList->Contains(ExtraDataType::WornLeft);
-
-    arEntry.IsQuestItem = apExtraDataList->HasQuestObjectAlias();
-}
-
-ExtraDataList* TESObjectREFR::FindCarriedStack(TESBoundObject& aObject, const Inventory::Entry& acEntry) noexcept
-{
-    if (!acEntry.ContainsExtraData())
-        return nullptr;
-    const auto* pChanges = GetContainerChanges();
-    if (!pChanges || !pChanges->entries)
-        return nullptr;
-    std::vector<ExtraDataList*> lists;
-    std::vector<Inventory::Entry> stacks;
-    for (const auto* pEntry : *pChanges->entries)
-        if (pEntry && pEntry->form == &aObject && pEntry->dataList)
-            for (ExtraDataList* pList : *pEntry->dataList)
-                if (pList)
-                {
-                    Inventory::Entry stack{};
-                    stack.BaseId = acEntry.BaseId;
-                    {
-                        const ScopedExtraDataOverride _;
-                        GetItemFromExtraData(stack, pList);
-                    }
-                    lists.push_back(pList);
-                    stacks.push_back(std::move(stack));
-                }
-    const auto cFound = ItemChanges::FindStack(stacks, acEntry);
-    return cFound ? lists[*cFound] : nullptr;
-}
-
-ExtraDataList* TESObjectREFR::GetExtraDataFromItem(const Inventory::Entry& arEntry, bool aCounted) noexcept
-{
-    if (!arEntry.ContainsExtraData())
-        return nullptr;
-
-    ExtraDataList* pExtraDataList = ExtraDataList::New();
-    SetItemExtraData(*pExtraDataList, arEntry);
-    // A list stands for one item unless it holds a count: adding 2 with a list of none adds one plain.
-    if (aCounted && arEntry.Count > 1)
-        pExtraDataList->SetCount(static_cast<uint16_t>(std::min(arEntry.Count, 0xFFFF)));
-
-    if (arEntry.ExtraWorn)
-        pExtraDataList->SetWorn(false);
-    if (arEntry.ExtraWornLeft)
-        pExtraDataList->SetWorn(true);
-
-    if (pExtraDataList->data == nullptr)
-    {
-        Memory::Delete(pExtraDataList->bitfield);
-        Memory::Delete(pExtraDataList);
-        pExtraDataList = nullptr;
-    }
-
-    return pExtraDataList;
-}
-
-void TESObjectREFR::SetItemExtraData(ExtraDataList& aList, const Inventory::Entry& acEntry) noexcept
-{
-    if (acEntry.ExtraCharge > 0.f)
-        aList.SetChargeData(acEntry.ExtraCharge);
-
-    if (acEntry.ExtraEnchantId)
-    {
-        EnchantmentItem* pEnchantment = nullptr;
-        if (acEntry.ExtraEnchantId.ModId == 0xFFFFFFFF)
-            pEnchantment = EnchantmentItem::Create(acEntry.EnchantData);
-        else
-            pEnchantment = Cast<EnchantmentItem>(TESForm::GetById(ToGame(acEntry.ExtraEnchantId)));
-
-        Utils::Assert(pEnchantment, "No Enchantment created or found.");
-        if (pEnchantment)
-            aList.SetEnchantmentData(pEnchantment, acEntry.ExtraEnchantCharge, acEntry.ExtraEnchantRemoveUnequip);
-    }
-
-    // A player-made poison by its recipe (ItemIds).
-    if (acEntry.ExtraPoisonId)
-        if (AlchemyItem* pPoison = Cast<AlchemyItem>(TESForm::GetById(ItemForm(acEntry.ExtraPoisonId))))
-            aList.SetPoison(pPoison, acEntry.ExtraPoisonCount);
-
-    if (acEntry.ExtraHealth > 0.f)
-        aList.SetHealth(acEntry.ExtraHealth);
-
-    if (acEntry.ExtraSoulLevel > 0 && acEntry.ExtraSoulLevel <= 5)
-        aList.SetSoulData(static_cast<SOUL_LEVEL>(acEntry.ExtraSoulLevel));
-
-    if (!acEntry.ExtraName.empty())
-        aList.SetCustomName(acEntry.ExtraName.c_str());
-
-    if (acEntry.ExtraOwner != GameId{})
-        if (TESForm* pOwner = TESForm::GetById(ToGame(acEntry.ExtraOwner)))
-            aList.SetOwner(pOwner);
-}
-
-Inventory TESObjectREFR::GetInventory() const noexcept
-{
-    return GetInventory([](TESForm& /*aForm*/) { return true; });
-}
-
-Inventory TESObjectREFR::GetInventory(const std::function<bool(TESForm&)>& aFilter) const noexcept
-{
-    Inventory inventory{};
-
-    if (const TESContainer* pBaseContainer = GetContainer())
-    {
-        for (uint32_t i = 0; i < pBaseContainer->count; i++)
-        {
-            const TESContainer::Entry* pGameEntry = pBaseContainer->entries[i];
-            if (!pGameEntry || !pGameEntry->form)
-            {
-                spdlog::warn("Entry or form for inventory item is null.");
-                continue;
-            }
-
-            if (!aFilter(*pGameEntry->form))
-                continue;
-
-            Inventory::Entry entry;
-            entry.BaseId = ItemId(pGameEntry->form->formID).value_or(GameId{});
-            entry.Count = static_cast<int32_t>(pGameEntry->count);
-
-            inventory.Entries.push_back(std::move(entry));
-        }
-    }
-
-    Inventory extraInventory{};
-
-    auto pExtraContChangesEntries = GetContainerChanges()->entries;
-    for (auto pGameEntry : *pExtraContChangesEntries)
-    {
-        if (!pGameEntry)
-            continue;
-
-        if (!aFilter(*pGameEntry->form))
-            continue;
-
-        Inventory::Entry entry{};
-        entry.BaseId = ItemId(pGameEntry->form->formID).value_or(GameId{});
-        entry.Count = pGameEntry->count;
-
-        for (ExtraDataList* pExtraDataList : *pGameEntry->dataList)
-        {
-            if (!pExtraDataList)
-                continue;
-
-            Inventory::Entry innerEntry;
-            innerEntry.BaseId = entry.BaseId;
-            innerEntry.Count = 1;
-
-            GetItemFromExtraData(innerEntry, pExtraDataList);
-
-            entry.Count -= innerEntry.Count;
-
-            extraInventory.Entries.push_back(std::move(innerEntry));
-        }
-
-        if (entry.Count != 0)
-            extraInventory.Entries.push_back(std::move(entry));
-    }
-
-    Inventory minimizedExtraInventory{};
-
-    for (const auto& entry : extraInventory.Entries)
-    {
-        const auto duplicate = std::find_if(minimizedExtraInventory.Entries.begin(), minimizedExtraInventory.Entries.end(), [entry](const Inventory::Entry& newEntry) { return newEntry.CanBeMerged(entry); });
-
-        if (duplicate == std::end(minimizedExtraInventory.Entries))
-        {
-            minimizedExtraInventory.Entries.push_back(entry);
-            continue;
-        }
-
-        duplicate->Count += entry.Count;
-    }
-
-    for (auto& entry : minimizedExtraInventory.Entries)
-    {
-        if (entry.ContainsExtraData())
-            continue;
-
-        const auto duplicate = std::find_if(inventory.Entries.begin(), inventory.Entries.end(), [entry](const Inventory::Entry& newEntry) { return newEntry.CanBeMerged(entry); });
-
-        if (duplicate == std::end(inventory.Entries))
-            continue;
-
-        entry.Count += duplicate->Count;
-        duplicate->Count = 0;
-    }
-
-    inventory.Entries.insert(inventory.Entries.end(), minimizedExtraInventory.Entries.begin(), minimizedExtraInventory.Entries.end());
-
-    std::erase_if(inventory.Entries, [](const auto& entry) { return entry.Count == 0; });
-
-    return inventory;
-}
-
-void TESObjectREFR::SetInventory(const Inventory& aInventory) noexcept
-{
-    spdlog::debug("Setting inventory for {:X}", formID);
-
-    const ScopedInventoryOverride _;
-
-    RemoveAllItems();
-
-    for (const Inventory::Entry& entry : aInventory.Entries)
-    {
-        if (entry.Count != 0)
-            AddOrRemoveItem(entry, true);
-    }
-}
-
-std::vector<uint32_t> TESObjectREFR::RemoveNonQuestItems(Inventory& aCurrentInventory) noexcept
-{
-    const ScopedEquipOverride equipOverride_;
-
-    std::vector<uint32_t> questEntries{};
-
-    for (auto& entry : aCurrentInventory.Entries)
-    {
-        if (entry.IsQuestItem)
-        {
-            const uint32_t gameId = ItemForm(entry.BaseId);
-            questEntries.emplace_back(gameId);
-            continue;
-        }
-
-        if (entry.Count <= 0)
-            continue;
-
-        entry.Count = -entry.Count;
-        AddOrRemoveItem(entry, true);
-    }
-
-    return questEntries;
-}
-
-void TESObjectREFR::SetInventoryRetainingQuestItems(Inventory& aCurrentInventory, const Inventory& acSourceInventory) noexcept
-{
-    spdlog::debug("Setting inventory for {:X}", formID);
-
-    const ScopedInventoryOverride _;
-
-    // Remove all non-quest items first
-    std::vector<uint32_t> questItemIds = RemoveNonQuestItems(aCurrentInventory);
-
-    for (const auto& entry : acSourceInventory.Entries)
-    {
-        const uint32_t gameId = ItemForm(entry.BaseId);
-
-        // If the item is not in the list of quest items, add it
-        if (std::find(questItemIds.begin(), questItemIds.end(), gameId) == questItemIds.end() && entry.Count != 0)
-            AddOrRemoveItem(entry, true);
-    }
-}
-
-void TESObjectREFR::AddOrRemoveItem(const Inventory::Entry& arEntry, bool /*aIsSettingInventory*/) noexcept
-{
-    const uint32_t objectId = ItemForm(arEntry.BaseId);
-    TESBoundObject* pObject = Cast<TESBoundObject>(TESForm::GetById(objectId));
-    if (!pObject)
-    {
-        spdlog::warn("{}: Object to add not found, {:X}:{:X}.", __FUNCTION__, arEntry.BaseId.ModId, arEntry.BaseId.BaseId);
-        return;
-    }
-
-    // A removal names the carried stack by its own list (16059 takes from no other); an add builds one from the entry.
-    ExtraDataList* pExtraDataList = arEntry.Count > 0 ? GetExtraDataFromItem(arEntry, true) : FindCarriedStack(*pObject, arEntry);
-    if (arEntry.Count < 0 && arEntry.ContainsExtraData() && !pExtraDataList)
-    {
-        spdlog::warn("{}: {:X} carries no stack of {:X} like the one to remove", __FUNCTION__, formID, pObject->formID);
-        return;
-    }
-
-    if (arEntry.Count > 0)
-    {
-        bool isWorn = false;
-        bool isWornLeft = false;
-        if (pExtraDataList)
-        {
-            isWorn = pExtraDataList->Contains(ExtraDataType::Worn);
-            isWornLeft = pExtraDataList->Contains(ExtraDataType::WornLeft);
-        }
-
-        spdlog::debug("Adding item {:X}, count {}", pObject->formID, arEntry.Count);
-        AddObjectToContainer(pObject, pExtraDataList, arEntry.Count, nullptr);
-
-        // Not force-equipped (abForceEquip, Papyrus EquipItem's abPreventRemoval): the player could never take it off (S7).
-        if (isWorn)
-            EquipManager::Get()->Equip(Cast<Actor>(this), pObject, nullptr, arEntry.Count, DefaultObjectManager::Get().rightEquipSlot, false, false, false, false);
-        else if (isWornLeft)
-            EquipManager::Get()->Equip(Cast<Actor>(this), pObject, nullptr, arEntry.Count, DefaultObjectManager::Get().leftEquipSlot, false, false, false, false);
-    }
-    else if (arEntry.Count < 0)
-    {
-        spdlog::debug("Removing item {:X}, count {}", pObject->formID, -arEntry.Count);
-        RemoveItem(pObject, -arEntry.Count, ITEM_REMOVE_REASON::kRemove, pExtraDataList, nullptr);
-    }
-
-    UpdateItemList(nullptr);
 }
 
 void TESObjectREFR::UpdateItemList(TESForm* pUnkForm) noexcept
@@ -929,20 +435,6 @@ BGSEncounterZone* TESObjectREFR::GetLocationEncounterZone() const noexcept
 {
     ENGINE_FUNCTION(s_getLocationEncounterZone, 20203);
     return s_getLocationEncounterZone.Get()(this);
-}
-
-bool TESObjectREFR::SetLockState(bool aLocked, uint8_t aLockLevel) noexcept
-{
-    Lock* pLock = GetLock();
-    // Keep ExtraLock when carrying a nonzero lock level unlocked (Cmd_Unlock / LockpickingMenu 51968).
-    if (!pLock && LockRow::NeedsExtraLock(aLocked, aLockLevel))
-        pLock = CreateLock();
-    if (!pLock)
-        return !aLocked;
-    pLock->lockLevel = aLockLevel;
-    pLock->SetLock(aLocked);
-    LockChange(); // AddLockChange (19512) past our hook
-    return true;
 }
 
 void TESObjectREFR::EnableImpl() noexcept

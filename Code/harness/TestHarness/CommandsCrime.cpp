@@ -205,7 +205,7 @@ nlohmann::json Crime(Harness&, const nlohmann::json& aRequest)
             sources.push_back({{"actor", witness->formID}, {"level", known->State->Level}, {"seen", known->State->Seen},
                                {"age", AITimer::GetAITime() - known->State->UpdatedAt},
                                {"queued", known->RequestedAt != -std::numeric_limits<float>::max()},
-                               {"other_player", witness->GetExtension()->IsOtherPlayer()},
+                               {"other_player", ExtensionOf(*witness)->IsOtherPlayer()},
                                {"not_on_meter", (witness->flags2 & Actor::kDoNotShowOnStealthMeter) != 0}});
         }
         return {{"ok", true}, {"level", cLevel}, {"seeing", seeing}, {"stealth", cStealth}, {"in_combat", eyeOf->IsInCombat()},

@@ -1,6 +1,8 @@
 // A copy's equipment: it wears and holds what its owner does. Only our calls pass (ScopedEquipOverride); its own
 // engine's choices would differ.
 #include <Actor.h>
+#include <EquipManager.h>
+#include <ItemCalls.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Sides.h>
 #include <Interface/ItemMenuWatch.h>
@@ -92,3 +94,56 @@ Hooks::Initializer s_copyEquipmentHooks(
         Hooks::Install<UnEquipShout>();
     });
 } // namespace
+
+void* ItemCalls::Equip(EquipManager& aManager, Actor* apActor, TESForm* apItem, ExtraDataList* apExtraDataList, int aCount, TESForm* apSlot,
+                       bool abQueueEquip, bool abForceEquip, bool abPlaySound, bool abApplyNow)
+{
+    const ScopedEquipOverride _;
+    return aManager.Equip(apActor, apItem, apExtraDataList, aCount, apSlot, abQueueEquip, abForceEquip, abPlaySound, abApplyNow);
+}
+
+void* ItemCalls::UnEquip(EquipManager& aManager, Actor* apActor, TESForm* apItem, ExtraDataList* apExtraDataList, int aCount, TESForm* apSlot,
+                         bool abQueueEquip, bool abForceEquip, bool abPlaySound, bool abApplyNow, TESForm* apSlotToReplace)
+{
+    const ScopedEquipOverride _;
+    return aManager.UnEquip(apActor, apItem, apExtraDataList, aCount, apSlot, abQueueEquip, abForceEquip, abPlaySound, abApplyNow,
+                              apSlotToReplace);
+}
+
+void* ItemCalls::EquipSpell(EquipManager& aManager, Actor* apActor, TESForm* apSpell, uint32_t aSlotId)
+{
+    const ScopedEquipOverride _;
+    return aManager.EquipSpell(apActor, apSpell, aSlotId);
+}
+
+void* ItemCalls::UnEquipSpell(EquipManager& aManager, Actor* apActor, TESForm* apSpell, uint32_t aSlotId)
+{
+    const ScopedEquipOverride _;
+    return aManager.UnEquipSpell(apActor, apSpell, aSlotId);
+}
+
+void* ItemCalls::EquipShout(EquipManager& aManager, Actor* apActor, TESForm* apShout)
+{
+    const ScopedEquipOverride _;
+    return aManager.EquipShout(apActor, apShout);
+}
+
+void* ItemCalls::UnEquipShout(EquipManager& aManager, Actor* apActor, TESForm* apShout)
+{
+    const ScopedEquipOverride _;
+    return aManager.UnEquipShout(apActor, apShout);
+}
+
+void ItemCalls::UnequipAll(EquipManager& aManager, Actor* apActor)
+{
+    if (!apActor)
+        return;
+    const ScopedEquipOverride _;
+    aManager.UnequipAll(apActor);
+}
+
+void ItemCalls::RemoveAllItems(TESObjectREFR& aReference) noexcept
+{
+    const ScopedEquipOverride _;
+    aReference.RemoveAllItems();
+}

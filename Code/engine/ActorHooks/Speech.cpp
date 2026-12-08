@@ -7,6 +7,8 @@
 #include <Hooks/Sides.h>
 #include <Functions/Actor.h>
 #include <Functions/Core.h>
+#include <DialogueCalls.h>
+#include <PlayerCharacter.h>
 
 namespace
 {
@@ -49,9 +51,9 @@ Hooks::Initializer s_actorSpeechHooks(
     });
 } // namespace
 
-void Actor::SpeakSound(const char* pFile)
+void DialogueCalls::SpeakSound(Actor& aActor, const char* pFile)
 {
     uint32_t handle[3]{};
     handle[0] = UINT32_MAX;
-    ::SpeakSound::Plain(this, pFile, handle, 0, 0x32, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    ::SpeakSound::Plain(&aActor, pFile, handle, 0, 0x32, 0, 0, 0, 0, 0, 0, 0, 1, 1);
 }

@@ -47,7 +47,7 @@ struct Resurrect : Hooks::Detour<37321>
             return;
         }
         const bool cWasDead = apActor->IsDead();
-        const auto cAction = apActor->GetExtension()->LatestAnimation.Read();
+        const auto cAction = ExtensionOf(*apActor)->LatestAnimation.Read();
         std::optional<uint64_t> tick;
         if (cAction.ActionId && DeathActions::IsDying(cAction.State1))
             tick = cAction.Tick;

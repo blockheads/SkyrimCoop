@@ -5,6 +5,7 @@
 #include <animation/ActorStateRules.h>
 #include <animation/DeferredClips.h>
 #include <animation/GraphStream.h>
+#include <animation/PoseMatch.h>
 #include <animation/ReplayState.h>
 #include <ActionClips.h>
 #include <AnimationObjects.h>
@@ -41,6 +42,23 @@ std::span<const uint32_t> Words(const BShkbAnimationGraph& acGraph)
 {
     const auto* pSet = acGraph.behaviorGraph ? acGraph.behaviorGraph->animationVariables : nullptr;
     return pSet && pSet->data ? std::span<const uint32_t>(pSet->data, pSet->size) : std::span<const uint32_t>{};
+}
+
+// The generator output's pose track as the stream's bones (the same 48-byte hkQsTransform).
+static_assert(sizeof(PoseBone) == sizeof(hkQsTransform));
+std::span<PoseBone> PoseOf(const hkbGeneratorOutput& acOutput)
+{
+    const auto cPose = acOutput.Pose();
+    return {reinterpret_cast<PoseBone*>(cPose.data()), cPose.size()};
+}
+
+// Its owner's match (GraphPick): the first takes the child's whole weight at once, as 59583's own first match.
+void TakeMatch(hkbPoseMatchingGenerator& aNode, int32_t aMatch) noexcept
+{
+    if (PoseMatch::Snaps(aNode.currentMatch))
+        for (int32_t i = 0; i < aNode.childCount; ++i)
+            aNode.children[i]->weight = i == aMatch ? 1.f : 0.f;
+    aNode.currentMatch = aMatch;
 }
 
 GraphSeed Seed(const BShkbAnimationGraph& acGraph)
@@ -284,7 +302,7 @@ struct SkyrimGraphTarget final : IGraphTarget
         // Released since (the session ended): the actor is its own game's, its process's loads its own.
         const auto cCopy = [cHandle] {
             auto* pActor = Cast<Actor>(TESObjectREFR::GetByHandle(cHandle));
-            return pActor && pActor->GetExtension()->IsCopy() ? pActor : nullptr;
+            return pActor && ExtensionOf(*pActor)->IsCopy() ? pActor : nullptr;
         };
         return DeferClipRequest([cCopy] { return cCopy() != nullptr; }, [cCopy, event = std::string(pName->data), aSet](const auto& acDone) {
             Actor* pActor = cCopy();
@@ -302,13 +320,13 @@ struct SkyrimGraphTarget final : IGraphTarget
     // The newer output (+0x220), which 63568 generated into and 63581 poses the skeleton from.
     std::span<const PoseBone> GeneratedPose() override
     {
-        return Graph.generatorOutputs[0] ? Graph.generatorOutputs[0]->Pose() : std::span<const PoseBone>{};
+        return Graph.generatorOutputs[0] ? PoseOf(*Graph.generatorOutputs[0]) : std::span<const PoseBone>{};
     }
     void ShowPose(std::span<const PoseBone> aPose) override
     {
         if (!Graph.generatorOutputs[0])
             return;
-        const auto cPose = Graph.generatorOutputs[0]->Pose();
+        const auto cPose = PoseOf(*Graph.generatorOutputs[0]);
         std::copy_n(aPose.begin(), std::min(aPose.size(), cPose.size()), cPose.begin());
     }
     // Its pose track is off (onFraction 0): 63581's foot IK branch would copy its scratch output's junk.
@@ -437,7 +455,7 @@ struct MatchRagdollPose : Hooks::Detour<59583>
                 {
                     spdlog::debug("Graph stream: a copy's node {} '{}' takes its owner's match {} (had {})", apNode->id,
                                   apNode->name ? apNode->name : "", cPick.Value, apNode->currentMatch);
-                    apNode->TakeMatch(cPick.Value);
+                    TakeMatch(*apNode, cPick.Value);
                 }
             const int8_t cMode = std::exchange(apNode->mode, hkbPoseMatchingGenerator::kPlaying); // no match of its own
             Real(apNode, apContext, aStep);
@@ -511,7 +529,7 @@ struct UpdateSynchronizedClip : Hooks::Detour<63050>
             return;
         // A copy's half in an instance on this game is at its mark: its owner's game placed it, and the engine cannot
         // walk a copy there (docs/re/systems/actor-ai-and-copies.md).
-        if (pGraph->holder->formType == Actor::Type && pGraph->holder->GetExtension()->IsCopy())
+        if (pGraph->holder->formType == Actor::Type && ExtensionOf(*pGraph->holder)->IsCopy())
         {
             apThis->atMark = true;
             return;

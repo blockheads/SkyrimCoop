@@ -4,11 +4,13 @@
 #include <AiStateEvents.h>
 #include <CopyCombat.h>
 #include <Functions/Actor.h>
+#include <CombatCalls.h>
+#include <ActorExtension.h>
 
 bool SkyrimBridge::DamageActorHealth(const OwnedActor& acOwn, uint32_t aAttackerFormId, float aDamage) noexcept
 {
     const uint32_t cFormId = acOwn.FormId();
-    Breadcrumbs::Record("DamageActorHealth", cFormId, aAttackerFormId);
+    BridgeTrail::Record("DamageActorHealth", cFormId, aAttackerFormId);
     Actor* pActor = GetActor(cFormId);
     // The kill move decides its victim's death: a hit now would only queue a kill credited to the local player
     // (EndDeferredKill 38618), not to the kill move's partner.
@@ -41,7 +43,7 @@ uint32_t SkyrimBridge::GetKillerFormId(uint32_t aFormId) const noexcept
 void SkyrimBridge::ReactToAttack(const OwnedActor& acVictim, uint32_t aAttackerFormId) noexcept
 {
     const uint32_t cVictimFormId = acVictim.FormId();
-    Breadcrumbs::Record("ReactToAttack", cVictimFormId, aAttackerFormId);
+    BridgeTrail::Record("ReactToAttack", cVictimFormId, aAttackerFormId);
     Actor* pVictim = GetActor(cVictimFormId);
     Actor* pAttacker = GetActor(aAttackerFormId);
     if (!pVictim || !pAttacker || pVictim == pAttacker)
@@ -51,7 +53,7 @@ void SkyrimBridge::ReactToAttack(const OwnedActor& acVictim, uint32_t aAttackerF
     // of the player see it as one of their own and the engine's reaction below ignores its hits.
     // The engine only tolerates-then-retaliates for its own player, with these settings; apply the
     // same rule to remote players: after too many hits the victim fights them.
-    if (pAttacker->GetExtension()->IsOtherPlayer())
+    if (ExtensionOf(*pAttacker)->IsOtherPlayer())
     {
         const int32_t cReaction = pVictim->GetFactionReaction(pAttacker);
         constexpr int32_t cAlly = 2, cFriend = 3;
@@ -86,7 +88,7 @@ void SkyrimBridge::ReactToAttack(const OwnedActor& acVictim, uint32_t aAttackerF
                 return;
 
             hits.Count = 0;
-            MarkAngryWithRemotePlayer(pVictim, pAttacker);
+            CombatCalls::MarkAngryWithRemotePlayer(pVictim, pAttacker);
             spdlog::info("ReactToAttack: {:X} is now angry with remote player {:X}", cVictimFormId, aAttackerFormId);
             // Now hostile: react to this hit the way the engine reacts to an enemy's (below).
         }
@@ -107,16 +109,16 @@ void SkyrimBridge::CopyLeaveKillMove(const CopyActor& acCopy) noexcept
     Actor* pActor = GetActor(acCopy.FormId());
     if (!pActor)
         return;
-    Breadcrumbs::Record("CopyLeaveKillMove", acCopy.FormId());
+    BridgeTrail::Record("CopyLeaveKillMove", acCopy.FormId());
     pActor->killerHandle = *TESObjectREFR::GetNullHandle();
     pActor->EndKillMove();
 }
 
 void SkyrimBridge::ActorHoldKill(const OwnedActor& acOwn, bool aHold) noexcept
 {
-    Breadcrumbs::Record("ActorHoldKill", acOwn.FormId(), static_cast<uint32_t>(aHold));
+    BridgeTrail::Record("ActorHoldKill", acOwn.FormId(), static_cast<uint32_t>(aHold));
     if (Actor* pActor = GetActor(acOwn.FormId()))
-        pActor->HoldKill(aHold);
+        CombatCalls::HoldKill(*pActor, aHold);
 }
 
 bool SkyrimBridge::ActorKillCounted(uint32_t aFormId) const noexcept
@@ -133,14 +135,14 @@ bool SkyrimBridge::ActorKillQueued(uint32_t aFormId) const noexcept
 
 void SkyrimBridge::KillActorBy(const OwnedActor& acOwn, uint32_t aKillerFormId) noexcept
 {
-    Breadcrumbs::Record("KillActorBy", acOwn.FormId(), aKillerFormId);
+    BridgeTrail::Record("KillActorBy", acOwn.FormId(), aKillerFormId);
     if (Actor* pActor = GetActor(acOwn.FormId()))
-        pActor->KillBy(aKillerFormId ? GetActor(aKillerFormId) : nullptr);
+        CombatCalls::KillBy(*pActor, aKillerFormId ? GetActor(aKillerFormId) : nullptr);
 }
 
 void SkyrimBridge::ActorYieldPair(const OwnedActor& acOwn, uint32_t aCopyFormId) noexcept
 {
-    Breadcrumbs::Record("ActorYieldPair", acOwn.FormId(), aCopyFormId);
+    BridgeTrail::Record("ActorYieldPair", acOwn.FormId(), aCopyFormId);
     Actor* pOwn = GetActor(acOwn.FormId());
     Actor* pCopy = GetActor(aCopyFormId);
     if (pOwn && pCopy)
@@ -149,7 +151,7 @@ void SkyrimBridge::ActorYieldPair(const OwnedActor& acOwn, uint32_t aCopyFormId)
 
 bool SkyrimBridge::ActorPerformPlainly(const OwnedActor& acActor, uint32_t aActionId) noexcept
 {
-    Breadcrumbs::Record("ActorPerformPlainly", acActor.FormId(), aActionId);
+    BridgeTrail::Record("ActorPerformPlainly", acActor.FormId(), aActionId);
     Actor* pActor = GetActor(acActor.FormId());
     return pActor && pActor->PerformPlainly(Cast<BGSAction>(TESForm::GetById(aActionId)));
 }
@@ -165,13 +167,13 @@ void SkyrimBridge::CopyEnterKillMove(const CopyActor& acCopy, uint32_t aKillerFo
     Actor* pActor = GetActor(acCopy.FormId());
     if (!pActor)
         return;
-    Breadcrumbs::Record("CopyEnterKillMove", acCopy.FormId(), aKillerFormId);
+    BridgeTrail::Record("CopyEnterKillMove", acCopy.FormId(), aKillerFormId);
     pActor->EnterKillMove(aKillerFormId ? GetActor(aKillerFormId) : nullptr);
 }
 
 void SkyrimBridge::TakeTrapHit(const OwnedActor& acOwn, uint32_t aTrapFormId, const Payloads::TrapHit& acHit) noexcept
 {
-    Breadcrumbs::Record("TakeTrapHit", acOwn.FormId(), aTrapFormId);
+    BridgeTrail::Record("TakeTrapHit", acOwn.FormId(), aTrapFormId);
     if (Actor* pActor = GetActor(acOwn.FormId()))
         Traps::TakeHit(*pActor, Cast<TESObjectREFR>(TESForm::GetById(aTrapFormId)), acHit);
 }

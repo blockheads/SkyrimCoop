@@ -3,7 +3,6 @@
 #include <filesystem>
 #include <Primitives.h>
 #include <Misc/BSFixedString.h>
-#include <join/SaveList.h>
 #include <optional>
 #include <string>
 
@@ -64,15 +63,11 @@ struct BGSSaveLoadManager
     // every save's name builder (35749) moves to; any other flag adds a catalogue entry under Save_Impl's pointer.
     void SetCurrentCharacter(uint32_t aCharacterId, bool aModded = IsGameModded()) noexcept;
     static BGSSaveLoadManager* Get() noexcept;
-    // The Journal's save lists from now on (SaveListHooks.cpp: BuildSaveList 35743, the character rows 52917).
-    static void LimitSaveList(SaveList::Limit aLimit) noexcept;
     // ClearSaveList (35746): saveGameList emptied, to be built again.
     void ClearSaveList() noexcept;
 
     // Save_Impl(2, 0, name) (35727): a named save, written before it returns; false when the engine refused.
     bool Save(const char* apName) noexcept;
-    // Internal party load through Load_Impl (35728), bypassing the player-load gate; TESLoadGameEvent follows.
-    bool Load(const char* apName) noexcept;
 
     // Where a save of that name is written (.ess): BSWin32SaveDataSystemUtility::PrepareFileSavePath (109357).
     [[nodiscard]] static std::filesystem::path SaveFilePath(const char* apName) noexcept;

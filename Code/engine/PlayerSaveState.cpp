@@ -17,6 +17,7 @@
 #include <PlayerCharacter.h>
 #include <Utils.h>
 #include <join/PlayerEffectRules.h>
+#include <ItemCalls.h>
 
 namespace
 {
@@ -67,7 +68,7 @@ void ReadFavoriteItems(const PlayerCharacter& aPlayer, PlayerOwnState& aState) n
                     item.Stack.BaseId = ItemId(pEntry->form->formID).value_or(GameId{});
                     {
                         const ScopedExtraDataOverride _;
-                        TESObjectREFR::GetItemFromExtraData(item.Stack, pList);
+                        ItemCalls::GetItemFromExtraData(item.Stack, pList);
                     }
                     item.Hotkey = cpHotkey->hotkey;
                     aState.FavoriteItems.push_back(std::move(item));
@@ -87,7 +88,7 @@ ExtraDataList* PlainFavorite(const ExtraContainerChanges::Entry& aEntry, const I
             carried.BaseId = acStack.BaseId;
             {
                 const ScopedExtraDataOverride _;
-                TESObjectREFR::GetItemFromExtraData(carried, pList);
+                ItemCalls::GetItemFromExtraData(carried, pList);
             }
             if (ItemChanges::FindStack({carried}, acStack))
                 return pList;
@@ -96,9 +97,9 @@ ExtraDataList* PlainFavorite(const ExtraContainerChanges::Entry& aEntry, const I
 }
 
 // Each favorite on the stack the record names, as the item menus favorite one: a one-list entry for the stack (16098).
-void ApplyFavoriteItems(PlayerCharacter& aPlayer, const PlayerOwnState& acState) noexcept
+void ApplyFavoriteItems(const PlayerCharacter& acPlayer, const PlayerOwnState& acState) noexcept
 {
-    auto* pChanges = aPlayer.GetContainerChanges();
+    auto* pChanges = acPlayer.GetContainerChanges();
     if (!pChanges || !pChanges->entries)
         return;
     for (const PlayerOwnState::FavoriteItem& cItem : acState.FavoriteItems)
@@ -110,7 +111,7 @@ void ApplyFavoriteItems(PlayerCharacter& aPlayer, const PlayerOwnState& acState)
                 pEntry = pCandidate;
         if (!pObject || !pEntry)
             continue;
-        ExtraDataList* pList = aPlayer.FindCarriedStack(*pObject, cItem.Stack);
+        ExtraDataList* pList = ItemCalls::FindCarriedStack(acPlayer, *pObject, cItem.Stack);
         GameList<ExtraDataList> lists{};
         lists.entry.data = pList;
         ExtraContainerChanges::Entry stack{pObject, pList ? &lists : nullptr, pEntry->count};

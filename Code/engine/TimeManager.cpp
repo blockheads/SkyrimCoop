@@ -14,6 +14,7 @@
 #include <ScopedSet.h>
 #include <Functions/Actor.h>
 #include <Functions/Core.h>
+#include <TimeCalls.h>
 
 TimeData* TimeData::Get() noexcept
 {
@@ -62,8 +63,8 @@ Hooks::Initializer s_loadingScreenHooks(
     });
 } // namespace
 
-void TimeData::Advance(float aGameHours) noexcept
+void TimeCalls::Advance(TimeData& aTime, float aGameHours) noexcept
 {
-    if (TimeScale && TimeScale->f > 0.f)
-        ::SimulateTime::Plain(this, aGameHours * 3600.f / TimeScale->f);
+    if (aTime.TimeScale && aTime.TimeScale->f > 0.f)
+        ::SimulateTime::Plain(&aTime, aGameHours * 3600.f / aTime.TimeScale->f);
 }

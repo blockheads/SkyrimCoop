@@ -20,7 +20,6 @@ FOLDER_TAGS = {
     "Code/engine/BSCore": {"core"},
     "Code/engine/BSGraphics": {"core"},
     "Code/engine/BSInput": {"hands", "input", "magic", "scripts"},
-    "Code/engine/BSRandom": {"core"},
     "Code/engine/BSSystem": {"core"},
     "Code/engine/Bridges": {"core"},
     "Code/engine/Camera": {"camera", "combat", "scripts"},

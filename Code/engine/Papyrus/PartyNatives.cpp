@@ -14,7 +14,7 @@
 #include <scripts/SystemQuests.h>
 
 #include <AI/Movement/PlayerControls.h>
-#include <core/EngineNames.h>
+#include <EngineNames.h>
 #include <Interface/Menus/MessageBoxMenu.h>
 #include <Forms/BGSLocation.h>
 #include <Forms/BGSMessage.h>

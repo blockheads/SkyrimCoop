@@ -13,6 +13,8 @@
 
 #include <cmath>
 #include <RTTI.h>
+#include <WorldCalls.h>
+#include <ItemCalls.h>
 
 std::optional<Inventory::Entry> ReadLooseItem(TESObjectREFR& aObject) noexcept
 {
@@ -24,7 +26,7 @@ std::optional<Inventory::Entry> ReadLooseItem(TESObjectREFR& aObject) noexcept
     Inventory::Entry item;
     item.BaseId = *cBase;
     item.Count = 1;
-    TESObjectREFR::GetItemFromExtraData(item, aObject.GetExtraDataList());
+    ItemCalls::GetItemFromExtraData(item, aObject.GetExtraDataList());
     item.ExtraWorn = item.ExtraWornLeft = item.IsQuestItem = false;
     return item;
 }
@@ -54,12 +56,12 @@ TESObjectREFR* MakeLooseItem(const GameId& acBase, const Inventory::Entry* apIte
         return nullptr;
     const NiPoint3 cPosition(glm::vec3(acPlacement.Position[0], acPlacement.Position[1], acPlacement.Position[2]));
     const NiPoint3 cRotation(glm::vec3(acPlacement.Rotation[0], acPlacement.Rotation[1], acPlacement.Rotation[2]));
-    TESObjectREFR* pMade = TESObjectREFR::GetByHandle(pManager->CreateReference(pBase, cPosition, cRotation, pCell, pWorldSpace));
+    TESObjectREFR* pMade = TESObjectREFR::GetByHandle(WorldCalls::CreateReference(*pManager, pBase, cPosition, cRotation, pCell, pWorldSpace));
     if (!pMade || !apItem)
         return pMade;
     if (apItem->Count > 1)
         pMade->GetExtraDataList()->SetCount(static_cast<uint16_t>(std::min(apItem->Count, 0xFFFF)));
-    TESObjectREFR::SetItemExtraData(*pMade->GetExtraDataList(), *apItem);
+    ItemCalls::SetItemExtraData(*pMade->GetExtraDataList(), *apItem);
     return pMade;
 }
 

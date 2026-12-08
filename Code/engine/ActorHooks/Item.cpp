@@ -1,12 +1,12 @@
 // Actor's item hooks: adding, picking up, dropping, equipping, resets.
 #include <Interface/ItemMenuWatch.h>
+#include <ItemCalls.h>
 #include <References.h>
 #include <NetImmerse/NiAVObject.h>
 #include <Havok/bhkCollision.h>
 #include <Havok/Ragdoll.h>
 
 #include <Papyrus/GuestScripts.h>
-#include <items/InventoryChangeEvent.h>
 #include <items/WornResetEvent.h>
 #include <items/LooseItemEvents.h>
 #include <items/Overrides.h>
@@ -26,6 +26,8 @@
 #include <Functions/Forms.h>
 #include <Functions/Graphics.h>
 #include <Functions/References.h>
+#include <PlayerCharacter.h>
+#include <ActorExtension.h>
 namespace
 {
 // The count 54661's own test (16133) sees, read without creating the changes (16039): with none it adds nothing.
@@ -61,10 +63,10 @@ void ReportAdd(const Actor& acActor, const TESBoundObject& acItem, ExtraDataList
     item.BaseId = ItemId(acItem.formID).value_or(GameId{});
     item.Count = aCount;
     if (apExtraData)
-        TESObjectREFR::GetItemFromExtraData(item, apExtraData);
+        ItemCalls::GetItemFromExtraData(item, apExtraData);
     InventoryChangeEvent event(acActor.formID, std::move(item));
-    event.StoryGiven = GuestScripts::StoryGiving() && !(apExtraData && apExtraData->HeldOnlyByDropQuest());
-    event.AliasHeld = apExtraData && apExtraData->HeldForParty();
+    event.StoryGiven = GuestScripts::StoryGiving() && !(apExtraData && ItemCalls::HeldOnlyByDropQuest(*apExtraData));
+    event.AliasHeld = apExtraData && ItemCalls::HeldForParty(*apExtraData);
     event.MovedWith = apFrom ? apFrom->formID : 0;
     World::Post(std::move(event));
 }
@@ -107,7 +109,7 @@ struct PickUpObject : Hooks::Detour<37521>
             item.Count = aCount;
 
             if (apObject->GetExtraDataList())
-                apThis->GetItemFromExtraData(item, apObject->GetExtraDataList());
+                ItemCalls::GetItemFromExtraData(item, apObject->GetExtraDataList());
 
             // The change always goes to the host; only a temporary object's, outside an activation, goes on to the actor's
             // owner (HostItems): a persistent object's pickup reaches the other games as its activation.
@@ -130,7 +132,7 @@ struct DropObject : Hooks::Detour<40454>
         item.Count = -aCount;
 
         if (apExtraData)
-            apThis->GetItemFromExtraData(item, apExtraData);
+            ItemCalls::GetItemFromExtraData(item, apExtraData);
 
         World::Post(InventoryChangeEvent(apThis->formID, std::move(item), true));
 
@@ -182,7 +184,7 @@ struct DropHeldItemsOnDeath : Hooks::Detour<37320>
 {
     static void Hook(Actor* apThis)
     {
-        if (DeathDrops::Kept(apThis->GetExtension()->IsPlayer(), World::Get().GetTransport().IsOnline()))
+        if (DeathDrops::Kept(ExtensionOf(*apThis)->IsPlayer(), World::Get().GetTransport().IsOnline()))
             return;
 
         Real(apThis);
@@ -197,7 +199,7 @@ struct GetTotalMass : Hooks::Detour<26020>
     {
         auto* pActor = apNode ? Cast<Actor>(apNode->userData) : nullptr;
         if (!pActor || pActor->GetNiNode() != apNode ||
-            DeathDrops::HeldIsBody(DeathDrops::Kept(pActor->GetExtension()->IsPlayer(), World::Get().GetTransport().IsOnline()), pActor->IsDead()))
+            DeathDrops::HeldIsBody(DeathDrops::Kept(ExtensionOf(*pActor)->IsPlayer(), World::Get().GetTransport().IsOnline()), pActor->IsDead()))
             return Real(apNode);
         float mass = 0.f;
         for (const bhkWorldObject* pBody : RagdollBodiesOf(*pActor))
@@ -213,7 +215,7 @@ struct KillImpl : Hooks::Detour<37896>
     static void Hook(Actor* apThis, Actor* apAttacker, float aDamage, bool aSendEvent, bool aRagdollInstant)
     {
         Real(apThis, apAttacker, aDamage, aSendEvent, aRagdollInstant);
-        if (DeathDrops::HeldIsBody(DeathDrops::Kept(apThis->GetExtension()->IsPlayer(), World::Get().GetTransport().IsOnline()), apThis->IsDead()))
+        if (DeathDrops::HeldIsBody(DeathDrops::Kept(ExtensionOf(*apThis)->IsPlayer(), World::Get().GetTransport().IsOnline()), apThis->IsDead()))
             return;
         for (bhkWorldObject* pBody : HeldBodiesOf(*apThis))
             SetBodyLayer(*pBody, kNonCollidableLayer);
@@ -237,9 +239,10 @@ Hooks::Initializer s_actorItemHooks(
     });
 } // namespace
 
-void Actor::DropObject(TESBoundObject* apObject, ExtraDataList* apExtraData, int32_t aCount, NiPoint3* apLocation, NiPoint3* apRotation) noexcept
+void ItemCalls::DropObject(Actor& aActor, TESBoundObject* apObject, ExtraDataList* apExtraData, int32_t aCount, NiPoint3* apLocation,
+                           NiPoint3* apRotation) noexcept
 {
-    spdlog::debug("Dropping object, form id: {:X}, count: {}, actor: {:X}", apObject->formID, aCount, formID);
+    spdlog::debug("Dropping object, form id: {:X}, count: {}, actor: {:X}", apObject->formID, aCount, aActor.formID);
     uint32_t handle = 0;
-    ::DropObject::Plain(this, &handle, apObject, apExtraData, aCount, apLocation, apRotation);
+    ::DropObject::Plain(&aActor, &handle, apObject, apExtraData, aCount, apLocation, apRotation);
 }

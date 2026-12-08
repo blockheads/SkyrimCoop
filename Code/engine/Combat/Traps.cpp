@@ -1,4 +1,5 @@
 #include <Combat/Traps.h>
+#include <Combat/TrapData.h>
 
 #include <Actor.h>
 #include <Combat/HitOwnership.h>

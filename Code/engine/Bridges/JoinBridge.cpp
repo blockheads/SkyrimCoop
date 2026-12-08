@@ -7,7 +7,7 @@
 #include <ports/IFormBridge.h>
 #include <ports/IPlayerBridge.h>
 
-#include <Breadcrumbs.h>
+#include <Bridges/BridgeTrail.h>
 #include <core/FormIds.h>
 #include <Forms/BGSPerk.h>
 #include <AI/AIProcess.h>
@@ -39,6 +39,10 @@
 #include <fstream>
 #include <random>
 #include <Functions/Core.h>
+#include <JoinCalls.h>
+#include <MovementCalls.h>
+#include <MagicCalls.h>
+#include <ItemCalls.h>
 
 namespace
 {
@@ -112,33 +116,33 @@ void ApplyItems(PlayerCharacter& aPlayer, const PlayerRecord& acRecord) noexcept
         const ScopedEquipOverride equip;
         // Everything the save's player has equipped comes off (worn stacks, the hands' spells, its shout); its own
         // stacks go.
-        aPlayer.UnEquipAll();
-        for (Inventory::Entry entry : aPlayer.GetActorInventory().Entries)
+        ItemCalls::UnEquipAll(aPlayer);
+        for (Inventory::Entry entry : ItemCalls::GetActorInventory(aPlayer).Entries)
             if (entry.Count > 0 && IsOwn(entry) && Cast<TESBoundObject>(TESForm::GetById(ItemForm(entry.BaseId))))
             {
                 entry.Count = -entry.Count;
-                aPlayer.AddOrRemoveItem(entry, true);
+                ItemCalls::AddOrRemoveItem(aPlayer, entry, true);
             }
         // An older record may still hold the world's stacks: the save's are the ones this world has.
         for (const Inventory::Entry& cEntry : acRecord.Items.Entries)
             if (cEntry.Count > 0 && IsOwn(cEntry))
-                aPlayer.AddOrRemoveItem(cEntry, true);
+                ItemCalls::AddOrRemoveItem(aPlayer, cEntry, true);
     }
-    aPlayer.SetMagicEquipment(acRecord.Items.CurrentMagicEquipment);
+    ItemCalls::SetMagicEquipment(aPlayer, acRecord.Items.CurrentMagicEquipment);
     // The same world stack (its name, a [Q] tag) in the same hand; a plain stack of that base is not it. 38894.
-    const Inventory cCarried = aPlayer.GetActorInventory();
+    const Inventory cCarried = ItemCalls::GetActorInventory(aPlayer);
     for (const PlayerRecord::Worn& cWorn : acRecord.WornParty)
     {
         const Inventory::Entry cStack{.BaseId = cWorn.Base, .Count = 1, .ExtraName = cWorn.Name};
         auto* pObject = Cast<TESBoundObject>(TESForm::GetById(ItemForm(cWorn.Base)));
-        ExtraDataList* pList = pObject ? aPlayer.FindCarriedStack(*pObject, cStack) : nullptr;
+        ExtraDataList* pList = pObject ? ItemCalls::FindCarriedStack(aPlayer, *pObject, cStack) : nullptr;
         const bool cUnnamed = cWorn.Name.empty() && std::ranges::any_of(cCarried.Entries, [&](const Inventory::Entry& acEntry) {
             return acEntry.BaseId == cWorn.Base && acEntry.Count > 0 && acEntry.ExtraName.empty() && !IsOwn(acEntry);
         });
         if (!pObject || (!pList && !cUnnamed))
             continue;
         TESForm* pSlot = cWorn.Left ? DefaultObjectManager::Get().leftEquipSlot : nullptr;
-        EquipManager::Get()->Equip(&aPlayer, pObject, pList, 1, pSlot, false, false, true, false);
+        ItemCalls::Equip(*EquipManager::Get(), &aPlayer, pObject, pList, 1, pSlot, false, false, true, false);
     }
 }
 
@@ -258,7 +262,7 @@ bool JoinBridge::WriteAndLoad(const std::string& acName, const SaveFiles& acFile
     MainLoopTasks::Queue([cName = acName, cPath = cGame.string()] {
         BGSSaveLoadManager* pManager = BGSSaveLoadManager::Get();
         spdlog::info("JoinBridge: loading {}", cPath);
-        if (!pManager || !pManager->Load(cName.c_str()))
+        if (!pManager || !JoinCalls::Load(*pManager, cName.c_str()))
         {
             spdlog::error("JoinBridge: the engine did not load {}", cPath);
             World::Post(GameLoadFailedEvent{cName});
@@ -333,7 +337,7 @@ PlayerRecord JoinBridge::ReadPlayer() const noexcept
                         record.Words.push_back(*cId);
 
     // Its own stacks; the world's it wears, to wear again over another save's (PartyItems::OwnItem).
-    record.Items = pPlayer->GetActorInventory();
+    record.Items = ItemCalls::GetActorInventory(*pPlayer);
     for (const Inventory::Entry& cEntry : record.Items.Entries)
         if (cEntry.IsWorn() && !IsOwn(cEntry))
             record.WornParty.push_back({cEntry.BaseId, cEntry.ExtraName, cEntry.ExtraWornLeft});
@@ -349,7 +353,7 @@ PlayerRecord JoinBridge::ReadPlayer() const noexcept
 
 void JoinBridge::ApplyPlayer(const PlayerRecord& acRecord) noexcept
 {
-    Breadcrumbs::Record("JoinBridge::ApplyPlayer", acRecord.Level);
+    BridgeTrail::Record("JoinBridge::ApplyPlayer", acRecord.Level);
     PlayerCharacter* pPlayer = PlayerCharacter::Get();
     TESNPC* pBase = PlayerBase(pPlayer);
     if (!pBase)
@@ -448,7 +452,7 @@ void JoinBridge::ApplyPlayer(const PlayerRecord& acRecord) noexcept
             if (const auto cId = ToSession(pSpell->formID); !cId || std::ranges::find(acRecord.Spells, *cId) == acRecord.Spells.end())
                 unlearn.push_back(pSpell);
     for (SpellItem* pSpell : unlearn)
-        pPlayer->RemoveSpell(pSpell);
+        MagicCalls::RemoveSpell(*pPlayer, pSpell);
     for (const GameId& cId : acRecord.Spells)
         pPlayer->AddSpell(FormOf<SpellItem>(cId));
 
@@ -469,7 +473,7 @@ void JoinBridge::ApplyPlayer(const PlayerRecord& acRecord) noexcept
         position.x = acRecord.Position[0];
         position.y = acRecord.Position[1];
         position.z = acRecord.Position[2];
-        pPlayer->MoveTo(pCell, position);
+        MovementCalls::MoveTo(*pPlayer, pCell, position);
     }
     spdlog::info("JoinBridge: the player is {} now (level {}, {} perks, {} spells added, {} items)", acRecord.Name, acRecord.Level,
                  acRecord.Perks.size(), acRecord.Spells.size(), acRecord.Items.Entries.size());
@@ -489,7 +493,7 @@ uint32_t JoinBridge::CurrentCharacter() const noexcept
 
 void JoinBridge::LimitSaveList(SaveList::Limit aLimit) noexcept
 {
-    BGSSaveLoadManager::LimitSaveList(aLimit);
+    JoinCalls::LimitSaveList(aLimit);
 }
 
 std::vector<std::string> JoinBridge::ReadCharacters() noexcept

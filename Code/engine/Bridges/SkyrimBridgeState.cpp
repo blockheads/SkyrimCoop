@@ -1,5 +1,7 @@
 // SkyrimBridge: an actor's values, state and AI (IActorState).
 #include "SkyrimBridgeInternal.h"
+#include <ActorStateCalls.h>
+#include <ActorExtension.h>
 
 float SkyrimBridge::GetActorValue(uint32_t aFormId, uint32_t aIndex) const noexcept
 {
@@ -31,14 +33,14 @@ float SkyrimBridge::GetActorBaseValue(uint32_t aFormId, uint32_t aIndex) const n
 
 void SkyrimBridge::SetActorValue(const CopyActor& acCopy, uint32_t aIndex, float aValue) noexcept
 {
-    Breadcrumbs::Record("SetActorValue", acCopy.FormId(), aIndex);
+    BridgeTrail::Record("SetActorValue", acCopy.FormId(), aIndex);
     if (Actor* pActor = GetActor(acCopy.FormId()))
         pActor->SetActorValue(aIndex, aValue);
 }
 
 void SkyrimBridge::ForceActorValue(uint32_t aFormId, int32_t aForceMode, uint32_t aIndex, float aValue) noexcept
 {
-    Breadcrumbs::Record("ForceActorValue", aFormId, static_cast<uint32_t>(aForceMode));
+    BridgeTrail::Record("ForceActorValue", aFormId, static_cast<uint32_t>(aForceMode));
     if (Actor* pActor = GetActor(aFormId))
         pActor->ForceActorValue(static_cast<ActorValueOwner::ForceMode>(aForceMode), aIndex, aValue);
 }
@@ -50,10 +52,10 @@ uint32_t SkyrimBridge::GetActorValueCount() const noexcept
 
 void SkyrimBridge::SetActorValues(const CopyActor& acCopy, const ActorValues& acValues) noexcept
 {
-    Breadcrumbs::Record("SetActorValues", acCopy.FormId());
+    BridgeTrail::Record("SetActorValues", acCopy.FormId());
     Actor* pActor = GetActor(acCopy.FormId());
     if (pActor)
-        pActor->SetActorValues(acValues);
+        ActorStateCalls::SetActorValues(*pActor, acValues);
 }
 
 ActorStateFields SkyrimBridge::GetActorStateFields(uint32_t aFormId) const noexcept
@@ -112,7 +114,7 @@ ActorAiFields SkyrimBridge::GetActorAiFields(uint32_t aFormId) const noexcept
         return fields;
     if (const TESPackage* pPackage = pActor->GetCurrentPackage())
         fields.PackageId = pPackage->formID;
-    if (const BGSScene* pScene = pActor->GetOwnCurrentScene())
+    if (const BGSScene* pScene = ActorStateCalls::GetOwnCurrentScene(*pActor))
         fields.SceneId = pScene->formID;
     fields.CombatState = pActor->GetCombatState();
     if (const TESObjectREFR* pTarget = TESObjectREFR::GetByHandle(pActor->combatHandle))
@@ -131,12 +133,12 @@ void SkyrimBridge::SetCopyAiFields(const CopyActor& acCopy, const ActorAiFields&
     Actor* pActor = GetActor(acCopy.FormId());
     if (!pActor)
         return;
-    pActor->GetExtension()->OwnerPackageId = acFields.PackageId;
-    pActor->GetExtension()->OwnerSceneId = acFields.SceneId;
+    ExtensionOf(*pActor)->OwnerPackageId = acFields.PackageId;
+    ExtensionOf(*pActor)->OwnerSceneId = acFields.SceneId;
     // Put in its slots before the engine reads them (AiStateEvents' ProcessTracking hook): a copy runs no AI to set them.
     for (size_t i = 0; i < acFields.HeadTrackIds.size(); ++i)
-        pActor->GetExtension()->HeadTrack[i].store(acFields.HeadTrackIds[i], std::memory_order_relaxed);
-    pActor->LinkFurnitureGraphs(acFields.FurnitureId ? Cast<TESObjectREFR>(TESForm::GetById(acFields.FurnitureId)) : nullptr);
+        ExtensionOf(*pActor)->HeadTrack[i].store(acFields.HeadTrackIds[i], std::memory_order_relaxed);
+    ActorStateCalls::LinkFurnitureGraphs(*pActor, acFields.FurnitureId ? Cast<TESObjectREFR>(TESForm::GetById(acFields.FurnitureId)) : nullptr);
     if (!pActor->currentProcess)
         return;
     const Actor* pCommander = acFields.CommanderId ? Cast<Actor>(TESForm::GetById(acFields.CommanderId)) : nullptr;
@@ -147,9 +149,9 @@ void SkyrimBridge::SetCopyAiFields(const CopyActor& acCopy, const ActorAiFields&
     auto* pPackage = acFields.PackageId ? Cast<TESPackage>(TESForm::GetById(acFields.PackageId)) : nullptr;
     if (pPackage && cRunning.package != pPackage)
     {
-        Breadcrumbs::Record("PutOwnerPackage", acCopy.FormId(), acFields.PackageId);
+        BridgeTrail::Record("PutOwnerPackage", acCopy.FormId(), acFields.PackageId);
         pActor->PutOwnerPackage(pPackage);
     }
     else if (!pPackage)
-        pActor->InitiateDoNothingPackage();
+        ActorStateCalls::InitiateDoNothingPackage(*pActor);
 }

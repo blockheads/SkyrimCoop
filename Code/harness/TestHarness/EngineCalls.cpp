@@ -59,6 +59,7 @@
 #include <TES.h>
 #include <Havok/BShkbAnimationGraph.h>
 #include <Havok/bhkCharacterController.h>
+#include <Bridges/BodyReads.h>
 #include <Havok/bhkCollision.h>
 #include <Havok/Ragdoll.h>
 #include <Interface/FxDelegateArgs.h>
@@ -108,6 +109,12 @@
 #include <Functions/Forms.h>
 #include <Functions/References.h>
 #include <Functions/SaveLoad.h>
+#include <ActorStateCalls.h>
+#include <WorldCalls.h>
+#include <TravelCalls.h>
+#include <ItemCalls.h>
+#include <MovementCalls.h>
+#include <ActorExtension.h>
 
 // The test harness's own engine calls (scripts/coop_test.py, through the harness's commands): staging, the
 // player's input, and what scenarios check. Nothing in the client uses them.
@@ -830,7 +837,7 @@ bool MoveActorToPlayer(uint32_t aFormId, const float acPosition[3]) noexcept
     spot.x = acPosition[0];
     spot.y = acPosition[1];
     spot.z = acPosition[2];
-    pActor->MoveTo(pCell, spot);
+    MovementCalls::MoveTo(*pActor, pCell, spot);
     return true;
 }
 
@@ -855,10 +862,10 @@ FrozenActors::Life ActorLife(uint32_t aFormId) noexcept
 bool CopyHoldsDoNothing(uint32_t aFormId) noexcept
 {
     Actor* pActor = Cast<Actor>(TESForm::GetById(aFormId));
-    if (!pActor || !pActor->GetExtension()->IsCopy())
+    if (!pActor || !ExtensionOf(*pActor)->IsCopy())
         return false;
-    pActor->GetExtension()->OwnerPackageId = 0;
-    pActor->InitiateDoNothingPackage();
+    ExtensionOf(*pActor)->OwnerPackageId = 0;
+    ActorStateCalls::InitiateDoNothingPackage(*pActor);
     return true;
 }
 
@@ -1254,7 +1261,7 @@ void UnequipAllUnsynced(uint32_t aFormId) noexcept
     if (Actor* pActor = GetActor(aFormId))
     {
         const ScopedUnequipOverride _;
-        pActor->UnEquipAll();
+        ItemCalls::UnEquipAll(*pActor);
     }
 }
 
@@ -1264,7 +1271,7 @@ namespace
 Actor* OwnedWithProcess(uint32_t aFormId) noexcept
 {
     Actor* pActor = GetActor(aFormId);
-    return pActor && pActor->currentProcess && !pActor->GetExtension()->IsCopy() ? pActor : nullptr;
+    return pActor && pActor->currentProcess && !ExtensionOf(*pActor)->IsCopy() ? pActor : nullptr;
 }
 } // namespace
 
@@ -1272,7 +1279,7 @@ bool UnequipAll(uint32_t aFormId) noexcept
 {
     Actor* pActor = OwnedWithProcess(aFormId);
     if (pActor)
-        pActor->UnEquipAll();
+        ItemCalls::UnEquipAll(*pActor);
     return pActor != nullptr;
 }
 
@@ -1287,11 +1294,11 @@ bool LowerHands(uint32_t aFormId) noexcept
         if (!pHeld)
             continue;
         if (Cast<SpellItem>(pHeld))
-            EquipManager::Get()->UnEquipSpell(pActor, pHeld, hand);
+            ItemCalls::UnEquipSpell(*EquipManager::Get(), pActor, pHeld, hand);
         else
         {
             TESForm* pSlot = hand ? DefaultObjectManager::Get().rightEquipSlot : DefaultObjectManager::Get().leftEquipSlot;
-            EquipManager::Get()->UnEquip(pActor, pHeld, nullptr, 1, pSlot, false, false, true, false, nullptr);
+            ItemCalls::UnEquip(*EquipManager::Get(), pActor, pHeld, nullptr, 1, pSlot, false, false, true, false, nullptr);
         }
     }
     return true;
@@ -1477,7 +1484,7 @@ std::optional<int64_t> GetItemCount(uint32_t aObjectFormId, uint32_t aItemFormId
     auto* pItem = Cast<TESBoundObject>(TESForm::GetById(aItemFormId));
     if (!pObject)
         return std::nullopt;
-    return pObject->GetContainerCount(pItem);
+    return ItemCalls::GetContainerCount(*pObject, pItem);
 }
 
 std::optional<std::vector<std::pair<uint32_t, int32_t>>> GetContainerItems(uint32_t aObjectFormId) noexcept
@@ -1486,7 +1493,7 @@ std::optional<std::vector<std::pair<uint32_t, int32_t>>> GetContainerItems(uint3
     if (!pObject || !pObject->GetContainer())
         return std::nullopt;
     std::vector<std::pair<uint32_t, int32_t>> items;
-    for (const auto& [pItem, cCount] : pObject->GetContainerItems())
+    for (const auto& [pItem, cCount] : ItemCalls::GetContainerItems(*pObject))
         items.emplace_back(pItem->formID, cCount);
     return items;
 }
@@ -1497,7 +1504,7 @@ std::optional<std::vector<Inventory::Entry>> GetItemStacks(uint32_t aObjectFormI
     if (!pObject)
         return std::nullopt;
     if (const auto* pActor = Cast<Actor>(pObject))
-        return pActor->GetActorInventory().Entries;
+        return ItemCalls::GetActorInventory(*pActor).Entries;
     std::vector<Inventory::Entry> stacks;
     if (!pObject->GetContainer())
     {
@@ -1505,7 +1512,7 @@ std::optional<std::vector<Inventory::Entry>> GetItemStacks(uint32_t aObjectFormI
             stacks.push_back(std::move(*item));
         return stacks;
     }
-    for (const auto& [pItem, cCount] : pObject->GetContainerItems())
+    for (const auto& [pItem, cCount] : ItemCalls::GetContainerItems(*pObject))
         std::ranges::move(ReadContainerStacks(*pObject, *pItem), std::back_inserter(stacks));
     return stacks;
 }
@@ -1515,7 +1522,7 @@ bool GiveItem(const Inventory::Entry& acItem, uint32_t aHolderFormId) noexcept
     auto* pHolder = aHolderFormId ? Cast<TESObjectREFR>(TESForm::GetById(aHolderFormId)) : PlayerCharacter::Get();
     if (!pHolder || !pHolder->GetContainer() || !Cast<TESBoundObject>(TESForm::GetById(ToGame(acItem.BaseId))))
         return false;
-    pHolder->AddOrRemoveItem(acItem);
+    ItemCalls::AddOrRemoveItem(*pHolder, acItem);
     return true;
 }
 
@@ -1539,7 +1546,7 @@ bool FindPlayerStack(TESBoundObject& aItem, bool aPlain, ExtraDataList*& apStack
                 Inventory::Entry stack;
                 if (!pList)
                     continue;
-                TESObjectREFR::GetItemFromExtraData(stack, pList);
+                ItemCalls::GetItemFromExtraData(stack, pList);
                 stack.ExtraWorn = stack.ExtraWornLeft = stack.IsQuestItem = false;
                 if (stack.ContainsExtraData())
                 {
@@ -2335,7 +2342,7 @@ std::optional<double> GetMenuVariable(const char* acpMenu, const char* acpPath) 
 void ClearPlayerMapMarker() noexcept
 {
     if (PlayerCharacter* pPlayer = PlayerCharacter::Get())
-        pPlayer->RemoveWaypoint();
+        TravelCalls::RemoveWaypoint(*pPlayer);
 }
 
 namespace
@@ -2488,7 +2495,7 @@ bool AimPlayerEyeAt(const float acPoint[3]) noexcept
     pPlayer->GetEyeVector(eye, direction, false);
     // Skyrim angles: z the heading clockwise from north (+y), x the pitch (positive looks down).
     const float cDx = acPoint[0] - eye.x, cDy = acPoint[1] - eye.y, cDz = eye.z - acPoint[2];
-    pPlayer->SetRotation(std::atan2(cDz, std::sqrt(cDx * cDx + cDy * cDy)), 0.f, std::atan2(cDx, cDy));
+    WorldCalls::SetRotation(*pPlayer, std::atan2(cDz, std::sqrt(cDx * cDx + cDy * cDy)), 0.f, std::atan2(cDx, cDy));
     return true;
 }
 
@@ -2522,7 +2529,7 @@ bool FacePlayerToward(uint32_t aTargetFormId) noexcept
     // In first person the camera looks exactly where the player does; in third person it keeps its
     // own yaw, and aimed spells fly along the camera's crosshair.
     ForcePlayerFirstPerson();
-    pPlayer->SetRotation(cPitch, 0.f, cHeading);
+    WorldCalls::SetRotation(*pPlayer, cPitch, 0.f, cHeading);
     return true;
 }
 
@@ -2639,9 +2646,9 @@ std::optional<ActorRuntime> ReadActorRuntime(uint32_t aFormId) noexcept
     result.State1 = pActor->actorState.flags1;
     result.State2 = pActor->actorState.flags2;
     result.LifeState = ActorState::LifeStateOf(result.State1);
-    if (const auto* pScene = pActor->GetOwnCurrentScene())
+    if (const auto* pScene = ActorStateCalls::GetOwnCurrentScene(*pActor))
         result.NativeScene = pScene->formID;
-    result.OwnerScene = pActor->GetExtension()->OwnerSceneId;
+    result.OwnerScene = ExtensionOf(*pActor)->OwnerSceneId;
     if (const auto* pScene = pActor->GetCurrentScene())
         result.EffectiveScene = pScene->formID;
     result.ExtraPackage = pActor->extraData.Contains(ExtraDataType::Package);
@@ -2655,7 +2662,7 @@ std::optional<ActorRuntime> ReadActorRuntime(uint32_t aFormId) noexcept
 uint8_t GetReplayPhase(uint32_t aFormId) noexcept
 {
     auto* pActor = Cast<Actor>(TESForm::GetById(aFormId));
-    return pActor ? pActor->GetExtension()->Replay.Phase.load(std::memory_order_acquire) : 0;
+    return pActor ? ExtensionOf(*pActor)->Replay.Phase.load(std::memory_order_acquire) : 0;
 }
 
 std::optional<PoseVisibility> GetPoseVisibility(uint32_t aFormId) noexcept

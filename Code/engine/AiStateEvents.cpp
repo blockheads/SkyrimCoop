@@ -9,13 +9,11 @@
 #include <Combat/CombatController.h>
 #include <Combat/CombatGroup.h>
 #include <CopyCombatGroups.h>
-#include <crime/DetectionRules.h>
 #include <actorstate/AiStateChangeEvent.h>
 #include <Events/EventDispatcher.h>
 #include <Events.h>
 #include <PlayerCharacter.h>
 #include <core/World.h>
-#include <core/WorldGate.h>
 
 #include <atomic>
 #include <mutex>
@@ -141,7 +139,7 @@ __declspec(noinline) static void RaiseTargetChanges(CombatGroup* apGroup)
     for (const CombatMember& cMember : apGroup->members)
     {
         auto* pActor = Cast<Actor>(TESObjectREFR::GetByHandle(cMember.hMember.handle.iBits));
-        if (pActor && pActor->GetExtension()->GroupTargetsSent.exchange(hash, std::memory_order_relaxed) != hash)
+        if (pActor && ExtensionOf(*pActor)->GroupTargetsSent.exchange(hash, std::memory_order_relaxed) != hash)
             Raise(pActor);
     }
 }
@@ -171,7 +169,7 @@ struct ProcessTracking : Hooks::OnOwned<38009>
         HighProcessData* pHigh = aOwned->currentProcess ? aOwned->currentProcess->highProcess : nullptr;
         if (!pHigh || !s_users.load(std::memory_order_relaxed))
             return Real(aOwned.Get(), aDelta, apObject);
-        auto& seen = aOwned->GetExtension()->HeadTrack;
+        auto& seen = ExtensionOf(*aOwned.Get())->HeadTrack;
         Real(aOwned.Get(), aDelta, apObject);
         const auto cTargets = pHigh->GetHeadTrackTargets();
         bool changed = false;

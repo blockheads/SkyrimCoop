@@ -28,9 +28,6 @@ struct SubtitleManager
     GameArray<SubtitleInfo> subtitles; // 08
     BSRecursiveLock lock;              // 20, BSSpinLock
     uint32_t currentSpeakerHandle;     // 28
-
-    // aForceDisplay: shown at any distance, not only within fMaxSubtitleDistance (SubtitleInfo::forceDisplay).
-    void ShowSubtitle(TESObjectREFR* apSpeaker, const char* apSubtitleText, TESTopicInfo* apTopicInfo, bool aForceDisplay = false) noexcept;
 };
 
 static_assert(offsetof(SubtitleManager, subtitles) == 0x8);

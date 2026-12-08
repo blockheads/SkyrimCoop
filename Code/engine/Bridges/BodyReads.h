@@ -1,7 +1,13 @@
 #pragma once
 
 #include <NoCopyMove.h>
+#include <physics/BodyRead.h>
 #include <physics/IBodyReads.h>
+
+struct bhkWorldObject;
+
+// A rigid body's read, under its world's read lock.
+[[nodiscard]] bool ReadBody(const bhkWorldObject& acBody, BodyRead& aRead) noexcept;
 
 // This game's physics as PhysicsBodies reads it: the change funnel's havok moves (watched while it lives) and the
 // engine's bodies and nodes. One at a time: the funnel's moved set is shared.

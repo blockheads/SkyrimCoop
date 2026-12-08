@@ -16,6 +16,7 @@
 #include <VersionDb.h>
 #include <HookSwitch.h>
 #include <Functions/Misc.h>
+#include <DialogueCalls.h>
 
 SubtitleManager* SubtitleManager::Get() noexcept
 {
@@ -32,10 +33,10 @@ struct ShowSubtitleLine : Hooks::Detour<52626>
         // spdlog::debug("Subtitle for actor {:X} (bool {}):\n\t{}", apSpeaker ? apSpeaker->formID : 0, aForceDisplay, apSubtitleText);
 
         Actor* pActor = Cast<Actor>(apSpeaker);
-        if (apSubtitleText && pActor && pActor->GetExtension()->IsLocal() && !pActor->GetExtension()->IsPlayer())
+        if (apSubtitleText && pActor && ExtensionOf(*pActor)->IsLocal() && !ExtensionOf(*pActor)->IsPlayer())
             World::Post(SubtitleEvent(apSpeaker->formID, apSubtitleText, aForceDisplay));
         // A copy shows only its owner's subtitles (NotifySubtitle calls past this hook).
-        if (pActor && pActor->GetExtension()->IsCopy())
+        if (pActor && ExtensionOf(*pActor)->IsCopy())
             return;
 
         Real(apThis, apSpeaker, apSubtitleText, aForceDisplay);
@@ -56,7 +57,8 @@ Hooks::Initializer s_subtitleHooks(
     });
 } // namespace
 
-void SubtitleManager::ShowSubtitle(TESObjectREFR* apSpeaker, const char* apSubtitleText, TESTopicInfo* /*apTopicInfo*/, bool aForceDisplay) noexcept
+void DialogueCalls::ShowSubtitle(SubtitleManager& aManager, TESObjectREFR* apSpeaker, const char* apSubtitleText, TESTopicInfo* /*apTopicInfo*/,
+                                 bool aForceDisplay) noexcept
 {
-    ::ShowSubtitleLine::Plain(this, apSpeaker, apSubtitleText, aForceDisplay);
+    ::ShowSubtitleLine::Plain(&aManager, apSpeaker, apSubtitleText, aForceDisplay);
 }

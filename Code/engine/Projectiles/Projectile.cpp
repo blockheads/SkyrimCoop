@@ -18,6 +18,7 @@
 
 #include <ScopedSet.h>
 #include <Functions/References.h>
+#include <CombatCalls.h>
 
 namespace
 {
@@ -161,7 +162,7 @@ Hooks::Initializer s_projectileHooks(
     });
 } // namespace
 
-BSPointerHandle<Projectile>* Projectile::Launch(BSPointerHandle<Projectile>* apResult, LaunchData& apLaunchData) noexcept
+BSPointerHandle<Projectile>* CombatCalls::Launch(BSPointerHandle<Projectile>* apResult, Projectile::LaunchData& apLaunchData) noexcept
 {
     BSPointerHandle<Projectile>* result = ::LaunchProjectile::Plain(apResult, apLaunchData);
 
@@ -187,7 +188,7 @@ BSPointerHandle<Projectile>* Projectile::Launch(BSPointerHandle<Projectile>* apR
     return result;
 }
 
-bool Projectile::WorldImpact() noexcept
+bool CombatCalls::WorldImpact() noexcept
 {
     return t_worldImpact;
 }

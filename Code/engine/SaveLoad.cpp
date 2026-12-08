@@ -3,12 +3,12 @@
 
 #include <Forms/TESForm.h>
 
-#include <core/World.h>
 
 #include <core/FormIds.h>
 #include <HookSwitch.h>
 #include <Hooks/Sides.h>
 #include <Functions/SaveLoad.h>
+#include <WorldCalls.h>
 
 using Wire::Serialization;
 
@@ -35,18 +35,6 @@ void BGSSaveFormBuffer::Reserve(uint32_t aSize) noexcept
 {
     ENGINE_FUNCTION(s_reserve, 36056);
     s_reserve(this, aSize);
-}
-
-void BGSSaveFormBuffer::WriteId(uint32_t aId) noexcept
-{
-    const GameId cId = ToSessionOrCreated(aId).value_or(GameId{});
-
-    constexpr uint32_t cMaxVarInts = 20; // two var ints of up to 10 bytes
-    Reserve(position + cMaxVarInts);
-    Wire::Buffer::Writer writer(std::span(reinterpret_cast<uint8_t*>(buffer + position), capacity - position));
-    Serialization::WriteVarInt(writer, cId.ModId);
-    Serialization::WriteVarInt(writer, cId.BaseId);
-    position += writer.Size() & 0xFFFFFFFF;
 }
 
 // NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init): the engine's constructor fills it
@@ -121,7 +109,7 @@ struct BGSSaveFormBuffer_WriteFormId : Hooks::Detour<36048>
             return;
         }
 
-        apThis->WriteId(apForm ? apForm->formID : 0);
+        WorldCalls::WriteId(*apThis, apForm ? apForm->formID : 0);
     }
 };
 
@@ -135,7 +123,7 @@ struct BGSSaveFormBuffer_WriteId : Hooks::Detour<36047>
             return;
         }
 
-        apThis->WriteId(aId & 0xFFFFFFFF);
+        WorldCalls::WriteId(*apThis, aId & 0xFFFFFFFF);
     }
 };
 

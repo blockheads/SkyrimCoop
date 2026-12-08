@@ -16,7 +16,7 @@
 #include <scripts/RoutedCallEvent.h>
 #include <Forms/TESQuest.h>
 #include <Forms/TESForm.h>
-#include <core/EngineNames.h>
+#include <EngineNames.h>
 #include <ActorExtension.h>
 #include <HookSwitch.h>
 #include <Misc/BSScript.h>
@@ -90,7 +90,7 @@ bool IsGuest(uint32_t aFormId) noexcept
 Actor* GuestCharacter(uint32_t aFormId) noexcept
 {
     auto* pActor = IsGuest(aFormId) ? Cast<Actor>(TESForm::GetById(aFormId)) : nullptr;
-    return pActor && pActor->GetExtension() && pActor->GetExtension()->IsOtherPlayer() ? pActor : nullptr;
+    return pActor && ExtensionOf(*pActor) && ExtensionOf(*pActor)->IsOtherPlayer() ? pActor : nullptr;
 }
 
 // The first argument that is a guest's character, or 0.

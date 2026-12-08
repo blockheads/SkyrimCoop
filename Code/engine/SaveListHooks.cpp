@@ -11,6 +11,7 @@
 #include <HookSwitch.h>
 #include <Functions/Core.h>
 #include <Functions/SaveLoad.h>
+#include <JoinCalls.h>
 
 namespace
 {
@@ -87,7 +88,7 @@ Hooks::Initializer s_hooks([] {
 });
 } // namespace
 
-void BGSSaveLoadManager::LimitSaveList(SaveList::Limit aLimit) noexcept
+void JoinCalls::LimitSaveList(SaveList::Limit aLimit) noexcept
 {
     s_limit = aLimit;
 }

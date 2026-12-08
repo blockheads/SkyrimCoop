@@ -5,9 +5,10 @@
 // Null-safe steps of the casting hooks (ActorMagicCaster, MagicTarget, Projectile).
 namespace CastingSafety
 {
-template <class TActor> auto ExtensionOf(TActor* apActor) noexcept -> decltype(apActor->GetExtension())
+// The actor's extension through its ExtensionOf (found by argument-dependent lookup), null for no actor.
+template <class TActor> auto ExtensionOf(TActor* apActor) noexcept
 {
-    return apActor ? apActor->GetExtension() : nullptr;
+    return apActor ? ExtensionOf(*apActor) : nullptr;
 }
 
 template <class Caster, class Spell> Spell* SpellFor(Caster& aCaster, Spell* apSpell) noexcept

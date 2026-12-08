@@ -3,7 +3,7 @@
 #include <animation/ActionClaims.h>
 
 #include <Animation/TESActionData.h>
-#include <animation/ActorMediator.h>
+#include <ActorActions.h>
 #include <ActionClips.h>
 #include <core/Counters.h>
 
@@ -39,6 +39,9 @@
 #include <RTTI.h>
 #include <Wire/Buffer.h>
 #include <core/FormIds.h>
+#include <DeathCalls.h>
+#include <AnimationCalls.h>
+#include <ActorExtension.h>
 
 namespace
 {
@@ -66,9 +69,9 @@ void AnimationBody::YieldPair(World& aWorld, Actor* apCopy, Actor* apOwn) noexce
     apCopy->EndKillMove();
     apOwn->EndPairs();
     apOwn->EndKillMove();
-    apCopy->GetExtension()->ClashPartner = apOwn->formID;
-    apCopy->GetExtension()->PairStops = ReplayState::cClashStopUpdates;
-    apOwn->GetExtension()->ClashUntil = aWorld.GetFrameTick() + ReplayState::cClashGuardMs;
+    ExtensionOf(*apCopy)->ClashPartner = apOwn->formID;
+    ExtensionOf(*apCopy)->PairStops = ReplayState::cClashStopUpdates;
+    ExtensionOf(*apOwn)->ClashUntil = aWorld.GetFrameTick() + ReplayState::cClashGuardMs;
     // The kill cam of the swing that lost: left running, its end cuts the winner's pair short.
     if (auto* pVats = VATS::Get(); apOwn == PlayerCharacter::Get() && pVats && pVats->mode == VATS::kKillCam)
         pVats->End();
@@ -108,9 +111,9 @@ bool AnimationBody::PlayReplayedAction(Actor* apActor, const AnimationReplayStep
         PrepareCopyGetUp(*apActor);
         apActor->actorState.flags1 = (apActor->actorState.flags1 & ~ActorState::kKnockMask) | (uint32_t(cKnockBefore) << 25);
     }
-    const bool cPlayed = cGetUp ? ActorMediator::Get()->PerformAction(&actionData) : ActorMediator::Get()->ForceAction(&actionData);
+    const bool cPlayed = cGetUp ? ActorActions::Perform(&actionData) : ActorActions::Force(&actionData);
     const bool cTaken = ReplayGraph::Recover(cPlayed, cAction.GraphState, World::Streams().OnStream(apActor->formID), [&](std::string_view) {
-        const bool cLoaded = apActor->LoadAnimationGraphState(cAction.GraphState);
+        const bool cLoaded = AnimationCalls::LoadAnimationGraphState(*apActor, cAction.GraphState);
         // The saved state carries the owner's knock flags; our body owns its own ragdoll.
         apActor->actorState.flags1 = (apActor->actorState.flags1 & ~ActorState::kKnockMask) | (cPreviousFlags1 & ActorState::kKnockMask);
         if (cLoaded)
@@ -132,7 +135,7 @@ bool AnimationBody::PlayReplayedAction(Actor* apActor, const AnimationReplayStep
 
 void AnimationBody::RunReplayStep(Actor* apActor) noexcept
 {
-    auto& step = apActor->GetExtension()->Replay;
+    auto& step = ExtensionOf(*apActor)->Replay;
     RunAnimationReplayStep(step, [&] { return PlayReplayedAction(apActor, step); });
 }
 
@@ -148,12 +151,12 @@ bool AnimationBody::IsDead(uint32_t aFormId) const noexcept
 
 bool AnimationBody::IsCopy(uint32_t aFormId) const noexcept
 {
-    return ActorOf(aFormId)->GetExtension()->IsCopy();
+    return ExtensionOf(*ActorOf(aFormId))->IsCopy();
 }
 
 bool AnimationBody::IsPlayer(uint32_t aFormId) const noexcept
 {
-    return ActorOf(aFormId)->GetExtension()->IsPlayer();
+    return ExtensionOf(*ActorOf(aFormId))->IsPlayer();
 }
 
 bool AnimationBody::IsMount(uint32_t aFormId) const noexcept
@@ -206,22 +209,22 @@ IAnimationBody::Action AnimationBody::KindOf(uint32_t aActionId) const noexcept
 
 AnimationReplayStep& AnimationBody::Step(const CopyActor& acCopy) noexcept
 {
-    return ActorOf(acCopy.FormId())->GetExtension()->Replay;
+    return ExtensionOf(*ActorOf(acCopy.FormId()))->Replay;
 }
 
 uint8_t& AnimationBody::PairStops(const CopyActor& acCopy) noexcept
 {
-    return ActorOf(acCopy.FormId())->GetExtension()->PairStops;
+    return ExtensionOf(*ActorOf(acCopy.FormId()))->PairStops;
 }
 
 uint32_t AnimationBody::ClashPartner(uint32_t aFormId) const noexcept
 {
-    return ActorOf(aFormId)->GetExtension()->ClashPartner;
+    return ExtensionOf(*ActorOf(aFormId))->ClashPartner;
 }
 
 uint64_t AnimationBody::PoseHeldUntil(uint32_t aFormId) const noexcept
 {
-    return ActorOf(aFormId)->GetExtension()->PoseHeldUntil.load(std::memory_order_relaxed);
+    return ExtensionOf(*ActorOf(aFormId))->PoseHeldUntil.load(std::memory_order_relaxed);
 }
 
 void AnimationBody::DriveGraph(const CopyActor& acCopy) noexcept
@@ -238,17 +241,17 @@ void AnimationBody::SetState(const CopyActor& acCopy, State aState) noexcept
 
 void AnimationBody::SetLatestAnimation(const CopyActor& acCopy, const ActionEvent& acAction) noexcept
 {
-    ActorOf(acCopy.FormId())->GetExtension()->LatestAnimation.Write(acAction);
+    ExtensionOf(*ActorOf(acCopy.FormId()))->LatestAnimation.Write(acAction);
 }
 
 bool AnimationBody::LoadGraphStateFlags(const CopyActor& acCopy, const std::string& acState) noexcept
 {
-    return ActorOf(acCopy.FormId())->LoadGraphStateFlags(acState);
+    return AnimationCalls::LoadGraphStateFlags(*ActorOf(acCopy.FormId()), acState);
 }
 
 bool AnimationBody::LoadGraphState(const CopyActor& acCopy, const std::string& acState) noexcept
 {
-    return ActorOf(acCopy.FormId())->LoadAnimationGraphState(acState);
+    return AnimationCalls::LoadAnimationGraphState(*ActorOf(acCopy.FormId()), acState);
 }
 
 std::shared_ptr<std::atomic<bool>> AnimationBody::RequestClips(const CopyActor& acCopy, const std::string& acEvent) noexcept
@@ -278,12 +281,12 @@ void AnimationBody::YieldPair(const CopyActor& acCopy, const OwnedActor& acOwn) 
 
 void AnimationBody::KillBesideGraph(const CopyActor& acCopy, const ActionEvent& acAction) noexcept
 {
-    ActorOf(acCopy.FormId())->KillBesideGraph(acAction);
+    DeathCalls::KillBesideGraph(*ActorOf(acCopy.FormId()), acAction);
 }
 
 bool AnimationBody::KillWithDeathAction(const CopyActor& acCopy, const ActionEvent& acAction) noexcept
 {
-    return ActorOf(acCopy.FormId())->KillWithDeathAction(acAction);
+    return DeathCalls::KillWithDeathAction(*ActorOf(acCopy.FormId()), acAction);
 }
 
 void AnimationBody::StandUp(const CopyActor& acCopy) noexcept

@@ -13,7 +13,6 @@
 #include <scripts/SystemQuests.h>
 #include <core/MainLoopTasks.h>
 #include <AI/FollowerTargets.h>
-#include <core/SessionIds.h>
 
 #include <items/ContainerItems.h>
 #include <items/LooseItems.h>
@@ -30,7 +29,7 @@
 #include <Misc/StoryEvents.h>
 #include <ContainerEvents.h>
 
-#include <Breadcrumbs.h>
+#include <Bridges/BridgeTrail.h>
 #include <core/FormIds.h>
 #include <core/ItemIds.h>
 
@@ -65,6 +64,11 @@
 #include <mutex>
 #include <utility>
 #include <RTTI.h>
+#include <WorldCalls.h>
+#include <TimeCalls.h>
+#include <MagicCalls.h>
+#include <ItemCalls.h>
+#include <core/SessionIds.h>
 
 static_assert(QuestState::kFlags == (TESQuest::Enabled | TESQuest::Completed | TESQuest::Failed | TESQuest::StageWait));
 
@@ -185,7 +189,7 @@ EngineLog s_log;
 
 void OnCreated(uint32_t aFormId) noexcept
 {
-    if (!ModManager::ExplosionPlaces()) // its explosion's copy places it on every game
+    if (!WorldCalls::ExplosionPlaces()) // its explosion's copy places it on every game
         s_log.Created(aFormId);
 }
 
@@ -289,7 +293,7 @@ HostEngine::HostEngine(IBodyBridge& aBodies) noexcept
     ActorValueEvents::Start();
     QuestEvents::Start();
     GlobalEvents::Start();
-    ModManager::WatchCreated(&OnCreated);
+    WorldCalls::WatchCreated(&OnCreated);
 }
 
 HostEngine::~HostEngine() noexcept
@@ -297,7 +301,7 @@ HostEngine::~HostEngine() noexcept
     m_bodyBridge.SetReferences({}, {});
     PlayerHands::Watch(false);
     m_bodyBridge.ForgetAll();
-    ModManager::WatchCreated(nullptr);
+    WorldCalls::WatchCreated(nullptr);
     FormChanges::Unwatch(&OnFormChange);
     s_log.Take();
     PlacedByGame::ClearAll();
@@ -344,7 +348,7 @@ std::optional<GameId> HostEngine::RegionWeather(const GameId& acRegion) const no
 std::optional<DetectionRules::EyeReading> HostEngine::ReadEye(uint32_t aSessionId) const noexcept
 {
     auto* pCopy = Cast<Actor>(TESForm::GetById(Utils::GetFormIdBySessionId(aSessionId)));
-    if (!pCopy || !pCopy->currentProcess || !pCopy->GetNiNode() || !pCopy->GetExtension()->IsCopy())
+    if (!pCopy || !pCopy->currentProcess || !pCopy->GetNiNode() || !ExtensionOf(*pCopy)->IsCopy())
         return std::nullopt;
     return StealthEye::Read(*pCopy);
 }
@@ -413,11 +417,11 @@ std::vector<QuestState> HostEngine::TakeQuestChanges() const noexcept
 
 void HostEngine::SetHour(float aHours) noexcept
 {
-    Breadcrumbs::Record("SetHour", 0);
+    BridgeTrail::Record("SetHour", 0);
     TimeData* pTime = TimeData::Get();
     if (!pTime || !pTime->GameHour)
         return;
-    pTime->Advance(std::fmod(aHours - pTime->GameHour->f + 24.f, 24.f));
+    TimeCalls::Advance(*pTime, std::fmod(aHours - pTime->GameHour->f + 24.f, 24.f));
 }
 
 void HostEngine::RecordActivation(uint32_t aObjectFormId, uint32_t aActivatorFormId, uint8_t aOpenState) noexcept
@@ -488,7 +492,7 @@ void HostEngine::Activate(const GameId& acObject, uint32_t aNpcId, uint32_t aAct
     auto* pObject = Cast<TESObjectREFR>(TESForm::GetById(cObjectId));
     auto* pActor = Cast<Actor>(TESForm::GetById(Utils::GetFormIdBySessionId(aActivatorId)));
     auto* pNpc = aNpcId ? Cast<Actor>(pObject) : nullptr;
-    if (!pObject || !pActor || (aNpcId && (!pNpc || pNpc->GetExtension()->IsCopy())))
+    if (!pObject || !pActor || (aNpcId && (!pNpc || ExtensionOf(*pNpc)->IsCopy())))
     {
         spdlog::warn("HostEngine: a guest's activation of {:X} by {:X} not run: not here", cObjectId, aActivatorId);
         return;
@@ -499,10 +503,10 @@ void HostEngine::Activate(const GameId& acObject, uint32_t aNpcId, uint32_t aAct
         spdlog::info("Load door {:X} not replayed: its player's own game takes it through", cObjectId);
         return;
     }
-    Breadcrumbs::Record("HostEngine::Activate", cObjectId, pActor->formID);
+    BridgeTrail::Record("HostEngine::Activate", cObjectId, pActor->formID);
     // A lever furniture moves only for this game's player (TESFurniture::Activate 17420): its pull, picked first.
     const std::string cPull = pObject->PickActivatorFurnitureEvent(*pActor, false);
-    pObject->Activate(pActor, 0, nullptr, 1, 0);
+    WorldCalls::Activate(*pObject, pActor, 0, nullptr, 1, 0);
     if (cPull.empty())
         return;
     BSFixedString event(cPull.c_str());
@@ -518,7 +522,7 @@ void HostEngine::Summon(const CopyActor& acCaster, const SummonRequest& acSummon
     auto* pCopy = Cast<Actor>(TESForm::GetById(acCaster.FormId()));
     auto* pSpell = Cast<MagicItem>(TESForm::GetById(ToGame(acSpell)));
     EffectItem* pEffect = pSpell ? pSpell->GetEffect(ToGame(acSummon.EffectId)) : nullptr;
-    if (!pCopy || !pCopy->GetExtension()->IsOtherPlayer() || !pEffect || !pEffect->IsSummonEffect())
+    if (!pCopy || !ExtensionOf(*pCopy)->IsOtherPlayer() || !pEffect || !pEffect->IsSummonEffect())
     {
         spdlog::warn("HostEngine: a guest's summon {:X} on {:X} not made: no such copy or summon effect", acSpell.LogFormat(), acCaster.FormId());
         return;
@@ -536,7 +540,7 @@ void HostEngine::Summon(const CopyActor& acCaster, const SummonRequest& acSummon
     data.ExplosionLocation.z = acSummon.Location[2];
     data.bDualCast = acSummon.DualCast;
     spdlog::info("HostEngine: a guest's summon {:X} made by its copy {:X}", pSpell->formID, pCopy->formID);
-    pCopy->magicTarget.AddTarget(data, false, false);
+    MagicCalls::AddTarget(pCopy->magicTarget, data, false, false);
 }
 
 void HostEngine::TouchTrap(const Payloads::TrapContact& acContact) noexcept
@@ -544,7 +548,7 @@ void HostEngine::TouchTrap(const Payloads::TrapContact& acContact) noexcept
     const uint32_t cTrap = acContact.Trap.ModId == ObjectChange::kCreatedModId ? 0xFF000000 | acContact.Trap.BaseId : ToGame(acContact.Trap);
     auto* pTrap = Cast<TESObjectREFR>(TESForm::GetById(cTrap));
     auto* pCopy = Cast<Actor>(TESForm::GetById(Utils::GetFormIdBySessionId(acContact.TargetId)));
-    if (pTrap && pCopy && pCopy->GetExtension() && pCopy->GetExtension()->IsCopy())
+    if (pTrap && pCopy && ExtensionOf(*pCopy) && ExtensionOf(*pCopy)->IsCopy())
         Traps::RaiseContact(*pTrap, *pCopy, acContact);
 }
 
@@ -552,7 +556,7 @@ void HostEngine::SetLock(const GameId& acObject, bool aLocked, uint8_t aLockLeve
 {
     // Goes out from the funnel, as any of the host's lock changes.
     auto* pObject = Cast<TESObjectREFR>(TESForm::GetById(ToGame(acObject)));
-    if (pObject && pObject->SetLockState(aLocked, aLockLevel))
+    if (pObject && WorldCalls::SetLockState(*pObject, aLocked, aLockLevel))
         spdlog::info("HostEngine: took a guest's lock {:X} {} at {}", acObject.LogFormat(), aLocked ? "locked" : "unlocked", aLockLevel);
     else
         spdlog::warn("HostEngine: a guest's lock {:X}: no such object here", acObject.LogFormat());
@@ -560,7 +564,8 @@ void HostEngine::SetLock(const GameId& acObject, bool aLocked, uint8_t aLockLeve
 
 void HostEngine::RaiseStoryEvent(const StoryEvent& acEvent) noexcept
 {
-    auto* pCharacter = Utils::GetBySessionId<Actor>(acEvent.Character);
+    const uint32_t cFormId = Utils::GetFormIdBySessionId(acEvent.Character);
+    auto* pCharacter = cFormId ? Cast<Actor>(TESForm::GetById(cFormId)) : nullptr;
     if (!pCharacter)
     {
         spdlog::warn("HostEngine: a guest's story event for character {:X}: no such character here", acEvent.Character);
@@ -638,9 +643,9 @@ bool HostEngine::TakeQuestObject(const GameId& acObject) noexcept
     auto* pObject = cFormId ? Cast<TESObjectREFR>(TESForm::GetById(cFormId)) : nullptr;
     PlayerCharacter* pPlayer = PlayerCharacter::Get();
     ExtraDataList* pExtra = pObject ? pObject->GetExtraDataList() : nullptr;
-    if (!pPlayer || !pExtra || pObject->IsDeleted() || pObject->IsDisabled() || !pExtra->HeldForParty())
+    if (!pPlayer || !pExtra || pObject->IsDeleted() || pObject->IsDisabled() || !ItemCalls::HeldForParty(*pExtra))
         return false;
-    pPlayer->PickUpGranted(*pObject, 1);
+    ItemCalls::PickUpGranted(*pPlayer, *pObject, 1);
     return true;
 }
 
@@ -798,7 +803,7 @@ void HostEngine::AdvanceTime(float aHours) noexcept
     // The host may already be loading after following the guest. Run calendar work outside its VM update job.
     MainLoopTasks::Queue([aHours] {
         if (auto* pTime = TimeData::Get())
-            pTime->Advance(aHours);
+            TimeCalls::Advance(*pTime, aHours);
     });
 }
 

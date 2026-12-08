@@ -1,11 +1,9 @@
 
 #include <HookSwitch.h>
-#include "RenderSystemD3D11.h"
+#include <Hooks/UiCallbacks.h>
 
-#include "core/World.h"
 
 #include "BSGraphics/BSGraphicsRenderer.h"
-#include "BSRandom/BSRandom.h"
 #include <Main.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
@@ -18,7 +16,7 @@ namespace BSGraphics
 {
 namespace
 {
-RenderSystemD3D11* g_sRs = nullptr;
+bool s_rendererAttached = false; // the plugin's renderer has the device (UiCallbacks)
 WNDPROC RealWndProc = nullptr;
 RendererWindow* g_RenderWindow = nullptr;
 
@@ -54,11 +52,11 @@ struct Renderer_Init : Hooks::Detour<77226>
 
         Real(self, aOSData, aFBData, aOut);
 
-        g_sRs = &World::Get().ctx().at<RenderSystemD3D11>();
         // This how the game does it too
         g_RenderWindow = &self->Data.RenderWindowA[0];
 
-        g_sRs->OnDeviceCreation(self->Data.RenderWindowA[0].pSwapChain);
+        const auto cAttach = UiCallbacks::Get().AttachRenderer;
+        s_rendererAttached = cAttach && cAttach(self->Data.RenderWindowA[0].pSwapChain, true);
     }
 };
 
@@ -71,8 +69,8 @@ TPostDisplay* RealCursorPostDisplay = nullptr;
 
 void Hook_CursorPostDisplay(void* apMenu)
 {
-    if (g_sRs)
-        g_sRs->OnCursorDisplay();
+    if (s_rendererAttached)
+        UiCallbacks::Get().CursorDisplay();
     RealCursorPostDisplay(apMenu);
 }
 
@@ -80,15 +78,14 @@ void Hook_CursorPostDisplay(void* apMenu)
 void Hook_StopTimer(int type)
 {
     // Hot reloaded into a running game: the device was created in an earlier load.
-    if (!g_sRs)
+    if (!s_rendererAttached)
     {
         const RendererWindow* pWindow = GetMainWindow();
-        g_sRs = pWindow && pWindow->pSwapChain ? World::Get().ctx().find<RenderSystemD3D11>() : nullptr;
-        if (g_sRs)
-            g_sRs->OnDeviceCreation(pWindow->pSwapChain, false);
+        const auto cAttach = UiCallbacks::Get().AttachRenderer;
+        s_rendererAttached = pWindow && pWindow->pSwapChain && cAttach && cAttach(pWindow->pSwapChain, false);
     }
-    if (g_sRs)
-        g_sRs->OnRender();
+    if (s_rendererAttached)
+        UiCallbacks::Get().Render();
 
     StopTimer(type);
 }

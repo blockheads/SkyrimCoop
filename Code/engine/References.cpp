@@ -11,7 +11,6 @@
 #include <Misc/GameVM.h>
 
 #include <TES.h>
-#include <items/Overrides.h>
 #include <AI/AIProcess.h>
 #include <CopyPackage.h>
 #include <Magic/MagicCaster.h>
@@ -25,6 +24,7 @@
 #include <Functions/Actor.h>
 #include <Functions/Core.h>
 #include <Functions/Forms.h>
+#include <PlayerCharacter.h>
 
 namespace Settings
 {
@@ -91,35 +91,3 @@ void Actor::PutOwnerPackage(TESPackage* apPackage) noexcept
         s_initFromPackage(&currentProcess->currentPackage, apPackage, nullptr, this);
 }
 
-// Actor::EndInterruptPackage (37474, true: not its EndDialogue call) clears the package and, with the slot empty, checks for a
-// new one (39114): call once the actor is no longer a copy, or HookCheckForNewPackage gives it the do-nothing one back.
-void Actor::EndReleasedCopyPackage() noexcept
-{
-    const TESPackage* pRunning = currentProcess ? currentProcess->currentPackage.package : nullptr;
-    if (!pRunning || !CopyPackage::EndsOnRelease(pRunning->packType, pRunning->packFlags))
-        return;
-    ENGINE_FUNCTION(s_endInterruptPackage, 37474);
-    s_endInterruptPackage(this, true);
-}
-
-// Actor::InitiateDoNothingPackage (37402): only in high or middle-high process.
-void Actor::InitiateDoNothingPackage() noexcept
-{
-    ENGINE_FUNCTION(s_initiateDoNothingPackage, 37402);
-
-    const TESPackage* pRunning = currentProcess ? currentProcess->currentPackage.package : nullptr;
-    if (!(pRunning && pRunning->packType == TESPackage::kDoNothing))
-    {
-        if (GetExtension()->IsCopy() && currentProcess)
-        {
-            // PutCreatedPackage refuses a mount still in its paired transition; copies hold, never run, this package.
-            ENGINE_FUNCTION(s_createPackage, 29496);
-            ENGINE_FUNCTION(s_fillProcedureType, 29582);
-            if (TESPackage* pPackage = CopyPackage::CreateDoNothing([&] { return s_createPackage(TESPackage::kDoNothing); },
-                                                                    [&](TESPackage* apPackage) { s_fillProcedureType(apPackage, nullptr); }))
-                PutOwnerPackage(pPackage);
-        }
-        else
-            s_initiateDoNothingPackage(this);
-    }
-}
