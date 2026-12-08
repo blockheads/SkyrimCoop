@@ -4,6 +4,7 @@
 #include <Combat/HitOwnership.h>
 #include <Havok/SwingCast.h>
 #include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
 #include <PlayerHands.h>
 #include <HookSwitch.h>
 #include <Functions/Actor.h>
@@ -35,9 +36,22 @@ bool HookSwingCast(void* apCollector, void* apWorld, const float* apFrom, const 
     return HitRules::DropFellowRiderHits(apCollector, *pSwinger) > 0;
 }
 
+// DealDamage 38627: one weapon hit on its chosen target, dropped between the riders.
+struct RideTogether : Hooks::Before<38627>
+{
+    static bool Hook(Actor* apAttacker, Actor* apTarget, void*, bool)
+    {
+        if (!HitRules::RideTogether(apTarget, apAttacker))
+            return false;
+        spdlog::debug("{:X}'s blow on {:X} dropped: they ride together", apAttacker->formID, apTarget->formID);
+        return true;
+    }
+};
+
 Hooks::Initializer s_ridersPassThroughHooks([] {
     const HookGate cGate(__FILE__);
     HOOK_ID(47297, RealInAttackCone, HookInAttackCone);
     HOOK_ID(25931, RealSwingCast, HookSwingCast);
+    Hooks::Install<RideTogether>();
 });
 } // namespace

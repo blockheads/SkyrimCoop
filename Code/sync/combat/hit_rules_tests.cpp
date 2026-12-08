@@ -57,15 +57,15 @@ TEST_CASE("The host's world hit on another player's copy (an object's projectile
     CHECK(Of(Local, None, WorldHit, true) == Route::Apply);
 }
 
-TEST_CASE("Each side's rule is Of's for that side", "[HitRules]")
+TEST_CASE("Each side's rows, as the engine's hooks ask them", "[HitRules]")
 {
-    CHECK(OnOwned(true, None, WorldHit, true) == Route::Drop);
-    CHECK(OnOwned(false, None, WorldHit, true) == Route::Apply);
-    CHECK(OnOwned(true, OtherPlayer, Hit, false) == Route::Drop);
-    CHECK(OnCopy(true, None, WorldHit, false) == Route::AskOwner);
-    CHECK(OnCopy(false, None, WorldHit, false) == Route::Mirror);
-    CHECK(OnCopy(false, LocalPlayer, Hit, true) == Route::AskOwner);
-    CHECK(OnCopy(true, OtherPlayer, Hit, false) == Route::Mirror);
+    CHECK(Of(LocalPlayer, None, WorldHit, true) == Route::Drop);
+    CHECK(Of(Local, None, WorldHit, true) == Route::Apply);
+    CHECK(Of(LocalPlayer, OtherPlayer, Hit, false) == Route::Drop);
+    CHECK(Of(OtherPlayer, None, WorldHit, false) == Route::AskOwner);
+    CHECK(Of(Copy, None, WorldHit, false) == Route::Mirror);
+    CHECK(Of(Copy, LocalPlayer, Hit, true) == Route::AskOwner);
+    CHECK(Of(OtherPlayer, OtherPlayer, Hit, false) == Route::Mirror);
 }
 
 TEST_CASE("An object's impact is judged in the hit actor's own game, not on another player's copy", "[HitRules]")

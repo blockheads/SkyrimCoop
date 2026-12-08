@@ -115,7 +115,7 @@ unseen up close" (bugs.md, 2026-11-06).
 
 Now the noise is its owner's (one-simulator.md, R2): `ActorStatePart::Noise` carries the owner's actionValue, its copy
 holds it until the owner's part clears it (`ActorStateRules::CopyNoiseTimer`; the copy's own countdown never ends it),
-and `HookSetActionValue` keeps a copy's own engine (a replayed swing or cast) from setting one. Five rounds of
+and the copy's 37711 (`Copy/Stealth.cpp`) keeps a copy's own engine (a replayed swing or cast) from setting one. Five rounds of
 `host_death_watch` after: no search, the copy at 175-209 at the switch. Tests: GameTests "A guest's bump is heard on
 the host", UnitTests `[actor-state]`, TPTests the part's round trip, scenario `guest-bump-heard-on-host`.
 
@@ -166,7 +166,7 @@ NPCs see of it", HostAuthorityTests `[Eye]`, UnitTests `[DetectionRules]`, TPTes
 | 42760, 42761 | DetectionState::Set, Clear | a pass's fields |
 | 37768 | Actor::CalculateLOS | rays from the detector's eye (one, or three for the player) |
 | 37771, 37770, 37773 | Actor::CalculateLOSLocation, CalculateLOSToPoint, GetAngleToPoint | its points, a ray, the cone |
-| 37711 | Actor__SetActionValue | an actor's noise; `HookSetActionValue` |
+| 37711 | Actor__SetActionValue | an actor's noise; a copy's is refused (`Copy/Stealth.cpp`) |
 | 26365 | Actor__ComputeDetectionLevel | sound + sight - sneak |
 | 34448, 40747, 39269 | ActorMagicCaster__MakeCastNoise, PlayerCharacter__UpdateTimers, the assault alarm | noise and the eye's callers |
 | 25986 | SpecificItemCollector__ctor | a LOS ray's collector: adds an actor's capsule layer to layer 41 |

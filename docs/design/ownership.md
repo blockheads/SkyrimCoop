@@ -170,8 +170,8 @@ std::move(lease).Forget()                                         the host ended
   the copy), the handover flows (`Adopt`).
 
 ### 5. The engine's hooks (97 tests in 38 files: 34 branch, 25 in bridges, 21 gate a copy, 14 a rule's input)
-After the hook migration (the `Detour` work) has landed. Built in the form decided below for `EquipManager.cpp` and
-`ActorHooks/Detection.cpp` (5b). The tokens (`ActorTokens.h`) are the engine's own, since they hold the actor.
+After the hook migration (the `Detour` work) has landed. Built in the form decided below (copy logic in one place) for
+`EquipManager.cpp`, detection, `ActorHooks/Combat.cpp` and Stagger. The tokens (`ActorTokens.h`) are the engine's own, since they hold the actor.
 
 - The 25 bridge tests go with phase 3: a method taking a token needs none.
 - **Split** (the inventory's "yes"): `EquipManager.cpp`, `CopyAiState.cpp`, `Combat/CopyCombatGroups.cpp`,
@@ -186,7 +186,43 @@ After the hook migration (the `Detour` work) has landed. Built in the form decid
 - Each touched hook: its signature against the community name and the disassembly (the repo's rule), in the PR.
 - Proof: GameTests cannot see the engine. `scripts/check.sh`, then the duo for the scenarios `affected` names per file.
 
-#### Decided 2026-12-08: a hook asks, the actor's side answers (the overload form)
+#### Decided 2026-12-08 (later): copy logic in one place
+
+The user: "we just have copy specific logic in one place, for copies. Then all the feature files never have to worry
+about handling copy logic." Why: in the hooks converted to the overload form (#249, #251) the owned side was empty in
+most pairs (both of detection's, regeneration, the heal gate). Those hooks held no feature logic; they only said what a
+copy is. A copy as the cause (another player's copy's hit) is copy logic too, DoDamage and Stagger included.
+
+```
+engine calls 38929 -> Split<38929>::Run (Hooks/Sides.h, one detour per ID)
+  Before<Id> hooks, on the plain arguments (no actor; riders together; a guest's copy of the host's world hit)
+  SideOf(actor): the one read of the copy flag
+    copy     -> Code/engine/Copy/<topic>.cpp   struct Equip : Hooks::OnCopy<38929>
+                                                 static void* Hook(EquipManager*, CopyRef, TESForm*, EquipData*)
+    owned    -> CopyCause<Id> in Copy/ (a copy as the call's second Actor*), may refuse
+             -> the feature's file             struct Equip : Hooks::OnOwned<38929>
+                                                 static void* Hook(EquipManager*, OwnedRef, TESForm*, EquipData*)
+    a side with nothing installed -> Skyrim's own
+each file: Hooks::Install<Equip>();   a Hook runs Skyrim's own as Real(apThis, aRef.Get(), apItem, apData)
+```
+
+- One struct per hook (the user, 2026-12-08): the ID is written once, on its base. `Real` is the base's protected
+  static, so only that hook's body runs the engine's function: "it enforces us not to just call multiple different
+  hooks within a hook. You should only ever have one call." `Install<T>` checks `T::Hook` against
+  `Engine::SignatureOf<Id>` with the actor's `Actor*` replaced by its token: a mismatch, or a copy's Hook on the owned
+  side, does not build. A hook not split by side derives `Hooks::Detour<Id>` and takes the engine's own signature.
+- `Code/engine/Copy/` (equipment, stealth, values, hits): every Hook takes a `CopyRef` and never reads the flag. A
+  hook whose actor is not an argument (detection 42704: the witness is in `ActorKnowledge`) is a `Detour` there that
+  makes the token once (`SideOf`).
+- Feature files take an `OwnedRef` and never mention copies. `HitRules` stays the tested rule with no engine: `Copy/Hits.cpp`
+  and `WorldHits`' guard ask it for their rows; the owned DoDamage only tells and applies.
+- `scripts/check_copy_flag.py` counts the reads outside `Hooks/Sides.cpp`: 94 after the prototype (Detection,
+  `ActorHooks/Combat.cpp`, `EquipManager.cpp`, Stagger).
+
+#### Superseded 2026-12-08: a hook asks, the actor's side answers (the overload form)
+
+Replaced the same day by the section above: `Actor::Ask` and the `On` pairs are gone.
+
 
 The user's point: an actor is a copy from its spawn, yet every hook asks again (`IsCopy()` about 90 times in the
 engine), so detection, regeneration, noise and equipment each carry "unless it is a copy". A hook should not ask; the
@@ -304,8 +340,8 @@ A gate step in `scripts/check.sh` (a script beside `check_layout.py`, no marker 
 - Host or guest: already split by file (`Host*`, `Guest*`).
 - Either protocol's rules.
 - `ClashUntil` and the held blows: both are an aborted pair's own state (set and read inside the engine, and keyed on
-  the claim), not ownership tests. Left alone. Separately, `HookDamageActor` posts `HitEvent` before it tests a
-  cancelled blow (`ActorHooks/Combat.cpp:39-44`): a possible bug for `docs/bugs.md`, by the bug-fix flow.
+  the claim), not ownership tests. Left alone. Separately, DoDamage posts `HitEvent` before it tests a cancelled blow
+  (`ActorHooks/Combat.cpp`, `Copy/Hits.cpp`): a possible bug for `docs/bugs.md`, by the bug-fix flow.
 
 ## Not verified
 

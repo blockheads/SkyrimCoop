@@ -219,6 +219,8 @@ def scan_our_code():
     function = re.compile(r"\bENGINE_FUNCTION\(\s*(\w+)\s*,\s*(\d+)\s*\)|\bEngine::Function<\s*(\d+)\s*>\s*(\w+)")
     hook_call = re.compile(r'\bHooks::(?:Hook|Chain|HookNow)<\s*(\d+)\s*>\(\s*&?\s*([\w.]+)\s*,\s*&?(\w+)')
     hook_macro = re.compile(r"\bHOOK_ID(?:_IMMEDIATE)?\(\s*(\d+)\s*,\s*&?\s*([\w.]+)\s*,\s*&?(\w+)\s*\)")
+    # A hook struct (Hooks/Sides.h): its base names the ID, its trampoline is the base's Real.
+    hook_side = re.compile(r"\bstruct\s+(\w+)\s*:\s*Hooks::(OnCopy|OnOwned|CopyCause|Before|Detour)<\s*(\d+)\s*>")
     resolve = re.compile(r"\bHooks::Resolve<\s*(\d+)\s*>\(\s*([\w.]+)\s*\)")
     uses = defaultdict(list)
     for path in sorted(path for folder in SOURCES for path in folder.rglob("*")):
@@ -282,6 +284,9 @@ def scan_our_code():
                 flags = ["todo-in-code"] if re.search(r"TODO|not sure|FIXME|\?\?\?", window) else []
                 uses[ident].append({"file": str(path.relative_to(ROOT)), "line": number, "var": real,
                                     "type": type_name, "kind": "hook", "hook": hook, "flags": flags})
+            for match in hook_side.finditer(line):
+                uses[int(match[3])].append({"file": rel, "line": number, "var": f"Real ({match[2]})", "type": None,
+                                            "kind": "hook", "hook": match[1], "flags": []})
             # Resolved now and only called through its trampoline (a hooked one is listed by its hook).
             for match in resolve.finditer(line):
                 ident, real = int(match.group(1)), match.group(2)

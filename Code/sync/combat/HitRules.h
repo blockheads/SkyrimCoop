@@ -2,8 +2,8 @@
 
 #include <cstdint>
 
-// HookDamageActor's rule with no engine (docs/re/systems/combat-damage.md): what this game does with a hit it saw.
-// Checked by UnitTests; the hook and GameTests' fake engine both follow it.
+// DoDamage's rule with no engine (docs/re/systems/combat-damage.md): what this game does with a hit it saw. Checked by
+// UnitTests; the engine's hooks (Copy/Hits.cpp, WorldHits' guard) and GameTests' fake engine follow it.
 namespace HitRules
 {
 // Whose an actor in a hit is, on this game.
@@ -49,30 +49,22 @@ enum class Source : uint8_t
 
 // On this game's actor: it takes what reaches it, except another player's copy's hit (its replayed swing or arrow, its
 // relaunched spell's explosion: that player's game asked us) and, on a guest, its player's copy of the host's world hit.
-[[nodiscard]] constexpr Route OnOwned(bool aThisPlayer, Party aHitter, Source aSource, bool aGuest) noexcept
-{
-    if (aSource == Source::Hit && aHitter == Party::OtherPlayer)
-        return Route::Drop;
-    if (aSource == Source::WorldHit && aHitter == Party::None && aGuest && aThisPlayer)
-        return Route::Drop;
-    return Route::Apply;
-}
-
 // On another game's actor: our player's hit asks its owner, so does the host's world hit on another player's copy; the
 // rest (a reflection off it, someone else's hit) its own game decides.
-[[nodiscard]] constexpr Route OnCopy(bool aPlayer, Party aHitter, Source aSource, bool aGuest) noexcept
-{
-    if (aSource == Source::Hit && aHitter == Party::LocalPlayer)
-        return Route::AskOwner;
-    if (aSource == Source::WorldHit && aHitter == Party::None && !aGuest && aPlayer)
-        return Route::AskOwner;
-    return Route::Mirror;
-}
-
 [[nodiscard]] constexpr Route Of(Party aHittee, Party aHitter, Source aSource, bool aGuest = false) noexcept
 {
     if (aHittee == Party::LocalPlayer || aHittee == Party::Local)
-        return OnOwned(aHittee == Party::LocalPlayer, aHitter, aSource, aGuest);
-    return OnCopy(aHittee == Party::OtherPlayer, aHitter, aSource, aGuest);
+    {
+        if (aSource == Source::Hit && aHitter == Party::OtherPlayer)
+            return Route::Drop;
+        if (aSource == Source::WorldHit && aHitter == Party::None && aGuest && aHittee == Party::LocalPlayer)
+            return Route::Drop;
+        return Route::Apply;
+    }
+    if (aSource == Source::Hit && aHitter == Party::LocalPlayer)
+        return Route::AskOwner;
+    if (aSource == Source::WorldHit && aHitter == Party::None && !aGuest && aHittee == Party::OtherPlayer)
+        return Route::AskOwner;
+    return Route::Mirror;
 }
 } // namespace HitRules

@@ -1,6 +1,8 @@
 #pragma once
 
 #include <Effects/ActiveEffect.h>
+#include <Forms/ActorValueInfo.h>
+#include <RTTI.h>
 
 struct Actor;
 
@@ -20,3 +22,10 @@ struct ValueModifierEffect : public ActiveEffect
     char pad_0094[4]{};
 };
 static_assert(sizeof(ValueModifierEffect) == 0x98);
+
+// ValueModifierEffect 35086's value is a heal on health.
+[[nodiscard]] inline bool HealsHealth(ActiveEffect* apEffect, float aValue) noexcept
+{
+    const auto* pEffect = Cast<ValueModifierEffect>(apEffect);
+    return pEffect && pEffect->actorValueIndex == ActorValueInfo::kHealth && aValue > 0.0f;
+}

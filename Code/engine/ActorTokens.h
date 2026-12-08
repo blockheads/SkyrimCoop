@@ -1,18 +1,28 @@
 #pragma once
 
-struct Actor;
+#include <optional>
+#include <variant>
 
-// Proof, inside one hook call, of which side of an actor this game has: made only by Actor::Ask from ActorExtension's
-// copy flag. Never stored (docs/design/ownership.md, phase 5).
+struct Actor;
+class OwnedRef;
+class CopyRef;
+
+// Proof, inside one hook call, of which side of an actor this game has. Never stored (docs/design/ownership.md,
+// phase 5).
+using ActorSide = std::variant<OwnedRef, CopyRef>;
+
+// The tokens' only maker: the actor's copy flag, read once. None for no actor (or one with no extension).
+[[nodiscard]] std::optional<ActorSide> SideOf(Actor* apActor) noexcept;
 
 // This game simulates it (with or without a session).
 class OwnedRef
 {
 public:
     [[nodiscard]] Actor* operator->() const noexcept { return m_pActor; }
+    [[nodiscard]] Actor* Get() const noexcept { return m_pActor; }
 
 private:
-    friend struct Actor;
+    friend std::optional<ActorSide> SideOf(Actor* apActor) noexcept;
     explicit OwnedRef(Actor* apActor) noexcept
         : m_pActor(apActor)
     {
@@ -25,9 +35,10 @@ class CopyRef
 {
 public:
     [[nodiscard]] Actor* operator->() const noexcept { return m_pActor; }
+    [[nodiscard]] Actor* Get() const noexcept { return m_pActor; }
 
 private:
-    friend struct Actor;
+    friend std::optional<ActorSide> SideOf(Actor* apActor) noexcept;
     explicit CopyRef(Actor* apActor) noexcept
         : m_pActor(apActor)
     {

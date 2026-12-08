@@ -5,6 +5,8 @@
 #include <Combat/HitOwnership.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
+#include <GuestNpcs.h>
 #include <RTTI.h>
 #include <VersionDb.h>
 
@@ -46,10 +48,23 @@ uint64_t HookImpactFromBody(Actor** appThis, uint64_t a2, void* apContact)
     return RealImpactFromBody(appThis, a2, apContact);
 }
 
+// Actor::DoDamage (37335) on a guest's own player from its copy of the host's world hit (its relaunch of a catapult's
+// shot): the host's verdict counts, so it does no damage here.
+struct GuestsWorldHit : Hooks::Before<37335>
+{
+    static bool Hook(Actor* apThis, float, Actor* apHitter, bool)
+    {
+        const auto cHitter = HitRules::PartyOf(apHitter);
+        return apThis->formID == 0x14 && cHitter == HitRules::Party::None &&
+               HitRules::Of(HitRules::Party::LocalPlayer, cHitter, t_source, GuestNpcs::Session() != 0) == HitRules::Route::Drop;
+    }
+};
+
 Hooks::Initializer s_worldHitHooks([] {
     const HookGate cGate(__FILE__);
     HOOK_ID(38586, RealProcessHit, HookProcessHit);
     HOOK_ID(38185, RealImpactFromBody, HookImpactFromBody);
+    Hooks::Install<GuestsWorldHit>();
 });
 } // namespace
 

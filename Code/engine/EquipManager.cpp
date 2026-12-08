@@ -1,6 +1,6 @@
 #include <Interface/ItemMenuWatch.h>
 #include <EquipManager.h>
-#include <ActorTokens.h>
+#include <Hooks/Sides.h>
 #include <References.h>
 #include <WornStacks.h>
 #include <ExtraData/ExtraContainerChanges.h>
@@ -162,32 +162,33 @@ std::vector<WornStack> WornStacksOf(const Actor* apActor) noexcept
 
 // ActorEquipManager::UnequipAll 38899 from every caller (ours, the console's 22352, Papyrus Actor.UnequipAll): not
 // through its walk (16096), whose unequip can free the node it holds next (WornStacks.h).
-Hooks::TrampolineOf<38899> RealUnequipAll;
-
-void UnequipAllHook(EquipManager* apThis, Actor* apActor)
+struct UnequipAll : Hooks::Detour<38899>
 {
-    ENGINE_FUNCTION(s_unequipObject, 38901);
-    ENGINE_FUNCTION(s_leftHandSlot, 23607);
-    ENGINE_FUNCTION(s_rightHandSlot, 23608);
+    static void Hook(EquipManager* apThis, Actor* apActor)
+    {
+        ENGINE_FUNCTION(s_unequipObject, 38901);
+        ENGINE_FUNCTION(s_leftHandSlot, 23607);
+        ENGINE_FUNCTION(s_rightHandSlot, 23608);
 
-    if (!apActor)
-        return RealUnequipAll(apThis, apActor);
-    // Each unequip as UnequipAllVisitor (38942) makes it: the caller's overrides, if any, stay in force.
-    const bool cAll = WornStacks::UnequipAllThenEngine([apActor] { return WornStacksOf(apActor); },
-                                                       [apThis, apActor](const WornStack& acStack)
-                                                       {
-                                                           TESForm* pSlot = acStack.Left ? s_leftHandSlot() : s_rightHandSlot();
-                                                           s_unequipObject(apThis, apActor, acStack.pItem, acStack.pList, acStack.Count, pSlot, false, false, true, false, nullptr);
-                                                       },
-                                                       [apThis, apActor] { RealUnequipAll(apThis, apActor); });
-    if (cAll || !apActor->currentProcess)
-        return;
-    // A stack stayed worn, so 38899 is skipped: its hands' spells come off here, as it would (UnequipSpellInSlot).
-    spdlog::warn("UnequipAll {:X}: worn stacks stayed", apActor->formID);
-    for (uint32_t hand = 0; hand < 2; ++hand)
-        if (TESForm* pHeld = apActor->currentProcess->equippedObject[hand]; pHeld && pHeld->formType == FormType::Spell)
-            apThis->UnEquipSpell(apActor, pHeld, hand);
-}
+        if (!apActor)
+            return Real(apThis, apActor);
+        // Each unequip as UnequipAllVisitor (38942) makes it: the caller's overrides, if any, stay in force.
+        const bool cAll = WornStacks::UnequipAllThenEngine([apActor] { return WornStacksOf(apActor); },
+                                                           [apThis, apActor](const WornStack& acStack)
+                                                           {
+                                                               TESForm* pSlot = acStack.Left ? s_leftHandSlot() : s_rightHandSlot();
+                                                               s_unequipObject(apThis, apActor, acStack.pItem, acStack.pList, acStack.Count, pSlot, false, false, true, false, nullptr);
+                                                           },
+                                                           [apThis, apActor] { Real(apThis, apActor); });
+        if (cAll || !apActor->currentProcess)
+            return;
+        // A stack stayed worn, so 38899 is skipped: its hands' spells come off here, as it would (UnequipSpellInSlot).
+        spdlog::warn("UnequipAll {:X}: worn stacks stayed", apActor->formID);
+        for (uint32_t hand = 0; hand < 2; ++hand)
+            if (TESForm* pHeld = apActor->currentProcess->equippedObject[hand]; pHeld && pHeld->formType == FormType::Spell)
+                apThis->UnEquipSpell(apActor, pHeld, hand);
+    }
+};
 
 // The owner's change, for the other games.
 void PostItemChange(OwnedRef aOwned, const TESForm* apItem, const EquipData& acData, bool aUnequip)
@@ -226,180 +227,97 @@ void PostShoutChange(OwnedRef aOwned, const TESForm* apShout, bool aUnequip)
     World::Post(evt);
 }
 
-// A copy holds the spells and shouts its owner holds: only our calls pass (ScopedEquipOverride), its engine's would differ.
-bool CopyTakesOurs(CopyRef) noexcept
+// No actor: refused, as the engine's workers read it unchecked (38929 reads +0xCC).
+template <uint32_t Id, class Data> struct NoActor : Hooks::Before<Id>
 {
-    return ScopedEquipOverride::IsOverriden();
-}
+    static bool Hook(EquipManager*, Actor* apActor, TESForm*, Data*) { return !apActor; }
+};
 
-// Each pair answers whether Skyrim's own call runs, one overload per side.
-struct Equip
+// Each change of this game's actor is sent for its copies, but none queued. Not a consumable (a copy's game would use
+// it up twice).
+struct Equip : Hooks::OnOwned<38929>
 {
-    // A copy wears what its owner wears: only our calls pass (ScopedEquipOverride); its own engine's choices would differ.
-    static bool On(CopyRef aCopy, const TESForm* apItem, const EquipData*) noexcept
-    {
-        const bool cOurs = ScopedEquipOverride::IsOverriden();
-        spdlog::info("Copy {:X} equip {:X}: {}", aCopy->formID, apItem->formID, cOurs ? "ours" : "the engine's, refused");
-        return cOurs;
-    }
-    // This game decides, so its change is sent; not a consumable (a copy's game would use it up twice) nor a queued one.
-    static bool On(OwnedRef aOwned, const TESForm* apItem, const EquipData* apData) noexcept
+    static void* Hook(EquipManager* apThis, OwnedRef aOwned, TESForm* apItem, EquipData* apData)
     {
         if (!apItem->IsConsumable() && !apData->bQueueEquip)
             PostItemChange(aOwned, apItem, *apData, false);
-        return true;
+        const ScopedUnequipOverride _;
+        return Real(apThis, aOwned.Get(), apItem, apData);
     }
 };
 
-Hooks::TrampolineOf<38929> RealEquip;
-
-void* EquipHook(EquipManager* apThis, Actor* apActor, TESForm* apItem, EquipData* apData)
+// Not one inside our equip (that equip is sent).
+struct UnEquip : Hooks::OnOwned<38934>
 {
-    if (!apActor || !apActor->Ask<Equip>(apItem, apData))
-        return nullptr;
-
-    const ScopedUnequipOverride _;
-
-    return RealEquip(apThis, apActor, apItem, apData);
-}
-
-struct UnEquip
-{
-    // A copy takes off what its owner does (ours), and an item that leaves it: refused, the game would retry forever.
-    static bool On(CopyRef aCopy, const TESForm* apItem, const EquipData*) noexcept
-    {
-        const bool cRemoved = ScopedInventoryOverride::IsOverriden() || ScopedItemRemovalOverride::IsOverriden();
-        spdlog::info("Copy {:X} unequip {:X}: {}", aCopy->formID, apItem->formID,
-                     ScopedEquipOverride::IsOverriden() ? "ours" : cRemoved ? "ours (item removed)" : "the engine's, refused");
-        return ScopedEquipOverride::IsOverriden() || cRemoved;
-    }
-    // This game decides, so its change is sent; not one inside our equip (that equip is sent) nor a queued one.
-    static bool On(OwnedRef aOwned, const TESForm* apItem, const EquipData* apData) noexcept
+    static void* Hook(EquipManager* apThis, OwnedRef aOwned, TESForm* apItem, EquipData* apData)
     {
         if (!ScopedUnequipOverride::IsOverriden() && !apData->bQueueEquip)
             PostItemChange(aOwned, apItem, *apData, true);
-        return true;
+        spdlog::debug("UnEquipHook, actor: {:X}", aOwned->formID);
+        const ItemMenuWatch::Change cChange(aOwned.Get()); // its unequip can merge and free a worn list (16067)
+        return Real(apThis, aOwned.Get(), apItem, apData);
     }
 };
 
-Hooks::TrampolineOf<38934> RealUnEquip;
-
-void* UnEquipHook(EquipManager* apThis, Actor* apActor, TESForm* apItem, EquipData* apData)
+struct EquipSpell : Hooks::OnOwned<38928>
 {
-    if (!apActor || !apActor->Ask<UnEquip>(apItem, apData))
-        return nullptr;
-
-    spdlog::debug("UnEquipHook, actor: {:X}", apActor->formID);
-    const ItemMenuWatch::Change cChange(apActor); // its unequip can merge and free a worn list (16067)
-    return RealUnEquip(apThis, apActor, apItem, apData);
-}
-
-struct EquipSpell
-{
-    // A copy's hands follow its owner's (CopyTakesOurs).
-    static bool On(CopyRef aCopy, const TESForm*, const MagicEquipData*) noexcept { return CopyTakesOurs(aCopy); }
-    // This game decides, so its spell is sent for the copies; not a queued one.
-    static bool On(OwnedRef aOwned, const TESForm* apSpell, const MagicEquipData* apData) noexcept
+    static void* Hook(EquipManager* apThis, OwnedRef aOwned, TESForm* apSpell, MagicEquipData* apData)
     {
         if (!apData->bQueueEquip)
             PostSpellChange(aOwned, apSpell, *apData, false);
-        return true;
+        const ScopedUnequipOverride _;
+        return Real(apThis, aOwned.Get(), apSpell, apData);
     }
 };
 
-Hooks::TrampolineOf<38928> RealEquipSpell;
-
-void* EquipSpellHook(EquipManager* apThis, Actor* apActor, TESForm* apSpell, MagicEquipData* apData)
+struct UnEquipSpell : Hooks::OnOwned<38933>
 {
-    if (!apActor || !apActor->Ask<EquipSpell>(apSpell, apData))
-        return nullptr;
-
-    const ScopedUnequipOverride _;
-
-    return RealEquipSpell(apThis, apActor, apSpell, apData);
-}
-
-struct UnEquipSpell
-{
-    // A copy's hands follow its owner's (CopyTakesOurs).
-    static bool On(CopyRef aCopy, const TESForm*, const MagicEquipData*) noexcept { return CopyTakesOurs(aCopy); }
-    // This game decides, so its change is sent; not one inside our equip (that equip is sent) nor a queued one.
-    static bool On(OwnedRef aOwned, const TESForm* apSpell, const MagicEquipData* apData) noexcept
+    static void* Hook(EquipManager* apThis, OwnedRef aOwned, TESForm* apSpell, MagicEquipData* apData)
     {
         if (!ScopedUnequipOverride::IsOverriden() && !apData->bQueueEquip)
             PostSpellChange(aOwned, apSpell, *apData, true);
-        return true;
+        return Real(apThis, aOwned.Get(), apSpell, apData);
     }
 };
 
-Hooks::TrampolineOf<38933> RealUnEquipSpell;
-
-void* UnEquipSpellHook(EquipManager* apThis, Actor* apActor, TESForm* apSpell, MagicEquipData* apData)
+// Every shout, as ShoutEquipData's queue flag is not known.
+struct EquipShout : Hooks::OnOwned<38930>
 {
-    if (!apActor || !apActor->Ask<UnEquipSpell>(apSpell, apData))
-        return nullptr;
-
-    return RealUnEquipSpell(apThis, apActor, apSpell, apData);
-}
-
-struct EquipShout
-{
-    // A copy's hands follow its owner's (CopyTakesOurs).
-    static bool On(CopyRef aCopy, const TESForm*) noexcept { return CopyTakesOurs(aCopy); }
-    // This game decides, so its shout is sent; all of them, as ShoutEquipData's queue flag is not known.
-    static bool On(OwnedRef aOwned, const TESForm* apShout) noexcept
+    static void* Hook(EquipManager* apThis, OwnedRef aOwned, TESForm* apShout, ShoutEquipData* apData)
     {
         PostShoutChange(aOwned, apShout, false);
-        return true;
+        const ScopedUnequipOverride _;
+        return Real(apThis, aOwned.Get(), apShout, apData);
     }
 };
 
-Hooks::TrampolineOf<38930> RealEquipShout;
-
-void* EquipShoutHook(EquipManager* apThis, Actor* apActor, TESForm* apShout, ShoutEquipData* apData)
+struct UnEquipShout : Hooks::OnOwned<38935>
 {
-    if (!apActor || !apActor->Ask<EquipShout>(apShout))
-        return nullptr;
-
-    const ScopedUnequipOverride _;
-
-    return RealEquipShout(apThis, apActor, apShout, apData);
-}
-
-struct UnEquipShout
-{
-    // A copy's hands follow its owner's (CopyTakesOurs).
-    static bool On(CopyRef aCopy, const TESForm*) noexcept { return CopyTakesOurs(aCopy); }
-    // This game decides, so its change is sent; not one inside our equip (that equip is sent).
-    static bool On(OwnedRef aOwned, const TESForm* apShout) noexcept
+    static void* Hook(EquipManager* apThis, OwnedRef aOwned, TESForm* apShout, ShoutEquipData* apData)
     {
         if (!ScopedUnequipOverride::IsOverriden())
             PostShoutChange(aOwned, apShout, true);
-        return true;
+        return Real(apThis, aOwned.Get(), apShout, apData);
     }
 };
-
-Hooks::TrampolineOf<38935> RealUnEquipShout;
-
-void* UnEquipShoutHook(EquipManager* apThis, Actor* apActor, TESForm* apShout, ShoutEquipData* apData)
-{
-    if (!apActor || !apActor->Ask<UnEquipShout>(apShout))
-        return nullptr;
-
-    return RealUnEquipShout(apThis, apActor, apShout, apData);
-}
 
 Hooks::Initializer s_equipmentHooks(
     []
     {
         const HookGate cGate(__FILE__);
 
-        HOOK_ID(38929, RealEquip, EquipHook);
-        HOOK_ID(38934, RealUnEquip, UnEquipHook);
-        HOOK_ID(38928, RealEquipSpell, EquipSpellHook);
-        HOOK_ID(38933, RealUnEquipSpell, UnEquipSpellHook);
-        HOOK_ID(38930, RealEquipShout, EquipShoutHook);
-        HOOK_ID(38935, RealUnEquipShout, UnEquipShoutHook);
-        HOOK_ID(38899, RealUnequipAll, UnequipAllHook); // ActorEquipManager::UnequipAll(this, actor)
+        Hooks::Install<NoActor<38929, EquipData>>();
+        Hooks::Install<NoActor<38934, EquipData>>();
+        Hooks::Install<NoActor<38928, MagicEquipData>>();
+        Hooks::Install<NoActor<38933, MagicEquipData>>();
+        Hooks::Install<NoActor<38930, ShoutEquipData>>();
+        Hooks::Install<NoActor<38935, ShoutEquipData>>();
+        Hooks::Install<Equip>();
+        Hooks::Install<UnEquip>();
+        Hooks::Install<EquipSpell>();
+        Hooks::Install<UnEquipSpell>();
+        Hooks::Install<EquipShout>();
+        Hooks::Install<UnEquipShout>();
+        Hooks::Install<UnequipAll>(); // ActorEquipManager::UnequipAll(this, actor)
     });
 } // namespace
