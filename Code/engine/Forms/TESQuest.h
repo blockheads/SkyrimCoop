@@ -152,14 +152,7 @@ struct TESQuest : BGSStoryManagerTreeForm
     // started with the game has no lines (TESTopicInfo forms) until then. A topic's loaded ones are kept.
     void LoadDialogue() noexcept;
 
-
-    void Disable() { flags &= ~Flags::Enabled; }
-
-    [[nodiscard]] bool IsEnabled() const { return flags & Flags::Enabled; }
-    [[nodiscard]] bool IsActive() const { return flags & Flags::Active; }
     [[nodiscard]] bool IsStopped() const { return (flags & (Flags::Enabled | Flags::StageWait)) == 0; } // & 0x81
-    // Running, not waiting on a stage: as TESTopic's line lookup (25544) asks of a topic's quest.
-    [[nodiscard]] bool IsRunning() const { return (flags & Flags::Enabled) && !(flags & Flags::StageWait); }
 
     bool SetStage(uint16_t stage);
     // SetStage with each stage item's fragment skipped, as the VM skips an item without one (a guest

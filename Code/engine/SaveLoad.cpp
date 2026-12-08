@@ -3,7 +3,6 @@
 
 #include <Forms/TESForm.h>
 
-#include <core/World.h>
 
 #include <core/FormIds.h>
 #include <HookSwitch.h>

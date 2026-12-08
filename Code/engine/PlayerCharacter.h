@@ -80,32 +80,6 @@ struct Skills
         }
     }
 
-    static const char* GetSkillString(Skill aSkill) noexcept
-    {
-        switch (aSkill)
-        {
-        case kOneHanded: return "One-handed";
-        case kTwoHanded: return "Two-handed";
-        case kArchery: return "Archery";
-        case kBlock: return "Block";
-        case kSmithing: return "Smithing";
-        case kHeavyArmor: return "Heavy armor";
-        case kLightArmor: return "Light armor";
-        case kPickpocket: return "Pickpocket";
-        case kLockpicking: return "Lockpicking";
-        case kSneak: return "Sneak";
-        case kAlchemy: return "Alchemy";
-        case kSpeech: return "Speech";
-        case kAlteration: return "Alteration";
-        case kConjuration: return "Conjuration";
-        case kDestruction: return "Destruction";
-        case kIllusion: return "Illusion";
-        case kRestoration: return "Restoration";
-        case kEnchanting: return "Enchanting";
-        default: return "UNKNOWN";
-        }
-    }
-
     struct SkillData
     {
         float level;

@@ -1,5 +1,5 @@
 #include <Utils.h>
-#include <core/World.h>
+#include <core/SessionIds.h>
 #include <Structs/ScriptValue.h>
 #include <Actor.h>
 #include <VersionDb.h>

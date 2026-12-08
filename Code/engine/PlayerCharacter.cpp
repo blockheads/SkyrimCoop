@@ -17,7 +17,6 @@
 #include <core/DifficultyChangeEvent.h>
 #include <core/PlayerTravelQueuedEvent.h>
 #include <Papyrus/GuestScripts.h>
-#include <core/TransportService.h>
 
 #include <core/World.h>
 
@@ -36,7 +35,6 @@
 #include <Forms/TESWorldSpace.h>
 #include <Interface/UI.h>
 
-#include <core/FormIds.h>
 
 #include <atomic>
 #include <bit>

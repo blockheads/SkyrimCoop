@@ -5,7 +5,6 @@
 #include <Memory.h>
 #include <animation/GraphReference.h>
 #include <animation/ActorStateRules.h>
-#include <animation/ReplayState.h>
 #include <Havok/AnimationGraphState.h>
 #include <atomic>
 #include <cstring>
@@ -19,20 +18,12 @@
 #include <GuestNpcs.h>
 #include <ExtraData/ExtraOwnership.h>
 
-#include <core/World.h>
-#include <physics/BodyService.h>
 #include <Bridges/PapyrusService.h>
-#include <world/ActivateEvent.h>
 #include <Papyrus/GuestScripts.h>
-#include <items/InventoryChangeEvent.h>
-#include <animation/ScriptAnimationEvent.h>
-#include <world/LockChangeEvent.h>
 #include <world/LockRow.h>
 #include <ContainerCount.h>
-#include <characters/ReferenceJumpEvent.h>
 
 #include <ExtraData/ExtraContainerChanges.h>
-#include <items/ContainerTransfers.h>
 #include <Interface/ItemMenuWatch.h>
 #include <Interface/UI.h>
 #include <ExtraData/ExtraDataList.h>

@@ -5,8 +5,6 @@
 #include <source_location>
 #include <string_view>
 #include <RTTI.h>
-#include <core/ScriptValues.h>
-#include <core/SessionIds.h>
 
 struct TESForm;
 

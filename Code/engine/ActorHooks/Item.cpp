@@ -6,7 +6,6 @@
 #include <Havok/Ragdoll.h>
 
 #include <Papyrus/GuestScripts.h>
-#include <items/InventoryChangeEvent.h>
 #include <items/WornResetEvent.h>
 #include <items/LooseItemEvents.h>
 #include <items/Overrides.h>

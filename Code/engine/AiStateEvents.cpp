@@ -9,13 +9,11 @@
 #include <Combat/CombatController.h>
 #include <Combat/CombatGroup.h>
 #include <CopyCombatGroups.h>
-#include <crime/DetectionRules.h>
 #include <actorstate/AiStateChangeEvent.h>
 #include <Events/EventDispatcher.h>
 #include <Events.h>
 #include <PlayerCharacter.h>
 #include <core/World.h>
-#include <core/WorldGate.h>
 
 #include <atomic>
 #include <mutex>

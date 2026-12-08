@@ -12,10 +12,8 @@ struct ExtraDataList
     static ExtraDataList* New() noexcept;
 
     bool Contains(ExtraDataType aType) const;
-    void Set(ExtraDataType aType, bool aSet);
 
     bool Add(ExtraDataType aType, BSExtraData* apNewData);
-    bool Remove(ExtraDataType aType, BSExtraData* apNewData);
     // Removes and frees the entry of that type, as the engine does (12354).
     void RemoveByType(ExtraDataType aType) noexcept;
 

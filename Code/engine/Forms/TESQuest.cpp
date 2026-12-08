@@ -3,13 +3,11 @@
 
 #include <Bridges/PapyrusService.h>
 
-#include <items/Overrides.h>
 #include <Events/EventDispatcher.h>
 #include <Forms/BGSBaseAlias.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Sides.h>
-#include <core/World.h>
 #include <VersionDb.h>
 #include <HookSwitch.h>
 #include <ScopedSet.h>

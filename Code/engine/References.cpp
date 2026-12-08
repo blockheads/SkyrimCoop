@@ -11,7 +11,6 @@
 #include <Misc/GameVM.h>
 
 #include <TES.h>
-#include <items/Overrides.h>
 #include <AI/AIProcess.h>
 #include <CopyPackage.h>
 #include <Magic/MagicCaster.h>

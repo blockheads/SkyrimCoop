@@ -3,14 +3,11 @@
 #include <Interface/ItemMenuWatch.h>
 #include <animation/ActorMediator.h>
 #include <Animation/TESActionData.h>
-#include <animation/ReplayState.h>
-#include <animation/ActorStateRules.h>
 #include <animation/GraphReference.h>
 #include <BSAnimationGraphManager.h>
 #include <CrashHandler.h>
 #include <HookSwitch.h>
 #include <BSCore/LockOrder.h>
-#include <core/EngineNames.h>
 #include <References.h>
 #include <characters/ActorPools.h>
 #include <EquipManager.h>
@@ -22,7 +19,6 @@
 #include <Havok/bhkCollision.h>
 #include <Havok/Ragdoll.h>
 #include <movement/BodiesLayer.h>
-#include <movement/CopyStep.h>
 #include <Combat/WorldHits.h>
 #include <Misc/GameVM.h>
 #include <DefaultObjectManager.h>
@@ -35,17 +31,8 @@
 #include <Forms/TESLevItem.h>
 #include <Combat/CombatController.h>
 
-#include <actorstate/HealthChangeEvent.h>
 #include <characters/ActorDeathChangeEvent.h>
 #include <Papyrus/GuestScripts.h>
-#include <items/InventoryChangeEvent.h>
-#include <items/WornResetEvent.h>
-#include <items/LooseItemEvents.h>
-#include <mounts/MountEvent.h>
-#include <mounts/DismountEvent.h>
-#include <mounts/BoardEvent.h>
-#include <dialogue/DialogueEvent.h>
-#include <combat/HitEvent.h>
 #include <Combat/HitOwnership.h>
 #include <Combat/PartyAggro.h>
 #include <magic/RemoveSpellEvent.h>
@@ -54,11 +41,7 @@
 #include <GuestNpcs.h>
 #include <characters/NpcHeldEvent.h>
 #include <core/World.h>
-#include <ports/IActorBridge.h>
-#include <world/ActivatePrompts.h>
-#include <dialogue/SpeakerUpdate.h>
 #include <Bridges/PapyrusService.h>
-#include <death/DeathDrops.h>
 
 #include <Forms/ActorValueInfo.h>
 #include <Forms/TESRace.h>
@@ -69,7 +52,6 @@
 #include <ExtraData/ExtraCount.h>
 #include <Misc/ActorKnowledge.h>
 #include <Crime.h>
-#include <crime/DetectionRules.h>
 
 #include <ExtraData/ExtraDataList.h>
 #include <ExtraData/ExtraInteraction.h>

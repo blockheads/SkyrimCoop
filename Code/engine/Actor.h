@@ -1,6 +1,5 @@
 #pragma once
 
-#include <combat/ActorUpkeep.h>
 #include <Events.h>
 #include <TESObjectREFR.h>
 
@@ -185,7 +184,6 @@ struct Actor : TESObjectREFR
     virtual void sub_127();
 
     // Real functions
-    void DualCastSpell(TESObjectREFR* apDesiredTarget) noexcept;
     void InterruptCast(bool abRefund) noexcept;
 
     // Casting
@@ -398,7 +396,6 @@ struct Actor : TESObjectREFR
 
     bool IsMount() const noexcept { return flags2 & ActorFlags::IS_A_MOUNT; }
 
-    bool IsEssential() const noexcept { return flags2 & ActorFlags::IS_ESSENTIAL; }
     void SetEssential(bool aSetEssential) noexcept
     {
         if (aSetEssential)
@@ -407,7 +404,6 @@ struct Actor : TESObjectREFR
             flags2 &= ~ActorFlags::IS_ESSENTIAL;
     }
 
-    bool IsCommandedActor() const noexcept { return flags2 & ActorFlags::IS_COMMANDED_ACTOR; }
     bool IsAngryWithPlayer() const noexcept { return flags2 & ActorFlags::ANGRY_WITH_PLAYER; }
 
 public:

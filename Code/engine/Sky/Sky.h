@@ -30,7 +30,6 @@ struct Sky
 
     static Sky* Get() noexcept;
 
-    static bool s_shouldUpdateWeather;
     // A guest's held weather (GuestEngine::HoldWeather): its override never ages out, refreshed as 26231 starts.
     static inline TESWeather* s_pHeldWeather = nullptr;
     // The weather a script or the console set (26241, 26243: their only callers but the map's), until the player's
@@ -60,8 +59,6 @@ struct Sky
     float currentWeatherPct{};       // 1B8 the fade's progress
     uint8_t unk1BC[0x2C8 - 0x1BC]{};
 };
-
-inline bool Sky::s_shouldUpdateWeather = true;
 
 static_assert(offsetof(Sky, pClimate) == 0x40);
 static_assert(offsetof(Sky, pCurrentWeather) == 0x48);
