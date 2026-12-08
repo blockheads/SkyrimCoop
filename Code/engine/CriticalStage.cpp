@@ -12,17 +12,8 @@
 #include <Functions/Core.h>
 #include <Functions/Misc.h>
 
-// Actor::SetCriticalStage (37615): the Papyrus native's and the console's; the ash pile scripts reach it on death.
 namespace
 {
-Hooks::TrampolineOf<37615> RealSetCriticalStage;
-} // namespace
-
-// PlayerCharacter::ShowFirstPersonRoot (40476): the camera's switch of the two roots' kHidden.
-namespace
-{
-Hooks::TrampolineOf<40476> RealShowFirstPersonRoot;
-
 // This game's player died to an ash or goo end: its third-person root kept hidden until it lives again.
 std::atomic_bool s_ashDead{false};
 
@@ -38,6 +29,9 @@ void KeepBodyHidden(PlayerCharacter& aPlayer) noexcept
         pBody->flags |= NiAVObject::kHidden;
 }
 
+// PlayerCharacter::ShowFirstPersonRoot (40476): the camera's switch of the two roots' kHidden.
+Hooks::TrampolineOf<40476> RealShowFirstPersonRoot;
+
 void HookShowFirstPersonRoot(PlayerCharacter* apPlayer, bool aFirstPerson)
 {
     RealShowFirstPersonRoot(apPlayer, aFirstPerson);
@@ -46,19 +40,10 @@ void HookShowFirstPersonRoot(PlayerCharacter* apPlayer, bool aFirstPerson)
     if (apPlayer && !s_shouldUseTaskQueue.Get()())
         KeepBodyHidden(*apPlayer);
 }
-} // namespace
 
-void CriticalStage::ShowPlayerBody() noexcept
-{
-    PlayerCharacter* pPlayer = PlayerCharacter::Get();
-    PlayerCamera* pCamera = PlayerCamera::Get();
-    // The roots as the camera has them (40476 queues itself off the main thread).
-    if (s_ashDead.exchange(false) && pPlayer && pCamera)
-        RealShowFirstPersonRoot(pPlayer, pCamera->IsFirstPerson());
-}
+// Actor::SetCriticalStage (37615): the Papyrus native's and the console's; the ash pile scripts reach it on death.
+Hooks::TrampolineOf<37615> RealSetCriticalStage;
 
-namespace
-{
 void HookSetCriticalStage(Actor* apActor, uint32_t aStage)
 {
     const bool cPlayer = apActor == PlayerCharacter::Get();
@@ -75,11 +60,8 @@ void HookSetCriticalStage(Actor* apActor, uint32_t aStage)
     }
     RealSetCriticalStage(apActor, aStage);
 }
-} // namespace
 
 // Papyrus Actor.AttachAshPile (54655): queues the functor that places the pile at the actor.
-namespace
-{
 Hooks::TrampolineOf<54655> RealAttachAshPile;
 
 void HookAttachAshPile(void* apVm, uint32_t aStackId, Actor* apActor, TESForm* apPile)
@@ -99,3 +81,12 @@ Hooks::Initializer s_criticalStageHooks([] {
     HOOK_ID(40476, RealShowFirstPersonRoot, HookShowFirstPersonRoot);
 });
 } // namespace
+
+void CriticalStage::ShowPlayerBody() noexcept
+{
+    PlayerCharacter* pPlayer = PlayerCharacter::Get();
+    PlayerCamera* pCamera = PlayerCamera::Get();
+    // The roots as the camera has them (40476 queues itself off the main thread).
+    if (s_ashDead.exchange(false) && pPlayer && pCamera)
+        RealShowFirstPersonRoot(pPlayer, pCamera->IsFirstPerson());
+}

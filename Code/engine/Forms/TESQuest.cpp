@@ -117,12 +117,12 @@ struct StageItemCallback // NOLINT(cppcoreguidelines-virtual-class-destructor): 
     virtual void Run() = 0;
 };
 
+// Set while SetStageWithoutFragments runs: the stage's events are sent on this thread (25260).
+thread_local bool s_skipFragments = false;
+
 // The Papyrus VM's TESQuestStageEvent sink (53987): runs the item's fragment, then its callback; an item
 // without a fragment gets the callback at once.
 Hooks::TrampolineOf<53987> RealQuestStageEventSink;
-
-// Set while SetStageWithoutFragments runs: the stage's events are sent on this thread (25260).
-thread_local bool s_skipFragments = false;
 
 uint32_t HookQuestStageEventSink(void* apThis, const TESQuestStageEvent* apEvent, void* apSource)
 {
@@ -134,16 +134,7 @@ uint32_t HookQuestStageEventSink(void* apThis, const TESQuestStageEvent* apEvent
     }
     return RealQuestStageEventSink(apThis, apEvent, apSource);
 }
-} // namespace
 
-bool TESQuest::SetStageWithoutFragments(uint16_t aStage) noexcept
-{
-    const ScopedSet cScope(s_skipFragments, true);
-    return SetStage(aStage);
-}
-
-namespace
-{
 Hooks::Initializer s_questInitHooks(
     []
     {
@@ -151,3 +142,9 @@ Hooks::Initializer s_questInitHooks(
         HOOK_ID(53987, RealQuestStageEventSink, HookQuestStageEventSink);
     });
 } // namespace
+
+bool TESQuest::SetStageWithoutFragments(uint16_t aStage) noexcept
+{
+    const ScopedSet cScope(s_skipFragments, true);
+    return SetStage(aStage);
+}

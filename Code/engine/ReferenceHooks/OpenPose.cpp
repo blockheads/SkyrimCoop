@@ -25,9 +25,6 @@ bool NiControllerSequence::Deactivate() noexcept
 
 namespace
 {
-// TESObjectREFR::PlayAnimation_Impl (14297): void (ref, manager, to, from, snap), CommonLibSSE-NG and IDA.
-Hooks::TrampolineOf<14297> RealPlayAnimation;
-
 // `to` at its end key: Update (72460) starts it at time + offset, clamped to the end (72474).
 void PoseAtEnd(TESObjectREFR& aRef, NiControllerSequence& aTo) noexcept
 {
@@ -42,6 +39,9 @@ void PoseAtEnd(TESObjectREFR& aRef, NiControllerSequence& aTo) noexcept
     ENGINE_FUNCTION(s_updateCollision, 78383);
     s_updateCollision.Get()(p3D, true);
 }
+
+// TESObjectREFR::PlayAnimation_Impl (14297): void (ref, manager, to, from, snap), CommonLibSSE-NG and IDA.
+Hooks::TrampolineOf<14297> RealPlayAnimation;
 
 void HookPlayAnimation(TESObjectREFR* apRef, void* apManager, NiControllerSequence* apTo, NiControllerSequence* apFrom, bool aSnap)
 {

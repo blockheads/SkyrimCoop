@@ -36,12 +36,9 @@ bool HookSaveImpl(BGSSaveLoadManager* apManager, int32_t aDevice, uint32_t aOutp
     }
     return RealSaveImpl(apManager, aDevice, aOutputStats, apName);
 }
-} // namespace
 
 // BSWin32SaveDataSystemUtility's write of a save's file (109353, vfunc 0x68): on the main thread for a menu save, on
 // the save thread for a quicksave or autosave. When it returns the .ess is in place under the save's name.
-namespace
-{
 Hooks::TrampolineOf<109353> RealWriteSaveFile;
 
 void* HookWriteSaveFile(void* apUtility, BGSSaveLoadFile** appFile, void* apRequest)

@@ -17,11 +17,11 @@
 
 namespace
 {
+thread_local bool t_fromRequest = false;
+
 // The VM's sink on TESTrapHitEvent (53999): OnTrapHitStart, OnTrapHitStop, OnTrapHit on the trap's scripts. Raised in
 // the physics step.
 Hooks::TrampolineOf<53999> RealTrapHitSink;
-
-thread_local bool t_fromRequest = false;
 
 uint32_t HookTrapHitSink(void* apThis, const TESTrapHitEvent* apEvent, void* apSource)
 {

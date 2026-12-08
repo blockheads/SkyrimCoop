@@ -12,8 +12,6 @@
 
 namespace
 {
-Hooks::TrampolineOf<77850> RealUpdatePhysicsTimes;
-
 constexpr float cLongestStep = 1.f / 60.f; // the step Skyrim's physics is tuned to
 
 float& SettingFloat(Setting& aSetting) noexcept
@@ -22,6 +20,8 @@ float& SettingFloat(Setting& aSetting) noexcept
 }
 
 // UpdateTimeManager's call (77850): sets this frame's step from fMaxTime(Complex) and the time to simulate.
+Hooks::TrampolineOf<77850> RealUpdatePhysicsTimes;
+
 void HookUpdatePhysicsTimes(float aSeconds, bool aComplex, bool aVats)
 {
     POINTER_SKYRIMSE(Setting, s_maxTime, 389102);        // fMaxTime:HAVOK

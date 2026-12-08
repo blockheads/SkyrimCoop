@@ -491,6 +491,62 @@ Hooks::Initializer s_dialogueHooks(
         HOOK_ID(35303, RealAddTopic, HookAddTopic);
         HOOK_ID(35272, RealMenuOpenClose, HookMenuOpenClose);
     });
+
+// The dialogue menu's SWF while it is open (docs/re/systems/dialogue.md, "The highlight").
+GFxMovie* DialogueMovie() noexcept
+{
+    UI* pUI = UI::Get();
+    const IMenu* pMenu = pUI && pUI->GetMenuOpen(kDialogueMenu) ? pUI->FindMenuByName(kDialogueMenu) : nullptr;
+    return pMenu ? pMenu->uiMovie : nullptr;
+}
+
+std::optional<double> ReadNumber(const GFxMovie& acMovie, const char* acpPath) noexcept
+{
+    GFxValue value{};
+    if (!acMovie.GetVariable(&value, acpPath) || (value.type & GFxValue::kTypeMask) != GFxValue::kNumber)
+        return std::nullopt;
+    return value.value.number;
+}
+
+std::optional<double> MenuState(const GFxMovie* apMovie) noexcept
+{
+    return apMovie ? ReadNumber(*apMovie, "_root.DialogueMenu_mc.eMenuState") : std::nullopt;
+}
+
+// No timer id (iAllowProgressTimerID, setInterval's): the SWF never had a voice ready.
+DialogueMenuPolicy::PickLock PickLockOf(const GFxMovie* apMovie) noexcept
+{
+    GFxValue value{};
+    const bool cAllowProgress = apMovie && apMovie->GetVariable(&value, "_root.DialogueMenu_mc.bAllowProgress") &&
+                                (value.type & GFxValue::kTypeMask) == GFxValue::kBoolean && value.value.boolean;
+    const bool cArmed = apMovie && ReadNumber(*apMovie, "_root.DialogueMenu_mc.iAllowProgressTimerID").has_value();
+    return DialogueMenuPolicy::PickLockOf(cAllowProgress, cArmed, s_pickedSinceVoiceReady);
+}
+
+GFxValue Number(double aValue) noexcept
+{
+    GFxValue value{};
+    value.type = GFxValue::kNumber;
+    value.value.number = aValue;
+    return value;
+}
+
+GFxValue Boolean(bool aValue) noexcept
+{
+    GFxValue value{};
+    value.type = GFxValue::kBoolean;
+    value.value.boolean = aValue;
+    return value;
+}
+
+// The list's rows ignore a rollover while it animates (BSScrollingList.as, bListAnimating): held as RolloverHold says.
+DialogueMenuPolicy::RolloverHold s_rolloverHold;
+
+std::optional<std::pair<float, float>> CursorAt() noexcept
+{
+    const MenuCursor* pCursor = MenuCursor::Get();
+    return pCursor ? std::optional(std::pair{pCursor->cursorPosX, pCursor->cursorPosY}) : std::nullopt;
+}
 } // namespace
 
 DialogueBridge::DialogueBridge() noexcept = default;
@@ -714,65 +770,6 @@ void DialogueBridge::SkipLine() noexcept
     if (MenuTopicManager* pManager = Conversation())
         pManager->SkipLine();
 }
-
-namespace
-{
-// The dialogue menu's SWF while it is open (docs/re/systems/dialogue.md, "The highlight").
-GFxMovie* DialogueMovie() noexcept
-{
-    UI* pUI = UI::Get();
-    const IMenu* pMenu = pUI && pUI->GetMenuOpen(kDialogueMenu) ? pUI->FindMenuByName(kDialogueMenu) : nullptr;
-    return pMenu ? pMenu->uiMovie : nullptr;
-}
-
-std::optional<double> ReadNumber(const GFxMovie& acMovie, const char* acpPath) noexcept
-{
-    GFxValue value{};
-    if (!acMovie.GetVariable(&value, acpPath) || (value.type & GFxValue::kTypeMask) != GFxValue::kNumber)
-        return std::nullopt;
-    return value.value.number;
-}
-
-std::optional<double> MenuState(const GFxMovie* apMovie) noexcept
-{
-    return apMovie ? ReadNumber(*apMovie, "_root.DialogueMenu_mc.eMenuState") : std::nullopt;
-}
-
-// No timer id (iAllowProgressTimerID, setInterval's): the SWF never had a voice ready.
-DialogueMenuPolicy::PickLock PickLockOf(const GFxMovie* apMovie) noexcept
-{
-    GFxValue value{};
-    const bool cAllowProgress = apMovie && apMovie->GetVariable(&value, "_root.DialogueMenu_mc.bAllowProgress") &&
-                                (value.type & GFxValue::kTypeMask) == GFxValue::kBoolean && value.value.boolean;
-    const bool cArmed = apMovie && ReadNumber(*apMovie, "_root.DialogueMenu_mc.iAllowProgressTimerID").has_value();
-    return DialogueMenuPolicy::PickLockOf(cAllowProgress, cArmed, s_pickedSinceVoiceReady);
-}
-
-GFxValue Number(double aValue) noexcept
-{
-    GFxValue value{};
-    value.type = GFxValue::kNumber;
-    value.value.number = aValue;
-    return value;
-}
-
-GFxValue Boolean(bool aValue) noexcept
-{
-    GFxValue value{};
-    value.type = GFxValue::kBoolean;
-    value.value.boolean = aValue;
-    return value;
-}
-
-// The list's rows ignore a rollover while it animates (BSScrollingList.as, bListAnimating): held as RolloverHold says.
-DialogueMenuPolicy::RolloverHold s_rolloverHold;
-
-std::optional<std::pair<float, float>> CursorAt() noexcept
-{
-    const MenuCursor* pCursor = MenuCursor::Get();
-    return pCursor ? std::optional(std::pair{pCursor->cursorPosX, pCursor->cursorPosY}) : std::nullopt;
-}
-} // namespace
 
 std::optional<uint32_t> DialogueBridge::GetHighlight() const noexcept
 {

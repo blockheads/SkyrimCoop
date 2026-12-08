@@ -132,9 +132,10 @@ uintptr_t HasPlayerModel(PlayerCharacter* apPlayer)
     return apPlayer->GetNiNode() || MapRuns();
 }
 
-Hooks::TrampolineOf<36581> RealUpdatePlayer;
 NiPointer<NiNode> s_hiddenModel{}; // held: a freed model's address must not match a new one
 bool s_wasHidden{};
+
+Hooks::TrampolineOf<36581> RealUpdatePlayer;
 
 uint64_t UpdatePlayer(void* apMain)
 {
@@ -157,7 +158,6 @@ uint64_t UpdatePlayer(void* apMain)
     return cResult;
 }
 
-Hooks::TrampolineOf<53112> RealLocalMap;
 using TFreezeBackground = void(void*);
 TFreezeBackground* RealFreezeBackground{};
 
@@ -166,6 +166,8 @@ void FreezeMapBackground(void* apState)
     if (!MapRuns())
         RealFreezeBackground(apState);
 }
+
+Hooks::TrampolineOf<53112> RealLocalMap;
 
 uint64_t LocalMap(MapMenu* apMenu, bool aShown)
 {
@@ -188,13 +190,14 @@ UI_MESSAGE_RESULTS MapProcess(MapMenu* apMenu, UIMessage& aMessage)
 // UI::ProcessMessages (82082) and the movies' advance (82083) run the menus' callbacks: kept apart from listed item
 // changes, noted item menus marked to rebuild first (ItemMenuWatch::UiCall).
 Hooks::TrampolineOf<82082> RealUiMessages;
-Hooks::TrampolineOf<82083> RealUiMovies;
 
 uint64_t UiMessages(UI* apUI)
 {
     const ItemMenuWatch::UiCall cCall;
     return RealUiMessages(apUI);
 }
+
+Hooks::TrampolineOf<82083> RealUiMovies;
 
 uint64_t UiMovies(UI* apUI)
 {

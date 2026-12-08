@@ -16,6 +16,27 @@
 #include <Functions/Havok.h>
 #include <Functions/Misc.h>
 
+// IAnimationSetCallbackFunctor: the engine holds it by its count and calls Loaded on the loader's side.
+struct ClipsLoaded
+{
+    ClipsLoaded(AIProcess* apProcess, uint32_t aFormId, std::shared_ptr<std::atomic<bool>> aDone, uint32_t aNumber = 0) noexcept
+        : m_pProcess(apProcess)
+        , m_formId(aFormId)
+        , m_number(aNumber)
+        , m_done(std::move(aDone))
+    {
+    }
+    virtual ~ClipsLoaded() = default;
+    virtual void Loaded(uint32_t aKind, AnimationClipSet* apSet);
+
+    volatile LONG m_refCount{0}; // 08
+    AIProcess* m_pProcess;
+    uint32_t m_formId;
+    uint32_t m_number; // a movement set's load, in its holder (HeldClipLoads)
+    std::shared_ptr<std::atomic<bool>> m_done;
+    NextClipLoad m_next; // an instant set's: asked for while this load is queued, under the process's animationLock
+};
+
 namespace
 {
 // A copy's movement idle sets (kind 47): its owner's selector holds its own; a copy runs no movement AI.
@@ -46,31 +67,6 @@ void ReleaseCallback(void* apCallback)
     AssignCallback(&apCallback, nullptr);
 }
 
-} // namespace
-
-// IAnimationSetCallbackFunctor: the engine holds it by its count and calls Loaded on the loader's side.
-struct ClipsLoaded
-{
-    ClipsLoaded(AIProcess* apProcess, uint32_t aFormId, std::shared_ptr<std::atomic<bool>> aDone, uint32_t aNumber = 0) noexcept
-        : m_pProcess(apProcess)
-        , m_formId(aFormId)
-        , m_number(aNumber)
-        , m_done(std::move(aDone))
-    {
-    }
-    virtual ~ClipsLoaded() = default;
-    virtual void Loaded(uint32_t aKind, AnimationClipSet* apSet);
-
-    volatile LONG m_refCount{0}; // 08
-    AIProcess* m_pProcess;
-    uint32_t m_formId;
-    uint32_t m_number; // a movement set's load, in its holder (HeldClipLoads)
-    std::shared_ptr<std::atomic<bool>> m_done;
-    NextClipLoad m_next; // an instant set's: asked for while this load is queued, under the process's animationLock
-};
-
-namespace
-{
 // The instant set's callback while its load may be queued (+0x80 set): ours clears +0x80 as it reports, the engine's
 // InstantInteractionCallback (39689) leaves it to 39798. Null: the slot is free to replace.
 struct InstantSlot
@@ -125,10 +121,6 @@ void ClipsLoaded::Loaded(uint32_t aKind, AnimationClipSet* apSet)
                 cWaiting.second->store(true, std::memory_order_release);
         });
 }
-
-namespace
-{
-} // namespace
 
 namespace ActionClips
 {

@@ -258,6 +258,13 @@ ObjectChange ReadRecord(const TESObjectREFR& acRef, const GameId& acId) noexcept
     record.Value = ReferenceStates::RecordedRows(acRef);
     return record;
 }
+
+// A reference by its session id; one this game created by its 0xFF id.
+TESObjectREFR* SharedReference(const GameId& acObject) noexcept
+{
+    const uint32_t cFormId = acObject.ModId == ObjectChange::kCreatedModId ? 0xFF000000 | acObject.BaseId : ToGame(acObject);
+    return Cast<TESObjectREFR>(TESForm::GetById(cFormId));
+}
 } // namespace
 
 HostEngine::HostEngine(IBodyBridge& aBodies) noexcept
@@ -580,16 +587,6 @@ void HostEngine::SetItems(const ObjectChange& acItems) noexcept
         spdlog::warn("HostEngine: a guest's items {:X} holds {} of {:X}: no such container or item here", acItems.Object.LogFormat(),
                      acItems.Value, acItems.Item.LogFormat());
 }
-
-namespace
-{
-// A reference by its session id; one this game created by its 0xFF id.
-TESObjectREFR* SharedReference(const GameId& acObject) noexcept
-{
-    const uint32_t cFormId = acObject.ModId == ObjectChange::kCreatedModId ? 0xFF000000 | acObject.BaseId : ToGame(acObject);
-    return Cast<TESObjectREFR>(TESForm::GetById(cFormId));
-}
-} // namespace
 
 std::optional<ObjectChange> HostEngine::ReadObjectState(const GameId& acObject, ObjectChange::Kind aKind) const noexcept
 {

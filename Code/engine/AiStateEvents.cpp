@@ -92,10 +92,10 @@ DeathSink s_death;
 SceneSink s_scene;
 std::atomic<uint32_t> s_users{0};
 
-Hooks::TrampolineOf<33235> RealSetCombatTarget;
-
 // CombatController::SetTarget (33235), from Actor::UpdateCombat: writes Actor::currentCombatTarget (+0x104). A
 // switch inside a fight sends no TESCombatEvent (that is a combat state change).
+Hooks::TrampolineOf<33235> RealSetCombatTarget;
+
 void HookSetCombatTarget(CombatController* apController, Actor* apTarget)
 {
     RealSetCombatTarget(apController, apTarget);
@@ -103,13 +103,13 @@ void HookSetCombatTarget(CombatController* apController, Actor* apTarget)
         Raise(apController->GetAttacker());
 }
 
-Hooks::TrampolineOf<41238> RealUpdatePlayerInCombat;
-
 std::mutex s_foesLock;
 std::vector<uint32_t> s_foes;
 
 // PlayerCharacter::UpdateInCombat (41238) recounts the player's in-combat flag each update; no event says it changed,
 // nor that the groups targeting it did (its copy's fight without a group of its own: CopyCombat::PlayerGroup).
+Hooks::TrampolineOf<41238> RealUpdatePlayerInCombat;
+
 void HookUpdatePlayerInCombat(PlayerCharacter* apPlayer, float aDelta)
 {
     const bool cWas = apPlayer->IsFlaggedInCombat();
@@ -128,8 +128,6 @@ void HookUpdatePlayerInCombat(PlayerCharacter* apPlayer, float aDelta)
         Raise(apPlayer);
 }
 
-Hooks::TrampolineOf<44703> RealUpdateCombatGroup;
-
 // Out of line: a lock order it starts stays ours on the checker's stacks (LockOrder::IgnoreFrames below).
 __declspec(noinline) static void RaiseTargetChanges(CombatGroup* apGroup)
 {
@@ -147,6 +145,8 @@ __declspec(noinline) static void RaiseTargetChanges(CombatGroup* apGroup)
 
 // CombatGroup's update (44703): a target change marks each member changed; a group of copies holds its owners' fight
 // and is not updated (combat-targets.md, "A copy's combat").
+Hooks::TrampolineOf<44703> RealUpdateCombatGroup;
+
 void HookUpdateCombatGroup(CombatGroup* apGroup)
 {
     const WorldGate::Reader cWorld;
@@ -160,10 +160,10 @@ void HookUpdateCombatGroup(CombatGroup* apGroup)
 // A copy's ProcessTracking is running on this thread.
 thread_local bool s_copyTracking = false;
 
-Hooks::TrampolineOf<37758> RealDetectionStateOf;
-
 // Actor__GetFreshDetectionStateOf (37758): the actor's fresh detection state of a target, null with none.
 // ProcessTracking asks it of this game's player and drops the look when it is not detected.
+Hooks::TrampolineOf<37758> RealDetectionStateOf;
+
 CrimeEngine::DetectionState* HookDetectionStateOf(Actor* apActor, Actor* apTarget, uint32_t aPriority)
 {
     if (!DetectionRules::HeadTrackAsksDetection(s_copyTracking))
@@ -171,11 +171,11 @@ CrimeEngine::DetectionState* HookDetectionStateOf(Actor* apActor, Actor* apTarge
     return RealDetectionStateOf(apActor, apTarget, aPriority);
 }
 
-Hooks::TrampolineOf<38009> RealProcessTracking;
-
 // Actor::ProcessTracking (38009, vfunc 0x122, from Actor::UpdateAnimation, copies too): turns the head to the
 // highest set headtrack slot. The AI, packages and scripts set the slots (HighProcessData::SetHeadtrackTarget 39783)
 // without an event: an owner's change is noticed here. A copy runs no AI: its owner's slots are put in first.
+Hooks::TrampolineOf<38009> RealProcessTracking;
+
 void HookProcessTracking(Actor* apActor, float aDelta, NiAVObject* apObject)
 {
     HighProcessData* pHigh = apActor->currentProcess ? apActor->currentProcess->highProcess : nullptr;

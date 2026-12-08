@@ -15,6 +15,14 @@
 
 namespace QuestEvents
 {
+// ObjectiveState::Event (CommonLibSSE-NG): raised before SetState writes, read on the host's next update.
+struct ObjectiveEvent
+{
+    TESQuest::Objective* objective;
+    uint32_t oldState;
+    uint32_t newState;
+};
+
 namespace
 {
 QuestChanges s_changes;
@@ -46,18 +54,6 @@ template <class T> struct QuestSink final : BSTEventSink<T>
     }
 };
 
-} // namespace
-
-// ObjectiveState::Event (CommonLibSSE-NG): raised before SetState writes, read on the host's next update.
-struct ObjectiveEvent
-{
-    TESQuest::Objective* objective;
-    uint32_t oldState;
-    uint32_t newState;
-};
-
-namespace
-{
 static_assert(sizeof(ObjectiveEvent) == 0x10 && offsetof(ObjectiveEvent, newState) == 0xC);
 
 struct ObjectiveSink final : BSTEventSink<ObjectiveEvent>
@@ -93,10 +89,6 @@ EventDispatcher<ObjectiveEvent>* Objectives()
 }
 
 Hooks::TrampolineOf<25014> RealReset;
-Hooks::TrampolineOf<25051> RealClearRef;
-Hooks::TrampolineOf<25053> RealClearLocation;
-Hooks::TrampolineOf<25052> RealForceRef;
-Hooks::TrampolineOf<25054> RealForceLocation;
 
 void HookReset(TESQuest* apQuest)
 {
@@ -104,11 +96,15 @@ void HookReset(TESQuest* apQuest)
     Raise(apQuest);
 }
 
+Hooks::TrampolineOf<25051> RealClearRef;
+
 void HookClearRef(TESQuest* apQuest, BGSBaseAlias* apAlias)
 {
     RealClearRef(apQuest, apAlias);
     Raise(apQuest);
 }
+
+Hooks::TrampolineOf<25053> RealClearLocation;
 
 void HookClearLocation(TESQuest* apQuest, BGSBaseAlias* apAlias)
 {
@@ -116,11 +112,15 @@ void HookClearLocation(TESQuest* apQuest, BGSBaseAlias* apAlias)
     Raise(apQuest);
 }
 
+Hooks::TrampolineOf<25052> RealForceRef;
+
 void HookForceRef(TESQuest* apQuest, uint32_t aAlias, TESObjectREFR* apRef)
 {
     RealForceRef(apQuest, aAlias, apRef);
     Raise(apQuest);
 }
+
+Hooks::TrampolineOf<25054> RealForceLocation;
 
 void HookForceLocation(TESQuest* apQuest, uint32_t aAlias, BGSLocation* apLocation)
 {

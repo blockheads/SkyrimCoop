@@ -38,10 +38,10 @@ void HookClearRefAlias(void* apAlias, const uint32_t* apHandle)
     AliasOnReference(RealClearRefAlias, apAlias, apHandle);
 }
 
-Hooks::TrampolineOf<12769> RealClearCachedName;
-
 // ExtraTextDisplayData::ClearCachedName (12769), from a stores-text alias's fill (25052): a custom name is only its
 // cache, so it is kept (a copy's name from its owner: names.md).
+Hooks::TrampolineOf<12769> RealClearCachedName;
+
 void HookClearCachedName(ExtraTextDisplayData* apText)
 {
     if (apText && !DisplayNames::CacheClears(apText->pDisplayNameText != nullptr, apText->pOwnerQuest != nullptr, apText->iOwnerInstance))

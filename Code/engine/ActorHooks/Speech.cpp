@@ -27,7 +27,6 @@ uint64_t HookProcessResponse(void* apThis, DialogueItem* apVoice, Actor* apTalki
 
 // Character::SpeakSound (37542): queues a line; returns when it ends (game seconds), -1 without a voice, which
 // Actor::UpdateInDialogue (37541) takes as said: the menu's voice is ready and it takes a pick.
-
 Hooks::TrampolineOf<37542> RealSpeakSoundFunction;
 
 float HookSpeakSoundFunction(Actor* apThis, const char* apName, uint32_t* a3, uint32_t a4, uint32_t a5, uint32_t a6, uint64_t a7, uint64_t a8, uint64_t a9, bool a10, uint64_t a11, bool a12, bool a13, bool a14)
@@ -45,7 +44,6 @@ float HookSpeakSoundFunction(Actor* apThis, const char* apName, uint32_t* a3, ui
 }
 
 // Actor::UpdateInDialogue (37541, vfunc 0x4C): SpeakerUpdate.h says why. DialogueBridge::ClearOrphaned ends it.
-
 Hooks::TrampolineOf<37541> RealUpdateInDialogue;
 
 bool HookUpdateInDialogue(Actor* apThis, void* apResponse, bool aUnused)
@@ -54,17 +52,7 @@ bool HookUpdateInDialogue(Actor* apThis, void* apResponse, bool aUnused)
         return false;
     return RealUpdateInDialogue(apThis, apResponse, aUnused);
 }
-} // namespace
 
-void Actor::SpeakSound(const char* pFile)
-{
-    uint32_t handle[3]{};
-    handle[0] = UINT32_MAX;
-    RealSpeakSoundFunction(this, pFile, handle, 0, 0x32, 0, 0, 0, 0, 0, 0, 0, 1, 1);
-}
-
-namespace
-{
 Hooks::Initializer s_actorSpeechHooks(
     []
     {
@@ -74,3 +62,10 @@ Hooks::Initializer s_actorSpeechHooks(
         HOOK_ID(37541, RealUpdateInDialogue, HookUpdateInDialogue);
     });
 } // namespace
+
+void Actor::SpeakSound(const char* pFile)
+{
+    uint32_t handle[3]{};
+    handle[0] = UINT32_MAX;
+    RealSpeakSoundFunction(this, pFile, handle, 0, 0x32, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+}

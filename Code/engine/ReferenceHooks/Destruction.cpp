@@ -12,15 +12,15 @@
 
 namespace
 {
-// TESObjectREFR::DamageObject (19526, vtable 0x42, `(this, damage, allowDestroyed)`): a swing (38628), a projectile,
-// an explosion, a script's DamageObject; the health goes in ExtraObjectHealth (BGSDestructibleObjectForm 14158).
-Hooks::TrampolineOf<19526> RealDamageObject;
-
 float Health(const TESObjectREFR& acObject) noexcept
 {
     const auto* pHealth = static_cast<const ExtraObjectHealth*>(acObject.extraData.GetByType(ExtraDataType::ObjectHealth));
     return pHealth ? pHealth->health : -1.f;
 }
+
+// TESObjectREFR::DamageObject (19526, vtable 0x42, `(this, damage, allowDestroyed)`): a swing (38628), a projectile,
+// an explosion, a script's DamageObject; the health goes in ExtraObjectHealth (BGSDestructibleObjectForm 14158).
+Hooks::TrampolineOf<19526> RealDamageObject;
 
 void HookDamageObject(TESObjectREFR* apThis, float aDamage, bool aAllowDestroyed)
 {

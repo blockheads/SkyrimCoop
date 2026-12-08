@@ -13,9 +13,6 @@ struct BSInputDeviceManager;
 namespace
 {
 Hooks::TrampolineOf<68617> BSInputDeviceManager_PollInputDevices;
-// BSTEventSource<InputEvent*>::SendEvent (68655): the frame's input chain to every sink (MenuControls,
-// PlayerControls, ...); its source is BSInputDeviceManager.
-Hooks::TrampolineOf<68655> InputEventSource_SendEvent;
 
 void Hook_BSInputDeviceManager_PollInputDevices(BSInputDeviceManager* inputDeviceMgr, float afDelta)
 {
@@ -25,7 +22,11 @@ void Hook_BSInputDeviceManager_PollInputDevices(BSInputDeviceManager* inputDevic
     BSInputDeviceManager_PollInputDevices(inputDeviceMgr, afDelta);
 }
 
+// BSTEventSource<InputEvent*>::SendEvent (68655): the frame's input chain to every sink (MenuControls,
+// PlayerControls, ...); its source is BSInputDeviceManager.
 // While the chat line is open it takes the keys, and the game gets no input.
+Hooks::TrampolineOf<68655> InputEventSource_SendEvent;
+
 void Hook_InputEventSource_SendEvent(void* apSource, InputEvent* const* appChain)
 {
     if (appChain && UiInput::Take(*appChain))

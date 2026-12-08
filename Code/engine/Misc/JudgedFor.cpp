@@ -22,8 +22,6 @@ namespace
 thread_local TESObjectREFR* t_pJudged = nullptr;
 thread_local JudgedFor::Mode t_mode = JudgedFor::Mode::kAsThePlayer;
 
-Hooks::TrampolineOf<29924> RealIsTrue;
-
 // Whom the item runs on, when that is fixed by the item rather than by the params' subject and target.
 TESObjectREFR* FixedRunOn(const TESConditionItem& acItem, const ConditionCheckParams& acParams) noexcept
 {
@@ -113,6 +111,8 @@ std::optional<bool> SpeechCheckFor(const TESConditionItem& acItem, const Conditi
 }
 
 // The item judged for the character: the player it reads is that character.
+Hooks::TrampolineOf<29924> RealIsTrue;
+
 __declspec(noinline) bool JudgedIsTrue(const TESConditionItem* apItem, ConditionCheckParams& aParams, TESObjectREFR* pCharacter)
 {
     const auto* pPlayer = static_cast<TESObjectREFR*>(PlayerCharacter::Get());

@@ -153,6 +153,33 @@ TESObjectCELL* PlaceCell(const PlayerRecord& acRecord) noexcept
     }
     return acRecord.Cell ? FormOf<TESObjectCELL>(acRecord.Cell) : nullptr;
 }
+
+// On the main thread between frames: the save and its two files.
+std::optional<IJoinBridge::SaveFiles> MakeSave(const std::string& acName) noexcept
+{
+    const auto cStarted = std::chrono::steady_clock::now();
+    BGSSaveLoadManager* pManager = BGSSaveLoadManager::Get();
+    const auto cGame = BGSSaveLoadManager::SaveFilePath(acName.c_str());
+    if (!pManager || cGame.empty() || !pManager->Save(acName.c_str()))
+        return std::nullopt;
+    auto coSave = cGame;
+    coSave.replace_extension(".skse");
+    auto game = ReadFile(cGame);
+    auto files = game ? std::optional<IJoinBridge::SaveFiles>({std::move(*game), ReadFile(coSave).value_or("")}) : std::nullopt;
+    // Not one of the host's own saves: gone from its list once read.
+    std::error_code error;
+    std::filesystem::remove(cGame, error);
+    std::filesystem::remove(coSave, error);
+    if (files)
+        spdlog::info("JoinBridge: saved {} ({} and {} bytes) in {:.1f} ms", acName, files->Game.size(), files->CoSave.size(),
+                     std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - cStarted).count());
+    return files;
+}
+
+std::filesystem::path CharacterFolder() noexcept
+{
+    return BGSSaveLoadManager::SaveFilePath("x").parent_path().parent_path() / "SkyrimCoop" / "characters";
+}
 } // namespace
 
 bool JoinBridge::BeginCharacterCreation() noexcept { return CreationStart::Begin(); }
@@ -191,31 +218,6 @@ std::string JoinBridge::PlayerId() noexcept
         spdlog::warn("JoinBridge: could not keep the player id in {}", cPath.string());
     return m_playerId = id;
 }
-
-namespace
-{
-// On the main thread between frames: the save and its two files.
-std::optional<IJoinBridge::SaveFiles> MakeSave(const std::string& acName) noexcept
-{
-    const auto cStarted = std::chrono::steady_clock::now();
-    BGSSaveLoadManager* pManager = BGSSaveLoadManager::Get();
-    const auto cGame = BGSSaveLoadManager::SaveFilePath(acName.c_str());
-    if (!pManager || cGame.empty() || !pManager->Save(acName.c_str()))
-        return std::nullopt;
-    auto coSave = cGame;
-    coSave.replace_extension(".skse");
-    auto game = ReadFile(cGame);
-    auto files = game ? std::optional<IJoinBridge::SaveFiles>({std::move(*game), ReadFile(coSave).value_or("")}) : std::nullopt;
-    // Not one of the host's own saves: gone from its list once read.
-    std::error_code error;
-    std::filesystem::remove(cGame, error);
-    std::filesystem::remove(coSave, error);
-    if (files)
-        spdlog::info("JoinBridge: saved {} ({} and {} bytes) in {:.1f} ms", acName, files->Game.size(), files->CoSave.size(),
-                     std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - cStarted).count());
-    return files;
-}
-} // namespace
 
 std::optional<IJoinBridge::SaveFiles> JoinBridge::SaveNow(const std::string& acName) noexcept
 {
@@ -479,14 +481,6 @@ void JoinBridge::LimitSaveList(SaveList::Limit aLimit) noexcept
 {
     BGSSaveLoadManager::LimitSaveList(aLimit);
 }
-
-namespace
-{
-std::filesystem::path CharacterFolder() noexcept
-{
-    return BGSSaveLoadManager::SaveFilePath("x").parent_path().parent_path() / "SkyrimCoop" / "characters";
-}
-} // namespace
 
 std::vector<std::string> JoinBridge::ReadCharacters() noexcept
 {

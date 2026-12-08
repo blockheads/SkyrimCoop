@@ -19,7 +19,6 @@
 
 namespace
 {
-
 struct RoomList // BSTArray<NiPointer<BSMultiBoundRoom>>
 {
     NiRefObject** pData;
@@ -48,8 +47,6 @@ static_assert(offsetof(RoomList, Size) == 0x10);
 constexpr size_t cPortalGraph = 0x228;        // ShadowSceneNode::portalGraph (CommonLibSSE)
 constexpr size_t cCameraEntry = 0x30190;      // the accumulating culler's BSPortalGraphEntry (TES::sub_13408)
 
-Hooks::TrampolineOf<106385> RealSetPortalGraph;
-
 // The camera's portal graph entry, or null if it is not one (checked by its vtable).
 BSPortalGraphEntry* CameraEntry() noexcept
 {
@@ -68,6 +65,8 @@ void Release(NiRefObject* apObject) noexcept
     if (apObject)
         apObject->DecRef();
 }
+
+Hooks::TrampolineOf<106385> RealSetPortalGraph;
 
 void HookSetPortalGraph(ShadowSceneNode* apThis, void* apPortalGraph)
 {

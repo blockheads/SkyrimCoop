@@ -115,11 +115,70 @@ namespace
 {
 TGetLocation* FUNC_GetActorLocation;
 
+// Its first ragdoll body: the ragdoll's bodies are its 3D's (40063 and 39912 set them all at once), else null.
+const hkpRigidBody* FirstBodyOf(const Actor& acActor) noexcept
+{
+    for (const bhkWorldObject* pBody : RagdollBodiesOf(acActor))
+        if (pBody && pBody->referencedObject)
+            return pBody->referencedObject;
+    return nullptr;
+}
+
+uint8_t LayerOf(const hkpRigidBody* apBody) noexcept
+{
+    return apBody && apBody->world ? static_cast<uint8_t>(apBody->CollisionFilterInfo() & 0x7F) : 0;
+}
+
+Hooks::TrampolineOf<38717> RealRemoveSpell;
+
+bool HookRemoveSpell(Actor* apThis, MagicItem* apSpell)
+{
+    const bool cResult = RealRemoveSpell(apThis, apSpell);
+    if (apThis->GetExtension()->IsLocalPlayer() && cResult)
+    {
+        //spdlog::info("{}: : spell: {}, ID: {} from local player", __FUNCTION__, apSpell->GetName() , apSpell->formID);
+       RemoveSpellEvent removalEvent;
+
+        removalEvent.TargetId = apThis->formID;
+        removalEvent.SpellId = apSpell->formID;
+        World::Post(removalEvent);
+    }
+
+    return cResult;
+}
+
 Hooks::TrampolineOf<40245> RealCharacterConstructor;
+
+Actor* HookCharacterConstructor(Actor* apThis)
+{
+    EMPTY_HOOK_PLACEHOLDER;
+
+    RealCharacterConstructor(apThis);
+
+    return apThis;
+}
 
 Hooks::TrampolineOf<40246> RealCharacterConstructor2;
 
-Hooks::TrampolineOf<38717> RealRemoveSpell;
+Actor* HookCharacterConstructor2(Actor* apThis, uint8_t aUnk)
+{
+    EMPTY_HOOK_PLACEHOLDER;
+
+    RealCharacterConstructor2(apThis, aUnk);
+
+    return apThis;
+}
+
+Hooks::Initializer s_actorHooks(
+    []
+    {
+        const HookGate cGate(__FILE__);
+        ENGINE_FUNCTION(s_GetActorLocation, 19812);
+        FUNC_GetActorLocation = s_GetActorLocation.Get();
+        HOOK_ID(38717, RealRemoveSpell, HookRemoveSpell);
+        HOOK_ID(40245, RealCharacterConstructor, HookCharacterConstructor);
+        HOOK_ID(40246, RealCharacterConstructor2, HookCharacterConstructor2);
+    });
 } // namespace
 
 uint16_t Actor::GetLevel() const noexcept
@@ -167,23 +226,6 @@ bool Actor::SetCapsuleCollision(bool aCollides) noexcept
     }
     return true;
 }
-
-namespace
-{
-// Its first ragdoll body: the ragdoll's bodies are its 3D's (40063 and 39912 set them all at once), else null.
-const hkpRigidBody* FirstBodyOf(const Actor& acActor) noexcept
-{
-    for (const bhkWorldObject* pBody : RagdollBodiesOf(acActor))
-        if (pBody && pBody->referencedObject)
-            return pBody->referencedObject;
-    return nullptr;
-}
-
-uint8_t LayerOf(const hkpRigidBody* apBody) noexcept
-{
-    return apBody && apBody->world ? static_cast<uint8_t>(apBody->CollisionFilterInfo() & 0x7F) : 0;
-}
-} // namespace
 
 uint8_t Actor::BodiesLayer() const noexcept
 {
@@ -466,43 +508,6 @@ uint8_t Actor::GetPerkRank(uint32_t aPerkFormId) const noexcept
 
     return getPerkRank(this, pPerk);
 }
-
-namespace
-{
-bool HookRemoveSpell(Actor* apThis, MagicItem* apSpell)
-{
-    const bool result = RealRemoveSpell(apThis, apSpell);
-    if (apThis->GetExtension()->IsLocalPlayer() && result)
-    {
-        //spdlog::info("{}: : spell: {}, ID: {} from local player", __FUNCTION__, apSpell->GetName() , apSpell->formID);
-       RemoveSpellEvent removalEvent;
-
-        removalEvent.TargetId = apThis->formID;
-        removalEvent.SpellId = apSpell->formID;
-        World::Post(removalEvent);
-    }
-
-    return result;
-}
-
-Actor* HookCharacterConstructor(Actor* apThis)
-{
-    EMPTY_HOOK_PLACEHOLDER;
-
-    RealCharacterConstructor(apThis);
-
-    return apThis;
-}
-
-Actor* HookCharacterConstructor2(Actor* apThis, uint8_t aUnk)
-{
-    EMPTY_HOOK_PLACEHOLDER;
-
-    RealCharacterConstructor2(apThis, aUnk);
-
-    return apThis;
-}
-} // namespace
 
 GamePtr<Actor> Actor::New() noexcept
 {
@@ -1363,17 +1368,3 @@ uint8_t Actor::GetCombatState() const noexcept
     ENGINE_FUNCTION(s_getCombatState, 38556);
     return static_cast<uint8_t>(s_getCombatState(const_cast<Actor*>(this)));
 }
-
-namespace
-{
-Hooks::Initializer s_actorHooks(
-    []
-    {
-        const HookGate cGate(__FILE__);
-        ENGINE_FUNCTION(s_GetActorLocation, 19812);
-        FUNC_GetActorLocation = s_GetActorLocation.Get();
-        HOOK_ID(38717, RealRemoveSpell, HookRemoveSpell);
-        HOOK_ID(40245, RealCharacterConstructor, HookCharacterConstructor);
-        HOOK_ID(40246, RealCharacterConstructor2, HookCharacterConstructor2);
-    });
-} // namespace

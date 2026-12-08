@@ -65,34 +65,7 @@ void ShowInItemMenus(TESObjectREFR& aObject) noexcept
     aObject.UpdateItemList(nullptr);
     aObject.UpdateItemList(nullptr);
 }
-} // namespace
 
-bool ApplyContainerContents(TESObjectREFR& aObject, const ObjectChange& acChange) noexcept
-{
-    if (aObject.formType != FormType::Reference || !aObject.GetContainer())
-        return false;
-    const ItemMenuWatch::Change cChange(&aObject);
-    std::vector<std::pair<TESBoundObject*, int32_t>> wanted;
-    for (const auto& cItem : ObjectChange::UnpackContents(acChange.Data))
-        if (auto* pItem = Cast<TESBoundObject>(TESForm::GetById(ItemForm(cItem.Item))))
-            wanted.emplace_back(pItem, cItem.Count);
-    for (const auto& [pItem, cCount] : aObject.GetContainerItems())
-        if (std::ranges::none_of(wanted, [pItem](const auto& acWanted) { return acWanted.first == pItem; }))
-            aObject.SetContainerCount(pItem, 0);
-    for (const auto& [pItem, cCount] : wanted)
-    {
-        std::vector<Inventory::Entry> stacks;
-        for (const auto& cStack : acChange.Stacks)
-            if (cStack.BaseId == ItemId(pItem->formID))
-                stacks.push_back(cStack);
-        SetContainerStacks(aObject, *pItem, cCount, stacks);
-    }
-    ShowInItemMenus(aObject);
-    return true;
-}
-
-namespace
-{
 // The item's entry in the container's changes, none for no changes of it.
 ExtraContainerChanges::Entry* FindEntry(const TESObjectREFR& acObject, const TESBoundObject& acItem) noexcept
 {
@@ -131,6 +104,30 @@ bool SameStacks(std::vector<Inventory::Entry> aHave, const std::vector<Inventory
     return aHave.empty();
 }
 } // namespace
+
+bool ApplyContainerContents(TESObjectREFR& aObject, const ObjectChange& acChange) noexcept
+{
+    if (aObject.formType != FormType::Reference || !aObject.GetContainer())
+        return false;
+    const ItemMenuWatch::Change cChange(&aObject);
+    std::vector<std::pair<TESBoundObject*, int32_t>> wanted;
+    for (const auto& cItem : ObjectChange::UnpackContents(acChange.Data))
+        if (auto* pItem = Cast<TESBoundObject>(TESForm::GetById(ItemForm(cItem.Item))))
+            wanted.emplace_back(pItem, cItem.Count);
+    for (const auto& [pItem, cCount] : aObject.GetContainerItems())
+        if (std::ranges::none_of(wanted, [pItem](const auto& acWanted) { return acWanted.first == pItem; }))
+            aObject.SetContainerCount(pItem, 0);
+    for (const auto& [pItem, cCount] : wanted)
+    {
+        std::vector<Inventory::Entry> stacks;
+        for (const auto& cStack : acChange.Stacks)
+            if (cStack.BaseId == ItemId(pItem->formID))
+                stacks.push_back(cStack);
+        SetContainerStacks(aObject, *pItem, cCount, stacks);
+    }
+    ShowInItemMenus(aObject);
+    return true;
+}
 
 std::vector<Inventory::Entry> ReadContainerStacks(const TESObjectREFR& acObject, const TESBoundObject& aItem) noexcept
 {

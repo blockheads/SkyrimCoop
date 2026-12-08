@@ -22,11 +22,7 @@ TimeData* TimeData::Get() noexcept
 
 namespace
 {
-Hooks::TrampolineOf<36291> RealSimulateTime;
 thread_local bool s_fastTravel = false;
-} // namespace
-namespace
-{
 Hooks::TrampolineOf<40445> RealFastTravel;
 
 uintptr_t HookFastTravel(PlayerCharacter* apPlayer, TESObjectREFR* apMarker, bool aAutoSave)
@@ -34,17 +30,10 @@ uintptr_t HookFastTravel(PlayerCharacter* apPlayer, TESObjectREFR* apMarker, boo
     const ScopedSet cTravelling(s_fastTravel, true);
     return RealFastTravel(apPlayer, apMarker, aAutoSave);
 }
-} // namespace
 
-void TimeData::Advance(float aGameHours) noexcept
-{
-    if (TimeScale && TimeScale->f > 0.f)
-        RealSimulateTime(this, aGameHours * 3600.f / TimeScale->f);
-}
+// A guest running the host's clock simulates no time of its own; it posts a fast travel's hours (FastTravelEvent).
+Hooks::TrampolineOf<36291> RealSimulateTime;
 
-namespace
-{
-// in SP mode we let the client handle its own time simulation
 void HookSimulateTime(TimeData* apData, float aMultiplier)
 {
     if (s_fastTravel && !GuestClock::GameClockRuns() && apData->TimeScale)
@@ -63,3 +52,9 @@ Hooks::Initializer s_loadingScreenHooks(
         HOOK_ID(36291, RealSimulateTime, HookSimulateTime);
     });
 } // namespace
+
+void TimeData::Advance(float aGameHours) noexcept
+{
+    if (TimeScale && TimeScale->f > 0.f)
+        RealSimulateTime(this, aGameHours * 3600.f / TimeScale->f);
+}

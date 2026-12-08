@@ -138,5 +138,51 @@ class Cache(unittest.TestCase):
             self.assertEqual(lint.jobs(), 2)  # 3 GB at 1.2 GB a job
 
 
+class Layout(unittest.TestCase):
+    def layout(self, path, text):
+        with mock.patch.object(lint.Path, "read_text", return_value=text):
+            return lint.layout(path)
+
+    def test_an_anonymous_namespace_opened_again_past_comments_is_found(self):
+        text = "namespace\n{\nint a;\n} // namespace\n\n// b's\n#if X\n#endif\nnamespace\n{\nint b;\n}\n"
+        found = self.layout("Code/sync/a.cpp", text)
+        self.assertEqual(len(found), 1)
+        self.assertIn("Code/sync/a.cpp:4: ", found[0])
+        self.assertIn("[anonymous_reopened]", found[0])
+
+    def test_anonymous_namespaces_apart_or_nested_are_not(self):
+        apart = "namespace\n{\nint a;\n}\nvoid A::F() {}\nnamespace\n{\nint b;\n}\n"
+        named = "namespace\n{\nint a;\n}\nnamespace X\n{\nint b;\n}\n"
+        nested = "namespace\n{\nint a;\n}\nnamespace X\n{\nnamespace\n{\nint b;\n}\n}\n"
+        comment = "namespace\n{\n// } namespace {\nint a;\n}\n"
+        for text in (apart, named, nested, comment):
+            self.assertEqual(self.layout("Code/sync/a.cpp", text), [], text)
+
+    def test_a_trampoline_above_its_hook_with_its_comment_above_is_clean(self):
+        hook = "// Its hook (1).\nHooks::TrampolineOf<1> RealA; // a note\n\nvoid HookA()\n{\n    RealA();\n}\n"
+        pair = "// (1)\nstruct Ask\n{\n};\n\nHooks::TrampolineOf<1> RealA;\n\nvoid HookA() { RealA(); }\n"
+        member = "namespace\n{\nHooks::TrampolineOf<1> RealA;\n} // namespace\n\nvoid A::Drop() { RealA(); }\n"
+        group = "Hooks::TrampolineOf<1> RealA;\nHooks::TrampolineOf<2> RealB;\n\nstruct T\n{\n    void F() { RealA(); RealB(); }\n};\n"
+        listed = "Hooks::TrampolineOf<1> RealA;\nvoid HookA();\nHooks::Initializer s([] {});\nvoid HookA()\n{\n    RealA();\n}\n"
+        for text in (hook, pair, member, group, listed):
+            self.assertEqual(self.layout("Code/engine/A.cpp", text), [], text)
+
+    def test_a_trampoline_apart_from_its_hook_is_found_in_the_engine_only(self):
+        clump = "Hooks::TrampolineOf<1> RealA;\nHooks::TrampolineOf<2> RealB;\n\nvoid HookA() { RealA(); }\n" \
+                "void HookB() { RealB(); }\n"
+        state = "Hooks::TrampolineOf<1> RealA;\nthread_local bool t_a = false;\nvoid HookA() { RealA(); }\n"
+        comment = "Hooks::TrampolineOf<1> RealA;\n\n// Its hook (1).\nvoid HookA() { RealA(); }\n"
+        for line, text in ((2, clump), (1, state), (1, comment)):  # a clump's first is its hook's: the second is not
+            found = self.layout("Code/engine/A.cpp", text)
+            self.assertEqual(len(found), 1, text)
+            self.assertIn(f"Code/engine/A.cpp:{line}: ", found[0])
+            self.assertIn("[trampoline_apart]", found[0])
+        self.assertEqual(self.layout("Code/sync/A.cpp", clump), [])
+
+    def test_a_member_trampoline_is_not_checked(self):
+        text = "struct S\n{\n    Hooks::TrampolineOf<1> RealA;\n    int b;\n};\n"
+        self.assertEqual(self.layout("Code/engine/A.cpp", text), [])
+
+
 if __name__ == "__main__":
     unittest.main()

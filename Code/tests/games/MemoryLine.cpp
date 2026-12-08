@@ -412,10 +412,7 @@ struct MemoryLink final : Net::Link
     Message m_message; // the last event's, its data valid until the next Poll
     Net::WireTotals m_totals;
 };
-} // namespace
 
-namespace
-{
 std::unique_ptr<Net::Link> MakeMemoryLink()
 {
     return std::make_unique<MemoryLink>();

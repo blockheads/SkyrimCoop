@@ -125,18 +125,6 @@ bool ApplyHarvested(TESObjectREFR& aObject, const ObjectChange& acChange) noexce
     return true;
 }
 
-} // namespace
-
-void PoseOpenState(TESObjectREFR& aObject) noexcept
-{
-    const auto cType = aObject.baseForm ? aObject.baseForm->formType : FormType::Count;
-    if (cType != FormType::Door && cType != FormType::Container)
-        return;
-    aObject.SetOpenState(IsOpen(aObject), true);
-}
-
-namespace
-{
 // Position, then angle.
 bool ReadMove(const TESObjectREFR& acObject, uint32_t, ObjectChange& aChange) noexcept
 {
@@ -388,6 +376,14 @@ constexpr uint32_t cNotSent = TESObjectREFR::CHANGE_REFR_PROMOTED |
                               TESObjectREFR::CHANGE_REFR_CELL_CHANGED | TESObjectREFR::CHANGE_REFR_INVENTORY |
                               TESObjectREFR::CHANGE_REFR_EXTRA_ACTIVATING_CHILDREN;
 } // namespace
+
+void PoseOpenState(TESObjectREFR& aObject) noexcept
+{
+    const auto cType = aObject.baseForm ? aObject.baseForm->formType : FormType::Count;
+    if (cType != FormType::Door && cType != FormType::Container)
+        return;
+    aObject.SetOpenState(IsOpen(aObject), true);
+}
 
 uint32_t SentFlags() noexcept
 {

@@ -33,15 +33,6 @@
 #include <Functions/Havok.h>
 #include <Functions/References.h>
 
-namespace
-{
-Hooks::TrampolineOf<38949> RealPerformAction;
-Hooks::TrampolineOf<20123> RealUpdateAnimationGraphs;
-Hooks::TrampolineOf<42838> RealKillActorEvent;
-Hooks::TrampolineOf<63092> RealContactPoint;
-Hooks::TrampolineOf<78260> RealTryMoveTo;
-} // namespace
-
 // TODO: make scoped override
 thread_local bool g_forceAnimation = false;
 // The local player's own action under way: a paired one (a kill move) starts its partner's half inside it.
@@ -52,6 +43,8 @@ thread_local bool s_replayedAction = false;
 namespace
 {
 // ActorMediator::PerformAction (38949): reads the action, ActionRules decides before and after the engine's call.
+Hooks::TrampolineOf<38949> RealPerformAction;
+
 uint8_t HookPerformAction(ActorMediator* apThis, TESActionData* apAction)
 {
     auto pActor = apAction->actor;
@@ -140,6 +133,8 @@ uint8_t HookPerformAction(ActorMediator* apThis, TESActionData* apAction)
 
 // TESObjectREFR::sub_20123 (UpdateAnimationGraphs, our name): an actor's graph update in its animation job
 // (RunOneActorAnimationUpdateJob 41453). A copy's replayed action is applied in step with it.
+Hooks::TrampolineOf<20123> RealUpdateAnimationGraphs;
+
 bool HookUpdateAnimationGraphs(TESObjectREFR* apThis, float aDelta)
 {
     // Runs for every animated reference each frame: a form type test, not an RTTI cast (copies are never the player).
@@ -162,6 +157,8 @@ bool HookUpdateAnimationGraphs(TESObjectREFR* apThis, float aDelta)
 
 // bhkCharacterController::TryMoveTo 78260, the sweep a pair starts with (32792): each game judges it on its own positions,
 // so a replayed pair could be refused after its owner's game started it (docs/re/systems/kill-moves.md).
+Hooks::TrampolineOf<78260> RealTryMoveTo;
+
 bool HookTryMoveTo(bhkCharacterController* apThis, const void* apPosition, void* apArgument, bool aIgnoreDepth)
 {
     return ReplayState::PairMarkClear(RealTryMoveTo(apThis, apPosition, apArgument, aIgnoreDepth), s_replayedAction);
@@ -169,6 +166,8 @@ bool HookTryMoveTo(bhkCharacterController* apThis, const void* apPosition, void*
 
 // The victim state's contact listener (63092): any penetrating contact kills a kill move's victim on the spot. Across
 // games the attacker's game judged the pair, and the victim's body stands elsewhere: its clip's KillActor kills it.
+Hooks::TrampolineOf<63092> RealContactPoint;
+
 void HookContactPoint(BSRagdollContactListener* apThis, const hkpContactPointEvent* apEvent)
 {
     const bool cTriggered = apThis->triggered;
@@ -189,6 +188,8 @@ void HookContactPoint(BSRagdollContactListener* apThis, const hkpContactPointEve
 }
 
 // KillActorHandler::Handle 42838, on a graph's KillActor event: a copy holds its pose until its owner's death action.
+Hooks::TrampolineOf<42838> RealKillActorEvent;
+
 bool HookKillActorEvent(void* apThis, Actor* apActor)
 {
     // A claimed victim's kill is the host's too (DeathOnGiveBack): it holds its pose as a copy does.
@@ -196,6 +197,17 @@ bool HookKillActorEvent(void* apThis, Actor* apActor)
         pExtension->PoseHeldUntil.store(World::FrameTick() + ReplayState::cPoseHoldMs, std::memory_order_relaxed);
     return RealKillActorEvent(apThis, apActor);
 }
+
+Hooks::Initializer s_animationHook(
+    []
+    {
+        const HookGate cGate(__FILE__);
+        HOOK_ID(38949, RealPerformAction, HookPerformAction);
+        HOOK_ID(20123, RealUpdateAnimationGraphs, HookUpdateAnimationGraphs);
+        HOOK_ID(63092, RealContactPoint, HookContactPoint);
+        HOOK_ID(42838, RealKillActorEvent, HookKillActorEvent);
+        HOOK_ID(78260, RealTryMoveTo, HookTryMoveTo);
+    });
 } // namespace
 
 ActorMediator* ActorMediator::Get() noexcept
@@ -272,17 +284,3 @@ TESActionData::~TESActionData()
     ActionOutput::Release();
     ActionInput::Release();
 }
-
-namespace
-{
-Hooks::Initializer s_animationHook(
-    []
-    {
-        const HookGate cGate(__FILE__);
-        HOOK_ID(38949, RealPerformAction, HookPerformAction);
-        HOOK_ID(20123, RealUpdateAnimationGraphs, HookUpdateAnimationGraphs);
-        HOOK_ID(63092, RealContactPoint, HookContactPoint);
-        HOOK_ID(42838, RealKillActorEvent, HookKillActorEvent);
-        HOOK_ID(78260, RealTryMoveTo, HookTryMoveTo);
-    });
-} // namespace

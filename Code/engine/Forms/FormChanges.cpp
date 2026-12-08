@@ -29,7 +29,6 @@ void Notify(const TESForm* apForm, uint32_t aFlags, bool aForced, bool aRecorded
 
 // Both return whether the funnel recorded the change (the forced one in its low byte).
 Hooks::TrampolineOf<14607> RealAddChange;
-Hooks::TrampolineOf<14608> RealAddChangeForced;
 
 bool HookAddChange(TESForm* apThis, uint32_t aFlags)
 {
@@ -37,6 +36,8 @@ bool HookAddChange(TESForm* apThis, uint32_t aFlags)
     Notify(apThis, aFlags, false, cRecorded);
     return cRecorded;
 }
+
+Hooks::TrampolineOf<14608> RealAddChangeForced;
 
 uint64_t HookAddChangeForced(TESForm* apThis, uint32_t aFlags)
 {

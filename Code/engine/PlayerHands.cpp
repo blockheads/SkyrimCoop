@@ -29,12 +29,6 @@ struct InteractionEvent
     hkpRigidBody* body;       // 30
 };
 
-namespace
-{
-static_assert(offsetof(InteractionEvent, body) == 0x30);
-
-} // namespace
-
 struct InteractionResult
 {
     float objectImpulse[4];   // 00: what Havok applies to the body, Havok's units
@@ -43,6 +37,7 @@ struct InteractionResult
 
 namespace
 {
+static_assert(offsetof(InteractionEvent, body) == 0x30);
 static_assert(offsetof(InteractionResult, impulsePosition) == 0x10);
 
 std::atomic<bool> s_watching;

@@ -8,21 +8,22 @@
 
 namespace
 {
-// FadeThenMainMenuCallback::Run (53290 / 55646): sets Main's return-to-menu flag before world teardown.
-Hooks::TrampolineOf<53290> RealMenuQuit;
-Hooks::TrampolineOf<55646> RealScriptQuit;
-
 void LeaveSession() noexcept
 {
     if (entt::locator<World>::has_value())
         World::Get().GetSessionService().QuitToMainMenu();
 }
 
+// FadeThenMainMenuCallback::Run (53290 / 55646): sets Main's return-to-menu flag before world teardown.
+Hooks::TrampolineOf<53290> RealMenuQuit;
+
 void HookMenuQuit(void* apCallback)
 {
     LeaveSession();
     RealMenuQuit(apCallback);
 }
+
+Hooks::TrampolineOf<55646> RealScriptQuit;
 
 void HookScriptQuit(void* apCallback)
 {

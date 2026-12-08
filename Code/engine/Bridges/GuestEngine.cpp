@@ -177,6 +177,25 @@ bool MadeHere(uint32_t aFormId) noexcept
     std::scoped_lock _{s_madeHereLock};
     return s_madeHere.contains(aFormId);
 }
+
+// Its NPCs shown before the session (the host's save loads before the guest connects, join-flow.md) lose their 3D.
+void HideHeldNpcs() noexcept
+{
+    ProcessLists* pLists = ProcessLists::Get();
+    if (!pLists)
+        return;
+    std::vector<uint32_t> shown;
+    for (auto* pHandles : {&pLists->highActorHandleArray, &pLists->middleHighActorHandleArray})
+        for (uint32_t i = 0; i < pHandles->length; ++i)
+            if (const auto* pActor = Cast<Actor>(TESObjectREFR::GetByHandle((*pHandles)[i])))
+                shown.push_back(pActor->formID);
+    // Not while walking the lists: a reload takes the actor out of them.
+    for (const uint32_t cFormId : shown)
+        if (auto* pActor = Cast<Actor>(TESForm::GetById(cFormId)))
+            pActor->ApplyHeld3D();
+}
+
+std::atomic<bool> s_decidesWorld{true};
 } // namespace
 
 GuestEngine::GuestEngine(IBodyBridge& aBodies) noexcept
@@ -366,28 +385,6 @@ void GuestEngine::ApplyQuest(const QuestState& acQuest, bool aAsLoad) noexcept
         quest.SetFailed(acQuest.Flags & TESQuest::Failed);
     SetQuestFlags(quest, kStartedQuestFlags, acQuest.Flags);
 }
-
-namespace
-{
-// Its NPCs shown before the session (the host's save loads before the guest connects, join-flow.md) lose their 3D.
-void HideHeldNpcs() noexcept
-{
-    ProcessLists* pLists = ProcessLists::Get();
-    if (!pLists)
-        return;
-    std::vector<uint32_t> shown;
-    for (auto* pHandles : {&pLists->highActorHandleArray, &pLists->middleHighActorHandleArray})
-        for (uint32_t i = 0; i < pHandles->length; ++i)
-            if (const auto* pActor = Cast<Actor>(TESObjectREFR::GetByHandle((*pHandles)[i])))
-                shown.push_back(pActor->formID);
-    // Not while walking the lists: a reload takes the actor out of them.
-    for (const uint32_t cFormId : shown)
-        if (auto* pActor = Cast<Actor>(TESForm::GetById(cFormId)))
-            pActor->ApplyHeld3D();
-}
-
-std::atomic<bool> s_decidesWorld{true};
-} // namespace
 
 bool GuestEngine::DecidesWorld() noexcept
 {

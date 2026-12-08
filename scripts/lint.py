@@ -33,6 +33,10 @@ RULE_TEXT = {
     "held_engine_pointer": "a reference-counted engine object held by raw pointer past the call (hold a handle, "
                            "an NiPointer or a form id)",
     "hand_scoped": "a thread-local set and put back by hand (ScopedSet)",
+    "anonymous_reopened": "an anonymous namespace closed and opened again with nothing between that must be outside "
+                          "(merge them)",
+    "trampoline_apart": "a trampoline not directly above the definition that first calls it (its hook, or the helper "
+                        "that calls it first), its comment above it",
 }
 
 
@@ -140,6 +144,119 @@ def query(path):
     return found
 
 
+def blank_text(text):
+    """The text with comments and literals blanked to spaces, every offset and newline kept."""
+    out, i, n = [], 0, len(text)
+    while i < n:
+        if text.startswith("//", i):
+            end = text.find("\n", i)
+            end = n if end < 0 else end
+        elif text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            end = n if end < 0 else end + 2
+        elif raw := re.match(r'R"([^(\s]*)\(', text[i:i + 20]):
+            end = text.find(f'){raw[1]}"', i)
+            end = n if end < 0 else end + len(raw[1]) + 2
+        elif text[i] == '"' or (text[i] == "'" and not (i and text[i - 1].isdigit())):  # not 1'000
+            end = i + 1
+            while end < n and text[end] not in (text[i], "\n"):
+                end += 2 if text[end] == "\\" else 1
+            end += 1
+        else:
+            out.append(text[i])
+            i += 1
+            continue
+        out.append(re.sub(r"[^\n]", " ", text[i:end]))
+        i = end
+    return "".join(out)
+
+
+OPENS_NAMESPACE = re.compile(r"(^|\W)namespace(\s+[\w:]+)?\s*$")
+TRAMPOLINE = re.compile(r"\bHooks::TrampolineOf<[^;{}]*?>\s+(\w+)\s*;")
+
+
+def braces(text):
+    """Each brace pair: (open, close, enclosing pairs, whether a namespace opens it, whether it is anonymous)."""
+    pairs, stack = [], []
+    for match in re.finditer(r"[{}]", text):
+        if match[0] == "{":
+            named = OPENS_NAMESPACE.search(text[max(0, match.start() - 200):match.start()])
+            stack.append((match.start(), bool(named), bool(named and not named[2])))
+        elif stack:
+            start, namespace, anonymous = stack.pop()
+            pairs.append((start, match.start(), len(stack), namespace, anonymous))
+    return sorted(pairs)
+
+
+def line_of(text, offset):
+    return text.count("\n", 0, offset) + 1
+
+
+def anonymous_reopened(text):
+    """Lines where an anonymous namespace closes and another opens at its level with only comments, blank and
+    preprocessor lines between."""
+    found, pairs = [], [p for p in braces(text) if p[4]]
+    for (_, close, level, _, _), (start, _, next_level, _, _) in zip(pairs, pairs[1:]):
+        between = text[close + 1:text.rfind("namespace", 0, start)]
+        if level == next_level and not any(line.strip() and not line.lstrip().startswith("#")
+                                           for line in between.split("\n")):
+            found.append(line_of(text, close))
+    return found
+
+
+def next_declaration(text, start):
+    """The declaration from start: (what comes before its body, its body or None)."""
+    nesting = 0
+    for i in range(start, len(text)):
+        if text[i] in "([":
+            nesting += 1
+        elif text[i] in ")]":
+            nesting -= 1
+        elif nesting == 0 and text[i] == ";":
+            return text[start:i], None
+        elif nesting == 0 and text[i] == "{":
+            depth = 0
+            for end in range(i, len(text)):
+                depth += {"{": 1, "}": -1}.get(text[end], 0)
+                if depth == 0:
+                    return text[start:i], text[i:end + 1]
+    return text[start:], None
+
+
+def trampolines_apart(text, raw):
+    """Lines of namespace-scope trampolines not followed, past blank lines, namespace braces and other trampolines, by
+    a definition (a function, or a type's) that calls them, or by the declaration of a function whose definition does
+    (a file that lists its hooks first). The hook's comment goes above the trampoline."""
+    found, pairs = [], braces(text)
+    skipped = re.compile(rf"(\s|\}}(?=\s*\n)|namespace\s*\{{|{TRAMPOLINE.pattern})*")
+    for match in TRAMPOLINE.finditer(text):
+        if not all(namespace for start, close, _, namespace, _ in pairs if start < match.start() < close):
+            continue  # a member or a local
+        after = skipped.match(text, match.end()).end()
+        head, body = next_declaration(text, after)
+        if body is None and (name := re.search(r"(\w+)\s*\($", head.split("(")[0] + "(")):
+            body = next((defined for call in re.finditer(rf"\b{name[1]}\s*\(", text[after + len(head):])
+                         if (defined := next_declaration(text, after + len(head) + call.start())[1])), None)
+        definition = "(" in head and "=" not in head.split("(")[0] or re.match(r"\s*(struct|class)\b", head)
+        commented = any(line.lstrip().startswith(("//", "/*")) for line in raw[match.end():after].split("\n")[1:])
+        if commented or not (body and definition and re.search(rf"\b{match[1]}\b", body)):
+            found.append(line_of(text, match.start()))
+    return found
+
+
+def layout(path):
+    """The text rules: anonymous namespaces merged, and in the engine each trampoline above its caller."""
+    try:
+        raw = (ROOT / path).read_text(errors="replace")
+    except OSError:
+        return [f"{path}: could not be read"]
+    text = blank_text(raw)
+    hits = [(line, "anonymous_reopened") for line in anonymous_reopened(text)]
+    if path.startswith("Code/engine/"):
+        hits += [(line, "trampoline_apart") for line in trampolines_apart(text, raw)]
+    return [f"{path}:{line}: {RULE_TEXT[rule]} [{rule}]" for line, rule in hits]
+
+
 def nolint_count():
     out = subprocess.run(["git", "grep", "-c", "NOLINT", "--", "Code", ":!Code/external"], cwd=ROOT,
                          capture_output=True, text=True).stdout
@@ -230,7 +347,7 @@ class Inputs:
 
 
 def lint(file):
-    return tidy(file) + query(file)
+    return layout(file) + tidy(file) + query(file)
 
 
 def run(files, inputs):

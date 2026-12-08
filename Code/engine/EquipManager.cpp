@@ -54,17 +54,6 @@ struct ShoutEquipData
 };
 static_assert(sizeof(MagicEquipData) == 0x10);
 
-
-namespace
-{
-Hooks::TrampolineOf<38934> RealUnEquip;
-Hooks::TrampolineOf<38929> RealEquip;
-Hooks::TrampolineOf<38928> RealEquipSpell;
-Hooks::TrampolineOf<38933> RealUnEquipSpell;
-Hooks::TrampolineOf<38930> RealEquipShout;
-Hooks::TrampolineOf<38935> RealUnEquipShout;
-} // namespace
-
 EquipManager* EquipManager::Get() noexcept
 {
     POINTER_SKYRIMSE(EquipManager*, s_singleton, 400636);
@@ -132,6 +121,16 @@ void* EquipManager::UnEquipShout(Actor* apActor, TESForm* apShout)
     return s_unequipFunc(this, apActor, apShout);
 }
 
+void EquipManager::UnequipAll(Actor* apActor)
+{
+    ENGINE_FUNCTION(s_unequipAll, 38899);
+
+    if (!apActor)
+        return;
+    const ScopedEquipOverride equipOverride;
+    s_unequipAll(this, apActor); // through UnequipAllHook
+}
+
 using WornStack = WornStacks::Stack<TESForm, ExtraDataList>;
 
 namespace
@@ -160,26 +159,11 @@ std::vector<WornStack> WornStacksOf(const Actor* apActor) noexcept
     }
     return worn;
 }
-} // namespace
-namespace
-{
-Hooks::TrampolineOf<38899> RealUnequipAll;
-} // namespace
 
-void EquipManager::UnequipAll(Actor* apActor)
-{
-    ENGINE_FUNCTION(s_unequipAll, 38899);
-
-    if (!apActor)
-        return;
-    const ScopedEquipOverride equipOverride;
-    s_unequipAll(this, apActor); // through UnequipAllHook
-}
-
-namespace
-{
 // ActorEquipManager::UnequipAll 38899 from every caller (ours, the console's 22352, Papyrus Actor.UnequipAll): not
 // through its walk (16096), whose unequip can free the node it holds next (WornStacks.h).
+Hooks::TrampolineOf<38899> RealUnequipAll;
+
 void UnequipAllHook(EquipManager* apThis, Actor* apActor)
 {
     ENGINE_FUNCTION(s_unequipObject, 38901);
@@ -267,6 +251,18 @@ struct Equip
     }
 };
 
+Hooks::TrampolineOf<38929> RealEquip;
+
+void* EquipHook(EquipManager* apThis, Actor* apActor, TESForm* apItem, EquipData* apData)
+{
+    if (!apActor || !apActor->Ask<Equip>(apItem, apData))
+        return nullptr;
+
+    const ScopedUnequipOverride _;
+
+    return RealEquip(apThis, apActor, apItem, apData);
+}
+
 struct UnEquip
 {
     // A copy takes off what its owner does (ours), and an item that leaves it: refused, the game would retry forever.
@@ -286,6 +282,18 @@ struct UnEquip
     }
 };
 
+Hooks::TrampolineOf<38934> RealUnEquip;
+
+void* UnEquipHook(EquipManager* apThis, Actor* apActor, TESForm* apItem, EquipData* apData)
+{
+    if (!apActor || !apActor->Ask<UnEquip>(apItem, apData))
+        return nullptr;
+
+    spdlog::debug("UnEquipHook, actor: {:X}", apActor->formID);
+    const ItemMenuWatch::Change cChange(apActor); // its unequip can merge and free a worn list (16067)
+    return RealUnEquip(apThis, apActor, apItem, apData);
+}
+
 struct EquipSpell
 {
     // A copy's hands follow its owner's (CopyTakesOurs).
@@ -298,6 +306,18 @@ struct EquipSpell
         return true;
     }
 };
+
+Hooks::TrampolineOf<38928> RealEquipSpell;
+
+void* EquipSpellHook(EquipManager* apThis, Actor* apActor, TESForm* apSpell, MagicEquipData* apData)
+{
+    if (!apActor || !apActor->Ask<EquipSpell>(apSpell, apData))
+        return nullptr;
+
+    const ScopedUnequipOverride _;
+
+    return RealEquipSpell(apThis, apActor, apSpell, apData);
+}
 
 struct UnEquipSpell
 {
@@ -312,6 +332,16 @@ struct UnEquipSpell
     }
 };
 
+Hooks::TrampolineOf<38933> RealUnEquipSpell;
+
+void* UnEquipSpellHook(EquipManager* apThis, Actor* apActor, TESForm* apSpell, MagicEquipData* apData)
+{
+    if (!apActor || !apActor->Ask<UnEquipSpell>(apSpell, apData))
+        return nullptr;
+
+    return RealUnEquipSpell(apThis, apActor, apSpell, apData);
+}
+
 struct EquipShout
 {
     // A copy's hands follow its owner's (CopyTakesOurs).
@@ -323,6 +353,18 @@ struct EquipShout
         return true;
     }
 };
+
+Hooks::TrampolineOf<38930> RealEquipShout;
+
+void* EquipShoutHook(EquipManager* apThis, Actor* apActor, TESForm* apShout, ShoutEquipData* apData)
+{
+    if (!apActor || !apActor->Ask<EquipShout>(apShout))
+        return nullptr;
+
+    const ScopedUnequipOverride _;
+
+    return RealEquipShout(apThis, apActor, apShout, apData);
+}
 
 struct UnEquipShout
 {
@@ -337,53 +379,7 @@ struct UnEquipShout
     }
 };
 
-void* EquipHook(EquipManager* apThis, Actor* apActor, TESForm* apItem, EquipData* apData)
-{
-    if (!apActor || !apActor->Ask<Equip>(apItem, apData))
-        return nullptr;
-
-    const ScopedUnequipOverride _;
-
-    return RealEquip(apThis, apActor, apItem, apData);
-}
-
-void* UnEquipHook(EquipManager* apThis, Actor* apActor, TESForm* apItem, EquipData* apData)
-{
-    if (!apActor || !apActor->Ask<UnEquip>(apItem, apData))
-        return nullptr;
-
-    spdlog::debug("UnEquipHook, actor: {:X}", apActor->formID);
-    const ItemMenuWatch::Change cChange(apActor); // its unequip can merge and free a worn list (16067)
-    return RealUnEquip(apThis, apActor, apItem, apData);
-}
-
-void* EquipSpellHook(EquipManager* apThis, Actor* apActor, TESForm* apSpell, MagicEquipData* apData)
-{
-    if (!apActor || !apActor->Ask<EquipSpell>(apSpell, apData))
-        return nullptr;
-
-    const ScopedUnequipOverride _;
-
-    return RealEquipSpell(apThis, apActor, apSpell, apData);
-}
-
-void* UnEquipSpellHook(EquipManager* apThis, Actor* apActor, TESForm* apSpell, MagicEquipData* apData)
-{
-    if (!apActor || !apActor->Ask<UnEquipSpell>(apSpell, apData))
-        return nullptr;
-
-    return RealUnEquipSpell(apThis, apActor, apSpell, apData);
-}
-
-void* EquipShoutHook(EquipManager* apThis, Actor* apActor, TESForm* apShout, ShoutEquipData* apData)
-{
-    if (!apActor || !apActor->Ask<EquipShout>(apShout))
-        return nullptr;
-
-    const ScopedUnequipOverride _;
-
-    return RealEquipShout(apThis, apActor, apShout, apData);
-}
+Hooks::TrampolineOf<38935> RealUnEquipShout;
 
 void* UnEquipShoutHook(EquipManager* apThis, Actor* apActor, TESForm* apShout, ShoutEquipData* apData)
 {

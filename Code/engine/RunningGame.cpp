@@ -9,6 +9,8 @@ namespace RunningGame
 namespace
 {
 GameVersions s_versions;
+uintptr_t s_scriptExtenderBegin = 0;
+uintptr_t s_scriptExtenderEnd = 0;
 } // namespace
 
 void SetVersions(uint32_t aRuntime, uint32_t aSkse)
@@ -20,12 +22,6 @@ const GameVersions& GetVersions()
 {
     return s_versions;
 }
-
-namespace
-{
-uintptr_t s_scriptExtenderBegin = 0;
-uintptr_t s_scriptExtenderEnd = 0;
-} // namespace
 
 void SetScriptExtender(const void* apInModule) noexcept
 {

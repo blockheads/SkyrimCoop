@@ -10,9 +10,9 @@
 
 namespace
 {
+// This needs to be done because the actor value does not update in time
 Hooks::TrampolineOf<34370> RealFinish;
 
-// This needs to be done because the actor value does not update in time
 void HookFinish(InvisibilityEffect* apThis)
 {
     if (apThis && apThis->pTarget)

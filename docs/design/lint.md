@@ -80,6 +80,17 @@ rules change (`build/lint/clean.json`).
   assignments in one block, or an assignment in a destructor). Use `ScopedSet` (`Code/common/ScopedSet.h`): it puts
   the old value back on every return path, and a nested call sees its own value.
 
+`lint.py` also reads each file's text for two layout rules (`layout`; tests in `scripts/test_lint.py`):
+
+- **`anonymous_reopened`:** an anonymous namespace closed and opened again at its level with only comments, blank
+  and preprocessor lines between: one namespace, the comment inside it.
+- **`trampoline_apart`** (`Code/engine`): a `Hooks::TrampolineOf<id>` at namespace scope is followed, past blank
+  lines, namespace braces and other trampolines, by the definition that first calls it (its hook, a helper or member
+  that calls it before the hook, a struct whose functions do), or by the declaration of a hook defined further down
+  (a file that lists its hooks first). No comment between: the hook's comment sits above the trampoline, a pair
+  struct (`Ask`) above both. Not seen: a comment that names another hook, a hook with no comment, file-local
+  state far from the hook that uses it, and a `Hooks::Trampoline<>` two IDs share.
+
 One rule was dropped. "Queued work captures `this`" can't tell a safe capture from a bad one: every queue a service
 uses belongs to the `World` that owns the service and is destroyed with it.
 

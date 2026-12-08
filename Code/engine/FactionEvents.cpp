@@ -24,13 +24,10 @@ void Raise(const Actor* apActor) noexcept
 }
 
 // Each writes the base's faction list (a unique actor) or the reference's ExtraFactionChanges, which GetFactions reads.
-Hooks::TrampolineOf<37686> RealAddToFaction;
-Hooks::TrampolineOf<37688> RealRemoveFromFaction;
-Hooks::TrampolineOf<37677> RealSetFactionRank;
-Hooks::TrampolineOf<37381> RealSetCrimeFaction;
-Hooks::TrampolineOf<54735> RealRemoveFromAllFactions;
 
 // Actor::AddToFaction (37686): the console's AddToFaction.
+Hooks::TrampolineOf<37686> RealAddToFaction;
+
 uint64_t HookAddToFaction(Actor* apThis, TESFaction* apFaction, int8_t aRank)
 {
     const uint64_t cResult = RealAddToFaction(apThis, apFaction, aRank);
@@ -39,6 +36,8 @@ uint64_t HookAddToFaction(Actor* apThis, TESFaction* apFaction, int8_t aRank)
 }
 
 // Actor::RemoveFromFaction (37688): the console's and Papyrus's.
+Hooks::TrampolineOf<37688> RealRemoveFromFaction;
+
 uint64_t HookRemoveFromFaction(Actor* apThis, TESFaction* apFaction)
 {
     const uint64_t cResult = RealRemoveFromFaction(apThis, apFaction);
@@ -47,6 +46,8 @@ uint64_t HookRemoveFromFaction(Actor* apThis, TESFaction* apFaction)
 }
 
 // 37677 (ours: Actor::SetFactionRank): Papyrus SetFactionRank and AddToFaction, ModFactionRank, alias factions.
+Hooks::TrampolineOf<37677> RealSetFactionRank;
+
 void HookSetFactionRank(Actor* apThis, const TESFaction* apFaction, int8_t aRank)
 {
     RealSetFactionRank(apThis, apFaction, aRank);
@@ -54,6 +55,8 @@ void HookSetFactionRank(Actor* apThis, const TESFaction* apFaction, int8_t aRank
 }
 
 // Character::SetCrimeFaction (37381).
+Hooks::TrampolineOf<37381> RealSetCrimeFaction;
+
 uint64_t HookSetCrimeFaction(Actor* apThis, TESFaction* apFaction)
 {
     const uint64_t cResult = RealSetCrimeFaction(apThis, apFaction);
@@ -62,6 +65,8 @@ uint64_t HookSetCrimeFaction(Actor* apThis, TESFaction* apFaction)
 }
 
 // Papyrus Actor.RemoveFromAllFactions (54735) clears the lists itself.
+Hooks::TrampolineOf<54735> RealRemoveFromAllFactions;
+
 uint64_t HookRemoveFromAllFactions(void* apVm, uint32_t aStackId, Actor* apActor)
 {
     const uint64_t cResult = RealRemoveFromAllFactions(apVm, aStackId, apActor);

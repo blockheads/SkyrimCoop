@@ -18,8 +18,6 @@ namespace
 {
 Hooks::TrampolineOf<19790> RealSetPosition;
 
-Hooks::TrampolineOf<37356> RealApplyMovement;
-
 char HookSetPosition(Actor* apThis, NiPoint3& aPosition)
 {
     const auto pExtension = apThis->GetExtension();
@@ -62,7 +60,6 @@ char HookSetPosition(Actor* apThis, NiPoint3& aPosition)
 // Actor's BSTEventSink<BSTransformDeltaEvent>::ProcessEvent (37996): its graph's root motion, and an actor in its
 // ragdoll kept on it (its controller, SetRotationZ, SetPosition). A copy lying in its ragdoll is let through, as its
 // owner is: moved anywhere else in the frame, its skeleton shows its old pose at the new place (physics-sync.md).
-
 Hooks::TrampolineOf<37996> RealTransformDelta;
 
 uint32_t HookTransformDelta(void* apSink, const void* apEvent, void* apSource)
@@ -75,7 +72,6 @@ uint32_t HookTransformDelta(void* apSink, const void* apEvent, void* apSource)
     }
     return RealTransformDelta(apSink, apEvent, apSource);
 }
-
 
 Hooks::TrampolineOf<37313> RealForceState;
 
@@ -94,9 +90,8 @@ void HookForceState(Actor* apThis, const NiPoint3& acPosition, float aX, float a
     return RealForceState(apThis, acPosition, aX, aZ, apCell, apWorldSpace, aUnkBool);
 }
 
-// Actor::ApplyMovement (37356): a copy runs none of its decisions, only its engine's step onto its owner's place
-// (Actor::Move, so its capsule collides and pushes: docs/re/systems/actor-movement.md).
-// Out of line: a lock order its Move starts stays ours on the checker's stacks (LockOrder::IgnoreFrames below).
+// A copy's step (Actor::Move). Out of line: a lock order its Move starts stays ours on the checker's stacks
+// (LockOrder::IgnoreFrames below).
 __declspec(noinline) static void StepCopy(Actor* apThis, const ActorExtension* apExtension, float aDelta)
 {
     if (!apExtension->HasCopyGoal || aDelta <= 0.f)
@@ -115,6 +110,10 @@ __declspec(noinline) static void StepCopy(Actor* apThis, const ActorExtension* a
     apThis->Move(aDelta, NiPoint3(cLocal));
 }
 
+// Actor::ApplyMovement (37356): a copy runs none of its decisions, only its engine's step onto its owner's place
+// (Actor::Move, so its capsule collides and pushes: docs/re/systems/actor-movement.md).
+Hooks::TrampolineOf<37356> RealApplyMovement;
+
 void HookApplyMovement(Actor* apThis, float aDelta)
 {
     auto* pExtension = apThis->GetExtension();
@@ -122,11 +121,6 @@ void HookApplyMovement(Actor* apThis, float aDelta)
         return StepCopy(apThis, pExtension, aDelta);
     RealApplyMovement(apThis, aDelta);
 }
-
-// Character::UpdateAI (37347). Copies skip it but run its body upkeep below
-// (docs/re/systems/actor-ai-and-copies.md).
-
-Hooks::TrampolineOf<37347> RealUpdateAI;
 
 // Character::UpdateCellAttachment (37352): loads/unloads 3D as the actor's cell attaches.
 using TUpdateCellAttachment = void(Actor*);
@@ -186,6 +180,10 @@ __declspec(noinline) void UpdateCopyAI(Actor* apThis)
     if (apThis->baseForm && (!pProcess || pProcess->processLevel != 0))
         UpdateCellAttachment(apThis);
 }
+
+// Character::UpdateAI (37347). Copies skip it but run its body upkeep (UpdateCopyAI)
+// (docs/re/systems/actor-ai-and-copies.md).
+Hooks::TrampolineOf<37347> RealUpdateAI;
 
 void HookUpdateAI(Actor* apThis, float aDelta)
 {

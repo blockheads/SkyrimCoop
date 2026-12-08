@@ -37,9 +37,6 @@ SleepWaitMenu* Menu() noexcept
 }
 
 Hooks::Trampoline<Engine::SignatureOf<52488>> RealOkay; // 524025 on 1.6.1170
-Hooks::TrampolineOf<52489> RealCancel;
-Hooks::TrampolineOf<52486> RealProcess;
-Hooks::TrampolineOf<40485> RealStep;
 
 void HookOkay(const FxDelegateArgs& acArgs)
 {
@@ -57,12 +54,16 @@ void HookOkay(const FxDelegateArgs& acArgs)
     RealOkay(acArgs);
 }
 
+Hooks::TrampolineOf<52489> RealCancel;
+
 void HookCancel(const FxDelegateArgs& acArgs)
 {
     if (s_callbacks.Cancel && s_callbacks.Cancel())
         return;
     RealCancel(acArgs);
 }
+
+Hooks::TrampolineOf<52486> RealProcess;
 
 UI_MESSAGE_RESULTS HookProcess(SleepWaitMenu* apMenu, UIMessage& aMessage)
 {
@@ -100,6 +101,8 @@ void StepGuestPlayer(PlayerCharacter& aPlayer, uint32_t aRemainingSeconds) noexc
     if (!aRemainingSeconds)
         s_stop(&aPlayer, true);
 }
+
+Hooks::TrampolineOf<40485> RealStep;
 
 uint64_t HookStep(PlayerCharacter* apPlayer)
 {

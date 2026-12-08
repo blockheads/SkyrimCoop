@@ -17,8 +17,6 @@
 
 namespace
 {
-Hooks::TrampolineOf<37335> RealDamageActor;
-
 // Actor::DoDamage (37335): damage reaching an actor, applied by the game that simulates it (HitRules, combat-damage.md).
 struct DoDamage
 {
@@ -33,6 +31,8 @@ struct DoDamage
         return HitRules::OnOwned(aOwned->formID == 0x14, HitRules::PartyOf(apHitter), aSource, GuestNpcs::Session() != 0);
     }
 };
+
+Hooks::TrampolineOf<37335> RealDamageActor;
 
 bool HookDamageActor(Actor* apThis, float aDamage, Actor* apHitter, bool aDontAdjustDifficulty)
 {
@@ -104,15 +104,11 @@ void HookApplyActorEffect(ActiveEffect* apThis, Actor* apTarget, float aEffectVa
         return;
     RealApplyActorEffect(apThis, apTarget, aEffectValue, unk1);
 }
-} // namespace
 
 // The passive regeneration of health (24), magicka (25) and stamina (26): aDelta seconds' worth, restored
 // into the damage modifier. The per-value updates (38451 health, 38452 stamina, 38453 magicka) call it every
 // frame. Copies take these values from their owner, so they never regenerate. (Upstream hooked 37448,
 // Actor::GetSubmergedLevel, here since its 2021 AE port; see docs/re/systems/actor-values.md.)
-namespace
-{
-
 Hooks::TrampolineOf<38459> RealRegenerateActorValue;
 
 void HookRegenerateActorValue(Actor* apThis, int32_t aActorValue, float aDelta)

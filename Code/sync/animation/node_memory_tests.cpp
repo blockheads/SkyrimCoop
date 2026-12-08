@@ -85,6 +85,65 @@ template <class T> bool Apply(const std::vector<uint8_t>& acBytes, T& aObject, c
     Wire::Buffer::Reader reader{std::span<const uint8_t>(acBytes)};
     return Read(reader, Raw(aObject), acClass);
 }
+
+// A member's bytes in an object NodeMemory hands to the hooks.
+template <class T> T* MemberOf(T* apObject, const Member& acMember)
+{
+    return apObject + acMember.Offset; // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic): the hooks' raw object
+}
+
+// hkArrayUtil::_reserve's part, on the heap; nested objects as one int each.
+struct TestHooks final : Hooks
+{
+    std::vector<std::vector<uint8_t>> Blocks;
+    std::vector<std::unique_ptr<int32_t>> Nested;
+    bool Reserve(ArrayView& aArray, uint32_t aCount, uint32_t aElementSize) override
+    {
+        Blocks.emplace_back(size_t(aCount) * aElementSize);
+        aArray.Data = Blocks.back().data();
+        aArray.CapacityAndFlags = int32_t(aCount);
+        return true;
+    }
+    void WriteNested(Wire::Buffer::Writer& aWriter, const uint8_t* acpObject, const Member& acMember) override
+    {
+        const int32_t* pValue = nullptr;
+        std::memcpy(static_cast<void*>(&pValue), MemberOf(acpObject, acMember), sizeof(pValue));
+        aWriter.WriteBits(pValue ? 1 : 0, 1);
+        if (pValue)
+            aWriter.WriteBits(uint32_t(*pValue), 32);
+    }
+    bool ReadNested(Wire::Buffer::Reader& aReader, uint8_t* apObject, const Member& acMember) override
+    {
+        uint64_t present = 0, value = 0;
+        if (!aReader.ReadBits(present, 1) || (present && !aReader.ReadBits(value, 32)))
+            return false;
+        const int32_t* pValue = nullptr;
+        if (present)
+            pValue = Nested.emplace_back(std::make_unique<int32_t>(int32_t(value))).get();
+        std::memcpy(MemberOf(apObject, acMember), static_cast<const void*>(&pValue), sizeof(pValue));
+        return true;
+    }
+};
+
+// As hkbStateMachineActiveTransitionInfo: its effect (into its graph), its effect's state info (its own), a state id.
+struct Transition
+{
+    void* Effect;
+    int32_t* EffectState;
+    int32_t ToStateId;
+    std::array<uint8_t, 4> Pad;
+};
+struct MachineState
+{
+    std::array<uint8_t, 16> Header;
+    ArrayView Transitions; // 10
+    ArrayView Flags;       // 20: hkArray<uint8>
+    int32_t CurrentStateId; // 30
+};
+const Class cTransition{24, {{0, kPointer, 0, 0, nullptr, Pointer::kSkip},
+                             {8, kPointer, kStruct, 0, nullptr, Pointer::kNested},
+                             {16, kInt32}}};
+const Class cMachine{56, {{0x10, kArray, kStruct, 0, &cTransition}, {0x20, kArray, kUint8}, {0x30, kInt32}}};
 } // namespace
 
 TEST_CASE("A range modifier's last ranges cross to a copy's node of the same ranges", "[node-memory]")
@@ -146,68 +205,6 @@ TEST_CASE("A state holding a pointer it cannot carry is not carried", "[node-mem
     const Class cKnown{16, {{0, kPointer, 0, 0, nullptr, Pointer::kSkip}, {8, kPointer, kStruct, 0, nullptr, Pointer::kNested}}};
     CHECK_FALSE(HasPointers(Class{104, {{0x10, kArray, kStruct, 0, &cKnown}}}));
 }
-
-namespace
-{
-// A member's bytes in an object NodeMemory hands to the hooks.
-template <class T> T* MemberOf(T* apObject, const Member& acMember)
-{
-    return apObject + acMember.Offset; // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic): the hooks' raw object
-}
-
-// hkArrayUtil::_reserve's part, on the heap; nested objects as one int each.
-struct TestHooks final : Hooks
-{
-    std::vector<std::vector<uint8_t>> Blocks;
-    std::vector<std::unique_ptr<int32_t>> Nested;
-    bool Reserve(ArrayView& aArray, uint32_t aCount, uint32_t aElementSize) override
-    {
-        Blocks.emplace_back(size_t(aCount) * aElementSize);
-        aArray.Data = Blocks.back().data();
-        aArray.CapacityAndFlags = int32_t(aCount);
-        return true;
-    }
-    void WriteNested(Wire::Buffer::Writer& aWriter, const uint8_t* acpObject, const Member& acMember) override
-    {
-        const int32_t* pValue = nullptr;
-        std::memcpy(static_cast<void*>(&pValue), MemberOf(acpObject, acMember), sizeof(pValue));
-        aWriter.WriteBits(pValue ? 1 : 0, 1);
-        if (pValue)
-            aWriter.WriteBits(uint32_t(*pValue), 32);
-    }
-    bool ReadNested(Wire::Buffer::Reader& aReader, uint8_t* apObject, const Member& acMember) override
-    {
-        uint64_t present = 0, value = 0;
-        if (!aReader.ReadBits(present, 1) || (present && !aReader.ReadBits(value, 32)))
-            return false;
-        const int32_t* pValue = nullptr;
-        if (present)
-            pValue = Nested.emplace_back(std::make_unique<int32_t>(int32_t(value))).get();
-        std::memcpy(MemberOf(apObject, acMember), static_cast<const void*>(&pValue), sizeof(pValue));
-        return true;
-    }
-};
-
-// As hkbStateMachineActiveTransitionInfo: its effect (into its graph), its effect's state info (its own), a state id.
-struct Transition
-{
-    void* Effect;
-    int32_t* EffectState;
-    int32_t ToStateId;
-    std::array<uint8_t, 4> Pad;
-};
-struct MachineState
-{
-    std::array<uint8_t, 16> Header;
-    ArrayView Transitions; // 10
-    ArrayView Flags;       // 20: hkArray<uint8>
-    int32_t CurrentStateId; // 30
-};
-const Class cTransition{24, {{0, kPointer, 0, 0, nullptr, Pointer::kSkip},
-                             {8, kPointer, kStruct, 0, nullptr, Pointer::kNested},
-                             {16, kInt32}}};
-const Class cMachine{56, {{0x10, kArray, kStruct, 0, &cTransition}, {0x20, kArray, kUint8}, {0x30, kInt32}}};
-} // namespace
 
 TEST_CASE("A new state's empty arrays are sized for its owner's; its transitions' effect states cross through the hooks",
           "[node-memory]")

@@ -27,21 +27,28 @@
 #include <Functions/References.h>
 namespace
 {
-Hooks::TrampolineOf<37525> RealAddInventoryItem;
-} // namespace
-
-// TESObjectREFR::sub_19688: an item straight into a reference's inventory changes (the alchemy menu's potion, 51354);
-// Actor::AddObjectToContainer (37525) calls it too, having reported its add already.
-
-namespace
+// The count 54661's own test (16133) sees, read without creating the changes (16039): with none it adds nothing.
+std::optional<int64_t> HeldCount(const Actor& acActor, const TESForm& acItem) noexcept
 {
-Hooks::TrampolineOf<19688> RealAddToInventory;
+    if (!acActor.FindContainerChanges())
+        return std::nullopt;
+    return acActor.GetItemCountInInventory(const_cast<TESForm*>(&acItem));
+}
 
-thread_local bool t_addReported = false;
+// Papyrus Actor.EquipItem (54661): an item the actor lacks is added past AddInventoryItem (16053), reported here.
+Hooks::TrampolineOf<54661> RealScriptEquipItem;
 
-Hooks::TrampolineOf<37521> RealPickUpObject;
-
-Hooks::TrampolineOf<40454> RealDropObject;
+void HookScriptEquipItem(void* apVm, uint32_t aStackId, Actor* apThis, TESForm* apItem, bool aPreventRemoval, bool aSilent)
+{
+    const auto cBefore = apThis && apItem ? HeldCount(*apThis, *apItem) : std::nullopt;
+    RealScriptEquipItem(apVm, aStackId, apThis, apItem, aPreventRemoval, aSilent);
+    if (!cBefore || *cBefore > 0 || ScopedInventoryOverride::IsOverriden())
+        return;
+    const int64_t cAfter = HeldCount(*apThis, *apItem).value_or(0);
+    if (auto event = ScriptEquips::Arrival(apThis->formID, ItemId(apItem->formID).value_or(GameId{}), static_cast<int32_t>(*cBefore),
+                                           static_cast<int32_t>(cAfter), GuestScripts::StoryCalling()))
+        World::Post(std::move(*event));
+}
 
 // An actor got an item: its inventory change, for its copies.
 void ReportAdd(const Actor& acActor, const TESBoundObject& acItem, ExtraDataList* apExtraData, int32_t aCount, const TESObjectREFR* apFrom) noexcept
@@ -59,33 +66,12 @@ void ReportAdd(const Actor& acActor, const TESBoundObject& acItem, ExtraDataList
     event.MovedWith = apFrom ? apFrom->formID : 0;
     World::Post(std::move(event));
 }
-} // namespace
 
-// Papyrus Actor.EquipItem (54661): an item the actor lacks is added past AddInventoryItem (16053), reported here.
+// Set while 37525 runs: 19688 under it does not report its add again.
+thread_local bool t_addReported = false;
 
-namespace
-{
-Hooks::TrampolineOf<54661> RealScriptEquipItem;
-
-// The count 54661's own test (16133) sees, read without creating the changes (16039): with none it adds nothing.
-std::optional<int64_t> HeldCount(const Actor& acActor, const TESForm& acItem) noexcept
-{
-    if (!acActor.FindContainerChanges())
-        return std::nullopt;
-    return acActor.GetItemCountInInventory(const_cast<TESForm*>(&acItem));
-}
-
-void HookScriptEquipItem(void* apVm, uint32_t aStackId, Actor* apThis, TESForm* apItem, bool aPreventRemoval, bool aSilent)
-{
-    const auto cBefore = apThis && apItem ? HeldCount(*apThis, *apItem) : std::nullopt;
-    RealScriptEquipItem(apVm, aStackId, apThis, apItem, aPreventRemoval, aSilent);
-    if (!cBefore || *cBefore > 0 || ScopedInventoryOverride::IsOverriden())
-        return;
-    const int64_t cAfter = HeldCount(*apThis, *apItem).value_or(0);
-    if (auto event = ScriptEquips::Arrival(apThis->formID, ItemId(apItem->formID).value_or(GameId{}), static_cast<int32_t>(*cBefore),
-                                           static_cast<int32_t>(cAfter), GuestScripts::StoryCalling()))
-        World::Post(std::move(*event));
-}
+// Actor::AddObjectToContainer (37525): an item into an actor's inventory, reported before it lands.
+Hooks::TrampolineOf<37525> RealAddInventoryItem;
 
 void HookAddInventoryItem(Actor* apThis, TESBoundObject* apItem, ExtraDataList* apExtraData, int32_t aCount, TESObjectREFR* apOldOwner)
 {
@@ -94,6 +80,10 @@ void HookAddInventoryItem(Actor* apThis, TESBoundObject* apItem, ExtraDataList* 
     RealAddInventoryItem(apThis, apItem, apExtraData, aCount, apOldOwner);
 }
 
+// TESObjectREFR::sub_19688: an item straight into a reference's inventory changes (the alchemy menu's potion, 51354);
+// Actor::AddObjectToContainer (37525) calls it too, having reported its add already.
+Hooks::TrampolineOf<19688> RealAddToInventory;
+
 void HookAddToInventory(TESObjectREFR* apThis, TESBoundObject* apItem, ExtraDataList* apExtraData, int32_t aCount, TESObjectREFR* apFrom)
 {
     if (const auto* cpActor = Cast<Actor>(apThis); cpActor && apItem && !t_addReported)
@@ -101,11 +91,13 @@ void HookAddToInventory(TESObjectREFR* apThis, TESBoundObject* apItem, ExtraData
     RealAddToInventory(apThis, apItem, apExtraData, aCount, apFrom);
 }
 
+// Actor::PickUpObject (37521): a loose item into an actor's inventory.
+Hooks::TrampolineOf<37521> RealPickUpObject;
+
 void* HookPickUpObject(Actor* apThis, TESObjectREFR* apObject, int32_t aCount, bool aUnk1, float aUnk2)
 {
     if (!ScopedInventoryOverride::IsOverriden())
     {
-
         Inventory::Entry item{};
         item.BaseId = ItemId(apObject->baseForm->formID).value_or(GameId{});
         item.Count = aCount;
@@ -113,19 +105,21 @@ void* HookPickUpObject(Actor* apThis, TESObjectREFR* apObject, int32_t aCount, b
         if (apObject->GetExtraDataList())
             apThis->GetItemFromExtraData(item, apObject->GetExtraDataList());
 
-        // This is here so that objects that are picked up on both clients, aka non temps, are synced through activation sync.
-        // The inventory change event should always be sent to the server, otherwise the server inventory won't be updated.
-        const bool shouldUpdateClients = apObject->IsTemporary() && !ScopedActivateOverride::IsOverriden();
+        // The change always goes to the host; only a temporary object's, outside an activation, goes on to the actor's
+        // owner (HostItems): a persistent object's pickup reaches the other games as its activation.
+        const bool cUpdateOwner = apObject->IsTemporary() && !ScopedActivateOverride::IsOverriden();
 
-        World::Post(InventoryChangeEvent(apThis->formID, std::move(item), false, shouldUpdateClients));
+        World::Post(InventoryChangeEvent(apThis->formID, std::move(item), false, cUpdateOwner));
     }
 
     return RealPickUpObject(apThis, apObject, aCount, aUnk1, aUnk2);
 }
 
+// PlayerCharacter::DropObject (40454): an item out of an actor's inventory into the world; Actor::DropObject calls it.
+Hooks::TrampolineOf<40454> RealDropObject;
+
 uint32_t* HookDropObject(Actor* apThis, uint32_t* apResult, TESBoundObject* apObject, ExtraDataList* apExtraData, int32_t aCount, const NiPoint3* apLocation, const NiPoint3* apRotation)
 {
-
     Inventory::Entry item{};
     item.BaseId = ItemId(apObject->formID).value_or(GameId{});
     item.Count = -aCount;
@@ -143,20 +137,9 @@ uint32_t* HookDropObject(Actor* apThis, uint32_t* apResult, TESBoundObject* apOb
         World::Post(ItemDroppedEvent{pDropped->formID});
     return pResult;
 }
-} // namespace
-
-void Actor::DropObject(TESBoundObject* apObject, ExtraDataList* apExtraData, int32_t aCount, NiPoint3* apLocation, NiPoint3* apRotation) noexcept
-{
-    spdlog::debug("Dropping object, form id: {:X}, count: {}, actor: {:X}", apObject->formID, aCount, formID);
-    uint32_t handle = 0;
-    RealDropObject(this, &handle, apObject, apExtraData, aCount, apLocation, apRotation);
-}
 
 // Actor::ResetInventory (37322): back to its base's template, outfit taken off and put on again, as enabling
 // it does (TESObjectREFR::Enable 19800). A copy's inventory is its owner's: never reset (copy-contract.md).
-
-namespace
-{
 Hooks::TrampolineOf<37322> RealResetInventory;
 
 void HookResetInventory(Actor* apThis, bool aLeveledOnly)
@@ -170,7 +153,6 @@ void HookResetInventory(Actor* apThis, bool aLeveledOnly)
 // TESNPC::ResetWornToOutfit (418622): worn items off (16100), the hands emptied, the base's outfit on; past our equip hooks.
 // Callers: ResetInventory, InitLoadGame, SetLevel, TESNPC::InitWornOn3D 24725 (inventory-changes.md).
 // Four byte arguments (24725's call: r8b, r9b, two stack bytes); the fourth picks the best weapons carried.
-
 Hooks::TrampolineOf<418622> RealResetWornToOutfit;
 
 void HookResetWornToOutfit(TESNPC* apNpc, Actor* apActor, bool aUnused3, bool aEquipBestWeapons, bool aUnused5, bool aKeepTlsFlag)
@@ -183,7 +165,6 @@ void HookResetWornToOutfit(TESNPC* apNpc, Actor* apActor, bool aUnused3, bool aE
         World::Post(WornResetEvent{apActor->formID});
 }
 
-
 Hooks::TrampolineOf<37198> RealAddDeathItems;
 
 void HookAddDeathItems(Actor* apThis)
@@ -195,7 +176,6 @@ void HookAddDeathItems(Actor* apThis)
 }
 
 // KillImpl's (37896) only call: the shield, torch and drawn weapons fall. A player's stay in its hands.
-
 Hooks::TrampolineOf<37320> RealDropHeldItemsOnDeath;
 
 void HookDropHeldItemsOnDeath(Actor* apThis)
@@ -208,7 +188,6 @@ void HookDropHeldItemsOnDeath(Actor* apThis)
 
 // NiAVObject::GetTotalMass (26020, our name): a 3D's bodies' mass, recursively. A dead player's corpse weighs its body
 // alone, not the weapon its hands kept (DeathDrops::HeldIsBody).
-
 Hooks::TrampolineOf<26020> RealGetTotalMass;
 
 float HookGetTotalMass(const NiAVObject* apNode)
@@ -225,7 +204,6 @@ float HookGetTotalMass(const NiAVObject* apNode)
 
 // Actor::KillImpl (37896): after its 3D went to layer 32 (77998), a dead player's kept weapon leaves collision
 // (kNonCollidable); ClearDeathState (37613) puts the 3D back on layer 8 (DeathDrops::HeldIsBody).
-
 Hooks::TrampolineOf<37896> RealKillImpl;
 
 void HookKillImpl(Actor* apThis, Actor* apAttacker, float aDamage, bool aSendEvent, bool aRagdollInstant)
@@ -254,3 +232,10 @@ Hooks::Initializer s_actorItemHooks(
         HOOK_ID(37896, RealKillImpl, HookKillImpl);
     });
 } // namespace
+
+void Actor::DropObject(TESBoundObject* apObject, ExtraDataList* apExtraData, int32_t aCount, NiPoint3* apLocation, NiPoint3* apRotation) noexcept
+{
+    spdlog::debug("Dropping object, form id: {:X}, count: {}, actor: {:X}", apObject->formID, aCount, formID);
+    uint32_t handle = 0;
+    RealDropObject(this, &handle, apObject, apExtraData, aCount, apLocation, apRotation);
+}

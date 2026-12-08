@@ -160,6 +160,19 @@ template <class T> bool WithGraphs(const TESObjectREFR& acRef, T&& aCall) noexce
         [&](BSAnimationGraphManager** apManager) { return EngineVirtual(acRef.animationGraphHolder).GetBSAnimationGraph(apManager); },
         std::forward<T>(aCall));
 }
+
+// The generator of the graph aIndex selects, the manager locked while aWork runs.
+template <class T> void WithGraphRandom(const TESObjectREFR& acRef, int aIndex, T&& aWork) noexcept
+{
+    WithGraphs(acRef, [&](BSAnimationGraphManager* apManager) {
+        const BSScopedLock<BSRecursiveLock> lock{apManager->lock};
+        const auto* pGraph = apManager->GetGraph(aIndex);
+        if (!pGraph || !pGraph->behaviorGraph || !pGraph->behaviorGraph->random)
+            return false;
+        std::forward<T>(aWork)(*pGraph->behaviorGraph->random);
+        return true;
+    });
+}
 } // namespace
 
 bool TESObjectREFR::SaveGraphs(std::string& aGraphs) const noexcept
@@ -245,22 +258,6 @@ bool TESObjectREFR::LoadGraphStateFlags(const std::string& acState) const noexce
     pActor->actorState.flags2 = ActorStateRules::FromSnapshot2(flags[1], pActor->actorState.flags2);
     return true;
 }
-
-namespace
-{
-// The generator of the graph aIndex selects, the manager locked while aWork runs.
-template <class T> void WithGraphRandom(const TESObjectREFR& acRef, int aIndex, T&& aWork) noexcept
-{
-    WithGraphs(acRef, [&](BSAnimationGraphManager* apManager) {
-        const BSScopedLock<BSRecursiveLock> lock{apManager->lock};
-        const auto* pGraph = apManager->GetGraph(aIndex);
-        if (!pGraph || !pGraph->behaviorGraph || !pGraph->behaviorGraph->random)
-            return false;
-        std::forward<T>(aWork)(*pGraph->behaviorGraph->random);
-        return true;
-    });
-}
-} // namespace
 
 uint32_t TESObjectREFR::GetGraphRandom() const noexcept
 {
@@ -545,7 +542,6 @@ TESObjectCELL* TESObjectREFR::GetParentCellEx() const noexcept
 
 void TESObjectREFR::GetItemFromExtraData(Inventory::Entry& arEntry, ExtraDataList* apExtraDataList) noexcept
 {
-
     if (const ExtraCount* pExtraCount = Cast<ExtraCount>(apExtraDataList->GetByType(ExtraDataType::Count)))
     {
         arEntry.Count = pExtraCount->count;
@@ -867,7 +863,6 @@ void TESObjectREFR::SetInventoryRetainingQuestItems(Inventory& aCurrentInventory
 
 void TESObjectREFR::AddOrRemoveItem(const Inventory::Entry& arEntry, bool /*aIsSettingInventory*/) noexcept
 {
-
     const uint32_t objectId = ItemForm(arEntry.BaseId);
     TESBoundObject* pObject = Cast<TESBoundObject>(TESForm::GetById(objectId));
     if (!pObject)
