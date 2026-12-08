@@ -31,6 +31,12 @@ bool CopysHit(CopyRef aHitter) noexcept
     return HitRules::CopysHitDropped(PartyOf(aHitter), WorldHits::Current());
 }
 
+// Our player's hit on the copy, or the host's world hit on another player's copy: asked of its owner.
+bool AsksOwner(CopyRef aCopy, Actor* apHitter, bool aGuest = GuestNpcs::Session() != 0) noexcept
+{
+    return HitRules::AsksOwner(PartyOf(aCopy), HitRules::PartyOf(apHitter), WorldHits::Current(), aGuest);
+}
+
 // Character 37710 called from ProcessHit's selected melee reaction (1.6.1170); spells and other callers keep theirs.
 bool FromMeleeHit(const void* apCaller) noexcept
 {
@@ -48,7 +54,7 @@ struct DoDamage : Hooks::OnCopy<37335>
             World::Post(HitEvent(apHitter->formID, aCopy->formID));
         const float cRealDamage = GameplayFormulas::CalculateRealDamage(aCopy.Get(), aDamage, aDontAdjustDifficulty);
         const bool cWouldKill = (aCopy->GetActorValue(ActorValueInfo::kHealth) - cRealDamage) <= 0.f;
-        if (HitRules::Of(PartyOf(aCopy), HitRules::PartyOf(apHitter), WorldHits::Current(), GuestNpcs::Session() != 0) == HitRules::Route::AskOwner)
+        if (AsksOwner(aCopy, apHitter))
             World::Post(HealthChangeEvent(aCopy->formID, -cRealDamage, apHitter ? apHitter->formID : 0));
         return cWouldKill;
     }
@@ -67,7 +73,7 @@ struct Stagger : Hooks::OnCopy<37710>
     {
         if (!FromMeleeHit(Caller()))
             return Real(aCopy.Get(), aMagnitude, apHitter);
-        if (apHitter && HitRules::Of(PartyOf(aCopy), HitRules::PartyOf(apHitter), WorldHits::Current()) == HitRules::Route::AskOwner)
+        if (apHitter && AsksOwner(aCopy, apHitter, false)) // false as before: differs only for a hitter with no extension
             World::Post(MeleeStaggerEvent{aCopy->formID, apHitter->formID, aMagnitude});
     }
 };

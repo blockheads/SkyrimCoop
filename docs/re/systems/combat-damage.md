@@ -159,7 +159,7 @@ confirmation the window stays, but in `HookDealDamage`.
   copy and the player read not fleeing (condition `IsFleeing` on both games) through a fight the copy's owner wins and
   loses, with the hook gone; and an NPC that flees from a guest's copy still flees (its owner's AI).
 - **Q2: drop a copy's replayed swing in `HookDealDamage`** (attacker another player's copy, target this game's player,
-  as `HitRules::Of` decides now), then remove `s_applyingEffect` from `HookDamageActor`: what reaches DoDamage from
+  as `HitRules::CopysHitDropped` decides now), then remove `s_applyingEffect` from `HookDamageActor`: what reaches DoDamage from
   another player's copy is then an effect (apply here), an explosion, or an impact. Decide those three first; the
   explosion one needs a rule either way. Also rename the fourth argument `aDontAdjustDifficulty` and apply the engine's
   rule in `CalculateRealDamage`. Duo: a guest's melee and arrow on the host's player land once (health falls by one

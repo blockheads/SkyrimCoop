@@ -261,23 +261,27 @@ HitRules::Party FakeEngine::PartyOf(uint32_t aFormId) const noexcept
     return Local;
 }
 
-// HookDamageActor: the hit told, then HitRules::Of decides.
+// DoDamage 37335: the hit told, then our actor takes it but the drops; another game's actor asks its owner or is left.
 void FakeEngine::TakesDamage(uint32_t aHittee, uint32_t aHitter, float aDamage, HitRules::Source aSource)
 {
-    if (PartyOf(aHitter) != HitRules::Party::None)
+    using enum HitRules::Party;
+    const HitRules::Party cHittee = PartyOf(aHittee);
+    const HitRules::Party cHitter = PartyOf(aHitter);
+    const bool cGuest = HoldSession != 0;
+    if (cHitter != None)
         World::Get().GetRunner().Trigger(HitEvent(aHitter, aHittee));
-    switch (HitRules::Of(PartyOf(aHittee), PartyOf(aHitter), aSource, HoldSession != 0))
+    if (cHittee != LocalPlayer && cHittee != Local)
     {
-    case HitRules::Route::Apply:
-        World::Get().GetRunner().Trigger(HealthChangeEvent(aHittee, -aDamage));
-        m_applyingOwnHit = true;
-        DamageActorHealth(aHittee, aHitter, aDamage);
-        m_applyingOwnHit = false;
-        break;
-    case HitRules::Route::AskOwner: World::Get().GetRunner().Trigger(HealthChangeEvent(aHittee, -aDamage, aHitter)); break;
-    case HitRules::Route::Mirror:
-    case HitRules::Route::Drop: break;
+        if (HitRules::AsksOwner(cHittee, cHitter, aSource, cGuest))
+            World::Get().GetRunner().Trigger(HealthChangeEvent(aHittee, -aDamage, aHitter));
+        return;
     }
+    if (HitRules::CopysHitDropped(cHitter, aSource) || HitRules::GuestsWorldHitDropped(cHittee, cHitter, aSource, cGuest))
+        return;
+    World::Get().GetRunner().Trigger(HealthChangeEvent(aHittee, -aDamage));
+    m_applyingOwnHit = true;
+    DamageActorHealth(aHittee, aHitter, aDamage);
+    m_applyingOwnHit = false;
 }
 
 void FakeEngine::TouchesTrap(uint32_t aActor, uint32_t aTrap)

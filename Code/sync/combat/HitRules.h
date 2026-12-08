@@ -2,8 +2,7 @@
 
 #include <cstdint>
 
-// DoDamage's rule with no engine (docs/re/systems/combat-damage.md): what this game does with a hit it saw. Checked by
-// UnitTests; the engine's hooks (Copy/Hits.cpp, WorldHits' guard) and GameTests' fake engine follow it.
+// DoDamage's rule with no engine (docs/re/systems/combat-damage.md), checked by UnitTests.
 namespace HitRules
 {
 // Whose an actor in a hit is, on this game.
@@ -31,14 +30,6 @@ enum class Party : uint8_t
     return cPlayer(aHittee) && cPlayer(aHitter) && aHitteeMount != 0 && aHitteeMount == aHitterMount;
 }
 
-enum class Route : uint8_t
-{
-    Apply,    // the owner takes it here
-    AskOwner, // our player's hit on another game's actor: a request to its owner, the copy unchanged
-    Mirror,   // another game's actor, hit by someone else: its own game decides, the copy unchanged
-    Drop,     // our actor's copy of a hit another game decides: that game asked us, or the host's verdict counts
-};
-
 // What damage reaching DoDamage 37335 comes from (WorldHits::Current).
 enum class Source : uint8_t
 {
@@ -47,9 +38,10 @@ enum class Source : uint8_t
     WorldHit, // a hit with no actor aggressor: an object's projectile, a causeless explosion
 };
 
-// Of's drops on this game's actor, as the engine asks them apart before its owned DoDamage (a test holds them equal):
-// another player's copy's hit, which that player's game asked us for (Copy/Hits.cpp), and on a guest its player's
-// copy of the host's world hit, where the host's verdict counts (WorldHits).
+// What this game does with a hit it saw, one predicate per hook that asks (the engine's DoDamage hooks and GameTests'
+// fake engine). On this game's actor it takes what reaches it but these two drops: another player's copy's hit, which
+// that player's game asked us for (Copy/Hits.cpp), and on a guest its player's copy of the host's world hit, where the
+// host's verdict counts (WorldHits).
 [[nodiscard]] constexpr bool CopysHitDropped(Party aHitter, Source aSource) noexcept
 {
     return aSource == Source::Hit && aHitter == Party::OtherPlayer;
@@ -60,23 +52,11 @@ enum class Source : uint8_t
     return aSource == Source::WorldHit && aHitter == Party::None && aGuest && aHittee == Party::LocalPlayer;
 }
 
-// On this game's actor: it takes what reaches it but the drops above. On another game's actor: our player's hit asks
-// its owner, so does the host's world hit on another player's copy; the rest (a reflection off it, someone else's hit)
-// its own game decides.
-[[nodiscard]] constexpr Route Of(Party aHittee, Party aHitter, Source aSource, bool aGuest = false) noexcept
+// On another game's actor (Copy/Hits.cpp): our player's hit asks its owner, so does the host's world hit on another
+// player's copy; the rest (a reflection off it, someone else's hit) its own game decides, the copy unchanged.
+[[nodiscard]] constexpr bool AsksOwner(Party aCopy, Party aHitter, Source aSource, bool aGuest) noexcept
 {
-    if (aHittee == Party::LocalPlayer || aHittee == Party::Local)
-    {
-        if (aSource == Source::Hit && aHitter == Party::OtherPlayer)
-            return Route::Drop;
-        if (aSource == Source::WorldHit && aHitter == Party::None && aGuest && aHittee == Party::LocalPlayer)
-            return Route::Drop;
-        return Route::Apply;
-    }
-    if (aSource == Source::Hit && aHitter == Party::LocalPlayer)
-        return Route::AskOwner;
-    if (aSource == Source::WorldHit && aHitter == Party::None && !aGuest && aHittee == Party::OtherPlayer)
-        return Route::AskOwner;
-    return Route::Mirror;
+    return (aSource == Source::Hit && aHitter == Party::LocalPlayer) ||
+           (aSource == Source::WorldHit && aHitter == Party::None && !aGuest && aCopy == Party::OtherPlayer);
 }
 } // namespace HitRules
