@@ -1,0 +1,102 @@
+# The refactor: where it stands
+
+The cleanup on `feature/ownership` (started 2026-12-07). One page: what is decided, what is done, what is running,
+what is next, what was dropped and why. Details live in the documents it points to. Update it with every merge.
+
+## How it runs
+
+- Everything lands on `feature/ownership`; nothing merges to `dev` until the whole refactor is reviewed.
+- Workers build, one PR each, base `feature/ownership`. A prototype on a few files is read before a pattern rolls out.
+- `scripts/check.sh` gates every PR. No duo until the end; each PR lists its scenarios under "For the final gate".
+- A claim that code is unneeded is checked against a named reader before anything is deleted (see Lessons).
+
+## Decisions
+
+1. **Ownership changes hands only when the response must be immediate**: kill moves, rides, physics. The host owns
+   everything else; the rest are requests. `Lease` is the guard over a claim, not a mutex (`ownership.md`).
+2. **Copy logic lives in one place.** Features never check for copies. Two folders, three rules: `sync/copy/` decides,
+   `engine/Copy/` does and decides nothing, a topic has the same file name in both (`ownership.md`, CLAUDE.md).
+3. **One struct per hook**, its original protected, so a hook can only call its own (`Hooks/Sides.h`).
+4. **Engine and hooks split**: Skyrim's structs in `Code/engine`, our hooks in `Code/hooks`. Two PRs
+   (`engine-split.md`).
+5. **The game holding a kill move's victim kills it**, at its own blow. The four pieces that kept the kill for the
+   host go.
+6. **Dialogue keeps its model** (the host says every line, judges for each player, the party's list). What changes is
+   where the code lives: one shared-dialogue place, so a feature sees one ordinary conversation
+   (`dialogue-on-guests.md`).
+7. **No general sync mechanism ahead of the need.** The data sent about an actor is needed almost everywhere; what is
+   wrong with sync is how it is written, fixed a feature at a time.
+
+## Done (merged)
+
+- **Ownership phases 1-4, 6**: kill moves and rides on `Lease`, the proof tokens, every one-sided port method takes
+  its side's proof, bodies publish with a proof (#230-#242, #246).
+- **Combat**: just notify; `HookIsFleeing` and `ClashUntil` gone; hang diagnostics and party aggro moved out
+  (#248, #250, #251).
+- **Hooks**: every engine hook is one struct; copy sides in `engine/Copy/`; `HOOK_ID` deleted; namespace and
+  trampoline layout linted (#252, #253, #255).
+- **Copy rows, prototype**: perks, factions and the name are one line each in `engine/Copy/`; `PerkService` deleted;
+  the three rules' checks (#258). Not rolled out further: see Dropped.
+- **Audits**: engine split survey (#254), encoding (#256), sync (#257), dialogue on guests (#259).
+
+## Running
+
+- **`engine-untangle`** (#260): engine split PR A. Our methods off Skyrim's structs, `ExtensionOf(actor)`, no
+  engine include of the harness. Merging the branch in, then merged.
+- **`holder-kills`**: decision 5. Step 0 in IDA first; stops with findings if the host needs something only its own
+  kill gives.
+- **`shared-dialogue`**: a read-only audit for decision 6: what knows a conversation is shared, whether
+  `FollowerService` can go, the layout, a PR list.
+- **`actor-leftovers`**: `IsMount` (no reader), the commander's second path, two duplicate last-sent caches.
+
+## Next, in order
+
+1. **Engine split PR B**: split the mixed files, move into `Code/hooks` by script, the layout rule, docs. After #260.
+2. **Shared dialogue**: a prototype on follower trade and one other feature, read before the rest. After its audit.
+3. **Encoding layout**: `Messages/`, `Values/`, `Wire/`; ten headers to sync; one `Payloads` block per file. Three
+   PRs (`encoding-layout.md`). After PR B: it rewrites 746 include lines.
+4. **Kill moves and the lease move to `sync/copy/`**, with the small cleanups: named claim members, the two kinds of
+   kill move apart, the plain-swing fallback its own piece. After `holder-kills`.
+5. **Request features as written state machines**: followers, dialogue, waiting, crime. One feature a PR; an enum
+   where states share data, a variant where they do not.
+6. **Streams and the hand-over, one at a time**: animation replay, movement, physics wiring, `ClaimService`. Each
+   has real logic and gets its own design.
+7. **Enforcement left to build**: the passkey on `Copy()`/`Own()` (about 70 calls first); `IsCopy` private (14 mixed
+   hooks left); a typed scope and lint for about 33 `thread_local` flags.
+
+## Open questions
+
+- Unit tests beside the code or in a `tests/` folder per feature.
+- A `Code/diagnostics` layer, or the callbacks #260 used.
+- Whether polled state (flags, noise, alpha every frame; names and perks every frame) gets events.
+
+## Dropped, and why
+
+- **Phase 5 as `AsCopy()` tokens in hooks** (#244): a check and its action three lines apart need no proof.
+- **A declaration struct per sync feature**: boilerplate.
+- **Rows for effect visuals, level, looks**: the data is not one kind of thing; one form was forced.
+- **A guest's character sheet sent to the host only**: wrong. Factions are read on guests (37537's callers off the AI)
+  and a caster's perks on any game its spell lands (`conditions.md`).
+- **Guests judging their own dialogue**: judging is 200 lines; the mess is the shared list, which stays.
+- **Syncing actors through Skyrim's save data**: a mechanism ahead of the need.
+- **Follower trade and the passenger seat on `Lease`**: requests, not ownership.
+
+## Lessons
+
+- "No reader found" is not "no reader". Three of nine one-direction items had readers one IDA check found.
+- A mechanism designed before the need is traced gets redesigned. Trace first: what changes it, what reads it, how
+  it travels.
+- Code that looks pointless usually answers something Skyrim did. Find what before deleting.
+
+## Suspected bugs found on the way (not fixed here)
+
+- `ItemCalls::DropObject` runs 40454, the player's drop original, for any actor.
+- `MovementService.cpp:140` compares a form id with a session id.
+- `Fixes/PortalGraphFix.cpp` reads raw byte offsets.
+- `EquipManager.cpp`: a `static_assert` on `MagicEquipData` placed after `ShoutEquipData`.
+- `party-buys-horse-host` and the physics set are flaky with or without this work (`docs/bugs.md`).
+
+## The final gate (the user's)
+
+`scripts/check.sh`, the scenario matrix, `net_check.sh` once (the wire changed), then the merge to `dev`. Each merged
+PR's "For the final gate" section names what to watch.
