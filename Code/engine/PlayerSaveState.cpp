@@ -97,9 +97,9 @@ ExtraDataList* PlainFavorite(const ExtraContainerChanges::Entry& aEntry, const I
 }
 
 // Each favorite on the stack the record names, as the item menus favorite one: a one-list entry for the stack (16098).
-void ApplyFavoriteItems(PlayerCharacter& aPlayer, const PlayerOwnState& acState) noexcept
+void ApplyFavoriteItems(const PlayerCharacter& acPlayer, const PlayerOwnState& acState) noexcept
 {
-    auto* pChanges = aPlayer.GetContainerChanges();
+    auto* pChanges = acPlayer.GetContainerChanges();
     if (!pChanges || !pChanges->entries)
         return;
     for (const PlayerOwnState::FavoriteItem& cItem : acState.FavoriteItems)
@@ -111,7 +111,7 @@ void ApplyFavoriteItems(PlayerCharacter& aPlayer, const PlayerOwnState& acState)
                 pEntry = pCandidate;
         if (!pObject || !pEntry)
             continue;
-        ExtraDataList* pList = ItemCalls::FindCarriedStack(aPlayer, *pObject, cItem.Stack);
+        ExtraDataList* pList = ItemCalls::FindCarriedStack(acPlayer, *pObject, cItem.Stack);
         GameList<ExtraDataList> lists{};
         lists.entry.data = pList;
         ExtraContainerChanges::Entry stack{pObject, pList ? &lists : nullptr, pEntry->count};

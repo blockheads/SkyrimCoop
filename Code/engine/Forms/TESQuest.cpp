@@ -14,6 +14,7 @@
 #include <Functions/Core.h>
 #include <Functions/Forms.h>
 #include <Functions/Misc.h>
+#include <ScriptCalls.h>
 
 TESObjectREFR* TESQuest::GetAliasedRef(uint32_t aAliasID) noexcept
 {
@@ -143,8 +144,8 @@ Hooks::Initializer s_questInitHooks(
     });
 } // namespace
 
-bool TESQuest::SetStageWithoutFragments(uint16_t aStage) noexcept
+bool ScriptCalls::SetStageWithoutFragments(TESQuest& aQuest, uint16_t aStage) noexcept
 {
     const ScopedSet cScope(s_skipFragments, true);
-    return SetStage(aStage);
+    return aQuest.SetStage(aStage);
 }

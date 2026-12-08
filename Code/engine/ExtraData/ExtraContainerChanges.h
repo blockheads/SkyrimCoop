@@ -25,9 +25,6 @@ struct ExtraContainerChanges : BSExtraData
 
     struct Data
     {
-        // Off: a world container's leveled entries are not rolled here (InitLeveledItems 16129 skipped for a
-        // non-actor's changes), its contents coming from the host's roll; an actor's still roll.
-        static void SetRollsWorldContainers(bool aRolls) noexcept;
 
         TESObjectARMO* GetArmor(uint32_t aSlotId) noexcept;
         // Favorites the stack (apList, or one of the entry's split off), as the item menus do (InventoryChanges::SetFavorite 16098).

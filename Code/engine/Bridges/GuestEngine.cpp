@@ -51,6 +51,7 @@
 #include <WorldCalls.h>
 #include <TimeCalls.h>
 #include <CharacterCalls.h>
+#include <ScriptCalls.h>
 #include <ItemCalls.h>
 
 namespace
@@ -95,7 +96,7 @@ void ApplyStages(TESQuest& aQuest, const QuestState& acQuest, bool aAsLoad) noex
         if (!pStage || pStage->IsDone())
             continue;
         // Live: the engine's SetStage (journal, completion, events), the fragment the host's game ran left out.
-        if (!aAsLoad && aQuest.SetStageWithoutFragments(cIndex))
+        if (!aAsLoad && ScriptCalls::SetStageWithoutFragments(aQuest, cIndex))
             continue;
         pStage->SetDone(true);
         changed = true;
@@ -425,9 +426,9 @@ bool GuestEngine::ResolveConsoleTarget(TESObjectREFR* apTarget, uint32_t& aActor
 void GuestEngine::SetDecidesWorld(bool aOn) noexcept
 {
     s_decidesWorld.store(aOn, std::memory_order_relaxed);
-    BGSStoryManager::SetPicksQuests(aOn);
+    ScriptCalls::SetPicksQuests(aOn);
     WorldEvents::SetDelivered(aOn);
-    ExtraContainerChanges::Data::SetRollsWorldContainers(aOn);
+    ItemCalls::SetRollsWorldContainers(aOn);
     ItemCalls::SetPicksLeveledBases(aOn);
     ItemCalls::SetMovesContainerItems(aOn);
     StoryEvents::SetSends(!aOn);

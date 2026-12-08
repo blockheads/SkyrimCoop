@@ -34,6 +34,7 @@
 #include <Functions/Core.h>
 #include <Functions/Havok.h>
 #include <Functions/References.h>
+#include <PhysicsCalls.h>
 
 // TODO: make scoped override
 thread_local bool g_forceAnimation = false;

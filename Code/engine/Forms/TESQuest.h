@@ -155,9 +155,6 @@ struct TESQuest : BGSStoryManagerTreeForm
     [[nodiscard]] bool IsStopped() const { return (flags & (Flags::Enabled | Flags::StageWait)) == 0; } // & 0x81
 
     bool SetStage(uint16_t stage);
-    // SetStage with each stage item's fragment skipped, as the VM skips an item without one (a guest
-    // applying the host's stage: the host's game ran it). docs/re/systems/quest-apply.md.
-    bool SetStageWithoutFragments(uint16_t aStage) noexcept;
 };
 
 // ObjectiveState::Event (CommonLibSSE-NG): raised before SetState writes.

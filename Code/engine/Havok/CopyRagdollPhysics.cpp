@@ -14,6 +14,7 @@
 #include <set>
 #include <Functions/Havok.h>
 #include <Bridges/BodyReads.h>
+#include <PhysicsCalls.h>
 
 struct hkbContext;
 struct hkbGeneratorOutput;

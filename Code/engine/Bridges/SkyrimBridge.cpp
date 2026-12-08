@@ -2,11 +2,11 @@
 #include "SkyrimBridgeInternal.h"
 #include <DynamicPersistence.h>
 #include <Functions/References.h>
-#include <ItemCalls.h>
 #include <DeathCalls.h>
 #include <ActorStateCalls.h>
-#include <CharacterCalls.h>
 #include <WorldCalls.h>
+#include <ItemCalls.h>
+#include <CharacterCalls.h>
 
 bool SkyrimBridge::ActorExists(uint32_t aFormId) const noexcept
 {
@@ -453,7 +453,7 @@ uint32_t SkyrimBridge::SpawnActorFromNpc(uint32_t aNpcFormId) noexcept
 uint32_t SkyrimBridge::CreateCustomActor(const std::string& acAppearance, uint32_t aChangeFlags, float aWeight) noexcept
 {
     Breadcrumbs::Record("CreateCustomActor", aChangeFlags);
-    TESNPC* pNpc = TESNPC::Create(acAppearance, aChangeFlags);
+    TESNPC* pNpc = CharacterCalls::CreateNpc(acAppearance, aChangeFlags);
     if (!pNpc)
         return 0;
     pNpc->weight = aWeight; // before the actor's 3D, which takes its build from it

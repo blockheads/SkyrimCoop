@@ -3,7 +3,6 @@
 #include "ExtraData/ExtraAliasInstanceArray.h"
 #include <Forms/BGSBaseAlias.h>
 #include <Forms/TESQuest.h>
-#include <items/PartyItems.h>
 
 #include <Memory.h>
 
@@ -200,24 +199,3 @@ bool ExtraDataList::HasQuestObjectAlias() noexcept
     return s_hasQuestObjectAlias(this);
 }
 
-ExtraDataList::AliasHolds ExtraDataList::AliasHold() noexcept
-{
-    auto* pArray = static_cast<ExtraAliasInstanceArray*>(GetByType(ExtraDataType::AliasInstanceArray));
-    if (!pArray)
-        return AliasHolds::None;
-    constexpr uint32_t cQuestObject = 1 << 2; // FNAM, CommonLibSSE-NG BGSBaseAlias::FLAGS::kQuestObject
-    AliasHolds holds = AliasHolds::None;
-    const BSReadLockGuard _(pArray->lock);
-    for (const void* pEntry : pArray->aliases)
-    {
-        const auto* pInstance = static_cast<const AliasInstance*>(pEntry);
-        const auto* pAlias = pInstance ? static_cast<const BGSBaseAlias*>(pInstance->alias) : nullptr;
-        if (!pAlias)
-            continue;
-        const uint32_t cEvent = pAlias->owningQuest ? pAlias->owningQuest->startEvent : 0;
-        if (PartyItems::AliasBrings(pAlias->fillType, pAlias->flags & cQuestObject, cEvent))
-            return AliasHolds::Party;
-        holds = AliasHolds::DropQuest;
-    }
-    return holds;
-}

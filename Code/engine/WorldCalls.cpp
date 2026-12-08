@@ -2,6 +2,8 @@
 #include <BaseChange.h>
 #include <world/LockRow.h>
 #include <Animation/TESActionData.h>
+#include <SaveLoad.h>
+#include <core/FormIds.h>
 
 void WorldCalls::SetBaseObject(TESObjectREFR& aReference, TESBoundObject* apBase) noexcept
 {
@@ -30,4 +32,16 @@ bool WorldCalls::SetLockState(TESObjectREFR& aReference, bool aLocked, uint8_t a
     pLock->SetLock(aLocked);
     WorldCalls::LockChange(aReference); // AddLockChange (19512) past our hook
     return true;
+}
+
+void WorldCalls::WriteId(BGSSaveFormBuffer& aBuffer, uint32_t aId) noexcept
+{
+    const GameId cId = ToSessionOrCreated(aId).value_or(GameId{});
+
+    constexpr uint32_t cMaxVarInts = 20; // two var ints of up to 10 bytes
+    aBuffer.Reserve(aBuffer.position + cMaxVarInts);
+    Wire::Buffer::Writer writer(std::span(reinterpret_cast<uint8_t*>(aBuffer.buffer + aBuffer.position), aBuffer.capacity - aBuffer.position));
+    Wire::Serialization::WriteVarInt(writer, cId.ModId);
+    Wire::Serialization::WriteVarInt(writer, cId.BaseId);
+    aBuffer.position += writer.Size() & 0xFFFFFFFF;
 }

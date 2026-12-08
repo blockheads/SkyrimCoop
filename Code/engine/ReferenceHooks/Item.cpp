@@ -39,8 +39,8 @@ struct AddInventoryItem : Hooks::Detour<19708>
                 ItemCalls::GetItemFromExtraData(item, apExtraData);
 
             InventoryChangeEvent event(apThis->formID, std::move(item));
-            event.StoryGiven = GuestScripts::StoryGiving() && !(apExtraData && apExtraData->HeldOnlyByDropQuest());
-            event.AliasHeld = apExtraData && apExtraData->HeldForParty();
+            event.StoryGiven = GuestScripts::StoryGiving() && !(apExtraData && ItemCalls::HeldOnlyByDropQuest(*apExtraData));
+            event.AliasHeld = apExtraData && ItemCalls::HeldForParty(*apExtraData);
             World::Post(std::move(event));
         }
 

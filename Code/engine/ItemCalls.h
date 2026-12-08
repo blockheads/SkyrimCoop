@@ -5,10 +5,17 @@
 #include <optional>
 #include <vector>
 
+#include <Magic/EffectItem.h>
+#include <NoCopyMove.h>
+#include <Primitives.h>
 #include <Structs/Inventory.h>
 #include <Structs/MagicEquipment.h>
+#include <Structs/Recipe.h>
 
 struct Actor;
+struct AlchemyItem;
+struct EnchantmentItem;
+struct MagicItem;
 struct EquipManager;
 struct ExtraDataList;
 struct NiPoint3;
@@ -51,7 +58,7 @@ ExtraDataList* GetExtraDataFromItem(const Inventory::Entry& arEntry, bool aCount
 void SetItemExtraData(ExtraDataList& aList, const Inventory::Entry& acEntry) noexcept;
 // The carried stack like acEntry (its extra data, worn or not; ItemChanges::FindStack): its own list, which a
 // removal names. None for a plain entry or no such stack.
-ExtraDataList* FindCarriedStack(TESObjectREFR& aReference, TESBoundObject& aObject, const Inventory::Entry& acEntry) noexcept;
+ExtraDataList* FindCarriedStack(const TESObjectREFR& acReference, TESBoundObject& aObject, const Inventory::Entry& acEntry) noexcept;
 Inventory GetInventory(const TESObjectREFR& acReference) noexcept;
 Inventory GetInventory(const TESObjectREFR& acReference, const std::function<bool(TESForm&)>& aFilter) noexcept;
 void SetInventory(TESObjectREFR& aReference, const Inventory& aInventory) noexcept;
@@ -75,4 +82,49 @@ void PickUpGranted(PlayerCharacter& aPlayer, TESObjectREFR& aObject, int32_t aCo
 // Every item it holds and how many: its base container's (leveled lists aside: rolled into the changes) and its
 // changes'. Rolls nothing.
 [[nodiscard]] std::vector<std::pair<TESBoundObject*, int32_t>> GetContainerItems(const TESObjectREFR& acReference) noexcept;
+// Off: a world container's leveled entries are not rolled here (InitLeveledItems 16129 skipped for a
+// non-actor's changes), its contents coming from the host's roll; an actor's still roll.
+void SetRollsWorldContainers(bool aRolls) noexcept;
+enum class AliasHolds : uint8_t
+{
+    None,
+    DropQuest,
+    Party
+};
+// Which quest aliases hold this stack (PartyItems::AliasBrings).
+[[nodiscard]] AliasHolds AliasHold(const ExtraDataList& acList) noexcept;
+// A quest alias holds this stack, not only a player's drop's quest: the party's.
+[[nodiscard]] inline bool HeldForParty(const ExtraDataList& acList) noexcept
+{
+    return AliasHold(acList) == AliasHolds::Party;
+}
+// Only a drop's quest holds it: still whoever's it was, no gift when a script hands it over.
+[[nodiscard]] inline bool HeldOnlyByDropQuest(const ExtraDataList& acList) noexcept
+{
+    return AliasHold(acList) == AliasHolds::DropQuest;
+}
+// Its effects as the session names them (a player-made item's, made again from them elsewhere); none when one cannot
+// be named (no effect, a created one).
+[[nodiscard]] std::optional<std::vector<Inventory::EffectItem>> SessionEffects(const MagicItem& acItem) noexcept;
+// A player-made potion or poison's recipe; none for a plugin's form, food, or effects another game cannot make
+// (a created effect, a condition).
+[[nodiscard]] std::optional<Recipe> PotionRecipeOf(const TESForm* apForm) noexcept;
+EnchantmentItem* CreateEnchantment(const Inventory::EnchantmentData& aData) noexcept;
+// This game's potion or poison for it, as the alchemy menu makes one (AddPotion 36167, AddPoison 36168): the
+// engine's own when it has one with the same effects. Its reference is kept, as any inventory may hold the form.
+[[nodiscard]] AlchemyItem* MakePotion(const Recipe& acRecipe) noexcept;
 } // namespace ItemCalls
+
+// Effects for a new magic item as BGSCreatedObjectManager's adds take them (they copy them), freed with it.
+struct NewEffects
+{
+    NewEffects() noexcept = default;
+    ~NewEffects() noexcept;
+    NO_COPY_MOVE(NewEffects);
+
+    // False when an effect is not in this game.
+    [[nodiscard]] bool Set(const std::vector<Inventory::EffectItem>& acEffects) noexcept;
+
+    GameArray<EffectItem> Array;
+};
+

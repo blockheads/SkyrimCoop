@@ -2,7 +2,6 @@
 
 #include <Components/BaseFormComponent.h>
 #include <Misc/BSFixedString.h>
-#include <Wire/Buffer.h>
 
 enum class FormType : uint8_t
 {

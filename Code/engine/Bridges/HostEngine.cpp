@@ -13,7 +13,6 @@
 #include <scripts/SystemQuests.h>
 #include <core/MainLoopTasks.h>
 #include <AI/FollowerTargets.h>
-#include <core/SessionIds.h>
 
 #include <items/ContainerItems.h>
 #include <items/LooseItems.h>
@@ -69,6 +68,7 @@
 #include <TimeCalls.h>
 #include <MagicCalls.h>
 #include <ItemCalls.h>
+#include <core/SessionIds.h>
 
 static_assert(QuestState::kFlags == (TESQuest::Enabled | TESQuest::Completed | TESQuest::Failed | TESQuest::StageWait));
 
@@ -564,7 +564,8 @@ void HostEngine::SetLock(const GameId& acObject, bool aLocked, uint8_t aLockLeve
 
 void HostEngine::RaiseStoryEvent(const StoryEvent& acEvent) noexcept
 {
-    auto* pCharacter = Utils::GetBySessionId<Actor>(acEvent.Character);
+    const uint32_t cFormId = Utils::GetFormIdBySessionId(acEvent.Character);
+    auto* pCharacter = cFormId ? Cast<Actor>(TESForm::GetById(cFormId)) : nullptr;
     if (!pCharacter)
     {
         spdlog::warn("HostEngine: a guest's story event for character {:X}: no such character here", acEvent.Character);
@@ -642,7 +643,7 @@ bool HostEngine::TakeQuestObject(const GameId& acObject) noexcept
     auto* pObject = cFormId ? Cast<TESObjectREFR>(TESForm::GetById(cFormId)) : nullptr;
     PlayerCharacter* pPlayer = PlayerCharacter::Get();
     ExtraDataList* pExtra = pObject ? pObject->GetExtraDataList() : nullptr;
-    if (!pPlayer || !pExtra || pObject->IsDeleted() || pObject->IsDisabled() || !pExtra->HeldForParty())
+    if (!pPlayer || !pExtra || pObject->IsDeleted() || pObject->IsDisabled() || !ItemCalls::HeldForParty(*pExtra))
         return false;
     ItemCalls::PickUpGranted(*pPlayer, *pObject, 1);
     return true;

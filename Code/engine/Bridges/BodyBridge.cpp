@@ -21,6 +21,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <PhysicsCalls.h>
 
 void BodyBridge::SetReferences(std::function<uint32_t(const GameId& acId)> aFormIdOf, std::function<std::optional<GameId>(uint32_t aFormId)> aIdOf) noexcept
 {

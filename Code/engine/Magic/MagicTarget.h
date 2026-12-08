@@ -45,8 +45,6 @@ struct MagicTarget
     struct AddTargetData
     {
 
-        bool ShouldSync();
-        bool IsForbiddenEffect(Actor* apTarget);
 
         TESObjectREFR* pCaster{}; // any reference: a statue or a trap casts too (CommonLibSSE-NG)
         MagicItem* pSpell{};

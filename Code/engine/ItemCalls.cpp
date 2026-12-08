@@ -1,4 +1,3 @@
-#include <ItemCalls.h>
 #include <EquipManager.h>
 #include <AI/AIProcess.h>
 #include <core/ItemIds.h>
@@ -19,6 +18,21 @@
 #include <Forms/AlchemyItem.h>
 #include <DefaultObjectManager.h>
 #include <Utils.h>
+#include <ItemCalls.h>
+#include <Forms/MagicItem.h>
+#include <Memory.h>
+#include <TES.h>
+#include <RTTI.h>
+#include <BGSCreatedObjectManager.h>
+#include <VersionDb.h>
+#include <Functions/SaveLoad.h>
+#include <ExtraData/ExtraDataList.h>
+#include <ExtraData/ExtraAliasInstanceArray.h>
+#include <Forms/BGSBaseAlias.h>
+#include <Forms/TESQuest.h>
+#include <items/PartyItems.h>
+#include <cstring>
+#include <Functions/References.h>
 
 extern thread_local bool g_forceAnimation;
 
@@ -221,7 +235,7 @@ void ItemCalls::GetItemFromExtraData(Inventory::Entry& arEntry, ExtraDataList* a
 
         if (pExtraEnchantment->pEnchantment->formID & 0xFF000000)
         {
-            arEntry.EnchantData.Effects = pExtraEnchantment->pEnchantment->SessionEffects().value_or(std::vector<Inventory::EffectItem>{});
+            arEntry.EnchantData.Effects = ItemCalls::SessionEffects(*pExtraEnchantment->pEnchantment).value_or(std::vector<Inventory::EffectItem>{});
 
             const uint32_t objectId = ToGame(arEntry.BaseId);
             const TESForm* pObject = TESForm::GetById(objectId);
@@ -306,7 +320,7 @@ void ItemCalls::SetItemExtraData(ExtraDataList& aList, const Inventory::Entry& a
     {
         EnchantmentItem* pEnchantment = nullptr;
         if (acEntry.ExtraEnchantId.ModId == 0xFFFFFFFF)
-            pEnchantment = EnchantmentItem::Create(acEntry.EnchantData);
+            pEnchantment = ItemCalls::CreateEnchantment(acEntry.EnchantData);
         else
             pEnchantment = Cast<EnchantmentItem>(TESForm::GetById(ToGame(acEntry.ExtraEnchantId)));
 
@@ -334,11 +348,11 @@ void ItemCalls::SetItemExtraData(ExtraDataList& aList, const Inventory::Entry& a
             aList.SetOwner(pOwner);
 }
 
-ExtraDataList* ItemCalls::FindCarriedStack(TESObjectREFR& aReference, TESBoundObject& aObject, const Inventory::Entry& acEntry) noexcept
+ExtraDataList* ItemCalls::FindCarriedStack(const TESObjectREFR& acReference, TESBoundObject& aObject, const Inventory::Entry& acEntry) noexcept
 {
     if (!acEntry.ContainsExtraData())
         return nullptr;
-    const auto* pChanges = aReference.GetContainerChanges();
+    const auto* pChanges = acReference.GetContainerChanges();
     if (!pChanges || !pChanges->entries)
         return nullptr;
     std::vector<ExtraDataList*> lists;
@@ -631,4 +645,107 @@ std::vector<std::pair<TESBoundObject*, int32_t>> ItemCalls::GetContainerItems(co
             items.emplace_back(pItem, *cCount);
     }
     return items;
+}
+
+ItemCalls::AliasHolds ItemCalls::AliasHold(const ExtraDataList& acList) noexcept
+{
+    auto* pArray = static_cast<ExtraAliasInstanceArray*>(acList.GetByType(ExtraDataType::AliasInstanceArray));
+    if (!pArray)
+        return AliasHolds::None;
+    constexpr uint32_t cQuestObject = 1 << 2; // FNAM, CommonLibSSE-NG BGSBaseAlias::FLAGS::kQuestObject
+    AliasHolds holds = AliasHolds::None;
+    const BSReadLockGuard _(pArray->lock);
+    for (const void* pEntry : pArray->aliases)
+    {
+        const auto* pInstance = static_cast<const AliasInstance*>(pEntry);
+        const auto* pAlias = pInstance ? static_cast<const BGSBaseAlias*>(pInstance->alias) : nullptr;
+        if (!pAlias)
+            continue;
+        const uint32_t cEvent = pAlias->owningQuest ? pAlias->owningQuest->startEvent : 0;
+        if (PartyItems::AliasBrings(pAlias->fillType, pAlias->flags & cQuestObject, cEvent))
+            return AliasHolds::Party;
+        holds = AliasHolds::DropQuest;
+    }
+    return holds;
+}
+
+std::optional<std::vector<Inventory::EffectItem>> ItemCalls::SessionEffects(const MagicItem& acItem) noexcept
+{
+    std::vector<Inventory::EffectItem> effects;
+    for (const EffectItem* pEffect : acItem.listOfEffects)
+    {
+        const auto cSetting = pEffect && pEffect->pEffectSetting ? ToSession(pEffect->pEffectSetting->formID) : std::nullopt;
+        if (!cSetting)
+            return std::nullopt;
+        effects.push_back({pEffect->data.fMagnitude, pEffect->data.iArea, pEffect->data.iDuration, pEffect->fRawCost, *cSetting});
+    }
+    return effects;
+}
+
+std::optional<Recipe> ItemCalls::PotionRecipeOf(const TESForm* apForm) noexcept
+{
+    const auto* pItem = apForm && IsCreatedForm(apForm->formID) ? Cast<AlchemyItem>(const_cast<TESForm*>(apForm)) : nullptr;
+    if (!pItem || pItem->IsFood())
+        return std::nullopt;
+    // An effect's conditions do not travel: such a potion is its game's own.
+    for (const EffectItem* pEffect : pItem->listOfEffects)
+        if (pEffect && pEffect->Condition.pHead)
+            return std::nullopt;
+    auto effects = ItemCalls::SessionEffects(*pItem);
+    if (!effects || effects->empty())
+        return std::nullopt;
+    return Recipe{pItem->IsPoison(), std::move(*effects)};
+}
+
+EnchantmentItem* ItemCalls::CreateEnchantment(const Inventory::EnchantmentData& aData) noexcept
+{
+    // BGSCreatedObjectManager::AddWeaponEnchantment / AddArmorEnchantment.
+    ENGINE_FUNCTION(s_addWeaponEnchantment, 36165);
+    ENGINE_FUNCTION(s_addArmorEnchantment, 36166);
+
+    NewEffects effects;
+    if (!effects.Set(aData.Effects))
+        return nullptr;
+    return (aData.IsWeapon ? s_addWeaponEnchantment.Get() : s_addArmorEnchantment.Get())(BGSCreatedObjectManager::Get(), &effects.Array);
+}
+
+AlchemyItem* ItemCalls::MakePotion(const Recipe& acRecipe) noexcept
+{
+    // BGSCreatedObjectManager::AddPotion / AddPoison: the manager, the made form (a created-object smart pointer), the effects.
+    ENGINE_FUNCTION(s_addPotion, 36167);
+    ENGINE_FUNCTION(s_addPoison, 36168);
+
+    auto* pManager = BGSCreatedObjectManager::Get();
+    NewEffects effects;
+    if (!pManager || acRecipe.Effects.empty() || !effects.Set(acRecipe.Effects))
+        return nullptr;
+    AlchemyItem* pMade = nullptr;
+    (acRecipe.IsPoison ? s_addPoison.Get() : s_addPotion.Get())(pManager, &pMade, &effects.Array);
+    return pMade;
+}
+
+NewEffects::~NewEffects() noexcept
+{
+    if (Array.data)
+        Memory::Free(Array.data);
+}
+
+bool NewEffects::Set(const std::vector<Inventory::EffectItem>& acEffects) noexcept
+{
+    Array.Resize(acEffects.size());
+    for (uint32_t i = 0; i < acEffects.size(); ++i)
+    {
+        const auto& cEffect = acEffects[i];
+        EffectItem item{};
+        item.data = {cEffect.Magnitude, cEffect.Area, cEffect.Duration};
+        item.fRawCost = cEffect.RawCost;
+        item.pEffectSetting = Cast<EffectSetting>(TESForm::GetById(ToGame(cEffect.EffectId)));
+        if (!item.pEffectSetting)
+        {
+            spdlog::error("NewEffects: effect {:X}:{:X} not in this game", cEffect.EffectId.ModId, cEffect.EffectId.BaseId);
+            return false;
+        }
+        Array[i] = item;
+    }
+    return true;
 }

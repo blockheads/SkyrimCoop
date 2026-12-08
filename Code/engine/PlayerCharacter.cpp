@@ -187,7 +187,7 @@ struct PickUpObject : Hooks::Detour<40533>
         const bool cUpdateClients = apObject->IsTemporary() && !ScopedActivateOverride::IsOverriden();
 
         InventoryChangeEvent event(apThis->formID, std::move(item), false, cUpdateClients);
-        event.AliasHeld = apObject->GetExtraDataList() && apObject->GetExtraDataList()->HeldForParty();
+        event.AliasHeld = apObject->GetExtraDataList() && ItemCalls::HeldForParty(*apObject->GetExtraDataList());
         World::Post(std::move(event));
 
         const ScopedInventoryOverride _;

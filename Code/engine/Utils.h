@@ -31,14 +31,6 @@ inline void Assert(bool aCondition, std::string_view aMessage, std::source_locat
         __debugbreak();
 }
 
-TESForm* GetFormBySessionId(uint32_t aSessionId) noexcept;
-
-template <class T> T* GetBySessionId(uint32_t aSessionId) noexcept
-{
-    TESForm* pForm = GetFormBySessionId(aSessionId);
-    return pForm ? Cast<T>(pForm) : nullptr;
-}
-
 // SendHUDMessage::ShowHUDMessage (52933): queued on the HUD; aCancelIfQueued drops it when one is waiting.
 void ShowHudMessage(const std::string& acMessage, bool aCancelIfQueued = false);
 } // namespace Utils

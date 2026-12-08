@@ -2,6 +2,9 @@
 
 #include <Primitives.h>
 
+#include <cstdint>
+#include <string>
+
 struct Actor;
 struct TESNPC;
 
@@ -20,4 +23,8 @@ void FinishLoad3D(Actor& aActor) noexcept;
 void ApplyHeld3D(Actor& aActor) noexcept;
 // Places a brand new actor in the world
 GamePtr<Actor> Create(TESNPC* apBaseForm) noexcept;
+// A new NPC base from another game's record of one (FormState), the player's defaults under it.
+TESNPC* CreateNpc(const std::string& acBuffer, uint32_t aChangeFlags) noexcept;
+void Deserialize(TESNPC& aNpc, const std::string& acBuffer, uint32_t aChangeFlags) noexcept;
+void Initialize(TESNPC& aNpc) noexcept;
 } // namespace CharacterCalls

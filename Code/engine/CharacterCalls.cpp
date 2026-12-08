@@ -9,6 +9,8 @@
 #include <Functions/References.h>
 #include <MovementCalls.h>
 #include <WorldCalls.h>
+#include <IFormFactory.h>
+#include <FormState.h>
 
 bool CharacterCalls::IsHeldOnGuest(Actor& aActor) noexcept
 {
@@ -103,4 +105,38 @@ GamePtr<Actor> CharacterCalls::Create(TESNPC* apBaseForm) noexcept
     pActor->formFlags &= 0xFFDFFFFF;
 
     return pActor;
+}
+
+TESNPC* CharacterCalls::CreateNpc(const std::string& acBuffer, const uint32_t aChangeFlags) noexcept
+{
+    auto pNpc = IFormFactory::Create<TESNPC>();
+
+    CharacterCalls::Initialize(*pNpc);
+    CharacterCalls::Deserialize(*pNpc, acBuffer, aChangeFlags);
+
+    // This forces facegen for some reason
+    pNpc->overlayRace = nullptr;
+
+    return pNpc;
+}
+
+void CharacterCalls::Deserialize(TESNPC& aNpc, const std::string& acBuffer, uint32_t aChangeFlags) noexcept
+{
+    FormState::Load(aNpc, aChangeFlags, acBuffer);
+}
+
+void CharacterCalls::Initialize(TESNPC& aNpc) noexcept
+{
+    auto pPlayerBaseForm = Cast<TESNPC>(PlayerCharacter::Get()->baseForm);
+
+    // These values are all defaulted, if the other actor did not modify them they won't be loaded, therefore we need to force them before load
+    aNpc.attackDataForm.attackDataMap = pPlayerBaseForm->attackDataForm.attackDataMap;
+    aNpc.npcClass = pPlayerBaseForm->npcClass;
+    aNpc.combatStyle = pPlayerBaseForm->combatStyle;
+    aNpc.raceForm.race = pPlayerBaseForm->raceForm.race;
+    aNpc.outfits[0] = pPlayerBaseForm->outfits[0];
+    aNpc.spellList.Initialize();
+    // End defaults
+
+    aNpc.formFlags |= 0x200000;
 }

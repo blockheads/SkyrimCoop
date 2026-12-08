@@ -3,6 +3,7 @@
 #include <cstdint>
 
 struct Actor;
+struct BGSSaveFormBuffer;
 struct ModManager;
 struct NiPoint3;
 struct TESBoundObject;
@@ -40,4 +41,6 @@ uint32_t Spawn(ModManager& aManager, NiPoint3& aPosition, NiPoint3& aRotation, T
 void SetBaseObject(TESObjectREFR& aReference, TESBoundObject* apBase) noexcept;
 // Locks (at that level) or unlocks it and records the change, without raising LockChangeEvent.
 bool SetLockState(TESObjectREFR& aReference, bool aLocked, uint8_t aLockLevel) noexcept;
+// A form id as a network id (mod and base), in place of the save's own index.
+void WriteId(BGSSaveFormBuffer& aBuffer, uint32_t aId) noexcept;
 } // namespace WorldCalls
