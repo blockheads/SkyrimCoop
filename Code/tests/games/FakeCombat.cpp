@@ -498,7 +498,7 @@ bool FakeEngine::DamageActorHealth(uint32_t aFormId, uint32_t aAttackerFormId, f
 
 void FakeEngine::TakeTrapHit(const OwnedActor& acOwn, uint32_t, const Payloads::TrapHit& acHit) noexcept
 {
-    TakesDamage(acOwn.FormId(), 0, acHit.Damage, false);
+    TakesDamage(acOwn.FormId(), 0, acHit.Damage);
 }
 
 void FakeEngine::Strikes(uint32_t aHitter, uint32_t aHittee, float aDamage)
@@ -506,7 +506,15 @@ void FakeEngine::Strikes(uint32_t aHitter, uint32_t aHittee, float aDamage)
     // DealDamage 38627: the blow passes through a player riding the same horse.
     if (!Actors.contains(aHittee) || HitRules::RideTogether(PartyOf(aHittee), PartyOf(aHitter), GetActorMount(aHittee), GetActorMount(aHitter)))
         return;
-    TakesDamage(aHittee, aHitter, aDamage, false, false, ::ReplayState::CancelledBlow(World::FrameTick() < Actors.at(aHitter).ClashUntil));
+    if (::ReplayState::CancelledBlow(World::FrameTick() < Actors.at(aHitter).ClashUntil))
+        return;
+    TakesDamage(aHittee, aHitter, aDamage);
+}
+
+void FakeEngine::Explodes(uint32_t aCause, uint32_t aTarget, float aDamage)
+{
+    if (Actors.contains(aTarget))
+        TakesDamage(aTarget, aCause, aDamage);
 }
 
 void FakeEngine::Shoots(uint32_t aShooter, uint32_t aSpell, uint32_t aProjectile, const glm::vec3& acOrigin)
@@ -525,13 +533,13 @@ void FakeEngine::Shoots(uint32_t aShooter, uint32_t aSpell, uint32_t aProjectile
 void FakeEngine::BodyImpacts(uint32_t aTarget, float aDamage)
 {
     if (HitRules::JudgesImpact(PartyOf(aTarget)))
-        TakesDamage(aTarget, 0, aDamage, false, false);
+        TakesDamage(aTarget, 0, aDamage);
 }
 
 void FakeEngine::ObjectProjectileHits(uint32_t aTarget, float aDamage, uint32_t aEnchantment, uint32_t aEffect, float aMagnitude)
 {
     // Projectile::Func190 (44204) with no actor shooter: a HitData with no aggressor (ProcessHit 38586), a world hit.
-    TakesDamage(aTarget, 0, aDamage, false, true);
+    TakesDamage(aTarget, 0, aDamage, HitRules::Source::WorldHit);
     if (!aEnchantment)
         return;
     InWorldImpact = true;

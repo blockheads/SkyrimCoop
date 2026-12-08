@@ -66,7 +66,7 @@ ENGINE_SIGNATURE(37320, void(Actor*)); // Actor::DropHeldItemsOnDeath
 ENGINE_SIGNATURE(37321, void(Actor*, bool)); // Actor::Resurrect
 ENGINE_SIGNATURE(37322, void(Actor*, bool aLeveledOnly)); // Actor::ResetInventory
 ENGINE_SIGNATURE(37334, uint16_t(const Actor*)); // Actor::GetLevel
-ENGINE_SIGNATURE(37335, bool(Actor*, float aDamage, Actor* apHitter, bool aKillMove)); // Actor::DoDamage
+ENGINE_SIGNATURE(37335, bool(Actor*, float aDamage, Actor* apHitter, bool aDontAdjustDifficulty)); // Actor::DoDamage
 ENGINE_SIGNATURE(37347, void(Actor*, float aDelta)); // Character::UpdateAI
 ENGINE_SIGNATURE(37352, void(Actor*)); // Character::UpdateCellAttachment
 ENGINE_SIGNATURE(37356, void(Actor*, float aDelta)); // Actor::ApplyMovement
@@ -99,7 +99,7 @@ ENGINE_SIGNATURE(37541, bool(Actor*, void* apResponse, bool aUnused)); // Actor:
 ENGINE_SIGNATURE(37542, float(Actor*, const char* apName, uint32_t* a3, uint32_t a4, uint32_t a5, uint32_t a6, uint64_t a7, uint64_t a8, uint64_t a9, bool a10, uint64_t a11, bool a12, bool a13, bool a14)); // Actor::SpeakSound
 ENGINE_SIGNATURE(37560, uint32_t*(Actor*, uint32_t*)); // Actor::GetCollisionFilterInfo
 ENGINE_SIGNATURE(37570, void(Actor*, TESPackage* apPackage, bool aRunOnce, bool aCreated, bool aAllowFromFurniture)); // Actor::PutCreatedPackage
-ENGINE_SIGNATURE(37577, bool(Actor*)); // Character::sub_37577
+ENGINE_SIGNATURE(37577, bool(Actor*)); // Actor::IsFleeing
 ENGINE_SIGNATURE(37612, void(Actor*, uint32_t));
 ENGINE_SIGNATURE(37615, void(Actor*, uint32_t)); // Actor::SetCriticalStage
 ENGINE_SIGNATURE(37666, int32_t(Actor*, Actor* apOther)); // Actor::GetFactionReaction

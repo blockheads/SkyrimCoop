@@ -5,7 +5,7 @@
 
 namespace GameplayFormulas
 {
-float CalculateRealDamage(const Actor* apHittee, float aDamage, bool aKillMove) noexcept;
+float CalculateRealDamage(const Actor* apHittee, float aDamage, bool aDontAdjustDifficulty) noexcept;
 }
 
 namespace Settings

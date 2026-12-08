@@ -9,6 +9,8 @@ from ..common import (
     COOKING_SPIT,
     FLAMES,
     IN_FURNITURE,
+    HUNTING_BOW,
+    IRON_ARROW,
     IRON_SWORD,
     ON_GROUND,
     RIGHT_HAND,
@@ -265,6 +267,25 @@ class InputActions:
     def give_sword(ctx, instance):
         ctx.equip_in_hand(instance, [f"player.additem {IRON_SWORD:08X} 1", f"player.equipitem {IRON_SWORD:08X}"],
                       IRON_SWORD, "holds the sword")
+
+
+    def give_bow(ctx, instance):
+        ctx.console_on(instance, f"player.additem {IRON_ARROW:08X} 20")
+        ctx.console_on(instance, f"player.equipitem {IRON_ARROW:08X}")
+        ctx.equip_in_hand(instance, [f"player.additem {HUNTING_BOW:08X} 1", f"player.equipitem {HUNTING_BOW:08X}"],
+                      HUNTING_BOW, "holds the bow")
+
+
+    def shoot(ctx, instance, target):
+        """One arrow at `target`: the attack button held until the draw starts (IsAttacking), then let go: the bow looses
+        the arrow at that draw, as a player's quick shot."""
+        ctx.face(instance, target)
+        ctx.wait_for(f"[{instance or 'host'}] the last shot is over", lambda: not ctx.graph_bools(instance, "IsAttacking")["IsAttacking"], 3)
+        ctx.press(instance, "right")
+        try:
+            ctx.wait_for(f"[{instance or 'host'}] draws the bow", lambda: ctx.graph_bools(instance, "IsAttacking")["IsAttacking"], 3)
+        finally:
+            ctx.release(instance, "right")
 
 
     def take_back(ctx, instance, item, count):

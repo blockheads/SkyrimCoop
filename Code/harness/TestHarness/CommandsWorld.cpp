@@ -118,7 +118,7 @@ nlohmann::json ReadCombat(Harness&, const nlohmann::json& acRequest)
                               {"line_of_sight", cCandidate.LineOfSight}, {"clear_path", cCandidate.ClearPath}, {"invisible", cCandidate.Invisible}, {"sneaking", cCandidate.Sneaking}, {"light", cCandidate.Light}, {"raw_light", cCandidate.RawLight}});
     return {{"ok", true}, {"controller_target", cRead->ControllerTarget}, {"actor_target", cRead->ActorTarget},
             {"papyrus_target", cRead->PapyrusTarget}, {"combat_state", cRead->State}, {"candidates", candidates},
-            {"behavior", cRead->Behavior}, {"fleeing", cRead->Fleeing}, {"detected", cRead->Detected}, {"target_lost", cRead->TargetLost},
+            {"behavior", cRead->Behavior}, {"fleeing", cRead->Fleeing}, {"is_fleeing", cRead->IsFleeing}, {"detected", cRead->Detected}, {"target_lost", cRead->TargetLost},
             {"inactive", cRead->Inactive}, {"ignoring", cRead->Ignoring}, {"stopped", cRead->Stopped},
             {"low_movement_delta", cRead->LowMovementDelta}, {"unreachable", cRead->Unreachable}, {"areas", cRead->Areas},
             {"target_position", cRead->TargetPosition}, {"target_predicted", cRead->TargetPredicted},

@@ -9,6 +9,7 @@ from ..comparisons import is_close
 from ..common import (
     FIREBOLT,
     HOME_CELL,
+    IRON_ARROW,
     INN,
     IRON_SWORD,
     KILL_MOVE_ALIGN_S,
@@ -884,9 +885,9 @@ class CombatActions:
 
 
     def friendly_fire(ctx, attacker, weapon):
-        """The attacker's player hits the other player's copy with `weapon` ("sword" or "firebolt"): the victim's own
-        player loses health on its game, the attacker's copy of it shows that value, and the victim's game runs no NPC's
-        reaction to its player (no combat against the attacker)."""
+        """The attacker's player hits the other player's copy with `weapon` ("sword", "arrow" or "firebolt"): the
+        victim's own player loses health once on its game (by the hit the attacker's game asked for, for a weapon), the
+        attacker's copy of it shows that value, and the victim's game runs no NPC's reaction to its player."""
         victim = "client" if attacker == "" else ""
         for instance in ("", "client"):
             ctx.console_on(instance, "player.restoreav health 10000")
@@ -896,23 +897,44 @@ class CombatActions:
         if weapon == "sword":
             ctx.give_sword(attacker)
             ctx.place_before(attacker, copy, MELEE_GAP)
+        elif weapon == "arrow":
+            arrows = {game: ctx.item_count(game, 0x14, IRON_ARROW) or 0 for game in ("", "client")}
+            ctx.give_bow(attacker)
+            ctx.place_before(attacker, copy, SPELL_GAP)
         else:
             ctx.give_spell(attacker, FIREBOLT)
             ctx.place_before(attacker, copy, SPELL_GAP)
         ctx.draw(attacker)
         before = ctx.player_health(victim)
+        ctx.player_command(attacker, {"cmd": "counters", "reset": True})
         if weapon == "sword":
             ctx.attack(attacker)
+        elif weapon == "arrow":
+            ctx.shoot(attacker, copy)
         else:
             ctx.cast_spell(attacker, copy, FIREBOLT)
-        after = ctx.wait_for(f"[{victim or 'host'}] the victim's own player takes the {weapon}",
-                         lambda: (h := ctx.player_health(victim)) is not None and h < before - 0.5 and h, 3)
-        log(f"[{victim or 'host'}] player health {before:.0f} -> {after:.0f}")
+        ctx.wait_for(f"[{victim or 'host'}] the victim's own player takes the {weapon}",
+                     lambda: (h := ctx.player_health(victim)) is not None and h < before - 0.5, 3)
         ctx.wait_on(attacker, "the attacker's copy of the victim shows its health",
                 lambda actors: is_close(actors.get(str(copy), {}).get("health"), ctx.player_health(victim)), 5)
+        settled = time.monotonic()
+        after = ctx.player_health(victim)
+        ctx.wait_for(f"[{victim or 'host'}] one second with no second hit",
+                     lambda: ctx.player_health(victim) < after - 0.5 or time.monotonic() - settled >= 1, 2)
+        after = ctx.player_health(victim)
+        counters = (ctx.player_command(attacker, {"cmd": "counters"}) or {}).get("counters") or {}
+        asked = (counters.get("health asked") or {}).get("sum", 0) / 100
+        log(f"[{victim or 'host'}] player health {before:.1f} -> {after:.1f}; the attacker's game asked {asked:.1f}")
+        # Once, not twice: the two games reckon one hit a little apart (the duo: 6.1 asked, 5.3 taken).
+        if weapon != "firebolt" and not (asked > 0 and 0.5 * asked < before - after < 1.5 * asked):
+            raise ctx.failure(f"[{victim or 'host'}] the {weapon} took {before - after:.1f}, not the one hit of {asked:.1f} "
+                              "the attacker's game asked for")
         if (ctx.player_snapshot(victim).get("ai") or {}).get("combat_target"):
             raise ctx.failure(f"[{victim or 'host'}] the victim's player went into combat with its teammate")
         ctx.sheathe(attacker)
+        if weapon == "arrow":  # an arrow that hits a player lands in its inventory
+            for game, count in arrows.items():
+                ctx.take_back(game, IRON_ARROW, count)
         ctx.console_on(victim, "player.restoreav health 10000")
         ctx.hold()
 

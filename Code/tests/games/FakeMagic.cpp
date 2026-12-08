@@ -261,13 +261,12 @@ HitRules::Party FakeEngine::PartyOf(uint32_t aFormId) const noexcept
     return Local;
 }
 
-// HookDamageActor: reads the hit, HitRules::Lands decides.
-void FakeEngine::TakesDamage(uint32_t aHittee, uint32_t aHitter, float aDamage, bool aApplyingEffect, bool aWorldHit, bool aCancelledBlow)
+// HookDamageActor: the hit told, then HitRules::Of decides.
+void FakeEngine::TakesDamage(uint32_t aHittee, uint32_t aHitter, float aDamage, HitRules::Source aSource)
 {
-    const auto cVerdict = HitRules::Lands(PartyOf(aHittee), PartyOf(aHitter), aCancelledBlow, aApplyingEffect, aWorldHit, aWorldHit && HoldSession != 0);
-    if (cVerdict.Hit)
+    if (PartyOf(aHitter) != HitRules::Party::None)
         World::Get().GetRunner().Trigger(HitEvent(aHitter, aHittee));
-    switch (cVerdict.To)
+    switch (HitRules::Of(PartyOf(aHittee), PartyOf(aHitter), aSource, HoldSession != 0))
     {
     case HitRules::Route::Apply:
         World::Get().GetRunner().Trigger(HealthChangeEvent(aHittee, -aDamage));
@@ -303,7 +302,7 @@ void FakeEngine::RunsTrapScript(uint32_t aTrap, uint32_t aActor)
     World& world = World::Get();
     switch (TrapRules::OfHit(world.GetTransport().IsOnline(), world.IsHosting(), PartyOf(aActor)))
     {
-    case TrapRules::Hit::Apply: TakesDamage(aActor, 0, trap.TrapDamage, false); break;
+    case TrapRules::Hit::Apply: TakesDamage(aActor, 0, trap.TrapDamage); break;
     case TrapRules::Hit::AskOwner: world.GetRunner().Trigger(TrapHitEvent{aTrap, aActor, {.Damage = trap.TrapDamage}}); break;
     case TrapRules::Hit::Drop: break;
     }

@@ -44,22 +44,13 @@ float* GetGreetDistance() noexcept
 namespace GameplayFormulas
 {
 
-float CalculateRealDamage(const Actor* apHittee, float aDamage, bool /*aKillMove*/) noexcept
+// DoDamage's own rule: the difficulty multiplier (26503) applies unless the call says not to and it would not lower
+// the damage (only a landing's fall passes aDontAdjustDifficulty).
+float CalculateRealDamage(const Actor* apHittee, float aDamage, bool aDontAdjustDifficulty) noexcept
 {
     ENGINE_FUNCTION(s_getDifficultyMultiplier, 26503);
-
-    const bool isPlayer = apHittee == PlayerCharacter::Get();
-
-    const float multiplier = s_getDifficultyMultiplier(PlayerCharacter::Get()->difficulty, ActorValueInfo::kHealth, isPlayer);
-
-    float realDamage = aDamage;
-
-    // TODO(cosideci): this seems problematic? It may not register the kill for others?
-    // Disabled for now, cause this check seems to have totally broken everything, let's see what happens.
-    // if (!aKillMove || multiplier < 1.0)
-    realDamage = aDamage * multiplier;
-
-    return realDamage;
+    const float cMultiplier = s_getDifficultyMultiplier(PlayerCharacter::Get()->difficulty, ActorValueInfo::kHealth, apHittee == PlayerCharacter::Get());
+    return !aDontAdjustDifficulty || cMultiplier < 1.f ? aDamage * cMultiplier : aDamage;
 }
 
 } // namespace GameplayFormulas

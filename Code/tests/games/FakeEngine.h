@@ -1601,7 +1601,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
             MakesSummon(aCasterFormId, Spell(aSpellFormId).Summons);
         // A damaging effect's value goes through the damage hook while applied (HookApplyActorEffect).
         if (Spell(aSpellFormId).Damage)
-            TakesDamage(aTargetFormId, aCasterFormId, aMagnitude, true);
+            TakesDamage(aTargetFormId, aCasterFormId, aMagnitude, HitRules::Source::Other);
     }
     uint32_t GetKillerFormId(uint32_t aFormId) const noexcept override
     {
@@ -1818,12 +1818,15 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     // The host's script plays an animation on a reference (PlayAnimation 56205: HookPlayAnimation records it).
     void ScriptPlaysAnimation(uint32_t aObject, const std::string& acEvent);
     static constexpr const char* kPull = "Pull";
-    // Combat. A melee hit as DealDamage (38627: none between riders together) and DamageActor take it: raised as a hit;
-    // our player's on another game's actor a health change for its owner to apply.
+    // Combat. A melee hit as DealDamage (38627: none between riders together, nor from a yielded pair's clip), ProcessHit
+    // (38586) and DamageActor take it: raised as a hit; our player's on another game's actor a health change for its owner.
     void Strikes(uint32_t aHitter, uint32_t aHittee, float aDamage);
-    // Damage reaching an actor as HookDamageActor takes it (HitRules), from a swing or an effect being applied.
-    void TakesDamage(uint32_t aHittee, uint32_t aHitter, float aDamage, bool aApplyingEffect, bool aWorldHit = false,
-                     bool aCancelledBlow = false);
+    // An explosion aCause's spell made deals its own damage to aTarget (Explosion::ApplyToTargets: ProcessHit 38586).
+    void Explodes(uint32_t aCause, uint32_t aTarget, float aDamage);
+    // DealDamage's reflection after its ProcessHit: aDamage back on the attacker, its target the hitter, no hit.
+    void Reflects(uint32_t aAttacker, uint32_t aTarget, float aDamage) { TakesDamage(aAttacker, aTarget, aDamage, HitRules::Source::Other); }
+    // Damage reaching an actor as HookDamageActor takes it (HitRules), from a hit or not (an effect being applied).
+    void TakesDamage(uint32_t aHittee, uint32_t aHitter, float aDamage, HitRules::Source aSource = HitRules::Source::Hit);
     [[nodiscard]] HitRules::Party PartyOf(uint32_t aFormId) const noexcept;
     // A projectile this game's actor launched (our hook on Projectile::Launch raises it); one another game's actor
     // launched, relaunched here (LaunchProjectile).
