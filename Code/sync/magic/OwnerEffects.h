@@ -34,10 +34,10 @@ struct Held
     return (aFlags & 0x40000) == 0 && aEffect != 0x14B;
 }
 
-// The first held entry whose effect aHasKeyword(effect id) accepts, or none: its spell is the engine's out value.
-template <class THasKeyword> [[nodiscard]] const Held* WithKeyword(const std::vector<Held>& acHeld, THasKeyword&& aHasKeyword) noexcept
+// The first held entry whose effect acHasKeyword(effect id) accepts, or none: its spell is the engine's out value.
+template <class THasKeyword> [[nodiscard]] const Held* WithKeyword(const std::vector<Held>& acHeld, const THasKeyword& acHasKeyword) noexcept
 {
-    const auto it = std::ranges::find_if(acHeld, [&](const Held& acEntry) { return aHasKeyword(acEntry.Effect); });
+    const auto it = std::ranges::find_if(acHeld, [&](const Held& acEntry) { return acHasKeyword(acEntry.Effect); });
     return it != acHeld.end() ? &*it : nullptr;
 }
 } // namespace OwnerEffects

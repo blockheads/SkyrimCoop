@@ -84,6 +84,6 @@ private:
     std::map<BodyKey, uint16_t> m_ragdollGroups;
     void StandRagdoll(Actor& aCopy, const BodyKey& acKey) noexcept;
     std::map<uint32_t, bool> m_knocked;   // living copies knocked down with their owners: lying yet
-    std::chrono::steady_clock::time_point m_lastFrame{}; // the last frame that drove a body
+    std::chrono::steady_clock::time_point m_lastFrame; // the last frame that drove a body
     float m_frameSeconds = BodyPrediction::kSteerSeconds;  // the time between those frames (SteerSeconds)
 };

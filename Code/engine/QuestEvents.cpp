@@ -10,6 +10,8 @@
 
 #include <atomic>
 #include <HookSwitch.h>
+#include <Functions/Core.h>
+#include <Functions/Forms.h>
 
 namespace QuestEvents
 {
@@ -44,6 +46,8 @@ template <class T> struct QuestSink final : BSTEventSink<T>
     }
 };
 
+} // namespace
+
 // ObjectiveState::Event (CommonLibSSE-NG): raised before SetState writes, read on the host's next update.
 struct ObjectiveEvent
 {
@@ -51,6 +55,9 @@ struct ObjectiveEvent
     uint32_t oldState;
     uint32_t newState;
 };
+
+namespace
+{
 static_assert(sizeof(ObjectiveEvent) == 0x10 && offsetof(ObjectiveEvent, newState) == 0xC);
 
 struct ObjectiveSink final : BSTEventSink<ObjectiveEvent>
@@ -81,15 +88,15 @@ MoveSink s_move;
 
 EventDispatcher<ObjectiveEvent>* Objectives()
 {
-    POINTER_SKYRIMSE(EventDispatcher<ObjectiveEvent> * (), getSource, 23951);
+    ENGINE_FUNCTION(getSource, 23951);
     return getSource.Get()();
 }
 
-Hooks::Trampoline<void(TESQuest*)> RealReset;
-Hooks::Trampoline<void(TESQuest*, BGSBaseAlias*)> RealClearRef;
-Hooks::Trampoline<void(TESQuest*, BGSBaseAlias*)> RealClearLocation;
-Hooks::Trampoline<void(TESQuest*, uint32_t, TESObjectREFR*)> RealForceRef;
-Hooks::Trampoline<void(TESQuest*, uint32_t, BGSLocation*)> RealForceLocation;
+Hooks::TrampolineOf<25014> RealReset;
+Hooks::TrampolineOf<25051> RealClearRef;
+Hooks::TrampolineOf<25053> RealClearLocation;
+Hooks::TrampolineOf<25052> RealForceRef;
+Hooks::TrampolineOf<25054> RealForceLocation;
 
 void HookReset(TESQuest* apQuest)
 {

@@ -7,13 +7,6 @@
         UnsafeAdd(std::move(aFunction));
     }
 
-    bool TaskQueue::Pop(std::function<void()>& aResultFunction) noexcept
-    {
-        std::scoped_lock _{ m_mutex };
-
-        return UnsafePop(aResultFunction);
-    }
-
     size_t TaskQueue::Drain() noexcept
     {
         // Take the tasks out under the lock, but run them without it: a task may queue more work
@@ -40,19 +33,3 @@
         m_tasks.emplace(std::move(aFunction));
     }
 
-    bool TaskQueue::UnsafePop(std::function<void()>& aResultFunction) noexcept
-    {
-        if (m_tasks.empty())
-            return false;
-
-        aResultFunction = std::move(m_tasks.front());
-
-        m_tasks.pop();
-
-        return true;
-    }
-
-    std::mutex& TaskQueue::Lock() noexcept
-    {
-        return m_mutex;
-    }

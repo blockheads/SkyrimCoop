@@ -1,4 +1,5 @@
 #include "Diagnostics/Snapshot.h"
+#include <ProcAddress.h>
 #include "Diagnostics/EngineReads.h"
 #include "Diagnostics/HeadTrackRead.h"
 
@@ -69,6 +70,8 @@ nlohmann::json EquippedItems(uint32_t aFormId)
     return items;
 }
 
+namespace
+{
 // Why stamina does or doesn't regenerate (EngineReads::StaminaRegen).
 nlohmann::json StaminaRegen(uint32_t aFormId)
 {
@@ -88,16 +91,19 @@ nlohmann::json WornLeftItems(uint32_t aFormId)
             items.push_back(ToGame(entry.BaseId));
     return items;
 }
+} // namespace
 
 // Spell being cast per casting source: [left hand, right hand, other, instant].
 nlohmann::json CastingSpells(uint32_t aFormId)
 {
-    auto& actors = World::Get().GetActorBridge();
+    const auto& actors = World::Get().GetActorBridge();
     return {actors.GetCastingSpellFormId(aFormId, 0), actors.GetCastingSpellFormId(aFormId, 1),
             actors.GetCastingSpellFormId(aFormId, 2), actors.GetCastingSpellFormId(aFormId, 3)};
 }
 
-static nlohmann::json ActorRotation(uint32_t aFormId)
+namespace
+{
+nlohmann::json ActorRotation(uint32_t aFormId)
 {
     float rotation[3]{};
     World::Get().GetActorBridge().GetActorRotation(aFormId, rotation[0], rotation[1], rotation[2]);
@@ -106,7 +112,7 @@ static nlohmann::json ActorRotation(uint32_t aFormId)
 
 // The session id the mod links this game actor to (-1 if none; ids start at 1), so the harness
 // can pair an owned actor with its copy in the other game.
-static int64_t SessionId(uint32_t aFormId)
+int64_t SessionId(uint32_t aFormId)
 {
     auto& world = World::Get();
     const auto cEntity = world.GetActorIndex().ByForm(aFormId);
@@ -120,7 +126,7 @@ static int64_t SessionId(uint32_t aFormId)
 }
 
 // A reference as every game names it: an actor in the session by its session id, else its form id.
-static nlohmann::json SharedName(uint32_t aFormId)
+nlohmann::json SharedName(uint32_t aFormId)
 {
     if (!aFormId)
         return nullptr;
@@ -131,7 +137,7 @@ static nlohmann::json SharedName(uint32_t aFormId)
 
 // What the engine reads of its headtrack slots ("unread": nothing now), as every game names it.
 // A base's tint layers, null when it has no array (EngineReads::GetBaseTintLayers).
-static nlohmann::json BaseLayersOf(uint32_t aFormId)
+nlohmann::json BaseLayersOf(uint32_t aFormId)
 {
     const auto cLayers = EngineReads::GetBaseTintLayers(aFormId);
     if (!cLayers)
@@ -143,7 +149,7 @@ static nlohmann::json BaseLayersOf(uint32_t aFormId)
     return layers;
 }
 
-static nlohmann::json HeadTrackReadBy(const EngineReads::AiReadout& acAi, uint32_t aFormId)
+nlohmann::json HeadTrackReadBy(const EngineReads::AiReadout& acAi, uint32_t aFormId)
 {
     if (acAi.HeadTrackShutBy)
         return "unread";
@@ -153,7 +159,7 @@ static nlohmann::json HeadTrackReadBy(const EngineReads::AiReadout& acAi, uint32
     return names;
 }
 
-static nlohmann::json TintsOf(const Tints& acTints)
+nlohmann::json TintsOf(const Tints& acTints)
 {
     auto tints = nlohmann::json::array();
     for (const auto& cTint : acTints.Entries)
@@ -162,9 +168,9 @@ static nlohmann::json TintsOf(const Tints& acTints)
 }
 
 // What the actor is, to catch a copy built from the wrong record (e.g. a blank custom actor).
-static nlohmann::json Identity(uint32_t aFormId)
+nlohmann::json Identity(uint32_t aFormId)
 {
-    auto& actors = World::Get().GetActorBridge();
+    const auto& actors = World::Get().GetActorBridge();
     nlohmann::json identity = {{"base", actors.GetActorBaseFormId(aFormId)}, {"name", actors.GetActorDisplayName(aFormId)},
                                {"race", actors.GetActorRaceFormId(aFormId)}};
     if (const auto cLooks = EngineReads::GetBaseLooks(aFormId))
@@ -174,7 +180,7 @@ static nlohmann::json Identity(uint32_t aFormId)
 
 // Active magic effects: abilities and worn enchantments are permanent (duration 0), spells and
 // hits are timed. Flags: 0x8000 inactive, 0x40000 dispelled.
-static nlohmann::json ActiveEffects(uint32_t aFormId)
+nlohmann::json ActiveEffects(uint32_t aFormId)
 {
     auto effects = nlohmann::json::array();
     for (const auto& cEffect : World::Get().GetActorBridge().GetActorActiveEffects(aFormId))
@@ -183,6 +189,7 @@ static nlohmann::json ActiveEffects(uint32_t aFormId)
                            {"duration", cEffect.Duration}, {"elapsed", cEffect.Elapsed}, {"flags", cEffect.Flags}});
     return effects;
 }
+} // namespace
 
 // Everything this game knows about one actor, for the desync checker (coop_test.py desync): the
 // harness pairs an owner's snapshot with its copy's in the other game and reports every field
@@ -190,7 +197,7 @@ static nlohmann::json ActiveEffects(uint32_t aFormId)
 nlohmann::json ActorSnapshot(uint32_t aFormId)
 {
     auto& world = World::Get();
-    auto& actors = world.GetActorBridge();
+    const auto& actors = world.GetActorBridge();
     float position[3]{};
     actors.GetActorPosition(aFormId, position[0], position[1], position[2]);
 
@@ -349,7 +356,7 @@ nlohmann::json ActorSnapshot(uint32_t aFormId)
 // game simulates (its player, and on the host every NPC), "copy" for actors mirrored from another.
 nlohmann::json WorldSnapshot()
 {
-    auto& actors = World::Get().GetActorBridge();
+    const auto& actors = World::Get().GetActorBridge();
     auto result = nlohmann::json::object();
     std::vector<uint32_t> ids = actors.GetLoadedActorFormIds();
     if (actors.ActorHas3D(0x14))
@@ -367,7 +374,7 @@ nlohmann::json WorldSnapshot()
 // Loaded actors this game simulates itself (on the host: every NPC it owns), with health.
 nlohmann::json LocalActors()
 {
-    auto& actors = World::Get().GetActorBridge();
+    const auto& actors = World::Get().GetActorBridge();
     auto result = nlohmann::json::object();
     for (const uint32_t cFormId : actors.GetLoadedActorFormIds())
         if (!actors.IsActorCopy(cFormId))
@@ -473,7 +480,7 @@ nlohmann::json GameStatus()
 nlohmann::json Copies()
 {
     auto& world = World::Get();
-    auto& actors = world.GetActorBridge();
+    const auto& actors = world.GetActorBridge();
     const auto cUnixMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
     auto result = nlohmann::json::object();
     for (const auto cEntity : world.view<FormIdComponent, RemoteComponent>())
@@ -535,8 +542,8 @@ nlohmann::json PerfStatus(bool aHooks, int64_t aWindowMs)
         if (rows.size() < 25)
             rows.push_back({{"name", cRow.Name}, {"way", std::string(1, static_cast<char>(cRow.Way))}, {"count", cRow.Count}, {"bytes", cRow.Bytes}, {"connection", cRow.Peer}, {"local", cRow.Local}});
     }
-    result["messages"] = {{"bytes", bytes}, {"local_bytes", localBytes}, {"window_s", cWindowMs / 1000.0},
-        {"bytes_per_second", bytes * 1000.0 / cWindowMs}, {"layer", "serialized_before_transport_compression"},
+    result["messages"] = {{"bytes", bytes}, {"local_bytes", localBytes}, {"window_s", static_cast<double>(cWindowMs) / 1000.0},
+        {"bytes_per_second", static_cast<double>(bytes) * 1000.0 / static_cast<double>(cWindowMs)}, {"layer", "serialized_before_transport_compression"},
         {"top", std::move(messages)}, {"local_top", std::move(localMessages)}};
 
     PROCESS_MEMORY_COUNTERS_EX memory{};
@@ -546,7 +553,7 @@ nlohmann::json PerfStatus(bool aHooks, int64_t aWindowMs)
     FILETIME created{}, exited{}, kernel{}, user{};
     if (GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user))
     {
-        const auto cSeconds = [](const FILETIME& acTime) { return (static_cast<uint64_t>(acTime.dwHighDateTime) << 32 | acTime.dwLowDateTime) / 1e7; };
+        const auto cSeconds = [](const FILETIME& acTime) { return static_cast<double>(static_cast<uint64_t>(acTime.dwHighDateTime) << 32 | acTime.dwLowDateTime) / 1e7; };
         FILETIME now{};
         GetSystemTimeAsFileTime(&now);
         result["cpu_s"] = cSeconds(kernel) + cSeconds(user);
@@ -597,10 +604,10 @@ nlohmann::json SteamStatus()
     if (!cSteam)
         return nlohmann::json::object();
     using TAccessor = void* (*)();
-    const auto pUser = reinterpret_cast<TAccessor>(GetProcAddress(cSteam, "SteamAPI_SteamUser_v021"));
-    const auto pFriends = reinterpret_cast<TAccessor>(GetProcAddress(cSteam, "SteamAPI_SteamFriends_v017"));
-    const auto pGetId = reinterpret_cast<uint64_t (*)(void*)>(GetProcAddress(cSteam, "SteamAPI_ISteamUser_GetSteamID"));
-    const auto pGetName = reinterpret_cast<const char* (*)(void*)>(GetProcAddress(cSteam, "SteamAPI_ISteamFriends_GetPersonaName"));
+    const auto pUser = ProcAddress<TAccessor>(cSteam, "SteamAPI_SteamUser_v021");
+    const auto pFriends = ProcAddress<TAccessor>(cSteam, "SteamAPI_SteamFriends_v017");
+    const auto pGetId = ProcAddress<uint64_t (*)(void*)>(cSteam, "SteamAPI_ISteamUser_GetSteamID");
+    const auto pGetName = ProcAddress<const char* (*)(void*)>(cSteam, "SteamAPI_ISteamFriends_GetPersonaName");
     nlohmann::json status = nlohmann::json::object();
     if (void* pSteamUser = pUser && pGetId ? pUser() : nullptr)
         status["id"] = std::to_string(pGetId(pSteamUser));
@@ -617,7 +624,7 @@ nlohmann::json SteamStatus()
 
 nlohmann::json Report()
 {
-    auto& actors = World::Get().GetActorBridge();
+    const auto& actors = World::Get().GetActorBridge();
     nlohmann::json player = nullptr;
     if (actors.ActorHas3D(0x14))
     {

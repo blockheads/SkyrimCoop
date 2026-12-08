@@ -11,7 +11,7 @@ struct Lock
     };
 
     void SetLock(bool aIsLocked) noexcept;
-    bool IsLocked() const noexcept
+    [[nodiscard]] bool IsLocked() const noexcept
     {
         return (flags & static_cast<uint8_t>(Flag::kLocked)) != 0;
     }

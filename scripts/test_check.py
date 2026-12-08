@@ -19,7 +19,7 @@ exit 1
 # The native tests' build: scripts/xmake-linux.sh on Linux, the plugin's clang-cl in its own config on Windows.
 WINDOWS = sys.platform == "win32"
 NATIVE = "tests xmake-msvc.sh" if WINDOWS else "xmake-linux.sh"
-NATIVE_CONFIG = "windows-tests-config" if WINDOWS else "linux-config"
+NATIVE_CONFIG = "windows-tests-config" if WINDOWS else "linux-sanitize-config"
 # The PATH's bash (Git's on Windows): a bare "bash" there is System32's WSL launcher.
 BASH = shutil.which("bash") or "bash"
 

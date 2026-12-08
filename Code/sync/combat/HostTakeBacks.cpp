@@ -53,7 +53,7 @@ bool HostTakeBacks::Take(const TakeBack& acTakeBack) noexcept
     const auto cDone = m_world.GetGraphStreams().StreamDoneThrough(cFormId);
     if (!ReplayState::TakesOverMount(acTakeBack.Tick, cDone.has_value(), cDone.value_or(0)) && m_world.GetTick() < acTakeBack.StalledAt)
         return false;
-    auto& characters = m_world.GetCharacterService();
+    const auto& characters = m_world.GetCharacterService();
     if (!characters.TakeOwnership(cFormId, acTakeBack.SessionId, entity))
     {
         // Left returning (claimed by nobody): HostClaims refuses what this game cannot take (Claimable).

@@ -34,32 +34,32 @@ struct bhkCharacterController
     virtual void Unk0C() = 0;                                                      // 0C
     virtual void CheckSupportImpl() = 0;                                           // 0D
     virtual void Unk0E() = 0;                                                      // 0E
-    virtual void* GetHavokWorld() const = 0;                                       // 0F
-    virtual struct hkpRigidBody* GetRigidBody() const = 0;                         // 10: its capsule
+    [[nodiscard]] virtual void* GetHavokWorld() const = 0;                                       // 0F
+    [[nodiscard]] virtual struct hkpRigidBody* GetRigidBody() const = 0;                         // 10: its capsule
 
     // Havok units: game units / 69.99.
     static constexpr float kHavokToGame = 69.991249f;
 
-    uint8_t pad08[0x90 - 0x8];
-    float outVelocity[4]; // 090, the last step's velocity
-    uint8_t pad0A0[0x200 - 0xA0];
-    int32_t state; // 200, context (1E0) currentState: hkpCharacterStateType, 0 on the ground, 2 in the air
-    uint8_t pad204[0x218 - 0x204];
-    uint32_t flags; // 218
-    uint8_t pad21C[0x258 - 0x21C];
-    float scale;       // 258
-    uint8_t pad25C[0x260 - 0x25C];
-    float actorHeight; // 260
-    uint8_t pad264[0x290 - 0x264];
-    float radius;      // 290: the capsule's, Havok units
-    float height;      // 294
-    uint8_t pad298[0x29C - 0x298];
-    float lodDistance; // 29C (CommonLibSSE-NG): Actor::UpdateAnimation 37361 tracks heads only within range
-    uint32_t size;     // 2A0 (CommonLibSSE-NG): which shape it uses (CrosshairPickData::Pick skips a seated actor's at 1)
-    uint8_t pad2A4[0x340 - 0x2A4];
+    uint8_t pad08[0x90 - 0x8]{};
+    float outVelocity[4]{}; // 090, the last step's velocity
+    uint8_t pad0A0[0x200 - 0xA0]{};
+    int32_t state{}; // 200, context (1E0) currentState: hkpCharacterStateType, 0 on the ground, 2 in the air
+    uint8_t pad204[0x218 - 0x204]{};
+    uint32_t flags{}; // 218
+    uint8_t pad21C[0x258 - 0x21C]{};
+    float scale{};       // 258
+    uint8_t pad25C[0x260 - 0x25C]{};
+    float actorHeight{}; // 260
+    uint8_t pad264[0x290 - 0x264]{};
+    float radius{};      // 290: the capsule's, Havok units
+    float height{};      // 294
+    uint8_t pad298[0x29C - 0x298]{};
+    float lodDistance{}; // 29C (CommonLibSSE-NG): Actor::UpdateAnimation 37361 tracks heads only within range
+    uint32_t size{};     // 2A0 (CommonLibSSE-NG): which shape it uses (CrosshairPickData::Pick skips a seated actor's at 1)
+    uint8_t pad2A4[0x340 - 0x2A4]{};
     // A bhkCharProxyController's (this part at its +0x10; vtable ID 240560): its hkpCharacterProxy
     // (bhkCharProxyController::GetLinearVelocityImpl 79145 reads it).
-    void* proxy;       // 340
+    void* proxy{};       // 340
 };
 static_assert(offsetof(bhkCharacterController, outVelocity) == 0x90);
 static_assert(offsetof(bhkCharacterController, state) == 0x200);

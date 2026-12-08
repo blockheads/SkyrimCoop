@@ -49,7 +49,7 @@ SCENARIO("A guest's game refuses the engine's autosaves and says why once a sess
 {
     Party party(1, SmokeWorld);
     World& guest = party.Guest();
-    Notices guestNotices(guest);
+    const Notices guestNotices(guest);
 
     bool saved = true;
     party.As(guest, [&] { saved = Party::Engine(guest).Autosaves("Autosave1"); });

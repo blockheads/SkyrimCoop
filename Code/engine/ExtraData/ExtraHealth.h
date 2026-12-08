@@ -4,7 +4,7 @@
 
 struct ExtraHealth : BSExtraData
 {
-    inline static constexpr auto eExtraData = ExtraDataType::Health;
+    static constexpr auto eExtraData = ExtraDataType::Health;
 
     float fHealth{};
 };

@@ -37,7 +37,7 @@ struct SystemQuestState
 
     struct Quest
     {
-        GameId Id{};
+        GameId Id;
         std::vector<Variable> Variables;
         std::vector<Timer> Timers;
 
@@ -47,7 +47,7 @@ struct SystemQuestState
 
     struct Global
     {
-        GameId Id{};
+        GameId Id;
         float Value{};
 
         bool operator==(const Global&) const noexcept = default;

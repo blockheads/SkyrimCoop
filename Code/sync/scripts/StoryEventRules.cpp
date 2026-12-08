@@ -1,6 +1,9 @@
 #include <scripts/StoryEventRules.h>
 
-#include <cstring>
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <span>
 
 namespace StoryEventRules
 {
@@ -46,10 +49,13 @@ std::optional<std::vector<StoryEvent::Member>> ToSend(std::span<const MemberType
 
 std::optional<Raw> Layout(std::span<const MemberType> aTypes, std::span<const uint64_t> aValues) noexcept
 {
-    Raw raw{};
     if (aValues.size() > aTypes.size() || aTypes.size() > StoryEvent::kMaxMembers)
         return std::nullopt;
-    auto* pBytes = reinterpret_cast<uint8_t*>(raw.data());
+    // At most kMaxMembers members of 8 bytes at most: within Raw.
+    std::array<uint8_t, sizeof(Raw)> bytes{};
+    const auto cPut = [&bytes](size_t aOffset, auto aValue) {
+        std::ranges::copy(std::bit_cast<std::array<uint8_t, sizeof(aValue)>>(aValue), std::span(bytes).subspan(aOffset).begin());
+    };
     size_t offset = 0;
     for (size_t i = 0; i < aTypes.size(); ++i)
     {
@@ -57,17 +63,17 @@ std::optional<Raw> Layout(std::span<const MemberType> aTypes, std::span<const ui
         if (IsNarrow(aTypes[i]))
         {
             const auto cNarrow = static_cast<uint32_t>(cValue);
-            std::memcpy(pBytes + offset, &cNarrow, sizeof(cNarrow));
+            cPut(offset, cNarrow);
             offset += sizeof(cNarrow);
         }
         else
         {
             offset = (offset + 7) & ~size_t{7};
-            std::memcpy(pBytes + offset, &cValue, sizeof(cValue));
+            cPut(offset, cValue);
             offset += sizeof(cValue);
         }
     }
-    return raw;
+    return std::bit_cast<Raw>(bytes);
 }
 
 bool Fits(MemberType aType, StoryEvent::Member::Kind aKind) noexcept
@@ -85,8 +91,7 @@ bool Fits(MemberType aType, StoryEvent::Member::Kind aKind) noexcept
 
 std::string TypeName(uint32_t aType) noexcept
 {
-    std::string name(4, '\0');
-    std::memcpy(name.data(), &aType, 4);
-    return name;
+    const auto cName = std::bit_cast<std::array<char, 4>>(aType);
+    return {cName.begin(), cName.end()};
 }
 } // namespace StoryEventRules

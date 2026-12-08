@@ -19,7 +19,7 @@ struct Mods
         template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Wire::Bits<16>(Id), IsLite, Filename); }
     };
 
-    std::vector<Entry> ModList{};
+    std::vector<Entry> ModList;
 
     bool operator==(const Mods&) const noexcept = default;
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Wire::ClampedList(ModList, 4096, 13)); }

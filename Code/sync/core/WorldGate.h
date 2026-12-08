@@ -1,5 +1,7 @@
 #pragma once
 
+#include <NoCopyMove.h>
+
 #include <atomic>
 #include <cstdint>
 #include <thread>
@@ -8,15 +10,17 @@
 // reader admitted before Close keeps the World until it leaves; none is admitted while there is no World.
 namespace WorldGate
 {
+// NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables): the gate itself, atomics every hook thread shares
 inline std::atomic<bool> g_open{false};
 inline std::atomic<uint32_t> g_readers{0};
+// NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
 
 struct Reader
 {
-    Reader() noexcept
+    Reader() noexcept : m_admitted(g_open.load())
     {
         g_readers.fetch_add(1);
-        m_admitted = g_open.load();
+        
         if (!m_admitted)
             g_readers.fetch_sub(1);
     }
@@ -25,8 +29,7 @@ struct Reader
         if (m_admitted)
             g_readers.fetch_sub(1);
     }
-    Reader(const Reader&) = delete;
-    Reader& operator=(const Reader&) = delete;
+    NO_COPY_MOVE(Reader);
     explicit operator bool() const noexcept { return m_admitted; }
 
   private:

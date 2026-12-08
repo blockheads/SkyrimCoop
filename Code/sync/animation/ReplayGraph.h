@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string_view>
+#include <utility>
 
 namespace ReplayGraph
 {
@@ -8,6 +9,6 @@ namespace ReplayGraph
 // (63602) clears outputs the stream never generates (docs/re/systems/audio.md, The full mute).
 template <class Load> bool Recover(bool aTaken, std::string_view acState, bool aOnStream, Load&& aLoad)
 {
-    return aTaken || (!aOnStream && !acState.empty() && aLoad(acState));
+    return aTaken || (!aOnStream && !acState.empty() && std::forward<Load>(aLoad)(acState));
 }
 } // namespace ReplayGraph

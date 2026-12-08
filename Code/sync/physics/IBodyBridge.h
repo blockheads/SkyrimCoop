@@ -1,5 +1,7 @@
 #pragma once
 
+#include <NoCopyMove.h>
+
 #include <physics/BodyRead.h>
 #include <Structs/BodyFrame.h>
 
@@ -24,6 +26,8 @@ class IBodyBridge
 {
 public:
     virtual ~IBodyBridge() = default;
+    IBodyBridge() = default;
+    NO_COPY_MOVE(IBodyBridge);
 
     // How a body's reference is found here: a guest's, the host's ids through its own (its twins of the host's
     // created references); none set, this game's own ids.

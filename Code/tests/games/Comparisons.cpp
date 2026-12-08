@@ -12,9 +12,11 @@
 
 namespace GameTest
 {
+namespace
+{
 // Pure actor comparison; FollowOwner leaves a copy within 64 units of its owner.
-static void Compare(const std::string& acWhat, const FakeEngine& acOwner, uint32_t aOwnerId,
-                    const FakeEngine& acCopies, uint32_t aCopyId, std::vector<std::string>& aDifferences)
+void Compare(const std::string& acWhat, const FakeEngine& acOwner, uint32_t aOwnerId,
+             const FakeEngine& acCopies, uint32_t aCopyId, std::vector<std::string>& aDifferences)
 {
     const auto cOwnerIt = acOwner.Actors.find(aOwnerId);
     const auto cCopyIt = acCopies.Actors.find(aCopyId);
@@ -95,6 +97,7 @@ static void Compare(const std::string& acWhat, const FakeEngine& acOwner, uint32
         aDifferences.push_back(std::format("{} ({:X}) carries {}, the owner's {}", acWhat, aCopyId,
                                            cCarried(acCopies, aCopyId), cCarried(acOwner, aOwnerId)));
 }
+} // namespace
 
 std::vector<std::string> Party::Differences()
 {
@@ -118,8 +121,10 @@ std::vector<std::string> Party::Differences()
     return differences;
 }
 
+namespace
+{
 // A form as every game names it: an actor in the session by its session id (+1 << 32), else its form id.
-static uint64_t SharedName(World& aGame, uint32_t aFormId)
+uint64_t SharedName(World& aGame, uint32_t aFormId)
 {
     for (const auto cEntity : aGame.view<FormIdComponent>())
         if (aGame.get<FormIdComponent>(cEntity).Id == aFormId)
@@ -133,7 +138,7 @@ static uint64_t SharedName(World& aGame, uint32_t aFormId)
 }
 
 // What the engine reads of an actor's slots, as every game names it; none if its gate is shut (plugin/Diagnostics/HeadTrackRead.h).
-static std::optional<std::vector<uint64_t>> LooksAt(World& aGame, const FakeEngine& acEngine, uint32_t aActor)
+std::optional<std::vector<uint64_t>> LooksAt(World& aGame, const FakeEngine& acEngine, uint32_t aActor)
 {
     const auto& cActor = acEngine.Actors.at(aActor);
     if (HeadTrackRead::ShutBy({.Dead = cActor.Dead, .Knock = uint8_t(cActor.KnockedDown ? 3 : 0), .Player = aActor == FakeEngine::kPlayer, .ThirdPerson = true}))
@@ -143,6 +148,7 @@ static std::optional<std::vector<uint64_t>> LooksAt(World& aGame, const FakeEngi
         names.push_back(SharedName(aGame, cTarget));
     return names;
 }
+} // namespace
 
 std::vector<std::string> Party::ActorDifferences()
 {

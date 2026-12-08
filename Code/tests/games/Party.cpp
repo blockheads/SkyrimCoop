@@ -154,7 +154,7 @@ void Party::PumpRelays()
 uint16_t Party::Port()
 {
     const char* cpPort = std::getenv("GAMETESTS_PORT");
-    return cpPort ? static_cast<uint16_t>(std::atoi(cpPort)) : 21578;
+    return cpPort ? static_cast<uint16_t>(std::strtol(cpPort, nullptr, 10)) : 21578;
 }
 
 std::unique_ptr<World> Party::NewGame(const char* acpName, const WorldPlugins& acPlugins)

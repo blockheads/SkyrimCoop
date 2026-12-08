@@ -12,21 +12,24 @@
 #include <Hooks/Initializer.h>
 #include <VersionDb.h>
 #include <HookSwitch.h>
+#include <Functions/Actor.h>
 
 
-static Hooks::Trampoline<void(ActorMagicCaster*, bool sbSuccess, int32_t auiTargetCount, MagicItem* apSpell)> RealSpellCast;
-static Hooks::Trampoline<void(ActorMagicCaster*, bool)> RealInterruptCast;
-static Hooks::Trampoline<void(ActorMagicCaster*, float aDelta)> RealCasterUpdate;
-static Hooks::Trampoline<bool(ActorMagicCaster*, MagicItem* apSpell, bool abDualCast, float* apEffectStrength, uint32_t* apReason, bool abUseBaseValueForCost)> RealCheckCast;
+namespace
+{
+Hooks::TrampolineOf<34144> RealSpellCast;
+Hooks::TrampolineOf<34140> RealInterruptCast;
+Hooks::TrampolineOf<34143> RealCasterUpdate;
+Hooks::TrampolineOf<34145> RealCheckCast;
 
 void HookSpellCast(ActorMagicCaster* apThis, bool abSuccess, int32_t auiTargetCount, MagicItem* apSpell)
 {
-    spdlog::debug("HookSpellCast, abSuccess: {}, auiTargetCount: {}, apSpell: {:X}", abSuccess, auiTargetCount, (uint64_t)apSpell);
+    spdlog::debug("HookSpellCast, abSuccess: {}, auiTargetCount: {}, apSpell: {:X}", abSuccess, auiTargetCount, reinterpret_cast<uintptr_t>(apSpell));
 
     // SpellCast (34144) accepts a missing actor or spell and falls back to the current spell.
     auto* pActor = apThis->pCasterActor;
-    auto* pExtension = CastingSafety::ExtensionOf(pActor);
-    auto* pSpell = CastingSafety::SpellFor(*apThis, apSpell);
+    const auto* pExtension = CastingSafety::ExtensionOf(pActor);
+    const auto* pSpell = CastingSafety::SpellFor(*apThis, apSpell);
     if (!abSuccess || !pActor || !pSpell || !pExtension)
     {
         RealSpellCast(apThis, abSuccess, auiTargetCount, apSpell);
@@ -39,7 +42,7 @@ void HookSpellCast(ActorMagicCaster* apThis, bool abSuccess, int32_t auiTargetCo
 
     if (apThis->hDesiredTarget)
     {
-        TESObjectREFR* pDesiredTarget = TESObjectREFR::GetByHandle(apThis->hDesiredTarget.handle.iBits);
+        const TESObjectREFR* pDesiredTarget = TESObjectREFR::GetByHandle(apThis->hDesiredTarget.handle.iBits);
         if (pDesiredTarget)
         {
             targetFormId = pDesiredTarget->formID;
@@ -56,17 +59,17 @@ void HookSpellCast(ActorMagicCaster* apThis, bool abSuccess, int32_t auiTargetCo
 void HookInterruptCast(ActorMagicCaster* apThis, bool abRefund)
 {
     auto* pActor = apThis->pCasterActor;
-    ActorExtension* pExtended = CastingSafety::ExtensionOf(pActor);
+    const ActorExtension* pExtended = CastingSafety::ExtensionOf(pActor);
 
     if (pExtended && pExtended->IsLocal())
-        World::Post(InterruptCastEvent(apThis->pCasterActor->formID, apThis->eCastingSource));
+        World::Post(InterruptCastEvent(apThis->pCasterActor->formID, static_cast<uint32_t>(apThis->eCastingSource)));
 
     RealInterruptCast(apThis, abRefund);
 }
 
 // A copy's cast is its owner's, checked and paid for there: free, in the two readers of the flag
 // (docs/re/systems/actor-ai-and-copies.md, "A copy's casts").
-static void MarkCopyCastFree(ActorMagicCaster* apCaster) noexcept
+void MarkCopyCastFree(ActorMagicCaster* apCaster) noexcept
 {
     const auto* pExtension = CastingSafety::ExtensionOf(apCaster->pCasterActor);
     if (pExtension && pExtension->IsCopy())
@@ -86,8 +89,8 @@ bool HookCheckCast(ActorMagicCaster* apThis, MagicItem* apSpell, bool abDualCast
     return RealCheckCast(apThis, apSpell, abDualCast, apEffectStrength, apReason, abUseBaseValueForCost);
 }
 
-static Hooks::Initializer s_actorMagicCasterHooks(
-    []()
+Hooks::Initializer s_actorMagicCasterHooks(
+    []
     {
         const HookGate cGate(__FILE__);
         HOOK_ID(34144, RealSpellCast, HookSpellCast);
@@ -95,3 +98,4 @@ static Hooks::Initializer s_actorMagicCasterHooks(
         HOOK_ID(34143, RealCasterUpdate, HookCasterUpdate);
         HOOK_ID(34145, RealCheckCast, HookCheckCast);
     });
+} // namespace

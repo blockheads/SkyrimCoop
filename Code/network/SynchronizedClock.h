@@ -31,10 +31,10 @@ namespace Net
         std::array<Sync, 8> m_syncs{};
         size_t m_syncCount{};
 
-        uint64_t m_lastServerTick;
-        uint64_t m_simulatedTick;
-        std::chrono::nanoseconds m_previousSimulatedTick;
-        std::chrono::nanoseconds m_tickDelta;
-        GameClock::Point m_lastSynchronizationTime{};
+        uint64_t m_lastServerTick{};
+        uint64_t m_simulatedTick{};
+        std::chrono::nanoseconds m_previousSimulatedTick{};
+        std::chrono::nanoseconds m_tickDelta{};
+        GameClock::Point m_lastSynchronizationTime;
     };
 }

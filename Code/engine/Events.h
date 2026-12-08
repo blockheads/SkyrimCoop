@@ -10,6 +10,6 @@ enum class BSTEventResult
 
 template <class T> struct BSTEventSink
 {
-    virtual ~BSTEventSink() {}
-    virtual BSTEventResult OnEvent(const T* apEvent, const EventDispatcher<T>* apSender) { return BSTEventResult::kOk; }
+    virtual ~BSTEventSink() = default;
+    virtual BSTEventResult OnEvent(const T* /*apEvent*/, const EventDispatcher<T>* /*apSender*/) { return BSTEventResult::kOk; }
 };

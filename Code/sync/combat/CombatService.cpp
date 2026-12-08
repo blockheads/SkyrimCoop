@@ -42,7 +42,7 @@ CombatService::CombatService(World& aWorld, TransportService& aTransport, entt::
     Listen<NotifyProjectileLaunch, &CombatService::OnNotifyProjectileLaunch>(m_connections, aDispatcher, this);
 }
 
-void CombatService::OnUpdate(const UpdateEvent& acEvent) noexcept
+void CombatService::OnUpdate(const UpdateEvent& /*acEvent*/) noexcept
 {
     PROFILE_ZONE("CombatService::OnUpdate");
     RunHitFeedback();
@@ -50,7 +50,7 @@ void CombatService::OnUpdate(const UpdateEvent& acEvent) noexcept
     RefreshHangLockWatch();
 }
 
-void CombatService::OnLocalComponentRemoved(entt::registry& aRegistry, entt::entity aEntity) const noexcept
+void CombatService::OnLocalComponentRemoved(entt::registry& /*aRegistry*/, entt::entity aEntity) const noexcept
 {
     m_world.remove<CombatComponent>(aEntity);
 }

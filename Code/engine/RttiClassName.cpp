@@ -14,8 +14,8 @@ struct Image
     uintptr_t End;
 
     // Written so that no sum can wrap around (a null vtable minus 8 is near the top of memory).
-    bool Holds(uintptr_t aAddress, size_t aSize) const noexcept { return aAddress >= Base && aAddress < End && aSize <= End - aAddress; }
-    uintptr_t At(uint32_t aRva) const noexcept { return Base + aRva; }
+    [[nodiscard]] bool Holds(uintptr_t aAddress, size_t aSize) const noexcept { return aAddress >= Base && aAddress < End && aSize <= End - aAddress; }
+    [[nodiscard]] uintptr_t At(uint32_t aRva) const noexcept { return Base + aRva; }
 };
 
 const Image& Game() noexcept
@@ -23,7 +23,7 @@ const Image& Game() noexcept
     static const Image s_image = []
     {
         const auto cBase = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
-        const auto* pHeaders = reinterpret_cast<const IMAGE_NT_HEADERS*>(cBase + reinterpret_cast<const IMAGE_DOS_HEADER*>(cBase)->e_lfanew);
+        const auto* pHeaders = reinterpret_cast<const IMAGE_NT_HEADERS*>(cBase + static_cast<uintptr_t>(reinterpret_cast<const IMAGE_DOS_HEADER*>(cBase)->e_lfanew));
         return Image{cBase, cBase + pHeaders->OptionalHeader.SizeOfImage};
     }();
     return s_image;
@@ -67,7 +67,7 @@ bool FormOf(const uint32_t* apLocator) noexcept
     const uint32_t* pLocator = apLocator;
     const Image& cImage = Game();
     const auto* pHierarchy = reinterpret_cast<const uint32_t*>(cImage.At(pLocator[4]));
-    if (!cImage.Holds(cImage.At(pHierarchy[3]), pHierarchy[2] * 4))
+    if (!cImage.Holds(cImage.At(pHierarchy[3]), size_t{pHierarchy[2]} * 4))
         return false;
     const auto* pBases = reinterpret_cast<const uint32_t*>(cImage.At(pHierarchy[3]));
     for (uint32_t i = 0; i < pHierarchy[2] && i < 64; ++i)

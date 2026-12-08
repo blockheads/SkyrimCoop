@@ -6,7 +6,10 @@
 
 namespace RunningGame
 {
-static GameVersions s_versions;
+namespace
+{
+GameVersions s_versions;
+} // namespace
 
 void SetVersions(uint32_t aRuntime, uint32_t aSkse)
 {
@@ -33,7 +36,7 @@ void SetScriptExtender(const void* apInModule) noexcept
     // The module's extent from its PE header.
     const auto cBase = reinterpret_cast<uintptr_t>(module);
     const auto* pDos = reinterpret_cast<const IMAGE_DOS_HEADER*>(cBase);
-    const auto* pNt = reinterpret_cast<const IMAGE_NT_HEADERS*>(cBase + pDos->e_lfanew);
+    const auto* pNt = reinterpret_cast<const IMAGE_NT_HEADERS*>(cBase + static_cast<uintptr_t>(pDos->e_lfanew));
     s_scriptExtenderBegin = cBase;
     s_scriptExtenderEnd = cBase + pNt->OptionalHeader.SizeOfImage;
 }
@@ -52,7 +55,7 @@ Mods Plugins(const IFormBridge& acForms)
         auto& entry = plugins.ModList.emplace_back();
         entry.Id = cMod.Id;
         entry.IsLite = cMod.IsLite;
-        entry.Filename = cMod.Filename.c_str();
+        entry.Filename = cMod.Filename;
     }
     return plugins;
 }

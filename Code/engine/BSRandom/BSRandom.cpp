@@ -6,11 +6,13 @@
 
 namespace BSRandom
 {
-static void* (*GetGenerator)();
-static uint32_t (*Real_UnsignedInt)(void*, uint32_t);
+namespace
+{
+void* (*GetGenerator)();
+uint32_t (*Real_UnsignedInt)(void*, uint32_t);
 
-static Hooks::Initializer s_randomInit(
-    []()
+Hooks::Initializer s_randomInit(
+    []
     {
         const HookGate cGate(__FILE__);
         const VersionDbPtr<void> unsignedInt(68276);
@@ -19,5 +21,6 @@ static Hooks::Initializer s_randomInit(
         const VersionDbPtr<void> getGenerator(14774);
         GetGenerator = reinterpret_cast<decltype(GetGenerator)>(getGenerator.GetPtr());
     });
+} // namespace
 
 } // namespace BSRandom

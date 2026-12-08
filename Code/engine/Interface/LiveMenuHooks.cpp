@@ -14,7 +14,10 @@
 #include <PlayerCharacter.h>
 #include <RuntimeVersion.h>
 #include <NetImmerse/NiNode.h>
+#include <NetImmerse/NiPointer.h>
 #include <core/World.h>
+#include <Functions/Core.h>
+#include <Functions/Interface.h>
 
 
 namespace
@@ -33,13 +36,13 @@ bool MapRuns() noexcept
 
 // A container's or merchant's live menu closes when its target goes, dies or leaves (Skyrim Souls RE's
 // AutoCloseManager): watched from the menu's kShow, checked each frame (UpdatePlayer; barter gets no kUpdate).
-using TMenuProcess = Hooks::Trampoline<UI_MESSAGE_RESULTS(IMenu*, UIMessage&)>;
+using TMenuProcess = Hooks::Trampoline<Engine::SignatureOf<51848>>; // every item menu's ProcessMessage
 
 struct AutoClosed
 {
-    const char* Name;
-    ItemMenuWatch::Kind Kind;
-    uint32_t (*TargetHandle)();
+    const char* Name{};
+    ItemMenuWatch::Kind Kind{};
+    uint32_t (*TargetHandle)(){};
     TMenuProcess Real{};
     MenuAutoClose::Watch Watch{};
     bool Watching{};
@@ -52,7 +55,7 @@ MenuAutoClose::Target TargetOf(uint32_t aHandle) noexcept
     if (!pTarget || !pPlayer)
         return {.Gone = true};
     MenuAutoClose::Target target{.Gone = pTarget->IsDisabled() || pTarget->IsDeleted()};
-    if (auto* pActor = Cast<Actor>(pTarget))
+    if (const auto* pActor = Cast<Actor>(pTarget))
     {
         target.Actor = true;
         target.Dead = pActor->IsDead();
@@ -129,17 +132,17 @@ uintptr_t HasPlayerModel(PlayerCharacter* apPlayer)
     return apPlayer->GetNiNode() || MapRuns();
 }
 
-Hooks::Trampoline<uint64_t(void*)> RealUpdatePlayer;
-NiNode* s_hiddenModel{};
+Hooks::TrampolineOf<36581> RealUpdatePlayer;
+NiPointer<NiNode> s_hiddenModel{}; // held: a freed model's address must not match a new one
 bool s_wasHidden{};
 
 uint64_t UpdatePlayer(void* apMain)
 {
-    auto* pPlayer = PlayerCharacter::Get();
+    const auto* pPlayer = PlayerCharacter::Get();
     auto* pModel = pPlayer ? pPlayer->firstPerson3D : nullptr;
-    if (pModel && pModel == s_hiddenModel)
+    if (pModel && pModel == s_hiddenModel.object)
         pModel->flags = (pModel->flags & ~1u) | static_cast<uint32_t>(s_wasHidden);
-    s_hiddenModel = nullptr;
+    s_hiddenModel = static_cast<NiNode*>(nullptr); // let go
     const uint64_t cResult = RealUpdatePlayer(apMain);
     CheckWatched(s_container);
     CheckWatched(s_barter);
@@ -154,7 +157,7 @@ uint64_t UpdatePlayer(void* apMain)
     return cResult;
 }
 
-Hooks::Trampoline<uint64_t(MapMenu*, bool)> RealLocalMap;
+Hooks::TrampolineOf<53112> RealLocalMap;
 using TFreezeBackground = void(void*);
 TFreezeBackground* RealFreezeBackground{};
 
@@ -172,7 +175,7 @@ uint64_t LocalMap(MapMenu* apMenu, bool aShown)
     return cResult;
 }
 
-Hooks::Trampoline<UI_MESSAGE_RESULTS(MapMenu*, UIMessage&)> RealMapProcess;
+Hooks::TrampolineOf<53102> RealMapProcess;
 
 UI_MESSAGE_RESULTS MapProcess(MapMenu* apMenu, UIMessage& aMessage)
 {
@@ -184,8 +187,8 @@ UI_MESSAGE_RESULTS MapProcess(MapMenu* apMenu, UIMessage& aMessage)
 
 // UI::ProcessMessages (82082) and the movies' advance (82083) run the menus' callbacks: kept apart from listed item
 // changes, noted item menus marked to rebuild first (ItemMenuWatch::UiCall).
-Hooks::Trampoline<uint64_t(UI*)> RealUiMessages;
-Hooks::Trampoline<uint64_t(UI*)> RealUiMovies;
+Hooks::TrampolineOf<82082> RealUiMessages;
+Hooks::TrampolineOf<82083> RealUiMovies;
 
 uint64_t UiMessages(UI* apUI)
 {
@@ -240,7 +243,7 @@ bool BookMenuMode(uint32_t aMode)
 
 Hooks::Initializer s_hooks([] {
     const HookGate cGate(__FILE__);
-    VersionDbPtr<uint8_t> updatePlayer(36581);
+    const VersionDbPtr<uint8_t> updatePlayer(36581);
     Hooks::Nop(updatePlayer.Get() + 0x7A, 6);
     Hooks::PutCall(updatePlayer.Get() + 0x7A, &HasPlayerModel);
     HOOK_ID(36581, RealUpdatePlayer, UpdatePlayer);
@@ -248,7 +251,7 @@ Hooks::Initializer s_hooks([] {
     LockOrder::IgnoreFrames(reinterpret_cast<const void*>(&UpdatePlayer));
 
     // 1.6.1170: MapMenu's local-map updater sets the background flag and freezes the render frame.
-    VersionDbPtr<uint8_t> localMap(53112);
+    const VersionDbPtr<uint8_t> localMap(53112);
     Hooks::SwapCall(localMap.Get() + 0xC2, RealFreezeBackground, &FreezeMapBackground);
     HOOK_ID(53112, RealLocalMap, LocalMap);
     HOOK_ID(53102, RealMapProcess, MapProcess);
@@ -262,9 +265,9 @@ Hooks::Initializer s_hooks([] {
 
     HOOK_ID(51950, RealLockpickProcess, LockpickProcess);
 
-    VersionDbPtr<uint8_t> bookProcess(51049);
+    const VersionDbPtr<uint8_t> bookProcess(51049);
     constexpr ptrdiff_t cBookModeCall = SkyrimRuntime::BookModeCall;
-    VersionDbPtr<uint8_t> menuMode(35406);
+    const VersionDbPtr<uint8_t> menuMode(35406);
     uint8_t* pCall = bookProcess.Get() + cBookModeCall;
     if (*pCall == 0xE8 && pCall + 5 + *reinterpret_cast<const int32_t*>(pCall + 1) == menuMode.Get())
         Hooks::SwapCall(pCall, RealBookMenuMode, &BookMenuMode);

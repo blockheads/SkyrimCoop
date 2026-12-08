@@ -66,7 +66,7 @@ std::string Describe(const ButtonEvent& acEvent)
 
 uint32_t WrappedProcessEvent(void* apSink, InputEvent* const* appChain, void* apSource)
 {
-    void** pVTable = *static_cast<void***>(apSink);
+    void* const* pVTable = *static_cast<void***>(apSink);
     const auto cWrap = std::ranges::find(s_wrapped, &pVTable[1], &Wrapped::pSlot);
     if (cWrap == s_wrapped.end())
         return 0; // not ours to have wrapped: cannot happen, the slot points here only through s_wrapped

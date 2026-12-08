@@ -2,6 +2,7 @@
 #include <animation/PoseBlend.h>
 
 #include <catch2/catch.hpp>
+#include <array>
 
 #include <cmath>
 #include <vector>
@@ -52,7 +53,7 @@ TEST_CASE("A copy's pose is shown one and a half of its owner's updates behind p
     PoseTimeline poses;
     std::vector<PoseBone> out;
     CHECK_FALSE(poses.Shown(100, out)); // nothing to blend yet
-    for (uint64_t tick = 20; tick <= 20 * 200; tick += 20) // its spacing settles on 20 ms
+    for (uint64_t tick = 20; tick <= uint64_t{20} * 200; tick += 20) // its spacing settles on 20 ms
         poses.Add(tick, At(static_cast<float>(tick)));
     REQUIRE(poses.Shown(4020, out));
     CHECK(out[0].Translation[0] == Approx(3990.f).margin(0.1));
@@ -79,7 +80,7 @@ TEST_CASE("A copy's shown pose moves on with its frames whether its owner's upda
     std::vector<PoseBone> out;
     uint64_t owner = 0;
     float last = -1.f;
-    const int cRan[] = {1, 1, 0, 2, 1, 0, 2, 1, 1, 1, 2, 0};
+    const std::array cRan{1, 1, 0, 2, 1, 0, 2, 1, 1, 1, 2, 0};
     for (int frame = 0; frame < 240; ++frame)
     {
         for (int i = 0; i < cRan[frame % 12]; ++i)

@@ -29,5 +29,5 @@ struct Held
 [[nodiscard]] std::vector<Held> Of(const TESObjectREFR& acRef) noexcept;
 
 // Holds one as the save's load does (43580): Load (43571), then Draw (43572) if drawn. No-op if already held.
-void Hold(TESObjectREFR& aRef, const Held& acHeld) noexcept;
+void Hold(const TESObjectREFR& aRef, const Held& acHeld) noexcept;
 } // namespace AnimationObjects

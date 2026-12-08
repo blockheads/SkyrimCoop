@@ -50,12 +50,12 @@ public:
         aWorld.ctx().emplace<UiService>(aWorld, Actors());
     }
 
-    void AddServicesAfterCharacters(World& aWorld) override
+    void AddServicesAfterCharacters(World& /*aWorld*/) override
     {
         PapyrusNatives::TakeHandOff();
     }
 
-    void RemoveServicesAfterCharacters(World& aWorld) noexcept override
+    void RemoveServicesAfterCharacters(World& /*aWorld*/) noexcept override
     {
     }
 
@@ -99,7 +99,7 @@ public:
         {
             PROFILE_ZONE("World::Update");
             // The engine's frame, not ours: our update runs at a different point in each frame (S10).
-            aWorld.Step(cDeltaSeconds, m_skyrim.GetRealFrameSeconds() * 1000.0);
+            aWorld.Step(cDeltaSeconds, static_cast<double>(m_skyrim.GetRealFrameSeconds()) * 1000.0);
         }
         Profile::PlotFrame();
         PROFILE_FRAME();

@@ -104,6 +104,8 @@ SCENARIO("A host NPC channelling at a guest: a guest joining after casts it on i
     }
 }
 
+namespace
+{
 // The actors of aBase a game holds: its own (not copies) and its copies.
 std::pair<std::vector<uint32_t>, std::vector<uint32_t>> ActorsOf(const FakeEngine& acEngine, uint32_t aBase)
 {
@@ -113,6 +115,7 @@ std::pair<std::vector<uint32_t>, std::vector<uint32_t>> ActorsOf(const FakeEngin
             (cActor.Copy ? actors.second : actors.first).push_back(cId);
     return actors;
 }
+} // namespace
 
 SCENARIO_METHOD(PartyOfTwo<>, "A guest's familiar is one actor on every game", "[magic][summon]")
 {

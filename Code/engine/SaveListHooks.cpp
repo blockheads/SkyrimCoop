@@ -8,6 +8,8 @@
 
 #include <atomic>
 #include <HookSwitch.h>
+#include <Functions/Core.h>
+#include <Functions/SaveLoad.h>
 
 namespace
 {
@@ -21,6 +23,8 @@ struct UISaveLoadManager
 };
 static_assert(offsetof(UISaveLoadManager, entryList) == 0x30);
 
+} // namespace
+
 // The functor FillCharacterList (52890) hands PushCharacterRows (52917).
 struct CharacterRows
 {
@@ -31,9 +35,11 @@ struct CharacterRows
     UISaveLoadManager* manager;
 };
 
+namespace
+{
 // BuildSaveList (35743): saveGameList for a filter {id, flags}: flags bit 1 filters by id, bit 2 is the modded flag
 // (35924), bit 0 picks the folder.
-Hooks::Trampoline<uint64_t(BGSSaveLoadManager*, const uint32_t*)> RealBuildSaveList;
+Hooks::TrampolineOf<35743> RealBuildSaveList;
 
 uint64_t HookBuildSaveList(BGSSaveLoadManager* apManager, const uint32_t* apFilter)
 {
@@ -50,7 +56,7 @@ uint64_t HookBuildSaveList(BGSSaveLoadManager* apManager, const uint32_t* apFilt
 }
 
 // PushCharacterRows (52917): the Journal's character rows; the "Show all saves" row is already in.
-Hooks::Trampoline<bool(void*, CharacterRows*)> RealPushRows;
+Hooks::TrampolineOf<52917> RealPushRows;
 
 bool HookPushRows(void* apMap, CharacterRows* apRows)
 {
@@ -86,7 +92,6 @@ void BGSSaveLoadManager::LimitSaveList(SaveList::Limit aLimit) noexcept
 void BGSSaveLoadManager::ClearSaveList() noexcept
 {
     // 35746: frees saveGameList's entries and marks the list unbuilt (+0x118).
-    using TClear = void(BGSSaveLoadManager*, GameArray<GameplaySaveEntry*>*);
-    POINTER_SKYRIMSE(TClear, s_clear, 35746);
+    ENGINE_FUNCTION(s_clear, 35746);
     s_clear(this, &saveGameList);
 }

@@ -8,16 +8,16 @@ struct hkEventContext
     hkEventContext(hkbCharacter* apCharacter, ahkpWorld* apWorld);
 
     hkbCharacter* character;
-    struct hkbBehaviorGraph* behaviorGraph;
-    void* unk10;
-    CharacterContext* characterContext;
-    void* unk20;
-    void* unk28;
-    uint8_t byte30;
+    struct hkbBehaviorGraph* behaviorGraph{nullptr};
+    void* unk10{nullptr};
+    CharacterContext* characterContext{nullptr};
+    void* unk20{nullptr};
+    void* unk28{nullptr};
+    uint8_t byte30{0};
     uint8_t pad31[0x38 - 0x31];
     ahkpWorld* hkpWorld;
-    void* unk40;
-    void* unk48;
+    void* unk40{nullptr};
+    void* unk48{nullptr};
 };
 
 static_assert(offsetof(hkEventContext, character) == 0);

@@ -2,11 +2,12 @@
 #include <Misc/GameVM.h>
 #include <Actor.h>
 #include <VersionDb.h>
+#include <Functions/Core.h>
+#include <Functions/Misc.h>
 
 uint64_t BSScript::Object::GetHandle()
 {
-    using TGetHandle = uint64_t(BSScript::Object*);
-    POINTER_SKYRIMSE(TGetHandle, s_getHandle, 104247);
+    ENGINE_FUNCTION(s_getHandle, 104247);
     return s_getHandle(this);
 }
 
@@ -17,8 +18,7 @@ uint32_t BSScript::ObjectTypeInfo::DecRef() noexcept
 
 uint32_t BSScript::Object::DecRef() noexcept
 {
-    using TDecRef = uint32_t(BSScript::Object*);
-    POINTER_SKYRIMSE(TDecRef, s_decRef, 104253);
+    ENGINE_FUNCTION(s_decRef, 104253);
     return s_decRef(this);
 }
 
@@ -26,10 +26,10 @@ BSScript::Variable* BSScript::Object::GetVariable(const char* acpName) noexcept
 {
     // The variables follow the object, the base script's first: a type's index is past its parents' counts.
     auto* pVariables = reinterpret_cast<Variable*>(this + 1);
-    for (const ObjectTypeInfo* pType = this->pType; pType; pType = pType->pParent)
+    for (const ObjectTypeInfo* pScript = pType; pScript; pScript = pScript->pParent)
     {
-        const ObjectTypeInfo::VariableInfo* pInfo = pType->data ? pType->GetVariables() : nullptr;
-        for (uint32_t i = 0; pInfo && i < pType->variableCount; ++i)
+        const ObjectTypeInfo::VariableInfo* pInfo = pScript->data ? pScript->GetVariables() : nullptr;
+        for (uint32_t i = 0; pInfo && i < pScript->variableCount; ++i)
         {
             if (!pInfo[i].name.Is(acpName))
                 continue;
@@ -42,16 +42,11 @@ BSScript::Variable* BSScript::Object::GetVariable(const char* acpName) noexcept
     return nullptr;
 }
 
-BSScript::Variable::Variable()
-    : type(kEmpty)
-{
-    data.pObj = nullptr;
-}
+BSScript::Variable::Variable() = default;
 
 void BSScript::VirtualMachine::WaitOnLatent(uint32_t aStackId) noexcept
 {
-    using TWaitOnLatent = void(VirtualMachine*, uint32_t);
-    POINTER_SKYRIMSE(TWaitOnLatent, s_waitOnLatent, 104851);
+    ENGINE_FUNCTION(s_waitOnLatent, 104851);
     s_waitOnLatent(this, aStackId);
 }
 
@@ -62,9 +57,7 @@ BSScript::Variable::~Variable() noexcept
 
 void BSScript::Variable::Reset() noexcept
 {
-    using TReset = void(BSScript::Variable*);
-
-    POINTER_SKYRIMSE(TReset, s_reset, 104296);
+    ENGINE_FUNCTION(s_reset, 104296);
 
     s_reset(this);
 }
@@ -79,10 +72,8 @@ void BSScript::Variable::Clear() noexcept
 void BSScript::Variable::SetActor(Actor* apActor, IVirtualMachine* apVm) noexcept
 {
     // Game.GetPlayer's packer (55510) into a fresh value, then Variable's assignment (104297).
-    using TPack = void(Variable*, Actor*, IVirtualMachine*);
-    using TAssign = void(Variable*, const Variable*);
-    POINTER_SKYRIMSE(TPack, s_pack, 55510);
-    POINTER_SKYRIMSE(TAssign, s_assign, 104297);
+    ENGINE_FUNCTION(s_pack, 55510);
+    ENGINE_FUNCTION(s_assign, 104297);
     Variable packed;
     packed.type = kEmpty;
     packed.data.pObj = nullptr;
@@ -128,8 +119,7 @@ void BSScript::Variable::SetForm(TESForm* apForm, IVirtualMachine* apVm) noexcep
     if (Actor* pActor = Cast<Actor>(apForm))
         return SetActor(pActor, apVm);
     // ObjectBindPolicy::BindObject (104184): its BSTSmartPointer<Object>&.
-    using TBindObject = void(ObjectBindPolicy*, Object**, uint64_t);
-    POINTER_SKYRIMSE(TBindObject, s_bindObject, 104184);
+    ENGINE_FUNCTION(s_bindObject, 104184);
 
     Clear();
     const uint32_t cType = apForm ? static_cast<uint32_t>(apForm->formType) : 0;
@@ -180,7 +170,7 @@ template <> void BSScript::Variable::Set(const char* acpValue) noexcept
     Reset();
 
     type = kString;
-    auto pStr = (BSFixedString*)&data.s;
+    auto* pStr = reinterpret_cast<BSFixedString*>(&data.s);
     pStr->Set(acpValue);
 }
 
@@ -188,7 +178,7 @@ BSScript::Object* BSScript::Variable::GetObject() const noexcept
 {
     if (type > Type::kMax)
     {
-        bool isArray = type & 1;
+        const bool isArray = type & 1;
         if (isArray)
             return nullptr;
     }
@@ -200,50 +190,18 @@ BSScript::Object* BSScript::Variable::GetObject() const noexcept
 
 bool BSScript::IFunctionArguments::Statement::SetSize(uint32_t aCount) noexcept
 {
-    using TSetSize = bool(BSScript::IFunctionArguments::Statement*, uint32_t aCount);
-    POINTER_SKYRIMSE(TSetSize, s_setSize, 53915);
+    ENGINE_FUNCTION(s_setSize, 53915);
     return s_setSize(this, aCount);
-}
-
-BSScript::IObjectHandlePolicy* BSScript::IObjectHandlePolicy::Get() noexcept
-{
-    POINTER_SKYRIMSE(BSScript::IObjectHandlePolicy*, s_policy, 414391);
-    return *s_policy.Get();
-}
-
-BSScript::CallResult BSScript::NativeFunctionBase::Call(Stack** appStack, void* apLogger, IVirtualMachine* apVm, bool aArg4)
-{
-    using TCall = CallResult(NativeFunctionBase*, Stack**, void*, IVirtualMachine*, bool);
-    POINTER_SKYRIMSE(TCall, s_call, 104651);
-    return s_call(this, appStack, apLogger, apVm, aArg4);
-}
-
-
-BSScript::NativeFunction::~NativeFunction()
-{
-    using TNativeFunctionDtor = void(NativeFunction*);
-    // SKSE NativeFunction::Impl_dtor (104655): destroys members without freeing this.
-    POINTER_SKYRIMSE(TNativeFunctionDtor, dtor, 104655);
-    dtor(this);
-}
-
-BSScript::NativeFunction::NativeFunction(const char* apFunctionName, const char* apClassName, bool aIsStatic, uint32_t aParameterCount)
-{
-    using TNativeFunctionCtor = void(NativeFunction*, const char*, const char*, bool, uint32_t);
-    POINTER_SKYRIMSE(TNativeFunctionCtor, ctor, 104653);
-    ctor(this, apFunctionName, apClassName, aIsStatic, aParameterCount);
 }
 
 uint32_t BSScript::Stack::GetPageForFrame(StackFrame* apFrame)
 {
-    using TGetPageForFrame = uint32_t(Stack*, StackFrame*);
-    POINTER_SKYRIMSE(TGetPageForFrame, getPageForFrame, 104483);
+    ENGINE_FUNCTION(getPageForFrame, 104483);
     return getPageForFrame(this, apFrame);
 }
 
 BSScript::Variable* BSScript::Stack::GetStackFrameVariable(StackFrame* apFrame, uint32_t aIndex, uint32_t aPageHint)
 {
-    using TGetStackFrameVariable = Variable*(Stack*, StackFrame*, uint32_t, uint32_t);
-    POINTER_SKYRIMSE(TGetStackFrameVariable, getStackFrameVariable, 104484);
+    ENGINE_FUNCTION(getStackFrameVariable, 104484);
     return getStackFrameVariable(this, apFrame, aIndex, aPageHint);
 }

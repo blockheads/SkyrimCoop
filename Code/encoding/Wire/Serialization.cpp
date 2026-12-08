@@ -1,5 +1,8 @@
 #include <Wire/Serialization.h>
 
+#include <array>
+#include <bit>
+
 namespace Wire
 {
     std::string Serialization::ReadString(Buffer::Reader& aReader)
@@ -8,7 +11,7 @@ namespace Wire
 
         const uint16_t len = static_cast<uint16_t>(ReadCount(aReader, 0xFFFF));
         result.resize(len);
-        aReader.ReadBytes(std::span(reinterpret_cast<uint8_t*>(result.data()), len));
+        aReader.ReadBytes(std::span(result));
 
         return result;
     }
@@ -18,7 +21,7 @@ namespace Wire
         const uint16_t len = acString.size() & 0xFFFF;
 
         WriteVarInt(aWriter, len);
-        aWriter.WriteBytes(std::span(reinterpret_cast<const uint8_t*>(acString.data()), len));
+        aWriter.WriteBytes(std::span<const char>(acString).first(len));
     }
 
     uint64_t Serialization::ReadVarInt(Buffer::Reader& aReader)
@@ -81,29 +84,16 @@ namespace Wire
         aWriter.WriteBits(value, 1);
     }
 
-    double Serialization::ReadDouble(Buffer::Reader& aReader)
-    {
-        double value = 0;
-        aReader.ReadBytes(std::span(reinterpret_cast<uint8_t*>(&value), sizeof(value)));
-
-        return value;
-    }
-
-    void Serialization::WriteDouble(Buffer::Writer& aWriter, double aValue)
-    {
-        aWriter.WriteBytes(std::span(reinterpret_cast<const uint8_t*>(&aValue), sizeof(aValue)));
-    }
-
     float Serialization::ReadFloat(Buffer::Reader& aReader)
     {
-        float value = 0;
-        aReader.ReadBytes(std::span(reinterpret_cast<uint8_t*>(&value), sizeof(value)));
-
-        return value;
+        std::array<uint8_t, sizeof(float)> bytes{};
+        aReader.ReadBytes(std::span(bytes));
+        return std::bit_cast<float>(bytes);
     }
 
     void Serialization::WriteFloat(Buffer::Writer& aWriter, float aValue)
     {
-        aWriter.WriteBytes(std::span(reinterpret_cast<const uint8_t*>(&aValue), sizeof(aValue)));
+        const auto cBytes = std::bit_cast<std::array<uint8_t, sizeof(aValue)>>(aValue);
+        aWriter.WriteBytes(std::span(cBytes));
     }
 }

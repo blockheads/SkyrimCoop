@@ -4,7 +4,7 @@ struct hkbRagdollDriver;
 
 struct hkbCharacter
 {
-    virtual ~hkbCharacter(){};
+    virtual ~hkbCharacter()= default;
 
     uint8_t pad8[0x30 - 0x8];
     hkbRagdollDriver* ragdollDriver; // 30 (CommonLib-NG, Precision)

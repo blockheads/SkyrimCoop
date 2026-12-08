@@ -11,6 +11,9 @@
 
 #include <cmath>
 #include <HookSwitch.h>
+#include <Functions/Actor.h>
+#include <Functions/Core.h>
+#include <Functions/Interface.h>
 
 struct ProcessLists;
 
@@ -33,10 +36,10 @@ SleepWaitMenu* Menu() noexcept
     return pUI && pUI->GetMenuOpen(kMenu) ? static_cast<SleepWaitMenu*>(pUI->FindMenuByName(kMenu)) : nullptr;
 }
 
-Hooks::Trampoline<void(const FxDelegateArgs&)> RealOkay;
-Hooks::Trampoline<void(const FxDelegateArgs&)> RealCancel;
-Hooks::Trampoline<UI_MESSAGE_RESULTS(SleepWaitMenu*, UIMessage&)> RealProcess;
-Hooks::Trampoline<uint64_t(PlayerCharacter*)> RealStep;
+Hooks::Trampoline<Engine::SignatureOf<52488>> RealOkay; // 524025 on 1.6.1170
+Hooks::TrampolineOf<52489> RealCancel;
+Hooks::TrampolineOf<52486> RealProcess;
+Hooks::TrampolineOf<40485> RealStep;
 
 void HookOkay(const FxDelegateArgs& acArgs)
 {
@@ -85,14 +88,10 @@ void StepGuestPlayer(PlayerCharacter& aPlayer, uint32_t aRemainingSeconds) noexc
     const float cDelta = cpTime && cpTime->TimeScale && cpTime->TimeScale->f > 0.f
                              ? static_cast<float>(cElapsed) / cpTime->TimeScale->f
                              : 0.f;
-    using TReadClock = float(ProcessLists*);
-    using TSetClock = int(ProcessLists*, float);
-    using TUpdatePlayer = void(PlayerCharacter*, float);
-    using TStop = uint64_t(PlayerCharacter*, bool);
-    POINTER_SKYRIMSE(TReadClock, s_readClock, 41337);
-    POINTER_SKYRIMSE(TSetClock, s_setClock, 41338);
-    POINTER_SKYRIMSE(TUpdatePlayer, s_updatePlayer, 38785);
-    POINTER_SKYRIMSE(TStop, s_stop, 40417);
+    ENGINE_FUNCTION(s_readClock, 41337);
+    ENGINE_FUNCTION(s_setClock, 41338);
+    ENGINE_FUNCTION(s_updatePlayer, 38785);
+    ENGINE_FUNCTION(s_stop, 40417);
     ProcessLists* pLists = ProcessLists::Get();
     aPlayer.InterruptCast(false);
     s_setClock(pLists, s_readClock(pLists) + cDelta);
@@ -115,7 +114,7 @@ uint64_t HookStep(PlayerCharacter* apPlayer)
     return cResult;
 }
 
-static Hooks::Initializer s_hooks([] {
+Hooks::Initializer s_hooks([] {
     const HookGate cGate(__FILE__);
 #if COOP_SKYRIM_1_6_1170
     HOOK_ID(52488, RealOkay, HookOkay);
@@ -140,7 +139,7 @@ void WaitBridge::SetCallbacks(Callbacks aCallbacks) noexcept
 
 bool WaitBridge::Prepare(uint32_t aHours, bool aSleeping, bool aDriver) noexcept
 {
-    PlayerCharacter* pPlayer = PlayerCharacter::Get();
+    const PlayerCharacter* pPlayer = PlayerCharacter::Get();
     if (!pPlayer || pPlayer->IsDead() || pPlayer->IsInCombat() || !UI::Get() || !UIMessageQueue::Get())
         return false;
     s_shared = true;
@@ -207,7 +206,7 @@ void WaitBridge::Step(uint32_t aRemainingSeconds) noexcept
     s_nextRemainingSeconds = aRemainingSeconds;
     pMenu->timer = 1.f;
     UIMessage update{};
-    update.menu = kMenu;
+    update.menu.Set(kMenu);
     update.eType = UIMessage::kUpdate;
     RealProcess(pMenu, update);
 }

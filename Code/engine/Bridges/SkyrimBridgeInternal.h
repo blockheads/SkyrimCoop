@@ -83,6 +83,7 @@
 #include <core/World.h>
 #include <core/FormIdComponent.h>
 #include <animation/RemoteAnimationComponent.h>
+#include <Functions/References.h>
 
 inline Actor* GetActor(uint32_t aFormId) noexcept
 {
@@ -147,15 +148,13 @@ inline HitVisuals GetHitVisuals(uint32_t aEffectFormId, bool aPersisting = true)
 
 // TESObjectREFR::ApplyEffectShader / ApplyArtObject (shader or art, duration (-1: until stopped), facing ref, face
 // target, attach to camera, attach node, interface effect), as Papyrus Play and the console's PlayMagicShaderVisuals.
-using TApplyVisuals = bool(TESObjectREFR*, TESForm*, float, TESObjectREFR*, bool, bool, void*, bool);
-
 inline void ApplyHitVisuals(Actor* apActor, const HitVisuals& acVisuals, float aDuration) noexcept
 {
-    POINTER_SKYRIMSE(TApplyVisuals, s_applyEffectShader, 19872);
-    POINTER_SKYRIMSE(TApplyVisuals, s_applyArtObject, 22769);
+    ENGINE_FUNCTION(s_applyEffectShader, 19872);
+    ENGINE_FUNCTION(s_applyArtObject, 22769);
     if (acVisuals.pShader)
-        (s_applyEffectShader.Get())(apActor, acVisuals.pShader, aDuration, nullptr, false, false, nullptr, false);
+        s_applyEffectShader.Get()(apActor, acVisuals.pShader, aDuration, nullptr, false, false, nullptr, false);
     if (acVisuals.pArt)
-        (s_applyArtObject.Get())(apActor, acVisuals.pArt, aDuration, nullptr, false, false, nullptr, false);
+        s_applyArtObject.Get()(apActor, acVisuals.pArt, aDuration, nullptr, false, false, nullptr, false);
 }
 

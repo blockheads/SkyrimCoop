@@ -4,12 +4,13 @@
 #include <VersionDb.h>
 #include <core/World.h>
 #include <HookSwitch.h>
+#include <Functions/Core.h>
 
 namespace
 {
 // FadeThenMainMenuCallback::Run (53290 / 55646): sets Main's return-to-menu flag before world teardown.
-Hooks::Trampoline<void(void*)> RealMenuQuit;
-Hooks::Trampoline<void(void*)> RealScriptQuit;
+Hooks::TrampolineOf<53290> RealMenuQuit;
+Hooks::TrampolineOf<55646> RealScriptQuit;
 
 void LeaveSession() noexcept
 {

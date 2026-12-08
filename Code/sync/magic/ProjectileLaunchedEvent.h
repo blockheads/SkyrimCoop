@@ -19,7 +19,7 @@ struct ProjectileLaunchedEvent
     float YAngle;
     uint32_t ParentCellID;
     uint32_t SpellID;
-    int32_t CastingSource;
+    uint32_t CastingSource{};
     int32_t Area;
     float Power;
     float Scale;

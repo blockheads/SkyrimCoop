@@ -211,7 +211,7 @@ SCENARIO_METHOD(PartyOfTwo<>, "A copy sits in the guest's twin of a furniture th
     party.Until([&] { return guest.CopiesOf(kHod).size() == 1; }, "the guest has Hod's copy");
     const uint32_t cCopy = guest.CopiesOf(kHod)[0];
     party.As(party.Host(), [&] { mill = host.ScriptPlaces(FakeEngine::kPlayer, kMillBase); });
-    const auto cTwin = [&]() -> uint32_t {
+    const auto cTwin = [&] -> uint32_t {
         for (const auto& [cId, cReference] : guest.References)
             if (cReference.Base == kMillBase)
                 return cId;

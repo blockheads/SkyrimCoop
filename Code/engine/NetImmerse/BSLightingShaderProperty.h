@@ -4,5 +4,5 @@
 
 struct BSLightingShaderProperty : BSShaderProperty
 {
-    virtual ~BSLightingShaderProperty();
+    ~BSLightingShaderProperty() override;
 };

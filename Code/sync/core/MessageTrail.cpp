@@ -16,7 +16,7 @@ std::string FormatMessages(const std::vector<MessageEntry>& acEntries)
 
 MessageTrail& Messages() noexcept
 {
-    static MessageTrail s_trail(100000, 5 * 60 * 1000);
+    static MessageTrail s_trail(100000, int64_t{5} * 60 * 1000);
     return s_trail;
 }
 

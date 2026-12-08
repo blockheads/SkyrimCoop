@@ -101,7 +101,7 @@ void Count(const TESForm& acForm, uint32_t aFlags, bool aForced, bool aRecorded)
 }
 
 Hooks::Initializer s_changeLogWatcher(
-    []()
+    []
     {
         FormChanges::Watch(&Count);
         s_windowStart.store(NowMs());
@@ -151,7 +151,7 @@ nlohmann::json Read()
     for (size_t type = 0; type < s_distinct.size(); ++type)
         if (const uint32_t cCount = s_distinct[type].load(std::memory_order_relaxed))
             forms[std::to_string(type)] = cCount;
-    return {{"seconds", (NowMs() - s_windowStart.load()) / 1000.0},
+    return {{"seconds", static_cast<double>(NowMs() - s_windowStart.load()) / 1000.0},
             {"buckets", buckets},
             {"forms", forms},
             {"full", s_full.load(std::memory_order_relaxed)}};

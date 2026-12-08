@@ -6,7 +6,7 @@ struct BSFixedString;
 
 struct NiAVObject : NiObjectNET
 {
-    virtual ~NiAVObject();
+    ~NiAVObject() override;
 
     virtual void sub_25(); // 25-29: UpdateControllers ... SetDefaultMaterialNeedsUpdateFlag (CommonLibSSE-NG)
     virtual void sub_26();

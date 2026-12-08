@@ -59,7 +59,7 @@ struct FakeCrime final : ICrimeBridge
             }
             const uint32_t cBody = cCopy ? cCopy : FakeEngine::kPlayer;
             const auto cSees = m_engine.SeesOf.find(cBody);
-            const auto* cpLevel = [&]() -> const int32_t* {
+            const auto* cpLevel = [&] -> const int32_t* {
                 if (cSees == m_engine.SeesOf.end())
                     return nullptr;
                 const auto cFound = cSees->second.find(cWitness);
@@ -95,7 +95,7 @@ struct FakeCrime final : ICrimeBridge
     {
         return std::exchange(Actions, {});
     }
-    std::vector<CrimeGold> ReadGold() const noexcept override
+    [[nodiscard]] std::vector<CrimeGold> ReadGold() const noexcept override
     {
         return Gold;
     }
@@ -179,7 +179,7 @@ struct FakeCrime final : ICrimeBridge
     }
     // What each NPC holds against the party, as Skyrim keeps it (crime.md, "Who an NPC fights for a party crime").
     std::map<uint32_t, CrimeRules::Grudge> Grudges;
-    bool PartyIsCriminalTo(uint32_t aActorFormId) const noexcept override
+    [[nodiscard]] bool PartyIsCriminalTo(uint32_t aActorFormId) const noexcept override
     {
         const auto cGrudge = Grudges.find(aActorFormId);
         return cGrudge != Grudges.end() && CrimeRules::PartyIsCriminalTo(cGrudge->second);

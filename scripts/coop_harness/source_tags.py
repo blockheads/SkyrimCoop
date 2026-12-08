@@ -7,6 +7,7 @@ from fnmatch import fnmatchcase
 # The deepest folder that holds the file decides.
 FOLDER_TAGS = {
     "Code/.clang-format": {"core"},
+    "Code/.clang-tidy": set(),  # lint settings: no runtime change
     "Code/base": {"core"},
     "Code/common": {"core"},
     "Code/encoding": {"core"},
@@ -41,6 +42,9 @@ FOLDER_TAGS = {
     "Code/engine/ReferenceHooks": {"core"},
     "Code/engine/Sky": {"cells", "world"},
     "Code/external": {"core"},
+    "Code/harness/.clang-tidy": set(),
+    "Code/tests/.clang-tidy": set(),
+    "Code/ui_workbench/.clang-tidy": set(),
     "Code/harness/HotReload": {"core", "reload"},
     "Code/harness/TestHarness": {"core"},
     "Code/hotreload": {"core", "reload"},

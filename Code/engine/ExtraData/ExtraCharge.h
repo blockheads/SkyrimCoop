@@ -4,7 +4,7 @@
 
 struct ExtraCharge : BSExtraData
 {
-    inline static constexpr auto eExtraData = ExtraDataType::Charge;
+    static constexpr auto eExtraData = ExtraDataType::Charge;
 
     float fCharge{};
 };

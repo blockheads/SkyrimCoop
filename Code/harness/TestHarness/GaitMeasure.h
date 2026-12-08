@@ -11,9 +11,9 @@ namespace TestHarness
 struct GaitSample
 {
     std::chrono::steady_clock::time_point Time;
-    float Position[3];
-    float Feet[2][3]; // left, right
-    bool Drawn;       // a culled actor's skeleton keeps its last pose (docs/re/systems/actor-movement.md)
+    float Position[3]{};
+    float Feet[2][3]{}; // left, right
+    bool Drawn{};       // a culled actor's skeleton keeps its last pose (docs/re/systems/actor-movement.md)
 };
 
 struct GaitReading

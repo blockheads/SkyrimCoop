@@ -73,14 +73,16 @@
 #include <Utils.h>
 
 #include <core/FormIds.h>
+#include <Functions/Core.h>
+#include <Functions/References.h>
+#include <Functions/SaveLoad.h>
 
 TESObjectREFR* TESObjectREFR::GetByHandle(uint32_t aHandle) noexcept
 {
     TESObjectREFR* pResult = nullptr;
 
-    using TGetRefrByHandle = void(uint32_t & aHandle, TESObjectREFR * &apResult);
 
-    POINTER_SKYRIMSE(TGetRefrByHandle, s_getRefrByHandle, 17201);
+    ENGINE_FUNCTION(s_getRefrByHandle, 17201);
 
     s_getRefrByHandle.Get()(aHandle, pResult);
 
@@ -92,8 +94,7 @@ TESObjectREFR* TESObjectREFR::GetByHandle(uint32_t aHandle) noexcept
 
 uint32_t TESObjectREFR::ActorIdByHandle(uint32_t aHandle) noexcept
 {
-    using TGetRefrByHandle = void(uint32_t & aHandle, TESObjectREFR * &apResult);
-    POINTER_SKYRIMSE(TGetRefrByHandle, s_getRefrByHandle, 17201);
+    ENGINE_FUNCTION(s_getRefrByHandle, 17201);
     TESObjectREFR* pRef = nullptr;
     s_getRefrByHandle.Get()(aHandle, pRef);
     if (!pRef)
@@ -106,8 +107,7 @@ uint32_t TESObjectREFR::ActorIdByHandle(uint32_t aHandle) noexcept
 
 BSPointerHandle<TESObjectREFR> TESObjectREFR::GetHandle() const noexcept
 {
-    using TGetHandle = BSPointerHandle<TESObjectREFR>(const TESObjectREFR*, BSPointerHandle<TESObjectREFR>* apResult);
-    POINTER_SKYRIMSE(TGetHandle, s_getHandle, 19846);
+    ENGINE_FUNCTION(s_getHandle, 19846);
 
     BSPointerHandle<TESObjectREFR> result{};
     s_getHandle(this, &result);
@@ -132,8 +132,7 @@ TESObjectREFR* TESObjectREFR::LoadFromPlugin(uint32_t aRefId, uint32_t aCellId, 
         uint32_t Grid;
     };
     static_assert(sizeof(Entry) == 12);
-    using TPromoteList = void(BGSDynamicPersistenceManager*, GameArray<Entry>*, TESForm*, GameArray<uint32_t>*);
-    POINTER_SKYRIMSE(TPromoteList, promoteList, 15328);
+    ENGINE_FUNCTION(promoteList, 15328);
 
     if (auto* pLoaded = Cast<TESObjectREFR>(TESForm::GetById(aRefId)))
         return pLoaded;
@@ -151,15 +150,17 @@ TESObjectREFR* TESObjectREFR::LoadFromPlugin(uint32_t aRefId, uint32_t aCellId, 
     return Cast<TESObjectREFR>(TESForm::GetById(aRefId));
 }
 
-using Wire::Serialization;
 
+namespace
+{
 // aCall with the reference's graph manager, held for it; false if it has none.
-template <class T> static bool WithGraphs(const TESObjectREFR& acRef, T&& aCall) noexcept
+template <class T> bool WithGraphs(const TESObjectREFR& acRef, T&& aCall) noexcept
 {
     return WithGraphReference<BSAnimationGraphManager>(
         [&](BSAnimationGraphManager** apManager) { return EngineVirtual(acRef.animationGraphHolder).GetBSAnimationGraph(apManager); },
         std::forward<T>(aCall));
 }
+} // namespace
 
 bool TESObjectREFR::SaveGraphs(std::string& aGraphs) const noexcept
 {
@@ -174,7 +175,7 @@ const void* TESObjectREFR::GraphManagerKey() const noexcept
         pKey = apManager;
         return true;
     });
-    return pKey;
+    return pKey; // NOLINT(clang-analyzer-cplusplus.NewDelete): a key, never read
 }
 
 const void* TESObjectREFR::GraphKey(int aIndex) const noexcept
@@ -194,7 +195,7 @@ bool TESObjectREFR::LoadGraphs(const std::string& acGraphs) const noexcept
 
 const char* TESObjectREFR::GetDisplayFullName() noexcept
 {
-    POINTER_SKYRIMSE(const char*(TESObjectREFR*), s_getDisplayFullName, 19781);
+    ENGINE_FUNCTION(s_getDisplayFullName, 19781);
     const char* cpName = s_getDisplayFullName(this);
     return cpName ? cpName : "";
 }
@@ -245,18 +246,21 @@ bool TESObjectREFR::LoadGraphStateFlags(const std::string& acState) const noexce
     return true;
 }
 
+namespace
+{
 // The generator of the graph aIndex selects, the manager locked while aWork runs.
-template <class T> static void WithGraphRandom(const TESObjectREFR& acRef, int aIndex, T&& aWork) noexcept
+template <class T> void WithGraphRandom(const TESObjectREFR& acRef, int aIndex, T&& aWork) noexcept
 {
     WithGraphs(acRef, [&](BSAnimationGraphManager* apManager) {
-        BSScopedLock<BSRecursiveLock> lock{apManager->lock};
+        const BSScopedLock<BSRecursiveLock> lock{apManager->lock};
         const auto* pGraph = apManager->GetGraph(aIndex);
         if (!pGraph || !pGraph->behaviorGraph || !pGraph->behaviorGraph->random)
             return false;
-        aWork(*pGraph->behaviorGraph->random);
+        std::forward<T>(aWork)(*pGraph->behaviorGraph->random);
         return true;
     });
 }
+} // namespace
 
 uint32_t TESObjectREFR::GetGraphRandom() const noexcept
 {
@@ -272,7 +276,7 @@ void TESObjectREFR::SetGraphRandom(uint32_t aSeed) const noexcept
 
 TESWorldSpace* TESObjectREFR::GetWorldSpace() const noexcept
 {
-    auto* pParentCell = parentCell ? parentCell : GetParentCell();
+    const auto* pParentCell = parentCell ? parentCell : GetParentCell();
     if (pParentCell && !(pParentCell->cellFlags[0] & 1))
         return pParentCell->worldspace;
 
@@ -297,27 +301,22 @@ void TESObjectREFR::Delete() const noexcept
 // Skyrim: MoveTo() can fail, causing the object to be deleted
 void TESObjectREFR::MoveTo(TESObjectCELL* apCell, const NiPoint3& acPosition) const noexcept
 {
-    ScopedReferencesOverride recursionGuard;
+    const ScopedReferencesOverride recursionGuard;
+    ENGINE_FUNCTION(s_internalMoveTo, 56626);
 
-    using TInternalMoveTo = bool(const TESObjectREFR*, uint32_t*&, TESObjectCELL*, TESWorldSpace*, const NiPoint3&, const NiPoint3&);
-
-    POINTER_SKYRIMSE(TInternalMoveTo, s_internalMoveTo, 56626);
-
-    uint32_t* pHandle = GetNullHandle();
-    s_internalMoveTo(this, pHandle, apCell, apCell->worldspace, acPosition, rotation);
+    // No target reference: the null handle, by reference (MoveTo_Impl 56626).
+    s_internalMoveTo(const_cast<TESObjectREFR*>(this), *GetNullHandle(), apCell, apCell->worldspace, acPosition, rotation);
 }
 
 void TESObjectREFR::SetPositionOnAxis(char aAxis, float aValue) noexcept
 {
-    using TSetOnAxis = void(TESObjectREFR*, char, float);
-    POINTER_SKYRIMSE(TSetOnAxis, s_setPositionOnAxis, 22053);
+    ENGINE_FUNCTION(s_setPositionOnAxis, 22053);
     s_setPositionOnAxis(this, aAxis, aValue);
 }
 
 void TESObjectREFR::SetAngleOnAxis(char aAxis, float aDegrees) noexcept
 {
-    using TSetOnAxis = void(TESObjectREFR*, char, float);
-    POINTER_SKYRIMSE(TSetOnAxis, s_setAngleOnAxis, 22054);
+    ENGINE_FUNCTION(s_setAngleOnAxis, 22054);
     s_setAngleOnAxis(this, aAxis, aDegrees);
     // It sets the 3D's local rotation only: its world transforms follow, as MoveTo does (NiAVObject::Update, 70251).
     if (NiAVObject* p3D = GetNiNode())
@@ -326,15 +325,13 @@ void TESObjectREFR::SetAngleOnAxis(char aAxis, float aDegrees) noexcept
 
 void TESObjectREFR::SetScale(float aScale) noexcept
 {
-    using TSetScale = void(TESObjectREFR*, float);
-    POINTER_SKYRIMSE(TSetScale, s_setScale, 19665);
+    ENGINE_FUNCTION(s_setScale, 19665);
     s_setScale(this, aScale);
 }
 
 void TESObjectREFR::SetOwner(TESForm* apOwner) noexcept
 {
-    using TSetOwner = void(TESObjectREFR*, TESForm*);
-    POINTER_SKYRIMSE(TSetOwner, s_setOwner, 20198);
+    ENGINE_FUNCTION(s_setOwner, 20198);
     s_setOwner(this, apOwner);
 }
 
@@ -348,13 +345,11 @@ TESForm* TESObjectREFR::GetItemsOwner() const noexcept
 {
     if (formType == FormType::Character)
     {
-        using TGetLeveledNpc = TESForm*(const ExtraDataList*);
-        POINTER_SKYRIMSE(TGetLeveledNpc, s_getLeveledNpc, 11810);
+        ENGINE_FUNCTION(s_getLeveledNpc, 11810);
         TESForm* pLeveled = s_getLeveledNpc(&extraData);
         return pLeveled ? pLeveled : baseForm;
     }
-    using TGetOwner = TESForm*(const TESObjectREFR*);
-    POINTER_SKYRIMSE(TGetOwner, s_getOwner, 20194);
+    ENGINE_FUNCTION(s_getOwner, 20194);
     return s_getOwner(this);
 }
 
@@ -366,24 +361,16 @@ void TESObjectREFR::RecordMove(bool aMoved) noexcept
 
 Lock* TESObjectREFR::GetLock() const noexcept
 {
-    using TGetLock = Lock*(const TESObjectREFR*);
-    POINTER_SKYRIMSE(TGetLock, realGetLock, 20223);
+    ENGINE_FUNCTION(realGetLock, 20223);
 
     return realGetLock(this);
 }
 
 Lock* TESObjectREFR::CreateLock() noexcept
 {
-    using TCreateLock = Lock*(TESObjectREFR*);
-    POINTER_SKYRIMSE(TCreateLock, realCreateLock, 20221);
+    ENGINE_FUNCTION(realCreateLock, 20221);
 
     return realCreateLock(this);
-}
-
-const float TESObjectREFR::GetHeight() noexcept
-{
-    auto boundMax = GetBoundMax();
-    return boundMax.z - GetBoundMin().z;
 }
 
 TESObjectREFR::OpenState TESObjectREFR::GetOpenState() noexcept
@@ -397,9 +384,7 @@ TESObjectREFR::OpenState TESObjectREFR::GetOpenState() noexcept
 
 ExtraContainerChanges::Data* TESObjectREFR::GetContainerChanges() const noexcept
 {
-    using TGetContainterChanges = ExtraContainerChanges::Data*(const TESObjectREFR*);
-
-    POINTER_SKYRIMSE(TGetContainterChanges, s_getContainerChangs, 16040);
+    ENGINE_FUNCTION(s_getContainerChangs, 16040);
 
     return s_getContainerChangs(this);
 }
@@ -410,16 +395,14 @@ void TESObjectREFR::RemoveAllItems() noexcept
 
     PAPYRUS_FUNCTION(void, ObjectReference, RemoveAllItems, TESObjectREFR*, bool, bool);
 
-    ScopedEquipOverride equipOverride;
+    const ScopedEquipOverride equipOverride;
 
     s_pRemoveAllItems(this, nullptr, false, true);
 }
 
 TESContainer* TESObjectREFR::GetContainer() const noexcept
 {
-    using TGetContainer = TESContainer*(const TESObjectREFR*);
-
-    POINTER_SKYRIMSE(TGetContainer, s_getContainer, 19702);
+    ENGINE_FUNCTION(s_getContainer, 19702);
 
     return s_getContainer(this);
 }
@@ -431,13 +414,10 @@ int64_t TESObjectREFR::GetItemCountInInventory(TESForm* apItem) const noexcept
     auto* pContainerChanges = GetContainerChanges()->entries;
     for (auto pChange : *pContainerChanges)
     {
-        if (pChange && pChange->form)
+        if (pChange && pChange->form && pChange->form->formID == apItem->formID)
         {
-            if (pChange->form->formID == apItem->formID)
-            {
-                count += pChange->count;
-                break;
-            }
+            count += pChange->count;
+            break;
         }
     }
 
@@ -446,8 +426,7 @@ int64_t TESObjectREFR::GetItemCountInInventory(TESForm* apItem) const noexcept
 
 ExtraContainerChanges::Data* TESObjectREFR::FindContainerChanges() const noexcept
 {
-    using TGetInventoryChanges = ExtraContainerChanges::Data*(const TESObjectREFR*);
-    POINTER_SKYRIMSE(TGetInventoryChanges, s_getInventoryChanges, 16039);
+    ENGINE_FUNCTION(s_getInventoryChanges, 16039);
     return s_getInventoryChanges(this);
 }
 
@@ -478,7 +457,7 @@ bool TESObjectREFR::SetContainerCount(TESBoundObject* apItem, int32_t aCount) no
     const auto cHeld = GetContainerCount(apItem);
     if (!cHeld)
         return false;
-    ScopedInventoryOverride _;
+    const ScopedInventoryOverride _;
     if (aCount > *cHeld)
         AddObjectToContainer(apItem, nullptr, aCount - *cHeld, nullptr);
     else if (aCount < *cHeld)
@@ -528,8 +507,7 @@ uint32_t TESObjectREFR::CountLeveledEntries() const noexcept
 
 bool TESObjectREFR::InitInventoryIfRequired() noexcept
 {
-    using TInitInventoryIfRequired = bool(TESObjectREFR*, bool);
-    POINTER_SKYRIMSE(TInitInventoryIfRequired, s_initInventoryIfRequired, 16038);
+    ENGINE_FUNCTION(s_initInventoryIfRequired, 16038);
     return s_initInventoryIfRequired(this, false);
 }
 
@@ -553,8 +531,7 @@ void TESObjectREFR::Reload3D() noexcept
     const BGSSaveLoadGame* pSaveLoad = BGSSaveLoadGame::Get();
     const bool cRecorded = pSaveLoad && pSaveLoad->HasChange(*this, CHANGE_FORM_FLAGS);
     // The reference's own Disable (19801): Actor's (37267) only queues it, which would land after the Enable.
-    using TDisable = void(TESObjectREFR*);
-    POINTER_SKYRIMSE(TDisable, s_disable, 19801);
+    ENGINE_FUNCTION(s_disable, 19801);
     s_disable(this);
     EnableImpl();
     if (!cRecorded)
@@ -569,17 +546,17 @@ TESObjectCELL* TESObjectREFR::GetParentCellEx() const noexcept
 void TESObjectREFR::GetItemFromExtraData(Inventory::Entry& arEntry, ExtraDataList* apExtraDataList) noexcept
 {
 
-    if (ExtraCount* pExtraCount = Cast<ExtraCount>(apExtraDataList->GetByType(ExtraDataType::Count)))
+    if (const ExtraCount* pExtraCount = Cast<ExtraCount>(apExtraDataList->GetByType(ExtraDataType::Count)))
     {
         arEntry.Count = pExtraCount->count;
     }
 
-    if (ExtraCharge* pExtraCharge = Cast<ExtraCharge>(apExtraDataList->GetByType(ExtraDataType::Charge)))
+    if (const ExtraCharge* pExtraCharge = Cast<ExtraCharge>(apExtraDataList->GetByType(ExtraDataType::Charge)))
     {
         arEntry.ExtraCharge = pExtraCharge->fCharge;
     }
 
-    if (ExtraEnchantment* pExtraEnchantment = Cast<ExtraEnchantment>(apExtraDataList->GetByType(ExtraDataType::Enchantment)))
+    if (const ExtraEnchantment* pExtraEnchantment = Cast<ExtraEnchantment>(apExtraDataList->GetByType(ExtraDataType::Enchantment)))
     {
         Utils::Assert(pExtraEnchantment->pEnchantment, "Null enchantment in ExtraEnchantment");
 
@@ -589,8 +566,8 @@ void TESObjectREFR::GetItemFromExtraData(Inventory::Entry& arEntry, ExtraDataLis
         {
             arEntry.EnchantData.Effects = pExtraEnchantment->pEnchantment->SessionEffects().value_or(std::vector<Inventory::EffectItem>{});
 
-            uint32_t objectId = ToGame(arEntry.BaseId);
-            TESForm* pObject = TESForm::GetById(objectId);
+            const uint32_t objectId = ToGame(arEntry.BaseId);
+            const TESForm* pObject = TESForm::GetById(objectId);
             if (pObject)
                 arEntry.EnchantData.IsWeapon = pObject->formType == FormType::Weapon;
         }
@@ -599,12 +576,12 @@ void TESObjectREFR::GetItemFromExtraData(Inventory::Entry& arEntry, ExtraDataLis
         arEntry.ExtraEnchantRemoveUnequip = pExtraEnchantment->bRemoveOnUnequip;
     }
 
-    if (ExtraHealth* pExtraHealth = Cast<ExtraHealth>(apExtraDataList->GetByType(ExtraDataType::Health)))
+    if (const ExtraHealth* pExtraHealth = Cast<ExtraHealth>(apExtraDataList->GetByType(ExtraDataType::Health)))
     {
         arEntry.ExtraHealth = pExtraHealth->fHealth;
     }
 
-    if (ExtraPoison* pExtraPoison = Cast<ExtraPoison>(apExtraDataList->GetByType(ExtraDataType::Poison)))
+    if (const ExtraPoison* pExtraPoison = Cast<ExtraPoison>(apExtraDataList->GetByType(ExtraDataType::Poison)))
     {
         Utils::Assert(pExtraPoison->pPoison, "Null poison in ExtraPoison");
         if (pExtraPoison && pExtraPoison->pPoison)
@@ -614,9 +591,9 @@ void TESObjectREFR::GetItemFromExtraData(Inventory::Entry& arEntry, ExtraDataLis
         }
     }
 
-    if (ExtraSoul* pExtraSoul = Cast<ExtraSoul>(apExtraDataList->GetByType(ExtraDataType::Soul)))
+    if (const ExtraSoul* pExtraSoul = Cast<ExtraSoul>(apExtraDataList->GetByType(ExtraDataType::Soul)))
     {
-        arEntry.ExtraSoulLevel = (int32_t)pExtraSoul->cSoul;
+        arEntry.ExtraSoulLevel = static_cast<int32_t>(pExtraSoul->cSoul);
     }
 
     // A player's name, without the temper suffix the engine appends.
@@ -641,12 +618,12 @@ ExtraDataList* TESObjectREFR::FindCarriedStack(TESBoundObject& aObject, const In
 {
     if (!acEntry.ContainsExtraData())
         return nullptr;
-    auto* pChanges = GetContainerChanges();
+    const auto* pChanges = GetContainerChanges();
     if (!pChanges || !pChanges->entries)
         return nullptr;
     std::vector<ExtraDataList*> lists;
     std::vector<Inventory::Entry> stacks;
-    for (auto* pEntry : *pChanges->entries)
+    for (const auto* pEntry : *pChanges->entries)
         if (pEntry && pEntry->form == &aObject && pEntry->dataList)
             for (ExtraDataList* pList : *pEntry->dataList)
                 if (pList)
@@ -654,7 +631,7 @@ ExtraDataList* TESObjectREFR::FindCarriedStack(TESBoundObject& aObject, const In
                     Inventory::Entry stack{};
                     stack.BaseId = acEntry.BaseId;
                     {
-                        ScopedExtraDataOverride _;
+                        const ScopedExtraDataOverride _;
                         GetItemFromExtraData(stack, pList);
                     }
                     lists.push_back(pList);
@@ -695,7 +672,7 @@ void TESObjectREFR::SetItemExtraData(ExtraDataList& aList, const Inventory::Entr
     if (acEntry.ExtraCharge > 0.f)
         aList.SetChargeData(acEntry.ExtraCharge);
 
-    if (acEntry.ExtraEnchantId != 0)
+    if (acEntry.ExtraEnchantId)
     {
         EnchantmentItem* pEnchantment = nullptr;
         if (acEntry.ExtraEnchantId.ModId == 0xFFFFFFFF)
@@ -709,7 +686,7 @@ void TESObjectREFR::SetItemExtraData(ExtraDataList& aList, const Inventory::Entr
     }
 
     // A player-made poison by its recipe (ItemIds).
-    if (acEntry.ExtraPoisonId != 0)
+    if (acEntry.ExtraPoisonId)
         if (AlchemyItem* pPoison = Cast<AlchemyItem>(TESForm::GetById(ItemForm(acEntry.ExtraPoisonId))))
             aList.SetPoison(pPoison, acEntry.ExtraPoisonCount);
 
@@ -729,18 +706,18 @@ void TESObjectREFR::SetItemExtraData(ExtraDataList& aList, const Inventory::Entr
 
 Inventory TESObjectREFR::GetInventory() const noexcept
 {
-    return GetInventory([](TESForm& aForm) { return true; });
+    return GetInventory([](TESForm& /*aForm*/) { return true; });
 }
 
-Inventory TESObjectREFR::GetInventory(std::function<bool(TESForm&)> aFilter) const noexcept
+Inventory TESObjectREFR::GetInventory(const std::function<bool(TESForm&)>& aFilter) const noexcept
 {
     Inventory inventory{};
 
-    if (TESContainer* pBaseContainer = GetContainer())
+    if (const TESContainer* pBaseContainer = GetContainer())
     {
-        for (int i = 0; i < pBaseContainer->count; i++)
+        for (uint32_t i = 0; i < pBaseContainer->count; i++)
         {
-            TESContainer::Entry* pGameEntry = pBaseContainer->entries[i];
+            const TESContainer::Entry* pGameEntry = pBaseContainer->entries[i];
             if (!pGameEntry || !pGameEntry->form)
             {
                 spdlog::warn("Entry or form for inventory item is null.");
@@ -752,7 +729,7 @@ Inventory TESObjectREFR::GetInventory(std::function<bool(TESForm&)> aFilter) con
 
             Inventory::Entry entry;
             entry.BaseId = ItemId(pGameEntry->form->formID).value_or(GameId{});
-            entry.Count = pGameEntry->count;
+            entry.Count = static_cast<int32_t>(pGameEntry->count);
 
             inventory.Entries.push_back(std::move(entry));
         }
@@ -795,9 +772,9 @@ Inventory TESObjectREFR::GetInventory(std::function<bool(TESForm&)> aFilter) con
 
     Inventory minimizedExtraInventory{};
 
-    for (auto& entry : extraInventory.Entries)
+    for (const auto& entry : extraInventory.Entries)
     {
-        auto duplicate = std::find_if(minimizedExtraInventory.Entries.begin(), minimizedExtraInventory.Entries.end(), [entry](const Inventory::Entry& newEntry) { return newEntry.CanBeMerged(entry); });
+        const auto duplicate = std::find_if(minimizedExtraInventory.Entries.begin(), minimizedExtraInventory.Entries.end(), [entry](const Inventory::Entry& newEntry) { return newEntry.CanBeMerged(entry); });
 
         if (duplicate == std::end(minimizedExtraInventory.Entries))
         {
@@ -813,7 +790,7 @@ Inventory TESObjectREFR::GetInventory(std::function<bool(TESForm&)> aFilter) con
         if (entry.ContainsExtraData())
             continue;
 
-        auto duplicate = std::find_if(inventory.Entries.begin(), inventory.Entries.end(), [entry](const Inventory::Entry& newEntry) { return newEntry.CanBeMerged(entry); });
+        const auto duplicate = std::find_if(inventory.Entries.begin(), inventory.Entries.end(), [entry](const Inventory::Entry& newEntry) { return newEntry.CanBeMerged(entry); });
 
         if (duplicate == std::end(inventory.Entries))
             continue;
@@ -829,23 +806,11 @@ Inventory TESObjectREFR::GetInventory(std::function<bool(TESForm&)> aFilter) con
     return inventory;
 }
 
-Inventory TESObjectREFR::GetArmor() const noexcept
-{
-    return GetInventory([](TESForm& aForm) { return aForm.formType == FormType::Armor; });
-}
-
-Inventory TESObjectREFR::GetWornArmor() const noexcept
-{
-    Inventory wornArmor = GetArmor();
-    std::erase_if(wornArmor.Entries, [](const auto& entry) { return !entry.IsWorn(); });
-    return wornArmor;
-}
-
 void TESObjectREFR::SetInventory(const Inventory& aInventory) noexcept
 {
     spdlog::debug("Setting inventory for {:X}", formID);
 
-    ScopedInventoryOverride _;
+    const ScopedInventoryOverride _;
 
     RemoveAllItems();
 
@@ -858,7 +823,7 @@ void TESObjectREFR::SetInventory(const Inventory& aInventory) noexcept
 
 std::vector<uint32_t> TESObjectREFR::RemoveNonQuestItems(Inventory& aCurrentInventory) noexcept
 {
-    ScopedEquipOverride equipOverride_;
+    const ScopedEquipOverride equipOverride_;
 
     std::vector<uint32_t> questEntries{};
 
@@ -866,7 +831,7 @@ std::vector<uint32_t> TESObjectREFR::RemoveNonQuestItems(Inventory& aCurrentInve
     {
         if (entry.IsQuestItem)
         {
-            uint32_t gameId = ItemForm(entry.BaseId);
+            const uint32_t gameId = ItemForm(entry.BaseId);
             questEntries.emplace_back(gameId);
             continue;
         }
@@ -885,28 +850,25 @@ void TESObjectREFR::SetInventoryRetainingQuestItems(Inventory& aCurrentInventory
 {
     spdlog::debug("Setting inventory for {:X}", formID);
 
-    ScopedInventoryOverride _;
+    const ScopedInventoryOverride _;
 
     // Remove all non-quest items first
     std::vector<uint32_t> questItemIds = RemoveNonQuestItems(aCurrentInventory);
 
     for (const auto& entry : acSourceInventory.Entries)
     {
-        uint32_t gameId = ItemForm(entry.BaseId);
+        const uint32_t gameId = ItemForm(entry.BaseId);
 
         // If the item is not in the list of quest items, add it
-        if (std::find(questItemIds.begin(), questItemIds.end(), gameId) == questItemIds.end())
-        {
-            if (entry.Count != 0)
-                AddOrRemoveItem(entry, true);
-        }
+        if (std::find(questItemIds.begin(), questItemIds.end(), gameId) == questItemIds.end() && entry.Count != 0)
+            AddOrRemoveItem(entry, true);
     }
 }
 
-void TESObjectREFR::AddOrRemoveItem(const Inventory::Entry& arEntry, bool aIsSettingInventory) noexcept
+void TESObjectREFR::AddOrRemoveItem(const Inventory::Entry& arEntry, bool /*aIsSettingInventory*/) noexcept
 {
 
-    uint32_t objectId = ItemForm(arEntry.BaseId);
+    const uint32_t objectId = ItemForm(arEntry.BaseId);
     TESBoundObject* pObject = Cast<TESBoundObject>(TESForm::GetById(objectId));
     if (!pObject)
     {
@@ -952,29 +914,25 @@ void TESObjectREFR::AddOrRemoveItem(const Inventory::Entry& arEntry, bool aIsSet
 
 void TESObjectREFR::UpdateItemList(TESForm* pUnkForm) noexcept
 {
-    using TUpdateItemList = void(TESObjectREFR*, TESForm*);
-    POINTER_SKYRIMSE(TUpdateItemList, updateItemList, 52849);
+    ENGINE_FUNCTION(updateItemList, 52849);
     updateItemList(this, pUnkForm);
 }
 
 bool TESObjectREFR::SetOpenState(bool aOpen, bool aSnap) noexcept
 {
-    using TSetOpenState = bool(TESObjectREFR*, bool, bool);
-    POINTER_SKYRIMSE(TSetOpenState, s_setOpenState, 14287);
+    ENGINE_FUNCTION(s_setOpenState, 14287);
     return s_setOpenState.Get()(this, aOpen, aSnap);
 }
 
 bool TESObjectREFR::IsAnOwner(const Actor* apActor, bool aUseFaction, bool aRequiresOwner) const noexcept
 {
-    using TIsAnOwner = bool(const TESObjectREFR*, const Actor*, bool, bool);
-    POINTER_SKYRIMSE(TIsAnOwner, s_isAnOwner, 20210);
+    ENGINE_FUNCTION(s_isAnOwner, 20210);
     return s_isAnOwner.Get()(this, apActor, aUseFaction, aRequiresOwner);
 }
 
 BGSEncounterZone* TESObjectREFR::GetLocationEncounterZone() const noexcept
 {
-    using TGetLocationEncounterZone = BGSEncounterZone*(const TESObjectREFR*);
-    POINTER_SKYRIMSE(TGetLocationEncounterZone, s_getLocationEncounterZone, 20203);
+    ENGINE_FUNCTION(s_getLocationEncounterZone, 20203);
     return s_getLocationEncounterZone.Get()(this);
 }
 
@@ -994,9 +952,7 @@ bool TESObjectREFR::SetLockState(bool aLocked, uint8_t aLockLevel) noexcept
 
 void TESObjectREFR::EnableImpl() noexcept
 {
-    using TEnableImpl = void(TESObjectREFR*, bool aResetInventory);
-
-    POINTER_SKYRIMSE(TEnableImpl, s_enable, 19800);
+    ENGINE_FUNCTION(s_enable, 19800);
 
     s_enable(this, false);
 }
@@ -1030,8 +986,7 @@ std::string TESObjectREFR::PickActivatorFurnitureEvent(Actor& aActivator, bool a
     const bool cBlocked = !aDefaultProcessingOnly && pFlags && (pFlags->flags & ExtraFlags::kBlockActivate);
     if (!IsActivatorFurniture() || cBlocked || aActivator.actorState.GetSitSleepState())
         return {};
-    using TPickIdleForAction = TESIdleForm*(void* apSelector, BGSActionData* apData);
-    POINTER_SKYRIMSE(TPickIdleForAction, s_pickIdleForAction, 24602);
+    ENGINE_FUNCTION(s_pickIdleForAction, 24602);
     POINTER_SKYRIMSE(void*, s_idleSelector, 400451); // the global 17420 passes to 24602
 
     auto* pAction = static_cast<BGSAction*>(DefaultObjectManager::GetObject(DefaultObjectManager::kActionActivate));

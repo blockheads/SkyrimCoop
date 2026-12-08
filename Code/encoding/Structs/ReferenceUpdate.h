@@ -14,7 +14,7 @@ struct ReferenceUpdate
     static constexpr uint64_t kMaxPerMessage = 4096;
 
     Movement UpdatedMovement{};
-    std::vector<ActionEvent> ActionEvents{};
+    std::vector<ActionEvent> ActionEvents;
 
     bool operator==(const ReferenceUpdate&) const noexcept = default;
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(UpdatedMovement, Wire::List(ActionEvents, kMaxActionEvents)); }

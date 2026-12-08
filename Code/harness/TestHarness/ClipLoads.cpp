@@ -8,19 +8,18 @@
 #include <AnimationFileManager.h>
 #include <TES.h>
 #include <Misc/MiddleProcess.h>
-#include <MinHook.h>
-#include <VersionDb.h>
 
 #include <atomic>
 #include <mutex>
 #include <unordered_map>
+#include <Hooks/FunctionHook.h>
+#include <Functions/Havok.h>
 
 namespace TestHarness::ClipLoads
 {
 namespace
 {
-using TUpdate = uint64_t(AnimationFileManager*);
-TUpdate* RealUpdate{};
+Hooks::TrampolineOf<63980> RealUpdate;
 std::atomic<bool> s_installed{};
 std::atomic<bool> s_held{};
 std::mutex s_ownersLock;
@@ -36,9 +35,7 @@ bool Install()
 {
     if (s_installed)
         return true;
-    VersionDbPtr<void> update(63980);
-    if (MH_CreateHook(update.GetPtr(), reinterpret_cast<void*>(&HookUpdate), reinterpret_cast<void**>(&RealUpdate)) != MH_OK ||
-        MH_QueueEnableHook(update.GetPtr()) != MH_OK || MH_ApplyQueued() != MH_OK)
+    if (!Hooks::HookNow<63980>(RealUpdate, HookUpdate))
         return false;
     s_installed = true;
     return true;
@@ -86,7 +83,7 @@ nlohmann::json Command(Harness&, const nlohmann::json& acRequest)
     auto loads = nlohmann::json::array();
     if (AnimationFileManager* pManager = AnimationFileManager::Get())
     {
-        BSScopedLock<BSRecursiveLock> _{pManager->lock};
+        const BSScopedLock<BSRecursiveLock> _{pManager->lock};
         for (uint32_t i = 0; pManager->pending.data && i < pManager->pending.length; ++i)
             if (const auto* pLoad = pManager->pending.data[i].load)
                 loads.push_back(LoadJson(*pLoad, "pending"));

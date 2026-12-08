@@ -55,6 +55,7 @@ struct HostDialogue
     HostDialogue(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& acPlayers,
                  const HostCharacters& acCharacters) noexcept;
 
+    ~HostDialogue() noexcept = default;
     NO_COPY_MOVE(HostDialogue);
 
     void OnStart(const DialogueStartRequest& acRequest, ConnectionId_t aSender) noexcept;
@@ -76,7 +77,7 @@ private:
     {
         uint32_t Id{};
         uint32_t NpcId{};
-        GameId Greeting{};
+        GameId Greeting;
         uint32_t Step = 1;
         bool Everyone{}; // the NPC greeted the party
         std::string Picked; // the pick the NPC answers, until the step's list

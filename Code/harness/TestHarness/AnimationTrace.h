@@ -26,7 +26,7 @@ struct AnimationTrace
     nlohmann::json Stop();
     // Once a frame.
     void Poll();
-    bool Recording() const noexcept { return !m_actors.empty(); }
+    [[nodiscard]] bool Recording() const noexcept { return !m_actors.empty(); }
 
 private:
     struct Watched

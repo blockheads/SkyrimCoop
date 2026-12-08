@@ -19,6 +19,7 @@ struct HostMovement
     // Registers its rule with aRouter.
     HostMovement(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& acPlayers, HostCharacters& aCharacters) noexcept;
 
+    ~HostMovement() noexcept = default;
     NO_COPY_MOVE(HostMovement);
 
 private:

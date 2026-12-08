@@ -35,10 +35,9 @@ void HookUpdate(Plugin* apPlugin)
     }
     ++s_updates;
     const SkyrimVM* pVM = SkyrimVM::Get();
-    if (pVM && pVM->isFrozen)
-        if (s_frozen.fetch_add(1) == 0)
-            spdlog::warn("UpdateTrace: full plugin update while the VM is frozen (thread {}, active updates {})",
-                         GetCurrentThreadId(), s_updatesActive.load());
+    if (pVM && pVM->isFrozen && s_frozen.fetch_add(1) == 0)
+        spdlog::warn("UpdateTrace: full plugin update while the VM is frozen (thread {}, active updates {})",
+                     GetCurrentThreadId(), s_updatesActive.load());
     if (const BGSSaveLoadGame* pSave = BGSSaveLoadGame::Get())
     {
         if (pSave->globalFlags & BGSSaveLoadGame::kSaveGameSaving)

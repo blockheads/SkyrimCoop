@@ -75,7 +75,7 @@ IJoinBridge::SaveFiles FakeEngine::MakeSave()
         Serialization::WriteVarInt(writer, static_cast<uint32_t>(cRank));
     }
     Wire::Write(writer, Own);
-    return SaveFiles{std::string(reinterpret_cast<const char*>(buffer.GetData()), writer.Size()) + SavePadding, World::Get().ctx().at<SaveService>().WriteCoSave()};
+    return SaveFiles{buffer.ToString(writer.Size()) + SavePadding, World::Get().ctx().at<SaveService>().WriteCoSave()};
 }
 
 void FakeEngine::RunMainLoop() noexcept
@@ -109,7 +109,7 @@ void FakeEngine::RunMainLoop() noexcept
     const auto& [cName, cFiles] = *cLoad;
     // PrepareForLoad (35779): SaveLoadManager's hook forgets the remembered types before the save's forms load.
     ScriptMotions.Clear();
-    Wire::Buffer::Reader reader(std::span(reinterpret_cast<const uint8_t*>(cFiles.Game.data()), cFiles.Game.size()));
+    Wire::Buffer::Reader reader{std::string_view(cFiles.Game)};
     PlayerRecord saved;
     Wire::Read(reader, saved);
     const auto count = Serialization::ReadVarInt(reader);
@@ -227,7 +227,8 @@ void FakeEngine::FinishWork() noexcept
 std::vector<std::string> FakeEngine::HeldSaves() noexcept
 {
     std::vector<std::string> ids;
-    for (const auto& [cId, cData] : HeldSaveFiles)
+    ids.reserve(HeldSaveFiles.size());
+for (const auto& [cId, cData] : HeldSaveFiles)
         ids.push_back(cId);
     return ids;
 }
@@ -550,7 +551,8 @@ void FakeEngine::DeleteSave(const std::string& acName) noexcept
 std::vector<std::string> FakeEngine::ReadCharacters() noexcept
 {
     std::vector<std::string> characters;
-    for (const auto& [cId, cData] : CharacterFiles)
+    characters.reserve(CharacterFiles.size());
+for (const auto& [cId, cData] : CharacterFiles)
         characters.push_back(cData);
     return characters;
 }
@@ -597,7 +599,8 @@ std::vector<std::string> FakeEngine::LoadList(std::optional<uint32_t> aPicked) c
             listed.emplace_back(SaveTimes.contains(cName) ? SaveTimes.at(cName) : 0, cName);
     std::ranges::sort(listed, std::greater{});
     std::vector<std::string> names;
-    for (auto& [cTime, name] : listed)
+    names.reserve(listed.size());
+for (auto& [cTime, name] : listed)
         names.push_back(std::move(name));
     return names;
 }

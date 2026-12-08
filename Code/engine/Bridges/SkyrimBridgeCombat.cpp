@@ -3,6 +3,7 @@
 
 #include <AiStateEvents.h>
 #include <CopyCombat.h>
+#include <Functions/Actor.h>
 
 bool SkyrimBridge::DamageActorHealth(uint32_t aFormId, uint32_t aAttackerFormId, float aDamage) noexcept
 {
@@ -18,21 +19,21 @@ bool SkyrimBridge::DamageActorHealth(uint32_t aFormId, uint32_t aAttackerFormId,
 
 uint32_t SkyrimBridge::GetCombatTargetFormId(uint32_t aFormId) const noexcept
 {
-    Actor* pActor = GetActor(aFormId);
+    const Actor* pActor = GetActor(aFormId);
     if (!pActor || !pActor->pCombatController)
         return 0;
-    Actor* pTarget = pActor->GetCombatTarget();
+    const Actor* pTarget = pActor->GetCombatTarget();
     return pTarget ? pTarget->formID : 0;
 }
 
 uint32_t SkyrimBridge::GetKillerFormId(uint32_t aFormId) const noexcept
 {
-    Actor* pActor = GetActor(aFormId);
+    const Actor* pActor = GetActor(aFormId);
     if (!pActor || !pActor->IsDead())
         return 0;
     // Killer handle at Actor+0x108 (papyrus Actor.GetKiller, ID 54689 on 1.6.1170).
     const uint32_t cHandle = *reinterpret_cast<const uint32_t*>(reinterpret_cast<const uint8_t*>(pActor) + 0x108);
-    TESObjectREFR* pKiller = TESObjectREFR::GetByHandle(cHandle);
+    const TESObjectREFR* pKiller = TESObjectREFR::GetByHandle(cHandle);
     return pKiller ? pKiller->formID : 0;
 }
 
@@ -54,9 +55,10 @@ void SkyrimBridge::ReactToAttack(uint32_t aVictimFormId, uint32_t aAttackerFormI
         constexpr int32_t cAlly = 2, cFriend = 3;
         if (cReaction == cAlly || cReaction == cFriend)
         {
-            VersionDbPtr<int32_t> friendHitNonCombat(370673), friendHitCombat(370670);
-            VersionDbPtr<int32_t> allyHitNonCombat(370679), allyHitCombat(370676);
+            const VersionDbPtr<int32_t> friendHitNonCombat(370673), friendHitCombat(370670);
+            const VersionDbPtr<int32_t> allyHitNonCombat(370679), allyHitCombat(370676);
             const bool cInCombat = pVictim->IsInCombat();
+            // NOLINTNEXTLINE(clang-analyzer-core.NullDereference): game settings always resolve
             const int32_t cAllowed = cReaction == cFriend ? *(cInCombat ? friendHitCombat : friendHitNonCombat).Get()
                                                           : *(cInCombat ? allyHitCombat : allyHitNonCombat).Get();
 
@@ -64,7 +66,7 @@ void SkyrimBridge::ReactToAttack(uint32_t aVictimFormId, uint32_t aAttackerFormI
             struct Hits
             {
                 int32_t Count{};
-                std::chrono::steady_clock::time_point Last{};
+                std::chrono::steady_clock::time_point Last;
             };
             static std::unordered_map<uint64_t, Hits> s_friendlyHits;
             auto& hits = s_friendlyHits[(uint64_t(aVictimFormId) << 32) | aAttackerFormId];
@@ -90,12 +92,10 @@ void SkyrimBridge::ReactToAttack(uint32_t aVictimFormId, uint32_t aAttackerFormI
 
     // Called by the engine's hit processing as Attacked(victim, attacker, 0, victim aggression)
     // (IDA: TESObjectREFR::sub_38586 at +0x1352 on 1.6.1170).
-    using TGetAggression = uint32_t(Actor*);
-    POINTER_SKYRIMSE(TGetAggression, s_getAggression, 37671);
-    using TAttacked = void(Actor*, Actor*, uint64_t, uint32_t);
-    POINTER_SKYRIMSE(TAttacked, s_attacked, 38626);
+    ENGINE_FUNCTION(s_getAggression, 37671);
+    ENGINE_FUNCTION(s_attacked, 38626);
 
-    const uint32_t cAggression = (s_getAggression.Get())(pVictim);
+    const uint32_t cAggression = s_getAggression.Get()(pVictim);
     s_attacked.Get()(pVictim, pAttacker, 0, cAggression);
     spdlog::debug("ReactToAttack: {:X} attacked by {:X} (aggression {})", aVictimFormId, aAttackerFormId, cAggression);
 }
@@ -180,8 +180,7 @@ void SkyrimBridge::StaggerActor(uint32_t aFormId, float aMagnitude, uint32_t aHi
     if (!pActor || pActor->GetExtension()->IsCopy())
         return;
     // Actor::Stagger (37710): native perks, direction and the stagger action, without applying damage again.
-    using TStagger = void(Actor*, float, Actor*);
-    POINTER_SKYRIMSE(TStagger, s_stagger, 37710);
+    ENGINE_FUNCTION(s_stagger, 37710);
     s_stagger(pActor, aMagnitude, GetActor(aHitterId));
 }
 
@@ -205,7 +204,7 @@ CombatGroupRead SkyrimBridge::GetCombatGroup(uint32_t aFormId) const noexcept
                                                       : nullptr;
     if (!pGroup)
         return cPlayer ? CopyCombat::PlayerGroup(read, AiStateEvents::PlayerFoes()) : read;
-    BSReadLockGuard lock(pGroup->lock);
+    const BSReadLockGuard lock(pGroup->lock);
     read.Exists = true;
     read.Id = pGroup->groupID;
     for (const CombatTarget& cTarget : pGroup->targets)

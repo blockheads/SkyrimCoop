@@ -2,6 +2,7 @@
 
 #include <Wire/Archive.h>
 
+#include <compare>
 #include <cstdint>
 #include <functional>
 
@@ -17,7 +18,8 @@ struct GameId
     }
 
     bool operator==(const GameId&) const noexcept = default;
-    explicit(false) operator bool() const noexcept { return BaseId || ModId; }
+    auto operator<=>(const GameId&) const noexcept = default;
+    explicit operator bool() const noexcept { return BaseId || ModId; }
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(BaseId, ModId); }
     [[nodiscard]] uint64_t LogFormat() const noexcept { return static_cast<uint64_t>(ModId) << 32 | BaseId; }
 

@@ -47,23 +47,22 @@ void HostNetwork::CloseRoute(ConnectionId_t aConnection) noexcept
     OnDisconnection(aConnection, EDisconnectReason::Quit);
 }
 
-void HostNetwork::Receive(const void* apData, uint32_t aSize, ConnectionId_t aConnection) noexcept
+void HostNetwork::Receive(std::span<const uint8_t> aBytes, ConnectionId_t aConnection) noexcept
 {
-    const auto* cpBytes = static_cast<const uint8_t*>(apData);
     // A game that is not a player may only ask to join: anything else is dropped unread.
-    if (aSize && m_gate && !m_gate(static_cast<RequestOpcode>(cpBytes[0]), aConnection))
+    if (!aBytes.empty() && m_gate && !m_gate(static_cast<RequestOpcode>(aBytes.front()), aConnection))
     {
-        spdlog::debug("HostNetwork: dropped opcode {} from {:x} unread", cpBytes[0], aConnection);
+        spdlog::debug("HostNetwork: dropped opcode {} from {:x} unread", aBytes.front(), aConnection);
         return;
     }
-    Wire::Buffer::Reader reader(std::span(cpBytes, aSize));
+    Wire::Buffer::Reader reader(aBytes);
     const auto pMessage = RequestMessageFactory{}.Extract(reader);
     if (!pMessage)
     {
         spdlog::error("HostNetwork: could not read a message from {:x}", aConnection);
         return;
     }
-    Diagnostics::RecordMessage(GetTick(), Diagnostics::MessageWay::HostIn, RequestName(pMessage->GetOpcode()), aConnection, aSize, m_routes.contains(aConnection));
+    Diagnostics::RecordMessage(GetTick(), Diagnostics::MessageWay::HostIn, RequestName(pMessage->GetOpcode()), aConnection, static_cast<uint32_t>(aBytes.size()), m_routes.contains(aConnection));
     if (!m_frontDoor || !m_frontDoor(*pMessage, aConnection))
         spdlog::debug("HostNetwork: dropped opcode {} from {:x}", uint32_t(pMessage->GetOpcode()), aConnection);
 }
@@ -90,12 +89,12 @@ void HostNetwork::SendNow(ConnectionId_t aConnection, const NotifyMessage& acMes
     {
         acMessage.Serialize(writer);
         Diagnostics::RecordMessage(GetTick(), Diagnostics::MessageWay::HostOut, NotifyName(acMessage.GetOpcode()), aConnection, static_cast<uint32_t>(writer.Size()), true);
-        return cRoute->second(buffer.GetWriteData(), static_cast<uint32_t>(writer.Size()));
+        return cRoute->second(buffer.First(writer.Size()));
     }
     // An enet packet starts with a type byte, which the packet fills in.
     writer.WriteBits(0, 8);
     acMessage.Serialize(writer);
-    Net::PacketView packet(reinterpret_cast<char*>(buffer.GetWriteData()), static_cast<uint32_t>(writer.Size()));
+    Net::Packet packet{buffer.First(writer.Size())};
     Diagnostics::RecordMessage(GetTick(), Diagnostics::MessageWay::HostOut, NotifyName(acMessage.GetOpcode()), aConnection, static_cast<uint32_t>(writer.Size()));
     Server::Send(aConnection, &packet, aFlags);
 }

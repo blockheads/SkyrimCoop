@@ -7,14 +7,16 @@
 #include <VersionDb.h>
 #include <Hooks/Memory.h>
 
-static Hooks::Initializer s_skillsMenuInit(
-    []()
+namespace
+{
+Hooks::Initializer s_skillsMenuInit(
+    []
     {
         const HookGate cGate(__FILE__);
         // https://github.com/Vermunds/SkyrimSoulsRE/blob/master/src/Menus/StatsMenuEx.cpp
         // Hoooks from souls RE
         // Fix for menu not appearing
-        VersionDbPtr<uint8_t> ProcessMessage(52510);
+        const VersionDbPtr<uint8_t> ProcessMessage(52510);
         Hooks::Nop(ProcessMessage.Get() + 0x84E, 6);
         // Prevent setting kFreezeFrameBackground flag
         Hooks::Nop(ProcessMessage.Get() + 0xA10, 4);
@@ -22,7 +24,8 @@ static Hooks::Initializer s_skillsMenuInit(
         Hooks::Nop(ProcessMessage.Get() + 0x1040, 2);
 
         // Fix for controls not working
-        VersionDbPtr<uint8_t> controlPatch(52518);
+        const VersionDbPtr<uint8_t> controlPatch(52518);
         Hooks::Nop(controlPatch.Get() + 0x46, 4);
         Hooks::Nop(controlPatch.Get() + 0x4A, 2);
     });
+} // namespace

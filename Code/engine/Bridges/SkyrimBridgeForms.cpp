@@ -1,5 +1,6 @@
 // SkyrimBridge: forms and references (IFormBridge).
 #include "SkyrimBridgeInternal.h"
+#include <Functions/Forms.h>
 
 bool SkyrimBridge::FormExists(uint32_t aFormId) const noexcept
 {
@@ -8,7 +9,7 @@ bool SkyrimBridge::FormExists(uint32_t aFormId) const noexcept
 
 uint8_t SkyrimBridge::GetFormType(uint32_t aFormId) const noexcept
 {
-    if (TESForm* pForm = TESForm::GetById(aFormId))
+    if (const TESForm* pForm = TESForm::GetById(aFormId))
         return static_cast<uint8_t>(pForm->formType);
     return 0;
 }
@@ -16,8 +17,7 @@ uint8_t SkyrimBridge::GetFormType(uint32_t aFormId) const noexcept
 bool SkyrimBridge::IsTwoHandedWeapon(uint32_t aFormId) const noexcept
 {
     // Its equip slot covers both hands (BGSEquipSlot::Covers 23605), as AddEquippedObject (39192) fills them.
-    using TCovers = bool(const TESForm*, const TESForm*);
-    POINTER_SKYRIMSE(TCovers, s_covers, 23605);
+    ENGINE_FUNCTION(s_covers, 23605);
     const auto* pWeapon = Cast<TESObjectWEAP>(TESForm::GetById(aFormId));
     const auto& cObjects = DefaultObjectManager::Get();
     return pWeapon && pWeapon->equipSlot && s_covers(pWeapon->equipSlot, cObjects.leftEquipSlot) &&
@@ -26,14 +26,14 @@ bool SkyrimBridge::IsTwoHandedWeapon(uint32_t aFormId) const noexcept
 
 std::string SkyrimBridge::GetFormName(uint32_t aFormId) const noexcept
 {
-    if (TESForm* pForm = TESForm::GetById(aFormId))
+    if (const TESForm* pForm = TESForm::GetById(aFormId))
         return pForm->GetName();
     return {};
 }
 
 float SkyrimBridge::GetGlobalValue(uint32_t aFormId) const noexcept
 {
-    if (TESGlobal* pGlobal = Cast<TESGlobal>(TESForm::GetById(aFormId)))
+    if (const TESGlobal* pGlobal = Cast<TESGlobal>(TESForm::GetById(aFormId)))
         return pGlobal->f;
     return 0.f;
 }
@@ -50,7 +50,7 @@ uint32_t SkyrimBridge::LookupCellByCoords(uint32_t aWorldSpaceFormId, int32_t aX
     TESWorldSpace* pWS = Cast<TESWorldSpace>(TESForm::GetById(aWorldSpaceFormId));
     if (!pWS)
         return 0;
-    TESObjectCELL* pCell = pWS->LoadCell(aX, aY);
+    const TESObjectCELL* pCell = pWS->LoadCell(aX, aY);
     return pCell ? pCell->formID : 0;
 }
 
@@ -78,35 +78,35 @@ std::vector<IFormBridge::ModEntry> SkyrimBridge::GetLoadedMods() const noexcept
 
 bool SkyrimBridge::IsConcentrationSpell(uint32_t aFormId) const noexcept
 {
-    if (SpellItem* pSpell = Cast<SpellItem>(TESForm::GetById(aFormId)))
+    if (const SpellItem* pSpell = Cast<SpellItem>(TESForm::GetById(aFormId)))
         return pSpell->eCastingType == MagicSystem::CastingType::CONCENTRATION;
     return false;
 }
 
 bool SkyrimBridge::IsHealingSpell(uint32_t aFormId) const noexcept
 {
-    if (SpellItem* pSpell = Cast<SpellItem>(TESForm::GetById(aFormId)))
+    if (const SpellItem* pSpell = Cast<SpellItem>(TESForm::GetById(aFormId)))
         return pSpell->IsHealingSpell();
     return false;
 }
 
 bool SkyrimBridge::IsBuffSpell(uint32_t aFormId) const noexcept
 {
-    if (MagicItem* pSpell = Cast<MagicItem>(TESForm::GetById(aFormId)))
+    if (const MagicItem* pSpell = Cast<MagicItem>(TESForm::GetById(aFormId)))
         return pSpell->IsBuffSpell();
     return false;
 }
 
 bool SkyrimBridge::IsWardSpell(uint32_t aFormId) const noexcept
 {
-    if (SpellItem* pSpell = Cast<SpellItem>(TESForm::GetById(aFormId)))
+    if (const SpellItem* pSpell = Cast<SpellItem>(TESForm::GetById(aFormId)))
         return pSpell->IsWardSpell();
     return false;
 }
 
 bool SkyrimBridge::IsInvisibilitySpell(uint32_t aFormId) const noexcept
 {
-    if (SpellItem* pSpell = Cast<SpellItem>(TESForm::GetById(aFormId)))
+    if (const SpellItem* pSpell = Cast<SpellItem>(TESForm::GetById(aFormId)))
         return pSpell->IsInvisibilitySpell();
     return false;
 }
@@ -118,23 +118,23 @@ bool SkyrimBridge::IsMagicItem(uint32_t aFormId) const noexcept
 
 bool SkyrimBridge::ObjectHasLock(uint32_t aObjectFormId) const noexcept
 {
-    if (TESObjectREFR* pObj = GetRefr(aObjectFormId))
+    if (const TESObjectREFR* pObj = GetRefr(aObjectFormId))
         return pObj->GetLock() != nullptr;
     return false;
 }
 
 bool SkyrimBridge::ObjectIsLocked(uint32_t aObjectFormId) const noexcept
 {
-    if (TESObjectREFR* pObj = GetRefr(aObjectFormId))
-        if (Lock* pLock = pObj->GetLock())
+    if (const TESObjectREFR* pObj = GetRefr(aObjectFormId))
+        if (const Lock* pLock = pObj->GetLock())
             return pLock->IsLocked();
     return false;
 }
 
 uint8_t SkyrimBridge::GetObjectLockLevel(uint32_t aObjectFormId) const noexcept
 {
-    if (TESObjectREFR* pObj = GetRefr(aObjectFormId))
-        if (Lock* pLock = pObj->GetLock())
+    if (const TESObjectREFR* pObj = GetRefr(aObjectFormId))
+        if (const Lock* pLock = pObj->GetLock())
             return pLock->lockLevel;
     return 0;
 }
@@ -186,15 +186,14 @@ bool SkyrimBridge::PoseObjectOpenState(uint32_t aObjectFormId) noexcept
 
 bool SkyrimBridge::IsObjectBaseFormType(uint32_t aObjectFormId, uint8_t aFormType) const noexcept
 {
-    if (TESObjectREFR* pObj = GetRefr(aObjectFormId))
-        if (pObj->baseForm)
-            return static_cast<uint8_t>(pObj->baseForm->formType) == aFormType;
+    if (const TESObjectREFR* pObj = GetRefr(aObjectFormId); pObj && pObj->baseForm)
+        return static_cast<uint8_t>(pObj->baseForm->formType) == aFormType;
     return false;
 }
 
 Inventory SkyrimBridge::GetObjectInventory(uint32_t aObjectFormId) const noexcept
 {
-    if (TESObjectREFR* pObj = GetRefr(aObjectFormId))
+    if (const TESObjectREFR* pObj = GetRefr(aObjectFormId))
         return pObj->GetInventory();
     return {};
 }
@@ -206,7 +205,7 @@ void SkyrimBridge::LaunchProjectile(uint32_t aShooterFormId, uint32_t aCellFormI
                                      float aZAngle, float aXAngle, float aYAngle,
                                      int32_t aArea, float aPower, float aScale,
                                      bool aAlwaysHit, bool aNoDamageOutsideCombat, bool aAutoAim,
-                                     bool aDeferInit, bool aForceConeOfFire,
+                                     bool /*aDeferInit*/, bool aForceConeOfFire,
                                      bool aUnkBool1, bool aUnkBool2) noexcept
 {
     Breadcrumbs::Record("LaunchProjectile", aShooterFormId, aCellFormId);
@@ -250,7 +249,7 @@ void SkyrimBridge::LaunchProjectile(uint32_t aShooterFormId, uint32_t aCellFormI
 
 Inventory SkyrimBridge::GetActorEquipment(uint32_t aActorFormId) const noexcept
 {
-    if (Actor* pActor = GetActor(aActorFormId))
+    if (const Actor* pActor = GetActor(aActorFormId))
         return pActor->GetEquipment();
     return {};
 }
@@ -287,14 +286,14 @@ void SkyrimBridge::SetCopyItemCount(uint32_t aActorFormId, const GameId& acItem,
 
 bool SkyrimBridge::ActorIsWearingBodyPiece(uint32_t aActorFormId) const noexcept
 {
-    if (Actor* pActor = GetActor(aActorFormId))
+    if (const Actor* pActor = GetActor(aActorFormId))
         return pActor->IsWearingBodyPiece();
     return false;
 }
 
 bool SkyrimBridge::ActorShouldWearBodyPiece(uint32_t aActorFormId) const noexcept
 {
-    if (Actor* pActor = GetActor(aActorFormId))
+    if (const Actor* pActor = GetActor(aActorFormId))
         return pActor->ShouldWearBodyPiece();
     return false;
 }

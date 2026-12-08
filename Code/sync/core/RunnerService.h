@@ -10,7 +10,7 @@ struct UpdateEvent;
  */
 struct RunnerService
 {
-    RunnerService(entt::dispatcher& aDispatcher) noexcept;
+    explicit RunnerService(entt::dispatcher& aDispatcher) noexcept;
     ~RunnerService() noexcept = default;
 
     NO_COPY_MOVE(RunnerService);
@@ -25,7 +25,7 @@ struct RunnerService
      */
     template <class T> void Trigger(T acEvent)
     {
-        m_runner.Add([event = std::move(acEvent), this]() { m_dispatcher.trigger(std::move(event)); });
+        m_runner.Add([event = std::move(acEvent), this] { m_dispatcher.trigger(std::move(event)); });
     }
 
     /**

@@ -33,7 +33,7 @@ struct ActorName
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(ActorId, Name); }
 
     uint32_t ActorId{};
-    std::string Name{};
+    std::string Name;
 };
 
 // An action's claim on the actors it involves (HostClaims; one-simulator.md, "Action claims"): the host grants all or
@@ -134,25 +134,25 @@ struct AnnounceCharacter
     // The id the host gave it: the player's from the join answer, the host's actors' from HostCharacters.
     uint64_t Tick{}; // NotifyCharacterSpawn::Tick
     uint32_t SessionId{};
-    GameId ReferenceId{};
-    GameId FormId{};
-    GameId CellId{};
-    GameId WorldSpaceId{};
+    GameId ReferenceId;
+    GameId FormId;
+    GameId CellId;
+    GameId WorldSpaceId;
     Vector3_NetQuantize Position{};
     Rotator2_NetQuantize Rotation{};
     uint32_t ChangeFlags{};
-    std::string AppearanceBuffer{};
+    std::string AppearanceBuffer;
     // What its game shows for it (GetDisplayFullName): the copy's name, a player's too.
     ActionEvent LatestAction{};
     // The behaviour graphs' state, as a savegame keeps it: what a copy's fresh graph loads.
-    std::string GraphState{};
+    std::string GraphState;
     // Its record's parts as its owner last declared them (CopyRecords): the copy holds them from the start.
     RecordParts Record{};
     Perks PerksContent;
     // The effects showing on it, for the copy to play from the start (EffectVisualsService).
-    std::vector<GameId> EffectIds{};
+    std::vector<GameId> EffectIds;
     // The effects it holds, (spell, effect): the copy answers scripts and conditions with them (OwnerEffects).
-    std::vector<struct Payloads::ActiveEffects::Held> HeldEffects{};
+    std::vector<struct Payloads::ActiveEffects::Held> HeldEffects;
     Tints FaceTints{};
     float Weight{50.f}; // the base's (TESNPC weight): the engine saves it with the actor, not in AppearanceBuffer
     bool IsMount{};
@@ -177,26 +177,26 @@ struct CharacterSpawn
 {
     uint64_t Tick{}; // the session's time its place was read: movement stamped before it is older
     uint32_t SessionId{};
-    GameId FormId{};
-    GameId BaseId{};
-    GameId CellId{};
+    GameId FormId;
+    GameId BaseId;
+    GameId CellId;
     Vector3_NetQuantize Position{};
     Rotator2_NetQuantize Rotation{};
     uint32_t ChangeFlags{};
-    std::string AppearanceBuffer{};
+    std::string AppearanceBuffer;
     ActionEvent LatestAction{};
     // The owner's behaviour graphs' state: the copy's fresh graph loads it instead of replaying LatestAction.
-    std::string GraphState{};
+    std::string GraphState;
     // Its record's parts as its owner last declared them (CopyRecords): the copy holds them from the start.
     RecordParts Record{};
     Perks PerksContent;
     // The effects showing on it, for the copy to play from the start (EffectVisualsService).
-    std::vector<GameId> EffectIds{};
+    std::vector<GameId> EffectIds;
     // The effects it holds, (spell, effect): the copy answers scripts and conditions with them (OwnerEffects).
-    std::vector<struct Payloads::ActiveEffects::Held> HeldEffects{};
+    std::vector<struct Payloads::ActiveEffects::Held> HeldEffects;
     Tints FaceTints{};
     float Weight{50.f}; // the base's (TESNPC weight): the engine saves it with the actor, not in AppearanceBuffer
-    ActorValues InitialActorValues{};
+    ActorValues InitialActorValues;
     uint32_t PlayerId{};
     bool IsDead{};
     bool IsPlayer{};
@@ -257,7 +257,7 @@ namespace Payloads
 struct RespawnRequest
 {
     uint32_t ActorId{};
-    std::string AppearanceBuffer{};
+    std::string AppearanceBuffer;
     uint32_t ChangeFlags{0};
     // With an appearance, the owner's looks beside it: its tints and its base's weight.
     Tints FaceTints{};
@@ -265,7 +265,7 @@ struct RespawnRequest
     // The owner's state now, sent with its own respawn: what the new copies start from.
     bool HasState{false};
     ActionEvent LatestAction{};
-    std::string GraphState{};
+    std::string GraphState;
     ActorData Data{};
 
     template <class TArchive> void Fields(TArchive& aArchive) noexcept

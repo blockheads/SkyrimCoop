@@ -1,6 +1,7 @@
 #include <Primitives.h>
 #include <VersionDb.h>
 #include <BSCore/LockOrder.h>
+#include <Functions/Core.h>
 
 void NiRefObject::IncRef()
 {
@@ -66,30 +67,27 @@ void BSRecursiveLock::Unlock()
         }
     }
 }
-
-using TReadWriteLockFunction = void(BSReadWriteLock*);
-
 void BSReadWriteLock::LockForRead()
 {
-    POINTER_SKYRIMSE(TReadWriteLockFunction, s_lockForRead, 68233);
+    ENGINE_FUNCTION(s_lockForRead, 68233);
     s_lockForRead.Get()(this);
 }
 
 void BSReadWriteLock::UnlockForRead()
 {
-    POINTER_SKYRIMSE(TReadWriteLockFunction, s_unlockForRead, 68239);
+    ENGINE_FUNCTION(s_unlockForRead, 68239);
     s_unlockForRead.Get()(this);
 }
 
 void BSReadWriteLock::LockForWrite()
 {
-    POINTER_SKYRIMSE(TReadWriteLockFunction, s_lockForWrite, 68234);
+    ENGINE_FUNCTION(s_lockForWrite, 68234);
     s_lockForWrite.Get()(this);
 }
 
 void BSReadWriteLock::UnlockForWrite()
 {
-    POINTER_SKYRIMSE(TReadWriteLockFunction, s_unlockForWrite, 68240);
+    ENGINE_FUNCTION(s_unlockForWrite, 68240);
     s_unlockForWrite.Get()(this);
 }
 

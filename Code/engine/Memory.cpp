@@ -6,6 +6,7 @@
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <VersionDb.h>
+#include <Functions/Core.h>
 
 #pragma optimize("", off)
 
@@ -18,13 +19,11 @@ struct GameHeap
         return s_gameHeap.Get();
     }
 };
-
-using TFormFree = void(GameHeap*, void* apPtr, bool aAligned);
-using TFormReallocate = void*(GameHeap*, void* apOld, size_t aSize, uint32_t aAlignment, bool aAligned);
-
-Hooks::Trampoline<void*(GameHeap*, size_t aSize, size_t aAlignment, bool aAligned)> RealFormAllocate;
-TFormFree* RealFormFree = nullptr;
-TFormReallocate* RealFormReallocate = nullptr;
+namespace
+{
+Hooks::TrampolineOf<68115> RealFormAllocate;
+Hooks::TrampolineOf<68117> RealFormFree;
+Hooks::TrampolineOf<68116> RealFormReallocate;
 
 void* HookFormAllocate(GameHeap* apThis, size_t aSize, size_t aAlignment, bool aAligned)
 {
@@ -98,6 +97,7 @@ void* HookFormReallocate(GameHeap* apThis, void* apOld, size_t aSize, uint32_t a
     HookFormFree(apThis, apOld, aAligned);
     return pNew;
 }
+} // namespace
 
 void* Memory::Allocate(const size_t aSize) noexcept
 {
@@ -109,21 +109,24 @@ void Memory::Free(void* apData) noexcept
     HookFormFree(GameHeap::Get(), apData, false);
 }
 
-static Hooks::Initializer s_memoryHooks(
-    []()
+namespace
+{
+Hooks::Initializer s_memoryHooks(
+    []
     {
         const HookGate cGate(__FILE__);
 
         // Resolved either way: they are called with heap history off too.
-        Hooks::Resolve<68117>(&RealFormFree);
-        Hooks::Resolve<68116>(&RealFormReallocate);
+        Hooks::Resolve<68117>(RealFormFree);
+        Hooks::Resolve<68116>(RealFormReallocate);
 
         HOOK_ID(68115, RealFormAllocate, HookFormAllocate);
         if (HeapHistory::Start())
         {
-            HOOK(&RealFormFree, HookFormFree);
-            HOOK(&RealFormReallocate, HookFormReallocate);
+            HOOK_ID(68117, RealFormFree, HookFormFree);
+            HOOK_ID(68116, RealFormReallocate, HookFormReallocate);
         }
     });
+} // namespace
 
 #pragma optimize("", on)

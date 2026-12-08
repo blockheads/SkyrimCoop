@@ -7,7 +7,7 @@ struct NiTriBasedGeom;
 
 struct NiObject : NiRefObject
 {
-    virtual ~NiObject();
+    ~NiObject() override;
 
     virtual NiRTTI* GetRTTI();
 
@@ -44,6 +44,5 @@ struct NiObject : NiRefObject
     virtual void sub_21();
     virtual void sub_22();
     virtual void sub_23();
-    virtual void sub_24();
-    virtual void sub_25();
+    virtual void sub_24(); // the last of NiObject (SetGroup, CommonLibSSE-NG)
 };

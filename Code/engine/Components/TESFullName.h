@@ -5,7 +5,7 @@
 
 struct TESFullName : BaseFormComponent
 {
-    virtual ~TESFullName();
+    ~TESFullName() override;
 
     BSFixedString value;
 };

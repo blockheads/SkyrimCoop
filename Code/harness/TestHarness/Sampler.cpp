@@ -1,4 +1,5 @@
 #include "TestHarness/Commands.h"
+#include <ProcAddress.h>
 #include "TestHarness/Harness.h"
 
 #include <CrashHandler.h>
@@ -154,7 +155,7 @@ void Run(std::filesystem::path aFile, double aSeconds, DWORD aIntervalMs, DWORD 
         {
             // Looked up: older Wine has no GetThreadDescription, and an import would keep the DLL from loading.
             using TDescription = HRESULT(WINAPI*)(HANDLE, PWSTR*);
-            static const auto s_description = reinterpret_cast<TDescription>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "GetThreadDescription"));
+            static const auto s_description = ProcAddress<TDescription>(GetModuleHandleW(L"kernel32.dll"), "GetThreadDescription");
             PWSTR pName = nullptr;
             char name[256] = "";
             if (s_description && SUCCEEDED(s_description(cThread.Handle, &pName)) && pName)
@@ -174,7 +175,7 @@ void Run(std::filesystem::path aFile, double aSeconds, DWORD aIntervalMs, DWORD 
         out << '\n';
     }
     out.close();
-    s_lastFile = aFile;
+    s_lastFile = std::move(aFile);
     ++s_finished;
     s_running = false;
 }

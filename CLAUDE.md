@@ -67,6 +67,9 @@ keeps catching it, so the fast suite grows into the one that matters.
 
 - **Test code never widens production interfaces.** No harness methods on the bridges, services or engine structs; the harness reads engine state through its own `harness/TestHarness/EngineCalls`, and production code calls the harness only through the gated entry points.
 - **Engine access goes through typed structs** in `Code/engine/` with `static_assert`ed offsets, checked against CommonLibSSE-NG and IDA. No raw byte offsets in services, bridges or the harness.
+- **Each engine function is typed once,** `ENGINE_SIGNATURE` in `Code/engine/Functions/`. It is called through
+  `ENGINE_FUNCTION` and hooked through `Hooks::TrampolineOf<id>` with `HOOK_ID`, and the compiler checks both against
+  that signature (`docs/re/systems/engine-functions.md`; `scripts/check_re.py` checks the table).
 - **Before reversing anything, search GitHub/Nexus** for an SKSE mod that already does it, and add good ones to `scripts/re/fetch_references.sh`.
 - **When adding or touching a hook,** check its signature against the community name and the disassembly (three inherited upstream hooks were silently wrong).
 - **Every bug follows the bug-fix flow** (above), step 0 first (understand the engine code, documented): a scenario shows it, a GameTests flow fails on it, unit tests and the
@@ -94,8 +97,11 @@ scripts/xmake-linux.sh build -j8 UnitTests && build/linux/x86_64/debug/UnitTests
 scripts/xmake-linux.sh build -j8 GameTests && build/linux/x86_64/debug/GameTests
 scripts/xmake-linux.sh build -j8 coop_peer
 
-# The gate before every push: the native tests and the plugin's build (also the pre-push hook)
+# The gate before every push: the native tests (sanitized), the plugin's build, dead code and lint on the changed
+# files (also the pre-push hook; docs/design/lint.md)
 scripts/check.sh
+scripts/lint.py --all                                     # every file (cached: only those changed since clean)
+scripts/lint.py FILE...                                   # clang-tidy and the AST rules on some files
 
 # Tier 2 over a bad line (delay, jitter, loss; minutes): before a push that touches messages or their order
 scripts/net_check.sh
@@ -176,7 +182,7 @@ the host's own game: the same, over an in-process route instead of enet
 ## Reverse Engineering Reference
 
 - Start at `docs/re/README.md`: generated `docs/re/ENGINE_REFERENCE.md` lists every engine address (Address Library ID) the client uses with its CommonLibSSE/SKSE/meh321 name and hook/call usage; `docs/re/systems/` and `docs/re/crashes/` hold hand-written findings
-- Regenerate after adding/changing `POINTER_SKYRIMSE` IDs: `python3 scripts/re/build_re_data.py` (references fetched by `scripts/re/fetch_references.sh` into git-ignored `reference/`)
+- Regenerate after adding/changing an ID (`ENGINE_SIGNATURE`, `POINTER_SKYRIMSE`): `python3 scripts/re/build_re_data.py` (references fetched by `scripts/re/fetch_references.sh` into git-ignored `reference/`)
 - IDA databases (not committed): `build/re/SkyrimSE_1.7.104.i64` and the retained `SkyrimSE_1.6.1170.i64`, built by
   `scripts/re/make_ida_db.sh` with the matching `COOP_SKYRIM_VERSION`; annotations live in `build/re/<version>/`.
   Sync with `scripts/re/ida_apply.py` / `ida_export.py`; the importer verifies the executable SHA-256. Every checkout

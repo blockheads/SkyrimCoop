@@ -2,6 +2,8 @@
 
 #include <core/Listen.h>
 
+#include <NoCopyMove.h>
+
 #include <unordered_set>
 
 class IFormBridge;
@@ -20,8 +22,8 @@ struct ObjectService
 {
     ObjectService(World&, entt::dispatcher&, TransportService&, IFormBridge&, IActorBridge&);
 
-    ObjectService(const ObjectService&) = delete;
-    ObjectService(ObjectService&&) = default;
+    ~ObjectService() noexcept = default;
+    NO_COPY_MOVE(ObjectService);
 
 private:
     void OnActivate(const ActivateEvent&) noexcept;

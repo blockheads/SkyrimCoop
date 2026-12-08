@@ -6,9 +6,9 @@ struct TESFaction;
 
 struct ExtraFactionChanges : BSExtraData
 {
-    inline static constexpr auto eExtraData = ExtraDataType::Faction;
+    static constexpr auto eExtraData = ExtraDataType::Faction;
 
-    virtual ~ExtraFactionChanges();
+    ~ExtraFactionChanges() override;
 
     struct Entry
     {

@@ -23,6 +23,8 @@
 #include <core/World.h>
 
 #include <limits>
+#include <Functions/Actor.h>
+#include <Functions/Interface.h>
 
 namespace TestHarness
 {
@@ -37,7 +39,7 @@ nlohmann::json Crime(Harness&, const nlohmann::json& aRequest)
     auto* target = Cast<TESObjectREFR>(TESForm::GetById(aRequest.value("target", 0u)));
     auto* item = TESForm::GetById(aRequest.value("item", 0xFu));
     auto* faction = Cast<TESFaction>(TESForm::GetById(aRequest.value("faction", 0x28170u)));
-    const auto count = aRequest.value("count", 1);
+    const auto cCount = aRequest.value("count", 1);
     if (!player)
         return Error("no player");
     if (action == "set")
@@ -53,17 +55,15 @@ nlohmann::json Crime(Harness&, const nlohmann::json& aRequest)
     {
         if (!actor || !target || !item)
             return Error("missing thief, target or item");
-        using TSteal = void(Actor*, TESObjectREFR*, TESForm*, int32_t, int32_t, TESForm*, bool);
-        static VersionDbPtr<TSteal> steal(37422);
-        steal(actor, target, item, count, 0, target->GetOwner(), aRequest.value("warning", false));
+        ENGINE_FUNCTION(steal, 37422);
+        steal(actor, target, item, cCount, 0, target->GetOwner(), aRequest.value("warning", false));
     }
     else if (action == "pickpocket")
     {
         if (!Cast<Actor>(target))
             return Error("missing victim");
         // As AttemptPickpocket (40654) raises a caught try: no item, count 0.
-        using TPick = void(PlayerCharacter*, TESObjectREFR*, TESForm*, int32_t);
-        static VersionDbPtr<TPick> pick(37423);
+        ENGINE_FUNCTION(pick, 37423);
         pick(player, target, nullptr, 0);
     }
     else if (action == "assault" || action == "murder")
@@ -73,14 +73,12 @@ nlohmann::json Crime(Harness&, const nlohmann::json& aRequest)
             return Error("missing criminal or victim");
         if (action == "assault")
         {
-            using TAlarm = void(Actor*, Actor*, bool);
-            static VersionDbPtr<TAlarm> alarm(37424);
+            ENGINE_FUNCTION(alarm, 37424);
             alarm(victim, actor, true);
         }
         else
         {
-            using TAlarm = void(Actor*, Actor*);
-            static VersionDbPtr<TAlarm> alarm(37426);
+            ENGINE_FUNCTION(alarm, 37426);
             alarm(victim, actor);
         }
     }
@@ -90,8 +88,7 @@ nlohmann::json Crime(Harness&, const nlohmann::json& aRequest)
         auto* menu = ui ? ui->FindMenuByName("Lockpicking Menu") : nullptr;
         if (!menu)
             return Error("no lockpicking menu");
-        using TCheck = bool(void*);
-        static VersionDbPtr<TCheck> check(51981);
+        ENGINE_FUNCTION(check, 51981);
         return {{"ok", true}, {"caught", check(menu)}};
     }
     else if (action == "lock_unlock")
@@ -101,8 +98,7 @@ nlohmann::json Crime(Harness&, const nlohmann::json& aRequest)
         auto* menu = ui ? ui->FindMenuByName("Lockpicking Menu") : nullptr;
         if (!menu)
             return Error("no lockpicking menu");
-        using TUnlock = void(void*);
-        static VersionDbPtr<TUnlock> unlock(51968);
+        ENGINE_FUNCTION(unlock, 51968);
         unlock(menu);
     }
     else if (action == "pay")
@@ -124,7 +120,7 @@ nlohmann::json Crime(Harness&, const nlohmann::json& aRequest)
         using TGet = uint32_t(Actor*, TESFaction*);
         auto get = reinterpret_cast<TGet**>(*reinterpret_cast<uintptr_t**>(actor))[0xB8];
         const auto* own = reinterpret_cast<const CrimeEngine::Faction*>(actor->GetCrimeFaction());
-        auto* high = actor->currentProcess ? actor->currentProcess->highProcess : nullptr;
+        const auto* high = actor->currentProcess ? actor->currentProcess->highProcess : nullptr;
         const auto* cPackage = actor->currentProcess ? actor->currentProcess->currentPackage.package : nullptr;
         return {{"ok", true}, {"bounty", get(actor, faction)}, {"attack_on_sight", (actor->flags2 & 0x8000) != 0},
                 {"angry", (actor->flags2 & 0x800) != 0}, {"pending_crime", high && high->pendingCrime},
@@ -145,8 +141,7 @@ nlohmann::json Crime(Harness&, const nlohmann::json& aRequest)
         // kAngryWithPlayer as a save carries it (37463, crime.md).
         if (!actor)
             return Error("missing actor");
-        using TSet = void(Actor*, bool);
-        static VersionDbPtr<TSet> set(37463);
+        ENGINE_FUNCTION(set, 37463);
         set(actor, aRequest.value("angry", true));
     }
     else if (action == "jail_state")
@@ -160,13 +155,11 @@ nlohmann::json Crime(Harness&, const nlohmann::json& aRequest)
         auto* other = Cast<Actor>(target);
         if (!actor || !other)
             return Error("missing observer or target");
-        auto* crimeFaction = actor->GetCrimeFaction();
+        const auto* crimeFaction = actor->GetCrimeFaction();
         // IsHostileToActor's (37537) terms: its group targets the other (38571), ShouldAttack (37534, our hook's party rule in it);
         // targets_me: the other's group targets it, ShouldAttack's attacker term (0x14068C480).
-        using TIsCombatTarget = bool(Actor*, Actor*);
-        using TShouldAttack = bool(Actor*, Actor*, int32_t, uint32_t);
-        static VersionDbPtr<TIsCombatTarget> isCombatTarget(38571);
-        static VersionDbPtr<TShouldAttack> shouldAttack(37534);
+        ENGINE_FUNCTION(isCombatTarget, 38571);
+        ENGINE_FUNCTION(shouldAttack, 37534);
         const auto cAggression = static_cast<int32_t>(actor->GetActorValue(ActorValueInfo::kAggression));
         return {{"ok", true}, {"reaction", actor->GetFactionReaction(other)}, {"hostile", actor->IsHostileToActor(other)},
                 {"combat_target", isCombatTarget.Get()(actor, other)}, {"targets_me", isCombatTarget.Get()(other, actor)},
@@ -199,8 +192,7 @@ nlohmann::json Crime(Harness&, const nlohmann::json& aRequest)
             cStealth = cReading.Stealth;
         }
         // Each high actor's last state of the player, without asking (39763): who holds the eye's level.
-        using TFind = CrimeEngine::ActorKnowledge*(HighProcessData*, Actor*);
-        static VersionDbPtr<TFind> find(39763);
+        ENGINE_FUNCTION(find, 39763);
         nlohmann::json sources = nlohmann::json::array();
         const auto& handles = ProcessLists::Get()->highActorHandleArray;
         for (uint32_t i = 0; i < handles.length; ++i)
@@ -224,8 +216,7 @@ nlohmann::json Crime(Harness&, const nlohmann::json& aRequest)
         auto* victim = Cast<Actor>(target);
         if (!actor || !victim)
             return Error("missing observer or target");
-        using TDetect = int32_t(Actor*, Actor*, uint32_t);
-        static VersionDbPtr<TDetect> detect(37764);
+        ENGINE_FUNCTION(detect, 37764);
         return {{"ok", true}, {"level", detect(actor, victim, 3)}};
     }
     else if (action == "knowledge")
@@ -234,8 +225,7 @@ nlohmann::json Crime(Harness&, const nlohmann::json& aRequest)
         auto* other = Cast<Actor>(target);
         if (!actor || !other)
             return Error("missing witness or target");
-        using TFind = CrimeEngine::ActorKnowledge*(HighProcessData*, Actor*);
-        static VersionDbPtr<TFind> find(39763);
+        ENGINE_FUNCTION(find, 39763);
         auto* high = actor->currentProcess ? actor->currentProcess->highProcess : nullptr;
         const auto* known = high ? find(high, other) : nullptr;
         const bool cNotOnMeter = (actor->flags2 & Actor::kDoNotShowOnStealthMeter) != 0; // 41408 skips it
@@ -255,7 +245,7 @@ nlohmann::json Crime(Harness&, const nlohmann::json& aRequest)
         // PickUpObject's test (37521): not an owner (20210) means a theft.
         if (!actor || !target)
             return Error("missing actor or target");
-        auto* owner = target->GetOwner();
+        const auto* owner = target->GetOwner();
         return {{"ok", true}, {"owns", target->IsAnOwner(actor, true, false)}, {"owner", owner ? owner->formID : 0}};
     }
     else if (action == "set_cell_owner")
@@ -270,7 +260,7 @@ nlohmann::json Crime(Harness&, const nlohmann::json& aRequest)
         if (!actor)
             return Error("missing actor");
         auto* cell = actor->GetParentCellEx();
-        auto* ownership = cell ? static_cast<ExtraOwnership*>(cell->extraData.GetByType(ExtraDataType::Ownership)) : nullptr;
+        const auto* ownership = cell ? static_cast<ExtraOwnership*>(cell->extraData.GetByType(ExtraDataType::Ownership)) : nullptr;
         nlohmann::json result{{"ok", true}, {"flag", (actor->flags2 & 0x1000) != 0},
                               {"owner", ownership && ownership->owner ? ownership->owner->formID : 0},
                               {"trespass", cell && cell->IsTrespassing(player)},

@@ -44,9 +44,6 @@ struct MenuTopicManager
     void SkipLine() noexcept;
     // Clears the conversation as starting and ending one do (35274): no speaker, no list, every flag down.
     void Clear() noexcept;
-    // The topics of the said line's choices (rootTopicInfo's, 25659 as the list build 35287 reads them), in order,
-    // whether this game's player gets a line for them or not; none when the list is not a line's choices.
-    [[nodiscard]] std::vector<TESTopic*> Choices() noexcept;
 
     // Changing the list. BuildOption makes an option for the topic said with this info, as AddTopic (35303) does
     // once the info's conditions pass (Dialogue's constructor 35254, with the speaker); no conditions are tested,

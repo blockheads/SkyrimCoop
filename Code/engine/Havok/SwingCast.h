@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <vector>
@@ -21,8 +22,8 @@ struct Hit
 struct Cast
 {
     bool Cast{};    // false without a physics world or the engine's collector
-    float Eye[3]{}; // GetEyeVector's origin and direction
-    float Direction[3]{};
+    std::array<float, 3> Eye{}; // GetEyeVector's origin and direction
+    std::array<float, 3> Direction{};
     float Reach{};         // the swing's length (the weapon type's fObjectHit*Reach)
     float Radius{};        // fHitCasterSizeSmall
     std::vector<Hit> Hits; // nearest first: the swing takes the first

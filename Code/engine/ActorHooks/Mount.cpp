@@ -13,17 +13,20 @@
 #include <world/ActivatePrompts.h>
 #include <ExtraData/ExtraDataList.h>
 #include <HookSwitch.h>
+#include <Functions/Actor.h>
+#include <Functions/Forms.h>
+#include <Functions/References.h>
 
 
-static Hooks::Trampoline<bool(Actor*, Actor* apMount)> RealInitiateMountPackage;
-
-static Hooks::Trampoline<uint64_t(RefrInteraction*, bool)> RealDetachInteraction;
-
-bool Actor::InitiateMountPackage(Actor* apMount) noexcept
+namespace
 {
-    return RealInitiateMountPackage(this, apMount);
-}
+Hooks::TrampolineOf<37905> RealInitiateMountPackage;
 
+Hooks::TrampolineOf<41539> RealDetachInteraction;
+} // namespace
+
+namespace
+{
 // A ride started (37905): true for the mount package; false for a refusal (CanRide 38706) and for the low-process
 // at-once attach (40345, 41532), which the rider's ExtraInteraction shows. A refused try reserves no horse.
 bool HookInitiateMountPackage(Actor* apThis, Actor* apMount)
@@ -45,21 +48,29 @@ uint64_t HookDetachInteraction(RefrInteraction* apThis, bool aUnk)
         World::Post(DismountEvent{pRider->formID, cMountId, !pRider->GetExtension()->IsLocal()});
     return cResult;
 }
+} // namespace
 
-static Hooks::Trampoline<void(Actor*, TESObjectREFR* apTarget, int32_t, int32_t, uint8_t)> RealActivateMount;
+
+namespace
+{
+Hooks::TrampolineOf<37864> RealActivateMount;
 
 // A horse a party player drives: our player may board it (CharacterService::OnBoardEvent).
-static bool OffersBoarding(Actor* apMount) noexcept
+bool OffersBoarding(const Actor* apMount) noexcept
 {
-    auto* pPlayer = PlayerCharacter::Get();
+    const auto* pPlayer = PlayerCharacter::Get();
     if (!pPlayer || !apMount || !apMount->IsMount() || apMount->IsDead() || pPlayer->extraData.Contains(ExtraDataType::Interaction))
         return false;
     const RefrInteraction* pLink = apMount->GetOwnInteraction();
     auto* pRider = pLink ? Cast<Actor>(TESObjectREFR::GetByHandle(pLink->actorHandle)) : nullptr;
     return pRider && pRider != pPlayer && pRider->GetExtension()->IsOtherPlayer();
 }
+} // namespace
 
-static Hooks::Trampoline<bool(TESNPC*, TESObjectREFR* apTarget, BSString* apText)> RealGetActivateText;
+
+namespace
+{
+Hooks::TrampolineOf<24716> RealGetActivateText;
 
 // The crosshair's prompt (TESNPC::GetActivateText 24716; false: none, UpdateCrosshairs 40621): none over another
 // player's character, but Disrespect over its dead body (a hold drags it). A horse offers Ride only when CanRide (38706) passes, which refuses a ridden one; a horse a party
@@ -103,8 +114,8 @@ void HookActivateMount(Actor* apThis, TESObjectREFR* apTarget, int32_t aUnk1, in
                  pLink ? pLink->actorHandle : 0u);
 }
 
-static Hooks::Initializer s_actorMountHooks(
-    []()
+Hooks::Initializer s_actorMountHooks(
+    []
     {
         const HookGate cGate(__FILE__);
         HOOK_ID(37905, RealInitiateMountPackage, HookInitiateMountPackage);
@@ -112,3 +123,4 @@ static Hooks::Initializer s_actorMountHooks(
         HOOK_ID(37864, RealActivateMount, HookActivateMount);
         HOOK_ID(24716, RealGetActivateText, HookGetActivateText);
     });
+} // namespace

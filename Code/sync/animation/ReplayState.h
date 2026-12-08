@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <string_view>
+#include <utility>
 
 namespace ReplayState
 {
@@ -151,7 +152,7 @@ template <class TQueue, class TIsDying> bool TakeOverdueDeath(TQueue& aActions, 
 {
     if (!aPoseHeld)
         return false;
-    const auto cDeath = std::find_if(aActions.begin(), aActions.end(), aIsDying);
+    const auto cDeath = std::find_if(aActions.begin(), aActions.end(), std::forward<TIsDying>(aIsDying));
     if (cDeath == aActions.end())
         return false;
     aActions.erase(aActions.begin(), cDeath);
@@ -168,7 +169,7 @@ constexpr bool ActionDue(uint64_t aTick, uint64_t aPlayback, bool& aDeathNow) no
 
 // A kill move on an actor of another game is claimed through the host (HostClaims; one-simulator.md piece 4b): what a
 // game knows of the claim of the pair a copy replays.
-enum class ClaimAnswer
+enum class ClaimAnswer : uint8_t
 {
     kNotNeeded, // no kill move: a mount's pair, a pair's other half
     kUnknown,   // the host's answer is still on its way
@@ -176,7 +177,7 @@ enum class ClaimAnswer
     kRefused,
 };
 
-enum class PairOutcome
+enum class PairOutcome : uint8_t
 {
     kPlay,  // the partner here is free
     kSkip,  // refused by the host, or the partner is in a pair already (this pair's other half came back)

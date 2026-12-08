@@ -117,7 +117,7 @@ std::string CharacterRecords::Encode(Clock::time_point aNow) const noexcept
         else
             Wire::Write(recordWriter, cRecord);
         Serialization::WriteVarInt(writer, recordWriter.Size());
-        writer.WriteBytes(std::span(one.GetData(), recordWriter.Size()));
+        writer.WriteBytes(one.First(recordWriter.Size()));
     }
     Serialization::WriteVarInt(writer, m_storySpells.size());
     for (const auto& [cSpell, cAdded] : m_storySpells)
@@ -125,7 +125,7 @@ std::string CharacterRecords::Encode(Clock::time_point aNow) const noexcept
         Wire::Write(writer, cSpell);
         Serialization::WriteBool(writer, cAdded);
     }
-    return {reinterpret_cast<const char*>(buffer.GetData()), writer.Size()};
+    return buffer.ToString(writer.Size());
 }
 
 bool CharacterRecords::Decode(std::string_view aData, uint32_t aVersion) noexcept
@@ -136,7 +136,7 @@ bool CharacterRecords::Decode(std::string_view aData, uint32_t aVersion) noexcep
         spdlog::warn("CharacterRecords: version {} in the co-save, this build reads {}", aVersion, kVersion);
         return false;
     }
-    Wire::Buffer::Reader reader(std::span(reinterpret_cast<const uint8_t*>(aData.data()), aData.size()));
+    Wire::Buffer::Reader reader{std::string_view(aData)};
     uint64_t count = 0;
     if (!Serialization::TryReadVarInt(reader, count) || count > aData.size())
         return false;
@@ -155,7 +155,7 @@ bool CharacterRecords::Decode(std::string_view aData, uint32_t aVersion) noexcep
             Clear();
             return false;
         }
-        Wire::Buffer::Reader recordReader(std::span(reinterpret_cast<const uint8_t*>(aData.data()) + cStart, size));
+        Wire::Buffer::Reader recordReader(std::string_view(aData).substr(cStart, size));
         PlayerRecord record;
         Wire::Read(recordReader, record, aVersion);
         if (recordReader.Failed())
@@ -200,12 +200,12 @@ std::string CharacterRecords::EncodeOne(const PlayerRecord& acRecord) noexcept
     Wire::Buffer::Writer writer(&buffer);
     Serialization::WriteVarInt(writer, kVersion);
     Wire::Write(writer, acRecord);
-    return {reinterpret_cast<const char*>(buffer.GetData()), writer.Size()};
+    return buffer.ToString(writer.Size());
 }
 
 std::optional<PlayerRecord> CharacterRecords::DecodeOne(std::string_view aData) noexcept
 {
-    Wire::Buffer::Reader reader(std::span(reinterpret_cast<const uint8_t*>(aData.data()), aData.size()));
+    Wire::Buffer::Reader reader{std::string_view(aData)};
     uint64_t version = 0;
     if (!Serialization::TryReadVarInt(reader, version) || version != kVersion)
         return std::nullopt;

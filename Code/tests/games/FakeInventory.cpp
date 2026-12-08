@@ -129,7 +129,7 @@ void FakeEngine::RebuildCopyEquipment(uint32_t aActor, uint32_t aRemainingItem)
 
 void FakeEngine::ActorResetEquipment(uint32_t aActorFormId, const MagicEquipment& acMagic) noexcept
 {
-    if (auto actor = Actors.find(aActorFormId); actor != Actors.end())
+    if (const auto actor = Actors.find(aActorFormId); actor != Actors.end())
     {
         actor->second.EquipmentNeedsReset = false;
         ++actor->second.EquipmentResets;
@@ -142,7 +142,7 @@ void FakeEngine::ActorResetEquipment(uint32_t aActorFormId, const MagicEquipment
 
 void FakeEngine::ActorEquipItem(uint32_t aActorFormId, uint32_t aItemFormId, uint32_t aEquipSlotFormId, int32_t) noexcept
 {
-    ScopedEquipOverride _;
+    const ScopedEquipOverride _;
     Equip(aActorFormId, aItemFormId, aEquipSlotFormId);
     // Ours forces the equip (abForceEquip): 16066 marks the worn list cannot wear.
     if (const auto actor = Actors.find(aActorFormId); actor != Actors.end() &&
@@ -157,7 +157,7 @@ void FakeEngine::ActorWearStack(uint32_t aActorFormId, const Inventory::Entry& a
     if (cActor == Actors.end() || std::ranges::none_of(cActor->second.Items.Entries, [&](const auto& acEntry) {
             return acEntry.BaseId == acStack.BaseId && acEntry.ExtraName == acStack.ExtraName && acEntry.Count > 0; }))
         return;
-    ScopedEquipOverride _;
+    const ScopedEquipOverride _;
     Equip(aActorFormId, cItem, 0);
     for (auto& entry : cActor->second.Items.Entries)
         if (entry.BaseId == acStack.BaseId)
@@ -166,7 +166,7 @@ void FakeEngine::ActorWearStack(uint32_t aActorFormId, const Inventory::Entry& a
 
 void FakeEngine::ActorUnequipItem(uint32_t aActorFormId, uint32_t aItemFormId, uint32_t aEquipSlotFormId, int32_t) noexcept
 {
-    ScopedEquipOverride _;
+    const ScopedEquipOverride _;
     Unequip(aActorFormId, aItemFormId, aEquipSlotFormId);
 }
 
@@ -191,7 +191,7 @@ void FakeEngine::Equip(uint32_t aActor, uint32_t aItem, uint32_t aSlot)
         World::Get().GetRunner().Trigger(
             EquipmentChangeEvent{.ActorId = aActor, .ItemId = aItem, .EquipSlotId = aSlot, .Count = 1});
 
-    ScopedUnequipOverride _;
+    const ScopedUnequipOverride _;
     const bool cWeapon = cForm->second.Type == kWeapon;
     // A torch's slot is always LeftHand (17619), so 38001 marks it worn left; a two-hander's BothHands, worn right.
     const bool cLeft = (cWeapon && aSlot == kLeftHand && !cForm->second.TwoHanded) || cForm->second.Type == kLight;
@@ -378,13 +378,16 @@ void FakeEngine::LosesItem(uint32_t aActor, uint32_t aItem, int32_t aCount)
             World::Get().GetRunner().Trigger(InventoryChangeEvent(aActor, cChange));
 }
 
+namespace
+{
 // A stack with its own list: extra data (worn marks aside), or a quest alias's (HasQuestObjectAlias).
-static bool Listed(Inventory::Entry aEntry)
+bool Listed(Inventory::Entry aEntry)
 {
     const bool cQuest = aEntry.IsQuestItem;
     aEntry.ExtraWorn = aEntry.ExtraWornLeft = aEntry.IsQuestItem = false;
     return cQuest || aEntry.ContainsExtraData();
 }
+} // namespace
 
 // What the engine's GetInventory lists of the item: its stacks, the loose ones (a base container's too) as one.
 std::vector<Inventory::Entry> FakeEngine::StacksOf(uint32_t aActor, uint32_t aItem) const
@@ -437,7 +440,8 @@ void FakeEngine::RemovesUnlisted(uint32_t aActor, uint32_t aItem, int32_t aCount
             }
             const int32_t cTaken = std::min(rest, it->Count);
             rest -= cTaken;
-            if ((it->Count -= cTaken) > 0)
+            it->Count -= cTaken;
+            if (it->Count > 0)
                 ++it;
             else
             {
@@ -495,7 +499,7 @@ void FakeEngine::Drops(uint32_t aActor, uint32_t aItem, int32_t aCount)
         Inventory::Entry item = cStacks.front();
         item.Count = -aCount;
         World::Get().GetRunner().Trigger(InventoryChangeEvent(aActor, item, true));
-        ScopedInventoryOverride _;
+        const ScopedInventoryOverride _;
         AddEntry(aActor, item);
         return;
     }
@@ -503,7 +507,7 @@ void FakeEngine::Drops(uint32_t aActor, uint32_t aItem, int32_t aCount)
     item.BaseId = ServerId(aItem);
     item.Count = -aCount;
     World::Get().GetRunner().Trigger(InventoryChangeEvent(aActor, item, true));
-    ScopedInventoryOverride _;
+    const ScopedInventoryOverride _;
     AddItems(aActor, aItem, -aCount);
 }
 
@@ -513,7 +517,7 @@ uint32_t FakeEngine::DropsInWorld(const Inventory::Entry& acItem)
     removed.Count = -acItem.Count;
     World::Get().GetRunner().Trigger(InventoryChangeEvent(kPlayer, removed, true));
     {
-        ScopedInventoryOverride _;
+        const ScopedInventoryOverride _;
         AddEntry(kPlayer, removed);
     }
     const uint32_t cId = PlaceLoose(Actors.at(kPlayer).Cell, acItem);
@@ -562,7 +566,7 @@ void FakeEngine::PicksUp(uint32_t aObject)
     arrival.AliasHeld = cAliasHeld;
     World::Get().GetRunner().Trigger(std::move(arrival));
     {
-        ScopedInventoryOverride _;
+        const ScopedInventoryOverride _;
         AddEntry(kPlayer, cItem);
     }
     if (!IsGuest)
@@ -617,11 +621,11 @@ std::optional<Inventory::Entry> FakeEngine::TakeLoose(const GameId& acObject)
     const auto it = acObject.ModId == ObjectChange::kCreatedModId ? Loose.find(cId) : Loose.end();
     if (it == Loose.end())
         return std::nullopt;
-    const Inventory::Entry cItem = it->second.Item;
+    Inventory::Entry item = it->second.Item;
     Loose.erase(it);
     m_freedTemporary.insert(cId);
     RecordCreated(cId);
-    return cItem;
+    return item;
 }
 
 bool FakeEngine::TakeQuestObject(const GameId& acObject)
@@ -651,7 +655,8 @@ std::optional<GameId> FakeEngine::DropsPartyItem(const Inventory::Entry& acItem,
         return std::nullopt;
     Inventory::Entry dropped = *it;
     dropped.Count = std::min(std::abs(acItem.Count), it->Count);
-    if ((it->Count -= dropped.Count) <= 0)
+    it->Count -= dropped.Count;
+    if (it->Count <= 0)
         entries.erase(it);
     const uint32_t cId = PlaceLoose(Actors.at(aCopy).Cell, dropped);
     if (cAlias != AliasStacks.end())
@@ -715,7 +720,7 @@ void FakeEngine::MovesStack(uint32_t aFrom, uint32_t aTo, uint32_t aItem, int32_
             it->Count -= aCount;
             std::erase_if(stacks, [](const auto& acStack) { return acStack.Count <= 0; });
         }
-        ScopedInventoryOverride _;
+        const ScopedInventoryOverride _;
         SetItems(aFrom, aItem, cRef->second.Items[aItem] - aCount, stacks);
     }
     else
@@ -733,7 +738,7 @@ void FakeEngine::MovesStack(uint32_t aFrom, uint32_t aTo, uint32_t aItem, int32_
         World::Get().GetRunner().Trigger(std::move(arrival));
     }
     {
-        ScopedInventoryOverride _;
+        const ScopedInventoryOverride _;
         AddEntry(aTo, stack);
     }
     // OnContainerChanged reaches the alias's script, which runs where the world is decided.
@@ -779,7 +784,7 @@ void FakeEngine::Improves(uint32_t aActor, const Inventory::Entry& acStack, cons
     if (--it->Count <= 0)
         entries.erase(it);
     {
-        ScopedInventoryOverride _;
+        const ScopedInventoryOverride _;
         AddEntry(aActor, improved);
     }
     // Our hooks on 16145 / 16146: the stacks' difference raised as item changes.
@@ -905,7 +910,7 @@ void FakeEngine::AddOrRemoveStack(uint32_t aObjectFormId, const Inventory::Entry
     AddEntry(aObjectFormId, aItem);
     if (aItem.Count > 0 && aItem.IsWorn())
     {
-        ScopedEquipOverride _;
+        const ScopedEquipOverride _;
         Equip(aObjectFormId, cItem, aItem.ExtraWornLeft ? kLeftHand : kRightHand);
     }
 }
@@ -946,7 +951,7 @@ void FakeEngine::SetActorFactions(uint32_t aFormId, const ::Factions& acFactions
     auto& factions = Factions[aFormId];
     factions.clear();
     for (const auto& cFaction : acFactions.ExtraFactions)
-        factions[cFaction.Id.BaseId] = cFaction.Rank;
+        factions[cFaction.Id.BaseId] = cFaction.Rank; // NOLINT(bugprone-signed-char-misuse): a rank is a signed number, its sign kept
 }
 
 void FakeEngine::SetCopyActorStateFlags(uint32_t aFormId, uint32_t aFlags1, uint32_t aFlags2) noexcept

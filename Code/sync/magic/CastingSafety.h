@@ -1,5 +1,7 @@
 #pragma once
 
+#include <utility>
+
 // Null-safe steps of the casting hooks (ActorMagicCaster, MagicTarget, Projectile).
 namespace CastingSafety
 {
@@ -18,8 +20,8 @@ template <class Handle, class Resolve, class Notify>
 Handle* WithProjectile(Handle* apResult, Resolve&& aResolve, Notify&& aNotify)
 {
     if (apResult)
-        if (auto* pProjectile = aResolve(apResult->handle.iBits))
-            aNotify(pProjectile);
+        if (auto* pProjectile = std::forward<Resolve>(aResolve)(apResult->handle.iBits))
+            std::forward<Notify>(aNotify)(pProjectile);
     return apResult;
 }
 } // namespace CastingSafety

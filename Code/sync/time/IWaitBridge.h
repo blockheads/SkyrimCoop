@@ -20,7 +20,7 @@ class IWaitBridge
     // Opens the menu for a shared rest; the driver (the host) runs the countdown, the others follow it.
     virtual bool Prepare(uint32_t aHours, bool aSleeping, bool aDriver) noexcept = 0;
     // The menu is up and pausing the game.
-    virtual bool IsReady() const noexcept = 0;
+    [[nodiscard]] virtual bool IsReady() const noexcept = 0;
     // Starts the native wait or sleep (the menu's OK).
     virtual void Begin() noexcept = 0;
     // A follower's native step down to the host's remaining seconds.

@@ -1,6 +1,7 @@
 target("UiModels")
     set_kind("static")
     set_group("UI")
+    add_rules("coop.strict")
     add_files("*.cpp")
     add_headerfiles("*.h")
     add_includedirs("..", {public = true})

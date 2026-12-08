@@ -46,7 +46,8 @@ std::vector<uint32_t> SystemQuestList::All() noexcept
 {
     std::scoped_lock _{m_lock};
     std::vector<uint32_t> quests;
-    for (const auto& [cQuest, cGlobals] : m_quests)
+    quests.reserve(m_quests.size());
+for (const auto& [cQuest, cGlobals] : m_quests)
         quests.push_back(cQuest);
     return quests;
 }

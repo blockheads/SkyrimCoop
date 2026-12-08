@@ -11,6 +11,8 @@
 #include <Havok/Raycast.h>
 
 #include <cmath>
+#include <Functions/Actor.h>
+#include <Functions/Graphics.h>
 
 namespace TestHarness::EngineCalls
 {
@@ -40,9 +42,9 @@ std::optional<CombatRead> ReadCombat(uint32_t aActorId)
         return pRef ? pRef->formID : 0;
     };
     read.ActorTarget = form(pActor->combatHandle);
-    const auto* pTarget = pActor->GetCombatTarget();
-    read.PapyrusTarget = pTarget ? pTarget->formID : 0;
-    auto* pController = pActor->pCombatController;
+    const auto* pPapyrusTarget = pActor->GetCombatTarget();
+    read.PapyrusTarget = pPapyrusTarget ? pPapyrusTarget->formID : 0;
+    const auto* pController = pActor->pCombatController;
     if (!pController)
         return read;
     read.ControllerTarget = form(pController->targetHandle);
@@ -53,15 +55,12 @@ std::optional<CombatRead> ReadCombat(uint32_t aActorId)
     read.Areas = pController->areas.length;
     if (auto* pTarget = Cast<Actor>(TESObjectREFR::GetByHandle(pController->targetHandle)))
     {
-        using TPredicted = void(Actor*, float, float*);
-        POINTER_SKYRIMSE(TPredicted, s_predicted, 47309);
+        ENGINE_FUNCTION(s_predicted, 47309);
         read.TargetPosition = {pTarget->position.x, pTarget->position.y, pTarget->position.z};
         s_predicted.Get()(pTarget, 0.5f, read.TargetPredicted.data());
-        using TMargin = void(Actor*, Actor*, float*, float*);
-        POINTER_SKYRIMSE(TMargin, s_margin, 50643);
+        ENGINE_FUNCTION(s_margin, 50643);
         s_margin.Get()(pActor, pTarget, &read.Margin, &read.MarginMax);
-        using TReach = float(Actor*, Actor*);
-        POINTER_SKYRIMSE(TReach, s_reach, 47336);
+        ENGINE_FUNCTION(s_reach, 47336);
         read.TargetReach = s_reach.Get()(pTarget, pActor);
         if (auto* pMover = reinterpret_cast<MovementController*>(pTarget->movementDrivenControl))
         {
@@ -107,7 +106,7 @@ std::optional<CombatRead> ReadCombat(uint32_t aActorId)
         return read;
     std::vector<CombatCandidateRead> handles;
     {
-        BSReadLockGuard guard(pGroup->lock);
+        const BSReadLockGuard guard(pGroup->lock);
         for (const auto& cTarget : pGroup->targets)
             handles.push_back({cTarget.targetHandle, cTarget.detectLevel, cTarget.attackerCount,
                                uint16_t(cTarget.flags), cTarget.stealthPoints});
@@ -122,10 +121,8 @@ std::optional<CombatRead> ReadCombat(uint32_t aActorId)
             candidate.ClearPath = GameRaycast::HasClearPath(pActor, pTarget);
             candidate.Invisible = pTarget->GetActorValue(ActorValueInfo::kInvisibility) > 0;
             candidate.Sneaking = pTarget->actorState.IsSneaking();
-            using TLight = float(Actor*);
-            POINTER_SKYRIMSE(TLight, s_light, 37775);
-            using TProcessLight = float(void*);
-            POINTER_SKYRIMSE(TProcessLight, s_processLight, 39509);
+            ENGINE_FUNCTION(s_light, 37775);
+            ENGINE_FUNCTION(s_processLight, 39509);
             candidate.Light = s_light.Get()(pTarget);
             candidate.RawLight = pTarget->currentProcess ? s_processLight.Get()(pTarget->currentProcess) : -1.f;
         }
@@ -140,18 +137,12 @@ std::optional<SightRead> ReadSight(uint32_t aDetectorId, uint32_t aTargetId)
     auto* pTarget = Cast<Actor>(TESForm::GetById(aTargetId));
     if (!pDetector || !pTarget || !pDetector->currentProcess || !pTarget->currentProcess)
         return {};
-    using TCalculateLos = uint32_t(Actor*, Actor*, float);
-    using TLosLocation = float*(Actor*, float*, uint32_t);
-    using TLosToPoint = NiAVObject*(Actor*, const float*, float*, float);
-    using TAngle = float(Actor*, const float*);
-    using TFindRef = TESObjectREFR*(NiAVObject*);
-    using TDetection = void(Actor*, Actor*, int32_t*, bool*, bool*, uint32_t*, float*, float*, float*, float*);
-    POINTER_SKYRIMSE(TCalculateLos, s_calculateLos, 37768);
-    POINTER_SKYRIMSE(TLosLocation, s_losLocation, 37771);
-    POINTER_SKYRIMSE(TLosToPoint, s_losToPoint, 37770);
-    POINTER_SKYRIMSE(TAngle, s_angle, 37773);
-    POINTER_SKYRIMSE(TFindRef, s_findRef, 19750);
-    POINTER_SKYRIMSE(TDetection, s_detection, 37774);
+    ENGINE_FUNCTION(s_calculateLos, 37768);
+    ENGINE_FUNCTION(s_losLocation, 37771);
+    ENGINE_FUNCTION(s_losToPoint, 37770);
+    ENGINE_FUNCTION(s_angle, 37773);
+    ENGINE_FUNCTION(s_findRef, 19750);
+    ENGINE_FUNCTION(s_detection, 37774);
     struct FloatSetting
     {
         void* pVtable;

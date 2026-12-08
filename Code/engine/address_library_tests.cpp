@@ -23,7 +23,7 @@ std::string Library(int32_t aFormat, const std::array<int, 4>& acVersion)
         Write(out, module);
         Write(out, uint64_t{8});
         Write(out, uint32_t{5});
-        for (uint32_t offset : {0u, 0x1000u, 0u, 0x2000u, 0x1000u}) Write(out, offset);
+        for (const uint32_t offset : {0u, 0x1000u, 0u, 0x2000u, 0x1000u}) Write(out, offset);
     }
     else
     {

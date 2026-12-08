@@ -116,8 +116,12 @@ void CrimeService::ApplyConfiscations() noexcept
     // A given-back's owner NPC may still be spawning here (CharacterService defers spawns while loading).
     std::erase_if(m_confiscations, [this](const CrimeConfiscation& acDue) {
         CrimeConfiscation due = acDue;
-        if (due.ToActor && !(due.ToActor = Utils::GetFormIdBySessionId(acDue.ToActor)))
-            return false;
+        if (due.ToActor)
+        {
+            due.ToActor = Utils::GetFormIdBySessionId(acDue.ToActor);
+            if (!due.ToActor)
+                return false;
+        }
         if (due.Owner)
             GiveBack(due);
         else
@@ -154,7 +158,7 @@ void CrimeService::OnUpdate(const UpdateEvent& acEvent) noexcept
     if (role == ICrimeBridge::Role::Host)
     {
         std::vector<uint32_t> copies;
-        for (auto entity : m_world.view<RemoteComponent, PlayerComponent, FormIdComponent>())
+        for (const auto entity : m_world.view<RemoteComponent, PlayerComponent, FormIdComponent>())
             copies.push_back(m_world.get<FormIdComponent>(entity).Id);
         m_bridge.UpdatePlayers(copies);
         EndFinedFights(); // the host's own fine

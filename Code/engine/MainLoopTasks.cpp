@@ -3,6 +3,7 @@
 #include <core/TaskQueue.h>
 
 #include <utility>
+#include <ScopedSet.h>
 
 namespace MainLoopTasks
 {
@@ -32,8 +33,7 @@ bool RunOrQueue(std::function<bool()> aTask) noexcept
 
 void Run() noexcept
 {
-    const bool cWasRunning = std::exchange(t_running, true);
+    const ScopedSet cRunning(t_running, true);
     Tasks().Drain();
-    t_running = cWasRunning;
 }
 } // namespace MainLoopTasks

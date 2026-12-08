@@ -1,6 +1,7 @@
 #pragma once
 
 #include <characters/Lease.h>
+#include <core/OwnedActor.h>
 #include <core/Listen.h>
 #include <Structs/CharacterMessages.h>
 

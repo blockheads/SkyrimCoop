@@ -370,7 +370,7 @@ SCENARIO("A guest's player moves evenly on the host's game though its clock runs
     constexpr double cFrameMs = 1000.0 / 60.0;
     constexpr uint64_t cAheadMs = 60;
     host.FrameMs = guest.FrameMs = cFrameMs;
-    auto& clock = const_cast<Net::SynchronizedClock&>(party.Guest().GetTransport().GetClock());
+    auto& clock = const_cast<Net::SynchronizedClock&>(party.Guest().GetTransport().GetClock()); // NOLINT(cppcoreguidelines-pro-type-const-cast): the test drives the guest's clock; production exposes it const only
 
     const auto cStart = GameClock::Now();
     const float cFrom = guest.Actors.at(FakeEngine::kPlayer).Position[0];
@@ -511,7 +511,7 @@ SCENARIO("A refreshed spawn drops a copy's guess and correction with its points"
     // (copy-clock.md, "Measuring smoothness").
     Party party(1, SmokeWorld);
     auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
+    const auto& guest = Party::Engine(party.Guest());
     uint32_t wolf = 0;
     party.As(party.Host(), [&] { wolf = host.LoadNpc(0x23ABE, 0x31D2E, {}); });
     const uint32_t cCopy = OneCopy(party, guest, 0x23ABE, "the wolf's copy appears");
@@ -596,7 +596,7 @@ SCENARIO("A walking player's copy shows a pose that moves on every frame, howeve
         party.Until([&] { return party.Guest().GetGraphStreams().OnStream(cCopy) && party.Guest().GetGraphStreams().UpdateIndex(cCopy); },
                     "the copy starts on its owner's stream");
         // Each game's frames drawn apart (one seed: the same run each time).
-        std::mt19937 random(23);
+        std::mt19937 random(23); // NOLINT(bugprone-random-generator-seed): a fixed seed replays the same run
         std::uniform_real_distribution<double> hostLength(aHostFrom, aHostTo), guestLength(aGuestFrom, aGuestTo);
         const auto cStart = GameClock::Now();
         double hostAt = 0.0, guestAt = 0.0, hostMs = hostLength(random), guestMs = guestLength(random);
@@ -607,7 +607,7 @@ SCENARIO("A walking player's copy shows a pose that moves on every frame, howeve
         {
             const bool cHost = hostAt + hostMs <= guestAt + guestMs;
             double& at = cHost ? hostAt : guestAt;
-            double& ms = cHost ? hostMs : guestMs;
+            const double& ms = cHost ? hostMs : guestMs;
             at += ms;
             (cHost ? host : guest).FrameMs = ms;
             party.FrameAt(cStart, at, cHost ? &party.Host() : &party.Guest());

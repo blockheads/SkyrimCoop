@@ -57,7 +57,7 @@ template <size_t... I> void HookCallSites(std::index_sequence<I...>)
 }
 
 Hooks::Initializer s_headHooks(
-    []()
+    []
     {
         const HookGate cGate(__FILE__);
         HookCallSites(std::make_index_sequence<std::size(cCallSites)>());

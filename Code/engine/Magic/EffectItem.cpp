@@ -15,16 +15,6 @@ bool EffectItem::IsSlowEffect() const noexcept
     return pEffectSetting->eArchetype == EffectArchetypes::ArchetypeID::kSlowTime;
 }
 
-bool EffectItem::IsWerewolfEffect() const noexcept
-{
-    return pEffectSetting->eArchetype == EffectArchetypes::ArchetypeID::kWerewolf;
-}
-
-bool EffectItem::IsVampireLordEffect() const noexcept
-{
-    return pEffectSetting->eArchetype == EffectArchetypes::ArchetypeID::kVampireLord;
-}
-
 bool EffectItem::IsNightVisionEffect() const noexcept
 {
     BGSKeyword* pMagicNightEye = Cast<BGSKeyword>(TESForm::GetById(0xad7c6));

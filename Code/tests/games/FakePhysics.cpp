@@ -62,7 +62,7 @@ float FakeEngine::HeadingOf(const glm::quat& acRotation) noexcept
 glm::vec3 FakeEngine::StandingPose(uint32_t aFormId, uint8_t aIndex) const
 {
     const auto& cActor = Actors.at(aFormId);
-    return {cActor.Position[0], cActor.Position[1], cActor.Position[2] + 40.f + 20.f * aIndex};
+    return {cActor.Position[0], cActor.Position[1], cActor.Position[2] + 40.f + 20.f * static_cast<float>(aIndex)};
 }
 
 uint8_t FakeEngine::KnockStateOf(uint32_t aFormId) const
@@ -279,7 +279,7 @@ void FakeEngine::Knock(const BodyKey& acKey, const glm::vec3& acVelocity, const 
 
 void FakeEngine::Swing(const BodyKey& acKey, const glm::vec3& acImpulse)
 {
-    Body& body = Bodies.at(acKey);
+    const Body& body = Bodies.at(acKey);
     // A keyframed body (played on the host's frames) has no mass: 38628 scales its impulse to 0, nothing moves.
     if (body.Held)
         return;
@@ -787,7 +787,7 @@ std::optional<IBodyReads::Reference> FakeEngine::ReadReference(uint32_t aFormId,
             body.Awake = false;
         if (reference.Bodies.size() <= cKey.Index)
             reference.Bodies.resize(cKey.Index + 1);
-        BodyRead read{.Position = body.Flight.Body.Position, .Rotation = body.Flight.Body.Rotation,
+        const BodyRead read{.Position = body.Flight.Body.Position, .Rotation = body.Flight.Body.Rotation,
                       .LinearVelocity = body.Flight.Body.LinearVelocity, .AngularVelocity = body.Flight.Body.AngularVelocity,
                       .Dynamic = !body.Held && !body.ScriptKeyframed, .Active = body.Awake && (cRising || !body.Flight.Resting || body.KeptAwake || cRestStep)};
         reference.Bodies[cKey.Index] = IBodyReads::Body{.Read = read};

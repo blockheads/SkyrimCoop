@@ -53,12 +53,12 @@ std::optional<uint8_t> EffectIndex(const ActiveEffect& acEffect) noexcept
     return std::nullopt;
 }
 
-void ReadFavoriteItems(PlayerCharacter& aPlayer, PlayerOwnState& aState) noexcept
+void ReadFavoriteItems(const PlayerCharacter& aPlayer, PlayerOwnState& aState) noexcept
 {
-    auto* pChanges = aPlayer.GetContainerChanges();
+    const auto* pChanges = aPlayer.GetContainerChanges();
     if (!pChanges || !pChanges->entries)
         return;
-    for (auto* pEntry : *pChanges->entries)
+    for (const auto* pEntry : *pChanges->entries)
         if (pEntry && pEntry->form && pEntry->dataList)
             for (ExtraDataList* pList : *pEntry->dataList)
                 if (const auto* cpHotkey = pList ? static_cast<const ExtraHotkey*>(pList->GetByType(ExtraDataType::Hotkey)) : nullptr)
@@ -66,7 +66,7 @@ void ReadFavoriteItems(PlayerCharacter& aPlayer, PlayerOwnState& aState) noexcep
                     PlayerOwnState::FavoriteItem item{};
                     item.Stack.BaseId = ItemId(pEntry->form->formID).value_or(GameId{});
                     {
-                        ScopedExtraDataOverride _;
+                        const ScopedExtraDataOverride _;
                         TESObjectREFR::GetItemFromExtraData(item.Stack, pList);
                     }
                     item.Hotkey = cpHotkey->hotkey;
@@ -75,7 +75,7 @@ void ReadFavoriteItems(PlayerCharacter& aPlayer, PlayerOwnState& aState) noexcep
 }
 
 // The entry's favorited list still unbound that holds the plain stack acStack names (no extra data of its own).
-ExtraDataList* PlainFavorite(ExtraContainerChanges::Entry& aEntry, const Inventory::Entry& acStack) noexcept
+ExtraDataList* PlainFavorite(const ExtraContainerChanges::Entry& aEntry, const Inventory::Entry& acStack) noexcept
 {
     if (!aEntry.dataList)
         return nullptr;
@@ -86,7 +86,7 @@ ExtraDataList* PlainFavorite(ExtraContainerChanges::Entry& aEntry, const Invento
             Inventory::Entry carried{};
             carried.BaseId = acStack.BaseId;
             {
-                ScopedExtraDataOverride _;
+                const ScopedExtraDataOverride _;
                 TESObjectREFR::GetItemFromExtraData(carried, pList);
             }
             if (ItemChanges::FindStack({carried}, acStack))

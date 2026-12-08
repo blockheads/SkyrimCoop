@@ -2,6 +2,7 @@
 
 #include <Memory.h>
 #include <BSIntrusiveRefCounted.h>
+#include <NoCopyMove.h>
 #include <iterator>
 #include <cstddef>
 #include <vector>
@@ -9,16 +10,11 @@
 
 template <class T> struct GameArray
 {
-    T* data;
-    alignas(sizeof(void*)) uint32_t capacity; // Might be size_t
-    alignas(sizeof(void*)) uint32_t length;   // Might be size_t
+    T* data{nullptr};
+    alignas(sizeof(void*)) uint32_t capacity{}; // Might be size_t
+    alignas(sizeof(void*)) uint32_t length{0};   // Might be size_t
 
-    GameArray()
-        : data{nullptr}
-        , capacity{}
-        , length{0}
-    {
-    }
+    GameArray() = default;
     ~GameArray() = default;
 
     T& operator[](uint32_t aIndex) { return data[aIndex]; }
@@ -35,7 +31,7 @@ template <class T> struct GameArray
         using pointer = T*;
         using reference = const T&;
 
-        Iterator(T* apEntry)
+        explicit Iterator(T* apEntry)
             : m_pEntry(apEntry)
         {
         }
@@ -58,7 +54,7 @@ template <class T> struct GameArray
 
     struct ConstIterator
     {
-        ConstIterator(const T* apEntry)
+        explicit ConstIterator(const T* apEntry)
             : m_pEntry(apEntry)
         {}
         ConstIterator operator++()
@@ -73,11 +69,11 @@ template <class T> struct GameArray
         const T* m_pEntry;
     };
 
-    ConstIterator begin() const { return ConstIterator(&data[0]); }
+    [[nodiscard]] ConstIterator begin() const { return ConstIterator(&data[0]); }
 
-    ConstIterator end() const { return ConstIterator(&data[length]); }
+    [[nodiscard]] ConstIterator end() const { return ConstIterator(&data[length]); }
 
-    inline bool Empty() const noexcept { return length == 0; }
+    [[nodiscard]] bool Empty() const noexcept { return length == 0; }
 };
 
 template <class T> void GameArray<T>::Resize(size_t aLength) noexcept
@@ -111,7 +107,7 @@ template <class T> struct BSTSmallArray
         if (capacity >= 0)
             pData = data;
 
-        return pData[aIndex];
+        return pData[aIndex]; // NOLINT(clang-analyzer-security.ArrayBound): inline storage
     }
 
     // Replaces the items; the capacity's top bit says they sit inline (one pointer, CommonLib BSTSmallArrayHeapAllocator<8>).
@@ -145,8 +141,8 @@ template <class T> struct GameList
 
     Entry entry;
 
-    inline bool Empty() const noexcept { return entry.data == nullptr; }
-    inline size_t Size() const noexcept
+    [[nodiscard]] bool Empty() const noexcept { return entry.data == nullptr; }
+    [[nodiscard]] size_t Size() const noexcept
     {
         if (entry.data == nullptr)
             return 0ULL;
@@ -161,7 +157,7 @@ template <class T> struct GameList
     // Range for loop compatibility
     struct Iterator
     {
-        Iterator(Entry* apEntry)
+        explicit Iterator(Entry* apEntry)
             : m_pEntry(apEntry)
         {
         }
@@ -216,7 +212,7 @@ struct NiPoint3 : glm::vec3
         : glm::vec3()
     {
     }
-    NiPoint3(const glm::vec3& acRhs)
+    explicit NiPoint3(const glm::vec3& acRhs)
         : glm::vec3(acRhs)
     {
     }
@@ -265,6 +261,7 @@ struct BSReadLockGuard
 {
     explicit BSReadLockGuard(BSReadWriteLock& aLock) : m_lock(aLock) { m_lock.LockForRead(); }
     ~BSReadLockGuard() { m_lock.UnlockForRead(); }
+    NO_COPY_MOVE(BSReadLockGuard);
 
 private:
     BSReadWriteLock& m_lock;
@@ -274,6 +271,7 @@ struct BSWriteLockGuard
 {
     explicit BSWriteLockGuard(BSReadWriteLock& aLock) : m_lock(aLock) { m_lock.LockForWrite(); }
     ~BSWriteLockGuard() { m_lock.UnlockForWrite(); }
+    NO_COPY_MOVE(BSWriteLockGuard);
 
 private:
     BSReadWriteLock& m_lock;
@@ -281,12 +279,13 @@ private:
 
 template <class T> struct BSScopedLock
 {
-    BSScopedLock(T& aLock)
+    explicit BSScopedLock(T& aLock)
         : m_lock(aLock)
     {
         m_lock.Lock();
     }
     ~BSScopedLock() { m_lock.Unlock(); }
+    NO_COPY_MOVE(BSScopedLock);
 
 private:
     T& m_lock;
@@ -299,7 +298,7 @@ template <class T> struct GamePtr
     {
     }
 
-    GamePtr(T* apPointer)
+    GamePtr(T* apPointer) // NOLINT(misc-explicit-constructor,google-explicit-constructor): takes the pointer it holds
         : m_pPointer(apPointer)
     {
         if (m_pPointer)
@@ -313,10 +312,13 @@ template <class T> struct GamePtr
             m_pPointer->handleRefObject.IncRef();
     }
 
-    GamePtr(GamePtr<T>&& aRhs) { std::swap(m_pPointer, aRhs.m_pPointer); }
+    GamePtr(GamePtr<T>&& aRhs)  noexcept { std::swap(m_pPointer, aRhs.m_pPointer); }
 
     GamePtr& operator=(const GamePtr<T>& acRhs)
     {
+        if (this == &acRhs)
+            return *this;
+
         Release();
 
         m_pPointer = acRhs.m_pPointer;
@@ -340,7 +342,7 @@ template <class T> struct GamePtr
     }
 
     GamePtr& operator=(GamePtr<T>&& aRhs)
-    {
+ noexcept     {
         std::swap(m_pPointer, aRhs.m_pPointer);
 
         return *this;
@@ -350,7 +352,7 @@ template <class T> struct GamePtr
 
     T* operator*() { return m_pPointer; }
 
-    operator T*() { return m_pPointer; }
+    operator T*() { return m_pPointer; } // NOLINT(misc-explicit-constructor,google-explicit-constructor): the pointer it holds
 
     ~GamePtr() { Release(); }
 
@@ -380,7 +382,7 @@ template <class T, class THandle = BSUntypedPointerHandle<>> struct BSPointerHan
 {
     BSPointerHandle() = default;
 
-    operator bool() const { return handle.iBits != 0; }
+    explicit operator bool() const { return handle.iBits != 0; }
 
     THandle handle{};
 };

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <RTTI.h>
 #include <VersionDb.h>
+#include <Functions/Core.h>
 
 TES* TES::Get() noexcept
 {
@@ -38,10 +39,10 @@ std::vector<uint32_t> ProcessLists::GetPlayingVisualFormIds(uint32_t aRefHandle)
 {
     std::vector<uint32_t> result;
     {
-        BSScopedLock<BSRecursiveLock> _(magicEffectsLock);
+        const BSScopedLock<BSRecursiveLock> _(magicEffectsLock);
         for (uint32_t i = 0; magicEffects.data && i < magicEffects.length; ++i)
         {
-            auto* pEffect = Cast<ReferenceEffect>(magicEffects[i]);
+            const auto* pEffect = Cast<ReferenceEffect>(magicEffects[i]);
             if (!pEffect || pEffect->hTarget != aRefHandle || pEffect->bFinished)
                 continue;
             const TESForm* pForm = nullptr;
@@ -62,10 +63,10 @@ std::vector<uint32_t> ProcessLists::GetDrawnEffectIds(uint32_t aRefHandle) noexc
 {
     std::vector<uint32_t> result;
     {
-        BSScopedLock<BSRecursiveLock> _(magicEffectsLock);
+        const BSScopedLock<BSRecursiveLock> _(magicEffectsLock);
         for (uint32_t i = 0; magicEffects.data && i < magicEffects.length; ++i)
         {
-            auto* pEffect = Cast<ReferenceEffect>(magicEffects[i]);
+            const auto* pEffect = Cast<ReferenceEffect>(magicEffects[i]);
             if (!pEffect || pEffect->hTarget != aRefHandle || pEffect->bFinished)
                 continue;
             // The controller only as a key: its effect may be stopping on a job thread (DrawnEffects.h).
@@ -80,36 +81,31 @@ std::vector<uint32_t> ProcessLists::GetDrawnEffectIds(uint32_t aRefHandle) noexc
 
 void ProcessLists::StopEffectShader(TESObjectREFR* apRef, TESForm* apEffectShader) noexcept
 {
-    using TStop = void(ProcessLists*, TESObjectREFR*, TESForm*);
-    POINTER_SKYRIMSE(TStop, s_stopEffectShader, 41395);
+    ENGINE_FUNCTION(s_stopEffectShader, 41395);
     s_stopEffectShader(this, apRef, apEffectShader);
 }
 
 void ProcessLists::StopCombatAndAlarmOnActor(Actor* apActor, bool aNotAlarm) noexcept
 {
-    using TStop = void(ProcessLists*, Actor*, bool);
-    POINTER_SKYRIMSE(TStop, s_stop, 41340);
+    ENGINE_FUNCTION(s_stop, 41340);
     s_stop(this, apActor, aNotAlarm);
 }
 
 int32_t ProcessLists::RequestHighestDetectionLevelAgainstActor(Actor* apActor, uint32_t& aSeeing) noexcept
 {
-    using THighest = int32_t(ProcessLists*, Actor*, uint32_t&);
-    POINTER_SKYRIMSE(THighest, s_highest, 41408);
+    ENGINE_FUNCTION(s_highest, 41408);
     return s_highest(this, apActor, aSeeing);
 }
 
 bool ProcessLists::HasKnownCrime(TESObjectREFR* apVictim, TESObjectREFR* apCriminal, Actor* apWitness, uint32_t aType, int32_t aUnknown,
                                  int32_t aDay) noexcept
 {
-    using TKnownCrime = bool(ProcessLists*, TESObjectREFR*, TESObjectREFR*, Actor*, uint32_t, int32_t, int32_t);
-    POINTER_SKYRIMSE(TKnownCrime, s_knownCrime, 41354);
+    ENGINE_FUNCTION(s_knownCrime, 41354);
     return s_knownCrime(this, apVictim, apCriminal, apWitness, aType, aUnknown, aDay);
 }
 
 void ProcessLists::StopArtObject(TESObjectREFR* apRef, TESForm* apArtObject) noexcept
 {
-    using TStop = void(ProcessLists*, TESObjectREFR*, TESForm*);
-    POINTER_SKYRIMSE(TStop, s_stopArtObject, 41396);
+    ENGINE_FUNCTION(s_stopArtObject, 41396);
     s_stopArtObject(this, apRef, apArtObject);
 }

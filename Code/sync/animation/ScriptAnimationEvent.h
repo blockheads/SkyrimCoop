@@ -1,3 +1,5 @@
+#include <utility>
+
 #pragma once
 
 /**
@@ -7,8 +9,8 @@ struct ScriptAnimationEvent
 {
     ScriptAnimationEvent(uint32_t aFormID, std::string aAnimation, std::string aEventName)
         : FormID(aFormID)
-        , Animation(aAnimation)
-        , EventName(aEventName)
+        , Animation(std::move(aAnimation))
+        , EventName(std::move(aEventName))
     {
     }
 

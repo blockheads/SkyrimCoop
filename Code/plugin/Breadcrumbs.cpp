@@ -175,7 +175,7 @@ void Dump() noexcept
         for (const Entry& entry : channel.Recent)
             if (entry.Count && cNow - entry.LastMs <= cDumpedMs)
                 s_sorted[count++] = &entry;
-    std::sort(s_sorted.begin(), s_sorted.begin() + count, [](const Entry* a, const Entry* b) { return a->FirstMs < b->FirstMs; });
+    std::sort(s_sorted.begin(), s_sorted.begin() + static_cast<ptrdiff_t>(count), [](const Entry* a, const Entry* b) { return a->FirstMs < b->FirstMs; });
 
     spdlog::error("Last engine changes by our code and hooks that ran (in order of first call; ms before the crash: "
                   "first .. last, [last thread], what, form or object, detail, calls; each hook's last {}):", cPerChannel);
@@ -188,7 +188,7 @@ void Dump() noexcept
         {
             Describe(entry.Object, described, sizeof(described) - 6);
             if (described[0])
-                strcat(described, " (now)");
+                strcat_s(described, " (now)");
         }
         const char* pSubject = entry.Object && !entry.Described ? described : entry.Subject;
         if (entry.Object)

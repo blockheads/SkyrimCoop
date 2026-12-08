@@ -17,6 +17,10 @@
 #include <core/WorldGate.h>
 
 #include <atomic>
+#include <mutex>
+#include <ScopedSet.h>
+#include <Functions/AI.h>
+#include <Functions/Actor.h>
 
 namespace AiStateEvents
 {
@@ -88,7 +92,7 @@ DeathSink s_death;
 SceneSink s_scene;
 std::atomic<uint32_t> s_users{0};
 
-Hooks::Trampoline<void(CombatController*, Actor*)> RealSetCombatTarget;
+Hooks::TrampolineOf<33235> RealSetCombatTarget;
 
 // CombatController::SetTarget (33235), from Actor::UpdateCombat: writes Actor::currentCombatTarget (+0x104). A
 // switch inside a fight sends no TESCombatEvent (that is a combat state change).
@@ -99,7 +103,7 @@ void HookSetCombatTarget(CombatController* apController, Actor* apTarget)
         Raise(apController->GetAttacker());
 }
 
-Hooks::Trampoline<void(PlayerCharacter*, float)> RealUpdatePlayerInCombat;
+Hooks::TrampolineOf<41238> RealUpdatePlayerInCombat;
 
 std::mutex s_foesLock;
 std::vector<uint32_t> s_foes;
@@ -115,7 +119,7 @@ void HookUpdatePlayerInCombat(PlayerCharacter* apPlayer, float aDelta)
     auto foes = CopyCombatGroups::PlayerFoes(*apPlayer);
     bool foesChanged = false;
     {
-        const std::lock_guard cLock(s_foesLock);
+        std::lock_guard cLock(s_foesLock);
         foesChanged = foes != s_foes;
         if (foesChanged)
             s_foes = std::move(foes);
@@ -124,12 +128,12 @@ void HookUpdatePlayerInCombat(PlayerCharacter* apPlayer, float aDelta)
         Raise(apPlayer);
 }
 
-Hooks::Trampoline<void(CombatGroup*)> RealUpdateCombatGroup;
+Hooks::TrampolineOf<44703> RealUpdateCombatGroup;
 
 // Out of line: a lock order it starts stays ours on the checker's stacks (LockOrder::IgnoreFrames below).
 __declspec(noinline) static void RaiseTargetChanges(CombatGroup* apGroup)
 {
-    BSReadLockGuard lock(apGroup->lock);
+    const BSReadLockGuard lock(apGroup->lock);
     uint64_t hash = 0xCBF29CE484222325ull;
     for (const CombatTarget& cTarget : apGroup->targets)
         hash = (hash ^ cTarget.targetHandle) * 0x100000001B3ull;
@@ -156,18 +160,18 @@ void HookUpdateCombatGroup(CombatGroup* apGroup)
 // A copy's ProcessTracking is running on this thread.
 thread_local bool s_copyTracking = false;
 
-Hooks::Trampoline<void*(Actor*, Actor*, uint32_t)> RealDetectionStateOf;
+Hooks::TrampolineOf<37758> RealDetectionStateOf;
 
 // Actor__GetFreshDetectionStateOf (37758): the actor's fresh detection state of a target, null with none.
 // ProcessTracking asks it of this game's player and drops the look when it is not detected.
-void* HookDetectionStateOf(Actor* apActor, Actor* apTarget, uint32_t aPriority)
+CrimeEngine::DetectionState* HookDetectionStateOf(Actor* apActor, Actor* apTarget, uint32_t aPriority)
 {
     if (!DetectionRules::HeadTrackAsksDetection(s_copyTracking))
         return nullptr;
     return RealDetectionStateOf(apActor, apTarget, aPriority);
 }
 
-Hooks::Trampoline<void(Actor*, float, NiAVObject*)> RealProcessTracking;
+Hooks::TrampolineOf<38009> RealProcessTracking;
 
 // Actor::ProcessTracking (38009, vfunc 0x122, from Actor::UpdateAnimation, copies too): turns the head to the
 // highest set headtrack slot. The AI, packages and scripts set the slots (HighProcessData::SetHeadtrackTarget 39783)
@@ -185,9 +189,10 @@ void HookProcessTracking(Actor* apActor, float aDelta, NiAVObject* apObject)
         std::ranges::transform(seen, targets.begin(), [](const auto& acSlot) { return acSlot.load(std::memory_order_relaxed); });
         pHigh->SetHeadTrackTargets(targets);
     }
-    s_copyTracking = cCopy;
-    RealProcessTracking(apActor, aDelta, apObject);
-    s_copyTracking = false;
+    {
+        const ScopedSet cScope(s_copyTracking, cCopy);
+        RealProcessTracking(apActor, aDelta, apObject);
+    }
     if (cCopy)
         return;
     targets = pHigh->GetHeadTrackTargets();
@@ -199,7 +204,7 @@ void HookProcessTracking(Actor* apActor, float aDelta, NiAVObject* apObject)
 }
 
 // AIProcess::SetCommandingActor (39950): fired when Reanimate/Summon assigns or clears an actor's commander live.
-Hooks::Trampoline<int(AIProcess*, uint32_t*, Actor*, void*)> RealSetCommandingActor;
+Hooks::TrampolineOf<39950> RealSetCommandingActor;
 
 int HookSetCommandingActor(AIProcess* apThis, uint32_t* apCommanderHandle, Actor* apActor, void* apEffect)
 {
@@ -210,7 +215,7 @@ int HookSetCommandingActor(AIProcess* apThis, uint32_t* apCommanderHandle, Actor
 }
 
 Hooks::Initializer s_aiStateHooks(
-    []()
+    []
     {
         const HookGate cGate(__FILE__);
         HOOK_ID(33235, RealSetCombatTarget, HookSetCombatTarget);
@@ -226,7 +231,7 @@ Hooks::Initializer s_aiStateHooks(
 
 std::vector<uint32_t> PlayerFoes() noexcept
 {
-    const std::lock_guard cLock(s_foesLock);
+    std::lock_guard cLock(s_foesLock);
     return s_foes;
 }
 
@@ -245,14 +250,14 @@ void Start() noexcept
 void Stop() noexcept
 {
     auto* pEvents = EventDispatcherManager::Get();
-    if (!pEvents || !s_users || --s_users != 0)
+    if (!pEvents || !ReleaseUser(s_users))
         return;
     pEvents->packageEvent.UnRegisterSink(&s_package);
     pEvents->combatEvent.UnRegisterSink(&s_combat);
     pEvents->deathEvent.UnRegisterSink(&s_death);
     pEvents->sceneEvent.UnRegisterSink(&s_scene);
     pEvents->furnitureEvent.UnRegisterSink(&s_furniture);
-    const std::lock_guard cLock(s_foesLock);
+    std::lock_guard cLock(s_foesLock);
     s_foes.clear();
 }
 } // namespace AiStateEvents

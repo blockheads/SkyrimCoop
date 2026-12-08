@@ -14,7 +14,7 @@ static_assert(offsetof(AliasInstance, alias) == 0x8);
 // The quest aliases a reference or stack fills (CommonLibSSE-NG ExtraAliasInstanceArray): {quest, alias, data}*.
 struct ExtraAliasInstanceArray : BSExtraData
 {
-    inline static constexpr auto eExtraData = ExtraDataType::AliasInstanceArray;
+    static constexpr auto eExtraData = ExtraDataType::AliasInstanceArray;
 
     GameArray<void*> aliases;       // 10
     mutable BSReadWriteLock lock{}; // 28, written by 12719 and 12728

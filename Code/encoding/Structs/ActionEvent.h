@@ -21,11 +21,11 @@ struct ActionEvent
     uint32_t StateAfter1{0};
     uint32_t StateAfter2{0};
     uint32_t Type{0};
-    std::string EventName{};
-    std::string TargetEventName{};
+    std::string EventName;
+    std::string TargetEventName;
     uint32_t GraphRandom{0}; // the seed of its graph's picks (hkbBehaviorGraph's generator); 0: none read
     // The resulting graph for an unpaired action, used if a copy cannot take its event.
-    std::string GraphState{};
+    std::string GraphState;
 
     // Equal on the wire: ActorId aside.
     bool operator==(const ActionEvent& acRhs) const noexcept

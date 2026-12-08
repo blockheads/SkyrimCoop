@@ -31,12 +31,12 @@ static_assert(sizeof(InputEvent) == 0x18);
 // A key or button: idCode is the DirectInput scan code on the keyboard.
 struct ButtonEvent
 {
-    InputEvent header;
+    InputEvent header{};
     BSFixedString userEvent;
-    uint32_t idCode;
-    uint32_t pad24;
-    float value;        // 1 while down, 0 on the release
-    float heldDownSecs; // 0 on the press
+    uint32_t idCode{};
+    uint32_t pad24{};
+    float value{};        // 1 while down, 0 on the release
+    float heldDownSecs{}; // 0 on the press
 
     [[nodiscard]] bool IsPress() const noexcept { return value > 0.f && heldDownSecs == 0.f; }
     [[nodiscard]] bool IsRelease() const noexcept { return value == 0.f; }

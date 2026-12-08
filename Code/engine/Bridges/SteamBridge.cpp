@@ -1,4 +1,5 @@
 #include <Bridges/SteamBridge.h>
+#include <ProcAddress.h>
 #include <join/SteamPacing.h>
 #include <PartySize.h>
 
@@ -41,8 +42,8 @@ static_assert(sizeof(LobbyCreated) == 16 && sizeof(LobbyEnter) == 24 && sizeof(G
 constexpr int kLobbyCreatedId = 513, kLobbyEnterId = 504, kGameLobbyJoinRequestedId = 333;
 
 // Steamworks' CCallbackBase (steam_api_internal.h): what SteamAPI_RegisterCallback dispatches to. Same declaration, so
-// clang-cl lays out its vtable as the SDK's MSVC build does.
-class CallbackBase
+// clang-cl lays out its vtable as the SDK's MSVC build does (no destructor slot).
+class CallbackBase // NOLINT(cppcoreguidelines-virtual-class-destructor)
 {
 public:
     virtual void Run(void* apParam) = 0;
@@ -125,7 +126,7 @@ struct SteamBridge::Impl
 
     template <class T> bool Resolve(T& aFunction, const char* acName) noexcept
     {
-        aFunction = reinterpret_cast<T>(GetProcAddress(Module, acName));
+        aFunction = ProcAddress<T>(Module, acName);
         return aFunction != nullptr;
     }
 

@@ -281,7 +281,7 @@ SCENARIO("Only the completed shared rest defers its own record flags", "[wait][w
                 Id = acState.Id;
         }
     } trace;
-    entt::scoped_connection connection = party.Guest().GetDispatcher().sink<NotifyWaitState>().connect<&Trace::OnState>(trace);
+    const entt::scoped_connection connection = party.Guest().GetDispatcher().sink<NotifyWaitState>().connect<&Trace::OnState>(trace);
     party.As(party.Host(), [&] { Wait(party.Host()).Confirm(1); });
     party.Until([&] { return Wait(party.Guest()).Running; }, "the shared menu started");
     party.As(party.Guest(), [&] { Wait(party.Guest()).Cancel(); });

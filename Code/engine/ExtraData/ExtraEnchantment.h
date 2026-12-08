@@ -6,7 +6,7 @@ struct EnchantmentItem;
 
 struct ExtraEnchantment : BSExtraData
 {
-    inline static constexpr auto eExtraData = ExtraDataType::Enchantment;
+    static constexpr auto eExtraData = ExtraDataType::Enchantment;
 
     EnchantmentItem* pEnchantment;
     uint16_t usCharge;

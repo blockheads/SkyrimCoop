@@ -4,6 +4,7 @@
 
 // Unlinks a GameList's nodes whose data matches, as 16136 does (0x14023e21b), each node to aFree (not its data).
 // How many were taken.
+// NOLINTNEXTLINE(cppcoreguidelines-missing-std-forward): called more than once, so never forwarded
 template <class TList, class TMatch, class TFree> size_t UnlinkIf(TList& aList, TMatch&& aMatch, TFree&& aFree) noexcept
 {
     size_t taken = 0;

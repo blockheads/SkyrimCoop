@@ -124,10 +124,10 @@ void MovementService::RunLocalUpdates() noexcept
     ReferencesMoveRequest message;
     message.Tick = cNow; // when this frame's positions were, not when we read the clock (S10)
 
-    auto animatedLocalView = m_world.view<LocalComponent, LocalAnimationComponent, FormIdComponent>();
+    const auto animatedLocalView = m_world.view<LocalComponent, LocalAnimationComponent, FormIdComponent>();
 
     std::unordered_set<uint32_t> waiting; // ours not due yet: their jumps go with their next snapshot
-    for (auto entity : animatedLocalView)
+    for (const auto entity : animatedLocalView)
     {
         auto& localComponent = animatedLocalView.get<LocalComponent>(entity);
         auto& animationComponent = animatedLocalView.get<LocalAnimationComponent>(entity);
@@ -181,8 +181,8 @@ void MovementService::HoldCopy(entt::entity aEntity, uint32_t aFormId) const noe
             at = cInterpolation.Position;
     }
     m_actorBridge.GetActorRotation(aFormId, rotation.x, rotation.y, rotation.z);
-    const float cAt[3]{at.x, at.y, at.z};
-    const float cRotation[3]{rotation.x, rotation.y, rotation.z};
+    const std::array<float, 3> cAt{at.x, at.y, at.z};
+    const std::array<float, 3> cRotation{rotation.x, rotation.y, rotation.z};
     const CopyMove cMove = CopyStep::Hold(m_actorBridge.IsLyingInRagdoll(aFormId), m_actorBridge.GetActorMount(aFormId) != 0);
     m_actorBridge.ApplyRemoteMovement(aFormId, cAt, cRotation, 0.f, cMove);
 }
@@ -193,11 +193,11 @@ void MovementService::RunRemoteUpdates() noexcept
     const auto currentTick = m_world.GetFrameTick();
 
     // Interpolation has to keep running even if the actor is not in view, otherwise we will never know if we need to spawn it
-    auto interpolatedEntities = m_world.view<RemoteComponent, InterpolationComponent>();
+    const auto interpolatedEntities = m_world.view<RemoteComponent, InterpolationComponent>();
 
-    for (auto entity : interpolatedEntities)
+    for (const auto entity : interpolatedEntities)
     {
-        auto* pFormIdComponent = m_world.try_get<FormIdComponent>(entity);
+        const auto* pFormIdComponent = m_world.try_get<FormIdComponent>(entity);
         auto& interpolationComponent = interpolatedEntities.get<InterpolationComponent>(entity);
         const uint64_t tick = InterpolationSystem::PlaybackTick(m_world, entity);
 
@@ -240,7 +240,7 @@ void MovementService::RunRemoteUpdates() noexcept
             const uint8_t cSit = m_actorBridge.GetActorSitState(pFormIdComponent->Id);
             if (cSit == ReplayState::kSitSeated)
             {
-                const float cHere[3]{position.x, position.y, position.z};
+                const std::array<float, 3> cHere{position.x, position.y, position.z};
                 m_actorBridge.ApplyRemoteMovement(pFormIdComponent->Id, cHere, cHere, 0.f, CopyMove::Leave);
                 continue;
             }
@@ -281,8 +281,8 @@ void MovementService::RunRemoteUpdates() noexcept
                                                                 m_actorBridge.GetActorSitState(pFormIdComponent->Id));
             const bool cOwnerCollides = !cGettingOn && (tick >= second.Tick ? second.CapsuleCollides : first.CapsuleCollides);
             const CopyMove cMove = CopyStep::Choose(!cPlace, cOwnerOnGround, cOwnerCollides, at, position);
-            const float cPosition[3]{position.x, position.y, position.z};
-            const float cRotation[3]{rotation.x, rotation.y, rotation.z};
+            const std::array<float, 3> cPosition{position.x, position.y, position.z};
+            const std::array<float, 3> cRotation{rotation.x, rotation.y, rotation.z};
             // Its capsule collides as its owner's: in furniture it does not, else physics pushes it out (actor-movement.md).
             m_actorBridge.SetCapsuleCollision(pFormIdComponent->Id, cOwnerCollides);
             // Its bodies and graphs as its owner's: seated, its bodies take the crosshair (re/systems/dialogue.md).
@@ -295,11 +295,11 @@ void MovementService::RunRemoteUpdates() noexcept
         }
     }
 
-    auto animatedView = m_world.view<RemoteComponent, RemoteAnimationComponent, FormIdComponent>();
+    const auto animatedView = m_world.view<RemoteComponent, RemoteAnimationComponent, FormIdComponent>();
 
-    for (auto entity : animatedView)
+    for (const auto entity : animatedView)
     {
-        auto& formIdComponent = animatedView.get<FormIdComponent>(entity);
+        const auto& formIdComponent = animatedView.get<FormIdComponent>(entity);
 
         AnimationSystem::Update(m_world, entity, formIdComponent.Id, animatedView.get<RemoteAnimationComponent>(entity),
                                 InterpolationSystem::PlaybackTick(m_world, entity));

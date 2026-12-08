@@ -8,11 +8,9 @@ using namespace std::chrono_literals;
 namespace Net
 {
     SynchronizedClock::SynchronizedClock() noexcept
-        : m_lastServerTick{ 0 }
-        , m_simulatedTick{ 0 }
-        , m_tickDelta{ 0 }
-        , m_lastSynchronizationTime{ GameClock::Now() }
-    {}
+        : m_lastSynchronizationTime{GameClock::Now()}
+    {
+    }
 
     uint64_t SynchronizedClock::GetCurrentTick() const noexcept
     {
@@ -45,7 +43,7 @@ namespace Net
         else
         {
             m_previousSimulatedTick = std::chrono::milliseconds(m_lastServerTick) + std::chrono::milliseconds(tripTime);
-            m_simulatedTick = std::chrono::duration_cast<std::chrono::milliseconds>(m_previousSimulatedTick).count();
+            m_simulatedTick = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(m_previousSimulatedTick).count());
             m_tickDelta = 0ns;
         }
     }
@@ -77,8 +75,8 @@ namespace Net
         const auto syncDeltaSeconds = syncDelta.count();
         const auto serverTickEstimate = m_previousSimulatedTick + delta;
 
-        const auto diff = std::chrono::nanoseconds(static_cast<int64_t>(m_tickDelta.count() * std::min(1.0, static_cast<double>(syncDeltaSeconds))));
+        const auto diff = std::chrono::nanoseconds(static_cast<int64_t>(static_cast<double>(m_tickDelta.count()) * std::min(1.0, static_cast<double>(syncDeltaSeconds))));
 
-        m_simulatedTick = std::chrono::duration_cast<std::chrono::milliseconds>(serverTickEstimate + diff).count();
+        m_simulatedTick = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(serverTickEstimate + diff).count());
     }
 }

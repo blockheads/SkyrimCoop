@@ -5,7 +5,7 @@
 // Who owns the reference: an NPC or a faction (CommonLibSSE-NG ExtraOwnership).
 struct ExtraOwnership : BSExtraData
 {
-    inline static constexpr auto eExtraData = ExtraDataType::Ownership;
+    static constexpr auto eExtraData = ExtraDataType::Ownership;
 
     TESForm* owner{};
 };

@@ -546,8 +546,9 @@ enet's datagrams), and the duo plays Skyrim.
 ## Sanitizers and fuzzing
 
 `COOP_SANITIZE=1 scripts/xmake-linux.sh` builds the native tests with ASan and UBSan in their own config and build dir
-(`build/sanitize`), plus `FuzzMessages`, libFuzzer on both message factories. Not in `scripts/check.sh` (slow); a report
-found there is fixed or goes in `docs/bugs.md`. The tests link no allocator override (rpmalloc is the plugin's only).
+(`build/sanitize`), plus `FuzzMessages`, libFuzzer on both message factories. `scripts/check.sh` runs the tests this
+way on Linux: any report fails the gate (`docs/design/lint.md`). The fuzzer runs by hand; a report it finds is fixed
+or goes in `docs/bugs.md`. The tests link no allocator override (rpmalloc is the plugin's only).
 
 ```bash
 COOP_SANITIZE=1 scripts/xmake-linux.sh f && COOP_SANITIZE=1 scripts/xmake-linux.sh build -j8 UnitTests

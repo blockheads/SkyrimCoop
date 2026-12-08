@@ -31,6 +31,7 @@ struct HostClaims
     // Registers its rules with aRouter.
     HostClaims(HostRouter& aRouter, const HostPlayers& acPlayers, HostCharacters& aCharacters, const HostCharactersGame& acGame) noexcept;
 
+    ~HostClaims() noexcept = default;
     NO_COPY_MOVE(HostClaims);
 
     void SetRule(uint8_t aKind, Rule aRule) noexcept { m_rules[aKind] = std::move(aRule); }

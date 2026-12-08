@@ -13,9 +13,9 @@ struct BSTaskletManager
     void* threadHandles[6];
 };
 
-static void (*Construct_TaskletManager)(BSTaskletManager*);
+void (*Construct_TaskletManager)(BSTaskletManager*);
 
-static void Hook_Construct_TaskletManager(BSTaskletManager* apSelf)
+void Hook_Construct_TaskletManager(BSTaskletManager* apSelf)
 {
     Construct_TaskletManager(apSelf);
 
@@ -24,14 +24,13 @@ static void Hook_Construct_TaskletManager(BSTaskletManager* apSelf)
         if (!apSelf->threadHandles[i])
             continue;
 
-        auto name = std::format("TaskletThread{}", i);
+        const auto name = std::format("TaskletThread{}", i);
         Base::SetThreadName(apSelf->threadHandles[i], name.c_str());
     }
 }
-} // namespace
 
-static Hooks::Initializer s_BSThreadInit(
-    []()
+Hooks::Initializer s_BSThreadInit(
+    []
     {
         const HookGate cGate(__FILE__);
         const VersionDbPtr<uint8_t> getTaskletManagerInstance(69554);
@@ -39,3 +38,4 @@ static Hooks::Initializer s_BSThreadInit(
         // tasklet naming
         Hooks::SwapCall(getTaskletManagerInstance.Get() + 0x63, Construct_TaskletManager, &Hook_Construct_TaskletManager);
     });
+} // namespace

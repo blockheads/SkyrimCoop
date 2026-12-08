@@ -9,7 +9,7 @@
 TEST_CASE("Actor index: an actor is found by its ids until they go", "[ActorIndex]")
 {
     entt::registry registry;
-    ActorIndex index(registry);
+    const ActorIndex index(registry);
 
     const auto cActor = registry.create();
     registry.emplace<FormIdComponent>(cActor, 0x1A2Bu);
@@ -32,7 +32,7 @@ TEST_CASE("Actor index: an actor is found by its ids until they go", "[ActorInde
 TEST_CASE("Actor index: a held copy has a form id and no session id", "[ActorIndex]")
 {
     entt::registry registry;
-    ActorIndex index(registry);
+    const ActorIndex index(registry);
 
     const auto cHeld = registry.create();
     registry.emplace<FormIdComponent>(cHeld, 0x1A2Bu);
@@ -44,7 +44,7 @@ TEST_CASE("Actor index: a held copy has a form id and no session id", "[ActorInd
 TEST_CASE("Actor index: an actor handed over keeps its session id", "[ActorIndex]")
 {
     entt::registry registry;
-    ActorIndex index(registry);
+    const ActorIndex index(registry);
 
     const auto cActor = registry.create();
     registry.emplace<FormIdComponent>(cActor, 0x1A2Bu);
@@ -67,7 +67,7 @@ TEST_CASE("Actor index: an actor handed over keeps its session id", "[ActorIndex
 TEST_CASE("Actor index: a replaced id is found by the new one only", "[ActorIndex]")
 {
     entt::registry registry;
-    ActorIndex index(registry);
+    const ActorIndex index(registry);
 
     const auto cActor = registry.create();
     registry.emplace<FormIdComponent>(cActor, 0x1A2Bu);
@@ -90,7 +90,7 @@ TEST_CASE("Actor index: a replaced id is found by the new one only", "[ActorInde
 TEST_CASE("Actor index: an id reused after a respawn finds the new actor", "[ActorIndex]")
 {
     entt::registry registry;
-    ActorIndex index(registry);
+    const ActorIndex index(registry);
 
     const auto cOld = registry.create();
     registry.emplace<FormIdComponent>(cOld, 0x1A2Bu);
@@ -107,7 +107,7 @@ TEST_CASE("Actor index: an id reused after a respawn finds the new actor", "[Act
 TEST_CASE("Actor index: an id on two actors finds the newer, then the other", "[ActorIndex]")
 {
     entt::registry registry;
-    ActorIndex index(registry);
+    const ActorIndex index(registry);
 
     const auto cFirst = registry.create();
     registry.emplace<FormIdComponent>(cFirst, 0x1A2Bu);
@@ -124,7 +124,7 @@ TEST_CASE("Actor index: an id on two actors finds the newer, then the other", "[
 TEST_CASE("Actor index: a cleared registry has no actors", "[ActorIndex]")
 {
     entt::registry registry;
-    ActorIndex index(registry);
+    const ActorIndex index(registry);
 
     const auto cActor = registry.create();
     registry.emplace<FormIdComponent>(cActor, 0x1A2Bu);

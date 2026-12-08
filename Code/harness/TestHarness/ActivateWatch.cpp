@@ -5,10 +5,8 @@
 
 #include <CrashHandler.h>
 #include <Havok/bhkCollision.h>
-#include <MinHook.h>
 #include <NetImmerse/NiNode.h>
 #include <TESObjectREFR.h>
-#include <VersionDb.h>
 
 #include <windows.h>
 
@@ -19,16 +17,16 @@
 #include <mutex>
 #include <optional>
 #include <unordered_map>
+#include <Hooks/FunctionHook.h>
+#include <Functions/Havok.h>
+#include <ScopedSet.h>
 
 namespace TestHarness::ActivateWatch
 {
 namespace
 {
-// Both void, as read in IDA (60849: CommonLib-NG's hkpEntity::Activate; 61525: Havok's markIslandActive).
-using TActivate = void(void*);
-using TMarkIsland = void(void*, void*);
-TActivate* RealActivate{};
-TMarkIsland* RealMarkIsland{};
+Hooks::TrampolineOf<60849> RealActivate;
+Hooks::TrampolineOf<61525> RealMarkIsland;
 
 constexpr size_t cMaxEvents = 4096; // a watch nobody reads stops growing here
 constexpr USHORT cStackDepth = 48;
@@ -73,10 +71,10 @@ Event Capture(const char* acpWhat, uint32_t aReference) noexcept
     return event;
 }
 
-void PushLocked(Event&& aEvent) noexcept
+void PushLocked(const Event& acEvent) noexcept
 {
     if (s_events.size() < cMaxEvents)
-        s_events.push_back(std::move(aEvent));
+        s_events.push_back(acEvent);
     else
         ++s_dropped;
 }
@@ -93,13 +91,12 @@ void HookActivate(void* apEntity)
     if (s_watching.load(std::memory_order_relaxed))
         if (const auto cReference = Find(s_bodies, apEntity))
         {
-            Event event = Capture("activate", *cReference);
+            const Event cEvent = Capture("activate", *cReference);
             std::scoped_lock _{s_mutex};
-            PushLocked(std::move(event));
+            PushLocked(cEvent);
         }
-    const auto* pPrevious = std::exchange(t_activating, static_cast<const hkpRigidBody*>(apEntity));
+    const ScopedSet cActivating(t_activating, static_cast<const hkpRigidBody*>(apEntity));
     RealActivate(apEntity);
-    t_activating = pPrevious;
 }
 
 void HookMarkIsland(void* apWorld, void* apIsland)
@@ -117,7 +114,7 @@ void HookMarkIsland(void* apWorld, void* apIsland)
                 event.ThroughMotion = pBody->motionType;
             }
             std::scoped_lock _{s_mutex};
-            PushLocked(std::move(event));
+            PushLocked(event);
         }
     RealMarkIsland(apWorld, apIsland);
 }
@@ -127,11 +124,7 @@ bool Install()
     static bool s_installed = false;
     if (s_installed)
         return true;
-    VersionDbPtr<void> activate(60849);   // hkpEntity::Activate
-    VersionDbPtr<void> markIsland(61525); // hkpWorldOperationUtil::markIslandActive (our name)
-    if (MH_CreateHook(activate.GetPtr(), reinterpret_cast<void*>(&HookActivate), reinterpret_cast<void**>(&RealActivate)) != MH_OK ||
-        MH_CreateHook(markIsland.GetPtr(), reinterpret_cast<void*>(&HookMarkIsland), reinterpret_cast<void**>(&RealMarkIsland)) != MH_OK ||
-        MH_QueueEnableHook(activate.GetPtr()) != MH_OK || MH_QueueEnableHook(markIsland.GetPtr()) != MH_OK || MH_ApplyQueued() != MH_OK)
+    if (!Hooks::HookNow<60849>(RealActivate, HookActivate) || !Hooks::HookNow<61525>(RealMarkIsland, HookMarkIsland))
         return false;
     s_installed = true;
     return true;
@@ -232,7 +225,7 @@ void Poll()
         NiNode* p3D = pReference && !pReference->IsDeleted() ? pReference->GetNiNode() : nullptr;
         if (!p3D)
             continue;
-        for (bhkWorldObject* pBody : RigidBodiesOf(*p3D))
+        for (const bhkWorldObject* pBody : RigidBodiesOf(*p3D))
         {
             if (!pBody || !pBody->referencedObject)
                 continue;
@@ -255,8 +248,8 @@ void Poll()
     s_bodies = std::move(bodies);
     s_islands = std::move(islands);
     s_awake = std::move(awake);
-    for (Event& change : changes)
-        PushLocked(std::move(change));
+    for (const Event& cChange : changes)
+        PushLocked(cChange);
 }
 
 std::span<const TestHarness::Command> Commands()

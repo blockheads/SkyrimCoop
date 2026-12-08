@@ -35,7 +35,7 @@ struct PlayerRecord
 
     struct Perk
     {
-        GameId Id{};
+        GameId Id;
         uint8_t Rank{1};
         bool operator==(const Perk&) const = default;
         template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Id, Rank); }
@@ -52,7 +52,7 @@ struct PlayerRecord
     // A world's stack it wore (a party stack, a quest object, a key): its base and name, worn again after a join.
     struct Worn
     {
-        GameId Base{};
+        GameId Base;
         std::string Name;
         bool Left{}; // in the left hand
         bool operator==(const Worn&) const = default;
@@ -84,8 +84,8 @@ struct PlayerRecord
     std::map<std::string, std::string> Extras;
 
     // Where the host's game last showed this character (none: the host's save has no place for it).
-    GameId Cell{};
-    GameId WorldSpace{};
+    GameId Cell;
+    GameId WorldSpace;
     std::array<float, 3> Position{};
 
     // The words of power this player has unlocked: its own, bought with its souls (docs/design/dragonborn.md). A record

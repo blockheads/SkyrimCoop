@@ -38,13 +38,13 @@ RequestInventoryChanges Sword(uint32_t aCharacter, int32_t aCount, bool aNew = f
     return change;
 }
 
-const NotifyPartyItem* Heard(Session& aSession, ConnectionId_t aGame)
+const NotifyPartyItem* Heard(Session const& aSession, ConnectionId_t aGame)
 {
     const auto cSent = aSession.SentTo<NotifyPartyItem>(aGame);
     return cSent.empty() ? nullptr : cSent.back();
 }
 
-const NotifyItemGift* Gifted(Session& aSession, ConnectionId_t aGame)
+const NotifyItemGift* Gifted(Session const& aSession, ConnectionId_t aGame)
 {
     const auto cSent = aSession.SentTo<NotifyItemGift>(aGame);
     return cSent.empty() ? nullptr : cSent.back();

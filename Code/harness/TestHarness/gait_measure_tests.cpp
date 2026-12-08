@@ -17,7 +17,7 @@ std::deque<GaitSample> Walk(int aFrames, bool (*apDrawn)(int))
         const bool cDrawn = apDrawn(i);
         if (cDrawn)
             swing = (i % 20 < 10 ? 1.f : -1.f) * 2.f + swing;
-        samples.push_back({cStart + std::chrono::milliseconds(16 * i), {2.5f * i, 0.f, 0.f}, {{swing, 0.f, 0.f}, {-swing, 0.f, 0.f}}, cDrawn});
+        samples.push_back({cStart + std::chrono::milliseconds(16 * i), {2.5f * static_cast<float>(i), 0.f, 0.f}, {{swing, 0.f, 0.f}, {-swing, 0.f, 0.f}}, cDrawn});
     }
     return samples;
 }

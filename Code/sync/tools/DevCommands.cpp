@@ -5,6 +5,7 @@
 #include <charconv>
 #include <cmath>
 #include <format>
+#include <memory>
 #include <span>
 
 namespace DevCommands
@@ -109,8 +110,9 @@ const Spec* Find(std::string_view aLine) noexcept
 template <class T> std::optional<T> Number(std::string_view aWord, T aMin, T aMax) noexcept
 {
     T value{};
-    const auto [cEnd, cError] = std::from_chars(aWord.data(), aWord.data() + aWord.size(), value);
-    if (cError != std::errc{} || cEnd != aWord.data() + aWord.size() || !(value >= aMin && value <= aMax))
+    const char* cpLast = std::to_address(aWord.end());
+    const auto [cEnd, cError] = std::from_chars(std::to_address(aWord.begin()), cpLast, value);
+    if (cError != std::errc{} || cEnd != cpLast || !(value >= aMin && value <= aMax))
         return std::nullopt;
     return value;
 }
@@ -139,13 +141,13 @@ Parsed Parse(std::string_view aLine) noexcept
         return {std::nullopt, Help()};
     const auto cWords = Words(aLine);
     const auto cArg = [&](size_t aIndex) { return aIndex < cWords.size() ? cWords[aIndex] : std::string_view{}; };
-    const Parsed cUsage{std::nullopt, std::format("Usage: {}", pSpec->Usage)};
+    const auto cUsage = [pSpec] { return Parsed{std::nullopt, std::format("Usage: {}", pSpec->Usage)}; };
     Command command;
     command.What = pSpec->What;
     command.Text = std::string(aLine);
     const size_t cMaxArgs = pSpec->What == Kind::Spawn ? 2 : 1;
     if (cWords.size() > cMaxArgs + 1)
-        return cUsage;
+        return cUsage();
     switch (pSpec->What)
     {
     case Kind::Heal:
@@ -153,7 +155,7 @@ Parsed Parse(std::string_view aLine) noexcept
     case Kind::Reset:
     case Kind::KillAll:
         if (cWords.size() > 1)
-            return cUsage;
+            return cUsage();
         break;
     case Kind::God:
     case Kind::Leash:
@@ -162,27 +164,27 @@ Parsed Parse(std::string_view aLine) noexcept
         else if (cArg(1) == "off")
             command.On = false;
         else if (!cArg(1).empty())
-            return cUsage;
+            return cUsage();
         break;
     case Kind::Speed:
     case Kind::Gravity: {
         const auto cValue = Number<float>(cArg(1), 0.1f, pSpec->What == Kind::Speed ? 10.f : 3.f);
         if (!cValue)
-            return cUsage;
+            return cUsage();
         command.Value = *cValue;
         break;
     }
     case Kind::Gear: {
         const Named* pSet = Lookup(cGearSets, cArg(1).empty() ? "daedric" : cArg(1));
         if (!pSet)
-            return cUsage;
+            return cUsage();
         command.FormId = pSet->FormId;
         break;
     }
     case Kind::LootBox: {
         const auto cCount = cArg(1).empty() ? std::optional<uint32_t>(1) : Number<uint32_t>(cArg(1), 1, 10);
         if (!cCount)
-            return cUsage;
+            return cUsage();
         command.Count = *cCount;
         break;
     }
@@ -191,7 +193,7 @@ Parsed Parse(std::string_view aLine) noexcept
         {
             const auto cOdds = Number<uint32_t>(cArg(1), 0, 100);
             if (!cOdds)
-                return cUsage;
+                return cUsage();
             command.Odds = static_cast<uint8_t>(*cOdds);
         }
         break;
@@ -199,7 +201,7 @@ Parsed Parse(std::string_view aLine) noexcept
         const Named* pNpc = Lookup(cSpawns, cArg(1));
         const auto cCount = cArg(2).empty() ? std::optional<uint32_t>(1) : Number<uint32_t>(cArg(2), 1, 20);
         if (!pNpc || !cCount)
-            return cUsage;
+            return cUsage();
         command.FormId = pNpc->FormId;
         command.Count = *cCount;
         break;
@@ -207,7 +209,7 @@ Parsed Parse(std::string_view aLine) noexcept
     case Kind::Weather: {
         const Named* pWeather = Lookup(cWeathers, cArg(1));
         if (!pWeather)
-            return cUsage;
+            return cUsage();
         command.FormId = pWeather->FormId;
         break;
     }

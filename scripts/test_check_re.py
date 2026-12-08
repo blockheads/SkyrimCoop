@@ -50,26 +50,84 @@ class Problems(unittest.TestCase):
         self.assertIn("sub_1407023E0", found[0])
 
 
-class TwiceDeclared(unittest.TestCase):
+class EngineFunctions(unittest.TestCase):
+    TABLE = "Code/engine/Functions/Actor.h"
+
     @staticmethod
-    def use(path, kind="call", type_name="TFind"):
-        return {"file": path, "kind": kind, "type": type_name}
+    def use(path, kind="call", line=1):
+        return {"file": path, "kind": kind, "line": line, "type": "void(Actor*)", "var": "", "hook": None}
 
-    def test_one_id_declared_in_two_files_fails(self):
-        uses = {41408: [self.use("Code/engine/Bridges/CrimeBridge.cpp", "data", "THighest"),
-                        self.use("Code/harness/TestHarness/CommandsCrime.cpp", "data", "THighest")]}
-        self.assertEqual(check_re.twice_declared(uses), {41408: ["Code/engine/Bridges/CrimeBridge.cpp",
-                                                                 "Code/harness/TestHarness/CommandsCrime.cpp"]})
+    def problems(self, uses, texts=None):
+        return check_re.engine_function_problems(uses, texts or {})
 
-    def test_one_file_counts_once(self):
-        self.assertEqual(check_re.twice_declared({12074: [self.use("Code/a.cpp"), self.use("Code/a.cpp")]}), {})
+    def test_a_signature_called_or_hooked_holds_up(self):
+        uses = {37612: [self.use(self.TABLE, "signature"), self.use("Code/engine/AI/AIProcess.cpp")],
+                37537: [self.use(self.TABLE, "signature", 2), self.use("Code/engine/ActorHooks/Combat.cpp", "hook")]}
+        self.assertEqual(self.problems(uses), [])
 
-    def test_hooks_patches_and_bare_addresses_are_not_declarations(self):
-        uses = {37537: [self.use("Code/engine/ActorHooks/Combat.cpp", "hook"), self.use("Code/engine/Actor.cpp")],
-                38628: [self.use("Code/engine/PlayerHands.cpp", "data", "uint8_t"), self.use("Code/engine/Actor.cpp")],
-                82082: [self.use("Code/engine/Interface/UI.cpp", "patch"), self.use("Code/engine/Actor.cpp")],
-                401069: [self.use("Code/engine/Papyrus/NativeReach.cpp", "data", "void"), self.use("Code/engine/Actor.cpp")]}
-        self.assertEqual(check_re.twice_declared(uses), {})
+    def test_a_signature_outside_the_table_fails(self):
+        found = self.problems({37612: [self.use("Code/engine/Actor.cpp", "signature"), self.use("Code/engine/Actor.cpp")]})
+        self.assertEqual(len(found), 1)
+        self.assertIn("outside Code/engine/Functions/", found[0])
+
+    def test_an_id_typed_twice_fails(self):
+        found = self.problems({37612: [self.use(self.TABLE, "signature"), self.use("Code/engine/Functions/AI.h", "signature"),
+                                       self.use("Code/engine/Actor.cpp")]})
+        self.assertEqual(len(found), 1)
+        self.assertIn("more than once", found[0])
+
+    def test_an_unused_signature_fails(self):
+        found = self.problems({37612: [self.use(self.TABLE, "signature")]})
+        self.assertEqual(len(found), 1)
+        self.assertIn("neither called nor hooked", found[0])
+
+    def test_hooks_typed_apart_from_the_table_fail(self):
+        texts = {"Code/engine/A.cpp": "Hooks::Trampoline<void(Actor*)> RealA;\n"
+                                      "Hooks::Trampoline<Engine::SignatureOf<24011>> RealShared;\n"
+                                      "    MH_CreateHook(update.GetPtr(), &Hook, &Real);\n"
+                                      "    AddChained(Hooks::FunctionHook(slot, hook));\n"
+                                      "    // Hooks::Trampoline<void()> in a comment\n",
+                 "Code/engine/Hooks/FunctionHook.h": "struct Trampoline; Hooks::Trampoline<Ret(Args...)> x; FunctionHook(\n",
+                 "Code/hotreload/Loader.cpp": "MH_CreateHook(main.GetPtr(), &Hook, &Real);\n"}
+        found = self.problems({}, texts)
+        self.assertEqual([each.split(": ")[0] for each in found], ["Code/engine/A.cpp:1", "Code/engine/A.cpp:3",
+                                                                   "Code/engine/A.cpp:4"])
+
+
+class Prototypes(unittest.TestCase):
+    @staticmethod
+    def problems(ours, ida):
+        uses = {37612: [{"file": "Code/engine/Functions/Actor.h", "line": 3, "kind": "signature", "type": ours}]}
+        return check_re.prototype_problems(uses, {37612: ida})
+
+    def test_matching_registers_hold_up(self):
+        self.assertEqual(self.problems("void(Actor*, float, bool)", "void __fastcall f(__int64 a, float b, char c)"), [])
+
+    def test_a_pointer_IDA_calls_int64_holds_up(self):
+        self.assertEqual(self.problems("TESForm*(Actor*, uint32_t&)", "__int64 __fastcall f(__int64 a, unsigned int *b)"), [])
+
+    def test_a_missing_parameter_is_reported(self):
+        found = self.problems("void(Actor*)", "void __fastcall Actor__SetLifeState(__int64 a, unsigned int s)")
+        self.assertEqual(len(found), 1)
+        self.assertIn("Actor.h:3: ENGINE_SIGNATURE(37612) 1 parameters, IDA's type 2", found[0])
+
+    def test_a_float_passed_as_an_integer_is_reported(self):
+        self.assertIn("float", self.problems("void(Actor*, uint32_t)", "void __fastcall f(__int64 a, float b)")[0])
+
+    def test_a_float_return_is_compared(self):
+        self.assertEqual(len(self.problems("uint32_t(Actor*)", "float __fastcall f(__int64 a)")), 1)
+        self.assertEqual(len(self.problems("float(Actor*)", "__int64 __fastcall f(__int64 a)")), 1)
+        self.assertEqual(self.problems("float(Actor*)", "float __fastcall f(__int64 a)"), [])
+
+    def test_a_float_pointer_is_not_a_float(self):
+        self.assertEqual(self.problems("void(float*)", "void __fastcall f(float *a)"), [])
+
+    def test_template_and_function_type_commas_do_not_split(self):
+        self.assertEqual(check_re.prototype_of("void(Map<int, int>*, void(*)(int, int))"), ("i", ["i", "i"]))
+
+    def test_variadic_and_unknown_ids_are_skipped(self):
+        self.assertEqual(self.problems("void(Actor*)", "void __fastcall f(__int64 a, ...)"), [])
+        self.assertEqual(check_re.prototype_problems({}, {1: "void __fastcall f(float a)"}), [])
 
 
 class ReferenceData(unittest.TestCase):

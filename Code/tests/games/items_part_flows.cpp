@@ -196,11 +196,11 @@ uint32_t GivePartySword(Party& aParty)
     aParty.Until([&] { return PlayerCopy(host) != 0; }, "the host has the guest's player");
     const uint32_t cCopy = PlayerCopy(host);
     aParty.As(aParty.Guest(), [&] {
-        ScopedInventoryOverride _;
+        const ScopedInventoryOverride _;
         guest.GetsItem(FakeEngine::kPlayer, PartySword());
     });
     aParty.As(aParty.Host(), [&] {
-        ScopedInventoryOverride _;
+        const ScopedInventoryOverride _;
         host.GetsItem(cCopy, PartySword());
     });
     return cCopy;
@@ -226,7 +226,7 @@ SCENARIO("A player's copy keeps its party sword when its owner gets a plain one"
     party.Until([&] { return PlayerCopy(host) != 0; }, "the host has the guest's player");
     const uint32_t cCopy = PlayerCopy(host);
     party.As(party.Host(), [&] {
-        ScopedInventoryOverride _;
+        const ScopedInventoryOverride _;
         host.GetsItem(cCopy, PartySword());
     });
     party.As(party.Guest(), [&] { guest.GetsItem(FakeEngine::kPlayer, kIronSword, 1); });

@@ -4,5 +4,5 @@
 
 struct BSFaceGenNiNode : NiNode
 {
-    virtual ~BSFaceGenNiNode();
+    ~BSFaceGenNiNode() override;
 };

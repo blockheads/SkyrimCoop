@@ -24,7 +24,7 @@ public:
     // {"cmd": "act", ...}: starts one (a running one is cancelled). The spec's errors refuse it.
     nlohmann::json Start(Harness& aHarness, const nlohmann::json& acSpec);
     // Its phase, and once ended its outcome.
-    nlohmann::json State() const;
+    [[nodiscard]] nlohmann::json State() const;
     void Cancel(Harness& aHarness);
     // Once a frame, in the world.
     void Poll(Harness& aHarness);
@@ -87,7 +87,7 @@ private:
     bool m_series = false;
     double m_readySeconds = 5.0, m_seconds = 20.0;
     // Its clocks: real time since it started, game time (frames it ran, not paused) since it ran.
-    std::chrono::steady_clock::time_point m_started{}, m_lastPoll{};
+    std::chrono::steady_clock::time_point m_started, m_lastPoll;
     double m_runSeconds = 0.0;
     uint64_t m_frames = 0;
     std::array<float, 3> m_playerStart{};

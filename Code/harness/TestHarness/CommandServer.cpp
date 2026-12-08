@@ -8,16 +8,19 @@
 
 namespace TestHarness
 {
-static void CloseSocket(uintptr_t aSocket)
+namespace
+{
+void CloseSocket(uintptr_t aSocket)
 {
     closesocket(static_cast<SOCKET>(aSocket));
 }
 
-static void SetNonBlocking(SOCKET aSocket)
+void SetNonBlocking(SOCKET aSocket)
 {
     u_long nonBlocking = 1;
-    ioctlsocket(aSocket, FIONBIO, &nonBlocking);
+    ioctlsocket(aSocket, static_cast<long>(FIONBIO), &nonBlocking);
 }
+} // namespace
 
 CommandServer::~CommandServer()
 {
@@ -80,7 +83,7 @@ void CommandServer::Poll()
     if (m_listener == ~uintptr_t(0))
         return;
 
-    for (SOCKET accepted; (accepted = accept(static_cast<SOCKET>(m_listener), nullptr, nullptr)) != INVALID_SOCKET;)
+    for (SOCKET accepted = 0; (accepted = accept(static_cast<SOCKET>(m_listener), nullptr, nullptr)) != INVALID_SOCKET;)
     {
         SetNonBlocking(accepted);
         m_clients.push_back({static_cast<uintptr_t>(accepted), {}, {}, {}});
@@ -90,9 +93,9 @@ void CommandServer::Poll()
     {
         const auto cSocket = static_cast<SOCKET>(client.Socket);
         char buffer[4096];
-        int received;
+        int received = 0;
         while ((received = recv(cSocket, buffer, sizeof(buffer), 0)) > 0)
-            client.Inbound.append(buffer, received);
+            client.Inbound.append(buffer, static_cast<size_t>(received));
         if (received == 0 || (received < 0 && WSAGetLastError() != WSAEWOULDBLOCK))
         {
             CloseSocket(client.Socket);
@@ -100,7 +103,7 @@ void CommandServer::Poll()
             continue;
         }
 
-        for (size_t end; (end = client.Inbound.find('\n')) != std::string::npos;)
+        for (size_t end = 0; (end = client.Inbound.find('\n')) != std::string::npos;)
         {
             const std::string cRequest = client.Inbound.substr(0, end);
             client.Inbound.erase(0, end + 1);
@@ -117,7 +120,7 @@ void CommandServer::Poll()
             const int cSent = send(cSocket, client.Outbound.data(), static_cast<int>(client.Outbound.size()), 0);
             if (cSent <= 0)
                 break; // Full send buffer: the rest goes next frame.
-            client.Outbound.erase(0, cSent);
+            client.Outbound.erase(0, static_cast<size_t>(cSent));
         }
     }
 

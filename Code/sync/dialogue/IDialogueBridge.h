@@ -58,22 +58,22 @@ public:
     // Reading the conversation.
 
     /// The actor the player is talking to (0: none), with the dialogue menu open or not, and whether it is open.
-    virtual uint32_t GetSpeaker() const noexcept = 0;
-    virtual bool IsMenuOpen() const noexcept = 0;
+    [[nodiscard]] virtual uint32_t GetSpeaker() const noexcept = 0;
+    [[nodiscard]] virtual bool IsMenuOpen() const noexcept = 0;
     /// The options the menu shows, in order.
-    virtual std::vector<Option> GetOptions() const noexcept = 0;
+    [[nodiscard]] virtual std::vector<Option> GetOptions() const noexcept = 0;
     /// A character's own list from the engine's last build, judged for it (the Judged filter): the topics of the
     /// menu's list it gets a line for, in their order, then those only it gets. None: not judged in that build.
-    virtual std::optional<std::vector<Option>> GetOptionsFor(uint32_t aCharacterFormId) const noexcept = 0;
+    [[nodiscard]] virtual std::optional<std::vector<Option>> GetOptionsFor(uint32_t aCharacterFormId) const noexcept = 0;
     /// Whether the list is a line's choices (35287 sets rootTopicInfo), not the speaker's topics.
-    virtual bool IsChoices() const noexcept = 0;
+    [[nodiscard]] virtual bool IsChoices() const noexcept = 0;
     /// The line being said ends the conversation: a goodbye picked (forceGoodbye, set by 35283); its end shuts it.
-    virtual bool IsSayingGoodbye() const noexcept = 0;
+    [[nodiscard]] virtual bool IsSayingGoodbye() const noexcept = 0;
     /// Whether the engine says the list's first option itself once the line being said ends (an Invisible Continue
     /// line, 35285): a list never shown, so not one to offer.
-    virtual bool IsContinued() const noexcept = 0;
+    [[nodiscard]] virtual bool IsContinued() const noexcept = 0;
     /// The greeting selected by this game's engine; copies use the host's selected INFO.
-    virtual uint32_t GetGreeting() const noexcept = 0;
+    [[nodiscard]] virtual uint32_t GetGreeting() const noexcept = 0;
     /// Whose audio a line's voice files are (25502): the info that owns it (a shared response's dataInfo, else the
     /// info) and its plugin's file name; none for an unknown info.
     struct VoiceSource
@@ -81,7 +81,7 @@ public:
         uint32_t Info{};
         std::string Plugin;
     };
-    virtual std::optional<VoiceSource> GetVoiceSource(uint32_t aInfo) const noexcept = 0;
+    [[nodiscard]] virtual std::optional<VoiceSource> GetVoiceSource(uint32_t aInfo) const noexcept = 0;
 
     // Starting and ending it.
 
@@ -126,9 +126,9 @@ public:
     // The highlight (the menu's selected option).
 
     /// The highlighted option's place in the list (none: no menu, or no list shown).
-    virtual std::optional<uint32_t> GetHighlight() const noexcept = 0;
+    [[nodiscard]] virtual std::optional<uint32_t> GetHighlight() const noexcept = 0;
     /// Highlights the option at that place, as the keys would: no row under a resting cursor takes it over.
     virtual void SetHighlight(uint32_t aIndex) noexcept = 0;
     /// Where the menus' cursor is (none: no menu).
-    virtual std::optional<std::pair<float, float>> GetCursor() const noexcept = 0;
+    [[nodiscard]] virtual std::optional<std::pair<float, float>> GetCursor() const noexcept = 0;
 };

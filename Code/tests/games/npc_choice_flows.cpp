@@ -173,7 +173,7 @@ TEST_CASE("A leveled copy whose game picked another NPC keeps the owner's pick a
         aEngine.PlaceNpc(cPlaced, cResolved, 0x31D2E, {});
         aEngine.Actors.at(cPlaced).LeveledBase = cLeveled;
     });
-    auto& host = Party::Engine(party.Host());
+    auto const& host = Party::Engine(party.Host());
     auto& guest = Party::Engine(party.Guest());
     uint32_t sid = 0;
     party.Until([&] {

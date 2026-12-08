@@ -398,7 +398,7 @@ bool SetBodyVelocity(uint32_t aFormId, const float acVelocity[3]) noexcept;
 
 // A ray through the player's cell's physics world (bhkWorld::PickObject), as a collision layer sees it (30, the
 // character controller's: what stops a player walking). Game units.
-using RayHit = GameRaycast::RayHit;
+using GameRaycast::RayHit;
 // None: no physics world here, or the frame's picks are spent (bhkPickData::pickFailed; try the next frame). The
 // player's own collision is passed through, and aThrough's (an actor the ray starts in).
 std::optional<RayHit> CastRay(const float acFrom[3], const float acTo[3], uint32_t aLayer = 30, uint32_t aThrough = 0) noexcept;
@@ -410,10 +410,6 @@ void UnequipAllUnsynced(uint32_t aFormId) noexcept;
 // Empties both hands (AIProcess::equippedObject): a spell through UnEquipSpell 38903, an item through UnequipObject
 // 38901, each sent as its owner's change; worn armor stays. False as UnequipAll.
 [[nodiscard]] bool LowerHands(uint32_t aFormId) noexcept;
-// The engine's own reset of what the actor wears to its base's outfit (TESNPC::ResetWornToOutfit 418622, as a 3D load
-// runs it: inventory-changes.md), through our hook: what it wears right after, before any service answers. None: no
-// such actor or NPC base.
-std::optional<std::vector<uint32_t>> ResetWornToOutfit(uint32_t aFormId) noexcept;
 // As the game does them, through its own entry points, so our hooks see them as they see the game's
 // (the bridge's Activate and lock replays call past the hooks): the player activates the object
 // (pressing E on it), and the object's lock changes.
@@ -534,14 +530,6 @@ bool CopyHoldsDoNothing(uint32_t aFormId) noexcept;
 bool StorePackageInExtra(uint32_t aFormId) noexcept;
 // The owner holds the reference persistent, as a quest alias fills (PromoteReference 15330); DemoteReference lets go.
 bool PromoteReference(uint32_t aRefId, uint32_t aOwnerId) noexcept;
-// Probe: the rider on the mount at once, its own MountInteraction (Actor::PutOnMount), even with another rider on it.
-bool PutOnMount(uint32_t aRiderId, uint32_t aMountId) noexcept;
-// Probe: PutOnMount, then seated (sit state 3) as the get-on clip's end leaves a rider, with no clip.
-bool SeatOnMount(uint32_t aRiderId, uint32_t aMountId) noexcept;
-// Probe: the engine's quick get-on (Actor::SitOnMountQuick), a ridden mount too.
-bool SitOnMountQuick(uint32_t aRiderId, uint32_t aMountId) noexcept;
-// Probe: a graph event to the actor's graphs (TESObjectREFR::SendAnimationEvent); true when one took it.
-bool SendGraphEvent(uint32_t aFormId, const std::string& acEvent) noexcept;
 // The crosshair's prompt for this actor (TESNPC::GetActivateText 24716, our hook's answer too); empty for none, nothing
 // when it is no actor with an NPC base here.
 std::optional<std::string> GetActivateText(uint32_t aRefId) noexcept;
@@ -563,8 +551,6 @@ struct NameData
     uint32_t EntryFlags = 0;   // the entry's +0x8: reference count in the low 15 bits
 };
 NameData GetNameData(uint32_t aRefId) noexcept;
-// Probe: the actor's custom name set again, as a copy's name part does (ExtraDataList::SetCustomName).
-bool SetCustomName(uint32_t aRefId, const std::string& acName) noexcept;
 // Takes the actor out of any furniture and moves it to that spot in the player's cell, wherever it was (loaded or
 // not), as MoveTo does (56626).
 bool MoveActorToPlayer(uint32_t aFormId, const float acPosition[3]) noexcept;
@@ -578,8 +564,8 @@ bool SetDoorOpen(uint32_t aObjectFormId, bool aOpen, bool aSnap) noexcept;
 // The doors, containers and furniture in the player's cell, with where they stand.
 struct CellObject
 {
-    uint32_t Id;
-    float Position[3];
+    uint32_t Id{};
+    float Position[3]{};
     uint32_t Base = 0;
     bool Activator = false;          // TESObjectACTI
     bool ActivatorFurniture = false; // a lever furniture (TESObjectREFR::IsActivatorFurniture)
@@ -613,9 +599,9 @@ struct ReferenceState
     uint8_t BaseType; // FormType
     bool Actor;
     uint32_t Cell;
-    uint32_t Flags; // TESForm::flags: disabled 0x800, deleted 0x20, harvested 0x2000
-    float Position[3];
-    float Rotation[3];
+    uint32_t Flags; // TESForm::formFlags: disabled 0x800, deleted 0x20, harvested 0x2000
+    std::array<float, 3> Position{};
+    std::array<float, 3> Rotation{};
     float Scale;
     bool Has3D;
     bool Hidden;            // its 3D's kHidden
@@ -670,7 +656,7 @@ struct ReferenceEffectReadout
     bool Loaded{};   // the art's model
     bool InScene{};  // the model has a parent
     bool Hidden{};
-    NiPoint3 Position{};
+    NiPoint3 Position;
 };
 std::vector<ReferenceEffectReadout> GetReferenceEffects(uint32_t aFormId) noexcept;
 // Sets the difficulty as the settings menu does (53310): iDifficulty, then PlayerCharacter::SetDifficulty (40563).
@@ -727,8 +713,6 @@ std::optional<int32_t> GetFactionRank(uint32_t aFormId, uint32_t aFactionId) noe
 // The actor's behaviour graph state as a spawn sends it (TESObjectREFR::SaveAnimationGraphState), and the
 // microseconds the save took; empty without the actor or its graphs. Measuring graph replication.
 std::string SaveGraphState(uint32_t aFormId, int64_t& aMicroseconds) noexcept;
-// Loads a saved state into the actor now, as a spawn does (LoadAnimationGraphState); false if it failed.
-bool LoadGraphState(uint32_t aFormId, const std::string& acState, int64_t& aMicroseconds) noexcept;
 // A behaviour's state machine as this character's clone holds it, active or not.
 struct GraphMachine
 {

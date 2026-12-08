@@ -16,7 +16,7 @@ namespace
 double MinutesBetween(const TimeModel& acFrom, const TimeModel& acTo)
 {
     const auto cDays = static_cast<int64_t>(acTo.DaysPassed) - static_cast<int64_t>(acFrom.DaysPassed);
-    return (static_cast<double>(cDays) * 24.0 + (acTo.Time - acFrom.Time)) * 60.0;
+    return (static_cast<double>(cDays) * 24.0 + static_cast<double>(acTo.Time - acFrom.Time)) * 60.0;
 }
 
 bool SameDate(const TimeModel& acLeft, const TimeModel& acRight)

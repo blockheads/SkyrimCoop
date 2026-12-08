@@ -249,8 +249,8 @@ bool Actions::Holds(const Condition& acCondition, std::string& aRead) const
     }
     if (cKind == "for")
     {
-        aRead = std::format("{:.2f} s of {:.2f}", m_runSeconds, acCondition.Value);
-        return m_runSeconds >= acCondition.Value;
+        aRead = std::format("{:.2f} s of {:.2f}", m_runSeconds, static_cast<double>(acCondition.Value));
+        return m_runSeconds >= static_cast<double>(acCondition.Value);
     }
     if (cKind == "moved_less")
     {
@@ -397,8 +397,11 @@ void Actions::Poll(Harness& aHarness)
     m_runSeconds += cDelta;
 
     for (auto& watch : m_watches)
-        if ((watch.Last = Measure(watch)))
+    {
+        watch.Last = Measure(watch);
+        if (watch.Last)
             watch.Seen.Add(*watch.Last, m_frames);
+    }
     if (m_series && m_seriesRows.size() < cSeriesLimit)
     {
         nlohmann::json row = {std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count()};

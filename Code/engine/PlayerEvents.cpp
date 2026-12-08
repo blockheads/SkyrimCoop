@@ -12,6 +12,7 @@
 
 #include <atomic>
 #include <HookSwitch.h>
+#include <Functions/Forms.h>
 
 namespace PlayerEvents
 {
@@ -48,7 +49,7 @@ struct RaceSink final : BSTEventSink<TESSwitchRaceCompleteEvent>
 
 RaceSink s_race;
 
-Hooks::Trampoline<void(TESActorBaseData*, uint16_t)> RealSetLevel;
+Hooks::TrampolineOf<14385> RealSetLevel;
 
 // TESActorBaseData::SetLevel (14385): every level write (a level-up after its LevelIncrease event, advlevel, setlevel).
 void HookSetLevel(TESActorBaseData* apData, uint16_t aLevel)
@@ -60,7 +61,7 @@ void HookSetLevel(TESActorBaseData* apData, uint16_t aLevel)
 }
 
 Hooks::Initializer s_playerHooks(
-    []()
+    []
     {
         const HookGate cGate(__FILE__);
         HOOK_ID(14385, RealSetLevel, HookSetLevel);
@@ -80,7 +81,7 @@ void Start() noexcept
 void Stop() noexcept
 {
     auto* pEvents = EventDispatcherManager::Get();
-    if (!pEvents || !s_users || --s_users != 0)
+    if (!pEvents || !ReleaseUser(s_users))
         return;
     pEvents->switchRaceCompleteEvent.UnRegisterSink(&s_race);
     FormChanges::Unwatch(&OnFormChange);

@@ -5,7 +5,7 @@
 #include <cstring>
 #include <cstdlib>
 
-extern void* RipAllocateN(size_t bytes);
+extern void* RipAllocateN(size_t aBlockLength);
 
 namespace Hooks
 {
@@ -30,8 +30,8 @@ inline void WriteSkseBranch(void* source, const void* destination, uint8_t opcod
 {
     if (PatchesSuppressed())
         return;
-    auto from = reinterpret_cast<intptr_t>(source);
-    auto to = reinterpret_cast<intptr_t>(destination);
+    const auto from = reinterpret_cast<intptr_t>(source);
+    const auto to = reinterpret_cast<intptr_t>(destination);
     auto displacement = to - from - 5;
     if (displacement < INT32_MIN || displacement > INT32_MAX)
     {

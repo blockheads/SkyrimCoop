@@ -42,8 +42,8 @@ std::shared_ptr<const SaveTransfer::Stream> SaveLibrary::Encode(const std::strin
         return cStream->second;
     if (!m_pState->Encoding.insert(cKey).second)
         return nullptr;
-    m_bridge.OffThread([pImage = *cImage, pBase, cKey, pWeak = std::weak_ptr(m_pState)]() -> std::function<void()> {
-        auto pStream = std::make_shared<SaveTransfer::Stream>();
+    m_bridge.OffThread([pImage = *cImage, pBase, cKey, pWeak = std::weak_ptr(m_pState)] -> std::function<void()> {
+        const auto pStream = std::make_shared<SaveTransfer::Stream>();
         pStream->Save = pImage->Id;
         pStream->Base = cKey.second;
         pStream->Size = static_cast<uint32_t>(pImage->Data.size());

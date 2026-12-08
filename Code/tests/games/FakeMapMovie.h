@@ -17,7 +17,7 @@ struct FakeMapMovie final : GFxMovie
         Variables[acPath + ".TextClip._alpha"] = 0.0;
         Variables[acPath + ".textField._visible"] = true;
     }
-    bool NameVisible(const std::string& acPath) const
+    [[nodiscard]] bool NameVisible(const std::string& acPath) const
     {
         return std::get<bool>(Variables.at(acPath + ".TextClip._visible")) &&
             std::get<double>(Variables.at(acPath + ".TextClip._alpha")) > 0 &&

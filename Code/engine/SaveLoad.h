@@ -1,5 +1,7 @@
 #pragma once
 
+#include <NoCopyMove.h>
+
 struct TESForm;
 
 // A form's save data as TESForm::SaveGame writes it (CommonLibSSE-NG BGSSaveFormBuffer.h; checked in IDA).
@@ -8,8 +10,7 @@ struct BGSSaveFormBuffer
 {
     BGSSaveFormBuffer() noexcept;
     ~BGSSaveFormBuffer() noexcept;
-    BGSSaveFormBuffer(const BGSSaveFormBuffer&) = delete;
-    BGSSaveFormBuffer& operator=(const BGSSaveFormBuffer&) = delete;
+    NO_COPY_MOVE(BGSSaveFormBuffer);
 
     // The change form's header (36037): what a save writes before the data.
     void SetHeader(uint32_t aFormId, uint32_t aChangeFlags, uint8_t aFormType, uint8_t aVersion) noexcept;
@@ -18,9 +19,9 @@ struct BGSSaveFormBuffer
     void WriteId(uint32_t aId) noexcept;
 
     void* vtable;          // BGSSaveFormBuffer's, set by the engine's constructor (36035)
-    char* buffer;          // 08
-    uint32_t capacity;     // 10
-    uint32_t position;     // 14: the size written
+    char* buffer{nullptr};          // 08
+    uint32_t capacity{0};     // 10
+    uint32_t position{0};     // 14: the size written
     uint8_t header[0x10];  // 18: numeric id, change flags, form type, version (SetHeader)
     TESForm* form;         // 28
 };
@@ -32,8 +33,8 @@ static_assert(offsetof(BGSSaveFormBuffer, position) == 0x14 && offsetof(BGSSaveF
 struct BGSLoadFormBuffer
 {
     BGSLoadFormBuffer() noexcept;
-    BGSLoadFormBuffer(const BGSLoadFormBuffer&) = delete;
-    BGSLoadFormBuffer& operator=(const BGSLoadFormBuffer&) = delete;
+    ~BGSLoadFormBuffer() = default;
+    NO_COPY_MOVE(BGSLoadFormBuffer);
 
     void SetData(const char* apData, uint32_t aSize) noexcept;
 
@@ -68,14 +69,14 @@ struct BGSSaveLoadGame
     // The change form version this build's saves write (35740).
     static uint8_t CurrentVersion() noexcept;
 
-    bool IsSavingOrLoading() const noexcept { return (globalFlags & (kSaveGameLoading | kSaveGameSaving)) != 0; }
+    [[nodiscard]] bool IsSavingOrLoading() const noexcept { return (globalFlags & (kSaveGameLoading | kSaveGameSaving)) != 0; }
     // While set on this thread the engine records no changes (19378, TLS +0x670 bit 0): returns whether it was clear.
     bool BeginLoading() noexcept;
     void EndLoading(bool aWasClear) noexcept;
     // Which of aFlags the form's change record holds (35577): what a save, or its cell's unload, keeps of it.
-    bool HasChange(const TESForm& acForm, uint32_t aFlags) const noexcept;
+    [[nodiscard]] bool HasChange(const TESForm& acForm, uint32_t aFlags) const noexcept;
     // The flags of aMask its record holds, one GetChange each.
-    uint32_t ChangeFlags(const TESForm& acForm, uint32_t aMask) const noexcept;
+    [[nodiscard]] uint32_t ChangeFlags(const TESForm& acForm, uint32_t aMask) const noexcept;
 
     enum : uint32_t
     {

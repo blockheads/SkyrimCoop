@@ -4,7 +4,7 @@
 
 struct BSShaderProperty : NiShadeProperty
 {
-    virtual ~BSShaderProperty();
+    ~BSShaderProperty() override;
 
     // CommonLibSSE-NG BSShaderProperty (SE/AE).
     float alpha;

@@ -180,7 +180,7 @@ bool FakeGuestEngine::SetGlobal(const GlobalValue& acGlobal) noexcept
     return true;
 }
 
-void FakeGuestEngine::ApplyQuest(const QuestState& acQuest, bool aAsLoad) noexcept
+void FakeGuestEngine::ApplyQuest(const QuestState& acQuest, bool  /*aAsLoad*/) noexcept
 {
     auto& engine = FakeEngine::Current();
     const uint32_t cId = FormIdOf(acQuest.Id);
@@ -270,7 +270,7 @@ bool FakeGuestEngine::ApplyObjectChange(const ObjectChange& acChange, bool aLoad
             World::Get().ctx().at<CreatedIds>().Link(m_created[acChange.Object.BaseId], acChange.Object);
             return true;
         }
-        Inventory::Entry item = acChange.Stacks.empty() ? Inventory::Entry{.BaseId = acChange.Item, .Count = 1} : acChange.Stacks[0];
+        const Inventory::Entry item = acChange.Stacks.empty() ? Inventory::Entry{.BaseId = acChange.Item, .Count = 1} : acChange.Stacks[0];
         const uint32_t cId = engine.PlaceLoose(FormIdOf(placement.Cell), item);
         m_created[acChange.Object.BaseId] = cId;
         World::Get().ctx().at<CreatedIds>().Link(cId, acChange.Object);
@@ -377,7 +377,7 @@ void FakeGuestEngine::PickUp(const NotifyPickUp& acGrant) noexcept
     }
     // Its twin gone already: the item itself, raised as a pickup is.
     World::Get().GetRunner().Trigger(InventoryChangeEvent(FakeEngine::kPlayer, acGrant.Item));
-    ScopedInventoryOverride _;
+    const ScopedInventoryOverride _;
     engine.ObjectAddOrRemoveItem(FakeEngine::kPlayer, acGrant.Item);
 }
 
@@ -429,7 +429,7 @@ bool FakeGuestEngine::IsPlacementPending(const GameId& acObject) const noexcept
 
 namespace
 {
-std::vector<BodyKey> KeysOf(std::vector<FakeEngine::BodyPush> aPushes)
+std::vector<BodyKey> KeysOf(const std::vector<FakeEngine::BodyPush>& aPushes)
 {
     std::vector<BodyKey> keys;
     for (const auto& cPush : aPushes)

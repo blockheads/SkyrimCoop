@@ -28,6 +28,7 @@ struct HostSession
     HostSession(HostRouter& aRouter, HostNetwork& aNetwork, HostPlayers& aPlayers, HostCharacters& aCharacters,
                 HostSaveTransfer& aTransfer, const HostJoinGame& acGame) noexcept;
 
+    ~HostSession() noexcept = default;
     NO_COPY_MOVE(HostSession);
 
     // The host's game set its difficulty: the others take it (those joining later get it in their answer).

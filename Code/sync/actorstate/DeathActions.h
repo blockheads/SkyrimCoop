@@ -15,7 +15,7 @@ constexpr bool IsDying(uint32_t aState) noexcept
 template <class Resurrect> void WithLocalReset(bool& aForcedAction, Resurrect&& aResurrect)
 {
     const bool cPrevious = std::exchange(aForcedAction, true);
-    aResurrect();
+    std::forward<Resurrect>(aResurrect)();
     aForcedAction = cPrevious;
 }
 } // namespace DeathActions

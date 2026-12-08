@@ -1,5 +1,7 @@
 #pragma once
 
+#include <NoCopyMove.h>
+
 /**
  * @brief Leaves out the hooks of chosen files, to bisect a crash to the hooks that cause it
  * (`scripts/coop_test.py bisect-hooks`).
@@ -14,8 +16,7 @@ struct HookGate
     explicit HookGate(const char* acpFile) noexcept;
     ~HookGate() noexcept;
 
-    HookGate(const HookGate&) = delete;
-    HookGate& operator=(const HookGate&) = delete;
+    NO_COPY_MOVE(HookGate);
 
 private:
     bool m_suppressing{};

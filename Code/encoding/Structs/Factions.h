@@ -8,7 +8,6 @@
 struct Factions
 {
     Factions() = default;
-    ~Factions() = default;
 
     static constexpr uint64_t kMaxFactions = 0x1FF;
     bool operator==(const Factions&) const noexcept = default;

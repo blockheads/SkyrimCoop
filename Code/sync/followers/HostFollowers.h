@@ -33,7 +33,7 @@ struct HostFollowers
     struct Pending
     {
         Followers::Order Order;
-        uint64_t Until;
+        uint64_t Until{};
     };
     std::vector<Pending> m_pending;
 };

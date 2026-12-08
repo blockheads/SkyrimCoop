@@ -99,7 +99,7 @@ SCENARIO("A host load restores the chosen save and every guest at its saved plac
     Party party(3, Plugins);
     auto& host = Party::Engine(party.Host());
     for (size_t i = 0; i < 3; ++i)
-        Party::Engine(party.Guest(i)).Actors.at(FakeEngine::kPlayer).Position[0] = 500.f * (i + 1);
+        Party::Engine(party.Guest(i)).Actors.at(FakeEngine::kPlayer).Position[0] = 500.f * static_cast<float>(i + 1);
     party.Agree("every guest's saved place reaches the host");
     const std::string cChosen = GENERATE("Quicksave0", "MenuSave");
     Save(party, cChosen);
@@ -207,7 +207,7 @@ SCENARIO("A guest's own loads are refused with a chat reason, including internal
     Party party(1, Plugins);
     auto& game = party.Guest();
     auto& guest = Party::Engine(game);
-    Notices notices(game);
+    const Notices notices(game);
     for (const auto* cpName : {"Quicksave0", "MenuSave", "SkyrimCoopJoin", "SkyrimCoopWipe"})
         party.As(game, [&] { CHECK_FALSE(guest.PlayerLoads(cpName)); });
     CHECK(guest.Loaded.empty());
@@ -229,7 +229,7 @@ SCENARIO("A game joining a session refuses its own loads", "[load][join]")
 {
     Party party(1, Plugins, false);
     auto& guest = party.Guest();
-    Notices notices(guest);
+    const Notices notices(guest);
     party.As(guest, [&] {
         REQUIRE(guest.ctx().at<JoinService>().Join(std::format("127.0.0.1:{}", party.Host().GetHostService().GetNetwork()->GetPort())));
         CHECK_FALSE(Party::Engine(guest).PlayerLoads("Quicksave0"));
@@ -388,14 +388,14 @@ SCENARIO("A newer save replaces the one still on its way to a guest", "[save-syn
     party.Agree("the party is together");
 
     // Saves of many pieces: one goes ahead a piece an update, behind the game's own messages.
-    host.SavePadding = Noise(400 * 1024, 11);
+    host.SavePadding = Noise(size_t{400} * 1024, 11);
     party.As(party.Host(), [&] { REQUIRE(host.Quicksaves("Quicksave0")); });
     for (int i = 0; i < 4; ++i)
         party.Frame();
     REQUIRE(host.SavedFiles.contains("Quicksave0"));
     REQUIRE(Party::Engine(guest).HeldSaves().empty());
 
-    host.SavePadding = Noise(400 * 1024, 12);
+    host.SavePadding = Noise(size_t{400} * 1024, 12);
     Quicksave(party, "Autosave1");
     CHECK_FALSE(Holds(guest, ImageOf(party, "Quicksave0")));
     CHECK(party.Host().GetTransport().IsOnline());
@@ -568,7 +568,7 @@ SCENARIO_METHOD(PartyOfTwo<Plugins>, "In a game the Journal lists and loads only
     }
     WHEN("the host's console loads another playthrough's save")
     {
-        Notices notices(party.Host());
+        const Notices notices(party.Host());
         party.As(party.Host(), [&] { CHECK_FALSE(host.PlayerLoads(cOther)); });
         party.Frame();
         THEN("it is refused and says why")

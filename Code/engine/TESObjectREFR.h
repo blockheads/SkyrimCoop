@@ -257,7 +257,7 @@ struct TESObjectREFR : TESForm
     // sitting (17420 stands it up instead).
     [[nodiscard]] std::string PickActivatorFurnitureEvent(Actor& aActivator, bool aDefaultProcessingOnly) noexcept;
 
-    bool Activate(TESObjectREFR* apActivator, uint8_t aUnk1, TESBoundObject* apObjectToGet, int32_t aCount, char aDefaultProcessing) noexcept;
+    bool Activate(TESObjectREFR* apActivator, uint8_t aUnk1, TESBoundObject* aObjectToGet, int32_t aCount, char aDefaultProcessing) noexcept;
 
     Lock* CreateLock() noexcept;
     void LockChange() noexcept;
@@ -266,18 +266,15 @@ struct TESObjectREFR : TESForm
     // BGSOpenCloseForm::SetOpenState (14287): a door or container opened or closed, at once with aSnap.
     bool SetOpenState(bool aOpen, bool aSnap) noexcept;
 
-    const float GetHeight() noexcept;
     void EnableImpl() noexcept;
     // Drops its 3D and queues it again, as Disable and Enable do, leaving no form-flags record.
     void Reload3D() noexcept;
     OpenState GetOpenState() noexcept;
 
     Inventory GetInventory() const noexcept;
-    Inventory GetInventory(std::function<bool(TESForm&)> aFilter) const noexcept;
-    Inventory GetArmor() const noexcept;
-    Inventory GetWornArmor() const noexcept;
+    Inventory GetInventory(const std::function<bool(TESForm&)>& aFilter) const noexcept;
 
-    void SetInventory(const Inventory& acContainer) noexcept;
+    void SetInventory(const Inventory& aInventory) noexcept;
     void SetInventoryRetainingQuestItems(Inventory& aCurrentInventory, const Inventory& acSourceInventory) noexcept;
     void AddOrRemoveItem(const Inventory::Entry& arEntry, bool aIsSettingInventory = false) noexcept;
     void UpdateItemList(TESForm* pUnkForm) noexcept;

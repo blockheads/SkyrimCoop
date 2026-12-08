@@ -50,7 +50,7 @@ void PluginsWithLydia(FakeEngine& aEngine)
     aEngine.PlaceNpc(kLydia, kLydiaBase, kSmoke, kLydiaFeet);
 }
 
-FakeEngine::Body& BodyOf(Party& aParty, World& aGame, const BodyKey& acKey)
+FakeEngine::Body& BodyOf(World& aGame, const BodyKey& acKey)
 {
     return Party::Engine(aGame).Bodies.at(acKey);
 }
@@ -87,8 +87,8 @@ SCENARIO("The host's player knocks a bucket off a table: the guest's flies with 
     Party party(1, Plugins);
     party.As(party.Host(), [&] { Party::Engine(party.Host()).Knock(kBucket, {120.f, 0.f, 150.f}, {0.f, 6.f, 0.f}); });
 
-    auto& hostBucket = BodyOf(party, party.Host(), kBucket);
-    auto& guestBucket = BodyOf(party, party.Guest(), kBucket);
+    auto& hostBucket = BodyOf(party.Host(), kBucket);
+    auto& guestBucket = BodyOf(party.Guest(), kBucket);
     party.Until([&] { return guestBucket.Drives > 0; }, "the guest's bucket follows the host's frames");
     THEN("the guest's follows the host's simulated, its mass kept (physics-sync.md, \"One rule\")") CHECK_FALSE(guestBucket.Held);
 
@@ -103,8 +103,8 @@ SCENARIO("The host's player knocks a bucket off a table: the guest's flies with 
     CHECK(std::abs(glm::dot(guestBucket.Flight.Body.Rotation, hostBucket.Flight.Body.Rotation)) > 0.9999f);
     THEN("the plate nobody touched is left alone")
     {
-        CHECK(BodyOf(party, party.Guest(), kPlate).Drives == 0);
-        CHECK(!BodyOf(party, party.Guest(), kPlate).Held);
+        CHECK(BodyOf(party.Guest(), kPlate).Drives == 0);
+        CHECK(!BodyOf(party.Guest(), kPlate).Held);
     }
 }
 
@@ -112,8 +112,8 @@ SCENARIO("The bottles on Orgnar's bar wake without moving: the guest's player ca
 {
     // Playtest 2026-11-13: each wake sent the guest frames, keyframing its bottle; the grab refuses that (40555).
     Party party(1, Plugins);
-    auto& hostPlate = BodyOf(party, party.Host(), kPlate);
-    auto& guestPlate = BodyOf(party, party.Guest(), kPlate);
+    auto& hostPlate = BodyOf(party.Host(), kPlate);
+    auto& guestPlate = BodyOf(party.Guest(), kPlate);
     size_t refused = 0;
     for (int wake = 0; wake < 3; ++wake)
     {
@@ -146,7 +146,7 @@ SCENARIO("A flying body moves evenly on the guest's game though the session's ti
     constexpr float cSpeed = 300.f;
     party.As(party.Host(), [&] { host.Knock(kBucket, {cSpeed, 0.f, 400.f}, {}); });
 
-    auto& guestBucket = BodyOf(party, party.Guest(), kBucket);
+    const auto& guestBucket = BodyOf(party.Guest(), kBucket);
     std::vector<std::pair<int, float>> xs; // the guest's bucket each frame (frame, x) while it flies at cSpeed across
     const auto cStart = GameClock::Now();
     for (int frame = 0; frame < 150; ++frame)
@@ -178,7 +178,7 @@ SCENARIO("A guest whose game has not loaded the body skips the host's frames", "
     Party party(1, Plugins);
     party.As(party.Guest(), [&] { Party::Engine(party.Guest()).Bodies.erase(kBucket); });
     party.As(party.Host(), [&] { Party::Engine(party.Host()).Knock(kBucket, {0.f, 0.f, 200.f}); });
-    auto& hostBucket = BodyOf(party, party.Host(), kBucket);
+    auto& hostBucket = BodyOf(party.Host(), kBucket);
     party.Until([&] { return !hostBucket.Awake; }, "the host's bucket rests");
     // A few frames more for the rest to arrive: nothing on the guest to apply it to.
     for (int i = 0; i < 20; ++i)
@@ -189,7 +189,7 @@ SCENARIO("A guest whose game has not loaded the body skips the host's frames", "
 SCENARIO("An owner's reliable rest waits while the engine cannot settle its body", "[physics][deferred-rest]")
 {
     Party party(1, Plugins);
-    auto& body = BodyOf(party, party.Guest(), kBucket);
+    auto& body = BodyOf(party.Guest(), kBucket);
     body.RestBusy = true;
     const auto rest = RestOf(party.Guest().GetFrameTick(), kBucket, {5.f, 6.f, kTable});
     party.As(party.Guest(), [&] { party.Guest().GetDispatcher().trigger(rest); });
@@ -217,8 +217,8 @@ SCENARIO("An owner's reliable rest waits while the engine cannot settle its body
 SCENARIO("A guest's player bumps the bucket: it slides as the guest's physics has it, and lies there in every game", "[physics][mover]")
 {
     Party party(1, Plugins);
-    auto& hostBucket = BodyOf(party, party.Host(), kBucket);
-    auto& guestBucket = BodyOf(party, party.Guest(), kBucket);
+    auto& hostBucket = BodyOf(party.Host(), kBucket);
+    auto& guestBucket = BodyOf(party.Guest(), kBucket);
     hostBucket.Flight.Floor = guestBucket.Flight.Floor = kTable;
     // Two games never simulate one slide alike: the host's table holds it harder.
     hostBucket.Flight.Friction = 2.f * FakeFlight::kFriction;
@@ -250,8 +250,8 @@ SCENARIO("A guest's player bumps the bucket: it slides as the guest's physics ha
 SCENARIO("A guest's player hits the bucket with its sword: the host's lies where the guest's knock put it", "[physics][mover]")
 {
     Party party(1, Plugins);
-    auto& hostBucket = BodyOf(party, party.Host(), kBucket);
-    auto& guestBucket = BodyOf(party, party.Guest(), kBucket);
+    auto& hostBucket = BodyOf(party.Host(), kBucket);
+    auto& guestBucket = BodyOf(party.Guest(), kBucket);
     hostBucket.Flight.Floor = guestBucket.Flight.Floor = kTable;
     const glm::vec3 cStart = hostBucket.Flight.Body.Position;
     // The guest's swing knocks its own bucket along the table; the host's copy of that swing hits nothing.
@@ -276,8 +276,8 @@ SCENARIO("A knocked bucket stops where an animated body keeps its island awake: 
     // Havok's island sleep never came (Orgnar's body, 78910), so the host never sent the rest; a rest by its own
     // motion does (physics-sync.md, "One rule").
     Party party(1, Plugins);
-    auto& hostBucket = BodyOf(party, party.Host(), kBucket);
-    auto& guestBucket = BodyOf(party, party.Guest(), kBucket);
+    auto& hostBucket = BodyOf(party.Host(), kBucket);
+    auto& guestBucket = BodyOf(party.Guest(), kBucket);
     hostBucket.Flight.Floor = guestBucket.Flight.Floor = kTable;
     hostBucket.KeptAwake = true;
     party.As(party.Host(), [&] { Party::Engine(party.Host()).Knock(kBucket, {0.f, 120.f, 0.f}); });
@@ -302,8 +302,8 @@ SCENARIO("A knocked bucket stops where an animated body keeps its island awake: 
 SCENARIO("A bucket at rest in an island kept awake is nudged again: its new rest reaches the guest", "[physics][still]")
 {
     Party party(1, Plugins);
-    auto& hostBucket = BodyOf(party, party.Host(), kBucket);
-    auto& guestBucket = BodyOf(party, party.Guest(), kBucket);
+    auto& hostBucket = BodyOf(party.Host(), kBucket);
+    auto& guestBucket = BodyOf(party.Guest(), kBucket);
     hostBucket.Flight.Floor = guestBucket.Flight.Floor = kTable;
     hostBucket.KeptAwake = true;
     party.As(party.Host(), [&] { Party::Engine(party.Host()).Knock(kBucket, {0.f, 120.f, 0.f}); });
@@ -327,8 +327,8 @@ SCENARIO("The host's player holds a bucket still in the air and lets go: the gue
     // Review of #56: its stillness matured in the hand, so the release was taken for a rest in midair.
     Party party(1, Plugins);
     auto& host = Party::Engine(party.Host());
-    auto& held = BodyOf(party, party.Host(), kBucket);
-    auto& watched = BodyOf(party, party.Guest(), kBucket);
+    auto& held = BodyOf(party.Host(), kBucket);
+    auto& watched = BodyOf(party.Guest(), kBucket);
     held.Flight.Floor = kTable;
     const float cAloft = held.Flight.Body.Position.z + 60.f;
     party.As(party.Host(), [&] {
@@ -353,8 +353,8 @@ SCENARIO("The host's player holds a bucket still in the air and lets go: the gue
 SCENARIO("A guest's player hits the bucket the host's knock still moves: it keeps its mass, so both games are knocked", "[physics]")
 {
     Party party(1, Plugins);
-    auto& hostBucket = BodyOf(party, party.Host(), kBucket);
-    auto& guestBucket = BodyOf(party, party.Guest(), kBucket);
+    auto& hostBucket = BodyOf(party.Host(), kBucket);
+    auto& guestBucket = BodyOf(party.Guest(), kBucket);
     hostBucket.Flight.Floor = guestBucket.Flight.Floor = kTable;
     // The host's player knocks it along y; the guest's plays it nudged onto the host's frames, simulated (its mass).
     party.As(party.Host(), [&] { Party::Engine(party.Host()).Knock(kBucket, {0.f, 120.f, 0.f}); });
@@ -381,15 +381,15 @@ SCENARIO("A guest's player stands beside a bucket the host knocks: it comes to r
 {
     Party party(1, Plugins);
     auto& host = Party::Engine(party.Host());
-    auto& hostBucket = BodyOf(party, party.Host(), kBucket);
-    auto& guestBucket = BodyOf(party, party.Guest(), kBucket);
+    auto& hostBucket = BodyOf(party.Host(), kBucket);
+    auto& guestBucket = BodyOf(party.Guest(), kBucket);
     hostBucket.Flight.Floor = guestBucket.Flight.Floor = kTable;
     // The guest's player stands at the table, 30 units from the bucket; its copy on the host is stepped there.
     party.As(party.Guest(), [&] {
         auto& player = Party::Engine(party.Guest()).Actors.at(FakeEngine::kPlayer);
         player.Position[0] = 130.f, player.Position[1] = 200.f, player.Position[2] = 0.f;
     });
-    const auto cCopy = [&]() -> const FakeEngine::Actor* {
+    const auto cCopy = [&] -> const FakeEngine::Actor* {
         for (const auto& [cFormId, cActor] : host.Actors)
             if (cActor.Copy && cActor.Player && cActor.Stepped && std::abs(cActor.Goal[0] - 130.f) < 1.f)
                 return &cActor;
@@ -422,7 +422,7 @@ SCENARIO("A guest's player standing still: its copy on the host stands at its he
         auto& player = Party::Engine(party.Guest()).Actors.at(FakeEngine::kPlayer);
         player.Position[0] = 130.f, player.Position[1] = 200.f, player.Position[2] = 0.f; // the fake's flat floor
     });
-    const auto cCopy = [&]() -> const FakeEngine::Actor* {
+    const auto cCopy = [&] -> const FakeEngine::Actor* {
         for (const auto& [cFormId, cActor] : host.Actors)
             if (cActor.Copy && cActor.Player && cActor.Stepped && std::abs(cActor.Goal[0] - 130.f) < 1.f)
                 return &cActor;
@@ -437,8 +437,8 @@ SCENARIO("A guest's player standing still: its copy on the host stands at its he
 SCENARIO("A guest's own blast throws a bucket the host's does not: it gets the host's pose back", "[physics]")
 {
     Party party(1, Plugins);
-    auto& hostBucket = BodyOf(party, party.Host(), kBucket);
-    auto& guestBucket = BodyOf(party, party.Guest(), kBucket);
+    const auto& hostBucket = BodyOf(party.Host(), kBucket);
+    auto& guestBucket = BodyOf(party.Guest(), kBucket);
     const glm::vec3 cHost = hostBucket.Flight.Body.Position;
     // The guest's physics alone moves it (its copy of the host's fireball exploded nearer than the host's): awake
     // where it woke, then far off.
@@ -461,8 +461,8 @@ SCENARIO("A guest's own blast throws a bucket the host's does not: it gets the h
 SCENARIO("A guest's player carries the plate and lets go: the host shows it in its hands, then where the guest's lands", "[physics][mover]")
 {
     Party party(1, Plugins);
-    auto& hostPlate = BodyOf(party, party.Host(), kPlate);
-    auto& guestPlate = BodyOf(party, party.Guest(), kPlate);
+    auto& hostPlate = BodyOf(party.Host(), kPlate);
+    auto& guestPlate = BodyOf(party.Guest(), kPlate);
     hostPlate.Flight.Floor = kTable;
     const glm::vec3 cStart = guestPlate.Flight.Body.Position;
     const glm::vec3 cCarry{150.f, 0.f, 0.f}; // units/s: along the table
@@ -575,7 +575,7 @@ SCENARIO_METHOD(PartyOfTwo<Plugins>, "A host NPC dies and ragdolls: its copy's b
     for (uint8_t i = 0; i < kRagdollBodies; ++i)
     {
         FakeEngine::Body bone;
-        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * i};
+        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * static_cast<float>(i)};
         bone.RagdollOf = guard;
         host.Bodies[{.Actor = guard, .Index = i}] = bone;
         bone.RagdollOf = cCopy;
@@ -587,7 +587,7 @@ SCENARIO_METHOD(PartyOfTwo<Plugins>, "A host NPC dies and ragdolls: its copy's b
         party.As(party.Host(), [&] {
             host.Hit(guard, 200.f);
             for (uint8_t i = 0; i < kRagdollBodies; ++i)
-                host.Knock({.Actor = guard, .Index = i}, {40.f * i, 30.f, 50.f}, {0.f, 2.f, 1.f});
+                host.Knock({.Actor = guard, .Index = i}, {40.f * static_cast<float>(i), 30.f, 50.f}, {0.f, 2.f, 1.f});
         });
         const BodyKey cHead{.Actor = cSession, .Index = kRagdollBodies - 1};
         THEN("the copy's ragdoll waits for its own death, then follows and lies as the host's")
@@ -649,7 +649,7 @@ SCENARIO_METHOD(PartyOfTwo<Plugins>, "A copy's ragdoll starts its fall whole, it
     for (uint8_t i = 0; i < kRagdollBodies; ++i)
     {
         FakeEngine::Body bone;
-        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * i};
+        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * static_cast<float>(i)};
         bone.RagdollOf = guard;
         host.Bodies[{.Actor = guard, .Index = i}] = bone;
         bone.RagdollOf = cCopy;
@@ -659,7 +659,7 @@ SCENARIO_METHOD(PartyOfTwo<Plugins>, "A copy's ragdoll starts its fall whole, it
     party.As(party.Host(), [&] {
         host.Hit(guard, 200.f);
         for (uint8_t i = 0; i < kRagdollBodies; ++i)
-            host.Knock({.Actor = guard, .Index = i}, {40.f * i, 30.f, 50.f}, {0.f, 2.f, 1.f});
+            host.Knock({.Actor = guard, .Index = i}, {40.f * static_cast<float>(i), 30.f, 50.f}, {0.f, 2.f, 1.f});
     });
     const BodyKey cHead{.Actor = cSession, .Index = kRagdollBodies - 1};
     party.Until([&] { return guest.Bodies.at(cHead).Rests > 0; }, "the guard's ragdoll rests");
@@ -682,7 +682,7 @@ SCENARIO_METHOD(PartyOfTwo<Plugins>, "A dead copy at its owner's rest falls asle
     for (uint8_t i = 0; i < kRagdollBodies; ++i)
     {
         FakeEngine::Body bone;
-        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * i};
+        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * static_cast<float>(i)};
         bone.RagdollOf = guard;
         host.Bodies[{.Actor = guard, .Index = i}] = bone;
         bone.RagdollOf = cCopy;
@@ -691,7 +691,7 @@ SCENARIO_METHOD(PartyOfTwo<Plugins>, "A dead copy at its owner's rest falls asle
     party.As(party.Host(), [&] {
         host.Hit(guard, 200.f);
         for (uint8_t i = 0; i < kRagdollBodies; ++i)
-            host.Knock({.Actor = guard, .Index = i}, {40.f * i, 30.f, 50.f}, {0.f, 2.f, 1.f});
+            host.Knock({.Actor = guard, .Index = i}, {40.f * static_cast<float>(i), 30.f, 50.f}, {0.f, 2.f, 1.f});
     });
     const auto cAllAsleep = [&] {
         for (uint8_t i = 0; i < kRagdollBodies; ++i)
@@ -727,14 +727,14 @@ SCENARIO("A guest joining beside a host corpse sees it lie as the host's", "[phy
     for (uint8_t i = 0; i < kRagdollBodies; ++i)
     {
         FakeEngine::Body bone;
-        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * i};
+        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * static_cast<float>(i)};
         bone.RagdollOf = guard;
         host.Bodies[{.Actor = guard, .Index = i}] = bone;
     }
     party.As(party.Host(), [&] {
         host.Hit(guard, 200.f);
         for (uint8_t i = 0; i < kRagdollBodies; ++i)
-            host.Knock({.Actor = guard, .Index = i}, {40.f * i, 30.f, 50.f}, {0.f, 2.f, 1.f});
+            host.Knock({.Actor = guard, .Index = i}, {40.f * static_cast<float>(i), 30.f, 50.f}, {0.f, 2.f, 1.f});
     });
     party.Until([&] {
         for (uint8_t i = 0; i < kRagdollBodies; ++i)
@@ -760,7 +760,7 @@ SCENARIO("A guest joining beside a host corpse sees it lie as the host's", "[phy
     for (uint8_t i = 0; i < kRagdollBodies; ++i)
     {
         FakeEngine::Body bone;
-        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * i};
+        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * static_cast<float>(i)};
         guest.Bodies[{.Actor = cSession, .Index = i}] = bone;
     }
 
@@ -791,7 +791,7 @@ SCENARIO_METHOD(PartyOfTwo<Plugins>, "A guest's player drags a host NPC's corpse
     for (uint8_t i = 0; i < kRagdollBodies; ++i)
     {
         FakeEngine::Body bone;
-        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * i};
+        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * static_cast<float>(i)};
         bone.RagdollOf = guard;
         host.Bodies[{.Actor = guard, .Index = i}] = bone;
         bone.RagdollOf = cCopy;
@@ -800,7 +800,7 @@ SCENARIO_METHOD(PartyOfTwo<Plugins>, "A guest's player drags a host NPC's corpse
     party.As(party.Host(), [&] {
         host.Hit(guard, 200.f);
         for (uint8_t i = 0; i < kRagdollBodies; ++i)
-            host.Knock({.Actor = guard, .Index = i}, {40.f * i, 30.f, 50.f}, {0.f, 2.f, 1.f});
+            host.Knock({.Actor = guard, .Index = i}, {40.f * static_cast<float>(i), 30.f, 50.f}, {0.f, 2.f, 1.f});
     });
     const auto cHostBone = [&](uint8_t aIndex) -> FakeEngine::Body& { return host.Bodies.at({.Actor = guard, .Index = aIndex}); };
     const auto cCopyBone = [&](uint8_t aIndex) -> FakeEngine::Body& { return guest.Bodies.at({.Actor = cSession, .Index = aIndex}); };
@@ -820,6 +820,7 @@ SCENARIO_METHOD(PartyOfTwo<Plugins>, "A guest's player drags a host NPC's corpse
     const glm::vec3 cDrag{120.f, 0.f, 0.f};
     guest.Grabbed = BodyKey{.Actor = cSession, .Index = 0};
     std::vector<glm::vec3> starts;
+    starts.reserve(kRagdollBodies);
     for (uint8_t i = 0; i < kRagdollBodies; ++i)
         starts.push_back(cCopyBone(i).Flight.Body.Position);
     for (int frame = 1; frame <= 60; ++frame)
@@ -829,7 +830,7 @@ SCENARIO_METHOD(PartyOfTwo<Plugins>, "A guest's player drags a host NPC's corpse
             auto& bone = cCopyBone(i);
             bone.Awake = true;
             bone.Flight.Resting = false;
-            bone.Flight.Body.Position = starts[i] + cDrag * (frame / 60.f);
+            bone.Flight.Body.Position = starts[i] + cDrag * (static_cast<float>(frame) / 60.f);
             bone.Flight.Body.LinearVelocity = {};
         }
         party.Frame();
@@ -886,7 +887,7 @@ SCENARIO_METHOD(PartyOfTwo<Plugins>, "A guest's drag of a corpse puts none of th
     for (uint8_t i = 0; i < kRagdollBodies; ++i)
     {
         FakeEngine::Body bone;
-        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * i};
+        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * static_cast<float>(i)};
         bone.RagdollOf = guard;
         host.Bodies[{.Actor = guard, .Index = i}] = bone;
         bone.RagdollOf = cCopy;
@@ -895,7 +896,7 @@ SCENARIO_METHOD(PartyOfTwo<Plugins>, "A guest's drag of a corpse puts none of th
     party.As(party.Host(), [&] {
         host.Hit(guard, 200.f);
         for (uint8_t i = 0; i < kRagdollBodies; ++i)
-            host.Knock({.Actor = guard, .Index = i}, {40.f * i, 30.f, 50.f}, {0.f, 2.f, 1.f});
+            host.Knock({.Actor = guard, .Index = i}, {40.f * static_cast<float>(i), 30.f, 50.f}, {0.f, 2.f, 1.f});
     });
     const auto cBone = [&](uint8_t aIndex) -> FakeEngine::Body& { return guest.Bodies.at({.Actor = cSession, .Index = aIndex}); };
     party.Until([&] {
@@ -941,7 +942,7 @@ SCENARIO("A late-joining guest can drag a host NPC's corpse another guest alread
     for (uint8_t i = 0; i < kRagdollBodies; ++i)
     {
         FakeEngine::Body bone;
-        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * i};
+        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * static_cast<float>(i)};
         bone.RagdollOf = guard;
         host.Bodies[{.Actor = guard, .Index = i}] = bone;
         bone.RagdollOf = cFirstCopy;
@@ -950,7 +951,7 @@ SCENARIO("A late-joining guest can drag a host NPC's corpse another guest alread
     party.As(party.Host(), [&] {
         host.Hit(guard, 200.f);
         for (uint8_t i = 0; i < kRagdollBodies; ++i)
-            host.Knock({.Actor = guard, .Index = i}, {40.f * i, 30.f, 50.f}, {0.f, 2.f, 1.f});
+            host.Knock({.Actor = guard, .Index = i}, {40.f * static_cast<float>(i), 30.f, 50.f}, {0.f, 2.f, 1.f});
     });
     const auto cHostBone = [&](uint8_t aIndex) -> FakeEngine::Body& { return host.Bodies.at({.Actor = guard, .Index = aIndex}); };
     const auto cFirstBone = [&](uint8_t aIndex) -> FakeEngine::Body& { return first.Bodies.at({.Actor = cSession, .Index = aIndex}); };
@@ -994,7 +995,7 @@ SCENARIO("A late-joining guest can drag a host NPC's corpse another guest alread
     for (uint8_t i = 0; i < kRagdollBodies; ++i)
     {
         FakeEngine::Body bone;
-        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * i};
+        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * static_cast<float>(i)};
         late.Bodies[{.Actor = cSession, .Index = i}] = bone;
     }
     party.Join(party.Guest(1));
@@ -1195,7 +1196,7 @@ SCENARIO_METHOD(PartyOfTwo<Plugins>, "A host NPC is knocked down alive: its copy
     for (uint8_t i = 0; i < kRagdollBodies; ++i)
     {
         FakeEngine::Body bone;
-        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * i};
+        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * static_cast<float>(i)};
         bone.RagdollOf = guard;
         host.Bodies[{.Actor = guard, .Index = i}] = bone;
         bone.RagdollOf = cCopy;
@@ -1204,7 +1205,7 @@ SCENARIO_METHOD(PartyOfTwo<Plugins>, "A host NPC is knocked down alive: its copy
 
     party.As(party.Host(), [&] {
         for (uint8_t i = 0; i < kRagdollBodies; ++i)
-            host.Knock({.Actor = guard, .Index = i}, {40.f * i, 30.f, 50.f}, {0.f, 2.f, 1.f});
+            host.Knock({.Actor = guard, .Index = i}, {40.f * static_cast<float>(i), 30.f, 50.f}, {0.f, 2.f, 1.f});
     });
     const BodyKey cHead{.Actor = cSession, .Index = kRagdollBodies - 1};
     party.Until([&] { return guest.Actors.at(cCopy).KnockedDown; }, "the copy goes down with the host's guard");
@@ -1240,7 +1241,7 @@ SCENARIO("A host NPC gets up from a knockdown: its copy's ragdoll follows its ow
     for (uint8_t i = 0; i < kRagdollBodies; ++i)
     {
         FakeEngine::Body bone;
-        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * i};
+        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * static_cast<float>(i)};
         bone.RagdollOf = guard;
         host.Bodies[{.Actor = guard, .Index = i}] = bone;
         bone.RagdollOf = cCopy;
@@ -1248,7 +1249,7 @@ SCENARIO("A host NPC gets up from a knockdown: its copy's ragdoll follows its ow
     }
     party.As(party.Host(), [&] {
         for (uint8_t i = 0; i < kRagdollBodies; ++i)
-            host.Knock({.Actor = guard, .Index = i}, {10.f * i, 30.f, 50.f}, {0.f, 2.f, 1.f});
+            host.Knock({.Actor = guard, .Index = i}, {10.f * static_cast<float>(i), 30.f, 50.f}, {0.f, 2.f, 1.f});
     });
     const BodyKey cOwnersHead{.Actor = guard, .Index = kRagdollBodies - 1};
     const BodyKey cHead{.Actor = cSession, .Index = kRagdollBodies - 1};
@@ -1270,9 +1271,9 @@ SCENARIO("A host NPC gets up from a knockdown: its copy's ragdoll follows its ow
     party.Until([&] {
         rose |= guest.Actors.at(cCopy).Rising > 0;
         // While both get up: the copy's head against its owner's (the copy plays a moment behind).
-        if (host.Actors.at(guard).Rising && guest.Actors.at(cCopy).Rising)
+        if (host.Actors.at(guard).Rising != 0.0 && guest.Actors.at(cCopy).Rising != 0.0)
             apart = glm::distance(guest.Bodies.at(cHead).Flight.Body.Position, host.Bodies.at(cOwnersHead).Flight.Body.Position);
-        return rose && !host.Actors.at(guard).Rising && !guest.Actors.at(cCopy).Rising && !guest.Actors.at(cCopy).KnockedDown;
+        return rose && host.Actors.at(guard).Rising == 0.0 && guest.Actors.at(cCopy).Rising == 0.0 && !guest.Actors.at(cCopy).KnockedDown;
     }, "the guard and its copy stand");
     const glm::vec3 cOwners = host.Bodies.at(cOwnersHead).Flight.Body.Position;
     REQUIRE(glm::distance(cOwners, cLay) > 20.f); // the owner's head rose
@@ -1329,7 +1330,7 @@ SCENARIO("A host NPC knocked down hard: its copy stays on its own ragdoll while 
     for (uint8_t i = 0; i < kRagdollBodies; ++i)
     {
         FakeEngine::Body bone;
-        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * i};
+        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * static_cast<float>(i)};
         bone.RagdollOf = guard;
         host.Bodies[{.Actor = guard, .Index = i}] = bone;
         bone.RagdollOf = cCopy;
@@ -1412,7 +1413,7 @@ SCENARIO("A guest's player dies and ragdolls: the host's and the other guest's c
     for (uint8_t i = 0; i < kRagdollBodies; ++i)
     {
         FakeEngine::Body bone;
-        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * i};
+        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * static_cast<float>(i)};
         bone.RagdollOf = FakeEngine::kPlayer;
         guest.Bodies[{.Actor = FakeEngine::kPlayer, .Index = i}] = bone;
         for (World* pGame : cOthers)
@@ -1425,7 +1426,7 @@ SCENARIO("A guest's player dies and ragdolls: the host's and the other guest's c
     party.As(party.Guest(), [&] {
         guest.Hit(FakeEngine::kPlayer, 200.f);
         for (uint8_t i = 0; i < kRagdollBodies; ++i)
-            guest.Knock({.Actor = FakeEngine::kPlayer, .Index = i}, {40.f * i, 30.f, 50.f}, {0.f, 2.f, 1.f});
+            guest.Knock({.Actor = FakeEngine::kPlayer, .Index = i}, {40.f * static_cast<float>(i), 30.f, 50.f}, {0.f, 2.f, 1.f});
     });
     const BodyKey cHead{.Actor = cSession, .Index = kRagdollBodies - 1};
     party.Until([&] {
@@ -1450,6 +1451,7 @@ SCENARIO("A guest's player dies and ragdolls: the host's and the other guest's c
     THEN("at their rests the copies' bodies are left alone")
     {
         std::vector<size_t> drives;
+        drives.reserve(cOthers.size());
         for (World* pGame : cOthers)
             drives.push_back(Party::Engine(*pGame).Bodies.at(cHead).Drives);
         // Glided there for half a second at most, put there, put to sleep, then no more.
@@ -1478,8 +1480,8 @@ SCENARIO("A guest's player holds the plate: the host's player cannot grab it, no
     const glm::vec3 cHands{140.f, 260.f, 150.f};
     party.Until([&] {
         guest.HoldTo(kPlate, cHands);
-        BodyOf(party, party.Guest(0), kPlate).Flight.Body.LinearVelocity = {0.f, 0.f, 1.f};
-        return BodyOf(party, party.Host(), kPlate).Drives > 0 && BodyOf(party, party.Guest(1), kPlate).Drives > 0;
+        BodyOf(party.Guest(0), kPlate).Flight.Body.LinearVelocity = {0.f, 0.f, 1.f};
+        return BodyOf(party.Host(), kPlate).Drives > 0 && BodyOf(party.Guest(1), kPlate).Drives > 0;
     }, "every other game shows the guest's hold");
     THEN("neither the host's player nor the other guest's can grab it, nor take it (activation refused)")
     {
@@ -1498,12 +1500,12 @@ SCENARIO("A guest's player holds the plate: the host's player cannot grab it, no
 
 SCENARIO_METHOD(PartyOfTwo<Plugins>, "The host's player holds a bucket: a guest's player cannot grab it", "[physics]")
 {
-    auto& hostBucket = BodyOf(party, party.Host(), kBucket);
+    auto& hostBucket = BodyOf(party.Host(), kBucket);
     host.Grabbed = kBucket;
     hostBucket.Flight.Floor = kTable;
     hostBucket.Flight.Body.Position = {100.f, 260.f, 200.f};
     hostBucket.Awake = true;
-    party.Until([&] { return BodyOf(party, party.Guest(), kBucket).Drives > 0; }, "the guest's game shows the host's hold");
+    party.Until([&] { return BodyOf(party.Guest(), kBucket).Drives > 0; }, "the guest's game shows the host's hold");
     THEN("the guest's player cannot grab it, nor take it (activation refused)")
     {
         CHECK_FALSE(guest.TryGrab(kBucket));
@@ -1524,9 +1526,9 @@ SCENARIO("A guest's player lowers the plate onto a host NPC's head: its copy sto
     // actor-movement.md, "Copies step"), and every other game shows its frames.
     Party party(2, PluginsWithLydia);
     auto& guest = Party::Engine(party.Guest(0));
-    auto& guestPlate = BodyOf(party, party.Guest(0), kPlate);
-    auto& hostPlate = BodyOf(party, party.Host(), kPlate);
-    auto& otherPlate = BodyOf(party, party.Guest(1), kPlate);
+    auto& guestPlate = BodyOf(party.Guest(0), kPlate);
+    auto& hostPlate = BodyOf(party.Host(), kPlate);
+    auto& otherPlate = BodyOf(party.Guest(1), kPlate);
     party.Until([&] { return guest.Actors.at(kLydia).Movements > 0; }, "the guest's game moves her copy by its owner's movement");
     guest.Grabbed = kPlate;
     const glm::vec3 cAbove = kLydiaFeet + glm::vec3(0.f, 0.f, 200.f);
@@ -1602,8 +1604,8 @@ SCENARIO("The host's player holds a bucket still: Havok sleeps it, every guest s
     // the guest's, a rest in mid-air, fell, was put back by the host's pose, and fell again, over and over.
     Party party(1, Plugins);
     auto& host = Party::Engine(party.Host());
-    auto& hostBucket = BodyOf(party, party.Host(), kBucket);
-    auto& guestBucket = BodyOf(party, party.Guest(), kBucket);
+    auto& hostBucket = BodyOf(party.Host(), kBucket);
+    auto& guestBucket = BodyOf(party.Guest(), kBucket);
     const glm::vec3 cInHand{100.f, 260.f, 200.f};
     host.Grabbed = kBucket;
     hostBucket.Flight.Floor = kTable;
@@ -1630,10 +1632,10 @@ SCENARIO("The host's engine moves a knocked bucket's 3D with it: the host's own 
     // A node write on a body the engine already followed re-places it and loses its contacts: a dropped bucket sank
     // 21 units into a head on the host, never in a game without co-op (physics-sync.md, "Matches a game without co-op").
     Party party(1, Plugins);
-    auto& hostBucket = BodyOf(party, party.Host(), kBucket);
+    auto& hostBucket = BodyOf(party.Host(), kBucket);
     hostBucket.Flight.Floor = kTable;
     party.As(party.Host(), [&] { Party::Engine(party.Host()).Knock(kBucket, {120.f, 0.f, 150.f}, {0.f, 6.f, 0.f}); });
-    party.Until([&] { return !hostBucket.Awake && BodyOf(party, party.Guest(), kBucket).Rests > 0; }, "the bucket rests on both games");
+    party.Until([&] { return !hostBucket.Awake && BodyOf(party.Guest(), kBucket).Rests > 0; }, "the bucket rests on both games");
     THEN("the host never wrote its node, so never re-placed it")
     {
         CHECK(hostBucket.NodeWrites == 0);
@@ -1644,13 +1646,13 @@ SCENARIO("The host's engine moves a knocked bucket's 3D with it: the host's own 
 SCENARIO("The host's engine leaves a knocked bucket's 3D behind: the host writes it, after a small knock too", "[physics]")
 {
     Party party(1, Plugins);
-    auto& hostBucket = BodyOf(party, party.Host(), kBucket);
+    auto& hostBucket = BodyOf(party.Host(), kBucket);
     hostBucket.NodeLeftBehind = true;
     hostBucket.Flight.Floor = kTable;
     const glm::vec3 cStart = hostBucket.Flight.Body.Position;
     // A nudge along the table: it slides a few units (FakeFlight's friction), its 3D left where it was by the engine.
     party.As(party.Host(), [&] { Party::Engine(party.Host()).Knock(kBucket, {60.f, 0.f, 0.f}); });
-    party.Until([&] { return !hostBucket.Awake && BodyOf(party, party.Guest(), kBucket).Rests > 0; }, "the bucket rests on both games");
+    party.Until([&] { return !hostBucket.Awake && BodyOf(party.Guest(), kBucket).Rests > 0; }, "the bucket rests on both games");
     THEN("its 3D is where its body rests: the host wrote it, without re-placing a followed body")
     {
         INFO("slid " << glm::distance(hostBucket.Flight.Body.Position, cStart) << " units");
@@ -1665,7 +1667,7 @@ SCENARIO("The host's engine leaves a knocked bucket's 3D behind: the host writes
 SCENARIO("The host's engine leaves a spinning bucket's 3D turned as it was: the host writes its turn", "[physics]")
 {
     Party party(1, Plugins);
-    auto& hostBucket = BodyOf(party, party.Host(), kBucket);
+    auto& hostBucket = BodyOf(party.Host(), kBucket);
     hostBucket.NodeLeftBehind = true;
     hostBucket.Flight.Floor = kTable;
     // It spins where it stands (FakeFlight stops its spin when it stops sliding): a slow slide, a fast spin.
@@ -1686,8 +1688,8 @@ SCENARIO("An observer plays a held reference between frames, clear of the render
 {
     Party party(1, Plugins);
     auto& holder = Party::Engine(party.Host());
-    auto& held = BodyOf(party, party.Host(), kBucket);
-    auto& watched = BodyOf(party, party.Guest(), kBucket);
+    auto& held = BodyOf(party.Host(), kBucket);
+    auto& watched = BodyOf(party.Guest(), kBucket);
     holder.Grabbed = kBucket;
     holder.Knock(kBucket, {80.f, 0.f, 0.f});
     held.Flight.Floor = kTable;
@@ -1713,8 +1715,8 @@ SCENARIO("An observer plays a held reference between frames, clear of the render
 SCENARIO("A body's left-behind scene node is repaired between frames through its rest", "[physics][body-scene-phase]")
 {
     Party party(1, Plugins);
-    auto& held = BodyOf(party, party.Host(), kBucket);
-    auto& watched = BodyOf(party, party.Guest(), kBucket);
+    auto& held = BodyOf(party.Host(), kBucket);
+    auto& watched = BodyOf(party.Guest(), kBucket);
     held.NodeLeftBehind = true;
     held.Flight.Floor = kTable;
     Party::Engine(party.Host()).Knock(kBucket, {60.f, 0.f, 0.f});
@@ -1728,7 +1730,7 @@ SCENARIO("A body's left-behind scene node is repaired between frames through its
 SCENARIO("A host's recorded rest places the observer's reference between frames", "[physics][body-scene-phase][world-rest-phase]")
 {
     Party party(1, Plugins);
-    auto& watched = BodyOf(party, party.Guest(), kBucket);
+    auto& watched = BodyOf(party.Guest(), kBucket);
     NotifyObjectChanges changes;
     changes.Cell = GameId(0, kSmoke);
     const float cPose[6]{320.f, 240.f, kTable, 0.f, 0.f, 0.5f};
@@ -1744,8 +1746,8 @@ SCENARIO("A loaded body takes its rest and a script's move from its body's state
 {
     // Seen 2026-11-02 for a ladle: BodyService placed the host's rest, then the move row placed it again (red-flags.md, 4).
     Party party(1, Plugins);
-    auto& held = BodyOf(party, party.Host(), kBucket);
-    auto& watched = BodyOf(party, party.Guest(), kBucket);
+    auto& held = BodyOf(party.Host(), kBucket);
+    auto& watched = BodyOf(party.Guest(), kBucket);
     held.Flight.Floor = kTable;
     Party::Engine(party.Host()).Knock(kBucket, {60.f, 0.f, 0.f});
     party.Until([&] { return !held.Awake && watched.Rests > 0; }, "the bucket rests on both games");
@@ -1775,7 +1777,7 @@ SCENARIO("A guest's player moves the bucket: the host's move row of it does not 
     // guest-drops-item-stays (2026-11-14): the host's row for the guest's drop put the falling sword back where it was
     // dropped, in the air and asleep, so it never fell in the guest's game.
     Party party(1, Plugins);
-    auto& guestBucket = BodyOf(party, party.Guest(), kBucket);
+    auto& guestBucket = BodyOf(party.Guest(), kBucket);
     guestBucket.Flight.Floor = kTable;
     party.As(party.Guest(), [&] {
         auto& engine = Party::Engine(party.Guest());
@@ -1802,7 +1804,7 @@ SCENARIO("A host frame from before the guest's push comes after its rest: the gu
 {
     // Host frames ride the unreliable channel: one sent before the guest took the body may land after its rest.
     Party party(1, Plugins);
-    auto& guestBucket = BodyOf(party, party.Guest(), kBucket);
+    auto& guestBucket = BodyOf(party.Guest(), kBucket);
     guestBucket.Flight.Floor = kTable;
     const uint64_t cBefore = party.Guest().GetFrameTick();
     party.As(party.Guest(), [&] {
@@ -1829,8 +1831,8 @@ SCENARIO("The host's game places the bucket a guest's push still moves: it stays
     // The duo, 2026-11-15: the host's console moved a cabbage a guest's player had just pushed. The host's game went
     // on following the guest's frames, and the cabbage ended where the guest had it.
     Party party(1, Plugins);
-    auto& hostBucket = BodyOf(party, party.Host(), kBucket);
-    auto& guestBucket = BodyOf(party, party.Guest(), kBucket);
+    auto& hostBucket = BodyOf(party.Host(), kBucket);
+    auto& guestBucket = BodyOf(party.Guest(), kBucket);
     hostBucket.Flight.Floor = guestBucket.Flight.Floor = kTable;
     party.As(party.Guest(), [&] {
         auto& engine = Party::Engine(party.Guest());
@@ -1860,8 +1862,8 @@ SCENARIO("A guest's player bumps the bucket: the host's is never faster than the
     // The duo, 2026-11-15 (carry_into_pile): the host gave its body the guest's impulse and then followed the guest's
     // frames too. Launched twice, a sweet roll flew 133 units off at 535 units/s and was put back in one frame.
     Party party(1, Plugins);
-    auto& hostBucket = BodyOf(party, party.Host(), kBucket);
-    auto& guestBucket = BodyOf(party, party.Guest(), kBucket);
+    auto& hostBucket = BodyOf(party.Host(), kBucket);
+    auto& guestBucket = BodyOf(party.Guest(), kBucket);
     hostBucket.Flight.Floor = guestBucket.Flight.Floor = kTable;
     party.As(party.Guest(), [&] {
         auto& engine = Party::Engine(party.Guest());
@@ -1887,8 +1889,8 @@ SCENARIO("A guest's copy walks into the bucket in the host's game: its capsule k
     // The host's game moved the items its copy met and followed the guest's for others: two results, 55 to 80 unit
     // jumps. What a player's character walks into is moved by that player's game alone.
     Party party(1, Plugins);
-    auto& hostBucket = BodyOf(party, party.Host(), kBucket);
-    auto& guestBucket = BodyOf(party, party.Guest(), kBucket);
+    auto& hostBucket = BodyOf(party.Host(), kBucket);
+    auto& guestBucket = BodyOf(party.Guest(), kBucket);
     hostBucket.Flight.Floor = guestBucket.Flight.Floor = kTable;
     const glm::vec3 cStart = hostBucket.Flight.Body.Position;
     // The host's game names its copies to the engine each update, once the copy is there.
@@ -1917,8 +1919,8 @@ SCENARIO("A guest's own physics moves a pile's bodies one after another: each ge
     // second after each moved, and never settled. Now a body the host never sent is hinted at once, and the stream
     // brings its state back.
     Party party(1, Plugins);
-    auto& guestBucket = BodyOf(party, party.Guest(), kBucket);
-    auto& guestPlate = BodyOf(party, party.Guest(), kPlate);
+    auto& guestBucket = BodyOf(party.Guest(), kBucket);
+    auto& guestPlate = BodyOf(party.Guest(), kPlate);
     auto& ownMoves = Party::Engine(party.Guest()).OwnMoves;
     const auto cMove = [&](const BodyKey& acKey, FakeEngine::Body& aBody) {
         ownMoves.push_back({acKey, aBody.Flight.Body.Position, aBody.Flight.Body.Rotation});
@@ -1938,8 +1940,8 @@ SCENARIO("The guest's physics knocks the bucket off the host's rest again and ag
     // put back, and fell again, every 1.2 s for 45 s; then (kAsksAtMost, kAgainAtMost) it was left where it fell,
     // apart. Now it is kept at the host's rest by steering (RestPlacer::kKeep).
     Party party(1, Plugins);
-    auto& hostBucket = BodyOf(party, party.Host(), kBucket);
-    auto& guestBucket = BodyOf(party, party.Guest(), kBucket);
+    auto& hostBucket = BodyOf(party.Host(), kBucket);
+    auto& guestBucket = BodyOf(party.Guest(), kBucket);
     guestBucket.Flight.Floor = kTable;
     float furthest = 0.f;
     for (int fall = 0; fall < 5; ++fall)
@@ -1966,8 +1968,8 @@ SCENARIO("The host's rest of the bucket has its contacts in the guest's game: th
     // had no floor contact for it; the guest's player's push drove it into the floor and it bounced 30 units up (10
     // of 13 pushes; vanilla and the host's own never).
     Party party(1, Plugins);
-    auto& hostBucket = BodyOf(party, party.Host(), kBucket);
-    auto& guestBucket = BodyOf(party, party.Guest(), kBucket);
+    auto& hostBucket = BodyOf(party.Host(), kBucket);
+    auto& guestBucket = BodyOf(party.Guest(), kBucket);
     hostBucket.Flight.Floor = guestBucket.Flight.Floor = kTable;
     party.Frame();
     party.As(party.Host(), [&] { Party::Engine(party.Host()).Knock(kBucket, {120.f, 0.f, 0.f}); });
@@ -1989,8 +1991,8 @@ SCENARIO("The host puts the guest's rest of the bucket in place: its step awake 
     // there awake (for its contacts), took it for its own move and began the rest again: it hopped there for 15 s
     // and the host streamed it to the guest (350 frames), whose bucket crept after it.
     Party party(1, Plugins);
-    auto& hostBucket = BodyOf(party, party.Host(), kBucket);
-    auto& guestBucket = BodyOf(party, party.Guest(), kBucket);
+    auto& hostBucket = BodyOf(party.Host(), kBucket);
+    auto& guestBucket = BodyOf(party.Guest(), kBucket);
     hostBucket.Flight.Floor = guestBucket.Flight.Floor = kTable;
     party.As(party.Guest(), [&] {
         auto& engine = Party::Engine(party.Guest());
@@ -2020,10 +2022,10 @@ SCENARIO("A guest's player bumps the bucket into the plate: the plate is the gue
     // bucket knocked was simulated by both games, the host's result steered the guest's pile against the bucket, and
     // the jam dropped the hold after 1.4 s.
     Party party(1, Plugins);
-    auto& hostPlate = BodyOf(party, party.Host(), kPlate);
-    auto& guestBucket = BodyOf(party, party.Guest(), kBucket);
-    auto& guestPlate = BodyOf(party, party.Guest(), kPlate);
-    for (auto* pBody : {&hostPlate, &guestBucket, &guestPlate, &BodyOf(party, party.Host(), kBucket)})
+    auto& hostPlate = BodyOf(party.Host(), kPlate);
+    auto& guestBucket = BodyOf(party.Guest(), kBucket);
+    auto& guestPlate = BodyOf(party.Guest(), kPlate);
+    for (auto* pBody : {&hostPlate, &guestBucket, &guestPlate, &BodyOf(party.Host(), kBucket)})
         pBody->Flight.Floor = kTable;
     // Beside the bucket, as in a pile.
     guestPlate.Flight.Body.Position = hostPlate.Flight.Body.Position = guestBucket.Flight.Body.Position + glm::vec3(40.f, 0.f, 0.f);
@@ -2052,10 +2054,10 @@ SCENARIO("A guest's bucket, played on the host, runs into a plate the guest's ne
     // neighbour the guest's game never hit. The host simulated that neighbour itself, and the guest's, at rest, jumped
     // 26 units after it. A played object meets the world, not objects nobody moves (sync/physics/BodyGroups.h).
     Party party(1, Plugins);
-    auto& hostBucket = BodyOf(party, party.Host(), kBucket);
-    auto& hostPlate = BodyOf(party, party.Host(), kPlate);
-    auto& guestBucket = BodyOf(party, party.Guest(), kBucket);
-    auto& guestPlate = BodyOf(party, party.Guest(), kPlate);
+    auto& hostBucket = BodyOf(party.Host(), kBucket);
+    auto& hostPlate = BodyOf(party.Host(), kPlate);
+    auto& guestBucket = BodyOf(party.Guest(), kBucket);
+    auto& guestPlate = BodyOf(party.Guest(), kPlate);
     for (auto* pBody : {&hostBucket, &hostPlate, &guestBucket, &guestPlate})
         pBody->Flight.Floor = kTable;
     // The plate well off the bucket's way in the guest's game (out of its reach).
@@ -2091,7 +2093,7 @@ SCENARIO("A guest's player knocks the bucket and it rests: the host's move row o
     // awake, it settled a unit, and its move row came back. Applied, it keyframed the guest's wheel there and slept its
     // island (60850), the wheel the guest had just let go falling beside it too: it hung in the air.
     Party party(1, Plugins);
-    auto& guestBucket = BodyOf(party, party.Guest(), kBucket);
+    auto& guestBucket = BodyOf(party.Guest(), kBucket);
     guestBucket.Flight.Floor = kTable;
     party.As(party.Guest(), [&] {
         auto& engine = Party::Engine(party.Guest());
@@ -2120,10 +2122,10 @@ SCENARIO("A guest's player drops the bucket onto the plate: the plate it presses
 {
     // The duo, 2026-11-22 (drop_wheel_on_wheels: rests 3 to 6 units apart); physics-sync.md, "A drop onto a pile".
     Party party(1, Plugins);
-    auto& hostBucket = BodyOf(party, party.Host(), kBucket);
-    auto& hostPlate = BodyOf(party, party.Host(), kPlate);
-    auto& guestBucket = BodyOf(party, party.Guest(), kBucket);
-    auto& guestPlate = BodyOf(party, party.Guest(), kPlate);
+    auto& hostBucket = BodyOf(party.Host(), kBucket);
+    auto& hostPlate = BodyOf(party.Host(), kPlate);
+    auto& guestBucket = BodyOf(party.Guest(), kBucket);
+    auto& guestPlate = BodyOf(party.Guest(), kPlate);
     for (auto* pBody : {&hostBucket, &hostPlate, &guestBucket, &guestPlate})
         pBody->Flight.Floor = kTable;
     const glm::vec3 cPlate = guestPlate.Flight.Body.Position;
@@ -2158,8 +2160,8 @@ SCENARIO("A guest's player leans on the bucket and shifts it a unit: the host's 
 {
     // The duo, 2026-11-22 (drop_wheel_on_wheels: put back into the player's capsule, 62648 pushed it out for 15 s).
     Party party(1, Plugins);
-    auto& hostBucket = BodyOf(party, party.Host(), kBucket);
-    auto& guestBucket = BodyOf(party, party.Guest(), kBucket);
+    auto& hostBucket = BodyOf(party.Host(), kBucket);
+    auto& guestBucket = BodyOf(party.Guest(), kBucket);
     hostBucket.Flight.Floor = guestBucket.Flight.Floor = kTable;
     const glm::vec3 cLay = guestBucket.Flight.Body.Position;
     party.As(party.Guest(), [&] {
@@ -2186,10 +2188,10 @@ SCENARIO("A guest's player knocks the bucket and the plate: the plate's rest wai
 {
     // The duo, 2026-11-22 (carry_into_pile: one body claimed and rested 76 times in a trial).
     Party party(1, Plugins);
-    auto& hostBucket = BodyOf(party, party.Host(), kBucket);
-    auto& hostPlate = BodyOf(party, party.Host(), kPlate);
-    auto& guestBucket = BodyOf(party, party.Guest(), kBucket);
-    auto& guestPlate = BodyOf(party, party.Guest(), kPlate);
+    auto& hostBucket = BodyOf(party.Host(), kBucket);
+    auto& hostPlate = BodyOf(party.Host(), kPlate);
+    auto& guestBucket = BodyOf(party.Guest(), kBucket);
+    auto& guestPlate = BodyOf(party.Guest(), kPlate);
     for (auto* pBody : {&hostBucket, &hostPlate, &guestBucket, &guestPlate})
         pBody->Flight.Floor = kTable;
     party.As(party.Guest(), [&] {
@@ -2225,10 +2227,10 @@ SCENARIO("A guest's bucket lands on the plate and shifts it before the guest's g
 {
     // Review of PR #101: a shift between two updates was in the first read of the pile, so it was never seen.
     Party party(1, Plugins);
-    auto& hostPlate = BodyOf(party, party.Host(), kPlate);
-    auto& guestBucket = BodyOf(party, party.Guest(), kBucket);
-    auto& guestPlate = BodyOf(party, party.Guest(), kPlate);
-    for (auto* pBody : {&hostPlate, &guestBucket, &guestPlate, &BodyOf(party, party.Host(), kBucket)})
+    auto& hostPlate = BodyOf(party.Host(), kPlate);
+    auto& guestBucket = BodyOf(party.Guest(), kBucket);
+    auto& guestPlate = BodyOf(party.Guest(), kPlate);
+    for (auto* pBody : {&hostPlate, &guestBucket, &guestPlate, &BodyOf(party.Host(), kBucket)})
         pBody->Flight.Floor = kTable;
     const glm::vec3 cPlate = guestPlate.Flight.Body.Position;
     // The guest knows the host's rest of the plate.
@@ -2237,7 +2239,7 @@ SCENARIO("A guest's bucket lands on the plate and shifts it before the guest's g
     const size_t cRests = guestPlate.Rests;
     Party::Engine(party.Guest()).Grabbed = kBucket;
     guestBucket.Flight.Body.Position = cPlate + glm::vec3(0.f, 0.f, 40.f);
-    party.Until([&] { return BodyOf(party, party.Host(), kBucket).Drives > 0; }, "the host's bucket follows the guest's hands");
+    party.Until([&] { return BodyOf(party.Host(), kBucket).Drives > 0; }, "the host's bucket follows the guest's hands");
     party.As(party.Guest(), [&] {
         auto& engine = Party::Engine(party.Guest());
         engine.Grabbed.reset();
@@ -2259,10 +2261,10 @@ SCENARIO("The host's player pushes the plate the guest's bucket lands on: the la
 {
     // Review of PR #101: a host rest of a body in the guest's pile that the guest never claimed was dropped for good.
     Party party(1, Plugins);
-    auto& hostPlate = BodyOf(party, party.Host(), kPlate);
-    auto& guestBucket = BodyOf(party, party.Guest(), kBucket);
-    auto& guestPlate = BodyOf(party, party.Guest(), kPlate);
-    for (auto* pBody : {&hostPlate, &guestBucket, &guestPlate, &BodyOf(party, party.Host(), kBucket)})
+    auto& hostPlate = BodyOf(party.Host(), kPlate);
+    auto& guestBucket = BodyOf(party.Guest(), kBucket);
+    auto& guestPlate = BodyOf(party.Guest(), kPlate);
+    for (auto* pBody : {&hostPlate, &guestBucket, &guestPlate, &BodyOf(party.Host(), kBucket)})
         pBody->Flight.Floor = kTable;
     const glm::vec3 cPlate = guestPlate.Flight.Body.Position;
     party.As(party.Guest(), [&] {
@@ -2296,8 +2298,8 @@ SCENARIO("The host's game places a bucket whose rest it took from a guest: it st
     // The duo, 2026-11-23 (push_line's staging): the host's game had put a guest's rest of the ladle and kept that rest's
     // placer; the console's setpos later woke it off that rest, and the placer took it back there.
     Party party(1, Plugins);
-    auto& hostBucket = BodyOf(party, party.Host(), kBucket);
-    auto& guestBucket = BodyOf(party, party.Guest(), kBucket);
+    auto& hostBucket = BodyOf(party.Host(), kBucket);
+    auto& guestBucket = BodyOf(party.Guest(), kBucket);
     hostBucket.Flight.Floor = guestBucket.Flight.Floor = kTable;
     party.As(party.Guest(), [&] {
         auto& engine = Party::Engine(party.Guest());
@@ -2332,7 +2334,7 @@ SCENARIO("The host's game places a bucket whose rest it took from a guest: it st
 SCENARIO("A guest's player leans on the bucket it shifted for four seconds: it stays the guest's, not taken as silent", "[physics][mover]")
 {
     Party party(1, Plugins);
-    auto& guestBucket = BodyOf(party, party.Guest(), kBucket);
+    auto& guestBucket = BodyOf(party.Guest(), kBucket);
     const auto cLean = [&] {
         party.As(party.Guest(), [&] { Party::Engine(party.Guest()).PlayerPushes.push_back({kBucket, {1.f, 0.f, 0.f}, guestBucket.Flight.Body.Position}); });
     };
@@ -2355,8 +2357,8 @@ SCENARIO("The host's game hangs a bucket in the air (a rack's weapon, the consol
     // were put awake for a step on the guest and fell to the floor. A body the game leaves asleep in a pose it cannot
     // hold awake is held there (the old move row's keyframe and free asleep: HoldAt).
     Party party(1, Plugins);
-    auto& hostBucket = BodyOf(party, party.Host(), kBucket);
-    auto& guestBucket = BodyOf(party, party.Guest(), kBucket);
+    auto& hostBucket = BodyOf(party.Host(), kBucket);
+    auto& guestBucket = BodyOf(party.Guest(), kBucket);
     hostBucket.Flight.Floor = guestBucket.Flight.Floor = kTable;
     const glm::vec3 cHung{150.f, 260.f, kTable + 60.f};
     hostBucket.OnlyAsleep = guestBucket.OnlyAsleep = true; // a rack holds it only asleep
@@ -2377,9 +2379,9 @@ SCENARIO("The host's console moves the bucket an axis at a time through the plat
     // The console's setpos goes x, y, z, one a frame, through whatever lies between. Each is a placement of the host's
     // game; the playback (100 ms behind) keeps only the newest rest, so the guest's body never stops inside the plate.
     Party party(1, Plugins);
-    auto& hostBucket = BodyOf(party, party.Host(), kBucket);
-    auto& guestBucket = BodyOf(party, party.Guest(), kBucket);
-    const glm::vec3 cPlate = BodyOf(party, party.Host(), kPlate).Flight.Body.Position;
+    const auto& hostBucket = BodyOf(party.Host(), kBucket);
+    auto& guestBucket = BodyOf(party.Guest(), kBucket);
+    const glm::vec3 cPlate = BodyOf(party.Host(), kPlate).Flight.Body.Position;
     const glm::vec3 cThrough{cPlate.x, hostBucket.Flight.Body.Position.y, kTable}; // inside the plate
     const glm::vec3 cLast{cPlate.x, cPlate.y + 60.f, kTable};
     // One move a frame, as the console's setpos runs.
@@ -2400,8 +2402,8 @@ SCENARIO("The host's console moves the bucket as the guest's rest of it is being
     // The duo, 2026-11-23 (guest-push-like-vanilla): the host's game still played the guest's ladle to its rest, and
     // steered it back there from where setpos had put it.
     Party party(1, Plugins);
-    auto& hostBucket = BodyOf(party, party.Host(), kBucket);
-    auto& guestBucket = BodyOf(party, party.Guest(), kBucket);
+    auto& hostBucket = BodyOf(party.Host(), kBucket);
+    auto& guestBucket = BodyOf(party.Guest(), kBucket);
     hostBucket.Flight.Floor = guestBucket.Flight.Floor = kTable;
     party.As(party.Guest(), [&] {
         auto& engine = Party::Engine(party.Guest());
@@ -2425,8 +2427,8 @@ SCENARIO("The host's console moves the bucket as the guest's rest of it is being
 SCENARIO("A rest the host's physics changed after confirming the guest's, its frames unheard, is put in the guest's game", "[physics][confirmed-rest]")
 {
     Party party(1, Plugins);
-    auto& guestBucket = BodyOf(party, party.Guest(), kBucket);
-    guestBucket.Flight.Floor = BodyOf(party, party.Host(), kBucket).Flight.Floor = kTable;
+    auto& guestBucket = BodyOf(party.Guest(), kBucket);
+    guestBucket.Flight.Floor = BodyOf(party.Host(), kBucket).Flight.Floor = kTable;
     party.As(party.Guest(), [&] {
         auto& engine = Party::Engine(party.Guest());
         engine.PlayerPushes.push_back({kBucket, {160.f, 0.f, 0.f}, guestBucket.Flight.Body.Position});
@@ -2449,7 +2451,7 @@ SCENARIO("A rest of a bucket not loaded in the guest's game is put once its body
 {
     Party party(1, Plugins);
     auto& guest = Party::Engine(party.Guest());
-    BodyOf(party, party.Host(), kBucket).Flight.Floor = BodyOf(party, party.Guest(), kBucket).Flight.Floor = kTable;
+    BodyOf(party.Host(), kBucket).Flight.Floor = BodyOf(party.Guest(), kBucket).Flight.Floor = kTable;
     auto unloaded = guest.Bodies.extract(kBucket);
     const glm::vec3 cWhere{150.f, 460.f, kTable};
     const auto cFor = [&](int aMs) {
@@ -2459,16 +2461,16 @@ SCENARIO("A rest of a bucket not loaded in the guest's game is put once its body
     cFor(400);
     guest.Bodies.insert(std::move(unloaded));
     cFor(400);
-    CHECK(glm::distance(BodyOf(party, party.Guest(), kBucket).Flight.Body.Position, cWhere) < 0.5f);
+    CHECK(glm::distance(BodyOf(party.Guest(), kBucket).Flight.Body.Position, cWhere) < 0.5f);
 }
 
 SCENARIO("A bucket the host's game hangs beside a moving plate hangs in the guest's game once the plate is still", "[physics][placed]")
 {
     // The rack weapons: the island sleep is refused while another body in it moves, and the weapon fell.
     Party party(1, Plugins);
-    auto& hostBucket = BodyOf(party, party.Host(), kBucket);
-    auto& guestBucket = BodyOf(party, party.Guest(), kBucket);
-    auto& guestPlate = BodyOf(party, party.Guest(), kPlate);
+    auto& hostBucket = BodyOf(party.Host(), kBucket);
+    auto& guestBucket = BodyOf(party.Guest(), kBucket);
+    auto& guestPlate = BodyOf(party.Guest(), kPlate);
     hostBucket.Flight.Floor = guestBucket.Flight.Floor = guestPlate.Flight.Floor = kTable;
     hostBucket.OnlyAsleep = guestBucket.OnlyAsleep = true;
     auto& guest = Party::Engine(party.Guest());
@@ -2501,8 +2503,8 @@ SCENARIO("The host's console moves the bucket away as the guest's player touches
     // The duo, 2026-11-23 (guest_drops_wheel_on_wheels_like_vanilla): the touch's number, one past the host's
     // placement, stood: the wheel came to rest by the guest's player, 2300 units off.
     Party party(1, Plugins);
-    auto& hostBucket = BodyOf(party, party.Host(), kBucket);
-    auto& guestBucket = BodyOf(party, party.Guest(), kBucket);
+    auto& hostBucket = BodyOf(party.Host(), kBucket);
+    auto& guestBucket = BodyOf(party.Guest(), kBucket);
     hostBucket.Flight.Floor = guestBucket.Flight.Floor = kTable;
     const glm::vec3 cAt = guestBucket.Flight.Body.Position, cWhere{150.f, 1460.f, kTable};
     const int cAfter = GENERATE(0, 1, 3, 6);
@@ -2529,8 +2531,8 @@ SCENARIO("The host's bucket lies on what holds it only there: the guest's, woken
     // The playtest of 2026-11-23: a mask on Orgnar's back snapped on the guest (not reproduced in Skyrim). Here a floor
     // holds it only in the host's game: the guest's fell, was glided back and put, twice, then left where it fell.
     Party party(1, Plugins);
-    auto& hostBucket = BodyOf(party, party.Host(), kBucket);
-    auto& guestBucket = BodyOf(party, party.Guest(), kBucket);
+    auto& hostBucket = BodyOf(party.Host(), kBucket);
+    auto& guestBucket = BodyOf(party.Guest(), kBucket);
     // Held up in the host's game; nothing under it in the guest's but the table, 40 units down.
     hostBucket.Flight.Floor = kTable + 40.f;
     guestBucket.Flight.Floor = kTable;
@@ -2572,8 +2574,8 @@ SCENARIO("A guest's player pushes a body a script holds keyframed: it is not tak
         aEngine.Bodies.at(kBucket).ScriptKeyframed = true;
     });
     FakeEngine& guest = Party::Engine(party.Guest());
-    auto& guestBucket = BodyOf(party, party.Guest(), kBucket);
-    auto& hostBucket = BodyOf(party, party.Host(), kBucket);
+    auto& guestBucket = BodyOf(party.Guest(), kBucket);
+    auto& hostBucket = BodyOf(party.Host(), kBucket);
     party.As(party.Guest(), [&] { guest.PlayerPushes.push_back({kBucket, {160.f, 0.f, 0.f}, guestBucket.Flight.Body.Position}); });
     for (int i = 0; i < 30; ++i)
     {
@@ -2622,7 +2624,7 @@ void DragsDeadPlayer(Party& aParty, World& aDragger, World& aVictim, bool aLeave
     for (uint8_t i = 0; i < kRagdollBodies; ++i)
     {
         FakeEngine::Body bone;
-        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * i};
+        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * static_cast<float>(i)};
         bone.RagdollOf = FakeEngine::kPlayer;
         victim.Bodies[{.Actor = FakeEngine::kPlayer, .Index = i}] = bone;
         for (World* pGame : others)
@@ -2634,7 +2636,7 @@ void DragsDeadPlayer(Party& aParty, World& aDragger, World& aVictim, bool aLeave
     aParty.As(aVictim, [&] {
         victim.Hit(FakeEngine::kPlayer, 200.f);
         for (uint8_t i = 0; i < kRagdollBodies; ++i)
-            victim.Knock({.Actor = FakeEngine::kPlayer, .Index = i}, {40.f * i, 30.f, 50.f}, {0.f, 2.f, 1.f});
+            victim.Knock({.Actor = FakeEngine::kPlayer, .Index = i}, {40.f * static_cast<float>(i), 30.f, 50.f}, {0.f, 2.f, 1.f});
     });
     const auto cOwnBone = [&](uint8_t aIndex) -> FakeEngine::Body& { return victim.Bodies.at({.Actor = FakeEngine::kPlayer, .Index = aIndex}); };
     const auto cCopyBone = [&](World& aGame, uint8_t aIndex) -> FakeEngine::Body& {
@@ -2659,6 +2661,7 @@ void DragsDeadPlayer(Party& aParty, World& aDragger, World& aVictim, bool aLeave
     const glm::vec3 cDrag{120.f, 0.f, 0.f};
     dragger.Grabbed = BodyKey{.Actor = cSession, .Index = 0};
     std::vector<glm::vec3> starts;
+    starts.reserve(kRagdollBodies);
     for (uint8_t i = 0; i < kRagdollBodies; ++i)
         starts.push_back(cCopyBone(aDragger, i).Flight.Body.Position);
     for (int frame = 1; frame <= 60; ++frame)
@@ -2668,7 +2671,7 @@ void DragsDeadPlayer(Party& aParty, World& aDragger, World& aVictim, bool aLeave
             auto& bone = cCopyBone(aDragger, i);
             bone.Awake = true;
             bone.Flight.Resting = false;
-            bone.Flight.Body.Position = starts[i] + cDrag * (frame / 60.f);
+            bone.Flight.Body.Position = starts[i] + cDrag * (static_cast<float>(frame) / 60.f);
             bone.Flight.Body.LinearVelocity = {};
         }
         aParty.Frame();
@@ -2767,7 +2770,7 @@ SCENARIO("A dead host the guest dragged, up again and killed again, lies where i
         for (FakeEngine* pGame : {&host, &guest})
         {
             auto& bone = pGame->Bodies.at({.Actor = pGame == &host ? FakeEngine::kPlayer : cSession, .Index = i});
-            bone.Flight.Body.Position = {-400.f, 20.f, 40.f + 20.f * i};
+            bone.Flight.Body.Position = {-400.f, 20.f, 40.f + 20.f * static_cast<float>(i)};
             bone.Flight.Body.LinearVelocity = bone.Flight.Body.AngularVelocity = {};
             bone.Awake = false;
         }
@@ -2825,7 +2828,7 @@ SCENARIO("A guest's resting ragdoll does not spike the host's copy clock", "[phy
     for (uint8_t i = 0; i < kRagdollBodies; ++i)
     {
         FakeEngine::Body bone;
-        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * i};
+        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * static_cast<float>(i)};
         bone.RagdollOf = FakeEngine::kPlayer;
         guest.Bodies[{.Actor = FakeEngine::kPlayer, .Index = i}] = bone;
         bone.RagdollOf = cCopy;
@@ -2834,7 +2837,7 @@ SCENARIO("A guest's resting ragdoll does not spike the host's copy clock", "[phy
 
     party.As(party.Guest(), [&] {
         for (uint8_t i = 0; i < kRagdollBodies; ++i)
-            guest.Knock({.Actor = FakeEngine::kPlayer, .Index = i}, {40.f * i, 30.f, 50.f}, {0.f, 2.f, 1.f});
+            guest.Knock({.Actor = FakeEngine::kPlayer, .Index = i}, {40.f * static_cast<float>(i), 30.f, 50.f}, {0.f, 2.f, 1.f});
     });
     const BodyKey cHead{.Actor = cSession, .Index = kRagdollBodies - 1};
     party.Until([&] { return host.Bodies.at(cHead).Drives > 0; }, "the host's copy follows the guest's knocked-down ragdoll");
@@ -2905,7 +2908,7 @@ SCENARIO("An awake guest ragdoll resumes syncing to the host after a temporary s
     for (uint8_t i = 0; i < kRagdollBodies; ++i)
     {
         FakeEngine::Body bone;
-        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * i};
+        bone.Flight.Body.Position = {20.f, 20.f, 40.f + 20.f * static_cast<float>(i)};
         bone.RagdollOf = FakeEngine::kPlayer;
         guest.Bodies[{.Actor = FakeEngine::kPlayer, .Index = i}] = bone;
         bone.RagdollOf = cCopy;

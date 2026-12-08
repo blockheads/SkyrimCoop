@@ -14,13 +14,15 @@
 
 #include <bit>
 #include <HookSwitch.h>
+#include <Functions/Core.h>
+#include <Functions/Forms.h>
 
 namespace
 {
 thread_local TESObjectREFR* t_pJudged = nullptr;
 thread_local JudgedFor::Mode t_mode = JudgedFor::Mode::kAsThePlayer;
 
-Hooks::Trampoline<bool(const TESConditionItem*, ConditionCheckParams&)> RealIsTrue;
+Hooks::TrampolineOf<29924> RealIsTrue;
 
 // Whom the item runs on, when that is fixed by the item rather than by the params' subject and target.
 TESObjectREFR* FixedRunOn(const TESConditionItem& acItem, const ConditionCheckParams& acParams) noexcept
@@ -49,7 +51,7 @@ float ComparisonOf(const TESConditionItem& acItem) noexcept
     return acItem.flags.global ? (acItem.comparison.global ? acItem.comparison.global->f : 0.f) : acItem.comparison.value;
 }
 
-float SettingOf(Setting& aSetting) noexcept
+float SettingOf(const Setting& aSetting) noexcept
 {
     return std::bit_cast<float>(static_cast<uint32_t>(aSetting.data));
 }
@@ -63,7 +65,7 @@ std::optional<bool> SpeechCheckFor(const TESConditionItem& acItem, const Conditi
         acItem.runOn != TESConditionItem::RunOn::kSubject || acItem.flags.swapTarget)
         return std::nullopt;
     auto* pNpc = Cast<Actor>(acParams.actionRef);
-    auto* pBase = pNpc ? Cast<TESActorBase>(pNpc->baseForm) : nullptr;
+    const auto* pBase = pNpc ? Cast<TESActorBase>(pNpc->baseForm) : nullptr;
     if (!pBase)
         return std::nullopt;
     constexpr uint32_t cSpeech = 17, cMorality = 3;
@@ -74,9 +76,8 @@ std::optional<bool> SpeechCheckFor(const TESConditionItem& acItem, const Conditi
                                           .NpcMorality = pNpc->GetActorValue(cMorality),
                                           .NpcConfidence = pBase->aiForm.GetConfidence()};
     // BGSEntryPoint's handler (23526): the perk owner's entries adjust the value against the NPC.
-    using TApplyPerks = void(uint32_t, Actor*, Actor*, float*);
-    POINTER_SKYRIMSE(TApplyPerks, s_applyPerks, 23526);
-    bool succeeds;
+    ENGINE_FUNCTION(s_applyPerks, 23526);
+    bool succeeds = false;
     if (acItem.function == kGetIntimidateSuccess)
     {
         POINTER_SKYRIMSE(Setting, s_curve, 370633);
@@ -114,7 +115,7 @@ std::optional<bool> SpeechCheckFor(const TESConditionItem& acItem, const Conditi
 // The item judged for the character: the player it reads is that character.
 __declspec(noinline) bool JudgedIsTrue(const TESConditionItem* apItem, ConditionCheckParams& aParams, TESObjectREFR* pCharacter)
 {
-    auto* pPlayer = static_cast<TESObjectREFR*>(PlayerCharacter::Get());
+    const auto* pPlayer = static_cast<TESObjectREFR*>(PlayerCharacter::Get());
     // The subject or target the params name (the story manager's are the character already); a spell's stay.
     TESObjectREFR* const pSubject = aParams.actionRef;
     TESObjectREFR* const pTarget = aParams.targetRef;
@@ -128,7 +129,7 @@ __declspec(noinline) bool JudgedIsTrue(const TESConditionItem* apItem, Condition
                                    .OnCharacter = RunOn(*apItem, aParams) == pCharacter,
                                    .PlayerBaseParam = apItem->params[0] && apItem->params[0] == TESForm::GetById(JudgedRules::kPlayerBase)};
 
-    bool result;
+    bool result = false;
     auto* pActor = Cast<Actor>(pCharacter);
     if (const auto cSpeech = pActor ? SpeechCheckFor(*apItem, aParams, *pActor) : std::nullopt)
         result = *cSpeech;
@@ -165,7 +166,7 @@ bool HookIsTrue(const TESConditionItem* apItem, ConditionCheckParams& aParams)
 }
 
 Hooks::Initializer s_judgedHooks(
-    []()
+    []
     {
         const HookGate cGate(__FILE__);
         HOOK_ID(29924, RealIsTrue, HookIsTrue);
@@ -177,17 +178,9 @@ Hooks::Initializer s_judgedHooks(
 namespace JudgedFor
 {
 Scope::Scope(TESObjectREFR* apCharacter, Mode aMode) noexcept
-    : m_pPrevious(t_pJudged)
-    , m_previousMode(t_mode)
+    : m_character(t_pJudged, apCharacter)
+    , m_mode(t_mode, aMode)
 {
-    t_pJudged = apCharacter;
-    t_mode = aMode;
-}
-
-Scope::~Scope() noexcept
-{
-    t_pJudged = m_pPrevious;
-    t_mode = m_previousMode;
 }
 
 TESObjectREFR* Get() noexcept

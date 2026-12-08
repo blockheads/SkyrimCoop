@@ -39,11 +39,8 @@ std::optional<ObjectChange::Placement> ReadPlacement(const TESObjectREFR& acObje
         placement.WorldSpace = ToSession(pCell->worldspace->formID).value_or(GameId{});
     else
         placement.Cell = ToSession(pCell->formID).value_or(GameId{});
-    for (int axis = 0; axis < 3; ++axis)
-    {
-        placement.Position[axis] = acObject.position[axis];
-        placement.Rotation[axis] = acObject.rotation[axis];
-    }
+    placement.Position = {acObject.position.x, acObject.position.y, acObject.position.z};
+    placement.Rotation = {acObject.rotation.x, acObject.rotation.y, acObject.rotation.z};
     return placement;
 }
 
@@ -82,9 +79,9 @@ bool IsPlacementLoaded(const ObjectChange::Placement& acPlacement) noexcept
             continue;
         if (cCell && pCell->formID == cCell)
             return true;
-        int32_t x = 0;
-        int32_t y = 0;
-        if (cWorldSpace && pCell->worldspace && pCell->worldspace->formID == cWorldSpace && pCell->GetGrid(x, y) && x == cX && y == cY)
+        int32_t gridX = 0;
+        int32_t gridY = 0;
+        if (cWorldSpace && pCell->worldspace && pCell->worldspace->formID == cWorldSpace && pCell->GetGrid(gridX, gridY) && gridX == cX && gridY == cY)
             return true;
     }
     return false;

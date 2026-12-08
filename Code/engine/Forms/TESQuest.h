@@ -86,7 +86,7 @@ struct TESQuest : BGSStoryManagerTreeForm
         uint16_t stageIndex;
         uint8_t flags; // 1: done (TESQuest::LoadGame 25030 sets only this)
 
-        bool IsDone() const noexcept { return flags & 1; }
+        [[nodiscard]] bool IsDone() const noexcept { return flags & 1; }
         void SetDone(bool aDone) noexcept { flags = aDone ? (flags | 1) : (flags & ~1); }
     };
 
@@ -126,7 +126,7 @@ struct TESQuest : BGSStoryManagerTreeForm
     uint64_t unkFlags;
     char pad250[24];
 
-    TESObjectREFR* GetAliasedRef(uint32_t aiAliasID) noexcept;
+    TESObjectREFR* GetAliasedRef(uint32_t aAliasID) noexcept;
     // The reference alias with that id (25042); none for a location alias.
     BGSBaseAlias* GetRefAlias(uint32_t aAliasId) noexcept;
     // ReferenceAlias.ForceRefTo (25052, CommonLibSSE-NG ForceRefIntoAlias): fills it, gives the reference the alias's data.
@@ -144,7 +144,6 @@ struct TESQuest : BGSStoryManagerTreeForm
 
     Stage* GetStage(uint16_t aIndex) noexcept;
 
-    bool IsStageDone(uint16_t stageIndex);
     // Sets or clears Completed (24991): the change, the QuestStatus event, the HUD's message.
     void SetCompleted(bool aCompleted);
     // Sets or clears Failed (24988): the change, the HUD's message.
@@ -153,22 +152,19 @@ struct TESQuest : BGSStoryManagerTreeForm
     // started with the game has no lines (TESTopicInfo forms) until then. A topic's loaded ones are kept.
     void LoadDialogue() noexcept;
 
-    void SetActive(bool toggle);  // < is the quest selected in journal and followed?
 
-    inline void Disable() { flags &= ~Flags::Enabled; };
+    void Disable() { flags &= ~Flags::Enabled; }
 
-    inline bool IsEnabled() const { return flags & Flags::Enabled; }
-    inline bool IsActive() const { return flags & Flags::Active; }
-    inline bool IsStopped() const { return (flags & (Flags::Enabled | Flags::StageWait)) == 0; } // & 0x81
+    [[nodiscard]] bool IsEnabled() const { return flags & Flags::Enabled; }
+    [[nodiscard]] bool IsActive() const { return flags & Flags::Active; }
+    [[nodiscard]] bool IsStopped() const { return (flags & (Flags::Enabled | Flags::StageWait)) == 0; } // & 0x81
     // Running, not waiting on a stage: as TESTopic's line lookup (25544) asks of a topic's quest.
-    inline bool IsRunning() const { return (flags & Flags::Enabled) && !(flags & Flags::StageWait); }
+    [[nodiscard]] bool IsRunning() const { return (flags & Flags::Enabled) && !(flags & Flags::StageWait); }
 
     bool SetStage(uint16_t stage);
     // SetStage with each stage item's fragment skipped, as the VM skips an item without one (a guest
     // applying the host's stage: the host's game ran it). docs/re/systems/quest-apply.md.
     bool SetStageWithoutFragments(uint16_t aStage) noexcept;
-    void ScriptSetStage(uint16_t stage);
-    void SetStopped();
 };
 
 static_assert(sizeof(TESQuest) == 0x268);

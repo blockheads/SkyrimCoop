@@ -21,8 +21,7 @@ struct NotifyPlayerPerished;
 
 /**
  * @brief The other players in the session. Everyone connected is in it (there are no parties);
- * the host is the authority, and alone may remove a player (HostService::KickPlayer). Who joins, leaves or goes
- * down is a line in the chat (SessionNoticeEvent).
+ * the host is the authority. Who joins, leaves or goes down is a line in the chat (SessionNoticeEvent).
  */
 struct SessionService
 {

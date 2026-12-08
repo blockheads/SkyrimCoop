@@ -18,6 +18,7 @@ struct GuestSaves
 {
     GuestSaves(World& aWorld, entt::dispatcher& aDispatcher, IJoinBridge& aBridge) noexcept;
 
+    ~GuestSaves() noexcept = default;
     NO_COPY_MOVE(GuestSaves);
 
 private:

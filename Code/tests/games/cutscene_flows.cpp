@@ -10,6 +10,15 @@
 
 using namespace PartyRules;
 
+namespace
+{
+// aHolder holds none of the controls: leaving would give nothing back (on a copy).
+bool HoldsNothing(PartyRules::ControlHolds aHolds, uint32_t aHolder)
+{
+    return aHolds.Leave(aHolder).empty();
+}
+} // namespace
+
 SCENARIO("Another guest's AI state cannot interrupt the host's scene", "[cutscene][scene]")
 {
     Party party(2);
@@ -73,7 +82,7 @@ SCENARIO("A world script on the guest takes everyone's controls; the guest leave
         {
             CHECK(!Party::Engine(guest).Has(kMovement | kFighting));
             CHECK(!Party::Engine(host).Has(kFighting));
-            CHECK(Party::Engine(host).Holds.HeldBy(kThisGame) == 0);
+            CHECK(HoldsNothing(Party::Engine(host).Holds, kThisGame));
             CHECK(Party::Engine(host).Holds.Held() ==
                   0x541); // movement and jumping, fighting, menus: as Skyrim takes them
         }
@@ -149,7 +158,7 @@ SCENARIO("A guest joining mid-cutscene has its controls taken, and back when the
 
     party.Join(party.Guest(1));
     party.Until([&] { return !late.Has(kMovement); }, "the late guest's movement is taken");
-    INFO("held by the host's cutscene, not its own"); CHECK(late.Holds.HeldBy(kThisGame) == 0);
+    INFO("held by the host's cutscene, not its own"); CHECK(HoldsNothing(late.Holds, kThisGame));
 
     party.WorldScript(host, EnablePlayerControls());
     party.Until([&] { return late.Has(kMovement | kFighting); }, "the late guest's controls come back");
@@ -354,7 +363,7 @@ SCENARIO("A cutscene's fade and shake reach the other game and clear with it", "
 SCENARIO("The host's script's shake and fade outside a cutscene reach the guest", "[cutscene][screen]")
 {
     Party party;
-    auto& host = Party::Engine(party.Host());
+    auto const& host = Party::Engine(party.Host());
     auto& guest = Party::Engine(party.Guest());
     party.WorldScript(party.Host(), Shake());
     party.WorldScript(party.Host(), Imod("Apply"));

@@ -5,17 +5,22 @@
 
 namespace Net
 {
-    static std::atomic<std::size_t> s_initCounter = 0;
-    static bool s_initSucceeded = false;
+    namespace
+    {
+        // Users of enet: the first initializes it, the last shuts it down.
+        std::atomic<std::size_t>& Users() noexcept
+        {
+            static std::atomic<std::size_t> s_users = 0;
+            return s_users;
+        }
+    }
 
     void ENetInterface::Acquire()
     {
-        if (s_initCounter.fetch_add(1, std::memory_order_relaxed) == 0)
+        if (Users().fetch_add(1, std::memory_order_relaxed) == 0)
         {
-            int result = enet_initialize();
-            s_initSucceeded = (result == 0);
-
-            if (!s_initSucceeded)
+            const int result = enet_initialize();
+            if (result != 0)
             {
                 spdlog::critical("[SkyrimCoopNetworking] FATAL: enet_initialize failed with error code: {}", result);
             }
@@ -28,7 +33,7 @@ namespace Net
 
     void ENetInterface::Release()
     {
-        if (s_initCounter.fetch_sub(1, std::memory_order_relaxed) == 1)
+        if (Users().fetch_sub(1, std::memory_order_relaxed) == 1)
         {
             enet_deinitialize();
             spdlog::info("[SkyrimCoopNetworking] enet_deinitialize called");

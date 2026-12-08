@@ -20,6 +20,7 @@ struct HostTakeBacks
     // aTaken: the host's rules hear it (HostAuthority::ActorTaken).
     HostTakeBacks(World& aWorld, entt::dispatcher& aDispatcher, IActorBridge& aActors, std::function<void(uint32_t)> aTaken) noexcept;
 
+    ~HostTakeBacks() noexcept = default;
     NO_COPY_MOVE(HostTakeBacks);
 
     void Update(const UpdateEvent&) noexcept;

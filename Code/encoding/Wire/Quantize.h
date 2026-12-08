@@ -5,6 +5,7 @@
 #include <glm/gtc/quaternion.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 
@@ -106,20 +107,21 @@ inline constexpr float kRotationRange = 0.70710678f;
 inline uint32_t PackRotation(glm::quat aRotation) noexcept
 {
     aRotation = glm::normalize(aRotation);
-    const float cComponents[4] = {aRotation.x, aRotation.y, aRotation.z, aRotation.w};
-    int largest = 0;
-    for (int i = 1; i < 4; ++i)
+    const std::array cComponents{aRotation.x, aRotation.y, aRotation.z, aRotation.w};
+    size_t largest = 0;
+    for (size_t i = 1; i < cComponents.size(); ++i)
         if (std::abs(cComponents[i]) > std::abs(cComponents[largest]))
             largest = i;
     const float cSign = cComponents[largest] < 0.f ? -1.f : 1.f;
     constexpr uint32_t cMax = (1u << kRotationBits) - 1;
-    uint32_t packed = static_cast<uint32_t>(largest);
-    for (int i = 0, slot = 0; i < 4; ++i)
+    auto packed = static_cast<uint32_t>(largest);
+    uint32_t slot = 0;
+    for (size_t i = 0; i < cComponents.size(); ++i)
     {
         if (i == largest)
             continue;
         const float cNormalized = (cSign * cComponents[i] / kRotationRange + 1.f) * 0.5f;
-        const uint32_t cValue = static_cast<uint32_t>(std::lround(std::clamp(cNormalized, 0.f, 1.f) * cMax));
+        const auto cValue = static_cast<uint32_t>(std::lround(std::clamp(cNormalized, 0.f, 1.f) * cMax));
         packed |= cValue << (2 + kRotationBits * slot++);
     }
     return packed;
@@ -127,11 +129,12 @@ inline uint32_t PackRotation(glm::quat aRotation) noexcept
 
 inline glm::quat UnpackRotation(uint32_t aPacked) noexcept
 {
-    const int cLargest = static_cast<int>(aPacked & 3);
+    const size_t cLargest = aPacked & 3;
     constexpr uint32_t cMax = (1u << kRotationBits) - 1;
-    float components[4]{};
+    std::array<float, 4> components{};
     float sum = 0.f;
-    for (int i = 0, slot = 0; i < 4; ++i)
+    uint32_t slot = 0;
+    for (size_t i = 0; i < components.size(); ++i)
     {
         if (i == cLargest)
             continue;

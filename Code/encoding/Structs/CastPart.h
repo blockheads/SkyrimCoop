@@ -15,7 +15,7 @@ struct HeldCast
     bool operator==(const HeldCast&) const noexcept = default;
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Spell, Dual, Target); }
 
-    GameId Spell{};
+    GameId Spell;
     bool Dual{};
     uint32_t Target{}; // the desired target's session id, 0 none
 };

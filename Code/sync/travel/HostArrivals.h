@@ -31,6 +31,7 @@ struct HostArrivals
     // Registers its rules with aRouter.
     HostArrivals(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& acPlayers, HostCharacters& aCharacters) noexcept;
 
+    ~HostArrivals() noexcept = default;
     NO_COPY_MOVE(HostArrivals);
 
     // A player's character announced in that cell (outdoors its worldspace).
@@ -48,7 +49,7 @@ struct HostArrivals
     // its way somewhere, or before its announcement.
     struct Outdoors
     {
-        GameId WorldSpaceId{};
+        GameId WorldSpaceId;
         Vector3_NetQuantize Position{};
     };
     [[nodiscard]] std::optional<Outdoors> OutdoorsAt(ConnectionId_t aPlayer) const noexcept;
@@ -71,8 +72,8 @@ private:
     // Where a player's game is: a worldspace (outdoors) or an interior cell.
     struct Place
     {
-        GameId WorldSpaceId{};
-        GameId CellId{};
+        GameId WorldSpaceId;
+        GameId CellId;
         bool operator==(const Place&) const noexcept = default;
     };
     static Place PlaceOf(GameId aCellId, GameId aWorldSpaceId) noexcept;

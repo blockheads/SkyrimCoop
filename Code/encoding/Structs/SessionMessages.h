@@ -27,7 +27,7 @@ struct PlayerName
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(PlayerId, Name); }
 
     uint32_t PlayerId{};
-    std::string Name{};
+    std::string Name;
 };
 } // namespace Payloads
 
@@ -73,7 +73,7 @@ struct PlayerJoined
     bool operator==(const PlayerJoined&) const noexcept = default;
 
     uint32_t PlayerId{};
-    std::string Username{};
+    std::string Username;
     uint16_t Level{};
     // The session's host (the authority, who alone may kick).
     bool IsHost{};

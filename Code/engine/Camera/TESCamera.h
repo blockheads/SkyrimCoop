@@ -37,20 +37,20 @@ static_assert(offsetof(TESCameraState, id) == 0x18);
 
 struct TESCamera
 {
-    virtual ~TESCamera(){};
+    virtual ~TESCamera()= default;
 
-    virtual void SetNode(NiNode* node){};
-    virtual void Update(){};
+    virtual void SetNode(NiNode* /*node*/){}
+    virtual void Update(){}
 
     NiCamera* GetNiCamera();
 
-    float rotZ;
-    float rotX;
+    float rotZ{};
+    float rotX{};
     NiPoint3 pos;
-    float zoom;
-    NiNode* cameraNode;     // 20, CommonLib cameraRoot
-    TESCameraState* state;  // 28, CommonLib currentState
-    bool unk;
+    float zoom{};
+    NiNode* cameraNode{};     // 20, CommonLib cameraRoot
+    TESCameraState* state{};  // 28, CommonLib currentState
+    bool unk{};
 };
 static_assert(offsetof(TESCamera, cameraNode) == 0x20);
 static_assert(offsetof(TESCamera, state) == 0x28);

@@ -33,7 +33,7 @@ void HostService::BindSaves(HostGame& aGame) noexcept
     // Kept across a load, which makes the rules again.
     if (!m_pSaves)
         m_pSaves = std::make_unique<SaveLibrary>(m_world.ctx().at<IJoinBridge&>());
-    aGame.SaveWorld = [this]() -> std::optional<std::string> {
+    aGame.SaveWorld = [this] -> std::optional<std::string> {
         PROFILE_ZONE("Host save preparation");
         auto files = m_world.ctx().at<IJoinBridge&>().SaveNow(JoinService::kTransferSave);
         if (!files)
@@ -49,13 +49,13 @@ void HostService::OnSaveWritten(const SaveWrittenEvent& acEvent) noexcept
     if (!IsHosting() || m_reloadRequested || !m_pAuthority || !m_pAuthority->HasGuests() || acEvent.Name.starts_with("SkyrimCoop"))
         return;
     auto& bridge = m_world.ctx().at<IJoinBridge&>();
-    auto files = bridge.ReadSave(acEvent.Name);
-    if (!files)
+    auto read = bridge.ReadSave(acEvent.Name);
+    if (!read)
         return;
     spdlog::info("HostService: {} is written: its image goes ahead to the guests", acEvent.Name);
-    bridge.OffThread([this, files = std::move(*files)]() -> std::function<void()> {
-        auto pImage = SaveTransfer::MakeImage(files);
-        return [this, pImage = std::move(pImage)] {
+    bridge.OffThread([this, files = std::move(*read)] -> std::function<void()> {
+        auto pMade = SaveTransfer::MakeImage(files);
+        return [this, pImage = std::move(pMade)] {
             if (pImage && m_pSaves && m_pAuthority && !m_reloadRequested)
                 m_pAuthority->OfferSave(m_pSaves->Add(pImage));
         };
@@ -131,7 +131,8 @@ void HostService::InstallFrontDoor() noexcept
 {
     m_pNetwork->SetRecipes(&m_world.GetRecipes());
     m_pNetwork->SetFrontDoor([this](const RequestMessage& acRequest, Net::ConnectionId_t aConnection) {
-        if (m_reloadRequested && acRequest.GetOpcode() == kAuthenticationRequest)
+        const auto* cpJoin = MessageAs<AuthenticationRequest>(acRequest);
+        if (m_reloadRequested && cpJoin)
         {
             if (m_readCheckpoint && !m_checkpoint)
             {
@@ -140,7 +141,7 @@ void HostService::InstallFrontDoor() noexcept
                 m_pNetwork->Send(aConnection, failed);
                 return true;
             }
-            m_reloadJoins.insert_or_assign(aConnection, static_cast<const AuthenticationRequest&>(acRequest));
+            m_reloadJoins.insert_or_assign(aConnection, *cpJoin);
             return true;
         }
         return m_pAuthority->Handle(acRequest, aConnection);

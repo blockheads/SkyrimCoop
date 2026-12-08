@@ -2,7 +2,7 @@
 
 struct PlayerComponent
 {
-    PlayerComponent(uint32_t aId)
+    explicit PlayerComponent(uint32_t aId)
         : Id(aId)
     {
     }

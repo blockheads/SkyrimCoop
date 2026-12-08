@@ -3,6 +3,7 @@
 #include <TESObjectREFR.h>
 #include <RTTI.h>
 #include <VersionDb.h>
+#include <Functions/AI.h>
 
 Actor* CombatController::GetAttacker() const noexcept
 {
@@ -13,8 +14,7 @@ Actor* CombatController::GetAttacker() const noexcept
 
 void CombatController::SetTarget(Actor* apTarget)
 {
-    using TSetTarget = void(CombatController*, Actor*);
-    POINTER_SKYRIMSE(TSetTarget, setTarget, 33235);
+    ENGINE_FUNCTION(setTarget, 33235);
     setTarget(this, apTarget);
 }
 

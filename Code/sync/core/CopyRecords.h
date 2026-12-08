@@ -57,14 +57,12 @@ struct CopyRecords
 
     [[nodiscard]] const RecordPart* Find(uint32_t aId, RecordKind aKind) const noexcept;
     [[nodiscard]] RecordParts PartsOf(uint32_t aId) const;
-    // Whether aId's part of aKind is waiting for the actor aNamed.
-    [[nodiscard]] bool WaitsFor(uint32_t aId, RecordKind aKind, uint32_t aNamed) const noexcept;
-    // Every held part of aKind: aVisit(session id, bytes).
-    template <class TVisit> void ForEach(RecordKind aKind, TVisit&& aVisit) const
+    // Every held part of aKind: acVisit(session id, bytes).
+    template <class TVisit> void ForEach(RecordKind aKind, const TVisit& acVisit) const
     {
         for (const auto& [cId, cParts] : m_records)
             if (const auto it = cParts.find(aKind); it != cParts.end())
-                aVisit(cId, it->second.Bytes);
+                acVisit(cId, it->second.Bytes);
     }
 
 private:

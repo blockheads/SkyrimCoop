@@ -23,16 +23,16 @@ struct SkyrimVM
 
     static SkyrimVM* Get();
 
-    uint8_t pad8[0x200 + SkyrimRuntime::VmShift - 0x8];
-    BSScript::IVirtualMachine* virtualMachine;
-    uint8_t pad208[0x680 - 0x208];
-    bool isFrozen; // ProcessRegisteredUpdates (53926), CommonLibSSE SkyrimVM::isFrozen.
-    uint8_t pad681[0x6F8 - 0x681];
+    uint8_t pad8[0x200 + SkyrimRuntime::VmShift - 0x8]{};
+    BSScript::IVirtualMachine* virtualMachine{};
+    uint8_t pad208[0x680 - 0x208]{};
+    bool isFrozen{}; // ProcessRegisteredUpdates (53926), CommonLibSSE SkyrimVM::isFrozen.
+    uint8_t pad681[0x6F8 - 0x681]{};
     // CommonLibSSE queuedLOSEventChecks: a BSTArray of LosRegistration pointers (54037).
-    LosRegistration** losRegistrations;
-    uint32_t losCapacity;
-    uint32_t pad;
-    uint32_t losCount;
+    LosRegistration** losRegistrations{};
+    uint32_t losCapacity{};
+    uint32_t pad{};
+    uint32_t losCount{};
 };
 
 static_assert(offsetof(SkyrimVM, virtualMachine) == 0x200 + SkyrimRuntime::VmShift);

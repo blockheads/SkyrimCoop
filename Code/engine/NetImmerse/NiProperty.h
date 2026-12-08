@@ -4,5 +4,5 @@
 
 struct NiProperty : NiObjectNET
 {
-    virtual ~NiProperty();
+    ~NiProperty() override;
 };

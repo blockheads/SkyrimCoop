@@ -13,7 +13,7 @@ struct CharacterSummary
     static constexpr uint64_t kMaxCharacters = 32;
 
     uint64_t Id{}; // PlayerRecord::CharacterId
-    std::string Name{};
+    std::string Name;
     uint16_t Level{};
 
     bool operator==(const CharacterSummary&) const noexcept = default;

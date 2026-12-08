@@ -241,8 +241,8 @@ void Queue(std::function<void()> aTask) noexcept
 }
 void Run() noexcept
 {
-    auto tasks = std::move(World::Get().ctx().at<FakeEngine&>().MainTasks);
+    const auto tasks = std::move(World::Get().ctx().at<FakeEngine&>().MainTasks);
     World::Get().ctx().at<FakeEngine&>().MainTasks.clear();
-    for (auto& task : tasks) task();
+    for (auto const& task : tasks) task();
 }
 } // namespace MainLoopTasks

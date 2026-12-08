@@ -65,6 +65,7 @@ struct HostAuthority
     // the network goes first.
     HostAuthority(HostNetwork& aNetwork, HostGame aGame) noexcept;
 
+    ~HostAuthority() noexcept = default;
     NO_COPY_MOVE(HostAuthority);
 
     // True when the message was handled here.
@@ -108,8 +109,6 @@ struct HostAuthority
     void ActorTaken(uint32_t aId) noexcept { m_characters.Claims().Taken(aId); }
     // A character's record as its owner last declared it, for a spawn of it.
     [[nodiscard]] RecordParts RecordOf(uint32_t aId) const noexcept { return m_records.PartsOf(aId); }
-    // The host removes a player from the session.
-    void Kick(uint32_t aPlayerId) noexcept;
     // The host's game set its difficulty (DifficultyChangeEvent).
     void DifficultyChanged(uint32_t aDifficulty) const noexcept;
     // The host's game is saving: the guests' records take their characters' places (HostRecords).

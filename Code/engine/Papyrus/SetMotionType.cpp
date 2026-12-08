@@ -4,6 +4,7 @@
 #include <Hooks/Initializer.h>
 #include <TESObjectREFR.h>
 #include <HookSwitch.h>
+#include <Functions/Papyrus.h>
 
 ScriptMotion::Store& ScriptMotion::Get() noexcept
 {
@@ -11,8 +12,6 @@ ScriptMotion::Store& ScriptMotion::Get() noexcept
     return s_store;
 }
 
-namespace
-{
 // SkyrimScript::SetMotionTypeFunctor (56232 makes it, 56332 runs it after render).
 struct SetMotionTypeFunctor
 {
@@ -24,11 +23,14 @@ struct SetMotionTypeFunctor
     void* vm;
     bool allowActivate;
 };
+
+namespace
+{
 static_assert(offsetof(SetMotionTypeFunctor, reference) == 0x10);
 static_assert(offsetof(SetMotionTypeFunctor, motionType) == 0x14);
 static_assert(offsetof(SetMotionTypeFunctor, allowActivate) == 0x20);
 
-Hooks::Trampoline<void*(SetMotionTypeFunctor*, void*)> RealRun;
+Hooks::TrampolineOf<56332> RealRun;
 
 // SetMotionTypeFunctor::Run (56332): the script's motion type, remembered for the host's world row.
 void* HookRun(SetMotionTypeFunctor* apThis, void* apResult)

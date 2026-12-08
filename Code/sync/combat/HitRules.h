@@ -7,7 +7,7 @@
 namespace HitRules
 {
 // Whose an actor in a hit is, on this game.
-enum class Party
+enum class Party : uint8_t
 {
     None,        // no actor (a trap, a fall)
     LocalPlayer, // this game's player
@@ -31,7 +31,7 @@ enum class Party
     return cPlayer(aHittee) && cPlayer(aHitter) && aHitteeMount != 0 && aHitteeMount == aHitterMount;
 }
 
-enum class Route
+enum class Route : uint8_t
 {
     Apply,    // the owner takes it here
     AskOwner, // our player's hit on another game's actor: a request to its owner, the copy unchanged

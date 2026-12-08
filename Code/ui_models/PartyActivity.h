@@ -22,7 +22,7 @@ class PartyActivity
 
   private:
     Rml::Vector<Member> m_previous;
-    Clock::time_point m_lastActivity{};
+    Clock::time_point m_lastActivity;
     float m_opacity = 0.f;
     bool m_active = false;
     bool m_pending = false;

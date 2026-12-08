@@ -6,7 +6,7 @@ TEST_CASE("Resolved animation queries are never captured as performed actions", 
 {
     uint32_t flags = GENERATE(1u, 3u);
     uint32_t calls = 0;
-    const auto cOutcome = ReplayCapture::Run(flags, [&]() -> uint8_t {
+    const auto cOutcome = ReplayCapture::Run(flags, [&] -> uint8_t {
         ++calls;
         flags = 2;
         return 1;
@@ -28,7 +28,7 @@ TEST_CASE("Animation capture preserves performed actions and the native result",
 TEST_CASE("A native action left as a query is not captured", "[animation][replay-capture]")
 {
     uint32_t flags = 0;
-    const auto cOutcome = ReplayCapture::Run(flags, [&]() -> uint8_t {
+    const auto cOutcome = ReplayCapture::Run(flags, [&] -> uint8_t {
         flags = 1;
         return 1;
     });

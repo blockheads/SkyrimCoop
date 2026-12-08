@@ -3,6 +3,8 @@
 #include <Zydis/Zydis.h>
 
 #include <algorithm>
+#include <array>
+#include <span>
 #include <unordered_map>
 
 namespace NativeReach
@@ -29,7 +31,7 @@ struct Held
         kVtable,
         kConstant,
     };
-    Kind What;
+    Kind What = kObject;
     bool OnPlayer = false;
     uintptr_t Offset = 0;
     uint64_t Value = 0;
@@ -82,11 +84,11 @@ class Registers
         m_falls = true;
     }
 
-    void Follow(const ZydisDecodedInstruction& acInstruction, const ZydisDecodedOperand* apOperands, uintptr_t aAt,
+    void Follow(const ZydisDecodedInstruction& acInstruction, std::span<const ZydisDecodedOperand> aOperands, uintptr_t aAt,
                 bool aIsCall, const Objects& acObjects, Facts& aFacts) noexcept
     {
-        const ZydisDecodedOperand* pDest = acInstruction.operand_count_visible > 0 ? &apOperands[0] : nullptr;
-        const ZydisDecodedOperand* pSource = acInstruction.operand_count_visible > 1 ? &apOperands[1] : nullptr;
+        const ZydisDecodedOperand* pDest = acInstruction.operand_count_visible > 0 ? &aOperands[0] : nullptr;
+        const ZydisDecodedOperand* pSource = acInstruction.operand_count_visible > 1 ? &aOperands[1] : nullptr;
         const auto cObjectAt = [this](const ZydisDecodedOperand& acMemory) -> const Held* {
             if (acMemory.type != ZYDIS_OPERAND_TYPE_MEMORY || acMemory.mem.index != ZYDIS_REGISTER_NONE)
                 return nullptr;
@@ -104,12 +106,12 @@ class Registers
             }
         if (acInstruction.mnemonic == ZYDIS_MNEMONIC_MOV && pDest)
             if (const Held* cpObject = cObjectAt(*pDest); cpObject && cpObject->OnPlayer)
-                aFacts.PlayerWrites.push_back(static_cast<uint32_t>(cpObject->Offset + pDest->mem.disp.value));
+                aFacts.PlayerWrites.push_back(static_cast<uint32_t>(cpObject->Offset + static_cast<uintptr_t>(pDest->mem.disp.value)));
         if (acInstruction.mnemonic != ZYDIS_MNEMONIC_LEA)
             for (uint8_t i = 0; i < acInstruction.operand_count_visible; ++i)
-                if ((apOperands[i].actions & ZYDIS_OPERAND_ACTION_MASK_READ) && !aIsCall)
-                    if (const Held* cpObject = cObjectAt(apOperands[i]); cpObject && !cpObject->OnPlayer && !cpObject->Argument)
-                        aFacts.SelfReads.push_back(static_cast<uint32_t>(cpObject->Offset + apOperands[i].mem.disp.value));
+                if ((aOperands[i].actions & ZYDIS_OPERAND_ACTION_MASK_READ) && !aIsCall)
+                    if (const Held* cpObject = cObjectAt(aOperands[i]); cpObject && !cpObject->OnPlayer && !cpObject->Argument)
+                        aFacts.SelfReads.push_back(static_cast<uint32_t>(cpObject->Offset + static_cast<uintptr_t>(aOperands[i].mem.disp.value)));
 
         std::optional<Held> now;
         if (pDest && pDest->type == ZYDIS_OPERAND_TYPE_REGISTER && pSource)
@@ -145,8 +147,8 @@ class Registers
         }
 
         for (uint8_t i = 0; i < acInstruction.operand_count; ++i)
-            if (apOperands[i].type == ZYDIS_OPERAND_TYPE_REGISTER && (apOperands[i].actions & ZYDIS_OPERAND_ACTION_MASK_WRITE))
-                m_held.erase(Whole(apOperands[i].reg.value));
+            if (aOperands[i].type == ZYDIS_OPERAND_TYPE_REGISTER && (aOperands[i].actions & ZYDIS_OPERAND_ACTION_MASK_WRITE))
+                m_held.erase(Whole(aOperands[i].reg.value));
         if (aIsCall) // the calling convention's volatile registers
             for (const ZydisRegister cVolatile : {ZYDIS_REGISTER_RAX, ZYDIS_REGISTER_RCX, ZYDIS_REGISTER_RDX, ZYDIS_REGISTER_R8,
                                                   ZYDIS_REGISTER_R9, ZYDIS_REGISTER_R10, ZYDIS_REGISTER_R11})
@@ -169,7 +171,7 @@ class Registers
     }
 
   private:
-    const Held* Find(ZydisRegister aRegister) const noexcept
+    [[nodiscard]] const Held* Find(ZydisRegister aRegister) const noexcept
     {
         const auto it = m_held.find(Whole(aRegister));
         return it != m_held.end() ? &it->second : nullptr;
@@ -213,7 +215,7 @@ Facts Read(uintptr_t aFunction, const Range& acModule, bool aThroughCells, const
     };
 
     ZydisDecodedInstruction instruction;
-    ZydisDecodedOperand operands[ZYDIS_MAX_OPERAND_COUNT];
+    std::array<ZydisDecodedOperand, ZYDIS_MAX_OPERAND_COUNT> operands{};
     Registers registers;
     for (size_t part = 0; part < parts.size(); ++part)
     {
@@ -222,7 +224,7 @@ Facts Read(uintptr_t aFunction, const Range& acModule, bool aThroughCells, const
         {
             const std::span<const uint8_t> cBytes = acCode.At(at, cPart.End - at);
             if (cBytes.empty() ||
-                ZYAN_FAILED(ZydisDecoderDecodeFull(&Decoder(), cBytes.data(), cBytes.size(), &instruction, operands)))
+                ZYAN_FAILED(ZydisDecoderDecodeFull(&Decoder(), cBytes.data(), cBytes.size(), &instruction, operands.data())))
                 break;
             registers.Enter(at);
             const bool cIsCall = instruction.meta.category == ZYDIS_CATEGORY_CALL ||

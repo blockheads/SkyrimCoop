@@ -16,7 +16,7 @@ inline std::string Encode(const Anchors& acAnchors) noexcept
         Wire::Serialization::WriteVarInt(writer, cReference);
         Wire::Serialization::WriteString(writer, cKey);
     }
-    return {reinterpret_cast<const char*>(buffer.GetData()), writer.Size()};
+    return buffer.ToString(writer.Size());
 }
 
 // References are remapped by SKSE on load; member keys are independent of their current actors.
@@ -26,7 +26,7 @@ inline bool Decode(Anchors& aAnchors, std::string_view aData, uint32_t aVersion,
     aAnchors.Clear();
     if (aVersion != 1 || aData.empty() || aData.size() > 65536)
         return false;
-    Wire::Buffer::Reader reader(std::span(reinterpret_cast<const uint8_t*>(aData.data()), aData.size()));
+    Wire::Buffer::Reader reader{std::string_view(aData)};
     const auto cCount = Wire::Serialization::ReadVarInt(reader);
     if (cCount > 64)
         return false;
@@ -39,7 +39,7 @@ inline bool Decode(Anchors& aAnchors, std::string_view aData, uint32_t aVersion,
         if (!cReference || cReference > UINT32_MAX || !cLength || cLength > 1024 || cStart + cLength > aData.size())
             return false;
         std::string key(cLength, '\0');
-        reader.ReadBytes(std::span(reinterpret_cast<uint8_t*>(key.data()), key.size()));
+        reader.ReadBytes(std::span(key));
         uint32_t reference = static_cast<uint32_t>(cReference);
         if (!acResolve || acResolve(reference, reference))
             decoded.Follow(reference, std::move(key));

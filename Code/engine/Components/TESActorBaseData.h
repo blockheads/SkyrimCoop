@@ -8,7 +8,7 @@ struct TESFaction;
 
 struct TESActorBaseData : BaseFormComponent
 {
-    enum BaseFlags
+    enum BaseFlags : uint32_t
     {
         IS_FEMALE = 1 << 0,
         IS_ESSENTIAL = 1 << 1,
@@ -36,7 +36,7 @@ struct TESActorBaseData : BaseFormComponent
         int8_t rank;
     };
 
-    bool IsEssential() const noexcept { return flags & BaseFlags::IS_ESSENTIAL; }
+    [[nodiscard]] bool IsEssential() const noexcept { return flags & BaseFlags::IS_ESSENTIAL; }
     void SetEssential(bool aSet) noexcept
     {
         if (aSet)

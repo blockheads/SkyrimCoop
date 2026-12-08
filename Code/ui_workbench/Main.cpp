@@ -54,7 +54,7 @@ struct Options
     int Height = 1080;
 };
 
-bool Arguments(int aCount, char** apArguments, Options& aOptions)
+bool Arguments(int aCount, char* const* apArguments, Options& aOptions)
 {
     for (int i = 1; i < aCount; ++i)
     {
@@ -70,10 +70,18 @@ bool Arguments(int aCount, char** apArguments, Options& aOptions)
             aOptions.Fixture = apArguments[++i];
         else if (arg == "--size" && i + 1 < aCount)
         {
-            char trailing;
-            if (std::sscanf(apArguments[++i], "%dx%d%c", &aOptions.Width, &aOptions.Height, &trailing) != 2 ||
-                aOptions.Width < 320 || aOptions.Width > 7680 || aOptions.Height < 240 || aOptions.Height > 4320)
+            // "<width>x<height>", nothing after.
+            const char* pWidth = apArguments[++i];
+            char* pEnd = nullptr;
+            const long cWidth = std::strtol(pWidth, &pEnd, 10);
+            if (pEnd == pWidth || *pEnd != 'x')
                 return false;
+            const char* pHeight = pEnd + 1;
+            const long cHeight = std::strtol(pHeight, &pEnd, 10);
+            if (pEnd == pHeight || *pEnd != '\0' || cWidth < 320 || cWidth > 7680 || cHeight < 240 || cHeight > 4320)
+                return false;
+            aOptions.Width = static_cast<int>(cWidth);
+            aOptions.Height = static_cast<int>(cHeight);
         }
         else
             return false;
@@ -151,7 +159,7 @@ struct Workbench final : Rml::EventListener
 
     void ProcessEvent(Rml::Event& aEvent) override
     {
-        auto* pTarget = aEvent.GetTargetElement();
+        const auto* pTarget = aEvent.GetTargetElement();
         while (pTarget && pTarget->GetId().empty())
             pTarget = pTarget->GetParentNode();
         if (!pTarget)
@@ -245,7 +253,7 @@ void Input(Workbench& aApp)
 
 bool CheckInput(Workbench& aApp)
 {
-    auto select = [&](const char* apName) {
+    const auto select = [&](const char* apName) {
         aApp.Context->UnloadAllDocuments();
         aApp.Context->Update();
         if (!aApp.Select(aApp.Directory / "fixtures" / apName) || !aApp.Load())
@@ -254,7 +262,7 @@ bool CheckInput(Workbench& aApp)
         aApp.Context->Update();
         return true;
     };
-    auto click = [&](const char* apId) {
+    const auto click = [&](const char* apId) {
         auto* pElement = aApp.JoinDocument->GetElementById(apId);
         if (!pElement)
             return false;
@@ -336,10 +344,10 @@ bool CheckMoods(Workbench& aApp)
         aApp.Party.Handle.DirtyVariable("members");
         aApp.Context->Update();
         aApp.Context->Update();
-        auto* pImage = aApp.Context->GetDocument(0)->QuerySelector("img");
+        const auto* pImage = aApp.Context->GetDocument(0)->QuerySelector("img");
         if (health < 0.f)
         {
-            auto* pStatus = aApp.Context->GetDocument(0)->QuerySelector(".status");
+            const auto* pStatus = aApp.Context->GetDocument(0)->QuerySelector(".status");
             if (!pStatus || !pStatus->IsVisible(true) || pStatus->GetInnerRML() != "Loading")
                 return false;
         }
@@ -421,9 +429,10 @@ bool Screenshot(const Options& acOptions)
     glReadBuffer(GL_BACK);
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
     glReadPixels(0, 0, acOptions.Width, acOptions.Height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
-    for (int y = 0; y < acOptions.Height / 2; ++y)
-        std::swap_ranges(pixels.begin() + y * stride, pixels.begin() + (y + 1) * stride,
-                         pixels.begin() + (acOptions.Height - y - 1) * stride);
+    const auto cRow = static_cast<std::ptrdiff_t>(stride);
+    for (std::ptrdiff_t y = 0; y < acOptions.Height / 2; ++y)
+        std::swap_ranges(pixels.begin() + y * cRow, pixels.begin() + (y + 1) * cRow,
+                         pixels.begin() + (acOptions.Height - y - 1) * cRow);
     return stbi_write_png(acOptions.Output.c_str(), acOptions.Width, acOptions.Height, 4, pixels.data(), int(stride)) !=
            0;
 }
@@ -509,7 +518,7 @@ int Run(GLFWwindow* apWindow, const Options& acOptions)
                 }
                 app.Next = app.Previous = app.Reload = false;
             }
-            int width, height;
+            int width = 0, height = 0;
             glfwGetFramebufferSize(apWindow, &width, &height);
             if (width > 0 && height > 0)
             {
@@ -579,7 +588,7 @@ int Run(GLFWwindow* apWindow, const Options& acOptions)
 }
 } // namespace
 
-int main(int aCount, char** apArguments)
+int main(int aCount, char** apArguments) // NOLINT(misc-const-correctness): main's signature is the standard's
 {
     Options options;
     if (!Arguments(aCount, apArguments, options))

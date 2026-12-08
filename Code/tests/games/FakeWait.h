@@ -6,6 +6,8 @@
 #include <core/MenuEvent.h>
 #include <core/World.h>
 
+#include <cstddef>
+
 // Native menu behavior: an opened menu pauses, the host's timer takes a step, guests need an explicit replay.
 struct FakeWait final : IWaitBridge
 {
@@ -44,7 +46,7 @@ struct FakeWait final : IWaitBridge
         Steps = 0;
         return true;
     }
-    bool IsReady() const noexcept override
+    [[nodiscard]] bool IsReady() const noexcept override
     {
         return Open && Loaded;
     }
@@ -64,7 +66,7 @@ struct FakeWait final : IWaitBridge
             auto calendar = Engine.Calendar;
             calendar.TimeScale = 1.f;
             DateTime clock(calendar);
-            clock.Update(cSeconds * 1000);
+            clock.Update(static_cast<uint64_t>(cSeconds) * 1000);
             const float cScale = Engine.Calendar.TimeScale;
             Engine.Calendar = clock.m_timeModel;
             Engine.Calendar.TimeScale = cScale;

@@ -26,7 +26,7 @@ void GuestSaves::OnSaveChunk(const NotifySaveChunk& acChunk) noexcept
     if (!m_save.Complete())
         return;
     m_bridge.OffThread([&bridge = m_bridge, stream = std::exchange(m_save, {}).Get(), &world = m_world,
-                        pAlive = std::weak_ptr(m_pAlive)]() -> std::function<void()> {
+                        pAlive = std::weak_ptr(m_pAlive)] -> std::function<void()> {
         const auto cImage = SaveStore::Decode(bridge, stream);
         const bool cHeld = cImage && SaveStore::Keep(bridge, stream.Save, *cImage);
         return [cHeld, cSize = stream.Data.size(), &bridge, &world, pAlive] {

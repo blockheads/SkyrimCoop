@@ -5,7 +5,7 @@
 
 struct NiRenderedTexture : NiTexture
 {
-    virtual ~NiRenderedTexture();
+    ~NiRenderedTexture() override;
 
     Ni2DBuffer* buffer;
 };

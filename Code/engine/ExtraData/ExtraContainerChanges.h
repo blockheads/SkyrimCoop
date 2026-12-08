@@ -10,7 +10,7 @@ struct TESObjectARMO;
 
 struct ExtraContainerChanges : BSExtraData
 {
-    inline static constexpr auto eExtraData = ExtraDataType::ContainerChanges;
+    static constexpr auto eExtraData = ExtraDataType::ContainerChanges;
 
     struct Entry
     {

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <ScopedSet.h>
+
 // Hits with no actor aggressor: an object's projectile, a causeless explosion, a body's impact (ProcessHit 38586).
 namespace WorldHits
 {
@@ -12,11 +14,8 @@ namespace WorldHits
 struct JudgedHere
 {
     JudgedHere() noexcept;
-    ~JudgedHere() noexcept;
-    JudgedHere(const JudgedHere&) = delete;
-    JudgedHere& operator=(const JudgedHere&) = delete;
 
 private:
-    bool m_before;
+    ScopedSet<bool> m_set;
 };
 } // namespace WorldHits

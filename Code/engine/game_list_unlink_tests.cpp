@@ -16,7 +16,7 @@ struct List
         Entry* next;
     };
     Entry entry;
-    bool Empty() const noexcept { return entry.data == nullptr; }
+    [[nodiscard]] bool Empty() const noexcept { return entry.data == nullptr; }
 };
 
 std::vector<int> Values(const List& acList)

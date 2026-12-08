@@ -140,7 +140,9 @@ logs the main thread's stack to `tp_client.log` after 10s.
 
 ## Conventions
 
-- Address Library **IDs**, not raw offsets, in code: `POINTER_SKYRIMSE(type, name, ID)`.
+- Address Library **IDs**, not raw offsets, in code. A function is typed once, `ENGINE_SIGNATURE` in
+  `Code/engine/Functions/`, and called or hooked by its ID (`systems/engine-functions.md`). Data is
+  `POINTER_SKYRIMSE(type, name, ID)`.
   Look an ID up in `ENGINE_REFERENCE.md` before relying on our variable name; several are
   misleading (e.g. `cVMDestructor` is really `PlayerCharacter::dtor_impl`).
 - A struct field offset we depend on gets a `static_assert` and, if it came from CommonLib or

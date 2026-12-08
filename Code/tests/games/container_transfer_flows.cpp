@@ -56,7 +56,7 @@ SCENARIO("A guest takes a fresh roll's item: it gets it and the chest is empty o
         Plugins(aEngine);
         aEngine.References.at(kChest).Rolled = {kSword};
     });
-    auto& host = Party::Engine(party.Host());
+    auto const& host = Party::Engine(party.Host());
     auto& guest = Party::Engine(party.Guest());
     party.As(party.Guest(), [&] { Transfer(party.Guest(), 1); });
     party.Until([&] { return guest.CountOf(FakeEngine::kPlayer, kSword) == 1; }, "the guest gets the sword");
@@ -290,7 +290,7 @@ void WithTributeChest(FakeEngine& aEngine)
 SCENARIO_METHOD(PartyOfTwo<WithTributeChest>, "A chest the host's script places reaches a guest with what it rolled", "[container-transfer][created]")
 {
     party.As(party.Host(), [&] { host.ScriptPlacesContainer(kCell, kTributeChest, {{kGarnet, 1}, {kGold, 50}}); });
-    const auto cGuestChest = [&]() -> const FakeEngine::Reference* {
+    const auto cGuestChest = [&] -> const FakeEngine::Reference* {
         for (const auto& [cId, cReference] : guest.References)
             if (cReference.Base == kTributeChest)
                 return &cReference;
@@ -540,7 +540,7 @@ SCENARIO("A guest's store of a party item the host's player no longer holds stor
     ExpectShared(body, kArvelsJournal, "[Q] Arvel's Journal");
     // Another player stored the last real one first: the host's player holds none, the guest's count not yet told.
     body.party.As(body.party.Host(), [&] {
-        ScopedInventoryOverride _;
+        const ScopedInventoryOverride _;
         Inventory::Entry real = body.host.EntriesOf(FakeEngine::kPlayer, kArvelsJournal).at(0);
         real.Count = -1;
         body.host.GetsItem(FakeEngine::kPlayer, real);
@@ -586,7 +586,7 @@ SCENARIO("A guest takes a key from a chest while carrying its own: it keeps both
     auto& guest = Party::Engine(party.Guest());
     party.Until([&] { return PlayerCopies(host).size() == 1 && guest.ContainerCountOf(kChest, kKey) == 1; }, "the guest sees the chest's key");
     party.As(party.Guest(), [&] {
-        ScopedInventoryOverride _;
+        const ScopedInventoryOverride _;
         guest.GetsItem(FakeEngine::kPlayer, kKey, 1); // its own, from its save
         Inventory::Entry key;
         key.BaseId = GameId(0, kKey);
@@ -630,7 +630,7 @@ SCENARIO("A guest takes from a created container placed at runtime", "[container
 
     uint32_t hostBox = 0;
     party.As(party.Host(), [&] { hostBox = host.ScriptPlacesContainer(kCell, kCreatedChestBase, {{kSword, 2}}); });
-    const auto cFindGuestBox = [&]() -> uint32_t {
+    const auto cFindGuestBox = [&] -> uint32_t {
         for (const auto& [cId, cRef] : guest.References)
             if (cRef.Base == kCreatedChestBase)
                 return cId;

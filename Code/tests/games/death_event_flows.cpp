@@ -98,7 +98,7 @@ SCENARIO("Small hits are coalesced and flushed on the frame", "[values]")
             return copy != 0;
         },
         "the host has the guest's player");
-    auto seen = std::make_shared<std::vector<RequestHealthChangeBroadcast>>();
+    const auto seen = std::make_shared<std::vector<RequestHealthChangeBroadcast>>();
     party.Host().GetHostService().GetNetwork()->SetFrontDoor([seen](const RequestMessage& acMessage, auto) {
         if (acMessage.GetOpcode() == RequestHealthChangeBroadcast::Opcode)
             seen->push_back(static_cast<const RequestHealthChangeBroadcast&>(acMessage));
@@ -159,7 +159,7 @@ SCENARIO("A following player's copy applies the confirmed death after a refused 
 {
     Party party(1, SmokeWorld);
     party.Agree("the players are present");
-    auto& guest = Party::Engine(party.Guest());
+    auto const& guest = Party::Engine(party.Guest());
     uint32_t copy = 0;
     for (const auto& [cId, cActor] : guest.Actors)
         if (cActor.Player && cActor.Copy)

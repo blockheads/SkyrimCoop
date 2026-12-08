@@ -9,6 +9,8 @@
 #include <Hooks/Initializer.h>
 #include <VersionDb.h>
 #include <HookSwitch.h>
+#include <ScopedSet.h>
+#include <Functions/References.h>
 
 ModManager* ModManager::Get() noexcept
 {
@@ -34,19 +36,26 @@ uint32_t Mod::GetFormId(uint32_t aBaseId) const noexcept
     return aBaseId;
 }
 
-Hooks::Trampoline<uint32_t&(ModManager*, uint32_t& aRefHandleOut, TESForm* apBaseForm, NiPoint3* apPosition, NiPoint3* apRotation, TESObjectCELL* apParentCell, TESWorldSpace* apWorldSpace, Actor* apActor, uintptr_t a9, uintptr_t a10, char aForcePersist, char a12)> RealSpawnNewREFR;
+namespace
+{
+Hooks::TrampolineOf<13723> RealSpawnNewREFR;
 
-static std::atomic<void (*)(uint32_t)> s_createdWatcher{nullptr};
+std::atomic<void (*)(uint32_t)> s_createdWatcher{nullptr};
+} // namespace
 
 // Explosion::Initialize (43830, vfunc 0xA2): places its BGSExplosion +0xB8 object (a hazard) through 13723.
-Hooks::Trampoline<void(void* apExplosion)> RealExplosionInitialize;
+namespace
+{
+Hooks::TrampolineOf<43830> RealExplosionInitialize;
+} // namespace
 thread_local bool t_explosionPlaces = false;
 
+namespace
+{
 void ExplosionInitialize(void* apExplosion)
 {
-    t_explosionPlaces = true;
+    const ScopedSet cScope(t_explosionPlaces, true);
     RealExplosionInitialize(apExplosion);
-    t_explosionPlaces = false;
 }
 
 uint32_t& SpawnNewREFR(ModManager* apThis, uint32_t& aRefHandleOut, TESForm* apBaseForm, NiPoint3* apPosition, NiPoint3* apRotation, TESObjectCELL* apParentCell, TESWorldSpace* apWorldSpace, Actor* apActor, uintptr_t a9, uintptr_t a10, char aForcePersist, char a12)
@@ -58,6 +67,7 @@ uint32_t& SpawnNewREFR(ModManager* apThis, uint32_t& aRefHandleOut, TESForm* apB
             cWatcher(pRef->formID);
     return handle;
 }
+} // namespace
 
 uint32_t ModManager::CreateReference(TESBoundObject* apBase, const NiPoint3& acPosition, const NiPoint3& acRotation, TESObjectCELL* apCell,
                                      TESWorldSpace* apWorldSpace) noexcept
@@ -115,10 +125,13 @@ Mod* ModManager::GetByName(const char* acpName) const noexcept
     return nullptr;
 }
 
-static Hooks::Initializer s_tesHooks(
-    []()
+namespace
+{
+Hooks::Initializer s_tesHooks(
+    []
     {
         const HookGate cGate(__FILE__);
         HOOK_ID(13723, RealSpawnNewREFR, SpawnNewREFR);
         HOOK_ID(43830, RealExplosionInitialize, ExplosionInitialize);
     });
+} // namespace

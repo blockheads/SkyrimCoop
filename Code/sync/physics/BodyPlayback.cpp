@@ -101,11 +101,6 @@ BodyFrame BodyPlayback::Track::Show(uint64_t aTick, float aGravity) noexcept
     return shown;
 }
 
-std::vector<BodyPlayback::Pose> BodyPlayback::At(uint64_t aTick, float aGravity) noexcept
-{
-    return At([aTick](const BodyKey&) { return aTick; }, aGravity);
-}
-
 std::vector<BodyPlayback::Pose> BodyPlayback::At(const TickOf& acTickOf, float aGravity) noexcept
 {
     std::vector<Pose> poses;

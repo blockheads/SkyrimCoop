@@ -24,7 +24,7 @@ struct Part
 TEST_CASE("A request with no rule is dropped", "[HostRouter]")
 {
     HostNetwork network;
-    HostPlayers players(network);
+    const HostPlayers players(network);
     HostRouter router(network, players);
     Part part;
     router.Watch(part, &Part::Watcher);
@@ -36,7 +36,7 @@ TEST_CASE("A request with no rule is dropped", "[HostRouter]")
 TEST_CASE("A request's watchers hear it before its rule", "[HostRouter]")
 {
     HostNetwork network;
-    HostPlayers players(network);
+    const HostPlayers players(network);
     HostRouter router(network, players);
     Part part;
     router.On(part, &Part::Rule);
@@ -49,7 +49,7 @@ TEST_CASE("A request's watchers hear it before its rule", "[HostRouter]")
 TEST_CASE("A request has one rule: the last one registered", "[HostRouter]")
 {
     HostNetwork network;
-    HostPlayers players(network);
+    const HostPlayers players(network);
     HostRouter router(network, players);
     Part part;
     router.On(part, &Part::Rule);

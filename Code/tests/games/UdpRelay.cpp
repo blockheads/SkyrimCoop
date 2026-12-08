@@ -33,7 +33,17 @@ intptr_t BindLoopback(uint16_t& aPort)
 {
     const auto cSocket = ::socket(AF_INET, SOCK_DGRAM, 0);
     sockaddr_in address = Loopback(0);
-    ::bind(cSocket, reinterpret_cast<sockaddr*>(&address), sizeof(address));
+#ifdef _WIN32
+    const bool cOpened = cSocket != INVALID_SOCKET;
+#else
+    const bool cOpened = cSocket >= 0;
+#endif
+    // No socket or no port: port 0, which nothing reaches.
+    if (!cOpened || ::bind(cSocket, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0)
+    {
+        aPort = 0;
+        return static_cast<intptr_t>(cSocket);
+    }
 #ifdef _WIN32
     u_long nonBlocking = 1;
     ::ioctlsocket(cSocket, FIONBIO, &nonBlocking);
@@ -70,7 +80,7 @@ NetConditions NetConditions::FromEnvironment()
         if (cEquals == std::string::npos)
             continue;
         const std::string cKey = item.substr(0, cEquals);
-        const int cValue = std::atoi(item.c_str() + cEquals + 1);
+        const int cValue = static_cast<int>(std::strtol(item.c_str() + cEquals + 1, nullptr, 10));
         if (cKey == "delay")
             conditions.DelayMs = cValue;
         else if (cKey == "jitter")

@@ -12,7 +12,7 @@ std::optional<std::string> Read(const char* acpPath)
         return std::nullopt;
     std::string bytes(static_cast<size_t>(file.tellg()), '\0');
     file.seekg(0);
-    return file.read(bytes.data(), bytes.size()) ? std::optional(std::move(bytes)) : std::nullopt;
+    return file.read(bytes.data(), static_cast<std::streamsize>(bytes.size())) ? std::optional(std::move(bytes)) : std::nullopt;
 }
 
 double Since(std::chrono::steady_clock::time_point aStart)
@@ -22,7 +22,7 @@ double Since(std::chrono::steady_clock::time_point aStart)
 } // namespace
 
 // What a guest holding OLD receives for NEW, and the time each step takes.
-int main(int aCount, char** apArguments)
+int main(int aCount, char* const* apArguments)
 {
     if (aCount != 5)
     {

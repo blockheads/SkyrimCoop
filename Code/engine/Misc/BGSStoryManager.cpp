@@ -11,13 +11,14 @@
 #include <Misc/StoryEvents.h>
 #include <Actor.h>
 #include <VersionDb.h>
+#include <Functions/Misc.h>
 
 namespace
 {
 std::atomic<bool> s_picksQuests{true};
 // BGSStoryManager::ProcessEvent (32372): walks the story tree for one event and adds the quests it starts to
 // apStartQuests; BGSStoryTeller::Update (32483) then starts them and ends the event unless it timed out.
-Hooks::Trampoline<uint64_t(void* apThis, const BGSStoryEvent* apEvent, void* apTimer, bool* apTimedOut, bool* apUnk, bool* apUnk2, void* apStartQuests)> RealProcessEvent;
+Hooks::TrampolineOf<32372> RealProcessEvent;
 
 uint64_t HookProcessEvent(void* apThis, const BGSStoryEvent* apEvent, void* apTimer, bool* apTimedOut, bool* apUnk, bool* apUnk2, void* apStartQuests)
 {
@@ -56,7 +57,7 @@ ConditionCheckParams* QuestParams(ConditionCheckParams* apParams, TESObjectREFR*
 }
 
 // The call at aOffset into its visitor calls 29871, or it is left alone.
-bool IsParamsCall(uint8_t* apVisitor, uint32_t aOffset)
+bool IsParamsCall(const uint8_t* apVisitor, uint32_t aOffset)
 {
     POINTER_SKYRIMSE(uint8_t, s_makeParams, 29871);
     const uint8_t* pCall = apVisitor + aOffset;
@@ -67,7 +68,7 @@ bool IsParamsCall(uint8_t* apVisitor, uint32_t aOffset)
 }
 
 Hooks::Initializer s_storyManagerHooks(
-    []()
+    []
     {
         const HookGate cGate(__FILE__);
         HOOK_ID(32372, RealProcessEvent, HookProcessEvent);

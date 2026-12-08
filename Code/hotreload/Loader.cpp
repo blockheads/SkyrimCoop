@@ -15,6 +15,8 @@
 // mapped makes both harmless. Each reload costs the copy's image and heap (tens of MB).
 #include <windows.h>
 #include "../engine/RuntimeVersion.h"
+#include "../common/ProcAddress.h"
+#include "Exports.h"
 
 #include <MinHook.h>
 
@@ -24,6 +26,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <format>
 #include <map>
 #include <string>
 
@@ -31,6 +34,8 @@
     ((((major) & 0xFF) << 24) | (((minor) & 0xFF) << 16) | (((build) & 0xFFF) << 4) | ((sub) & 0xF))
 #define MAKE_EXE_VERSION(major, minor, build) MAKE_EXE_VERSION_EX(major, minor, build, 0)
 
+namespace
+{
 struct SKSEPluginVersionData
 {
     enum { kVersion = 1 };
@@ -51,8 +56,7 @@ struct SKSEPluginVersionData
     uint32_t compatibleVersions[16];
     uint32_t seVersionRequired;
 };
-
-struct SKSEInterface;
+} // namespace
 
 extern "C" __declspec(dllexport)
 const SKSEPluginVersionData SKSEPlugin_Version = {
@@ -69,21 +73,16 @@ const SKSEPluginVersionData SKSEPlugin_Version = {
 
 namespace
 {
-using TLoad = bool (*)(const SKSEInterface*);
-using TSetPluginDirectory = void (*)(const wchar_t*);
-using TExtensionLayout = uint32_t (*)();
-using TUnload = bool (*)();
-using TMainLoopAddress = void* (*)();
 using TMainLoop = short (*)(void*);
 
 struct Client
 {
     HMODULE Module = nullptr;
-    TLoad Load = nullptr;
-    TSetPluginDirectory SetPluginDirectory = nullptr;
-    TExtensionLayout ExtensionLayout = nullptr;
-    TUnload Unload = nullptr;
-    TMainLoopAddress MainLoopAddress = nullptr;
+    decltype(&SKSEPlugin_Load) Load = nullptr;
+    decltype(&SkyrimCoop_SetPluginDirectory) SetPluginDirectory = nullptr;
+    decltype(&SkyrimCoop_ExtensionLayout) ExtensionLayout = nullptr;
+    decltype(&SkyrimCoop_Unload) Unload = nullptr;
+    decltype(&SkyrimCoop_MainLoopAddress) MainLoopAddress = nullptr;
 };
 
 HMODULE s_self = nullptr;
@@ -99,14 +98,13 @@ std::string s_lastError;
 std::map<std::string, std::string> s_handoff;
 FILE* s_pLog = nullptr;
 
-void Log(const char* apFormat, const std::string& acArgument = {})
+void Log(const std::string& acLine)
 {
     if (!s_pLog)
         return;
     SYSTEMTIME time;
     GetLocalTime(&time);
-    fprintf(s_pLog, "[%02u:%02u:%02u.%03u] ", time.wHour, time.wMinute, time.wSecond, time.wMilliseconds);
-    fprintf(s_pLog, apFormat, acArgument.c_str());
+    fprintf(s_pLog, "[%02u:%02u:%02u.%03u] %s", time.wHour, time.wMinute, time.wSecond, time.wMilliseconds, acLine.c_str());
     fputc('\n', s_pLog);
     fflush(s_pLog);
 }
@@ -164,11 +162,11 @@ bool LoadCopy(Client& aClient)
         s_lastError = "LoadLibrary failed for " + Narrow(cCopy) + " (error " + std::to_string(GetLastError()) + ")";
         return false;
     }
-    aClient.Load = reinterpret_cast<TLoad>(GetProcAddress(aClient.Module, "SKSEPlugin_Load"));
-    aClient.SetPluginDirectory = reinterpret_cast<TSetPluginDirectory>(GetProcAddress(aClient.Module, "SkyrimCoop_SetPluginDirectory"));
-    aClient.ExtensionLayout = reinterpret_cast<TExtensionLayout>(GetProcAddress(aClient.Module, "SkyrimCoop_ExtensionLayout"));
-    aClient.Unload = reinterpret_cast<TUnload>(GetProcAddress(aClient.Module, "SkyrimCoop_Unload"));
-    aClient.MainLoopAddress = reinterpret_cast<TMainLoopAddress>(GetProcAddress(aClient.Module, "SkyrimCoop_MainLoopAddress"));
+    aClient.Load = PROC_ADDRESS(aClient.Module, SKSEPlugin_Load);
+    aClient.SetPluginDirectory = PROC_ADDRESS(aClient.Module, SkyrimCoop_SetPluginDirectory);
+    aClient.ExtensionLayout = PROC_ADDRESS(aClient.Module, SkyrimCoop_ExtensionLayout);
+    aClient.Unload = PROC_ADDRESS(aClient.Module, SkyrimCoop_Unload);
+    aClient.MainLoopAddress = PROC_ADDRESS(aClient.Module, SkyrimCoop_MainLoopAddress);
     if (!aClient.Load || !aClient.SetPluginDirectory || !aClient.ExtensionLayout || !aClient.Unload || !aClient.MainLoopAddress)
     {
         s_lastError = "the client does not export the hot reload interface";
@@ -176,7 +174,7 @@ bool LoadCopy(Client& aClient)
         aClient = {};
         return false;
     }
-    Log("Loaded %s", Narrow(cCopy));
+    Log(std::format("Loaded {}", Narrow(cCopy)));
     return true;
 }
 
@@ -209,7 +207,7 @@ LONG CALLBACK LogReloadCrash(EXCEPTION_POINTERS* apInfo)
              static_cast<unsigned long long>(cAddress - reinterpret_cast<uintptr_t>(module)),
              apInfo->ExceptionRecord->NumberParameters > 1
                  ? static_cast<unsigned long long>(apInfo->ExceptionRecord->ExceptionInformation[1]) : 0ull);
-    Log("%s", line);
+    Log(line);
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
@@ -227,11 +225,11 @@ bool HookOutermost()
 
 void Reload()
 {
-    Log("Reload %s", std::to_string(s_generation + 1));
+    Log(std::format("Reload {}", s_generation + 1));
     if (!std::filesystem::exists(ClientSource()))
     {
         s_lastError = "no client at " + Narrow(ClientSource());
-        Log("Refused: %s", s_lastError);
+        Log(std::format("Refused: {}", s_lastError));
         return;
     }
 
@@ -240,7 +238,7 @@ void Reload()
     if (!LoadCopy(next))
     {
         --s_generation;
-        Log("Refused: %s", s_lastError);
+        Log(std::format("Refused: {}", s_lastError));
         return;
     }
     if (next.ExtensionLayout() != s_client.ExtensionLayout())
@@ -249,7 +247,7 @@ void Reload()
         FreeLibrary(next.Module);
         --s_generation;
         s_lastError = "the actor extension layout changed: restart the game";
-        Log("Refused: %s", s_lastError);
+        Log(std::format("Refused: {}", s_lastError));
         return;
     }
 
@@ -261,18 +259,18 @@ void Reload()
     MH_RemoveHook(s_pMainLoop);
     s_realMainLoop = nullptr;
 
-    Log("Unloading the old client%s");
+    Log("Unloading the old client");
     s_client.Unload();
     s_client = next;
     s_lastError.clear();
-    Log("Starting the new client%s");
+    Log("Starting the new client");
     if (!StartClient(s_client))
         s_lastError = "the new client failed to load";
-    Log("Started%s");
+    Log("Started");
     if (!HookOutermost())
-        Log("Fatal: %s", s_lastError);
+        Log(std::format("Fatal: {}", s_lastError));
     RemoveVectoredExceptionHandler(cCrashLogger);
-    Log("Reloaded: %s", s_lastError.empty() ? std::string("ok") : s_lastError);
+    Log(std::format("Reloaded: {}", s_lastError.empty() ? std::string("ok") : s_lastError));
 }
 
 short HookMainLoop(void* apThis)
@@ -284,42 +282,42 @@ short HookMainLoop(void* apThis)
 } // namespace
 
 // Called by the client (its "reload" command) on the game thread; the reload runs next frame.
-extern "C" __declspec(dllexport) void SkyrimCoopLoader_RequestReload()
+extern "C" void SkyrimCoopLoader_RequestReload()
 {
     s_lastError.clear(); // Pending: no error and the same generation.
     s_reloadRequested = true;
 }
 
 // Reloads done so far; the harness waits for it to go up.
-extern "C" __declspec(dllexport) uint32_t SkyrimCoopLoader_Generation()
+extern "C" uint32_t SkyrimCoopLoader_Generation()
 {
     return s_generation;
 }
 
 // Hands state to the next client: what the engine told the old one once at boot (e.g. Papyrus
 // native addresses) and will not tell again. Game thread only.
-extern "C" __declspec(dllexport) void SkyrimCoopLoader_Store(const char* apKey, const char* apData, size_t aSize)
+extern "C" void SkyrimCoopLoader_Store(const char* apKey, const char* apData, size_t aSize)
 {
     s_handoff[apKey].assign(apData, aSize);
 }
 
 // Copies up to aCapacity bytes of a stored value into apOut; returns its size, or SIZE_MAX if none.
-extern "C" __declspec(dllexport) size_t SkyrimCoopLoader_Fetch(const char* apKey, char* apOut, size_t aCapacity)
+extern "C" size_t SkyrimCoopLoader_Fetch(const char* apKey, char* apOut, size_t aCapacity)
 {
     const auto cEntry = s_handoff.find(apKey);
     if (cEntry == s_handoff.end())
         return SIZE_MAX;
-    memcpy(apOut, cEntry->second.data(), std::min(aCapacity, cEntry->second.size()));
+    memcpy(apOut, cEntry->second.data(), std::min(aCapacity, cEntry->second.size())); // NOLINT(bugprone-not-null-terminated-result): bytes, not a string
     return cEntry->second.size();
 }
 
 // Why the last reload was refused or failed, or empty.
-extern "C" __declspec(dllexport) const char* SkyrimCoopLoader_LastError()
+extern "C" const char* SkyrimCoopLoader_LastError()
 {
     return s_lastError.c_str();
 }
 
-extern "C" __declspec(dllexport) bool SKSEPlugin_Load(const SKSEInterface* apSkse)
+extern "C" bool SKSEPlugin_Load(const SKSEInterface* apSkse)
 {
     if (!apSkse)
         return false;
@@ -336,29 +334,30 @@ extern "C" __declspec(dllexport) bool SKSEPlugin_Load(const SKSEInterface* apSks
 
     if (MH_Initialize() != MH_OK)
     {
-        Log("MinHook did not initialize%s");
+        Log("MinHook did not initialize");
         return false;
     }
     if (!LoadCopy(s_client))
     {
-        Log("Not loaded: %s", s_lastError);
+        Log(std::format("Not loaded: {}", s_lastError));
         return false;
     }
     if (!StartClient(s_client))
     {
-        Log("The client failed to load%s");
+        Log("The client failed to load");
         return false;
     }
     s_pMainLoop = s_client.MainLoopAddress();
     if (!HookOutermost())
     {
-        Log("%s", s_lastError);
+        Log(s_lastError);
         return false;
     }
-    Log("Client started%s");
+    Log("Client started");
     return true;
 }
 
+// NOLINTNEXTLINE(misc-use-internal-linkage): the CRT calls it (clang-cl gives it C linkage)
 BOOL WINAPI DllMain(HINSTANCE aInstance, DWORD aReason, LPVOID)
 {
     if (aReason == DLL_PROCESS_ATTACH)

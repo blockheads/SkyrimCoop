@@ -1,5 +1,6 @@
 #pragma once
 
+#include <NoCopyMove.h>
 #include <scripts/RoutedCallEvent.h>
 #include <Misc/BSScript.h>
 #include <scripts/PartyNatives.h>
@@ -7,6 +8,7 @@
 #include <cstdint>
 #include <optional>
 #include <vector>
+#include <ScopedSet.h>
 
 namespace PartyNatives
 {
@@ -31,8 +33,7 @@ class Scope
           bool aStory, bool aTimer = false, bool aStartup = false) noexcept;
     ~Scope() noexcept;
 
-    Scope(const Scope&) = delete;
-    Scope& operator=(const Scope&) = delete;
+    NO_COPY_MOVE(Scope);
 
     // The native ran here with aResult in aStack: a latent party call's original keys its copies by its stack (the
     // host's box), and another game's latent call here starts waiting for its original's result; a body's call (a
@@ -58,7 +59,7 @@ class Scope
     bool m_timer = false;
     bool m_startup = false;
     std::optional<ControlsCall> m_controls;
-    ControlsCall* m_pOuter = nullptr;
+    std::optional<ScopedSet<ControlsCall*>> m_call; // this call, the one controls natives under it see
     std::optional<RoutedCallEvent> m_event;
     std::optional<LocalCall> m_onThisPlayer;
     std::optional<BSScript::CallResult> m_result;

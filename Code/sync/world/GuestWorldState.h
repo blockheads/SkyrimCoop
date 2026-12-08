@@ -87,7 +87,7 @@ private:
     std::vector<uint32_t> m_cells;
     struct WaitingAnswer
     {
-        uint32_t ReplyId;
+        uint32_t ReplyId{};
         ScriptValue Result;
         std::chrono::steady_clock::time_point Since;
     };

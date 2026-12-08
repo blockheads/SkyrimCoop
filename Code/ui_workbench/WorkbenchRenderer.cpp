@@ -2,8 +2,6 @@
 
 #include <RmlUi/Core/Log.h>
 
-#define STB_IMAGE_IMPLEMENTATION
-#define STBI_ONLY_PNG
 #include <stb_image.h>
 
 Rml::TextureHandle WorkbenchRenderer::LoadTexture(Rml::Vector2i& aDimensions, const Rml::String& acSource)

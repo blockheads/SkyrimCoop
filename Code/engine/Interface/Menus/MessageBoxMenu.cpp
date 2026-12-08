@@ -3,6 +3,7 @@
 #include <BSCore/BSSpinLock.h>
 #include <Interface/UI.h>
 #include <VersionDb.h>
+#include <Functions/Core.h>
 
 namespace MessageBoxes
 {
@@ -23,13 +24,12 @@ POINTER_SKYRIMSE(BSSpinLock, s_queueLock, 406365);
 POINTER_SKYRIMSE(void, s_scriptCallbackVtable, 217737);
 
 // RemoveMessageFromQueue (52284): out of the queue (it takes the lock), and destroyed.
-using TRemove = void(void* apMenu, MessageBoxData* apData);
-POINTER_SKYRIMSE(TRemove, s_remove, 52284);
+ENGINE_FUNCTION(s_remove, 52284);
 
 // The queued box whose callback is Message.Show's for aStackId; its callback held.
 MessageBoxData* FindForStack(uint32_t aStackId, bool& aLast) noexcept
 {
-    Queue* pQueue = s_queue.Get();
+    const Queue* pQueue = s_queue.Get();
     BSSpinLock* pLock = s_queueLock.Get();
     if (!pQueue || !pLock)
         return nullptr;

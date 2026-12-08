@@ -2,6 +2,9 @@
 
 #include <RmlUi/Core/RenderInterface.h>
 
+#include <NoCopyMove.h>
+
+// NOLINTBEGIN(cppcoreguidelines-virtual-class-destructor): Direct3D's COM interfaces, as Windows declares them
 struct ID3D11Device;
 struct ID3D11DeviceContext;
 struct ID3D11Buffer;
@@ -13,6 +16,7 @@ struct ID3D11RasterizerState;
 struct ID3D11DepthStencilState;
 struct ID3D11SamplerState;
 struct ID3D11ShaderResourceView;
+// NOLINTEND(cppcoreguidelines-virtual-class-destructor)
 
 /**
  * @brief Draws RmlUi into the game's frame with Direct3D 11 (RmlUi ships no D3D11 renderer).
@@ -26,6 +30,7 @@ struct UiRenderer final : Rml::RenderInterface
 {
     UiRenderer(ID3D11Device* apDevice, ID3D11DeviceContext* apContext) noexcept;
     ~UiRenderer() override;
+    NO_COPY_MOVE(UiRenderer);
 
     [[nodiscard]] bool IsReady() const noexcept { return m_ready; }
 

@@ -44,7 +44,7 @@ template <class TNotify, class TRequest> TNotify FromRequestBytes(const TRequest
 std::map<std::string, std::pair<std::string, std::string>> Encode()
 {
     std::map<std::string, std::pair<std::string, std::string>> out;
-    auto add = [&]<class TNotify>(const char* acpName, const auto& acRequest, TNotify*) {
+    const auto add = [&]<class TNotify>(const char* acpName, const auto& acRequest, TNotify*) {
         out[acpName] = {Hex(acRequest), Hex(FromRequestBytes<TNotify>(acRequest))};
     };
 

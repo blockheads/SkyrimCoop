@@ -25,8 +25,12 @@ void Check(IJoinBridge& aBridge) noexcept
 std::optional<std::string> Decode(IJoinBridge& aBridge, const SaveTransfer::Stream& acStream) noexcept
 {
     std::optional<std::string> base;
-    if (!acStream.Base.empty() && !(base = Read(aBridge, acStream.Base)))
-        return std::nullopt;
+    if (!acStream.Base.empty())
+    {
+        base = Read(aBridge, acStream.Base);
+        if (!base)
+            return std::nullopt;
+    }
     auto image = SaveTransfer::Decode(acStream.Data, base ? std::string_view(*base) : std::string_view{}, acStream.Size);
     if (image && SaveTransfer::Digest(*image) != acStream.Save)
         image.reset();

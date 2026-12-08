@@ -103,14 +103,14 @@ std::optional<IBodyReads::Reference> BodyReads::ReadReference(uint32_t aFormId, 
         return reference;
     if (pActor)
     {
-        for (bhkWorldObject* pBody : RagdollBodiesOf(*pObject))
+        for (const bhkWorldObject* pBody : RagdollBodiesOf(*pObject))
             if (BodyRead read; pBody && ReadBody(*pBody, read))
                 reference.Bodies.push_back(Body{.Read = read});
             else
                 reference.Bodies.push_back(std::nullopt);
         return reference;
     }
-    for (bhkNiCollisionObject* pCollision : CollisionObjectsOf(*p3D))
+    for (const bhkNiCollisionObject* pCollision : CollisionObjectsOf(*p3D))
         if (BodyRead read; pCollision->body && ReadBody(*pCollision->body, read))
             reference.Bodies.push_back(Body{.Read = read, .Node = pCollision->sceneObject
                                                                       ? std::optional(NodePose(*pCollision->sceneObject))

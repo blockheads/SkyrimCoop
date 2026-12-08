@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -19,7 +20,7 @@ struct SyncInfo
         int32_t Id = 0;
         float Time = 0.f;
     };
-    Point Points[8]{};        // 00
+    std::array<Point, 8> Points{}; // 00
     float BaseFrequency = 0.f; // 40
     float LocalTime = 0.f;     // 44
     float PlaybackSpeed = 0.f; // 48

@@ -4,6 +4,9 @@
 #include "TestHarness/Status.h"
 #include "TestHarness/EngineCalls.h"
 
+#include <ProcAddress.h>
+#include <hotreload/Exports.h>
+
 #include <core/World.h>
 #include <game/HostService.h>
 #include <core/TransportService.h>
@@ -45,8 +48,7 @@ nlohmann::json Difficulty(Harness&, const nlohmann::json& acRequest)
 // {"cmd": "reload"}: the loader swaps in the current build next frame (Code/hotreload/Loader.cpp).
 nlohmann::json Reload(Harness&, const nlohmann::json&)
 {
-    const HMODULE cLoader = GetModuleHandleW(L"SkyrimCoopLoader.dll");
-    const auto pRequest = cLoader ? reinterpret_cast<void (*)()>(GetProcAddress(cLoader, "SkyrimCoopLoader_RequestReload")) : nullptr;
+    const auto pRequest = PROC_ADDRESS(GetModuleHandleW(L"SkyrimCoopLoader.dll"), SkyrimCoopLoader_RequestReload);
     if (!pRequest)
         return Error("not loaded by SkyrimCoopLoader");
     pRequest();

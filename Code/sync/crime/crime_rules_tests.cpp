@@ -98,9 +98,9 @@ TEST_CASE("A caught pickpocket names only its victim", "[CrimeRules]")
     Wire::Buffer::Writer writer(&buffer);
     request.Serialize(writer);
     Wire::Buffer::Reader reader(&buffer);
-    auto decoded = RequestMessageFactory{}.Extract(reader);
+    const auto decoded = RequestMessageFactory{}.Extract(reader);
     REQUIRE(decoded);
-    const auto& received = static_cast<const CrimeRequest&>(*decoded);
+    const auto& received = dynamic_cast<const CrimeRequest&>(*decoded);
     CHECK(ValidRequest(received));
     CHECK(received.Action == CrimeAction::Pickpocket);
     CHECK(received.TargetActor == 42);
@@ -142,7 +142,7 @@ TEST_CASE("Crime requests initialize omitted IDs and reject invalid ownership st
     }
     SECTION("Quantities cannot wrap into the native signed 16-bit count")
     {
-        for (auto count : {0u, 0x8000u, 0x10001u, 0xFFFFFFFFu})
+        for (const auto count : {0u, 0x8000u, 0x10001u, 0xFFFFFFFFu})
         {
             request.Items[0].Owners[0].Count = count;
             Wire::Buffer buffer;

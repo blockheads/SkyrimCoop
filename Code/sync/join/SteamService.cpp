@@ -329,16 +329,16 @@ void SteamService::OnUpdate(const UpdateEvent& acEvent) noexcept
     for (const SteamId cLobby : cEvents.JoinRequests)
         JoinLobby(cLobby);
     // Started by Steam for a friend's invite (+connect_lobby): that lobby, once the main menu is up.
-    if (!m_launchLobbyTaken && m_steam.IsReady())
-        if (m_world.ctx().contains<IJoinBridge&>() && m_world.ctx().at<IJoinBridge&>().IsAtMainMenu())
+    if (!m_launchLobbyTaken && m_steam.IsReady() && m_world.ctx().contains<IJoinBridge&>() &&
+        m_world.ctx().at<IJoinBridge&>().IsAtMainMenu())
+    {
+        m_launchLobbyTaken = true;
+        if (const SteamId cLobby = m_steam.GetLaunchLobby())
         {
-            m_launchLobbyTaken = true;
-            if (const SteamId cLobby = m_steam.GetLaunchLobby())
-            {
-                spdlog::info("Steam: started for lobby {}", cLobby);
-                JoinLobby(cLobby);
-            }
+            spdlog::info("Steam: started for lobby {}", cLobby);
+            JoinLobby(cLobby);
         }
+    }
 
     m_waited += acEvent.Delta;
     if (m_status.State == "creating_lobby" || m_status.State == "joining_lobby")
@@ -377,7 +377,10 @@ void SteamService::OnUpdate(const UpdateEvent& acEvent) noexcept
             if (cMessage[0] == kControl)
                 OnControl(m_status.Peers[i], std::string(cMessage.begin() + 1, cMessage.end()));
             else if (const auto it = m_tunnels.find(cConnection); cMessage[0] == kDatagram && it != m_tunnels.end() && it->second.EnetPort)
-                it->second.Port->SendTo(it->second.EnetPort, cMessage.data() + 1, cMessage.size() - 1);
+            {
+                const auto cDatagram = std::span(cMessage).subspan(1);
+                it->second.Port->SendTo(it->second.EnetPort, cDatagram.data(), cDatagram.size());
+            }
             if (m_status.Peers.size() <= i) // a failure above left the session
                 return;
         }

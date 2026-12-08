@@ -9,6 +9,7 @@
 #include <VersionDb.h>
 #include <core/World.h>
 #include <HookSwitch.h>
+#include <Functions/Core.h>
 
 namespace LoadGameEvents
 {
@@ -29,7 +30,7 @@ bool s_registered = false;
 
 // NewGame_Enter (52118, SKSE's NewGame hook): the main menu's New, as its handler (MainMenu::Setup) calls it. It
 // starts the intro quest; the arguments pass through untouched.
-Hooks::Trampoline<uint64_t(void*, void*, void*, void*)> RealNewGameEnter;
+Hooks::TrampolineOf<52118> RealNewGameEnter;
 
 uint64_t HookNewGameEnter(void* apA, void* apB, void* apC, void* apD)
 {
@@ -40,7 +41,7 @@ uint64_t HookNewGameEnter(void* apA, void* apB, void* apC, void* apD)
 }
 
 Hooks::Initializer s_newGameHook(
-    []()
+    []
     {
         const HookGate cGate(__FILE__);
         HOOK_ID(52118, RealNewGameEnter, HookNewGameEnter);

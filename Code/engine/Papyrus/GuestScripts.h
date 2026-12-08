@@ -1,5 +1,7 @@
 #pragma once
 
+#include <ScopedSet.h>
+
 #include <cstdint>
 #include <string_view>
 #include <vector>
@@ -35,12 +37,9 @@ class ScopedCause
 {
 public:
     explicit ScopedCause(uint32_t aPlayer) noexcept;
-    ~ScopedCause() noexcept;
-    ScopedCause(const ScopedCause&) = delete;
-    ScopedCause& operator=(const ScopedCause&) = delete;
 
 private:
-    uint32_t m_outer;
+    ScopedSet<uint32_t> m_cause;
 };
 
 // The player whose script set the timer or registration that aEvent on aObject (a VM handle) answers, or 0.

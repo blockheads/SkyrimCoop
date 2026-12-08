@@ -29,7 +29,7 @@ struct PlayerOwnState
     // A timed effect on the player: its spell, its effect's index in it, the seconds it ran of its duration.
     struct Effect
     {
-        GameId Spell{};
+        GameId Spell;
         uint8_t Index{};
         float Elapsed{};
         float Duration{};
@@ -40,7 +40,7 @@ struct PlayerOwnState
     // A power's cooldown (Actor+0x188): real seconds left.
     struct Cooldown
     {
-        GameId Spell{};
+        GameId Spell;
         float Seconds{};
         bool operator==(const Cooldown&) const = default;
         template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Spell, Seconds); }

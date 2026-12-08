@@ -5,7 +5,7 @@
 // CommonLibSSE-NG ExtraFlags: a script's BlockActivation sets kBlockActivate.
 struct ExtraFlags : BSExtraData
 {
-    inline static constexpr auto eExtraData = ExtraDataType::Flags;
+    static constexpr auto eExtraData = ExtraDataType::Flags;
     static constexpr uint32_t kBlockActivate = 1 << 0;
 
     uint32_t flags; // 10

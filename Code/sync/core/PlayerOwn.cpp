@@ -1,7 +1,8 @@
 #include <core/PlayerOwn.h>
 
 #include <algorithm>
-#include <cstring>
+#include <array>
+#include <bit>
 
 namespace
 {
@@ -24,7 +25,9 @@ struct Bytes
     {
         if (sizeof(T) > Data.size() - At)
             return false;
-        std::memcpy(&aValue, Data.data() + At, sizeof(T));
+        std::array<char, sizeof(T)> bytes{};
+        std::ranges::copy(Data.substr(At, sizeof(T)), bytes.begin());
+        aValue = std::bit_cast<T>(bytes);
         At += sizeof(T);
         return true;
     }

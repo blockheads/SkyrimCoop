@@ -19,7 +19,7 @@ inline constexpr uint32_t kVersion = 1;
     Wire::Buffer::Writer writer(&buffer);
     Wire::Serialization::WriteVarInt(writer, kVersion);
     Wire::Write(writer, acState);
-    return {reinterpret_cast<const char*>(buffer.GetData()), writer.Size()};
+    return buffer.ToString(writer.Size());
 }
 
 // None for a blob that is not one.
@@ -27,7 +27,7 @@ inline constexpr uint32_t kVersion = 1;
 {
     if (aData.empty())
         return std::nullopt;
-    Wire::Buffer::Reader reader(std::span(reinterpret_cast<const uint8_t*>(aData.data()), aData.size()));
+    Wire::Buffer::Reader reader(aData);
     if (Wire::Serialization::ReadVarInt(reader) != kVersion)
         return std::nullopt;
     SystemQuestState state;

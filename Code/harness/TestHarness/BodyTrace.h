@@ -19,7 +19,7 @@ struct BodyTrace
     nlohmann::json Stop();
     // Once a frame.
     void Poll();
-    bool Recording() const noexcept { return !m_references.empty(); }
+    [[nodiscard]] bool Recording() const noexcept { return !m_references.empty(); }
 
 private:
     std::set<uint32_t> m_references;

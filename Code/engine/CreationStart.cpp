@@ -12,6 +12,8 @@
 
 #include <atomic>
 #include <HookSwitch.h>
+#include <Functions/Core.h>
+#include <Functions/SaveLoad.h>
 
 namespace CreationStart
 {
@@ -38,7 +40,7 @@ TESObjectCELL* Room() noexcept
     return pMod && pMod->IsLoaded() ? Cast<TESObjectCELL>(TESForm::GetById(pMod->GetFormId(0x800))) : nullptr;
 }
 
-Hooks::Trampoline<void(void*, const char*)> RealChangeName;
+Hooks::TrampolineOf<52415> RealChangeName;
 
 // Native naming confirmation, not simply a menu disappearing. Unrelated renames pass through unchanged.
 void HookChangeName(void* apMenu, const char* acpName)
@@ -56,8 +58,7 @@ Hooks::Initializer s_hooks([] {
 // IDA 1.6.1170: 55576 reads only the three booleans, writing PlayerCharacter::byCharGenFlag (0xB0A).
 void InChargen(bool aValue) noexcept
 {
-    using TSetInChargen = void(void*, uint32_t, void*, bool, bool, bool);
-    POINTER_SKYRIMSE(TSetInChargen, s_setInChargen, 55576);
+    ENGINE_FUNCTION(s_setInChargen, 55576);
     s_setInChargen(nullptr, 0, nullptr, aValue, aValue, false);
 }
 
@@ -80,7 +81,7 @@ void Finish(const std::shared_ptr<State>& apState) noexcept
     if (apState->SpellsAsked.exchange(true))
         return;
     const LocalCall cCall{.Class = "MQ101QuestScript", .Function = "AddRaceSpells", .Self = LocalValue{LocalForm{cIntroQuest}}};
-    const bool cQueued = GlobalCall::QueueCall(cCall, [apState](LocalValue) { apState->SpellsGiven = true; });
+    const bool cQueued = GlobalCall::QueueCall(cCall, [apState](const LocalValue&) { apState->SpellsGiven = true; });
     if (!cQueued)
     {
         spdlog::warn("CreationStart: the intro quest's race spells could not be asked for");
@@ -92,7 +93,7 @@ void Advance(const std::shared_ptr<State>& apState) noexcept
 {
     const auto cPhase = apState->Current.load();
     auto* pPlayer = PlayerCharacter::Get();
-    auto* pUI = UI::Get();
+    const auto* pUI = UI::Get();
     if (!pUI || !pPlayer)
         return;
     const bool cMenu = pUI->GetMenuOpen("RaceSex Menu");
@@ -105,7 +106,7 @@ void Advance(const std::shared_ptr<State>& apState) noexcept
             return;
         }
         // CenterOnCell starts a fresh world from the main menu without starting the intro quest (52118).
-        POINTER_SKYRIMSE(void(BGSSaveLoadManager*), s_generateCharacterId, 35757);
+        ENGINE_FUNCTION(s_generateCharacterId, 35757);
         s_generateCharacterId(BGSSaveLoadManager::Get());
         InChargen(true);
         if (!pPlayer->CenterOnCell(nullptr, pCell))
@@ -120,7 +121,7 @@ void Advance(const std::shared_ptr<State>& apState) noexcept
     {
         StartingKit(*pPlayer);
         apState->RequestedMenu = true;
-        POINTER_SKYRIMSE(void(), s_showRaceMenu, 55580);
+        ENGINE_FUNCTION(s_showRaceMenu, 55580);
         s_showRaceMenu();
     }
     else if (cPhase == Phase::kStarting && apState->RequestedMenu && cMenu)

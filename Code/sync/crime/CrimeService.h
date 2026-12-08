@@ -15,12 +15,12 @@ struct CrimeService
     CrimeService(World&, entt::dispatcher&, TransportService&, ICrimeBridge&) noexcept;
     ~CrimeService() noexcept;
     NO_COPY_MOVE(CrimeService);
-    std::vector<CrimeGold> ReadGold() const noexcept
+    [[nodiscard]] std::vector<CrimeGold> ReadGold() const noexcept
     {
         return m_bridge.ReadGold();
     }
     bool Judge(uint32_t aActorSessionId, const CrimeRequest&) noexcept;
-    bool PartyIsCriminalTo(uint32_t aActorFormId) const noexcept
+    [[nodiscard]] bool PartyIsCriminalTo(uint32_t aActorFormId) const noexcept
     {
         return m_bridge.PartyIsCriminalTo(aActorFormId);
     }
@@ -34,10 +34,10 @@ struct CrimeService
     // A guest's crime action, held behind a theft while every witness looks at the guest's copy (crime.md).
     struct HeldCrime
     {
-        uint32_t ActorSessionId;
+        uint32_t ActorSessionId{};
         CrimeRequest Request;
-        double Waited;
-        uint32_t Asks;
+        double Waited{};
+        uint32_t Asks{};
     };
     void JudgeHeld(double aDelta) noexcept;
     void EndFinedFights() noexcept;

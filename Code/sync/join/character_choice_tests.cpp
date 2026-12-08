@@ -46,7 +46,8 @@ TEST_CASE("The picker lists each of the player's characters once, then the game'
 
     // A player keeping the most characters picks one of them: no new one, brought or made.
     std::vector<CharacterSummary> full;
-    for (uint64_t i = 0; i < CharacterSummary::kMaxCharacters; ++i)
+    full.reserve(CharacterSummary::kMaxCharacters);
+for (uint64_t i = 0; i < CharacterSummary::kMaxCharacters; ++i)
         full.push_back({i + 10, "Lydia", 1});
     // This machine's own characters too: only those the host keeps (it refuses another new one).
     const auto cFull = CharacterChoice::Options(full, {Mine(10, "Lydia", 2), Mine(99, "Aela", 5)}, &cBrought, true);

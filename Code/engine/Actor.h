@@ -38,7 +38,6 @@ struct Actor : TESObjectREFR
     static GamePtr<Actor> New() noexcept;
     // Places a brand new actor in the world
     static GamePtr<Actor> Create(TESNPC* apBaseForm) noexcept;
-    static GamePtr<Actor> Spawn(uint32_t aBaseFormId) noexcept;
 
     virtual void sub_9C();
     virtual void sub_9D();
@@ -194,8 +193,6 @@ struct Actor : TESObjectREFR
     ExActor* AsExActor() noexcept;
     ExPlayerCharacter* AsExPlayerCharacter() noexcept;
 
-    // Getters
-    TESForm* GetEquippedWeapon(uint32_t aSlotId) const noexcept;
     Actor* GetCommandingActor() const noexcept;
     // in reality this is a BGSLocation
     TESForm* GetCurrentLocation();
@@ -282,7 +279,7 @@ struct Actor : TESObjectREFR
     [[nodiscard]] BGSScene* GetCurrentScene() const noexcept;
     // Actor::GetCombatState (38556): 0 none, 1 fighting, 2 searching (its group's search state).
     [[nodiscard]] uint8_t GetCombatState() const noexcept;
-    void SetActorInventory(const Inventory& aInventory) noexcept;
+    void SetActorInventory(const Inventory& acInventory) noexcept;
     void SetMagicEquipment(const MagicEquipment& acEquipment) noexcept;
     // Its own flag and its base's.
     void SetEssentialEx(bool aSet) noexcept;
@@ -297,7 +294,6 @@ struct Actor : TESObjectREFR
     void UnEquipAll() noexcept;
     void RemoveFromAllFactions() noexcept;
     void QueueUpdate() noexcept;
-    bool InitiateMountPackage(Actor* apMount) noexcept;
     // On its mount at once, with no package or animation, as InitiateMountPackage links a low-process rider. For a
     // copy, which runs no AI: its owner's actions play the rest, the replayed getting off unlinking it too.
     bool PutOnMount(Actor* apMount) noexcept;
@@ -378,9 +374,8 @@ struct Actor : TESObjectREFR
     // Actor::SetReanimated (37490), the get-up flag cleared. docs/re/systems/reanimate.md
     void Reanimate() noexcept;
     void DropObject(TESBoundObject* apObject, ExtraDataList* apExtraData, int32_t aCount, NiPoint3* apLocation, NiPoint3* apRotation) noexcept;
-    void DropOrPickUpObject(const Inventory::Entry& arEntry, NiPoint3* apPoint, NiPoint3* apRotate) noexcept;
+    void DropOrPickUpObject(const Inventory::Entry& arEntry, NiPoint3* apLocation, NiPoint3* apRotation) noexcept;
     void SpeakSound(const char* pFile);
-    void StopCombat() noexcept;
     void FixVampireLordModel() noexcept;
     bool RemoveSpell(MagicItem* apSpell) noexcept;
     // Actor::AddSpell (38716): false when it already has it.
@@ -388,7 +383,7 @@ struct Actor : TESObjectREFR
     // Actor::SwitchRace (37925): its race and 3D, as the engine's race change does.
     void SwitchRace(TESRace* apRace, bool aPlayer) noexcept;
 
-    enum ActorFlags
+    enum ActorFlags : uint32_t
     {
         IS_A_MOUNT = 1 << 1,
         MOUNT_POINT_CLEAR = 1 << 2,    // the rider fits at the dismount point (UpdateMovement 37350); else a get-off
@@ -559,4 +554,4 @@ static_assert(sizeof(Actor::SpellItemEntry) == 0x18);
 // The engine's "angry with the player" exists only for its own player. For a remote player, an
 // actor pushed past its friendly-hit tolerance is marked angry with that player's character here,
 // and Actor::IsHostileToActor reports it hostile (see HookIsHostileToActor).
-void MarkAngryWithRemotePlayer(Actor* apActor, Actor* apRemotePlayer) noexcept;
+void MarkAngryWithRemotePlayer(const Actor* apActor, const Actor* apRemotePlayer) noexcept;

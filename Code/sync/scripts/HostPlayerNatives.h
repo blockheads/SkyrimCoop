@@ -29,6 +29,7 @@ struct HostPlayerNatives
     HostPlayerNatives(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& acPlayers,
                       const HostCharacters& acCharacters) noexcept;
 
+    ~HostPlayerNatives() noexcept = default;
     NO_COPY_MOVE(HostPlayerNatives);
 
     // To a guest's character's owner: only from the host's game. To the host's game: only from a guest, for its

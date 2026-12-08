@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+
 // Every message, in opcode order: the opcodes are the wire's, so a new message goes at the end of its list. Each
 // entry makes the opcode k<Name> and the message factories' entry (RequestMessageFactory.h, NotifyMessageFactory.h).
 #define COOP_REQUESTS(X)            \
@@ -194,13 +196,13 @@ enum NotifyOpcode : unsigned char
 // A message's name by its opcode, "?" past the list (bug reports' message trail).
 inline const char* RequestName(unsigned aOpcode) noexcept
 {
-    static constexpr const char* s_names[] = {COOP_REQUESTS(COOP_OPCODE_NAME)};
+    static constexpr std::array<const char*, kRequestOpcodeMax> s_names{COOP_REQUESTS(COOP_OPCODE_NAME)};
     return aOpcode < kRequestOpcodeMax ? s_names[aOpcode] : "?";
 }
 
 inline const char* NotifyName(unsigned aOpcode) noexcept
 {
-    static constexpr const char* s_names[] = {COOP_NOTIFICATIONS(COOP_OPCODE_NAME)};
+    static constexpr std::array<const char*, kNotifyOpcodeMax> s_names{COOP_NOTIFICATIONS(COOP_OPCODE_NAME)};
     return aOpcode < kNotifyOpcodeMax ? s_names[aOpcode] : "?";
 }
 

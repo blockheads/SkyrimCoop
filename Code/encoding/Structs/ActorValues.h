@@ -7,7 +7,6 @@
 struct ActorValues
 {
     ActorValues() = default;
-    ~ActorValues() = default;
 
     // Keyed by actor value index: the engine has 164.
     static constexpr uint64_t kMaxActorValues = 256;
@@ -19,7 +18,7 @@ struct ActorValues
     }
 
 
-    std::map<uint32_t, float> ActorValuesList{};
-    std::map<uint32_t, float> ActorMaxValuesList{};
-    std::map<uint32_t, float> ActorTemporaryValuesList{};
+    std::map<uint32_t, float> ActorValuesList;
+    std::map<uint32_t, float> ActorMaxValuesList;
+    std::map<uint32_t, float> ActorTemporaryValuesList;
 };

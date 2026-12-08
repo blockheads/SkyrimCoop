@@ -6,7 +6,7 @@ using Wire::Serialization;
 namespace
 {
 // Which fields changed, in the order they follow.
-enum Changed : uint32_t
+enum Changed : uint16_t
 {
     kActionId = 1 << 0,
     kTargetId = 1 << 1,

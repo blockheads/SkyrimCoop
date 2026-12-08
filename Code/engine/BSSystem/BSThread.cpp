@@ -5,10 +5,11 @@
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <VersionDb.h>
+#include <Functions/Core.h>
 
 namespace
 {
-Hooks::Trampoline<void(BSThread*, int, const char*)> BSThread_Initialize;
+Hooks::TrampolineOf<68261> BSThread_Initialize;
 
 void Hook_BSThread_Initialize(BSThread* apThis, int aStackSize, const char* apName)
 {
@@ -20,7 +21,7 @@ void Hook_BSThread_Initialize(BSThread* apThis, int aStackSize, const char* apNa
     // this means the thread was successfully created
     if (apThis->m_ThreadHandle)
     {
-        bool result = Base::SetThreadName(apThis->m_ThreadHandle, apName);
+        const bool result = Base::SetThreadName(apThis->m_ThreadHandle, apName);
         if (!result)
         {
             spdlog::warn("Failed to set thread name for tid {} to {}", apThis->m_ThreadID, apName);
@@ -42,10 +43,9 @@ void Hook_SetThreadName(uint32_t aThreadId, const char* apThreadName)
     else
         spdlog::warn("Hook_SetThreadName(): Unable to query thread handle :(");
 }
-} // namespace
 
-static Hooks::Initializer s_BSThreadInit(
-    []()
+Hooks::Initializer s_BSThreadInit(
+    []
     {
         const HookGate cGate(__FILE__);
         // need to detour this for now :/
@@ -55,3 +55,4 @@ static Hooks::Initializer s_BSThreadInit(
         Hooks::Jump(setThreadName.Get(), &Hook_SetThreadName);
 
     });
+} // namespace

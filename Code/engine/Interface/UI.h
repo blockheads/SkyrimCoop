@@ -77,13 +77,12 @@ public:
     // Its menus opening and closing (CommonLibSSE-NG: UI's BSTEventSource<MenuOpenCloseEvent> base at 0x8).
     EventDispatcher<MenuOpenCloseEvent>* MenuOpenCloseSource() noexcept;
 
-    bool GetMenuOpen(const BSFixedString& acName) const;
-    void CloseAllMenus();
+    [[nodiscard]] bool GetMenuOpen(const BSFixedString& acName) const;
 
     IMenu* FindMenuByName(const BSFixedString& acName);
     BSFixedString* LookupMenuNameByInstance(IMenu* apMenu);
 
-public:
+
     using TCreate = IMenu*(UIMessage*);
 
     struct UIMenuEntry

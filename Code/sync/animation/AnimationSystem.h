@@ -33,7 +33,6 @@ struct AnimationSystem
      * @param aAnimationComponent The animation component attached to the actor in question.
      * @param acActionDiff The differential data of the animation.
      */
-    static void AddAction(RemoteAnimationComponent& aAnimationComponent, const std::string& acActionDiff) noexcept;
     /**
      * @brief Serializes the actions to-be-sent.
      * @param aWorld The registry where the actor in question lives.
@@ -47,10 +46,4 @@ struct AnimationSystem
     // by its form id (the same in both games; a temporary one names nothing there and is dropped). Game thread.
     static void TargetToNetwork(ActionEvent& aAction) noexcept;
     static void TargetFromNetwork(ActionEvent& aAction) noexcept;
-    /**
-     * @brief Serializes the actions to-be-sent.
-     *
-     * This function is not being used.
-     */
-    static bool Serialize(World& aWorld, const ActionEvent& aActionEvent, const ActionEvent& aLastProcessedAction, std::string* apData);
 };

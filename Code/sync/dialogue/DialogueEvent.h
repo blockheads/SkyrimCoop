@@ -1,3 +1,5 @@
+#include <utility>
+
 #pragma once
 
 /**
@@ -7,7 +9,7 @@ struct DialogueEvent
 {
     DialogueEvent(uint32_t aActorID, std::string aVoiceFile)
         : ActorID(aActorID)
-        , VoiceFile(aVoiceFile)
+        , VoiceFile(std::move(aVoiceFile))
     {
     }
 

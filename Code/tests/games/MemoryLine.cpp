@@ -1,5 +1,7 @@
 #include "MemoryLine.h"
 
+#include <NoCopyMove.h>
+
 #include <algorithm>
 #include <array>
 #include <map>
@@ -34,8 +36,8 @@ constexpr double kTimeoutMs = 5000.0;
 struct Message
 {
     GameClock::Point Due;
-    uint64_t Order; // ties on Due: in the order sent
-    LinkEvent::Kind Kind;
+    uint64_t Order{}; // ties on Due: in the order sent
+    LinkEvent::Kind Kind{};
     std::vector<uint8_t> Data;
     uint32_t Code{};
     bool Reliable{};
@@ -47,7 +49,7 @@ struct Message
 struct Way
 {
     std::vector<Message> InFlight;
-    GameClock::Point LastReliable{};
+    GameClock::Point LastReliable;
     uint64_t NextOrder{};
     uint64_t LastUnreliable{};
     bool Gone{}; // its receiver left: nothing more is queued
@@ -55,14 +57,14 @@ struct Way
 
 constexpr int kTries = 10; // a reliable message's sends before enet gives up
 
-struct Pipe
+struct Pipe // NOLINT(bugprone-random-generator-seed): Open seeds Random with the line's seed
 {
     Way ToServer, ToClient;
     size_t Slot{};          // the client's enet peer it holds
     uint16_t Port{};        // the host's
     bool Verified{};        // the client took its connect: the peer has the host's session (outgoingPeerID) since
     NetConditions Conditions;
-    std::mt19937 Random;
+    std::mt19937 Random; // seeded with the line's seed in Open
 
     void Queue(Way& aWay, LinkEvent::Kind aKind, const void* apData, uint32_t aSize, uint32_t aCode, bool aReliable)
     {
@@ -109,7 +111,7 @@ bool TakeDue(Way& aWay, Message& aOut)
 {
     while (true)
     {
-        auto it = std::ranges::min_element(aWay.InFlight, [](const Message& acA, const Message& acB) {
+        const auto it = std::ranges::min_element(aWay.InFlight, [](const Message& acA, const Message& acB) {
             return acA.Due != acB.Due ? acA.Due < acB.Due : acA.Order < acB.Order;
         });
         if (it == aWay.InFlight.end() || it->Due > s_now)
@@ -138,12 +140,15 @@ ConnectionId_t IdOf(const Pipe& acPipe) noexcept
 
 struct MemoryLink final : Net::Link
 {
+    MemoryLink() = default;
+    NO_COPY_MOVE(MemoryLink);
+
     ~MemoryLink() override
     {
         if (m_port)
             s_listeners.erase(m_port);
         // A game that went without a word: the far side times out.
-        for (auto& pPipe : m_pipes)
+        for (const auto& pPipe : m_pipes)
         {
             Way& far = Far(*pPipe);
             if (!far.Gone)
@@ -179,7 +184,7 @@ struct MemoryLink final : Net::Link
             ++slot;
         if (slot == m_slots)
             return 0;
-        auto pPipe = std::make_shared<Pipe>();
+        const auto pPipe = std::make_shared<Pipe>();
         pPipe->Slot = slot;
         pPipe->Port = acAddress.port;
         pPipe->Conditions = m_line->first;
@@ -272,9 +277,9 @@ struct MemoryLink final : Net::Link
         Forget(aConnection);
     }
 
-    std::optional<Net::ConnectionQuality> Quality(ConnectionId_t aConnection) const noexcept override
+    [[nodiscard]] std::optional<Net::ConnectionQuality> Quality(ConnectionId_t aConnection) const noexcept override
     {
-        const Pipe* cpPipe = const_cast<MemoryLink*>(this)->Find(aConnection);
+        const Pipe* cpPipe = Find(aConnection);
         if (!cpPipe)
             return std::nullopt;
         const auto& cConditions = cpPipe->Conditions;
@@ -291,12 +296,12 @@ struct MemoryLink final : Net::Link
                                       static_cast<double>(cConditions.LossPercent)};
     }
 
-    uint16_t PeerPort(ConnectionId_t) const noexcept override
+    [[nodiscard]] uint16_t PeerPort(ConnectionId_t) const noexcept override
     {
         return 0; // no tunnels here
     }
 
-    Net::WireTotals Totals() const noexcept override
+    [[nodiscard]] Net::WireTotals Totals() const noexcept override
     {
         return m_totals;
     }
@@ -310,7 +315,7 @@ struct MemoryLink final : Net::Link
     {
         return m_server ? aPipe.ToClient : aPipe.ToServer;
     }
-    const Way& Far(const Pipe& acPipe) const noexcept
+    [[nodiscard]] const Way& Far(const Pipe& acPipe) const noexcept
     {
         return m_server ? acPipe.ToClient : acPipe.ToServer;
     }
@@ -320,7 +325,7 @@ struct MemoryLink final : Net::Link
         aPipe.Queue(Far(aPipe), aKind, apData, aSize, aCode, aReliable);
     }
 
-    Pipe* Find(ConnectionId_t aConnection) noexcept
+    [[nodiscard]] Pipe* Find(ConnectionId_t aConnection) const noexcept
     {
         const auto cIt = std::ranges::find_if(m_pipes, [&](const auto& acpPipe) { return Id(*acpPipe) == aConnection; });
         return cIt == m_pipes.end() ? nullptr : cIt->get();
@@ -342,7 +347,7 @@ struct MemoryLink final : Net::Link
     }
 
     // A connection's id: the host's peer per pipe; a game's, its enet peer, the same pointer for every connection in it.
-    ConnectionId_t Id(const Pipe& acPipe) const noexcept
+    [[nodiscard]] ConnectionId_t Id(const Pipe& acPipe) const noexcept
     {
         return m_server ? IdOf(acPipe) : reinterpret_cast<ConnectionId_t>(&m_slotIds[acPipe.Slot]);
     }
@@ -352,10 +357,13 @@ struct MemoryLink final : Net::Link
     // connection with the old reason. Else (no peer there, another host, or its own session) enet drops it.
     bool TakeStray(LinkEvent& aEvent) noexcept
     {
-        for (auto it = m_strays.begin(); it != m_strays.end(); ++it)
+        for (auto it = m_strays.begin(); it != m_strays.end();)
         {
             if (it->Sent.Due > s_now)
+            {
+                ++it;
                 continue;
+            }
             const auto cHolder = std::ranges::find_if(m_pipes, [&](const auto& acpPipe) { return acpPipe->Slot == it->Slot; });
             if (cHolder != m_pipes.end() && !(*cHolder)->Verified)
             {
@@ -363,12 +371,19 @@ struct MemoryLink final : Net::Link
                 const auto& cInFlight = Near(**cHolder).InFlight;
                 const auto cConnect = std::ranges::find(cInFlight, LinkEvent::Kind::kConnect, &Message::Kind);
                 if (cConnect != cInFlight.end() && cConnect->Due < it->Sent.Due && cConnect->Due <= s_now)
+                {
+                    ++it;
                     continue;
+                }
             }
             const Stray cStray = std::move(*it);
             m_strays.erase(it);
+            // Dropped: look again from the first.
             if (cHolder == m_pipes.end() || (*cHolder)->Verified || (*cHolder)->Port != cStray.Port)
-                return TakeStray(aEvent);
+            {
+                it = m_strays.begin();
+                continue;
+            }
             const Message& cMessage = cStray.Sent;
             Pipe& pipe = **cHolder;
             // The host had answered its connect: that peer times out there.
@@ -413,7 +428,7 @@ void Install()
 {
     s_on = true;
     GameClock::SetSource(&Now);
-    Net::SetLinkMaker(&MakeMemoryLink);
+    Net::LinkMakerSlot().store(&MakeMemoryLink);
 }
 
 bool On() noexcept
@@ -434,13 +449,13 @@ void NewParty() noexcept
 
 EnetLine::EnetLine() noexcept
 {
-    Net::SetLinkMaker(nullptr);
+    Net::LinkMakerSlot().store(nullptr);
 }
 
 EnetLine::~EnetLine()
 {
     if (s_on)
-        Net::SetLinkMaker(&MakeMemoryLink);
+        Net::LinkMakerSlot().store(&MakeMemoryLink);
 }
 
 namespace MemoryLine

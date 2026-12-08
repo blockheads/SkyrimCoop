@@ -68,7 +68,7 @@ MagicService::MagicService(World& aWorld, entt::dispatcher& aDispatcher, Transpo
     Listen<NotifyRemoveSpell, &MagicService::OnNotifyRemoveSpell>(m_connections, m_dispatcher, this);
 }
 
-void MagicService::OnUpdate(const UpdateEvent& acEvent) noexcept
+void MagicService::OnUpdate(const UpdateEvent& /*acEvent*/) noexcept
 {
     PROFILE_ZONE("MagicService::OnUpdate");
     if (!m_transport.IsConnected())
@@ -175,7 +175,7 @@ void MagicService::CastOn(uint32_t aFormId, uint32_t aSource, const HeldCast& ac
     }
     const uint32_t cTarget = acCast.Target ? Utils::GetFormIdBySessionId(acCast.Target) : 0;
 
-    ScopedSpellCastOverride _;
+    const ScopedSpellCastOverride _;
     m_actorBridge.CastSpell(aFormId, spellFormId, aSource, cTarget);
 }
 
@@ -203,7 +203,7 @@ void MagicService::OnInterruptCastEvent(const InterruptCastEvent& acEvent) noexc
 
     InterruptCastRequest request;
     request.CasterId = *cId;
-    request.CastingSource = acEvent.CastingSource;
+    request.CastingSource = static_cast<int32_t>(acEvent.CastingSource);
     m_transport.Send(request);
 }
 
@@ -235,7 +235,7 @@ void MagicService::OnNotifyInterruptCast(const NotifyInterruptCast& acMessage) c
     }
 
     m_actorBridge.GenerateMagicCasters(cFormId);
-    m_actorBridge.InterruptCast(cFormId, acMessage.CastingSource);
+    m_actorBridge.InterruptCast(cFormId, static_cast<uint32_t>(acMessage.CastingSource));
 
     spdlog::debug("Interrupt remote cast successful");
 }
@@ -247,12 +247,9 @@ void MagicService::OnAddTargetEvent(const AddTargetEvent& acEvent) noexcept
 
     // Self-only effects follow the caster's own state. Everything else that hits another
     // game's actor, concentration spells included, is a request for that actor's owner.
-    if (m_formBridge.FormExists(acEvent.SpellID))
-    {
-        if (m_formBridge.IsWardSpell(acEvent.SpellID) || m_formBridge.IsInvisibilitySpell(acEvent.SpellID) ||
-            m_formBridge.IsBoundWeaponSpell(acEvent.SpellID))
-            return;
-    }
+    if (m_formBridge.FormExists(acEvent.SpellID) && (m_formBridge.IsWardSpell(acEvent.SpellID) || m_formBridge.IsInvisibilitySpell(acEvent.SpellID) ||
+                                                     m_formBridge.IsBoundWeaponSpell(acEvent.SpellID)))
+        return;
 
     AddTargetRequest request{};
 
@@ -344,7 +341,7 @@ void MagicService::OnNotifyAddTarget(const NotifyAddTarget& acMessage) noexcept
     if (!cTargetFormId)
     {
         MagicQueue::Spdlog("{}: could not find targeted Actor for serverID {:X}, queueing", __FUNCTION__, acMessage.TargetId);
-        m_queuedRemoteEffects.push(acMessage);
+        m_queuedRemoteEffects.emplace(acMessage);
         return;
     }
 
@@ -355,7 +352,7 @@ void MagicService::OnNotifyAddTarget(const NotifyAddTarget& acMessage) noexcept
         if (!cCasterFormId)
         {
             MagicQueue::Spdlog("{}: could not find caster Actor for serverID {:X}, queueing", __FUNCTION__, acMessage.CasterId);
-            m_queuedRemoteEffects.push(acMessage);
+            m_queuedRemoteEffects.emplace(acMessage);
             return;
         }
     }

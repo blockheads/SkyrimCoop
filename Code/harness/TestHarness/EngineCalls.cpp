@@ -102,6 +102,12 @@
 #include <DefaultObjectManager.h>
 #include <Forms/SpellItem.h>
 #include <VersionDb.h>
+#include <Functions/AI.h>
+#include <Functions/Actor.h>
+#include <Functions/Core.h>
+#include <Functions/Forms.h>
+#include <Functions/References.h>
+#include <Functions/SaveLoad.h>
 
 // The test harness's own engine calls (scripts/coop_test.py, through the harness's commands): staging, the
 // player's input, and what scenarios check. Nothing in the client uses them.
@@ -134,13 +140,9 @@ struct ConsoleTask
     virtual ~ConsoleTask() = default;
     std::string Line;
 };
-} // namespace
 
-namespace
-{
 // Pauses the harness holds for console lines queued this frame (UI::numPausesGame, as the open console does).
 uint32_t s_consolePauses = 0;
-} // namespace
 
 bool IsCellChange(std::string_view aLine) noexcept
 {
@@ -149,6 +151,7 @@ bool IsCellChange(std::string_view aLine) noexcept
     std::transform(verb.begin(), verb.end(), verb.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     return verb == "coc" || verb == "cow" || verb == "centeroncell" || verb == "centeronworld";
 }
+} // namespace
 
 void EndConsolePauses() noexcept
 {
@@ -247,7 +250,7 @@ std::optional<bool> IsLocalMapReady() noexcept
 
 std::vector<ReferenceEffectReadout> GetReferenceEffects(uint32_t aFormId) noexcept
 {
-    auto* pRef = Cast<TESObjectREFR>(TESForm::GetById(aFormId));
+    const auto* pRef = Cast<TESObjectREFR>(TESForm::GetById(aFormId));
     ProcessLists* pProcessLists = ProcessLists::Get();
     if (!pRef || !pProcessLists)
         return {};
@@ -257,7 +260,7 @@ std::vector<ReferenceEffectReadout> GetReferenceEffects(uint32_t aFormId) noexce
         return pOther ? pOther->formID : 0;
     };
     std::vector<ReferenceEffectReadout> result;
-    BSScopedLock<BSRecursiveLock> _(pProcessLists->magicEffectsLock);
+    const BSScopedLock<BSRecursiveLock> _(pProcessLists->magicEffectsLock);
     for (uint32_t i = 0; pProcessLists->magicEffects.data && i < pProcessLists->magicEffects.length; ++i)
     {
         const auto* pEffect = Cast<ReferenceEffect>(pProcessLists->magicEffects[i]);
@@ -290,8 +293,7 @@ std::vector<ReferenceEffectReadout> GetReferenceEffects(uint32_t aFormId) noexce
 
 void ChooseDifficulty(uint32_t aDifficulty) noexcept
 {
-    using TSetDifficulty = void(PlayerCharacter*, int32_t);
-    POINTER_SKYRIMSE(TSetDifficulty, s_setDifficulty, 40563);
+    ENGINE_FUNCTION(s_setDifficulty, 40563);
     PlayerCharacter* pPlayer = PlayerCharacter::Get();
     if (!pPlayer || aDifficulty > 5)
         return;
@@ -301,21 +303,19 @@ void ChooseDifficulty(uint32_t aDifficulty) noexcept
 
 void PlayerActivates(uint32_t aObjectFormId) noexcept
 {
-    using TActivate = bool(TESObjectREFR*, TESObjectREFR* apActivator, uint8_t aUnk1, TESBoundObject* apObjectToGet, int32_t aCount, char aDefaultProcessing);
-    POINTER_SKYRIMSE(TActivate, s_activate, 19796); // TESObjectREFR::ActivateRef
+    ENGINE_FUNCTION(s_activate, 19796); // TESObjectREFR::ActivateRef
     if (auto* pObject = Cast<TESObjectREFR>(TESForm::GetById(aObjectFormId)))
-        (s_activate.Get())(pObject, PlayerCharacter::Get(), 0, nullptr, 1, 0);
+        s_activate.Get()(pObject, PlayerCharacter::Get(), 0, nullptr, 1, 0);
 }
 
 int64_t PlayerPathRequest(uint32_t aTargetFormId, float aSpeed) noexcept
 {
     // PathToReference's first step: a path request from the player to the reference; -1 when none is built.
-    using TPathRequest = uint32_t(Actor*, TESObjectREFR*, float);
-    POINTER_SKYRIMSE(TPathRequest, s_pathRequest, 37893);
+    ENGINE_FUNCTION(s_pathRequest, 37893);
     auto* pTarget = Cast<TESObjectREFR>(TESForm::GetById(aTargetFormId));
     if (!pTarget)
         return -2;
-    return static_cast<int32_t>((s_pathRequest.Get())(PlayerCharacter::Get(), pTarget, aSpeed));
+    return static_cast<int32_t>(s_pathRequest.Get()(PlayerCharacter::Get(), pTarget, aSpeed));
 }
 
 namespace
@@ -328,12 +328,11 @@ struct AnyTriangle final : FindTriangleForLocationFilter
 
 PathEnd ResolvePathEnd(BSPathingLocation& aLocation) noexcept
 {
-    using TResolve = bool(BSPathingLocation*, FindTriangleForLocationFilter*);
-    POINTER_SKYRIMSE(TResolve, s_resolve, 90369); // BSPathingLocation::ResolveToClosestNavmeshAndTriangle
+    ENGINE_FUNCTION(s_resolve, 90369); // BSPathingLocation::ResolveToClosestNavmeshAndTriangle
     PathEnd end;
     end.at = {aLocation.location.x, aLocation.location.y, aLocation.location.z};
     AnyTriangle filter;
-    end.resolved = (s_resolve.Get())(&aLocation, &filter) && aLocation.navMeshInfo && aLocation.triangle != 0xFFFF;
+    end.resolved = s_resolve.Get()(&aLocation, &filter) && aLocation.navMeshInfo && aLocation.triangle != 0xFFFF;
     if (end.resolved)
     {
         end.navMesh = aLocation.navMeshInfo->navMeshId;
@@ -406,7 +405,9 @@ std::array<float, 3> TriangleCentre(const BSNavmesh& acNavmesh, uint16_t aTriang
         if (cVertex >= acNavmesh.vertices.size)
             continue;
         const NiPoint3& cAt = acNavmesh.vertices.data[cVertex];
-        centre[0] += cAt.x / 3.f, centre[1] += cAt.y / 3.f, centre[2] += cAt.z / 3.f;
+        centre[0] += cAt.x / 3.f;
+        centre[1] += cAt.y / 3.f;
+        centre[2] += cAt.z / 3.f;
     }
     return centre;
 }
@@ -422,7 +423,9 @@ std::array<float, 3> SharedEdgeMidpoint(const BSNavmesh& acNavmesh, uint16_t aA,
         if (cVertex >= acNavmesh.vertices.size || std::find(std::begin(cOther), std::end(cOther), cVertex) == std::end(cOther))
             continue;
         const NiPoint3& cAt = acNavmesh.vertices.data[cVertex];
-        mid[0] += cAt.x / 2.f, mid[1] += cAt.y / 2.f, mid[2] += cAt.z / 2.f;
+        mid[0] += cAt.x / 2.f;
+        mid[1] += cAt.y / 2.f;
+        mid[2] += cAt.z / 2.f;
         ++shared;
     }
     return shared == 2 ? mid : TriangleCentre(acNavmesh, aB);
@@ -432,7 +435,8 @@ std::array<float, 3> SharedEdgeMidpoint(const BSNavmesh& acNavmesh, uint16_t aA,
 void FindCrossing(const BSNavmesh& acNavmesh, uint16_t aFrom, const std::vector<NavmeshStep>& acSteps, const std::vector<NavmeshStep>& acGoalSteps,
                   PathProbe& aProbe) noexcept
 {
-    const uint32_t cCount = acNavmesh.triangles.size;
+    // Triangle indices are 16-bit (0xFFFF: none).
+    const auto cCount = static_cast<uint16_t>(std::min<uint32_t>(acNavmesh.triangles.size, 0xFFFF));
     std::vector<uint16_t> startSide, goalSide;
     for (uint16_t i = 0; i < cCount; ++i)
     {
@@ -443,7 +447,8 @@ void FindCrossing(const BSNavmesh& acNavmesh, uint16_t aFrom, const std::vector<
     }
     // Goal-side centres sorted by x: each start only looks at those within the best gap so far in x (a sweep).
     std::vector<std::array<float, 3>> goalCentres;
-    for (const uint16_t cTriangle : goalSide)
+    goalCentres.reserve(goalSide.size());
+for (const uint16_t cTriangle : goalSide)
         goalCentres.push_back(TriangleCentre(acNavmesh, cTriangle));
     std::sort(goalCentres.begin(), goalCentres.end(), [](const auto& acA, const auto& acB) { return acA[0] < acB[0]; });
     float best = std::numeric_limits<float>::max();
@@ -460,7 +465,9 @@ void FindCrossing(const BSNavmesh& acNavmesh, uint16_t aFrom, const std::vector<
             const float cGap = std::hypot(cFlat, cRise);
             if (cRise > 0.4f * cFlat + 20.f || cGap >= best) // steeper than a ramp (~22 degrees): a wall or a drop
                 continue;
-            best = cGap, bestStart = cTriangle, aProbe.crossingTo = *it;
+            best = cGap;
+            bestStart = cTriangle;
+            aProbe.crossingTo = *it;
         }
     }
     if (bestStart == 0xFFFF)
@@ -483,7 +490,7 @@ void WalkNavmesh(const BSNavmesh& acNavmesh, uint32_t aMeshId, uint16_t aFrom, u
     uint32_t exits = 0;
     aProbe.goalPiece = WalkFrom(acNavmesh, aMeshId, aTo, goalSteps, aProbe.goalPieceExits);
     WalkFrom(acNavmesh, aMeshId, aFrom, steps, exits);
-    auto doorId = [](const PathingDoor* apDoor)
+    const auto doorId = [](const PathingDoor* apDoor)
     {
         const TESObjectREFR* pRef = apDoor && apDoor->refHandle ? TESObjectREFR::GetByHandle(apDoor->refHandle) : nullptr;
         return pRef ? pRef->formID : 0u;
@@ -565,9 +572,8 @@ void ReadObstacles(const Actor& acActor, uint32_t aMeshId, PathProbe& aProbe) no
 
 void DestroyPathingLocation(BSPathingLocation& aLocation) noexcept
 {
-    using TDestroy = void(BSPathingLocation*);
-    POINTER_SKYRIMSE(TDestroy, s_destroy, 90350); // releases the location's pathing cell
-    (s_destroy.Get())(&aLocation);
+    ENGINE_FUNCTION(s_destroy, 90350); // releases the location's pathing cell
+    s_destroy.Get()(&aLocation);
 }
 } // namespace
 
@@ -576,21 +582,18 @@ PathProbe ProbePath(uint32_t aFromFormId, uint32_t aTargetFormId) noexcept
     // The steps of PathToReference (Actor 37893) without moving the player: both ends on the navmesh, then the
     // search the arbiter runs (Pathing::BuildPathNow 90396), answered at once (docs/re/systems/pathing.md).
     PathProbe probe;
-    auto* pTarget = Cast<TESObjectREFR>(TESForm::GetById(aTargetFormId));
+    const auto* pTarget = Cast<TESObjectREFR>(TESForm::GetById(aTargetFormId));
     Actor* pActor = aFromFormId == 0x14 ? PlayerCharacter::Get() : Cast<Actor>(TESForm::GetById(aFromFormId));
     if (!pTarget || !pActor || !pTarget->parentCell)
         return probe;
     probe.found = true;
     POINTER_SKYRIMSE(void*, s_pathing, 401037);     // Pathing::singleton
     POINTER_SKYRIMSE(void*, s_pathBuilder, 401950); // the search's singleton (PathingRequestQueue::Submit's)
-
-    using TActorLocation = BSPathingLocation*(void*, BSPathingLocation*, Actor*);
-    POINTER_SKYRIMSE(TActorLocation, s_actorLocation, 30635);
-    using TPointLocation = BSPathingLocation*(void*, BSPathingLocation*, const NiPoint3*, TESObjectCELL*, TESWorldSpace*);
-    POINTER_SKYRIMSE(TPointLocation, s_pointLocation, 30640);
+    ENGINE_FUNCTION(s_actorLocation, 30635);
+    ENGINE_FUNCTION(s_pointLocation, 30640);
     BSPathingLocation start{}, goal{};
-    (s_actorLocation.Get())(*s_pathing.Get(), &start, pActor);
-    (s_pointLocation.Get())(*s_pathing.Get(), &goal, &pTarget->position, pTarget->parentCell, pTarget->GetWorldSpace());
+    s_actorLocation.Get()(*s_pathing.Get(), &start, pActor);
+    s_pointLocation.Get()(*s_pathing.Get(), &goal, &pTarget->position, pTarget->parentCell, pTarget->GetWorldSpace());
     probe.start = ResolvePathEnd(start);
     probe.goal = ResolvePathEnd(goal);
     probe.sameNavmesh = probe.start.resolved && probe.goal.resolved && start.navMeshInfo == goal.navMeshInfo;
@@ -601,16 +604,11 @@ PathProbe ProbePath(uint32_t aFromFormId, uint32_t aTargetFormId) noexcept
     DestroyPathingLocation(goal);
 
     // The request as PathToReference fills it (Actor::FillPathToLocation 37820), and an empty solution.
-    using TRequestCtor = PathingRequest*(PathingRequest*);
-    POINTER_SKYRIMSE(TRequestCtor, s_requestCtor, 30875);
-    using TFill = void(Actor*, PathingRequest**, const NiPoint3*, TESObjectCELL*, TESWorldSpace*, float, void*);
-    POINTER_SKYRIMSE(TFill, s_fill, 37820);
-    using TSolutionCtor = BSPathingSolution*(BSPathingSolution*);
-    POINTER_SKYRIMSE(TSolutionCtor, s_solutionCtor, 90961);
-    using TSolutionDtor = void(BSPathingSolution*);
-    POINTER_SKYRIMSE(TSolutionDtor, s_solutionDtor, 90962);
-    using TBuild = bool(void*, PathingRequest**, BSPathingSolution**);
-    POINTER_SKYRIMSE(TBuild, s_build, 90396);
+    ENGINE_FUNCTION(s_requestCtor, 30875);
+    ENGINE_FUNCTION(s_fill, 37820);
+    ENGINE_FUNCTION(s_solutionCtor, 90961);
+    ENGINE_FUNCTION(s_solutionDtor, 90962);
+    ENGINE_FUNCTION(s_build, 90396);
 
     auto* pRequest = static_cast<PathingRequest*>(Memory::Allocate(sizeof(PathingRequest)));
     auto* pSolution = static_cast<BSPathingSolution*>(Memory::Allocate(sizeof(BSPathingSolution)));
@@ -622,13 +620,13 @@ PathProbe ProbePath(uint32_t aFromFormId, uint32_t aTargetFormId) noexcept
             Memory::Free(pSolution);
         return probe;
     }
-    (s_requestCtor.Get())(pRequest);
-    (s_solutionCtor.Get())(pSolution);
+    s_requestCtor.Get()(pRequest);
+    s_solutionCtor.Get()(pSolution);
     pRequest->refCount = 1;
     pSolution->refCount = 1;
-    (s_fill.Get())(pActor, &pRequest, &pTarget->position, pTarget->parentCell, pTarget->GetWorldSpace(), -1.f, nullptr);
+    s_fill.Get()(pActor, &pRequest, &pTarget->position, pTarget->parentCell, pTarget->GetWorldSpace(), -1.f, nullptr);
     probe.searched = true;
-    probe.built = (s_build.Get())(*s_pathBuilder.Get(), &pRequest, &pSolution);
+    probe.built = s_build.Get()(*s_pathBuilder.Get(), &pRequest, &pSolution);
     probe.incomplete = pSolution->incompletePath;
     probe.virtualNodes = pSolution->virtualNodeCount;
     probe.nodes = pSolution->pathingNodeCount;
@@ -644,7 +642,7 @@ PathProbe ProbePath(uint32_t aFromFormId, uint32_t aTargetFormId) noexcept
             before = cHere;
         }
     }
-    (s_solutionDtor.Get())(pSolution);
+    s_solutionDtor.Get()(pSolution);
     Memory::Free(pSolution);
     if (_InterlockedDecrement(reinterpret_cast<volatile long*>(&pRequest->refCount)) == 0) // as RequestPathToReference releases it
         pRequest->vtable[0](pRequest, 1);
@@ -680,8 +678,8 @@ RefLabel ReadRefLabel(uint32_t aRefFormId) noexcept
 PlayerCapsule ReadPlayerCapsule() noexcept
 {
     PlayerCapsule capsule;
-    PlayerCharacter* pPlayer = PlayerCharacter::Get();
-    AIProcess* pProcess = pPlayer ? pPlayer->currentProcess : nullptr;
+    const PlayerCharacter* pPlayer = PlayerCharacter::Get();
+    const AIProcess* pProcess = pPlayer ? pPlayer->currentProcess : nullptr;
     const bhkCharacterController* pController = pProcess && pProcess->middleProcess ? pProcess->middleProcess->charController : nullptr;
     if (!pController)
         return capsule;
@@ -702,17 +700,16 @@ NavmeshCover RasterNavmesh(const std::array<float, 3>& acAt, float aWest, float 
                            uint32_t aTargetFormId) noexcept
 {
     NavmeshCover cover;
-    cover.z.assign(static_cast<size_t>(aCols) * aRows, 0.f);
+    cover.z.assign(static_cast<size_t>(aCols) * static_cast<size_t>(aRows), 0.f);
     cover.piece.assign(cover.z.size(), -1);
     PlayerCharacter* pPlayer = PlayerCharacter::Get();
     if (!pPlayer || !pPlayer->parentCell)
         return cover;
     POINTER_SKYRIMSE(void*, s_pathing, 401037); // Pathing::singleton
-    using TPointLocation = BSPathingLocation*(void*, BSPathingLocation*, const NiPoint3*, TESObjectCELL*, TESWorldSpace*);
-    POINTER_SKYRIMSE(TPointLocation, s_pointLocation, 30640);
-    auto resolve = [&](const NiPoint3& acPoint, BSPathingLocation& aLocation)
+    ENGINE_FUNCTION(s_pointLocation, 30640);
+    const auto resolve = [&](const NiPoint3& acPoint, BSPathingLocation& aLocation)
     {
-        (s_pointLocation.Get())(*s_pathing.Get(), &aLocation, &acPoint, pPlayer->parentCell, pPlayer->GetWorldSpace());
+        s_pointLocation.Get()(*s_pathing.Get(), &aLocation, &acPoint, pPlayer->parentCell, pPlayer->GetWorldSpace());
         return ResolvePathEnd(aLocation);
     };
     BSPathingLocation here{}, mine{}, theirs{};
@@ -727,7 +724,7 @@ NavmeshCover RasterNavmesh(const std::array<float, 3>& acAt, float aWest, float 
         const uint32_t cCount = pNavmesh->triangles.size;
         // Pieces: the player's first, the target's next, the rest in turn (WalkFrom: edges and same-navmesh links).
         std::vector<int32_t> pieceOf(cCount, -1);
-        auto label = [&](uint16_t aFrom)
+        const auto label = [&](uint16_t aFrom)
         {
             if (aFrom >= cCount || pieceOf[aFrom] != -1)
                 return;
@@ -774,13 +771,13 @@ NavmeshCover RasterNavmesh(const std::array<float, 3>& acAt, float aWest, float 
             for (int r = r0; r <= r1; ++r)
                 for (int c = c0; c <= c1; ++c)
                 {
-                    const float x = aWest + (c + 0.5f) * aCell, y = aNorth - (r + 0.5f) * aCell;
+                    const float x = aWest + (static_cast<float>(c) + 0.5f) * aCell, y = aNorth - (static_cast<float>(r) + 0.5f) * aCell;
                     const float a = ((v[1].y - v[2].y) * (x - v[2].x) + (v[2].x - v[1].x) * (y - v[2].y)) / cDet;
                     const float b = ((v[2].y - v[0].y) * (x - v[2].x) + (v[0].x - v[2].x) * (y - v[2].y)) / cDet;
                     if (a < 0.f || b < 0.f || a + b > 1.f)
                         continue;
                     const float z = a * v[0].z + b * v[1].z + (1.f - a - b) * v[2].z;
-                    const size_t cAt = static_cast<size_t>(r) * aCols + c;
+                    const size_t cAt = static_cast<size_t>(r) * static_cast<size_t>(aCols) + static_cast<size_t>(c);
                     if (std::abs(z - acAt[2]) < best[cAt])
                     {
                         best[cAt] = std::abs(z - acAt[2]);
@@ -800,13 +797,12 @@ NavmeshCover RasterNavmesh(const std::array<float, 3>& acAt, float aWest, float 
 bool ChangeLockAsGame(uint32_t aObjectFormId, bool aLocked, uint8_t aLockLevel) noexcept
 {
     // As the player's lockpick or key does: its own change (ScopedPlayerLockOverride).
-    ScopedPlayerLockOverride playerLock;
+    const ScopedPlayerLockOverride playerLock;
     if (!World::Get().GetFormBridge().SetObjectLock(aObjectFormId, aLocked, aLockLevel))
         return false;
-    using TLockChange = void(TESObjectREFR*);
-    POINTER_SKYRIMSE(TLockChange, s_lockChange, 19512); // TESObjectREFR::AddLockChange
+    ENGINE_FUNCTION(s_lockChange, 19512); // TESObjectREFR::AddLockChange
     if (auto* pObject = Cast<TESObjectREFR>(TESForm::GetById(aObjectFormId)))
-        (s_lockChange.Get())(pObject);
+        s_lockChange.Get()(pObject);
     return true;
 }
 
@@ -817,16 +813,15 @@ void StopInteractingQuick(Actor* apActor) noexcept
 {
     if (!apActor->currentProcess)
         return;
-    using TStopInteractingQuick = void(Actor*, bool);
-    POINTER_SKYRIMSE(TStopInteractingQuick, s_stopInteractingQuick, 38697);
-    (s_stopInteractingQuick.Get())(apActor, true);
+    ENGINE_FUNCTION(s_stopInteractingQuick, 38697);
+    s_stopInteractingQuick.Get()(apActor, true);
 }
 } // namespace
 
 bool MoveActorToPlayer(uint32_t aFormId, const float acPosition[3]) noexcept
 {
     auto* pActor = Cast<Actor>(TESForm::GetById(aFormId));
-    PlayerCharacter* pPlayer = PlayerCharacter::Get();
+    const PlayerCharacter* pPlayer = PlayerCharacter::Get();
     TESObjectCELL* pCell = pPlayer ? pPlayer->GetParentCellEx() : nullptr;
     if (!pActor || aFormId == 0x14 || !pCell)
         return false;
@@ -845,9 +840,8 @@ bool MoveActorHome(uint32_t aFormId) noexcept
     if (!pActor || aFormId == 0x14)
         return false;
     StopInteractingQuick(pActor);
-    using TMoveToMyEditorLocation = bool(TESObjectREFR*, TESObjectCELL*, bool);
-    POINTER_SKYRIMSE(TMoveToMyEditorLocation, s_moveToMyEditorLocation, 19516); // what Papyrus MoveToMyEditorLocation runs
-    return (s_moveToMyEditorLocation.Get())(pActor, nullptr, false);
+    ENGINE_FUNCTION(s_moveToMyEditorLocation, 19516); // what Papyrus MoveToMyEditorLocation runs
+    return s_moveToMyEditorLocation.Get()(pActor, nullptr, false);
 }
 
 FrozenActors::Life ActorLife(uint32_t aFormId) noexcept
@@ -868,20 +862,22 @@ bool CopyHoldsDoNothing(uint32_t aFormId) noexcept
     return true;
 }
 
+namespace
+{
 // ExtraPackageData with data: what a save hands to CustomActorPackageData::SaveGame (42528).
-static bool HasPackageData(const Actor& acActor) noexcept
+bool HasPackageData(const Actor& acActor) noexcept
 {
     const auto* pData = static_cast<const ExtraPackageData*>(acActor.extraData.GetByType(ExtraDataType::PackageData));
     return pData && pData->data;
 }
+} // namespace
 
 bool StorePackageInExtra(uint32_t aFormId) noexcept
 {
     Actor* pActor = Cast<Actor>(TESForm::GetById(aFormId));
     if (!pActor || !pActor->currentProcess || !pActor->currentProcess->currentPackage.package)
         return false;
-    using TStorePackageInExtra = void(AIProcess*, Actor*);
-    POINTER_SKYRIMSE(TStorePackageInExtra, s_storePackageInExtra, 39186);
+    ENGINE_FUNCTION(s_storePackageInExtra, 39186);
     s_storePackageInExtra(pActor->currentProcess, pActor);
     return pActor->extraData.Contains(ExtraDataType::Package) && HasPackageData(*pActor);
 }
@@ -894,35 +890,9 @@ bool PromoteReference(uint32_t aRefId, uint32_t aOwnerId) noexcept
     return pRef && pOwner && pManager && pManager->Promote(pRef, pOwner);
 }
 
-bool PutOnMount(uint32_t aRiderId, uint32_t aMountId) noexcept
-{
-    Actor* pRider = Cast<Actor>(TESForm::GetById(aRiderId));
-    Actor* pMount = Cast<Actor>(TESForm::GetById(aMountId));
-    return pRider && pMount && pRider->PutOnMount(pMount);
-}
-
-bool SeatOnMount(uint32_t aRiderId, uint32_t aMountId) noexcept
-{
-    Actor* pRider = Cast<Actor>(TESForm::GetById(aRiderId));
-    Actor* pMount = Cast<Actor>(TESForm::GetById(aMountId));
-    if (!pRider || !pMount || !pRider->PutOnMount(pMount))
-        return false;
-    pRider->actorState.flags1 = (pRider->actorState.flags1 & ~(0xFu << 14)) | (3u << 14); // sit state 3, seated
-    pRider->OnInteractionSeated(); // as PairedStopHandler (42868) ends
-    return true;
-}
-
-bool SitOnMountQuick(uint32_t aRiderId, uint32_t aMountId) noexcept
-{
-    Actor* pRider = Cast<Actor>(TESForm::GetById(aRiderId));
-    Actor* pMount = Cast<Actor>(TESForm::GetById(aMountId));
-    return pRider && pMount && pRider->SitOnMountQuick(pMount);
-}
-
 std::optional<std::string> GetActivateText(uint32_t aRefId) noexcept
 {
-    using TGetActivateText = bool(TESNPC*, TESObjectREFR*, BSString*);
-    POINTER_SKYRIMSE(TGetActivateText, s_getActivateText, 24716); // TESNPC::GetActivateText, through our hook
+    ENGINE_FUNCTION(s_getActivateText, 24716); // TESNPC::GetActivateText, through our hook
     auto* pRef = Cast<Actor>(TESForm::GetById(aRefId));
     auto* pBase = pRef ? Cast<TESNPC>(pRef->baseForm) : nullptr;
     if (!pBase)
@@ -973,19 +943,6 @@ NameData GetNameData(uint32_t aRefId) noexcept
     return data;
 }
 
-bool SetCustomName(uint32_t aRefId, const std::string& acName) noexcept
-{
-    auto* pRef = Cast<TESObjectREFR>(TESForm::GetById(aRefId));
-    return pRef && pRef->extraData.SetCustomName(acName.c_str(), true);
-}
-
-bool SendGraphEvent(uint32_t aFormId, const std::string& acEvent) noexcept
-{
-    Actor* pActor = Cast<Actor>(TESForm::GetById(aFormId));
-    BSFixedString event(acEvent.c_str());
-    return pActor && pActor->SendAnimationEvent(&event);
-}
-
 namespace
 {
 // What freezing changed, to put back on thawing. Freezing again (once the actor has its 3D) adds the
@@ -1008,15 +965,13 @@ bool FreezeActor(uint32_t aFormId, bool aFrozen) noexcept
     using Before = FrozenBefore;
     constexpr uint32_t cFrozen = bhkCharacterController::kNotPushable | bhkCharacterController::kNoCharacterCollisions;
     constexpr uint32_t cHits = bhkCharacterController::kRecordHits | bhkCharacterController::kHitDamage;
-    using TActorCall = void(Actor*);
-    using TSetRestrained = void(Actor*, bool);
-    POINTER_SKYRIMSE(TSetRestrained, s_setRestrained, 37488); // Actor::SetRestrained: life state 6, movement stopped
-    POINTER_SKYRIMSE(TActorCall, s_stopMovement, 37818);     // Actor::StopMovement: the mover's path
+    ENGINE_FUNCTION(s_setRestrained, 37488); // Actor::SetRestrained: life state 6, movement stopped
+    ENGINE_FUNCTION(s_stopMovement, 37818);     // Actor::StopMovement: the mover's path
 
     auto* pActor = Cast<Actor>(TESForm::GetById(aFormId));
     if (!pActor || aFormId == 0x14)
         return false;
-    AIProcess* pProcess = pActor->currentProcess;
+    const AIProcess* pProcess = pActor->currentProcess;
     bhkCharacterController* pController = pProcess && pProcess->middleProcess ? pProcess->middleProcess->charController : nullptr;
     if (!aFrozen)
     {
@@ -1027,7 +982,7 @@ bool FreezeActor(uint32_t aFormId, bool aFrozen) noexcept
         if (pController && it->second.ControllerFlags)
             pController->flags = (pController->flags & ~(cFrozen | cHits)) | (*it->second.ControllerFlags & (cFrozen | cHits));
         if (!it->second.Restrained)
-            (s_setRestrained.Get())(pActor, false);
+            s_setRestrained.Get()(pActor, false);
         s_frozen.erase(it);
         return true;
     }
@@ -1037,9 +992,9 @@ bool FreezeActor(uint32_t aFormId, bool aFrozen) noexcept
     StopInteractingQuick(pActor);
     pActor->flags1 &= ~Actor::kProcessMe;
     if (pProcess)
-        (s_stopMovement.Get())(pActor);
+        s_stopMovement.Get()(pActor);
     if (!cRestrained)
-        (s_setRestrained.Get())(pActor, true);
+        s_setRestrained.Get()(pActor, true);
     if (pController)
     {
         if (!it->second.ControllerFlags)
@@ -1063,8 +1018,8 @@ bool SetDoorOpen(uint32_t aObjectFormId, bool aOpen, bool aSnap) noexcept
 std::vector<CellObject> GetCellObjects() noexcept
 {
     std::vector<CellObject> objects;
-    PlayerCharacter* pPlayer = PlayerCharacter::Get();
-    if (TESObjectCELL* pCell = pPlayer ? pPlayer->GetParentCellEx() : nullptr)
+    const PlayerCharacter* pPlayer = PlayerCharacter::Get();
+    if (const TESObjectCELL* pCell = pPlayer ? pPlayer->GetParentCellEx() : nullptr)
         for (TESObjectREFR* pRef : pCell->GetRefsByFormTypes({FormType::Door, FormType::Container, FormType::Furniture, FormType::Activator}))
             objects.push_back({pRef->formID, {pRef->position.x, pRef->position.y, pRef->position.z}, pRef->baseForm ? pRef->baseForm->formID : 0,
                                pRef->baseForm && pRef->baseForm->formType == FormType::Activator, pRef->IsActivatorFurniture()});
@@ -1136,8 +1091,8 @@ void ReadGraph(TESObjectREFR& aRef, ReferenceState& aState) noexcept
     if (!EngineVirtual(aRef.animationGraphHolder).GetBSAnimationGraph(&pManager) || !pManager)
         return;
     {
-        BSScopedLock<BSRecursiveLock> _{pManager->lock};
-        BShkbAnimationGraph* pGraph = pManager->animationGraphIndex < pManager->animationGraphs.size
+        const BSScopedLock<BSRecursiveLock> _{pManager->lock};
+        const BShkbAnimationGraph* pGraph = pManager->animationGraphIndex < pManager->animationGraphs.size
                                           ? pManager->animationGraphs.Get(pManager->animationGraphIndex)
                                           : nullptr;
         const auto* pValues = pGraph && pGraph->behaviorGraph ? pGraph->behaviorGraph->animationVariables : nullptr;
@@ -1148,10 +1103,7 @@ void ReadGraph(TESObjectREFR& aRef, ReferenceState& aState) noexcept
     }
     pManager->Release();
 }
-} // namespace
 
-namespace
-{
 uint32_t ChangesOf(const TESObjectREFR& acRef) noexcept
 {
     uint32_t changes = 0;
@@ -1199,7 +1151,7 @@ namespace
 // The script object the VM binds to that form, with a reference to release (DecRef).
 BSScript::Object* FindScript(uint32_t aFormId, const char* acpScript) noexcept
 {
-    auto* pForm = TESForm::GetById(aFormId);
+    const auto* pForm = TESForm::GetById(aFormId);
     auto* pVm = GameVM::Get() ? GameVM::Get()->virtualMachine : nullptr;
     auto* pPolicy = pVm ? pVm->GetObjectHandlePolicy() : nullptr;
     if (!pForm || !pPolicy)
@@ -1213,7 +1165,7 @@ BSScript::Object* FindScript(uint32_t aFormId, const char* acpScript) noexcept
 std::vector<ReferenceState> GetLoadedReferences(bool aDetails, const std::vector<std::string>& acClasses) noexcept
 {
     std::vector<TESObjectCELL*> cells;
-    if (TES* pTes = TES::Get())
+    if (const TES* pTes = TES::Get())
     {
         if (pTes->interiorCell)
             cells.push_back(pTes->interiorCell);
@@ -1223,7 +1175,7 @@ std::vector<ReferenceState> GetLoadedReferences(bool aDetails, const std::vector
                     cells.push_back(pCell);
     }
     std::vector<ReferenceState> references;
-    for (TESObjectCELL* pCell : cells)
+    for (const TESObjectCELL* pCell : cells)
     {
         if (!pCell->refData.refArray)
             continue;
@@ -1238,10 +1190,10 @@ std::vector<ReferenceState> GetLoadedReferences(bool aDetails, const std::vector
             state.BaseType = static_cast<uint8_t>(pRef->baseForm->formType);
             state.Actor = Cast<Actor>(pRef) != nullptr;
             state.Cell = pCell->formID;
-            state.Flags = pRef->flags;
-            state.Position[0] = pRef->position.x, state.Position[1] = pRef->position.y, state.Position[2] = pRef->position.z;
-            state.Rotation[0] = pRef->rotation.x, state.Rotation[1] = pRef->rotation.y, state.Rotation[2] = pRef->rotation.z;
-            state.Scale = pRef->scale / 100.f;
+            state.Flags = pRef->formFlags;
+            state.Position = {pRef->position.x, pRef->position.y, pRef->position.z};
+            state.Rotation = {pRef->rotation.x, pRef->rotation.y, pRef->rotation.z};
+            state.Scale = static_cast<float>(pRef->scale) / 100.f;
             if (const NiAVObject* p3D = pRef->GetNiNode())
             {
                 state.Has3D = true;
@@ -1255,7 +1207,7 @@ std::vector<ReferenceState> GetLoadedReferences(bool aDetails, const std::vector
                     state.BranchIndex = pParent->parent ? static_cast<int32_t>(pParent->parentIndex) : -1;
                 }
             }
-            if (Lock* pLock = pRef->GetLock())
+            if (const Lock* pLock = pRef->GetLock())
             {
                 state.HasLock = true;
                 state.Locked = pLock->IsLocked();
@@ -1297,27 +1249,11 @@ std::vector<ReferenceState> GetLoadedReferences(bool aDetails, const std::vector
     return references;
 }
 
-std::optional<std::vector<uint32_t>> ResetWornToOutfit(uint32_t aFormId) noexcept
-{
-    Actor* pActor = GetActor(aFormId);
-    auto* pNpc = pActor ? Cast<TESNPC>(pActor->baseForm) : nullptr;
-    if (!pNpc)
-        return std::nullopt;
-    // As TESNPC::InitWornOn3D (24725) calls it: four bytes (1, process-allows, 0, 0).
-    using TReset = void(TESNPC*, Actor*, bool, bool, bool, bool);
-    POINTER_SKYRIMSE(TReset, s_reset, 418622);
-    s_reset.Get()(pNpc, pActor, true, true, false, false);
-    std::vector<uint32_t> worn;
-    for (const auto& cEntry : pActor->GetEquipment().Entries)
-        worn.push_back(ItemForm(cEntry.BaseId));
-    return worn;
-}
-
 void UnequipAllUnsynced(uint32_t aFormId) noexcept
 {
     if (Actor* pActor = GetActor(aFormId))
     {
-        ScopedUnequipOverride _;
+        const ScopedUnequipOverride _;
         pActor->UnEquipAll();
     }
 }
@@ -1459,13 +1395,13 @@ std::vector<ScriptStack> GetRunningScripts() noexcept
         return stacks;
     const auto cName = [](BSFixedString& aName) { return std::string(aName.AsAscii() ? aName.AsAscii() : ""); };
     pVm->runningStacksLock.Lock();
-    for (auto& entry : pVm->allRunningStacks)
+    for (const auto& entry : pVm->allRunningStacks)
     {
         ScriptStack& stack = stacks.emplace_back();
         stack.Id = entry.key;
         stack.State = entry.value ? entry.value->state : 0;
         stack.Freeze = entry.value ? entry.value->freezeState : 0;
-        for (BSScript::StackFrame* pFrame = entry.value ? entry.value->pTop : nullptr; pFrame && stack.Frames.size() < 32;
+        for (const BSScript::StackFrame* pFrame = entry.value ? entry.value->pTop : nullptr; pFrame && stack.Frames.size() < 32;
              pFrame = pFrame->pPrevious)
             if (pFrame->pFunction)
             {
@@ -1481,7 +1417,7 @@ std::vector<ScriptStack> GetRunningScripts() noexcept
 
 std::vector<uint32_t> ScanAllSaves() noexcept
 {
-    POINTER_SKYRIMSE(void(BGSSaveLoadManager*), s_populate, 35760);
+    ENGINE_FUNCTION(s_populate, 35760);
     std::vector<uint32_t> characters;
     BGSSaveLoadManager* pManager = BGSSaveLoadManager::Get();
     if (!pManager)
@@ -1529,7 +1465,7 @@ std::optional<Destruction> GetDestruction(uint32_t aFormId) noexcept
     Destruction state;
     if (const auto* pHealth = static_cast<const ExtraObjectHealth*>(pObject->extraData.GetByType(ExtraDataType::ObjectHealth)))
         state.Health = pHealth->health;
-    state.Destroyed = (pObject->flags & 0x800000) != 0; // TESForm::SetDestroyed 14649
+    state.Destroyed = (pObject->formFlags & 0x800000) != 0; // TESForm::SetDestroyed 14649
     state.StageModel = pObject->extraData.GetByType(ExtraDataType::ModelSwap) != nullptr;
     state.Has3D = pObject->GetNiNode() != nullptr;
     return state;
@@ -1537,7 +1473,7 @@ std::optional<Destruction> GetDestruction(uint32_t aFormId) noexcept
 
 std::optional<int64_t> GetItemCount(uint32_t aObjectFormId, uint32_t aItemFormId) noexcept
 {
-    auto* pObject = Cast<TESObjectREFR>(TESForm::GetById(aObjectFormId));
+    const auto* pObject = Cast<TESObjectREFR>(TESForm::GetById(aObjectFormId));
     auto* pItem = Cast<TESBoundObject>(TESForm::GetById(aItemFormId));
     if (!pObject)
         return std::nullopt;
@@ -1546,7 +1482,7 @@ std::optional<int64_t> GetItemCount(uint32_t aObjectFormId, uint32_t aItemFormId
 
 std::optional<std::vector<std::pair<uint32_t, int32_t>>> GetContainerItems(uint32_t aObjectFormId) noexcept
 {
-    auto* pObject = Cast<TESObjectREFR>(TESForm::GetById(aObjectFormId));
+    const auto* pObject = Cast<TESObjectREFR>(TESForm::GetById(aObjectFormId));
     if (!pObject || !pObject->GetContainer())
         return std::nullopt;
     std::vector<std::pair<uint32_t, int32_t>> items;
@@ -1560,7 +1496,7 @@ std::optional<std::vector<Inventory::Entry>> GetItemStacks(uint32_t aObjectFormI
     auto* pObject = Cast<TESObjectREFR>(TESForm::GetById(aObjectFormId));
     if (!pObject)
         return std::nullopt;
-    if (auto* pActor = Cast<Actor>(pObject))
+    if (const auto* pActor = Cast<Actor>(pObject))
         return pActor->GetActorInventory().Entries;
     std::vector<Inventory::Entry> stacks;
     if (!pObject->GetContainer())
@@ -1592,11 +1528,11 @@ bool FindPlayerStack(TESBoundObject& aItem, bool aPlain, ExtraDataList*& apStack
     apStack = nullptr;
     if (aPlain)
         return true;
-    PlayerCharacter* pPlayer = PlayerCharacter::Get();
+    const PlayerCharacter* pPlayer = PlayerCharacter::Get();
     const auto* pChanges = pPlayer ? pPlayer->FindContainerChanges() : nullptr;
     if (!pChanges || !pChanges->entries)
         return false;
-    for (auto* pEntry : *pChanges->entries)
+    for (const auto* pEntry : *pChanges->entries)
         if (pEntry && pEntry->form == &aItem && pEntry->dataList)
             for (ExtraDataList* pList : *pEntry->dataList)
             {
@@ -1623,10 +1559,9 @@ std::optional<uint32_t> PlayerDrops(uint32_t aItemFormId, int32_t aCount, bool a
     if (!pPlayer || !pItem || !FindPlayerStack(*pItem, aPlain, pStack))
         return std::nullopt;
     // Its address, which our hook patched: the drop as the menu makes it.
-    using TDropObject = void*(PlayerCharacter*, uint32_t* apResult, TESBoundObject*, ExtraDataList*, int32_t, const NiPoint3*, const NiPoint3*);
-    POINTER_SKYRIMSE(TDropObject, s_dropObject, 40454);
+    ENGINE_FUNCTION(s_dropObject, 40454);
     uint32_t handle = 0;
-    (s_dropObject.Get())(pPlayer, &handle, pItem, pStack, aCount, nullptr, nullptr);
+    s_dropObject.Get()(pPlayer, &handle, pItem, pStack, aCount, nullptr, nullptr);
     const TESObjectREFR* pDropped = TESObjectREFR::GetByHandle(handle);
     if (!pDropped)
         return std::nullopt;
@@ -1647,15 +1582,15 @@ bool PlayerStores(uint32_t aItemFormId, int32_t aCount, uint32_t aContainerFormI
 
 std::optional<std::vector<std::pair<int32_t, std::vector<uint32_t>>>> GetStackExtraTypes(uint32_t aHolder, uint32_t aItem) noexcept
 {
-    auto* pHolder = Cast<TESObjectREFR>(TESForm::GetById(aHolder));
-    auto* pItem = TESForm::GetById(aItem);
+    const auto* pHolder = Cast<TESObjectREFR>(TESForm::GetById(aHolder));
+    const auto* pItem = TESForm::GetById(aItem);
     const auto* pChanges = pHolder ? pHolder->GetContainerChanges() : nullptr;
     if (!pChanges || !pItem || !pChanges->entries)
         return std::nullopt;
     std::vector<std::pair<int32_t, std::vector<uint32_t>>> stacks;
-    for (auto* pEntry : *pChanges->entries)
+    for (const auto* pEntry : *pChanges->entries)
         if (pEntry && pEntry->form == pItem && pEntry->dataList)
-            for (ExtraDataList* pList : *pEntry->dataList)
+            for (const ExtraDataList* pList : *pEntry->dataList)
             {
                 if (!pList)
                     continue;
@@ -1673,17 +1608,17 @@ std::optional<QuestState> GetQuestState(uint32_t aQuestId) noexcept
     if (!pQuest)
         return std::nullopt;
     QuestState state{pQuest->flags, pQuest->currentStage, pQuest->alreadyRun, pQuest->startEvent};
-    for (TESQuest::Stage* pStage : pQuest->stages)
+    for (const TESQuest::Stage* pStage : pQuest->stages)
         if (pStage)
             state.Stages.emplace_back(pStage->stageIndex, pStage->IsDone());
-    for (TESQuest::Objective* pObjective : pQuest->objectives)
+    for (const TESQuest::Objective* pObjective : pQuest->objectives)
         if (pObjective)
             state.Objectives.emplace_back(pObjective->index, pObjective->state);
-    for (BGSBaseAlias* pAlias : pQuest->aliases)
+    for (const BGSBaseAlias* pAlias : pQuest->aliases)
     {
         if (!pAlias)
             continue;
-        auto* pRef = pQuest->GetAliasedRef(pAlias->aliasId);
+        const auto* pRef = pQuest->GetAliasedRef(pAlias->aliasId);
         const BGSLocation* pLocation = pQuest->GetRefAlias(pAlias->aliasId) ? nullptr : pQuest->GetAliasedLocation(pAlias->aliasId);
         state.Aliases.push_back({pAlias->aliasId, pAlias->name.AsAscii() ? pAlias->name.AsAscii() : "",
                                  pRef ? pRef->formID : 0, pAlias->fillType, pRef && pRef->baseForm ? pRef->baseForm->formID : 0,
@@ -1728,7 +1663,7 @@ std::optional<SavedForm> SaveFormState(uint32_t aFormId, bool aBaseForm, std::op
     TESForm* pForm = TESForm::GetById(aFormId);
     if (aBaseForm)
     {
-        auto* pReference = Cast<TESObjectREFR>(pForm);
+        const auto* pReference = Cast<TESObjectREFR>(pForm);
         pForm = pReference ? pReference->baseForm : nullptr;
     }
     if (!pForm)
@@ -1754,8 +1689,7 @@ bool PutPackage(uint32_t aFormId, uint32_t aPackageId) noexcept
         return false;
     pActor->PutOwnerPackage(pPackage);
     // BSTEventSource<TESPackageEvent>::SendEvent (39769), as the package senders (39434-39436) call it.
-    using TSendPackageEvent = void(EventDispatcher<TESPackageEvent>*, const TESPackageEvent*);
-    POINTER_SKYRIMSE(TSendPackageEvent, s_sendPackageEvent, 39769);
+    ENGINE_FUNCTION(s_sendPackageEvent, 39769);
     if (auto* pEvents = EventDispatcherManager::Get())
     {
         const TESPackageEvent cEvent{pActor, pPackage->formID, TESPackageEvent::kStart};
@@ -1767,8 +1701,7 @@ bool PutPackage(uint32_t aFormId, uint32_t aPackageId) noexcept
 std::optional<bool> IsCurrentPackage(uint32_t aFormId, uint32_t aPackageId) noexcept
 {
     // GameFunc::native::GetIsCurrentPackage (subject, the package parameter, unused, the result).
-    using TCondition = bool(TESObjectREFR*, TESForm*, void*, double*);
-    POINTER_SKYRIMSE(TCondition, s_getIsCurrentPackage, 21529);
+    ENGINE_FUNCTION(s_getIsCurrentPackage, 21529);
     auto* pActor = Cast<Actor>(TESForm::GetById(aFormId));
     auto* pPackage = Cast<TESPackage>(TESForm::GetById(aPackageId));
     if (!pActor || !pPackage)
@@ -1780,7 +1713,7 @@ std::optional<bool> IsCurrentPackage(uint32_t aFormId, uint32_t aPackageId) noex
 
 std::optional<uint8_t> GetProcessLevel(uint32_t aFormId) noexcept
 {
-    auto* pActor = Cast<Actor>(TESForm::GetById(aFormId));
+    const auto* pActor = Cast<Actor>(TESForm::GetById(aFormId));
     if (!pActor || !pActor->currentProcess)
         return std::nullopt;
     return pActor->currentProcess->processLevel;
@@ -1791,8 +1724,7 @@ std::optional<EditorHome> GetEditorHome(uint32_t aFormId) noexcept
     auto* pRef = Cast<TESObjectREFR>(TESForm::GetById(aFormId));
     if (!pRef)
         return std::nullopt;
-    using TGetEditorLocation = bool(TESObjectREFR*, NiPoint3*, NiPoint3*, TESForm**, TESObjectCELL*);
-    POINTER_SKYRIMSE(TGetEditorLocation, s_getEditorLocation, 19514);
+    ENGINE_FUNCTION(s_getEditorLocation, 19514);
     NiPoint3 position{};
     NiPoint3 rotation{};
     TESForm* pWorldOrCell = nullptr;
@@ -1810,8 +1742,7 @@ bool IsParentCellAttached(uint32_t aFormId) noexcept
 std::optional<int32_t> GetFactionRank(uint32_t aFormId, uint32_t aFactionId) noexcept
 {
     // GameFunc::native::GetFactionRank (subject, the faction parameter, unused, the result).
-    using TCondition = bool(TESObjectREFR*, TESForm*, void*, double*);
-    POINTER_SKYRIMSE(TCondition, s_getFactionRank, 21493);
+    ENGINE_FUNCTION(s_getFactionRank, 21493);
     auto* pActor = Cast<Actor>(TESForm::GetById(aFormId));
     auto* pFaction = Cast<TESFaction>(TESForm::GetById(aFactionId));
     if (!pActor || !pFaction)
@@ -1824,8 +1755,7 @@ std::optional<int32_t> GetFactionRank(uint32_t aFormId, uint32_t aFactionId) noe
 std::optional<int32_t> GetRelationshipRank(uint32_t aActor, uint32_t aOther) noexcept
 {
     // GameFunc::native::GetRelationshipRank (subject, the other actor, unused, the result).
-    using TCondition = bool(TESObjectREFR*, TESForm*, void*, double*);
-    POINTER_SKYRIMSE(TCondition, s_getRelationshipRank, 21679);
+    ENGINE_FUNCTION(s_getRelationshipRank, 21679);
     auto* pActor = Cast<Actor>(TESForm::GetById(aActor));
     auto* pOther = Cast<Actor>(TESForm::GetById(aOther));
     if (!pActor || !pOther)
@@ -1837,18 +1767,15 @@ std::optional<int32_t> GetRelationshipRank(uint32_t aActor, uint32_t aOther) noe
 
 std::optional<TrespassInputs> GetTrespassInputs(uint32_t aActor) noexcept
 {
-    using TAllowed = bool(TESObjectCELL*, Actor*);
-    using TFriendship = uint32_t(PlayerCharacter*, TESForm*);
-    POINTER_SKYRIMSE(TAllowed, s_allowed, 18908);
-    POINTER_SKYRIMSE(TFriendship, s_friendship, 40669);
+    ENGINE_FUNCTION(s_allowed, 18908);
+    ENGINE_FUNCTION(s_friendship, 40669);
     auto* pPlayer = PlayerCharacter::Get();
     const Actor* pActor = GetActor(aActor);
     TESObjectCELL* pCell = pActor ? pActor->GetParentCellEx() : nullptr;
     if (!pPlayer || !pCell)
         return std::nullopt;
     // As 18909 asks: the cell's owner as 18982 finds it; 40669 takes a faction only.
-    using TCellOwner = TESForm*(TESObjectCELL*);
-    POINTER_SKYRIMSE(TCellOwner, s_cellOwner, 18982);
+    ENGINE_FUNCTION(s_cellOwner, 18982);
     auto* pFaction = Cast<TESFaction>(s_cellOwner(pCell));
     return TrespassInputs{static_cast<uint16_t>(pCell->cellFlags[0] | pCell->cellFlags[1] << 8), s_allowed(pCell, pPlayer),
                           pFaction ? s_friendship(pPlayer, pFaction) : 0u};
@@ -1866,18 +1793,14 @@ KillMoveCheck CheckKillMove(uint32_t aAttackerFormId, uint32_t aVictimFormId) no
     Actor* pVictim = GetActor(aVictimFormId);
     if (!pAttacker || !pVictim)
         return {};
-    using TActorCheck = bool(Actor*, Actor*);
-    POINTER_SKYRIMSE(TActorCheck, s_shouldAttackKill, 38559);
-    using TGetAttackReach = float(Actor*);
-    using TPickAttackTarget = Actor*(Actor*, float, void*);
-    POINTER_SKYRIMSE(TGetAttackReach, s_getAttackReach, 38538);
-    POINTER_SKYRIMSE(TPickAttackTarget, s_pickAttackTarget, 47272);
+    ENGINE_FUNCTION(s_shouldAttackKill, 38559);
+    ENGINE_FUNCTION(s_getAttackReach, 38538);
+    ENGINE_FUNCTION(s_pickAttackTarget, 47272);
     uint32_t crosshairActor = 0;
     if (const CrosshairPickData* pPick = CrosshairPickData::Get())
-        if (TESObjectREFR* pRef = TESObjectREFR::GetByHandle(pPick->targetActorHandle))
+        if (const TESObjectREFR* pRef = TESObjectREFR::GetByHandle(pPick->targetActorHandle))
             crosshairActor = pRef->formID;
-    using TGap = float(TESObjectREFR*, TESObjectREFR*, bool, TESObjectREFR*);
-    POINTER_SKYRIMSE(TGap, s_gap, 47273);
+    ENGINE_FUNCTION(s_gap, 47273);
     const float cReach = s_getAttackReach.Get()(pAttacker);
     const AIProcess* pProcess = pAttacker->currentProcess;
     const MiddleProcess* pMiddle = pProcess ? pProcess->middleProcess : nullptr;
@@ -1903,26 +1826,12 @@ std::string SaveGraphState(uint32_t aFormId, int64_t& aMicroseconds) noexcept
     auto* pRef = Cast<TESObjectREFR>(TESForm::GetById(aFormId));
     if (!pRef)
         return {};
-    auto* pActor = Cast<Actor>(pRef);
+    const auto* pActor = Cast<Actor>(pRef);
     std::string state;
     const auto cStart = std::chrono::steady_clock::now();
     const bool cSaved = pActor ? pActor->SaveAnimationGraphState(state) : pRef->SaveGraphs(state);
     aMicroseconds = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - cStart).count();
     return cSaved ? std::string(state.data(), state.size()) : std::string{};
-}
-
-bool LoadGraphState(uint32_t aFormId, const std::string& acState, int64_t& aMicroseconds) noexcept
-{
-    aMicroseconds = 0;
-    auto* pRef = Cast<TESObjectREFR>(TESForm::GetById(aFormId));
-    if (!pRef)
-        return false;
-    auto* pActor = Cast<Actor>(pRef);
-    const std::string cState(acState.data(), acState.size());
-    const auto cStart = std::chrono::steady_clock::now();
-    const bool cLoaded = pActor ? pActor->LoadAnimationGraphState(cState) : pRef->LoadGraphs(cState);
-    aMicroseconds = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - cStart).count();
-    return cLoaded;
 }
 
 namespace
@@ -1979,7 +1888,7 @@ std::vector<GraphMachine> GetGraphMachines(uint32_t aFormId, const std::string& 
     if (!pActor || !EngineVirtual(pActor->animationGraphHolder).GetBSAnimationGraph(&pManager) || !pManager)
         return machines;
     {
-        BSScopedLock<BSRecursiveLock> _{pManager->lock};
+        const BSScopedLock<BSRecursiveLock> _{pManager->lock};
         if (const BShkbAnimationGraph* pGraph = pManager->GetGraph(aGraph))
                 CollectMachines(reinterpret_cast<const hkbBehaviorGraphNode*>(pGraph->behaviorGraph), acFilter, machines, 0);
     }
@@ -2007,14 +1916,14 @@ DialogueState GetDialogue() noexcept
     state.PickedChoices = cChoices(cpPicked);
     state.LastSelectedInfo = cInfo(pManager->lastSelectedDialogue);
     state.LastSelectedChoices = cChoices(pManager->lastSelectedDialogue);
-    if (TESObjectREFR* pLast = TESObjectREFR::GetByHandle(pManager->lastSpeaker))
+    if (const TESObjectREFR* pLast = TESObjectREFR::GetByHandle(pManager->lastSpeaker))
         state.LastSpeaker = pLast->formID;
     state.Flags = {{"greeting_player", pManager->isGreetingPlayer}, {"menu_open", pManager->menuOpen},
                    {"force_goodbye", pManager->forceGoodbye}, {"shut_menu", pManager->shutMenu},
                    {"waiting_to_advance", pManager->waitingToAdvance}, {"advance_requested", pManager->advanceRequested},
                    {"advance_in_progress", pManager->advanceInProgress}, {"line_skipped", pManager->lineSkipped},
                    {"can_skip", pManager->canSkip}, {"close_in_progress", pManager->closeInProgress}};
-    if (TESObjectREFR* pSpeaker = TESObjectREFR::GetByHandle(pManager->speaker))
+    if (const TESObjectREFR* pSpeaker = TESObjectREFR::GetByHandle(pManager->speaker))
         state.Speaker = pSpeaker->formID;
     for (const MenuTopicManager::Dialogue* pDialogue : pManager->Options())
     {
@@ -2025,7 +1934,7 @@ DialogueState GetDialogue() noexcept
         option.Quest = pDialogue->parentQuest ? pDialogue->parentQuest->formID : 0;
     }
     UI* pUI = UI::Get();
-    IMenu* pMenu = pUI && pUI->GetMenuOpen("Dialogue Menu") ? pUI->FindMenuByName("Dialogue Menu") : nullptr;
+    const IMenu* pMenu = pUI && pUI->GetMenuOpen("Dialogue Menu") ? pUI->FindMenuByName("Dialogue Menu") : nullptr;
     if (pMenu && pMenu->uiMovie)
     {
         const auto cRead = [pMenu](const char* acpPath) -> int32_t {
@@ -2042,7 +1951,7 @@ DialogueState GetDialogue() noexcept
         const int32_t cCursor = cRead("_root.DialogueMenu_mc.TopicList.selectedEntry.topicIndex");
         if (cCursor >= 0 && static_cast<size_t>(cCursor) < state.Options.size())
         {
-            state.CursorTopic = state.Options[cCursor].Topic;
+            state.CursorTopic = state.Options[static_cast<size_t>(cCursor)].Topic;
             state.CursorIndex = cCursor;
         }
     }
@@ -2060,8 +1969,7 @@ bool PickDialogue(uint32_t aIndex) noexcept
 
 bool ForceGreet(uint32_t aActorFormId) noexcept
 {
-    using TSetDialogueWithPlayer = bool(Actor*, bool aStart, bool aForceGreet, TESTopicInfo* apTopic);
-    POINTER_SKYRIMSE(TSetDialogueWithPlayer, s_setDialogueWithPlayer, 37200);
+    ENGINE_FUNCTION(s_setDialogueWithPlayer, 37200);
     Actor* pActor = Cast<Actor>(TESForm::GetById(aActorFormId));
     return pActor && s_setDialogueWithPlayer.Get()(pActor, true, true, nullptr);
 }
@@ -2102,19 +2010,9 @@ std::vector<IdleCondition> CheckInfoConditions(uint32_t aInfo, uint32_t aSpeaker
 
 std::optional<InfoResponses> GetInfoResponses(uint32_t aInfo) noexcept
 {
-    // A response (TESTopicInfo::ResponseData): its text at 28 (a BSFixedString), the next one at 40.
-    struct Response
-    {
-        uint8_t unk00[0x28];
-        const char* text;
-        uint8_t unk30[0x40 - 0x30];
-        Response* next;
-    };
-    static_assert(offsetof(Response, text) == 0x28 && offsetof(Response, next) == 0x40);
-    using TGetResponses = Response**(TESTopicInfo*, Response**);
-    using TFreeResponses = void(Response**);
-    POINTER_SKYRIMSE(TGetResponses, s_getResponses, 25626);
-    POINTER_SKYRIMSE(TFreeResponses, s_freeResponses, 25587);
+    using Response = TESTopicInfo::ResponseData;
+    ENGINE_FUNCTION(s_getResponses, 25626);
+    ENGINE_FUNCTION(s_freeResponses, 25587);
     auto* pInfo = Cast<TESTopicInfo>(TESForm::GetById(aInfo));
     if (!pInfo)
         return std::nullopt;
@@ -2142,26 +2040,26 @@ std::optional<bool> SetInfoSaid(uint32_t aInfo, std::optional<bool> aSaid) noexc
 
 float GetActorValue(uint32_t aActor, uint32_t aIndex) noexcept
 {
-    Actor* pActor = GetActor(aActor);
+    const Actor* pActor = GetActor(aActor);
     return pActor ? pActor->GetActorValue(aIndex) : 0.f;
 }
 
 float GetPlayerActorValue(uint32_t aIndex) noexcept
 {
-    PlayerCharacter* pPlayer = PlayerCharacter::Get();
+    const PlayerCharacter* pPlayer = PlayerCharacter::Get();
     return pPlayer ? pPlayer->GetActorValue(aIndex) : 0.f;
 }
 
 float GetPlayerSkillExperience(uint32_t aIndex) noexcept
 {
-    PlayerCharacter* pPlayer = PlayerCharacter::Get();
+    const PlayerCharacter* pPlayer = PlayerCharacter::Get();
     return pPlayer ? pPlayer->GetSkillExperience(Skills::GetSkillFromActorValue(static_cast<int32_t>(aIndex))) : 0.f;
 }
 
 uint32_t GetOwner(uint32_t aRefFormId) noexcept
 {
     TESForm* pForm = TESForm::GetById(aRefFormId);
-    ExtraDataList* pExtra = nullptr;
+    const ExtraDataList* pExtra = nullptr;
     if (auto* pRef = Cast<TESObjectREFR>(pForm))
         pExtra = &pRef->extraData;
     else if (auto* pCell = Cast<TESObjectCELL>(pForm))
@@ -2173,13 +2071,12 @@ uint32_t GetOwner(uint32_t aRefFormId) noexcept
 std::optional<bool> GetPlayerKnows(uint32_t aFormId) noexcept
 {
     const TESForm* pForm = TESForm::GetById(aFormId);
-    return pForm ? std::optional((pForm->flags & 0x40) != 0) : std::nullopt;
+    return pForm ? std::optional((pForm->formFlags & 0x40) != 0) : std::nullopt;
 }
 
 bool SetPlayerKnows(uint32_t aFormId, bool aKnows) noexcept
 {
-    using TSetPlayerKnows = void(TESForm*, bool);
-    POINTER_SKYRIMSE(TSetPlayerKnows, s_setPlayerKnows, 14639);
+    ENGINE_FUNCTION(s_setPlayerKnows, 14639);
     TESForm* pForm = TESForm::GetById(aFormId);
     if (pForm)
         s_setPlayerKnows(pForm, aKnows);
@@ -2189,13 +2086,12 @@ bool SetPlayerKnows(uint32_t aFormId, bool aKnows) noexcept
 std::optional<bool> GetUnlocked(uint32_t aFormId) noexcept
 {
     const TESForm* pForm = TESForm::GetById(aFormId);
-    return pForm ? std::optional((pForm->flags & TESForm::UNLOCKED) != 0) : std::nullopt;
+    return pForm ? std::optional((pForm->formFlags & TESForm::UNLOCKED) != 0) : std::nullopt;
 }
 
 bool SetUnlocked(uint32_t aFormId, bool aUnlocked) noexcept
 {
-    using TSetUnlocked = bool(TESForm*, bool);
-    POINTER_SKYRIMSE(TSetUnlocked, s_setUnlocked, 14640);
+    ENGINE_FUNCTION(s_setUnlocked, 14640);
     TESForm* pForm = TESForm::GetById(aFormId);
     if (pForm)
         s_setUnlocked(pForm, aUnlocked);
@@ -2278,8 +2174,8 @@ std::array<float, 2> AnglesOf(const glm::vec3& acForward) noexcept
 
 std::optional<CameraView> GetCameraView(uint32_t aTargetFormId) noexcept
 {
-    PlayerCamera* pCamera = PlayerCamera::Get();
-    NiCamera* pNiCamera = NiCamera::WorldRoot();
+    const PlayerCamera* pCamera = PlayerCamera::Get();
+    const NiCamera* pNiCamera = NiCamera::WorldRoot();
     if (!pCamera || !pNiCamera)
         return std::nullopt;
 
@@ -2296,7 +2192,7 @@ std::optional<CameraView> GetCameraView(uint32_t aTargetFormId) noexcept
     view.Yaw = cAngles[0];
     view.Pitch = cAngles[1];
     if (const CrosshairPickData* pPick = CrosshairPickData::Get())
-        if (TESObjectREFR* pRef = TESObjectREFR::GetByHandle(pPick->targetHandle))
+        if (const TESObjectREFR* pRef = TESObjectREFR::GetByHandle(pPick->targetHandle))
             view.Crosshair = pRef->formID;
 
     const glm::vec3 cCamera(cWorld.translate.x, cWorld.translate.y, cWorld.translate.z);
@@ -2320,7 +2216,7 @@ std::optional<CameraView> GetCameraView(uint32_t aTargetFormId) noexcept
         }
     }
 
-    if (Actor* pTarget = aTargetFormId ? GetActor(aTargetFormId) : nullptr)
+    if (const Actor* pTarget = aTargetFormId ? GetActor(aTargetFormId) : nullptr)
     {
         // The head, as FacePlayerToward aims (eye height).
         constexpr float cHeadHeight = 115.f;
@@ -2368,7 +2264,7 @@ bool SendPlayerButton(Button aButton, bool aDown, float aHeldSecs) noexcept
                                    {0x38, 0, 0x12}, {0x10, 0, 0x1F}, {0x18, 0, 0x1E}, {0x20, 0, 0x20}};
     static RawButtonEvent s_events[std::size(cMappings)]{};
 
-    VersionDbPtr<uint8_t*> userEvents(402638);
+    const VersionDbPtr<uint8_t*> userEvents(402638);
     InputEventSource* pInputDeviceManager = GetInputDeviceManager();
     const VersionDbPtr<void> buttonEventVtable(208708);
     if (!*userEvents.Get() || !pInputDeviceManager)
@@ -2393,10 +2289,9 @@ bool SendPlayerButton(Button aButton, bool aDown, float aHeldSecs) noexcept
     // BSTEventSource<InputEvent*>::SendEvent: PollInputDevices sends the frame's queue through it, to
     // MenuControls, PlayerControls and the rest. Our PollInputDevices hook drops device input while the
     // window is in the background; this does not go through it.
-    using TSendEvent = void(void*, RawButtonEvent* const*);
-    POINTER_SKYRIMSE(TSendEvent, s_sendEvent, 68655);
-    RawButtonEvent* pChain = &event;
-    (s_sendEvent.Get())(pInputDeviceManager, &pChain);
+    ENGINE_FUNCTION(s_sendEvent, 68655);
+    auto* pChain = reinterpret_cast<InputEvent*>(&event); // the event's layout, ButtonEvent's (above)
+    s_sendEvent.Get()(pInputDeviceManager, &pChain);
     return true;
 }
 
@@ -2406,7 +2301,7 @@ std::optional<GFxValue> ReadMenuValue(const char* acpMenu, const char* acpPath) 
 {
     const BSFixedString cName(acpMenu);
     UI* pUI = UI::Get();
-    IMenu* pMenu = pUI && pUI->GetMenuOpen(cName) ? pUI->FindMenuByName(cName) : nullptr;
+    const IMenu* pMenu = pUI && pUI->GetMenuOpen(cName) ? pUI->FindMenuByName(cName) : nullptr;
     GFxValue value{};
     if (!pMenu || !pMenu->uiMovie || !pMenu->uiMovie->GetVariable(&value, acpPath))
         return std::nullopt;
@@ -2455,14 +2350,12 @@ bool MapAndSend(InputEvent& aEvent, BSFixedString& aUserEvent) noexcept
         return false;
 
     aUserEvent.Release();
-    using TMapUserEvents = void(void*, InputEvent*);
-    POINTER_SKYRIMSE(TMapUserEvents, s_mapUserEvents, 68542); // ControlMap::MapUserEvents
-    (s_mapUserEvents.Get())(pControlMap, &aEvent);
+    ENGINE_FUNCTION(s_mapUserEvents, 68542); // ControlMap::MapUserEvents
+    s_mapUserEvents.Get()(pControlMap, &aEvent);
 
-    using TSendEvent = void(void*, InputEvent* const*);
-    POINTER_SKYRIMSE(TSendEvent, s_sendEvent, 68655); // BSTEventSource<InputEvent*>::SendEvent
+    ENGINE_FUNCTION(s_sendEvent, 68655); // BSTEventSource<InputEvent*>::SendEvent
     InputEvent* pChain = &aEvent;
-    (s_sendEvent.Get())(pInputDeviceManager, &pChain);
+    s_sendEvent.Get()(pInputDeviceManager, &pChain);
     return true;
 }
 
@@ -2507,10 +2400,9 @@ bool SendChar(uint32_t aCharacter) noexcept
     s_event.header.pNext = nullptr;
     s_event.keyCode = aCharacter;
 
-    using TSendEvent = void(void*, InputEvent* const*);
-    POINTER_SKYRIMSE(TSendEvent, s_sendEvent, 68655); // BSTEventSource<InputEvent*>::SendEvent
+    ENGINE_FUNCTION(s_sendEvent, 68655); // BSTEventSource<InputEvent*>::SendEvent
     InputEvent* pChain = &s_event.header;
-    (s_sendEvent.Get())(pInputDeviceManager, &pChain);
+    s_sendEvent.Get()(pInputDeviceManager, &pChain);
     return true;
 }
 
@@ -2573,7 +2465,7 @@ bool WakeBodies(uint32_t aFormId) noexcept
     if (!pRef || Cast<Actor>(pRef))
         return false;
     bool woke = false;
-    for (bhkNiCollisionObject* pCollision : ReferenceBodies::Of(*pRef))
+    for (const bhkNiCollisionObject* pCollision : ReferenceBodies::Of(*pRef))
         woke |= pCollision->body && SteerBody(*pCollision->body, {}, {});
     return woke;
 }
@@ -2686,7 +2578,8 @@ Placement PlacePlayerBefore(uint32_t aTargetFormId, float aDistance, std::option
     for (int step = 0; step <= 18; ++step)
     {
         // The bearing asked first, then 20 degrees either way, then 40...
-        const float cBearing = std::fmod(first + static_cast<float>((step + 1) / 2 * 20 * (step % 2 ? 1 : -1)) + 720.f, 360.f);
+        const int cRing = (step + 1) / 2;
+        const float cBearing = std::fmod(first + static_cast<float>(cRing * 20 * (step % 2 ? 1 : -1)) + 720.f, 360.f);
         const float cRadians = glm::radians(cBearing);
         const glm::vec2 cSpot(cTarget.x + std::sin(cRadians) * aDistance, cTarget.y + std::cos(cRadians) * aDistance);
         const auto cFloor = cCast({cSpot, cTarget.z + 150.f}, {cSpot, cTarget.z - 600.f});
@@ -2753,7 +2646,7 @@ std::optional<ActorRuntime> ReadActorRuntime(uint32_t aFormId) noexcept
         result.EffectiveScene = pScene->formID;
     result.ExtraPackage = pActor->extraData.Contains(ExtraDataType::Package);
     result.ExtraPackageData = HasPackageData(*pActor);
-    result.Persistent = (pActor->flags & TESForm::PERSISTENT) != 0;
+    result.Persistent = (pActor->formFlags & TESForm::PERSISTENT) != 0;
     if (const auto* pSaveLoad = BGSSaveLoadGame::Get())
         result.Changes = pSaveLoad->ChangeFlags(*pActor, 0xFFFFFFFF);
     return result;
@@ -2780,7 +2673,7 @@ std::optional<PoseVisibility> GetPoseVisibility(uint32_t aFormId) noexcept
 NpcTemplates ReadNpcTemplates(uint32_t aFormId) noexcept
 {
     NpcTemplates result;
-    auto* pActor = Cast<Actor>(TESForm::GetById(aFormId));
+    const auto* pActor = Cast<Actor>(TESForm::GetById(aFormId));
     if (!pActor)
         return result;
     std::vector<TESForm*> pending{pActor->baseForm};
@@ -2797,7 +2690,7 @@ NpcTemplates ReadNpcTemplates(uint32_t aFormId) noexcept
         pending.pop_back();
         if (!pBase || std::ranges::any_of(result.Forms, [&](const auto& acForm) { return acForm.Id == pBase->formID; }))
             continue;
-        auto* pNpc = Cast<TESNPC>(pBase);
+        const auto* pNpc = Cast<TESNPC>(pBase);
         auto* pFace = pNpc ? pNpc->npcTemplate : nullptr; // TESNPC +1F0: faceNPC in CommonLibSSE-NG
         auto* pTemplate = pNpc ? pNpc->actorData.owner : nullptr; // TESActorBaseData +30: baseTemplateForm
         const char* cpName = pBase->GetName();

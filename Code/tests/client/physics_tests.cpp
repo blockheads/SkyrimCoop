@@ -44,6 +44,12 @@ TEST_CASE("A pending ragdoll bootstrap keeps the newest pose and stays a placeme
 
 namespace
 {
+// Every body at one tick (the host's time).
+std::vector<BodyPlayback::Pose> PosesAt(BodyPlayback& aPlayback, uint64_t aTick)
+{
+    return aPlayback.At([aTick](const BodyKey&) { return aTick; });
+}
+
 constexpr uint64_t kStepMs = 16;
 
 // A bucket thrown up and forward from a table, spinning.
@@ -82,7 +88,7 @@ Run Fly(FakeFlight aFlight, const BodyStream::Limits& acLimits = {})
         run.Frames += due.size();
         playback.Add(tick, due);
         // The guest at the same tick (no delay here: the network's is the scenarios' to see).
-        for (const auto& cPose : playback.At(tick))
+        for (const auto& cPose : PosesAt(playback, tick))
             run.WorstError = std::max(run.WorstError, glm::distance(cPose.Body.Position, aFlight.Body.Position));
         aFlight.Step(kStepMs / 1000.f);
     }
@@ -123,7 +129,7 @@ TEST_CASE("A steered body joins its frame's path from where it is, without overs
     float gap = glm::distance(position, target.Position);
     for (int frame = 0; frame < 30; ++frame)
     {
-        const BodyFrame cDue = Predict(target, frame * 2.f / 60.f);
+        const BodyFrame cDue = Predict(target, static_cast<float>(frame) * 2.f / 60.f);
         const auto cSteer = Steer(position, rotation, cDue);
         for (int step = 0; step < 2; ++step)
         {
@@ -131,7 +137,7 @@ TEST_CASE("A steered body joins its frame's path from where it is, without overs
             if (const float cSpeed = glm::length(cSteer.Angular); cSpeed > 1e-6f)
                 rotation = glm::normalize(glm::angleAxis(cSpeed / 60.f, cSteer.Angular / cSpeed) * rotation);
         }
-        const BodyFrame cThen = Predict(target, (frame + 1) * 2.f / 60.f);
+        const BodyFrame cThen = Predict(target, static_cast<float>(frame + 1) * 2.f / 60.f);
         const float cGap = glm::distance(position, cThen.Position);
         CHECK(cGap <= gap + 1e-3f);
         gap = cGap;
@@ -239,7 +245,8 @@ SCENARIO("A guest's budget sends the most wrong first and the rest later", "[phy
     limits.BurstBytes = 10.f * static_cast<float>(cBytes);
     BodyStream sends(limits);
     std::vector<BodyState> shelf;
-    for (uint8_t i = 0; i < 40; ++i)
+    shelf.reserve(40);
+for (uint8_t i = 0; i < 40; ++i)
         shelf.push_back({.Frame = {.Key = {.Object = GameId(0, 0x100u + i)}}, .AuthSeq = 1});
     // A burst at most, then the budget's share per update.
     CHECK(sends.Due(shelf, 1000).size() == 10);
@@ -266,31 +273,31 @@ SCENARIO("A guest's playback arrives at a frame it has before the frame is due",
     BodyPlayback playback;
     const BodyKey cKey{.Object = GameId(0, 7)};
     playback.Add(1000, {{.Key = cKey, .LinearVelocity = {100.f, 0.f, 0.f}}});
-    CHECK(playback.At(1000)[0].Body.Position.x == Approx(0.f));
+    CHECK(PosesAt(playback, 1000)[0].Body.Position.x == Approx(0.f));
     // The host's body hit something at 1100, standing at x = 4: the guest, behind, has that frame at 1050.
     playback.Add(1100, {{.Key = cKey, .Position = {4.f, 0.f, 0.f}}});
     THEN("on the ground it is shown on the line between the two, never past the second, and stands on it when it is due")
     {
-        CHECK(playback.At(1050)[0].Body.Position.x == Approx(2.f));
-        CHECK(playback.At(1075)[0].Body.Position.x == Approx(3.f));
-        CHECK(playback.At(1100)[0].Body.Position.x == Approx(4.f));
-        CHECK(playback.At(1150)[0].Body.Position.x == Approx(4.f));
+        CHECK(PosesAt(playback, 1050)[0].Body.Position.x == Approx(2.f));
+        CHECK(PosesAt(playback, 1075)[0].Body.Position.x == Approx(3.f));
+        CHECK(PosesAt(playback, 1100)[0].Body.Position.x == Approx(4.f));
+        CHECK(PosesAt(playback, 1150)[0].Body.Position.x == Approx(4.f));
     }
     WHEN("its rest is known too")
     {
-        (void)playback.At(1050);
-        (void)playback.At(1100);
+        (void)PosesAt(playback, 1050);
+        (void)PosesAt(playback, 1100);
         playback.Rest(1200, {{.Key = cKey, .Position = {6.f, 0.f, 0.f}}});
-        CHECK(playback.At(1150)[0].Body.Position.x == Approx(5.f));
-        CHECK(playback.At(1175)[0].Body.Position.x == Approx(5.5f));
-        const auto cAtRest = playback.At(1200);
+        CHECK(PosesAt(playback, 1150)[0].Body.Position.x == Approx(5.f));
+        CHECK(PosesAt(playback, 1175)[0].Body.Position.x == Approx(5.5f));
+        const auto cAtRest = PosesAt(playback, 1200);
         REQUIRE(cAtRest.size() == 1);
         CHECK(cAtRest[0].Rest);
     }
     THEN("its velocity is the line's")
     {
-        CHECK(playback.At(1050)[0].Body.LinearVelocity.x == Approx(40.f));
-        CHECK(playback.At(1075)[0].Body.LinearVelocity.x == Approx(40.f));
+        CHECK(PosesAt(playback, 1050)[0].Body.LinearVelocity.x == Approx(40.f));
+        CHECK(PosesAt(playback, 1075)[0].Body.LinearVelocity.x == Approx(40.f));
     }
 }
 
@@ -299,34 +306,34 @@ SCENARIO("A playback takes a late frame as its target at once (the steer smooths
     BodyPlayback playback;
     const BodyKey cKey{.Object = GameId(0, 7)};
     playback.Add(1000, {{.Key = cKey, .LinearVelocity = {100.f, 0.f, 0.f}}});
-    CHECK(playback.At(999).empty());
-    REQUIRE(playback.At(1100).size() == 1);
-    CHECK(playback.At(1100)[0].Body.Position.x == Approx(10.f));
+    CHECK(PosesAt(playback, 999).empty());
+    REQUIRE(PosesAt(playback, 1100).size() == 1);
+    CHECK(PosesAt(playback, 1100)[0].Body.Position.x == Approx(10.f));
 
     // The host's body hit something at 1100: it stands at x = 4.
     playback.Add(1100, {{.Key = cKey, .Position = {4.f, 0.f, 0.f}}});
     THEN("its target is the late frame from then")
     {
-        CHECK(playback.At(1100)[0].Body.Position.x == Approx(4.f));
-        CHECK(playback.At(1150)[0].Body.Position.x == Approx(4.f));
+        CHECK(PosesAt(playback, 1100)[0].Body.Position.x == Approx(4.f));
+        CHECK(PosesAt(playback, 1150)[0].Body.Position.x == Approx(4.f));
     }
     WHEN("it rests")
     {
         playback.Rest(1300, {{.Key = cKey, .Position = {4.5f, 0.f, 0.f}}});
         playback.Add(1250, {{.Key = cKey, .Position = {99.f, 0.f, 0.f}}}); // late, older than the rest
-        const auto cAtRest = playback.At(1300);
+        const auto cAtRest = PosesAt(playback, 1300);
         REQUIRE(cAtRest.size() == 1);
         CHECK(cAtRest[0].Rest);
         CHECK(cAtRest[0].Body.Position.x == 4.5f);
         CHECK(cAtRest[0].Frames == 2);
-        THEN("once") CHECK(playback.At(1316).empty());
+        THEN("once") CHECK(PosesAt(playback, 1316).empty());
         CHECK(playback.Count() == 0);
     }
     WHEN("the host sends nothing more and no rest")
     {
-        CHECK(!playback.At(1100 + BodyPlayback::kLostMs).empty());
+        CHECK(!PosesAt(playback, 1100 + BodyPlayback::kLostMs).empty());
         CHECK(playback.TakeLost().empty());
-        CHECK(playback.At(1101 + BodyPlayback::kLostMs).empty());
+        CHECK(PosesAt(playback, 1101 + BodyPlayback::kLostMs).empty());
         CHECK(playback.Count() == 0);
         const auto cLost = playback.TakeLost();
         REQUIRE(cLost.size() == 1);
@@ -342,16 +349,16 @@ TEST_CASE("Physics playback keeps millisecond precision at the network's epoch t
     const BodyKey cKey{.Object = GameId(0, 7)};
     BodyPlayback playback;
     playback.Add(cEpoch, {{.Key = cKey, .LinearVelocity = {150.f, 0.f, 0.f}, .Gravity = true}});
-    auto shown = playback.At(cEpoch + 400);
+    auto shown = PosesAt(playback, cEpoch + 400);
     REQUIRE(shown.size() == 1);
     CHECK(shown[0].Body.Position.x == Approx(60.f));
 
     // The next frame already here: predict it backwards, then blend toward its due time.
     playback.Add(cEpoch + 500, {{.Key = cKey, .Position = {75.f, 0.f, 0.f}, .LinearVelocity = {150.f, 0.f, 0.f}, .Gravity = true}});
-    shown = playback.At(cEpoch + 450);
+    shown = PosesAt(playback, cEpoch + 450);
     REQUIRE(shown.size() == 1);
     CHECK(shown[0].Body.Position.x == Approx(67.5f));
-    shown = playback.At(cEpoch + 600);
+    shown = PosesAt(playback, cEpoch + 600);
     REQUIRE(shown.size() == 1);
     CHECK(shown[0].Body.Position.x == Approx(90.f));
 }
@@ -361,7 +368,7 @@ TEST_CASE("A reliable ragdoll rest carries a living knockdown even when all movi
     BodyPlayback playback;
     const BodyKey cKey{.Actor = 37};
     playback.Rest(1000, {{.Key = cKey, .Position = {1.f, 2.f, 3.f}, .Knocked = true}});
-    const auto cShown = playback.At(1000);
+    const auto cShown = PosesAt(playback, 1000);
     REQUIRE(cShown.size() == 1);
     CHECK(cShown[0].Rest);
     CHECK(cShown[0].Body.Knocked);
@@ -373,16 +380,16 @@ TEST_CASE("A body rest rejects held frames that arrive after that rest was playe
     const BodyKey cKey{.Object = GameId(0, 7)};
     playback.Add(1000, {{.Key = cKey, .Position = {1.f, 0.f, 0.f}}});
     playback.Rest(1100, {{.Key = cKey, .Position = {2.f, 0.f, 0.f}}});
-    REQUIRE(playback.At(1100).size() == 1);
+    REQUIRE(PosesAt(playback, 1100).size() == 1);
     playback.Add(1050, {{.Key = cKey, .Position = {100.f, 0.f, 0.f}}});
-    CHECK(playback.At(1200).empty());
+    CHECK(PosesAt(playback, 1200).empty());
     playback.Add(1250, {{.Key = cKey, .Position = {3.f, 0.f, 0.f}}});
-    const auto cNew = playback.At(1250);
+    const auto cNew = PosesAt(playback, 1250);
     REQUIRE(cNew.size() == 1);
     CHECK(cNew[0].Body.Position.x == Approx(3.f));
     playback.ForgetUntil(cKey, 1300);
     playback.Add(1290, {{.Key = cKey, .Position = {100.f, 0.f, 0.f}}});
-    CHECK(playback.At(1400).empty());
+    CHECK(PosesAt(playback, 1400).empty());
 }
 
 TEST_CASE("A copy with a ragdoll finishes a get-up action with the native knock-state transition", "[physics][knock-replay]")
@@ -572,7 +579,7 @@ TEST_CASE("A getting-up limb's shake is not guessed onward between its frames", 
                 playback.Add(tick, {{.Key = cKey, .Position = {cOut ? 5.f : 0.f, 0.f, 0.f},
                                      .LinearVelocity = {aWithVelocity ? (cOut ? 300.f : -300.f) : 0.f, 0.f, 0.f}}});
             // Played 200 ms behind, as a copy's ragdoll.
-            for (const auto& cPose : playback.At(tick - 200))
+            for (const auto& cPose : PosesAt(playback, tick - 200))
                 worst = std::max(worst, std::abs(cPose.Body.Position.x - 2.5f));
         }
         return worst;

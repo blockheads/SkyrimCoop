@@ -1,5 +1,6 @@
 
 #include "NvidiaUtil.h"
+#include <ProcAddress.h>
 #include <d3d11.h>
 
 bool IsNvidiaOverlayLoaded()
@@ -19,7 +20,7 @@ HRESULT CreateEarlyDxDevice(ID3D11Device** appOutDevice, D3D_FEATURE_LEVEL* apOu
         return E_FAIL;
 
     const auto pD3D11CreateDeviceFn =
-        reinterpret_cast<decltype(&D3D11CreateDevice)>(GetProcAddress(d3d11Module, "D3D11CreateDevice"));
+        ProcAddress<decltype(&D3D11CreateDevice)>(d3d11Module, "D3D11CreateDevice");
 
     return pD3D11CreateDeviceFn(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION,
                                 appOutDevice, apOutFeatureLevel, nullptr);

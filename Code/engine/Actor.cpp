@@ -101,33 +101,36 @@
 #include <Utils.h>
 #include <VersionDb.h>
 #include <core/FormIds.h>
-
-using TRemoveSpell = bool(Actor*, MagicItem*);
-
-using TCharacterConstructor = Actor*(Actor*);
-
-using TCharacterConstructor2 = Actor*(Actor*, uint8_t aUnk);
-
+#include <ScopedSet.h>
+#include <Functions/Actor.h>
+#include <Functions/Core.h>
+#include <Functions/Forms.h>
+#include <Functions/Havok.h>
+#include <Functions/Magic.h>
+#include <Functions/Misc.h>
+#include <Functions/References.h>
 using TGetLocation = TESForm*(TESForm*);
 
-static TGetLocation* FUNC_GetActorLocation;
+namespace
+{
+TGetLocation* FUNC_GetActorLocation;
 
-TCharacterConstructor* RealCharacterConstructor;
+Hooks::TrampolineOf<40245> RealCharacterConstructor;
 
-TCharacterConstructor2* RealCharacterConstructor2;
+Hooks::TrampolineOf<40246> RealCharacterConstructor2;
 
-static TRemoveSpell* RealRemoveSpell = nullptr;
+Hooks::TrampolineOf<38717> RealRemoveSpell;
+} // namespace
 
 uint16_t Actor::GetLevel() const noexcept
 {
-    using TGetLevel = uint16_t(const Actor*);
-    POINTER_SKYRIMSE(TGetLevel, s_getLevel, 37334);
+    ENGINE_FUNCTION(s_getLevel, 37334);
     return s_getLevel(this);
 }
 
 void Actor::ForcePosition(const NiPoint3& acPosition) noexcept
 {
-    ScopedReferencesOverride recursionGuard;
+    const ScopedReferencesOverride recursionGuard;
 
     // It just works TM
     SetPosition(acPosition, true);
@@ -146,9 +149,9 @@ bool Actor::CapsuleCollides() const noexcept
 
 bool Actor::SetCapsuleCollision(bool aCollides) noexcept
 {
-    auto* pProcess = currentProcess;
-    auto* pController = pProcess && pProcess->middleProcess ? pProcess->middleProcess->charController : nullptr;
-    hkpRigidBody* pBody = pController ? pController->GetRigidBody() : nullptr;
+    const auto* pProcess = currentProcess;
+    const auto* pController = pProcess && pProcess->middleProcess ? pProcess->middleProcess->charController : nullptr;
+    const hkpRigidBody* pBody = pController ? pController->GetRigidBody() : nullptr;
     if (!pBody || !pBody->userData)
         return false;
     uint32_t filter = 0;
@@ -159,8 +162,7 @@ bool Actor::SetCapsuleCollision(bool aCollides) noexcept
     if (cWanted != filter)
     {
         // bhkWorldObject::SetCollisionFilterInfo: its filter, re-filtered in the world.
-        using TSetFilter = void(bhkWorldObject*, uint32_t);
-        POINTER_SKYRIMSE(TSetFilter, s_setFilter, 37006);
+        ENGINE_FUNCTION(s_setFilter, 37006);
         s_setFilter(pBody->userData, cWanted);
     }
     return true;
@@ -191,8 +193,8 @@ uint8_t Actor::BodiesLayer() const noexcept
 bool Actor::SetBodiesLayer(uint8_t aLayer, const Actor* apGroupOf) noexcept
 {
     NiNode* pRoot = GetNiNode();
-    auto* pProcess = currentProcess;
-    auto* pController = pProcess && pProcess->middleProcess ? pProcess->middleProcess->charController : nullptr;
+    const auto* pProcess = currentProcess;
+    const auto* pController = pProcess && pProcess->middleProcess ? pProcess->middleProcess->charController : nullptr;
     // 58291 sets each body by its bone's keyframe track; a dynamic one poses its bone (78910), in the world or not.
     const hkpRigidBody* pBody = nullptr;
     bool anyDynamic = false;
@@ -206,7 +208,7 @@ bool Actor::SetBodiesLayer(uint8_t aLayer, const Actor* apGroupOf) noexcept
         return false;
     // Its own capsule's group, or its mount's: one group never collides, as SeatRider (40358) sets a rider's.
     const auto* pGroupProcess = apGroupOf ? apGroupOf->currentProcess : nullptr;
-    auto* pGroupController = pGroupProcess && pGroupProcess->middleProcess ? pGroupProcess->middleProcess->charController : nullptr;
+    const auto* pGroupController = pGroupProcess && pGroupProcess->middleProcess ? pGroupProcess->middleProcess->charController : nullptr;
     uint32_t groupFilter = 0;
     (pGroupController ? pGroupController : pController)->GetCollisionFilterInfo(groupFilter);
     const uint32_t cGroup = groupFilter >> 16;
@@ -214,13 +216,9 @@ bool Actor::SetBodiesLayer(uint8_t aLayer, const Actor* apGroupOf) noexcept
                                          pBody->world != nullptr);
     if (cSteps[0] == BodiesLayer::Op::kNone)
         return false;
-
-    using TAddToWorld = void(void*, NiAVObject*, void* apWorld, int32_t);
-    using TSetMotionType = void(void*, NiAVObject*, uint32_t, bool);
-    using TSetLayerAndGroup = void(void*, NiAVObject*, uint32_t, uint32_t);
-    POINTER_SKYRIMSE(TAddToWorld, s_addToWorld, 36922);
-    POINTER_SKYRIMSE(TSetMotionType, s_setMotionType, 36925);
-    POINTER_SKYRIMSE(TSetLayerAndGroup, s_setLayerAndGroup, 36929);
+    ENGINE_FUNCTION(s_addToWorld, 36922);
+    ENGINE_FUNCTION(s_setMotionType, 36925);
+    ENGINE_FUNCTION(s_setLayerAndGroup, 36929);
     TaskQueueInterface* pQueue = TaskQueueInterface::Get();
     if (!pQueue)
         return false;
@@ -242,9 +240,7 @@ void Actor::QueueUpdate() noexcept
     auto* pSetting = INISettingCollection::Get()->GetSetting("bUseFaceGenPreprocessedHeads:General");
     const auto originalValue = pSetting->data;
     pSetting->data = 0;
-
-    using TQueueUpdate = void(Actor*, bool);
-    POINTER_SKYRIMSE(TQueueUpdate, QueueUpdate, 40255);
+    ENGINE_FUNCTION(QueueUpdate, 40255);
 
     QueueUpdate(this, true);
 
@@ -281,21 +277,14 @@ GamePtr<Actor> Actor::Create(TESNPC* apBaseForm) noexcept
     pActor->GetMagicCaster(MagicSystem::CastingSource::RIGHT_HAND);
     pActor->GetMagicCaster(MagicSystem::CastingSource::OTHER);
 
-    pActor->flags &= 0xFFDFFFFF;
+    pActor->formFlags &= 0xFFDFFFFF;
 
     return pActor;
 }
 
-GamePtr<Actor> Actor::Spawn(uint32_t aBaseFormId) noexcept
-{
-    TESNPC* pNpc = Cast<TESNPC>(TESForm::GetById(aBaseFormId));
-    return Actor::Create(pNpc);
-}
-
 void Actor::SetLevelMod(uint32_t aLevel) noexcept
 {
-    using TActorSetLevelMod = void(ExtraDataList*, uint32_t);
-    POINTER_SKYRIMSE(TActorSetLevelMod, realSetLevelMod, 11806);
+    ENGINE_FUNCTION(realSetLevelMod, 11806);
 
     const auto pExtraDataList = &extraData;
 
@@ -358,19 +347,16 @@ void Actor::SetWeaponDrawnEx(bool aDraw) noexcept
         spdlog::debug("Setting weapon drawn after update: {:X}:{}, current state: {}", formID, aDraw, actorState.IsWeaponDrawn());
     }
 
-    g_forceAnimation = true;
+    const ScopedSet cScope(g_forceAnimation, true);
     SetWeaponDrawn(aDraw);
-    g_forceAnimation = false;
 }
 
 // The weaponDraw or weaponSheathe event's result with no action: RightHandWeaponDrawHandler (42824, its handler
 // unused), 37169. Both set the weapon state through ActorState vfunc 21, which skips a pending opposite request.
 void Actor::ShowWeaponDrawn(bool aDrawn) noexcept
 {
-    using TDrawn = bool(void*, Actor*);
-    using TSheathed = void(Actor*);
-    POINTER_SKYRIMSE(TDrawn, s_drawn, 42824);
-    POINTER_SKYRIMSE(TSheathed, s_sheathed, 37169);
+    ENGINE_FUNCTION(s_drawn, 42824);
+    ENGINE_FUNCTION(s_sheathed, 37169);
 
     if (actorState.GetWeaponState() == 1)
         actorState.SetWeaponStateFlags(0);
@@ -391,39 +377,37 @@ void Actor::SetEssentialEx(bool aSet) noexcept
 
 void Actor::JoinPlayerFaction() noexcept
 {
-    if (auto* pPlayerFaction = Cast<TESFaction>(TESForm::GetById(0xDB1)))
+    if (const auto* pPlayerFaction = Cast<TESFaction>(TESForm::GetById(0xDB1)))
         SetFactionRank(pPlayerFaction, 1);
 }
 
 void Actor::CastPermanentMagic(bool aWornItemEnchantments, bool aBaseSpells, bool aRaceSpells, bool aEveryActorAbility) noexcept
 {
-    using TCastPermanentMagic = void(Actor*, bool, bool, bool, bool);
-    POINTER_SKYRIMSE(TCastPermanentMagic, s_castPermanentMagic, 38753);
+    ENGINE_FUNCTION(s_castPermanentMagic, 38753);
     s_castPermanentMagic(this, aWornItemEnchantments, aBaseSpells, aRaceSpells, aEveryActorAbility);
 }
 
 void Actor::DoReset3D(bool aUpdateWeight) noexcept
 {
-    using TDoReset3D = void(Actor*, bool);
-    POINTER_SKYRIMSE(TDoReset3D, s_doReset3D, 40255);
+    ENGINE_FUNCTION(s_doReset3D, 40255);
     s_doReset3D(this, aUpdateWeight);
 }
 
 void Actor::ClearPowerCooldowns() noexcept
 {
-    POINTER_SKYRIMSE(void(Actor*), s_clear, 38825);
+    ENGINE_FUNCTION(s_clear, 38825);
     s_clear(this);
 }
 
 void Actor::SetPowerCooldown(SpellItem* apPower, float aSeconds) noexcept
 {
-    POINTER_SKYRIMSE(void(Actor*, SpellItem*, float), s_set, 38738);
+    ENGINE_FUNCTION(s_set, 38738);
     s_set(this, apPower, aSeconds);
 }
 
 GameList<ActiveEffect>* Actor::GetActiveEffects() noexcept
 {
-    POINTER_SKYRIMSE(GameList<ActiveEffect>*(MagicTarget*), s_effects, 38795);
+    ENGINE_FUNCTION(s_effects, 38795);
     return s_effects(&magicTarget);
 }
 
@@ -439,23 +423,15 @@ Actor* Actor::GetCombatTarget() const noexcept
     return s_pGetCombatTarget(this);
 }
 
-void Actor::StopCombat() noexcept
-{
-    PAPYRUS_FUNCTION(void, Actor, StopCombat);
-    s_pStopCombat(this);
-}
-
 bool Actor::AddSpell(SpellItem* apSpell) noexcept
 {
-    using TAddSpell = bool(Actor*, SpellItem*);
-    POINTER_SKYRIMSE(TAddSpell, s_addSpell, 38716);
+    ENGINE_FUNCTION(s_addSpell, 38716);
     return apSpell && s_addSpell(this, apSpell);
 }
 
 void Actor::SwitchRace(TESRace* apRace, bool aPlayer) noexcept
 {
-    using TSwitchRace = void(Actor*, TESRace*, bool);
-    POINTER_SKYRIMSE(TSwitchRace, s_switchRace, 37925);
+    ENGINE_FUNCTION(s_switchRace, 37925);
     if (apRace)
         s_switchRace(this, apRace, aPlayer);
 }
@@ -481,16 +457,16 @@ uint8_t Actor::GetPerkRank(uint32_t aPerkFormId) const noexcept
     BGSPerk* pPerk = Cast<BGSPerk>(TESForm::GetById(aPerkFormId));
     if (!pPerk)
         return 0;
-
-    using TGetPerkRank = uint8_t(const Actor*, BGSPerk*);
-    POINTER_SKYRIMSE(TGetPerkRank, getPerkRank, 37698);
+    ENGINE_FUNCTION(getPerkRank, 37698);
 
     return getPerkRank(this, pPerk);
 }
 
+namespace
+{
 bool HookRemoveSpell(Actor* apThis, MagicItem* apSpell)
 {
-    bool result = RealRemoveSpell(apThis, apSpell);
+    const bool result = RealRemoveSpell(apThis, apSpell);
     if (apThis->GetExtension()->IsLocalPlayer() && result)
     {
         //spdlog::info("{}: : spell: {}, ID: {} from local player", __FUNCTION__, apSpell->GetName() , apSpell->formID);
@@ -521,6 +497,7 @@ Actor* HookCharacterConstructor2(Actor* apThis, uint8_t aUnk)
 
     return apThis;
 }
+} // namespace
 
 GamePtr<Actor> Actor::New() noexcept
 {
@@ -533,27 +510,9 @@ GamePtr<Actor> Actor::New() noexcept
 
 void Actor::InterruptCast(bool abRefund) noexcept
 {
-    using TInterruptCast = void(Actor*, bool abRefund);
-
-    POINTER_SKYRIMSE(TInterruptCast, s_interruptCast, 38757);
+    ENGINE_FUNCTION(s_interruptCast, 38757);
 
     s_interruptCast(this, abRefund);
-}
-
-TESForm* Actor::GetEquippedWeapon(uint32_t aSlotId) const noexcept
-{
-    if (currentProcess && currentProcess->middleProcess)
-    {
-        auto pMiddleProcess = currentProcess->middleProcess;
-
-        if (aSlotId == 0 && pMiddleProcess->leftEquippedObject)
-            return pMiddleProcess->leftEquippedObject->pObject;
-
-        else if (aSlotId == 1 && pMiddleProcess->rightEquippedObject)
-            return pMiddleProcess->rightEquippedObject->pObject;
-    }
-
-    return nullptr;
 }
 
 bool Actor::IsWearingBodyPiece() const noexcept
@@ -563,23 +522,23 @@ bool Actor::IsWearingBodyPiece() const noexcept
 
 bool Actor::ShouldWearBodyPiece() const noexcept
 {
-    TESNPC* pBase = Cast<TESNPC>(baseForm);
+    const TESNPC* pBase = Cast<TESNPC>(baseForm);
     if (!pBase)
         return false;
 
-    BGSOutfit* pDefaultOutfit = pBase->outfits[0];
+    const BGSOutfit* pDefaultOutfit = pBase->outfits[0];
     if (!pDefaultOutfit)
         return false;
 
     for (auto* pItem : pDefaultOutfit->outfitItems)
     {
-        TESObjectARMO* pArmor = nullptr;
+        const TESObjectARMO* pArmor = nullptr;
 
         if (pItem->formType == FormType::Armor)
             pArmor = Cast<TESObjectARMO>(pItem);
         else if (pItem->formType == FormType::LeveledItem)
         {
-            TESLevItem* pLevItem = Cast<TESLevItem>(pItem);
+            const TESLevItem* pLevItem = Cast<TESLevItem>(pItem);
             if (!pLevItem || !pLevItem->pLeveledListA || !pLevItem->pLeveledListA->pForm)
                 continue;
 
@@ -603,7 +562,7 @@ Actor* Actor::GetCommandingActor() const noexcept
 {
     if (currentProcess && currentProcess->middleProcess && currentProcess->middleProcess->commandingActor)
     {
-        auto handle = currentProcess->middleProcess->commandingActor.handle;
+        const auto handle = currentProcess->middleProcess->commandingActor.handle;
         auto* pOwner = Cast<Actor>(TESObjectREFR::GetByHandle(handle.iBits));
         return pOwner;
     }
@@ -687,7 +646,7 @@ float Actor::GetActorPermanentValue(uint32_t aId) const noexcept
 float Actor::GetActorValueModifier(ActorValueOwner::ForceMode aMode, uint32_t aId) const noexcept
 {
     // CommonLibSSE-NG Actor::GetActorValueModifier (38469).
-    POINTER_SKYRIMSE(float(const Actor*, uint32_t, uint32_t), s_modifier, 38469);
+    ENGINE_FUNCTION(s_modifier, 38469);
     return s_modifier(this, static_cast<uint32_t>(aMode), aId);
 }
 
@@ -703,7 +662,7 @@ void Actor::SetActorValue(uint32_t aId, float aValue) noexcept
 
 void Actor::ForceActorValue(ActorValueOwner::ForceMode aMode, uint32_t aId, float aValue) noexcept
 {
-    float initialValue = aMode == ActorValueOwner::ForceMode::PERMANENT 
+    const float initialValue = aMode == ActorValueOwner::ForceMode::PERMANENT 
                          ? GetActorPermanentValue(aId)
                          : GetActorValue(aId);
 
@@ -716,10 +675,9 @@ void Actor::ForceActorValue(ActorValueOwner::ForceMode aMode, uint32_t aId, floa
 void Actor::DamageHealth(float aDamage, Actor* apAttacker) noexcept
 {
     // Actor::SetActorValueModifiers (38468), as DoDamage (37335) calls it: calls HandleHealthDamage (38606).
-    using TSetActorValueModifiers = void(Actor*, int32_t aModifier, uint32_t aId, float aValue, Actor* apSource);
-    POINTER_SKYRIMSE(TSetActorValueModifiers, s_setActorValueModifiers, 38468);
+    ENGINE_FUNCTION(s_setActorValueModifiers, 38468);
     constexpr int32_t cDamageModifier = 2;
-    (s_setActorValueModifiers.Get())(this, cDamageModifier, ActorValueInfo::kHealth, -aDamage, apAttacker);
+    s_setActorValueModifiers.Get()(this, cDamageModifier, ActorValueInfo::kHealth, -aDamage, apAttacker);
 }
 
 Inventory Actor::GetActorInventory() const noexcept
@@ -748,7 +706,7 @@ MagicEquipment Actor::GetMagicEquipment() const noexcept
         (hand ? equipment.RightHandSpell : equipment.LeftHandSpell) = cpSpell ? ToSession(cpSpell->formID).value_or(GameId{}) : GameId{};
     }
 
-    uint32_t shoutId = equippedShout ? equippedShout->formID : 0;
+    const uint32_t shoutId = equippedShout ? equippedShout->formID : 0;
     equipment.Shout = ToSession(shoutId).value_or(GameId{});
 
     return equipment;
@@ -764,8 +722,7 @@ Inventory Actor::GetEquipment() const noexcept
 
 int32_t Actor::GetGoldAmount() const noexcept
 {
-    using TGetGoldAmount = int32_t(const Actor*);
-    POINTER_SKYRIMSE(TGetGoldAmount, s_getGoldAmount, 37527);
+    ENGINE_FUNCTION(s_getGoldAmount, 37527);
     return s_getGoldAmount(this);
 }
 
@@ -815,9 +772,9 @@ void Actor::SetMagicEquipment(const MagicEquipment& acEquipment) noexcept
 
 void Actor::SetActorValues(const ActorValues& acActorValues) noexcept
 {
-    ActorPools::Restore(acActorValues, [this](int32_t aId) { return GetActorValue(aId); },
-        [this](int32_t aId) { return GetActorTemporaryValue(aId); },
-        [this](int32_t aMode, int32_t aId, float aTarget) {
+    ActorPools::Restore(acActorValues, [this](uint32_t aId) { return GetActorValue(aId); },
+        [this](uint32_t aId) { return GetActorTemporaryValue(aId); },
+        [this](int32_t aMode, uint32_t aId, float aTarget) {
             ForceActorValue(static_cast<ActorValueOwner::ForceMode>(aMode), aId, aTarget);
         });
     for (const auto& [cId, cValue] : acActorValues.ActorValuesList)
@@ -852,9 +809,7 @@ void Actor::SetFactions(const Factions& acFactions) noexcept
 
 void Actor::SetFactionRank(const TESFaction* apFaction, int8_t aRank) noexcept
 {
-    using TSetFactionRankInternal = void(Actor*, const TESFaction*, int8_t);
-
-    POINTER_SKYRIMSE(TSetFactionRankInternal, s_setFactionRankInternal, 37677);
+    ENGINE_FUNCTION(s_setFactionRankInternal, 37677);
 
     s_setFactionRankInternal(this, apFaction, aRank);
 }
@@ -876,10 +831,8 @@ void Actor::RemoveFromAllFactions() noexcept
 
 bool Actor::PutOnMount(Actor* apMount) noexcept
 {
-    using TConstruct = RefrInteraction*(void* apMemory, Actor* apRider, Actor* apMount);
-    using TAttach = void(RefrInteraction** appInteraction);
-    POINTER_SKYRIMSE(TConstruct, s_construct, 40345); // MountInteraction::MountInteraction
-    POINTER_SKYRIMSE(TAttach, s_attach, 41532);       // into the rider's and the mount's ExtraInteraction
+    ENGINE_FUNCTION(s_construct, 40345); // MountInteraction::MountInteraction
+    ENGINE_FUNCTION(s_attach, 41532);       // into the rider's and the mount's ExtraInteraction
     if (!apMount)
         return false;
     RefrInteraction* pInteraction = s_construct(Memory::Allocate(0x38), this, apMount);
@@ -902,8 +855,7 @@ void Actor::SeatOnMount(Actor* apMount) noexcept
 
 void Actor::OnInteractionSeated() noexcept
 {
-    using TSeated = void(Actor*);
-    POINTER_SKYRIMSE(TSeated, s_onSeated, 41533);
+    ENGINE_FUNCTION(s_onSeated, 41533);
     s_onSeated(this);
 }
 
@@ -914,8 +866,7 @@ bool Actor::SitOnMountQuick(Actor* apMount) noexcept
 
 TESObjectREFR* Actor::GetSeatFurniture() const noexcept
 {
-    using TGetOccupiedFurniture = uint32_t*(const Actor*, uint32_t* apHandle);
-    POINTER_SKYRIMSE(TGetOccupiedFurniture, s_getOccupiedFurniture, 38708);
+    ENGINE_FUNCTION(s_getOccupiedFurniture, 38708);
     // The engine leaves the handle set after the actor stands (actor-ai-and-copies.md).
     if (!actorState.GetSitSleepState())
         return nullptr;
@@ -927,10 +878,8 @@ TESObjectREFR* Actor::GetSeatFurniture() const noexcept
 
 void Actor::LinkFurnitureGraphs(TESObjectREFR* apFurniture) noexcept
 {
-    using TAddDependent = bool(BSAnimationGraphManager*, BSAnimationGraphManager** appDependent, bool aShare);
-    using TRemoveDependent = bool(BSAnimationGraphManager*, BSAnimationGraphManager** appDependent);
-    POINTER_SKYRIMSE(TAddDependent, s_addDependent, 63364);
-    POINTER_SKYRIMSE(TRemoveDependent, s_removeDependent, 63366);
+    ENGINE_FUNCTION(s_addDependent, 63364);
+    ENGINE_FUNCTION(s_removeDependent, 63366);
     const auto cGraphsOf = [](const TESObjectREFR* apObject) {
         BSAnimationGraphManager* pManager = nullptr;
         if (apObject)
@@ -989,8 +938,7 @@ void Actor::HoldRider(Actor* apRider, bool aReplace) noexcept
 
 void Actor::EvaluatePackageNow(bool aResetAI) noexcept
 {
-    using TEvaluate = void(Actor*, bool aImmediate, bool aResetAI);
-    POINTER_SKYRIMSE(TEvaluate, s_evaluate, 37401);
+    ENGINE_FUNCTION(s_evaluate, 37401);
     s_evaluate(this, true, aResetAI);
 }
 
@@ -1002,17 +950,14 @@ void Actor::EndMountPair() noexcept
 
 bool Actor::StopRidingQuick() noexcept
 {
-    using TStopRidingQuick = bool(Actor*, uint32_t aMode);
-    POINTER_SKYRIMSE(TStopRidingQuick, s_stopRidingQuick, 38705);
+    ENGINE_FUNCTION(s_stopRidingQuick, 38705);
     return s_stopRidingQuick(this, 2);
 }
 
 void Actor::EndRideNow() noexcept
 {
-    using TSetSitSleepState = void(AIProcess*, Actor*, uint32_t aState, uint32_t* apFurniture, int32_t aMarker);
-    using TFinishDismount = void(Actor*);
-    POINTER_SKYRIMSE(TSetSitSleepState, s_setSitSleepState, 39912);
-    POINTER_SKYRIMSE(TFinishDismount, s_finishDismount, 38696);
+    ENGINE_FUNCTION(s_setSitSleepState, 39912);
+    ENGINE_FUNCTION(s_finishDismount, 38696);
     if (currentProcess)
     {
         uint32_t noFurniture = 0; // g_invalidRefHandle
@@ -1023,8 +968,7 @@ void Actor::EndRideNow() noexcept
 
 void Actor::FinishDismount() noexcept
 {
-    using TFinishDismount = void(Actor*);
-    POINTER_SKYRIMSE(TFinishDismount, s_finishDismount, 38696);
+    ENGINE_FUNCTION(s_finishDismount, 38696);
     s_finishDismount(this);
 }
 
@@ -1053,74 +997,64 @@ bool Actor::LiesInRagdoll() const noexcept
 
 bool Actor::IsInRagdollState() const noexcept
 {
-    using TIsInRagdollState = bool(const Actor*);
-    POINTER_SKYRIMSE(TIsInRagdollState, s_isInRagdollState, 37491);
+    ENGINE_FUNCTION(s_isInRagdollState, 37491);
     return s_isInRagdollState.Get()(this);
 }
 
 bool Actor::IsInDeferredKill() const noexcept
 {
-    using TIsInDeferredKill = bool(const Actor*);
-    POINTER_SKYRIMSE(TIsInDeferredKill, s_isInDeferredKill, 38619);
+    ENGINE_FUNCTION(s_isInDeferredKill, 38619);
     return s_isInDeferredKill.Get()(this);
 }
 
 TESFaction* Actor::GetCrimeFaction() const noexcept
 {
-    using TGetCrimeFaction = TESFaction*(const Actor*);
-    POINTER_SKYRIMSE(TGetCrimeFaction, s_getCrimeFaction, 37380);
+    ENGINE_FUNCTION(s_getCrimeFaction, 37380);
     return s_getCrimeFaction.Get()(this);
 }
 
 int32_t Actor::GetFactionReaction(Actor* apOther) const noexcept
 {
-    using TGetFactionReaction = int32_t(const Actor*, Actor*);
-    POINTER_SKYRIMSE(TGetFactionReaction, s_getFactionReaction, 37666);
-    return s_getFactionReaction.Get()(this, apOther);
+    ENGINE_FUNCTION(s_getFactionReaction, 37666);
+    return s_getFactionReaction(const_cast<Actor*>(this), apOther); // the engine takes it non-const, and only reads
 }
 
 bool Actor::IsHostileToActor(Actor* apOther) noexcept
 {
-    using TIsHostileToActor = bool(Actor*, Actor*);
-    POINTER_SKYRIMSE(TIsHostileToActor, s_isHostileToActor, 37537);
+    ENGINE_FUNCTION(s_isHostileToActor, 37537);
     return s_isHostileToActor.Get()(this, apOther);
 }
 
 bool Actor::CanBeKilledBy(Actor* apKiller) noexcept
 {
-    using TCanBeKilledBy = bool(Actor*, Actor*);
-    POINTER_SKYRIMSE(TCanBeKilledBy, s_canBeKilledBy, 37229);
+    ENGINE_FUNCTION(s_canBeKilledBy, 37229);
     return s_canBeKilledBy.Get()(this, apKiller);
 }
 
 bool Actor::EngagingInCombat() noexcept
 {
-    using TEngagingInCombat = bool(Actor*);
-    POINTER_SKYRIMSE(TEngagingInCombat, s_engagingInCombat, 38563);
+    ENGINE_FUNCTION(s_engagingInCombat, 38563);
     return s_engagingInCombat.Get()(this);
 }
 
 bool Actor::HasLineOfSight(TESObjectREFR* apTarget, bool& aUnknown) noexcept
 {
-    using THasLineOfSight = bool(Actor*, TESObjectREFR*, bool&);
-    POINTER_SKYRIMSE(THasLineOfSight, s_hasLineOfSight, 53829);
+    ENGINE_FUNCTION(s_hasLineOfSight, 53829);
     return s_hasLineOfSight.Get()(this, apTarget, aUnknown);
 }
 
 void Actor::StartDeferredKill() noexcept
 {
     // Character::StartDeferredKill (38616), with the papyrus wrapper's argument.
-    using TStartDeferredKill = void(Actor*, bool aScripted);
-    POINTER_SKYRIMSE(TStartDeferredKill, s_startDeferredKill, 38616);
-    (s_startDeferredKill.Get())(this, true);
+    ENGINE_FUNCTION(s_startDeferredKill, 38616);
+    s_startDeferredKill.Get()(this, true);
 }
 
 void Actor::EndDeferredKill() noexcept
 {
     // Actor::EndDeferredKill (38618); a kill it held back is queued (task queue), after any kill made now.
-    using TEndDeferredKill = void(Actor*, bool aScripted);
-    POINTER_SKYRIMSE(TEndDeferredKill, s_endDeferredKill, 38618);
-    (s_endDeferredKill.Get())(this, true);
+    ENGINE_FUNCTION(s_endDeferredKill, 38618);
+    s_endDeferredKill.Get()(this, true);
 }
 
 bool Actor::IsHeldOnGuest() noexcept
@@ -1173,12 +1107,9 @@ void Actor::ApplyHeld3D() noexcept
         return;
     // As Enable (19800): its cell loaded (TES::IsCellLoaded 13308), no 3D, then QueueReference (13057) at the cell's
     // priority (TES::GetCellLoadPriority 13321). A job still out only takes the priority: its Finish calls this again.
-    using TIsCellLoaded = bool(TES*, TESObjectCELL*, bool aAttachedOnly);
-    using TGetCellLoadPriority = uint32_t(TES*, TESObjectCELL*, bool aFromCamera);
-    using TQueueReference = void(void* apQueuedHandles, TESObjectREFR*, uint32_t aPriority, bool aNow);
-    POINTER_SKYRIMSE(TIsCellLoaded, s_isCellLoaded, 13308);
-    POINTER_SKYRIMSE(TGetCellLoadPriority, s_getCellLoadPriority, 13321);
-    POINTER_SKYRIMSE(TQueueReference, s_queueReference, 13057);
+    ENGINE_FUNCTION(s_isCellLoaded, 13308);
+    ENGINE_FUNCTION(s_getCellLoadPriority, 13321);
+    ENGINE_FUNCTION(s_queueReference, 13057);
     POINTER_SKYRIMSE(void*, s_queuedHandles, 400332);
     TES* pTes = TES::Get();
     if (!pTes || !parentCell || IsDeleted() || GetNiNode() || !s_isCellLoaded(pTes, parentCell, false))
@@ -1189,29 +1120,26 @@ void Actor::ApplyHeld3D() noexcept
 bool Actor::IsInKillMove() const noexcept
 {
     // Actor::IsInKillMove (38615): either half of a kill move.
-    using TIsInKillMove = bool(const Actor*);
-    POINTER_SKYRIMSE(TIsInKillMove, s_isInKillMove, 38615);
-    return (s_isInKillMove.Get())(this);
+    ENGINE_FUNCTION(s_isInKillMove, 38615);
+    return s_isInKillMove.Get()(this);
 }
 
 void Actor::EndPairs() noexcept
 {
     // BGSSynchronizedAnimationManager::EndPairsOf 32809; its instances send the halves PairEnd, then PairedStop.
-    using TEndPairsOf = void(void*, const uint32_t*);
-    POINTER_SKYRIMSE(TEndPairsOf, s_endPairsOf, 32809);
+    ENGINE_FUNCTION(s_endPairsOf, 32809);
     POINTER_SKYRIMSE(void*, s_manager, 401100);
     const uint32_t cHandle = GetHandle().handle.iBits;
-    (s_endPairsOf.Get())(*s_manager.Get(), &cHandle);
+    s_endPairsOf.Get()(*s_manager.Get(), &cHandle);
     StopPairClip();
 }
 
 bool Actor::InPair() const noexcept
 {
-    using TIsInInstance = bool(void*, const uint32_t*);
-    POINTER_SKYRIMSE(TIsInInstance, s_isInInstance, 32808);
+    ENGINE_FUNCTION(s_isInInstance, 32808);
     POINTER_SKYRIMSE(void*, s_manager, 401100);
     const uint32_t cHandle = GetHandle().handle.iBits;
-    return *s_manager.Get() && (s_isInInstance.Get())(*s_manager.Get(), &cHandle);
+    return *s_manager.Get() && s_isInInstance.Get()(*s_manager.Get(), &cHandle);
 }
 
 bool Actor::InPairClip() noexcept
@@ -1232,17 +1160,15 @@ void Actor::StopPairClip() noexcept
 
 void Actor::EnterKillMove(Actor* apKiller) noexcept
 {
-    using TEnterKillMove = int64_t(Actor*, Actor*);
-    POINTER_SKYRIMSE(TEnterKillMove, s_enterKillMove, 38613);
-    (s_enterKillMove.Get())(this, apKiller);
+    ENGINE_FUNCTION(s_enterKillMove, 38613);
+    s_enterKillMove.Get()(this, apKiller);
 }
 
 void Actor::EndKillMove() noexcept
 {
     // Character 38614: clears the kill move flag, and kills an actor with a recorded killer.
-    using TEndKillMove = void(Actor*);
-    POINTER_SKYRIMSE(TEndKillMove, s_endKillMove, 38614);
-    (s_endKillMove.Get())(this);
+    ENGINE_FUNCTION(s_endKillMove, 38614);
+    s_endKillMove.Get()(this);
 }
 
 bool Actor::IsHeldByKillMove() const noexcept
@@ -1254,7 +1180,7 @@ bool Actor::IsHeldByKillMove() const noexcept
 void Actor::Kill() noexcept
 {
     // Never this game's player; a player's copy dies as its owner did.
-    ActorExtension* pExtension = GetExtension();
+    const ActorExtension* pExtension = GetExtension();
     if (pExtension->IsLocalPlayer())
         return;
 
@@ -1311,8 +1237,7 @@ bool Actor::PerformPlainly(BGSAction* apAction) noexcept
         return false;
     // Through 38949's own entry, as 42350's Func5 (41557) goes: our hook records and sends it, and its swing ends the
     // yield's blow guard (ReplayState::StartsAttack).
-    using TPerformAction = uint8_t(ActorMediator*, TESActionData*);
-    POINTER_SKYRIMSE(TPerformAction, s_performAction, 38949);
+    ENGINE_FUNCTION(s_performAction, 38949);
     TESActionData actionData(2, this, apAction, nullptr);
     const bool cTaken = s_performAction.Get()(ActorMediator::Get(), &actionData) != 0;
     spdlog::debug("{:X} performs {:X} with no target: '{}' {}", formID, apAction->formID, actionData.eventName.AsAscii(), cTaken ? "taken" : "refused");
@@ -1331,9 +1256,10 @@ bool Actor::KillWithDeathAction(const ActionEvent& acAction) noexcept
     const auto cAttempt = pExtension->LatestAnimation.BeginAttempt();
     pExtension->PoseHeldUntil.store(0, std::memory_order_relaxed);
     EndDeferredKill();
-    g_forceAnimation = true;
-    KillImpl(nullptr, 100.f, true, cRagdoll);
-    g_forceAnimation = false;
+    {
+        const ScopedSet cScope(g_forceAnimation, true);
+        KillImpl(nullptr, 100.f, true, cRagdoll);
+    }
     World::Post(DeathActionReplayedEvent{formID, acAction.Tick});
     return pExtension->LatestAnimation.FinishAttempt(acAction.ActionId, cAttempt);
 }
@@ -1366,8 +1292,7 @@ void Actor::Respawn() noexcept
 
 void Actor::Reanimate() noexcept
 {
-    using TSetReanimated = void(Actor*, bool);
-    POINTER_SKYRIMSE(TSetReanimated, s_setReanimated, 37490);
+    ENGINE_FUNCTION(s_setReanimated, 37490);
     s_setReanimated(this, true);
     actorState.flags2 &= ~ActorState::kGettingUpReanimated;
 }
@@ -1377,7 +1302,7 @@ bool Actor::IsVampireLord() const noexcept
     return race && race->formID == 0x200283A;
 }
 
-extern thread_local bool g_forceAnimation;
+
 
 void Actor::FixVampireLordModel() noexcept
 {
@@ -1386,13 +1311,13 @@ void Actor::FixVampireLordModel() noexcept
         return;
 
     {
-        ScopedInventoryOverride _;
+        const ScopedInventoryOverride _;
         AddObjectToContainer(pObject, nullptr, 1, nullptr);
     }
 
     EquipManager::Get()->Equip(this, pObject, nullptr, 1, nullptr, false, true, false, false);
 
-    g_forceAnimation = true;
+    const ScopedSet cScope(g_forceAnimation, true);
 
     BSFixedString str("isLevitating");
     uint32_t isLevitating = GetAnimationVariableInt(&str);
@@ -1409,14 +1334,13 @@ void Actor::FixVampireLordModel() noexcept
     //BSFixedString weapEquip("WeapEquip");
     //SendAnimationEvent(&weapEquip);
 
-    g_forceAnimation = false;
 }
 
 void Actor::DropOrPickUpObject(const Inventory::Entry& arEntry, NiPoint3* apLocation, NiPoint3* apRotation) noexcept
 {
     ExtraDataList* pExtraData = GetExtraDataFromItem(arEntry);
 
-    uint32_t objectId = ItemForm(arEntry.BaseId);
+    const uint32_t objectId = ItemForm(arEntry.BaseId);
     TESBoundObject* pObject = Cast<TESBoundObject>(TESForm::GetById(objectId));
     if (!pObject)
     {
@@ -1431,18 +1355,20 @@ void Actor::DropOrPickUpObject(const Inventory::Entry& arEntry, NiPoint3* apLoca
 
 uint8_t Actor::GetCombatState() const noexcept
 {
-    using TGetCombatState = uint32_t(Actor*);
-    POINTER_SKYRIMSE(TGetCombatState, s_getCombatState, 38556);
+    ENGINE_FUNCTION(s_getCombatState, 38556);
     return static_cast<uint8_t>(s_getCombatState(const_cast<Actor*>(this)));
 }
 
-static Hooks::Initializer s_actorHooks(
-    []()
+namespace
+{
+Hooks::Initializer s_actorHooks(
+    []
     {
         const HookGate cGate(__FILE__);
-        POINTER_SKYRIMSE(TGetLocation, s_GetActorLocation, 19812);
+        ENGINE_FUNCTION(s_GetActorLocation, 19812);
         FUNC_GetActorLocation = s_GetActorLocation.Get();
-        HOOK_ID(38717, &RealRemoveSpell, HookRemoveSpell);
-        HOOK_ID(40245, &RealCharacterConstructor, HookCharacterConstructor);
-        HOOK_ID(40246, &RealCharacterConstructor2, HookCharacterConstructor2);
+        HOOK_ID(38717, RealRemoveSpell, HookRemoveSpell);
+        HOOK_ID(40245, RealCharacterConstructor, HookCharacterConstructor);
+        HOOK_ID(40246, RealCharacterConstructor2, HookCharacterConstructor2);
     });
+} // namespace

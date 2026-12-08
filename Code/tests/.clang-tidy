@@ -1,0 +1,5 @@
+# Tests and tools (docs/design/lint.md). Left out here:
+# - thread-unsafe C functions: getenv and setenv read and set a run's settings at start, before threads.
+InheritParentConfig: true
+Checks: >
+  -concurrency-mt-unsafe

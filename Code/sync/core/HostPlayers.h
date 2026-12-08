@@ -31,6 +31,7 @@ struct HostPlayers
 
     explicit HostPlayers(HostNetwork& aNetwork) noexcept;
 
+    ~HostPlayers() noexcept = default;
     NO_COPY_MOVE(HostPlayers);
 
     // A game that joined; returns its id in the player list (never reused in a session).
@@ -68,8 +69,6 @@ struct HostPlayers
     void SendToOthers(const NotifyMessage& acMessage, ConnectionId_t aExcluded, Net::EPacketFlags aFlags = Net::kReliable) const noexcept;
     void SendToAll(const NotifyMessage& acMessage) const noexcept { SendToOthers(acMessage, 0); }
     void SendTo(ConnectionId_t aConnection, const NotifyMessage& acMessage) const noexcept;
-    // The host removes a player (never itself: the host is the session).
-    void Kick(uint32_t aPlayerId) noexcept;
 
 private:
     HostNetwork& m_network;

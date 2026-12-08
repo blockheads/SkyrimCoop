@@ -7,6 +7,7 @@
 #include <TESObjectREFR.h>
 #include <VersionDb.h>
 #include <HookSwitch.h>
+#include <Functions/Core.h>
 
 
 namespace
@@ -14,7 +15,7 @@ namespace
 ClipHolds<const void*> s_holds; // by the object's 3D (its fade node)
 
 // BSFadeNode::IsFadedIn (our name, 19384): an object's graph is updated (UpdateAnimationJob 19204) only while it is.
-Hooks::Trampoline<bool(const void* apFadeNode)> RealIsFadedIn;
+Hooks::TrampolineOf<19384> RealIsFadedIn;
 
 bool HookIsFadedIn(const void* apFadeNode)
 {

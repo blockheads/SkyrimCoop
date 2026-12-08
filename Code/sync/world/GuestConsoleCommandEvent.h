@@ -9,6 +9,6 @@
 struct GuestConsoleCommandEvent
 {
     uint32_t TargetActorId{0};
-    GameId TargetObject{};
-    std::string Line{};
+    GameId TargetObject;
+    std::string Line;
 };

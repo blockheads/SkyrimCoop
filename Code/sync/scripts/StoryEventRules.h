@@ -14,7 +14,7 @@
 namespace StoryEventRules
 {
 // A member's type (CommonLibSSE-NG BGSStoryEventMember::DATA_TYPE).
-enum class MemberType : uint32_t
+enum class MemberType : uint32_t // NOLINT(performance-enum-size): the engine's member type field, cast from it
 {
     kReference, // a reference handle, 4 bytes in the raw event
     kForm,      // the others pointers, 8 bytes, 8-aligned
@@ -34,7 +34,7 @@ struct Named
         kObject,     // a world reference
     };
     Kind Is = kNothing;
-    GameId Id{};
+    GameId Id;
 };
 
 // The members this game's event sends the host (BGSStoryEvent's, widened to 64 bits each); none for an event naming
