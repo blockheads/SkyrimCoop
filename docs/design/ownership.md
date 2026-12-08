@@ -144,6 +144,35 @@ Then `MountService` keeps one `Lease` for its ridden mount in place of `m_ridden
 `m_heldRides`, `m_pendingRides`) is not ownership and stays. Proof: GameTests `[mount]`, the duo's `guest-rides-host-horse`
 and the horse scenarios `affected` names.
 
+**Stopped before building (2026-12-07): the two additions are not enough.** Read whole, a ride's claim differs from
+what `Borrow` sends and from what a lease assumes, in ways the two additions do not reach:
+
+1. **Its members.** `Borrow` puts the acting actor first, locked (`ClaimService.cpp`, `Borrow`). A ride claims the
+   horse alone: `HostRides`' rule allows only `Members.size() == 1` and reads `Members[0]` as the horse, as do
+   `HostClaims::OnClaim`'s "the same claim again" and `MountService::OnRideRefused`. Borrowed, every ride is refused.
+2. **Its tick.** A ride's claim carries `Tick` 0 (`MountService::OnMountEvent` never sets it; `PassOn` resets it),
+   and a lease hears its answer by `(Kind, ForId, Tick)` (`LeaseOf`). Two ride leases of one rider cannot be told
+   apart. Case: get off, get back on before the give-back left. The host takes the second ask as the same claim and
+   answers its asker nothing (only `NotifyMount` to the others), so that lease stays pending. The player's ride then
+   ends (the give-back ends it: `NotifyDismount`), the lease is let go pending, and the next ride's `NotifyClaim`
+   reaches this stale lease first. It is held and at once given back: a give-back today's code never sends, with no
+   `DismountRequest`, so the new ride's horse goes back under its rider.
+3. **A repeat.** `Borrow` answers a second ask of a held claim with an ended lease and no message. Today a ride sends
+   it, and the host re-grants (`NotifyMount` to the others).
+4. **Not only the player rides.** `OnMountEvent` claims for every rider this game simulates (the host's NPCs on
+   horses: the hook posts for any local actor, `ActorHooks/Mount.cpp`). `OnDismountEvent` gives each back. One
+   lease for the player's mount leaves the hand-built `ClaimRequest` and the `GiveBack` in place for NPCs. A lease for
+   each rider is allowed, but it meets 1-3 the same way.
+5. **Ended by the host's word.** A ride the host ends while the claim is still held (`HostRides::Removed` /
+   `PlayerLeft`: `NotifyDismount` before `Release`'s give-back) clears `m_riddenMount` and sends nothing. Letting a
+   held lease go there sends a give-back.
+
+So mounts need, beyond `Adopt` and `Return(before)`: a `Borrow` that claims the targets alone (1); a way to answer a
+ride the host takes as the same claim, or claim ticks that tell rides apart, which is a wire change (2, 3); and a
+lease let go with no give-back (5). That is not one small addition, so none was built. The smallest proposal is to
+keep rides off `Lease`. Their claim is a one-member hold with the host's own repeat and pass-on rules, and
+`ClaimService::GiveBack` (which a ride uses once) already says it plainly. `KillMoveService` stays the lease's model.
+
 ### 5. The engine's hooks (97 tests in 38 files: 34 branch, 25 in bridges, 21 gate a copy, 14 a rule's input)
 After the hook migration (the `Detour` work) has landed. Engine tokens are the engine's own, since they hold the actor:
 
@@ -244,4 +273,3 @@ A gate step in `scripts/check.sh` (a script beside `check_layout.py`, no marker 
 - Each inventory's own list (their last sections): the sync one read no engine callers and not the fake; the engine
   one did not check in IDA whether its about 20 unchecked actor hooks can get null.
 - How long the flag and the components differ around spawn and `OnActorAdded`.
-- Whether `Lease::Adopt` and `Return(before)` are enough for mounts: read `MountService` whole before phase 4.
