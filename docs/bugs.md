@@ -80,7 +80,6 @@ every other section needs the duo.
 - [No kill move on a giant, sabre cat or bear](#no-kill-move-on-a-giant-sabre-cat-or-bear): small
 - [A victim the host removes while the guest holds it stays on the guest](#a-victim-the-host-removes-while-the-guest-holds-it-stays-on-the-guest): small
 - [A kill move held past its blow](#a-kill-move-held-past-its-blow): small
-- [A claimed kill's victim holds its pose for the host's replay](#a-claimed-kills-victim-holds-its-pose-for-the-hosts-replay): small
 - [Sync points asked for over and over](#sync-points-asked-for-over-and-over): medium
 
 **Found by the full run of 2026-11-16**
@@ -794,19 +793,6 @@ both symptoms are back, on both builds alike.
 Agent task: read whether `H2HBodySlam` sends a `KillActor` in vanilla (`kill_move_ragdoll` with `alone`); then why a
 dead victim's ragdoll stays awake (`RagdollTrace` on `H2HKneeThrow`), and whether a loaded machine delays the guest's
 death past its `KillActor`.
-
-### A claimed kill's victim holds its pose for the host's replay
-
-On the game of a guest that kills a host NPC with a kill move, the victim holds its clip's last pose 0.08 to 0.35 s
-after the blow before it drops (26 kill moves, 2026-11-22, `kill_move_on`; 1.5 s and more before that day's two fixes,
-`docs/re/systems/kill-moves.md`, "The claimer's victim waits for the host's word"). The death is the host's, and
-the host's game kills at its own replay's `KillActor` (`HostTakeBacks`), which runs that far behind the guest's clip.
-
-Agent task: decide whose ragdoll starts first. The host killing at the give-back (before its own replay's blow) or
-the claimer dropping its victim at its own `KillActor` both start one game's ragdoll ahead of the other's frames;
-measure the pull that gives a copy (`RagdollTrace`) before choosing.
-
-Size: small. Needs: the duo.
 
 ### Sync points asked for over and over
 
