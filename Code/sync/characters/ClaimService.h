@@ -28,17 +28,18 @@ struct ClaimService
 
     ~ClaimService() noexcept;
 
-    // Proof this game simulates the actor now (its own, or taken by a claim).
-    // acFor's action on aTargets has begun: claims them from the host. Keep the lease; letting it go gives them back.
+    // acFor's action on aTargets has begun: claims exactly them from the host. Keep the lease; letting it go gives them
+    // back. Ended at once with no session, or for a repeat of a live lease (same kind, actor and targets).
     [[nodiscard]] Lease Borrow(uint8_t aKind, const OwnedActor& acFor, uint64_t aTick, std::vector<Lease::Target> aTargets) noexcept;
+    // A claim the host granted for acFor that this game did not ask for (a passenger handed the reins), or an ended lease.
+    [[nodiscard]] Lease Adopt(uint8_t aKind, const OwnedActor& acFor) noexcept;
 
-    // This game holds the actor (session id) through a claim, from its NotifyClaim to its give-back.
-    [[nodiscard]] bool Holds(uint32_t aSessionId) const noexcept;
+private:
     // Gives it back at the next update after its next recorded graph update (aNow: at once), its ops first, then
     // aBefore (the feature's own message). Killed: aKilled, or a kill its hold counted by then.
     void GiveBack(uint32_t aSessionId, bool aKilled, bool aNow, std::function<void()> aBefore = {}) noexcept;
-
-private:
+    // acFor's session id, if it is this game's actor in the session.
+    [[nodiscard]] std::optional<uint32_t> ForId(const OwnedActor& acFor) const noexcept;
     void OnClaim(const NotifyClaim& acMessage) noexcept;
     void OnRefused(const NotifyClaimRefused& acMessage) noexcept;
     void TakeMember(const Payloads::ClaimMember& acMember, const NotifyClaim& acClaim) noexcept;

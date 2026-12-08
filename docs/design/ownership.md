@@ -2,7 +2,8 @@
 
 The plan (2026-12-07), written to be implemented one PR at a time by an agent that follows it literally. Built and
 proven: the lease for kill moves, and both tokens made by the bridge (phases 1 and 2) (GameTests `[kill-move]`, the duo's `kill-moves-cross`,
-`kill-move-drops-at-blow`, `kill-moves-by-weapon`). Everything else here is not built.
+`kill-move-drops-at-blow`, `kill-moves-by-weapon`). Built, GameTests only so far: rides on the lease (phase 4).
+Everything else here is not built.
 
 The numbers and tables come from two inventories read by agents, not re-checked line by line:
 [`ownership-inventory-sync.md`](ownership-inventory-sync.md) (every port method and check site in `Code/sync`) and
@@ -131,47 +132,31 @@ In this order; each row is one PR. "Adds a test" lists decision 7's sites.
 - Not in phase 3: `IFormBridge` (16 acting methods, where items' acting calls live). Its own PR after 3i, by the same
   recipe, once its methods are classified (the inventory skipped it).
 
-### 4. Mounts on `Lease`
-After phase 3, and not while a mount flake is open in `docs/bugs.md`. `Lease` needs two additions first, each with a
-`UnitTests` case:
-- **A lease this game did not ask for** (a passenger handed the reins, `HostClaims::PassOn`): `ClaimService::Adopt(kind,
-  forId)` returns a held lease for a claim heard with this game's actor as `ForId` and no pending lease.
-- **A give-back that sends the feature's own message first and waits for the graph's next update** (today's
-  `GiveBack(id, false, false, before)`): `Lease::Return(std::function<void()> aBefore)`.
+### 4. Mounts on `Lease` (built 2026-12-07, second try)
+One ownership pattern for both kinds: `Lease` is the guard over a claim (asked, held, refused, given back, or ended by
+the host), and a feature keeps one per action. The first try stopped on five ways a ride did not fit; each became a
+general change to `Lease` or the host's claim rules, with no new message or field:
 
-Then `MountService` keeps one `Lease` for its ridden mount in place of `m_riddenMount` plus its hand-built
-`ClaimRequest` (`MountService.cpp:180`) and its `GiveBack` call (`:450`). Its other state (`m_drivers`, `m_partyMounts`,
-`m_heldRides`, `m_pendingRides`) is not ownership and stays. Proof: GameTests `[mount]`, the duo's `guest-rides-host-horse`
-and the horse scenarios `affected` names.
+```
+ClaimService::Borrow(kind, owned actor, tick, targets) -> Lease   claims exactly targets (a kill move names its
+                                                                   attacker, locked; a ride its horse alone)
+ClaimService::Adopt(kind, owned actor) -> Lease                   a grant this game did not ask for (handed the reins)
+lease.GetState() / Refusal() / Taken() / Killed(bool)             as before
+drop the lease                                                    give its members back (as before)
+std::move(lease).Return(before)                                   the same, the feature's message sent first
+std::move(lease).Forget()                                         the host ended the hold: nothing sent
+```
 
-**Stopped before building (2026-12-07): the two additions are not enough.** Read whole, a ride's claim differs from
-what `Borrow` sends and from what a lease assumes, in ways the two additions do not reach:
-
-1. **Its members.** `Borrow` puts the acting actor first, locked (`ClaimService.cpp`, `Borrow`). A ride claims the
-   horse alone: `HostRides`' rule allows only `Members.size() == 1` and reads `Members[0]` as the horse, as do
-   `HostClaims::OnClaim`'s "the same claim again" and `MountService::OnRideRefused`. Borrowed, every ride is refused.
-2. **Its tick.** A ride's claim carries `Tick` 0 (`MountService::OnMountEvent` never sets it; `PassOn` resets it),
-   and a lease hears its answer by `(Kind, ForId, Tick)` (`LeaseOf`). Two ride leases of one rider cannot be told
-   apart. Case: get off, get back on before the give-back left. The host takes the second ask as the same claim and
-   answers its asker nothing (only `NotifyMount` to the others), so that lease stays pending. The player's ride then
-   ends (the give-back ends it: `NotifyDismount`), the lease is let go pending, and the next ride's `NotifyClaim`
-   reaches this stale lease first. It is held and at once given back: a give-back today's code never sends, with no
-   `DismountRequest`, so the new ride's horse goes back under its rider.
-3. **A repeat.** `Borrow` answers a second ask of a held claim with an ended lease and no message. Today a ride sends
-   it, and the host re-grants (`NotifyMount` to the others).
-4. **Not only the player rides.** `OnMountEvent` claims for every rider this game simulates (the host's NPCs on
-   horses: the hook posts for any local actor, `ActorHooks/Mount.cpp`). `OnDismountEvent` gives each back. One
-   lease for the player's mount leaves the hand-built `ClaimRequest` and the `GiveBack` in place for NPCs. A lease for
-   each rider is allowed, but it meets 1-3 the same way.
-5. **Ended by the host's word.** A ride the host ends while the claim is still held (`HostRides::Removed` /
-   `PlayerLeft`: `NotifyDismount` before `Release`'s give-back) clears `m_riddenMount` and sends nothing. Letting a
-   held lease go there sends a give-back.
-
-So mounts need, beyond `Adopt` and `Return(before)`: a `Borrow` that claims the targets alone (1); a way to answer a
-ride the host takes as the same claim, or claim ticks that tell rides apart, which is a wire change (2, 3); and a
-lease let go with no give-back (5). That is not one small addition, so none was built. The smallest proposal is to
-keep rides off `Lease`. Their claim is a one-member hold with the host's own repeat and pass-on rules, and
-`ClaimService::GiveBack` (which a ride uses once) already says it plainly. `KillMoveService` stays the lease's model.
+- Ticks: a ride's claim carries its get-on's tick (was 0); `HostClaims::PassOn` keeps the claim's tick (was 0).
+- The host's "same claim again" re-grant is gone: a live lease is never asked twice (`Borrow`'s repeat rule), and an
+  ask while the last one is still held or going back is refused (`kHeld`), as one on its way back already was.
+- A lease whose member the host passed to another game's claim ends (a driver handing over).
+- `MountService` keeps one lease per rider it simulates (`m_rides`: the player and the host's NPC riders), in place of
+  `m_riddenMount`, its hand-built `ClaimRequest`, its `GiveBack` call and `OnRideRefused`. A refused or ended ride
+  leaves at the frame's end (`RunRides`). `m_drivers`, `m_partyMounts`, `m_heldRides`, `m_pendingRides` are not
+  ownership and stay. `ClaimService::Holds` went; `GiveBack` is private.
+- Tests: `[lease]` (exact targets, a re-ask answered, `Return(before)`, `Forget`), `[mounts][lease]` (back on the horse
+  before it went back: refused, then rides again), the handover flows (`Adopt`).
 
 ### 5. The engine's hooks (97 tests in 38 files: 34 branch, 25 in bridges, 21 gate a copy, 14 a rule's input)
 After the hook migration (the `Detour` work) has landed. Engine tokens are the engine's own, since they hold the actor:
