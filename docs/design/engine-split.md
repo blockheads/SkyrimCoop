@@ -411,6 +411,16 @@ Where each current folder goes:
 
 ## The PRs
 
+**Decided 2026-12-08: two PRs, not twelve.** The steps below stay as the list of work; they land as:
+
+- **A, untangle:** steps 1-5 and 7 in one PR (step 4 in full: our methods come off the engine structs). Edits only,
+  no file moves.
+- **B, split and move:** steps 6 and 8-10 by script, with the rule and docs (11, 12). Moves only, reviewed as a
+  rename.
+
+Both come after the hook conversion. `scripts/check.sh` gates each; the duo runs once at the final gate. The open
+questions below take their recommendations unless the user says otherwise.
+
 Each PR builds and passes `scripts/check.sh` alone. Pure moves are separate from changes. All of them come after
 #253 and the conversion of every hook. That conversion helps: `Real` becomes a protected static on each hook's
 struct, so the wrappers that call a trampoline (kind 2) stop compiling and must move into their hook. Expect that
