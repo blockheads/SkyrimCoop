@@ -25,7 +25,6 @@ SubtitleManager* SubtitleManager::Get() noexcept
 namespace
 {
 Hooks::TrampolineOf<52626> RealShowSubtitle;
-
 void HookShowSubtitle(SubtitleManager* apThis, TESObjectREFR* apSpeaker, const char* apSubtitleText, bool aForceDisplay)
 {
     // spdlog::debug("Subtitle for actor {:X} (bool {}):\n\t{}", apSpeaker ? apSpeaker->formID : 0, aForceDisplay, apSubtitleText);

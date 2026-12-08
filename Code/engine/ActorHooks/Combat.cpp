@@ -33,7 +33,6 @@ struct DoDamage
 };
 
 Hooks::TrampolineOf<37335> RealDamageActor;
-
 bool HookDamageActor(Actor* apThis, float aDamage, Actor* apHitter, bool aDontAdjustDifficulty)
 {
     if (apHitter)
@@ -65,7 +64,6 @@ struct DealDamage
 };
 
 Hooks::TrampolineOf<38627> RealDealDamage;
-
 void HookDealDamage(Actor* apAttacker, Actor* apTarget, void* apArrow, bool aLeftHand)
 {
     if (HitRules::RideTogether(apTarget, apAttacker))
@@ -95,7 +93,6 @@ struct HealHealth
 };
 
 Hooks::TrampolineOf<35086> RealApplyActorEffect;
-
 void HookApplyActorEffect(ActiveEffect* apThis, Actor* apTarget, float aEffectValue, unsigned int unk1)
 {
     const auto* pValueModEffect = Cast<ValueModifierEffect>(apThis);
@@ -110,7 +107,6 @@ void HookApplyActorEffect(ActiveEffect* apThis, Actor* apTarget, float aEffectVa
 // frame. Copies take these values from their owner, so they never regenerate. (Upstream hooked 37448,
 // Actor::GetSubmergedLevel, here since its 2021 AE port; see docs/re/systems/actor-values.md.)
 Hooks::TrampolineOf<38459> RealRegenerateActorValue;
-
 void HookRegenerateActorValue(Actor* apThis, int32_t aActorValue, float aDelta)
 {
     if (apThis->GetExtension()->IsCopy())

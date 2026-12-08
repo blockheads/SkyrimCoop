@@ -24,7 +24,6 @@
 namespace
 {
 Hooks::TrampolineOf<19708> RealAddInventoryItem;
-
 void HookAddInventoryItem(TESObjectREFR* apThis, TESBoundObject* apItem, ExtraDataList* apExtraData, int32_t aCount, TESObjectREFR* apOldOwner)
 {
     if (!ScopedInventoryOverride::IsOverriden())
@@ -100,7 +99,6 @@ bool ProposeContainerTransfer(const TESObjectREFR* apSource, const TESObjectREFR
 }
 
 Hooks::TrampolineOf<19689> RealRemoveInventoryItem;
-
 BSPointerHandle<TESObjectREFR>*
 HookRemoveInventoryItem(TESObjectREFR* apThis, BSPointerHandle<TESObjectREFR>* apResult, TESBoundObject* apItem, int32_t aCount, ITEM_REMOVE_REASON aReason, ExtraDataList* apExtraList, TESObjectREFR* apMoveToRef, const NiPoint3* apDropLoc, const NiPoint3* apRotate)
 {
@@ -150,7 +148,6 @@ thread_local FreedWornList s_freedWornList;
 // RemoveItem's unequip of a worn stack for an owner with no process (19694): it may free the stack's list (16067)
 // and always answers 1. The freed list is remembered for the RemoveItem that follows.
 Hooks::TrampolineOf<19694> RealUnequipForRemove;
-
 bool HookUnequipForRemove(TESObjectREFR* apThis, TESBoundObject* apItem, uint32_t aCount, ExtraDataList* apList)
 {
     const bool cResult = RealUnequipForRemove(apThis, apItem, aCount, apList);
@@ -168,7 +165,6 @@ bool HookUnequipForRemove(TESObjectREFR* apThis, TESBoundObject* apItem, uint32_
 // fine's gold, PayGoldToContainer 37511; a trapped soul's gem): sent as that one is.
 // InventoryChanges::RemoveItem (16059, CommonLibSSE-NG): apRef is the inventory's owner, apDropLoc a reference.
 Hooks::TrampolineOf<16059> RealRemoveFromInventory;
-
 BSPointerHandle<TESObjectREFR>* HookRemoveFromInventory(ExtraContainerChanges::Data* apThis, BSPointerHandle<TESObjectREFR>* apResult, TESObjectREFR* apRef, TESBoundObject* apItem,
                                                         int32_t aCount, ITEM_REMOVE_REASON aReason, ExtraDataList* apExtraList, TESObjectREFR* apMoveToRef, const NiPoint3* apDropLoc,
                                                         TESObjectREFR* apDropRef)
@@ -201,7 +197,6 @@ BSPointerHandle<TESObjectREFR>* HookRemoveFromInventory(ExtraContainerChanges::D
 std::atomic<bool> s_picksLeveledBases{true};
 
 Hooks::TrampolineOf<20232> RealPickLeveledBase;
-
 void* HookPickLeveledBase(TESObjectREFR* apThis)
 {
     if (!s_picksLeveledBases.load(std::memory_order_relaxed))
@@ -225,14 +220,12 @@ template <class TCall> auto ImprovesStack(ExtraContainerChanges::Data* apChanges
 }
 
 Hooks::TrampolineOf<16145> RealTemper;
-
 void* HookTemper(ExtraContainerChanges::Data* apChanges, TESBoundObject* apObject, ExtraDataList* apExtra, float aHealth)
 {
     return ImprovesStack(apChanges, apObject, [&] { return RealTemper(apChanges, apObject, apExtra, aHealth); });
 }
 
 Hooks::TrampolineOf<16146> RealEnchantObject;
-
 ExtraDataList* HookEnchantObject(ExtraContainerChanges::Data* apChanges, TESBoundObject* apObject, ExtraDataList* apExtra,
                                         EnchantmentItem* apEnchantment, uint16_t aCharge)
 {

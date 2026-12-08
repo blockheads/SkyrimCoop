@@ -16,7 +16,6 @@ void LeaveSession() noexcept
 
 // FadeThenMainMenuCallback::Run (53290 / 55646): sets Main's return-to-menu flag before world teardown.
 Hooks::TrampolineOf<53290> RealMenuQuit;
-
 void HookMenuQuit(void* apCallback)
 {
     LeaveSession();
@@ -24,7 +23,6 @@ void HookMenuQuit(void* apCallback)
 }
 
 Hooks::TrampolineOf<55646> RealScriptQuit;
-
 void HookScriptQuit(void* apCallback)
 {
     LeaveSession();

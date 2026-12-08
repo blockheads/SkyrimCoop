@@ -89,7 +89,6 @@ void Record(std::vector<PlayerHands::Push>& aInto, const hkpRigidBody& acBody, c
 // bhkCharProxyController::objectInteractionCallback (79133, vfunc 5): the engine's scaling (by layer and mass) fills
 // the result.
 Hooks::TrampolineOf<79133> RealObjectInteraction;
-
 void HookObjectInteraction(void* apThis, void* apProxy, const InteractionEvent* apEvent, InteractionResult* apResult)
 {
     RealObjectInteraction(apThis, apProxy, apEvent, apResult);
@@ -112,7 +111,6 @@ void HookObjectInteraction(void* apThis, void* apProxy, const InteractionEvent* 
 // Actor::CalculateCurrentHitTargetForWeaponSwing (38628): the swing's shape cast; a dynamic body it meets gets a point
 // impulse (docs/re/systems/physics.md, "A swing's hit").
 Hooks::TrampolineOf<38628> RealWeaponSwing;
-
 void* HookWeaponSwing(void* apActor)
 {
     const ScopedSet<const void*> cSwinger(s_swinger, apActor);

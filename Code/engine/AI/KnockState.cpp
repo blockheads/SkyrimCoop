@@ -12,7 +12,6 @@
 namespace
 {
 Hooks::TrampolineOf<39896> RealUpdateKnockState;
-
 void HookUpdateKnockState(AIProcess* apProcess, Actor* apActor)
 {
     const auto* pExtension = apActor->GetExtension();

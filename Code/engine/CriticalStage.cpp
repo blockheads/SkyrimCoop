@@ -31,7 +31,6 @@ void KeepBodyHidden(PlayerCharacter& aPlayer) noexcept
 
 // PlayerCharacter::ShowFirstPersonRoot (40476): the camera's switch of the two roots' kHidden.
 Hooks::TrampolineOf<40476> RealShowFirstPersonRoot;
-
 void HookShowFirstPersonRoot(PlayerCharacter* apPlayer, bool aFirstPerson)
 {
     RealShowFirstPersonRoot(apPlayer, aFirstPerson);
@@ -43,7 +42,6 @@ void HookShowFirstPersonRoot(PlayerCharacter* apPlayer, bool aFirstPerson)
 
 // Actor::SetCriticalStage (37615): the Papyrus native's and the console's; the ash pile scripts reach it on death.
 Hooks::TrampolineOf<37615> RealSetCriticalStage;
-
 void HookSetCriticalStage(Actor* apActor, uint32_t aStage)
 {
     const bool cPlayer = apActor == PlayerCharacter::Get();
@@ -63,7 +61,6 @@ void HookSetCriticalStage(Actor* apActor, uint32_t aStage)
 
 // Papyrus Actor.AttachAshPile (54655): queues the functor that places the pile at the actor.
 Hooks::TrampolineOf<54655> RealAttachAshPile;
-
 void HookAttachAshPile(void* apVm, uint32_t aStackId, Actor* apActor, TESForm* apPile)
 {
     if (!CriticalStage::TakesAshPile(apActor && apActor == PlayerCharacter::Get()))

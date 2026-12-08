@@ -21,7 +21,6 @@ bool SaveLoading() noexcept
 
 // ExtraAliasInstanceArray::FinishLoadGame (12728): clears each alias whose quest no longer holds the reference.
 Hooks::TrampolineOf<12728> RealFinishLoadGame;
-
 void HookFinishLoadGame(ExtraAliasInstanceArray* apArray, void* apReference)
 {
     s_walks.Begin();
@@ -38,7 +37,6 @@ void HookFinishLoadGame(ExtraAliasInstanceArray* apArray, void* apReference)
 
 // ExtraDataList::RemoveAliasInstance (12047): 12719 on the list's array, then frees the array if emptied.
 Hooks::TrampolineOf<12047> RealRemoveAliasInstance;
-
 void HookRemoveAliasInstance(ExtraDataList* apList, void* apAlias)
 {
     if (!apList || !s_walks.Defers(apList))

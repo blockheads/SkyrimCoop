@@ -19,7 +19,6 @@ namespace
 // TESObjectREFR::Load3D (19727; Actor::Load3D 37177 calls it first): a guest's own NPC gets none until the host
 // spawns its copy, as a disabled reference (GuestNpcs, actor-ai-and-copies.md). Runs on the loader threads too.
 Hooks::TrampolineOf<19727> RealLoad3D;
-
 NiAVObject* HookLoad3D(TESObjectREFR* apThis, bool aBackground)
 {
     if (GuestNpcs::Session() && apThis->formType == Actor::Type && static_cast<Actor*>(apThis)->RefuseHeld3D())
@@ -36,7 +35,6 @@ __declspec(noinline) static void EndHeldLoad(uint32_t aHandle)
 }
 
 Hooks::TrampolineOf<13022> RealFinishLoad3D;
-
 uint64_t HookFinishLoad3D(QueuedReference* apThis)
 {
     const uint32_t cHandle = apThis->refHandle;
@@ -46,7 +44,6 @@ uint64_t HookFinishLoad3D(QueuedReference* apThis)
 }
 
 Hooks::TrampolineOf<13023> RealEndLoad3D;
-
 uint64_t HookEndLoad3D(QueuedReference* apThis)
 {
     const uint32_t cHandle = apThis->refHandle;

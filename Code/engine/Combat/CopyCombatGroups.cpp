@@ -111,7 +111,6 @@ std::vector<uint32_t> TargetsOf(CombatGroup& aGroup) noexcept
 }
 
 Hooks::TrampolineOf<46873> RealStartCombatGroup;
-
 void MatchTargets(Actor& aCopy, CombatGroup& aGroup, const std::vector<uint32_t>& acOwnerTargets) noexcept
 {
     const auto cChanges = CopyCombat::Diff(TargetsOf(aGroup), acOwnerTargets);
@@ -143,7 +142,6 @@ CombatController* HookStartCombatGroup(CombatManager* apManager, Actor* apActor,
 }
 
 Hooks::TrampolineOf<46874> RealJoinCombatGroup;
-
 CombatController* HookJoinCombatGroup(CombatManager* apManager, Actor* apActor, CombatGroup* apGroup)
 {
     if (!CopyCombat::MayStart(apActor->GetExtension()->IsCopy(), s_holding))
@@ -157,7 +155,6 @@ CombatController* HookJoinCombatGroup(CombatManager* apManager, Actor* apActor, 
 // Actor::UpdateCombat (38565, CommonLib void UpdateCombat()): the deciders are not run for a copy; its guard and its
 // tail, UpdateCombatSearchState (37273: +0x104, kSearchingInCombat), are.
 Hooks::TrampolineOf<38565> RealUpdateCombat;
-
 void HookUpdateCombat(Actor* apActor)
 {
     if (!apActor->GetExtension()->IsCopy())
@@ -171,7 +168,6 @@ void HookUpdateCombat(Actor* apActor)
 // Actor::StopCombat (38566, vfunc 0xE5). The engine drops a copy's held fight on a warp that resets its AI (37313's
 // task 43): the copy's owner's state is put on it again.
 Hooks::TrampolineOf<38566> RealStopCombat;
-
 void HookStopCombat(Actor* apActor)
 {
     const bool cHeld = !s_holding && apActor->pCombatController && apActor->GetExtension()->IsCopy() &&

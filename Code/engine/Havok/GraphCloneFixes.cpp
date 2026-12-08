@@ -9,7 +9,6 @@
 namespace
 {
 Hooks::TrampolineOf<59723> RealCopyForClone;
-
 hkbEventsFromRangeModifier* HookCopyForClone(hkbEventsFromRangeModifier* apClone, const hkbEventsFromRangeModifier* apTemplate)
 {
     hkbEventsFromRangeModifier* pClone = RealCopyForClone(apClone, apTemplate);

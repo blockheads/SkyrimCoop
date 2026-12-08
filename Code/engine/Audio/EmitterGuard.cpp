@@ -14,7 +14,6 @@ std::atomic<bool> s_warned{false}; // a non-finite position was logged
 
 // BSXAudio2GameSound::SetEmitterPositionImpl (68007, vfunc 0x0F): 67707 passes the followed node's live translation.
 Hooks::TrampolineOf<68007> RealSetEmitterPosition;
-
 void HookSetEmitterPosition(BSXAudio2GameSound* apSound, const NiPoint3* apPosition)
 {
     if (!apPosition)

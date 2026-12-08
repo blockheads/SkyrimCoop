@@ -22,7 +22,6 @@ thread_local bool t_fromRequest = false;
 // The VM's sink on TESTrapHitEvent (53999): OnTrapHitStart, OnTrapHitStop, OnTrapHit on the trap's scripts. Raised in
 // the physics step.
 Hooks::TrampolineOf<53999> RealTrapHitSink;
-
 uint32_t HookTrapHitSink(void* apThis, const TESTrapHitEvent* apEvent, void* apSource)
 {
     Actor* pTarget = apEvent ? Cast<Actor>(apEvent->target) : nullptr;
@@ -53,7 +52,6 @@ uint32_t HookTrapHitSink(void* apThis, const TESTrapHitEvent* apEvent, void* apS
 
 // Actor::DoTrap1 (37509, TESObjectREFR vfunc 0x58, void): a script's ProcessTrapHit on the actor.
 Hooks::TrampolineOf<37509> RealDoTrap;
-
 void HookDoTrap(Actor* apThis, TrapData& arData)
 {
     World& world = World::Get();

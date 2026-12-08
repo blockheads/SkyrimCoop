@@ -17,7 +17,6 @@
 namespace
 {
 Hooks::TrampolineOf<19790> RealSetPosition;
-
 char HookSetPosition(Actor* apThis, NiPoint3& aPosition)
 {
     const auto pExtension = apThis->GetExtension();
@@ -61,7 +60,6 @@ char HookSetPosition(Actor* apThis, NiPoint3& aPosition)
 // ragdoll kept on it (its controller, SetRotationZ, SetPosition). A copy lying in its ragdoll is let through, as its
 // owner is: moved anywhere else in the frame, its skeleton shows its old pose at the new place (physics-sync.md).
 Hooks::TrampolineOf<37996> RealTransformDelta;
-
 uint32_t HookTransformDelta(void* apSink, const void* apEvent, void* apSource)
 {
     auto* pActor = reinterpret_cast<Actor*>(static_cast<uint8_t*>(apSink) - offsetof(Actor, tdEvent));
@@ -74,7 +72,6 @@ uint32_t HookTransformDelta(void* apSink, const void* apEvent, void* apSource)
 }
 
 Hooks::TrampolineOf<37313> RealForceState;
-
 void HookForceState(Actor* apThis, const NiPoint3& acPosition, float aX, float aZ, TESObjectCELL* apCell, TESWorldSpace* apWorldSpace, bool aUnkBool)
 {
     /*const auto pNpc = Cast<TESNPC>(apThis->baseForm);
@@ -113,7 +110,6 @@ __declspec(noinline) static void StepCopy(Actor* apThis, const ActorExtension* a
 // Actor::ApplyMovement (37356): a copy runs none of its decisions, only its engine's step onto its owner's place
 // (Actor::Move, so its capsule collides and pushes: docs/re/systems/actor-movement.md).
 Hooks::TrampolineOf<37356> RealApplyMovement;
-
 void HookApplyMovement(Actor* apThis, float aDelta)
 {
     auto* pExtension = apThis->GetExtension();
@@ -184,7 +180,6 @@ __declspec(noinline) void UpdateCopyAI(Actor* apThis)
 // Character::UpdateAI (37347). Copies skip it but run its body upkeep (UpdateCopyAI)
 // (docs/re/systems/actor-ai-and-copies.md).
 Hooks::TrampolineOf<37347> RealUpdateAI;
-
 void HookUpdateAI(Actor* apThis, float aDelta)
 {
     if (apThis->GetExtension()->IsCopy())

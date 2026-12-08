@@ -30,7 +30,6 @@ void CountLaunch(const Projectile* apProjectile, const char* acpSuffix) noexcept
 }
 
 Hooks::TrampolineOf<44108> RealLaunch;
-
 BSPointerHandle<Projectile>* HookLaunch(BSPointerHandle<Projectile>* apThis, Projectile::LaunchData& arData)
 {
     // An actor's concentration spell goes by the cast sync (its copy casts it); the rest, an object's stream of flames
@@ -99,7 +98,6 @@ thread_local bool t_worldImpact = false;
 // Projectile::HandleHits (44204, vfunc 0xBE of every projectile type): its step's cast hits, in order. A weapon's
 // enchantment is cast in HandleRefImpact (44205) by the hit actor's own caster; shot by no actor, that is the world's.
 Hooks::TrampolineOf<44204> RealImpact;
-
 bool HookImpact(Projectile* apThis, void* apHit)
 {
     Actor* pShooter = Cast<Actor>(TESObjectREFR::GetByHandle(apThis->hShooter));

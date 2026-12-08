@@ -95,7 +95,6 @@ std::atomic<uint32_t> s_users{0};
 // CombatController::SetTarget (33235), from Actor::UpdateCombat: writes Actor::currentCombatTarget (+0x104). A
 // switch inside a fight sends no TESCombatEvent (that is a combat state change).
 Hooks::TrampolineOf<33235> RealSetCombatTarget;
-
 void HookSetCombatTarget(CombatController* apController, Actor* apTarget)
 {
     RealSetCombatTarget(apController, apTarget);
@@ -109,7 +108,6 @@ std::vector<uint32_t> s_foes;
 // PlayerCharacter::UpdateInCombat (41238) recounts the player's in-combat flag each update; no event says it changed,
 // nor that the groups targeting it did (its copy's fight without a group of its own: CopyCombat::PlayerGroup).
 Hooks::TrampolineOf<41238> RealUpdatePlayerInCombat;
-
 void HookUpdatePlayerInCombat(PlayerCharacter* apPlayer, float aDelta)
 {
     const bool cWas = apPlayer->IsFlaggedInCombat();
@@ -146,7 +144,6 @@ __declspec(noinline) static void RaiseTargetChanges(CombatGroup* apGroup)
 // CombatGroup's update (44703): a target change marks each member changed; a group of copies holds its owners' fight
 // and is not updated (combat-targets.md, "A copy's combat").
 Hooks::TrampolineOf<44703> RealUpdateCombatGroup;
-
 void HookUpdateCombatGroup(CombatGroup* apGroup)
 {
     const WorldGate::Reader cWorld;
@@ -163,7 +160,6 @@ thread_local bool s_copyTracking = false;
 // Actor__GetFreshDetectionStateOf (37758): the actor's fresh detection state of a target, null with none.
 // ProcessTracking asks it of this game's player and drops the look when it is not detected.
 Hooks::TrampolineOf<37758> RealDetectionStateOf;
-
 CrimeEngine::DetectionState* HookDetectionStateOf(Actor* apActor, Actor* apTarget, uint32_t aPriority)
 {
     if (!DetectionRules::HeadTrackAsksDetection(s_copyTracking))
@@ -175,7 +171,6 @@ CrimeEngine::DetectionState* HookDetectionStateOf(Actor* apActor, Actor* apTarge
 // highest set headtrack slot. The AI, packages and scripts set the slots (HighProcessData::SetHeadtrackTarget 39783)
 // without an event: an owner's change is noticed here. A copy runs no AI: its owner's slots are put in first.
 Hooks::TrampolineOf<38009> RealProcessTracking;
-
 void HookProcessTracking(Actor* apActor, float aDelta, NiAVObject* apObject)
 {
     HighProcessData* pHigh = apActor->currentProcess ? apActor->currentProcess->highProcess : nullptr;
@@ -205,7 +200,6 @@ void HookProcessTracking(Actor* apActor, float aDelta, NiAVObject* apObject)
 
 // AIProcess::SetCommandingActor (39950): fired when Reanimate/Summon assigns or clears an actor's commander live.
 Hooks::TrampolineOf<39950> RealSetCommandingActor;
-
 int HookSetCommandingActor(AIProcess* apThis, uint32_t* apCommanderHandle, Actor* apActor, void* apEffect)
 {
     const int cResult = RealSetCommandingActor(apThis, apCommanderHandle, apActor, apEffect);

@@ -59,7 +59,6 @@ bool Killable(void* apSubject, void* apTarget) noexcept
 // (TESConditionItem::IsTrue 29924). ShouldAttackKill 21744: param1 the target, 1.0 when
 // Actor::WouldAttackKill (38559); IsLastHostileActor 21743: 1.0 when no other hostile is near (ProcessLists).
 Hooks::TrampolineOf<21744> RealShouldAttackKill;
-
 bool HookShouldAttackKill(void* apSubject, void* apParam1, void* apParam2, double* apResult)
 {
     const bool cOk = RealShouldAttackKill(apSubject, apParam1, apParam2, apResult);
@@ -72,7 +71,6 @@ bool HookShouldAttackKill(void* apSubject, void* apParam1, void* apParam2, doubl
 }
 
 Hooks::TrampolineOf<21743> RealIsLastHostileActor;
-
 bool HookIsLastHostileActor(void* apSubject, void* apParam1, void* apParam2, double* apResult)
 {
     const bool cOk = RealIsLastHostileActor(apSubject, apParam1, apParam2, apResult);

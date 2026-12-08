@@ -23,7 +23,6 @@ namespace
 // A ride started (37905): true for the mount package; false for a refusal (CanRide 38706) and for the low-process
 // at-once attach (40345, 41532), which the rider's ExtraInteraction shows. A refused try reserves no horse.
 Hooks::TrampolineOf<37905> RealInitiateMountPackage;
-
 bool HookInitiateMountPackage(Actor* apThis, Actor* apMount)
 {
     const bool cStarted = RealInitiateMountPackage(apThis, apMount);
@@ -34,7 +33,6 @@ bool HookInitiateMountPackage(Actor* apThis, Actor* apMount)
 
 // Every ride ends here (RefrInteraction::Detach 41539): the dismount clip's end, StopRiding, jail, a fine, a load.
 Hooks::TrampolineOf<41539> RealDetachInteraction;
-
 uint64_t HookDetachInteraction(RefrInteraction* apThis, bool aUnk)
 {
     auto* pRider = apThis ? Cast<Actor>(TESObjectREFR::GetByHandle(apThis->actorHandle)) : nullptr;
@@ -61,7 +59,6 @@ bool OffersBoarding(const Actor* apMount) noexcept
 // player's character, but Disrespect over its dead body (a hold drags it). A horse offers Ride only when CanRide (38706) passes, which refuses a ridden one; a horse a party
 // player drives offers it too.
 Hooks::TrampolineOf<24716> RealGetActivateText;
-
 bool HookGetActivateText(TESNPC* apThis, TESObjectREFR* apTarget, BSString* apText)
 {
     if (auto* pActor = Cast<Actor>(apTarget); pActor && !ActivatePrompts::Offered(pActor->GetExtension()->IsOtherPlayer()))
@@ -85,7 +82,6 @@ bool HookGetActivateText(TESNPC* apThis, TESObjectREFR* apTarget, BSString* apTe
 
 // A character activating a mount (37864): ridden by another, nothing; our player's may board it as a passenger.
 Hooks::TrampolineOf<37864> RealActivateMount;
-
 void HookActivateMount(Actor* apThis, TESObjectREFR* apTarget, int32_t aUnk1, int32_t aUnk2, uint8_t aUnk3)
 {
     RealActivateMount(apThis, apTarget, aUnk1, aUnk2, aUnk3);

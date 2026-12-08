@@ -26,7 +26,6 @@ struct SetDetectionState
 };
 
 Hooks::TrampolineOf<42704> RealUpdateDetectionState;
-
 void HookUpdateDetectionState(ActorKnowledge* apThis, CrimeEngine::DetectionState* apState)
 {
     auto* pWitness = Cast<Actor>(TESObjectREFR::GetByHandle(apThis->hOwner));
@@ -47,7 +46,6 @@ struct SetActionValue
 };
 
 Hooks::TrampolineOf<37711> RealSetActionValue;
-
 void HookSetActionValue(Actor* apThis, int32_t aNoise)
 {
     if (!apThis->Ask<SetActionValue>())

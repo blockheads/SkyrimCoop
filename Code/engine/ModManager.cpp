@@ -42,7 +42,6 @@ thread_local bool t_explosionPlaces = false;
 
 // Explosion::Initialize (43830, vfunc 0xA2): places its BGSExplosion +0xB8 object (a hazard) through 13723.
 Hooks::TrampolineOf<43830> RealExplosionInitialize;
-
 void ExplosionInitialize(void* apExplosion)
 {
     const ScopedSet cScope(t_explosionPlaces, true);
@@ -52,7 +51,6 @@ void ExplosionInitialize(void* apExplosion)
 std::atomic<void (*)(uint32_t)> s_createdWatcher{nullptr};
 
 Hooks::TrampolineOf<13723> RealSpawnNewREFR;
-
 uint32_t& SpawnNewREFR(ModManager* apThis, uint32_t& aRefHandleOut, TESForm* apBaseForm, NiPoint3* apPosition, NiPoint3* apRotation, TESObjectCELL* apParentCell, TESWorldSpace* apWorldSpace, Actor* apActor, uintptr_t a9, uintptr_t a10, char aForcePersist, char a12)
 {
     uint32_t& handle = RealSpawnNewREFR(apThis, aRefHandleOut, apBaseForm, apPosition, apRotation, apParentCell, apWorldSpace, apActor, a9, a10, aForcePersist, a12);

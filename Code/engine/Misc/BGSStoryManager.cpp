@@ -19,7 +19,6 @@ std::atomic<bool> s_picksQuests{true};
 // BGSStoryManager::ProcessEvent (32372): walks the story tree for one event and adds the quests it starts to
 // apStartQuests; BGSStoryTeller::Update (32483) then starts them and ends the event unless it timed out.
 Hooks::TrampolineOf<32372> RealProcessEvent;
-
 uint64_t HookProcessEvent(void* apThis, const BGSStoryEvent* apEvent, void* apTimer, bool* apTimedOut, bool* apUnk, bool* apUnk2, void* apStartQuests)
 {
     const auto cVerdict = s_picksQuests.load(std::memory_order_relaxed) && apEvent ? StoryEvents::Judge(*apEvent) : StoryEvents::Verdict{false};

@@ -67,7 +67,6 @@ void Release(NiRefObject* apObject) noexcept
 }
 
 Hooks::TrampolineOf<106385> RealSetPortalGraph;
-
 void HookSetPortalGraph(ShadowSceneNode* apThis, void* apPortalGraph)
 {
     const bool cChanged = *reinterpret_cast<void**>(reinterpret_cast<uint8_t*>(apThis) + cPortalGraph) != apPortalGraph;

@@ -19,7 +19,6 @@ struct PlayerRegionState
 static_assert(offsetof(PlayerRegionState, pLastKnownWeatherRegion) == 0x48);
 
 Hooks::TrampolineOf<26241> RealSetWeather;
-
 void HookSetWeather(Sky* apThis, TESWeather* apWeather, bool abOverride, bool abAccelerate)
 {
     if (!abOverride)
@@ -28,7 +27,6 @@ void HookSetWeather(Sky* apThis, TESWeather* apWeather, bool abOverride, bool ab
 }
 
 Hooks::TrampolineOf<26243> RealForceWeather;
-
 void HookForceWeather(Sky* apThis, TESWeather* apWeather, bool abOverride)
 {
     if (!abOverride)
@@ -37,7 +35,6 @@ void HookForceWeather(Sky* apThis, TESWeather* apWeather, bool abOverride)
 }
 
 Hooks::TrampolineOf<26231> RealUpdateWeather;
-
 void HookUpdateWeather(Sky* apThis)
 {
     // A held override never ages out (26231 drops one after the climate's interval, or at once when the hour went

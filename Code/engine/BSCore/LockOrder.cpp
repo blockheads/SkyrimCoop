@@ -554,7 +554,6 @@ void Release(const void* apLock, uint8_t aMode)
 }
 
 Hooks::TrampolineOf<68233> RealLockForRead;
-
 void HookLockForRead(BSReadWriteLock* apLock)
 {
     if (t_reporting)
@@ -565,7 +564,6 @@ void HookLockForRead(BSReadWriteLock* apLock)
 }
 
 Hooks::TrampolineOf<68234> RealLockForWrite;
-
 void HookLockForWrite(BSReadWriteLock* apLock)
 {
     if (t_reporting)
@@ -576,7 +574,6 @@ void HookLockForWrite(BSReadWriteLock* apLock)
 }
 
 Hooks::TrampolineOf<68239> RealUnlockForRead;
-
 void HookUnlockForRead(BSReadWriteLock* apLock)
 {
     Release(apLock, cRead);
@@ -584,7 +581,6 @@ void HookUnlockForRead(BSReadWriteLock* apLock)
 }
 
 Hooks::TrampolineOf<68240> RealUnlockForWrite;
-
 void HookUnlockForWrite(BSReadWriteLock* apLock)
 {
     Release(apLock, cWrite);

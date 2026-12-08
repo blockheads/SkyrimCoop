@@ -27,7 +27,6 @@ namespace
 thread_local bool s_cancelAnimationWaitEvent = false;
 
 Hooks::TrampolineOf<56206> RealPlayAnimationAndWait;
-
 bool HookPlayAnimationAndWait(void* apThis, uint32_t auiStackID, TESObjectREFR* apSelf, BSFixedString* apAnimation, BSFixedString* apEventName)
 {
     spdlog::debug("Animation: {}, EventName: {}", apAnimation->AsAscii(), apEventName->AsAscii());
@@ -42,7 +41,6 @@ bool HookPlayAnimationAndWait(void* apThis, uint32_t auiStackID, TESObjectREFR* 
 thread_local bool s_cancelAnimationEvent = false;
 
 Hooks::TrampolineOf<56205> RealPlayAnimation;
-
 bool HookPlayAnimation(void* apThis, uint32_t auiStackID, TESObjectREFR* apSelf, BSFixedString* apEventName)
 {
     spdlog::debug("EventName: {}", apEventName->AsAscii());
@@ -54,7 +52,6 @@ bool HookPlayAnimation(void* apThis, uint32_t auiStackID, TESObjectREFR* apSelf,
 }
 
 Hooks::TrampolineOf<19796> RealActivate;
-
 bool HookActivate(TESObjectREFR* apThis, TESObjectREFR* apActivator, uint8_t aUnk1, TESBoundObject* apObjectToGet, int32_t aCount, char aDefaultProcessing)
 {
     // Another game's player holds it: its holder's alone, this game's player may not take it (Exclusive holds).
@@ -101,7 +98,6 @@ void RaiseJump(TESObjectREFR* apThis) noexcept
 // TESObjectREFR::MoveTo_Impl (56626: a script's MoveTo, SetPosition and SetAngle), the console's setpos and setangle
 // (22053, 22054). Their callers read no result.
 Hooks::TrampolineOf<56626> RealMoveTo;
-
 void HookMoveTo(TESObjectREFR* apThis, const uint32_t& acTargetHandle, TESObjectCELL* apCell, TESWorldSpace* apWorldSpace, const NiPoint3& acPosition, const NiPoint3& acRotation)
 {
     RealMoveTo(apThis, acTargetHandle, apCell, apWorldSpace, acPosition, acRotation);
@@ -109,7 +105,6 @@ void HookMoveTo(TESObjectREFR* apThis, const uint32_t& acTargetHandle, TESObject
 }
 
 Hooks::TrampolineOf<22053> RealSetPositionOnAxis;
-
 void HookSetPositionOnAxis(TESObjectREFR* apThis, char aAxis, float aValue)
 {
     RealSetPositionOnAxis(apThis, aAxis, aValue);
@@ -117,7 +112,6 @@ void HookSetPositionOnAxis(TESObjectREFR* apThis, char aAxis, float aValue)
 }
 
 Hooks::TrampolineOf<22054> RealSetAngleOnAxis;
-
 void HookSetAngleOnAxis(TESObjectREFR* apThis, char aAxis, float aValue)
 {
     RealSetAngleOnAxis(apThis, aAxis, aValue);
@@ -125,7 +119,6 @@ void HookSetAngleOnAxis(TESObjectREFR* apThis, char aAxis, float aValue)
 }
 
 Hooks::TrampolineOf<19787> RealRotateX;
-
 void HookRotateX(TESObjectREFR* apThis, float aAngle)
 {
     if (apThis->formType == Actor::Type)
@@ -142,7 +135,6 @@ void HookRotateX(TESObjectREFR* apThis, float aAngle)
 }
 
 Hooks::TrampolineOf<19788> RealRotateY;
-
 void HookRotateY(TESObjectREFR* apThis, float aAngle)
 {
     if (apThis->formType == Actor::Type)
@@ -159,7 +151,6 @@ void HookRotateY(TESObjectREFR* apThis, float aAngle)
 }
 
 Hooks::TrampolineOf<19789> RealRotateZ;
-
 void HookRotateZ(TESObjectREFR* apThis, float aAngle)
 {
     if (apThis->formType == Actor::Type)
@@ -179,7 +170,6 @@ void HookRotateZ(TESObjectREFR* apThis, float aAngle)
 }
 
 Hooks::TrampolineOf<19512> RealLockChange;
-
 void HookLockChange(TESObjectREFR* apThis)
 {
     RealLockChange(apThis);
@@ -195,7 +185,6 @@ void HookLockChange(TESObjectREFR* apThis)
 
 // LockpickingMenu::Unlock (51968, `void (LockpickingMenu*)`): the player's lockpick opened it.
 Hooks::TrampolineOf<51968> RealLockpickUnlock;
-
 void HookLockpickUnlock(void* apThis)
 {
     const ScopedPlayerLockOverride _;
@@ -204,7 +193,6 @@ void HookLockpickUnlock(void* apThis)
 
 // TESObjectREFR::SetAngle (19786, `void (TESObjectREFR*, const NiPoint3&)`): its move reaches the funnel (RecordMove).
 Hooks::TrampolineOf<19786> RealSetAngle;
-
 void HookSetAngle(TESObjectREFR* apThis, const NiPoint3& acAngle)
 {
     const NiPoint3 cBefore = apThis->rotation;
@@ -215,7 +203,6 @@ void HookSetAngle(TESObjectREFR* apThis, const NiPoint3& acAngle)
 // A hidden copy's enables refused (copy-lifecycle.md): Enable 19800, and SetDisabled 14646 for the raw ones (20271).
 // By form id only: SetDisabled also runs on forms still loading.
 Hooks::TrampolineOf<19800> RealEnable;
-
 void HookEnable(TESObjectREFR* apThis, bool aResetInventory)
 {
     if (apThis && HiddenCopies::Contains(apThis->formID))
@@ -224,7 +211,6 @@ void HookEnable(TESObjectREFR* apThis, bool aResetInventory)
 }
 
 Hooks::TrampolineOf<14646> RealSetDisabled;
-
 bool HookSetDisabled(TESForm* apThis, bool aDisabled)
 {
     if (!aDisabled && apThis && HiddenCopies::Contains(apThis->formID))

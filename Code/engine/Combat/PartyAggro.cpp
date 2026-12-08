@@ -106,7 +106,6 @@ std::atomic<bool> s_active{false};
 
 // Actor/Character/PlayerCharacter vfunc 0x104 all use 38606 on both supported runtimes.
 Hooks::TrampolineOf<38606> RealHandleDamage;
-
 void HandleDamage(Actor* apVictim, Actor* apAttacker, float aDelta)
 {
     RealHandleDamage(apVictim, apAttacker, aDelta);
@@ -117,7 +116,6 @@ void HandleDamage(Actor* apVictim, Actor* apAttacker, float aDelta)
 
 // 47191 returns its 32-bit handle through the caller's second-argument buffer (vfunc 6).
 Hooks::TrampolineOf<47191> RealSelect;
-
 uint32_t* Select(CombatTargetSelectorStandard* apSelector, uint32_t* apResult)
 {
     auto* pResult = RealSelect(apSelector, apResult);
@@ -228,7 +226,6 @@ void Publish(const PartyThreat::State& acState) noexcept
 namespace
 {
 Hooks::TrampolineOf<37537> RealIsHostileToActor;
-
 bool HookIsHostileToActor(Actor* apThis, Actor* apOther)
 {
     if (PartyAggroNative::IsPartyEnemy(apThis, apOther))
@@ -241,7 +238,6 @@ bool HookIsHostileToActor(Actor* apThis, Actor* apOther)
 constexpr int32_t cReactionEnemy = 1;
 
 Hooks::TrampolineOf<37666> RealGetFactionReaction;
-
 int32_t HookGetFactionReaction(Actor* apThis, Actor* apOther)
 {
     if (PartyAggroNative::IsPartyEnemy(apThis, apOther))
@@ -253,7 +249,6 @@ int32_t HookGetFactionReaction(Actor* apThis, Actor* apOther)
 // use it). It reads the relationship cached in the actor's knowledge of the other directly, which
 // still says ally right after the actor got angry, so answer it here too.
 Hooks::TrampolineOf<37534> RealShouldAttack;
-
 bool HookShouldAttack(Actor* apThis, Actor* apOther, int32_t aAggression, uint8_t aFlags)
 {
     // Inside CopyCombatGroups::Hold the copy's owner's fight already answered it; a copy has no knowledge of its own.
@@ -264,7 +259,6 @@ bool HookShouldAttack(Actor* apThis, Actor* apOther, int32_t aAggression, uint8_
 }
 
 Hooks::TrampolineOf<37667> RealComputeReaction;
-
 int32_t HookComputeReaction(Actor* apThis, Actor* apOther, bool aUnk)
 {
     if (PartyAggroNative::IsPartyEnemy(apThis, apOther))

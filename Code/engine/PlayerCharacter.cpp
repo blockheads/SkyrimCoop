@@ -157,7 +157,6 @@ std::function<bool(TESObjectREFR&)> s_pickUpGate;
 thread_local bool t_pickUpGranted = false;
 
 Hooks::TrampolineOf<40533> RealPickUpObject;
-
 char HookPickUpObject(PlayerCharacter* apThis, TESObjectREFR* apObject, int32_t aCount, bool aUnk1, bool aUnk2)
 {
     // Taken already (the host granted it to another player this frame): the engine would hand it out again.
@@ -195,7 +194,6 @@ char HookPickUpObject(PlayerCharacter* apThis, TESObjectREFR* apObject, int32_t 
 
 // PlayerCharacter::AddSkillExperience (40488, CommonLibSSE-NG): the advance object is r9, action the fifth argument.
 Hooks::TrampolineOf<40488> RealAddSkillExperience;
-
 void HookAddSkillExperience(PlayerCharacter* apThis, int32_t aSkill, float aExperience, TESForm* apAdvanceObject, uint32_t aAdvanceAction)
 {
     RealAddSkillExperience(apThis, aSkill, aExperience, apAdvanceObject, aAdvanceAction);
@@ -205,7 +203,6 @@ void HookAddSkillExperience(PlayerCharacter* apThis, int32_t aSkill, float aExpe
 
 // The map menu places the player's marker (MapMenu::PlaceMarker 53113, then the terrain pick 53114).
 Hooks::TrampolineOf<40535> RealSetWaypoint;
-
 void HookSetWaypoint(PlayerCharacter* apThis, NiPoint3* apPosition, TESForm* apWorldOrCell)
 {
     Vector3_NetQuantize position{};
@@ -220,7 +217,6 @@ void HookSetWaypoint(PlayerCharacter* apThis, NiPoint3* apPosition, TESForm* apW
 
 // Only the map's "remove marker" is the player's choice; the engine also clears it outside the map.
 Hooks::TrampolineOf<40536> RealRemoveWaypoint;
-
 void HookRemoveWaypoint(PlayerCharacter* apThis)
 {
     static const BSFixedString s_mapMenu("MapMenu");
@@ -233,7 +229,6 @@ void HookRemoveWaypoint(PlayerCharacter* apThis)
 // Every difficulty the engine sets, after writing iDifficulty: the settings menu (53310), its defaults (36622), the
 // saved settings applied (36598) and a profile's.
 Hooks::TrampolineOf<40563> RealSetDifficulty;
-
 void HookSetDifficulty(PlayerCharacter* apThis, int32_t aDifficulty)
 {
     RealSetDifficulty(apThis, aDifficulty);
@@ -286,7 +281,6 @@ std::atomic<uint64_t> s_announcedTravel = 0;
 std::optional<PlayerTargetLocation> s_pendingTravel;
 
 Hooks::TrampolineOf<40438> RealProcessQueuedTravel;
-
 uintptr_t HookProcessQueuedTravel(PlayerCharacter* apPlayer)
 {
     const auto& cTarget = apPlayer->queuedTarget;

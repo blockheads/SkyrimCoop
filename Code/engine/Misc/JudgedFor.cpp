@@ -112,7 +112,6 @@ std::optional<bool> SpeechCheckFor(const TESConditionItem& acItem, const Conditi
 
 // The item judged for the character: the player it reads is that character.
 Hooks::TrampolineOf<29924> RealIsTrue;
-
 __declspec(noinline) bool JudgedIsTrue(const TESConditionItem* apItem, ConditionCheckParams& aParams, TESObjectREFR* pCharacter)
 {
     const auto* pPlayer = static_cast<TESObjectREFR*>(PlayerCharacter::Get());

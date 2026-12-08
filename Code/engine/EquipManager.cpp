@@ -163,7 +163,6 @@ std::vector<WornStack> WornStacksOf(const Actor* apActor) noexcept
 // ActorEquipManager::UnequipAll 38899 from every caller (ours, the console's 22352, Papyrus Actor.UnequipAll): not
 // through its walk (16096), whose unequip can free the node it holds next (WornStacks.h).
 Hooks::TrampolineOf<38899> RealUnequipAll;
-
 void UnequipAllHook(EquipManager* apThis, Actor* apActor)
 {
     ENGINE_FUNCTION(s_unequipObject, 38901);
@@ -252,7 +251,6 @@ struct Equip
 };
 
 Hooks::TrampolineOf<38929> RealEquip;
-
 void* EquipHook(EquipManager* apThis, Actor* apActor, TESForm* apItem, EquipData* apData)
 {
     if (!apActor || !apActor->Ask<Equip>(apItem, apData))
@@ -283,7 +281,6 @@ struct UnEquip
 };
 
 Hooks::TrampolineOf<38934> RealUnEquip;
-
 void* UnEquipHook(EquipManager* apThis, Actor* apActor, TESForm* apItem, EquipData* apData)
 {
     if (!apActor || !apActor->Ask<UnEquip>(apItem, apData))
@@ -308,7 +305,6 @@ struct EquipSpell
 };
 
 Hooks::TrampolineOf<38928> RealEquipSpell;
-
 void* EquipSpellHook(EquipManager* apThis, Actor* apActor, TESForm* apSpell, MagicEquipData* apData)
 {
     if (!apActor || !apActor->Ask<EquipSpell>(apSpell, apData))
@@ -333,7 +329,6 @@ struct UnEquipSpell
 };
 
 Hooks::TrampolineOf<38933> RealUnEquipSpell;
-
 void* UnEquipSpellHook(EquipManager* apThis, Actor* apActor, TESForm* apSpell, MagicEquipData* apData)
 {
     if (!apActor || !apActor->Ask<UnEquipSpell>(apSpell, apData))
@@ -355,7 +350,6 @@ struct EquipShout
 };
 
 Hooks::TrampolineOf<38930> RealEquipShout;
-
 void* EquipShoutHook(EquipManager* apThis, Actor* apActor, TESForm* apShout, ShoutEquipData* apData)
 {
     if (!apActor || !apActor->Ask<EquipShout>(apShout))
@@ -380,7 +374,6 @@ struct UnEquipShout
 };
 
 Hooks::TrampolineOf<38935> RealUnEquipShout;
-
 void* UnEquipShoutHook(EquipManager* apThis, Actor* apActor, TESForm* apShout, ShoutEquipData* apData)
 {
     if (!apActor || !apActor->Ask<UnEquipShout>(apShout))
