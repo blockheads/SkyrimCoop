@@ -3,6 +3,8 @@
 #include <Combat/CombatGroup.h>
 #include <Combat/CombatTargetSelector.h>
 #include <Combat/PartyAggro.h>
+#include <CopyCombat.h>
+#include <CopyCombatGroups.h>
 #include <characters/ActorDamagedEvent.h>
 #include <Forms/ActorValueInfo.h>
 #include <Forms/BGSEncounterZone.h>
@@ -219,3 +221,63 @@ void Publish(const PartyThreat::State& acState) noexcept
     s_active.store(true, std::memory_order_release);
 }
 } // namespace PartyAggroNative
+
+// The hooks that make a party enemy an enemy (IsPartyEnemy) to every check that asks.
+namespace
+{
+Hooks::TrampolineOf<37537> RealIsHostileToActor;
+
+bool HookIsHostileToActor(Actor* apThis, Actor* apOther)
+{
+    if (PartyAggroNative::IsPartyEnemy(apThis, apOther))
+        return true;
+    return RealIsHostileToActor(apThis, apOther);
+}
+
+// The reaction (0 neutral, 1 enemy, 2 ally, 3 friend), cached (37666) or computed (37667): every player is the enemy
+// of an actor angry with one or fighting one (combat-targets.md, A fight with one player is the party's).
+constexpr int32_t cReactionEnemy = 1;
+
+Hooks::TrampolineOf<37666> RealGetFactionReaction;
+
+int32_t HookGetFactionReaction(Actor* apThis, Actor* apOther)
+{
+    if (PartyAggroNative::IsPartyEnemy(apThis, apOther))
+        return cReactionEnemy;
+    return RealGetFactionReaction(apThis, apOther);
+}
+
+// The core "may this actor attack that one" check (CanAttackActor, IsHostileToActor and combat
+// use it). It reads the relationship cached in the actor's knowledge of the other directly, which
+// still says ally right after the actor got angry, so answer it here too.
+
+Hooks::TrampolineOf<37534> RealShouldAttack;
+
+bool HookShouldAttack(Actor* apThis, Actor* apOther, int32_t aAggression, uint8_t aFlags)
+{
+    // Inside CopyCombatGroups::Hold the copy's owner's fight already answered it; a copy has no knowledge of its own.
+    if (PartyAggroNative::IsPartyEnemy(apThis, apOther) || CopyCombatGroups::Holding())
+        return true;
+    const bool cPlayerCopy = apOther && apOther->GetExtension()->IsOtherPlayer();
+    return RealShouldAttack(apThis, apOther, aAggression, CopyCombat::ShouldAttackMode(cPlayerCopy, aFlags));
+}
+
+Hooks::TrampolineOf<37667> RealComputeReaction;
+
+int32_t HookComputeReaction(Actor* apThis, Actor* apOther, bool aUnk)
+{
+    if (PartyAggroNative::IsPartyEnemy(apThis, apOther))
+        return cReactionEnemy;
+    return RealComputeReaction(apThis, apOther, aUnk);
+}
+
+Hooks::Initializer s_partyEnemyHooks(
+    []
+    {
+        const HookGate cGate(__FILE__);
+        HOOK_ID(37537, RealIsHostileToActor, HookIsHostileToActor);
+        HOOK_ID(37666, RealGetFactionReaction, HookGetFactionReaction);
+        HOOK_ID(37534, RealShouldAttack, HookShouldAttack);
+        HOOK_ID(37667, RealComputeReaction, HookComputeReaction);
+    });
+} // namespace
