@@ -1,4 +1,3 @@
-#include <Bridges/BodyReads.h>
 #include <Bridges/ReferenceBodies.h>
 
 #include <Actor.h>
@@ -6,6 +5,7 @@
 #include <TESObjectREFR.h>
 
 #include <algorithm>
+#include <Bridges/BodyReads.h>
 
 namespace ReferenceBodies
 {

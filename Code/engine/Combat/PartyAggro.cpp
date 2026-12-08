@@ -19,6 +19,7 @@
 #include <Hooks/Sides.h>
 #include <Functions/AI.h>
 #include <Functions/Actor.h>
+#include <ActorStateCalls.h>
 
 namespace
 {
@@ -139,7 +140,7 @@ struct SelectTarget : Hooks::Detour<47191>
         const auto* pController = apSelector->pCombatController;
         auto* pActor = OwnedActor(pController ? pController->GetAttacker() : nullptr);
         if (!pActor || pActor->GetExtension()->IsPlayer() ||
-            pActor->VirtIsDead(false) || pActor->GetOwnCurrentScene() || (pActor->actorState.flags1 >> 28) != 0 ||
+            pActor->VirtIsDead(false) || ActorStateCalls::GetOwnCurrentScene(*pActor) || (pActor->actorState.flags1 >> 28) != 0 ||
             !cState->Combats.contains(pActor->formID))
             return pResult;
         const auto* pOriginal = TESObjectREFR::GetByHandle(*pResult);

@@ -6,7 +6,6 @@
 #include <items/PartyItems.h>
 
 #include <Memory.h>
-#include <items/Overrides.h>
 
 #include <cstring>
 #include <VersionDb.h>
@@ -40,24 +39,22 @@ bool ExtraDataList::Contains(ExtraDataType aType) const
 
 BSExtraData* ExtraDataList::GetByType(ExtraDataType aType) const
 {
-    if (!ScopedExtraDataOverride::IsOverriden())
-        lock.LockForRead();
+    lock.LockForRead();
+    BSExtraData* pEntry = GetByTypeUnlocked(aType);
+    lock.UnlockForRead();
+    return pEntry;
+}
 
+BSExtraData* ExtraDataList::GetByTypeUnlocked(ExtraDataType aType) const
+{
     if (!Contains(aType))
-    {
-        if (!ScopedExtraDataOverride::IsOverriden())
-            lock.UnlockForRead();
         return nullptr;
-    }
 
     auto pEntry = data;
     while (pEntry != nullptr && pEntry->GetType() != aType)
     {
         pEntry = pEntry->next;
     }
-
-    if (!ScopedExtraDataOverride::IsOverriden())
-        lock.UnlockForRead();
 
     return pEntry;
 }

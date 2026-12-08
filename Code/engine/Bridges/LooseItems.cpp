@@ -13,6 +13,7 @@
 
 #include <cmath>
 #include <RTTI.h>
+#include <WorldCalls.h>
 
 std::optional<Inventory::Entry> ReadLooseItem(TESObjectREFR& aObject) noexcept
 {
@@ -54,7 +55,7 @@ TESObjectREFR* MakeLooseItem(const GameId& acBase, const Inventory::Entry* apIte
         return nullptr;
     const NiPoint3 cPosition(glm::vec3(acPlacement.Position[0], acPlacement.Position[1], acPlacement.Position[2]));
     const NiPoint3 cRotation(glm::vec3(acPlacement.Rotation[0], acPlacement.Rotation[1], acPlacement.Rotation[2]));
-    TESObjectREFR* pMade = TESObjectREFR::GetByHandle(pManager->CreateReference(pBase, cPosition, cRotation, pCell, pWorldSpace));
+    TESObjectREFR* pMade = TESObjectREFR::GetByHandle(WorldCalls::CreateReference(*pManager, pBase, cPosition, cRotation, pCell, pWorldSpace));
     if (!pMade || !apItem)
         return pMade;
     if (apItem->Count > 1)

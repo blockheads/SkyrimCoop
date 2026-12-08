@@ -92,6 +92,11 @@
 #include <Functions/Magic.h>
 #include <Functions/Misc.h>
 #include <Functions/References.h>
+#include <MagicCalls.h>
+#include <CharacterCalls.h>
+#include <MovementCalls.h>
+#include <WorldCalls.h>
+#include <ItemCalls.h>
 namespace
 {
 // Its first ragdoll body: the ragdoll's bodies are its 3D's (40063 and 39912 set them all at once), else null.
@@ -172,14 +177,6 @@ uint16_t Actor::GetLevel() const noexcept
 {
     ENGINE_FUNCTION(s_getLevel, 37334);
     return s_getLevel(this);
-}
-
-void Actor::ForcePosition(const NiPoint3& acPosition) noexcept
-{
-    const ScopedReferencesOverride recursionGuard;
-
-    // It just works TM
-    SetPosition(acPosition, true);
 }
 
 bool Actor::CapsuleCollides() const noexcept
@@ -278,7 +275,7 @@ void Actor::QueueUpdate() noexcept
 
 GamePtr<Actor> Actor::Create(TESNPC* apBaseForm) noexcept
 {
-    auto pActor = New();
+    auto pActor = CharacterCalls::New();
     // Prevent saving
     pActor->SetSkipSaveFlag(true);
     pActor->GetExtension()->SetCopy(true);
@@ -298,9 +295,9 @@ GamePtr<Actor> Actor::Create(TESNPC* apBaseForm) noexcept
     if (pCell && !(pCell->cellFlags[0] & 1))
         pCell = nullptr;
 
-    ModManager::Get()->Spawn(position, rotation, pCell, pWorldSpace, pActor);
+    WorldCalls::Spawn(*ModManager::Get(), position, rotation, pCell, pWorldSpace, pActor);
 
-    pActor->ForcePosition(position);
+    MovementCalls::ForcePosition(*static_cast<Actor*>(pActor), position);
 
     pActor->GetMagicCaster(MagicSystem::CastingSource::LEFT_HAND);
     pActor->GetMagicCaster(MagicSystem::CastingSource::RIGHT_HAND);
@@ -465,15 +462,14 @@ void Actor::SwitchRace(TESRace* apRace, bool aPlayer) noexcept
         s_switchRace(this, apRace, aPlayer);
 }
 
-bool Actor::RemoveSpell(MagicItem* apSpell) noexcept
+bool MagicCalls::RemoveSpell(Actor& aActor, MagicItem* apSpell) noexcept
 {
     if (!apSpell)
     {
         spdlog::error("{}: : apSpell is null", __FUNCTION__);
         return false;
     }
-    // spdlog::info("{}: : removing: {} from actor: {}", __FUNCTION__, apSpell->formID, formID);
-    return ::RemoveActorSpell::Plain(this, apSpell);
+    return ::RemoveActorSpell::Plain(&aActor, apSpell);
 }
 
 bool Actor::HasPerk(uint32_t aPerkFormId) const noexcept
@@ -491,7 +487,7 @@ uint8_t Actor::GetPerkRank(uint32_t aPerkFormId) const noexcept
     return getPerkRank(this, pPerk);
 }
 
-GamePtr<Actor> Actor::New() noexcept
+GamePtr<Actor> CharacterCalls::New() noexcept
 {
     auto* const pActor = Memory::Allocate<Actor>();
 
@@ -745,21 +741,21 @@ void Actor::SetMagicEquipment(const MagicEquipment& acEquipment) noexcept
     {
         uint32_t mainHandWeaponId = ToGame(acEquipment.LeftHandSpell);
         spdlog::debug("Setting left hand spell: {:X}", mainHandWeaponId);
-        pEquipManager->EquipSpell(this, TESForm::GetById(mainHandWeaponId), 0);
+        ItemCalls::EquipSpell(*pEquipManager, this, TESForm::GetById(mainHandWeaponId), 0);
     }
 
     if (acEquipment.RightHandSpell)
     {
         uint32_t secondaryHandWeaponId = ToGame(acEquipment.RightHandSpell);
         spdlog::debug("Setting right hand spell: {:X}", secondaryHandWeaponId);
-        pEquipManager->EquipSpell(this, TESForm::GetById(secondaryHandWeaponId), 1);
+        ItemCalls::EquipSpell(*pEquipManager, this, TESForm::GetById(secondaryHandWeaponId), 1);
     }
 
     if (acEquipment.Shout)
     {
         uint32_t shoutId = ToGame(acEquipment.Shout);
         spdlog::debug("Setting shout: {:X}", shoutId);
-        pEquipManager->EquipShout(this, TESForm::GetById(shoutId));
+        ItemCalls::EquipShout(*pEquipManager, this, TESForm::GetById(shoutId));
     }
 }
 
@@ -810,9 +806,9 @@ void Actor::SetFactionRank(const TESFaction* apFaction, int8_t aRank) noexcept
 void Actor::UnEquipAll() noexcept
 {
     // Worn stacks and the hands' spells (38899), then the voice slot: a shout or a power (38904 clears it, 38770).
-    EquipManager::Get()->UnequipAll(this);
+    ItemCalls::UnequipAll(*EquipManager::Get(), this);
     if (equippedShout)
-        EquipManager::Get()->UnEquipShout(this, equippedShout);
+        ItemCalls::UnEquipShout(*EquipManager::Get(), this, equippedShout);
 }
 
 void Actor::RemoveFromAllFactions() noexcept
@@ -1308,7 +1304,7 @@ void Actor::FixVampireLordModel() noexcept
         AddObjectToContainer(pObject, nullptr, 1, nullptr);
     }
 
-    EquipManager::Get()->Equip(this, pObject, nullptr, 1, nullptr, false, true, false, false);
+    ItemCalls::Equip(*EquipManager::Get(), this, pObject, nullptr, 1, nullptr, false, true, false, false);
 
     const ScopedSet cScope(g_forceAnimation, true);
 
@@ -1342,7 +1338,7 @@ void Actor::DropOrPickUpObject(const Inventory::Entry& arEntry, NiPoint3* apLoca
     }
 
     if (arEntry.Count < 0)
-        DropObject(pObject, pExtraData, -arEntry.Count, apLocation, apRotation);
+        ItemCalls::DropObject(*this, pObject, pExtraData, -arEntry.Count, apLocation, apRotation);
     // TODO: pick up
 }
 

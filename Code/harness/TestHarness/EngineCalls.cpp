@@ -109,6 +109,11 @@
 #include <Functions/Forms.h>
 #include <Functions/References.h>
 #include <Functions/SaveLoad.h>
+#include <ActorStateCalls.h>
+#include <WorldCalls.h>
+#include <TravelCalls.h>
+#include <ItemCalls.h>
+#include <MovementCalls.h>
 
 // The test harness's own engine calls (scripts/coop_test.py, through the harness's commands): staging, the
 // player's input, and what scenarios check. Nothing in the client uses them.
@@ -831,7 +836,7 @@ bool MoveActorToPlayer(uint32_t aFormId, const float acPosition[3]) noexcept
     spot.x = acPosition[0];
     spot.y = acPosition[1];
     spot.z = acPosition[2];
-    pActor->MoveTo(pCell, spot);
+    MovementCalls::MoveTo(*pActor, pCell, spot);
     return true;
 }
 
@@ -1288,11 +1293,11 @@ bool LowerHands(uint32_t aFormId) noexcept
         if (!pHeld)
             continue;
         if (Cast<SpellItem>(pHeld))
-            EquipManager::Get()->UnEquipSpell(pActor, pHeld, hand);
+            ItemCalls::UnEquipSpell(*EquipManager::Get(), pActor, pHeld, hand);
         else
         {
             TESForm* pSlot = hand ? DefaultObjectManager::Get().rightEquipSlot : DefaultObjectManager::Get().leftEquipSlot;
-            EquipManager::Get()->UnEquip(pActor, pHeld, nullptr, 1, pSlot, false, false, true, false, nullptr);
+            ItemCalls::UnEquip(*EquipManager::Get(), pActor, pHeld, nullptr, 1, pSlot, false, false, true, false, nullptr);
         }
     }
     return true;
@@ -2336,7 +2341,7 @@ std::optional<double> GetMenuVariable(const char* acpMenu, const char* acpPath) 
 void ClearPlayerMapMarker() noexcept
 {
     if (PlayerCharacter* pPlayer = PlayerCharacter::Get())
-        pPlayer->RemoveWaypoint();
+        TravelCalls::RemoveWaypoint(*pPlayer);
 }
 
 namespace
@@ -2489,7 +2494,7 @@ bool AimPlayerEyeAt(const float acPoint[3]) noexcept
     pPlayer->GetEyeVector(eye, direction, false);
     // Skyrim angles: z the heading clockwise from north (+y), x the pitch (positive looks down).
     const float cDx = acPoint[0] - eye.x, cDy = acPoint[1] - eye.y, cDz = eye.z - acPoint[2];
-    pPlayer->SetRotation(std::atan2(cDz, std::sqrt(cDx * cDx + cDy * cDy)), 0.f, std::atan2(cDx, cDy));
+    WorldCalls::SetRotation(*pPlayer, std::atan2(cDz, std::sqrt(cDx * cDx + cDy * cDy)), 0.f, std::atan2(cDx, cDy));
     return true;
 }
 
@@ -2523,7 +2528,7 @@ bool FacePlayerToward(uint32_t aTargetFormId) noexcept
     // In first person the camera looks exactly where the player does; in third person it keeps its
     // own yaw, and aimed spells fly along the camera's crosshair.
     ForcePlayerFirstPerson();
-    pPlayer->SetRotation(cPitch, 0.f, cHeading);
+    WorldCalls::SetRotation(*pPlayer, cPitch, 0.f, cHeading);
     return true;
 }
 
@@ -2640,7 +2645,7 @@ std::optional<ActorRuntime> ReadActorRuntime(uint32_t aFormId) noexcept
     result.State1 = pActor->actorState.flags1;
     result.State2 = pActor->actorState.flags2;
     result.LifeState = ActorState::LifeStateOf(result.State1);
-    if (const auto* pScene = pActor->GetOwnCurrentScene())
+    if (const auto* pScene = ActorStateCalls::GetOwnCurrentScene(*pActor))
         result.NativeScene = pScene->formID;
     result.OwnerScene = pActor->GetExtension()->OwnerSceneId;
     if (const auto* pScene = pActor->GetCurrentScene())

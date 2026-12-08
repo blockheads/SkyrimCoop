@@ -48,6 +48,8 @@
 #include <PlayerCharacter.h>
 #include <TESObjectREFR.h>
 #include <TimeManager.h>
+#include <WorldCalls.h>
+#include <TimeCalls.h>
 
 namespace
 {
@@ -147,7 +149,7 @@ bool ActivateDoor(TESObjectREFR& aDoor, const ObjectChange& acChange) noexcept
     if (!pActivator)
         return false;
     if (aDoor.GetOpenState() == static_cast<TESObjectREFR::OpenState>(acChange.OpenState))
-        aDoor.Activate(pActivator, 0, nullptr, 1, 0);
+        WorldCalls::Activate(aDoor, pActivator, 0, nullptr, 1, 0);
     return true;
 }
 
@@ -222,7 +224,7 @@ GuestEngine::GuestEngine(IBodyBridge& aBodies) noexcept
         std::scoped_lock _{s_madeHereLock};
         s_madeHere.clear();
     }
-    ModManager::WatchCreated(&OnMadeHere);
+    WorldCalls::WatchCreated(&OnMadeHere);
 }
 
 GuestEngine::~GuestEngine() noexcept
@@ -231,7 +233,7 @@ GuestEngine::~GuestEngine() noexcept
     PlayerCharacter::SetPickUpGate({});
     // The host's created objects go with the session: a next one makes them again.
     World::Get().ctx().at<CreatedIds>().Clear();
-    ModManager::WatchCreated(nullptr);
+    WorldCalls::WatchCreated(nullptr);
     for (const auto& [cHostId, cHandle] : m_created)
         if (TESObjectREFR* pMade = TESObjectREFR::GetByHandle(cHandle); pMade && !pMade->IsDeleted())
         {
@@ -277,7 +279,7 @@ bool GuestEngine::HoldWeather(const GameId& acWeather) noexcept
         spdlog::info("HoldWeather: {:X} again (showing {:X}, fading out {:X}, forced {:X})", pWeather->formID,
                      pShown ? pShown->formID : 0, pSky->pLastWeather ? pSky->pLastWeather->formID : 0,
                      pSky->pOverrideWeather ? pSky->pOverrideWeather->formID : 0);
-        pSky->FadeTo(pWeather, true);
+        TimeCalls::FadeTo(*pSky, pWeather, true);
     }
     // Held, it never ages out (Sky's UpdateWeather hook; dropped mid-fade, where 26231 starts no change, set again here).
     Sky::s_pHeldWeather = pWeather;

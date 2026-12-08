@@ -44,6 +44,8 @@
 #include <ScopedSet.h>
 #include <Functions/Actor.h>
 #include <Functions/Magic.h>
+#include <TravelCalls.h>
+#include <ItemCalls.h>
 
 PlayerCharacter* PlayerCharacter::Get() noexcept
 {
@@ -119,14 +121,14 @@ void PlayerCharacter::Revive() noexcept
         if (!pItem || (hand == 0 && pItem == hands[1]) || (currentProcess && currentProcess->equippedObject[hand] == pItem))
             continue;
         if (Cast<SpellItem>(pItem))
-            EquipManager::Get()->EquipSpell(this, pItem, hand);
+            ItemCalls::EquipSpell(*EquipManager::Get(), this, pItem, hand);
         else
         {
             // Still marked worn: taken off first, or the inventory keeps a stale worn entry.
             const auto& cObjects = DefaultObjectManager::Get();
             TESForm* pSlot = Cast<TESObjectWEAP>(pItem) ? (hand ? cObjects.rightEquipSlot : cObjects.leftEquipSlot) : nullptr;
-            EquipManager::Get()->UnEquip(this, pItem, nullptr, 1, pSlot, false, false, false, false, nullptr);
-            EquipManager::Get()->Equip(this, pItem, nullptr, 1, pSlot, false, false, false, false);
+            ItemCalls::UnEquip(*EquipManager::Get(), this, pItem, nullptr, 1, pSlot, false, false, false, false, nullptr);
+            ItemCalls::Equip(*EquipManager::Get(), this, pItem, nullptr, 1, pSlot, false, false, false, false);
         }
     }
     if (PlayerCamera* pCamera = PlayerCamera::Get())
@@ -368,14 +370,14 @@ void PlayerCharacter::PickUpGranted(TESObjectREFR& aObject, int32_t aCount) noex
     ::PickUpObject::Hook(this, &aObject, aCount, false, true);
 }
 
-void PlayerCharacter::SetWaypoint(NiPoint3* apPosition, TESForm* apWorldOrCell) noexcept
+void TravelCalls::SetWaypoint(PlayerCharacter& aPlayer, NiPoint3* apPosition, TESForm* apWorldOrCell) noexcept
 {
-    return ::PlaceWaypoint::Plain(this, apPosition, apWorldOrCell);
+    return ::PlaceWaypoint::Plain(&aPlayer, apPosition, apWorldOrCell);
 }
 
-void PlayerCharacter::RemoveWaypoint() noexcept
+void TravelCalls::RemoveWaypoint(PlayerCharacter& aPlayer) noexcept
 {
-    return ::ClearWaypoint::Plain(this);
+    return ::ClearWaypoint::Plain(&aPlayer);
 }
 
 bool PlayerCharacter::ConsumeTeleported() noexcept

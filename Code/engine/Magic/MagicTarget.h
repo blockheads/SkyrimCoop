@@ -68,7 +68,6 @@ struct MagicTarget
 
     Actor* GetTargetAsActor();
 
-    bool AddTarget(AddTargetData& arData, bool aApplyHealPerkBonus, bool aApplyStaminaPerkBonus) noexcept;
     // this function actually adds the effect
     bool CheckAddEffect(AddTargetData& arData) noexcept;
 

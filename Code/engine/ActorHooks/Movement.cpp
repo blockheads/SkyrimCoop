@@ -1,6 +1,7 @@
 // Actor's movement hooks: placing, its AI update.
 #include <animation/ReplayState.h>
 #include <HookSwitch.h>
+#include <MovementCalls.h>
 #include <Hooks/Sides.h>
 #include <BSCore/LockOrder.h>
 #include <References.h>
@@ -103,3 +104,17 @@ Hooks::Initializer s_actorMovementHooks(
         Hooks::Install<ForceState>();
     });
 } // namespace
+
+void MovementCalls::MoveTo(const TESObjectREFR& aReference, TESObjectCELL* apCell, const NiPoint3& acPosition) noexcept
+{
+    const ScopedReferencesOverride recursionGuard;
+    aReference.MoveTo(apCell, acPosition);
+}
+
+void MovementCalls::ForcePosition(Actor& aActor, const NiPoint3& acPosition) noexcept
+{
+    const ScopedReferencesOverride recursionGuard;
+
+    // It just works TM
+    aActor.SetPosition(acPosition, true);
+}

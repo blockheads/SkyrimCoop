@@ -13,6 +13,7 @@
 #include <cmath>
 #include <Functions/Actor.h>
 #include <Functions/Core.h>
+#include <WorldCalls.h>
 
 void DevToolsBridge::RunConsole(const std::string& acLine) noexcept
 {
@@ -64,7 +65,7 @@ uint32_t DevToolsBridge::SpawnPartyHorses(uint32_t aAtFormId, uint32_t aCount) n
         const NiPoint3 cPosition(glm::vec3(pAt->position.x + std::cos(cHeading) * cOut,
                                            pAt->position.y - std::sin(cHeading) * cOut, pAt->position.z));
         auto* pHorse = Cast<Actor>(TESObjectREFR::GetByHandle(
-            pManager->Place(pBase, cPosition, pAt->rotation, pAt->GetParentCellEx(), pAt->GetWorldSpace())));
+            WorldCalls::Place(*pManager, pBase, cPosition, pAt->rotation, pAt->GetParentCellEx(), pAt->GetWorldSpace())));
         if (!pHorse)
             continue;
         // As the stable's sale (TIF__00068CF4): AddToFaction is SetFactionRank 37677, SetFactionOwner SetOwner 20198.

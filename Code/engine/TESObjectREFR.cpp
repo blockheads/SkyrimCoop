@@ -67,6 +67,8 @@
 #include <Functions/Core.h>
 #include <Functions/References.h>
 #include <Functions/SaveLoad.h>
+#include <ItemCalls.h>
+#include <WorldCalls.h>
 
 TESObjectREFR* TESObjectREFR::GetByHandle(uint32_t aHandle) noexcept
 {
@@ -289,7 +291,6 @@ void TESObjectREFR::Delete() const noexcept
 // Skyrim: MoveTo() can fail, causing the object to be deleted
 void TESObjectREFR::MoveTo(TESObjectCELL* apCell, const NiPoint3& acPosition) const noexcept
 {
-    const ScopedReferencesOverride recursionGuard;
     ENGINE_FUNCTION(s_internalMoveTo, 56626);
 
     // No target reference: the null handle, by reference (MoveTo_Impl 56626).
@@ -382,8 +383,6 @@ void TESObjectREFR::RemoveAllItems() noexcept
     using ObjectReference = TESObjectREFR;
 
     PAPYRUS_FUNCTION(void, ObjectReference, RemoveAllItems, TESObjectREFR*, bool, bool);
-
-    const ScopedEquipOverride equipOverride;
 
     s_pRemoveAllItems(this, nullptr, false, true);
 }
@@ -531,19 +530,28 @@ TESObjectCELL* TESObjectREFR::GetParentCellEx() const noexcept
     return parentCell ? parentCell : GetParentCell();
 }
 
+namespace
+{
+// Its read of the list's extra data: unlocked while ScopedExtraDataOverride is raised, as our callers raise it.
+BSExtraData* ExtraOf(const ExtraDataList& acList, ExtraDataType aType) noexcept
+{
+    return ScopedExtraDataOverride::IsOverriden() ? acList.GetByTypeUnlocked(aType) : acList.GetByType(aType);
+}
+} // namespace
+
 void TESObjectREFR::GetItemFromExtraData(Inventory::Entry& arEntry, ExtraDataList* apExtraDataList) noexcept
 {
-    if (const ExtraCount* pExtraCount = Cast<ExtraCount>(apExtraDataList->GetByType(ExtraDataType::Count)))
+    if (const ExtraCount* pExtraCount = Cast<ExtraCount>(ExtraOf(*apExtraDataList, ExtraDataType::Count)))
     {
         arEntry.Count = pExtraCount->count;
     }
 
-    if (const ExtraCharge* pExtraCharge = Cast<ExtraCharge>(apExtraDataList->GetByType(ExtraDataType::Charge)))
+    if (const ExtraCharge* pExtraCharge = Cast<ExtraCharge>(ExtraOf(*apExtraDataList, ExtraDataType::Charge)))
     {
         arEntry.ExtraCharge = pExtraCharge->fCharge;
     }
 
-    if (const ExtraEnchantment* pExtraEnchantment = Cast<ExtraEnchantment>(apExtraDataList->GetByType(ExtraDataType::Enchantment)))
+    if (const ExtraEnchantment* pExtraEnchantment = Cast<ExtraEnchantment>(ExtraOf(*apExtraDataList, ExtraDataType::Enchantment)))
     {
         Utils::Assert(pExtraEnchantment->pEnchantment, "Null enchantment in ExtraEnchantment");
 
@@ -563,12 +571,12 @@ void TESObjectREFR::GetItemFromExtraData(Inventory::Entry& arEntry, ExtraDataLis
         arEntry.ExtraEnchantRemoveUnequip = pExtraEnchantment->bRemoveOnUnequip;
     }
 
-    if (const ExtraHealth* pExtraHealth = Cast<ExtraHealth>(apExtraDataList->GetByType(ExtraDataType::Health)))
+    if (const ExtraHealth* pExtraHealth = Cast<ExtraHealth>(ExtraOf(*apExtraDataList, ExtraDataType::Health)))
     {
         arEntry.ExtraHealth = pExtraHealth->fHealth;
     }
 
-    if (const ExtraPoison* pExtraPoison = Cast<ExtraPoison>(apExtraDataList->GetByType(ExtraDataType::Poison)))
+    if (const ExtraPoison* pExtraPoison = Cast<ExtraPoison>(ExtraOf(*apExtraDataList, ExtraDataType::Poison)))
     {
         Utils::Assert(pExtraPoison->pPoison, "Null poison in ExtraPoison");
         if (pExtraPoison && pExtraPoison->pPoison)
@@ -578,20 +586,20 @@ void TESObjectREFR::GetItemFromExtraData(Inventory::Entry& arEntry, ExtraDataLis
         }
     }
 
-    if (const ExtraSoul* pExtraSoul = Cast<ExtraSoul>(apExtraDataList->GetByType(ExtraDataType::Soul)))
+    if (const ExtraSoul* pExtraSoul = Cast<ExtraSoul>(ExtraOf(*apExtraDataList, ExtraDataType::Soul)))
     {
         arEntry.ExtraSoulLevel = static_cast<int32_t>(pExtraSoul->cSoul);
     }
 
     // A player's name, without the temper suffix the engine appends.
-    if (const auto* pText = static_cast<const ExtraTextDisplayData*>(apExtraDataList->GetByType(ExtraDataType::TextDisplayData));
+    if (const auto* pText = static_cast<const ExtraTextDisplayData*>(ExtraOf(*apExtraDataList, ExtraDataType::TextDisplayData));
         pText && pText->iOwnerInstance == ExtraTextDisplayData::kCustomName && pText->DisplayName.data)
     {
         const std::string_view cName(pText->DisplayName.data);
         arEntry.ExtraName = std::string(cName.substr(0, pText->usCustomNameLength ? pText->usCustomNameLength : cName.size()));
     }
 
-    if (const auto* pOwnership = static_cast<const ExtraOwnership*>(apExtraDataList->GetByType(ExtraDataType::Ownership));
+    if (const auto* pOwnership = static_cast<const ExtraOwnership*>(ExtraOf(*apExtraDataList, ExtraDataType::Ownership));
         pOwnership && pOwnership->owner)
         arEntry.ExtraOwner = ToSession(pOwnership->owner->formID).value_or(GameId{}); // a created owner: none
 
@@ -799,7 +807,7 @@ void TESObjectREFR::SetInventory(const Inventory& aInventory) noexcept
 
     const ScopedInventoryOverride _;
 
-    RemoveAllItems();
+    ItemCalls::RemoveAllItems(*this);
 
     for (const Inventory::Entry& entry : aInventory.Entries)
     {
@@ -885,9 +893,9 @@ void TESObjectREFR::AddOrRemoveItem(const Inventory::Entry& arEntry, bool /*aIsS
 
         // Not force-equipped (abForceEquip, Papyrus EquipItem's abPreventRemoval): the player could never take it off (S7).
         if (isWorn)
-            EquipManager::Get()->Equip(Cast<Actor>(this), pObject, nullptr, arEntry.Count, DefaultObjectManager::Get().rightEquipSlot, false, false, false, false);
+            ItemCalls::Equip(*EquipManager::Get(), Cast<Actor>(this), pObject, nullptr, arEntry.Count, DefaultObjectManager::Get().rightEquipSlot, false, false, false, false);
         else if (isWornLeft)
-            EquipManager::Get()->Equip(Cast<Actor>(this), pObject, nullptr, arEntry.Count, DefaultObjectManager::Get().leftEquipSlot, false, false, false, false);
+            ItemCalls::Equip(*EquipManager::Get(), Cast<Actor>(this), pObject, nullptr, arEntry.Count, DefaultObjectManager::Get().leftEquipSlot, false, false, false, false);
     }
     else if (arEntry.Count < 0)
     {
@@ -932,7 +940,7 @@ bool TESObjectREFR::SetLockState(bool aLocked, uint8_t aLockLevel) noexcept
         return !aLocked;
     pLock->lockLevel = aLockLevel;
     pLock->SetLock(aLocked);
-    LockChange(); // AddLockChange (19512) past our hook
+    WorldCalls::LockChange(*this); // AddLockChange (19512) past our hook
     return true;
 }
 

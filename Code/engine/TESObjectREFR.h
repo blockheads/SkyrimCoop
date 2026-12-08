@@ -179,8 +179,6 @@ struct TESObjectREFR : TESForm
     virtual void sub_9A();
     virtual void sub_9B();
 
-    void SetRotation(float aX, float aY, float aZ) noexcept;
-
     BSPointerHandle<TESObjectREFR> GetHandle() const noexcept;
     // GetDisplayFullName (19781): its name with this reference's override (ExtraTextDisplayData), never null.
     const char* GetDisplayFullName() noexcept;
@@ -257,10 +255,7 @@ struct TESObjectREFR : TESForm
     // sitting (17420 stands it up instead).
     [[nodiscard]] std::string PickActivatorFurnitureEvent(Actor& aActivator, bool aDefaultProcessingOnly) noexcept;
 
-    bool Activate(TESObjectREFR* apActivator, uint8_t aUnk1, TESBoundObject* aObjectToGet, int32_t aCount, char aDefaultProcessing) noexcept;
-
     Lock* CreateLock() noexcept;
-    void LockChange() noexcept;
     // Locks (at that level) or unlocks it and records the change, without raising LockChangeEvent.
     bool SetLockState(bool aLocked, uint8_t aLockLevel) noexcept;
     // BGSOpenCloseForm::SetOpenState (14287): a door or container opened or closed, at once with aSnap.

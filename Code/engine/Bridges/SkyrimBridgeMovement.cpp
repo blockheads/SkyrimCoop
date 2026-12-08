@@ -1,5 +1,7 @@
 // SkyrimBridge: where an actor is and how its copy is moved (IActorMovement).
 #include "SkyrimBridgeInternal.h"
+#include <WorldCalls.h>
+#include <MovementCalls.h>
 
 void SkyrimBridge::MoveActorTo(uint32_t aFormId, uint32_t aCellId, float aX, float aY, float aZ) noexcept
 {
@@ -16,7 +18,7 @@ void SkyrimBridge::MoveActorTo(uint32_t aFormId, uint32_t aCellId, float aX, flo
         // can delete the actor.
         if (auto* pExtension = pActor->GetExtension(); pExtension && pExtension->IsCopy())
             pExtension->HasCopyGoal = false;
-        pActor->MoveTo(pCell, pos);
+        MovementCalls::MoveTo(*pActor, pCell, pos);
     }
 }
 
@@ -24,7 +26,7 @@ void SkyrimBridge::SetActorRotation(uint32_t aFormId, float aX, float aZ) noexce
 {
     Breadcrumbs::Record("SetActorRotation", aFormId);
     if (auto* pActor = GetActor(aFormId))
-        pActor->SetRotation(aX, 0.f, aZ);
+        WorldCalls::SetRotation(*pActor, aX, 0.f, aZ);
 }
 
 bool SkyrimBridge::ApplyRemoteMovement(const CopyActor& acCopy, const std::array<float, 3>& aPosition,
@@ -45,11 +47,11 @@ bool SkyrimBridge::ApplyRemoteMovement(const CopyActor& acCopy, const std::array
     pExtension->HasCopyGoal = cMove == CopyMove::Step;
     std::ranges::copy(aPosition, pExtension->CopyGoal);
     if (cMove == CopyMove::Place)
-        actor->ForcePosition(position);
+        MovementCalls::ForcePosition(*actor, position);
     if (actor->currentProcess && actor->currentProcess->middleProcess)
         actor->currentProcess->middleProcess->direction = aDirection;
     if (cPlace)
-        actor->SetRotation(aRotation[0], aRotation[1], aRotation[2]);
+        WorldCalls::SetRotation(*actor, aRotation[0], aRotation[1], aRotation[2]);
     return true;
 }
 

@@ -17,6 +17,7 @@
 #include <HookSwitch.h>
 #include <Functions/Actor.h>
 #include <Functions/Core.h>
+#include <ActorStateCalls.h>
 
 namespace
 {
@@ -128,9 +129,9 @@ Hooks::Initializer s_copyAiStateHooks(
     });
 } // namespace
 
-BGSScene* Actor::GetOwnCurrentScene() const noexcept
+BGSScene* ActorStateCalls::GetOwnCurrentScene(const Actor& acActor) noexcept
 {
-    return ::GetCurrentScene::Plain(const_cast<Actor*>(this));
+    return ::GetCurrentScene::Plain(const_cast<Actor*>(&acActor));
 }
 
 BGSScene* Actor::GetCurrentScene() const noexcept

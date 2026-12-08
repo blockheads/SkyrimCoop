@@ -117,21 +117,24 @@ Hooks::Initializer s_memoryHooks(
         }
         else
         {
-            // Called with heap history off too (Memory::Free).
+            // Called with heap history off too (FormReallocate).
             Hooks::ResolveOnly<FormFree>();
             Hooks::ResolveOnly<FormReallocate>();
         }
     });
 } // namespace
 
+// The engine's own allocate and free: our allocator hooks above run inside when installed.
 void* Memory::Allocate(const size_t aSize) noexcept
 {
-    return ::FormAllocate::Hook(GameHeap::Get(), aSize, 0, false);
+    ENGINE_FUNCTION(s_allocate, 68115);
+    return s_allocate(GameHeap::Get(), aSize, 0, false);
 }
 
 void Memory::Free(void* apData) noexcept
 {
-    ::FormFree::Hook(GameHeap::Get(), apData, false);
+    ENGINE_FUNCTION(s_free, 68117);
+    s_free(GameHeap::Get(), apData, false);
 }
 
 #pragma optimize("", on)

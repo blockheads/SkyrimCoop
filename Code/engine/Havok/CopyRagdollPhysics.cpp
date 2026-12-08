@@ -1,4 +1,3 @@
-#include <Bridges/BodyReads.h>
 #include <Actor.h>
 #include <ActorExtension.h>
 #include <animation/KnockReplay.h>
@@ -14,6 +13,7 @@
 #include <physics/RestPlacer.h>
 #include <set>
 #include <Functions/Havok.h>
+#include <Bridges/BodyReads.h>
 
 struct hkbContext;
 struct hkbGeneratorOutput;

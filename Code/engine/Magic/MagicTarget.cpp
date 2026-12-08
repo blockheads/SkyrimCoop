@@ -34,6 +34,8 @@
 #include <ScopedSet.h>
 #include <Functions/Actor.h>
 #include <Functions/Magic.h>
+#include <MagicCalls.h>
+#include <CombatCalls.h>
 
 
 namespace
@@ -75,7 +77,7 @@ struct AddTarget : Hooks::Detour<34526>
             .Shared = !cPassed && arData.ShouldSync(),
             .Healing = !cPassed && arData.pSpell->IsHealingSpell(),
             .Buff = !cPassed && arData.pSpell->IsBuffSpell(),
-            .WorldImpact = Projectile::WorldImpact(),
+            .WorldImpact = CombatCalls::WorldImpact(),
             .ScriptFor = GuestScripts::NativeGuest(),
         });
 
@@ -175,7 +177,7 @@ Hooks::Initializer s_magicTargetHooks([] {
 });
 } // namespace
 
-bool MagicTarget::AddTarget(AddTargetData& arData, bool aApplyHealPerkBonus, bool aApplyStaminaPerkBonus) noexcept
+bool MagicCalls::AddTarget(MagicTarget& aTarget, MagicTarget::AddTargetData& arData, bool aApplyHealPerkBonus, bool aApplyStaminaPerkBonus) noexcept
 {
     const ScopedSet cHealBonus(s_applyHealPerkBonus, aApplyHealPerkBonus);
     const ScopedSet cStaminaBonus(s_applyStaminaPerkBonus, aApplyStaminaPerkBonus);
@@ -183,7 +185,7 @@ bool MagicTarget::AddTarget(AddTargetData& arData, bool aApplyHealPerkBonus, boo
     std::optional<JudgedFor::Scope> judged;
     if (TESObjectREFR* pCaster = PlayerCaster(arData.pCaster))
         judged.emplace(pCaster, JudgedFor::Mode::kCaster);
-    return ::AddTarget::Plain(this, arData);
+    return ::AddTarget::Plain(&aTarget, arData);
 }
 
 bool MagicTarget::AddTargetData::ShouldSync()

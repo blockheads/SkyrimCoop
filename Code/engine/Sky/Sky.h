@@ -38,8 +38,6 @@ struct Sky
 
     virtual ~Sky();
 
-    // The engine's fade into it (26241); aOverride: a forced weather the regions do not change.
-    void FadeTo(TESWeather* apWeather, bool aOverride) noexcept;
     void ReleaseWeatherOverride() noexcept;
 
     [[nodiscard]] TESWeather* GetWeather() const noexcept;

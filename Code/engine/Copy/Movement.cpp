@@ -14,6 +14,7 @@
 #include <References.h>
 #include <items/Overrides.h>
 #include <movement/CopyStep.h>
+#include <MovementCalls.h>
 
 namespace
 {
@@ -29,7 +30,7 @@ __declspec(noinline) static void StepCopy(Actor* apThis, const ActorExtension* a
                           apThis->parentCell && apThis->parentCell->IsFullyLoaded();
     if (!cCanStep)
     {
-        apThis->ForcePosition(cGoal);
+        MovementCalls::ForcePosition(*apThis, cGoal);
         return;
     }
     const glm::vec3 cLocal = CopyStep::Translation(

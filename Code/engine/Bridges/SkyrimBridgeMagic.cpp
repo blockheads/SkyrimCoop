@@ -1,5 +1,7 @@
 // SkyrimBridge: an actor's spells and effects (IActorMagic).
 #include "SkyrimBridgeInternal.h"
+#include <ItemCalls.h>
+#include <MagicCalls.h>
 
 void SkyrimBridge::GenerateMagicCasters(const CopyActor& acCopy) noexcept
 {
@@ -62,7 +64,7 @@ void SkyrimBridge::RemoveSpell(uint32_t aActorFormId, uint32_t aSpellFormId) noe
         return;
     MagicItem* pSpell = Cast<MagicItem>(TESForm::GetById(aSpellFormId));
     if (pSpell)
-        pActor->RemoveSpell(pSpell);
+        MagicCalls::RemoveSpell(*pActor, pSpell);
 }
 
 uint32_t SkyrimBridge::GetActiveMagicItemFormId(uint32_t aFormId, uint32_t aSlot) const noexcept
@@ -118,7 +120,7 @@ void SkyrimBridge::ActorEquipShout(const CopyActor& acCopy, uint32_t aShoutFormI
     Actor* pActor = GetActor(acCopy.FormId());
     TESForm* pShout = TESForm::GetById(aShoutFormId);
     if (pActor && pShout)
-        EquipManager::Get()->EquipShout(pActor, pShout);
+        ItemCalls::EquipShout(*EquipManager::Get(), pActor, pShout);
 }
 
 Inventory SkyrimBridge::GetActorInventory(uint32_t aFormId) const noexcept

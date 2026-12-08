@@ -1,5 +1,6 @@
 // SkyrimBridge: an actor's values, state and AI (IActorState).
 #include "SkyrimBridgeInternal.h"
+#include <ActorStateCalls.h>
 
 float SkyrimBridge::GetActorValue(uint32_t aFormId, uint32_t aIndex) const noexcept
 {
@@ -128,7 +129,7 @@ ActorAiFields SkyrimBridge::GetActorAiFields(uint32_t aFormId) const noexcept
         return fields;
     if (const TESPackage* pPackage = pActor->GetCurrentPackage())
         fields.PackageId = pPackage->formID;
-    if (const BGSScene* pScene = pActor->GetOwnCurrentScene())
+    if (const BGSScene* pScene = ActorStateCalls::GetOwnCurrentScene(*pActor))
         fields.SceneId = pScene->formID;
     fields.CombatState = pActor->GetCombatState();
     if (const TESObjectREFR* pTarget = TESObjectREFR::GetByHandle(pActor->combatHandle))

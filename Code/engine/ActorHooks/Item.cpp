@@ -1,5 +1,6 @@
 // Actor's item hooks: adding, picking up, dropping, equipping, resets.
 #include <Interface/ItemMenuWatch.h>
+#include <ItemCalls.h>
 #include <References.h>
 #include <NetImmerse/NiAVObject.h>
 #include <Havok/bhkCollision.h>
@@ -236,9 +237,10 @@ Hooks::Initializer s_actorItemHooks(
     });
 } // namespace
 
-void Actor::DropObject(TESBoundObject* apObject, ExtraDataList* apExtraData, int32_t aCount, NiPoint3* apLocation, NiPoint3* apRotation) noexcept
+void ItemCalls::DropObject(Actor& aActor, TESBoundObject* apObject, ExtraDataList* apExtraData, int32_t aCount, NiPoint3* apLocation,
+                           NiPoint3* apRotation) noexcept
 {
-    spdlog::debug("Dropping object, form id: {:X}, count: {}, actor: {:X}", apObject->formID, aCount, formID);
+    spdlog::debug("Dropping object, form id: {:X}, count: {}, actor: {:X}", apObject->formID, aCount, aActor.formID);
     uint32_t handle = 0;
-    ::DropObject::Plain(this, &handle, apObject, apExtraData, aCount, apLocation, apRotation);
+    ::DropObject::Plain(&aActor, &handle, apObject, apExtraData, aCount, apLocation, apRotation);
 }

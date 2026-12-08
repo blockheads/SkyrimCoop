@@ -3,6 +3,9 @@
 #include <CheckedPlacement.h>
 #include <Havok/Raycast.h>
 #include <Functions/References.h>
+#include <WorldCalls.h>
+#include <ItemCalls.h>
+#include <TravelCalls.h>
 
 uint32_t SkyrimBridge::GetPlayerFormId() const noexcept
 {
@@ -60,14 +63,14 @@ void SkyrimBridge::SetPlayerWaypoint(float aX, float aY, float aZ, uint32_t aWor
     pos.x = aX;
     pos.y = aY;
     pos.z = aZ;
-    pPlayer->SetWaypoint(&pos, pWorldOrCell);
+    TravelCalls::SetWaypoint(*pPlayer, &pos, pWorldOrCell);
 }
 
 void SkyrimBridge::RemovePlayerWaypoint() noexcept
 {
     Breadcrumbs::Record("RemovePlayerWaypoint", 0);
     if (PlayerCharacter* pPlayer = PlayerCharacter::Get())
-        pPlayer->RemoveWaypoint();
+        TravelCalls::RemoveWaypoint(*pPlayer);
 }
 
 bool SkyrimBridge::IsPlayerAlive() const noexcept
@@ -226,7 +229,7 @@ void SkyrimBridge::EquipSpell(uint32_t aSpellFormId, uint32_t aSlot) noexcept
     PlayerCharacter* pPlayer = PlayerCharacter::Get();
     TESForm* pSpell = TESForm::GetById(aSpellFormId);
     if (pPlayer && pSpell)
-        EquipManager::Get()->EquipSpell(pPlayer, pSpell, aSlot);
+        ItemCalls::EquipSpell(*EquipManager::Get(), pPlayer, pSpell, aSlot);
 }
 
 void SkyrimBridge::EquipShout(uint32_t aShoutFormId) noexcept
@@ -235,7 +238,7 @@ void SkyrimBridge::EquipShout(uint32_t aShoutFormId) noexcept
     PlayerCharacter* pPlayer = PlayerCharacter::Get();
     TESForm* pShout = TESForm::GetById(aShoutFormId);
     if (pPlayer && pShout)
-        EquipManager::Get()->EquipShout(pPlayer, pShout);
+        ItemCalls::EquipShout(*EquipManager::Get(), pPlayer, pShout);
 }
 
 uint32_t SkyrimBridge::GetPlayerRaceFormId() const noexcept
@@ -265,7 +268,7 @@ float SkyrimBridge::GetPlayerHeading() const noexcept
 void SkyrimBridge::SetPlayerHeading(float aHeading) noexcept
 {
     if (PlayerCharacter* pPlayer = PlayerCharacter::Get())
-        pPlayer->SetRotation(pPlayer->rotation.x, 0.f, aHeading);
+        WorldCalls::SetRotation(*pPlayer, pPlayer->rotation.x, 0.f, aHeading);
 }
 
 void SkyrimBridge::SetPassThrough(const std::vector<uint32_t>& acActorFormIds) noexcept

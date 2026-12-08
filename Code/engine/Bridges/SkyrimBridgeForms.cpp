@@ -1,6 +1,9 @@
 // SkyrimBridge: forms and references (IFormBridge).
 #include "SkyrimBridgeInternal.h"
 #include <Functions/Forms.h>
+#include <CombatCalls.h>
+#include <MagicCalls.h>
+#include <ItemCalls.h>
 
 bool SkyrimBridge::FormExists(uint32_t aFormId) const noexcept
 {
@@ -244,7 +247,7 @@ void SkyrimBridge::LaunchProjectile(uint32_t aShooterFormId, uint32_t aCellFormI
     launchData.bUnkBool2 = aUnkBool2;
 
     BSPointerHandle<Projectile> result;
-    Projectile::Launch(&result, launchData);
+    CombatCalls::Launch(&result, launchData);
 }
 
 Inventory SkyrimBridge::GetActorEquipment(uint32_t aActorFormId) const noexcept
@@ -311,7 +314,7 @@ void SkyrimBridge::ActorUnequipShout(const CopyActor& acCopy, uint32_t aShoutFor
     Actor* pActor = GetActor(acCopy.FormId());
     TESForm* pShout = TESForm::GetById(aShoutFormId);
     if (pActor && pShout)
-        EquipManager::Get()->UnEquipShout(pActor, pShout);
+        ItemCalls::UnEquipShout(*EquipManager::Get(), pActor, pShout);
 }
 
 void SkyrimBridge::ActorResetEquipment(const CopyActor& acCopy, const MagicEquipment& acMagic) noexcept
@@ -331,7 +334,7 @@ void SkyrimBridge::ActorEquipItem(const CopyActor& acCopy, uint32_t aItemFormId,
     TESForm* pItem = TESForm::GetById(aItemFormId);
     TESForm* pSlot = aEquipSlotFormId ? TESForm::GetById(aEquipSlotFormId) : nullptr;
     if (pActor && pItem)
-        EquipManager::Get()->Equip(pActor, pItem, nullptr, aCount, pSlot, false, true, false, false);
+        ItemCalls::Equip(*EquipManager::Get(), pActor, pItem, nullptr, aCount, pSlot, false, true, false, false);
 }
 
 void SkyrimBridge::ActorWearStack(const OwnedActor& acActor, const Inventory::Entry& acStack) noexcept
@@ -341,7 +344,7 @@ void SkyrimBridge::ActorWearStack(const OwnedActor& acActor, const Inventory::En
     if (!pActor || !pItem)
         return;
     // 38894 with abForceEquip off: no ExtraCannotWear (16066), as Actor.EquipItem's default.
-    EquipManager::Get()->Equip(pActor, pItem, FindNamedList(*pActor, *pItem, acStack.ExtraName), 1, nullptr, false, false, true, false);
+    ItemCalls::Equip(*EquipManager::Get(), pActor, pItem, FindNamedList(*pActor, *pItem, acStack.ExtraName), 1, nullptr, false, false, true, false);
 }
 
 void SkyrimBridge::ActorUnequipItem(const CopyActor& acCopy, uint32_t aItemFormId,
@@ -352,7 +355,7 @@ void SkyrimBridge::ActorUnequipItem(const CopyActor& acCopy, uint32_t aItemFormI
     TESForm* pItem = TESForm::GetById(aItemFormId);
     TESForm* pSlot = aEquipSlotFormId ? TESForm::GetById(aEquipSlotFormId) : nullptr;
     if (pActor && pItem)
-        EquipManager::Get()->UnEquip(pActor, pItem, nullptr, aCount, pSlot, false, true, false, false, nullptr);
+        ItemCalls::UnEquip(*EquipManager::Get(), pActor, pItem, nullptr, aCount, pSlot, false, true, false, false, nullptr);
 }
 
 bool SkyrimBridge::IsBoundWeaponSpell(uint32_t aFormId) const noexcept
@@ -393,7 +396,7 @@ void SkyrimBridge::AddMagicTargetEffect(const OwnedActor& acTarget, uint32_t aCa
     data.eCastingSource = MagicSystem::CastingSource::CASTING_SOURCE_COUNT;
     data.bDualCast = aIsDualCasting;
 
-    pTarget->magicTarget.AddTarget(data, aApplyHealPerkBonus, aApplyStaminaPerkBonus);
+    MagicCalls::AddTarget(pTarget->magicTarget, data, aApplyHealPerkBonus, aApplyStaminaPerkBonus);
 }
 
 bool SkyrimBridge::IsLoadDoor(uint32_t aObjectFormId) const noexcept

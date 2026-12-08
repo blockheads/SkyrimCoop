@@ -21,6 +21,8 @@ struct ExtraDataList
 
     void SetType(ExtraDataType aType, bool aClear);
     BSExtraData* GetByType(ExtraDataType type) const;
+    // As GetByType, for a caller that holds the list's lock or reads past it (CommonLibSSE-NG GetByTypeImpl).
+    BSExtraData* GetByTypeUnlocked(ExtraDataType type) const;
 
     void SetSoulData(SOUL_LEVEL aSoulLevel) noexcept;
     void SetChargeData(float aCharge) noexcept;

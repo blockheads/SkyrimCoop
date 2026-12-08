@@ -33,8 +33,6 @@ struct Actor : TESObjectREFR
 {
     static constexpr FormType Type = FormType::Character;
 
-    // Allocs and calls constructor
-    static GamePtr<Actor> New() noexcept;
     // Places a brand new actor in the world
     static GamePtr<Actor> Create(TESNPC* apBaseForm) noexcept;
 
@@ -242,7 +240,6 @@ struct Actor : TESObjectREFR
     void SetCommandingActor(BSPointerHandle<TESObjectREFR> aCommandingActor) noexcept;
     void SetFactions(const Factions& acFactions) noexcept;
     void SetFactionRank(const TESFaction* apFaction, int8_t aRank) noexcept;
-    void ForcePosition(const NiPoint3& acPosition) noexcept;
     // Its capsule's collision (filter bit 0x8000 on layer 30, set by the engine in furniture: 40063); true without one.
     [[nodiscard]] bool CapsuleCollides() const noexcept;
     // Turns its capsule's collision off or on; false without a capsule.
@@ -271,8 +268,6 @@ struct Actor : TESObjectREFR
     [[nodiscard]] TESPackage* GetCurrentPackage() const noexcept;
     // A copy: holds its owner's package in its running slot, without a target; UpdateAI, which runs it, is cut.
     void PutOwnerPackage(TESPackage* apPackage) noexcept;
-    // The scene it plays a part in, as this game runs it (Actor::GetCurrentScene 37247, not a copy's owner's).
-    [[nodiscard]] struct BGSScene* GetOwnCurrentScene() const noexcept;
     // Actor::GetCurrentScene (37247) through its hook: a copy answers its owner's.
     [[nodiscard]] BGSScene* GetCurrentScene() const noexcept;
     // Actor::GetCombatState (38556): 0 none, 1 fighting, 2 searching (its group's search state).
@@ -371,11 +366,8 @@ struct Actor : TESObjectREFR
     // A copy's half of Character::FinishReanimate (38820), which needs a reanimator a copy lacks: life state 4 by
     // Actor::SetReanimated (37490), the get-up flag cleared. docs/re/systems/reanimate.md
     void Reanimate() noexcept;
-    void DropObject(TESBoundObject* apObject, ExtraDataList* apExtraData, int32_t aCount, NiPoint3* apLocation, NiPoint3* apRotation) noexcept;
     void DropOrPickUpObject(const Inventory::Entry& arEntry, NiPoint3* apLocation, NiPoint3* apRotation) noexcept;
-    void SpeakSound(const char* pFile);
     void FixVampireLordModel() noexcept;
-    bool RemoveSpell(MagicItem* apSpell) noexcept;
     // Actor::AddSpell (38716): false when it already has it.
     bool AddSpell(SpellItem* apSpell) noexcept;
     // Actor::SwitchRace (37925): its race and 3D, as the engine's race change does.

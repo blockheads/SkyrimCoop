@@ -16,6 +16,7 @@
 #include <VersionDb.h>
 #include <HookSwitch.h>
 #include <Functions/Misc.h>
+#include <DialogueCalls.h>
 
 SubtitleManager* SubtitleManager::Get() noexcept
 {
@@ -56,7 +57,8 @@ Hooks::Initializer s_subtitleHooks(
     });
 } // namespace
 
-void SubtitleManager::ShowSubtitle(TESObjectREFR* apSpeaker, const char* apSubtitleText, TESTopicInfo* /*apTopicInfo*/, bool aForceDisplay) noexcept
+void DialogueCalls::ShowSubtitle(SubtitleManager& aManager, TESObjectREFR* apSpeaker, const char* apSubtitleText, TESTopicInfo* /*apTopicInfo*/,
+                                 bool aForceDisplay) noexcept
 {
-    ::ShowSubtitleLine::Plain(this, apSpeaker, apSubtitleText, aForceDisplay);
+    ::ShowSubtitleLine::Plain(&aManager, apSpeaker, apSubtitleText, aForceDisplay);
 }
