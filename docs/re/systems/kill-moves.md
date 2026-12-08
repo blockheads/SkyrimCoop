@@ -464,6 +464,9 @@ Yielding has to stop a playing pair, which took four things, each measured:
   (`ResendPairStop`), and the winner's pair waits for the local player's clip to leave. There is no engine event for a blend ending.
 - The loser's own clip can still land its blow (`ShortD` at 0.34 s). Its game drops that blow at the source (`CancelledBlow`,
   `HookDamageActor`) until its player starts a new attack (`StartsAttack`).
+  Where that blow comes from (read 2026-12-07, combat-damage.md, Q3): the clip's `HitFrame` -> `HitFrameHandler` 42828 ->
+  `SpendAttackStaminaAndHit` 38603 -> `DealDamage` 38627, so it can be dropped there; the event names no clip, and
+  the only state left on the attacker after the yield that marks it is the graph's `bIsSynced` (not yet measured).
 - The loser's own kill cam ends at the yield (`VATS::End`, `SetMode` 44282). Left running, its end at 1.24 s cut the winner's
   `KillMoveI` clip short, 2 of 2 rounds, and nobody died. Why only that clip was not settled: the graph path was not reversed.
 
