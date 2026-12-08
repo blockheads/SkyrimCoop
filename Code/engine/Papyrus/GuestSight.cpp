@@ -11,6 +11,7 @@
 
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
 #include <VersionDb.h>
 #include <HookSwitch.h>
 #include <Functions/Actor.h>
@@ -44,55 +45,63 @@ bool UnknownInPoll(const SkyrimVM& aVm, uint32_t aViewer, uint32_t aTarget) noex
 }
 
 // Actor::HasLineOfSight (53829): every script question about sight, Actor.HasLOS and the LOS registrations' poll (54037).
-Hooks::TrampolineOf<53829> RealHasLineOfSight;
-bool HookHasLineOfSight(Actor* apThis, TESObjectREFR* apTarget, bool& aUsedActorLos)
+struct HasLineOfSight : Hooks::Detour<53829>
 {
-    if (!apTarget || !IsGuestViewer(apThis))
-        return RealHasLineOfSight(apThis, apTarget, aUsedActorLos);
-    aUsedActorLos = false;
-    const auto cReading = s_sight.Sees(apThis->formID, apTarget->formID, HostSight::Clock::now());
-    if (cReading.Ask)
-        World::Post(RoutedCallEvent{
-            .To = CallTo::kOwner,
-            .GuestFormId = apThis->formID,
-            .ReplyId = cReading.Ask->ReplyId,
-            .Call = {.Class = "Actor", .Function = "HasLOS", .Self = LocalForm{apThis->formID}, .Arguments = {LocalForm{apTarget->formID}}}});
-    if (cReading.Sees)
-        return *cReading.Sees;
-    return t_losPoll && UnknownInPoll(*t_losPoll, apThis->formID, apTarget->formID);
-}
+    static bool Hook(Actor* apThis, TESObjectREFR* apTarget, bool& aUsedActorLos)
+    {
+        if (!apTarget || !IsGuestViewer(apThis))
+            return Real(apThis, apTarget, aUsedActorLos);
+        aUsedActorLos = false;
+        const auto cReading = s_sight.Sees(apThis->formID, apTarget->formID, HostSight::Clock::now());
+        if (cReading.Ask)
+            World::Post(RoutedCallEvent{
+                .To = CallTo::kOwner,
+                .GuestFormId = apThis->formID,
+                .ReplyId = cReading.Ask->ReplyId,
+                .Call = {.Class = "Actor", .Function = "HasLOS", .Self = LocalForm{apThis->formID}, .Arguments = {LocalForm{apTarget->formID}}}});
+        if (cReading.Sees)
+            return *cReading.Sees;
+        return t_losPoll && UnknownInPoll(*t_losPoll, apThis->formID, apTarget->formID);
+    }
+};
 
 // SkyrimVM::UpdateLOSRegistrations (54037), each VM update.
-Hooks::TrampolineOf<54037> RealUpdateLosRegistrations;
-uint64_t HookUpdateLosRegistrations(SkyrimVM* apThis)
+struct UpdateLosRegistrations : Hooks::Detour<54037>
 {
-    const ScopedSet cPoll(t_losPoll, apThis);
-    return RealUpdateLosRegistrations(apThis);
-}
+    static uint64_t Hook(SkyrimVM* apThis)
+    {
+        const ScopedSet cPoll(t_losPoll, apThis);
+        return Real(apThis);
+    }
+};
 
 // papyrus::Actor::HasLOS (54698, (vm, stackId, self, akOther)): refuses a non-player's sight of a non-actor before 53829.
-Hooks::TrampolineOf<54698> RealPapyrusHasLos;
-bool HookPapyrusHasLos(BSScript::IVirtualMachine* apVm, uint32_t aStackId, Actor* apSelf, TESObjectREFR* apOther)
+struct PapyrusHasLos : Hooks::Detour<54698>
 {
-    if (!apOther || !IsGuestViewer(apSelf))
-        return RealPapyrusHasLos(apVm, aStackId, apSelf, apOther);
-    bool usedActorLos = false;
-    return apSelf->HasLineOfSight(apOther, usedActorLos);
-}
+    static bool Hook(BSScript::IVirtualMachine* apVm, uint32_t aStackId, Actor* apSelf, TESObjectREFR* apOther)
+    {
+        if (!apOther || !IsGuestViewer(apSelf))
+            return Real(apVm, aStackId, apSelf, apOther);
+        bool usedActorLos = false;
+        return apSelf->HasLineOfSight(apOther, usedActorLos);
+    }
+};
 
 // The RegisterForLOS natives' gate (53830, (viewer, target, vm, stackId)): the same refusal.
-Hooks::TrampolineOf<53830> RealCanRegisterForLos;
-bool HookCanRegisterForLos(Actor* apViewer, TESObjectREFR* apTarget, BSScript::IVirtualMachine* apVm, uint32_t aStackId)
+struct CanRegisterForLos : Hooks::Detour<53830>
 {
-    return (apTarget && IsGuestViewer(apViewer)) || RealCanRegisterForLos(apViewer, apTarget, apVm, aStackId);
-}
+    static bool Hook(Actor* apViewer, TESObjectREFR* apTarget, BSScript::IVirtualMachine* apVm, uint32_t aStackId)
+    {
+        return (apTarget && IsGuestViewer(apViewer)) || Real(apViewer, apTarget, apVm, aStackId);
+    }
+};
 
 Hooks::Initializer s_hooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(53829, RealHasLineOfSight, HookHasLineOfSight);
-    HOOK_ID(54037, RealUpdateLosRegistrations, HookUpdateLosRegistrations);
-    HOOK_ID(54698, RealPapyrusHasLos, HookPapyrusHasLos);
-    HOOK_ID(53830, RealCanRegisterForLos, HookCanRegisterForLos);
+    Hooks::Install<HasLineOfSight>();
+    Hooks::Install<UpdateLosRegistrations>();
+    Hooks::Install<PapyrusHasLos>();
+    Hooks::Install<CanRegisterForLos>();
 });
 } // namespace
 

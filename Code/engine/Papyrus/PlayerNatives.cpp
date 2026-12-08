@@ -14,6 +14,7 @@
 
 #include <atomic>
 #include <HookSwitch.h>
+#include <Hooks/Sides.h>
 #include <Functions/Forms.h>
 
 namespace PlayerNatives
@@ -31,21 +32,23 @@ OwnEvents::OwnQuests s_ownQuests;
 
 // TESQuest::EnsureQuestStarted (25003, CommonLibSSE-NG `EnsureQuestStarted(bool& a_result, bool a_startNow)`): every
 // start, Quest.Start's and the engine's.
-Hooks::TrampolineOf<25003> RealQuestStarted;
-bool HookQuestStarted(TESQuest* apThis, bool* apResult, bool aNow)
+struct QuestStarted : Hooks::Detour<25003>
 {
-    const bool cWasRunning = apThis && (apThis->flags & TESQuest::Flags::Enabled);
-    const bool cOk = RealQuestStarted(apThis, apResult, aNow);
-    if (apThis && s_ownQuests.Started(apThis->formID, cWasRunning, cOk, s_isGuest.load(std::memory_order_relaxed), GuestScripts::NativeGuest()))
-        spdlog::info("PlayerNatives: quest {:X} started by this guest's own script: its own", apThis->formID);
-    if (apThis && cOk && !cWasRunning)
-        BodyScripts::QuestStarted(apThis->formID, GuestScripts::NativeScript());
-    return cOk;
-}
+    static bool Hook(TESQuest* apThis, bool* apResult, bool aNow)
+    {
+        const bool cWasRunning = apThis && (apThis->flags & TESQuest::Flags::Enabled);
+        const bool cOk = Real(apThis, apResult, aNow);
+        if (apThis && s_ownQuests.Started(apThis->formID, cWasRunning, cOk, s_isGuest.load(std::memory_order_relaxed), GuestScripts::NativeGuest()))
+            spdlog::info("PlayerNatives: quest {:X} started by this guest's own script: its own", apThis->formID);
+        if (apThis && cOk && !cWasRunning)
+            BodyScripts::QuestStarted(apThis->formID, GuestScripts::NativeScript());
+        return cOk;
+    }
+};
 
 Hooks::Initializer s_hooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(25003, RealQuestStarted, HookQuestStarted);
+    Hooks::Install<QuestStarted>();
 });
 
 // The call goes out with the stack waiting, as on a latent native (NativeFunctionBase::Call 104651: 104851, then

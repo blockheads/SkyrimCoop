@@ -28,6 +28,7 @@
 #include <shared_mutex>
 #include <utility>
 #include <HookSwitch.h>
+#include <Hooks/Sides.h>
 #include <Functions/AI.h>
 #include <Functions/Misc.h>
 
@@ -83,20 +84,28 @@ uint32_t Hold(uint32_t aHolder, uint32_t aFlags, bool aEnable) noexcept
 
 // ControlMap::ToggleControls (68545, CommonLibSSE-NG `ToggleControls(UEFlag, bool a_enable, bool a_storeState)`).
 // In a script's controls call, the controls are held for its holder: giving back skips what another still holds.
-Hooks::TrampolineOf<68545> RealToggleControls;
-void HookToggleControls(BSInputEnableManager* apThis, uint32_t aFlags, bool aEnable, bool aStoreState)
+struct ToggleControls : Hooks::Detour<68545>
 {
-    ControlsCall* pCall = t_pCall;
-    if (!pCall)
-        return RealToggleControls(apThis, aFlags, aEnable, aStoreState);
-    pCall->Asked |= aFlags;
-    pCall->Enable = aEnable;
-    const uint32_t cFlags = Hold(pCall->Holder, aFlags, aEnable);
-    if (cFlags != aFlags)
-        spdlog::debug("PartyNatives: controls {:X} stay taken, another cutscene holds them", aFlags & ~cFlags);
-    RealToggleControls(apThis, cFlags, aEnable, aStoreState);
-    World::Post(SpectatorRefreshEvent{});
-}
+    static void Hook(BSInputEnableManager* apThis, uint32_t aFlags, bool aEnable, bool aStoreState)
+    {
+        ControlsCall* pCall = t_pCall;
+        if (!pCall)
+            return Real(apThis, aFlags, aEnable, aStoreState);
+        pCall->Asked |= aFlags;
+        pCall->Enable = aEnable;
+        const uint32_t cFlags = Hold(pCall->Holder, aFlags, aEnable);
+        if (cFlags != aFlags)
+            spdlog::debug("PartyNatives: controls {:X} stay taken, another cutscene holds them", aFlags & ~cFlags);
+        Real(apThis, cFlags, aEnable, aStoreState);
+        World::Post(SpectatorRefreshEvent{});
+    }
+
+    // Skyrim's own toggle, past this hook: the death hold is its own holder (HoldDeathControls).
+    static void Plain(BSInputEnableManager* apThis, uint32_t aFlags, bool aEnable, bool aStoreState)
+    {
+        Real(apThis, aFlags, aEnable, aStoreState);
+    }
+};
 
 // The latent party calls: this game's originals by their stack (the key their copies go by), and other games' copies
 // here. Its lock is a leaf.
@@ -106,19 +115,21 @@ PartyRules::LatentCopies s_copies;
 
 // VirtualMachine::ReturnFromLatent (104807, CommonLibSSE-NG): a stack waiting on a latent call goes on with its result.
 // An original's result goes to its copies' games (CallEndedEvent); a copy its player answered here is forgotten.
-Hooks::TrampolineOf<104807> RealReturnFromLatent;
-void HookReturnFromLatent(BSScript::IVirtualMachine* apThis, uint32_t aStackId, const BSScript::Variable& acValue)
+struct ReturnFromLatent : Hooks::Detour<104807>
 {
-    bool original = false;
+    static void Hook(BSScript::IVirtualMachine* apThis, uint32_t aStackId, const BSScript::Variable& acValue)
     {
-        std::scoped_lock _{s_latentLock};
-        original = s_originals.erase(aStackId) != 0;
-        s_copies.Returned(aStackId);
+        bool original = false;
+        {
+            std::scoped_lock _{s_latentLock};
+            original = s_originals.erase(aStackId) != 0;
+            s_copies.Returned(aStackId);
+        }
+        if (original)
+            World::Post(CallEndedEvent{aStackId, GlobalCall::Read(acValue).value_or(std::monostate{})});
+        Real(apThis, aStackId, acValue);
     }
-    if (original)
-        World::Post(CallEndedEvent{aStackId, GlobalCall::Read(acValue).value_or(std::monostate{})});
-    RealReturnFromLatent(apThis, aStackId, acValue);
-}
+};
 
 // A copy waiting in aStack ends with acResult: the box it opened answered with it, else the stack returns it.
 void EndWaiting(uint32_t aStack, const LocalValue& acResult) noexcept
@@ -209,22 +220,22 @@ std::vector<PartyRules::Asked> PlayersAsked(const Asker& acAsker) noexcept
 
 Hooks::Initializer s_hooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(68545, RealToggleControls, HookToggleControls);
-    HOOK_ID(104807, RealReturnFromLatent, HookReturnFromLatent);
+    Hooks::Install<ToggleControls>();
+    Hooks::Install<ReturnFromLatent>();
 });
 } // namespace
 
 void HoldDeathControls(bool aHold) noexcept
 {
     auto* pControls = BSInputEnableManager::Get();
-    if (!pControls || !RealToggleControls || aHold == s_deathHeld)
+    if (!pControls || aHold == s_deathHeld)
         return;
     // Given back: only what was enabled when it went down, and none a script still holds (a cutscene keeps its own).
     if (aHold)
         s_beforeDeath = pControls->enabledControls & kDeathControls;
     const uint32_t cChange = Hold(kDeathHolder, kDeathControls, !aHold) & (aHold ? kDeathControls : s_beforeDeath);
     s_deathHeld = aHold;
-    RealToggleControls(pControls, cChange, !aHold, false);
+    ToggleControls::Plain(pControls, cChange, !aHold, false);
 }
 
 bool ScriptControlsHeld() noexcept

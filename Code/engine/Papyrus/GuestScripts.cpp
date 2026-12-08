@@ -30,6 +30,7 @@
 #include <string_view>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
 #include <RTTI.h>
 #include <VersionDb.h>
 #include <ScopedSet.h>
@@ -56,98 +57,13 @@ struct DelayFunctor
 
 namespace
 {
-// --- What we hook ---
-
-// Rule 1: a script compares two values (Internal::CodeTasklet, 105220).
-Hooks::TrampolineOf<105220> RealCompare;
-int64_t HookCompare(BSScript::CodeTasklet* apThis, BSScript::Variable* apFirst, BSScript::Variable* apSecond);
-
-// Rule 2: Game.GetPlayer() returns (NativeFunction0<StaticFunctionTag, Actor*>::MarshallAndDispatch, 55618).
-Hooks::TrampolineOf<55618> RealGetPlayer;
-bool HookGetPlayer(BSScript::IFunction* apThis, BSScript::Variable* apBase, BSScript::IVirtualMachine* apVm, uint32_t aStackId, BSScript::Variable* apResult, BSScript::StackFrame* apFrame);
-
-// Tagging: an event or call is queued on a script object (Internal::RawFuncCallQuery's constructor, 104943).
-Hooks::TrampolineOf<104943> RealCallQueued;
-void* HookCallQueued(void* apThis, int32_t aCallType, void* apObjectType, const BSFixedString* apEvent, const BSScript::Variable* apSelf, const BSScript::Arguments* apArguments);
-
-// Tagging: the call gets the stack that will run it (VirtualMachine, 104848).
-Hooks::TrampolineOf<104848> RealStackCreated;
-bool HookStackCreated(void* apThis, BSScript::Stack* apStack, void** appCall);
-
-// Tagging: a script calls a native (NativeFunctionBase::Call, 104651).
-Hooks::TrampolineOf<104651> RealNativeCalled;
-BSScript::CallResult HookNativeCalled(BSScript::IFunction* apThis, BSScript::Stack** appStack, void* apLogger, BSScript::IVirtualMachine* apVm, bool aArg4);
-
-// System quests: a script calls a script's function (Internal::ScriptFunction::Call, 105466, the same vtable slot as
-// 104651; the VM pushed the callee's frame first, and kCompleted returns from it unrun).
-Hooks::TrampolineOf<105466> RealScriptCalled;
-BSScript::CallResult HookScriptCalled(BSScript::IFunction* apThis, BSScript::Stack** appStack, void* apLogger, BSScript::IVirtualMachine* apVm, bool aArg4);
-
-// Tagging: a script finished (Stack::~Stack, 104480).
-Hooks::TrampolineOf<104480> RealStackEnded;
-void* HookStackEnded(BSScript::Stack* apThis);
-
 static_assert(offsetof(DelayFunctor, stackId) == 0x0C);
 
-// Rule 2 for Spell.Cast (55747): it queues a CastFunctor (SkyrimVM, 53954), whose call (55744,
-// `Variable operator()()`, its vtable slot 1) casts later, maybe after the script ended.
-Hooks::TrampolineOf<53954> RealFunctorQueued;
-bool HookFunctorQueued(void* apThis, DelayFunctor** appFunctor);
-void* s_castRun = nullptr; // the original, as CastFunctor's vtable names it
-Hooks::TrampolineOf<55744> RealCastRun;
-BSScript::Variable* HookCastRun(DelayFunctor* apThis, BSScript::Variable* apResult);
-
-// A party call's MoveTo another game sent (56199) queues a MoveToFunctor after the frame (SkyrimVM::QueuePostRenderCall,
-// 53955); its call (56101, vtable slot 1) queues the player's move, marked so party travel leads no one with it.
-Hooks::TrampolineOf<53955> RealPostRenderQueued;
-bool HookPostRenderQueued(void* apThis, DelayFunctor** appFunctor);
+// The functors' runs, as their vtables name them (CastFunctor 55744, MoveToFunctor 56101, AddItemFunctor 56095).
+void* s_castRun = nullptr;
 void* s_moveRun = nullptr;
-Hooks::TrampolineOf<56101> RealMoveRun;
-BSScript::Variable* HookMoveRun(DelayFunctor* apThis, BSScript::Variable* apResult);
-std::atomic<bool> s_mirroredMove{false};
-
-// A script's AddItem (party-items.md) is queued as an AddItemFunctor on the post-render queue (53955, from the native
-// 0x140A2C110) and adds in its run (56095, vtable slot 1): one queued from a quest's script (a quest, alias, dialogue
-// line or scene) gives the story's item.
 void* s_addItemRun = nullptr;
-Hooks::TrampolineOf<56095> RealAddItemRun;
-BSScript::Variable* HookAddItemRun(DelayFunctor* apThis, BSScript::Variable* apResult);
-
-// Ownership: ExtraDataList::SetOwnerForm (11609) ignores a temporary form, which a guest's character's base is.
-Hooks::TrampolineOf<11609> RealSetOwnerForm;
-void HookSetOwnerForm(ExtraDataList* apThis, TESForm* apOwner);
-
-// Relationships: BGSRelationship between two NPC bases, set (24075, Actor.SetRelationshipRank 54759) and read
-// (BGSRelationship::GetRelationship 24084). A guest's character's base is a temporary form.
-Hooks::TrampolineOf<24075> RealSetRelationship;
-void* HookSetRelationship(TESForm* apFirst, TESForm* apSecond, int32_t aRank);
-Hooks::TrampolineOf<24084> RealGetRelationship;
-void* HookGetRelationship(TESForm* apFirst, TESForm* apSecond);
-
-Hooks::Initializer s_hooks([] {
-    const HookGate cGate(__FILE__);
-    HOOK_ID(105220, RealCompare, HookCompare);
-    HOOK_ID(55618, RealGetPlayer, HookGetPlayer);
-    HOOK_ID(104943, RealCallQueued, HookCallQueued);
-    HOOK_ID(104848, RealStackCreated, HookStackCreated);
-    HOOK_ID(104651, RealNativeCalled, HookNativeCalled);
-    // Runs every native: the locks a native takes are the engine's orders.
-    LockOrder::IgnoreFrames(reinterpret_cast<const void*>(&HookNativeCalled));
-    HOOK_ID(105466, RealScriptCalled, HookScriptCalled);
-    HOOK_ID(104480, RealStackEnded, HookStackEnded);
-    HOOK_ID(53954, RealFunctorQueued, HookFunctorQueued);
-    HOOK_ID(55744, RealCastRun, HookCastRun);
-    HOOK_ID(53955, RealPostRenderQueued, HookPostRenderQueued);
-    HOOK_ID(56101, RealMoveRun, HookMoveRun);
-    HOOK_ID(56095, RealAddItemRun, HookAddItemRun);
-    HOOK_ID(11609, RealSetOwnerForm, HookSetOwnerForm);
-    HOOK_ID(24075, RealSetRelationship, HookSetRelationship);
-    HOOK_ID(24084, RealGetRelationship, HookGetRelationship);
-    // Hooks install later: this is still the engine's own address.
-    s_castRun = reinterpret_cast<void*>(*RealCastRun.Slot());
-    s_moveRun = reinterpret_cast<void*>(*RealMoveRun.Slot());
-    s_addItemRun = reinterpret_cast<void*>(*RealAddItemRun.Slot());
-});
+std::atomic<bool> s_mirroredMove{false};
 
 constexpr uint32_t cPlayerFormId = kThisPlayer;
 
@@ -285,172 +201,197 @@ bool PlayerArgument(const BSScript::Arguments* apArguments) noexcept
 
 // --- The rules ---
 
-int64_t HookCompare(BSScript::CodeTasklet* apThis, BSScript::Variable* apFirst, BSScript::Variable* apSecond)
+// Rule 1: a script compares two values (Internal::CodeTasklet, 105220).
+struct Compare : Hooks::Detour<105220>
 {
-    if (World::Hosts())
+    static int64_t Hook(BSScript::CodeTasklet* apThis, BSScript::Variable* apFirst, BSScript::Variable* apSecond)
     {
-        const uint32_t cFirst = FormIdOf(*apFirst);
-        const uint32_t cSecond = FormIdOf(*apSecond);
-        if ((cFirst == cPlayerFormId && GuestCharacter(cSecond)) || (cSecond == cPlayerFormId && GuestCharacter(cFirst)))
-            return 0; // equal
+        if (World::Hosts())
+        {
+            const uint32_t cFirst = FormIdOf(*apFirst);
+            const uint32_t cSecond = FormIdOf(*apSecond);
+            if ((cFirst == cPlayerFormId && GuestCharacter(cSecond)) || (cSecond == cPlayerFormId && GuestCharacter(cFirst)))
+                return 0; // equal
+        }
+        return Real(apThis, apFirst, apSecond);
     }
-    return RealCompare(apThis, apFirst, apSecond);
-}
+};
 
+// Rule 2: Game.GetPlayer() returns (NativeFunction0<StaticFunctionTag, Actor*>::MarshallAndDispatch, 55618).
 // 55618 serves every no-argument native returning an Actor: only GetPlayer is changed.
-bool HookGetPlayer(BSScript::IFunction* apThis, BSScript::Variable* apBase, BSScript::IVirtualMachine* apVm, uint32_t aStackId, BSScript::Variable* apResult, BSScript::StackFrame* apFrame)
+struct GetPlayer : Hooks::Detour<55618>
 {
-    const bool cResult = RealGetPlayer(apThis, apBase, apVm, aStackId, apResult, apFrame);
-    const char* cpName = apThis->GetName().AsAscii();
-    if (cResult && apFrame && apResult && cpName && SameName(cpName, "GetPlayer") && World::Hosts())
-        if (Actor* pGuest = GuestCharacter(GuestOf(apFrame->pParent)))
-            apResult->SetActor(pGuest, apVm);
-    return cResult;
-}
+    static bool Hook(BSScript::IFunction* apThis, BSScript::Variable* apBase, BSScript::IVirtualMachine* apVm, uint32_t aStackId, BSScript::Variable* apResult, BSScript::StackFrame* apFrame)
+    {
+        const bool cResult = Real(apThis, apBase, apVm, aStackId, apResult, apFrame);
+        const char* cpName = apThis->GetName().AsAscii();
+        if (cResult && apFrame && apResult && cpName && SameName(cpName, "GetPlayer") && World::Hosts())
+            if (Actor* pGuest = GuestCharacter(GuestOf(apFrame->pParent)))
+                apResult->SetActor(pGuest, apVm);
+        return cResult;
+    }
+};
 
 // --- Tagging ---
 
+// Tagging: an event or call is queued on a script object (Internal::RawFuncCallQuery's constructor, 104943).
 // The call runs for the guest whose native queued it, whose character is an argument, or whose timer it answers. In a
 // session, an engine event naming this game's player (no native queued it) runs for that player (PartyNatives).
-void* HookCallQueued(void* apThis, int32_t aCallType, void* apObjectType, const BSFixedString* apEvent, const BSScript::Variable* apSelf, const BSScript::Arguments* apArguments)
+struct CallQueued : Hooks::Detour<104943>
 {
-    void* pResult = RealCallQueued(apThis, aCallType, apObjectType, apEvent, apSelf, apArguments);
-    auto* pSelf = apSelf ? apSelf->GetObject() : nullptr;
-    const QueuedCall cCall{.Native = {t_nativeGuest, t_nativeStory, false, t_nativeStartup},
-                           .NativeDepth = t_nativeDepth,
-                           .InSession = PartyNatives::InSession(),
-                           .Self = pSelf ? pSelf->GetHandle() : 0,
-                           .Event = apEvent && apEvent->AsAscii() ? apEvent->AsAscii() : ""};
-    const Cause cause = CauseOfCall(
-        s_tags, cCall, [apArguments] { return GuestArgument(apArguments); }, [apArguments] { return PlayerArgument(apArguments); });
-    if (cause.Any() || s_tags.Any())
-        s_tags.TagCall(apThis, cause);
-    return pResult;
-}
+    static void* Hook(void* apThis, int32_t aCallType, void* apObjectType, const BSFixedString* apEvent, const BSScript::Variable* apSelf, const BSScript::Arguments* apArguments)
+    {
+        void* pResult = Real(apThis, aCallType, apObjectType, apEvent, apSelf, apArguments);
+        auto* pSelf = apSelf ? apSelf->GetObject() : nullptr;
+        const QueuedCall cCall{.Native = {t_nativeGuest, t_nativeStory, false, t_nativeStartup},
+                               .NativeDepth = t_nativeDepth,
+                               .InSession = PartyNatives::InSession(),
+                               .Self = pSelf ? pSelf->GetHandle() : 0,
+                               .Event = apEvent && apEvent->AsAscii() ? apEvent->AsAscii() : ""};
+        const Cause cause = CauseOfCall(
+            s_tags, cCall, [apArguments] { return GuestArgument(apArguments); }, [apArguments] { return PlayerArgument(apArguments); });
+        if (cause.Any() || s_tags.Any())
+            s_tags.TagCall(apThis, cause);
+        return pResult;
+    }
+};
 
-bool HookStackCreated(void* apThis, BSScript::Stack* apStack, void** appCall)
+// Tagging: the call gets the stack that will run it (VirtualMachine, 104848).
+struct StackCreated : Hooks::Detour<104848>
 {
-    if (apStack && appCall && *appCall && s_tags.Any())
-        s_tags.MoveToStack(*appCall, apStack->stackId);
-    return RealStackCreated(apThis, apStack, appCall);
-}
+    static bool Hook(void* apThis, BSScript::Stack* apStack, void** appCall)
+    {
+        if (apStack && appCall && *appCall && s_tags.Any())
+            s_tags.MoveToStack(*appCall, apStack->stackId);
+        return Real(apThis, apStack, appCall);
+    }
+};
 
+// Tagging: a script calls a native (NativeFunctionBase::Call, 104651).
 // While a native runs for a guest, what it queues runs for them too; a timer it sets fires for them. The player in its
 // frame is the guest's character. Where the call runs (here, the host's game, the guest's, every game) is
 // PartyNatives::Scope's (PartyRules::RouteOf). A quest's stage set in a stack run for a player
 // is the story: its fragment, and what that queues, run for that player as the story.
-BSScript::CallResult HookNativeCalled(BSScript::IFunction* apThis, BSScript::Stack** appStack, void* apLogger, BSScript::IVirtualMachine* apVm, bool aArg4)
+struct NativeCall : Hooks::Detour<104651>
 {
-    BSScript::Stack* pStack = appStack ? *appStack : nullptr;
-    const char* cpNative = apThis->GetName().AsAscii();
-    Cause cause;
-    const uint32_t& guest = cause.Player;
-    if (pStack && s_tags.Any())
+    static BSScript::CallResult Hook(BSScript::IFunction* apThis, BSScript::Stack** appStack, void* apLogger, BSScript::IVirtualMachine* apVm, bool aArg4)
     {
-        cause = CauseOf(pStack);
-        if (auto* pScript = cpNative && pStack->pTop ? pStack->pTop->self.GetObject() : nullptr)
-            NativeCalled(s_tags, cpNative, pScript->GetHandle(), cause);
-    }
-    // A system quest's registration, kept for its player's record.
-    if (SystemQuests::Any() && cpNative && pStack && pStack->pTop && FindTimerNative(cpNative))
-        if (auto* pScript = pStack->pTop->self.GetObject())
+        BSScript::Stack* pStack = appStack ? *appStack : nullptr;
+        const char* cpNative = apThis->GetName().AsAscii();
+        Cause cause;
+        const uint32_t& guest = cause.Player;
+        if (pStack && s_tags.Any())
         {
-            const BSScript::Variable* cpInterval = apThis->GetParamCount() ? pStack->pTop->GetStackFrameVariable(0, pStack->pTop->GetPageForFrame()) : nullptr;
-            SystemQuests::TimerCalled(OwnEvents::QuestOf(pScript->GetHandle()), cpNative,
-                                      cpInterval && cpInterval->type == BSScript::Variable::kFloat ? cpInterval->data.f : 0.f);
+            cause = CauseOf(pStack);
+            if (auto* pScript = cpNative && pStack->pTop ? pStack->pTop->self.GetObject() : nullptr)
+                NativeCalled(s_tags, cpNative, pScript->GetHandle(), cause);
         }
-    Actor* pGuest = guest ? GuestCharacter(guest) : nullptr;
-    const PlayerInFrame cPlayer(apThis, pGuest ? pStack->pTop : nullptr, pGuest, apVm);
-    PartyNatives::Scope cRoute(apThis, pStack, apVm, guest, cause.Story, cause.Timer, cause.Startup);
-    if (const auto cResult = cRoute.Result())
-        return *cResult;
-    const Cause cWithin = Within(cause, NativeReach::CallOf(apThis).Kind == NativeReach::Call::kWorld);
-    const BSScript::StackFrame* cpCaller = pStack && pStack->pTop ? pStack->pTop->pPrevious : nullptr;
-    auto* pCallerScript = cpCaller ? cpCaller->self.GetObject() : nullptr;
-    const ScopedSet cGuest(t_nativeGuest, cWithin.Player);
-    const ScopedSet cStory(t_nativeStory, cWithin.Story);
-    const ScopedSet cStartup(t_nativeStartup, cWithin.Startup);
-    const ScopedSet cScript(t_nativeScript, pCallerScript ? pCallerScript->GetHandle() : uint64_t{});
-    ++t_nativeDepth;
-    // Rule 3: a question asked of the party is put to the players it asks, each in the place of the stack's player
-    // (this game's, or in a guest's timer its character), until a yes/no one says yes.
-    BSScript::CallResult result{};
-    if (cRoute.Asks().empty())
-        result = RealNativeCalled(apThis, appStack, apLogger, apVm, aArg4);
-    const uint32_t cStackPlayer = pGuest ? pGuest->formID : cPlayerFormId;
-    for (const uint32_t cAsked : cRoute.Asks())
-    {
-        Actor* pAsked = cAsked != cPlayerFormId ? GuestCharacter(cAsked) : Cast<Actor>(TESForm::GetById(cPlayerFormId));
-        if (!pAsked)
-            continue;
-        const PlayerInFrame cInPlace(apThis, pStack->pTop, pAsked, apVm, cStackPlayer);
-        result = RealNativeCalled(apThis, appStack, apLogger, apVm, aArg4);
-        const BSScript::Variable& cAnswer = pStack->returnValue;
-        if (result != BSScript::CallResult::kCompleted || cAnswer.type != BSScript::Variable::kBoolean || cAnswer.data.b)
-            break;
+        // A system quest's registration, kept for its player's record.
+        if (SystemQuests::Any() && cpNative && pStack && pStack->pTop && FindTimerNative(cpNative))
+            if (auto* pScript = pStack->pTop->self.GetObject())
+            {
+                const BSScript::Variable* cpInterval = apThis->GetParamCount() ? pStack->pTop->GetStackFrameVariable(0, pStack->pTop->GetPageForFrame()) : nullptr;
+                SystemQuests::TimerCalled(OwnEvents::QuestOf(pScript->GetHandle()), cpNative,
+                                          cpInterval && cpInterval->type == BSScript::Variable::kFloat ? cpInterval->data.f : 0.f);
+            }
+        Actor* pGuest = guest ? GuestCharacter(guest) : nullptr;
+        const PlayerInFrame cPlayer(apThis, pGuest ? pStack->pTop : nullptr, pGuest, apVm);
+        PartyNatives::Scope cRoute(apThis, pStack, apVm, guest, cause.Story, cause.Timer, cause.Startup);
+        if (const auto cResult = cRoute.Result())
+            return *cResult;
+        const Cause cWithin = Within(cause, NativeReach::CallOf(apThis).Kind == NativeReach::Call::kWorld);
+        const BSScript::StackFrame* cpCaller = pStack && pStack->pTop ? pStack->pTop->pPrevious : nullptr;
+        auto* pCallerScript = cpCaller ? cpCaller->self.GetObject() : nullptr;
+        const ScopedSet cGuest(t_nativeGuest, cWithin.Player);
+        const ScopedSet cStory(t_nativeStory, cWithin.Story);
+        const ScopedSet cStartup(t_nativeStartup, cWithin.Startup);
+        const ScopedSet cScript(t_nativeScript, pCallerScript ? pCallerScript->GetHandle() : uint64_t{});
+        ++t_nativeDepth;
+        // Rule 3: a question asked of the party is put to the players it asks, each in the place of the stack's player
+        // (this game's, or in a guest's timer its character), until a yes/no one says yes.
+        BSScript::CallResult result{};
+        if (cRoute.Asks().empty())
+            result = Real(apThis, appStack, apLogger, apVm, aArg4);
+        const uint32_t cStackPlayer = pGuest ? pGuest->formID : cPlayerFormId;
+        for (const uint32_t cAsked : cRoute.Asks())
+        {
+            Actor* pAsked = cAsked != cPlayerFormId ? GuestCharacter(cAsked) : Cast<Actor>(TESForm::GetById(cPlayerFormId));
+            if (!pAsked)
+                continue;
+            const PlayerInFrame cInPlace(apThis, pStack->pTop, pAsked, apVm, cStackPlayer);
+            result = Real(apThis, appStack, apLogger, apVm, aArg4);
+            const BSScript::Variable& cAnswer = pStack->returnValue;
+            if (result != BSScript::CallResult::kCompleted || cAnswer.type != BSScript::Variable::kBoolean || cAnswer.data.b)
+                break;
+        }
+        if (pStack)
+            cRoute.Ran(result, pStack->stackId);
+        --t_nativeDepth;
+        return result;
     }
-    if (pStack)
-        cRoute.Ran(result, pStack->stackId);
-    --t_nativeDepth;
-    return result;
-}
+};
 
+// System quests: a script calls a script's function (Internal::ScriptFunction::Call, 105466, the same vtable slot as
+// 104651; the VM pushed the callee's frame first, and kCompleted returns from it unrun).
 // A call into a system quest's function runs on the instance of the player behind it (PartyRules::RouteOfSystemCall); a
 // call from this game's player's own script or another system quest's makes the quest one (docs/design/system-quests.md).
-BSScript::CallResult HookScriptCalled(BSScript::IFunction* apThis, BSScript::Stack** appStack, void* apLogger, BSScript::IVirtualMachine* apVm, bool aArg4)
+struct ScriptCalled : Hooks::Detour<105466>
 {
-    BSScript::Stack* pStack = appStack ? *appStack : nullptr;
-    BSScript::StackFrame* pFrame = pStack ? pStack->pTop : nullptr;
-    auto* pSelf = pFrame ? pFrame->self.GetObject() : nullptr;
-    const char* cpClass = pSelf ? apThis->GetObjectTypeName().AsAscii() : nullptr;
-    const uint32_t cCallee = cpClass && PartyRules::IsQuestScriptFunction(cpClass) ? OwnEvents::QuestOf(pSelf->GetHandle()) : 0;
-    const BSScript::StackFrame* cpCaller = cCallee ? pFrame->pPrevious : nullptr;
-    auto* pCaller = cpCaller ? cpCaller->self.GetObject() : nullptr;
-    const uint64_t cCallerHandle = pCaller ? pCaller->GetHandle() : 0;
-    const uint32_t cCallerQuest = OwnEvents::QuestOf(cCallerHandle);
-    if (!cCallee || cCallee == cCallerQuest)
-        return RealScriptCalled(apThis, appStack, apLogger, apVm, aArg4);
-
-    const bool cOnPlayer = OwnEvents::IsAboutPlayer(cCallerHandle);
-    const bool cCallerSystem = cCallerQuest && SystemQuests::Is(cCallerQuest);
-    if (PartyRules::LearnsSystemQuest(cCallee, cCallerQuest, cOnPlayer, cCallerSystem, PlayerNatives::IsOwnQuest(cCallee)) &&
-        !SystemQuests::Is(cCallee) && Cast<TESQuest>(TESForm::GetById(cCallee)))
-        SystemQuests::Learn(cCallee, true);
-    if (!SystemQuests::Is(cCallee))
-        return RealScriptCalled(apThis, appStack, apLogger, apVm, aArg4);
-    World::Post(PlayerProgressEvent{}); // its state is this player's record's
-    if (!cpCaller)
-        return RealScriptCalled(apThis, appStack, apLogger, apVm, aArg4); // its own event
-
-    const Cause cCause = CauseOf(pStack);
-    const bool cReturns = apThis->GetReturnType().type != BSScript::Variable::kEmpty;
-    const PartyRules::Routing cRouting =
-        PartyRules::RouteOfSystemCall(cCause.Player, cCause.Story, IsGuestCharacter(cCause.Player), World::Hosts(), cReturns);
-    if (cRouting.To == PartyRules::Destination::kHere)
-        return RealScriptCalled(apThis, appStack, apLogger, apVm, aArg4);
-    auto call = GlobalCall::ReadCall(apThis, *pFrame);
-    if (!call)
+    static BSScript::CallResult Hook(BSScript::IFunction* apThis, BSScript::Stack** appStack, void* apLogger, BSScript::IVirtualMachine* apVm, bool aArg4)
     {
-        spdlog::warn("GuestScripts: {}.{} into system quest {:X} carries what the session cannot: run here", apThis->GetObjectTypeName().AsAscii(),
-                     apThis->GetName().AsAscii(), cCallee);
-        return RealScriptCalled(apThis, appStack, apLogger, apVm, aArg4);
+        BSScript::Stack* pStack = appStack ? *appStack : nullptr;
+        BSScript::StackFrame* pFrame = pStack ? pStack->pTop : nullptr;
+        auto* pSelf = pFrame ? pFrame->self.GetObject() : nullptr;
+        const char* cpClass = pSelf ? apThis->GetObjectTypeName().AsAscii() : nullptr;
+        const uint32_t cCallee = cpClass && PartyRules::IsQuestScriptFunction(cpClass) ? OwnEvents::QuestOf(pSelf->GetHandle()) : 0;
+        const BSScript::StackFrame* cpCaller = cCallee ? pFrame->pPrevious : nullptr;
+        auto* pCaller = cpCaller ? cpCaller->self.GetObject() : nullptr;
+        const uint64_t cCallerHandle = pCaller ? pCaller->GetHandle() : 0;
+        const uint32_t cCallerQuest = OwnEvents::QuestOf(cCallerHandle);
+        if (!cCallee || cCallee == cCallerQuest)
+            return Real(apThis, appStack, apLogger, apVm, aArg4);
+
+        const bool cOnPlayer = OwnEvents::IsAboutPlayer(cCallerHandle);
+        const bool cCallerSystem = cCallerQuest && SystemQuests::Is(cCallerQuest);
+        if (PartyRules::LearnsSystemQuest(cCallee, cCallerQuest, cOnPlayer, cCallerSystem, PlayerNatives::IsOwnQuest(cCallee)) &&
+            !SystemQuests::Is(cCallee) && Cast<TESQuest>(TESForm::GetById(cCallee)))
+            SystemQuests::Learn(cCallee, true);
+        if (!SystemQuests::Is(cCallee))
+            return Real(apThis, appStack, apLogger, apVm, aArg4);
+        World::Post(PlayerProgressEvent{}); // its state is this player's record's
+        if (!cpCaller)
+            return Real(apThis, appStack, apLogger, apVm, aArg4); // its own event
+
+        const Cause cCause = CauseOf(pStack);
+        const bool cReturns = apThis->GetReturnType().type != BSScript::Variable::kEmpty;
+        const PartyRules::Routing cRouting =
+            PartyRules::RouteOfSystemCall(cCause.Player, cCause.Story, IsGuestCharacter(cCause.Player), World::Hosts(), cReturns);
+        if (cRouting.To == PartyRules::Destination::kHere)
+            return Real(apThis, appStack, apLogger, apVm, aArg4);
+        auto call = GlobalCall::ReadCall(apThis, *pFrame);
+        if (!call)
+        {
+            spdlog::warn("GuestScripts: {}.{} into system quest {:X} carries what the session cannot: run here", apThis->GetObjectTypeName().AsAscii(),
+                         apThis->GetName().AsAscii(), cCallee);
+            return Real(apThis, appStack, apLogger, apVm, aArg4);
+        }
+        if (cRouting.To == PartyRules::Destination::kCauseGame)
+        {
+            spdlog::info("GuestScripts: {}.{} into system quest {:X} is guest {:X}'s: its game runs it", call->Class, call->Function, cCallee, cCause.Player);
+            return PlayerNatives::SendToGuest(apThis, *pStack, apVm, cCause.Player, std::move(*call));
+        }
+        spdlog::info("GuestScripts: {}.{} into system quest {:X} is the story's: every game runs it on its own player", call->Class, call->Function,
+                     cCallee);
+        PartyRules::MarkEachPlayer(*call, cRouting.MarkFor);
+        if (cRouting.ThisPlayer && !PartyNatives::Run(PartyRules::OnThisPlayer(*call), 0))
+            spdlog::warn("GuestScripts: {}.{} could not be queued on this game's player", call->Class, call->Function);
+        World::Post(RoutedCallEvent{.To = CallTo::kOthers, .Call = std::move(*call)});
+        if (cRouting.Original)
+            return Real(apThis, appStack, apLogger, apVm, aArg4);
+        pStack->returnValue.Clear();
+        return BSScript::CallResult::kCompleted;
     }
-    if (cRouting.To == PartyRules::Destination::kCauseGame)
-    {
-        spdlog::info("GuestScripts: {}.{} into system quest {:X} is guest {:X}'s: its game runs it", call->Class, call->Function, cCallee, cCause.Player);
-        return PlayerNatives::SendToGuest(apThis, *pStack, apVm, cCause.Player, std::move(*call));
-    }
-    spdlog::info("GuestScripts: {}.{} into system quest {:X} is the story's: every game runs it on its own player", call->Class, call->Function,
-                 cCallee);
-    PartyRules::MarkEachPlayer(*call, cRouting.MarkFor);
-    if (cRouting.ThisPlayer && !PartyNatives::Run(PartyRules::OnThisPlayer(*call), 0))
-        spdlog::warn("GuestScripts: {}.{} could not be queued on this game's player", call->Class, call->Function);
-    World::Post(RoutedCallEvent{.To = CallTo::kOthers, .Call = std::move(*call)});
-    if (cRouting.Original)
-        return RealScriptCalled(apThis, appStack, apLogger, apVm, aArg4);
-    pStack->returnValue.Clear();
-    return BSScript::CallResult::kCompleted;
-}
+};
 
 // A quest's script: a quest or an alias handle, or a dialogue line's or scene's fragment (its form).
 bool IsStoryScript(uint64_t aHandle) noexcept
@@ -475,71 +416,99 @@ void MarkStoryAddItem(StoryGifts::Queue aQueue, const DelayFunctor* apFunctor)
     StoryGifts::Queued(aQueue, apFunctor, true, IsStoryScript(t_nativeScript));
 }
 
-bool HookFunctorQueued(void* apThis, DelayFunctor** appFunctor)
+// Rule 2 for Spell.Cast (55747): it queues a CastFunctor (SkyrimVM, 53954), whose call (55744,
+// `Variable operator()()`, its vtable slot 1) casts later, maybe after the script ended.
+struct FunctorQueued : Hooks::Detour<53954>
 {
-    const DelayFunctor* pFunctor = appFunctor ? *appFunctor : nullptr;
-    MarkStoryAddItem(StoryGifts::Queue::kDelay, pFunctor);
-    const bool cTagged = t_nativeGuest && pFunctor && static_cast<void**>(pFunctor->pVtable)[1] == s_castRun;
-    if (cTagged)
-        s_tags.TagFunctor(pFunctor, t_nativeGuest); // before: the game thread may run it at once
-    const bool cQueued = RealFunctorQueued(apThis, appFunctor);
-    if (cTagged && !cQueued)
-        (void)s_tags.TakeFunctor(pFunctor);
-    return cQueued;
-}
+    static bool Hook(void* apThis, DelayFunctor** appFunctor)
+    {
+        const DelayFunctor* pFunctor = appFunctor ? *appFunctor : nullptr;
+        MarkStoryAddItem(StoryGifts::Queue::kDelay, pFunctor);
+        const bool cTagged = t_nativeGuest && pFunctor && static_cast<void**>(pFunctor->pVtable)[1] == s_castRun;
+        if (cTagged)
+            s_tags.TagFunctor(pFunctor, t_nativeGuest); // before: the game thread may run it at once
+        const bool cQueued = Real(apThis, appFunctor);
+        if (cTagged && !cQueued)
+            (void)s_tags.TakeFunctor(pFunctor);
+        return cQueued;
+    }
+};
 
-bool HookPostRenderQueued(void* apThis, DelayFunctor** appFunctor)
+// A party call's MoveTo another game sent (56199) queues a MoveToFunctor after the frame (SkyrimVM::QueuePostRenderCall,
+// 53955); its call (56101, vtable slot 1) queues the player's move, marked so party travel leads no one with it.
+struct PostRenderQueued : Hooks::Detour<53955>
 {
-    const DelayFunctor* pFunctor = appFunctor ? *appFunctor : nullptr;
-    MarkStoryAddItem(StoryGifts::Queue::kPostRender, pFunctor);
-    const bool cTagged = PartyRules::IsMirrored(t_nativeGuest) && pFunctor && static_cast<void**>(pFunctor->pVtable)[1] == s_moveRun;
-    if (cTagged)
-        s_tags.TagFunctor(pFunctor, t_nativeGuest);
-    const bool cQueued = RealPostRenderQueued(apThis, appFunctor);
-    if (cTagged && !cQueued)
-        (void)s_tags.TakeFunctor(pFunctor);
-    return cQueued;
-}
+    static bool Hook(void* apThis, DelayFunctor** appFunctor)
+    {
+        const DelayFunctor* pFunctor = appFunctor ? *appFunctor : nullptr;
+        MarkStoryAddItem(StoryGifts::Queue::kPostRender, pFunctor);
+        const bool cTagged = PartyRules::IsMirrored(t_nativeGuest) && pFunctor && static_cast<void**>(pFunctor->pVtable)[1] == s_moveRun;
+        if (cTagged)
+            s_tags.TagFunctor(pFunctor, t_nativeGuest);
+        const bool cQueued = Real(apThis, appFunctor);
+        if (cTagged && !cQueued)
+            (void)s_tags.TakeFunctor(pFunctor);
+        return cQueued;
+    }
+};
 
-BSScript::Variable* HookAddItemRun(DelayFunctor* apThis, BSScript::Variable* apResult)
+// A script's AddItem (party-items.md) is queued as an AddItemFunctor on the post-render queue (53955, from the native
+// 0x140A2C110) and adds in its run (56095, vtable slot 1): one queued from a quest's script (a quest, alias, dialogue
+// line or scene) gives the story's item.
+struct AddItemRun : Hooks::Detour<56095>
 {
-    const StoryGifts::Run cRun(apThis);
-    spdlog::debug("GuestScripts: an AddItem runs (the story's: {}, items overridden: {})", StoryGifts::Giving(),
-                  ScopedInventoryOverride::IsOverriden());
-    return RealAddItemRun(apThis, apResult);
-}
+    static BSScript::Variable* Hook(DelayFunctor* apThis, BSScript::Variable* apResult)
+    {
+        const StoryGifts::Run cRun(apThis);
+        spdlog::debug("GuestScripts: an AddItem runs (the story's: {}, items overridden: {})", StoryGifts::Giving(),
+                      ScopedInventoryOverride::IsOverriden());
+        return Real(apThis, apResult);
+    }
+};
 
-BSScript::Variable* HookMoveRun(DelayFunctor* apThis, BSScript::Variable* apResult)
+// MoveToFunctor's run (56101).
+struct MoveRun : Hooks::Detour<56101>
 {
-    const uint32_t cCause = s_tags.Any() ? s_tags.TakeFunctor(apThis) : 0;
-    BSScript::Variable* pResult = RealMoveRun(apThis, apResult);
-    const PlayerCharacter* pPlayer = PlayerCharacter::Get();
-    if (PartyRules::IsMirrored(cCause) && pPlayer && pPlayer->queuedTarget.Valid)
-        s_mirroredMove = true;
-    return pResult;
-}
+    static BSScript::Variable* Hook(DelayFunctor* apThis, BSScript::Variable* apResult)
+    {
+        const uint32_t cCause = s_tags.Any() ? s_tags.TakeFunctor(apThis) : 0;
+        BSScript::Variable* pResult = Real(apThis, apResult);
+        const PlayerCharacter* pPlayer = PlayerCharacter::Get();
+        if (PartyRules::IsMirrored(cCause) && pPlayer && pPlayer->queuedTarget.Valid)
+            s_mirroredMove = true;
+        return pResult;
+    }
+};
 
+// CastFunctor's run (55744).
 // The cast runs for the guest whose script called Spell.Cast: its effect on that guest is the host's world's.
-BSScript::Variable* HookCastRun(DelayFunctor* apThis, BSScript::Variable* apResult)
+struct CastRun : Hooks::Detour<55744>
 {
-    const ScopedSet<uint32_t> cGuest(t_nativeGuest, s_tags.Any() ? s_tags.TakeFunctor(apThis) : 0);
-    return RealCastRun(apThis, apResult);
-}
+    static BSScript::Variable* Hook(DelayFunctor* apThis, BSScript::Variable* apResult)
+    {
+        const ScopedSet<uint32_t> cGuest(t_nativeGuest, s_tags.Any() ? s_tags.TakeFunctor(apThis) : 0);
+        return Real(apThis, apResult);
+    }
+};
 
+// Ownership: ExtraDataList::SetOwnerForm (11609) ignores a temporary form, which a guest's character's base is.
 // A guest's character's base as an owner (a bed rented, a horse bought for Game.GetPlayer()) is the player's base:
 // the party's, each game's own player (docs/design/party-model.md, "Items and gold"). Such a base is a temporary form.
 // Never read through apOwner: a reference loading from its plugin (11595) passes the owner's form id, unresolved.
-void HookSetOwnerForm(ExtraDataList* apThis, TESForm* apOwner)
+struct SetOwnerForm : Hooks::Detour<11609>
 {
-    constexpr uint32_t cPlayerBaseFormId = 0x7;
-    const auto cIsGuestBase = [apOwner](const std::atomic<uint32_t>& acSlot) {
-        const Actor* pGuest = GuestCharacter(acSlot.load(std::memory_order_relaxed));
-        return pGuest && pGuest->baseForm == apOwner;
-    };
-    if (apOwner && World::Hosts() && std::ranges::any_of(s_guests, cIsGuestBase))
-        apOwner = TESForm::GetById(cPlayerBaseFormId);
-    RealSetOwnerForm(apThis, apOwner);
-}
+    static void Hook(ExtraDataList* apThis, TESForm* apOwner)
+    {
+        constexpr uint32_t cPlayerBaseFormId = 0x7;
+        const auto cIsGuestBase = [apOwner](const std::atomic<uint32_t>& acSlot) {
+            const Actor* pGuest = GuestCharacter(acSlot.load(std::memory_order_relaxed));
+            return pGuest && pGuest->baseForm == apOwner;
+        };
+        if (apOwner && World::Hosts() && std::ranges::any_of(s_guests, cIsGuestBase))
+            apOwner = TESForm::GetById(cPlayerBaseFormId);
+        Real(apThis, apOwner);
+    }
+};
 
 // A guest's character's base, as an NPC's relationship's other side, is the player's (0x7): the party's
 // (docs/design/dragonborn.md, marriage). Only temporary bases are looked at: these run in NPC AI.
@@ -555,23 +524,60 @@ TESForm* PartyBase(TESForm* apBase) noexcept
     return std::ranges::any_of(s_guests, cIsGuestBase) ? TESForm::GetById(cPlayerBaseFormId) : apBase;
 }
 
-void* HookSetRelationship(TESForm* apFirst, TESForm* apSecond, int32_t aRank)
+// Relationships: BGSRelationship between two NPC bases, set (24075, Actor.SetRelationshipRank 54759) and read
+// (BGSRelationship::GetRelationship 24084). A guest's character's base is a temporary form.
+struct SetRelationship : Hooks::Detour<24075>
 {
-    return RealSetRelationship(PartyBase(apFirst), PartyBase(apSecond), aRank);
-}
+    static void* Hook(TESForm* apFirst, TESForm* apSecond, int32_t aRank)
+    {
+        return Real(PartyBase(apFirst), PartyBase(apSecond), aRank);
+    }
+};
 
-void* HookGetRelationship(TESForm* apFirst, TESForm* apSecond)
+struct GetRelationship : Hooks::Detour<24084>
 {
-    return RealGetRelationship(PartyBase(apFirst), PartyBase(apSecond));
-}
+    static void* Hook(TESForm* apFirst, TESForm* apSecond)
+    {
+        return Real(PartyBase(apFirst), PartyBase(apSecond));
+    }
+};
 
-void* HookStackEnded(BSScript::Stack* apThis)
+// Tagging: a script finished (Stack::~Stack, 104480).
+struct StackEnded : Hooks::Detour<104480>
 {
-    if (s_tags.Any())
-        s_tags.EndStack(apThis->stackId);
-    PlayerNatives::StackEnded(apThis->stackId);
-    return RealStackEnded(apThis);
-}
+    static void* Hook(BSScript::Stack* apThis)
+    {
+        if (s_tags.Any())
+            s_tags.EndStack(apThis->stackId);
+        PlayerNatives::StackEnded(apThis->stackId);
+        return Real(apThis);
+    }
+};
+
+Hooks::Initializer s_hooks([] {
+    const HookGate cGate(__FILE__);
+    Hooks::Install<Compare>();
+    Hooks::Install<GetPlayer>();
+    Hooks::Install<CallQueued>();
+    Hooks::Install<StackCreated>();
+    Hooks::Install<NativeCall>();
+    // Runs every native: the locks a native takes are the engine's orders.
+    LockOrder::IgnoreFrames(Hooks::EntryOf<NativeCall>());
+    Hooks::Install<ScriptCalled>();
+    Hooks::Install<StackEnded>();
+    Hooks::Install<FunctorQueued>();
+    Hooks::Install<CastRun>();
+    Hooks::Install<PostRenderQueued>();
+    Hooks::Install<MoveRun>();
+    Hooks::Install<AddItemRun>();
+    Hooks::Install<SetOwnerForm>();
+    Hooks::Install<SetRelationship>();
+    Hooks::Install<GetRelationship>();
+    // The engine's own addresses, as the functors' vtables name them.
+    s_castRun = reinterpret_cast<void*>(Engine::Function<55744>{}.Get());
+    s_moveRun = reinterpret_cast<void*>(Engine::Function<56101>{}.Get());
+    s_addItemRun = reinterpret_cast<void*>(Engine::Function<56095>{}.Get());
+});
 } // namespace
 
 bool TakeMirroredMove() noexcept
