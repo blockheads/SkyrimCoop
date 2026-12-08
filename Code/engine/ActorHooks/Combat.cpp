@@ -9,8 +9,6 @@
 #include <actorstate/HealthChangeEvent.h>
 #include <combat/HitEvent.h>
 
-#include <ScopedSet.h>
-
 #include <Forms/ActorValueInfo.h>
 #include <Effects/ValueModifierEffect.h>
 #include <HookSwitch.h>
@@ -21,32 +19,38 @@ namespace
 {
 Hooks::TrampolineOf<37335> RealDamageActor;
 
-// Set while an active effect applies its value (HookApplyActorEffect): damage then comes from an
-// effect this game owns, never from a replayed melee swing.
-thread_local bool s_applyingEffect = false;
-
-bool HookDamageActor(Actor* apThis, float aDamage, Actor* apHitter, bool aKillMove)
+// Actor::DoDamage (37335): damage reaching an actor, applied by the game that simulates it (HitRules, combat-damage.md).
+struct DoDamage
 {
-    // Reads the hit; HitRules::Lands decides (combat/HitRules.h, docs/design/friendly-fire.md).
-    const bool cCancelled = apHitter && ReplayState::CancelledBlow(World::FrameTick() < apHitter->GetExtension()->ClashUntil);
-    const bool cWorldHit = WorldHits::Current();
-    const auto cVerdict = HitRules::Lands(HitRules::PartyOf(apThis), HitRules::PartyOf(apHitter), cCancelled, s_applyingEffect, cWorldHit,
-                                          cWorldHit && GuestNpcs::Session() != 0);
-    if (cVerdict.Hit)
+    // Another game's actor: our player's hit, or the host's world hit on a guest's player, asks its owner.
+    static HitRules::Route On(CopyRef aCopy, Actor* apHitter, HitRules::Source aSource) noexcept
+    {
+        return HitRules::OnCopy(aCopy->GetExtension()->IsPlayer(), HitRules::PartyOf(apHitter), aSource, GuestNpcs::Session() != 0);
+    }
+    // This game's actor takes it, except a hit another game decides (another player's copy's, the host's world hit).
+    static HitRules::Route On(OwnedRef aOwned, Actor* apHitter, HitRules::Source aSource) noexcept
+    {
+        return HitRules::OnOwned(aOwned->formID == 0x14, HitRules::PartyOf(apHitter), aSource, GuestNpcs::Session() != 0);
+    }
+};
+
+bool HookDamageActor(Actor* apThis, float aDamage, Actor* apHitter, bool aDontAdjustDifficulty)
+{
+    if (apHitter)
         World::Post(HitEvent(apHitter->formID, apThis->formID));
-    if (cCancelled)
+    if (apHitter && ReplayState::CancelledBlow(World::FrameTick() < apHitter->GetExtension()->ClashUntil))
     {
         spdlog::debug("{:X}'s blow on {:X} dropped: its pair yielded", apHitter->formID, apThis->formID);
         return false;
     }
 
-    const float cRealDamage = GameplayFormulas::CalculateRealDamage(apThis, aDamage, aKillMove);
+    const float cRealDamage = GameplayFormulas::CalculateRealDamage(apThis, aDamage, aDontAdjustDifficulty);
     const bool cWouldKill = (apThis->GetActorValue(ActorValueInfo::kHealth) - cRealDamage) <= 0.f;
-    switch (cVerdict.To)
+    switch (apThis->Ask<DoDamage>(apHitter, WorldHits::Current()))
     {
     case HitRules::Route::Apply:
         World::Post(HealthChangeEvent(apThis->formID, -cRealDamage));
-        return RealDamageActor(apThis, aDamage, apHitter, aKillMove);
+        return RealDamageActor(apThis, aDamage, apHitter, aDontAdjustDifficulty);
     case HitRules::Route::AskOwner:
         World::Post(HealthChangeEvent(apThis->formID, -cRealDamage, apHitter ? apHitter->formID : 0));
         return cWouldKill;
@@ -71,27 +75,28 @@ void HookDealDamage(Actor* apAttacker, Actor* apTarget, void* apArrow, bool aLef
     RealDealDamage(apAttacker, apTarget, apArrow, aLeftHand);
 }
 
-static Hooks::TrampolineOf<35086> RealApplyActorEffect;
+// ValueModifierEffect 35086: an effect puts its value on its target. A heal on health:
+struct HealHealth
+{
+    // A copy's health comes from its owner: its own heal changes nothing.
+    static bool On(CopyRef, float) noexcept { return false; }
+    // This game's actor: healed here, and the heal is told.
+    static bool On(OwnedRef aOwned, float aHeal) noexcept
+    {
+        World::Post(HealthChangeEvent(aOwned->formID, aHeal));
+        return true;
+    }
+};
+
+Hooks::TrampolineOf<35086> RealApplyActorEffect;
 
 void HookApplyActorEffect(ActiveEffect* apThis, Actor* apTarget, float aEffectValue, unsigned int unk1)
 {
-    const ScopedSet cApplying(s_applyingEffect, true);
-
     const auto* pValueModEffect = Cast<ValueModifierEffect>(apThis);
-
-    if (pValueModEffect && pValueModEffect->actorValueIndex == ActorValueInfo::kHealth && aEffectValue > 0.0f &&
-        apTarget && apTarget->GetExtension())
-    {
-        const auto pExTarget = apTarget->GetExtension();
-        if (pExTarget->IsLocal())
-        {
-            World::Post(HealthChangeEvent(apTarget->formID, aEffectValue));
-            return RealApplyActorEffect(apThis, apTarget, aEffectValue, unk1);
-        }
+    if (pValueModEffect && pValueModEffect->actorValueIndex == ActorValueInfo::kHealth && aEffectValue > 0.0f && apTarget &&
+        apTarget->GetExtension() && !apTarget->Ask<HealHealth>(aEffectValue))
         return;
-    }
-
-    return RealApplyActorEffect(apThis, apTarget, aEffectValue, unk1);
+    RealApplyActorEffect(apThis, apTarget, aEffectValue, unk1);
 }
 } // namespace
 

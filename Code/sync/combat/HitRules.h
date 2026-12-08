@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-// HookDamageActor's rule with no engine (docs/design/friendly-fire.md): what this game does with a hit it saw.
+// HookDamageActor's rule with no engine (docs/re/systems/combat-damage.md): what this game does with a hit it saw.
 // Checked by UnitTests; the hook and GameTests' fake engine both follow it.
 namespace HitRules
 {
@@ -36,39 +36,43 @@ enum class Route : uint8_t
     Apply,    // the owner takes it here
     AskOwner, // our player's hit on another game's actor: a request to its owner, the copy unchanged
     Mirror,   // another game's actor, hit by someone else: its own game decides, the copy unchanged
-    Drop,     // a replayed swing on our player: the attacker's game already asked us
+    Drop,     // our actor's copy of a hit another game decides: that game asked us, or the host's verdict counts
 };
 
-// aApplyingEffect: the damage comes from an effect this game applies (another game's spell on our actor among them).
-// aWorldHit: a hit with no actor aggressor (an object's projectile, a causeless explosion). The host's on another
-// player's copy is its verdict for that player's game; a guest's own copy of it on its player is dropped (aGuest).
-[[nodiscard]] constexpr Route Of(Party aHittee, Party aHitter, bool aApplyingEffect, bool aWorldHit = false, bool aGuest = false) noexcept
+// What damage reaching DoDamage 37335 comes from (WorldHits::Current).
+enum class Source : uint8_t
 {
-    const bool cOurs = aHittee == Party::LocalPlayer || aHittee == Party::Local;
-    if (aWorldHit && aHitter == Party::None && !aGuest && aHittee == Party::OtherPlayer)
-        return Route::AskOwner;
-    if (aWorldHit && aHitter == Party::None && aGuest && aHittee == Party::LocalPlayer)
+    Other,    // no hit: an effect's value, a reflection, a fall
+    Hit,      // a hit (inside ProcessHit 38586): a swing, an arrow, an explosion, a trap, an impact
+    WorldHit, // a hit with no actor aggressor: an object's projectile, a causeless explosion
+};
+
+// On this game's actor: it takes what reaches it, except another player's copy's hit (its replayed swing or arrow, its
+// relaunched spell's explosion: that player's game asked us) and, on a guest, its player's copy of the host's world hit.
+[[nodiscard]] constexpr Route OnOwned(bool aThisPlayer, Party aHitter, Source aSource, bool aGuest) noexcept
+{
+    if (aSource == Source::Hit && aHitter == Party::OtherPlayer)
         return Route::Drop;
-    if (aHitter == Party::LocalPlayer)
-        return cOurs ? Route::Apply : Route::AskOwner;
-    if (aHitter == Party::OtherPlayer)
-        return cOurs && aApplyingEffect ? Route::Apply : aHittee == Party::LocalPlayer ? Route::Drop : Route::Mirror;
-    return cOurs ? Route::Apply : Route::Mirror;
+    if (aSource == Source::WorldHit && aHitter == Party::None && aGuest && aThisPlayer)
+        return Route::Drop;
+    return Route::Apply;
 }
 
-// HookDamageActor's whole answer (Actor::DamageActor): the hit is told (HitEvent) whenever an actor dealt it, a blow
-// whose pair yielded (ReplayState::CancelledBlow) lands nowhere, and the rest goes by Of.
-struct Verdict
+// On another game's actor: our player's hit asks its owner, so does the host's world hit on another player's copy; the
+// rest (a reflection off it, someone else's hit) its own game decides.
+[[nodiscard]] constexpr Route OnCopy(bool aPlayer, Party aHitter, Source aSource, bool aGuest) noexcept
 {
-    bool Hit{};
-    Route To = Route::Drop;
-    bool operator==(const Verdict&) const = default;
-};
+    if (aSource == Source::Hit && aHitter == Party::LocalPlayer)
+        return Route::AskOwner;
+    if (aSource == Source::WorldHit && aHitter == Party::None && !aGuest && aPlayer)
+        return Route::AskOwner;
+    return Route::Mirror;
+}
 
-[[nodiscard]] constexpr Verdict Lands(Party aHittee, Party aHitter, bool aCancelledBlow, bool aApplyingEffect, bool aWorldHit = false,
-                                      bool aGuest = false) noexcept
+[[nodiscard]] constexpr Route Of(Party aHittee, Party aHitter, Source aSource, bool aGuest = false) noexcept
 {
-    const bool cHitter = aHitter != Party::None;
-    return {.Hit = cHitter, .To = cHitter && aCancelledBlow ? Route::Drop : Of(aHittee, aHitter, aApplyingEffect, aWorldHit, aGuest)};
+    if (aHittee == Party::LocalPlayer || aHittee == Party::Local)
+        return OnOwned(aHittee == Party::LocalPlayer, aHitter, aSource, aGuest);
+    return OnCopy(aHittee == Party::OtherPlayer, aHitter, aSource, aGuest);
 }
 } // namespace HitRules

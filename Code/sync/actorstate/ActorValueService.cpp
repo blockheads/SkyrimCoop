@@ -24,6 +24,7 @@
 
 #include <ports/IActorBridge.h>
 #include <core/Profile.h>
+#include <core/Counters.h>
 
 ActorValueService::ActorValueService(World& aWorld, entt::dispatcher& aDispatcher, TransportService& aTransport) noexcept
     : m_world(aWorld)
@@ -267,6 +268,9 @@ void ActorValueService::OnHealthChange(const HealthChangeEvent& acEvent) noexcep
     }
 
     m_transport.Send(requestHealthChange);
+    // The damage this game asked owners for, in hundredths: a scenario checks a hit lands once (friendly_fire).
+    if (acEvent.DeltaHealth < 0.f)
+        COUNT("health asked", -acEvent.DeltaHealth * 100.f);
 
     spdlog::debug("Sent out delta health through collection: {:X}:{:f}", sessionId, acEvent.DeltaHealth);
 }

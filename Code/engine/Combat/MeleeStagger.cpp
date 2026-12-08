@@ -1,5 +1,6 @@
 #include <Actor.h>
 #include <Combat/HitOwnership.h>
+#include <Combat/WorldHits.h>
 #include <combat/MeleeStaggerEvent.h>
 #include <ActorExtension.h>
 #include <Hooks/FunctionHook.h>
@@ -21,7 +22,7 @@ void HookStagger(Actor* apActor, float aMagnitude, Actor* apHitter)
     POINTER_SKYRIMSE(uint8_t, s_processHit, 38586);
     // ProcessHit's selected melee reaction (1.6.1170). Spells and other native callers keep their own path.
     if (World::Connected() && _ReturnAddress() == s_processHit.Get() + 0xA62)
-        switch (HitRules::Of(HitRules::PartyOf(apActor), HitRules::PartyOf(apHitter), false))
+        switch (HitRules::Of(HitRules::PartyOf(apActor), HitRules::PartyOf(apHitter), WorldHits::Current()))
         {
         case HitRules::Route::AskOwner:
             World::Post(MeleeStaggerEvent{apActor->formID, apHitter->formID, aMagnitude});

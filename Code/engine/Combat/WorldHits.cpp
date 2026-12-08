@@ -16,18 +16,20 @@
 
 namespace
 {
-thread_local bool t_worldHit = false;
+thread_local HitRules::Source t_source = HitRules::Source::Other;
 thread_local bool t_judgedHere = false;
 
-// TESObjectREFR::ProcessHit (38586): a hit with no actor aggressor and no mark of ours is the world's, scoped around its
-// DoDamage. Queued off the main thread it copies the hit whole (ProcessHit_QueueTask), the mark included.
+// TESObjectREFR::ProcessHit (38586): its DoDamage is a hit's, the world's when it has no actor aggressor and no mark of
+// ours. Queued off the main thread it copies the hit whole (ProcessHit_QueueTask), the mark included, and runs through
+// here again.
 Hooks::TrampolineOf<38586> RealProcessHit;
 
 uint64_t HookProcessHit(TESObjectREFR* apTarget, HitData* apHit)
 {
     if (apHit && t_judgedHere)
         apHit->flags |= HitData::kJudgedHere;
-    const ScopedSet cScope(t_worldHit, apHit && !(apHit->flags & HitData::kJudgedHere) && !Cast<Actor>(TESObjectREFR::GetByHandle(apHit->aggressor)));
+    const bool cWorld = apHit && !(apHit->flags & HitData::kJudgedHere) && !Cast<Actor>(TESObjectREFR::GetByHandle(apHit->aggressor));
+    const ScopedSet cScope(t_source, cWorld ? HitRules::Source::WorldHit : HitRules::Source::Hit);
     return RealProcessHit(apTarget, apHit);
 }
 
@@ -51,9 +53,9 @@ Hooks::Initializer s_worldHitHooks([] {
 });
 } // namespace
 
-bool WorldHits::Current() noexcept
+HitRules::Source WorldHits::Current() noexcept
 {
-    return t_worldHit;
+    return t_source;
 }
 
 WorldHits::JudgedHere::JudgedHere() noexcept

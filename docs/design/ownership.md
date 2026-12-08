@@ -229,7 +229,7 @@ void* EquipHook(EquipManager* apThis, Actor* apActor, TESForm* apItem, EquipData
 - **Per actor, not per game.** A guest's own player and a horse it rides are owned on a guest; the guests' characters
   are copies on the host. The side follows the copy flag (decision 1), which a lease flips.
 - **Kept true by the compiler and the gate**: the tokens' private constructors; a count of copy-flag reads in
-  `Code/engine` that may only go down (`scripts/check_copy_flag.py`: 97 after 5b,
+  `Code/engine` that may only go down (`scripts/check_copy_flag.py`: 97 after 5b, 96 after the combat hooks,
   `Ask`'s own read included); then `ActorExtension::IsCopy()` / `IsLocal()` private with `Ask` their only reader, once what is left is a rule's input (phase 7).
 - **Two actors in one call** (detection 42704, the hit path): the actor the call is about is asked (the witness), the
   other is an argument.

@@ -178,6 +178,12 @@ def scenario_friendly_fire_host_firebolt(ctx):
     """The host's Firebolt on the guest's player: the guest's game applies it."""
     ctx.friendly_fire("", "firebolt")
 
+def scenario_friendly_fire_lands_once(ctx, attacker):
+    """One player's sword, arrow and Firebolt on the other's: each lands once, on the victim's game, by the one hit the
+    attacker's game asked for (the copy's replayed swing or arrow on the victim's game applies nothing)."""
+    for weapon in ("sword", "arrow", "firebolt"):
+        ctx.friendly_fire(attacker, weapon)
+
 def scenario_fus_ro_dah_host_hits_guest(ctx):
     """The host's real three-word shout knocks the guest down on its own game and the host's copy."""
     ctx.fus_ro_dah_player("")

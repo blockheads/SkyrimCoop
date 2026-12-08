@@ -31,6 +31,7 @@ every other section needs the duo.
 - [A rabbit's copy with its weapon drawn](#a-rabbits-copy-with-its-weapon-drawn): small
 - [Seated copies shake as they get up](#seated-copies-shake-as-they-get-up): small
 - [A guest's horse in a trap has no copy on the host](#a-guests-horse-in-a-trap-has-no-copy-on-the-host): small
+- [An arrow sticks in a player's copy's inventory](#an-arrow-sticks-in-a-players-copys-inventory): small
 
 **Ragdolls and death poses**
 
@@ -1298,3 +1299,16 @@ Size: small. Needs: the duo.
   it passes too, frozen (0 awake at 0.04) or not (15 against 15 awake, nothing moved over 1 unit in either window).
   With the hook in, `setini fMaxTime` is overwritten each frame (`HookUpdatePhysicsTimes`), so its two windows run
   the same step. Dropped.
+
+### An arrow sticks in a player's copy's inventory
+
+A player's arrow that hits another player can end up in that player's copy's inventory on the shooter's game, though
+its owner (the victim's game) has no such arrow: the copy carries one more than its owner. Seen 2026-12-08 in 1 of 3
+runs of `friendly-fire-guest-lands-once` (its arrow step: `left behind: client: its copy carries 0001397D 24
+(baseline 23)`); the victim's own count was taken back. The engine puts a hitting arrow in its target's inventory
+with a chance (the projectile's impact), on the shooter's game too, where the target is a copy.
+
+Agent task: find where a projectile's impact adds the arrow to its target (IDA), and keep a copy's inventory its
+owner's (the add dropped on a copy, the owner's own add relayed as usual). The flow above is the test (repeat 3+).
+
+Size: small. Needs: the duo.

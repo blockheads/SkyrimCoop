@@ -10,7 +10,7 @@ import re
 import sys
 from pathlib import Path
 
-LIMIT = 97
+LIMIT = 96
 ROOT = Path(__file__).resolve().parent.parent
 ENGINE = ROOT / "Code" / "engine"
 READ = re.compile(r"(?:->|\.)\s*(?:IsCopy|IsLocal|IsLocalPlayer|IsOtherPlayer)\(\)")

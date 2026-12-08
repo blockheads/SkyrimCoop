@@ -66,7 +66,7 @@ ENGINE_SIGNATURE(37320, void(Actor*)); // Actor::DropHeldItemsOnDeath
 ENGINE_SIGNATURE(37321, void(Actor*, bool)); // Actor::Resurrect
 ENGINE_SIGNATURE(37322, void(Actor*, bool aLeveledOnly)); // Actor::ResetInventory
 ENGINE_SIGNATURE(37334, uint16_t(const Actor*)); // Actor::GetLevel
-ENGINE_SIGNATURE(37335, bool(Actor*, float aDamage, Actor* apHitter, bool aKillMove)); // Actor::DoDamage
+ENGINE_SIGNATURE(37335, bool(Actor*, float aDamage, Actor* apHitter, bool aDontAdjustDifficulty)); // Actor::DoDamage
 ENGINE_SIGNATURE(37347, void(Actor*, float aDelta)); // Character::UpdateAI
 ENGINE_SIGNATURE(37352, void(Actor*)); // Character::UpdateCellAttachment
 ENGINE_SIGNATURE(37356, void(Actor*, float aDelta)); // Actor::ApplyMovement

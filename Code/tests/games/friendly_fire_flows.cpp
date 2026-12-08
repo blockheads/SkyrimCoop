@@ -45,18 +45,24 @@ float Health(const FakeEngine& aEngine)
     return aEngine.GetActorValue(FakeEngine::kPlayer, FakeEngine::kHealth);
 }
 
-// aAttacker's player strikes aVictim's player's copy on aAttacker's game until aVictim's own player has taken it.
+// aAttacker's player strikes aVictim's player's copy on aAttacker's game, and aVictim's game sees its copy of the
+// attacker replay the swing on its player (HitFrame -> DealDamage, as Skyrim does): the blow lands once.
 void Strike(Party& aParty, World& aAttacker, World& aVictim, float aDamage)
 {
     FakeEngine& attacker = Party::Engine(aAttacker);
     FakeEngine& victim = Party::Engine(aVictim);
-    aParty.Until([&] { return CopyOfPlayer(aParty, aAttacker, aVictim) != 0; },
-                 std::format("{}'s game has {}'s player", attacker.Name, victim.Name));
+    aParty.Until([&] { return CopyOfPlayer(aParty, aAttacker, aVictim) != 0 && CopyOfPlayer(aParty, aVictim, aAttacker) != 0; },
+                 std::format("{}'s and {}'s games have each other's player", attacker.Name, victim.Name));
     const float cBefore = Health(victim);
     const uint32_t cCopy = CopyOfPlayer(aParty, aAttacker, aVictim);
     aParty.As(aAttacker, [&] { attacker.Strikes(FakeEngine::kPlayer, cCopy, aDamage); });
+    aParty.As(aVictim, [&] { victim.Strikes(CopyOfPlayer(aParty, aVictim, aAttacker), FakeEngine::kPlayer, aDamage); });
     aParty.Until([&] { return Health(victim) == cBefore - aDamage; },
                  std::format("{}'s own player takes {}'s blow", victim.Name, attacker.Name));
+    for (int i = 0; i < 10; ++i)
+        aParty.Frame();
+    INFO(victim.Name << "'s player took its copy's replayed swing as well");
+    CHECK(Health(victim) == cBefore - aDamage);
 }
 } // namespace
 
@@ -88,6 +94,35 @@ SCENARIO("A guest's sword on another guest's player: the host passes it to that 
     const float cHostFull = Health(host);
     Strike(party, party.Guest(), party.Guest(1), 20.f);
     CHECK(Health(host) == cHostFull);
+}
+
+// friendly-fire-guest-lands-once's fireball: its explosion's own damage, dealt on both games, lands once.
+SCENARIO_METHOD(PartyOfTwo<>, "A guest's explosion on the host's player lands once, though both games' explosions hit it",
+                "[combat][friendly-fire]")
+{
+    party.Until([&] { return CopyOfPlayer(party, party.Guest(), party.Host()) && CopyOfPlayer(party, party.Host(), party.Guest()); },
+                "both games have each other's player");
+    const float cFull = Health(host);
+    party.As(party.Guest(), [&] { guest.Explodes(FakeEngine::kPlayer, CopyOfPlayer(party, party.Guest(), party.Host()), 2.f); });
+    party.As(party.Host(), [&] { host.Explodes(CopyOfPlayer(party, party.Host(), party.Guest()), FakeEngine::kPlayer, 2.f); });
+    party.Until([&] { return Health(host) == cFull - 2.f; }, "the host's player takes the explosion");
+    for (int i = 0; i < 10; ++i)
+        party.Frame();
+    CHECK(Health(host) == cFull - 2.f);
+}
+
+// Damage the host's swing reflects off the guest's copy lands on the host's player once: the host's own reflection
+// (DealDamage, outside ProcessHit), not the guest's reflection of its copy of the swing too.
+SCENARIO_METHOD(PartyOfTwo<>, "A reflection off a guest's player lands once, on the attacker's own game", "[combat][friendly-fire]")
+{
+    party.Until([&] { return CopyOfPlayer(party, party.Guest(), party.Host()) && CopyOfPlayer(party, party.Host(), party.Guest()); },
+                "both games have each other's player");
+    const float cFull = Health(host);
+    party.As(party.Host(), [&] { host.Reflects(FakeEngine::kPlayer, CopyOfPlayer(party, party.Host(), party.Guest()), 5.f); });
+    party.As(party.Guest(), [&] { guest.Reflects(CopyOfPlayer(party, party.Guest(), party.Host()), FakeEngine::kPlayer, 5.f); });
+    for (int i = 0; i < 10; ++i)
+        party.Frame();
+    CHECK(Health(host) == cFull - 5.f);
 }
 
 SCENARIO_METHOD(PartyOfTwo<>, "A guest's fire bolt on the host's player burns the host's own player", "[magic][friendly-fire]")
