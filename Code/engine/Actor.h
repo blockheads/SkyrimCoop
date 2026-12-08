@@ -1,6 +1,7 @@
 #pragma once
 
 #include <combat/ActorUpkeep.h>
+#include <ActorTokens.h>
 #include <Events.h>
 #include <TESObjectREFR.h>
 
@@ -190,6 +191,13 @@ struct Actor : TESObjectREFR
 
     // Casting
     ActorExtension* GetExtension() noexcept;
+    // A hook's question, answered by its side: Call::On(CopyRef, ...) or Call::On(OwnedRef, ...) (ActorTokens.h).
+    template <class Call, class... Args> decltype(auto) Ask(Args&&... aArgs) noexcept
+    {
+        if (IsAskedAsCopy())
+            return Call::On(CopyRef(this), std::forward<Args>(aArgs)...);
+        return Call::On(OwnedRef(this), std::forward<Args>(aArgs)...);
+    }
     ExActor* AsExActor() noexcept;
     ExPlayerCharacter* AsExPlayerCharacter() noexcept;
 
@@ -521,6 +529,8 @@ public:
     BSRecursiveLock actorLock;
     uint8_t padActorEnd[0x2B0 - 0x284];
 
+private:
+    [[nodiscard]] bool IsAskedAsCopy() noexcept; // Ask's read of the copy flag
 };
 
 static_assert(offsetof(Actor, currentProcess) == 0xF8);

@@ -244,7 +244,7 @@ void FakeEngine::DetectionPass()
             if (cComputed != cSees.end())
                 computed = {.Level = cComputed->second, .LineOfSight = true, .Seen = true};
             const bool cCopy = Actors.contains(cWitness) && Actors.at(cWitness).Copy;
-            state = {DetectionRules::Installed(cCopy, cTarget == kPlayer, computed), DetectionFrame, false};
+            state = {cCopy ? DetectionRules::CopySees(cTarget == kPlayer, computed) : computed, DetectionFrame, false};
         }
 }
 

@@ -1,5 +1,5 @@
 // Actor's detection hooks: what a witness knows, the noise an actor makes.
-#include <animation/ActorStateRules.h>
+#include <ActorExtension.h>
 #include <References.h>
 #include <Misc/ActorKnowledge.h>
 #include <Crime.h>
@@ -7,36 +7,50 @@
 #include <HookSwitch.h>
 #include <Functions/Actor.h>
 
-// ActorKnowledge::SetDetectionState (42704), the detection job's pass: a copy sees our player unseen (its eye is the host's).
+// ActorKnowledge::SetDetectionState (42704), the detection job's pass: the witness is asked, the target is an argument.
 
 namespace
 {
 Hooks::TrampolineOf<42704> RealUpdateDetectionState;
+Hooks::TrampolineOf<37711> RealSetActionValue;
+
+struct SetDetectionState
+{
+    // A copy never detects this game's player: its owner's game judges that and sends the stealth eye.
+    static void On(CopyRef, Actor& aTarget, CrimeEngine::DetectionState& aState) noexcept
+    {
+        const auto cPass = DetectionRules::CopySees(aTarget.GetExtension()->IsLocalPlayer(), {aState.Level, aState.LineOfSight, aState.Seen, aState.Unk16});
+        aState.Level = cPass.Level;
+        aState.LineOfSight = cPass.LineOfSight;
+        aState.Seen = cPass.Seen;
+        aState.Unk16 = cPass.Unk16;
+    }
+    // This game simulates the witness, so the pass its engine computed is the real one.
+    static void On(OwnedRef, Actor&, CrimeEngine::DetectionState&) noexcept {}
+};
 
 void HookUpdateDetectionState(ActorKnowledge* apThis, CrimeEngine::DetectionState* apState)
 {
     auto* pWitness = Cast<Actor>(TESObjectREFR::GetByHandle(apThis->hOwner));
     auto* pTarget = Cast<Actor>(TESObjectREFR::GetByHandle(apThis->hTarget));
     if (apState && pWitness && pTarget)
-    {
-        const auto cPass = DetectionRules::Installed(pWitness->GetExtension()->IsCopy(), pTarget->GetExtension()->IsLocalPlayer(),
-                                                     {apState->Level, apState->LineOfSight, apState->Seen, apState->Unk16});
-        apState->Level = cPass.Level;
-        apState->LineOfSight = cPass.LineOfSight;
-        apState->Seen = cPass.Seen;
-        apState->Unk16 = cPass.Unk16;
-    }
+        pWitness->Ask<SetDetectionState>(*pTarget, *apState);
     RealUpdateDetectionState(apThis, apState);
 }
 
-// Actor::SetActionValue (37711): the noise an actor's action makes (a swing, a cast, the player's bump). A copy's is its
-// owner's, from its record (ActorStateService), not its own engine's.
-
-Hooks::TrampolineOf<37711> RealSetActionValue;
+// Actor::SetActionValue (37711): the noise an actor's action makes (a swing, a cast, the player's bump). Whether it
+// makes its own:
+struct SetActionValue
+{
+    // A copy's noise is sent by its owner (ActorStateService); its own engine's would overwrite it.
+    static bool On(CopyRef) noexcept { return false; }
+    // This game simulates the actor, so its engine's noise is the real one.
+    static bool On(OwnedRef) noexcept { return true; }
+};
 
 void HookSetActionValue(Actor* apThis, int32_t aNoise)
 {
-    if (!ActorStateRules::MakesOwnNoise(apThis->GetExtension()->IsCopy()))
+    if (!apThis->Ask<SetActionValue>())
         return;
     RealSetActionValue(apThis, aNoise);
 }
