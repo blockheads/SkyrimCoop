@@ -7,29 +7,19 @@
 #include <HookSwitch.h>
 #include <Functions/Core.h>
 
-namespace
-{
-Hooks::TrampolineOf<68245> RealSetGlobalTimeMultiplier;
-
-float s_wanted = 1.f; // what this game's engine last asked for
-float s_shared = 1.f; // the other players' slowest
-} // namespace
-
 BSTimer* BSTimer::Get() noexcept
 {
     POINTER_SKYRIMSE(BSTimer, s_instance, 410196);
     return s_instance.Get();
 }
 
-void BSTimer::SetSharedMultiplier(float aMultiplier) noexcept
-{
-    s_shared = aMultiplier;
-    RealSetGlobalTimeMultiplier(Get(), std::min(s_wanted, s_shared), false);
-}
-
 namespace
 {
+float s_wanted = 1.f; // what this game's engine last asked for
+float s_shared = 1.f; // the other players' slowest
+
 // A kill cam (its camera shot's globalTimeMult), Slow Time, a bow zoom, `sgtm`: every game slows with it.
+Hooks::TrampolineOf<68245> RealSetGlobalTimeMultiplier;
 void HookSetGlobalTimeMultiplier(BSTimer* apThis, float aMultiplier, bool aArg2)
 {
     if (aMultiplier != s_wanted)
@@ -48,3 +38,9 @@ Hooks::Initializer s_timerHooks(
         HOOK_ID(68245, RealSetGlobalTimeMultiplier, HookSetGlobalTimeMultiplier); // BSTimer::SetGlobalTimeMultiplier
     });
 } // namespace
+
+void BSTimer::SetSharedMultiplier(float aMultiplier) noexcept
+{
+    s_shared = aMultiplier;
+    RealSetGlobalTimeMultiplier(Get(), std::min(s_wanted, s_shared), false);
+}

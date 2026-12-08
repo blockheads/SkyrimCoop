@@ -51,6 +51,11 @@ bool IsDeathAction(uint32_t aActionId) noexcept
             return true;
     return false;
 }
+
+Actor* ActorOf(uint32_t aFormId) noexcept
+{
+    return Cast<Actor>(TESForm::GetById(aFormId));
+}
 } // namespace
 
 extern thread_local const char* g_animErrorCode;
@@ -130,14 +135,6 @@ void AnimationBody::RunReplayStep(Actor* apActor) noexcept
     auto& step = apActor->GetExtension()->Replay;
     RunAnimationReplayStep(step, [&] { return PlayReplayedAction(apActor, step); });
 }
-
-namespace
-{
-Actor* ActorOf(uint32_t aFormId) noexcept
-{
-    return Cast<Actor>(TESForm::GetById(aFormId));
-}
-} // namespace
 
 bool AnimationBody::Exists(uint32_t aFormId) const noexcept
 {

@@ -31,7 +31,6 @@ uint16_t GroupOf(uint32_t aFormId) noexcept
 // bhkCollisionFilter::CompareFilterInfo (78553): whether two bodies' filter infos collide; every Havok
 // collision and query asks it (Precision hooks its seven callers).
 Hooks::TrampolineOf<78553> RealCompareFilterInfo;
-
 bool HookCompareFilterInfo(void* apThis, uint32_t aFilterA, uint32_t aFilterB)
 {
     // A loose object another game moves, or this one (BodyGroups).

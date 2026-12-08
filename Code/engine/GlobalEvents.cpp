@@ -40,7 +40,6 @@ void Raise(const TESGlobal* apGlobal)
 
 // po3-Tweaks Papyrus_SetGlobal (55923); Mod and the Value property call this native through SetValue.
 Hooks::TrampolineOf<55923> RealSetValue;
-
 void HookSetValue(void* apVm, uint32_t aStack, TESGlobal* apGlobal, float aValue)
 {
     RealSetValue(apVm, aStack, apGlobal, aValue);
@@ -74,7 +73,6 @@ bool NamesOwnQuest(Script* apScript) noexcept
 
 // Interpreter operation 23329: the console and compiled scripts share its 'set' global store.
 Hooks::TrampolineOf<23329> RealOperation;
-
 bool HookOperation(void* apContext, Script* apScript, uint32_t aOpcode, TESObjectREFR* apTarget, uint32_t* apLength,
                    uint32_t aOffset, uint32_t* apDepth, uint32_t aLine, bool aSkip, bool aScan)
 {
@@ -127,7 +125,6 @@ bool HookOperation(void* apContext, Script* apScript, uint32_t aOpcode, TESObjec
 
 // StatsMenu::ModifyPerkPoints (52538) writes the beast perk global directly, without Papyrus or a script.
 Hooks::TrampolineOf<52538> RealPerkPoints;
-
 void HookPerkPoints(StatsMenu* apMenu, int32_t aDelta)
 {
     RealPerkPoints(apMenu, aDelta);

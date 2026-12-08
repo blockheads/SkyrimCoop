@@ -138,5 +138,47 @@ class Cache(unittest.TestCase):
             self.assertEqual(lint.jobs(), 2)  # 3 GB at 1.2 GB a job
 
 
+class Layout(unittest.TestCase):
+    def layout(self, path, text):
+        with mock.patch.object(lint.Path, "read_text", return_value=text):
+            return lint.layout(path)
+
+    def test_an_anonymous_namespace_opened_again_past_comments_is_found(self):
+        text = "namespace\n{\nint a;\n} // namespace\n\n// b's\n#if X\n#endif\nnamespace\n{\nint b;\n}\n"
+        found = self.layout("Code/sync/a.cpp", text)
+        self.assertEqual(len(found), 1)
+        self.assertIn("Code/sync/a.cpp:4: ", found[0])
+        self.assertIn("[anonymous_reopened]", found[0])
+
+    def test_anonymous_namespaces_apart_or_nested_are_not(self):
+        apart = "namespace\n{\nint a;\n}\nvoid A::F() {}\nnamespace\n{\nint b;\n}\n"
+        named = "namespace\n{\nint a;\n}\nnamespace X\n{\nint b;\n}\n"
+        nested = "namespace\n{\nint a;\n}\nnamespace X\n{\nnamespace\n{\nint b;\n}\n}\n"
+        comment = "namespace\n{\n// } namespace {\nint a;\n}\n"
+        for text in (apart, named, nested, comment):
+            self.assertEqual(self.layout("Code/sync/a.cpp", text), [], text)
+
+
+class Fix(unittest.TestCase):
+    def fixed(self, path, text):
+        """--fix's output, after checking the check passes on it and a second --fix changes nothing."""
+        with mock.patch.object(lint.Path, "read_text", return_value=text):
+            once = lint.fix_layout(path)
+        with mock.patch.object(lint.Path, "read_text", return_value=once):
+            self.assertEqual(lint.fix_layout(path), once)
+            self.assertEqual(lint.layout(path), [])
+        return once
+
+    def test_reopened_anonymous_namespaces_merge_with_the_comment_inside(self):
+        text = "namespace\n{\nint a;\n} // namespace\n\n// b's\nnamespace\n{\nint b;\n} // namespace\n"
+        self.assertEqual(self.fixed("Code/sync/a.cpp", text), "namespace\n{\nint a;\n\n// b's\nint b;\n} // namespace\n")
+
+    def test_a_reopening_past_a_directive_is_left_and_reported(self):
+        text = "namespace\n{\nint a;\n}\n#if X\nnamespace\n{\nint b;\n}\n#endif\n"
+        with mock.patch.object(lint.Path, "read_text", return_value=text):
+            self.assertEqual(lint.fix_layout("Code/sync/a.cpp"), text)
+            self.assertEqual(len(lint.layout("Code/sync/a.cpp")), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

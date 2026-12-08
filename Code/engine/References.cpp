@@ -43,7 +43,6 @@ float* GetGreetDistance() noexcept
 
 namespace GameplayFormulas
 {
-
 // DoDamage's own rule: the difficulty multiplier (26503) applies unless the call says not to and it would not lower
 // the damage (only a landing's fall passes aDontAdjustDifficulty).
 float CalculateRealDamage(const Actor* apHittee, float aDamage, bool aDontAdjustDifficulty) noexcept
@@ -57,8 +56,6 @@ float CalculateRealDamage(const Actor* apHittee, float aDamage, bool aDontAdjust
 
 namespace
 {
-Hooks::TrampolineOf<39114> RealCheckForNewPackage;
-
 // A copy picks no packages (copy contract): it holds its owner's (SetCopyAiFields), else the engine's do-nothing one,
 // so the engine treats it like any NPC with a package; HookUpdateAI keeps it from running. Not inlined: the hook's
 // own frames are a pass-through.
@@ -78,6 +75,7 @@ __declspec(noinline) bool KeepCopyPackage(Actor* apActor)
     return false;
 }
 
+Hooks::TrampolineOf<39114> RealCheckForNewPackage;
 bool HookCheckForNewPackage(void* apThis, Actor* apActor, uint64_t aUnk1)
 {
     if (apActor && apActor->GetExtension()->IsCopy())
@@ -88,7 +86,6 @@ bool HookCheckForNewPackage(void* apThis, Actor* apActor, uint64_t aUnk1)
 // ActorPackage::InitFromPackage (38959), every package put in an actor's slot: a copy's running slot keeps its owner's
 // (CopyPackage). Its own game can pick one anyway, a follower alias's combat override (actor-ai-and-copies.md).
 Hooks::TrampolineOf<38959> RealInitFromPackage;
-
 void HookInitFromPackage(ActorPackage* apThis, TESPackage* apPackage, TESObjectREFR* apTarget, Actor* apActor)
 {
     if (apActor && apPackage && apActor->currentProcess && apThis == &apActor->currentProcess->currentPackage)
@@ -109,7 +106,6 @@ void HookInitFromPackage(ActorPackage* apThis, TESPackage* apPackage, TESObjectR
 // Packages the engine creates on the fly (movement blocked, flee, a ridden mount's DoNothing, ...) all arrive here,
 // with no TESPackageEvent: an owned actor's AI state goes out again.
 Hooks::TrampolineOf<37570> RealPutCreatedPackage;
-
 void HookPutCreatedPackage(Actor* apThis, TESPackage* apPackage, bool aRunOnce, bool aCreated, bool aAllowFromFurniture)
 {
     if (apThis->GetExtension()->IsCopy())
@@ -118,6 +114,17 @@ void HookPutCreatedPackage(Actor* apThis, TESPackage* apPackage, bool aRunOnce, 
     RealPutCreatedPackage(apThis, apPackage, aRunOnce, aCreated, aAllowFromFurniture);
     World::Post(AiStateChangeEvent{apThis->formID});
 }
+
+Hooks::Initializer s_referencesHooks(
+    []
+    {
+        const HookGate cGate(__FILE__);
+        HOOK_ID(38959, RealInitFromPackage, HookInitFromPackage);
+        HOOK_ID(39114, RealCheckForNewPackage, HookCheckForNewPackage);
+        // Every actor's package pick runs through it: a lock order there is the engine's unless a copy's (KeepCopyPackage).
+        LockOrder::IgnoreFrames(reinterpret_cast<const void*>(&HookCheckForNewPackage));
+        HOOK_ID(37570, RealPutCreatedPackage, HookPutCreatedPackage);
+    });
 } // namespace
 
 // Actor::GetCurrentPackage (37399): what GetIsCurrentPackage (21529) and Papyrus read.
@@ -167,17 +174,3 @@ void Actor::InitiateDoNothingPackage() noexcept
             s_initiateDoNothingPackage(this);
     }
 }
-
-namespace
-{
-Hooks::Initializer s_referencesHooks(
-    []
-    {
-        const HookGate cGate(__FILE__);
-        HOOK_ID(38959, RealInitFromPackage, HookInitFromPackage);
-        HOOK_ID(39114, RealCheckForNewPackage, HookCheckForNewPackage);
-        // Every actor's package pick runs through it: a lock order there is the engine's unless a copy's (KeepCopyPackage).
-        LockOrder::IgnoreFrames(reinterpret_cast<const void*>(&HookCheckForNewPackage));
-        HOOK_ID(37570, RealPutCreatedPackage, HookPutCreatedPackage);
-    });
-} // namespace

@@ -23,31 +23,6 @@ RendererWindow* g_RenderWindow = nullptr;
 
 static constexpr char kTogetherWindowName[]{"Skyrim Together"};
 
-} // namespace
-Renderer* Renderer::Get() noexcept
-{
-    POINTER_SKYRIMSE(Renderer, s_renderer, 411393);
-    return s_renderer.Get();
-}
-
-RendererWindow* GetMainWindow()
-{
-    // Hot reloaded into a running game: Hook_Renderer_Init ran in an earlier load.
-    if (!g_RenderWindow && Renderer::Get()->Data.RenderWindowA[0].hWnd)
-        g_RenderWindow = &Renderer::Get()->Data.RenderWindowA[0];
-
-    return g_RenderWindow;
-}
-
-bool RendererWindow::IsForeground()
-{
-    return GetForegroundWindow() == hWnd;
-}
-
-namespace
-{
-Hooks::TrampolineOf<77226> Renderer_Init;
-
 // WNDPROC seems to be part of the renderer
 LRESULT CALLBACK Hook_WndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
@@ -64,6 +39,7 @@ LRESULT CALLBACK Hook_WndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam
     return RealWndProc(hwnd, uMsg, wParam, lParam);
 }
 
+Hooks::TrampolineOf<77226> Renderer_Init;
 void Hook_Renderer_Init(Renderer* self, BSGraphics::RendererInitOSData* aOSData, const BSGraphics::ApplicationWindowProperties* aFBData, BSGraphics::RendererInitReturn* aOut)
 {
     // No icon: the former launcher's is gone.
@@ -84,13 +60,10 @@ void Hook_Renderer_Init(Renderer* self, BSGraphics::RendererInitOSData* aOSData,
 }
 
 void (*StopTimer)(int) = nullptr;
-} // namespace
 
 // IMenu::PostDisplay (33632, vtable slot 6): displays the menu's movie. The UI's draw (0x14116AC80) runs it for each
 // menu in depth order, the Cursor Menu last: our UI drawn just before it sits under the cursor.
 using TPostDisplay = void(void*);
-namespace
-{
 TPostDisplay* RealCursorPostDisplay = nullptr;
 
 void Hook_CursorPostDisplay(void* apMenu)
@@ -147,4 +120,24 @@ Hooks::Initializer s_viewportHooks(
         HOOK_ID_IMMEDIATE(77226, Renderer_Init, &Hook_Renderer_Init);
     });
 } // namespace
+
+Renderer* Renderer::Get() noexcept
+{
+    POINTER_SKYRIMSE(Renderer, s_renderer, 411393);
+    return s_renderer.Get();
+}
+
+RendererWindow* GetMainWindow()
+{
+    // Hot reloaded into a running game: Hook_Renderer_Init ran in an earlier load.
+    if (!g_RenderWindow && Renderer::Get()->Data.RenderWindowA[0].hWnd)
+        g_RenderWindow = &Renderer::Get()->Data.RenderWindowA[0];
+
+    return g_RenderWindow;
+}
+
+bool RendererWindow::IsForeground()
+{
+    return GetForegroundWindow() == hWnd;
+}
 } // namespace BSGraphics

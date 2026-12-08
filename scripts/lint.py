@@ -6,6 +6,7 @@ NOLINT marks the code holds. Run by scripts/check.sh.
   scripts/lint.py            # the files the changes reach
   scripts/lint.py --all      # every file (minutes)
   scripts/lint.py FILE...    # these files
+  scripts/lint.py --fix [FILE...]  # merge the anonymous namespaces it safely can (every .cpp by default); never in the gate
 A file that came out clean is skipped until it, a header it includes, its command or the lint's rules change
 (build/lint/clean.json)."""
 import concurrent.futures
@@ -33,6 +34,8 @@ RULE_TEXT = {
     "held_engine_pointer": "a reference-counted engine object held by raw pointer past the call (hold a handle, "
                            "an NiPointer or a form id)",
     "hand_scoped": "a thread-local set and put back by hand (ScopedSet)",
+    "anonymous_reopened": "an anonymous namespace closed and opened again with nothing between that must be outside "
+                          "(merge them)",
 }
 
 
@@ -140,6 +143,128 @@ def query(path):
     return found
 
 
+def blank_text(text):
+    """The text with comments and literals blanked to spaces, every offset and newline kept."""
+    out, i, n = [], 0, len(text)
+    while i < n:
+        if text.startswith("//", i):
+            end = text.find("\n", i)
+            end = n if end < 0 else end
+        elif text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            end = n if end < 0 else end + 2
+        elif raw := re.match(r'R"([^(\s]*)\(', text[i:i + 20]):
+            end = text.find(f'){raw[1]}"', i)
+            end = n if end < 0 else end + len(raw[1]) + 2
+        elif text[i] == '"' or (text[i] == "'" and not (i and text[i - 1].isdigit())):  # not 1'000
+            end = i + 1
+            while end < n and text[end] not in (text[i], "\n"):
+                end += 2 if text[end] == "\\" else 1
+            end += 1
+        else:
+            out.append(text[i])
+            i += 1
+            continue
+        out.append(re.sub(r"[^\n]", " ", text[i:end]))
+        i = end
+    return "".join(out)
+
+
+OPENS_NAMESPACE = re.compile(r"(^|\W)namespace(\s+[\w:]+)?\s*$")
+
+
+def braces(text):
+    """Each brace pair: (open, close, enclosing pairs, whether a namespace opens it, whether it is anonymous)."""
+    pairs, stack = [], []
+    for match in re.finditer(r"[{}]", text):
+        if match[0] == "{":
+            named = OPENS_NAMESPACE.search(text[max(0, match.start() - 200):match.start()])
+            stack.append((match.start(), bool(named), bool(named and not named[2])))
+        elif stack:
+            start, namespace, anonymous = stack.pop()
+            pairs.append((start, match.start(), len(stack), namespace, anonymous))
+    return sorted(pairs)
+
+
+def line_of(text, offset):
+    return text.count("\n", 0, offset) + 1
+
+
+def anonymous_reopened(text):
+    """Lines where an anonymous namespace closes and another opens at its level with only comments, blank and
+    preprocessor lines between."""
+    found, pairs = [], [p for p in braces(text) if p[4]]
+    for (_, close, level, _, _), (start, _, next_level, _, _) in zip(pairs, pairs[1:]):
+        between = text[close + 1:text.rfind("namespace", 0, start)]
+        if level == next_level and not any(line.strip() and not line.lstrip().startswith("#")
+                                           for line in between.split("\n")):
+            found.append(line_of(text, close))
+    return found
+
+
+def layout(path):
+    """The text rule: anonymous namespaces merged."""
+    try:
+        text = blank_text((ROOT / path).read_text(errors="replace"))
+    except OSError:
+        return [f"{path}: could not be read"]
+    return [f"{path}:{line}: {RULE_TEXT['anonymous_reopened']} [anonymous_reopened]" for line in anonymous_reopened(text)]
+
+
+# --fix: the layout rule's rewrite, only where the right text is unambiguous; anything else stays a finding.
+CLOSE_LINE = re.compile(r"\}\s*(//.*)?")
+
+
+def fix_anonymous(raw):
+    """Merges each anonymous namespace opened again past comments and blank lines: the comments go inside."""
+    refused = set()
+    while True:
+        text, lines = blank_text(raw), raw.split("\n")
+        pairs = [p for p in braces(text) if p[4]]
+        for (_, close, level, _, _), (start, _, next_level, _, _) in zip(pairs, pairs[1:]):
+            keyword = text.rfind("namespace", 0, start)
+            close_line, open_line, brace_line = (line_of(text, at) - 1 for at in (close, keyword, start))
+            between = lines[close_line + 1:open_line]
+            if level != next_level or close in refused or any(line.strip() and not line.lstrip().startswith("//")
+                                                              for line in between):
+                continue
+            one_line = open_line == brace_line and re.fullmatch(r"namespace\s*\{", lines[open_line].strip())
+            two_lines = (brace_line == open_line + 1 and lines[open_line].strip() == "namespace"
+                         and lines[brace_line].strip() == "{")
+            if not CLOSE_LINE.fullmatch(lines[close_line].strip()) or not (one_line or two_lines):
+                refused.add(close)
+                continue
+            before = lines[close_line - 1] if close_line else ""
+            kept = [line for i, line in enumerate(between)
+                    if line.strip() or (between[i - 1].strip() if i else before.strip())]  # no double blank
+            raw = "\n".join(lines[:close_line] + kept + lines[brace_line + 1:])
+            break
+        else:
+            return raw
+
+
+def fix_layout(path):
+    """The file with the layout rule's fixes; the same text when there is nothing it can fix."""
+    return fix_anonymous((ROOT / path).read_text())
+
+
+def fix_main(files):
+    """--fix: rewrites the files (every .cpp of ours by default), then prints what is left."""
+    files = files or [name for name in subprocess.run(["git", "ls-files", "Code/*.cpp"], cwd=ROOT, capture_output=True,
+                                                      text=True).stdout.split() if not NOT_OURS.search(name)]
+    changed = 0
+    for path in files:
+        fixed = fix_layout(path)
+        if fixed != (ROOT / path).read_text():
+            (ROOT / path).write_text(fixed)
+            changed += 1
+    left = [hit for path in files for hit in layout(path)]
+    for hit in left:
+        print(hit)
+    print(f"lint --fix: {changed} of {len(files)} files rewritten, {len(left)} layout problems left (not fixed safely)")
+    return 1 if left else 0
+
+
 def nolint_count():
     out = subprocess.run(["git", "grep", "-c", "NOLINT", "--", "Code", ":!Code/external"], cwd=ROOT,
                          capture_output=True, text=True).stdout
@@ -230,7 +355,7 @@ class Inputs:
 
 
 def lint(file):
-    return tidy(file) + query(file)
+    return layout(file) + tidy(file) + query(file)
 
 
 def run(files, inputs):
@@ -250,6 +375,8 @@ def run(files, inputs):
 
 
 def main(arguments):
+    if arguments[:1] == ["--fix"]:
+        return fix_main([relative(Path(name).resolve()) for name in arguments[1:]])
     if not write_database():
         print("lint: scripts/compile_commands.sh failed: configure both builds first")
         return 1

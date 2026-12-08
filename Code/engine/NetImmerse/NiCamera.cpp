@@ -8,6 +8,13 @@ using TWorldPtToScreenPt3 = bool(float*, const NiRect<float>*, const NiPoint3*, 
 namespace
 {
 TWorldPtToScreenPt3* s_WorldPtToScreenPt3;
+Hooks::Initializer s_Init(
+    []
+    {
+        const HookGate cGate(__FILE__);
+        ENGINE_FUNCTION(s_w2s, 70640);
+        s_WorldPtToScreenPt3 = s_w2s.Get();
+    });
 } // namespace
 
 NiCamera* NiCamera::WorldRoot() noexcept
@@ -27,14 +34,3 @@ bool NiCamera::WorldPtToScreenPt3(float* matrix, const NiRect<float>* port, cons
 {
     return s_WorldPtToScreenPt3(matrix, port, p_in, x_out, y_out, z_out, zeroTolerance);
 }
-
-namespace
-{
-Hooks::Initializer s_Init(
-    []
-    {
-        const HookGate cGate(__FILE__);
-        ENGINE_FUNCTION(s_w2s, 70640);
-        s_WorldPtToScreenPt3 = s_w2s.Get();
-    });
-} // namespace

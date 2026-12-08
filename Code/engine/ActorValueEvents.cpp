@@ -26,7 +26,6 @@ uint32_t s_users = 0;
 
 // 38470: every nonzero base/modifier write calls the engine's update sinks after storing the value.
 Hooks::TrampolineOf<38470> RealUpdate;
-
 void HookUpdate(Actor* apActor, uint32_t aValue, float aOldValue, float aDelta, Actor* apSource)
 {
     RealUpdate(apActor, aValue, aOldValue, aDelta, apSource);
@@ -36,7 +35,6 @@ void HookUpdate(Actor* apActor, uint32_t aValue, float aOldValue, float aDelta, 
 
 // Actor::Resurrect (37321): the 1.6.1170 body consumes only resetInventory (DL).
 Hooks::TrampolineOf<37321> RealResurrect;
-
 void HookResurrect(Actor* apActor, bool aResetInventory)
 {
     if (!s_active)
@@ -56,7 +54,6 @@ void HookResurrect(Actor* apActor, bool aResetInventory)
 
 // Character::FinishReanimate (38820): a Reanimate effect's actor up in life state 4, with no death event.
 Hooks::TrampolineOf<38820> RealFinishReanimate;
-
 void HookFinishReanimate(Actor* apActor)
 {
     const bool cWasDead = apActor->IsDead();

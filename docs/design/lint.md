@@ -80,6 +80,14 @@ rules change (`build/lint/clean.json`).
   assignments in one block, or an assignment in a destructor). Use `ScopedSet` (`Code/common/ScopedSet.h`): it puts
   the old value back on every return path, and a nested call sees its own value.
 
+`lint.py` also reads each file's text for a layout rule (`layout`; tests in `scripts/test_lint.py`):
+**`anonymous_reopened`**, an anonymous namespace closed and opened again at its level with only comments, blank and
+preprocessor lines between: one namespace, the comment inside it.
+
+`scripts/lint.py --fix [FILE...]` (every `.cpp` without files; never run by the gate) merges those namespaces, the
+comments going inside, then checks its own output. It leaves, and reports, a reopening with a preprocessor line
+between, and one whose closing or opening lines hold anything else.
+
 One rule was dropped. "Queued work captures `this`" can't tell a safe capture from a bad one: every queue a service
 uses belongs to the `World` that owns the service and is destroyed with it.
 

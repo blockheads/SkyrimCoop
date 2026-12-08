@@ -43,9 +43,6 @@ thread_local bool s_holding = false;
 // the manager's array is not read (the combat job grows it without a lock, 46899).
 std::unordered_map<uint64_t, std::vector<uint32_t>> s_holders;
 
-Hooks::TrampolineOf<46873> RealStartCombatGroup;
-Hooks::TrampolineOf<46874> RealJoinCombatGroup;
-
 // StartCombat's spinlock (403935) around the group primitives and storing the controller, taken as it does.
 struct StartLock
 {
@@ -113,6 +110,7 @@ std::vector<uint32_t> TargetsOf(CombatGroup& aGroup) noexcept
     return targets;
 }
 
+Hooks::TrampolineOf<46873> RealStartCombatGroup;
 void MatchTargets(Actor& aCopy, CombatGroup& aGroup, const std::vector<uint32_t>& acOwnerTargets) noexcept
 {
     const auto cChanges = CopyCombat::Diff(TargetsOf(aGroup), acOwnerTargets);
@@ -130,6 +128,64 @@ void MatchTargets(Actor& aCopy, CombatGroup& aGroup, const std::vector<uint32_t>
         if (auto* pTarget = Cast<TESObjectREFR>(TESForm::GetById(cTarget)))
             s_removeTarget(&aGroup, pTarget);
 }
+
+// CombatManager__StartCombatGroup (46873) / __JoinCombatGroup (46874): a group and controller for an actor. Not for a
+// copy unless Hold puts its owner's fight on it (the allies-join path reaches 46874 without StartCombat).
+CombatController* HookStartCombatGroup(CombatManager* apManager, Actor* apActor, Actor* apTarget)
+{
+    if (!CopyCombat::MayStart(apActor->GetExtension()->IsCopy(), s_holding))
+    {
+        COUNT("copy combat group refused", 1);
+        return nullptr;
+    }
+    return RealStartCombatGroup(apManager, apActor, apTarget);
+}
+
+Hooks::TrampolineOf<46874> RealJoinCombatGroup;
+CombatController* HookJoinCombatGroup(CombatManager* apManager, Actor* apActor, CombatGroup* apGroup)
+{
+    if (!CopyCombat::MayStart(apActor->GetExtension()->IsCopy(), s_holding))
+    {
+        COUNT("copy combat group refused", 1);
+        return nullptr;
+    }
+    return RealJoinCombatGroup(apManager, apActor, apGroup);
+}
+
+// Actor::UpdateCombat (38565, CommonLib void UpdateCombat()): the deciders are not run for a copy; its guard and its
+// tail, UpdateCombatSearchState (37273: +0x104, kSearchingInCombat), are.
+Hooks::TrampolineOf<38565> RealUpdateCombat;
+void HookUpdateCombat(Actor* apActor)
+{
+    if (!apActor->GetExtension()->IsCopy())
+        return RealUpdateCombat(apActor);
+    if (CopyCombat::SkipsUpdate(apActor->formFlags))
+        return;
+    ENGINE_FUNCTION(s_updateSearchState, 37273);
+    s_updateSearchState(apActor);
+}
+
+// Actor::StopCombat (38566, vfunc 0xE5). The engine drops a copy's held fight on a warp that resets its AI (37313's
+// task 43): the copy's owner's state is put on it again.
+Hooks::TrampolineOf<38566> RealStopCombat;
+void HookStopCombat(Actor* apActor)
+{
+    const bool cHeld = !s_holding && apActor->pCombatController && apActor->GetExtension()->IsCopy() &&
+                       apActor->GetExtension()->OwnerCombatGroup;
+    RealStopCombat(apActor);
+    if (!cHeld)
+        return;
+    apActor->GetExtension()->OwnerCombatGroup = 0;
+    World::Post(CopyCombatStoppedEvent{apActor->formID});
+}
+
+Hooks::Initializer s_copyCombatGroupHooks([] {
+    const HookGate cGate(__FILE__);
+    HOOK_ID(38566, RealStopCombat, HookStopCombat);
+    HOOK_ID(46873, RealStartCombatGroup, HookStartCombatGroup);
+    HOOK_ID(46874, RealJoinCombatGroup, HookJoinCombatGroup);
+    HOOK_ID(38565, RealUpdateCombat, HookUpdateCombat);
+});
 } // namespace
 
 namespace CopyCombatGroups
@@ -237,65 +293,3 @@ void Hold(Actor& aCopy, const CopyCombatFields& acFields) noexcept
         pController->SetTarget(pTarget); // 33235, writes Actor::currentCombatTarget too
 }
 } // namespace CopyCombatGroups
-
-namespace
-{
-// CombatManager__StartCombatGroup (46873) / __JoinCombatGroup (46874): a group and controller for an actor. Not for a
-// copy unless Hold puts its owner's fight on it (the allies-join path reaches 46874 without StartCombat).
-CombatController* HookStartCombatGroup(CombatManager* apManager, Actor* apActor, Actor* apTarget)
-{
-    if (!CopyCombat::MayStart(apActor->GetExtension()->IsCopy(), s_holding))
-    {
-        COUNT("copy combat group refused", 1);
-        return nullptr;
-    }
-    return RealStartCombatGroup(apManager, apActor, apTarget);
-}
-
-CombatController* HookJoinCombatGroup(CombatManager* apManager, Actor* apActor, CombatGroup* apGroup)
-{
-    if (!CopyCombat::MayStart(apActor->GetExtension()->IsCopy(), s_holding))
-    {
-        COUNT("copy combat group refused", 1);
-        return nullptr;
-    }
-    return RealJoinCombatGroup(apManager, apActor, apGroup);
-}
-
-Hooks::TrampolineOf<38565> RealUpdateCombat;
-
-// Actor::UpdateCombat (38565, CommonLib void UpdateCombat()): the deciders are not run for a copy; its guard and its
-// tail, UpdateCombatSearchState (37273: +0x104, kSearchingInCombat), are.
-void HookUpdateCombat(Actor* apActor)
-{
-    if (!apActor->GetExtension()->IsCopy())
-        return RealUpdateCombat(apActor);
-    if (CopyCombat::SkipsUpdate(apActor->formFlags))
-        return;
-    ENGINE_FUNCTION(s_updateSearchState, 37273);
-    s_updateSearchState(apActor);
-}
-
-Hooks::TrampolineOf<38566> RealStopCombat;
-
-// Actor::StopCombat (38566, vfunc 0xE5). The engine drops a copy's held fight on a warp that resets its AI (37313's
-// task 43): the copy's owner's state is put on it again.
-void HookStopCombat(Actor* apActor)
-{
-    const bool cHeld = !s_holding && apActor->pCombatController && apActor->GetExtension()->IsCopy() &&
-                       apActor->GetExtension()->OwnerCombatGroup;
-    RealStopCombat(apActor);
-    if (!cHeld)
-        return;
-    apActor->GetExtension()->OwnerCombatGroup = 0;
-    World::Post(CopyCombatStoppedEvent{apActor->formID});
-}
-
-Hooks::Initializer s_copyCombatGroupHooks([] {
-    const HookGate cGate(__FILE__);
-    HOOK_ID(38566, RealStopCombat, HookStopCombat);
-    HOOK_ID(46873, RealStartCombatGroup, HookStartCombatGroup);
-    HOOK_ID(46874, RealJoinCombatGroup, HookJoinCombatGroup);
-    HOOK_ID(38565, RealUpdateCombat, HookUpdateCombat);
-});
-} // namespace

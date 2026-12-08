@@ -12,16 +12,15 @@
 
 namespace
 {
-// TESObjectREFR::DamageObject (19526, vtable 0x42, `(this, damage, allowDestroyed)`): a swing (38628), a projectile,
-// an explosion, a script's DamageObject; the health goes in ExtraObjectHealth (BGSDestructibleObjectForm 14158).
-Hooks::TrampolineOf<19526> RealDamageObject;
-
 float Health(const TESObjectREFR& acObject) noexcept
 {
     const auto* pHealth = static_cast<const ExtraObjectHealth*>(acObject.extraData.GetByType(ExtraDataType::ObjectHealth));
     return pHealth ? pHealth->health : -1.f;
 }
 
+// TESObjectREFR::DamageObject (19526, vtable 0x42, `(this, damage, allowDestroyed)`): a swing (38628), a projectile,
+// an explosion, a script's DamageObject; the health goes in ExtraObjectHealth (BGSDestructibleObjectForm 14158).
+Hooks::TrampolineOf<19526> RealDamageObject;
 void HookDamageObject(TESObjectREFR* apThis, float aDamage, bool aAllowDestroyed)
 {
     // A copy's swing runs its hit frame here too (38603 -> 38628): its owner's game damages, and sends the row.
@@ -36,7 +35,6 @@ void HookDamageObject(TESObjectREFR* apThis, float aDamage, bool aAllowDestroyed
 // TESObjectREFR::ClearDestruction (14181): mends it (a script's ClearDestruction, LumbermillSawScript.Repair, a cell
 // reset) and records no change of its own; recorded as its health's change, so the host's funnel sends the row.
 Hooks::TrampolineOf<14181> RealClearDestruction;
-
 void HookClearDestruction(TESObjectREFR* apThis)
 {
     const float cBefore = apThis ? Health(*apThis) : -1.f;

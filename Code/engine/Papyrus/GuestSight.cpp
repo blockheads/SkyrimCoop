@@ -45,7 +45,6 @@ bool UnknownInPoll(const SkyrimVM& aVm, uint32_t aViewer, uint32_t aTarget) noex
 
 // Actor::HasLineOfSight (53829): every script question about sight, Actor.HasLOS and the LOS registrations' poll (54037).
 Hooks::TrampolineOf<53829> RealHasLineOfSight;
-
 bool HookHasLineOfSight(Actor* apThis, TESObjectREFR* apTarget, bool& aUsedActorLos)
 {
     if (!apTarget || !IsGuestViewer(apThis))
@@ -65,7 +64,6 @@ bool HookHasLineOfSight(Actor* apThis, TESObjectREFR* apTarget, bool& aUsedActor
 
 // SkyrimVM::UpdateLOSRegistrations (54037), each VM update.
 Hooks::TrampolineOf<54037> RealUpdateLosRegistrations;
-
 uint64_t HookUpdateLosRegistrations(SkyrimVM* apThis)
 {
     const ScopedSet cPoll(t_losPoll, apThis);
@@ -74,7 +72,6 @@ uint64_t HookUpdateLosRegistrations(SkyrimVM* apThis)
 
 // papyrus::Actor::HasLOS (54698, (vm, stackId, self, akOther)): refuses a non-player's sight of a non-actor before 53829.
 Hooks::TrampolineOf<54698> RealPapyrusHasLos;
-
 bool HookPapyrusHasLos(BSScript::IVirtualMachine* apVm, uint32_t aStackId, Actor* apSelf, TESObjectREFR* apOther)
 {
     if (!apOther || !IsGuestViewer(apSelf))
@@ -85,7 +82,6 @@ bool HookPapyrusHasLos(BSScript::IVirtualMachine* apVm, uint32_t aStackId, Actor
 
 // The RegisterForLOS natives' gate (53830, (viewer, target, vm, stackId)): the same refusal.
 Hooks::TrampolineOf<53830> RealCanRegisterForLos;
-
 bool HookCanRegisterForLos(Actor* apViewer, TESObjectREFR* apTarget, BSScript::IVirtualMachine* apVm, uint32_t aStackId)
 {
     return (apTarget && IsGuestViewer(apViewer)) || RealCanRegisterForLos(apViewer, apTarget, apVm, aStackId);

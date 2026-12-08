@@ -11,6 +11,12 @@
 #include <Functions/Core.h>
 #include <Functions/Havok.h>
 
+// Havok's xyzw, its units: a float[4] each (hkVector4, hkQuaternion), 16-byte aligned.
+struct alignas(16) HavokVector
+{
+    float Values[4]{};
+};
+
 namespace
 {
 constexpr uint8_t kMaxBodies = 255;
@@ -20,16 +26,6 @@ bhkWorld* WorldOf(const hkpRigidBody& acBody) noexcept
     return acBody.world ? acBody.world->userData : nullptr;
 }
 
-} // namespace
-
-// Havok's xyzw, its units: a float[4] each (hkVector4, hkQuaternion), 16-byte aligned.
-struct alignas(16) HavokVector
-{
-    float Values[4]{};
-};
-
-namespace
-{
 // 60850 on aBody's island (world write lock held) if every other body is still and none kept awake; each body keeps
 // its fastest speeds, not 60850's HK_REAL_MAX (physics.md, "When an island sleeps").
 bool DeactivateIsland(hkpRigidBody& aBody, const std::function<bool(const bhkWorldObject*)>& acKeepsAwake,

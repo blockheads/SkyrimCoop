@@ -10,7 +10,6 @@
 namespace
 {
 Hooks::TrampolineOf<68261> BSThread_Initialize;
-
 void Hook_BSThread_Initialize(BSThread* apThis, int aStackSize, const char* apName)
 {
     BSThread_Initialize(apThis, aStackSize, apName);

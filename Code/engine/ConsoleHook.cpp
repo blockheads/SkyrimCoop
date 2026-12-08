@@ -41,9 +41,8 @@ std::string_view TrimAscii(std::string_view aText) noexcept
     return aText;
 }
 
-Hooks::TrampolineOf<21954> RealCompile;
-
 // ScriptCompiler::Compile (21954): safe 5-arg hook alongside harness CompileAndRun_Impl (441582); name 1 is console.
+Hooks::TrampolineOf<21954> RealCompile;
 bool HookCompile(void* apCompiler, Script* apScript, TESObjectREFR* apTarget, int32_t aCompilerName, bool aUnk5)
 {
     if (aCompilerName != 1 || !apScript)
@@ -80,9 +79,8 @@ bool HookCompile(void* apCompiler, Script* apScript, TESObjectREFR* apTarget, in
     return true;
 }
 
-Hooks::TrampolineOf<21886> RealInvoke;
-
 // Script::Invoke (21886): receives apTarget and runs compiled console script bytecode.
+Hooks::TrampolineOf<21886> RealInvoke;
 bool HookInvoke(Script* apScript, TESObjectREFR* apTarget, void* apUnk3, void* apUnk4, bool aUnk5)
 {
     if (!apScript)

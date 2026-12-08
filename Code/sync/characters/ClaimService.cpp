@@ -20,7 +20,16 @@ namespace
 {
 constexpr uint64_t cUnheardClaimMs = 5000; // a give-back asked before its claim was heard waits this long for it
 constexpr uint64_t cStalledMs = 3000;      // a graph that stops updating: given back through its last recorded update
+
+std::vector<uint32_t> MemberIds(const Payloads::Claim& acClaim)
+{
+    std::vector<uint32_t> ids;
+    ids.reserve(acClaim.Members.size());
+    for (const auto& cMember : acClaim.Members)
+        ids.push_back(cMember.ActorId);
+    return ids;
 }
+} // namespace
 
 ClaimService::ClaimService(World& aWorld, entt::dispatcher& aDispatcher, TransportService& aTransport, IActorBridge& aActorBridge) noexcept
     : m_world(aWorld)
@@ -38,18 +47,6 @@ entt::entity ClaimService::EntityOf(uint32_t aSessionId) const noexcept
 {
     return m_world.GetActorIndex().BySession<FormIdComponent>(aSessionId);
 }
-
-namespace
-{
-std::vector<uint32_t> MemberIds(const Payloads::Claim& acClaim)
-{
-    std::vector<uint32_t> ids;
-    ids.reserve(acClaim.Members.size());
-    for (const auto& cMember : acClaim.Members)
-        ids.push_back(cMember.ActorId);
-    return ids;
-}
-} // namespace
 
 ClaimService::~ClaimService() noexcept
 {

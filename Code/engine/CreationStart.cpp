@@ -40,9 +40,8 @@ TESObjectCELL* Room() noexcept
     return pMod && pMod->IsLoaded() ? Cast<TESObjectCELL>(TESForm::GetById(pMod->GetFormId(0x800))) : nullptr;
 }
 
-Hooks::TrampolineOf<52415> RealChangeName;
-
 // Native naming confirmation, not simply a menu disappearing. Unrelated renames pass through unchanged.
+Hooks::TrampolineOf<52415> RealChangeName;
 void HookChangeName(void* apMenu, const char* acpName)
 {
     RealChangeName(apMenu, acpName);

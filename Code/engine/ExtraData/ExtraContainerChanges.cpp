@@ -15,7 +15,6 @@ std::atomic<bool> s_rollsWorldContainers{true};
 
 // InventoryChanges::InitLeveledItems (16129): rolls each leveled entry of the owner's base container not rolled yet.
 Hooks::TrampolineOf<16129> RealInitLeveledItems;
-
 void* HookInitLeveledItems(ExtraContainerChanges::Data* apThis)
 {
     if (!s_rollsWorldContainers.load(std::memory_order_relaxed) && apThis && apThis->parent &&

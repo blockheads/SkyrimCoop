@@ -46,6 +46,14 @@
 // On a guest the same tags mark the scripts its own player caused (WorldEvents lets only those run).
 namespace GuestScripts
 {
+// A delayed native's work, queued for later (SkyrimScript::DelayFunctor, CommonLibSSE-NG).
+struct DelayFunctor
+{
+    void* pVtable;     // 00
+    uint32_t refCount; // 08
+    uint32_t stackId;  // 0C: the stack that called the native
+};
+
 namespace
 {
 // --- What we hook ---
@@ -79,42 +87,30 @@ BSScript::CallResult HookScriptCalled(BSScript::IFunction* apThis, BSScript::Sta
 Hooks::TrampolineOf<104480> RealStackEnded;
 void* HookStackEnded(BSScript::Stack* apThis);
 
-} // namespace
-
-// A delayed native's work, queued for later (SkyrimScript::DelayFunctor, CommonLibSSE-NG).
-struct DelayFunctor
-{
-    void* pVtable;     // 00
-    uint32_t refCount; // 08
-    uint32_t stackId;  // 0C: the stack that called the native
-};
-
-namespace
-{
 static_assert(offsetof(DelayFunctor, stackId) == 0x0C);
 
 // Rule 2 for Spell.Cast (55747): it queues a CastFunctor (SkyrimVM, 53954), whose call (55744,
 // `Variable operator()()`, its vtable slot 1) casts later, maybe after the script ended.
 Hooks::TrampolineOf<53954> RealFunctorQueued;
 bool HookFunctorQueued(void* apThis, DelayFunctor** appFunctor);
-Hooks::TrampolineOf<55744> RealCastRun;
 void* s_castRun = nullptr; // the original, as CastFunctor's vtable names it
+Hooks::TrampolineOf<55744> RealCastRun;
 BSScript::Variable* HookCastRun(DelayFunctor* apThis, BSScript::Variable* apResult);
 
 // A party call's MoveTo another game sent (56199) queues a MoveToFunctor after the frame (SkyrimVM::QueuePostRenderCall,
 // 53955); its call (56101, vtable slot 1) queues the player's move, marked so party travel leads no one with it.
 Hooks::TrampolineOf<53955> RealPostRenderQueued;
 bool HookPostRenderQueued(void* apThis, DelayFunctor** appFunctor);
-Hooks::TrampolineOf<56101> RealMoveRun;
 void* s_moveRun = nullptr;
+Hooks::TrampolineOf<56101> RealMoveRun;
 BSScript::Variable* HookMoveRun(DelayFunctor* apThis, BSScript::Variable* apResult);
 std::atomic<bool> s_mirroredMove{false};
 
 // A script's AddItem (party-items.md) is queued as an AddItemFunctor on the post-render queue (53955, from the native
 // 0x140A2C110) and adds in its run (56095, vtable slot 1): one queued from a quest's script (a quest, alias, dialogue
 // line or scene) gives the story's item.
-Hooks::TrampolineOf<56095> RealAddItemRun;
 void* s_addItemRun = nullptr;
+Hooks::TrampolineOf<56095> RealAddItemRun;
 BSScript::Variable* HookAddItemRun(DelayFunctor* apThis, BSScript::Variable* apResult);
 
 // Ownership: ExtraDataList::SetOwnerForm (11609) ignores a temporary form, which a guest's character's base is.

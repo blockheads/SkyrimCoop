@@ -22,9 +22,6 @@ struct GameHeap
 namespace
 {
 Hooks::TrampolineOf<68115> RealFormAllocate;
-Hooks::TrampolineOf<68117> RealFormFree;
-Hooks::TrampolineOf<68116> RealFormReallocate;
-
 void* HookFormAllocate(GameHeap* apThis, size_t aSize, size_t aAlignment, bool aAligned)
 {
     switch (aSize)
@@ -62,6 +59,7 @@ void* HookFormAllocate(GameHeap* apThis, size_t aSize, size_t aAlignment, bool a
 }
 
 // Only hooked with the heap history on (HeapHistory.h); our own frees always come through here.
+Hooks::TrampolineOf<68117> RealFormFree;
 void HookFormFree(GameHeap* apThis, void* apPtr, bool aAligned)
 {
     if (apPtr && HeapHistory::Start())
@@ -84,6 +82,7 @@ void HookFormFree(GameHeap* apThis, void* apPtr, bool aAligned)
 }
 
 // Only hooked with the heap guard on: the engine's own cannot size a guarded block.
+Hooks::TrampolineOf<68116> RealFormReallocate;
 void* HookFormReallocate(GameHeap* apThis, void* apOld, size_t aSize, uint32_t aAlignment, bool aAligned)
 {
     const size_t cOldSize = apOld ? HeapHistory::GuardedSize(apOld) : 0;
@@ -97,20 +96,7 @@ void* HookFormReallocate(GameHeap* apThis, void* apOld, size_t aSize, uint32_t a
     HookFormFree(apThis, apOld, aAligned);
     return pNew;
 }
-} // namespace
 
-void* Memory::Allocate(const size_t aSize) noexcept
-{
-    return HookFormAllocate(GameHeap::Get(), aSize, 0, false);
-}
-
-void Memory::Free(void* apData) noexcept
-{
-    HookFormFree(GameHeap::Get(), apData, false);
-}
-
-namespace
-{
 Hooks::Initializer s_memoryHooks(
     []
     {
@@ -128,5 +114,15 @@ Hooks::Initializer s_memoryHooks(
         }
     });
 } // namespace
+
+void* Memory::Allocate(const size_t aSize) noexcept
+{
+    return HookFormAllocate(GameHeap::Get(), aSize, 0, false);
+}
+
+void Memory::Free(void* apData) noexcept
+{
+    HookFormFree(GameHeap::Get(), apData, false);
+}
 
 #pragma optimize("", on)

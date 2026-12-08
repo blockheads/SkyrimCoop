@@ -20,8 +20,6 @@
 
 namespace
 {
-Hooks::TrampolineOf<44108> RealLaunch;
-
 // Projectiles by base, the harness's readout of what each game showed: its engine's ("projectile E4CB5") and those
 // relaunched for another game ("projectile E4CB5 relaunched").
 void CountLaunch(const Projectile* apProjectile, const char* acpSuffix) noexcept
@@ -30,36 +28,8 @@ void CountLaunch(const Projectile* apProjectile, const char* acpSuffix) noexcept
         Diagnostics::Counters::Add(
             Diagnostics::Counters::Get(std::format("projectile {:X}{}", apProjectile->baseForm->formID, acpSuffix).c_str()), 1);
 }
-} // namespace
 
-BSPointerHandle<Projectile>* Projectile::Launch(BSPointerHandle<Projectile>* apResult, LaunchData& apLaunchData) noexcept
-{
-    BSPointerHandle<Projectile>* result = RealLaunch(apResult, apLaunchData);
-
-    // Launch can fail, or return a handle whose deferred projectile is not available yet.
-    if (!result)
-    {
-        spdlog::error("No projectile handle returned.");
-        return nullptr;
-    }
-
-    TESObjectREFR* pObject = TESObjectREFR::GetByHandle(result->handle.iBits);
-    Projectile* pProjectile = Cast<Projectile>(pObject);
-
-    if (!pProjectile)
-    {
-        spdlog::error("No projectile found.");
-        return nullptr;
-    }
-
-    pProjectile->fPower = apLaunchData.fPower;
-    CountLaunch(pProjectile, " relaunched");
-
-    return result;
-}
-
-namespace
-{
+Hooks::TrampolineOf<44108> RealLaunch;
 BSPointerHandle<Projectile>* HookLaunch(BSPointerHandle<Projectile>* apThis, Projectile::LaunchData& arData)
 {
     // An actor's concentration spell goes by the cast sync (its copy casts it); the rest, an object's stream of flames
@@ -128,7 +98,6 @@ thread_local bool t_worldImpact = false;
 // Projectile::HandleHits (44204, vfunc 0xBE of every projectile type): its step's cast hits, in order. A weapon's
 // enchantment is cast in HandleRefImpact (44205) by the hit actor's own caster; shot by no actor, that is the world's.
 Hooks::TrampolineOf<44204> RealImpact;
-
 bool HookImpact(Projectile* apThis, void* apHit)
 {
     Actor* pShooter = Cast<Actor>(TESObjectREFR::GetByHandle(apThis->hShooter));
@@ -138,15 +107,7 @@ bool HookImpact(Projectile* apThis, void* apHit)
     const ScopedSet cScope(t_worldImpact, !pShooter);
     return RealImpact(apThis, apHit);
 }
-} // namespace
 
-bool Projectile::WorldImpact() noexcept
-{
-    return t_worldImpact;
-}
-
-namespace
-{
 Hooks::Initializer s_projectileHooks(
     []
     {
@@ -188,3 +149,34 @@ Hooks::Initializer s_projectileHooks(
         Hooks::Jump(hookLoc.Get() + 0x374, gen.getCode());
     });
 } // namespace
+
+BSPointerHandle<Projectile>* Projectile::Launch(BSPointerHandle<Projectile>* apResult, LaunchData& apLaunchData) noexcept
+{
+    BSPointerHandle<Projectile>* result = RealLaunch(apResult, apLaunchData);
+
+    // Launch can fail, or return a handle whose deferred projectile is not available yet.
+    if (!result)
+    {
+        spdlog::error("No projectile handle returned.");
+        return nullptr;
+    }
+
+    TESObjectREFR* pObject = TESObjectREFR::GetByHandle(result->handle.iBits);
+    Projectile* pProjectile = Cast<Projectile>(pObject);
+
+    if (!pProjectile)
+    {
+        spdlog::error("No projectile found.");
+        return nullptr;
+    }
+
+    pProjectile->fPower = apLaunchData.fPower;
+    CountLaunch(pProjectile, " relaunched");
+
+    return result;
+}
+
+bool Projectile::WorldImpact() noexcept
+{
+    return t_worldImpact;
+}

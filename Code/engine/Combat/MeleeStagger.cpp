@@ -16,7 +16,6 @@
 namespace
 {
 Hooks::TrampolineOf<37710> RealStagger;
-
 void HookStagger(Actor* apActor, float aMagnitude, Actor* apHitter)
 {
     POINTER_SKYRIMSE(uint8_t, s_processHit, 38586);

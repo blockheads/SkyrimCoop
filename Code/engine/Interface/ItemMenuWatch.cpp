@@ -70,21 +70,7 @@ std::pair<ItemList*, uint32_t*> ListOf(Kind aKind, IMenu* apMenu) noexcept
     }
     return {};
 }
-} // namespace
 
-void Shown(Kind aKind, IMenu* apMenu) noexcept
-{
-    s_holder[static_cast<size_t>(aKind)].store(ListedHolder(aKind), std::memory_order_release);
-    s_open[static_cast<size_t>(aKind)].store(apMenu, std::memory_order_release);
-}
-
-void Hidden(Kind aKind) noexcept
-{
-    s_open[static_cast<size_t>(aKind)].store(nullptr, std::memory_order_release);
-}
-
-namespace
-{
 // Notes each open menu listing apHolder; the menus that do (a bit per Kind).
 uint32_t Note(const TESObjectREFR* apHolder) noexcept
 {
@@ -164,6 +150,17 @@ void RebuildNoted() noexcept
     }
 }
 } // namespace
+
+void Shown(Kind aKind, IMenu* apMenu) noexcept
+{
+    s_holder[static_cast<size_t>(aKind)].store(ListedHolder(aKind), std::memory_order_release);
+    s_open[static_cast<size_t>(aKind)].store(apMenu, std::memory_order_release);
+}
+
+void Hidden(Kind aKind) noexcept
+{
+    s_open[static_cast<size_t>(aKind)].store(nullptr, std::memory_order_release);
+}
 
 Change::Change(const TESObjectREFR* apHolder) noexcept
     : m_pHolder(apHolder)

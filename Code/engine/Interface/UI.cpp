@@ -73,29 +73,7 @@ bool UI_FindOnStack_Hook(UI* apSelf, IMenu* apMenu, IMenu*** appFoundItem)
     }
     return cOnStack;
 }
-} // namespace
 
-UIMessageQueue* UIMessageQueue::Get() noexcept
-{
-    POINTER_SKYRIMSE(UIMessageQueue*, s_singleton, 400445);
-    return *s_singleton.Get();
-}
-
-BSUIMessageData* UIMessageQueue::CreateData() noexcept
-{
-    ENGINE_FUNCTION(s_create, 35855);
-    const BSFixedString cType("BSUIMessageData");
-    return s_create.Get()(&cType);
-}
-
-void UIMessageQueue::AddMessage(const BSFixedString& acMenu, UIMessage::UI_MESSAGE_TYPE aType, BSUIMessageData* apData) noexcept
-{
-    ENGINE_FUNCTION(s_addMessage, 13631);
-    s_addMessage.Get()(this, &acMenu, aType, apData);
-}
-
-namespace
-{
 Hooks::Initializer s_s(
     []
     {
@@ -121,3 +99,22 @@ Hooks::Initializer s_s(
         // Hooks::Put<uint8_t>(0x141E45770, 8);
     });
 } // namespace
+
+UIMessageQueue* UIMessageQueue::Get() noexcept
+{
+    POINTER_SKYRIMSE(UIMessageQueue*, s_singleton, 400445);
+    return *s_singleton.Get();
+}
+
+BSUIMessageData* UIMessageQueue::CreateData() noexcept
+{
+    ENGINE_FUNCTION(s_create, 35855);
+    const BSFixedString cType("BSUIMessageData");
+    return s_create.Get()(&cType);
+}
+
+void UIMessageQueue::AddMessage(const BSFixedString& acMenu, UIMessage::UI_MESSAGE_TYPE aType, BSUIMessageData* apData) noexcept
+{
+    ENGINE_FUNCTION(s_addMessage, 13631);
+    s_addMessage.Get()(this, &acMenu, aType, apData);
+}

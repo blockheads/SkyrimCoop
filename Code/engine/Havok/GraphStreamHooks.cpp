@@ -170,17 +170,16 @@ bool OwnBody(Actor& aHolder)
 {
     return aHolder.InPair() || aHolder.IsInKillMove() || aHolder.InPairClip();
 }
-Hooks::TrampolineOf<63587> RealUpdate;
-Hooks::TrampolineOf<58329> RealBehaviourUpdate;
-Hooks::TrampolineOf<63568> RealGenerate;
+
 // An owner's 63587 under way, for its behaviour graph's update under it.
 thread_local BShkbAnimationGraph* s_owner = nullptr;
-Hooks::TrampolineOf<63591> RealSendEvent;
-Hooks::TrampolineOf<59583> RealMatchRagdollPose;
 // A copy's replayed update on this thread: its owner's picks in it.
 thread_local std::span<const GraphPick> s_picks;
 
 // The replayer's surface over a copy's graph, inside its update (63587).
+Hooks::TrampolineOf<63587> RealUpdate;
+Hooks::TrampolineOf<63568> RealGenerate;
+Hooks::TrampolineOf<63591> RealSendEvent;
 struct SkyrimGraphTarget final : IGraphTarget
 {
     BShkbAnimationGraph& Graph;
@@ -337,6 +336,7 @@ char HookUpdate(BShkbAnimationGraph* apGraph, BSAnimationUpdateData* apData, voi
 }
 
 // hkbBehaviorGraph's update (vfunc 5, 58329) under an owner's 63587: its real step, when it steps.
+Hooks::TrampolineOf<58329> RealBehaviourUpdate;
 void HookBehaviourUpdate(hkbBehaviorGraph* apBehaviour, hkEventContext* apContext, float aStep)
 {
     const BShkbAnimationGraph* pGraph = s_owner;
@@ -371,6 +371,7 @@ void HookBehaviourUpdate(hkbBehaviorGraph* apBehaviour, hkEventContext* apContex
 
 // hkbPoseMatchingGenerator's match step (59583), in its update: the get-up candidate its ragdoll lies closest to, the
 // node's one read from outside its graph. An owner's pick goes with its update; a copy's node takes it and reads nothing.
+Hooks::TrampolineOf<59583> RealMatchRagdollPose;
 void HookMatchRagdollPose(hkbPoseMatchingGenerator* apNode, void* apContext, float aStep)
 {
     if (s_inStream)
@@ -403,7 +404,6 @@ void HookMatchRagdollPose(hkbPoseMatchingGenerator* apNode, void* apContext, flo
                       apNode->name ? apNode->name : "", apNode->currentMatch, cBefore);
     World::Streams().OnPick(pGraph->holder->formID, apNode->id, apNode->currentMatch);
 }
-Hooks::TrampolineOf<63050> RealUpdateSynchronizedClip;
 
 // Its owner's scene answers, standing in for a copy's default scene through one replayed update.
 struct OwnersScene final : BSSynchronizedClipGenerator::Scene
@@ -425,6 +425,7 @@ enum ScenePick : int32_t
 // BSSynchronizedClipGenerator::Update (63050, vtable 5): a pair's clip, which advances only while its scene answers
 // that every actor is at its mark, its one read outside its graph. An owner's answers go with its update; a copy
 // replaying its stream takes them where its own scene (the default one, no instance here) says yes at once.
+Hooks::TrampolineOf<63050> RealUpdateSynchronizedClip;
 void HookUpdateSynchronizedClip(BSSynchronizedClipGenerator* apThis, const hkbContext& acContext, float aTimestep)
 {
     const auto* pGraph = acContext.character
@@ -485,9 +486,6 @@ bool HookSendEvent(BShkbAnimationGraph* apGraph, const BSFixedString* apEvent)
     }
     return RealSendEvent(apGraph, apEvent);
 }
-Hooks::TrampolineOf<43621> RealLoadEventClips;
-Hooks::TrampolineOf<43622> RealLoadEventClipsQueued;
-Hooks::TrampolineOf<43624> RealLoadManagerClips;
 
 void LogOwnerLoad(Actor* apActor, const BSFixedString* apEvent, uint32_t aSet)
 {
@@ -497,6 +495,7 @@ void LogOwnerLoad(Actor* apActor, const BSFixedString* apEvent, uint32_t aSet)
 
 // coop_LoadEventClips (43621) and its queued twin (43622): an actor's game loads an event's clip files into one of its
 // sets (3 the action's, 4 an instant interaction's, 47 a movement idle's: 39625, 39291, 41694).
+Hooks::TrampolineOf<43621> RealLoadEventClips;
 void* HookLoadEventClips(BSFixedString* apEvent, Actor* apActor, uint32_t aSet, uint32_t aFlags, void* apCallback, void* apLock, bool aKeep)
 {
     LogOwnerLoad(apActor, apEvent, aSet);
@@ -505,6 +504,7 @@ void* HookLoadEventClips(BSFixedString* apEvent, Actor* apActor, uint32_t aSet, 
     return RealLoadEventClips(apEvent, apActor, aSet, aFlags, apCallback, apLock, aKeep);
 }
 
+Hooks::TrampolineOf<43622> RealLoadEventClipsQueued;
 void* HookLoadEventClipsQueued(BSFixedString* apEvent, Actor* apActor, uint32_t aSet, uint32_t aFlags, void* apCallback, void* apLock,
                                void* apMore, bool aKeep)
 {
@@ -515,6 +515,7 @@ void* HookLoadEventClipsQueued(BSFixedString* apEvent, Actor* apActor, uint32_t 
 }
 
 // coop_LoadEventClipsForManager (43624): a process's sets reloaded as a save loads (AIProcess::FinishLoadGame).
+Hooks::TrampolineOf<43624> RealLoadManagerClips;
 void* HookLoadManagerClips(BSFixedString* apEvent, void* apManager, uint32_t aSet, uint32_t aFlags, void* apCallback, void* apLock, void* apMore,
                            bool aKeep)
 {
@@ -528,7 +529,6 @@ void* HookLoadManagerClips(BSFixedString* apEvent, void* apManager, uint32_t aSe
 
 // BSAnimationGraphManager's destructor (63355): its address can hold the next manager.
 Hooks::TrampolineOf<63355> RealDestructManager;
-
 void* HookDestructManager(void* apManager)
 {
     s_clipSets.Forget(apManager);

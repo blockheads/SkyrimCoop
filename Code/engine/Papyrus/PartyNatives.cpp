@@ -71,9 +71,6 @@ bool IsGetPlayer(BSScript::IFunction* apFunction) noexcept
 // The controls call running on this thread (Scope), none outside one.
 thread_local ControlsCall* t_pCall = nullptr;
 
-// ControlMap::ToggleControls (68545, CommonLibSSE-NG `ToggleControls(UEFlag, bool a_enable, bool a_storeState)`).
-Hooks::TrampolineOf<68545> RealToggleControls;
-
 // aHolder takes the controls, or gives them back: what changes then is what no other holder still has.
 uint32_t Hold(uint32_t aHolder, uint32_t aFlags, bool aEnable) noexcept
 {
@@ -84,7 +81,9 @@ uint32_t Hold(uint32_t aHolder, uint32_t aFlags, bool aEnable) noexcept
     return aFlags;
 }
 
+// ControlMap::ToggleControls (68545, CommonLibSSE-NG `ToggleControls(UEFlag, bool a_enable, bool a_storeState)`).
 // In a script's controls call, the controls are held for its holder: giving back skips what another still holds.
+Hooks::TrampolineOf<68545> RealToggleControls;
 void HookToggleControls(BSInputEnableManager* apThis, uint32_t aFlags, bool aEnable, bool aStoreState)
 {
     ControlsCall* pCall = t_pCall;
@@ -92,10 +91,10 @@ void HookToggleControls(BSInputEnableManager* apThis, uint32_t aFlags, bool aEna
         return RealToggleControls(apThis, aFlags, aEnable, aStoreState);
     pCall->Asked |= aFlags;
     pCall->Enable = aEnable;
-    const uint32_t flags = Hold(pCall->Holder, aFlags, aEnable);
-    if (flags != aFlags)
-        spdlog::debug("PartyNatives: controls {:X} stay taken, another cutscene holds them", aFlags & ~flags);
-    RealToggleControls(apThis, flags, aEnable, aStoreState);
+    const uint32_t cFlags = Hold(pCall->Holder, aFlags, aEnable);
+    if (cFlags != aFlags)
+        spdlog::debug("PartyNatives: controls {:X} stay taken, another cutscene holds them", aFlags & ~cFlags);
+    RealToggleControls(apThis, cFlags, aEnable, aStoreState);
     World::Post(SpectatorRefreshEvent{});
 }
 
@@ -106,9 +105,8 @@ std::set<uint32_t> s_originals;
 PartyRules::LatentCopies s_copies;
 
 // VirtualMachine::ReturnFromLatent (104807, CommonLibSSE-NG): a stack waiting on a latent call goes on with its result.
-Hooks::TrampolineOf<104807> RealReturnFromLatent;
-
 // An original's result goes to its copies' games (CallEndedEvent); a copy its player answered here is forgotten.
+Hooks::TrampolineOf<104807> RealReturnFromLatent;
 void HookReturnFromLatent(BSScript::IVirtualMachine* apThis, uint32_t aStackId, const BSScript::Variable& acValue)
 {
     bool original = false;
@@ -136,45 +134,6 @@ void EndWaiting(uint32_t aStack, const LocalValue& acResult) noexcept
     pVm->ReturnFromLatent(aStack, result);
 }
 
-Hooks::Initializer s_hooks([] {
-    const HookGate cGate(__FILE__);
-    HOOK_ID(68545, RealToggleControls, HookToggleControls);
-    HOOK_ID(104807, RealReturnFromLatent, HookReturnFromLatent);
-});
-} // namespace
-
-void HoldDeathControls(bool aHold) noexcept
-{
-    auto* pControls = BSInputEnableManager::Get();
-    if (!pControls || !RealToggleControls || aHold == s_deathHeld)
-        return;
-    // Given back: only what was enabled when it went down, and none a script still holds (a cutscene keeps its own).
-    if (aHold)
-        s_beforeDeath = pControls->enabledControls & kDeathControls;
-    const uint32_t cChange = Hold(kDeathHolder, kDeathControls, !aHold) & (aHold ? kDeathControls : s_beforeDeath);
-    s_deathHeld = aHold;
-    RealToggleControls(pControls, cChange, !aHold, false);
-}
-
-bool ScriptControlsHeld() noexcept
-{
-    std::scoped_lock _{s_lock};
-    return (s_holds.HeldExcept(kDeathHolder) & PartyRules::kMovement) != 0;
-}
-
-void SetInSession(bool aInSession) noexcept
-{
-    s_inSession = aInSession;
-    BodyScripts::SetInSession(aInSession);
-}
-
-bool InSession() noexcept
-{
-    return s_inSession.load(std::memory_order_relaxed);
-}
-
-namespace
-{
 // The values a frame holds: its self, then its function's arguments.
 template <class TVisit> void EachValue(BSScript::StackFrame& aFrame, const TVisit& acVisit) noexcept
 {
@@ -247,7 +206,43 @@ std::vector<PartyRules::Asked> PlayersAsked(const Asker& acAsker) noexcept
     }
     return asked;
 }
+
+Hooks::Initializer s_hooks([] {
+    const HookGate cGate(__FILE__);
+    HOOK_ID(68545, RealToggleControls, HookToggleControls);
+    HOOK_ID(104807, RealReturnFromLatent, HookReturnFromLatent);
+});
 } // namespace
+
+void HoldDeathControls(bool aHold) noexcept
+{
+    auto* pControls = BSInputEnableManager::Get();
+    if (!pControls || !RealToggleControls || aHold == s_deathHeld)
+        return;
+    // Given back: only what was enabled when it went down, and none a script still holds (a cutscene keeps its own).
+    if (aHold)
+        s_beforeDeath = pControls->enabledControls & kDeathControls;
+    const uint32_t cChange = Hold(kDeathHolder, kDeathControls, !aHold) & (aHold ? kDeathControls : s_beforeDeath);
+    s_deathHeld = aHold;
+    RealToggleControls(pControls, cChange, !aHold, false);
+}
+
+bool ScriptControlsHeld() noexcept
+{
+    std::scoped_lock _{s_lock};
+    return (s_holds.HeldExcept(kDeathHolder) & PartyRules::kMovement) != 0;
+}
+
+void SetInSession(bool aInSession) noexcept
+{
+    s_inSession = aInSession;
+    BodyScripts::SetInSession(aInSession);
+}
+
+bool InSession() noexcept
+{
+    return s_inSession.load(std::memory_order_relaxed);
+}
 
 PartyRules::CallFacts Scope::FactsOf(BSScript::IFunction* apFunction, const BSScript::Stack& acStack) const noexcept
 {

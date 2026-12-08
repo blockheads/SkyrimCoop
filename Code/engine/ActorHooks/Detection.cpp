@@ -7,13 +7,9 @@
 #include <HookSwitch.h>
 #include <Functions/Actor.h>
 
-// ActorKnowledge::SetDetectionState (42704), the detection job's pass: the witness is asked, the target is an argument.
-
 namespace
 {
-Hooks::TrampolineOf<42704> RealUpdateDetectionState;
-Hooks::TrampolineOf<37711> RealSetActionValue;
-
+// ActorKnowledge::SetDetectionState (42704), the detection job's pass: the witness is asked, the target is an argument.
 struct SetDetectionState
 {
     // A copy never detects this game's player: its owner's game judges that and sends the stealth eye.
@@ -29,6 +25,7 @@ struct SetDetectionState
     static void On(OwnedRef, Actor&, CrimeEngine::DetectionState&) noexcept {}
 };
 
+Hooks::TrampolineOf<42704> RealUpdateDetectionState;
 void HookUpdateDetectionState(ActorKnowledge* apThis, CrimeEngine::DetectionState* apState)
 {
     auto* pWitness = Cast<Actor>(TESObjectREFR::GetByHandle(apThis->hOwner));
@@ -48,6 +45,7 @@ struct SetActionValue
     static bool On(OwnedRef) noexcept { return true; }
 };
 
+Hooks::TrampolineOf<37711> RealSetActionValue;
 void HookSetActionValue(Actor* apThis, int32_t aNoise)
 {
     if (!apThis->Ask<SetActionValue>())

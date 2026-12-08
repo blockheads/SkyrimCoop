@@ -10,7 +10,6 @@
 namespace
 {
 Hooks::TrampolineOf<34993> RealCreateSummon;
-
 void HookCreateSummon(ActiveEffect* apThis)
 {
     if (GuestNpcs::Session())

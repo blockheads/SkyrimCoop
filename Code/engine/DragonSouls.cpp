@@ -16,7 +16,6 @@ thread_local bool t_silent = false;
 
 // ActorValueUpdateSinks[133], from Actor::SendActorValueUpdate (38470).
 Hooks::TrampolineOf<38505> RealSoulSink;
-
 void HookSoulSink(Actor* apActor, uint32_t aValue, float aOld, float aDelta, Actor* apCause)
 {
     if (!t_silent)

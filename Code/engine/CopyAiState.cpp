@@ -17,10 +17,9 @@
 // (docs/design/copy-contract.md, "AI state"; the fields are written by IActorBridge::SetCopyAiFields).
 namespace
 {
-Hooks::TrampolineOf<37247> RealGetCurrentScene;
-
 // Actor::GetCurrentScene (37247, the Actor override of TESObjectREFR vfunc 0x4A): what IsInScene (21682) and
 // Papyrus GetCurrentScene read.
+Hooks::TrampolineOf<37247> RealGetCurrentScene;
 BGSScene* HookGetCurrentScene(Actor* apThis)
 {
     if (apThis->GetExtension()->IsCopy())
@@ -30,24 +29,9 @@ BGSScene* HookGetCurrentScene(Actor* apThis)
     }
     return RealGetCurrentScene(apThis);
 }
-} // namespace
-
-BGSScene* Actor::GetOwnCurrentScene() const noexcept
-{
-    return RealGetCurrentScene ? RealGetCurrentScene(const_cast<Actor*>(this)) : nullptr;
-}
-
-BGSScene* Actor::GetCurrentScene() const noexcept
-{
-    ENGINE_FUNCTION(s_getCurrentScene, 37247);
-    return s_getCurrentScene(const_cast<Actor*>(this));
-}
-
-namespace
-{
-Hooks::TrampolineOf<37399> RealGetCurrentPackage;
 
 // 37399 can return an old ExtraPackage behind the copy's idle placeholder. An owner's explicit none stays none.
+Hooks::TrampolineOf<37399> RealGetCurrentPackage;
 TESPackage* HookGetCurrentPackage(const Actor* apActor)
 {
     auto* pPackage = RealGetCurrentPackage(apActor);
@@ -55,14 +39,10 @@ TESPackage* HookGetCurrentPackage(const Actor* apActor)
     return CopyPackage::Read(pExtension->IsCopy(), pExtension->OwnerPackageId.load(std::memory_order_relaxed),
                              pPackage ? pPackage->formID : 0) ? pPackage : nullptr;
 }
-} // namespace
-
-namespace
-{
-Hooks::TrampolineOf<38561> RealStartCombat;
 
 // Actor::StartCombat (38561): an NPC's attack runs it on its victim (AIProcess::StartAssault). It decides (ends
 // packages, equips, leaves the scene): never on a copy, whose fight CopyCombatGroups::Hold puts on it.
+Hooks::TrampolineOf<38561> RealStartCombat;
 bool HookStartCombat(Actor* apActor, Actor* apTarget, void* apGroup)
 {
     if (!CopyCombat::MayStart(apActor->GetExtension()->IsCopy(), false))
@@ -82,3 +62,14 @@ Hooks::Initializer s_copyAiStateHooks(
         HOOK_ID(38561, RealStartCombat, HookStartCombat);
     });
 } // namespace
+
+BGSScene* Actor::GetOwnCurrentScene() const noexcept
+{
+    return RealGetCurrentScene ? RealGetCurrentScene(const_cast<Actor*>(this)) : nullptr;
+}
+
+BGSScene* Actor::GetCurrentScene() const noexcept
+{
+    ENGINE_FUNCTION(s_getCurrentScene, 37247);
+    return s_getCurrentScene(const_cast<Actor*>(this));
+}

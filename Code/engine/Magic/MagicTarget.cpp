@@ -37,11 +37,6 @@
 
 namespace
 {
-Hooks::TrampolineOf<34526> RealAddTarget;
-Hooks::TrampolineOf<34053> RealAdjustForPerks;
-Hooks::TrampolineOf<21622> RealHasPerk;
-Hooks::TrampolineOf<34062> RealEvaluateEntryConditions;
-
 // Another player's character as a spell's caster: its game's player, for that spell's conditions (conditions.md,
 // "A spell from another player's character").
 TESObjectREFR* PlayerCaster(TESObjectREFR* apCaster) noexcept
@@ -50,44 +45,8 @@ TESObjectREFR* PlayerCaster(TESObjectREFR* apCaster) noexcept
     return pActor && pActor->GetExtension()->IsOtherPlayer() ? pActor : nullptr;
 }
 
-thread_local bool s_applyHealPerkBonus = false;
-thread_local bool s_applyStaminaPerkBonus = false;
-} // namespace
-
-bool MagicTarget::AddTarget(AddTargetData& arData, bool aApplyHealPerkBonus, bool aApplyStaminaPerkBonus) noexcept
-{
-    const ScopedSet cHealBonus(s_applyHealPerkBonus, aApplyHealPerkBonus);
-    const ScopedSet cStaminaBonus(s_applyStaminaPerkBonus, aApplyStaminaPerkBonus);
-    // The add check's conditions (34525) judge another player's character as the player who cast it.
-    std::optional<JudgedFor::Scope> judged;
-    if (TESObjectREFR* pCaster = PlayerCaster(arData.pCaster))
-        judged.emplace(pCaster, JudgedFor::Mode::kCaster);
-    return RealAddTarget(this, arData);
-}
-
-bool MagicTarget::AddTargetData::ShouldSync()
-{
-    return !pEffectItem->IsSummonEffect() && !pSpell->IsInvisibilitySpell() && !pSpell->IsWardSpell();
-}
-
-// Some effects are player specific, and do not need to be synced.
-bool MagicTarget::AddTargetData::IsForbiddenEffect(Actor* apTarget)
-{
-    if (apTarget != PlayerCharacter::Get())
-        return false;
-
-    return pEffectItem->IsNightVisionEffect();
-}
-
-Actor* MagicTarget::GetTargetAsActor()
-{
-    ENGINE_FUNCTION(getTargetAsActor, 34529);
-    return getTargetAsActor(this);
-}
-
-namespace
-{
 // MagicTarget::AddTarget (34526): reads the landing, EffectRules::Of decides (magic/EffectRules.h).
+Hooks::TrampolineOf<34526> RealAddTarget;
 bool HookAddTarget(MagicTarget* apThis, MagicTarget::AddTargetData& arData)
 {
     Actor* pTargetActor = apThis->GetTargetAsActor();
@@ -150,12 +109,6 @@ bool HookAddTarget(MagicTarget* apThis, MagicTarget::AddTargetData& arData)
     return cTaken;
 }
 
-// MagicTarget::HasMagicEffect (34517) / HasMagicEffectWithKeyword (34518) / MagicItem::IsSpellTarget (34513): a copy
-// answers with its owner's effects, to scripts, conditions, hazards and plugins alike (copy-contract.md).
-Hooks::TrampolineOf<34517> RealHasMagicEffect;
-Hooks::TrampolineOf<34518> RealHasMagicEffectWithKeyword;
-Hooks::TrampolineOf<34513> RealIsSpellTarget;
-
 std::shared_ptr<const std::vector<OwnerEffects::Held>> CopyEffectsOf(MagicTarget* apTarget) noexcept
 {
     Actor* pActor = apTarget ? apTarget->GetTargetAsActor() : nullptr;
@@ -163,6 +116,9 @@ std::shared_ptr<const std::vector<OwnerEffects::Held>> CopyEffectsOf(MagicTarget
     return pExtension && pExtension->IsCopy() ? pExtension->OwnerEffects.load() : nullptr;
 }
 
+// MagicTarget::HasMagicEffect (34517) / HasMagicEffectWithKeyword (34518) / MagicItem::IsSpellTarget (34513): a copy
+// answers with its owner's effects, to scripts, conditions, hazards and plugins alike (copy-contract.md).
+Hooks::TrampolineOf<34517> RealHasMagicEffect;
 bool HookHasMagicEffect(MagicTarget* apThis, EffectSetting* apEffect)
 {
     if (const auto cHeld = CopyEffectsOf(apThis))
@@ -171,6 +127,7 @@ bool HookHasMagicEffect(MagicTarget* apThis, EffectSetting* apEffect)
 }
 
 // A hazard casts only on an actor not under its spell (43987).
+Hooks::TrampolineOf<34513> RealIsSpellTarget;
 bool HookIsSpellTarget(MagicTarget* apThis, MagicItem* apSpell)
 {
     if (const auto cHeld = CopyEffectsOf(apThis))
@@ -178,6 +135,7 @@ bool HookIsSpellTarget(MagicTarget* apThis, MagicItem* apSpell)
     return RealIsSpellTarget(apThis, apSpell);
 }
 
+Hooks::TrampolineOf<34518> RealHasMagicEffectWithKeyword;
 bool HookHasMagicEffectWithKeyword(MagicTarget* apThis, BGSKeyword* apKeyword, MagicItem** appSpell)
 {
     if (const auto cHeld = CopyEffectsOf(apThis))
@@ -193,6 +151,11 @@ bool HookHasMagicEffectWithKeyword(MagicTarget* apThis, BGSKeyword* apKeyword, M
     return RealHasMagicEffectWithKeyword(apThis, apKeyword, appSpell);
 }
 
+// Set while MagicTarget::AddTarget runs with a heal's or a stamina perk's bonus.
+thread_local bool s_applyHealPerkBonus = false;
+thread_local bool s_applyStaminaPerkBonus = false;
+
+Hooks::TrampolineOf<34053> RealAdjustForPerks;
 void HookAdjustForPerks(ActiveEffect* apThis, Actor* apCaster, MagicTarget* apTarget)
 {
     RealAdjustForPerks(apThis, apCaster, apTarget);
@@ -201,6 +164,7 @@ void HookAdjustForPerks(ActiveEffect* apThis, Actor* apCaster, MagicTarget* apTa
         apThis->fMagnitude *= 1.5f;
 }
 
+Hooks::TrampolineOf<21622> RealHasPerk;
 bool HookHasPerk(Actor* apThis, TESForm* apPerk, void* apUnk1, double* afReturnValue)
 {
     const auto* pExtension = CastingSafety::ExtensionOf(apThis);
@@ -216,6 +180,7 @@ bool HookHasPerk(Actor* apThis, TESForm* apPerk, void* apUnk1, double* afReturnV
 
 // ActiveEffect::EvaluateEntryConditions (34062): a lasting effect's entry conditions, re-read on its owner's game with
 // its caster; another player's character is judged as the player there too.
+Hooks::TrampolineOf<34062> RealEvaluateEntryConditions;
 void HookEvaluateEntryConditions(ActiveEffect* apThis, float aDelta, bool aForce)
 {
     constexpr uint32_t cHasConditions = 0x80;
@@ -239,3 +204,34 @@ Hooks::Initializer s_magicTargetHooks([] {
     HOOK_ID(34062, RealEvaluateEntryConditions, HookEvaluateEntryConditions);
 });
 } // namespace
+
+bool MagicTarget::AddTarget(AddTargetData& arData, bool aApplyHealPerkBonus, bool aApplyStaminaPerkBonus) noexcept
+{
+    const ScopedSet cHealBonus(s_applyHealPerkBonus, aApplyHealPerkBonus);
+    const ScopedSet cStaminaBonus(s_applyStaminaPerkBonus, aApplyStaminaPerkBonus);
+    // The add check's conditions (34525) judge another player's character as the player who cast it.
+    std::optional<JudgedFor::Scope> judged;
+    if (TESObjectREFR* pCaster = PlayerCaster(arData.pCaster))
+        judged.emplace(pCaster, JudgedFor::Mode::kCaster);
+    return RealAddTarget(this, arData);
+}
+
+bool MagicTarget::AddTargetData::ShouldSync()
+{
+    return !pEffectItem->IsSummonEffect() && !pSpell->IsInvisibilitySpell() && !pSpell->IsWardSpell();
+}
+
+// Some effects are player specific, and do not need to be synced.
+bool MagicTarget::AddTargetData::IsForbiddenEffect(Actor* apTarget)
+{
+    if (apTarget != PlayerCharacter::Get())
+        return false;
+
+    return pEffectItem->IsNightVisionEffect();
+}
+
+Actor* MagicTarget::GetTargetAsActor()
+{
+    ENGINE_FUNCTION(getTargetAsActor, 34529);
+    return getTargetAsActor(this);
+}

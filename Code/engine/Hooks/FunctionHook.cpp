@@ -87,6 +87,24 @@ namespace Hooks
             s_stubPages.clear();
             s_stubPageUsed = 0;
         }
+
+        // The DLL behind a jump or call target, through a 14-byte stub's absolute jump (FF 25).
+        std::string ModuleBehind(const uint8_t* apTarget) noexcept
+        {
+            if (apTarget && apTarget[0] == 0xFF && apTarget[1] == 0x25)
+            {
+                int32_t slot = 0;
+                std::memcpy(&slot, apTarget + 2, 4);
+                std::memcpy(&apTarget, apTarget + 6 + slot, sizeof(apTarget));
+            }
+            char module[MAX_PATH] = "unknown";
+            HMODULE handle = nullptr;
+            if (apTarget && GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                               reinterpret_cast<LPCSTR>(apTarget), &handle))
+                GetModuleFileNameA(handle, module, sizeof(module));
+            const char* pModule = std::strrchr(module, '\\');
+            return pModule ? pModule + 1 : module;
+        }
     }
 
     void SetHookObserver(HookObserver aObserver, HookObserverFilter aFilter) noexcept
@@ -224,27 +242,6 @@ namespace Hooks
         std::memcpy(head.data(), apFunction, head.size());
         m_heads[apFunction] = head;
     }
-
-    namespace
-    {
-    // The DLL behind a jump or call target, through a 14-byte stub's absolute jump (FF 25).
-    std::string ModuleBehind(const uint8_t* apTarget) noexcept
-    {
-        if (apTarget && apTarget[0] == 0xFF && apTarget[1] == 0x25)
-        {
-            int32_t slot = 0;
-            std::memcpy(&slot, apTarget + 2, 4);
-            std::memcpy(&apTarget, apTarget + 6 + slot, sizeof(apTarget));
-        }
-        char module[MAX_PATH] = "unknown";
-        HMODULE handle = nullptr;
-        if (apTarget && GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                                           reinterpret_cast<LPCSTR>(apTarget), &handle))
-            GetModuleFileNameA(handle, module, sizeof(module));
-        const char* pModule = std::strrchr(module, '\\');
-        return pModule ? pModule + 1 : module;
-    }
-    } // namespace
 
     void FunctionHookManager::ReportPatchedOver() noexcept
     {

@@ -18,10 +18,6 @@
 namespace
 {
 Hooks::TrampolineOf<34144> RealSpellCast;
-Hooks::TrampolineOf<34140> RealInterruptCast;
-Hooks::TrampolineOf<34143> RealCasterUpdate;
-Hooks::TrampolineOf<34145> RealCheckCast;
-
 void HookSpellCast(ActorMagicCaster* apThis, bool abSuccess, int32_t auiTargetCount, MagicItem* apSpell)
 {
     spdlog::debug("HookSpellCast, abSuccess: {}, auiTargetCount: {}, apSpell: {:X}", abSuccess, auiTargetCount, reinterpret_cast<uintptr_t>(apSpell));
@@ -56,6 +52,7 @@ void HookSpellCast(ActorMagicCaster* apThis, bool abSuccess, int32_t auiTargetCo
     RealSpellCast(apThis, abSuccess, auiTargetCount, apSpell);
 }
 
+Hooks::TrampolineOf<34140> RealInterruptCast;
 void HookInterruptCast(ActorMagicCaster* apThis, bool abRefund)
 {
     auto* pActor = apThis->pCasterActor;
@@ -77,12 +74,14 @@ void MarkCopyCastFree(ActorMagicCaster* apCaster) noexcept
 }
 
 // ActorMagicCaster::Update (34143): spends while charging or channelling.
+Hooks::TrampolineOf<34143> RealCasterUpdate;
 void HookCasterUpdate(ActorMagicCaster* apThis, float aDelta)
 {
     MarkCopyCastFree(apThis);
     RealCasterUpdate(apThis, aDelta);
 }
 
+Hooks::TrampolineOf<34145> RealCheckCast;
 bool HookCheckCast(ActorMagicCaster* apThis, MagicItem* apSpell, bool abDualCast, float* apEffectStrength, uint32_t* apReason, bool abUseBaseValueForCost)
 {
     MarkCopyCastFree(apThis);

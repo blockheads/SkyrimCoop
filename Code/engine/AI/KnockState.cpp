@@ -12,7 +12,6 @@
 namespace
 {
 Hooks::TrampolineOf<39896> RealUpdateKnockState;
-
 void HookUpdateKnockState(AIProcess* apProcess, Actor* apActor)
 {
     const auto* pExtension = apActor->GetExtension();
@@ -21,6 +20,11 @@ void HookUpdateKnockState(AIProcess* apProcess, Actor* apActor)
         return; // Its owner's GetUpBegin is replayed; an independent choice would play it twice.
     RealUpdateKnockState(apProcess, apActor);
 }
+
+Hooks::Initializer s_knockStateHooks([] {
+    const HookGate cGate(__FILE__);
+    HOOK_ID(39896, RealUpdateKnockState, HookUpdateKnockState);
+});
 } // namespace
 
 void PrepareCopyGetUp(Actor& aActor) noexcept
@@ -29,11 +33,3 @@ void PrepareCopyGetUp(Actor& aActor) noexcept
     const ScopedReferencesOverride engineMoves;
     s_beginGetUp(&aActor, false);
 }
-
-namespace
-{
-Hooks::Initializer s_knockStateHooks([] {
-    const HookGate cGate(__FILE__);
-    HOOK_ID(39896, RealUpdateKnockState, HookUpdateKnockState);
-});
-} // namespace

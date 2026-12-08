@@ -31,6 +31,22 @@ struct SceneReads final : IBodyReads
         body.Node = std::pair(body.Read.Position, body.Read.Rotation);
     }
 };
+
+// A reference woken in place (physics.md, "Woken still"): its bodies awake, each 3D on its body.
+void WokenInPlace(SceneReads& aReads, size_t aBodies)
+{
+    aReads.Ref.Bodies.clear();
+    for (size_t i = 0; i < aBodies; ++i)
+    {
+        IBodyReads::Body body;
+        body.Read.Dynamic = true;
+        body.Read.Active = true;
+        body.Read.Position = {10.f * static_cast<float>(i), 0.f, 80.f};
+        body.Node = std::pair(body.Read.Position, body.Read.Rotation);
+        aReads.Ref.Bodies.push_back(body);
+    }
+    aReads.Ref.Position = aReads.Ref.Bodies[0]->Read.Position;
+}
 }
 
 TEST_CASE("Physics snapshots leave scene writes for the main loop", "[body-scene-phase]")
@@ -164,25 +180,6 @@ TEST_CASE("An actor getting up still sends its ragdoll, without knocking its cop
         CHECK(physics.Take(0).Awake.empty());
     }
 }
-
-namespace
-{
-// A reference woken in place (physics.md, "Woken still"): its bodies awake, each 3D on its body.
-void WokenInPlace(SceneReads& aReads, size_t aBodies)
-{
-    aReads.Ref.Bodies.clear();
-    for (size_t i = 0; i < aBodies; ++i)
-    {
-        IBodyReads::Body body;
-        body.Read.Dynamic = true;
-        body.Read.Active = true;
-        body.Read.Position = {10.f * static_cast<float>(i), 0.f, 80.f};
-        body.Node = std::pair(body.Read.Position, body.Read.Rotation);
-        aReads.Ref.Bodies.push_back(body);
-    }
-    aReads.Ref.Position = aReads.Ref.Bodies[0]->Read.Position;
-}
-} // namespace
 
 TEST_CASE("A reference woken in place sends no frames, and its rest when it sleeps", "[physics][woken-still]")
 {

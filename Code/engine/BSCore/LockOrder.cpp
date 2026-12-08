@@ -20,6 +20,8 @@
 #include <ScopedSet.h>
 #include <Functions/Core.h>
 
+extern "C" IMAGE_DOS_HEADER __ImageBase; // NOLINT(readability-redundant-declaration): mem declares it in its namespace
+
 // BSReadWriteLock (1.6.1170): {uint32 writer thread id, uint32 lock word}. The word holds the
 // reader count, or 0x80000001 plus nested acquisitions while a thread writes. The writer may
 // lock again in either mode. A write waits for the word to reach 0 and readers never wait for
@@ -79,7 +81,7 @@ struct Edge
 
 static_assert(sizeof(Edge) == 32); // a hot reload hands the table over
 constexpr size_t cEdgeCapacity = 1 << 20;
-// 32MB, allocated once per game: a hot reload hands it to the next client (the old client's
+// 32MB, allocated once per game: a hot reload hands it to the next plugin (the old plugin's
 // image is never freed, so a static table would stay behind with it on every reload).
 Edge* s_edges = nullptr;
 constexpr char cEdgesHandoffKey[] = "lock_order_edges";
@@ -192,11 +194,6 @@ std::atomic<LockOrder::TDescribeLock> s_describe{nullptr};
 
 std::mutex s_reportLock;
 std::vector<std::string> s_reports;
-
-Hooks::TrampolineOf<68233> RealLockForRead;
-Hooks::TrampolineOf<68234> RealLockForWrite;
-Hooks::TrampolineOf<68239> RealUnlockForRead;
-Hooks::TrampolineOf<68240> RealUnlockForWrite;
 
 // Destroyed extra data lists' locks (ExtraDataList__Destroy 11572): a list at a reused address starts with no pairs.
 LockOrderHistory::LockGenerations<1 << 16> s_generations;
@@ -556,6 +553,7 @@ void Release(const void* apLock, uint8_t aMode)
     pSlot->Depth.store(cDepth - 1, std::memory_order_release);
 }
 
+Hooks::TrampolineOf<68233> RealLockForRead;
 void HookLockForRead(BSReadWriteLock* apLock)
 {
     if (t_reporting)
@@ -565,6 +563,7 @@ void HookLockForRead(BSReadWriteLock* apLock)
     EndAcquire(cEntry);
 }
 
+Hooks::TrampolineOf<68234> RealLockForWrite;
 void HookLockForWrite(BSReadWriteLock* apLock)
 {
     if (t_reporting)
@@ -574,12 +573,14 @@ void HookLockForWrite(BSReadWriteLock* apLock)
     EndAcquire(cEntry);
 }
 
+Hooks::TrampolineOf<68239> RealUnlockForRead;
 void HookUnlockForRead(BSReadWriteLock* apLock)
 {
     Release(apLock, cRead);
     RealUnlockForRead(apLock);
 }
 
+Hooks::TrampolineOf<68240> RealUnlockForWrite;
 void HookUnlockForWrite(BSReadWriteLock* apLock)
 {
     Release(apLock, cWrite);
@@ -593,12 +594,7 @@ void ModuleRange(HMODULE aModule, uintptr_t& aBase, uintptr_t& aEnd)
     const auto* pNt = reinterpret_cast<const IMAGE_NT_HEADERS*>(aBase + static_cast<uintptr_t>(pDos->e_lfanew));
     aEnd = aBase + pNt->OptionalHeader.SizeOfImage;
 }
-} // namespace
 
-extern "C" IMAGE_DOS_HEADER __ImageBase; // NOLINT(readability-redundant-declaration): mem declares it in its namespace
-
-namespace
-{
 Hooks::Initializer s_lockOrderHooks([] {
     const HookGate cGate(__FILE__);
     char value[8]{};
@@ -612,7 +608,7 @@ Hooks::Initializer s_lockOrderHooks([] {
         s_edges = reinterpret_cast<Edge*>(address);
     }
     if (s_edges)
-        ResetEdges(); // The previous client's pairs name its call sites.
+        ResetEdges(); // The previous plugin's pairs name its call sites.
     else
         s_edges = static_cast<Edge*>(VirtualAlloc(nullptr, sizeof(Edge) * cEdgeCapacity, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE));
     if (!s_edges)

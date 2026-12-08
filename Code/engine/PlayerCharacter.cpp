@@ -46,16 +46,6 @@
 #include <Functions/Actor.h>
 #include <Functions/Magic.h>
 
-
-namespace
-{
-Hooks::TrampolineOf<40533> RealPickUpObject;
-Hooks::TrampolineOf<40488> RealAddSkillExperience;
-Hooks::TrampolineOf<40535> RealSetWaypoint;
-Hooks::TrampolineOf<40536> RealRemoveWaypoint;
-Hooks::TrampolineOf<40563> RealSetDifficulty;
-} // namespace
-
 PlayerCharacter* PlayerCharacter::Get() noexcept
 {
     POINTER_SKYRIMSE(PlayerCharacter*, s_character, 401069);
@@ -161,21 +151,12 @@ void PlayerCharacter::HoldDeathReload(bool aHold) noexcept
         s_reloadTime->data = *cSaved;
 }
 
-void PlayerCharacter::SetWaypoint(NiPoint3* apPosition, TESForm* apWorldOrCell) noexcept
-{
-    return RealSetWaypoint(this, apPosition, apWorldOrCell);
-}
-
-void PlayerCharacter::RemoveWaypoint() noexcept
-{
-    return RealRemoveWaypoint(this);
-}
-
 namespace
 {
 std::function<bool(TESObjectREFR&)> s_pickUpGate;
 thread_local bool t_pickUpGranted = false;
 
+Hooks::TrampolineOf<40533> RealPickUpObject;
 char HookPickUpObject(PlayerCharacter* apThis, TESObjectREFR* apObject, int32_t aCount, bool aUnk1, bool aUnk2)
 {
     // Taken already (the host granted it to another player this frame): the engine would hand it out again.
@@ -198,11 +179,11 @@ char HookPickUpObject(PlayerCharacter* apThis, TESObjectREFR* apObject, int32_t 
         apThis->GetItemFromExtraData(item, apObject->GetExtraDataList());
     }
 
-    // This is here so that objects that are picked up on both clients, aka non temps, are synced through activation sync.
-    // The inventory change event should always be sent to the server, otherwise the server inventory won't be updated.
-    const bool shouldUpdateClients = apObject->IsTemporary() && !ScopedActivateOverride::IsOverriden();
+    // Always posted. A placed (not temporary) object is picked up in every game through the activation sync, so only a
+    // temporary one's change is passed on (UpdateClients).
+    const bool cUpdateClients = apObject->IsTemporary() && !ScopedActivateOverride::IsOverriden();
 
-    InventoryChangeEvent event(apThis->formID, std::move(item), false, shouldUpdateClients);
+    InventoryChangeEvent event(apThis->formID, std::move(item), false, cUpdateClients);
     event.AliasHeld = apObject->GetExtraDataList() && apObject->GetExtraDataList()->HeldForParty();
     World::Post(std::move(event));
 
@@ -210,22 +191,9 @@ char HookPickUpObject(PlayerCharacter* apThis, TESObjectREFR* apObject, int32_t 
 
     return RealPickUpObject(apThis, apObject, aCount, aUnk1, aUnk2);
 }
-} // namespace
 
-void PlayerCharacter::SetPickUpGate(std::function<bool(TESObjectREFR&)> aGate) noexcept
-{
-    s_pickUpGate = std::move(aGate);
-}
-
-void PlayerCharacter::PickUpGranted(TESObjectREFR& aObject, int32_t aCount) noexcept
-{
-    const ScopedSet cScope(t_pickUpGranted, true);
-    HookPickUpObject(this, &aObject, aCount, false, true);
-}
-
-namespace
-{
 // PlayerCharacter::AddSkillExperience (40488, CommonLibSSE-NG): the advance object is r9, action the fifth argument.
+Hooks::TrampolineOf<40488> RealAddSkillExperience;
 void HookAddSkillExperience(PlayerCharacter* apThis, int32_t aSkill, float aExperience, TESForm* apAdvanceObject, uint32_t aAdvanceAction)
 {
     RealAddSkillExperience(apThis, aSkill, aExperience, apAdvanceObject, aAdvanceAction);
@@ -234,6 +202,7 @@ void HookAddSkillExperience(PlayerCharacter* apThis, int32_t aSkill, float aExpe
 }
 
 // The map menu places the player's marker (MapMenu::PlaceMarker 53113, then the terrain pick 53114).
+Hooks::TrampolineOf<40535> RealSetWaypoint;
 void HookSetWaypoint(PlayerCharacter* apThis, NiPoint3* apPosition, TESForm* apWorldOrCell)
 {
     Vector3_NetQuantize position{};
@@ -247,6 +216,7 @@ void HookSetWaypoint(PlayerCharacter* apThis, NiPoint3* apPosition, TESForm* apW
 }
 
 // Only the map's "remove marker" is the player's choice; the engine also clears it outside the map.
+Hooks::TrampolineOf<40536> RealRemoveWaypoint;
 void HookRemoveWaypoint(PlayerCharacter* apThis)
 {
     static const BSFixedString s_mapMenu("MapMenu");
@@ -258,6 +228,7 @@ void HookRemoveWaypoint(PlayerCharacter* apThis)
 
 // Every difficulty the engine sets, after writing iDifficulty: the settings menu (53310), its defaults (36622), the
 // saved settings applied (36598) and a profile's.
+Hooks::TrampolineOf<40563> RealSetDifficulty;
 void HookSetDifficulty(PlayerCharacter* apThis, int32_t aDifficulty)
 {
     RealSetDifficulty(apThis, aDifficulty);
@@ -304,38 +275,12 @@ EventDispatcher<PositionPlayerEvent>* PositionPlayerSource() noexcept
     return pPlayer ? reinterpret_cast<EventDispatcher<PositionPlayerEvent>*>(reinterpret_cast<uint8_t*>(pPlayer) + cPositionPlayerSource)
                    : nullptr;
 }
-} // namespace
 
-bool PlayerCharacter::ConsumeTeleported() noexcept
-{
-    if (!s_positionPlayerRegistered)
-    {
-        auto* pSource = PositionPlayerSource();
-        if (!pSource)
-            return false;
-        pSource->RegisterSink(&s_positionPlayerSink);
-        s_positionPlayerRegistered = true;
-    }
-    return std::exchange(s_positionPlayerSink.Teleported, false);
-}
-
-void PlayerCharacter::StopTeleportEvents() noexcept
-{
-    // A hot reload leaves this DLL's code loaded but its state torn down: a sink left registered
-    // would be called into it on the next teleport.
-    if (!std::exchange(s_positionPlayerRegistered, false))
-        return;
-    if (auto* pSource = PositionPlayerSource())
-        pSource->UnRegisterSink(&s_positionPlayerSink);
-}
-
-namespace
-{
-Hooks::TrampolineOf<40438> RealProcessQueuedTravel;
 uint64_t s_queuedTravel = 0;
 std::atomic<uint64_t> s_announcedTravel = 0;
 std::optional<PlayerTargetLocation> s_pendingTravel;
 
+Hooks::TrampolineOf<40438> RealProcessQueuedTravel;
 uintptr_t HookProcessQueuedTravel(PlayerCharacter* apPlayer)
 {
     const auto& cTarget = apPlayer->queuedTarget;
@@ -388,6 +333,50 @@ Hooks::Initializer s_playerCharacterHooks(
         HOOK_ID(40563, RealSetDifficulty, HookSetDifficulty);
     });
 } // namespace
+
+void PlayerCharacter::SetPickUpGate(std::function<bool(TESObjectREFR&)> aGate) noexcept
+{
+    s_pickUpGate = std::move(aGate);
+}
+
+void PlayerCharacter::PickUpGranted(TESObjectREFR& aObject, int32_t aCount) noexcept
+{
+    const ScopedSet cScope(t_pickUpGranted, true);
+    HookPickUpObject(this, &aObject, aCount, false, true);
+}
+
+void PlayerCharacter::SetWaypoint(NiPoint3* apPosition, TESForm* apWorldOrCell) noexcept
+{
+    return RealSetWaypoint(this, apPosition, apWorldOrCell);
+}
+
+void PlayerCharacter::RemoveWaypoint() noexcept
+{
+    return RealRemoveWaypoint(this);
+}
+
+bool PlayerCharacter::ConsumeTeleported() noexcept
+{
+    if (!s_positionPlayerRegistered)
+    {
+        auto* pSource = PositionPlayerSource();
+        if (!pSource)
+            return false;
+        pSource->RegisterSink(&s_positionPlayerSink);
+        s_positionPlayerRegistered = true;
+    }
+    return std::exchange(s_positionPlayerSink.Teleported, false);
+}
+
+void PlayerCharacter::StopTeleportEvents() noexcept
+{
+    // A hot reload leaves this DLL's code loaded but its state torn down: a sink left registered
+    // would be called into it on the next teleport.
+    if (!std::exchange(s_positionPlayerRegistered, false))
+        return;
+    if (auto* pSource = PositionPlayerSource())
+        pSource->UnRegisterSink(&s_positionPlayerSink);
+}
 
 void PlayerCharacter::StartedRiding(Actor* apMount) noexcept
 {

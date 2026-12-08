@@ -30,9 +30,8 @@ static_assert(offsetof(SetMotionTypeFunctor, reference) == 0x10);
 static_assert(offsetof(SetMotionTypeFunctor, motionType) == 0x14);
 static_assert(offsetof(SetMotionTypeFunctor, allowActivate) == 0x20);
 
-Hooks::TrampolineOf<56332> RealRun;
-
 // SetMotionTypeFunctor::Run (56332): the script's motion type, remembered for the host's world row.
+Hooks::TrampolineOf<56332> RealRun;
 void* HookRun(SetMotionTypeFunctor* apThis, void* apResult)
 {
     // Only a call that changes it: with no 3D, 56332 reports the error and changes nothing.
