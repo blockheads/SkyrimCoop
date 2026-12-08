@@ -43,11 +43,11 @@ bool HeadlessDisplay::Start()
     close(pipeEnds[1]);
     pollfd ready{pipeEnds[0], POLLIN, 0};
     char number[32]{};
-    const int count = m_process > 0 && poll(&ready, 1, 10000) > 0 ? read(pipeEnds[0], number, sizeof(number) - 1) : -1;
+    const ssize_t count = m_process > 0 && poll(&ready, 1, 10000) > 0 ? read(pipeEnds[0], number, sizeof(number) - 1) : -1;
     close(pipeEnds[0]);
     if (count <= 0)
         return false;
-    const auto display = ":" + std::to_string(std::atoi(number));
+    const auto display = ":" + std::to_string(std::strtol(number, nullptr, 10));
     setenv("DISPLAY", display.c_str(), 1);
     setenv("LIBGL_ALWAYS_SOFTWARE", "1", 0);
     return true;

@@ -18,6 +18,7 @@ struct HostValues
     // Registers its rules with aRouter.
     HostValues(HostRouter& aRouter, const HostPlayers& acPlayers, HostCharacters& aCharacters) noexcept;
 
+    ~HostValues() noexcept = default;
     NO_COPY_MOVE(HostValues);
 
 private:

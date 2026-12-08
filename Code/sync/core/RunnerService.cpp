@@ -13,7 +13,7 @@ void RunnerService::Queue(std::function<void()> aFunctor) noexcept
     m_runner.Add(std::move(aFunctor));
 }
 
-void RunnerService::OnUpdate(const UpdateEvent& acUpdateEvent) noexcept
+void RunnerService::OnUpdate(const UpdateEvent& /*acUpdateEvent*/) noexcept
 {
     PROFILE_ZONE("RunnerService::OnUpdate");
     m_runner.Drain();

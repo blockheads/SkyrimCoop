@@ -7,7 +7,7 @@ struct TESActorBase;
 // CommonLibSSE-NG ExtraLeveledCreature: the source base and the selected template for this reference.
 struct ExtraLeveledCreature : BSExtraData
 {
-    inline static constexpr auto eExtraData = ExtraDataType::LeveledCreature;
+    static constexpr auto eExtraData = ExtraDataType::LeveledCreature;
     TESActorBase* originalBase;
     TESActorBase* templateBase;
 };

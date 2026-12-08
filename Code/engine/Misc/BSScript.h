@@ -8,7 +8,6 @@
 #include <span>
 #include <tuple>
 #include <BSIntrusiveRefCounted.h>
-#include <Memory.h>
 
 struct Actor;
 struct TESForm;
@@ -30,14 +29,14 @@ struct BSScript
 
         uint32_t DecRef() noexcept;
         // The type's own variables: after its user flags (8 bytes each) in data.
-        const VariableInfo* GetVariables() const noexcept
+        [[nodiscard]] const VariableInfo* GetVariables() const noexcept
         {
-            return reinterpret_cast<const VariableInfo*>(static_cast<const uint8_t*>(data) + userFlagCount * 8);
+            return reinterpret_cast<const VariableInfo*>(static_cast<const uint8_t*>(data) + static_cast<ptrdiff_t>(userFlagCount * 8));
         }
         // Its global functions, then its empty state's methods: after the user flags (8 bytes each), variables (0x10),
         // initial values (0x18) and properties (0x48) in data, each a BSTSmartPointer<IFunction>. Linked types only.
-        std::span<IFunction* const> GetGlobalFunctions() const noexcept;
-        std::span<IFunction* const> GetMemberFunctions() const noexcept;
+        [[nodiscard]] std::span<IFunction* const> GetGlobalFunctions() const noexcept;
+        [[nodiscard]] std::span<IFunction* const> GetMemberFunctions() const noexcept;
         // A global function or method the type itself declares, by name (any case).
         IFunction* GetFunction(const char* acpName) const noexcept;
         // This type or one it extends is aType.
@@ -87,6 +86,7 @@ struct BSScript
     {
         Variable();
         ~Variable() noexcept;
+        NO_COPY_MOVE(Variable);
 
         void Reset() noexcept;
         void Clear() noexcept;
@@ -97,7 +97,7 @@ struct BSScript
         // per-type packers do (55510 for an actor; CommonLibSSE-NG PackHandle).
         void SetForm(TESForm* apForm, IVirtualMachine* apVm) noexcept;
 
-        template <class T> void Set(T aValue) noexcept
+        template <class T> void Set(T /*aValue*/) noexcept
         {
             // static_assert(false);
         }
@@ -123,8 +123,8 @@ struct BSScript
             Object* pObj;
         };
 
-        Type type;
-        Data data;
+        Type type{kEmpty};
+        Data data{.pObj = nullptr};
     };
 
     // A queued call's arguments (CommonLibSSE-NG BSTArray.h: BSScrapArray<Variable>).
@@ -202,7 +202,7 @@ struct BSScript
             Variable* vars;
         };
 
-        virtual ~IFunctionArguments() {}
+        virtual ~IFunctionArguments() = default;
 
         // Fills the call's arguments (CommonLibSSE-NG operator()(BSScrapArray<Variable>&)).
         virtual bool Prepare(Statement* apArguments) const noexcept = 0;
@@ -213,8 +213,8 @@ struct BSScript
     {
         virtual ~IStackCallbackFunctor() = default;
         virtual void operator()(Variable aResult) = 0;
-        virtual bool CanSave() const { return false; }
-        virtual void SetObject(void* appObject) {} // const BSTSmartPointer<Object>&
+        [[nodiscard]] virtual bool CanSave() const { return false; }
+        virtual void SetObject(void* /*appObject*/) {} // const BSTSmartPointer<Object>&
 
         volatile int32_t refCount = 0; // 08, BSIntrusiveRefCounted
     };
@@ -260,8 +260,6 @@ struct BSScript
 
     struct IObjectHandlePolicy
     {
-        static IObjectHandlePolicy* Get() noexcept;
-
         virtual ~IObjectHandlePolicy();
         virtual bool HandleIsType(uint32_t aType, uint64_t aHandle);
         virtual bool IsHandleObjectAvailable(uint64_t aHandle);
@@ -271,8 +269,6 @@ struct BSScript
         virtual void sub_06();
         virtual void sub_07();
         virtual void* GetObjectForHandle(uint32_t aType, uint64_t aHandle);
-
-        template <class T> T* GetObjectForHandle(uint64_t aHandle) { return (T*)(BSScript::IObjectHandlePolicy::Get()->GetObjectForHandle((uint32_t)T::Type, aHandle)); }
     };
 
     // What IVirtualMachine::ForEachBoundObject calls for each script (CommonLibSSE-NG declares it only; the slots from
@@ -337,7 +333,7 @@ struct BSScript
         virtual bool DispatchMethodCall(uint64_t aHandle, const BSFixedString& acClass, const BSFixedString& acFunction, IFunctionArguments* apArguments,
                                         void** appCallback);
         virtual void sub_29();
-        virtual bool IsWaitingOnLatent(uint32_t aStackId) const;
+        [[nodiscard]] virtual bool IsWaitingOnLatent(uint32_t aStackId) const;
         // Resumes a stack waiting on a latent call with its result (104807, CommonLibSSE-NG ReturnFromLatent).
         virtual void ReturnFromLatent(uint32_t aStackId, const Variable& acValue);
         virtual void sub_2C();
@@ -360,30 +356,7 @@ struct BSScript
 
     struct NativeFunctionBase : IFunction
     {
-        BSFixedString& GetName() override;
-        BSFixedString& GetObjectTypeName() override;
-        BSFixedString& GetStateName() override;
-        TypeInfo GetReturnType() override;
-        std::uint32_t GetParamCount() override;
-        void GetParam(uint32_t aIndex, BSFixedString& apNameOut, Variable::Type& a_typeOut) override;
-        uint32_t GetStackFrameSize() override;
-        bool GetIsNative() override;
-        bool GetIsStatic() override;
-        bool GetIsEmpty() override;
-        FunctionType GetFunctionType() override;
-        std::uint32_t GetUserFlags() override;
-        BSFixedString& GetDocString() override;
-        void InsertLocals(StackFrame* apFrame) override;
-        CallResult Call(Stack** appStack, void* apLogger, IVirtualMachine* apVm, bool aArg4) override;
-        BSFixedString& GetSourceFilename() override;
-        bool TranslateIPToLineNumber(uint32_t aTaskletExecutionOffset, uint32_t& aLineNumberOut) override;
-        bool GetVarNameForStackIndex(uint32_t aIndex, BSFixedString& aNameOut) override;
-        bool CanBeCalledFromTasklets() override;
-        void SetCallableFromTasklets(bool aCallable) override;
-
-        virtual bool HasCallback() { return false; }
-        virtual bool MarshallAndDispatch(Variable* apBaseVar, IVirtualMachine* apVm, uint32_t aStackID, Variable* apResult, StackFrame* apStackFrame) { return false; }
-
+        // The engine's layout only: we read its natives, never make one (CommonLibSSE-NG NativeFunctionBase).
         struct Parameters
         {
             struct Entry
@@ -417,21 +390,8 @@ struct BSScript
 
     struct NativeFunction : NativeFunctionBase
     {
-        ~NativeFunction() override;
-        NativeFunction(const char* apFunctionName, const char* apClassName, bool aIsStatic, uint32_t aParameterCount);
-
-        // The VM deletes through IFunction; Memory::New allocated this on Skyrim's heap.
-        static void operator delete(void* apMemory) noexcept { Memory::Free(apMemory); }
-
-        bool HasCallback() override { return pFunction != nullptr; }
-
         void* pFunction;
     };
-
-    // TODO: template stuff for a cleaner implementation
-    // https://github.com/Ryan-rsm-McKenzie/CommonLibSSE/blob/master/include/RE/N/NativeFunction.h
-
-    // Bad PoC code
 };
 
 template <> void BSScript::Variable::Set(int32_t aValue) noexcept;

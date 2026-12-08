@@ -17,7 +17,7 @@ template <size_t N> struct LockGenerations
 
     static size_t Home(uint64_t aLock) noexcept { return static_cast<size_t>(((aLock >> 3) ^ (aLock >> 19)) & (N - 1)); }
 
-    uint32_t Of(uint64_t aLock) const noexcept
+    [[nodiscard]] uint32_t Of(uint64_t aLock) const noexcept
     {
         for (size_t probe = 0; probe < 8; ++probe)
         {

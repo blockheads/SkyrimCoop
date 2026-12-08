@@ -58,7 +58,7 @@ void HostAggro::Update(const UpdateEvent& acEvent) noexcept
     if (std::isfinite(acEvent.Delta) && acEvent.Delta > 0)
         m_state.Now += acEvent.Delta;
     m_state.Players = {m_world.ctx().at<IPlayerBridge&>().GetPlayerFormId()};
-    for (auto [entity, player, form] : m_world.view<PlayerComponent, FormIdComponent>().each())
+    for (const auto& [entity, player, form] : m_world.view<PlayerComponent, FormIdComponent>().each())
         if (m_world.GetSessionService().GetPlayers().contains(player.Id) && m_actors.ActorExists(form.Id))
             m_state.Players.push_back(form.Id);
     std::sort(m_state.Players.begin(), m_state.Players.end());
@@ -73,9 +73,10 @@ void HostAggro::Update(const UpdateEvent& acEvent) noexcept
     // A party fight: a player damaged the NPC, or it fights a player, for a crime, a script or anything else.
     std::vector<uint32_t> fights;
     m_state.PartyFights.clear();
-    for (const auto& [cPair, cDamage] : m_state.DamageByPair)
+    fights.reserve(m_state.DamageByPair.size());
+for (const auto& [cPair, cDamage] : m_state.DamageByPair)
         fights.push_back(cPair >> 32);
-    for (auto [entity, form, local] : m_world.view<FormIdComponent, LocalComponent>(entt::exclude<PlayerComponent>).each())
+    for (const auto& [entity, form, local] : m_world.view<FormIdComponent, LocalComponent>(entt::exclude<PlayerComponent>).each())
     {
         const auto cAi = m_actors.GetActorAiFields(form.Id);
         if (m_fined.contains(form.Id) && (!cAi.CombatState || m_actors.IsActorDead(form.Id)))

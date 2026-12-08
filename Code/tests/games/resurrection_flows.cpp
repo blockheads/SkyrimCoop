@@ -51,7 +51,7 @@ struct DeathLog
             Messages.push_back(acMessage);
     }
 
-    bool Saw(bool aDead) const
+    [[nodiscard]] bool Saw(bool aDead) const
     {
         return std::any_of(Messages.begin(), Messages.end(),
                            [=](const auto& acMessage) { return acMessage.IsDead == aDead; });
@@ -70,7 +70,7 @@ void ResurrectOwner(bool aRefusedFirst, bool aCopyRefuses)
     const uint32_t cCopy = guest.CopiesOf(kGuard)[0];
     DeathLog log{SessionOf(party.Guest(), cCopy), {}};
     REQUIRE(log.Id);
-    entt::scoped_connection connection =
+    const entt::scoped_connection connection =
         party.Guest().GetDispatcher().sink<NotifyDeathStateChange>().connect<&DeathLog::Receive>(&log);
     guest.HoldDeathActions = true;
     ActionEvent death;
@@ -171,7 +171,7 @@ SCENARIO_METHOD(PartyOfTwo<>, "A resurrected NPC copy draws and attacks on its l
     party.Until([&] { return guest.IsActorDead(cCopy); }, "the copy dies by the owner's action");
     REQUIRE_FALSE(guest.Actors.at(cCopy).GraphUpdating);
     ResetLog reset;
-    entt::scoped_connection connection = party.Host().GetDispatcher().sink<ActionEvent>().connect<&ResetLog::Receive>(&reset);
+    const entt::scoped_connection connection = party.Host().GetDispatcher().sink<ActionEvent>().connect<&ResetLog::Receive>(&reset);
     party.As(party.Host(), [&] { host.ResurrectActor(guard); });
     REQUIRE_FALSE(reset.Sent);
     party.Until([&] { return !guest.IsActorDead(cCopy); }, "the copy is resurrected");
@@ -248,7 +248,7 @@ SCENARIO_METHOD(PartyOfTwo<>, "An NPC reanimated in the update it died in comes 
     const uint32_t cCopy = guest.CopiesOf(kGuard)[0];
 
     ReplayLog replay;
-    entt::scoped_connection connection = party.Guest().GetDispatcher().sink<DeathActionReplayedEvent>().connect<&ReplayLog::Receive>(&replay);
+    const entt::scoped_connection connection = party.Guest().GetDispatcher().sink<DeathActionReplayedEvent>().connect<&ReplayLog::Receive>(&replay);
     party.As(party.Host(), [&] {
         host.Hit(guard, 200.f);
         host.Reanimate(guard);

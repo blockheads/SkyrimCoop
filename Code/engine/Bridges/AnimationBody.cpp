@@ -84,11 +84,11 @@ bool AnimationBody::PlayReplayedAction(Actor* apActor, const AnimationReplayStep
     apActor->actorState.flags2 = ActorStateRules::FromSnapshot2(cAction.State2, cPreviousFlags2);
 
     TESActionData actionData(cAction.Type & 0x3, apActor, pAction, pTarget);
-    actionData.eventName = BSFixedString(cAction.EventName.c_str());
+    actionData.eventName.Set(cAction.EventName.c_str());
     // A paired action (a kill move) on an actor of this game plays the partner's half too; a copy partner plays
     // its own, from its owner. So does a mount: getting off hands it back mid-pair (its owner played its half).
     if (acStep.PairHere)
-        actionData.targetEventName = BSFixedString(cAction.TargetEventName.c_str());
+        actionData.targetEventName.Set(cAction.TargetEventName.c_str());
     actionData.idleForm = Cast<TESIdleForm>(TESForm::GetById(cAction.IdleId));
     actionData.someFlag = ((cAction.Type & 0x4) != 0) ? 1 : 0;
     // The action's picks are its owner's: a gesture's, an idle's variant.

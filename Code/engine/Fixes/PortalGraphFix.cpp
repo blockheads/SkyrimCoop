@@ -3,6 +3,7 @@
 #include <Hooks/Initializer.h>
 #include <VersionDb.h>
 #include <HookSwitch.h>
+#include <Functions/Core.h>
 
 // Engine bug fix: a cell change in the middle of a frame (coc, a teleport out of an interior) can
 // crash the renderer on the cell's freed portals (docs/re/crashes/2026-10-11-qasmoke-exit-portal-graph.md).
@@ -18,7 +19,6 @@
 
 namespace
 {
-struct ShadowSceneNode;
 
 struct RoomList // BSTArray<NiPointer<BSMultiBoundRoom>>
 {
@@ -27,6 +27,8 @@ struct RoomList // BSTArray<NiPointer<BSMultiBoundRoom>>
     uint32_t Pad;
     uint32_t Size;
 };
+
+} // namespace
 
 struct BSPortalGraphEntry
 {
@@ -37,20 +39,23 @@ struct BSPortalGraphEntry
     RoomList Rooms;        // 18 multiBoundRoomAccumList
     NiRefObject* pRoot;    // 30 multiBoundRoomRoot
 };
+
+namespace
+{
 static_assert(offsetof(BSPortalGraphEntry, Rooms) == 0x18 && offsetof(BSPortalGraphEntry, pRoot) == 0x30);
 static_assert(offsetof(RoomList, Size) == 0x10);
 
 constexpr size_t cPortalGraph = 0x228;        // ShadowSceneNode::portalGraph (CommonLibSSE)
 constexpr size_t cCameraEntry = 0x30190;      // the accumulating culler's BSPortalGraphEntry (TES::sub_13408)
 
-Hooks::Trampoline<void(ShadowSceneNode*, void* apPortalGraph)> RealSetPortalGraph;
+Hooks::TrampolineOf<106385> RealSetPortalGraph;
 
 // The camera's portal graph entry, or null if it is not one (checked by its vtable).
 BSPortalGraphEntry* CameraEntry() noexcept
 {
     POINTER_SKYRIMSE(uint8_t**, s_culler, 415022);      // -> the accumulating culling process
     POINTER_SKYRIMSE(void, s_entryVTable, 238263);      // BSPortalGraphEntry's vtable
-    uint8_t** ppCuller = *s_culler.Get();
+    uint8_t* const* ppCuller = *s_culler.Get();
     const uint8_t* pCuller = ppCuller ? *ppCuller : nullptr;
     if (!pCuller)
         return nullptr;
@@ -82,9 +87,8 @@ void HookSetPortalGraph(ShadowSceneNode* apThis, void* apPortalGraph)
     spdlog::debug("Portal graph fix: graph changed, {} stale room(s) dropped", pEntry->Rooms.Size);
 
     // Its rooms (and their visibility) belong to the graph that is going away.
-    using TClearVisibility = void(BSPortalGraphEntry*);
-    POINTER_SKYRIMSE(TClearVisibility, s_clearVisibility, 76119);
-    (s_clearVisibility.Get())(pEntry);
+    ENGINE_FUNCTION(s_clearVisibility, 76119);
+    s_clearVisibility.Get()(pEntry);
 
     for (uint32_t i = 0; i < pEntry->Rooms.Size; ++i)
         Release(std::exchange(pEntry->Rooms.pData[i], nullptr));
@@ -94,11 +98,11 @@ void HookSetPortalGraph(ShadowSceneNode* apThis, void* apPortalGraph)
     pEntry->pPortalGraph = apPortalGraph;
     Release(std::exchange(pEntry->pRoot, nullptr));
 }
-} // namespace
 
-static Hooks::Initializer s_portalGraphFix(
-    []()
+Hooks::Initializer s_portalGraphFix(
+    []
     {
         const HookGate cGate(__FILE__);
         HOOK_ID(106385, RealSetPortalGraph, HookSetPortalGraph);
     });
+} // namespace

@@ -1,4 +1,5 @@
 #include "Diagnostics/Folders.h"
+#include <ProcAddress.h>
 #include "tools/ReportPaths.h"
 
 #include <BuildVersion.h>
@@ -31,7 +32,7 @@ std::filesystem::path MyGames() noexcept
 
 std::string ReadText(const std::filesystem::path& acFile) noexcept
 {
-    std::ifstream in(acFile, std::ios::binary);
+    const std::ifstream in(acFile, std::ios::binary);
     std::stringstream text;
     text << in.rdbuf();
     return text.str();
@@ -64,7 +65,7 @@ std::string ForPlayer(const std::filesystem::path& acPath) noexcept
 {
     // Wine's own export: the host system's path of a Windows one.
     using TUnixName = char*(__cdecl*)(LPCWSTR);
-    const auto pUnixName = reinterpret_cast<TUnixName>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "wine_get_unix_file_name"));
+    const auto pUnixName = ProcAddress<TUnixName>(GetModuleHandleW(L"kernel32.dll"), "wine_get_unix_file_name");
     if (pUnixName)
         if (char* pName = pUnixName(acPath.c_str()))
         {
@@ -101,16 +102,16 @@ std::filesystem::path ExportNow(std::string_view aPlayer) noexcept
         since = cTime;
     const auto cFiles = ExportFiles(Sources(), since);
     const std::string cId = NewReportId();
-    const auto cZip = Coop() / std::format("SkyrimCoop-{}-{}.zip", SafeName(aPlayer), cId);
+    auto zip = Coop() / std::format("SkyrimCoop-{}-{}.zip", SafeName(aPlayer), cId);
     const std::string cInfo = std::format("build: {}\nplayer: {}\nexported: {}\nfiles: {}\n\nplugins.txt:\n{}", BuildCommit(), aPlayer, cId,
                                           cFiles.size(), ReadText(KnownFolder(FOLDERID_LocalAppData) / "Skyrim Special Edition" / "plugins.txt"));
-    if (!WriteExport(cZip, cFiles, cInfo))
+    if (!WriteExport(zip, cFiles, cInfo))
     {
-        spdlog::error("Export: could not write {}", cZip.string());
+        spdlog::error("Export: could not write {}", zip.string());
         return {};
     }
     std::ofstream(cMark, std::ios::trunc) << cId;
-    spdlog::info("Export: {} files into {}", cFiles.size(), cZip.string());
-    return cZip;
+    spdlog::info("Export: {} files into {}", cFiles.size(), zip.string());
+    return zip;
 }
 } // namespace Diagnostics::Folders

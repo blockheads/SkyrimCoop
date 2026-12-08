@@ -5,7 +5,7 @@
 
 struct BGSListForm : TESForm
 {
-    GameArray<TESForm*> ArrayOfForms{};
+    GameArray<TESForm*> ArrayOfForms;
     GameArray<uint32_t>* pScriptAddedTempFormA{};
     uint32_t iScriptAddedFormCount{};
 };

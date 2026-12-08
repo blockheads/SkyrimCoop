@@ -8,8 +8,8 @@
 // Where an actor is and how its body sits in the world, as its owner last had it.
 struct Movement
 {
-    GameId CellId{};
-    GameId WorldSpaceId{};
+    GameId CellId;
+    GameId WorldSpaceId;
     Vector3_NetQuantize Position{};
     Rotator2_NetQuantize Rotation{};
     float Direction{}; // radians, the middle process's: 1/4096 over 16 bits on the wire

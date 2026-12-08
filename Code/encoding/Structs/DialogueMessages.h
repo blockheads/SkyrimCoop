@@ -25,7 +25,7 @@ struct Dialogue
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(SessionId, SoundFilename); }
 
     uint32_t SessionId{};
-    std::string SoundFilename{};
+    std::string SoundFilename;
 };
 
 struct Subtitle
@@ -34,7 +34,7 @@ struct Subtitle
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(SessionId, Text, TopicFormId, Force); }
 
     uint32_t SessionId{};
-    std::string Text{};
+    std::string Text;
     uint32_t TopicFormId{};
     bool Force{}; // shown at any distance (the engine's forceDisplay, as for a line said to the player)
 };
@@ -95,7 +95,7 @@ struct DialogueOpened
 {
     uint32_t NpcId{};
     bool Everyone{};
-    GameId Greeting{}; // host-selected INFO; copies have no arrest/alarm AI to select it
+    GameId Greeting; // host-selected INFO; copies have no arrest/alarm AI to select it
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(NpcId, Everyone, Greeting); }
     bool operator==(const DialogueOpened&) const noexcept = default;
 };
@@ -111,8 +111,8 @@ struct DialogueOptionsRequest
     uint32_t Conversation{};
     uint32_t Step{};
     bool Choices{};
-    DialogueOptions Options{};
-    std::vector<PlayerDialogueOptions> Players{};
+    DialogueOptions Options;
+    std::vector<PlayerDialogueOptions> Players;
     template <class TArchive> void Fields(TArchive& aArchive) noexcept
     {
         aArchive(Conversation, Step, Choices, Wire::List(Options, DialogueOption::kMaxOptions), Wire::List(Players, kMaxPartyPlayers));
@@ -129,9 +129,9 @@ struct DialoguePick
 {
     uint32_t Conversation{};
     uint32_t Step{};
-    GameId Topic{};
-    GameId Info{};
-    std::string Text{};
+    GameId Topic;
+    GameId Info;
+    std::string Text;
     template <class TArchive> void Fields(TArchive& aArchive) noexcept
     {
         aArchive(Conversation, Step, Topic, Info, Text);
@@ -204,7 +204,7 @@ struct DialogueOpen
     uint32_t NpcId{};
     bool Everyone{};
     bool InIt{}; // this game is in it (it asked, or the NPC greeted everyone): its menu opens
-    GameId Greeting{};
+    GameId Greeting;
     uint32_t Step = 1; // a joiner's: the conversation's step now
     std::string Picked; // while the NPC answers a pick: its text, as the picker's menu showed it
     template <class TArchive> void Fields(TArchive& aArchive) noexcept
@@ -224,7 +224,7 @@ struct DialogueList
     uint32_t Conversation{};
     uint32_t Step{};
     bool Choices{};
-    DialogueOptions Options{};
+    DialogueOptions Options;
     template <class TArchive> void Fields(TArchive& aArchive) noexcept
     {
         aArchive(Conversation, Step, Choices, Wire::List(Options, DialogueOption::kMaxOptions));
@@ -242,10 +242,10 @@ struct DialoguePicked
 {
     uint32_t Conversation{};
     uint32_t Step{};
-    GameId Topic{};
-    GameId Info{};
+    GameId Topic;
+    GameId Info;
     uint32_t PlayerId{}; // who pressed it and says it
-    std::string Text{};  // as the picker's menu showed it: a menu joining mid-line shows it
+    std::string Text;  // as the picker's menu showed it: a menu joining mid-line shows it
     template <class TArchive> void Fields(TArchive& aArchive) noexcept
     {
         aArchive(Conversation, Step, Topic, Info, PlayerId, Text);

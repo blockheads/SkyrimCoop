@@ -15,10 +15,13 @@
 #include <Forms/SpellItem.h>
 #include <core/Counters.h>
 
-static Hooks::Trampoline<BSPointerHandle<Projectile>*(BSPointerHandle<Projectile>*, Projectile::LaunchData& arData)> RealLaunch;
+#include <ScopedSet.h>
+#include <Functions/References.h>
 
 namespace
 {
+Hooks::TrampolineOf<44108> RealLaunch;
+
 // Projectiles by base, the harness's readout of what each game showed: its engine's ("projectile E4CB5") and those
 // relaunched for another game ("projectile E4CB5 relaunched").
 void CountLaunch(const Projectile* apProjectile, const char* acpSuffix) noexcept
@@ -55,6 +58,8 @@ BSPointerHandle<Projectile>* Projectile::Launch(BSPointerHandle<Projectile>* apR
     return result;
 }
 
+namespace
+{
 BSPointerHandle<Projectile>* HookLaunch(BSPointerHandle<Projectile>* apThis, Projectile::LaunchData& arData)
 {
     // An actor's concentration spell goes by the cast sync (its copy casts it); the rest, an object's stream of flames
@@ -68,7 +73,7 @@ BSPointerHandle<Projectile>* HookLaunch(BSPointerHandle<Projectile>* apThis, Pro
         Actor* pActor = Cast<Actor>(arData.pShooter);
         if (pActor)
         {
-            ActorExtension* pExtendedActor = CastingSafety::ExtensionOf(pActor);
+            const ActorExtension* pExtendedActor = CastingSafety::ExtensionOf(pActor);
             if (pExtendedActor && pExtendedActor->IsCopy())
             {
                 apThis->handle.iBits = 0;
@@ -97,7 +102,7 @@ BSPointerHandle<Projectile>* HookLaunch(BSPointerHandle<Projectile>* apThis, Pro
         Event.ParentCellID = arData.pParentCell->formID;
     if (arData.pSpell)
         Event.SpellID = arData.pSpell->formID;
-    Event.CastingSource = arData.eCastingSource;
+    Event.CastingSource = static_cast<uint32_t>(arData.eCastingSource);
     Event.UnkBool1 = arData.bUnkBool1;
     Event.Area = arData.iArea;
     Event.Power = arData.fPower;
@@ -118,13 +123,11 @@ BSPointerHandle<Projectile>* HookLaunch(BSPointerHandle<Projectile>* apThis, Pro
     });
 }
 
-namespace
-{
 thread_local bool t_worldImpact = false;
 
 // Projectile::HandleHits (44204, vfunc 0xBE of every projectile type): its step's cast hits, in order. A weapon's
 // enchantment is cast in HandleRefImpact (44205) by the hit actor's own caster; shot by no actor, that is the world's.
-Hooks::Trampoline<bool(Projectile*, void*)> RealImpact;
+Hooks::TrampolineOf<44204> RealImpact;
 
 bool HookImpact(Projectile* apThis, void* apHit)
 {
@@ -132,11 +135,8 @@ bool HookImpact(Projectile* apThis, void* apHit)
     // apHit: the step's hkpAllCdPointCollector; the shooter's fellow rider is passed through (HitRules::RideTogether).
     if (pShooter)
         HitRules::DropFellowRiderHits(apHit, *pShooter);
-    const bool cBefore = t_worldImpact;
-    t_worldImpact = !pShooter;
-    const bool cResult = RealImpact(apThis, apHit);
-    t_worldImpact = cBefore;
-    return cResult;
+    const ScopedSet cScope(t_worldImpact, !pShooter);
+    return RealImpact(apThis, apHit);
 }
 } // namespace
 
@@ -145,18 +145,20 @@ bool Projectile::WorldImpact() noexcept
     return t_worldImpact;
 }
 
-static Hooks::Initializer s_projectileHooks(
-    []()
+namespace
+{
+Hooks::Initializer s_projectileHooks(
+    []
     {
         const HookGate cGate(__FILE__);
         HOOK_ID(44108, RealLaunch, HookLaunch);
         HOOK_ID(44204, RealImpact, HookImpact);
 
-        VersionDbPtr<uint8_t> hookLoc(34452);
+        const VersionDbPtr<uint8_t> hookLoc(34452);
 
         struct C : Hooks::CodeGenerator
         {
-            C(uint8_t* apLoc)
+            explicit C(uint8_t* apLoc)
             {
                 // replicate
                 mov(rbx, ptr[rsp + 0x50]);
@@ -181,6 +183,8 @@ static Hooks::Initializer s_projectileHooks(
                 pop(rbp);
                 ret();
             }
-        } gen(hookLoc.Get());
+        };
+        const C gen(hookLoc.Get());
         Hooks::Jump(hookLoc.Get() + 0x374, gen.getCode());
     });
+} // namespace

@@ -29,7 +29,7 @@ class QuestChanges
         std::scoped_lock lock(m_lock);
         for (const uint32_t cRef : m_references[aQuest])
         {
-            auto it = m_dependents.find(cRef);
+            const auto it = m_dependents.find(cRef);
             it->second.erase(aQuest);
             if (it->second.empty())
                 m_dependents.erase(it);

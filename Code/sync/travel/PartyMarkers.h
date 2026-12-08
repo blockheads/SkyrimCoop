@@ -37,7 +37,7 @@ inline bool SharesSpace(const PartyMarkerSet& acSet, const PartyMarker& acMarker
 // Skyrim's compass headings are degrees clockwise from north.
 inline std::optional<double> Bearing(const glm::vec3& acFrom, const glm::vec3& acTo) noexcept
 {
-    const double cX = double(acTo.x) - acFrom.x, cY = double(acTo.y) - acFrom.y;
+    const double cX = double(acTo.x) - double(acFrom.x), cY = double(acTo.y) - double(acFrom.y);
     if (!std::isfinite(cX) || !std::isfinite(cY) || (cX == 0 && cY == 0))
         return std::nullopt;
     double heading = std::atan2(cX, cY) * (180.0 / 3.14159265358979323846);

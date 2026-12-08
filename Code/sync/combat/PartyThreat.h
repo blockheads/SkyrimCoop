@@ -62,16 +62,16 @@ struct State
     {
         return uint64_t(aVictim) << 32 | aAttacker;
     }
-    bool IsPlayer(uint32_t aActor) const noexcept;
+    [[nodiscard]] bool IsPlayer(uint32_t aActor) const noexcept;
     // An NPC in a party fight sees every player as an enemy (combat-targets.md, A fight with one player is the party's).
-    bool IsPartyFoe(uint32_t aActor, uint32_t aTarget) const noexcept;
+    [[nodiscard]] bool IsPartyFoe(uint32_t aActor, uint32_t aTarget) const noexcept;
     void Hit(uint32_t aVictim, uint32_t aAttacker, float aDamage) noexcept;
-    double DamageOf(uint32_t aVictim, uint32_t aAttacker) const noexcept;
-    bool RecentlyHit(uint32_t aVictim, uint32_t aAttacker) const noexcept;
-    bool CanTarget(uint32_t aVictim, uint32_t aPlayer, uint32_t aCurrent,
+    [[nodiscard]] double DamageOf(uint32_t aVictim, uint32_t aAttacker) const noexcept;
+    [[nodiscard]] bool RecentlyHit(uint32_t aVictim, uint32_t aAttacker) const noexcept;
+    [[nodiscard]] bool CanTarget(uint32_t aVictim, uint32_t aPlayer, uint32_t aCurrent,
                    const Perception& acPerception) const noexcept;
-    uint32_t Resolve(uint32_t aActor, uint32_t aCurrent, uint32_t aNative,
+    [[nodiscard]] uint32_t Resolve(uint32_t aActor, uint32_t aCurrent, uint32_t aNative,
                      std::span<const Candidate> aCandidates) const noexcept;
-    uint32_t Choose(uint32_t aActor, uint32_t aCurrent, std::span<const Candidate> aCandidates) const noexcept;
+    [[nodiscard]] uint32_t Choose(uint32_t aActor, uint32_t aCurrent, std::span<const Candidate> aCandidates) const noexcept;
 };
 } // namespace PartyThreat

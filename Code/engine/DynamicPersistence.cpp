@@ -1,6 +1,7 @@
 #include <DynamicPersistence.h>
 
 #include <VersionDb.h>
+#include <Functions/SaveLoad.h>
 
 BGSDynamicPersistenceManager* BGSDynamicPersistenceManager::Get() noexcept
 {
@@ -10,14 +11,12 @@ BGSDynamicPersistenceManager* BGSDynamicPersistenceManager::Get() noexcept
 
 bool BGSDynamicPersistenceManager::Promote(TESObjectREFR* apRef, TESForm* apOwner) noexcept
 {
-    using TPromote = bool(BGSDynamicPersistenceManager*, TESObjectREFR*, TESForm*);
-    POINTER_SKYRIMSE(TPromote, s_promote, 15330);
+    ENGINE_FUNCTION(s_promote, 15330);
     return s_promote(this, apRef, apOwner);
 }
 
 bool BGSDynamicPersistenceManager::Demote(TESObjectREFR* apRef, TESForm* apOwner) noexcept
 {
-    using TDemote = bool(BGSDynamicPersistenceManager*, TESObjectREFR*, TESForm*, bool);
-    POINTER_SKYRIMSE(TDemote, s_demote, 15331);
+    ENGINE_FUNCTION(s_demote, 15331);
     return s_demote(this, apRef, apOwner, true);
 }

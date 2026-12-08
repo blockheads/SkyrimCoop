@@ -10,17 +10,22 @@ namespace GameClock
 using Point = std::chrono::steady_clock::time_point;
 using Source = Point (*)() noexcept;
 
-inline std::atomic<Source> g_source{nullptr};
+// The source in use: constant-initialized, so no guard on the read.
+[[nodiscard]] inline std::atomic<Source>& SourceInUse() noexcept
+{
+    static std::atomic<Source> s_source{nullptr};
+    return s_source;
+}
 
 [[nodiscard]] inline Point Now() noexcept
 {
-    const Source cSource = g_source.load(std::memory_order_relaxed);
+    const Source cSource = SourceInUse().load(std::memory_order_relaxed);
     return cSource ? cSource() : std::chrono::steady_clock::now();
 }
 
 // GameTests' main only: every Now() from aSource (nullptr: the wall again).
 inline void SetSource(Source aSource) noexcept
 {
-    g_source.store(aSource, std::memory_order_relaxed);
+    SourceInUse().store(aSource, std::memory_order_relaxed);
 }
 } // namespace GameClock

@@ -15,30 +15,21 @@
 #include <atomic>
 #include <utility>
 #include <HookSwitch.h>
+#include <Functions/Actor.h>
+#include <Functions/Forms.h>
+#include <Functions/References.h>
 
 namespace FollowerTargets
 {
-namespace
-{
-// CommonLibSSE-NG PackageTarget; 29846 consumes {actor, owner quest} as its resolution context.
-struct PackageTarget
-{
-    int8_t Type;
-    uint8_t Pad01[7];
-    union {
-        uint32_t Handle;
-        void* Object;
-    } Target;
-    int32_t Value;
-    uint32_t Pad14;
-};
-static_assert(sizeof(PackageTarget) == 0x18);
-static_assert(offsetof(PackageTarget, Target) == 8);
+// 29846 resolves a PackageTarget (Forms/TESPackage.h) with this as its context.
 struct Context
 {
     TESObjectREFR* Actor;
     void* Quest;
 };
+
+namespace
+{
 static_assert(sizeof(Context) == 0x10);
 
 struct Order
@@ -53,7 +44,7 @@ std::atomic<std::shared_ptr<const Targets>> s_targets{std::make_shared<const Tar
 std::mutex s_lock;
 std::vector<Order> s_orders;
 
-void Record(Actor* apActor, Followers::Command aWhat) noexcept
+void Record(const Actor* apActor, Followers::Command aWhat) noexcept
 {
     const uint32_t cPlayer = GuestScripts::NativeGuest();
     if (!s_active || !cPlayer || !apActor)
@@ -62,7 +53,7 @@ void Record(Actor* apActor, Followers::Command aWhat) noexcept
     s_orders.push_back({apActor->formID, cPlayer, aWhat});
 }
 
-Hooks::Trampoline<void(Actor*, bool, bool)> RealTeammate;
+Hooks::TrampolineOf<37717> RealTeammate;
 void HookTeammate(Actor* apActor, bool aSet, bool aFavors)
 {
     RealTeammate(apActor, aSet, aFavors);
@@ -70,7 +61,7 @@ void HookTeammate(Actor* apActor, bool aSet, bool aFavors)
 }
 
 // 38465 receives the ActorValueOwner subobject (Actor +B8), as CommonLib's vfunc 04 does.
-Hooks::Trampoline<void(ActorValueOwner*, uint32_t, float)> RealSetBase;
+Hooks::TrampolineOf<38465> RealSetBase;
 void HookSetBase(ActorValueOwner* apOwner, uint32_t aValue, float aAmount)
 {
     RealSetBase(apOwner, aValue, aAmount);
@@ -79,7 +70,7 @@ void HookSetBase(ActorValueOwner* apOwner, uint32_t aValue, float aAmount)
                aAmount == 0.f ? Followers::Command::Follow : Followers::Command::Wait);
 }
 
-Hooks::Trampoline<void(TESObjectREFR*, int32_t)> RealOpenInventory;
+Hooks::TrampolineOf<51140> RealOpenInventory;
 void HookOpenInventory(TESObjectREFR* apRef, int32_t aMode)
 {
     // Players don't loot or pickpocket each other (TESNPC::Activate opens a corpse or a pickpocket here).
@@ -98,17 +89,17 @@ void HookOpenInventory(TESObjectREFR* apRef, int32_t aMode)
     RealOpenInventory(apRef, aMode);
 }
 
-Hooks::Trampoline<uint32_t*(PackageTarget*, uint32_t*, Context*)> RealResolve;
+Hooks::TrampolineOf<29846> RealResolve;
 uint32_t* HookResolve(PackageTarget* apTarget, uint32_t* apOut, Context* apContext)
 {
     auto* pResult = RealResolve(apTarget, apOut, apContext);
-    if (!s_active || !apContext || !apContext->Actor || !apTarget || apTarget->Type != 0)
+    if (!s_active || !apContext || !apContext->Actor || !apTarget || apTarget->targetType != 0)
         return pResult;
     const auto cTargets = s_targets.load();
     const auto it = cTargets->find(apContext->Actor->formID);
     if (it == cTargets->end())
         return pResult;
-    auto* pActor = static_cast<Actor*>(apContext->Actor); // only alias actors enter the target map
+    const auto* pActor = static_cast<Actor*>(apContext->Actor); // only alias actors enter the target map
     const auto* pPackage = pActor->GetCurrentPackage();
     if (it->second && pPackage && pPackage->formID == 0x5C84B &&
         TESObjectREFR::GetByHandle(*apOut) == PlayerCharacter::Get())
@@ -182,11 +173,11 @@ std::vector<Followers::Order> TakeOrders() noexcept
 
 void Set(const std::vector<Followers::Target>& acTargets) noexcept
 {
-    auto targets = std::make_shared<Targets>();
+    const auto targets = std::make_shared<Targets>();
     for (const auto& cTarget : acTargets)
     {
         (*targets)[cTarget.Reference] = 0;
-        if (auto* pActor = Cast<Actor>(TESForm::GetById(Utils::GetFormIdBySessionId(cTarget.Character))))
+        if (const auto* pActor = Cast<Actor>(TESForm::GetById(Utils::GetFormIdBySessionId(cTarget.Character))))
             (*targets)[cTarget.Reference] = pActor->GetHandle().handle.iBits;
     }
     const auto cBefore = s_targets.load();

@@ -18,7 +18,7 @@ std::optional<std::filesystem::file_time_type> TimeOf(const std::filesystem::pat
 
 std::string Read(const std::filesystem::path& acFile) noexcept
 {
-    std::ifstream in(acFile, std::ios::binary);
+    const std::ifstream in(acFile, std::ios::binary);
     std::stringstream text;
     text << in.rdbuf();
     return text.str();
@@ -38,7 +38,10 @@ std::optional<std::filesystem::path> NewestAfter(const std::filesystem::path& ac
         const std::string cName = cEntry.path().filename().string();
         const auto cTime = TimeOf(cEntry.path());
         if (cName.starts_with(aStart) && cName.ends_with(aEnd) && cTime && *cTime > newestTime)
-            newest = cEntry.path(), newestTime = *cTime;
+        {
+            newest = cEntry.path();
+            newestTime = *cTime;
+        }
     }
     return newest;
 }
@@ -67,30 +70,31 @@ bool LastRunEndedBadly(const Marks& acMarks, const ExportSources& acSources) noe
 
 std::optional<std::filesystem::path> CollectLastRun(const Marks& acMarks, const ExportSources& acSources, std::string_view aInstance) noexcept
 {
-    if (!LastRunEndedBadly(acMarks, acSources))
+    const auto cLastRun = TimeOf(acMarks.Folder / "last_run");
+    if (!cLastRun || !LastRunEndedBadly(acMarks, acSources))
         return std::nullopt;
-    const auto cStarted = *TimeOf(acMarks.Folder / "last_run");
-    const auto cFolder = acSources.Reports / (NewReportId() + "-crash");
+    const auto cStarted = *cLastRun;
+    auto folder = acSources.Reports / (NewReportId() + "-crash");
     std::error_code error;
-    std::filesystem::create_directories(cFolder, error);
+    std::filesystem::create_directories(folder, error);
     const auto cCrashLog = CrashLogAfter(acSources.CrashLogs, cStarted);
     const auto cDump = DumpAfter(acSources.Dumps, cStarted);
     if (cCrashLog)
-        std::filesystem::copy_file(*cCrashLog, cFolder / cCrashLog->filename(), std::filesystem::copy_options::overwrite_existing, error);
+        std::filesystem::copy_file(*cCrashLog, folder / cCrashLog->filename(), std::filesystem::copy_options::overwrite_existing, error);
     // This game's plugin logs, the rotated ones too (tp_client<instance>.log, .1.log, ...).
     const std::string cLog = std::format("tp_client{}", aInstance);
     for (const auto& cEntry : std::filesystem::directory_iterator(acSources.PluginLogs, error))
     {
         const std::string cName = cEntry.path().filename().string();
         if (cName.starts_with(cLog + ".") && cName.ends_with(".log"))
-            std::filesystem::copy_file(cEntry.path(), cFolder / cName, std::filesystem::copy_options::overwrite_existing, error);
+            std::filesystem::copy_file(cEntry.path(), folder / cName, std::filesystem::copy_options::overwrite_existing, error);
     }
     // The dump stays in the game's folder: the export zips it beside the report.
-    std::ofstream(cFolder / "note.txt") << std::format(
+    std::ofstream(folder / "note.txt") << std::format(
         "kind: {}\ncrash_log: {}\ndump: {}\n",
         cCrashLog || cDump ? "crash" : "ended (no crash log or dump: a freeze ended by the player, or the game was closed)",
         cCrashLog ? cCrashLog->filename().string() : "none", cDump ? cDump->filename().string() : "none");
-    return cFolder;
+    return folder;
 }
 
 void MarkRunning(const Marks& acMarks) noexcept

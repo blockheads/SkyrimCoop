@@ -14,6 +14,6 @@ namespace Hooks
         return std::nullopt;
     int32_t displacement = 0;
     std::memcpy(&displacement, apSite + 1, sizeof(displacement));
-    return reinterpret_cast<uintptr_t>(apSite) + 5 + static_cast<intptr_t>(displacement);
+    return reinterpret_cast<uintptr_t>(apSite) + 5 + static_cast<uintptr_t>(static_cast<intptr_t>(displacement));
 }
 } // namespace Hooks

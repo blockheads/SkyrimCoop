@@ -1,0 +1,26 @@
+#pragma once
+
+// The entry points the DLLs find in each other by name (PROC_ADDRESS): SKSE's in every plugin, the client's
+// (plugin/skse_entry.cpp, harness/HotReload/PluginUnload.cpp) and hot reload's loader's (hotreload/Loader.cpp).
+#include <cstddef>
+#include <cstdint>
+
+struct SKSEInterface;
+
+extern "C"
+{
+    __declspec(dllexport) bool SKSEPlugin_Load(const SKSEInterface* apSkse);
+
+    // The client's, for the loader (test builds only).
+    __declspec(dllexport) void SkyrimCoop_SetPluginDirectory(const wchar_t* apDirectory);
+    __declspec(dllexport) uint32_t SkyrimCoop_ExtensionLayout();
+    __declspec(dllexport) void* SkyrimCoop_MainLoopAddress();
+    __declspec(dllexport) bool SkyrimCoop_Unload();
+
+    // The loader's, for the client.
+    __declspec(dllexport) void SkyrimCoopLoader_RequestReload();
+    __declspec(dllexport) uint32_t SkyrimCoopLoader_Generation();
+    __declspec(dllexport) void SkyrimCoopLoader_Store(const char* apKey, const char* apData, size_t aSize);
+    __declspec(dllexport) size_t SkyrimCoopLoader_Fetch(const char* apKey, char* apOut, size_t aCapacity);
+    __declspec(dllexport) const char* SkyrimCoopLoader_LastError();
+}

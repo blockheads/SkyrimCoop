@@ -12,6 +12,7 @@ struct FillArchive
     static constexpr bool kReading = true;
     static constexpr uint32_t Version = Wire::kCurrentVersion;
 
+    // NOLINTNEXTLINE(cppcoreguidelines-missing-std-forward): Field takes each as an lvalue, a temporary wrapper too
     template <class... T> void operator()(T&&... aFields) noexcept { (Field(aFields), ...); }
 
     // Whether the outermost value had fields or a fill of its own.

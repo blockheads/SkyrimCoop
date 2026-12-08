@@ -1,3 +1,4 @@
+#include <math.h>
 #include <travel/TravelService.h>
 #include <GameClock.h>
 
@@ -66,7 +67,7 @@ bool TravelService::IsAroundPlayer(const GameId& acWorldSpaceId, const GameId& a
     const uint32_t cPlayerWorldSpaceId = m_playerBridge.GetPlayerWorldSpaceId();
     if (!cPlayerWorldSpaceId || ToGame(acWorldSpaceId) != cPlayerWorldSpaceId)
         return false;
-    float x, y, z;
+    float x = NAN, y = NAN, z = NAN;
     m_playerBridge.GetPlayerPosition(x, y, z);
     return GridCells::InLoadedGrid(GridCells::At(acPosition.x, acPosition.y),
                                             GridCells::At(x, y));
@@ -270,7 +271,7 @@ std::unordered_map<uint32_t, glm::vec3> TravelService::PlayersHere() const noexc
     glm::vec3 position;
     m_playerBridge.GetPlayerPosition(position.x, position.y, position.z);
     players[m_playerBridge.GetPlayerFormId()] = position;
-    auto view = m_world.view<FormIdComponent, RemoteComponent, PlayerComponent, OwnerPlaceComponent,
+    const auto view = m_world.view<FormIdComponent, RemoteComponent, PlayerComponent, OwnerPlaceComponent,
                              InterpolationComponent>();
     for (const entt::entity cEntity : view)
     {

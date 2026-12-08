@@ -27,8 +27,8 @@ void SkyrimBridge::SetActorRotation(uint32_t aFormId, float aX, float aZ) noexce
         pActor->SetRotation(aX, 0.f, aZ);
 }
 
-bool SkyrimBridge::ApplyRemoteMovement(uint32_t aFormId, const float aPosition[3],
-    const float aRotation[3], float aDirection, CopyMove aMove) noexcept
+bool SkyrimBridge::ApplyRemoteMovement(uint32_t aFormId, const std::array<float, 3>& aPosition,
+    const std::array<float, 3>& aRotation, float aDirection, CopyMove aMove) noexcept
 {
     Breadcrumbs::Record("ApplyRemoteMovement", aFormId);
     auto* actor = GetActor(aFormId);
@@ -43,7 +43,7 @@ bool SkyrimBridge::ApplyRemoteMovement(uint32_t aFormId, const float aPosition[3
     // Stepped in its movement job (HookApplyMovement), which places it when its engine cannot step it.
     auto* pExtension = actor->GetExtension();
     pExtension->HasCopyGoal = cMove == CopyMove::Step;
-    std::copy_n(aPosition, 3, pExtension->CopyGoal);
+    std::ranges::copy(aPosition, pExtension->CopyGoal);
     if (cMove == CopyMove::Place)
         actor->ForcePosition(position);
     if (actor->currentProcess && actor->currentProcess->middleProcess)
@@ -55,7 +55,7 @@ bool SkyrimBridge::ApplyRemoteMovement(uint32_t aFormId, const float aPosition[3
 
 void SkyrimBridge::GetActorPosition(uint32_t aFormId, float& aX, float& aY, float& aZ) const noexcept
 {
-    if (Actor* pActor = GetActor(aFormId))
+    if (const Actor* pActor = GetActor(aFormId))
     {
         aX = pActor->position.x;
         aY = pActor->position.y;
@@ -129,7 +129,7 @@ void SkyrimBridge::SetCopyPhysics(uint32_t aFormId, uint8_t aBodiesLayer, bool a
 
 void SkyrimBridge::GetActorRotation(uint32_t aFormId, float& aX, float& aY, float& aZ) const noexcept
 {
-    if (Actor* pActor = GetActor(aFormId))
+    if (const Actor* pActor = GetActor(aFormId))
     {
         aX = pActor->rotation.x;
         aY = pActor->rotation.y;
@@ -139,7 +139,7 @@ void SkyrimBridge::GetActorRotation(uint32_t aFormId, float& aX, float& aY, floa
 
 uint32_t SkyrimBridge::GetActorParentCellFormId(uint32_t aFormId) const noexcept
 {
-    Actor* pActor = GetActor(aFormId);
+    const Actor* pActor = GetActor(aFormId);
     if (!pActor || !pActor->parentCell)
         return 0;
     return pActor->parentCell->formID;
@@ -147,10 +147,10 @@ uint32_t SkyrimBridge::GetActorParentCellFormId(uint32_t aFormId) const noexcept
 
 uint32_t SkyrimBridge::GetActorWorldSpaceFormId(uint32_t aFormId) const noexcept
 {
-    Actor* pActor = GetActor(aFormId);
+    const Actor* pActor = GetActor(aFormId);
     if (!pActor)
         return 0;
-    auto* pWS = pActor->GetWorldSpace();
+    const auto* pWS = pActor->GetWorldSpace();
     return pWS ? pWS->formID : 0;
 }
 

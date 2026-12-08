@@ -8,7 +8,7 @@ struct TESGlobal : TESForm
     // Record flag: Papyrus refuses to set it (GlobalVariable.SetValue, 55923).
     static constexpr uint32_t kConstant = 0x40;
 
-    bool IsConstant() const noexcept { return flags & kConstant; }
+    [[nodiscard]] bool IsConstant() const noexcept { return (formFlags & kConstant) != 0; }
 
     BSString unk14;
     uint8_t unk1C;

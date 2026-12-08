@@ -49,7 +49,8 @@ namespace
 std::vector<uint32_t> MemberIds(const Payloads::Claim& acClaim)
 {
     std::vector<uint32_t> ids;
-    for (const auto& cMember : acClaim.Members)
+    ids.reserve(acClaim.Members.size());
+for (const auto& cMember : acClaim.Members)
         ids.push_back(cMember.ActorId);
     return ids;
 }
@@ -70,16 +71,6 @@ std::optional<OwnedActor> ClaimService::Own(uint32_t aFormId) const noexcept
     if (!cSessionId || m_actorBridge.IsActorCopy(aFormId))
         return std::nullopt;
     return OwnedActor(aFormId, *cSessionId);
-}
-
-std::optional<OwnedActor> Lease::Member(uint32_t aSessionId) const noexcept
-{
-    if (!m_pRecord || !m_pRecord->pClaims || m_pRecord->Current != State::kHeld || !m_pRecord->pClaims->HeldIn(aSessionId, m_pRecord->ClaimId))
-        return std::nullopt;
-    const auto cMember = std::ranges::find(m_pRecord->Targets, aSessionId, &Lease::Target::SessionId);
-    if (cMember == m_pRecord->Targets.end() || !cMember->Take)
-        return std::nullopt;
-    return m_pRecord->pClaims->Own(Utils::GetFormIdBySessionId(aSessionId));
 }
 
 bool ClaimService::HeldIn(uint32_t aSessionId, uint32_t aClaimId) const noexcept
@@ -298,7 +289,7 @@ void ClaimService::RunGiveBacks() noexcept
         due.push_back(std::move(aPending));
         return true;
     });
-    for (Pending& pending : due)
+    for (const Pending& pending : due)
     {
         const auto cUpdates = pending.FormId ? m_world.GetGraphStreams().Updates(pending.FormId) : std::nullopt;
         ActorGiveBackRequest request;

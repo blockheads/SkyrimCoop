@@ -40,12 +40,16 @@ using Net::ConnectionId_t;
 
 #include <spdlog/spdlog.h>
 
+#include <array>
+#include <charconv>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <thread>
+#include <utility>
 
 namespace
 {
@@ -58,8 +62,8 @@ template <class TMessage, class TSend> void SendMessage(const TMessage& acMessag
     Wire::Buffer::Writer writer(&buffer);
     writer.WriteBits(0, 8);
     acMessage.Serialize(writer);
-    Net::PacketView packet(reinterpret_cast<char*>(buffer.GetWriteData()), static_cast<uint32_t>(writer.Size()));
-    aSend(&packet);
+    Net::Packet packet{buffer.First(writer.Size())};
+    std::forward<TSend>(aSend)(&packet);
 }
 
 const char* Name(ResponseType aType)
@@ -85,16 +89,16 @@ struct RefusingHost final : Net::Server
     void OnConnection(ConnectionId_t) override {}
     void OnDisconnection(ConnectionId_t, EDisconnectReason) override {}
 
-    void OnConsume(const void* apData, uint32_t aSize, ConnectionId_t aConnection) override
+    void OnConsume(std::span<const uint8_t> aBytes, ConnectionId_t aConnection) override
     {
-        Wire::Buffer::Reader reader(std::span(static_cast<const uint8_t*>(apData), aSize));
+        Wire::Buffer::Reader reader(aBytes);
         const auto pMessage = RequestMessageFactory{}.Extract(reader);
         if (!pMessage || pMessage->GetOpcode() != kAuthenticationRequest)
             return;
 
         AuthenticationResponse response;
         response.Type = Reason;
-        response.Version = Version.c_str();
+        response.Version = Version;
         response.Game = Game;
         SendMessage(response, [&](Net::Packet* apPacket) { Send(aConnection, apPacket); });
         Kick(aConnection);
@@ -116,9 +120,9 @@ struct JoiningGame final : Net::Client
         SendMessage(Request, [&](Net::Packet* apPacket) { Send(apPacket); });
     }
 
-    void OnConsume(const void* apData, uint32_t aSize) override
+    void OnConsume(std::span<const uint8_t> aBytes) override
     {
-        Wire::Buffer::Reader reader(std::span(static_cast<const uint8_t*>(apData), aSize));
+        Wire::Buffer::Reader reader(aBytes);
         const auto pMessage = NotifyMessageFactory{}.Extract(reader);
         if (pMessage && pMessage->GetOpcode() == kAuthenticationResponse)
             Answer = static_cast<const AuthenticationResponse&>(*pMessage).Type;
@@ -128,8 +132,21 @@ struct JoiningGame final : Net::Client
 // "1.6.1170" packed as SKSE packs it.
 uint32_t ParseVersion(const std::string& acText)
 {
-    uint32_t parts[3]{};
-    std::sscanf(acText.c_str(), "%u.%u.%u", &parts[0], &parts[1], &parts[2]);
+    std::array<uint32_t, 3> parts{};
+    std::string_view rest = acText;
+    for (size_t i = 0; i < parts.size(); ++i)
+    {
+        if (i > 0)
+        {
+            if (!rest.starts_with('.'))
+                break;
+            rest.remove_prefix(1);
+        }
+        const auto cResult = std::from_chars(rest.data(), rest.data() + rest.size(), parts[i]);
+        if (cResult.ec != std::errc{})
+            break;
+        rest.remove_prefix(static_cast<size_t>(cResult.ptr - rest.data()));
+    }
     return Versions::Pack(parts[0], parts[1], parts[2]);
 }
 
@@ -141,7 +158,7 @@ int Usage()
 }
 } // namespace
 
-int main(int argc, char** argv)
+int main(int argc, char* const* argv)
 {
     spdlog::set_level(std::getenv("COOP_PEER_DEBUG") ? spdlog::level::debug : spdlog::level::warn);
     if (argc < 2)
@@ -198,9 +215,9 @@ int main(int argc, char** argv)
     if (cMode == "join")
     {
         JoiningGame joining;
-        joining.Request.Version = version.c_str();
+        joining.Request.Version = version;
         joining.Request.Game = game;
-        joining.Request.Username = name.c_str();
+        joining.Request.Username = name;
         joining.Request.Level = 1;
         if (!joining.Connect("127.0.0.1:" + std::to_string(port)))
             return 1;

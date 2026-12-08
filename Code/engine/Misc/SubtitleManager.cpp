@@ -14,6 +14,7 @@
 #include <core/World.h>
 #include <VersionDb.h>
 #include <HookSwitch.h>
+#include <Functions/Misc.h>
 
 SubtitleManager* SubtitleManager::Get() noexcept
 {
@@ -21,13 +22,18 @@ SubtitleManager* SubtitleManager::Get() noexcept
     return *s_singleton.Get();
 }
 
-static Hooks::Trampoline<void(SubtitleManager*, TESObjectREFR* apSpeaker, const char* apSubtitleText, bool aForceDisplay)> RealShowSubtitle;
+namespace
+{
+Hooks::TrampolineOf<52626> RealShowSubtitle;
+} // namespace
 
-void SubtitleManager::ShowSubtitle(TESObjectREFR* apSpeaker, const char* apSubtitleText, TESTopicInfo* apTopicInfo, bool aForceDisplay) noexcept
+void SubtitleManager::ShowSubtitle(TESObjectREFR* apSpeaker, const char* apSubtitleText, TESTopicInfo* /*apTopicInfo*/, bool aForceDisplay) noexcept
 {
     RealShowSubtitle(this, apSpeaker, apSubtitleText, aForceDisplay);
 }
 
+namespace
+{
 void HookShowSubtitle(SubtitleManager* apThis, TESObjectREFR* apSpeaker, const char* apSubtitleText, bool aForceDisplay)
 {
     // spdlog::debug("Subtitle for actor {:X} (bool {}):\n\t{}", apSpeaker ? apSpeaker->formID : 0, aForceDisplay, apSubtitleText);
@@ -42,9 +48,10 @@ void HookShowSubtitle(SubtitleManager* apThis, TESObjectREFR* apSpeaker, const c
     RealShowSubtitle(apThis, apSpeaker, apSubtitleText, aForceDisplay);
 }
 
-static Hooks::Initializer s_subtitleHooks(
-    []()
+Hooks::Initializer s_subtitleHooks(
+    []
     {
         const HookGate cGate(__FILE__);
         HOOK_ID(52626, RealShowSubtitle, HookShowSubtitle);
     });
+} // namespace

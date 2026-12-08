@@ -4,7 +4,7 @@
 
 struct NiTexture : NiObject
 {
-    virtual ~NiTexture();
+    ~NiTexture() override;
 
     uint8_t formatPrefs[0x10]; // 10
     const char* name;          // 20, a BSFixedString's data (CommonLibSSE-NG)

@@ -84,7 +84,7 @@ bool InterpolationSystem::Restart(InterpolationComponent& aInterpolationComponen
 
 uint64_t InterpolationSystem::PlaybackTick(World& aWorld, entt::entity aEntity) noexcept
 {
-    auto& clock = aWorld.GetCopyClock();
+    const auto& clock = aWorld.GetCopyClock();
     if (auto* pInterpolation = aWorld.try_get<InterpolationComponent>(aEntity))
         return pInterpolation->Playback.At(clock);
     const auto cDefault = static_cast<uint64_t>(CopyPlayback::kDefaultIntervalMs);

@@ -8,7 +8,6 @@
 struct Faction
 {
     Faction() = default;
-    ~Faction() = default;
 
     bool operator==(const Faction&) const noexcept = default;
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Id, Wire::Bits<8>(Rank)); }

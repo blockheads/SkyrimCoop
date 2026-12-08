@@ -24,7 +24,7 @@ void Plugins(FakeEngine& aEngine)
     aEngine.References[kRock] = {.Cell = kSmoke};
 }
 
-float Health(FakeEngine& aEngine, uint32_t aActor = FakeEngine::kPlayer)
+float Health(FakeEngine const& aEngine, uint32_t aActor = FakeEngine::kPlayer)
 {
     return aEngine.GetActorValue(aActor, FakeEngine::kHealth);
 }
@@ -35,7 +35,8 @@ void Settle(Party& aParty, size_t aGuests)
     const size_t cBefore = host.References.at(kMarker).TrapContacts.size();
     // Each guest's markers so far: a second call waits for its own, not the first's.
     std::vector<size_t> seen;
-    for (size_t i = 0; i < aGuests; ++i)
+    seen.reserve(aGuests);
+for (size_t i = 0; i < aGuests; ++i)
         seen.push_back(Party::Engine(aParty.Guest(i)).References.at(kMarker).GraphEvents.size());
     for (size_t i = 0; i < aGuests; ++i)
         aParty.As(aParty.Guest(i), [&] { Party::Engine(aParty.Guest(i)).TouchesTrap(FakeEngine::kPlayer, kMarker); });

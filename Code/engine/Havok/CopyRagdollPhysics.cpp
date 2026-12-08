@@ -11,6 +11,7 @@
 #include <physics/RagdollStart.h>
 #include <physics/RestPlacer.h>
 #include <set>
+#include <Functions/Havok.h>
 
 struct hkbContext;
 struct hkbGeneratorOutput;
@@ -129,7 +130,7 @@ void LogPlaces(uint32_t aFormId, uint32_t aPlaces)
         spdlog::info("CopyRagdollPhysics: {:X} put on its owner's frames {} updates in a row", aFormId, aPlaces);
 }
 
-void ApplyBodies(Actor& aCopy, hkbRagdollDriver& aDriver)
+void ApplyBodies(Actor& aCopy, const hkbRagdollDriver& aDriver)
 {
     std::vector<RagdollPending::Drive> bodies;
     {
@@ -145,7 +146,7 @@ void ApplyBodies(Actor& aCopy, hkbRagdollDriver& aDriver)
     for (const auto& cDrive : bodies)
     {
         const auto& cFrame = cDrive.Frame;
-        auto* pRigid = pRagdoll && pRagdoll->rigidBodies && cFrame.Key.Index < pRagdoll->rigidBodyCount
+        const auto* pRigid = pRagdoll && pRagdoll->rigidBodies && cFrame.Key.Index < pRagdoll->rigidBodyCount
                            ? pRagdoll->rigidBodies[cFrame.Key.Index]
                            : nullptr;
         auto* pBody = pRigid ? pRigid->userData : nullptr;
@@ -205,7 +206,7 @@ void ApplyBodies(Actor& aCopy, hkbRagdollDriver& aDriver)
 }
 
 // Both native paths use this ABI (Precision, 63562; checked in IDA).
-using TDriveToPose = Hooks::Trampoline<void(hkbRagdollDriver*, float, const hkbContext*, hkbGeneratorOutput*)>;
+using TDriveToPose = Hooks::Trampoline<Engine::SignatureOf<58291>>; // 58292 has the same
 TDriveToPose RealDriveToPose;
 TDriveToPose RealDriveWithoutAnimation;
 
@@ -213,7 +214,7 @@ void DriveToPose(const TDriveToPose& aOriginal, hkbRagdollDriver* apDriver, floa
                  hkbGeneratorOutput* apOutput)
 {
     aOriginal(apDriver, aDelta, apContext, apOutput);
-    auto* pGraph = apDriver->character
+    const auto* pGraph = apDriver->character
                        ? reinterpret_cast<BShkbAnimationGraph*>(reinterpret_cast<uint8_t*>(apDriver->character) -
                                                                 offsetof(BShkbAnimationGraph, character))
                        : nullptr;
@@ -244,7 +245,7 @@ Hooks::Initializer s_ragdollPhysicsHooks([] {
 
 } // namespace
 
-void HoldCopyRagdollStill(Actor& aCopy) noexcept
+void HoldCopyRagdollStill(const Actor& aCopy) noexcept
 {
     for (bhkWorldObject* pBody : RagdollBodiesOf(aCopy))
         if (pBody && pBody->referencedObject && pBody->referencedObject->IsDynamic())

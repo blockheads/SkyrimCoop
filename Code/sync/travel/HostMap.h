@@ -18,6 +18,7 @@ struct HostMap
 
     // Registers its rules with aRouter.
     HostMap(HostRouter& aRouter, HostNetwork& aNetwork) noexcept;
+    ~HostMap() noexcept = default;
     NO_COPY_MOVE(HostMap);
 
     // A joiner gets the marker, if one is set.

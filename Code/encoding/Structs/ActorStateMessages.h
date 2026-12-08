@@ -34,8 +34,8 @@ struct ActorValueChanges
     // Keyed by actor value index: the engine has 164.
     static constexpr uint64_t kMaxActorValues = 256;
     uint32_t Id{};
-    std::map<uint32_t, float> Values{};
-    std::map<uint32_t, float> TemporaryValues{};
+    std::map<uint32_t, float> Values;
+    std::map<uint32_t, float> TemporaryValues;
 };
 
 struct ActorMaxValueChanges
@@ -44,7 +44,7 @@ struct ActorMaxValueChanges
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Id, Wire::List(Values, ActorValueChanges::kMaxActorValues)); }
 
     uint32_t Id{};
-    std::map<uint32_t, float> Values{};
+    std::map<uint32_t, float> Values;
 };
 
 struct DeathStateChange

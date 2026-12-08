@@ -14,6 +14,7 @@ struct DisconnectedEvent;
 struct FollowerService
 {
     FollowerService(World&, entt::dispatcher&, IPlayerBridge&) noexcept;
+    ~FollowerService() noexcept = default;
     NO_COPY_MOVE(FollowerService);
 
   private:
@@ -28,6 +29,6 @@ struct FollowerService
     uint32_t m_trading{};
     uint32_t m_pendingNpc{};
     bool m_opened{};
-    std::chrono::steady_clock::time_point m_until{};
+    std::chrono::steady_clock::time_point m_until;
     std::vector<entt::scoped_connection> m_connections;
 };

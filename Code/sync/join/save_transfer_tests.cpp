@@ -2,8 +2,10 @@
 #include <catch2/catch.hpp>
 #include <lz4.h>
 #include <zlib.h>
-#include <cstring>
+#include <array>
+#include <bit>
 #include <format>
+#include <vector>
 
 namespace
 {
@@ -23,7 +25,8 @@ std::string Noise(size_t aSize, uint32_t aSeed = 0x923dab1)
 
 template <class T> void Put(std::string& aOut, T aValue)
 {
-    aOut.append(reinterpret_cast<const char*>(&aValue), sizeof(T));
+    const auto cBytes = std::bit_cast<std::array<char, sizeof(T)>>(aValue);
+    aOut.append(cBytes.data(), cBytes.size());
 }
 
 // A save file as the engine writes it (docs/re/systems/save-game.md): the header ends in the screenshot's size and
@@ -43,7 +46,7 @@ std::string Ess(const std::string& acBody, uint16_t aType, uint32_t aVersion = 1
     std::string file = "TESV_SAVEGAME";
     Put<uint32_t>(file, static_cast<uint32_t>(header.size()));
     file += header;
-    file += Noise(cWidth * cHeight * 4, 77); // the screenshot
+    file += Noise(size_t{cWidth} * cHeight * 4, 77); // the screenshot
     if (aType == 0)
         return file + acBody;
     std::string packed;
@@ -54,10 +57,11 @@ std::string Ess(const std::string& acBody, uint16_t aType, uint32_t aVersion = 1
     }
     else
     {
-        uLongf length = compressBound(static_cast<uLong>(acBody.size()));
-        packed.resize(length);
-        compress(reinterpret_cast<Bytef*>(packed.data()), &length, reinterpret_cast<const Bytef*>(acBody.data()), static_cast<uLong>(acBody.size()));
-        packed.resize(length);
+        const std::vector<Bytef> cSource(acBody.begin(), acBody.end());
+        uLongf length = compressBound(static_cast<uLong>(cSource.size()));
+        std::vector<Bytef> out(length);
+        compress(out.data(), &length, cSource.data(), static_cast<uLong>(cSource.size()));
+        packed.assign(out.begin(), out.begin() + static_cast<std::ptrdiff_t>(length));
     }
     Put<uint32_t>(file, static_cast<uint32_t>(acBody.size()));
     Put<uint32_t>(file, static_cast<uint32_t>(packed.size()));
@@ -76,7 +80,7 @@ std::string Body(size_t aForms, uint32_t aSeed = 5)
 
 TEST_CASE("A save's two files pack and unpack, and a digest is SHA-256", "[save-transfer]")
 {
-    SaveTransfer::SaveFiles files{Noise(350000), std::string("co-save\0binary", 14)};
+    const SaveTransfer::SaveFiles files{Noise(350000), std::string("co-save\0binary", 14)};
     CHECK(SaveTransfer::Unpack(SaveTransfer::Pack(files)) == files);
     CHECK_FALSE(SaveTransfer::Unpack("x"));
     CHECK_FALSE(SaveTransfer::Unpack(std::string(4, '\xff')));
@@ -93,7 +97,7 @@ TEST_CASE("A plain save has its body raw, type 0 and a blank screenshot", "[save
     const auto cPlain = SaveTransfer::Plain(Ess(cBody, cType));
 
     REQUIRE(cPlain.size() == cRaw.size());
-    constexpr size_t cShot = 8 * 4 * 4;
+    constexpr size_t cShot = size_t{8} * 4 * 4;
     const size_t cHeaderEnd = cRaw.size() - cBody.size() - cShot;
     // The header as it was but for its type; the engine reads a type 0 body as it lies (109334).
     CHECK(cPlain.substr(0, cHeaderEnd) == cRaw.substr(0, cHeaderEnd));
@@ -107,14 +111,14 @@ TEST_CASE("What is not a compressed save of this version stays as it is", "[save
     const auto cBody = Body(500);
     const auto cSave = Ess(cBody, 2);
     CHECK(SaveTransfer::Plain("a test's save") == "a test's save");
-    CHECK(SaveTransfer::Plain("") == "");
+    CHECK(SaveTransfer::Plain("").empty());
     CHECK(SaveTransfer::Plain(Ess(cBody, 2, 11)) == Ess(cBody, 2, 11));
     CHECK(SaveTransfer::Plain(Ess(cBody, 3)) == Ess(cBody, 3));
     // Cut short anywhere, or its packed bytes damaged: never read past the file.
     for (const size_t cSize : {size_t{13}, size_t{17}, size_t{30}, size_t{60}, cSave.size() - 200, cSave.size() - 1})
         CHECK(SaveTransfer::Plain(cSave.substr(0, cSize)) == cSave.substr(0, cSize));
     auto damaged = cSave;
-    std::memset(damaged.data() + damaged.size() - 400, 0xFF, 300);
+    damaged.replace(damaged.size() - 400, 300, 300, '\xFF');
     CHECK(SaveTransfer::Plain(damaged) == damaged);
     // Its raw length off by one (the lengths follow the 36-byte header and the screenshot).
     auto lying = cSave;
@@ -140,10 +144,10 @@ TEST_CASE("An image is the plain game file and the co-save under their digest", 
 TEST_CASE("A save encodes alone or against one the guest holds", "[save-transfer][delta]")
 {
     // Too random to pack alone, and longer than a compressor's usual window: only the base makes it small.
-    const auto cBase = Noise(6 * 1024 * 1024);
+    const auto cBase = Noise(size_t{6} * 1024 * 1024);
     auto target = cBase;
     target.insert(1000, "a new change form");
-    target.replace(3 * 1024 * 1024, 5000, Noise(5000, 99));
+    target.replace(size_t{3} * 1024 * 1024, 5000, Noise(5000, 99));
     target += Noise(20000, 3);
 
     const auto cAlone = SaveTransfer::Encode(target);
@@ -151,7 +155,7 @@ TEST_CASE("A save encodes alone or against one the guest holds", "[save-transfer
     REQUIRE_FALSE(cAlone.empty());
     REQUIRE_FALSE(cDelta.empty());
     CHECK(cAlone.size() > target.size() / 2);
-    CHECK(cDelta.size() < 100 * 1024);
+    CHECK(cDelta.size() < size_t{100} * 1024);
 
     const auto cSize = static_cast<uint32_t>(target.size());
     CHECK(SaveTransfer::Decode(cAlone, {}, cSize) == target);

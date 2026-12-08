@@ -62,7 +62,7 @@ struct WeatherChange
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Id); }
     bool operator==(const WeatherChange&) const noexcept = default;
 
-    GameId Id{};
+    GameId Id;
 };
 } // namespace Payloads
 struct NotifyWeatherChange final : MessageOf<Payloads::WeatherChange, kNotifyWeatherChange> {};
@@ -75,7 +75,7 @@ struct WeatherRegion
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Region); }
     bool operator==(const WeatherRegion&) const noexcept = default;
 
-    GameId Region{};
+    GameId Region;
 };
 } // namespace Payloads
 struct WeatherRegionRequest final : MessageOf<Payloads::WeatherRegion, kWeatherRegionRequest> {};

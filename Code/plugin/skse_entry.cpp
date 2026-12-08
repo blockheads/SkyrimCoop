@@ -20,6 +20,8 @@
 #include <unordered_set>
 #include <vector>
 #include "PluginPaths.h"
+#include "Startup.h"
+#include <hotreload/Exports.h>
 #include "core/RunningGame.h"
 #include "RuntimeVersion.h"
 #include "CoSave.h"
@@ -32,6 +34,8 @@
     ((((major) & 0xFF) << 24) | (((minor) & 0xFF) << 16) | (((build) & 0xFFF) << 4) | ((sub) & 0xF))
 #define MAKE_EXE_VERSION(major, minor, build) MAKE_EXE_VERSION_EX(major, minor, build, 0)
 
+namespace
+{
 struct SKSEPluginVersionData
 {
     enum { kVersion = 1 };
@@ -52,6 +56,7 @@ struct SKSEPluginVersionData
     uint32_t compatibleVersions[16];
     uint32_t seVersionRequired;
 };
+} // namespace
 
 struct SKSEInterface
 {
@@ -63,7 +68,10 @@ struct SKSEInterface
     uint32_t (*GetPluginHandle)(); // only while SKSE loads its plugins
 };
 
-static HINSTANCE s_dllInstance = nullptr;
+namespace
+{
+HINSTANCE s_dllInstance = nullptr;
+} // namespace
 
 extern "C" __declspec(dllexport)
 const SKSEPluginVersionData SKSEPlugin_Version = {
@@ -78,26 +86,29 @@ const SKSEPluginVersionData SKSEPlugin_Version = {
     0,
 };
 
-extern void InitPlugin(const std::filesystem::path& acGamePath, const std::string& aExeVersion);
-extern void StartPlugin();
 
+namespace
+{
 // The resident hot-reload loader (Code/loader) loads a copy of this DLL from elsewhere and tells it
 // where the SKSE plugin directory is.
-static std::filesystem::path s_pluginDirectory;
+std::filesystem::path s_pluginDirectory;
+} // namespace
 
 #if COOP_TEST_HARNESS
 // The hot reload loader (Code/hotreload/Loader.cpp) runs the client from a copy outside Plugins.
-extern "C" __declspec(dllexport) void SkyrimCoop_SetPluginDirectory(const wchar_t* apDirectory)
+extern "C" void SkyrimCoop_SetPluginDirectory(const wchar_t* apDirectory)
 {
     s_pluginDirectory = apDirectory;
 }
 #endif
 
+namespace
+{
 // abort() fast-fails, which ends the process before any exception handler (ours or the hot reload
 // loader's) runs; std::terminate ends in abort(). Both leave a stack in logs/SkyrimCoopAbort*.log.
-static std::filesystem::path s_abortLogPath;
+std::filesystem::path s_abortLogPath;
 
-static void LogAbort(const char* apReason)
+void LogAbort(const char* apReason)
 {
     void* frames[48];
     const int cCount = CrashHandler::CaptureStack(frames, 48, 1);
@@ -119,7 +130,7 @@ static void LogAbort(const char* apReason)
     fclose(pFile);
 }
 
-static void InstallAbortLogging(const std::filesystem::path& acPluginDirectory)
+void InstallAbortLogging(const std::filesystem::path& acPluginDirectory)
 {
     s_abortLogPath = acPluginDirectory / "logs" / ("SkyrimCoopAbort" + PluginPaths::InstanceSuffix() + ".log");
     _set_abort_behavior(0, _CALL_REPORTFAULT); // Raise SIGABRT instead of fast-failing.
@@ -129,9 +140,9 @@ static void InstallAbortLogging(const std::filesystem::path& acPluginDirectory)
         std::_Exit(3);
     });
 }
+} // namespace
 
-extern "C" __declspec(dllexport)
-bool SKSEPlugin_Load(const SKSEInterface* apSkse)
+extern "C" bool SKSEPlugin_Load(const SKSEInterface* apSkse)
 {
     if (!apSkse)
         return false;
@@ -152,7 +163,7 @@ bool SKSEPlugin_Load(const SKSEInterface* apSkse)
         pluginDirectory = std::filesystem::path(dllPath).parent_path();
     }
     InstallAbortLogging(pluginDirectory);
-    std::filesystem::path gamePath = pluginDirectory.parent_path().parent_path().parent_path();
+    const std::filesystem::path gamePath = pluginDirectory.parent_path().parent_path().parent_path();
     PluginPaths::SetDirectory(pluginDirectory);
     RunningGame::SetVersions(apSkse->runtimeVersion, apSkse->skseVersion);
     RunningGame::SetScriptExtender(reinterpret_cast<const void*>(apSkse->QueryInterface));
@@ -183,6 +194,7 @@ bool SKSEPlugin_Load(const SKSEInterface* apSkse)
     return true;
 }
 
+// NOLINTNEXTLINE(misc-use-internal-linkage): the CRT calls it (clang-cl gives it C linkage)
 BOOL WINAPI DllMain(HINSTANCE aInstance, DWORD aReason, LPVOID apReserved)
 {
     (void)apReserved;

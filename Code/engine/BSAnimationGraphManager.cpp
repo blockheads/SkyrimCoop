@@ -30,7 +30,7 @@ std::map<uint32_t, std::string> BSAnimationGraphManager::DumpAnimationVariables(
                         const auto variableIndex = pBucket->value;
                         if (pVariableSet->size > static_cast<uint32_t>(variableIndex))
                         {
-                            variables[variableIndex] = pBucket->key.AsAscii();
+                            variables[static_cast<uint32_t>(variableIndex)] = pBucket->key.AsAscii();
                         }
 
                         pBucket = pBucket->next;
@@ -41,7 +41,7 @@ std::map<uint32_t, std::string> BSAnimationGraphManager::DumpAnimationVariables(
                 {
                     for (auto& [id, name] : variables)
                     {
-                        std::cout << "k" << name << " = " << id << "," << std::endl;
+                        std::cout << "k" << name << " = " << id << "," << '\n';
                     }
                 }
             }

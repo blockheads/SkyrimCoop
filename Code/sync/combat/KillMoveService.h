@@ -20,6 +20,7 @@ struct KillMoveService
 {
     KillMoveService(World& aWorld, entt::dispatcher& aDispatcher, IActorBridge& aActorBridge) noexcept;
 
+    ~KillMoveService() noexcept = default;
     NO_COPY_MOVE(KillMoveService);
 
 private:

@@ -5,6 +5,7 @@
 #include <optional>
 #include <type_traits>
 #include <variant>
+#include <utility>
 
 // Script values between this game and the session, with no engine types (ScriptValues.cpp): a form an actor's session
 // id, else its GameId (FormIds.h); back, none for a form not in this game (IFormBridge::FormExists).
@@ -18,7 +19,7 @@ std::optional<ScriptValueOf<TTo>> MapForm(const ScriptValueOf<TFrom>& acValue, T
         [&aToForm]<class T>(const T& acAlternative) -> std::optional<ScriptValueOf<TTo>> {
             if constexpr (std::is_same_v<T, TFrom>)
             {
-                if (auto form = aToForm(acAlternative))
+                if (auto form = std::forward<TToForm>(aToForm)(acAlternative))
                     return ScriptValueOf<TTo>{std::in_place_type<TTo>, *form};
                 return std::nullopt;
             }

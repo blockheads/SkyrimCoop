@@ -4,6 +4,7 @@
 #include <optional>
 #include "ConnectionQuality.h"
 #include <memory>
+#include <span>
 #include <vector>
 #include "ENetInterface.h"
 #include "Link.h"
@@ -14,7 +15,7 @@ namespace Net
     struct Packet;
     struct Client
     {
-        enum EDisconnectReason
+        enum EDisconnectReason : uint8_t
         {
             kTimeout,
             kLocalProblem,
@@ -39,8 +40,8 @@ namespace Net
         Client(const Client&) = delete;
         Client& operator=(const Client&) = delete;
 
-        Client(Client&&) noexcept;
-        Client& operator=(Client&&) noexcept;
+        Client(Client&&) = delete;
+        Client& operator=(Client&&) = delete;
 
         bool Connect(const std::string& acEndpoint) noexcept;
         // A connection under way: a second connect is refused (logged).
@@ -49,7 +50,7 @@ namespace Net
 
         void Update() noexcept;
 
-        virtual void OnConsume(const void* apData, uint32_t aSize) = 0;
+        virtual void OnConsume(std::span<const uint8_t> aBytes) = 0;
         virtual void OnConnected() = 0;
         virtual void OnDisconnected(EDisconnectReason aReason) = 0;
         virtual void OnUpdate() = 0;
@@ -65,10 +66,12 @@ namespace Net
 
     private:
 
-        void HandleMessage(const void* apData, uint32_t aSize) noexcept;
-        void HandleServerTime(const void* apData, uint32_t aSize) noexcept;
-        void HandleCompressedPayload(const void* apData, uint32_t aSize) noexcept;
+        void HandleMessage(std::span<const uint8_t> aBytes) noexcept;
+        void HandleServerTime(std::span<const uint8_t> aBytes) noexcept;
+        void HandleCompressedPayload(std::span<const uint8_t> aBytes) noexcept;
         // Ends left connections' disconnects at once, the oldest first, until aKeep remain.
+        // Close's leave without telling the game: whether there was a connection.
+        bool Abort() noexcept;
         void DropLeaving(size_t aKeep = 0) noexcept;
 
         // Enet peers: one connection, the rest left ones finishing their disconnect.

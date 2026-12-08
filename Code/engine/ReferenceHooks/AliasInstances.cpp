@@ -7,16 +7,17 @@
 #include <ExtraData/AliasArrayWalks.h>
 #include <ExtraData/ExtraAliasInstanceArray.h>
 #include <ExtraData/ExtraDataList.h>
+#include <Functions/References.h>
 
 namespace
 {
 thread_local AliasArrayWalks<ExtraDataList> s_walks;
 
 // ExtraAliasInstanceArray::FinishLoadGame (12728): clears each alias whose quest no longer holds the reference.
-Hooks::Trampoline<void(ExtraAliasInstanceArray*, void* apReference)> RealFinishLoadGame;
+Hooks::TrampolineOf<12728> RealFinishLoadGame;
 
 // ExtraDataList::RemoveAliasInstance (12047): 12719 on the list's array, then frees the array if emptied.
-Hooks::Trampoline<void(ExtraDataList*, void* apAlias)> RealRemoveAliasInstance;
+Hooks::TrampolineOf<12047> RealRemoveAliasInstance;
 
 bool SaveLoading() noexcept
 {
@@ -31,7 +32,7 @@ void HookFinishLoadGame(ExtraAliasInstanceArray* apArray, void* apReference)
     // The removal 12047 skipped, as it makes it: under the list's lock, unless a save is loading.
     for (ExtraDataList* pList : s_walks.End())
     {
-        BSWriteLockGuard _(pList->lock);
+        const BSWriteLockGuard _(pList->lock);
         const auto* pLeft = static_cast<const ExtraAliasInstanceArray*>(pList->GetByType(ExtraDataType::AliasInstanceArray));
         if (pLeft && !pLeft->aliases.length && !SaveLoading())
             pList->RemoveByType(ExtraDataType::AliasInstanceArray);
@@ -42,9 +43,8 @@ void HookRemoveAliasInstance(ExtraDataList* apList, void* apAlias)
 {
     if (!apList || !s_walks.Defers(apList))
         return RealRemoveAliasInstance(apList, apAlias);
-    using TRemoveFromArray = void(ExtraAliasInstanceArray*, void*);
-    POINTER_SKYRIMSE(TRemoveFromArray, s_removeFromArray, 12719);
-    BSWriteLockGuard _(apList->lock);
+    ENGINE_FUNCTION(s_removeFromArray, 12719);
+    const BSWriteLockGuard _(apList->lock);
     if (auto* pArray = static_cast<ExtraAliasInstanceArray*>(apList->GetByType(ExtraDataType::AliasInstanceArray)))
         s_removeFromArray(pArray, apAlias);
 }

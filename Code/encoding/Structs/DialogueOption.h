@@ -15,12 +15,12 @@ struct DialogueOption
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Topic, Info, Quest, Text, Wire::List(Players, kMaxPartyPlayers)); }
 
 
-    GameId Topic{};
-    GameId Info{}; // the info said when picked
-    GameId Quest{};
-    std::string Text{};
+    GameId Topic;
+    GameId Info; // the info said when picked
+    GameId Quest;
+    std::string Text;
     // The merged list's: the players whose own list has it (none: everyone in the conversation).
-    std::vector<uint32_t> Players{};
+    std::vector<uint32_t> Players;
 };
 
 using DialogueOptions = std::vector<DialogueOption>;
@@ -32,6 +32,6 @@ struct PlayerDialogueOptions
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(PlayerId, Wire::List(Options, DialogueOption::kMaxOptions)); }
 
     uint32_t PlayerId{};
-    DialogueOptions Options{};
+    DialogueOptions Options;
 };
 

@@ -9,27 +9,27 @@ struct FakeAnimationBody final : IAnimationBody
 {
     explicit FakeAnimationBody(FakeEngine& aEngine) noexcept : Engine(aEngine) {}
 
-    bool Exists(uint32_t aFormId) const noexcept override { return Engine.ActorExists(aFormId); }
-    bool IsDead(uint32_t aFormId) const noexcept override { return Engine.Actors.at(aFormId).Dead; }
-    bool IsCopy(uint32_t aFormId) const noexcept override { return Engine.Actors.at(aFormId).Copy; }
-    bool IsPlayer(uint32_t aFormId) const noexcept override { return Engine.Actors.at(aFormId).Player; }
-    bool IsMount(uint32_t aFormId) const noexcept override { return Engine.IsActorMount(aFormId); }
-    bool InKillMove(uint32_t aFormId) const noexcept override { return Engine.Actors.at(aFormId).InKillMove; }
-    bool InPairClip(uint32_t aFormId) const noexcept override { return Engine.Actors.at(aFormId).InPairClip; }
+    [[nodiscard]] bool Exists(uint32_t aFormId) const noexcept override { return Engine.ActorExists(aFormId); }
+    [[nodiscard]] bool IsDead(uint32_t aFormId) const noexcept override { return Engine.Actors.at(aFormId).Dead; }
+    [[nodiscard]] bool IsCopy(uint32_t aFormId) const noexcept override { return Engine.Actors.at(aFormId).Copy; }
+    [[nodiscard]] bool IsPlayer(uint32_t aFormId) const noexcept override { return Engine.Actors.at(aFormId).Player; }
+    [[nodiscard]] bool IsMount(uint32_t aFormId) const noexcept override { return Engine.IsActorMount(aFormId); }
+    [[nodiscard]] bool InKillMove(uint32_t aFormId) const noexcept override { return Engine.Actors.at(aFormId).InKillMove; }
+    [[nodiscard]] bool InPairClip(uint32_t aFormId) const noexcept override { return Engine.Actors.at(aFormId).InPairClip; }
     // HoldDeathActions: a test's lever, the copy's replay held back.
-    bool GraphReady(uint32_t aFormId) const noexcept override { return Engine.IsAnimationGraphReady(aFormId) && !Engine.HoldDeathActions; }
-    uint8_t KnockState(uint32_t aFormId) const noexcept override { return Engine.KnockStateOf(aFormId); }
-    State StateOf(uint32_t aFormId) const noexcept override { return {Engine.Actors.at(aFormId).State1, Engine.Actors.at(aFormId).State2}; }
-    float Direction(uint32_t) const noexcept override { return 0.f; }
-    Action KindOf(uint32_t aActionId) const noexcept override
+    [[nodiscard]] bool GraphReady(uint32_t aFormId) const noexcept override { return Engine.IsAnimationGraphReady(aFormId) && !Engine.HoldDeathActions; }
+    [[nodiscard]] uint8_t KnockState(uint32_t aFormId) const noexcept override { return Engine.KnockStateOf(aFormId); }
+    [[nodiscard]] State StateOf(uint32_t aFormId) const noexcept override { return {Engine.Actors.at(aFormId).State1, Engine.Actors.at(aFormId).State2}; }
+    [[nodiscard]] float Direction(uint32_t) const noexcept override { return 0.f; }
+    [[nodiscard]] Action KindOf(uint32_t aActionId) const noexcept override
     {
         return aActionId == FakeEngine::kActionGetUp ? Action::kGetUp : aActionId == FakeEngine::kActionRagdoll ? Action::kRagdoll : Action::kOther;
     }
 
     AnimationReplayStep& Step(uint32_t aFormId) noexcept override { return Engine.Actors.at(aFormId).Replay; }
     uint8_t& PairStops(uint32_t aFormId) noexcept override { return Engine.Actors.at(aFormId).PairStops; }
-    uint32_t ClashPartner(uint32_t aFormId) const noexcept override { return Engine.Actors.at(aFormId).ClashPartner; }
-    uint64_t PoseHeldUntil(uint32_t aFormId) const noexcept override { return Engine.Actors.at(aFormId).PoseHeldUntil; }
+    [[nodiscard]] uint32_t ClashPartner(uint32_t aFormId) const noexcept override { return Engine.Actors.at(aFormId).ClashPartner; }
+    [[nodiscard]] uint64_t PoseHeldUntil(uint32_t aFormId) const noexcept override { return Engine.Actors.at(aFormId).PoseHeldUntil; }
 
     void DriveGraph(uint32_t) noexcept override {}
     void SetState(uint32_t aFormId, State aState) noexcept override

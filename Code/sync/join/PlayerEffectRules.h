@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <utility>
 
 namespace PlayerEffectRules
 {
@@ -21,8 +22,8 @@ constexpr bool ShouldCarryTimedEffect(uint32_t aArchetype, uint32_t aCastType, u
 template <class TCast, class TIsStuck, class TFinish>
 void CastAndFinishIfStuck(TCast&& aCast, TIsStuck&& aIsStuck, TFinish&& aFinish) noexcept
 {
-    aCast();
-    if (aIsStuck())
-        aFinish();
+    std::forward<TCast>(aCast)();
+    if (std::forward<TIsStuck>(aIsStuck)())
+        std::forward<TFinish>(aFinish)();
 }
 } // namespace PlayerEffectRules

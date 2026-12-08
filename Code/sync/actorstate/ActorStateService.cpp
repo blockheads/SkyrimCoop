@@ -88,7 +88,7 @@ void ActorStateService::OnUpdate(const UpdateEvent& acEvent) noexcept
     if (!m_transport.IsConnected())
         return;
 
-    auto view = m_world.view<FormIdComponent, LocalComponent>();
+    const auto view = m_world.view<FormIdComponent, LocalComponent>();
     for (const auto cEntity : view)
     {
         const uint32_t cFormId = view.get<FormIdComponent>(cEntity).Id;
@@ -103,10 +103,14 @@ void ActorStateService::OnUpdate(const UpdateEvent& acEvent) noexcept
         m_records.Declare(cId, RecordKind::kActorState, Wire::ToBytes(cPart));
     }
     for (const auto cEntity : view)
-        if (const uint32_t cFormId = view.get<FormIdComponent>(cEntity).Id; m_actorBridge.ActorExists(cFormId))
-            if (DeclareIfChanged(view.get<LocalComponent>(cEntity).Id, RecordKind::kName, m_actorBridge.GetActorDisplayName(cFormId)) &&
-                m_world.all_of<PlayerComponent>(cEntity) && !m_actorBridge.IsActorCopy(cFormId))
-                m_world.GetDispatcher().trigger(PlayerRenamedEvent{});
+    {
+        const uint32_t cFormId = view.get<FormIdComponent>(cEntity).Id;
+        if (!m_actorBridge.ActorExists(cFormId))
+            continue;
+        if (DeclareIfChanged(view.get<LocalComponent>(cEntity).Id, RecordKind::kName, m_actorBridge.GetActorDisplayName(cFormId)) &&
+            m_world.all_of<PlayerComponent>(cEntity) && !m_actorBridge.IsActorCopy(cFormId))
+            m_world.GetDispatcher().trigger(PlayerRenamedEvent{});
+    }
 
     for (auto& [cId, since] : m_handsTried)
         since += acEvent.Delta;

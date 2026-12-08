@@ -19,10 +19,11 @@ struct Hit
 // Cast returns no value when the query could not run; an unblocked ray is a completed query. aSlot turns the first
 // bearing by 120 degrees a slot, so players placed beside one anchor at once start apart.
 template <class Cast>
+// NOLINTNEXTLINE(cppcoreguidelines-missing-std-forward): called more than once, so never forwarded
 std::optional<glm::vec3> Beside(const glm::vec3& acAnchor, Cast&& aCast, uint32_t aSlot = 0)
 {
     constexpr float cPi = 3.14159265358979323846f;
-    for (int step = 0; step < 18; ++step)
+    for (uint32_t step = 0; step < 18; ++step)
     {
         const float cAngle = (90.f + 20.f * static_cast<float>((step + 6 * aSlot) % 18)) * cPi / 180.f;
         const glm::vec3 cOffset(std::sin(cAngle) * 120.f, std::cos(cAngle) * 120.f, 0.f);
@@ -38,10 +39,10 @@ std::optional<glm::vec3> Beside(const glm::vec3& acAnchor, Cast&& aCast, uint32_
             return cHit && !cHit->Blocked;
         };
         clear = cClear(cFeet + glm::vec3(0.f, 0.f, 15.f), cFeet + glm::vec3(0.f, 0.f, 140.f));
-        for (float height : {30.f, 90.f})
+        for (const float height : {30.f, 90.f})
             for (int around = 0; clear && around < 8; ++around)
             {
-                const float cRay = around * cPi / 4.f;
+                const float cRay = static_cast<float>(around) * cPi / 4.f;
                 const glm::vec3 cStart = cFeet + glm::vec3(0.f, 0.f, height);
                 clear = cClear(cStart, cStart + glm::vec3(std::sin(cRay) * 35.f, std::cos(cRay) * 35.f, 0.f));
             }

@@ -21,6 +21,8 @@
 #include <ExtraData/ExtraObjectHealth.h>
 #include <Components/BGSDestructibleObjectForm.h>
 #include <ExtraData/ExtraTeleport.h>
+#include <Functions/Forms.h>
+#include <Functions/References.h>
 
 namespace ReferenceStates
 {
@@ -33,7 +35,7 @@ constexpr uint32_t kDestroyedFlag = 0x800000;
 
 bool ReadEnabled(const TESObjectREFR& acObject, uint32_t, ObjectChange& aChange) noexcept
 {
-    aChange.Value = EnabledRow::Pack({.Enabled = !acObject.IsDisabled(), .Deleted = acObject.IsDeleted(), .Destroyed = (acObject.flags & kDestroyedFlag) != 0});
+    aChange.Value = EnabledRow::Pack({.Enabled = !acObject.IsDisabled(), .Deleted = acObject.IsDeleted(), .Destroyed = (acObject.formFlags & kDestroyedFlag) != 0});
     return true;
 }
 
@@ -41,10 +43,9 @@ bool ReadEnabled(const TESObjectREFR& acObject, uint32_t, ObjectChange& aChange)
 bool ApplyEnabled(TESObjectREFR& aObject, const ObjectChange& acChange) noexcept
 {
     const EnabledRow::State cState = EnabledRow::Unpack(acChange.Value);
-    if (cState.Destroyed != ((aObject.flags & kDestroyedFlag) != 0))
+    if (cState.Destroyed != ((aObject.formFlags & kDestroyedFlag) != 0))
     {
-        using TSetDestroyed = bool(TESForm*, bool);
-        POINTER_SKYRIMSE(TSetDestroyed, s_setDestroyed, 14649);
+        ENGINE_FUNCTION(s_setDestroyed, 14649);
         s_setDestroyed.Get()(&aObject, cState.Destroyed);
     }
     if (cState.Deleted)
@@ -107,7 +108,7 @@ constexpr uint32_t kHarvestedFlag = 0x2000;
 
 bool ReadHarvested(const TESObjectREFR& acObject, uint32_t, ObjectChange& aChange) noexcept
 {
-    aChange.Value = (acObject.flags & kHarvestedFlag) != 0;
+    aChange.Value = (acObject.formFlags & kHarvestedFlag) != 0;
     return true;
 }
 
@@ -115,10 +116,8 @@ bool ReadHarvested(const TESObjectREFR& acObject, uint32_t, ObjectChange& aChang
 // Load3D calls for one loading later).
 bool ApplyHarvested(TESObjectREFR& aObject, const ObjectChange& acChange) noexcept
 {
-    using TSetHarvested = void(TESObjectREFR*, bool);
-    POINTER_SKYRIMSE(TSetHarvested, s_setHarvested, 14647);
-    using TUpdateModel = void(TESObjectREFR*, NiAVObject*);
-    POINTER_SKYRIMSE(TUpdateModel, s_updateModel, 14865);
+    ENGINE_FUNCTION(s_setHarvested, 14647);
+    ENGINE_FUNCTION(s_updateModel, 14865);
     s_setHarvested.Get()(&aObject, acChange.Value != 0);
     aObject.MarkChanged(TESObjectREFR::CHANGE_OBJECT_EMPTY);
     if (NiAVObject* p3D = aObject.GetNiNode())
@@ -283,12 +282,11 @@ constexpr uint32_t kDestructibleFlag = 0x1000000;
 
 std::optional<float> DestructionHealth(const TESObjectREFR& acObject) noexcept
 {
-    if (!(acObject.flags & kDestructibleFlag) || !acObject.baseForm)
+    if (!(acObject.formFlags & kDestructibleFlag) || !acObject.baseForm)
         return std::nullopt;
     if (const auto* pHealth = static_cast<const ExtraObjectHealth*>(acObject.extraData.GetByType(ExtraDataType::ObjectHealth)))
         return pHealth->health;
-    using TGetDestructible = BGSDestructibleObjectForm*(TESForm*);
-    POINTER_SKYRIMSE(TGetDestructible, s_getDestructible, 14152);
+    ENGINE_FUNCTION(s_getDestructible, 14152);
     const BGSDestructibleObjectForm* pForm = s_getDestructible.Get()(acObject.baseForm);
     return pForm && pForm->data ? std::optional(static_cast<float>(pForm->data->health)) : std::nullopt;
 }
@@ -332,15 +330,13 @@ bool ApplyDestruction(TESObjectREFR& aObject, const ObjectChange& acChange) noex
         return true;
     if (cTarget > *here)
     {
-        using TClearDestruction = void(TESObjectREFR*);
-        POINTER_SKYRIMSE(TClearDestruction, s_clearDestruction, 14181);
+        ENGINE_FUNCTION(s_clearDestruction, 14181);
         s_clearDestruction.Get()(&aObject);
         here = DestructionHealth(aObject);
         if (!here || cTarget >= *here)
             return true;
     }
-    using TDamageObject = void(TESObjectREFR*, float, bool);
-    POINTER_SKYRIMSE(TDamageObject, s_damageObject, 19526);
+    ENGINE_FUNCTION(s_damageObject, 19526);
     constexpr int cMaxStages = 127; // DestructibleObjectData::numStages is an int8
     for (int i = 0; i < cMaxStages && here && cTarget < *here; ++i)
     {
@@ -415,7 +411,7 @@ uint32_t RecordedRows(const TESObjectREFR& acObject) noexcept
         return 0;
     uint32_t flags = pSaveLoad->ChangeFlags(acObject, RowFlags() | cHavokMove);
     // Game-only extra data is a row only for a destructible (its health).
-    if (!(acObject.flags & kDestructibleFlag))
+    if (!(acObject.formFlags & kDestructibleFlag))
         flags &= ~TESObjectREFR::CHANGE_REFR_EXTRA_GAME_ONLY;
     return (flags & ~cHavokMove) | (flags & cHavokMove ? TESObjectREFR::CHANGE_REFR_MOVE : 0);
 }
@@ -524,7 +520,7 @@ void ApplyDeferred(TESObjectREFR& aObject) noexcept
     }
     if (destruction)
     {
-        ScopedHostChangeOverride _; // the host's row, not this game's damage: proposed nowhere
+        const ScopedHostChangeOverride _; // the host's row, not this game's damage: proposed nowhere
         (void)ApplyDestruction(aObject, {.Type = ObjectChange::Kind::kDestruction, .Value = *destruction});
     }
 }

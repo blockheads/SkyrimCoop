@@ -31,6 +31,7 @@ struct HostRecords
     // Registers its rule with aRouter.
     HostRecords(HostRouter& aRouter, const HostPlayers& acPlayers, const HostCharacters& acCharacters, const HostCharactersGame& acGame) noexcept;
 
+    ~HostRecords() noexcept = default;
     NO_COPY_MOVE(HostRecords);
 
     // A guest's character: kept when it is under the key that guest joined with.

@@ -63,7 +63,7 @@ struct TESForm : BaseFormComponent
         uint32_t unkC{};
     };
 
-    enum FormFlags
+    enum FormFlags : uint32_t
     {
         DELETED = 1 << 0x5,
         PERSISTENT = 1 << 0xA, // TESForm::IsPersistent (19593): a reference the engine keeps when its cell unloads
@@ -119,7 +119,7 @@ struct TESForm : BaseFormComponent
     virtual void sub_2C();
     virtual void sub_2D();
     // Actual function name is `GetTextForParsedSubTag`; passing an empty tag gets the full name of this form
-    virtual const char* GetName(const BSFixedString& acTag = {}) const noexcept;
+    [[nodiscard]] virtual const char* GetName(const BSFixedString& acTag = {}) const noexcept;
     virtual void CopyFrom(TESForm* apForm);
     virtual void sub_30();
     virtual void sub_31();
@@ -135,25 +135,25 @@ struct TESForm : BaseFormComponent
 
     // void CopyFromEx(TESForm* rhs);
     void SetSkipSaveFlag(bool aSet) noexcept;
-    uint32_t GetChangeFlags() const noexcept;
+    [[nodiscard]] uint32_t GetChangeFlags() const noexcept;
     // Its changes sit in a stored buffer (StoreChangesOnUnload): kept, though no live flag shows them.
-    bool HasStoredChanges() const noexcept;
+    [[nodiscard]] bool HasStoredChanges() const noexcept;
 
-    bool GetIgnoreFriendlyHit() const noexcept { return (flags & IGNORE_FRIENDLY_HITS) != 0; }
+    [[nodiscard]] bool GetIgnoreFriendlyHit() const noexcept { return (formFlags & IGNORE_FRIENDLY_HITS) != 0; }
     void SetIgnoreFriendlyHit(bool aSet) noexcept
     {
         if (aSet)
-            flags |= IGNORE_FRIENDLY_HITS;
+            formFlags |= IGNORE_FRIENDLY_HITS;
         else
-            flags &= ~IGNORE_FRIENDLY_HITS;
+            formFlags &= ~IGNORE_FRIENDLY_HITS;
     }
 
-    bool IsStillLoading() const noexcept { return (flags & STILL_LOADING) != 0; }
-    bool IsDisabled() const noexcept { return (flags & DISABLED) != 0; }
-    bool IsDeleted() const noexcept { return (flags & DELETED) != 0; }
-    void SetPersistent() noexcept { flags |= PERSISTENT; }
-    bool IsTemporary() const noexcept { return formID >= 0xFF000000; }
-    bool IsConsumable() const noexcept { return formType == FormType::Ingredient || formType == FormType::Alchemy; }
+    [[nodiscard]] bool IsStillLoading() const noexcept { return (formFlags & STILL_LOADING) != 0; }
+    [[nodiscard]] bool IsDisabled() const noexcept { return (formFlags & DISABLED) != 0; }
+    [[nodiscard]] bool IsDeleted() const noexcept { return (formFlags & DELETED) != 0; }
+    void SetPersistent() noexcept { formFlags |= PERSISTENT; }
+    [[nodiscard]] bool IsTemporary() const noexcept { return formID >= 0xFF000000; }
+    [[nodiscard]] bool IsConsumable() const noexcept { return formType == FormType::Ingredient || formType == FormType::Alchemy; }
 
     // The plugin that defines it (14621 with 0), null for a form made at run time.
     [[nodiscard]] const TESFile* GetDefiningFile() const noexcept
@@ -162,7 +162,7 @@ struct TESForm : BaseFormComponent
     }
 
     TESFileArray* sourceFiles; // 08 (TESFileContainer)
-    uint32_t flags;           // 10
+    uint32_t formFlags;           // 10
     uint32_t formID;          // 14
     uint16_t inGameFormFlags; // 18 (CommonLibSSE-NG InGameFormFlag)
     FormType formType;
@@ -171,7 +171,7 @@ struct TESForm : BaseFormComponent
 
 static_assert(sizeof(TESForm) == 0x20);
 static_assert(offsetof(TESForm, sourceFiles) == 0x08);
-static_assert(offsetof(TESForm, flags) == 0x10);
+static_assert(offsetof(TESForm, formFlags) == 0x10);
 static_assert(offsetof(TESForm, formID) == 0x14);
 static_assert(offsetof(TESForm, inGameFormFlags) == 0x18);
 static_assert(offsetof(TESForm, formType) == 0x1A);

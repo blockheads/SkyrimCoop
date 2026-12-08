@@ -85,7 +85,7 @@ inline bool Load(std::istream& aFile, const std::array<int, 4>& acVersion, Data&
         int32_t length{};
         if (!Read(aFile, length) || length <= 0 || length > 256)
             return false;
-        parsed.Module.resize(length);
+        parsed.Module.resize(static_cast<size_t>(length));
         if (!aFile.read(parsed.Module.data(), length) || !Read(aFile, pointerSize) || !Read(aFile, count))
             return false;
     }
@@ -113,12 +113,13 @@ inline bool Load(std::istream& aFile, const std::array<int, 4>& acVersion, Data&
             uint8_t kind{};
             if (!Read(aFile, kind) || !Delta(aFile, kind & 0xF, previousId, id)) return false;
             const bool scaled = (kind & 0x80) != 0;
-            if (!Delta(aFile, (kind >> 4) & 7, scaled ? previousOffset / pointerSize : previousOffset, offset))
+            const auto cPointerSize = static_cast<uint64_t>(pointerSize);
+            if (!Delta(aFile, (kind >> 4) & 7, scaled ? previousOffset / cPointerSize : previousOffset, offset))
                 return false;
             if (scaled)
             {
-                if (offset > std::numeric_limits<uint64_t>::max() / pointerSize) return false;
-                offset *= pointerSize;
+                if (offset > std::numeric_limits<uint64_t>::max() / cPointerSize) return false;
+                offset *= cPointerSize;
             }
         }
         if (offset && !parsed.Offsets.emplace(id, offset).second)

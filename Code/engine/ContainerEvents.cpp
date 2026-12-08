@@ -38,7 +38,7 @@ void Start() noexcept
 void Stop() noexcept
 {
     auto* pEvents = EventDispatcherManager::Get();
-    if (pEvents && s_users && --s_users == 0)
+    if (pEvents && ReleaseUser(s_users))
         pEvents->containerChangedEvent.UnRegisterSink(&s_sink);
 }
 } // namespace ContainerEvents

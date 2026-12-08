@@ -1,6 +1,7 @@
 #include <catch2/catch.hpp>
 
 #include <animation/HeldClipLoads.h>
+#include <bit>
 
 #include <set>
 #include <string>
@@ -34,9 +35,9 @@ struct Loader
     {
         return Held.Request(
             aFormId, [this](uint32_t aId) { return Gone.contains(aId); },
-            [](uint32_t aNumber) { return reinterpret_cast<void*>(uintptr_t(aNumber)); },
+            [](uint32_t aNumber) { return std::bit_cast<void*>(uintptr_t(aNumber)); },
             [&](auto& aHolder, void* apCallback) {
-                const auto cNumber = uint32_t(reinterpret_cast<uintptr_t>(apCallback));
+                const auto cNumber = uint32_t(std::bit_cast<uintptr_t>(apCallback));
                 Locks.push_back(&aHolder.LoadLock);
                 Numbers.push_back(cNumber);
                 if (aCallsBack)

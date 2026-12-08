@@ -14,19 +14,19 @@ namespace DrawnEffects
 {
 void Record(const void* apController, uint32_t aEffectId) noexcept
 {
-    const std::scoped_lock cLock(s_lock);
+    std::scoped_lock cLock(s_lock);
     s_effects[apController] = aEffectId;
 }
 
 void Forget(const void* apController) noexcept
 {
-    const std::scoped_lock cLock(s_lock);
+    std::scoped_lock cLock(s_lock);
     s_effects.erase(apController);
 }
 
 uint32_t Find(const void* apController) noexcept
 {
-    const std::scoped_lock cLock(s_lock);
+    std::scoped_lock cLock(s_lock);
     const auto it = s_effects.find(apController);
     return it != s_effects.end() ? it->second : 0;
 }

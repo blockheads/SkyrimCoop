@@ -143,11 +143,6 @@ void HostAuthority::DifficultyChanged(uint32_t aDifficulty) const noexcept
     m_session.OnDifficultyChange(aDifficulty);
 }
 
-void HostAuthority::Kick(uint32_t aPlayerId) noexcept
-{
-    m_players.Kick(aPlayerId);
-}
-
 void HostAuthority::ActorAnnounced(uint32_t aId, const RecordParts& acRecord) noexcept
 {
     m_records.Announced(aId, acRecord);

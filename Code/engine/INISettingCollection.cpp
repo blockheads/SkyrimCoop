@@ -10,7 +10,7 @@ INISettingCollection* INISettingCollection::Get() noexcept
 
 Setting* INISettingCollection::GetSetting(const char* acpName) noexcept
 {
-    Entry* pCurrent = &head;
+    const Entry* pCurrent = &head;
 
     while (pCurrent)
     {

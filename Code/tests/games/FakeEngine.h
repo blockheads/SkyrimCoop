@@ -1,6 +1,7 @@
 #pragma once
 
 #include <core/OwnedActor.h>
+#include <NoCopyMove.h>
 #include "FakeGraph.h"
 #include <span>
 #include <followers/State.h>
@@ -80,8 +81,7 @@ struct FakeLoadLock
 {
     FakeLoadLock();
     ~FakeLoadLock();
-    FakeLoadLock(const FakeLoadLock&) = delete;
-    FakeLoadLock& operator=(const FakeLoadLock&) = delete;
+    NO_COPY_MOVE(FakeLoadLock);
     void lock() noexcept {}
     void unlock() noexcept {}
     [[nodiscard]] static bool Live(uint64_t aId) noexcept;
@@ -542,7 +542,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         // A quest's alias holds it (a quest object, the host's game's alone): picked up, the engine's quest item.
         bool QuestObject = false;
         // The alias holding it, not a quest object (QuestObject above): it follows the item into the hands that pick it up.
-        std::optional<AliasStack> Alias{};
+        std::optional<AliasStack> Alias;
         // Its owner form (ExtraOwnership, an NPC base): a guest's player picking it up steals it (CrimeBridge).
         uint32_t Owner = 0;
     };
@@ -1010,6 +1010,10 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
                 ClipsLoaded = acOther.ClipsLoaded;
                 return *this;
             }
+            // Its atomic phase has no move: a move copies.
+            ReplayState(ReplayState&& aOther) noexcept { *this = std::as_const(aOther); }
+            ReplayState& operator=(ReplayState&& aOther) noexcept { return *this = std::as_const(aOther); }
+            ~ReplayState() = default;
         } Replay;
         ActionEvent LatestAnimation;
         ActionEvent PairHalf; // its half of the pair it last took (32803 knows its instance's halves)
@@ -1093,8 +1097,8 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     static constexpr uint32_t kPlayer = 0x14;
     // ActorState2 0x10: GetUpStartHandler (42879) sets it for a reanimation's get-up, FinishReanimate (38820) clears it.
     static constexpr uint32_t kGettingUpReanimated = 1u << 4;
-    mutable std::map<std::pair<uint32_t, int32_t>, uint32_t> ValueReads;
-    mutable std::map<std::pair<uint32_t, int32_t>, uint32_t> MaximumReads;
+    mutable std::map<std::pair<uint32_t, uint32_t>, uint32_t> ValueReads;
+    mutable std::map<std::pair<uint32_t, uint32_t>, uint32_t> MaximumReads;
     // A behaviour's transitions; a clip's own annotation can advance only this game's graph.
     std::map<std::pair<std::string, std::string>, std::string> GraphTransitions;
     std::map<uint32_t, uint32_t> RefusedAnimations;
@@ -1277,7 +1281,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     // Graphs restored from a point taken in a cross-blend: Skyrim crashes at their next update (59960, null blenders).
     uint32_t RestoredMidCrossBlend = 0;
     bool LoadGraphInternalState(uint32_t aFormId, const std::string& acState);
-    bool LoadActorGraphState(uint32_t aFormId, const std::string& aState) noexcept override;
+    bool LoadActorGraphState(uint32_t aFormId, const std::string& acState) noexcept override;
     // The state itself, without LoadState's cleared outputs: Havok's own restore (58373) takes it too.
     bool LoadGraphNodes(uint32_t aFormId, const std::string& acState) noexcept;
     // TESObjectREFR::LoadGraphStateFlags: a saved state's actor state words alone.
@@ -1393,15 +1397,15 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     // The calendar, run each frame as Calendar::Update does (a guest's is the host's, GuestEngine::SetCalendar), and
     // the weather (a guest's held to the host's, GuestEngine::HoldWeather).
     TimeModel Calendar;
-    GameId Weather{};
+    GameId Weather;
     bool WeatherHeld = false;
     // The sky (docs/re/systems/weather.md): each region's weather list and own weather, the player's weather region
     // (PlayerRegionState), the forced weather (Sky's override) and the one fading out.
     std::map<uint32_t, std::vector<GameId>> RegionLists;
     std::map<uint32_t, GameId> RegionWeather;
     uint32_t WeatherRegion = 0;
-    GameId ForcedWeather{};
-    GameId LastWeather{};
+    GameId ForcedWeather;
+    GameId LastWeather;
     uint32_t FadeFrames = 0;
     size_t WeatherCuts = 0;    // changes shown without a fade
     size_t WeatherChanges = 0; // changes shown, ever
@@ -1575,8 +1579,8 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
             Channels[{aActorFormId, aCastingSource}] = aSpellFormId;
     }
     void AddMagicTargetEffect(uint32_t aTargetFormId, uint32_t aCasterFormId, uint32_t aSpellFormId,
-                              uint32_t aEffectFormId, float aMagnitude, bool aIsDualCasting, bool aApplyHealPerkBonus,
-                              bool aApplyStaminaPerkBonus) noexcept override
+                              uint32_t aEffectFormId, float aMagnitude, bool aIsDualCasting, bool  /*aApplyHealPerkBonus*/,
+                              bool  /*aApplyStaminaPerkBonus*/) noexcept override
     {
         // The engine's own add check (34525) runs for a relayed effect too: its conditions decide.
         if (!EffectHolds(aEffectFormId, aIsDualCasting, aCasterFormId))
@@ -1745,7 +1749,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
             return cActor == Actors.end() ? 0 : std::ranges::count_if(cActor->second.Items.Entries, [](const auto& acEntry) { return acEntry.ContainsExtraData(); });
         };
         const auto cBefore = cLists();
-        aChange();
+        std::forward<Change>(aChange)();
         // The engine's fact, apart from our rule: the menu's target or merchant was aliased.
         const uint32_t cAliased = LootMenuOf ? LootMenuOf : ChestMenuOf ? ChestMenuOf : BarterMerchant;
         if (cAliased && aHolder == cAliased)
@@ -1832,11 +1836,11 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         glm::vec3 Origin{};
     };
     std::vector<Shot> Shots;
-    void LaunchProjectile(uint32_t aShooterFormId, uint32_t aCellFormId, float aOriginX, float aOriginY, float aOriginZ,
-                          uint32_t aProjectileBaseId, uint32_t aWeaponId, uint32_t aAmmoId, uint32_t aSpellId,
-                          uint32_t aCastingSource, float aZAngle, float aXAngle, float aYAngle, int32_t aArea,
-                          float aPower, float aScale, bool aAlwaysHit, bool aNoDamageOutsideCombat, bool aAutoAim,
-                          bool aDeferInit, bool aForceConeOfFire, bool aUnkBool1, bool aUnkBool2) noexcept override
+    void LaunchProjectile(uint32_t aShooterFormId, uint32_t  /*aCellFormId*/, float aOriginX, float aOriginY, float aOriginZ,
+                          uint32_t aProjectileBaseId, uint32_t  /*aWeaponId*/, uint32_t  /*aAmmoId*/, uint32_t aSpellId,
+                          uint32_t  /*aCastingSource*/, float  /*aZAngle*/, float  /*aXAngle*/, float  /*aYAngle*/, int32_t  /*aArea*/,
+                          float  /*aPower*/, float  /*aScale*/, bool  /*aAlwaysHit*/, bool  /*aNoDamageOutsideCombat*/, bool  /*aAutoAim*/,
+                          bool  /*aDeferInit*/, bool  /*aForceConeOfFire*/, bool  /*aUnkBool1*/, bool  /*aUnkBool2*/) noexcept override
     {
         // Projectile::Launch (44108) makes nothing without a projectile base.
         if (aProjectileBaseId)
@@ -1909,7 +1913,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
             return;
         // Membership follows the owner's group, the combat state its IsInCombat (CopyCombat::Next, Inactive). A group
         // starts on a target here (46873 needs one), else empty while its owner fights, unless it joins another copy's.
-        auto& actor = it->second;
+        const auto& actor = it->second;
         const bool cTargetHere = (acFields.TargetId && Actors.contains(acFields.TargetId)) ||
                                  std::ranges::any_of(acFields.GroupTargetIds, [&](uint32_t aId) { return Actors.contains(aId); });
         const bool cGroupHere = acFields.GroupKey && std::ranges::any_of(Actors, [&](const auto& acEntry) {
@@ -2206,7 +2210,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     void ResumeActorAnimation(uint32_t aFormId) noexcept override
     {
         MainLoopTasks::Queue([this, aFormId] {
-            if (auto it = Actors.find(aFormId); it != Actors.end() && !it->second.Dead)
+            if (const auto it = Actors.find(aFormId); it != Actors.end() && !it->second.Dead)
             {
                 it->second.GraphUpdating = true;
                 it->second.GraphState.clear();
@@ -2232,15 +2236,15 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     bool Demote(uint32_t aFormId, uint32_t aOwner);
     uint32_t UnloadSaveCrashes = 0; // saves of an unloading reference that read a null package (SavesOnUnload)
     void SetActorPlayerFaction(uint32_t aFormId) noexcept override;
-    bool ApplyRemoteMovement(uint32_t aFormId, const float aPosition[3], const float aRotation[3], float aDirection,
+    bool ApplyRemoteMovement(uint32_t aFormId, const std::array<float, 3>& aPosition, const std::array<float, 3>& aRotation, float aDirection,
                              CopyMove aMove) noexcept override;
-    float GetActorValue(uint32_t aFormId, int32_t aIndex) const noexcept override;
-    float GetActorPermanentValue(uint32_t aFormId, int32_t aIndex) const noexcept override;
-    float GetActorTemporaryValue(uint32_t aFormId, int32_t aIndex) const noexcept override;
-    float GetActorBaseValue(uint32_t aFormId, int32_t aIndex) const noexcept override;
-    void SetActorValue(uint32_t aFormId, int32_t aIndex, float aValue) noexcept override;
-    void ForceActorValue(uint32_t aFormId, int32_t aForceMode, int32_t aIndex, float aValue) noexcept override;
-    int32_t GetActorValueCount() const noexcept override { return 164; } // ActorValueInfo::kActorValueCount
+    float GetActorValue(uint32_t aFormId, uint32_t aIndex) const noexcept override;
+    float GetActorPermanentValue(uint32_t aFormId, uint32_t aIndex) const noexcept override;
+    float GetActorTemporaryValue(uint32_t aFormId, uint32_t aIndex) const noexcept override;
+    float GetActorBaseValue(uint32_t aFormId, uint32_t aIndex) const noexcept override;
+    void SetActorValue(uint32_t aFormId, uint32_t aIndex, float aValue) noexcept override;
+    void ForceActorValue(uint32_t aFormId, int32_t aForceMode, uint32_t aIndex, float aValue) noexcept override;
+    uint32_t GetActorValueCount() const noexcept override { return 164; } // ActorValueInfo::kActorValueCount
     bool IsActorDisabled(uint32_t aFormId) const noexcept override;
     bool IsActorStillLoading(uint32_t aFormId) const noexcept override;
     bool IsActorDeleted(uint32_t aFormId) const noexcept override;
@@ -2345,7 +2349,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         Reins[aMount] = kPlayer;
     }
     bool IsPlayerAlive() const noexcept override { return !Actors.at(kPlayer).Dead; }
-    float GetPlayerActorValue(int32_t aIndex) const noexcept override { return GetActorValue(kPlayer, aIndex); }
+    float GetPlayerActorValue(uint32_t aIndex) const noexcept override { return GetActorValue(kPlayer, aIndex); }
     uint32_t GetDifficulty() const noexcept override { return Difficulty; }
     void SetDifficulty(uint32_t aDifficulty) noexcept override { Difficulty = aDifficulty; }
     float GetGreetDistance() const noexcept override { return GreetDistance; }

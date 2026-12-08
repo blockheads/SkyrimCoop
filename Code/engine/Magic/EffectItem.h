@@ -13,15 +13,13 @@ struct EffectItemData
 
 struct EffectItem
 {
-    bool IsSummonEffect() const noexcept;
-    bool IsSlowEffect() const noexcept;
-    bool IsWerewolfEffect() const noexcept;
-    bool IsVampireLordEffect() const noexcept;
-    bool IsNightVisionEffect() const noexcept;
+    [[nodiscard]] bool IsSummonEffect() const noexcept;
+    [[nodiscard]] bool IsSlowEffect() const noexcept;
+    [[nodiscard]] bool IsNightVisionEffect() const noexcept;
 
-    EffectItemData data;
-    uint32_t padC;
-    EffectSetting* pEffectSetting;
-    float fRawCost;
+    EffectItemData data{};
+    uint32_t padC{};
+    EffectSetting* pEffectSetting{};
+    float fRawCost{};
     TESCondition Condition{};
 };

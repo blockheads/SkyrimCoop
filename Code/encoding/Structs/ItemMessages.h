@@ -92,7 +92,7 @@ namespace Payloads
 // Positive Item.Count takes from the container; negative stores in it. Actors use their session id.
 struct ContainerTransfer
 {
-    GameId Container{};
+    GameId Container;
     uint32_t ContainerActorId{};
     Inventory::Entry Item;
     bool Steal{};
@@ -134,7 +134,7 @@ struct ItemDropped
     bool operator==(const ItemDropped&) const noexcept = default;
 
     uint32_t Tag{};
-    GameId Object{};
+    GameId Object;
 };
 } // namespace Payloads
 struct NotifyItemDropped final : MessageOf<Payloads::ItemDropped, kNotifyItemDropped> {};
@@ -147,7 +147,7 @@ struct PickUpRequest
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Object, Tag); }
     bool operator==(const PickUpRequest&) const noexcept = default;
 
-    GameId Object{};
+    GameId Object;
     uint32_t Tag{};
 };
 } // namespace Payloads
@@ -161,7 +161,7 @@ struct PickUp
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Object, Tag, Item); }
     bool operator==(const PickUp&) const noexcept = default;
 
-    GameId Object{};
+    GameId Object;
     uint32_t Tag{};
     Inventory::Entry Item{};
 };

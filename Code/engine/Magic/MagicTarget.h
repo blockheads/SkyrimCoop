@@ -48,18 +48,18 @@ struct MagicTarget
         bool ShouldSync();
         bool IsForbiddenEffect(Actor* apTarget);
 
-        TESObjectREFR* pCaster; // any reference: a statue or a trap casts too (CommonLibSSE-NG)
-        MagicItem* pSpell;
-        EffectItem* pEffectItem;
-        TESBoundObject* pSource;
-        IPostCreationModification* pCallback;
-        ResultsCollector* pResultsCollector;
+        TESObjectREFR* pCaster{}; // any reference: a statue or a trap casts too (CommonLibSSE-NG)
+        MagicItem* pSpell{};
+        EffectItem* pEffectItem{};
+        TESBoundObject* pSource{};
+        IPostCreationModification* pCallback{};
+        ResultsCollector* pResultsCollector{};
         NiPoint3 ExplosionLocation;
-        float fMagnitude;
-        float fUnkFloat1; // seems to always be 1.0?
-        MagicSystem::CastingSource eCastingSource;
-        bool bAreaTarget;
-        bool bDualCast;
+        float fMagnitude{};
+        float fUnkFloat1{}; // seems to always be 1.0?
+        MagicSystem::CastingSource eCastingSource{};
+        bool bAreaTarget{};
+        bool bDualCast{};
     };
     static_assert(sizeof(AddTargetData) == 0x50);
     static_assert(offsetof(AddTargetData, eCastingSource) == 0x44);
@@ -68,10 +68,10 @@ struct MagicTarget
 
     Actor* GetTargetAsActor();
 
-    bool AddTarget(AddTargetData& arData, bool aHealPerkBonus, bool aApplyStaminaPerkBonus) noexcept;
+    bool AddTarget(AddTargetData& arData, bool aApplyHealPerkBonus, bool aApplyStaminaPerkBonus) noexcept;
     // this function actually adds the effect
     bool CheckAddEffect(AddTargetData& arData) noexcept;
 
-    void* unk04;
-    void* unk08;
+    void* unk04{};
+    void* unk08{};
 };

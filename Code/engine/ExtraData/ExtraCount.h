@@ -4,7 +4,7 @@
 
 struct ExtraCount : BSExtraData
 {
-    inline static constexpr auto eExtraData = ExtraDataType::Count;
+    static constexpr auto eExtraData = ExtraDataType::Count;
 
     int16_t count;
 };

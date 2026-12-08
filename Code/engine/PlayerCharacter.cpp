@@ -42,13 +42,19 @@
 #include <bit>
 #include <utility>
 #include <HookSwitch.h>
+#include <ScopedSet.h>
+#include <Functions/Actor.h>
+#include <Functions/Magic.h>
 
 
-static Hooks::Trampoline<char(PlayerCharacter*, TESObjectREFR* apObject, int32_t aCount, bool aUnk1, bool aUnk2)> RealPickUpObject;
-static Hooks::Trampoline<void(PlayerCharacter*, int32_t aSkill, float aExperience, TESForm* apAdvanceObject, uint32_t aAdvanceAction)> RealAddSkillExperience;
-static Hooks::Trampoline<void(PlayerCharacter*, NiPoint3* apPosition, TESForm* apWorldOrCell)> RealSetWaypoint;
-static Hooks::Trampoline<void(PlayerCharacter*)> RealRemoveWaypoint;
-static Hooks::Trampoline<void(PlayerCharacter*, int32_t aDifficulty)> RealSetDifficulty;
+namespace
+{
+Hooks::TrampolineOf<40533> RealPickUpObject;
+Hooks::TrampolineOf<40488> RealAddSkillExperience;
+Hooks::TrampolineOf<40535> RealSetWaypoint;
+Hooks::TrampolineOf<40536> RealRemoveWaypoint;
+Hooks::TrampolineOf<40563> RealSetDifficulty;
+} // namespace
 
 PlayerCharacter* PlayerCharacter::Get() noexcept
 {
@@ -67,19 +73,17 @@ const GameArray<TintMask*>& PlayerCharacter::GetTints() const noexcept
 
 bool PlayerCharacter::CenterOnCell(const char* acpEditorId, TESObjectCELL* apCell) noexcept
 {
-    using TCenterOnCell = bool(PlayerCharacter*, const char*, TESObjectCELL*);
-    POINTER_SKYRIMSE(TCenterOnCell, s_centerOnCell, 40437);
+    ENGINE_FUNCTION(s_centerOnCell, 40437);
     return s_centerOnCell(this, acpEditorId, apCell);
 }
 
 void PlayerCharacter::RebuildTintMasks() noexcept
 {
-    using TRebuildTintMasks = void(PlayerCharacter*);
-    POINTER_SKYRIMSE(TRebuildTintMasks, s_rebuildTintMasks, 40696);
+    ENGINE_FUNCTION(s_rebuildTintMasks, 40696);
     s_rebuildTintMasks(this);
 }
 
-void PlayerCharacter::SetDifficulty(const int32_t aDifficulty, bool aForceUpdate, bool aExpectGameDataLoaded) noexcept
+void PlayerCharacter::SetDifficulty(const int32_t aDifficulty, bool /*aForceUpdate*/, bool /*aExpectGameDataLoaded*/) noexcept
 {
     if (aDifficulty > 5 || aDifficulty < 0)
         return;
@@ -90,8 +94,7 @@ void PlayerCharacter::SetDifficulty(const int32_t aDifficulty, bool aForceUpdate
 
 void PlayerCharacter::SetAIDriven(bool aDriven) noexcept
 {
-    using TSetAIDriven = void(PlayerCharacter*, bool);
-    POINTER_SKYRIMSE(TSetAIDriven, s_setAiDriven, 40586);
+    ENGINE_FUNCTION(s_setAiDriven, 40586);
     s_setAiDriven.Get()(this, aDriven);
 }
 
@@ -109,8 +112,7 @@ void PlayerCharacter::Revive() noexcept
     if (MagicCaster* pCaster = GetMagicCaster(MagicSystem::INSTANT))
     {
         // MagicCaster's permanent cast (34402), as CastPermanentMagic casts the base's.
-        using TCastPermanent = void(MagicCaster*, SpellItem*, bool);
-        POINTER_SKYRIMSE(TCastPermanent, s_castPermanent, 34402);
+        ENGINE_FUNCTION(s_castPermanent, 34402);
         for (uint32_t i = 0; i < addedSpells.size; ++i)
             if (SpellItem* pSpell = addedSpells.Get(i))
                 s_castPermanent(pCaster, pSpell, true);
@@ -155,8 +157,8 @@ void PlayerCharacter::HoldDeathReload(bool aHold) noexcept
         s_saved = s_reloadTime->data;
         s_reloadTime->data = std::bit_cast<uint32_t>(1e9f);
     }
-    else
-        s_reloadTime->data = *std::exchange(s_saved, std::nullopt);
+    else if (const auto cSaved = std::exchange(s_saved, std::nullopt))
+        s_reloadTime->data = *cSaved;
 }
 
 void PlayerCharacter::PayCrimeGoldToAllFactions() noexcept
@@ -187,8 +189,10 @@ void PlayerCharacter::RemoveWaypoint() noexcept
     return RealRemoveWaypoint(this);
 }
 
-static std::function<bool(TESObjectREFR&)> s_pickUpGate;
-static thread_local bool t_pickUpGranted = false;
+namespace
+{
+std::function<bool(TESObjectREFR&)> s_pickUpGate;
+thread_local bool t_pickUpGranted = false;
 
 char HookPickUpObject(PlayerCharacter* apThis, TESObjectREFR* apObject, int32_t aCount, bool aUnk1, bool aUnk2)
 {
@@ -208,22 +212,23 @@ char HookPickUpObject(PlayerCharacter* apThis, TESObjectREFR* apObject, int32_t 
 
     if (apObject->GetExtraDataList() && !ScopedExtraDataOverride::IsOverriden())
     {
-        ScopedExtraDataOverride _;
+        const ScopedExtraDataOverride _;
         apThis->GetItemFromExtraData(item, apObject->GetExtraDataList());
     }
 
     // This is here so that objects that are picked up on both clients, aka non temps, are synced through activation sync.
     // The inventory change event should always be sent to the server, otherwise the server inventory won't be updated.
-    bool shouldUpdateClients = apObject->IsTemporary() && !ScopedActivateOverride::IsOverriden();
+    const bool shouldUpdateClients = apObject->IsTemporary() && !ScopedActivateOverride::IsOverriden();
 
     InventoryChangeEvent event(apThis->formID, std::move(item), false, shouldUpdateClients);
     event.AliasHeld = apObject->GetExtraDataList() && apObject->GetExtraDataList()->HeldForParty();
     World::Post(std::move(event));
 
-    ScopedInventoryOverride _;
+    const ScopedInventoryOverride _;
 
     return RealPickUpObject(apThis, apObject, aCount, aUnk1, aUnk2);
 }
+} // namespace
 
 void PlayerCharacter::SetPickUpGate(std::function<bool(TESObjectREFR&)> aGate) noexcept
 {
@@ -232,11 +237,12 @@ void PlayerCharacter::SetPickUpGate(std::function<bool(TESObjectREFR&)> aGate) n
 
 void PlayerCharacter::PickUpGranted(TESObjectREFR& aObject, int32_t aCount) noexcept
 {
-    t_pickUpGranted = true;
+    const ScopedSet cScope(t_pickUpGranted, true);
     HookPickUpObject(this, &aObject, aCount, false, true);
-    t_pickUpGranted = false;
 }
 
+namespace
+{
 // PlayerCharacter::AddSkillExperience (40488, CommonLibSSE-NG): the advance object is r9, action the fifth argument.
 void HookAddSkillExperience(PlayerCharacter* apThis, int32_t aSkill, float aExperience, TESForm* apAdvanceObject, uint32_t aAdvanceAction)
 {
@@ -262,7 +268,7 @@ void HookSetWaypoint(PlayerCharacter* apThis, NiPoint3* apPosition, TESForm* apW
 void HookRemoveWaypoint(PlayerCharacter* apThis)
 {
     static const BSFixedString s_mapMenu("MapMenu");
-    if (UI* pUI = UI::Get(); pUI && pUI->GetMenuOpen(s_mapMenu))
+    if (const UI* pUI = UI::Get(); pUI && pUI->GetMenuOpen(s_mapMenu))
         World::Post(RemoveWaypointEvent());
 
     return RealRemoveWaypoint(apThis);
@@ -276,8 +282,6 @@ void HookSetDifficulty(PlayerCharacter* apThis, int32_t aDifficulty)
     World::Post(DifficultyChangeEvent{static_cast<uint32_t>(*Settings::GetDifficulty())});
 }
 
-namespace
-{
 // The player's PositionPlayerEvent (CommonLibSSE; skymp's "positionPlayer"), sent by 40438 for every
 // travel: doors, fast travel, MoveTo, coc (docs/re/systems/player-travel.md).
 struct PositionPlayerEvent
@@ -308,10 +312,7 @@ struct PositionPlayerSink final : BSTEventSink<PositionPlayerEvent>
 
 PositionPlayerSink s_positionPlayerSink;
 bool s_positionPlayerRegistered = false;
-} // namespace
 
-namespace
-{
 // PlayerCharacter's BSTEventSource<PositionPlayerEvent> base: +0x388 on 1.6.1170, from the game's
 // RTTI (its base class descriptor's mdisp); CommonLibSSE's 0x380 is the SE layout.
 EventDispatcher<PositionPlayerEvent>* PositionPlayerSource() noexcept
@@ -346,12 +347,14 @@ void PlayerCharacter::StopTeleportEvents() noexcept
         pSource->UnRegisterSink(&s_positionPlayerSink);
 }
 
-static Hooks::Trampoline<uintptr_t(PlayerCharacter*)> RealProcessQueuedTravel;
-static uint64_t s_queuedTravel = 0;
-static std::atomic<uint64_t> s_announcedTravel = 0;
-static std::optional<PlayerTargetLocation> s_pendingTravel;
+namespace
+{
+Hooks::TrampolineOf<40438> RealProcessQueuedTravel;
+uint64_t s_queuedTravel = 0;
+std::atomic<uint64_t> s_announcedTravel = 0;
+std::optional<PlayerTargetLocation> s_pendingTravel;
 
-static uintptr_t HookProcessQueuedTravel(PlayerCharacter* apPlayer)
+uintptr_t HookProcessQueuedTravel(PlayerCharacter* apPlayer)
 {
     const auto& cTarget = apPlayer->queuedTarget;
     if (!cTarget.Valid || !World::Get().GetTransport().IsOnline())
@@ -389,8 +392,8 @@ static uintptr_t HookProcessQueuedTravel(PlayerCharacter* apPlayer)
     return RealProcessQueuedTravel(apPlayer);
 }
 
-static Hooks::Initializer s_playerCharacterHooks(
-    []()
+Hooks::Initializer s_playerCharacterHooks(
+    []
     {
         const HookGate cGate(__FILE__);
         // 40438 runs native travel on its original thread; its locks are not introduced by this wrapper.
@@ -402,11 +405,11 @@ static Hooks::Initializer s_playerCharacterHooks(
         HOOK_ID(40536, RealRemoveWaypoint, HookRemoveWaypoint);
         HOOK_ID(40563, RealSetDifficulty, HookSetDifficulty);
     });
+} // namespace
 
 void PlayerCharacter::StartedRiding(Actor* apMount) noexcept
 {
-    using TOnMountStarted = void(PlayerCharacter*, Actor** appMount);
-    POINTER_SKYRIMSE(TOnMountStarted, s_onMountStarted, 40725);
+    ENGINE_FUNCTION(s_onMountStarted, 40725);
     if (apMount)
         s_onMountStarted(this, &apMount);
 }

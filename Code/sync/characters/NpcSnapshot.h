@@ -26,7 +26,7 @@ inline bool KeepsResolvedBase(bool aTemporary, uint32_t aTemplateBase, uint32_t 
     return aOwnerBase && aTemporary && aTemplateBase == aOwnerBase;
 }
 
-enum class BaseApply
+enum class BaseApply : uint8_t
 {
     Keep,    // this game's resolved base already has the owner's face
     Relevel, // a leveled reference: built again from the owner's pick, still a temporary base

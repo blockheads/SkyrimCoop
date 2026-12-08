@@ -19,7 +19,7 @@ public:
     [[nodiscard]] uint64_t Now() const noexcept { return static_cast<uint64_t>(m_now.load(std::memory_order_relaxed)); }
 
 private:
-    std::atomic<double> m_now{};
+    std::atomic<double> m_now;
     bool m_started{};
 };
 

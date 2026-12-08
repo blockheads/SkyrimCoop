@@ -15,40 +15,40 @@ struct CombatTarget
         LOST = 0x2,
     };
 
-    uint32_t targetHandle;
-    int32_t detectLevel;
-    float stealthPoints;
-    float unk0C;
+    uint32_t targetHandle{};
+    int32_t detectLevel{};
+    float stealthPoints{};
+    float unk0C{};
     BGSWorldLocation lastKnownLoc;
     BGSWorldLocation unk28;
     BGSWorldLocation unk40;
     BGSWorldLocation searchLoc;
     BGSWorldLocation unk70;
-    float unk88;
-    float unk8C;
-    float lastKnownTimeStamp;
-    float unk94;
-    float unk98;
-    float unk9C;
-    uint32_t attackedMember;
-    uint16_t attackerCount;
-    FLAGS flags;
+    float unk88{};
+    float unk8C{};
+    float lastKnownTimeStamp{};
+    float unk94{};
+    float unk98{};
+    float unk9C{};
+    uint32_t attackedMember{};
+    uint16_t attackerCount{};
+    FLAGS flags{};
 };
 static_assert(sizeof(CombatTarget) == 0xA8);
 
 struct CombatMember
 {
     BSPointerHandle<Actor> hMember;
-    float groupStrengthUpdateTimer;
-    float threatValue;
+    float groupStrengthUpdateTimer{};
+    float threatValue{};
 };
 static_assert(sizeof(CombatMember) == 0x0C);
 
 struct CombatSearchLocation
 {
     BGSWorldLocation loc;
-    float timestamp;
-    float unk20;
+    float timestamp{};
+    float unk20{};
 };
 static_assert(sizeof(CombatSearchLocation) == 0x20);
 
@@ -56,9 +56,9 @@ struct CombatSearchDoor
 {
     BSPointerHandle<TESObjectREFR> hDoor;
     BSPointerHandle<TESObjectREFR> hLinkedDoor;
-    uint8_t unk08;
-    uint8_t unk09;
-    uint8_t unk0A;
+    uint8_t unk08{};
+    uint8_t unk09{};
+    uint8_t unk0A{};
 };
 static_assert(sizeof(CombatSearchDoor) == 0xC);
 

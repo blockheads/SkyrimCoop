@@ -5,6 +5,7 @@
 #include <VersionDb.h>
 #include <deque>
 #include <mutex>
+#include <Functions/Core.h>
 
 namespace TestHarness::HudMessages
 {
@@ -18,8 +19,7 @@ uint64_t s_shown{}; // every line since the game started: a cursor for "shown af
 
 
 // SendHUDMessage::ShowHUDMessage (52933): the text, a sound, and whether to queue it (Utils::ShowHudMessage).
-using TShowHudMessage = void(const char* acpText, const char* acpSound, bool aQueue);
-TShowHudMessage* RealShowHudMessage = nullptr;
+Hooks::TrampolineOf<52933> RealShowHudMessage;
 
 void HookShowHudMessage(const char* acpText, const char* acpSound, bool aQueue)
 {
@@ -33,7 +33,7 @@ void HookShowHudMessage(const char* acpText, const char* acpSound, bool aQueue)
     RealShowHudMessage(acpText, acpSound, aQueue);
 }
 
-Hooks::Initializer s_hudMessageHooks([]() { HOOK_ID(52933, &RealShowHudMessage, HookShowHudMessage); });
+Hooks::Initializer s_hudMessageHooks([] { HOOK_ID(52933, RealShowHudMessage, HookShowHudMessage); });
 } // namespace
 
 std::vector<std::string> Recent(uint64_t& aShown)

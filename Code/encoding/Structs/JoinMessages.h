@@ -17,16 +17,16 @@ namespace Payloads
 struct AuthenticationRequest
 {
     GameVersions Game{};
-    std::string Version{};
+    std::string Version;
     Mods UserMods{};
-    std::string Username{};
-    GameId WorldSpaceId{};
-    GameId CellId{};
+    std::string Username;
+    GameId WorldSpaceId;
+    GameId CellId;
     uint16_t Level{};
     TimeModel PlayerTime{};
     // The player's account (PlayerRecord::Account), and the character it joins as (PlayerRecord::CharacterId; none
     // while it picks).
-    std::string PlayerKey{};
+    std::string PlayerKey;
     uint64_t CharacterId{};
     // The host's gate, then its save (JoinService): no player yet.
     bool WantsWorld{};
@@ -80,7 +80,7 @@ struct AuthenticationResponse
     }
     bool operator==(const AuthenticationResponse&) const noexcept = default;
 
-    ResponseType Type;
+    ResponseType Type{};
     // The host's build and game: what a refused game differs from.
     std::string Version;
     GameVersions Game{};

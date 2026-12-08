@@ -22,12 +22,12 @@ namespace
 struct View
 {
     float At = 0.f;
-    float DegreesPerCount;
+    float DegreesPerCount{};
     int Frame = 0;
     void Turn(int32_t aCounts)
     {
         if (++Frame % 7 != 0)
-            At = std::fmod(At + aCounts * DegreesPerCount + 360.f, 360.f);
+            At = std::fmod(At + static_cast<float>(aCounts) * DegreesPerCount + 360.f, 360.f);
     }
 };
 } // namespace

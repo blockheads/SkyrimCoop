@@ -8,7 +8,7 @@ struct PlayerInputHandler
 {
     virtual ~PlayerInputHandler();
 
-    bool isEnabled;
+    bool isEnabled{};
 };
 
 struct PlayerControlsData

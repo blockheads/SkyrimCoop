@@ -18,11 +18,15 @@
 #include <BSGraphics/BSGraphicsRenderer.h>
 #include <Memory.h>
 #include <Ui/UiRenderer.h>
+#include <Functions/Core.h>
+#include <Functions/Graphics.h>
+#include <Functions/Misc.h>
 
+namespace
+{
 __declspec(noinline) NiTriBasedGeom* GetHeadTriBasedGeom(Actor* apActor, uint32_t aPartType)
 {
-    using TGetObjectByName = NiAVObject*(BSFaceGenNiNode*, const char**, char);
-    POINTER_SKYRIMSE(TGetObjectByName, GetObjectByName, 76207);
+    ENGINE_FUNCTION(GetObjectByName, 76207);
 
     BSFaceGenNiNode* pFaceNode = apActor->GetFaceGenNiNode();
     TESNPC* pActorBase = Cast<TESNPC>(apActor->baseForm);
@@ -49,14 +53,6 @@ __declspec(noinline) NiTriBasedGeom* GetHeadTriBasedGeom(Actor* apActor, uint32_
 
     return nullptr;
 }
-
-using TCreateResourceView = Ni2DBuffer*(BSGraphics::Renderer*, uint32_t, uint32_t);
-
-using TCreateTexture = NiRenderedTexture*(BSFixedString& aName);
-using TCreateTints = void(const GameArray<TintMask*>& acTints, NiRenderedTexture* apTexture);
-
-namespace
-{
 // The name our painted texture carries: a head built again has the base's FaceTint file instead (TESNPC::BuildHead 24731).
 constexpr std::string_view kPaintedName = "SkyrimCoop face tints";
 
@@ -102,15 +98,15 @@ FaceGenSystem::HeadRead FaceGenSystem::Read(Actor* apActor) noexcept
 
 bool FaceGenSystem::Paint(Actor* apActor, const Tints& acTints) noexcept
 {
-    POINTER_SKYRIMSE(TCreateTexture, CreateTexture, 70717);
-    POINTER_SKYRIMSE(TCreateResourceView, CreateResourceView, 77299);
-    POINTER_SKYRIMSE(TCreateTints, CreateTints, 27040);
+    ENGINE_FUNCTION(CreateTexture, 70717);
+    ENGINE_FUNCTION(CreateResourceView, 77299);
+    ENGINE_FUNCTION(CreateTints, 27040);
 
     BSMaskedShaderMaterial* pMaterial = GetFaceMaterial(apActor);
     if (!pMaterial)
         return false;
 
-    BSFixedString name(kPaintedName.data());
+    BSFixedString name(kPaintedName.data()); // NOLINT(misc-const-correctness,bugprone-suspicious-stringview-data-usage): a literal, taken by reference
     auto pTexture = CreateTexture(name);
     pTexture->buffer = CreateResourceView(BSGraphics::Renderer::Get(), 512, 512);
 
@@ -118,7 +114,7 @@ bool FaceGenSystem::Paint(Actor* apActor, const Tints& acTints) noexcept
 
     GameArray<TintMask*> tints;
     tints.capacity = tints.length = tintsEntries.size() & 0xFFFFFFFF;
-    tints.data = (TintMask**)Memory::Allocate(sizeof(TintMask*) * tints.length);
+    tints.data = static_cast<TintMask**>(Memory::Allocate(sizeof(TintMask*) * tints.length));
 
     for (auto i = 0u; i < tints.length; ++i)
     {

@@ -20,6 +20,7 @@ struct NotifyRemoveCharacter;
 struct PerkService
 {
     PerkService(entt::dispatcher& aDispatcher, TransportService& aTransport, IActorBridge& aBridge) noexcept;
+    ~PerkService() noexcept = default;
     NO_COPY_MOVE(PerkService);
 
   private:

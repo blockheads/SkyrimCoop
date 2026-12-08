@@ -8,6 +8,7 @@
 #include <Diagnostics/Perf.h>
 #include <tools/ReportPaths.h>
 #include <Diagnostics/Zip.h>
+#include <NoCopyMove.h>
 
 #include <zlib.h>
 
@@ -76,6 +77,7 @@ struct TempFolder
         std::filesystem::create_directories(Path);
     }
     ~TempFolder() { std::filesystem::remove_all(Path); }
+    NO_COPY_MOVE(TempFolder);
     std::filesystem::path Path;
 };
 
@@ -120,7 +122,7 @@ std::map<std::string, std::string> ReadZip(const std::filesystem::path& acZip)
 
 TEST_CASE("A zip holds each file as written", "[diagnostics]")
 {
-    TempFolder folder;
+    const TempFolder folder;
     WriteFile(folder.Path / "log.txt", std::string(10000, 'x') + "end");
     ZipWriter zip(folder.Path / "out.zip");
     REQUIRE(zip.IsOpen());
@@ -135,7 +137,7 @@ TEST_CASE("A zip holds each file as written", "[diagnostics]")
 
 TEST_CASE("An export takes the reports, logs, crash logs and dumps changed since the last", "[diagnostics]")
 {
-    TempFolder folder;
+    const TempFolder folder;
     const ExportSources cSources{folder.Path / "reports", folder.Path / "logs", folder.Path / "SKSE", folder.Path / "game"};
     WriteFile(cSources.Reports / "old" / "host-Lydia" / "note.txt", "old");
     WriteFile(cSources.PluginLogs / "tp_client.1.log", "rotated");
@@ -153,9 +155,10 @@ TEST_CASE("An export takes the reports, logs, crash logs and dumps changed since
         std::filesystem::last_write_time(cPath, cLater);
     }
 
-    auto files = ExportFiles(cSources, cSince);
+    const auto files = ExportFiles(cSources, cSince);
     std::vector<std::string> names;
-    for (const auto& cFile : files)
+    names.reserve(files.size());
+for (const auto& cFile : files)
         names.push_back(cFile.second);
     std::sort(names.begin(), names.end());
     CHECK(names == std::vector<std::string>{"crash/crash-2026-10-29.log", "crash/crash_UTC_2026.dmp", "logs/tp_client.log",
@@ -171,7 +174,7 @@ TEST_CASE("An export takes the reports, logs, crash logs and dumps changed since
 
 TEST_CASE("A run without a clean exit, or with a crash log or dump after it started, becomes a report at the next start", "[diagnostics]")
 {
-    TempFolder folder;
+    const TempFolder folder;
     const ExportSources cSources{folder.Path / "reports", folder.Path / "logs", folder.Path / "SKSE", folder.Path / "game"};
     const CrashReports::Marks cLast{folder.Path / "run", 100};
     const CrashReports::Marks cNext{folder.Path / "run", 200};
@@ -234,7 +237,7 @@ TEST_CASE("Frame times: percentiles over the last window, our update's share bes
     CHECK(times.Last(60000).Frames == 0);
     // 16 ms frames, then one 200 ms hitch; the ring keeps the newest eight.
     for (int i = 0; i < 10; ++i)
-        times.Add(i * 16, 16.f, 2.f);
+        times.Add(int64_t{i} * 16, 16.f, 2.f);
     times.Add(400, 200.f, 50.f);
 
     const auto cAll = times.Last(60000);

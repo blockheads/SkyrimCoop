@@ -67,17 +67,30 @@
 
 namespace
 {
-World* s_pCurrent = nullptr;
+// The running game's World (World::Get).
+World*& Current() noexcept
+{
+    static World* s_pCurrent = nullptr;
+    return s_pCurrent;
+}
 
 #if COOP_TEST_HARNESS || defined(DEBUG)
 // World::Get() off the update and the main thread (where SetCurrent ran) is logged once per caller and thread.
-std::atomic<std::thread::id> s_mainThread;
-thread_local int t_inUpdate = 0;
+std::atomic<std::thread::id>& MainThread() noexcept
+{
+    static std::atomic<std::thread::id> s_mainThread;
+    return s_mainThread;
+}
+int& InUpdate() noexcept
+{
+    thread_local int t_inUpdate = 0;
+    return t_inUpdate;
+}
 
 void CheckThread(const void* apCaller) noexcept
 {
     thread_local std::unordered_set<const void*> t_logged;
-    if (!t_inUpdate && std::this_thread::get_id() != s_mainThread.load() && t_logged.insert(apCaller).second)
+    if (!InUpdate() && std::this_thread::get_id() != MainThread().load() && t_logged.insert(apCaller).second)
         spdlog::error("World::Get() off the game's thread: thread {}, called from {}", std::hash<std::thread::id>{}(std::this_thread::get_id()), apCaller);
 }
 #endif
@@ -104,12 +117,12 @@ World::World(std::unique_ptr<IEngine> apEngine)
     , m_pActionClaims(std::make_unique<ActionClaims>())
     , m_runner(m_dispatcher)
     , m_transport(*this, m_dispatcher)
+    , m_pCreatedIds(&ctx().emplace<CreatedIds>())
 {
     m_pEngine->AddFirstServices(*this);
     // Before CharacterService: an arrival drops the copies the old cell took before they are checked.
     ctx().emplace<TravelService>(*this, m_dispatcher, m_transport, ctx().at<IActorBridge&>(), ctx().at<IFormBridge&>(),
                                  ctx().at<IPlayerBridge&>());
-    m_pCreatedIds = &ctx().emplace<CreatedIds>();
     ctx().emplace<CopyRecords>(); // before CharacterService: its Ride part
     ctx().emplace<CharacterService>(*this, m_dispatcher, m_transport,
                                    ctx().at<IActorBridge&>(), ctx().at<IFormBridge&>(), ctx().at<IPlayerBridge&>());
@@ -138,7 +151,7 @@ World::World(std::unique_ptr<IEngine> apEngine)
     ctx().emplace<KillMoveService>(*this, m_dispatcher, ctx().at<IActorBridge&>());
     ctx().emplace<InventoryService>(*this, m_dispatcher, m_transport, ctx().at<IActorBridge&>(), ctx().at<IFormBridge&>(),
                                    ctx().at<CopyRecords>());
-    ctx().emplace<CutsceneService>(*this, m_dispatcher, m_transport);
+    ctx().emplace<CutsceneService>(m_dispatcher, m_transport);
     ctx().emplace<SystemQuestService>(*this, m_dispatcher, m_transport);
     ctx().emplace<BugReportService>(*this, m_dispatcher, m_transport, m_pEngine->BugReports());
     ctx().emplace<DialogueService>(*this, m_dispatcher, m_transport, m_pEngine->Dialogue());
@@ -165,7 +178,7 @@ World::~World()
     // The services live in the registry's context, which is destroyed after our own members: their
     // connections to m_dispatcher would be released against a dispatcher already gone (it crashed
     // hot reloads now and then). They go first, newest first.
-    if (s_pCurrent == this)
+    if (Current() == this)
         WorldGate::Close(); // hooks on other threads find no World from here; the services still do
     m_pEngine->Stopping(*this);
     ctx().erase<FollowerService>();
@@ -210,16 +223,16 @@ World::~World()
     ctx().erase<CopyRecords>();
     ctx().erase<TravelService>();
     m_pEngine->RemoveFirstServices(*this);
-    if (s_pCurrent == this)
-        s_pCurrent = nullptr;
+    if (Current() == this)
+        Current() = nullptr;
 }
 
 void World::Update() noexcept
 {
 #if COOP_TEST_HARNESS || defined(DEBUG)
-    ++t_inUpdate;
+    ++InUpdate();
     m_pEngine->Frame(*this);
-    --t_inUpdate;
+    --InUpdate();
 #else
     m_pEngine->Frame(*this);
 #endif
@@ -241,7 +254,7 @@ World& World::Get() noexcept
 #if COOP_TEST_HARNESS || defined(DEBUG)
     CheckThread(__builtin_return_address(0));
 #endif
-    return *s_pCurrent;
+    return *Current();
 }
 
 // Hooks on other threads reach the World only through the gate: it opens with a World and closes before there is none.
@@ -249,18 +262,18 @@ void World::SetCurrent(World* apWorld) noexcept
 {
     if (!apWorld)
         WorldGate::Close();
-    s_pCurrent = apWorld;
+    Current() = apWorld;
     if (!apWorld)
         return;
 #if COOP_TEST_HARNESS || defined(DEBUG)
-    s_mainThread = std::this_thread::get_id();
+    MainThread() = std::this_thread::get_id();
 #endif
     WorldGate::Open();
 }
 
 RunnerService& World::Runner() noexcept
 {
-    return s_pCurrent->m_runner;
+    return Current()->m_runner;
 }
 
 bool World::Queue(std::function<void()> aFunctor) noexcept
@@ -273,27 +286,27 @@ bool World::Queue(std::function<void()> aFunctor) noexcept
 
 bool World::Hosts() noexcept
 {
-    return s_pCurrent->IsHosting();
+    return Current()->IsHosting();
 }
 
 bool World::Connected() noexcept
 {
-    return s_pCurrent->m_connected.load(std::memory_order_relaxed);
+    return Current()->m_connected.load(std::memory_order_relaxed);
 }
 
 uint64_t World::FrameTick() noexcept
 {
-    return s_pCurrent->GetFrameTick();
+    return Current()->GetFrameTick();
 }
 
 GraphStreams& World::Streams() noexcept
 {
-    return *s_pCurrent->m_pGraphStreams;
+    return *Current()->m_pGraphStreams;
 }
 
 CreatedIds& World::Created() noexcept
 {
-    return *s_pCurrent->m_pCreatedIds;
+    return *Current()->m_pCreatedIds;
 }
 
 RunnerService& World::GetRunner() noexcept

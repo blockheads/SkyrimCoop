@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <utility>
 
 namespace EquipmentRepair
 {
@@ -46,24 +47,24 @@ constexpr bool HandHolds(uint32_t aWantedSpell, uint32_t aHeld) noexcept
 // engine refused one (after a model rebuild, copy-equipment-after-rebuild.md) or the hand spells differ (the reset puts
 // the owner's spells back).
 template <class Set, class Read, class Reset, class Equip, class Unequip>
-void Apply(const Set& acWanted, Read&& aRead, bool aSameHands, Reset&& aReset, Equip&& aEquip, Unequip&& aUnequip)
+void Apply(const Set& acWanted, const Read& acRead, bool aSameHands, Reset&& aReset, const Equip& acEquip, const Unequip& acUnequip)
 {
-    const Set cCurrent = aRead();
+    const Set cCurrent = acRead();
     if (acWanted == cCurrent && aSameHands)
         return;
     if (aSameHands)
     {
         for (const auto& item : cCurrent)
             if (!acWanted.contains(item))
-                aUnequip(item.first, item.second);
+                acUnequip(item.first, item.second);
         for (const auto& item : acWanted)
             if (!cCurrent.contains(item))
-                aEquip(item.first, item.second);
-        if (aRead() == acWanted)
+                acEquip(item.first, item.second);
+        if (acRead() == acWanted)
             return;
     }
-    aReset();
+    std::forward<Reset>(aReset)();
     for (const auto& item : acWanted)
-        aEquip(item.first, item.second);
+        acEquip(item.first, item.second);
 }
 } // namespace EquipmentRepair

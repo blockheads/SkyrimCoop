@@ -6,53 +6,53 @@
 
 using namespace PartyRules;
 
-float FakeEngine::GetActorValue(uint32_t aFormId, int32_t aIndex) const noexcept
+float FakeEngine::GetActorValue(uint32_t aFormId, uint32_t aIndex) const noexcept
 {
     ++ValueReads[{aFormId, aIndex}];
     const auto it = Actors.find(aFormId);
     if (it == Actors.end())
         return 0.f;
     const auto& cValues = it->second.Values.ActorValuesList;
-    const auto cValue = cValues.find(static_cast<uint32_t>(aIndex));
+    const auto cValue = cValues.find(aIndex);
     return cValue != cValues.end() ? cValue->second : 0.f;
 }
 
-float FakeEngine::GetActorPermanentValue(uint32_t aFormId, int32_t aIndex) const noexcept
+float FakeEngine::GetActorPermanentValue(uint32_t aFormId, uint32_t aIndex) const noexcept
 {
     ++MaximumReads[{aFormId, aIndex}];
     const auto it = Actors.find(aFormId);
     if (it == Actors.end())
         return 0.f;
     const auto& cValues = it->second.Values.ActorMaxValuesList;
-    const auto cValue = cValues.find(static_cast<uint32_t>(aIndex));
+    const auto cValue = cValues.find(aIndex);
     return cValue != cValues.end() ? cValue->second : 0.f;
 }
 
-float FakeEngine::GetActorTemporaryValue(uint32_t aFormId, int32_t aIndex) const noexcept
+float FakeEngine::GetActorTemporaryValue(uint32_t aFormId, uint32_t aIndex) const noexcept
 {
     const auto actor = Actors.find(aFormId);
     if (actor == Actors.end())
         return 0.f;
-    const auto value = actor->second.TemporaryValues.find(static_cast<uint32_t>(aIndex));
+    const auto value = actor->second.TemporaryValues.find(aIndex);
     return value == actor->second.TemporaryValues.end() ? 0.f : value->second;
 }
 
 // Its base (SetActorValue's), 0 until set.
-float FakeEngine::GetActorBaseValue(uint32_t aFormId, int32_t aIndex) const noexcept
+float FakeEngine::GetActorBaseValue(uint32_t aFormId, uint32_t aIndex) const noexcept
 {
     const auto it = Actors.find(aFormId);
     if (it == Actors.end())
         return 0.f;
-    const auto cBase = it->second.Bases.find(static_cast<uint32_t>(aIndex));
+    const auto cBase = it->second.Bases.find(aIndex);
     return cBase != it->second.Bases.end() ? cBase->second : 0.f;
 }
 
-void FakeEngine::SetActorValue(uint32_t aFormId, int32_t aIndex, float aValue) noexcept
+void FakeEngine::SetActorValue(uint32_t aFormId, uint32_t aIndex, float aValue) noexcept
 {
     if (const auto it = Actors.find(aFormId); it != Actors.end())
     {
         ++it->second.ValueWrites;
-        const auto cIndex = static_cast<uint32_t>(aIndex);
+        const auto cIndex = aIndex;
         auto& base = it->second.Bases[cIndex];
         const float cDelta = aValue - base;
         if (cDelta != 0.f)
@@ -66,7 +66,7 @@ void FakeEngine::SetActorValue(uint32_t aFormId, int32_t aIndex, float aValue) n
 }
 
 // Permanent and temporary modifiers move the current; damage cannot heal above their combined maximum.
-void FakeEngine::ForceActorValue(uint32_t aFormId, int32_t aForceMode, int32_t aIndex, float aValue) noexcept
+void FakeEngine::ForceActorValue(uint32_t aFormId, int32_t aForceMode, uint32_t aIndex, float aValue) noexcept
 {
     const auto it = Actors.find(aFormId);
     if (it == Actors.end())
@@ -74,7 +74,7 @@ void FakeEngine::ForceActorValue(uint32_t aFormId, int32_t aForceMode, int32_t a
     auto& values = it->second.Values;
     ++it->second.ValueWrites;
     const auto cBefore = values;
-    const auto cIndex = static_cast<uint32_t>(aIndex);
+    const auto cIndex = aIndex;
     if (aForceMode == 0)
     {
         values.ActorValuesList[cIndex] += aValue - values.ActorMaxValuesList[cIndex];

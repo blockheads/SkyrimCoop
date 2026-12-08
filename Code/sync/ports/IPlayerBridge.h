@@ -1,5 +1,7 @@
 #pragma once
 
+#include <NoCopyMove.h>
+
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -16,29 +18,31 @@ class IPlayerBridge
 {
 public:
     virtual ~IPlayerBridge() = default;
+    IPlayerBridge() = default;
+    NO_COPY_MOVE(IPlayerBridge);
 
     // Opens the authorized follower trade menu on this player's game.
     virtual bool OpenFollowerInventory(uint32_t aNpcFormId) noexcept = 0;
 
     // --- Identity ---
-    virtual uint32_t GetPlayerFormId() const noexcept = 0;
-    virtual uint32_t GetPlayerBaseNpcFormId() const noexcept = 0;
+    [[nodiscard]] virtual uint32_t GetPlayerFormId() const noexcept = 0;
+    [[nodiscard]] virtual uint32_t GetPlayerBaseNpcFormId() const noexcept = 0;
 
     // --- Position / world ---
     virtual void GetPlayerPosition(float& aX, float& aY, float& aZ) const noexcept = 0;
-    virtual uint32_t GetPlayerParentCellId() const noexcept = 0;
-    virtual uint32_t GetPlayerWorldSpaceId() const noexcept = 0;
+    [[nodiscard]] virtual uint32_t GetPlayerParentCellId() const noexcept = 0;
+    [[nodiscard]] virtual uint32_t GetPlayerWorldSpaceId() const noexcept = 0;
     virtual void SetPlayerWaypoint(float aX, float aY, float aZ, uint32_t aWorldSpaceFormId) noexcept = 0;
     virtual void RemovePlayerWaypoint() noexcept = 0;
     // UI-only party locations; a complete replacement, including an empty set on disconnect.
     virtual void SetPartyMarkers(const PartyMarkerSet& acMarkers) noexcept = 0;
 
     // --- State ---
-    virtual bool IsPlayerAlive() const noexcept = 0;
-    virtual bool IsPlayerMounted() const noexcept = 0;
+    [[nodiscard]] virtual bool IsPlayerAlive() const noexcept = 0;
+    [[nodiscard]] virtual bool IsPlayerMounted() const noexcept = 0;
     // Its get-on or get-off not over: flags2 kGettingOnOffMount (37905 or 37906 until 42881), or its own pair clip still
     // running (bIsSynced, which outlasts the flag).
-    virtual bool IsPlayerGettingOnOffMount() const noexcept = 0;
+    [[nodiscard]] virtual bool IsPlayerGettingOnOffMount() const noexcept = 0;
     // Its get-on's flag cleared (42881) with its pair clip still running: sends it the PairEnd its pair's end would
     // (Deactivate 32797), true if sent. A refused ride's horse half can be gone, and that PairEnd with it (mounts.md).
     virtual bool PlayerEndsMountPair() noexcept = 0;
@@ -66,29 +70,29 @@ public:
     [[nodiscard]] virtual bool IsScriptCameraHeld() const noexcept = 0;
 
     // --- Difficulty / settings ---
-    virtual uint32_t GetDifficulty() const noexcept = 0;
+    [[nodiscard]] virtual uint32_t GetDifficulty() const noexcept = 0;
     virtual void SetDifficulty(uint32_t aDifficulty) noexcept = 0;
-    virtual float GetGreetDistance() const noexcept = 0;
+    [[nodiscard]] virtual float GetGreetDistance() const noexcept = 0;
     virtual void SetGreetDistance(float aDistance) noexcept = 0;
 
     // --- Level ---
-    virtual uint16_t GetPlayerLevel() const noexcept = 0;
+    [[nodiscard]] virtual uint16_t GetPlayerLevel() const noexcept = 0;
 
     // --- Actor values (player convenience accessors) ---
-    virtual float GetPlayerActorValue(int32_t aIndex) const noexcept = 0;
+    [[nodiscard]] virtual float GetPlayerActorValue(uint32_t aIndex) const noexcept = 0;
 
     virtual void EquipSpell(uint32_t aSpellFormId, uint32_t aSlot) noexcept = 0;
     virtual void EquipShout(uint32_t aShoutFormId) noexcept = 0;
 
     // --- Race ---
-    virtual uint32_t GetPlayerRaceFormId() const noexcept = 0;
+    [[nodiscard]] virtual uint32_t GetPlayerRaceFormId() const noexcept = 0;
 
     // --- 3D loaded ---
-    virtual bool IsPlayerLoaded() const noexcept = 0;
+    [[nodiscard]] virtual bool IsPlayerLoaded() const noexcept = 0;
     // Whether the engine teleported the player since the last call (PositionPlayerEvent).
     virtual bool ConsumeTeleported() noexcept = 0;
     // The way the player faces (radians clockwise from north).
-    virtual float GetPlayerHeading() const noexcept = 0;
+    [[nodiscard]] virtual float GetPlayerHeading() const noexcept = 0;
     // Turns the player, and with it the camera, to face this way.
     virtual void SetPlayerHeading(float aHeading) noexcept = 0;
     // The players stacked on one spot, who pass through each other; everyone else collides as usual. Every frame
@@ -105,10 +109,10 @@ public:
     // Shows that actor's health bar on the HUD, as when the player's hit lowers its health.
     virtual void ShowEnemyHealth(uint32_t aActorFormId) noexcept = 0;
 
-    virtual Tints GetPlayerFaceTints() const noexcept = 0;
+    [[nodiscard]] virtual Tints GetPlayerFaceTints() const noexcept = 0;
 
 
     // --- Player parent cell for actor MoveTo ---
-    virtual uint32_t GetPlayerParentCellFormId() const noexcept = 0;
+    [[nodiscard]] virtual uint32_t GetPlayerParentCellFormId() const noexcept = 0;
 
 };

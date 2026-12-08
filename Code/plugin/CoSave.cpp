@@ -16,7 +16,7 @@ namespace
 // SKSESerializationInterface (CommonLibSSE-NG SKSE/Impl/Stubs.h).
 struct SerializationInterface
 {
-    using Callback = void (*)(SerializationInterface*);
+    using Callback = void (*)(const SerializationInterface*);
 
     uint32_t version;
     void (*SetUniqueID)(uint32_t, uint32_t);
@@ -64,12 +64,12 @@ std::string EncodeSystemQuests() noexcept
     Wire::Buffer buffer;
     Wire::Buffer::Writer writer(&buffer);
     Wire::Write(writer, list);
-    return {reinterpret_cast<const char*>(buffer.GetData()), writer.Size()};
+    return buffer.ToString(writer.Size());
 }
 
 void DecodeSystemQuests(std::string_view aData) noexcept
 {
-    Wire::Buffer::Reader reader(std::span(reinterpret_cast<const uint8_t*>(aData.data()), aData.size()));
+    Wire::Buffer::Reader reader{std::string_view(aData)};
     Payloads::SystemQuests list;
     Wire::Read(reader, list);
     for (const GameId& cId : list.Quests)
@@ -77,7 +77,7 @@ void DecodeSystemQuests(std::string_view aData) noexcept
             SystemQuests::Learn(cQuest, false);
 }
 
-void OnSave(SerializationInterface* apInterface)
+void OnSave(const SerializationInterface* apInterface)
 {
     const std::string cQuests = EncodeSystemQuests();
     if (!apInterface->WriteRecord(kSystemQuests, kSystemQuestsVersion, cQuests.data(), static_cast<uint32_t>(cQuests.size())))
@@ -93,7 +93,7 @@ void OnSave(SerializationInterface* apInterface)
     }
 }
 
-void OnLoad(SerializationInterface* apInterface)
+void OnLoad(const SerializationInterface* apInterface)
 {
     SaveService* pSaves = Saves();
     uint32_t type = 0, version = 0, length = 0;
@@ -115,7 +115,7 @@ void OnLoad(SerializationInterface* apInterface)
     }
 }
 
-void OnRevert(SerializationInterface*)
+void OnRevert(const SerializationInterface*)
 {
     SystemQuests::Clear();
     if (SaveService* pSaves = Saves())

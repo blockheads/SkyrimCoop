@@ -19,11 +19,11 @@ static_assert(sizeof(BGSMessage) == 0x68);
 
 struct ExtraTextDisplayData : BSExtraData
 {
-    inline static constexpr auto eExtraData = ExtraDataType::TextDisplayData;
+    static constexpr auto eExtraData = ExtraDataType::TextDisplayData;
     // iOwnerInstance: a player's name (CommonLib's DisplayDataType::kCustomName).
     static constexpr int32_t kCustomName = -2;
 
-    BSFixedString DisplayName{};
+    BSFixedString DisplayName;
     BGSMessage* pDisplayNameText{};
     TESQuest* pOwnerQuest{};
     int32_t iOwnerInstance{};

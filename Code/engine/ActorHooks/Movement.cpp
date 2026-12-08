@@ -10,15 +10,19 @@
 #include <Forms/TESObjectCELL.h>
 #include <ExtraData/ExtraDataList.h>
 #include <items/Overrides.h>
+#include <Functions/Actor.h>
+#include <Functions/Core.h>
 
 
-static Hooks::Trampoline<char(Actor*, NiPoint3& acPosition)> RealSetPosition;
+namespace
+{
+Hooks::TrampolineOf<19790> RealSetPosition;
 
-static Hooks::Trampoline<void(Actor*, float aDelta)> RealApplyMovement;
+Hooks::TrampolineOf<37356> RealApplyMovement;
 
 char HookSetPosition(Actor* apThis, NiPoint3& aPosition)
 {
-    const auto pExtension = apThis ? apThis->GetExtension() : nullptr;
+    const auto pExtension = apThis->GetExtension();
     const auto bIsCopy = pExtension && pExtension->IsCopy();
 
     // A copy is placed by the sync, except while its engine steps it (its controller's place written back after
@@ -41,7 +45,7 @@ char HookSetPosition(Actor* apThis, NiPoint3& aPosition)
     if (apThis == PlayerCharacter::Get() || ScopedReferencesOverride::IsOverriden())
         return RealSetPosition(apThis, aPosition);
 
-    ScopedReferencesOverride recursionGuard;
+    const ScopedReferencesOverride recursionGuard;
 
     // A stepped copy's controller's place, at its owner's height on its owner's place (CopyStep::RestHeight). Writes the
     // reference only (no warp): its capsule rests where it does.
@@ -59,20 +63,21 @@ char HookSetPosition(Actor* apThis, NiPoint3& aPosition)
 // ragdoll kept on it (its controller, SetRotationZ, SetPosition). A copy lying in its ragdoll is let through, as its
 // owner is: moved anywhere else in the frame, its skeleton shows its old pose at the new place (physics-sync.md).
 
-static Hooks::Trampoline<uint32_t(void*, const void*, void*)> RealTransformDelta;
+Hooks::TrampolineOf<37996> RealTransformDelta;
 
 uint32_t HookTransformDelta(void* apSink, const void* apEvent, void* apSource)
 {
     auto* pActor = reinterpret_cast<Actor*>(static_cast<uint8_t*>(apSink) - offsetof(Actor, tdEvent));
     if (const auto* pExtension = pActor->GetExtension(); pExtension && pExtension->IsCopy() && pActor->LiesInRagdoll())
     {
-        ScopedReferencesOverride engineMoves;
+        const ScopedReferencesOverride engineMoves;
         return RealTransformDelta(apSink, apEvent, apSource);
     }
     return RealTransformDelta(apSink, apEvent, apSource);
 }
 
-static Hooks::Trampoline<void(Actor*, const NiPoint3&, float, float, TESObjectCELL*, TESWorldSpace*, bool)> RealForceState;
+
+Hooks::TrampolineOf<37313> RealForceState;
 
 void HookForceState(Actor* apThis, const NiPoint3& acPosition, float aX, float aZ, TESObjectCELL* apCell, TESWorldSpace* apWorldSpace, bool aUnkBool)
 {
@@ -92,12 +97,12 @@ void HookForceState(Actor* apThis, const NiPoint3& acPosition, float aX, float a
 // Actor::ApplyMovement (37356): a copy runs none of its decisions, only its engine's step onto its owner's place
 // (Actor::Move, so its capsule collides and pushes: docs/re/systems/actor-movement.md).
 // Out of line: a lock order its Move starts stays ours on the checker's stacks (LockOrder::IgnoreFrames below).
-__declspec(noinline) static void StepCopy(Actor* apThis, ActorExtension* apExtension, float aDelta)
+__declspec(noinline) static void StepCopy(Actor* apThis, const ActorExtension* apExtension, float aDelta)
 {
     if (!apExtension->HasCopyGoal || aDelta <= 0.f)
         return;
     const NiPoint3 cGoal(glm::vec3(apExtension->CopyGoal[0], apExtension->CopyGoal[1], apExtension->CopyGoal[2]));
-    auto* pProcess = apThis->currentProcess;
+    const auto* pProcess = apThis->currentProcess;
     const bool cCanStep = pProcess && pProcess->middleProcess && pProcess->middleProcess->charController &&
                           apThis->parentCell && apThis->parentCell->IsFullyLoaded();
     if (!cCanStep)
@@ -121,32 +126,32 @@ void HookApplyMovement(Actor* apThis, float aDelta)
 // Character::UpdateAI (37347). Copies skip it but run its body upkeep below
 // (docs/re/systems/actor-ai-and-copies.md).
 
-static Hooks::Trampoline<void(Actor*, float aDelta)> RealUpdateAI;
+Hooks::TrampolineOf<37347> RealUpdateAI;
 
 // Character::UpdateCellAttachment (37352): loads/unloads 3D as the actor's cell attaches.
 using TUpdateCellAttachment = void(Actor*);
 
-static TUpdateCellAttachment* UpdateCellAttachment = nullptr;
+TUpdateCellAttachment* UpdateCellAttachment = nullptr;
 
 // Character::UpdateVoiceTimer (37752): counts the voice line down and marks it ended.
 using TUpdateVoiceTimer = void(Actor*, bool aForceEnd);
 
-static TUpdateVoiceTimer* UpdateVoiceTimer = nullptr;
+TUpdateVoiceTimer* UpdateVoiceTimer = nullptr;
 
 // Character::CalculateEssentialProtected (37227): kEssential/kProtected.
 using TCalculateEssentialProtected = void(Actor*);
 
-static TCalculateEssentialProtected* CalculateEssentialProtected = nullptr;
+TCalculateEssentialProtected* CalculateEssentialProtected = nullptr;
 
 // AIProcess::GetLipData (39373), AIProcess::UpdateLipSyncGraph (39377): mouth movement of races
 // without a FaceGen head (dragons).
 using TGetLipData = void*(AIProcess*);
 
-static TGetLipData* GetLipData = nullptr;
+TGetLipData* GetLipData = nullptr;
 
 using TUpdateLipSyncGraph = void(AIProcess*, void* apLipData, Actor* apActor);
 
-static TUpdateLipSyncGraph* UpdateLipSyncGraph = nullptr;
+TUpdateLipSyncGraph* UpdateLipSyncGraph = nullptr;
 
 // A copy's part of UpdateAI: its body's upkeep only. Not inlined: HookUpdateAI's own frames are a pass-through.
 __declspec(noinline) void UpdateCopyAI(Actor* apThis)
@@ -165,7 +170,7 @@ __declspec(noinline) void UpdateCopyAI(Actor* apThis)
              apThis->LiesInRagdoll() && !apThis->IsInKillMove())
     {
         // Copies skip native death upkeep; a ragdoll must leave kDying before NPC activation permits looting.
-        POINTER_SKYRIMSE(void(Actor*, uint32_t), s_setLifeState, 37612);
+        ENGINE_FUNCTION(s_setLifeState, 37612);
         s_setLifeState(apThis, ActorState::kLifeDead);
     }
 
@@ -192,19 +197,19 @@ void HookUpdateAI(Actor* apThis, float aDelta)
     RealUpdateAI(apThis, aDelta);
 }
 
-static Hooks::Initializer s_actorMovementHooks(
-    []()
+Hooks::Initializer s_actorMovementHooks(
+    []
     {
         const HookGate cGate(__FILE__);
-        POINTER_SKYRIMSE(TUpdateCellAttachment, s_updateCellAttachment, 37352);
+        ENGINE_FUNCTION(s_updateCellAttachment, 37352);
         UpdateCellAttachment = s_updateCellAttachment.Get();
-        POINTER_SKYRIMSE(TUpdateVoiceTimer, s_updateVoiceTimer, 37752);
+        ENGINE_FUNCTION(s_updateVoiceTimer, 37752);
         UpdateVoiceTimer = s_updateVoiceTimer.Get();
-        POINTER_SKYRIMSE(TCalculateEssentialProtected, s_calculateEssentialProtected, 37227);
+        ENGINE_FUNCTION(s_calculateEssentialProtected, 37227);
         CalculateEssentialProtected = s_calculateEssentialProtected.Get();
-        POINTER_SKYRIMSE(TGetLipData, s_getLipData, 39373);
+        ENGINE_FUNCTION(s_getLipData, 39373);
         GetLipData = s_getLipData.Get();
-        POINTER_SKYRIMSE(TUpdateLipSyncGraph, s_updateLipSyncGraph, 39377);
+        ENGINE_FUNCTION(s_updateLipSyncGraph, 39377);
         UpdateLipSyncGraph = s_updateLipSyncGraph.Get();
         HOOK_ID(37356, RealApplyMovement, HookApplyMovement);
         HOOK_ID(37347, RealUpdateAI, HookUpdateAI);
@@ -216,3 +221,4 @@ static Hooks::Initializer s_actorMovementHooks(
         HOOK_ID(37996, RealTransformDelta, HookTransformDelta);
         HOOK_ID(37313, RealForceState, HookForceState);
     });
+} // namespace

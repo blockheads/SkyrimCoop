@@ -25,7 +25,7 @@ namespace Hooks
         // the hook (or, with appTargetSlot, to wherever the slot points when called: a probe's
         // trampoline, which MinHook writes after the stub exists). The hook sees the call exactly
         // as the game made it.
-        void* BuildStub(void* apHook, void** appTargetSlot, const char* acpName) noexcept
+        void* BuildStub(void* apHook, void* const* appTargetSlot, const char* acpName) noexcept
         {
             if (s_stubPages.empty() || s_stubPageUsed + cStubSize > cStubPageSize)
             {
@@ -39,8 +39,8 @@ namespace Hooks
             s_stubPageUsed += cStubSize;
 
             size_t at = 0;
-            auto emit = [&](std::initializer_list<uint8_t> aBytes) { for (const auto cByte : aBytes) pStub[at++] = cByte; };
-            auto emit64 = [&](const void* apValue) { std::memcpy(pStub + at, &apValue, 8); at += 8; };
+            const auto emit = [&](std::initializer_list<uint8_t> aBytes) { for (const auto cByte : aBytes) pStub[at++] = cByte; };
+            const auto emit64 = [&](const void* apValue) { std::memcpy(pStub + at, &apValue, 8); at += 8; };
 
             // On entry rsp = 8 (mod 16); 4 pushes and 0x68 bring it to 0 for the call.
             emit({0x51, 0x52, 0x41, 0x50, 0x41, 0x51});             // push rcx, rdx, r8, r9
@@ -205,12 +205,12 @@ namespace Hooks
     {
         if (!s_observer || PatchesSuppressed())
             return false;
-        auto** ppTrampoline = new void*{nullptr}; // read by the stub on every call: never freed
-        void* pStub = BuildStub(nullptr, ppTrampoline, acpName);
-        if (!pStub || MH_CreateHook(apFunction, pStub, ppTrampoline) != MH_OK || MH_EnableHook(apFunction) != MH_OK)
+        auto pTrampoline = std::make_unique<void*>(nullptr); // read by the stub on every call: kept once hooked
+        void* pStub = BuildStub(nullptr, pTrampoline.get(), acpName);
+        if (!pStub || MH_CreateHook(apFunction, pStub, pTrampoline.get()) != MH_OK || MH_EnableHook(apFunction) != MH_OK)
             return false;
         FunctionHook hook;
-        hook.m_ppDetourFunction = ppTrampoline;
+        hook.m_ppDetourFunction = pTrampoline.release();
         hook.m_pSystemFunction = apFunction;
         hook.m_pHookFunction = pStub;
         hook.m_pName = acpName;
@@ -316,4 +316,10 @@ namespace Hooks
         aHook.m_ppDetourFunction = nullptr;
         return false;
     }
+}
+
+bool Hooks::InstallNow(void* apTarget, void* apHook, void** appOriginal) noexcept
+{
+    return apTarget && MH_CreateHook(apTarget, apHook, appOriginal) == MH_OK && MH_QueueEnableHook(apTarget) == MH_OK &&
+           MH_ApplyQueued() == MH_OK;
 }

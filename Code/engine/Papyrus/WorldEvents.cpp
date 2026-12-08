@@ -11,6 +11,7 @@
 #include <core/RunningGame.h>
 
 #include <atomic>
+#include <Functions/Misc.h>
 
 namespace WorldEvents
 {
@@ -32,7 +33,7 @@ bool IsOwnEvent(uint64_t aHandle, const BSFixedString& acEvent, const void* apCa
 
 // Internal::VirtualMachine::SendEvent (104800, vtable slot 0x24, SKSE's QueueEvent): every event to a handle's
 // scripts; RelayEvent (54033) sends a reference's event to its aliases and magic effects through it too.
-Hooks::Trampoline<void(void*, uint64_t, const BSFixedString&, void*)> RealSendEvent;
+Hooks::TrampolineOf<104800> RealSendEvent;
 
 void HookSendEvent(void* apThis, uint64_t aHandle, const BSFixedString& acEvent, void* apArguments)
 {
@@ -45,7 +46,7 @@ void HookSendEvent(void* apThis, uint64_t aHandle, const BSFixedString& acEvent,
     case OwnEvents::Delivery::kAsThisPlayer:
     {
         // What its scripts start or register runs for this game's player too.
-        GuestScripts::ScopedCause _(cPlayerFormId);
+        const GuestScripts::ScopedCause _(cPlayerFormId);
         return RealSendEvent(apThis, aHandle, acEvent, apArguments);
     }
     case OwnEvents::Delivery::kDrop: return; // a guest: the host's game runs the world's scripts
@@ -53,7 +54,7 @@ void HookSendEvent(void* apThis, uint64_t aHandle, const BSFixedString& acEvent,
 }
 
 Hooks::Initializer s_hooks(
-    []()
+    []
     {
         const HookGate cGate(__FILE__);
         HOOK_ID(104800, RealSendEvent, HookSendEvent);

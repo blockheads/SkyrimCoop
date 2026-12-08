@@ -18,8 +18,8 @@ constexpr const char* kExtension = ".world";
 std::string Hex(const std::string& acId) noexcept
 {
     std::string hex;
-    for (const unsigned char c : acId)
-        hex += std::format("{:02x}", c);
+    for (const char cChar : acId)
+        hex += std::format("{:02x}", static_cast<unsigned char>(cChar));
     return hex;
 }
 
@@ -56,6 +56,7 @@ struct JoinBridge::Worker
         Wake.notify_one();
         Thread.join();
     }
+    NO_COPY_MOVE(Worker);
 
     void Post(std::function<std::function<void()>()> aWork) noexcept
     {
@@ -134,7 +135,8 @@ std::vector<std::string> JoinBridge::HeldSaves() noexcept
     }
     std::ranges::sort(found, std::greater{});
     std::vector<std::string> ids;
-    for (auto& [cWritten, id] : found)
+    ids.reserve(found.size());
+for (auto& [cWritten, id] : found)
         ids.push_back(std::move(id));
     return ids;
 }

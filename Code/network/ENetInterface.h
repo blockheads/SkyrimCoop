@@ -5,7 +5,7 @@
 
 namespace Net
 {
-    enum EPacketFlags
+    enum EPacketFlags : uint8_t
     {
         kReliable,
         kUnreliable,

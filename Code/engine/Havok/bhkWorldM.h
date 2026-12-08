@@ -47,6 +47,6 @@ struct bhkWorldM
     virtual void sub_27();
     virtual ahkpWorld* GetWorld() { return hkpWorld; }
 
-    uint8_t pad8[0x10 - 0x8];
-    ahkpWorld* hkpWorld; // 10
+    uint8_t pad8[0x10 - 0x8]{};
+    ahkpWorld* hkpWorld{}; // 10
 };

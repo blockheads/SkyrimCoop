@@ -15,7 +15,7 @@ constexpr double kTopicClicked = 2;
 
 // FromGreeting: a menu that joined while the NPC answers sits in SHOW_GREETING, where Tab only skips the line
 // (onCancelPress): it goes to TOPIC_CLICKED, as every other menu is while the NPC answers.
-enum class PickedDisplay { Ignore, Animate, ReplaceText, FromGreeting };
+enum class PickedDisplay : uint8_t { Ignore, Animate, ReplaceText, FromGreeting };
 
 constexpr PickedDisplay DisplayPicked(double aMenuState) noexcept
 {
@@ -44,11 +44,11 @@ constexpr bool NeedsRefill(bool aOptionsChanged, bool aListShown, bool aResuming
 
 // What the list hook did with the engine's show (52857): shown, held until the party's list comes, or skipped because
 // the menu shows the party's list already.
-enum class EngineShow { Shown, Held, AlreadyShown };
+enum class EngineShow : uint8_t { Shown, Held, AlreadyShown };
 
 // The SWF's pick lock (DialogueMenu.as bAllowProgress): false in a new menu, false for 750 ms after each voice ready
 // (StartProgressTimer, iAllowProgressTimerID), then true until a pick or skip takes it (onItemSelect).
-enum class PickLock { Unarmed, Running, Open, Spent };
+enum class PickLock : uint8_t { Unarmed, Running, Open, Spent };
 
 constexpr PickLock PickLockOf(bool aAllowProgress, bool aArmed, bool aPickedSinceVoiceReady) noexcept
 {
@@ -64,7 +64,7 @@ constexpr bool PassesVoiceReady(EngineShow aShow, PickLock aLock) noexcept
 
 // The host's player talking to an NPC (24715): the engine's own talk, a join of the conversation under way, or nothing
 // while its speaker says a goodbye (a menu shown then ends it mid-line: 51515 on forceGoodbye).
-enum class HostTalk { Engine, Join, Ignore };
+enum class HostTalk : uint8_t { Engine, Join, Ignore };
 
 constexpr HostTalk DecideHostTalk(bool aMenuOpen, bool aConversation, bool aIsSpeaker, bool aSayingGoodbye) noexcept
 {
@@ -87,7 +87,7 @@ constexpr bool AskTurnForTalker(bool aTurns, bool aTalkingToPlayer, bool aSpeake
 
 // A highlight this game's menu moved (re/systems/dialogue.md, "The mouse"): with the cursor moving it is a hover, this
 // menu's own; else W, S or the wheel moved it. A heuristic: the cursor and the SWF's rollover may be a frame apart.
-enum class HighlightMove { Send, Local };
+enum class HighlightMove : uint8_t { Send, Local };
 constexpr uint32_t kHoverFrames = 2;
 
 constexpr HighlightMove OnHighlightMoved(uint32_t aFramesSinceCursorMoved) noexcept
@@ -130,7 +130,7 @@ struct RolloverHold
 template <class TPicked, class TAsk> bool AskKeepingPicked(TPicked& aPicked, TAsk&& aAsk)
 {
     const TPicked cPicked = aPicked;
-    const bool cAnswer = aAsk();
+    const bool cAnswer = std::forward<TAsk>(aAsk)();
     aPicked = cPicked;
     return cAnswer;
 }

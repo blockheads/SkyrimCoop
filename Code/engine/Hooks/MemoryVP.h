@@ -7,6 +7,8 @@
 
 #include <mem/mem.h>
 
+#include <NoCopyMove.h>
+
 namespace Hooks::vp
 {
     // Makes code or data writable while it lives, then restores its protection and flushes the instruction cache.
@@ -28,12 +30,14 @@ namespace Hooks::vp
                 std::abort();
         }
 
+        NO_COPY_MOVE(ScopedContext);
+
         template <class T> bool Write(const T& acData, const size_t aOffset = 0) const noexcept
         {
             return WriteBuffer(std::span(reinterpret_cast<const uint8_t*>(&acData), sizeof(T)), aOffset);
         }
 
-        bool WriteBuffer(std::span<const uint8_t> aData, size_t aOffset) const noexcept
+        [[nodiscard]] bool WriteBuffer(std::span<const uint8_t> aData, size_t aOffset) const noexcept
         {
             if (aData.size() + aOffset > m_size)
                 return false;

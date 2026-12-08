@@ -11,11 +11,7 @@ struct Vector3_NetQuantize : glm::vec3
     static constexpr float kScale = 4.f;
 
     Vector3_NetQuantize() = default;
-    Vector3_NetQuantize& operator=(const glm::vec3& acRhs) noexcept
-    {
-        glm::vec3::operator=(acRhs);
-        return *this;
-    }
+    using glm::vec3::operator=;
 
     bool operator==(const Vector3_NetQuantize& acRhs) const noexcept
     {

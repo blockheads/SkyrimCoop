@@ -26,8 +26,8 @@ private:
 
     World& m_world;
     IGuestEngine& m_engine;
-    GameId m_scene{};   // the scene this game's player plays a part in, none
-    GameId m_package{}; // its package now
+    GameId m_scene;   // the scene this game's player plays a part in, none
+    GameId m_package; // its package now
 
     std::vector<entt::scoped_connection> m_connections;
 };

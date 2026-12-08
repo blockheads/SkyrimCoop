@@ -16,13 +16,12 @@
 #include <map>
 #include <mutex>
 #include <unordered_map>
+#include <Functions/Havok.h>
 
 namespace
 {
-using TUpdate = char(BShkbAnimationGraph*, BSAnimationUpdateData*, void*);
-TUpdate* RealUpdate = nullptr;
-using TSendEvent = bool(BShkbAnimationGraph*, const BSFixedString*);
-TSendEvent* RealSendEvent = nullptr;
+Hooks::TrampolineOf<63587> RealUpdate;
+Hooks::TrampolineOf<63591> RealSendEvent;
 
 struct Hashes
 {
@@ -47,13 +46,11 @@ std::unordered_map<uint32_t, std::vector<std::string>> s_names; // its variables
 
 // hkbBehaviorGraph::HandleEventOnActiveNodes (58377): (graph, context, event { id, payload +8, sender +0x10 }): every
 // event a graph handles, its own raised ones too (handleEvents 58344), with the node that raised it.
-using THandleEvent = void(void*, void*, const uint8_t*);
-THandleEvent* RealHandleEvent = nullptr;
+Hooks::TrampolineOf<58377> RealHandleEvent;
 // hkbBehaviorGraph's update (vfunc 5, 58329): (graph, context, step), the step 63587 chose.
-using TBehaviourUpdate = void(void*, void*, float);
-TBehaviourUpdate* RealBehaviourUpdate = nullptr;
+Hooks::TrampolineOf<58329> RealBehaviourUpdate;
 
-void HookBehaviourUpdate(void* apGraph, void* apContext, float aStep)
+void HookBehaviourUpdate(hkbBehaviorGraph* apGraph, hkEventContext* apContext, float aStep)
 {
     std::optional<uint32_t> formId;
     {
@@ -63,7 +60,7 @@ void HookBehaviourUpdate(void* apGraph, void* apContext, float aStep)
     }
     if (!formId)
         return RealBehaviourUpdate(apGraph, apContext, aStep);
-    const auto* pSet = static_cast<hkbBehaviorGraph*>(apGraph)->animationVariables;
+    const auto* pSet = apGraph->animationVariables;
     const auto cRead = [pSet] { return pSet && pSet->data ? std::vector<uint32_t>(pSet->data, pSet->data + pSet->size) : std::vector<uint32_t>{}; };
     const auto cBefore = cRead();
     RealBehaviourUpdate(apGraph, apContext, aStep);
@@ -279,21 +276,13 @@ void GraphStreamCheck::Install() noexcept
         s_off = true;
         return;
     }
-    Hooks::Resolve<63587>(&RealUpdate);
-    if (!Hooks::FunctionHookManager::GetInstance().AddChained(
-            Hooks::FunctionHook(reinterpret_cast<void**>(&RealUpdate), reinterpret_cast<void*>(HookUpdate), "GraphStreamCheck")))
+    if (!Hooks::Chain<63587>(RealUpdate, HookUpdate, "GraphStreamCheck"))
         spdlog::warn("GraphStreamCheck: could not chain under the graph update hook");
-    Hooks::Resolve<63591>(&RealSendEvent);
-    if (!Hooks::FunctionHookManager::GetInstance().AddChained(
-            Hooks::FunctionHook(reinterpret_cast<void**>(&RealSendEvent), reinterpret_cast<void*>(HookSendEvent), "GraphStreamCheckEvents")))
+    if (!Hooks::Chain<63591>(RealSendEvent, HookSendEvent, "GraphStreamCheckEvents"))
         spdlog::warn("GraphStreamCheck: could not chain under the graph event hook");
-    Hooks::Resolve<58329>(&RealBehaviourUpdate);
-    if (!Hooks::FunctionHookManager::GetInstance().AddChained(
-            Hooks::FunctionHook(reinterpret_cast<void**>(&RealBehaviourUpdate), reinterpret_cast<void*>(HookBehaviourUpdate), "GraphStreamCheckSteps")))
+    if (!Hooks::Chain<58329>(RealBehaviourUpdate, HookBehaviourUpdate, "GraphStreamCheckSteps"))
         spdlog::warn("GraphStreamCheck: could not chain under the behaviour update hook");
-    Hooks::Resolve<58377>(&RealHandleEvent);
-    if (!Hooks::FunctionHookManager::GetInstance().AddChained(
-            Hooks::FunctionHook(reinterpret_cast<void**>(&RealHandleEvent), reinterpret_cast<void*>(HookHandleEvent), "GraphStreamCheckHandled")))
+    if (!Hooks::Chain<58377>(RealHandleEvent, HookHandleEvent, "GraphStreamCheckHandled"))
         spdlog::warn("GraphStreamCheck: could not hook the graph's event handling");
 }
 

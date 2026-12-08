@@ -13,6 +13,14 @@
 #include <NetImmerse/NiCamera.h>
 #include <PlayerCharacter.h>
 #include <HookSwitch.h>
+#include <Hooks/FunctionHook.h>
+#include <Hooks/Initializer.h>
+#include <VersionDb.h>
+#include <algorithm>
+#include <format>
+#include <mutex>
+#include <Functions/Interface.h>
+#include <Functions/References.h>
 
 namespace PartyMarkerDisplay
 {
@@ -23,7 +31,7 @@ PartyMarkerSet s_markers;
 
 PartyMarkerSet Snapshot()
 {
-    const std::scoped_lock lock(s_lock);
+    std::scoped_lock lock(s_lock);
     return s_markers;
 }
 
@@ -50,10 +58,12 @@ GFxValue String(const char* acpText)
 }
 struct ScopedValue
 {
-    GFxValue Value{};
+    ScopedValue() = default;
     ~ScopedValue() { GFxArray::Release(Value); }
+    NO_COPY_MOVE(ScopedValue);
+    GFxValue Value{};
 };
-std::optional<double> ReadNumber(GFxMovie* apMovie, const std::string& acPath)
+std::optional<double> ReadNumber(const GFxMovie* apMovie, const std::string& acPath)
 {
     ScopedValue read;
     if (!apMovie->GetVariable(&read.Value, acPath.c_str())) return {};
@@ -73,7 +83,7 @@ bool CompassMarkers(void* apInterface, void* apData, GFxValue* apResult, const c
                     const GFxValue* apArgs, uint64_t aCount, bool aDisplayObject)
 {
     auto* pUI = UI::Get();
-    auto* pMenu = pUI ? pUI->FindMenuByName("HUD Menu") : nullptr;
+    const auto* pMenu = pUI ? pUI->FindMenuByName("HUD Menu") : nullptr;
     GFxMovie* pMovie = pMenu ? pMenu->uiMovie : nullptr;
     constexpr const char* cpRoot = "_root.HUDMovieBaseInstance";
     constexpr const char* cpArray = "_root.HUDMovieBaseInstance.CompassTargetDataA";
@@ -103,11 +113,12 @@ bool CompassMarkers(void* apInterface, void* apData, GFxValue* apResult, const c
     const bool cResult = RealCompassMarkers(apInterface, apData, apResult, acpMethod, apArgs, aCount, aDisplayObject);
     if (pMovie)
     {
-        Set(pMovie, std::string(cpRoot) + ".SkyrimCoopPartyCount", Number(cResult ? members.size() : 0));
-        Set(pMovie, std::string(cpRoot) + ".SkyrimCoopPartyStart", Number(start / 4));
+        Set(pMovie, std::string(cpRoot) + ".SkyrimCoopPartyCount", Number(cResult ? static_cast<double>(members.size()) : 0.0));
+        const uint32_t cFirstMarker = start / 4; // four array entries per marker
+        Set(pMovie, std::string(cpRoot) + ".SkyrimCoopPartyStart", Number(cFirstMarker));
         for (size_t i = 0; cResult && i < members.size(); ++i)
         {
-            const std::string cPath = std::string(cpRoot) + ".CompassMarkerList." + std::to_string(start / 4 + i) + ".movie";
+            const std::string cPath = std::string(cpRoot) + ".CompassMarkerList." + std::to_string(cFirstMarker + i) + ".movie";
             Set(pMovie, cPath + ".partyName", String(members[i]->Name.c_str()));
         }
     }
@@ -121,7 +132,7 @@ struct MapGroup
 MapGroup s_worldGroup, s_localGroup;
 
 // World-map coordinates include child-world map scale/offset (20496), as the native markers do.
-std::optional<NiPoint3> MapPosition(const PartyMarkerSet& acSet, const PartyMarker& acMarker, TESWorldSpace* apMapWorld)
+std::optional<NiPoint3> MapPosition(const PartyMarkerSet& acSet, const PartyMarker& acMarker, const TESWorldSpace* apMapWorld)
 {
     auto* pWorld = Cast<TESWorldSpace>(TESForm::GetById(acMarker.WorldSpaceId));
     NiPoint3 position(acMarker.Position);
@@ -131,8 +142,9 @@ std::optional<NiPoint3> MapPosition(const PartyMarkerSet& acSet, const PartyMark
         const auto* pLocation = pPlayer ? Cast<BGSLocation>(pPlayer->locationForm) : nullptr;
         for (unsigned depth = 0; pLocation && depth < 32; ++depth, pLocation = pLocation->pParent)
         {
-            auto* pMarker = TESObjectREFR::GetByHandle(pLocation->worldLocMarker);
-            if (pMarker && (pWorld = pMarker->GetWorldSpace()))
+            const auto* pMarker = TESObjectREFR::GetByHandle(pLocation->worldLocMarker);
+            pWorld = pMarker ? pMarker->GetWorldSpace() : nullptr;
+            if (pWorld)
             {
                 position = pMarker->position;
                 break;
@@ -140,12 +152,11 @@ std::optional<NiPoint3> MapPosition(const PartyMarkerSet& acSet, const PartyMark
         }
     }
     bool matches = false;
-    auto* pParent = pWorld;
+    const auto* pParent = pWorld;
     for (unsigned depth = 0; pParent && depth < 32; ++depth, pParent = pParent->parentWorld)
         if (pParent == apMapWorld) { matches = true; break; }
     if (!matches) return {};
-    using TMapCoordinates = void(TESWorldSpace*, NiPoint3*, bool);
-    POINTER_SKYRIMSE(TMapCoordinates, s_coordinates, 20496);
+    ENGINE_FUNCTION(s_coordinates, 20496);
     s_coordinates.Get()(pWorld, &position, false);
     return position;
 }
@@ -157,7 +168,8 @@ void DrawMap(GFxMovie* apMovie, const PartyMarkerSet& acSet, const char* acpMap,
     const std::string cParent = cMap + ".MarkerContainer";
     const std::string cGroup = cParent + ".SkyrimCoopPartyMarkers";
     std::vector<uint32_t> players;
-    for (const auto& cMember : acSet.Members) players.push_back(cMember.PlayerId);
+    players.reserve(acSet.Members.size());
+for (const auto& cMember : acSet.Members) players.push_back(cMember.PlayerId);
     const auto cPresent = ReadNumber(apMovie, cGroup + "._visible");
     if (players != aGroup.Players || !cPresent)
     {
@@ -174,11 +186,11 @@ void DrawMap(GFxMovie* apMovie, const PartyMarkerSet& acSet, const char* acpMap,
             {
                 const auto& cMember = acSet.Members[i];
                 const std::string cName = "Player" + std::to_string(cMember.PlayerId);
-                const GFxValue markerArgs[]{String("PlayerSetMarker"), String(cName.c_str()), Number(i + 1)};
+                const GFxValue markerArgs[]{String("PlayerSetMarker"), String(cName.c_str()), Number(static_cast<double>(i + 1))};
                 ScopedValue marker;
                 apMovie->Invoke((cGroup + ".attachMovie").c_str(), &marker.Value, markerArgs, 3);
-                Set(apMovie, cGroup + "." + cName + ".enabled", Boolean(false));
-                Set(apMovie, cGroup + "." + cName + ".hitTestDisable", Boolean(true));
+                Set(apMovie, std::format("{}.{}.enabled", cGroup, cName), Boolean(false));
+                Set(apMovie, std::format("{}.{}.hitTestDisable", cGroup, cName), Boolean(true));
             }
         }
         aGroup.Players = std::move(players);
@@ -198,13 +210,13 @@ void DrawMap(GFxMovie* apMovie, const PartyMarkerSet& acSet, const char* acpMap,
             screen.z >= 0 && screen.x >= 0 && screen.x <= 1 && screen.y >= 0 && screen.y <= 1;
         Set(apMovie, cPath + "._visible", Boolean(cShown));
         if (!cShown) continue;
-        Set(apMovie, cPath + "._x", Number(screen.x * *cWidth));
-        Set(apMovie, cPath + "._y", Number((1.f - screen.y) * *cHeight));
+        Set(apMovie, cPath + "._x", Number(static_cast<double>(screen.x) * *cWidth));
+        Set(apMovie, cPath + "._y", Number(static_cast<double>(1.f - screen.y) * *cHeight));
         SetPartyMarkerLabel(*apMovie, cPath, cMember.Name);
     }
 }
 
-Hooks::Trampoline<uint64_t(MapMenu*)> RealMapUpdate;
+Hooks::TrampolineOf<53111> RealMapUpdate;
 uint64_t MapUpdate(MapMenu* apMenu)
 {
     const uint64_t cResult = RealMapUpdate(apMenu);
@@ -224,7 +236,7 @@ uint64_t MapUpdate(MapMenu* apMenu)
 
 Hooks::Initializer s_hooks([] {
     const HookGate cGate(__FILE__);
-    VersionDbPtr<uint8_t> update(51668), invoke(82256);
+    const VersionDbPtr<uint8_t> update(51668), invoke(82256);
     uint8_t* pCall = update.Get() + 0x128;
     if (*pCall == 0xE8 && pCall + 5 + *reinterpret_cast<const int32_t*>(pCall + 1) == invoke.Get())
         Hooks::SwapCall(pCall, RealCompassMarkers, &CompassMarkers);
@@ -236,7 +248,7 @@ Hooks::Initializer s_hooks([] {
 
 void Set(const PartyMarkerSet& acMarkers) noexcept
 {
-    const std::scoped_lock lock(s_lock);
+    std::scoped_lock lock(s_lock);
     s_markers = acMarkers;
 }
 } // namespace PartyMarkerDisplay

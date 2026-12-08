@@ -1,5 +1,7 @@
 #pragma once
 
+#include <NoCopyMove.h>
+
 #include <Structs/Tints.h>
 #include <string>
 #include <vector>
@@ -9,13 +11,15 @@
 struct IActorIdentity
 {
     virtual ~IActorIdentity() = default;
+    IActorIdentity() = default;
+    NO_COPY_MOVE(IActorIdentity);
 
-    virtual bool ActorExists(uint32_t aFormId) const noexcept = 0;
-    virtual bool IsActorStillLoading(uint32_t aFormId) const noexcept = 0;
-    virtual bool IsActorDead(uint32_t aFormId) const noexcept = 0;
-    virtual bool IsPlayerSummon(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual bool ActorExists(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual bool IsActorStillLoading(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual bool IsActorDead(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual bool IsPlayerSummon(uint32_t aFormId) const noexcept = 0;
     // Another player's character, shown here.
-    virtual bool IsOtherPlayer(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual bool IsOtherPlayer(uint32_t aFormId) const noexcept = 0;
     virtual void SetActorCopy(uint32_t aFormId, bool aCopy) noexcept = 0;
     // Kept by the engine when its cell unloads: another player's copy, which travels with the party.
     // Sets persistence and returns its previous value.
@@ -25,10 +29,10 @@ struct IActorIdentity
     // Keeping: whether the hold was taken.
     virtual bool KeepActor(uint32_t aFormId, bool aKeep) noexcept = 0;
     /// True for copies (another game owns them), false for actors this game simulates.
-    virtual bool IsActorCopy(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual bool IsActorCopy(uint32_t aFormId) const noexcept = 0;
     // A player's character, here or a copy.
     virtual void SetActorPlayer(uint32_t aFormId, bool aPlayer) noexcept = 0;
-    virtual uint32_t GetCommandingActor(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual uint32_t GetCommandingActor(uint32_t aFormId) const noexcept = 0;
     virtual void KillActor(uint32_t aFormId) noexcept = 0;
     virtual void RespawnActor(uint32_t aFormId) noexcept = 0;
     // Brings a dead actor back where it is (the console's `resurrect`), without a Reset.
@@ -38,28 +42,28 @@ struct IActorIdentity
     // Death stops graph updates and speech; resume them after a confirmed resurrection.
     virtual void ResumeActorAnimation(uint32_t aFormId) noexcept = 0;
     virtual void DeleteActor(uint32_t aFormId) noexcept = 0;
-    virtual bool IsBleedingOut(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual bool IsBleedingOut(uint32_t aFormId) const noexcept = 0;
     virtual void PayCrimeGoldToAllFactions(uint32_t aFormId) noexcept = 0;
-    virtual uint32_t GetActorBaseFormId(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual uint32_t GetActorBaseFormId(uint32_t aFormId) const noexcept = 0;
     // Changes this reference's NPC base and reloads its model; false if either form is missing.
     virtual bool SetActorBaseFormId(uint32_t aFormId, uint32_t aBaseFormId) noexcept = 0;
     // Its name as the game shows it: the reference's name override, else its base's.
-    virtual std::string GetActorDisplayName(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual std::string GetActorDisplayName(uint32_t aFormId) const noexcept = 0;
     // An actor's name over its base's, as another game told it (ExtraTextDisplayData).
     virtual void SetActorDisplayName(uint32_t aFormId, const std::string& acName) noexcept = 0;
-    virtual uint32_t GetActorRaceFormId(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual uint32_t GetActorRaceFormId(uint32_t aFormId) const noexcept = 0;
     // Its NPC base's weight (TESNPC, 0 to 100); 50 without an NPC base. The engine saves it with the actor
     // (Actor::SaveGame 37649), not in the base's sections, so it travels beside AppearanceBuffer.
-    virtual float GetActorBaseWeight(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual float GetActorBaseWeight(uint32_t aFormId) const noexcept = 0;
     virtual void SetActorBaseLevel(uint32_t aFormId, uint16_t aLevel) noexcept = 0;
-    virtual bool ActorHas3D(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual bool ActorHas3D(uint32_t aFormId) const noexcept = 0;
     /// Actors in the engine's high process list with loaded 3D, excluding the player.
-    virtual std::vector<uint32_t> GetLoadedActorFormIds() const noexcept = 0;
-    virtual bool IsActorTemporary(uint32_t aFormId) const noexcept = 0;
-    virtual bool IsActorMount(uint32_t aFormId) const noexcept = 0;
-    virtual bool IsActorVampireLord(uint32_t aFormId) const noexcept = 0;
-    virtual bool IsActorDisabled(uint32_t aFormId) const noexcept = 0;
-    virtual bool IsActorDeleted(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual std::vector<uint32_t> GetLoadedActorFormIds() const noexcept = 0;
+    [[nodiscard]] virtual bool IsActorTemporary(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual bool IsActorMount(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual bool IsActorVampireLord(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual bool IsActorDisabled(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual bool IsActorDeleted(uint32_t aFormId) const noexcept = 0;
     virtual void EnableActor(uint32_t aFormId) noexcept = 0;
     // At once, no fade; aDelete also marks it deleted.
     virtual void DisableActor(uint32_t aFormId, bool aDelete) noexcept = 0;
@@ -70,7 +74,7 @@ struct IActorIdentity
     virtual void SetActorNotOnStealthMeter(uint32_t aFormId, bool aNotShown) noexcept = 0;
     virtual void SetActorPlayerFaction(uint32_t aFormId) noexcept = 0;
     virtual void SetActorCommandingActor(uint32_t aFormId, uint32_t aCommanderFormId) noexcept = 0;
-    virtual uint32_t GetActorCommandingActorFormId(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual uint32_t GetActorCommandingActorFormId(uint32_t aFormId) const noexcept = 0;
     virtual void ActorFixVampireLordModel(uint32_t aFormId) noexcept = 0;
     // A copy rider on its mount at once (Actor::PutOnMount): copies run no mount package.
     virtual void ActorPutOnMount(uint32_t aRiderFormId, uint32_t aMountFormId) noexcept = 0;
@@ -103,19 +107,19 @@ struct IActorIdentity
     /// Mark NPC changed flags (for appearance marking).
     virtual void MarkActorNpcChanged(uint32_t aFormId, uint32_t aFlags) noexcept = 0;
     /// Get the template base NPC form ID for this actor (for temp NPC chains). 0 if not temp.
-    virtual uint32_t GetActorNpcTemplateBaseFormId(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual uint32_t GetActorNpcTemplateBaseFormId(uint32_t aFormId) const noexcept = 0;
     /// Returns true if the actor's NPC base is a temporary form.
-    virtual bool IsActorNpcTemporary(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual bool IsActorNpcTemporary(uint32_t aFormId) const noexcept = 0;
     // A leveled reference (ExtraLeveledCreature): its base is a temporary the engine built from a pick.
-    virtual bool IsActorLeveled(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual bool IsActorLeveled(uint32_t aFormId) const noexcept = 0;
     // Builds a leveled reference's base again from aPickId as the engine's leveled build does (14375); false if not
     // leveled or the pick is no NPC. Never a permanent record as its base: a reset destroys that (leveled-copy-base.md).
     virtual bool RelevelActor(uint32_t aFormId, uint32_t aPickId) noexcept = 0;
-    virtual Tints GetActorFaceTints(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual Tints GetActorFaceTints(uint32_t aFormId) const noexcept = 0;
     virtual void SetupActorFaceGen(uint32_t aFormId) noexcept = 0;
     /// Whether the actor's head shows face tints this game painted; a head built again (a new area, TESNPC::BuildHead
     /// 24731) shows its base's FaceTint file instead.
-    virtual bool IsActorFacePainted(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual bool IsActorFacePainted(uint32_t aFormId) const noexcept = 0;
     /// Paints the tints on the actor's head (FaceGenSystem); true if it now shows them.
     virtual bool PaintActorFace(uint32_t aFormId, const Tints& acTints) noexcept = 0;
 };

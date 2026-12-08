@@ -55,9 +55,9 @@ uint32_t TerrainScan::Start(const nlohmann::json& acRequest) noexcept
     const auto cToward = acRequest.find("toward");
     m_toward = cToward != acRequest.end() && cToward->is_number_unsigned() ? cToward->get<uint32_t>() : 0u;
     m_cols = m_rows = 2 * static_cast<int>(std::ceil(cRadius / m_cell)) + 1;
-    m_west = m_at[0] - m_cols * m_cell / 2.f;
-    m_north = m_at[1] + m_rows * m_cell / 2.f;
-    m_columns.assign(static_cast<size_t>(m_cols) * m_rows, {});
+    m_west = m_at[0] - static_cast<float>(m_cols) * m_cell / 2.f;
+    m_north = m_at[1] + static_cast<float>(m_rows) * m_cell / 2.f;
+    m_columns.assign(static_cast<size_t>(m_cols) * static_cast<size_t>(m_rows), {});
     m_next = 0;
     m_misses = 0;
     m_frames = 0;
@@ -71,7 +71,7 @@ uint32_t TerrainScan::Start(const nlohmann::json& acRequest) noexcept
 bool TerrainScan::ScanColumn(size_t aIndex) noexcept
 {
     const int cRow = static_cast<int>(aIndex) / m_cols, cCol = static_cast<int>(aIndex) % m_cols;
-    const float x = m_west + (cCol + 0.5f) * m_cell, y = m_north - (cRow + 0.5f) * m_cell;
+    const float x = m_west + (static_cast<float>(cCol) + 0.5f) * m_cell, y = m_north - (static_cast<float>(cRow) + 0.5f) * m_cell;
     const float cBottom = m_at[2] - m_down;
     std::vector<Hit> hits;
     float from = m_at[2] + m_up;
@@ -92,9 +92,9 @@ bool TerrainScan::ScanColumn(size_t aIndex) noexcept
         if (hit.NormalZ <= 0.5f)
             continue;
         hit.Headroom = -1.f;
-        for (float from = hit.Z + 5.f; from < hit.Z + 5.f + cHeadroomCheck;)
+        for (float above = hit.Z + 5.f; above < hit.Z + 5.f + cHeadroomCheck;)
         {
-            const float cFrom[3]{x, y, from}, cTo[3]{x, y, hit.Z + 5.f + cHeadroomCheck};
+            const float cFrom[3]{x, y, above}, cTo[3]{x, y, hit.Z + 5.f + cHeadroomCheck};
             const auto cRay = EngineCalls::CastRay(cFrom, cTo);
             if (!cRay)
                 return false;
@@ -105,7 +105,7 @@ bool TerrainScan::ScanColumn(size_t aIndex) noexcept
                 hit.Headroom = cRay->Point[2] - hit.Z;
                 break;
             }
-            from = cRay->Point[2] + 4.f; // through the actor
+            above = cRay->Point[2] + 4.f; // through the actor
         }
     }
     m_columns[aIndex] = std::move(hits);

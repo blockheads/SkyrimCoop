@@ -2,6 +2,7 @@
 
 #include <NoCopyMove.h>
 #include "ConnectionQuality.h"
+#include <span>
 #include <vector>
 
 #include <cstdint>
@@ -27,7 +28,7 @@ namespace Net
 
         void Update() noexcept;
 
-        enum EDisconnectReason : int
+        enum EDisconnectReason : uint8_t
         {
             Unknown,
             Quit,
@@ -41,12 +42,11 @@ namespace Net
         void SetDisconnectReason(EDisconnectReason aReason) noexcept { m_disconnectReason = aReason; }
 
         virtual void OnUpdate() = 0;
-        virtual void OnConsume(const void* apData, uint32_t aSize, ConnectionId_t aConnectionId) = 0;
+        virtual void OnConsume(std::span<const uint8_t> aBytes, ConnectionId_t aConnectionId) = 0;
         virtual void OnConnection(ConnectionId_t aHandle) = 0;
         virtual void OnDisconnection(ConnectionId_t aConnectionId,
                                      EDisconnectReason aReason) = 0;
 
-        void SendToAll(Packet* apPacket, EPacketFlags aPacketFlags = kReliable) noexcept;
         void Send(ConnectionId_t aConnectionId, Packet* apPacket, EPacketFlags aPacketFlags = kReliable) const noexcept;
         void Kick(ConnectionId_t aConnectionId) noexcept;
 
@@ -55,7 +55,6 @@ namespace Net
         [[nodiscard]] uint16_t GetPort() const noexcept;
         [[nodiscard]] bool IsListening() const noexcept;
         [[nodiscard]] uint32_t GetClientCount() const noexcept;
-        [[nodiscard]] uint32_t GetTickRate() const noexcept;
         [[nodiscard]] uint64_t GetTick() const noexcept;
         [[nodiscard]] bool IsAlive(ConnectionId_t aConnectionId) const noexcept;
         [[nodiscard]] std::optional<ConnectionQuality> GetConnectionQuality(ConnectionId_t aConnectionId) const noexcept;
@@ -66,8 +65,8 @@ namespace Net
 
         void Remove(ConnectionId_t aId) noexcept;
 
-        void HandleMessage(const void* apData, uint32_t aSize, ConnectionId_t aConnectionId) noexcept;
-        void HandleCompressedPayload(const void* apData, uint32_t aSize, ConnectionId_t aConnectionId) noexcept;
+        void HandleMessage(std::span<const uint8_t> aBytes, ConnectionId_t aConnectionId) noexcept;
+        void HandleCompressedPayload(std::span<const uint8_t> aBytes, ConnectionId_t aConnectionId) noexcept;
 
         void SynchronizeClientClocks(ConnectionId_t aSpecificConnection = 0) noexcept;
 
@@ -75,11 +74,11 @@ namespace Net
         std::unique_ptr<Link> m_pLink;
         std::vector<ConnectionId_t> m_peers; // in the order they connected
 
-        uint32_t m_tickRate;
-        uint16_t m_port;
-        GameClock::Point m_lastClockSyncTime{};
-        GameClock::Point m_lastUpdateTime{};
-        GameClock::Point m_currentTick{};
+        uint32_t m_tickRate{10};
+        uint16_t m_port{0};
+        GameClock::Point m_lastClockSyncTime;
+        GameClock::Point m_lastUpdateTime;
+        GameClock::Point m_currentTick;
         std::chrono::milliseconds m_timeBetweenUpdates;
     };
 }

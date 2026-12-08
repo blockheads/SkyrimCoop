@@ -8,7 +8,7 @@ namespace
 constexpr uint32_t kGold = 0x0000000F;
 
 // Each game's own player carries its gold, and every copy of a player there carries what that player's game does.
-bool Carry(Party& aParty, std::initializer_list<std::pair<World*, int32_t>> aGames)
+bool Carry(std::initializer_list<std::pair<World*, int32_t>> aGames)
 {
     for (const auto& [pGame, cGold] : aGames)
         if (Party::Engine(*pGame).CountOf(FakeEngine::kPlayer, kGold) != cGold)
@@ -65,7 +65,7 @@ SCENARIO_METHOD(PartyOfTwo<>, "Income is every player's, a spend only its spende
     party.Until([&] { return PlayerCopies(host).size() == 1 && PlayerCopies(guest).size() == 1; },
                 "each game has the other's player");
     const auto cCarry = [&](int32_t aHost, int32_t aGuest, const std::string& acStep) {
-        party.Until([&] { return Carry(party, {{&party.Host(), aHost}, {&party.Guest(), aGuest}}); }, acStep,
+        party.Until([&] { return Carry({{&party.Host(), aHost}, {&party.Guest(), aGuest}}); }, acStep,
                     [&] { return Golds({&party.Host(), &party.Guest()}); });
     };
 
@@ -116,18 +116,18 @@ SCENARIO("A guest joining keeps its own gold, then shares income", "[purse]")
     party.As(party.Guest(0), [&] { first.GetsItem(FakeEngine::kPlayer, kGold, 999); });
 
     party.Join(party.Guest(0));
-    party.Until([&] { return PlayerCopies(host).size() == 1 && Carry(party, {{&party.Host(), 300}, {&party.Guest(0), 999}}); },
+    party.Until([&] { return PlayerCopies(host).size() == 1 && Carry({{&party.Host(), 300}, {&party.Guest(0), 999}}); },
                 "the joining guest and its copy keep its 999", [&] { return Golds({&party.Host(), &party.Guest(0)}); });
 
     party.As(party.Guest(0), [&] { first.GetsItem(FakeEngine::kPlayer, kGold, 50); });
-    party.Until([&] { return Carry(party, {{&party.Host(), 350}, {&party.Guest(0), 1049}}); }, "both gain the 50",
+    party.Until([&] { return Carry({{&party.Host(), 350}, {&party.Guest(0), 1049}}); }, "both gain the 50",
                 [&] { return Golds({&party.Host(), &party.Guest(0)}); });
 
     constexpr int32_t cSecond = 77;
     party.As(party.Guest(1), [&] { Party::Engine(party.Guest(1)).GetsItem(FakeEngine::kPlayer, kGold, cSecond); });
     party.Join(party.Guest(1));
     party.Until([&] { return PlayerCopies(Party::Engine(party.Guest(1))).size() == 2 &&
-                             Carry(party, {{&party.Host(), 350}, {&party.Guest(0), 1049}, {&party.Guest(1), cSecond}}); },
+                             Carry({{&party.Host(), 350}, {&party.Guest(0), 1049}, {&party.Guest(1), cSecond}}); },
                 "the second guest keeps its own; every copy carries its owner's",
                 [&] { return Golds({&party.Host(), &party.Guest(0), &party.Guest(1)}); });
     party.Agree("every copy carries what its owner does");
@@ -141,13 +141,13 @@ SCENARIO("The host's spending is told in every game's chat", "[purse]")
     const auto cGames = {&party.Host(), &party.Guest()};
     party.Until([&] { return PlayerCopies(host).size() == 1; }, "the host has the guest's player");
     party.As(party.Host(), [&] { host.GetsItem(FakeEngine::kPlayer, kGold, 100); });
-    party.Until([&] { return Carry(party, {{&party.Host(), 100}, {&party.Guest(), 100}}); }, "every player carries 100",
+    party.Until([&] { return Carry({{&party.Host(), 100}, {&party.Guest(), 100}}); }, "every player carries 100",
                 [&] { return Golds(cGames); });
 
     Told hostTold(party.Host()), guestTold(party.Guest());
 
     party.As(party.Host(), [&] { host.LosesItem(FakeEngine::kPlayer, kGold, 30); });
-    party.Until([&] { return Carry(party, {{&party.Host(), 70}, {&party.Guest(), 100}}); }, "only the host's player paid",
+    party.Until([&] { return Carry({{&party.Host(), 70}, {&party.Guest(), 100}}); }, "only the host's player paid",
                 [&] { return Golds(cGames); });
     THEN("every game's chat tells the host's player spent 30 gold")
         party.Until([&] { return hostTold.HeardSpent(host.Name, 30) && guestTold.HeardSpent(host.Name, 30); }, "every game's chat tells it");

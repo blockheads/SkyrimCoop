@@ -1,11 +1,13 @@
 #pragma once
 
+#include <cstdint>
+
 /**
  * @brief Dispatched when this game's connection to the session ends.
  */
 struct DisconnectedEvent
 {
-    enum class Cause
+    enum class Cause : uint8_t
     {
         kLeft,   // this game closed it (leaving, a join's load, the host stopping its own route)
         kHostLeft, // the host intentionally ended the session

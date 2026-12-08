@@ -1,31 +1,30 @@
 #include <Wire/NotifyMessageFactory.h>
 
-static std::function<std::unique_ptr<NotifyMessage>(Wire::Buffer::Reader& aReader)> s_serverMessageExtractor[kNotifyOpcodeMax];
+#include <array>
 
-namespace details
+namespace
 {
-static struct NotifyMessageFactoryInit
+using Extractor = std::function<std::unique_ptr<NotifyMessage>(Wire::Buffer::Reader& aReader)>;
+
+// Each opcode's decoder, filled once from the message list.
+const std::array<Extractor, kNotifyOpcodeMax> s_serverMessageExtractor = []
 {
-    NotifyMessageFactoryInit()
-    {
-        auto extractor = [](auto& x)
+    std::array<Extractor, kNotifyOpcodeMax> extractors;
+    NotifyMessageFactory::Visit(
+        [&extractors](auto& aMeta)
         {
-            using T = typename std::remove_reference_t<decltype(x)>::Type;
-
-            s_serverMessageExtractor[T::Opcode] = [](Wire::Buffer::Reader& aReader)
+            using T = std::remove_reference_t<decltype(aMeta)>::Type;
+            extractors[T::Opcode] = [](Wire::Buffer::Reader& aReader)
             {
-                auto ptr = std::make_unique<T>();
-                ptr->DeserializeRaw(aReader);
-                return CastUnique<NotifyMessage>(std::move(ptr));
+                auto pMessage = std::make_unique<T>();
+                pMessage->DeserializeRaw(aReader);
+                return CastUnique<NotifyMessage>(std::move(pMessage));
             };
-
             return false;
-        };
-
-        NotifyMessageFactory::Visit(extractor);
-    }
-} s_NotifyMessageFactoryInit;
-} // namespace details
+        });
+    return extractors;
+}();
+} // namespace
 
 std::unique_ptr<NotifyMessage> NotifyMessageFactory::Extract(Wire::Buffer::Reader& aReader) const noexcept
 {

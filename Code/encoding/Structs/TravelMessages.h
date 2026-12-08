@@ -20,8 +20,8 @@ struct PartyTravel
     }
     bool operator==(const PartyTravel&) const noexcept = default;
 
-    GameId CellId{};
-    GameId WorldSpaceId{}; // empty: an interior
+    GameId CellId;
+    GameId WorldSpaceId; // empty: an interior
     Vector3_NetQuantize Position{};
     float Heading{}; // the leader's on arrival
 };
@@ -95,8 +95,8 @@ namespace Payloads
 struct EnterCell
 {
     uint64_t Tick{}; // NotifyCharacterSpawn::Tick
-    GameId CellId{};
-    GameId WorldSpaceId{}; // empty: an interior
+    GameId CellId;
+    GameId WorldSpaceId; // empty: an interior
     Vector3_NetQuantize Position{};
     float Heading{}; // the way it faces on arrival (radians clockwise from north): followers face it too
     // How it got here: its own travel, which everyone else follows (NotifyPartyTravel); the party tether's; a
@@ -111,7 +111,7 @@ struct EnterCell
     // The player as it arrives, for the copies others spawn of it now (the host's record of it is from when
     // it joined): its last action, its behaviour graphs' state, its inventory and values.
     ActionEvent LatestAction{};
-    std::string GraphState{};
+    std::string GraphState;
     ActorData Data{};
 
     template <class TArchive> void Fields(TArchive& aArchive) noexcept
@@ -130,7 +130,7 @@ struct SetWaypoint
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Position, WorldSpaceFormID); }
     bool operator==(const SetWaypoint&) const noexcept = default;
 
-    Vector3_NetQuantize Position;
+    Vector3_NetQuantize Position{};
     GameId WorldSpaceFormID;
 };
 } // namespace Payloads

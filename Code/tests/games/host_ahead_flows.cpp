@@ -57,6 +57,8 @@ SCENARIO_METHOD(PartyOfTwo<OutdoorsWithAWolfAhead>, "The host walks ahead to a w
     party.Agree("the games agree on the wolf");
 }
 
+namespace
+{
 std::string CountdownLine(int aSeconds)
 {
     return std::format("Too far from the host: teleporting in {}", aSeconds);
@@ -68,8 +70,8 @@ struct Told
 {
     Party& Games;
     World& Game;
-    std::vector<std::string> Lines{};
-    std::string Last{};
+    std::vector<std::string> Lines;
+    std::string Last;
     size_t Hud = 0;
 
     void Sample()
@@ -102,6 +104,7 @@ struct Told
     }
     [[nodiscard]] bool Showing() const { return !Last.empty(); }
 };
+} // namespace
 
 SCENARIO_METHOD(PartyOfTwo<OutdoorsWithAWolfAhead>, "A guest out of the host's grid sees a countdown, then is brought to the host", "[leash]")
 {

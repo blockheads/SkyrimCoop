@@ -2,20 +2,23 @@
 #include <HookSwitch.h>
 #include <Hooks/Initializer.h>
 #include <VersionDb.h>
+#include <Functions/Core.h>
+#include <Functions/Graphics.h>
 using TWorldPtToScreenPt3 = bool(float*, const NiRect<float>*, const NiPoint3*, float*, float*, float*, float);
-static TWorldPtToScreenPt3* s_WorldPtToScreenPt3;
+namespace
+{
+TWorldPtToScreenPt3* s_WorldPtToScreenPt3;
+} // namespace
 
 NiCamera* NiCamera::WorldRoot() noexcept
 {
-    using TWorldRootCamera = NiCamera*();
-    POINTER_SKYRIMSE(TWorldRootCamera, s_worldRootCamera, 36609);
+    ENGINE_FUNCTION(s_worldRootCamera, 36609);
     return s_worldRootCamera.Get()();
 }
 
 bool NiCamera::WorldPtToScreenPt3(const NiPoint3& in, NiPoint3& out, float tolerance)
 {
-    using TW2S = bool(NiCamera*, const NiPoint3*, float*, float*, float*, float);
-    POINTER_SKYRIMSE(TW2S, s_w2s, 70639);
+    ENGINE_FUNCTION(s_w2s, 70639);
 
     return s_w2s(this, &in, &out.x, &out.y, &out.z, tolerance);
 }
@@ -25,10 +28,13 @@ bool NiCamera::WorldPtToScreenPt3(float* matrix, const NiRect<float>* port, cons
     return s_WorldPtToScreenPt3(matrix, port, p_in, x_out, y_out, z_out, zeroTolerance);
 }
 
-static Hooks::Initializer s_Init(
-    []()
+namespace
+{
+Hooks::Initializer s_Init(
+    []
     {
         const HookGate cGate(__FILE__);
-        POINTER_SKYRIMSE(TWorldPtToScreenPt3, s_w2s, 70640);
+        ENGINE_FUNCTION(s_w2s, 70640);
         s_WorldPtToScreenPt3 = s_w2s.Get();
     });
+} // namespace

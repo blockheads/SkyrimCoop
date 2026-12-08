@@ -15,6 +15,7 @@ struct GuestCopies
 {
     GuestCopies(World& aWorld, entt::dispatcher& aDispatcher, IActorBridge& aActors) noexcept;
 
+    ~GuestCopies() noexcept = default;
     NO_COPY_MOVE(GuestCopies);
 
 private:

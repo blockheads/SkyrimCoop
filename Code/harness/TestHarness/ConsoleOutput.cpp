@@ -11,6 +11,10 @@
 #include <RTTI.h>
 #include <VersionDb.h>
 #include <ranges>
+#include <Functions/Core.h>
+#include <Functions/Forms.h>
+#include <Functions/Interface.h>
+#include <ScopedSet.h>
 
 namespace TestHarness::ConsoleOutput
 {
@@ -30,13 +34,9 @@ std::map<uint64_t, std::vector<std::string>> s_ran;
 uint64_t s_next = 1;
 bool s_running = false;
 thread_local Ticket* t_pCurrent = nullptr;
-
-using TVPrint = void(ConsoleLog*, const char* apFormat, va_list aArguments);
-TVPrint* RealVPrint = nullptr;
-using TRunQueued = void();
-TRunQueued* RealRunQueued = nullptr;
-using TCompileAndRun = void(Script*, void* apCompiler, uint32_t aCompilerName, void* apTarget);
-TCompileAndRun* RealCompileAndRun = nullptr;
+Hooks::TrampolineOf<51110> RealVPrint;
+Hooks::TrampolineOf<442673> RealRunQueued;
+Hooks::TrampolineOf<441582> RealCompileAndRun;
 
 void HookVPrint(ConsoleLog* apThis, const char* apFormat, va_list aArguments)
 {
@@ -75,9 +75,8 @@ void HookCompileAndRun(Script* apThis, void* apCompiler, uint32_t aCompilerName,
         ticket.Output.push_back(std::format("Reference {:X} not found (harness target): not run.", ticket.Target));
     else
     {
-        t_pCurrent = &ticket;
+        const ScopedSet<Ticket*> cCurrent(t_pCurrent, &ticket);
         RealCompileAndRun(apThis, apCompiler, aCompilerName, pTarget);
-        t_pCurrent = nullptr;
     }
     if (!ticket.Output.empty())
         spdlog::info("Console '{}' printed: {}", ticket.Line,
@@ -88,11 +87,11 @@ void HookCompileAndRun(Script* apThis, void* apCompiler, uint32_t aCompilerName,
 }
 
 Hooks::Initializer s_consoleOutputHooks(
-    []()
+    []
     {
-        HOOK_ID(51110, &RealVPrint, HookVPrint); // ConsoleLog::VPrint
-        HOOK_ID(442673, &RealRunQueued, HookRunQueued); // Console::RunQueuedCommands
-        HOOK_ID(441582, &RealCompileAndRun, HookCompileAndRun); // Script::CompileAndRun_Impl
+        HOOK_ID(51110, RealVPrint, HookVPrint); // ConsoleLog::VPrint
+        HOOK_ID(442673, RealRunQueued, HookRunQueued); // Console::RunQueuedCommands
+        HOOK_ID(441582, RealCompileAndRun, HookCompileAndRun); // Script::CompileAndRun_Impl
     });
 } // namespace
 

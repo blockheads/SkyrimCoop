@@ -41,22 +41,22 @@ struct hkbBehaviorGraph
         int count;
     };
 
-    uint8_t pad8[0x78 - 0x8];
-    hkPseudoRandomGenerator* random; // 78
-    hkbStateMachine* stateMachine;
-    hkbBehaviorGraphData* data; // 88
-    uint8_t pad90[0x98 - 0x90];
-    Struct98* struct98; // 98
-    uint8_t padA0[0xB8 - 0xA0];
-    hkbSymbolIdMap* symbolIdMap; // B8
-    uint8_t padC0[0xD8 - 0xC0];
-    hkbVariableValueSet<uint32_t>* animationVariables; // D8
-    uint8_t padE0[0x12C - 0xE0];
-    uint8_t byte12C;
-    uint8_t byte12D;
+    uint8_t pad8[0x78 - 0x8]{};
+    hkPseudoRandomGenerator* random{}; // 78
+    hkbStateMachine* stateMachine{};
+    hkbBehaviorGraphData* data{}; // 88
+    uint8_t pad90[0x98 - 0x90]{};
+    Struct98* struct98{}; // 98
+    uint8_t padA0[0xB8 - 0xA0]{};
+    hkbSymbolIdMap* symbolIdMap{}; // B8
+    uint8_t padC0[0xD8 - 0xC0]{};
+    hkbVariableValueSet<uint32_t>* animationVariables{}; // D8
+    uint8_t padE0[0x12C - 0xE0]{};
+    uint8_t byte12C{};
+    uint8_t byte12D{};
     // Havok's stateOrTransitionChanged: the next update walks the active nodes again (cleared by updateActiveNodes
     // 60079). Set by GoToState, transitions and a blender's new children (its generate pass); not node state.
-    uint8_t stateOrTransitionChanged;
+    uint8_t stateOrTransitionChanged{};
 };
 
 static_assert(offsetof(hkbBehaviorGraph, random) == 0x78);

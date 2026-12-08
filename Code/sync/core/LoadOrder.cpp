@@ -7,7 +7,7 @@ namespace
 {
 std::string Lower(const std::string& acName)
 {
-    std::string lower(acName.c_str());
+    std::string lower(acName);
     std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     return lower;
 }
@@ -30,18 +30,18 @@ std::vector<LoadOrderDifference> CompareLoadOrders(const Mods& acHost, const Mod
     {
         const auto* cpTheirs = Find(acPlayer, Lower(cEntry.Filename));
         if (!cpTheirs)
-            differences.push_back({kMissing, cEntry.Filename.c_str()});
+            differences.push_back({kMissing, cEntry.Filename});
         else
         {
             hostShared.push_back(&cEntry);
             if (cpTheirs->IsLite != cEntry.IsLite)
-                differences.push_back({kLight, cEntry.Filename.c_str(), {}, {}, cEntry.IsLite});
+                differences.push_back({kLight, cEntry.Filename, {}, {}, cEntry.IsLite});
         }
     }
     for (const auto& cEntry : acPlayer.ModList)
     {
         if (!Find(acHost, Lower(cEntry.Filename)))
-            differences.push_back({kExtra, cEntry.Filename.c_str()});
+            differences.push_back({kExtra, cEntry.Filename});
         else
             playerShared.push_back(&cEntry);
     }
@@ -51,7 +51,7 @@ std::vector<LoadOrderDifference> CompareLoadOrders(const Mods& acHost, const Mod
     {
         if (Lower(hostShared[i]->Filename) == Lower(playerShared[i]->Filename))
             continue;
-        differences.push_back({kOrder, hostShared[i]->Filename.c_str(), playerShared[i]->Filename.c_str(), i ? hostShared[i - 1]->Filename.c_str() : ""});
+        differences.push_back({kOrder, hostShared[i]->Filename, playerShared[i]->Filename, i ? hostShared[i - 1]->Filename : ""});
         break;
     }
     return differences;

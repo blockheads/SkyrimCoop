@@ -481,7 +481,7 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
     {
         session.Outbox.clear();
         session.Receive(kPeer, StateOf(1050, 11.f, 2, 0, false, false, cBone));
-        session.Frame(1066);
+        session.Frame(1616);
         CHECK_FALSE(LastTo(session, kHost, cBone));
     }
 
@@ -489,7 +489,7 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
     {
         session.Outbox.clear();
         session.Receive(kPeer, StateOf(1100, 12.f, 2, 0, false, false, cBone));
-        session.Frame(1116);
+        session.Frame(1616);
         REQUIRE(LastTo(session, kHost, cBone));
 
         RecordRequest olderRest;
@@ -498,7 +498,7 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         session.Receive(kPeer, olderRest);
 
         session.Outbox.clear();
-        session.Frame(1116 + BodyTolerances::kRefreshMs + 50);
+        session.Frame(1616 + BodyTolerances::kRefreshMs + 50);
         REQUIRE(LastTo(session, kHost, cBone));
         CHECK(LastTo(session, kHost, cBone)->Frame.Position.x == Approx(12.f));
     }
@@ -549,7 +549,7 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
 
         invalidSession.Outbox.clear();
         invalidSession.Receive(kPeer, StateOf(1050, 14.f, 2, 0, false, false, cActorBone));
-        invalidSession.Frame(1066);
+        invalidSession.Frame(1616);
         REQUIRE(LastTo(invalidSession, kHost, cActorBone));
         CHECK(LastTo(invalidSession, kHost, cActorBone)->Frame.Position.x == Approx(14.f));
     }
@@ -730,15 +730,17 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         removalSession.Dead.insert(cRemovedNpc);
         removalSession.Dead.insert(cKeptNpc);
 
+        uint64_t frame = 1016; // the host's clock runs on across both bones
         for (const BodyKey& cKey : {cRemovedBone, cKeptBone})
         {
             removalSession.Receive(kOtherPeer, StateOf(1000, 15.f, 0, 1, true, false, cKey));
-            removalSession.Frame(1016);
+            removalSession.Frame(frame);
             removalSession.Receive(kOtherPeer, StateOf(1020, 16.f, 1, 1, false, true, cKey));
-            removalSession.Frame(1036);
+            removalSession.Frame(frame + 20);
             removalSession.Moving.Rested.push_back({.Key = cKey, .Position = {16.f, 0.f, 100.f}});
+            frame += 40;
         }
-        removalSession.Frame(1052);
+        removalSession.Frame(1092);
         removalSession.Moving.Rested.clear();
 
         RequestRemoveCharacter removeNpc;
@@ -748,7 +750,7 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         removalSession.Outbox.clear();
         removalSession.Receive(kOtherPeer, StateOf(1060, 12.f, 0, 1, true, false, cKeptBone));
         removalSession.Receive(kOtherPeer, StateOf(1060, 19.f, 0, 1, true, false, cRemovedBone));
-        removalSession.Frame(1076);
+        removalSession.Frame(1116);
         CHECK_FALSE(LastTo(removalSession, kHost, cKeptBone));
         REQUIRE(LastTo(removalSession, kHost, cRemovedBone));
         CHECK(LastTo(removalSession, kHost, cRemovedBone)->Frame.Position.x == Approx(19.f));

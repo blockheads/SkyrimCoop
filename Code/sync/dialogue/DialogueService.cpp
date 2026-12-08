@@ -56,11 +56,11 @@ void DialogueService::SetRole(Role* apRole) noexcept
         .Talk = [this](uint32_t aActorFormId) { return m_pRole && m_transport.IsOnline() && m_pRole->OnTalk(aActorFormId); },
         .OtherPlayer = [this](uint32_t aActorFormId) { return m_world.GetActorBridge().IsOtherPlayer(aActorFormId); },
         .Pick = [this](uint32_t aIndex) { return OnPickAsked(aIndex); },
-        .Skip = [this]() { OnSkipAsked(); },
-        .List = [this]() { return m_pRole ? m_pRole->OnListBuilt() : std::nullopt; },
+        .Skip = [this] { OnSkipAsked(); },
+        .List = [this] { return m_pRole ? m_pRole->OnListBuilt() : std::nullopt; },
         .LineFor = [this](uint32_t aSpeakerFormId) { return m_pRole ? m_pRole->LineFor(aSpeakerFormId) : 0; },
         .LookAt = [this](uint32_t aSpeakerFormId) { return m_pRole ? m_pRole->LookAt(aSpeakerFormId) : 0; },
-        .Judged = [this]() { return m_pRole ? m_pRole->Judged() : std::vector<uint32_t>{}; },
+        .Judged = [this] { return m_pRole ? m_pRole->Judged() : std::vector<uint32_t>{}; },
     });
 }
 
@@ -116,7 +116,8 @@ void DialogueService::OnList(const NotifyDialogueList& acMessage) noexcept
     {
         m_listPlayers.push_back(cOption.Players);
         std::vector<std::string> names;
-        for (const uint32_t cPlayer : cOption.Players)
+        names.reserve(cOption.Players.size());
+for (const uint32_t cPlayer : cOption.Players)
             names.push_back(cSession.NameOf(cPlayer));
         m_list.push_back({ToGame(cOption.Topic), ToGame(cOption.Info), cOption.Quest != GameId{} ? ToGame(cOption.Quest) : 0,
                           PartyOptionText(cOption.Text, names)});
@@ -378,7 +379,7 @@ bool DialogueService::OnPickAsked(uint32_t aIndex) noexcept
                 return acListed.Topic == cOptions[aIndex].Topic && acListed.Info == cOptions[aIndex].Info;
             });
             cListed != m_list.end())
-            if (const uint32_t cMe = m_transport.GetLocalPlayerId(); !CanSay(m_listPlayers[cListed - m_list.begin()], cMe))
+            if (const uint32_t cMe = m_transport.GetLocalPlayerId(); !CanSay(m_listPlayers[static_cast<size_t>(cListed - m_list.begin())], cMe))
             {
                 spdlog::info("Dialogue: option {} (topic {:X}) is another player's: not sent", aIndex, cOptions[aIndex].Topic);
                 RestoreList(aIndex);

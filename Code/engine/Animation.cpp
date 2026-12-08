@@ -27,12 +27,20 @@
 #include <animation/ReplayCapture.h>
 #include <animation/ReplayState.h>
 #include <HookSwitch.h>
+#include <ScopedSet.h>
+#include <Functions/Actor.h>
+#include <Functions/Core.h>
+#include <Functions/Havok.h>
+#include <Functions/References.h>
 
-static Hooks::Trampoline<uint8_t(ActorMediator*, TESActionData* apAction)> RealPerformAction;
-static Hooks::Trampoline<bool(TESObjectREFR*, float aDelta)> RealUpdateAnimationGraphs;
-static Hooks::Trampoline<bool(void*, Actor*)> RealKillActorEvent;
-static Hooks::Trampoline<void(BSRagdollContactListener*, const hkpContactPointEvent*)> RealContactPoint;
-static Hooks::Trampoline<bool(bhkCharacterController*, const void* apPosition, void* apArgument, bool aIgnoreDepth)> RealTryMoveTo;
+namespace
+{
+Hooks::TrampolineOf<38949> RealPerformAction;
+Hooks::TrampolineOf<20123> RealUpdateAnimationGraphs;
+Hooks::TrampolineOf<42838> RealKillActorEvent;
+Hooks::TrampolineOf<63092> RealContactPoint;
+Hooks::TrampolineOf<78260> RealTryMoveTo;
+} // namespace
 
 // TODO: make scoped override
 thread_local bool g_forceAnimation = false;
@@ -41,6 +49,8 @@ thread_local bool s_playerAction = false;
 // A replayed action under way: its owner's game judged it.
 thread_local bool s_replayedAction = false;
 
+namespace
+{
 // ActorMediator::PerformAction (38949): reads the action, ActionRules decides before and after the engine's call.
 uint8_t HookPerformAction(ActorMediator* apThis, TESActionData* apAction)
 {
@@ -67,12 +77,11 @@ uint8_t HookPerformAction(ActorMediator* apThis, TESActionData* apAction)
 
     action.GraphRandom = pActor->GetGraphRandom();
 
-    const bool cOuterPlayerAction = pActor == PlayerCharacter::Get() && !s_playerAction;
-    s_playerAction |= cOuterPlayerAction;
-    const auto cOutcome = ReplayCapture::Run(apAction->someFlag, [&] { return RealPerformAction(apThis, apAction); });
+    const auto cOutcome = [&] {
+        const ScopedSet cPlayerAction(s_playerAction, s_playerAction || pActor == PlayerCharacter::Get());
+        return ReplayCapture::Run(apAction->someFlag, [&] { return RealPerformAction(apThis, apAction); });
+    }();
     const auto res = cOutcome.Result;
-    if (cOuterPlayerAction)
-        s_playerAction = false;
 
     // A resolved idle query selected an animation but never performed it (38949).
     if (!cOutcome.Capture)
@@ -137,7 +146,7 @@ bool HookUpdateAnimationGraphs(TESObjectREFR* apThis, float aDelta)
     if (apThis->formType == Actor::Type && apThis != PlayerCharacter::Get())
     {
         Actor* pActor = static_cast<Actor*>(apThis);
-        if (auto* pExtension = pActor->GetExtension(); pExtension->IsCopy() || pExtension->KillHeld.load(std::memory_order_relaxed))
+        if (const auto* pExtension = pActor->GetExtension(); pExtension->IsCopy() || pExtension->KillHeld.load(std::memory_order_relaxed))
         {
             if (pExtension->IsCopy())
                 AnimationBody::RunReplayStep(pActor);
@@ -187,12 +196,13 @@ bool HookKillActorEvent(void* apThis, Actor* apActor)
         pExtension->PoseHeldUntil.store(World::FrameTick() + ReplayState::cPoseHoldMs, std::memory_order_relaxed);
     return RealKillActorEvent(apThis, apActor);
 }
+} // namespace
 
 ActorMediator* ActorMediator::Get() noexcept
 {
     POINTER_SKYRIMSE(ActorMediator*, s_actorMediator, 403567);
 
-    return *(s_actorMediator.Get());
+    return *s_actorMediator.Get();
 }
 
 bool ActorMediator::PerformAction(TESActionData* apAction) noexcept
@@ -202,30 +212,24 @@ bool ActorMediator::PerformAction(TESActionData* apAction) noexcept
 
 bool ActorMediator::ForceAction(TESActionData* apAction) noexcept
 {
-    using TAnimationStep = uint8_t(ActorMediator*, TESActionData*);
-
-    POINTER_SKYRIMSE(TAnimationStep, PerformComplexAction, 38953);
+    ENGINE_FUNCTION(PerformComplexAction, 38953);
 
     uint8_t result = 0;
 
     auto pActor = static_cast<Actor*>(apAction->actor);
     if (!pActor || EngineVirtual(pActor->animationGraphHolder).IsReady())
     {
-        s_replayedAction = true;
+        const ScopedSet cScope(s_replayedAction, true);
         result = PerformComplexAction(this, apAction);
-        s_replayedAction = false;
     }
 
     return result;
 }
 
 ActionInput::ActionInput(uint32_t aParam1, Actor* apActor, BGSAction* apAction, TESObjectREFR* apTarget)
+    : actor(apActor), target(apTarget), action(apAction), unkInput(aParam1)
 {
     // skip vtable as we never use this directly
-    actor = apActor;
-    target = apTarget;
-    action = apAction;
-    unkInput = aParam1;
 }
 
 void ActionInput::Release()
@@ -235,15 +239,9 @@ void ActionInput::Release()
 }
 
 ActionOutput::ActionOutput()
-    : eventName("")
-    , targetEventName("")
+    : eventName(""), targetEventName("")
 {
     // skip vtable as we never use this directly
-
-    result = 0;
-    targetIdleForm = nullptr;
-    idleForm = nullptr;
-    unk1 = 0;
 }
 
 void ActionOutput::Release()
@@ -252,11 +250,11 @@ void ActionOutput::Release()
     targetEventName.Release();
 }
 
+// NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init): padding
 BGSActionData::BGSActionData(uint32_t aParam1, Actor* apActor, BGSAction* apAction, TESObjectREFR* apTarget)
     : ActionInput(aParam1, apActor, apAction, apTarget)
 {
     // skip vtable as we never use this directly
-    someFlag = 0;
 }
 
 TESActionData::TESActionData(uint32_t aParam1, Actor* apActor, BGSAction* apAction, TESObjectREFR* apTarget)
@@ -275,8 +273,10 @@ TESActionData::~TESActionData()
     ActionInput::Release();
 }
 
-static Hooks::Initializer s_animationHook(
-    []()
+namespace
+{
+Hooks::Initializer s_animationHook(
+    []
     {
         const HookGate cGate(__FILE__);
         HOOK_ID(38949, RealPerformAction, HookPerformAction);
@@ -285,3 +285,4 @@ static Hooks::Initializer s_animationHook(
         HOOK_ID(42838, RealKillActorEvent, HookKillActorEvent);
         HOOK_ID(78260, RealTryMoveTo, HookTryMoveTo);
     });
+} // namespace

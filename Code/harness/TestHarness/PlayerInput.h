@@ -28,7 +28,7 @@ private:
     struct HeldButton
     {
         bool Down = false;
-        std::chrono::steady_clock::time_point Pressed{};
+        std::chrono::steady_clock::time_point Pressed;
     };
     HeldButton m_buttons[10]{}; // one per EngineCalls::Button
     bool m_equipping = false;

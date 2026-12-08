@@ -27,7 +27,7 @@ std::vector<uintptr_t> ParameterTypes(BSScript::IVirtualMachine* apVm, std::stri
 {
     BSScript::ObjectTypeInfo* pType = nullptr;
     std::vector<uintptr_t> types;
-    if (!apVm->GetScriptObjectType1(BSFixedString(std::string(aClass).c_str()), &pType) || !pType)
+    if (!apVm->GetScriptObjectType1(BSFixedString(aClass), &pType) || !pType)
         return types;
     if (BSScript::IFunction* pFunction = pType->GetFunction(std::string(aFunction).c_str()))
         for (uint32_t i = 0; i < pFunction->GetParamCount(); ++i)
@@ -97,8 +97,8 @@ bool Dispatch(uint64_t aSelf, std::string_view aClass, std::string_view aFunctio
     ReturnFunctor* pCallback = aOnReturn ? new ReturnFunctor(std::move(aOnReturn)) : nullptr;
     if (pCallback)
         pCallback->refCount = 1;
-    const BSFixedString cClass(std::string(aClass).c_str());
-    const BSFixedString cFunction(std::string(aFunction).c_str());
+    const BSFixedString cClass(aClass);
+    const BSFixedString cFunction(aFunction);
     void** ppCallback = reinterpret_cast<void**>(&pCallback);
     const bool cQueued = aSelf ? pVm->DispatchMethodCall(aSelf, cClass, cFunction, &arguments, ppCallback)
                                : pVm->DispatchStaticCall(cClass, cFunction, &arguments, ppCallback);

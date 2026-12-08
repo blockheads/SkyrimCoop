@@ -132,7 +132,7 @@ bool SameStacks(std::vector<Inventory::Entry> aHave, const std::vector<Inventory
 }
 } // namespace
 
-std::vector<Inventory::Entry> ReadContainerStacks(const TESObjectREFR& acObject, TESBoundObject& aItem) noexcept
+std::vector<Inventory::Entry> ReadContainerStacks(const TESObjectREFR& acObject, const TESBoundObject& aItem) noexcept
 {
     std::vector<Inventory::Entry> stacks;
     const auto* pEntry = FindEntry(acObject, aItem);
@@ -158,7 +158,7 @@ bool SetContainerStacks(TESObjectREFR& aObject, TESBoundObject& aItem, int32_t a
     const ItemMenuWatch::Change cChange(&aObject);
     if (!SameStacks(ReadContainerStacks(aObject, aItem), acStacks))
     {
-        ScopedInventoryOverride _;
+        const ScopedInventoryOverride _;
         // Each stack with extra data out (removing one frees its list: found again each time), then the wanted ones in.
         const ExtraDataList* pLast = nullptr;
         for (int removed = 0; removed < 256; ++removed)
@@ -197,9 +197,9 @@ bool ApplyContainerItems(TESObjectREFR& aObject, const ObjectChange& acChange) n
     return true;
 }
 
-ExtraDataList* FindNamedList(TESObjectREFR& aHolder, TESBoundObject& aItem, const std::string& acName) noexcept
+ExtraDataList* FindNamedList(const TESObjectREFR& aHolder, const TESBoundObject& aItem, const std::string& acName) noexcept
 {
-    auto* pEntry = FindEntry(aHolder, aItem);
+    const auto* pEntry = FindEntry(aHolder, aItem);
     if (!pEntry || !pEntry->dataList || acName.empty())
         return nullptr;
     for (ExtraDataList* pList : *pEntry->dataList)
@@ -208,9 +208,9 @@ ExtraDataList* FindNamedList(TESObjectREFR& aHolder, TESBoundObject& aItem, cons
     return nullptr;
 }
 
-int32_t TagStackInPlace(TESObjectREFR& aHolder, TESBoundObject& aItem, const char* acpName, int32_t aCount) noexcept
+int32_t TagStackInPlace(const TESObjectREFR& aHolder, const TESBoundObject& aItem, const char* acpName, int32_t aCount) noexcept
 {
-    auto* pEntry = FindEntry(aHolder, aItem);
+    const auto* pEntry = FindEntry(aHolder, aItem);
     if (!pEntry || !pEntry->dataList)
         return 0;
     // An alias's list first (a quest object's too: the menus name it by its list, 16018), then one that reads plain to
@@ -239,7 +239,7 @@ bool SetCarriedStacks(TESObjectREFR& aActor, TESBoundObject& aItem, int32_t aCou
     if (!aActor.GetContainer())
         return false;
     const ItemMenuWatch::Change cChange(&aActor);
-    ScopedInventoryOverride _;
+    const ScopedInventoryOverride _;
     std::vector<Inventory::Entry> missing;
     for (Inventory::Entry stack : acStacks)
     {
@@ -249,7 +249,7 @@ bool SetCarriedStacks(TESObjectREFR& aActor, TESBoundObject& aItem, int32_t aCou
     }
     // Each carried list with extra data keeps what is wanted of its stack; the rest of it goes, by its own list (16059).
     std::vector<std::pair<ExtraDataList*, int32_t>> removals;
-    if (auto* pEntry = FindEntry(aActor, aItem); pEntry && pEntry->dataList)
+    if (const auto* pEntry = FindEntry(aActor, aItem); pEntry && pEntry->dataList)
         for (ExtraDataList* pList : *pEntry->dataList)
             if (const auto cStack = pList ? ReadStack(aItem, pList) : std::nullopt)
             {
@@ -271,7 +271,7 @@ bool SetCarriedStacks(TESObjectREFR& aActor, TESBoundObject& aItem, int32_t aCou
     for (int32_t held = aActor.GetContainerCount(&aItem).value_or(0); held > aCount;)
     {
         ExtraDataList* pPlain = nullptr;
-        if (auto* pEntry = FindEntry(aActor, aItem); pEntry && pEntry->dataList)
+        if (const auto* pEntry = FindEntry(aActor, aItem); pEntry && pEntry->dataList)
             for (ExtraDataList* pList : *pEntry->dataList)
                 if (pList && !ReadStack(aItem, pList))
                 {

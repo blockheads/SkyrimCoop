@@ -4,6 +4,7 @@
 #include <scripts/StoryEventRules.h>
 
 #include <cstring>
+#include <span>
 
 using namespace StoryEventRules;
 using Member = StoryEvent::Member;
@@ -31,7 +32,7 @@ std::optional<GameId> Form(uint64_t aForm)
 template <class T> T At(const Raw& acRaw, size_t aOffset)
 {
     T value{};
-    std::memcpy(&value, reinterpret_cast<const uint8_t*>(acRaw.data()) + aOffset, sizeof(T));
+    std::memcpy(&value, std::as_bytes(std::span(acRaw)).subspan(aOffset, sizeof(T)).data(), sizeof(T));
     return value;
 }
 } // namespace

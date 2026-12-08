@@ -129,7 +129,10 @@ void HostSaveTransfer::Update(uint64_t aTick) noexcept
             // The host's game no longer has it.
             failed = receiver.Data && receiver.Data->Data.empty();
         }
-        if (!failed && receiver.Save.empty() && !receiver.Ahead && ++receiver.Tries >= kWaitNoticeTries &&
+        const bool cWaiting = !failed && receiver.Save.empty() && !receiver.Ahead;
+        if (cWaiting)
+            ++receiver.Tries;
+        if (cWaiting && receiver.Tries >= kWaitNoticeTries &&
             (!receiver.ToldAtTry || receiver.Tries - receiver.ToldAtTry >= kWaitNoticeEvery ||
              aTick - receiver.ToldAt >= kWaitNoticeSeconds * 1000))
         {

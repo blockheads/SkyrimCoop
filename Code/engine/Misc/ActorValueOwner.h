@@ -12,9 +12,9 @@ struct ActorValueOwner
 
     virtual ~ActorValueOwner();
 
-    virtual float GetValue(uint32_t aId) const noexcept;
-    virtual float GetPermanentValue(uint32_t aId) const noexcept;
-    virtual float GetBaseValue(uint32_t aId) const noexcept;
+    [[nodiscard]] virtual float GetValue(uint32_t aId) const noexcept;
+    [[nodiscard]] virtual float GetPermanentValue(uint32_t aId) const noexcept;
+    [[nodiscard]] virtual float GetBaseValue(uint32_t aId) const noexcept;
     virtual void SetBaseValue(uint32_t aId, float aValue); // 04, CommonLibSSE-NG SetBaseActorValue
     virtual void ModValue(uint32_t aId, float aValue);
     virtual void ForceCurrent(ForceMode aMode, uint32_t aId, float aValue);

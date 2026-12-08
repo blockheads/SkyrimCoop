@@ -23,7 +23,10 @@ template <class TList> struct AliasArrayWalks
     // The lists to look at again: those deferred, once the outermost walk ends.
     [[nodiscard]] std::vector<TList*> End()
     {
-        if (!m_depth || --m_depth)
+        if (!m_depth)
+            return {};
+        --m_depth;
+        if (m_depth)
             return {};
         return std::exchange(m_lists, {});
     }

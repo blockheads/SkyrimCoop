@@ -1,5 +1,7 @@
 #pragma once
 
+#include <NoCopyMove.h>
+
 #include <actorstate/IActorState.h>
 #include <animation/IActorAnimation.h>
 #include <characters/IActorIdentity.h>
@@ -21,5 +23,7 @@ class IActorBridge : public IActorIdentity,
                      public IActorSpeech
 {
 public:
-    virtual ~IActorBridge() = default;
+    ~IActorBridge() override = default;
+    IActorBridge() = default;
+    NO_COPY_MOVE(IActorBridge);
 };

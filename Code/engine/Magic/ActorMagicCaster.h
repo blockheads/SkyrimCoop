@@ -11,7 +11,7 @@ struct WeaponEnchantmentController;
 
 struct ActorMagicCaster : MagicCaster
 {
-    virtual uint64_t SpellCast(bool abSuccess, uint32_t auiTargetCount, MagicItem* apSpell) override;
+    uint64_t SpellCast(bool abSuccess, uint32_t auiTargetCount, MagicItem* apSpell) override;
 
     virtual void sub_1D(float aUnk1);
 

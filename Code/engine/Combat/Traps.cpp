@@ -10,12 +10,16 @@
 #include <Combat/WorldHits.h>
 #include <core/World.h>
 #include <HookSwitch.h>
+#include <algorithm>
+#include <ScopedSet.h>
+#include <Functions/Actor.h>
+#include <Functions/Core.h>
 
 namespace
 {
 // The VM's sink on TESTrapHitEvent (53999): OnTrapHitStart, OnTrapHitStop, OnTrapHit on the trap's scripts. Raised in
 // the physics step.
-Hooks::Trampoline<uint32_t(void*, const TESTrapHitEvent*, void*)> RealTrapHitSink;
+Hooks::TrampolineOf<53999> RealTrapHitSink;
 
 thread_local bool t_fromRequest = false;
 
@@ -48,7 +52,7 @@ uint32_t HookTrapHitSink(void* apThis, const TESTrapHitEvent* apEvent, void* apS
 }
 
 // Actor::DoTrap1 (37509, TESObjectREFR vfunc 0x58, void): a script's ProcessTrapHit on the actor.
-Hooks::Trampoline<void(Actor*, TrapData&)> RealDoTrap;
+Hooks::TrampolineOf<37509> RealDoTrap;
 
 void HookDoTrap(Actor* apThis, TrapData& arData)
 {
@@ -105,7 +109,6 @@ void Traps::RaiseContact(TESObjectREFR& aTrap, Actor& aCopy, const Payloads::Tra
     event.material = acContact.Material;
     event.motion = acContact.Motion;
     event.initial = acContact.Initial;
-    t_fromRequest = true;
+    const ScopedSet cScope(t_fromRequest, true);
     pEvents->trapHitEvent.PushEvent(&event);
-    t_fromRequest = false;
 }

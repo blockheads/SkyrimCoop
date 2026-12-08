@@ -1,5 +1,7 @@
 #include <core/WorldGate.h>
+#include <hotreload/Exports.h>
 #include <Plugin.h>
+#include <Startup.h>
 #include <core/World.h>
 #include <core/FormIdComponent.h>
 #include <core/RemoteComponent.h>
@@ -15,7 +17,6 @@
 #include <VersionDb.h>
 #include <core/Profile.h>
 
-extern std::unique_ptr<Plugin> g_plugin;
 
 // Hot reload (scripts/coop_test.py reload), test builds only: the resident loader
 // (Code/hotreload/Loader.cpp) calls these to swap this DLL inside a running game. Unload runs on
@@ -24,19 +25,19 @@ extern std::unique_ptr<Plugin> g_plugin;
 
 // The actor memory layout the engine's existing actors carry: a reload that changes it needs a
 // game restart.
-extern "C" __declspec(dllexport) uint32_t SkyrimCoop_ExtensionLayout()
+extern "C" uint32_t SkyrimCoop_ExtensionLayout()
 {
     return static_cast<uint32_t>(sizeof(ExActor)) << 16 | static_cast<uint32_t>(sizeof(ExPlayerCharacter) & 0xFFFF);
 }
 
 // The engine's main loop, which the loader hooks on top of ours.
-extern "C" __declspec(dllexport) void* SkyrimCoop_MainLoopAddress()
+extern "C" void* SkyrimCoop_MainLoopAddress()
 {
     POINTER_SKYRIMSE(void, s_mainLoop, 36564);
     return s_mainLoop.GetPtr();
 }
 
-extern "C" __declspec(dllexport) bool SkyrimCoop_Unload()
+extern "C" bool SkyrimCoop_Unload()
 {
     spdlog::info("Hot reload: unloading the plugin");
     CoSave::Stop();

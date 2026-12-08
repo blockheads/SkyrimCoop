@@ -30,10 +30,10 @@ class RagdollPending
     std::vector<Drive> Take(uint32_t aCopy)
     {
         std::vector<Drive> out;
-        if (auto it = m_copies.find(aCopy); it != m_copies.end())
+        if (const auto it = m_copies.find(aCopy); it != m_copies.end())
         {
-            for (auto& [index, drive] : it->second)
-                out.push_back(std::move(drive));
+            for (const auto& [cIndex, cDrive] : it->second)
+                out.push_back(cDrive);
             m_copies.erase(it);
         }
         return out;

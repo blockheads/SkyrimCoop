@@ -3,16 +3,16 @@
 
 uint32_t SkyrimBridge::GetCurrentWeatherId() const noexcept
 {
-    Sky* pSky = Sky::Get();
+    const Sky* pSky = Sky::Get();
     if (!pSky)
         return 0;
-    TESWeather* pWeather = pSky->GetWeather();
+    const TESWeather* pWeather = pSky->GetWeather();
     return pWeather ? pWeather->formID : 0;
 }
 
 float SkyrimBridge::GetGameTimeHours() const noexcept
 {
-    if (TimeData* pTime = TimeData::Get())
+    if (const TimeData* pTime = TimeData::Get())
         return pTime->GameHour ? pTime->GameHour->f : 0.f;
     return 0.f;
 }
@@ -30,28 +30,28 @@ float SkyrimBridge::GetRealFrameSeconds() const noexcept
 
 float SkyrimBridge::GetGameTimeScale() const noexcept
 {
-    if (TimeData* pTime = TimeData::Get())
+    if (const TimeData* pTime = TimeData::Get())
         return pTime->TimeScale ? pTime->TimeScale->f : 0.f;
     return 0.f;
 }
 
 float SkyrimBridge::GetGameYear() const noexcept
 {
-    if (TimeData* pTime = TimeData::Get())
+    if (const TimeData* pTime = TimeData::Get())
         return pTime->GameYear ? pTime->GameYear->f : 0.f;
     return 0.f;
 }
 
 float SkyrimBridge::GetGameMonth() const noexcept
 {
-    if (TimeData* pTime = TimeData::Get())
+    if (const TimeData* pTime = TimeData::Get())
         return pTime->GameMonth ? pTime->GameMonth->f : 0.f;
     return 0.f;
 }
 
 float SkyrimBridge::GetGameDay() const noexcept
 {
-    if (TimeData* pTime = TimeData::Get())
+    if (const TimeData* pTime = TimeData::Get())
         return pTime->GameDay ? pTime->GameDay->f : 0.f;
     return 0.f;
 }

@@ -35,6 +35,7 @@
 #include <time/TimeScaleEvent.h>
 #include <core/GridCells.h>
 #include <scripts/PartyNatives.h>
+#include <scripts/PlayerNatives.h>
 #include <scripts/SystemQuests.h>
 #include <scripts/SystemQuestLearnedEvent.h>
 #include <core/ScriptValues.h>
@@ -97,6 +98,8 @@ LocalCall EnablePlayerControls(bool aMovement, bool aFighting, bool aCamSwitch, 
                         {aMovement, aFighting, aCamSwitch, aLooking, aSneaking, aMenu, aActivate, true});
 }
 
+namespace
+{
 // What a native's code reaches, as NativeReach reads it from the engine's code (the fake has none: by name). Matched
 // in any case; an empty function is any of its class's.
 Reach FakeReachOf(const LocalCall& acCall)
@@ -140,6 +143,7 @@ Reach FakeReachOf(const LocalCall& acCall)
             return cRow.Is;
     return {};
 }
+} // namespace
 
 // PartyNatives::Scope around the native (PartyRules::RouteOf), the native's own effect here, and the party call after.
 void FakeEngine::RunScript(const LocalCall& acCall, uint32_t aCause, bool aStory, bool aBody, bool aTimer, bool aStartup)
@@ -147,6 +151,7 @@ void FakeEngine::RunScript(const LocalCall& acCall, uint32_t aCause, bool aStory
     const Reach cReach = FakeReachOf(acCall);
     const auto* cpSelf = std::get_if<LocalForm>(&acCall.Self);
     std::vector<uint32_t> arguments;
+    arguments.reserve(acCall.Arguments.size());
     for (const LocalValue& cArgument : acCall.Arguments)
         arguments.push_back(std::holds_alternative<LocalForm>(cArgument) ? std::get<LocalForm>(cArgument).FormId : 0);
     // A global's player is this game's; a call on an argument, that argument (PartyNatives::Scope::FactsOf).

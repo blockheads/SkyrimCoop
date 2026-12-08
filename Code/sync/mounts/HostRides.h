@@ -34,6 +34,7 @@ struct HostRides
     // Registers its rules with aRouter, and the ride's claim rule with aClaims.
     HostRides(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& acPlayers, HostCharacters& aCharacters, HostClaims& aClaims) noexcept;
 
+    ~HostRides() noexcept = default;
     NO_COPY_MOVE(HostRides);
 
     // A rider's Ride part (RidePart) names a horse the host gave it a seat on (OnBoard), or none.

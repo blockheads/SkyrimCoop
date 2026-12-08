@@ -5,10 +5,13 @@
 #include <Crime.h>
 #include <crime/DetectionRules.h>
 #include <HookSwitch.h>
+#include <Functions/Actor.h>
 
 // ActorKnowledge::SetDetectionState (42704), the detection job's pass: a copy sees our player unseen (its eye is the host's).
 
-static Hooks::Trampoline<void(ActorKnowledge*, CrimeEngine::DetectionState*)> RealUpdateDetectionState;
+namespace
+{
+Hooks::TrampolineOf<42704> RealUpdateDetectionState;
 
 void HookUpdateDetectionState(ActorKnowledge* apThis, CrimeEngine::DetectionState* apState)
 {
@@ -29,7 +32,7 @@ void HookUpdateDetectionState(ActorKnowledge* apThis, CrimeEngine::DetectionStat
 // Actor::SetActionValue (37711): the noise an actor's action makes (a swing, a cast, the player's bump). A copy's is its
 // owner's, from its record (ActorStateService), not its own engine's.
 
-static Hooks::Trampoline<void(Actor*, int32_t)> RealSetActionValue;
+Hooks::TrampolineOf<37711> RealSetActionValue;
 
 void HookSetActionValue(Actor* apThis, int32_t aNoise)
 {
@@ -38,10 +41,11 @@ void HookSetActionValue(Actor* apThis, int32_t aNoise)
     RealSetActionValue(apThis, aNoise);
 }
 
-static Hooks::Initializer s_actorDetectionHooks(
-    []()
+Hooks::Initializer s_actorDetectionHooks(
+    []
     {
         const HookGate cGate(__FILE__);
         HOOK_ID(42704, RealUpdateDetectionState, HookUpdateDetectionState);
         HOOK_ID(37711, RealSetActionValue, HookSetActionValue);
     });
+} // namespace

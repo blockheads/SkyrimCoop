@@ -45,7 +45,7 @@ struct Character
             const int cDigit = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : 99;
             if (cDigit >= aBase)
                 break;
-            value = value * aBase + cDigit;
+            value = value * static_cast<uint64_t>(aBase) + static_cast<uint64_t>(cDigit);
         }
         return static_cast<uint32_t>(value);
     };

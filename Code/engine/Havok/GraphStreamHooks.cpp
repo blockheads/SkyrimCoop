@@ -20,6 +20,13 @@
 #include <Misc/BSFixedString.h>
 #include <core/World.h>
 #include <core/WorldGate.h>
+#include <algorithm>
+#include <string>
+#include <unordered_map>
+#include <ScopedSet.h>
+#include <Functions/Core.h>
+#include <Functions/Havok.h>
+#include <Functions/Misc.h>
 
 // The graph input stream's hooks (docs/design/graph-input-stream.md): an owned actor's graph inputs recorded; a copy on
 // the stream driven by its owner's ops instead of its own update and events.
@@ -27,12 +34,6 @@ namespace
 {
 // The stream's own calls into the engine (the replayer's, LoadState's zero-step update 63602): passed through.
 thread_local bool s_inStream = false;
-
-struct InStream
-{
-    InStream() noexcept { s_inStream = true; }
-    ~InStream() noexcept { s_inStream = false; }
-};
 
 // Its variables' words, in place.
 std::span<const uint32_t> Words(const BShkbAnimationGraph& acGraph)
@@ -53,9 +54,8 @@ const hkHashTable::Entry* Find(const hkHashTable& acTable, const char* acpName)
 {
     if (!acTable.buckets || !acTable.bucketCount || !acpName)
         return nullptr;
-    using THash = uint32_t(uint32_t&, const char*);
-    POINTER_SKYRIMSE(THash, s_hash, 68221);
-    uint32_t hash = 0;
+    ENGINE_FUNCTION(s_hash, 68221);
+    uint32_t hash = 0; // NOLINT(misc-const-correctness): 68221 writes it
     s_hash(hash, acpName);
     const auto* pEntry = &acTable.buckets[hash & (acTable.bucketCount - 1)];
     if (!pEntry->next)
@@ -170,19 +170,13 @@ bool OwnBody(Actor& aHolder)
 {
     return aHolder.InPair() || aHolder.IsInKillMove() || aHolder.InPairClip();
 }
-
-using TUpdate = char(BShkbAnimationGraph*, BSAnimationUpdateData*, void*);
-TUpdate* RealUpdate = nullptr;
-using TBehaviourUpdate = void(hkbBehaviorGraph*, hkEventContext*, float);
-TBehaviourUpdate* RealBehaviourUpdate = nullptr;
-using TGenerate = uint64_t(BShkbAnimationGraph*, char);
-TGenerate* RealGenerate = nullptr;
+Hooks::TrampolineOf<63587> RealUpdate;
+Hooks::TrampolineOf<58329> RealBehaviourUpdate;
+Hooks::TrampolineOf<63568> RealGenerate;
 // An owner's 63587 under way, for its behaviour graph's update under it.
 thread_local BShkbAnimationGraph* s_owner = nullptr;
-using TSendEvent = bool(BShkbAnimationGraph*, const BSFixedString*);
-TSendEvent* RealSendEvent = nullptr;
-using TMatchRagdollPose = void(hkbPoseMatchingGenerator*, void*, float);
-TMatchRagdollPose* RealMatchRagdollPose = nullptr;
+Hooks::TrampolineOf<63591> RealSendEvent;
+Hooks::TrampolineOf<59583> RealMatchRagdollPose;
 // A copy's replayed update on this thread: its owner's picks in it.
 thread_local std::span<const GraphPick> s_picks;
 
@@ -205,7 +199,7 @@ struct SkyrimGraphTarget final : IGraphTarget
     }
     void WriteWords(std::span<const uint32_t> aWords) override
     {
-        auto* pSet = Graph.behaviorGraph ? Graph.behaviorGraph->animationVariables : nullptr;
+        const auto* pSet = Graph.behaviorGraph ? Graph.behaviorGraph->animationVariables : nullptr;
         if (pSet && pSet->data)
             std::copy_n(aWords.begin(), std::min<size_t>(aWords.size(), pSet->size), pSet->data);
     }
@@ -322,7 +316,7 @@ char HookUpdate(BShkbAnimationGraph* apGraph, BSAnimationUpdateData* apData, voi
         if (streams.NeedsTimeDelta(cFormId))
             streams.SetTimeDelta(cFormId, TimeDeltaIndex(*apGraph));
         // Its owner's ops due by now instead of its own update; its pose is blended between them (PoseTimeline).
-        InStream _;
+        const ScopedSet cInStream(s_inStream, true);
         SkyrimGraphTarget target(*apGraph, *apData, apScratch);
         streams.Replay(cFormId, target, apGraph, Project(*apGraph));
         // Its generate passes are its owner's, run in the replay: 63589 only interpolates its pose (63581).
@@ -338,16 +332,14 @@ char HookUpdate(BShkbAnimationGraph* apGraph, BSAnimationUpdateData* apData, voi
     // No interpolation: it steps every frame, as its copies replay it, at the engine's own LOD (not `force`, whose
     // full LOD off camera made creatures hover). Its behaviour graph's update records each real step.
     apData->interpAllowed = false;
-    s_owner = apGraph;
-    const char cResult = RealUpdate(apGraph, apData, apScratch);
-    s_owner = nullptr;
-    return cResult;
+    const ScopedSet<BShkbAnimationGraph*> cOwner(s_owner, apGraph);
+    return RealUpdate(apGraph, apData, apScratch);
 }
 
 // hkbBehaviorGraph's update (vfunc 5, 58329) under an owner's 63587: its real step, when it steps.
 void HookBehaviourUpdate(hkbBehaviorGraph* apBehaviour, hkEventContext* apContext, float aStep)
 {
-    BShkbAnimationGraph* pGraph = s_owner;
+    const BShkbAnimationGraph* pGraph = s_owner;
     const WorldGate::Reader cWorld;
     if (!cWorld || s_inStream || !pGraph || pGraph->behaviorGraph != apBehaviour)
         return RealBehaviourUpdate(apBehaviour, apContext, aStep); // a sub-behaviour's, or no owner's
@@ -411,9 +403,7 @@ void HookMatchRagdollPose(hkbPoseMatchingGenerator* apNode, void* apContext, flo
                       apNode->name ? apNode->name : "", apNode->currentMatch, cBefore);
     World::Streams().OnPick(pGraph->holder->formID, apNode->id, apNode->currentMatch);
 }
-
-using TUpdateSynchronizedClip = void(BSSynchronizedClipGenerator*, const hkbContext&, float);
-TUpdateSynchronizedClip* RealUpdateSynchronizedClip = nullptr;
+Hooks::TrampolineOf<63050> RealUpdateSynchronizedClip;
 
 // Its owner's scene answers, standing in for a copy's default scene through one replayed update.
 struct OwnersScene final : BSSynchronizedClipGenerator::Scene
@@ -495,13 +485,9 @@ bool HookSendEvent(BShkbAnimationGraph* apGraph, const BSFixedString* apEvent)
     }
     return RealSendEvent(apGraph, apEvent);
 }
-
-using TLoadEventClips = void*(BSFixedString*, Actor*, uint32_t, uint32_t, void*, void*, bool);
-TLoadEventClips* RealLoadEventClips = nullptr;
-using TLoadEventClipsQueued = void*(BSFixedString*, Actor*, uint32_t, uint32_t, void*, void*, void*, bool);
-TLoadEventClipsQueued* RealLoadEventClipsQueued = nullptr;
-using TLoadManagerClips = void*(BSFixedString*, void*, uint32_t, uint32_t, void*, void*, void*, bool);
-TLoadManagerClips* RealLoadManagerClips = nullptr;
+Hooks::TrampolineOf<43621> RealLoadEventClips;
+Hooks::TrampolineOf<43622> RealLoadEventClipsQueued;
+Hooks::TrampolineOf<43624> RealLoadManagerClips;
 
 void LogOwnerLoad(Actor* apActor, const BSFixedString* apEvent, uint32_t aSet)
 {
@@ -541,8 +527,7 @@ void* HookLoadManagerClips(BSFixedString* apEvent, void* apManager, uint32_t aSe
 }
 
 // BSAnimationGraphManager's destructor (63355): its address can hold the next manager.
-using TDestructManager = void*(void*);
-TDestructManager* RealDestructManager = nullptr;
+Hooks::TrampolineOf<63355> RealDestructManager;
 
 void* HookDestructManager(void* apManager)
 {
@@ -562,16 +547,16 @@ uint64_t HookGenerate(BShkbAnimationGraph* apGraph, char aQueued)
     return RealGenerate(apGraph, aQueued);
 }
 
-Hooks::Initializer s_graphStreamHooks([]() {
-    HOOK_ID(63587, &RealUpdate, HookUpdate);
-    HOOK_ID(58329, &RealBehaviourUpdate, HookBehaviourUpdate);
-    HOOK_ID(63568, &RealGenerate, HookGenerate);
-    HOOK_ID(63591, &RealSendEvent, HookSendEvent);
-    HOOK_ID(59583, &RealMatchRagdollPose, HookMatchRagdollPose);
-    HOOK_ID(63050, &RealUpdateSynchronizedClip, HookUpdateSynchronizedClip);
-    HOOK_ID(43621, &RealLoadEventClips, HookLoadEventClips);
-    HOOK_ID(43622, &RealLoadEventClipsQueued, HookLoadEventClipsQueued);
-    HOOK_ID(43624, &RealLoadManagerClips, HookLoadManagerClips);
-    HOOK_ID(63355, &RealDestructManager, HookDestructManager);
+Hooks::Initializer s_graphStreamHooks([] {
+    HOOK_ID(63587, RealUpdate, HookUpdate);
+    HOOK_ID(58329, RealBehaviourUpdate, HookBehaviourUpdate);
+    HOOK_ID(63568, RealGenerate, HookGenerate);
+    HOOK_ID(63591, RealSendEvent, HookSendEvent);
+    HOOK_ID(59583, RealMatchRagdollPose, HookMatchRagdollPose);
+    HOOK_ID(63050, RealUpdateSynchronizedClip, HookUpdateSynchronizedClip);
+    HOOK_ID(43621, RealLoadEventClips, HookLoadEventClips);
+    HOOK_ID(43622, RealLoadEventClipsQueued, HookLoadEventClipsQueued);
+    HOOK_ID(43624, RealLoadManagerClips, HookLoadManagerClips);
+    HOOK_ID(63355, RealDestructManager, HookDestructManager);
 });
 } // namespace

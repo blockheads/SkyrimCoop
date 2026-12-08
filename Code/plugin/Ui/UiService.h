@@ -16,7 +16,7 @@ struct UiRenderer;
 struct NotifyChatMessageBroadcast;
 struct SessionNoticeEvent;
 struct UpdateEvent;
-struct IDXGISwapChain;
+struct IDXGISwapChain; // NOLINT(cppcoreguidelines-virtual-class-destructor): a COM interface, as Windows declares it
 class IActorBridge;
 
 namespace Rml
@@ -133,8 +133,8 @@ struct UiService
     Ui::JoinModel m_join;
     Ui::ChatModel m_chat;
     Rml::String m_directory;
-    std::filesystem::file_time_type m_lastChange{};
-    std::chrono::steady_clock::time_point m_nextCheck{};
+    std::filesystem::file_time_type m_lastChange;
+    std::chrono::steady_clock::time_point m_nextCheck;
 
     Ui::PlayerColors m_playerColors;
     Ui::PartyActivity m_partyActivity;

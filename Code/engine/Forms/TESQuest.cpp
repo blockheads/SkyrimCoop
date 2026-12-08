@@ -11,11 +11,14 @@
 #include <core/World.h>
 #include <VersionDb.h>
 #include <HookSwitch.h>
+#include <ScopedSet.h>
+#include <Functions/Core.h>
+#include <Functions/Forms.h>
+#include <Functions/Misc.h>
 
 TESObjectREFR* TESQuest::GetAliasedRef(uint32_t aAliasID) noexcept
 {
-    using TGetAliasedRef = BSPointerHandle<TESObjectREFR>*(TESQuest*, BSPointerHandle<TESObjectREFR>*, uint32_t);
-    POINTER_SKYRIMSE(TGetAliasedRef, getAliasedRef, 25066);
+    ENGINE_FUNCTION(getAliasedRef, 25066);
 
     BSPointerHandle<TESObjectREFR> result{};
     getAliasedRef(this, &result, aAliasID);
@@ -25,29 +28,25 @@ TESObjectREFR* TESQuest::GetAliasedRef(uint32_t aAliasID) noexcept
 
 void TESQuest::SetCompleted(bool aCompleted)
 {
-    using TSetCompleted = void(TESQuest*, bool);
-    POINTER_SKYRIMSE(TSetCompleted, SetCompleted, 24991);
+    ENGINE_FUNCTION(SetCompleted, 24991);
     SetCompleted(this, aCompleted);
 }
 
 BGSBaseAlias* TESQuest::GetRefAlias(uint32_t aAliasId) noexcept
 {
-    using TGetRefAlias = BGSBaseAlias*(TESQuest*, uint32_t);
-    POINTER_SKYRIMSE(TGetRefAlias, getRefAlias, 25042);
+    ENGINE_FUNCTION(getRefAlias, 25042);
     return getRefAlias(this, aAliasId);
 }
 
 void TESQuest::ForceRefIntoAlias(uint32_t aAliasId, TESObjectREFR* apRef) noexcept
 {
-    using TForceRefIntoAlias = void(TESQuest*, uint32_t, TESObjectREFR*);
-    POINTER_SKYRIMSE(TForceRefIntoAlias, forceRefIntoAlias, 25052);
+    ENGINE_FUNCTION(forceRefIntoAlias, 25052);
     forceRefIntoAlias(this, aAliasId, apRef);
 }
 
 void TESQuest::ClearRefAlias(BGSBaseAlias* apAlias) noexcept
 {
-    using TClearRefAlias = void(TESQuest*, BGSBaseAlias*);
-    POINTER_SKYRIMSE(TClearRefAlias, clearRefAlias, 25051);
+    ENGINE_FUNCTION(clearRefAlias, 25051);
     clearRefAlias(this, apAlias);
 }
 
@@ -61,22 +60,19 @@ BGSBaseAlias* TESQuest::GetAlias(uint32_t aAliasId) noexcept
 
 BGSLocation* TESQuest::GetAliasedLocation(uint32_t aAliasId) noexcept
 {
-    using TGetAliasedLocation = BGSLocation*(TESQuest*, uint32_t);
-    POINTER_SKYRIMSE(TGetAliasedLocation, getAliasedLocation, 25067);
+    ENGINE_FUNCTION(getAliasedLocation, 25067);
     return getAliasedLocation(this, aAliasId);
 }
 
 void TESQuest::ForceLocationIntoAlias(uint32_t aAliasId, BGSLocation* apLocation) noexcept
 {
-    using TForceLocationIntoAlias = void(TESQuest*, uint32_t, BGSLocation*);
-    POINTER_SKYRIMSE(TForceLocationIntoAlias, forceLocationIntoAlias, 25054);
+    ENGINE_FUNCTION(forceLocationIntoAlias, 25054);
     forceLocationIntoAlias(this, aAliasId, apLocation);
 }
 
 void TESQuest::ClearLocationAlias(BGSBaseAlias* apAlias) noexcept
 {
-    using TClearLocationAlias = void(TESQuest*, BGSBaseAlias*);
-    POINTER_SKYRIMSE(TClearLocationAlias, clearLocationAlias, 25053);
+    ENGINE_FUNCTION(clearLocationAlias, 25053);
     clearLocationAlias(this, apAlias);
 }
 
@@ -90,71 +86,32 @@ TESQuest::Stage* TESQuest::GetStage(uint16_t aIndex) noexcept
 
 void TESQuest::SetFailed(bool aFailed) noexcept
 {
-    using TSetFailed = void(TESQuest*, bool);
-    POINTER_SKYRIMSE(TSetFailed, setFailed, 24988);
+    ENGINE_FUNCTION(setFailed, 24988);
     setFailed(this, aFailed);
 }
 
 void TESQuest::LoadDialogue() noexcept
 {
-    using TLoadDialogue = bool(TESQuest*);
-    POINTER_SKYRIMSE(TLoadDialogue, loadDialogue, 25086);
+    ENGINE_FUNCTION(loadDialogue, 25086);
     loadDialogue(this);
 }
 
 void TESQuest::Objective::SetState(uint8_t aState) noexcept
 {
-    using TSetState = void(Objective*, uint32_t);
-    POINTER_SKYRIMSE(TSetState, setState, 23933);
+    ENGINE_FUNCTION(setState, 23933);
     setState(this, aState);
-}
-
-void TESQuest::SetActive(bool toggle)
-{
-    if (toggle)
-        flags |= 0x800;
-    else
-        flags &= 0xF7FF;
-}
-
-bool TESQuest::IsStageDone(uint16_t stageIndex)
-{
-    for (Stage* it : stages)
-    {
-        if (it->stageIndex == stageIndex)
-            return it->IsDone();
-    }
-
-    return false;
 }
 
 bool TESQuest::SetStage(uint16_t newStage)
 {
-    using TSetStage = bool(TESQuest*, uint16_t);
-    POINTER_SKYRIMSE(TSetStage, SetStage, 25004);
+    ENGINE_FUNCTION(SetStage, 25004);
     return SetStage(this, newStage);
-}
-
-void TESQuest::ScriptSetStage(uint16_t stageIndex)
-{
-    if (currentStage == stageIndex || IsStageDone(stageIndex))
-        return;
-
-    using Quest = TESQuest;
-    PAPYRUS_FUNCTION(void, Quest, SetCurrentStageID, int);
-    s_pSetCurrentStageID(this, stageIndex);
-}
-
-void TESQuest::SetStopped()
-{
-    flags &= 0xFFFE;
-    MarkChanged(2);
 }
 
 namespace
 {
 // A stage item's callback (StageItemFinishedCallback): slot 1 sends TESQuestStageItemDoneEvent (25234).
-struct StageItemCallback
+struct StageItemCallback // NOLINT(cppcoreguidelines-virtual-class-destructor): the engine's vtable has Destroy instead
 {
     virtual void Destroy(bool aFree) = 0;
     virtual void Run() = 0;
@@ -162,7 +119,7 @@ struct StageItemCallback
 
 // The Papyrus VM's TESQuestStageEvent sink (53987): runs the item's fragment, then its callback; an item
 // without a fragment gets the callback at once.
-Hooks::Trampoline<uint32_t(void*, const TESQuestStageEvent*, void*)> RealQuestStageEventSink;
+Hooks::TrampolineOf<53987> RealQuestStageEventSink;
 
 // Set while SetStageWithoutFragments runs: the stage's events are sent on this thread (25260).
 thread_local bool s_skipFragments = false;
@@ -181,15 +138,16 @@ uint32_t HookQuestStageEventSink(void* apThis, const TESQuestStageEvent* apEvent
 
 bool TESQuest::SetStageWithoutFragments(uint16_t aStage) noexcept
 {
-    s_skipFragments = true;
-    const bool cSet = SetStage(aStage);
-    s_skipFragments = false;
-    return cSet;
+    const ScopedSet cScope(s_skipFragments, true);
+    return SetStage(aStage);
 }
 
-static Hooks::Initializer s_questInitHooks(
-    []()
+namespace
+{
+Hooks::Initializer s_questInitHooks(
+    []
     {
         const HookGate cGate(__FILE__);
         HOOK_ID(53987, RealQuestStageEventSink, HookQuestStageEventSink);
     });
+} // namespace

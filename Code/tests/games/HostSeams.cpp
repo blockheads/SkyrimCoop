@@ -46,6 +46,7 @@
 #include <core/HostNetwork.h>
 #include <game/HostService.h>
 #include <core/Hosting.h>
+#include <combat/ActorUpkeep.h>
 #include <combat/HostAggro.h>
 #include <combat/HostTakeBacks.h>
 #include <combat/HostTraps.h>
@@ -103,7 +104,7 @@ void FakeHostEngine::SetPartyThreats(const PartyThreat::State& acState) const no
 
 std::optional<HostSky> FakeHostEngine::ReadWeather() const noexcept
 {
-    FakeEngine& engine = m_engine;
+    const FakeEngine& engine = m_engine;
     if (!engine.Weather.BaseId)
         return std::nullopt;
     return HostSky{.Weather = engine.Weather, .Forced = static_cast<bool>(engine.ForcedWeather),
@@ -299,11 +300,12 @@ Inventory::Entry FakeHostEngine::TransferContainer(const ContainerTransferReques
             return moved;
         }
         {
-            ScopedInventoryOverride _;
+            const ScopedInventoryOverride _;
             const int32_t cCount = std::min(-moved.Count, it->Count);
             Inventory::Entry real = *it;
             real.Count = cCount;
-            if ((it->Count -= cCount) <= 0)
+            it->Count -= cCount;
+            if (it->Count <= 0)
                 entries.erase(it);
             if (acRequest.ContainerActorId) // a sale's merchant
                 engine.GetsItem(cContainer, real);
@@ -340,7 +342,7 @@ Inventory::Entry FakeHostEngine::TransferContainer(const ContainerTransferReques
     // moves from the player's copy here.
     if (moved.Count && !aliasMoved)
     {
-        ScopedInventoryOverride _;
+        const ScopedInventoryOverride _;
         if (!cTake)
             engine.GetsItem(cPlayer, moved);
         Inventory::Entry other = moved;
@@ -485,13 +487,13 @@ HostBodyReads FakeHostEngine::TakeBodies(uint64_t aTick, const std::function<uin
 
 std::optional<ObjectChange> FakeHostEngine::ReadContents(const GameId& acObject) const noexcept
 {
-    FakeEngine& engine = m_engine;
+    const FakeEngine& engine = m_engine;
     return acObject.ModId == ObjectChange::kCreatedModId ? engine.ContentsOf(0xFF000000 | acObject.BaseId) : std::nullopt;
 }
 
 std::optional<std::vector<ObjectChange>> FakeHostEngine::ReadCellState(const GameId& acCell, const std::vector<ChangedReference>& acChanged) const noexcept
 {
-    FakeEngine& engine = m_engine;
+    const FakeEngine& engine = m_engine;
     return engine.CellState(acCell, acChanged);
 }
 

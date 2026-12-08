@@ -154,9 +154,9 @@ PlayerOwnState OwnState(uint32_t aSpell, int8_t aKey, float aDamage, bool aFirst
     // One favorite (a count of 1 << 2, a form id as two varints: aKey stands for the spell), no keys.
     state.Globals[PlayerOwnState::kMagicFavorites] = std::string{'\x04', '\x00', static_cast<char>(aKey), '\x00'};
     state.Damage = {aDamage, 0.f, -5.f};
-    state.Effects = {{GameId(0, 0xFB99A), 0, 30.f + aKey, 1440.f}};
+    state.Effects = {{GameId(0, 0xFB99A), 0, 30.f + static_cast<float>(aKey), 1440.f}};
     state.Cooldowns = {{GameId(0, aSpell), 400.f}};
-    state.Trainings = static_cast<uint32_t>(aKey);
+    state.Trainings = static_cast<uint8_t>(aKey);
     state.FirstPerson = aFirstPerson;
     return state;
 }
@@ -305,7 +305,7 @@ SCENARIO("A hand holds the spell or the weapon equipped last, and the record tak
     CHECK(cRight() == std::pair{kHealing, kHealing});
     // A record's spell, applied over a held sword (SetMagicEquipment's EquipSpell 38896), replaces it too.
     party.As(guest, [&] {
-        PlayerRecord record = engine.ReadPlayer();
+        const PlayerRecord record = engine.ReadPlayer();
         engine.Equips(FakeEngine::kPlayer, kIronSword);
         engine.ApplyPlayer(record);
     });
@@ -1494,7 +1494,7 @@ SCENARIO("A friend with no character in the host's loaded save brings its own; a
     auto& host = party.Host();
     auto& guest = party.Guest();
     auto& hostEngine = Party::Engine(host);
-    auto& engine = Party::Engine(guest);
+    const auto& engine = Party::Engine(guest);
     const auto cSave = [&](const std::string& acName) {
         party.As(host, [&] { (void)hostEngine.SaveNow(acName); });
         party.Until([&] { return hostEngine.MadeSave.has_value(); }, "the host's save is written");

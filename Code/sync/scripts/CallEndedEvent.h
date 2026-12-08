@@ -7,5 +7,5 @@
 struct CallEndedEvent
 {
     uint32_t Key{}; // its stack here, the key its copies go by
-    LocalValue Result{};
+    LocalValue Result;
 };

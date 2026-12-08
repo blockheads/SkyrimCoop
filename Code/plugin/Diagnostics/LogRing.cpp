@@ -7,7 +7,7 @@ namespace Diagnostics
 {
 LogRing& PluginLog() noexcept
 {
-    static LogRing s_ring(20000, 10 * 60 * 1000);
+    static LogRing s_ring(20000, int64_t{10} * 60 * 1000);
     return s_ring;
 }
 

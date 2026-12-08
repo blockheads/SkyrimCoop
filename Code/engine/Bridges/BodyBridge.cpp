@@ -158,8 +158,8 @@ void BodyBridge::SetMoving(const BodyKey& acKey, bool aMoving) noexcept
     {
         const auto cRagdoll = m_ragdolls.find(acKey);
         auto* pCopy = cRagdoll != m_ragdolls.end() ? Cast<Actor>(TESForm::GetById(cRagdoll->second.first)) : nullptr;
-        if (const auto cBodies = pCopy && m_ragdollGroups.contains(acKey) ? RagdollBodiesOf(*pCopy) : std::vector<bhkWorldObject*>{};
-            acKey.Index < cBodies.size() && cBodies[acKey.Index])
+        const auto cBodies = pCopy && m_ragdollGroups.contains(acKey) ? RagdollBodiesOf(*pCopy) : std::vector<bhkWorldObject*>{};
+        if (auto* pBody = pCopy && acKey.Index < cBodies.size() ? cBodies[acKey.Index] : nullptr)
         {
             if (const auto cHeld = m_ragdollMoving.find(acKey); cHeld != m_ragdollMoving.end())
             {
@@ -169,7 +169,7 @@ void BodyBridge::SetMoving(const BodyKey& acKey, bool aMoving) noexcept
             const uint16_t cTaken = aMoving ? m_movingGroups.Take(m_ragdollGroups.at(acKey)) : uint16_t{};
             if (cTaken)
                 m_ragdollMoving[acKey] = cTaken;
-            SetBodyGroup(*cBodies[acKey.Index], aMoving ? cTaken : BodyGroups::kPlayed);
+            SetBodyGroup(*pBody, aMoving ? cTaken : BodyGroups::kPlayed);
             GroupHeld(*pCopy, aMoving ? cTaken : BodyGroups::kPlayed);
         }
         return;

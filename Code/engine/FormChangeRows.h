@@ -6,7 +6,7 @@
 // flags, an actor's owner (an actor's other states are its owner's game's).
 namespace FormChangeRows
 {
-enum class Form
+enum class Form : uint8_t
 {
     kReference,
     kCell,

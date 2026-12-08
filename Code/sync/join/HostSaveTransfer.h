@@ -5,6 +5,7 @@
 #include <NoCopyMove.h>
 #include <join/SaveTransfer.h>
 
+#include <cstddef>
 #include <map>
 #include <memory>
 #include <string>
@@ -23,7 +24,7 @@ struct HostSaveTransfer
     using ConnectionId_t = Net::ConnectionId_t;
 
     // A join's or a load's: the game waits on it.
-    static constexpr size_t kBytesPerUpdate = 256 * 1024;
+    static constexpr size_t kBytesPerUpdate = static_cast<const size_t>(256 * 1024);
     // A save sent ahead goes behind the game's own messages: a piece an update, while little is queued.
     static constexpr size_t kAheadBytesPerUpdate = NotifySaveChunk::kMaxData;
     static constexpr uint32_t kAheadQueue = 32;
@@ -39,6 +40,7 @@ struct HostSaveTransfer
 
     HostSaveTransfer(HostNetwork& aNetwork, const HostJoinGame& acGame) noexcept;
 
+    ~HostSaveTransfer() noexcept = default;
     NO_COPY_MOVE(HostSaveTransfer);
 
     // The saves a game's store holds: on its join request, and whenever it says so (SaveHeldRequest).

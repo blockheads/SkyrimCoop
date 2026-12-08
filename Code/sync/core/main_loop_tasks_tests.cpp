@@ -78,12 +78,12 @@ TEST_CASE("Pending engine changes are cancelled when their session service goes"
 {
     int changed = 0;
     {
-        MainLoopTasks::Scope session;
+        const MainLoopTasks::Scope session;
         session.Queue([&] { ++changed; });
     }
     MainLoopTasks::Run();
     CHECK(changed == 0);
-    MainLoopTasks::Scope nextSession;
+    const MainLoopTasks::Scope nextSession;
     nextSession.Queue([&] { changed += 10; });
     CHECK(changed == 0);
     MainLoopTasks::Run();

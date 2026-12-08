@@ -20,8 +20,8 @@ namespace Diagnostics::EngineReads
 struct RagdollBody
 {
     std::string Node;
-    bool InWorld; // added to the physics world
-    float Position[3];
+    bool InWorld{}; // added to the physics world
+    float Position[3]{};
     // Its Havok body (docs/design/physics-sync.md): hkpMotion::MotionType (4 keyframed), awake (its island
     // active), rotation (x, y, z, w) and velocity in game units.
     uint8_t Motion{};

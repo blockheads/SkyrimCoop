@@ -28,6 +28,7 @@ struct GuestRecord
 
     GuestRecord(World& aWorld, entt::dispatcher& aDispatcher, IJoinBridge& aBridge) noexcept;
 
+    ~GuestRecord() noexcept = default;
     NO_COPY_MOVE(GuestRecord);
 
     // Passed on by GuestService.

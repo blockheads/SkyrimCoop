@@ -195,7 +195,7 @@ std::optional<Module> ModuleOf(uintptr_t aAddress) noexcept
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(aAddress), &module))
         return std::nullopt;
     const auto cBase = reinterpret_cast<uintptr_t>(module);
-    const auto* pHeaders = reinterpret_cast<const IMAGE_NT_HEADERS64*>(cBase + reinterpret_cast<const IMAGE_DOS_HEADER*>(cBase)->e_lfanew);
+    const auto* pHeaders = reinterpret_cast<const IMAGE_NT_HEADERS64*>(cBase + static_cast<uintptr_t>(reinterpret_cast<const IMAGE_DOS_HEADER*>(cBase)->e_lfanew));
     return Module{cBase, cBase + pHeaders->OptionalHeader.SizeOfImage};
 }
 
@@ -268,12 +268,12 @@ const RUNTIME_FUNCTION* Root(const RUNTIME_FUNCTION* apEntry, uintptr_t aImageBa
 class ProcessCode final : public Code
 {
   public:
-    std::span<const uint8_t> At(uintptr_t aAt, size_t aMax) const noexcept override
+    [[nodiscard]] std::span<const uint8_t> At(uintptr_t aAt, size_t aMax) const noexcept override
     {
         return {reinterpret_cast<const uint8_t*>(aAt), aMax};
     }
 
-    std::optional<Entry> EntryOf(uintptr_t aAddress) const noexcept override
+    [[nodiscard]] std::optional<Entry> EntryOf(uintptr_t aAddress) const noexcept override
     {
         DWORD64 imageBase = 0;
         const RUNTIME_FUNCTION* pEntry = RtlLookupFunctionEntry(aAddress, &imageBase, nullptr);
@@ -282,8 +282,8 @@ class ProcessCode final : public Code
         return Entry{{imageBase + pEntry->BeginAddress, imageBase + pEntry->EndAddress}, imageBase + Root(pEntry, imageBase)->BeginAddress};
     }
 
-    std::optional<uintptr_t> HeldBy(uintptr_t aCell) const noexcept override { return NativeReach::HeldBy(aCell); }
-    bool IsCode(uintptr_t aAddress) const noexcept override { return NativeReach::IsCode(aAddress); }
+    [[nodiscard]] std::optional<uintptr_t> HeldBy(uintptr_t aCell) const noexcept override { return NativeReach::HeldBy(aCell); }
+    [[nodiscard]] bool IsCode(uintptr_t aAddress) const noexcept override { return NativeReach::IsCode(aAddress); }
 };
 
 // The cells holding the player's pointer.
@@ -362,7 +362,7 @@ Reach CallOf(BSScript::IFunction* apFunction) noexcept
     if (!IsEngineNative(apFunction))
         return {};
     {
-        std::shared_lock _{s_callsLock};
+        const std::shared_lock _{s_callsLock};
         if (const auto it = s_calls.find(apFunction); it != s_calls.end())
             return it->second;
     }

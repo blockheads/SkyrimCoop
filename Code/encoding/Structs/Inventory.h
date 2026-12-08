@@ -15,7 +15,7 @@ struct Inventory
         int32_t Area{};
         int32_t Duration{};
         float RawCost{};
-        GameId EffectId{};
+        GameId EffectId;
 
         bool operator==(const EffectItem&) const noexcept = default;
         template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Magnitude, Area, Duration, RawCost, EffectId); }
@@ -24,31 +24,31 @@ struct Inventory
     struct EnchantmentData
     {
         bool IsWeapon{};
-        std::vector<EffectItem> Effects{};
+        std::vector<EffectItem> Effects;
 
         bool operator==(const EnchantmentData&) const noexcept = default;
     };
 
     struct Entry
     {
-        GameId BaseId{};
+        GameId BaseId;
         int32_t Count{};
 
         float ExtraCharge{};
 
-        GameId ExtraEnchantId{};
+        GameId ExtraEnchantId;
         uint16_t ExtraEnchantCharge{};
         EnchantmentData EnchantData{};
 
         float ExtraHealth{};
 
-        GameId ExtraPoisonId{};
+        GameId ExtraPoisonId;
         uint32_t ExtraPoisonCount{};
 
         int32_t ExtraSoulLevel{};
 
-        std::string ExtraName{}; // a player's name for it (ExtraTextDisplayData, custom), no temper suffix
-        GameId ExtraOwner{}; // its ExtraOwnership (an NPC or a faction): another's makes it stolen
+        std::string ExtraName; // a player's name for it (ExtraTextDisplayData, custom), no temper suffix
+        GameId ExtraOwner; // its ExtraOwnership (an NPC or a faction): another's makes it stolen
 
         bool ExtraEnchantRemoveUnequip{};
         bool ExtraWorn{};
@@ -67,11 +67,11 @@ struct Inventory
                 aArchive(ExtraOwner);
         }
 
-        bool ContainsExtraData() const noexcept { return !IsExtraDataEquals(Entry{}); }
+        [[nodiscard]] bool ContainsExtraData() const noexcept { return !IsExtraDataEquals(Entry{}); }
 
-        bool CanBeMerged(const Entry& acRhs) const noexcept { return BaseId == acRhs.BaseId && IsExtraDataEquals(acRhs); }
+        [[nodiscard]] bool CanBeMerged(const Entry& acRhs) const noexcept { return BaseId == acRhs.BaseId && IsExtraDataEquals(acRhs); }
 
-        bool IsExtraDataEquals(const Entry& acRhs) const noexcept
+        [[nodiscard]] bool IsExtraDataEquals(const Entry& acRhs) const noexcept
         {
             // TODO: the whole server side state thing is very flawed
             // since many of these things can and will change, like poison id or charge
@@ -80,10 +80,10 @@ struct Inventory
                    ExtraPoisonCount == acRhs.ExtraPoisonCount && ExtraSoulLevel == acRhs.ExtraSoulLevel && ExtraName == acRhs.ExtraName && ExtraOwner == acRhs.ExtraOwner && ExtraWorn == acRhs.ExtraWorn && ExtraWornLeft == acRhs.ExtraWornLeft && IsQuestItem == acRhs.IsQuestItem;
         }
 
-        bool IsWorn() const noexcept { return ExtraWorn || ExtraWornLeft; }
+        [[nodiscard]] bool IsWorn() const noexcept { return ExtraWorn || ExtraWornLeft; }
 
         // A player-made enchantment is each game's own form (a created id): the same effects are the same one.
-        bool IsSameEnchantment(const Entry& acRhs) const noexcept
+        [[nodiscard]] bool IsSameEnchantment(const Entry& acRhs) const noexcept
         {
             constexpr uint32_t cCreated = 0xFFFFFFFF;
             if (ExtraEnchantId.ModId == cCreated && acRhs.ExtraEnchantId.ModId == cCreated)
@@ -92,7 +92,7 @@ struct Inventory
         }
     };
 
-    std::vector<Entry> Entries{};
+    std::vector<Entry> Entries;
     MagicEquipment CurrentMagicEquipment{};
 
     // The same stacks (its hands' spells aside).

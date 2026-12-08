@@ -4,4 +4,5 @@
 
 struct InvisibilityEffect : ValueModifierEffect
 {
+    ~InvisibilityEffect() override = default;
 };

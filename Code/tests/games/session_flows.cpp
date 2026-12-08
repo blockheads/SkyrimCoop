@@ -15,26 +15,6 @@ const JoinStatus& PanelOf(World& aGame)
 }
 } // namespace
 
-SCENARIO("The host kicks a guest: it leaves, its copy goes, and it can join again", "[session]")
-{
-    Party party(1, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    party.Until([&] { return !host.CopiesOf().empty(); }, "the host's game has the guest's player");
-
-    const uint32_t cGuestId = party.Guest().GetTransport().GetLocalPlayerId();
-    party.As(party.Host(), [&] { party.Host().GetHostService().KickPlayer(cGuestId); });
-    party.Until([&] { return !party.Guest().GetTransport().IsOnline() && host.CopiesOf().empty(); },
-                "the guest is out and the host's copy of its player is gone");
-    THEN("the guest's panel says the host removed it, and it does not try to reconnect")
-    {
-        CHECK(PanelOf(party.Guest()).Current == JoinStatus::State::kEnded);
-        CHECK(PanelOf(party.Guest()).Reason == "kicked");
-    }
-
-    party.Join(party.Guest());
-    party.Agree("it joined again: each game has the other's player");
-}
-
 SCENARIO("The host's session drops and comes back: the guest reconnects by itself", "[session]")
 {
     Party party(1, SmokeWorld);

@@ -10,6 +10,8 @@
 #include <core/TransportService.h>
 #include <core/WorldGate.h>
 
+#include <NoCopyMove.h>
+
 // Forward declarations only: no bridge or feature header here, so a bridge's interface can change without rebuilding
 // everything that includes this file.
 class IActorBridge;
@@ -40,6 +42,7 @@ struct World : entt::registry
     // Builds every service on that engine (IEngine.h).
     explicit World(std::unique_ptr<IEngine> apEngine);
     ~World();
+    NO_COPY_MOVE(World);
 
     // A frame, as the engine runs it (IEngine::Frame); it calls Step.
     void Update() noexcept;
@@ -134,7 +137,7 @@ private:
     CreatedIds* m_pCreatedIds{};
 
     FrameStats m_frameStats;
-    std::atomic<bool> m_hosting{};
-    std::atomic<bool> m_connected{};
+    std::atomic<bool> m_hosting;
+    std::atomic<bool> m_connected;
 
 };

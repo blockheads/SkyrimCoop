@@ -138,7 +138,7 @@ SCENARIO("Overlapping cutscenes each keep their controls", "[party]")
     {
         holds.Take(kThisGame, kMovement);
         THEN("what others hold stays") CHECK(holds.GiveBack(kGuestsGame, kMovement | kFighting) == kFighting);
-        THEN("no hold is made for it") CHECK(holds.HeldBy(kGuestsGame) == 0);
+        THEN("no hold is made for it") CHECK(holds.Leave(kGuestsGame).empty());
     }
 }
 
@@ -177,7 +177,7 @@ SCENARIO("A leaver's cutscene gives back what it held", "[party]")
                     CHECK(!cReturned[0].NoneElse);
                     CHECK(EnableFor(cReturned[0].Free, cReturned[0].NoneElse) ==
                           EnableControls{false, true, false, true, true, true, false, false});
-                    CHECK(holds.HeldBy(kThisGame) == kMovement);
+                    CHECK(holds.Held() == kMovement); // this game's, the only holder left
                 }
             }
         }
@@ -219,7 +219,7 @@ SCENARIO("Holds: partial give-backs, several leavers, taking again", "[party]")
         THEN("that part comes back, the rest stays held")
         {
             CHECK(cBack == kMovement);
-            CHECK(holds.HeldBy(kThisGame) == (kCutscene & ~kMovement));
+            CHECK(holds.Held() == (kCutscene & ~kMovement)); // this game is the only holder
         }
     }
 
@@ -258,7 +258,7 @@ SCENARIO("Holds: partial give-backs, several leavers, taking again", "[party]")
         holds.Take(kGuestsGame, kMovement);
         (void)holds.Leave(kGuestsGame);
         holds.Take(kGuestsGame, kFighting);
-        THEN("its new cutscene holds only what it took now") CHECK(holds.HeldBy(kGuestsGame) == kFighting);
+        THEN("its new cutscene holds only what it took now") CHECK(holds.Held() == kFighting);
     }
 
     GIVEN("taking the same controls twice")

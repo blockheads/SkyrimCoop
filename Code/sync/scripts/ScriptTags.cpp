@@ -3,12 +3,13 @@
 #include <core/EngineNames.h>
 
 #include <algorithm>
+#include <array>
 
 namespace GuestScripts
 {
 namespace
 {
-constexpr TimerNative cTimerNatives[] = {
+constexpr auto cTimerNatives = std::to_array<TimerNative>({
     {"RegisterForSingleUpdate", {"OnUpdate"}, Timer::kOnce},
     {"RegisterForUpdate", {"OnUpdate"}, Timer::kRepeat},
     {"UnregisterForUpdate", {"OnUpdate"}, Timer::kStop},
@@ -25,14 +26,14 @@ constexpr TimerNative cTimerNatives[] = {
     {"UnregisterForLOS", {"OnGainLOS", "OnLostLOS"}, Timer::kStop},
     {"RegisterForTrackedStatsEvent", {"OnTrackedStatsEvent"}, Timer::kRepeat},
     {"UnregisterForTrackedStatsEvent", {"OnTrackedStatsEvent"}, Timer::kStop},
-};
+});
 } // namespace
 
 const TimerNative* FindTimerNative(std::string_view aName) noexcept
 {
     const auto it =
         std::ranges::find_if(cTimerNatives, [aName](const auto& acTimer) { return SameName(acTimer.Name, aName); });
-    return it != std::end(cTimerNatives) ? it : nullptr;
+    return it != cTimerNatives.end() ? &*it : nullptr;
 }
 
 std::string_view TimerEvent(std::string_view aEvent) noexcept
@@ -59,7 +60,7 @@ void Tags::TagCall(const void* apCall, const Cause& acCause) noexcept
 void Tags::MoveToStack(const void* apCall, uint32_t aStackId) noexcept
 {
     std::scoped_lock _{m_lock};
-    if (auto call = m_calls.extract(apCall))
+    if (const auto call = m_calls.extract(apCall))
         m_stacks[aStackId] = call.mapped();
 }
 
@@ -125,7 +126,7 @@ void Tags::TagFunctor(const void* apFunctor, uint32_t aGuest) noexcept
 uint32_t Tags::TakeFunctor(const void* apFunctor) noexcept
 {
     std::scoped_lock _{m_lock};
-    auto functor = m_functors.extract(apFunctor);
+    const auto functor = m_functors.extract(apFunctor);
     return functor ? functor.mapped() : 0;
 }
 

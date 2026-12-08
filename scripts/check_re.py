@@ -2,7 +2,9 @@
 """The RE notes this branch added since origin/dev hold up (docs/re/README.md): every IDA notes or journal row names a
 real Address Library ID at its own RVA (build_re_data.py drops a bad row silently), and the notes and
 docs/re/systems/ name functions rather than citing IDA's auto names (sub_...; journals are history, not checked); and
-each Address Library ID is declared in one file of Code/ (twice_declared). Run by scripts/check.sh."""
+every engine function is typed once, in Code/engine/Functions/, and called and hooked through that type
+(engine_function_problems), agreeing with the prototypes set by hand in IDA (prototype_problems;
+docs/re/systems/engine-functions.md). Run by scripts/check.sh."""
 import re
 import subprocess
 import sys
@@ -66,20 +68,125 @@ def problems(added, libraries):
     return found
 
 
-def twice_declared(uses):
-    """IDs declared in more than one file, as {id: [files]}. `uses` is build_re_data.scan_our_code()'s {id: [use]}.
-    A declaration types an address as a function or data: a VersionDbPtr<T> or POINTER_SKYRIMSE(T, ...), and a
-    Hooks::Resolve that is only called. Not declarations: T void or uint8_t (a bare address, compared or patched at),
-    patches and RTTI, and hooks (HOOK_ID, Hooks::Hook, a Resolve hooked or chained): a hook's signature is the
-    hook's, checked with it (CLAUDE.md), and a call of the hooked ID elsewhere is a declaration of its own. A file
-    counts once however often it declares the ID. One declaration, in its engine struct's file, is what both call."""
-    found = {}
+TABLE = "Code/engine/Functions/"
+# A hook typed apart from the table: a trampoline with its own signature, or a raw MinHook/FunctionHook install of an
+# engine address. Call-site trampolines (SwapCall, PutCall) hook a call, not an ID, and keep their own type.
+UNTYPED = (
+    (re.compile(r"\bHooks::Trampoline<(?!\s*Engine::SignatureOf<)"), "a trampoline typed apart from its ID: "
+     "Hooks::TrampolineOf<id> (or Hooks::Trampoline<Engine::SignatureOf<id>> shared by IDs of one signature)"),
+    (re.compile(r"\bMH_CreateHook\(\s*\w+\.GetPtr\(\)"), "an engine function hooked through MinHook: Hooks::HookNow<id>"),
+    (re.compile(r"\bFunctionHook\("), "a FunctionHook built by hand: HOOK_ID, Hooks::Chain or Hooks::HookNow"),
+)
+
+
+def engine_function_problems(uses, texts):
+    """What breaks the one-signature rule, as lines. `uses` is build_re_data.scan_our_code()'s {id: [use]} (both
+    runtimes' merged), `texts` {path: source} of Code/. Each engine function has one ENGINE_SIGNATURE, in
+    Code/engine/Functions/, that something calls or hooks; every hook takes its type from there (the compiler checks
+    a hook's type against it: FunctionHook.h)."""
+    found = []
     for ident, each in sorted(uses.items()):
-        files = sorted({use["file"] for use in each if use["kind"] not in ("hook", "patch", "rtti")
-                        and use["type"] not in ("void", "uint8_t")})
-        if len(files) > 1:
-            found[ident] = files
+        signatures = [use for use in each if use["kind"] == "signature"]
+        found += [f"{use['file']}:{use['line']}: ENGINE_SIGNATURE({ident}) outside {TABLE}" for use in signatures
+                  if not use["file"].startswith(TABLE)]
+        if len(signatures) > 1:
+            found.append(f"ENGINE_SIGNATURE({ident}) more than once: "
+                         + ", ".join(f"{use['file']}:{use['line']}" for use in signatures))
+        if signatures and not any(use["kind"] in ("call", "hook") for use in each):
+            found.append(f"{signatures[0]['file']}:{signatures[0]['line']}: ENGINE_SIGNATURE({ident}) is neither "
+                         "called nor hooked: delete it")
+    for path, text in sorted(texts.items()):
+        if path.startswith("Code/engine/Hooks/") or not path.startswith(("Code/engine/", "Code/plugin/", "Code/harness/")):
+            continue
+        for number, line in enumerate(text.splitlines(), 1):
+            found += [f"{path}:{number}: {why}" for pattern, why in UNTYPED
+                      if not line.lstrip().startswith("//") and pattern.search(line)]
     return found
+
+
+def split_arguments(text):
+    """A parameter list's parameters, split at its own commas (not a template's or a function type's)."""
+    found, depth, current = [], 0, ""
+    for char in text:
+        depth += (char in "<([") - (char in ">)]")
+        if char == "," and depth == 0:
+            found.append(current.strip())
+            current = ""
+        else:
+            current += char
+    found.append(current.strip())
+    return [each for each in found if each and each != "void"]
+
+
+def register_class(text):
+    """How a value travels on x64: "f" in an XMM register (float, double), else "i" (an integer register or memory,
+    pointers and IDA's __int64 alike; IDA's hand types often say __int64 for a pointer)."""
+    return "f" if re.search(r"\b(float|double)\b", text) and not re.search(r"[*&\[]", text) else "i"
+
+
+def prototype_of(signature):
+    """(return class, [parameter classes]) of an ENGINE_SIGNATURE type `R(A, B)` or an IDA one `R __fastcall f(A, B)`;
+    None for a variadic one."""
+    text = re.sub(r"\s*noexcept$", "", signature.strip())
+    if not text.endswith(")"):
+        return None
+    depth, start = 0, None
+    for index in range(len(text) - 1, -1, -1):  # the parameter list's own bracket: a parameter may hold brackets
+        depth += (text[index] == ")") - (text[index] == "(")
+        if depth == 0:
+            start = index
+            break
+    if start is None or "..." in text[start:]:
+        return None
+    head, arguments = text[:start].strip(), text[start + 1:-1]
+    # IDA names the function after a calling convention; ours is the return type alone.
+    convention = re.search(r"\b__\w+\b", head)
+    returns = head[:convention.start()] if convention else head
+    return register_class(returns), [register_class(each) for each in split_arguments(arguments)]
+
+
+def prototype_problems(uses, types):
+    """ENGINE_SIGNATUREs that disagree with a prototype set by hand in IDA (`types`: {id: IDA signature}, the RE
+    journals' latest function type each): their count of parameters, or which travel in XMM registers."""
+    found = []
+    for ident, ida in sorted(types.items()):
+        ours = next((use for use in uses.get(ident, []) if use["kind"] == "signature"), None)
+        theirs = prototype_of(ida)
+        if not ours or not theirs or not (mine := prototype_of(ours["type"])):
+            continue
+        if len(mine[1]) != len(theirs[1]):
+            why = f"{len(mine[1])} parameters, IDA's type {len(theirs[1])}"
+        elif mine != theirs:
+            why = "float parameters or return differ from IDA's type"
+        else:
+            continue
+        found.append(f"{ours['file']}:{ours['line']}: ENGINE_SIGNATURE({ident}) {why}: {ida}")
+    return found
+
+
+def journaled_types(version="1.7.104"):
+    """{id: the latest function type the RE journals set}."""
+    import journal
+    return {row.id: row.item["signature"] for row in journal.load_all(ROOT, version)
+            if row.op == "type" and row.id is not None and row.item.get("kind") == "function"}
+
+
+def scan_both_runtimes():
+    """scan_our_code() for each runtime, merged: an ID one runtime's #if leaves out is still used by the other."""
+    import build_re_data
+    merged = {}
+    for runtime in ("1.7.104", "1.6.1170"):
+        build_re_data.configure_runtime(runtime)
+        for ident, each in build_re_data.scan_our_code().items():
+            seen = merged.setdefault(ident, [])
+            seen += [use for use in each if use not in seen]
+    build_re_data.configure_runtime()
+    return merged
+
+
+def our_sources():
+    return {str(path.relative_to(ROOT)): path.read_text(errors="replace") for path in sorted((ROOT / "Code").rglob("*"))
+            if path.suffix in (".h", ".cpp")}
 
 
 def git(*arguments):
@@ -105,11 +212,16 @@ def library(version):
 
 
 def main():
-    from build_re_data import scan_our_code
-    if twice := twice_declared(scan_our_code()):
-        print("Address Library IDs declared in more than one file (declare each once, in its engine struct's file):")
-        for ident, files in twice.items():
-            print(f"  {ident}: {', '.join(files)}")
+    uses = scan_both_runtimes()
+    if found := engine_function_problems(uses, our_sources()):
+        print("Engine functions not typed once in Code/engine/Functions/ (docs/re/systems/engine-functions.md):")
+        for each in found:
+            print(f"  {each}")
+        return 1
+    if found := prototype_problems(uses, journaled_types()):
+        print("Engine signatures that disagree with IDA's hand-set types (docs/re/systems/engine-functions.md):")
+        for each in found:
+            print(f"  {each}")
         return 1
     base =git("merge-base", "HEAD", "origin/dev").strip()
     if not base:

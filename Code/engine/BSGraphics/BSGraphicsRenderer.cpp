@@ -10,18 +10,16 @@
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <VersionDb.h>
+#include <Functions/Graphics.h>
 
-// shared resource by launcher
-extern HICON g_SharedWindowIcon;
 
 namespace BSGraphics
 {
 namespace
 {
-
-static RenderSystemD3D11* g_sRs = nullptr;
-static WNDPROC RealWndProc = nullptr;
-static RendererWindow* g_RenderWindow = nullptr;
+RenderSystemD3D11* g_sRs = nullptr;
+WNDPROC RealWndProc = nullptr;
+RendererWindow* g_RenderWindow = nullptr;
 
 static constexpr char kTogetherWindowName[]{"Skyrim Together"};
 
@@ -35,11 +33,9 @@ Renderer* Renderer::Get() noexcept
 RendererWindow* GetMainWindow()
 {
     // Hot reloaded into a running game: Hook_Renderer_Init ran in an earlier load.
-    if (!g_RenderWindow)
-    {
-        if (Renderer::Get()->Data.RenderWindowA[0].hWnd)
-            g_RenderWindow = &Renderer::Get()->Data.RenderWindowA[0];
-    }
+    if (!g_RenderWindow && Renderer::Get()->Data.RenderWindowA[0].hWnd)
+        g_RenderWindow = &Renderer::Get()->Data.RenderWindowA[0];
+
     return g_RenderWindow;
 }
 
@@ -48,7 +44,9 @@ bool RendererWindow::IsForeground()
     return GetForegroundWindow() == hWnd;
 }
 
-Hooks::Trampoline<void(Renderer*, BSGraphics::RendererInitOSData*, const BSGraphics::ApplicationWindowProperties*, BSGraphics::RendererInitReturn*)> Renderer_Init;
+namespace
+{
+Hooks::TrampolineOf<77226> Renderer_Init;
 
 // WNDPROC seems to be part of the renderer
 LRESULT CALLBACK Hook_WndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
@@ -68,9 +66,8 @@ LRESULT CALLBACK Hook_WndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam
 
 void Hook_Renderer_Init(Renderer* self, BSGraphics::RendererInitOSData* aOSData, const BSGraphics::ApplicationWindowProperties* aFBData, BSGraphics::RendererInitReturn* aOut)
 {
-    // we feed this a shared icon as the resource directory of our former launcher data is already overwritten with the
-    // game.
-    aOSData->hIcon = g_SharedWindowIcon;
+    // No icon: the former launcher's is gone.
+    aOSData->hIcon = nullptr;
     // Append our window name.
     aOSData->pClassName = kTogetherWindowName;
 
@@ -87,11 +84,15 @@ void Hook_Renderer_Init(Renderer* self, BSGraphics::RendererInitOSData* aOSData,
 }
 
 void (*StopTimer)(int) = nullptr;
+} // namespace
 
 // IMenu::PostDisplay (33632, vtable slot 6): displays the menu's movie. The UI's draw (0x14116AC80) runs it for each
 // menu in depth order, the Cursor Menu last: our UI drawn just before it sits under the cursor.
 using TPostDisplay = void(void*);
+namespace
+{
 TPostDisplay* RealCursorPostDisplay = nullptr;
+
 void Hook_CursorPostDisplay(void* apMenu)
 {
     if (g_sRs)
@@ -105,7 +106,7 @@ void Hook_StopTimer(int type)
     // Hot reloaded into a running game: the device was created in an earlier load.
     if (!g_sRs)
     {
-        RendererWindow* pWindow = GetMainWindow();
+        const RendererWindow* pWindow = GetMainWindow();
         g_sRs = pWindow && pWindow->pSwapChain ? World::Get().ctx().find<RenderSystemD3D11>() : nullptr;
         if (g_sRs)
             g_sRs->OnDeviceCreation(pWindow->pSwapChain, false);
@@ -116,8 +117,8 @@ void Hook_StopTimer(int type)
     StopTimer(type);
 }
 
-static Hooks::Initializer s_viewportHooks(
-    []()
+Hooks::Initializer s_viewportHooks(
+    []
     {
         const HookGate cGate(__FILE__);
         const VersionDbPtr<void> initWindowLoc(77226);
@@ -145,4 +146,5 @@ static Hooks::Initializer s_viewportHooks(
         // Hooks::SwapCall(mem::pointer(initLoc.GetPtr()) + 0xD1A, Renderer_Init, &Hook_Renderer_Init);
         HOOK_ID_IMMEDIATE(77226, Renderer_Init, &Hook_Renderer_Init);
     });
+} // namespace
 } // namespace BSGraphics

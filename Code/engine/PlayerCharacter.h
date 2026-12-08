@@ -54,7 +54,7 @@ struct Skills
         kTotal
     };
 
-    static const Skill GetSkillFromActorValue(int32_t aActorValue) noexcept
+    static Skill GetSkillFromActorValue(int32_t aActorValue) noexcept
     {
         switch (aActorValue)
         {
@@ -153,7 +153,7 @@ struct PlayerCharacter : Actor
     // TODO: there's an in game function for this in fallout 4, maybe also for skyrim?
     void SetDifficulty(const int32_t aDifficulty, bool aForceUpdate = true, bool aExpectGameDataLoaded = true) noexcept;
 
-    float GetSkillExperience(Skills::Skill aSkill) const noexcept { return (*pSkills)->skills[aSkill].xp; }
+    float GetSkillExperience(Skills::Skill aSkill) const noexcept { return aSkill < Skills::kTotal ? (*pSkills)->skills[aSkill].xp : 0.f; }
 
     // Its AI drives it, as Game.SetPlayerAIDriven does (40586): it runs its package, its controls let go of it.
     void SetAIDriven(bool aDriven) noexcept;

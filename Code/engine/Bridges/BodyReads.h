@@ -1,5 +1,6 @@
 #pragma once
 
+#include <NoCopyMove.h>
 #include <physics/IBodyReads.h>
 
 // This game's physics as PhysicsBodies reads it: the change funnel's havok moves (watched while it lives) and the
@@ -10,8 +11,7 @@ public:
     BodyReads() noexcept;
     ~BodyReads() noexcept override;
 
-    BodyReads(const BodyReads&) = delete;
-    BodyReads& operator=(const BodyReads&) = delete;
+    NO_COPY_MOVE(BodyReads);
 
     [[nodiscard]] std::vector<uint32_t> TakeMovedReferences() noexcept override;
     [[nodiscard]] uint32_t PlayerInRagdoll() noexcept override;

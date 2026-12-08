@@ -1,5 +1,6 @@
 #pragma once
 
+#include <NoCopyMove.h>
 #include <physics/BodyRead.h>
 
 #include <glm/gtc/quaternion.hpp>
@@ -33,7 +34,9 @@ public:
         std::vector<std::optional<Body>> Bodies; // by index; none where there is no body to read
     };
 
+    IBodyReads() = default;
     virtual ~IBodyReads() = default;
+    NO_COPY_MOVE(IBodyReads);
 
     // The references physics moved since the last call (the change funnel's havok move, every frame while awake).
     [[nodiscard]] virtual std::vector<uint32_t> TakeMovedReferences() noexcept = 0;

@@ -28,6 +28,7 @@ struct HostBodies
     HostBodies(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& acPlayers, const HostCharacters& acCharacters,
                const HostBodiesGame& acGame) noexcept;
 
+    ~HostBodies() noexcept = default;
     NO_COPY_MOVE(HostBodies);
 
     void Update(uint64_t aTick) noexcept;

@@ -247,7 +247,7 @@ SCENARIO("Each kill move drops its victim at its clip's blow on every game, whoe
             }
         });
     pair.party.Until([&] { return !watcher.Actors.at(PlayerCopy(watcher)).InKillMove; }, "the swinger's copy leaves the kill move");
-    for (FakeEngine* pEngine : {&pair.host, &pair.guest})
+    for (FakeEngine const* pEngine : {&pair.host, &pair.guest})
         for (const auto& [cId, actor] : pEngine->Actors)
         {
             INFO(pEngine->Name << " " << std::hex << cId);
@@ -511,7 +511,7 @@ SCENARIO("A lease gives back only what its own claim holds, and a repeat of a ru
     CHECK(second.GetState() == Lease::State::kEnded);
     pair.party.Until([&] { return first.GetState() == Lease::State::kHeld; }, "the host grants the first");
     CHECK(first.Taken());
-    pair.party.As(guest, [&] { CHECK(first.Member(guardId)); });
+    CHECK(!pair.guest.Actors.at(pair.guard).Copy); // the guard is the guest's own
 
     // Let go: the guard is the host's again, and the same pair can be borrowed anew.
     pair.party.As(guest, [&] { first = {}; });

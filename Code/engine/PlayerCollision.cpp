@@ -8,6 +8,7 @@
 #include <Havok/bhkCharacterController.h>
 #include <Misc/MiddleProcess.h>
 #include <HookSwitch.h>
+#include <Functions/Havok.h>
 
 namespace
 {
@@ -29,7 +30,7 @@ uint16_t GroupOf(uint32_t aFormId) noexcept
 
 // bhkCollisionFilter::CompareFilterInfo (78553): whether two bodies' filter infos collide; every Havok
 // collision and query asks it (Precision hooks its seven callers).
-Hooks::Trampoline<bool(void*, uint32_t aFilterA, uint32_t aFilterB)> RealCompareFilterInfo;
+Hooks::TrampolineOf<78553> RealCompareFilterInfo;
 
 bool HookCompareFilterInfo(void* apThis, uint32_t aFilterA, uint32_t aFilterB)
 {
@@ -43,11 +44,9 @@ bool HookCompareFilterInfo(void* apThis, uint32_t aFilterA, uint32_t aFilterB)
     // Two different stacked actors pass through each other; anything else collides as the engine says.
     const uint32_t cGroupA = aFilterA >> 16;
     const uint32_t cGroupB = aFilterB >> 16;
-    if (cGroupA && cGroupB && cGroupA != cGroupB)
-    {
-        if (s_stacked.Has(cGroupA) && s_stacked.Has(cGroupB))
-            return false;
-    }
+    if (cGroupA && cGroupB && cGroupA != cGroupB && s_stacked.Has(cGroupA) && s_stacked.Has(cGroupB))
+        return false;
+
     return RealCompareFilterInfo(apThis, aFilterA, aFilterB);
 }
 

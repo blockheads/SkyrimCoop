@@ -8,11 +8,12 @@
 #include <NetImmerse/NiNode.h>
 #include <NetImmerse/NiUpdateData.h>
 #include <HookSwitch.h>
+#include <Functions/Graphics.h>
+#include <Functions/References.h>
 
 bool NiControllerSequence::Activate(uint8_t aPriority, bool aStartOver, float aWeight, float aEaseIn) noexcept
 {
-    using TActivate = bool(NiControllerSequence*, uint8_t, bool, float, float, NiControllerSequence*, bool);
-    POINTER_SKYRIMSE(TActivate, s_activate, 72463);
+    ENGINE_FUNCTION(s_activate, 72463);
     return s_activate.Get()(this, aPriority, aStartOver, aWeight, aEaseIn, nullptr, false);
 }
 
@@ -25,7 +26,7 @@ bool NiControllerSequence::Deactivate() noexcept
 namespace
 {
 // TESObjectREFR::PlayAnimation_Impl (14297): void (ref, manager, to, from, snap), CommonLibSSE-NG and IDA.
-Hooks::Trampoline<void(TESObjectREFR*, void*, NiControllerSequence*, NiControllerSequence*, bool)> RealPlayAnimation;
+Hooks::TrampolineOf<14297> RealPlayAnimation;
 
 // `to` at its end key: Update (72460) starts it at time + offset, clamped to the end (72474).
 void PoseAtEnd(TESObjectREFR& aRef, NiControllerSequence& aTo) noexcept
@@ -38,8 +39,7 @@ void PoseAtEnd(TESObjectREFR& aRef, NiControllerSequence& aTo) noexcept
     p3D->Update(NiUpdateData::kDirty);
     aTo.Deactivate();
     // BSFadeNode::UpdateCollisionObject (78383): its collision follows, as the snap's own.
-    using TUpdateCollision = void(NiAVObject*, bool);
-    POINTER_SKYRIMSE(TUpdateCollision, s_updateCollision, 78383);
+    ENGINE_FUNCTION(s_updateCollision, 78383);
     s_updateCollision.Get()(p3D, true);
 }
 
@@ -51,7 +51,7 @@ void HookPlayAnimation(TESObjectREFR* apRef, void* apManager, NiControllerSequen
 }
 
 Hooks::Initializer s_openPoseHooks(
-    []()
+    []
     {
         const HookGate cGate(__FILE__);
         HOOK_ID(14297, RealPlayAnimation, HookPlayAnimation);

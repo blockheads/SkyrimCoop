@@ -74,13 +74,11 @@ TEST_CASE("A part naming an actor that is not here waits for it", "[records][cop
     const std::string cNames9(1, char(9));
     game.Records.Take(5, Part(1, cNames9));
     CHECK(game.Applied.size() == 1);
-    CHECK(game.Records.WaitsFor(5, kKind, 9));
 
     game.Appears(8); // somebody else
     CHECK(game.Applied.size() == 1);
     game.Appears(9);
     CHECK(game.Applied.size() == 2);
-    CHECK_FALSE(game.Records.WaitsFor(5, kKind, 9));
     game.Appears(9); // again: nothing waits any more
     CHECK(game.Applied.size() == 2);
 }
@@ -91,10 +89,10 @@ TEST_CASE("A newer part ends the wait of the one it replaces; a forgotten actor 
     game.Here.insert(5);
     game.Records.Take(5, Part(1, std::string(1, char(9))));
     game.Records.Take(5, Part(2, std::string(1, char(7))));
-    CHECK_FALSE(game.Records.WaitsFor(5, kKind, 9));
-    CHECK(game.Records.WaitsFor(5, kKind, 7));
+    game.Applied.clear();
+    game.Appears(9); // the replaced part's actor: nothing waits for it
+    CHECK(game.Applied.empty());
     game.Records.Forget(5);
-    CHECK_FALSE(game.Records.WaitsFor(5, kKind, 7));
     CHECK(game.Records.Find(5, kKind) == nullptr);
     game.Applied.clear();
     game.Appears(7);

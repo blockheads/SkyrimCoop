@@ -1,10 +1,13 @@
 #pragma once
 
+#include <NoCopyMove.h>
+
 #include <join/SaveList.h>
 #include <join/SaveNames.h>
 #include <join/SaveTransfer.h>
 #include <Structs/PlayerRecord.h>
 
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <string>
@@ -18,7 +21,7 @@ class IJoinBridge
 {
 public:
     using SaveFiles = SaveTransfer::SaveFiles;
-    enum class Creation { kIdle, kStarting, kCustomizing, kFinalizing, kComplete, kFailed };
+    enum class Creation : uint8_t { kIdle, kStarting, kCustomizing, kFinalizing, kComplete, kFailed };
 
     // The bundled invite-only start. Poll also advances queued engine work; completion includes naming,
     // racial spells and the starting kit. Cancellation lets a menu already open finish normally.
@@ -27,6 +30,10 @@ public:
     [[nodiscard]] virtual Creation PollCharacterCreation() noexcept = 0;
 
     virtual ~IJoinBridge() = default;
+
+    IJoinBridge() = default;
+
+    NO_COPY_MOVE(IJoinBridge);
 
     // The main menu is up (no save loaded).
     [[nodiscard]] virtual bool IsAtMainMenu() const noexcept = 0;

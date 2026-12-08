@@ -6,13 +6,16 @@
 #include <Hooks/Initializer.h>
 #include <VersionDb.h>
 #include <HookSwitch.h>
+#include <Functions/Core.h>
 
 struct BSInputDeviceManager;
 
-Hooks::Trampoline<void(BSInputDeviceManager*, float)> BSInputDeviceManager_PollInputDevices;
+namespace
+{
+Hooks::TrampolineOf<68617> BSInputDeviceManager_PollInputDevices;
 // BSTEventSource<InputEvent*>::SendEvent (68655): the frame's input chain to every sink (MenuControls,
 // PlayerControls, ...); its source is BSInputDeviceManager.
-Hooks::Trampoline<void(void*, InputEvent* const*)> InputEventSource_SendEvent;
+Hooks::TrampolineOf<68655> InputEventSource_SendEvent;
 
 void Hook_BSInputDeviceManager_PollInputDevices(BSInputDeviceManager* inputDeviceMgr, float afDelta)
 {
@@ -30,10 +33,11 @@ void Hook_InputEventSource_SendEvent(void* apSource, InputEvent* const* appChain
     InputEventSource_SendEvent(apSource, appChain);
 }
 
-static Hooks::Initializer s_initInputDeviceManager(
-    []()
+Hooks::Initializer s_initInputDeviceManager(
+    []
     {
         const HookGate cGate(__FILE__);
         HOOK_ID_IMMEDIATE(68617, BSInputDeviceManager_PollInputDevices, &Hook_BSInputDeviceManager_PollInputDevices);
         HOOK_ID_IMMEDIATE(68655, InputEventSource_SendEvent, &Hook_InputEventSource_SendEvent);
     });
+} // namespace

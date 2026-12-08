@@ -11,6 +11,9 @@
 #include <core/World.h>
 #include <ActorExtension.h>
 #include <HookSwitch.h>
+#include <Functions/AI.h>
+#include <Functions/Actor.h>
+#include <ScopedSet.h>
 
 // A copy holds a real controller and group filled from its owner's fight; nothing on this game decides for it
 // (docs/re/systems/combat-targets.md, "A copy's combat").
@@ -23,15 +26,13 @@ CombatManager* CombatManager::Get() noexcept
 
 CombatGroup* CombatManager::NewGroup() noexcept
 {
-    using TNewGroup = CombatGroup*(CombatManager*);
-    POINTER_SKYRIMSE(TNewGroup, s_newGroup, 46899);
+    ENGINE_FUNCTION(s_newGroup, 46899);
     return s_newGroup.Get()(this);
 }
 
 float CombatManager::GetLowestStealthPoints(Actor* apActor) noexcept
 {
-    using TLowestStealth = float(CombatManager*, Actor*);
-    POINTER_SKYRIMSE(TLowestStealth, s_lowestStealth, 46877);
+    ENGINE_FUNCTION(s_lowestStealth, 46877);
     return s_lowestStealth.Get()(this, apActor);
 }
 
@@ -42,28 +43,32 @@ thread_local bool s_holding = false;
 // the manager's array is not read (the combat job grows it without a lock, 46899).
 std::unordered_map<uint64_t, std::vector<uint32_t>> s_holders;
 
-Hooks::Trampoline<CombatController*(CombatManager*, Actor*, Actor* apTarget)> RealStartCombatGroup;
-Hooks::Trampoline<CombatController*(CombatManager*, Actor*, CombatGroup*)> RealJoinCombatGroup;
+Hooks::TrampolineOf<46873> RealStartCombatGroup;
+Hooks::TrampolineOf<46874> RealJoinCombatGroup;
 
 // StartCombat's spinlock (403935) around the group primitives and storing the controller, taken as it does.
 struct StartLock
 {
     explicit StartLock(bool aHolding = true) noexcept
+        : m_pLock(Acquire())
+        , m_holding(s_holding, aHolding)
     {
-        POINTER_SKYRIMSE(volatile long, s_lock, 403935);
-        m_pLock = s_lock.Get();
-        while (_InterlockedCompareExchange(m_pLock, 1, 0) != 0)
-            Sleep(0);
-        s_holding = aHolding;
     }
-    ~StartLock()
-    {
-        s_holding = false;
-        _InterlockedExchange(m_pLock, 0);
-    }
+    ~StartLock() { _InterlockedExchange(m_pLock, 0); }
+    NO_COPY_MOVE(StartLock);
 
 private:
+    static volatile long* Acquire() noexcept
+    {
+        POINTER_SKYRIMSE(volatile long, s_lock, 403935);
+        volatile long* pLock = s_lock.Get();
+        while (_InterlockedCompareExchange(pLock, 1, 0) != 0)
+            Sleep(0);
+        return pLock;
+    }
+
     volatile long* m_pLock;
+    ScopedSet<bool> m_holding; // this thread holds the lock (Holding())
 };
 
 Actor* ActorById(uint32_t aFormId) noexcept
@@ -93,8 +98,7 @@ CombatGroup* OwnersGroup(uint64_t aKey) noexcept
 
 void Stop(Actor& aCopy) noexcept
 {
-    using TStopCombat = void(Actor*);
-    POINTER_SKYRIMSE(TStopCombat, s_stopCombat, 38566);
+    ENGINE_FUNCTION(s_stopCombat, 38566);
     s_stopCombat(&aCopy);
     aCopy.GetExtension()->OwnerCombatGroup = 0;
 }
@@ -102,7 +106,7 @@ void Stop(Actor& aCopy) noexcept
 std::vector<uint32_t> TargetsOf(CombatGroup& aGroup) noexcept
 {
     std::vector<uint32_t> targets;
-    BSReadLockGuard lock(aGroup.lock);
+    const BSReadLockGuard lock(aGroup.lock);
     for (const CombatTarget& cTarget : aGroup.targets)
         if (const TESObjectREFR* pTarget = TESObjectREFR::GetByHandle(cTarget.targetHandle))
             targets.push_back(pTarget->formID);
@@ -120,9 +124,8 @@ void MatchTargets(Actor& aCopy, CombatGroup& aGroup, const std::vector<uint32_t>
             RealStartCombatGroup(CombatManager::Get(), &aCopy, pTarget); // with a controller: AddTarget (44704)
     if (cChanges.Remove.empty())
         return;
-    using TRemoveTarget = void(CombatGroup*, TESObjectREFR*);
-    POINTER_SKYRIMSE(TRemoveTarget, s_removeTarget, 44705);
-    BSWriteLockGuard lock(aGroup.lock);
+    ENGINE_FUNCTION(s_removeTarget, 44705);
+    const BSWriteLockGuard lock(aGroup.lock);
     for (const uint32_t cTarget : cChanges.Remove)
         if (auto* pTarget = Cast<TESObjectREFR>(TESForm::GetById(cTarget)))
             s_removeTarget(&aGroup, pTarget);
@@ -138,7 +141,7 @@ bool Holding() noexcept
 
 bool HeldByOwners(const CombatGroup& acGroup) noexcept
 {
-    BSReadLockGuard lock(const_cast<BSReadWriteLock&>(acGroup.lock)); // 44703 runs on the combat job, Hold on main
+    const BSReadLockGuard lock(const_cast<BSReadWriteLock&>(acGroup.lock)); // 44703 runs on the combat job, Hold on main
     if (acGroup.members.length == 0)
         return false;
     for (const CombatMember& cMember : acGroup.members)
@@ -155,18 +158,17 @@ bool HeldByOwners(const CombatGroup& acGroup) noexcept
 std::vector<uint32_t> PlayerFoes(Actor& aPlayer) noexcept
 {
     std::vector<uint32_t> foes;
-    CombatManager* pManager = CombatManager::Get();
+    const CombatManager* pManager = CombatManager::Get();
     if (!pManager)
         return foes;
-    using THasTarget = bool(CombatGroup*, TESObjectREFR*);
-    POINTER_SKYRIMSE(THasTarget, s_hasTarget, 44706); // takes the group's lock
+    ENGINE_FUNCTION(s_hasTarget, 44706); // takes the group's lock
     const StartLock cLock(false);
     for (uint16_t i = 0; i < pManager->groupsUsed; ++i)
     {
         CombatGroup* pGroup = pManager->groups[i];
         if (!pGroup || !s_hasTarget(pGroup, &aPlayer))
             continue;
-        BSReadLockGuard lock(pGroup->lock);
+        const BSReadLockGuard lock(pGroup->lock);
         std::vector<uint32_t> members;
         bool mirrorsFoes = false;
         for (const CombatMember& cMember : pGroup->members)
@@ -224,7 +226,7 @@ void Hold(Actor& aCopy, const CopyCombatFields& acFields) noexcept
         if (std::ranges::find(holders, aCopy.formID) == holders.end())
             holders.push_back(aCopy.formID);
         MatchTargets(aCopy, *pGroup, acFields.GroupTargetIds);
-        BSWriteLockGuard lock(pGroup->lock);
+        const BSWriteLockGuard lock(pGroup->lock);
         pGroup->searchState = CopyCombat::SearchState(acFields.State);
     }
     CombatController* pController = aCopy.pCombatController;
@@ -260,7 +262,7 @@ CombatController* HookJoinCombatGroup(CombatManager* apManager, Actor* apActor, 
     return RealJoinCombatGroup(apManager, apActor, apGroup);
 }
 
-Hooks::Trampoline<void(Actor*)> RealUpdateCombat;
+Hooks::TrampolineOf<38565> RealUpdateCombat;
 
 // Actor::UpdateCombat (38565, CommonLib void UpdateCombat()): the deciders are not run for a copy; its guard and its
 // tail, UpdateCombatSearchState (37273: +0x104, kSearchingInCombat), are.
@@ -268,14 +270,13 @@ void HookUpdateCombat(Actor* apActor)
 {
     if (!apActor->GetExtension()->IsCopy())
         return RealUpdateCombat(apActor);
-    if (CopyCombat::SkipsUpdate(apActor->flags))
+    if (CopyCombat::SkipsUpdate(apActor->formFlags))
         return;
-    using TUpdateSearchState = void(Actor*);
-    POINTER_SKYRIMSE(TUpdateSearchState, s_updateSearchState, 37273);
+    ENGINE_FUNCTION(s_updateSearchState, 37273);
     s_updateSearchState(apActor);
 }
 
-Hooks::Trampoline<void(Actor*)> RealStopCombat;
+Hooks::TrampolineOf<38566> RealStopCombat;
 
 // Actor::StopCombat (38566, vfunc 0xE5). The engine drops a copy's held fight on a warp that resets its AI (37313's
 // task 43): the copy's owner's state is put on it again.
@@ -290,7 +291,7 @@ void HookStopCombat(Actor* apActor)
     World::Post(CopyCombatStoppedEvent{apActor->formID});
 }
 
-Hooks::Initializer s_copyCombatGroupHooks([]() {
+Hooks::Initializer s_copyCombatGroupHooks([] {
     const HookGate cGate(__FILE__);
     HOOK_ID(38566, RealStopCombat, HookStopCombat);
     HOOK_ID(46873, RealStartCombatGroup, HookStartCombatGroup);

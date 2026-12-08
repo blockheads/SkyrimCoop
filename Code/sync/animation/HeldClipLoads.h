@@ -25,18 +25,18 @@ public:
     };
 
     // Queues aFormId's load: aCallback(number) makes its callback, aQueue(Holder&, callback) queues it with the
-    // holder's LoadLock and returns the load (null: nothing to load). Holders of forms aGone names, with no load
-    // queued, are released (aRelease, aReleaseCallback for their callbacks).
+    // holder's LoadLock and returns the load (null: nothing to load). Holders of forms acGone names, with no load
+    // queued, are released (acRelease, acReleaseCallback for their callbacks).
     template <class Gone, class MakeCallback, class Queue, class ReleaseCallback, class Release>
-    void* Request(uint32_t aFormId, Gone&& aGone, MakeCallback&& aCallback, Queue&& aQueue, ReleaseCallback&& aReleaseCallback,
-                  Release&& aRelease)
+    void* Request(uint32_t aFormId, const Gone& acGone, MakeCallback&& aCallback, Queue&& aQueue, const ReleaseCallback& acReleaseCallback,
+                  const Release& acRelease)
     {
         std::vector<Holder*> gone;
         Holder* pHolder = nullptr;
         {
             std::scoped_lock _{m_lock};
             for (auto& [cId, pEntry] : m_held)
-                if (cId != aFormId && aGone(cId))
+                if (cId != aFormId && acGone(cId))
                     gone.push_back(pEntry.get());
             auto& pEntry = m_held[aFormId];
             if (!pEntry)
@@ -45,13 +45,13 @@ public:
         }
         // Never under m_lock: a holder's lock is held by the file job while it calls Loaded.
         for (Holder* pGone : gone)
-            Forget(*pGone, aReleaseCallback, aRelease);
+            Forget(*pGone, acReleaseCallback, acRelease);
         std::scoped_lock _{pHolder->LoadLock};
-        ReleaseCalled(*pHolder, aReleaseCallback);
+        ReleaseCalled(*pHolder, acReleaseCallback);
         const uint32_t cNumber = ++pHolder->Latest;
-        void* pCallback = aCallback(cNumber);
+        void* pCallback = std::forward<MakeCallback>(aCallback)(cNumber);
         pHolder->Queued.emplace_back(cNumber, pCallback); // before the queue: the loader can call back at once
-        void* pLoad = aQueue(*pHolder, pCallback);
+        void* pLoad = std::forward<Queue>(aQueue)(*pHolder, pCallback);
         if (!pLoad)
         {
             std::erase_if(pHolder->Queued, [cNumber](const auto& acLoad) { return acLoad.first == cNumber; });
@@ -80,7 +80,7 @@ public:
         }
         if (aNumber != pHolder->Latest)
             return false;
-        aWith(pHolder->Data);
+        std::forward<With>(aWith)(pHolder->Data);
         return true;
     }
 

@@ -3,12 +3,13 @@
 #include <combat/HitRules.h>
 
 #include <chrono>
+#include <cstdint>
 
 // Whose a trap's contact and hit are, with no engine (docs/design/traps.md): the host runs the trap's script, each
 // game judges what touched an actor it owns (its player, its ridden horse). Checked by UnitTests; the hooks and GameTests' fake engine follow it.
 namespace TrapRules
 {
-enum class Contact
+enum class Contact : uint8_t
 {
     Raise,   // the engine's event, as it is
     AskHost, // a guest's own actor: the host's script decides
@@ -46,7 +47,7 @@ enum class Contact
     return aWorldCast && aAlreadyActive;
 }
 
-enum class Hit
+enum class Hit : uint8_t
 {
     Apply,    // the engine's hit here
     AskOwner, // the host's script hit a guest's actor's copy: its game takes it

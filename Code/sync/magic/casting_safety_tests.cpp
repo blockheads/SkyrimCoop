@@ -27,12 +27,12 @@ TEST_CASE("A failed or deferred projectile launch emits no event and keeps the n
     struct Handle { struct { unsigned iBits{}; } handle; } handle{{42}};
     int projectile{}, resolves{}, notifications{};
     const bool cResolved = GENERATE(false, true);
-    auto resolve = [&](unsigned aHandle) -> int* {
+    const auto resolve = [&](unsigned aHandle) -> int* {
         CHECK(aHandle == 42);
         ++resolves;
         return cResolved ? &projectile : nullptr;
     };
-    auto notify = [&](int* apProjectile) { CHECK(apProjectile == &projectile); ++notifications; };
+    const auto notify = [&](int* apProjectile) { CHECK(apProjectile == &projectile); ++notifications; };
     CHECK(CastingSafety::WithProjectile(static_cast<Handle*>(nullptr), resolve, notify) == nullptr);
     CHECK(resolves == 0);
     CHECK(notifications == 0);

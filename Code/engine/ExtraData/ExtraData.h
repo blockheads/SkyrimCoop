@@ -42,10 +42,10 @@ enum class ExtraDataType : uint32_t
 
 struct BSExtraData
 {
-    inline static constexpr auto eExtraData = ExtraDataType::None;
+    static constexpr auto eExtraData = ExtraDataType::None;
 
     virtual ~BSExtraData() = 0;
-    virtual ExtraDataType GetType() const noexcept = 0;
+    [[nodiscard]] virtual ExtraDataType GetType() const noexcept = 0;
 
     BSExtraData* next{};
 };

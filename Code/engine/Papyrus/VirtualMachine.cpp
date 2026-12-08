@@ -7,9 +7,12 @@
 #include <VersionDb.h>
 #include <Bridges/PapyrusService.h>
 #include <HookSwitch.h>
+#include <Functions/Misc.h>
 
 
-Hooks::Trampoline<void(BSScript::IVirtualMachine*, NativeFunction*)> RealRegisterPapyrusFunction;
+namespace
+{
+Hooks::TrampolineOf<104788> RealRegisterPapyrusFunction;
 
 void HookRegisterPapyrusFunction(BSScript::IVirtualMachine* apThis, NativeFunction* apFunction)
 {
@@ -19,9 +22,10 @@ void HookRegisterPapyrusFunction(BSScript::IVirtualMachine* apThis, NativeFuncti
     RealRegisterPapyrusFunction(apThis, apFunction);
 }
 
-static Hooks::Initializer s_vmHooks(
-    []()
+Hooks::Initializer s_vmHooks(
+    []
     {
         const HookGate cGate(__FILE__);
         HOOK_ID(104788, RealRegisterPapyrusFunction, HookRegisterPapyrusFunction);
     });
+} // namespace

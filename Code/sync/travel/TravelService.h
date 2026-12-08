@@ -31,6 +31,7 @@ struct TravelService
     TravelService(World& aWorld, entt::dispatcher& aDispatcher, TransportService& aTransport,
                   IActorBridge& aActorBridge, IFormBridge& aFormBridge, IPlayerBridge& aPlayerBridge) noexcept;
 
+    ~TravelService() noexcept = default;
     NO_COPY_MOVE(TravelService);
 
     // A place a peer reports is around our player: its interior cell, or outdoors its worldspace within the
@@ -87,8 +88,8 @@ struct TravelService
     // them is following, not leading.
     struct TetherTarget
     {
-        GameId WorldSpaceId{};
-        GameId CellId{};
+        GameId WorldSpaceId;
+        GameId CellId;
         glm::vec3 Position{};
         float Heading{}; // the leader's on arrival
         bool AskedAgain{}; // sent here once more while on its way

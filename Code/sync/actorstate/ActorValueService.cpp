@@ -52,12 +52,12 @@ void ActorValueService::CreateActorValuesComponent(const entt::entity aEntity, u
 {
     auto& actorValuesComponent = m_world.emplace_or_replace<ActorValuesComponent>(aEntity);
 
-    const int32_t cCount = m_actorBridge.GetActorValueCount();
-    for (int i = 0; i < cCount; i++)
+    const uint32_t cCount = m_actorBridge.GetActorValueCount();
+    for (uint32_t i = 0; i < cCount; i++)
     {
-        float value = m_actorBridge.GetActorValue(aFormId, i);
+        const float value = m_actorBridge.GetActorValue(aFormId, i);
         actorValuesComponent.CurrentActorValues.ActorValuesList.insert({i, value});
-        float maxValue = m_actorBridge.GetActorPermanentValue(aFormId, i);
+        const float maxValue = m_actorBridge.GetActorPermanentValue(aFormId, i);
         actorValuesComponent.CurrentActorValues.ActorMaxValuesList.insert({i, maxValue});
         if (ActorPools::IsPool(i))
             actorValuesComponent.CurrentActorValues.ActorTemporaryValuesList[i] = m_actorBridge.GetActorTemporaryValue(aFormId, i);
@@ -76,7 +76,7 @@ void ActorValueService::OnLocalComponentAdded(entt::registry& aRegistry, const e
     }
 }
 
-void ActorValueService::OnDisconnected(const DisconnectedEvent& acEvent) noexcept
+void ActorValueService::OnDisconnected(const DisconnectedEvent& /*acEvent*/) noexcept
 {
     m_world.clear<ActorValuesComponent>();
     m_smallHealthChanges.clear();
@@ -188,7 +188,7 @@ void ActorValueService::BroadcastActorValues() noexcept
         current.Id = maximum.Id = local.Id;
         for (const uint32_t cIndex : it->second)
         {
-            if (cIndex >= static_cast<uint32_t>(m_actorBridge.GetActorValueCount()) ||
+            if (cIndex >= m_actorBridge.GetActorValueCount() ||
                 (m_actorBridge.IsOtherPlayer(form.Id) && cIndex == kDragonSouls))
                 continue;
             // Continuous pools go with their tick; their maxima still follow writes.
@@ -302,8 +302,8 @@ void ActorValueService::RunPoolUpdates() noexcept
         return;
     m_lastPoolSend = now;
 
-    auto view = m_world.view<FormIdComponent, LocalComponent, ActorValuesComponent>();
-    for (auto entity : view)
+    const auto view = m_world.view<FormIdComponent, LocalComponent, ActorValuesComponent>();
+    for (const auto entity : view)
     {
         const uint32_t cFormId = view.get<FormIdComponent>(entity).Id;
         if (!m_actorBridge.ActorExists(cFormId))
@@ -312,7 +312,7 @@ void ActorValueService::RunPoolUpdates() noexcept
         auto& snapshot = view.get<ActorValuesComponent>(entity).CurrentActorValues;
         auto& values = snapshot.ActorValuesList;
         RequestActorValueChanges request;
-        for (const int32_t cIndex : ActorPools::kAll)
+        for (const uint32_t cIndex : ActorPools::kAll)
         {
             const float cValue = m_actorBridge.GetActorValue(cFormId, cIndex);
             const float cTemporary = m_actorBridge.GetActorTemporaryValue(cFormId, cIndex);
@@ -535,9 +535,9 @@ void ActorValueService::ApplyCopyPools() noexcept
         if (it == m_copyValues.end() || !cFormId || !m_actorBridge.ActorExists(cFormId) || !m_actorBridge.IsActorCopy(cFormId))
             continue;
         ActorPools::Restore(it->second,
-            [&](int32_t aIndex) { return m_actorBridge.GetActorValue(cFormId, aIndex); },
-            [&](int32_t aIndex) { return m_actorBridge.GetActorTemporaryValue(cFormId, aIndex); },
-            [&](int32_t aMode, int32_t aIndex, float aTarget) { m_actorBridge.ForceActorValue(cFormId, aMode, aIndex, aTarget); });
+            [&](uint32_t aIndex) { return m_actorBridge.GetActorValue(cFormId, aIndex); },
+            [&](uint32_t aIndex) { return m_actorBridge.GetActorTemporaryValue(cFormId, aIndex); },
+            [&](int32_t aMode, uint32_t aIndex, float aTarget) { m_actorBridge.ForceActorValue(cFormId, aMode, aIndex, aTarget); });
     }
 }
 

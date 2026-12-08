@@ -9,7 +9,6 @@
 #include <cassert>
 #include "Packet.h"
 #include <bit>
-#include <snappy.h>
 #include <spdlog/spdlog.h>
 
 using namespace std::chrono;
@@ -26,9 +25,7 @@ namespace Net
     }
 
     Server::Server() noexcept
-        : m_tickRate(10)
-        , m_port(0)
-        , m_timeBetweenUpdates(100ms)
+        : m_timeBetweenUpdates(100ms)
     {
         ENetInterface::Acquire();
     }
@@ -112,7 +109,7 @@ namespace Net
             }
 
             case LinkEvent::Kind::kReceive:
-                HandleMessage(event.Data.data(), static_cast<uint32_t>(event.Data.size()), connectionId);
+                HandleMessage(event.Data, connectionId);
                 break;
 
             // A game that stopped answering (crashed, killed, lost) times out: its connection is free for the next
@@ -161,33 +158,14 @@ namespace Net
         }
     }
 
-    void Server::SendToAll(Packet* apPacket, const EPacketFlags aPacketFlags) noexcept
-    {
-        for (const auto cId : m_peers)
-            Send(cId, apPacket, aPacketFlags);
-    }
-
     void Server::Send(const ConnectionId_t aConnectionId, Packet* apPacket, EPacketFlags aPacketFlags) const noexcept
     {
         if (!IsAlive(aConnectionId))
             return;
 
-        // Apply snappy compression for payload packets
-        if (apPacket->m_pData[0] == kPayload)
-        {
-            std::string data;
-            snappy::Compress(apPacket->GetData(), apPacket->GetSize(), &data);
-
-            if (data.size() < apPacket->GetSize())
-            {
-                apPacket->m_pData[0] = kCompressedPayload;
-                std::copy(std::begin(data), std::end(data), apPacket->GetData());
-                apPacket->m_size = (data.size() + 1) & 0xFFFFFFFF;
-            }
-        }
-
+        const auto cBytes = apPacket->Compress();
         const bool cReliable = aPacketFlags == kReliable || aPacketFlags == kReliableNoNagle;
-        if (!m_pLink->Send(aConnectionId, apPacket->m_pData, apPacket->m_size, cReliable))
+        if (!m_pLink->Send(aConnectionId, cBytes.data(), static_cast<uint32_t>(cBytes.size()), cReliable))
         {
             spdlog::error("[SkyrimCoopNetworking] SERVER: Failed to send packet to client {}", aConnectionId);
             return;
@@ -228,14 +206,9 @@ namespace Net
         return m_peers.size() & 0xFFFFFFFF;
     }
 
-    uint32_t Server::GetTickRate() const noexcept
-    {
-        return m_tickRate;
-    }
-
     uint64_t Server::GetTick() const noexcept
     {
-        return std::chrono::duration_cast<std::chrono::milliseconds>(m_currentTick.time_since_epoch()).count();
+        return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(m_currentTick.time_since_epoch()).count());
     }
 
     bool Server::IsAlive(ConnectionId_t aConnectionId) const noexcept
@@ -261,31 +234,30 @@ namespace Net
         std::erase(m_peers, aId);
     }
 
-    void Server::HandleMessage(const void* apData, const uint32_t aSize, const ConnectionId_t aConnectionId) noexcept
+    void Server::HandleMessage(std::span<const uint8_t> aBytes, const ConnectionId_t aConnectionId) noexcept
     {
-        // We handle the cases where packets target the current stack or the user stack
-        if (aSize == 0)
+        if (aBytes.empty())
             return;
 
-        const auto pData = static_cast<const uint8_t*>(apData);
-        switch (pData[0])
+        const auto cBody = aBytes.subspan(1);
+        switch (aBytes.front())
         {
         case kPayload:
-            OnConsume(pData + 1, aSize - 1, aConnectionId);
+            OnConsume(cBody, aConnectionId);
             break;
         case kCompressedPayload:
-            HandleCompressedPayload(pData + 1, aSize - 1, aConnectionId);
+            HandleCompressedPayload(cBody, aConnectionId);
             break;
         default:
-            spdlog::warn("[SkyrimCoopNetworking] SERVER: Unknown opcode from client {}: {}", aConnectionId, pData[0]);
+            spdlog::warn("[SkyrimCoopNetworking] SERVER: Unknown opcode from client {}: {}", aConnectionId, aBytes.front());
             break;
         }
     }
 
-    void Server::HandleCompressedPayload(const void* apData, uint32_t aSize, ConnectionId_t aConnectionId) noexcept
+    void Server::HandleCompressedPayload(std::span<const uint8_t> aBytes, ConnectionId_t aConnectionId) noexcept
     {
-        std::string data;
-        if (!Uncompress(apData, aSize, data))
+        std::vector<uint8_t> data;
+        if (!Uncompress(aBytes.data(), aBytes.size(), data))
         {
             spdlog::warn("[SkyrimCoopNetworking] SERVER: dropped a broken or oversized compressed packet from {}", aConnectionId);
             return;
@@ -293,7 +265,7 @@ namespace Net
 
         if (!data.empty())
         {
-            OnConsume(data.data(), data.size() & 0xFFFFFFFF, aConnectionId);
+            OnConsume(data, aConnectionId);
         }
     }
 

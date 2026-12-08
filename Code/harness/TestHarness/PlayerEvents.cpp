@@ -13,6 +13,7 @@
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <VersionDb.h>
+#include <Functions/Misc.h>
 
 // Spikes (docs/research/player-events.md) kept for measuring: the story manager's trace, and probes on the
 // engine functions that read the player. The script-engine spikes became engine/Papyrus/GuestScripts.cpp.
@@ -23,8 +24,7 @@ namespace
 std::mutex s_lock;
 
 // BGSStoryEventManager::AddEvent_Impl (32359): every story event, by its type index (QuestEvents.h).
-using TAddEvent = uint32_t(void*, uint32_t, const void*);
-TAddEvent* RealAddEvent = nullptr;
+Hooks::TrampolineOf<32359> RealAddEvent;
 
 // CLOC's raw event, as PlayerCharacter::SetParentCell builds it (32288): its members' layout (StoryEventRules::Layout).
 struct LocationChange
@@ -40,7 +40,7 @@ bool s_traceStory = false;
 std::vector<std::array<uint32_t, 4>> s_capturedLocationChanges; // (old, new, event id, actor) raised here
 std::vector<std::array<uint32_t, 3>> s_outcomes;                 // (event id, code, node or quest) processed here
 
-uint32_t HookAddEvent(void* apThis, uint32_t aIndex, const void* apEvent)
+uint32_t HookAddEvent(BGSStoryEventManager* apThis, uint32_t aIndex, const void* apEvent)
 {
     const uint32_t cId = RealAddEvent(apThis, aIndex, apEvent);
     std::scoped_lock _{s_lock};
@@ -55,15 +55,14 @@ uint32_t HookAddEvent(void* apThis, uint32_t aIndex, const void* apEvent)
 }
 
 Hooks::Initializer s_storyEventHooks(
-    []()
+    []
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(32359, &RealAddEvent, HookAddEvent);
+        HOOK_ID(32359, RealAddEvent, HookAddEvent);
     });
 
 // BGSStoryManager's own log of an event's processing (32374): what each node and quest did with it.
-using TStoryLog = void(void*, int32_t, const uint32_t*, TESForm*, TESForm*, bool, float, float);
-TStoryLog* RealStoryLog = nullptr;
+Hooks::TrampolineOf<32374> RealStoryLog;
 
 void HookStoryLog(void* apThis, int32_t aCode, const uint32_t* apEvent, TESForm* apForm, TESForm* apNode, bool aAte, float aA, float aB)
 {
@@ -82,10 +81,10 @@ void HookStoryLog(void* apThis, int32_t aCode, const uint32_t* apEvent, TESForm*
 }
 
 Hooks::Initializer s_storyHooks(
-    []()
+    []
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(32374, &RealStoryLog, HookStoryLog);
+        HOOK_ID(32374, RealStoryLog, HookStoryLog);
     });
 
 // {"cmd": "story_trace", "on": true}: log the story manager's outcomes and capture the CLOC events raised here;

@@ -4,5 +4,5 @@
 
 struct NiTriBasedGeom : NiGeometry
 {
-    virtual ~NiTriBasedGeom();
+    ~NiTriBasedGeom() override;
 };

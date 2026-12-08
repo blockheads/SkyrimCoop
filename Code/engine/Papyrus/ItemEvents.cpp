@@ -12,9 +12,8 @@
 
 #include <cstddef>
 #include <vector>
+#include <Functions/Papyrus.h>
 
-namespace
-{
 // SkyrimVM::InventoryEventFilter as MatchesFilter (54076) reads it: it never reads the vtable.
 struct ItemFilter
 {
@@ -23,6 +22,9 @@ struct ItemFilter
     void* reference;
     SkyrimVM* vm;
 };
+
+namespace
+{
 static_assert(offsetof(ItemFilter, item) == 0x8 && offsetof(ItemFilter, vm) == 0x18);
 
 // The engine's ContainerEventArguments (vtable 217189, its operator() 54238 packs the four).
@@ -43,12 +45,12 @@ constexpr uint32_t cRefAliasType = 140; // BGSRefAlias's VM type, as EventRelayF
 std::vector<void*> PlayerAliases(PlayerCharacter& aPlayer) noexcept
 {
     std::vector<void*> aliases;
-    ExtraDataList* pList = aPlayer.GetExtraDataList();
+    const ExtraDataList* pList = aPlayer.GetExtraDataList();
     auto* pArray = pList ? static_cast<ExtraAliasInstanceArray*>(pList->GetByType(ExtraDataType::AliasInstanceArray)) : nullptr;
     if (!pArray)
         return aliases;
-    BSReadLockGuard _(pArray->lock);
-    for (void* pEntry : pArray->aliases)
+    const BSReadLockGuard _(pArray->lock);
+    for (const void* pEntry : pArray->aliases)
         if (const auto* pInstance = static_cast<const AliasInstance*>(pEntry); pInstance && pInstance->alias)
             aliases.push_back(pInstance->alias);
     return aliases;
@@ -59,8 +61,7 @@ namespace ItemEvents
 {
 void RaiseOnPlayerAliases(TESForm* apItem, int32_t aCount, uint32_t aCause) noexcept
 {
-    using TMatches = bool(const ItemFilter*, uint64_t);
-    POINTER_SKYRIMSE(TMatches, s_matches, 54076);
+    ENGINE_FUNCTION(s_matches, 54076);
     POINTER_SKYRIMSE(void, s_argumentsVtable, 217189);
     PlayerCharacter* pPlayer = PlayerCharacter::Get();
     SkyrimVM* pSkyrimVm = SkyrimVM::Get();
@@ -70,7 +71,7 @@ void RaiseOnPlayerAliases(TESForm* apItem, int32_t aCount, uint32_t aCause) noex
     BSScript::IObjectHandlePolicy* pPolicy = pVm->GetObjectHandlePolicy();
     const BSFixedString cEvent(aCount > 0 ? "OnItemAdded" : "OnItemRemoved");
     const GuestScripts::ScopedCause cCause(aCause); // the scripts run for that player (rule 2)
-    for (void* pAlias : PlayerAliases(*pPlayer))
+    for (const void* pAlias : PlayerAliases(*pPlayer))
     {
         const uint64_t cHandle = pPolicy->GetHandleForObject(cRefAliasType, pAlias);
         // No item and no reference match no filter: true only for an alias with none, which hears every item.

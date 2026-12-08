@@ -64,7 +64,7 @@ void SetSends(bool aSends) noexcept;
 [[nodiscard]] std::optional<StoryEvent> ToSend(const OwnStoryEvent& acEvent) noexcept;
 // Queued as the engine queues its player's, judged for aCharacter (a guest's on the host): its id, 0 when this game
 // has no such type or its members do not fit it.
-uint32_t Raise(const StoryEvent& acEvent, Actor& aCharacter) noexcept;
+uint32_t Raise(const StoryEvent& acEvent, const Actor& aCharacter) noexcept;
 
 // What the story manager does with an event it processes (BGSStoryManager.cpp): skipped (an arrival the party already
 // had, or its character gone), or judged for pJudged in place of this game's player (none: the player).

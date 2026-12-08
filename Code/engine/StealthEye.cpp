@@ -7,6 +7,9 @@
 #include <TES.h>
 #include <PlayerCharacter.h>
 #include <HookSwitch.h>
+#include <Functions/AI.h>
+#include <Functions/Actor.h>
+#include <Functions/Core.h>
 
 namespace
 {
@@ -23,7 +26,7 @@ std::optional<DetectionRules::EyeReading> HeldFor(const Actor* apTarget) noexcep
 
 // ProcessLists::RequestHighestDetectionLevelAgainstActor (41408; int32 in eax, 40593 tests all of it, CommonLib says
 // int16): the eye, lockpicking, alarms, a stolen item's owner. On a guest its player's answer is the host's NPCs'.
-Hooks::Trampoline<int32_t(ProcessLists*, Actor*, uint32_t&)> RealHighest;
+Hooks::TrampolineOf<41408> RealHighest;
 
 int32_t HookHighest(ProcessLists* apThis, Actor* apTarget, uint32_t& aSeeing)
 {
@@ -36,9 +39,9 @@ int32_t HookHighest(ProcessLists* apThis, Actor* apTarget, uint32_t& aSeeing)
 }
 
 // CombatManager's lowest stealth points of an actor over its combat groups (46877): the eye in combat (40593).
-Hooks::Trampoline<float(void*, Actor*)> RealLowestStealth;
+Hooks::TrampolineOf<46877> RealLowestStealth;
 
-float HookLowestStealth(void* apManager, Actor* apActor)
+float HookLowestStealth(CombatManager* apManager, Actor* apActor)
 {
     if (const auto cHeld = HeldFor(apActor))
         return cHeld->Stealth;
@@ -57,8 +60,7 @@ namespace StealthEye
 DetectionRules::EyeReading Read(Actor& aTarget) noexcept
 {
     // 41408's walk for aTarget with the exclusions it applies to the real player only (0x1407863FE).
-    using TFreshState = CrimeEngine::DetectionState*(Actor*, Actor*, uint32_t);
-    POINTER_SKYRIMSE(TFreshState, s_freshState, 37758); // Actor__GetFreshDetectionStateOf, priority 3 as 41408
+    ENGINE_FUNCTION(s_freshState, 37758); // Actor__GetFreshDetectionStateOf, priority 3 as 41408
     DetectionRules::EyeReading reading;
     const auto& cHandles = ProcessLists::Get()->highActorHandleArray;
     for (uint32_t i = 0; i < cHandles.length; ++i)

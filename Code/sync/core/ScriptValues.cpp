@@ -22,7 +22,7 @@ ScriptValue ToScriptValue(const LocalValue& acValue) noexcept
             form.Form = ToSession(acForm.FormId).value_or(GameId{});
         return std::optional(form);
     };
-    return *MapForm<ScriptForm>(acValue, cToSession);
+    return MapForm<ScriptForm>(acValue, cToSession).value_or(ScriptValue{}); // every form maps
 }
 
 std::optional<LocalValue> ToLocalValue(const ScriptValue& acValue) noexcept

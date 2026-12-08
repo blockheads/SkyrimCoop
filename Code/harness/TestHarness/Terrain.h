@@ -30,7 +30,7 @@ private:
         float Headroom; // standable ones (NormalZ > 0.5): to the first thing above, -1 nothing within the check
     };
     bool ScanColumn(size_t aIndex) noexcept;
-    nlohmann::json Finish() const;
+    [[nodiscard]] nlohmann::json Finish() const;
 
     uint32_t m_ticket = 0;
     bool m_running = false;

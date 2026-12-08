@@ -47,7 +47,7 @@ struct MagicService
      */
     void OnUpdate(const UpdateEvent& acEvent) noexcept;
     // This game's actor holds a cast (concentration, ward, invisibility): its cast part (kCast) carries it.
-    void OnSpellCastEvent(const SpellCastEvent& acSpellCastEvent) noexcept;
+    void OnSpellCastEvent(const SpellCastEvent& acEvent) noexcept;
     // A held cast's end clears its slot in the part; any other cast's interruption goes as InterruptCastRequest.
     void OnInterruptCastEvent(const InterruptCastEvent& acEvent) noexcept;
     /**
@@ -114,12 +114,10 @@ struct MagicService
     {
       public:
         MagicQueue() = default;
-        MagicQueue(const MagicQueue&) = default;
-        ~MagicQueue() noexcept = default;
 
-        bool Expired() const noexcept { return GameClock::Now() > m_expiration; }
+        [[nodiscard]] bool Expired() const noexcept { return GameClock::Now() > m_expiration; }
         static spdlog::level::level_enum m_logLevel; // Initializer at file end, non-const so debugger can change.
-        template <typename... Args> static inline void Spdlog(spdlog::format_string_t<Args...> aFmt, Args&&... args)
+        template <typename... Args> static void Spdlog(spdlog::format_string_t<Args...> aFmt, Args&&... args)
         {
             spdlog::log(m_logLevel, aFmt, std::forward<Args>(args)...);
         }
@@ -133,9 +131,8 @@ struct MagicService
     {
       public:
         MagicAddTargetEventQueue() = default;
-        MagicAddTargetEventQueue(const AddTargetEvent& aTarget) : m_AddTargetEvent(aTarget) {};
-        ~MagicAddTargetEventQueue() noexcept = default;
-        const AddTargetEvent& Target() const noexcept           { return m_AddTargetEvent; }
+        explicit MagicAddTargetEventQueue(const AddTargetEvent& aTarget) : m_AddTargetEvent(aTarget) {}
+        [[nodiscard]] const AddTargetEvent& Target() const noexcept           { return m_AddTargetEvent; }
 
       private:
         AddTargetEvent m_AddTargetEvent;
@@ -145,9 +142,8 @@ struct MagicService
     {
       public:
         MagicNotifyAddTargetQueue() = default;
-        MagicNotifyAddTargetQueue(const NotifyAddTarget& aTarget) : m_NotifyAddTarget(aTarget) {};
-        ~MagicNotifyAddTargetQueue() noexcept = default;
-        const NotifyAddTarget& Target() const noexcept            { return m_NotifyAddTarget; }
+        explicit MagicNotifyAddTargetQueue(const NotifyAddTarget& aTarget) : m_NotifyAddTarget(aTarget) {}
+        [[nodiscard]] const NotifyAddTarget& Target() const noexcept            { return m_NotifyAddTarget; }
 
       private:
         NotifyAddTarget m_NotifyAddTarget;
@@ -155,7 +151,7 @@ struct MagicService
 
   private:
     std::queue<MagicAddTargetEventQueue> m_queuedEffects;
-    GameClock::Point m_lastQueueTry{}; // this game's own (GameTests' games share one clock)
+    GameClock::Point m_lastQueueTry; // this game's own (GameTests' games share one clock)
     std::queue<MagicNotifyAddTargetQueue> m_queuedRemoteEffects;
 };
 

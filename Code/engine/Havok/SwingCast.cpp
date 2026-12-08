@@ -8,6 +8,9 @@
 #include <VersionDb.h>
 
 #include <cstring>
+#include <Functions/Actor.h>
+#include <Functions/Core.h>
+#include <Functions/Havok.h>
 
 namespace
 {
@@ -26,6 +29,8 @@ struct hkpRootCdPoint
 static_assert(sizeof(hkpRootCdPoint) == 0x40);
 static_assert(offsetof(hkpRootCdPoint, rootCollidableB) == 0x30);
 
+} // namespace
+
 // hkpAllCdPointCollector, the engine's shared swing collector (GetAllCdPointCollector 25925): its hits, and the group
 // its phantom ignores.
 struct SwingCollector
@@ -36,12 +41,15 @@ struct SwingCollector
     uint8_t pad1C[0x22C - 0x1C];
     uint32_t filterGroup; // 22C: set by 25932
 };
+
+namespace
+{
 static_assert(offsetof(SwingCollector, hitCount) == 0x18);
 static_assert(offsetof(SwingCollector, filterGroup) == 0x22C);
 
 float FloatSetting(uint32_t aId) noexcept
 {
-    VersionDbPtr<Setting> setting(aId);
+    const VersionDbPtr<Setting> setting(aId);
     float value{};
     std::memcpy(&value, &setting.Get()->data, sizeof(value));
     return value;
@@ -53,7 +61,7 @@ namespace GameSwingCast
 std::vector<Hit> HitsOf(const void* apCollector) noexcept
 {
     std::vector<Hit> hits;
-    const auto* pCollector = static_cast<const SwingCollector*>(apCollector);
+    auto* pCollector = static_cast<const SwingCollector*>(apCollector);
     for (int32_t i = 0; pCollector && i < pCollector->hitCount; ++i)
     {
         const hkpRootCdPoint& cPoint = pCollector->hits[i];
@@ -98,8 +106,7 @@ uint32_t CollectorGroup(const void* apCollector) noexcept
 
 uint32_t GroupOf(Actor& aActor) noexcept
 {
-    using TFilterInfo = uint32_t*(Actor*, uint32_t*);
-    POINTER_SKYRIMSE(TFilterInfo, s_filterInfo, 37560); // Actor::GetCollisionFilterInfo
+    ENGINE_FUNCTION(s_filterInfo, 37560); // Actor::GetCollisionFilterInfo
     uint32_t filterInfo{};
     s_filterInfo(&aActor, &filterInfo);
     return filterInfo >> 16;
@@ -107,12 +114,9 @@ uint32_t GroupOf(Actor& aActor) noexcept
 
 Cast CastFor(Actor& aActor, Reach aReach) noexcept
 {
-    using TGetCollector = SwingCollector*(int, bool);
-    using TSetGroup = void(SwingCollector*, uint32_t);
-    using TLinearCast = bool(SwingCollector*, void*, const float*, const float*, float);
-    POINTER_SKYRIMSE(TGetCollector, s_getCollector, 25925); // GetAllCdPointCollector
-    POINTER_SKYRIMSE(TSetGroup, s_setGroup, 25932);         // the phantom's filter group
-    POINTER_SKYRIMSE(TLinearCast, s_linearCast, 25931);     // the phantom swept from origin along direction
+    ENGINE_FUNCTION(s_getCollector, 25925); // GetAllCdPointCollector
+    ENGINE_FUNCTION(s_setGroup, 25932);         // the phantom's filter group
+    ENGINE_FUNCTION(s_linearCast, 25931);     // the phantom swept from origin along direction
 
     Cast cast;
     void* pWorld = aActor.parentCell ? aActor.parentCell->GetbhkWorld() : nullptr;
@@ -129,8 +133,8 @@ Cast CastFor(Actor& aActor, Reach aReach) noexcept
     constexpr uint32_t cReachIds[]{375309, 375315, 375312}; // fObjectHitWeaponReach, ...TwoHandReach, ...H2HReach
     cast.Reach = FloatSetting(cReachIds[static_cast<int>(aReach)]);
     cast.Radius = FloatSetting(370082); // fHitCasterSizeSmall: the phantom's sphere (25925 -> 25930)
-    cast.Eye[0] = eye.x, cast.Eye[1] = eye.y, cast.Eye[2] = eye.z;
-    cast.Direction[0] = direction.x, cast.Direction[1] = direction.y, cast.Direction[2] = direction.z;
+    cast.Eye = {eye.x, eye.y, eye.z};
+    cast.Direction = {direction.x, direction.y, direction.z};
     cast.Cast = true;
     if (s_linearCast(pCollector, pWorld, &eye.x, &direction.x, cast.Reach))
         cast.Hits = HitsOf(pCollector);

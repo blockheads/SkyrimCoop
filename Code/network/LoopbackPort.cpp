@@ -2,6 +2,10 @@
 
 #include <spdlog/spdlog.h>
 
+#include <array>
+#include <span>
+#include <vector>
+
 #ifdef _WIN32
 #include <winsock2.h>
 using SocketLength = int;
@@ -14,7 +18,6 @@ using SocketLength = socklen_t;
 namespace Net
 {
 LoopbackPort::LoopbackPort() noexcept
-    : m_socket(ENET_SOCKET_NULL)
 {
     ENetInterface::Acquire();
 }
@@ -41,7 +44,7 @@ bool LoopbackPort::Open() noexcept
     sockaddr_in bound{};
     SocketLength length = sizeof(bound);
     const char* pFailed = enet_socket_bind(m_socket, &address) < 0                                          ? "bind"
-                          : getsockname(m_socket, reinterpret_cast<sockaddr*>(&bound), &length) != 0        ? "getsockname"
+                          : getsockname(m_socket, reinterpret_cast<sockaddr*>(&bound), &length) != 0        ? "getsockname" // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast): the socket API
                           : enet_socket_set_option(m_socket, ENET_SOCKOPT_NONBLOCK, 1) < 0                  ? "nonblock"
                                                                                                             : nullptr;
     if (pFailed)
@@ -67,17 +70,18 @@ std::vector<LoopbackPort::Datagram> LoopbackPort::Receive() noexcept
     std::vector<Datagram> datagrams;
     if (m_socket == ENET_SOCKET_NULL)
         return datagrams;
-    uint8_t data[ENET_PROTOCOL_MAXIMUM_MTU];
+    std::array<uint8_t, ENET_PROTOCOL_MAXIMUM_MTU> data{};
     while (true)
     {
         ENetAddress from{};
         ENetBuffer buffer{};
-        buffer.data = data;
-        buffer.dataLength = sizeof(data);
+        buffer.data = data.data();
+        buffer.dataLength = data.size();
         const int cReceived = enet_socket_receive(m_socket, &from, &buffer, 1);
         if (cReceived <= 0)
             break;
-        datagrams.push_back({from.port, std::vector<uint8_t>(data, data + cReceived)});
+        const auto cBytes = std::span(data).first(static_cast<size_t>(cReceived));
+        datagrams.push_back({from.port, std::vector<uint8_t>(cBytes.begin(), cBytes.end())});
     }
     return datagrams;
 }
@@ -90,7 +94,7 @@ bool LoopbackPort::SendTo(uint16_t aPort, const void* apData, size_t aSize) noex
     enet_address_build_loopback(&to, ENET_ADDRESS_TYPE_IPV4);
     to.port = aPort;
     ENetBuffer buffer{};
-    buffer.data = const_cast<void*>(apData);
+    buffer.data = const_cast<void*>(apData); // NOLINT(cppcoreguidelines-pro-type-const-cast): enet only reads it
     buffer.dataLength = aSize;
     return enet_socket_send(m_socket, &to, &buffer, 1) >= 0;
 }

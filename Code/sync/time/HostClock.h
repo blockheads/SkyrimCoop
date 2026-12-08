@@ -25,6 +25,7 @@ struct HostClock
     // Registers its rules with aRouter.
     HostClock(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& acPlayers, const HostTimeGame& acGame) noexcept;
 
+    ~HostClock() noexcept = default;
     NO_COPY_MOVE(HostClock);
 
     // Every frame: tells peers when the host's clock left the one they run.

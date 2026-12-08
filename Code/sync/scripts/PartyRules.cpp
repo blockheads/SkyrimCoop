@@ -126,12 +126,16 @@ Routing RouteOf(const CallFacts& acFacts) noexcept
 
 std::optional<uint32_t> AskedPlayer(const std::vector<Asked>& acPlayers) noexcept
 {
-    const Asked* pNearest = nullptr;
+    std::optional<uint32_t> nearest;
+    float nearestDistance = 0.f;
     for (const Asked& cAsked : acPlayers)
-        if (cAsked.Distance && (!pNearest || *cAsked.Distance < *pNearest->Distance))
-            pNearest = &cAsked;
-    if (pNearest)
-        return pNearest->Player;
+        if (cAsked.Distance && (!nearest || *cAsked.Distance < nearestDistance))
+        {
+            nearest = cAsked.Player;
+            nearestDistance = *cAsked.Distance;
+        }
+    if (nearest)
+        return nearest;
     for (const Asked& cAsked : acPlayers)
         if (cAsked.InPlace)
             return cAsked.Player;
@@ -227,12 +231,6 @@ std::vector<ControlHolds::Returned> ControlHolds::Leave(std::optional<uint32_t> 
     return returned;
 }
 
-uint32_t ControlHolds::HeldBy(uint32_t aHolder) const noexcept
-{
-    const auto it = m_holds.find(aHolder);
-    return it == m_holds.end() ? 0 : it->second;
-}
-
 uint32_t ControlHolds::Held() const noexcept
 {
     uint32_t held = 0;
@@ -248,10 +246,10 @@ void LatentCopies::Sent(uint32_t aSource, uint32_t aKey) noexcept
 
 std::optional<LocalValue> LatentCopies::Started(uint32_t aSource, uint32_t aStack) noexcept
 {
-    auto it = m_queued.find(aSource);
+    const auto it = m_queued.find(aSource);
     if (it == m_queued.end() || it->second.empty())
         return std::nullopt;
-    Queued call = std::move(it->second.front());
+    const Queued call = std::move(it->second.front());
     it->second.erase(it->second.begin());
     if (call.Result)
         return call.Result;
@@ -267,7 +265,7 @@ std::optional<uint32_t> LatentCopies::Ended(uint32_t aSource, uint32_t aKey, con
         m_waiting.erase(it);
         return cStack;
     }
-    if (auto it = m_queued.find(aSource); it != m_queued.end())
+    if (const auto it = m_queued.find(aSource); it != m_queued.end())
         for (Queued& call : it->second)
             if (call.Key == aKey)
                 call.Result = acResult;

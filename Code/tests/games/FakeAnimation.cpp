@@ -165,7 +165,7 @@ std::optional<FakeSavedGraph> FakeGraphState(const std::string& acSaved)
     const auto cMachines = cTake(uint32_t{});
     cString();
     cTake(uint32_t{});
-    auto state = cString();
+    const auto state = cString();
     cTake(uint32_t{});
     cTake(uint32_t{});
     const double cTimeline = cTake(double{});
@@ -188,16 +188,16 @@ std::string FakeEngine::SaveGraphInternalState(uint32_t aFormId) const
     const uint8_t cCyclicMode = cGraph.CrossBlendLeftMs > 0.0 ? 2 : cGraph.FrozenParameter ? 1 : 0;
     if (!GraphState::CarriesCyclicMode(cCyclicMode))
         return {};
-    GraphState::Node machine{.Id = 0, .State = SaveActorGraphState(aFormId)};
+    const GraphState::Node machine{.Id = 0, .State = SaveActorGraphState(aFormId)};
     GraphState::Node blend{.Id = 1, .State = cGraph.BlendState + '\n' + cGraph.Child + '\n' + cGraph.PendingChild};
-    GraphState::Node damp{.Id = 2, .State = std::to_string(std::bit_cast<uint32_t>(it->second.Graph.Damped))};
+    const GraphState::Node damp{.Id = 2, .State = std::to_string(std::bit_cast<uint32_t>(it->second.Graph.Damped))};
     // The blend node's plain members, beside its internal state (GraphInternalState's members).
     if (cCyclicMode == 2)
         blend.Runtime = "x"; // its mode, a plain member; its effect's blenders are not
     else if (cGraph.FrozenParameter)
         blend.Runtime = std::to_string(*cGraph.FrozenParameter);
     // A clip's local time and its every-N counter: internal state, which the plain graph state leaves out.
-    GraphState::Node loop{.Id = 3, .State = std::format("{} {} {}", it->second.LoopFrames, it->second.LoopsSeen, it->second.LoopsToSend)};
+    const GraphState::Node loop{.Id = 3, .State = std::format("{} {} {}", it->second.LoopFrames, it->second.LoopsSeen, it->second.LoopsToSend)};
     return GraphState::Encode({machine, blend, damp, loop});
 }
 

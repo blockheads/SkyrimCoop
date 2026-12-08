@@ -18,6 +18,7 @@ struct HostWait
     using ConnectionId_t = Net::ConnectionId_t;
     HostWait(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& acPlayers,
              const HostTimeGame& acTime, const HostWorldGame& acWorld) noexcept;
+    ~HostWait() noexcept = default;
     NO_COPY_MOVE(HostWait);
 
     void Update(uint64_t aTick) noexcept;

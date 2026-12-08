@@ -8,7 +8,7 @@
 inline constexpr uint32_t kScriptFunctionOpcodeBase = 0x1000;
 
 // Where a typed console line executes when a guest runs it.
-enum class ConsoleRoute
+enum class ConsoleRoute : uint8_t
 {
     kLocal,
     kHost,

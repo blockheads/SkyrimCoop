@@ -6,14 +6,11 @@
 // A Scaleform value (CommonLibSSE-NG GFxValue): numbers, booleans and strings are read here.
 struct GFxValue
 {
-    enum : uint32_t
-    {
-        kBoolean = 2,
-        kNumber = 3,
-        kString = 4,
-        kManaged = 0x40,  // a managed string's value points at the string's pointer
-        kTypeMask = 0x8F, // the type without its flags
-    };
+    static constexpr uint32_t kBoolean = 2;
+    static constexpr uint32_t kNumber = 3;
+    static constexpr uint32_t kString = 4;
+    static constexpr uint32_t kManaged = 0x40;  // a managed string's value points at the string's pointer
+    static constexpr uint32_t kTypeMask = 0x8F; // the type without its flags
 
     void* objectInterface; // 00
     uint32_t type;         // 08

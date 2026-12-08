@@ -6,6 +6,7 @@
 #include <TESObjectREFR.h>
 
 #include <atomic>
+#include <Functions/Core.h>
 
 namespace
 {
@@ -24,12 +25,22 @@ static_assert(sizeof(Entry) == 0x28);
 static_assert(offsetof(Entry, object) == 0x8);
 static_assert(offsetof(Entry, visible) == 0x20);
 
+} // namespace
+
+namespace AnimationObjects
+{
+// The held props' singleton (400328).
 struct Singleton
 {
     uint64_t pad00;              // 00 BSTSingletonSDM
     GameArray<Entry> entries;    // 08 inline entries (data 08, capacity 10, size 18)
     volatile uint32_t lock;      // 20 a 0/1 spin flag (43571 and 43572 take it)
 };
+} // namespace AnimationObjects
+
+namespace
+{
+using AnimationObjects::Singleton;
 static_assert(offsetof(Singleton, entries) == 0x8);
 static_assert(offsetof(Singleton, lock) == 0x20);
 
@@ -51,7 +62,7 @@ std::vector<Held> Of(const TESObjectREFR& acRef) noexcept
     const uint32_t cHandle = acRef.GetHandle().handle.iBits;
     if (!pObjects || !cHandle)
         return held;
-    std::atomic_ref<uint32_t> lock(const_cast<uint32_t&>(pObjects->lock));
+    const std::atomic_ref<uint32_t> lock(const_cast<uint32_t&>(pObjects->lock));
     for (uint32_t expected = 0; !lock.compare_exchange_weak(expected, 1, std::memory_order_acquire); expected = 0)
         ;
     for (const Entry& cEntry : pObjects->entries)
@@ -62,11 +73,10 @@ std::vector<Held> Of(const TESObjectREFR& acRef) noexcept
     return held;
 }
 
-void Hold(TESObjectREFR& aRef, const Held& acHeld) noexcept
+void Hold(const TESObjectREFR& aRef, const Held& acHeld) noexcept
 {
-    using TLoadDraw = void(Singleton*, const uint32_t*, TESForm*);
-    POINTER_SKYRIMSE(TLoadDraw, s_load, 43571);
-    POINTER_SKYRIMSE(TLoadDraw, s_draw, 43572);
+    ENGINE_FUNCTION(s_load, 43571);
+    ENGINE_FUNCTION(s_draw, 43572);
     Singleton* pObjects = Get();
     TESForm* pObject = TESForm::GetById(acHeld.AnimObject);
     const uint32_t cHandle = aRef.GetHandle().handle.iBits;

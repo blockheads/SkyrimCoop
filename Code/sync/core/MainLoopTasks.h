@@ -1,5 +1,7 @@
 #pragma once
 
+#include <NoCopyMove.h>
+
 #include <atomic>
 #include <functional>
 #include <memory>
@@ -16,8 +18,7 @@ bool RunOrQueue(std::function<bool()> aTask) noexcept;
 struct Scope
 {
     Scope() = default;
-    Scope(const Scope&) = delete;
-    Scope& operator=(const Scope&) = delete;
+    NO_COPY_MOVE(Scope);
     ~Scope() { m_alive->store(false); }
 
     void Queue(std::function<void()> aTask) const noexcept

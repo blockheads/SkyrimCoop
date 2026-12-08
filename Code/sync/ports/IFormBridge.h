@@ -1,5 +1,7 @@
 #pragma once
 
+#include <NoCopyMove.h>
+
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -21,31 +23,35 @@ public:
 
     virtual ~IFormBridge() = default;
 
+    IFormBridge() = default;
+
+    NO_COPY_MOVE(IFormBridge);
+
     // --- Generic form queries ---
-    virtual bool FormExists(uint32_t aFormId) const noexcept = 0;
-    virtual uint8_t GetFormType(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual bool FormExists(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual uint8_t GetFormType(uint32_t aFormId) const noexcept = 0;
     // A weapon whose equip slot covers both hands (BothHands: a bow, a greatsword).
-    virtual bool IsTwoHandedWeapon(uint32_t aFormId) const noexcept = 0;
-    virtual std::string GetFormName(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual bool IsTwoHandedWeapon(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual std::string GetFormName(uint32_t aFormId) const noexcept = 0;
 
     // --- TESGlobal ---
-    virtual float GetGlobalValue(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual float GetGlobalValue(uint32_t aFormId) const noexcept = 0;
     virtual void SetGlobalValue(uint32_t aFormId, float aValue) noexcept = 0;
 
     // --- Cell / world ---
-    virtual uint32_t LookupCellByCoords(uint32_t aWorldSpaceFormId, int32_t aX, int32_t aY) const noexcept = 0;
+    [[nodiscard]] virtual uint32_t LookupCellByCoords(uint32_t aWorldSpaceFormId, int32_t aX, int32_t aY) const noexcept = 0;
 
     /// Returns a flat list of all currently loaded mods (IsLoaded() == true).
     /// Used by TransportService to build the authentication mod list without touching ModManager directly.
-    virtual std::vector<ModEntry> GetLoadedMods() const noexcept = 0;
+    [[nodiscard]] virtual std::vector<ModEntry> GetLoadedMods() const noexcept = 0;
 
-    virtual bool IsConcentrationSpell(uint32_t aFormId) const noexcept = 0;
-    virtual bool IsHealingSpell(uint32_t aFormId) const noexcept = 0;
-    virtual bool IsBuffSpell(uint32_t aFormId) const noexcept = 0;
-    virtual bool IsWardSpell(uint32_t aFormId) const noexcept = 0;
-    virtual bool IsInvisibilitySpell(uint32_t aFormId) const noexcept = 0;
-    virtual bool IsBoundWeaponSpell(uint32_t aFormId) const noexcept = 0;
-    virtual bool IsMagicItem(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual bool IsConcentrationSpell(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual bool IsHealingSpell(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual bool IsBuffSpell(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual bool IsWardSpell(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual bool IsInvisibilitySpell(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual bool IsBoundWeaponSpell(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual bool IsMagicItem(uint32_t aFormId) const noexcept = 0;
     /// Apply a spell's effect on an actor as the engine adds any (MagicTarget::AddTarget 34526): its own add check
     /// (34525: the effect's conditions, resistance, invulnerability) decides whether it lands.
     virtual void AddMagicTargetEffect(uint32_t aTargetFormId, uint32_t aCasterFormId,
@@ -55,24 +61,24 @@ public:
 
     // --- Object (TESObjectREFR) operations ---
     /// Returns true if the object has a lock component.
-    virtual bool ObjectHasLock(uint32_t aObjectFormId) const noexcept = 0;
+    [[nodiscard]] virtual bool ObjectHasLock(uint32_t aObjectFormId) const noexcept = 0;
     /// Returns true if the object's lock is currently locked.
-    virtual bool ObjectIsLocked(uint32_t aObjectFormId) const noexcept = 0;
+    [[nodiscard]] virtual bool ObjectIsLocked(uint32_t aObjectFormId) const noexcept = 0;
     /// Returns the lock level of the object (0 = no lock).
-    virtual uint8_t GetObjectLockLevel(uint32_t aObjectFormId) const noexcept = 0;
+    [[nodiscard]] virtual uint8_t GetObjectLockLevel(uint32_t aObjectFormId) const noexcept = 0;
     /// Set the lock state on an object (creates lock if needed).
     virtual bool SetObjectLock(uint32_t aObjectFormId, bool aLocked, uint8_t aLockLevel) noexcept = 0;
     /// Returns the open state of an object (for door sync).
-    virtual uint8_t GetObjectOpenState(uint32_t aObjectFormId) const noexcept = 0;
+    [[nodiscard]] virtual uint8_t GetObjectOpenState(uint32_t aObjectFormId) const noexcept = 0;
     /// Puts a door's or container's lid at its open state at once, as a 3D load does. False while it is disabled or
     /// its 3D is not loaded; true once done, or for one that is gone or has no lid.
     virtual bool PoseObjectOpenState(uint32_t aObjectFormId) noexcept = 0;
     /// Returns true if the object's base form is of the specified FormType enum value.
-    virtual bool IsObjectBaseFormType(uint32_t aObjectFormId, uint8_t aFormType) const noexcept = 0;
+    [[nodiscard]] virtual bool IsObjectBaseFormType(uint32_t aObjectFormId, uint8_t aFormType) const noexcept = 0;
     /// A door that leads to another cell.
-    virtual bool IsLoadDoor(uint32_t aObjectFormId) const noexcept = 0;
+    [[nodiscard]] virtual bool IsLoadDoor(uint32_t aObjectFormId) const noexcept = 0;
     /// Get the current inventory contents of an object (container).
-    virtual Inventory GetObjectInventory(uint32_t aObjectFormId) const noexcept = 0;
+    [[nodiscard]] virtual Inventory GetObjectInventory(uint32_t aObjectFormId) const noexcept = 0;
 
     // --- Projectile launch (for CombatService) ---
     /// Launch a projectile from a remote shooter.
@@ -88,7 +94,7 @@ public:
 
     // --- Actor inventory / equipment helpers (for InventoryService) ---
     /// Get the full equipment (worn items) of an actor as an Inventory.
-    virtual Inventory GetActorEquipment(uint32_t aActorFormId) const noexcept = 0;
+    [[nodiscard]] virtual Inventory GetActorEquipment(uint32_t aActorFormId) const noexcept = 0;
     /// Drop or pick up an item from an actor's inventory.
     virtual void ActorDropOrPickUpObject(uint32_t aActorFormId, const Inventory::Entry& aItem) noexcept = 0;
     /// Add or remove an item from an object/actor's inventory.
@@ -100,9 +106,9 @@ public:
     virtual void SetCopyItemCount(uint32_t aActorFormId, const GameId& acItem, int32_t aCount,
                                   const std::vector<Inventory::Entry>& acStacks) noexcept = 0;
     /// Returns true if the actor is wearing a body piece.
-    virtual bool ActorIsWearingBodyPiece(uint32_t aActorFormId) const noexcept = 0;
+    [[nodiscard]] virtual bool ActorIsWearingBodyPiece(uint32_t aActorFormId) const noexcept = 0;
     /// Returns true if the actor should be wearing a body piece (NPC check).
-    virtual bool ActorShouldWearBodyPiece(uint32_t aActorFormId) const noexcept = 0;
+    [[nodiscard]] virtual bool ActorShouldWearBodyPiece(uint32_t aActorFormId) const noexcept = 0;
     /// Reset an actor's inventory to defaults.
     virtual void ActorResetInventory(uint32_t aActorFormId, bool aBroadcast) noexcept = 0;
     /// Equip a shout on an actor using EquipManager.

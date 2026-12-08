@@ -41,7 +41,7 @@ void Start() noexcept
 void Stop() noexcept
 {
     auto* pEvents = EventDispatcherManager::Get();
-    if (!pEvents || !s_users || --s_users != 0)
+    if (!pEvents || !ReleaseUser(s_users))
         return;
     pEvents->objectLoadedEvent.UnRegisterSink(&s_loaded);
 }

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <NoCopyMove.h>
+
 #include <Structs/WeaponState.h>
 #include <cstdint>
 
@@ -7,11 +9,13 @@
 struct IActorItems
 {
     virtual ~IActorItems() = default;
+    IActorItems() = default;
+    NO_COPY_MOVE(IActorItems);
 
-    virtual bool IsWeaponDrawn(uint32_t aFormId) const noexcept = 0;
-    virtual uint32_t GetEquippedWeaponFormId(uint32_t aActorFormId, uint32_t aSlot) const noexcept = 0;
+    [[nodiscard]] virtual bool IsWeaponDrawn(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual uint32_t GetEquippedWeaponFormId(uint32_t aActorFormId, uint32_t aSlot) const noexcept = 0;
     virtual void SetActorWeaponDrawnEx(uint32_t aFormId, bool aDraw) noexcept = 0;
     // The draw or sheathe's result with no action or animation: for a copy whose graph is already its owner's.
     virtual void ShowActorWeaponDrawn(uint32_t aFormId, bool aDrawn) noexcept = 0;
-    virtual WeaponState GetWeaponState(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual WeaponState GetWeaponState(uint32_t aFormId) const noexcept = 0;
 };

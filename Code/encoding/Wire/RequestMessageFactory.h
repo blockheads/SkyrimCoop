@@ -27,11 +27,11 @@ struct RequestMessageFactory
 {
     std::unique_ptr<RequestMessage> Extract(Wire::Buffer::Reader& aReader) const noexcept;
 
-    // aFunc with each request's MetaMessage, in opcode order (Opcodes.h), until it returns true.
-    template <class T> static void Visit(T&& aFunc)
+    // acFunc with each request's MetaMessage, in opcode order (Opcodes.h), until it returns true.
+    template <class T> static void Visit(const T& acFunc)
     {
 #define COOP_VISIT(aName)                                                                                              \
-    if (::details::MetaMessage<aName> meta; aFunc(meta))                                                             \
+    if (const ::details::MetaMessage<aName> cMeta; acFunc(cMeta))                                                    \
         return;
         COOP_REQUESTS(COOP_VISIT)
 #undef COOP_VISIT

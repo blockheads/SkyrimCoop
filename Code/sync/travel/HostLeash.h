@@ -29,6 +29,7 @@ struct HostLeash
 
     HostLeash(HostNetwork& aNetwork, const HostPlayers& acPlayers, HostArrivals& aArrivals, const HostDeath& acDeath) noexcept;
 
+    ~HostLeash() noexcept = default;
     NO_COPY_MOVE(HostLeash);
 
     // Every frame: who left or came back into the host's grid, and whose countdown ran out (aDelta: seconds since

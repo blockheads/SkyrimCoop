@@ -12,6 +12,7 @@
 #include <animation/LocalAnimationComponent.h>
 #include <animation/RemoteAnimationComponent.h>
 #include <core/FormIdComponent.h>
+#include <math.h>
 #include <movement/InterpolationComponent.h>
 #include <core/LocalComponent.h>
 #include <core/RemoteComponent.h>
@@ -172,14 +173,14 @@ void CharacterService::OnActorAdded(const ActorAddedEvent& acEvent) noexcept
         m_actorBridge.SetActorPlayer(acEvent.FormId, true);
     }
 
-    entt::entity entity;
+    entt::entity entity = entt::null;
 
     const auto view = m_world.view<RemoteComponent>();
     const auto it = std::find_if(
         std::begin(view), std::end(view),
-        [&acEvent, view](entt::entity entity)
+        [&acEvent, view](entt::entity aCandidate)
         {
-            auto& remoteComponent = view.get<RemoteComponent>(entity);
+            const auto& remoteComponent = view.get<RemoteComponent>(aCandidate);
             return remoteComponent.CachedRefId == acEvent.FormId;
         });
 
@@ -222,7 +223,7 @@ void CharacterService::OnActorRemoved(const ActorRemovedEvent& acEvent) noexcept
     spdlog::info("Actor removed, form id: {:X}", acEvent.FormId);
 }
 
-void CharacterService::OnUpdate(const UpdateEvent& acUpdateEvent) noexcept
+void CharacterService::OnUpdate(const UpdateEvent& /*acUpdateEvent*/) noexcept
 {
     PROFILE_ZONE("CharacterService::OnUpdate");
     QueuePendingLooks();
@@ -286,13 +287,13 @@ void CharacterService::OnConnected(const ConnectedEvent& acConnectedEvent) noexc
     m_world.GetCopyClock().Reset();
 
     // Go through all the forms that were previously detected
-    auto view = m_world.view<FormIdComponent>();
-    std::vector<entt::entity> entities(view.begin(), view.end());
+    const auto view = m_world.view<FormIdComponent>();
+    const std::vector<entt::entity> entities(view.begin(), view.end());
     spdlog::debug("CharacterService::OnConnected: processing {} discovered entities", entities.size());
 
-    for (auto entity : entities)
+    for (const auto entity : entities)
     {
-        auto& formIdComponent = m_world.get<FormIdComponent>(entity);
+        const auto& formIdComponent = m_world.get<FormIdComponent>(entity);
         // The host's saved temporary NPCs belong to its world too; only guests discard their own.
         if (!m_world.IsHosting() && formIdComponent.Id >= 0xFF000000)
         {
@@ -304,7 +305,7 @@ void CharacterService::OnConnected(const ConnectedEvent& acConnectedEvent) noexc
     }
 }
 
-void CharacterService::OnDisconnected(const DisconnectedEvent& acDisconnectedEvent) noexcept
+void CharacterService::OnDisconnected(const DisconnectedEvent& /*acDisconnectedEvent*/) noexcept
 {
     m_pendingLooks.clear();
     m_pendingSpawns.clear();
@@ -318,10 +319,10 @@ void CharacterService::OnDisconnected(const DisconnectedEvent& acDisconnectedEve
         if (const auto* pFormId = m_world.try_get<FormIdComponent>(cEntity); pFormId && m_actorBridge.IsActorCopy(pFormId->Id))
         {
             m_actorBridge.SetActorCopy(pFormId->Id, false);
-            const auto& cHeld = m_world.get<HeldCopyComponent>(cEntity);
-            if (cHeld.Hidden)
+            const auto& cHold = m_world.get<HeldCopyComponent>(cEntity);
+            if (cHold.Hidden)
                 m_actorBridge.SetActorHidden(pFormId->Id, false);
-            if (cHeld.DisabledByUs)
+            if (cHold.DisabledByUs)
                 m_actorBridge.EnableActor(pFormId->Id);
         }
         m_world.remove<HeldCopyComponent, FormIdComponent>(cEntity);
@@ -477,7 +478,7 @@ void CharacterService::OnPlayerArrived(const PlayerArrivedEvent& acEvent) noexce
     request.Tick = m_world.GetFrameTick();
     request.CellId = *cCell;
     request.WorldSpaceId = *cWorldSpace;
-    float x, y, z;
+    float x = NAN, y = NAN, z = NAN;
     m_playerBridge.GetPlayerPosition(x, y, z);
     request.Position = glm::vec3(x, y, z);
     request.Heading = m_playerBridge.GetPlayerHeading();
@@ -508,7 +509,7 @@ void CharacterService::RunPresence() noexcept
 
     std::vector<std::pair<entt::entity, uint32_t>> gone;
     std::unordered_set<uint32_t> goneElsewhere;
-    auto view = m_world.view<RemoteComponent, FormIdComponent, InterpolationComponent, OwnerPlaceComponent>();
+    const auto view = m_world.view<RemoteComponent, FormIdComponent, InterpolationComponent, OwnerPlaceComponent>();
     for (const auto entity : view)
     {
         auto& place = view.get<OwnerPlaceComponent>(entity);
@@ -563,7 +564,7 @@ void CharacterService::RunPresence() noexcept
 
 void CharacterService::DropCopies(const std::function<bool(uint32_t)>& acShouldDrop) noexcept
 {
-    auto remoteView = m_world.view<RemoteComponent>();
+    const auto remoteView = m_world.view<RemoteComponent>();
     const std::vector<entt::entity> cCopies(remoteView.begin(), remoteView.end());
     for (const auto entity : cCopies)
     {

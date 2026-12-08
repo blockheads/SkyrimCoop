@@ -2,9 +2,15 @@
 
 template <class T> struct NiPointer
 {
+    // A struct's field as the game lays it out: only assignment counts references.
+    NiPointer() = default;
+    ~NiPointer() = default;
+    NiPointer(const NiPointer&) = default;
+    NiPointer(NiPointer&&) = default;
+
     NiPointer<T>& operator=(const NiPointer& acRhs)
     {
-        if (object != acRhs.object)
+        if (this != &acRhs && object != acRhs.object)
         {
             if (acRhs.object)
                 acRhs.object->IncRef();
@@ -15,6 +21,13 @@ template <class T> struct NiPointer
         }
 
         return *this;
+    }
+
+    // As the copy: the source keeps its reference.
+    NiPointer<T>& operator=(NiPointer&& aRhs) noexcept
+    {
+        const NiPointer& cRhs = aRhs;
+        return *this = cRhs;
     }
 
     NiPointer<T>& operator=(T* aRhs)

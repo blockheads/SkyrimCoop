@@ -54,7 +54,7 @@ size_t s_quarantineLimit = 0;
 
 struct SpinLock
 {
-    std::atomic_flag Flag = ATOMIC_FLAG_INIT;
+    std::atomic_flag Flag;
     void lock() noexcept
     {
         while (Flag.test_and_set(std::memory_order_acquire))
@@ -115,7 +115,7 @@ void Add(const void* apBlock, uint32_t aSize) noexcept
 {
     const auto cBlock = reinterpret_cast<uintptr_t>(apBlock);
     Event* pCaptured = nullptr;
-    Event local;
+    Event local{};
     if (s_events)
     {
         pCaptured = &s_events[s_next.fetch_add(1, std::memory_order_relaxed) % s_capacity];
@@ -142,7 +142,7 @@ void Add(const void* apBlock, uint32_t aSize) noexcept
 
 void LogFrames(const Event& acEvent) noexcept
 {
-    for (void* pFrame : acEvent.Frames)
+    for (const void* pFrame : acEvent.Frames)
     {
         if (!pFrame)
             break;
@@ -256,7 +256,7 @@ bool Start() noexcept
         if (const char* pQuarantine = std::getenv("SKYRIMCOOP_HEAP_QUARANTINE"); pQuarantine && *pQuarantine &&
                                                                                    std::strcmp(pQuarantine, "0") != 0)
         {
-            const int cMegabytes = std::atoi(pQuarantine);
+            const int cMegabytes = static_cast<int>(std::strtol(pQuarantine, nullptr, 10));
             s_quarantineLimit = static_cast<size_t>(cMegabytes > 1 ? cMegabytes : 256) << 20;
             spdlog::warn("Heap quarantine on: freed blocks are filled with {:#x} and held back from reuse ({} MB)", cPoison,
                          s_quarantineLimit >> 20);
@@ -282,7 +282,7 @@ bool Start() noexcept
         const char* pSetting = std::getenv("SKYRIMCOOP_HEAP_HISTORY");
         if (pSetting && *pSetting && std::strcmp(pSetting, "0") != 0)
         {
-            const int cMillions = std::atoi(pSetting);
+            const int cMillions = static_cast<int>(std::strtol(pSetting, nullptr, 10));
             s_capacity = static_cast<size_t>(cMillions > 1 ? cMillions : 2) * 1000000;
             s_events = static_cast<Event*>(VirtualAlloc(nullptr, s_capacity * sizeof(Event), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
             if (s_events)
@@ -326,7 +326,7 @@ bool DoubleFree(const void* apBlock) noexcept
     }
     if (s_doubleFrees.fetch_add(1) < 8)
     {
-        Event second;
+        Event second{};
         Capture(second, cBlock, 0);
         spdlog::error("Heap history: DOUBLE FREE of {:#x} (not passed on to the engine)", cBlock);
         LogEvent("FREED AGAIN", second, second.Ms);

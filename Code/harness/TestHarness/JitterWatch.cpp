@@ -155,7 +155,10 @@ void JitterWatch::Poll()
         watched.Player = pCopy && pCopy->IsOtherPlayer();
         const uint32_t cCell = pActor->parentCell ? pActor->parentCell->formID : 0;
         if (watched.Cell && cCell != watched.Cell)
-            ++watched.CellChanges, watched.CellFrames = 0;
+        {
+            ++watched.CellChanges;
+            watched.CellFrames = 0;
+        }
         watched.Cell = cCell;
         ++watched.CellFrames;
         watched.Sweep = std::max(watched.Sweep, watched.Racing);

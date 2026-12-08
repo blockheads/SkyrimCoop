@@ -1,0 +1,27 @@
+# An engine-facing layer (Code/.clang-tidy, docs/design/lint.md). Left out here:
+# - misc-const-correctness on pointees: calls through engine function pointers are invisible to it;
+# - misplaced-const: Windows handles (HANDLE, HWND) are pointer typedefs, a const one is the const handle it says;
+# - multi-level pointer conversions: pointer cells (vtable slots, trampolines) go to memcpy/VirtualProtect as memory;
+# - const_cast: engine functions take non-const pointers our reads hold const;
+# - enum size and zero enum defaults: engine, SKSE and D3D enums and descriptors have fixed layouts;
+# - exceptions at new: no exceptions, a failed allocation terminates;
+# - recursion: walks over engine trees (nodes, graphs, menus);
+# - thread-unsafe C functions: getenv and exit, at start and on fatal errors;
+# - member initializers over assignments: constructors call the engine, and the order of those calls matters;
+# - virtual near misses: a reversed vtable's unnamed slots (sub_D4, sub_44) are alike by design.
+InheritParentConfig: true
+Checks: >
+  -misc-misplaced-const,
+  -bugprone-multi-level-implicit-pointer-conversion,
+  -cppcoreguidelines-pro-type-const-cast,
+  -performance-enum-size,
+  -bugprone-invalid-enum-default-initialization,
+  -bugprone-unhandled-exception-at-new,
+  -misc-no-recursion,
+  -concurrency-mt-unsafe,
+  -cppcoreguidelines-prefer-member-initializer,
+  -bugprone-virtual-near-miss
+CheckOptions:
+  misc-const-correctness.WarnPointersAsPointers: false
+  # A command takes the Command table's signature (Commands.h), whether it changes the harness or not.
+  misc-const-correctness.AllowedTypes: "std::scoped_lock;std::lock_guard;std::unique_lock;Harness"

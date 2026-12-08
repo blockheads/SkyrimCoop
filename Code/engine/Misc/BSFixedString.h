@@ -1,17 +1,20 @@
 #pragma once
 
+#include <NoCopyMove.h>
 #include <core/EngineNames.h>
 
 struct BSFixedString
 {
     BSFixedString();
-    BSFixedString(const char* acpData);
+    BSFixedString(const char* acpData); // NOLINT(misc-explicit-constructor,google-explicit-constructor): a string, from a literal
+    explicit BSFixedString(std::string_view aText);
     ~BSFixedString();
+    NO_COPY_MOVE(BSFixedString);
 
     void Set(const char* acpData);
     void Release() noexcept;
 
-    operator const char*() const noexcept { return data; }
+    operator const char*() const noexcept { return data; } // NOLINT(misc-explicit-constructor,google-explicit-constructor): a string, read as one
 
     [[nodiscard]] bool IsAscii() const noexcept { return true; }
     [[nodiscard]] const char* AsAscii() const noexcept { return data; }

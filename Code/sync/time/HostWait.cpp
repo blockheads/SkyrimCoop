@@ -5,6 +5,7 @@
 #include <world/HostWorldGame.h>
 #include <core/HostNetwork.h>
 #include <core/HostPlayers.h>
+#include <core/Slice.h>
 #include <world/HostWorldState.h>
 #include <spdlog/spdlog.h>
 
@@ -131,7 +132,8 @@ void HostWait::OnWorldRequest(const WaitWorldRequest& acRequest, ConnectionId_t 
         reply.State.Cell = acRequest.State.Cell;
         const size_t cLast = std::min(cRows.size(), first + kRowsPerMessage);
         reply.Last = cLast == cRows.size();
-        reply.State.Changes.assign(cRows.begin() + first, cRows.begin() + cLast);
+        const auto cShare = Slice(cRows, first, kRowsPerMessage);
+        reply.State.Changes.assign(cShare.begin(), cShare.end());
         m_network.Send(aSender, reply);
     }
 }

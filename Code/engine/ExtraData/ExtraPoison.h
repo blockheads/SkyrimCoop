@@ -6,7 +6,7 @@ struct AlchemyItem;
 
 struct ExtraPoison : BSExtraData
 {
-    inline static constexpr auto eExtraData = ExtraDataType::Poison;
+    static constexpr auto eExtraData = ExtraDataType::Poison;
 
     AlchemyItem* pPoison{};
     uint32_t uiCount{};

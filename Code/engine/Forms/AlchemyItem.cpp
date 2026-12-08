@@ -5,6 +5,7 @@
 #include <core/ItemIds.h>
 #include <RTTI.h>
 #include <VersionDb.h>
+#include <Functions/SaveLoad.h>
 
 std::optional<Recipe> AlchemyItem::RecipeOf(const TESForm* apForm) noexcept
 {
@@ -24,16 +25,15 @@ std::optional<Recipe> AlchemyItem::RecipeOf(const TESForm* apForm) noexcept
 AlchemyItem* AlchemyItem::Make(const Recipe& acRecipe) noexcept
 {
     // BGSCreatedObjectManager::AddPotion / AddPoison: the manager, the made form (a created-object smart pointer), the effects.
-    using TAdd = void(BGSCreatedObjectManager*, AlchemyItem**, GameArray<EffectItem>*);
-    POINTER_SKYRIMSE(TAdd, s_addPotion, 36167);
-    POINTER_SKYRIMSE(TAdd, s_addPoison, 36168);
+    ENGINE_FUNCTION(s_addPotion, 36167);
+    ENGINE_FUNCTION(s_addPoison, 36168);
 
     auto* pManager = BGSCreatedObjectManager::Get();
     NewEffects effects;
     if (!pManager || acRecipe.Effects.empty() || !effects.Set(acRecipe.Effects))
         return nullptr;
     AlchemyItem* pMade = nullptr;
-    (acRecipe.IsPoison ? s_addPoison : s_addPotion)(pManager, &pMade, &effects.Array);
+    (acRecipe.IsPoison ? s_addPoison.Get() : s_addPotion.Get())(pManager, &pMade, &effects.Array);
     return pMade;
 }
 

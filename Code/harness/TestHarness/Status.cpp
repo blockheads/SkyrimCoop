@@ -1,4 +1,7 @@
 #include "TestHarness/Status.h"
+
+#include <ProcAddress.h>
+#include <hotreload/Exports.h>
 #include "TestHarness/EngineCalls.h"
 #include "TestHarness/Harness.h"
 #include "TestHarness/Session.h"
@@ -26,6 +29,8 @@ nlohmann::json CounterStatus()
     return counters;
 }
 
+namespace
+{
 // The line's readouts: the session time, and the host's round trips per connection or a guest's ping and clock syncs.
 nlohmann::json NetworkStatus()
 {
@@ -47,22 +52,25 @@ nlohmann::json NetworkStatus()
     network["syncs"] = syncs;
     return network;
 }
+} // namespace
 
 nlohmann::json ReloadStatus()
 {
     const HMODULE cLoader = GetModuleHandleW(L"SkyrimCoopLoader.dll");
     if (!cLoader)
         return nullptr;
-    const auto pGeneration = reinterpret_cast<uint32_t (*)()>(GetProcAddress(cLoader, "SkyrimCoopLoader_Generation"));
-    const auto pLastError = reinterpret_cast<const char* (*)()>(GetProcAddress(cLoader, "SkyrimCoopLoader_LastError"));
+    const auto pGeneration = PROC_ADDRESS(cLoader, SkyrimCoopLoader_Generation);
+    const auto pLastError = PROC_ADDRESS(cLoader, SkyrimCoopLoader_LastError);
     if (!pGeneration || !pLastError)
         return nullptr;
     return {{"generation", pGeneration()}, {"error", pLastError()}};
 }
 
-static nlohmann::json PlayerStatus(const Harness& acHarness)
+namespace
 {
-    auto& actors = World::Get().GetActorBridge();
+nlohmann::json PlayerStatus(const Harness& acHarness)
+{
+    const auto& actors = World::Get().GetActorBridge();
     if (!actors.ActorHas3D(0x14))
         return nullptr;
     float position[3]{}, rotation[3]{};
@@ -87,6 +95,7 @@ static nlohmann::json PlayerStatus(const Harness& acHarness)
             {"health", actors.GetActorValue(0x14, 24 /* kHealth */)}, {"local_actors", Diagnostics::LocalActors()},
             {"enemy_health_target", EngineCalls::GetEnemyHealthTarget()}};
 }
+} // namespace
 
 nlohmann::json BuildStatus(const Harness& acHarness)
 {

@@ -10,11 +10,14 @@
 
 #include <atomic>
 #include <HookSwitch.h>
+#include <mutex>
+#include <unordered_map>
+#include <ScopedSet.h>
+#include <Functions/Misc.h>
 
 BGSStoryEventManager* BGSStoryEventManager::Get() noexcept
 {
-    using TGet = BGSStoryEventManager*();
-    POINTER_SKYRIMSE(TGet, s_get, 22790);
+    ENGINE_FUNCTION(s_get, 22790);
     return s_get.Get()();
 }
 
@@ -89,11 +92,11 @@ std::optional<uint32_t> IndexOf(uint32_t aType)
 
 uint32_t Add(uint32_t aIndex, const void* apEvent, const Actor& acJudged)
 {
-    using TAddEvent = uint32_t(BGSStoryEventManager*, uint32_t, const void*);
-    POINTER_SKYRIMSE(TAddEvent, s_addEvent, 32359); // BGSStoryEventManager::AddEvent_Impl
-    s_raising = true;
-    const uint32_t cId = s_addEvent(BGSStoryEventManager::Get(), aIndex, apEvent);
-    s_raising = false;
+    ENGINE_FUNCTION(s_addEvent, 32359); // BGSStoryEventManager::AddEvent_Impl
+    const uint32_t cId = [&] {
+        const ScopedSet cScope(s_raising, true);
+        return s_addEvent(BGSStoryEventManager::Get(), aIndex, apEvent);
+    }();
     std::scoped_lock _{s_lock};
     // Events leave the queue within frames: a stale entry is one whose event never ran.
     if (s_judgedFor.size() > 256)
@@ -103,7 +106,7 @@ uint32_t Add(uint32_t aIndex, const void* apEvent, const Actor& acJudged)
 }
 
 // BGSStoryEvent from its raw event (32330), inside AddEvent_Impl (its one caller): a guest's own events, for the host.
-Hooks::Trampoline<BGSStoryEvent*(BGSStoryEvent*, uint32_t, const void*)> RealBuildEvent;
+Hooks::TrampolineOf<32330> RealBuildEvent;
 
 BGSStoryEvent* HookBuildEvent(BGSStoryEvent* apThis, uint32_t aIndex, const void* apRaw)
 {
@@ -118,7 +121,7 @@ BGSStoryEvent* HookBuildEvent(BGSStoryEvent* apThis, uint32_t aIndex, const void
 }
 
 Hooks::Initializer s_storyEventHooks(
-    []()
+    []
     {
         const HookGate cGate(__FILE__);
         HOOK_ID(32330, RealBuildEvent, HookBuildEvent);
@@ -163,7 +166,7 @@ std::optional<StoryEvent> ToSend(const OwnStoryEvent& acEvent) noexcept
     return event;
 }
 
-uint32_t Raise(const StoryEvent& acEvent, Actor& aCharacter) noexcept
+uint32_t Raise(const StoryEvent& acEvent, const Actor& aCharacter) noexcept
 {
     const auto cIndex = IndexOf(acEvent.Type);
     const auto cTypes = cIndex ? TypesOf(*cIndex) : std::nullopt;
@@ -180,7 +183,7 @@ uint32_t Raise(const StoryEvent& acEvent, Actor& aCharacter) noexcept
         {
         case StoryEvent::Member::kCharacter: value = aCharacter.GetHandle().handle.iBits; break;
         case StoryEvent::Member::kReference:
-            if (auto* pRef = Cast<TESObjectREFR>(TESForm::GetById(ToGame(cMember.Form))))
+            if (const auto* pRef = Cast<TESObjectREFR>(TESForm::GetById(ToGame(cMember.Form))))
                 value = pRef->GetHandle().handle.iBits;
             break;
         case StoryEvent::Member::kForm: value = reinterpret_cast<uint64_t>(TESForm::GetById(ToGame(cMember.Form))); break;

@@ -177,14 +177,15 @@ bool FakeEngine::TakeGraphEvent(Actor& aActor, const std::string& acEvent)
     // NotifyAllGraphs 63362: its linked furniture's graphs get every event too, taken or not (63372).
     if (aActor.LinkedFurniture && !acEvent.empty())
         FurnitureReceives(aActor.LinkedFurniture, acEvent);
-    if (const auto* pBlend = Graph ? Graph->BlendOf(aActor.GraphState) : nullptr; pBlend && !pBlend->FreezeOn.empty() && pBlend->FreezeOn == acEvent)
+    const auto* pBlend = Graph ? Graph->BlendOf(aActor.GraphState) : nullptr;
+    if (pBlend && !pBlend->FreezeOn.empty() && pBlend->FreezeOn == acEvent)
     {
         const auto& cIntegers = aActor.GraphVariables.Integers;
         aActor.Graph.FrozenParameter = pBlend->ChooseFrom < cIntegers.size() ? cIntegers[pBlend->ChooseFrom] : 0;
         GraphEntry(aActor, "event " + acEvent);
         return true;
     }
-    else if (pBlend && !pBlend->CrossBlendOn.empty() && pBlend->CrossBlendOn == acEvent && aActor.Graph.FrozenParameter)
+    if (pBlend && !pBlend->CrossBlendOn.empty() && pBlend->CrossBlendOn == acEvent && aActor.Graph.FrozenParameter)
     {
         aActor.Graph.FrozenParameter.reset();
         aActor.Graph.CrossBlendLeftMs = pBlend->CrossBlendMs;
@@ -581,7 +582,7 @@ void FakeEngine::GetActorRotation(uint32_t aFormId, float& aX, float& aY, float&
 
 // Stepped or placed, never a copy lying in its ragdoll (SkyrimBridge); graph variables not modelled. A step reaches the
 // goal across, never up: Havok's step leaves height to support and gravity (actor-movement.md; flat ground here).
-bool FakeEngine::ApplyRemoteMovement(uint32_t aFormId, const float aPosition[3], const float aRotation[3], float,
+bool FakeEngine::ApplyRemoteMovement(uint32_t aFormId, const std::array<float, 3>& aPosition, const std::array<float, 3>& aRotation, float,
                                      CopyMove aMove) noexcept
 {
     const auto it = Actors.find(aFormId);
@@ -592,10 +593,10 @@ bool FakeEngine::ApplyRemoteMovement(uint32_t aFormId, const float aPosition[3],
         return true;
     ++it->second.Movements;
     const float cHeight = it->second.Position[2];
-    std::copy_n(aPosition, 3, it->second.Position);
+    std::ranges::copy(aPosition, it->second.Position);
     if (it->second.Stepped)
     {
-        std::copy_n(aPosition, 3, it->second.Goal);
+        std::ranges::copy(aPosition, it->second.Goal);
         it->second.Position[0] -= kStepShort;
         // Never up (support and gravity keep its height), resting kRigidRest under its owner; the write-back after
         // physics (HookSetPosition) gives the reference its owner's height on its owner's place.
@@ -612,7 +613,7 @@ bool FakeEngine::ApplyRemoteMovement(uint32_t aFormId, const float aPosition[3],
         it->second.Collides = true;
     if (it->second.Stepped && it->second.InFurniture && it->second.Collides)
         it->second.Position[1] -= kFurnitureOffset * static_cast<float>(1 + it->second.Movements % 3);
-    std::copy_n(aRotation, 3, it->second.Rotation);
+    std::ranges::copy(aRotation, it->second.Rotation);
     // Outdoors its parent cell follows where it stands while that cell is attached: in a detached one it gets no UpdateAI,
     // so no UpdateCellAttachment (37352; Skyrim 2026-11-22, player-copies-after-setpos).
     if (it->second.WorldSpace && Attached.contains(it->second.Cell))

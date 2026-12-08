@@ -15,7 +15,7 @@ namespace CoopSkse
 // DLL can be loaded far outside rel32 reach, so its .bss cannot replace highrip.
 struct JitPool
 {
-    static constexpr size_t kCapacity = 1024 * 1024;
+    static constexpr size_t kCapacity = static_cast<const size_t>(1024 * 1024);
     uint8_t* Memory = nullptr;
     size_t Used = 0;
     bool Reserved = false;

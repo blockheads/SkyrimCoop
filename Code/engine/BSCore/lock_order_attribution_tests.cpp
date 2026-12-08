@@ -70,7 +70,7 @@ TEST_CASE("An inversion between the main loop's tasks and our update is kept apa
 TEST_CASE("An edge's stretch history turns a kept-apart pair back into a risk", "[locks]")
 {
     using namespace LockOrderAttribution;
-    StretchOverlap frame;
+    const StretchOverlap frame;
     std::atomic<uint8_t> reverse{0}, reported{0};
     // The respawn takes the reverse order in our update; the main loop's task then inverts it.
     NoteStretch(reverse, kOurUpdate);

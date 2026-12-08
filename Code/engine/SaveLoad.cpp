@@ -7,37 +7,32 @@
 
 #include <core/FormIds.h>
 #include <HookSwitch.h>
+#include <Functions/SaveLoad.h>
 
 using Wire::Serialization;
 
+// NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init): the engine's constructor fills it
 BGSSaveFormBuffer::BGSSaveFormBuffer() noexcept
 {
-    using TCtor = BGSSaveFormBuffer*(BGSSaveFormBuffer*);
-    POINTER_SKYRIMSE(TCtor, s_ctor, 36035);
-    buffer = nullptr;
-    capacity = 0;
-    position = 0;
+    ENGINE_FUNCTION(s_ctor, 36035);
     s_ctor(this);
 }
 
 BGSSaveFormBuffer::~BGSSaveFormBuffer() noexcept
 {
-    using TDtor = void(BGSSaveFormBuffer*);
-    POINTER_SKYRIMSE(TDtor, s_dtor, 36044);
+    ENGINE_FUNCTION(s_dtor, 36044);
     s_dtor(this);
 }
 
 void BGSSaveFormBuffer::SetHeader(uint32_t aFormId, uint32_t aChangeFlags, uint8_t aFormType, uint8_t aVersion) noexcept
 {
-    using TSetHeader = void(BGSSaveFormBuffer*, uint64_t, uint32_t, uint32_t, uint8_t);
-    POINTER_SKYRIMSE(TSetHeader, s_setHeader, 36037);
+    ENGINE_FUNCTION(s_setHeader, 36037);
     s_setHeader(this, aFormId, aChangeFlags, aFormType, aVersion);
 }
 
 void BGSSaveFormBuffer::Reserve(uint32_t aSize) noexcept
 {
-    using TReserve = void(BGSSaveFormBuffer*, uint32_t);
-    POINTER_SKYRIMSE(TReserve, s_reserve, 36056);
+    ENGINE_FUNCTION(s_reserve, 36056);
     s_reserve(this, aSize);
 }
 
@@ -53,12 +48,11 @@ void BGSSaveFormBuffer::WriteId(uint32_t aId) noexcept
     position += writer.Size() & 0xFFFFFFFF;
 }
 
+// NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init): the engine's constructor fills it
 BGSLoadFormBuffer::BGSLoadFormBuffer() noexcept
 {
-    using TCtor = BGSLoadFormBuffer*(BGSLoadFormBuffer*);
-    using TDataCtor = void*(uint32_t*);
-    POINTER_SKYRIMSE(TCtor, s_ctor, 35993);          // BGSLoadGameBuffer's
-    POINTER_SKYRIMSE(TDataCtor, s_dataCtor, 35984); // BGSLoadFormData's
+    ENGINE_FUNCTION(s_ctor, 35993);          // BGSLoadGameBuffer's
+    ENGINE_FUNCTION(s_dataCtor, 35984); // BGSLoadFormData's
     POINTER_SKYRIMSE(uint8_t, s_vtable, 187480);      // BGSLoadFormBuffer's
     std::memset(this, 0, sizeof(*this));
     s_ctor(this);
@@ -82,15 +76,13 @@ BGSSaveLoadGame* BGSSaveLoadGame::Get() noexcept
 
 uint8_t BGSSaveLoadGame::CurrentVersion() noexcept
 {
-    using TCurrentVersion = uint8_t(void*);
-    POINTER_SKYRIMSE(TCurrentVersion, s_currentVersion, 35740);
+    ENGINE_FUNCTION(s_currentVersion, 35740);
     return s_currentVersion.Get()(nullptr);
 }
 
 bool BGSSaveLoadGame::HasChange(const TESForm& acForm, uint32_t aFlags) const noexcept
 {
-    using TGetChange = bool(const BGSSaveLoadGame*, const TESForm*, uint32_t);
-    POINTER_SKYRIMSE(TGetChange, s_getChange, 35577);
+    ENGINE_FUNCTION(s_getChange, 35577);
     return s_getChange(this, &acForm, aFlags);
 }
 
@@ -105,21 +97,22 @@ uint32_t BGSSaveLoadGame::ChangeFlags(const TESForm& acForm, uint32_t aMask) con
 
 bool BGSSaveLoadGame::BeginLoading() noexcept
 {
-    using TSetLoading = bool(BGSSaveLoadGame*, bool);
-    POINTER_SKYRIMSE(TSetLoading, s_setLoading, 19378);
+    ENGINE_FUNCTION(s_setLoading, 19378);
     return s_setLoading(this, false);
 }
 
 void BGSSaveLoadGame::EndLoading(bool aWasClear) noexcept
 {
-    using TSetLoading = bool(BGSSaveLoadGame*, bool);
-    POINTER_SKYRIMSE(TSetLoading, s_setLoading, 19378);
+    ENGINE_FUNCTION(s_setLoading, 19378);
     s_setLoading(this, aWasClear);
 }
 
-static Hooks::Trampoline<void(BGSSaveFormBuffer*, TESForm*)> RealBGSSaveFormBuffer_WriteFormId;
-static Hooks::Trampoline<bool(BGSLoadFormBuffer*, uint32_t&)> RealBGSLoadFormBuffer_ReadFormId;
-static Hooks::Trampoline<void(BGSSaveFormBuffer*, uint64_t)> RealBGSSaveFormBuffer_WriteId;
+
+namespace
+{
+Hooks::TrampolineOf<36048> RealBGSSaveFormBuffer_WriteFormId;
+Hooks::TrampolineOf<36000> RealBGSLoadFormBuffer_ReadFormId;
+Hooks::TrampolineOf<36047> RealBGSSaveFormBuffer_WriteId;
 
 void BGSSaveFormBuffer_WriteFormId(BGSSaveFormBuffer* apThis, TESForm* apForm)
 {
@@ -166,11 +159,12 @@ bool BGSLoadFormBuffer_LoadFormId(BGSLoadFormBuffer* apThis, uint32_t& aFormId)
     return (modId != 0 || baseId != 0) && aFormId == 0;
 }
 
-static Hooks::Initializer s_saveLoadHooks(
-    []()
+Hooks::Initializer s_saveLoadHooks(
+    []
     {
         const HookGate cGate(__FILE__);
         HOOK_ID(36000, RealBGSLoadFormBuffer_ReadFormId, BGSLoadFormBuffer_LoadFormId);
         HOOK_ID(36048, RealBGSSaveFormBuffer_WriteFormId, BGSSaveFormBuffer_WriteFormId);
         HOOK_ID(36047, RealBGSSaveFormBuffer_WriteId, BGSSaveFormBuffer_WriteId);
     });
+} // namespace

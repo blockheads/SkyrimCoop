@@ -1,5 +1,7 @@
 #pragma once
 
+#include <NoCopyMove.h>
+
 #include <cstdint>
 
 // The story's items (docs/design/party-items.md): a script's AddItem is deferred as an AddItemFunctor and adds in its
@@ -22,8 +24,7 @@ struct Run
 {
     explicit Run(const void* apFunctor) noexcept;
     ~Run();
-    Run(const Run&) = delete;
-    Run& operator=(const Run&) = delete;
+    NO_COPY_MOVE(Run);
 
   private:
     bool m_outer;

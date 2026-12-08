@@ -44,10 +44,10 @@ FrameTimes& Frames() noexcept;
 // Serialized application messages per connection and direction, before transport compression.
 struct TrafficRow
 {
-    const char* Name;
-    MessageWay Way;
-    uint32_t Count;
-    uint64_t Bytes;
+    const char* Name{};
+    MessageWay Way{MessageWay::Sent};
+    uint32_t Count{};
+    uint64_t Bytes{};
     uint64_t Peer{};
     bool Local{};
 };

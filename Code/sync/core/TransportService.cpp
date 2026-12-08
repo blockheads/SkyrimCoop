@@ -44,11 +44,9 @@ TransportService::TransportService(World& aWorld, entt::dispatcher& aDispatcher)
     Listen<ConnectedEvent, &TransportService::HandleConnected>(m_connections, m_dispatcher, this);
     Listen<DisconnectedEvent, &TransportService::HandleDisconnected>(m_connections, m_dispatcher, this);
 
-    m_connected = false;
-
-    auto handlerGenerator = [this](auto& x)
+    const auto handlerGenerator = [this](auto& x)
     {
-        using T = typename std::remove_reference_t<decltype(x)>::Type;
+        using T = std::remove_reference_t<decltype(x)>::Type;
 
         m_messageHandlers[T::Opcode] = [this](std::unique_ptr<NotifyMessage>& apMessage)
         {
@@ -67,7 +65,10 @@ TransportService::TransportService(World& aWorld, entt::dispatcher& aDispatcher)
         const auto pRealMessage = CastUnique<AuthenticationResponse>(std::move(apMessage));
         HandleAuthenticationResponse(*pRealMessage);
     };
-    m_messageHandlers[NotifyRecipes::Opcode] = [this](std::unique_ptr<NotifyMessage>& apMessage) { HandleRecipes(*apMessage); };
+    m_messageHandlers[NotifyRecipes::Opcode] = [this](std::unique_ptr<NotifyMessage>& apMessage) {
+        if (const auto* cpRecipes = MessageAs<NotifyRecipes>(*apMessage))
+            HandleRecipes(*cpRecipes);
+    };
 }
 
 // The host's game's in-process connection to its own network. Real connection ids are enet peer
@@ -84,10 +85,7 @@ void TransportService::ConnectLocal(HostNetwork& aNetwork) noexcept
     m_joinStatus = {JoinStatus::State::kConnecting};
     // Replies arrive while the host's rules handle a message: queued, so none of our handlers runs
     // inside another service's.
-    aNetwork.OpenRoute(kLocalConnectionId, [this](const void* apData, uint32_t aSize) {
-        const auto* pData = static_cast<const uint8_t*>(apData);
-        m_localInbox.emplace_back(pData, pData + aSize);
-    });
+    aNetwork.OpenRoute(kLocalConnectionId, [this](std::span<const uint8_t> aBytes) { m_localInbox.emplace_back(aBytes.begin(), aBytes.end()); });
     spdlog::info("Connected to the host's network in this process");
     OnConnected();
 }
@@ -148,7 +146,7 @@ bool TransportService::Send(const RequestMessage& acMessage) const noexcept
         Wire::Buffer::Writer writer(&buffer);
         acMessage.Serialize(writer);
         Diagnostics::RecordMessage(GetTick(), Diagnostics::MessageWay::Sent, RequestName(acMessage.GetOpcode()), 0, static_cast<uint32_t>(writer.Size()), true);
-        m_pHostNetwork->Receive(buffer.GetWriteData(), static_cast<uint32_t>(writer.Size()), kLocalConnectionId);
+        m_pHostNetwork->Receive(buffer.First(writer.Size()), kLocalConnectionId);
         return true;
     }
 
@@ -170,10 +168,10 @@ void TransportService::SendPacket(const RequestMessage& acMessage) const noexcep
 
     acMessage.Serialize(writer);
 
-    Net::PacketView packet(reinterpret_cast<char*>(buffer.GetWriteData()), writer.Size());
+    Net::Packet packet{buffer.First(writer.Size())};
     Diagnostics::RecordMessage(GetTick(), Diagnostics::MessageWay::Sent, RequestName(acMessage.GetOpcode()), 0, static_cast<uint32_t>(writer.Size()));
 
-    constexpr Net::EPacketFlags cFlags[] = {Net::kReliable, Net::kReliableNoNagle, Net::kUnreliable};
+    constexpr std::array<Net::EPacketFlags, 3> cFlags{Net::kReliable, Net::kReliableNoNagle, Net::kUnreliable};
     Client::Send(&packet, cFlags[static_cast<size_t>(DeliveryOf(acMessage))]);
 }
 
@@ -188,17 +186,17 @@ void TransportService::SendRecipes() const noexcept
         SendPacket(request);
 }
 
-void TransportService::HandleRecipes(const NotifyMessage& acMessage) noexcept
+void TransportService::HandleRecipes(const NotifyRecipes& acMessage) noexcept
 {
     // The host gets them back with this game's own (it keeps each once).
-    for (const Recipe& cRecipe : static_cast<const NotifyRecipes&>(acMessage).Known)
+    for (const Recipe& cRecipe : acMessage.Known)
         m_world.GetRecipes().Learn(cRecipe);
 }
 
-void TransportService::OnConsume(const void* apData, uint32_t aSize)
+void TransportService::OnConsume(std::span<const uint8_t> aBytes)
 {
-    NotifyMessageFactory factory;
-    Wire::Buffer::Reader reader(std::span(static_cast<const uint8_t*>(apData), aSize));
+    const NotifyMessageFactory factory;
+    Wire::Buffer::Reader reader(aBytes);
 
     auto pMessage = factory.Extract(reader);
     if (!pMessage)
@@ -207,7 +205,7 @@ void TransportService::OnConsume(const void* apData, uint32_t aSize)
         return;
     }
 
-    Diagnostics::RecordMessage(GetTick(), Diagnostics::MessageWay::Received, NotifyName(pMessage->GetOpcode()), 0, aSize, IsConnectedLocally());
+    Diagnostics::RecordMessage(GetTick(), Diagnostics::MessageWay::Received, NotifyName(pMessage->GetOpcode()), 0, static_cast<uint32_t>(aBytes.size()), IsConnectedLocally());
     m_messageHandlers[pMessage->GetOpcode()](pMessage);
 }
 
@@ -235,9 +233,9 @@ void TransportService::OnConnected()
 
     request.PlayerTime.TimeScale = m_worldBridge.GetGameTimeScale();
     request.PlayerTime.Time = m_worldBridge.GetGameTimeHours();
-    request.PlayerTime.Year = m_worldBridge.GetGameYear();
-    request.PlayerTime.Month = m_worldBridge.GetGameMonth();
-    request.PlayerTime.Day = m_worldBridge.GetGameDay();
+    request.PlayerTime.Year = static_cast<uint32_t>(m_worldBridge.GetGameYear());
+    request.PlayerTime.Month = static_cast<uint32_t>(m_worldBridge.GetGameMonth());
+    request.PlayerTime.Day = static_cast<uint32_t>(m_worldBridge.GetGameDay());
 
     if (m_joinOffer)
     {
@@ -273,7 +271,7 @@ void TransportService::OnUpdate()
 {
 }
 
-void TransportService::HandleUpdate(const UpdateEvent& acEvent) noexcept
+void TransportService::HandleUpdate(const UpdateEvent& /*acEvent*/) noexcept
 {
     PROFILE_ZONE("TransportService::HandleUpdate");
     if (!m_pHostNetwork)
@@ -290,7 +288,7 @@ void TransportService::HandleUpdate(const UpdateEvent& acEvent) noexcept
         if (!m_pHostNetwork)
             break;
         if (!cPacket.empty())
-            OnConsume(cPacket.data(), static_cast<uint32_t>(cPacket.size()));
+            OnConsume(cPacket);
     }
 }
 
@@ -299,7 +297,7 @@ void TransportService::HandleConnected(const ConnectedEvent& acEvent) noexcept
     m_localPlayerId = acEvent.PlayerId;
 }
 
-void TransportService::HandleDisconnected(const DisconnectedEvent& acEvent) noexcept
+void TransportService::HandleDisconnected(const DisconnectedEvent& /*acEvent*/) noexcept
 {
     m_localPlayerId = 0;
 }

@@ -150,9 +150,9 @@ bool HostDeath::StandingPlayerFights(const std::set<uint32_t>& acStanding) const
             continue;
         if (acStanding.contains(cAi.CombatTarget.SessionId))
             return true;
-        if (const auto it = m_targets.find(cId); it != m_targets.end())
-            if (std::ranges::any_of(it->second, [&](uint32_t aTarget) { return acStanding.contains(aTarget); }))
-                return true;
+        const auto it = m_targets.find(cId);
+        if (it != m_targets.end() && std::ranges::any_of(it->second, [&](uint32_t aTarget) { return acStanding.contains(aTarget); }))
+            return true;
     }
     return false;
 }

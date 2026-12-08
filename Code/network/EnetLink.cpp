@@ -1,5 +1,7 @@
 #include "Link.h"
 
+#include <NoCopyMove.h>
+
 #include <atomic>
 #include <spdlog/spdlog.h>
 
@@ -10,14 +12,20 @@ namespace
 // Channel 0 reliable, 1 unreliable.
 constexpr size_t kChannels = 2;
 
+// A connection is enet's peer, its address as the id (enet's C API).
 ENetPeer* PeerOf(ConnectionId_t aConnection) noexcept
 {
-    return reinterpret_cast<ENetPeer*>(aConnection);
+    return reinterpret_cast<ENetPeer*>(aConnection); // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
+}
+ConnectionId_t IdOf(const ENetPeer* apPeer) noexcept
+{
+    return reinterpret_cast<ConnectionId_t>(apPeer); // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
 }
 
 struct EnetLink final : Link
 {
     EnetLink() noexcept { ENetInterface::Acquire(); }
+    NO_COPY_MOVE(EnetLink);
 
     ~EnetLink() override
     {
@@ -49,7 +57,7 @@ struct EnetLink final : Link
 
     ConnectionId_t Connect(const ENetAddress& acAddress) noexcept override
     {
-        return m_pHost ? reinterpret_cast<ConnectionId_t>(enet_host_connect(m_pHost, &acAddress, kChannels, 0)) : 0;
+        return m_pHost ? IdOf(enet_host_connect(m_pHost, &acAddress, kChannels, 0)) : 0;
     }
 
     bool Poll(LinkEvent& aEvent) noexcept override
@@ -61,7 +69,7 @@ struct EnetLink final : Link
         while (enet_host_service(m_pHost, &event, 0) > 0)
         {
             aEvent = {};
-            aEvent.Connection = reinterpret_cast<ConnectionId_t>(event.peer);
+            aEvent.Connection = IdOf(event.peer);
             aEvent.Code = event.data;
             switch (event.type)
             {
@@ -69,7 +77,10 @@ struct EnetLink final : Link
             case ENET_EVENT_TYPE_RECEIVE:
                 m_pPacket = event.packet;
                 aEvent.Type = LinkEvent::Kind::kReceive;
+                // enet's C buffer: its length is the packet's own.
+#pragma clang unsafe_buffer_usage begin
                 aEvent.Data = {m_pPacket->data, m_pPacket->dataLength};
+#pragma clang unsafe_buffer_usage end
                 return true;
             case ENET_EVENT_TYPE_DISCONNECT: aEvent.Type = LinkEvent::Kind::kDisconnect; return true;
             // enet6 reports a game that stopped answering apart.
@@ -106,7 +117,7 @@ struct EnetLink final : Link
 
     void Reset(ConnectionId_t aConnection) noexcept override { enet_peer_reset(PeerOf(aConnection)); }
 
-    std::optional<ConnectionQuality> Quality(ConnectionId_t aConnection) const noexcept override
+    [[nodiscard]] std::optional<ConnectionQuality> Quality(ConnectionId_t aConnection) const noexcept override
     {
         const ENetPeer* cpPeer = PeerOf(aConnection);
         if (!cpPeer || cpPeer->state != ENET_PEER_STATE_CONNECTED)
@@ -114,9 +125,9 @@ struct EnetLink final : Link
         return ReadQuality(aConnection, *cpPeer);
     }
 
-    uint16_t PeerPort(ConnectionId_t aConnection) const noexcept override { return PeerOf(aConnection)->address.port; }
+    [[nodiscard]] uint16_t PeerPort(ConnectionId_t aConnection) const noexcept override { return PeerOf(aConnection)->address.port; }
 
-    WireTotals Totals() const noexcept override { return ReadTotals(m_pHost); }
+    [[nodiscard]] WireTotals Totals() const noexcept override { return ReadTotals(m_pHost); }
 
   private:
     void DropPacket() noexcept
@@ -130,17 +141,17 @@ struct EnetLink final : Link
     ENetPacket* m_pPacket{}; // the last event's, destroyed on the next Poll
 };
 
-std::atomic<LinkMaker> s_maker{nullptr};
 } // namespace
+
+std::atomic<LinkMaker>& LinkMakerSlot() noexcept
+{
+    static std::atomic<LinkMaker> s_maker{nullptr};
+    return s_maker;
+}
 
 std::unique_ptr<Link> MakeLink()
 {
-    const LinkMaker cMaker = s_maker.load(std::memory_order_relaxed);
+    const LinkMaker cMaker = LinkMakerSlot().load(std::memory_order_relaxed);
     return cMaker ? cMaker() : std::make_unique<EnetLink>();
-}
-
-void SetLinkMaker(LinkMaker aMaker) noexcept
-{
-    s_maker.store(aMaker, std::memory_order_relaxed);
 }
 } // namespace Net

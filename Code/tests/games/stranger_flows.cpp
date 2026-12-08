@@ -13,17 +13,6 @@
 
 namespace
 {
-// Bytes sent as they are, the packet type first.
-struct RawPacket final : Net::Packet
-{
-    explicit RawPacket(std::vector<uint8_t>& aBytes)
-    {
-        m_pData = reinterpret_cast<char*>(aBytes.data());
-        m_size = static_cast<uint32_t>(aBytes.size());
-    }
-    ~RawPacket() override { m_pData = nullptr; }
-};
-
 // A game that connects and never joins: it sends what it is given and notes the host's answer to a join.
 struct Stranger final : Net::Client
 {
@@ -33,9 +22,9 @@ struct Stranger final : Net::Client
     void OnUpdate() override {}
     void OnConnected() override {}
     void OnDisconnected(EDisconnectReason) override { Left = true; }
-    void OnConsume(const void* apData, uint32_t aSize) override
+    void OnConsume(std::span<const uint8_t> aBytes) override
     {
-        Wire::Buffer::Reader reader(std::span(static_cast<const uint8_t*>(apData), aSize));
+        Wire::Buffer::Reader reader(aBytes);
         const auto pMessage = NotifyMessageFactory{}.Extract(reader);
         Answered |= pMessage && pMessage->GetOpcode() == kAuthenticationResponse;
     }
@@ -43,7 +32,7 @@ struct Stranger final : Net::Client
     void SendRaw(uint8_t aType, std::vector<uint8_t> aBytes)
     {
         aBytes.insert(aBytes.begin(), aType);
-        RawPacket packet(aBytes);
+        Net::Packet packet{aBytes}; // sent as they are, the packet type first
         Send(&packet);
     }
 };
@@ -85,9 +74,9 @@ TEST_CASE("A compressed payload is unpacked only when its header claims at most 
     const std::string cMessage(1000, 'a');
     std::string compressed;
     snappy::Compress(cMessage.data(), cMessage.size(), &compressed);
-    std::string out;
+    std::vector<uint8_t> out;
     CHECK(Net::Uncompress(compressed.data(), compressed.size(), out));
-    CHECK(out == cMessage);
+    CHECK(std::string(out.begin(), out.end()) == cMessage);
 
     for (const uint64_t cClaim : {uint64_t{Net::kMaxUncompressed} + 1, uint64_t{0xFFFFFFFF}})
     {

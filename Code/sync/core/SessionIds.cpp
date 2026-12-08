@@ -12,7 +12,7 @@ std::optional<uint32_t> GetSessionId(entt::entity aEntity) noexcept
     const auto* pLocalComponent = World::Get().try_get<LocalComponent>(aEntity);
     const auto* pRemoteComponent = World::Get().try_get<RemoteComponent>(aEntity);
 
-    uint32_t sessionId = -1;
+    uint32_t sessionId = 0;
     if (pLocalComponent)
         sessionId = pLocalComponent->Id;
     else if (pRemoteComponent)

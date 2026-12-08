@@ -13,6 +13,7 @@ struct GameLoadedEvent;
 struct GuestWait
 {
     GuestWait(World& aWorld, entt::dispatcher& aDispatcher, IGuestEngine& aEngine) noexcept;
+    ~GuestWait() noexcept = default;
     NO_COPY_MOVE(GuestWait);
 
     // After physics: only this rest's record rows wait for their placements to finish.

@@ -87,7 +87,7 @@ using namespace PartyRules;
 
 void FakeEngine::ActorEquipShout(uint32_t aActorFormId, uint32_t aShoutFormId) noexcept
 {
-    if (auto it = Actors.find(aActorFormId); it != Actors.end())
+    if (const auto it = Actors.find(aActorFormId); it != Actors.end())
         it->second.Items.CurrentMagicEquipment.Shout = ToSession(aShoutFormId).value_or(GameId{});
 }
 

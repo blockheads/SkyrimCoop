@@ -11,6 +11,8 @@
 
 #include <intrin.h>
 #include <mutex>
+#include <Functions/Core.h>
+#include <Functions/Havok.h>
 
 namespace TestHarness::RagdollWatch
 {
@@ -21,8 +23,7 @@ std::vector<Add> s_adds;
 std::vector<Add> s_readds;
 
 // AnimationGraphVisitor_AddRagdollToWorld (32953): (result, graph pointer slot), the graph's vfunc 2 unless one failed.
-using TAddVisitor = uint32_t(uint8_t* apResult, BShkbAnimationGraph** appGraph);
-TAddVisitor* RealAddVisitor = nullptr;
+Hooks::TrampolineOf<32953> RealAddVisitor;
 
 // The player's graph's ragdoll, its first body in a world: what an add changes.
 bool PlayersRagdollInWorld(const BShkbAnimationGraph* apGraph, bool& aInWorld) noexcept
@@ -60,8 +61,7 @@ uint32_t HookAddVisitor(uint8_t* apResult, BShkbAnimationGraph** appGraph)
 }
 
 // BShkbAnimationGraph::UpdateRagdollPrePhysics (63562): (graph, two floats, scratch), as listener 63551 calls it.
-using TPrePhysics = char(BShkbAnimationGraph* apGraph, float aA, float aB, void* apScratch);
-TPrePhysics* RealPrePhysics = nullptr;
+Hooks::TrampolineOf<63562> RealPrePhysics;
 
 char HookPrePhysics(BShkbAnimationGraph* apGraph, float aA, float aB, void* apScratch)
 {
@@ -72,47 +72,11 @@ char HookPrePhysics(BShkbAnimationGraph* apGraph, float aA, float aB, void* apSc
     return cResult;
 }
 
-Hooks::Initializer s_ragdollWatchHooks([]() {
+Hooks::Initializer s_ragdollWatchHooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(32953, &RealAddVisitor, HookAddVisitor);
-    HOOK_ID(63562, &RealPrePhysics, HookPrePhysics);
+    HOOK_ID(32953, RealAddVisitor, HookAddVisitor);
+    HOOK_ID(63562, RealPrePhysics, HookPrePhysics);
 });
 } // namespace
 
-std::vector<Add> Adds(bool aClear) noexcept
-{
-    std::scoped_lock _{s_lock};
-    auto adds = s_adds;
-    if (aClear)
-        s_adds.clear();
-    return adds;
-}
-bool TakeOut(bool aQueued) noexcept
-{
-    PlayerCharacter* pPlayer = PlayerCharacter::Get();
-    if (!pPlayer)
-        return false;
-    if (aQueued)
-        return QueueRagdollOutOfWorld(*pPlayer);
-    BSAnimationGraphManager* pManager = nullptr;
-    if (!EngineVirtual(pPlayer->animationGraphHolder).GetBSAnimationGraph(&pManager) || !pManager)
-        return false;
-    {
-        BSScopedLock<BSRecursiveLock> _{pManager->lock};
-        for (uint32_t i = 0; i < pManager->animationGraphs.size; ++i)
-            if (BShkbAnimationGraph* pGraph = pManager->animationGraphs.Get(i))
-                EngineVirtual(*pGraph).RemoveRagdollFromWorld();
-    }
-    pManager->Release();
-    return true;
-}
-
-std::vector<Add> PrePhysicsReadds(bool aClear) noexcept
-{
-    std::scoped_lock _{s_lock};
-    auto readds = s_readds;
-    if (aClear)
-        s_readds.clear();
-    return readds;
-}
 } // namespace TestHarness::RagdollWatch

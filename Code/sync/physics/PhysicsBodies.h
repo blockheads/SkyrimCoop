@@ -4,6 +4,7 @@
 #include <physics/BodyPrediction.h>
 #include <core/MainLoopTasks.h>
 #include <Structs/BodyFrame.h>
+#include <NoCopyMove.h>
 
 #include <glm/vec3.hpp>
 
@@ -31,8 +32,8 @@ public:
     // aAllActors: every actor's ragdoll (the host's); a guest's watches its references and its player's.
     explicit PhysicsBodies(IBodyReads& aReads, bool aAllActors = true) noexcept;
 
-    PhysicsBodies(const PhysicsBodies&) = delete;
-    PhysicsBodies& operator=(const PhysicsBodies&) = delete;
+    ~PhysicsBodies() noexcept = default;
+    NO_COPY_MOVE(PhysicsBodies);
 
     // A reference's dynamic bodies, each with its index (BodyKey::Index) and no object yet.
     struct Bodies

@@ -4,5 +4,5 @@
 
 struct IMovementState : IMovementInterface
 {
-    virtual ~IMovementState();
+    ~IMovementState() override;
 };

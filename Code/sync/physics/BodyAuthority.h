@@ -67,7 +67,7 @@ public:
     void Retire(const BodyKey& acKey) noexcept;
 
     // A guest: the host's state of a body. Old: this game's own claim stands, the state is not applied.
-    enum class Heard
+    enum class Heard : uint8_t
     {
         kOld,
         kApply,     // the host's claim stands: its state is shown here

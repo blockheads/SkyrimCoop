@@ -16,7 +16,7 @@ constexpr uint64_t cMaxBytes = 1u << 20;
 void WriteBytes(Wire::Buffer::Writer& aWriter, std::string_view aBytes)
 {
     Wire::Serialization::WriteVarInt(aWriter, aBytes.size());
-    aWriter.WriteBytes({reinterpret_cast<const uint8_t*>(aBytes.data()), aBytes.size()});
+    aWriter.WriteBytes(std::span<const char>(aBytes));
 }
 
 bool ReadBytes(Wire::Buffer::Reader& aReader, std::string& aBytes)
@@ -25,7 +25,7 @@ bool ReadBytes(Wire::Buffer::Reader& aReader, std::string& aBytes)
     if (!Wire::Serialization::TryReadVarInt(aReader, size) || size > cMaxBytes)
         return false;
     aBytes.resize(size);
-    return aReader.ReadBytes({reinterpret_cast<uint8_t*>(aBytes.data()), aBytes.size()});
+    return aReader.ReadBytes(std::span(aBytes));
 }
 
 void WriteFloat(Wire::Buffer::Writer& aWriter, float aValue)
@@ -112,13 +112,13 @@ std::string Encode(const std::vector<Node>& acNodes)
             WriteBytes(writer, *cNode.State);
         WriteBytes(writer, cNode.Runtime);
     }
-    return std::string(reinterpret_cast<const char*>(buffer.GetData()), writer.Size());
+    return buffer.ToString(writer.Size());
 }
 
 bool Decode(std::string_view aBytes, std::vector<Node>& aNodes)
 {
     aNodes.clear();
-    Wire::Buffer::Reader reader{std::span(reinterpret_cast<const uint8_t*>(aBytes.data()), aBytes.size())};
+    Wire::Buffer::Reader reader{std::string_view(aBytes)};
     uint64_t count = 0;
     if (!Wire::Serialization::TryReadVarInt(reader, count) || count > cMaxNodes)
         return false;

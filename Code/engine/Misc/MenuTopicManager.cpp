@@ -5,6 +5,8 @@
 #include <dialogue/DialogueMenuPolicy.h>
 #include <TESObjectREFR.h>
 #include <VersionDb.h>
+#include <Functions/Forms.h>
+#include <Functions/Misc.h>
 
 namespace
 {
@@ -13,8 +15,7 @@ struct ListLock
 {
     explicit ListLock(CRITICAL_SECTION& aSection) noexcept : m_section(aSection) { EnterCriticalSection(&m_section); }
     ~ListLock() { LeaveCriticalSection(&m_section); }
-    ListLock(const ListLock&) = delete;
-    ListLock& operator=(const ListLock&) = delete;
+    NO_COPY_MOVE(ListLock);
 
     CRITICAL_SECTION& m_section;
 };
@@ -38,8 +39,8 @@ MenuTopicManager::Entry* MenuTopicManager::FirstOptionNode() noexcept
 std::vector<MenuTopicManager::Dialogue*> MenuTopicManager::Options() noexcept
 {
     std::vector<Dialogue*> options;
-    ListLock lock(criticalSection);
-    for (Entry* pNode = FirstOptionNode(); pNode; pNode = pNode->next)
+    const ListLock lock(criticalSection);
+    for (const Entry* pNode = FirstOptionNode(); pNode; pNode = pNode->next)
         if (pNode->data)
             options.push_back(pNode->data);
     return options;
@@ -47,56 +48,37 @@ std::vector<MenuTopicManager::Dialogue*> MenuTopicManager::Options() noexcept
 
 bool MenuTopicManager::HasOptions() noexcept
 {
-    using TFirstOption = bool(MenuTopicManager*, bool aSkipHidden);
-    POINTER_SKYRIMSE(TFirstOption, s_firstOption, 35267);
-    ListLock lock(criticalSection);
+    ENGINE_FUNCTION(s_firstOption, 35267);
+    const ListLock lock(criticalSection);
     // 35267 moves selectedResponseNode, where the next build takes choices from: asked here, it moves nothing.
-    return DialogueMenuPolicy::AskKeepingPicked(selectedResponseNode, [this] { return (s_firstOption.Get())(this, false); });
+    return DialogueMenuPolicy::AskKeepingPicked(selectedResponseNode, [this] { return s_firstOption.Get()(this, false); });
 }
 
 void MenuTopicManager::Pick(uint32_t aIndex) noexcept
 {
-    using TSelectDialogue = void(MenuTopicManager*, uint32_t aIndex);
-    using TSaySelected = void(MenuTopicManager*, bool aUnk1, bool aUnk2);
-    POINTER_SKYRIMSE(TSelectDialogue, s_selectDialogue, 35269);
-    POINTER_SKYRIMSE(TSaySelected, s_saySelected, 35283);
-    ListLock lock(criticalSection);
-    (s_selectDialogue.Get())(this, aIndex);
-    (s_saySelected.Get())(this, false, false);
+    ENGINE_FUNCTION(s_selectDialogue, 35269);
+    ENGINE_FUNCTION(s_saySelected, 35283);
+    const ListLock lock(criticalSection);
+    s_selectDialogue.Get()(this, aIndex);
+    s_saySelected.Get()(this, false, false);
 }
 
 void MenuTopicManager::SkipLine() noexcept
 {
-    using TSkipLine = void(MenuTopicManager*);
-    POINTER_SKYRIMSE(TSkipLine, s_skipLine, 35290);
-    ListLock lock(criticalSection);
-    (s_skipLine.Get())(this);
+    ENGINE_FUNCTION(s_skipLine, 35290);
+    const ListLock lock(criticalSection);
+    s_skipLine.Get()(this);
 }
 
 void MenuTopicManager::Clear() noexcept
 {
-    using TClear = void(MenuTopicManager*);
-    POINTER_SKYRIMSE(TClear, s_clear, 35274);
-    (s_clear.Get())(this);
-}
-
-std::vector<TESTopic*> MenuTopicManager::Choices() noexcept
-{
-    using TChoices = GameList<TESTopic>*(TESTopicInfo* apInfo);
-    POINTER_SKYRIMSE(TChoices, s_choices, 25659);
-    std::vector<TESTopic*> topics;
-    ListLock lock(criticalSection);
-    const GameList<TESTopic>* pChoices = rootTopicInfo ? s_choices.Get()(rootTopicInfo) : nullptr;
-    for (const auto* pEntry = pChoices ? &pChoices->entry : nullptr; pEntry; pEntry = pEntry->next)
-        if (pEntry->data)
-            topics.push_back(pEntry->data);
-    return topics;
+    ENGINE_FUNCTION(s_clear, 35274);
+    s_clear.Get()(this);
 }
 
 MenuTopicManager::Dialogue* MenuTopicManager::BuildOption(TESTopic* apTopic, TESTopicInfo* apInfo) noexcept
 {
-    using TConstruct = Dialogue*(Dialogue*, TESQuest*, TESTopic*, TESTopicInfo*, TESObjectREFR*, bool);
-    POINTER_SKYRIMSE(TConstruct, s_construct, 35254);
+    ENGINE_FUNCTION(s_construct, 35254);
     if (!apTopic || !apInfo)
         return nullptr;
     auto* pOption = static_cast<Dialogue*>(Memory::Allocate(sizeof(Dialogue)));
@@ -118,7 +100,7 @@ void MenuTopicManager::SetOptions(const std::vector<Dialogue*>& acOptions) noexc
 {
     std::vector<Dialogue*> dropped;
     {
-        ListLock lock(criticalSection);
+        const ListLock lock(criticalSection);
         if (dialogueList)
             Relink(acOptions, dropped);
         else
@@ -134,7 +116,7 @@ void MenuTopicManager::Relink(const std::vector<Dialogue*>& acOptions, std::vect
     Entry* pHead = &dialogueList->entry;
     // A picked option is picked again in its new node; a picked greeting head stays as it is.
     const bool cOptionPicked = selectedResponseNode && !(selectedResponseNode == pHead && skipHeadResponse);
-    Dialogue* pPicked = cOptionPicked ? selectedResponseNode->data : nullptr;
+    const Dialogue* pPicked = cOptionPicked ? selectedResponseNode->data : nullptr;
     if (cOptionPicked)
         selectedResponseNode = nullptr;
 
@@ -182,8 +164,7 @@ MenuTopicManager::Entry* MenuTopicManager::NewNode(Dialogue* apOption) noexcept
 
 void MenuTopicManager::Destroy(Dialogue* apOption) noexcept
 {
-    using TDestroy = Dialogue*(Dialogue*, bool aFree);
-    POINTER_SKYRIMSE(TDestroy, s_destroy, 35319);
+    ENGINE_FUNCTION(s_destroy, 35319);
     if (apOption)
-        (s_destroy.Get())(apOption, true);
+        s_destroy.Get()(apOption, true);
 }

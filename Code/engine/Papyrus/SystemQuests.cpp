@@ -38,7 +38,7 @@ BSScript::IVirtualMachine* Vm() noexcept
 
 uint64_t HandleOf(uint32_t aQuest) noexcept
 {
-    auto* pQuest = Cast<TESQuest>(TESForm::GetById(aQuest));
+    const auto* pQuest = Cast<TESQuest>(TESForm::GetById(aQuest));
     BSScript::IVirtualMachine* pVm = Vm();
     return pQuest && pVm ? pVm->GetObjectHandlePolicy()->GetHandleForObject(static_cast<uint32_t>(pQuest->formType), pQuest) : 0;
 }
@@ -66,7 +66,7 @@ struct ReadVariables final : BSScript::IForEachScriptObjectFunctor
         for (const BSScript::ObjectTypeInfo* pType = apObject->pType; pType; pType = pType->pParent)
             chain.push_back(pType);
         const char* cpScript = apObject->pType->name.AsAscii();
-        auto* pValue = reinterpret_cast<BSScript::Variable*>(apObject + 1);
+        const auto* pValue = reinterpret_cast<BSScript::Variable*>(apObject + 1);
         for (auto it = chain.rbegin(); it != chain.rend(); ++it)
         {
             const auto* cpInfo = (*it)->data ? (*it)->GetVariables() : nullptr;
@@ -287,8 +287,8 @@ void ApplyState(std::string_view aState) noexcept
         // The save's registrations go (the host's player's), then this player's are made again.
         std::vector<SystemQuestState::Timer> timers = cpKept ? cpKept->Timers : std::vector<SystemQuestState::Timer>{};
         GlobalCall::QueueCall(OnQuest(cQuest, cScript, "UnregisterForUpdate"));
-        GlobalCall::QueueCall(OnQuest(cQuest, cScript, "UnregisterForUpdateGameTime"), [cQuest, cScript, timers = std::move(timers)](LocalValue) {
-            for (const SystemQuestState::Timer& cTimer : timers)
+        GlobalCall::QueueCall(OnQuest(cQuest, cScript, "UnregisterForUpdateGameTime"), [cQuest, cScript, cTimers = std::move(timers)](const LocalValue&) {
+            for (const SystemQuestState::Timer& cTimer : cTimers)
                 GlobalCall::QueueCall(OnQuest(cQuest, cScript, cTimer.Native, {cTimer.Interval}));
         });
     }

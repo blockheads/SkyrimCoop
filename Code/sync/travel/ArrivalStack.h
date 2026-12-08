@@ -25,7 +25,7 @@ struct ArrivalStack
         uint32_t FormId{};
         bool Player{};                // expected: it leaves only by walking off or never coming
         bool Arrived{};               // has stood on the spot
-        Clock::time_point OffSince{}; // in this cell off the spot since (none: on it, or away)
+        Clock::time_point OffSince; // in this cell off the spot since (none: on it, or away)
     };
 
     ArrivalStack(const glm::vec3& acSpot, Clock::time_point aNow, const std::vector<uint32_t>& acPlayers) noexcept

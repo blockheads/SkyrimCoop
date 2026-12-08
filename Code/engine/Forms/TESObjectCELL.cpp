@@ -3,6 +3,7 @@
 #include <FormChangeRows.h>
 #include <TESObjectREFR.h>
 #include <VersionDb.h>
+#include <Functions/References.h>
 
 std::vector<TESObjectREFR*> TESObjectCELL::GetRefsByFormTypes(const std::vector<FormType>& aFormTypes) const noexcept
 {
@@ -17,7 +18,7 @@ std::vector<TESObjectREFR*> TESObjectCELL::GetRefsByFormTypes(const std::vector<
         if (!pRef)
             continue;
 
-        for (FormType formType : aFormTypes)
+        for (const FormType formType : aFormTypes)
         {
             if (pRef->baseForm->formType == formType)
                 references.push_back(pRef);
@@ -67,8 +68,7 @@ void TESObjectCELL::SetOwner(TESForm* apOwner) noexcept
 
 void* TESObjectCELL::GetbhkWorld() noexcept
 {
-    using TGetWorld = void*(TESObjectCELL*);
-    POINTER_SKYRIMSE(TGetWorld, s_getWorld, 18995);
+    ENGINE_FUNCTION(s_getWorld, 18995);
     return s_getWorld(this);
 }
 
@@ -80,10 +80,9 @@ uint16_t TESObjectCELL::GetSavedFlags() const noexcept
 void TESObjectCELL::SetSavedFlags(uint16_t aFlags) noexcept
 {
     // Public 19014, its owner's door unlocked 19015, warn to leave 19017: (cell, on), each records change flag 2.
-    using TSetFlag = void(TESObjectCELL*, bool);
-    POINTER_SKYRIMSE(TSetFlag, s_setPublic, 19014);
-    POINTER_SKYRIMSE(TSetFlag, s_setOwnerDoorUnlocked, 19015);
-    POINTER_SKYRIMSE(TSetFlag, s_setWarnToLeave, 19017);
+    ENGINE_FUNCTION(s_setPublic, 19014);
+    ENGINE_FUNCTION(s_setOwnerDoorUnlocked, 19015);
+    ENGINE_FUNCTION(s_setWarnToLeave, 19017);
     const uint16_t cHere = GetSavedFlags();
     if ((cHere ^ aFlags) & 0x20)
         s_setPublic(this, (aFlags & 0x20) != 0);
@@ -95,7 +94,6 @@ void TESObjectCELL::SetSavedFlags(uint16_t aFlags) noexcept
 
 bool TESObjectCELL::IsTrespassing(Actor* apActor) noexcept
 {
-    using TIsTrespassing = bool(TESObjectCELL*, Actor*);
-    POINTER_SKYRIMSE(TIsTrespassing, s_isTrespassing, 18909);
+    ENGINE_FUNCTION(s_isTrespassing, 18909);
     return s_isTrespassing(this, apActor);
 }

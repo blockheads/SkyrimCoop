@@ -35,9 +35,8 @@ public:
     void Add(uint64_t aTick, const std::vector<BodyFrame>& acFrames) noexcept;
     [[nodiscard]] bool Has(const BodyKey& acKey) const noexcept { return m_tracks.contains(acKey); }
     void Rest(uint64_t aTick, const std::vector<BodyPose>& acRests) noexcept;
-    // The pose each body shows at aTick (the host's time, behind it): the moving ones each update, a rest once.
-    [[nodiscard]] std::vector<Pose> At(uint64_t aTick, float aGravity = BodyPrediction::kGravity) noexcept;
-    // The same, each body at its own time (a copy's ragdoll at its copy's); 0 shows nothing for it yet.
+    // The pose each body shows at its own time (a copy's ragdoll at its copy's; 0 shows nothing for it yet): the
+    // moving ones each update, a rest once.
     using TickOf = std::function<uint64_t(const BodyKey&)>;
     [[nodiscard]] std::vector<Pose> At(const TickOf& acTickOf, float aGravity = BodyPrediction::kGravity) noexcept;
     void Forget(const BodyKey& acKey) noexcept;

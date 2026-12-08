@@ -31,7 +31,7 @@ Plugin::Plugin()
     // Set console code page to UTF-8 so console known how to interpret string data
     SetConsoleOutputCP(CP_UTF8);
 
-    auto logPath = PluginPaths::GetDirectory() / "logs";
+    const auto logPath = PluginPaths::GetDirectory() / "logs";
 
     // The last run's logs as it left them, before this run's log opens: a crash or freeze becomes a report.
     // Not in test games (coop_test.py), which are killed after every run.
@@ -45,12 +45,12 @@ Plugin::Plugin()
     std::error_code ec;
     create_directory(logPath, ec);
 
-    auto rotatingLogger = std::make_shared<spdlog::sinks::rotating_file_sink_mt>(logPath / ("tp_client" + PluginPaths::InstanceSuffix() + ".log"), 1048576 * 5, 3);
+    const auto rotatingLogger = std::make_shared<spdlog::sinks::rotating_file_sink_mt>(logPath / ("tp_client" + PluginPaths::InstanceSuffix() + ".log"), 1048576 * 5, 3);
     // rotatingLogger->set_level(spdlog::level::debug);
-    auto console = std::make_shared<spdlog::sinks::stdout_color_sink_mt>();
+    const auto console = std::make_shared<spdlog::sinks::stdout_color_sink_mt>();
     console->set_pattern("%^[%H:%M:%S.%e] [%l] [tid %t] %$ %v");
 
-    auto logger = std::make_shared<spdlog::logger>("", spdlog::sinks_init_list{console, rotatingLogger, Diagnostics::MakePluginLogSink()});
+    const auto logger = std::make_shared<spdlog::logger>("", spdlog::sinks_init_list{console, rotatingLogger, Diagnostics::MakePluginLogSink()});
     set_default_logger(logger);
     // e.g. SKYRIMCOOP_LOG_LEVEL=debug (set by scripts/coop_test.py)
     char level[16]{};
@@ -102,10 +102,12 @@ void Plugin::Update()
     entt::locator<World>::value().Update();
 }
 
+namespace
+{
 // SKYRIMCOOP_PROBE=13408,36559: engine functions (Address Library IDs) whose calls leave crash
 // breadcrumbs ("probe:13408": calls, when, thread, first argument), to see whether and in what order
 // the engine ran them before a crash. No code change per investigation.
-static void InstallProbes()
+void InstallProbes()
 {
     const char* pProbes = std::getenv("SKYRIMCOOP_PROBE");
     if (!pProbes)
@@ -118,7 +120,7 @@ static void InstallProbes()
         if (pEnd == p)
             break;
         p = *pEnd == ',' ? pEnd + 1 : pEnd;
-        VersionDbPtr<void> function(cId);
+        const VersionDbPtr<void> function(cId);
         const std::string& cName = s_names.emplace_back("probe:" + std::to_string(cId));
         if (function.GetPtr() && Hooks::FunctionHookManager::GetInstance().AddProbe(function.GetPtr(), cName.c_str()))
             spdlog::warn("Probe on engine function {}", cName);
@@ -126,6 +128,7 @@ static void InstallProbes()
             spdlog::error("Probe on engine function {}: could not hook it (unknown ID, or hooked already)", cName);
     }
 }
+} // namespace
 
 void Plugin::InstallHooks()
 {

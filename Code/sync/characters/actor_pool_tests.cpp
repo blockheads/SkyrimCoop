@@ -20,8 +20,8 @@ struct Pool
 
     void Restore(const Snapshot& acValues)
     {
-        ActorPools::Restore(acValues, [&](int32_t) { return Current; }, [&](int32_t) { return Temporary; },
-            [&](int32_t aMode, int32_t, float aTarget) {
+        ActorPools::Restore(acValues, [&](uint32_t) { return Current; }, [&](uint32_t) { return Temporary; },
+            [&](int32_t aMode, uint32_t, float aTarget) {
                 if (aMode == ActorPools::kPermanent)
                 {
                     Current += aTarget - Permanent;

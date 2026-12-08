@@ -10,6 +10,12 @@
 #include <Havok/hkEventContext.h>
 #include <bit>
 #include <cstring>
+#include <memory>
+#include <mutex>
+#include <unordered_map>
+#include <ScopedSet.h>
+#include <Functions/Core.h>
+#include <Functions/Havok.h>
 
 namespace
 {
@@ -32,15 +38,13 @@ uint32_t CheckOf(const hkbNode& acNode)
 
 void AddReference(void* apObject)
 {
-    using TAdd = void(void*);
-    POINTER_SKYRIMSE(TAdd, s_add, 57010);
+    ENGINE_FUNCTION(s_add, 57010);
     s_add.Get()(apObject);
 }
 
 void RemoveReference(void* apObject)
 {
-    using TRemove = void(void*);
-    POINTER_SKYRIMSE(TRemove, s_remove, 57011);
+    ENGINE_FUNCTION(s_remove, 57011);
     s_remove.Get()(apObject);
 }
 
@@ -156,12 +160,12 @@ const NodeMemory::Class* RuntimeOf(const hkClass* apNodeClass)
 
 std::string Bytes(const Wire::Buffer& acBuffer, const Wire::Buffer::Writer& acWriter)
 {
-    return std::string(reinterpret_cast<const char*>(acBuffer.GetData()), acWriter.Size());
+    return acBuffer.ToString(acWriter.Size());
 }
 
 Wire::Buffer::Reader ReaderOf(const std::string& acBytes)
 {
-    return Wire::Buffer::Reader{std::span(reinterpret_cast<const uint8_t*>(acBytes.data()), acBytes.size())};
+    return Wire::Buffer::Reader{std::string_view(acBytes)};
 }
 
 // Where setInternalStateUser (59343) finds a running transition's effect: a state's transitions or a machine's
@@ -192,19 +196,18 @@ const hkbNode* EffectTemplate(const hkbStateMachineTransitions& acMachine, const
 // Skyrim's updateActiveNodes (60079) walks with 59319, which drops its restore map; while a restore runs, that walk
 // goes to Havok's own 59318 instead, whose 59326 gives each node its state as it activates.
 thread_local bool s_restoring = false;
-using TWalk = void*(hkbNode*, void*, uint32_t, void*, void*, void*, void*, void*, void*, uint8_t, void*);
-TWalk* RealCollectLeafFirst = nullptr;
+Hooks::TrampolineOf<59319> RealCollectLeafFirst;
 void* HookCollectLeafFirst(hkbNode* apRoot, void* apGraph, uint32_t aFlags, void* apList, void* apMap, void* apChildren, void* apOldList,
                            void* apOldMap, void* apContext, uint8_t aSync, void* apRestore)
 {
     if (s_restoring && apRestore)
     {
-        POINTER_SKYRIMSE(TWalk, s_activateNodes, 59318);
+        ENGINE_FUNCTION(s_activateNodes, 59318);
         return s_activateNodes.Get()(apRoot, apGraph, aFlags, apList, apMap, apChildren, apOldList, apOldMap, apContext, aSync, apRestore);
     }
     return RealCollectLeafFirst(apRoot, apGraph, aFlags, apList, apMap, apChildren, apOldList, apOldMap, apContext, aSync, apRestore);
 }
-Hooks::Initializer s_restoreWalk([]() { HOOK_ID(59319, &RealCollectLeafFirst, HookCollectLeafFirst); });
+Hooks::Initializer s_restoreWalk([] { HOOK_ID(59319, RealCollectLeafFirst, HookCollectLeafFirst); });
 
 // Its active clips' local times (hkbClipGenerator +0xF0), for the logs.
 std::string ClipTimes(const hkbBehaviorGraphNode& acGraph)
@@ -238,8 +241,7 @@ struct StateHooks final : NodeMemory::Hooks
 
     bool Reserve(NodeMemory::ArrayView& aArray, uint32_t aCount, uint32_t aElementSize) override
     {
-        using TReserve = int32_t(void*, NodeMemory::ArrayView*, int32_t, int32_t);
-        POINTER_SKYRIMSE(TReserve, s_reserve, 57048);
+        ENGINE_FUNCTION(s_reserve, 57048);
         s_reserve.Get()(Containers(), &aArray, int32_t(aCount), int32_t(aElementSize));
         return aArray.Data && (aArray.CapacityAndFlags & 0x3FFFFFFF) >= int32_t(aCount);
     }
@@ -253,7 +255,7 @@ struct StateHooks final : NodeMemory::Hooks
         {
             const std::string cEffect = GraphState::Encode({NodeOf(*cTransition.transitionEffectInternalStateInfo, *cTransition.transitionEffect, *this)});
             Wire::Serialization::WriteVarInt(aWriter, cEffect.size());
-            aWriter.WriteBytes({reinterpret_cast<const uint8_t*>(cEffect.data()), cEffect.size()});
+            aWriter.WriteBytes(std::span<const char>(cEffect));
         }
     }
 
@@ -291,7 +293,7 @@ struct StateHooks final : NodeMemory::Hooks
                 ++LostEffects;
                 continue;
             }
-            auto reader = ReaderOf(*pending.Effect.State);
+            auto reader = ReaderOf(*pending.Effect.State); // NOLINT(bugprone-unchecked-optional-access): pState needs it
             if (!NodeMemory::Read(reader, reinterpret_cast<uint8_t*>(pState), *pClass, this))
             {
                 RemoveReference(pState);
@@ -352,9 +354,7 @@ std::string Take(const BShkbAnimationGraph& acGraph)
             }
             active.emplace(pClone->id, pClone);
         }
-
-    using TGetState = void(void*, hkbBehaviorGraphInternalState*);
-    POINTER_SKYRIMSE(TGetState, s_getInternalState, 58372);
+    ENGINE_FUNCTION(s_getInternalState, 58372);
     hkbBehaviorGraphInternalState state{};
     state.nodeInternalStateInfos = {nullptr, 0, int32_t(0x80000000)};
     s_getInternalState.Get()(pGraph, &state);
@@ -392,10 +392,10 @@ std::string Take(const BShkbAnimationGraph& acGraph)
     return GraphState::Encode(nodes);
 }
 
-bool Give(BShkbAnimationGraph& aGraph, hkEventContext& aContext, const std::string& acState, std::span<const uint32_t> aWords)
+bool Give(const BShkbAnimationGraph& aGraph, hkEventContext& aContext, const std::string& acState, std::span<const uint32_t> aWords)
 {
     auto* pBehaviour = aGraph.behaviorGraph;
-    auto* pGraph = reinterpret_cast<hkbBehaviorGraphNode*>(pBehaviour);
+    const auto* pGraph = reinterpret_cast<hkbBehaviorGraphNode*>(pBehaviour);
     std::vector<GraphState::Node> nodes;
     if (!pGraph || !pGraph->rootGenerator || !pBehaviour->animationVariables || !GraphState::Decode(acState, nodes))
     {
@@ -442,7 +442,7 @@ bool Give(BShkbAnimationGraph& aGraph, hkEventContext& aContext, const std::stri
         {
             hooks.Machine = ClassName(node) == "hkbStateMachine" ? static_cast<const hkbStateMachineTransitions*>(&node) : nullptr;
             hooks.Waiting.clear();
-            auto reader = ReaderOf(*cNode.State);
+            auto reader = ReaderOf(*cNode.State); // NOLINT(bugprone-unchecked-optional-access): pClass needs it
             if (NodeMemory::Read(reader, reinterpret_cast<uint8_t*>(pState), *pClass, &hooks))
             {
                 hooks.Resolve();
@@ -475,14 +475,14 @@ bool Give(BShkbAnimationGraph& aGraph, hkEventContext& aContext, const std::stri
     std::copy_n(aWords.begin(), std::min<size_t>(aWords.size(), pWords->size), pWords->data);
 
     // Activated with each node's state: a machine's restored state, a blender's restored children (59326).
-    using TSetState = void(void*, hkEventContext*, const hkbBehaviorGraphInternalState*);
-    POINTER_SKYRIMSE(TSetState, s_setInternalState, 58373);
+    ENGINE_FUNCTION(s_setInternalState, 58373);
     hkbBehaviorGraphInternalState state{};
     state.nodeInternalStateInfos = {list.data(), int32_t(list.size()), int32_t(list.size()) | int32_t(0x80000000)};
     state.variableValueSet = pWords; // copied onto itself
-    s_restoring = true;
-    s_setInternalState.Get()(pBehaviour, &aContext, &state);
-    s_restoring = false;
+    {
+        const ScopedSet cScope(s_restoring, true);
+        s_setInternalState.Get()(pBehaviour, &aContext, &state);
+    }
     // The events its deactivation and its nodes' activations raised (start states entered before their states were
     // set, 59365): its owner's queue was empty after its update.
     int32_t dropped = 0;

@@ -44,10 +44,10 @@ void SkyrimBridge::InterruptCast(uint32_t aFormId, uint32_t aCastingSource) noex
 
 uint32_t SkyrimBridge::GetCastingSpellFormId(uint32_t aFormId, uint32_t aCastingSource) const noexcept
 {
-    Actor* pActor = GetActor(aFormId);
+    const Actor* pActor = GetActor(aFormId);
     if (!pActor || aCastingSource >= 4 || !pActor->casters[aCastingSource])
         return 0;
-    MagicItem* pSpell = pActor->casters[aCastingSource]->pCurrentSpell;
+    const MagicItem* pSpell = pActor->casters[aCastingSource]->pCurrentSpell;
     return pSpell ? pSpell->formID : 0;
 }
 
@@ -64,7 +64,7 @@ void SkyrimBridge::RemoveSpell(uint32_t aActorFormId, uint32_t aSpellFormId) noe
 
 uint32_t SkyrimBridge::GetActiveMagicItemFormId(uint32_t aFormId, uint32_t aSlot) const noexcept
 {
-    if (Actor* pActor = GetActor(aFormId))
+    if (const Actor* pActor = GetActor(aFormId))
         return pActor->magicItems[aSlot] ? pActor->magicItems[aSlot]->formID : 0;
     return 0;
 }
@@ -86,13 +86,13 @@ std::vector<IActorBridge::ActiveEffectInfo> SkyrimBridge::GetActorActiveEffects(
     MagicTarget* pTarget = &pActor->magicTarget;
     using TGetList = Node* (*)(MagicTarget*);
     const auto cGetList = reinterpret_cast<TGetList>((*reinterpret_cast<void***>(pTarget))[7]);
-    for (Node* pNode = cGetList(pTarget); pNode; pNode = pNode->pNext)
+    for (const Node* pNode = cGetList(pTarget); pNode; pNode = pNode->pNext)
     {
-        ActiveEffect* pEffect = pNode->pItem;
+        const ActiveEffect* pEffect = pNode->pItem;
         if (!pEffect)
             continue;
         ActiveEffectInfo info;
-        auto* pEffectItem = static_cast<EffectItem*>(pEffect->pEffect);
+        const auto* pEffectItem = static_cast<EffectItem*>(pEffect->pEffect);
         info.EffectFormId = pEffectItem && pEffectItem->pEffectSetting ? pEffectItem->pEffectSetting->formID : 0;
         info.SpellFormId = pEffect->pSpell ? pEffect->pSpell->formID : 0;
         if (TESObjectREFR* pCaster = TESObjectREFR::GetByHandle(pEffect->hCaster))
@@ -120,7 +120,7 @@ void SkyrimBridge::ActorEquipShout(uint32_t aActorFormId, uint32_t aShoutFormId)
 
 Inventory SkyrimBridge::GetActorInventory(uint32_t aFormId) const noexcept
 {
-    Actor* pActor = GetActor(aFormId);
+    const Actor* pActor = GetActor(aFormId);
     if (!pActor)
         return {};
     return pActor->GetActorInventory();
@@ -136,7 +136,7 @@ void SkyrimBridge::SetActorInventory(uint32_t aFormId, const Inventory& acInvent
 
 std::vector<uint32_t> SkyrimBridge::GetEffectsDrawnOn(uint32_t aFormId) const noexcept
 {
-    Actor* pActor = GetActor(aFormId);
+    const Actor* pActor = GetActor(aFormId);
     ProcessLists* pProcessLists = ProcessLists::Get();
     return pActor && pProcessLists ? pProcessLists->GetDrawnEffectIds(pActor->GetHandle().handle.iBits) : std::vector<uint32_t>{};
 }
@@ -173,7 +173,7 @@ bool SkyrimBridge::FlashEffectHitVisuals(uint32_t aFormId, uint32_t aEffectFormI
 bool SkyrimBridge::IsPlayingEffectHitVisuals(uint32_t aFormId, uint32_t aEffectFormId) const noexcept
 {
     const HitVisuals cVisuals = GetHitVisuals(aEffectFormId);
-    Actor* pActor = GetActor(aFormId);
+    const Actor* pActor = GetActor(aFormId);
     ProcessLists* pProcessLists = ProcessLists::Get();
     const auto cPlaying = pActor && pProcessLists ? pProcessLists->GetPlayingVisualFormIds(pActor->GetHandle().handle.iBits)
                                                   : std::vector<uint32_t>{};

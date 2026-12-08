@@ -23,13 +23,13 @@ template <class T, class U> struct ActorDirectionChannel
 
 template <class TReference, class TType, template <class T, class U> class TChannel> struct BSTAnimationGraphDataChannel : BSAnimationGraphChannel, TChannel<TType, TReference>
 {
-    virtual ~BSTAnimationGraphDataChannel();
+    ~BSTAnimationGraphDataChannel() override;
 };
 
 namespace internal
 {
-using _TestChannel = BSTAnimationGraphDataChannel<Actor, float, ActorDirectionChannel>;
+using TestChannel = BSTAnimationGraphDataChannel<Actor, float, ActorDirectionChannel>;
 }
 
-static_assert(offsetof(internal::_TestChannel, data) == 0x18);
-static_assert(offsetof(internal::_TestChannel, reference) == 0x28);
+static_assert(offsetof(internal::TestChannel, data) == 0x18);
+static_assert(offsetof(internal::TestChannel, reference) == 0x28);

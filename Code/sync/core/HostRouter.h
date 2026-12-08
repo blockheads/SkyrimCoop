@@ -6,6 +6,7 @@
 #include <network/ENetInterface.h>
 
 #include <array>
+#include <cstdint>
 #include <functional>
 #include <type_traits>
 #include <vector>
@@ -22,7 +23,7 @@ struct HostRouter
     using OwnerOf = std::function<ConnectionId_t(uint32_t aActor)>;
 
     // Who receives a request passed on as its notification.
-    enum class Delivery
+    enum class Delivery : uint8_t
     {
         FromOwner,  // the actor's owner says it; everyone else replays it
         FromAnyone, // whoever saw it happen; everyone else replays it
@@ -31,6 +32,7 @@ struct HostRouter
 
     HostRouter(HostNetwork& aNetwork, const HostPlayers& acPlayers) noexcept;
 
+    ~HostRouter() noexcept = default;
     NO_COPY_MOVE(HostRouter);
 
     void SetOwners(OwnerOf aOwnerOf) noexcept { m_ownerOf = std::move(aOwnerOf); }
@@ -68,7 +70,7 @@ struct HostRouter
 
     void Deliver(const NotifyMessage& acNotify, Delivery aDelivery, uint32_t aActor, ConnectionId_t aSender) const noexcept;
     // Runs the request's watchers, then its rule. False: no rule, the request is dropped.
-    bool Dispatch(const RequestMessage& acMessage, ConnectionId_t aSender) const noexcept;
+    [[nodiscard]] bool Dispatch(const RequestMessage& acMessage, ConnectionId_t aSender) const noexcept;
 
   private:
     using Rule = std::function<void(const RequestMessage&, ConnectionId_t aSender)>;

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <ScopedSet.h>
+
 struct TESObjectREFR;
 
 // Conditions judged for another player's character, as if it were the player: on this thread only, while a Scope is
@@ -16,13 +18,10 @@ enum class Mode
 struct Scope
 {
     explicit Scope(TESObjectREFR* apCharacter, Mode aMode = Mode::kAsThePlayer) noexcept;
-    ~Scope() noexcept;
-    Scope(const Scope&) = delete;
-    Scope& operator=(const Scope&) = delete;
 
   private:
-    TESObjectREFR* m_pPrevious;
-    Mode m_previousMode;
+    ScopedSet<TESObjectREFR*> m_character;
+    ScopedSet<Mode> m_mode;
 };
 
 // The character this thread judges for, or null.

@@ -5,6 +5,8 @@
 #include <mem/mem.h>
 #include <mem/module.h>
 
+#include <NoCopyMove.h>
+
 #include <Hooks/MemoryVP.h>
 #ifdef _WIN32
 #include <Hooks/SkseBranchPatch.h>
@@ -31,7 +33,7 @@ namespace Hooks
             u = { in };
 
             return u.out;
-        };
+        }
 
         inline static mem::pointer currentBase;
         inline static TNameHandler nameHandler = nullptr;
@@ -40,24 +42,26 @@ namespace Hooks
     class BaseOverrideContext final
     {
     public:
-        inline BaseOverrideContext(const mem::pointer aNewPtr)
+        explicit BaseOverrideContext(const mem::pointer aNewPtr)
         {
             m_prevBase = detail::currentBase;
             detail::currentBase = aNewPtr;
         }
 
-        inline ~BaseOverrideContext()
+        ~BaseOverrideContext()
         {
             detail::currentBase = m_prevBase;
         }
+
+        NO_COPY_MOVE(BaseOverrideContext);
+
     private:
         mem::pointer m_prevBase;
     };
 
     inline void SetBase(const mem::pointer acBase, const mem::module* apOptModule)
     {
-        const mem::pointer disp = apOptModule ? acBase - apOptModule->start : acBase - 0x140000000;
-        detail::currentBase = disp.as<ptrdiff_t>();
+        detail::currentBase = apOptModule ? mem::pointer(static_cast<uintptr_t>(acBase - apOptModule->start)) : acBase - 0x140000000;
     }
 
     constexpr bool IsVAOnly(const mem::pointer aEa)
@@ -66,7 +70,7 @@ namespace Hooks
         return aEa <= UINT_MAX;
     }
 
-    MEM_STRONG_INLINE void TuneBase(mem::pointer& arAddress)
+    MEM_STRONG_INLINE void TuneBase(mem::pointer const& arAddress)
     {
         arAddress.add(detail::currentBase.as<size_t>());
     }
@@ -121,7 +125,7 @@ namespace Hooks
 
         // call length
         uintptr_t target = aEa.as<uintptr_t>() + 5;
-        target += *reinterpret_cast<int32_t*>(aEa.as<uintptr_t>() + 1);
+        target += static_cast<uintptr_t>(static_cast<intptr_t>(*reinterpret_cast<int32_t*>(aEa.as<uintptr_t>() + 1))); // NOLINT(clang-analyzer-optin.core.FixedAddressDereference): the call site's own code
 
         return reinterpret_cast<T>(target);
     }

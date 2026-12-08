@@ -29,7 +29,7 @@ bool HostConversation::OnStartAsked(uint32_t aActorFormId, bool aForceGreet) noe
 {
     // One conversation at a time: while its own runs without the menu, no other starts. An NPC greeting this game's
     // player (its AI runs here only) greets the party: every game opens its menu.
-    auto& bridge = m_dialogue.Bridge();
+    const auto& bridge = m_dialogue.Bridge();
     const uint32_t cSpeaker = bridge.GetSpeaker();
     if (!m_dialogue.Conversation() || !cSpeaker || bridge.IsMenuOpen() || aActorFormId == cSpeaker)
     {
@@ -154,14 +154,14 @@ void HostConversation::OnOpen(const NotifyDialogueOpen&) noexcept
     SendOptions();
 }
 
-void HostConversation::OnPicked(const NotifyDialoguePicked& acMessage, uint32_t aTopic, uint32_t aInfo, bool aOwnLine) noexcept
+void HostConversation::OnPicked(const NotifyDialoguePicked& acMessage, uint32_t aTopic, uint32_t aInfo, bool aOwnPick) noexcept
 {
     auto& bridge = m_dialogue.Bridge();
     // Before its line begins: its script runs for the picker, the host's own player (0x14) or a guest's character.
     m_pickerSpeaker = bridge.GetSpeaker();
-    m_picker = aOwnLine ? 0x14 : CharacterOf(acMessage.PlayerId);
+    m_picker = aOwnPick ? 0x14 : CharacterOf(acMessage.PlayerId);
     m_talkerSpeaker = m_pickerSpeaker.load();
-    m_talker = aOwnLine ? 0 : m_picker.load();
+    m_talker = aOwnPick ? 0 : m_picker.load();
     m_awaitingList = true;
     m_engineShowed = false;
     if (!bridge.GetSpeaker())
@@ -194,7 +194,7 @@ void HostConversation::OnUpdate(bool aMenuOpen, uint32_t aSpeaker) noexcept
         std::scoped_lock lock(m_judgedLock);
         m_judged = std::move(judged);
     }
-    auto& transport = m_dialogue.Transport();
+    const auto& transport = m_dialogue.Transport();
     // Opened, or this game's player turned to another NPC: a new conversation for everyone.
     if (aSpeaker && aSpeaker != m_speaker)
     {
@@ -228,7 +228,7 @@ void HostConversation::OnUpdate(bool aMenuOpen, uint32_t aSpeaker) noexcept
 
 uint32_t HostConversation::CharacterOf(uint32_t aPlayerId) const noexcept
 {
-    auto view = m_world.view<PlayerComponent, FormIdComponent>();
+    const auto view = m_world.view<PlayerComponent, FormIdComponent>();
     for (const entt::entity cEntity : view)
         if (view.get<PlayerComponent>(cEntity).Id == aPlayerId)
             return view.get<FormIdComponent>(cEntity).Id;
@@ -238,7 +238,7 @@ uint32_t HostConversation::CharacterOf(uint32_t aPlayerId) const noexcept
 std::vector<std::pair<uint32_t, uint32_t>> HostConversation::OtherPlayers() const noexcept
 {
     std::vector<std::pair<uint32_t, uint32_t>> players;
-    auto view = m_world.view<PlayerComponent, FormIdComponent>();
+    const auto view = m_world.view<PlayerComponent, FormIdComponent>();
     for (const entt::entity cEntity : view)
         if (const uint32_t cCharacter = view.get<FormIdComponent>(cEntity).Id; cCharacter && cCharacter != 0x14)
             players.emplace_back(view.get<PlayerComponent>(cEntity).Id, cCharacter);
@@ -256,7 +256,7 @@ void HostConversation::ResendOptions() noexcept
 
 void HostConversation::SendOptions() noexcept
 {
-    auto& bridge = m_dialogue.Bridge();
+    const auto& bridge = m_dialogue.Bridge();
     if (!m_dialogue.Conversation() || !bridge.GetSpeaker())
         return;
     // The engine says this list's first line itself (Invisible Continue): its next shown list is the step's, and a

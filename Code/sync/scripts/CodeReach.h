@@ -144,10 +144,10 @@ inline constexpr uintptr_t kLeafBytes = 0x400;
 
 // The native's own calls (not its callees': Actor.Kill reaches the controls deep in SetLifeState) of the engine's
 // functions acSinks names, a player's field it writes, or a screen object it reads. A virtual call is resolved by
-// aResolve (none: unknown); one on an argument names it (Reach::Argument). Progression comes first, then the world, a cast, items (an equip's HUD message is no screen's), the
+// acResolve (none: unknown); one on an argument names it (Reach::Argument). Progression comes first, then the world, a cast, items (an equip's HUD message is no screen's), the
 // body, the controls, the screen, a show, a question (a getter's field: only for a native making no call).
 template <class TResolve>
-[[nodiscard]] Reach ClassifyCall(const Facts& acFacts, const Sinks& acSinks, TResolve&& aResolve) noexcept
+[[nodiscard]] Reach ClassifyCall(const Facts& acFacts, const Sinks& acSinks, const TResolve& acResolve) noexcept
 {
     Reach progress, create, world, cast, item, playerMenu, body, controls, screen, show, question;
     if (acFacts.ReadsScreen)
@@ -173,7 +173,7 @@ template <class TResolve>
         if (const auto it = acSinks.Functions.find(cCallee); it != acSinks.Functions.end() && !it->second.Second)
             cNote(it->second);
     for (const VirtualCall& cCall : acFacts.Virtuals)
-        if (const std::optional<uintptr_t> cTarget = aResolve(cCall))
+        if (const std::optional<uintptr_t> cTarget = acResolve(cCall))
             if (const auto it = acSinks.Functions.find(*cTarget);
                 it != acSinks.Functions.end() && (!it->second.Second || it->second.Second == cCall.Second))
                 cNote(it->second, cCall.Argument);
@@ -201,10 +201,10 @@ template <class TResolve>
 // Calls followed from a native's function: deeper reaches unrelated engine code (papyrus_natives.py, depth 2-6).
 inline constexpr int kDepth = 3;
 
-// Whether aStart, or a function it calls within aDepth calls, reads a per-player object (aFactsOf(function)), following
-// only calls aFollows (the engine's and the native's own plugin, never imports or the CRT). Each function once.
+// Whether aStart, or a function it calls within aDepth calls, reads a per-player object (acFactsOf(function)), following
+// only calls acFollows (the engine's and the native's own plugin, never imports or the CRT). Each function once.
 template <class TFactsOf, class TFollows>
-[[nodiscard]] bool Reaches(uintptr_t aStart, TFactsOf&& aFactsOf, TFollows&& aFollows, int aDepth = kDepth)
+[[nodiscard]] bool Reaches(uintptr_t aStart, const TFactsOf& acFactsOf, const TFollows& acFollows, int aDepth = kDepth)
 {
     std::unordered_set<uintptr_t> seen{aStart};
     std::vector<uintptr_t> level{aStart};
@@ -213,11 +213,11 @@ template <class TFactsOf, class TFollows>
         std::vector<uintptr_t> next;
         for (const uintptr_t cFunction : level)
         {
-            const Facts& cFacts = aFactsOf(cFunction);
+            const Facts& cFacts = acFactsOf(cFunction);
             if (cFacts.Reads)
                 return true;
             for (const uintptr_t cCallee : cFacts.Callees)
-                if (aFollows(cCallee) && seen.insert(cCallee).second)
+                if (acFollows(cCallee) && seen.insert(cCallee).second)
                     next.push_back(cCallee);
         }
         level = std::move(next);

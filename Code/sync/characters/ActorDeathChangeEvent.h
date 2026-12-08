@@ -6,7 +6,7 @@
 // TESDeathEvent (dying and dead), a successful Resurrect, or a reanimation (Character 38820): read on the main thread.
 struct ActorDeathChangeEvent
 {
-    uint32_t FormId;
+    uint32_t FormId{};
     bool Final = true;
     bool Resurrected = false;
     std::optional<uint64_t> ActionTick;

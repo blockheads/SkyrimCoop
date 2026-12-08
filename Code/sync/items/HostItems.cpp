@@ -185,7 +185,7 @@ void HostItems::OnContainerTransfer(const ContainerTransferRequest& acRequest, C
     {
         NotifyInventoryChanges notify;
         notify.SessionId = cPlayer;
-        notify.Item = moved;
+        notify.Item = std::move(moved);
         m_network.Send(aSender, notify);
     }
 }

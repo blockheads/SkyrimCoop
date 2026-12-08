@@ -9,13 +9,10 @@
     struct TaskQueue
     {
         void Add(std::function<void()> aFunction) noexcept;
-        bool Pop(std::function<void()>& aResultFunction) noexcept;
         size_t Drain() noexcept;
 
         void UnsafeAdd(std::function<void()> aFunction) noexcept;
-        bool UnsafePop(std::function<void()>& aResultFunction) noexcept;
 
-        [[nodiscard]] std::mutex& Lock() noexcept;
 
     private:
 

@@ -12,7 +12,7 @@
 #include <core/SessionIds.h>
 #include <core/World.h>
 
-CutsceneService::CutsceneService(World& aWorld, entt::dispatcher& aDispatcher, TransportService& aTransport) noexcept
+CutsceneService::CutsceneService(entt::dispatcher& aDispatcher, TransportService& aTransport) noexcept
     : m_transport(aTransport)
 {
     Listen<ConnectedEvent, &CutsceneService::OnConnected>(m_connections, aDispatcher, this);

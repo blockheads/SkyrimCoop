@@ -357,7 +357,7 @@ TEST_CASE("World state: the host's own cells are not asked for", "[HostAuthority
 TEST_CASE("World state: a large cell's state goes in several messages", "[HostAuthority][WorldState]")
 {
     Session session;
-    std::vector<ObjectChange> state(1500, InnDoorLocked());
+    const std::vector<ObjectChange> state(1500, InnDoorLocked());
     session.LoadedCells[kInn.BaseId] = state;
     session.Receive(kPeer, InnLoaded());
 

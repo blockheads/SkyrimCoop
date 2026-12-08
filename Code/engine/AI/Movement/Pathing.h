@@ -112,12 +112,12 @@ static_assert(offsetof(BSNavmeshInfo, navMesh) == 0x28);
 struct BSPathingLocation
 {
     NiPoint3 location;          // 00
-    BSNavmeshInfo* navMeshInfo; // 10: set by ResolveToClosestNavmeshAndTriangle (90369)
-    void* navMeshInfoArray;     // 18
-    void* pathingCell;          // 20: BSTSmartPointer<BSPathingCell>, set by the ctor (90346)
-    uint16_t triangle;          // 28: 0xFFFF unresolved
-    uint8_t flags;              // 2A
-    uint8_t clientData;         // 2B
+    BSNavmeshInfo* navMeshInfo{}; // 10: set by ResolveToClosestNavmeshAndTriangle (90369)
+    void* navMeshInfoArray{};     // 18
+    void* pathingCell{};          // 20: BSTSmartPointer<BSPathingCell>, set by the ctor (90346)
+    uint16_t triangle{};          // 28: 0xFFFF unresolved
+    uint8_t flags{};              // 2A
+    uint8_t clientData{};         // 2B
 };
 static_assert(sizeof(BSPathingLocation) == 0x30);
 static_assert(offsetof(BSPathingLocation, triangle) == 0x28);
@@ -145,14 +145,14 @@ static_assert(sizeof(PathingRequest) == 0x100);
 struct BSVirtualPathingNode
 {
     BSPathingLocation location; // 00
-    void* actionAtNode;         // 30
+    void* actionAtNode{};         // 30
 };
 static_assert(sizeof(BSVirtualPathingNode) == 0x38);
 
 struct BSPathingNode
 {
     BSPathingLocation location; // 00
-    void* actionAtNode;         // 30
+    void* actionAtNode{};         // 30
     NiPoint3 tangent;           // 38
 };
 static_assert(sizeof(BSPathingNode) == 0x48);

@@ -7,9 +7,9 @@
 
 #include <cstring>
 #include <VersionDb.h>
+#include <Functions/Havok.h>
+#include <Functions/SaveLoad.h>
 
-namespace
-{
 // AnimationStreamSaveGame's 12 slots (43612-43602), each writing what the save buffer's does, in its byte order.
 struct AnimationStreamWriter
 {
@@ -71,8 +71,7 @@ struct AnimationStreamReader
     // The data's version, as the load buffer reports it (35999).
     virtual uint64_t Version()
     {
-        using TVersion = uint64_t(void*);
-        POINTER_SKYRIMSE(TVersion, s_version, 35999);
+        ENGINE_FUNCTION(s_version, 35999);
         return s_version.Get()(nullptr);
     }
     virtual bool Read48(uint8_t* apValue)
@@ -128,10 +127,9 @@ struct AnimationStreamReader
     }
 };
 
+namespace
+{
 // BShkbAnimationGraph::SaveState / LoadState (63601, 63602; our names).
-using TSaveGraphState = bool(BShkbAnimationGraph*, AnimationStreamWriter* apStream, bool aFullSave);
-using TLoadGraphState = bool(BShkbAnimationGraph*, AnimationStreamReader* apStream);
-
 // The format: per graph its project name (16-bit length, characters) and its state (32-bit length, bytes).
 void AppendBlock(std::string& aOut, const char* apData, size_t aSize, bool aWide)
 {
@@ -168,14 +166,14 @@ namespace AnimationGraphState
 {
 bool Save(BSAnimationGraphManager* apManager, std::string& aState) noexcept
 {
-    POINTER_SKYRIMSE(TSaveGraphState, s_saveGraphState, 63601);
+    ENGINE_FUNCTION(s_saveGraphState, 63601);
 
     aState.clear();
     if (!apManager)
         return false;
 
     bool saved = true;
-    BSScopedLock<BSRecursiveLock> _{apManager->lock};
+    const BSScopedLock<BSRecursiveLock> _{apManager->lock};
     for (uint32_t i = 0; i < apManager->animationGraphs.size; ++i)
     {
         BShkbAnimationGraph* pGraph = apManager->animationGraphs.Get(i);
@@ -193,7 +191,7 @@ bool Save(BSAnimationGraphManager* apManager, std::string& aState) noexcept
 
 bool Load(BSAnimationGraphManager* apManager, const std::string& acState) noexcept
 {
-    POINTER_SKYRIMSE(TLoadGraphState, s_loadGraphState, 63602);
+    ENGINE_FUNCTION(s_loadGraphState, 63602);
 
     if (!apManager || acState.empty())
         return false;
@@ -210,7 +208,7 @@ bool Load(BSAnimationGraphManager* apManager, const std::string& acState) noexce
 
     uint32_t loaded = 0;
     bool ok = true;
-    BSScopedLock<BSRecursiveLock> _{apManager->lock};
+    const BSScopedLock<BSRecursiveLock> _{apManager->lock};
     for (uint32_t i = 0; i < apManager->animationGraphs.size; ++i)
     {
         BShkbAnimationGraph* pGraph = apManager->animationGraphs.Get(i);

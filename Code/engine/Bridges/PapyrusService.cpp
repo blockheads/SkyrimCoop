@@ -48,7 +48,7 @@ void TakeHandOff() noexcept
         return;
     std::istringstream lines(*cHandoff);
     std::string key;
-    uintptr_t address;
+    uintptr_t address = 0;
     std::scoped_lock _{s_lock};
     while (lines >> key >> std::hex >> address)
         s_functions[NameKey(key)] = reinterpret_cast<void*>(address);

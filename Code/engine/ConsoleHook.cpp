@@ -8,6 +8,9 @@
 #include <cctype>
 #include <utility>
 #include <HookSwitch.h>
+#include <Functions/Core.h>
+#include <Functions/Forms.h>
+#include <ScopedSet.h>
 
 namespace ConsoleHook
 {
@@ -30,7 +33,7 @@ thread_local std::string t_consoleText;
 
 std::string_view TrimAscii(std::string_view aText) noexcept
 {
-    auto isSpace = [](char ch) { return std::isspace(static_cast<unsigned char>(ch)) != 0; };
+    const auto isSpace = [](char ch) { return std::isspace(static_cast<unsigned char>(ch)) != 0; };
     while (!aText.empty() && isSpace(aText.front()))
         aText.remove_prefix(1);
     while (!aText.empty() && isSpace(aText.back()))
@@ -38,15 +41,7 @@ std::string_view TrimAscii(std::string_view aText) noexcept
     return aText;
 }
 
-template <class T> struct ScopedValue
-{
-    T& Ref;
-    T Saved;
-    ScopedValue(T& aRef, T aNext) noexcept : Ref(aRef), Saved(std::exchange(aRef, std::move(aNext))) {}
-    ~ScopedValue() noexcept { Ref = std::move(Saved); }
-};
-
-Hooks::Trampoline<bool(void*, Script*, TESObjectREFR*, int32_t, bool)> RealCompile;
+Hooks::TrampolineOf<21954> RealCompile;
 
 // ScriptCompiler::Compile (21954): safe 5-arg hook alongside harness CompileAndRun_Impl (441582); name 1 is console.
 bool HookCompile(void* apCompiler, Script* apScript, TESObjectREFR* apTarget, int32_t aCompilerName, bool aUnk5)
@@ -85,7 +80,7 @@ bool HookCompile(void* apCompiler, Script* apScript, TESObjectREFR* apTarget, in
     return true;
 }
 
-Hooks::Trampoline<bool(Script*, TESObjectREFR*, void*, void*, bool)> RealInvoke;
+Hooks::TrampolineOf<21886> RealInvoke;
 
 // Script::Invoke (21886): receives apTarget and runs compiled console script bytecode.
 bool HookInvoke(Script* apScript, TESObjectREFR* apTarget, void* apUnk3, void* apUnk4, bool aUnk5)
@@ -109,15 +104,15 @@ bool HookInvoke(Script* apScript, TESObjectREFR* apTarget, void* apUnk3, void* a
             if (!pResolved)
                 return false;
         }
-        ScopedValue suppress(t_suppressRouting, true);
+        const ScopedSet suppress(t_suppressRouting, true);
         return RealInvoke(apScript, pResolved, apUnk3, apUnk4, aUnk5);
     }
 
     if (apScript == t_consoleScript)
     {
         t_consoleScript = nullptr;
-        ScopedValue active(t_inConsoleInvoke, true);
-        ScopedValue text(t_consoleText, apScript->text ? std::string(apScript->text) : std::string{});
+        const ScopedSet active(t_inConsoleInvoke, true);
+        const ScopedSet text(t_consoleText, apScript->text ? std::string(apScript->text) : std::string{});
         return RealInvoke(apScript, apTarget, apUnk3, apUnk4, aUnk5);
     }
 
@@ -131,7 +126,7 @@ Hooks::Initializer s_hooks([] {
 });
 } // namespace
 
-void QueueHostCommand(std::string aLine, uint32_t aTargetFormId) noexcept
+void QueueHostCommand(const std::string& aLine, uint32_t aTargetFormId) noexcept
 {
     {
         std::scoped_lock lock(s_queueLock);

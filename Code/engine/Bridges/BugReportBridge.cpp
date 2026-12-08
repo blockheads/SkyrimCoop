@@ -35,7 +35,10 @@ std::optional<std::filesystem::path> NewestSave(const std::filesystem::path& acS
             continue;
         const auto cTime = cEntry.last_write_time(error);
         if (!newest || cTime > newestTime)
-            newest = cEntry.path(), newestTime = cTime;
+        {
+            newest = cEntry.path();
+            newestTime = cTime;
+        }
     }
     return newest;
 }
@@ -65,12 +68,12 @@ std::string BugReportBridge::Write(const BugReportPart& acPart) noexcept
     // Now, not on the writer: Wine names only a path whose folders exist (ForPlayer).
     std::error_code created;
     std::filesystem::create_directories(cFolder, created);
-    std::thread([cFolder, cReports, snapshot = std::move(snapshot), log = std::move(log), messages = std::move(messages), note = std::move(note), cSave] {
+    std::thread([cFolder, cReports, cSnapshot = std::move(snapshot), cLog = std::move(log), cMessages = std::move(messages), cNote = std::move(note), cSave] {
         std::error_code error;
-        WriteText(cFolder / "note.txt", note);
-        WriteText(cFolder / "log.txt", log);
-        WriteText(cFolder / "messages.txt", messages);
-        WriteText(cFolder / "snapshot.json", snapshot);
+        WriteText(cFolder / "note.txt", cNote);
+        WriteText(cFolder / "log.txt", cLog);
+        WriteText(cFolder / "messages.txt", cMessages);
+        WriteText(cFolder / "snapshot.json", cSnapshot);
         // Kept once in reports/saves however many reports name it: an autosave or quicksave is overwritten later.
         if (cSave)
         {
@@ -93,11 +96,11 @@ std::string BugReportBridge::Write(const BugReportPart& acPart) noexcept
 
 void BugReportBridge::Export(const std::string& acPlayer, std::function<void(const std::string&)> aDone) noexcept
 {
-    std::thread([acPlayer, aDone = std::move(aDone)] {
+    std::thread([acPlayer, cDone = std::move(aDone)] {
         const auto cZip = Diagnostics::Folders::ExportNow(acPlayer);
         const std::string cShown = cZip.empty() ? std::string() : Diagnostics::Folders::ForPlayer(cZip);
         if (!cShown.empty())
             Diagnostics::Folders::CopyToClipboard(cShown);
-        aDone(cShown);
+        cDone(cShown);
     }).detach();
 }

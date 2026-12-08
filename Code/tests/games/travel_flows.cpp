@@ -260,7 +260,7 @@ SCENARIO_METHOD(PartyOfTwo<>, "A copy that travels stands at its owner's new pla
 SCENARIO("A snapshot older than a copy's jump never takes it back", "[travel][copy-step]")
 {
     // Movement goes unreliably on its own channel, a jump or a spawn reliably: one sent before can arrive after.
-    enum class Late { kNone, kSameCell, kTwo, kOldCell, kAfterSpawn, kOlderSpawn };
+    enum class Late : uint8_t { kNone, kSameCell, kTwo, kOldCell, kAfterSpawn, kOlderSpawn };
     const Late cLate = GENERATE(Late::kNone, Late::kSameCell, Late::kTwo, Late::kOldCell, Late::kAfterSpawn, Late::kOlderSpawn);
     Party party(1, SmokeWorld);
     FakeEngine& host = Party::Engine(party.Host());

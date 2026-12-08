@@ -17,7 +17,7 @@
 
 // A type states its fields once, in wire order, and both archives walk them:
 //     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Id, IsLocked, Bits<8>(Level)); }
-// A field is written by its type: bool 1 bit; an integer or an enum a varint; float and double their bytes; a string
+// A field is written by its type: bool 1 bit; an integer or an enum a varint; float its bytes; a string
 // WriteString's; an array each element; std::optional a presence bit then the value; a type with Fields its fields.
 // The wrappers below say anything else; a type no field fits (a variant, a stream with its own state) has a codec:
 // WriteValue(Buffer::Writer&, const T&) and ReadValue(Buffer::Reader&, T&), found beside it. kReading lets Fields fix
@@ -110,7 +110,6 @@ struct WriteArchive;
 template <class T> constexpr bool kHasFields = requires(T& aValue, WriteArchive& aArchive) { aValue.Fields(aArchive); };
 template <class T> constexpr bool kIsArray = false;
 template <class T, size_t N> constexpr bool kIsArray<std::array<T, N>> = true;
-template <class T, size_t N> constexpr bool kIsArray<T[N]> = true;
 template <class T> constexpr bool kIsOptional = false;
 template <class T> constexpr bool kIsOptional<std::optional<T>> = true;
 template <class T> constexpr bool kIsMap = false;
@@ -142,17 +141,17 @@ constexpr uint64_t LowBits(size_t aCount) noexcept
     return aCount >= 64 ? ~uint64_t{0} : (uint64_t{1} << aCount) - 1;
 }
 
-// Calls aVisit on each of a PresentField's values, an array's elements one by one.
-template <class... T, class TVisit> void ForEachPresent(PresentField<T...>& aField, TVisit&& aVisit) noexcept
+// Calls acVisit on each of a PresentField's values, an array's elements one by one.
+template <class... T, class TVisit> void ForEachPresent(PresentField<T...>& aField, const TVisit& acVisit) noexcept
 {
     std::apply(
         [&](auto&... aValues) {
             const auto cOne = [&](auto& aValue) {
                 if constexpr (kIsArray<std::remove_cvref_t<decltype(aValue)>>)
                     for (auto& element : aValue)
-                        aVisit(element);
+                        acVisit(element);
                 else
-                    aVisit(aValue);
+                    acVisit(aValue);
             };
             (cOne(aValues), ...);
         },
@@ -166,18 +165,20 @@ struct WriteArchive
 
     explicit WriteArchive(Buffer::Writer& aWriter) noexcept : m_writer(aWriter) {}
 
+    // NOLINTNEXTLINE(cppcoreguidelines-missing-std-forward): Field takes each as an lvalue, a temporary wrapper too
     template <class... T> void operator()(T&&... aFields) noexcept { (Field(aFields), ...); }
 
     template <class T> void Field(T& aValue) noexcept
     {
-        if constexpr (std::is_same_v<T, bool>)
+        // One Fields serves both ways, so it takes its value mutable: writing only reads it.
+        if constexpr (std::is_const_v<T>)
+            Field(const_cast<std::remove_const_t<T>&>(aValue)); // NOLINT(cppcoreguidelines-pro-type-const-cast)
+        else if constexpr (std::is_same_v<T, bool>)
             Serialization::WriteBool(m_writer, aValue);
         else if constexpr (std::is_integral_v<T> || std::is_enum_v<T>)
             Serialization::WriteVarInt(m_writer, ToBits(aValue));
         else if constexpr (std::is_same_v<T, float>)
             Serialization::WriteFloat(m_writer, aValue);
-        else if constexpr (std::is_same_v<T, double>)
-            Serialization::WriteDouble(m_writer, aValue);
         else if constexpr (std::is_same_v<T, std::string>)
             Serialization::WriteString(m_writer, aValue);
         else if constexpr (kIsArray<T>)
@@ -202,7 +203,7 @@ struct WriteArchive
     void Field(BlobField& aField) noexcept
     {
         Serialization::WriteVarInt(m_writer, aField.Value.size());
-        m_writer.WriteBytes(std::span(reinterpret_cast<const uint8_t*>(aField.Value.data()), aField.Value.size()));
+        m_writer.WriteBytes(std::span<const char>(aField.Value));
     }
     template <class T> void Field(TailField<T>& aField) noexcept { Field(aField.Value); }
     template <class... T> void Field(PresentField<T...>& aField) noexcept
@@ -245,6 +246,7 @@ struct ReadArchive
 
     explicit ReadArchive(Buffer::Reader& aReader, uint32_t aVersion = kCurrentVersion) noexcept : Version(aVersion), m_reader(aReader) {}
 
+    // NOLINTNEXTLINE(cppcoreguidelines-missing-std-forward): Field takes each as an lvalue, a temporary wrapper too
     template <class... T> void operator()(T&&... aFields) noexcept { (Field(aFields), ...); }
 
     template <class T> void Field(T& aValue) noexcept
@@ -255,8 +257,6 @@ struct ReadArchive
             aValue = FromBits<T>(Serialization::ReadVarInt(m_reader));
         else if constexpr (std::is_same_v<T, float>)
             aValue = Serialization::ReadFloat(m_reader);
-        else if constexpr (std::is_same_v<T, double>)
-            aValue = Serialization::ReadDouble(m_reader);
         else if constexpr (std::is_same_v<T, std::string>)
             aValue = Serialization::ReadString(m_reader);
         else if constexpr (kIsArray<T>)
@@ -289,7 +289,7 @@ struct ReadArchive
     void Field(BlobField& aField) noexcept
     {
         aField.Value.assign(Serialization::ReadCount(m_reader, aField.Max), '\0');
-        m_reader.ReadBytes(std::span(reinterpret_cast<uint8_t*>(aField.Value.data()), aField.Value.size()));
+        m_reader.ReadBytes(std::span(aField.Value));
     }
     template <class T> void Field(TailField<T>& aField) noexcept
     {
@@ -348,12 +348,12 @@ private:
 // A value through its fields (or its codec); read from bytes of aVersion's format.
 template <class T> void Write(Buffer::Writer& aWriter, const T& acValue) noexcept
 {
-    WriteArchive archive(aWriter);
-    archive(const_cast<T&>(acValue));
+    WriteArchive archive(aWriter); // NOLINT(misc-const-correctness): its non-const call on the dependent value is not seen
+    archive(acValue);
 }
 template <class T> void Read(Buffer::Reader& aReader, T& aValue, uint32_t aVersion = kCurrentVersion) noexcept
 {
-    ReadArchive archive(aReader, aVersion);
+    ReadArchive archive(aReader, aVersion); // NOLINT(misc-const-correctness): as above
     archive(aValue);
 }
 
@@ -363,13 +363,13 @@ template <class T> [[nodiscard]] std::string ToBytes(const T& acValue) noexcept
     Buffer buffer;
     Buffer::Writer writer(&buffer);
     Write(writer, acValue);
-    return {reinterpret_cast<const char*>(buffer.GetData()), writer.Size()};
+    return buffer.ToString(writer.Size());
 }
 template <class T> [[nodiscard]] bool FromBytes(std::string_view aBytes, T& aValue) noexcept
 {
     if (aBytes.empty())
         return false;
-    Buffer::Reader reader(std::span(reinterpret_cast<const uint8_t*>(aBytes.data()), aBytes.size()));
+    Buffer::Reader reader(aBytes);
     Read(reader, aValue);
     return !reader.Failed();
 }
@@ -380,7 +380,7 @@ template <class T> [[nodiscard]] T Quantized(const T& acValue, size_t aBytes = 0
     Buffer buffer(aBytes); // aBytes: about what it takes, for one small allocation
     Buffer::Writer writer(&buffer);
     Write(writer, acValue);
-    Buffer::Reader reader(std::span(buffer.GetData(), writer.Size()));
+    Buffer::Reader reader(buffer.First(writer.Size()));
     T value{};
     Read(reader, value);
     return value;

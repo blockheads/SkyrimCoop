@@ -6,7 +6,7 @@
 // none while undamaged.
 struct ExtraObjectHealth : BSExtraData
 {
-    inline static constexpr auto eExtraData = ExtraDataType::ObjectHealth;
+    static constexpr auto eExtraData = ExtraDataType::ObjectHealth;
 
     float health{};
 };

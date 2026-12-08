@@ -1,5 +1,7 @@
 #pragma once
 
+#include <NoCopyMove.h>
+
 #include <animation/ReplayStep.h>
 
 #include <cstdint>
@@ -18,6 +20,10 @@ struct IAnimationBody
     };
 
     virtual ~IAnimationBody() = default;
+
+    IAnimationBody() = default;
+
+    NO_COPY_MOVE(IAnimationBody);
 
     // Facts.
     [[nodiscard]] virtual bool Exists(uint32_t aFormId) const noexcept = 0;

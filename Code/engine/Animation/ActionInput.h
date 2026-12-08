@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Actor.h>
+#include <NoCopyMove.h>
 
 struct BGSAction;
 
@@ -9,6 +10,7 @@ struct ActionInput
     ActionInput(uint32_t aParam1, Actor* apActor, BGSAction* apAction, TESObjectREFR* apTarget);
 
     virtual ~ActionInput() { Release(); }
+    NO_COPY_MOVE(ActionInput);
 
     virtual void sub_1() {}
     virtual void sub_2() {}

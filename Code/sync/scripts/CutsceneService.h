@@ -20,7 +20,7 @@ struct NotifyPlayerLeft;
  */
 struct CutsceneService
 {
-    CutsceneService(World& aWorld, entt::dispatcher& aDispatcher, TransportService& aTransport) noexcept;
+    CutsceneService(entt::dispatcher& aDispatcher, TransportService& aTransport) noexcept;
     ~CutsceneService() noexcept = default;
 
     NO_COPY_MOVE(CutsceneService);

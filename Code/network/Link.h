@@ -5,6 +5,7 @@
 #include "ConnectionQuality.h"
 #include "ENetInterface.h"
 
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -14,7 +15,7 @@ namespace Net
 {
 struct LinkEvent
 {
-    enum class Kind
+    enum class Kind : uint8_t
     {
         kConnect,
         kReceive,
@@ -53,8 +54,8 @@ struct Link
 };
 
 using LinkMaker = std::unique_ptr<Link> (*)();
-// An enet link, or what SetLinkMaker set.
+// What makes the links in place of enet's, when set: GameTests' in-memory network. None in a game.
+[[nodiscard]] std::atomic<LinkMaker>& LinkMakerSlot() noexcept;
+// An enet link, or the slot's.
 [[nodiscard]] std::unique_ptr<Link> MakeLink();
-// GameTests' main only.
-void SetLinkMaker(LinkMaker aMaker) noexcept;
 } // namespace Net

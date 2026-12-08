@@ -30,10 +30,10 @@ struct GridCellArray
     virtual void MoveCell(int aFromX, int aFromY, int aToX, int aToY);
     virtual void SwapCells(int aFirstX, int aFirstY, int aSecondX, int aSecondY);
 
-    uint32_t unk8;
-    uint32_t unkC;
-    uint32_t dimension;
-    TESObjectCELL** arr;
+    uint32_t unk8{};
+    uint32_t unkC{};
+    uint32_t dimension{};
+    TESObjectCELL** arr{};
 };
 
 static_assert(offsetof(GridCellArray, arr) == 0x18);

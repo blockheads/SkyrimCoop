@@ -21,8 +21,8 @@ Rml::String PlayerColors::ForName(const Rml::String& aName)
         return m_colors.emplace(aName, palette[m_colors.size()]).first->second;
 
     uint32_t hash = 2166136261u;
-    for (const unsigned char c : aName)
-        hash = (hash ^ c) * 16777619u;
+    for (const char cChar : aName)
+        hash = (hash ^ static_cast<unsigned char>(cChar)) * 16777619u;
     const auto available = [&](const Rml::String& color) {
         return std::none_of(m_colors.begin(), m_colors.end(), [&](const auto& entry) { return entry.second == color; });
     };

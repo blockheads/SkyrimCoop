@@ -11,7 +11,7 @@
 struct AiTarget
 {
     uint32_t SessionId{};
-    GameId RefId{};
+    GameId RefId;
 
     bool operator==(const AiTarget&) const noexcept = default;
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(SessionId, RefId); }
@@ -21,9 +21,9 @@ struct AiTarget
 struct ActorAiState
 {
     // Actor::GetCurrentPackage, from the game's data; empty: none, or one the engine made.
-    GameId Package{};
+    GameId Package;
     // Actor::GetCurrentScene; empty: none.
-    GameId Scene{};
+    GameId Scene;
     // Actor::GetCombatState: 0 none, 1 fighting, 2 searching; and its target (Actor::currentCombatTarget).
     uint8_t Combat{};
     AiTarget CombatTarget{};
@@ -36,7 +36,7 @@ struct ActorAiState
     // 0, session ids at 1), 0 none; and the session actors among the group's targets (44706), as many as one game
     // holds near its players. Its copies hold the same in a real group.
     uint64_t CombatGroup{};
-    std::vector<uint32_t> GroupTargets{};
+    std::vector<uint32_t> GroupTargets;
     // Commanding actor session id (MiddleProcess 0x218, SetCommandingActor 39950), 0 for none.
     uint32_t CommanderId{};
 

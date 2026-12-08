@@ -87,7 +87,7 @@ Rml::String TypedText(uint32_t aScanCode, bool aShift) noexcept
         return {};
     char utf8[32]{};
     const int cBytes = WideCharToMultiByte(CP_UTF8, 0, typed, cCount, utf8, int(sizeof(utf8)), nullptr, nullptr);
-    return Rml::String(utf8, std::max(cBytes, 0));
+    return Rml::String(utf8, static_cast<size_t>(std::max(cBytes, 0)));
 }
 
 // Removes the last character (a whole UTF-8 sequence).
@@ -279,7 +279,7 @@ void UiService::OnUpdate(const UpdateEvent&) noexcept
     FillDeath();
     m_state.Connected = m_world.GetTransport().IsConnected();
     const size_t cFirst = m_chatHistory.size() > Ui::cChatLinesOpen ? m_chatHistory.size() - Ui::cChatLinesOpen : 0;
-    m_state.Chat.assign(m_chatHistory.begin() + cFirst, m_chatHistory.end());
+    m_state.Chat.assign(m_chatHistory.begin() + static_cast<ptrdiff_t>(cFirst), m_chatHistory.end());
     std::scoped_lock lock(m_lock);
     m_shared = m_state;
 }
@@ -292,13 +292,13 @@ void UiService::FillParty() noexcept
     {
         // Each other player's character in our game, for its health.
         std::unordered_map<uint32_t, uint32_t> characters;
-        for (auto [entity, player, formId] : m_world.view<PlayerComponent, FormIdComponent>().each())
+        for (const auto& [entity, player, formId] : m_world.view<PlayerComponent, FormIdComponent>().each())
             characters[player.Id] = formId.Id;
 
         for (const auto& [cPlayerId, cPlayer] : m_world.GetSessionService().GetPlayers())
         {
             Member member;
-            member.Name = cPlayer.Name.c_str();
+            member.Name = cPlayer.Name;
             member.Color = m_playerColors.ForName(member.Name);
             member.IsHost = cPlayer.IsHost;
             member.Level = cPlayer.Level;
@@ -344,7 +344,7 @@ void UiService::UpdateParty(const Snapshot& acShown) noexcept
 
 void UiService::OnChatMessage(const NotifyChatMessageBroadcast& acMessage) noexcept
 {
-    ChatLine line{acMessage.PlayerName.c_str(), acMessage.ChatMessage.c_str(), acMessage.MessageType == kSystemMessage};
+    ChatLine line{acMessage.PlayerName, acMessage.ChatMessage, acMessage.MessageType == kSystemMessage};
     if (!line.System)
         line.Color = m_playerColors.ForName(line.Name);
     m_chatHistory.push_back({std::move(line), std::chrono::steady_clock::now()});
@@ -432,7 +432,7 @@ void CopyToClipboard(const Rml::String& acText) noexcept
     if (cLength <= 0 || !OpenClipboard(nullptr))
         return;
     EmptyClipboard();
-    if (HGLOBAL hText = GlobalAlloc(GMEM_MOVEABLE, cLength * sizeof(wchar_t)))
+    if (HGLOBAL hText = GlobalAlloc(GMEM_MOVEABLE, static_cast<size_t>(cLength) * sizeof(wchar_t)))
     {
         MultiByteToWideChar(CP_UTF8, 0, acText.c_str(), -1, static_cast<wchar_t*>(GlobalLock(hText)), cLength);
         GlobalUnlock(hText);
@@ -472,7 +472,7 @@ void UiService::FillJoin() noexcept
     m_state.JoinButtons = m_state.JoinPicker ||
                           (join.Visible && (cStatus.Current == JoinStatus::State::kRefused || cStatus.Current == JoinStatus::State::kEnded));
     m_state.Cursor.reset();
-    UI* pUI = UI::Get();
+    const UI* pUI = UI::Get();
     if (const MenuCursor* pCursor = MenuCursor::Get(); m_state.JoinButtons && pCursor && pUI && pUI->GetMenuOpen("Cursor Menu"))
         m_state.Cursor = Rml::Vector2i{int(pCursor->cursorPosX), int(pCursor->cursorPosY)};
 }
@@ -543,7 +543,7 @@ void UiService::OnJoinButton(const Rml::String& acId) noexcept
 
 void UiService::JoinButtons::ProcessEvent(Rml::Event& aEvent)
 {
-    for (Rml::Element* pTarget = aEvent.GetTargetElement(); pTarget; pTarget = pTarget->GetParentNode())
+    for (const Rml::Element* pTarget = aEvent.GetTargetElement(); pTarget; pTarget = pTarget->GetParentNode())
         if (!pTarget->GetId().empty())
             return pService->OnJoinButton(pTarget->GetId());
 }
@@ -650,6 +650,7 @@ void UiService::RunChatCommand(const Rml::String& acLine) noexcept
     }
     char command[16]{};
     int hours = -1, minutes = -1;
+    // NOLINTNEXTLINE(bugprone-unchecked-string-to-number-conversion): cRead counts the fields read
     const int cRead = std::sscanf(acLine.c_str(), "/%15s %d %d", command, &hours, &minutes);
     if (cRead >= 1 && std::strcmp(command, "settime") == 0)
     {
@@ -683,7 +684,7 @@ void UiService::SendChat(const Rml::String& acLine) noexcept
         return RunChatCommand(acLine);
     // Everyone gets it from the host, us too: what shows is what was sent.
     SendChatMessageRequest request;
-    request.ChatMessage = acLine.c_str();
+    request.ChatMessage = acLine;
     m_world.GetTransport().Send(request);
 }
 

@@ -23,6 +23,7 @@ struct HostWeather
 
     HostWeather(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& acPlayers, const HostTimeGame& acGame) noexcept;
 
+    ~HostWeather() noexcept = default;
     NO_COPY_MOVE(HostWeather);
 
     // Every frame: tells each guest when the weather for its region changed.

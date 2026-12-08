@@ -12,6 +12,7 @@
 
 #include <atomic>
 #include <HookSwitch.h>
+#include <Functions/Actor.h>
 
 static_assert((DeathActions::kDying >> 21) == ActorState::kLifeDying);
 extern thread_local bool g_forceAnimation;
@@ -24,7 +25,7 @@ std::atomic<bool> s_active = false;
 uint32_t s_users = 0;
 
 // 38470: every nonzero base/modifier write calls the engine's update sinks after storing the value.
-Hooks::Trampoline<void(Actor*, uint32_t, float, float, Actor*)> RealUpdate;
+Hooks::TrampolineOf<38470> RealUpdate;
 
 void HookUpdate(Actor* apActor, uint32_t aValue, float aOldValue, float aDelta, Actor* apSource)
 {
@@ -34,7 +35,7 @@ void HookUpdate(Actor* apActor, uint32_t aValue, float aOldValue, float aDelta, 
 }
 
 // Actor::Resurrect (37321): the 1.6.1170 body consumes only resetInventory (DL).
-Hooks::Trampoline<void(Actor*, bool)> RealResurrect;
+Hooks::TrampolineOf<37321> RealResurrect;
 
 void HookResurrect(Actor* apActor, bool aResetInventory)
 {
@@ -54,7 +55,7 @@ void HookResurrect(Actor* apActor, bool aResetInventory)
 }
 
 // Character::FinishReanimate (38820): a Reanimate effect's actor up in life state 4, with no death event.
-Hooks::Trampoline<void(Actor*)> RealFinishReanimate;
+Hooks::TrampolineOf<38820> RealFinishReanimate;
 
 void HookFinishReanimate(Actor* apActor)
 {
@@ -94,7 +95,7 @@ void Start() noexcept
 
 void Stop() noexcept
 {
-    if (!s_users || --s_users != 0)
+    if (!ReleaseUser(s_users))
         return;
     s_active = false;
     if (auto* pEvents = EventDispatcherManager::Get())

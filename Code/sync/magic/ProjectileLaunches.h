@@ -22,7 +22,7 @@ inline void Fill(Payloads::ProjectileLaunch& aLaunch, const ProjectileLaunchedEv
     aLaunch.ParentCellID = ToSessionCell(acEvent.ParentCellID, acEvent.WorldSpaceID).value_or(GameId{});
     aLaunch.WorldSpaceID = ToSession(acEvent.WorldSpaceID).value_or(GameId{});
     aLaunch.SpellID = ToSession(acEvent.SpellID).value_or(GameId{});
-    aLaunch.CastingSource = acEvent.CastingSource;
+    aLaunch.CastingSource = static_cast<int32_t>(acEvent.CastingSource);
     aLaunch.Area = acEvent.Area;
     aLaunch.Power = acEvent.Power;
     aLaunch.Scale = acEvent.Scale;
@@ -46,7 +46,7 @@ inline void Launch(IFormBridge& aForms, uint32_t aShooterFormId, uint32_t aParen
     }
     aForms.LaunchProjectile(aShooterFormId, cParentCellId, acLaunch.OriginX, acLaunch.OriginY, acLaunch.OriginZ,
                             ToGame(acLaunch.ProjectileBaseID), ToGame(acLaunch.WeaponID), ToGame(acLaunch.AmmoID),
-                            ToGame(acLaunch.SpellID), acLaunch.CastingSource, acLaunch.ZAngle, acLaunch.XAngle, acLaunch.YAngle,
+                            ToGame(acLaunch.SpellID), static_cast<uint32_t>(acLaunch.CastingSource), acLaunch.ZAngle, acLaunch.XAngle, acLaunch.YAngle,
                             acLaunch.Area, acLaunch.Power, acLaunch.Scale, acLaunch.AlwaysHit, acLaunch.NoDamageOutsideCombat,
                             acLaunch.AutoAim, false /* DeferInitialization */, acLaunch.ForceConeOfFire, acLaunch.UnkBool1,
                             acLaunch.UnkBool2);

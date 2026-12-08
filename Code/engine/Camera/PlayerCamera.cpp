@@ -4,16 +4,16 @@
 #include <PlayerCharacter.h>
 #include <NetImmerse/NiCamera.h>
 #include <VersionDb.h>
+#include <Functions/Interface.h>
 PlayerCamera* PlayerCamera::Get() noexcept
 {
     POINTER_SKYRIMSE(PlayerCamera*, s_instance, 400802);
-    return *(s_instance.Get());
+    return *s_instance.Get();
 }
 
 bool PlayerCamera::IsFirstPerson() noexcept
 {
-    using TIsFirstPerson = void(PlayerCamera*, void*, void*, double*);
-    POINTER_SKYRIMSE(TIsFirstPerson, isFirstPerson, 21600);
+    ENGINE_FUNCTION(isFirstPerson, 21600);
 
     double firstPerson = 0.0;
     isFirstPerson(this, nullptr, nullptr, &firstPerson);
@@ -23,29 +23,25 @@ bool PlayerCamera::IsFirstPerson() noexcept
 
 void PlayerCamera::ForceFirstPerson() noexcept
 {
-    using TForceFirstPerson = void(PlayerCamera*);
-    POINTER_SKYRIMSE(TForceFirstPerson, forceFirstPerson, 50790);
+    ENGINE_FUNCTION(forceFirstPerson, 50790);
     forceFirstPerson(this);
 }
 
 void PlayerCamera::ForceThirdPerson() noexcept
 {
-    using TForceThirdPerson = void(PlayerCamera*);
-    POINTER_SKYRIMSE(TForceThirdPerson, forceThirdPerson, 50796);
+    ENGINE_FUNCTION(forceThirdPerson, 50796);
     forceThirdPerson(this);
 }
 
 void PlayerCamera::SetTarget(Actor* apTarget) noexcept
 {
-    using TSetTarget = void(PlayerCamera*, Actor*);
-    POINTER_SKYRIMSE(TSetTarget, s_setTarget, 50838);
+    ENGINE_FUNCTION(s_setTarget, 50838);
     s_setTarget(this, apTarget);
 }
 
 void PlayerCamera::SetMode(TESCameraState::Id aMode) noexcept
 {
-    using TSetState = void(TESCamera*, TESCameraState*);
-    POINTER_SKYRIMSE(TSetState, s_setState, 33026);
+    ENGINE_FUNCTION(s_setState, 33026);
     if (cameraStates[aMode])
         s_setState(this, cameraStates[aMode]);
 }
@@ -94,7 +90,6 @@ void PlayerCamera::KeepSpectating() noexcept
 
 void PlayerCamera::LeaveBleedout(bool aInstant) noexcept
 {
-    using TLeaveBleedout = void(PlayerCamera*, bool);
-    POINTER_SKYRIMSE(TLeaveBleedout, s_leaveBleedout, 50824);
+    ENGINE_FUNCTION(s_leaveBleedout, 50824);
     s_leaveBleedout(this, aInstant);
 }

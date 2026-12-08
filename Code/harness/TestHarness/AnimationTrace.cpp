@@ -29,6 +29,7 @@
 #include <atomic>
 #include <mutex>
 #include <RTTI.h>
+#include <Functions/Havok.h>
 
 namespace TestHarness
 {
@@ -92,8 +93,7 @@ nlohmann::json CallerRvas()
 
 // BShkbAnimationGraph::SendEvent (63591): every input event a graph handles, whoever sends it (an action, the engine
 // directly). Chained under the graph input stream's hook, which drops a copy's own on the stream.
-using TSendGraphEvent = bool(BShkbAnimationGraph*, const BSFixedString*);
-TSendGraphEvent* RealSendGraphEvent = nullptr;
+Hooks::TrampolineOf<63591> RealSendGraphEvent;
 
 bool HookSendGraphEvent(BShkbAnimationGraph* apGraph, const BSFixedString* apEvent)
 {
@@ -163,7 +163,7 @@ std::vector<std::string> ActiveClips(Actor& aActor, nlohmann::json& aDetail, nlo
     if (!EngineVirtual(aActor.animationGraphHolder).GetBSAnimationGraph(&pManager) || !pManager)
         return clips;
     {
-        BSScopedLock<BSRecursiveLock> _{pManager->lock};
+        const BSScopedLock<BSRecursiveLock> _{pManager->lock};
         if (pManager->animationGraphIndex < pManager->animationGraphs.size)
             if (const BShkbAnimationGraph* pGraph = pManager->animationGraphs.Get(pManager->animationGraphIndex))
                 ActiveClips(reinterpret_cast<const hkbBehaviorGraphNode*>(pGraph->behaviorGraph), clips, aDetail, aRandom);
@@ -219,13 +219,8 @@ nlohmann::json AnimationTrace::Stop()
 void AnimationTrace::Poll()
 {
     // Chained under the stream's 63591 hook, once the hooks are in.
-    if (!std::exchange(s_inputHookInstalled, true))
-    {
-        Hooks::Resolve<63591>(&RealSendGraphEvent);
-        if (!Hooks::FunctionHookManager::GetInstance().AddChained(Hooks::FunctionHook(
-                reinterpret_cast<void**>(&RealSendGraphEvent), reinterpret_cast<void*>(HookSendGraphEvent), "HookSendGraphEvent")))
-            spdlog::warn("AnimationTrace: could not chain under the graph event hook");
-    }
+    if (!std::exchange(s_inputHookInstalled, true) && !Hooks::Chain<63591>(RealSendGraphEvent, HookSendGraphEvent, "HookSendGraphEvent"))
+        spdlog::warn("AnimationTrace: could not chain under the graph event hook");
     ++s_frame;
     Update();
 }
@@ -254,7 +249,7 @@ void AnimationTrace::ListenToGraphs(uint32_t aFormId)
     if (!pObject || !EngineVirtual(pObject->animationGraphHolder).GetBSAnimationGraph(&pManager) || !pManager)
         return;
     {
-        BSScopedLock<BSRecursiveLock> _{pManager->lock};
+        const BSScopedLock<BSRecursiveLock> _{pManager->lock};
         for (uint32_t i = 0; i < pManager->animationGraphs.size; ++i)
         {
             BShkbAnimationGraph* pGraph = pManager->animationGraphs.Get(i);
@@ -277,7 +272,7 @@ void AnimationTrace::ListenToGraphs(uint32_t aFormId)
 void AnimationTrace::Sample(uint32_t aFormId, Watched& aWatched)
 {
     Actor* pActor = GetActor(aFormId);
-    auto& actors = World::Get().GetActorBridge();
+    const auto& actors = World::Get().GetActorBridge();
     if (!pActor)
     {
         if (!aWatched.State.is_null())
@@ -288,7 +283,7 @@ void AnimationTrace::Sample(uint32_t aFormId, Watched& aWatched)
 
     // An action the graph took (an owner's own, a copy's replay), as the mod last recorded it.
     const ActionEvent cLatest = actors.GetActorLatestAnimation(aFormId);
-    std::string action = std::format("{:X} '{}' idle {:X} target {:X} tick {}", cLatest.ActionId, cLatest.EventName.c_str(),
+    std::string action = std::format("{:X} '{}' idle {:X} target {:X} tick {}", cLatest.ActionId, cLatest.EventName,
                                      cLatest.IdleId, cLatest.TargetId, cLatest.Tick);
     if (action != aWatched.Action)
     {

@@ -1,5 +1,9 @@
 #pragma once
 
+#include <NoCopyMove.h>
+
+#include <type_traits>
+
 #include <windows.h>
 #include "AddressLibrary.h"
 #include "RuntimeVersion.h"
@@ -13,47 +17,46 @@
 class VersionDb
 {
 public:
-    VersionDb() { Clear(); }
-    ~VersionDb() {}
+    VersionDb() = default;
 
     static VersionDb& Get();
 
 private:
     std::map<unsigned long long, unsigned long long> _data;
     std::map<unsigned long long, unsigned long long> _rdata;
-    int _ver[4];
+    int _ver[4]{};
     std::string _verStr;
     std::string _moduleName;
-    unsigned long long _base;
+    unsigned long long _base{};
 
-    static void* ToPointer(unsigned long long v) { return (void*)v; }
+    static void* ToPointer(unsigned long long v) { return reinterpret_cast<void*>(v); }
 
-    static unsigned long long FromPointer(void* ptr) { return (unsigned long long)ptr; }
+    static unsigned long long FromPointer(void* ptr) { return reinterpret_cast<unsigned long long>(ptr); }
 
     static bool ParseVersionFromString(const char* ptr, int& major, int& minor, int& revision, int& build) { return sscanf_s(ptr, "%d.%d.%d.%d", &major, &minor, &revision, &build) == 4 && ((major != 1 && major != 0) || minor != 0 || revision != 0 || build != 0); }
 
 public:
-    const std::string& GetModuleName() const { return _moduleName; }
-    const std::string& GetLoadedVersionString() const { return _verStr; }
+    [[nodiscard]] const std::string& GetModuleName() const { return _moduleName; }
+    [[nodiscard]] const std::string& GetLoadedVersionString() const { return _verStr; }
 
-    const std::map<unsigned long long, unsigned long long>& GetOffsetMap() const { return _data; }
+    [[nodiscard]] const std::map<unsigned long long, unsigned long long>& GetOffsetMap() const { return _data; }
 
-    void* FindAddressById(unsigned long long id) const
+    [[nodiscard]] void* FindAddressById(unsigned long long id) const
     {
-        unsigned long long b = _base;
+        const unsigned long long b = _base;
         if (b == 0)
-            return NULL;
+            return nullptr;
 
         unsigned long long offset = 0;
         if (!FindOffsetById(id, offset))
-            return NULL;
+            return nullptr;
 
         return ToPointer(b + offset);
     }
 
     bool FindOffsetById(unsigned long long id, unsigned long long& result) const
     {
-        auto itr = _data.find(id);
+        const auto itr = _data.find(id);
         if (itr != _data.end())
         {
             result = itr->second;
@@ -64,7 +67,7 @@ public:
 
     bool FindIdByOffset(unsigned long long offset, unsigned long long& result) const
     {
-        auto itr = _rdata.find(offset);
+        const auto itr = _rdata.find(offset);
         if (itr == _rdata.end())
             return false;
 
@@ -84,7 +87,10 @@ public:
 
     bool Load(const std::filesystem::path& acGamePath, const std::string& acExeVersion)
     {
-        int major, minor, revision, build;
+        int major = 0;
+        int minor = 0;
+        int revision = 0;
+        int build = 0;
 
         if (!ParseVersionFromString(acExeVersion.c_str(), major, minor, revision, build))
         {
@@ -122,25 +128,29 @@ public:
 
 };
 
+// Data at an Address Library ID. An engine function is an ENGINE_FUNCTION, typed in Code/engine/Functions/.
 template <class T> struct VersionDbPtr
 {
-    VersionDbPtr(const uint32_t aId) noexcept
+    static_assert(!std::is_function_v<T>, "an engine function: ENGINE_FUNCTION, with its signature in Code/engine/Functions/");
+
+    explicit VersionDbPtr(const uint32_t aId) noexcept
         : m_pPtr{nullptr}
         , m_id{aId}
     {
     }
 
     VersionDbPtr() = delete;
-    VersionDbPtr(VersionDbPtr&) = delete;
-    VersionDbPtr& operator=(VersionDbPtr&) = delete;
+    ~VersionDbPtr() = default;
+    NO_COPY_MOVE(VersionDbPtr);
 
-    operator T*() const noexcept { return Get(); }
+    // The engine's object itself wherever a T* is wanted.
+    operator T*() const noexcept { return Get(); } // NOLINT(misc-explicit-constructor,google-explicit-constructor)
 
     T* operator->() const noexcept { return Get(); }
 
-    T* Get() const noexcept { return reinterpret_cast<T*>(GetPtr()); }
+    [[nodiscard]] T* Get() const noexcept { return reinterpret_cast<T*>(GetPtr()); }
 
-    void* GetPtr() const noexcept
+    [[nodiscard]] void* GetPtr() const noexcept
     {
         if (m_pPtr == nullptr)
             m_pPtr = VersionDb::Get().FindAddressById(m_id);
@@ -153,4 +163,6 @@ private:
     uint32_t m_id;
 };
 
-#define POINTER_SKYRIMSE(className, variableName, ...) static VersionDbPtr<className> variableName(__VA_ARGS__)
+// Engine data (a global, a singleton, code bytes to patch) by Address Library ID. A function is ENGINE_FUNCTION (EngineFunction.h).
+#define POINTER_SKYRIMSE(className, variableName, ...)                                                                                     \
+    static const VersionDbPtr<className> variableName(__VA_ARGS__)

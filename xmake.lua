@@ -28,6 +28,29 @@ add_vectorexts("neon")
 -- build configurations
 add_rules("mode.debug", "mode.releasedbg", "mode.release", "mode.dev")
 
+-- The strict warnings (docs/design/lint.md), errors like every warning: a layer's target takes coop.strict once it
+-- builds clean under them, a safe layer (sync, encoding, network) coop.strict.safe as well.
+local cStrictFlags = {
+    "-Wextra", "-Wconversion", "-Wsign-conversion", "-Wshorten-64-to-32", "-Wimplicit-int-conversion",
+    "-Wfloat-conversion", "-Wimplicit-int-float-conversion", "-Wdouble-promotion", "-Wold-style-cast", "-Wcomma",
+    "-Wshadow", "-Wshadow-uncaptured-local", "-Wshadow-field", "-Wextra-semi", "-Wzero-as-null-pointer-constant",
+    "-Wmissing-prototypes", "-Wdeprecated-copy-with-dtor", "-Wdeprecated-copy-with-user-provided-dtor",
+    "-Wsuggest-override", "-Wmissing-noreturn", "-Wformat=2", "-Wcast-function-type", "-Wunreachable-code-aggressive",
+    "-Wdangling", "-Wreturn-stack-address", "-Wuninitialized", "-Wconditional-uninitialized", "-Wimplicit-fallthrough",
+    "-Wunused", "-Wunused-member-function", "-Wunused-template",
+    -- A newer clang's group an older one lacks (the Linux tests build with clang 18) is no error.
+    "-Wno-missing-field-initializers", "-Wno-unknown-warning-option"}
+rule("coop.strict")
+    on_load(function (target)
+        target:add("cxflags", cStrictFlags, {tools = {"clang", "clang_cl"}})
+    end)
+rule_end()
+rule("coop.strict.safe")
+    on_load(function (target)
+        target:add("cxflags", "-Wunsafe-buffer-usage", "-Wnon-virtual-dtor", {tools = {"clang", "clang_cl"}})
+    end)
+rule_end()
+
 option("skyrim_version")
     set_default("latest")
     set_values("latest", "1.7.104", "1.6.1170")
@@ -53,7 +76,8 @@ if is_plat("windows") then
     -- Static CRT like upstream: the plugin carries no VC++ runtime DLL dependency.
     set_runtimes("MT")
     set_exceptions("cxx")
-    add_cxflags("/bigobj", "/Zc:__cplusplus", {tools = {"clang_cl", "cl"}})
+    -- /Gy: a section per function, so the linker can drop (and name, scripts/dead_code.py) one no caller reaches.
+    add_cxflags("/bigobj", "/Zc:__cplusplus", "/Gy", {tools = {"clang_cl", "cl"}})
     -- The CRT's "use the _s variant" deprecations, and the pragma in xmake's generated precompiled headers.
     add_defines("_CRT_SECURE_NO_WARNINGS")
     add_cxflags("-Wno-pragma-system-header-outside-header", {tools = {"clang_cl"}})
@@ -167,7 +191,8 @@ option("sanitize")
     set_description("Build the native Linux targets with ASan, UBSan and libFuzzer's coverage")
 option_end()
 if is_plat("linux") and has_config("sanitize") then
-    add_cxflags("-fsanitize=address,undefined,fuzzer-no-link", "-fno-omit-frame-pointer")
+    -- Any UBSan report stops the test, as an ASan one does: a report fails the gate.
+    add_cxflags("-fsanitize=address,undefined,fuzzer-no-link", "-fno-sanitize-recover=all", "-fno-omit-frame-pointer")
     add_ldflags("-fsanitize=address,undefined", {force = true})
     add_shflags("-fsanitize=address,undefined", {force = true})
 end

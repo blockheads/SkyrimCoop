@@ -6,6 +6,7 @@
 #include "core/JoinStatus.h"
 
 #include <atomic>
+#include <array>
 #include <functional>
 #include <string>
 #include <vector>
@@ -14,6 +15,7 @@
 #include <NoCopyMove.h>
 
 struct UpdateEvent;
+struct NotifyRecipes;
 struct RequestMessage;
 struct AuthenticationResponse;
 struct NotifyMessage;
@@ -33,7 +35,7 @@ using Net::Client;
 struct TransportService : Client
 {
     TransportService(World& aWorld, entt::dispatcher& aDispatcher) noexcept;
-    ~TransportService() noexcept = default;
+    ~TransportService() noexcept override = default;
 
     NO_COPY_MOVE(TransportService);
 
@@ -45,9 +47,9 @@ struct TransportService : Client
      */
     void ConnectLocal(HostNetwork& aNetwork) noexcept;
     // Joins the session at acEndpoint (hides Client's: the join status follows it).
-    bool Connect(const std::string& acEndpoint) noexcept;
+    bool Connect(const std::string& acEndpoint) noexcept; // NOLINT(bugprone-derived-method-shadowing-base-method): hidden on purpose
     // Both hide Client's: they cover the in-process connection too.
-    [[nodiscard]] bool IsConnected() const noexcept;
+    [[nodiscard]] bool IsConnected() const noexcept; // NOLINT(bugprone-derived-method-shadowing-base-method): hidden on purpose
     [[nodiscard]] bool IsConnectedLocally() const noexcept { return m_pHostNetwork != nullptr; }
     // aWhy: why the session ends for this game (a Steam host lost is kLost: the join service reconnects).
     void Close(DisconnectedEvent::Cause aWhy = DisconnectedEvent::Cause::kLeft) noexcept;
@@ -58,7 +60,7 @@ struct TransportService : Client
      */
     [[nodiscard]] uint64_t GetTick() const noexcept;
 
-    void OnConsume(const void* apData, uint32_t aSize) override;
+    void OnConsume(std::span<const uint8_t> aBytes) override;
     void OnConnected() override;
     void OnDisconnected(EDisconnectReason aReason) override;
     void OnUpdate() override;
@@ -90,7 +92,7 @@ protected:
     // Packet handlers
     void HandleAuthenticationResponse(const AuthenticationResponse& acMessage) noexcept;
     // The host's recipes (NotifyRecipes), learned here.
-    void HandleRecipes(const NotifyMessage& acMessage) noexcept;
+    void HandleRecipes(const NotifyRecipes& acMessage) noexcept;
 
     // The recipes this game learned since it last told the host (RecipesRequest), sent before a message that may name one.
     void SendRecipes() const noexcept;
@@ -102,10 +104,10 @@ private:
     IPlayerBridge& m_playerBridge;
     IFormBridge& m_formBridge;
     IWorldBridge& m_worldBridge;
-    bool m_connected;
+    bool m_connected = false;
     HostNetwork* m_pHostNetwork{nullptr};
     std::vector<std::vector<uint8_t>> m_localInbox;
-    uint32_t m_localPlayerId;
+    uint32_t m_localPlayerId{};
     mutable size_t m_recipesSent{}; // the host has had this many of the book's recipes
     JoinStatus m_joinStatus;
     std::function<JoinOffer()> m_joinOffer;
@@ -114,5 +116,5 @@ private:
     bool m_closingRoute{};                             // Close is ending the host's own in-process route
 
     std::vector<entt::scoped_connection> m_connections;
-    std::function<void(std::unique_ptr<NotifyMessage>&)> m_messageHandlers[kNotifyOpcodeMax];
+    std::array<std::function<void(std::unique_ptr<NotifyMessage>&)>, kNotifyOpcodeMax> m_messageHandlers;
 };

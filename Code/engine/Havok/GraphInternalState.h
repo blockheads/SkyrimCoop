@@ -14,6 +14,6 @@ namespace GraphInternalState
 // The owner's (hkbBehaviorGraph::getInternalState 58372), with its BS nodes' runtime members.
 [[nodiscard]] std::string Take(const BShkbAnimationGraph& acGraph);
 // Onto a copy's graph: deactivated, then setInternalState (58373) on the owner's words. False: not restored.
-[[nodiscard]] bool Give(BShkbAnimationGraph& aGraph, hkEventContext& aContext, const std::string& acState,
+[[nodiscard]] bool Give(const BShkbAnimationGraph& aGraph, hkEventContext& aContext, const std::string& acState,
                         std::span<const uint32_t> aWords);
 } // namespace GraphInternalState

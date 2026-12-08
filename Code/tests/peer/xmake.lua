@@ -6,6 +6,7 @@ target("coop_peer")
     set_languages("cxx23")
     add_files("coop_peer.cpp")
     add_deps("SkyrimEncoding", "Network", "CommonLib")
+    add_includedirs("../../sync") -- core/Versions.h (header only)
     add_packages("glm", "spdlog", "enet6", "snappy")
     if is_plat("linux") then add_syslinks("pthread") end
 target_end()

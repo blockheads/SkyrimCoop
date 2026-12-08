@@ -14,11 +14,11 @@ struct StillBridges : IActorBridge, IPlayerBridge, IFormBridge, IWorldBridge
     std::string Name;
     uint16_t Level = 1;
 
-    uint32_t GetPlayerBaseNpcFormId() const noexcept override
+    [[nodiscard]] uint32_t GetPlayerBaseNpcFormId() const noexcept override
     {
         return 0x7;
     }
-    uint16_t GetPlayerLevel() const noexcept override
+    [[nodiscard]] uint16_t GetPlayerLevel() const noexcept override
     {
         return Level;
     }
@@ -42,49 +42,49 @@ struct StillBridges : IActorBridge, IPlayerBridge, IFormBridge, IWorldBridge
     }
 
     std::map<uint32_t, std::string> FormNames; // a form's own name (an item's), else Name
-    float GetGlobalValue(uint32_t aFormId) const noexcept override
+    [[nodiscard]] float GetGlobalValue(uint32_t  /*aFormId*/) const noexcept override
     {
         return {};
     }
     void SetGlobalValue(uint32_t aFormId, float aValue) noexcept override
     {
     }
-    bool IsWardSpell(uint32_t aFormId) const noexcept override
+    [[nodiscard]] bool IsWardSpell(uint32_t  /*aFormId*/) const noexcept override
     {
         return {};
     }
-    bool IsBoundWeaponSpell(uint32_t aFormId) const noexcept override
+    [[nodiscard]] bool IsBoundWeaponSpell(uint32_t  /*aFormId*/) const noexcept override
     {
         return {};
     }
-    uint8_t GetObjectLockLevel(uint32_t aObjectFormId) const noexcept override
+    [[nodiscard]] uint8_t GetObjectLockLevel(uint32_t  /*aObjectFormId*/) const noexcept override
     {
         return {};
     }
-    bool SetObjectLock(uint32_t aObjectFormId, bool aLocked, uint8_t aLockLevel) noexcept override
+    bool SetObjectLock(uint32_t  /*aObjectFormId*/, bool  /*aLocked*/, uint8_t  /*aLockLevel*/) noexcept override
     {
         return {};
     }
-    uint8_t GetObjectOpenState(uint32_t aObjectFormId) const noexcept override
+    [[nodiscard]] uint8_t GetObjectOpenState(uint32_t  /*aObjectFormId*/) const noexcept override
     {
         return {};
     }
-    bool IsObjectBaseFormType(uint32_t aObjectFormId, uint8_t aFormType) const noexcept override
+    [[nodiscard]] bool IsObjectBaseFormType(uint32_t  /*aObjectFormId*/, uint8_t  /*aFormType*/) const noexcept override
     {
         return {};
     }
-    bool IsLoadDoor(uint32_t aObjectFormId) const noexcept override
+    [[nodiscard]] bool IsLoadDoor(uint32_t  /*aObjectFormId*/) const noexcept override
     {
         return {};
     }
     void ActorDropOrPickUpObject(uint32_t aActorFormId, const Inventory::Entry& aItem) noexcept override
     {
     }
-    bool ActorIsWearingBodyPiece(uint32_t aActorFormId) const noexcept override
+    [[nodiscard]] bool ActorIsWearingBodyPiece(uint32_t  /*aActorFormId*/) const noexcept override
     {
         return {};
     }
-    bool ActorShouldWearBodyPiece(uint32_t aActorFormId) const noexcept override
+    [[nodiscard]] bool ActorShouldWearBodyPiece(uint32_t  /*aActorFormId*/) const noexcept override
     {
         return {};
     }
@@ -92,41 +92,41 @@ struct StillBridges : IActorBridge, IPlayerBridge, IFormBridge, IWorldBridge
     {
     }
 
-    uint32_t GetCurrentWeatherId() const noexcept override
+    [[nodiscard]] uint32_t GetCurrentWeatherId() const noexcept override
     {
         return {};
     }
-    float GetGameTimeHours() const noexcept override
+    [[nodiscard]] float GetGameTimeHours() const noexcept override
     {
         return {};
     }
-    float GetGameTimeScale() const noexcept override
+    [[nodiscard]] float GetGameTimeScale() const noexcept override
     {
         return {};
     }
-    float GetRealFrameSeconds() const noexcept override
+    [[nodiscard]] float GetRealFrameSeconds() const noexcept override
     {
         return 1.f / 60.f;
     }
-    float GetGameYear() const noexcept override
+    [[nodiscard]] float GetGameYear() const noexcept override
     {
         return {};
     }
-    float GetGameMonth() const noexcept override
+    [[nodiscard]] float GetGameMonth() const noexcept override
     {
         return {};
     }
-    float GetGameDay() const noexcept override
+    [[nodiscard]] float GetGameDay() const noexcept override
     {
         return {};
     }
 
     // IActorBridge
-    uint32_t GetCommandingActor(uint32_t aFormId) const noexcept override
+    [[nodiscard]] uint32_t GetCommandingActor(uint32_t  /*aFormId*/) const noexcept override
     {
         return {};
     }
-    bool IsWeaponDrawn(uint32_t aFormId) const noexcept override
+    [[nodiscard]] bool IsWeaponDrawn(uint32_t  /*aFormId*/) const noexcept override
     {
         return {};
     }
@@ -142,15 +142,15 @@ struct StillBridges : IActorBridge, IPlayerBridge, IFormBridge, IWorldBridge
     void PayCrimeGoldToAllFactions(uint32_t aFormId) noexcept override
     {
     }
-    uint32_t GetActiveMagicItemFormId(uint32_t aFormId, uint32_t aSlot) const noexcept override
+    [[nodiscard]] uint32_t GetActiveMagicItemFormId(uint32_t  /*aFormId*/, uint32_t  /*aSlot*/) const noexcept override
     {
         return {};
     }
-    uint32_t GetCombatTargetFormId(uint32_t aFormId) const noexcept override
+    [[nodiscard]] uint32_t GetCombatTargetFormId(uint32_t  /*aFormId*/) const noexcept override
     {
         return {};
     }
-    bool IsActorVampireLord(uint32_t aFormId) const noexcept override
+    [[nodiscard]] bool IsActorVampireLord(uint32_t  /*aFormId*/) const noexcept override
     {
         return {};
     }
@@ -160,7 +160,7 @@ struct StillBridges : IActorBridge, IPlayerBridge, IFormBridge, IWorldBridge
     void ActorFixVampireLordModel(uint32_t aFormId) noexcept override
     {
     }
-    Tints GetActorFaceTints(uint32_t aFormId) const noexcept override
+    [[nodiscard]] Tints GetActorFaceTints(uint32_t  /*aFormId*/) const noexcept override
     {
         return {};
     }

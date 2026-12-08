@@ -10,6 +10,7 @@
 #include <string_view>
 #include <unordered_set>
 #include <vector>
+#include <utility>
 
 // Which engine events are this game's own player's (WorldEvents' hook on SendEvent, 104800), and the quests a guest's
 // own scripts started (PlayerNatives), with no engine (docs/design/world-state-sync.md, "A guest's own quests";
@@ -50,9 +51,9 @@ template <class TIsOwnQuest, class TRegisteredBy>
 {
     if (acEvent.FromScriptExtender || SameName(acEvent.Event, "OnPlayerLoadGame") || IsAboutPlayer(acEvent.Handle))
         return true;
-    if (const uint32_t cQuest = QuestOf(acEvent.Handle); cQuest && aIsOwnQuest(cQuest))
+    if (const uint32_t cQuest = QuestOf(acEvent.Handle); cQuest && std::forward<TIsOwnQuest>(aIsOwnQuest)(cQuest))
         return true;
-    return !acEvent.Event.empty() && aRegisteredBy(acEvent.Handle, acEvent.Event) == kThisPlayer;
+    return !acEvent.Event.empty() && std::forward<TRegisteredBy>(aRegisteredBy)(acEvent.Handle, acEvent.Event) == kThisPlayer;
 }
 
 enum class Delivery : uint8_t
@@ -69,8 +70,8 @@ template <class TIsOwn>
 [[nodiscard]] Delivery Deliver(bool aIsGuest, bool aInSession, bool aFromNative, TIsOwn&& aIsOwn)
 {
     if (!aIsGuest)
-        return aInSession && !aFromNative && aIsOwn() ? Delivery::kAsThisPlayer : Delivery::kRun;
-    return aIsOwn() ? Delivery::kAsThisPlayer : Delivery::kDrop;
+        return aInSession && !aFromNative && std::forward<TIsOwn>(aIsOwn)() ? Delivery::kAsThisPlayer : Delivery::kRun;
+    return std::forward<TIsOwn>(aIsOwn)() ? Delivery::kAsThisPlayer : Delivery::kDrop;
 }
 
 // The quests this guest's own scripts started (form ids). Its lock is a leaf: WorldEvents reads it with engine locks

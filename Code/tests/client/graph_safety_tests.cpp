@@ -1,6 +1,7 @@
 #include <catch2/catch.hpp>
 
 #include <animation/GraphReference.h>
+#include <NoCopyMove.h>
 
 TEST_CASE("An acquired graph reference is released on every exit after its lock", "[graph-safety]")
 {
@@ -28,7 +29,9 @@ TEST_CASE("An acquired graph reference is released on every exit after its lock"
             bool& Held;
             explicit Lock(bool& aHeld) : Held(aHeld) { Held = true; }
             ~Lock() { Held = false; }
-        } lock(locked);
+            NO_COPY_MOVE(Lock);
+        };
+        const Lock lock(locked);
         return cWorkSucceeds;
     });
     CHECK(cResult == (cFound && cHasGraph && cWorkSucceeds));

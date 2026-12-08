@@ -3,6 +3,7 @@
 #include <join/IJoinBridge.h>
 
 #include <core/TaskQueue.h>
+#include <NoCopyMove.h>
 
 #include <filesystem>
 #include <memory>
@@ -17,11 +18,12 @@ public:
 
     JoinBridge() noexcept;
     ~JoinBridge() noexcept override;
+    NO_COPY_MOVE(JoinBridge);
 
     bool BeginCharacterCreation() noexcept override;
     void CancelCharacterCreation() noexcept override;
     Creation PollCharacterCreation() noexcept override;
-    bool IsAtMainMenu() const noexcept override;
+    [[nodiscard]] bool IsAtMainMenu() const noexcept override;
     void ReturnToMainMenu() noexcept override;
     std::string PlayerId() noexcept override;
 
@@ -45,9 +47,9 @@ public:
     [[nodiscard]] uint32_t CurrentCharacter() const noexcept override;
     void LimitSaveList(SaveList::Limit aLimit) noexcept override;
 
-    PlayerRecord ReadPlayer() const noexcept override;
+    [[nodiscard]] PlayerRecord ReadPlayer() const noexcept override;
     void ApplyPlayer(const PlayerRecord& acRecord) noexcept override;
-    PlayerKnowledge ReadKnowledge() const noexcept override;
+    [[nodiscard]] PlayerKnowledge ReadKnowledge() const noexcept override;
     void ApplyKnowledge(const PlayerKnowledge& acKnowledge) noexcept override;
     bool PlaceBesideHost() noexcept override;
 
