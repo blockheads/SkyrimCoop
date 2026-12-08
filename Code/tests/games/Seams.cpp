@@ -41,7 +41,6 @@
 #include <animation/ActorStateRules.h>
 #include <core/CopyRecords.h>
 #include <core/CopyRecordsService.h>
-#include <actorstate/PerkService.h>
 #include <magic/EffectVisualsService.h>
 #include <characters/CharacterService.h>
 #include <combat/CombatService.h>

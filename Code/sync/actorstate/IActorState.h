@@ -3,8 +3,6 @@
 #include <NoCopyMove.h>
 
 #include <Structs/ActorValues.h>
-#include <Structs/Factions.h>
-#include <Structs/Perks.h>
 #include <core/ActorProof.h>
 #include <array>
 #include <cstdint>
@@ -61,8 +59,6 @@ struct IActorState
     virtual void ForceActorValue(uint32_t aFormId, int32_t aForceMode, uint32_t aIndex, float aValue) noexcept = 0;
     [[nodiscard]] virtual uint32_t GetActorValueCount() const noexcept = 0;
     virtual void SetActorValues(const CopyActor& acCopy, const ActorValues& acValues) noexcept = 0;
-    [[nodiscard]] virtual Factions GetActorFactions(uint32_t aFormId) const noexcept = 0;
-    virtual void SetActorFactions(const CopyActor& acCopy, const Factions& acFactions) noexcept = 0;
     [[nodiscard]] virtual ActorStateFields GetActorStateFields(uint32_t aFormId) const noexcept = 0;
     // A copy: its flags as given (the caller masks them, ActorStateRules).
     virtual void SetCopyActorStateFlags(const CopyActor& acCopy, uint32_t aFlags1, uint32_t aFlags2) noexcept = 0;
@@ -72,7 +68,5 @@ struct IActorState
     virtual bool SetCopyAlpha(const CopyActor& acCopy, float aAlpha) noexcept = 0;
     // One of this game's own actors, as its AI runs it.
     [[nodiscard]] virtual ActorAiFields GetActorAiFields(uint32_t aFormId) const noexcept = 0;
-    [[nodiscard]] virtual Perks GetPlayerPerks() const noexcept = 0;
-    virtual void SetCopyPerks(const CopyActor& acCopy, const Perks& acPerks) noexcept = 0;
     virtual void SetCopyAiFields(const CopyActor& acCopy, const ActorAiFields& acFields) noexcept = 0;
 };

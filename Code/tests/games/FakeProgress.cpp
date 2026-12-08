@@ -181,25 +181,6 @@ void FakeEngine::SetsFaction(uint32_t aActor, uint32_t aFaction, int32_t aRank, 
     RunScript(call, aCause, aStory, BodyQuests.contains(aQuest));
 }
 
-Perks FakeEngine::GetPlayerPerks() const noexcept
-{
-    Perks perks{Player.Perks};
-    if (const auto it = AddedSpells.find(kPlayer); it != AddedSpells.end())
-        for (const uint32_t cSpell : it->second)
-            if (const auto cId = ToSession(cSpell))
-                perks.Spells.push_back(*cId);
-    return perks;
-}
-
-void FakeEngine::SetCopyPerks(const CopyActor& acCopy, const Perks& acPerks) noexcept
-{
-    ActorPerks[acCopy.FormId()] = acPerks.Ranks;
-    auto& spells = AddedSpells[acCopy.FormId()];
-    spells.clear();
-    for (const GameId& cId : acPerks.Spells)
-        spells.insert(ToGame(cId));
-}
-
 void FakeEngine::AddsSpell(uint32_t aActor, uint32_t aSpell, bool aAdded, uint32_t aCause, bool aStory, uint32_t aQuest)
 {
     RunScript({.Class = "Actor", .Function = aAdded ? "AddSpell" : "RemoveSpell", .Self = LocalForm{aActor}, .Arguments = {LocalForm{aSpell}}},

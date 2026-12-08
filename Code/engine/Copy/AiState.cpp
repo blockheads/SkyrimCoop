@@ -1,6 +1,7 @@
 // A copy's AI state: its owner's, where the engine asks an object, not a field (docs/design/copy-contract.md, "AI
 // state"; the fields are written by IActorBridge::SetCopyAiFields), and no package or fight of its own.
 #include <Actor.h>
+#include <copy/AiState.h>
 #include <AI/AIProcess.h>
 #include <Forms/TESQuest.h>
 #include <Forms/TESPackage.h>
@@ -70,13 +71,18 @@ __declspec(noinline) bool KeepCopyPackage(Actor* apActor)
     const TESPackage* pPackage = pProcess ? pProcess->currentPackage.package : nullptr;
     const uint32_t cOwnerPackageId = ExtensionOf(*apActor)->OwnerPackageId;
     auto* pOwnerPackage = cOwnerPackageId ? Cast<TESPackage>(TESForm::GetById(cOwnerPackageId)) : nullptr;
-    if (pProcess && pOwnerPackage)
+    const bool cRunsDoNothing = pPackage && pPackage->packType == TESPackage::kDoNothing;
+    switch (CopyAi::NextPackage(pProcess, pOwnerPackage, pPackage == pOwnerPackage, cRunsDoNothing, cRunsDoNothing && apActor->GetCurrentPackage()))
     {
-        if (pPackage != pOwnerPackage)
-            apActor->PutOwnerPackage(pOwnerPackage);
-    }
-    else if (pProcess && (!(pPackage && pPackage->packType == TESPackage::kDoNothing) || apActor->GetCurrentPackage()))
+    case CopyAi::PackageStep::PutOwners:
+        apActor->PutOwnerPackage(pOwnerPackage);
+        break;
+    case CopyAi::PackageStep::DoNothing:
         ActorStateCalls::InitiateDoNothingPackage(*apActor);
+        break;
+    case CopyAi::PackageStep::Keep:
+        break;
+    }
     return false;
 }
 

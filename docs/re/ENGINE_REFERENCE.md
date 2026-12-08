@@ -120,7 +120,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 36581 | `0x659ea0` | `Main::sub_36581` | meh | hook → `UpdatePlayer` | `Real (Detour)` | [LiveMenuHooks.cpp:144](../../Code/engine/Interface/LiveMenuHooks.cpp#L144) |  |
 | 37198 | `0x672b90` | `Actor::AddDeathItems` | CL meh | hook → `AddDeathItems` | `Real (OnCopy)` | [Items.cpp:19](../../Code/engine/Copy/Items.cpp#L19) |  |
 | 37200 | `0x672e30` | `Actor::SetDialogueWithPlayer` | meh | hook → `SetDialogueWithPlayer` | `Real (Detour)` | [DialogueBridge.cpp:158](../../Code/engine/Bridges/DialogueBridge.cpp#L158) |  |
-| 37247 | `0x674b70` | `Actor::GetCurrentScene` | meh | hook → `GetCurrentScene` | `Real (OnCopy)` | [AiState.cpp:26](../../Code/engine/Copy/AiState.cpp#L26) |  |
+| 37247 | `0x674b70` | `Actor::GetCurrentScene` | meh | hook → `GetCurrentScene` | `Real (OnCopy)` | [AiState.cpp:27](../../Code/engine/Copy/AiState.cpp#L27) |  |
 | 37313 | `0x677370` | `Actor::WarpTo_37313` | IDA meh | hook → `ForceState` | `Real (Detour)` | [Movement.cpp:68](../../Code/engine/ActorHooks/Movement.cpp#L68) |  |
 | 37320 | `0x677c90` | `Actor::DropHeldItemsOnDeath` | IDA | hook → `DropHeldItemsOnDeath` | `Real (Detour)` | [Item.cpp:183](../../Code/engine/ActorHooks/Item.cpp#L183) |  |
 | 37321 | `0x678560` | `Actor::Resurrect` | IDA meh | hook → `Resurrect` | `Real (Detour)` | [ActorValueEvents.cpp:40](../../Code/engine/ActorValueEvents.cpp#L40) |  |
@@ -135,7 +135,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 37356 | `0x67c380` | `Actor::ApplyMovement` | IDA meh | hook → `ApplyMovement` | `Real (OnCopy)` | [Movement.cpp:43](../../Code/engine/Copy/Movement.cpp#L43) |  |
 | 37379 | `0x67ea20` | `Actor::GetCrimeGoldValue` | meh | hook → `GetCrimeGold` | `Real (Detour)` | [CrimeBridge.cpp:400](../../Code/engine/Bridges/CrimeBridge.cpp#L400) |  |
 | 37381 | `0x67eab0` | `Character::SetCrimeFaction` | meh | hook → `SetCrimeFaction` | `Real (Detour)` | [FactionEvents.cpp:62](../../Code/engine/FactionEvents.cpp#L62) |  |
-| 37399 | `0x67f680` | `Actor::GetCurrentPackage` | IDA meh | hook → `GetCurrentPackage` | `Real (OnCopy)` | [AiState.cpp:39](../../Code/engine/Copy/AiState.cpp#L39) |  |
+| 37399 | `0x67f680` | `Actor::GetCurrentPackage` | IDA meh | hook → `GetCurrentPackage` | `Real (OnCopy)` | [AiState.cpp:40](../../Code/engine/Copy/AiState.cpp#L40) |  |
 | 37422 | `0x681de0` | `Actor::StealAlarm` | IDA CL meh | hook → `Steal` | `Real (Detour)` | [CrimeBridge.cpp:215](../../Code/engine/Bridges/CrimeBridge.cpp#L215) |  |
 | 37423 | `0x6827e0` | `Actor__PickpocketAlarm` | IDA meh | hook → `Pickpocket` | `Real (Detour)` | [CrimeBridge.cpp:253](../../Code/engine/Bridges/CrimeBridge.cpp#L253) |  |
 | 37425 | `0x682ed0` | `Character::sub_37425` | meh | hook → `Assault` | `Real (Detour)` | [CrimeBridge.cpp:276](../../Code/engine/Bridges/CrimeBridge.cpp#L276) |  |
@@ -153,7 +153,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 37541 | `0x68cc00` | `Actor::UpdateInDialogue` | IDA meh | hook → `UpdateInDialogue` | `Real (Detour)` | [Speech.cpp:35](../../Code/engine/ActorHooks/Speech.cpp#L35) |  |
 | 37542 | `0x68d490` | `Actor::SpeakSound` | IDA PL meh | hook → `SpeakSound` | `Real (OnOwned)` | [Speech.cpp:18](../../Code/engine/ActorHooks/Speech.cpp#L18) |  |
 | 37542 | `0x68d490` | `Actor::SpeakSound` | IDA PL meh | hook → `SpeakSound` | `Real (OnCopy)` | [Speech.cpp:28](../../Code/engine/Copy/Speech.cpp#L28) |  |
-| 37570 | `0x691590` | `Actor::PutCreatedPackage` | meh | hook → `PutCreatedPackage` | `Real (OnCopy)` | [AiState.cpp:112](../../Code/engine/Copy/AiState.cpp#L112) |  |
+| 37570 | `0x691590` | `Actor::PutCreatedPackage` | meh | hook → `PutCreatedPackage` | `Real (OnCopy)` | [AiState.cpp:118](../../Code/engine/Copy/AiState.cpp#L118) |  |
 | 37570 | `0x691590` | `Actor::PutCreatedPackage` | meh | hook → `PutCreatedPackage` | `Real (OnOwned)` | [References.cpp:62](../../Code/engine/References.cpp#L62) |  |
 | 37615 | `0x6939e0` | `Actor::SetCriticalStage` | meh | hook → `SetCriticalStage` | `Real (Detour)` | [CriticalStage.cpp:53](../../Code/engine/CriticalStage.cpp#L53) |  |
 | 37666 | `0x69ca50` | `Actor::GetFactionReaction` | CL meh | hook → `GetFactionReaction` | `Real (Detour)` | [PartyAggro.cpp:257](../../Code/engine/Combat/PartyAggro.cpp#L257) |  |
@@ -181,7 +181,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 38465 | `0x6c5030` | `ActorValueOwner::SetBaseActorValue` | meh | hook → `SetBase` | `Real (Detour)` | [FollowerTargets.cpp:67](../../Code/engine/AI/FollowerTargets.cpp#L67) |  |
 | 38470 | `0x6c54c0` | `Actor::SendActorValueUpdate` | meh | hook → `Update` | `Real (Detour)` | [ActorValueEvents.cpp:29](../../Code/engine/ActorValueEvents.cpp#L29) |  |
 | 38505 | `0x6c6f50` | `?` | - | hook → `SoulSink` | `Real (Detour)` | [DragonSouls.cpp:19](../../Code/engine/DragonSouls.cpp#L19) | **undocumented** |
-| 38561 | `0x6c93b0` | `Actor::StartCombat` | IDA CL meh | hook → `StartCombat` | `Real (OnCopy)` | [AiState.cpp:51](../../Code/engine/Copy/AiState.cpp#L51) |  |
+| 38561 | `0x6c93b0` | `Actor::StartCombat` | IDA CL meh | hook → `StartCombat` | `Real (OnCopy)` | [AiState.cpp:52](../../Code/engine/Copy/AiState.cpp#L52) |  |
 | 38565 | `0x6c98f0` | `Actor::UpdateCombat` | IDA meh | hook → `UpdateCombat` | `Real (OnCopy)` | [CombatGroups.cpp:165](../../Code/engine/Copy/CombatGroups.cpp#L165) |  |
 | 38566 | `0x6c9b20` | `Actor::StopCombat` | meh | hook → `StopCombat` | `Real (OnCopy)` | [CombatGroups.cpp:116](../../Code/engine/Copy/CombatGroups.cpp#L116) |  |
 | 38586 | `0x6ca640` | `TESObjectREFR__ProcessHit` | IDA PL meh | hook → `ProcessHit` | `Real (Detour)` | [WorldHits.cpp:27](../../Code/engine/Combat/WorldHits.cpp#L27) |  |
@@ -205,8 +205,8 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 38935 | `0x6df550` | `?` | - | hook → `UnEquipShout` | `Real (OnCopy)` | [Equipment.cpp:77](../../Code/engine/Copy/Equipment.cpp#L77) | **undocumented** |
 | 38935 | `0x6df550` | `?` | - | hook → `UnEquipShout` | `Real (OnOwned)` | [EquipManager.cpp:282](../../Code/engine/EquipManager.cpp#L282) | **undocumented** |
 | 38949 | `0x6dfbc0` | `?` | - | hook → `PerformAction` | `Real (Detour)` | [Animation.cpp:51](../../Code/engine/Animation.cpp#L51) | **undocumented** |
-| 38959 | `0x6e0420` | `?` | - | hook → `InitFromPackage` | `Real (OnCopy)` | [AiState.cpp:91](../../Code/engine/Copy/AiState.cpp#L91) | **undocumented** |
-| 39114 | `0x6e8240` | `?` | - | hook → `CheckForNewPackage` | `Real (OnCopy)` | [AiState.cpp:84](../../Code/engine/Copy/AiState.cpp#L84) | **undocumented** |
+| 38959 | `0x6e0420` | `?` | - | hook → `InitFromPackage` | `Real (OnCopy)` | [AiState.cpp:97](../../Code/engine/Copy/AiState.cpp#L97) | **undocumented** |
+| 39114 | `0x6e8240` | `?` | - | hook → `CheckForNewPackage` | `Real (OnCopy)` | [AiState.cpp:90](../../Code/engine/Copy/AiState.cpp#L90) | **undocumented** |
 | 39465 | `0x6fe710` | `ActorProcess::SetDialogueHeadtrackSlot` | IDA meh | hook → `SetDialogueHeadtrack` | `Real (Detour)` | [DialogueBridge.cpp:193](../../Code/engine/Bridges/DialogueBridge.cpp#L193) |  |
 | 39515 | `0x6ff550` | `?` | - | hook → `ProcessKnowledge` | `Real (Detour)` | [CrimeBridge.cpp:320](../../Code/engine/Bridges/CrimeBridge.cpp#L320) | **undocumented** |
 | 39557 | `0x701320` | `AIProcess__SetPendingCrime` | IDA | hook → `SetPendingCrime` | `Real (Detour)` | [CrimeBridge.cpp:334](../../Code/engine/Bridges/CrimeBridge.cpp#L334) |  |
@@ -947,8 +947,8 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 35086 | `0x5e7630` | `ValueModifierEffect::Func32_35086` | meh | hook → `ApplyActorEffect` | `Real (OnCopy)` | [Values.cpp:15](../../Code/engine/Copy/Values.cpp#L15) |  |
 | 37198 | `0x672b90` | `Actor::AddDeathItems` | CL meh | hook → `AddDeathItems` | `Real (OnCopy)` | [Items.cpp:19](../../Code/engine/Copy/Items.cpp#L19) |  |
 | 37227 | `0x673f30` | `Character::CalculateEssentialProtected` | IDA meh | call | `s_calculateEssentialProtected` | [Movement.cpp:146](../../Code/engine/Copy/Movement.cpp#L146) |  |
-| 37247 | `0x674b70` | `Actor::GetCurrentScene` | meh | hook → `GetCurrentScene` | `Real (OnCopy)` | [AiState.cpp:26](../../Code/engine/Copy/AiState.cpp#L26) |  |
-| 37247 | `0x674b70` | `Actor::GetCurrentScene` | meh | call | `s_getCurrentScene` | [AiState.cpp:139](../../Code/engine/Copy/AiState.cpp#L139) |  |
+| 37247 | `0x674b70` | `Actor::GetCurrentScene` | meh | hook → `GetCurrentScene` | `Real (OnCopy)` | [AiState.cpp:27](../../Code/engine/Copy/AiState.cpp#L27) |  |
+| 37247 | `0x674b70` | `Actor::GetCurrentScene` | meh | call | `s_getCurrentScene` | [AiState.cpp:145](../../Code/engine/Copy/AiState.cpp#L145) |  |
 | 37273 | `0x675600` | `Actor::UpdateCombatSearchState` | IDA meh | call | `s_updateSearchState` | [CombatGroups.cpp:171](../../Code/engine/Copy/CombatGroups.cpp#L171) |  |
 | 37322 | `0x678950` | `Actor::ResetInventory` | meh | hook → `ResetInventory` | `Real (OnCopy)` | [Items.cpp:11](../../Code/engine/Copy/Items.cpp#L11) |  |
 | 37335 | `0x6797c0` | `Actor::DoDamage` | IDA CL meh | hook → `DoDamage` | `Real (OnCopy)` | [Hits.cpp:49](../../Code/engine/Copy/Hits.cpp#L49) |  |
@@ -956,9 +956,9 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 37347 | `0x679d50` | `Character::UpdateAI` | IDA PL meh | hook → `UpdateAI` | `Real (OnCopy)` | [Movement.cpp:113](../../Code/engine/Copy/Movement.cpp#L113) |  |
 | 37352 | `0x67bf60` | `Character::UpdateCellAttachment` | IDA meh | call | `s_updateCellAttachment` | [Movement.cpp:142](../../Code/engine/Copy/Movement.cpp#L142) |  |
 | 37356 | `0x67c380` | `Actor::ApplyMovement` | IDA meh | hook → `ApplyMovement` | `Real (OnCopy)` | [Movement.cpp:43](../../Code/engine/Copy/Movement.cpp#L43) |  |
-| 37399 | `0x67f680` | `Actor::GetCurrentPackage` | IDA meh | hook → `GetCurrentPackage` | `Real (OnCopy)` | [AiState.cpp:39](../../Code/engine/Copy/AiState.cpp#L39) |  |
+| 37399 | `0x67f680` | `Actor::GetCurrentPackage` | IDA meh | hook → `GetCurrentPackage` | `Real (OnCopy)` | [AiState.cpp:40](../../Code/engine/Copy/AiState.cpp#L40) |  |
 | 37542 | `0x68d490` | `Actor::SpeakSound` | IDA PL meh | hook → `SpeakSound` | `Real (OnCopy)` | [Speech.cpp:28](../../Code/engine/Copy/Speech.cpp#L28) |  |
-| 37570 | `0x691590` | `Actor::PutCreatedPackage` | meh | hook → `PutCreatedPackage` | `Real (OnCopy)` | [AiState.cpp:112](../../Code/engine/Copy/AiState.cpp#L112) |  |
+| 37570 | `0x691590` | `Actor::PutCreatedPackage` | meh | hook → `PutCreatedPackage` | `Real (OnCopy)` | [AiState.cpp:118](../../Code/engine/Copy/AiState.cpp#L118) |  |
 | 37612 | `0x693200` | `Actor::SetLifeState` | IDA CL | call | `s_setLifeState` | [Movement.cpp:94](../../Code/engine/Copy/Movement.cpp#L94) |  |
 | 37710 | `0x69fc00` | `Character::sub_37710` | meh | hook → `Stagger` | `Real (OnCopy)` | [Hits.cpp:70](../../Code/engine/Copy/Hits.cpp#L70) |  |
 | 37710 | `0x69fc00` | `Character::sub_37710` | meh | hook → `StaggerBy` | `Real (CopyCause)` | [Hits.cpp:81](../../Code/engine/Copy/Hits.cpp#L81) |  |
@@ -968,7 +968,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 37996 | `0x6b1ab0` | `BSTEventSink_BSTransformDeltaEvent_::Handle` | IDA meh | hook → `TransformDelta` | `Real (Detour)` | [Movement.cpp:125](../../Code/engine/Copy/Movement.cpp#L125) |  |
 | 38009 | `0x6b3f20` | `Actor::ProcessTracking` | IDA meh | hook → `ProcessTracking` | `Real (OnCopy)` | [HeadTracking.cpp:36](../../Code/engine/Copy/HeadTracking.cpp#L36) |  |
 | 38459 | `0x6c48b0` | `Actor::RegenerateActorValue` | IDA | hook → `RegenerateActorValue` | `Real (OnCopy)` | [Values.cpp:26](../../Code/engine/Copy/Values.cpp#L26) |  |
-| 38561 | `0x6c93b0` | `Actor::StartCombat` | IDA CL meh | hook → `StartCombat` | `Real (OnCopy)` | [AiState.cpp:51](../../Code/engine/Copy/AiState.cpp#L51) |  |
+| 38561 | `0x6c93b0` | `Actor::StartCombat` | IDA CL meh | hook → `StartCombat` | `Real (OnCopy)` | [AiState.cpp:52](../../Code/engine/Copy/AiState.cpp#L52) |  |
 | 38565 | `0x6c98f0` | `Actor::UpdateCombat` | IDA meh | hook → `UpdateCombat` | `Real (OnCopy)` | [CombatGroups.cpp:165](../../Code/engine/Copy/CombatGroups.cpp#L165) |  |
 | 38566 | `0x6c9b20` | `Actor::StopCombat` | meh | call | `s_stopCombat` | [CombatGroups.cpp:99](../../Code/engine/Copy/CombatGroups.cpp#L99) |  |
 | 38566 | `0x6c9b20` | `Actor::StopCombat` | meh | hook → `StopCombat` | `Real (OnCopy)` | [CombatGroups.cpp:116](../../Code/engine/Copy/CombatGroups.cpp#L116) |  |
@@ -979,8 +979,8 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 38933 | `0x6df010` | `?` | - | hook → `UnEquipSpell` | `Real (OnCopy)` | [Equipment.cpp:58](../../Code/engine/Copy/Equipment.cpp#L58) | **undocumented** |
 | 38934 | `0x6df300` | `?` | - | hook → `UnEquip` | `Real (OnCopy)` | [Equipment.cpp:31](../../Code/engine/Copy/Equipment.cpp#L31) | **undocumented** |
 | 38935 | `0x6df550` | `?` | - | hook → `UnEquipShout` | `Real (OnCopy)` | [Equipment.cpp:77](../../Code/engine/Copy/Equipment.cpp#L77) | **undocumented** |
-| 38959 | `0x6e0420` | `?` | - | hook → `InitFromPackage` | `Real (OnCopy)` | [AiState.cpp:91](../../Code/engine/Copy/AiState.cpp#L91) | **undocumented** |
-| 39114 | `0x6e8240` | `?` | - | hook → `CheckForNewPackage` | `Real (OnCopy)` | [AiState.cpp:84](../../Code/engine/Copy/AiState.cpp#L84) | **undocumented** |
+| 38959 | `0x6e0420` | `?` | - | hook → `InitFromPackage` | `Real (OnCopy)` | [AiState.cpp:97](../../Code/engine/Copy/AiState.cpp#L97) | **undocumented** |
+| 39114 | `0x6e8240` | `?` | - | hook → `CheckForNewPackage` | `Real (OnCopy)` | [AiState.cpp:90](../../Code/engine/Copy/AiState.cpp#L90) | **undocumented** |
 | 39373 | `0x6f6070` | `AIProcess::GetLipData` | IDA | call | `s_getLipData` | [Movement.cpp:148](../../Code/engine/Copy/Movement.cpp#L148) |  |
 | 39377 | `0x6f6240` | `AIProcess::UpdateLipSyncGraph` | IDA | call | `s_updateLipSyncGraph` | [Movement.cpp:150](../../Code/engine/Copy/Movement.cpp#L150) |  |
 | 39643 | `0x70abf0` | `DialogueResponse::Process` | IDA | hook → `ProcessResponse` | `Real (OnCopy)` | [Speech.cpp:17](../../Code/engine/Copy/Speech.cpp#L17) |  |

@@ -121,7 +121,7 @@ TEST_CASE("An owner's versions go on from the last owner's", "[records][copy-rec
 TEST_CASE("An announcement carries every kind read, under its first version", "[records][copy-records]")
 {
     Game game;
-    const RecordParts cParts = game.Records.ReadAll(5, 0x14);
+    const RecordParts cParts = game.Records.ReadAll(5, 0x14, true);
     REQUIRE(cParts.Parts.size() == 1);
     CHECK(cParts.Parts[0] == Part(1, std::string(1, char(0x14))));
     CHECK(game.Sent.empty()); // the announcement carries it

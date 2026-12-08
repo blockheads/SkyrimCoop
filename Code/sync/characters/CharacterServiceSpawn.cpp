@@ -426,8 +426,6 @@ std::optional<AnnounceCharacterRequest> CharacterService::BuildAnnouncement(cons
     message.Position = cState.Position;
     message.Rotation = cState.Rotation;
     message.CurrentActorData = cState.Data;
-    if (formIdComponent.Id == 0x14)
-        message.PerksContent = m_actorBridge.GetPlayerPerks();
     message.LatestAction = cState.LatestAction;
     message.GraphState = cState.GraphState;
     if (const auto* pEffects = m_world.ctx().find<EffectVisualsService>())
@@ -501,7 +499,7 @@ void CharacterService::AnnounceCharacter(const entt::entity aEntity) const noexc
     m_world.emplace_or_replace<LocalComponent>(aEntity, message->SessionId);
     if (auto* pRecords = m_world.ctx().find<CopyRecords>())
     {
-        message->Record = pRecords->ReadAll(message->SessionId, cFormId);
+        message->Record = pRecords->ReadAll(message->SessionId, cFormId, cIsPlayer);
         pRecords->OnSessionId(message->SessionId);
     }
     // Its actions from here on follow the graph state just sent.
