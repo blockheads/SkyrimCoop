@@ -218,6 +218,13 @@ each file: Hooks::Install<Equip>();   a Hook runs Skyrim's own as Real(apThis, a
   and `WorldHits`' guard ask it for their rows; the owned DoDamage only tells and applies.
 - `scripts/check_copy_flag.py` counts the reads outside `Hooks/Sides.cpp`: 94 after the prototype (Detection,
   `ActorHooks/Combat.cpp`, `EquipManager.cpp`, Stagger).
+- Every hook installed by an Address Library ID is now a struct (the hook conversion, 2026-12-08): `HOOK_ID` is
+  gone, `Hooks::TrampolineOf` is left only for `Hooks::Chain` (CrimeBridge) and the harness's `Hooks::HookNow`
+  (`scripts/lint.py`, `loose_trampoline`). `Copy/` holds the copy's side of animation, AI state, combat groups,
+  head tracking, items, magic, movement and speech too. A hook calling its original from outside goes through one
+  named `Plain`. Left reading the flag in a hook: those whose first argument may be any reference or whose actor is
+  not an argument while both sides act (19787-19790, 20123, 25616, 34144, 44108, 52626, 58291/58292, 63050, 63092);
+  62 reads in all.
 
 #### Superseded 2026-12-08: a hook asks, the actor's side answers (the overload form)
 

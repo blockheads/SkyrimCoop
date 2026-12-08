@@ -68,7 +68,7 @@ keeps catching it, so the fast suite grows into the one that matters.
 - **Test code never widens production interfaces.** No harness methods on the bridges, services or engine structs; the harness reads engine state through its own `harness/TestHarness/EngineCalls`, and production code calls the harness only through the gated entry points.
 - **Engine access goes through typed structs** in `Code/engine/` with `static_assert`ed offsets, checked against CommonLibSSE-NG and IDA. No raw byte offsets in services, bridges or the harness.
 - **Each engine function is typed once,** `ENGINE_SIGNATURE` in `Code/engine/Functions/`. It is called through
-  `ENGINE_FUNCTION` and hooked through `Hooks::TrampolineOf<id>` with `HOOK_ID`, and the compiler checks both against
+  `ENGINE_FUNCTION` and hooked through a hook struct (`Hooks/Sides.h`, `Hooks::Install`), and the compiler checks both against
   that signature (`docs/re/systems/engine-functions.md`; `scripts/check_re.py` checks the table).
 - **Before reversing anything, search GitHub/Nexus** for an SKSE mod that already does it, and add good ones to `scripts/re/fetch_references.sh`.
 - **When adding or touching a hook,** check its signature against the community name and the disassembly (three inherited upstream hooks were silently wrong).

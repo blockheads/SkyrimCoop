@@ -36,6 +36,7 @@ RULE_TEXT = {
     "hand_scoped": "a thread-local set and put back by hand (ScopedSet)",
     "anonymous_reopened": "an anonymous namespace closed and opened again with nothing between that must be outside "
                           "(merge them)",
+    "loose_trampoline": "a hook by trampoline variable: a hook struct (Hooks/Sides.h, Hooks::Install) instead",
 }
 
 
@@ -202,13 +203,32 @@ def anonymous_reopened(text):
     return found
 
 
+# A hook is a struct (Hooks/Sides.h); a trampoline variable is left only where the struct form has none: a hook chained
+# under another (Hooks::Chain) or one the harness puts in while the game runs (Hooks::HookNow).
+LOOSE_TRAMPOLINE = re.compile(r"\bHooks::TrampolineOf<|\bHOOK_ID(?:_IMMEDIATE)?\(")
+TRAMPOLINE_LEFTOVERS = {
+    "Code/engine/Hooks/FunctionHook.h", "Code/engine/Hooks/Sides.h",
+    "Code/engine/Bridges/CrimeBridge.cpp",  # Chain under PartyAggro's 37534 and 37667
+    "Code/harness/TestHarness/ActivateWatch.cpp", "Code/harness/TestHarness/AnimationTrace.cpp",
+    "Code/harness/TestHarness/ClipLoads.cpp", "Code/harness/TestHarness/GraphStreamCheck.cpp",
+    "Code/harness/TestHarness/SwingWatch.cpp",  # HookNow or Chain, on a harness command
+}
+
+
+def loose_trampolines(path, text):
+    if path in TRAMPOLINE_LEFTOVERS:
+        return []
+    return [line_of(text, match.start()) for match in LOOSE_TRAMPOLINE.finditer(text)]
+
+
 def layout(path):
-    """The text rule: anonymous namespaces merged."""
+    """The text rules: anonymous namespaces merged, hooks as structs."""
     try:
         text = blank_text((ROOT / path).read_text(errors="replace"))
     except OSError:
         return [f"{path}: could not be read"]
-    return [f"{path}:{line}: {RULE_TEXT['anonymous_reopened']} [anonymous_reopened]" for line in anonymous_reopened(text)]
+    return [f"{path}:{line}: {RULE_TEXT['anonymous_reopened']} [anonymous_reopened]" for line in anonymous_reopened(text)] + \
+        [f"{path}:{line}: {RULE_TEXT['loose_trampoline']} [loose_trampoline]" for line in loose_trampolines(path, text)]
 
 
 # --fix: the layout rule's rewrite, only where the right text is unambiguous; anything else stays a finding.

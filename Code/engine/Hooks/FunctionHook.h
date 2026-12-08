@@ -123,7 +123,7 @@ namespace Hooks
         static constexpr uint32_t kId = Id;
     };
 
-    // Points aTrampoline at its engine function, for a hook added later (HOOK) or a chained one.
+    // Points aTrampoline at its engine function: a hook struct's Real (Hooks/Sides.h) or a chained one.
     template<uint32_t Id, uint32_t TrampolineId>
     void Resolve(TrampolineOf<TrampolineId>& aTrampoline) noexcept
     {
@@ -131,22 +131,7 @@ namespace Hooks
         *aTrampoline.Slot() = Engine::Function<Id>{}.Get();
     }
 
-    // A trampoline several IDs of one signature share (a helper runs either): typed by the ID it is hooked under.
-    template<uint32_t Id>
-    void Resolve(Trampoline<Engine::SignatureOf<Id>>& aTrampoline) noexcept
-    {
-        *aTrampoline.Slot() = Engine::Function<Id>{}.Get();
-    }
-
-    template<uint32_t Id, class THook>
-    void Hook(Trampoline<Engine::SignatureOf<Id>>& aTrampoline, THook* apHook, const char* acpName, bool aDelayed = true) noexcept
-    {
-        static_assert(std::same_as<THook, Engine::SignatureOf<Id>>, "a hook whose type is not its ID's signature (Code/engine/Functions/)");
-        Resolve<Id>(aTrampoline);
-        FunctionHookManager::GetInstance().Add(aTrampoline.Slot(), apHook, aDelayed, acpName);
-    }
-
-    // Hooks ID Id: aHook runs in its place, aTrampoline runs the engine's. Both have Id's signature.
+    // Hooks ID Id: aHook runs in its place, aTrampoline runs the engine's. Both have Id's signature (Hooks::Install's).
     template<uint32_t Id, uint32_t TrampolineId, class THook>
     void Hook(TrampolineOf<TrampolineId>& aTrampoline, THook* apHook, const char* acpName, bool aDelayed = true) noexcept
     {
@@ -182,9 +167,6 @@ namespace Hooks
 
 #define HOOK(systemFunction, hookFunction) Hooks::FunctionHookManager::GetInstance().Add(systemFunction, hookFunction, true, #hookFunction)
 #define HOOK_IMMEDIATE(systemFunction, hookFunction) Hooks::FunctionHookManager::GetInstance().Add(systemFunction, hookFunction, false, #hookFunction)
-
-#define HOOK_ID(id, systemFunction, hookFunction) Hooks::Hook<id>(systemFunction, hookFunction, #hookFunction)
-#define HOOK_ID_IMMEDIATE(id, systemFunction, hookFunction) Hooks::Hook<id>(systemFunction, hookFunction, #hookFunction, false)
 
 #define HOOK_COMMIT Hooks::FunctionHookManager::GetInstance().InstallDelayedHooks();
 
