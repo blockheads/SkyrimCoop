@@ -1,17 +1,18 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <vector>
 
 struct ClaimService;
 
-// An action of this game's actor on actors it does not own, begun at once and claimed from the host
-// (ClaimService::Borrow). Whoever began it keeps the lease and reads its state; letting it go gives its members back.
+// The guard over a claim (ClaimService::Borrow, Adopt): an action of this game's actor on actors it does not own,
+// begun at once. Whoever holds it reads its state; letting it go gives its members back.
 class Lease
 {
 public:
-    // An actor the action is on.
+    // An actor the claim names.
     struct Target
     {
         uint32_t SessionId{};
@@ -23,7 +24,7 @@ public:
         kPending, // the host's word not heard: what began plays on
         kHeld,
         kRefused, // undo what began
-        kEnded,   // given back, or never asked (no session)
+        kEnded,   // given back, ended by the host, or never asked (no session, or a repeat)
     };
 
     Lease() noexcept = default;
@@ -52,6 +53,22 @@ public:
         if (m_pRecord)
             m_pRecord->Killed = aKilled;
     }
+    // The same action again while asked or held (a get-on the engine retries): the host tells the other games again.
+    void AskAgain() const noexcept;
+    // Let go as by dropping it, aBefore (the feature's own message) sent just before its first member goes back.
+    void Return(std::function<void()> aBefore) && noexcept
+    {
+        if (m_pRecord)
+            m_pRecord->Before = std::move(aBefore);
+        Drop();
+    }
+    // Let go with nothing sent: the host ended the hold itself (a ride whose rider it removed).
+    void Forget() && noexcept
+    {
+        if (m_pRecord)
+            m_pRecord->Forgotten = true;
+        m_pRecord.reset();
+    }
 
 private:
     friend struct ClaimService;
@@ -69,6 +86,9 @@ private:
         bool Killed{};
         bool Dropped{};   // let go before the host's word: given back when held
         bool Returning{}; // given back, the host's word not heard yet
+        bool Forgotten{}; // let go with nothing to send
+        bool Unasked{};   // granted with no ask from this game, waiting for its feature to adopt it
+        std::function<void()> Before;
     };
     explicit Lease(std::shared_ptr<Record> apRecord) noexcept
         : m_pRecord(std::move(apRecord))

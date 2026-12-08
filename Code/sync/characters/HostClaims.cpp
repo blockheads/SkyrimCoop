@@ -44,14 +44,14 @@ void HostClaims::OnClaim(const ClaimRequest& acRequest, ConnectionId_t aSender) 
         spdlog::warn("HostClaims: {:x} claimed for {:x}, which it cannot", aSender, acRequest.ForId);
         return;
     }
-    const auto cRule = m_rules.find(acRequest.Kind);
-    // The same claim again (a rider getting back on the horse it holds): held already.
+    // The same claim again (its action retried, as a get-on the engine refused): held already, its rule tells again.
     if (const auto cIn = m_inClaim.find(acRequest.Members[0].ActorId); cIn != m_inClaim.end())
     {
         const Held& held = m_claims.at(cIn->second);
-        if (held.To == aSender && held.Claim.Kind == acRequest.Kind && held.Claim.ForId == acRequest.ForId && held.Claim.Members == acRequest.Members)
+        if (held.To == aSender && held.Claim.Kind == acRequest.Kind && held.Claim.ForId == acRequest.ForId && held.Claim.Tick == acRequest.Tick &&
+            held.Claim.Members == acRequest.Members)
         {
-            if (cRule != m_rules.end() && cRule->second.Granted)
+            if (const auto cRule = m_rules.find(acRequest.Kind); cRule != m_rules.end() && cRule->second.Granted)
                 cRule->second.Granted(held.Claim, aSender, false);
             return;
         }
@@ -68,7 +68,7 @@ void HostClaims::OnClaim(const ClaimRequest& acRequest, ConnectionId_t aSender) 
         if (cMember.Take && (m_characters.OwnerOf(cMember.ActorId) != m_players.Host() || m_characters.IsPlayerCharacter(cMember.ActorId) ||
                              !Takeable(cMember.ActorId, aSender)))
             return Refuse(acRequest, Payloads::Claim::kCannotTake);
-    if (cRule != m_rules.end() && cRule->second.Allows && !cRule->second.Allows(acRequest))
+    if (const auto cRule = m_rules.find(acRequest.Kind); cRule != m_rules.end() && cRule->second.Allows && !cRule->second.Allows(acRequest))
         return Refuse(acRequest, Payloads::Claim::kCannotTake);
     Grant(acRequest, aSender);
 }
@@ -122,7 +122,6 @@ bool HostClaims::PassOn(uint32_t aActorId, ConnectionId_t aTo, uint32_t aForId) 
     for (const auto& cMember : claim.Members)
         m_inClaim.erase(cMember.ActorId);
     claim.ForId = aForId;
-    claim.Tick = 0;
     Grant(claim, aTo);
     return true;
 }

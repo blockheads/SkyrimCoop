@@ -2,9 +2,9 @@
 
 #include <algorithm>
 
+#include <characters/Lease.h>
 #include <core/Listen.h>
 #include <NoCopyMove.h>
-#include <Structs/CharacterMessages.h>
 #include <Structs/MountMessages.h>
 
 #include <glm/vec3.hpp>
@@ -35,8 +35,8 @@ struct MountService
 
     NO_COPY_MOVE(MountService);
 
-    // The mount our player rides, given to this game by the host (its form id), or 0.
-    [[nodiscard]] uint32_t RiddenMount() const noexcept { return m_riddenMount; }
+    // The mount our player rides, its ride asked or held (its session id), or 0.
+    [[nodiscard]] uint32_t RiddenMount() const noexcept;
     // A copy's link onto a mount waits for our player's ride there (m_heldRides): getting on all the same, it collides with
     // nothing (MovementService), or it shoves the horse.
     [[nodiscard]] bool RideHeld(uint32_t aRiderId) const noexcept
@@ -44,7 +44,7 @@ struct MountService
         return std::ranges::any_of(m_heldRides, [aRiderId](const auto& acHeld) { return acHeld.second == aRiderId; });
     }
     // Our player rides or rides along.
-    [[nodiscard]] bool PlayerOnMount() const noexcept { return m_riddenMount || m_boardedMount; }
+    [[nodiscard]] bool PlayerOnMount() const noexcept { return RiddenMount() || m_boardedMount; }
     // Ridden by a player (a session id): kept through cell loads, travels with the party.
     [[nodiscard]] bool IsPartyMount(uint32_t aSessionId) const noexcept;
     // A late joiner hears who rides what right after the spawns: a rider's or mount's copy was just made.
@@ -62,13 +62,12 @@ struct MountService
     // Our player got off the mount the host gave this game: the host takes it back.
     void OnDismountEvent(const DismountEvent& acEvent) noexcept;
     void OnNotifyMountRefused(const NotifyMountRefused& acMessage) noexcept;
-    // Another player got on first (a ride's claim refused): ours gets off, as a refused boarding.
-    void OnRideRefused(const NotifyClaimRefused& acMessage) noexcept;
     // Our player activated a horse a party player drives: on as a passenger, the host told.
     void OnBoardEvent(const BoardEvent& acEvent) noexcept;
     // Another player rides along: its copy seated at once (its replayed get-on never ends).
     void OnNotifyBoard(const NotifyBoard& acMessage) noexcept;
-    // The mount is the host's again: a copy in its rider's game, the host's game's to simulate.
+    // The ride ended: the mount is the host's again, a copy in its rider's game. A ride of ours the host ended itself
+    // (its rider removed) is let go with nothing sent.
     void OnNotifyDismount(const NotifyDismount& acMessage) noexcept;
     void OnNotifyUnboard(const NotifyUnboard& acMessage) noexcept;
 
@@ -76,6 +75,10 @@ private:
     void KeepMount(uint32_t aFormId) noexcept;
     void ReleaseMount(uint32_t aFormId) noexcept;
     void LeaveBoard() noexcept;
+    // Our rides the host refused or ended leave; our player off a refused one.
+    void RunRides() noexcept;
+    // A ride granted to our rider with no ask (a passenger handed the reins): ours to steer, or given back if off it.
+    void AdoptRide(const NotifyMount& acMessage) noexcept;
     std::vector<uint32_t> ApplyRide(uint32_t aId, const std::string& acBytes) noexcept;
     // Our player off a ride the host refused or ended, once its get-on is over.
     // Our player's own ride on that mount still runs: a copy's link onto it waits (m_heldRides).
@@ -89,7 +92,6 @@ private:
     IActorBridge& m_actorBridge;
     IPlayerBridge& m_playerBridge;
     CharacterService& m_characters;
-    uint32_t m_riddenMount{};
     std::unordered_map<uint32_t, bool> m_mountPersistence; // form id -> persistence before this ride
     std::unordered_set<uint32_t> m_partyMounts; // session ids: ridden by a player, kept through cell loads
     std::unordered_map<uint32_t, uint32_t> m_pendingRides; // mount -> rider session ids, heard before both copies were made
@@ -97,6 +99,13 @@ private:
     uint32_t m_boardingMount{}; // session id: asked the host for a seat on it
     bool m_refusedRide{};       // our player's ride the host refused or ended: off once its get-on is over
     bool m_pairEnded{};         // that ride's get-on pair ended by hand (PlayerEndsMountPair)
+    // Each ride of a rider this game simulates (our player, the host's NPCs): its claim on the horse.
+    struct Ride
+    {
+        Lease Claim;
+        uint32_t MountId{};
+    };
+    std::unordered_map<uint32_t, Ride> m_rides; // by rider session id
     std::unordered_map<uint32_t, uint32_t> m_drivers; // mount -> its driver, session ids
     std::unordered_map<uint32_t, uint32_t> m_heldRides; // mount -> a copy driver held off it while our player is on it
     std::unordered_set<uint32_t> m_dueRides; // session ids: a Ride part waiting for its copy's stream

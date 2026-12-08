@@ -1042,6 +1042,24 @@ Size: small. Needs: a GameTests flow.
 player holds goes out stamped as that player's (`Author` other, its numbers, `Held`); the host's `Accept` refuses it.
 Wasted traffic every frame of a drag, no wrong state seen. Found reading the code (ownership phase 6), not in play.
 
+### `MovementService` compares a form id with a session id
+
+Size: small. Needs: a GameTests flow.
+
+`MovementService.cpp` (near line 140) compares an actor's form id with `MountService::RiddenMount()`, which is a
+session id and always was. Found reading the code (ownership phase 4); what it lets through in play is not known.
+
+### `party-buys-horse-host` depends on where the stable's horse stands
+
+Size: small. Needs: the duo.
+
+Run after run in one session it fails three ways, on `feature/ownership` with and without phase 4 (2026-12-07, five
+sessions): "no way out 300 units clear from the horse" (every run after the first starts with the horse back in its
+stall, package 3EAB9), "rides 300 units out" stopped at 59 to 213 with `synced=False` (a horse still walking when
+bought, package 98454, walks into the stall area), and then "still shows NPC copies ['00068D74']" (the failed run left
+the guest mounted). The claim lines are the same in passing and failing runs. Fix: stage the horse in the open paddock
+and wait for it to stand before the get-on.
+
 ### Seen in the ownership runs of 2026-12-07
 
 Size: unknown. Needs: the duo, on dev first (not yet run there as a whole).

@@ -600,6 +600,12 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   (`docs/bugs.md`, Seen in the ownership runs of 2026-12-07).
   2026-12-07: dev merged in (the strict lint audit, #243): both kept where a port line was edited twice (the audit's
   `[[nodiscard]]`, `const` and unsigned indices; the proof as first parameter). `Lease::Member` gone, as the audit had it.
+  Phase 4 (mounts, #246): `Lease` is the general guard over a claim, and rides are on it. `Borrow` claims exactly the
+  targets its feature names (a kill move locks its own attacker); `Adopt` (a passenger handed the reins),
+  `Return(before)` (the dismount first), `Forget` (the host ended it), `AskAgain` (the engine's retried get-on, 37905).
+  A ride's claim carries its tick. `MountService` keeps one lease a rider; `m_riddenMount` and its ride-refused handler
+  are gone. No new message or field. The duo: 13 of 14 ride and kill move scenarios; `party-buys-horse-host` fails the
+  same ways without it (`docs/bugs.md`).
 - **2026-12-06: code audit cleanup** (`agent/code-audit`). Gone: the F3 debug views with ImGui (they took no input),
   38 port methods nothing called, `StillBridges`' stubs the fake overrides again, `BSTScatterTable` (now a read-only
   layout in `BSTHashMap.h`), `DInputHook` and the IAT hooks, libuv (the transport dials addresses only), the

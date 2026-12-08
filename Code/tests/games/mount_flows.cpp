@@ -640,6 +640,8 @@ TEST_CASE("The driver gets off: the passenger drives, the horse its game's", "[m
     ride.party.Until([&] { return ride.guest.PlayerSteers(ride.guestHorse); }, "the passenger steers it",
                      [&] { return std::format("slot {} reins {} synced {}", ride.guest.MountSlots.size(), ride.guest.Reins.size(),
                                               ride.guest.Synced(ride.guestHorse)); });
+    // Its game adopted the ride the host passed on (ClaimService::Adopt).
+    ride.party.As(ride.party.Guest(), [&] { CHECK(ride.party.Guest().ctx().at<MountService>().RiddenMount() == Utils::GetSessionIdByFormId(ride.guestHorse)); });
     // The new driver's copy rides its seat too: placed by its snapshots it shook on the saddle (the duo, 2026-11-17).
     const uint32_t cMovements = ride.host.Actors.at(ride.guestOnHost).Movements;
     const auto cStart = GameClock::Now();
@@ -1035,3 +1037,58 @@ SCENARIO("The host's player rides its own summoned horse", "[mounts][claims]")
     CHECK(Owns(ride.party.Host(), ride.horse));
 }
 
+
+SCENARIO("A rider back on its horse before the horse went back is refused, then rides it again", "[mounts][claims][lease]")
+{
+    // Each ride's claim carries its get-on's tick, so the host answers the new one: refused while the horse is still
+    // held or on its way back. Before, the host took it for the held ride and answered nothing.
+    HorseParty ride;
+    ride.GuestRides();
+    ride.party.Until([&] { return Owns(ride.party.Guest(), ride.copy) && ride.host.IsActorCopy(ride.horse); }, "the guest's game holds the horse");
+    ride.party.As(ride.party.Guest(), [&] {
+        ride.guest.EndRide(FakeEngine::kPlayer);
+        ride.guest.Activates(FakeEngine::kPlayer, ride.copy);
+    });
+    ride.party.Until([&] { return Owns(ride.party.Host(), ride.horse) && !ride.guest.IsPlayerMounted(); },
+                     "the host's again, the guest's player off",
+                     [&] { return std::format("guest mounted {} riding {:X}", ride.guest.IsPlayerMounted(),
+                                              ride.party.Guest().ctx().at<MountService>().RiddenMount()); });
+    CHECK(ride.party.Guest().ctx().at<MountService>().RiddenMount() == 0);
+    ride.GuestRides();
+    ride.party.Until([&] { return Owns(ride.party.Guest(), ride.copy) && ride.host.IsActorCopy(ride.horse); }, "the guest rides it again");
+}
+
+SCENARIO("A ride let go before the host's answer gives its horse back once the grant comes", "[mounts][claims][lease]")
+{
+    // The dropped lease gives the horse back at its grant, its DismountRequest first. Before, the grant's NotifyMount
+    // looked like a handover here and queued a second give-back.
+    HorseParty ride;
+    ride.party.As(ride.party.Guest(), [&] {
+        ride.guest.Activates(FakeEngine::kPlayer, ride.copy);
+        ride.guest.EndRide(FakeEngine::kPlayer);
+    });
+    CHECK_FALSE(ride.guest.IsPlayerMounted());
+    int frames = 0;
+    ride.party.Until([&] { return ++frames > 90; }, "the grant's round trip and the give-back");
+    CHECK(Owns(ride.party.Host(), ride.horse));
+    CHECK(ride.guest.IsActorCopy(ride.copy));
+    CHECK(ride.host.Mounts.empty());
+    CHECK(ride.party.Guest().ctx().at<MountService>().RiddenMount() == 0);
+    ride.GuestRides();
+    ride.party.Until([&] { return Owns(ride.party.Guest(), ride.copy) && ride.host.IsActorCopy(ride.horse); }, "the guest rides it again");
+}
+
+SCENARIO("A get-on the engine retries relinks the rider's copy on the other game each try", "[mounts][claims][lease]")
+{
+    // mounts.md, "A horse taken back mid-pair" (duo): a refused try leaves the rider at sit state 4 and its copy on the
+    // other game, linked by the ride's NotifyMount, is taken off at 4 (FinishDismount); each retry is a 37905 again,
+    // whose ask has the host tell the other games again, so the try that starts finds its copy linked.
+    HorseParty ride;
+    ride.GuestRides();
+    ride.party.Until([&] { return Owns(ride.party.Guest(), ride.copy) && ride.host.Mounts.size() == 1; }, "the guest rides, the host's copy of it on the horse");
+    const uint32_t cRiderCopy = ride.host.Mounts.begin()->first;
+    ride.party.As(ride.party.Host(), [&] { ride.host.EndRide(cRiderCopy); }); // taken off at sit state 4, as between tries
+    ride.party.As(ride.party.Guest(), [&] { ride.party.Guest().GetRunner().Trigger(MountEvent{FakeEngine::kPlayer, ride.copy}); });
+    ride.party.Until([&] { return ride.host.Mounts.contains(cRiderCopy); }, "the retry's ask links the copy again");
+    CHECK(Owns(ride.party.Guest(), ride.copy));
+}

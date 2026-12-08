@@ -561,3 +561,116 @@ SCENARIO("The bridge proves an actor's side from the engine's flag: owned, a cop
     CHECK(Side(pair.host).Copy(pair.guard));
     CHECK(Side(pair.host).Copy(pair.guard)->FormId() == pair.guard);
 }
+
+SCENARIO("A lease claims exactly the actors it names: its own actor stays free for another", "[pair-claim][lease]")
+{
+    // A kill move locks its attacker by naming it (KillMoveService); a lease itself adds nothing.
+    GuardPair pair;
+    World& guest = pair.party.Guest();
+    auto& claims = guest.ctx().at<ClaimService>();
+    uint32_t other = 0;
+    pair.party.As(pair.party.Host(), [&] { other = pair.host.LoadNpc(kGuard, kSmoke, {60.f, 40.f, 0.f}); });
+    pair.party.Until([&] { return pair.guest.CopiesOf(kGuard).size() == 2; }, "the guest has both guards");
+    Lease first, second;
+    pair.party.As(guest, [&] {
+        const auto cPlayer = Side(pair.guest).Own(FakeEngine::kPlayer);
+        REQUIRE(cPlayer);
+        for (const uint32_t cCopy : pair.guest.CopiesOf(kGuard))
+        {
+            const uint32_t cId = *Utils::GetSessionIdByFormId(cCopy);
+            (first.GetState() == Lease::State::kEnded ? first : second) = claims.Borrow(Payloads::Claim::kKillMove, *cPlayer, cCopy, {{cId, true, true}});
+        }
+    });
+    pair.party.Until([&] { return first.GetState() == Lease::State::kHeld && second.GetState() == Lease::State::kHeld; }, "both are granted");
+    CHECK(first.Taken());
+    CHECK(second.Taken());
+    pair.party.Until([&] { return pair.host.Actors.at(pair.guard).Copy && pair.host.Actors.at(other).Copy; }, "both guards are the guest's");
+}
+
+SCENARIO("A lease asked again while its last is still going back is answered", "[pair-claim][lease]")
+{
+    // A claim's tick tells two asks of one actor apart: the host answers the new one (its member still held or on its
+    // way back: refused), where it once took it for the old one and answered nothing.
+    GuardPair pair;
+    World& guest = pair.party.Guest();
+    auto& claims = guest.ctx().at<ClaimService>();
+    uint32_t guardId = 0;
+    Lease first, second;
+    pair.party.As(guest, [&] {
+        guardId = *Utils::GetSessionIdByFormId(pair.copy);
+        first = claims.Borrow(Payloads::Claim::kKillMove, *Side(pair.guest).Own(FakeEngine::kPlayer), 1, {{guardId, true, true}});
+    });
+    pair.party.Until([&] { return first.GetState() == Lease::State::kHeld; }, "the host grants the first");
+    pair.party.As(guest, [&] {
+        first = {};
+        second = claims.Borrow(Payloads::Claim::kKillMove, *Side(pair.guest).Own(FakeEngine::kPlayer), 2, {{guardId, true, true}});
+    });
+    pair.party.Until([&] { return second.GetState() != Lease::State::kPending; }, "the host answers the second");
+    CHECK(second.GetState() == Lease::State::kRefused);
+    CHECK(second.Refusal() == Payloads::Claim::kHeld);
+    pair.party.Until([&] { return !pair.host.Actors.at(pair.guard).Copy; }, "the first's guard is back with the host");
+}
+
+SCENARIO("A lease given back with its feature's message sends it first, after the next update", "[pair-claim][lease]")
+{
+    GuardPair pair;
+    World& guest = pair.party.Guest();
+    Lease lease;
+    pair.party.As(guest, [&] {
+        const uint32_t cGuardId = *Utils::GetSessionIdByFormId(pair.copy);
+        lease = guest.ctx().at<ClaimService>().Borrow(Payloads::Claim::kKillMove, *Side(pair.guest).Own(FakeEngine::kPlayer), 1, {{cGuardId, true, true}});
+    });
+    pair.party.Until([&] { return lease.GetState() == Lease::State::kHeld; }, "the host grants it");
+    pair.Lent();
+    int sent = 0;
+    bool backBefore = true;
+    pair.party.As(guest, [&] {
+        std::move(lease).Return([&] {
+            ++sent;
+            backBefore = !pair.host.Actors.at(pair.guard).Copy;
+        });
+    });
+    CHECK(sent == 0); // its graph's next update first
+    CHECK(lease.GetState() == Lease::State::kEnded);
+    pair.party.Until([&] { return !pair.host.Actors.at(pair.guard).Copy; }, "the guard is back with the host");
+    CHECK(sent == 1);
+    CHECK_FALSE(backBefore);
+}
+
+SCENARIO("A lease the host ended itself is let go with nothing sent", "[pair-claim][lease]")
+{
+    // A ride the host ends (its rider gone: NotifyDismount, then its own release) is not given back by its holder.
+    GuardPair pair;
+    World& guest = pair.party.Guest();
+    Lease lease;
+    pair.party.As(guest, [&] {
+        const uint32_t cGuardId = *Utils::GetSessionIdByFormId(pair.copy);
+        lease = guest.ctx().at<ClaimService>().Borrow(Payloads::Claim::kKillMove, *Side(pair.guest).Own(FakeEngine::kPlayer), 1, {{cGuardId, true, true}});
+    });
+    pair.party.Until([&] { return lease.GetState() == Lease::State::kHeld; }, "the host grants it");
+    pair.Lent();
+    pair.party.As(guest, [&] { std::move(lease).Forget(); });
+    CHECK(lease.GetState() == Lease::State::kEnded);
+    int frames = 0;
+    pair.party.Until([&] { return ++frames > 60; }, "a moment passes");
+    CHECK(pair.host.Actors.at(pair.guard).Copy); // still the guest's: nothing given back
+    pair.party.Leave(guest);
+    pair.party.Until([&] { return !pair.host.Actors.at(pair.guard).Copy; }, "the host takes it back itself");
+}
+
+SCENARIO("A lease let go before the host's answer does not swallow a new ask", "[pair-claim][lease]")
+{
+    GuardPair pair;
+    World& guest = pair.party.Guest();
+    auto& claims = guest.ctx().at<ClaimService>();
+    Lease second;
+    pair.party.As(guest, [&] {
+        const uint32_t cGuardId = *Utils::GetSessionIdByFormId(pair.copy);
+        const auto cPlayer = Side(pair.guest).Own(FakeEngine::kPlayer);
+        (void)claims.Borrow(Payloads::Claim::kKillMove, *cPlayer, 1, {{cGuardId, true, true}}); // let go at once, pending
+        second = claims.Borrow(Payloads::Claim::kKillMove, *cPlayer, 2, {{cGuardId, true, true}});
+    });
+    CHECK(second.GetState() == Lease::State::kPending);
+    pair.party.Until([&] { return second.GetState() != Lease::State::kPending; }, "the host answers it");
+    pair.party.Until([&] { return !pair.host.Actors.at(pair.guard).Copy; }, "the guard is back with the host");
+}

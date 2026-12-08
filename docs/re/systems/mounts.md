@@ -221,7 +221,7 @@ the refusal, 23-40 ms after the activation (loopback): the player linked, its cl
   1.6 s after the guest's Activate, while its player still walked to the saddle (37905's flag on, 39669 not linked
   yet); the copy linked first, our player's link then replaced it on the horse and its get-on never ended. Built:
   `OnNotifyMount` holds the copy's link (`m_heldRides`, `HoldsRideOn`) while our player (not a passenger) has its own
-  ride on that horse unanswered (`m_riddenMount`), refused and not over (`m_refusedRide`), or is on it, and links it
+  ride on that horse unanswered (its ride's lease, `RiddenMount`), refused and not over (`m_refusedRide`), or is on it, and links it
   once none holds. The fake walks to the saddle too (`ApproachFrames`). Seen on the duo: held unlinked, the copy
   stepped toward its owner's saddle with its capsule colliding and shoved the horse; a held copy now counts as getting
   on (`MountService::RideHeld` into `ReplayState::GettingOnMount`) and collides with nothing, as a linked one does.

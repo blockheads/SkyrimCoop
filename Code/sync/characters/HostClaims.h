@@ -23,7 +23,7 @@ struct HostClaims
     struct Rule
     {
         std::function<bool(const Payloads::Claim&)> Allows;
-        // aOwnersChanged false for a claim the holder held already (a rider getting back on).
+        // aOwnersChanged false when its taken members were the holder's already (the host's own horse, a claim asked again).
         std::function<void(const Payloads::Claim&, ConnectionId_t aTo, bool aOwnersChanged)> Granted;
         std::function<void(const Payloads::Claim&)> Ended;
     };
