@@ -49,11 +49,11 @@ struct IActorCombat
     virtual void CopyEnterKillMove(const CopyActor& acCopy, uint32_t aKillerFormId) noexcept = 0;
     // A copy leaves a kill move without dying: its killer cleared, then EndKillMove (38614).
     virtual void CopyLeaveKillMove(const CopyActor& acCopy) noexcept = 0;
-    // A copy's killer (+0x108) is its owner's: its death credits it (Actor::CopyKiller).
+    // A copy's killer (+0x108) is its owner's death's: its death credits it (Actor::CopyKiller).
     virtual void CopyFollowKiller(const CopyActor& acCopy, uint32_t aKillerFormId) noexcept = 0;
-    // A copy this game took (TakeOwnership): its scripted deferred kill ends (40036). Kills it counted as a copy run,
-    // credited to this game's player (aRunCounted: a claim's blow struck before its grant), or are dropped.
-    virtual void ActorEndCopyKillHold(const OwnedActor& acOwn, bool aRunCounted) noexcept = 0;
+    // A copy this game took (TakeOwnership): its scripted deferred kill ends (40036). Taken for a claim (aForClaim), a
+    // kill it counted runs, credited to this game's player (a blow struck before the grant); taken back, it is dropped.
+    virtual void ActorEndCopyKillHold(const OwnedActor& acOwn, bool aForClaim) noexcept = 0;
     // A kill is queued and not run yet (QueueKill 37316's task; MiddleHigh +0x331): a clip's kill runs frames later.
     [[nodiscard]] virtual bool ActorKillQueued(uint32_t aFormId) const noexcept = 0;
     // This game's actor ends its pair with a copy: the host refused its claim, or gave another the claim.

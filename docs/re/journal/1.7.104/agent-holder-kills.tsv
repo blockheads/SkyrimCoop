@@ -1,0 +1,11 @@
+time	op	id	rva	item
+2026-12-08T22:05:35Z	read	37896	0x6a9e50	{"name": "Actor::KillImpl"}
+2026-12-08T22:06:38Z	read	44740	0x81afe0	{"name": "sub_14081AFE0"}
+2026-12-08T22:06:39Z	read	33230	0x5610d0	{"name": "sub_1405610D0"}
+2026-12-08T22:10:58Z	comment		0x6aa99c	{"addr": "0x1406aa99c", "comment": "holder-kills: the killer's handle into Actor+0x108 (killerHandle; also written by 37316 QueueKill and 38613 EnterKillMove). A null killer writes the invalid handle: our copy deaths (Actor::Kill, KillBesideGraph) passed null and erased the killer the copy's own clip recorded."}
+2026-12-08T22:10:58Z	comment		0x6aa6e1	{"addr": "0x1406aa6e1", "comment": "holder-kills: the killer is this game's player: perk entry 9 (AddLeveledListOnDeath) on the victim, VATS kill count."}
+2026-12-08T22:10:58Z	comment		0x6aa8e5	{"addr": "0x1406aa8e5", "comment": "holder-kills: ActorKill::Event {killer, victim} (the misc stats' sink), skipped for life state 0x200000 masks. Killer may be null."}
+2026-12-08T22:10:58Z	comment		0x6aad14	{"addr": "0x1406aad14", "comment": "holder-kills: TESDeathEvent {victim, killer from +0x108} to the script event sources: Papyrus OnDying/OnDeath(akKiller)."}
+2026-12-08T22:10:58Z	comment		0x6ab6e5	{"addr": "0x1406ab6e5", "comment": "holder-kills: story manager kill event {victim, killer, location, relationship rank to the killer} when a4 (Actor::Kill, KillBesideGraph and KillBy all pass 1). Nothing else in KillImpl's read part distinguishes a kill this game's engine made from one we call on a copy: only the killer argument."}
+2026-12-08T22:10:58Z	comment		0x728667	{"addr": "0x140728667", "comment": "holder-kills: a hold of the matching kind (scripted or not) ended with a counted kill (+0x2F8 > 1): QueueKill credited to g_thePlayer. On a guest's game taking a kill move's victim, the counted kill is its own player's blow, so g_thePlayer is the right killer there."}
+2026-12-08T22:10:58Z	comment		0x677a12	{"addr": "0x140677a12", "comment": "holder-kills: QueueKill records the killer at +0x108 before queueing the task, held or not: a copy's clip KillActor (42838) leaves its partner there even when the kill only counts."}

@@ -340,7 +340,7 @@ struct Actor : TESObjectREFR
     // The engine keeps the actor alive whatever its health until EndDeferredKill (papyrus StartDeferredKill).
     void StartDeferredKill() noexcept;
     void EndDeferredKill() noexcept;
-    // Ours now: the copy's scripted deferred kill ends (40036). Kills it counted run, credited to g_thePlayer, or are
+    // Ours now: the copy's scripted deferred kill ends (40036). A kill it counted runs, credited to g_thePlayer, or is
     // dropped (!aRunCounted).
     void EndCopyKillHold(bool aRunCounted) noexcept;
     [[nodiscard]] bool KillQueued() const noexcept; // QueueKill 37316's task has not run yet (MiddleHigh +0x331)
@@ -365,9 +365,9 @@ struct Actor : TESObjectREFR
     void KillBesideGraph(const ActionEvent& acAction) noexcept;
     // A copy's kill as its owner's went: KillImpl performs the owner's death action (true if taken).
     bool KillWithDeathAction(const ActionEvent& acAction) noexcept;
-    // A copy's death credits the killer its own kill move or clip recorded (+0x108: 38613, 37316), as 38614 does; none
-    // for a player's copy.
-    [[nodiscard]] Actor* CopyKiller() const noexcept;
+    // A copy's death credits the killer recorded on it (+0x108: 38613, 37316, its owner's death), as 38614 does; none
+    // for a player's copy or this game's player (its kill was its owner's game's).
+    [[nodiscard]] Actor* CopyKiller() noexcept;
     void Respawn() noexcept;
     // A copy's half of Character::FinishReanimate (38820), which needs a reanimator a copy lacks: life state 4 by
     // Actor::SetReanimated (37490), the get-up flag cleared. docs/re/systems/reanimate.md

@@ -1221,12 +1221,13 @@ void Actor::EndCopyKillHold(bool aRunCounted) noexcept
     EndDeferredKill();
 }
 
-Actor* Actor::CopyKiller() const noexcept
+Actor* Actor::CopyKiller() noexcept
 {
     // Read before EndDeferredKill, whose queued kill (40036) writes g_thePlayer there.
     if (GetExtension()->IsOtherPlayer())
         return nullptr;
-    return Cast<Actor>(TESObjectREFR::GetByHandle(killerHandle));
+    Actor* pKiller = Cast<Actor>(TESObjectREFR::GetByHandle(killerHandle));
+    return pKiller != PlayerCharacter::Get() ? pKiller : nullptr;
 }
 
 bool Actor::KillQueued() const noexcept

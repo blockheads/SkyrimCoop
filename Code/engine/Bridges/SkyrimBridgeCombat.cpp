@@ -120,11 +120,14 @@ void SkyrimBridge::CopyFollowKiller(const CopyActor& acCopy, uint32_t aKillerFor
         pActor->killerHandle = pKiller->GetHandle().handle.iBits;
 }
 
-void SkyrimBridge::ActorEndCopyKillHold(const OwnedActor& acOwn, bool aRunCounted) noexcept
+void SkyrimBridge::ActorEndCopyKillHold(const OwnedActor& acOwn, bool aForClaim) noexcept
 {
-    Breadcrumbs::Record("ActorEndCopyKillHold", acOwn.FormId(), static_cast<uint32_t>(aRunCounted));
+    Breadcrumbs::Record("ActorEndCopyKillHold", acOwn.FormId(), static_cast<uint32_t>(aForClaim));
     if (Actor* pActor = GetActor(acOwn.FormId()))
-        pActor->EndCopyKillHold(aRunCounted);
+    {
+        pActor->GetExtension()->TakenForClaim.store(aForClaim, std::memory_order_release);
+        pActor->EndCopyKillHold(aForClaim);
+    }
 }
 
 bool SkyrimBridge::ActorKillQueued(uint32_t aFormId) const noexcept

@@ -2473,7 +2473,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         if (const auto it = Actors.find(acCopy.FormId()); it != Actors.end())
             it->second.Killer = aKillerFormId;
     }
-    void ActorEndCopyKillHold(const OwnedActor& acOwn, bool aRunCounted) noexcept override;
+    void ActorEndCopyKillHold(const OwnedActor& acOwn, bool aForClaim) noexcept override;
     void ActorYieldPair(const OwnedActor& acOwn, uint32_t aCopyFormId) noexcept override;
     void YieldPairOf(uint32_t aOwnFormId, uint32_t aCopyFormId) noexcept; // the engine's own end of a pair
     bool ActorPerformPlainly(const OwnedActor& acActor, uint32_t aActionId) noexcept override;
