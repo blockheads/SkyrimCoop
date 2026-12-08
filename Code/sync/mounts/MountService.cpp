@@ -182,6 +182,10 @@ void MountService::OnMountEvent(const MountEvent& acEvent) noexcept
     const auto cMountId = Utils::GetSessionIdByFormId(acEvent.MountID);
     if (!cRider || !cRiderId || !cMountId)
         return;
+    // A get-on the engine retried (37905 again, mounts.md): the other games link its copy again.
+    if (const auto cRide = m_rides.find(*cRiderId); cRide != m_rides.end() && cRide->second.MountId == *cMountId &&
+                                                    (cRide->second.Claim.GetState() == Lease::State::kPending || cRide->second.Claim.GetState() == Lease::State::kHeld))
+        return cRide->second.Claim.AskAgain();
     // A ride is a claim on its horse (HostRides' rule): granted, it is ours to simulate (ClaimService). None: no
     // session, or this ride's get-on posted again.
     auto lease = m_world.ctx().at<ClaimService>().Borrow(Payloads::Claim::kRide, *cRider, m_world.GetTick(), {{*cMountId, true, false}});

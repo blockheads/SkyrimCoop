@@ -53,6 +53,8 @@ public:
         if (m_pRecord)
             m_pRecord->Killed = aKilled;
     }
+    // The same action again while asked or held (a get-on the engine retries): the host tells the other games again.
+    void AskAgain() const noexcept;
     // Let go as by dropping it, aBefore (the feature's own message) sent just before its first member goes back.
     void Return(std::function<void()> aBefore) && noexcept
     {

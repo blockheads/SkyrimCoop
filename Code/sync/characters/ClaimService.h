@@ -38,6 +38,7 @@ private:
     // Gives it back at the next update after its next recorded graph update (aNow: at once), its ops first, then
     // aBefore (the feature's own message). Killed: aKilled, or a kill its hold counted by then.
     void GiveBack(uint32_t aSessionId, bool aKilled, bool aNow, std::function<void()> aBefore = {}) noexcept;
+    void Ask(const Lease::Record& acRecord) noexcept;
     // acFor's session id, if it is this game's actor in the session.
     [[nodiscard]] std::optional<uint32_t> ForId(const OwnedActor& acFor) const noexcept;
     void OnClaim(const NotifyClaim& acMessage) noexcept;

@@ -44,6 +44,18 @@ void HostClaims::OnClaim(const ClaimRequest& acRequest, ConnectionId_t aSender) 
         spdlog::warn("HostClaims: {:x} claimed for {:x}, which it cannot", aSender, acRequest.ForId);
         return;
     }
+    // The same claim again (its action retried, as a get-on the engine refused): held already, its rule tells again.
+    if (const auto cIn = m_inClaim.find(acRequest.Members[0].ActorId); cIn != m_inClaim.end())
+    {
+        const Held& held = m_claims.at(cIn->second);
+        if (held.To == aSender && held.Claim.Kind == acRequest.Kind && held.Claim.ForId == acRequest.ForId && held.Claim.Tick == acRequest.Tick &&
+            held.Claim.Members == acRequest.Members)
+        {
+            if (const auto cRule = m_rules.find(acRequest.Kind); cRule != m_rules.end() && cRule->second.Granted)
+                cRule->second.Granted(held.Claim, aSender, false);
+            return;
+        }
+    }
     for (const auto& cMember : acRequest.Members)
     {
         if (!m_characters.OwnerOf(cMember.ActorId))

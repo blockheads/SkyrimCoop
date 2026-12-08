@@ -82,20 +82,14 @@ Lease ClaimService::Borrow(uint8_t aKind, const OwnedActor& acFor, uint64_t aTic
     const auto cForId = ForId(acFor);
     if (!cForId)
         return {};
-    // The same action again before its lease ended (a second swing in a running pair, a ride's get-on posted again):
-    // the first lease covers it.
+    // The same action again while its lease is still held by its feature (a second swing in a running pair): the
+    // first lease covers it.
     const bool cRepeat = std::ranges::any_of(m_leases, [&](const LeaseRecord& acpRecord) {
-        return !acpRecord->Returning && !acpRecord->Forgotten && acpRecord->Kind == aKind && acpRecord->ForId == *cForId &&
+        return !acpRecord->Dropped && !acpRecord->Forgotten && acpRecord->Kind == aKind && acpRecord->ForId == *cForId &&
                std::ranges::equal(acpRecord->Targets, aTargets, {}, &Lease::Target::SessionId, &Lease::Target::SessionId);
     });
     if (cRepeat)
         return {};
-    ClaimRequest request;
-    request.Kind = aKind;
-    request.ForId = *cForId;
-    request.Tick = aTick;
-    for (const auto& cMember : aTargets)
-        request.Members.push_back({cMember.SessionId, cMember.Take, cMember.DeathOnGiveBack});
     auto pRecord = std::make_shared<Lease::Record>();
     pRecord->pClaims = this;
     pRecord->Kind = aKind;
@@ -103,8 +97,26 @@ Lease ClaimService::Borrow(uint8_t aKind, const OwnedActor& acFor, uint64_t aTic
     pRecord->Tick = aTick;
     pRecord->Targets = std::move(aTargets);
     m_leases.push_back(pRecord);
-    m_transport.Send(request);
+    Ask(*pRecord);
     return Lease(std::move(pRecord));
+}
+
+void ClaimService::Ask(const Lease::Record& acRecord) noexcept
+{
+    ClaimRequest request;
+    request.Kind = acRecord.Kind;
+    request.ForId = acRecord.ForId;
+    request.Tick = acRecord.Tick;
+    for (const auto& cMember : acRecord.Targets)
+        request.Members.push_back({cMember.SessionId, cMember.Take, cMember.DeathOnGiveBack});
+    m_transport.Send(request);
+}
+
+void Lease::AskAgain() const noexcept
+{
+    const State cState = GetState();
+    if ((cState == State::kPending || cState == State::kHeld) && m_pRecord->pClaims)
+        m_pRecord->pClaims->Ask(*m_pRecord);
 }
 
 Lease ClaimService::Adopt(uint8_t aKind, const OwnedActor& acFor) noexcept

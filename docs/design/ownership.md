@@ -142,21 +142,25 @@ ClaimService::Borrow(kind, owned actor, tick, targets) -> Lease   claims exactly
                                                                    attacker, locked; a ride its horse alone)
 ClaimService::Adopt(kind, owned actor) -> Lease                   a grant this game did not ask for (handed the reins)
 lease.GetState() / Refusal() / Taken() / Killed(bool)             as before
+lease.AskAgain()                                                  the same ask, same tick (a get-on the engine retried)
 drop the lease                                                    give its members back (as before)
 std::move(lease).Return(before)                                   the same, the feature's message sent first
 std::move(lease).Forget()                                         the host ended the hold: nothing sent
 ```
 
 - Ticks: a ride's claim carries its get-on's tick (was 0); `HostClaims::PassOn` keeps the claim's tick (was 0).
-- The host's "same claim again" re-grant is gone: a live lease is never asked twice (`Borrow`'s repeat rule), and an
-  ask while the last one is still held or going back is refused (`kHeld`), as one on its way back already was.
+- The host's "same claim again" matches by tick too: a retried get-on (37905 again, `mounts.md`) asks again with its
+  own tick (`AskAgain`) and the host tells the other games again (`NotifyMount`), which relinks the rider's copy taken
+  off between tries; a new ride (a new tick) while the last is still held or going back is refused (`kHeld`). The
+  first build deleted the re-ask, and the duo's `party-buys-horse-host` failed on it.
 - A lease whose member the host passed to another game's claim ends (a driver handing over).
 - `MountService` keeps one lease per rider it simulates (`m_rides`: the player and the host's NPC riders), in place of
   `m_riddenMount`, its hand-built `ClaimRequest`, its `GiveBack` call and `OnRideRefused`. A refused or ended ride
   leaves at the frame's end (`RunRides`). `m_drivers`, `m_partyMounts`, `m_heldRides`, `m_pendingRides` are not
   ownership and stay. `ClaimService::Holds` went; `GiveBack` is private.
-- Tests: `[lease]` (exact targets, a re-ask answered, `Return(before)`, `Forget`), `[mounts][lease]` (back on the horse
-  before it went back: refused, then rides again), the handover flows (`Adopt`).
+- Tests: `[lease]` (exact targets, a re-ask answered, a let-go lease no repeat, `Return(before)`, `Forget`),
+  `[mounts][lease]` (back on the horse before it went back; a ride let go before its grant; a retried get-on relinks
+  the copy), the handover flows (`Adopt`).
 
 ### 5. The engine's hooks (97 tests in 38 files: 34 branch, 25 in bridges, 21 gate a copy, 14 a rule's input)
 After the hook migration (the `Detour` work) has landed. Engine tokens are the engine's own, since they hold the actor:

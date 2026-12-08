@@ -657,3 +657,20 @@ SCENARIO("A lease the host ended itself is let go with nothing sent", "[pair-cla
     pair.party.Leave(guest);
     pair.party.Until([&] { return !pair.host.Actors.at(pair.guard).Copy; }, "the host takes it back itself");
 }
+
+SCENARIO("A lease let go before the host's answer does not swallow a new ask", "[pair-claim][lease]")
+{
+    GuardPair pair;
+    World& guest = pair.party.Guest();
+    auto& claims = guest.ctx().at<ClaimService>();
+    Lease second;
+    pair.party.As(guest, [&] {
+        const uint32_t cGuardId = *Utils::GetSessionIdByFormId(pair.copy);
+        const auto cPlayer = Side(pair.guest).Own(FakeEngine::kPlayer);
+        (void)claims.Borrow(Payloads::Claim::kKillMove, *cPlayer, 1, {{cGuardId, true, true}}); // let go at once, pending
+        second = claims.Borrow(Payloads::Claim::kKillMove, *cPlayer, 2, {{cGuardId, true, true}});
+    });
+    CHECK(second.GetState() == Lease::State::kPending);
+    pair.party.Until([&] { return second.GetState() != Lease::State::kPending; }, "the host answers it");
+    pair.party.Until([&] { return !pair.host.Actors.at(pair.guard).Copy; }, "the guard is back with the host");
+}
