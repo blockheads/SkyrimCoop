@@ -3,6 +3,12 @@
 No code changed. Numbers are from scripts over `Code/sync` without `*_tests.cpp` unless said; "read" means I read
 the code, "counted" a grep, "inferred" a judgment from names and call sites. What I did not read is at the end.
 
+> **Read with the decision that followed it (the user, 2026-12-08; `docs/design/ownership.md`).** Most of what
+> this audit calls plumbing is copy logic: what a copy takes from its owner. It moves out of the features into two
+> copy folders, `Code/sync/copy/` (decides) and `Code/engine/Copy/` (does), with a row per value in place of
+> pattern A's declaration struct, which the user rejected as boilerplate. Patterns B to E stand as findings, not
+> as a plan; streams and hand-over are redesigned one at a time afterwards. Section 11's seven PRs are superseded.
+
 ## 1. What is sync trying to do?
 
 Four things, and a session around them. The hypothesis (state, actions, requests, plus the session) holds for the
