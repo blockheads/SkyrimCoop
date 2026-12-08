@@ -196,6 +196,30 @@ return OnOwned(*apThis->AsOwned(), ...);
 - Each touched hook: its signature against the community name and the disassembly (the repo's rule), in the PR.
 - Proof: GameTests cannot see the engine. `scripts/check.sh`, then the duo for the scenarios `affected` names per file.
 
+#### Proposed, not decided (2026-12-08): the copy contract as a table
+
+The user's point: an actor is a copy from its spawn, yet every feature asks again, so detection, regeneration, noise
+and equipment each carry their own "unless it is a copy". By the time a feature's logic runs it should not care. What
+a copy does not do belongs in one place, the code form of `copy-contract.md`:
+
+```cpp
+// Code/engine/CopyContract.cpp: what a copy's engine never does by itself
+CopyNever<38459>();                                  // regenerate health, magicka, stamina
+CopyNever<37711>();                                  // make its own noise
+CopyNever<38933>(ScopedEquipOverride::IsOverriden);  // unequip a spell, unless we drive it
+CopySees<42704>(Nothing, OfThisGamesPlayer);         // detection: its owner's game judges
+```
+
+- The pure gates (21 in the inventory, before the audit) move there, one line each, and their hooks leave the feature
+  files (`Combat.cpp`'s regeneration, both of `Detection.cpp`'s).
+- A hook with real logic on both sides keeps its file and takes the `BySide` form (the prototype, `ownership-5b`).
+- A rule's input, or a hook that weighs two actors, stays; some become a table line with a condition (detection).
+
+Not checked: how many of the 34 branches are gates in disguise (the inventory was sorted before this idea and before
+the audit); whether the engine's own "AI off" flag (the console's `tai`) already stops detection or regeneration for an
+actor, which would remove hooks altogether (the UpdateAI audit of 2026-10-12 kept upkeep running for copies: read it
+and the flag's readers in IDA first); the exact spelling against `Hooks::TrampolineOf` and `HOOK_ID`.
+
 ### 6. Bodies: the same hold, proven where a body's state is published (built 2026-12-07, #242)
 
 **One idea for both.** A player interacts with something its game does not simulate; its game simulates it for the
