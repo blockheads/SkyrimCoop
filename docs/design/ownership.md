@@ -196,29 +196,44 @@ return OnOwned(*apThis->AsOwned(), ...);
 - Each touched hook: its signature against the community name and the disassembly (the repo's rule), in the PR.
 - Proof: GameTests cannot see the engine. `scripts/check.sh`, then the duo for the scenarios `affected` names per file.
 
-#### Proposed, not decided (2026-12-08): the copy contract as a table
+#### Decided 2026-12-08: an actor's side answers the engine (the trait form)
 
-The user's point: an actor is a copy from its spawn, yet every feature asks again, so detection, regeneration, noise
-and equipment each carry their own "unless it is a copy". By the time a feature's logic runs it should not care. What
-a copy does not do belongs in one place, the code form of `copy-contract.md`:
+The user's point: an actor is a copy from its spawn, yet every hook asks again (`IsCopy()` about 90 times in the
+engine), so detection, regeneration, noise and equipment each carry "unless it is a copy". The cure is the one for any
+type test repeated everywhere: the actor carries its side, and a hook asks the side to answer. In Rust terms a trait
+with two impls (chosen over the enum-and-match form, `BySide`, because it groups "what a copy does" and leaves no
+branch in a hook); it is the `Host*` / `Guest*` split's other half ("actors split by owner and copy instead").
 
 ```cpp
-// Code/engine/CopyContract.cpp: what a copy's engine never does by itself
-CopyNever<38459>();                                  // regenerate health, magicka, stamina
-CopyNever<37711>();                                  // make its own noise
-CopyNever<38933>(ScopedEquipOverride::IsOverriden);  // unequip a spell, unless we drive it
-CopySees<42704>(Nothing, OfThisGamesPlayer);         // detection: its owner's game judges
+// What the engine can ask of an actor. No defaults: both sides answer every call, or the build fails.
+struct ActorSide
+{
+    virtual void  Regenerate(Actor&, int32_t aValue, float aDelta) const = 0;
+    virtual void  MakeNoise(Actor&, int32_t aNoise) const = 0;
+    virtual void* Equip(Actor&, TESForm*, EquipData*) const = 0;
+};
+struct CopySide final : ActorSide { ... };   // everything in it knows it is a copy
+struct OwnedSide final : ActorSide { ... };  // everything in it knows this game simulates it
+
+// A hook: one line, no test.
+void HookRegenerateActorValue(Actor* apThis, int32_t aValue, float aDelta) { apThis->Side().Regenerate(*apThis, aValue, aDelta); }
 ```
 
-- The pure gates (21 in the inventory, before the audit) move there, one line each, and their hooks leave the feature
-  files (`Combat.cpp`'s regeneration, both of `Detection.cpp`'s).
-- A hook with real logic on both sides keeps its file and takes the `BySide` form (the prototype, `ownership-5b`).
-- A rule's input, or a hook that weighs two actors, stays; some become a table line with a condition (detection).
+- **Per actor, not per game.** A guest's own player and a horse it rides are owned on a guest; the guests' characters
+  are copies on the host. The side follows the copy flag (decision 1), which a lease flips.
+- **One list, two answers side by side.** The interface is one header; `CopySide::Equip` and `OwnedSide::Equip` are
+  defined next to each other in their feature's file (`EquipManager.cpp`).
+- **The compiler enforces it**: pure virtuals (a new call needs both answers); `CopyRef` / `OwnedRef` made only by
+  the sides, for helpers that are one side's; and, once every test is converted, `ActorExtension::IsCopy()` /
+  `IsLocal()` private with the sides their only reader, so a stray test does not compile. Until then the gate holds a
+  count that may only go down (phase 7).
+- **Two actors in one call** (detection 42704, the hit path): the side of the actor the call is about answers (the
+  witness), taking the other as an argument.
+- Not an option: the engine's own "AI off" (`Actor::EnableAI(false)`, 37504) stops `Actor::Update` and the graph job
+  too, so a copy would not animate (`docs/re/systems/actor-ai-and-copies.md`, Rejected).
 
-Not checked: how many of the 34 branches are gates in disguise (the inventory was sorted before this idea and before
-the audit); whether the engine's own "AI off" flag (the console's `tai`) already stops detection or regeneration for an
-actor, which would remove hooks altogether (the UpdateAI audit of 2026-10-12 kept upkeep running for copies: read it
-and the flag's readers in IDA first); the exact spelling against `Hooks::TrampolineOf` and `HOOK_ID`.
+The lists above ("Split", "Leave as they are") were sorted for the older sketch: read them as where the tests are, not
+as what stays.
 
 ### 6. Bodies: the same hold, proven where a body's state is published (built 2026-12-07, #242)
 
