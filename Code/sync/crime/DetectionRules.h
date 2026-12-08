@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-// HookUpdateDetectionState's rule with no engine (docs/re/systems/stealth.md). Checked by UnitTests; the hook and
+// The detection hook's rules with no engine (docs/re/systems/stealth.md). Checked by UnitTests; the hook and
 // GameTests' fake engine both follow it.
 namespace DetectionRules
 {
@@ -18,11 +18,11 @@ struct Pass
     bool operator==(const Pass&) const = default;
 };
 
-// A witness's pass of this game's player, always installed (a skip leaves it queued, 42702): a copy sees nothing,
-// that player's eye being its owner's NPCs' (piece 8).
-[[nodiscard]] constexpr Pass Installed(bool aWitnessIsCopy, bool aTargetIsLocalPlayer, Pass aComputed) noexcept
+// A copy witness's pass, always installed (a skip leaves it queued, 42702): it sees nothing of this game's player,
+// that player's eye being its owner's NPCs' (piece 8). Any other witness keeps the pass it computed.
+[[nodiscard]] constexpr Pass CopySees(bool aTargetIsLocalPlayer, Pass aComputed) noexcept
 {
-    return aWitnessIsCopy && aTargetIsLocalPlayer ? Pass{} : aComputed;
+    return aTargetIsLocalPlayer ? Pass{} : aComputed;
 }
 
 // What the host's NPCs see of a guest's player (NotifyStealthEye): 41408's level and seeing count, 46877's stealth

@@ -3,6 +3,21 @@
 Paths are under `Code/engine/` unless they start with `Code/`. Every row was read in its source, not inferred from grep.
 Not built, not run.
 
+## After the audit (2026-12-07, phase 5a; 2026-12-08, 5b)
+
+dev's lint audit rewrote the hooks (`Hooks::TrampolineOf<id>`, typed functions in `Code/engine/Functions/`): the
+line numbers below are stale except the rows marked done; the classifications hold. A converted hook asks
+`Actor::Ask<Call>(args...)` (5b): a named pair in the hook's file, `Call::On(CopyRef, ...)` / `On(OwnedRef, ...)`;
+`Ask` is the tokens' (`ActorTokens.h`) only maker. `scripts/check_copy_flag.py` (the gate) counts the flag's reads:
+97 after 5b, `Ask`'s own included, only down.
+
+`IsCopy()` / `IsLocal()` / `IsOtherPlayer()` calls per file under `Code/engine/` now (grep, after 5b: 98 in 42 files;
+`ActorExtension.{h,cpp}` are the definitions and one in `Actor.cpp` is `Ask`'s read, so 88 use sites in 40 files).
+`EquipManager.cpp`: 12 before, 0 after; `ActorHooks/Detection.cpp`: 2 before, 0 after (its copy side reads the
+target's `IsLocalPlayer()`).
+
+- `ActorExtension.cpp` 6, `Animation.cpp` 6, `Combat/CopyCombatGroups.cpp` 6, `Bridges/SkyrimBridge.cpp` 5, `ActorHooks/Mount.cpp` 4, `ActorHooks/Movement.cpp` 4, `ActorHooks/Speech.cpp` 4, `Bridges/HostEngine.cpp` 4, `References.cpp` 4, `ActorExtension.h` 3, `ActorHooks/Combat.cpp` 3, `Combat/PartyAggro.cpp` 3, `CopyAiState.cpp` 3, `Magic/ActorMagicCaster.cpp` 3, `Magic/MagicTarget.cpp` 3, `ReferenceHooks/World.cpp` 3, `Actor.cpp` 2, `ActorHooks/Item.cpp` 2, `Bridges/BodyBridge.cpp` 2, `Combat/HitOwnership.h` 2, `Havok/GraphStreamHooks.cpp` 2, `Misc/StoryEvents.cpp` 2, `Misc/SubtitleManager.cpp` 2, `TESObjectREFR.cpp` 2, `AI/FollowerTargets.cpp` 1, `AI/KnockState.cpp` 1, `AiStateEvents.cpp` 1, `Bridges/AnimationBody.cpp` 1, `Bridges/CrimeBridge.cpp` 1, `Bridges/DevToolsBridge.cpp` 1, `Bridges/DialogueBridge.cpp` 1, `Bridges/SkyrimBridgeCombat.cpp` 1, `Bridges/SkyrimBridgeInternal.h` 1, `Bridges/SkyrimBridgeMovement.cpp` 1, `Bridges/SkyrimBridgeState.cpp` 1, `Effects/InvisibilityEffect.cpp` 1, `Havok/CopyRagdollPhysics.cpp` 1, `Papyrus/GuestScripts.cpp` 1, `Papyrus/GuestSight.cpp` 1, `PlayerHands.cpp` 1, `Projectiles/Projectile.cpp` 1, `StealthEye.cpp` 1
+
 ## Part 1 — the flag
 
 ### What the members return (`ActorExtension.h:13-77`, `ActorExtension.cpp:3-42`)
@@ -96,18 +111,18 @@ Class rules as applied (the task's list has no "copy-only" class, so):
 | file:line | function (hook id) | class | pos | copy path |
 |---|---|---|---|---|
 | `StealthEye.cpp:70` | `StealthEye::Read` (helper; called by `HostEngine::ReadEye`); flag is the witness's | ARG `DetectionRules::CountsOnEye` | H | rule decides if a copy witness counts |
-| `EquipManager.cpp:206` | `EquipHook` (38929) | GATE-COPY unless `ScopedEquipOverride` | E | engine's equip refused; ours passes, logged |
-| `EquipManager.cpp:218` | `EquipHook` (38929) | BRANCH (owned posts `EquipmentChangeEvent`) | M | no event, then original |
-| `EquipManager.cpp:241` | `UnEquipHook` (38934) | GATE-COPY unless equip/inventory/item-removal override | E | engine's unequip refused |
-| `EquipManager.cpp:251` | `UnEquipHook` (38934) | BRANCH (owned posts event) | M | no event, then original |
-| `EquipManager.cpp:275` | `EquipSpellHook` (38928) | GATE-COPY unless `ScopedEquipOverride` | E | refused |
-| `EquipManager.cpp:278` | `EquipSpellHook` (38928) | BRANCH (owned posts event) | M | no event |
-| `EquipManager.cpp:300` | `UnEquipSpellHook` (38933) | GATE-COPY unless override | E | refused |
-| `EquipManager.cpp:303` | `UnEquipSpellHook` (38933) | BRANCH (owned posts event) | M | no event |
-| `EquipManager.cpp:324` | `EquipShoutHook` (38930) | GATE-COPY unless override | E | refused |
-| `EquipManager.cpp:328` | `EquipShoutHook` (38930) | BRANCH (owned posts event) | M | no event |
-| `EquipManager.cpp:349` | `UnEquipShoutHook` (38935) | GATE-COPY unless override | E | refused |
-| `EquipManager.cpp:353` | `UnEquipShoutHook` (38935) | BRANCH (owned posts event) | M | no event |
+| `EquipManager.cpp:252` | `EquipHook` (38929) | GATE-COPY unless `ScopedEquipOverride` | E | **done (5b)**: `Equip::On(CopyRef)` |
+| `EquipManager.cpp:252` | `EquipHook` (38929) | BRANCH (owned posts `EquipmentChangeEvent`) | M | **done (5b)**: `Equip::On(OwnedRef)` → `PostItemChange` |
+| `EquipManager.cpp:270` | `UnEquipHook` (38934) | GATE-COPY unless equip/inventory/item-removal override | E | **done (5b)**: `UnEquip::On(CopyRef)` |
+| `EquipManager.cpp:270` | `UnEquipHook` (38934) | BRANCH (owned posts event) | M | **done (5b)**: `UnEquip::On(OwnedRef)` → `PostItemChange` |
+| `EquipManager.cpp:289` | `EquipSpellHook` (38928) | GATE-COPY unless `ScopedEquipOverride` | E | **done (5b)**: `EquipSpell::On(CopyRef)` → `CopyTakesOurs` |
+| `EquipManager.cpp:289` | `EquipSpellHook` (38928) | BRANCH (owned posts event) | M | **done (5b)**: `EquipSpell::On(OwnedRef)` → `PostSpellChange` |
+| `EquipManager.cpp:301` | `UnEquipSpellHook` (38933) | GATE-COPY unless override | E | **done (5b)**: `UnEquipSpell::On(CopyRef)` → `CopyTakesOurs` |
+| `EquipManager.cpp:301` | `UnEquipSpellHook` (38933) | BRANCH (owned posts event) | M | **done (5b)**: `UnEquipSpell::On(OwnedRef)` → `PostSpellChange` |
+| `EquipManager.cpp:313` | `EquipShoutHook` (38930) | GATE-COPY unless override | E | **done (5b)**: `EquipShout::On(CopyRef)` → `CopyTakesOurs` |
+| `EquipManager.cpp:313` | `EquipShoutHook` (38930) | BRANCH (owned posts event) | M | **done (5b)**: `EquipShout::On(OwnedRef)` → `PostShoutChange` |
+| `EquipManager.cpp:324` | `UnEquipShoutHook` (38935) | GATE-COPY unless override | E | **done (5b)**: `UnEquipShout::On(CopyRef)` → `CopyTakesOurs` |
+| `EquipManager.cpp:324` | `UnEquipShoutHook` (38935) | BRANCH (owned posts event) | M | **done (5b)**: `UnEquipShout::On(OwnedRef)` → `PostShoutChange` |
 | `Actor.cpp:1132` | `Actor::IsHeldOnGuest` (helper; used by 37347, 19727) | ARG `GuestNpcs::Held` | H | a copy is never "held" |
 | `AiStateEvents.cpp:182` | `HookProcessTracking` (38009) | BRANCH | M (after null/users check) | owner's headtrack slots written in, nothing sent |
 | `Animation.cpp:50` | `HookPerformAction` (38949) | ARG `ActionRules::Before{.Copy}` | E | rule refuses engine's own actions on a copy |
@@ -149,8 +164,8 @@ Class rules as applied (the task's list has no "copy-only" class, so):
 | `ActorHooks/Combat.cpp:97` | `HookApplyActorEffect` (35086), positive health effect only | GATE-COPY (written as `IsLocal`: owned posts `HealthChangeEvent` + original; copy returns) | M | heal not applied |
 | `ActorHooks/Combat.cpp:119` | `HookRegenerateActorValue` (38459) | GATE-COPY | E | no regeneration |
 | `Projectiles/Projectile.cpp:72` | `HookLaunch` (44108); actor is the shooter | GATE-COPY | M (after `TrapRules::SendsLaunch`) | null handle, no projectile |
-| `ActorHooks/Detection.cpp:19` | `HookUpdateDetectionState` (42704); flag is the witness's | ARG `DetectionRules::Installed` | E | copy sees this player unseen |
-| `ActorHooks/Detection.cpp:36` | `HookSetActionValue` (37711) | ARG `ActorStateRules::MakesOwnNoise` | E | noise not set |
+| `ActorHooks/Detection.cpp:17` | `HookUpdateDetectionState` (42704); flag is the witness's | ARG `DetectionRules::Installed` | E | **done (5b)**: witness `Ask<SetDetectionState>(target)`; copy → `DetectionRules::CopySees` |
+| `ActorHooks/Detection.cpp:43` | `HookSetActionValue` (37711) | ARG `ActorStateRules::MakesOwnNoise` | E | **done (5b)**: `Ask<SetActionValue>`; a copy makes none |
 | `References.cpp:88` | `HookCheckForNewPackage` (39114) | BRANCH (original skipped) | E | `KeepCopyPackage`: owner's or do-nothing |
 | `References.cpp:103` | `HookInitFromPackage` (38959) | ARG `CopyPackage::Put` | E (running slot only) | owner's package substituted |
 | `References.cpp:121` | `HookPutCreatedPackage` (37570) | GATE-COPY | E | nothing |
@@ -220,7 +235,7 @@ Bridge shape: 17 are "copy only" (already `Copy*`/`SetCopy*` in name for 9), 4 "
 | `ActorHooks/Item.cpp` | **yes** | 2 pure entry gates | `apThis` unchecked |
 | `ActorHooks/Speech.cpp` | **yes** | post / refuse at entry; removes the dead "not ours" arm | `apThis` unchecked |
 | `Misc/SubtitleManager.cpp` | **yes** | post / refuse at entry | speaker is a TESObjectREFR: `Cast<Actor>` null → falls to original (non-actor speakers, null speaker) |
-| `ActorHooks/Detection.cpp` | **partly** | 37711 yes; 42704 is about **two** actors (witness copy × target local player) — a rule, not an owner split | 42704: witness/target from handles, null-checked |
+| `ActorHooks/Detection.cpp` | **partly** | 37711 yes; 42704 is about **two** actors (witness copy × target local player): **done (5b)**, the witness's side answers and takes the target | 42704: witness/target from handles, null-checked |
 | `Magic/ActorMagicCaster.cpp` | **yes** | 34144 gate, 34140 owned-post, 34143/34145 copy flag | caster actor **can be null** (comment `:27`): `CastingSafety::ExtensionOf` null → original. All four need a "no actor" path |
 | `Magic/MagicTarget.cpp` | **yes** (3 hooks via `CopyEffectsOf`) | copy answers, else original | target may be a non-actor / null: null → original |
 | `AiStateEvents.cpp` | **partly** | 38009: copy pre-step, shared original bracketed by `s_copyTracking`, owned post-step; splits as two wrappers round one call | `apActor` deref'd; early pass-through when no high process or no users |

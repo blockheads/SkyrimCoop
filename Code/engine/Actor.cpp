@@ -304,6 +304,11 @@ ActorExtension* Actor::GetExtension() noexcept
     return pExtension;
 }
 
+bool Actor::IsAskedAsCopy() noexcept
+{
+    return GetExtension()->IsCopy();
+}
+
 ExActor* Actor::AsExActor() noexcept
 {
     if (formType == Type && this != PlayerCharacter::Get())
