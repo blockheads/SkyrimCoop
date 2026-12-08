@@ -21,6 +21,7 @@
 #include <Hooks/Sides.h>
 #include <Functions/Core.h>
 #include <Functions/References.h>
+#include <ItemCalls.h>
 
 namespace
 {
@@ -35,7 +36,7 @@ struct AddInventoryItem : Hooks::Detour<19708>
             item.Count = aCount;
 
             if (apExtraData)
-                apThis->GetItemFromExtraData(item, apExtraData);
+                ItemCalls::GetItemFromExtraData(item, apExtraData);
 
             InventoryChangeEvent event(apThis->formID, std::move(item));
             event.StoryGiven = GuestScripts::StoryGiving() && !(apExtraData && apExtraData->HeldOnlyByDropQuest());
@@ -57,7 +58,7 @@ void SendRemoval(const TESObjectREFR* apRef, const TESBoundObject* apItem, int32
     if (apExtraList)
     {
         const ScopedExtraDataOverride _;
-        apRef->GetItemFromExtraData(item, apExtraList);
+        ItemCalls::GetItemFromExtraData(item, apExtraList);
     }
     item.Count = -aCount;
     InventoryChangeEvent event(apRef->formID, std::move(item));
@@ -71,7 +72,7 @@ template <class TCall> auto SendsTaken(TESObjectREFR* apOwner, TESBoundObject* a
     // 19689 returns early with no changes (16039): read nothing that would make them (16040).
     if (!apOwner->FindContainerChanges())
         return std::forward<TCall>(aCall)();
-    const auto cStacks = [&] { return apOwner->GetInventory([apItem](TESForm& aForm) { return &aForm == apItem; }).Entries; };
+    const auto cStacks = [&] { return ItemCalls::GetInventory(*apOwner, [apItem](TESForm& aForm) { return &aForm == apItem; }).Entries; };
     const auto cBefore = cStacks();
     auto result = std::forward<TCall>(aCall)();
     for (auto& change : ItemChanges::Diff(cBefore, cStacks()))
@@ -95,7 +96,7 @@ bool ProposeContainerTransfer(const TESObjectREFR* apSource, const TESObjectREFR
     Inventory::Entry item;
     item.BaseId = ItemId(apItem->formID).value_or(GameId{});
     if (apExtra)
-        TESObjectREFR::GetItemFromExtraData(item, apExtra);
+        ItemCalls::GetItemFromExtraData(item, apExtra);
     item.Count = aCount;
     return ContainerTransfers::Propose(World::Get(), apSource->formID, apTarget->formID, std::move(item),
                                       aReason == ITEM_REMOVE_REASON::kSteal);
@@ -129,7 +130,7 @@ struct RemoveInventoryItem : Hooks::Detour<19689>
             Inventory::Entry item{};
             item.BaseId = ItemId(apItem->formID).value_or(GameId{});
             if (apExtraList)
-                TESObjectREFR::GetItemFromExtraData(item, apExtraList);
+                ItemCalls::GetItemFromExtraData(item, apExtraList);
             item.Count = -aCount;
             World::Post(InventoryChangeEvent(apThis->formID, std::move(item), true));
 
@@ -220,7 +221,7 @@ struct PickLeveledBase : Hooks::Detour<20232>
 template <class TCall> auto ImprovesStack(ExtraContainerChanges::Data* apChanges, TESBoundObject* apObject, TCall&& aCall)
 {
     TESObjectREFR* pOwner = apChanges && apObject ? apChanges->parent : nullptr;
-    const auto cStacks = [&] { return pOwner->GetInventory([apObject](TESForm& aForm) { return &aForm == apObject; }).Entries; };
+    const auto cStacks = [&] { return ItemCalls::GetInventory(*pOwner, [apObject](TESForm& aForm) { return &aForm == apObject; }).Entries; };
     const auto cBefore = pOwner ? cStacks() : std::vector<Inventory::Entry>{};
     auto result = std::forward<TCall>(aCall)();
     if (pOwner && !ScopedInventoryOverride::IsOverriden())
@@ -260,12 +261,12 @@ Hooks::Initializer s_objectReferenceItemHooks(
     });
 } // namespace
 
-void TESObjectREFR::SetPicksLeveledBases(bool aPicks) noexcept
+void ItemCalls::SetPicksLeveledBases(bool aPicks) noexcept
 {
     s_picksLeveledBases.store(aPicks, std::memory_order_relaxed);
 }
 
-void TESObjectREFR::SetMovesContainerItems(bool aMoves) noexcept
+void ItemCalls::SetMovesContainerItems(bool aMoves) noexcept
 {
     s_movesContainerItems.store(aMoves, std::memory_order_relaxed);
 }

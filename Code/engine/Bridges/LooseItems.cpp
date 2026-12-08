@@ -14,6 +14,7 @@
 #include <cmath>
 #include <RTTI.h>
 #include <WorldCalls.h>
+#include <ItemCalls.h>
 
 std::optional<Inventory::Entry> ReadLooseItem(TESObjectREFR& aObject) noexcept
 {
@@ -25,7 +26,7 @@ std::optional<Inventory::Entry> ReadLooseItem(TESObjectREFR& aObject) noexcept
     Inventory::Entry item;
     item.BaseId = *cBase;
     item.Count = 1;
-    TESObjectREFR::GetItemFromExtraData(item, aObject.GetExtraDataList());
+    ItemCalls::GetItemFromExtraData(item, aObject.GetExtraDataList());
     item.ExtraWorn = item.ExtraWornLeft = item.IsQuestItem = false;
     return item;
 }
@@ -60,7 +61,7 @@ TESObjectREFR* MakeLooseItem(const GameId& acBase, const Inventory::Entry* apIte
         return pMade;
     if (apItem->Count > 1)
         pMade->GetExtraDataList()->SetCount(static_cast<uint16_t>(std::min(apItem->Count, 0xFFFF)));
-    TESObjectREFR::SetItemExtraData(*pMade->GetExtraDataList(), *apItem);
+    ItemCalls::SetItemExtraData(*pMade->GetExtraDataList(), *apItem);
     return pMade;
 }
 

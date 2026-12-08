@@ -61,7 +61,7 @@ void ReportAdd(const Actor& acActor, const TESBoundObject& acItem, ExtraDataList
     item.BaseId = ItemId(acItem.formID).value_or(GameId{});
     item.Count = aCount;
     if (apExtraData)
-        TESObjectREFR::GetItemFromExtraData(item, apExtraData);
+        ItemCalls::GetItemFromExtraData(item, apExtraData);
     InventoryChangeEvent event(acActor.formID, std::move(item));
     event.StoryGiven = GuestScripts::StoryGiving() && !(apExtraData && apExtraData->HeldOnlyByDropQuest());
     event.AliasHeld = apExtraData && apExtraData->HeldForParty();
@@ -107,7 +107,7 @@ struct PickUpObject : Hooks::Detour<37521>
             item.Count = aCount;
 
             if (apObject->GetExtraDataList())
-                apThis->GetItemFromExtraData(item, apObject->GetExtraDataList());
+                ItemCalls::GetItemFromExtraData(item, apObject->GetExtraDataList());
 
             // The change always goes to the host; only a temporary object's, outside an activation, goes on to the actor's
             // owner (HostItems): a persistent object's pickup reaches the other games as its activation.
@@ -130,7 +130,7 @@ struct DropObject : Hooks::Detour<40454>
         item.Count = -aCount;
 
         if (apExtraData)
-            apThis->GetItemFromExtraData(item, apExtraData);
+            ItemCalls::GetItemFromExtraData(item, apExtraData);
 
         World::Post(InventoryChangeEvent(apThis->formID, std::move(item), true));
 

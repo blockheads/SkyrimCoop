@@ -1,5 +1,6 @@
 // SkyrimBridge: an actor's graph and actions (IActorAnimation).
 #include "SkyrimBridgeInternal.h"
+#include <AnimationCalls.h>
 
 bool SkyrimBridge::IsAnimationGraphReady(uint32_t aFormId) const noexcept
 {
@@ -19,7 +20,7 @@ bool SkyrimBridge::LoadActorGraphState(const CopyActor& acCopy, const std::strin
 {
     Breadcrumbs::Record("LoadActorGraphState", acCopy.FormId());
     const Actor* pActor = GetActor(acCopy.FormId());
-    return pActor && pActor->LoadAnimationGraphState(acState);
+    return pActor && AnimationCalls::LoadAnimationGraphState(*pActor, acState);
 }
 
 ActionEvent SkyrimBridge::GetActorLatestAnimation(uint32_t aFormId) const noexcept

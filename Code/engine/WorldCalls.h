@@ -35,4 +35,9 @@ void WatchCreated(void (*apWatcher)(uint32_t aFormId)) noexcept;
 // An actor we made, placed past our hook (13723).
 uint32_t Spawn(ModManager& aManager, NiPoint3& aPosition, NiPoint3& aRotation, TESObjectCELL* apParentCell, TESWorldSpace* apWorldSpace,
                Actor* apCharacter) noexcept;
+// Its base swapped (SetObjectReference, virtual 0x84) and recorded as the engine's pick records it (0x80), unless
+// temporary (BaseChange.h); a loaded, enabled reference's 3D loaded again for it.
+void SetBaseObject(TESObjectREFR& aReference, TESBoundObject* apBase) noexcept;
+// Locks (at that level) or unlocks it and records the change, without raising LockChangeEvent.
+bool SetLockState(TESObjectREFR& aReference, bool aLocked, uint8_t aLockLevel) noexcept;
 } // namespace WorldCalls

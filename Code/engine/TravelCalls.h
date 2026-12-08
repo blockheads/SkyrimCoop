@@ -11,4 +11,9 @@ namespace TravelCalls
 // worldspace or interior cell it is in, never null.
 void SetWaypoint(PlayerCharacter& aPlayer, NiPoint3* apPosition, TESForm* apWorldOrCell) noexcept;
 void RemoveWaypoint(PlayerCharacter& aPlayer) noexcept;
+// The engine repositioned the player (coc) since the last call: its PositionPlayerEvent.
+// Experimental: only coc is validated; doors and fast travel may need a more generic hook.
+bool ConsumeTeleported() noexcept;
+// Unregisters from the engine's event (before the DLL goes: a hot reload).
+void StopTeleportEvents() noexcept;
 } // namespace TravelCalls

@@ -6,6 +6,7 @@
 #include <DeathCalls.h>
 #include <ActorStateCalls.h>
 #include <CharacterCalls.h>
+#include <WorldCalls.h>
 
 bool SkyrimBridge::ActorExists(uint32_t aFormId) const noexcept
 {
@@ -178,7 +179,7 @@ bool SkyrimBridge::SetActorBaseFormId(const CopyActor& acCopy, uint32_t aBaseFor
         return false;
     if (pActor->baseForm != pNpc)
     {
-        pActor->SetBaseObject(pNpc);
+        WorldCalls::SetBaseObject(*pActor, pNpc);
     }
     return true;
 }
@@ -544,7 +545,7 @@ bool SkyrimBridge::RelevelActor(const CopyActor& acCopy, uint32_t aPickId) noexc
     if (!pBuilt)
         return false;
     pExtra->templateBase = pPick;
-    pActor->SetBaseObject(pBuilt);
+    WorldCalls::SetBaseObject(*pActor, pBuilt);
     return true;
 }
 

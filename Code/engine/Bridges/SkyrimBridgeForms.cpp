@@ -197,7 +197,7 @@ bool SkyrimBridge::IsObjectBaseFormType(uint32_t aObjectFormId, uint8_t aFormTyp
 Inventory SkyrimBridge::GetObjectInventory(uint32_t aObjectFormId) const noexcept
 {
     if (const TESObjectREFR* pObj = GetRefr(aObjectFormId))
-        return pObj->GetInventory();
+        return ItemCalls::GetInventory(*pObj);
     return {};
 }
 
@@ -275,7 +275,7 @@ void SkyrimBridge::ObjectAddOrRemoveItem(uint32_t aObjectFormId, const Inventory
 {
     Breadcrumbs::Record("ObjectAddOrRemoveItem", aObjectFormId);
     if (TESObjectREFR* pObj = GetRefr(aObjectFormId))
-        pObj->AddOrRemoveItem(aItem);
+        ItemCalls::AddOrRemoveItem(*pObj, aItem);
 }
 
 void SkyrimBridge::SetCopyItemCount(const CopyActor& acCopy, const GameId& acItem, int32_t aCount, const std::vector<Inventory::Entry>& acStacks) noexcept

@@ -28,6 +28,7 @@
 #include <Functions/Misc.h>
 #include <Functions/References.h>
 #include <ScopedSet.h>
+#include <ItemCalls.h>
 
 namespace
 {
@@ -152,7 +153,7 @@ struct ContainerTake : Hooks::Detour<51141>
                 if (extra)
                 {
                     if (line.Owners.empty())
-                        TESObjectREFR::GetItemFromExtraData(line.Item, extra);
+                        ItemCalls::GetItemFromExtraData(line.Item, extra);
                     const auto* ownership = static_cast<ExtraOwnership*>(extra->GetByType(ExtraDataType::Ownership));
                     const auto* count = static_cast<ExtraCount*>(extra->GetByType(ExtraDataType::Count));
                     line.Owners.push_back({ownership && ownership->owner
@@ -951,7 +952,7 @@ bool CrimeBridge::Judge(const CopyActor& acActor, const CrimeRequest& aRequest) 
             std::vector<GameList<ExtraDataList>> nodes(line.Owners.size());
             for (size_t i = 0; i < nodes.size(); ++i)
             {
-                auto* extra = i == 0 ? TESObjectREFR::GetExtraDataFromItem(line.Item) : nullptr;
+                auto* extra = i == 0 ? ItemCalls::GetExtraDataFromItem(line.Item) : nullptr;
                 if (!extra)
                     extra = ExtraDataList::New();
                 extra->SetOwner(TESForm::GetById(ToGame(line.Owners[i].Owner)));

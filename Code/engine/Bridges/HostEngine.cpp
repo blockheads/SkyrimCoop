@@ -68,6 +68,7 @@
 #include <WorldCalls.h>
 #include <TimeCalls.h>
 #include <MagicCalls.h>
+#include <ItemCalls.h>
 
 static_assert(QuestState::kFlags == (TESQuest::Enabled | TESQuest::Completed | TESQuest::Failed | TESQuest::StageWait));
 
@@ -555,7 +556,7 @@ void HostEngine::SetLock(const GameId& acObject, bool aLocked, uint8_t aLockLeve
 {
     // Goes out from the funnel, as any of the host's lock changes.
     auto* pObject = Cast<TESObjectREFR>(TESForm::GetById(ToGame(acObject)));
-    if (pObject && pObject->SetLockState(aLocked, aLockLevel))
+    if (pObject && WorldCalls::SetLockState(*pObject, aLocked, aLockLevel))
         spdlog::info("HostEngine: took a guest's lock {:X} {} at {}", acObject.LogFormat(), aLocked ? "locked" : "unlocked", aLockLevel);
     else
         spdlog::warn("HostEngine: a guest's lock {:X}: no such object here", acObject.LogFormat());
@@ -643,7 +644,7 @@ bool HostEngine::TakeQuestObject(const GameId& acObject) noexcept
     ExtraDataList* pExtra = pObject ? pObject->GetExtraDataList() : nullptr;
     if (!pPlayer || !pExtra || pObject->IsDeleted() || pObject->IsDisabled() || !pExtra->HeldForParty())
         return false;
-    pPlayer->PickUpGranted(*pObject, 1);
+    ItemCalls::PickUpGranted(*pPlayer, *pObject, 1);
     return true;
 }
 

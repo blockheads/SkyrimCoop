@@ -18,6 +18,7 @@
 #include <core/CreatedIds.h>
 #include <TESObjectREFR.h>
 #include <Papyrus/ItemEvents.h>
+#include <ItemCalls.h>
 
 namespace
 {
@@ -36,7 +37,7 @@ ExtraDataList* FindStack(const TESObjectREFR& aSource, TESBoundObject& aItem, co
                 Inventory::Entry item;
                 item.BaseId = acWanted.BaseId;
                 item.Count = 1;
-                TESObjectREFR::GetItemFromExtraData(item, pExtra);
+                ItemCalls::GetItemFromExtraData(item, pExtra);
                 if (ContainerTransfers::Stack(item).CanBeMerged(acWanted) && item.Count > 0)
                 {
                     aCount = std::min(aCount, item.Count);
@@ -57,10 +58,10 @@ Inventory::Entry HostEngine::MoveAliasStack(TESObjectREFR& aContainer, TESBoundO
     moved.Count = 0;
     if (!pPlayer)
         return moved;
-    const int32_t cBefore = aContainer.GetContainerCount(&aItem).value_or(0);
+    const int32_t cBefore = ItemCalls::GetContainerCount(aContainer, &aItem).value_or(0);
     // kSteal stamps the source's owner on the moved list (16059 with a target): a pickpocket's item stays stolen.
     aContainer.RemoveItem(&aItem, aCount, acRequest.Steal ? ITEM_REMOVE_REASON::kSteal : ITEM_REMOVE_REASON::kStoreInContainer, &aList, pPlayer);
-    moved.Count = std::clamp(cBefore - aContainer.GetContainerCount(&aItem).value_or(cBefore), 0, aCount);
+    moved.Count = std::clamp(cBefore - ItemCalls::GetContainerCount(aContainer, &aItem).value_or(cBefore), 0, aCount);
     moved.IsQuestItem = true; // HostItems: the host's player holds it
     spdlog::info("HostEngine: take {} of {:X} from {:X}: an alias holds it, moved to {:X}", moved.Count, aItem.formID, aContainer.formID, pPlayer->formID);
     if (!acRequest.ContainerActorId)
@@ -139,7 +140,7 @@ Inventory::Entry HostEngine::TransferContainer(const ContainerTransferRequest& a
         return moved;
     const bool cTake = acRequest.Item.Count > 0;
     TESObjectREFR* pSource = cTake ? pContainer : pPlayer;
-    const auto inventory = pSource->GetInventory([pItem](TESForm& aForm) { return &aForm == pItem; });
+    const auto inventory = ItemCalls::GetInventory(*pSource, [pItem](TESForm& aForm) { return &aForm == pItem; });
     int32_t available = 0;
     if (moved.ContainsExtraData())
     {
@@ -150,7 +151,7 @@ Inventory::Entry HostEngine::TransferContainer(const ContainerTransferRequest& a
     else
     {
         // The engine's count (16108): a fresh roll's items count through the base's leveled list, not the changes'.
-        available = pSource->GetContainerCount(pItem).value_or(0);
+        available = ItemCalls::GetContainerCount(*pSource, pItem).value_or(0);
         for (const auto& entry : inventory.Entries)
             if (ContainerTransfers::Stack(entry).ContainsExtraData() && entry.Count > 0)
                 available -= entry.Count;
@@ -181,9 +182,9 @@ Inventory::Entry HostEngine::TransferContainer(const ContainerTransferRequest& a
             moved.Count = 0;
             if (pReal)
             {
-                const int32_t cBefore = pHost->GetContainerCount(pItem).value_or(0);
+                const int32_t cBefore = ItemCalls::GetContainerCount(*pHost, pItem).value_or(0);
                 pHost->RemoveItem(pItem, count, ITEM_REMOVE_REASON::kStoreInContainer, pReal, pContainer);
-                moved.Count = -std::clamp(cBefore - pHost->GetContainerCount(pItem).value_or(cBefore), 0, count);
+                moved.Count = -std::clamp(cBefore - ItemCalls::GetContainerCount(*pHost, pItem).value_or(cBefore), 0, count);
                 moved.IsQuestItem = moved.Count != 0;
                 spdlog::info("HostEngine: put {} of the party's {:X} into {:X}: the host's player's own", -moved.Count, pItem->formID, pContainer->formID);
                 if (!acRequest.ContainerActorId)
@@ -207,10 +208,10 @@ Inventory::Entry HostEngine::TransferContainer(const ContainerTransferRequest& a
         foundList = foundList || pExtra;
         if (moved.ContainsExtraData() && !pExtra)
             break;
-        const int32_t cBefore = pSource->GetContainerCount(pItem).value_or(0);
+        const int32_t cBefore = ItemCalls::GetContainerCount(*pSource, pItem).value_or(0);
         pSource->RemoveItem(pItem, chunk, acRequest.Steal && cTake ? ITEM_REMOVE_REASON::kSteal : ITEM_REMOVE_REASON::kStoreInContainer,
                             pExtra, pTarget);
-        const int32_t cTaken = std::clamp(cBefore - pSource->GetContainerCount(pItem).value_or(cBefore), 0, chunk);
+        const int32_t cTaken = std::clamp(cBefore - ItemCalls::GetContainerCount(*pSource, pItem).value_or(cBefore), 0, chunk);
         if (!cTaken)
             break;
         remaining -= cTaken;

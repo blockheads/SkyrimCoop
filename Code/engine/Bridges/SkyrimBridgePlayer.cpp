@@ -6,6 +6,7 @@
 #include <WorldCalls.h>
 #include <ItemCalls.h>
 #include <TravelCalls.h>
+#include <DeathCalls.h>
 
 uint32_t SkyrimBridge::GetPlayerFormId() const noexcept
 {
@@ -131,7 +132,7 @@ void SkyrimBridge::PlayerTakeReins(const OwnedActor& acMount) noexcept
 void SkyrimBridge::HoldPlayerDeathReload(bool aHold) noexcept
 {
     Breadcrumbs::Record("HoldPlayerDeathReload", static_cast<uint32_t>(aHold));
-    PlayerCharacter::HoldDeathReload(aHold);
+    DeathCalls::HoldDeathReload(aHold);
     // Older builds saved the player essential (going down instead of dying in a session).
     if (PlayerCharacter* pPlayer = PlayerCharacter::Get(); aHold && pPlayer)
         pPlayer->SetEssentialEx(false);
@@ -141,7 +142,7 @@ void SkyrimBridge::RevivePlayer() noexcept
 {
     Breadcrumbs::Record("RevivePlayer", 0);
     if (PlayerCharacter* pPlayer = PlayerCharacter::Get())
-        pPlayer->Revive();
+        DeathCalls::Revive(*pPlayer);
 }
 
 void SkyrimBridge::EndPlayerRagdoll() noexcept
@@ -256,7 +257,7 @@ bool SkyrimBridge::IsPlayerLoaded() const noexcept
 
 bool SkyrimBridge::ConsumeTeleported() noexcept
 {
-    return PlayerCharacter::ConsumeTeleported();
+    return TravelCalls::ConsumeTeleported();
 }
 
 float SkyrimBridge::GetPlayerHeading() const noexcept
@@ -278,7 +279,7 @@ void SkyrimBridge::SetPassThrough(const std::vector<uint32_t>& acActorFormIds) n
 
 void SkyrimBridge::StopTeleportEvents() noexcept
 {
-    PlayerCharacter::StopTeleportEvents();
+    TravelCalls::StopTeleportEvents();
 }
 
 void SkyrimBridge::ShowHudMessage(const std::string& aMessage) noexcept

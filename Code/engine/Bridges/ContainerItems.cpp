@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <RTTI.h>
 #include <Structs/ItemsPart.h>
+#include <ItemCalls.h>
 
 std::optional<ObjectChange> ReadContainerItems(uint32_t aObjectFormId, uint32_t aItemFormId) noexcept
 {
@@ -23,7 +24,7 @@ std::optional<ObjectChange> ReadContainerItems(uint32_t aObjectFormId, uint32_t 
     auto* pObject = Cast<TESObjectREFR>(TESForm::GetById(aObjectFormId));
     if (!pObject || Cast<Actor>(pObject))
         return std::nullopt;
-    const auto cCount = pObject->GetContainerCount(Cast<TESBoundObject>(TESForm::GetById(aItemFormId)));
+    const auto cCount = ItemCalls::GetContainerCount(*pObject, Cast<TESBoundObject>(TESForm::GetById(aItemFormId)));
     const auto cObject = ToSession(aObjectFormId);
     const auto cItem = ItemId(aItemFormId);
     if (!cCount || !cObject || !cItem)
@@ -43,7 +44,7 @@ std::optional<ObjectChange> ReadContainerContents(const TESObjectREFR& acObject)
         return std::nullopt;
     ObjectChange change{ObjectChange::Kind::kContents, *cObject};
     std::vector<ObjectChange::ItemCount> items;
-    for (const auto& [pItem, cCount] : acObject.GetContainerItems())
+    for (const auto& [pItem, cCount] : ItemCalls::GetContainerItems(acObject))
     {
         if (const auto cItem = ItemId(pItem->formID); cCount && cItem)
         {
@@ -84,7 +85,7 @@ std::optional<Inventory::Entry> ReadStack(const TESBoundObject& acItem, ExtraDat
     Inventory::Entry stack;
     stack.BaseId = ItemId(acItem.formID).value_or(GameId{});
     stack.Count = 1;
-    TESObjectREFR::GetItemFromExtraData(stack, apList);
+    ItemCalls::GetItemFromExtraData(stack, apList);
     stack.ExtraWorn = stack.ExtraWornLeft = stack.IsQuestItem = false;
     if (!stack.ContainsExtraData() || stack.Count <= 0)
         return std::nullopt;
@@ -114,9 +115,9 @@ bool ApplyContainerContents(TESObjectREFR& aObject, const ObjectChange& acChange
     for (const auto& cItem : ObjectChange::UnpackContents(acChange.Data))
         if (auto* pItem = Cast<TESBoundObject>(TESForm::GetById(ItemForm(cItem.Item))))
             wanted.emplace_back(pItem, cItem.Count);
-    for (const auto& [pItem, cCount] : aObject.GetContainerItems())
+    for (const auto& [pItem, cCount] : ItemCalls::GetContainerItems(aObject))
         if (std::ranges::none_of(wanted, [pItem](const auto& acWanted) { return acWanted.first == pItem; }))
-            aObject.SetContainerCount(pItem, 0);
+            ItemCalls::SetContainerCount(aObject, pItem, 0);
     for (const auto& [pItem, cCount] : wanted)
     {
         std::vector<Inventory::Entry> stacks;
@@ -179,9 +180,9 @@ bool SetContainerStacks(TESObjectREFR& aObject, TESBoundObject& aItem, int32_t a
         }
         for (const auto& cStack : acStacks)
             if (cStack.Count > 0)
-                aObject.AddObjectToContainer(&aItem, TESObjectREFR::GetExtraDataFromItem(cStack, true), cStack.Count, nullptr);
+                aObject.AddObjectToContainer(&aItem, ItemCalls::GetExtraDataFromItem(cStack, true), cStack.Count, nullptr);
     }
-    aObject.SetContainerCount(&aItem, aCount);
+    ItemCalls::SetContainerCount(aObject, &aItem, aCount);
     return true;
 }
 
@@ -261,11 +262,11 @@ bool SetCarriedStacks(TESObjectREFR& aActor, TESBoundObject& aItem, int32_t aCou
         aActor.RemoveItem(&aItem, cCount, ITEM_REMOVE_REASON::kRemove, pList, nullptr);
     for (const auto& cStack : missing)
         if (cStack.Count > 0)
-            aActor.AddObjectToContainer(&aItem, TESObjectREFR::GetExtraDataFromItem(cStack, true), cStack.Count, nullptr);
-    aActor.SetContainerCount(&aItem, aCount);
+            aActor.AddObjectToContainer(&aItem, ItemCalls::GetExtraDataFromItem(cStack, true), cStack.Count, nullptr);
+    ItemCalls::SetContainerCount(aActor, &aItem, aCount);
     // A no-list removal takes only what no list holds (16059): the rest through the lists that read as plain (a roll's),
     // each standing for its ExtraCount (none: one), while each pass takes some.
-    for (int32_t held = aActor.GetContainerCount(&aItem).value_or(0); held > aCount;)
+    for (int32_t held = ItemCalls::GetContainerCount(aActor, &aItem).value_or(0); held > aCount;)
     {
         ExtraDataList* pPlain = nullptr;
         if (const auto* pEntry = FindEntry(aActor, aItem); pEntry && pEntry->dataList)
@@ -280,7 +281,7 @@ bool SetCarriedStacks(TESObjectREFR& aActor, TESBoundObject& aItem, int32_t aCou
         const auto* pCount = static_cast<const ExtraCount*>(pPlain->GetByType(ExtraDataType::Count));
         const int32_t cInList = pCount && pCount->count > 0 ? pCount->count : 1;
         aActor.RemoveItem(&aItem, std::min(held - aCount, cInList), ITEM_REMOVE_REASON::kRemove, pPlain, nullptr);
-        const int32_t cNow = aActor.GetContainerCount(&aItem).value_or(0);
+        const int32_t cNow = ItemCalls::GetContainerCount(aActor, &aItem).value_or(0);
         if (cNow >= held)
             break;
         held = cNow;

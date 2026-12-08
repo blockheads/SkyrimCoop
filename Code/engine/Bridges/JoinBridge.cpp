@@ -121,12 +121,12 @@ void ApplyItems(PlayerCharacter& aPlayer, const PlayerRecord& acRecord) noexcept
             if (entry.Count > 0 && IsOwn(entry) && Cast<TESBoundObject>(TESForm::GetById(ItemForm(entry.BaseId))))
             {
                 entry.Count = -entry.Count;
-                aPlayer.AddOrRemoveItem(entry, true);
+                ItemCalls::AddOrRemoveItem(aPlayer, entry, true);
             }
         // An older record may still hold the world's stacks: the save's are the ones this world has.
         for (const Inventory::Entry& cEntry : acRecord.Items.Entries)
             if (cEntry.Count > 0 && IsOwn(cEntry))
-                aPlayer.AddOrRemoveItem(cEntry, true);
+                ItemCalls::AddOrRemoveItem(aPlayer, cEntry, true);
     }
     ItemCalls::SetMagicEquipment(aPlayer, acRecord.Items.CurrentMagicEquipment);
     // The same world stack (its name, a [Q] tag) in the same hand; a plain stack of that base is not it. 38894.
@@ -135,7 +135,7 @@ void ApplyItems(PlayerCharacter& aPlayer, const PlayerRecord& acRecord) noexcept
     {
         const Inventory::Entry cStack{.BaseId = cWorn.Base, .Count = 1, .ExtraName = cWorn.Name};
         auto* pObject = Cast<TESBoundObject>(TESForm::GetById(ItemForm(cWorn.Base)));
-        ExtraDataList* pList = pObject ? aPlayer.FindCarriedStack(*pObject, cStack) : nullptr;
+        ExtraDataList* pList = pObject ? ItemCalls::FindCarriedStack(aPlayer, *pObject, cStack) : nullptr;
         const bool cUnnamed = cWorn.Name.empty() && std::ranges::any_of(cCarried.Entries, [&](const Inventory::Entry& acEntry) {
             return acEntry.BaseId == cWorn.Base && acEntry.Count > 0 && acEntry.ExtraName.empty() && !IsOwn(acEntry);
         });

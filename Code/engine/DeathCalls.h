@@ -3,6 +3,7 @@
 #include <Structs/ActionEvent.h>
 
 struct Actor;
+struct PlayerCharacter;
 
 // Our deaths of engine actors (future hooks/death).
 namespace DeathCalls
@@ -13,4 +14,9 @@ bool KillWithDeathAction(Actor& aActor, const ActionEvent& acAction) noexcept;
 // A copy on its owner's stream dies with its owner: KillImpl's effects (37896: life state, death items, its
 // drops), its own death action refused as any action of a copy's: the death's clip is its stream's.
 void KillBesideGraph(Actor& aActor, const ActionEvent& acAction) noexcept;
+// Back from a real death (docs/design/death.md, "Real death"): alive, every permanent effect cast again, its
+// skeleton out of the death ragdoll and the camera its own.
+void Revive(PlayerCharacter& aPlayer) noexcept;
+// While held, a dying or dead player never reloads (fPlayerDeathReloadTime raised; 40748 counts it down).
+void HoldDeathReload(bool aHold) noexcept;
 } // namespace DeathCalls

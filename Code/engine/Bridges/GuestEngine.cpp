@@ -51,6 +51,7 @@
 #include <WorldCalls.h>
 #include <TimeCalls.h>
 #include <CharacterCalls.h>
+#include <ItemCalls.h>
 
 namespace
 {
@@ -212,7 +213,7 @@ GuestEngine::GuestEngine(IBodyBridge& aBodies) noexcept
         const auto* pObject = Cast<TESObjectREFR>(TESForm::GetById(aFormId));
         return pObject ? HostIdOf(*pObject) : std::nullopt;
     });
-    PlayerCharacter::SetPickUpGate([this](TESObjectREFR& aObject) { return IsPartyItem(aObject); });
+    ItemCalls::SetPickUpGate([this](TESObjectREFR& aObject) { return IsPartyItem(aObject); });
     ContainerEvents::Start();
     PlayerHands::Watch(true);
     AiStateEvents::Start();
@@ -231,7 +232,7 @@ GuestEngine::GuestEngine(IBodyBridge& aBodies) noexcept
 GuestEngine::~GuestEngine() noexcept
 {
     m_bodyBridge.SetReferences({}, {});
-    PlayerCharacter::SetPickUpGate({});
+    ItemCalls::SetPickUpGate({});
     // The host's created objects go with the session: a next one makes them again.
     World::Get().ctx().at<CreatedIds>().Clear();
     WorldCalls::WatchCreated(nullptr);
@@ -427,8 +428,8 @@ void GuestEngine::SetDecidesWorld(bool aOn) noexcept
     BGSStoryManager::SetPicksQuests(aOn);
     WorldEvents::SetDelivered(aOn);
     ExtraContainerChanges::Data::SetRollsWorldContainers(aOn);
-    TESObjectREFR::SetPicksLeveledBases(aOn);
-    TESObjectREFR::SetMovesContainerItems(aOn);
+    ItemCalls::SetPicksLeveledBases(aOn);
+    ItemCalls::SetMovesContainerItems(aOn);
     StoryEvents::SetSends(!aOn);
     GuestNpcs::SetHolding(!aOn);
     if (!aOn)
@@ -632,11 +633,11 @@ void GuestEngine::PickUp(const NotifyPickUp& acGrant) noexcept
     TESObjectREFR* pTwin = handle ? TESObjectREFR::GetByHandle(handle) : nullptr;
     if (pTwin && !pTwin->IsDeleted() && !pTwin->IsDisabled())
     {
-        pPlayer->PickUpGranted(*pTwin, ReadLooseItem(*pTwin).value_or(acGrant.Item).Count);
+        ItemCalls::PickUpGranted(*pPlayer, *pTwin, ReadLooseItem(*pTwin).value_or(acGrant.Item).Count);
         return;
     }
     // Its twin is gone here (the host's deletion came first): the item itself, as a pickup raises it.
-    pPlayer->AddOrRemoveItem(acGrant.Item);
+    ItemCalls::AddOrRemoveItem(*pPlayer, acGrant.Item);
 }
 
 bool GuestEngine::HasLiveBody(const GameId& acObject) noexcept

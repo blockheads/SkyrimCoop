@@ -1483,7 +1483,7 @@ std::optional<int64_t> GetItemCount(uint32_t aObjectFormId, uint32_t aItemFormId
     auto* pItem = Cast<TESBoundObject>(TESForm::GetById(aItemFormId));
     if (!pObject)
         return std::nullopt;
-    return pObject->GetContainerCount(pItem);
+    return ItemCalls::GetContainerCount(*pObject, pItem);
 }
 
 std::optional<std::vector<std::pair<uint32_t, int32_t>>> GetContainerItems(uint32_t aObjectFormId) noexcept
@@ -1492,7 +1492,7 @@ std::optional<std::vector<std::pair<uint32_t, int32_t>>> GetContainerItems(uint3
     if (!pObject || !pObject->GetContainer())
         return std::nullopt;
     std::vector<std::pair<uint32_t, int32_t>> items;
-    for (const auto& [pItem, cCount] : pObject->GetContainerItems())
+    for (const auto& [pItem, cCount] : ItemCalls::GetContainerItems(*pObject))
         items.emplace_back(pItem->formID, cCount);
     return items;
 }
@@ -1511,7 +1511,7 @@ std::optional<std::vector<Inventory::Entry>> GetItemStacks(uint32_t aObjectFormI
             stacks.push_back(std::move(*item));
         return stacks;
     }
-    for (const auto& [pItem, cCount] : pObject->GetContainerItems())
+    for (const auto& [pItem, cCount] : ItemCalls::GetContainerItems(*pObject))
         std::ranges::move(ReadContainerStacks(*pObject, *pItem), std::back_inserter(stacks));
     return stacks;
 }
@@ -1521,7 +1521,7 @@ bool GiveItem(const Inventory::Entry& acItem, uint32_t aHolderFormId) noexcept
     auto* pHolder = aHolderFormId ? Cast<TESObjectREFR>(TESForm::GetById(aHolderFormId)) : PlayerCharacter::Get();
     if (!pHolder || !pHolder->GetContainer() || !Cast<TESBoundObject>(TESForm::GetById(ToGame(acItem.BaseId))))
         return false;
-    pHolder->AddOrRemoveItem(acItem);
+    ItemCalls::AddOrRemoveItem(*pHolder, acItem);
     return true;
 }
 
@@ -1545,7 +1545,7 @@ bool FindPlayerStack(TESBoundObject& aItem, bool aPlain, ExtraDataList*& apStack
                 Inventory::Entry stack;
                 if (!pList)
                     continue;
-                TESObjectREFR::GetItemFromExtraData(stack, pList);
+                ItemCalls::GetItemFromExtraData(stack, pList);
                 stack.ExtraWorn = stack.ExtraWornLeft = stack.IsQuestItem = false;
                 if (stack.ContainsExtraData())
                 {

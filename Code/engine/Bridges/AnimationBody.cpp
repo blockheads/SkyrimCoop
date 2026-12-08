@@ -40,6 +40,7 @@
 #include <Wire/Buffer.h>
 #include <core/FormIds.h>
 #include <DeathCalls.h>
+#include <AnimationCalls.h>
 
 namespace
 {
@@ -111,7 +112,7 @@ bool AnimationBody::PlayReplayedAction(Actor* apActor, const AnimationReplayStep
     }
     const bool cPlayed = cGetUp ? ActorActions::Perform(&actionData) : ActorActions::Force(&actionData);
     const bool cTaken = ReplayGraph::Recover(cPlayed, cAction.GraphState, World::Streams().OnStream(apActor->formID), [&](std::string_view) {
-        const bool cLoaded = apActor->LoadAnimationGraphState(cAction.GraphState);
+        const bool cLoaded = AnimationCalls::LoadAnimationGraphState(*apActor, cAction.GraphState);
         // The saved state carries the owner's knock flags; our body owns its own ragdoll.
         apActor->actorState.flags1 = (apActor->actorState.flags1 & ~ActorState::kKnockMask) | (cPreviousFlags1 & ActorState::kKnockMask);
         if (cLoaded)
@@ -244,12 +245,12 @@ void AnimationBody::SetLatestAnimation(const CopyActor& acCopy, const ActionEven
 
 bool AnimationBody::LoadGraphStateFlags(const CopyActor& acCopy, const std::string& acState) noexcept
 {
-    return ActorOf(acCopy.FormId())->LoadGraphStateFlags(acState);
+    return AnimationCalls::LoadGraphStateFlags(*ActorOf(acCopy.FormId()), acState);
 }
 
 bool AnimationBody::LoadGraphState(const CopyActor& acCopy, const std::string& acState) noexcept
 {
-    return ActorOf(acCopy.FormId())->LoadAnimationGraphState(acState);
+    return AnimationCalls::LoadAnimationGraphState(*ActorOf(acCopy.FormId()), acState);
 }
 
 std::shared_ptr<std::atomic<bool>> AnimationBody::RequestClips(const CopyActor& acCopy, const std::string& acEvent) noexcept
