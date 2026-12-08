@@ -304,6 +304,20 @@ ActorExtension* Actor::GetExtension() noexcept
     return pExtension;
 }
 
+std::optional<OwnedRef> Actor::AsOwned() noexcept
+{
+    if (GetExtension()->IsLocal())
+        return OwnedRef(this);
+    return std::nullopt;
+}
+
+std::optional<CopyRef> Actor::AsCopy() noexcept
+{
+    if (GetExtension()->IsCopy())
+        return CopyRef(this);
+    return std::nullopt;
+}
+
 ExActor* Actor::AsExActor() noexcept
 {
     if (formType == Type && this != PlayerCharacter::Get())

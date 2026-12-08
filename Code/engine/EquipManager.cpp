@@ -204,35 +204,73 @@ void UnequipAllHook(EquipManager* apThis, Actor* apActor)
             apThis->UnEquipSpell(apActor, pHeld, hand);
 }
 
+// A copy takes only its owner's equipment (ours, under ScopedEquipOverride); the engine's own is refused.
+bool CopyTakesEquip(CopyRef aCopy, const TESForm* apItem)
+{
+    const bool cOurs = ScopedEquipOverride::IsOverriden();
+    spdlog::info("Copy {:X} equip {:X}: {}", aCopy->formID, apItem->formID, cOurs ? "ours" : "the engine's, refused");
+    return cOurs;
+}
+
+// An item leaving the copy is unequipped: taken, or the game would keep trying to unequip it.
+bool CopyTakesUnequip(CopyRef aCopy, const TESForm* apItem)
+{
+    const bool cRemoved = ScopedInventoryOverride::IsOverriden() || ScopedItemRemovalOverride::IsOverriden();
+    spdlog::info("Copy {:X} unequip {:X}: {}", aCopy->formID, apItem->formID,
+                 ScopedEquipOverride::IsOverriden() ? "ours" : cRemoved ? "ours (item removed)" : "the engine's, refused");
+    return ScopedEquipOverride::IsOverriden() || cRemoved;
+}
+
+// The owner's change, for the other games.
+void PostItemChange(OwnedRef aOwned, const TESForm* apItem, const EquipData& acData, bool aUnequip)
+{
+    EquipmentChangeEvent evt{};
+    evt.ActorId = aOwned->formID;
+    evt.Count = static_cast<uint32_t>(acData.count);
+    evt.ItemId = apItem->formID;
+    evt.EquipSlotId = acData.pSlot ? acData.pSlot->formID : 0;
+    evt.Unequip = aUnequip;
+    evt.IsAmmo = apItem->formType == FormType::Ammo;
+
+    World::Post(evt);
+}
+
+void PostSpellChange(OwnedRef aOwned, const TESForm* apSpell, const MagicEquipData& acData, bool aUnequip)
+{
+    EquipmentChangeEvent evt{};
+    evt.ActorId = aOwned->formID;
+    evt.ItemId = apSpell->formID;
+    evt.EquipSlotId = acData.pEquipSlot->formID;
+    evt.Unequip = aUnequip;
+    evt.IsSpell = true;
+
+    World::Post(evt);
+}
+
+void PostShoutChange(OwnedRef aOwned, const TESForm* apShout, bool aUnequip)
+{
+    EquipmentChangeEvent evt{};
+    evt.ActorId = aOwned->formID;
+    evt.ItemId = apShout->formID;
+    evt.Unequip = aUnequip;
+    evt.IsShout = true;
+
+    World::Post(evt);
+}
+
 void* EquipHook(EquipManager* apThis, Actor* apActor, TESForm* apItem, EquipData* apData)
 {
     if (!apActor)
         return nullptr;
 
-    const auto pExtension = apActor->GetExtension();
-    if (pExtension->IsCopy())
+    if (const auto cCopy = apActor->AsCopy())
     {
-        // A copy takes only its owner's equipment (ours, under ScopedEquipOverride); the engine's own is refused.
-        const bool cOurs = ScopedEquipOverride::IsOverriden();
-        spdlog::info("Copy {:X} equip {:X}: {}", apActor->formID, apItem->formID, cOurs ? "ours" : "the engine's, refused");
-        if (!cOurs)
+        if (!CopyTakesEquip(*cCopy, apItem))
             return nullptr;
     }
-
-    // Consumables are "equipped" as well. We don't want this to sync, for several reasons.
-    // The right hand item on the server would be overridden by the consumable.
-    // Furthermore, the equip action on the other clients would doubly subtract the consumables.
-    if (pExtension->IsLocal() && !apItem->IsConsumable() && !apData->bQueueEquip)
-    {
-        EquipmentChangeEvent evt{};
-        evt.ActorId = apActor->formID;
-        evt.Count = static_cast<uint32_t>(apData->count);
-        evt.ItemId = apItem->formID;
-        evt.EquipSlotId = apData->pSlot ? apData->pSlot->formID : 0;
-        evt.IsAmmo = apItem->formType == FormType::Ammo;
-
-        World::Post(evt);
-    }
+    // Consumables are "equipped" too, but not sent: a copy's game would subtract them twice.
+    else if (const auto cOwned = apActor->AsOwned(); cOwned && !apItem->IsConsumable() && !apData->bQueueEquip)
+        PostItemChange(*cOwned, apItem, *apData, false);
 
     const ScopedUnequipOverride _;
 
@@ -244,29 +282,13 @@ void* UnEquipHook(EquipManager* apThis, Actor* apActor, TESForm* apItem, EquipDa
     if (!apActor)
         return nullptr;
 
-    const auto pExtension = apActor->GetExtension();
-    if (pExtension->IsCopy())
+    if (const auto cCopy = apActor->AsCopy())
     {
-        // An item leaving the copy is unequipped: refused, the game would keep trying to unequip it.
-        const bool cRemoved = ScopedInventoryOverride::IsOverriden() || ScopedItemRemovalOverride::IsOverriden();
-        spdlog::info("Copy {:X} unequip {:X}: {}", apActor->formID, apItem->formID,
-                     ScopedEquipOverride::IsOverriden() ? "ours" : cRemoved ? "ours (item removed)" : "the engine's, refused");
-        if (!ScopedEquipOverride::IsOverriden() && !cRemoved)
+        if (!CopyTakesUnequip(*cCopy, apItem))
             return nullptr;
     }
-
-    if (pExtension->IsLocal() && !ScopedUnequipOverride::IsOverriden() && !apData->bQueueEquip)
-    {
-        EquipmentChangeEvent evt{};
-        evt.ActorId = apActor->formID;
-        evt.Count = static_cast<uint32_t>(apData->count);
-        evt.ItemId = apItem->formID;
-        evt.EquipSlotId = apData->pSlot ? apData->pSlot->formID : 0;
-        evt.Unequip = true;
-        evt.IsAmmo = apItem->formType == FormType::Ammo;
-
-        World::Post(evt);
-    }
+    else if (const auto cOwned = apActor->AsOwned(); cOwned && !ScopedUnequipOverride::IsOverriden() && !apData->bQueueEquip)
+        PostItemChange(*cOwned, apItem, *apData, true);
 
     spdlog::debug("UnEquipHook, actor: {:X}", apActor->formID);
     const ItemMenuWatch::Change cChange(apActor); // its unequip can merge and free a worn list (16067)
@@ -278,20 +300,13 @@ void* EquipSpellHook(EquipManager* apThis, Actor* apActor, TESForm* apSpell, Mag
     if (!apActor)
         return nullptr;
 
-    const auto pExtension = apActor->GetExtension();
-    if (pExtension->IsCopy() && !ScopedEquipOverride::IsOverriden())
-        return nullptr;
-
-    if (pExtension->IsLocal() && !apData->bQueueEquip)
+    if (apActor->AsCopy())
     {
-        EquipmentChangeEvent evt{};
-        evt.ActorId = apActor->formID;
-        evt.ItemId = apSpell->formID;
-        evt.EquipSlotId = apData->pEquipSlot->formID;
-        evt.IsSpell = true;
-
-        World::Post(evt);
+        if (!ScopedEquipOverride::IsOverriden())
+            return nullptr;
     }
+    else if (const auto cOwned = apActor->AsOwned(); cOwned && !apData->bQueueEquip)
+        PostSpellChange(*cOwned, apSpell, *apData, false);
 
     const ScopedUnequipOverride _;
 
@@ -303,21 +318,13 @@ void* UnEquipSpellHook(EquipManager* apThis, Actor* apActor, TESForm* apSpell, M
     if (!apActor)
         return nullptr;
 
-    const auto pExtension = apActor->GetExtension();
-    if (pExtension->IsCopy() && !ScopedEquipOverride::IsOverriden())
-        return nullptr;
-
-    if (pExtension->IsLocal() && !ScopedUnequipOverride::IsOverriden() && !apData->bQueueEquip)
+    if (apActor->AsCopy())
     {
-        EquipmentChangeEvent evt{};
-        evt.ActorId = apActor->formID;
-        evt.ItemId = apSpell->formID;
-        evt.EquipSlotId = apData->pEquipSlot->formID;
-        evt.Unequip = true;
-        evt.IsSpell = true;
-
-        World::Post(evt);
+        if (!ScopedEquipOverride::IsOverriden())
+            return nullptr;
     }
+    else if (const auto cOwned = apActor->AsOwned(); cOwned && !ScopedUnequipOverride::IsOverriden() && !apData->bQueueEquip)
+        PostSpellChange(*cOwned, apSpell, *apData, true);
 
     return RealUnEquipSpell(apThis, apActor, apSpell, apData);
 }
@@ -327,20 +334,14 @@ void* EquipShoutHook(EquipManager* apThis, Actor* apActor, TESForm* apShout, Sho
     if (!apActor)
         return nullptr;
 
-    const auto pExtension = apActor->GetExtension();
-    if (pExtension->IsCopy() && !ScopedEquipOverride::IsOverriden())
-        return nullptr;
-
-    // TODO: queue check?
-    if (pExtension->IsLocal())
+    // ShoutEquipData's queue flag is not known, so every owner's shout is sent.
+    if (apActor->AsCopy())
     {
-        EquipmentChangeEvent evt{};
-        evt.ActorId = apActor->formID;
-        evt.ItemId = apShout->formID;
-        evt.IsShout = true;
-
-        World::Post(evt);
+        if (!ScopedEquipOverride::IsOverriden())
+            return nullptr;
     }
+    else if (const auto cOwned = apActor->AsOwned())
+        PostShoutChange(*cOwned, apShout, false);
 
     const ScopedUnequipOverride _;
 
@@ -352,21 +353,13 @@ void* UnEquipShoutHook(EquipManager* apThis, Actor* apActor, TESForm* apShout, S
     if (!apActor)
         return nullptr;
 
-    const auto pExtension = apActor->GetExtension();
-    if (pExtension->IsCopy() && !ScopedEquipOverride::IsOverriden())
-        return nullptr;
-
-    // TODO: queue check?
-    if (pExtension->IsLocal() && !ScopedUnequipOverride::IsOverriden())
+    if (apActor->AsCopy())
     {
-        EquipmentChangeEvent evt{};
-        evt.ActorId = apActor->formID;
-        evt.ItemId = apShout->formID;
-        evt.Unequip = true;
-        evt.IsShout = true;
-
-        World::Post(evt);
+        if (!ScopedEquipOverride::IsOverriden())
+            return nullptr;
     }
+    else if (const auto cOwned = apActor->AsOwned(); cOwned && !ScopedUnequipOverride::IsOverriden())
+        PostShoutChange(*cOwned, apShout, true);
 
     return RealUnEquipShout(apThis, apActor, apShout, apData);
 }

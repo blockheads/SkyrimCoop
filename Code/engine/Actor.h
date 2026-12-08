@@ -1,6 +1,7 @@
 #pragma once
 
 #include <combat/ActorUpkeep.h>
+#include <ActorTokens.h>
 #include <Events.h>
 #include <TESObjectREFR.h>
 
@@ -190,6 +191,9 @@ struct Actor : TESObjectREFR
 
     // Casting
     ActorExtension* GetExtension() noexcept;
+    // Its side, from the extension's copy flag (ActorTokens.h): one of the two is set.
+    [[nodiscard]] std::optional<OwnedRef> AsOwned() noexcept;
+    [[nodiscard]] std::optional<CopyRef> AsCopy() noexcept;
     ExActor* AsExActor() noexcept;
     ExPlayerCharacter* AsExPlayerCharacter() noexcept;
 

@@ -3,6 +3,18 @@
 Paths are under `Code/engine/` unless they start with `Code/`. Every row was read in its source, not inferred from grep.
 Not built, not run.
 
+## After the audit (2026-12-07, phase 5a)
+
+dev's lint audit rewrote the hooks (`Hooks::TrampolineOf<id>`, typed functions in `Code/engine/Functions/`): the
+line numbers below are stale except the rows marked done; the classifications hold. The engine's tokens are
+`OwnedRef` / `CopyRef` (`ActorTokens.h`), made only by `Actor::AsOwned()` / `AsCopy()`.
+
+`IsCopy()` / `IsLocal()` / `IsOtherPlayer()` calls per file under `Code/engine/` now (grep, after 5a: 101 in 43 files;
+`ActorExtension.{h,cpp}` are the definitions, 2 in `Actor.cpp` are the makers, so 90 use sites in 41 files).
+`EquipManager.cpp`: 12 before, 0 after.
+
+- `Combat/CopyCombatGroups.cpp` 6, `Animation.cpp` 6, `ActorExtension.cpp` 6, `Bridges/SkyrimBridge.cpp` 5, `References.cpp` 4, `Bridges/HostEngine.cpp` 4, `ActorHooks/Speech.cpp` 4, `ActorHooks/Movement.cpp` 4, `ActorHooks/Mount.cpp` 4, `ReferenceHooks/World.cpp` 3, `Magic/MagicTarget.cpp` 3, `Magic/ActorMagicCaster.cpp` 3, `CopyAiState.cpp` 3, `Combat/PartyAggro.cpp` 3, `ActorHooks/Combat.cpp` 3, `ActorExtension.h` 3, `Actor.cpp` 3, `TESObjectREFR.cpp` 2, `Misc/SubtitleManager.cpp` 2, `Misc/StoryEvents.cpp` 2, `Havok/GraphStreamHooks.cpp` 2, `Combat/HitOwnership.h` 2, `Bridges/BodyBridge.cpp` 2, `ActorHooks/Item.cpp` 2, `ActorHooks/Detection.cpp` 2, `StealthEye.cpp` 1, `Projectiles/Projectile.cpp` 1, `PlayerHands.cpp` 1, `Papyrus/GuestSight.cpp` 1, `Papyrus/GuestScripts.cpp` 1, `Havok/CopyRagdollPhysics.cpp` 1, `Effects/InvisibilityEffect.cpp` 1, `Bridges/SkyrimBridgeState.cpp` 1, `Bridges/SkyrimBridgeMovement.cpp` 1, `Bridges/SkyrimBridgeInternal.h` 1, `Bridges/SkyrimBridgeCombat.cpp` 1, `Bridges/DialogueBridge.cpp` 1, `Bridges/DevToolsBridge.cpp` 1, `Bridges/CrimeBridge.cpp` 1, `Bridges/AnimationBody.cpp` 1, `AiStateEvents.cpp` 1, `AI/KnockState.cpp` 1, `AI/FollowerTargets.cpp` 1
+
 ## Part 1 — the flag
 
 ### What the members return (`ActorExtension.h:13-77`, `ActorExtension.cpp:3-42`)
@@ -96,18 +108,18 @@ Class rules as applied (the task's list has no "copy-only" class, so):
 | file:line | function (hook id) | class | pos | copy path |
 |---|---|---|---|---|
 | `StealthEye.cpp:70` | `StealthEye::Read` (helper; called by `HostEngine::ReadEye`); flag is the witness's | ARG `DetectionRules::CountsOnEye` | H | rule decides if a copy witness counts |
-| `EquipManager.cpp:206` | `EquipHook` (38929) | GATE-COPY unless `ScopedEquipOverride` | E | engine's equip refused; ours passes, logged |
-| `EquipManager.cpp:218` | `EquipHook` (38929) | BRANCH (owned posts `EquipmentChangeEvent`) | M | no event, then original |
-| `EquipManager.cpp:241` | `UnEquipHook` (38934) | GATE-COPY unless equip/inventory/item-removal override | E | engine's unequip refused |
-| `EquipManager.cpp:251` | `UnEquipHook` (38934) | BRANCH (owned posts event) | M | no event, then original |
-| `EquipManager.cpp:275` | `EquipSpellHook` (38928) | GATE-COPY unless `ScopedEquipOverride` | E | refused |
-| `EquipManager.cpp:278` | `EquipSpellHook` (38928) | BRANCH (owned posts event) | M | no event |
-| `EquipManager.cpp:300` | `UnEquipSpellHook` (38933) | GATE-COPY unless override | E | refused |
-| `EquipManager.cpp:303` | `UnEquipSpellHook` (38933) | BRANCH (owned posts event) | M | no event |
-| `EquipManager.cpp:324` | `EquipShoutHook` (38930) | GATE-COPY unless override | E | refused |
-| `EquipManager.cpp:328` | `EquipShoutHook` (38930) | BRANCH (owned posts event) | M | no event |
-| `EquipManager.cpp:349` | `UnEquipShoutHook` (38935) | GATE-COPY unless override | E | refused |
-| `EquipManager.cpp:353` | `UnEquipShoutHook` (38935) | BRANCH (owned posts event) | M | no event |
+| `EquipManager.cpp:266` | `EquipHook` (38929) | GATE-COPY unless `ScopedEquipOverride` | E | **done (5a)**: `AsCopy()` → `CopyTakesEquip(CopyRef)` |
+| `EquipManager.cpp:272` | `EquipHook` (38929) | BRANCH (owned posts `EquipmentChangeEvent`) | M | **done (5a)**: `AsOwned()` → `PostItemChange(OwnedRef)` |
+| `EquipManager.cpp:285` | `UnEquipHook` (38934) | GATE-COPY unless equip/inventory/item-removal override | E | **done (5a)**: `CopyTakesUnequip(CopyRef)` |
+| `EquipManager.cpp:290` | `UnEquipHook` (38934) | BRANCH (owned posts event) | M | **done (5a)**: `PostItemChange(OwnedRef)` |
+| `EquipManager.cpp:303` | `EquipSpellHook` (38928) | GATE-COPY unless `ScopedEquipOverride` | E | **done (5a)**: `AsCopy()` |
+| `EquipManager.cpp:308` | `EquipSpellHook` (38928) | BRANCH (owned posts event) | M | **done (5a)**: `PostSpellChange(OwnedRef)` |
+| `EquipManager.cpp:321` | `UnEquipSpellHook` (38933) | GATE-COPY unless override | E | **done (5a)**: `AsCopy()` |
+| `EquipManager.cpp:326` | `UnEquipSpellHook` (38933) | BRANCH (owned posts event) | M | **done (5a)**: `PostSpellChange(OwnedRef)` |
+| `EquipManager.cpp:338` | `EquipShoutHook` (38930) | GATE-COPY unless override | E | **done (5a)**: `AsCopy()` |
+| `EquipManager.cpp:343` | `EquipShoutHook` (38930) | BRANCH (owned posts event) | M | **done (5a)**: `PostShoutChange(OwnedRef)` |
+| `EquipManager.cpp:356` | `UnEquipShoutHook` (38935) | GATE-COPY unless override | E | **done (5a)**: `AsCopy()` |
+| `EquipManager.cpp:361` | `UnEquipShoutHook` (38935) | BRANCH (owned posts event) | M | **done (5a)**: `PostShoutChange(OwnedRef)` |
 | `Actor.cpp:1132` | `Actor::IsHeldOnGuest` (helper; used by 37347, 19727) | ARG `GuestNpcs::Held` | H | a copy is never "held" |
 | `AiStateEvents.cpp:182` | `HookProcessTracking` (38009) | BRANCH | M (after null/users check) | owner's headtrack slots written in, nothing sent |
 | `Animation.cpp:50` | `HookPerformAction` (38949) | ARG `ActionRules::Before{.Copy}` | E | rule refuses engine's own actions on a copy |
