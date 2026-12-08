@@ -196,43 +196,56 @@ return OnOwned(*apThis->AsOwned(), ...);
 - Each touched hook: its signature against the community name and the disassembly (the repo's rule), in the PR.
 - Proof: GameTests cannot see the engine. `scripts/check.sh`, then the duo for the scenarios `affected` names per file.
 
-#### Decided 2026-12-08: an actor's side answers the engine (the trait form)
+#### Decided 2026-12-08: a hook asks, the actor's side answers (the overload form)
 
 The user's point: an actor is a copy from its spawn, yet every hook asks again (`IsCopy()` about 90 times in the
-engine), so detection, regeneration, noise and equipment each carry "unless it is a copy". The cure is the one for any
-type test repeated everywhere: the actor carries its side, and a hook asks the side to answer. In Rust terms a trait
-with two impls (chosen over the enum-and-match form, `BySide`, because it groups "what a copy does" and leaves no
-branch in a hook); it is the `Host*` / `Guest*` split's other half ("actors split by owner and copy instead").
+engine), so detection, regeneration, noise and equipment each carry "unless it is a copy". A hook should not ask; the
+code that runs should already know its side.
+
+Each engine call is a small named pair in its hook's file, one overload per side, and the hook asks once:
 
 ```cpp
-// What the engine can ask of an actor. No defaults: both sides answer every call, or the build fails.
-struct ActorSide
+// EquipManager.cpp
+struct Equip
 {
-    virtual void  Regenerate(Actor&, int32_t aValue, float aDelta) const = 0;
-    virtual void  MakeNoise(Actor&, int32_t aNoise) const = 0;
-    virtual void* Equip(Actor&, TESForm*, EquipData*) const = 0;
+    // A copy takes only its owner's equipment.
+    static bool On(CopyRef aCopy, const TESForm* apItem, const EquipData*) { return CopyTakesEquip(aCopy, apItem); }
+    // The owner's change goes to the other games.
+    static bool On(OwnedRef aOwned, const TESForm* apItem, const EquipData* apData)
+    {
+        PostItemChange(aOwned, apItem, *apData);
+        return true;
+    }
 };
-struct CopySide final : ActorSide { ... };   // everything in it knows it is a copy
-struct OwnedSide final : ActorSide { ... };  // everything in it knows this game simulates it
 
-// A hook: one line, no test.
-void HookRegenerateActorValue(Actor* apThis, int32_t aValue, float aDelta) { apThis->Side().Regenerate(*apThis, aValue, aDelta); }
+void* EquipHook(EquipManager* apThis, Actor* apActor, TESForm* apItem, EquipData* apData)
+{
+    if (!apActor || !apActor->Ask<Equip>(apItem, apData))
+        return nullptr;
+    return RealEquip(apThis, apActor, apItem, apData);
+}
 ```
 
+- **`Actor::Ask<Call>(args...)`** is the one reader of the copy flag for a hook and the tokens' only maker: it calls
+  `Call::On(CopyRef, args...)` or `Call::On(OwnedRef, args...)`. A pair missing a side does not build.
+- **Why this form.** The sides are a closed set of two: the practice for that is a variant and an overload set (Rust's
+  enum and `match`), not a virtual interface, which is for sets that grow. The trait form (an `ActorSide` interface,
+  `CopySide`, `OwnedSide`) was built first and dropped the same day: C++ declares every call three times before a
+  body is written (16 lines of repetition for 8 calls), and it adds a virtual call to each hook.
+- **Both answers in the hook's file, side by side.** The trampoline is local to that file, a pair is a few lines, and
+  reading one beside the other is the point. `Host*` / `Guest*` are separate files because one game runs only one of
+  them; every game runs both sides of an actor. There is no one list of what is asked of an actor: search `Ask<`.
 - **Per actor, not per game.** A guest's own player and a horse it rides are owned on a guest; the guests' characters
   are copies on the host. The side follows the copy flag (decision 1), which a lease flips.
-- **One list, two answers side by side.** The interface is one header; `CopySide::Equip` and `OwnedSide::Equip` are
-  defined next to each other in their feature's file (`EquipManager.cpp`).
-- **The compiler enforces it**: pure virtuals (a new call needs both answers); `CopyRef` / `OwnedRef` made only by
-  the sides, for helpers that are one side's; and, once every test is converted, `ActorExtension::IsCopy()` /
-  `IsLocal()` private with the sides their only reader, so a stray test does not compile. Until then the gate holds a
-  count that may only go down (phase 7).
-- **Two actors in one call** (detection 42704, the hit path): the side of the actor the call is about answers (the
-  witness), taking the other as an argument.
+- **Kept true by the compiler and the gate**: the tokens' private constructors; a count of copy-flag reads in
+  `Code/engine` that may only go down; then `ActorExtension::IsCopy()` / `IsLocal()` private with `Ask` their only
+  reader, once what is left is a rule's input (phase 7).
+- **Two actors in one call** (detection 42704, the hit path): the actor the call is about is asked (the witness), the
+  other is an argument.
 - Not an option: the engine's own "AI off" (`Actor::EnableAI(false)`, 37504) stops `Actor::Update` and the graph job
   too, so a copy would not animate (`docs/re/systems/actor-ai-and-copies.md`, Rejected).
 
-The lists above ("Split", "Leave as they are") were sorted for the older sketch: read them as where the tests are, not
+The lists above ("Split", "Leave as they are") were sorted for an older sketch: read them as where the tests are, not
 as what stays.
 
 ### 6. Bodies: the same hold, proven where a body's state is published (built 2026-12-07, #242)
