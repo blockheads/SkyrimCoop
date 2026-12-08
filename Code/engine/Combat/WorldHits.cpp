@@ -54,9 +54,8 @@ struct GuestsWorldHit : Hooks::Before<37335>
 {
     static bool Hook(Actor* apThis, float, Actor* apHitter, bool)
     {
-        const auto cHitter = HitRules::PartyOf(apHitter);
-        return apThis->formID == 0x14 && cHitter == HitRules::Party::None &&
-               HitRules::Of(HitRules::Party::LocalPlayer, cHitter, t_source, GuestNpcs::Session() != 0) == HitRules::Route::Drop;
+        return apThis->formID == 0x14 &&
+               HitRules::GuestsWorldHitDropped(HitRules::Party::LocalPlayer, HitRules::PartyOf(apHitter), t_source, GuestNpcs::Session() != 0);
     }
 };
 

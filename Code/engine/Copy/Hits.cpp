@@ -28,7 +28,7 @@ HitRules::Party PartyOf(CopyRef aCopy) noexcept
 // that player's game asked us, so it does nothing here.
 bool CopysHit(CopyRef aHitter) noexcept
 {
-    return aHitter->GetExtension()->IsPlayer() && HitRules::Of(HitRules::Party::Local, HitRules::Party::OtherPlayer, WorldHits::Current()) == HitRules::Route::Drop;
+    return HitRules::CopysHitDropped(PartyOf(aHitter), WorldHits::Current());
 }
 
 // Character 37710 called from ProcessHit's selected melee reaction (1.6.1170); spells and other callers keep theirs.

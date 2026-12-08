@@ -68,6 +68,32 @@ TEST_CASE("Each side's rows, as the engine's hooks ask them", "[HitRules]")
     CHECK(Of(OtherPlayer, OtherPlayer, Hit, false) == Route::Mirror);
 }
 
+// The engine asks these rows apart (Copy/Hits.cpp, WorldHits, the owned DoDamage): together they are Of, for every case.
+TEST_CASE("Of's rows, split as the engine's hooks ask them, lose none", "[HitRules]")
+{
+    for (const Party cHitter : {None, LocalPlayer, OtherPlayer, Local, Copy})
+        for (const Source cSource : {Other, Hit, WorldHit})
+            for (const bool cGuest : {false, true})
+            {
+                CAPTURE(cHitter, cSource, cGuest);
+                for (const Party cOwned : {LocalPlayer, Local})
+                {
+                    const bool cDropped = CopysHitDropped(cHitter, cSource) || GuestsWorldHitDropped(cOwned, cHitter, cSource, cGuest);
+                    CHECK(Of(cOwned, cHitter, cSource, cGuest) == (cDropped ? Route::Drop : Route::Apply));
+                }
+                // A copy's own answer never applies or drops: it asks its owner or leaves it.
+                for (const Party cCopy : {OtherPlayer, Copy})
+                {
+                    const Route cRoute = Of(cCopy, cHitter, cSource, cGuest);
+                    CHECK((cRoute == Route::AskOwner || cRoute == Route::Mirror));
+                }
+            }
+    // A copy as the hitter drops only another player's hit; an NPC copy's swing lands here.
+    CHECK(CopysHitDropped(OtherPlayer, Hit));
+    CHECK_FALSE(CopysHitDropped(Copy, Hit));
+    CHECK_FALSE(CopysHitDropped(OtherPlayer, WorldHit));
+}
+
 TEST_CASE("An object's impact is judged in the hit actor's own game, not on another player's copy", "[HitRules]")
 {
     using enum HitRules::Party;

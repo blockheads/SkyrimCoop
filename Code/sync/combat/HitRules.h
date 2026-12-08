@@ -47,10 +47,22 @@ enum class Source : uint8_t
     WorldHit, // a hit with no actor aggressor: an object's projectile, a causeless explosion
 };
 
-// On this game's actor: it takes what reaches it, except another player's copy's hit (its replayed swing or arrow, its
-// relaunched spell's explosion: that player's game asked us) and, on a guest, its player's copy of the host's world hit.
-// On another game's actor: our player's hit asks its owner, so does the host's world hit on another player's copy; the
-// rest (a reflection off it, someone else's hit) its own game decides.
+// Of's drops on this game's actor, as the engine asks them apart before its owned DoDamage (a test holds them equal):
+// another player's copy's hit, which that player's game asked us for (Copy/Hits.cpp), and on a guest its player's
+// copy of the host's world hit, where the host's verdict counts (WorldHits).
+[[nodiscard]] constexpr bool CopysHitDropped(Party aHitter, Source aSource) noexcept
+{
+    return aSource == Source::Hit && aHitter == Party::OtherPlayer;
+}
+
+[[nodiscard]] constexpr bool GuestsWorldHitDropped(Party aHittee, Party aHitter, Source aSource, bool aGuest) noexcept
+{
+    return aSource == Source::WorldHit && aHitter == Party::None && aGuest && aHittee == Party::LocalPlayer;
+}
+
+// On this game's actor: it takes what reaches it but the drops above. On another game's actor: our player's hit asks
+// its owner, so does the host's world hit on another player's copy; the rest (a reflection off it, someone else's hit)
+// its own game decides.
 [[nodiscard]] constexpr Route Of(Party aHittee, Party aHitter, Source aSource, bool aGuest = false) noexcept
 {
     if (aHittee == Party::LocalPlayer || aHittee == Party::Local)
