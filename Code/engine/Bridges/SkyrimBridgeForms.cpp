@@ -43,7 +43,7 @@ float SkyrimBridge::GetGlobalValue(uint32_t aFormId) const noexcept
 
 void SkyrimBridge::SetGlobalValue(uint32_t aFormId, float aValue) noexcept
 {
-    Breadcrumbs::Record("SetGlobalValue", aFormId);
+    BridgeTrail::Record("SetGlobalValue", aFormId);
     if (TESGlobal* pGlobal = Cast<TESGlobal>(TESForm::GetById(aFormId)))
         pGlobal->f = aValue;
 }
@@ -144,7 +144,7 @@ uint8_t SkyrimBridge::GetObjectLockLevel(uint32_t aObjectFormId) const noexcept
 
 bool SkyrimBridge::SetObjectLock(uint32_t aObjectFormId, bool aLocked, uint8_t aLockLevel) noexcept
 {
-    Breadcrumbs::Record("SetObjectLock", aObjectFormId, static_cast<uint32_t>(aLocked));
+    BridgeTrail::Record("SetObjectLock", aObjectFormId, static_cast<uint32_t>(aLocked));
     TESObjectREFR* pObj = GetRefr(aObjectFormId);
     if (!pObj)
         return false;
@@ -211,7 +211,7 @@ void SkyrimBridge::LaunchProjectile(uint32_t aShooterFormId, uint32_t aCellFormI
                                      bool /*aDeferInit*/, bool aForceConeOfFire,
                                      bool aUnkBool1, bool aUnkBool2) noexcept
 {
-    Breadcrumbs::Record("LaunchProjectile", aShooterFormId, aCellFormId);
+    BridgeTrail::Record("LaunchProjectile", aShooterFormId, aCellFormId);
     TESObjectCELL* pParentCell = Cast<TESObjectCELL>(TESForm::GetById(aCellFormId));
     if (!pParentCell)
     {
@@ -259,7 +259,7 @@ Inventory SkyrimBridge::GetActorEquipment(uint32_t aActorFormId) const noexcept
 
 void SkyrimBridge::ActorDropOrPickUpObject(uint32_t aActorFormId, const Inventory::Entry& aItem) noexcept
 {
-    Breadcrumbs::Record("ActorDropOrPickUpObject", aActorFormId);
+    BridgeTrail::Record("ActorDropOrPickUpObject", aActorFormId);
     if (Actor* pActor = GetActor(aActorFormId))
         ItemCalls::DropOrPickUpObject(*pActor, aItem, nullptr, nullptr);
 }
@@ -273,14 +273,14 @@ int32_t SkyrimBridge::TagStackInPlace(uint32_t aObjectFormId, uint32_t aItemForm
 
 void SkyrimBridge::ObjectAddOrRemoveItem(uint32_t aObjectFormId, const Inventory::Entry& aItem) noexcept
 {
-    Breadcrumbs::Record("ObjectAddOrRemoveItem", aObjectFormId);
+    BridgeTrail::Record("ObjectAddOrRemoveItem", aObjectFormId);
     if (TESObjectREFR* pObj = GetRefr(aObjectFormId))
         ItemCalls::AddOrRemoveItem(*pObj, aItem);
 }
 
 void SkyrimBridge::SetCopyItemCount(const CopyActor& acCopy, const GameId& acItem, int32_t aCount, const std::vector<Inventory::Entry>& acStacks) noexcept
 {
-    Breadcrumbs::Record("SetCopyItemCount", acCopy.FormId());
+    BridgeTrail::Record("SetCopyItemCount", acCopy.FormId());
     Actor* pActor = GetActor(acCopy.FormId());
     auto* pItem = Cast<TESBoundObject>(TESForm::GetById(ItemForm(acItem)));
     if (pActor && pItem)
@@ -303,14 +303,14 @@ bool SkyrimBridge::ActorShouldWearBodyPiece(uint32_t aActorFormId) const noexcep
 
 void SkyrimBridge::ActorResetInventory(const OwnedActor& acActor, bool aBroadcast) noexcept
 {
-    Breadcrumbs::Record("ActorResetInventory", acActor.FormId(), static_cast<uint32_t>(aBroadcast));
+    BridgeTrail::Record("ActorResetInventory", acActor.FormId(), static_cast<uint32_t>(aBroadcast));
     if (TESObjectREFR* pObj = GetRefr(acActor.FormId()))
         pObj->ResetInventory(aBroadcast);
 }
 
 void SkyrimBridge::ActorUnequipShout(const CopyActor& acCopy, uint32_t aShoutFormId) noexcept
 {
-    Breadcrumbs::Record("ActorUnequipShout", acCopy.FormId(), aShoutFormId);
+    BridgeTrail::Record("ActorUnequipShout", acCopy.FormId(), aShoutFormId);
     Actor* pActor = GetActor(acCopy.FormId());
     TESForm* pShout = TESForm::GetById(aShoutFormId);
     if (pActor && pShout)
@@ -329,7 +329,7 @@ void SkyrimBridge::ActorResetEquipment(const CopyActor& acCopy, const MagicEquip
 void SkyrimBridge::ActorEquipItem(const CopyActor& acCopy, uint32_t aItemFormId,
                                     uint32_t aEquipSlotFormId, int32_t aCount) noexcept
 {
-    Breadcrumbs::Record("ActorEquipItem", acCopy.FormId(), aItemFormId);
+    BridgeTrail::Record("ActorEquipItem", acCopy.FormId(), aItemFormId);
     Actor* pActor = GetActor(acCopy.FormId());
     TESForm* pItem = TESForm::GetById(aItemFormId);
     TESForm* pSlot = aEquipSlotFormId ? TESForm::GetById(aEquipSlotFormId) : nullptr;
@@ -350,7 +350,7 @@ void SkyrimBridge::ActorWearStack(const OwnedActor& acActor, const Inventory::En
 void SkyrimBridge::ActorUnequipItem(const CopyActor& acCopy, uint32_t aItemFormId,
                                       uint32_t aEquipSlotFormId, int32_t aCount) noexcept
 {
-    Breadcrumbs::Record("ActorUnequipItem", acCopy.FormId(), aItemFormId);
+    BridgeTrail::Record("ActorUnequipItem", acCopy.FormId(), aItemFormId);
     Actor* pActor = GetActor(acCopy.FormId());
     TESForm* pItem = TESForm::GetById(aItemFormId);
     TESForm* pSlot = aEquipSlotFormId ? TESForm::GetById(aEquipSlotFormId) : nullptr;
@@ -369,7 +369,7 @@ void SkyrimBridge::AddMagicTargetEffect(const OwnedActor& acTarget, uint32_t aCa
                                          float aMagnitude, bool aIsDualCasting,
                                          bool aApplyHealPerkBonus, bool aApplyStaminaPerkBonus) noexcept
 {
-    Breadcrumbs::Record("AddMagicTargetEffect", acTarget.FormId(), aCasterFormId);
+    BridgeTrail::Record("AddMagicTargetEffect", acTarget.FormId(), aCasterFormId);
     MagicItem* pSpell = Cast<MagicItem>(TESForm::GetById(aSpellFormId));
     if (!pSpell)
         return;

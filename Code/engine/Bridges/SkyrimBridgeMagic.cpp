@@ -7,7 +7,7 @@
 void SkyrimBridge::GenerateMagicCasters(const CopyActor& acCopy) noexcept
 {
     const uint32_t cFormId = acCopy.FormId();
-    Breadcrumbs::Record("GenerateMagicCasters", cFormId);
+    BridgeTrail::Record("GenerateMagicCasters", cFormId);
     if (Actor* pActor = GetActor(cFormId))
         pActor->GenerateMagicCasters();
 }
@@ -15,7 +15,7 @@ void SkyrimBridge::GenerateMagicCasters(const CopyActor& acCopy) noexcept
 void SkyrimBridge::SetMagicCasterDualCasting(const CopyActor& acCopy, uint32_t aCastingSource, bool aDual) noexcept
 {
     const uint32_t cFormId = acCopy.FormId();
-    Breadcrumbs::Record("SetMagicCasterDualCasting", cFormId, aCastingSource);
+    BridgeTrail::Record("SetMagicCasterDualCasting", cFormId, aCastingSource);
     if (Actor* pActor = GetActor(cFormId))
     {
         using CS = MagicSystem::CastingSource;
@@ -29,7 +29,7 @@ void SkyrimBridge::CastSpell(const CopyActor& acCopy, uint32_t aSpellFormId, uin
                              uint32_t aDesiredTargetFormId) noexcept
 {
     const uint32_t cActorFormId = acCopy.FormId();
-    Breadcrumbs::Record("CastSpell", cActorFormId, aSpellFormId);
+    BridgeTrail::Record("CastSpell", cActorFormId, aSpellFormId);
     MagicItem* pSpell = Cast<MagicItem>(TESForm::GetById(aSpellFormId));
     MagicCaster* pCaster = GetCaster(GetActor(cActorFormId), aCastingSource);
     if (!pSpell || !pCaster)
@@ -43,7 +43,7 @@ void SkyrimBridge::CastSpell(const CopyActor& acCopy, uint32_t aSpellFormId, uin
 
 void SkyrimBridge::InterruptCast(uint32_t aFormId, uint32_t aCastingSource) noexcept
 {
-    Breadcrumbs::Record("InterruptCast", aFormId, aCastingSource);
+    BridgeTrail::Record("InterruptCast", aFormId, aCastingSource);
     if (MagicCaster* pCaster = GetCaster(GetActor(aFormId), aCastingSource))
         pCaster->InterruptCast();
 }
@@ -59,7 +59,7 @@ uint32_t SkyrimBridge::GetCastingSpellFormId(uint32_t aFormId, uint32_t aCasting
 
 void SkyrimBridge::RemoveSpell(uint32_t aActorFormId, uint32_t aSpellFormId) noexcept
 {
-    Breadcrumbs::Record("RemoveSpell", aActorFormId, aSpellFormId);
+    BridgeTrail::Record("RemoveSpell", aActorFormId, aSpellFormId);
     Actor* pActor = GetActor(aActorFormId);
     if (!pActor)
         return;
@@ -117,7 +117,7 @@ std::vector<IActorBridge::ActiveEffectInfo> SkyrimBridge::GetActorActiveEffects(
 
 void SkyrimBridge::ActorEquipShout(const CopyActor& acCopy, uint32_t aShoutFormId) noexcept
 {
-    Breadcrumbs::Record("ActorEquipShout", acCopy.FormId(), aShoutFormId);
+    BridgeTrail::Record("ActorEquipShout", acCopy.FormId(), aShoutFormId);
     Actor* pActor = GetActor(acCopy.FormId());
     TESForm* pShout = TESForm::GetById(aShoutFormId);
     if (pActor && pShout)
@@ -148,7 +148,7 @@ bool SkyrimBridge::EffectHasHitVisuals(uint32_t aEffectFormId) const noexcept
 bool SkyrimBridge::PlayEffectHitVisuals(const CopyActor& acCopy, uint32_t aEffectFormId) noexcept
 {
     const uint32_t cFormId = acCopy.FormId();
-    Breadcrumbs::Record("PlayEffectHitVisuals", cFormId, aEffectFormId);
+    BridgeTrail::Record("PlayEffectHitVisuals", cFormId, aEffectFormId);
     Actor* pActor = GetActor(cFormId);
     if (!pActor || !pActor->GetNiNode())
         return false;
@@ -159,7 +159,7 @@ bool SkyrimBridge::PlayEffectHitVisuals(const CopyActor& acCopy, uint32_t aEffec
 bool SkyrimBridge::FlashEffectHitVisuals(const CopyActor& acCopy, uint32_t aEffectFormId) noexcept
 {
     const uint32_t cFormId = acCopy.FormId();
-    Breadcrumbs::Record("FlashEffectHitVisuals", cFormId, aEffectFormId);
+    BridgeTrail::Record("FlashEffectHitVisuals", cFormId, aEffectFormId);
     Actor* pActor = GetActor(cFormId);
     const HitVisuals cVisuals = GetHitVisuals(aEffectFormId, false);
     if (!pActor || !pActor->GetNiNode() || !(cVisuals.pShader || cVisuals.pArt))
@@ -193,7 +193,7 @@ void SkyrimBridge::SetCopyEffects(const CopyActor& acCopy, std::vector<OwnerEffe
 
 void SkyrimBridge::StopEffectHitVisuals(uint32_t aFormId, uint32_t aEffectFormId) noexcept
 {
-    Breadcrumbs::Record("StopEffectHitVisuals", aFormId, aEffectFormId);
+    BridgeTrail::Record("StopEffectHitVisuals", aFormId, aEffectFormId);
     Actor* pActor = GetActor(aFormId);
     ProcessLists* pProcessLists = ProcessLists::Get();
     if (!pActor || !pProcessLists)

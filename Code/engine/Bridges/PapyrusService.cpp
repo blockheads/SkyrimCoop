@@ -1,6 +1,6 @@
 #include <Bridges/PapyrusService.h>
 #include <EngineNames.h>
-#include <HotReload/Handoff.h>
+#include <Hooks/Handoff.h>
 
 #include <mutex>
 #include <sstream>
@@ -37,13 +37,13 @@ void HandOff() noexcept
         for (const auto& [cKey, cpFunction] : s_functions)
             lines << cKey.c_str() << ' ' << std::hex << reinterpret_cast<uintptr_t>(cpFunction) << '\n';
     }
-    CoopReload::HandOff(kHandoffKey, lines.str());
+    Hooks::HandOff(kHandoffKey, lines.str());
 }
 
 // "<namespace>::<name> <address>" lines.
 void TakeHandOff() noexcept
 {
-    const auto cHandoff = CoopReload::TakeHandoff(kHandoffKey);
+    const auto cHandoff = Hooks::TakeHandoff(kHandoffKey);
     if (!cHandoff)
         return;
     std::istringstream lines(*cHandoff);

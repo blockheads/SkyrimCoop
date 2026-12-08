@@ -33,14 +33,14 @@ float SkyrimBridge::GetActorBaseValue(uint32_t aFormId, uint32_t aIndex) const n
 
 void SkyrimBridge::SetActorValue(const CopyActor& acCopy, uint32_t aIndex, float aValue) noexcept
 {
-    Breadcrumbs::Record("SetActorValue", acCopy.FormId(), aIndex);
+    BridgeTrail::Record("SetActorValue", acCopy.FormId(), aIndex);
     if (Actor* pActor = GetActor(acCopy.FormId()))
         pActor->SetActorValue(aIndex, aValue);
 }
 
 void SkyrimBridge::ForceActorValue(uint32_t aFormId, int32_t aForceMode, uint32_t aIndex, float aValue) noexcept
 {
-    Breadcrumbs::Record("ForceActorValue", aFormId, static_cast<uint32_t>(aForceMode));
+    BridgeTrail::Record("ForceActorValue", aFormId, static_cast<uint32_t>(aForceMode));
     if (Actor* pActor = GetActor(aFormId))
         pActor->ForceActorValue(static_cast<ActorValueOwner::ForceMode>(aForceMode), aIndex, aValue);
 }
@@ -52,7 +52,7 @@ uint32_t SkyrimBridge::GetActorValueCount() const noexcept
 
 void SkyrimBridge::SetActorValues(const CopyActor& acCopy, const ActorValues& acValues) noexcept
 {
-    Breadcrumbs::Record("SetActorValues", acCopy.FormId());
+    BridgeTrail::Record("SetActorValues", acCopy.FormId());
     Actor* pActor = GetActor(acCopy.FormId());
     if (pActor)
         ActorStateCalls::SetActorValues(*pActor, acValues);
@@ -68,7 +68,7 @@ Factions SkyrimBridge::GetActorFactions(uint32_t aFormId) const noexcept
 
 void SkyrimBridge::SetActorFactions(const CopyActor& acCopy, const Factions& acFactions) noexcept
 {
-    Breadcrumbs::Record("SetActorFactions", acCopy.FormId());
+    BridgeTrail::Record("SetActorFactions", acCopy.FormId());
     Actor* pActor = GetActor(acCopy.FormId());
     if (pActor)
         ActorStateCalls::SetFactions(*pActor, acFactions);
@@ -217,7 +217,7 @@ void SkyrimBridge::SetCopyAiFields(const CopyActor& acCopy, const ActorAiFields&
     auto* pPackage = acFields.PackageId ? Cast<TESPackage>(TESForm::GetById(acFields.PackageId)) : nullptr;
     if (pPackage && cRunning.package != pPackage)
     {
-        Breadcrumbs::Record("PutOwnerPackage", acCopy.FormId(), acFields.PackageId);
+        BridgeTrail::Record("PutOwnerPackage", acCopy.FormId(), acFields.PackageId);
         pActor->PutOwnerPackage(pPackage);
     }
     else if (!pPackage)

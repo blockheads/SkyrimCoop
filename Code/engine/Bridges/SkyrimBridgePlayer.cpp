@@ -54,7 +54,7 @@ uint32_t SkyrimBridge::GetPlayerWorldSpaceId() const noexcept
 
 void SkyrimBridge::SetPlayerWaypoint(float aX, float aY, float aZ, uint32_t aWorldSpaceFormId) noexcept
 {
-    Breadcrumbs::Record("SetPlayerWaypoint", aWorldSpaceFormId);
+    BridgeTrail::Record("SetPlayerWaypoint", aWorldSpaceFormId);
     PlayerCharacter* pPlayer = PlayerCharacter::Get();
     TESForm* pWorldOrCell = TESForm::GetById(aWorldSpaceFormId);
     // 40535 reads the form's type without a null check.
@@ -69,7 +69,7 @@ void SkyrimBridge::SetPlayerWaypoint(float aX, float aY, float aZ, uint32_t aWor
 
 void SkyrimBridge::RemovePlayerWaypoint() noexcept
 {
-    Breadcrumbs::Record("RemovePlayerWaypoint", 0);
+    BridgeTrail::Record("RemovePlayerWaypoint", 0);
     if (PlayerCharacter* pPlayer = PlayerCharacter::Get())
         TravelCalls::RemoveWaypoint(*pPlayer);
 }
@@ -110,7 +110,7 @@ void SkyrimBridge::PlayerStopRiding() noexcept
 
 bool SkyrimBridge::PlayerSitOnMountQuick(const CopyActor& acMount) noexcept
 {
-    Breadcrumbs::Record("PlayerSitOnMountQuick", acMount.FormId());
+    BridgeTrail::Record("PlayerSitOnMountQuick", acMount.FormId());
     auto* pPlayer = PlayerCharacter::Get();
     Actor* pMount = GetActor(acMount.FormId());
     return pPlayer && pMount && pPlayer->SitOnMountQuick(pMount);
@@ -118,7 +118,7 @@ bool SkyrimBridge::PlayerSitOnMountQuick(const CopyActor& acMount) noexcept
 
 void SkyrimBridge::PlayerTakeReins(const OwnedActor& acMount) noexcept
 {
-    Breadcrumbs::Record("PlayerTakeReins", acMount.FormId());
+    BridgeTrail::Record("PlayerTakeReins", acMount.FormId());
     auto* pPlayer = PlayerCharacter::Get();
     Actor* pMount = GetActor(acMount.FormId());
     if (!pPlayer || !pMount)
@@ -131,7 +131,7 @@ void SkyrimBridge::PlayerTakeReins(const OwnedActor& acMount) noexcept
 
 void SkyrimBridge::HoldPlayerDeathReload(bool aHold) noexcept
 {
-    Breadcrumbs::Record("HoldPlayerDeathReload", static_cast<uint32_t>(aHold));
+    BridgeTrail::Record("HoldPlayerDeathReload", static_cast<uint32_t>(aHold));
     DeathCalls::HoldDeathReload(aHold);
     // Older builds saved the player essential (going down instead of dying in a session).
     if (PlayerCharacter* pPlayer = PlayerCharacter::Get(); aHold && pPlayer)
@@ -140,7 +140,7 @@ void SkyrimBridge::HoldPlayerDeathReload(bool aHold) noexcept
 
 void SkyrimBridge::RevivePlayer() noexcept
 {
-    Breadcrumbs::Record("RevivePlayer", 0);
+    BridgeTrail::Record("RevivePlayer", 0);
     if (PlayerCharacter* pPlayer = PlayerCharacter::Get())
         DeathCalls::Revive(*pPlayer);
 }
@@ -191,7 +191,7 @@ uint32_t SkyrimBridge::GetDifficulty() const noexcept
 
 void SkyrimBridge::SetDifficulty(uint32_t aDifficulty) noexcept
 {
-    Breadcrumbs::Record("SetDifficulty", aDifficulty);
+    BridgeTrail::Record("SetDifficulty", aDifficulty);
     if (PlayerCharacter* pPlayer = PlayerCharacter::Get())
         pPlayer->SetDifficulty(static_cast<int32_t>(aDifficulty));
 }
@@ -204,7 +204,7 @@ float SkyrimBridge::GetGreetDistance() const noexcept
 
 void SkyrimBridge::SetGreetDistance(float aDistance) noexcept
 {
-    Breadcrumbs::Record("SetGreetDistance", 0);
+    BridgeTrail::Record("SetGreetDistance", 0);
     float* pDist = Settings::GetGreetDistance();
     if (pDist)
         *pDist = aDistance;
@@ -226,7 +226,7 @@ float SkyrimBridge::GetPlayerActorValue(uint32_t aIndex) const noexcept
 
 void SkyrimBridge::EquipSpell(uint32_t aSpellFormId, uint32_t aSlot) noexcept
 {
-    Breadcrumbs::Record("EquipSpell", aSpellFormId, aSlot);
+    BridgeTrail::Record("EquipSpell", aSpellFormId, aSlot);
     PlayerCharacter* pPlayer = PlayerCharacter::Get();
     TESForm* pSpell = TESForm::GetById(aSpellFormId);
     if (pPlayer && pSpell)
@@ -235,7 +235,7 @@ void SkyrimBridge::EquipSpell(uint32_t aSpellFormId, uint32_t aSlot) noexcept
 
 void SkyrimBridge::EquipShout(uint32_t aShoutFormId) noexcept
 {
-    Breadcrumbs::Record("EquipShout", aShoutFormId);
+    BridgeTrail::Record("EquipShout", aShoutFormId);
     PlayerCharacter* pPlayer = PlayerCharacter::Get();
     TESForm* pShout = TESForm::GetById(aShoutFormId);
     if (pPlayer && pShout)

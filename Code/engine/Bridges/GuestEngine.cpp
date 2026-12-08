@@ -20,7 +20,7 @@
 #include <ActorValueEvents.h>
 #include <ContainerEvents.h>
 
-#include <Breadcrumbs.h>
+#include <Bridges/BridgeTrail.h>
 #include <items/Overrides.h>
 #include <ReferenceStates.h>
 #include <core/FormIds.h>
@@ -278,7 +278,7 @@ bool GuestEngine::HoldWeather(const GameId& acWeather) noexcept
     const TESWeather* pShown = pSky->GetWeather();
     if (pSky->pOverrideWeather != pWeather && !(pShown && pShown->formID == Sky::kWorldMapWeather))
     {
-        Breadcrumbs::Record("HoldWeather", pWeather->formID);
+        BridgeTrail::Record("HoldWeather", pWeather->formID);
         spdlog::info("HoldWeather: {:X} again (showing {:X}, fading out {:X}, forced {:X})", pWeather->formID,
                      pShown ? pShown->formID : 0, pSky->pLastWeather ? pSky->pLastWeather->formID : 0,
                      pSky->pOverrideWeather ? pSky->pOverrideWeather->formID : 0);
@@ -291,7 +291,7 @@ bool GuestEngine::HoldWeather(const GameId& acWeather) noexcept
 
 void GuestEngine::ReleaseWeather() noexcept
 {
-    Breadcrumbs::Record("ReleaseWeather", 0);
+    BridgeTrail::Record("ReleaseWeather", 0);
     Sky::s_pHeldWeather = nullptr;
     if (Sky* pSky = Sky::Get())
         pSky->ReleaseWeatherOverride();

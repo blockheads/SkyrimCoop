@@ -13,6 +13,8 @@
 #include <Main.h>
 
 #include <future>
+#include <Hooks/Handoff.h>
+#include <HotReload/Handoff.h>
 
 namespace TestHarness
 {
@@ -44,6 +46,8 @@ void Configure(const std::filesystem::path& acPluginDirectory, void (*apAddUITas
 {
     Harness::Get().Files.Configure(acPluginDirectory);
     EngineCalls::SetUITaskQueue(apAddUITask);
+    // Before any hook is installed: the hooks hand their state across a cog swap through the loader.
+    Hooks::SetHandoff(&CoopReload::HandOff, &CoopReload::TakeHandoff);
 }
 
 void Poll()

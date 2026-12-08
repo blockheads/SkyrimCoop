@@ -6,7 +6,7 @@
 
 void SkyrimBridge::MoveActorTo(uint32_t aFormId, uint32_t aCellId, float aX, float aY, float aZ) noexcept
 {
-    Breadcrumbs::Record("MoveActorTo", aFormId, aCellId);
+    BridgeTrail::Record("MoveActorTo", aFormId, aCellId);
     Actor* pActor = GetActor(aFormId);
     TESObjectCELL* pCell = Cast<TESObjectCELL>(TESForm::GetById(aCellId));
     if (pActor && pCell)
@@ -25,7 +25,7 @@ void SkyrimBridge::MoveActorTo(uint32_t aFormId, uint32_t aCellId, float aX, flo
 
 void SkyrimBridge::SetActorRotation(uint32_t aFormId, float aX, float aZ) noexcept
 {
-    Breadcrumbs::Record("SetActorRotation", aFormId);
+    BridgeTrail::Record("SetActorRotation", aFormId);
     if (auto* pActor = GetActor(aFormId))
         WorldCalls::SetRotation(*pActor, aX, 0.f, aZ);
 }
@@ -33,7 +33,7 @@ void SkyrimBridge::SetActorRotation(uint32_t aFormId, float aX, float aZ) noexce
 bool SkyrimBridge::ApplyRemoteMovement(const CopyActor& acCopy, const std::array<float, 3>& aPosition,
     const std::array<float, 3>& aRotation, float aDirection, CopyMove aMove) noexcept
 {
-    Breadcrumbs::Record("ApplyRemoteMovement", acCopy.FormId());
+    BridgeTrail::Record("ApplyRemoteMovement", acCopy.FormId());
     auto* actor = GetActor(acCopy.FormId());
     if (!actor) return false;
     NiPoint3 position;

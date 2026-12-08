@@ -7,7 +7,7 @@
 #include <items/ContainerItems.h>
 #include <core/ItemIds.h>
 #include <AI/FollowerTargets.h>
-#include <Breadcrumbs.h>
+#include <Bridges/BridgeTrail.h>
 #include <animation/ActorStateRules.h>
 #include <HiddenCopies.h>
 #include <ReferenceStates.h>

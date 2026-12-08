@@ -17,7 +17,6 @@
 #include <NetImmerse/BSMaskedShaderMaterial.h>
 #include <BSGraphics/BSGraphicsRenderer.h>
 #include <Memory.h>
-#include <Ui/UiRenderer.h>
 #include <Functions/Core.h>
 #include <Functions/Graphics.h>
 #include <Functions/Misc.h>

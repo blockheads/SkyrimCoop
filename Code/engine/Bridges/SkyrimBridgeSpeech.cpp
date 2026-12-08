@@ -4,7 +4,7 @@
 
 void SkyrimBridge::ActorSpeakSound(const CopyActor& acCopy, const std::string& acFilename) noexcept
 {
-    Breadcrumbs::Record("ActorSpeakSound", acCopy.FormId());
+    BridgeTrail::Record("ActorSpeakSound", acCopy.FormId());
     Actor* pActor = GetActor(acCopy.FormId());
     if (pActor)
         DialogueCalls::SpeakSound(*pActor, acFilename.c_str());
@@ -12,7 +12,7 @@ void SkyrimBridge::ActorSpeakSound(const CopyActor& acCopy, const std::string& a
 
 void SkyrimBridge::ActorStopCurrentDialogue(const CopyActor& acCopy) noexcept
 {
-    Breadcrumbs::Record("ActorStopCurrentDialogue", acCopy.FormId());
+    BridgeTrail::Record("ActorStopCurrentDialogue", acCopy.FormId());
     Actor* pActor = GetActor(acCopy.FormId());
     if (pActor)
         pActor->StopCurrentDialogue(true);
@@ -20,7 +20,7 @@ void SkyrimBridge::ActorStopCurrentDialogue(const CopyActor& acCopy) noexcept
 
 void SkyrimBridge::ActorShowSubtitle(const CopyActor& acCopy, const std::string& acText, uint32_t aTopicInfoFormId, bool aForce) noexcept
 {
-    Breadcrumbs::Record("ActorShowSubtitle", acCopy.FormId());
+    BridgeTrail::Record("ActorShowSubtitle", acCopy.FormId());
     Actor* pActor = GetActor(acCopy.FormId());
     if (pActor)
         DialogueCalls::ShowSubtitle(*SubtitleManager::Get(), pActor, acText.c_str(), Cast<TESTopicInfo>(TESForm::GetById(aTopicInfoFormId)), aForce);

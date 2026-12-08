@@ -7,7 +7,7 @@
 #include <ports/IFormBridge.h>
 #include <ports/IPlayerBridge.h>
 
-#include <Breadcrumbs.h>
+#include <Bridges/BridgeTrail.h>
 #include <core/FormIds.h>
 #include <Forms/BGSPerk.h>
 #include <AI/AIProcess.h>
@@ -343,7 +343,7 @@ PlayerRecord JoinBridge::ReadPlayer() const noexcept
 
 void JoinBridge::ApplyPlayer(const PlayerRecord& acRecord) noexcept
 {
-    Breadcrumbs::Record("JoinBridge::ApplyPlayer", acRecord.Level);
+    BridgeTrail::Record("JoinBridge::ApplyPlayer", acRecord.Level);
     PlayerCharacter* pPlayer = PlayerCharacter::Get();
     TESNPC* pBase = PlayerBase(pPlayer);
     if (!pBase)
