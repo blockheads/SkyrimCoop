@@ -88,6 +88,7 @@
 #include <MovementCalls.h>
 #include <WorldCalls.h>
 #include <ItemCalls.h>
+#include <ActorExtension.h>
 namespace
 {
 // Its first ragdoll body: the ragdoll's bodies are its 3D's (40063 and 39912 set them all at once), else null.
@@ -110,7 +111,7 @@ struct RemoveActorSpell : Hooks::OnOwned<38717>
     static bool Hook(OwnedRef aOwned, MagicItem* apSpell)
     {
         const bool cResult = Real(aOwned.Get(), apSpell);
-        if (cResult && aOwned->GetExtension()->IsPlayer())
+        if (cResult && ExtensionOf(*aOwned.Get())->IsPlayer())
         {
             RemoveSpellEvent removalEvent;
             removalEvent.TargetId = aOwned->formID;
@@ -226,35 +227,6 @@ void Actor::SetLevelMod(uint32_t aLevel) noexcept
     const auto pExtraDataList = &extraData;
 
     realSetLevelMod(pExtraDataList, aLevel);
-}
-
-ActorExtension* Actor::GetExtension() noexcept
-{
-    ActorExtension* pExtension = nullptr;
-    if (AsExActor())
-        pExtension = static_cast<ActorExtension*>(AsExActor());
-    else if (AsExPlayerCharacter())
-        pExtension = static_cast<ActorExtension*>(AsExPlayerCharacter());
-
-    if (pExtension)
-        pExtension->EnsureCurrent();
-    return pExtension;
-}
-
-ExActor* Actor::AsExActor() noexcept
-{
-    if (formType == Type && this != PlayerCharacter::Get())
-        return static_cast<ExActor*>(this);
-
-    return nullptr;
-}
-
-ExPlayerCharacter* Actor::AsExPlayerCharacter() noexcept
-{
-    if (this == PlayerCharacter::Get())
-        return static_cast<ExPlayerCharacter*>(this);
-
-    return nullptr;
 }
 
 extern thread_local bool g_forceAnimation;

@@ -11,19 +11,21 @@
 #include <WorldCalls.h>
 #include <IFormFactory.h>
 #include <FormState.h>
+#include <PlayerCharacter.h>
+#include <ActorExtension.h>
 
 bool CharacterCalls::IsHeldOnGuest(Actor& aActor) noexcept
 {
     const uint32_t cSession = GuestNpcs::Session();
     if (!cSession)
         return false;
-    const ActorExtension* pExtension = aActor.GetExtension();
+    const ActorExtension* pExtension = ExtensionOf(aActor);
     return GuestNpcs::Held(cSession, &aActor == PlayerCharacter::Get(), pExtension->IsCopy(), pExtension->ClaimedIn.load());
 }
 
 bool CharacterCalls::RefuseHeld3D(Actor& aActor) noexcept
 {
-    ActorExtension* pExtension = aActor.GetExtension();
+    ActorExtension* pExtension = ExtensionOf(aActor);
     if (CharacterCalls::IsHeldOnGuest(aActor))
     {
         // Marked before the second look: SetActorCopy queues it once it reads the mark, or this sees the copy.
@@ -37,7 +39,7 @@ bool CharacterCalls::RefuseHeld3D(Actor& aActor) noexcept
 
 void CharacterCalls::FinishLoad3D(Actor& aActor) noexcept
 {
-    const bool cRefused = aActor.GetExtension()->Refused3D.load();
+    const bool cRefused = ExtensionOf(aActor)->Refused3D.load();
     if (!cRefused && !(aActor.GetNiNode() && CharacterCalls::IsHeldOnGuest(aActor)))
         return;
     const uint32_t cFormId = aActor.formID;
@@ -58,7 +60,7 @@ void CharacterCalls::ApplyHeld3D(Actor& aActor) noexcept
             aActor.Reload3D();
         return;
     }
-    if (!aActor.GetExtension()->Refused3D.load())
+    if (!ExtensionOf(aActor)->Refused3D.load())
         return;
     // As Enable (19800): its cell loaded (TES::IsCellLoaded 13308), no 3D, then QueueReference (13057) at the cell's
     // priority (TES::GetCellLoadPriority 13321). A job still out only takes the priority: its Finish calls this again.
@@ -77,7 +79,7 @@ GamePtr<Actor> CharacterCalls::Create(TESNPC* apBaseForm) noexcept
     auto pActor = CharacterCalls::New();
     // Prevent saving
     pActor->SetSkipSaveFlag(true);
-    pActor->GetExtension()->SetCopy(true);
+    ExtensionOf(*static_cast<Actor*>(pActor))->SetCopy(true);
 
     const auto pPlayer = static_cast<Actor*>(TESForm::GetById(0x14));
     auto pCell = pPlayer->parentCell;

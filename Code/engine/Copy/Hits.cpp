@@ -21,7 +21,7 @@ namespace
 {
 HitRules::Party PartyOf(CopyRef aCopy) noexcept
 {
-    return aCopy->GetExtension()->IsPlayer() ? HitRules::Party::OtherPlayer : HitRules::Party::Copy;
+    return ExtensionOf(*aCopy.Get())->IsPlayer() ? HitRules::Party::OtherPlayer : HitRules::Party::Copy;
 }
 
 // Another player's copy's hit on this game's actor (its replayed swing or arrow, its relaunched spell's explosion):

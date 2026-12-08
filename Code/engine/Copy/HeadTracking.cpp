@@ -40,7 +40,7 @@ struct ProcessTracking : Hooks::OnCopy<38009>
         HighProcessData* pHigh = aCopy->currentProcess ? aCopy->currentProcess->highProcess : nullptr;
         if (!pHigh || !AiStateEvents::Started())
             return Real(aCopy.Get(), aDelta, apObject);
-        const auto& cSeen = aCopy->GetExtension()->HeadTrack;
+        const auto& cSeen = ExtensionOf(*aCopy.Get())->HeadTrack;
         std::array<uint32_t, HighProcessData::kHeadTrackTypes> targets{};
         std::ranges::transform(cSeen, targets.begin(),
                                [](const auto& acSlot) { return acSlot.load(std::memory_order_relaxed); });

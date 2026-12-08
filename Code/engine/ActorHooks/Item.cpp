@@ -26,6 +26,8 @@
 #include <Functions/Forms.h>
 #include <Functions/Graphics.h>
 #include <Functions/References.h>
+#include <PlayerCharacter.h>
+#include <ActorExtension.h>
 namespace
 {
 // The count 54661's own test (16133) sees, read without creating the changes (16039): with none it adds nothing.
@@ -182,7 +184,7 @@ struct DropHeldItemsOnDeath : Hooks::Detour<37320>
 {
     static void Hook(Actor* apThis)
     {
-        if (DeathDrops::Kept(apThis->GetExtension()->IsPlayer(), World::Get().GetTransport().IsOnline()))
+        if (DeathDrops::Kept(ExtensionOf(*apThis)->IsPlayer(), World::Get().GetTransport().IsOnline()))
             return;
 
         Real(apThis);
@@ -197,7 +199,7 @@ struct GetTotalMass : Hooks::Detour<26020>
     {
         auto* pActor = apNode ? Cast<Actor>(apNode->userData) : nullptr;
         if (!pActor || pActor->GetNiNode() != apNode ||
-            DeathDrops::HeldIsBody(DeathDrops::Kept(pActor->GetExtension()->IsPlayer(), World::Get().GetTransport().IsOnline()), pActor->IsDead()))
+            DeathDrops::HeldIsBody(DeathDrops::Kept(ExtensionOf(*pActor)->IsPlayer(), World::Get().GetTransport().IsOnline()), pActor->IsDead()))
             return Real(apNode);
         float mass = 0.f;
         for (const bhkWorldObject* pBody : RagdollBodiesOf(*pActor))
@@ -213,7 +215,7 @@ struct KillImpl : Hooks::Detour<37896>
     static void Hook(Actor* apThis, Actor* apAttacker, float aDamage, bool aSendEvent, bool aRagdollInstant)
     {
         Real(apThis, apAttacker, aDamage, aSendEvent, aRagdollInstant);
-        if (DeathDrops::HeldIsBody(DeathDrops::Kept(apThis->GetExtension()->IsPlayer(), World::Get().GetTransport().IsOnline()), apThis->IsDead()))
+        if (DeathDrops::HeldIsBody(DeathDrops::Kept(ExtensionOf(*apThis)->IsPlayer(), World::Get().GetTransport().IsOnline()), apThis->IsDead()))
             return;
         for (bhkWorldObject* pBody : HeldBodiesOf(*apThis))
             SetBodyLayer(*pBody, kNonCollidableLayer);

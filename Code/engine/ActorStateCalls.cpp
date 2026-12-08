@@ -14,6 +14,7 @@
 #include <Functions/Havok.h>
 #include <Forms/TESPackage.h>
 #include <CopyPackage.h>
+#include <ActorExtension.h>
 
 Factions ActorStateCalls::GetFactions(const Actor& acActor) noexcept
 {
@@ -99,7 +100,7 @@ void ActorStateCalls::LinkFurnitureGraphs(Actor& aActor, TESObjectREFR* apFurnit
             EngineVirtual(apObject->animationGraphHolder).GetBSAnimationGraph(&pManager);
         return GraphReference<BSAnimationGraphManager>(pManager);
     };
-    ActorExtension& link = *aActor.GetExtension();
+    ActorExtension& link = *ExtensionOf(aActor);
     const uint32_t cWanted = apFurniture ? apFurniture->formID : 0;
     const auto cOwn = cGraphsOf(&aActor);
     const auto cFurniture = cGraphsOf(apFurniture);
@@ -142,7 +143,7 @@ void ActorStateCalls::InitiateDoNothingPackage(Actor& aActor) noexcept
     const TESPackage* pRunning = aActor.currentProcess ? aActor.currentProcess->currentPackage.package : nullptr;
     if (!(pRunning && pRunning->packType == TESPackage::kDoNothing))
     {
-        if (aActor.GetExtension()->IsCopy() && aActor.currentProcess)
+        if (ExtensionOf(aActor)->IsCopy() && aActor.currentProcess)
         {
             // PutCreatedPackage refuses a mount still in its paired transition; copies hold, never run, this package.
             ENGINE_FUNCTION(s_createPackage, 29496);

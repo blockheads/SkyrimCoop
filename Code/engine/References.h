@@ -1,7 +1,8 @@
 #pragma once
 
-#include <ActorExtension.h>
-#include <PlayerCharacter.h>
+#include <cstdint>
+
+struct Actor;
 
 namespace GameplayFormulas
 {
@@ -13,11 +14,3 @@ namespace Settings
 int32_t* GetDifficulty() noexcept;
 float* GetGreetDistance() noexcept;
 } // namespace Settings
-
-struct ExActor : Actor, ActorExtension
-{
-};
-
-struct ExPlayerCharacter : PlayerCharacter, ActorExtension
-{
-};

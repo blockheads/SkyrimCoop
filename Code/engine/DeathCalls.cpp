@@ -4,13 +4,14 @@
 #include <Combat/HitOwnership.h>
 #include <core/World.h>
 #include <ScopedSet.h>
+#include <ActorExtension.h>
 
 extern thread_local bool g_forceAnimation;
 
 void DeathCalls::Kill(Actor& aActor) noexcept
 {
     // Never this game's player; a player's copy dies as its owner did.
-    const ActorExtension* pExtension = aActor.GetExtension();
+    const ActorExtension* pExtension = ExtensionOf(aActor);
     if (pExtension->IsLocalPlayer())
         return;
 
@@ -28,7 +29,7 @@ void DeathCalls::Kill(Actor& aActor) noexcept
 
 bool DeathCalls::KillWithDeathAction(Actor& aActor, const ActionEvent& acAction) noexcept
 {
-    ActorExtension* pExtension = aActor.GetExtension();
+    ActorExtension* pExtension = ExtensionOf(aActor);
     if (pExtension->IsLocalPlayer())
         return false;
 
@@ -48,7 +49,7 @@ bool DeathCalls::KillWithDeathAction(Actor& aActor, const ActionEvent& acAction)
 
 void DeathCalls::KillBesideGraph(Actor& aActor, const ActionEvent& acAction) noexcept
 {
-    ActorExtension* pExtension = aActor.GetExtension();
+    ActorExtension* pExtension = ExtensionOf(aActor);
     if (pExtension->IsLocalPlayer())
         return;
     pExtension->PoseHeldUntil.store(0, std::memory_order_relaxed);

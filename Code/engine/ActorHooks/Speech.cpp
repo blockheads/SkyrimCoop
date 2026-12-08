@@ -8,6 +8,7 @@
 #include <Functions/Actor.h>
 #include <Functions/Core.h>
 #include <DialogueCalls.h>
+#include <PlayerCharacter.h>
 
 namespace
 {

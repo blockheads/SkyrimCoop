@@ -78,7 +78,7 @@ DetectionRules::EyeReading Read(Actor& aTarget) noexcept
         if (!pWitness || pWitness == &aTarget || pWitness->IsDead() || !pWitness->currentProcess || !(pWitness->flags1 & Actor::kProcessMe))
             continue;
         if (!DetectionRules::CountsOnEye((pWitness->flags2 & Actor::kDoNotShowOnStealthMeter) != 0, (pWitness->flags1 & Actor::kPlayerTeammate) != 0,
-                                         pWitness->GetCommandingActor() == &aTarget, pWitness->GetExtension()->IsCopy()))
+                                         pWitness->GetCommandingActor() == &aTarget, ExtensionOf(*pWitness)->IsCopy()))
             continue;
         if (const auto* pState = s_freshState.Get()(pWitness, &aTarget, 3))
         {

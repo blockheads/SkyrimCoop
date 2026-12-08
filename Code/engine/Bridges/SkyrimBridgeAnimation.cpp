@@ -1,6 +1,7 @@
 // SkyrimBridge: an actor's graph and actions (IActorAnimation).
 #include "SkyrimBridgeInternal.h"
 #include <AnimationCalls.h>
+#include <ActorExtension.h>
 
 bool SkyrimBridge::IsAnimationGraphReady(uint32_t aFormId) const noexcept
 {
@@ -28,6 +29,6 @@ ActionEvent SkyrimBridge::GetActorLatestAnimation(uint32_t aFormId) const noexce
     Actor* pActor = GetActor(aFormId);
     if (!pActor)
         return {};
-    return pActor->GetExtension()->LatestAnimation.Read();
+    return ExtensionOf(*pActor)->LatestAnimation.Read();
 }
 

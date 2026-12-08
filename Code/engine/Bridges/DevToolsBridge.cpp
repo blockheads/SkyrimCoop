@@ -35,7 +35,7 @@ uint32_t DevToolsBridge::KillHostiles() noexcept
         if (!pActor || pActor == pPlayer || pActor->IsDead())
             continue;
         // Players' characters and other games' actors are theirs to kill.
-        const ActorExtension* pExtension = pActor->GetExtension();
+        const ActorExtension* pExtension = ExtensionOf(*pActor);
         if (pExtension && (pExtension->IsPlayer() || pExtension->IsCopy()))
             continue;
         if (pActor->IsHostileToActor(pPlayer))

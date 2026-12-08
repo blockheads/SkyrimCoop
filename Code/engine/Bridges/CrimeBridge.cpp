@@ -48,7 +48,7 @@ bool s_reactionHooksAttempted{};
 
 bool OtherPlayer(Actor* aActor) noexcept
 {
-    return aActor && aActor->GetExtension()->IsOtherPlayer();
+    return aActor && ExtensionOf(*aActor)->IsOtherPlayer();
 }
 
 bool PlayerEnemy(const TESFaction* aFaction) noexcept

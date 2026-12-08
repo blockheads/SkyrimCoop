@@ -302,7 +302,7 @@ struct SkyrimGraphTarget final : IGraphTarget
         // Released since (the session ended): the actor is its own game's, its process's loads its own.
         const auto cCopy = [cHandle] {
             auto* pActor = Cast<Actor>(TESObjectREFR::GetByHandle(cHandle));
-            return pActor && pActor->GetExtension()->IsCopy() ? pActor : nullptr;
+            return pActor && ExtensionOf(*pActor)->IsCopy() ? pActor : nullptr;
         };
         return DeferClipRequest([cCopy] { return cCopy() != nullptr; }, [cCopy, event = std::string(pName->data), aSet](const auto& acDone) {
             Actor* pActor = cCopy();
@@ -529,7 +529,7 @@ struct UpdateSynchronizedClip : Hooks::Detour<63050>
             return;
         // A copy's half in an instance on this game is at its mark: its owner's game placed it, and the engine cannot
         // walk a copy there (docs/re/systems/actor-ai-and-copies.md).
-        if (pGraph->holder->formType == Actor::Type && pGraph->holder->GetExtension()->IsCopy())
+        if (pGraph->holder->formType == Actor::Type && ExtensionOf(*pGraph->holder)->IsCopy())
         {
             apThis->atMark = true;
             return;

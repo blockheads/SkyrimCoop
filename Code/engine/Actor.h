@@ -13,9 +13,6 @@
 
 struct TESNPC;
 struct TESRace;
-struct ExActor;
-struct ExPlayerCharacter;
-struct ActorExtension;
 struct RefrInteraction;
 struct AIProcess;
 struct CombatController;
@@ -175,11 +172,6 @@ struct Actor : TESObjectREFR
 
     // Real functions
     void InterruptCast(bool abRefund) noexcept;
-
-    // Casting
-    ActorExtension* GetExtension() noexcept;
-    ExActor* AsExActor() noexcept;
-    ExPlayerCharacter* AsExPlayerCharacter() noexcept;
 
     Actor* GetCommandingActor() const noexcept;
     // in reality this is a BGSLocation

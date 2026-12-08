@@ -6,6 +6,7 @@
 #include <GuestNpcs.h>
 #include <Functions/References.h>
 #include <CharacterCalls.h>
+#include <PlayerCharacter.h>
 
 // QueuedReference (QueuedActor, QueuedPlayer...): one 3D load job of TESQueuedHandles (QueueReference 13057).
 struct QueuedReference

@@ -44,7 +44,7 @@ struct ApplyMovement : Hooks::OnCopy<37356>
 {
     static void Hook(CopyRef aCopy, float aDelta)
     {
-        StepCopy(aCopy.Get(), aCopy->GetExtension(), aDelta);
+        StepCopy(aCopy.Get(), ExtensionOf(*aCopy.Get()), aDelta);
     }
 };
 

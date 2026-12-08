@@ -5,6 +5,7 @@
 #include <CopyCombat.h>
 #include <Functions/Actor.h>
 #include <CombatCalls.h>
+#include <ActorExtension.h>
 
 bool SkyrimBridge::DamageActorHealth(const OwnedActor& acOwn, uint32_t aAttackerFormId, float aDamage) noexcept
 {
@@ -52,7 +53,7 @@ void SkyrimBridge::ReactToAttack(const OwnedActor& acVictim, uint32_t aAttackerF
     // of the player see it as one of their own and the engine's reaction below ignores its hits.
     // The engine only tolerates-then-retaliates for its own player, with these settings; apply the
     // same rule to remote players: after too many hits the victim fights them.
-    if (pAttacker->GetExtension()->IsOtherPlayer())
+    if (ExtensionOf(*pAttacker)->IsOtherPlayer())
     {
         const int32_t cReaction = pVictim->GetFactionReaction(pAttacker);
         constexpr int32_t cAlly = 2, cFriend = 3;

@@ -22,6 +22,7 @@
 #include <Functions/Core.h>
 #include <Functions/References.h>
 #include <ItemCalls.h>
+#include <PlayerCharacter.h>
 
 namespace
 {

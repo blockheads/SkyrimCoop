@@ -24,6 +24,7 @@
 #include <Functions/Actor.h>
 #include <Functions/Core.h>
 #include <Functions/Forms.h>
+#include <PlayerCharacter.h>
 
 namespace Settings
 {

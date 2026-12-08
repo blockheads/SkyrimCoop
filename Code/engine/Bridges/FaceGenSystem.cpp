@@ -21,6 +21,7 @@
 #include <Functions/Core.h>
 #include <Functions/Graphics.h>
 #include <Functions/Misc.h>
+#include <PlayerCharacter.h>
 
 namespace
 {

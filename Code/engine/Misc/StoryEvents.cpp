@@ -66,7 +66,7 @@ bool IsPlayer(uint32_t aFormId)
     if (aFormId == cPlayerId)
         return true;
     auto* pActor = Cast<Actor>(TESForm::GetById(aFormId));
-    return pActor && pActor->GetExtension()->IsOtherPlayer();
+    return pActor && ExtensionOf(*pActor)->IsOtherPlayer();
 }
 
 // A registered type's members' types (none: no such index here).
@@ -216,7 +216,7 @@ Verdict Judge(const BGSStoryEvent& acEvent) noexcept
     else if (acEvent.index == KillIndex())
     {
         auto* pKiller = ActorOfHandle(acEvent.members[1]);
-        if (pKiller && pKiller->GetExtension()->IsOtherPlayer())
+        if (pKiller && ExtensionOf(*pKiller)->IsOtherPlayer())
             verdict.pJudged = pKiller;
     }
     if (acEvent.index == LocationChangeIndex())

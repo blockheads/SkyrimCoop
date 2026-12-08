@@ -2,6 +2,7 @@
 #include "SkyrimBridgeInternal.h"
 #include <WorldCalls.h>
 #include <MovementCalls.h>
+#include <ActorExtension.h>
 
 void SkyrimBridge::MoveActorTo(uint32_t aFormId, uint32_t aCellId, float aX, float aY, float aZ) noexcept
 {
@@ -16,7 +17,7 @@ void SkyrimBridge::MoveActorTo(uint32_t aFormId, uint32_t aCellId, float aX, flo
         pos.z = aZ;
         // The goal is the place it leaves: the movement job would step it back there (37356). Before the move, which
         // can delete the actor.
-        if (auto* pExtension = pActor->GetExtension(); pExtension && pExtension->IsCopy())
+        if (auto* pExtension = ExtensionOf(*pActor); pExtension && pExtension->IsCopy())
             pExtension->HasCopyGoal = false;
         MovementCalls::MoveTo(*pActor, pCell, pos);
     }
@@ -43,7 +44,7 @@ bool SkyrimBridge::ApplyRemoteMovement(const CopyActor& acCopy, const std::array
     const CopyMove cMove = actor->LiesInRagdoll() ? CopyMove::Leave : aMove;
     const bool cPlace = cMove != CopyMove::Leave;
     // Stepped in its movement job (HookApplyMovement), which places it when its engine cannot step it.
-    auto* pExtension = actor->GetExtension();
+    auto* pExtension = ExtensionOf(*actor);
     pExtension->HasCopyGoal = cMove == CopyMove::Step;
     std::ranges::copy(aPosition, pExtension->CopyGoal);
     if (cMove == CopyMove::Place)
@@ -117,7 +118,7 @@ void SkyrimBridge::SetCopyPhysics(const CopyActor& acCopy, uint8_t aBodiesLayer,
     if (!pActor)
         return;
     const bool cDying = pActor->IsDead() ||
-                        ReplayState::PoseHeld(World::FrameTick(), pActor->GetExtension()->PoseHeldUntil.load(std::memory_order_relaxed), false);
+                        ReplayState::PoseHeld(World::FrameTick(), ExtensionOf(*pActor)->PoseHeldUntil.load(std::memory_order_relaxed), false);
     if (!ReplayState::TakesOwnerBodies(pActor->LiesInRagdoll(), pActor->actorState.GetKnockState(), pActor->IsInKillMove(), cDying))
         return;
     if (!aGraphsStep)

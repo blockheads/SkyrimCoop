@@ -17,6 +17,8 @@
 #include <Functions/Actor.h>
 #include <Functions/Forms.h>
 #include <Functions/References.h>
+#include <PlayerCharacter.h>
+#include <ActorExtension.h>
 
 
 namespace
@@ -45,7 +47,7 @@ struct DetachInteraction : Hooks::Detour<41539>
         const uint32_t cMountId = cpMount ? cpMount->formID : 0;
         const uint64_t cResult = Real(apThis, aUnk);
         if (pRider)
-            World::Post(DismountEvent{pRider->formID, cMountId, !pRider->GetExtension()->IsLocal()});
+            World::Post(DismountEvent{pRider->formID, cMountId, !ExtensionOf(*pRider)->IsLocal()});
         return cResult;
     }
 };
@@ -58,7 +60,7 @@ bool OffersBoarding(const Actor* apMount) noexcept
         return false;
     const RefrInteraction* pLink = apMount->GetOwnInteraction();
     auto* pRider = pLink ? Cast<Actor>(TESObjectREFR::GetByHandle(pLink->actorHandle)) : nullptr;
-    return pRider && pRider != pPlayer && pRider->GetExtension()->IsOtherPlayer();
+    return pRider && pRider != pPlayer && ExtensionOf(*pRider)->IsOtherPlayer();
 }
 
 // The crosshair's prompt (TESNPC::GetActivateText 24716; false: none, UpdateCrosshairs 40621): none over another
@@ -68,7 +70,7 @@ struct GetActivateText : Hooks::Detour<24716>
 {
     static bool Hook(TESNPC* apThis, TESObjectREFR* apTarget, BSString* apText)
     {
-        if (auto* pActor = Cast<Actor>(apTarget); pActor && !ActivatePrompts::Offered(pActor->GetExtension()->IsOtherPlayer()))
+        if (auto* pActor = Cast<Actor>(apTarget); pActor && !ActivatePrompts::Offered(ExtensionOf(*pActor)->IsOtherPlayer()))
         {
             if (!apText || !ActivatePrompts::OffersDisrespect(true, pActor->IsDead()))
                 return false;

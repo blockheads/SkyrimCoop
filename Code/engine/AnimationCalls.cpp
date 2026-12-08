@@ -1,6 +1,8 @@
 #include <AnimationCalls.h>
 #include <animation/ActorStateRules.h>
 #include <References.h>
+#include <PlayerCharacter.h>
+#include <ActorExtension.h>
 
 bool AnimationCalls::LoadAnimationGraphState(const TESObjectREFR& acReference, const std::string& acState) noexcept
 {
@@ -15,9 +17,9 @@ bool AnimationCalls::LoadAnimationGraphState(const TESObjectREFR& acReference, c
     if (cLoaded)
     {
         // A copy's part bits are its record's (ActorStateService), which can be newer than this state.
-        pActor->actorState.flags1 = pActor->GetExtension()->IsCopy() ? ActorStateRules::Take(flags[0], cPreviousFlags1, ~ActorStateRules::kPartBits1) : flags[0];
+        pActor->actorState.flags1 = ExtensionOf(*pActor)->IsCopy() ? ActorStateRules::Take(flags[0], cPreviousFlags1, ~ActorStateRules::kPartBits1) : flags[0];
         // Weapon choice has its live owner messages; a graph snapshot's transition is historical.
-        pActor->actorState.flags2 = pActor->GetExtension()->IsCopy() ? ActorStateRules::FromSnapshot2(flags[1], cPreviousFlags2) : flags[1];
+        pActor->actorState.flags2 = ExtensionOf(*pActor)->IsCopy() ? ActorStateRules::FromSnapshot2(flags[1], cPreviousFlags2) : flags[1];
     }
     return cLoaded;
 }

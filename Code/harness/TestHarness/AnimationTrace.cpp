@@ -357,7 +357,7 @@ void AnimationTrace::Sample(uint32_t aFormId, Watched& aWatched)
         entry["process_level"] = pActor->currentProcess->processLevel;
     if (const auto cSeen = EngineCalls::GetPoseVisibility(aFormId))
         entry["cull"] = {cSeen->WasInFrustum, cSeen->CullingState, cSeen->Drawn};
-    if (const auto* pExtension = pActor->GetExtension(); pExtension && pExtension->HasCopyGoal)
+    if (const auto* pExtension = ExtensionOf(*pActor); pExtension && pExtension->HasCopyGoal)
         entry["goal"] = {pExtension->CopyGoal[0], pExtension->CopyGoal[1], pExtension->CopyGoal[2]};
     for (const auto& cName : m_graphFloats)
         entry["floats"][cName] = EngineCalls::GetGraphFloat(aFormId, cName.c_str());

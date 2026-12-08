@@ -1,6 +1,7 @@
 // SkyrimBridge: an actor's values, state and AI (IActorState).
 #include "SkyrimBridgeInternal.h"
 #include <ActorStateCalls.h>
+#include <ActorExtension.h>
 
 float SkyrimBridge::GetActorValue(uint32_t aFormId, uint32_t aIndex) const noexcept
 {
@@ -170,7 +171,7 @@ void SkyrimBridge::SetCopyPerks(const CopyActor& acCopy, const Perks& acPerks) n
 {
     MainLoopTasks::Queue([aFormId = acCopy.FormId(), acPerks] {
         Actor* pActor = GetActor(aFormId);
-        if (!pActor || !pActor->GetExtension()->IsOtherPlayer())
+        if (!pActor || !ExtensionOf(*pActor)->IsOtherPlayer())
             return;
         // The owner's added spells, for HasSpell: written, not AddSpell'd (38716 casts an ability, the owner's to apply).
         std::vector<SpellItem*> spells;
@@ -200,11 +201,11 @@ void SkyrimBridge::SetCopyAiFields(const CopyActor& acCopy, const ActorAiFields&
     Actor* pActor = GetActor(acCopy.FormId());
     if (!pActor)
         return;
-    pActor->GetExtension()->OwnerPackageId = acFields.PackageId;
-    pActor->GetExtension()->OwnerSceneId = acFields.SceneId;
+    ExtensionOf(*pActor)->OwnerPackageId = acFields.PackageId;
+    ExtensionOf(*pActor)->OwnerSceneId = acFields.SceneId;
     // Put in its slots before the engine reads them (AiStateEvents' ProcessTracking hook): a copy runs no AI to set them.
     for (size_t i = 0; i < acFields.HeadTrackIds.size(); ++i)
-        pActor->GetExtension()->HeadTrack[i].store(acFields.HeadTrackIds[i], std::memory_order_relaxed);
+        ExtensionOf(*pActor)->HeadTrack[i].store(acFields.HeadTrackIds[i], std::memory_order_relaxed);
     ActorStateCalls::LinkFurnitureGraphs(*pActor, acFields.FurnitureId ? Cast<TESObjectREFR>(TESForm::GetById(acFields.FurnitureId)) : nullptr);
     if (!pActor->currentProcess)
         return;

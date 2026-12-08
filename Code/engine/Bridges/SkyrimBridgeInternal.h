@@ -92,7 +92,7 @@ inline Actor* GetActor(uint32_t aFormId) noexcept
 inline void ResumeCopyGraph(uint32_t aHandle, uint32_t aAttempt) noexcept
 {
     auto* pActor = Cast<Actor>(TESObjectREFR::GetByHandle(aHandle));
-    if (!pActor || pActor->IsDead() || !pActor->GetExtension()->IsCopy())
+    if (!pActor || pActor->IsDead() || !ExtensionOf(*pActor)->IsCopy())
         return;
     pActor->flags2 |= Actor::ActorFlags::SHOULD_ANIM_GRAPH_UPDATE | Actor::ActorFlags::CAN_SPEAK;
     BSFixedString reset("IdleForceDefaultState");
@@ -107,7 +107,7 @@ inline void ResumeCopyGraph(uint32_t aHandle, uint32_t aAttempt) noexcept
 inline ActorExtension* GetExtension(uint32_t aFormId) noexcept
 {
     Actor* pActor = GetActor(aFormId);
-    return pActor ? pActor->GetExtension() : nullptr;
+    return pActor ? ExtensionOf(*pActor) : nullptr;
 }
 
 inline MagicCaster* GetCaster(Actor* apActor, uint32_t aCastingSource) noexcept

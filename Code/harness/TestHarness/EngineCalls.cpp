@@ -114,6 +114,7 @@
 #include <TravelCalls.h>
 #include <ItemCalls.h>
 #include <MovementCalls.h>
+#include <ActorExtension.h>
 
 // The test harness's own engine calls (scripts/coop_test.py, through the harness's commands): staging, the
 // player's input, and what scenarios check. Nothing in the client uses them.
@@ -861,9 +862,9 @@ FrozenActors::Life ActorLife(uint32_t aFormId) noexcept
 bool CopyHoldsDoNothing(uint32_t aFormId) noexcept
 {
     Actor* pActor = Cast<Actor>(TESForm::GetById(aFormId));
-    if (!pActor || !pActor->GetExtension()->IsCopy())
+    if (!pActor || !ExtensionOf(*pActor)->IsCopy())
         return false;
-    pActor->GetExtension()->OwnerPackageId = 0;
+    ExtensionOf(*pActor)->OwnerPackageId = 0;
     ActorStateCalls::InitiateDoNothingPackage(*pActor);
     return true;
 }
@@ -1270,7 +1271,7 @@ namespace
 Actor* OwnedWithProcess(uint32_t aFormId) noexcept
 {
     Actor* pActor = GetActor(aFormId);
-    return pActor && pActor->currentProcess && !pActor->GetExtension()->IsCopy() ? pActor : nullptr;
+    return pActor && pActor->currentProcess && !ExtensionOf(*pActor)->IsCopy() ? pActor : nullptr;
 }
 } // namespace
 
@@ -2647,7 +2648,7 @@ std::optional<ActorRuntime> ReadActorRuntime(uint32_t aFormId) noexcept
     result.LifeState = ActorState::LifeStateOf(result.State1);
     if (const auto* pScene = ActorStateCalls::GetOwnCurrentScene(*pActor))
         result.NativeScene = pScene->formID;
-    result.OwnerScene = pActor->GetExtension()->OwnerSceneId;
+    result.OwnerScene = ExtensionOf(*pActor)->OwnerSceneId;
     if (const auto* pScene = pActor->GetCurrentScene())
         result.EffectiveScene = pScene->formID;
     result.ExtraPackage = pActor->extraData.Contains(ExtraDataType::Package);
@@ -2661,7 +2662,7 @@ std::optional<ActorRuntime> ReadActorRuntime(uint32_t aFormId) noexcept
 uint8_t GetReplayPhase(uint32_t aFormId) noexcept
 {
     auto* pActor = Cast<Actor>(TESForm::GetById(aFormId));
-    return pActor ? pActor->GetExtension()->Replay.Phase.load(std::memory_order_acquire) : 0;
+    return pActor ? ExtensionOf(*pActor)->Replay.Phase.load(std::memory_order_acquire) : 0;
 }
 
 std::optional<PoseVisibility> GetPoseVisibility(uint32_t aFormId) noexcept

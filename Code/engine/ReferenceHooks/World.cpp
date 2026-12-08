@@ -22,6 +22,8 @@
 #include <Functions/Forms.h>
 #include <Functions/Interface.h>
 #include <Functions/References.h>
+#include <PlayerCharacter.h>
+#include <ActorExtension.h>
 
 
 namespace
@@ -146,7 +148,7 @@ struct RotateX : Hooks::Detour<19787>
         {
             const auto pActor = static_cast<Actor*>(apThis);
             // We don't allow remotes to move
-            if (pActor->GetExtension()->IsCopy())
+            if (ExtensionOf(*pActor)->IsCopy())
                 return;
         }
 
@@ -170,7 +172,7 @@ struct RotateY : Hooks::Detour<19788>
         {
             const auto pActor = static_cast<Actor*>(apThis);
             // We don't allow remotes to move
-            if (pActor->GetExtension()->IsCopy())
+            if (ExtensionOf(*pActor)->IsCopy())
                 return;
         }
 
@@ -195,7 +197,7 @@ struct RotateZ : Hooks::Detour<19789>
             const auto pActor = static_cast<Actor*>(apThis);
             // We don't allow remotes to move, but where we let the engine (a copy lying in its ragdoll: HookTransformDelta;
             // seated on a mount: its REFRSyncController 20318)
-            if (pActor->GetExtension()->IsCopy() && !ScopedReferencesOverride::IsOverriden() &&
+            if (ExtensionOf(*pActor)->IsCopy() && !ScopedReferencesOverride::IsOverriden() &&
                 !ReplayState::CopyTakesEnginePlace(false, pActor->extraData.Contains(ExtraDataType::Interaction),
                                                    pActor->actorState.GetSitSleepState()))
                 return;

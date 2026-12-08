@@ -2,6 +2,7 @@
 #include "SkyrimBridgeInternal.h"
 #include <ItemCalls.h>
 #include <MagicCalls.h>
+#include <ActorExtension.h>
 
 void SkyrimBridge::GenerateMagicCasters(const CopyActor& acCopy) noexcept
 {
@@ -187,7 +188,7 @@ void SkyrimBridge::SetCopyEffects(const CopyActor& acCopy, std::vector<OwnerEffe
     Actor* pActor = GetActor(acCopy.FormId());
     if (!pActor)
         return;
-    pActor->GetExtension()->OwnerEffects.store(std::make_shared<const std::vector<OwnerEffects::Held>>(std::move(aHeld)));
+    ExtensionOf(*pActor)->OwnerEffects.store(std::make_shared<const std::vector<OwnerEffects::Held>>(std::move(aHeld)));
 }
 
 void SkyrimBridge::StopEffectHitVisuals(uint32_t aFormId, uint32_t aEffectFormId) noexcept

@@ -2,10 +2,11 @@
 #include <AI/AIProcess.h>
 #include <Misc/MiddleProcess.h>
 #include <Combat/HitOwnership.h>
+#include <ActorExtension.h>
 
 void CombatCalls::HoldKill(Actor& aActor, bool aHold) noexcept
 {
-    aActor.GetExtension()->KillHeld.store(aHold, std::memory_order_relaxed);
+    ExtensionOf(aActor)->KillHeld.store(aHold, std::memory_order_relaxed);
     if (aHold)
     {
         aActor.StartDeferredKill();
@@ -19,9 +20,9 @@ void CombatCalls::HoldKill(Actor& aActor, bool aHold) noexcept
 
 void CombatCalls::KillBy(Actor& aActor, Actor* apKiller) noexcept
 {
-    if (aActor.GetExtension()->IsLocalPlayer())
+    if (ExtensionOf(aActor)->IsLocalPlayer())
         return;
-    aActor.GetExtension()->PoseHeldUntil.store(0, std::memory_order_relaxed);
+    ExtensionOf(aActor)->PoseHeldUntil.store(0, std::memory_order_relaxed);
     CombatCalls::HoldKill(aActor, false);
     aActor.KillImpl(apKiller, 100.f, true, false);
 }

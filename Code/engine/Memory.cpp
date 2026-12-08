@@ -2,7 +2,7 @@
 #include <HeapHistory.h>
 
 #include <Memory.h>
-#include <References.h>
+#include <ExActor.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Sides.h>
@@ -20,6 +20,19 @@ struct GameHeap
         return s_gameHeap.Get();
     }
 };
+ActorExtension* ExtensionOf(Actor& aActor) noexcept
+{
+    ActorExtension* pExtension = nullptr;
+    if (aActor.formType == Actor::Type && &aActor != PlayerCharacter::Get())
+        pExtension = static_cast<ExActor*>(&aActor);
+    else if (&aActor == PlayerCharacter::Get())
+        pExtension = static_cast<ExPlayerCharacter*>(&aActor);
+
+    if (pExtension)
+        pExtension->EnsureCurrent();
+    return pExtension;
+}
+
 namespace
 {
 struct FormAllocate : Hooks::Detour<68115>

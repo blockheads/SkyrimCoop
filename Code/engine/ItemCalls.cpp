@@ -33,6 +33,7 @@
 #include <items/PartyItems.h>
 #include <cstring>
 #include <Functions/References.h>
+#include <ActorExtension.h>
 
 extern thread_local bool g_forceAnimation;
 
@@ -86,7 +87,7 @@ void ItemCalls::SetActorInventory(Actor& aActor, const Inventory& acInventory) n
 
     Inventory currentInventory = ItemCalls::GetActorInventory(aActor);
 
-    if (!aActor.GetExtension()->IsPlayer() && std::ranges::any_of(currentInventory.Entries, &Inventory::Entry::IsQuestItem))
+    if (!ExtensionOf(aActor)->IsPlayer() && std::ranges::any_of(currentInventory.Entries, &Inventory::Entry::IsQuestItem))
         ItemCalls::SetInventoryRetainingQuestItems(aActor, currentInventory, acInventory);
     else
         ItemCalls::SetInventory(aActor, acInventory);

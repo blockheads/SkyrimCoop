@@ -45,7 +45,7 @@ namespace
 TESObjectREFR* PlayerCaster(TESObjectREFR* apCaster) noexcept
 {
     auto* pActor = Cast<Actor>(apCaster);
-    return pActor && pActor->GetExtension()->IsOtherPlayer() ? pActor : nullptr;
+    return pActor && ExtensionOf(*pActor)->IsOtherPlayer() ? pActor : nullptr;
 }
 
 // MagicTarget::AddTarget (34526): reads the landing, EffectRules::Of decides (magic/EffectRules.h).

@@ -15,6 +15,8 @@
 #include <Functions/Actor.h>
 #include <Functions/Core.h>
 #include <CharacterCalls.h>
+#include <ActorExtension.h>
+#include <PlayerCharacter.h>
 
 
 namespace
@@ -25,7 +27,7 @@ struct SetPosition : Hooks::Detour<19790>
 {
     static char Hook(Actor* apThis, NiPoint3& aPosition)
     {
-        const auto pExtension = apThis->GetExtension();
+        const auto pExtension = ExtensionOf(*apThis);
         const auto bIsCopy = pExtension && pExtension->IsCopy();
 
         // A copy is placed by the sync, except while its engine steps it (its controller's place written back after

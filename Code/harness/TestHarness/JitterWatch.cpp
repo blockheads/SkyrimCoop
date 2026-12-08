@@ -38,7 +38,7 @@ constexpr uint32_t cAfter = 24;
 nlohmann::json FrameOf(Actor& aActor)
 {
     nlohmann::json entry{{"at", {aActor.position.x, aActor.position.y, aActor.position.z}}};
-    if (const auto* pExtension = aActor.GetExtension(); pExtension && pExtension->HasCopyGoal)
+    if (const auto* pExtension = ExtensionOf(aActor); pExtension && pExtension->HasCopyGoal)
         entry["goal"] = pExtension->CopyGoal;
     if (const auto cEntity = World::Get().GetActorIndex().ByForm<InterpolationComponent>(aActor.formID); cEntity != entt::null)
     {
@@ -150,7 +150,7 @@ void JitterWatch::Poll()
         const bool cStanding = !pActor->LiesInRagdoll() && !pActor->IsDead();
         watched.Racing = cStep > cRace && cStanding ? (cUnbroken ? watched.Racing : 0) + 1 : 0;
         watched.LastFrame = m_frames;
-        const auto* pCopy = pActor->GetExtension();
+        const auto* pCopy = ExtensionOf(*pActor);
         watched.Copy = pCopy && pCopy->IsCopy();
         watched.Player = pCopy && pCopy->IsOtherPlayer();
         const uint32_t cCell = pActor->parentCell ? pActor->parentCell->formID : 0;
@@ -191,7 +191,7 @@ void JitterWatch::Poll()
         // In degrees, to read beside the units.
         const float cHeading[3]{pActor->rotation.z * 57.29578f, 0.f, 0.f};
         watched.Heading.Add(cHeading);
-        if (const auto* pExtension = pActor->GetExtension(); pExtension && pExtension->HasCopyGoal)
+        if (const auto* pExtension = ExtensionOf(*pActor); pExtension && pExtension->HasCopyGoal)
         {
             ++watched.Stepped;
             const float cOffX = pExtension->CopyGoal[0] - cPlace[0], cOffY = pExtension->CopyGoal[1] - cPlace[1];

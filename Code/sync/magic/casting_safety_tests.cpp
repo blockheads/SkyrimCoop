@@ -1,13 +1,21 @@
 #include <catch2/catch.hpp>
 #include <magic/CastingSafety.h>
 
+namespace
+{
+struct Actor
+{
+    int* Extension{};
+};
+
+int* ExtensionOf(const Actor& acActor) noexcept
+{
+    return acActor.Extension;
+}
+} // namespace
+
 TEST_CASE("Casting synchronization accepts absent actors and the native current-spell fallback", "[casting-safety]")
 {
-    struct Actor
-    {
-        int* Extension{};
-        int* GetExtension() { return Extension; }
-    };
     int extension{};
     Actor actor{&extension};
     CHECK(CastingSafety::ExtensionOf(static_cast<Actor*>(nullptr)) == nullptr);

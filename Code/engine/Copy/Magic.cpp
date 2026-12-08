@@ -49,7 +49,7 @@ std::shared_ptr<const std::vector<OwnerEffects::Held>> CopyEffectsOf(MagicTarget
 {
     const auto cSide = SideOf(apTarget ? apTarget->GetTargetAsActor() : nullptr);
     return cSide && std::holds_alternative<CopyRef>(*cSide)
-               ? std::get<CopyRef>(*cSide)->GetExtension()->OwnerEffects.load()
+               ? ExtensionOf(*std::get<CopyRef>(*cSide).Get())->OwnerEffects.load()
                : nullptr;
 }
 

@@ -135,7 +135,7 @@ void DeathCalls::Revive(PlayerCharacter& aPlayer) noexcept
     if (PlayerCamera* pCamera = PlayerCamera::Get())
         pCamera->LeaveBleedout(false);
     // Its death action is over: a copy made now starts standing.
-    aPlayer.GetExtension()->LatestAnimation.Write({});
+    ExtensionOf(aPlayer)->LatestAnimation.Write({});
 }
 
 void DeathCalls::HoldDeathReload(bool aHold) noexcept

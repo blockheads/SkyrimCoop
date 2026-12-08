@@ -90,7 +90,7 @@ bool IsGuest(uint32_t aFormId) noexcept
 Actor* GuestCharacter(uint32_t aFormId) noexcept
 {
     auto* pActor = IsGuest(aFormId) ? Cast<Actor>(TESForm::GetById(aFormId)) : nullptr;
-    return pActor && pActor->GetExtension() && pActor->GetExtension()->IsOtherPlayer() ? pActor : nullptr;
+    return pActor && ExtensionOf(*pActor) && ExtensionOf(*pActor)->IsOtherPlayer() ? pActor : nullptr;
 }
 
 // The first argument that is a guest's character, or 0.

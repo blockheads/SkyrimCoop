@@ -348,7 +348,7 @@ std::optional<GameId> HostEngine::RegionWeather(const GameId& acRegion) const no
 std::optional<DetectionRules::EyeReading> HostEngine::ReadEye(uint32_t aSessionId) const noexcept
 {
     auto* pCopy = Cast<Actor>(TESForm::GetById(Utils::GetFormIdBySessionId(aSessionId)));
-    if (!pCopy || !pCopy->currentProcess || !pCopy->GetNiNode() || !pCopy->GetExtension()->IsCopy())
+    if (!pCopy || !pCopy->currentProcess || !pCopy->GetNiNode() || !ExtensionOf(*pCopy)->IsCopy())
         return std::nullopt;
     return StealthEye::Read(*pCopy);
 }
@@ -492,7 +492,7 @@ void HostEngine::Activate(const GameId& acObject, uint32_t aNpcId, uint32_t aAct
     auto* pObject = Cast<TESObjectREFR>(TESForm::GetById(cObjectId));
     auto* pActor = Cast<Actor>(TESForm::GetById(Utils::GetFormIdBySessionId(aActivatorId)));
     auto* pNpc = aNpcId ? Cast<Actor>(pObject) : nullptr;
-    if (!pObject || !pActor || (aNpcId && (!pNpc || pNpc->GetExtension()->IsCopy())))
+    if (!pObject || !pActor || (aNpcId && (!pNpc || ExtensionOf(*pNpc)->IsCopy())))
     {
         spdlog::warn("HostEngine: a guest's activation of {:X} by {:X} not run: not here", cObjectId, aActivatorId);
         return;
@@ -522,7 +522,7 @@ void HostEngine::Summon(const CopyActor& acCaster, const SummonRequest& acSummon
     auto* pCopy = Cast<Actor>(TESForm::GetById(acCaster.FormId()));
     auto* pSpell = Cast<MagicItem>(TESForm::GetById(ToGame(acSpell)));
     EffectItem* pEffect = pSpell ? pSpell->GetEffect(ToGame(acSummon.EffectId)) : nullptr;
-    if (!pCopy || !pCopy->GetExtension()->IsOtherPlayer() || !pEffect || !pEffect->IsSummonEffect())
+    if (!pCopy || !ExtensionOf(*pCopy)->IsOtherPlayer() || !pEffect || !pEffect->IsSummonEffect())
     {
         spdlog::warn("HostEngine: a guest's summon {:X} on {:X} not made: no such copy or summon effect", acSpell.LogFormat(), acCaster.FormId());
         return;
@@ -548,7 +548,7 @@ void HostEngine::TouchTrap(const Payloads::TrapContact& acContact) noexcept
     const uint32_t cTrap = acContact.Trap.ModId == ObjectChange::kCreatedModId ? 0xFF000000 | acContact.Trap.BaseId : ToGame(acContact.Trap);
     auto* pTrap = Cast<TESObjectREFR>(TESForm::GetById(cTrap));
     auto* pCopy = Cast<Actor>(TESForm::GetById(Utils::GetFormIdBySessionId(acContact.TargetId)));
-    if (pTrap && pCopy && pCopy->GetExtension() && pCopy->GetExtension()->IsCopy())
+    if (pTrap && pCopy && ExtensionOf(*pCopy) && ExtensionOf(*pCopy)->IsCopy())
         Traps::RaiseContact(*pTrap, *pCopy, acContact);
 }
 

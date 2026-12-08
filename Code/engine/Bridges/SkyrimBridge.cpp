@@ -7,6 +7,7 @@
 #include <WorldCalls.h>
 #include <ItemCalls.h>
 #include <CharacterCalls.h>
+#include <ActorExtension.h>
 
 bool SkyrimBridge::ActorExists(uint32_t aFormId) const noexcept
 {
@@ -234,7 +235,7 @@ bool SkyrimBridge::ActorHas3D(uint32_t aFormId) const noexcept
 bool SkyrimBridge::IsActorCopy(uint32_t aFormId) const noexcept
 {
     Actor* pActor = GetActor(aFormId);
-    return pActor && pActor->GetExtension()->IsCopy();
+    return pActor && ExtensionOf(*pActor)->IsCopy();
 }
 
 std::vector<uint32_t> SkyrimBridge::GetLoadedActorFormIds() const noexcept

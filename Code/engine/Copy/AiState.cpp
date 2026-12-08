@@ -27,7 +27,7 @@ struct GetCurrentScene : Hooks::OnCopy<37247>
 {
     static BGSScene* Hook(CopyRef aCopy)
     {
-        const uint32_t cSceneId = aCopy->GetExtension()->OwnerSceneId;
+        const uint32_t cSceneId = ExtensionOf(*aCopy.Get())->OwnerSceneId;
         return cSceneId ? Cast<BGSScene>(TESForm::GetById(cSceneId)) : nullptr;
     }
 
@@ -41,7 +41,7 @@ struct GetCurrentPackage : Hooks::OnCopy<37399>
     static TESPackage* Hook(CopyRef aCopy)
     {
         auto* pPackage = Real(aCopy.Get());
-        return CopyPackage::Read(true, aCopy->GetExtension()->OwnerPackageId.load(std::memory_order_relaxed),
+        return CopyPackage::Read(true, ExtensionOf(*aCopy.Get())->OwnerPackageId.load(std::memory_order_relaxed),
                                  pPackage ? pPackage->formID : 0) ? pPackage : nullptr;
     }
 };
@@ -68,7 +68,7 @@ __declspec(noinline) bool KeepCopyPackage(Actor* apActor)
 {
     const AIProcess* pProcess = apActor->currentProcess;
     const TESPackage* pPackage = pProcess ? pProcess->currentPackage.package : nullptr;
-    const uint32_t cOwnerPackageId = apActor->GetExtension()->OwnerPackageId;
+    const uint32_t cOwnerPackageId = ExtensionOf(*apActor)->OwnerPackageId;
     auto* pOwnerPackage = cOwnerPackageId ? Cast<TESPackage>(TESForm::GetById(cOwnerPackageId)) : nullptr;
     if (pProcess && pOwnerPackage)
     {
@@ -94,7 +94,7 @@ struct InitFromPackage : Hooks::OnCopy<38959>
     {
         if (apPackage && aCopy->currentProcess && apThis == &aCopy->currentProcess->currentPackage)
         {
-            const auto* pExtension = aCopy->GetExtension();
+            const auto* pExtension = ExtensionOf(*aCopy.Get());
             const uint32_t cPut = CopyPackage::Put(true, pExtension->OwnerPackageId, apPackage->formID);
             if (cPut != apPackage->formID)
                 if (auto* pOwners = Cast<TESPackage>(TESForm::GetById(cPut)))
