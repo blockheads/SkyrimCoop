@@ -12,12 +12,13 @@ enum class RecordKind : uint8_t
     kNone = 0,    // no part: a default RecordPart's
     kAiState = 1, // ActorAiState (AiStateService)
     kActorState = 2, // ActorStatePart (ActorStateService)
-    kFactions = 3,   // Factions (ActorStateService)
-    kName = 4,       // its display name (ActorStateService)
+    kFactions = 3,   // Factions (a row: Code/engine/Copy/Factions.cpp)
+    kName = 4,       // its display name (a row: Code/engine/Copy/Names.cpp)
     kItems = 5,      // ItemsPart (InventoryService): a change carries only the stacks that changed
     kRide = 6,       // RidePart (CharacterService): a passenger's horse
     kCast = 7,       // CastPart (MagicService): the casts it holds
     kRagdoll = 8,    // RagdollPart (BodyService): where its ragdoll last came to rest
+    kPerks = 9,      // Perks (a row: Code/engine/Copy/Perks.cpp)
 };
 
 // One part of an actor's record as its owner last declared it: the owner's own counter and the part's bytes.

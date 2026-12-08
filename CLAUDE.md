@@ -132,10 +132,13 @@ Code/
 ├── plugin/              # Starts everything: SKSE entry, crash handler, the in-game UI (Ui/), bug reports
 ├── engine/              # Skyrim itself: typed engine structs and our hooks, in Skyrim's own groups (Forms/, AI/, Papyrus/, ...)
 │   ├── Bridges/         # The ports' real side: SkyrimBridge, HostEngine (the host's reads), GuestEngine
+│   ├── Copy/            # What a copy does in Skyrim and what Skyrim is refused: its hooks, and its rows (what it takes
+│   │                    # from its owner: Follows<Kind>(who, when, &Read, &Apply), one line in its topic's file)
 │   └── Hooks/           # MinHook wrapper (HOOK, Hooks::Initializer), patch helpers, D3D11/input hooks
 │       (ActorHooks/, ReferenceHooks/: Actor's and TESObjectREFR's hooks, one file per feature)
 ├── sync/                # Every decision the mod makes, no Skyrim header: one folder per feature (docs/architecture.md)
-│   ├── core/            # What every feature uses: World, transport, session, ids, records, HostRouter, HostNetwork
+│   ├── copy/            # What decides about a copy (no Skyrim header, fast tests); engine/Copy does it
+│   ├── core/            # What every feature uses: World, transport, session, ids, records (the rows' pipe), HostRouter
 │   ├── game/            # The wiring: HostAuthority, HostService, GuestService
 │   ├── <feature>/       # Its service, its Host* (host only) and Guest* (guest only) files, events, components, port
 │   └── ports/           # The ports every feature shares (IActorBridge, IHostEngine, IGuestEngine)
@@ -153,6 +156,13 @@ Code/
 Includes name the folder under the layer: `<characters/CharacterService.h>`, `<core/World.h>`, `<Forms/TESForm.h>`
 (engine), `<TestHarness/Commands.h>`. A layer may only use the layers below it (`plugin → engine → sync → encoding`),
 and `scripts/check_layout.py` (part of the gate) fails on a `sync` file that includes the engine.
+
+Copies live in two folders with three rules (`docs/design/ownership.md`, "Two copy folders"): `sync/copy/` decides,
+`engine/Copy/` does. (1) Features never mention copies: `scripts/check_copy_flag.py` counts every mention of a side
+outside the copy places, a limit that only goes down. (2) The same file name in both folders for a topic:
+`check_layout.py` fails on a `sync/copy/` topic with no `engine/Copy/` file (an engine-only topic, perks, is fine).
+(3) `engine/Copy/` decides nothing: a complexity cap there (`Copy/.clang-tidy`, `scripts/lint.py`'s `COPY_DECIDES`
+lists today's offenders, which may only leave).
 
 ### How a message flows
 

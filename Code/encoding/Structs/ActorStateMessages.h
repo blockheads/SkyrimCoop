@@ -18,14 +18,6 @@
 
 namespace Payloads
 {
-struct ActorPerks
-{
-    uint32_t SessionId{};
-    Perks Content;
-    bool operator==(const ActorPerks&) const noexcept = default;
-    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(SessionId, Content); }
-};
-
 struct ActorValueChanges
 {
     bool operator==(const ActorValueChanges&) const noexcept = default;
@@ -80,5 +72,3 @@ struct RequestDeathStateChange final : MessageOf<Payloads::DeathStateChange, kRe
 struct NotifyDeathStateChange final : MessageOf<Payloads::DeathStateChange, kNotifyDeathStateChange> {};
 struct RequestHealthChangeBroadcast final : MessageOf<Payloads::HealthChange, kRequestHealthChangeBroadcast> {};
 struct NotifyHealthChangeBroadcast final : MessageOf<Payloads::HealthChange, kNotifyHealthChangeBroadcast> {};
-struct ActorPerksRequest final : MessageOf<Payloads::ActorPerks, kActorPerksRequest> {};
-struct NotifyActorPerks final : MessageOf<Payloads::ActorPerks, kNotifyActorPerks> {};

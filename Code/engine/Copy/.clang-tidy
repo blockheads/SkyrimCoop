@@ -1,0 +1,10 @@
+# Code/engine/Copy/ decides nothing (docs/design/ownership.md, "Two copy folders", rule 3): what a copy does in Skyrim,
+# with its decisions in Code/sync/copy/. A compiler cannot tell a decision, so this caps a function's branches: a
+# condition here is a null check, Real's result or a call to a predicate from Code/sync/copy. The functions over the
+# cap today are listed in scripts/lint.py (COPY_DECIDES) and may only leave it.
+InheritParentConfig: true
+Checks: >
+  readability-function-cognitive-complexity
+CheckOptions:
+  readability-function-cognitive-complexity.Threshold: 5
+  readability-function-cognitive-complexity.DescribeBasicIncrements: false

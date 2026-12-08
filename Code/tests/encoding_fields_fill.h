@@ -216,14 +216,14 @@ inline void FillValue(FillArchive& aFill, AnnounceCharacterRequest& aValue)
 {
     aFill(aValue.Tick, aValue.SessionId, aValue.ReferenceId, aValue.FormId, aValue.CellId, aValue.WorldSpaceId, aValue.Position, aValue.Rotation,
           aValue.ChangeFlags, aValue.AppearanceBuffer, aValue.LatestAction, aValue.FaceTints, aValue.Weight, aValue.IsMount,
-          aValue.CommanderId, aValue.CurrentActorData, aValue.GraphState, aValue.Record, aValue.PerksContent, Wire::List(aValue.EffectIds, 2),
+          aValue.CommanderId, aValue.CurrentActorData, aValue.GraphState, aValue.Record, Wire::List(aValue.EffectIds, 2),
           Wire::List(aValue.HeldEffects, 2));
 }
 inline void FillValue(FillArchive& aFill, NotifyCharacterSpawn& aValue)
 {
     aFill(aValue.Tick, aValue.SessionId, aValue.FormId, aValue.BaseId, aValue.CellId, aValue.Position, aValue.Rotation, aValue.ChangeFlags,
           aValue.AppearanceBuffer, aValue.LatestAction, aValue.FaceTints, aValue.Weight, aValue.InitialActorValues, aValue.PlayerId, aValue.IsDead,
-          aValue.IsPlayer, aValue.CommanderId, aValue.GraphState, aValue.Record, aValue.PerksContent, Wire::List(aValue.EffectIds, 2),
+          aValue.IsPlayer, aValue.CommanderId, aValue.GraphState, aValue.Record, Wire::List(aValue.EffectIds, 2),
           Wire::List(aValue.HeldEffects, 2));
 }
 inline void FillValue(FillArchive& aFill, EnterCellRequest& aValue)

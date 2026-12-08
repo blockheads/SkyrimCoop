@@ -932,28 +932,6 @@ ActorStateFields FakeEngine::GetActorStateFields(uint32_t aFormId) const noexcep
             cActor.HasAlpha ? cActor.Alpha : 1.0f};
 }
 
-::Factions FakeEngine::GetActorFactions(uint32_t aFormId) const noexcept
-{
-    ::Factions factions;
-    if (const auto it = Factions.find(aFormId); it != Factions.end())
-        for (const auto& [cFaction, cRank] : it->second)
-        {
-            Faction faction;
-            faction.Id = GameId(0, cFaction);
-            faction.Rank = static_cast<int8_t>(cRank);
-            factions.ExtraFactions.push_back(faction);
-        }
-    return factions;
-}
-
-void FakeEngine::SetActorFactions(const CopyActor& acCopy, const ::Factions& acFactions) noexcept
-{
-    auto& factions = Factions[acCopy.FormId()];
-    factions.clear();
-    for (const auto& cFaction : acFactions.ExtraFactions)
-        factions[cFaction.Id.BaseId] = cFaction.Rank; // NOLINT(bugprone-signed-char-misuse): a rank is a signed number, its sign kept
-}
-
 void FakeEngine::SetCopyActorStateFlags(const CopyActor& acCopy, uint32_t aFlags1, uint32_t aFlags2) noexcept
 {
     const auto it = Actors.find(acCopy.FormId());

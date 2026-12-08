@@ -900,21 +900,24 @@ TEST_CASE("Characters: a player's effects go into its record, for the spawns mad
 
 TEST_CASE("Characters: only a player's owner changes its copies' perk ranks, including later spawns", "[HostAuthority][Characters][perks]")
 {
+    // A row's part (Code/engine/Copy/Perks.cpp): the host keeps and relays it without knowing its kind.
     Session session;
-    ActorPerksRequest perks;
-    perks.SessionId = session.Character(kPeer);
-    perks.Content.Ranks = {{GameId(0, 0xCC799), 2}};
+    Perks perks;
+    perks.Ranks = {{GameId(0, 0xCC799), 2}};
+    RecordRequest record;
+    record.Id = session.Character(kPeer);
+    record.Part = {RecordKind::kPerks, 1, Wire::ToBytes(perks)};
     session.Outbox.clear();
-    session.Receive(kOtherPeer, perks);
+    session.Receive(kOtherPeer, record);
     CHECK(session.Outbox.empty());
-    session.Receive(kPeer, perks);
+    session.Receive(kPeer, record);
     for (const auto cTo : {kHost, kOtherPeer})
     {
-        const auto cSent = session.SentTo<NotifyActorPerks>(cTo);
+        const auto cSent = session.SentTo<NotifyRecord>(cTo);
         REQUIRE(cSent.size() == 1);
-        CHECK(cSent[0]->Content == perks.Content);
+        CHECK(cSent[0]->Part == record.Part);
     }
-    CHECK(session.SentTo<NotifyActorPerks>(kPeer).empty());
+    CHECK(session.SentTo<NotifyRecord>(kPeer).empty());
 
     constexpr ConnectionId_t cLate = 4;
     session.Join(cLate, JoinRequest("Serana"));
@@ -923,9 +926,11 @@ TEST_CASE("Characters: only a player's owner changes its copies' perk ranks, inc
     late.ReferenceId = GameId(0, 0x14);
     session.Receive(cLate, late);
     const auto cSpawns = session.SentTo<NotifyCharacterSpawn>(cLate);
-    const auto cPeer = std::ranges::find_if(cSpawns, [&](const auto* apSpawn) { return apSpawn->SessionId == perks.SessionId; });
+    const auto cPeer = std::ranges::find_if(cSpawns, [&](const auto* apSpawn) { return apSpawn->SessionId == record.Id; });
     REQUIRE(cPeer != cSpawns.end());
-    CHECK((*cPeer)->PerksContent == perks.Content);
+    const RecordPart* cpPart = FindPart((*cPeer)->Record, RecordKind::kPerks);
+    REQUIRE(cpPart);
+    CHECK(cpPart->Bytes == record.Part.Bytes);
 }
 
 TEST_CASE("Characters: only the owner updates temporary pool modifiers in later spawns", "[HostAuthority][fortified-record]")

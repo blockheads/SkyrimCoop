@@ -55,7 +55,6 @@
     X(TravelTimeRequest)            \
     X(PartyTravelRequest)            \
     X(FollowerTradeClosedRequest)   \
-    X(ActorPerksRequest)            \
     X(MeleeStaggerRequest)           \
     X(ContainerTransferRequest)     \
     X(StoryEventRequest)            \
@@ -142,7 +141,6 @@
     X(NotifyPickUp)                \
     X(NotifyPartyGold)             \
     X(NotifyFollowerTrade)          \
-    X(NotifyActorPerks)             \
     X(NotifyMeleeStagger)           \
     X(NotifySystemQuests)           \
     X(NotifyRecipes)               \

@@ -91,8 +91,6 @@ public:
     [[nodiscard]] std::vector<uint32_t> GetLoadedActorFormIds() const noexcept override;
     void SetActorValues(const CopyActor& acCopy, const ActorValues& acValues) noexcept override;
     [[nodiscard]] Inventory GetActorInventory(uint32_t aFormId) const noexcept override;
-    [[nodiscard]] Factions GetActorFactions(uint32_t aFormId) const noexcept override;
-    void SetActorFactions(const CopyActor& acCopy, const Factions& acFactions) noexcept override;
     void SetActorWeaponDrawnEx(const CopyActor& acCopy, bool aDraw) noexcept override;
     void ShowActorWeaponDrawn(const CopyActor& acCopy, bool aDrawn) noexcept override;
     [[nodiscard]] WeaponState GetWeaponState(uint32_t aFormId) const noexcept override;
@@ -128,8 +126,6 @@ public:
     [[nodiscard]] ActorAiFields GetActorAiFields(uint32_t aFormId) const noexcept override;
     void TakeTrapHit(const OwnedActor& acOwn, uint32_t aTrapFormId, const Payloads::TrapHit& acHit) noexcept override;
     void StaggerActor(const OwnedActor& acOwn, float aMagnitude, uint32_t aHitterId) noexcept override;
-    [[nodiscard]] Perks GetPlayerPerks() const noexcept override;
-    void SetCopyPerks(const CopyActor& acCopy, const Perks& acPerks) noexcept override;
     void SetCopyAiFields(const CopyActor& acCopy, const ActorAiFields& acFields) noexcept override;
     void SetCopyCombat(const CopyActor& acCopy, const CopyCombatFields& acFields) noexcept override;
     [[nodiscard]] CombatGroupRead GetCombatGroup(uint32_t aFormId) const noexcept override;

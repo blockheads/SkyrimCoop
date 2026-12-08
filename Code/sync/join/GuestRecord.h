@@ -6,7 +6,7 @@
 
 class IJoinBridge;
 struct PlayerProgressEvent;
-struct PlayerRenamedEvent;
+struct RecordDeclaredEvent;
 struct EquipmentChangeEvent;
 struct HealthChangeEvent;
 struct SpellCastEvent;
@@ -44,7 +44,7 @@ private:
     void OnCast(const SpellCastEvent& acEvent) noexcept;
     void OnMenu(const MenuEvent& acEvent) noexcept;
     // A new name changes who the character is: the host's next save must have it at once (names.md).
-    void OnRenamed(const PlayerRenamedEvent&) noexcept;
+    void OnDeclared(const RecordDeclaredEvent& acEvent) noexcept;
     void OnLeaving(const SessionLeavingEvent&) noexcept;
     bool Send() noexcept;
 

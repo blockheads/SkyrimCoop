@@ -226,6 +226,48 @@ each file: Hooks::Install<Equip>();   a Hook runs Skyrim's own as Real(apThis, a
   not an argument while both sides act (19787-19790, 20123, 25616, 34144, 44108, 52626, 58291/58292, 63050, 63092);
   62 reads in all.
 
+#### Decided 2026-12-08 (last): two copy folders, three rules; what a copy takes is a row
+
+The user, of `Code/sync`: "This is completely our own to own, and it's the worst code in the codebase." "wouldn't our
+hooks / networking do most of the work, what does sync do other than be a translation layer?" Of `PerkService`
+(117 lines: read the player's perks, write them on a copy): "this sounds like more copy specific logic > can't we just
+do the same thing we did on the engine side > move this into specific files for copies, then we don't have to worry
+about this whatsoever?" Of a declaration struct per feature: "why do we even need this? seems like boiler plate ...
+we can take this one step further and get rid of this entire file". And: "really copies are the edge case, move all
+their logic into one place, then all the other code should clean itself up because it doesn't need 100 if statements
+checking if it's a copy or not". The layout: "Definitely same file name in both folders, features never mention
+copies, engine level decides nothing"; "can we have the compiler / linter enforce this somehow as well?"
+
+```
+Code/sync/copy/<Topic>.h     decides about a copy; no Skyrim header (SkyrimCoopSync's build refuses one), fast tests
+Code/engine/Copy/<Topic>.cpp does it in Skyrim, refuses Skyrim's own: hooks (OnCopy, CopyCause) and rows
+Code/sync/core/              the pipe: CopyRecords (+ Follows.h's spelling), CopyRecordsService, HostRecords
+```
+
+| Rule | Enforced by |
+|---|---|
+| 1. Features never mention copies | script: `check_copy_flag.py`, mentions of a side outside the copy places (677, from 690); a limit that only goes down. Proposed compiler half: `Copy()`/`Own()` take a passkey only `sync/copy` and `core` make (not built: 70-odd callers in features, and engine-untangle is in the ports now) |
+| 2. Same file name in both folders | script: `check_layout.py --strict`, a `sync/copy` topic with no `engine/Copy` file fails; engine-only topics (perks) are fine; tested (`test_copy_rules.py`) |
+| 3. The engine level decides nothing | proxy: `Copy/.clang-tidy` caps cognitive complexity at 5; the 8 functions over it are listed by name in `lint.py`'s `COPY_DECIDES` and may only leave. The weakest rule: a loop over engine data counts like a decision, and a decision split into small functions passes |
+
+**What a copy takes from its owner is a row**, one line in its topic's file in `Code/engine/Copy/`:
+
+```cpp
+const CopyRow s_perks = Follows<RecordKind::kPerks>(Players, EveryFrame, &ReadPerks, &ApplyPerks);
+//   ReadPerks(OwnedRef) -> Perks              this game's actor, read on the trigger
+//   ApplyPerks(CopyRef, const Perks&) -> Applied::Done | Applied::Later
+```
+
+The compiler checks a row: the read takes this game's actor's token and returns the value, the apply takes a copy's
+token and that value. `CopyRecords` (grown, not a second mechanism) owns the rest, worry by worry: which actor
+(session id to form id, `FindWith`), mine or a copy (`SideAt`: the engine's `SideOf`), is it here yet (a part held
+until `OnSessionId`), did the engine take it (`Later` is tried again each frame), what did I last send (the part the
+record holds; only a change goes out), are we in a session (the service reads only while connected), clean up
+(`Forget` on removal, `Clear` on disconnect), the late joiner (the spawn carries `HostRecords`' parts). One record
+message carries every row; the host stores and relays without knowing kinds. Rows built: perks (every frame: RemovePerk
+queues its change, 40682), factions (on `FactionsChangeEvent`), the name (every frame). The fake engine has its own
+rows over its maps (`tests/games/FakeRows.cpp`).
+
 #### Superseded 2026-12-08: a hook asks, the actor's side answers (the overload form)
 
 Replaced the same day by the section above: `Actor::Ask` and the `On` pairs are gone.

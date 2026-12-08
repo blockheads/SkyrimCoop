@@ -58,6 +58,7 @@ FOLDER_TAGS = {
     "Code/sync/animation": {"animation", "hands", "movement"},
     "Code/sync/characters": {"spawn"},
     "Code/sync/combat": {"combat"},
+    "Code/sync/copy": {"ai"},
     "Code/sync/core": {"core"},
     "Code/sync/crime": {"crime"},
     "Code/sync/death": {"death"},
@@ -182,6 +183,11 @@ FILE_TAGS = {
     # Code/engine
     "Code/engine/CheckedPlacement": {"join", "movement"},
     "Code/engine/ContainerEvents": {"inventory", "objects"},
+    "Code/engine/Copy/.clang-tidy": set(),  # lint settings: no runtime change
+    "Code/engine/Copy/Factions": {"ai"},
+    "Code/engine/Copy/Names": {"quest", "spawn"},
+    "Code/engine/Copy/Perks": {"magic", "rewards", "scripts", "values"},
+    "Code/engine/Copy/Rows": {"ai", "spawn"},
     "Code/engine/CopyAiState": {"ai", "combat", "movement"},
     "Code/engine/CopyPackage": {"ai"},
     "Code/engine/CreationStart": {"join"},
@@ -329,7 +335,6 @@ FILE_TAGS = {
     "Code/sync/actorstate/HealthChangeEvent": {"values"},
     "Code/sync/actorstate/HostValues": {"values"},
     "Code/sync/actorstate/IActorState": {"core"},
-    "Code/sync/actorstate/PerkService": {"magic", "rewards", "scripts", "values"},
 
     # Code/sync/animation
     "Code/sync/animation/ActorStateRules": {"animation", "combat", "hands", "movement"},
@@ -377,6 +382,8 @@ FILE_TAGS = {
     "Code/sync/core/CopyClock.cpp": {"movement", "spawn"},
     "Code/sync/core/CopyClock.h": {"movement"},
     "Code/sync/core/CopyRecords": {"ai", "spawn"},
+    "Code/sync/core/Follows": {"ai", "spawn"},
+    "Code/sync/core/RecordDeclaredEvent": {"join", "spawn"},
     "Code/sync/core/GridCells": {"cells"},
     "Code/sync/core/ItemsParts": {"inventory"},
     "Code/sync/core/Counters": set(),

@@ -146,7 +146,6 @@ struct AnnounceCharacter
     std::string GraphState;
     // Its record's parts as its owner last declared them (CopyRecords): the copy holds them from the start.
     RecordParts Record{};
-    Perks PerksContent;
     // The effects showing on it, for the copy to play from the start (EffectVisualsService).
     std::vector<GameId> EffectIds;
     // The effects it holds, (spell, effect): the copy answers scripts and conditions with them (OwnerEffects).
@@ -162,7 +161,7 @@ struct AnnounceCharacter
         constexpr auto cMax = Payloads::ActiveEffects::kMaxEffects;
         aArchive(Tick, SessionId, ReferenceId, FormId, CellId, WorldSpaceId, Position, Rotation, Wire::Bits<32>(ChangeFlags),
                  AppearanceBuffer, LatestAction, FaceTints, Weight, IsMount, CommanderId, CurrentActorData, GraphState, Record,
-                 PerksContent, Wire::ClampedList(EffectIds, cMax), Wire::ClampedList(HeldEffects, cMax));
+                 Wire::ClampedList(EffectIds, cMax), Wire::ClampedList(HeldEffects, cMax));
     }
     bool operator==(const AnnounceCharacter&) const noexcept = default;
 };
@@ -187,7 +186,6 @@ struct CharacterSpawn
     std::string GraphState;
     // Its record's parts as its owner last declared them (CopyRecords): the copy holds them from the start.
     RecordParts Record{};
-    Perks PerksContent;
     // The effects showing on it, for the copy to play from the start (EffectVisualsService).
     std::vector<GameId> EffectIds;
     // The effects it holds, (spell, effect): the copy answers scripts and conditions with them (OwnerEffects).
@@ -205,7 +203,7 @@ struct CharacterSpawn
         constexpr auto cMax = Payloads::ActiveEffects::kMaxEffects;
         aArchive(Tick, SessionId, FormId, BaseId, CellId, Position, Rotation, Wire::Bits<32>(ChangeFlags), AppearanceBuffer,
                  LatestAction, FaceTints, Weight, InitialActorValues, PlayerId, IsDead, IsPlayer, CommanderId, GraphState, Record,
-                 PerksContent, Wire::ClampedList(EffectIds, cMax), Wire::ClampedList(HeldEffects, cMax));
+                 Wire::ClampedList(EffectIds, cMax), Wire::ClampedList(HeldEffects, cMax));
     }
     bool operator==(const CharacterSpawn&) const noexcept = default;
 };
