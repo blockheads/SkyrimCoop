@@ -37,12 +37,12 @@ what is next, what was dropped and why. Details live in the documents it points 
   trampoline layout linted (#252, #253, #255).
 - **Copy rows, prototype**: perks, factions and the name are one line each in `engine/Copy/`; `PerkService` deleted;
   the three rules' checks (#258). Not rolled out further: see Dropped.
+- **Engine split PR A** (#260): our methods off Skyrim's structs (free functions in `<Folder>Calls.h`),
+  `ExtensionOf(actor)`, engine struct headers include nothing of ours, no engine include of the harness.
 - **Audits**: engine split survey (#254), encoding (#256), sync (#257), dialogue on guests (#259).
 
 ## Running
 
-- **`engine-untangle`** (#260): engine split PR A. Our methods off Skyrim's structs, `ExtensionOf(actor)`, no
-  engine include of the harness. Merging the branch in, then merged.
 - **`holder-kills`**: decision 5. Step 0 in IDA first; stops with findings if the host needs something only its own
   kill gives.
 - **`shared-dialogue`**: a read-only audit for decision 6: what knows a conversation is shared, whether
@@ -51,7 +51,7 @@ what is next, what was dropped and why. Details live in the documents it points 
 
 ## Next, in order
 
-1. **Engine split PR B**: split the mixed files, move into `Code/hooks` by script, the layout rule, docs. After #260.
+1. **Engine split PR B**: split the mixed files, move into `Code/hooks` by script, the layout rule, docs.
 2. **Shared dialogue**: a prototype on follower trade and one other feature, read before the rest. After its audit.
 3. **Encoding layout**: `Messages/`, `Values/`, `Wire/`; ten headers to sync; one `Payloads` block per file. Three
    PRs (`encoding-layout.md`). After PR B: it rewrites 746 include lines.
