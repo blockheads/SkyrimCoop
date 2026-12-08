@@ -48,6 +48,7 @@ struct CombatRead
     std::vector<CombatCandidateRead> Candidates;
     std::vector<std::string> Behavior; // each running thread's tree nodes, root first
     bool Fleeing{};
+    bool IsFleeing{}; // Actor::IsFleeing (37577): the controller's state, the process's flag or a Flee package
     bool Detected{};
     bool TargetLost{};
     bool Inactive{};

@@ -147,6 +147,33 @@ def scenario_death_host_npc(ctx):
         ctx.remove_host_npc(npc)
 
 
+def scenario_fleeing_is_the_owners(ctx):
+    """A cowardly host wolf the guest's player fights flees on the host, by its own AI; neither player nor its copy
+    reads fleeing (IsFleeing 37577, not hooked) on either game, before or after the guest's copy kills it."""
+    npc, _, _ = ctx.spawn_host_npc(WOLF, restrained=True)
+    guest_copy = ctx.other_player(ctx.actors_on(""))
+    host_copy = ctx.other_player(ctx.actors_on("client"))
+    fleeing = lambda game, actor: (ctx.player_command(game, {"cmd": "combat_targets", "actor": actor}) or {}).get("is_fleeing")
+
+    def players_stand(then=lambda: True):
+        for game, actors in (("", (0x14, guest_copy)), ("client", (0x14, host_copy))):
+            for actor in actors:
+                if fleeing(game, actor):
+                    raise ctx.failure(f"[{game or 'host'}] {actor:X} reads fleeing")
+        return then()
+    try:
+        ctx.console_on("", f"{npc:X}.setav confidence 0")
+        ctx.console_on("", f"{npc:X}.setrestrained 0")
+        ctx.console_on("", f"{npc:X}.startcombat {guest_copy:X}")
+        ctx.wait_for("[host] the wolf flees from the guest's player", lambda: players_stand(lambda: fleeing("", npc)), 10)
+        ctx.console_on("", f"{npc:X}.kill {guest_copy:X}")
+        ctx.wait_for("[host] the wolf is dead", lambda: ctx.host_npc_state(npc).get("dead"), 5)
+        settled = time.monotonic()
+        ctx.wait_for("two seconds with no player fleeing", lambda: players_stand(lambda: time.monotonic() - settled >= 2), 4)
+    finally:
+        ctx.remove_host_npc(npc)
+
+
 def scenario_friendly_fire_host_firebolt(ctx):
     """The host's Firebolt on the guest's player: the guest's game applies it."""
     ctx.friendly_fire("", "firebolt")

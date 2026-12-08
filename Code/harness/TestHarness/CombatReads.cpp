@@ -44,6 +44,8 @@ std::optional<CombatRead> ReadCombat(uint32_t aActorId)
     read.ActorTarget = form(pActor->combatHandle);
     const auto* pPapyrusTarget = pActor->GetCombatTarget();
     read.PapyrusTarget = pPapyrusTarget ? pPapyrusTarget->formID : 0;
+    ENGINE_FUNCTION(s_isFleeing, 37577);
+    read.IsFleeing = s_isFleeing.Get()(pActor);
     const auto* pController = pActor->pCombatController;
     if (!pController)
         return read;

@@ -1,4 +1,4 @@
-// Actor's combat hooks: damage, effects' damage, regeneration, fleeing.
+// Actor's combat hooks: damage, effects' damage, regeneration.
 #include <Combat/HitOwnership.h>
 #include <Combat/WorldHits.h>
 #include <GuestNpcs.h>
@@ -112,19 +112,6 @@ void HookRegenerateActorValue(Actor* apThis, int32_t aActorValue, float aDelta)
     RealRegenerateActorValue(apThis, aActorValue, aDelta);
 }
 
-
-Hooks::TrampolineOf<37577> RealIsFleeing;
-
-bool HookIsFleeing(Actor* apThis)
-{
-    // TODO: Player or RemotePlayer? Can players be in fleeing mode in skyrim?
-    // TODO: investigate why the flee flag is set at all on remote players sometimes.
-    if (apThis->GetExtension()->IsPlayer())
-        return false;
-    
-    return RealIsFleeing(apThis);
-}
-
 Hooks::Initializer s_actorCombatHooks(
     []
     {
@@ -133,6 +120,5 @@ Hooks::Initializer s_actorCombatHooks(
         HOOK_ID(38627, RealDealDamage, HookDealDamage);
         HOOK_ID(35086, RealApplyActorEffect, HookApplyActorEffect);
         HOOK_ID(38459, RealRegenerateActorValue, HookRegenerateActorValue);
-        HOOK_ID(37577, RealIsFleeing, HookIsFleeing);
     });
 } // namespace
