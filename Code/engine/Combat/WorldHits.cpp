@@ -25,7 +25,6 @@ thread_local bool t_judgedHere = false;
 // ours. Queued off the main thread it copies the hit whole (ProcessHit_QueueTask), the mark included, and runs through
 // here again.
 Hooks::TrampolineOf<38586> RealProcessHit;
-
 uint64_t HookProcessHit(TESObjectREFR* apTarget, HitData* apHit)
 {
     if (apHit && t_judgedHere)
@@ -38,7 +37,6 @@ uint64_t HookProcessHit(TESObjectREFR* apTarget, HitData* apHit)
 // Actor::TakeImpactFromBody (38185): a body the actor's own move step met hits it. Judged in that actor's own game,
 // not on another player's copy (HitRules::JudgesImpact).
 Hooks::TrampolineOf<38185> RealImpactFromBody;
-
 uint64_t HookImpactFromBody(Actor** appThis, uint64_t a2, void* apContact)
 {
     Actor* pActor = appThis ? *appThis : nullptr;

@@ -24,7 +24,6 @@ namespace
 {
 thread_local bool s_fastTravel = false;
 Hooks::TrampolineOf<40445> RealFastTravel;
-
 uintptr_t HookFastTravel(PlayerCharacter* apPlayer, TESObjectREFR* apMarker, bool aAutoSave)
 {
     const ScopedSet cTravelling(s_fastTravel, true);
@@ -33,7 +32,6 @@ uintptr_t HookFastTravel(PlayerCharacter* apPlayer, TESObjectREFR* apMarker, boo
 
 // A guest running the host's clock simulates no time of its own; it posts a fast travel's hours (FastTravelEvent).
 Hooks::TrampolineOf<36291> RealSimulateTime;
-
 void HookSimulateTime(TimeData* apData, float aMultiplier)
 {
     if (s_fastTravel && !GuestClock::GameClockRuns() && apData->TimeScale)

@@ -37,7 +37,6 @@ std::optional<int64_t> HeldCount(const Actor& acActor, const TESForm& acItem) no
 
 // Papyrus Actor.EquipItem (54661): an item the actor lacks is added past AddInventoryItem (16053), reported here.
 Hooks::TrampolineOf<54661> RealScriptEquipItem;
-
 void HookScriptEquipItem(void* apVm, uint32_t aStackId, Actor* apThis, TESForm* apItem, bool aPreventRemoval, bool aSilent)
 {
     const auto cBefore = apThis && apItem ? HeldCount(*apThis, *apItem) : std::nullopt;
@@ -72,7 +71,6 @@ thread_local bool t_addReported = false;
 
 // Actor::AddObjectToContainer (37525): an item into an actor's inventory, reported before it lands.
 Hooks::TrampolineOf<37525> RealAddInventoryItem;
-
 void HookAddInventoryItem(Actor* apThis, TESBoundObject* apItem, ExtraDataList* apExtraData, int32_t aCount, TESObjectREFR* apOldOwner)
 {
     ReportAdd(*apThis, *apItem, apExtraData, aCount, apOldOwner);
@@ -83,7 +81,6 @@ void HookAddInventoryItem(Actor* apThis, TESBoundObject* apItem, ExtraDataList* 
 // TESObjectREFR::sub_19688: an item straight into a reference's inventory changes (the alchemy menu's potion, 51354);
 // Actor::AddObjectToContainer (37525) calls it too, having reported its add already.
 Hooks::TrampolineOf<19688> RealAddToInventory;
-
 void HookAddToInventory(TESObjectREFR* apThis, TESBoundObject* apItem, ExtraDataList* apExtraData, int32_t aCount, TESObjectREFR* apFrom)
 {
     if (const auto* cpActor = Cast<Actor>(apThis); cpActor && apItem && !t_addReported)
@@ -93,7 +90,6 @@ void HookAddToInventory(TESObjectREFR* apThis, TESBoundObject* apItem, ExtraData
 
 // Actor::PickUpObject (37521): a loose item into an actor's inventory.
 Hooks::TrampolineOf<37521> RealPickUpObject;
-
 void* HookPickUpObject(Actor* apThis, TESObjectREFR* apObject, int32_t aCount, bool aUnk1, float aUnk2)
 {
     if (!ScopedInventoryOverride::IsOverriden())
@@ -117,7 +113,6 @@ void* HookPickUpObject(Actor* apThis, TESObjectREFR* apObject, int32_t aCount, b
 
 // PlayerCharacter::DropObject (40454): an item out of an actor's inventory into the world; Actor::DropObject calls it.
 Hooks::TrampolineOf<40454> RealDropObject;
-
 uint32_t* HookDropObject(Actor* apThis, uint32_t* apResult, TESBoundObject* apObject, ExtraDataList* apExtraData, int32_t aCount, const NiPoint3* apLocation, const NiPoint3* apRotation)
 {
     Inventory::Entry item{};
@@ -141,7 +136,6 @@ uint32_t* HookDropObject(Actor* apThis, uint32_t* apResult, TESBoundObject* apOb
 // Actor::ResetInventory (37322): back to its base's template, outfit taken off and put on again, as enabling
 // it does (TESObjectREFR::Enable 19800). A copy's inventory is its owner's: never reset (copy-contract.md).
 Hooks::TrampolineOf<37322> RealResetInventory;
-
 void HookResetInventory(Actor* apThis, bool aLeveledOnly)
 {
     if (apThis->GetExtension()->IsCopy())
@@ -154,7 +148,6 @@ void HookResetInventory(Actor* apThis, bool aLeveledOnly)
 // Callers: ResetInventory, InitLoadGame, SetLevel, TESNPC::InitWornOn3D 24725 (inventory-changes.md).
 // Four byte arguments (24725's call: r8b, r9b, two stack bytes); the fourth picks the best weapons carried.
 Hooks::TrampolineOf<418622> RealResetWornToOutfit;
-
 void HookResetWornToOutfit(TESNPC* apNpc, Actor* apActor, bool aUnused3, bool aEquipBestWeapons, bool aUnused5, bool aKeepTlsFlag)
 {
     {
@@ -166,7 +159,6 @@ void HookResetWornToOutfit(TESNPC* apNpc, Actor* apActor, bool aUnused3, bool aE
 }
 
 Hooks::TrampolineOf<37198> RealAddDeathItems;
-
 void HookAddDeathItems(Actor* apThis)
 {
     if (apThis->GetExtension()->IsCopy())
@@ -177,7 +169,6 @@ void HookAddDeathItems(Actor* apThis)
 
 // KillImpl's (37896) only call: the shield, torch and drawn weapons fall. A player's stay in its hands.
 Hooks::TrampolineOf<37320> RealDropHeldItemsOnDeath;
-
 void HookDropHeldItemsOnDeath(Actor* apThis)
 {
     if (DeathDrops::Kept(apThis->GetExtension()->IsPlayer(), World::Get().GetTransport().IsOnline()))
@@ -189,7 +180,6 @@ void HookDropHeldItemsOnDeath(Actor* apThis)
 // NiAVObject::GetTotalMass (26020, our name): a 3D's bodies' mass, recursively. A dead player's corpse weighs its body
 // alone, not the weapon its hands kept (DeathDrops::HeldIsBody).
 Hooks::TrampolineOf<26020> RealGetTotalMass;
-
 float HookGetTotalMass(const NiAVObject* apNode)
 {
     auto* pActor = apNode ? Cast<Actor>(apNode->userData) : nullptr;
@@ -205,7 +195,6 @@ float HookGetTotalMass(const NiAVObject* apNode)
 // Actor::KillImpl (37896): after its 3D went to layer 32 (77998), a dead player's kept weapon leaves collision
 // (kNonCollidable); ClearDeathState (37613) puts the 3D back on layer 8 (DeathDrops::HeldIsBody).
 Hooks::TrampolineOf<37896> RealKillImpl;
-
 void HookKillImpl(Actor* apThis, Actor* apAttacker, float aDamage, bool aSendEvent, bool aRagdollInstant)
 {
     RealKillImpl(apThis, apAttacker, aDamage, aSendEvent, aRagdollInstant);

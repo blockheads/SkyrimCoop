@@ -34,7 +34,6 @@ bool IsOwnEvent(uint64_t aHandle, const BSFixedString& acEvent, const void* apCa
 // Internal::VirtualMachine::SendEvent (104800, vtable slot 0x24, SKSE's QueueEvent): every event to a handle's
 // scripts; RelayEvent (54033) sends a reference's event to its aliases and magic effects through it too.
 Hooks::TrampolineOf<104800> RealSendEvent;
-
 void HookSendEvent(void* apThis, uint64_t aHandle, const BSFixedString& acEvent, void* apArguments)
 {
     const bool cFromNative = GuestScripts::InNative() || GuestScripts::NativeGuest();

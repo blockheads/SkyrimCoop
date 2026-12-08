@@ -6,6 +6,7 @@ NOLINT marks the code holds. Run by scripts/check.sh.
   scripts/lint.py            # the files the changes reach
   scripts/lint.py --all      # every file (minutes)
   scripts/lint.py FILE...    # these files
+  scripts/lint.py --fix [FILE...]  # merge the anonymous namespaces it safely can (every .cpp by default); never in the gate
 A file that came out clean is skipped until it, a header it includes, its command or the lint's rules change
 (build/lint/clean.json)."""
 import concurrent.futures
@@ -35,8 +36,6 @@ RULE_TEXT = {
     "hand_scoped": "a thread-local set and put back by hand (ScopedSet)",
     "anonymous_reopened": "an anonymous namespace closed and opened again with nothing between that must be outside "
                           "(merge them)",
-    "trampoline_apart": "a trampoline not directly above the definition that first calls it (its hook, or the helper "
-                        "that calls it first), its comment above it",
 }
 
 
@@ -172,7 +171,6 @@ def blank_text(text):
 
 
 OPENS_NAMESPACE = re.compile(r"(^|\W)namespace(\s+[\w:]+)?\s*$")
-TRAMPOLINE = re.compile(r"\bHooks::TrampolineOf<[^;{}]*?>\s+(\w+)\s*;")
 
 
 def braces(text):
@@ -204,57 +202,67 @@ def anonymous_reopened(text):
     return found
 
 
-def next_declaration(text, start):
-    """The declaration from start: (what comes before its body, its body or None)."""
-    nesting = 0
-    for i in range(start, len(text)):
-        if text[i] in "([":
-            nesting += 1
-        elif text[i] in ")]":
-            nesting -= 1
-        elif nesting == 0 and text[i] == ";":
-            return text[start:i], None
-        elif nesting == 0 and text[i] == "{":
-            depth = 0
-            for end in range(i, len(text)):
-                depth += {"{": 1, "}": -1}.get(text[end], 0)
-                if depth == 0:
-                    return text[start:i], text[i:end + 1]
-    return text[start:], None
-
-
-def trampolines_apart(text, raw):
-    """Lines of namespace-scope trampolines not followed, past blank lines, namespace braces and other trampolines, by
-    a definition (a function, or a type's) that calls them, or by the declaration of a function whose definition does
-    (a file that lists its hooks first). The hook's comment goes above the trampoline."""
-    found, pairs = [], braces(text)
-    skipped = re.compile(rf"(\s|\}}(?=\s*\n)|namespace\s*\{{|{TRAMPOLINE.pattern})*")
-    for match in TRAMPOLINE.finditer(text):
-        if not all(namespace for start, close, _, namespace, _ in pairs if start < match.start() < close):
-            continue  # a member or a local
-        after = skipped.match(text, match.end()).end()
-        head, body = next_declaration(text, after)
-        if body is None and (name := re.search(r"(\w+)\s*\($", head.split("(")[0] + "(")):
-            body = next((defined for call in re.finditer(rf"\b{name[1]}\s*\(", text[after + len(head):])
-                         if (defined := next_declaration(text, after + len(head) + call.start())[1])), None)
-        definition = "(" in head and "=" not in head.split("(")[0] or re.match(r"\s*(struct|class)\b", head)
-        commented = any(line.lstrip().startswith(("//", "/*")) for line in raw[match.end():after].split("\n")[1:])
-        if commented or not (body and definition and re.search(rf"\b{match[1]}\b", body)):
-            found.append(line_of(text, match.start()))
-    return found
-
-
 def layout(path):
-    """The text rules: anonymous namespaces merged, and in the engine each trampoline above its caller."""
+    """The text rule: anonymous namespaces merged."""
     try:
-        raw = (ROOT / path).read_text(errors="replace")
+        text = blank_text((ROOT / path).read_text(errors="replace"))
     except OSError:
         return [f"{path}: could not be read"]
-    text = blank_text(raw)
-    hits = [(line, "anonymous_reopened") for line in anonymous_reopened(text)]
-    if path.startswith("Code/engine/"):
-        hits += [(line, "trampoline_apart") for line in trampolines_apart(text, raw)]
-    return [f"{path}:{line}: {RULE_TEXT[rule]} [{rule}]" for line, rule in hits]
+    return [f"{path}:{line}: {RULE_TEXT['anonymous_reopened']} [anonymous_reopened]" for line in anonymous_reopened(text)]
+
+
+# --fix: the layout rule's rewrite, only where the right text is unambiguous; anything else stays a finding.
+CLOSE_LINE = re.compile(r"\}\s*(//.*)?")
+
+
+def fix_anonymous(raw):
+    """Merges each anonymous namespace opened again past comments and blank lines: the comments go inside."""
+    refused = set()
+    while True:
+        text, lines = blank_text(raw), raw.split("\n")
+        pairs = [p for p in braces(text) if p[4]]
+        for (_, close, level, _, _), (start, _, next_level, _, _) in zip(pairs, pairs[1:]):
+            keyword = text.rfind("namespace", 0, start)
+            close_line, open_line, brace_line = (line_of(text, at) - 1 for at in (close, keyword, start))
+            between = lines[close_line + 1:open_line]
+            if level != next_level or close in refused or any(line.strip() and not line.lstrip().startswith("//")
+                                                              for line in between):
+                continue
+            one_line = open_line == brace_line and re.fullmatch(r"namespace\s*\{", lines[open_line].strip())
+            two_lines = (brace_line == open_line + 1 and lines[open_line].strip() == "namespace"
+                         and lines[brace_line].strip() == "{")
+            if not CLOSE_LINE.fullmatch(lines[close_line].strip()) or not (one_line or two_lines):
+                refused.add(close)
+                continue
+            before = lines[close_line - 1] if close_line else ""
+            kept = [line for i, line in enumerate(between)
+                    if line.strip() or (between[i - 1].strip() if i else before.strip())]  # no double blank
+            raw = "\n".join(lines[:close_line] + kept + lines[brace_line + 1:])
+            break
+        else:
+            return raw
+
+
+def fix_layout(path):
+    """The file with the layout rule's fixes; the same text when there is nothing it can fix."""
+    return fix_anonymous((ROOT / path).read_text())
+
+
+def fix_main(files):
+    """--fix: rewrites the files (every .cpp of ours by default), then prints what is left."""
+    files = files or [name for name in subprocess.run(["git", "ls-files", "Code/*.cpp"], cwd=ROOT, capture_output=True,
+                                                      text=True).stdout.split() if not NOT_OURS.search(name)]
+    changed = 0
+    for path in files:
+        fixed = fix_layout(path)
+        if fixed != (ROOT / path).read_text():
+            (ROOT / path).write_text(fixed)
+            changed += 1
+    left = [hit for path in files for hit in layout(path)]
+    for hit in left:
+        print(hit)
+    print(f"lint --fix: {changed} of {len(files)} files rewritten, {len(left)} layout problems left (not fixed safely)")
+    return 1 if left else 0
 
 
 def nolint_count():
@@ -367,6 +375,8 @@ def run(files, inputs):
 
 
 def main(arguments):
+    if arguments[:1] == ["--fix"]:
+        return fix_main([relative(Path(name).resolve()) for name in arguments[1:]])
     if not write_database():
         print("lint: scripts/compile_commands.sh failed: configure both builds first")
         return 1

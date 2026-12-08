@@ -32,7 +32,6 @@ OwnEvents::OwnQuests s_ownQuests;
 // TESQuest::EnsureQuestStarted (25003, CommonLibSSE-NG `EnsureQuestStarted(bool& a_result, bool a_startNow)`): every
 // start, Quest.Start's and the engine's.
 Hooks::TrampolineOf<25003> RealQuestStarted;
-
 bool HookQuestStarted(TESQuest* apThis, bool* apResult, bool aNow)
 {
     const bool cWasRunning = apThis && (apThis->flags & TESQuest::Flags::Enabled);

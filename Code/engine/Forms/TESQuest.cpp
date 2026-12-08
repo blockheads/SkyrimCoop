@@ -123,7 +123,6 @@ thread_local bool s_skipFragments = false;
 // The Papyrus VM's TESQuestStageEvent sink (53987): runs the item's fragment, then its callback; an item
 // without a fragment gets the callback at once.
 Hooks::TrampolineOf<53987> RealQuestStageEventSink;
-
 uint32_t HookQuestStageEventSink(void* apThis, const TESQuestStageEvent* apEvent, void* apSource)
 {
     if (s_skipFragments && apEvent)

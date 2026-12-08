@@ -13,7 +13,6 @@
 namespace
 {
 Hooks::TrampolineOf<104788> RealRegisterPapyrusFunction;
-
 void HookRegisterPapyrusFunction(BSScript::IVirtualMachine* apThis, NativeFunction* apFunction)
 {
     // At once: hooks such as HookActivate look natives up (PAPYRUS_FUNCTION) before our first update, caching for good.

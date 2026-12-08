@@ -47,7 +47,6 @@ TESObjectREFR* PlayerCaster(TESObjectREFR* apCaster) noexcept
 
 // MagicTarget::AddTarget (34526): reads the landing, EffectRules::Of decides (magic/EffectRules.h).
 Hooks::TrampolineOf<34526> RealAddTarget;
-
 bool HookAddTarget(MagicTarget* apThis, MagicTarget::AddTargetData& arData)
 {
     Actor* pTargetActor = apThis->GetTargetAsActor();
@@ -120,7 +119,6 @@ std::shared_ptr<const std::vector<OwnerEffects::Held>> CopyEffectsOf(MagicTarget
 // MagicTarget::HasMagicEffect (34517) / HasMagicEffectWithKeyword (34518) / MagicItem::IsSpellTarget (34513): a copy
 // answers with its owner's effects, to scripts, conditions, hazards and plugins alike (copy-contract.md).
 Hooks::TrampolineOf<34517> RealHasMagicEffect;
-
 bool HookHasMagicEffect(MagicTarget* apThis, EffectSetting* apEffect)
 {
     if (const auto cHeld = CopyEffectsOf(apThis))
@@ -130,7 +128,6 @@ bool HookHasMagicEffect(MagicTarget* apThis, EffectSetting* apEffect)
 
 // A hazard casts only on an actor not under its spell (43987).
 Hooks::TrampolineOf<34513> RealIsSpellTarget;
-
 bool HookIsSpellTarget(MagicTarget* apThis, MagicItem* apSpell)
 {
     if (const auto cHeld = CopyEffectsOf(apThis))
@@ -139,7 +136,6 @@ bool HookIsSpellTarget(MagicTarget* apThis, MagicItem* apSpell)
 }
 
 Hooks::TrampolineOf<34518> RealHasMagicEffectWithKeyword;
-
 bool HookHasMagicEffectWithKeyword(MagicTarget* apThis, BGSKeyword* apKeyword, MagicItem** appSpell)
 {
     if (const auto cHeld = CopyEffectsOf(apThis))
@@ -160,7 +156,6 @@ thread_local bool s_applyHealPerkBonus = false;
 thread_local bool s_applyStaminaPerkBonus = false;
 
 Hooks::TrampolineOf<34053> RealAdjustForPerks;
-
 void HookAdjustForPerks(ActiveEffect* apThis, Actor* apCaster, MagicTarget* apTarget)
 {
     RealAdjustForPerks(apThis, apCaster, apTarget);
@@ -170,7 +165,6 @@ void HookAdjustForPerks(ActiveEffect* apThis, Actor* apCaster, MagicTarget* apTa
 }
 
 Hooks::TrampolineOf<21622> RealHasPerk;
-
 bool HookHasPerk(Actor* apThis, TESForm* apPerk, void* apUnk1, double* afReturnValue)
 {
     const auto* pExtension = CastingSafety::ExtensionOf(apThis);
@@ -187,7 +181,6 @@ bool HookHasPerk(Actor* apThis, TESForm* apPerk, void* apUnk1, double* afReturnV
 // ActiveEffect::EvaluateEntryConditions (34062): a lasting effect's entry conditions, re-read on its owner's game with
 // its caster; another player's character is judged as the player there too.
 Hooks::TrampolineOf<34062> RealEvaluateEntryConditions;
-
 void HookEvaluateEntryConditions(ActiveEffect* apThis, float aDelta, bool aForce)
 {
     constexpr uint32_t cHasConditions = 0x80;

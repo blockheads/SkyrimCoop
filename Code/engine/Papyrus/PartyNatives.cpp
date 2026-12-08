@@ -84,7 +84,6 @@ uint32_t Hold(uint32_t aHolder, uint32_t aFlags, bool aEnable) noexcept
 // ControlMap::ToggleControls (68545, CommonLibSSE-NG `ToggleControls(UEFlag, bool a_enable, bool a_storeState)`).
 // In a script's controls call, the controls are held for its holder: giving back skips what another still holds.
 Hooks::TrampolineOf<68545> RealToggleControls;
-
 void HookToggleControls(BSInputEnableManager* apThis, uint32_t aFlags, bool aEnable, bool aStoreState)
 {
     ControlsCall* pCall = t_pCall;
@@ -108,7 +107,6 @@ PartyRules::LatentCopies s_copies;
 // VirtualMachine::ReturnFromLatent (104807, CommonLibSSE-NG): a stack waiting on a latent call goes on with its result.
 // An original's result goes to its copies' games (CallEndedEvent); a copy its player answered here is forgotten.
 Hooks::TrampolineOf<104807> RealReturnFromLatent;
-
 void HookReturnFromLatent(BSScript::IVirtualMachine* apThis, uint32_t aStackId, const BSScript::Variable& acValue)
 {
     bool original = false;

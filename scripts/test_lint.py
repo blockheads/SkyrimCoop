@@ -158,30 +158,26 @@ class Layout(unittest.TestCase):
         for text in (apart, named, nested, comment):
             self.assertEqual(self.layout("Code/sync/a.cpp", text), [], text)
 
-    def test_a_trampoline_above_its_hook_with_its_comment_above_is_clean(self):
-        hook = "// Its hook (1).\nHooks::TrampolineOf<1> RealA; // a note\n\nvoid HookA()\n{\n    RealA();\n}\n"
-        pair = "// (1)\nstruct Ask\n{\n};\n\nHooks::TrampolineOf<1> RealA;\n\nvoid HookA() { RealA(); }\n"
-        member = "namespace\n{\nHooks::TrampolineOf<1> RealA;\n} // namespace\n\nvoid A::Drop() { RealA(); }\n"
-        group = "Hooks::TrampolineOf<1> RealA;\nHooks::TrampolineOf<2> RealB;\n\nstruct T\n{\n    void F() { RealA(); RealB(); }\n};\n"
-        listed = "Hooks::TrampolineOf<1> RealA;\nvoid HookA();\nHooks::Initializer s([] {});\nvoid HookA()\n{\n    RealA();\n}\n"
-        for text in (hook, pair, member, group, listed):
-            self.assertEqual(self.layout("Code/engine/A.cpp", text), [], text)
 
-    def test_a_trampoline_apart_from_its_hook_is_found_in_the_engine_only(self):
-        clump = "Hooks::TrampolineOf<1> RealA;\nHooks::TrampolineOf<2> RealB;\n\nvoid HookA() { RealA(); }\n" \
-                "void HookB() { RealB(); }\n"
-        state = "Hooks::TrampolineOf<1> RealA;\nthread_local bool t_a = false;\nvoid HookA() { RealA(); }\n"
-        comment = "Hooks::TrampolineOf<1> RealA;\n\n// Its hook (1).\nvoid HookA() { RealA(); }\n"
-        for line, text in ((2, clump), (1, state), (1, comment)):  # a clump's first is its hook's: the second is not
-            found = self.layout("Code/engine/A.cpp", text)
-            self.assertEqual(len(found), 1, text)
-            self.assertIn(f"Code/engine/A.cpp:{line}: ", found[0])
-            self.assertIn("[trampoline_apart]", found[0])
-        self.assertEqual(self.layout("Code/sync/A.cpp", clump), [])
+class Fix(unittest.TestCase):
+    def fixed(self, path, text):
+        """--fix's output, after checking the check passes on it and a second --fix changes nothing."""
+        with mock.patch.object(lint.Path, "read_text", return_value=text):
+            once = lint.fix_layout(path)
+        with mock.patch.object(lint.Path, "read_text", return_value=once):
+            self.assertEqual(lint.fix_layout(path), once)
+            self.assertEqual(lint.layout(path), [])
+        return once
 
-    def test_a_member_trampoline_is_not_checked(self):
-        text = "struct S\n{\n    Hooks::TrampolineOf<1> RealA;\n    int b;\n};\n"
-        self.assertEqual(self.layout("Code/engine/A.cpp", text), [])
+    def test_reopened_anonymous_namespaces_merge_with_the_comment_inside(self):
+        text = "namespace\n{\nint a;\n} // namespace\n\n// b's\nnamespace\n{\nint b;\n} // namespace\n"
+        self.assertEqual(self.fixed("Code/sync/a.cpp", text), "namespace\n{\nint a;\n\n// b's\nint b;\n} // namespace\n")
+
+    def test_a_reopening_past_a_directive_is_left_and_reported(self):
+        text = "namespace\n{\nint a;\n}\n#if X\nnamespace\n{\nint b;\n}\n#endif\n"
+        with mock.patch.object(lint.Path, "read_text", return_value=text):
+            self.assertEqual(lint.fix_layout("Code/sync/a.cpp"), text)
+            self.assertEqual(len(lint.layout("Code/sync/a.cpp")), 1)
 
 
 if __name__ == "__main__":

@@ -51,7 +51,6 @@ RaceSink s_race;
 
 // TESActorBaseData::SetLevel (14385): every level write (a level-up after its LevelIncrease event, advlevel, setlevel).
 Hooks::TrampolineOf<14385> RealSetLevel;
-
 void HookSetLevel(TESActorBaseData* apData, uint16_t aLevel)
 {
     RealSetLevel(apData, aLevel);

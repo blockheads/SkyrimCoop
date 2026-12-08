@@ -55,7 +55,6 @@ void HookOkay(const FxDelegateArgs& acArgs)
 }
 
 Hooks::TrampolineOf<52489> RealCancel;
-
 void HookCancel(const FxDelegateArgs& acArgs)
 {
     if (s_callbacks.Cancel && s_callbacks.Cancel())
@@ -64,7 +63,6 @@ void HookCancel(const FxDelegateArgs& acArgs)
 }
 
 Hooks::TrampolineOf<52486> RealProcess;
-
 UI_MESSAGE_RESULTS HookProcess(SleepWaitMenu* apMenu, UIMessage& aMessage)
 {
     if (!s_ending && (aMessage.eType == UIMessage::kHide || aMessage.eType == UIMessage::kForceHide) &&
@@ -103,7 +101,6 @@ void StepGuestPlayer(PlayerCharacter& aPlayer, uint32_t aRemainingSeconds) noexc
 }
 
 Hooks::TrampolineOf<40485> RealStep;
-
 uint64_t HookStep(PlayerCharacter* apPlayer)
 {
     if (s_shared && s_running && !s_driver)

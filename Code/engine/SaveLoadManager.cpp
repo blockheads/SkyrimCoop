@@ -16,7 +16,6 @@ namespace
 {
 // CommonLibSSE-NG Load_Impl (35728): menu and console loads. Quickload queues its own request.
 Hooks::TrampolineOf<35728> RealLoadImpl;
-
 bool HookLoadImpl(BGSSaveLoadManager* apManager, const char* apName, int32_t aDevice, uint32_t aOutputStats, bool aCheckForMods)
 {
     auto* pSaves = entt::locator<World>::has_value() ? World::Get().ctx().find<SaveService>() : nullptr;
@@ -35,7 +34,6 @@ bool HookLoadImpl(BGSSaveLoadManager* apManager, const char* apName, int32_t aDe
 
 // QuickSaveLoadHandler queues 0xD0000400 through 35769; 35772 inlines the load instead of calling 35728.
 Hooks::TrampolineOf<35769> RealQueueSaveLoad;
-
 void HookQueueSaveLoad(BGSSaveLoadManager* apManager, uint32_t aEvent)
 {
     if (aEvent == 0xD0000400)
@@ -50,7 +48,6 @@ void HookQueueSaveLoad(BGSSaveLoadManager* apManager, uint32_t aEvent)
 // PrepareForLoad (35779), called only by Thread::LoadGame_HookTarget (35600): every load (menu, quickload, Continue,
 // the party's) forgets the states remembered from the save before it.
 Hooks::TrampolineOf<35779> RealPrepareForLoad;
-
 uint64_t HookPrepareForLoad(BGSSaveLoadManager* apManager, uint32_t aRequest)
 {
     ReferenceStates::ForgetDeferred();

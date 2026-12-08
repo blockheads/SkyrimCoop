@@ -111,7 +111,6 @@ void BGSSaveLoadGame::EndLoading(bool aWasClear) noexcept
 namespace
 {
 Hooks::TrampolineOf<36048> RealBGSSaveFormBuffer_WriteFormId;
-
 void BGSSaveFormBuffer_WriteFormId(BGSSaveFormBuffer* apThis, TESForm* apForm)
 {
     if (!ScopedSaveLoadOverride::IsOverriden())
@@ -124,7 +123,6 @@ void BGSSaveFormBuffer_WriteFormId(BGSSaveFormBuffer* apThis, TESForm* apForm)
 }
 
 Hooks::TrampolineOf<36047> RealBGSSaveFormBuffer_WriteId;
-
 void BGSSaveFormBuffer_WriteId(BGSSaveFormBuffer* apThis, uint64_t aId)
 {
     if (!ScopedSaveLoadOverride::IsOverriden())
@@ -137,7 +135,6 @@ void BGSSaveFormBuffer_WriteId(BGSSaveFormBuffer* apThis, uint64_t aId)
 }
 
 Hooks::TrampolineOf<36000> RealBGSLoadFormBuffer_ReadFormId;
-
 bool BGSLoadFormBuffer_LoadFormId(BGSLoadFormBuffer* apThis, uint32_t& aFormId)
 {
     if (!ScopedSaveLoadOverride::IsOverriden())

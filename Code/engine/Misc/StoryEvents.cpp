@@ -107,7 +107,6 @@ uint32_t Add(uint32_t aIndex, const void* apEvent, const Actor& acJudged)
 
 // BGSStoryEvent from its raw event (32330), inside AddEvent_Impl (its one caller): a guest's own events, for the host.
 Hooks::TrampolineOf<32330> RealBuildEvent;
-
 BGSStoryEvent* HookBuildEvent(BGSStoryEvent* apThis, uint32_t aIndex, const void* apRaw)
 {
     BGSStoryEvent* pEvent = RealBuildEvent(apThis, aIndex, apRaw);

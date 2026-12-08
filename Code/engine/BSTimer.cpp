@@ -20,7 +20,6 @@ float s_shared = 1.f; // the other players' slowest
 
 // A kill cam (its camera shot's globalTimeMult), Slow Time, a bow zoom, `sgtm`: every game slows with it.
 Hooks::TrampolineOf<68245> RealSetGlobalTimeMultiplier;
-
 void HookSetGlobalTimeMultiplier(BSTimer* apThis, float aMultiplier, bool aArg2)
 {
     if (aMultiplier != s_wanted)

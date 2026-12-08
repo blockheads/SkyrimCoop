@@ -76,7 +76,6 @@ __declspec(noinline) bool KeepCopyPackage(Actor* apActor)
 }
 
 Hooks::TrampolineOf<39114> RealCheckForNewPackage;
-
 bool HookCheckForNewPackage(void* apThis, Actor* apActor, uint64_t aUnk1)
 {
     if (apActor && apActor->GetExtension()->IsCopy())
@@ -87,7 +86,6 @@ bool HookCheckForNewPackage(void* apThis, Actor* apActor, uint64_t aUnk1)
 // ActorPackage::InitFromPackage (38959), every package put in an actor's slot: a copy's running slot keeps its owner's
 // (CopyPackage). Its own game can pick one anyway, a follower alias's combat override (actor-ai-and-copies.md).
 Hooks::TrampolineOf<38959> RealInitFromPackage;
-
 void HookInitFromPackage(ActorPackage* apThis, TESPackage* apPackage, TESObjectREFR* apTarget, Actor* apActor)
 {
     if (apActor && apPackage && apActor->currentProcess && apThis == &apActor->currentProcess->currentPackage)
@@ -108,7 +106,6 @@ void HookInitFromPackage(ActorPackage* apThis, TESPackage* apPackage, TESObjectR
 // Packages the engine creates on the fly (movement blocked, flee, a ridden mount's DoNothing, ...) all arrive here,
 // with no TESPackageEvent: an owned actor's AI state goes out again.
 Hooks::TrampolineOf<37570> RealPutCreatedPackage;
-
 void HookPutCreatedPackage(Actor* apThis, TESPackage* apPackage, bool aRunOnce, bool aCreated, bool aAllowFromFurniture)
 {
     if (apThis->GetExtension()->IsCopy())

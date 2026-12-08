@@ -130,7 +130,6 @@ uint8_t LayerOf(const hkpRigidBody* apBody) noexcept
 }
 
 Hooks::TrampolineOf<38717> RealRemoveSpell;
-
 bool HookRemoveSpell(Actor* apThis, MagicItem* apSpell)
 {
     const bool cResult = RealRemoveSpell(apThis, apSpell);
@@ -148,7 +147,6 @@ bool HookRemoveSpell(Actor* apThis, MagicItem* apSpell)
 }
 
 Hooks::TrampolineOf<40245> RealCharacterConstructor;
-
 Actor* HookCharacterConstructor(Actor* apThis)
 {
     EMPTY_HOOK_PLACEHOLDER;
@@ -159,7 +157,6 @@ Actor* HookCharacterConstructor(Actor* apThis)
 }
 
 Hooks::TrampolineOf<40246> RealCharacterConstructor2;
-
 Actor* HookCharacterConstructor2(Actor* apThis, uint8_t aUnk)
 {
     EMPTY_HOOK_PLACEHOLDER;

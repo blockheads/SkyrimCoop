@@ -40,7 +40,6 @@ namespace
 // BuildSaveList (35743): saveGameList for a filter {id, flags}: flags bit 1 filters by id, bit 2 is the modded flag
 // (35924), bit 0 picks the folder.
 Hooks::TrampolineOf<35743> RealBuildSaveList;
-
 uint64_t HookBuildSaveList(BGSSaveLoadManager* apManager, const uint32_t* apFilter)
 {
     const auto cLimit = s_limit.load();
@@ -57,7 +56,6 @@ uint64_t HookBuildSaveList(BGSSaveLoadManager* apManager, const uint32_t* apFilt
 
 // PushCharacterRows (52917): the Journal's character rows; the "Show all saves" row is already in.
 Hooks::TrampolineOf<52917> RealPushRows;
-
 bool HookPushRows(void* apMap, CharacterRows* apRows)
 {
     const bool cResult = RealPushRows(apMap, apRows);

@@ -89,7 +89,6 @@ EventDispatcher<ObjectiveEvent>* Objectives()
 }
 
 Hooks::TrampolineOf<25014> RealReset;
-
 void HookReset(TESQuest* apQuest)
 {
     RealReset(apQuest);
@@ -97,7 +96,6 @@ void HookReset(TESQuest* apQuest)
 }
 
 Hooks::TrampolineOf<25051> RealClearRef;
-
 void HookClearRef(TESQuest* apQuest, BGSBaseAlias* apAlias)
 {
     RealClearRef(apQuest, apAlias);
@@ -105,7 +103,6 @@ void HookClearRef(TESQuest* apQuest, BGSBaseAlias* apAlias)
 }
 
 Hooks::TrampolineOf<25053> RealClearLocation;
-
 void HookClearLocation(TESQuest* apQuest, BGSBaseAlias* apAlias)
 {
     RealClearLocation(apQuest, apAlias);
@@ -113,7 +110,6 @@ void HookClearLocation(TESQuest* apQuest, BGSBaseAlias* apAlias)
 }
 
 Hooks::TrampolineOf<25052> RealForceRef;
-
 void HookForceRef(TESQuest* apQuest, uint32_t aAlias, TESObjectREFR* apRef)
 {
     RealForceRef(apQuest, aAlias, apRef);
@@ -121,7 +117,6 @@ void HookForceRef(TESQuest* apQuest, uint32_t aAlias, TESObjectREFR* apRef)
 }
 
 Hooks::TrampolineOf<25054> RealForceLocation;
-
 void HookForceLocation(TESQuest* apQuest, uint32_t aAlias, BGSLocation* apLocation)
 {
     RealForceLocation(apQuest, aAlias, apLocation);

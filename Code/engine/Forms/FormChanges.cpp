@@ -29,7 +29,6 @@ void Notify(const TESForm* apForm, uint32_t aFlags, bool aForced, bool aRecorded
 
 // Both return whether the funnel recorded the change (the forced one in its low byte).
 Hooks::TrampolineOf<14607> RealAddChange;
-
 bool HookAddChange(TESForm* apThis, uint32_t aFlags)
 {
     const bool cRecorded = RealAddChange(apThis, aFlags);
@@ -38,7 +37,6 @@ bool HookAddChange(TESForm* apThis, uint32_t aFlags)
 }
 
 Hooks::TrampolineOf<14608> RealAddChangeForced;
-
 uint64_t HookAddChangeForced(TESForm* apThis, uint32_t aFlags)
 {
     const uint64_t cResult = RealAddChangeForced(apThis, aFlags);
@@ -50,7 +48,6 @@ uint64_t HookAddChangeForced(TESForm* apThis, uint32_t aFlags)
 // StoreChangesOnUnload (35570) for the flags a reference it stores or demotes does not keep. Recorded: the record held
 // a flag before and not after.
 Hooks::TrampolineOf<35511> RealRemoveFlags;
-
 bool HookRemoveFlags(void* apThis, uint32_t aFormId, uint32_t aFlags)
 {
     const BGSSaveLoadGame* pSaveLoad = BGSSaveLoadGame::Get();

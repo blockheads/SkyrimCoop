@@ -14,7 +14,6 @@ namespace
 {
 // Actor::IsInAttackCone (47297): is aTarget, any reference (not only an actor), within the attack's hit cone.
 Hooks::TrampolineOf<47297> RealInAttackCone;
-
 bool HookInAttackCone(Actor* apAttacker, TESObjectREFR* apTarget, const float* apFrom, const float* apTo, void* apAttackData, float aConeMult,
                       float* apAngle, bool aIgnoreAngleOffset)
 {
@@ -26,7 +25,6 @@ bool HookInAttackCone(Actor* apAttacker, TESObjectREFR* apTarget, const float* a
 // hkpAllCdPointCollector's linear cast (25931), called only by the swing's sweep (38628): its hits on the swinger's
 // fellow rider are taken out, so the sweep takes the next body behind it.
 Hooks::TrampolineOf<25931> RealSwingCast;
-
 bool HookSwingCast(void* apCollector, void* apWorld, const float* apFrom, const float* apDirection, float aLength)
 {
     const bool cHit = RealSwingCast(apCollector, apWorld, apFrom, apDirection, aLength);

@@ -27,7 +27,6 @@ std::optional<DetectionRules::EyeReading> HeldFor(const Actor* apTarget) noexcep
 // ProcessLists::RequestHighestDetectionLevelAgainstActor (41408; int32 in eax, 40593 tests all of it, CommonLib says
 // int16): the eye, lockpicking, alarms, a stolen item's owner. On a guest its player's answer is the host's NPCs'.
 Hooks::TrampolineOf<41408> RealHighest;
-
 int32_t HookHighest(ProcessLists* apThis, Actor* apTarget, uint32_t& aSeeing)
 {
     if (const auto cHeld = HeldFor(apTarget))
@@ -40,7 +39,6 @@ int32_t HookHighest(ProcessLists* apThis, Actor* apTarget, uint32_t& aSeeing)
 
 // CombatManager's lowest stealth points of an actor over its combat groups (46877): the eye in combat (40593).
 Hooks::TrampolineOf<46877> RealLowestStealth;
-
 float HookLowestStealth(CombatManager* apManager, Actor* apActor)
 {
     if (const auto cHeld = HeldFor(apActor))

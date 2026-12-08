@@ -13,7 +13,6 @@ struct BSInputDeviceManager;
 namespace
 {
 Hooks::TrampolineOf<68617> BSInputDeviceManager_PollInputDevices;
-
 void Hook_BSInputDeviceManager_PollInputDevices(BSInputDeviceManager* inputDeviceMgr, float afDelta)
 {
     if (!BSGraphics::GetMainWindow()->IsForeground())
@@ -26,7 +25,6 @@ void Hook_BSInputDeviceManager_PollInputDevices(BSInputDeviceManager* inputDevic
 // PlayerControls, ...); its source is BSInputDeviceManager.
 // While the chat line is open it takes the keys, and the game gets no input.
 Hooks::TrampolineOf<68655> InputEventSource_SendEvent;
-
 void Hook_InputEventSource_SendEvent(void* apSource, InputEvent* const* appChain)
 {
     if (appChain && UiInput::Take(*appChain))

@@ -42,7 +42,6 @@ void PoseAtEnd(TESObjectREFR& aRef, NiControllerSequence& aTo) noexcept
 
 // TESObjectREFR::PlayAnimation_Impl (14297): void (ref, manager, to, from, snap), CommonLibSSE-NG and IDA.
 Hooks::TrampolineOf<14297> RealPlayAnimation;
-
 void HookPlayAnimation(TESObjectREFR* apRef, void* apManager, NiControllerSequence* apTo, NiControllerSequence* apFrom, bool aSnap)
 {
     RealPlayAnimation(apRef, apManager, apTo, apFrom, aSnap);

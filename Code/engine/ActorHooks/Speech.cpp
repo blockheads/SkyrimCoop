@@ -16,7 +16,6 @@ struct DialogueItem;
 namespace
 {
 Hooks::TrampolineOf<39643> RealProcessResponse;
-
 uint64_t HookProcessResponse(void* apThis, DialogueItem* apVoice, Actor* apTalkingActor, Actor* apTalkedToActor, bool aUnk)
 {
     if (apTalkingActor && apTalkingActor->GetExtension()->IsOtherPlayer())
@@ -28,7 +27,6 @@ uint64_t HookProcessResponse(void* apThis, DialogueItem* apVoice, Actor* apTalki
 // Character::SpeakSound (37542): queues a line; returns when it ends (game seconds), -1 without a voice, which
 // Actor::UpdateInDialogue (37541) takes as said: the menu's voice is ready and it takes a pick.
 Hooks::TrampolineOf<37542> RealSpeakSoundFunction;
-
 float HookSpeakSoundFunction(Actor* apThis, const char* apName, uint32_t* a3, uint32_t a4, uint32_t a5, uint32_t a6, uint64_t a7, uint64_t a8, uint64_t a9, bool a10, uint64_t a11, bool a12, bool a13, bool a14)
 {
     spdlog::debug("Voice: {:X} ({}) says {}", apThis->formID,
@@ -45,7 +43,6 @@ float HookSpeakSoundFunction(Actor* apThis, const char* apName, uint32_t* a3, ui
 
 // Actor::UpdateInDialogue (37541, vfunc 0x4C): SpeakerUpdate.h says why. DialogueBridge::ClearOrphaned ends it.
 Hooks::TrampolineOf<37541> RealUpdateInDialogue;
-
 bool HookUpdateInDialogue(Actor* apThis, void* apResponse, bool aUnused)
 {
     if (SpeakerUpdate::Skipped(apThis->currentProcess != nullptr, World::Get().GetTransport().IsOnline()))

@@ -63,7 +63,6 @@ void RecordVisuals(const ActiveEffect* apEffect) noexcept
 // 34094 (ours: ActiveEffect::StartHitEffects), from ActiveEffect::Update when the effect starts, again too when its
 // conditions hold again: starts the hit visuals, or queues ApplyVisuals (34065) for the main thread.
 Hooks::TrampolineOf<34094> RealStartHitEffects;
-
 void HookStartHitEffects(ActiveEffect* apEffect)
 {
     RealStartHitEffects(apEffect);
@@ -74,7 +73,6 @@ void HookStartHitEffects(ActiveEffect* apEffect)
 // ActiveEffect::ApplyVisuals (34065): StartHitEffects' queued half, run later on the main thread; the visuals exist
 // only after it.
 Hooks::TrampolineOf<34065> RealApplyVisuals; // its caller (task case 17) reads no result
-
 void HookApplyVisuals(ActiveEffect* apEffect)
 {
     RealApplyVisuals(apEffect);
@@ -86,7 +84,6 @@ void HookApplyVisuals(ActiveEffect* apEffect)
 // TESActiveEffectApplyRemove (ActiveEffect::Update 34092). Raised for every effect: copies answer what their owner holds.
 // Forgotten first: StopHitEffectsVisitor (34116) clears the controller and the destructor (34116's other caller) frees it.
 Hooks::TrampolineOf<34050> RealStopHitEffects;
-
 void HookStopHitEffects(ActiveEffect* apEffect)
 {
     DrawnEffects::Forget(apEffect->VisualsController());
