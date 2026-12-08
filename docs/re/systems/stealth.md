@@ -57,7 +57,7 @@ games: the copy's knowledge of the player read `queued`, no state, so it added n
 level installed before the hook skipped would stay on the eye for good. How one would get there (a copy judging before
 its flags, as after a cog swap resets the extensions) is inferred; no positive state was seen to survive.
 
-Now the hook rewrites the pass to unseen (`DetectionRules::Installed`: level -1000, no LOS, not seen, the fields a pass
+Now the hook rewrites the pass to unseen (`SetDetectionState::On(CopyRef)` → `DetectionRules::CopySees`: level -1000, no LOS, not seen, the fields a pass
 with detection off writes) and lets 42704 install it. The request clears, the state is fresh, and 42702's freshness
 rule runs as for any NPC.
 
@@ -144,7 +144,7 @@ host, each frame (HostEye, HostEngine::ReadEye -> StealthEye::Read): per guest's
       -> NotifyStealthEye to that guest only
 guest: GuestEye -> GuestEngine::HoldEye -> StealthEye's hooks on 41408 (int32 in eax: 40593 tests all of it at
        0x1407569BC; CommonLib declares int16) and 46877 answer it for this game's player
-every game: a copy's pass of this game's player is unseen (DetectionRules::Installed, any copy now)
+every game: a copy's pass of this game's player is unseen (`SetDetectionState::On(CopyRef)`, `DetectionRules::CopySees`, any copy now)
 ```
 
 Measured after: in the fight both games show 100 (scenario `guest-eye-is-hosts`); sneaking in front of Andurs the

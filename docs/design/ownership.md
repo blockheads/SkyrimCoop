@@ -170,18 +170,8 @@ std::move(lease).Forget()                                         the host ended
   the copy), the handover flows (`Adopt`).
 
 ### 5. The engine's hooks (97 tests in 38 files: 34 branch, 25 in bridges, 21 gate a copy, 14 a rule's input)
-After the hook migration (the `Detour` work) has landed. Engine tokens are the engine's own, since they hold the actor:
-
-```cpp
-// Code/engine/ActorExtension.h
-struct OwnedRef { Actor* pActor; };   // made only by Actor::AsOwned()
-struct CopyRef  { Actor* pActor; };   // made only by Actor::AsCopy()
-
-// a hook whose first decision is the flag
-if (const auto cCopy = apThis->AsCopy())
-    return OnCopy(*cCopy, ...);
-return OnOwned(*apThis->AsOwned(), ...);
-```
+After the hook migration (the `Detour` work) has landed. Built in the form decided below for `EquipManager.cpp` and
+`ActorHooks/Detection.cpp` (5b). The tokens (`ActorTokens.h`) are the engine's own, since they hold the actor.
 
 - The 25 bridge tests go with phase 3: a method taking a token needs none.
 - **Split** (the inventory's "yes"): `EquipManager.cpp`, `CopyAiState.cpp`, `Combat/CopyCombatGroups.cpp`,
@@ -208,12 +198,13 @@ Each engine call is a small named pair in its hook's file, one overload per side
 // EquipManager.cpp
 struct Equip
 {
-    // A copy takes only its owner's equipment.
-    static bool On(CopyRef aCopy, const TESForm* apItem, const EquipData*) { return CopyTakesEquip(aCopy, apItem); }
-    // The owner's change goes to the other games.
-    static bool On(OwnedRef aOwned, const TESForm* apItem, const EquipData* apData)
+    // A copy wears what its owner wears: only our calls pass; its own engine's choices would differ.
+    static bool On(CopyRef aCopy, const TESForm* apItem, const EquipData*) noexcept { ... return cOurs; }
+    // This game decides, so its change is sent; not a consumable (a copy's game would use it up twice) nor a queued one.
+    static bool On(OwnedRef aOwned, const TESForm* apItem, const EquipData* apData) noexcept
     {
-        PostItemChange(aOwned, apItem, *apData);
+        if (!apItem->IsConsumable() && !apData->bQueueEquip)
+            PostItemChange(aOwned, apItem, *apData, false);
         return true;
     }
 };
@@ -238,8 +229,8 @@ void* EquipHook(EquipManager* apThis, Actor* apActor, TESForm* apItem, EquipData
 - **Per actor, not per game.** A guest's own player and a horse it rides are owned on a guest; the guests' characters
   are copies on the host. The side follows the copy flag (decision 1), which a lease flips.
 - **Kept true by the compiler and the gate**: the tokens' private constructors; a count of copy-flag reads in
-  `Code/engine` that may only go down; then `ActorExtension::IsCopy()` / `IsLocal()` private with `Ask` their only
-  reader, once what is left is a rule's input (phase 7).
+  `Code/engine` that may only go down (`scripts/check_copy_flag.py`: 97 after 5b,
+  `Ask`'s own read included); then `ActorExtension::IsCopy()` / `IsLocal()` private with `Ask` their only reader, once what is left is a rule's input (phase 7).
 - **Two actors in one call** (detection 42704, the hit path): the actor the call is about is asked (the witness), the
   other is an argument.
 - Not an option: the engine's own "AI off" (`Actor::EnableAI(false)`, 37504) stops `Actor::Update` and the graph job

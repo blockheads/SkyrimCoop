@@ -781,7 +781,18 @@ before the attacker's pair, which was then refused on it (`kill-moves.md`, "The 
 host"). Not seen since 2026-12-05 and left from before: the host's
 `pa_KillMoveH2HBodySlam` gave no `KillActor`, and once the guest's copy's 18 bodies were still awake at the end.
 
-Agent task: read whether `H2HBodySlam` sends a `KillActor` in vanilla (`kill_move_ragdoll` with `alone`).
+2026-12-08, `feature/ownership` `219264185` and PR #249 alternated (base, #249, base, #249; 3 runs each, load 5 to 8):
+both symptoms are back, on both builds alike.
+- The dead victim's ragdoll awake (all its bodies, both games): base 4 of 6 runs failed (`H2HKneeThrow`, `H2HBodySlam`,
+  `1HMWolfA`), #249 1 of 6 (`H2HKneeThrow`); the base once started no kill move on the wolf.
+- Late death on the guest (the victim standing past its clip's `KillActor`, the guest attacking): not in these 166
+  moves (the guest's blow to death at most 0.35 s base, 0.19 s #249). Earlier the same day, at load 10 to 13: about
+  8 of 98 moves on #249 over 0.5 s (`ShortA` 0.69 s, `ShortC` 1.44 s, `2HWB` 1.78 s), 0 of about 70 on the base (at
+  most 0.46 s), not alternated. At the lower load neither build shows it.
+
+Agent task: read whether `H2HBodySlam` sends a `KillActor` in vanilla (`kill_move_ragdoll` with `alone`); then why a
+dead victim's ragdoll stays awake (`RagdollTrace` on `H2HKneeThrow`), and whether a loaded machine delays the guest's
+death past its `KillActor`.
 
 ### A claimed kill's victim holds its pose for the host's replay
 

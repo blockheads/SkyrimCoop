@@ -13,18 +13,16 @@ constexpr Pass kSeen{.Level = 50, .LineOfSight = true, .Seen = true, .Unk16 = 1}
 
 TEST_CASE("A copy judging this game's player installs an unseen pass", "[DetectionRules]")
 {
-    const Pass cPass = Installed(true, true, kSeen);
+    const Pass cPass = CopySees(true, kSeen);
     CHECK(cPass.Level == kUnseen);
     CHECK_FALSE(cPass.LineOfSight);
     CHECK_FALSE(cPass.Seen);
     CHECK(cPass.Unk16 == 0);
 }
 
-TEST_CASE("Every other witness keeps the pass it computed", "[DetectionRules]")
+TEST_CASE("A copy judging another copy keeps the pass it computed", "[DetectionRules]")
 {
-    CHECK(Installed(false, true, kSeen) == kSeen);  // this game's NPC judging this game's player
-    CHECK(Installed(true, false, kSeen) == kSeen);  // a copy judging another copy (the host's NPC of a guest)
-    CHECK(Installed(false, false, kSeen) == kSeen); // an NPC judging an NPC
+    CHECK(CopySees(false, kSeen) == kSeen); // the host's NPC of a guest judging another guest's player
 }
 
 TEST_CASE("Head tracking asks an actor's own detection, never a copy's", "[detection-rules]")
