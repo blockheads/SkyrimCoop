@@ -37,7 +37,7 @@ struct Line
     uint64_t Backwards = 0;
 
     // The tick of the snapshot sent after aSkip more.
-    uint64_t SendAfter(uint64_t aSkip) const { return m_nextSend + aSkip * IntervalMs; }
+    [[nodiscard]] uint64_t SendAfter(uint64_t aSkip) const { return m_nextSend + aSkip * IntervalMs; }
 
     void Run(uint64_t aMs, uint64_t aCountAfter = 0)
     {

@@ -2,6 +2,8 @@
 
 #include <followers/Anchors.h>
 
+#include <cstdint>
+
 namespace Followers
 {
 struct State
@@ -13,7 +15,7 @@ struct State
     uint32_t Session{};
 };
 
-enum class Command
+enum class Command : uint8_t
 {
     Recruit,
     Follow,

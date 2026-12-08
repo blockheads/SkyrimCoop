@@ -6,11 +6,14 @@
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <HookSwitch.h>
+#include <Functions/Actor.h>
 
 // AIProcess::UpdateKnockState (39896): the timer/stillness chooses a get-up; graph lead-in and get-up still run.
-static Hooks::Trampoline<void(AIProcess*, Actor*)> RealUpdateKnockState;
+namespace
+{
+Hooks::TrampolineOf<39896> RealUpdateKnockState;
 
-static void HookUpdateKnockState(AIProcess* apProcess, Actor* apActor)
+void HookUpdateKnockState(AIProcess* apProcess, Actor* apActor)
 {
     const auto* pExtension = apActor->GetExtension();
     const uint8_t cState = apActor->actorState.GetKnockState();
@@ -18,16 +21,19 @@ static void HookUpdateKnockState(AIProcess* apProcess, Actor* apActor)
         return; // Its owner's GetUpBegin is replayed; an independent choice would play it twice.
     RealUpdateKnockState(apProcess, apActor);
 }
+} // namespace
 
 void PrepareCopyGetUp(Actor& aActor) noexcept
 {
-    using TBeginGetUp = void(Actor*, bool);
-    POINTER_SKYRIMSE(TBeginGetUp, s_beginGetUp, 40150);
-    ScopedReferencesOverride engineMoves;
+    ENGINE_FUNCTION(s_beginGetUp, 40150);
+    const ScopedReferencesOverride engineMoves;
     s_beginGetUp(&aActor, false);
 }
 
-static Hooks::Initializer s_knockStateHooks([] {
+namespace
+{
+Hooks::Initializer s_knockStateHooks([] {
     const HookGate cGate(__FILE__);
     HOOK_ID(39896, RealUpdateKnockState, HookUpdateKnockState);
 });
+} // namespace

@@ -49,6 +49,7 @@ struct BodyService
 
     BodyService(World& aWorld, entt::dispatcher& aDispatcher, IBodyBridge& aBridge) noexcept;
 
+    ~BodyService() noexcept = default;
     NO_COPY_MOVE(BodyService);
 
     void SetKeeper(Keeper* apKeeper) noexcept { m_pKeeper = apKeeper; }
@@ -80,7 +81,7 @@ private:
     {
         BodyPose Pose{};
         uint64_t Tick{}; // its state's time: an older moving state does not end it
-        RestPlacer Placer{};
+        RestPlacer Placer;
         bool Placed{};     // the host's game put it there: held there asleep, never woken (HoldAt)
         uint32_t Frames{}; // the states played since the last rest (logged)
         bool Logged{};

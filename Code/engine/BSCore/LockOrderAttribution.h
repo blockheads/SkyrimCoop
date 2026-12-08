@@ -113,7 +113,7 @@ struct StretchOverlap
             Active[cIndex].fetch_sub(1);
     }
 
-    bool KeptApart(uint8_t aStretch, uint8_t aReverseStretches) const noexcept
+    [[nodiscard]] bool KeptApart(uint8_t aStretch, uint8_t aReverseStretches) const noexcept
     {
         return !Seen.load() && KeptApartByFrame(aStretch, aReverseStretches);
     }

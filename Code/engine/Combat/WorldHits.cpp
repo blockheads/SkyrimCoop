@@ -10,6 +10,9 @@
 
 #include <utility>
 #include <HookSwitch.h>
+#include <ScopedSet.h>
+#include <Functions/Actor.h>
+#include <Functions/References.h>
 
 namespace
 {
@@ -18,21 +21,19 @@ thread_local bool t_judgedHere = false;
 
 // TESObjectREFR::ProcessHit (38586): a hit with no actor aggressor and no mark of ours is the world's, scoped around its
 // DoDamage. Queued off the main thread it copies the hit whole (ProcessHit_QueueTask), the mark included.
-Hooks::Trampoline<uint64_t(TESObjectREFR*, HitData*)> RealProcessHit;
+Hooks::TrampolineOf<38586> RealProcessHit;
 
 uint64_t HookProcessHit(TESObjectREFR* apTarget, HitData* apHit)
 {
     if (apHit && t_judgedHere)
         apHit->flags |= HitData::kJudgedHere;
-    t_worldHit = apHit && !(apHit->flags & HitData::kJudgedHere) && !Cast<Actor>(TESObjectREFR::GetByHandle(apHit->aggressor));
-    const uint64_t cResult = RealProcessHit(apTarget, apHit);
-    t_worldHit = false;
-    return cResult;
+    const ScopedSet cScope(t_worldHit, apHit && !(apHit->flags & HitData::kJudgedHere) && !Cast<Actor>(TESObjectREFR::GetByHandle(apHit->aggressor)));
+    return RealProcessHit(apTarget, apHit);
 }
 
 // Actor::TakeImpactFromBody (38185): a body the actor's own move step met hits it. Judged in that actor's own game,
 // not on another player's copy (HitRules::JudgesImpact).
-Hooks::Trampoline<uint64_t(Actor**, uint64_t, void*)> RealImpactFromBody;
+Hooks::TrampolineOf<38185> RealImpactFromBody;
 
 uint64_t HookImpactFromBody(Actor** appThis, uint64_t a2, void* apContact)
 {
@@ -56,11 +57,6 @@ bool WorldHits::Current() noexcept
 }
 
 WorldHits::JudgedHere::JudgedHere() noexcept
-    : m_before(std::exchange(t_judgedHere, true))
+    : m_set(t_judgedHere, true)
 {
-}
-
-WorldHits::JudgedHere::~JudgedHere() noexcept
-{
-    t_judgedHere = m_before;
 }

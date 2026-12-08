@@ -40,7 +40,7 @@ bool CrimeService::Judge(uint32_t aActorSessionId, const CrimeRequest& aRequest)
 {
     const bool cTheft = aRequest.Action == CrimeAction::Theft || aRequest.Action == CrimeAction::ContainerTheft;
     // The lock menu needs its answer now; anything else keeps its place behind a held theft.
-    auto& actors = m_world.GetActorBridge();
+    const auto& actors = m_world.GetActorBridge();
     const uint32_t cActor = Utils::GetFormIdBySessionId(aActorSessionId);
     if (aRequest.Action == CrimeAction::Lockpick || (!cTheft && m_held.empty()))
     {
@@ -129,8 +129,12 @@ void CrimeService::ApplyConfiscations() noexcept
     // A given-back's owner NPC may still be spawning here (CharacterService defers spawns while loading).
     std::erase_if(m_confiscations, [this](const CrimeConfiscation& acDue) {
         CrimeConfiscation due = acDue;
-        if (due.ToActor && !(due.ToActor = Utils::GetFormIdBySessionId(acDue.ToActor)))
-            return false;
+        if (due.ToActor)
+        {
+            due.ToActor = Utils::GetFormIdBySessionId(acDue.ToActor);
+            if (!due.ToActor)
+                return false;
+        }
         if (due.Owner)
             GiveBack(due);
         else
@@ -167,7 +171,7 @@ void CrimeService::OnUpdate(const UpdateEvent& acEvent) noexcept
     if (role == ICrimeBridge::Role::Host)
     {
         std::vector<uint32_t> copies;
-        for (auto entity : m_world.view<RemoteComponent, PlayerComponent, FormIdComponent>())
+        for (const auto entity : m_world.view<RemoteComponent, PlayerComponent, FormIdComponent>())
             copies.push_back(m_world.get<FormIdComponent>(entity).Id);
         m_bridge.UpdatePlayers(copies);
         EndFinedFights(); // the host's own fine

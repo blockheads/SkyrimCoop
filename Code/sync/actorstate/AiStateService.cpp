@@ -121,7 +121,7 @@ void AiStateService::OnAiStateChange(const AiStateChangeEvent& acEvent) noexcept
 {
     if (!m_transport.IsConnected())
         return;
-    auto view = m_world.view<FormIdComponent, LocalComponent>();
+    const auto view = m_world.view<FormIdComponent, LocalComponent>();
     for (const auto cEntity : view)
     {
         const uint32_t cFormId = view.get<FormIdComponent>(cEntity).Id;

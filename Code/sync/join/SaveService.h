@@ -20,6 +20,7 @@ struct SaveService
 {
     SaveService(World& aWorld, entt::dispatcher& aDispatcher) noexcept;
 
+    ~SaveService() noexcept = default;
     NO_COPY_MOVE(SaveService);
 
     // The engine is about to save: false refuses it, and the chat says why (for the engine's own autosaves, once a

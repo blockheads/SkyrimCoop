@@ -23,6 +23,7 @@ target("UnitTests")
               "../../sync/animation/GraphStream.cpp", "../../sync/animation/NodeMemory.cpp",
               "../../sync/animation/GraphState.cpp")
     add_includedirs("..", "../../sync", "../../engine", "../../plugin", "../../harness")
+    add_sysincludedirs("../../external")
     add_deps("SkyrimEncoding")
     add_packages("catch2", "zydis", "glm", "spdlog", "entt", "zlib", "snappy", "zstd", "lz4", "nlohmann_json")
     if is_plat("windows") then add_syslinks("bcrypt") end
@@ -36,7 +37,8 @@ target("SaveTransferBench")
     set_languages("cxx23")
     add_files("SaveTransferBench.cpp", "../../sync/join/SaveTransfer.cpp")
     add_includedirs("../../sync")
+    add_sysincludedirs("../../external")
     add_deps("SkyrimEncoding")
-    add_packages("zstd", "lz4", "zlib")
+    add_packages("zstd", "lz4", "zlib", "glm")
     if is_plat("windows") then add_syslinks("bcrypt") end
 target_end()

@@ -1,0 +1,11 @@
+set output diag
+set bind-root false
+let refCounted cxxRecordDecl(isSameOrDerivedFrom(hasAnyName("::NiRefObject", "::hkReferencedObject", "::BSHandleRefObject", "::TESObjectREFR")))
+let rawRefCounted hasType(pointerType(pointee(hasDeclaration(refCounted))))
+let longLived cxxRecordDecl(matchesName("(Service|Bridge|Engine|Watch|Tracker|Cache)$"), unless(isLambda()))
+let ours unless(isExpansionInFileMatching("/(external|tests)/|^/usr/|\\.xmake/packages"))
+match decl(anyOf(varDecl(hasStaticStorageDuration(), unless(hasLocalStorage()), rawRefCounted), fieldDecl(hasParent(longLived), rawRefCounted)), ours).bind("held_engine_pointer")
+let scoped varDecl(hasThreadStorageDuration(), anyOf(hasType(isInteger()), hasType(pointerType()), hasType(enumType())))
+match callExpr(callee(functionDecl(hasName("::std::exchange"))), hasArgument(0, declRefExpr(to(scoped))), ours).bind("hand_scoped")
+match binaryOperator(isAssignmentOperator(), hasLHS(declRefExpr(to(scoped))), hasAncestor(cxxDestructorDecl()), ours).bind("hand_scoped")
+match compoundStmt(has(binaryOperator(isAssignmentOperator(), hasLHS(declRefExpr(to(scoped.bind("v"))))).bind("first")), has(binaryOperator(isAssignmentOperator(), hasLHS(declRefExpr(to(varDecl(equalsBoundNode("v"))))), unless(equalsBoundNode("first")))), ours).bind("hand_scoped")

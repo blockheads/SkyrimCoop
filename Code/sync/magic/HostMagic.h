@@ -18,6 +18,7 @@ struct HostMagic
 
     // Registers its rules with aRouter.
     HostMagic(HostRouter& aRouter, const HostPlayers& acPlayers, const HostCharacters& acCharacters, const HostMagicGame& acGame) noexcept;
+    ~HostMagic() noexcept = default;
     NO_COPY_MOVE(HostMagic);
 
   private:

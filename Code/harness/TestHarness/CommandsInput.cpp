@@ -92,7 +92,7 @@ nlohmann::json Clipboard(Harness&, const nlohmann::json&)
             if (const auto* pText = static_cast<const wchar_t*>(GlobalLock(hText)))
             {
                 const int cLength = WideCharToMultiByte(CP_UTF8, 0, pText, -1, nullptr, 0, nullptr, nullptr);
-                text.resize(cLength > 0 ? cLength - 1 : 0);
+                text.resize(static_cast<size_t>(cLength > 0 ? cLength - 1 : 0));
                 WideCharToMultiByte(CP_UTF8, 0, pText, -1, text.data(), cLength, nullptr, nullptr);
                 GlobalUnlock(hText);
             }

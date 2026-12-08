@@ -325,7 +325,7 @@ std::optional<HostSky> HostEngine::ReadWeather() const noexcept
 std::optional<GameId> HostEngine::RegionWeather(const GameId& acRegion) const noexcept
 {
     auto* pRegion = Cast<TESRegion>(TESForm::GetById(ToGame(acRegion)));
-    Sky* pSky = Sky::Get();
+    const Sky* pSky = Sky::Get();
     if (!pRegion || !pSky)
         return std::nullopt;
     // Set on each change of the shown weather (26231); none yet since the load: as that change would.
@@ -345,11 +345,11 @@ std::optional<DetectionRules::EyeReading> HostEngine::ReadEye(uint32_t aSessionI
 std::vector<HostGlobal> HostEngine::ReadGlobals() const noexcept
 {
     std::vector<HostGlobal> globals;
-    auto* pData = ModManager::Get();
+    const auto* pData = ModManager::Get();
     if (!pData)
         return globals;
     globals.reserve(pData->globals.length);
-    for (TESGlobal* pGlobal : pData->globals)
+    for (const TESGlobal* pGlobal : pData->globals)
     {
         // A system quest's is each player's own (docs/design/system-quests.md).
         if (!pGlobal || pGlobal->IsConstant() || SystemQuests::IsGlobal(pGlobal->formID))
@@ -373,7 +373,7 @@ std::vector<HostGlobal> HostEngine::TakeGlobalChanges() const noexcept
 std::vector<QuestState> HostEngine::ReadQuests() const noexcept
 {
     std::vector<QuestState> quests;
-    auto* pData = ModManager::Get();
+    const auto* pData = ModManager::Get();
     if (!pData)
         return quests;
     quests.reserve(pData->quests.length);
@@ -581,12 +581,15 @@ void HostEngine::SetItems(const ObjectChange& acItems) noexcept
                      acItems.Value, acItems.Item.LogFormat());
 }
 
+namespace
+{
 // A reference by its session id; one this game created by its 0xFF id.
-static TESObjectREFR* SharedReference(const GameId& acObject) noexcept
+TESObjectREFR* SharedReference(const GameId& acObject) noexcept
 {
     const uint32_t cFormId = acObject.ModId == ObjectChange::kCreatedModId ? 0xFF000000 | acObject.BaseId : ToGame(acObject);
     return Cast<TESObjectREFR>(TESForm::GetById(cFormId));
 }
+} // namespace
 
 std::optional<ObjectChange> HostEngine::ReadObjectState(const GameId& acObject, ObjectChange::Kind aKind) const noexcept
 {
@@ -608,7 +611,7 @@ std::optional<GameId> HostEngine::CreateItem(const Inventory::Entry& acItem, con
 {
     if (!IsPlacementLoaded(acPlacement))
         return std::nullopt;
-    TESObjectREFR* pMade = MakeLooseItem(acItem.BaseId, &acItem, acPlacement);
+    const TESObjectREFR* pMade = MakeLooseItem(acItem.BaseId, &acItem, acPlacement);
     if (!pMade)
         return GameId{};
     // Made past our watch of the engine's creations: it goes out with them.
@@ -808,8 +811,8 @@ std::optional<std::vector<Followers::State>> HostEngine::ReadFollowers() const n
     if (!pQuest)
         return std::nullopt;
     std::vector<Followers::State> followers;
-    for (uint32_t alias : {0u, 1u})
-        if (auto* pActor = Cast<Actor>(pQuest->GetAliasedRef(alias)))
+    for (const uint32_t alias : {0u, 1u})
+        if (const auto* pActor = Cast<Actor>(pQuest->GetAliasedRef(alias)))
         {
             Followers::State state;
             state.Reference = pActor->formID;

@@ -2,6 +2,8 @@
 // other games get what changed as the host's rows. A locked one's is a lockpick attempt, not passed on.
 #include "Fixtures.h"
 
+#include <NoCopyMove.h>
+
 #include <spdlog/sinks/ringbuffer_sink.h>
 #include <spdlog/spdlog.h>
 
@@ -37,17 +39,18 @@ struct InfoLines
     InfoLines()
         : m_level(spdlog::get_level())
     {
-        for (auto& pSink : spdlog::default_logger()->sinks())
+        for (const auto& pSink : spdlog::default_logger()->sinks())
             pSink->set_level(m_level);
         spdlog::default_logger()->sinks().push_back(m_pLines);
         spdlog::set_level(spdlog::level::info);
     }
+    NO_COPY_MOVE(InfoLines);
     ~InfoLines()
     {
         spdlog::set_level(m_level);
         auto& sinks = spdlog::default_logger()->sinks();
         std::erase(sinks, m_pLines);
-        for (auto& pSink : sinks)
+        for (const auto& pSink : sinks)
             pSink->set_level(spdlog::level::trace);
     }
     [[nodiscard]] size_t Count(std::string_view aText) const
@@ -165,7 +168,7 @@ SCENARIO("A reference the host's script moves every frame follows on the guest w
     FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return PlayerCopy(host) != 0; }, "the host's game has the guest's player");
 
-    InfoLines lines;
+    const InfoLines lines;
     constexpr int cFrames = 60;
     for (int i = 1; i <= cFrames; ++i)
     {

@@ -4,7 +4,7 @@
 
 
 struct UiService;
-struct IDXGISwapChain;
+struct IDXGISwapChain; // NOLINT(cppcoreguidelines-virtual-class-destructor): a COM interface, as Windows declares it
 
 /**
  * @brief Runs the renderer for D3D11.
@@ -17,7 +17,6 @@ struct RenderSystemD3D11
     NO_COPY_MOVE(RenderSystemD3D11);
 
     [[nodiscard]] HWND GetWindow() const;
-    [[nodiscard]] IDXGISwapChain* GetSwapChain() const;
 
     // to make yamashi mad
     // The game created its device (aArrangeWindows: tile the test games' windows), or a hot
@@ -28,7 +27,7 @@ struct RenderSystemD3D11
     void OnCursorDisplay();
 
 private:
-    IDXGISwapChain* m_pSwapChain;
+    IDXGISwapChain* m_pSwapChain{nullptr};
     bool m_uiUnderCursor = false;
     UiService& m_uiService;
 };

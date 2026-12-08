@@ -53,7 +53,8 @@ HostPlayers::ConnectionId_t HostPlayers::Host() const noexcept
 std::vector<HostPlayers::ConnectionId_t> HostPlayers::Connections() const noexcept
 {
     std::vector<ConnectionId_t> connections;
-    for (const auto& [cConnection, cPlayer] : m_players)
+    connections.reserve(m_players.size());
+for (const auto& [cConnection, cPlayer] : m_players)
         connections.push_back(cConnection);
     return connections;
 }
@@ -81,20 +82,6 @@ void HostPlayers::SendTo(ConnectionId_t aConnection, const NotifyMessage& acMess
 {
     if (m_players.contains(aConnection))
         m_network.Send(aConnection, acMessage, Net::kReliable);
-}
-
-void HostPlayers::Kick(uint32_t aPlayerId) noexcept
-{
-    for (const auto& [cConnection, cPlayer] : m_players)
-    {
-        if (cPlayer.Id != aPlayerId)
-            continue;
-        if (cPlayer.IsHost)
-            return;
-        spdlog::info("HostPlayers: kicking '{}' [{:x}]", cPlayer.Name.c_str(), cConnection);
-        m_network.Kick(cConnection);
-        return;
-    }
 }
 
 void HostPlayers::Listen(HostRouter& aRouter) noexcept

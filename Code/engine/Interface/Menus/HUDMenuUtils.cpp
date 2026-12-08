@@ -7,8 +7,11 @@
 
 namespace HUDMenuUtils
 {
-static float (*CameraWorldToCam)[4][4] = nullptr;
-static const NiRect<float>* CameraPort = nullptr;
+namespace
+{
+float (*CameraWorldToCam)[4][4] = nullptr;
+const NiRect<float>* CameraPort = nullptr;
+} // namespace
 
 bool WorldPtToScreenPt3(const NiPoint3& aWorldPt, NiPoint3& aScreenPt)
 {
@@ -16,8 +19,10 @@ bool WorldPtToScreenPt3(const NiPoint3& aWorldPt, NiPoint3& aScreenPt)
 }
 } // namespace HUDMenuUtils
 
-static Hooks::Initializer s_Init(
-    []()
+namespace
+{
+Hooks::Initializer s_Init(
+    []
     {
         const HookGate cGate(__FILE__);
         POINTER_SKYRIMSE(float[4][4], s_matrix, 406126);
@@ -26,3 +31,4 @@ static Hooks::Initializer s_Init(
         HUDMenuUtils::CameraWorldToCam = s_matrix.Get();
         HUDMenuUtils::CameraPort = s_port.Get();
     });
+} // namespace

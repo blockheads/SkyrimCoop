@@ -168,10 +168,9 @@ TEST_CASE("An actor getting up still sends its ragdoll, without knocking its cop
 namespace
 {
 // A reference woken in place (physics.md, "Woken still"): its bodies awake, each 3D on its body.
-SceneReads WokenInPlace(size_t aBodies)
+void WokenInPlace(SceneReads& aReads, size_t aBodies)
 {
-    SceneReads reads;
-    reads.Ref.Bodies.clear();
+    aReads.Ref.Bodies.clear();
     for (size_t i = 0; i < aBodies; ++i)
     {
         IBodyReads::Body body;
@@ -179,16 +178,16 @@ SceneReads WokenInPlace(size_t aBodies)
         body.Read.Active = true;
         body.Read.Position = {10.f * static_cast<float>(i), 0.f, 80.f};
         body.Node = std::pair(body.Read.Position, body.Read.Rotation);
-        reads.Ref.Bodies.push_back(body);
+        aReads.Ref.Bodies.push_back(body);
     }
-    reads.Ref.Position = reads.Ref.Bodies[0]->Read.Position;
-    return reads;
+    aReads.Ref.Position = aReads.Ref.Bodies[0]->Read.Position;
 }
 } // namespace
 
 TEST_CASE("A reference woken in place sends no frames, and its rest when it sleeps", "[physics][woken-still]")
 {
-    auto reads = WokenInPlace(2);
+    SceneReads reads;
+    WokenInPlace(reads, 2);
     PhysicsBodies physics(reads);
     CHECK(physics.Take(0).Awake.empty());
     CHECK(physics.Take(0).Awake.empty());
@@ -201,7 +200,8 @@ TEST_CASE("A reference woken in place sends no frames, and its rest when it slee
 
 TEST_CASE("Either body of a woken reference leaving where it woke sends the reference's frames", "[physics][woken-still]")
 {
-    auto reads = WokenInPlace(2);
+    SceneReads reads;
+    WokenInPlace(reads, 2);
     PhysicsBodies physics(reads);
     CHECK(physics.Take(0).Awake.empty());
     reads.Ref.Bodies[1]->Read.Position.x += 3.f;
@@ -219,7 +219,8 @@ TEST_CASE("Either body of a woken reference leaving where it woke sends the refe
 
 TEST_CASE("A woken reference the host's player then grabs sends its frames at once", "[physics][woken-still]")
 {
-    auto reads = WokenInPlace(1);
+    SceneReads reads;
+    WokenInPlace(reads, 1);
     PhysicsBodies physics(reads);
     CHECK(physics.Take(0).Awake.empty());
     reads.Holds = 42;
@@ -251,7 +252,7 @@ TEST_CASE("A body still for a while rests though its island stays awake; a slow 
     CHECK(cTake().Rested.empty());
     CHECK(cTake().Rested.empty());
     CHECK(cTake().Rested.empty());
-    auto rested = cTake();
+    const auto rested = cTake();
     REQUIRE(rested.Rested.size() == 1);
     SECTION("woken again where it rests: the same rest only every kRestAgainMs, to correct a guest's own wobble")
     {
@@ -267,11 +268,11 @@ TEST_CASE("A body still for a while rests though its island stays awake; a slow 
         for (int i = 0; i < 4; ++i)
         {
             body.Read.Rotation = glm::angleAxis(0.002f * static_cast<float>(i + 1), glm::vec3(1.f, 0.f, 0.f));
-            for (auto& rest : cTake().Rested)
+            for (auto const& rest : cTake().Rested)
                 later.push_back(rest);
         }
         for (int i = 0; i < 4; ++i)
-            for (auto& rest : cTake().Rested)
+            for (auto const& rest : cTake().Rested)
                 later.push_back(rest);
         REQUIRE_FALSE(later.empty());
         CHECK(std::abs(glm::dot(later.back().Read[0].Rotation, body.Read.Rotation)) > 0.99999f);
@@ -306,7 +307,8 @@ TEST_CASE("A body held still aloft, then let go, falls before it rests", "[body-
 TEST_CASE("A reference woken in place, then followed, sends its frames though it never moved", "[physics][woken-still]")
 {
     // A guest's own physics moved it (it leans on a character here, who holds it up; there it fell).
-    auto reads = WokenInPlace(1);
+    SceneReads reads;
+    WokenInPlace(reads, 1);
     PhysicsBodies physics(reads);
     CHECK(physics.Take(0).Awake.empty());
     CHECK(physics.Follow(42));

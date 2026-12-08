@@ -92,7 +92,7 @@ JoinStatus ForPlayer(const AuthenticationResponse& acResponse, const Install& ac
     {
     case kWrongVersion:
         status.Reason = "wrong_build";
-        status.Message = std::format("The host runs SkyrimCoop {}, you run {}. You both need the same build.", acResponse.Version.c_str(), acOurs.Build);
+        status.Message = std::format("The host runs SkyrimCoop {}, you run {}. You both need the same build.", acResponse.Version, acOurs.Build);
         break;
     case kWrongGame:
         status.Reason = "wrong_game";
@@ -120,10 +120,10 @@ JoinStatus ForPlayer(const AuthenticationResponse& acResponse, const Install& ac
 
 std::string ForHost(AuthenticationResponse::ResponseType aReason, const AuthenticationRequest& acRequest, const Install& acOurs) noexcept
 {
-    const std::string_view cName = acRequest.Username.empty() ? std::string_view("A player") : std::string_view(acRequest.Username.c_str());
+    const std::string_view cName = acRequest.Username.empty() ? std::string_view("A player") : std::string_view(acRequest.Username);
     switch (aReason)
     {
-    case kWrongVersion: return std::format("{} couldn't join: they run SkyrimCoop {}, you run {}.", cName, acRequest.Version.c_str(), acOurs.Build);
+    case kWrongVersion: return std::format("{} couldn't join: they run SkyrimCoop {}, you run {}.", cName, acRequest.Version, acOurs.Build);
     case kWrongGame: return std::format("{} couldn't join: they run {}, you run {}.", cName, Describe(acRequest.Game), Describe(acOurs.Game));
     case kModsMismatch:
     {

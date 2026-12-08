@@ -1,70 +1,46 @@
 #include "Packet.h"
 #include "ENetInterface.h"
 
+#include <algorithm>
+#include <string>
 #include <snappy.h>
 
 namespace Net
 {
-    bool Uncompress(const void* apData, size_t aSize, std::string& aOut) noexcept
+    namespace
+    {
+        // Bytes as snappy's chars (any object's bytes may be read as char).
+        const char* AsChars(const void* apBytes) noexcept
+        {
+            return static_cast<const char*>(apBytes);
+        }
+        char* AsChars(void* apBytes) noexcept
+        {
+            return static_cast<char*>(apBytes);
+        }
+    }
+
+    bool Uncompress(const void* apData, size_t aSize, std::vector<uint8_t>& aOut) noexcept
     {
         size_t size = 0;
-        const auto* cpData = static_cast<const char*>(apData);
-        if (!snappy::GetUncompressedLength(cpData, aSize, &size) || size > kMaxUncompressed)
+        if (!snappy::GetUncompressedLength(AsChars(apData), aSize, &size) || size > kMaxUncompressed)
             return false;
-        return snappy::Uncompress(cpData, aSize, &aOut);
+        aOut.resize(size);
+        return snappy::RawUncompress(AsChars(apData), aSize, AsChars(aOut.data()));
     }
 
-    Packet::Packet() noexcept
-        : m_pData(nullptr)
-        , m_size(0)
+    std::span<const uint8_t> Packet::Compress() noexcept
     {
-    }
-
-    Packet::Packet(const uint32_t aSize) noexcept
-        : m_pData(nullptr)
-        , m_size(aSize + 1)
-    {
-        m_pData = new char[m_size];
-        m_pData[0] = kPayload;
-    }
-
-    Packet::~Packet() noexcept
-    {
-        delete[] m_pData;
-    }
-
-    char* Packet::GetData() const noexcept
-    {
-        return m_pData + 1;
-    }
-
-    uint32_t Packet::GetSize() const noexcept
-    {
-        return m_size - 1;
-    }
-
-    uint32_t Packet::GetTotalSize() const noexcept
-    {
-        return m_size;
-    }
-
-    bool Packet::IsValid() const noexcept
-    {
-        return m_pData != nullptr;
-    }
-
-    PacketView::PacketView(char* aPointer, uint32_t aSize)
-        : Packet()
-    {
-        m_pData = aPointer;
-        m_size = aSize;
-
-        m_pData[0] = kPayload;
-    }
-
-    PacketView::~PacketView()
-    {
-        m_pData = nullptr;
-        m_size = 0;
+        if (Bytes.empty() || Bytes.front() != kPayload)
+            return Bytes;
+        const auto cPayload = Bytes.subspan(1);
+        std::string data;
+        snappy::Compress(AsChars(cPayload.data()), cPayload.size(), &data);
+        if (data.size() >= cPayload.size())
+            return Bytes;
+        Bytes.front() = kCompressedPayload;
+        std::ranges::copy(data, cPayload.begin());
+        Bytes = Bytes.first(data.size() + 1);
+        return Bytes;
     }
 }

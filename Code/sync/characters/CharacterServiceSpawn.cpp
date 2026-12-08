@@ -616,11 +616,11 @@ ActorData CharacterService::BuildActorData(uint32_t aFormId) const noexcept
     // Its pools; a player's skills and the values its abilities hold off their base (a rejoin's copy has them before
     // any change is relayed; copy-contract.md). Never its dragon souls.
     const bool cPlayer = aFormId == m_playerBridge.GetPlayerFormId();
-    for (int32_t index = 0; index < m_actorBridge.GetActorValueCount(); ++index)
+    for (uint32_t index = 0; index < m_actorBridge.GetActorValueCount(); ++index)
     {
         const bool cPool = ActorPools::IsPool(index);
         const bool cSkill = index >= 6 && index <= 23; // kOneHanded to kEnchanting
-        if (!cPool && (!cPlayer || index == static_cast<int32_t>(ActorValueService::kDragonSouls)))
+        if (!cPool && (!cPlayer || index == ActorValueService::kDragonSouls))
             continue;
         const float cValue = m_actorBridge.GetActorValue(aFormId, index);
         const float cMax = m_actorBridge.GetActorPermanentValue(aFormId, index);

@@ -7,7 +7,11 @@ namespace Diagnostics::Counters
 {
 namespace
 {
-std::mutex s_lock;
+std::mutex& Lock() noexcept
+{
+    static std::mutex s_lock;
+    return s_lock;
+}
 std::deque<Counter>& All() noexcept
 {
     static std::deque<Counter> s_counters; // a deque: addresses stay put as it grows
@@ -17,7 +21,7 @@ std::deque<Counter>& All() noexcept
 
 Counter& Get(const char* acpName) noexcept
 {
-    std::scoped_lock _(s_lock);
+    std::scoped_lock _(Lock());
     for (auto& counter : All())
         if (counter.Name == acpName)
             return counter;
@@ -28,7 +32,7 @@ Counter& Get(const char* acpName) noexcept
 
 std::vector<Reading> Read() noexcept
 {
-    std::scoped_lock _(s_lock);
+    std::scoped_lock _(Lock());
     std::vector<Reading> readings;
     for (const auto& cCounter : All())
         readings.push_back({cCounter.Name, cCounter.Count.load(), cCounter.Sum.load(), cCounter.Max.load()});
@@ -37,7 +41,7 @@ std::vector<Reading> Read() noexcept
 
 void Reset() noexcept
 {
-    std::scoped_lock _(s_lock);
+    std::scoped_lock _(Lock());
     for (auto& counter : All())
     {
         counter.Count = 0;

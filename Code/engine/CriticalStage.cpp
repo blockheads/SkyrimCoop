@@ -8,18 +8,26 @@
 #include <NetImmerse/NiAVObject.h>
 #include <PlayerCharacter.h>
 #include <HookSwitch.h>
+#include <Functions/Actor.h>
+#include <Functions/Core.h>
+#include <Functions/Misc.h>
 
 // Actor::SetCriticalStage (37615): the Papyrus native's and the console's; the ash pile scripts reach it on death.
-static Hooks::Trampoline<void(Actor*, uint32_t)> RealSetCriticalStage;
+namespace
+{
+Hooks::TrampolineOf<37615> RealSetCriticalStage;
+} // namespace
 
 // PlayerCharacter::ShowFirstPersonRoot (40476): the camera's switch of the two roots' kHidden.
-static Hooks::Trampoline<void(PlayerCharacter*, bool)> RealShowFirstPersonRoot;
+namespace
+{
+Hooks::TrampolineOf<40476> RealShowFirstPersonRoot;
 
 // This game's player died to an ash or goo end: its third-person root kept hidden until it lives again.
-static std::atomic_bool s_ashDead{false};
+std::atomic_bool s_ashDead{false};
 
 // On the main thread, or where 40476 runs inline: the camera's writes to the same flags.
-static void KeepBodyHidden(PlayerCharacter& aPlayer) noexcept
+void KeepBodyHidden(PlayerCharacter& aPlayer) noexcept
 {
     if (!CriticalStage::KeepsBodyHidden(s_ashDead.load(), aPlayer.IsDead()))
     {
@@ -30,15 +38,15 @@ static void KeepBodyHidden(PlayerCharacter& aPlayer) noexcept
         pBody->flags |= NiAVObject::kHidden;
 }
 
-static void HookShowFirstPersonRoot(PlayerCharacter* apPlayer, bool aFirstPerson)
+void HookShowFirstPersonRoot(PlayerCharacter* apPlayer, bool aFirstPerson)
 {
     RealShowFirstPersonRoot(apPlayer, aFirstPerson);
-    using TShouldUseTaskQueue = bool();
-    POINTER_SKYRIMSE(TShouldUseTaskQueue, s_shouldUseTaskQueue, 39033);
+    ENGINE_FUNCTION(s_shouldUseTaskQueue, 39033);
     // Off the main thread it was queued: the task calls in again.
     if (apPlayer && !s_shouldUseTaskQueue.Get()())
         KeepBodyHidden(*apPlayer);
 }
+} // namespace
 
 void CriticalStage::ShowPlayerBody() noexcept
 {
@@ -49,7 +57,9 @@ void CriticalStage::ShowPlayerBody() noexcept
         RealShowFirstPersonRoot(pPlayer, pCamera->IsFirstPerson());
 }
 
-static void HookSetCriticalStage(Actor* apActor, uint32_t aStage)
+namespace
+{
+void HookSetCriticalStage(Actor* apActor, uint32_t aStage)
 {
     const bool cPlayer = apActor == PlayerCharacter::Get();
     if (!CriticalStage::Takes(cPlayer, aStage))
@@ -65,11 +75,14 @@ static void HookSetCriticalStage(Actor* apActor, uint32_t aStage)
     }
     RealSetCriticalStage(apActor, aStage);
 }
+} // namespace
 
 // Papyrus Actor.AttachAshPile (54655): queues the functor that places the pile at the actor.
-static Hooks::Trampoline<void(void*, uint32_t, Actor*, TESForm*)> RealAttachAshPile;
+namespace
+{
+Hooks::TrampolineOf<54655> RealAttachAshPile;
 
-static void HookAttachAshPile(void* apVm, uint32_t aStackId, Actor* apActor, TESForm* apPile)
+void HookAttachAshPile(void* apVm, uint32_t aStackId, Actor* apActor, TESForm* apPile)
 {
     if (!CriticalStage::TakesAshPile(apActor && apActor == PlayerCharacter::Get()))
     {
@@ -79,9 +92,10 @@ static void HookAttachAshPile(void* apVm, uint32_t aStackId, Actor* apActor, TES
     RealAttachAshPile(apVm, aStackId, apActor, apPile);
 }
 
-static Hooks::Initializer s_criticalStageHooks([] {
+Hooks::Initializer s_criticalStageHooks([] {
     const HookGate cGate(__FILE__);
     HOOK_ID(37615, RealSetCriticalStage, HookSetCriticalStage);
     HOOK_ID(54655, RealAttachAshPile, HookAttachAshPile);
     HOOK_ID(40476, RealShowFirstPersonRoot, HookShowFirstPersonRoot);
 });
+} // namespace

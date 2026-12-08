@@ -21,7 +21,7 @@ template <class Return, class Type, class... Args> struct PapyrusFunction
 {
     using TFunction = Return(*)(BSScript::IVirtualMachine*, uint32_t, const Type*, Args...);
 
-    PapyrusFunction(const void* apAddress)
+    explicit PapyrusFunction(const void* apAddress)
         : m_pFunction(reinterpret_cast<TFunction>(const_cast<void*>(apAddress)))
     {
     }
@@ -36,7 +36,7 @@ template <class Return, class... Args> struct GlobalPapyrusFunction
 {
     using TFunction = Return(*)(BSScript::IVirtualMachine*, Args...);
 
-    GlobalPapyrusFunction(const void* apAddress)
+    explicit GlobalPapyrusFunction(const void* apAddress)
         : m_pFunction(reinterpret_cast<TFunction>(const_cast<void*>(apAddress)))
     {
     }
@@ -58,7 +58,7 @@ template <class Return, class Type, class... Args> struct LatentPapyrusFunction
 {
     using TFunction = Return(*)(BSScript::IVirtualMachine*, uint32_t, const RefrOrInventoryObj&, Args...);
 
-    LatentPapyrusFunction(const void* apAddress)
+    explicit LatentPapyrusFunction(const void* apAddress)
         : m_pFunction(reinterpret_cast<TFunction>(const_cast<void*>(apAddress)))
     {
     }
@@ -74,6 +74,6 @@ private:
     TFunction m_pFunction;
 };
 
-#define PAPYRUS_FUNCTION(returnType, scope, name, ...) static PapyrusFunction<returnType, scope, ##__VA_ARGS__> s_p##name(PapyrusNatives::Get(#scope, #name));
-#define GLOBAL_PAPYRUS_FUNCTION(returnType, scope, name, ...) static GlobalPapyrusFunction<returnType, ##__VA_ARGS__> s_p##name(PapyrusNatives::Get(#scope, #name));
+#define PAPYRUS_FUNCTION(returnType, scope, name, ...) static const PapyrusFunction<returnType, scope, ##__VA_ARGS__> s_p##name(PapyrusNatives::Get(#scope, #name));
+#define GLOBAL_PAPYRUS_FUNCTION(returnType, scope, name, ...) static const GlobalPapyrusFunction<returnType, ##__VA_ARGS__> s_p##name(PapyrusNatives::Get(#scope, #name));
 #define LATENT_PAPYRUS_FUNCTION(returnType, scope, name, ...) static LatentPapyrusFunction<returnType, scope, ##__VA_ARGS__> s_p##name(PapyrusNatives::Get(#scope, #name));

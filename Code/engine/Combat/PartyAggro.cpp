@@ -14,6 +14,8 @@
 #include <atomic>
 #include <cmath>
 #include <HookSwitch.h>
+#include <Functions/AI.h>
+#include <Functions/Actor.h>
 
 namespace
 {
@@ -30,7 +32,7 @@ uint64_t AngerKey(const Actor* apActor, const Actor* apOther) noexcept
 }
 } // namespace
 
-void MarkAngryWithRemotePlayer(Actor* apActor, Actor* apRemotePlayer) noexcept
+void MarkAngryWithRemotePlayer(const Actor* apActor, const Actor* apRemotePlayer) noexcept
 {
     const uint64_t cKey = AngerKey(apActor, apRemotePlayer);
     size_t free = cAngerSlots;
@@ -60,7 +62,7 @@ void UpdateRemotePlayerAnger() noexcept
         if (!cKey)
             continue;
         auto* pActor = Cast<Actor>(TESForm::GetById(static_cast<uint32_t>(cKey >> 32)));
-        auto* pRemotePlayer = Cast<Actor>(TESForm::GetById(static_cast<uint32_t>(cKey)));
+        const auto* pRemotePlayer = Cast<Actor>(TESForm::GetById(static_cast<uint32_t>(cKey)));
         bool resolved = !pActor || !pRemotePlayer || pActor->IsDead() || !pActor->GetNiNode();
         // Skyrim decides when the fight is over (yield, flee, death, distance...): once the actor
         // has fought them and is out of combat, the anger is resolved, like the engine's own
@@ -86,7 +88,7 @@ namespace PartyAggroNative
 namespace
 {
 // Angry with one player's copy: every player's body is its enemy (PartyThreat::AngerCovers).
-bool IsAngryWithParty(Actor* apActor, Actor* apOther) noexcept
+bool IsAngryWithParty(const Actor* apActor, Actor* apOther) noexcept
 {
     if (!apActor || !apOther || s_angerCount.load(std::memory_order_relaxed) == 0)
         return false;
@@ -100,7 +102,7 @@ bool IsAngryWithParty(Actor* apActor, Actor* apOther) noexcept
 std::atomic<std::shared_ptr<const PartyThreat::State>> s_state;
 std::atomic<bool> s_active{false};
 
-Hooks::Trampoline<void(Actor*, Actor*, float)> RealHandleDamage;
+Hooks::TrampolineOf<38606> RealHandleDamage;
 // Actor/Character/PlayerCharacter vfunc 0x104 all use 38606 on both supported runtimes.
 void HandleDamage(Actor* apVictim, Actor* apAttacker, float aDelta)
 {
@@ -110,7 +112,7 @@ void HandleDamage(Actor* apVictim, Actor* apAttacker, float aDelta)
         World::Post(ActorDamagedEvent{apVictim->formID, apAttacker->formID, -aDelta});
 }
 
-Hooks::Trampoline<uint32_t*(CombatTargetSelectorStandard*, uint32_t*)> RealSelect;
+Hooks::TrampolineOf<47191> RealSelect;
 // 47191 returns its 32-bit handle through the caller's second-argument buffer (vfunc 6).
 uint32_t* Select(CombatTargetSelectorStandard* apSelector, uint32_t* apResult)
 {
@@ -120,7 +122,7 @@ uint32_t* Select(CombatTargetSelectorStandard* apSelector, uint32_t* apResult)
     const auto cState = s_state.load(std::memory_order_acquire);
     if (!cState || !cState->Active)
         return pResult;
-    auto* pController = apSelector->pCombatController;
+    const auto* pController = apSelector->pCombatController;
     auto* pActor = pController ? pController->GetAttacker() : nullptr;
     if (!pActor || pActor->GetExtension()->IsCopy() || pActor->GetExtension()->IsPlayer() ||
         pActor->VirtIsDead(false) || pActor->GetOwnCurrentScene() || (pActor->actorState.flags1 >> 28) != 0 ||
@@ -137,11 +139,10 @@ uint32_t* Select(CombatTargetSelectorStandard* apSelector, uint32_t* apResult)
         return pResult;
     std::vector<CombatTarget> targets;
     {
-        BSReadLockGuard guard(pGroup->lock);
+        const BSReadLockGuard guard(pGroup->lock);
         targets.assign(pGroup->targets.begin(), pGroup->targets.end());
     }
-    using TValid = bool(CombatTargetSelector*, Actor*, Actor*, BGSEncounterZone*);
-    POINTER_SKYRIMSE(TValid, s_valid, 47196);
+    ENGINE_FUNCTION(s_valid, 47196);
     auto* pZone = pActor->GetLocationEncounterZone();
     std::vector<PartyThreat::Candidate> candidates;
     std::vector<std::pair<uint32_t, uint32_t>> handles;

@@ -74,7 +74,7 @@ TEST_CASE("A save the host makes goes ahead a piece an update, and a newer one t
 {
     Session session;
     session.SaveImages = {kOld, kNew};
-    session.SaveBytes = 3 * NotifySaveChunk::kMaxData;
+    session.SaveBytes = size_t{3} * NotifySaveChunk::kMaxData;
     session.Receive(kOtherPeer, Held({kOld}));
 
     session.Authority().OfferSave(kOld);
@@ -300,7 +300,7 @@ TEST_CASE("A joining game waiting for a save the host's game cannot make yet is 
     CHECK(session.SentTo<NotifySaveWaiting>(4).size() == 3);
 
     session.WorldSave = kNew; // the conversation ended: the save comes
-    session.Frame(tick += 16);
+    session.Frame(tick + 16);
     CHECK(session.SentTo<NotifySaveChunk>(4).size() == 1);
 }
 

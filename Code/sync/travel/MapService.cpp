@@ -33,12 +33,12 @@ void MapService::OnSetWaypoint(const SetWaypointEvent& acMessage) noexcept
     m_transport.Send(request);
 }
 
-void MapService::OnRemoveWaypoint(const RemoveWaypointEvent& acMessage) noexcept
+void MapService::OnRemoveWaypoint(const RemoveWaypointEvent& /*acMessage*/) noexcept
 {
     if (!m_transport.IsConnected())
         return;
 
-    RequestRemoveWaypoint request{};
+    const RequestRemoveWaypoint request{};
     m_transport.Send(request);
 }
 
@@ -49,7 +49,7 @@ void MapService::OnNotifySetWaypoint(const NotifySetWaypoint& acMessage) noexcep
     m_playerBridge.SetPlayerWaypoint(acMessage.Position.x, acMessage.Position.y, acMessage.Position.z, cWorldSpaceID);
 }
 
-void MapService::OnNotifyRemoveWaypoint(const NotifyRemoveWaypoint& acMessage) noexcept
+void MapService::OnNotifyRemoveWaypoint(const NotifyRemoveWaypoint& /*acMessage*/) noexcept
 {
     m_playerBridge.RemovePlayerWaypoint();
 }

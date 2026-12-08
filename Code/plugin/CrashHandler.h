@@ -1,5 +1,7 @@
 #pragma once
 
+#include <NoCopyMove.h>
+
 class CrashHandler
 {
     PVOID m_handler;
@@ -8,8 +10,9 @@ class CrashHandler
   public:
     CrashHandler();
     ~CrashHandler();
+    NO_COPY_MOVE(CrashHandler);
 
-    static void RemovePreviousDump(std::filesystem::path path);
+    static void RemovePreviousDump(const std::filesystem::path& path);
     // Call once per frame from the main loop; the first call starts the hang watchdog.
     static void OnMainLoopTick() noexcept;
     // Extra state to log when the main loop stalls (runs on the watchdog thread: read-only peeks).
@@ -23,7 +26,7 @@ class CrashHandler
     // This thread's return addresses past aSkip callers, in place of RtlCaptureStackBackTrace: ends at the first frame
     // with no unwind data (docs/re/systems/stack-walk.md).
     static int CaptureStack(void** apFrames, int aMaxFrames, int aSkip = 0) noexcept;
-    static inline LPTOP_LEVEL_EXCEPTION_FILTER GetOriginalUnhandledExceptionFilter()
+    static LPTOP_LEVEL_EXCEPTION_FILTER GetOriginalUnhandledExceptionFilter()
     {
         return m_pUnhandled;
     }

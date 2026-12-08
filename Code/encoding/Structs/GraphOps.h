@@ -34,7 +34,7 @@ struct GraphOp
                          // that set (ActionClips::Set), which the copy's loads before its next ops
     std::optional<GraphSeed> Seed;                      // the graph's generator, when it changed since the last op
     std::vector<std::pair<uint16_t, uint32_t>> Changed; // variables set since the last op ended, by index, ascending
-    std::vector<GraphPick> Picks;                       // an update's: its nodes' picks during it
+    std::vector<GraphPick> Picks;                     // an update's: its nodes' picks during it
     bool operator==(const GraphOp&) const noexcept = default;
 };
 

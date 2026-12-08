@@ -21,10 +21,6 @@ struct InterpolationComponent
         bool CapsuleCollides{true}; // its owner's capsule collides (Movement::CapsuleCollides)
         uint8_t BodiesLayer{};      // its owner's bodies' layer in the world, 0 out of it (Movement::BodiesLayer)
         bool GraphsStepPhysics{true}; // its owner's graphs step with the physics world (Movement::GraphsStepPhysics)
-
-        TimePoint() = default;
-        TimePoint(const TimePoint&) = default;
-        TimePoint& operator=(const TimePoint&) = default;
     };
 
     std::list<TimePoint> TimePoints;

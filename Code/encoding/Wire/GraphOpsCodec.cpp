@@ -195,10 +195,10 @@ bool ReadGraphRun(Wire::Buffer::Reader& aReader, GraphOpsRun& aRun, size_t aFram
                 continue;
             }
             op.Event = true;
-            uint64_t id = 0, load = 0, set = 0;
-            if (!aReader.ReadBits(id, 16) || !aReader.ReadBits(load, 1) || (load && (!aReader.ReadBits(set, 8) || !set)))
+            uint64_t eventId = 0, load = 0, set = 0;
+            if (!aReader.ReadBits(eventId, 16) || !aReader.ReadBits(load, 1) || (load && (!aReader.ReadBits(set, 8) || !set)))
                 return false;
-            op.EventId = static_cast<uint16_t>(id);
+            op.EventId = static_cast<uint16_t>(eventId);
             op.ClipSet = static_cast<uint8_t>(set);
         }
         else
@@ -218,10 +218,11 @@ bool ReadGraphRun(Wire::Buffer::Reader& aReader, GraphOpsRun& aRun, size_t aFram
                 return false;
             op.Frame = lastFrame = static_cast<uint32_t>(frame);
             generated = generate != 0;
-            uint64_t picked = 0, picks = 0;
+            uint64_t picked = 0;
             if (!aReader.ReadBits(picked, 1))
                 return false;
-            if (picked && (picks = Wire::Serialization::ReadCount(aReader, cMaxPicks)) == 0)
+            const uint64_t picks = picked ? Wire::Serialization::ReadCount(aReader, cMaxPicks) : 0;
+            if (picked && picks == 0)
                 return false;
             for (uint64_t i = 0; i < picks; ++i)
             {

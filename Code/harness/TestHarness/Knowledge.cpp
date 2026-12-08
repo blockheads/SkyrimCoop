@@ -21,7 +21,7 @@ nlohmann::json ReadKnowledge(Harness&, const nlohmann::json& acRequest)
         // Variants learn their base enchantment. TESForm::kKnown is bit 6 (CommonLibSSE-NG).
         if (pEnchantment->pBaseEnchantment)
             pEnchantment = pEnchantment->pBaseEnchantment;
-        return {{"ok", true}, {"form", pEnchantment->formID}, {"known", (pEnchantment->flags & (1u << 6)) != 0}};
+        return {{"ok", true}, {"form", pEnchantment->formID}, {"known", (pEnchantment->formFlags & (1u << 6)) != 0}};
     }
     return Error("form is not an ingredient or enchantment");
 }

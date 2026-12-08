@@ -43,14 +43,15 @@ void ActorExtension::SetPlayer(bool aSet) noexcept
 
 uint32_t ActorExtension::CurrentGeneration() noexcept
 {
-    static const uint32_t s_generation = (GetTickCount() ^ static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&s_generation))) | 1u;
+    // Differs per load: the module lands at a new address each time.
+    static const uint32_t s_generation = (GetTickCount() ^ static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&CurrentGeneration))) | 1u;
     return s_generation;
 }
 
 void ActorExtension::EnsureCurrent() noexcept
 {
     const uint32_t cCurrent = CurrentGeneration();
-    std::atomic_ref<uint32_t> generation(m_generation);
+    const std::atomic_ref<uint32_t> generation(m_generation);
     uint32_t seen = generation.load(std::memory_order_acquire);
     if (seen == cCurrent)
         return;

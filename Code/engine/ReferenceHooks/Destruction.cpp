@@ -8,12 +8,13 @@
 
 #include <ExtraData/ExtraObjectHealth.h>
 #include <HookSwitch.h>
+#include <Functions/References.h>
 
 namespace
 {
 // TESObjectREFR::DamageObject (19526, vtable 0x42, `(this, damage, allowDestroyed)`): a swing (38628), a projectile,
 // an explosion, a script's DamageObject; the health goes in ExtraObjectHealth (BGSDestructibleObjectForm 14158).
-Hooks::Trampoline<void(TESObjectREFR*, float, bool)> RealDamageObject;
+Hooks::TrampolineOf<19526> RealDamageObject;
 
 float Health(const TESObjectREFR& acObject) noexcept
 {
@@ -34,7 +35,7 @@ void HookDamageObject(TESObjectREFR* apThis, float aDamage, bool aAllowDestroyed
 
 // TESObjectREFR::ClearDestruction (14181): mends it (a script's ClearDestruction, LumbermillSawScript.Repair, a cell
 // reset) and records no change of its own; recorded as its health's change, so the host's funnel sends the row.
-Hooks::Trampoline<void(TESObjectREFR*)> RealClearDestruction;
+Hooks::TrampolineOf<14181> RealClearDestruction;
 
 void HookClearDestruction(TESObjectREFR* apThis)
 {

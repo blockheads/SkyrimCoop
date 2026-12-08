@@ -79,7 +79,7 @@ nlohmann::json GeometryJson(NiAVObject& aRoot)
             }
             entries.push_back(std::move(entry));
         }
-        if (auto* pNode = Cast<NiNode>(pObject))
+        if (const auto* pNode = Cast<NiNode>(pObject))
             for (uint16_t child = 0; child < pNode->children.length; ++child)
                 if (auto* pChild = pNode->children.data[child])
                     queue.push_back(pChild);
@@ -100,7 +100,7 @@ void BodyTrace::Poll()
         // An actor's ragdoll in bone order (Ragdoll.h), with its skeleton's pelvis and head (what a person sees).
         const auto* pActor = Cast<Actor>(pObject);
         nlohmann::json bodies = nlohmann::json::array();
-        for (bhkWorldObject* pBody : pActor ? RagdollBodiesOf(*pActor) : RigidBodiesOf(*p3D))
+        for (const bhkWorldObject* pBody : pActor ? RagdollBodiesOf(*pActor) : RigidBodiesOf(*p3D))
         {
             BodyRead read;
             if (!pBody || !pBody->referencedObject || !ReadBody(*pBody, read))

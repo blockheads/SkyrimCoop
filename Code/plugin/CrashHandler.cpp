@@ -1,4 +1,5 @@
 #include "CrashHandler.h"
+#include <ProcAddress.h>
 #include "Breadcrumbs.h"
 #include "HeapHistory.h"
 #include <Diagnostics/Folders.h>
@@ -15,14 +16,17 @@
 #include <strsafe.h>
 #include <tlhelp32.h>
 #include <vector>
+#include <ScopedSet.h>
 
 using time_point = std::chrono::system_clock::time_point;
 
+namespace
+{
 std::string SerializeTimePoint(const time_point& time, const std::string& format)
 {
-    std::time_t tt = std::chrono::system_clock::to_time_t(time);
-    std::tm tm = *std::gmtime(&tt); // GMT (UTC)
-    // std::tm tm = *std::localtime(&tt); //Locale time-zone, usually UTC by default.
+    const std::time_t cTime = std::chrono::system_clock::to_time_t(time);
+    std::tm tm{};
+    gmtime_s(&tm, &cTime); // UTC
     std::stringstream ss;
     ss << std::put_time(&tm, format.c_str());
     return ss.str();
@@ -30,36 +34,31 @@ std::string SerializeTimePoint(const time_point& time, const std::string& format
 
 // Unwinds with each module's own unwind tables (ntdll only, no loader lock), so it is
 // safe on a suspended thread. Returns the number of return addresses written.
-static std::atomic<DWORD64> s_spinLockWait{0};
-static std::atomic<CrashHandler::TSpinLockOfFrame> s_spinLockOfFrame{nullptr};
+std::atomic<DWORD64> s_spinLockWait{0};
+std::atomic<CrashHandler::TSpinLockOfFrame> s_spinLockOfFrame{nullptr};
 
 // A suspended thread can unwind through a bad address under Wine (docs/design/testing.md, the stack sampler): a fault
 // here ends the backtrace. The vectored handler lets it through to these __except blocks.
-static thread_local bool t_unwinding = false;
+thread_local bool t_unwinding = false;
 
-static bool UnwindFrame(DWORD64 aImageBase, PRUNTIME_FUNCTION apFunction, CONTEXT& aContext) noexcept
+// The faulting steps alone: __try takes no objects with destructors in its function.
+bool TryUnwindFrame(DWORD64 aImageBase, PRUNTIME_FUNCTION apFunction, CONTEXT& aContext) noexcept
 {
     void* pHandlerData = nullptr;
     DWORD64 establisherFrame = 0;
-    bool unwound = true;
-    t_unwinding = true;
     __try
     {
-        RtlVirtualUnwind(UNW_FLAG_NHANDLER, aImageBase, aContext.Rip, apFunction, &aContext, &pHandlerData, &establisherFrame,
-                         nullptr);
+        RtlVirtualUnwind(UNW_FLAG_NHANDLER, aImageBase, aContext.Rip, apFunction, &aContext, &pHandlerData, &establisherFrame, nullptr);
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
-        unwound = false;
+        return false;
     }
-    t_unwinding = false;
-    return unwound;
+    return true;
 }
 
-static bool UnwindLeaf(CONTEXT& aContext) noexcept
+bool TryUnwindLeaf(CONTEXT& aContext) noexcept
 {
-    bool unwound = true;
-    t_unwinding = true;
     __try
     {
         aContext.Rip = *reinterpret_cast<DWORD64*>(aContext.Rsp);
@@ -67,14 +66,25 @@ static bool UnwindLeaf(CONTEXT& aContext) noexcept
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
-        unwound = false;
+        return false;
     }
-    t_unwinding = false;
-    return unwound;
+    return true;
+}
+
+bool UnwindFrame(DWORD64 aImageBase, PRUNTIME_FUNCTION apFunction, CONTEXT& aContext) noexcept
+{
+    const ScopedSet cScope(t_unwinding, true);
+    return TryUnwindFrame(aImageBase, apFunction, aContext);
+}
+
+bool UnwindLeaf(CONTEXT& aContext) noexcept
+{
+    const ScopedSet cScope(t_unwinding, true);
+    return TryUnwindLeaf(aContext);
 }
 
 // apSpinLock: the spin lock a frame of the registered wait function waits for (SetSpinLockWait), else untouched.
-static int CaptureBacktrace(const CONTEXT& acContext, DWORD64* apFrames, int aMaxFrames, DWORD64* apSpinLock = nullptr)
+int CaptureBacktrace(const CONTEXT& acContext, DWORD64* apFrames, int aMaxFrames, DWORD64* apSpinLock = nullptr)
 {
     CONTEXT context = acContext;
     int count = 0;
@@ -108,7 +118,7 @@ static int CaptureBacktrace(const CONTEXT& acContext, DWORD64* apFrames, int aMa
 
 // Logs module+offset per frame.
 // Symbolize afterwards with scripts/re/symbolize_crash.py (engine IDs + our source lines).
-static void LogFrames(const DWORD64* apFrames, int aCount)
+void LogFrames(const DWORD64* apFrames, int aCount)
 {
     for (int frame = 0; frame < aCount; ++frame)
     {
@@ -123,7 +133,7 @@ static void LogFrames(const DWORD64* apFrames, int aCount)
     }
 }
 
-static void LogBacktrace(const CONTEXT& acContext)
+void LogBacktrace(const CONTEXT& acContext)
 {
     DWORD64 frames[48];
     LogFrames(frames, CaptureBacktrace(acContext, frames, 48));
@@ -138,7 +148,7 @@ LONG WINAPI VectoredExceptionHandler(PEXCEPTION_POINTERS pExceptionInfo)
 
     // Serialize 
     static std::mutex singleThreaded;
-    const std::lock_guard lock{singleThreaded};
+    std::lock_guard lock{singleThreaded};
 
     // Check for severe, not continuable and not software-originated exception
     if (pExceptionInfo->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION &&
@@ -155,13 +165,13 @@ LONG WINAPI VectoredExceptionHandler(PEXCEPTION_POINTERS pExceptionInfo)
         HeapHistory::Dump(*pExceptionInfo->ContextRecord, pExceptionInfo->ExceptionRecord->ExceptionInformation[1]);
         spdlog::default_logger()->flush();
 
-        volatile static bool bMiniDump = true;
+        static volatile bool bMiniDump = true; // NOLINT(misc-const-correctness): set from a debugger
         // CrashLoggerSSE (deployed by the test harness) writes the full report, and a dump when asked:
         // ours would only race it, and MiniDumpWriteDump can deadlock under Wine (it suspends every
         // thread, one of which may hold a lock it needs), which then keeps CrashLogger from running.
         if (bMiniDump && !GetModuleHandleW(L"CrashLogger.dll"))
         {
-            HANDLE hDumpFile = NULL;
+            HANDLE hDumpFile = nullptr;
             MINIDUMP_EXCEPTION_INFORMATION M;
             char dumpPath[MAX_PATH];
 
@@ -173,19 +183,19 @@ LONG WINAPI VectoredExceptionHandler(PEXCEPTION_POINTERS pExceptionInfo)
             oss << "crash_" << SerializeTimePoint(std::chrono::system_clock::now(), "UTC_%Y-%m-%d_%H-%M-%S")
                 << ".dmp";
 
-            GetModuleFileNameA(NULL, dumpPath, sizeof(dumpPath));
-            std::filesystem::path modulePath(dumpPath);
+            GetModuleFileNameA(nullptr, dumpPath, sizeof(dumpPath));
+            const std::filesystem::path modulePath(dumpPath);
             auto subPath = modulePath.parent_path();
 
             CrashHandler::RemovePreviousDump(subPath);
 
             subPath /= oss.str();
 
-            hDumpFile = CreateFileA(subPath.string().c_str(), GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
-                                    FILE_ATTRIBUTE_NORMAL, NULL);
+            hDumpFile = CreateFileA(subPath.string().c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                                    FILE_ATTRIBUTE_NORMAL, nullptr);
 
             // baseline settings from https://stackoverflow.com/a/63123214/5273909
-            auto dumpSettings = MiniDumpWithDataSegs | MiniDumpWithProcessThreadData | MiniDumpWithHandleData |
+            const auto dumpSettings = MiniDumpWithDataSegs | MiniDumpWithProcessThreadData | MiniDumpWithHandleData |
                                 MiniDumpWithThreadInfo |
                                 /*
                                 //MiniDumpWithPrivateReadWriteMemory | // this one gens bad dump
@@ -196,8 +206,8 @@ LONG WINAPI VectoredExceptionHandler(PEXCEPTION_POINTERS pExceptionInfo)
                                 */
                                 0;
 
-            MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), hDumpFile, (MINIDUMP_TYPE)dumpSettings,
-                              (pExceptionInfo) ? &M : NULL, NULL, NULL);
+            MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), hDumpFile, static_cast<MINIDUMP_TYPE>(dumpSettings),
+                              pExceptionInfo ? &M : nullptr, nullptr, nullptr);
 
             if (!hDumpFile)
                 spdlog::critical("{}: : coredump may have failed.", __FUNCTION__);
@@ -232,12 +242,15 @@ LONG WINAPI VectoredExceptionHandler(PEXCEPTION_POINTERS pExceptionInfo)
     }
     return retval;
 }
+} // namespace
 
 // Logs who ends the process: a clean exit (code 0) otherwise leaves no trace in our log.
 using TExitProcess = void(WINAPI*)(UINT);
-static TExitProcess RealExitProcess = nullptr;
+namespace
+{
+TExitProcess RealExitProcess = nullptr;
 
-static void WINAPI HookExitProcess(UINT aExitCode)
+void WINAPI HookExitProcess(UINT aExitCode)
 {
     spdlog::error("ExitProcess({}) called", aExitCode);
     if (aExitCode == 0)
@@ -248,6 +261,7 @@ static void WINAPI HookExitProcess(UINT aExitCode)
     spdlog::default_logger()->flush();
     RealExitProcess(aExitCode);
 }
+} // namespace
 
 LPTOP_LEVEL_EXCEPTION_FILTER CrashHandler::m_pUnhandled;
 CrashHandler::CrashHandler()
@@ -256,19 +270,22 @@ CrashHandler::CrashHandler()
     // We grab this so we can see if it is changed, presumably by a mod or even graphics drivers.
     // Something in STR breaks unhandled exception handling, so we'll fake it if necessary.
     // This is the only way to get the current setting, but the race is small.
-    m_pUnhandled = SetUnhandledExceptionFilter(NULL);
+    m_pUnhandled = SetUnhandledExceptionFilter(nullptr);
     SetUnhandledExceptionFilter(m_pUnhandled);
 
     m_handler = AddVectoredExceptionHandler(1, &VectoredExceptionHandler);
 
-    RealExitProcess = reinterpret_cast<TExitProcess>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "ExitProcess"));
+    RealExitProcess = ProcAddress<TExitProcess>(GetModuleHandleW(L"kernel32.dll"), "ExitProcess");
     if (RealExitProcess)
         HOOK_IMMEDIATE(&RealExitProcess, &HookExitProcess);
 }
 
+namespace
+{
 // Set when the plugin unloads (hot reload): wakes the watchdog so it exits at once.
-static HANDLE s_watchdogStop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-static HANDLE s_watchdogThread = nullptr;
+HANDLE s_watchdogStop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+HANDLE s_watchdogThread = nullptr;
+} // namespace
 
 // The plugin unloads (hot reload): nothing of ours may run afterwards.
 CrashHandler::~CrashHandler()
@@ -284,7 +301,7 @@ CrashHandler::~CrashHandler()
     }
 }
 
-void CrashHandler::RemovePreviousDump(std::filesystem::path path)
+void CrashHandler::RemovePreviousDump(const std::filesystem::path& path)
 {
     for (auto& entry : std::filesystem::directory_iterator(path))
     {
@@ -295,8 +312,11 @@ void CrashHandler::RemovePreviousDump(std::filesystem::path path)
     }
 }
 
-static std::atomic<uint64_t> s_mainLoopTicks{0};
-static std::atomic<void (*)()> s_hangDiagnostic{nullptr};
+namespace
+{
+std::atomic<uint64_t> s_mainLoopTicks{0};
+std::atomic<void (*)()> s_hangDiagnostic{nullptr};
+} // namespace
 
 void CrashHandler::SetHangDiagnostic(void (*apDiagnostic)()) noexcept
 {
@@ -325,12 +345,14 @@ __declspec(noinline) int CrashHandler::CaptureStack(void** apFrames, int aMaxFra
     const int cCount = CaptureBacktrace(context, frames, std::min(cMost, aMaxFrames + cFirst));
     int kept = 0;
     for (int i = cFirst; i < cCount; ++i)
-        apFrames[kept++] = reinterpret_cast<void*>(frames[i]);
+        apFrames[kept++] = reinterpret_cast<void*>(frames[i]); // NOLINT(clang-analyzer-security.ArrayBound): cCount <= cMost
     return kept;
 }
 
+namespace
+{
 // The spin lock a stuck thread waits for, read after the threads run again (a copy: it may be freed memory).
-static void LogSpinLock(DWORD64 aLock)
+void LogSpinLock(DWORD64 aLock)
 {
     uint32_t lock[2]{};
     SIZE_T read = 0;
@@ -353,7 +375,7 @@ static void LogSpinLock(DWORD64 aLock)
 
 // After a stall: the stack of every other thread (a stuck worker the main thread waits for is
 // otherwise invisible). Each thread is suspended only while capturing.
-static void LogOtherThreadsInOurCode(DWORD aMainThreadId)
+void LogOtherThreadsInOurCode(DWORD aMainThreadId)
 {
     HMODULE ourModule = nullptr;
     GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
@@ -418,7 +440,7 @@ static void LogOtherThreadsInOurCode(DWORD aMainThreadId)
 }
 
 // Logs the main thread's stack when the main loop stops ticking for 10s, once per stall.
-static DWORD WINAPI HangWatchdog(LPVOID apMainThread)
+DWORD WINAPI HangWatchdog(LPVOID apMainThread)
 {
     const HANDLE cMainThread = apMainThread;
     uint64_t lastTicks = 0;
@@ -455,6 +477,7 @@ static DWORD WINAPI HangWatchdog(LPVOID apMainThread)
     CloseHandle(cMainThread);
     return 0;
 }
+} // namespace
 
 void CrashHandler::OnMainLoopTick() noexcept
 {

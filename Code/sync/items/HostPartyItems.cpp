@@ -65,7 +65,8 @@ bool HostPartyItems::Change(const RequestInventoryChanges& acFound, ConnectionId
     if (const auto it = m_refused.find({aSender, acRequest.Item.BaseId.LogFormat()});
         it != m_refused.end() && aSender != cHost && acRequest.Item.Count > 0 && !acRequest.Drop)
     {
-        if ((it->second -= acRequest.Item.Count) <= 0)
+        it->second -= acRequest.Item.Count;
+        if (it->second <= 0)
             m_refused.erase(it);
         return true;
     }

@@ -12,9 +12,10 @@
 #include <shared_mutex>
 #include <Hooks/Memory.h>
 #include <RuntimeVersion.h>
+#include <Functions/Actor.h>
+#include <Functions/Havok.h>
+#include <ScopedSet.h>
 
-namespace
-{
 // hkpCharacterObjectInteractionEvent and Result (CommonLibSSE-NG; checked in IDA, 79133's callee reads the body at
 // 0x30 and scales the result's impulse).
 struct InteractionEvent
@@ -27,13 +28,21 @@ struct InteractionEvent
     float objectMassInv;      // 2C
     hkpRigidBody* body;       // 30
 };
+
+namespace
+{
 static_assert(offsetof(InteractionEvent, body) == 0x30);
+
+} // namespace
 
 struct InteractionResult
 {
     float objectImpulse[4];   // 00: what Havok applies to the body, Havok's units
     float impulsePosition[4]; // 10
 };
+
+namespace
+{
 static_assert(offsetof(InteractionResult, impulsePosition) == 0x10);
 
 std::atomic<bool> s_watching;
@@ -63,7 +72,7 @@ std::vector<const void*> s_copyControllers;
 bool IsCopys(const void* apListener) noexcept
 {
     const void* pController = static_cast<const uint8_t*>(apListener) + 0x10;
-    std::shared_lock _(s_copiesLock);
+    const std::shared_lock _(s_copiesLock);
     return std::binary_search(s_copyControllers.begin(), s_copyControllers.end(), pController);
 }
 
@@ -84,8 +93,7 @@ void Record(std::vector<PlayerHands::Push>& aInto, const hkpRigidBody& acBody, c
 
 // bhkCharProxyController::objectInteractionCallback (79133, vfunc 5): the engine's scaling (by layer and mass) fills
 // the result.
-using TObjectInteraction = void(void*, void*, const InteractionEvent*, InteractionResult*);
-TObjectInteraction* RealObjectInteraction = nullptr;
+Hooks::TrampolineOf<79133> RealObjectInteraction;
 
 void HookObjectInteraction(void* apThis, void* apProxy, const InteractionEvent* apEvent, InteractionResult* apResult)
 {
@@ -108,15 +116,12 @@ void HookObjectInteraction(void* apThis, void* apProxy, const InteractionEvent* 
 
 // Actor::CalculateCurrentHitTargetForWeaponSwing (38628): the swing's shape cast; a dynamic body it meets gets a point
 // impulse (docs/re/systems/physics.md, "A swing's hit").
-using TWeaponSwing = void*(void*);
-TWeaponSwing* RealWeaponSwing = nullptr;
+Hooks::TrampolineOf<38628> RealWeaponSwing;
 
 void* HookWeaponSwing(void* apActor)
 {
-    const void* pOuter = std::exchange(s_swinger, apActor);
-    void* pTarget = RealWeaponSwing(apActor);
-    s_swinger = pOuter;
-    return pTarget;
+    const ScopedSet<const void*> cSwinger(s_swinger, apActor);
+    return RealWeaponSwing(apActor);
 }
 
 // 38628's call of hkpMotion::applyPointImpulse (vfunc 0x14), under the world's write lock.
@@ -139,15 +144,15 @@ void SwingImpulse(hkpRigidBody::Motion* apMotion, const float* apImpulse, const 
 
 Hooks::Initializer s_playerHandsHooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(79133, &RealObjectInteraction, HookObjectInteraction);
+    HOOK_ID(79133, RealObjectInteraction, HookObjectInteraction);
     // call qword ptr [rax+0A0h], 6 bytes: a call to ours and a nop.
-    VersionDbPtr<uint8_t> swing(38628);
+    const VersionDbPtr<uint8_t> swing(38628);
     uint8_t* pCall = swing.Get() + cSwingImpulseCall;
     if (pCall[0] == 0xFF && pCall[1] == 0x90 && *reinterpret_cast<const int32_t*>(pCall + 2) == 0xA0)
     {
         Hooks::PutCall(pCall, &SwingImpulse);
         Hooks::Nop(pCall + 5, 1);
-        HOOK_ID(38628, &RealWeaponSwing, HookWeaponSwing);
+        HOOK_ID(38628, RealWeaponSwing, HookWeaponSwing);
     }
     else
         spdlog::error("PlayerHands: the weapon swing's impulse call is missing");

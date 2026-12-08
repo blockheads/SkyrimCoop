@@ -1,11 +1,11 @@
 #include <join/SaveTransfer.h>
-#include "../../external/picosha2/picosha2.h"
+#include <picosha2/picosha2.h>
 #include <lz4.h>
 #include <zlib.h>
 #include <zstd.h>
 #include <algorithm>
+#include <array>
 #include <bit>
-#include <cstring>
 #if defined(_WIN32)
 #include <windows.h>
 #include <bcrypt.h>
@@ -19,11 +19,12 @@ constexpr std::string_view cMagic = "TESV_SAVEGAME";
 // The engine's save version with a compression type in its header (442580 refuses newer ones).
 constexpr uint32_t cVersion = 12;
 
+// A little-endian value at aOffset (the caller checked the size), as the engine writes it.
 template <class T> T Read(std::string_view acData, size_t aOffset) noexcept
 {
-    T value{};
-    std::memcpy(&value, acData.data() + aOffset, sizeof(T));
-    return value;
+    std::array<char, sizeof(T)> bytes{};
+    std::ranges::copy(acData.substr(aOffset, sizeof(T)), bytes.begin());
+    return std::bit_cast<T>(bytes);
 }
 } // namespace
 
@@ -31,9 +32,8 @@ std::string Pack(const SaveFiles& acFiles) noexcept
 {
     if (acFiles.Game.size() > kMaxSave - 4 || acFiles.CoSave.size() > kMaxSave - 4 - acFiles.Game.size())
         return {};
-    std::string packed(4, '\0');
-    const auto cSize = static_cast<uint32_t>(acFiles.Game.size());
-    std::memcpy(packed.data(), &cSize, sizeof(cSize));
+    const auto cSize = std::bit_cast<std::array<char, 4>>(static_cast<uint32_t>(acFiles.Game.size()));
+    std::string packed(cSize.begin(), cSize.end());
     packed += acFiles.Game;
     packed += acFiles.CoSave;
     return packed;
@@ -43,8 +43,7 @@ std::optional<SaveFiles> Unpack(std::string_view acPacked) noexcept
 {
     if (acPacked.size() < 4 || acPacked.size() > kMaxSave)
         return std::nullopt;
-    uint32_t gameSize = 0;
-    std::memcpy(&gameSize, acPacked.data(), sizeof(gameSize));
+    const auto gameSize = Read<uint32_t>(acPacked, 0);
     if (gameSize > acPacked.size() - 4)
         return std::nullopt;
     return SaveFiles{std::string(acPacked.substr(4, gameSize)), std::string(acPacked.substr(4 + gameSize))};
@@ -55,9 +54,10 @@ std::string Digest(std::string_view acBytes) noexcept
     std::string digest(picosha2::k_digest_size, '\0');
 #if defined(_WIN32)
     // CNG avoids the portable implementation's iterator overhead in development builds.
-    if (BCryptHash(BCRYPT_SHA256_ALG_HANDLE, nullptr, 0,
-                   reinterpret_cast<PUCHAR>(const_cast<char*>(acBytes.data())), static_cast<ULONG>(acBytes.size()),
-                   reinterpret_cast<PUCHAR>(digest.data()), static_cast<ULONG>(digest.size())) >= 0)
+    // CNG's C API takes bytes unsigned and the input mutable; it only reads it.
+    auto* pIn = reinterpret_cast<PUCHAR>(const_cast<char*>(acBytes.data())); // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast, cppcoreguidelines-pro-type-const-cast)
+    auto* pOut = reinterpret_cast<PUCHAR>(digest.data());                    // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
+    if (BCryptHash(BCRYPT_SHA256_ALG_HANDLE, nullptr, 0, pIn, static_cast<ULONG>(acBytes.size()), pOut, static_cast<ULONG>(digest.size())) >= 0)
         return digest;
 #endif
     picosha2::hash256(acBytes.begin(), acBytes.end(), digest.begin(), digest.end());
@@ -92,7 +92,7 @@ std::string Plain(std::string_view acGame) noexcept
         if (!cRaw || cRaw > kMaxSave || cPacked > acGame.size() - cBody - 8)
             return asIs;
         body.resize(cRaw);
-        const char* cpPacked = acGame.data() + cBody + 8;
+        const char* cpPacked = acGame.substr(cBody + 8).data();
         if (cType == 2)
         {
             if (LZ4_decompress_safe(cpPacked, body.data(), static_cast<int>(cPacked), static_cast<int>(cRaw)) != static_cast<int>(cRaw))
@@ -101,7 +101,10 @@ std::string Plain(std::string_view acGame) noexcept
         else
         {
             uLongf length = cRaw;
-            if (uncompress(reinterpret_cast<Bytef*>(body.data()), &length, reinterpret_cast<const Bytef*>(cpPacked), cPacked) != Z_OK || length != cRaw)
+            // zlib's C API takes bytes unsigned.
+            auto* pOut = reinterpret_cast<Bytef*>(body.data());          // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
+            const auto* cpIn = reinterpret_cast<const Bytef*>(cpPacked); // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
+            if (uncompress(pOut, &length, cpIn, cPacked) != Z_OK || length != cRaw)
                 return asIs;
         }
     }
@@ -139,7 +142,7 @@ std::string Encode(std::string_view acTarget, std::string_view acBase) noexcept
     if (!acBase.empty())
     {
         // The window spans the base and the target, so a match can reach anywhere in the base.
-        const int cWindow = std::clamp(static_cast<int>(std::bit_width(acBase.size() + acTarget.size())), 20, 30);
+        const int cWindow = std::clamp(std::bit_width(acBase.size() + acTarget.size()), 20, 30);
         ZSTD_CCtx_setParameter(pContext, ZSTD_c_windowLog, cWindow);
         ZSTD_CCtx_setParameter(pContext, ZSTD_c_enableLongDistanceMatching, 1);
         ZSTD_CCtx_refPrefix(pContext, acBase.data(), acBase.size());

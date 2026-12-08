@@ -11,6 +11,7 @@
 #include <PlayerCharacter.h>
 #include <PlayerSaveState.h>
 #include <RTTI.h>
+#include <Functions/Magic.h>
 
 namespace TestHarness
 {
@@ -41,7 +42,8 @@ nlohmann::json ReadPlayerState(Harness&, const nlohmann::json&)
     if (MagicFavorites* pFavorites = MagicFavorites::Get())
     {
         std::vector<std::string> sorted;
-        for (uint32_t i = 0; i < pFavorites->spells.length; ++i)
+        sorted.reserve(pFavorites->spells.length);
+for (uint32_t i = 0; i < pFavorites->spells.length; ++i)
             sorted.push_back(FormId(pFavorites->spells[i]));
         std::ranges::sort(sorted);
         spells = sorted;
@@ -89,7 +91,7 @@ nlohmann::json ReadPlayerState(Harness&, const nlohmann::json&)
 // number key, as the magic menu (MagicFavorites::SetFavorite 52004) and item menus (16098, 11664) do.
 nlohmann::json Favorite(Harness&, const nlohmann::json& acRequest)
 {
-    PlayerCharacter* pPlayer = PlayerCharacter::Get();
+    const PlayerCharacter* pPlayer = PlayerCharacter::Get();
     TESForm* pForm = TESForm::GetById(acRequest.value("form", 0u));
     const int8_t cHotkey = static_cast<int8_t>(acRequest.value("hotkey", -1));
     if (!pPlayer || !pForm)
@@ -99,14 +101,14 @@ nlohmann::json Favorite(Harness&, const nlohmann::json& acRequest)
         MagicFavorites* pFavorites = MagicFavorites::Get();
         if (!pFavorites)
             return Error("no MagicFavorites");
-        POINTER_SKYRIMSE(void(MagicFavorites*, TESForm*), s_setFavorite, 52004);
-        POINTER_SKYRIMSE(void(MagicFavorites*), s_prune, 52011);
+        ENGINE_FUNCTION(s_setFavorite, 52004);
+        ENGINE_FUNCTION(s_prune, 52011);
         s_setFavorite(pFavorites, pForm);
         if (cHotkey >= 0)
         {
             s_prune(pFavorites); // grows the hotkeys to the slot count (52011)
             if (static_cast<uint32_t>(cHotkey) < pFavorites->hotkeys.length)
-                pFavorites->hotkeys[cHotkey] = pForm;
+                pFavorites->hotkeys[static_cast<uint32_t>(cHotkey)] = pForm;
         }
         return Ok();
     }

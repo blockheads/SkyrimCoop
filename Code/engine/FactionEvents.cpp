@@ -8,6 +8,8 @@
 
 #include <atomic>
 #include <HookSwitch.h>
+#include <Functions/Actor.h>
+#include <Functions/Core.h>
 
 namespace FactionEvents
 {
@@ -22,11 +24,11 @@ void Raise(const Actor* apActor) noexcept
 }
 
 // Each writes the base's faction list (a unique actor) or the reference's ExtraFactionChanges, which GetFactions reads.
-Hooks::Trampoline<uint64_t(Actor*, TESFaction*, int8_t)> RealAddToFaction;
-Hooks::Trampoline<uint64_t(Actor*, TESFaction*)> RealRemoveFromFaction;
-Hooks::Trampoline<void(Actor*, TESFaction*, int8_t)> RealSetFactionRank;
-Hooks::Trampoline<uint64_t(Actor*, TESFaction*)> RealSetCrimeFaction;
-Hooks::Trampoline<uint64_t(void* apVm, uint32_t aStackId, Actor* apActor)> RealRemoveFromAllFactions;
+Hooks::TrampolineOf<37686> RealAddToFaction;
+Hooks::TrampolineOf<37688> RealRemoveFromFaction;
+Hooks::TrampolineOf<37677> RealSetFactionRank;
+Hooks::TrampolineOf<37381> RealSetCrimeFaction;
+Hooks::TrampolineOf<54735> RealRemoveFromAllFactions;
 
 // Actor::AddToFaction (37686): the console's AddToFaction.
 uint64_t HookAddToFaction(Actor* apThis, TESFaction* apFaction, int8_t aRank)
@@ -45,7 +47,7 @@ uint64_t HookRemoveFromFaction(Actor* apThis, TESFaction* apFaction)
 }
 
 // 37677 (ours: Actor::SetFactionRank): Papyrus SetFactionRank and AddToFaction, ModFactionRank, alias factions.
-void HookSetFactionRank(Actor* apThis, TESFaction* apFaction, int8_t aRank)
+void HookSetFactionRank(Actor* apThis, const TESFaction* apFaction, int8_t aRank)
 {
     RealSetFactionRank(apThis, apFaction, aRank);
     Raise(apThis);
@@ -68,7 +70,7 @@ uint64_t HookRemoveFromAllFactions(void* apVm, uint32_t aStackId, Actor* apActor
 }
 
 Hooks::Initializer s_factionHooks(
-    []()
+    []
     {
         const HookGate cGate(__FILE__);
         HOOK_ID(37686, RealAddToFaction, HookAddToFaction);

@@ -1,0 +1,41 @@
+#pragma once
+
+// Magic: the engine functions we call or hook, one signature per Address Library ID (EngineFunction.h).
+// Generated once from the code, then edited by hand: each ID lives here only.
+#include <EngineFunction.h>
+
+#include <Magic/MagicTarget.h>
+#include <Primitives.h>
+
+struct ActiveEffect;
+struct Actor;
+struct BGSKeyword;
+struct EffectSetting;
+struct InvisibilityEffect;
+struct MagicCaster;
+struct MagicFavorites;
+struct MagicItem;
+struct MagicTarget;
+struct SpellItem;
+struct TESForm;
+
+ENGINE_SIGNATURE(34050, void(ActiveEffect*)); // ActiveEffect::StopHitEffects
+ENGINE_SIGNATURE(34053, void(ActiveEffect*, Actor* apCaster, MagicTarget* apTarget)); // ActiveEffect::CalculateDurationAndMagnitude
+ENGINE_SIGNATURE(34061, void(ActiveEffect*, bool));
+ENGINE_SIGNATURE(34062, void(ActiveEffect*, float aDelta, bool aForce)); // ActiveEffect::EvaluateEntryConditions
+ENGINE_SIGNATURE(34065, void(ActiveEffect*)); // ActiveEffect::ApplyVisuals
+ENGINE_SIGNATURE(34094, void(ActiveEffect*)); // ActiveEffect::StartHitEffects
+ENGINE_SIGNATURE(34370, void(InvisibilityEffect*)); // InvisibilityEffect::Func21_34370
+ENGINE_SIGNATURE(34402, void(MagicCaster*, SpellItem*, bool));
+ENGINE_SIGNATURE(34408, void(MagicCaster*)); // MagicCaster::InterruptCast
+ENGINE_SIGNATURE(34435, void(MagicCaster*)); // MagicCaster::FinishCast
+ENGINE_SIGNATURE(34513, bool(MagicTarget*, MagicItem*)); // MagicItem::IsSpellTarget
+ENGINE_SIGNATURE(34517, bool(MagicTarget*, EffectSetting*)); // MagicTarget::HasMagicEffect
+ENGINE_SIGNATURE(34518, bool(MagicTarget*, BGSKeyword*, MagicItem**)); // MagicTarget::HasMagicEffectWithKeyword
+ENGINE_SIGNATURE(34526, bool(MagicTarget*, MagicTarget::AddTargetData& arData));
+ENGINE_SIGNATURE(34529, Actor*(MagicTarget*)); // MagicTarget::GetOwnerActor
+ENGINE_SIGNATURE(34993, void(ActiveEffect*)); // SummonCreatureEffect::CreateSummon
+ENGINE_SIGNATURE(35086, void(ActiveEffect*, Actor* apTarget, float aEffectValue, unsigned int unk1)); // ValueModifierEffect::Func32_35086
+ENGINE_SIGNATURE(38795, GameList<ActiveEffect>*(MagicTarget*)); // MagicTarget::GetActiveEffectList
+ENGINE_SIGNATURE(52004, void(MagicFavorites*, TESForm*));
+ENGINE_SIGNATURE(52011, void(MagicFavorites*)); // MagicFavorites::PruneUnknown

@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 #include <Hooks/Memory.h>
+#include <EngineFunction.h>
 #include <VersionDb.h>
 
 namespace Hooks
@@ -60,7 +61,7 @@ namespace Hooks
         void Add(FunctionHook aFunctionHook, bool aDelayed = false) noexcept;
         // Adds an opt-in layer after ordinary hooks are installed. An existing
         // hook keeps its entry point; this layer wraps its original trampoline.
-        bool AddChained(FunctionHook aFunctionHook) noexcept;
+        bool AddChained(FunctionHook aHook) noexcept;
         // A probe: the engine function runs as before, but every call is reported to the hook
         // observer first (name, first argument). False when it cannot be hooked (already hooked
         // by MinHook, say) or there is no observer.
@@ -95,32 +96,18 @@ namespace Hooks
         std::unordered_map<void*, std::array<uint8_t, 5>> m_heads;
     };
 
-    // Points *appFunction at the engine function with Address Library ID Id, for a hook added later (HOOK).
-    template<uint32_t Id, class T> void Resolve(T** appFunction) noexcept
-    {
-        static VersionDbPtr<T> s_function(Id);
-        *appFunction = s_function.Get();
-    }
-
-    // Resolve an Address Library ID and keep the original hook name for crash breadcrumbs.
-    template<uint32_t Id, class T, class U>
-        requires std::same_as<T, U>
-    void Hook(T** appSystemFunction, U* apHookFunction, const char* acpName, bool aDelayed = true) noexcept
-    {
-        Resolve<Id>(appSystemFunction);
-        FunctionHookManager::GetInstance().Add(appSystemFunction, apHookFunction, aDelayed, acpName);
-    }
-
     template<class Sig>
     struct Trampoline;
 
+    // The engine's own function behind a hook: what the hook calls to run it.
     template<class Ret, class... Args>
     struct Trampoline<Ret(Args...)>
     {
         using Fn = Ret (*)(Args...);
         Fn m_fn = nullptr;
 
-        Ret operator()(Args... aArgs) const
+        // Inlined even unoptimized: a hook's frame sits right on the engine's (LockOrder::IgnoreFrames sees it).
+        __forceinline Ret operator()(Args... aArgs) const
         {
             return m_fn(std::forward<Args>(aArgs)...);
         }
@@ -129,17 +116,67 @@ namespace Hooks
         Fn* Slot() noexcept { return &m_fn; }
     };
 
-    template<uint32_t Id, class Ret, class... Args>
-    void Resolve(Trampoline<Ret(Args...)>& aTrampoline) noexcept
+    // The trampoline of the engine function with Address Library ID Id, typed by its signature (Engine::Signature).
+    template<uint32_t Id>
+    struct TrampolineOf : Trampoline<Engine::SignatureOf<Id>>
     {
-        Resolve<Id>(aTrampoline.Slot());
+        static constexpr uint32_t kId = Id;
+    };
+
+    // Points aTrampoline at its engine function, for a hook added later (HOOK) or a chained one.
+    template<uint32_t Id, uint32_t TrampolineId>
+    void Resolve(TrampolineOf<TrampolineId>& aTrampoline) noexcept
+    {
+        static_assert(Id == TrampolineId, "a trampoline resolved under another ID than its own");
+        *aTrampoline.Slot() = Engine::Function<Id>{}.Get();
     }
 
-    template<uint32_t Id, class Ret, class... Args>
-    void Hook(Trampoline<Ret(Args...)>& aTrampoline, Ret (*apHookFunction)(Args...), const char* acpName, bool aDelayed = true) noexcept
+    // A trampoline several IDs of one signature share (a helper runs either): typed by the ID it is hooked under.
+    template<uint32_t Id>
+    void Resolve(Trampoline<Engine::SignatureOf<Id>>& aTrampoline) noexcept
     {
-        Resolve<Id>(aTrampoline.Slot());
-        FunctionHookManager::GetInstance().Add(aTrampoline.Slot(), apHookFunction, aDelayed, acpName);
+        *aTrampoline.Slot() = Engine::Function<Id>{}.Get();
+    }
+
+    template<uint32_t Id, class THook>
+    void Hook(Trampoline<Engine::SignatureOf<Id>>& aTrampoline, THook* apHook, const char* acpName, bool aDelayed = true) noexcept
+    {
+        static_assert(std::same_as<THook, Engine::SignatureOf<Id>>, "a hook whose type is not its ID's signature (Code/engine/Functions/)");
+        Resolve<Id>(aTrampoline);
+        FunctionHookManager::GetInstance().Add(aTrampoline.Slot(), apHook, aDelayed, acpName);
+    }
+
+    // Hooks ID Id: aHook runs in its place, aTrampoline runs the engine's. Both have Id's signature.
+    template<uint32_t Id, uint32_t TrampolineId, class THook>
+    void Hook(TrampolineOf<TrampolineId>& aTrampoline, THook* apHook, const char* acpName, bool aDelayed = true) noexcept
+    {
+        static_assert(Id == TrampolineId, "a hook installed under another ID than its trampoline's");
+        static_assert(std::same_as<THook, Engine::SignatureOf<Id>>, "a hook whose type is not its ID's signature (Code/engine/Functions/)");
+        Resolve<Id>(aTrampoline);
+        FunctionHookManager::GetInstance().Add(aTrampoline.Slot(), apHook, aDelayed, acpName);
+    }
+
+    // Hooks while the game runs (MinHook, at once), for a hook the harness adds on demand; false when it cannot.
+    [[nodiscard]] bool InstallNow(void* apTarget, void* apHook, void** appOriginal) noexcept;
+
+    template<uint32_t Id, uint32_t TrampolineId, class THook>
+    [[nodiscard]] bool HookNow(TrampolineOf<TrampolineId>& aTrampoline, THook* apHook) noexcept
+    {
+        static_assert(Id == TrampolineId, "a hook installed under another ID than its trampoline's");
+        static_assert(std::same_as<THook, Engine::SignatureOf<Id>>, "a hook whose type is not its ID's signature (Code/engine/Functions/)");
+        return InstallNow(reinterpret_cast<void*>(Engine::Function<Id>{}.Get()), reinterpret_cast<void*>(apHook),
+                          reinterpret_cast<void**>(aTrampoline.Slot()));
+    }
+
+    // Chains aHook beneath the hook already on ID Id (AddChained); false when it cannot.
+    template<uint32_t Id, uint32_t TrampolineId, class THook>
+    [[nodiscard]] bool Chain(TrampolineOf<TrampolineId>& aTrampoline, THook* apHook, const char* acpName) noexcept
+    {
+        static_assert(Id == TrampolineId, "a hook chained under another ID than its trampoline's");
+        static_assert(std::same_as<THook, Engine::SignatureOf<Id>>, "a hook whose type is not its ID's signature (Code/engine/Functions/)");
+        Resolve<Id>(aTrampoline);
+        return FunctionHookManager::GetInstance().AddChained(
+            FunctionHook(reinterpret_cast<void**>(aTrampoline.Slot()), reinterpret_cast<void*>(apHook), acpName));
     }
 }
 

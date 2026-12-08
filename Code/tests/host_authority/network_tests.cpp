@@ -2,6 +2,7 @@
 #include <core/HostNetwork.h>
 
 #include <network/Client.h>
+#include <NoCopyMove.h>
 
 #include <catch2/catch.hpp>
 
@@ -14,13 +15,15 @@ namespace
 // A guest's end of the connection, nothing more.
 struct Guest final : Net::Client
 {
+    Guest() = default;
+    NO_COPY_MOVE(Guest);
     // Closes while OnDisconnected is still ours (~Client's Close would call it pure).
     ~Guest() override
     {
         Close();
     }
 
-    void OnConsume(const void*, uint32_t) override
+    void OnConsume(std::span<const uint8_t>) override
     {
     }
     void OnConnected() override

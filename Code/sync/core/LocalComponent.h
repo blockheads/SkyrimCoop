@@ -6,7 +6,7 @@
 
 struct LocalComponent
 {
-    LocalComponent(uint32_t aId) noexcept
+    explicit LocalComponent(uint32_t aId) noexcept
         : Id(aId)
     {
     }

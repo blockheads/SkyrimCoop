@@ -1,0 +1,5 @@
+time	op	id	rva	item
+2026-12-07T15:05:24Z	read	56626	0xa5d370	{"name": "TESObjectREFR::MoveTo_Impl"}
+2026-12-07T15:05:24Z	read		0x6cb0a2	{"name": "TESObjectREFR::sub_38586"}
+2026-12-07T15:05:30Z	read		0x6cb08a	{"name": "TESObjectREFR::sub_38586"}
+2026-12-07T21:03:04Z	comment		0xa5d4ed	{"addr": "0x140a5d4ed", "comment": "The target handle (arg 2, const uint32_t&: CommonLib's const ObjectRefHandle&) is read only here, for the player: it becomes the queued travel's target reference."}

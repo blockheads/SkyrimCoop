@@ -1,6 +1,7 @@
 #pragma once
 
 #include <characters/Lease.h>
+#include <core/ActorProof.h>
 #include <core/Listen.h>
 
 #include <NoCopyMove.h>
@@ -20,6 +21,7 @@ struct KillMoveService
 {
     KillMoveService(World& aWorld, entt::dispatcher& aDispatcher, IActorBridge& aActorBridge) noexcept;
 
+    ~KillMoveService() noexcept = default;
     NO_COPY_MOVE(KillMoveService);
 
 private:

@@ -59,7 +59,7 @@ Each verified system has a two-game scenario (`scripts/coop_test.py scenario <na
 
 | System | Status | Scenarios |
 |---|---|---|
-| Session, join, leave, kick, host rejoin | works | `guest-quits-to-main-menu`, GameTests `session_flows.cpp`, `session_exit_flows.cpp` |
+| Session, join, leave, host rejoin | works | `guest-quits-to-main-menu`, GameTests `session_flows.cpp`, `session_exit_flows.cpp` |
 | Picking a character at join (2026-11-29, one id per character 2026-12-02) | works: a Steam invite's join shows the join panel's picker after the host's gate: this player's characters once each by id (this machine's files, the newest first, then the host's save's others), the game's own character in a game (a new id unless it is still the one it joined as), a new one at the main menu; keys 1-9, Up/Down/Enter or a click, Back ends the join; kept rows say "Last seen in <host>'s world"; the UI draws under Skyrim's cursor, [ui-rendering.md](re/systems/ui-rendering.md). A character's record holds only its own things (no quest item, party item or key) and lives in the host's save and in `SkyrimCoop/characters/<id>.rec` here; the host's copy joins when this machine last played it in that world, else this machine's ([save-game.md](re/systems/save-game.md), "Characters: as built") | `guest-picks-character-at-join`; GameTests `[pick]`, `[travel]`, `[party-items]`, HostAuthorityTests "A game asking for its characters", "keeps a guest's records of its own account's", UnitTests `character_choice_tests.cpp`, `[PartyItems]`, `[records]` |
 | Crafted or truncated messages (2026-11-26) | dropped: a non-player's messages other than a join go unread, every count is bounded (`Serialization::ReadCount`), a short read drops the message, snappy output is capped at 16 MB | tier 1 `[encoding.decoder]`, tier 2 `stranger_flows.cpp` |
 | One field list per message (2026-11-27) | a message or struct lists its fields once (`Fields`, `Wire/Archive.h`), both archives walk them, `==` defaulted; `Structs/` has no .cpp (2026-12-07): quantized floats are fields (`Wire/Quantize.h`), and the three real codecs (`ActionEvent`'s difference, `ScriptValue`'s variant, `GraphOps`) are `WriteValue`/`ReadValue` in `Wire/` | tier 1 `[encoding.fields]`: every opcode against bytes recorded from the old serializers |
@@ -504,6 +504,20 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   --always --dirty`, written on every xmake run (`Code/common/xmake.lua`; it was configure-time only
   and lagged commits until 2026-10-13): two different uncommitted trees on the same commit both read
   `...-dirty` and pass the gate's stage 1. Fine for development; release builds come from commits.
+- **2026-12-07: strict lint and typed engine functions** (`agent/code-smell-audit`).
+  - The client builds under the strict warning set (`coop.strict`): encoding, network, sync, engine, plugin and
+    harness.
+  - Flags set around an engine call use `ScopedSet`, which puts the old value back, so nested hook calls are safe.
+  - Every engine function is typed once, in `Code/engine/Functions/` (about 700 IDs), and its calls and hooks are
+    checked against that type (`re/systems/engine-functions.md`).
+  - The typing found `TESObjectREFR::MoveTo` passing the wrong target handle to 56626.
+  - `scripts/check.sh` also runs the native tests under ASan and UBSan, the dead-code
+    check (`scripts/dead_code.py`: 65 functions nothing called, the host's kick among them, are deleted), and
+    clang-tidy with two AST rules on the files a change reaches, headers and tests included (`scripts/lint.py`), and
+    checks each signature against IDA's hand-set types (`design/lint.md`).
+  - `GameId` no longer turns into `bool` on its own and has an order: the host tests' fake had kept sets and maps of
+    them ordered through that `bool`.
+  - The hidden first-person model on the map is held by `NiPointer`, so a freed model's address can't match a new one.
 
 ### Tests and harness
 
@@ -584,6 +598,8 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   `BodyAuthority` (`Own`, `Touch`, `Grab`); a guest publishes its bodies' states with it (`Publish`, no lookup). The
   same bytes; the bridge stays on `BodyKey`. Its 24 physics scenarios on the duo fail the same few with and without it
   (`docs/bugs.md`, Seen in the ownership runs of 2026-12-07).
+  2026-12-07: dev merged in (the strict lint audit, #243): both kept where a port line was edited twice (the audit's
+  `[[nodiscard]]`, `const` and unsigned indices; the proof as first parameter). `Lease::Member` gone, as the audit had it.
 - **2026-12-06: code audit cleanup** (`agent/code-audit`). Gone: the F3 debug views with ImGui (they took no input),
   38 port methods nothing called, `StillBridges`' stubs the fake overrides again, `BSTScatterTable` (now a read-only
   layout in `BSTHashMap.h`), `DInputHook` and the IAT hooks, libuv (the transport dials addresses only), the

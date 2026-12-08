@@ -12,6 +12,7 @@
 // Engine addresses come from the selected runtime's Address Library.
 #include <windows.h>
 #include "../engine/VersionDb.h"
+#include "../hotreload/Exports.h"
 
 #include <MinHook.h>
 
@@ -112,14 +113,14 @@ std::chrono::steady_clock::time_point s_captureUntil{};
 bool s_printedChanged = false;
 std::string s_printed;
 
-void HookVPrint(void* apThis, const char* apFormat, va_list aArguments)
+__attribute__((format(printf, 2, 0))) void HookVPrint(void* apThis, const char* apFormat, va_list aArguments)
 {
     if (apFormat)
     {
         std::scoped_lock lock(s_printLock);
         if (std::chrono::steady_clock::now() < s_captureUntil)
         {
-            va_list copy;
+            va_list copy = nullptr;
             va_copy(copy, aArguments);
             char line[1024];
             std::vsnprintf(line, sizeof(line), apFormat, copy);
@@ -197,7 +198,7 @@ void PrintNode(const std::string& acArguments)
     auto* pRef = pForm && (pForm->formType == cReferenceType || pForm->formType == cActorType) ? pForm : nullptr;
     auto* p3D = pRef ? At<Node* (*)(void*)>(cGet3D)(pRef) : nullptr;
     const BSFixedString cName = Fixed(name.c_str());
-    auto* pNode = p3D ? reinterpret_cast<Node* (*)(Node*, const BSFixedString&)>(p3D->vtable[cGetObjectByName])(p3D, cName) : nullptr;
+    const auto* pNode = p3D ? reinterpret_cast<Node* (*)(Node*, const BSFixedString&)>(p3D->vtable[cGetObjectByName])(p3D, cName) : nullptr;
     if (!pRef)
         out << "not a reference: " << id << '\n';
     else if (!pNode)
@@ -400,7 +401,6 @@ short HookMainUpdate(void* apMain)
 }
 
 HMODULE s_self = nullptr;
-} // namespace
 
 struct SKSEPluginVersionData
 {
@@ -414,6 +414,7 @@ struct SKSEPluginVersionData
     uint32_t compatibleVersions[16];
     uint32_t seVersionRequired;
 };
+} // namespace
 static_assert(offsetof(SKSEPluginVersionData, author) == 0x108 && offsetof(SKSEPluginVersionData, supportEmail) == 0x208,
               "SKSE's PluginVersionData layout (CommonLibSSE)");
 
@@ -422,14 +423,14 @@ extern "C" __declspec(dllexport) const SKSEPluginVersionData SKSEPlugin_Version 
     1, 1, "SkyrimCoopVanillaHarness", "SkyrimCoop", "", 1 << 1, 0,
     {SkyrimRuntime::PackedVersion, 0}, 0};
 
-extern "C" __declspec(dllexport) bool SKSEPlugin_Load(const void*)
+extern "C" bool SKSEPlugin_Load(const SKSEInterface* /*apSkse*/)
 {
     wchar_t path[MAX_PATH]{};
     GetModuleFileNameW(s_self, path, MAX_PATH);
     const auto game = std::filesystem::path(path).parent_path().parent_path().parent_path().parent_path();
     if (!VersionDb::Get().Load(game, std::string(SkyrimRuntime::Name)))
         return false;
-    for (uint32_t id : {cMainUpdate, cExecuteCommand, cUISingleton, cIsMenuOpen, cFixedString, cPlayerSingleton, cAddMessage, cMessageQueue, cConsoleVPrint, cCompileAndRun, cFormById, cCenterOnCell})
+    for (const uint32_t id : {cMainUpdate, cExecuteCommand, cUISingleton, cIsMenuOpen, cFixedString, cPlayerSingleton, cAddMessage, cMessageQueue, cConsoleVPrint, cCompileAndRun, cFormById, cCenterOnCell})
         if (!VersionDb::Get().FindAddressById(id)) return false;
     const char* pInstance = std::getenv("SKYRIMCOOP_INSTANCE");
     s_control = std::filesystem::path(path).parent_path() /
@@ -451,6 +452,7 @@ extern "C" __declspec(dllexport) bool SKSEPlugin_Load(const void*)
     return MH_EnableHook(MH_ALL_HOOKS) == MH_OK;
 }
 
+// NOLINTNEXTLINE(misc-use-internal-linkage): the CRT calls it (clang-cl gives it C linkage)
 BOOL WINAPI DllMain(HINSTANCE aInstance, DWORD aReason, LPVOID)
 {
     if (aReason == DLL_PROCESS_ATTACH)

@@ -1,3 +1,4 @@
+#include <math.h>
 #include <physics/BodyStream.h>
 
 #include <physics/BodyPrediction.h>
@@ -41,7 +42,7 @@ std::vector<BodyState> BodyStream::Due(const std::vector<BodyState>& acStates, u
     std::vector<Candidate> candidates;
     for (const BodyState& cState : acStates)
     {
-        auto it = m_sent.find(cState.Frame.Key);
+        const auto it = m_sent.find(cState.Frame.Key);
         if (it == m_sent.end())
         {
             candidates.push_back({&cState, kChanged});
@@ -56,7 +57,7 @@ std::vector<BodyState> BodyStream::Due(const std::vector<BodyState>& acStates, u
             continue;
         }
         const float cAge = static_cast<float>(aTick - std::min(aTick, sent.Tick));
-        float priority;
+        float priority = NAN;
         if (cState.AtRest)
             priority = cAge / static_cast<float>(BodyTolerances::kRestRefreshMs);
         else if (cState.Frame.Gravity)

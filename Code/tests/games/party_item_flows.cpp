@@ -56,7 +56,6 @@ std::string Swords(std::initializer_list<World*> aGames)
     }
     return text;
 }
-} // namespace
 
 // Every game's player and every player copy carries aCount plain swords, none tagged.
 bool AllCarryPlain(std::initializer_list<World*> aGames, int32_t aCount)
@@ -72,6 +71,7 @@ bool AllCarryPlain(std::initializer_list<World*> aGames, int32_t aCount)
     }
     return true;
 }
+} // namespace
 
 SCENARIO("A quest's reward is copied: every player gets its own, plain", "[party-items]")
 {
@@ -228,7 +228,7 @@ SCENARIO("A guest joining carries the party's quest items, not stale ones it bro
     stale.BaseId = GameId{0, 0x00093B08};
     stale.Count = 1;
     stale.ExtraName = "[Q] Key to Breezehome";
-    party.As(party.Guest(), [&] { ScopedInventoryOverride _; guest.GetsItem(FakeEngine::kPlayer, stale); });
+    party.As(party.Guest(), [&] { const ScopedInventoryOverride _; guest.GetsItem(FakeEngine::kPlayer, stale); });
 
     party.Join(party.Guest());
     const auto cMirror = [](const FakeEngine& acEngine, uint32_t aHolder) {
@@ -371,7 +371,7 @@ SCENARIO("A guest picks up a quest object: the party holds the quest item, every
     {
         CHECK(std::ranges::count_if(host.EntriesOf(FakeEngine::kPlayer, kClaw), [](const auto& e) { return e.IsQuestItem; }) == 1);
         // The item menu shows the holder's stack by its own name (InventoryEntryData::GetName 16018): tagged too.
-        for (FakeEngine* pGame : {&host, &guest})
+        for (const FakeEngine* pGame : {&host, &guest})
             for (const auto& cEntry : pGame->EntriesOf(FakeEngine::kPlayer, kClaw))
                 CHECK(cEntry.ExtraName == "[Q] Golden Claw");
         const auto cUntil = GameClock::Now() + std::chrono::milliseconds(300);
@@ -388,7 +388,7 @@ SCENARIO("A quest object held from the save gets its tag when the party forms", 
     FakeEngine& host = Party::Engine(party.Host());
     FakeEngine& guest = Party::Engine(party.Guest());
     party.As(party.Host(), [&] {
-        ScopedInventoryOverride _; // the save's: no arrival
+        const ScopedInventoryOverride _; // the save's: no arrival
         host.AliasCreatesIn(FakeEngine::kPlayer, kClaw, {0x39645, 30, true});
     });
     party.Join(party.Guest());

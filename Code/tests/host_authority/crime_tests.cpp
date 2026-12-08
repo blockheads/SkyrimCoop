@@ -149,12 +149,12 @@ TEST_CASE("Malformed or repeated fine and theft proposals cannot execute twice",
     Session session;
     Enter(session, kPeer);
     auto request = Theft();
-    for (auto count : {0u, 0x80000000u, 0xFFFFFFFFu})
+    for (const auto count : {0u, 0x80000000u, 0xFFFFFFFFu})
     {
         request.Count = count;
         session.Receive(kPeer, request);
     }
-    request.Action = static_cast<CrimeAction>(255);
+    request.Action = static_cast<CrimeAction>(255); // NOLINT(clang-analyzer-optin.core.EnumCastOutOfRange): a damaged action
     session.Receive(kPeer, request);
     CHECK(session.Crimes.empty());
     request.Action = CrimeAction::PayFine;
@@ -223,7 +223,7 @@ TEST_CASE("Container crime proposals preserve item ownership for host valuation"
     session.Receive(kPeer, request);
     CHECK(session.Crimes.size() == 1);
     request.Items[0].Item.Count = 3;
-    for (auto count : {0u, 0x8000u, 0x10000u, 0xFFFFFFFFu})
+    for (const auto count : {0u, 0x8000u, 0x10000u, 0xFFFFFFFFu})
     {
         request.Items[0].Owners[0].Count = count;
         session.Receive(kPeer, request);

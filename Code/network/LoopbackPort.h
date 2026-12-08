@@ -35,7 +35,7 @@ struct LoopbackPort
     bool SendTo(uint16_t aPort, const void* apData, size_t aSize) noexcept;
 
 private:
-    ENetSocket m_socket;
+    ENetSocket m_socket{ENET_SOCKET_NULL};
     uint16_t m_port{};
 };
 } // namespace Net

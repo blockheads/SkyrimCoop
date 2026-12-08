@@ -33,7 +33,7 @@ void PartyMarkerService::OnDisconnected(const DisconnectedEvent&) noexcept
 void PartyMarkerService::OnUpdate(const UpdateEvent&) noexcept
 {
     PartyMarkerSet next;
-    auto& transport = m_world.GetTransport();
+    const auto& transport = m_world.GetTransport();
     const auto& session = m_world.GetSessionService();
     if (transport.IsConnected() && !session.IsEnding() && m_player.IsPlayerLoaded())
     {
@@ -41,7 +41,7 @@ void PartyMarkerService::OnUpdate(const UpdateEvent&) noexcept
         next.PlayerWorldSpaceId = m_player.GetPlayerWorldSpaceId();
         m_player.GetPlayerPosition(next.PlayerPosition.x, next.PlayerPosition.y, next.PlayerPosition.z);
         std::unordered_set<uint32_t> seen;
-        for (auto [entity, player, form] : m_world.view<PlayerComponent, FormIdComponent>().each())
+        for (const auto& [entity, player, form] : m_world.view<PlayerComponent, FormIdComponent>().each())
         {
             const auto member = session.GetPlayers().find(player.Id);
             if (member == session.GetPlayers().end() || player.Id == transport.GetLocalPlayerId() ||

@@ -38,6 +38,7 @@
 
 #include <fstream>
 #include <random>
+#include <Functions/Core.h>
 
 namespace
 {
@@ -84,7 +85,7 @@ bool WriteFile(const std::filesystem::path& acPath, const std::string& acData) n
     return static_cast<bool>(file);
 }
 
-TESNPC* PlayerBase(PlayerCharacter* apPlayer) noexcept
+TESNPC* PlayerBase(const PlayerCharacter* apPlayer) noexcept
 {
     return apPlayer ? Cast<TESNPC>(apPlayer->baseForm) : nullptr;
 }
@@ -107,8 +108,8 @@ bool IsOwn(const Inventory::Entry& acEntry) noexcept
 void ApplyItems(PlayerCharacter& aPlayer, const PlayerRecord& acRecord) noexcept
 {
     {
-        ScopedInventoryOverride inventory;
-        ScopedEquipOverride equip;
+        const ScopedInventoryOverride inventory;
+        const ScopedEquipOverride equip;
         // Everything the save's player has equipped comes off (worn stacks, the hands' spells, its shout); its own
         // stacks go.
         aPlayer.UnEquipAll();
@@ -167,7 +168,7 @@ bool JoinBridge::IsAtMainMenu() const noexcept
 void JoinBridge::ReturnToMainMenu() noexcept
 {
     MainLoopTasks::Queue([] {
-        POINTER_SKYRIMSE(void(), s_quit, 55490); // papyrus::Game::QuitToMainMenu, no arguments read
+        ENGINE_FUNCTION(s_quit, 55490); // papyrus::Game::QuitToMainMenu, no arguments read
         s_quit();
     });
 }
@@ -183,7 +184,7 @@ std::string JoinBridge::PlayerId() noexcept
         return m_playerId = *id;
     std::random_device random;
     const uint64_t cValue = (static_cast<uint64_t>(random()) << 32) | random();
-    std::string id = std::format("id:{:016x}", cValue);
+    const std::string id = std::format("id:{:016x}", cValue);
     std::error_code error;
     std::filesystem::create_directories(cPath.parent_path(), error);
     if (!WriteFile(cPath, id))
@@ -268,7 +269,7 @@ PlayerRecord JoinBridge::ReadPlayer() const noexcept
 {
     PlayerRecord record;
     PlayerCharacter* pPlayer = PlayerCharacter::Get();
-    TESNPC* pBase = PlayerBase(pPlayer);
+    const TESNPC* pBase = PlayerBase(pPlayer);
     if (!pBase)
         return record;
 
@@ -304,7 +305,7 @@ PlayerRecord JoinBridge::ReadPlayer() const noexcept
             if (const auto cId = ToSession(cpSpell->formID))
                 record.Spells.push_back(*cId);
 
-    ActorValueOwner& values = EngineVirtual(pPlayer->actorValueOwner);
+    const ActorValueOwner& values = EngineVirtual(pPlayer->actorValueOwner);
     for (uint32_t i = kFirstSkill; i <= kStamina; ++i)
         record.Values.push_back({static_cast<uint8_t>(i), values.GetBaseValue(i)});
     record.Values.push_back({static_cast<uint8_t>(kCarryWeight), values.GetBaseValue(kCarryWeight)});
@@ -315,7 +316,7 @@ PlayerRecord JoinBridge::ReadPlayer() const noexcept
     if (const TESNPC* cpBase = PlayerBase(pPlayer))
         for (const TESShout* cpShout : ShoutsOf(*cpBase))
             for (const TESShout::Variation& cVariation : cpShout->variations)
-                if (cVariation.word && (cVariation.word->flags & TESForm::UNLOCKED))
+                if (cVariation.word && (cVariation.word->formFlags & TESForm::UNLOCKED))
                     if (const auto cId = ToSession(cVariation.word->formID))
                         record.Words.push_back(*cId);
 
@@ -389,11 +390,11 @@ void JoinBridge::ApplyPlayer(const PlayerRecord& acRecord) noexcept
             if (cValue.Index == kDragonSouls)
                 pPlayer->ForceActorValue(ActorValueOwner::ForceMode::PERMANENT, kDragonSouls, cValue.Base);
         // TESForm::SetUnlocked (14640): the host's purchased flags came with its save, not this character.
-        for (TESShout* pShout : cPartyShouts)
+        for (const TESShout* pShout : cPartyShouts)
             for (const TESShout::Variation& cVariation : pShout->variations)
-                if (cVariation.word && (cVariation.word->flags & TESForm::UNLOCKED))
+                if (cVariation.word && (cVariation.word->formFlags & TESForm::UNLOCKED))
                 {
-                    cVariation.word->flags &= ~TESForm::UNLOCKED;
+                    cVariation.word->formFlags &= ~TESForm::UNLOCKED;
                     cVariation.word->MarkChanged(1);
                 }
         for (const GameId& cWord : acRecord.Words)

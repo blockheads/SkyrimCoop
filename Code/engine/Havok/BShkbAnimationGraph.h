@@ -55,7 +55,7 @@ struct hkbGeneratorOutput
 
 struct BShkbAnimationGraph
 {
-    virtual ~BShkbAnimationGraph(){};
+    virtual ~BShkbAnimationGraph()= default;
     // BSIRagdollDriver (CommonLibSSE-NG; 63620-63622 on 1.6.1170).
     virtual bool HasRagdoll();             // 01
     virtual bool AddRagdollToWorld();      // 02

@@ -19,7 +19,7 @@ SaveService::SaveService(World& aWorld, entt::dispatcher& aDispatcher) noexcept
 
 bool SaveService::MaySave() const noexcept
 {
-    auto& transport = m_world.GetTransport();
+    const auto& transport = m_world.GetTransport();
     const bool cGuest = transport.IsOnline() && !m_world.IsHosting();
     const auto* pJoin = m_world.ctx().find<JoinService>();
     return !cGuest && !(pJoin && pJoin->IsJoining());
@@ -44,7 +44,7 @@ bool SaveService::OnLoadRequested(const std::string& acName) noexcept
         return false;
     }
     // In a game only its own playthrough loads, as the Journal lists (SaveList).
-    auto& bridge = m_world.ctx().at<IJoinBridge&>();
+    const auto& bridge = m_world.ctx().at<IJoinBridge&>();
     if (!bridge.IsAtMainMenu() && SaveNames::CharacterId(acName) != bridge.CurrentCharacter())
     {
         spdlog::info("SaveService: {} refused, character {:X} plays here", acName, bridge.CurrentCharacter());

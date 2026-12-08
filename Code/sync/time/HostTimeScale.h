@@ -20,6 +20,7 @@ struct HostTimeScale
 
     HostTimeScale(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& acPlayers) noexcept;
 
+    ~HostTimeScale() noexcept = default;
     NO_COPY_MOVE(HostTimeScale);
 
     void OnTimeScale(const TimeScaleRequest& acRequest, ConnectionId_t aSender) noexcept;

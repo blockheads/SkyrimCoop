@@ -5,14 +5,15 @@
 #include <cstdint>
 #include <deque>
 #include <span>
+#include <array>
 #include <vector>
 
 // A bone's transform as Havok keeps it (hkQsTransform): translation, rotation (x, y, z, w), scale.
 struct PoseBone
 {
-    float Translation[4]{};
-    float Rotation[4]{0.f, 0.f, 0.f, 1.f};
-    float Scale[4]{1.f, 1.f, 1.f, 1.f};
+    std::array<float, 4> Translation{};
+    std::array<float, 4> Rotation{0.f, 0.f, 0.f, 1.f};
+    std::array<float, 4> Scale{1.f, 1.f, 1.f, 1.f};
 };
 static_assert(sizeof(PoseBone) == 48);
 
@@ -62,10 +63,10 @@ struct PoseTimeline
             const PoseBone& cFrom = aFrom[i];
             PoseBone& out = aOut[i];
             float dot = 0.f, square = 0.f;
-            for (int k = 0; k < 4; ++k)
+            for (size_t k = 0; k < 4; ++k)
                 dot += cFrom.Rotation[k] * out.Rotation[k];
             const float cSign = dot < 0.f ? -1.f : 1.f;
-            for (int k = 0; k < 4; ++k)
+            for (size_t k = 0; k < 4; ++k)
             {
                 out.Translation[k] = std::lerp(cFrom.Translation[k], out.Translation[k], aWeight);
                 out.Scale[k] = std::lerp(cFrom.Scale[k], out.Scale[k], aWeight);

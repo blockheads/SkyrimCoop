@@ -72,7 +72,7 @@ void SpeechService::OnNotifyDialogue(const NotifyDialogue& acMessage) noexcept
     }
     spdlog::debug("Voice: copy {:X} says its owner's {}", formIdComponent.Id, acMessage.SoundFilename.c_str());
     m_speech.ActorStopCurrentDialogue(*cActor);
-    m_speech.ActorSpeakSound(*cActor, std::string(acMessage.SoundFilename.c_str()));
+    m_speech.ActorSpeakSound(*cActor, std::string(acMessage.SoundFilename));
 }
 
 void SpeechService::OnSubtitleEvent(const SubtitleEvent& acEvent) noexcept
@@ -113,7 +113,7 @@ void SpeechService::OnNotifySubtitle(const NotifySubtitle& acMessage) noexcept
 
     // The owner's subtitle text over the copy (its voice comes through NotifyDialogue).
     if (const auto cActor = m_actors.Copy(formIdComponent.Id))
-        m_speech.ActorShowSubtitle(*cActor, std::string(acMessage.Text.c_str()), acMessage.TopicFormId, acMessage.Force);
+        m_speech.ActorShowSubtitle(*cActor, std::string(acMessage.Text), acMessage.TopicFormId, acMessage.Force);
     else
         spdlog::debug("Subtitle: {:X} is not a copy, its owner's subtitle is not shown", formIdComponent.Id);
 }

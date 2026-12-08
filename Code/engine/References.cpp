@@ -21,6 +21,9 @@
 #include <actorstate/AiStateChangeEvent.h>
 
 #include <AI/AITimer.h>
+#include <Functions/Actor.h>
+#include <Functions/Core.h>
+#include <Functions/Forms.h>
 
 namespace Settings
 {
@@ -41,14 +44,13 @@ float* GetGreetDistance() noexcept
 namespace GameplayFormulas
 {
 
-float CalculateRealDamage(Actor* apHittee, float aDamage, bool aKillMove) noexcept
+float CalculateRealDamage(const Actor* apHittee, float aDamage, bool /*aKillMove*/) noexcept
 {
-    using TGetDifficultyMultiplier = float(int32_t, int32_t, bool);
-    POINTER_SKYRIMSE(TGetDifficultyMultiplier, s_getDifficultyMultiplier, 26503);
+    ENGINE_FUNCTION(s_getDifficultyMultiplier, 26503);
 
-    bool isPlayer = apHittee == PlayerCharacter::Get();
+    const bool isPlayer = apHittee == PlayerCharacter::Get();
 
-    float multiplier = s_getDifficultyMultiplier(PlayerCharacter::Get()->difficulty, ActorValueInfo::kHealth, isPlayer);
+    const float multiplier = s_getDifficultyMultiplier(PlayerCharacter::Get()->difficulty, ActorValueInfo::kHealth, isPlayer);
 
     float realDamage = aDamage;
 
@@ -62,7 +64,9 @@ float CalculateRealDamage(Actor* apHittee, float aDamage, bool aKillMove) noexce
 
 } // namespace GameplayFormulas
 
-static Hooks::Trampoline<bool(void*, Actor* apActor, uint64_t aUnk1)> RealCheckForNewPackage;
+namespace
+{
+Hooks::TrampolineOf<39114> RealCheckForNewPackage;
 
 // A copy picks no packages (copy contract): it holds its owner's (SetCopyAiFields), else the engine's do-nothing one,
 // so the engine treats it like any NPC with a package; HookUpdateAI keeps it from running. Not inlined: the hook's
@@ -92,8 +96,7 @@ bool HookCheckForNewPackage(void* apThis, Actor* apActor, uint64_t aUnk1)
 
 // ActorPackage::InitFromPackage (38959), every package put in an actor's slot: a copy's running slot keeps its owner's
 // (CopyPackage). Its own game can pick one anyway, a follower alias's combat override (actor-ai-and-copies.md).
-using TInitFromPackage = void(ActorPackage*, TESPackage*, TESObjectREFR* apTarget, Actor*);
-static Hooks::Trampoline<void(ActorPackage*, TESPackage*, TESObjectREFR* apTarget, Actor*)> RealInitFromPackage;
+Hooks::TrampolineOf<38959> RealInitFromPackage;
 
 void HookInitFromPackage(ActorPackage* apThis, TESPackage* apPackage, TESObjectREFR* apTarget, Actor* apActor)
 {
@@ -114,7 +117,7 @@ void HookInitFromPackage(ActorPackage* apThis, TESPackage* apPackage, TESObjectR
 
 // Packages the engine creates on the fly (movement blocked, flee, a ridden mount's DoNothing, ...) all arrive here,
 // with no TESPackageEvent: an owned actor's AI state goes out again.
-static Hooks::Trampoline<void(Actor*, TESPackage* apPackage, bool aRunOnce, bool aCreated, bool aAllowFromFurniture)> RealPutCreatedPackage;
+Hooks::TrampolineOf<37570> RealPutCreatedPackage;
 
 void HookPutCreatedPackage(Actor* apThis, TESPackage* apPackage, bool aRunOnce, bool aCreated, bool aAllowFromFurniture)
 {
@@ -124,20 +127,19 @@ void HookPutCreatedPackage(Actor* apThis, TESPackage* apPackage, bool aRunOnce, 
     RealPutCreatedPackage(apThis, apPackage, aRunOnce, aCreated, aAllowFromFurniture);
     World::Post(AiStateChangeEvent{apThis->formID});
 }
+} // namespace
 
 // Actor::GetCurrentPackage (37399): what GetIsCurrentPackage (21529) and Papyrus read.
 TESPackage* Actor::GetCurrentPackage() const noexcept
 {
-    using TGetCurrentPackage = TESPackage*(const Actor*);
-    POINTER_SKYRIMSE(TGetCurrentPackage, s_getCurrentPackage, 37399);
+    ENGINE_FUNCTION(s_getCurrentPackage, 37399);
     return s_getCurrentPackage(this);
 }
 
 // ActorPackage::InitFromPackage (38959): ends the old package's data, makes the new one's; runs nothing.
 void Actor::PutOwnerPackage(TESPackage* apPackage) noexcept
 {
-    using TInitFromPackage = void(ActorPackage*, TESPackage*, TESObjectREFR* apTarget, Actor*);
-    POINTER_SKYRIMSE(TInitFromPackage, s_initFromPackage, 38959);
+    ENGINE_FUNCTION(s_initFromPackage, 38959);
     if (currentProcess && apPackage)
         s_initFromPackage(&currentProcess->currentPackage, apPackage, nullptr, this);
 }
@@ -149,16 +151,14 @@ void Actor::EndReleasedCopyPackage() noexcept
     const TESPackage* pRunning = currentProcess ? currentProcess->currentPackage.package : nullptr;
     if (!pRunning || !CopyPackage::EndsOnRelease(pRunning->packType, pRunning->packFlags))
         return;
-    using TEndInterruptPackage = void(Actor*, bool);
-    POINTER_SKYRIMSE(TEndInterruptPackage, s_endInterruptPackage, 37474);
+    ENGINE_FUNCTION(s_endInterruptPackage, 37474);
     s_endInterruptPackage(this, true);
 }
 
 // Actor::InitiateDoNothingPackage (37402): only in high or middle-high process.
 void Actor::InitiateDoNothingPackage() noexcept
 {
-    using TInitiateDoNothingPackage = void(Actor*);
-    POINTER_SKYRIMSE(TInitiateDoNothingPackage, s_initiateDoNothingPackage, 37402);
+    ENGINE_FUNCTION(s_initiateDoNothingPackage, 37402);
 
     const TESPackage* pRunning = currentProcess ? currentProcess->currentPackage.package : nullptr;
     if (!(pRunning && pRunning->packType == TESPackage::kDoNothing))
@@ -166,10 +166,8 @@ void Actor::InitiateDoNothingPackage() noexcept
         if (GetExtension()->IsCopy() && currentProcess)
         {
             // PutCreatedPackage refuses a mount still in its paired transition; copies hold, never run, this package.
-            using TCreatePackage = TESPackage*(uint8_t);
-            POINTER_SKYRIMSE(TCreatePackage, s_createPackage, 29496);
-            using TFillProcedureType = void(TESPackage*, TESObjectREFR*);
-            POINTER_SKYRIMSE(TFillProcedureType, s_fillProcedureType, 29582);
+            ENGINE_FUNCTION(s_createPackage, 29496);
+            ENGINE_FUNCTION(s_fillProcedureType, 29582);
             if (TESPackage* pPackage = CopyPackage::CreateDoNothing([&] { return s_createPackage(TESPackage::kDoNothing); },
                                                                     [&](TESPackage* apPackage) { s_fillProcedureType(apPackage, nullptr); }))
                 PutOwnerPackage(pPackage);
@@ -179,8 +177,10 @@ void Actor::InitiateDoNothingPackage() noexcept
     }
 }
 
-static Hooks::Initializer s_referencesHooks(
-    []()
+namespace
+{
+Hooks::Initializer s_referencesHooks(
+    []
     {
         const HookGate cGate(__FILE__);
         HOOK_ID(38959, RealInitFromPackage, HookInitFromPackage);
@@ -189,3 +189,4 @@ static Hooks::Initializer s_referencesHooks(
         LockOrder::IgnoreFrames(reinterpret_cast<const void*>(&HookCheckForNewPackage));
         HOOK_ID(37570, RealPutCreatedPackage, HookPutCreatedPackage);
     });
+} // namespace

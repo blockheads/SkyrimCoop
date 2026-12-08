@@ -17,7 +17,7 @@ protected:
 
 struct GRefCountImpl : GRefCountImplCore
 {
-    virtual ~GRefCountImpl() = default; // 00
+    ~GRefCountImpl() override = default; // 00
 };
 static_assert(sizeof(GRefCountImpl) == 0x10);
 
@@ -28,10 +28,15 @@ template <class Base, std::uint32_t StatType> struct GRefCountBaseStatImpl : Bas
 
 template <class T, std::uint32_t STAT> struct GRefCountBase : GRefCountBaseStatImpl<GRefCountImpl, STAT>
 {
+private:
+GRefCountBase() = default;
+public:
+
     enum
     {
         kStatType = STAT
     };
+friend T;
 };
 
 struct GStatGroups
@@ -107,7 +112,7 @@ struct UIMessage;
 
 struct IMenu : FxDelegateHandler
 {
-    virtual ~IMenu() = default;
+    ~IMenu() override = default;
 
     void Accept(CallbackProcessor* apProcessor) override;
 
@@ -156,11 +161,11 @@ struct IMenu : FxDelegateHandler
 
     void ClearFlag(uint32_t auiFlag);
 
-    bool PausesGame() const { return uiMenuFlags & kPausesGame; }
+    [[nodiscard]] bool PausesGame() const { return uiMenuFlags & kPausesGame; }
 
-    bool FreezesBackground() const { return uiMenuFlags & kFreezeFrameBackground; }
+    [[nodiscard]] bool FreezesBackground() const { return uiMenuFlags & kFreezeFrameBackground; }
 
-    bool FreezesFramePause() const { return uiMenuFlags & kFreezeFramePause; }
+    [[nodiscard]] bool FreezesFramePause() const { return uiMenuFlags & kFreezeFramePause; }
 
     GFxMovie* uiMovie{nullptr}; // 10
     int8_t depthPriority{3};

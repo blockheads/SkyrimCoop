@@ -4,6 +4,7 @@
 #include <Opcodes.h>
 
 #include <functional>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <NoCopyMove.h>
@@ -26,7 +27,7 @@ struct HostNetwork final : Net::Server
     using Gate = std::function<bool(RequestOpcode, ConnectionId_t)>;
     using Disconnected = std::function<void(ConnectionId_t)>;
     // A message for an in-process game, serialized as on the wire.
-    using Inbox = std::function<void(const void*, uint32_t)>;
+    using Inbox = std::function<void(std::span<const uint8_t>)>;
 
     HostNetwork() noexcept = default;
 
@@ -37,6 +38,7 @@ struct HostNetwork final : Net::Server
         return it == m_names.end() ? std::string{} : it->second;
     }
 
+    ~HostNetwork() noexcept override = default;
     NO_COPY_MOVE(HostNetwork);
 
     // Listens on aPort, or the next free one above it.
@@ -52,7 +54,7 @@ struct HostNetwork final : Net::Server
     [[nodiscard]] ConnectionId_t HostConnection() const noexcept { return m_hostConnection; }
 
     // A message from the game on aConnection.
-    void Receive(const void* apData, uint32_t aSize, ConnectionId_t aConnection) noexcept;
+    void Receive(std::span<const uint8_t> aBytes, ConnectionId_t aConnection) noexcept;
     // First the recipes that game has not had (NotifyRecipes), then the message.
     void Send(ConnectionId_t aConnection, const NotifyMessage& acMessage, Net::EPacketFlags aFlags = Net::kReliable) const noexcept;
 
@@ -62,7 +64,7 @@ struct HostNetwork final : Net::Server
 
 protected:
     void OnUpdate() override {}
-    void OnConsume(const void* apData, uint32_t aSize, ConnectionId_t aConnection) override { Receive(apData, aSize, aConnection); }
+    void OnConsume(std::span<const uint8_t> aBytes, ConnectionId_t aConnection) override { Receive(aBytes, aConnection); }
     void OnConnection(ConnectionId_t aConnection) override;
     void OnDisconnection(ConnectionId_t aConnection, EDisconnectReason aReason) override;
 

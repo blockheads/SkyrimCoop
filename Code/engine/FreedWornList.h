@@ -36,7 +36,7 @@ public:
     // Whether a list handed to a RemoveItem is one a running RemoveItem's unequip freed.
     [[nodiscard]] bool IsFreed(const void* apList) const noexcept
     {
-        const auto cEnd = m_freed.begin() + std::min<size_t>(m_depth, m_freed.size());
+        const auto cEnd = m_freed.begin() + static_cast<ptrdiff_t>(std::min<size_t>(m_depth, m_freed.size()));
         return apList && std::find(m_freed.begin(), cEnd, apList) != cEnd;
     }
 

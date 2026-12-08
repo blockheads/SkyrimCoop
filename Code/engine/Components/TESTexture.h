@@ -5,7 +5,7 @@
 
 struct TESTexture : BaseFormComponent
 {
-    virtual ~TESTexture(){};
+    ~TESTexture() override= default;
 
     void Construct();
 

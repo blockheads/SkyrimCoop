@@ -11,6 +11,8 @@
 #include <VersionDb.h>
 
 #include <cmath>
+#include <Functions/Actor.h>
+#include <Functions/Core.h>
 
 void DevToolsBridge::RunConsole(const std::string& acLine) noexcept
 {
@@ -48,7 +50,7 @@ uint32_t DevToolsBridge::SpawnPartyHorses(uint32_t aAtFormId, uint32_t aCount) n
 {
     const auto* pAt = Cast<TESObjectREFR>(TESForm::GetById(aAtFormId));
     auto* pBase = Cast<TESBoundObject>(TESForm::GetById(DevCommands::cHorse));
-    auto* pHorseFaction = Cast<TESFaction>(TESForm::GetById(DevCommands::cPlayerHorseFaction));
+    const auto* pHorseFaction = Cast<TESFaction>(TESForm::GetById(DevCommands::cPlayerHorseFaction));
     auto* pPlayerFaction = TESForm::GetById(DevCommands::cPlayerFaction);
     ModManager* pManager = ModManager::Get();
     if (!pAt || !pBase || !pHorseFaction || !pPlayerFaction || !pManager)
@@ -76,15 +78,13 @@ uint32_t DevToolsBridge::SpawnPartyHorses(uint32_t aAtFormId, uint32_t aCount) n
 
 bool DevToolsBridge::IsGodMode() noexcept
 {
-    using TIsInGodMode = bool();
-    POINTER_SKYRIMSE(TIsInGodMode, s_isInGodMode, 40501);
+    ENGINE_FUNCTION(s_isInGodMode, 40501);
     return s_isInGodMode.Get()();
 }
 
 void DevToolsBridge::SetGodMode(bool aOn) noexcept
 {
-    using TSetGodMode = void(bool);
-    POINTER_SKYRIMSE(TSetGodMode, s_setGodMode, 40500); // PlayerCharacter::SetGodMode
+    ENGINE_FUNCTION(s_setGodMode, 40500); // PlayerCharacter::SetGodMode
     s_setGodMode.Get()(aOn);
 }
 

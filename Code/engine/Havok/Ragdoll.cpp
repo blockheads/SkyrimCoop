@@ -7,6 +7,7 @@
 #include <Utils.h>
 
 #include <algorithm>
+#include <Functions/Havok.h>
 
 std::vector<bhkWorldObject*> HeldBodiesOf(TESObjectREFR& aActor) noexcept
 {
@@ -15,7 +16,7 @@ std::vector<bhkWorldObject*> HeldBodiesOf(TESObjectREFR& aActor) noexcept
         return {};
     const auto cRagdoll = RagdollBodiesOf(aActor);
     std::vector<bhkWorldObject*> held;
-    for (bhkNiCollisionObject* pCollision : CollisionObjectsOf(*p3D))
+    for (const bhkNiCollisionObject* pCollision : CollisionObjectsOf(*p3D))
         if (bhkWorldObject* pBody = pCollision ? pCollision->body : nullptr;
             pBody && pBody->referencedObject && std::ranges::find(cRagdoll, pBody) == cRagdoll.end())
             held.push_back(pBody);
@@ -39,7 +40,7 @@ std::optional<bool> GraphsStepPhysics(const TESObjectREFR& acActor) noexcept
         return std::nullopt;
     std::optional<bool> step;
     {
-        BSScopedLock<BSRecursiveLock> _{pManager->lock};
+        const BSScopedLock<BSRecursiveLock> _{pManager->lock};
         for (uint32_t i = 0; i < pManager->animationGraphs.size && !step.value_or(false); ++i)
             if (const BShkbAnimationGraph* pGraph = pManager->animationGraphs.Get(i))
                 step = pGraph->hkWorldM != nullptr;
@@ -59,7 +60,7 @@ bool SetGraphsStepPhysics(TESObjectREFR& aActor, bool aStep) noexcept
         return false;
     if (aStep)
     {
-        BSScopedLock<BSRecursiveLock> _{pManager->lock}; // the update lock 39912 holds (+0xA0)
+        const BSScopedLock<BSRecursiveLock> _{pManager->lock}; // the update lock 39912 holds (+0xA0)
         for (uint32_t i = 0; i < pManager->animationGraphs.size; ++i)
             if (BShkbAnimationGraph* pGraph = pManager->animationGraphs.Get(i))
                 EngineVirtual(*pGraph).ResetRagdoll();
@@ -71,8 +72,7 @@ bool SetGraphsStepPhysics(TESObjectREFR& aActor, bool aStep) noexcept
         void* pWorld;
         bool Done;
     } argument{pWorld, false};
-    using TSetWorld = void(void*, WorldArgument*);
-    POINTER_SKYRIMSE(TSetWorld, s_setWorld, 38087); // IAnimationGraphManagerHolder::SetWorld, under the manager's lock
+    ENGINE_FUNCTION(s_setWorld, 38087); // IAnimationGraphManagerHolder::SetWorld, under the manager's lock
     s_setWorld(&aActor.animationGraphHolder, &argument);
     return true;
 }
@@ -84,8 +84,8 @@ std::vector<bhkWorldObject*> RagdollBodiesOf(const TESObjectREFR& acActor) noexc
     if (!EngineVirtual(acActor.animationGraphHolder).GetBSAnimationGraph(&pManager) || !pManager)
         return bodies;
     {
-        BSScopedLock<BSRecursiveLock> _{pManager->lock};
-        BShkbAnimationGraph* pGraph = pManager->animationGraphIndex < pManager->animationGraphs.size
+        const BSScopedLock<BSRecursiveLock> _{pManager->lock};
+        const BShkbAnimationGraph* pGraph = pManager->animationGraphIndex < pManager->animationGraphs.size
                                           ? pManager->animationGraphs.Get(pManager->animationGraphIndex)
                                           : nullptr;
         const hkbRagdollDriver* pDriver = pGraph ? pGraph->character.ragdollDriver : nullptr;

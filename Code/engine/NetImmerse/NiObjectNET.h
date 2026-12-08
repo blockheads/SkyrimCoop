@@ -4,7 +4,7 @@
 
 struct NiObjectNET : NiObject
 {
-    virtual ~NiObjectNET();
+    ~NiObjectNET() override;
 
     const char* name; // 10, a BSFixedString's data (CommonLibSSE-NG)
     uint8_t unk18[0x18];

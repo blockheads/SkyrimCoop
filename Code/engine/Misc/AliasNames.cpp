@@ -9,11 +9,13 @@
 #include <Hooks/Initializer.h>
 #include <VersionDb.h>
 #include <core/World.h>
+#include <Functions/References.h>
+#include <Functions/Misc.h>
 
 // A quest alias's name on an actor: the host's game tells the others (HostService, docs/re/systems/names.md).
 namespace
 {
-using TAliasOnReference = Hooks::Trampoline<void(void* apAlias, const uint32_t* apHandle)>;
+using TAliasOnReference = Hooks::Trampoline<Engine::SignatureOf<24011>>; // 24012 has the same
 TAliasOnReference RealInitializeRefAlias;
 TAliasOnReference RealClearRefAlias;
 
@@ -36,7 +38,7 @@ void HookClearRefAlias(void* apAlias, const uint32_t* apHandle)
     AliasOnReference(RealClearRefAlias, apAlias, apHandle);
 }
 
-Hooks::Trampoline<void(ExtraTextDisplayData*)> RealClearCachedName;
+Hooks::TrampolineOf<12769> RealClearCachedName;
 
 // ExtraTextDisplayData::ClearCachedName (12769), from a stores-text alias's fill (25052): a custom name is only its
 // cache, so it is kept (a copy's name from its owner: names.md).

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <NoCopyMove.h>
+
 // Tier 2's network conditions (docs/design/testing.md, "Network conditions"): a UDP relay on loopback between a
 // guest's enet client and the host's server, holding each datagram for a delay plus jitter (so some arrive out of
 // order) and dropping some, as the internet between two players would. Pumped by Party on the test's thread.
@@ -33,8 +35,7 @@ struct UdpRelay
 {
     UdpRelay(uint16_t aHostPort, const NetConditions& acConditions, uint32_t aSeed);
     ~UdpRelay();
-    UdpRelay(const UdpRelay&) = delete;
-    UdpRelay& operator=(const UdpRelay&) = delete;
+    NO_COPY_MOVE(UdpRelay);
 
     // Where the guest connects.
     [[nodiscard]] uint16_t Port() const noexcept

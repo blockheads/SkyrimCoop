@@ -35,6 +35,7 @@ struct HostWorldState
 
     HostWorldState(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& acPlayers, const HostWorldGame& acGame) noexcept;
 
+    ~HostWorldState() noexcept = default;
     NO_COPY_MOVE(HostWorldState);
 
     // Every frame: tells the others what changed in the host's world.
@@ -51,11 +52,11 @@ private:
     // A guest's cell loaded: the host's state there, or kept until the host's game loads it.
     void OnCellState(const CellStateRequest& acRequest, ConnectionId_t aSender) noexcept;
     // False while the cell is not loaded in the host's game.
-    bool SendCellState(ConnectionId_t aPlayer, const CellStateRequest& acRequest) const noexcept;
+    [[nodiscard]] bool SendCellState(ConnectionId_t aPlayer, const CellStateRequest& acRequest) const noexcept;
 
     struct PendingCell
     {
-        ConnectionId_t Player;
+        ConnectionId_t Player{};
         CellStateRequest Request;
     };
 

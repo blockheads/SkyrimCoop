@@ -15,18 +15,27 @@
 #include <GuestNpcs.h>
 #include <core/World.h>
 #include <ports/IActorBridge.h>
+#include <world/ActivatePrompts.h>
+#include <dialogue/SpeakerUpdate.h>
+#include <Bridges/PapyrusService.h>
+#include <death/DeathDrops.h>
+#include <ScopedSet.h>
 
 #include <Forms/ActorValueInfo.h>
 #include <Effects/ValueModifierEffect.h>
 #include <HookSwitch.h>
+#include <Functions/Actor.h>
+#include <Functions/Magic.h>
 
 
-static Hooks::Trampoline<bool(Actor*, float aDamage, Actor* apHitter, bool aKillMove)> RealDamageActor;
+namespace
+{
+Hooks::TrampolineOf<37335> RealDamageActor;
 
 // TODO: this is flawed, since it does not account for invulnerable actors
 // Set while an active effect applies its value (HookApplyActorEffect): damage then comes from an
 // effect this game owns, never from a replayed melee swing.
-static thread_local bool s_applyingEffect = false;
+thread_local bool s_applyingEffect = false;
 
 bool HookDamageActor(Actor* apThis, float aDamage, Actor* apHitter, bool aKillMove)
 {
@@ -62,7 +71,7 @@ bool HookDamageActor(Actor* apThis, float aDamage, Actor* apHitter, bool aKillMo
 // DealDamage 38627 (Precision's name; void: its early returns leave RAX unset): one weapon hit on its chosen target.
 // Dropped between players on one horse (HitRules::RideTogether, docs/re/systems/player-mount.md).
 
-static Hooks::Trampoline<void(Actor* apAttacker, Actor* apTarget, void* apArrow, bool aLeftHand)> RealDealDamage;
+Hooks::TrampolineOf<38627> RealDealDamage;
 
 void HookDealDamage(Actor* apAttacker, Actor* apTarget, void* apArrow, bool aLeftHand)
 {
@@ -74,45 +83,38 @@ void HookDealDamage(Actor* apAttacker, Actor* apTarget, void* apArrow, bool aLef
     RealDealDamage(apAttacker, apTarget, apArrow, aLeftHand);
 }
 
-static Hooks::Trampoline<void(ActiveEffect*, Actor* apTarget, float aEffectValue, unsigned int unk1)> RealApplyActorEffect;
+static Hooks::TrampolineOf<35086> RealApplyActorEffect;
 
 void HookApplyActorEffect(ActiveEffect* apThis, Actor* apTarget, float aEffectValue, unsigned int unk1)
 {
-    struct ScopedEffect
-    {
-        bool m_prev = s_applyingEffect;
-        ScopedEffect() noexcept { s_applyingEffect = true; }
-        ~ScopedEffect() noexcept { s_applyingEffect = m_prev; }
-    } scope;
+    const ScopedSet cApplying(s_applyingEffect, true);
 
     const auto* pValueModEffect = Cast<ValueModifierEffect>(apThis);
 
-    if (pValueModEffect)
+    if (pValueModEffect && pValueModEffect->actorValueIndex == ActorValueInfo::kHealth && aEffectValue > 0.0f &&
+        apTarget && apTarget->GetExtension())
     {
-        if (pValueModEffect->actorValueIndex == ActorValueInfo::kHealth && aEffectValue > 0.0f)
+        const auto pExTarget = apTarget->GetExtension();
+        if (pExTarget->IsLocal())
         {
-            if (apTarget && apTarget->GetExtension())
-            {
-                const auto pExTarget = apTarget->GetExtension();
-                if (pExTarget->IsLocal())
-                {
-                    World::Post(HealthChangeEvent(apTarget->formID, aEffectValue));
-                    return RealApplyActorEffect(apThis, apTarget, aEffectValue, unk1);
-                }
-                return;
-            }
+            World::Post(HealthChangeEvent(apTarget->formID, aEffectValue));
+            return RealApplyActorEffect(apThis, apTarget, aEffectValue, unk1);
         }
+        return;
     }
 
     return RealApplyActorEffect(apThis, apTarget, aEffectValue, unk1);
 }
+} // namespace
 
 // The passive regeneration of health (24), magicka (25) and stamina (26): aDelta seconds' worth, restored
 // into the damage modifier. The per-value updates (38451 health, 38452 stamina, 38453 magicka) call it every
 // frame. Copies take these values from their owner, so they never regenerate. (Upstream hooked 37448,
 // Actor::GetSubmergedLevel, here since its 2021 AE port; see docs/re/systems/actor-values.md.)
+namespace
+{
 
-static Hooks::Trampoline<void(Actor*, int32_t aActorValue, float aDelta)> RealRegenerateActorValue;
+Hooks::TrampolineOf<38459> RealRegenerateActorValue;
 
 void HookRegenerateActorValue(Actor* apThis, int32_t aActorValue, float aDelta)
 {
@@ -122,7 +124,8 @@ void HookRegenerateActorValue(Actor* apThis, int32_t aActorValue, float aDelta)
     RealRegenerateActorValue(apThis, aActorValue, aDelta);
 }
 
-static Hooks::Trampoline<bool(Actor*)> RealIsFleeing;
+
+Hooks::TrampolineOf<37577> RealIsFleeing;
 
 bool HookIsFleeing(Actor* apThis)
 {
@@ -133,17 +136,21 @@ bool HookIsFleeing(Actor* apThis)
     
     return RealIsFleeing(apThis);
 }
+} // namespace
 
-static Hooks::Trampoline<bool(Actor*, Actor* apOther)> RealIsHostileToActor;
+namespace
+{
+
+Hooks::TrampolineOf<37537> RealIsHostileToActor;
 
 // Hang diagnostics: every loaded actor's reference lock (TESObjectREFR+0x88, BSReadWriteLock
 // {writer thread id, lock word}); held ones are logged from the watchdog thread (read-only peeks
 // of pointers refreshed by the main thread).
-static std::atomic<Actor*> s_lockWatch[128]{};
+std::atomic<Actor*> s_lockWatch[128]{};
 
-static void LogHeldReferenceLocks()
+void LogHeldReferenceLocks()
 {
-    for (auto& slot : s_lockWatch)
+    for (const auto& slot : s_lockWatch)
         if (Actor* pActor = slot.load())
         {
             const auto* pLock = reinterpret_cast<const volatile uint32_t*>(reinterpret_cast<const uint8_t*>(pActor) + 0x88);
@@ -154,17 +161,18 @@ static void LogHeldReferenceLocks()
     LockOrder::LogHeldLocks();
 }
 
-static bool DescribeReferenceLock(const void* apLock, char* apBuffer, size_t aSize)
+bool DescribeReferenceLock(const void* apLock, char* apBuffer, size_t aSize)
 {
-    for (auto& slot : s_lockWatch)
-        if (Actor* pActor = slot.load())
-            if (reinterpret_cast<const uint8_t*>(pActor) + 0x88 == apLock)
-            {
-                *std::format_to_n(apBuffer, aSize - 1, "actor {:X} reference lock", pActor->formID).out = '\0';
-                return true;
-            }
+    for (const auto& slot : s_lockWatch)
+        if (Actor* pActor = slot.load(); pActor && reinterpret_cast<const uint8_t*>(pActor) + 0x88 == apLock)
+        {
+            *std::format_to_n(apBuffer, static_cast<ptrdiff_t>(aSize - 1), "actor {:X} reference lock", pActor->formID)
+                 .out = '\0';
+            return true;
+        }
     return false;
 }
+} // namespace
 
 void RefreshHangLockWatch() noexcept
 {
@@ -187,18 +195,24 @@ void RefreshHangLockWatch() noexcept
         s_lockWatch[index] = nullptr;
 }
 
+namespace
+{
 bool HookIsHostileToActor(Actor* apThis, Actor* apOther)
 {
     if (PartyAggroNative::IsPartyEnemy(apThis, apOther))
         return true;
     return RealIsHostileToActor(apThis, apOther);
 }
+} // namespace
 
 // The reaction (0 neutral, 1 enemy, 2 ally, 3 friend), cached (37666) or computed (37667): every player is the enemy
 // of an actor angry with one or fighting one (combat-targets.md, A fight with one player is the party's).
 constexpr int32_t cReactionEnemy = 1;
 
-static Hooks::Trampoline<int32_t(Actor*, Actor* apOther)> RealGetFactionReaction;
+namespace
+{
+
+Hooks::TrampolineOf<37666> RealGetFactionReaction;
 
 int32_t HookGetFactionReaction(Actor* apThis, Actor* apOther)
 {
@@ -211,7 +225,7 @@ int32_t HookGetFactionReaction(Actor* apThis, Actor* apOther)
 // use it). It reads the relationship cached in the actor's knowledge of the other directly, which
 // still says ally right after the actor got angry, so answer it here too.
 
-static Hooks::Trampoline<bool(Actor*, Actor* apOther, int32_t aAggression, uint8_t aFlags)> RealShouldAttack;
+Hooks::TrampolineOf<37534> RealShouldAttack;
 
 bool HookShouldAttack(Actor* apThis, Actor* apOther, int32_t aAggression, uint8_t aFlags)
 {
@@ -222,7 +236,8 @@ bool HookShouldAttack(Actor* apThis, Actor* apOther, int32_t aAggression, uint8_
     return RealShouldAttack(apThis, apOther, aAggression, CopyCombat::ShouldAttackMode(cPlayerCopy, aFlags));
 }
 
-static Hooks::Trampoline<int32_t(Actor*, Actor* apOther, bool aUnk)> RealComputeReaction;
+
+Hooks::TrampolineOf<37667> RealComputeReaction;
 
 int32_t HookComputeReaction(Actor* apThis, Actor* apOther, bool aUnk)
 {
@@ -231,8 +246,8 @@ int32_t HookComputeReaction(Actor* apThis, Actor* apOther, bool aUnk)
     return RealComputeReaction(apThis, apOther, aUnk);
 }
 
-static Hooks::Initializer s_actorCombatHooks(
-    []()
+Hooks::Initializer s_actorCombatHooks(
+    []
     {
         const HookGate cGate(__FILE__);
         HOOK_ID(37335, RealDamageActor, HookDamageActor);
@@ -245,3 +260,4 @@ static Hooks::Initializer s_actorCombatHooks(
         HOOK_ID(37667, RealComputeReaction, HookComputeReaction);
         HOOK_ID(37577, RealIsFleeing, HookIsFleeing);
     });
+} // namespace

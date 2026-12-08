@@ -5,7 +5,7 @@
 
 struct NiNode : NiAVObject
 {
-    virtual ~NiNode();
+    ~NiNode() override;
 
     // in reality:
     // NiTObjectArray<NiPointer<NiAVObject>> children;

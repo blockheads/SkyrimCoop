@@ -2,16 +2,17 @@
 #include "SkyrimBridgeInternal.h"
 #include <CheckedPlacement.h>
 #include <Havok/Raycast.h>
+#include <Functions/References.h>
 
 uint32_t SkyrimBridge::GetPlayerFormId() const noexcept
 {
-    PlayerCharacter* pPlayer = PlayerCharacter::Get();
+    const PlayerCharacter* pPlayer = PlayerCharacter::Get();
     return pPlayer ? pPlayer->formID : 0;
 }
 
 uint32_t SkyrimBridge::GetPlayerBaseNpcFormId() const noexcept
 {
-    PlayerCharacter* pPlayer = PlayerCharacter::Get();
+    const PlayerCharacter* pPlayer = PlayerCharacter::Get();
     if (pPlayer && pPlayer->baseForm)
         return pPlayer->baseForm->formID;
     return 0;
@@ -19,7 +20,7 @@ uint32_t SkyrimBridge::GetPlayerBaseNpcFormId() const noexcept
 
 void SkyrimBridge::GetPlayerPosition(float& aX, float& aY, float& aZ) const noexcept
 {
-    PlayerCharacter* pPlayer = PlayerCharacter::Get();
+    const PlayerCharacter* pPlayer = PlayerCharacter::Get();
     if (pPlayer)
     {
         aX = pPlayer->position.x;
@@ -30,7 +31,7 @@ void SkyrimBridge::GetPlayerPosition(float& aX, float& aY, float& aZ) const noex
 
 uint32_t SkyrimBridge::GetPlayerParentCellId() const noexcept
 {
-    PlayerCharacter* pPlayer = PlayerCharacter::Get();
+    const PlayerCharacter* pPlayer = PlayerCharacter::Get();
     if (pPlayer && pPlayer->parentCell)
         return pPlayer->parentCell->formID;
     return 0;
@@ -38,10 +39,10 @@ uint32_t SkyrimBridge::GetPlayerParentCellId() const noexcept
 
 uint32_t SkyrimBridge::GetPlayerWorldSpaceId() const noexcept
 {
-    PlayerCharacter* pPlayer = PlayerCharacter::Get();
+    const PlayerCharacter* pPlayer = PlayerCharacter::Get();
     if (pPlayer)
     {
-        if (TESWorldSpace* pWS = pPlayer->GetWorldSpace())
+        if (const TESWorldSpace* pWS = pPlayer->GetWorldSpace())
             return pWS->formID;
     }
     return 0;
@@ -71,7 +72,7 @@ void SkyrimBridge::RemovePlayerWaypoint() noexcept
 
 bool SkyrimBridge::IsPlayerAlive() const noexcept
 {
-    if (PlayerCharacter* pPlayer = PlayerCharacter::Get())
+    if (const PlayerCharacter* pPlayer = PlayerCharacter::Get())
         return !pPlayer->IsDead();
     return false;
 }
@@ -158,7 +159,11 @@ bool SkyrimBridge::PlacePlayerBeside(const glm::vec3& acAnchor, uint32_t aSlot) 
         const float cTo[3]{acTo.x, acTo.y, acTo.z};
         ++rays;
         const auto cHit = GameRaycast::CastRay(cFrom, cTo);
-        if (!cHit) return ++unrun, std::nullopt;
+        if (!cHit)
+        {
+            ++unrun;
+            return std::nullopt;
+        }
         blocked += cHit->Hit;
         return CheckedPlacement::Hit{cHit->Hit, {cHit->Point[0], cHit->Point[1], cHit->Point[2]},
                                     {cHit->Normal[0], cHit->Normal[1], cHit->Normal[2]}};
@@ -203,14 +208,14 @@ void SkyrimBridge::SetGreetDistance(float aDistance) noexcept
 
 uint16_t SkyrimBridge::GetPlayerLevel() const noexcept
 {
-    if (PlayerCharacter* pPlayer = PlayerCharacter::Get())
+    if (const PlayerCharacter* pPlayer = PlayerCharacter::Get())
         return pPlayer->GetLevel();
     return 0;
 }
 
-float SkyrimBridge::GetPlayerActorValue(int32_t aIndex) const noexcept
+float SkyrimBridge::GetPlayerActorValue(uint32_t aIndex) const noexcept
 {
-    if (PlayerCharacter* pPlayer = PlayerCharacter::Get())
+    if (const PlayerCharacter* pPlayer = PlayerCharacter::Get())
         return pPlayer->GetActorValue(aIndex);
     return 0.f;
 }
@@ -221,7 +226,7 @@ void SkyrimBridge::EquipSpell(uint32_t aSpellFormId, uint32_t aSlot) noexcept
     PlayerCharacter* pPlayer = PlayerCharacter::Get();
     TESForm* pSpell = TESForm::GetById(aSpellFormId);
     if (pPlayer && pSpell)
-        EquipManager::Get()->EquipSpell(pPlayer, pSpell, static_cast<int32_t>(aSlot));
+        EquipManager::Get()->EquipSpell(pPlayer, pSpell, aSlot);
 }
 
 void SkyrimBridge::EquipShout(uint32_t aShoutFormId) noexcept
@@ -235,7 +240,7 @@ void SkyrimBridge::EquipShout(uint32_t aShoutFormId) noexcept
 
 uint32_t SkyrimBridge::GetPlayerRaceFormId() const noexcept
 {
-    if (PlayerCharacter* pPlayer = PlayerCharacter::Get())
+    if (const PlayerCharacter* pPlayer = PlayerCharacter::Get())
         return pPlayer->race ? pPlayer->race->formID : 0;
     return 0;
 }
@@ -297,18 +302,17 @@ void SkyrimBridge::ShowEnemyHealth(const CopyActor& acActor) noexcept
     // Posts the HUD's enemy-meter message (HUDData type 8 with the actor's handle); the engine
     // sends it when the player's hit lowers an actor's health (38492). The meter shows the actor
     // if the player is its combat target or its health is damaged (EnemyHealth 51672).
-    Actor* pActor = GetActor(acActor.FormId());
+    const Actor* pActor = GetActor(acActor.FormId());
     if (!pActor)
         return;
-    using TShowEnemyHealth = void(const BSPointerHandle<TESObjectREFR>*);
-    POINTER_SKYRIMSE(TShowEnemyHealth, s_showEnemyHealth, 52844);
+    ENGINE_FUNCTION(s_showEnemyHealth, 52844);
     const auto cHandle = pActor->GetHandle();
     s_showEnemyHealth(&cHandle);
 }
 
 Tints SkyrimBridge::GetPlayerFaceTints() const noexcept
 {
-    PlayerCharacter* pPlayer = PlayerCharacter::Get();
+    const PlayerCharacter* pPlayer = PlayerCharacter::Get();
     if (!pPlayer)
         return {};
     return GetActorFaceTints(pPlayer->formID);
@@ -316,7 +320,7 @@ Tints SkyrimBridge::GetPlayerFaceTints() const noexcept
 
 uint32_t SkyrimBridge::GetPlayerParentCellFormId() const noexcept
 {
-    PlayerCharacter* pPlayer = PlayerCharacter::Get();
+    const PlayerCharacter* pPlayer = PlayerCharacter::Get();
     if (!pPlayer || !pPlayer->parentCell)
         return 0;
     return pPlayer->parentCell->formID;

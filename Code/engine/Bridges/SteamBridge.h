@@ -2,6 +2,8 @@
 
 #include <join/ISteamBridge.h>
 
+#include <NoCopyMove.h>
+
 #include <memory>
 
 /// ISteamBridge on the Steamworks flat API of the steam_api64.dll Skyrim loaded (SDK 1.5x interface versions).
@@ -10,6 +12,7 @@ class SteamBridge final : public ISteamBridge
 public:
     SteamBridge() noexcept;
     ~SteamBridge() override;
+    NO_COPY_MOVE(SteamBridge);
 
     bool IsReady() noexcept override;
     SteamId GetLaunchLobby() noexcept override;

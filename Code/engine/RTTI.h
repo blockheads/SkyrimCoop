@@ -1,26 +1,26 @@
 #pragma once
 
+#include <Functions/RTTI.h>
 #include <VersionDb.h>
 
 namespace internal
 {
 template <class T> struct RttiLocator
 {
-    RttiLocator(uint32_t aId);
+    explicit RttiLocator(uint32_t aId);
     static const void* Get();
 
     static inline std::unique_ptr<VersionDbPtr<void*>> m_pRtti;
 };
 
-using TDynamicCast = void*(void* apThis, uint32_t a1, const void* acpBaseRTTI, const void* acpTargetRTTI, uint32_t a4);
-extern const VersionDbPtr<TDynamicCast> DynamicCast;
+inline constexpr Engine::Function<109689> DynamicCast{};
 } // namespace internal
 
 // The engine's dynamic cast (109689) between the types listed below. A type not listed fails to link: add its two
 // lines here and in RTTI.cpp, its ID from CommonLibSSE-NG's Offsets_RTTI.h (RTTI_<name>).
 template <class T, class U> T* Cast(U* apPtr)
 {
-    return reinterpret_cast<T*>(internal::DynamicCast.Get()((void*)apPtr, 0, internal::RttiLocator<std::remove_cv_t<U>>::Get(), internal::RttiLocator<std::remove_cv_t<T>>::Get(), 0));
+    return reinterpret_cast<T*>(internal::DynamicCast(apPtr, 0, internal::RttiLocator<std::remove_cv_t<U>>::Get(), internal::RttiLocator<std::remove_cv_t<T>>::Get(), 0));
 }
 
 struct TESForm;

@@ -25,7 +25,7 @@ bool SaveMessage(const std::filesystem::path& path, const RequestMessage& messag
     Wire::Buffer::Writer writer(&buffer);
     message.Serialize(writer);
     std::ofstream output(path, std::ios::binary | std::ios::trunc);
-    output.write(reinterpret_cast<const char*>(buffer.GetWriteData()), writer.Size());
+    output.write(reinterpret_cast<const char*>(buffer.GetWriteData()), static_cast<std::streamsize>(writer.Size()));
     output.close();
     return static_cast<bool>(output);
 }
@@ -71,7 +71,7 @@ nlohmann::json PollSession(const std::filesystem::path& directory)
     }
 
     auto& world = World::Get();
-    auto& player = world.GetPlayerBridge();
+    const auto& player = world.GetPlayerBridge();
     auto& actors = world.GetActorBridge();
     const bool ready = player.IsPlayerLoaded() && player.GetPlayerParentCellId() != 0 && actors.ActorHas3D(0x14);
     if (state == "waiting_for_world" && ready && joinPort != 0)

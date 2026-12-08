@@ -19,12 +19,12 @@ enum class MessageWay : char
 
 struct MessageEntry
 {
-    int64_t TimeMs;       // since the Unix epoch
-    uint64_t SessionTick; // TransportService::GetTick: the host's clock in every game
-    MessageWay Way;
-    const char* Name; // the opcode's name (Opcodes.h), static
-    uint64_t Peer;    // the host's rules: the game's connection; a game: 0
-    uint32_t Size;    // serialized bytes, before transport compression
+    int64_t TimeMs{};       // since the Unix epoch
+    uint64_t SessionTick{}; // TransportService::GetTick: the host's clock in every game
+    MessageWay Way{MessageWay::Sent};
+    const char* Name{}; // the opcode's name (Opcodes.h), static
+    uint64_t Peer{};    // the host's rules: the game's connection; a game: 0
+    uint32_t Size{};    // serialized bytes, before transport compression
     uint64_t Seq{};   // its number in the trail
     bool Local{};     // an in-process route, never network traffic
 };

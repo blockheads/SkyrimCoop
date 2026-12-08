@@ -16,6 +16,7 @@ struct HostGraph
 
     // Registers its rules with aRouter.
     HostGraph(HostRouter& aRouter, const HostPlayers& acPlayers, const HostCharacters& acCharacters) noexcept;
+    ~HostGraph() noexcept = default;
     NO_COPY_MOVE(HostGraph);
 
   private:

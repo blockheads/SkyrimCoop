@@ -155,13 +155,13 @@ void CharacterService::MoveActor(uint32_t aFormId, const GameId& acWorldSpaceId,
 // A copy whose 3D arrived: its spawn's variables and life, then its record's parts.
 void CharacterService::RunCopy3D() noexcept
 {
-    auto waitingView = m_world.view<FormIdComponent, WaitingFor3D>();
+    const auto waitingView = m_world.view<FormIdComponent, WaitingFor3D>();
 
     std::vector<entt::entity> toRemove;
-    for (auto entity : waitingView)
+    for (const auto entity : waitingView)
     {
         auto& formIdComponent = waitingView.get<FormIdComponent>(entity);
-        auto& waitingFor3D = waitingView.get<WaitingFor3D>(entity);
+        const auto& waitingFor3D = waitingView.get<WaitingFor3D>(entity);
 
         if (!m_actorBridge.ActorHas3D(formIdComponent.Id))
             continue;
@@ -186,6 +186,6 @@ void CharacterService::RunCopy3D() noexcept
         m_dispatcher.trigger(Copy3DEvent{formIdComponent.Id});
     }
 
-    for (auto entity : toRemove)
+    for (const auto entity : toRemove)
         m_world.remove<WaitingFor3D>(entity);
 }

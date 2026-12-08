@@ -348,14 +348,6 @@ void AnimationSystem::Setup(World& aWorld, const entt::entity aEntity) noexcept
     aWorld.emplace_or_replace<RemoteAnimationComponent>(aEntity);
 }
 
-void AnimationSystem::AddAction(RemoteAnimationComponent& aAnimationComponent, const std::string& acActionDiff) noexcept
-{
-    auto& lastProcessedAction = aAnimationComponent.LastProcessedAction;
-    Wire::Buffer::Reader reader(std::span(reinterpret_cast<const uint8_t*>(acActionDiff.data()), acActionDiff.size()));
-    ReadActionDiff(reader, lastProcessedAction);
-    aAnimationComponent.TimePoints.push_back(lastProcessedAction);
-}
-
 void AnimationSystem::Serialize(World& aWorld, ReferencesMoveRequest& aMovementSnapshot, LocalComponent& localComponent, LocalAnimationComponent& animationComponent, FormIdComponent& formIdComponent)
 {
     const auto& cActors = aWorld.ctx().at<IActorBridge&>();
@@ -380,18 +372,10 @@ void AnimationSystem::Serialize(World& aWorld, ReferencesMoveRequest& aMovementS
 
     movement.Direction = aWorld.ctx().at<IAnimationBody&>().Direction(cFormId);
 
-    for (auto& entry : animationComponent.Actions)
+    for (const auto& entry : animationComponent.Actions)
         update.ActionEvents.push_back(entry);
     if (auto latestAction = animationComponent.GetLatestAction())
         localComponent.CurrentAction = std::move(*latestAction);
     animationComponent.Actions.clear();
 }
 
-bool AnimationSystem::Serialize(World& aWorld, const ActionEvent& aActionEvent, const ActionEvent& aLastProcessedAction, std::string* apData)
-{
-    Wire::Buffer buffer;
-    Wire::Buffer::Writer writer{&buffer};
-    WriteActionDiff(writer, aActionEvent, aLastProcessedAction);
-    apData->assign(reinterpret_cast<const char*>(buffer.GetData()), writer.Size());
-    return true;
-}

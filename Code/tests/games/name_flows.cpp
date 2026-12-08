@@ -126,7 +126,7 @@ SCENARIO("A character renamed in the race menu has its new name on every game", 
 {
     Party party(2, SmokeWorld);
     party.Until([&] { return AllNamed(party); }, "every copy and list names its player");
-    auto rename = [&](World& aGame, const char* acpName) {
+    const auto rename = [&](World& aGame, const char* acpName) {
         party.As(aGame, [&] { Party::Engine(aGame).PlayerUsesRaceMenu([&] { Party::Engine(aGame).PlayerNames(acpName); }); });
         party.Until([&] { return AllNamed(party); }, std::string("everyone calls the player ") + acpName);
     };

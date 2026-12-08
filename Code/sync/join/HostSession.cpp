@@ -58,7 +58,7 @@ void HostSession::OnAuthentication(const AuthenticationRequest& acRequest, Conne
         // A session event, for the host's chat.
         NotifyChatMessageBroadcast line;
         line.MessageType = kSystemMessage;
-        line.ChatMessage = JoinRefusal::ForHost(aReason, acRequest, {BuildCommit(), m_game.Versions, m_game.Plugins}).c_str();
+        line.ChatMessage = JoinRefusal::ForHost(aReason, acRequest, {BuildCommit(), m_game.Versions, m_game.Plugins});
         if (const ConnectionId_t cHost = m_players.Host())
             m_network.Send(cHost, line);
     };

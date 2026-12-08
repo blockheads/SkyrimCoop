@@ -93,7 +93,7 @@ void HostCharacters::OnRemoveCharacter(const RequestRemoveCharacter& acRequest, 
 
 void HostCharacters::OnRespawn(const RequestRespawn& acRequest, ConnectionId_t aSender) noexcept
 {
-    auto it = m_characters.find(acRequest.ActorId);
+    const auto it = m_characters.find(acRequest.ActorId);
     if (it == m_characters.end())
         return;
 
@@ -254,9 +254,10 @@ HostCharacters::ConnectionId_t HostCharacters::OwnerOf(uint32_t aSessionId) cons
 NotifyCharacterSpawn* HostCharacters::PlayerRecordOf(uint32_t aSessionId, ConnectionId_t aOwner) noexcept
 {
     const auto it = m_characters.find(aSessionId);
-    if (it == m_characters.end() || it->second.Owner != aOwner || !it->second.PlayerRecord)
+    if (it == m_characters.end() || it->second.Owner != aOwner)
         return nullptr;
-    return &*it->second.PlayerRecord;
+    auto& record = it->second.PlayerRecord;
+    return record ? &*record : nullptr;
 }
 
 RideSeats* HostCharacters::SeatsOf(uint32_t aSessionId) noexcept

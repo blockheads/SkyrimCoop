@@ -1,5 +1,6 @@
 #pragma once
 
+#include <NoCopyMove.h>
 #include <ports/IHostEngine.h>
 #include <crime/DetectionRules.h>
 #include <Structs/WorldMessages.h>
@@ -38,8 +39,7 @@ public:
     explicit HostEngine(class IBodyBridge& aBodies) noexcept;
     ~HostEngine() noexcept override;
 
-    HostEngine(const HostEngine&) = delete;
-    HostEngine& operator=(const HostEngine&) = delete;
+    NO_COPY_MOVE(HostEngine);
 
     [[nodiscard]] std::optional<std::vector<Followers::State>> ReadFollowers() const noexcept override;
     [[nodiscard]] std::vector<Followers::Order> TakeFollowerOrders() const noexcept override;

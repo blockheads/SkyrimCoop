@@ -1,13 +1,9 @@
-// skse_globals.cpp — globals the original immersive launcher provided.
-// SKSE loads the plugin with no launcher, so the DLL defines them.
+// What the original immersive launcher provided: SKSE loads the plugin with no launcher or its executable highrip
+// section, so the DLL defines it.
+#include "SkseRipAllocator.h"
+
 #include <windows.h>
 #include <cstdlib>
-
-
-HICON g_SharedWindowIcon = nullptr;
-
-// The SKSE route has no immersive launcher or its executable highrip section.
-#include "SkseRipAllocator.h"
 
 void* RipAllocateN(size_t aBlockLength)
 {

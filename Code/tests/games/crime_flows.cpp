@@ -155,14 +155,14 @@ struct WatchedTheft
 SCENARIO("A guest's hidden theft is not judged by who sees the host", "[crime][witness]")
 {
     // guest-hidden-theft-host-seen (playtest 2026-11-22): the guest behind a closed door, the host at the bar.
-    WatchedTheft theft(/*host*/ 34, /*guest*/ -18);
+    const WatchedTheft theft(/*host*/ 34, /*guest*/ -18);
     CHECK(theft.host.Alarms.empty());
     CHECK_FALSE(theft.host.PartyIsCriminalTo(theft.npc));
 }
 
 SCENARIO("A guest's seen theft alarms the NPC that saw it, wherever the host is", "[crime][witness]")
 {
-    WatchedTheft theft(/*host*/ -18, /*guest*/ 34);
+    const WatchedTheft theft(/*host*/ -18, /*guest*/ 34);
     CHECK(theft.host.Alarms == std::vector<uint32_t>{theft.npc});
     CHECK(theft.host.PartyIsCriminalTo(theft.npc));
 }
@@ -324,7 +324,7 @@ SCENARIO("Confiscation runs once on the chooser's game with its own stolen-item 
 {
     Party party(2, SmokeWorld);
     party.Agree("the payer's copy exists on the host");
-    auto& engine = Party::Engine(party.Host());
+    auto const& engine = Party::Engine(party.Host());
     auto& host = Crime(party.Host());
     uint32_t payer{};
     for (const auto& [id, actor] : engine.Actors)
@@ -355,7 +355,7 @@ SCENARIO("Criminal flags reach the whole party and the host maintains only playe
     party.Until([&] { return Crime(party.Guest()).Gold == host.Gold && Crime(party.Guest(1)).Gold == host.Gold; },
                 "native criminal flags are shared even without a monetary bounty");
     REQUIRE(host.CrimePlayers.size() == 2);
-    for (auto id : host.CrimePlayers)
+    for (const auto id : host.CrimePlayers)
     {
         const auto& actor = Party::Engine(party.Host()).Actors.at(id);
         CHECK(actor.Copy);
@@ -517,7 +517,7 @@ struct Pickpocket
         party.Until([&] { return guest.CopiesOf(kNpcBase).size() == 1 && guest.CountOf(Copy(), kSword) == 2; },
                     "the guest's copy of the NPC carries its two swords");
     }
-    uint32_t Copy() const { return guest.CopiesOf(kNpcBase).empty() ? 0 : guest.CopiesOf(kNpcBase)[0]; }
+    [[nodiscard]] uint32_t Copy() const { return guest.CopiesOf(kNpcBase).empty() ? 0 : guest.CopiesOf(kNpcBase)[0]; }
     void Try(bool aCaught)
     {
         party.As(party.Guest(), [&] { guest.Pickpockets(Copy(), kSword, aCaught); });

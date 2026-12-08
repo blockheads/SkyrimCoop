@@ -83,7 +83,8 @@ std::vector<TrafficRow> Traffic(const std::vector<MessageEntry>& acEntries, int6
         it->second.Bytes += cEntry.Size;
     }
     std::vector<TrafficRow> result;
-    for (const auto& [_, cRow] : rows)
+    result.reserve(rows.size());
+for (const auto& [_, cRow] : rows)
         result.push_back(cRow);
     std::sort(result.begin(), result.end(), [](const TrafficRow& a, const TrafficRow& b) { return a.Bytes > b.Bytes; });
     return result;

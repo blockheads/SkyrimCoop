@@ -13,7 +13,7 @@ void WriteValue(Wire::Buffer::Writer& aWriter, const ScriptValue& acValue) noexc
                    [&aWriter](int32_t aValue) { Serialization::WriteVarInt(aWriter, static_cast<uint32_t>(aValue)); },
                    [&aWriter](float aValue) { Serialization::WriteFloat(aWriter, aValue); },
                    [&aWriter](bool aValue) { Serialization::WriteBool(aWriter, aValue); },
-                   [&aWriter](const std::string& acValue) { Serialization::WriteString(aWriter, acValue); },
+                   [&aWriter](const std::string& acText) { Serialization::WriteString(aWriter, acText); },
                    [&aWriter](const ScriptForm& acForm) {
                        Serialization::WriteVarInt(aWriter, acForm.SessionId);
                        Wire::Write(aWriter, acForm.Form);

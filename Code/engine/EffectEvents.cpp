@@ -11,6 +11,7 @@
 
 #include <atomic>
 #include <HookSwitch.h>
+#include <Functions/Magic.h>
 
 // The rules' bits are the engine's (EffectSetting's flags).
 static_assert(HitVisualsRules::kPersist == EffectSetting::kFXPersist && HitVisualsRules::kNoHit == EffectSetting::kNoHitEffect);
@@ -41,7 +42,7 @@ uint32_t FlashEffectOf(const ActiveEffect* apEffect) noexcept
 
 // The holder's held list changes; its visuals play on GetVisualsTarget's actor (a reanimate's corpse), set by
 // StartHitEffects only when it draws them: a flash goes only there.
-void Raise(ActiveEffect* apEffect, bool aStarted) noexcept
+void Raise(const ActiveEffect* apEffect, bool aStarted) noexcept
 {
     const Actor* pHolder = apEffect->pTarget ? apEffect->pTarget->GetTargetAsActor() : nullptr;
     const uint32_t cHolder = pHolder ? pHolder->formID : 0;
@@ -59,9 +60,9 @@ void RecordVisuals(const ActiveEffect* apEffect) noexcept
         DrawnEffects::Record(apEffect->VisualsController(), cId);
 }
 
-Hooks::Trampoline<void(ActiveEffect*)> RealStartHitEffects;
-Hooks::Trampoline<void(ActiveEffect*)> RealStopHitEffects;
-Hooks::Trampoline<void(ActiveEffect*)> RealApplyVisuals; // its caller (task case 17) reads no result
+Hooks::TrampolineOf<34094> RealStartHitEffects;
+Hooks::TrampolineOf<34050> RealStopHitEffects;
+Hooks::TrampolineOf<34065> RealApplyVisuals; // its caller (task case 17) reads no result
 
 // 34094 (ours: ActiveEffect::StartHitEffects), from ActiveEffect::Update when the effect starts, again too when its
 // conditions hold again: starts the hit visuals, or queues ApplyVisuals (34065) for the main thread.
@@ -92,7 +93,7 @@ void HookStopHitEffects(ActiveEffect* apEffect)
 }
 
 Hooks::Initializer s_effectHooks(
-    []()
+    []
     {
         const HookGate cGate(__FILE__);
         HOOK_ID(34094, RealStartHitEffects, HookStartHitEffects);

@@ -3,7 +3,7 @@
 struct CombatComponent
 {
     CombatComponent() = delete;
-    CombatComponent(uint32_t aTargetFormId)
+    explicit CombatComponent(uint32_t aTargetFormId)
         : TargetFormId(aTargetFormId)
     {
     }

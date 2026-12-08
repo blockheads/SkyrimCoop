@@ -3,7 +3,7 @@
 
 bool SkyrimBridge::IsWeaponDrawn(uint32_t aFormId) const noexcept
 {
-    if (Actor* pActor = GetActor(aFormId))
+    if (const Actor* pActor = GetActor(aFormId))
         return pActor->actorState.IsWeaponDrawn();
     return false;
 }
@@ -11,7 +11,7 @@ bool SkyrimBridge::IsWeaponDrawn(uint32_t aFormId) const noexcept
 uint32_t SkyrimBridge::GetEquippedWeaponFormId(uint32_t aActorFormId, uint32_t aSlot) const noexcept
 {
     // What the actor's hands hold: AIProcess::equippedObjects [0 left, 1 right] (CommonLibSSE).
-    Actor* pActor = GetActor(aActorFormId);
+    const Actor* pActor = GetActor(aActorFormId);
     if (!pActor || !pActor->currentProcess || aSlot > 1)
         return 0;
     const TESForm* pObject = pActor->currentProcess->equippedObject[aSlot];
@@ -35,7 +35,7 @@ void SkyrimBridge::ShowActorWeaponDrawn(const CopyActor& acCopy, bool aDrawn) no
 
 WeaponState SkyrimBridge::GetWeaponState(uint32_t aFormId) const noexcept
 {
-    Actor* pActor = GetActor(aFormId);
+    const Actor* pActor = GetActor(aFormId);
     if (!pActor)
         return WeaponState::Sheathed;
     return static_cast<WeaponState>(pActor->actorState.GetWeaponState());

@@ -21,6 +21,7 @@ struct HostStory
 
     HostStory(HostRouter& aRouter, const HostPlayers& acPlayers, const HostCharacters& acCharacters, const HostStoryGame& acGame) noexcept;
 
+    ~HostStory() noexcept = default;
     NO_COPY_MOVE(HostStory);
 
 private:

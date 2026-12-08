@@ -36,7 +36,7 @@ RequestInventoryChanges Gold(uint32_t aCharacter, int32_t aCount)
 }
 
 // What each game was told to add, in order.
-std::vector<int32_t> Added(Session& aSession, ConnectionId_t aGame)
+std::vector<int32_t> Added(Session const& aSession, ConnectionId_t aGame)
 {
     std::vector<int32_t> added;
     for (const auto* cpSent : aSession.SentTo<NotifyPartyGold>(aGame))

@@ -31,7 +31,7 @@ private:
     void OnTimeSettings(const NotifyTimeSettings& acMessage) noexcept;
     void OnWaitState(const NotifyWaitState& acMessage) noexcept;
     // The hour shown while fading from the game's own to the host's.
-    float FadedHour() const noexcept;
+    [[nodiscard]] float FadedHour() const noexcept;
 
     static bool s_hostClock;
 

@@ -16,6 +16,7 @@ struct HostCombat
 
     // Registers its rules with aRouter.
     HostCombat(HostRouter& aRouter, const HostPlayers& acPlayers, const HostCharacters& acCharacters, const HostCombatGame& acGame) noexcept;
+    ~HostCombat() noexcept = default;
     NO_COPY_MOVE(HostCombat);
 
   private:

@@ -20,5 +20,5 @@ struct RayHit
 // No value when the physics world or pick is unavailable. Passes through the player's own collision.
 std::optional<RayHit> CastRay(const float acFrom[3], const float acTo[3], uint32_t aLayer = 30, uint32_t aThrough = 0,
                             TESObjectCELL* apCell = nullptr) noexcept;
-bool HasClearPath(Actor* apFrom, Actor* apTo) noexcept;
+bool HasClearPath(const Actor* apFrom, const Actor* apTo) noexcept;
 } // namespace GameRaycast

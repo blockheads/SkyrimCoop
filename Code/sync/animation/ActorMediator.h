@@ -4,7 +4,7 @@ struct TESActionData;
 
 struct ActorMediator
 {
-    virtual ~ActorMediator(){};
+    virtual ~ActorMediator()= default;
 
     static ActorMediator* Get() noexcept;
 

@@ -11,12 +11,13 @@
 #include <Forms/TESForm.h>
 #include <memory>
 #include <utility>
+#include <Functions/Actor.h>
+#include <Functions/Core.h>
+#include <Functions/Havok.h>
+#include <Functions/Misc.h>
 
 namespace
 {
-using TReleaseSet = void(AnimationClipSet*, bool);
-using TAssignCallback = void*(void**, void*);
-
 // A copy's movement idle sets (kind 47): its owner's selector holds its own; a copy runs no movement AI.
 struct MovementSet
 {
@@ -33,7 +34,7 @@ HeldClipLoads<MovementSet, HeldLock> s_movement;
 
 void Release(AnimationClipSet& aSet)
 {
-    POINTER_SKYRIMSE(TReleaseSet, ReleaseSet, 38275);
+    ENGINE_FUNCTION(ReleaseSet, 38275);
     if (aSet.size)
         ReleaseSet(&aSet, true);
 }
@@ -41,9 +42,11 @@ void Release(AnimationClipSet& aSet)
 // A load's callback reference, by its count (39731): the queue keeps only the pointer (63968 +0x40).
 void ReleaseCallback(void* apCallback)
 {
-    POINTER_SKYRIMSE(TAssignCallback, AssignCallback, 39731);
+    ENGINE_FUNCTION(AssignCallback, 39731);
     AssignCallback(&apCallback, nullptr);
 }
+
+} // namespace
 
 // IAnimationSetCallbackFunctor: the engine holds it by its count and calls Loaded on the loader's side.
 struct ClipsLoaded
@@ -66,6 +69,8 @@ struct ClipsLoaded
     NextClipLoad m_next; // an instant set's: asked for while this load is queued, under the process's animationLock
 };
 
+namespace
+{
 // The instant set's callback while its load may be queued (+0x80 set): ours clears +0x80 as it reports, the engine's
 // InstantInteractionCallback (39689) leaves it to 39798. Null: the slot is free to replace.
 struct InstantSlot
@@ -83,11 +88,12 @@ InstantSlot Instant(const MiddleProcess& acMiddle) noexcept
     return {cOurs ? pCallback : nullptr, true};
 }
 
+} // namespace
+
 void ClipsLoaded::Loaded(uint32_t aKind, AnimationClipSet* apSet)
 {
-    using TKeepSet = void(AIProcess*, uint32_t, AnimationClipSet*);
-    POINTER_SKYRIMSE(TKeepSet, KeepSet, 40055);
-    POINTER_SKYRIMSE(TReleaseSet, ReleaseSet, 38275);
+    ENGINE_FUNCTION(KeepSet, 40055);
+    ENGINE_FUNCTION(ReleaseSet, 38275);
 
     if (aKind == ActionClips::kMovement)
     {
@@ -113,25 +119,25 @@ void ClipsLoaded::Loaded(uint32_t aKind, AnimationClipSet* apSet)
     m_done->store(true, std::memory_order_release);
     // A later idle's request waited for this load: made between frames (no load is made under 63997's locks).
     if (cNext)
-        MainLoopTasks::Queue([cFormId = m_formId, cNext = *cNext] {
+        MainLoopTasks::Queue([cFormId = m_formId, cWaiting = *cNext] {
             auto* pActor = Cast<Actor>(TESForm::GetById(cFormId));
-            if (!pActor || !ActionClips::Request(*pActor, cNext.first.c_str(), ActionClips::kInstant, cNext.second))
-                cNext.second->store(true, std::memory_order_release);
+            if (!pActor || !ActionClips::Request(*pActor, cWaiting.first.c_str(), ActionClips::kInstant, cWaiting.second))
+                cWaiting.second->store(true, std::memory_order_release);
         });
 }
+
+namespace
+{
 } // namespace
 
 namespace ActionClips
 {
 std::shared_ptr<std::atomic<bool>> Request(Actor& aActor, const char* acEvent, Set aSet, std::shared_ptr<std::atomic<bool>> aDone) noexcept
 {
-    using TCancel = void(AIProcess*);
-    using TAssign = void*(void**, ClipsLoaded*);
-    using TLoad = void*(BSFixedString*, Actor*, uint32_t, uint32_t, ClipsLoaded*, BSRecursiveLock*, bool);
-    POINTER_SKYRIMSE(TCancel, CancelLoad, 39258);
-    POINTER_SKYRIMSE(TAssign, AssignHighCallback, 39732);
-    POINTER_SKYRIMSE(TAssign, AssignMiddleCallback, 39731);
-    POINTER_SKYRIMSE(TLoad, LoadEventClips, 43621);
+    ENGINE_FUNCTION(CancelLoad, 39258);
+    ENGINE_FUNCTION(AssignHighCallback, 39732);
+    ENGINE_FUNCTION(AssignMiddleCallback, 39731);
+    ENGINE_FUNCTION(LoadEventClips, 43621);
 
     AIProcess* pProcess = aActor.currentProcess;
     if (!pProcess || !pProcess->middleProcess || !pProcess->highProcess || !pProcess->middleProcess->animationSets || !acEvent || !*acEvent)
@@ -162,7 +168,7 @@ std::shared_ptr<std::atomic<bool>> Request(Actor& aActor, const char* acEvent, S
     }
     else
     {
-        BSScopedLock<BSRecursiveLock> _{pMiddle->animationLock};
+        const BSScopedLock<BSRecursiveLock> _{pMiddle->animationLock};
         // Its slot is not replaced while its load is queued, as 39291 never does: the queue holds no reference.
         if (const auto cSlot = aSet == kInstant ? Instant(*pMiddle) : InstantSlot{}; cSlot.Busy)
         {

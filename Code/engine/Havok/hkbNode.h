@@ -1,5 +1,6 @@
 #pragma once
 
+#include <NoCopyMove.h>
 #include <animation/PoseMatch.h>
 #include <Havok/hkbVariableInfo.h>
 
@@ -50,8 +51,8 @@ struct hkReferencedObject
 {
     virtual ~hkReferencedObject(); // 00, deleting: Havok's own allocator frees it
 
-    uint16_t memSizeAndFlags; // 08
-    int16_t referenceCount;   // 0A
+    uint16_t memSizeAndFlags{}; // 08
+    int16_t referenceCount{};   // 0A
 };
 
 template <class T> struct hkArrayView
@@ -79,7 +80,8 @@ struct hkPointerMapView
     {
         if (hashMod <= 0 || !elements)
             return 0;
-        for (uint32_t i = hashMod & (uint32_t(aKey >> 4) * 0x9E3779B1u);; i = hashMod & (i + 1))
+        const auto cMod = static_cast<uint32_t>(hashMod);
+        for (uint32_t i = cMod & (uint32_t(aKey >> 4) * 0x9E3779B1u);; i = cMod & (i + 1))
         {
             if (elements[i].key == ~uintptr_t(0))
                 return 0;
@@ -137,7 +139,7 @@ static_assert(sizeof(hkbVariableBindingSet) == 0x28);
 struct hkbNode
 {
     virtual ~hkbNode();
-    virtual const hkClass* GetClassType() const;
+    [[nodiscard]] virtual const hkClass* GetClassType() const;
     virtual void sub_02();
     virtual void sub_03();
     virtual void Activate(const struct hkEventContext& acContext);   // 04 (CommonLibSSE-NG)
@@ -157,7 +159,7 @@ struct hkbNode
     virtual void SetInternalState(const struct hkReferencedObject& acState);  // 10
     virtual void sub_11(); // setInternalStateUser
     virtual void sub_12();
-    virtual bool IsTransitionEffect() const; // 13: getInternalState (58372) leaves them to their machine's (59489)
+    [[nodiscard]] virtual bool IsTransitionEffect() const; // 13: getInternalState (58372) leaves them to their machine's (59489)
 
     uint64_t refCount;
     hkbVariableBindingSet* bindings; // 10
@@ -452,8 +454,7 @@ struct hkbNodeIterator
 
     hkbNodeIterator(uint32_t aFlags, hkbNode* apRoot) noexcept;
     ~hkbNodeIterator() noexcept;
-    hkbNodeIterator(const hkbNodeIterator&) = delete;
-    hkbNodeIterator& operator=(const hkbNodeIterator&) = delete;
+    NO_COPY_MOVE(hkbNodeIterator);
 
     hkbNode* Next() noexcept;
 

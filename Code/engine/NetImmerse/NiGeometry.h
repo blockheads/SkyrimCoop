@@ -6,7 +6,7 @@
 
 struct NiGeometry : NiAVObject
 {
-    virtual ~NiGeometry();
+    ~NiGeometry() override;
 
     NiPointer<NiProperty> unkProperty1;
     NiPointer<NiProperty> unkProperty2;

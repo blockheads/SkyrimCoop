@@ -59,19 +59,19 @@ private:
     World& m_world;
     DialogueService& m_dialogue;
 
-    std::atomic<uint32_t> m_greeter{}; // the NPC force-greeting the player, until it opens
+    std::atomic<uint32_t> m_greeter; // the NPC force-greeting the player, until it opens
     // The character of the last picker in the latest conversation, and the NPC (read on any thread).
-    std::atomic<uint32_t> m_picker{};
-    std::atomic<uint32_t> m_pickerSpeaker{};
+    std::atomic<uint32_t> m_picker;
+    std::atomic<uint32_t> m_pickerSpeaker;
     // The character the NPC talks to (0: this game's player), and the NPC (read on any thread).
-    std::atomic<uint32_t> m_talker{};
-    std::atomic<uint32_t> m_talkerSpeaker{};
+    std::atomic<uint32_t> m_talker;
+    std::atomic<uint32_t> m_talkerSpeaker;
     bool m_menuAsked{}; // the menu asked for on the conversation under way, not open yet
     uint32_t m_speaker{};
     // Picked: the next list the engine builds, once the NPC has answered, is the next step's.
     bool m_awaitingList{};
     // The engine showed a list (52857) since the start or the last pick (any thread).
-    std::atomic<bool> m_engineShowed{};
+    std::atomic<bool> m_engineShowed;
 
     // The engine's last build as sent: its own list and each player's.
     DialogueOptionsRequest m_built;

@@ -8,6 +8,7 @@
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <utility>
 
 // GuestScripts' bookkeeping with no engine: which player each queued call, stack, timer and delayed native runs for,
 // and the rules that give a call its cause (docs/design/cutscenes.md, "Whose moment"). Checked by UnitTests on
@@ -90,7 +91,7 @@ class Tags
     struct TimerCause
     {
         Cause For;
-        bool Repeats;
+        bool Repeats{};
     };
 
     std::mutex m_lock;
@@ -136,8 +137,8 @@ template <class TGuestArgument, class TPlayerArgument>
         return {kThisPlayer, true};
     Cause cause{acCall.Native.Player, acCall.Native.Player && acCall.Native.Story, false, acCall.Native.Startup};
     if (!cause.Player)
-        cause.Player = aGuestArgument();
-    if (!cause.Player && !acCall.NativeDepth && acCall.InSession && aPlayerArgument())
+        cause.Player = std::forward<TGuestArgument>(aGuestArgument)();
+    if (!cause.Player && !acCall.NativeDepth && acCall.InSession && std::forward<TPlayerArgument>(aPlayerArgument)())
         cause.Player = kThisPlayer;
     if (cause.Player && IsWorldDeath(acCall))
         cause.Story = true;

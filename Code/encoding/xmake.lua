@@ -6,6 +6,7 @@ target(name)
     add_headerfiles("**.h", {prefixdir = "Encoding"})
     add_files("**.cpp")
     set_pcxxheader("EncodingPch.h")
+    add_rules("coop.strict", "coop.strict.safe")
 
     if is_plat("linux") then
         add_cxxflags("-fPIC")

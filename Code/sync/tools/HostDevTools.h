@@ -21,6 +21,7 @@ struct HostDevTools
 
     HostDevTools(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& acPlayers, const HostCharacters& acCharacters,
                  const HostDevToolsGame& acGame, HostLeash& aLeash) noexcept;
+    ~HostDevTools() noexcept = default;
     NO_COPY_MOVE(HostDevTools);
 
   private:

@@ -85,7 +85,7 @@ inline AuthenticationRequest JoinRequest(const char* acpName, uint16_t aLevel = 
 
 struct Sent
 {
-    ConnectionId_t To;
+    ConnectionId_t To{};
     std::unique_ptr<NotifyMessage> Message;
 };
 
@@ -152,8 +152,10 @@ struct Session
         m_games.erase(aPlayer);
         m_network.CloseRoute(aPlayer);
     }
+    // The host's frame tick: the game's clock never runs backwards.
     void Frame(uint64_t aTick)
     {
+        REQUIRE(aTick >= m_lastTick);
         m_authority.Update(aTick, static_cast<double>(aTick - std::exchange(m_lastTick, aTick)) / 1000.0);
     }
     // The host's game shows a character change location (its engine's TESActorLocationChangeEvent).
@@ -168,11 +170,11 @@ struct Session
     {
         // A game's first message connects it; the first game is the host's own.
         if (m_games.insert(aFrom).second)
-            m_network.OpenRoute(aFrom, [this, aFrom](const void* apData, uint32_t aSize) { Capture(aFrom, apData, aSize); });
+            m_network.OpenRoute(aFrom, [this, aFrom](std::span<const uint8_t> aBytes) { Capture(aFrom, aBytes); });
         Buffer buffer(1 << 16);
         Buffer::Writer writer(&buffer);
         acMessage.Serialize(writer);
-        m_network.Receive(buffer.GetWriteData(), static_cast<uint32_t>(writer.Size()), aFrom);
+        m_network.Receive(buffer.First(writer.Size()), aFrom);
     }
 
     template <class T> std::vector<const T*> SentTo(ConnectionId_t aTo) const
@@ -260,9 +262,9 @@ struct Session
     std::vector<PlayerRecord> Stored;
 
 private:
-    void Capture(ConnectionId_t aTo, const void* apData, uint32_t aSize)
+    void Capture(ConnectionId_t aTo, std::span<const uint8_t> aBytes)
     {
-        Buffer::Reader reader(std::span(static_cast<const uint8_t*>(apData), aSize));
+        Buffer::Reader reader(aBytes);
         if (auto pMessage = NotifyMessageFactory{}.Extract(reader))
             Outbox.push_back({aTo, std::move(pMessage)});
     }
@@ -301,7 +303,7 @@ private:
         };
         game.ReadFollowers = [this] { return Followers; };
         game.TakeFollowerOrders = [this] { return std::exchange(FollowerOrders, {}); };
-        game.FollowerAnchors = [this]() -> Followers::Anchors& { return FollowerBindings; };
+        game.FollowerAnchors = [this] -> Followers::Anchors& { return FollowerBindings; };
         game.SetFollowerTargets = [this](const auto& acTargets) { FollowerTargets = acTargets; };
         game.OwnSpawns = [this](uint32_t aExcludedSessionId) {
             std::vector<NotifyCharacterSpawn> spawns;
@@ -346,7 +348,7 @@ private:
         game.ReadTime = [this] { return HostClock; };
         game.SetHour = [this](float aHours) { HostClock.Time = aHours; };
         game.AdvanceTime = [this](float aHours) { HostClock.Time += aHours; };
-        game.ReadWeather = [this]() -> std::optional<HostSky> {
+        game.ReadWeather = [this] -> std::optional<HostSky> {
             if (!Weather)
                 return std::nullopt;
             return HostSky{.Weather = *Weather, .Forced = WeatherForced, .Region = WeatherRegion};

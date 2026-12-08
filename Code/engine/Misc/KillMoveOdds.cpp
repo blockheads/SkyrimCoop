@@ -11,6 +11,8 @@
 #include <mutex>
 #include <random>
 #include <HookSwitch.h>
+#include <Functions/Actor.h>
+#include <Functions/Core.h>
 
 namespace
 {
@@ -28,7 +30,7 @@ uint32_t Roll(const void* apAttacker, const void* apTarget) noexcept
     static std::mutex s_lock;
     static std::mt19937 s_random{std::random_device{}()};
     static DevCommands::KillMoveRolls s_rolls;
-    const std::scoped_lock cLock(s_lock);
+    std::scoped_lock cLock(s_lock);
     const auto cNowMs = static_cast<uint64_t>(
         std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
             .count());
@@ -43,12 +45,10 @@ bool Killable(void* apSubject, void* apTarget) noexcept
 {
     auto* pAttacker = Cast<Actor>(static_cast<TESForm*>(apSubject));
     auto* pVictim = Cast<Actor>(static_cast<TESForm*>(apTarget));
-    using TIsDead = bool(Actor*, bool);
-    POINTER_SKYRIMSE(TIsDead, s_isDead, 37483);
+    ENGINE_FUNCTION(s_isDead, 37483);
     if (!pAttacker || !pVictim || s_isDead.Get()(pVictim, false))
         return false;
-    using TProcessGate = bool(AIProcess*);
-    POINTER_SKYRIMSE(TProcessGate, s_combatGate, 39996);
+    ENGINE_FUNCTION(s_combatGate, 39996);
     if (!pVictim->CanBeKilledBy(pAttacker))
         return false;
     AIProcess* pProcess = pAttacker->currentProcess;
@@ -58,8 +58,8 @@ bool Killable(void* apSubject, void* apTarget) noexcept
 // Condition functions: (subject, param1, param2, result); an empty reference param1 is the check's target
 // (TESConditionItem::IsTrue 29924). ShouldAttackKill 21744: param1 the target, 1.0 when
 // Actor::WouldAttackKill (38559); IsLastHostileActor 21743: 1.0 when no other hostile is near (ProcessLists).
-Hooks::Trampoline<bool(void* apSubject, void* apParam1, void* apParam2, double* apResult)> RealShouldAttackKill;
-Hooks::Trampoline<bool(void* apSubject, void* apParam1, void* apParam2, double* apResult)> RealIsLastHostileActor;
+Hooks::TrampolineOf<21744> RealShouldAttackKill;
+Hooks::TrampolineOf<21743> RealIsLastHostileActor;
 
 bool HookShouldAttackKill(void* apSubject, void* apParam1, void* apParam2, double* apResult)
 {
@@ -80,7 +80,7 @@ bool HookIsLastHostileActor(void* apSubject, void* apParam1, void* apParam2, dou
     return cOk;
 }
 
-Hooks::Initializer s_killMoveOddsHooks([]() {
+Hooks::Initializer s_killMoveOddsHooks([] {
     const HookGate cGate(__FILE__);
     HOOK_ID(21744, RealShouldAttackKill, HookShouldAttackKill);
     HOOK_ID(21743, RealIsLastHostileActor, HookIsLastHostileActor);

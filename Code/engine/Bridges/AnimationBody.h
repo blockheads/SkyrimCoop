@@ -16,22 +16,22 @@ struct AnimationBody final : IAnimationBody
     // (docs/re/systems/kill-moves.md, "Yielding").
     static void YieldPair(World& aWorld, Actor* apCopy, Actor* apOwn) noexcept;
 
-    bool Exists(uint32_t aFormId) const noexcept override;
-    bool IsDead(uint32_t aFormId) const noexcept override;
-    bool IsCopy(uint32_t aFormId) const noexcept override;
-    bool IsPlayer(uint32_t aFormId) const noexcept override;
-    bool IsMount(uint32_t aFormId) const noexcept override;
-    bool InKillMove(uint32_t aFormId) const noexcept override;
-    bool InPairClip(uint32_t aFormId) const noexcept override;
-    bool GraphReady(uint32_t aFormId) const noexcept override;
-    uint8_t KnockState(uint32_t aFormId) const noexcept override;
-    State StateOf(uint32_t aFormId) const noexcept override;
-    float Direction(uint32_t aFormId) const noexcept override;
-    Action KindOf(uint32_t aActionId) const noexcept override;
+    [[nodiscard]] bool Exists(uint32_t aFormId) const noexcept override;
+    [[nodiscard]] bool IsDead(uint32_t aFormId) const noexcept override;
+    [[nodiscard]] bool IsCopy(uint32_t aFormId) const noexcept override;
+    [[nodiscard]] bool IsPlayer(uint32_t aFormId) const noexcept override;
+    [[nodiscard]] bool IsMount(uint32_t aFormId) const noexcept override;
+    [[nodiscard]] bool InKillMove(uint32_t aFormId) const noexcept override;
+    [[nodiscard]] bool InPairClip(uint32_t aFormId) const noexcept override;
+    [[nodiscard]] bool GraphReady(uint32_t aFormId) const noexcept override;
+    [[nodiscard]] uint8_t KnockState(uint32_t aFormId) const noexcept override;
+    [[nodiscard]] State StateOf(uint32_t aFormId) const noexcept override;
+    [[nodiscard]] float Direction(uint32_t aFormId) const noexcept override;
+    [[nodiscard]] Action KindOf(uint32_t aActionId) const noexcept override;
     AnimationReplayStep& Step(const CopyActor& acCopy) noexcept override;
     uint8_t& PairStops(const CopyActor& acCopy) noexcept override;
-    uint32_t ClashPartner(uint32_t aFormId) const noexcept override;
-    uint64_t PoseHeldUntil(uint32_t aFormId) const noexcept override;
+    [[nodiscard]] uint32_t ClashPartner(uint32_t aFormId) const noexcept override;
+    [[nodiscard]] uint64_t PoseHeldUntil(uint32_t aFormId) const noexcept override;
     void DriveGraph(const CopyActor& acCopy) noexcept override;
     void SetState(const CopyActor& acCopy, State aState) noexcept override;
     void SetLatestAnimation(const CopyActor& acCopy, const ActionEvent& acAction) noexcept override;

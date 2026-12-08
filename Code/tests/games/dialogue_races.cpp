@@ -235,7 +235,7 @@ void Settle(Party& aParty, double aMs = 300)
 
 // Every game's player talks to the NPC (the first guest first, the host's game in the background), each menu on the
 // party's list of four. Returns the host's NPC.
-uint32_t EveryoneTalks(Party& aParty, std::vector<World*> aOrder)
+uint32_t EveryoneTalks(Party& aParty, const std::vector<World*>& aOrder)
 {
     std::vector<World*> games{&aParty.Host()};
     for (size_t i = 0; i + 1 < aParty.GameCount(); ++i)
@@ -276,7 +276,8 @@ SCENARIO("Highlights moved on two games at once end on the same option on every 
         order.push_back(&party.Guest(1));
     EveryoneTalks(party, order);
     std::vector<FakeDialogue*> talks;
-    for (World* pGame : order)
+    talks.reserve(order.size());
+for (World* pGame : order)
         talks.push_back(&Talk(*pGame));
 
     // In one frame, before any game hears of another's move.

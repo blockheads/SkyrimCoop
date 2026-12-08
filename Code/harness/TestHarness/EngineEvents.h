@@ -15,7 +15,7 @@ struct EngineEvents
     // Lets go of the event sources (before this DLL goes).
     void Stop() noexcept;
     // The events numbered aSince and later, and the next number.
-    nlohmann::json Since(uint64_t aSince) const;
+    [[nodiscard]] nlohmann::json Since(uint64_t aSince) const;
 
 private:
     bool m_listening = false;

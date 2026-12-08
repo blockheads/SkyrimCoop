@@ -4,24 +4,21 @@
 #include <Hooks/Initializer.h>
 #include <VersionDb.h>
 #include <HookSwitch.h>
+#include <Functions/References.h>
+#include <Functions/World.h>
 
 
-static Hooks::Trampoline<void(Sky*, TESWeather* apWeather, bool abOverride, bool abAccelerate)> RealSetWeather;
-static Hooks::Trampoline<void(Sky*, TESWeather* apWeather, bool abOverride)> RealForceWeather;
+namespace
+{
+Hooks::TrampolineOf<26241> RealSetWeather;
+Hooks::TrampolineOf<26243> RealForceWeather;
+} // namespace
 
 Sky* Sky::Get() noexcept
 {
-    using SkyGet = Sky*();
-
-    POINTER_SKYRIMSE(SkyGet, skyGet, 13878);
+    ENGINE_FUNCTION(skyGet, 13878);
 
     return skyGet.Get()();
-}
-
-void Sky::SetWeather(TESWeather* apWeather) noexcept
-{
-    // TODO: verify the use of these bools
-    RealSetWeather(this, apWeather, true, true);
 }
 
 void Sky::FadeTo(TESWeather* apWeather, bool aOverride) noexcept
@@ -29,26 +26,11 @@ void Sky::FadeTo(TESWeather* apWeather, bool aOverride) noexcept
     RealSetWeather(this, apWeather, aOverride, false);
 }
 
-void Sky::ForceWeather(TESWeather* apWeather) noexcept
-{
-    // TODO: verify the use of abOverride
-    RealForceWeather(this, apWeather, true);
-}
-
 void Sky::ReleaseWeatherOverride() noexcept
 {
-    using TReleaseWeatherOverride = void(Sky*);
-    POINTER_SKYRIMSE(TReleaseWeatherOverride, releaseWeatherOverride, 26244);
+    ENGINE_FUNCTION(releaseWeatherOverride, 26244);
 
     releaseWeatherOverride(this);
-}
-
-void Sky::ResetWeather() noexcept
-{
-    using TResetWeather = void(Sky*);
-    POINTER_SKYRIMSE(TResetWeather, resetWeather, 26242);
-
-    resetWeather(this);
 }
 
 TESWeather* Sky::GetWeather() const noexcept
@@ -56,12 +38,15 @@ TESWeather* Sky::GetWeather() const noexcept
     return pCurrentWeather;
 }
 
+namespace
+{
 // The player's weather region, picked on each cell event (PlayerRegionState::Handle 41264).
 struct PlayerRegionState
 {
     uint8_t unk0[0x48];
     TESRegion* pLastKnownWeatherRegion; // 48
 };
+} // namespace
 static_assert(offsetof(PlayerRegionState, pLastKnownWeatherRegion) == 0x48);
 
 TESRegion* Sky::PlayerWeatherRegion() noexcept
@@ -69,8 +54,7 @@ TESRegion* Sky::PlayerWeatherRegion() noexcept
     // An interior without a sky region falls back to the player's, as 26231 does.
     if (const TES* pTes = TES::Get(); pTes && pTes->interiorCell)
     {
-        using TGetSkyRegion = TESRegion*(TESObjectCELL*);
-        POINTER_SKYRIMSE(TGetSkyRegion, getSkyRegion, 19007);
+        ENGINE_FUNCTION(getSkyRegion, 19007);
         if (TESRegion* pRegion = getSkyRegion(pTes->interiorCell))
             return pRegion;
     }
@@ -81,18 +65,18 @@ TESRegion* Sky::PlayerWeatherRegion() noexcept
 
 bool TESRegion::HasWeather(const TESWeather* apWeather) const noexcept
 {
-    using THasWeather = bool(const TESRegion*, const TESWeather*);
-    POINTER_SKYRIMSE(THasWeather, hasWeather, 16450);
+    ENGINE_FUNCTION(hasWeather, 16450);
     return hasWeather(this, apWeather);
 }
 
 void TESRegion::SetCurrentWeather(TESWeather* apShown) noexcept
 {
-    using TSetCurrentWeather = void(TESRegion*, TESWeather*);
-    POINTER_SKYRIMSE(TSetCurrentWeather, setCurrentWeather, 16448);
+    ENGINE_FUNCTION(setCurrentWeather, 16448);
     setCurrentWeather(this, apShown);
 }
 
+namespace
+{
 void HookSetWeather(Sky* apThis, TESWeather* apWeather, bool abOverride, bool abAccelerate)
 {
     if (!abOverride)
@@ -107,7 +91,7 @@ void HookForceWeather(Sky* apThis, TESWeather* apWeather, bool abOverride)
     RealForceWeather(apThis, apWeather, abOverride);
 }
 
-static Hooks::Trampoline<void(Sky*)> RealUpdateWeather;
+Hooks::TrampolineOf<26231> RealUpdateWeather;
 
 void HookUpdateWeather(Sky* apThis)
 {
@@ -120,11 +104,12 @@ void HookUpdateWeather(Sky* apThis)
         Sky::s_pSetWeather = nullptr;
 }
 
-static Hooks::Initializer s_skyHooks(
-    []()
+Hooks::Initializer s_skyHooks(
+    []
     {
         const HookGate cGate(__FILE__);
         HOOK_ID(26241, RealSetWeather, HookSetWeather);
         HOOK_ID(26243, RealForceWeather, HookForceWeather);
         HOOK_ID(26231, RealUpdateWeather, HookUpdateWeather);
     });
+} // namespace

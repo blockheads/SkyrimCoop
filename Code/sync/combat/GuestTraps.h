@@ -15,6 +15,7 @@ struct World;
 struct GuestTraps
 {
     GuestTraps(World& aWorld, entt::dispatcher& aDispatcher) noexcept;
+    ~GuestTraps() noexcept = default;
     NO_COPY_MOVE(GuestTraps);
 
   private:

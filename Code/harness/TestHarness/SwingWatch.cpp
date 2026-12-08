@@ -4,6 +4,7 @@
 #include <PlayerCharacter.h>
 
 #include <mutex>
+#include <Functions/Havok.h>
 
 namespace TestHarness::SwingWatch
 {
@@ -14,9 +15,7 @@ Swing s_last;
 
 // hkpAllCdPointCollector LinearCastPhantom (25931), whose only caller is the swing's sweep (38628): the collector's
 // sphere swept from origin along direction.
-using TLinearCast = bool(void* apCollector, void* apWorld, const float* acpOrigin, const float* acpDirection,
-                         float aLength);
-TLinearCast* RealLinearCast = nullptr;
+Hooks::TrampolineOf<25931> RealLinearCast;
 
 bool HookLinearCast(void* apCollector, void* apWorld, const float* acpOrigin, const float* acpDirection, float aLength)
 {
@@ -28,8 +27,11 @@ bool HookLinearCast(void* apCollector, void* apWorld, const float* acpOrigin, co
     GameSwingCast::Cast cast;
     cast.Cast = true;
     cast.Reach = aLength;
-    for (int axis = 0; axis < 3; ++axis)
-        cast.Eye[axis] = acpOrigin[axis], cast.Direction[axis] = acpDirection[axis];
+    for (size_t axis = 0; axis < 3; ++axis)
+    {
+        cast.Eye[axis] = acpOrigin[axis];
+        cast.Direction[axis] = acpDirection[axis];
+    }
     if (cHit)
         cast.Hits = GameSwingCast::HitsOf(apCollector);
     std::scoped_lock _{s_lock};
@@ -41,9 +43,7 @@ bool HookLinearCast(void* apCollector, void* apWorld, const float* acpOrigin, co
 
 void Install() noexcept
 {
-    Hooks::Resolve<25931>(&RealLinearCast);
-    if (!Hooks::FunctionHookManager::GetInstance().AddChained(Hooks::FunctionHook(
-            reinterpret_cast<void**>(&RealLinearCast), reinterpret_cast<void*>(HookLinearCast), "HookLinearCast")))
+    if (!Hooks::Chain<25931>(RealLinearCast, HookLinearCast, "HookLinearCast"))
         spdlog::warn("SwingWatch: could not chain under the swing cast hook: last_swing stays empty");
 }
 

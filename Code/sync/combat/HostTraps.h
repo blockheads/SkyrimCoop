@@ -13,6 +13,7 @@ struct World;
 struct HostTraps
 {
     HostTraps(World& aWorld, entt::dispatcher& aDispatcher) noexcept;
+    ~HostTraps() noexcept = default;
     NO_COPY_MOVE(HostTraps);
 
   private:

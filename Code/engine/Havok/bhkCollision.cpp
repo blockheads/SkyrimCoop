@@ -8,6 +8,8 @@
 
 #include <iterator>
 #include <utility>
+#include <Functions/Core.h>
+#include <Functions/Havok.h>
 
 namespace
 {
@@ -18,19 +20,22 @@ bhkWorld* WorldOf(const hkpRigidBody& acBody) noexcept
     return acBody.world ? acBody.world->userData : nullptr;
 }
 
+} // namespace
+
 // Havok's xyzw, its units: a float[4] each (hkVector4, hkQuaternion), 16-byte aligned.
 struct alignas(16) HavokVector
 {
     float Values[4]{};
 };
 
+namespace
+{
 // 60850 on aBody's island (world write lock held) if every other body is still and none kept awake; each body keeps
 // its fastest speeds, not 60850's HK_REAL_MAX (physics.md, "When an island sleeps").
 bool DeactivateIsland(hkpRigidBody& aBody, const std::function<bool(const bhkWorldObject*)>& acKeepsAwake,
                       const std::function<bool(const bhkWorldObject*)>& acOwnMotion = {}) noexcept
 {
-    using TDeactivate = void(hkpRigidBody*);
-    POINTER_SKYRIMSE(TDeactivate, s_deactivate, 60850);
+    ENGINE_FUNCTION(s_deactivate, 60850);
     const hkpSimulationIsland* pIsland = aBody.simulationIsland;
     if (!pIsland || !pIsland->IsActive())
         return true;
@@ -74,9 +79,8 @@ HavokVector ToHavok(const glm::quat& acRotation) noexcept
 // bhkRigidBody::SetLinearVelocity (78089) and SetAngularVelocity (78090), from the game's units (radians/s either way).
 void SetVelocities(bhkWorldObject& aBody, const glm::vec3& acLinear, const glm::vec3& acAngular) noexcept
 {
-    using TSetVelocity = void(bhkWorldObject*, const HavokVector*);
-    POINTER_SKYRIMSE(TSetVelocity, s_setLinearVelocity, 78089);
-    POINTER_SKYRIMSE(TSetVelocity, s_setAngularVelocity, 78090);
+    ENGINE_FUNCTION(s_setLinearVelocity, 78089);
+    ENGINE_FUNCTION(s_setAngularVelocity, 78090);
     const HavokVector cLinear = ToHavok(acLinear);
     const HavokVector cAngular{{acAngular.x, acAngular.y, acAngular.z, 0.f}};
     s_setLinearVelocity(&aBody, &cLinear);
@@ -88,8 +92,7 @@ bool Keyframe(bhkWorldObject& aBody) noexcept
 {
     if (aBody.referencedObject->motionType == hkpRigidBody::kKeyframed)
         return true;
-    using TSetMotionType = bool(bhkWorldObject*, uint32_t);
-    POINTER_SKYRIMSE(TSetMotionType, s_setMotionType, 78077);
+    ENGINE_FUNCTION(s_setMotionType, 78077);
     s_setMotionType(&aBody, hkpRigidBody::kKeyframed);
     return aBody.referencedObject->motionType == hkpRigidBody::kKeyframed;
 }
@@ -102,20 +105,22 @@ bool SetMotionTypeAsleep(bhkNiCollisionObject& aCollision, hkpRigidBody& aBody, 
 {
     constexpr int cDoNotActivate = 0;
     constexpr int cFilterUpdateFullCheck = 0;
-    using TSetMotionType = void(hkpRigidBody*, uint32_t, int aActivation, int aFilterUpdate, int);
-    POINTER_SKYRIMSE(TSetMotionType, s_setMotionType, 60908);
-    VersionDbPtr<BSSpinLock> motionTypeLock(411545);
+    ENGINE_FUNCTION(s_setMotionType, 60908);
+    const VersionDbPtr<BSSpinLock> motionTypeLock(411545);
     TESObjectREFR* pReference = ReferenceOf(aBody);
-    BSWriteLockGuard worldLock(WorldOf(aBody)->worldLock);
+    const BSWriteLockGuard worldLock(WorldOf(aBody)->worldLock);
     // The callback needs extra data. A cell unload may hold it while waiting for this world: defer, never wait here.
     BSReadWriteLock* pExtra = pReference ? &pReference->extraData.lock : nullptr;
     if (pExtra && !pExtra->TryLockForWrite())
         return false;
     struct UnlockExtra
     {
-        BSReadWriteLock* pLock;
+        explicit UnlockExtra(BSReadWriteLock* apLock) noexcept : pLock(apLock) {}
         ~UnlockExtra() { if (pLock) pLock->UnlockForWrite(); }
-    } extraLock{pExtra};
+        NO_COPY_MOVE(UnlockExtra);
+        BSReadWriteLock* pLock;
+    };
+    const UnlockExtra extraLock{pExtra};
     {
         BSSpinLock& lock = *motionTypeLock.Get();
         lock.Lock(1);
@@ -146,7 +151,7 @@ std::vector<bhkNiCollisionObject*> CollisionObjectsOf(NiAVObject& aRoot) noexcep
         NiAVObject* pObject = queue[i];
         if (bhkNiCollisionObject* pCollision = pObject->collisionObject; pCollision && pCollision->body && Cast<bhkRigidBody>(pCollision->body))
             collisions.push_back(pCollision);
-        if (auto* pNode = Cast<NiNode>(pObject))
+        if (const auto* pNode = Cast<NiNode>(pObject))
             for (uint16_t child = 0; child < pNode->children.length; ++child)
                 if (NiAVObject* pChild = pNode->children.data[child])
                     queue.push_back(pChild);
@@ -157,7 +162,7 @@ std::vector<bhkNiCollisionObject*> CollisionObjectsOf(NiAVObject& aRoot) noexcep
 std::vector<bhkWorldObject*> RigidBodiesOf(NiAVObject& aRoot) noexcept
 {
     std::vector<bhkWorldObject*> bodies;
-    for (bhkNiCollisionObject* pCollision : CollisionObjectsOf(aRoot))
+    for (const bhkNiCollisionObject* pCollision : CollisionObjectsOf(aRoot))
         bodies.push_back(pCollision->body);
     return bodies;
 }
@@ -166,7 +171,7 @@ void FollowBody(bhkNiCollisionObject& aCollision) noexcept
 {
     constexpr size_t cUpdateNodeFromCollision = 0x2B;
     using TUpdate = void(bhkNiCollisionObject*);
-    auto** pVtable = *reinterpret_cast<TUpdate***>(&aCollision);
+    auto* const* pVtable = *reinterpret_cast<TUpdate***>(&aCollision);
     // Without kSetLocal 78382 writes the world transform only, which the node's update below puts back.
     const uint16_t cFlags = aCollision.flags;
     aCollision.flags |= bhkNiCollisionObject::kSetLocal;
@@ -183,7 +188,7 @@ bool ReadBody(const bhkWorldObject& acBody, BodyRead& aRead) noexcept
     bhkWorld* pWorld = pBody ? WorldOf(*pBody) : nullptr;
     if (!pWorld)
         return false;
-    BSReadLockGuard _(pWorld->worldLock);
+    const BSReadLockGuard _(pWorld->worldLock);
     const auto cVector = [](const float(&acValues)[4]) { return glm::vec3(acValues[0], acValues[1], acValues[2]); };
     aRead.Position = cVector(pBody->translation) * cHavokToGame;
     const auto& cRotation = pBody->rotations[1];
@@ -198,11 +203,10 @@ bool ReadBody(const bhkWorldObject& acBody, BodyRead& aRead) noexcept
 bool PlaceBody(bhkWorldObject& aBody, const glm::vec3& acPosition, const glm::quat& acRotation, const glm::vec3& acLinearVelocity,
                const glm::vec3& acAngularVelocity, bool aSimulated) noexcept
 {
-    hkpRigidBody* pBody = aBody.referencedObject;
+    const hkpRigidBody* pBody = aBody.referencedObject;
     if (!pBody || !WorldOf(*pBody) || (!aSimulated && !Keyframe(aBody)))
         return false;
-    using TSetPositionAndRotation = void(bhkWorldObject*, const HavokVector*, const HavokVector*);
-    POINTER_SKYRIMSE(TSetPositionAndRotation, s_setPositionAndRotation, 78082);
+    ENGINE_FUNCTION(s_setPositionAndRotation, 78082);
     const HavokVector cPosition = ToHavok(acPosition);
     const HavokVector cRotation = ToHavok(acRotation);
     s_setPositionAndRotation(&aBody, &cPosition, &cRotation);
@@ -226,22 +230,21 @@ bool SteerKeyframed(bhkWorldObject& aBody, const glm::vec3& acLinearVelocity, co
     return true;
 }
 
-bool SleepBody(bhkWorldObject& aBody, const std::function<bool(const bhkWorldObject*)>& acKeepsAwake,
+bool SleepBody(const bhkWorldObject& aBody, const std::function<bool(const bhkWorldObject*)>& acKeepsAwake,
                const std::function<bool(const bhkWorldObject*)>& acOwnMotion) noexcept
 {
     hkpRigidBody* pBody = aBody.referencedObject;
     bhkWorld* pWorld = pBody ? WorldOf(*pBody) : nullptr;
     if (!pWorld || !pBody->IsDynamic())
         return false;
-    BSWriteLockGuard _(pWorld->worldLock);
+    const BSWriteLockGuard _(pWorld->worldLock);
     return DeactivateIsland(*pBody, acKeepsAwake, acOwnMotion);
 }
 
 float BodyMass(const bhkWorldObject& acBody) noexcept
 {
     // Returns a float in xmm0 (read in IDA: its callers take the low lane).
-    using TMotionMass = float(const void*);
-    POINTER_SKYRIMSE(TMotionMass, s_motionMass, 60959);
+    ENGINE_FUNCTION(s_motionMass, 60959);
     return acBody.referencedObject ? s_motionMass(&acBody.referencedObject->motion) : 0.f;
 }
 
@@ -251,7 +254,7 @@ std::vector<CollisionPartner> CollisionPartnersOf(const bhkWorldObject& acBody) 
     bhkWorld* pWorld = pBody ? WorldOf(*pBody) : nullptr;
     if (!pWorld)
         return {};
-    BSReadLockGuard _(pWorld->worldLock);
+    const BSReadLockGuard _(pWorld->worldLock);
     std::vector<CollisionPartner> partners;
     for (int32_t i = 0; i < pBody->collidable.entryCount; ++i)
         if (const hkpLinkedCollidable* pPartner = pBody->collidable.entries[i].partner)
@@ -265,7 +268,7 @@ std::vector<const hkpRigidBody*> TouchingOf(const bhkWorldObject& acBody) noexce
     bhkWorld* pWorld = pBody ? WorldOf(*pBody) : nullptr;
     if (!pWorld)
         return {};
-    BSReadLockGuard _(pWorld->worldLock);
+    const BSReadLockGuard _(pWorld->worldLock);
     std::vector<const hkpRigidBody*> touching;
     for (int32_t i = 0; i < pBody->collidable.entryCount; ++i)
         if (const hkpLinkedCollidable* pPartner = pBody->collidable.entries[i].partner)
@@ -286,11 +289,10 @@ std::optional<uint16_t> SetBodyGroup(bhkWorldObject& aBody, uint16_t aGroup) noe
         return cWas;
     const uint32_t cNew = (cFilter & 0xFFFF) | (static_cast<uint32_t>(aGroup) << 16);
     {
-        BSWriteLockGuard _(pWorld->worldLock);
+        const BSWriteLockGuard _(pWorld->worldLock);
         pBody->collidable.collisionFilterInfo = cNew;
     }
-    using TUpdateCollisionFilter = void(bhkWorldObject*);
-    POINTER_SKYRIMSE(TUpdateCollisionFilter, s_updateCollisionFilter, 77794);
+    ENGINE_FUNCTION(s_updateCollisionFilter, 77794);
     s_updateCollisionFilter(&aBody);
     return cWas;
 }
@@ -302,11 +304,10 @@ bool SetBodyLayer(bhkWorldObject& aBody, uint8_t aLayer) noexcept
     if (!pWorld)
         return false;
     {
-        BSWriteLockGuard _(pWorld->worldLock);
+        const BSWriteLockGuard _(pWorld->worldLock);
         pBody->collidable.collisionFilterInfo = (pBody->CollisionFilterInfo() & ~0x7Fu) | (aLayer & 0x7Fu);
     }
-    using TUpdateCollisionFilter = void(bhkWorldObject*);
-    POINTER_SKYRIMSE(TUpdateCollisionFilter, s_updateCollisionFilter, 77794);
+    ENGINE_FUNCTION(s_updateCollisionFilter, 77794);
     s_updateCollisionFilter(&aBody);
     return true;
 }
@@ -325,7 +326,7 @@ bool FreeBody(bhkNiCollisionObject& aCollision, hkpRigidBody::MotionType aMotion
             return false;
         if (!pBody->IsDynamic())
             return false;
-        BSWriteLockGuard _(WorldOf(*pBody)->worldLock);
+        const BSWriteLockGuard _(WorldOf(*pBody)->worldLock);
         // Still where it was put, for Havok's sleep test; written on the motion, as 78089 would wake it (lock order).
         std::fill(std::begin(pBody->linearVelocity), std::end(pBody->linearVelocity), 0.f);
         std::fill(std::begin(pBody->angularVelocity), std::end(pBody->angularVelocity), 0.f);
@@ -335,7 +336,7 @@ bool FreeBody(bhkNiCollisionObject& aCollision, hkpRigidBody::MotionType aMotion
     }
     constexpr size_t cSetMotionType = 0x2E;
     using TSetMotionType = bool(bhkNiCollisionObject*, uint32_t aType, bhkWorldObject* apBody, bool aActivate);
-    auto** pVtable = *reinterpret_cast<TSetMotionType***>(&aCollision);
+    auto* const* pVtable = *reinterpret_cast<TSetMotionType***>(&aCollision);
     pVtable[cSetMotionType](&aCollision, aMotion, pWorldObject, true);
     if (!pBody->IsDynamic())
         return false;
@@ -345,8 +346,7 @@ bool FreeBody(bhkNiCollisionObject& aCollision, hkpRigidBody::MotionType aMotion
 
 TESObjectREFR* FindCollidableRef(const void* apCollidable) noexcept
 {
-    using TFindCollidableRef = TESObjectREFR*(const void*);
-    POINTER_SKYRIMSE(TFindCollidableRef, s_findCollidableRef, 26003);
+    ENGINE_FUNCTION(s_findCollidableRef, 26003);
     return s_findCollidableRef(apCollidable);
 }
 

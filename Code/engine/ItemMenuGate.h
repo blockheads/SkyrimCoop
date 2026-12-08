@@ -12,6 +12,7 @@ public:
     static constexpr uint64_t kWaitMicros = 5000;
 
     // The UI's call starts: waits for removals in flight. False: one still runs after kWaitMicros (it goes on anyway).
+    // NOLINTNEXTLINE(cppcoreguidelines-missing-std-forward): called more than once, so never forwarded
     template <class Clock, class Pause> [[nodiscard]] bool UiBegin(Clock&& aClock, Pause&& aPause) noexcept
     {
         m_reading.store(true, std::memory_order_seq_cst);
@@ -27,6 +28,7 @@ public:
 
     // A listed removal starts: waits for the UI's call in progress, stepping back while it waits. False: still reading
     // after kWaitMicros (it goes on anyway).
+    // NOLINTNEXTLINE(cppcoreguidelines-missing-std-forward): called more than once, so never forwarded
     template <class Clock, class Pause> [[nodiscard]] bool RemovalBegin(Clock&& aClock, Pause&& aPause) noexcept
     {
         for (;;)
@@ -52,6 +54,6 @@ public:
     [[nodiscard]] int32_t InFlight() const noexcept { return m_inFlight.load(std::memory_order_seq_cst); }
 
 private:
-    std::atomic<bool> m_reading{};
-    std::atomic<int32_t> m_inFlight{};
+    std::atomic<bool> m_reading;
+    std::atomic<int32_t> m_inFlight;
 };

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <NoCopyMove.h>
+
 #include <Structs/ActorValues.h>
 #include <Structs/Factions.h>
 #include <Structs/Perks.h>
@@ -46,20 +48,22 @@ struct ActorStateFields
 struct IActorState
 {
     virtual ~IActorState() = default;
+    IActorState() = default;
+    NO_COPY_MOVE(IActorState);
 
-    virtual float GetActorValue(uint32_t aFormId, int32_t aIndex) const noexcept = 0;
-    virtual float GetActorPermanentValue(uint32_t aFormId, int32_t aIndex) const noexcept = 0;
-    virtual float GetActorTemporaryValue(uint32_t aFormId, int32_t aIndex) const noexcept = 0;
+    [[nodiscard]] virtual float GetActorValue(uint32_t aFormId, uint32_t aIndex) const noexcept = 0;
+    [[nodiscard]] virtual float GetActorPermanentValue(uint32_t aFormId, uint32_t aIndex) const noexcept = 0;
+    [[nodiscard]] virtual float GetActorTemporaryValue(uint32_t aFormId, uint32_t aIndex) const noexcept = 0;
     // Its base value, before every modifier (ActorValueOwner::GetBaseValue).
-    virtual float GetActorBaseValue(uint32_t aFormId, int32_t aIndex) const noexcept = 0;
+    [[nodiscard]] virtual float GetActorBaseValue(uint32_t aFormId, uint32_t aIndex) const noexcept = 0;
     // Its base made aValue (a copy's: its owner's current value).
-    virtual void SetActorValue(const CopyActor& acCopy, int32_t aIndex, float aValue) noexcept = 0;
-    virtual void ForceActorValue(uint32_t aFormId, int32_t aForceMode, int32_t aIndex, float aValue) noexcept = 0;
-    virtual int32_t GetActorValueCount() const noexcept = 0;
+    virtual void SetActorValue(const CopyActor& acCopy, uint32_t aIndex, float aValue) noexcept = 0;
+    virtual void ForceActorValue(uint32_t aFormId, int32_t aForceMode, uint32_t aIndex, float aValue) noexcept = 0;
+    [[nodiscard]] virtual uint32_t GetActorValueCount() const noexcept = 0;
     virtual void SetActorValues(const CopyActor& acCopy, const ActorValues& acValues) noexcept = 0;
-    virtual Factions GetActorFactions(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual Factions GetActorFactions(uint32_t aFormId) const noexcept = 0;
     virtual void SetActorFactions(const CopyActor& acCopy, const Factions& acFactions) noexcept = 0;
-    virtual ActorStateFields GetActorStateFields(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual ActorStateFields GetActorStateFields(uint32_t aFormId) const noexcept = 0;
     // A copy: its flags as given (the caller masks them, ActorStateRules).
     virtual void SetCopyActorStateFlags(const CopyActor& acCopy, uint32_t aFlags1, uint32_t aFlags2) noexcept = 0;
     // A copy: its owner's noise, held until its owner's ends (ActorStateRules::CopyNoiseTimer).
@@ -67,7 +71,7 @@ struct IActorState
     // A copy: its owner's MiddleProcess::alphaMult (+0x2C8). False when middleProcess is absent.
     virtual bool SetCopyAlpha(const CopyActor& acCopy, float aAlpha) noexcept = 0;
     // One of this game's own actors, as its AI runs it.
-    virtual ActorAiFields GetActorAiFields(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual ActorAiFields GetActorAiFields(uint32_t aFormId) const noexcept = 0;
     [[nodiscard]] virtual Perks GetPlayerPerks() const noexcept = 0;
     virtual void SetCopyPerks(const CopyActor& acCopy, const Perks& acPerks) noexcept = 0;
     virtual void SetCopyAiFields(const CopyActor& acCopy, const ActorAiFields& acFields) noexcept = 0;

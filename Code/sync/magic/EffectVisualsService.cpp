@@ -163,7 +163,7 @@ void EffectVisualsService::OnCharacterSpawn(const NotifyCharacterSpawn& acMessag
     // A list heard since is newer than the spawn's (a respawn's spawn is the character's record).
     if (m_shown.contains(acMessage.SessionId))
     {
-        m_world.GetRunner().Queue([this, cSessionId = acMessage.SessionId]() { PlayMissing(cSessionId); });
+        m_world.GetRunner().Queue([this, cSessionId = acMessage.SessionId] { PlayMissing(cSessionId); });
         return;
     }
     std::vector<uint32_t> wanted;
@@ -176,7 +176,7 @@ void EffectVisualsService::OnCharacterSpawn(const NotifyCharacterSpawn& acMessag
     m_shown[acMessage.SessionId].EffectIds = std::move(wanted);
     m_shown[acMessage.SessionId].Held = std::move(held);
     // After every handler of the spawn: CharacterService makes the copy in its own.
-    m_world.GetRunner().Queue([this, cSessionId = acMessage.SessionId]() { PlayMissing(cSessionId); });
+    m_world.GetRunner().Queue([this, cSessionId = acMessage.SessionId] { PlayMissing(cSessionId); });
 }
 
 void EffectVisualsService::OnRemoveCharacter(const NotifyRemoveCharacter& acMessage) noexcept

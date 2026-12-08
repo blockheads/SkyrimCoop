@@ -15,7 +15,7 @@ struct ReferencesMove
     bool operator==(const ReferencesMove&) const noexcept = default;
 
     uint64_t Tick{};
-    std::map<uint32_t, ReferenceUpdate> Updates{};
+    std::map<uint32_t, ReferenceUpdate> Updates;
 };
 } // namespace Payloads
 struct NotifyReferencesMove final : MessageOf<Payloads::ReferencesMove, kNotifyReferencesMove> {};

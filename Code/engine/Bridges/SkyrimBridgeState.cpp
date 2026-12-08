@@ -1,49 +1,49 @@
 // SkyrimBridge: an actor's values, state and AI (IActorState).
 #include "SkyrimBridgeInternal.h"
 
-float SkyrimBridge::GetActorValue(uint32_t aFormId, int32_t aIndex) const noexcept
+float SkyrimBridge::GetActorValue(uint32_t aFormId, uint32_t aIndex) const noexcept
 {
-    if (Actor* pActor = GetActor(aFormId))
+    if (const Actor* pActor = GetActor(aFormId))
         return pActor->GetActorValue(aIndex);
     return 0.f;
 }
 
-float SkyrimBridge::GetActorPermanentValue(uint32_t aFormId, int32_t aIndex) const noexcept
+float SkyrimBridge::GetActorPermanentValue(uint32_t aFormId, uint32_t aIndex) const noexcept
 {
-    if (Actor* pActor = GetActor(aFormId))
+    if (const Actor* pActor = GetActor(aFormId))
         return pActor->GetActorPermanentValue(aIndex);
     return 0.f;
 }
 
-float SkyrimBridge::GetActorTemporaryValue(uint32_t aFormId, int32_t aIndex) const noexcept
+float SkyrimBridge::GetActorTemporaryValue(uint32_t aFormId, uint32_t aIndex) const noexcept
 {
-    if (Actor* pActor = GetActor(aFormId))
+    if (const Actor* pActor = GetActor(aFormId))
         return pActor->GetActorTemporaryValue(aIndex);
     return 0.f;
 }
 
-float SkyrimBridge::GetActorBaseValue(uint32_t aFormId, int32_t aIndex) const noexcept
+float SkyrimBridge::GetActorBaseValue(uint32_t aFormId, uint32_t aIndex) const noexcept
 {
     if (Actor* pActor = GetActor(aFormId))
-        return EngineVirtual(pActor->actorValueOwner).GetBaseValue(static_cast<uint32_t>(aIndex));
+        return EngineVirtual(pActor->actorValueOwner).GetBaseValue(aIndex);
     return 0.f;
 }
 
-void SkyrimBridge::SetActorValue(const CopyActor& acCopy, int32_t aIndex, float aValue) noexcept
+void SkyrimBridge::SetActorValue(const CopyActor& acCopy, uint32_t aIndex, float aValue) noexcept
 {
-    Breadcrumbs::Record("SetActorValue", acCopy.FormId(), static_cast<uint32_t>(aIndex));
+    Breadcrumbs::Record("SetActorValue", acCopy.FormId(), aIndex);
     if (Actor* pActor = GetActor(acCopy.FormId()))
-        pActor->SetActorValue(static_cast<uint32_t>(aIndex), aValue);
+        pActor->SetActorValue(aIndex, aValue);
 }
 
-void SkyrimBridge::ForceActorValue(uint32_t aFormId, int32_t aForceMode, int32_t aIndex, float aValue) noexcept
+void SkyrimBridge::ForceActorValue(uint32_t aFormId, int32_t aForceMode, uint32_t aIndex, float aValue) noexcept
 {
     Breadcrumbs::Record("ForceActorValue", aFormId, static_cast<uint32_t>(aForceMode));
     if (Actor* pActor = GetActor(aFormId))
         pActor->ForceActorValue(static_cast<ActorValueOwner::ForceMode>(aForceMode), aIndex, aValue);
 }
 
-int32_t SkyrimBridge::GetActorValueCount() const noexcept
+uint32_t SkyrimBridge::GetActorValueCount() const noexcept
 {
     return ActorValueInfo::kActorValueCount;
 }
@@ -58,7 +58,7 @@ void SkyrimBridge::SetActorValues(const CopyActor& acCopy, const ActorValues& ac
 
 Factions SkyrimBridge::GetActorFactions(uint32_t aFormId) const noexcept
 {
-    Actor* pActor = GetActor(aFormId);
+    const Actor* pActor = GetActor(aFormId);
     if (!pActor)
         return {};
     return pActor->GetFactions();
@@ -150,7 +150,7 @@ Perks SkyrimBridge::GetPlayerPerks() const noexcept
             if (pRank && pRank->perk && pRank->rank)
                 if (const auto cId = ToSession(pRank->perk->formID))
                 {
-                    auto it = std::ranges::find(perks.Ranks, *cId, &PlayerRecord::Perk::Id);
+                    const auto it = std::ranges::find(perks.Ranks, *cId, &PlayerRecord::Perk::Id);
                     if (it == perks.Ranks.end())
                         perks.Ranks.push_back({*cId, pRank->rank});
                     else
@@ -207,7 +207,7 @@ void SkyrimBridge::SetCopyAiFields(const CopyActor& acCopy, const ActorAiFields&
     pActor->LinkFurnitureGraphs(acFields.FurnitureId ? Cast<TESObjectREFR>(TESForm::GetById(acFields.FurnitureId)) : nullptr);
     if (!pActor->currentProcess)
         return;
-    Actor* pCommander = acFields.CommanderId ? Cast<Actor>(TESForm::GetById(acFields.CommanderId)) : nullptr;
+    const Actor* pCommander = acFields.CommanderId ? Cast<Actor>(TESForm::GetById(acFields.CommanderId)) : nullptr;
     pActor->SetCommandingActor(pCommander ? pCommander->GetHandle() : BSPointerHandle<TESObjectREFR>{});
     // The owner's package in the running slot, read by conditions, Papyrus and plugins as for any NPC. No target: the
     // engine's Disable cleanup acts on a package aimed at another actor (actor-ai-and-copies.md).

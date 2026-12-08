@@ -246,7 +246,7 @@ struct Walk
         size_t shownBy = 0;
         for (size_t i = 0; i < Games.GameCount(); ++i)
         {
-            FakeDialogue& talk = Talk(Game(i));
+            const FakeDialogue& talk = Talk(Game(i));
             const auto& cDialogue = Game(i).ctx().at<DialogueService>();
             if (!Online(i) || !talk.MenuOpen || !talk.ListShown || !cDialogue.Joined() || cDialogue.Step() != cHostDialogue.Step())
                 continue;
@@ -258,6 +258,7 @@ struct Walk
             }
             const auto cTopics = [](const FakeDialogue& acTalk) {
                 std::vector<uint32_t> topics;
+                topics.reserve(acTalk.Options.size());
                 for (const auto& cOption : acTalk.Options)
                     topics.push_back(cOption.Topic);
                 return topics;
@@ -268,7 +269,7 @@ struct Walk
         return broken;
     }
 
-    std::string Actions() const
+    [[nodiscard]] std::string Actions() const
     {
         std::string text;
         for (const auto& cLine : Log)
@@ -378,13 +379,13 @@ SCENARIO("The dialogue walker: random players' actions on one conversation keep 
 {
     const char* cpSeeds = std::getenv("DIALOGUE_WALK_SEEDS");
     const char* cpFrom = std::getenv("DIALOGUE_WALK_FROM");
-    const uint32_t cCount = cpSeeds ? static_cast<uint32_t>(std::atoi(cpSeeds)) : 6;
-    const uint32_t cFrom = cpFrom ? static_cast<uint32_t>(std::atoi(cpFrom)) : 1;
+    const uint32_t cCount = cpSeeds ? static_cast<uint32_t>(std::strtol(cpSeeds, nullptr, 10)) : 6;
+    const uint32_t cFrom = cpFrom ? static_cast<uint32_t>(std::strtol(cpFrom, nullptr, 10)) : 1;
     for (uint32_t seed = cFrom; seed < cFrom + cCount; ++seed)
     {
         CAPTURE(seed);
         const char* cpSteps = std::getenv("DIALOGUE_WALK_STEPS");
-        RunWalk(seed, cpSteps ? std::atoi(cpSteps) : 80, seed % 2 ? 1 : 2);
+        RunWalk(seed, cpSteps ? static_cast<int>(std::strtol(cpSteps, nullptr, 10)) : 80, seed % 2 ? 1 : 2);
     }
 }
 

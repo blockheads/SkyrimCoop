@@ -10,10 +10,11 @@
 
 #include <intrin.h>
 #include <HookSwitch.h>
+#include <Functions/Actor.h>
 
 namespace
 {
-Hooks::Trampoline<void(Actor*, float, Actor*)> RealStagger;
+Hooks::TrampolineOf<37710> RealStagger;
 
 void HookStagger(Actor* apActor, float aMagnitude, Actor* apHitter)
 {

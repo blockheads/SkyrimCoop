@@ -6,7 +6,7 @@
 // On an actor this game owns: what was last sent about it.
 struct ActorValuesComponent
 {
-    ActorValues CurrentActorValues{};
+    ActorValues CurrentActorValues;
     bool IsDead = false;
     std::optional<uint64_t> DeathActionTick;
 };

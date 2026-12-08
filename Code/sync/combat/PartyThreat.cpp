@@ -17,7 +17,7 @@ void State::Hit(uint32_t aVictim, uint32_t aAttacker, float aDamage) noexcept
     if (!Active || !IsPlayer(aAttacker) || !aVictim || IsPlayer(aVictim) || !std::isfinite(aDamage) || aDamage <= 0 ||
         !std::isfinite(Now))
         return;
-    DamageByPair[Key(aVictim, aAttacker)] = {DamageOf(aVictim, aAttacker) + aDamage, Now};
+    DamageByPair[Key(aVictim, aAttacker)] = {DamageOf(aVictim, aAttacker) + static_cast<double>(aDamage), Now};
 }
 double State::DamageOf(uint32_t aVictim, uint32_t aAttacker) const noexcept
 {
@@ -71,7 +71,7 @@ uint32_t State::Choose(uint32_t aActor, uint32_t aCurrent, std::span<const Candi
                acCandidate.Distance >= 0;
     };
     const auto score = [this, aActor](const Candidate& acCandidate) {
-        return 20.0 / (1.0 + acCandidate.Distance / 512.0) + 4.0 * DamageOf(aActor, acCandidate.ActorId);
+        return 20.0 / (1.0 + static_cast<double>(acCandidate.Distance) / 512.0) + 4.0 * DamageOf(aActor, acCandidate.ActorId);
     };
     const auto current = std::find_if(aCandidates.begin(), aCandidates.end(),
                                       [&](const auto& c) { return c.ActorId == aCurrent && valid(c); });

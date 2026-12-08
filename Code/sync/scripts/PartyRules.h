@@ -179,7 +179,6 @@ class ControlHolds
     // aHolder's game left (none: every other game's), its holds forgotten; what each held and what comes back.
     [[nodiscard]] std::vector<Returned> Leave(std::optional<uint32_t> aHolder) noexcept;
 
-    [[nodiscard]] uint32_t HeldBy(uint32_t aHolder) const noexcept;
     [[nodiscard]] uint32_t Held() const noexcept;
     [[nodiscard]] uint32_t HeldExcept(uint32_t aHolder) const noexcept
     {
@@ -216,7 +215,7 @@ class LatentCopies
   private:
     struct Queued
     {
-        uint32_t Key;
+        uint32_t Key{};
         std::optional<LocalValue> Result; // its original already returned
     };
     std::map<uint32_t, std::vector<Queued>> m_queued;                   // source -> calls sent, not started

@@ -122,13 +122,7 @@ void Poll()
         return;
     COUNT_TIME("harness status file us");
     s_statusWrite = std::async(std::launch::async, [&files = harness.Files, status = BuildStatus(harness)] {
-        try
-        {
-            files.WriteStatus(status.dump(2));
-        }
-        catch (const nlohmann::json::exception&)
-        {
-        }
+        files.WriteStatus(status.dump(2, ' ', false, nlohmann::json::error_handler_t::replace));
     });
 }
 

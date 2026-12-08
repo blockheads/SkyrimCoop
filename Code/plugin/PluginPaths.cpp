@@ -4,7 +4,10 @@
 
 namespace PluginPaths
 {
-static std::filesystem::path s_directory;
+namespace
+{
+std::filesystem::path s_directory;
+} // namespace
 
 void SetDirectory(const std::filesystem::path& acDirectory)
 {

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <core/ActorProof.h>
+#include <NoCopyMove.h>
 #include <vector>
 #include <cstdint>
 
@@ -31,17 +32,19 @@ struct CopyCombatFields
 struct IActorCombat
 {
     virtual ~IActorCombat() = default;
+    IActorCombat() = default;
+    NO_COPY_MOVE(IActorCombat);
 
     // Health damage as the engine's hits take it (attacker 0 = none): at 0 its death rules decide, with a
     // death animation and kill credit, or an essential actor bleeding out. False: not applied, a kill move holds
     // the actor (the kill move kills it).
     virtual bool DamageActorHealth(const OwnedActor& acOwn, uint32_t aAttackerFormId, float aDamage) noexcept = 0;
-    virtual uint32_t GetCombatTargetFormId(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual uint32_t GetCombatTargetFormId(uint32_t aFormId) const noexcept = 0;
     // The game's own reaction to being attacked (fight back, flee, alarm), as when a weapon or
     // spell physically hits. Used by the owner when it applies a hit requested by another game.
     virtual void ReactToAttack(const OwnedActor& acVictim, uint32_t aAttackerFormId) noexcept = 0;
     // Who killed a dead actor (0 if alive or unknown), as Papyrus Actor.GetKiller().
-    virtual uint32_t GetKillerFormId(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual uint32_t GetKillerFormId(uint32_t aFormId) const noexcept = 0;
     // A copy enters a kill move as EnterKillMove (38613) does, its killer aKillerFormId (0: the attacker's half).
     virtual void CopyEnterKillMove(const CopyActor& acCopy, uint32_t aKillerFormId) noexcept = 0;
     // A copy leaves a kill move without dying: its killer cleared, then EndKillMove (38614).
@@ -62,7 +65,7 @@ struct IActorCombat
     // Alive, its graph running (kProcessMe), no player's summon: it can be lent for a pair's half.
     [[nodiscard]] virtual bool ActorCanPair(uint32_t aFormId) const noexcept = 0;
     // One of this game's actors: its combat group, for its AI state record.
-    virtual CombatGroupRead GetCombatGroup(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual CombatGroupRead GetCombatGroup(uint32_t aFormId) const noexcept = 0;
     // A copy: holds its owner's AI state.
     /// This game's actor takes a trap's hit the host's script gave its copy there.
     virtual void TakeTrapHit(const OwnedActor& acOwn, uint32_t aTrapFormId, const Payloads::TrapHit& acHit) noexcept = 0;

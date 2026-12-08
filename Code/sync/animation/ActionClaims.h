@@ -15,7 +15,7 @@ struct ActionClaims
     {
         uint64_t Tick{};
         uint32_t ClaimId{};              // 0: refused
-        std::vector<uint32_t> Members{}; // session ids
+        std::vector<uint32_t> Members; // session ids
         bool Claimed{};                  // false: refused, ended, or replaced
         uint8_t Kind{};
     };

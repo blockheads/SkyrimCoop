@@ -1,5 +1,8 @@
 #pragma once
 
+#include <NoCopyMove.h>
+#include <ScopedSet.h>
+
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -29,11 +32,10 @@ struct FrameStretch
 {
     explicit FrameStretch(uint8_t aStretch) noexcept;
     ~FrameStretch() noexcept;
-    FrameStretch(const FrameStretch&) = delete;
-    FrameStretch& operator=(const FrameStretch&) = delete;
+    NO_COPY_MOVE(FrameStretch);
 
   private:
-    uint8_t m_previous;
+    ScopedSet<uint8_t> m_stretch; // put back after the destructor's body
 };
 
 // Every thread's held locks with the code that took each one (watchdog thread, read-only peeks).

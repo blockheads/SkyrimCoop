@@ -26,15 +26,22 @@
 #include <Utils.h>
 #include <Forms/EffectSetting.h>
 #include <HookSwitch.h>
+#include <Hooks/FunctionHook.h>
+#include <Hooks/Initializer.h>
+#include <RTTI.h>
+#include <VersionDb.h>
+#include <ScopedSet.h>
+#include <Functions/Actor.h>
+#include <Functions/Magic.h>
 
-
-static Hooks::Trampoline<bool(MagicTarget*, MagicTarget::AddTargetData& arData)> RealAddTarget;
-static Hooks::Trampoline<void(ActiveEffect*, Actor* apCaster, MagicTarget* apTarget)> RealAdjustForPerks;
-static Hooks::Trampoline<bool(Actor*, TESForm* apPerk, void* apUnk1, double* afReturnValue)> RealHasPerk;
-static Hooks::Trampoline<void(ActiveEffect*, float aDelta, bool aForce)> RealEvaluateEntryConditions;
 
 namespace
 {
+Hooks::TrampolineOf<34526> RealAddTarget;
+Hooks::TrampolineOf<34053> RealAdjustForPerks;
+Hooks::TrampolineOf<21622> RealHasPerk;
+Hooks::TrampolineOf<34062> RealEvaluateEntryConditions;
+
 // Another player's character as a spell's caster: its game's player, for that spell's conditions (conditions.md,
 // "A spell from another player's character").
 TESObjectREFR* PlayerCaster(TESObjectREFR* apCaster) noexcept
@@ -42,27 +49,20 @@ TESObjectREFR* PlayerCaster(TESObjectREFR* apCaster) noexcept
     auto* pActor = Cast<Actor>(apCaster);
     return pActor && pActor->GetExtension()->IsOtherPlayer() ? pActor : nullptr;
 }
-} // namespace
 
-static thread_local bool s_applyHealPerkBonus = false;
-static thread_local bool s_applyStaminaPerkBonus = false;
+thread_local bool s_applyHealPerkBonus = false;
+thread_local bool s_applyStaminaPerkBonus = false;
+} // namespace
 
 bool MagicTarget::AddTarget(AddTargetData& arData, bool aApplyHealPerkBonus, bool aApplyStaminaPerkBonus) noexcept
 {
-    s_applyHealPerkBonus = aApplyHealPerkBonus;
-    s_applyStaminaPerkBonus = aApplyStaminaPerkBonus;
-
+    const ScopedSet cHealBonus(s_applyHealPerkBonus, aApplyHealPerkBonus);
+    const ScopedSet cStaminaBonus(s_applyStaminaPerkBonus, aApplyStaminaPerkBonus);
     // The add check's conditions (34525) judge another player's character as the player who cast it.
     std::optional<JudgedFor::Scope> judged;
     if (TESObjectREFR* pCaster = PlayerCaster(arData.pCaster))
         judged.emplace(pCaster, JudgedFor::Mode::kCaster);
-    bool result = RealAddTarget(this, arData);
-    judged.reset();
-
-    s_applyHealPerkBonus = false;
-    s_applyStaminaPerkBonus = false;
-
-    return result;
+    return RealAddTarget(this, arData);
 }
 
 bool MagicTarget::AddTargetData::ShouldSync()
@@ -81,11 +81,12 @@ bool MagicTarget::AddTargetData::IsForbiddenEffect(Actor* apTarget)
 
 Actor* MagicTarget::GetTargetAsActor()
 {
-    using TGetTargetAsActor = Actor*(MagicTarget*);
-    POINTER_SKYRIMSE(TGetTargetAsActor, getTargetAsActor, 34529);
+    ENGINE_FUNCTION(getTargetAsActor, 34529);
     return getTargetAsActor(this);
 }
 
+namespace
+{
 // MagicTarget::AddTarget (34526): reads the landing, EffectRules::Of decides (magic/EffectRules.h).
 bool HookAddTarget(MagicTarget* apThis, MagicTarget::AddTargetData& arData)
 {
@@ -151,19 +152,16 @@ bool HookAddTarget(MagicTarget* apThis, MagicTarget::AddTargetData& arData)
 
 // MagicTarget::HasMagicEffect (34517) / HasMagicEffectWithKeyword (34518) / MagicItem::IsSpellTarget (34513): a copy
 // answers with its owner's effects, to scripts, conditions, hazards and plugins alike (copy-contract.md).
-static Hooks::Trampoline<bool(MagicTarget*, EffectSetting*)> RealHasMagicEffect;
-static Hooks::Trampoline<bool(MagicTarget*, BGSKeyword*, MagicItem**)> RealHasMagicEffectWithKeyword;
-static Hooks::Trampoline<bool(MagicTarget*, MagicItem*)> RealIsSpellTarget;
+Hooks::TrampolineOf<34517> RealHasMagicEffect;
+Hooks::TrampolineOf<34518> RealHasMagicEffectWithKeyword;
+Hooks::TrampolineOf<34513> RealIsSpellTarget;
 
-namespace
-{
 std::shared_ptr<const std::vector<OwnerEffects::Held>> CopyEffectsOf(MagicTarget* apTarget) noexcept
 {
     Actor* pActor = apTarget ? apTarget->GetTargetAsActor() : nullptr;
     const auto* pExtension = pActor ? CastingSafety::ExtensionOf(pActor) : nullptr;
     return pExtension && pExtension->IsCopy() ? pExtension->OwnerEffects.load() : nullptr;
 }
-} // namespace
 
 bool HookHasMagicEffect(MagicTarget* apThis, EffectSetting* apEffect)
 {
@@ -206,17 +204,11 @@ void HookAdjustForPerks(ActiveEffect* apThis, Actor* apCaster, MagicTarget* apTa
 bool HookHasPerk(Actor* apThis, TESForm* apPerk, void* apUnk1, double* afReturnValue)
 {
     const auto* pExtension = CastingSafety::ExtensionOf(apThis);
-    if (pExtension && pExtension->IsOtherPlayer())
+    if (pExtension && pExtension->IsOtherPlayer() && apPerk && apPerk->formID == 0x581f9 && s_applyStaminaPerkBonus)
     {
-        if (apPerk && apPerk->formID == 0x581f9)
-        {
-            if (s_applyStaminaPerkBonus)
-            {
-                if (afReturnValue)
-                    *afReturnValue = 1.f;
-                return true;
-            }
-        }
+        if (afReturnValue)
+            *afReturnValue = 1.0;
+        return true;
     }
 
     return RealHasPerk(apThis, apPerk, apUnk1, afReturnValue);
@@ -236,7 +228,7 @@ void HookEvaluateEntryConditions(ActiveEffect* apThis, float aDelta, bool aForce
     RealEvaluateEntryConditions(apThis, aDelta, aForce);
 }
 
-static Hooks::Initializer s_magicTargetHooks([]() {
+Hooks::Initializer s_magicTargetHooks([] {
     const HookGate cGate(__FILE__);
     HOOK_ID(34526, RealAddTarget, HookAddTarget);
     HOOK_ID(34517, RealHasMagicEffect, HookHasMagicEffect);
@@ -246,3 +238,4 @@ static Hooks::Initializer s_magicTargetHooks([]() {
     HOOK_ID(21622, RealHasPerk, HookHasPerk);
     HOOK_ID(34062, RealEvaluateEntryConditions, HookEvaluateEntryConditions);
 });
+} // namespace

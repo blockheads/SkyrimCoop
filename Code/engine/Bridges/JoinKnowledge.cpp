@@ -7,6 +7,7 @@
 
 #include <unordered_map>
 #include <unordered_set>
+#include <Functions/Forms.h>
 
 namespace
 {
@@ -27,7 +28,7 @@ PlayerKnowledge JoinBridge::ReadKnowledge() const noexcept
                 knowledge.Ingredients.push_back(
                     {*cId, static_cast<uint16_t>(pIngredient->knownEffectFlags & 0xF), pIngredient->playerUses});
     for (const auto* pEnchantment : pData->enchantments)
-        if (pEnchantment && (pEnchantment->flags & kKnown))
+        if (pEnchantment && (pEnchantment->formFlags & kKnown))
             if (const auto cId = ToSession(pEnchantment->formID))
                 knowledge.Enchantments.push_back(*cId);
     return knowledge;
@@ -35,7 +36,7 @@ PlayerKnowledge JoinBridge::ReadKnowledge() const noexcept
 
 void JoinBridge::ApplyKnowledge(const PlayerKnowledge& acKnowledge) noexcept
 {
-    auto* pData = ModManager::Get();
+    const auto* pData = ModManager::Get();
     if (!acKnowledge.Present || !pData)
         return;
     std::unordered_map<uint32_t, PlayerKnowledge::Ingredient> ingredients;
@@ -59,8 +60,8 @@ void JoinBridge::ApplyKnowledge(const PlayerKnowledge& acKnowledge) noexcept
     for (const auto& cId : acKnowledge.Enchantments)
         enchantments.insert(ToGame(cId));
     // TESForm::SetPlayerKnows (14639) updates kKnown and its native change record, without a learned popup.
-    POINTER_SKYRIMSE(void(TESForm*, bool), s_setKnown, 14639);
+    ENGINE_FUNCTION(s_setKnown, 14639);
     for (auto* pEnchantment : pData->enchantments)
-        if (pEnchantment && ((pEnchantment->flags & kKnown) != 0) != enchantments.contains(pEnchantment->formID))
+        if (pEnchantment && ((pEnchantment->formFlags & kKnown) != 0) != enchantments.contains(pEnchantment->formID))
             s_setKnown(pEnchantment, enchantments.contains(pEnchantment->formID));
 }

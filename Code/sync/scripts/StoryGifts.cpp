@@ -7,9 +7,23 @@ namespace StoryGifts
 {
 namespace
 {
-std::mutex s_lock;
-std::unordered_set<const void*> s_marked;
-thread_local bool t_giving = false;
+// The functors queued from a story's gift, shared by the threads that queue and run them.
+struct Marked
+{
+    std::mutex Lock;
+    std::unordered_set<const void*> Functors;
+};
+Marked& Shared() noexcept
+{
+    static Marked s_marked;
+    return s_marked;
+}
+// Whether this thread is running a story's gift now.
+bool& GivingHere() noexcept
+{
+    thread_local bool t_giving = false;
+    return t_giving;
+}
 } // namespace
 
 void Queued(Queue, const void* apFunctor, bool aAddItem, bool aFromStory) noexcept
@@ -18,27 +32,27 @@ void Queued(Queue, const void* apFunctor, bool aAddItem, bool aFromStory) noexce
     if (!apFunctor)
         return;
     // Not the story's: erase, as a functor at a freed one's address must not keep its mark.
-    std::scoped_lock _{s_lock};
+    std::scoped_lock _{Shared().Lock};
     if (aAddItem && aFromStory)
-        s_marked.insert(apFunctor);
+        Shared().Functors.insert(apFunctor);
     else
-        s_marked.erase(apFunctor);
+        Shared().Functors.erase(apFunctor);
 }
 
 Run::Run(const void* apFunctor) noexcept
-    : m_outer(t_giving)
+    : m_outer(GivingHere())
 {
-    std::scoped_lock _{s_lock};
-    t_giving = s_marked.erase(apFunctor) != 0;
+    std::scoped_lock _{Shared().Lock};
+    GivingHere() = Shared().Functors.erase(apFunctor) != 0;
 }
 
 Run::~Run()
 {
-    t_giving = m_outer;
+    GivingHere() = m_outer;
 }
 
 bool Giving() noexcept
 {
-    return t_giving;
+    return GivingHere();
 }
 } // namespace StoryGifts

@@ -85,8 +85,6 @@ static_assert(sizeof(TESConditionItem) == 0x38);
 // A form's condition list (CommonLibSSE-NG TESCondition).
 struct TESCondition
 {
-    // The whole list for the subject on the target, OR groups and all (TESCondition::IsTrue 29888).
-    bool IsTrue(TESObjectREFR* apSubject, TESObjectREFR* apTarget) const noexcept;
 
     TESConditionItem* pHead{};
 };

@@ -4,6 +4,7 @@
 #include <Structs/GameId.h>
 #include <Structs/Inventory.h>
 #include <Wire/Buffer.h>
+#include <array>
 #include <cstdint>
 #include <cstring>
 #include <deque>
@@ -34,7 +35,7 @@ struct ActivateRequest final : MessageOf<Payloads::Activate, kActivateRequest> {
 // A reference whose change record holds these flags (TESObjectREFR::ChangeFlags) in the sender's game.
 struct ChangedReference
 {
-    GameId Id{};
+    GameId Id;
     uint32_t Flags{};
 
     bool operator==(const ChangedReference&) const noexcept = default;
@@ -55,7 +56,7 @@ struct CellState
 
     // A cell holds a few thousand references at most; more is a corrupt count.
     static constexpr uint64_t kMaxChanged = 0x4000;
-    GameId Cell{};
+    GameId Cell;
     std::vector<ChangedReference> Changed;
 };
 } // namespace Payloads
@@ -72,8 +73,8 @@ struct ConsoleCommand
     bool operator==(const ConsoleCommand&) const noexcept = default;
 
     uint32_t TargetActorId{0};
-    GameId TargetObject{};
-    std::string Line{};
+    GameId TargetObject;
+    std::string Line;
 };
 } // namespace Payloads
 struct ConsoleCommandRequest final : MessageOf<Payloads::ConsoleCommand, kConsoleCommandRequest> {};
@@ -93,8 +94,8 @@ struct ContainerChange
     }
     bool operator==(const ContainerChange&) const noexcept = default;
 
-    GameId Container{};
-    GameId Item{};
+    GameId Container;
+    GameId Item;
     uint32_t Count{};
     std::vector<Inventory::Entry> Stacks;
 };
@@ -120,7 +121,7 @@ struct LockChangeRequest final : MessageOf<Payloads::LockChange, kLockChangeRequ
 
 struct GlobalValue
 {
-    GameId Id{};
+    GameId Id;
     float Value{};
 
     bool operator==(const GlobalValue&) const noexcept = default;
@@ -130,7 +131,7 @@ struct GlobalValue
 // A global as the host's game reads it, not sent as is.
 struct HostGlobal
 {
-    GameId Id{};
+    GameId Id;
     float Value{};
     bool Clock{}; // the calendar's (GameHour, GameDaysPassed...): HostClock shares those
 };
@@ -167,9 +168,9 @@ struct QuestObjective
 struct QuestAliasFill
 {
     uint32_t AliasId{};
-    GameId Ref{};
+    GameId Ref;
     bool HostOnly{};
-    GameId Cell{};
+    GameId Cell;
     int16_t GridX{};
     int16_t GridY{};
     uint32_t ActorId{}; // a created actor's session id, resolved to its existing copy
@@ -182,7 +183,7 @@ struct QuestAliasFill
 struct QuestLocationFill
 {
     uint32_t AliasId{};
-    GameId Location{};
+    GameId Location;
 
     bool operator==(const QuestLocationFill&) const noexcept = default;
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(AliasId, Location); }
@@ -195,7 +196,7 @@ struct QuestState
     // The TESQuest flags it carries: running (0x1), completed (0x2), failed (0x40), starting (StageWait, 0x80).
     static constexpr uint16_t kFlags = 0x1 | 0x2 | 0x40 | 0x80;
 
-    GameId Id{};
+    GameId Id;
     uint16_t Flags{};
     uint16_t CurrentStage{};
     std::vector<uint16_t> DoneStages;
@@ -269,10 +270,10 @@ struct ObjectChange
     // Where a created reference goes: its cell, or its worldspace outdoors (either may be none), position and angle.
     struct Placement
     {
-        GameId Cell{};
-        GameId WorldSpace{};
-        float Position[3]{};
-        float Rotation[3]{};
+        GameId Cell;
+        GameId WorldSpace;
+        std::array<float, 3> Position{};
+        std::array<float, 3> Rotation{};
 
         bool operator==(const Placement&) const noexcept = default;
         template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Cell, WorldSpace, Position, Rotation); }
@@ -280,31 +281,34 @@ struct ObjectChange
 
     static std::string PackPlacement(const Placement& acPlacement) noexcept
     {
-        const uint32_t cIds[4] = {acPlacement.Cell.ModId, acPlacement.Cell.BaseId, acPlacement.WorldSpace.ModId, acPlacement.WorldSpace.BaseId};
-        std::string data(sizeof(cIds) + 6 * sizeof(float), '\0');
-        std::memcpy(data.data(), cIds, sizeof(cIds));
-        std::memcpy(data.data() + sizeof(cIds), acPlacement.Position, sizeof(acPlacement.Position));
-        std::memcpy(data.data() + sizeof(cIds) + sizeof(acPlacement.Position), acPlacement.Rotation, sizeof(acPlacement.Rotation));
+        std::string data;
+        for (const uint32_t cId : {acPlacement.Cell.ModId, acPlacement.Cell.BaseId, acPlacement.WorldSpace.ModId, acPlacement.WorldSpace.BaseId})
+            Append(data, cId);
+        for (const float cValue : acPlacement.Position)
+            Append(data, cValue);
+        for (const float cValue : acPlacement.Rotation)
+            Append(data, cValue);
         return data;
     }
 
     static bool UnpackPlacement(const std::string& acData, Placement& aPlacement) noexcept
     {
-        uint32_t ids[4];
-        if (acData.size() != sizeof(ids) + 6 * sizeof(float))
+        if (acData.size() != 4 * sizeof(uint32_t) + 6 * sizeof(float))
             return false;
-        std::memcpy(ids, acData.data(), sizeof(ids));
-        aPlacement.Cell = GameId(ids[0], ids[1]);
-        aPlacement.WorldSpace = GameId(ids[2], ids[3]);
-        std::memcpy(aPlacement.Position, acData.data() + sizeof(ids), sizeof(aPlacement.Position));
-        std::memcpy(aPlacement.Rotation, acData.data() + sizeof(ids) + sizeof(aPlacement.Position), sizeof(aPlacement.Rotation));
+        aPlacement.Cell = GameId(Load<uint32_t>(acData, 0), Load<uint32_t>(acData, 4));
+        aPlacement.WorldSpace = GameId(Load<uint32_t>(acData, 8), Load<uint32_t>(acData, 12));
+        size_t at = 16;
+        for (float& value : aPlacement.Position)
+            value = Load<float>(acData, std::exchange(at, at + sizeof(float)));
+        for (float& value : aPlacement.Rotation)
+            value = Load<float>(acData, std::exchange(at, at + sizeof(float)));
         return true;
     }
 
     // A container's item and how many it holds.
     struct ItemCount
     {
-        GameId Item{};
+        GameId Item;
         int32_t Count{};
 
         bool operator==(const ItemCount& acRhs) const noexcept { return Item == acRhs.Item && Count == acRhs.Count; }
@@ -313,27 +317,34 @@ struct ObjectChange
     // kContents' Data: mod id, base id and count, 32 bits each.
     static std::string PackContents(const std::vector<ItemCount>& acItems) noexcept
     {
-        std::string data(acItems.size() * 3 * sizeof(uint32_t), '\0');
-        auto* pOut = data.data();
+        std::string data;
         for (const auto& cItem : acItems)
-        {
-            const uint32_t cValues[3] = {cItem.Item.ModId, cItem.Item.BaseId, static_cast<uint32_t>(cItem.Count)};
-            std::memcpy(pOut, cValues, sizeof(cValues));
-            pOut += sizeof(cValues);
-        }
+            for (const uint32_t cValue : {cItem.Item.ModId, cItem.Item.BaseId, static_cast<uint32_t>(cItem.Count)})
+                Append(data, cValue);
         return data;
     }
 
     static std::vector<ItemCount> UnpackContents(const std::string& acData) noexcept
     {
-        std::vector<ItemCount> items(acData.size() / (3 * sizeof(uint32_t)));
-        for (size_t i = 0; i < items.size(); ++i)
-        {
-            uint32_t values[3];
-            std::memcpy(values, acData.data() + i * sizeof(values), sizeof(values));
-            items[i] = {GameId(values[0], values[1]), static_cast<int32_t>(values[2])};
-        }
+        constexpr size_t cEntry = 3 * sizeof(uint32_t);
+        std::vector<ItemCount> items;
+        for (size_t at = 0; at + cEntry <= acData.size(); at += cEntry)
+            items.push_back({GameId(Load<uint32_t>(acData, at), Load<uint32_t>(acData, at + 4)), static_cast<int32_t>(Load<uint32_t>(acData, at + 8))});
         return items;
+    }
+
+    // A value's bytes onto aData, and back from aData at aAt (the caller checked the size): little-endian, as the
+    // engine and every player's machine are.
+    template <class T> static void Append(std::string& aData, const T& acValue) noexcept
+    {
+        const auto cBytes = std::bit_cast<std::array<char, sizeof(T)>>(acValue);
+        aData.insert(aData.end(), cBytes.begin(), cBytes.end());
+    }
+    template <class T> static T Load(std::string_view aData, size_t aAt) noexcept
+    {
+        std::array<char, sizeof(T)> bytes{};
+        std::ranges::copy(aData.substr(aAt, sizeof(T)), bytes.begin());
+        return std::bit_cast<T>(bytes);
     }
 
     // The kinds that carry Data, and those that carry Item.
@@ -353,12 +364,12 @@ struct ObjectChange
     }
 
     Kind Type{};
-    GameId Object{};
-    GameId Activator{};              // kActivate: the reference that activated it
+    GameId Object;
+    GameId Activator;              // kActivate: the reference that activated it
     uint8_t OpenState{};             // kActivate: the door's open state before
     std::string Animation; // kAnimation: PlayAnimationAndWait's, empty for PlayAnimation
     std::string Event;     // kAnimation
-    GameId Item{};                   // kItems: the base item; kOwner: the owner; kBase: the base
+    GameId Item;                   // kItems: the base item; kOwner: the owner; kBase: the base
     uint32_t Value{};                // a state's; kItems: the count; kAnimation: the puller's character session id, or 0
     std::string Data;      // kSaveData, kMove, kContents
     std::vector<Inventory::Entry> Stacks; // HasStacks: items with extra data, each its count
@@ -398,7 +409,7 @@ struct ObjectChanges
     bool operator==(const ObjectChanges&) const noexcept = default;
 
     // Set: that cell's state, for a guest that has it loaded.
-    GameId Cell{};
+    GameId Cell;
     static constexpr uint64_t kMaxChanges = 0x1000;
     std::vector<ObjectChange> Changes;
 };

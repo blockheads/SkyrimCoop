@@ -18,6 +18,8 @@ public:
     ReplyQueue() = default;
     ReplyQueue(ReplyQueue&&) noexcept = default;
     ReplyQueue& operator=(ReplyQueue&&) noexcept = default;
+    ReplyQueue(const ReplyQueue&) = delete;
+    ReplyQueue& operator=(const ReplyQueue&) = delete;
     ~ReplyQueue() { Wait(); }
 
     // Finished on a worker.
@@ -54,7 +56,7 @@ public:
     // Before the plugin unloads: the workers run its code.
     void Wait() noexcept
     {
-        for (auto& pending : m_pending)
+        for (const auto& pending : m_pending)
             if (pending.valid())
                 pending.wait();
     }

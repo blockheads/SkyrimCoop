@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <utility>
 
 struct AnimationReplayStep
 {
@@ -34,7 +35,7 @@ template <class Play> void RunAnimationReplayStep(AnimationReplayStep& aStep, Pl
     if (!aStep.Phase.compare_exchange_strong(phase, Step::kBusy, std::memory_order_acq_rel))
         return;
     constexpr uint8_t cMaxRetries = 3;
-    if (aPlay())
+    if (std::forward<Play>(aPlay)())
         aStep.Phase.store(Step::kTaken, std::memory_order_release);
     else
         aStep.Phase.store(aStep.Retries++ < cMaxRetries ? Step::kAction : Step::kRefused, std::memory_order_release);

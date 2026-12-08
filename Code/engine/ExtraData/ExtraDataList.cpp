@@ -10,6 +10,7 @@
 
 #include <cstring>
 #include <VersionDb.h>
+#include <Functions/References.h>
 
 ExtraDataList* ExtraDataList::New() noexcept
 {
@@ -66,7 +67,7 @@ bool ExtraDataList::Add(ExtraDataType aType, BSExtraData* apNewData)
     if (Contains(aType))
         return false;
 
-    BSWriteLockGuard _(lock);
+    const BSWriteLockGuard _(lock);
 
     BSExtraData* pNext = data;
     data = apNewData;
@@ -78,8 +79,7 @@ bool ExtraDataList::Add(ExtraDataType aType, BSExtraData* apNewData)
 
 void ExtraDataList::RemoveByType(ExtraDataType aType) noexcept
 {
-    using TRemoveByType = void(ExtraDataList*, ExtraDataType);
-    POINTER_SKYRIMSE(TRemoveByType, s_removeByType, 12354);
+    ENGINE_FUNCTION(s_removeByType, 12354);
     s_removeByType(this, aType);
 }
 
@@ -87,7 +87,7 @@ uint32_t ExtraDataList::GetCount() const
 {
     uint32_t count = 0;
 
-    BSExtraData* pNext = data;
+    const BSExtraData* pNext = data;
     while (pNext)
     {
         count++;
@@ -99,8 +99,8 @@ uint32_t ExtraDataList::GetCount() const
 
 void ExtraDataList::SetType(ExtraDataType aType, bool aClear)
 {
-    uint32_t index = static_cast<uint8_t>(aType) >> 3;
-    uint8_t bitmask = 1 << (static_cast<uint8_t>(aType) % 8);
+    const uint32_t index = static_cast<uint8_t>(aType) >> 3;
+    const auto bitmask = static_cast<uint8_t>(1u << (static_cast<uint8_t>(aType) % 8));
     uint8_t& flag = bitfield->data[index];
     if (aClear)
         flag &= ~bitmask;
@@ -110,72 +110,62 @@ void ExtraDataList::SetType(ExtraDataType aType, bool aClear)
 
 void ExtraDataList::SetSoulData(SOUL_LEVEL aSoulLevel) noexcept
 {
-    using TSetSoulData = void(ExtraDataList*, SOUL_LEVEL aSoulLevel);
-    POINTER_SKYRIMSE(TSetSoulData, setSoulData, 11620);
+    ENGINE_FUNCTION(setSoulData, 11620);
     setSoulData(this, aSoulLevel);
 }
 
 void ExtraDataList::SetChargeData(float aCharge) noexcept
 {
-    using TSetChargeData = void(ExtraDataList*, float aCharge);
-    POINTER_SKYRIMSE(TSetChargeData, setChargeData, 11619);
+    ENGINE_FUNCTION(setChargeData, 11619);
     setChargeData(this, aCharge);
 }
 
 void ExtraDataList::SetWorn(bool aWornLeft) noexcept
 {
     // TODO: what's this bool? seems to be true always except for one instance
-    using TSetWornData = void(ExtraDataList*, bool aUnk1, bool aWornLeft);
-    POINTER_SKYRIMSE(TSetWornData, setWornData, 11612);
+    ENGINE_FUNCTION(setWornData, 11612);
     setWornData(this, true, aWornLeft);
 }
 
 void ExtraDataList::SetPoison(AlchemyItem* apItem, uint32_t aCount) noexcept
 {
-    using TSetPoison = void(ExtraDataList*, AlchemyItem* apItem, uint32_t aCount);
-    POINTER_SKYRIMSE(TSetPoison, setPoison, 11822);
+    ENGINE_FUNCTION(setPoison, 11822);
     setPoison(this, apItem, aCount);
 }
 
 void ExtraDataList::SetHealth(float aHealth) noexcept
 {
-    using TSetHealth = void(ExtraDataList*, float aHealth);
-    POINTER_SKYRIMSE(TSetHealth, setHealth, 11616);
+    ENGINE_FUNCTION(setHealth, 11616);
     setHealth(this, aHealth);
 }
 
 void ExtraDataList::SetEnchantmentData(EnchantmentItem* apItem, uint16_t aCharge, bool aRemoveOnUnequip) noexcept
 {
-    using TSetEnchantmentData = void(ExtraDataList*, EnchantmentItem* apItem, uint16_t aCharge, bool aRemoveOnUnequip);
-    POINTER_SKYRIMSE(TSetEnchantmentData, setEnchantmentData, 12060);
+    ENGINE_FUNCTION(setEnchantmentData, 12060);
     setEnchantmentData(this, apItem, aCharge, aRemoveOnUnequip);
 }
 
 void ExtraDataList::SetOwner(TESForm* apOwner) noexcept
 {
-    using TSetOwner = void(ExtraDataList*, TESForm*);
-    POINTER_SKYRIMSE(TSetOwner, s_setOwner, 11609);
+    ENGINE_FUNCTION(s_setOwner, 11609);
     s_setOwner(this, apOwner);
 }
 
 void ExtraDataList::SetHotkey(int8_t aHotkey) noexcept
 {
-    using TSetHotkey = void(ExtraDataList*, int8_t);
-    POINTER_SKYRIMSE(TSetHotkey, s_setHotkey, 11664);
+    ENGINE_FUNCTION(s_setHotkey, 11664);
     s_setHotkey(this, aHotkey);
 }
 
 void ExtraDataList::SetInteraction(RefrInteraction** appInteraction) noexcept
 {
-    using TSetInteraction = void(ExtraDataList*, RefrInteraction**);
-    POINTER_SKYRIMSE(TSetInteraction, s_setInteraction, 12074);
+    ENGINE_FUNCTION(s_setInteraction, 12074);
     s_setInteraction(this, appInteraction);
 }
 
 void ExtraDataList::SetCount(uint16_t aCount) noexcept
 {
-    using TSetCount = void(ExtraDataList*, uint16_t aCount);
-    POINTER_SKYRIMSE(TSetCount, s_setCount, 11617);
+    ENGINE_FUNCTION(s_setCount, 11617);
     s_setCount(this, aCount);
 }
 
@@ -209,8 +199,7 @@ bool ExtraDataList::SetCustomName(const char* acpName, bool aOverQuest) noexcept
 
 bool ExtraDataList::HasQuestObjectAlias() noexcept
 {
-    using THasQuestObjectAlias = bool(ExtraDataList*);
-    POINTER_SKYRIMSE(THasQuestObjectAlias, s_hasQuestObjectAlias, 12052);
+    ENGINE_FUNCTION(s_hasQuestObjectAlias, 12052);
     return s_hasQuestObjectAlias(this);
 }
 
@@ -221,8 +210,8 @@ ExtraDataList::AliasHolds ExtraDataList::AliasHold() noexcept
         return AliasHolds::None;
     constexpr uint32_t cQuestObject = 1 << 2; // FNAM, CommonLibSSE-NG BGSBaseAlias::FLAGS::kQuestObject
     AliasHolds holds = AliasHolds::None;
-    BSReadLockGuard _(pArray->lock);
-    for (void* pEntry : pArray->aliases)
+    const BSReadLockGuard _(pArray->lock);
+    for (const void* pEntry : pArray->aliases)
     {
         const auto* pInstance = static_cast<const AliasInstance*>(pEntry);
         const auto* pAlias = pInstance ? static_cast<const BGSBaseAlias*>(pInstance->alias) : nullptr;

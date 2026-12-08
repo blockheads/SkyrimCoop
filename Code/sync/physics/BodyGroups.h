@@ -78,7 +78,7 @@ private:
     uint16_t m_next = kMovingFirst;
 };
 
-enum class Meet
+enum class Meet : uint8_t
 {
     kEngine,  // as the engine's filter says
     kCollide,

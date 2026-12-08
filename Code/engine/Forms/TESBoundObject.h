@@ -11,8 +11,8 @@ struct TESBoundObject : TESObject
         uint16_t z;
     };
 
-    Bound upper;
-    Bound lower;
+    Bound upper{};
+    Bound lower{};
 };
 
 static_assert(sizeof(TESBoundObject) == 0x30);

@@ -4,5 +4,5 @@
 
 struct BGSAction : BGSKeyword
 {
-    uint32_t counter;
+    uint32_t counter{};
 };

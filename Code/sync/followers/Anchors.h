@@ -69,7 +69,7 @@ struct Anchors
             {
                 distance = 0;
                 for (size_t i = 0; i < 3; ++i)
-                    distance += std::pow(static_cast<double>(acAt.Position[i]) - cMember.At.Position[i], 2);
+                    distance += std::pow(static_cast<double>(acAt.Position[i]) - static_cast<double>(cMember.At.Position[i]), 2);
             }
             if (!pNearest || distance < nearestDistance || (distance == nearestDistance && cMember.Key < pNearest->Key))
             {

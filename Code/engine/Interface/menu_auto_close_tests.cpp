@@ -3,8 +3,6 @@
 
 #include <Interface/MenuAutoClose.h>
 
-using MenuAutoClose::Target;
-
 TEST_CASE("A live menu stays open while its target stays", "[menus]")
 {
     auto watch = MenuAutoClose::Open({.Distance = 120.f});

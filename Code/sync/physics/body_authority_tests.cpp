@@ -3,13 +3,21 @@
 #include <catch2/catch.hpp>
 
 #include <physics/BodyAuthority.h>
+#include <physics/BodyPlayback.h>
 #include <physics/BodyStream.h>
 #include <physics/PairedPoses.h>
 #include <physics/RestPlacer.h>
 #include <Wire/Buffer.h>
+#include <array>
 
 namespace
 {
+// Every body at one tick (the host's time).
+std::vector<BodyPlayback::Pose> PosesAt(BodyPlayback& aPlayback, uint64_t aTick)
+{
+    return aPlayback.At([aTick](const BodyKey&) { return aTick; });
+}
+
 constexpr uint32_t kGuest = 2, kOther = 3;
 const BodyKey kBucket{.Object = {0, 0x12FDF}};
 const BodyKey kPlate{.Object = {0, 0x12FE0}};
@@ -222,7 +230,8 @@ TEST_CASE("The stream keeps to the budget, the most wrong first", "[physics][str
 {
     BodyStream stream({.BytesPerSecond = 0.f, .BurstBytes = 80.f});
     std::vector<BodyState> states;
-    for (uint32_t i = 0; i < 4; ++i)
+    states.reserve(4);
+for (uint32_t i = 0; i < 4; ++i)
         states.push_back({.Frame = {.Key = {.Object = {0, 0x100 + i}}}, .AuthSeq = 1});
     CHECK(stream.Due(states, 10).size() == 2);
 }
@@ -424,7 +433,7 @@ Watched Watch(float aSpeed)
             else
                 playback.Add(tick, {cDue.Frame});
         }
-        for (const auto& cPose : playback.At(tick - 100))
+        for (const auto& cPose : PosesAt(playback, tick - 100))
         {
             if (cPose.Rest)
                 rest = cPose.Body.Position;
@@ -469,13 +478,13 @@ TEST_CASE("A held body played on another game never turns back between its state
     // 19): a curve through the hand's states with their jumping speeds looped past the next.
     BodyPlayback playback;
     const BodyKey cKey{.Object = GameId(0, 1)};
-    const float cSpeeds[] = {400.f, -150.f, 600.f, 20.f, -300.f, 500.f};
+    const std::array cSpeeds{400.f, -150.f, 600.f, 20.f, -300.f, 500.f};
     for (int i = 0; i < 6; ++i)
         playback.Add(1000 + 45 * static_cast<uint64_t>(i), {{.Key = cKey, .Position = {3.f * static_cast<float>(i), 0.f, 0.f}, .LinearVelocity = {cSpeeds[i], 0.f, 0.f}}});
     float last = -1.f;
     int turns = 0;
     for (uint64_t tick = 1000; tick <= 1225; tick += 5)
-        for (const auto& cPose : playback.At(tick))
+        for (const auto& cPose : PosesAt(playback, tick))
         {
             turns += cPose.Body.Position.x < last - 1e-4f;
             last = cPose.Body.Position.x;
@@ -518,7 +527,7 @@ TEST_CASE("A guest keeps its highest HoldSeq across a lower-epoch host stream an
 {
     BodyAuthority guest;
     const BodyKey cBone{.Actor = 9, .Index = 0};
-    for (int i = 0; i < 3; ++i)
+    for (uint64_t i = 0; i < 3; ++i)
     {
         const auto cHeld = guest.Grab(cBone, kGuest, 20 * i);
         REQUIRE(cHeld);

@@ -40,7 +40,7 @@ struct ChatNotices
     entt::scoped_connection Connection;
 };
 
-float Health(FakeEngine& aEngine)
+float Health(const FakeEngine& aEngine)
 {
     return aEngine.GetActorValue(FakeEngine::kPlayer, FakeEngine::kHealth);
 }
@@ -84,7 +84,7 @@ SCENARIO("The host's sword on a guest's player: the guest's game applies it", "[
 SCENARIO("A guest's sword on another guest's player: the host passes it to that guest's game", "[combat][friendly-fire]")
 {
     Party party(2, SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
+    const FakeEngine& host = Party::Engine(party.Host());
     const float cHostFull = Health(host);
     Strike(party, party.Guest(), party.Guest(1), 20.f);
     CHECK(Health(host) == cHostFull);
@@ -183,7 +183,7 @@ SCENARIO("A guest disintegrated in first person: hidden through the camera's swi
     Party party(1, SmokeWorld);
     FakeEngine& guest = Party::Engine(party.Guest());
     party.As(party.Guest(), [&] { guest.CameraEnters(true); });
-    auto& player = guest.Actors.at(FakeEngine::kPlayer);
+    const auto& player = guest.Actors.at(FakeEngine::kPlayer);
     REQUIRE(player.BodyHidden); // first person: its camera's
     ShoutsAshKill(party);
     // The death camera's third-person update switches the roots: the dead body stays hidden.
@@ -268,6 +268,8 @@ SCENARIO("A guest killed by another guest: a real death, spectating, and every c
     });
 }
 
+namespace
+{
 // aAttacker's player starts a kill move on aVictim's player's copy, as PerformAction does on its game.
 void StartKillMove(Party& aParty, World& aAttacker, World& aVictim, const char* acpEvent)
 {
@@ -312,6 +314,7 @@ void BothCatchUp(Party& aParty, uint32_t aHostIdle, uint32_t aGuestIdle, int& aF
                                         host.GetActorLatestAnimation(cOnHost).IdleId == aGuestIdle; },
                  "both copies caught up with their owners' actions");
 }
+} // namespace
 
 SCENARIO_METHOD(PartyOfTwo<>, "A kill move plays both halves on the victim's game", "[combat][friendly-fire][kill-move]")
 {
@@ -617,7 +620,7 @@ SCENARIO("A player's melee stagger reaches the victim's owner once", "[friendly-
 {
     Party party(2, SmokeWorld);
     party.Agree("all players and copies are present");
-    auto& attacker = Party::Engine(party.Guest());
+    const auto& attacker = Party::Engine(party.Guest());
     const bool cOtherGuest = GENERATE(false, true);
     World& victimGame = cOtherGuest ? party.Guest(1) : party.Host();
     auto& victim = Party::Engine(victimGame);
@@ -644,7 +647,7 @@ SCENARIO("The host's melee stagger on a guest's player reaches the guest's game 
 {
     Party party(1, SmokeWorld);
     party.Agree("both players and copies are present");
-    auto& host = Party::Engine(party.Host());
+    const auto& host = Party::Engine(party.Host());
     auto& guest = Party::Engine(party.Guest());
     const uint32_t cCopy = CopyOfPlayer(party, party.Host(), party.Guest());
     REQUIRE(cCopy);

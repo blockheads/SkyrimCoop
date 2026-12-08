@@ -44,17 +44,6 @@ SCENARIO("The host quitting to the main menu ends the session for its guest", "[
     CHECK(party.Guest().ctx().at<JoinService>().GetStatus().Reason == "host_left");
 }
 
-SCENARIO("A kicked guest returns to the main menu with its reason", "[session-exit]")
-{
-    Party party(1, SmokeWorld);
-    party.As(party.Host(),
-             [&] { party.Host().GetHostService().KickPlayer(party.Guest().GetTransport().GetLocalPlayerId()); });
-    party.Until([&] { return Party::Engine(party.Guest()).AtMainMenu; }, "the kicked guest returns to the main menu");
-    FadeCallback(party, party.Guest());
-    CHECK(party.Guest().ctx().at<JoinService>().GetStatus().Reason == "kicked");
-    CHECK_FALSE(party.Guest().ctx().at<JoinService>().IsJoining());
-}
-
 SCENARIO("A guest leaving the session returns to the main menu and can join again", "[session-exit]")
 {
     Party party(1, SmokeWorld);

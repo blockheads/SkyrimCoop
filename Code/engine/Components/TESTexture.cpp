@@ -1,11 +1,10 @@
 #include <Components/TESTexture.h>
 #include <VersionDb.h>
+#include <Functions/Forms.h>
 
 void TESTexture::Construct()
 {
-    using TConstructor = TESTexture*(TESTexture*);
-
-    POINTER_SKYRIMSE(TConstructor, s_constructor, 14953);
+    ENGINE_FUNCTION(s_constructor, 14953);
 
     s_constructor(this);
 }

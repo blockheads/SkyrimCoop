@@ -4,20 +4,13 @@
 
 template <typename T> struct NiTObjectArray
 {
-    T* data;
-    uint16_t length;
-    uint16_t unk1;
-    uint16_t size;
-    uint16_t capacity;
+    T* data{nullptr};
+    uint16_t length{0};
+    uint16_t unk1{0};
+    uint16_t size{0};
+    uint16_t capacity{};
 
-    NiTObjectArray()
-        : data{nullptr}
-        , capacity{}
-        , length{0}
-        , unk1{0}
-        , size{0}
-    {
-    }
+    NiTObjectArray() = default;
 
     virtual ~NiTObjectArray() = default;
 
@@ -27,7 +20,7 @@ template <typename T> struct NiTObjectArray
     // Range for loop compatibility
     struct Iterator
     {
-        Iterator(T* apEntry)
+        explicit Iterator(T* apEntry)
             : m_pEntry(apEntry)
         {
         }
@@ -47,7 +40,7 @@ template <typename T> struct NiTObjectArray
 
     Iterator end() { return Iterator(&data[length]); }
 
-    inline bool Empty() const noexcept { return length == 0; }
+    [[nodiscard]] bool Empty() const noexcept { return length == 0; }
 };
 
 static_assert(sizeof(NiTObjectArray<uintptr_t>) == 24);

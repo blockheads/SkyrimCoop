@@ -4,6 +4,14 @@
 
 template <class T> struct BSTEventSink;
 
+// One user of a sink fewer: true when it was the last, so the sink unregisters.
+template <class T> [[nodiscard]] bool ReleaseUser(T& aUsers) noexcept
+{
+    if (aUsers == 0)
+        return false;
+    return --aUsers == 0;
+}
+
 // Very nasty work around to avoid template code duplication
 namespace details
 {

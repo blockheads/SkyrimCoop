@@ -8,5 +8,5 @@ IFormFactory* IFormFactory::GetForType(const FormType aId) noexcept
 
     POINTER_SKYRIMSE(IFormFactory*, s_factories, 400508);
 
-    return s_factories.Get()[(uint32_t)aId];
+    return s_factories.Get()[static_cast<uint32_t>(aId)];
 }

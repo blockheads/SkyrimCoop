@@ -77,14 +77,14 @@ nlohmann::json PathProbe(Harness&, const nlohmann::json& acRequest)
     const auto cProbe = EngineCalls::ProbePath(acRequest.value("from", 0x14u), acRequest.value("target", 0u));
     if (!cProbe.found)
         return Error("no such reference in a cell");
-    auto hex = [](const std::vector<uint32_t>& acIds)
+    const auto hex = [](const std::vector<uint32_t>& acIds)
     {
         nlohmann::json ids = nlohmann::json::array();
         for (const uint32_t cId : acIds)
             ids.push_back(std::format("{:X}", cId));
         return ids;
     };
-    auto end = [](const EngineCalls::PathEnd& acEnd)
+    const auto end = [](const EngineCalls::PathEnd& acEnd)
     {
         return nlohmann::json{{"resolved", acEnd.resolved}, {"navmesh", std::format("{:X}", acEnd.navMesh)}, {"triangle", acEnd.triangle},
                               {"at", acEnd.at}, {"point", acEnd.point}, {"triangle_flags", acEnd.triangleFlags},
@@ -343,7 +343,7 @@ nlohmann::json Objects(Harness&, const nlohmann::json&)
     constexpr uint8_t cDoor = 29;      // FormType::Door
     constexpr uint8_t cFurniture = 40; // FormType::Furniture
     constexpr uint8_t cContainer = 28; // FormType::Container
-    auto& forms = World::Get().GetFormBridge();
+    const auto& forms = World::Get().GetFormBridge();
     auto objects = nlohmann::json::array();
     for (const auto& cObject : EngineCalls::GetCellObjects())
     {
@@ -463,7 +463,7 @@ std::function<nlohmann::json()> WorldState(Harness&, const nlohmann::json& acReq
     auto refs = EngineCalls::GetLoadedReferences(acRequest.value("details", false), acRequest.value("scripts", std::vector<std::string>{}));
     if (!cIds.empty())
         std::erase_if(refs, [&cIds](const auto& acRef) { return std::ranges::find(cIds, acRef.Id) == cIds.end(); });
-    return [refs = std::move(refs)] { return WorldStateReply(refs); };
+    return [cRefs = std::move(refs)] { return WorldStateReply(cRefs); };
 }
 
 // {"cmd": "quest", "quest": id}: the quest's live state (EngineCalls::GetQuestState), to check what a save holds.
@@ -593,7 +593,7 @@ nlohmann::json GlobalNatives(Harness&, const nlohmann::json& acRequest)
 // knows it and has it unlocked (a word of power).
 nlohmann::json Form(Harness&, const nlohmann::json& acRequest)
 {
-    auto& forms = World::Get().GetFormBridge();
+    const auto& forms = World::Get().GetFormBridge();
     const uint32_t cForm = acRequest.value("form", 0u);
     if (!forms.FormExists(cForm))
         return Error("no such form");
@@ -941,7 +941,7 @@ nlohmann::json DestructionState(Harness&, const nlohmann::json& acRequest)
 // stored package pair (ExtraPackage, ExtraPackageData).
 nlohmann::json ActorPlace(Harness&, const nlohmann::json& acRequest)
 {
-    auto& actors = World::Get().GetActorBridge();
+    const auto& actors = World::Get().GetActorBridge();
     const uint32_t cActor = acRequest.value("actor", 0u);
     if (!actors.ActorExists(cActor))
         return Error("no such actor");
@@ -1015,7 +1015,7 @@ nlohmann::json ReferenceEffects(Harness&, const nlohmann::json& acRequest)
 // {"cmd": "activate", "object": id}: the player activates it (as pressing E on it).
 nlohmann::json Activate(Harness&, const nlohmann::json& acRequest)
 {
-    auto& forms = World::Get().GetFormBridge();
+    const auto& forms = World::Get().GetFormBridge();
     const uint32_t cObject = acRequest.value("object", 0u);
     if (!forms.FormExists(cObject))
         return Error("no such object");
@@ -1028,7 +1028,7 @@ nlohmann::json Activate(Harness&, const nlohmann::json& acRequest)
 // lock-change hook sees it).
 nlohmann::json Lock(Harness&, const nlohmann::json& acRequest)
 {
-    auto& forms = World::Get().GetFormBridge();
+    const auto& forms = World::Get().GetFormBridge();
     const uint32_t cObject = acRequest.value("object", 0u);
     if (!forms.FormExists(cObject))
         return Error("no such object");

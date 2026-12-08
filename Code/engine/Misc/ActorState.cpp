@@ -1,10 +1,10 @@
 #include "Misc/ActorState.h"
 #include <VersionDb.h>
+#include <Functions/Actor.h>
 
 bool ActorState::SetWeaponDrawn(bool aDraw) noexcept
 {
-    using TSetWeaponState = bool(ActorState*, bool aDraw);
-    POINTER_SKYRIMSE(TSetWeaponState, setWeaponState, 38979);
+    ENGINE_FUNCTION(setWeaponState, 38979);
 
     return setWeaponState(this, aDraw);
 }

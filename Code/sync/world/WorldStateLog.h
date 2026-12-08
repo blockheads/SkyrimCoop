@@ -6,7 +6,9 @@
 
 #include <spdlog/spdlog.h>
 
-#include <cstring>
+#include <algorithm>
+#include <array>
+#include <bit>
 #include <format>
 #include <string>
 #include <string_view>
@@ -22,7 +24,7 @@ inline std::string Describe(const ObjectChange& acChange)
     switch (acChange.Type)
     {
     case ObjectChange::Kind::kActivate: return std::format("activate {:X} by {:X} (open state {})", cObject, acChange.Activator.LogFormat(), acChange.OpenState);
-    case ObjectChange::Kind::kAnimation: return std::format("animation {:X} '{}' '{}'", cObject, acChange.Animation.c_str(), acChange.Event.c_str());
+    case ObjectChange::Kind::kAnimation: return std::format("animation {:X} '{}' '{}'", cObject, acChange.Animation, acChange.Event);
     case ObjectChange::Kind::kItems: return std::format("items {:X} holds {} of {:X}", cObject, acChange.Value, acChange.Item.LogFormat());
     case ObjectChange::Kind::kEnabled:
     {
@@ -36,8 +38,9 @@ inline std::string Describe(const ObjectChange& acChange)
     case ObjectChange::Kind::kMove:
         if (acChange.Data.size() == 6 * sizeof(float))
         {
-            float values[6];
-            std::memcpy(values, acChange.Data.data(), sizeof(values));
+            std::array<char, 6 * sizeof(float)> bytes{};
+            std::ranges::copy(acChange.Data, bytes.begin());
+            const auto values = std::bit_cast<std::array<float, 6>>(bytes);
             return std::format("move {:X} to ({:.0f}, {:.0f}, {:.0f}) angle ({:.2f}, {:.2f}, {:.2f})", cObject, values[0], values[1], values[2], values[3], values[4], values[5]);
         }
         return std::format("move {:X}", cObject);

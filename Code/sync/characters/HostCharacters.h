@@ -36,6 +36,7 @@ struct HostCharacters
     // Registers its rules with aRouter.
     HostCharacters(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& acPlayers, const HostCharactersGame& acGame) noexcept;
 
+    ~HostCharacters() noexcept = default;
     NO_COPY_MOVE(HostCharacters);
 
     // What the rest of the host's rules hear from here and answer, set by HostAuthority.

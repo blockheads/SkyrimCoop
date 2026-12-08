@@ -3,6 +3,10 @@
 #include <Wire/Serialization.h>
 #include <cstring>
 
+// Unsafe: walks a node's own memory by its reflected layout (offsets, strides, array views), as Havok does.
+// Recursive by a struct member's struct: as deep as the class nesting, not the bytes read.
+// NOLINTBEGIN(cppcoreguidelines-pro-bounds-pointer-arithmetic, cppcoreguidelines-pro-type-reinterpret-cast, misc-no-recursion)
+#pragma clang unsafe_buffer_usage begin
 namespace NodeMemory
 {
 uint32_t PlainSize(uint8_t aType) noexcept
@@ -30,7 +34,6 @@ uint32_t PlainSize(uint8_t aType) noexcept
         return 16;
     case kMatrix3:
     case kRotation:
-        return 48;
     case kQsTransform:
         return 48;
     case kMatrix4:
@@ -120,12 +123,12 @@ void Write(Wire::Buffer::Writer& aWriter, const uint8_t* acpObject, const Class&
             const uint32_t cCount = cElement && pArray->Data && pArray->Size > 0 ? uint32_t(pArray->Size) : 0;
             Wire::Serialization::WriteVarInt(aWriter, cCount);
             for (uint32_t i = 0; i < cCount; ++i)
-                WriteValue(aWriter, pArray->Data + i * cElement, cMember.Subtype, 0, cMember.Struct, apHooks);
+                WriteValue(aWriter, pArray->Data + size_t{i} * cElement, cMember.Subtype, 0, cMember.Struct, apHooks);
             continue;
         }
         const uint32_t cCount = cMember.CArraySize ? cMember.CArraySize : 1;
         for (uint32_t i = 0; i < cCount; ++i)
-            WriteValue(aWriter, pValue + i * Stride(cMember), cMember.Type, cMember.Subtype, cMember.Struct, apHooks);
+            WriteValue(aWriter, pValue + size_t{i} * Stride(cMember), cMember.Type, cMember.Subtype, cMember.Struct, apHooks);
     }
 }
 
@@ -157,15 +160,17 @@ bool Read(Wire::Buffer::Reader& aReader, uint8_t* apObject, const Class& acClass
                 pArray->Size = int32_t(count);
             }
             for (uint32_t i = 0; i < count; ++i)
-                if (!ReadValue(aReader, pArray->Data + i * cElement, cMember.Subtype, 0, cMember.Struct, apHooks))
+                if (!ReadValue(aReader, pArray->Data + size_t{i} * cElement, cMember.Subtype, 0, cMember.Struct, apHooks))
                     return false;
             continue;
         }
         const uint32_t cCount = cMember.CArraySize ? cMember.CArraySize : 1;
         for (uint32_t i = 0; i < cCount; ++i)
-            if (!ReadValue(aReader, pValue + i * Stride(cMember), cMember.Type, cMember.Subtype, cMember.Struct, apHooks))
+            if (!ReadValue(aReader, pValue + size_t{i} * Stride(cMember), cMember.Type, cMember.Subtype, cMember.Struct, apHooks))
                 return false;
     }
     return true;
 }
 } // namespace NodeMemory
+#pragma clang unsafe_buffer_usage end
+// NOLINTEND(cppcoreguidelines-pro-bounds-pointer-arithmetic, cppcoreguidelines-pro-type-reinterpret-cast, misc-no-recursion)

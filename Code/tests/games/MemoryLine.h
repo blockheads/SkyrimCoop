@@ -6,6 +6,7 @@
 
 #include <GameClock.h>
 #include <Link.h>
+#include <NoCopyMove.h>
 
 #include <memory>
 
@@ -28,8 +29,7 @@ struct EnetLine
 {
     EnetLine() noexcept;
     ~EnetLine();
-    EnetLine(const EnetLine&) = delete;
-    EnetLine& operator=(const EnetLine&) = delete;
+    NO_COPY_MOVE(EnetLine);
 };
 
 namespace MemoryLine

@@ -18,7 +18,7 @@ struct ScriptForm
     bool operator==(const ScriptForm&) const noexcept = default;
 
     uint32_t SessionId{};
-    GameId Form{};
+    GameId Form;
 };
 
 // A value as the session carries it (Payloads::RoutedCall).
@@ -65,8 +65,8 @@ template <class TForm> struct ScriptCallOf
     // A native takes a handful; anything past it is a corrupt message.
     static constexpr uint64_t kMaxArguments = 16;
 
-    std::string Class{};
-    std::string Function{};
+    std::string Class;
+    std::string Function;
     ScriptValueOf<TForm> Self{};
     std::vector<ScriptValueOf<TForm>> Arguments{};
 

@@ -72,6 +72,12 @@
 #include <map>
 #include <RTTI.h>
 #include <VersionDb.h>
+#include <Functions/AI.h>
+#include <Functions/Actor.h>
+#include <Functions/Core.h>
+#include <Functions/Graphics.h>
+#include <Functions/Havok.h>
+#include <Functions/References.h>
 
 namespace Diagnostics::EngineReads
 {
@@ -107,14 +113,14 @@ enum class Visuals
 
 std::vector<uint32_t> VisualFormIds(uint32_t aFormId, Visuals aWhich) noexcept
 {
-    Actor* pActor = GetActor(aFormId);
+    const Actor* pActor = GetActor(aFormId);
     ProcessLists* pProcessLists = ProcessLists::Get();
     if (!pActor || !pProcessLists)
         return {};
     const uint32_t cHandle = pActor->GetHandle().handle.iBits;
     std::vector<uint32_t> result;
     {
-        BSScopedLock<BSRecursiveLock> _(pProcessLists->magicEffectsLock);
+        const BSScopedLock<BSRecursiveLock> _(pProcessLists->magicEffectsLock);
         for (uint32_t i = 0; pProcessLists->magicEffects.data && i < pProcessLists->magicEffects.length; ++i)
         {
             const auto* pEffect = Cast<ReferenceEffect>(pProcessLists->magicEffects[i]);
@@ -173,8 +179,7 @@ AiReadout GetAiReadout(uint32_t aFormId) noexcept
     if (const TESObjectREFR* pFollowed = TESObjectREFR::GetByHandle(pActor->currentProcess->followTarget))
         readout.FollowTarget = pFollowed->formID;
     // GameFunc::native::GetCombatState (subject, two parameters, the result), as a dialogue line reads it.
-    using TCondition = bool(TESObjectREFR*, void*, void*, double*);
-    POINTER_SKYRIMSE(TCondition, s_getCombatState, 21740);
+    ENGINE_FUNCTION(s_getCombatState, 21740);
     double combat = 0.0;
     s_getCombatState(pActor, nullptr, nullptr, &combat);
     readout.Combat = static_cast<uint32_t>(combat);
@@ -268,7 +273,7 @@ std::vector<uint32_t> GetCameraVisualFormIds(uint32_t aFormId) noexcept
 
 int32_t GetCasterState(uint32_t aFormId, uint32_t aCastingSource) noexcept
 {
-    Actor* pActor = GetActor(aFormId);
+    const Actor* pActor = GetActor(aFormId);
     if (!pActor || aCastingSource >= 4 || !pActor->casters[aCastingSource])
         return -1;
     return static_cast<int32_t>(pActor->casters[aCastingSource]->eState);
@@ -279,18 +284,17 @@ int32_t GetCharacterState(uint32_t aFormId) noexcept
     Actor* pActor = GetActor(aFormId);
     if (!pActor)
         return -1;
-    using TGetCharacterController = uint8_t*(Actor*);
-    POINTER_SKYRIMSE(TGetCharacterController, s_getCharacterController, 37258); // Actor::GetCharacterController
-    const uint8_t* pController = (s_getCharacterController.Get())(pActor);
+    ENGINE_FUNCTION(s_getCharacterController, 37258); // Actor::GetCharacterController
+    const uint8_t* pController = s_getCharacterController.Get()(pActor);
     // bhkCharacterController::context (hkpCharacterContext) at 0x1E0, its currentState at +0x20 (CommonLibSSE-NG).
     return pController ? *reinterpret_cast<const int32_t*>(pController + 0x1E0 + 0x20) : -1;
 }
 
 std::optional<ControllerRead> GetController(uint32_t aFormId) noexcept
 {
-    Actor* pActor = GetActor(aFormId);
+    const Actor* pActor = GetActor(aFormId);
     const AIProcess* pProcess = pActor ? pActor->currentProcess : nullptr;
-    bhkCharacterController* pController = pProcess && pProcess->middleProcess ? pProcess->middleProcess->charController : nullptr;
+    const bhkCharacterController* pController = pProcess && pProcess->middleProcess ? pProcess->middleProcess->charController : nullptr;
     if (!pController)
         return std::nullopt;
     ControllerRead read{.Flags = pController->flags, .State = pController->state, .Size = pController->size};
@@ -299,7 +303,7 @@ std::optional<ControllerRead> GetController(uint32_t aFormId) noexcept
     alignas(16) float velocity[4]{};
     pController->GetPositionImpl(position, false);
     pController->GetLinearVelocityImpl(velocity);
-    for (int i = 0; i < 3; ++i)
+    for (size_t i = 0; i < 3; ++i)
     {
         read.Position[i] = position[i] * bhkCharacterController::kHavokToGame;
         read.Velocity[i] = velocity[i] * bhkCharacterController::kHavokToGame;
@@ -315,10 +319,10 @@ uint32_t GetEnemyHealthTarget() noexcept
     // EnemyHealth object keeps its actor's handle at +0x28 and its mode at +0x34 (0: none,
     // 1: combat target, 2: damaged; EnemyHealth 51672).
     UI* pUi = UI::Get();
-    IMenu* pHud = pUi ? pUi->FindMenuByName(BSFixedString("HUD Menu")) : nullptr;
+    const IMenu* pHud = pUi ? pUi->FindMenuByName(BSFixedString("HUD Menu")) : nullptr;
     if (!pHud)
         return 0;
-    VersionDbPtr<void> enemyHealthVtable(215382);
+    const VersionDbPtr<void> enemyHealthVtable(215382);
     const auto* pBytes = reinterpret_cast<const uint8_t*>(pHud);
     auto* const* ppObjects = *reinterpret_cast<void* const* const*>(pBytes + 0x40);
     const uint32_t cCount = *reinterpret_cast<const uint32_t*>(pBytes + 0x50);
@@ -337,8 +341,7 @@ uint32_t GetEnemyHealthTarget() noexcept
 
 uint32_t GetFadeState(uint32_t aFormId) noexcept
 {
-    using TGetFadeState = uint32_t(AIProcess*);
-    POINTER_SKYRIMSE(TGetFadeState, s_getFadeState, 39451); // ActorProcess::GetFadeState
+    ENGINE_FUNCTION(s_getFadeState, 39451); // ActorProcess::GetFadeState
     const Actor* pActor = GetActor(aFormId);
     return pActor && pActor->currentProcess ? s_getFadeState(pActor->currentProcess) : 0;
 }
@@ -407,8 +410,7 @@ KillState GetKillState(uint32_t aFormId) noexcept
     const Actor* pActor = GetActor(aFormId);
     if (!pActor || !pActor->currentProcess)
         return {};
-    using TIsKillQueued = bool(const AIProcess*);
-    POINTER_SKYRIMSE(TIsKillQueued, s_isKillQueued, 40011);
+    ENGINE_FUNCTION(s_isKillQueued, 40011);
     return {pActor->IsInDeferredKill(), s_isKillQueued(pActor->currentProcess)};
 }
 
@@ -418,8 +420,7 @@ std::optional<StaminaRegen> GetStaminaRegen(uint32_t aFormId) noexcept
     const AIProcess* pProcess = pActor ? pActor->currentProcess : nullptr;
     if (!pProcess)
         return std::nullopt;
-    using TGetRegenRate = float(Actor*, uint32_t);
-    POINTER_SKYRIMSE(TGetRegenRate, s_getRegenRate, 38460);
+    ENGINE_FUNCTION(s_getRegenRate, 38460);
     const PlayerCamera* pCamera = PlayerCamera::Get();
     StaminaRegen regen;
     regen.Delay = pProcess->highProcess ? pProcess->highProcess->staminaRegenDelay : 0.f;
@@ -454,7 +455,7 @@ uint8_t GetKnockState(uint32_t aFormId) noexcept
 std::optional<std::pair<float, float>> GetMenuCursor() noexcept
 {
     static const BSFixedString s_cursorMenu("Cursor Menu");
-    UI* pUI = UI::Get();
+    const UI* pUI = UI::Get();
     const MenuCursor* pCursor = MenuCursor::Get();
     if (!pUI || !pCursor || !pUI->GetMenuOpen(s_cursorMenu))
         return std::nullopt;
@@ -487,8 +488,8 @@ int32_t GetPackageType(uint32_t aFormId) noexcept
 
 std::optional<MapMarker> GetPlayerMapMarker() noexcept
 {
-    PlayerCharacter* pPlayer = PlayerCharacter::Get();
-    TESObjectREFR* pMarker = pPlayer && pPlayer->playerMapMarker ? TESObjectREFR::GetByHandle(pPlayer->playerMapMarker) : nullptr;
+    const PlayerCharacter* pPlayer = PlayerCharacter::Get();
+    const TESObjectREFR* pMarker = pPlayer && pPlayer->playerMapMarker ? TESObjectREFR::GetByHandle(pPlayer->playerMapMarker) : nullptr;
     if (!pMarker)
         return std::nullopt;
     // 40535 puts it in the worldspace's persistent cell, or in the interior cell.
@@ -594,8 +595,7 @@ std::optional<std::vector<RagdollContact>> GetRagdollContacts(uint32_t aActorFor
             if (!cPartner.pOwner)
                 continue;
             contact.Motion = cPartner.pOwner->motionType;
-            using TFindCollidableObject = NiAVObject*(const void*);
-            POINTER_SKYRIMSE(TFindCollidableObject, s_findCollidableObject, 15870);
+            ENGINE_FUNCTION(s_findCollidableObject, 15870);
             if (const NiAVObject* pNode = s_findCollidableObject(&cPartner.pOwner->collidable))
                 contact.Node = std::format("{}/{}", pNode->parent && pNode->parent->name ? pNode->parent->name : "", pNode->name ? pNode->name : "");
             if (const TESObjectREFR* pRef = ReferenceOf(*cPartner.pOwner))
@@ -610,12 +610,11 @@ std::optional<std::vector<RagdollContact>> GetRagdollContacts(uint32_t aActorFor
 std::optional<ActorMassRead> GetActorMass(uint32_t aActorFormId) noexcept
 {
     auto* pActor = Cast<Actor>(TESForm::GetById(aActorFormId));
-    NiNode* p3D = pActor && !pActor->IsDeleted() ? pActor->GetNiNode() : nullptr;
+    const NiNode* p3D = pActor && !pActor->IsDeleted() ? pActor->GetNiNode() : nullptr;
     if (!p3D)
         return std::nullopt;
     // Returns a float in xmm0 (read in IDA: its callers take the low lane).
-    using TTotalMass = float(const NiAVObject*);
-    POINTER_SKYRIMSE(TTotalMass, s_totalMass, 26020);
+    ENGINE_FUNCTION(s_totalMass, 26020);
     const auto cMass = [&](const std::vector<bhkWorldObject*>& acBodies) {
         float sum = 0.f;
         for (const bhkWorldObject* pBody : acBodies)
@@ -633,14 +632,13 @@ std::optional<RagdollDriverRead> GetRagdollDriver(uint32_t aActorFormId) noexcep
         return std::nullopt;
     std::optional<RagdollDriverRead> read;
     {
-        BSScopedLock<BSRecursiveLock> _{pManager->lock};
+        const BSScopedLock<BSRecursiveLock> _{pManager->lock};
         const BShkbAnimationGraph* pGraph = pManager->animationGraphIndex < pManager->animationGraphs.size
                                                 ? pManager->animationGraphs.Get(pManager->animationGraphIndex)
                                                 : nullptr;
         if (const hkbRagdollDriver* pDriver = pGraph ? pGraph->character.ragdollDriver : nullptr; pDriver && pDriver->ragdoll)
         {
-            using THasRagdoll = bool(const BShkbAnimationGraph*);
-            POINTER_SKYRIMSE(THasRagdoll, s_hasRagdoll, 63564);
+            ENGINE_FUNCTION(s_hasRagdoll, 63564);
             read = RagdollDriverRead{pDriver->isEnabled, pDriver->isPoweredControllerEnabled, pDriver->isRigidBodyControllerEnabled,
                                      pDriver->ragdollPoseWasUsed, pDriver->allBonesKeyframed, pGraph->hkWorldM != nullptr,
                                      s_hasRagdoll(pGraph), {-1.f, -1.f, -1.f, -1.f}, {}};
@@ -648,7 +646,7 @@ std::optional<RagdollDriverRead> GetRagdollDriver(uint32_t aActorFormId) noexcep
             if (const hkbGeneratorOutputTracks* pTracks = pOutput ? pOutput->tracks : nullptr)
             {
                 constexpr int cTracks[4]{4, 6, 8, 9};
-                for (int i = 0; i < 4; ++i)
+                for (size_t i = 0; i < 4; ++i)
                     if (cTracks[i] < pTracks->numTracks)
                         read->Tracks[i] = pTracks->headers[cTracks[i]].onFraction;
                 if (pTracks->numTracks > 8)
@@ -674,7 +672,7 @@ std::optional<SkeletonRead> GetSkeleton(uint32_t aActorFormId) noexcept
         return std::nullopt;
     std::optional<SkeletonRead> read;
     {
-        BSScopedLock<BSRecursiveLock> _{pManager->lock};
+        const BSScopedLock<BSRecursiveLock> _{pManager->lock};
         const BShkbAnimationGraph* pGraph = pManager->animationGraphIndex < pManager->animationGraphs.size
                                                 ? pManager->animationGraphs.Get(pManager->animationGraphIndex)
                                                 : nullptr;
@@ -731,7 +729,7 @@ uint32_t GetRunningPackage(uint32_t aFormId) noexcept
 
 uint32_t GetSelectedPower(uint32_t aFormId) noexcept
 {
-    auto* pActor = Cast<Actor>(TESForm::GetById(aFormId));
+    const auto* pActor = Cast<Actor>(TESForm::GetById(aFormId));
     return pActor && pActor->equippedShout ? pActor->equippedShout->formID : 0;
 }
 
@@ -742,7 +740,7 @@ std::vector<uint32_t> GetShownVisualFormIds(uint32_t aFormId) noexcept
 
 uint8_t GetSitSleepState(uint32_t aFormId) noexcept
 {
-    Actor* pActor = GetActor(aFormId);
+    const Actor* pActor = GetActor(aFormId);
     return pActor ? pActor->actorState.GetSitSleepState() : 0;
 }
 
@@ -751,10 +749,10 @@ std::string GetSubtitle(uint32_t aFormId) noexcept
     SubtitleManager* pManager = SubtitleManager::Get();
     if (!pManager)
         return {};
-    BSScopedLock<BSRecursiveLock> _{pManager->lock};
+    const BSScopedLock<BSRecursiveLock> _{pManager->lock};
     for (uint32_t i = 0; i < pManager->subtitles.length; ++i)
     {
-        SubtitleInfo& info = pManager->subtitles.data[i];
+        const SubtitleInfo& info = pManager->subtitles.data[i];
         const TESObjectREFR* pSpeaker = TESObjectREFR::GetByHandle(info.speakerHandle);
         if (pSpeaker && pSpeaker->formID == aFormId && info.text.AsAscii())
             return info.text.AsAscii();
@@ -764,7 +762,7 @@ std::string GetSubtitle(uint32_t aFormId) noexcept
 
 uint32_t GetSubtitleOnScreen() noexcept
 {
-    SubtitleManager* pManager = SubtitleManager::Get();
+    const SubtitleManager* pManager = SubtitleManager::Get();
     if (!pManager)
         return 0;
     const TESObjectREFR* pSpeaker = TESObjectREFR::GetByHandle(pManager->currentSpeakerHandle);
@@ -783,9 +781,8 @@ VoiceSound GetVoiceSound(uint32_t aFormId) noexcept
     if (!pActor || !pActor->currentProcess || !pActor->currentProcess->highProcess)
         return {};
     BSSoundHandle* pHandle = &pActor->currentProcess->highProcess->soundHandles[0];
-    using TGetDuration = uint64_t(BSSoundHandle*);
-    POINTER_SKYRIMSE(TGetDuration, s_getDuration, 67630); // BSSoundHandle::GetDuration (CommonLib)
-    return {pHandle->soundID, pHandle->soundID == UINT32_MAX ? 0 : (s_getDuration.Get())(pHandle)};
+    ENGINE_FUNCTION(s_getDuration, 67630); // BSSoundHandle::GetDuration (CommonLib)
+    return {pHandle->soundID, pHandle->soundID == UINT32_MAX ? 0 : s_getDuration.Get()(pHandle)};
 }
 
 float GetVoiceTimer(uint32_t aFormId) noexcept
@@ -798,7 +795,7 @@ std::optional<double> GetWaitMenuHours() noexcept
 {
     static const BSFixedString s_sleepWaitMenu("Sleep/Wait Menu");
     UI* pUI = UI::Get();
-    IMenu* pMenu = pUI && pUI->GetMenuOpen(s_sleepWaitMenu) ? pUI->FindMenuByName(s_sleepWaitMenu) : nullptr;
+    const IMenu* pMenu = pUI && pUI->GetMenuOpen(s_sleepWaitMenu) ? pUI->FindMenuByName(s_sleepWaitMenu) : nullptr;
     GFxValue value{};
     if (!pMenu || !pMenu->uiMovie || !pMenu->uiMovie->GetVariable(&value, "_root.SleepWaitMenu_mc.HoursSlider.value") ||
         (value.type & GFxValue::kTypeMask) != GFxValue::kNumber)
@@ -811,8 +808,7 @@ Water GetWater(uint32_t aFormId) noexcept
     const Actor* pActor = GetActor(aFormId);
     if (!pActor)
         return {};
-    using TGetSubmergedLevel = float(const Actor*, float, TESObjectCELL*);
-    POINTER_SKYRIMSE(TGetSubmergedLevel, s_getSubmergedLevel, 37448); // Actor::GetSubmergedLevel (CommonLib)
+    ENGINE_FUNCTION(s_getSubmergedLevel, 37448); // Actor::GetSubmergedLevel (CommonLib)
     return {pActor->parentCell ? s_getSubmergedLevel.Get()(pActor, pActor->position.z, pActor->parentCell) : 0.f,
             pActor->actorState.IsSwimming(), (pActor->flags2 & Actor::kUnderwater) != 0, pActor->fUnderWaterTimer};
 }
@@ -832,8 +828,7 @@ bool IsGettingOnOrOffMount(uint32_t aFormId) noexcept
 bool IsInCombat(uint32_t aFormId) noexcept
 {
     // The condition IsInCombat (21576: subject, two parameters, the result), which reads the actor's vfunc 0xE3.
-    using TCondition = bool(TESObjectREFR*, void*, void*, double*);
-    POINTER_SKYRIMSE(TCondition, s_isInCombat, 21576);
+    ENGINE_FUNCTION(s_isInCombat, 21576);
     auto* pActor = Cast<Actor>(TESForm::GetById(aFormId));
     if (!pActor)
         return false;
@@ -882,24 +877,21 @@ int32_t GetActionNoise(uint32_t aFormId) noexcept
 
 bool IsTalking(uint32_t aFormId) noexcept
 {
-    using TIsTalking = bool(Actor*);
-    POINTER_SKYRIMSE(TIsTalking, s_isTalking, 37266);
+    ENGINE_FUNCTION(s_isTalking, 37266);
     auto* pActor = Cast<Actor>(TESForm::GetById(aFormId));
     return pActor && s_isTalking(pActor);
 }
 
 bool PlayerCanRide(uint32_t aMountFormId) noexcept
 {
-    using TCanRide = bool(Actor*, Actor*);
-    POINTER_SKYRIMSE(TCanRide, s_canRide, 38706);
+    ENGINE_FUNCTION(s_canRide, 38706);
     Actor* pMount = GetActor(aMountFormId);
     return pMount && PlayerCharacter::Get() && s_canRide(PlayerCharacter::Get(), pMount);
 }
 
 bool BoneOf(const bhkWorldObject& acBody, float aPosition[3]) noexcept
 {
-    using TFindCollidableObject = NiAVObject*(const void*);
-    POINTER_SKYRIMSE(TFindCollidableObject, s_findCollidableObject, 15870);
+    ENGINE_FUNCTION(s_findCollidableObject, 15870);
     const NiAVObject* pNode = acBody.referencedObject ? s_findCollidableObject(&acBody.referencedObject->collidable) : nullptr;
     if (!pNode)
         return false;

@@ -5,6 +5,7 @@
 #include <physics/HostBodiesGame.h>
 #include <core/HostNetwork.h>
 #include <core/HostPlayers.h>
+#include <core/Slice.h>
 
 #include <Structs/PhysicsMessages.h>
 #include <physics/BodyPlayback.h>
@@ -211,7 +212,8 @@ void HostBodies::OnStates(const BodyStatesRequest& acMessage, ConnectionId_t aSe
     {
         NotifyBodyStates message;
         message.Tick = m_tick ? m_tick : acMessage.Tick;
-        message.States.assign(confirmations.begin() + first, confirmations.begin() + std::min(confirmations.size(), first + kStatesPerMessage));
+        const auto cShare = Slice(confirmations, first, kStatesPerMessage);
+        message.States.assign(cShare.begin(), cShare.end());
         m_network.Send(aSender, message, Net::kUnreliable);
     }
 }
@@ -306,7 +308,8 @@ void HostBodies::TakeHands(uint64_t aTick, const std::vector<BodyKey>& acHeld) n
         return;
     const auto cContacts = m_game.ReadTouching(mine);
     std::vector<BodyKey> others;
-    for (const auto& [cMine, cOther] : cContacts)
+    others.reserve(cContacts.size());
+for (const auto& [cMine, cOther] : cContacts)
         others.push_back(cOther);
     std::vector<std::pair<BodyKey, std::optional<BodyPose>>> paired;
     for (const BodyPose& cPose : m_game.ReadBodies ? m_game.ReadBodies(others) : std::vector<BodyPose>{})
@@ -448,19 +451,20 @@ void HostBodies::Stream(uint64_t aTick) noexcept
         }
         // By the time each state was read: a guest's at its clock's tick.
         std::map<uint64_t, std::vector<BodyState>> byTick;
-        for (BodyState& state : m_streams[cPlayer].Due(states, aTick))
+        for (const BodyState& state : m_streams[cPlayer].Due(states, aTick))
         {
             const auto it = m_rows.find(state.Frame.Key);
             if (cIsHost && it != m_rows.end() && state.AtRest)
                 it->second.Given = true;
-            byTick[it != m_rows.end() ? it->second.Tick : aTick].push_back(std::move(state));
+            byTick[it != m_rows.end() ? it->second.Tick : aTick].push_back(state);
         }
         for (const auto& [cTick, cStates] : byTick)
             for (size_t first = 0; first < cStates.size(); first += kStatesPerMessage)
             {
                 NotifyBodyStates message;
                 message.Tick = cTick;
-                message.States.assign(cStates.begin() + first, cStates.begin() + std::min(cStates.size(), first + kStatesPerMessage));
+                const auto cShare = Slice(cStates, first, kStatesPerMessage);
+                message.States.assign(cShare.begin(), cShare.end());
                 m_network.Send(cPlayer, message, Net::kUnreliable);
             }
     }

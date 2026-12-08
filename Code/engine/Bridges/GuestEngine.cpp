@@ -161,10 +161,7 @@ bool PlayAnimation(TESObjectREFR& aObject, const ObjectChange& acChange) noexcep
     return cTaken;
 }
 
-} // namespace
 
-namespace
-{
 // The references this game's engine created since it joined (13723, the engine's threads): never a save's.
 std::mutex s_madeHereLock;
 std::unordered_set<uint32_t> s_madeHere;
@@ -370,8 +367,10 @@ void GuestEngine::ApplyQuest(const QuestState& acQuest, bool aAsLoad) noexcept
     SetQuestFlags(quest, kStartedQuestFlags, acQuest.Flags);
 }
 
+namespace
+{
 // Its NPCs shown before the session (the host's save loads before the guest connects, join-flow.md) lose their 3D.
-static void HideHeldNpcs() noexcept
+void HideHeldNpcs() noexcept
 {
     ProcessLists* pLists = ProcessLists::Get();
     if (!pLists)
@@ -387,8 +386,6 @@ static void HideHeldNpcs() noexcept
             pActor->ApplyHeld3D();
 }
 
-namespace
-{
 std::atomic<bool> s_decidesWorld{true};
 } // namespace
 
@@ -532,7 +529,7 @@ bool GuestEngine::Create(const ObjectChange& acChange) noexcept
     // Loaded with the host's save as this game joined: a save keeps a created reference's id (measured, summons.md).
     // Not one this game made since, or already another's copy (a later creation of the host's reusing the id).
     auto* pSaved = Cast<TESObjectREFR>(TESForm::GetById(0xFF000000 | acChange.Object.BaseId));
-    auto& createdIds = World::Get().ctx().at<CreatedIds>();
+    const auto& createdIds = World::Get().ctx().at<CreatedIds>();
     if (pSaved && pSaved->formType != FormType::Character && !pSaved->IsDeleted() && pSaved->baseForm &&
         pSaved->baseForm->formID == ToGame(acChange.Item) && !MadeHere(pSaved->formID) && !createdIds.ToSession(pSaved->formID) &&
         !std::ranges::any_of(m_ownDrops, [pSaved](const auto& acDrop) { return TESObjectREFR::GetByHandle(acDrop.second) == pSaved; }))
@@ -545,7 +542,7 @@ bool GuestEngine::Create(const ObjectChange& acChange) noexcept
     if (!ObjectChange::UnpackPlacement(acChange.Data, placement))
         return false;
     // An item with its count and extra data (a drop), else its base alone.
-    TESObjectREFR* pMade = MakeLooseItem(acChange.Item, acChange.Stacks.empty() ? nullptr : &acChange.Stacks[0], placement);
+    const TESObjectREFR* pMade = MakeLooseItem(acChange.Item, acChange.Stacks.empty() ? nullptr : &acChange.Stacks[0], placement);
     if (!pMade)
         return false;
     m_created[acChange.Object.BaseId] = pMade->GetHandle().handle.iBits;
@@ -651,7 +648,7 @@ bool GuestEngine::HasLiveBody(const GameId& acObject) noexcept
 bool GuestEngine::ApplyObjectChange(const ObjectChange& acChange, bool aLoad) noexcept
 {
     // The host's change, already sent: our hooks raise no events for it, so nothing goes back.
-    ScopedHostChangeOverride _;
+    const ScopedHostChangeOverride _;
     if (acChange.Type == ObjectChange::Kind::kCreate)
         return Create(acChange);
     // A cell's owner (the party's house) or flags (a shop opened), FormChangeRows: every game has the cell, loaded or not.

@@ -21,13 +21,13 @@
 
 namespace
 {
-ExtraDataList* FindStack(TESObjectREFR& aSource, TESBoundObject& aItem, const Inventory::Entry& acWanted,
+ExtraDataList* FindStack(const TESObjectREFR& aSource, TESBoundObject& aItem, const Inventory::Entry& acWanted,
                          int32_t& aCount, bool aAliasOnly = false)
 {
     const auto* pChanges = aSource.FindContainerChanges();
     if (!pChanges || !pChanges->entries)
         return nullptr;
-    for (auto* pEntry : *pChanges->entries)
+    for (const auto* pEntry : *pChanges->entries)
         if (pEntry && pEntry->form == &aItem && pEntry->dataList)
             for (auto* pExtra : *pEntry->dataList)
             {
@@ -104,7 +104,7 @@ std::optional<GameId> HostEngine::DropPartyItem(const Inventory::Entry& acItem, 
         return cAliasHeld ? std::optional(GameId{}) : std::nullopt;
     const NiPoint3 cPosition = pCopy->position;
     const NiPoint3 cRotation = pCopy->rotation;
-    ScopedInventoryOverride _;
+    const ScopedInventoryOverride _;
     const auto cHandle = pPlayer->RemoveItem(pItem, count, ITEM_REMOVE_REASON::kDropping, pList, nullptr, &cPosition, &cRotation);
     const TESObjectREFR* pDropped = TESObjectREFR::GetByHandle(cHandle.handle.iBits);
     if (!pDropped || !pDropped->IsTemporary())
@@ -143,7 +143,7 @@ Inventory::Entry HostEngine::TransferContainer(const ContainerTransferRequest& a
     int32_t available = 0;
     if (moved.ContainsExtraData())
     {
-        for (auto entry : inventory.Entries)
+        for (const auto& entry : inventory.Entries)
             if (ContainerTransfers::Stack(entry).CanBeMerged(moved) && entry.Count > 0)
                 available += entry.Count;
     }
@@ -151,7 +151,7 @@ Inventory::Entry HostEngine::TransferContainer(const ContainerTransferRequest& a
     {
         // The engine's count (16108): a fresh roll's items count through the base's leveled list, not the changes'.
         available = pSource->GetContainerCount(pItem).value_or(0);
-        for (auto entry : inventory.Entries)
+        for (const auto& entry : inventory.Entries)
             if (ContainerTransfers::Stack(entry).ContainsExtraData() && entry.Count > 0)
                 available -= entry.Count;
     }
@@ -160,7 +160,7 @@ Inventory::Entry HostEngine::TransferContainer(const ContainerTransferRequest& a
     if (cTake && remaining > 0)
         if (ExtraDataList* pAlias = FindStack(*pSource, *pItem, moved, aliasCount, true))
             return MoveAliasStack(*pContainer, *pItem, *pAlias, aliasCount, acRequest);
-    ScopedInventoryOverride _;
+    const ScopedInventoryOverride _;
     // A put of a party item's mirror: the host's player's real stack goes in instead, name and alias with it, or nothing
     // (shared-items.md). IsQuestItem tells HostItems the host's player's own stack moved.
     if (!cTake && PartyItems::IsParty(moved))
@@ -222,7 +222,7 @@ Inventory::Entry HostEngine::TransferContainer(const ContainerTransferRequest& a
     // A theft marks what it takes as the owner's (16059 does so only on an item given to a target): stolen on the
     // looter's game (inventory-changes.md, "What 16059's target does").
     if (cTake && acRequest.Steal && moved.Count && moved.ExtraOwner == GameId{} && pItem->formID != 0xF)
-        if (TESForm* pOwner = pContainer->GetItemsOwner())
+        if (const TESForm* pOwner = pContainer->GetItemsOwner())
             moved.ExtraOwner = ToSession(pOwner->formID).value_or(GameId{});
     // The container menu may be showing a stale stack even when nothing was granted.
     if (!acRequest.ContainerActorId)

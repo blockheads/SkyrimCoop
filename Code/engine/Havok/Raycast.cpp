@@ -67,7 +67,7 @@ std::optional<RayHit> CastRayOnce(const float acFrom[3], const float acTo[3], ui
     pick.HitFraction = 1.f;
     // bhkWorld::PickObject, vtable 0x33 (77860; bhkWorldM's for exteriors).
     using TPick = bool(void*, bhkPickData*);
-    auto** pVtable = *reinterpret_cast<TPick***>(pWorld);
+    auto* const* pVtable = *reinterpret_cast<TPick***>(pWorld);
     const bool cHit = pVtable[0x33](pWorld, &pick);
     if (pick.PickFailed)
         return std::nullopt;
@@ -94,7 +94,7 @@ std::optional<RayHit> CastRayOnce(const float acFrom[3], const float acTo[3], ui
 }
 } // namespace
 
-bool HasClearPath(Actor* apFrom, Actor* apTo) noexcept
+bool HasClearPath(const Actor* apFrom, const Actor* apTo) noexcept
 {
     if (!apFrom || !apTo)
         return false;

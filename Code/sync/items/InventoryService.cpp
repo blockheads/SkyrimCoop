@@ -172,7 +172,7 @@ void InventoryService::OnNotifyInventoryChanges(const NotifyInventoryChanges& ac
             return;
         }
 
-        ScopedInventoryOverride _;
+        const ScopedInventoryOverride _;
 
         m_formBridge.ActorDropOrPickUpObject(cActorFormId, acMessage.Item);
         Touch(cActorFormId);
@@ -187,7 +187,7 @@ void InventoryService::OnNotifyInventoryChanges(const NotifyInventoryChanges& ac
         const bool cWear = item.ExtraWorn && item.Count > 0; // a host script's EquipItem on this game's actor
         item.ExtraWorn = item.ExtraWornLeft = false;
         {
-            ScopedInventoryOverride _;
+            const ScopedInventoryOverride _;
             m_formBridge.ObjectAddOrRemoveItem(cObjectFormId, item);
         }
         if (cWear)
@@ -451,7 +451,7 @@ void InventoryService::RenameAsParty(uint32_t aHolder, const Inventory::Entry& a
     const int32_t cRest = acFound.Count - m_formBridge.TagStackInPlace(aHolder, ToGame(acFound.BaseId), acTagged, acFound.Count);
     if (cRest <= 0 || acFound.IsQuestItem)
         return;
-    ScopedInventoryOverride _;
+    const ScopedInventoryOverride _;
     Inventory::Entry plain = acFound;
     plain.ExtraWorn = plain.ExtraWornLeft = plain.IsQuestItem = false;
     plain.Count = -cRest;
@@ -501,7 +501,7 @@ void InventoryService::OnNotifyItemGift(const NotifyItemGift& acMessage) noexcep
         gift.Count = 1;
     }
     {
-        ScopedInventoryOverride _;
+        const ScopedInventoryOverride _;
         m_formBridge.ObjectAddOrRemoveItem(cPlayer, gift);
     }
     if (acMessage.Wear)
@@ -604,7 +604,7 @@ void InventoryService::AddPartyItem(uint32_t aActorFormId, const Inventory::Entr
     change.Count = std::max(acItem.Count, -cCarried); // a removal takes at most all
     change.IsQuestItem = false; // a copy: only the holder's stack is the engine's quest item
     {
-        ScopedInventoryOverride _;
+        const ScopedInventoryOverride _;
         m_formBridge.ObjectAddOrRemoveItem(aActorFormId, change);
     }
     const int32_t cNow = PartyItemCount(aActorFormId, acItem);
@@ -656,7 +656,7 @@ void InventoryService::CarryForEquip(const CopyActor& acCopy, const GameId& acIt
     Inventory::Entry carried;
     carried.BaseId = acItem;
     carried.Count = 1;
-    ScopedInventoryOverride _;
+    const ScopedInventoryOverride _;
     m_formBridge.ObjectAddOrRemoveItem(cActorFormId, carried);
 }
 
@@ -669,7 +669,7 @@ void InventoryService::SetGold(uint32_t aActorFormId, uint32_t aGold) const noex
     change.Count = static_cast<int32_t>(static_cast<int64_t>(aGold) - GoldOf(aActorFormId));
     if (change.Count == 0)
         return;
-    ScopedInventoryOverride _;
+    const ScopedInventoryOverride _;
     m_formBridge.ObjectAddOrRemoveItem(aActorFormId, change);
 }
 
@@ -697,9 +697,9 @@ void InventoryService::RunNakedNPCBugChecks() noexcept
 
     m_lastNakedCheck = now;
 
-    auto view = m_world.view<FormIdComponent>();
+    const auto view = m_world.view<FormIdComponent>();
 
-    for (auto entity : view)
+    for (const auto entity : view)
     {
         const auto& formIdComponent = view.get<FormIdComponent>(entity);
         const uint32_t formId = formIdComponent.Id;
@@ -720,8 +720,8 @@ void InventoryService::RunNakedNPCBugChecks() noexcept
 
         spdlog::info("InventoryService: {:X} wears no body piece it should: its inventory reset", formId);
         // Don't broadcast changes, it'll just make things messier.
-        ScopedEquipOverride seo;
-        ScopedInventoryOverride sio;
+        const ScopedEquipOverride seo;
+        const ScopedInventoryOverride sio;
 
         m_formBridge.ActorResetInventory(*cOwn, false);
         Touch(formId); // silent above: its items part goes out

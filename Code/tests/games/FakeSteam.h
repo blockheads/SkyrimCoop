@@ -5,6 +5,8 @@
 // Connected once the listener accepts it.
 #include <join/ISteamBridge.h>
 
+#include <NoCopyMove.h>
+
 #include <deque>
 #include <map>
 #include <optional>
@@ -43,6 +45,7 @@ struct FakeSteam final : ISteamBridge
                 link.pPeer->PeerClosed(link.PeerConnection, "the peer's game closed");
         Users().erase(Id);
     }
+    NO_COPY_MOVE(FakeSteam);
 
     // The player accepts an invite, or picks "Join Game" on a friend in a lobby (GameLobbyJoinRequested_t).
     void ChooseJoin(SteamId aLobby) { m_pending.JoinRequests.push_back(aLobby); }

@@ -34,19 +34,12 @@ bool MagicItem::IsInvisibilitySpell() const noexcept
     // condition (readying the bow) that triggers an effect. If it is treated as a 
     // spell, syncing doesn't work. There may be others, if so, there will be a 
     // more general fix but this is the pattern, just needs an array / loop.
-    static bool runonce = true; 
-    static uint32_t bosFormID = 0;      // Can be an array if more are found.
-    if (runonce)
-    {
-        runonce = false;  
-        Mod* pBOSMod = nullptr;
-        MagicItem* pSpell  = nullptr;
-        if (   (pBOSMod = ModManager::Get()->GetByName("ccbgssse038-bowofshadows.esl")) 
-            && (pSpell  = Cast<MagicItem>(TESForm::GetById(pBOSMod->GetFormId(0x805)))))
-            bosFormID = pSpell->formID;
-    }
-
-    if (formID == bosFormID)
+    static const uint32_t s_bowOfShadows = [] {
+        const Mod* pMod = ModManager::Get()->GetByName("ccbgssse038-bowofshadows.esl");
+        const auto* pSpell = pMod ? Cast<MagicItem>(TESForm::GetById(pMod->GetFormId(0x805))) : nullptr;
+        return pSpell ? pSpell->formID : 0u;
+    }();
+    if (formID == s_bowOfShadows)
         return false;
 
     BGSKeyword* pMagicInvisibility = Cast<BGSKeyword>(TESForm::GetById(0x1ea6f));
@@ -94,7 +87,7 @@ bool MagicItem::IsBuffSpell() const noexcept
 
 bool MagicItem::IsBoundWeaponSpell() noexcept
 {
-    for (EffectItem* pEffect : listOfEffects)
+    for (const EffectItem* pEffect : listOfEffects)
     {
         if (pEffect->pEffectSetting && pEffect->pEffectSetting->eArchetype == EffectArchetypes::ArchetypeID::kBoundWeapon)
             return true;

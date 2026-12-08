@@ -825,7 +825,7 @@ TEST_CASE("Dialogue: a pick before the host's list is not said", "[HostAuthority
 {
     // The guest's menu opens on its own engine's list before the host's arrives.
     Talking talking;
-    auto& session = talking.session;
+    auto const& session = talking.session;
     talking.Pick(kPeer, 1, 0xA);
     CHECK(session.SentTo<NotifyDialoguePicked>(kHost).empty());
     CHECK(session.SentTo<NotifyDialogueList>(kPeer).empty()); // nothing to send yet; it comes with the host's

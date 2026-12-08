@@ -12,7 +12,7 @@ struct TintMask
         type = 0;
     }
 
-    ~TintMask() {}
+    ~TintMask() = default;
 
     TESTexture* texture;
     uint32_t color;

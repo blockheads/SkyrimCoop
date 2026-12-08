@@ -5,6 +5,7 @@
 
 
 #include <algorithm>
+#include <cstdint>
 
 // Movement that must arrive: actions, or a teleport (said in one snapshot). The rest is followed by the next one.
 template <class TUpdates> [[nodiscard]] bool MustArrive(const TUpdates& acUpdates) noexcept
@@ -16,7 +17,7 @@ template <class TUpdates> [[nodiscard]] bool MustArrive(const TUpdates& acUpdate
 
 // How a guest sends a request: movement unreliably, as the host relays it; the rest reliably, body frames too (the
 // host follows the last one of a body this game moves: a lost one leaves it off, red-flags.md 5).
-enum class Delivery
+enum class Delivery : uint8_t
 {
     kReliable,
     kReliableNow, // no Nagle delay
@@ -31,7 +32,7 @@ enum class Delivery
     case kPartySummonRequest: return Delivery::kReliableNow;
     case kBodyStatesRequest: return Delivery::kUnreliable; // the stream repairs a loss
     case kReferencesMoveRequest:
-        return MustArrive(static_cast<const ReferencesMoveRequest&>(acMessage).Updates) ? Delivery::kReliable : Delivery::kUnreliable;
+        return MustArrive(dynamic_cast<const ReferencesMoveRequest&>(acMessage).Updates) ? Delivery::kReliable : Delivery::kUnreliable;
     default: return Delivery::kReliable;
     }
 }

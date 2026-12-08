@@ -16,6 +16,8 @@
 #include <algorithm>
 #include <array>
 #include <optional>
+#include <ranges>
+#include <span>
 #include <vector>
 
 namespace Payloads
@@ -52,7 +54,7 @@ struct CallEnded
 
     uint32_t Source{}; // the sending game's player id (the host fills it in)
     uint32_t Key{};    // RoutedCall::ReplyId
-    ScriptValue Result{};
+    ScriptValue Result;
 };
 
 // What a native on the player returned on the guest's game, for the host's script waiting on it (PlayerNative::ReplyId);
@@ -63,7 +65,7 @@ struct PlayerNativeResult
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(ReplyId, Result, SessionId); }
 
     uint32_t ReplyId{};
-    ScriptValue Result{}; // None also when it did not run there (the guest left, an argument not there)
+    ScriptValue Result; // None also when it did not run there (the guest left, an argument not there)
     uint32_t SessionId{}; // from the host's game: the asking guest's character; 0: for the host's game
 };
 
@@ -114,16 +116,19 @@ struct StoryEvent
         }
 
         Kind Type = kNone;
-        GameId Form{};      // kReference, kForm
+        GameId Form;      // kReference, kForm
         uint32_t Value = 0; // kInteger
     };
     // A type has at most this many members (BGSStoryEvent's).
     static constexpr size_t kMaxMembers = 6;
     // A type's id from its four characters, as the engine holds them: TypeOf("CLOC").
+    // NOLINTNEXTLINE(cppcoreguidelines-avoid-c-arrays): a four-character literal, its length checked
     static constexpr uint32_t TypeOf(const char (&acId)[5]) noexcept
     {
-        return static_cast<uint8_t>(acId[0]) | static_cast<uint8_t>(acId[1]) << 8 | static_cast<uint8_t>(acId[2]) << 16 |
-               static_cast<uint32_t>(static_cast<uint8_t>(acId[3])) << 24;
+        uint32_t type = 0;
+        for (const char cChar : std::views::reverse(std::span(acId).first<4>()))
+            type = type << 8 | static_cast<uint8_t>(cChar);
+        return type;
     }
 
     bool operator==(const StoryEvent&) const noexcept = default;

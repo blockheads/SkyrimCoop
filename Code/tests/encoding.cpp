@@ -64,7 +64,7 @@ TEST_CASE("Variable integers reject truncated and overflowing input", "[encoding
     }
     for (const uint8_t cLast : {uint8_t(2), uint8_t(0x80)})
     {
-        std::array<uint8_t, 10> bytes;
+        std::array<uint8_t, 10> bytes{};
         bytes.fill(0x80);
         bytes.back() = cLast;
         Wire::Buffer::Reader reader{std::span(bytes)};
@@ -237,7 +237,7 @@ TEST_CASE("Packets", "[encoding.packets]")
         sendNotify.Serialize(writer);
 
         Buffer::Reader reader(&buff);
-        uint64_t trash;
+        uint64_t trash = 0;
         for (const RoutedCallRequest* cpRequest : {&toOwner, &toHost, &toOthers})
         {
             RoutedCallRequest received;
@@ -267,7 +267,7 @@ TEST_CASE("Packets", "[encoding.packets]")
             Buffer::Writer writer(&buff);
             sent.Serialize(writer);
             Buffer::Reader reader(&buff);
-            uint64_t opcode;
+            uint64_t opcode = 0;
             reader.ReadBits(opcode, 8);
             received.DeserializeRaw(reader);
             REQUIRE(sent == received);
@@ -288,7 +288,7 @@ TEST_CASE("Packets", "[encoding.packets]")
         sendMessage.Changes.push_back(base);
         ObjectChange create{ObjectChange::Kind::kCreate, GameId(ObjectChange::kCreatedModId, 0x1470)};
         create.Item = GameId(0, 0x319E5);
-        ObjectChange::Placement placement{GameId(0, 0x32AE7), {}, {-383.f, 2093.f, 6980.f}, {0.f, 0.f, 1.5f}};
+        const ObjectChange::Placement placement{GameId(0, 0x32AE7), {}, {-383.f, 2093.f, 6980.f}, {0.f, 0.f, 1.5f}};
         create.Data = ObjectChange::PackPlacement(placement);
         Inventory::Entry sword;
         sword.BaseId = create.Item;
@@ -365,7 +365,7 @@ TEST_CASE("Packets", "[encoding.packets]")
         sendMessage.Serialize(writer);
 
         Buffer::Reader reader(&buff);
-        uint64_t trash;
+        uint64_t trash = 0;
         reader.ReadBits(trash, 8); // pop opcode
         recvMessage.DeserializeRaw(reader);
 

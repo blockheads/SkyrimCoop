@@ -449,7 +449,7 @@ SCENARIO("A /tpa landing while a down player's respawn move is queued stands it 
         }
         World* pGame;
     } summonOnRespawn{&party.Guest()};
-    entt::scoped_connection connection =
+    const entt::scoped_connection connection =
         party.Guest().GetDispatcher().sink<NotifyPlayerRespawn>().connect<&SummonOnRespawn::On>(summonOnRespawn);
     Frames(party, 660);
     party.Until([&] { return !death.IsDown(); }, "the guest gets up in the inn, where the summon took it",

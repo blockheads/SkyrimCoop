@@ -22,6 +22,7 @@ struct HostObjects
 
     // Registers its rules with aRouter.
     HostObjects(HostRouter& aRouter, const HostPlayers& acPlayers, const HostCharacters& acCharacters, const HostWorldGame& acGame) noexcept;
+    ~HostObjects() noexcept = default;
     NO_COPY_MOVE(HostObjects);
 
   private:

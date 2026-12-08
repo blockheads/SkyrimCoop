@@ -130,8 +130,8 @@ SCENARIO_METHOD(PartyOfTwo<>, "A guest's pick is named in every game's chat with
         void On(const NotifyChatMessageBroadcast& acLine) { Lines.emplace_back(acLine.PlayerName, acLine.ChatMessage); }
         std::vector<std::pair<std::string, std::string>> Lines;
     } hostChat, guestChat;
-    entt::scoped_connection hostSink = party.Host().GetDispatcher().sink<NotifyChatMessageBroadcast>().connect<&Said::On>(hostChat);
-    entt::scoped_connection guestSink = party.Guest().GetDispatcher().sink<NotifyChatMessageBroadcast>().connect<&Said::On>(guestChat);
+    const entt::scoped_connection hostSink = party.Host().GetDispatcher().sink<NotifyChatMessageBroadcast>().connect<&Said::On>(hostChat);
+    const entt::scoped_connection guestSink = party.Guest().GetDispatcher().sink<NotifyChatMessageBroadcast>().connect<&Said::On>(guestChat);
 
     party.As(party.Host(), [&] { host.LoadNpc(kGuard, kSmoke, {30.f, 40.f, 0.f}); });
     party.Until([&] { return guest.CopiesOf(kGuard).size() == 1; }, "the guest's game has a copy of the guard");
@@ -212,6 +212,7 @@ SCENARIO("Every menu shows the party's list; a player says only its own options"
     party.As(party.Host(), [&] { holder = Utils::GetFormIdBySessionId(session); });
     const auto cTexts = [](const std::vector<IDialogueBridge::Option>& acOptions) {
         std::vector<std::string> texts;
+        texts.reserve(acOptions.size());
         for (const auto& cOption : acOptions)
             texts.push_back(cOption.Text);
         return texts;
@@ -273,7 +274,7 @@ SCENARIO("Every menu shows the party's list; a player says only its own options"
     }
     WHEN("the guest presses the host's deal")
     {
-        Notices guestNotices(party.Guest());
+        const Notices guestNotices(party.Guest());
         party.As(party.Guest(), [&] { guestTalk.PlayerPicks(2); });
         for (int i = 0; i < 20; ++i)
             party.Frame();
@@ -294,7 +295,7 @@ SCENARIO("Every menu shows the party's list; a player says only its own options"
     }
     WHEN("the host presses the guest's line of the claw topic")
     {
-        Notices hostNotices(party.Host());
+        const Notices hostNotices(party.Host());
         party.As(party.Host(), [&] { hostTalk.PlayerPicks(1); });
         for (int i = 0; i < 20; ++i)
             party.Frame();
@@ -625,7 +626,7 @@ SCENARIO("A guest closes barter and dialogue then trades with the same merchant 
         party.Until([&] { return talk.MenuOpen && talk.ListShown && talk.AllowProgress && service.Joined(); },
                     "the returned dialogue accepts another choice");
         party.As(party.Guest(), [&] { talk.PlayerPicks(0); });
-        party.Until([&] { return Dialogue(party.Host()).Said.size() == static_cast<size_t>(trade + 1) && talk.ListShown &&
+        party.Until([&] { return Dialogue(party.Host()).Said.size() == static_cast<size_t>(trade) + 1 && talk.ListShown &&
                                 talk.Options == std::vector{kMore, kGoodbye}; },
                     "the next choice is said once and another usable list returns");
         party.Frame(); // the returned dialogue has reached the engine before the player leaves
@@ -710,7 +711,13 @@ SCENARIO("The player an NPC faces leaves the conversation: it turns to someone s
         return character;
     };
     uint32_t guestCharacter = 0, otherCharacter = 0;
-    party.Until([&] { return (guestCharacter = cCharacter(party.Guest())) && (otherCharacter = cCharacter(party.Guest(1))); },
+    party.Until([&] {
+        guestCharacter = cCharacter(party.Guest());
+        if (!guestCharacter)
+            return false;
+        otherCharacter = cCharacter(party.Guest(1));
+        return otherCharacter != 0;
+    },
                 "the host's game has both guests' characters");
     const auto cDialogueSlot = [](const FakeEngine& acEngine, uint32_t aActor) {
         return acEngine.GetActorAiFields(aActor).HeadTrackIds[FakeEngine::kDialogueHeadTrack];
@@ -856,7 +863,7 @@ SCENARIO_METHOD(PartyOfTwo<>, "A player's character offers no prompt to the othe
     party.As(party.Host(), [&] { hostTalk.PlayerTalksTo(cGuestsCharacter); });
     CHECK(!hostTalk.Speaker);
     // The guest's ask, had it gone, reaches the host's game before the next one (the host's rule refuses it anyway).
-    Starts starts(party.Host());
+    const Starts starts(party.Host());
     party.As(party.Guest(), [&] { guestTalk.PlayerTalksTo(cHostsCharacter); });
     party.As(party.Guest(), [&] { guestTalk.PlayerTalksTo(guest.CopiesOf(kGuard)[0]); });
     party.Until([&] { return guestTalk.MenuOpen && hostTalk.Speaker == npc; },
@@ -1106,7 +1113,7 @@ SCENARIO_METHOD(PartyOfTwo<>, "A guest talking to the copy of a fighting NPC sta
     party.Until([&] { return guest.CopiesOf(kGuard).size() == 1 && guest.GetActorAiFields(guest.CopiesOf(kGuard)[0]).CombatState != 0; },
                 "the guest's copy of the guard holds its fight");
 
-    Starts starts(party.Host());
+    const Starts starts(party.Host());
     party.As(party.Host(), [&] { hostTalk.PlayerTalksTo(guard); });
     party.As(party.Guest(), [&] { guestTalk.PlayerTalksTo(guest.CopiesOf(kGuard)[0]); });
     for (int i = 0; i < 60; ++i)

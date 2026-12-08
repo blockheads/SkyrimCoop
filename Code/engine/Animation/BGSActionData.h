@@ -12,11 +12,11 @@ struct BGSActionData : ActionInput, ActionOutput
     };
 
     BGSActionData(uint32_t aParam1, Actor* apActor, BGSAction* apAction, TESObjectREFR* apTarget);
-    virtual ~BGSActionData() {}
+    ~BGSActionData() override = default;
 
     virtual BGSActionData* Clone() { return nullptr; }
     virtual uintptr_t Perform() { return 0; }
 
-    uint32_t someFlag;
+    uint32_t someFlag{0};
     uint32_t pad5C;
 };

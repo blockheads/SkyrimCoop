@@ -179,7 +179,7 @@ TEST_CASE("A later guest sees a player's live fortify modifier", "[values][forti
     Party party(2, SmokeWorld, false);
     auto& owner = Party::Engine(party.Guest(0));
     auto& host = Party::Engine(party.Host());
-    auto& joiner = Party::Engine(party.Guest(1));
+    auto const& joiner = Party::Engine(party.Guest(1));
     party.As(party.Guest(0), [&] { owner.ForceActorValue(FakeEngine::kPlayer, 0, FakeEngine::kMagicka, 175.f); });
     party.Join(party.Guest(0));
     uint32_t sid = 0;

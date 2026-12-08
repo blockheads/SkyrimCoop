@@ -2,6 +2,8 @@
 
 #include "TestHarness/ReplyQueue.h"
 
+#include <NoCopyMove.h>
+
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -22,7 +24,10 @@ public:
     };
     using THandler = std::function<Reply(const std::string&)>;
 
+    CommandServer() = default;
     ~CommandServer();
+    NO_COPY_MOVE(CommandServer);
+
     // Opens the socket and writes rpc.json into aDirectory; false if it could not.
     bool Start(const std::string& aDirectory, THandler aHandler);
     // Game thread, every frame: accepts, reads, starts requests and sends finished replies without blocking.

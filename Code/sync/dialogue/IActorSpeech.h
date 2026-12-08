@@ -1,5 +1,7 @@
 #pragma once
 
+#include <NoCopyMove.h>
+
 #include <string>
 #include <cstdint>
 
@@ -9,6 +11,8 @@
 struct IActorSpeech
 {
     virtual ~IActorSpeech() = default;
+    IActorSpeech() = default;
+    NO_COPY_MOVE(IActorSpeech);
 
     virtual void ActorSpeakSound(const CopyActor& acCopy, const std::string& acFilename) noexcept = 0;
     virtual void ActorStopCurrentDialogue(const CopyActor& acCopy) noexcept = 0;

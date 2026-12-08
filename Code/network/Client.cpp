@@ -6,16 +6,16 @@
 #include <cassert>
 #include <Wire/Buffer.h>
 #include "Packet.h"
-#include <snappy.h>
 #include <spdlog/spdlog.h>
 #include <algorithm>
-#include <cstring>
+#include <array>
+#include <memory>
+#include <string_view>
 
 namespace Net
 {
     Client::Client() noexcept
         : m_pLink(MakeLink())
-        , m_connected(false)
     {
         ENetInterface::Acquire();
 
@@ -27,29 +27,10 @@ namespace Net
 
     Client::~Client()
     {
-        Close();
+        Abort(); // not Close: a derived game is gone by now, its OnDisconnected with it
         DropLeaving();
         m_pLink.reset();
         ENetInterface::Release();
-    }
-
-    Client::Client(Client&& aRhs) noexcept
-        : m_connected(false)
-    {
-        ENetInterface::Acquire();
-        this->operator=(std::move(aRhs));
-    }
-
-    Client& Client::operator=(Client&& aRhs) noexcept
-    {
-        std::swap(m_pLink, aRhs.m_pLink);
-        std::swap(m_peer, aRhs.m_peer);
-        std::swap(m_leaving, aRhs.m_leaving);
-        std::swap(m_up, aRhs.m_up);
-        std::swap(m_connected, aRhs.m_connected);
-        std::swap(m_clock, aRhs.m_clock);
-
-        return *this;
     }
 
     bool Client::Connect(const std::string& acEndpoint) noexcept
@@ -66,8 +47,9 @@ namespace Net
         if(pos != std::string::npos)
         {
             // Without throwing (noexcept): an empty, nonnumeric or out-of-range port is refused.
-            const char* cpFirst = acEndpoint.data() + pos + 1;
-            const char* cpLast = acEndpoint.data() + acEndpoint.size();
+            const std::string_view cPort = std::string_view(acEndpoint).substr(pos + 1);
+            const char* cpFirst = std::to_address(cPort.begin());
+            const char* cpLast = std::to_address(cPort.end());
             const auto [cpEnd, cError] = std::from_chars(cpFirst, cpLast, port);
             if (cpFirst == cpLast || cError != std::errc{} || cpEnd != cpLast)
             {
@@ -89,17 +71,14 @@ namespace Net
         // socket can reach the IPv6 server.
         if (address.type == ENET_ADDRESS_TYPE_IPV4)
         {
-            uint8_t v4[4];
-            std::memcpy(v4, address.host.v4, 4);
+            std::array<uint8_t, 4> v4{};
+            std::ranges::copy(address.host.v4, v4.begin());
 
+            // IPv4-mapped IPv6, ::ffff:a.b.c.d, in network byte order.
+            const std::array<uint16_t, 8> cMapped{0, 0, 0, 0, 0, 0xFFFF, static_cast<uint16_t>((v4[0] << 8) | v4[1]),
+                                                   static_cast<uint16_t>((v4[2] << 8) | v4[3])};
             address.type = ENET_ADDRESS_TYPE_IPV6;
-            std::memset(address.host.v6, 0, sizeof(address.host.v6));
-            // IPv4-mapped IPv6: ::ffff:a.b.c.d
-            // v6[5] = 0xFFFF (network byte order)
-            address.host.v6[5] = 0xFFFF;
-            // Pack IPv4 bytes into v6[6] and v6[7]
-            address.host.v6[6] = static_cast<uint16_t>((v4[0] << 8) | v4[1]);
-            address.host.v6[7] = static_cast<uint16_t>((v4[2] << 8) | v4[3]);
+            std::ranges::copy(cMapped, std::begin(address.host.v6));
 
             spdlog::info("[SkyrimCoopNetworking] CLIENT: Mapped IPv4 {} to IPv4-mapped IPv6", ip);
         }
@@ -128,26 +107,30 @@ namespace Net
 
     void Client::Close() noexcept
     {
-        if (m_peer != 0)
-        {
-            // Queued packets (the leave's record) reach the host before the disconnect, which Update ends: a plain
-            // enet_peer_disconnect drops them on both sides (player-save-state.md, "Hands").
-            m_pLink->Disconnect(m_peer, static_cast<uint32_t>(kNormal), true);
-            m_pLink->Flush();
-            // A handshake not done ends at once, its peer reset and free (enet_peer_disconnect on a CONNECTING peer).
-            if (m_up)
-            {
-                DropLeaving(kPeers - 2); // a peer stays free for the next connect
-                m_leaving.push_back(m_peer);
-            }
-            m_peer = 0;
-            m_up = false;
-
-            m_clock.Reset();
-            m_connected = false;
-
+        if (Abort())
             OnDisconnected(kAborted);
+    }
+
+    bool Client::Abort() noexcept
+    {
+        if (m_peer == 0)
+            return false;
+        // Queued packets (the leave's record) reach the host before the disconnect, which Update ends: a plain
+        // enet_peer_disconnect drops them on both sides (player-save-state.md, "Hands").
+        m_pLink->Disconnect(m_peer, static_cast<uint32_t>(kNormal), true);
+        m_pLink->Flush();
+        // A handshake not done ends at once, its peer reset and free (enet_peer_disconnect on a CONNECTING peer).
+        if (m_up)
+        {
+            DropLeaving(kPeers - 2); // a peer stays free for the next connect
+            m_leaving.push_back(m_peer);
         }
+        m_peer = 0;
+        m_up = false;
+
+        m_clock.Reset();
+        m_connected = false;
+        return true;
     }
 
     void Client::DropLeaving(size_t aKeep) noexcept
@@ -194,7 +177,7 @@ namespace Net
                 m_currentFrame.RecvBytes += static_cast<uint32_t>(event.Data.size());
                 m_currentFrame.UncompressedRecvBytes += static_cast<uint32_t>(event.Data.size());
 
-                HandleMessage(event.Data.data(), static_cast<uint32_t>(event.Data.size()));
+                HandleMessage(event.Data);
                 break;
 
             // The server stopped answering (its game crashed or quit without a word): reported apart as a timeout.
@@ -237,26 +220,12 @@ namespace Net
         if (m_peer == 0)
             return;
 
-        m_currentFrame.UncompressedSentBytes += apPacket->m_size;
-
-        // Apply snappy compression for payload packets
-        if (apPacket->m_pData[0] == kPayload)
-        {
-            std::string data;
-            snappy::Compress(apPacket->GetData(), apPacket->GetSize(), &data);
-
-            if (data.size() < apPacket->GetSize())
-            {
-                apPacket->m_pData[0] = kCompressedPayload;
-                std::copy(std::begin(data), std::end(data), apPacket->GetData());
-                apPacket->m_size = (data.size() + 1) & 0xFFFFFFFF;
-            }
-        }
-
-        m_currentFrame.SentBytes += apPacket->m_size;
+        m_currentFrame.UncompressedSentBytes += static_cast<uint32_t>(apPacket->Bytes.size());
+        const auto cBytes = apPacket->Compress();
+        m_currentFrame.SentBytes += static_cast<uint32_t>(cBytes.size());
 
         const bool cReliable = acPacketFlags == kReliable || acPacketFlags == kReliableNoNagle;
-        if (!m_pLink->Send(m_peer, apPacket->m_pData, apPacket->m_size, cReliable))
+        if (!m_pLink->Send(m_peer, cBytes.data(), static_cast<uint32_t>(cBytes.size()), cReliable))
         {
             spdlog::error("[SkyrimCoopNetworking] CLIENT: Failed to send packet");
             return;
@@ -298,28 +267,24 @@ namespace Net
         return m_clock;
     }
 
-    void Client::HandleMessage(const void* apData, uint32_t aSize) noexcept
+    void Client::HandleMessage(std::span<const uint8_t> aBytes) noexcept
     {
-        if (aSize == 0)
+        if (aBytes.empty())
             return;
 
-        auto pData = static_cast<const uint8_t*>(apData);
-
-        const auto cOpcode = pData[0];
-
-        pData += 1;
-        aSize -= 1;
+        const auto cOpcode = aBytes.front();
+        const auto cBody = aBytes.subspan(1);
 
         switch (cOpcode)
         {
         case kPayload:
-            OnConsume(pData, aSize);
+            OnConsume(cBody);
             break;
         case kServerTime:
-            HandleServerTime(pData, aSize);
+            HandleServerTime(cBody);
             break;
         case kCompressedPayload:
-            HandleCompressedPayload(pData, aSize);
+            HandleCompressedPayload(cBody);
             break;
         default:
             spdlog::warn("[SkyrimCoopNetworking] CLIENT: Unknown opcode: {}", cOpcode);
@@ -327,18 +292,15 @@ namespace Net
         }
     }
 
-    void Client::HandleServerTime(const void* apData, uint32_t aSize) noexcept
+    void Client::HandleServerTime(std::span<const uint8_t> aBytes) noexcept
     {
-        if (aSize < 8)
+        if (aBytes.size() < 8)
             return;
 
         // Read server timestamp (big-endian uint64_t)
         uint64_t serverTime = 0;
-        const auto* bytes = static_cast<const uint8_t*>(apData);
-        for (int i = 0; i < 8; ++i)
-        {
-            serverTime = (serverTime << 8) | bytes[i];
-        }
+        for (const uint8_t cByte : aBytes.first(8))
+            serverTime = (serverTime << 8) | cByte;
 
         const auto cWasSynchronized = GetClock().IsSynchronized();
 
@@ -352,21 +314,21 @@ namespace Net
         }
     }
 
-    void Client::HandleCompressedPayload(const void* apData, uint32_t aSize) noexcept
+    void Client::HandleCompressedPayload(std::span<const uint8_t> aBytes) noexcept
     {
-        std::string data;
-        if (!Uncompress(apData, aSize, data))
+        std::vector<uint8_t> data;
+        if (!Uncompress(aBytes.data(), aBytes.size(), data))
         {
             spdlog::warn("[SkyrimCoopNetworking] CLIENT: dropped a broken or oversized compressed packet");
             return;
         }
 
-        m_currentFrame.UncompressedRecvBytes -= aSize;
-        m_currentFrame.UncompressedRecvBytes += data.size() & 0xFFFFFFFF;
+        m_currentFrame.UncompressedRecvBytes -= static_cast<uint32_t>(aBytes.size());
+        m_currentFrame.UncompressedRecvBytes += static_cast<uint32_t>(data.size());
 
         if (!data.empty()) [[likely]]
         {
-            OnConsume(data.data(), data.size() & 0xFFFFFFFF);
+            OnConsume(data);
         }
     }
 }

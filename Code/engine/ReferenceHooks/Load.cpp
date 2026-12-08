@@ -3,11 +3,14 @@
 #include <HookSwitch.h>
 #include <References.h>
 #include <GuestNpcs.h>
+#include <Functions/References.h>
 
 // TESObjectREFR::Load3D (19727; Actor::Load3D 37177 calls it first): a guest's own NPC gets none until the host
 // spawns its copy, as a disabled reference (GuestNpcs, actor-ai-and-copies.md). Runs on the loader threads too.
 
-static Hooks::Trampoline<NiAVObject*(TESObjectREFR*, bool aBackground)> RealLoad3D;
+namespace
+{
+Hooks::TrampolineOf<19727> RealLoad3D;
 
 NiAVObject* HookLoad3D(TESObjectREFR* apThis, bool aBackground)
 {
@@ -15,6 +18,8 @@ NiAVObject* HookLoad3D(TESObjectREFR* apThis, bool aBackground)
         return nullptr;
     return RealLoad3D(apThis, aBackground);
 }
+
+} // namespace
 
 // QueuedReference (QueuedActor, QueuedPlayer...): one 3D load job of TESQueuedHandles (QueueReference 13057).
 struct QueuedReference
@@ -25,6 +30,8 @@ struct QueuedReference
 
 static_assert(offsetof(QueuedReference, refHandle) == 0x2C0);
 
+namespace
+{
 // A held NPC's 3D job ended: QueuedReference::End (13023) or Finish (13022). Out of line: the hooks pass through.
 __declspec(noinline) static void EndHeldLoad(uint32_t aHandle)
 {
@@ -33,9 +40,9 @@ __declspec(noinline) static void EndHeldLoad(uint32_t aHandle)
             pActor->FinishLoad3D();
 }
 
-static Hooks::Trampoline<uint64_t(QueuedReference*)> RealFinishLoad3D;
+Hooks::TrampolineOf<13022> RealFinishLoad3D;
 
-static Hooks::Trampoline<uint64_t(QueuedReference*)> RealEndLoad3D;
+Hooks::TrampolineOf<13023> RealEndLoad3D;
 
 uint64_t HookFinishLoad3D(QueuedReference* apThis)
 {
@@ -53,8 +60,8 @@ uint64_t HookEndLoad3D(QueuedReference* apThis)
     return cResult;
 }
 
-static Hooks::Initializer s_objectReferenceLoadHooks(
-    []()
+Hooks::Initializer s_objectReferenceLoadHooks(
+    []
     {
         const HookGate cGate(__FILE__);
         HOOK_ID(19727, RealLoad3D, HookLoad3D);
@@ -65,3 +72,4 @@ static Hooks::Initializer s_objectReferenceLoadHooks(
         LockOrder::IgnoreFrames(reinterpret_cast<const void*>(&HookFinishLoad3D));
         LockOrder::IgnoreFrames(reinterpret_cast<const void*>(&HookEndLoad3D));
     });
+} // namespace

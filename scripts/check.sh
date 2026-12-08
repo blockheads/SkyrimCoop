@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# The gate every change passes (docs/design/testing.md, tiers 1-2): build and run the native tests, and build the
-# plugin. About 1.5-3 minutes in a worktree (skipped when only .md files changed); the pre-push hook (scripts/hooks/pre-push) runs it. Configures xmake first
-# if this checkout never has.
+# The gate every change passes (docs/design/testing.md, tiers 1-2): build and run the native tests (sanitized), build
+# the plugin, dead code and lint (docs/design/lint.md). About 2-4 minutes in a worktree (skipped when only .md files
+# changed); the pre-push hook (scripts/hooks/pre-push) runs it. Configures xmake first if this checkout never has.
 #   scripts/check.sh            # everything
 #   scripts/check.sh --no-dll   # the native tests only (no Windows toolchain)
 # Skyrim's scenarios are not part of it: run the affected ones before a feature push (coop_test.py scenario).
@@ -9,15 +9,15 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-# Linux builds the native tests with clang 18 (scripts/xmake-linux.sh); Windows (Git Bash) with the plugin's clang-cl
-# in its own config (COOP_MSVC_TESTS=1 scripts/xmake-msvc.sh).
+# Linux builds the native tests with clang 18 under ASan and UBSan (scripts/xmake-linux.sh, COOP_SANITIZE=1: any
+# report fails its suite); Windows (Git Bash) with the plugin's clang-cl in its own config (COOP_MSVC_TESTS=1).
 case "$(uname -s)" in
     MINGW*|MSYS*)
         native() { COOP_MSVC_TESTS=1 scripts/xmake-msvc.sh "$@"; }
         NATIVE_CONFIG="build/windows-tests-config" BIN="build/windows/x64/debug" EXE=".exe" ;;
     *)
-        native() { scripts/xmake-linux.sh "$@"; }
-        NATIVE_CONFIG="build/linux-config" BIN="build/linux/x86_64/debug" EXE="" ;;
+        native() { COOP_SANITIZE=1 scripts/xmake-linux.sh "$@"; }
+        NATIVE_CONFIG="build/linux-sanitize-config" BIN="build/sanitize/linux/x86_64/debug" EXE="" ;;
 esac
 PY=scripts/py  # python3, or python in Git Bash
 
@@ -130,6 +130,8 @@ for target in UnitTests HostAuthorityTests TPTests GameTests; do
         step "run $target" "$BIN/$target$EXE"
     fi
 done
+step "build coop_peer" native build -j8 coop_peer  # the scenarios' stand-in game: built so it cannot rot
+step "build SaveTransferBench" native build -j8 SaveTransferBench
 step "check harness lifecycle" "$PY" -m unittest discover -s scripts -p test_coop_harness.py
 step "check Skyrim runtimes" "$PY" -m unittest discover -s scripts -p test_skyrim_runtime.py
 step "check harness comparisons" "$PY" -m unittest discover -s scripts -p test_world_diff.py
@@ -146,6 +148,7 @@ if command -v ruff > /dev/null; then step "check Python" ruff check scripts
 else step "check Python" bash -c 'echo "ruff not installed: python3 -m pip install ruff (or uv tool install ruff)"; exit 1'; fi
 step "check stack walks" "$PY" -m unittest discover -s scripts -p test_stack_walk.py
 step "check IDA hooks" "$PY" -m unittest discover -s scripts -p 'test_ida_hook.py'
+step "check lint script" "$PY" -m unittest discover -s scripts -p test_lint.py
 step "check RE notes" bash -c "$PY -m unittest discover -s scripts -p test_check_re.py && $PY scripts/check_re.py"
 step "build UiWorkbench" native build -j8 UiWorkbench
 if [[ " ${FAILED[*]-} " != *" build UiWorkbench "* ]]; then
@@ -153,6 +156,11 @@ if [[ " ${FAILED[*]-} " != *" build UiWorkbench "* ]]; then
 fi
 if (( DLL )); then
     step "build plugin" scripts/xmake-msvc.sh build -j8 SkyrimCoopPlugin
+    if [[ " ${FAILED[*]-} " != *" build plugin "* ]]; then
+        step "check dead code" "$PY" scripts/dead_code.py
+    fi
+    # clang-tidy and the AST rules on the changed files (cached clean ones skipped); reads both builds' commands.
+    step "lint" "$PY" scripts/lint.py
 fi
 
 finish

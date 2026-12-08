@@ -37,7 +37,7 @@ struct TrapContact
         kHit = 2
     };
     uint32_t TargetId{};
-    GameId Trap{};
+    GameId Trap;
     Kind Type{};
     std::array<float, 3> Velocity{}; // Havok units
     std::array<float, 3> Position{};
@@ -52,7 +52,7 @@ struct TrapContact
 struct TrapHit
 {
     uint32_t TargetId{};
-    GameId Trap{};
+    GameId Trap;
     float Damage{};
     float Push{};
     float Stagger{};
@@ -77,15 +77,15 @@ struct ProjectileLaunch
     float OriginX{};
     float OriginY{};
     float OriginZ{};
-    GameId ProjectileBaseID{};
-    GameId WeaponID{};
-    GameId AmmoID{};
+    GameId ProjectileBaseID;
+    GameId WeaponID;
+    GameId AmmoID;
     float ZAngle{};
     float XAngle{};
     float YAngle{};
-    GameId ParentCellID{}; // none outdoors for a cell the engine made (ToSessionCell)
-    GameId WorldSpaceID{};
-    GameId SpellID{};
+    GameId ParentCellID; // none outdoors for a cell the engine made (ToSessionCell)
+    GameId WorldSpaceID;
+    GameId SpellID;
     int32_t CastingSource{};
     int32_t Area{};
     float Power{};

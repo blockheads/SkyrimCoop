@@ -10,18 +10,14 @@
 #include <RTTI.h>
 #include <Wire/Buffer.h>
 #include <VersionDb.h>
+#include <Functions/Core.h>
+#include <Functions/Forms.h>
 
 TESForm* TESForm::GetById(const uint32_t aId)
 {
-    using TGetFormById = TESForm*(uint32_t);
-    POINTER_SKYRIMSE(TGetFormById, getFormById, 14617);
+    ENGINE_FUNCTION(getFormById, 14617);
 
     return getFormById.Get()(aId);
-}
-
-void TESNPC::Serialize(std::string* apSaveBuffer) const noexcept
-{
-    FormState::Save(*this, GetChangeFlags(), *apSaveBuffer);
 }
 
 void TESNPC::Deserialize(const std::string& acBuffer, uint32_t aChangeFlags) noexcept
@@ -42,7 +38,7 @@ void TESNPC::Initialize() noexcept
     spellList.Initialize();
     // End defaults
 
-    flags |= 0x200000;
+    formFlags |= 0x200000;
 }
 
 void TESForm::SetSkipSaveFlag(bool aSet) noexcept
@@ -63,11 +59,10 @@ void TESForm::SetSkipSaveFlag(bool aSet) noexcept
 namespace
 {
 // Its entry in the change records (internalGetChangeFlags 35503); false for none.
+// NOLINTNEXTLINE(misc-const-correctness): 35503 fills it
 bool ReadChangeEntry(uint32_t aFormId, TESForm::ChangeFlags& aEntry) noexcept
 {
-    using InternalGetChangeFlags = bool(void*, uint32_t formId, TESForm::ChangeFlags& changeFlags);
-
-    POINTER_SKYRIMSE(InternalGetChangeFlags, internalGetChangeFlags, 35503);
+    ENGINE_FUNCTION(internalGetChangeFlags, 35503);
 
     return internalGetChangeFlags(BGSSaveLoadGame::Get()->saveLoadChanges, aFormId, aEntry);
 }
@@ -100,17 +95,14 @@ TESNPC* TESNPC::Create(const std::string& acBuffer, const uint32_t aChangeFlags)
 
 BGSHeadPart* TESNPC::GetCurrentHeadPart(uint32_t aType)
 {
-    using THasOverlays = bool(TESNPC*);
-    using TGetBaseOverlays = BGSHeadPart**(TESNPC*);
-    using TGetNumBaseOverlays = uint32_t(TESNPC*);
-    POINTER_SKYRIMSE(THasOverlays, HasOverlays, 24790);
-    POINTER_SKYRIMSE(TGetBaseOverlays, GetBaseOverlays, 24791);
-    POINTER_SKYRIMSE(TGetNumBaseOverlays, GetNumBaseOverlays, 24792);
+    ENGINE_FUNCTION(HasOverlays, 24790);
+    ENGINE_FUNCTION(GetBaseOverlays, 24791);
+    ENGINE_FUNCTION(GetNumBaseOverlays, 24792);
 
     if (!HasOverlays(this))
         return GetHeadPart(aType);
 
-    BGSHeadPart** pOverlays = GetBaseOverlays(this);
+    BGSHeadPart* const* pOverlays = GetBaseOverlays(this);
     const uint32_t cCount = GetNumBaseOverlays(this);
     for (uint32_t i = 0; pOverlays && i < cCount; ++i)
         if (pOverlays[i] && pOverlays[i]->type == aType)

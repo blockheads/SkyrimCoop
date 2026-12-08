@@ -28,11 +28,11 @@ struct MessageBoxData
 {
     virtual ~MessageBoxData() = default;
 
-    uint8_t unk08[0x40 - 0x08];
-    IMessageBoxCallback* pCallback; // 40, BSTSmartPointer
-    int32_t menuDepth;              // 48
-    uint8_t buttonPressOffset;      // 4C
-    uint8_t pad4D[3];
+    uint8_t unk08[0x40 - 0x08]{};
+    IMessageBoxCallback* pCallback{}; // 40, BSTSmartPointer
+    int32_t menuDepth{};              // 48
+    uint8_t buttonPressOffset{};      // 4C
+    uint8_t pad4D[3]{};
 };
 static_assert(offsetof(MessageBoxData, pCallback) == 0x40 && sizeof(MessageBoxData) == 0x50);
 

@@ -210,12 +210,16 @@ def load_ida_notes():
 
 
 def scan_our_code():
-    """Every POINTER_SKYRIMSE, Hooks::Hook, HOOK_ID and Hooks::Resolve in the client, classified by address use."""
+    """Every engine address the client uses, classified: an ENGINE_SIGNATURE (the one typed declaration of an engine
+    function, Code/engine/Functions/), its calls (ENGINE_FUNCTION, Engine::Function, a Resolve only called) and hooks
+    (HOOK_ID, Hooks::Hook/Chain/HookNow), and data (POINTER_SKYRIMSE, VersionDbPtr). A call's or hook's type is its
+    signature's."""
     pointer = re.compile(r"POINTER_SKYRIMSE\(\s*([^,]+?)\s*,\s*(\w+)\s*,\s*(\d+)\s*\)")
-    hook_call = re.compile(r'\bHooks::Hook<\s*(\d+)\s*>\(\s*&\s*(\w+)\s*,\s*&\s*(\w+)\s*,\s*"[^"]*"'
-                           r'(?:\s*,\s*(?:true|false))?\s*\)')
-    hook_macro = re.compile(r"\bHOOK_ID(?:_IMMEDIATE)?\(\s*(\d+)\s*,\s*&?\s*(\w+)\s*,\s*&?(\w+)\s*\)")
-    resolve = re.compile(r"\bHooks::Resolve<\s*(\d+)\s*>\(\s*&\s*(\w+)\s*\)")
+    signature = re.compile(r"^ENGINE_SIGNATURE\((\d+),\s*(.+)\);(?:\s*//\s*(.*))?$")
+    function = re.compile(r"\bENGINE_FUNCTION\(\s*(\w+)\s*,\s*(\d+)\s*\)|\bEngine::Function<\s*(\d+)\s*>\s*(\w+)")
+    hook_call = re.compile(r'\bHooks::(?:Hook|Chain|HookNow)<\s*(\d+)\s*>\(\s*&?\s*([\w.]+)\s*,\s*&?(\w+)')
+    hook_macro = re.compile(r"\bHOOK_ID(?:_IMMEDIATE)?\(\s*(\d+)\s*,\s*&?\s*([\w.]+)\s*,\s*&?(\w+)\s*\)")
+    resolve = re.compile(r"\bHooks::Resolve<\s*(\d+)\s*>\(\s*([\w.]+)\s*\)")
     uses = defaultdict(list)
     for path in sorted(path for folder in SOURCES for path in folder.rglob("*")):
         if path.suffix not in (".h", ".cpp"):
@@ -233,6 +237,14 @@ def scan_our_code():
                 branches.pop()
             if False in branches or line.lstrip().startswith("//"):
                 continue
+            rel = str(path.relative_to(ROOT))
+            if match := signature.match(line):
+                uses[int(match[1])].append({"file": rel, "line": number, "var": match[2], "type": match[2],
+                                            "kind": "signature", "hook": None, "flags": []})
+            for match in function.finditer(line):
+                var, ident = (match[1], match[2]) if match[1] else (match[4], match[3])
+                uses[int(ident)].append({"file": rel, "line": number, "var": var, "type": None, "kind": "call",
+                                         "hook": None, "flags": []})
             direct = re.search(r"\bVersionDbPtr<(.+?)>\s+(.+)", line)
             extras = []
             if direct:
@@ -265,25 +277,24 @@ def scan_our_code():
                                     "type": type_name, "kind": kind, "hook": hook, "flags": flags})
             for match in (*hook_call.finditer(line), *hook_macro.finditer(line)):
                 ident, real, hook = int(match.group(1)), match.group(2), match.group(3)
-                declaration = re.search(rf"\b(\w+)\s*\*\s*{real}\s*(?:=|;)", text)
-                type_name = declaration.group(1) if declaration else f"decltype(*{real})"
+                type_name = None
                 window = " ".join(lines[max(0, number - 3):number + 1])
                 flags = ["todo-in-code"] if re.search(r"TODO|not sure|FIXME|\?\?\?", window) else []
                 uses[ident].append({"file": str(path.relative_to(ROOT)), "line": number, "var": real,
                                     "type": type_name, "kind": "hook", "hook": hook, "flags": flags})
-            # Resolved now, hooked by a HOOK(&Real, ...) or a chained FunctionHook later (or only called).
+            # Resolved now and only called through its trampoline (a hooked one is listed by its hook).
             for match in resolve.finditer(line):
                 ident, real = int(match.group(1)), match.group(2)
-                hooked = re.search(rf"\bHOOK(?:_IMMEDIATE)?\(\s*&\s*{real}\s*,\s*&?(\w+)", text) or \
-                    re.search(rf"\bFunctionHook\(\s*reinterpret_cast<void\*\*>\(&{real}\)\s*,\s*"
-                              rf"reinterpret_cast<void\*>\((\w+)\)", text)
-                declaration = re.search(rf"\b(\w+)\s*\*\s*{real}\s*(?:=|;)", text)
-                window = " ".join(lines[max(0, number - 3):number + 1])
-                flags = ["todo-in-code"] if re.search(r"TODO|not sure|FIXME|\?\?\?", window) else []
-                uses[ident].append({"file": str(path.relative_to(ROOT)), "line": number, "var": real,
-                                    "type": declaration.group(1) if declaration else f"decltype(*{real})",
-                                    "kind": "hook" if hooked else "call", "hook": hooked.group(1) if hooked else None,
-                                    "flags": flags})
+                if re.search(rf"\b(?:HOOK_ID(?:_IMMEDIATE)?\(\s*{ident}|Hooks::(?:Hook|Chain|HookNow)<\s*{ident}\s*>\()"
+                             rf"\s*,?\s*{re.escape(real)}\b", text):
+                    continue
+                uses[ident].append({"file": rel, "line": number, "var": real, "type": None, "kind": "call",
+                                    "hook": None, "flags": []})
+    for each in uses.values():
+        declared = next((use["type"] for use in each if use["kind"] == "signature"), None)
+        for use in each:
+            if use["type"] is None:
+                use["type"] = declared or "?"
     return uses
 
 

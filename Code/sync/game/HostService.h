@@ -47,7 +47,7 @@ struct HostService final : Hosting
     // Makes the engine side of the host's game as it starts hosting (the engine's HostEngine; the tests' fake).
     using MakeEngine_t = std::function<std::unique_ptr<IHostEngine>()>;
     HostService(World& aWorld, entt::dispatcher& aDispatcher, MakeEngine_t aMakeEngine) noexcept;
-    ~HostService() noexcept;
+    ~HostService() noexcept override;
 
     NO_COPY_MOVE(HostService);
 
@@ -60,8 +60,6 @@ struct HostService final : Hosting
 
     void LoadSave(const std::string& acName) noexcept override;
 
-    // Removes a player from the session (hosting only).
-    void KickPlayer(uint32_t aPlayerId) noexcept;
     [[nodiscard]] uint32_t NewCharacterId() noexcept override;
 
 protected:
@@ -90,8 +88,8 @@ private:
     void SendWorldAnswers() noexcept;
     struct WorldAnswer
     {
-        uint32_t ReplyId;
-        uint32_t SessionId;
+        uint32_t ReplyId{};
+        uint32_t SessionId{};
         LocalValue Result;
         std::chrono::steady_clock::time_point Since;
     };

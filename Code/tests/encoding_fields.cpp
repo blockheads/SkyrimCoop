@@ -49,7 +49,7 @@ template <class T, class TFactory> void RoundTrip(const char* acpName, const TFa
 {
     INFO(acpName);
     T message;
-    FillArchive fill;
+    FillArchive fill; // NOLINT(misc-const-correctness): its non-const call on the dependent message isn't seen
     fill(message);
     if (!fill.Filled())
     {
@@ -91,13 +91,13 @@ TEST_CASE("Every message round trips with the bytes recorded for it", "[encoding
     const NotifyMessageFactory cNotifications;
     size_t count = 0;
     RequestMessageFactory::Visit([&](auto aMeta) {
-        using T = typename decltype(aMeta)::Type;
+        using T = decltype(aMeta)::Type;
         RoundTrip<T>(RequestName(T::Opcode), cRequests);
         ++count;
         return false;
     });
     NotifyMessageFactory::Visit([&](auto aMeta) {
-        using T = typename decltype(aMeta)::Type;
+        using T = decltype(aMeta)::Type;
         RoundTrip<T>(NotifyName(T::Opcode), cNotifications);
         ++count;
         return false;

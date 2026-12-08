@@ -4,7 +4,7 @@
 
 struct ExtraWornLeft : BSExtraData
 {
-    inline static constexpr auto eExtraData = ExtraDataType::WornLeft;
+    static constexpr auto eExtraData = ExtraDataType::WornLeft;
 };
 
 static_assert(sizeof(ExtraWornLeft) == 0x10);

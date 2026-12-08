@@ -48,9 +48,9 @@ struct AIProcess
 
     void KnockExplosion(Actor* apActor, const NiPoint3* aSourceLocation, float afMagnitude);
     // GetHeadtrackTarget (39484): what the actor looks at now (its highest set headtrack slot), or none.
-    TESObjectREFR* GetHeadTrackTarget() const noexcept;
+    [[nodiscard]] TESObjectREFR* GetHeadTrackTarget() const noexcept;
     // IsTalkingToPC (39347): in a conversation with this game's player.
-    bool IsTalkingToPlayer() const noexcept;
+    [[nodiscard]] bool IsTalkingToPlayer() const noexcept;
     // MiddleProcess::alphaMult (+0x2C8, 39960/39961); 1.0f without middleProcess.
     [[nodiscard]] float GetAlpha() const noexcept;
     void SetAlpha(float aAlpha) noexcept;
@@ -96,7 +96,7 @@ struct HighProcessData
     // SetHeadtrackTarget (39783): a slot's target, none clears it.
     void SetHeadTrackTarget(HeadTrackType aType, TESObjectREFR* apTarget) noexcept;
     // Every slot's target as a form id, 0 for none.
-    std::array<uint32_t, kHeadTrackTypes> GetHeadTrackTargets() const noexcept;
+    [[nodiscard]] std::array<uint32_t, kHeadTrackTypes> GetHeadTrackTargets() const noexcept;
     // Sets the slots that differ from acTargets (form ids, 0 none).
     void SetHeadTrackTargets(const std::array<uint32_t, kHeadTrackTypes>& acTargets) noexcept;
 

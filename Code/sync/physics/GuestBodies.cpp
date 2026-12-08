@@ -8,6 +8,7 @@
 #include <core/LocalComponent.h>
 #include <core/RemoteComponent.h>
 #include <Structs/PhysicsMessages.h>
+#include <core/Slice.h>
 #include <core/TransportService.h>
 #include <physics/BodyLog.h>
 #include <core/World.h>
@@ -201,6 +202,7 @@ std::vector<BodyKey> GuestBodies::Update(uint64_t aTick) noexcept
     }
     m_motions.Mark(moving, aTick);
     std::vector<BodyState> states;
+    states.reserve(moving.size());
     for (const auto& [cMover, cFrame] : std::views::zip(movers, moving))
         states.push_back(BodyAuthority::Publish(cMover, cFrame));
     for (const auto& [cKey, cFrame] : held)
@@ -228,7 +230,8 @@ std::vector<BodyKey> GuestBodies::Update(uint64_t aTick) noexcept
     {
         BodyStatesRequest part;
         part.Tick = aTick;
-        part.States.assign(request.States.begin() + first, request.States.begin() + std::min(request.States.size(), first + kStatesPerMessage));
+        const auto cShare = Slice(request.States, first, kStatesPerMessage);
+        part.States.assign(cShare.begin(), cShare.end());
         m_world.GetTransport().Send(part);
     }
     return taken;
@@ -344,7 +347,7 @@ void GuestBodies::Ragdoll(uint64_t aTick, IGuestEngine::OwnBodies& aOwn, std::ve
         const auto cClaim = m_authority.Of(acRest.Key);
         return m_playedOwn.contains(acRest.Key) && cClaim.Player != BodyAuthority::kNobody && cClaim.Player != kMe && !cClaim.AtRest;
     });
-    for (BodyPose& rest : aOwn.RagdollRested)
+    for (const BodyPose& rest : aOwn.RagdollRested)
     {
         // Numbers kept on rest so this game's next claim beats any retired host claim.
         m_playedOwn.erase(rest.Key);

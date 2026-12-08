@@ -1,5 +1,6 @@
 #pragma once
 
+#include <NoCopyMove.h>
 #include <cstdint>
 
 struct IMenu;
@@ -28,8 +29,7 @@ class Change
 public:
     explicit Change(const TESObjectREFR* apHolder) noexcept;
     ~Change();
-    Change(const Change&) = delete;
-    Change& operator=(const Change&) = delete;
+    NO_COPY_MOVE(Change);
 
 private:
     const TESObjectREFR* m_pHolder;
@@ -44,8 +44,7 @@ class UiCall
 public:
     UiCall() noexcept;
     ~UiCall();
-    UiCall(const UiCall&) = delete;
-    UiCall& operator=(const UiCall&) = delete;
+    NO_COPY_MOVE(UiCall);
 
 private:
     bool m_gated{}; // the outermost UI call on this thread: holds the gate

@@ -1,3 +1,4 @@
+#include <Startup.h>
 #include <BSCore/LockOrder.h>
 #include <BSCore/LockOrderAttribution.h>
 #include <HookSwitch.h>
@@ -14,21 +15,21 @@
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <VersionDb.h>
+#include <Functions/Actor.h>
+#include <Functions/Core.h>
+#include <Functions/Misc.h>
 #endif
 
-extern std::unique_ptr<Plugin> g_plugin;
 
 
 struct Main;
-using TVMUpdate = int(SkyrimVM*, float);
-using TMainLoop = short(Main*);
-using TVMDestructor = uintptr_t(void*);
-
-static TVMUpdate* VMUpdate = nullptr;
-static TMainLoop* MainLoop = nullptr;
-static TVMDestructor* VMDestructor = nullptr;
+namespace
+{
+Hooks::TrampolineOf<53926> VMUpdate;
+Hooks::TrampolineOf<36564> MainLoop;
+Hooks::TrampolineOf<40412> VMDestructor;
 // The VM's update ran since the last main loop tick (it does not at the main menu).
-static std::atomic<bool> s_vmUpdated{false};
+std::atomic<bool> s_vmUpdated{false};
 
 // Each in its stretch of the frame for the lock checker (lock-order.md); out of line, so what they run counts as
 // ours and not as the pass-through hook.
@@ -92,15 +93,16 @@ uintptr_t HookVMDestructor(void* apThis)
     return VMDestructor(apThis);
 }
 
-static Hooks::Initializer s_mainHooks(
-    []()
+Hooks::Initializer s_mainHooks(
+    []
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(53926, &VMUpdate, HookVMUpdate);
-        HOOK_ID(36564, &MainLoop, HookMainLoop);
+        HOOK_ID(53926, VMUpdate, HookVMUpdate);
+        HOOK_ID(36564, MainLoop, HookMainLoop);
         // Every main thread stack runs through them: the engine's own lock orders there are not ours.
         LockOrder::IgnoreFrames(reinterpret_cast<const void*>(&HookMainLoop));
         LockOrder::IgnoreFrames(reinterpret_cast<const void*>(&HookVMUpdate));
-        HOOK_ID(40412, &VMDestructor, HookVMDestructor);
+        HOOK_ID(40412, VMDestructor, HookVMDestructor);
     });
+} // namespace
 

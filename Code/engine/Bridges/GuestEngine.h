@@ -37,7 +37,7 @@ class GuestEngine final : public IGuestEngine
 public:
     // aBodies finds the host's references through this game's while it lives.
     explicit GuestEngine(class IBodyBridge& aBodies) noexcept;
-    ~GuestEngine() noexcept;
+    ~GuestEngine() noexcept override;
 
     NO_COPY_MOVE(GuestEngine);
 

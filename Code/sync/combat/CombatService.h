@@ -47,7 +47,7 @@ private:
     struct RecentHit
     {
         std::chrono::steady_clock::time_point At;
-        float Health;
+        float Health{};
     };
     std::unordered_map<uint32_t, RecentHit> m_recentHits;
 

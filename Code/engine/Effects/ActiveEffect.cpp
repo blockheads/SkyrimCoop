@@ -2,10 +2,11 @@
 
 #include <Forms/EffectSetting.h>
 #include <Magic/EffectItem.h>
+#include <Functions/Magic.h>
 
 void ActiveEffect::Dispel(bool aForce) noexcept
 {
-    POINTER_SKYRIMSE(void(ActiveEffect*, bool), s_dispel, 34061);
+    ENGINE_FUNCTION(s_dispel, 34061);
     s_dispel(this, aForce);
 }
 

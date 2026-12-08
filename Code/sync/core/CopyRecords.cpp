@@ -159,9 +159,3 @@ RecordParts CopyRecords::PartsOf(uint32_t aId) const
                 parts.Parts.push_back(cPart);
     return parts;
 }
-
-bool CopyRecords::WaitsFor(uint32_t aId, RecordKind aKind, uint32_t aNamed) const noexcept
-{
-    const auto it = m_waitsFor.find(aNamed);
-    return it != m_waitsFor.end() && it->second.contains({aId, aKind});
-}

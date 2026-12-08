@@ -402,7 +402,7 @@ TEST_CASE("A copy's machine started at a clip's end reads its owner's new variab
     CHECK(cCopy.Graph.ReadAtStart == 0); // the owner's old value as the copy's clip started
     CHECK(cCopy.Graph.ReadAtEnd == 1);
     CHECK(cCopy.GraphState == "StandingIdle");
-    CHECK(wolf.Difference() == "");
+    CHECK(wolf.Difference().empty());
 }
 
 TEST_CASE("A far owner on the stream steps every frame, and its canned turn ends where its copy's does", "[animation][replay-start]")
@@ -424,7 +424,7 @@ TEST_CASE("A far owner on the stream steps every frame, and its canned turn ends
     CHECK(longest < 100.0);
     CHECK(wolf.guest.Actors.at(wolf.copy).Graph.ReadAtEnd == 1);
     CHECK(wolf.guest.Actors.at(wolf.copy).GraphState == "StandingIdle");
-    CHECK(wolf.Difference() == "");
+    CHECK(wolf.Difference().empty());
 }
 
 TEST_CASE("A far owner's damped turn picks its walk where its copy's does", "[animation][replay-start]")
@@ -453,7 +453,7 @@ TEST_CASE("A far owner's damped turn picks its walk where its copy's does", "[an
     wolf.party.As(wolf.party.Host(), [&] { REQUIRE(wolf.host.PerformAnimation(wolf.wolf, walk)); });
     wolf.party.Until([&] { cTurning(); return owner.GraphState == "WalkRight"; }, "the owner's damped turn passes its bound");
     wolf.party.Until([&] { cTurning(); return wolf.guest.Actors.at(wolf.copy).GraphState == "WalkRight"; }, "the copy's too");
-    CHECK(wolf.Difference() == "");
+    CHECK(wolf.Difference().empty());
 }
 
 TEST_CASE("A copy's canned turn exits on its owner's new variable", "[animation][replay-start]")
@@ -463,7 +463,7 @@ TEST_CASE("A copy's canned turn exits on its owner's new variable", "[animation]
     wolf.Turn();
     CHECK(wolf.guest.Actors.at(wolf.copy).Graph.ReadAtStart == 0);
     CHECK(wolf.guest.Actors.at(wolf.copy).GraphState == "StandingIdle");
-    CHECK(wolf.Difference() == "");
+    CHECK(wolf.Difference().empty());
 }
 
 TEST_CASE("A copy's canned turns end where its owner's do over a slow line", "[animation][replay-start]")
@@ -474,11 +474,11 @@ TEST_CASE("A copy's canned turns end where its owner's do over a slow line", "[a
     WolfTurn wolf(NetConditions{120, 80, 10, 2}, true);
     wolf.Turn();
     CHECK(wolf.guest.Actors.at(wolf.copy).GraphState == "StandingIdle");
-    CHECK(wolf.Difference() == "");
+    CHECK(wolf.Difference().empty());
     wolf.party.As(wolf.party.Host(), [&] { wolf.host.Actors.at(wolf.wolf).GraphVariables.Integers = {0, 2}; });
     wolf.Turn();
     CHECK(wolf.guest.Actors.at(wolf.copy).GraphState == "StandingIdle");
-    CHECK(wolf.Difference() == "");
+    CHECK(wolf.Difference().empty());
 }
 
 TEST_CASE("A copy's machine reads its owner's new variable with its owner's next action right behind it", "[animation][replay-start]")
@@ -500,7 +500,7 @@ TEST_CASE("A copy's machine reads its owner's new variable with its owner's next
     });
     CHECK(wolf.guest.Actors.at(wolf.copy).Graph.ReadAtEnd == 1);
     CHECK(wolf.guest.Actors.at(wolf.copy).GraphState == "StandingIdle");
-    CHECK(wolf.Difference() == "");
+    CHECK(wolf.Difference().empty());
 }
 
 TEST_CASE("A copy's canned turn ends where its owner's does as its playback slows after a fight", "[animation][replay-start]")
@@ -521,7 +521,7 @@ TEST_CASE("A copy's canned turn ends where its owner's does as its playback slow
     wolf.Turn();
     CHECK(wolf.guest.Actors.at(wolf.copy).Graph.ReadAtStart == 0);
     CHECK(wolf.guest.Actors.at(wolf.copy).GraphState == "StandingIdle");
-    CHECK(wolf.Difference() == "");
+    CHECK(wolf.Difference().empty());
 }
 
 TEST_CASE("A copy's turn paused with its graph reads its owner's integers as it resumes", "[animation][replay-start]")
@@ -535,7 +535,7 @@ TEST_CASE("A copy's turn paused with its graph reads its owner's integers as it 
         wolf.guest.Actors.at(wolf.copy).GraphUpdating = true;
     });
     CHECK(wolf.guest.Actors.at(wolf.copy).GraphState == "StandingIdle");
-    CHECK(wolf.Difference() == "");
+    CHECK(wolf.Difference().empty());
 }
 
 TEST_CASE("A copy's graph takes its owner's event with its owner's integers, not the next snapshot's", "[animation][replay-start]")
@@ -560,7 +560,7 @@ TEST_CASE("A copy's graph takes its owner's event with its owner's integers, not
     REQUIRE(wolf.guest.Actors.at(wolf.copy).Graph.EventWords.size() > 2);
     CHECK(wolf.guest.Actors.at(wolf.copy).Graph.EventWords[2] == 1);
     wolf.party.Until([&] { return wolf.guest.Actors.at(wolf.copy).GraphVariables.Integers[2] == 0; }, "then the copy has the owner's release");
-    CHECK(wolf.Difference() == "");
+    CHECK(wolf.Difference().empty());
 }
 
 TEST_CASE("A copy's quick turn picks its owner's speed", "[animation][replay-start]")
@@ -592,7 +592,7 @@ TEST_CASE("A copy's quick turn picks its owner's speed", "[animation][replay-sta
     wolf.party.Until([&] { cTurning(); const auto& cState = wolf.guest.Actors.at(wolf.copy).GraphState; return cState != "Standing" && cState != "TurnRight"; },
                      "the copy's turn picks a speed");
     CHECK(wolf.guest.Actors.at(wolf.copy).GraphState == "TurnRightFast");
-    CHECK(wolf.Difference() == "");
+    CHECK(wolf.Difference().empty());
 }
 
 TEST_CASE("The live graph check compares a copy with its owner at the same owner time", "[animation][replay-start]")
@@ -600,11 +600,11 @@ TEST_CASE("The live graph check compares a copy with its owner at the same owner
     using E = FakeGraphMemory::Entry;
     const std::vector<E> cOwner{{1, "A", "update"}, {2, "A", "update"}, {2, "B", "event go"}, {3, "B", "update"}, {4, "C", "update"}};
     // From a sync point at 2, the same inputs: the update and the event at 2 matched in their order.
-    CHECK(FirstGraphDifference(cOwner, {{2, "A", "load"}, {2, "B", "event go"}, {3, "B", "update"}, {4, "C", "update"}}) == "");
+    CHECK(FirstGraphDifference(cOwner, {{2, "A", "load"}, {2, "B", "event go"}, {3, "B", "update"}, {4, "C", "update"}}).empty());
     // Before its first sync point it ran on its own (the old paths): from there on, compared.
-    CHECK(FirstGraphDifference(cOwner, {{0, "A", "load"}, {3, "A", "update"}, {2, "A", "sync point"}, {2, "B", "event go"}, {3, "B", "update"}}) == "");
+    CHECK(FirstGraphDifference(cOwner, {{0, "A", "load"}, {3, "A", "update"}, {2, "A", "sync point"}, {2, "B", "event go"}, {3, "B", "update"}}).empty());
     // Behind its owner: what it has run so far agrees.
-    CHECK(FirstGraphDifference(cOwner, {{2, "A", "load"}, {2, "B", "event go"}}) == "");
+    CHECK(FirstGraphDifference(cOwner, {{2, "A", "load"}, {2, "B", "event go"}}).empty());
     // Its event a step late.
     CHECK(FirstGraphDifference(cOwner, {{2, "A", "load"}, {3, "A", "update"}, {3, "B", "event go"}}).starts_with("at owner time 3.0 ms the copy is in A"));
     // Never on its owner's stream: nothing to compare is no pass.
@@ -643,7 +643,7 @@ TEST_CASE("A copy on its owner's stream keeps it when its spawn's graph state co
     const uint64_t cFrom = party.Guest().GetFrameTick();
     party.Until([&] { return party.Guest().GetFrameTick() > cFrom + 200; }, "200 ms on");
     CHECK(guest.Actors.at(cCopy).GraphState == "Standing");
-    CHECK(FirstGraphDifference(host.Actors.at(npc).Graph.History, guest.Actors.at(cCopy).Graph.History) == "");
+    CHECK(FirstGraphDifference(host.Actors.at(npc).Graph.History, guest.Actors.at(cCopy).Graph.History).empty());
 }
 
 namespace
@@ -665,7 +665,7 @@ TEST_CASE("A copy whose graph is replaced starts again from a new sync point", "
     CHECK(wolf.guest.Actors.at(wolf.copy).GraphState == "Standing");
     wolf.Turn();
     CHECK(wolf.guest.Actors.at(wolf.copy).GraphState == "StandingIdle");
-    CHECK(wolf.Difference() == "");
+    CHECK(wolf.Difference().empty());
 }
 
 TEST_CASE("An owner whose graph is replaced gives its copy a new sync point", "[animation][replay-start]")
@@ -677,7 +677,7 @@ TEST_CASE("An owner whose graph is replaced gives its copy a new sync point", "[
     CHECK(wolf.guest.Actors.at(wolf.copy).GraphState == "StandingIdle");
     wolf.Turn();
     CHECK(wolf.guest.Actors.at(wolf.copy).GraphState == "StandingIdle");
-    CHECK(wolf.Difference() == "");
+    CHECK(wolf.Difference().empty());
 }
 
 TEST_CASE("A copy with another project's graph than its owner's loads no point until its own graph is its owner's", "[animation][replay-start]")
@@ -699,7 +699,7 @@ TEST_CASE("A copy with another project's graph than its owner's loads no point u
     wolf.Turn();
     CHECK(cCopy.ForeignPoints == 0);
     CHECK(cCopy.GraphState == "StandingIdle");
-    CHECK(wolf.Difference() == "");
+    CHECK(wolf.Difference().empty());
 }
 
 TEST_CASE("A copy starting mid-blend plays its owner's child, not the one its variables pick now", "[animation][replay-start]")
@@ -730,7 +730,7 @@ TEST_CASE("A copy starting mid-blend plays its owner's child, not the one its va
                      "the copy's new graph starts from a sync point taken mid-blend");
     CHECK(cOwner.Graph.Child == "TurnLeft");
     CHECK(cCopy.Graph.Child == "TurnLeft");
-    CHECK(wolf.Difference() == "");
+    CHECK(wolf.Difference().empty());
 }
 
 TEST_CASE("A copy starting between its owner's generate pass and its next update takes the blend's new child with it", "[animation][replay-start]")
@@ -766,7 +766,7 @@ TEST_CASE("A copy starting between its owner's generate pass and its next update
                      "the copy starts again from a point taken between a generate pass and its update");
     const size_t cReplayed = cCopy.Graph.History.size();
     wolf.party.Until([&] { cTurning(); return cCopy.Graph.History.size() >= cReplayed + 8; }, "the copy replays on from it");
-    CHECK(wolf.Difference() == "");
+    CHECK(wolf.Difference().empty());
 }
 
 TEST_CASE("A copy starting while its owner's walk blend is frozen keeps the frozen direction", "[animation][replay-start]")
@@ -806,7 +806,7 @@ TEST_CASE("A copy starting while its owner's walk blend is frozen keeps the froz
     wolf.party.Until([&] { return cCopy.Graph.Timeline > cFrom + 50.0; }, "the copy replays 50 ms of its owner's stream from there");
     CHECK(cOwner.Graph.Child == "Forward");
     CHECK(cCopy.Graph.Child == "Forward");
-    CHECK(wolf.Difference() == "");
+    CHECK(wolf.Difference().empty());
 }
 
 TEST_CASE("A copy asking while its owner's walk blend cross-blends gets its point after the blend", "[animation][replay-start]")
@@ -844,7 +844,7 @@ TEST_CASE("A copy asking while its owner's walk blend cross-blends gets its poin
     CHECK(cOwner.Graph.CrossBlendLeftMs == 0.0);
     const double cFrom = cCopy.Graph.Timeline;
     wolf.party.Until([&] { return cCopy.Graph.Timeline > cFrom + 50.0; }, "the copy replays 50 ms of its owner's stream from there");
-    CHECK(wolf.Difference() == "");
+    CHECK(wolf.Difference().empty());
 }
 
 TEST_CASE("A streamed copy knocked down with its owner gets up with it", "[animation][replay-start][knock]")
@@ -855,7 +855,7 @@ TEST_CASE("A streamed copy knocked down with its owner gets up with it", "[anima
     WolfTurn wolf;
     for (auto* engine : {&wolf.host, &wolf.guest})
         engine->GraphTransitions[{"Standing", "GetUpBegin"}] = "Standing";
-    auto& streams = wolf.party.Guest().GetGraphStreams();
+    auto const& streams = wolf.party.Guest().GetGraphStreams();
     const auto& cCopy = wolf.guest.Actors.at(wolf.copy);
     const size_t cPoints = SyncPoints(cCopy);
     wolf.host.Actors.at(wolf.wolf).KnockedDown = true;
@@ -872,7 +872,7 @@ TEST_CASE("A streamed copy knocked down with its owner gets up with it", "[anima
     wolf.party.Until([&] { return !cCopy.KnockedDown; }, "the copy gets up with its owner");
     CHECK(streams.OnStream(wolf.copy));
     CHECK(SyncPoints(cCopy) == cPoints); // it never left its stream
-    CHECK(wolf.Difference() == "");
+    CHECK(wolf.Difference().empty());
 }
 
 TEST_CASE("A streamed copy goes down in the step its owner's ragdoll input reaches its graph", "[animation][replay-start][knock][fall]")
@@ -915,7 +915,7 @@ TEST_CASE("A knocked-down copy gets up the way its owner does, on its owner's st
         engine->Graph->Matches = {{"GettingUp", {"FaceUp", "FaceDown"}}};
         engine->Graph->Clips.push_back({.State = "GettingUp", .Ms = 500, .Starts = {"Standing"}});
     }
-    auto& streams = wolf.party.Guest().GetGraphStreams();
+    auto const& streams = wolf.party.Guest().GetGraphStreams();
     const auto& cOwner = wolf.host.Actors.at(wolf.wolf);
     const auto& cCopy = wolf.guest.Actors.at(wolf.copy);
     const size_t cPoints = SyncPoints(cCopy);
@@ -940,7 +940,7 @@ TEST_CASE("A knocked-down copy gets up the way its owner does, on its owner's st
     CHECK(streams.OnStream(wolf.copy));
     CHECK_FALSE(streams.Held(wolf.copy));
     CHECK(SyncPoints(cCopy) == cPoints); // it never left its stream
-    CHECK(wolf.Difference() == "");
+    CHECK(wolf.Difference().empty());
 }
 
 TEST_CASE("A copy started after its owner's first knockdown still gets up as its owner the next time", "[animation][replay-start][knock][pick]")
@@ -985,7 +985,7 @@ TEST_CASE("A copy started after its owner's first knockdown still gets up as its
     wolf.party.Until([&] { return !cCopy.Graph.Child.empty() || cCopy.GraphState != "GettingUp"; }, "its third get-up plays a clip");
     CHECK(cCopy.Graph.Child == "FaceDown");
     wolf.party.Until([&] { return cCopy.GraphState == "Standing"; }, "the copy is up a third time");
-    CHECK(wolf.Difference() == "");
+    CHECK(wolf.Difference().empty());
 }
 
 TEST_CASE("A guest's kill move takes a streamed copy off its stream until the pair ends", "[animation][replay-start][kill-move]")
@@ -1048,7 +1048,7 @@ TEST_CASE("Each player's copy is on its owner's graph stream on every other game
     // Phase 4 (graph-input-stream.md): a game records its own player's graph as it does its NPCs'; the host passes a
     // guest's stream on to the other games by the actor's owner.
     Party party(2, SmokeWorld, true);
-    std::array<World*, 3> games{&party.Host(), &party.Guest(0), &party.Guest(1)};
+    const std::array<World*, 3> games{&party.Host(), &party.Guest(0), &party.Guest(1)};
     for (auto* game : games)
     {
         auto& engine = Party::Engine(*game);
@@ -1089,7 +1089,7 @@ TEST_CASE("Each player's copy is on its owner's graph stream on every other game
             party.Until([&] { return cCopied.Graph.Timeline >= cOwner.Graph.Timeline - 500 && cCopied.GraphState == "Standing"; },
                         "its copy played the swing through");
             CHECK(other->GetGraphStreams().OnStream(cId));
-            CHECK(FirstGraphDifference(cOwner.Graph.History, cCopied.Graph.History) == "");
+            CHECK(FirstGraphDifference(cOwner.Graph.History, cCopied.Graph.History).empty());
             CHECK(Party::Engine(*other).GetActorLatestAnimation(cId).EventName == "attackStart"); // bookkeeping still
         }
     }
@@ -1153,7 +1153,7 @@ TEST_CASE("Two copies of one game's pair stay on their streams, their clip waiti
     CHECK_FALSE(held);
     CHECK(streams.OnStream(wolf.copy));
     CHECK(SyncPoints(cCopy) == cPoints); // it never left its stream
-    CHECK(wolf.Difference() == "");      // its clip ran when its owner's did: the wait at the mark too
+    CHECK(wolf.Difference().empty());      // its clip ran when its owner's did: the wait at the mark too
 }
 
 TEST_CASE("Two copies of a rider and its mount stay on their streams through getting on", "[animation][replay-start][pair-stream]")
@@ -1198,7 +1198,7 @@ TEST_CASE("Two copies of a rider and its mount stay on their streams through get
     CHECK_FALSE(held);
     CHECK(streams.OnStream(wolf.copy));
     CHECK(SyncPoints(cCopy) == cPoints); // it never left its stream
-    CHECK(wolf.Difference() == "");
+    CHECK(wolf.Difference().empty());
 }
 
 TEST_CASE("A copy held for its owner's paired action is back on its stream only after it played it", "[animation][replay-start][players]")
@@ -1397,7 +1397,7 @@ TEST_CASE("An owner in its kill move gives no sync point: a copy that needs one 
     CHECK_FALSE(streams.Held(copy)); // its partner here is a copy too: no instance, nothing of its own body's
     const size_t cPoints = SyncPoints(cCopy);
     // The instance ends with the victim's clip; the attacker's kill move runs on.
-    auto& owner = wolf.host.Actors.at(FakeEngine::kPlayer);
+    auto const& owner = wolf.host.Actors.at(FakeEngine::kPlayer);
     wolf.party.As(wolf.party.Host(), [&] {
         wolf.host.StopPairClip(wolf.wolf);
         wolf.host.StopPairClip(FakeEngine::kPlayer);
@@ -1493,14 +1493,14 @@ TEST_CASE("A copy dies on its owner's stream: the kill beside its graph, its dea
     CHECK_FALSE(left);
     CHECK(SyncPoints(cCopy) == cPoints);
     CHECK(wolf.guest.GetActorLatestAnimation(wolf.copy).EventName == FakeEngine::kDeathEvent); // bookkeeping still
-    CHECK(wolf.Difference() == "");
+    CHECK(wolf.Difference().empty());
     // And on: its owner's graph updates while it lies dead, and so does its copy's.
     const size_t cHistory = cCopy.Graph.History.size();
     const uint64_t cFrom = wolf.party.Host().GetTick();
     wolf.party.Until([&] { return wolf.party.Host().GetTick() >= cFrom + 500; }, "both lie dead a while");
     CHECK(streams.OnStream(wolf.copy));
     CHECK(cCopy.Graph.History.size() > cHistory);
-    CHECK(wolf.Difference() == "");
+    CHECK(wolf.Difference().empty());
 }
 
 TEST_CASE("A copy back off its stream dies with its owner, not as long after an action from before the stream", "[animation][replay-start]")
@@ -1583,7 +1583,7 @@ TEST_CASE("A copy starting after its owner's idle loads that idle's clip files, 
     const uint64_t cFrom = party.Guest().GetFrameTick();
     party.Until([&] { return party.Guest().GetFrameTick() > cFrom + 500; }, "the copy plays it too");
     CHECK(guest.Actors.at(cCopy).LoadedClips.contains("IdleCounter"));
-    CHECK(FirstGraphDifference(cOwner.Graph.History, guest.Actors.at(cCopy).Graph.History) == "");
+    CHECK(FirstGraphDifference(cOwner.Graph.History, guest.Actors.at(cCopy).Graph.History).empty());
 }
 
 TEST_CASE("A copy keeps its owner's idle's clip files through a turn its owner's process loaded nothing for", "[animation][replay-start]")
@@ -1625,7 +1625,7 @@ TEST_CASE("A copy keeps its owner's idle's clip files through a turn its owner's
     const uint64_t cFrom = party.Guest().GetFrameTick();
     party.Until([&] { return party.Guest().GetFrameTick() > cFrom + 500; }, "the copy plays it too");
     CHECK(guest.Actors.at(cCopy).LoadedClips.contains("IdleCounter"));
-    CHECK(FirstGraphDifference(cOwner.Graph.History, guest.Actors.at(cCopy).Graph.History) == "");
+    CHECK(FirstGraphDifference(cOwner.Graph.History, guest.Actors.at(cCopy).Graph.History).empty());
 }
 
 TEST_CASE("A copy deleted while its movement idle's clips load leaves no load on its lock", "[animation][replay-start]")

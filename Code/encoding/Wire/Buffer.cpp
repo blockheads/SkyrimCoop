@@ -1,6 +1,7 @@
 #include "Buffer.h"
 
-#include <algorithm>
+#include <array>
+#include <bit>
 
 namespace Wire
 {
@@ -18,19 +19,27 @@ namespace Wire
         }
     }
 
+    // The safe layers' one view of characters as bytes (char and uint8_t: same size, any alignment), no copy.
+#pragma clang unsafe_buffer_usage begin
+    Buffer::Reader::Reader(std::string_view aBytes) noexcept
+        : m_data(reinterpret_cast<const uint8_t*>(aBytes.data()), aBytes.size()) // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
+    {
+    }
+#pragma clang unsafe_buffer_usage end
+
     bool Buffer::Reader::ReadBits(uint64_t& aDestination, size_t aCount)
     {
         aDestination = 0;
 
         const auto bitIndex = m_bitPosition & 0x7;
-        auto bytesToRead = BytesSpanned(m_bitPosition, aCount);
+        const auto bytesToRead = BytesSpanned(m_bitPosition, aCount);
         if (bytesToRead + GetBytePosition() > m_data.size())
         {
             m_failed = true;
             return false;
         }
 
-        const uint8_t* pLocation = m_data.data() + GetBytePosition();
+        auto bytes = m_data.subspan(GetBytePosition(), bytesToRead);
         size_t bitsToRead = 0;
         uint64_t endBits = 0;
 
@@ -38,13 +47,14 @@ namespace Wire
         if (bitIndex != 0)
         {
             bitsToRead = std::min<size_t>(8 - bitIndex, aCount);
-            endBits = ((*pLocation) >> bitIndex) & ((1 << bitsToRead) - 1);
-
-            pLocation++;
-            bytesToRead--;
+            endBits = (bytes.front() >> bitIndex) & ((1u << bitsToRead) - 1);
+            bytes = bytes.subspan(1);
         }
 
-        std::copy(pLocation, pLocation + bytesToRead, reinterpret_cast<uint8_t*>(&aDestination));
+        // Little-endian, as the engine and every player's machine are.
+        std::array<uint8_t, sizeof(uint64_t)> whole{};
+        std::ranges::copy(bytes, whole.begin());
+        aDestination = std::bit_cast<uint64_t>(whole);
         aDestination <<= bitsToRead;
         aDestination |= endBits;
 
@@ -55,18 +65,17 @@ namespace Wire
         return true;
     }
 
-    bool Buffer::Reader::ReadBytes(std::span<uint8_t> aDestination)
+    std::optional<std::span<const uint8_t>> Buffer::Reader::Take(size_t aCount) noexcept
     {
         m_bitPosition = NextWholeByte(m_bitPosition);
-        if (aDestination.size() + GetBytePosition() > m_data.size())
+        if (aCount + GetBytePosition() > m_data.size())
         {
             m_failed = true;
-            return false;
+            return std::nullopt;
         }
-
-        std::copy_n(m_data.data() + GetBytePosition(), aDestination.size(), aDestination.data());
-        m_bitPosition += aDestination.size() * 8;
-        return true;
+        const auto cBytes = m_data.subspan(GetBytePosition(), aCount);
+        m_bitPosition += aCount * 8;
+        return cBytes;
     }
 
     bool Buffer::Writer::Reserve(size_t aBytes)
@@ -82,41 +91,38 @@ namespace Wire
     bool Buffer::Writer::WriteBits(uint64_t aData, size_t aCount)
     {
         const auto bitIndex = m_bitPosition & 0x7;
-        auto bytesToWrite = BytesSpanned(m_bitPosition, aCount);
+        const auto bytesToWrite = BytesSpanned(m_bitPosition, aCount);
         if (!Reserve(bytesToWrite))
             return false;
 
-        uint8_t* pLocation = Data() + GetBytePosition();
+        auto bytes = Bytes().subspan(GetBytePosition(), bytesToWrite);
 
         // Fill the rest of a partly written byte first, keeping its written bits.
         if (bitIndex != 0)
         {
             const auto bitsToWrite = std::min<size_t>(8 - bitIndex, aCount);
-            const uint8_t cKept = *pLocation & ((1 << bitIndex) - 1);
+            const auto cKept = static_cast<uint8_t>(bytes.front() & ((1u << bitIndex) - 1));
 
-            *pLocation = (static_cast<uint8_t>(aData & 0xFF) & ((1 << bitsToWrite) - 1)) << bitIndex;
-            *pLocation |= cKept;
+            bytes.front() = static_cast<uint8_t>((((aData & 0xFF) & ((1u << bitsToWrite) - 1)) << bitIndex) | cKept);
 
-            pLocation++;
-            bytesToWrite--;
+            bytes = bytes.subspan(1);
             aData >>= bitsToWrite;
         }
 
-        const auto* pBytes = reinterpret_cast<const uint8_t*>(&aData);
-        std::copy(pBytes, pBytes + bytesToWrite, pLocation);
+        const auto cWhole = std::bit_cast<std::array<uint8_t, sizeof(uint64_t)>>(aData);
+        std::ranges::copy(std::span(cWhole).first(bytes.size()), bytes.begin());
 
         m_bitPosition += aCount;
         return true;
     }
 
-    bool Buffer::Writer::WriteBytes(std::span<const uint8_t> aSource)
+    std::optional<std::span<uint8_t>> Buffer::Writer::Place(size_t aCount)
     {
         m_bitPosition = NextWholeByte(m_bitPosition);
-        if (!Reserve(aSource.size()))
-            return false;
-
-        std::copy(aSource.begin(), aSource.end(), Data() + GetBytePosition());
-        m_bitPosition += aSource.size() * 8;
-        return true;
+        if (!Reserve(aCount))
+            return std::nullopt;
+        const auto cBytes = Bytes().subspan(GetBytePosition(), aCount);
+        m_bitPosition += aCount * 8;
+        return cBytes;
     }
 }

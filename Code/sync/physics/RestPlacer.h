@@ -11,7 +11,7 @@ struct RestPlacer
     static constexpr uint64_t kGlideMs = 500;
     static constexpr uint64_t kSleepMs = 2000;
 
-    enum class Step
+    enum class Step : uint8_t
     {
         kGlide,
         kPlace,

@@ -169,10 +169,11 @@ void DeathService::OnRespawnArrival(const PlayerArrivedEvent& acEvent) noexcept
 {
     if (!m_down || !m_respawn || m_party.Wiped || acEvent.How != EnterCellRequest::Travel::kTether)
         return;
-    if (!m_world.GetTravelService().IsAroundPlayer(m_respawn->WorldSpaceId, m_respawn->CellId, m_respawn->Position))
+    const auto cRespawn = *m_respawn;
+    if (!m_world.GetTravelService().IsAroundPlayer(cRespawn.WorldSpaceId, cRespawn.CellId, cRespawn.Position))
         return;
     // Landed on the anchor's spot: beside it on a floor rays found, else it stays there (player-travel.md, "Respawn").
-    const auto cRespawn = *std::exchange(m_respawn, std::nullopt);
+    m_respawn.reset();
     if (m_respawnBeside && !m_playerBridge.PlacePlayerBeside(cRespawn.Position, cRespawn.Slot))
         spdlog::info("DeathService: no floor beside the respawn's anchor; standing on its spot");
     m_playerBridge.RevivePlayer();
@@ -233,9 +234,9 @@ void DeathService::ChooseSpectator(int aDirection) noexcept
     if (!standing.empty())
     {
         const auto cAt = std::ranges::find(standing, m_spectating);
-        const size_t cCount = standing.size();
+        const auto cCount = static_cast<ptrdiff_t>(standing.size());
         target = cAt == standing.end() ? standing.front()
-                                       : standing[(static_cast<size_t>(cAt - standing.begin()) + cCount + aDirection) % cCount];
+                                       : standing[static_cast<size_t>((cAt - standing.begin() + cCount + aDirection) % cCount)];
     }
     // A script's camera (a cutscene) wins: the choice is kept, shown once it gives the camera back.
     // A replaced copy keeps its session id under a new form id.

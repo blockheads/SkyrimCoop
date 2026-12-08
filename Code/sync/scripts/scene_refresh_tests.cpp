@@ -6,7 +6,7 @@ TEST_CASE("A scene ending after its event publishes the final owner state", "[sc
     SceneRefresh::States sent;
     sent[7].Scene = GameId{0, 0xC791A};
     ActorAiState native = sent.at(7);
-    auto read = [&](uint32_t aId) -> std::optional<ActorAiState> {
+    const auto read = [&](uint32_t aId) -> std::optional<ActorAiState> {
         CHECK(aId == 7);
         return native;
     };

@@ -14,10 +14,15 @@
 #include <Misc/MiddleProcess.h>
 #include <DefaultObjectManager.h>
 #include <HookSwitch.h>
+#include <Functions/Core.h>
 
+namespace
+{
 struct BGSEquipSlot : TESForm
 {
 };
+
+} // namespace
 
 struct EquipData
 {
@@ -48,12 +53,16 @@ struct ShoutEquipData
 };
 static_assert(sizeof(MagicEquipData) == 0x10);
 
-Hooks::Trampoline<void*(EquipManager*, Actor* apActor, TESForm* apItem, EquipData* apData)> RealUnEquip;
-Hooks::Trampoline<void*(EquipManager*, Actor* apActor, TESForm* apItem, EquipData* apData)> RealEquip;
-Hooks::Trampoline<void*(EquipManager*, Actor* apActor, TESForm* apSpell, MagicEquipData* apData)> RealEquipSpell;
-Hooks::Trampoline<void*(EquipManager*, Actor* apActor, TESForm* apSpell, MagicEquipData* apData)> RealUnEquipSpell;
-Hooks::Trampoline<void*(EquipManager*, Actor* apActor, TESForm* apShout, ShoutEquipData* apData)> RealEquipShout;
-Hooks::Trampoline<void*(EquipManager*, Actor* apActor, TESForm* apShout, ShoutEquipData* apData)> RealUnEquipShout;
+
+namespace
+{
+Hooks::TrampolineOf<38934> RealUnEquip;
+Hooks::TrampolineOf<38929> RealEquip;
+Hooks::TrampolineOf<38928> RealEquipSpell;
+Hooks::TrampolineOf<38933> RealUnEquipSpell;
+Hooks::TrampolineOf<38930> RealEquipShout;
+Hooks::TrampolineOf<38935> RealUnEquipShout;
+} // namespace
 
 EquipManager* EquipManager::Get() noexcept
 {
@@ -64,54 +73,49 @@ EquipManager* EquipManager::Get() noexcept
 
 void* EquipManager::Equip(Actor* apActor, TESForm* apItem, ExtraDataList* apExtraDataList, int aCount, TESForm* apSlot, bool abQueueEquip, bool abForceEquip, bool abPlaySound, bool abApplyNow)
 {
-    using TEquipInternal = void*(EquipManager*, Actor* apActor, TESForm* apItem, ExtraDataList* apExtraDataList, int aCount, TESForm* apSlot, bool abQueueEquip, bool abForceEquip, bool abPlaySound, bool abApplyNow);
-    POINTER_SKYRIMSE(TEquipInternal, s_equipFunc, 38894);
+    ENGINE_FUNCTION(s_equipFunc, 38894);
 
-    ScopedEquipOverride equipOverride;
+    const ScopedEquipOverride equipOverride;
 
-    spdlog::debug("Call Actor[{:X}]::Equip(), item id: {:X}, extra data? {}, count: {}", apActor->formID, apItem->formID, (bool)apExtraDataList, aCount);
+    spdlog::debug("Call Actor[{:X}]::Equip(), item id: {:X}, extra data? {}, count: {}", apActor->formID, apItem->formID, apExtraDataList != nullptr, aCount);
 
     return s_equipFunc(this, apActor, apItem, apExtraDataList, aCount, apSlot, abQueueEquip, abForceEquip, abPlaySound, abApplyNow);
 }
 
 void* EquipManager::UnEquip(Actor* apActor, TESForm* apItem, ExtraDataList* apExtraDataList, int aCount, TESForm* apSlot, bool abQueueEquip, bool abForceEquip, bool abPlaySound, bool abApplyNow, TESForm* apSlotToReplace)
 {
-    using TUnEquipInternal = void*(EquipManager*, Actor* apActor, TESForm* apItem, ExtraDataList* apExtraDataList, int aCount, TESForm* apSlot, bool abQueueEquip, bool abForceEquip, bool abPlaySound, bool abApplyNow, TESForm* apSlotToReplace);
-    POINTER_SKYRIMSE(TUnEquipInternal, s_unequipFunc, 38901);
+    ENGINE_FUNCTION(s_unequipFunc, 38901);
 
-    ScopedEquipOverride equipOverride;
+    const ScopedEquipOverride equipOverride;
 
-    spdlog::debug("Call Actor[{:X}]::UnEquip(), item id: {:X}, extra data? {}, count: {}", apActor->formID, apItem->formID, (bool)apExtraDataList, aCount);
+    spdlog::debug("Call Actor[{:X}]::UnEquip(), item id: {:X}, extra data? {}, count: {}", apActor->formID, apItem->formID, apExtraDataList != nullptr, aCount);
 
     return s_unequipFunc(this, apActor, apItem, apExtraDataList, aCount, apSlot, abQueueEquip, abForceEquip, abPlaySound, abApplyNow, apSlotToReplace);
 }
 
 void* EquipManager::EquipSpell(Actor* apActor, TESForm* apSpell, uint32_t aSlotId)
 {
-    using TEquipSpellInternal = void*(EquipManager*, Actor*, TESForm*, uint32_t);
-    POINTER_SKYRIMSE(TEquipSpellInternal, s_equipFunc, 38896);
+    ENGINE_FUNCTION(s_equipFunc, 38896);
 
-    ScopedEquipOverride equipOverride;
+    const ScopedEquipOverride equipOverride;
 
     return s_equipFunc(this, apActor, apSpell, aSlotId);
 }
 
 void* EquipManager::UnEquipSpell(Actor* apActor, TESForm* apSpell, uint32_t aSlotId)
 {
-    using TUnEquipSpellInternal = void*(EquipManager*, Actor*, TESForm*, uint32_t);
-    POINTER_SKYRIMSE(TUnEquipSpellInternal, s_unequipFunc, 38903);
+    ENGINE_FUNCTION(s_unequipFunc, 38903);
 
-    ScopedEquipOverride equipOverride;
+    const ScopedEquipOverride equipOverride;
 
     return s_unequipFunc(this, apActor, apSpell, aSlotId);
 }
 
 void* EquipManager::EquipShout(Actor* apActor, TESForm* apShout)
 {
-    using TEquipShoutInternal = void*(EquipManager*, Actor*, TESForm*);
-    POINTER_SKYRIMSE(TEquipShoutInternal, s_equipFunc, 38897);
+    ENGINE_FUNCTION(s_equipFunc, 38897);
 
-    ScopedEquipOverride equipOverride;
+    const ScopedEquipOverride equipOverride;
 
     return s_equipFunc(this, apActor, apShout);
 }
@@ -120,24 +124,25 @@ void* EquipManager::UnEquipShout(Actor* apActor, TESForm* apShout)
 {
     // ActorEquipManager::UnequipShout, the mirror of EquipShout (38897). Not 38903: that is the unequip
     // by slot (left, right, voice) and takes the slot as a fourth argument.
-    using TUnEquipShoutInternal = void*(EquipManager*, Actor*, TESForm*);
-    POINTER_SKYRIMSE(TUnEquipShoutInternal, s_unequipFunc, 38904);
+    ENGINE_FUNCTION(s_unequipFunc, 38904);
 
-    ScopedEquipOverride equipOverride;
+    const ScopedEquipOverride equipOverride;
 
     return s_unequipFunc(this, apActor, apShout);
 }
 
 using WornStack = WornStacks::Stack<TESForm, ExtraDataList>;
 
+namespace
+{
 // The actor's worn stacks now, as UnequipAllVisitor reads them (count: an ammo entry's delta, else 1).
-static std::vector<WornStack> WornStacksOf(Actor* apActor) noexcept
+std::vector<WornStack> WornStacksOf(const Actor* apActor) noexcept
 {
     std::vector<WornStack> worn;
-    auto* pChanges = apActor->GetContainerChanges();
+    const auto* pChanges = apActor->GetContainerChanges();
     if (!pChanges || !pChanges->entries)
         return worn;
-    for (auto* pEntry : *pChanges->entries)
+    for (const auto* pEntry : *pChanges->entries)
     {
         if (!pEntry || !pEntry->form || !pEntry->dataList)
             continue;
@@ -154,29 +159,31 @@ static std::vector<WornStack> WornStacksOf(Actor* apActor) noexcept
     }
     return worn;
 }
-
-using TUnEquipAll = void(EquipManager*, Actor*);
-Hooks::Trampoline<void(EquipManager*, Actor*)> RealUnequipAll;
+} // namespace
+namespace
+{
+Hooks::TrampolineOf<38899> RealUnequipAll;
+} // namespace
 
 void EquipManager::UnequipAll(Actor* apActor)
 {
-    POINTER_SKYRIMSE(TUnEquipAll, s_unequipAll, 38899);
+    ENGINE_FUNCTION(s_unequipAll, 38899);
 
     if (!apActor)
         return;
-    ScopedEquipOverride equipOverride;
+    const ScopedEquipOverride equipOverride;
     s_unequipAll(this, apActor); // through UnequipAllHook
 }
 
+namespace
+{
 // ActorEquipManager::UnequipAll 38899 from every caller (ours, the console's 22352, Papyrus Actor.UnequipAll): not
 // through its walk (16096), whose unequip can free the node it holds next (WornStacks.h).
 void UnequipAllHook(EquipManager* apThis, Actor* apActor)
 {
-    using TUnequipObject = void*(EquipManager*, Actor*, TESForm*, ExtraDataList*, int, TESForm*, bool, bool, bool, bool, TESForm*);
-    POINTER_SKYRIMSE(TUnequipObject, s_unequipObject, 38901);
-    using THandSlot = TESForm*();
-    POINTER_SKYRIMSE(THandSlot, s_leftHandSlot, 23607);
-    POINTER_SKYRIMSE(THandSlot, s_rightHandSlot, 23608);
+    ENGINE_FUNCTION(s_unequipObject, 38901);
+    ENGINE_FUNCTION(s_leftHandSlot, 23607);
+    ENGINE_FUNCTION(s_rightHandSlot, 23608);
 
     if (!apActor)
         return RealUnequipAll(apThis, apActor);
@@ -219,7 +226,7 @@ void* EquipHook(EquipManager* apThis, Actor* apActor, TESForm* apItem, EquipData
     {
         EquipmentChangeEvent evt{};
         evt.ActorId = apActor->formID;
-        evt.Count = apData->count;
+        evt.Count = static_cast<uint32_t>(apData->count);
         evt.ItemId = apItem->formID;
         evt.EquipSlotId = apData->pSlot ? apData->pSlot->formID : 0;
         evt.IsAmmo = apItem->formType == FormType::Ammo;
@@ -227,7 +234,7 @@ void* EquipHook(EquipManager* apThis, Actor* apActor, TESForm* apItem, EquipData
         World::Post(evt);
     }
 
-    ScopedUnequipOverride _;
+    const ScopedUnequipOverride _;
 
     return RealEquip(apThis, apActor, apItem, apData);
 }
@@ -252,7 +259,7 @@ void* UnEquipHook(EquipManager* apThis, Actor* apActor, TESForm* apItem, EquipDa
     {
         EquipmentChangeEvent evt{};
         evt.ActorId = apActor->formID;
-        evt.Count = apData->count;
+        evt.Count = static_cast<uint32_t>(apData->count);
         evt.ItemId = apItem->formID;
         evt.EquipSlotId = apData->pSlot ? apData->pSlot->formID : 0;
         evt.Unequip = true;
@@ -286,7 +293,7 @@ void* EquipSpellHook(EquipManager* apThis, Actor* apActor, TESForm* apSpell, Mag
         World::Post(evt);
     }
 
-    ScopedUnequipOverride _;
+    const ScopedUnequipOverride _;
 
     return RealEquipSpell(apThis, apActor, apSpell, apData);
 }
@@ -335,7 +342,7 @@ void* EquipShoutHook(EquipManager* apThis, Actor* apActor, TESForm* apShout, Sho
         World::Post(evt);
     }
 
-    ScopedUnequipOverride _;
+    const ScopedUnequipOverride _;
 
     return RealEquipShout(apThis, apActor, apShout, apData);
 }
@@ -364,8 +371,8 @@ void* UnEquipShoutHook(EquipManager* apThis, Actor* apActor, TESForm* apShout, S
     return RealUnEquipShout(apThis, apActor, apShout, apData);
 }
 
-static Hooks::Initializer s_equipmentHooks(
-    []()
+Hooks::Initializer s_equipmentHooks(
+    []
     {
         const HookGate cGate(__FILE__);
 
@@ -377,3 +384,4 @@ static Hooks::Initializer s_equipmentHooks(
         HOOK_ID(38935, RealUnEquipShout, UnEquipShoutHook);
         HOOK_ID(38899, RealUnequipAll, UnequipAllHook); // ActorEquipManager::UnequipAll(this, actor)
     });
+} // namespace

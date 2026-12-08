@@ -292,7 +292,7 @@ bool FakeEngine::ReplayAnimation(uint32_t aFormId, const ActionEvent& acAction)
             half.TargetId = aFormId;
             half.EventName = acAction.TargetEventName;
             half.TargetEventName = acAction.EventName;
-            cPartner->second.LatestAnimation = half;
+            cPartner->second.LatestAnimation = std::move(half);
         }
         actor.PairedWithCopy = cPartner->second.Copy;
         cPartner->second.PairedWithCopy = actor.Copy;
@@ -355,7 +355,7 @@ std::shared_ptr<std::atomic<bool>> FakeEngine::RequestMovementClips(uint32_t aFo
         return nullptr;
     auto done = aDone ? std::move(aDone) : std::make_shared<std::atomic<bool>>(false);
     // As ActionClips: the holder's lock and callback; the holder goes once none of its loads is queued.
-    void* pLoad = MovementSets.Request(
+    void const* pLoad = MovementSets.Request(
         aFormId, [this](uint32_t aId) { return !Actors.contains(aId); },
         [](uint32_t aNumber) { return reinterpret_cast<void*>(uintptr_t(aNumber)); },
         [&](auto& aHolder, void* apCallback) {
@@ -441,7 +441,7 @@ bool FakeEngine::PerformAnimation(uint32_t aFormId, ActionEvent aAction, bool aQ
         if (auto& streams = World::Get().GetGraphStreams(); !Actors.at(aFormId).Copy && streams.Recording(aFormId))
             streams.OnClips(aFormId, streams.Tick(), 3, GraphEventId(aAction.EventName));
     }
-    const auto cOutcome = ReplayCapture::Run(flags, [&]() -> uint8_t {
+    const auto cOutcome = ReplayCapture::Run(flags, [&] -> uint8_t {
         // PerformAction (38949) resolves a query, changes flag 1 to 2 and never sends its event.
         if (flags & 1)
         {

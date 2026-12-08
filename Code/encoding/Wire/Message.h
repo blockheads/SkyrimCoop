@@ -13,12 +13,16 @@ using Wire::Serialization;
 // A message's base: its opcode, then its own bytes (SerializeRaw); the factory reads the opcode.
 struct RequestMessage
 {
-    RequestMessage(RequestOpcode aOpcode)
+    explicit RequestMessage(RequestOpcode aOpcode)
         : m_opcode(aOpcode)
     {
     }
 
     virtual ~RequestMessage() = default;
+    RequestMessage(const RequestMessage&) = default;
+    RequestMessage& operator=(const RequestMessage&) = default;
+    RequestMessage(RequestMessage&&) noexcept = default;
+    RequestMessage& operator=(RequestMessage&&) noexcept = default;
 
     void Serialize(Wire::Buffer::Writer& aWriter) const noexcept
     {
@@ -36,12 +40,16 @@ private:
 
 struct NotifyMessage
 {
-    NotifyMessage(NotifyOpcode aOpcode)
+    explicit NotifyMessage(NotifyOpcode aOpcode)
         : m_opcode(aOpcode)
     {
     }
 
     virtual ~NotifyMessage() = default;
+    NotifyMessage(const NotifyMessage&) = default;
+    NotifyMessage& operator=(const NotifyMessage&) = default;
+    NotifyMessage(NotifyMessage&&) noexcept = default;
+    NotifyMessage& operator=(NotifyMessage&&) noexcept = default;
 
     void Serialize(Wire::Buffer::Writer& aWriter) const noexcept
     {
@@ -81,8 +89,14 @@ struct MessageOf : std::conditional_t<std::is_same_v<decltype(cOpcode), RequestO
 template <class TMessage> [[nodiscard]] TMessage MessageFrom(const typename TMessage::Payload& acStruct) noexcept
 {
     TMessage message;
-    static_cast<typename TMessage::Payload&>(message) = acStruct;
+    static_cast<TMessage::Payload&>(message) = acStruct;
     return message;
+}
+
+// A message as the type its opcode names (each is made from its opcode); nothing for another opcode.
+template <class T, class TBase> const T* MessageAs(const TBase& acMessage) noexcept
+{
+    return acMessage.GetOpcode() == T::Opcode ? static_cast<const T*>(&acMessage) : nullptr;
 }
 
 // A message as its own type, from the factory's base pointer.

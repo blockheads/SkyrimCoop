@@ -4,5 +4,5 @@
 MagicFavorites* MagicFavorites::Get() noexcept
 {
     POINTER_SKYRIMSE(MagicFavorites*, s_instance, 403337);
-    return *(s_instance.Get());
+    return *s_instance.Get();
 }

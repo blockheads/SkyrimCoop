@@ -21,6 +21,12 @@
 #include <core/SessionIds.h>
 
 #include <atomic>
+#include <Functions/Actor.h>
+#include <Functions/Core.h>
+#include <Functions/Interface.h>
+#include <Functions/Misc.h>
+#include <Functions/References.h>
+#include <ScopedSet.h>
 
 namespace
 {
@@ -38,24 +44,12 @@ uint32_t s_lockAttempt{};
 std::atomic<uint32_t> s_caughtLock{};
 bool s_reactionHooksAttempted{};
 
-struct ScopedCriminal
-{
-    explicit ScopedCriminal(Actor* aActor) : Previous(std::exchange(t_criminal, aActor))
-    {
-    }
-    ~ScopedCriminal()
-    {
-        t_criminal = Previous;
-    }
-    Actor* Previous;
-};
-
 bool OtherPlayer(Actor* aActor) noexcept
 {
     return aActor && aActor->GetExtension()->IsOtherPlayer();
 }
 
-bool PlayerEnemy(TESFaction* aFaction) noexcept
+bool PlayerEnemy(const TESFaction* aFaction) noexcept
 {
     // TESFaction flags +0x58, kPlayerIsEnemy (24504/24505, AE 1.6.1170).
     return aFaction && (reinterpret_cast<const CrimeEngine::Faction*>(aFaction)->Flags & 8);
@@ -63,7 +57,7 @@ bool PlayerEnemy(TESFaction* aFaction) noexcept
 
 std::span<TESFaction* const> CrimeFactions() noexcept
 {
-    auto* data = ModManager::Get();
+    const auto* data = ModManager::Get();
     if (!data)
         return {};
     // TESDataHandler's form arrays: +0x10 + form type (FACT=11) * 0x18.
@@ -78,9 +72,9 @@ CrimeEngine::GoldMap& Gold(PlayerCharacter* aPlayer) noexcept
     return reinterpret_cast<CrimeEngine::Player*>(aPlayer)->Bounty;
 }
 
-NativeGold* FindGold(PlayerCharacter* aPlayer, TESFaction* aFaction) noexcept
+NativeGold* FindGold(PlayerCharacter* aPlayer, const TESFaction* aFaction) noexcept
 {
-    auto& map = Gold(aPlayer);
+    const auto& map = Gold(aPlayer);
     if (!map.Entries)
         return nullptr;
     for (uint32_t i = 0; i < map.Capacity; ++i)
@@ -89,14 +83,14 @@ NativeGold* FindGold(PlayerCharacter* aPlayer, TESFaction* aFaction) noexcept
     return nullptr;
 }
 
-void Target(CrimeRequest& aRequest, TESObjectREFR* aRef) noexcept
+void Target(CrimeRequest& aRequest, const TESObjectREFR* aRef) noexcept
 {
     if (!aRef)
         return;
-    if (auto id = Utils::GetSessionIdByFormId(aRef->formID))
-        aRequest.TargetActor = *id;
-    else if (auto id = ToSession(aRef->formID))
-        aRequest.Target = *id;
+    if (const auto cSessionId = Utils::GetSessionIdByFormId(aRef->formID))
+        aRequest.TargetActor = *cSessionId;
+    else if (const auto cGameId = ToSession(aRef->formID))
+        aRequest.Target = *cGameId;
 }
 
 void Queue(CrimeRequest aRequest) noexcept
@@ -105,8 +99,8 @@ void Queue(CrimeRequest aRequest) noexcept
     s_actions.push_back(std::move(aRequest));
 }
 
-void QueueItemCrime(CrimeAction aAction, TESObjectREFR* aTarget, TESForm* aItem, int32_t aCount,
-                   bool aWarning = false, TESForm* aOwner = nullptr)
+void QueueItemCrime(CrimeAction aAction, TESObjectREFR* aTarget, const TESForm* aItem, int32_t aCount,
+                   bool aWarning = false, const TESForm* aOwner = nullptr)
 {
     if (!aItem || aCount <= 0)
         return;
@@ -117,38 +111,34 @@ void QueueItemCrime(CrimeAction aAction, TESObjectREFR* aTarget, TESForm* aItem,
         Target(request, aTarget);
         request.Item = *item;
         request.Owner = aOwner ? ToSession(aOwner->formID).value_or(GameId{}) : GameId{};
-        request.Count = aCount;
+        request.Count = static_cast<uint32_t>(aCount);
         request.AllowWarning = aWarning;
         Queue(std::move(request));
     }
 }
 
-using TCrimeReaction = int32_t(Actor*, Actor*, bool);
-using TCrimeGold = uint32_t(Actor*, TESFaction*);
-using TCrimeAttack = bool(Actor*, Actor*, int32_t, uint8_t);
+Hooks::TrampolineOf<37422> RealSteal;
+Hooks::TrampolineOf<37423> RealPickpocket;
+Hooks::TrampolineOf<37425> RealAssault;
+Hooks::TrampolineOf<37426> RealMurder;
+Hooks::TrampolineOf<37428> RealWerewolf;
+Hooks::TrampolineOf<37427> RealTrespass;
+Hooks::TrampolineOf<39515> RealProcessKnowledge;
+Hooks::TrampolineOf<37667> RealCrimeReaction;
+Hooks::TrampolineOf<37379> RealCrimeGold;
+Hooks::TrampolineOf<37534> RealCrimeAttack;
+Hooks::TrampolineOf<41354> RealKnownCrime;
+Hooks::TrampolineOf<40659> RealPayFine;
+Hooks::TrampolineOf<37511> RealPayGold;
 // 16120 (from, to, owner filter, every stolen item, show the removal): the 4th is a form, not a count (read in IDA).
-using TRemoveWitness = void(CrimeEngine::Crime*, const uint32_t*);
-Hooks::Trampoline<void(Actor*, TESObjectREFR*, TESForm*, int32_t, int32_t, TESForm*, bool)> RealSteal;
-Hooks::Trampoline<void(PlayerCharacter*, TESObjectREFR*, TESForm*, int32_t)> RealPickpocket;
-Hooks::Trampoline<void(Actor*, Actor*, bool, uint32_t)> RealAssault;
-Hooks::Trampoline<void(Actor*, Actor*)> RealMurder;
-Hooks::Trampoline<void(Actor*, Actor*)> RealWerewolf;
-Hooks::Trampoline<void(Actor*, TESObjectREFR*, TESForm*, uint32_t)> RealTrespass;
-Hooks::Trampoline<void*(void*, Actor*, Actor*)> RealProcessKnowledge;
-TCrimeReaction* RealCrimeReaction{};
-Hooks::Trampoline<uint32_t(Actor*, TESFaction*)> RealCrimeGold;
-TCrimeAttack* RealCrimeAttack{};
-Hooks::Trampoline<bool(ProcessLists*, TESObjectREFR*, TESObjectREFR*, Actor*, uint32_t, int32_t, int32_t)> RealKnownCrime;
-Hooks::Trampoline<void(PlayerCharacter*, TESFaction*, bool, bool)> RealPayFine;
-Hooks::Trampoline<uintptr_t(TESObjectREFR*, TESObjectREFR*, uint32_t)> RealPayGold;
-Hooks::Trampoline<uintptr_t(ExtraContainerChanges::Data*, TESObjectREFR*, TESObjectREFR*, TESForm*, bool, bool)> RealConfiscate;
-Hooks::Trampoline<uintptr_t(TESObjectREFR*)> RealLockOpen;
-Hooks::Trampoline<bool(void*)> RealLockCrime;
-Hooks::Trampoline<bool(void*, ExtraContainerChanges::Entry*, uint32_t, bool)> RealContainerTake;
-Hooks::Trampoline<void(Actor*, CrimeEngine::Crime*)> RealReportCrime;
-Hooks::Trampoline<void*(AIProcess*, void*)> RealSetPendingCrime;
-Hooks::Trampoline<void*(AIProcess*, Actor*)> RealProcessPendingCrime;
-Hooks::Trampoline<void*(Actor*, Actor*)> RealFindKnowledgeState;
+Hooks::TrampolineOf<16120> RealConfiscate;
+Hooks::TrampolineOf<51959> RealLockOpen;
+Hooks::TrampolineOf<51981> RealLockCrime;
+Hooks::TrampolineOf<51141> RealContainerTake;
+Hooks::TrampolineOf<37679> RealReportCrime;
+Hooks::TrampolineOf<39557> RealSetPendingCrime;
+Hooks::TrampolineOf<39631> RealProcessPendingCrime;
+Hooks::TrampolineOf<37757> RealFindKnowledgeState;
 std::mutex s_pendingMutex; // 39631 runs on the AI threads
 CrimeRules::PendingCriminals s_pending; // by the witness's process
 
@@ -168,11 +158,11 @@ void HookReportCrime(Actor* aReporter, CrimeEngine::Crime* aCrime)
 
 bool HookContainerTake(void* aMenu, ExtraContainerChanges::Entry* aEntry, uint32_t aCount, bool aTaking)
 {
-    static VersionDbPtr<uint32_t> mode(405937);
+    static const VersionDbPtr<uint32_t> mode(405937);
     if (s_role != ICrimeBridge::Role::Guest || *mode.Get() != 1 || !aEntry || !aEntry->form)
         return RealContainerTake(aMenu, aEntry, aCount, aTaking);
     CrimeItem line;
-    auto* value = &static_cast<CrimeEngine::ContainerMenu*>(aMenu)->StealValue;
+    const auto* value = &static_cast<CrimeEngine::ContainerMenu*>(aMenu)->StealValue;
     const auto before = *value;
     line.Item.BaseId = ItemId(aEntry->form->formID).value_or(GameId{});
     line.Taking = aTaking;
@@ -182,8 +172,8 @@ bool HookContainerTake(void* aMenu, ExtraContainerChanges::Entry* aEntry, uint32
             {
                 if (line.Owners.empty())
                     TESObjectREFR::GetItemFromExtraData(line.Item, extra);
-                auto* ownership = static_cast<ExtraOwnership*>(extra->GetByType(ExtraDataType::Ownership));
-                auto* count = static_cast<ExtraCount*>(extra->GetByType(ExtraDataType::Count));
+                const auto* ownership = static_cast<ExtraOwnership*>(extra->GetByType(ExtraDataType::Ownership));
+                const auto* count = static_cast<ExtraCount*>(extra->GetByType(ExtraDataType::Count));
                 line.Owners.push_back({ownership && ownership->owner
                                            ? ToSession(ownership->owner->formID).value_or(GameId{})
                                            : GameId{},
@@ -215,7 +205,7 @@ bool HookLockCrime(void* aMenu)
         static_cast<CrimeEngine::LockpickMenu*>(aMenu)->Reported = true;
         return true;
     }
-    static VersionDbPtr<TESObjectREFR*> target(406271);
+    static const VersionDbPtr<TESObjectREFR*> target(406271);
     if (auto* ref = *target.Get())
     {
         CrimeRequest request;
@@ -273,7 +263,7 @@ void HookAssault(Actor* aVictim, Actor* aAttacker, bool aHostile, uint32_t aValu
 {
     if (s_role == ICrimeBridge::Role::Guest)
         return; // The host's damage replay already raises this alarm.
-    ScopedCriminal scope(s_role == ICrimeBridge::Role::Host && OtherPlayer(aAttacker) ? aAttacker : t_criminal);
+    const ScopedSet scope(t_criminal, s_role == ICrimeBridge::Role::Host && OtherPlayer(aAttacker) ? aAttacker : t_criminal);
     RealAssault(aVictim, t_criminal ? PlayerCharacter::Get() : aAttacker, aHostile, aValue);
 }
 
@@ -281,7 +271,7 @@ void HookMurder(Actor* aVictim, Actor* aAttacker)
 {
     if (s_role == ICrimeBridge::Role::Guest)
         return;
-    ScopedCriminal scope(s_role == ICrimeBridge::Role::Host && OtherPlayer(aAttacker) ? aAttacker : t_criminal);
+    const ScopedSet scope(t_criminal, s_role == ICrimeBridge::Role::Host && OtherPlayer(aAttacker) ? aAttacker : t_criminal);
     RealMurder(aVictim, t_criminal ? PlayerCharacter::Get() : aAttacker);
 }
 
@@ -289,7 +279,7 @@ void HookWerewolf(Actor* aWitness, Actor* aActor)
 {
     if (s_role == ICrimeBridge::Role::Guest)
         return;
-    ScopedCriminal scope(s_role == ICrimeBridge::Role::Host && OtherPlayer(aActor) ? aActor : t_criminal);
+    const ScopedSet scope(t_criminal, s_role == ICrimeBridge::Role::Host && OtherPlayer(aActor) ? aActor : t_criminal);
     RealWerewolf(aWitness, t_criminal ? PlayerCharacter::Get() : aActor);
 }
 
@@ -297,7 +287,7 @@ void HookTrespass(Actor* aActor, TESObjectREFR* aRef, TESForm* aOwner, uint32_t 
 {
     if (s_role == ICrimeBridge::Role::Guest)
         return;
-    ScopedCriminal scope(s_role == ICrimeBridge::Role::Host && OtherPlayer(aActor) ? aActor : t_criminal);
+    const ScopedSet scope(t_criminal, s_role == ICrimeBridge::Role::Host && OtherPlayer(aActor) ? aActor : t_criminal);
     RealTrespass(t_criminal ? PlayerCharacter::Get() : aActor, aRef, aOwner, aCrime);
 }
 
@@ -324,7 +314,7 @@ void* HookProcessPendingCrime(AIProcess* aProcess, Actor* aWitness)
 {
     // The witness's look at the crime's criminal (39631) is at the guest's copy, not the host's player.
     const auto cKey = reinterpret_cast<uintptr_t>(aProcess);
-    auto* high = aProcess ? aProcess->highProcess : nullptr;
+    const auto* high = aProcess ? aProcess->highProcess : nullptr;
     const auto cCrime = [high] { return high ? reinterpret_cast<uintptr_t>(high->pendingCrime) : uintptr_t{}; };
     uint32_t copyId{};
     {
@@ -337,13 +327,13 @@ void* HookProcessPendingCrime(AIProcess* aProcess, Actor* aWitness)
     void* result{};
     if (OtherPlayer(copy))
     {
-        ScopedCriminal scope(copy);
+        const ScopedSet scope(t_criminal, copy);
         result = RealProcessPendingCrime(aProcess, aWitness);
     }
     else if (auto* crime = reinterpret_cast<CrimeEngine::Crime*>(cCrime()))
     {
         // The thief left: nobody sees it. 39631's unseen path, as Crime__RemoveWitness (42507) and the drop.
-        static VersionDbPtr<TRemoveWitness> removeWitness(42507);
+        ENGINE_FUNCTION(removeWitness, 42507);
         const uint32_t cHandle = aWitness ? aWitness->GetHandle().handle.iBits : 0;
         if (cHandle)
             removeWitness(crime, &cHandle);
@@ -366,7 +356,7 @@ uint32_t HookCrimeGold(Actor* aActor, TESFaction* aFaction)
     // Every player's actor exposes the same native player bounty, without writing fake NPC crimes.
     if (s_role != ICrimeBridge::Role::Offline && OtherPlayer(aActor) && PlayerCharacter::Get())
     {
-        static VersionDbPtr<TCrimeGold> get(40641);
+        ENGINE_FUNCTION(get, 40641);
         return get(PlayerCharacter::Get(), aFaction);
     }
     return RealCrimeGold(aActor, aFaction);
@@ -386,8 +376,7 @@ bool CriminalInterest(Actor* aWitness)
 {
     if (!aWitness || OtherPlayer(aWitness))
         return false;
-    using TCrimeList = GameList<void>*(ExtraDataList*);
-    static VersionDbPtr<TCrimeList> crimes(11726);
+    ENGINE_FUNCTION(crimes, 11726);
     const auto* known = crimes(&aWitness->extraData);
     CrimeRules::Grudge grudge{.FactionEnemy = PlayerEnemy(aWitness->GetCrimeFaction()),
                               .Victim = known && (known->entry.data || known->entry.next),
@@ -405,7 +394,7 @@ bool HookCrimeAttack(Actor* aWitness, Actor* aTarget, int32_t aAggression, uint8
 {
     if (s_role == ICrimeBridge::Role::Host && OtherPlayer(aTarget) && CriminalInterest(aWitness))
     {
-        ScopedCriminal scope(aTarget);
+        const ScopedSet scope(t_criminal, aTarget);
         // Native player-only crime branches (including unaggressive victims and
         // guards) apply to every party body, using that body's detection/knowledge.
         return RealCrimeAttack(aWitness, PlayerCharacter::Get(), aAggression, aFlags);
@@ -471,7 +460,7 @@ TTurnBody* RealWarnTurnBody{};
 TGetHandle* RealWarnHandle{};
 TSay* RealWarnSay{};
 TPlayAction* RealWarnAction{};
-Hooks::Trampoline<void(AIProcess*, Actor*)> RealWarningStep;
+Hooks::TrampolineOf<39673> RealWarningStep;
 
 TESObjectREFR* Warned(TESObjectREFR* aPassed, Actor* aCopy) noexcept
 {
@@ -520,9 +509,8 @@ bool WarnAction(void* aProcess, Actor* aActor, uint32_t aAction, TESForm* aBase,
 // The guest's copy the running steal warning targets (37556 sets its PackageTarget), else none.
 Actor* WarnedCopy(AIProcess* apProcess) noexcept
 {
-    using TRunning = TESPackage*(AIProcess*);
-    static VersionDbPtr<TRunning> running(39155);
-    auto* package = apProcess ? running(apProcess) : nullptr;
+    ENGINE_FUNCTION(running, 39155);
+    const auto* package = apProcess ? running(apProcess) : nullptr;
     if (!package || package->packType != TESPackage::kStealWarning || !package->packTarget ||
         package->packTarget->targetType != 0)
         return nullptr;
@@ -532,16 +520,15 @@ Actor* WarnedCopy(AIProcess* apProcess) noexcept
 
 void HookWarningStep(AIProcess* apProcess, Actor* apActor)
 {
-    Actor* previous = std::exchange(t_warned, s_role == ICrimeBridge::Role::Host ? WarnedCopy(apProcess) : nullptr);
+    const ScopedSet<Actor*> cWarned(t_warned, s_role == ICrimeBridge::Role::Host ? WarnedCopy(apProcess) : nullptr);
     RealWarningStep(apProcess, apActor);
-    t_warned = previous;
 }
 
 // Swaps the call at aOffset into function aFunction when it calls aCallee, else logs and leaves it.
 template <class T> void SwapWarningCall(uint32_t aFunction, uint32_t aOffset, uint32_t aCallee, T*& aReal, T* aHook)
 {
-    VersionDbPtr<uint8_t> function(aFunction);
-    VersionDbPtr<uint8_t> callee(aCallee);
+    const VersionDbPtr<uint8_t> function(aFunction);
+    const VersionDbPtr<uint8_t> callee(aCallee);
     uint8_t* pCall = function.Get() + aOffset;
     if (*pCall != 0xE8 || pCall + 5 + *reinterpret_cast<const int32_t*>(pCall + 1) != callee.Get())
     {
@@ -570,18 +557,17 @@ void HookPayFine(PlayerCharacter* aPlayer, TESFaction* aFaction, bool aJail, boo
     }
     Actor* payer =
         s_role == ICrimeBridge::Role::Host ? Cast<Actor>(TESForm::GetById(GuestScripts::NativeGuest())) : nullptr;
-    Actor* previous = std::exchange(t_payer, OtherPlayer(payer) ? payer : nullptr);
+    const ScopedSet<Actor*> cPayer(t_payer, OtherPlayer(payer) ? payer : nullptr);
     RealPayFine(aPlayer, aFaction, aJail, aStolen);
     if (s_role == ICrimeBridge::Role::Host)
     {
         // PayFine ends the real player's alarm. Resolve the same alarm/combat on
         // every guest body too; their fights are not stored on the host's body.
-        using TReset = void(Actor*, bool);
-        static VersionDbPtr<TReset> reset(37668);
+        ENGINE_FUNCTION(reset, 37668);
         reset(PlayerCharacter::Get(), true);
         if (auto* processes = ProcessLists::Get())
         {
-            for (auto handle : processes->highActorHandleArray)
+            for (const auto handle : processes->highActorHandleArray)
                 if (auto* actor = Cast<Actor>(TESObjectREFR::GetByHandle(handle)); OtherPlayer(actor))
                 {
                     processes->StopCombatAndAlarmOnActor(actor, false);
@@ -589,7 +575,7 @@ void HookPayFine(PlayerCharacter* aPlayer, TESFaction* aFaction, bool aJail, boo
                 }
             // That hold's NPCs fighting a party body: 41340 dropped it as their target, the party rule must not give it back.
             std::lock_guard lock(s_mutex);
-            for (auto handle : processes->highActorHandleArray)
+            for (const auto handle : processes->highActorHandleArray)
                 if (auto* actor = Cast<Actor>(TESObjectREFR::GetByHandle(handle));
                     actor && actor != PlayerCharacter::Get() && !OtherPlayer(actor) && actor->GetCrimeFaction() == aFaction)
                     if (auto* target = actor->GetCombatTarget(); target == PlayerCharacter::Get() || OtherPlayer(target))
@@ -602,7 +588,6 @@ void HookPayFine(PlayerCharacter* aPlayer, TESFaction* aFaction, bool aJail, boo
             std::lock_guard lock(s_mutex);
             s_confiscations.push_back({t_payer->formID, *faction});
         }
-    t_payer = previous;
 }
 
 void UpdateGuestTrespass(Actor* aActor)
@@ -610,15 +595,12 @@ void UpdateGuestTrespass(Actor* aActor)
     if (s_role != ICrimeBridge::Role::Host || !OtherPlayer(aActor))
         return;
     // The NPC-safe part of 37578. Never run PlayerCharacter's 42676 on an NPC.
-    using TOwner = TESForm*(TESObjectCELL*);
-    using TExtra = void*(ExtraDataList*);
-    using TCreate = void*(void*, Actor*, TESForm*, uint32_t);
-    using TAdd = void(ExtraDataList*, void*);
-    static VersionDbPtr<TOwner> owner(18905);
-    static VersionDbPtr<TExtra> extra(11723), clear(11942);
-    static VersionDbPtr<TCreate> create(42678);
-    static VersionDbPtr<TAdd> add(11635);
-    static VersionDbPtr<uint32_t> warningTime(371115);
+    ENGINE_FUNCTION(owner, 18905);
+    ENGINE_FUNCTION(extra, 11723);
+    ENGINE_FUNCTION(clear, 11942);
+    ENGINE_FUNCTION(create, 42678);
+    ENGINE_FUNCTION(add, 11635);
+    static const VersionDbPtr<uint32_t> warningTime(371115);
     TESObjectCELL* cell = aActor->GetParentCellEx();
     // Property permissions belong to the party's player. A copy's created NPC base
     // is not base 7, so checking it directly mislabels the party's own home.
@@ -636,7 +618,7 @@ void UpdateGuestTrespass(Actor* aActor)
     }
 }
 
-static Hooks::Initializer s_hooks([] {
+Hooks::Initializer s_hooks([] {
     const HookGate gate(__FILE__);
     HOOK_ID(37422, RealSteal, HookSteal);
     HOOK_ID(37423, RealPickpocket, HookPickpocket);
@@ -678,12 +660,11 @@ void CrimeBridge::UpdatePlayers(std::span<const uint32_t> aActorFormIds) noexcep
 {
     const auto state = ReadGold();
     const bool changed = state != m_reactionState || !std::ranges::equal(aActorFormIds, m_players);
-    using TReset = void(Actor*, bool);
-    static VersionDbPtr<TReset> reset(37668);
-    auto* player = PlayerCharacter::Get();
+    ENGINE_FUNCTION(reset, 37668);
+    const auto* player = PlayerCharacter::Get();
     if (!player)
         return;
-    for (auto id : aActorFormIds)
+    for (const auto id : aActorFormIds)
         if (auto* actor = Cast<Actor>(TESForm::GetById(id)); OtherPlayer(actor))
         {
             // The shared attack-on-sight flag is read on NPC targets too (37534).
@@ -706,14 +687,10 @@ void CrimeBridge::SetRole(Role aRole) noexcept
         // those hooks after startup so their entries and early returns survive.
         s_reactionHooksAttempted = true;
         const HookGate gate(__FILE__);
-        Hooks::Resolve<37534>(&RealCrimeAttack);
-        const bool installed = Hooks::FunctionHookManager::GetInstance().AddChained(Hooks::FunctionHook(
-            reinterpret_cast<void**>(&RealCrimeAttack), reinterpret_cast<void*>(HookCrimeAttack), "HookCrimeAttack"));
+        const bool installed = Hooks::Chain<37534>(RealCrimeAttack, HookCrimeAttack, "HookCrimeAttack");
         if (!installed)
             spdlog::error("Party crime: could not install the guest crime attack adapter");
-        Hooks::Resolve<37667>(&RealCrimeReaction);
-        if (!Hooks::FunctionHookManager::GetInstance().AddChained(Hooks::FunctionHook(
-                reinterpret_cast<void**>(&RealCrimeReaction), reinterpret_cast<void*>(HookCrimeReaction), "HookCrimeReaction")))
+        if (!Hooks::Chain<37667>(RealCrimeReaction, HookCrimeReaction, "HookCrimeReaction"))
             spdlog::error("Party crime: could not install the guest crime reaction adapter");
     }
     if (s_role.exchange(aRole) != aRole)
@@ -769,7 +746,7 @@ std::vector<CrimeGold> CrimeBridge::ReadGold() const noexcept
     std::vector<CrimeGold> rows;
     if (auto* player = PlayerCharacter::Get())
     {
-        auto& map = Gold(player);
+        const auto& map = Gold(player);
         if (map.Entries)
             for (uint32_t i = 0; i < map.Capacity; ++i)
             {
@@ -859,11 +836,10 @@ bool CrimeBridge::Judge(const CopyActor& acActor, const CrimeRequest& aRequest) 
     {
         auto* faction = Cast<TESFaction>(TESForm::GetById(ToGame(aRequest.Target)));
         auto* gold = TESForm::GetById(0xF);
-        using TGet = uint32_t(PlayerCharacter*, TESFaction*);
-        static VersionDbPtr<TGet> get(40641);
+        ENGINE_FUNCTION(get, 40641);
         if (!faction || !gold || actor->GetItemCountInInventory(gold) < get(player, faction))
             return false;
-        GuestScripts::ScopedCause cause(cActorFormId);
+        const GuestScripts::ScopedCause cause(cActorFormId);
         HookPayFine(player, faction, aRequest.GoToJail, aRequest.RemoveStolenItems);
         return false;
     }
@@ -887,14 +863,12 @@ bool CrimeBridge::Judge(const CopyActor& acActor, const CrimeRequest& aRequest) 
                      static_cast<uint32_t>(aRequest.Action), target->formID);
         return false;
     }
-    ScopedCriminal scope(actor);
-    GuestScripts::ScopedCause cause(cActorFormId);
+    const ScopedSet scope(t_criminal, actor);
+    const GuestScripts::ScopedCause cause(cActorFormId);
     if (aRequest.Action == CrimeAction::ContainerTheft)
     {
-        using TValue = uint32_t(TESObjectREFR*, ExtraContainerChanges::Entry*, int32_t, bool);
-        using TDestroy = void(ExtraDataList*, bool);
-        static VersionDbPtr<TValue> value(16045);
-        static VersionDbPtr<TDestroy> destroy(11573);
+        ENGINE_FUNCTION(value, 16045);
+        ENGINE_FUNCTION(destroy, 11573);
         uint64_t total{};
         for (const auto& line : aRequest.Items)
         {
@@ -913,7 +887,7 @@ bool CrimeBridge::Judge(const CopyActor& acActor, const CrimeRequest& aRequest) 
             }
             ExtraContainerChanges::Entry entry{form, nodes.empty() ? nullptr : nodes.data(), line.Item.Count, {}};
             total += std::max(1u, value(target, &entry, line.Item.Count, line.Taking));
-            for (auto& node : nodes)
+            for (const auto& node : nodes)
             {
                 destroy(node.entry.data, true);
                 Memory::Free(node.entry.data);
@@ -940,7 +914,7 @@ bool CrimeBridge::Judge(const CopyActor& acActor, const CrimeRequest& aRequest) 
         // 51981 reads only its menu's reported flag (LockpickMenu); all other inputs are the target
         // and native player/crime state. Keep its native detection, perks and jail-escape rules.
         CrimeEngine::LockpickMenu state;
-        static VersionDbPtr<TESObjectREFR*> lockTarget(406271);
+        static const VersionDbPtr<TESObjectREFR*> lockTarget(406271);
         auto* previous = std::exchange(*lockTarget.Get(), target);
         const bool reported = RealLockCrime(&state);
         *lockTarget.Get() = previous;
@@ -953,7 +927,7 @@ bool CrimeBridge::Judge(const CopyActor& acActor, const CrimeRequest& aRequest) 
     // A created item's target is its owner actor (40533), whose own owner is not the item's.
     auto* given = aRequest.Owner ? TESForm::GetById(ToGame(aRequest.Owner)) : nullptr;
     if (aRequest.Action == CrimeAction::Theft)
-        RealSteal(player, target, item, aRequest.Count, 0, CrimeRules::AlarmOwner(given, target->GetOwner()),
+        RealSteal(player, target, item, static_cast<int32_t>(aRequest.Count), 0, CrimeRules::AlarmOwner(given, target->GetOwner()),
                   aRequest.AllowWarning);
     return false;
 }

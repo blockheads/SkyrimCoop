@@ -9,7 +9,7 @@
 struct CrimeItemOwner
 {
     bool operator==(const CrimeItemOwner&) const noexcept = default;
-    GameId Owner{};
+    GameId Owner;
     uint32_t Count{};
     template <class TArchive> void Fields(TArchive& aArchive) noexcept
     {
@@ -49,10 +49,10 @@ struct Crime
 
     uint32_t Sequence{};
     CrimeAction Action{};
-    GameId Target{};
+    GameId Target;
     uint32_t TargetActor{}; // session id instead of Target for a copied actor
-    GameId Item{};
-    GameId Owner{}; // theft: the item's owner StealAlarm was given (a created item's target is its owner actor)
+    GameId Item;
+    GameId Owner; // theft: the item's owner StealAlarm was given (a created item's target is its owner actor)
     uint32_t Count{}; // theft quantity; lockpick menu attempt id
     bool GoToJail{}; // native PayFine: move to the release marker, not a jail sentence
     bool RemoveStolenItems{};
@@ -78,7 +78,7 @@ struct CrimeRequest final : MessageOf<Payloads::Crime, kCrimeRequest> {};
 
 struct CrimeGold
 {
-    GameId Faction{};
+    GameId Faction;
     uint32_t Violent{};
     uint32_t NonViolent{};
     uint32_t NonViolentInfamy{};
@@ -91,7 +91,7 @@ struct CrimeGold
 // A bounty the host's engine reported (37679): each guest shows the same HUD line.
 struct CrimeReport
 {
-    GameId Faction{};
+    GameId Faction;
     uint32_t Bounty{};
     bool operator==(const CrimeReport&) const = default;
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Faction, Bounty); }
@@ -131,9 +131,9 @@ struct NotifyLockCrime final : MessageOf<Payloads::LockCrime, kNotifyLockCrime> 
 struct CrimeConfiscation
 {
     uint32_t Actor{}; // engine bridge: form id; HostGame: session id
-    GameId Faction{};
-    GameId Owner{};
-    GameId To{};
+    GameId Faction;
+    GameId Owner;
+    GameId To;
     uint32_t ToActor{}; // as Actor
     bool operator==(const CrimeConfiscation&) const noexcept = default;
 };
@@ -143,9 +143,9 @@ namespace Payloads
 struct NotifyCrimeConfiscation
 {
     uint32_t Id{};
-    GameId Faction{};
-    GameId Owner{};
-    GameId To{};
+    GameId Faction;
+    GameId Owner;
+    GameId To;
     uint32_t ToActor{}; // session id
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Id, Faction, Owner, To, ToActor); }
     bool operator==(const NotifyCrimeConfiscation&) const noexcept = default;

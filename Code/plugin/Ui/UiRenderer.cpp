@@ -165,7 +165,7 @@ bool DecodeImage(const Rml::String& acPath, std::vector<uint8_t>& aPixels, UINT&
     bool decoded = false;
 
     const int cLength = MultiByteToWideChar(CP_UTF8, 0, acPath.c_str(), -1, nullptr, 0);
-    std::wstring path(cLength > 0 ? cLength - 1 : 0, L'\0');
+    std::wstring path(static_cast<size_t>(cLength > 0 ? cLength - 1 : 0), L'\0');
     if (cLength > 0)
         MultiByteToWideChar(CP_UTF8, 0, acPath.c_str(), -1, path.data(), cLength);
 
@@ -418,12 +418,12 @@ Rml::CompiledGeometryHandle UiRenderer::CompileGeometry(Rml::Span<const Rml::Ver
 
     desc.ByteWidth = static_cast<UINT>(aVertices.size() * sizeof(Rml::Vertex));
     desc.BindFlags = D3D11_BIND_VERTEX_BUFFER;
-    D3D11_SUBRESOURCE_DATA vertices{aVertices.data()};
+    const D3D11_SUBRESOURCE_DATA vertices{aVertices.data()};
 
     D3D11_BUFFER_DESC indexDesc = desc;
     indexDesc.ByteWidth = static_cast<UINT>(aIndices.size() * sizeof(int));
     indexDesc.BindFlags = D3D11_BIND_INDEX_BUFFER;
-    D3D11_SUBRESOURCE_DATA indices{aIndices.data()};
+    const D3D11_SUBRESOURCE_DATA indices{aIndices.data()};
 
     if (aVertices.empty() || aIndices.empty() || FAILED(m_pDevice->CreateBuffer(&desc, &vertices, &pGeometry->pVertices)) ||
         FAILED(m_pDevice->CreateBuffer(&indexDesc, &indices, &pGeometry->pIndices)))
@@ -589,9 +589,9 @@ Rml::CompiledShaderHandle UiRenderer::CompileShader(const Rml::String& acName, c
         pGradient->StopCount = std::min(int(stops.size()), cMaxStops);
         for (int i = 0; i < pGradient->StopCount; ++i)
         {
-            pGradient->StopPositions[i] = stops[i].position.number;
+            pGradient->StopPositions[i] = stops[static_cast<size_t>(i)].position.number;
             for (int c = 0; c < 4; ++c)
-                pGradient->StopColours[i][c] = stops[i].color[c] / 255.f; // premultiplied
+                pGradient->StopColours[i][c] = static_cast<float>(stops[static_cast<size_t>(i)].color[c]) / 255.f; // premultiplied // NOLINT(clang-analyzer-security.ArrayBound): RmlUi's four channels
         }
     }
     return reinterpret_cast<Rml::CompiledShaderHandle>(pGradient);

@@ -1,0 +1,11 @@
+# A safe layer (Code/.clang-tidy, docs/design/lint.md): no casts between unrelated types, no pointer arithmetic,
+# no C arrays, no owning raw pointers, no mutable globals. Engine memory is Code/engine's business.
+InheritParentConfig: true
+Checks: >
+  cppcoreguidelines-avoid-c-arrays,
+  cppcoreguidelines-avoid-non-const-global-variables,
+  cppcoreguidelines-owning-memory,
+  cppcoreguidelines-pro-bounds-array-to-pointer-decay,
+  cppcoreguidelines-pro-bounds-pointer-arithmetic,
+  cppcoreguidelines-pro-type-reinterpret-cast,
+  cppcoreguidelines-pro-type-static-cast-downcast

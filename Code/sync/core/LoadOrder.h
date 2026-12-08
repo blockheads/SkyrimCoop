@@ -2,6 +2,7 @@
 
 #include <Structs/Mods.h>
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -9,7 +10,7 @@
 // refuses any difference, and the refused player is told each one. Names compare without case.
 struct LoadOrderDifference
 {
-    enum class Kind
+    enum class Kind : uint8_t
     {
         kMissing, // the host loads Plugin, the player does not
         kExtra,   // the player loads Plugin, the host does not

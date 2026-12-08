@@ -7,6 +7,16 @@
 #include <core/HostPlayers.h>
 #include <core/GridCells.h>
 
+namespace
+{
+// A countdown spent by aDelta seconds: whether it ran out.
+bool RunsOut(double& aLeft, double aDelta) noexcept
+{
+    aLeft -= aDelta;
+    return aLeft <= 0.0;
+}
+} // namespace
+
 HostLeash::HostLeash(HostNetwork& aNetwork, const HostPlayers& acPlayers, HostArrivals& aArrivals, const HostDeath& acDeath) noexcept
     : m_network(aNetwork)
     , m_players(acPlayers)
@@ -51,7 +61,7 @@ void HostLeash::Update(double aDelta) noexcept
             // Another system took over meanwhile (a fall, the host indoors or on a trip): the leash's trip is dropped.
             if (it != m_out.end() && (!cHostAt || m_death.Down(cPlayer) || m_death.Down(cHost)))
                 m_out.erase(it);
-            else if (it != m_out.end() && it->second.Sent && (it->second.Left -= aDelta) <= 0.0)
+            else if (it != m_out.end() && it->second.Sent && RunsOut(it->second.Left, aDelta))
             {
                 spdlog::warn("HostLeash: {:x} has not arrived at the host in {} s: sent again", cPlayer, kRetrySeconds);
                 it->second.Left = kRetrySeconds;
@@ -73,7 +83,7 @@ void HostLeash::Update(double aDelta) noexcept
         }
         else if (cOut && !it->second.Told)
         {
-            if ((it->second.Left -= aDelta) > 0.0)
+            if (!RunsOut(it->second.Left, aDelta))
                 continue;
             it->second.Told = true;
             it->second.Left = kCountdownSeconds;
@@ -89,7 +99,7 @@ void HostLeash::Update(double aDelta) noexcept
             }
             m_out.erase(it);
         }
-        else if (cOut && (it->second.Left -= aDelta) <= 0.0)
+        else if (cOut && RunsOut(it->second.Left, aDelta))
         {
             // Sent already and arrived out of the grid (the host moved on meanwhile): sent again.
             it->second.Sent = it->second.Told = true;

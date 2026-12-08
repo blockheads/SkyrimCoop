@@ -109,11 +109,12 @@ void HostDialogue::OnStart(const DialogueStartRequest& acRequest, ConnectionId_t
     // One start at a time: another ask for the same NPC joins it, one for another NPC is refused.
     if (m_asked)
     {
-        if (m_asked->NpcId != acRequest.NpcId)
+        const uint32_t cStarting = m_asked->NpcId;
+        if (cStarting != acRequest.NpcId)
             Refuse(aSender, acRequest.NpcId, "Someone else is in a conversation already.");
         else if (std::ranges::find(m_asked->Players, aSender) == m_asked->Players.end())
             m_asked->Players.push_back(aSender);
-        spdlog::debug("HostDialogue: {:x} asks to talk to {:x} while {:x} is being started", aSender, acRequest.NpcId, m_asked->NpcId);
+        spdlog::debug("HostDialogue: {:x} asks to talk to {:x} while {:x} is being started", aSender, acRequest.NpcId, cStarting);
         return;
     }
     spdlog::debug("HostDialogue: {:x} asks to talk to {:x}", aSender, acRequest.NpcId);
@@ -168,6 +169,8 @@ void HostDialogue::OnOpened(const DialogueOpenedRequest& acRequest, ConnectionId
 
 void HostDialogue::SendOpen(ConnectionId_t aPlayer) const noexcept
 {
+    if (!m_conversation)
+        return;
     NotifyDialogueOpen open;
     open.Conversation = m_conversation->Id;
     open.NpcId = m_conversation->NpcId;
@@ -210,7 +213,7 @@ void HostDialogue::OnPick(const DialoguePickRequest& acRequest, ConnectionId_t a
         spdlog::info("HostDialogue: {:x}'s pick of {:X} at step {} is not said ({})", aSender, acRequest.Topic.BaseId,
                      acRequest.Step, !pConversation ? "another step or conversation" : !pConversation->Options ? "no list yet"
                      : !pConversation->Has(aSender) ? "not in it" : !cListed ? "not in the party's list" : "not its own option");
-        if (Conversation* pOpen = Current(acRequest.Conversation); pOpen && pOpen->Has(aSender))
+        if (const Conversation* pOpen = Current(acRequest.Conversation); pOpen && pOpen->Has(aSender))
             SendList(aSender);
         if (cListed && pConversation->Has(aSender))
         {
@@ -276,7 +279,7 @@ void HostDialogue::OnJoin(const DialogueJoinRequest& acRequest, ConnectionId_t a
 
 void HostDialogue::OnHighlight(const DialogueHighlightRequest& acRequest, ConnectionId_t aSender) noexcept
 {
-    Conversation* pConversation = Current(acRequest.Conversation, acRequest.Step);
+    const Conversation* pConversation = Current(acRequest.Conversation, acRequest.Step);
     if (!pConversation || !pConversation->Has(aSender))
         return;
     NotifyDialogueHighlight moved;
@@ -289,7 +292,7 @@ void HostDialogue::OnHighlight(const DialogueHighlightRequest& acRequest, Connec
 
 void HostDialogue::OnSkip(const DialogueSkipRequest& acRequest, ConnectionId_t aSender) noexcept
 {
-    Conversation* pConversation = Current(acRequest.Conversation, acRequest.Step);
+    const Conversation* pConversation = Current(acRequest.Conversation, acRequest.Step);
     if (!pConversation || !pConversation->Has(aSender))
         return;
     NotifyDialogueSkip skip;
@@ -331,6 +334,8 @@ const DialogueOptions* HostDialogue::OptionsFor(ConnectionId_t aPlayer) const no
 
 std::vector<PartyDialogueList> HostDialogue::Members() const noexcept
 {
+    if (!m_conversation)
+        return {};
     std::vector<PartyDialogueList> members;
     for (const ConnectionId_t cPlayer : m_conversation->Players)
         if (const DialogueOptions* pOptions = OptionsFor(cPlayer))
@@ -340,7 +345,7 @@ std::vector<PartyDialogueList> HostDialogue::Members() const noexcept
 
 void HostDialogue::Merge() noexcept
 {
-    if (!m_conversation->Options)
+    if (!m_conversation || !m_conversation->Options)
         return;
     m_conversation->Merged = MergeDialogueLists(*m_conversation->Options, Members());
     for (const ConnectionId_t cPlayer : m_conversation->Players)
@@ -378,6 +383,8 @@ void HostDialogue::SendCurrent(ConnectionId_t aJoiner) const noexcept
 
 void HostDialogue::Leave(ConnectionId_t aPlayer) noexcept
 {
+    if (!m_conversation)
+        return;
     // The host's game is in it without being listed: its player leaving ends nothing.
     const bool cListed = std::erase(m_conversation->Players, aPlayer) != 0;
     spdlog::debug("HostDialogue: {:x} leaves conversation {} ({}, {} left in it)", aPlayer, m_conversation->Id, cListed ? "listed" : "not listed",
@@ -395,6 +402,8 @@ void HostDialogue::Leave(ConnectionId_t aPlayer) noexcept
 
 void HostDialogue::Face(ConnectionId_t aPlayer) noexcept
 {
+    if (!m_conversation)
+        return;
     m_conversation->Facing = aPlayer;
     NotifyDialogueFace face;
     face.Conversation = m_conversation->Id;
@@ -415,6 +424,8 @@ HostDialogue::Conversation* HostDialogue::Current(uint32_t aId, uint32_t aStep) 
 
 void HostDialogue::End(ConnectionId_t aExcept) noexcept
 {
+    if (!m_conversation)
+        return;
     NotifyDialogueClosed closed;
     closed.Conversation = m_conversation->Id;
     m_conversation.reset();

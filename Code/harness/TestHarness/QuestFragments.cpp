@@ -9,6 +9,8 @@
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <VersionDb.h>
+#include <Functions/Core.h>
+#include <Functions/Misc.h>
 
 // Counts the quest stage fragments the Papyrus VM is about to run, per quest: the VM's TESQuestStageEvent
 // sink (53987) looks each up (53429) before it runs one, and skips the lookup for a stage a guest applied
@@ -18,8 +20,7 @@ namespace TestHarness
 namespace
 {
 // (fragment map, quest, stage, item, out script name, out function name): true when the item has one.
-using TFindFragment = bool(void*, uint32_t, uint32_t, uint32_t, void*, void*);
-TFindFragment* RealFindFragment = nullptr;
+Hooks::TrampolineOf<53429> RealFindFragment;
 
 std::mutex s_lock;
 struct Counts
@@ -60,7 +61,7 @@ QuestEventSink<QuestStatusEvent> s_status;
 
 EventDispatcher<QuestStatusEvent>* StatusEvents()
 {
-    POINTER_SKYRIMSE(EventDispatcher<QuestStatusEvent>*(), source, 25196);
+    ENGINE_FUNCTION(source, 25196);
     return source.Get()();
 }
 
@@ -76,10 +77,10 @@ bool HookFindFragment(void* apThis, uint32_t aQuestId, uint32_t aStage, uint32_t
 }
 
 Hooks::Initializer s_questFragmentHooks(
-    []()
+    []
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(53429, &RealFindFragment, HookFindFragment);
+        HOOK_ID(53429, RealFindFragment, HookFindFragment);
     });
 
 // {"cmd": "quest_fragments", "quest": id}: fragments the VM went to run for that quest since the last reset.

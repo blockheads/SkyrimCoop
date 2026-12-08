@@ -103,8 +103,7 @@ TEST_CASE("Only the player's globals in a layout their engine loader reads withi
         Wire::Serialization::WriteVarInt(writer, 0);
         Wire::Serialization::WriteVarInt(writer, 0x12FCD);
         writer.WriteBytes(std::span(&cNone, 1));
-        CHECK(PlayerOwn::GlobalReadable(PlayerOwnState::kMagicFavorites,
-                                             std::string(reinterpret_cast<const char*>(buffer.GetData()), writer.Size())));
+        CHECK(PlayerOwn::GlobalReadable(PlayerOwnState::kMagicFavorites, buffer.ToString(writer.Size())));
     }
     CHECK_FALSE(PlayerOwn::GlobalReadable(PlayerOwnState::kMagicFavorites, cFavorites.substr(0, 3)));
     CHECK_FALSE(PlayerOwn::GlobalReadable(PlayerOwnState::kMagicFavorites, std::string("\xFC\xFF", 2))); // a count of 63
@@ -232,9 +231,9 @@ TEST_CASE("An older co-save's keys become each character's account and a lasting
             Wire::Buffer::Writer recordWriter(&one);
             Wire::Write(recordWriter, record);
             Wire::Serialization::WriteVarInt(writer, recordWriter.Size());
-            writer.WriteBytes(std::span(one.GetData(), recordWriter.Size()));
+            writer.WriteBytes(one.First(recordWriter.Size()));
         }
-        return std::string(reinterpret_cast<const char*>(buffer.GetData()), writer.Size());
+        return buffer.ToString(writer.Size());
     };
     CharacterRecords records;
     REQUIRE(records.Decode(cOlder({"steam:7", "steam:7/2"}), 4));

@@ -4,5 +4,5 @@
 
 struct NiShadeProperty : NiProperty
 {
-    virtual ~NiShadeProperty();
+    ~NiShadeProperty() override;
 };

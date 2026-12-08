@@ -18,7 +18,9 @@ target(name)
     -- (ActorMagicCaster, SkyrimVM64, UI, ...), so their hooks never installed.
     set_kind("object")
     set_group("Client")
-    add_includedirs(".", "../engine", "../harness", "../external/")
+    add_rules("coop.strict")
+    add_includedirs(".", "../engine", "../harness")
+    add_sysincludedirs("../external/")
     set_pcxxheader("../engine/ClientPch.h")
     -- offsetof checks on engine structs (non-standard layout by design) and clang-cl's PCH include rule: expected.
     add_cxflags("-Wno-invalid-offsetof", "-Wno-microsoft-include", {tools = {"clang_cl"}})
@@ -62,7 +64,7 @@ target(name)
         "lz4")
 
     -- mem is header-only; vendored copy
-    add_includedirs("../external/mem", {public = false})
+    add_sysincludedirs("../external/mem", {public = false})
 
     -- RmlUi (the in-game UI, Code/plugin/Ui)
     add_packages("rmlui")
@@ -78,6 +80,11 @@ target("SkyrimCoopPlugin")
     -- The PDB by name only: no build machine path in a released DLL.
     if is_plat("windows") then
         add_shflags("/PDBALTPATH:%_PDB%", {force = true})
+        -- The gate's build drops each function no caller reaches and lists what is left in SkyrimCoop.map, for
+        -- scripts/dead_code.py. No folding (ICF): two equal functions keep their own names.
+        if is_mode("dev") then
+            add_shflags("/opt:ref", "/opt:noicf", "/map", {force = true})
+        end
     end
     set_kind("shared")
     set_group("Client")
@@ -86,6 +93,7 @@ target("SkyrimCoopPlugin")
     add_test_harness_define()
     add_deps("SkyrimCoopObjects")
     add_syslinks("gdi32", "dwmapi")
-    add_includedirs(".", "../engine", "../harness", "../sync", "../external/", "..")
-    add_includedirs("../external/mem", {public = false})
+    add_rules("coop.strict")
+    add_includedirs(".", "../engine", "../harness", "../sync", "..")
+    add_sysincludedirs("../external/", "../external/mem")
 target_end()

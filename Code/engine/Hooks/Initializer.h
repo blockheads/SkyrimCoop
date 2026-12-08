@@ -16,9 +16,10 @@ namespace Hooks
         Initializer(Initializer*& parent, TCallback callback) noexcept;
 
     public:
-        Initializer(TCallback aCallback) noexcept;
+        explicit Initializer(TCallback aCallback) noexcept;
         Initializer(Initializer& aParent, TCallback aCallback) noexcept;
 
+        ~Initializer() = default;
         NO_COPY_MOVE(Initializer);
 
         static Initializer*& GetHead() noexcept;

@@ -81,8 +81,8 @@ struct PlayerRespawn
     uint32_t SessionId{};
     uint32_t Generation{};
     uint32_t AnchorId{};
-    GameId CellId{};
-    GameId WorldSpaceId{};
+    GameId CellId;
+    GameId WorldSpaceId;
     Vector3_NetQuantize Position{};
     float Heading{};
     uint8_t Slot{};

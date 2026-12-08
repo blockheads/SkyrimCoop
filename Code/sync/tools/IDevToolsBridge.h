@@ -1,5 +1,7 @@
 #pragma once
 
+#include <NoCopyMove.h>
+
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -9,6 +11,8 @@ class IDevToolsBridge
 {
   public:
     virtual ~IDevToolsBridge() = default;
+    IDevToolsBridge() = default;
+    NO_COPY_MOVE(IDevToolsBridge);
     // Queues a console line; it runs later this frame (Console::ExecuteCommand 442672).
     virtual void RunConsole(const std::string& acLine) noexcept = 0;
     // Kills the loaded actors hostile to this game's player, players and their copies spared; how many.

@@ -2,12 +2,7 @@
 
 struct BSString
 {
-    BSString()
-        : data{nullptr}
-        , length{0}
-        , capacity{0}
-    {
-    }
+    BSString() = default;
     ~BSString();
 
     [[nodiscard]] const char* AsAscii() const { return data; }
@@ -15,7 +10,7 @@ struct BSString
     bool Set(const char* acpText, uint32_t aLength = 0) noexcept;
 
 private:
-    const char* data;
-    uint16_t length;
-    uint16_t capacity;
+    const char* data{nullptr};
+    uint16_t length{0};
+    uint16_t capacity{0};
 };

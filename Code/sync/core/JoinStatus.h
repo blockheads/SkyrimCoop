@@ -28,7 +28,7 @@ struct CharacterOption
  */
 struct JoinStatus
 {
-    enum class State
+    enum class State : uint8_t
     {
         kIdle,
         kConnecting,

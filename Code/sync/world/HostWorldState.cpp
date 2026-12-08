@@ -4,6 +4,7 @@
 #include <core/HostRouter.h>
 #include <world/HostWorldGame.h>
 #include <core/HostPlayers.h>
+#include <core/Slice.h>
 
 #include <Structs/WorldMessages.h>
 #include <world/WorldStateLog.h>
@@ -30,7 +31,7 @@ void AddCreatedContents(const HostWorldGame& acGame, std::vector<ObjectChange>& 
     for (size_t i = 0; i < aChanges.size(); ++i)
         if (aChanges[i].Type == ObjectChange::Kind::kCreate)
             if (auto contents = acGame.ReadContents(aChanges[i].Object))
-                aChanges.insert(aChanges.begin() + ++i, std::move(*contents));
+                aChanges.insert(aChanges.begin() + static_cast<ptrdiff_t>(++i), std::move(*contents));
 }
 
 HostWorldState::HostWorldState(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& acPlayers, const HostWorldGame& acGame) noexcept
@@ -57,7 +58,7 @@ void HostWorldState::UpdateGlobals() noexcept
         return;
 
     NotifyGlobals changed;
-    auto globals = !m_globalsRead ? m_game.ReadGlobals() : m_game.TakeGlobalChanges ? m_game.TakeGlobalChanges() : std::vector<HostGlobal>{};
+    const auto globals = !m_globalsRead ? m_game.ReadGlobals() : m_game.TakeGlobalChanges ? m_game.TakeGlobalChanges() : std::vector<HostGlobal>{};
     m_globalsRead = true;
     for (const auto& cGlobal : globals)
     {
@@ -157,8 +158,8 @@ bool HostWorldState::SendCellState(ConnectionId_t aPlayer, const CellStateReques
     {
         NotifyObjectChanges notify;
         notify.Cell = acRequest.Cell;
-        const size_t cLast = std::min(changes->size(), first + kCellChangesPerMessage);
-        notify.Changes.assign(changes->begin() + first, changes->begin() + cLast);
+        const auto cShare = Slice(*changes, first, kCellChangesPerMessage);
+        notify.Changes.assign(cShare.begin(), cShare.end());
         m_network.Send(aPlayer, notify);
     }
     return true;

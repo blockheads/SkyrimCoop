@@ -64,7 +64,7 @@ constexpr std::array<std::string_view, 18> kSkills{
     "Alteration", "Conjuration", "Destruction", "Illusion", "Restoration", "Enchanting"};
 constexpr std::array<std::pair<std::string_view, int32_t>, 4> kStats{{{"Health", 24}, {"Magicka", 25}, {"Stamina", 26}, {"CarryWeight", 32}}};
 
-template <class T> T ArgumentOf(const LocalCall& acCall, size_t aIndex, T aDefault = {})
+template <class T> T ArgumentOf(const LocalCall& acCall, size_t aIndex, const T& aDefault = {})
 {
     const auto* pValue = aIndex < acCall.Arguments.size() ? std::get_if<T>(&acCall.Arguments[aIndex]) : nullptr;
     return pValue ? *pValue : aDefault;

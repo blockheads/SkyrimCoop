@@ -18,7 +18,7 @@ static_assert(offsetof(DoorTeleportData, flags) == 0x1C);
 // CommonLibSSE-NG ExtraTeleport.
 struct ExtraTeleport : BSExtraData
 {
-    inline static constexpr auto eExtraData = ExtraDataType::Teleport;
+    static constexpr auto eExtraData = ExtraDataType::Teleport;
 
     DoorTeleportData* teleportData{};
 };

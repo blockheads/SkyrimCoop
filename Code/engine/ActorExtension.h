@@ -12,7 +12,7 @@
 // Words: docs/design/glossary.md.
 struct ActorExtension
 {
-    enum
+    enum : uint32_t
     {
         kCopy = 1 << 0,   // another game owns the actor; this one shows it
         kPlayer = 1 << 1, // a player's character: this game's player, or another player's copy

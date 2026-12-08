@@ -1,20 +1,25 @@
 #pragma once
 
 #include <core/ActorProof.h>
+#include <NoCopyMove.h>
+
 #include <movement/CopyStep.h>
+#include <array>
 #include <cstdint>
 
 // Where an actor is and how a copy is moved. One part of IActorBridge (ports/IActorBridge.h).
 struct IActorMovement
 {
     virtual ~IActorMovement() = default;
+    IActorMovement() = default;
+    NO_COPY_MOVE(IActorMovement);
 
     virtual void MoveActorTo(uint32_t aFormId, uint32_t aCellId, float aX, float aY, float aZ) noexcept = 0;
     virtual void SetActorRotation(uint32_t aFormId, float aX, float aZ) noexcept = 0;
     // Resident game-thread operation; no pointers into a reloadable DLL retained. Leave: not moved
     // (its ragdoll places it); Step: its engine steps it there this frame; Place: put there.
-    virtual bool ApplyRemoteMovement(const CopyActor& acCopy, const float aPosition[3],
-        const float aRotation[3], float aDirection, CopyMove aMove) noexcept = 0;
+    virtual bool ApplyRemoteMovement(const CopyActor& acCopy, const std::array<float, 3>& aPosition,
+        const std::array<float, 3>& aRotation, float aDirection, CopyMove aMove) noexcept = 0;
     virtual void GetActorPosition(uint32_t aFormId, float& aX, float& aY, float& aZ) const noexcept = 0;
     // Alive and in knock states 1-4.
     [[nodiscard]] virtual bool IsKnockedDown(uint32_t aFormId) const noexcept = 0;
@@ -36,8 +41,8 @@ struct IActorMovement
     // ragdoll ends as EndKnockState (39897) ends a living one: keyframed, so no bone stays on a still body (78910).
     virtual void SetCopyPhysics(const CopyActor& acCopy, uint8_t aBodiesLayer, bool aGraphsStep) noexcept = 0;
     virtual void GetActorRotation(uint32_t aFormId, float& aX, float& aY, float& aZ) const noexcept = 0;
-    virtual uint32_t GetActorParentCellFormId(uint32_t aFormId) const noexcept = 0;
-    virtual uint32_t GetActorWorldSpaceFormId(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual uint32_t GetActorParentCellFormId(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual uint32_t GetActorWorldSpaceFormId(uint32_t aFormId) const noexcept = 0;
     // Its parent cell is attached here (in this game's loaded grid; TESObjectCELL state 7).
-    virtual bool IsActorCellAttached(uint32_t aFormId) const noexcept = 0;
+    [[nodiscard]] virtual bool IsActorCellAttached(uint32_t aFormId) const noexcept = 0;
 };

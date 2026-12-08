@@ -1,5 +1,6 @@
 #include "Diagnostics/Export.h"
 #include "Diagnostics/Zip.h"
+#include <format>
 
 namespace Diagnostics
 {
@@ -23,7 +24,7 @@ void AddMatching(std::vector<ExportFile>& aFiles, const std::filesystem::path& a
     {
         const std::string cName = cEntry.path().filename().string();
         if (cEntry.is_regular_file(error) && cName.starts_with(aStart) && cName.ends_with(aEnd) && Newer(cEntry.path(), aSince))
-            aFiles.emplace_back(cEntry.path(), acPrefix + "/" + cName);
+            aFiles.emplace_back(cEntry.path(), std::format("{}/{}", acPrefix, cName));
     }
 }
 } // namespace

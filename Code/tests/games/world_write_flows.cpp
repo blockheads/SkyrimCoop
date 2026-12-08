@@ -49,7 +49,7 @@ void ClearAlias(bool aLocation)
     auto& guest = Party::Engine(party.Guest());
     party.Until([&] { return guest.Quests.at(kQuest) == cInitial; }, "the guest first has the filled quest");
     QuestLog log;
-    entt::scoped_connection connection =
+    const entt::scoped_connection connection =
         party.Guest().GetDispatcher().sink<NotifyQuests>().connect<&QuestLog::Receive>(&log);
     auto expected = cInitial;
     if (aLocation)
@@ -150,7 +150,7 @@ SCENARIO("Beast perk refunds reach the guest down to zero", "[world][write-event
     const float cUnchanged = guest.Globals.at(cOther);
     const float cRefunded = host.Globals.at(cSelected) - 2.f;
     GlobalLog log;
-    entt::scoped_connection connection =
+    const entt::scoped_connection connection =
         party.Guest().GetDispatcher().sink<NotifyGlobals>().connect<&GlobalLog::Receive>(&log);
     party.As(party.Host(), [&] { host.ModifyBeastPerks(vampire, -2); });
     party.Until([&] { return guest.Globals.at(cSelected) == cRefunded; }, "the guest's selected perk global decreases");

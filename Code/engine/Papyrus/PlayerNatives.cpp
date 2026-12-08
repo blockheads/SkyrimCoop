@@ -14,6 +14,7 @@
 
 #include <atomic>
 #include <HookSwitch.h>
+#include <Functions/Forms.h>
 
 namespace PlayerNatives
 {
@@ -30,7 +31,7 @@ OwnEvents::OwnQuests s_ownQuests;
 
 // TESQuest::EnsureQuestStarted (25003, CommonLibSSE-NG `EnsureQuestStarted(bool& a_result, bool a_startNow)`): every
 // start, Quest.Start's and the engine's.
-Hooks::Trampoline<bool(TESQuest*, bool*, bool)> RealQuestStarted;
+Hooks::TrampolineOf<25003> RealQuestStarted;
 
 bool HookQuestStarted(TESQuest* apThis, bool* apResult, bool aNow)
 {
@@ -43,14 +44,14 @@ bool HookQuestStarted(TESQuest* apThis, bool* apResult, bool aNow)
     return cOk;
 }
 
-Hooks::Initializer s_hooks([]() {
+Hooks::Initializer s_hooks([] {
     const HookGate cGate(__FILE__);
     HOOK_ID(25003, RealQuestStarted, HookQuestStarted);
 });
 
 // The call goes out with the stack waiting, as on a latent native (NativeFunctionBase::Call 104651: 104851, then
 // kInProgress), until Answer.
-BSScript::CallResult Wait(BSScript::IFunction* apFunction, BSScript::Stack& aStack, BSScript::IVirtualMachine* apVm, RoutedCallEvent aEvent) noexcept
+BSScript::CallResult Wait(BSScript::IFunction* apFunction, const BSScript::Stack& aStack, BSScript::IVirtualMachine* apVm, RoutedCallEvent aEvent) noexcept
 {
     {
         std::scoped_lock _{s_waitingLock};
@@ -114,10 +115,10 @@ void Answer(uint32_t aReplyId, const LocalValue& acResult) noexcept
 {
     if (GuestSight::Answer(aReplyId, acResult))
         return;
-    BSScript::Variable::Type returnType;
+    BSScript::Variable::Type returnType{};
     {
         std::scoped_lock _{s_waitingLock};
-        auto waiting = s_waiting.extract(aReplyId);
+        const auto waiting = s_waiting.extract(aReplyId);
         if (!waiting)
             return; // the stack ended meanwhile
         returnType = waiting.mapped();

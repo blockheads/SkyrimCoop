@@ -18,6 +18,7 @@ struct HostChat
 
     // Registers its rule with aRouter.
     HostChat(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& acPlayers) noexcept;
+    ~HostChat() noexcept = default;
     NO_COPY_MOVE(HostChat);
 
   private:

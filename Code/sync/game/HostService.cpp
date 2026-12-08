@@ -180,7 +180,7 @@ void HostService::MakeAuthority() noexcept
     game.ReadFollowers = [this] { return m_pEngine->ReadFollowers(); };
     game.TakeFollowerOrders = [this] { return m_pEngine->TakeFollowerOrders(); };
     game.SetFollowerTargets = [this](const auto& acTargets) { m_pEngine->SetFollowerTargets(acTargets); };
-    game.FollowerAnchors = [this]() -> Followers::Anchors& { return m_world.ctx().at<SaveService>().GetFollowerAnchors(); };
+    game.FollowerAnchors = [this] -> Followers::Anchors& { return m_world.ctx().at<SaveService>().GetFollowerAnchors(); };
     game.TakeCrimeConfiscations = [this] { return m_world.ctx().at<CrimeService>().TakeConfiscations(); };
     game.ReadCrimeGold = [this] { return m_world.ctx().at<CrimeService>().ReadGold(); };
     game.AddCopyGold = [this](uint32_t aCharacter, int32_t aCount) {
@@ -259,7 +259,7 @@ void HostService::MakeAuthority() noexcept
     };
     // A guest's copy, where the host's game shows it (PlayerComponent: its player id).
     game.ReadPlayerPosition = [this](uint32_t aPlayerId) -> std::optional<glm::vec3> {
-        auto& actors = m_world.GetActorBridge();
+        const auto& actors = m_world.GetActorBridge();
         for (const auto cEntity : m_world.view<PlayerComponent, FormIdComponent>())
         {
             const uint32_t cFormId = m_world.get<FormIdComponent>(cEntity).Id;
@@ -318,7 +318,7 @@ void HostService::MakeAuthority() noexcept
     game.TakeQuestObject = [this](const GameId& acObject) { return m_pEngine->TakeQuestObject(acObject); };
     game.ReadDifficulty = [this] { return m_world.GetPlayerBridge().GetDifficulty(); };
     // The records live in SaveService, which a world tearing down drops before its Steam lobby kicks the guests.
-    const auto cRecords = [this]() -> CharacterRecords* {
+    const auto cRecords = [this] -> CharacterRecords* {
         auto* pSaves = m_world.ctx().find<SaveService>();
         return pSaves ? &pSaves->GetRecords() : nullptr;
     };
@@ -387,12 +387,6 @@ void HostService::StopHosting() noexcept
     m_world.ctx().at<CreatedIds>().SetHosting(false);
     m_pSaves.reset();
     spdlog::info("HostService: session stopped");
-}
-
-void HostService::KickPlayer(uint32_t aPlayerId) noexcept
-{
-    if (m_pAuthority)
-        m_pAuthority->Kick(aPlayerId);
 }
 
 uint32_t HostService::NewCharacterId() noexcept

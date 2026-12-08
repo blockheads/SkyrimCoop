@@ -1,14 +1,9 @@
 #include "DateTime.h"
 #include <cmath>
 
-bool DateTime::operator==(const DateTime& other) const
-{
-    return m_timeModel == other.m_timeModel;
-}
-
 const uint32_t cDayLengthArray[12] = {31u, 28u, 31u, 30u, 31u, 30u, 31u, 31u, 30u, 31u, 30u, 31u};
 
-uint32_t DateTime::GetNumberOfDaysByMonthIndex(int aIndex)
+uint32_t DateTime::GetNumberOfDaysByMonthIndex(uint32_t aIndex)
 {
     return cDayLengthArray[aIndex % 12];
 }
@@ -33,7 +28,7 @@ void DateTime::Update(uint64_t aDeltaTick)
 
 float DateTime::GetDeltaTime(uint64_t aDeltaTick) const noexcept
 {
-    float deltaSeconds = static_cast<float>(aDeltaTick) / 1000.f;
+    const float deltaSeconds = static_cast<float>(aDeltaTick) / 1000.f;
     return (deltaSeconds * (m_timeModel.TimeScale * 0.00027777778f));
 }
 

@@ -34,7 +34,7 @@ struct Asm
     uintptr_t Base;
     std::vector<uint8_t> Bytes;
 
-    uintptr_t Here() const
+    [[nodiscard]] uintptr_t Here() const
     {
         return Base + Bytes.size();
     }
@@ -81,7 +81,7 @@ struct Asm
     {
         return Bytes.push_back(0xC3), *this;
     }
-    Range Extent() const
+    [[nodiscard]] Range Extent() const
     {
         return {Base, Here()};
     }
@@ -104,26 +104,26 @@ class FakeCode final : public Code
         m_cells[aCell] = aHeld;
     }
 
-    std::span<const uint8_t> At(uintptr_t aAt, size_t aMax) const noexcept override
+    [[nodiscard]] std::span<const uint8_t> At(uintptr_t aAt, size_t aMax) const noexcept override
     {
         for (const auto& [cBase, cBytes] : m_code)
             if (aAt >= cBase && aAt < cBase + cBytes.size())
                 return std::span(cBytes).subspan(aAt - cBase, std::min(aMax, cBytes.size() - (aAt - cBase)));
         return {};
     }
-    std::optional<Entry> EntryOf(uintptr_t aAddress) const noexcept override
+    [[nodiscard]] std::optional<Entry> EntryOf(uintptr_t aAddress) const noexcept override
     {
         for (const auto& cEntry : m_entries)
             if (cEntry.Part.Contains(aAddress))
                 return cEntry;
         return std::nullopt;
     }
-    std::optional<uintptr_t> HeldBy(uintptr_t aCell) const noexcept override
+    [[nodiscard]] std::optional<uintptr_t> HeldBy(uintptr_t aCell) const noexcept override
     {
         const auto it = m_cells.find(aCell);
         return it != m_cells.end() ? std::optional(it->second) : std::nullopt;
     }
-    bool IsCode(uintptr_t aAddress) const noexcept override
+    [[nodiscard]] bool IsCode(uintptr_t aAddress) const noexcept override
     {
         return kGame.Contains(aAddress) || kPlugin.Contains(aAddress);
     }

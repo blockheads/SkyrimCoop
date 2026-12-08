@@ -15,10 +15,10 @@
 
 struct MagicItem : TESBoundObject
 {
-    bool IsWardSpell() const noexcept;
-    bool IsInvisibilitySpell() const noexcept;
-    bool IsHealingSpell() const noexcept;
-    bool IsBuffSpell() const noexcept;
+    [[nodiscard]] bool IsWardSpell() const noexcept;
+    [[nodiscard]] bool IsInvisibilitySpell() const noexcept;
+    [[nodiscard]] bool IsHealingSpell() const noexcept;
+    [[nodiscard]] bool IsBuffSpell() const noexcept;
     bool IsBoundWeaponSpell() noexcept;
 
     EffectItem* GetEffect(const uint32_t aEffectId) noexcept;
@@ -47,5 +47,5 @@ struct NewEffects
     // False when an effect is not in this game.
     [[nodiscard]] bool Set(const std::vector<Inventory::EffectItem>& acEffects) noexcept;
 
-    GameArray<EffectItem> Array{};
+    GameArray<EffectItem> Array;
 };

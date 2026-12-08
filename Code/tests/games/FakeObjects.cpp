@@ -716,7 +716,7 @@ std::optional<CellStateRequest> FakeEngine::CellChanges(uint32_t aCell) const
 
 void FakeEngine::ActorUnequipShout(const CopyActor& acCopy, uint32_t aShoutFormId) noexcept
 {
-    if (auto it = Actors.find(acCopy.FormId()); it != Actors.end() && ::ItemForm(it->second.Items.CurrentMagicEquipment.Shout) == aShoutFormId)
+    if (const auto it = Actors.find(acCopy.FormId()); it != Actors.end() && ::ItemForm(it->second.Items.CurrentMagicEquipment.Shout) == aShoutFormId)
         it->second.Items.CurrentMagicEquipment.Shout = {};
 }
 
@@ -880,7 +880,7 @@ void FakeEngine::RunConsoleCommand(const std::string& acLine, uint32_t aTarget)
         const size_t cOpen = cRest.find('"');
         const size_t cClose = cOpen == std::string::npos ? std::string::npos : cRest.find('"', cOpen + 1);
         if (cClose != std::string::npos)
-            MiscStats[cRest.substr(cOpen + 1, cClose - cOpen - 1)] += std::atoi(cRest.c_str() + cClose + 1);
+            MiscStats[cRest.substr(cOpen + 1, cClose - cOpen - 1)] += static_cast<int>(std::strtol(cRest.c_str() + cClose + 1, nullptr, 10));
         return;
     }
     // SetStage (22151): a quest this game has, started first if not running (EnsureQuestStarted 25003); SetStage 25004

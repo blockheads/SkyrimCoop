@@ -1,0 +1,85 @@
+#pragma once
+
+// Forms: the engine functions we call or hook, one signature per Address Library ID (EngineFunction.h).
+// Generated once from the code, then edited by hand: each ID lives here only.
+#include <EngineFunction.h>
+
+#include <Forms/TESTopicInfo.h>
+#include <Primitives.h>
+
+struct Actor;
+struct BGSBaseAlias;
+struct BGSDestructibleObjectForm;
+struct BGSHeadPart;
+struct BGSLocation;
+struct BSString;
+struct ConditionCheckParams;
+namespace FollowerTargets
+{
+struct Context;
+}
+struct PackageTarget;
+struct Script;
+struct ScriptFunction;
+struct TESAIForm;
+struct TESActorBaseData;
+struct TESCondition;
+struct TESConditionItem;
+struct TESContainer;
+struct TESFaction;
+struct TESForm;
+struct TESNPC;
+struct TESObjectREFR;
+struct TESPackage;
+struct TESQuest;
+struct TESTexture;
+struct TESTopic;
+struct TESTopicInfo;
+
+ENGINE_SIGNATURE(14152, BGSDestructibleObjectForm*(TESForm*)); // TESBoundObject::GetDestructibleForm
+ENGINE_SIGNATURE(14375, TESNPC*(TESNPC*, TESNPC*));
+ENGINE_SIGNATURE(14385, void(TESActorBaseData*, uint16_t)); // TESActorBaseData::SetLevel
+ENGINE_SIGNATURE(14457, uint8_t(const TESAIForm*)); // TESAIForm::sub_14457
+ENGINE_SIGNATURE(14529, int64_t(const TESContainer*, TESForm* apItem)); // TESContainer::GetItemCount
+ENGINE_SIGNATURE(14607, bool(TESForm*, uint32_t)); // TESForm::AddChange
+ENGINE_SIGNATURE(14608, uint64_t(TESForm*, uint32_t)); // Character::sub_14608
+ENGINE_SIGNATURE(14639, void(TESForm*, bool)); // TESForm::SetPlayerKnows
+ENGINE_SIGNATURE(14640, bool(TESForm*, bool));
+ENGINE_SIGNATURE(14646, bool(TESForm*, bool aDisabled)); // TESForm::SetDisabled
+ENGINE_SIGNATURE(14649, bool(TESForm*, bool)); // TESForm__SetDestroyed
+ENGINE_SIGNATURE(14953, TESTexture*(TESTexture*));
+ENGINE_SIGNATURE(19812, TESForm*(TESForm*)); // TESObjectREFR::GetCurrentLocation
+ENGINE_SIGNATURE(21886, bool(Script*, TESObjectREFR*, void*, void*, bool)); // Script::Invoke
+ENGINE_SIGNATURE(21963, ScriptFunction*(uint32_t)); // Script::LookupFunction
+ENGINE_SIGNATURE(23605, bool(const TESForm*, const TESForm*)); // BGSEquipSlot::Covers
+ENGINE_SIGNATURE(24075, void*(TESForm*, TESForm*, int32_t));
+ENGINE_SIGNATURE(24084, void*(TESForm*, TESForm*)); // BGSRelationship::GetRelationship
+ENGINE_SIGNATURE(24505, void(TESFaction*, bool)); // TESFaction::SetPlayerEnemy
+ENGINE_SIGNATURE(24715, bool(TESForm*, TESObjectREFR* apTarget, TESObjectREFR* apActivator, uint8_t aUnk1, TESForm* apObject, int32_t aCount)); // TESNPC::Activate
+ENGINE_SIGNATURE(24716, bool(TESNPC*, TESObjectREFR* apTarget, BSString* apText)); // TESNPC::GetActivateText
+ENGINE_SIGNATURE(24790, bool(TESNPC*)); // TESNPC::HasOverlays
+ENGINE_SIGNATURE(24791, BGSHeadPart**(TESNPC*)); // TESNPC::GetBaseOverlays
+ENGINE_SIGNATURE(24792, uint32_t(TESNPC*)); // TESNPC::GetNumBaseOverlays
+ENGINE_SIGNATURE(24988, void(TESQuest*, bool)); // TESQuest::SetFailed
+ENGINE_SIGNATURE(24991, void(TESQuest*, bool)); // TESQuest::sub_24991
+ENGINE_SIGNATURE(25003, bool(TESQuest*, bool*, bool)); // TESQuest::EnsureQuestStarted
+ENGINE_SIGNATURE(25004, bool(TESQuest*, uint16_t)); // TESQuest::SetStage
+ENGINE_SIGNATURE(25014, void(TESQuest*)); // TESQuest::Reset
+ENGINE_SIGNATURE(25042, BGSBaseAlias*(TESQuest*, uint32_t)); // TESQuest::GetRefAlias
+ENGINE_SIGNATURE(25051, void(TESQuest*, BGSBaseAlias*)); // TESQuest::ClearRefAlias
+ENGINE_SIGNATURE(25052, void(TESQuest*, uint32_t, TESObjectREFR*)); // TESQuest::ForceRefIntoAlias
+ENGINE_SIGNATURE(25053, void(TESQuest*, BGSBaseAlias*)); // TESQuest::ClearLocationAlias
+ENGINE_SIGNATURE(25054, void(TESQuest*, uint32_t, BGSLocation*)); // TESQuest::ForceLocationIntoAlias
+ENGINE_SIGNATURE(25066, BSPointerHandle<TESObjectREFR>*(TESQuest*, BSPointerHandle<TESObjectREFR>*, uint32_t)); // TESQuest::sub_25066
+ENGINE_SIGNATURE(25067, BGSLocation*(TESQuest*, uint32_t)); // TESQuest::GetAliasedLocation
+ENGINE_SIGNATURE(25086, bool(TESQuest*)); // TESQuest::sub_25086
+ENGINE_SIGNATURE(25544, TESTopicInfo*(TESTopic*, bool* apOut, TESObjectREFR* apSpeaker, TESObjectREFR* apPlayer, bool aUnk, TESTopicInfo* apParentInfo, void* apHistory)); // TESTopic::sub_25544
+ENGINE_SIGNATURE(25587, void(TESTopicInfo::ResponseData** appList));
+ENGINE_SIGNATURE(25616, uint64_t(TESTopicInfo*, int32_t aStage, uint32_t* apSpeakerHandle, bool aAnySpeaker)); // TESTopicInfo::sub_25616
+ENGINE_SIGNATURE(25626, TESTopicInfo::ResponseData**(TESTopicInfo* apInfo, TESTopicInfo::ResponseData** appList)); // TESTopicInfo::GetResponseList
+ENGINE_SIGNATURE(29496, TESPackage*(uint8_t)); // TESPackage::CreatePackage
+ENGINE_SIGNATURE(29582, void(TESPackage*, TESObjectREFR*)); // TESPackage::FillProcedureType
+ENGINE_SIGNATURE(29846, uint32_t*(PackageTarget*, uint32_t*, FollowerTargets::Context*));
+ENGINE_SIGNATURE(29924, bool(const TESConditionItem*, ConditionCheckParams& aParams)); // TESConditionItem::IsTrue
+ENGINE_SIGNATURE(418622, void(TESNPC*, Actor*, bool, bool, bool, bool)); // TESNPC::ResetWornToOutfit
+ENGINE_SIGNATURE(441582, void(Script*, void* apCompiler, uint32_t aCompilerName, void* apTarget)); // Script::CompileAndRun_Impl

@@ -69,7 +69,7 @@ struct ToyGraph final : IGraphTarget
     }
     void Update(float aStep) override
     {
-        State = State * 17 + std::bit_cast<uint32_t>(aStep) + Vars[0] + Vars[1] + Vars[3] + Seed.Current + uint32_t(Match + 1) * 1000;
+        State = State * 17 + std::bit_cast<uint32_t>(aStep) + Vars[0] + Vars[1] + Vars[3] + Seed.Current + uint64_t{uint32_t(Match + 1)} * 1000;
         Vars[2] = uint32_t(State); // a variable the graph writes itself
         Calls.push_back("update");
     }
@@ -230,7 +230,7 @@ TEST_CASE("A copy whose graph is another project's drops its owner's point and a
     // Skyrim (duo, Riverwood, 2026-11-09): the host's leveled 105A25 was a wolf, the guest's reference still a hare.
     // The wolf's point went into the hare's graph (nodes matched by id), and the copy parted at once.
     GraphStreams streams;
-    GraphOpsRun run{1, 0, {{.Frame = 0}}};
+    const GraphOpsRun run{1, 0, {{.Frame = 0}}};
     streams.Feed(0x99, run, {{1, 0.016f}});
     CHECK(streams.ShouldAsk(0x99));
     ToyGraph hare, wolf;
@@ -257,7 +257,7 @@ TEST_CASE("A copy awaits its point until its graph took one: queued or refused f
     // the copy's werewolf graph before the copy's own looks. Its hands wait for a point its graph took.
     GraphStreams streams;
     CHECK_FALSE(streams.AwaitingPoint(0x99)); // no stream yet
-    GraphOpsRun run{1, 0, {{.Frame = 0}}};
+    const GraphOpsRun run{1, 0, {{.Frame = 0}}};
     streams.Feed(0x99, run, {{1, 0.016f}});
     CHECK(streams.AwaitingPoint(0x99));
     ToyGraph werewolf, person;
@@ -282,10 +282,11 @@ TEST_CASE("A running copy leaves a sync point another game asked for", "[graph-s
     // Read, not played (the duo has two games): the host relays an owner's point to every other game, so a third
     // game's ask reached a copy already on its stream, which restored its whole graph again mid-animation.
     GraphStreams streams;
-    GraphOpsRun run{1, 0, {{.Frame = 0}}};
+    const GraphOpsRun run{1, 0, {{.Frame = 0}}};
     streams.Feed(0x99, run, {{1, 0.016f}});
     CHECK(streams.ShouldAsk(0x99));
-    ToyGraph owner, copy;
+    const ToyGraph owner{};
+    ToyGraph copy;
     streams.Load(0x99, Point(owner, 0));
     streams.SetPlayback(0x99, 100);
     CHECK(streams.Replay(0x99, copy, &copy) == 1);
@@ -377,7 +378,7 @@ TEST_CASE("A gap in a copy's stream waits for a new sync point", "[graph-stream]
 TEST_CASE("A copy's game asks for a sync point once, and again after a gap", "[graph-stream]")
 {
     GraphStreams streams;
-    GraphOpsRun run{1, 0, {{.Frame = 0}}};
+    const GraphOpsRun run{1, 0, {{.Frame = 0}}};
     streams.Feed(0x99, run, {{1, 0.016f}});
     CHECK(streams.ShouldAsk(0x99));
     CHECK_FALSE(streams.ShouldAsk(0x99));
@@ -647,7 +648,7 @@ TEST_CASE("A sync point that could not be taken is asked for again at the owner'
     streams.OnUpdate(0x50, 1, 0.016f, graph.Vars, graph.Seed);
     streams.WantPoint(0x50);
     REQUIRE(streams.PointWanted(0x50));
-    Payloads::GraphSyncPoint empty;
+    const Payloads::GraphSyncPoint empty;
     streams.AddPoint(0x50, empty); // its graph had no state to give
     CHECK(streams.TakePoints().empty());
     CHECK(streams.PointWanted(0x50)); // still wanted
@@ -792,7 +793,7 @@ TEST_CASE("A copy whose output holds no pose keeps its skeleton, whether or not 
     // Skyrim (duo, 2026-12-04): a state load on a copy on its stream cleared its outputs; the frame's pose-out wrote
     // heap junk to its skeleton, a NaN root bone (audio.md, The full mute).
     GraphStreams streams;
-    GraphOpsRun run{1, 0, {{.Frame = 0}}};
+    const GraphOpsRun run{1, 0, {{.Frame = 0}}};
     streams.Feed(0x99, run, {{1, 0.016f}});
     ToyGraph copy;
     Payloads::GraphSyncPoint point = Point(copy, 0);

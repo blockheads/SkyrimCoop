@@ -17,6 +17,7 @@ struct TimeScaleService
 {
     TimeScaleService(World& aWorld, entt::dispatcher& aDispatcher, TransportService& aTransport) noexcept;
 
+    ~TimeScaleService() noexcept = default;
     NO_COPY_MOVE(TimeScaleService);
 
 private:

@@ -17,6 +17,8 @@
 #include <core/TransportService.h>
 #include <core/World.h>
 
+#include <NoCopyMove.h>
+
 #include <chrono>
 #include <cstdlib>
 #include <format>
@@ -53,8 +55,9 @@ struct Party
     void Agree(const std::string& acStep);
 
     ~Party();
+    NO_COPY_MOVE(Party);
 
-    size_t GameCount() const
+    [[nodiscard]] size_t GameCount() const
     {
         return m_games.size();
     }

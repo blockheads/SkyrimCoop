@@ -1,5 +1,7 @@
 #pragma once
 
+#include <NoCopyMove.h>
+
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -14,9 +16,9 @@ namespace Diagnostics::Counters
 struct Counter
 {
     std::string Name;
-    std::atomic<uint64_t> Count{};
-    std::atomic<uint64_t> Sum{};
-    std::atomic<uint64_t> Max{};
+    std::atomic<uint64_t> Count;
+    std::atomic<uint64_t> Sum;
+    std::atomic<uint64_t> Max;
 };
 
 // The counter of that name, made on first use; its address stays valid.
@@ -53,8 +55,7 @@ struct ScopedTime
     {
         Add(m_counter, static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - m_start).count()));
     }
-    ScopedTime(const ScopedTime&) = delete;
-    ScopedTime& operator=(const ScopedTime&) = delete;
+    NO_COPY_MOVE(ScopedTime);
 
 private:
     Counter& m_counter;

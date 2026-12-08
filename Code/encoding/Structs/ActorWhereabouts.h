@@ -28,8 +28,8 @@ struct ActorWhereabouts
 
 
     State Where{State::kUnknown};
-    GameId CellId{};
-    GameId WorldSpaceId{}; // empty: an interior
+    GameId CellId;
+    GameId WorldSpaceId; // empty: an interior
     Vector3_NetQuantize Position{};
     float Heading{};
 };

@@ -16,7 +16,7 @@
 // place there (the 3D's depth-first collision objects, or the ragdoll's bodies in order).
 struct BodyKey
 {
-    GameId Object{};
+    GameId Object;
     uint32_t Actor{};
     uint8_t Index{};
 

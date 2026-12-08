@@ -22,6 +22,7 @@ struct HostEye
 
     HostEye(const HostPlayers& acPlayers, const HostCharacters& acCharacters, const HostCrimeGame& acGame) noexcept;
 
+    ~HostEye() noexcept = default;
     NO_COPY_MOVE(HostEye);
 
     void Update() noexcept;

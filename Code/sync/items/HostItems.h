@@ -32,6 +32,7 @@ struct HostItems
 
     HostItems(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& acPlayers, const HostCharacters& acCharacters, HostPartyItems& aPartyItems, const HostItemsGame& acGame) noexcept;
 
+    ~HostItems() noexcept = default;
     NO_COPY_MOVE(HostItems);
 
     // Each update: the waiting drops the host's game can make now.
@@ -53,7 +54,7 @@ private:
 
     struct Pending
     {
-        ConnectionId_t Player;
+        ConnectionId_t Player{};
         DropItemRequest Request;
     };
 

@@ -103,18 +103,18 @@ struct CharacterService
     /**
      * @brief Hosting: spawns for our own actors as the engine shows them now, but aExcludedSessionId.
      */
-    std::vector<NotifyCharacterSpawn> BuildSpawnRequests(uint32_t aExcludedSessionId) const noexcept;
+    [[nodiscard]] std::vector<NotifyCharacterSpawn> BuildSpawnRequests(uint32_t aExcludedSessionId) const noexcept;
     /**
      * @brief Hosting: our copy of another player's character as it is now (position, items, hands, action) into
      * aSpawn; its values stay its owner's. False when we have no copy of it.
      */
     bool ReadCopy(uint32_t aSessionId, NotifyCharacterSpawn& aSpawn) const noexcept;
     // A spawn of our copy of an NPC another game owns, read from the engine as it is now.
-    std::optional<NotifyCharacterSpawn> BuildCopySpawn(uint32_t aSessionId) const noexcept;
+    [[nodiscard]] std::optional<NotifyCharacterSpawn> BuildCopySpawn(uint32_t aSessionId) const noexcept;
 
     // The host gave this game a copy's actor (a claim: ClaimService): ours to simulate from here on. aHoldKill: the
     // copy's deferred kill stays (its death waits for the give-back); else it ends.
-    bool TakeOwnership(const uint32_t acFormId, const uint32_t acSessionId, const entt::entity acEntity, bool aHoldKill = false) const noexcept;
+    [[nodiscard]] bool TakeOwnership(const uint32_t acFormId, const uint32_t acSessionId, const entt::entity acEntity, bool aHoldKill = false) const noexcept;
     // Another game simulates this game's actor from here on (claimed for it, or given back): a copy.
     void GiveUpOwnership(entt::entity aEntity, uint32_t aSessionId, uint32_t aFormId) const noexcept;
     // Where our actor is now, for its copies to follow when we stop simulating it.
@@ -136,7 +136,7 @@ private:
     void ReleaseCharacter(entt::entity aEntity, uint32_t aFormId) const noexcept;
     void DeleteRemoteEntityComponents(entt::entity aEntity) const noexcept;
 
-    ActorData BuildActorData(uint32_t aFormId) const noexcept;
+    [[nodiscard]] ActorData BuildActorData(uint32_t aFormId) const noexcept;
     // An actor as it is now: where, its values, inventory and hands, and the action it last took.
     struct ActorLiveState
     {
@@ -145,11 +145,11 @@ private:
         ActorData Data{};
         ActionEvent LatestAction{};
         // Its behaviour graphs' state, for a copy to start in (IActorBridge::SaveActorGraphState).
-        std::string GraphState{};
+        std::string GraphState;
     };
-    ActorLiveState ReadLiveState(uint32_t aFormId) const noexcept;
+    [[nodiscard]] ActorLiveState ReadLiveState(uint32_t aFormId) const noexcept;
     // Everything a peer needs about one of our actors, read from the engine now.
-    std::optional<AnnounceCharacterRequest> BuildAnnouncement(entt::entity aEntity) const noexcept;
+    [[nodiscard]] std::optional<AnnounceCharacterRequest> BuildAnnouncement(entt::entity aEntity) const noexcept;
 
     void RunActorDiscovery() noexcept;
     // Copies whose owner is around us but which are elsewhere or without 3D go where the owner is.
@@ -158,7 +158,7 @@ private:
     void RunCopy3D() noexcept;
     // A spawn for a copy we already have: its owner's latest place and spawn data.
     void RefreshCopy(entt::entity aEntity, const NotifyCharacterSpawn& acMessage) const noexcept;
-    bool ApplyNpcSnapshot(const CopyActor& acCopy, const NotifyCharacterSpawn& acMessage) const noexcept;
+    [[nodiscard]] bool ApplyNpcSnapshot(const CopyActor& acCopy, const NotifyCharacterSpawn& acMessage) const noexcept;
     // Drops the copy and asks the host to spawn it again.
     void RespawnCopy(entt::entity aEntity, uint32_t aSessionId) const noexcept;
     // Drops our entities for the copies acShouldDrop picks (by form id).

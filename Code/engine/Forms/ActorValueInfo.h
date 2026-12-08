@@ -174,7 +174,7 @@ struct ActorValueInfo : TESForm
         kActorValueCount = 164,
     };
 
-    virtual ~ActorValueInfo();
+    ~ActorValueInfo() override;
 
     TESFullName name;
     uint8_t pad30[0x50 - 0x30];

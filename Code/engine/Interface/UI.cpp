@@ -10,6 +10,8 @@
 #include <VersionDb.h>
 #include <Hooks/Memory.h>
 #include <Hooks/FunctionHook.h>
+#include <Functions/Interface.h>
+#include <Functions/Misc.h>
 
 UI* UI::Get()
 {
@@ -27,19 +29,9 @@ bool UI::GetMenuOpen(const BSFixedString& acName) const
 {
     if (acName.data == nullptr)
         return false;
+    ENGINE_FUNCTION(s_isMenuOpen, 82074);
 
-    using TMenuSystem_IsOpen = bool(const UI*, const BSFixedString&);
-    POINTER_SKYRIMSE(TMenuSystem_IsOpen, s_isMenuOpen, 82074);
-
-    return (s_isMenuOpen.Get())(this, acName);
-}
-
-void UI::CloseAllMenus()
-{
-    using TUI_CloseAll = void(const UI*);
-    POINTER_SKYRIMSE(TUI_CloseAll, s_CloseAll, 82088);
-
-    (s_CloseAll.Get())(this);
+    return s_isMenuOpen.Get()(this, acName);
 }
 
 BSFixedString* UI::LookupMenuNameByInstance(IMenu* apMenu)
@@ -65,10 +57,12 @@ IMenu* UI::FindMenuByName(const BSFixedString& acName)
 static_assert(MenuPauseRules::kPauseFlags ==
               (IMenu::kPausesGame | IMenu::kFreezeFrameBackground | IMenu::kFreezeFramePause));
 
+namespace
+{
 // UI::ProcessMessages (82082+0x682): searches the stack, returning whether the menu is already on it.
-static bool (*UI_FindOnStack)(UI*, IMenu*, IMenu***);
+bool (*UI_FindOnStack)(UI*, IMenu*, IMenu***);
 
-static bool UI_FindOnStack_Hook(UI* apSelf, IMenu* apMenu, IMenu*** appFoundItem)
+bool UI_FindOnStack_Hook(UI* apSelf, IMenu* apMenu, IMenu*** appFoundItem)
 {
     const bool cOnStack = UI_FindOnStack(apSelf, apMenu, appFoundItem);
     if (apMenu && !cOnStack && entt::locator<World>::has_value())
@@ -79,6 +73,7 @@ static bool UI_FindOnStack_Hook(UI* apSelf, IMenu* apMenu, IMenu*** appFoundItem
     }
     return cOnStack;
 }
+} // namespace
 
 UIMessageQueue* UIMessageQueue::Get() noexcept
 {
@@ -88,34 +83,34 @@ UIMessageQueue* UIMessageQueue::Get() noexcept
 
 BSUIMessageData* UIMessageQueue::CreateData() noexcept
 {
-    using TCreate = BSUIMessageData*(const BSFixedString* apType);
-    POINTER_SKYRIMSE(TCreate, s_create, 35855);
+    ENGINE_FUNCTION(s_create, 35855);
     const BSFixedString cType("BSUIMessageData");
     return s_create.Get()(&cType);
 }
 
 void UIMessageQueue::AddMessage(const BSFixedString& acMenu, UIMessage::UI_MESSAGE_TYPE aType, BSUIMessageData* apData) noexcept
 {
-    using TAddMessage = void(UIMessageQueue*, const BSFixedString* apMenu, uint32_t aType, void* apData);
-    POINTER_SKYRIMSE(TAddMessage, s_addMessage, 13631);
-    (s_addMessage.Get())(this, &acMenu, aType, apData);
+    ENGINE_FUNCTION(s_addMessage, 13631);
+    s_addMessage.Get()(this, &acMenu, aType, apData);
 }
 
-static Hooks::Initializer s_s(
-    []()
+namespace
+{
+Hooks::Initializer s_s(
+    []
     {
         const HookGate cGate(__FILE__);
-        VersionDbPtr<uint8_t> ProcessHook(82082);
+        const VersionDbPtr<uint8_t> ProcessHook(82082);
         Hooks::SwapCall(ProcessHook.Get() + 0x682, UI_FindOnStack, &UI_FindOnStack_Hook);
 
         // Ignore startup movie
         // TODO: Move me later.
-        VersionDbPtr<uint8_t> MainInit(36548);
+        const VersionDbPtr<uint8_t> MainInit(36548);
         Hooks::Put<uint8_t>(MainInit.Get() + 0xFE, 0xEB);
 
         // Credits to Skyrim Souls RE for this fix.
         // Allows the favorites menu to be numbered during connect.
-        VersionDbPtr<uint8_t> FavoritesCanProcess(51538);
+        const VersionDbPtr<uint8_t> FavoritesCanProcess(51538);
         Hooks::Put<uint16_t>(FavoritesCanProcess.Get() + 0x15, 0x9090);
 
         // This kills the loading spinner
@@ -125,3 +120,4 @@ static Hooks::Initializer s_s(
         // use 8 threads by default!
         // Hooks::Put<uint8_t>(0x141E45770, 8);
     });
+} // namespace

@@ -11,6 +11,7 @@
 
 #include <optional>
 #include <chrono>
+#include <cstdint>
 #include <string>
 
 class IJoinBridge;
@@ -50,6 +51,7 @@ struct JoinService
 
     JoinService(World& aWorld, entt::dispatcher& aDispatcher, IJoinBridge& aBridge) noexcept;
 
+    ~JoinService() noexcept = default;
     NO_COPY_MOVE(JoinService);
 
     struct Metrics
@@ -102,7 +104,7 @@ struct JoinService
     [[nodiscard]] const JoinStatus& GetStatus() const noexcept;
 
 private:
-    enum class Step
+    enum class Step : uint8_t
     {
         kIdle,
         kConnecting,
@@ -179,7 +181,7 @@ private:
     std::optional<PlayerRecord> m_brought; // the character of the game the join started in
     SaveTransfer::Assembly m_save;
     Metrics m_metrics;
-    std::chrono::steady_clock::time_point m_joinStarted{}, m_transferStarted{}, m_loadStarted{}, m_worldRequested{}, m_creationStarted{};
+    std::chrono::steady_clock::time_point m_joinStarted, m_transferStarted, m_loadStarted, m_worldRequested, m_creationStarted;
     double m_waited{}; // seconds in the current step, or since the last chunk
     bool m_reached{};  // the transport reached the host this attempt
     int m_tries{};     // reconnecting: the tries made

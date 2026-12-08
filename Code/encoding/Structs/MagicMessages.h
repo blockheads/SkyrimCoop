@@ -34,8 +34,8 @@ struct AddTarget
 
     uint32_t TargetId{};
     uint32_t CasterId{};
-    GameId SpellId{};
-    GameId EffectId{};
+    GameId SpellId;
+    GameId EffectId;
     float Magnitude{};
     bool IsDualCasting{};
     bool ApplyHealPerkBonus{};
@@ -48,7 +48,7 @@ struct RemoveSpell
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(TargetId, SpellId); }
 
     uint32_t TargetId{};
-    GameId SpellId{};
+    GameId SpellId;
 };
 
 // An actor's active magic effects, from its owner: those that show on it (a hit shader or hit art: burning, frost, a
@@ -60,16 +60,16 @@ struct ActiveEffects
 
     struct Held
     {
-        GameId Spell{};
-        GameId Effect{};
+        GameId Spell;
+        GameId Effect;
         bool SpellTarget = true; // counts for IsSpellTarget (OwnerEffects)
         bool operator==(const Held&) const noexcept = default;
         template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Spell, Effect, SpellTarget); }
     };
 
     uint32_t SessionId{};
-    std::vector<GameId> EffectIds{}; // at most kMaxEffects each
-    std::vector<Held> Held{};
+    std::vector<GameId> EffectIds; // at most kMaxEffects each
+    std::vector<Held> Held;
     static constexpr size_t kMaxEffects = 256; // also a character's announcement and spawn's lists
 };
 
@@ -80,7 +80,7 @@ struct EffectFlash
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(SessionId, EffectId); }
 
     uint32_t SessionId{};
-    GameId EffectId{};
+    GameId EffectId;
 };
 } // namespace Payloads
 

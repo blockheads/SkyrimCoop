@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <utility>
 
 // The copy contract for package storage and reads, without the engine (actor-ai-and-copies.md).
 namespace CopyPackage
@@ -22,11 +23,11 @@ inline constexpr uint32_t cDeleteWhenDone = 4;   // TESPackage::packFlags, as In
 // type filled (29582). CreatePackage leaves -1, which the engine uses unchecked as a table index (39213, 21521).
 template <class TCreate, class TFill> [[nodiscard]] auto CreateDoNothing(TCreate&& aCreate, TFill&& aFill) noexcept
 {
-    auto* pPackage = aCreate();
+    auto* pPackage = std::forward<TCreate>(aCreate)();
     if (pPackage)
     {
         pPackage->packFlags |= cDeleteWhenDone;
-        aFill(pPackage);
+        std::forward<TFill>(aFill)(pPackage);
     }
     return pPackage;
 }

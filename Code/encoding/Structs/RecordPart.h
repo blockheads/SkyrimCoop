@@ -9,6 +9,7 @@
 // The kinds of part a copy record holds (docs/design/one-simulator.md, piece 1); each registered once, by its service.
 enum class RecordKind : uint8_t
 {
+    kNone = 0,    // no part: a default RecordPart's
     kAiState = 1, // ActorAiState (AiStateService)
     kActorState = 2, // ActorStatePart (ActorStateService)
     kFactions = 3,   // Factions (ActorStateService)

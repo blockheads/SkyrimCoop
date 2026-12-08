@@ -1,6 +1,7 @@
 // SkyrimBridge: who an actor is (IActorIdentity).
 #include "SkyrimBridgeInternal.h"
 #include <DynamicPersistence.h>
+#include <Functions/References.h>
 
 bool SkyrimBridge::ActorExists(uint32_t aFormId) const noexcept
 {
@@ -9,14 +10,14 @@ bool SkyrimBridge::ActorExists(uint32_t aFormId) const noexcept
 
 bool SkyrimBridge::IsActorDead(uint32_t aFormId) const noexcept
 {
-    if (Actor* pActor = GetActor(aFormId))
+    if (const Actor* pActor = GetActor(aFormId))
         return pActor->IsDead();
     return false;
 }
 
 bool SkyrimBridge::IsPlayerSummon(uint32_t aFormId) const noexcept
 {
-    if (Actor* pActor = GetActor(aFormId))
+    if (const Actor* pActor = GetActor(aFormId))
         return pActor->IsPlayerSummon();
     return false;
 }
@@ -42,7 +43,10 @@ void SkyrimBridge::SetActorCopy(uint32_t aFormId, bool aCopy) noexcept
             if (cReleased)
                 pActor->EndReleasedCopyPackage();
             if (cReleased && ActorStateRules::HoldsOwnersNoise(pActor->fTimerOnAction))
-                pActor->iActionValue = 0, pActor->fTimerOnAction = 0.f;
+            {
+                pActor->iActionValue = 0;
+                pActor->fTimerOnAction = 0.f;
+            }
             pActor->ApplyHeld3D(); // a copy or claimed: its refused 3D loads
         }
     }
@@ -60,7 +64,7 @@ void SkyrimBridge::SetActorPlayer(uint32_t aFormId, bool aPlayer) noexcept
 
 uint32_t SkyrimBridge::GetCommandingActor(uint32_t aFormId) const noexcept
 {
-    if (Actor* pActor = GetActor(aFormId))
+    if (const Actor* pActor = GetActor(aFormId))
     {
         auto owner = pActor->GetCommandingActor();
         return owner ? owner->formID : 0;
@@ -73,12 +77,11 @@ bool SkyrimBridge::SetActorPersistent(uint32_t aFormId, bool aPersistent) noexce
     Breadcrumbs::Record("SetActorPersistent", aFormId, aPersistent);
     if (Actor* pActor = GetActor(aFormId))
     {
-        const bool cWasPersistent = (pActor->flags & TESForm::PERSISTENT) != 0;
+        const bool cWasPersistent = (pActor->formFlags & TESForm::PERSISTENT) != 0;
         // 19597 updates the flag and the world's persistent-cell membership together.
         if (cWasPersistent != aPersistent)
         {
-            using TSetPersistent = uintptr_t(TESObjectREFR*, bool);
-            POINTER_SKYRIMSE(TSetPersistent, s_setPersistent, 19597);
+            ENGINE_FUNCTION(s_setPersistent, 19597);
             s_setPersistent(pActor, aPersistent);
         }
         return cWasPersistent;
@@ -130,7 +133,7 @@ void SkyrimBridge::ReanimateActor(const CopyActor& acCopy) noexcept
 
 void SkyrimBridge::ResumeActorAnimation(const CopyActor& acCopy) noexcept
 {
-    Actor* pActor = GetActor(acCopy.FormId());
+    const Actor* pActor = GetActor(acCopy.FormId());
     if (!pActor || pActor->IsDead())
         return;
     const uint32_t cHandle = pActor->GetHandle().handle.iBits;
@@ -144,20 +147,20 @@ void SkyrimBridge::DeleteActor(uint32_t aFormId) noexcept
     // the local player or an NPC reference that belongs to the save/plugin.
     if ((aFormId & 0xFF000000u) != 0xFF000000u) return;
     GuestScripts::SetGuest(aFormId, false);
-    if (auto* actor = GetActor(aFormId))
+    if (const auto* actor = GetActor(aFormId))
         actor->Delete();
 }
 
 bool SkyrimBridge::IsBleedingOut(uint32_t aFormId) const noexcept
 {
-    if (Actor* pActor = GetActor(aFormId))
+    if (const Actor* pActor = GetActor(aFormId))
         return pActor->actorState.IsBleedingOut();
     return false;
 }
 
 uint32_t SkyrimBridge::GetActorBaseFormId(uint32_t aFormId) const noexcept
 {
-    if (Actor* pActor = GetActor(aFormId))
+    if (const Actor* pActor = GetActor(aFormId))
         return pActor->baseForm ? pActor->baseForm->formID : 0;
     return 0;
 }
@@ -211,7 +214,7 @@ float SkyrimBridge::GetActorBaseWeight(uint32_t aFormId) const noexcept
 
 uint32_t SkyrimBridge::GetActorRaceFormId(uint32_t aFormId) const noexcept
 {
-    if (Actor* pActor = GetActor(aFormId))
+    if (const Actor* pActor = GetActor(aFormId))
         return pActor->race ? pActor->race->formID : 0;
     return 0;
 }
@@ -247,7 +250,7 @@ std::vector<uint32_t> SkyrimBridge::GetLoadedActorFormIds() const noexcept
 
 bool SkyrimBridge::IsActorTemporary(uint32_t aFormId) const noexcept
 {
-    Actor* pActor = GetActor(aFormId);
+    const Actor* pActor = GetActor(aFormId);
     if (!pActor)
         return false;
     return pActor->IsTemporary();
@@ -255,7 +258,7 @@ bool SkyrimBridge::IsActorTemporary(uint32_t aFormId) const noexcept
 
 bool SkyrimBridge::IsActorMount(uint32_t aFormId) const noexcept
 {
-    Actor* pActor = GetActor(aFormId);
+    const Actor* pActor = GetActor(aFormId);
     if (!pActor)
         return false;
     return pActor->IsMount();
@@ -263,7 +266,7 @@ bool SkyrimBridge::IsActorMount(uint32_t aFormId) const noexcept
 
 bool SkyrimBridge::IsActorVampireLord(uint32_t aFormId) const noexcept
 {
-    Actor* pActor = GetActor(aFormId);
+    const Actor* pActor = GetActor(aFormId);
     if (!pActor)
         return false;
     return pActor->IsVampireLord();
@@ -277,7 +280,7 @@ bool SkyrimBridge::IsActorStillLoading(uint32_t aFormId) const noexcept
 
 bool SkyrimBridge::IsActorDisabled(uint32_t aFormId) const noexcept
 {
-    Actor* pActor = GetActor(aFormId);
+    const Actor* pActor = GetActor(aFormId);
     if (!pActor)
         return false;
     return pActor->IsDisabled();
@@ -285,7 +288,7 @@ bool SkyrimBridge::IsActorDisabled(uint32_t aFormId) const noexcept
 
 bool SkyrimBridge::IsActorDeleted(uint32_t aFormId) const noexcept
 {
-    Actor* pActor = GetActor(aFormId);
+    const Actor* pActor = GetActor(aFormId);
     return pActor && pActor->IsDeleted();
 }
 
@@ -348,14 +351,14 @@ void SkyrimBridge::SetActorCommandingActor(const CopyActor& acCopy, uint32_t aCo
 {
     Breadcrumbs::Record("SetActorCommandingActor", acCopy.FormId(), aCommanderFormId);
     Actor* pActor = GetActor(acCopy.FormId());
-    Actor* pCommander = GetActor(aCommanderFormId);
+    const Actor* pCommander = GetActor(aCommanderFormId);
     if (pActor && pCommander)
         pActor->SetCommandingActor(pCommander->GetHandle());
 }
 
 uint32_t SkyrimBridge::GetActorCommandingActorFormId(uint32_t aFormId) const noexcept
 {
-    Actor* pActor = GetActor(aFormId);
+    const Actor* pActor = GetActor(aFormId);
     if (!pActor)
         return 0;
     auto handle = pActor->GetCommandingActor();
@@ -438,7 +441,7 @@ uint32_t SkyrimBridge::SpawnActorFromNpc(uint32_t aNpcFormId) noexcept
     TESNPC* pNpc = Cast<TESNPC>(TESForm::GetById(aNpcFormId));
     if (!pNpc)
         return 0;
-    Actor* pActor = Actor::Create(pNpc);
+    const Actor* pActor = Actor::Create(pNpc);
     return pActor ? pActor->formID : 0;
 }
 
@@ -449,7 +452,7 @@ uint32_t SkyrimBridge::CreateCustomActor(const std::string& acAppearance, uint32
     if (!pNpc)
         return 0;
     pNpc->weight = aWeight; // before the actor's 3D, which takes its build from it
-    Actor* pActor = Actor::Create(pNpc);
+    const Actor* pActor = Actor::Create(pNpc);
     return pActor ? pActor->formID : 0;
 }
 
@@ -470,10 +473,10 @@ bool SkyrimBridge::ApplyActorLooks(const CopyActor& acCopy, const std::string& a
 uint32_t SkyrimBridge::SerializeActorNpc(uint32_t aFormId, std::string& aBuffer) noexcept
 {
     Breadcrumbs::Record("SerializeActorNpc", aFormId);
-    Actor* pActor = GetActor(aFormId);
+    const Actor* pActor = GetActor(aFormId);
     if (!pActor)
         return 0;
-    TESNPC* pNpc = Cast<TESNPC>(pActor->baseForm);
+    const TESNPC* pNpc = Cast<TESNPC>(pActor->baseForm);
     if (!pNpc)
         return 0;
     const uint32_t cFlags = NpcSnapshot::SaveFlags(pNpc->GetChangeFlags(), pActor == PlayerCharacter::Get(),
@@ -485,7 +488,7 @@ uint32_t SkyrimBridge::SerializeActorNpc(uint32_t aFormId, std::string& aBuffer)
 void SkyrimBridge::MarkActorNpcChanged(const OwnedActor& acOwned, uint32_t aFlags) noexcept
 {
     Breadcrumbs::Record("MarkActorNpcChanged", acOwned.FormId(), aFlags);
-    Actor* pActor = GetActor(acOwned.FormId());
+    const Actor* pActor = GetActor(acOwned.FormId());
     if (!pActor)
         return;
     TESNPC* pNpc = Cast<TESNPC>(pActor->baseForm);
@@ -495,24 +498,24 @@ void SkyrimBridge::MarkActorNpcChanged(const OwnedActor& acOwned, uint32_t aFlag
 
 uint32_t SkyrimBridge::GetActorNpcTemplateBaseFormId(uint32_t aFormId) const noexcept
 {
-    Actor* pActor = GetActor(aFormId);
+    const Actor* pActor = GetActor(aFormId);
     if (!pActor)
         return 0;
-    TESNPC* pNpc = Cast<TESNPC>(pActor->baseForm);
+    const TESNPC* pNpc = Cast<TESNPC>(pActor->baseForm);
     if (!pNpc)
         return 0;
     if (!pNpc->IsTemporary())
         return 0;
-    TESNPC* pTemplate = pNpc->GetTemplateBase();
+    const TESNPC* pTemplate = pNpc->GetTemplateBase();
     return pTemplate ? pTemplate->formID : 0;
 }
 
 bool SkyrimBridge::IsActorNpcTemporary(uint32_t aFormId) const noexcept
 {
-    Actor* pActor = GetActor(aFormId);
+    const Actor* pActor = GetActor(aFormId);
     if (!pActor)
         return false;
-    TESNPC* pNpc = Cast<TESNPC>(pActor->baseForm);
+    const TESNPC* pNpc = Cast<TESNPC>(pActor->baseForm);
     return pNpc ? pNpc->IsTemporary() : false;
 }
 
@@ -544,7 +547,7 @@ bool SkyrimBridge::RelevelActor(const CopyActor& acCopy, uint32_t aPickId) noexc
 Tints SkyrimBridge::GetActorFaceTints(uint32_t aFormId) const noexcept
 {
     // Player-specific: only player has face tints in Skyrim
-    PlayerCharacter* pPlayer = PlayerCharacter::Get();
+    const PlayerCharacter* pPlayer = PlayerCharacter::Get();
     if (!pPlayer || pPlayer->formID != aFormId)
         return {};
 

@@ -11,6 +11,14 @@
 #include <Hooks/SkseBranchPatch.h>
 
 #include <charconv>
+#include <intrin.h>
+#include <mutex>
+#include <span>
+#include <Hooks/FunctionHook.h>
+#include <Hooks/Initializer.h>
+#include <VersionDb.h>
+#include <ScopedSet.h>
+#include <Functions/Core.h>
 
 // BSReadWriteLock (1.6.1170): {uint32 writer thread id, uint32 lock word}. The word holds the
 // reader count, or 0x80000001 plus nested acquisitions while a thread writes. The writer may
@@ -46,7 +54,7 @@ struct ThreadSlot
 {
     std::atomic<uint32_t> ThreadId;
     std::atomic<uint32_t> Depth; // can exceed the stored entries
-    Held Entries[24];
+    Held Entries[24]{};
 };
 
 ThreadSlot s_threads[512];
@@ -87,8 +95,8 @@ struct PairStack
 {
     std::atomic<uint64_t> Key;
     std::atomic<bool> Ready;
-    uint16_t Count;
-    uint64_t Frames[cPairFrames];
+    uint16_t Count{};
+    uint64_t Frames[cPairFrames]{};
 };
 PairStack s_pairStacks[4096];
 
@@ -141,7 +149,7 @@ struct OverlapCount
 {
     std::atomic<uint64_t> Pattern;
     std::atomic<bool> Ready;
-    uint64_t Callers[4]; // ours outer > inner, theirs outer > inner
+    uint64_t Callers[4]{}; // ours outer > inner, theirs outer > inner
     std::atomic<uint32_t> Asks, Contended, Live;
 };
 OverlapCount s_overlaps[256];
@@ -185,10 +193,10 @@ std::atomic<LockOrder::TDescribeLock> s_describe{nullptr};
 std::mutex s_reportLock;
 std::vector<std::string> s_reports;
 
-Hooks::Trampoline<void(void*)> RealLockForRead;
-Hooks::Trampoline<void(void*)> RealLockForWrite;
-Hooks::Trampoline<void(void*)> RealUnlockForRead;
-Hooks::Trampoline<void(void*)> RealUnlockForWrite;
+Hooks::TrampolineOf<68233> RealLockForRead;
+Hooks::TrampolineOf<68234> RealLockForWrite;
+Hooks::TrampolineOf<68239> RealUnlockForRead;
+Hooks::TrampolineOf<68240> RealUnlockForWrite;
 
 // Destroyed extra data lists' locks (ExtraDataList__Destroy 11572): a list at a reused address starts with no pairs.
 LockOrderHistory::LockGenerations<1 << 16> s_generations;
@@ -204,7 +212,7 @@ uint64_t PairOf(const void* apOuter, const void* apInner, uint8_t aOuterMode, ui
                                  GenerationOf(apOuter), GenerationOf(apInner));
 }
 
-Hooks::Trampoline<void*(void*)> RealListDestroyed;
+Hooks::TrampolineOf<11572> RealListDestroyed;
 void* HookListDestroyed(void* apList)
 {
     void* pResult = RealListDestroyed(apList);
@@ -283,20 +291,18 @@ void RecordEdge(const Held& acOuter, const void* apInner, uint8_t aInnerMode, ui
     {
         Edge& edge = s_edges[(cKey + probe) & (cEdgeCapacity - 1)];
         uint64_t seen = edge.Key.load(std::memory_order_acquire);
-        if (seen == 0)
+        if (seen == 0 && edge.Key.compare_exchange_strong(seen, cKey, std::memory_order_acq_rel))
         {
-            if (edge.Key.compare_exchange_strong(seen, cKey, std::memory_order_acq_rel))
-            {
-                RememberPairStack(acOuter.Caller, aInnerCaller);
-                edge.ThreadId = aThreadId;
-                edge.OuterCaller = acOuter.Caller;
-                edge.InnerCaller = aInnerCaller;
-                LockOrderAttribution::NoteStretch(edge.Stretches, t_stretch);
-                edge.Ready.store(true, std::memory_order_release);
-                s_edgeCount.fetch_add(1, std::memory_order_relaxed);
-                return;
-            }
+            RememberPairStack(acOuter.Caller, aInnerCaller);
+            edge.ThreadId = aThreadId;
+            edge.OuterCaller = acOuter.Caller;
+            edge.InnerCaller = aInnerCaller;
+            LockOrderAttribution::NoteStretch(edge.Stretches, t_stretch);
+            edge.Ready.store(true, std::memory_order_release);
+            s_edgeCount.fetch_add(1, std::memory_order_relaxed);
+            return;
         }
+
         if (seen == cKey)
         {
             if (edge.Ready.load(std::memory_order_acquire) && edge.ThreadId != aThreadId &&
@@ -323,10 +329,10 @@ std::string FormatAddress(uint64_t aAddress)
 std::string DescribeLock(const void* apLock)
 {
     char name[96];
-    if (auto* pDescribe = s_describe.load(std::memory_order_acquire))
-        if (pDescribe(apLock, name, sizeof(name)))
-            return std::format("{} ({})", static_cast<const void*>(apLock), name);
-    return std::format("{}", static_cast<const void*>(apLock));
+    if (auto* pDescribe = s_describe.load(std::memory_order_acquire);
+        pDescribe && pDescribe(apLock, name, sizeof(name)))
+        return std::format("{} ({})", apLock, name);
+    return std::format("{}", apLock);
 }
 
 // aPattern identifies the call sites involved; each pattern is reported once. Reports with our
@@ -335,7 +341,7 @@ void Report(uint64_t aPattern, std::string aMessage, const PairStack* apOtherSta
 {
     if (!FirstOfPattern(aPattern))
         return;
-    t_reporting = true;
+    const ScopedSet cScope(t_reporting, true);
     const uint32_t cIndex = s_reportCount.fetch_add(1, std::memory_order_relaxed);
     if (cIndex < 64)
     {
@@ -344,20 +350,21 @@ void Report(uint64_t aPattern, std::string aMessage, const PairStack* apOtherSta
         std::string stack;
         // Our frames above the engine's lock call are this checker itself.
         std::array<uintptr_t, 32> addresses{};
-        for (int i = 0; i < cCount; ++i)
+        const auto cCaptured = static_cast<size_t>(std::max(cCount, 0));
+        for (size_t i = 0; i < cCaptured; ++i)
         {
             const auto cFrame = reinterpret_cast<uint64_t>(frames[i]);
             addresses[i] = cFrame;
             stack += std::format("\n  backtrace #{:02} {}", i, FormatAddress(cFrame));
         }
         const auto cIgnoredCount = std::min<uint32_t>(s_ignoredCount.load(std::memory_order_acquire), std::size(s_ignored));
-        const int cOurs = LockOrderAttribution::OurFrame(std::span(addresses).first(cCount), {s_ourBase, s_ourEnd},
+        const int cOurs = LockOrderAttribution::OurFrame(std::span(addresses).first(cCaptured), {s_ourBase, s_ourEnd},
                                                          std::span(s_ignored).first(cIgnoredCount));
         if (cOurs >= 0)
         {
             aMessage = "[ours] " + aMessage;
             // The frame that tagged it: a hook missing from IgnoreFrames shows here.
-            stack = std::format("\n  ours from backtrace #{:02} {}", cOurs, FormatAddress(addresses[cOurs])) + stack;
+            stack = std::format("\n  ours from backtrace #{:02} {}", cOurs, FormatAddress(addresses[static_cast<size_t>(cOurs)])) + stack;
         }
         if (apOtherStack)
         {
@@ -371,7 +378,6 @@ void Report(uint64_t aPattern, std::string aMessage, const PairStack* apOtherSta
         std::scoped_lock _(s_reportLock);
         s_reports.push_back(std::move(aMessage));
     }
-    t_reporting = false;
 }
 
 ThreadSlot* CurrentSlot(uint32_t aThreadId)
@@ -550,7 +556,7 @@ void Release(const void* apLock, uint8_t aMode)
     pSlot->Depth.store(cDepth - 1, std::memory_order_release);
 }
 
-void HookLockForRead(void* apLock)
+void HookLockForRead(BSReadWriteLock* apLock)
 {
     if (t_reporting)
         return RealLockForRead(apLock);
@@ -559,7 +565,7 @@ void HookLockForRead(void* apLock)
     EndAcquire(cEntry);
 }
 
-void HookLockForWrite(void* apLock)
+void HookLockForWrite(BSReadWriteLock* apLock)
 {
     if (t_reporting)
         return RealLockForWrite(apLock);
@@ -568,13 +574,13 @@ void HookLockForWrite(void* apLock)
     EndAcquire(cEntry);
 }
 
-void HookUnlockForRead(void* apLock)
+void HookUnlockForRead(BSReadWriteLock* apLock)
 {
     Release(apLock, cRead);
     RealUnlockForRead(apLock);
 }
 
-void HookUnlockForWrite(void* apLock)
+void HookUnlockForWrite(BSReadWriteLock* apLock)
 {
     Release(apLock, cWrite);
     RealUnlockForWrite(apLock);
@@ -584,14 +590,16 @@ void ModuleRange(HMODULE aModule, uintptr_t& aBase, uintptr_t& aEnd)
 {
     aBase = reinterpret_cast<uintptr_t>(aModule);
     const auto* pDos = reinterpret_cast<const IMAGE_DOS_HEADER*>(aModule);
-    const auto* pNt = reinterpret_cast<const IMAGE_NT_HEADERS*>(aBase + pDos->e_lfanew);
+    const auto* pNt = reinterpret_cast<const IMAGE_NT_HEADERS*>(aBase + static_cast<uintptr_t>(pDos->e_lfanew));
     aEnd = aBase + pNt->OptionalHeader.SizeOfImage;
 }
 } // namespace
 
-extern "C" IMAGE_DOS_HEADER __ImageBase;
+extern "C" IMAGE_DOS_HEADER __ImageBase; // NOLINT(readability-redundant-declaration): mem declares it in its namespace
 
-static Hooks::Initializer s_lockOrderHooks([]() {
+namespace
+{
+Hooks::Initializer s_lockOrderHooks([] {
     const HookGate cGate(__FILE__);
     char value[8]{};
     if (GetEnvironmentVariableA("SKYRIMCOOP_LOCKORDER", value, sizeof(value)) > 0 && value[0] == '0')
@@ -626,6 +634,7 @@ static Hooks::Initializer s_lockOrderHooks([]() {
     spdlog::info("LockOrder: tracking BSReadWriteLock at SkyrimSE.exe+{:#x}",
                  reinterpret_cast<uintptr_t>(RealLockForRead.m_fn) - s_engineBase);
 });
+} // namespace
 
 namespace LockOrder
 {
@@ -691,7 +700,7 @@ void IgnoreFrames(const void* apFunction) noexcept
     auto cStart = reinterpret_cast<uintptr_t>(apFunction);
     // An incremental link's thunk: jmp rel32 to the body.
     if (*reinterpret_cast<const uint8_t*>(cStart) == 0xE9)
-        cStart += 5 + *reinterpret_cast<const int32_t*>(cStart + 1);
+        cStart += 5 + static_cast<uintptr_t>(static_cast<intptr_t>(*reinterpret_cast<const int32_t*>(cStart + 1)));
     DWORD64 imageBase = 0;
     const auto* pEntry = RtlLookupFunctionEntry(cStart, &imageBase, nullptr);
     const auto cRange = pEntry ? LockOrderAttribution::PassThroughRange(cStart, imageBase, pEntry->BeginAddress, pEntry->EndAddress)
@@ -715,9 +724,8 @@ void IgnoreFrames(const void* apFunction) noexcept
 }
 
 FrameStretch::FrameStretch(uint8_t aStretch) noexcept
-    : m_previous(t_stretch)
+    : m_stretch(t_stretch, aStretch)
 {
-    t_stretch = aStretch;
     if (s_stretchOverlap.Enter(aStretch))
         spdlog::critical("LockOrder: main loop tasks and our update ran at once: no order is kept apart by the frame from now on");
 }
@@ -725,7 +733,6 @@ FrameStretch::FrameStretch(uint8_t aStretch) noexcept
 FrameStretch::~FrameStretch() noexcept
 {
     s_stretchOverlap.Leave(t_stretch);
-    t_stretch = m_previous;
 }
 
 std::vector<std::string> GetOverlaps() noexcept

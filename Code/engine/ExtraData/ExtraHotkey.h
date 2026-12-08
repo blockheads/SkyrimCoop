@@ -5,7 +5,7 @@
 // A favorited stack: its number key, -1 for none, 0-7 (CommonLibSSE-NG ExtraHotkey; read in IDA, 11664).
 struct ExtraHotkey : BSExtraData
 {
-    inline static constexpr auto eExtraData = ExtraDataType::Hotkey;
+    static constexpr auto eExtraData = ExtraDataType::Hotkey;
 
     int8_t hotkey{-1};
 };

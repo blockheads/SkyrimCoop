@@ -1,5 +1,6 @@
 #include <Camera/VATS.h>
 #include <VersionDb.h>
+#include <Functions/Interface.h>
 
 VATS* VATS::Get() noexcept
 {
@@ -9,7 +10,6 @@ VATS* VATS::Get() noexcept
 
 void VATS::End() noexcept
 {
-    using TSetMode = void(VATS*, Mode);
-    POINTER_SKYRIMSE(TSetMode, s_setMode, 44282);
+    ENGINE_FUNCTION(s_setMode, 44282);
     s_setMode.Get()(this, kNone);
 }

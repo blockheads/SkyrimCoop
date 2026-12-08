@@ -76,11 +76,24 @@
 #include <scripts/SystemQuestLearnedEvent.h>
 #include <core/ScriptValues.h>
 #include <array>
+#include <charconv>
 #include <ranges>
 #include <cstdio>
 #include <core/World.h>
 
 using namespace PartyRules;
+
+namespace
+{
+// A frame countdown: steps a running one, true on the frame it reaches 0.
+template <class T> bool CountsOut(T& aFrames)
+{
+    if (aFrames == 0)
+        return false;
+    --aFrames;
+    return aFrames == 0;
+}
+} // namespace
 
 void FakeEngine::Frame()
 {
@@ -133,26 +146,25 @@ void FakeEngine::Frame()
             ++it;
     // A draw 37279 took ends at its own weaponDraw (42824) or weaponSheathe (37169); a copy on its stream drops it.
     for (auto& [cId, actor] : Actors)
-        if (actor.WeaponEventIn && --actor.WeaponEventIn == 0 && !(actor.Copy && World::Get().GetGraphStreams().OnStream(cId)))
-            if (IsAnimating(actor.Weapon))
-                actor.Weapon = actor.Weapon == WeaponState::Drawing ? WeaponState::Drawn : WeaponState::Sheathed;
+        if (CountsOut(actor.WeaponEventIn) && !(actor.Copy && World::Get().GetGraphStreams().OnStream(cId)) && IsAnimating(actor.Weapon))
+            actor.Weapon = actor.Weapon == WeaponState::Drawing ? WeaponState::Drawn : WeaponState::Sheathed;
     // A pair's clip runs on its own: its blow lands at HitFrame, a transition can hold off pairedStop until then.
     for (auto& [cId, actor] : Actors)
-        if (actor.PairBlowIn && --actor.PairBlowIn == 0 && Actors.contains(actor.PairVictim))
+        if (CountsOut(actor.PairBlowIn) && Actors.contains(actor.PairVictim))
         {
             Strikes(cId, actor.PairVictim, 1000.f);
             actor.KillMoveEndIn = PairEndFrames ? PairEndFrames : 4 * PairBlowFrames; // its clip's KillMoveEnd, well after its blow
         }
     // Its clip's frames: a graph not stepping (41466's gate, a held pose) never reaches KillMoveEnd (kill-moves.md).
     for (auto& [cId, actor] : Actors)
-        if (actor.KillMoveEndIn && actor.GraphUpdating && !PoseHeld(cId) && --actor.KillMoveEndIn == 0)
+        if (actor.KillMoveEndIn && actor.GraphUpdating && !PoseHeld(cId) && CountsOut(actor.KillMoveEndIn))
         {
             actor.InKillMove = actor.InPairClip = actor.InPair = false;
             actor.Killer = 0;
         }
     std::vector<uint32_t> killed;
     for (auto& [cId, actor] : Actors)
-        if (actor.KillActorIn && --actor.KillActorIn == 0 && actor.InKillMove && !actor.Dead)
+        if (CountsOut(actor.KillActorIn) && actor.InKillMove && !actor.Dead)
             killed.push_back(cId);
     for (const uint32_t cId : killed)
         ClipKillActor(cId);
@@ -179,10 +191,14 @@ void FakeEngine::Frame()
             actor.AnimationStepMs = cFrameMs;
             actor.InterpCountdownMs = 0.0;
         }
-        else if ((actor.InterpCountdownMs -= cFrameMs) <= 0.0)
+        else
         {
-            actor.AnimationStepMs = FarOwnerChunkMs;
-            actor.InterpCountdownMs += FarOwnerChunkMs;
+            actor.InterpCountdownMs -= cFrameMs;
+            if (actor.InterpCountdownMs <= 0.0)
+            {
+                actor.AnimationStepMs = FarOwnerChunkMs;
+                actor.InterpCountdownMs += FarOwnerChunkMs;
+            }
         }
         if (actor.AnimationStepMs <= 0.0 && !actor.Graph.OutputsCleared)
             actor.Graph.Updated = false; // no step this frame: no generate pass either
@@ -233,7 +249,7 @@ void FakeEngine::Frame()
                 if (actor.AnimationStepMs > 0.0 && actor.GraphUpdating)
                     UpdateGraph(cId, actor);
                 // Its exit clip's own event (42835): standing, off its mount.
-                if (actor.ExitIn && !--actor.ExitIn)
+                if (CountsOut(actor.ExitIn))
                 {
                     actor.State1 &= ~(0xFu << kSitShift);
                     EndRide(cId);
@@ -345,7 +361,7 @@ void FakeEngine::Frame()
                 DriveCopyRagdoll(cId, m_pendingRagdolls.Take(cId));
             continue;
         }
-        if (actor.KnockIn && !--actor.KnockIn)
+        if (CountsOut(actor.KnockIn))
             actor.KnockedDown = true;
         // After its own physics (CopyRagdollPhysics steers after 58291): lying or getting up, never standing.
         const auto cDrives = m_pendingRagdolls.Take(cId);
@@ -405,7 +421,7 @@ void FakeEngine::Frame()
     }
     if (auto& player = Actors.at(kPlayer); player.Dead)
     {
-        if (player.DyingFrames && !--player.DyingFrames)
+        if (CountsOut(player.DyingFrames))
             World::Get().GetRunner().Trigger(ActorDeathChangeEvent{kPlayer});
         if (++player.DeadFrames >= kDeathReloadFrames && !DeathReloadHeld)
             Reloaded = true;
@@ -424,7 +440,7 @@ void FakeEngine::Queue(LocalCall aCall, uint32_t aCause, std::function<void(Loca
 
 void FakeEngine::RunQueued()
 {
-    auto queued = std::exchange(m_queued, {});
+    const auto queued = std::exchange(m_queued, {});
     for (const auto& [cCall, cCause, cOnReturn] : queued)
     {
         const auto* cpSelf = std::get_if<LocalForm>(&cCall.Self);
@@ -1289,8 +1305,12 @@ namespace
 // The race a player's appearance data holds (PlayerSwitchesRace writes "race <id>"), 0 for none.
 uint32_t RaceInLooks(const std::string& acAppearance)
 {
+    constexpr std::string_view cPrefix = "race ";
+    if (!acAppearance.starts_with(cPrefix))
+        return 0;
     uint32_t race = 0;
-    return std::sscanf(acAppearance.c_str(), "race %X", &race) == 1 ? race : 0;
+    const auto cResult = std::from_chars(acAppearance.data() + cPrefix.size(), acAppearance.data() + acAppearance.size(), race, 16);
+    return cResult.ec == std::errc{} ? race : 0;
 }
 } // namespace
 

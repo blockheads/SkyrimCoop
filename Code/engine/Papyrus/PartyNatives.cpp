@@ -28,6 +28,8 @@
 #include <shared_mutex>
 #include <utility>
 #include <HookSwitch.h>
+#include <Functions/AI.h>
+#include <Functions/Misc.h>
 
 namespace PartyNatives
 {
@@ -70,7 +72,7 @@ bool IsGetPlayer(BSScript::IFunction* apFunction) noexcept
 thread_local ControlsCall* t_pCall = nullptr;
 
 // ControlMap::ToggleControls (68545, CommonLibSSE-NG `ToggleControls(UEFlag, bool a_enable, bool a_storeState)`).
-Hooks::Trampoline<void(BSInputEnableManager*, uint32_t aFlags, bool aEnable, bool aStoreState)> RealToggleControls;
+Hooks::TrampolineOf<68545> RealToggleControls;
 
 // aHolder takes the controls, or gives them back: what changes then is what no other holder still has.
 uint32_t Hold(uint32_t aHolder, uint32_t aFlags, bool aEnable) noexcept
@@ -104,7 +106,7 @@ std::set<uint32_t> s_originals;
 PartyRules::LatentCopies s_copies;
 
 // VirtualMachine::ReturnFromLatent (104807, CommonLibSSE-NG): a stack waiting on a latent call goes on with its result.
-Hooks::Trampoline<void(BSScript::IVirtualMachine*, uint32_t aStackId, const BSScript::Variable& acValue)> RealReturnFromLatent;
+Hooks::TrampolineOf<104807> RealReturnFromLatent;
 
 // An original's result goes to its copies' games (CallEndedEvent); a copy its player answered here is forgotten.
 void HookReturnFromLatent(BSScript::IVirtualMachine* apThis, uint32_t aStackId, const BSScript::Variable& acValue)
@@ -134,7 +136,7 @@ void EndWaiting(uint32_t aStack, const LocalValue& acResult) noexcept
     pVm->ReturnFromLatent(aStack, result);
 }
 
-Hooks::Initializer s_hooks([]() {
+Hooks::Initializer s_hooks([] {
     const HookGate cGate(__FILE__);
     HOOK_ID(68545, RealToggleControls, HookToggleControls);
     HOOK_ID(104807, RealReturnFromLatent, HookReturnFromLatent);
@@ -171,15 +173,17 @@ bool InSession() noexcept
     return s_inSession.load(std::memory_order_relaxed);
 }
 
-// The values a frame holds: its self, then its function's arguments.
-template <class TVisit> void EachValue(BSScript::StackFrame& aFrame, TVisit&& aVisit) noexcept
+namespace
 {
-    aVisit(aFrame.self);
+// The values a frame holds: its self, then its function's arguments.
+template <class TVisit> void EachValue(BSScript::StackFrame& aFrame, const TVisit& acVisit) noexcept
+{
+    acVisit(aFrame.self);
     const uint32_t cCount = aFrame.pFunction ? aFrame.pFunction->GetParamCount() : 0;
     const uint32_t cPage = cCount ? aFrame.GetPageForFrame() : 0;
     for (uint32_t i = 0; i < cCount; ++i)
         if (const BSScript::Variable* pValue = aFrame.GetStackFrameVariable(i, cPage))
-            aVisit(*pValue);
+            acVisit(*pValue);
 }
 
 bool IsPlayer(uint32_t aFormId) noexcept
@@ -195,7 +199,7 @@ struct Asker
     BGSLocation* pLocation = nullptr;
 };
 
-Asker AskerOf(BSScript::Stack& aStack) noexcept
+Asker AskerOf(const BSScript::Stack& aStack) noexcept
 {
     Asker asker;
     const auto cNote = [&asker](const BSScript::Variable& acValue, bool aReferences) {
@@ -243,6 +247,7 @@ std::vector<PartyRules::Asked> PlayersAsked(const Asker& acAsker) noexcept
     }
     return asked;
 }
+} // namespace
 
 PartyRules::CallFacts Scope::FactsOf(BSScript::IFunction* apFunction, const BSScript::Stack& acStack) const noexcept
 {
@@ -329,7 +334,7 @@ Scope::Scope(BSScript::IFunction* apFunction, BSScript::Stack* apStack, BSScript
     if (cFacts.Reach.Kind == NativeReach::Call::kControls)
     {
         m_controls = ControlsCall{PartyRules::HolderOf(aCause)};
-        m_pOuter = std::exchange(t_pCall, &*m_controls);
+        m_call.emplace(t_pCall, &*m_controls);
     }
     // A progression on this player, or a system quest's instance at work: this player's record changed.
     m_progressed = cFacts.Reach.Kind == NativeReach::Call::kProgress || cFacts.InSystemQuest;
@@ -412,7 +417,7 @@ Scope::~Scope() noexcept
         World::Post(PlayerProgressEvent{});
     if (m_controls)
     {
-        t_pCall = m_pOuter;
+        m_call.reset();
         if (m_event && PartyRules::ShareOf(NativeReach::Call::kControls, m_cause, m_story, m_controls->Asked) != Share::kParty)
         {
             spdlog::debug("PartyNatives: {}.{} leaves movement ({:X}): this game's only", m_event->Call.Class, m_event->Call.Function, m_controls->Asked);

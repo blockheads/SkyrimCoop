@@ -13,11 +13,11 @@ struct TESRegion : TESForm
     // Its own weather after Sky's changed: aShown when its list holds it, else a roll of its list (16448).
     void SetCurrentWeather(TESWeather* apShown) noexcept;
 
-    void* pDataList;            // 20
-    void* pPointLists;          // 28
-    void* pWorldSpace;          // 30
-    TESWeather* pCurrentWeather; // 38
-    uint8_t unk40[0x50 - 0x40];
+    void* pDataList{};            // 20
+    void* pPointLists{};          // 28
+    void* pWorldSpace{};          // 30
+    TESWeather* pCurrentWeather{}; // 38
+    uint8_t unk40[0x50 - 0x40]{};
 };
 
 static_assert(offsetof(TESRegion, pCurrentWeather) == 0x38);
@@ -39,29 +39,26 @@ struct Sky
 
     virtual ~Sky();
 
-    void SetWeather(TESWeather* apWeather) noexcept;
     // The engine's fade into it (26241); aOverride: a forced weather the regions do not change.
     void FadeTo(TESWeather* apWeather, bool aOverride) noexcept;
-    void ForceWeather(TESWeather* apWeather) noexcept;
     void ReleaseWeatherOverride() noexcept;
-    void ResetWeather() noexcept;
 
-    TESWeather* GetWeather() const noexcept;
+    [[nodiscard]] TESWeather* GetWeather() const noexcept;
     // The region whose list Sky::UpdateWeather (26231) rolls: an interior's sky region, else the player's.
     [[nodiscard]] static TESRegion* PlayerWeatherRegion() noexcept;
 
-    uint8_t unk8[0x40 - 0x8];
-    TESClimate* pClimate;          // 40
-    TESWeather* pCurrentWeather;   // 48
-    TESWeather* pLastWeather;      // 50 the one fading out
-    TESWeather* pDefaultWeather;   // 58
-    TESWeather* pOverrideWeather;  // 60 a script's or the console's
-    TESRegion* pRegion;            // 68 the region the last roll used
-    uint8_t unk70[0x1B0 - 0x70];
-    float currentGameHour;         // 1B0
-    float lastWeatherUpdate;       // 1B4
-    float currentWeatherPct;       // 1B8 the fade's progress
-    uint8_t unk1BC[0x2C8 - 0x1BC];
+    uint8_t unk8[0x40 - 0x8]{};
+    TESClimate* pClimate{};          // 40
+    TESWeather* pCurrentWeather{};   // 48
+    TESWeather* pLastWeather{};      // 50 the one fading out
+    TESWeather* pDefaultWeather{};   // 58
+    TESWeather* pOverrideWeather{};  // 60 a script's or the console's
+    TESRegion* pRegion{};            // 68 the region the last roll used
+    uint8_t unk70[0x1B0 - 0x70]{};
+    float currentGameHour{};         // 1B0
+    float lastWeatherUpdate{};       // 1B4
+    float currentWeatherPct{};       // 1B8 the fade's progress
+    uint8_t unk1BC[0x2C8 - 0x1BC]{};
 };
 
 inline bool Sky::s_shouldUpdateWeather = true;

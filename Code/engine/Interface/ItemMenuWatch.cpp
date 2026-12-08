@@ -12,6 +12,7 @@
 
 #include <atomic>
 #include <thread>
+#include <Functions/Interface.h>
 
 namespace ItemMenuWatch
 {
@@ -110,20 +111,20 @@ uint32_t Note(const TESObjectREFR* apHolder) noexcept
 void ForgetStockLists(const TESObjectREFR* apHolder) noexcept
 {
     const auto* pManager = ModManager::Get();
-    auto* pStock = pManager ? pManager->merchantInventory : nullptr;
-    auto* pChanges = apHolder->GetContainerChanges();
+    const auto* pStock = pManager ? pManager->merchantInventory : nullptr;
+    const auto* pChanges = apHolder->GetContainerChanges();
     if (!pStock || !pStock->entries || !pChanges || !pChanges->entries)
         return;
     std::vector<const ExtraDataList*> held;
-    for (auto* pEntry : *pChanges->entries)
+    for (const auto* pEntry : *pChanges->entries)
         if (pEntry && pEntry->dataList)
-            for (auto* pList : *pEntry->dataList)
+            for (const auto* pList : *pEntry->dataList)
                 if (pList)
                     held.push_back(pList);
     if (held.empty())
         return;
     size_t taken = 0;
-    for (auto* pEntry : *pStock->entries)
+    for (const auto* pEntry : *pStock->entries)
         if (pEntry && pEntry->dataList)
             taken += UnlinkIf(*pEntry->dataList, [&](const ExtraDataList* apList) { return std::ranges::find(held, apList) != held.end(); },
                               [](auto* apNode) { Memory::Free(apNode); });
@@ -158,8 +159,7 @@ void RebuildNoted() noexcept
         // No items named: the rebuild reads the whole list, not only those (51144 -> 51146, 50958 -> 50960).
         *pChanged = 0;
         // The player as owner: every item menu's kInventoryUpdate takes it (403520; 51126, 50945, 51848).
-        using TUpdate = void(ItemList*, TESObjectREFR*);
-        POINTER_SKYRIMSE(TUpdate, s_update, 51031);
+        ENGINE_FUNCTION(s_update, 51031);
         s_update.Get()(pList, pPlayer);
     }
 }

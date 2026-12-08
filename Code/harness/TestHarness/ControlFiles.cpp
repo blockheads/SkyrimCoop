@@ -35,7 +35,7 @@ void ControlFiles::PollBootCommand()
     // Hot reloaded into a running game: the boot command ran in an earlier load.
     if (entt::locator<World>::has_value())
     {
-        auto& player = World::Get().GetPlayerBridge();
+        const auto& player = World::Get().GetPlayerBridge();
         if (player.IsPlayerLoaded() && player.GetPlayerParentCellId() != 0)
         {
             spdlog::info("Boot command skipped: already in the world");

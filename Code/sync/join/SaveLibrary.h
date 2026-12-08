@@ -23,6 +23,7 @@ struct SaveLibrary
 
     explicit SaveLibrary(IJoinBridge& aBridge) noexcept;
 
+    ~SaveLibrary() noexcept = default;
     NO_COPY_MOVE(SaveLibrary);
 
     // Keeps the image (the newest kKept stay); its id.
