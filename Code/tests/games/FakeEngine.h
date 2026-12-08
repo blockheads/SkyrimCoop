@@ -879,7 +879,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         bool GraphUpdating = true; // KillImpl clears kShouldAnimGraphUpdate; resurrection leaves it stopped.
         bool KillHeld = false;    // a scripted deferred kill (38616): every copy's (UpdateCopyAI), and it outlives the
                                   // copy (no engine path ends one, 38618's callers); held, a kill is only counted (37896)
-        bool KillCounted = false; // a kill held back (MiddleHigh +0x2F8 above 1); our release drops it (Actor::HoldKill)
+        bool KillCounted = false; // a kill held back (MiddleHigh +0x2F8 above 1): run or dropped as the hold ends (40036)
         bool KillQueued = false;  // QueueKill 37316's task waiting (MiddleHigh +0x331): run at the next frame's start
         uint32_t Commander = 0; // a summon's caster (MiddleProcess 0x218); this game's player's: Actor::IsPlayerSummon
         bool Teammate = false;  // a follower of the player (flags1 kPlayerTeammate): off a player's eye (41408)
@@ -2225,7 +2225,13 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     void KillActor(uint32_t aFormId) noexcept;
     void RespawnActor(uint32_t aFormId) noexcept;
     void ResurrectActor(uint32_t aFormId) noexcept;
-    void KillActor(const CopyActor& acCopy) noexcept override { KillActor(acCopy.FormId()); }
+    void KillActor(const CopyActor& acCopy) noexcept override
+    {
+        CreditCopyKiller(acCopy.FormId());
+        KillActor(acCopy.FormId());
+    }
+    // Actor::CopyKiller: a copy's death credits its recorded killer (+0x108), none for a player's copy.
+    void CreditCopyKiller(uint32_t aFormId) noexcept;
     void RespawnActor(const CopyActor& acCopy) noexcept override { RespawnActor(acCopy.FormId()); }
     void ResurrectActor(const CopyActor& acCopy) noexcept override { ResurrectActor(acCopy.FormId()); }
     void ReanimateActor(const CopyActor& acCopy) noexcept override;
@@ -2462,8 +2468,12 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     void SetActionValue(uint32_t aFormId, int32_t aNoise) noexcept;
     void CopyEnterKillMove(const CopyActor& acCopy, uint32_t aKillerFormId) noexcept override;
     void CopyLeaveKillMove(const CopyActor& acCopy) noexcept override;
-    void ActorHoldKill(const OwnedActor& acOwn, bool aHold) noexcept override;
-    void KillActorBy(const OwnedActor& acOwn, uint32_t aKillerFormId) noexcept override;
+    void CopyFollowKiller(const CopyActor& acCopy, uint32_t aKillerFormId) noexcept override
+    {
+        if (const auto it = Actors.find(acCopy.FormId()); it != Actors.end())
+            it->second.Killer = aKillerFormId;
+    }
+    void ActorEndCopyKillHold(const OwnedActor& acOwn, bool aRunCounted) noexcept override;
     void ActorYieldPair(const OwnedActor& acOwn, uint32_t aCopyFormId) noexcept override;
     void YieldPairOf(uint32_t aOwnFormId, uint32_t aCopyFormId) noexcept; // the engine's own end of a pair
     bool ActorPerformPlainly(const OwnedActor& acActor, uint32_t aActionId) noexcept override;
@@ -2471,11 +2481,6 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     {
         const auto it = Actors.find(aFormId);
         return it != Actors.end() && !it->second.Dead && it->second.ProcessMe && it->second.Commander != kPlayer;
-    }
-    [[nodiscard]] bool ActorKillCounted(uint32_t aFormId) const noexcept override
-    {
-        const auto it = Actors.find(aFormId);
-        return it != Actors.end() && it->second.KillCounted;
     }
     [[nodiscard]] bool ActorKillQueued(uint32_t aFormId) const noexcept override
     {

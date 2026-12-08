@@ -1200,10 +1200,11 @@ void Actor::Kill() noexcept
     if (pExtension->IsLocalPlayer())
         return;
 
+    Actor* pKiller = CopyKiller();
     EndDeferredKill();
 
     // TODO: these args are kind of bogus of course
-    KillImpl(nullptr, 100.f, true, true);
+    KillImpl(pKiller, 100.f, true, true);
 
     // Papyrus kill will not go through if it is queued by a kill move
     /*
@@ -1212,39 +1213,26 @@ void Actor::Kill() noexcept
     */
 }
 
-void Actor::HoldKill(bool aHold) noexcept
+void Actor::EndCopyKillHold(bool aRunCounted) noexcept
 {
-    GetExtension()->KillHeld.store(aHold, std::memory_order_relaxed);
-    if (aHold)
-    {
-        StartDeferredKill();
-        return;
-    }
-    // A death is its owner's word: a kill counted meanwhile is not queued for the player (40036).
-    if (auto* pMiddle = currentProcess ? currentProcess->middleProcess : nullptr; pMiddle && pMiddle->deferredKill > 1)
+    // Dropped: a death is its owner's word, so a kill counted meanwhile is not queued for the player (40036).
+    if (auto* pMiddle = currentProcess ? currentProcess->middleProcess : nullptr; !aRunCounted && pMiddle && pMiddle->deferredKill > 1)
         pMiddle->deferredKill = 1;
     EndDeferredKill();
 }
 
-bool Actor::KillCounted() const noexcept
+Actor* Actor::CopyKiller() const noexcept
 {
-    const auto* pMiddle = currentProcess ? currentProcess->middleProcess : nullptr;
-    return pMiddle && pMiddle->deferredKill > 1;
+    // Read before EndDeferredKill, whose queued kill (40036) writes g_thePlayer there.
+    if (GetExtension()->IsOtherPlayer())
+        return nullptr;
+    return Cast<Actor>(TESObjectREFR::GetByHandle(killerHandle));
 }
 
 bool Actor::KillQueued() const noexcept
 {
     const auto* pMiddle = currentProcess ? currentProcess->middleProcess : nullptr;
     return pMiddle && pMiddle->killQueued;
-}
-
-void Actor::KillBy(Actor* apKiller) noexcept
-{
-    if (GetExtension()->IsLocalPlayer())
-        return;
-    GetExtension()->PoseHeldUntil.store(0, std::memory_order_relaxed);
-    HoldKill(false);
-    KillImpl(apKiller, 100.f, true, false);
 }
 
 bool Actor::PerformPlainly(BGSAction* apAction) noexcept
@@ -1271,10 +1259,11 @@ bool Actor::KillWithDeathAction(const ActionEvent& acAction) noexcept
     const bool cRagdoll = SameName(acAction.EventName, "RagdollInstant");
     const auto cAttempt = pExtension->LatestAnimation.BeginAttempt();
     pExtension->PoseHeldUntil.store(0, std::memory_order_relaxed);
+    Actor* pKiller = CopyKiller();
     EndDeferredKill();
     {
         const ScopedSet cScope(g_forceAnimation, true);
-        KillImpl(nullptr, 100.f, true, cRagdoll);
+        KillImpl(pKiller, 100.f, true, cRagdoll);
     }
     World::Post(DeathActionReplayedEvent{formID, acAction.Tick});
     return pExtension->LatestAnimation.FinishAttempt(acAction.ActionId, cAttempt);
@@ -1286,8 +1275,9 @@ void Actor::KillBesideGraph(const ActionEvent& acAction) noexcept
     if (pExtension->IsLocalPlayer())
         return;
     pExtension->PoseHeldUntil.store(0, std::memory_order_relaxed);
+    Actor* pKiller = CopyKiller();
     EndDeferredKill();
-    KillImpl(nullptr, 100.f, true, SameName(acAction.EventName, "RagdollInstant"));
+    KillImpl(pKiller, 100.f, true, SameName(acAction.EventName, "RagdollInstant"));
     World::Post(DeathActionReplayedEvent{formID, acAction.Tick});
 }
 

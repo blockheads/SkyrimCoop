@@ -340,14 +340,10 @@ struct Actor : TESObjectREFR
     // The engine keeps the actor alive whatever its health until EndDeferredKill (papyrus StartDeferredKill).
     void StartDeferredKill() noexcept;
     void EndDeferredKill() noexcept;
-    // Taken by this game for a claimed kill move: the copy's scripted deferred kill kept (its clip's KillActor only counts,
-    // 37896), its pose held from there; or released: the hold ended, its counted kills dropped (40036 would queue one).
-    void HoldKill(bool aHold) noexcept;
-    // A kill counted under the deferred kill (DeferKill 38617: KillActor 42838 or KillMoveEnd 38614's QueueKill).
-    [[nodiscard]] bool KillCounted() const noexcept;
+    // Ours now: the copy's scripted deferred kill ends (40036). Kills it counted run, credited to g_thePlayer, or are
+    // dropped (!aRunCounted).
+    void EndCopyKillHold(bool aRunCounted) noexcept;
     [[nodiscard]] bool KillQueued() const noexcept; // QueueKill 37316's task has not run yet (MiddleHigh +0x331)
-    // Dies now, credited to apKiller: the hold ended, then KillImpl.
-    void KillBy(Actor* apKiller) noexcept;
     // The action again with no target and no events, as PlayerControls' second try (42350) after a refused pair:
     // the idle tree picks a plain swing.
     bool PerformPlainly(BGSAction* apAction) noexcept;
@@ -369,6 +365,9 @@ struct Actor : TESObjectREFR
     void KillBesideGraph(const ActionEvent& acAction) noexcept;
     // A copy's kill as its owner's went: KillImpl performs the owner's death action (true if taken).
     bool KillWithDeathAction(const ActionEvent& acAction) noexcept;
+    // A copy's death credits the killer its own kill move or clip recorded (+0x108: 38613, 37316), as 38614 does; none
+    // for a player's copy.
+    [[nodiscard]] Actor* CopyKiller() const noexcept;
     void Respawn() noexcept;
     // A copy's half of Character::FinishReanimate (38820), which needs a reanimator a copy lacks: life state 4 by
     // Actor::SetReanimated (37490), the get-up flag cleared. docs/re/systems/reanimate.md

@@ -29,7 +29,6 @@ struct FakeAnimationBody final : IAnimationBody
     AnimationReplayStep& Step(const CopyActor& acCopy) noexcept override { return Engine.Actors.at(acCopy.FormId()).Replay; }
     uint8_t& PairStops(const CopyActor& acCopy) noexcept override { return Engine.Actors.at(acCopy.FormId()).PairStops; }
     [[nodiscard]] uint32_t ClashPartner(uint32_t aFormId) const noexcept override { return Engine.Actors.at(aFormId).ClashPartner; }
-    [[nodiscard]] uint64_t PoseHeldUntil(uint32_t aFormId) const noexcept override { return Engine.Actors.at(aFormId).PoseHeldUntil; }
 
     void DriveGraph(const CopyActor&) noexcept override {}
     void SetState(const CopyActor& acCopy, State aState) noexcept override

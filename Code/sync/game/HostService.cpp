@@ -172,7 +172,7 @@ void HostService::MakeAuthority() noexcept
     m_pAggro = std::make_unique<HostAggro>(m_world, m_dispatcher, m_world.ctx().at<IActorBridge&>(),
         [this](const auto& acState) { m_pEngine->SetPartyThreats(acState); });
     m_pTraps = std::make_unique<HostTraps>(m_world, m_dispatcher);
-    m_pTakeBacks = std::make_unique<HostTakeBacks>(m_world, m_dispatcher, m_world.ctx().at<IActorBridge&>(), [this](uint32_t aId) {
+    m_pTakeBacks = std::make_unique<HostTakeBacks>(m_world, m_dispatcher, [this](uint32_t aId) {
         if (m_pAuthority)
             m_pAuthority->ActorTaken(aId);
     });

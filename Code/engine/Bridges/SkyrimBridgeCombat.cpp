@@ -112,30 +112,25 @@ void SkyrimBridge::CopyLeaveKillMove(const CopyActor& acCopy) noexcept
     pActor->EndKillMove();
 }
 
-void SkyrimBridge::ActorHoldKill(const OwnedActor& acOwn, bool aHold) noexcept
+void SkyrimBridge::CopyFollowKiller(const CopyActor& acCopy, uint32_t aKillerFormId) noexcept
 {
-    Breadcrumbs::Record("ActorHoldKill", acOwn.FormId(), static_cast<uint32_t>(aHold));
-    if (Actor* pActor = GetActor(acOwn.FormId()))
-        pActor->HoldKill(aHold);
+    Actor* pActor = GetActor(acCopy.FormId());
+    const Actor* pKiller = GetActor(aKillerFormId);
+    if (pActor && pKiller)
+        pActor->killerHandle = pKiller->GetHandle().handle.iBits;
 }
 
-bool SkyrimBridge::ActorKillCounted(uint32_t aFormId) const noexcept
+void SkyrimBridge::ActorEndCopyKillHold(const OwnedActor& acOwn, bool aRunCounted) noexcept
 {
-    const Actor* pActor = GetActor(aFormId);
-    return pActor && pActor->KillCounted();
+    Breadcrumbs::Record("ActorEndCopyKillHold", acOwn.FormId(), static_cast<uint32_t>(aRunCounted));
+    if (Actor* pActor = GetActor(acOwn.FormId()))
+        pActor->EndCopyKillHold(aRunCounted);
 }
 
 bool SkyrimBridge::ActorKillQueued(uint32_t aFormId) const noexcept
 {
     const Actor* pActor = GetActor(aFormId);
     return pActor && pActor->KillQueued();
-}
-
-void SkyrimBridge::KillActorBy(const OwnedActor& acOwn, uint32_t aKillerFormId) noexcept
-{
-    Breadcrumbs::Record("KillActorBy", acOwn.FormId(), aKillerFormId);
-    if (Actor* pActor = GetActor(acOwn.FormId()))
-        pActor->KillBy(aKillerFormId ? GetActor(aKillerFormId) : nullptr);
 }
 
 void SkyrimBridge::ActorYieldPair(const OwnedActor& acOwn, uint32_t aCopyFormId) noexcept

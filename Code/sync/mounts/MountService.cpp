@@ -188,7 +188,7 @@ void MountService::OnMountEvent(const MountEvent& acEvent) noexcept
         return cRide->second.Claim.AskAgain();
     // A ride is a claim on its horse (HostRides' rule): granted, it is ours to simulate (ClaimService). None: no
     // session, or this ride's get-on posted again.
-    auto lease = m_world.ctx().at<ClaimService>().Borrow(Payloads::Claim::kRide, *cRider, m_world.GetTick(), {{*cMountId, true, false}});
+    auto lease = m_world.ctx().at<ClaimService>().Borrow(Payloads::Claim::kRide, *cRider, m_world.GetTick(), {{*cMountId, true}});
     if (lease.GetState() == Lease::State::kEnded)
         return;
     m_rides[*cRiderId] = {std::move(lease), *cMountId};

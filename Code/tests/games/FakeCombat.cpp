@@ -119,28 +119,24 @@ void FakeEngine::RunNativeCombat() noexcept
     }
 }
 
-void FakeEngine::ActorHoldKill(const OwnedActor& acOwn, bool aHold) noexcept
+void FakeEngine::ActorEndCopyKillHold(const OwnedActor& acOwn, bool aRunCounted) noexcept
 {
     const auto it = Actors.find(acOwn.FormId());
     if (it == Actors.end())
         return;
-    it->second.KillHeld = aHold;
-    // Released: the counted kill dropped first, so 40036 queues none (Actor::HoldKill).
-    if (!aHold)
-        it->second.KillCounted = false;
+    it->second.KillHeld = false;
+    // 40036: a counted kill is queued for g_thePlayer (37316 records it), unless dropped first (Actor::EndCopyKillHold).
+    if (std::exchange(it->second.KillCounted, false) && aRunCounted)
+    {
+        it->second.Killer = kPlayer;
+        it->second.KillQueued = true;
+    }
 }
 
-void FakeEngine::KillActorBy(const OwnedActor& acOwn, uint32_t aKillerFormId) noexcept
+void FakeEngine::CreditCopyKiller(uint32_t aFormId) noexcept
 {
-    const uint32_t cFormId = acOwn.FormId();
-    const auto it = Actors.find(cFormId);
-    if (it == Actors.end() || it->second.Dead)
-        return;
-    it->second.KillHeld = it->second.KillCounted = false;
-    it->second.PoseHeldUntil = 0;
-    it->second.KilledBy = aKillerFormId;
-    it->second.Values.ActorValuesList[kHealth] = 0.f;
-    CheckHealth(cFormId, it->second);
+    if (auto it = Actors.find(aFormId); it != Actors.end() && !it->second.Dead && !IsOtherPlayer(aFormId))
+        it->second.KilledBy = it->second.Killer;
 }
 
 void FakeEngine::ActorYieldPair(const OwnedActor& acOwn, uint32_t aCopyFormId) noexcept

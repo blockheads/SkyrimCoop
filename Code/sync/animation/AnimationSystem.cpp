@@ -94,21 +94,14 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
     // On its owner's graph input stream (graph-input-stream.md): its graph's inputs are the stream's, so its actions
     // are bookkeeping only. Its death too: the kill beside the graph is done here, its death's clip is its stream's.
     streams.SetPlayback(aFormId, aTick);
-    // Holding its pose for its owner's death: taken as soon as it is heard (ReplayState::TakeOverdueDeath).
-    const bool cPoseHeld = ReplayState::PoseHeld(aWorld.GetFrameTick(), body.PoseHeldUntil(aFormId), body.IsDead(aFormId));
-    // A stale step still waiting for its clips (ours alone to end) goes with the queue; one in the job plays out first.
     using ReplayStep = AnimationReplayStep;
     auto& step = body.Step(*cCopy);
-    if (uint8_t waiting = ReplayStep::kClips; cPoseHeld && step.Phase.compare_exchange_strong(waiting, ReplayStep::kIdle))
-        aAnimationComponent.StagedUpdates = 0;
-    const bool cStepFree = streams.OnStream(aFormId) || step.Phase.load(std::memory_order_acquire) == ReplayStep::kIdle;
-    bool deathNow = cStepFree && ReplayState::TakeOverdueDeath(actions, cPoseHeld, IsDying);
     const auto cClaimOf = [&](bool aKillMove, uint64_t aActionTick) {
         return aKillMove ? aWorld.GetActionClaims().Of(Utils::GetSessionIdByFormId(aFormId).value_or(0), aActionTick) : ReplayState::ClaimAnswer::kNotNeeded;
     };
     if (streams.OnStream(aFormId))
     {
-        while (!actions.empty() && ReplayState::ActionDue(actions.front().Tick, aTick, deathNow))
+        while (!actions.empty() && actions.front().Tick <= aTick)
         {
             ActionEvent action = actions.front();
             if (IsDying(action) && !body.IsDead(aFormId))
@@ -220,7 +213,7 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
         std::ranges::none_of(actions, [&](const ActionEvent& acAction) { return !acAction.TargetEventName.empty() && acAction.Tick <= aTick; }))
         streams.PairPlayed(aFormId);
 
-    if (actions.empty() || !ReplayState::ActionDue(actions.front().Tick, aTick, deathNow))
+    if (actions.empty() || actions.front().Tick > aTick)
         return;
     // Its graph is not ready: the action stays first.
     if (!body.GraphReady(aFormId))

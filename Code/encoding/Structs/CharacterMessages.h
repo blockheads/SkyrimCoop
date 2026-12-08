@@ -41,10 +41,9 @@ struct ActorName
 struct ClaimMember
 {
     bool operator==(const ClaimMember&) const noexcept = default;
-    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(ActorId, Take, DeathOnGiveBack); }
+    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(ActorId, Take); }
     uint32_t ActorId{};
     bool Take{};
-    bool DeathOnGiveBack{}; // taken: its death waits for its give-back (the copy's deferred kill kept)
 };
 
 struct Claim
@@ -73,19 +72,18 @@ struct Claim
     static constexpr uint64_t kMaxMembers = 16;
 };
 
-// A claimed actor back to the host, with its holder's current placement (a native travel's implicit dismount too).
+// A claimed actor back to the host, with its holder's current placement (a native travel's implicit dismount too). One
+// that died meanwhile died on its holder's game, as any actor a game owns: its death went out as an owner's.
 struct ActorGiveBack
 {
     bool operator==(const ActorGiveBack&) const noexcept = default;
-    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(ActorId, ClaimId, ForId, Whereabouts, Tick, Killed, Taken, Ended); }
+    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(ActorId, ClaimId, Whereabouts, Tick, Taken, Ended); }
     uint32_t ActorId{};
     uint32_t ClaimId{}; // the claim it ends
-    uint32_t ForId{};   // the host's: whom the claim was for, the killer of a killed one
     ActorWhereabouts Whereabouts;
     // The holder's last graph update sent (an exit pair's PairEnd due with it, 32797): the host's game takes the actor
     // once its copy has run that far (ReplayState::TakesOverMount); 0 at once.
     uint64_t Tick{};
-    bool Killed{}; // a kill counted under its hold (DeathOnGiveBack): the host's game kills it
     bool Taken{};  // the host's: a taken member (the host's game takes it back), not a locked one
     bool Ended{};  // the host's: its claim's last member back
 };

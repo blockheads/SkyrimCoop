@@ -46,7 +46,6 @@ struct IAnimationBody
     [[nodiscard]] virtual AnimationReplayStep& Step(const CopyActor& acCopy) noexcept = 0;
     [[nodiscard]] virtual uint8_t& PairStops(const CopyActor& acCopy) noexcept = 0;
     [[nodiscard]] virtual uint32_t ClashPartner(uint32_t aFormId) const noexcept = 0;
-    [[nodiscard]] virtual uint64_t PoseHeldUntil(uint32_t aFormId) const noexcept = 0;
 
     // Acts.
     // Off-screen graphs update only now and then (38054); a copy's is driven every frame.

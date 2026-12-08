@@ -31,7 +31,6 @@ struct AnimationBody final : IAnimationBody
     AnimationReplayStep& Step(const CopyActor& acCopy) noexcept override;
     uint8_t& PairStops(const CopyActor& acCopy) noexcept override;
     [[nodiscard]] uint32_t ClashPartner(uint32_t aFormId) const noexcept override;
-    [[nodiscard]] uint64_t PoseHeldUntil(uint32_t aFormId) const noexcept override;
     void DriveGraph(const CopyActor& acCopy) noexcept override;
     void SetState(const CopyActor& acCopy, State aState) noexcept override;
     void SetLatestAnimation(const CopyActor& acCopy, const ActionEvent& acAction) noexcept override;
