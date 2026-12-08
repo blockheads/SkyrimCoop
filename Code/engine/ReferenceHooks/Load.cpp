@@ -1,6 +1,7 @@
 // TESObjectREFR's load hooks: a reference's 3D loading and its end.
 #include <BSCore/LockOrder.h>
 #include <HookSwitch.h>
+#include <Hooks/Sides.h>
 #include <References.h>
 #include <GuestNpcs.h>
 #include <Functions/References.h>
@@ -18,13 +19,15 @@ namespace
 {
 // TESObjectREFR::Load3D (19727; Actor::Load3D 37177 calls it first): a guest's own NPC gets none until the host
 // spawns its copy, as a disabled reference (GuestNpcs, actor-ai-and-copies.md). Runs on the loader threads too.
-Hooks::TrampolineOf<19727> RealLoad3D;
-NiAVObject* HookLoad3D(TESObjectREFR* apThis, bool aBackground)
+struct Load3D : Hooks::Detour<19727>
 {
-    if (GuestNpcs::Session() && apThis->formType == Actor::Type && static_cast<Actor*>(apThis)->RefuseHeld3D())
-        return nullptr;
-    return RealLoad3D(apThis, aBackground);
-}
+    static NiAVObject* Hook(TESObjectREFR* apThis, bool aBackground)
+    {
+        if (GuestNpcs::Session() && apThis->formType == Actor::Type && static_cast<Actor*>(apThis)->RefuseHeld3D())
+            return nullptr;
+        return Real(apThis, aBackground);
+    }
+};
 
 // A held NPC's 3D job ended: QueuedReference::End (13023) or Finish (13022). Out of line: the hooks pass through.
 __declspec(noinline) static void EndHeldLoad(uint32_t aHandle)
@@ -34,34 +37,38 @@ __declspec(noinline) static void EndHeldLoad(uint32_t aHandle)
             pActor->FinishLoad3D();
 }
 
-Hooks::TrampolineOf<13022> RealFinishLoad3D;
-uint64_t HookFinishLoad3D(QueuedReference* apThis)
+struct FinishLoad3D : Hooks::Detour<13022>
 {
-    const uint32_t cHandle = apThis->refHandle;
-    const uint64_t cResult = RealFinishLoad3D(apThis);
-    EndHeldLoad(cHandle);
-    return cResult;
-}
+    static uint64_t Hook(QueuedReference* apThis)
+    {
+        const uint32_t cHandle = apThis->refHandle;
+        const uint64_t cResult = Real(apThis);
+        EndHeldLoad(cHandle);
+        return cResult;
+    }
+};
 
-Hooks::TrampolineOf<13023> RealEndLoad3D;
-uint64_t HookEndLoad3D(QueuedReference* apThis)
+struct EndLoad3D : Hooks::Detour<13023>
 {
-    const uint32_t cHandle = apThis->refHandle;
-    const uint64_t cResult = RealEndLoad3D(apThis);
-    EndHeldLoad(cHandle);
-    return cResult;
-}
+    static uint64_t Hook(QueuedReference* apThis)
+    {
+        const uint32_t cHandle = apThis->refHandle;
+        const uint64_t cResult = Real(apThis);
+        EndHeldLoad(cHandle);
+        return cResult;
+    }
+};
 
 Hooks::Initializer s_objectReferenceLoadHooks(
     []
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(19727, RealLoad3D, HookLoad3D);
-        HOOK_ID(13022, RealFinishLoad3D, HookFinishLoad3D);
-        HOOK_ID(13023, RealEndLoad3D, HookEndLoad3D);
+        Hooks::Install<Load3D>();
+        Hooks::Install<FinishLoad3D>();
+        Hooks::Install<EndLoad3D>();
         // Every reference's 3D job ends through them: a lock order inside is the engine's (lock-order.md, the Havok
         // world against a reference's extra-data list).
-        LockOrder::IgnoreFrames(reinterpret_cast<const void*>(&HookFinishLoad3D));
-        LockOrder::IgnoreFrames(reinterpret_cast<const void*>(&HookEndLoad3D));
+        LockOrder::IgnoreFrames(Hooks::EntryOf<FinishLoad3D>());
+        LockOrder::IgnoreFrames(Hooks::EntryOf<EndLoad3D>());
     });
 } // namespace

@@ -8,6 +8,7 @@
 #include <NetImmerse/NiNode.h>
 #include <NetImmerse/NiUpdateData.h>
 #include <HookSwitch.h>
+#include <Hooks/Sides.h>
 #include <Functions/Graphics.h>
 #include <Functions/References.h>
 
@@ -41,18 +42,20 @@ void PoseAtEnd(TESObjectREFR& aRef, NiControllerSequence& aTo) noexcept
 }
 
 // TESObjectREFR::PlayAnimation_Impl (14297): void (ref, manager, to, from, snap), CommonLibSSE-NG and IDA.
-Hooks::TrampolineOf<14297> RealPlayAnimation;
-void HookPlayAnimation(TESObjectREFR* apRef, void* apManager, NiControllerSequence* apTo, NiControllerSequence* apFrom, bool aSnap)
+struct PlayAnimation : Hooks::Detour<14297>
 {
-    RealPlayAnimation(apRef, apManager, apTo, apFrom, aSnap);
-    if (aSnap && apRef && apTo)
-        PoseAtEnd(*apRef, *apTo);
-}
+    static void Hook(TESObjectREFR* apRef, void* apManager, NiControllerSequence* apTo, NiControllerSequence* apFrom, bool aSnap)
+    {
+        Real(apRef, apManager, apTo, apFrom, aSnap);
+        if (aSnap && apRef && apTo)
+            PoseAtEnd(*apRef, *apTo);
+    }
+};
 
 Hooks::Initializer s_openPoseHooks(
     []
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(14297, RealPlayAnimation, HookPlayAnimation);
+        Hooks::Install<PlayAnimation>();
     });
 } // namespace

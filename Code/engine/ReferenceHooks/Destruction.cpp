@@ -8,6 +8,7 @@
 
 #include <ExtraData/ExtraObjectHealth.h>
 #include <HookSwitch.h>
+#include <Hooks/Sides.h>
 #include <Functions/References.h>
 
 namespace
@@ -20,32 +21,36 @@ float Health(const TESObjectREFR& acObject) noexcept
 
 // TESObjectREFR::DamageObject (19526, vtable 0x42, `(this, damage, allowDestroyed)`): a swing (38628), a projectile,
 // an explosion, a script's DamageObject; the health goes in ExtraObjectHealth (BGSDestructibleObjectForm 14158).
-Hooks::TrampolineOf<19526> RealDamageObject;
-void HookDamageObject(TESObjectREFR* apThis, float aDamage, bool aAllowDestroyed)
+struct DamageObject : Hooks::Detour<19526>
 {
-    // A copy's swing runs its hit frame here too (38603 -> 38628): its owner's game damages, and sends the row.
-    if (PlayerHands::CopySwings())
-        return;
-    const float cBefore = apThis ? Health(*apThis) : -1.f;
-    RealDamageObject(apThis, aDamage, aAllowDestroyed);
-    if (apThis && !ScopedHostChangeOverride::IsOverriden() && Health(*apThis) != cBefore)
-        World::Post(DestructionEvent{apThis->formID});
-}
+    static void Hook(TESObjectREFR* apThis, float aDamage, bool aAllowDestroyed)
+    {
+        // A copy's swing runs its hit frame here too (38603 -> 38628): its owner's game damages, and sends the row.
+        if (PlayerHands::CopySwings())
+            return;
+        const float cBefore = apThis ? Health(*apThis) : -1.f;
+        Real(apThis, aDamage, aAllowDestroyed);
+        if (apThis && !ScopedHostChangeOverride::IsOverriden() && Health(*apThis) != cBefore)
+            World::Post(DestructionEvent{apThis->formID});
+    }
+};
 
 // TESObjectREFR::ClearDestruction (14181): mends it (a script's ClearDestruction, LumbermillSawScript.Repair, a cell
 // reset) and records no change of its own; recorded as its health's change, so the host's funnel sends the row.
-Hooks::TrampolineOf<14181> RealClearDestruction;
-void HookClearDestruction(TESObjectREFR* apThis)
+struct ClearDestruction : Hooks::Detour<14181>
 {
-    const float cBefore = apThis ? Health(*apThis) : -1.f;
-    RealClearDestruction(apThis);
-    if (apThis && Health(*apThis) != cBefore)
-        apThis->MarkChanged(TESObjectREFR::CHANGE_REFR_EXTRA_GAME_ONLY);
-}
+    static void Hook(TESObjectREFR* apThis)
+    {
+        const float cBefore = apThis ? Health(*apThis) : -1.f;
+        Real(apThis);
+        if (apThis && Health(*apThis) != cBefore)
+            apThis->MarkChanged(TESObjectREFR::CHANGE_REFR_EXTRA_GAME_ONLY);
+    }
+};
 
 Hooks::Initializer s_destructionHooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(19526, RealDamageObject, HookDamageObject);
-    HOOK_ID(14181, RealClearDestruction, HookClearDestruction);
+    Hooks::Install<DamageObject>();
+    Hooks::Install<ClearDestruction>();
 });
 } // namespace
