@@ -11,6 +11,7 @@
 
 #include <atomic>
 #include <HookSwitch.h>
+#include <Hooks/Sides.h>
 #include <Functions/Magic.h>
 
 // The rules' bits are the engine's (EffectSetting's flags).
@@ -62,42 +63,48 @@ void RecordVisuals(const ActiveEffect* apEffect) noexcept
 
 // 34094 (ours: ActiveEffect::StartHitEffects), from ActiveEffect::Update when the effect starts, again too when its
 // conditions hold again: starts the hit visuals, or queues ApplyVisuals (34065) for the main thread.
-Hooks::TrampolineOf<34094> RealStartHitEffects;
-void HookStartHitEffects(ActiveEffect* apEffect)
+struct StartHitEffects : Hooks::Detour<34094>
 {
-    RealStartHitEffects(apEffect);
-    RecordVisuals(apEffect);
-    Raise(apEffect, true);
-}
+    static void Hook(ActiveEffect* apEffect)
+    {
+        Real(apEffect);
+        RecordVisuals(apEffect);
+        Raise(apEffect, true);
+    }
+};
 
 // ActiveEffect::ApplyVisuals (34065): StartHitEffects' queued half, run later on the main thread; the visuals exist
 // only after it.
-Hooks::TrampolineOf<34065> RealApplyVisuals; // its caller (task case 17) reads no result
-void HookApplyVisuals(ActiveEffect* apEffect)
+struct ApplyVisuals : Hooks::Detour<34065>
 {
-    RealApplyVisuals(apEffect);
-    RecordVisuals(apEffect);
-    Raise(apEffect, false);
-}
+    static void Hook(ActiveEffect* apEffect)
+    {
+        Real(apEffect);
+        RecordVisuals(apEffect);
+        Raise(apEffect, false);
+    }
+};
 
 // ActiveEffect::StopHitEffects (34050): the effect ended, went inactive or was dispelled. Only scripted effects send
 // TESActiveEffectApplyRemove (ActiveEffect::Update 34092). Raised for every effect: copies answer what their owner holds.
 // Forgotten first: StopHitEffectsVisitor (34116) clears the controller and the destructor (34116's other caller) frees it.
-Hooks::TrampolineOf<34050> RealStopHitEffects;
-void HookStopHitEffects(ActiveEffect* apEffect)
+struct StopHitEffects : Hooks::Detour<34050>
 {
-    DrawnEffects::Forget(apEffect->VisualsController());
-    RealStopHitEffects(apEffect);
-    Raise(apEffect, false);
-}
+    static void Hook(ActiveEffect* apEffect)
+    {
+        DrawnEffects::Forget(apEffect->VisualsController());
+        Real(apEffect);
+        Raise(apEffect, false);
+    }
+};
 
 Hooks::Initializer s_effectHooks(
     []
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(34094, RealStartHitEffects, HookStartHitEffects);
-        HOOK_ID(34050, RealStopHitEffects, HookStopHitEffects);
-        HOOK_ID(34065, RealApplyVisuals, HookApplyVisuals);
+        Hooks::Install<StartHitEffects>();
+        Hooks::Install<StopHitEffects>();
+        Hooks::Install<ApplyVisuals>();
     });
 } // namespace
 

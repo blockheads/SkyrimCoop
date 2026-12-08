@@ -7,6 +7,7 @@
 #include <atomic>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
 #include <VersionDb.h>
 #include <HookSwitch.h>
 #include <ScopedSet.h>
@@ -41,32 +42,42 @@ namespace
 thread_local bool t_explosionPlaces = false;
 
 // Explosion::Initialize (43830, vfunc 0xA2): places its BGSExplosion +0xB8 object (a hazard) through 13723.
-Hooks::TrampolineOf<43830> RealExplosionInitialize;
-void ExplosionInitialize(void* apExplosion)
+struct ExplosionInitialize : Hooks::Detour<43830>
 {
-    const ScopedSet cScope(t_explosionPlaces, true);
-    RealExplosionInitialize(apExplosion);
-}
+    static void Hook(void* apExplosion)
+    {
+        const ScopedSet cScope(t_explosionPlaces, true);
+        Real(apExplosion);
+    }
+};
 
 std::atomic<void (*)(uint32_t)> s_createdWatcher{nullptr};
 
-Hooks::TrampolineOf<13723> RealSpawnNewREFR;
-uint32_t& SpawnNewREFR(ModManager* apThis, uint32_t& aRefHandleOut, TESForm* apBaseForm, NiPoint3* apPosition, NiPoint3* apRotation, TESObjectCELL* apParentCell, TESWorldSpace* apWorldSpace, Actor* apActor, uintptr_t a9, uintptr_t a10, char aForcePersist, char a12)
+struct SpawnNewREFR : Hooks::Detour<13723>
 {
-    uint32_t& handle = RealSpawnNewREFR(apThis, aRefHandleOut, apBaseForm, apPosition, apRotation, apParentCell, apWorldSpace, apActor, a9, a10, aForcePersist, a12);
-    const BGSSaveLoadGame* pSaveLoad = BGSSaveLoadGame::Get();
-    if (const auto cWatcher = s_createdWatcher.load(std::memory_order_acquire); cWatcher && pSaveLoad && !pSaveLoad->IsSavingOrLoading())
-        if (const TESObjectREFR* pRef = TESObjectREFR::GetByHandle(handle))
-            cWatcher(pRef->formID);
-    return handle;
-}
+    static uint32_t& Hook(ModManager* apThis, uint32_t& aRefHandleOut, TESForm* apBaseForm, NiPoint3* apPosition, NiPoint3* apRotation, TESObjectCELL* apParentCell, TESWorldSpace* apWorldSpace, Actor* apActor, uintptr_t a9, uintptr_t a10, char aForcePersist, char a12)
+    {
+        uint32_t& handle = Real(apThis, aRefHandleOut, apBaseForm, apPosition, apRotation, apParentCell, apWorldSpace, apActor, a9, a10, aForcePersist, a12);
+        const BGSSaveLoadGame* pSaveLoad = BGSSaveLoadGame::Get();
+        if (const auto cWatcher = s_createdWatcher.load(std::memory_order_acquire); cWatcher && pSaveLoad && !pSaveLoad->IsSavingOrLoading())
+            if (const TESObjectREFR* pRef = TESObjectREFR::GetByHandle(handle))
+                cWatcher(pRef->formID);
+        return handle;
+    }
+
+    // Skyrim's own spawn, past this hook: not reported as created (ModManager::CreateReference).
+    static uint32_t& Plain(ModManager* apThis, uint32_t& aRefHandleOut, TESForm* apBaseForm, NiPoint3* apPosition, NiPoint3* apRotation, TESObjectCELL* apParentCell, TESWorldSpace* apWorldSpace, Actor* apActor, uintptr_t a9, uintptr_t a10, char aForcePersist, char a12)
+    {
+        return Real(apThis, aRefHandleOut, apBaseForm, apPosition, apRotation, apParentCell, apWorldSpace, apActor, a9, a10, aForcePersist, a12);
+    }
+};
 
 Hooks::Initializer s_tesHooks(
     []
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(13723, RealSpawnNewREFR, SpawnNewREFR);
-        HOOK_ID(43830, RealExplosionInitialize, ExplosionInitialize);
+        Hooks::Install<SpawnNewREFR>();
+        Hooks::Install<ExplosionInitialize>();
     });
 } // namespace
 
@@ -77,7 +88,7 @@ uint32_t ModManager::CreateReference(TESBoundObject* apBase, const NiPoint3& acP
     NiPoint3 position = acPosition;
     NiPoint3 rotation = acRotation;
     uint32_t noRoom = 0;
-    RealSpawnNewREFR(this, handle, apBase, &position, &rotation, apCell, apWorldSpace, nullptr, 0, reinterpret_cast<uintptr_t>(&noRoom), static_cast<char>(0), static_cast<char>(1));
+    ::SpawnNewREFR::Plain(this, handle, apBase, &position, &rotation, apCell, apWorldSpace, nullptr, 0, reinterpret_cast<uintptr_t>(&noRoom), static_cast<char>(0), static_cast<char>(1));
     return handle;
 }
 
@@ -88,7 +99,7 @@ uint32_t ModManager::Place(TESBoundObject* apBase, const NiPoint3& acPosition, c
     NiPoint3 position = acPosition;
     NiPoint3 rotation = acRotation;
     uint32_t noRoom = 0;
-    SpawnNewREFR(this, handle, apBase, &position, &rotation, apCell, apWorldSpace, nullptr, 0, reinterpret_cast<uintptr_t>(&noRoom), static_cast<char>(0), static_cast<char>(1));
+    ::SpawnNewREFR::Hook(this, handle, apBase, &position, &rotation, apCell, apWorldSpace, nullptr, 0, reinterpret_cast<uintptr_t>(&noRoom), static_cast<char>(0), static_cast<char>(1));
     return handle;
 }
 
@@ -106,7 +117,7 @@ uint32_t ModManager::Spawn(NiPoint3& aPosition, NiPoint3& aRotation, TESObjectCE
 {
     uint32_t refrHandle = 0;
 
-    RealSpawnNewREFR(this, refrHandle, apCharacter->baseForm, &aPosition, &aRotation, apParentCell, apWorldSpace, apCharacter, 0, 0, static_cast<char>(0), static_cast<char>(1));
+    ::SpawnNewREFR::Plain(this, refrHandle, apCharacter->baseForm, &aPosition, &aRotation, apParentCell, apWorldSpace, apCharacter, 0, 0, static_cast<char>(0), static_cast<char>(1));
 
     return refrHandle;
 }

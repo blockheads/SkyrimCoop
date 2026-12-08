@@ -14,6 +14,7 @@
 
 #include <bit>
 #include <HookSwitch.h>
+#include <Hooks/Sides.h>
 #include <Functions/Core.h>
 #include <Functions/Forms.h>
 
@@ -110,8 +111,26 @@ std::optional<bool> SpeechCheckFor(const TESConditionItem& acItem, const Conditi
     return JudgedRules::Compares(succeeds ? 1.f : 0.f, acItem.flags.opCode, ComparisonOf(acItem));
 }
 
+bool JudgedIsTrue(const TESConditionItem* apItem, ConditionCheckParams& aParams, TESObjectREFR* pCharacter);
+
+// TESConditionItem::IsTrue (29924), every condition on every thread: passed through but while judging.
+struct IsTrue : Hooks::Detour<29924>
+{
+    static bool Hook(const TESConditionItem* apItem, ConditionCheckParams& aParams)
+    {
+        if (TESObjectREFR* pCharacter = t_pJudged)
+            return JudgedIsTrue(apItem, aParams, pCharacter);
+        return Real(apItem, aParams);
+    }
+
+    // Skyrim's own condition, called by this hook's helper with the judged character in.
+    static bool Plain(const TESConditionItem* apItem, ConditionCheckParams& aParams)
+    {
+        return Real(apItem, aParams);
+    }
+};
+
 // The item judged for the character: the player it reads is that character.
-Hooks::TrampolineOf<29924> RealIsTrue;
 __declspec(noinline) bool JudgedIsTrue(const TESConditionItem* apItem, ConditionCheckParams& aParams, TESObjectREFR* pCharacter)
 {
     const auto* pPlayer = static_cast<TESObjectREFR*>(PlayerCharacter::Get());
@@ -147,30 +166,22 @@ __declspec(noinline) bool JudgedIsTrue(const TESConditionItem* apItem, Condition
         for (size_t i = 0; i < 2; ++i)
             if (cJudged->CharacterParam[i])
                 item.params[i] = pCharacter;
-        result = RealIsTrue(&item, aParams);
+        result = IsTrue::Plain(&item, aParams);
     }
     else
-        result = RealIsTrue(apItem, aParams);
+        result = IsTrue::Plain(apItem, aParams);
     aParams.actionRef = pSubject;
     aParams.targetRef = pTarget;
     return result;
-}
-
-// TESConditionItem::IsTrue (29924), every condition on every thread: passed through but while judging.
-bool HookIsTrue(const TESConditionItem* apItem, ConditionCheckParams& aParams)
-{
-    if (TESObjectREFR* pCharacter = t_pJudged)
-        return JudgedIsTrue(apItem, aParams, pCharacter);
-    return RealIsTrue(apItem, aParams);
 }
 
 Hooks::Initializer s_judgedHooks(
     []
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(29924, RealIsTrue, HookIsTrue);
+        Hooks::Install<IsTrue>();
         // On every condition's stack: a lock report there is the engine's unless a judgement runs (JudgedIsTrue).
-        LockOrder::IgnoreFrames(reinterpret_cast<const void*>(&HookIsTrue));
+        LockOrder::IgnoreFrames(Hooks::EntryOf<IsTrue>());
     });
 } // namespace
 

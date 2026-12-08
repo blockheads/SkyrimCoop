@@ -11,6 +11,7 @@
 #include <core/World.h>
 #include <ActorExtension.h>
 #include <HookSwitch.h>
+#include <Hooks/Sides.h>
 #include <Functions/AI.h>
 #include <Functions/Actor.h>
 #include <ScopedSet.h>
@@ -110,7 +111,68 @@ std::vector<uint32_t> TargetsOf(CombatGroup& aGroup) noexcept
     return targets;
 }
 
-Hooks::TrampolineOf<46873> RealStartCombatGroup;
+// Actor::StopCombat (38566, vfunc 0xE5). The engine drops a copy's held fight on a warp that resets its AI (37313's
+// task 43): the copy's owner's state is put on it again.
+struct StopCombat : Hooks::OnCopy<38566>
+{
+    static void Hook(CopyRef aCopy)
+    {
+        const bool cHeld = !s_holding && aCopy->pCombatController && aCopy->GetExtension()->OwnerCombatGroup;
+        Real(aCopy.Get());
+        if (!cHeld)
+            return;
+        aCopy->GetExtension()->OwnerCombatGroup = 0;
+        World::Post(CopyCombatStoppedEvent{aCopy->formID});
+    }
+};
+
+// CombatManager__StartCombatGroup (46873) / __JoinCombatGroup (46874): a group and controller for an actor. Not for a
+// copy unless Hold puts its owner's fight on it (the allies-join path reaches 46874 without StartCombat).
+struct StartCombatGroup : Hooks::OnCopy<46873>
+{
+    static CombatController* Hook(CombatManager* apManager, CopyRef aCopy, Actor* apTarget)
+    {
+        if (!CopyCombat::MayStart(true, s_holding))
+        {
+            COUNT("copy combat group refused", 1);
+            return nullptr;
+        }
+        return Real(apManager, aCopy.Get(), apTarget);
+    }
+
+    // Skyrim's own start, past this hook: the owner's fight put on the copy (CopyCombatGroups::Hold, MatchTargets).
+    static CombatController* Plain(CombatManager* apManager, Actor* apActor, Actor* apTarget) { return Real(apManager, apActor, apTarget); }
+};
+
+struct JoinCombatGroup : Hooks::OnCopy<46874>
+{
+    static CombatController* Hook(CombatManager* apManager, CopyRef aCopy, CombatGroup* apGroup)
+    {
+        if (!CopyCombat::MayStart(true, s_holding))
+        {
+            COUNT("copy combat group refused", 1);
+            return nullptr;
+        }
+        return Real(apManager, aCopy.Get(), apGroup);
+    }
+
+    // Skyrim's own join, past this hook: the owner's group put on the copy (CopyCombatGroups::Hold).
+    static CombatController* Plain(CombatManager* apManager, Actor* apActor, CombatGroup* apGroup) { return Real(apManager, apActor, apGroup); }
+};
+
+// Actor::UpdateCombat (38565, CommonLib void UpdateCombat()): the deciders are not run for a copy; its guard and its
+// tail, UpdateCombatSearchState (37273: +0x104, kSearchingInCombat), are.
+struct UpdateCombat : Hooks::OnCopy<38565>
+{
+    static void Hook(CopyRef aCopy)
+    {
+        if (CopyCombat::SkipsUpdate(aCopy->formFlags))
+            return;
+        ENGINE_FUNCTION(s_updateSearchState, 37273);
+        s_updateSearchState(aCopy.Get());
+    }
+};
+
 void MatchTargets(Actor& aCopy, CombatGroup& aGroup, const std::vector<uint32_t>& acOwnerTargets) noexcept
 {
     const auto cChanges = CopyCombat::Diff(TargetsOf(aGroup), acOwnerTargets);
@@ -119,7 +181,7 @@ void MatchTargets(Actor& aCopy, CombatGroup& aGroup, const std::vector<uint32_t>
                       aGroup.groupID, acOwnerTargets.size(), cChanges.Add.size(), cChanges.Remove.size());
     for (const uint32_t cTarget : cChanges.Add)
         if (Actor* pTarget = ActorById(cTarget))
-            RealStartCombatGroup(CombatManager::Get(), &aCopy, pTarget); // with a controller: AddTarget (44704)
+            StartCombatGroup::Plain(CombatManager::Get(), &aCopy, pTarget); // with a controller: AddTarget (44704)
     if (cChanges.Remove.empty())
         return;
     ENGINE_FUNCTION(s_removeTarget, 44705);
@@ -129,62 +191,12 @@ void MatchTargets(Actor& aCopy, CombatGroup& aGroup, const std::vector<uint32_t>
             s_removeTarget(&aGroup, pTarget);
 }
 
-// CombatManager__StartCombatGroup (46873) / __JoinCombatGroup (46874): a group and controller for an actor. Not for a
-// copy unless Hold puts its owner's fight on it (the allies-join path reaches 46874 without StartCombat).
-CombatController* HookStartCombatGroup(CombatManager* apManager, Actor* apActor, Actor* apTarget)
-{
-    if (!CopyCombat::MayStart(apActor->GetExtension()->IsCopy(), s_holding))
-    {
-        COUNT("copy combat group refused", 1);
-        return nullptr;
-    }
-    return RealStartCombatGroup(apManager, apActor, apTarget);
-}
-
-Hooks::TrampolineOf<46874> RealJoinCombatGroup;
-CombatController* HookJoinCombatGroup(CombatManager* apManager, Actor* apActor, CombatGroup* apGroup)
-{
-    if (!CopyCombat::MayStart(apActor->GetExtension()->IsCopy(), s_holding))
-    {
-        COUNT("copy combat group refused", 1);
-        return nullptr;
-    }
-    return RealJoinCombatGroup(apManager, apActor, apGroup);
-}
-
-// Actor::UpdateCombat (38565, CommonLib void UpdateCombat()): the deciders are not run for a copy; its guard and its
-// tail, UpdateCombatSearchState (37273: +0x104, kSearchingInCombat), are.
-Hooks::TrampolineOf<38565> RealUpdateCombat;
-void HookUpdateCombat(Actor* apActor)
-{
-    if (!apActor->GetExtension()->IsCopy())
-        return RealUpdateCombat(apActor);
-    if (CopyCombat::SkipsUpdate(apActor->formFlags))
-        return;
-    ENGINE_FUNCTION(s_updateSearchState, 37273);
-    s_updateSearchState(apActor);
-}
-
-// Actor::StopCombat (38566, vfunc 0xE5). The engine drops a copy's held fight on a warp that resets its AI (37313's
-// task 43): the copy's owner's state is put on it again.
-Hooks::TrampolineOf<38566> RealStopCombat;
-void HookStopCombat(Actor* apActor)
-{
-    const bool cHeld = !s_holding && apActor->pCombatController && apActor->GetExtension()->IsCopy() &&
-                       apActor->GetExtension()->OwnerCombatGroup;
-    RealStopCombat(apActor);
-    if (!cHeld)
-        return;
-    apActor->GetExtension()->OwnerCombatGroup = 0;
-    World::Post(CopyCombatStoppedEvent{apActor->formID});
-}
-
 Hooks::Initializer s_copyCombatGroupHooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(38566, RealStopCombat, HookStopCombat);
-    HOOK_ID(46873, RealStartCombatGroup, HookStartCombatGroup);
-    HOOK_ID(46874, RealJoinCombatGroup, HookJoinCombatGroup);
-    HOOK_ID(38565, RealUpdateCombat, HookUpdateCombat);
+    Hooks::Install<StopCombat>();
+    Hooks::Install<StartCombatGroup>();
+    Hooks::Install<JoinCombatGroup>();
+    Hooks::Install<UpdateCombat>();
 });
 } // namespace
 
@@ -266,11 +278,11 @@ void Hold(Actor& aCopy, const CopyCombatFields& acFields) noexcept
         // 46873 / 46874 return the controller; StartCombat stores it (0x1406C9755).
         CombatController* pNew = nullptr;
         if (step == CopyCombat::Step::kStart)
-            pNew = RealStartCombatGroup(pManager, &aCopy, pFirstTarget);
+            pNew = StartCombatGroup::Plain(pManager, &aCopy, pFirstTarget);
         else if (step == CopyCombat::Step::kJoin)
-            pNew = RealJoinCombatGroup(pManager, &aCopy, pOwnerGroup);
+            pNew = JoinCombatGroup::Plain(pManager, &aCopy, pOwnerGroup);
         else if (step == CopyCombat::Step::kStartEmpty)
-            pNew = RealJoinCombatGroup(pManager, &aCopy, pManager->NewGroup()); // 46873 without its AddTarget
+            pNew = JoinCombatGroup::Plain(pManager, &aCopy, pManager->NewGroup()); // 46873 without its AddTarget
         if (pNew && !aCopy.pCombatController)
             aCopy.pCombatController = pNew;
 

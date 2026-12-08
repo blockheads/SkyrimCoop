@@ -1,6 +1,7 @@
 #include <Primitives.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
 #include <VersionDb.h>
 #include <HookSwitch.h>
 #include <Functions/Core.h>
@@ -66,41 +67,43 @@ void Release(NiRefObject* apObject) noexcept
         apObject->DecRef();
 }
 
-Hooks::TrampolineOf<106385> RealSetPortalGraph;
-void HookSetPortalGraph(ShadowSceneNode* apThis, void* apPortalGraph)
+struct SetPortalGraph : Hooks::Detour<106385>
 {
-    const bool cChanged = *reinterpret_cast<void**>(reinterpret_cast<uint8_t*>(apThis) + cPortalGraph) != apPortalGraph;
-    RealSetPortalGraph(apThis, apPortalGraph);
-    if (!cChanged)
-        return;
-
-    BSPortalGraphEntry* pEntry = CameraEntry();
-    if (!pEntry)
+    static void Hook(ShadowSceneNode* apThis, void* apPortalGraph)
     {
-        static bool s_warned = false;
-        if (!std::exchange(s_warned, true))
-            spdlog::warn("Portal graph fix: the camera's BSPortalGraphEntry was not found; stale rooms are left as they are");
-        return;
+        const bool cChanged = *reinterpret_cast<void**>(reinterpret_cast<uint8_t*>(apThis) + cPortalGraph) != apPortalGraph;
+        Real(apThis, apPortalGraph);
+        if (!cChanged)
+            return;
+
+        BSPortalGraphEntry* pEntry = CameraEntry();
+        if (!pEntry)
+        {
+            static bool s_warned = false;
+            if (!std::exchange(s_warned, true))
+                spdlog::warn("Portal graph fix: the camera's BSPortalGraphEntry was not found; stale rooms are left as they are");
+            return;
+        }
+        spdlog::debug("Portal graph fix: graph changed, {} stale room(s) dropped", pEntry->Rooms.Size);
+
+        // Its rooms (and their visibility) belong to the graph that is going away.
+        ENGINE_FUNCTION(s_clearVisibility, 76119);
+        s_clearVisibility.Get()(pEntry);
+
+        for (uint32_t i = 0; i < pEntry->Rooms.Size; ++i)
+            Release(std::exchange(pEntry->Rooms.pData[i], nullptr));
+        pEntry->Rooms.Size = 0;
+
+        // As BSPortalGraphEntry::SetPortalGraph: the new graph, no root room yet.
+        pEntry->pPortalGraph = apPortalGraph;
+        Release(std::exchange(pEntry->pRoot, nullptr));
     }
-    spdlog::debug("Portal graph fix: graph changed, {} stale room(s) dropped", pEntry->Rooms.Size);
-
-    // Its rooms (and their visibility) belong to the graph that is going away.
-    ENGINE_FUNCTION(s_clearVisibility, 76119);
-    s_clearVisibility.Get()(pEntry);
-
-    for (uint32_t i = 0; i < pEntry->Rooms.Size; ++i)
-        Release(std::exchange(pEntry->Rooms.pData[i], nullptr));
-    pEntry->Rooms.Size = 0;
-
-    // As BSPortalGraphEntry::SetPortalGraph: the new graph, no root room yet.
-    pEntry->pPortalGraph = apPortalGraph;
-    Release(std::exchange(pEntry->pRoot, nullptr));
-}
+};
 
 Hooks::Initializer s_portalGraphFix(
     []
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(106385, RealSetPortalGraph, HookSetPortalGraph);
+        Hooks::Install<SetPortalGraph>();
     });
 } // namespace

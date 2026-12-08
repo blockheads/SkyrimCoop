@@ -1,31 +1,7 @@
-#include <AI/AIProcess.h>
 #include <AI/KnockState.h>
 #include <Actor.h>
-#include <ActorExtension.h>
 #include <items/Overrides.h>
-#include <Hooks/FunctionHook.h>
-#include <Hooks/Initializer.h>
-#include <HookSwitch.h>
 #include <Functions/Actor.h>
-
-// AIProcess::UpdateKnockState (39896): the timer/stillness chooses a get-up; graph lead-in and get-up still run.
-namespace
-{
-Hooks::TrampolineOf<39896> RealUpdateKnockState;
-void HookUpdateKnockState(AIProcess* apProcess, Actor* apActor)
-{
-    const auto* pExtension = apActor->GetExtension();
-    const uint8_t cState = apActor->actorState.GetKnockState();
-    if (pExtension->IsCopy() && !apActor->IsDead() && (cState == 1 || cState == 3))
-        return; // Its owner's GetUpBegin is replayed; an independent choice would play it twice.
-    RealUpdateKnockState(apProcess, apActor);
-}
-
-Hooks::Initializer s_knockStateHooks([] {
-    const HookGate cGate(__FILE__);
-    HOOK_ID(39896, RealUpdateKnockState, HookUpdateKnockState);
-});
-} // namespace
 
 void PrepareCopyGetUp(Actor& aActor) noexcept
 {

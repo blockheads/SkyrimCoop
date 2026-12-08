@@ -6,6 +6,7 @@
 #include <Events.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
 #include <PlayerCharacter.h>
 #include <VersionDb.h>
 #include <core/World.h>
@@ -50,20 +51,22 @@ struct RaceSink final : BSTEventSink<TESSwitchRaceCompleteEvent>
 RaceSink s_race;
 
 // TESActorBaseData::SetLevel (14385): every level write (a level-up after its LevelIncrease event, advlevel, setlevel).
-Hooks::TrampolineOf<14385> RealSetLevel;
-void HookSetLevel(TESActorBaseData* apData, uint16_t aLevel)
+struct SetLevel : Hooks::Detour<14385>
 {
-    RealSetLevel(apData, aLevel);
-    const auto* pForm = reinterpret_cast<const TESForm*>(reinterpret_cast<const uint8_t*>(apData) - offsetof(TESActorBase, actorData));
-    if (pForm->formID == cPlayerBaseId)
-        Raise();
-}
+    static void Hook(TESActorBaseData* apData, uint16_t aLevel)
+    {
+        Real(apData, aLevel);
+        const auto* pForm = reinterpret_cast<const TESForm*>(reinterpret_cast<const uint8_t*>(apData) - offsetof(TESActorBase, actorData));
+        if (pForm->formID == cPlayerBaseId)
+            Raise();
+    }
+};
 
 Hooks::Initializer s_playerHooks(
     []
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(14385, RealSetLevel, HookSetLevel);
+        Hooks::Install<SetLevel>();
     });
 } // namespace
 

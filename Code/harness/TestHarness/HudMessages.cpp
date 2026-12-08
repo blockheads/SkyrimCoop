@@ -1,7 +1,7 @@
 #include "TestHarness/HudMessages.h"
 
-#include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
 #include <VersionDb.h>
 #include <deque>
 #include <mutex>
@@ -19,21 +19,22 @@ uint64_t s_shown{}; // every line since the game started: a cursor for "shown af
 
 
 // SendHUDMessage::ShowHUDMessage (52933): the text, a sound, and whether to queue it (Utils::ShowHudMessage).
-Hooks::TrampolineOf<52933> RealShowHudMessage;
-
-void HookShowHudMessage(const char* acpText, const char* acpSound, bool aQueue)
+struct ShowHudMessage : Hooks::Detour<52933>
 {
+    static void Hook(const char* acpText, const char* acpSound, bool aQueue)
     {
-        std::scoped_lock _{s_lock};
-        s_recent.emplace_back(acpText ? acpText : "");
-        ++s_shown;
-        if (s_recent.size() > kKept)
-            s_recent.pop_front();
+        {
+            std::scoped_lock _{s_lock};
+            s_recent.emplace_back(acpText ? acpText : "");
+            ++s_shown;
+            if (s_recent.size() > kKept)
+                s_recent.pop_front();
+        }
+        Real(acpText, acpSound, aQueue);
     }
-    RealShowHudMessage(acpText, acpSound, aQueue);
-}
+};
 
-Hooks::Initializer s_hudMessageHooks([] { HOOK_ID(52933, RealShowHudMessage, HookShowHudMessage); });
+Hooks::Initializer s_hudMessageHooks([] { Hooks::Install<ShowHudMessage>(); });
 } // namespace
 
 std::vector<std::string> Recent(uint64_t& aShown)

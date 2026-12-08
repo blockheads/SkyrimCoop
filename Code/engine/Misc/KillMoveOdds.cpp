@@ -4,6 +4,7 @@
 
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
 #include <tools/DevCommands.h>
 
 #include <atomic>
@@ -58,31 +59,35 @@ bool Killable(void* apSubject, void* apTarget) noexcept
 // Condition functions: (subject, param1, param2, result); an empty reference param1 is the check's target
 // (TESConditionItem::IsTrue 29924). ShouldAttackKill 21744: param1 the target, 1.0 when
 // Actor::WouldAttackKill (38559); IsLastHostileActor 21743: 1.0 when no other hostile is near (ProcessLists).
-Hooks::TrampolineOf<21744> RealShouldAttackKill;
-bool HookShouldAttackKill(void* apSubject, void* apParam1, void* apParam2, double* apResult)
+struct ShouldAttackKill : Hooks::Detour<21744>
 {
-    const bool cOk = RealShouldAttackKill(apSubject, apParam1, apParam2, apResult);
-    if (const auto cOdds = Odds())
-        *apResult = DevCommands::ShouldAttackKill(*apResult != 0.0, Killable(apSubject, apParam1), cOdds,
-                                                  Roll(apSubject, apParam1))
-                        ? 1.0
-                        : 0.0;
-    return cOk;
-}
+    static bool Hook(void* apSubject, void* apParam1, void* apParam2, double* apResult)
+    {
+        const bool cOk = Real(apSubject, apParam1, apParam2, apResult);
+        if (const auto cOdds = Odds())
+            *apResult = DevCommands::ShouldAttackKill(*apResult != 0.0, Killable(apSubject, apParam1), cOdds,
+                                                      Roll(apSubject, apParam1))
+                            ? 1.0
+                            : 0.0;
+        return cOk;
+    }
+};
 
-Hooks::TrampolineOf<21743> RealIsLastHostileActor;
-bool HookIsLastHostileActor(void* apSubject, void* apParam1, void* apParam2, double* apResult)
+struct IsLastHostileActor : Hooks::Detour<21743>
 {
-    const bool cOk = RealIsLastHostileActor(apSubject, apParam1, apParam2, apResult);
-    if (const auto cOdds = Odds())
-        *apResult = DevCommands::IsLastHostileActor(*apResult != 0.0, cOdds) ? 1.0 : 0.0;
-    return cOk;
-}
+    static bool Hook(void* apSubject, void* apParam1, void* apParam2, double* apResult)
+    {
+        const bool cOk = Real(apSubject, apParam1, apParam2, apResult);
+        if (const auto cOdds = Odds())
+            *apResult = DevCommands::IsLastHostileActor(*apResult != 0.0, cOdds) ? 1.0 : 0.0;
+        return cOk;
+    }
+};
 
 Hooks::Initializer s_killMoveOddsHooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(21744, RealShouldAttackKill, HookShouldAttackKill);
-    HOOK_ID(21743, RealIsLastHostileActor, HookIsLastHostileActor);
+    Hooks::Install<ShouldAttackKill>();
+    Hooks::Install<IsLastHostileActor>();
 });
 } // namespace
 

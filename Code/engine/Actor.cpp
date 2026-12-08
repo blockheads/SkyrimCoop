@@ -97,6 +97,7 @@
 
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
 #include <RTTI.h>
 #include <Utils.h>
 #include <VersionDb.h>
@@ -129,42 +130,55 @@ uint8_t LayerOf(const hkpRigidBody* apBody) noexcept
     return apBody && apBody->world ? static_cast<uint8_t>(apBody->CollisionFilterInfo() & 0x7F) : 0;
 }
 
-Hooks::TrampolineOf<38717> RealRemoveSpell;
-bool HookRemoveSpell(Actor* apThis, MagicItem* apSpell)
+// Actor::RemoveSpell (38717): this game's player's removal is sent.
+struct RemoveActorSpell : Hooks::OnOwned<38717>
 {
-    const bool cResult = RealRemoveSpell(apThis, apSpell);
-    if (apThis->GetExtension()->IsLocalPlayer() && cResult)
+    static bool Hook(OwnedRef aOwned, MagicItem* apSpell)
     {
-        //spdlog::info("{}: : spell: {}, ID: {} from local player", __FUNCTION__, apSpell->GetName() , apSpell->formID);
-       RemoveSpellEvent removalEvent;
-
-        removalEvent.TargetId = apThis->formID;
-        removalEvent.SpellId = apSpell->formID;
-        World::Post(removalEvent);
+        const bool cResult = Real(aOwned.Get(), apSpell);
+        if (cResult && aOwned->GetExtension()->IsPlayer())
+        {
+            RemoveSpellEvent removalEvent;
+            removalEvent.TargetId = aOwned->formID;
+            removalEvent.SpellId = apSpell->formID;
+            World::Post(removalEvent);
+        }
+        return cResult;
     }
 
-    return cResult;
-}
+    // Skyrim's own removal, past this hook: not sent (Actor::RemoveSpell).
+    static bool Plain(Actor* apActor, MagicItem* apSpell) { return Real(apActor, apSpell); }
+};
 
-Hooks::TrampolineOf<40245> RealCharacterConstructor;
-Actor* HookCharacterConstructor(Actor* apThis)
+struct CharacterConstructor : Hooks::Detour<40245>
 {
-    EMPTY_HOOK_PLACEHOLDER;
+    static Actor* Hook(Actor* apThis)
+    {
+        EMPTY_HOOK_PLACEHOLDER;
 
-    RealCharacterConstructor(apThis);
+        Real(apThis);
 
-    return apThis;
-}
+        return apThis;
+    }
 
-Hooks::TrampolineOf<40246> RealCharacterConstructor2;
-Actor* HookCharacterConstructor2(Actor* apThis, uint8_t aUnk)
+    // Skyrim's own constructor, past this hook: an actor we make (Actor::New).
+    static Actor* Plain(Actor* apThis)
+    {
+        return Real(apThis);
+    }
+};
+
+struct CharacterConstructor2 : Hooks::Detour<40246>
 {
-    EMPTY_HOOK_PLACEHOLDER;
+    static Actor* Hook(Actor* apThis, uint8_t aUnk)
+    {
+        EMPTY_HOOK_PLACEHOLDER;
 
-    RealCharacterConstructor2(apThis, aUnk);
+        Real(apThis, aUnk);
 
-    return apThis;
-}
+        return apThis;
+    }
+};
 
 Hooks::Initializer s_actorHooks(
     []
@@ -172,9 +186,9 @@ Hooks::Initializer s_actorHooks(
         const HookGate cGate(__FILE__);
         ENGINE_FUNCTION(s_GetActorLocation, 19812);
         FUNC_GetActorLocation = s_GetActorLocation.Get();
-        HOOK_ID(38717, RealRemoveSpell, HookRemoveSpell);
-        HOOK_ID(40245, RealCharacterConstructor, HookCharacterConstructor);
-        HOOK_ID(40246, RealCharacterConstructor2, HookCharacterConstructor2);
+        Hooks::Install<RemoveActorSpell>();
+        Hooks::Install<CharacterConstructor>();
+        Hooks::Install<CharacterConstructor2>();
     });
 } // namespace
 
@@ -483,7 +497,7 @@ bool Actor::RemoveSpell(MagicItem* apSpell) noexcept
         return false;
     }
     // spdlog::info("{}: : removing: {} from actor: {}", __FUNCTION__, apSpell->formID, formID);
-    return RealRemoveSpell(this, apSpell);
+    return ::RemoveActorSpell::Plain(this, apSpell);
 }
 
 bool Actor::HasPerk(uint32_t aPerkFormId) const noexcept
@@ -505,7 +519,7 @@ GamePtr<Actor> Actor::New() noexcept
 {
     auto* const pActor = Memory::Allocate<Actor>();
 
-    RealCharacterConstructor(pActor);
+    ::CharacterConstructor::Plain(pActor);
 
     return {pActor};
 }

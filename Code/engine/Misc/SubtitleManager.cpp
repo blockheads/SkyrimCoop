@@ -10,6 +10,7 @@
 #include <Misc/BSFixedString.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
 #include <RTTI.h>
 #include <core/World.h>
 #include <VersionDb.h>
@@ -24,30 +25,38 @@ SubtitleManager* SubtitleManager::Get() noexcept
 
 namespace
 {
-Hooks::TrampolineOf<52626> RealShowSubtitle;
-void HookShowSubtitle(SubtitleManager* apThis, TESObjectREFR* apSpeaker, const char* apSubtitleText, bool aForceDisplay)
+struct ShowSubtitleLine : Hooks::Detour<52626>
 {
-    // spdlog::debug("Subtitle for actor {:X} (bool {}):\n\t{}", apSpeaker ? apSpeaker->formID : 0, aForceDisplay, apSubtitleText);
+    static void Hook(SubtitleManager* apThis, TESObjectREFR* apSpeaker, const char* apSubtitleText, bool aForceDisplay)
+    {
+        // spdlog::debug("Subtitle for actor {:X} (bool {}):\n\t{}", apSpeaker ? apSpeaker->formID : 0, aForceDisplay, apSubtitleText);
 
-    Actor* pActor = Cast<Actor>(apSpeaker);
-    if (apSubtitleText && pActor && pActor->GetExtension()->IsLocal() && !pActor->GetExtension()->IsPlayer())
-        World::Post(SubtitleEvent(apSpeaker->formID, apSubtitleText, aForceDisplay));
-    // A copy shows only its owner's subtitles (NotifySubtitle calls past this hook).
-    if (pActor && pActor->GetExtension()->IsCopy())
-        return;
+        Actor* pActor = Cast<Actor>(apSpeaker);
+        if (apSubtitleText && pActor && pActor->GetExtension()->IsLocal() && !pActor->GetExtension()->IsPlayer())
+            World::Post(SubtitleEvent(apSpeaker->formID, apSubtitleText, aForceDisplay));
+        // A copy shows only its owner's subtitles (NotifySubtitle calls past this hook).
+        if (pActor && pActor->GetExtension()->IsCopy())
+            return;
 
-    RealShowSubtitle(apThis, apSpeaker, apSubtitleText, aForceDisplay);
-}
+        Real(apThis, apSpeaker, apSubtitleText, aForceDisplay);
+    }
+
+    // Skyrim's own subtitle, past this hook: another game's line (SubtitleManager::ShowSubtitle).
+    static void Plain(SubtitleManager* apThis, TESObjectREFR* apSpeaker, const char* apSubtitleText, bool aForceDisplay)
+    {
+        Real(apThis, apSpeaker, apSubtitleText, aForceDisplay);
+    }
+};
 
 Hooks::Initializer s_subtitleHooks(
     []
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(52626, RealShowSubtitle, HookShowSubtitle);
+        Hooks::Install<ShowSubtitleLine>();
     });
 } // namespace
 
 void SubtitleManager::ShowSubtitle(TESObjectREFR* apSpeaker, const char* apSubtitleText, TESTopicInfo* /*apTopicInfo*/, bool aForceDisplay) noexcept
 {
-    RealShowSubtitle(this, apSpeaker, apSubtitleText, aForceDisplay);
+    ::ShowSubtitleLine::Plain(this, apSpeaker, apSubtitleText, aForceDisplay);
 }

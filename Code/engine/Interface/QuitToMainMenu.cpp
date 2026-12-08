@@ -1,5 +1,6 @@
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
 #include <core/SessionService.h>
 #include <VersionDb.h>
 #include <core/World.h>
@@ -15,23 +16,27 @@ void LeaveSession() noexcept
 }
 
 // FadeThenMainMenuCallback::Run (53290 / 55646): sets Main's return-to-menu flag before world teardown.
-Hooks::TrampolineOf<53290> RealMenuQuit;
-void HookMenuQuit(void* apCallback)
+struct MenuQuit : Hooks::Detour<53290>
 {
-    LeaveSession();
-    RealMenuQuit(apCallback);
-}
+    static void Hook(void* apCallback)
+    {
+        LeaveSession();
+        Real(apCallback);
+    }
+};
 
-Hooks::TrampolineOf<55646> RealScriptQuit;
-void HookScriptQuit(void* apCallback)
+struct ScriptQuit : Hooks::Detour<55646>
 {
-    LeaveSession();
-    RealScriptQuit(apCallback);
-}
+    static void Hook(void* apCallback)
+    {
+        LeaveSession();
+        Real(apCallback);
+    }
+};
 
 Hooks::Initializer s_hooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(53290, RealMenuQuit, HookMenuQuit);
-    HOOK_ID(55646, RealScriptQuit, HookScriptQuit);
+    Hooks::Install<MenuQuit>();
+    Hooks::Install<ScriptQuit>();
 });
 } // namespace

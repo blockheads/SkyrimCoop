@@ -10,6 +10,7 @@
 
 #include <atomic>
 #include <HookSwitch.h>
+#include <Hooks/Sides.h>
 #include <mutex>
 #include <unordered_map>
 #include <ScopedSet.h>
@@ -106,24 +107,26 @@ uint32_t Add(uint32_t aIndex, const void* apEvent, const Actor& acJudged)
 }
 
 // BGSStoryEvent from its raw event (32330), inside AddEvent_Impl (its one caller): a guest's own events, for the host.
-Hooks::TrampolineOf<32330> RealBuildEvent;
-BGSStoryEvent* HookBuildEvent(BGSStoryEvent* apThis, uint32_t aIndex, const void* apRaw)
+struct BuildEvent : Hooks::Detour<32330>
 {
-    BGSStoryEvent* pEvent = RealBuildEvent(apThis, aIndex, apRaw);
-    if (pEvent && s_sends.load(std::memory_order_relaxed) && !s_raising && aIndex != QuestStartIndex())
+    static BGSStoryEvent* Hook(BGSStoryEvent* apThis, uint32_t aIndex, const void* apRaw)
     {
-        OwnStoryEvent own{aIndex};
-        std::copy(std::begin(pEvent->members), std::end(pEvent->members), own.Members.begin());
-        World::Post(own);
+        BGSStoryEvent* pEvent = Real(apThis, aIndex, apRaw);
+        if (pEvent && s_sends.load(std::memory_order_relaxed) && !s_raising && aIndex != QuestStartIndex())
+        {
+            OwnStoryEvent own{aIndex};
+            std::copy(std::begin(pEvent->members), std::end(pEvent->members), own.Members.begin());
+            World::Post(own);
+        }
+        return pEvent;
     }
-    return pEvent;
-}
+};
 
 Hooks::Initializer s_storyEventHooks(
     []
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(32330, RealBuildEvent, HookBuildEvent);
+        Hooks::Install<BuildEvent>();
     });
 } // namespace
 

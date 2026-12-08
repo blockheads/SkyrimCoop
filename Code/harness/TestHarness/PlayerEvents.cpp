@@ -12,6 +12,7 @@
 #include <vector>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
 #include <VersionDb.h>
 #include <Functions/Misc.h>
 
@@ -24,7 +25,6 @@ namespace
 std::mutex s_lock;
 
 // BGSStoryEventManager::AddEvent_Impl (32359): every story event, by its type index (QuestEvents.h).
-Hooks::TrampolineOf<32359> RealAddEvent;
 
 // CLOC's raw event, as PlayerCharacter::SetParentCell builds it (32288): its members' layout (StoryEventRules::Layout).
 struct LocationChange
@@ -40,51 +40,56 @@ bool s_traceStory = false;
 std::vector<std::array<uint32_t, 4>> s_capturedLocationChanges; // (old, new, event id, actor) raised here
 std::vector<std::array<uint32_t, 3>> s_outcomes;                 // (event id, code, node or quest) processed here
 
-uint32_t HookAddEvent(BGSStoryEventManager* apThis, uint32_t aIndex, const void* apEvent)
+struct AddEvent : Hooks::Detour<32359>
 {
-    const uint32_t cId = RealAddEvent(apThis, aIndex, apEvent);
-    std::scoped_lock _{s_lock};
-    if (s_traceStory && apEvent && aIndex == StoryEvents::LocationChangeIndex())
+    static uint32_t Hook(BGSStoryEventManager* apThis, uint32_t aIndex, const void* apEvent)
     {
-        auto* pEvent = static_cast<const LocationChange*>(apEvent);
-        const auto* pActor = TESObjectREFR::GetByHandle(pEvent->ActorHandle);
-        s_capturedLocationChanges.push_back({pEvent->pOldLocation ? pEvent->pOldLocation->formID : 0,
-                                             pEvent->pNewLocation ? pEvent->pNewLocation->formID : 0, cId, pActor ? pActor->formID : 0});
+        const uint32_t cId = Real(apThis, aIndex, apEvent);
+        std::scoped_lock _{s_lock};
+        if (s_traceStory && apEvent && aIndex == StoryEvents::LocationChangeIndex())
+        {
+            auto* pEvent = static_cast<const LocationChange*>(apEvent);
+            const auto* pActor = TESObjectREFR::GetByHandle(pEvent->ActorHandle);
+            s_capturedLocationChanges.push_back({pEvent->pOldLocation ? pEvent->pOldLocation->formID : 0,
+                                                 pEvent->pNewLocation ? pEvent->pNewLocation->formID : 0, cId, pActor ? pActor->formID : 0});
+        }
+        return cId;
     }
-    return cId;
-}
+};
 
 Hooks::Initializer s_storyEventHooks(
     []
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(32359, RealAddEvent, HookAddEvent);
+        Hooks::Install<AddEvent>();
     });
 
 // BGSStoryManager's own log of an event's processing (32374): what each node and quest did with it.
-Hooks::TrampolineOf<32374> RealStoryLog;
 
-void HookStoryLog(void* apThis, int32_t aCode, const uint32_t* apEvent, TESForm* apForm, TESForm* apNode, bool aAte, float aA, float aB)
+struct StoryLog : Hooks::Detour<32374>
 {
-    static constexpr const char* cCodes[] = {"started processing", "timed out", "finished", "node passed", "node failed conditions",
-                                            "node at max quests", "quest waiting for reset", "quest already run", "quest started",
-                                            "quest failed conditions", "quest failed to fill aliases", "quest timed out filling aliases"};
-    if (s_traceStory)
+    static void Hook(void* apThis, int32_t aCode, const uint32_t* apEvent, TESForm* apForm, TESForm* apNode, bool aAte, float aA, float aB)
     {
-        spdlog::info("Story: event {:X} (type {}) {} {:X}", apEvent ? apEvent[0] : 0, apEvent ? apEvent[1] : 0,
-                     aCode >= 0 && aCode < 12 ? cCodes[aCode] : "?", apForm && aCode >= 3 ? apForm->formID : 0);
-        std::scoped_lock _{s_lock};
-        if (apEvent && s_outcomes.size() < 4096)
-            s_outcomes.push_back({apEvent[0], static_cast<uint32_t>(aCode), apForm && aCode >= 3 ? apForm->formID : 0});
+        static constexpr const char* cCodes[] = {"started processing", "timed out", "finished", "node passed", "node failed conditions",
+                                                "node at max quests", "quest waiting for reset", "quest already run", "quest started",
+                                                "quest failed conditions", "quest failed to fill aliases", "quest timed out filling aliases"};
+        if (s_traceStory)
+        {
+            spdlog::info("Story: event {:X} (type {}) {} {:X}", apEvent ? apEvent[0] : 0, apEvent ? apEvent[1] : 0,
+                         aCode >= 0 && aCode < 12 ? cCodes[aCode] : "?", apForm && aCode >= 3 ? apForm->formID : 0);
+            std::scoped_lock _{s_lock};
+            if (apEvent && s_outcomes.size() < 4096)
+                s_outcomes.push_back({apEvent[0], static_cast<uint32_t>(aCode), apForm && aCode >= 3 ? apForm->formID : 0});
+        }
+        Real(apThis, aCode, apEvent, apForm, apNode, aAte, aA, aB);
     }
-    RealStoryLog(apThis, aCode, apEvent, apForm, apNode, aAte, aA, aB);
-}
+};
 
 Hooks::Initializer s_storyHooks(
     []
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(32374, RealStoryLog, HookStoryLog);
+        Hooks::Install<StoryLog>();
     });
 
 // {"cmd": "story_trace", "on": true}: log the story manager's outcomes and capture the CLOC events raised here;

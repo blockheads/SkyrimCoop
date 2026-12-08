@@ -8,6 +8,7 @@
 #include <map>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
 #include <RTTI.h>
 #include <VersionDb.h>
 #include <ranges>
@@ -34,64 +35,70 @@ std::map<uint64_t, std::vector<std::string>> s_ran;
 uint64_t s_next = 1;
 bool s_running = false;
 thread_local Ticket* t_pCurrent = nullptr;
-Hooks::TrampolineOf<51110> RealVPrint;
-Hooks::TrampolineOf<442673> RealRunQueued;
-Hooks::TrampolineOf<441582> RealCompileAndRun;
 
-void HookVPrint(ConsoleLog* apThis, const char* apFormat, va_list aArguments)
+struct VPrint : Hooks::Detour<51110>
 {
-    RealVPrint(apThis, apFormat, aArguments);
-    std::string line(apThis->lastMessage, strnlen(apThis->lastMessage, sizeof(apThis->lastMessage)));
-    while (!line.empty() && (line.back() == '\n' || line.back() == '\r'))
-        line.pop_back();
-    if (t_pCurrent)
-        t_pCurrent->Output.push_back(std::move(line));
-}
+    static void Hook(ConsoleLog* apThis, const char* apFormat, va_list aArguments)
+    {
+        Real(apThis, apFormat, aArguments);
+        std::string line(apThis->lastMessage, strnlen(apThis->lastMessage, sizeof(apThis->lastMessage)));
+        while (!line.empty() && (line.back() == '\n' || line.back() == '\r'))
+            line.pop_back();
+        if (t_pCurrent)
+            t_pCurrent->Output.push_back(std::move(line));
+    }
+};
 
-void HookRunQueued()
+struct RunQueued : Hooks::Detour<442673>
 {
-    s_running = true;
-    RealRunQueued();
-    s_running = false;
-}
+    static void Hook()
+    {
+        s_running = true;
+        Real();
+        s_running = false;
+    }
+};
 
 // Each queued line runs here; the first waiting ticket with its text takes what it prints.
-void HookCompileAndRun(Script* apThis, void* apCompiler, uint32_t aCompilerName, void* apTarget)
+struct CompileAndRun : Hooks::Detour<441582>
 {
-    const char* pText = apThis->text ? apThis->text : "";
-    const auto cTicket = s_running ? std::ranges::find_if(s_waiting, [pText](const Ticket& acTicket) { return _stricmp(acTicket.Line.c_str(), pText) == 0; })
-                                   : s_waiting.end();
-    if (cTicket == s_waiting.end())
+    static void Hook(Script* apThis, void* apCompiler, uint32_t aCompilerName, void* apTarget)
     {
-        RealCompileAndRun(apThis, apCompiler, aCompilerName, apTarget);
-        return;
+        const char* pText = apThis->text ? apThis->text : "";
+        const auto cTicket = s_running ? std::ranges::find_if(s_waiting, [pText](const Ticket& acTicket) { return _stricmp(acTicket.Line.c_str(), pText) == 0; })
+                                       : s_waiting.end();
+        if (cTicket == s_waiting.end())
+        {
+            Real(apThis, apCompiler, aCompilerName, apTarget);
+            return;
+        }
+        Ticket ticket = std::move(*cTicket);
+        s_waiting.erase(cTicket);
+        void* pTarget = apTarget;
+        if (ticket.Target)
+            pTarget = Cast<TESObjectREFR>(TESForm::GetById(ticket.Target));
+        if (!pTarget && ticket.Target)
+            ticket.Output.push_back(std::format("Reference {:X} not found (harness target): not run.", ticket.Target));
+        else
+        {
+            const ScopedSet<Ticket*> cCurrent(t_pCurrent, &ticket);
+            Real(apThis, apCompiler, aCompilerName, pTarget);
+        }
+        if (!ticket.Output.empty())
+            spdlog::info("Console '{}' printed: {}", ticket.Line,
+                         ticket.Output | std::views::join_with(std::string_view(" | ")) | std::ranges::to<std::string>());
+        s_ran[ticket.Id] = std::move(ticket.Output);
+        while (s_ran.size() > 256)
+            s_ran.erase(s_ran.begin());
     }
-    Ticket ticket = std::move(*cTicket);
-    s_waiting.erase(cTicket);
-    void* pTarget = apTarget;
-    if (ticket.Target)
-        pTarget = Cast<TESObjectREFR>(TESForm::GetById(ticket.Target));
-    if (!pTarget && ticket.Target)
-        ticket.Output.push_back(std::format("Reference {:X} not found (harness target): not run.", ticket.Target));
-    else
-    {
-        const ScopedSet<Ticket*> cCurrent(t_pCurrent, &ticket);
-        RealCompileAndRun(apThis, apCompiler, aCompilerName, pTarget);
-    }
-    if (!ticket.Output.empty())
-        spdlog::info("Console '{}' printed: {}", ticket.Line,
-                     ticket.Output | std::views::join_with(std::string_view(" | ")) | std::ranges::to<std::string>());
-    s_ran[ticket.Id] = std::move(ticket.Output);
-    while (s_ran.size() > 256)
-        s_ran.erase(s_ran.begin());
-}
+};
 
 Hooks::Initializer s_consoleOutputHooks(
     []
     {
-        HOOK_ID(51110, RealVPrint, HookVPrint); // ConsoleLog::VPrint
-        HOOK_ID(442673, RealRunQueued, HookRunQueued); // Console::RunQueuedCommands
-        HOOK_ID(441582, RealCompileAndRun, HookCompileAndRun); // Script::CompileAndRun_Impl
+        Hooks::Install<VPrint>(); // ConsoleLog::VPrint
+        Hooks::Install<RunQueued>(); // Console::RunQueuedCommands
+        Hooks::Install<CompileAndRun>(); // Script::CompileAndRun_Impl
     });
 } // namespace
 

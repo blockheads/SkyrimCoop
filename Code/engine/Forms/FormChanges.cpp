@@ -7,6 +7,7 @@
 #include <atomic>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
 #include <VersionDb.h>
 #include <HookSwitch.h>
 #include <Functions/Forms.h>
@@ -28,44 +29,50 @@ void Notify(const TESForm* apForm, uint32_t aFlags, bool aForced, bool aRecorded
 }
 
 // Both return whether the funnel recorded the change (the forced one in its low byte).
-Hooks::TrampolineOf<14607> RealAddChange;
-bool HookAddChange(TESForm* apThis, uint32_t aFlags)
+struct AddChange : Hooks::Detour<14607>
 {
-    const bool cRecorded = RealAddChange(apThis, aFlags);
-    Notify(apThis, aFlags, false, cRecorded);
-    return cRecorded;
-}
+    static bool Hook(TESForm* apThis, uint32_t aFlags)
+    {
+        const bool cRecorded = Real(apThis, aFlags);
+        Notify(apThis, aFlags, false, cRecorded);
+        return cRecorded;
+    }
+};
 
-Hooks::TrampolineOf<14608> RealAddChangeForced;
-uint64_t HookAddChangeForced(TESForm* apThis, uint32_t aFlags)
+struct AddChangeForced : Hooks::Detour<14608>
 {
-    const uint64_t cResult = RealAddChangeForced(apThis, aFlags);
-    Notify(apThis, aFlags, true, (cResult & 0xFF) != 0);
-    return cResult;
-}
+    static uint64_t Hook(TESForm* apThis, uint32_t aFlags)
+    {
+        const uint64_t cResult = Real(apThis, aFlags);
+        Notify(apThis, aFlags, true, (cResult & 0xFF) != 0);
+        return cResult;
+    }
+};
 
 // The change records' own remove (35511, (map, form id, flags)): TESForm::RemoveChange (14609) calls it, and so does
 // StoreChangesOnUnload (35570) for the flags a reference it stores or demotes does not keep. Recorded: the record held
 // a flag before and not after.
-Hooks::TrampolineOf<35511> RealRemoveFlags;
-bool HookRemoveFlags(void* apThis, uint32_t aFormId, uint32_t aFlags)
+struct RemoveFlags : Hooks::Detour<35511>
 {
-    const BGSSaveLoadGame* pSaveLoad = BGSSaveLoadGame::Get();
-    const TESForm* pForm = TESForm::GetById(aFormId);
-    const bool cHeld = pForm && pSaveLoad && pSaveLoad->HasChange(*pForm, aFlags);
-    const bool cResult = RealRemoveFlags(apThis, aFormId, aFlags);
-    if (cHeld)
-        Notify(pForm, aFlags, false, !pSaveLoad->HasChange(*pForm, aFlags));
-    return cResult;
-}
+    static bool Hook(void* apThis, uint32_t aFormId, uint32_t aFlags)
+    {
+        const BGSSaveLoadGame* pSaveLoad = BGSSaveLoadGame::Get();
+        const TESForm* pForm = TESForm::GetById(aFormId);
+        const bool cHeld = pForm && pSaveLoad && pSaveLoad->HasChange(*pForm, aFlags);
+        const bool cResult = Real(apThis, aFormId, aFlags);
+        if (cHeld)
+            Notify(pForm, aFlags, false, !pSaveLoad->HasChange(*pForm, aFlags));
+        return cResult;
+    }
+};
 
 Hooks::Initializer s_formChangesHooks(
     []
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(14607, RealAddChange, HookAddChange);
-        HOOK_ID(14608, RealAddChangeForced, HookAddChangeForced);
-        HOOK_ID(35511, RealRemoveFlags, HookRemoveFlags);
+        Hooks::Install<AddChange>();
+        Hooks::Install<AddChangeForced>();
+        Hooks::Install<RemoveFlags>();
     });
 } // namespace
 

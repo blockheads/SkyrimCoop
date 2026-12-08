@@ -8,6 +8,7 @@
 #include <mutex>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
 #include <VersionDb.h>
 #include <Functions/Core.h>
 #include <Functions/Misc.h>
@@ -20,7 +21,6 @@ namespace TestHarness
 namespace
 {
 // (fragment map, quest, stage, item, out script name, out function name): true when the item has one.
-Hooks::TrampolineOf<53429> RealFindFragment;
 
 std::mutex s_lock;
 struct Counts
@@ -65,22 +65,25 @@ EventDispatcher<QuestStatusEvent>* StatusEvents()
     return source.Get()();
 }
 
-bool HookFindFragment(void* apThis, uint32_t aQuestId, uint32_t aStage, uint32_t aItem, void* apScript, void* apFunction)
+struct FindFragment : Hooks::Detour<53429>
 {
-    const bool cFound = RealFindFragment(apThis, aQuestId, aStage, aItem, apScript, apFunction);
-    if (cFound)
+    static bool Hook(void* apThis, uint32_t aQuestId, uint32_t aStage, uint32_t aItem, void* apScript, void* apFunction)
     {
-        std::scoped_lock lock(s_lock);
-        ++s_runs[aQuestId];
+        const bool cFound = Real(apThis, aQuestId, aStage, aItem, apScript, apFunction);
+        if (cFound)
+        {
+            std::scoped_lock lock(s_lock);
+            ++s_runs[aQuestId];
+        }
+        return cFound;
     }
-    return cFound;
-}
+};
 
 Hooks::Initializer s_questFragmentHooks(
     []
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(53429, RealFindFragment, HookFindFragment);
+        Hooks::Install<FindFragment>();
     });
 
 // {"cmd": "quest_fragments", "quest": id}: fragments the VM went to run for that quest since the last reset.

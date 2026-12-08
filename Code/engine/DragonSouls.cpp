@@ -4,6 +4,7 @@
 #include <utility>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
 #include <VersionDb.h>
 #include <HookSwitch.h>
 #include <Functions/Actor.h>
@@ -15,16 +16,18 @@ namespace
 thread_local bool t_silent = false;
 
 // ActorValueUpdateSinks[133], from Actor::SendActorValueUpdate (38470).
-Hooks::TrampolineOf<38505> RealSoulSink;
-void HookSoulSink(Actor* apActor, uint32_t aValue, float aOld, float aDelta, Actor* apCause)
+struct SoulSink : Hooks::Detour<38505>
 {
-    if (!t_silent)
-        RealSoulSink(apActor, aValue, aOld, aDelta, apCause);
-}
+    static void Hook(Actor* apActor, uint32_t aValue, float aOld, float aDelta, Actor* apCause)
+    {
+        if (!t_silent)
+            Real(apActor, aValue, aOld, aDelta, apCause);
+    }
+};
 
 Hooks::Initializer s_hooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(38505, RealSoulSink, HookSoulSink);
+    Hooks::Install<SoulSink>();
 });
 } // namespace
 

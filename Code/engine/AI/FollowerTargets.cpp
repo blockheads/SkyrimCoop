@@ -15,6 +15,7 @@
 #include <atomic>
 #include <utility>
 #include <HookSwitch.h>
+#include <Hooks/Sides.h>
 #include <Functions/Actor.h>
 #include <Functions/Forms.h>
 #include <Functions/References.h>
@@ -53,59 +54,73 @@ void Record(const Actor* apActor, Followers::Command aWhat) noexcept
     s_orders.push_back({apActor->formID, cPlayer, aWhat});
 }
 
-Hooks::TrampolineOf<37717> RealTeammate;
-void HookTeammate(Actor* apActor, bool aSet, bool aFavors)
+struct Teammate : Hooks::Detour<37717>
 {
-    RealTeammate(apActor, aSet, aFavors);
-    Record(apActor, aSet ? Followers::Command::Recruit : Followers::Command::Dismiss);
-}
+    static void Hook(Actor* apActor, bool aSet, bool aFavors)
+    {
+        Real(apActor, aSet, aFavors);
+        Record(apActor, aSet ? Followers::Command::Recruit : Followers::Command::Dismiss);
+    }
+};
 
 // 38465 receives the ActorValueOwner subobject (Actor +B8), as CommonLib's vfunc 04 does.
-Hooks::TrampolineOf<38465> RealSetBase;
-void HookSetBase(ActorValueOwner* apOwner, uint32_t aValue, float aAmount)
+struct SetBase : Hooks::Detour<38465>
 {
-    RealSetBase(apOwner, aValue, aAmount);
-    if (aValue == 95)
-        Record(reinterpret_cast<Actor*>(reinterpret_cast<uint8_t*>(apOwner) - offsetof(Actor, actorValueOwner)),
-               aAmount == 0.f ? Followers::Command::Follow : Followers::Command::Wait);
-}
-
-Hooks::TrampolineOf<51140> RealOpenInventory;
-void HookOpenInventory(TESObjectREFR* apRef, int32_t aMode)
-{
-    // Players don't loot or pickpocket each other (TESNPC::Activate opens a corpse or a pickpocket here).
-    if (auto* pActor = Cast<Actor>(apRef); pActor && ContainerOpens::Refused(pActor->GetExtension()->IsOtherPlayer()))
+    static void Hook(ActorValueOwner* apOwner, uint32_t aValue, float aAmount)
     {
-        spdlog::info("ContainerOpens: {:X} is another player's character, not opened", apRef->formID);
-        return;
+        Real(apOwner, aValue, aAmount);
+        if (aValue == 95)
+            Record(reinterpret_cast<Actor*>(reinterpret_cast<uint8_t*>(apOwner) - offsetof(Actor, actorValueOwner)),
+                   aAmount == 0.f ? Followers::Command::Follow : Followers::Command::Wait);
     }
-    if (s_active && apRef && aMode == 3 && s_targets.load()->contains(apRef->formID))
-    {
-        const uint32_t cPlayer = GuestScripts::NativeGuest();
-        std::scoped_lock lock(s_lock);
-        s_orders.push_back({apRef->formID, cPlayer ? cPlayer : 0x14, Followers::Command::Trade});
-        return;
-    }
-    RealOpenInventory(apRef, aMode);
-}
+};
 
-Hooks::TrampolineOf<29846> RealResolve;
-uint32_t* HookResolve(PackageTarget* apTarget, uint32_t* apOut, Context* apContext)
+struct OpenInventoryMenu : Hooks::Detour<51140>
 {
-    auto* pResult = RealResolve(apTarget, apOut, apContext);
-    if (!s_active || !apContext || !apContext->Actor || !apTarget || apTarget->targetType != 0)
+    static void Hook(TESObjectREFR* apRef, int32_t aMode)
+    {
+        // Players don't loot or pickpocket each other (TESNPC::Activate opens a corpse or a pickpocket here).
+        if (auto* pActor = Cast<Actor>(apRef); pActor && ContainerOpens::Refused(pActor->GetExtension()->IsOtherPlayer()))
+        {
+            spdlog::info("ContainerOpens: {:X} is another player's character, not opened", apRef->formID);
+            return;
+        }
+        if (s_active && apRef && aMode == 3 && s_targets.load()->contains(apRef->formID))
+        {
+            const uint32_t cPlayer = GuestScripts::NativeGuest();
+            std::scoped_lock lock(s_lock);
+            s_orders.push_back({apRef->formID, cPlayer ? cPlayer : 0x14, Followers::Command::Trade});
+            return;
+        }
+        Real(apRef, aMode);
+    }
+
+    // Skyrim's own inventory menu, past this hook: a follower's opened for a guest (FollowerTargets::OpenInventory).
+    static void Plain(TESObjectREFR* apRef, int32_t aMode)
+    {
+        Real(apRef, aMode);
+    }
+};
+
+struct Resolve : Hooks::Detour<29846>
+{
+    static uint32_t* Hook(PackageTarget* apTarget, uint32_t* apOut, Context* apContext)
+    {
+        auto* pResult = Real(apTarget, apOut, apContext);
+        if (!s_active || !apContext || !apContext->Actor || !apTarget || apTarget->targetType != 0)
+            return pResult;
+        const auto cTargets = s_targets.load();
+        const auto it = cTargets->find(apContext->Actor->formID);
+        if (it == cTargets->end())
+            return pResult;
+        const auto* pActor = static_cast<Actor*>(apContext->Actor); // only alias actors enter the target map
+        const auto* pPackage = pActor->GetCurrentPackage();
+        if (it->second && pPackage && pPackage->formID == 0x5C84B &&
+            TESObjectREFR::GetByHandle(*apOut) == PlayerCharacter::Get())
+            *apOut = it->second;
         return pResult;
-    const auto cTargets = s_targets.load();
-    const auto it = cTargets->find(apContext->Actor->formID);
-    if (it == cTargets->end())
-        return pResult;
-    const auto* pActor = static_cast<Actor*>(apContext->Actor); // only alias actors enter the target map
-    const auto* pPackage = pActor->GetCurrentPackage();
-    if (it->second && pPackage && pPackage->formID == 0x5C84B &&
-        TESObjectREFR::GetByHandle(*apOut) == PlayerCharacter::Get())
-        *apOut = it->second;
-    return pResult;
-}
+    }
+};
 
 void Reevaluate(const Targets& acBefore, const Targets& acAfter) noexcept
 {
@@ -128,10 +143,10 @@ void Reevaluate(const Targets& acBefore, const Targets& acAfter) noexcept
 
 Hooks::Initializer s_hooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(37717, RealTeammate, HookTeammate);
-    HOOK_ID(38465, RealSetBase, HookSetBase);
-    HOOK_ID(29846, RealResolve, HookResolve);
-    HOOK_ID(51140, RealOpenInventory, HookOpenInventory);
+    Hooks::Install<Teammate>();
+    Hooks::Install<SetBase>();
+    Hooks::Install<Resolve>();
+    Hooks::Install<OpenInventoryMenu>();
 });
 } // namespace
 
@@ -141,7 +156,7 @@ bool OpenInventory(uint32_t aReference) noexcept
     const auto* pUI = UI::Get();
     if (!pActor || !pUI || pUI->GetMenuOpen("ContainerMenu"))
         return false;
-    RealOpenInventory(pActor, 3);
+    OpenInventoryMenu::Plain(pActor, 3);
     return true;
 }
 

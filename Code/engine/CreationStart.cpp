@@ -12,6 +12,7 @@
 
 #include <atomic>
 #include <HookSwitch.h>
+#include <Hooks/Sides.h>
 #include <Functions/Core.h>
 #include <Functions/SaveLoad.h>
 
@@ -41,17 +42,19 @@ TESObjectCELL* Room() noexcept
 }
 
 // Native naming confirmation, not simply a menu disappearing. Unrelated renames pass through unchanged.
-Hooks::TrampolineOf<52415> RealChangeName;
-void HookChangeName(void* apMenu, const char* acpName)
+struct ChangeName : Hooks::Detour<52415>
 {
-    RealChangeName(apMenu, acpName);
-    if (s_state->Current == Phase::kCustomizing && s_state->SawMenu && acpName && *acpName)
-        s_state->Named = true;
-}
+    static void Hook(void* apMenu, const char* acpName)
+    {
+        Real(apMenu, acpName);
+        if (s_state->Current == Phase::kCustomizing && s_state->SawMenu && acpName && *acpName)
+            s_state->Named = true;
+    }
+};
 
 Hooks::Initializer s_hooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(52415, RealChangeName, HookChangeName);
+    Hooks::Install<ChangeName>();
 });
 
 // IDA 1.6.1170: 55576 reads only the three booleans, writing PlayerCharacter::byCharGenFlag (0xB0A).
@@ -157,7 +160,7 @@ void Advance(const std::shared_ptr<State>& apState) noexcept
 
 bool Begin() noexcept
 {
-    if (!Room() || !RealChangeName)
+    if (!Room())
         return false;
     Phase idle = Phase::kIdle;
     if (!s_state->Current.compare_exchange_strong(idle, Phase::kStarting))

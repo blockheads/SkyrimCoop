@@ -2,6 +2,7 @@
 #include <Combat/HitOwnership.h>
 #include <magic/CastingSafety.h>
 #include <HookSwitch.h>
+#include <Hooks/Sides.h>
 #include <Forms/TESObjectWEAP.h>
 #include <Forms/MagicItem.h>
 #include <Forms/TESAmmo.h>
@@ -29,91 +30,101 @@ void CountLaunch(const Projectile* apProjectile, const char* acpSuffix) noexcept
             Diagnostics::Counters::Get(std::format("projectile {:X}{}", apProjectile->baseForm->formID, acpSuffix).c_str()), 1);
 }
 
-Hooks::TrampolineOf<44108> RealLaunch;
-BSPointerHandle<Projectile>* HookLaunch(BSPointerHandle<Projectile>* apThis, Projectile::LaunchData& arData)
+struct LaunchProjectile : Hooks::Detour<44108>
 {
-    // An actor's concentration spell goes by the cast sync (its copy casts it); the rest, an object's stream of flames
-    // included, by the launch.
-    const auto* pSpell = Cast<SpellItem>(arData.pSpell);
-    if (!TrapRules::SendsLaunch(pSpell && pSpell->eCastingType == MagicSystem::CastingType::CONCENTRATION, Cast<Actor>(arData.pShooter)))
-        return RealLaunch(apThis, arData);
-
-    if (arData.pShooter)
+    static BSPointerHandle<Projectile>* Hook(BSPointerHandle<Projectile>* apThis, Projectile::LaunchData& arData)
     {
-        Actor* pActor = Cast<Actor>(arData.pShooter);
-        if (pActor)
+        // An actor's concentration spell goes by the cast sync (its copy casts it); the rest, an object's stream of flames
+        // included, by the launch.
+        const auto* pSpell = Cast<SpellItem>(arData.pSpell);
+        if (!TrapRules::SendsLaunch(pSpell && pSpell->eCastingType == MagicSystem::CastingType::CONCENTRATION, Cast<Actor>(arData.pShooter)))
+            return Real(apThis, arData);
+
+        if (arData.pShooter)
         {
-            const ActorExtension* pExtendedActor = CastingSafety::ExtensionOf(pActor);
-            if (pExtendedActor && pExtendedActor->IsCopy())
+            Actor* pActor = Cast<Actor>(arData.pShooter);
+            if (pActor)
             {
-                apThis->handle.iBits = 0;
-                return apThis;
+                const ActorExtension* pExtendedActor = CastingSafety::ExtensionOf(pActor);
+                if (pExtendedActor && pExtendedActor->IsCopy())
+                {
+                    apThis->handle.iBits = 0;
+                    return apThis;
+                }
             }
         }
+
+        ProjectileLaunchedEvent Event{};
+        Event.Origin = {arData.Origin.x, arData.Origin.y, arData.Origin.z};
+        if (arData.pProjectileBase)
+            Event.ProjectileBaseID = arData.pProjectileBase->formID;
+        if (arData.pShooter)
+            Event.ShooterID = arData.pShooter->formID;
+        Event.FromObject = !Cast<Actor>(arData.pShooter);
+        if (arData.pParentCell && arData.pParentCell->worldspace)
+            Event.WorldSpaceID = arData.pParentCell->worldspace->formID;
+        if (arData.pFromWeapon)
+            Event.WeaponID = arData.pFromWeapon->formID;
+        if (arData.pFromAmmo)
+            Event.AmmoID = arData.pFromAmmo->formID;
+        Event.ZAngle = arData.fZAngle;
+        Event.XAngle = arData.fXAngle;
+        Event.YAngle = arData.fYAngle;
+        if (arData.pParentCell)
+            Event.ParentCellID = arData.pParentCell->formID;
+        if (arData.pSpell)
+            Event.SpellID = arData.pSpell->formID;
+        Event.CastingSource = static_cast<uint32_t>(arData.eCastingSource);
+        Event.UnkBool1 = arData.bUnkBool1;
+        Event.Area = arData.iArea;
+        Event.Power = arData.fPower;
+        Event.Scale = arData.fScale;
+        Event.AlwaysHit = arData.bAlwaysHit;
+        Event.NoDamageOutsideCombat = arData.bNoDamageOutsideCombat;
+        Event.AutoAim = arData.bAutoAim;
+        Event.UnkBool2 = arData.bUnkBool2;
+        Event.DeferInitialization = arData.bDeferInitialization;
+        Event.ForceConeOfFire = arData.bForceConeOfFire;
+
+        return CastingSafety::WithProjectile(Real(apThis, arData), [](uint32_t aHandle) {
+            return Cast<Projectile>(TESObjectREFR::GetByHandle(aHandle));
+        }, [&Event](Projectile* apProjectile) {
+            CountLaunch(apProjectile, "");
+            Event.Power = apProjectile->fPower;
+            World::Post(Event);
+        });
     }
 
-    ProjectileLaunchedEvent Event{};
-    Event.Origin = {arData.Origin.x, arData.Origin.y, arData.Origin.z};
-    if (arData.pProjectileBase)
-        Event.ProjectileBaseID = arData.pProjectileBase->formID;
-    if (arData.pShooter)
-        Event.ShooterID = arData.pShooter->formID;
-    Event.FromObject = !Cast<Actor>(arData.pShooter);
-    if (arData.pParentCell && arData.pParentCell->worldspace)
-        Event.WorldSpaceID = arData.pParentCell->worldspace->formID;
-    if (arData.pFromWeapon)
-        Event.WeaponID = arData.pFromWeapon->formID;
-    if (arData.pFromAmmo)
-        Event.AmmoID = arData.pFromAmmo->formID;
-    Event.ZAngle = arData.fZAngle;
-    Event.XAngle = arData.fXAngle;
-    Event.YAngle = arData.fYAngle;
-    if (arData.pParentCell)
-        Event.ParentCellID = arData.pParentCell->formID;
-    if (arData.pSpell)
-        Event.SpellID = arData.pSpell->formID;
-    Event.CastingSource = static_cast<uint32_t>(arData.eCastingSource);
-    Event.UnkBool1 = arData.bUnkBool1;
-    Event.Area = arData.iArea;
-    Event.Power = arData.fPower;
-    Event.Scale = arData.fScale;
-    Event.AlwaysHit = arData.bAlwaysHit;
-    Event.NoDamageOutsideCombat = arData.bNoDamageOutsideCombat;
-    Event.AutoAim = arData.bAutoAim;
-    Event.UnkBool2 = arData.bUnkBool2;
-    Event.DeferInitialization = arData.bDeferInitialization;
-    Event.ForceConeOfFire = arData.bForceConeOfFire;
-
-    return CastingSafety::WithProjectile(RealLaunch(apThis, arData), [](uint32_t aHandle) {
-        return Cast<Projectile>(TESObjectREFR::GetByHandle(aHandle));
-    }, [&Event](Projectile* apProjectile) {
-        CountLaunch(apProjectile, "");
-        Event.Power = apProjectile->fPower;
-        World::Post(Event);
-    });
-}
+    // Skyrim's own launch, past this hook: not sent (Projectile::Launch).
+    static BSPointerHandle<Projectile>* Plain(BSPointerHandle<Projectile>* apThis, Projectile::LaunchData& arData)
+    {
+        return Real(apThis, arData);
+    }
+};
 
 thread_local bool t_worldImpact = false;
 
 // Projectile::HandleHits (44204, vfunc 0xBE of every projectile type): its step's cast hits, in order. A weapon's
 // enchantment is cast in HandleRefImpact (44205) by the hit actor's own caster; shot by no actor, that is the world's.
-Hooks::TrampolineOf<44204> RealImpact;
-bool HookImpact(Projectile* apThis, void* apHit)
+struct Impact : Hooks::Detour<44204>
 {
-    Actor* pShooter = Cast<Actor>(TESObjectREFR::GetByHandle(apThis->hShooter));
-    // apHit: the step's hkpAllCdPointCollector; the shooter's fellow rider is passed through (HitRules::RideTogether).
-    if (pShooter)
-        HitRules::DropFellowRiderHits(apHit, *pShooter);
-    const ScopedSet cScope(t_worldImpact, !pShooter);
-    return RealImpact(apThis, apHit);
-}
+    static bool Hook(Projectile* apThis, void* apHit)
+    {
+        Actor* pShooter = Cast<Actor>(TESObjectREFR::GetByHandle(apThis->hShooter));
+        // apHit: the step's hkpAllCdPointCollector; the shooter's fellow rider is passed through (HitRules::RideTogether).
+        if (pShooter)
+            HitRules::DropFellowRiderHits(apHit, *pShooter);
+        const ScopedSet cScope(t_worldImpact, !pShooter);
+        return Real(apThis, apHit);
+    }
+};
 
 Hooks::Initializer s_projectileHooks(
     []
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(44108, RealLaunch, HookLaunch);
-        HOOK_ID(44204, RealImpact, HookImpact);
+        Hooks::Install<LaunchProjectile>();
+        Hooks::Install<Impact>();
 
         const VersionDbPtr<uint8_t> hookLoc(34452);
 
@@ -152,7 +163,7 @@ Hooks::Initializer s_projectileHooks(
 
 BSPointerHandle<Projectile>* Projectile::Launch(BSPointerHandle<Projectile>* apResult, LaunchData& apLaunchData) noexcept
 {
-    BSPointerHandle<Projectile>* result = RealLaunch(apResult, apLaunchData);
+    BSPointerHandle<Projectile>* result = ::LaunchProjectile::Plain(apResult, apLaunchData);
 
     // Launch can fail, or return a handle whose deferred projectile is not available yet.
     if (!result)

@@ -1,0 +1,43 @@
+// A copy's animation: its death and its get-ups play from its owner's.
+#include <Actor.h>
+#include <ActorExtension.h>
+#include <Functions/Actor.h>
+#include <Functions/Core.h>
+#include <HookSwitch.h>
+#include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
+#include <animation/ReplayState.h>
+#include <core/World.h>
+
+namespace
+{
+// KillActorHandler::Handle 42838, on a graph's KillActor event: a copy holds its pose until its owner's death action.
+struct KillActorEvent : Hooks::OnCopy<42838>
+{
+    static bool Hook(void* apThis, CopyRef aCopy)
+    {
+        aCopy->GetExtension()->PoseHeldUntil.store(World::FrameTick() + ReplayState::cPoseHoldMs,
+                                                   std::memory_order_relaxed);
+        return Real(apThis, aCopy.Get());
+    }
+};
+
+// AIProcess::UpdateKnockState (39896): the timer/stillness chooses a get-up; graph lead-in and get-up still run. A
+// copy's owner's GetUpBegin is replayed: an independent choice would play it twice.
+struct UpdateKnockState : Hooks::OnCopy<39896>
+{
+    static void Hook(AIProcess* apProcess, CopyRef aCopy)
+    {
+        const uint8_t cState = aCopy->actorState.GetKnockState();
+        if (!aCopy->IsDead() && (cState == 1 || cState == 3))
+            return;
+        Real(apProcess, aCopy.Get());
+    }
+};
+
+Hooks::Initializer s_copyAnimationHooks([] {
+    const HookGate cGate(__FILE__);
+    Hooks::Install<KillActorEvent>();
+    Hooks::Install<UpdateKnockState>();
+});
+} // namespace

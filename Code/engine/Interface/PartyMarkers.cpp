@@ -15,6 +15,7 @@
 #include <HookSwitch.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
 #include <VersionDb.h>
 #include <algorithm>
 #include <format>
@@ -216,23 +217,25 @@ for (const auto& cMember : acSet.Members) players.push_back(cMember.PlayerId);
     }
 }
 
-Hooks::TrampolineOf<53111> RealMapUpdate;
-uint64_t MapUpdate(MapMenu* apMenu)
+struct MapUpdate : Hooks::Detour<53111>
 {
-    const uint64_t cResult = RealMapUpdate(apMenu);
-    if (apMenu->uiMovie)
+    static uint64_t Hook(MapMenu* apMenu)
     {
-        const auto cSet = Snapshot();
-        auto* pCamera = apMenu->worldCamera.cameraNode ? apMenu->worldCamera.GetNiCamera() : nullptr;
-        Set(apMenu->uiMovie, "_root.WorldMap.MarkerContainer.SkyrimCoopPartyMarkers._visible", Boolean(!apMenu->localMapShown));
-        Set(apMenu->uiMovie, "_root.WorldMap.LocalMapMenu.IconDisplay.MarkerContainer.SkyrimCoopPartyMarkers._visible", Boolean(apMenu->localMapShown));
-        if (apMenu->localMapShown)
-            DrawMap(apMenu->uiMovie, cSet, "_root.WorldMap.LocalMapMenu.IconDisplay", apMenu->localMapCamera, nullptr, true, s_localGroup);
-        else
-            DrawMap(apMenu->uiMovie, cSet, "_root.WorldMap", pCamera, apMenu->worldSpace, false, s_worldGroup);
+        const uint64_t cResult = Real(apMenu);
+        if (apMenu->uiMovie)
+        {
+            const auto cSet = Snapshot();
+            auto* pCamera = apMenu->worldCamera.cameraNode ? apMenu->worldCamera.GetNiCamera() : nullptr;
+            Set(apMenu->uiMovie, "_root.WorldMap.MarkerContainer.SkyrimCoopPartyMarkers._visible", Boolean(!apMenu->localMapShown));
+            Set(apMenu->uiMovie, "_root.WorldMap.LocalMapMenu.IconDisplay.MarkerContainer.SkyrimCoopPartyMarkers._visible", Boolean(apMenu->localMapShown));
+            if (apMenu->localMapShown)
+                DrawMap(apMenu->uiMovie, cSet, "_root.WorldMap.LocalMapMenu.IconDisplay", apMenu->localMapCamera, nullptr, true, s_localGroup);
+            else
+                DrawMap(apMenu->uiMovie, cSet, "_root.WorldMap", pCamera, apMenu->worldSpace, false, s_worldGroup);
+        }
+        return cResult;
     }
-    return cResult;
-}
+};
 
 Hooks::Initializer s_hooks([] {
     const HookGate cGate(__FILE__);
@@ -242,7 +245,7 @@ Hooks::Initializer s_hooks([] {
         Hooks::SwapCall(pCall, RealCompassMarkers, &CompassMarkers);
     else
         spdlog::error("Party markers: expected Compass::Update marker call missing");
-    HOOK_ID(53111, RealMapUpdate, MapUpdate);
+    Hooks::Install<MapUpdate>();
 });
 } // namespace
 
