@@ -295,3 +295,5 @@ struct TESObjectREFR : TESForm
 
 static_assert(sizeof(TESObjectREFR) == 0xA0);
 static_assert(offsetof(TESObjectREFR, loadedState) == 0x68);
+// Its lock (ExtraDataList::lock) is the reference's lock at +0x88 (TESObjectREFR::GetOwner 20194 reads the list at +0x70).
+static_assert(offsetof(TESObjectREFR, extraData) == 0x70);

@@ -683,7 +683,7 @@ void CrimeBridge::SetRole(Role aRole) noexcept
 {
     if (aRole != Role::Offline && !s_reactionHooksAttempted)
     {
-        // Actor.cpp already owns 37534/37667 for friendly hits. Chain beneath
+        // Combat/PartyAggro.cpp already owns 37534/37667 for friendly hits. Chain beneath
         // those hooks after startup so their entries and early returns survive.
         s_reactionHooksAttempted = true;
         const HookGate gate(__FILE__);
