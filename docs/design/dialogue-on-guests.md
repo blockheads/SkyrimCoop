@@ -377,7 +377,7 @@ relay, joins and leaves, skips, refusals, `JudgedFor` (spells, story events, and
 ## What went wrong in October, and whether its cause is gone
 
 - **2026-10-19: "a guest's engine judged quest topics against quest state it does not run"**: no quest state
-  reached a guest at all (quest sync landed 2026-10-20 and after). Now: stages, flags, objectives, alias fills,
+  reached a guest at all (quest sync landed from 2026-10-20). Now: stages, flags, objectives, alias fills,
   globals: synced (lists above). Script variables: still absent
 - **2026-10-22: "could not get quest topics right on a guest (aliases, running quests)"**: the note does not
   say which topics. Three causes found since fit it (inferred): a quest started by sync had no lines (fixed
