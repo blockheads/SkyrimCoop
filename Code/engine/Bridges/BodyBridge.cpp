@@ -3,6 +3,7 @@
 #include <Bridges/PlacedByGame.h>
 #include <Bridges/ReferenceBodies.h>
 #include <physics/BodyGroups.h>
+#include <Bridges/BodyReads.h>
 #include <Havok/bhkCollision.h>
 #include <Havok/Ragdoll.h>
 #include <AI/AIProcess.h>

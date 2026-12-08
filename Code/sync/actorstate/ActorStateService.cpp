@@ -12,7 +12,7 @@
 #include <Structs/Factions.h>
 #include <core/UpdateEvent.h>
 #include <animation/ActorStateRules.h>
-#include <core/EngineNames.h>
+#include <EngineNames.h>
 #include <core/CopyRecords.h>
 #include <core/TransportService.h>
 #include <core/SessionIds.h>

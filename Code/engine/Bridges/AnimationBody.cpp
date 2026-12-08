@@ -3,7 +3,7 @@
 #include <animation/ActionClaims.h>
 
 #include <Animation/TESActionData.h>
-#include <animation/ActorMediator.h>
+#include <ActorActions.h>
 #include <ActionClips.h>
 #include <core/Counters.h>
 
@@ -108,7 +108,7 @@ bool AnimationBody::PlayReplayedAction(Actor* apActor, const AnimationReplayStep
         PrepareCopyGetUp(*apActor);
         apActor->actorState.flags1 = (apActor->actorState.flags1 & ~ActorState::kKnockMask) | (uint32_t(cKnockBefore) << 25);
     }
-    const bool cPlayed = cGetUp ? ActorMediator::Get()->PerformAction(&actionData) : ActorMediator::Get()->ForceAction(&actionData);
+    const bool cPlayed = cGetUp ? ActorActions::Perform(&actionData) : ActorActions::Force(&actionData);
     const bool cTaken = ReplayGraph::Recover(cPlayed, cAction.GraphState, World::Streams().OnStream(apActor->formID), [&](std::string_view) {
         const bool cLoaded = apActor->LoadAnimationGraphState(cAction.GraphState);
         // The saved state carries the owner's knock flags; our body owns its own ragdoll.

@@ -160,6 +160,15 @@ struct TESQuest : BGSStoryManagerTreeForm
     bool SetStageWithoutFragments(uint16_t aStage) noexcept;
 };
 
+// ObjectiveState::Event (CommonLibSSE-NG): raised before SetState writes.
+struct ObjectiveEvent
+{
+    TESQuest::Objective* objective;
+    uint32_t oldState;
+    uint32_t newState;
+};
+static_assert(sizeof(ObjectiveEvent) == 0x10 && offsetof(ObjectiveEvent, newState) == 0xC);
+
 static_assert(sizeof(TESQuest) == 0x268);
 static_assert(offsetof(TESQuest, fullName) == 0x28);
 static_assert(offsetof(TESQuest, aliases) == 0x58);

@@ -1,3 +1,4 @@
+#include <Bridges/BodyReads.h>
 #include <Bridges/ReferenceBodies.h>
 
 #include <Actor.h>

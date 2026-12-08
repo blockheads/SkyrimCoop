@@ -1,5 +1,5 @@
 #include <Bridges/PapyrusService.h>
-#include <core/EngineNames.h>
+#include <EngineNames.h>
 #include <HotReload/Handoff.h>
 
 #include <mutex>

@@ -37,7 +37,7 @@
 #include <Forms/ActorValueInfo.h>
 #include <Forms/SpellItem.h>
 #include <ActorExtension.h>
-#include <core/EngineNames.h>
+#include <EngineNames.h>
 #include <HitVisualsRules.h>
 #include <FormState.h>
 #include <items/Overrides.h>
@@ -73,7 +73,6 @@
 #include <Misc/SubtitleManager.h>
 #include <AI/AIProcess.h>
 #include <Misc/MiddleProcess.h>
-#include <animation/ActorMediator.h>
 #include <spdlog/spdlog.h>
 #include <chrono>
 #include <cstring>

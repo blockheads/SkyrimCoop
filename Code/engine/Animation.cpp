@@ -8,7 +8,8 @@
 
 #include <Structs/ActionEvent.h>
 
-#include <animation/ActorMediator.h>
+#include <ActorActions.h>
+#include <Animation/ActorMediator.h>
 #include <Animation/TESActionData.h>
 
 #include <Misc/BSFixedString.h>
@@ -229,12 +230,12 @@ ActorMediator* ActorMediator::Get() noexcept
     return *s_actorMediator.Get();
 }
 
-bool ActorMediator::PerformAction(TESActionData* apAction) noexcept
+bool ActorActions::Perform(TESActionData* apAction) noexcept
 {
-    return ::PerformAction::Plain(this, apAction) != 0;
+    return ::PerformAction::Plain(ActorMediator::Get(), apAction) != 0;
 }
 
-bool ActorMediator::ForceAction(TESActionData* apAction) noexcept
+bool ActorActions::Force(TESActionData* apAction) noexcept
 {
     ENGINE_FUNCTION(PerformComplexAction, 38953);
 
@@ -244,7 +245,7 @@ bool ActorMediator::ForceAction(TESActionData* apAction) noexcept
     if (!pActor || EngineVirtual(pActor->animationGraphHolder).IsReady())
     {
         const ScopedSet cScope(s_replayedAction, true);
-        result = PerformComplexAction(this, apAction);
+        result = PerformComplexAction(ActorMediator::Get(), apAction);
     }
 
     return result;

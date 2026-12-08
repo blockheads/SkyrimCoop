@@ -59,6 +59,7 @@
 #include <TES.h>
 #include <Havok/BShkbAnimationGraph.h>
 #include <Havok/bhkCharacterController.h>
+#include <Bridges/BodyReads.h>
 #include <Havok/bhkCollision.h>
 #include <Havok/Ragdoll.h>
 #include <Interface/FxDelegateArgs.h>

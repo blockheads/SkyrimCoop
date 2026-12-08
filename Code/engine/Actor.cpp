@@ -1,7 +1,7 @@
 #include <CopyCombatGroups.h>
 #include <Forms/BGSAction.h>
 #include <Interface/ItemMenuWatch.h>
-#include <animation/ActorMediator.h>
+#include <Animation/ActorMediator.h>
 #include <Animation/TESActionData.h>
 #include <animation/GraphReference.h>
 #include <BSAnimationGraphManager.h>
@@ -92,12 +92,8 @@
 #include <Functions/Magic.h>
 #include <Functions/Misc.h>
 #include <Functions/References.h>
-using TGetLocation = TESForm*(TESForm*);
-
 namespace
 {
-TGetLocation* FUNC_GetActorLocation;
-
 // Its first ragdoll body: the ragdoll's bodies are its 3D's (40063 and 39912 set them all at once), else null.
 const hkpRigidBody* FirstBodyOf(const Actor& acActor) noexcept
 {
@@ -166,8 +162,6 @@ Hooks::Initializer s_actorHooks(
     []
     {
         const HookGate cGate(__FILE__);
-        ENGINE_FUNCTION(s_GetActorLocation, 19812);
-        FUNC_GetActorLocation = s_GetActorLocation.Get();
         Hooks::Install<RemoveActorSpell>();
         Hooks::Install<CharacterConstructor>();
         Hooks::Install<CharacterConstructor2>();
@@ -591,7 +585,8 @@ TESForm* Actor::GetCurrentLocation()
 {
     // we use the safe function which also
     // checks the form type
-    return FUNC_GetActorLocation(this);
+    ENGINE_FUNCTION(s_getActorLocation, 19812);
+    return s_getActorLocation(this);
 }
 
 Factions Actor::GetFactions() const noexcept

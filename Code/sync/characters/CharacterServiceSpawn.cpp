@@ -43,7 +43,7 @@
 #include <core/FormIds.h>
 
 #include <travel/TravelService.h>
-#include <core/EngineNames.h>
+#include <EngineNames.h>
 #include <core/Hosting.h>
 #include <characters/CharacterInternal.h>
 #include <mounts/MountService.h>

@@ -16,7 +16,7 @@
 #include <scripts/RoutedCallEvent.h>
 #include <Forms/TESQuest.h>
 #include <Forms/TESForm.h>
-#include <core/EngineNames.h>
+#include <EngineNames.h>
 #include <ActorExtension.h>
 #include <HookSwitch.h>
 #include <Misc/BSScript.h>

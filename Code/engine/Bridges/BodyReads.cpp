@@ -13,6 +13,24 @@
 #include <unordered_set>
 #include <RTTI.h>
 
+bool ReadBody(const bhkWorldObject& acBody, BodyRead& aRead) noexcept
+{
+    const hkpRigidBody* pBody = acBody.referencedObject;
+    bhkWorld* pWorld = pBody ? WorldOf(*pBody) : nullptr;
+    if (!pWorld)
+        return false;
+    const BSReadLockGuard _(pWorld->worldLock);
+    const auto cVector = [](const float(&acValues)[4]) { return glm::vec3(acValues[0], acValues[1], acValues[2]); };
+    aRead.Position = cVector(pBody->translation) * cHavokToGame;
+    const auto& cRotation = pBody->rotations[1];
+    aRead.Rotation = glm::normalize(glm::quat(cRotation[3], cRotation[0], cRotation[1], cRotation[2]));
+    aRead.LinearVelocity = cVector(pBody->linearVelocity) * cHavokToGame;
+    aRead.AngularVelocity = cVector(pBody->angularVelocity);
+    aRead.Dynamic = pBody->IsDynamic();
+    aRead.Active = pBody->IsActive();
+    return true;
+}
+
 namespace
 {
 // The references the funnel saw physics move since the last update, filled on the engine's threads. A leaf lock.
