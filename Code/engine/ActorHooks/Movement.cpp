@@ -14,6 +14,7 @@
 #include <items/Overrides.h>
 #include <Functions/Actor.h>
 #include <Functions/Core.h>
+#include <CharacterCalls.h>
 
 
 namespace
@@ -86,7 +87,7 @@ struct UpdateAI : Hooks::OnOwned<37347>
     static void Hook(OwnedRef aOwned, float aDelta)
     {
         // A guest's own NPC stands still until the host spawns its copy (GuestNpcs).
-        if (aOwned->IsHeldOnGuest())
+        if (CharacterCalls::IsHeldOnGuest(*aOwned.Get()))
             return;
         Real(aOwned.Get(), aDelta);
     }

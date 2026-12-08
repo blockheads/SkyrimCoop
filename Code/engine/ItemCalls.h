@@ -2,6 +2,9 @@
 
 #include <cstdint>
 
+#include <Structs/Inventory.h>
+#include <Structs/MagicEquipment.h>
+
 struct Actor;
 struct EquipManager;
 struct ExtraDataList;
@@ -28,4 +31,13 @@ void RemoveAllItems(TESObjectREFR& aReference) noexcept;
 // Skyrim's own drop, past our hook: not sent (ActorHooks/Item.cpp). Runs the player's drop original for any actor.
 void DropObject(Actor& aActor, TESBoundObject* apObject, ExtraDataList* apExtraData, int32_t aCount, NiPoint3* apLocation,
                 NiPoint3* apRotation) noexcept;
+Inventory GetActorInventory(const Actor& acActor) noexcept;
+MagicEquipment GetMagicEquipment(const Actor& acActor) noexcept;
+Inventory GetEquipment(const Actor& acActor) noexcept;
+void SetActorInventory(Actor& aActor, const Inventory& acInventory) noexcept;
+void SetMagicEquipment(Actor& aActor, const MagicEquipment& acEquipment) noexcept;
+void UnEquipAll(Actor& aActor) noexcept;
+void SetWeaponDrawnEx(Actor& aActor, bool aDraw) noexcept;
+void DropOrPickUpObject(Actor& aActor, const Inventory::Entry& arEntry, NiPoint3* apLocation, NiPoint3* apRotation) noexcept;
+void FixVampireLordModel(Actor& aActor) noexcept;
 } // namespace ItemCalls

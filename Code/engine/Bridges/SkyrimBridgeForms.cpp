@@ -253,7 +253,7 @@ void SkyrimBridge::LaunchProjectile(uint32_t aShooterFormId, uint32_t aCellFormI
 Inventory SkyrimBridge::GetActorEquipment(uint32_t aActorFormId) const noexcept
 {
     if (const Actor* pActor = GetActor(aActorFormId))
-        return pActor->GetEquipment();
+        return ItemCalls::GetEquipment(*pActor);
     return {};
 }
 
@@ -261,7 +261,7 @@ void SkyrimBridge::ActorDropOrPickUpObject(uint32_t aActorFormId, const Inventor
 {
     Breadcrumbs::Record("ActorDropOrPickUpObject", aActorFormId);
     if (Actor* pActor = GetActor(aActorFormId))
-        pActor->DropOrPickUpObject(aItem, nullptr, nullptr);
+        ItemCalls::DropOrPickUpObject(*pActor, aItem, nullptr, nullptr);
 }
 
 int32_t SkyrimBridge::TagStackInPlace(uint32_t aObjectFormId, uint32_t aItemFormId, const std::string& acName, int32_t aCount) noexcept
@@ -321,8 +321,8 @@ void SkyrimBridge::ActorResetEquipment(const CopyActor& acCopy, const MagicEquip
 {
     if (auto* pActor = GetActor(acCopy.FormId()))
     {
-        pActor->UnEquipAll();
-        pActor->SetMagicEquipment(acMagic);
+        ItemCalls::UnEquipAll(*pActor);
+        ItemCalls::SetMagicEquipment(*pActor, acMagic);
     }
 }
 

@@ -39,6 +39,7 @@
 #include <RTTI.h>
 #include <Wire/Buffer.h>
 #include <core/FormIds.h>
+#include <DeathCalls.h>
 
 namespace
 {
@@ -278,12 +279,12 @@ void AnimationBody::YieldPair(const CopyActor& acCopy, const OwnedActor& acOwn) 
 
 void AnimationBody::KillBesideGraph(const CopyActor& acCopy, const ActionEvent& acAction) noexcept
 {
-    ActorOf(acCopy.FormId())->KillBesideGraph(acAction);
+    DeathCalls::KillBesideGraph(*ActorOf(acCopy.FormId()), acAction);
 }
 
 bool AnimationBody::KillWithDeathAction(const CopyActor& acCopy, const ActionEvent& acAction) noexcept
 {
-    return ActorOf(acCopy.FormId())->KillWithDeathAction(acAction);
+    return DeathCalls::KillWithDeathAction(*ActorOf(acCopy.FormId()), acAction);
 }
 
 void AnimationBody::StandUp(const CopyActor& acCopy) noexcept

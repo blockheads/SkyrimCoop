@@ -2,6 +2,10 @@
 #include "SkyrimBridgeInternal.h"
 #include <DynamicPersistence.h>
 #include <Functions/References.h>
+#include <ItemCalls.h>
+#include <DeathCalls.h>
+#include <ActorStateCalls.h>
+#include <CharacterCalls.h>
 
 bool SkyrimBridge::ActorExists(uint32_t aFormId) const noexcept
 {
@@ -41,13 +45,13 @@ void SkyrimBridge::SetActorCopy(uint32_t aFormId, bool aCopy) noexcept
         if (Actor* pActor = GetActor(aFormId))
         {
             if (cReleased)
-                pActor->EndReleasedCopyPackage();
+                ActorStateCalls::EndReleasedCopyPackage(*pActor);
             if (cReleased && ActorStateRules::HoldsOwnersNoise(pActor->fTimerOnAction))
             {
                 pActor->iActionValue = 0;
                 pActor->fTimerOnAction = 0.f;
             }
-            pActor->ApplyHeld3D(); // a copy or claimed: its refused 3D loads
+            CharacterCalls::ApplyHeld3D(*pActor); // a copy or claimed: its refused 3D loads
         }
     }
 }
@@ -107,7 +111,7 @@ void SkyrimBridge::KillActor(const CopyActor& acCopy) noexcept
 {
     Breadcrumbs::Record("KillActor", acCopy.FormId());
     if (Actor* pActor = GetActor(acCopy.FormId()))
-        pActor->Kill();
+        DeathCalls::Kill(*pActor);
 }
 
 void SkyrimBridge::RespawnActor(const CopyActor& acCopy) noexcept
@@ -372,7 +376,7 @@ void SkyrimBridge::ActorFixVampireLordModel(const CopyActor& acCopy) noexcept
     Breadcrumbs::Record("ActorFixVampireLordModel", acCopy.FormId());
     Actor* pActor = GetActor(acCopy.FormId());
     if (pActor)
-        pActor->FixVampireLordModel();
+        ItemCalls::FixVampireLordModel(*pActor);
 }
 
 void SkyrimBridge::ActorPutOnMount(const CopyActor& acRider, uint32_t aMountFormId) noexcept
@@ -441,7 +445,7 @@ uint32_t SkyrimBridge::SpawnActorFromNpc(uint32_t aNpcFormId) noexcept
     TESNPC* pNpc = Cast<TESNPC>(TESForm::GetById(aNpcFormId));
     if (!pNpc)
         return 0;
-    const Actor* pActor = Actor::Create(pNpc);
+    const Actor* pActor = CharacterCalls::Create(pNpc);
     return pActor ? pActor->formID : 0;
 }
 
@@ -452,7 +456,7 @@ uint32_t SkyrimBridge::CreateCustomActor(const std::string& acAppearance, uint32
     if (!pNpc)
         return 0;
     pNpc->weight = aWeight; // before the actor's 3D, which takes its build from it
-    const Actor* pActor = Actor::Create(pNpc);
+    const Actor* pActor = CharacterCalls::Create(pNpc);
     return pActor ? pActor->formID : 0;
 }
 

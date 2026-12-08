@@ -14,6 +14,7 @@
 #include <Functions/Actor.h>
 #include <Functions/Core.h>
 #include <WorldCalls.h>
+#include <DeathCalls.h>
 
 void DevToolsBridge::RunConsole(const std::string& acLine) noexcept
 {
@@ -43,7 +44,7 @@ uint32_t DevToolsBridge::KillHostiles() noexcept
     // Not while walking the list: a death can change it.
     for (const uint32_t cFormId : hostile)
         if (auto* pActor = Cast<Actor>(TESForm::GetById(cFormId)))
-            pActor->Kill();
+            DeathCalls::Kill(*pActor);
     return static_cast<uint32_t>(hostile.size());
 }
 

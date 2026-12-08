@@ -3,13 +3,10 @@
 #include <Interface/ItemMenuWatch.h>
 #include <Animation/ActorMediator.h>
 #include <Animation/TESActionData.h>
-#include <animation/GraphReference.h>
 #include <BSAnimationGraphManager.h>
-#include <CrashHandler.h>
 #include <HookSwitch.h>
 #include <BSCore/LockOrder.h>
 #include <References.h>
-#include <characters/ActorPools.h>
 #include <EquipManager.h>
 #include <AI/AIProcess.h>
 #include <Forms/SpellItem.h>
@@ -18,7 +15,6 @@
 #include <Havok/bhkCharacterController.h>
 #include <Havok/bhkCollision.h>
 #include <Havok/Ragdoll.h>
-#include <movement/BodiesLayer.h>
 #include <Combat/WorldHits.h>
 #include <Misc/GameVM.h>
 #include <DefaultObjectManager.h>
@@ -31,7 +27,6 @@
 #include <Forms/TESLevItem.h>
 #include <Combat/CombatController.h>
 
-#include <characters/ActorDeathChangeEvent.h>
 #include <Papyrus/GuestScripts.h>
 #include <Combat/HitOwnership.h>
 #include <Combat/PartyAggro.h>
@@ -39,7 +34,6 @@
 
 #include <TES.h>
 #include <GuestNpcs.h>
-#include <characters/NpcHeldEvent.h>
 #include <core/World.h>
 #include <Bridges/PapyrusService.h>
 
@@ -64,11 +58,9 @@
 #include <ExtraData/ExtraTextDisplayData.h>
 #include <Forms/EnchantmentItem.h>
 #include <Forms/AlchemyItem.h>
-#include <core/ItemIds.h>
 #include <Forms/TESObjectCELL.h>
 
 
-#include <items/Overrides.h>
 #include <BSAnimationGraphManager.h>
 #include <Havok/hkbStateMachine.h>
 #include <Havok/hkbBehaviorGraph.h>
@@ -83,7 +75,6 @@
 #include <RTTI.h>
 #include <Utils.h>
 #include <VersionDb.h>
-#include <core/FormIds.h>
 #include <ScopedSet.h>
 #include <Functions/Actor.h>
 #include <Functions/Core.h>
@@ -216,51 +207,6 @@ uint8_t Actor::BodiesLayer() const noexcept
     return LayerOf(FirstBodyOf(*this));
 }
 
-bool Actor::SetBodiesLayer(uint8_t aLayer, const Actor* apGroupOf) noexcept
-{
-    NiNode* pRoot = GetNiNode();
-    const auto* pProcess = currentProcess;
-    const auto* pController = pProcess && pProcess->middleProcess ? pProcess->middleProcess->charController : nullptr;
-    // 58291 sets each body by its bone's keyframe track; a dynamic one poses its bone (78910), in the world or not.
-    const hkpRigidBody* pBody = nullptr;
-    bool anyDynamic = false;
-    for (const bhkWorldObject* pEach : RagdollBodiesOf(*this))
-        if (pEach && pEach->referencedObject)
-        {
-            pBody = pBody ? pBody : pEach->referencedObject;
-            anyDynamic |= pEach->referencedObject->IsDynamic();
-        }
-    if (!pRoot || !pController || !parentCell || !pBody)
-        return false;
-    // Its own capsule's group, or its mount's: one group never collides, as SeatRider (40358) sets a rider's.
-    const auto* pGroupProcess = apGroupOf ? apGroupOf->currentProcess : nullptr;
-    const auto* pGroupController = pGroupProcess && pGroupProcess->middleProcess ? pGroupProcess->middleProcess->charController : nullptr;
-    uint32_t groupFilter = 0;
-    (pGroupController ? pGroupController : pController)->GetCollisionFilterInfo(groupFilter);
-    const uint32_t cGroup = groupFilter >> 16;
-    const auto cSteps = BodiesLayer::For(LayerOf(pBody), aLayer, pBody->CollisionFilterInfo() >> 16 == cGroup, anyDynamic,
-                                         pBody->world != nullptr);
-    if (cSteps[0] == BodiesLayer::Op::kNone)
-        return false;
-    ENGINE_FUNCTION(s_addToWorld, 36922);
-    ENGINE_FUNCTION(s_setMotionType, 36925);
-    ENGINE_FUNCTION(s_setLayerAndGroup, 36929);
-    TaskQueueInterface* pQueue = TaskQueueInterface::Get();
-    if (!pQueue)
-        return false;
-    // The layer with its capsule's group (a rider's: its mount's); 39912 changes only the layer of bodies in the world.
-    for (const BodiesLayer::Op cOp : cSteps)
-        switch (cOp)
-        {
-        case BodiesLayer::Op::kRemove: pQueue->QueueRemoveFromWorld(pRoot); break;
-        case BodiesLayer::Op::kKeyframe: s_setMotionType.Get()(pQueue, pRoot, hkpRigidBody::kKeyframed, false); break;
-        case BodiesLayer::Op::kSetLayer: s_setLayerAndGroup.Get()(pQueue, pRoot, aLayer, cGroup); break;
-        case BodiesLayer::Op::kAddToWorld: s_addToWorld.Get()(pQueue, pRoot, nullptr, 0); break;
-        case BodiesLayer::Op::kNone: break;
-        }
-    return true;
-}
-
 void Actor::QueueUpdate() noexcept
 {
     auto* pSetting = INISettingCollection::Get()->GetSetting("bUseFaceGenPreprocessedHeads:General");
@@ -271,41 +217,6 @@ void Actor::QueueUpdate() noexcept
     QueueUpdate(this, true);
 
     pSetting->data = originalValue;
-}
-
-GamePtr<Actor> Actor::Create(TESNPC* apBaseForm) noexcept
-{
-    auto pActor = CharacterCalls::New();
-    // Prevent saving
-    pActor->SetSkipSaveFlag(true);
-    pActor->GetExtension()->SetCopy(true);
-
-    const auto pPlayer = static_cast<Actor*>(GetById(0x14));
-    auto pCell = pPlayer->parentCell;
-    const auto pWorldSpace = pPlayer->GetWorldSpace();
-
-    pActor->SetLevelMod(4);
-    pActor->MarkChanged(0x40000000);
-    pActor->SetParentCell(pCell);
-    pActor->SetBaseForm(apBaseForm);
-
-    auto position = pPlayer->position;
-    auto rotation = pPlayer->rotation;
-
-    if (pCell && !(pCell->cellFlags[0] & 1))
-        pCell = nullptr;
-
-    WorldCalls::Spawn(*ModManager::Get(), position, rotation, pCell, pWorldSpace, pActor);
-
-    MovementCalls::ForcePosition(*static_cast<Actor*>(pActor), position);
-
-    pActor->GetMagicCaster(MagicSystem::CastingSource::LEFT_HAND);
-    pActor->GetMagicCaster(MagicSystem::CastingSource::RIGHT_HAND);
-    pActor->GetMagicCaster(MagicSystem::CastingSource::OTHER);
-
-    pActor->formFlags &= 0xFFDFFFFF;
-
-    return pActor;
 }
 
 void Actor::SetLevelMod(uint32_t aLevel) noexcept
@@ -347,35 +258,6 @@ ExPlayerCharacter* Actor::AsExPlayerCharacter() noexcept
 }
 
 extern thread_local bool g_forceAnimation;
-
-void Actor::SetWeaponDrawnEx(bool aDraw) noexcept
-{
-    spdlog::debug("Setting weapon drawn: {:X}:{}, current state: {}", formID, aDraw, actorState.IsWeaponDrawn());
-
-    // A copy's own draw/sheathe actions are refused, so a request the engine made for it can stay
-    // pending (1 wants to draw, 4 wants to sheathe) and swallow every new one: settle it back to
-    // what the actor shows first.
-    if (actorState.GetWeaponState() == 1)
-        actorState.SetWeaponStateFlags(0);
-    else if (actorState.GetWeaponState() == 4)
-        actorState.SetWeaponStateFlags(3);
-
-    // Already sheathed: nothing to play, and the toggle below could strand the flag at "drawn".
-    if (!aDraw && !actorState.IsWeaponDrawn())
-        return;
-
-    // The game ignores a draw for an actor already flagged drawn, so flip the flag first to make
-    // it play the draw again.
-    if (actorState.IsWeaponDrawn() == aDraw)
-    {
-        actorState.SetWeaponDrawn(!aDraw);
-
-        spdlog::debug("Setting weapon drawn after update: {:X}:{}, current state: {}", formID, aDraw, actorState.IsWeaponDrawn());
-    }
-
-    const ScopedSet cScope(g_forceAnimation, true);
-    SetWeaponDrawn(aDraw);
-}
 
 // The weaponDraw or weaponSheathe event's result with no action: RightHandWeaponDrawHandler (42824, its handler
 // unused), 37169. Both set the weapon state through ActorState vfunc 21, which skips a pending opposite request.
@@ -585,43 +467,6 @@ TESForm* Actor::GetCurrentLocation()
     return s_getActorLocation(this);
 }
 
-Factions Actor::GetFactions() const noexcept
-{
-    Factions result;
-
-    auto* pNpc = Cast<TESNPC>(baseForm);
-    if (pNpc)
-    {
-        auto& factions = pNpc->actorData.factions;
-
-        for (auto i = 0u; i < factions.length; ++i)
-        {
-            Faction faction;
-
-            faction.Id = ToSession(factions[i].faction->formID).value_or(GameId{});
-            faction.Rank = factions[i].rank;
-
-            result.NpcFactions.push_back(faction);
-        }
-    }
-
-    auto* pChanges = Cast<ExtraFactionChanges>(extraData.GetByType(ExtraDataType::Faction));
-    if (pChanges)
-    {
-        for (auto i = 0u; i < pChanges->entries.length; ++i)
-        {
-            Faction faction;
-
-            faction.Id = ToSession(pChanges->entries[i].faction->formID).value_or(GameId{});
-            faction.Rank = pChanges->entries[i].rank;
-
-            result.ExtraFactions.push_back(faction);
-        }
-    }
-
-    return result;
-}
-
 float Actor::GetActorValue(uint32_t aId) const noexcept
 {
     return EngineVirtual(actorValueOwner).GetValue(aId);
@@ -669,131 +514,10 @@ void Actor::DamageHealth(float aDamage, Actor* apAttacker) noexcept
     s_setActorValueModifiers.Get()(this, cDamageModifier, ActorValueInfo::kHealth, -aDamage, apAttacker);
 }
 
-Inventory Actor::GetActorInventory() const noexcept
-{
-    Inventory inventory = GetInventory();
-
-    inventory.CurrentMagicEquipment = GetMagicEquipment();
-
-    return inventory;
-}
-
-MagicEquipment Actor::GetMagicEquipment() const noexcept
-{
-    MagicEquipment equipment;
-
-    // The spells its hands hold (AIProcess::equippedObject), as a load leaves them (37652): a cast only selects one
-    // (selectedSpells); without a process, the selection.
-    for (uint32_t hand = 0; hand < 2; ++hand)
-    {
-        const TESForm* cpSpell = magicItems[hand];
-        if (currentProcess)
-        {
-            const TESForm* cpHeld = currentProcess->equippedObject[hand];
-            cpSpell = cpHeld && Cast<SpellItem>(cpHeld) ? cpHeld : nullptr;
-        }
-        (hand ? equipment.RightHandSpell : equipment.LeftHandSpell) = cpSpell ? ToSession(cpSpell->formID).value_or(GameId{}) : GameId{};
-    }
-
-    const uint32_t shoutId = equippedShout ? equippedShout->formID : 0;
-    equipment.Shout = ToSession(shoutId).value_or(GameId{});
-
-    return equipment;
-}
-
-Inventory Actor::GetEquipment() const noexcept
-{
-    Inventory inventory = GetInventory();
-    std::erase_if(inventory.Entries, [](const auto& entry) { return !entry.IsWorn(); });
-    inventory.CurrentMagicEquipment = GetMagicEquipment();
-    return inventory;
-}
-
 int32_t Actor::GetGoldAmount() const noexcept
 {
     ENGINE_FUNCTION(s_getGoldAmount, 37527);
     return s_getGoldAmount(this);
-}
-
-void Actor::SetActorInventory(const Inventory& acInventory) noexcept
-{
-    spdlog::info("Setting inventory for actor {:X}", formID);
-
-    // The UnEquipAll() that used to be here is redundant,
-    // as RemoveAllItems() unequips every item if needed.
-    // Placing this UnEquipAll() here seems to trigger a Skyrim bug/race.
-
-    Inventory currentInventory = GetActorInventory();
-
-    if (!this->GetExtension()->IsPlayer() && std::ranges::any_of(currentInventory.Entries, &Inventory::Entry::IsQuestItem))
-        SetInventoryRetainingQuestItems(currentInventory, acInventory);
-    else
-        SetInventory(acInventory);
-
-    SetMagicEquipment(acInventory.CurrentMagicEquipment);
-}
-
-void Actor::SetMagicEquipment(const MagicEquipment& acEquipment) noexcept
-{
-    auto* pEquipManager = EquipManager::Get();
-
-    if (acEquipment.LeftHandSpell)
-    {
-        uint32_t mainHandWeaponId = ToGame(acEquipment.LeftHandSpell);
-        spdlog::debug("Setting left hand spell: {:X}", mainHandWeaponId);
-        ItemCalls::EquipSpell(*pEquipManager, this, TESForm::GetById(mainHandWeaponId), 0);
-    }
-
-    if (acEquipment.RightHandSpell)
-    {
-        uint32_t secondaryHandWeaponId = ToGame(acEquipment.RightHandSpell);
-        spdlog::debug("Setting right hand spell: {:X}", secondaryHandWeaponId);
-        ItemCalls::EquipSpell(*pEquipManager, this, TESForm::GetById(secondaryHandWeaponId), 1);
-    }
-
-    if (acEquipment.Shout)
-    {
-        uint32_t shoutId = ToGame(acEquipment.Shout);
-        spdlog::debug("Setting shout: {:X}", shoutId);
-        ItemCalls::EquipShout(*pEquipManager, this, TESForm::GetById(shoutId));
-    }
-}
-
-void Actor::SetActorValues(const ActorValues& acActorValues) noexcept
-{
-    ActorPools::Restore(acActorValues, [this](uint32_t aId) { return GetActorValue(aId); },
-        [this](uint32_t aId) { return GetActorTemporaryValue(aId); },
-        [this](int32_t aMode, uint32_t aId, float aTarget) {
-            ForceActorValue(static_cast<ActorValueOwner::ForceMode>(aMode), aId, aTarget);
-        });
-    for (const auto& [cId, cValue] : acActorValues.ActorValuesList)
-        if (!ActorPools::IsPool(cId))
-            SetActorValue(cId, cValue);
-}
-
-void Actor::SetFactions(const Factions& acFactions) noexcept
-{
-    RemoveFromAllFactions();
-
-    for (auto& entry : acFactions.NpcFactions)
-    {
-        auto pForm = GetById(ToGame(entry.Id));
-        auto pFaction = Cast<TESFaction>(pForm);
-        if (pFaction)
-        {
-            SetFactionRank(pFaction, entry.Rank);
-        }
-    }
-
-    for (auto& entry : acFactions.ExtraFactions)
-    {
-        auto pForm = GetById(ToGame(entry.Id));
-        auto pFaction = Cast<TESFaction>(pForm);
-        if (pFaction)
-        {
-            SetFactionRank(pFaction, entry.Rank);
-        }
-    }
 }
 
 void Actor::SetFactionRank(const TESFaction* apFaction, int8_t aRank) noexcept
@@ -801,14 +525,6 @@ void Actor::SetFactionRank(const TESFaction* apFaction, int8_t aRank) noexcept
     ENGINE_FUNCTION(s_setFactionRankInternal, 37677);
 
     s_setFactionRankInternal(this, apFaction, aRank);
-}
-
-void Actor::UnEquipAll() noexcept
-{
-    // Worn stacks and the hands' spells (38899), then the voice slot: a shout or a power (38904 clears it, 38770).
-    ItemCalls::UnequipAll(*EquipManager::Get(), this);
-    if (equippedShout)
-        ItemCalls::UnEquipShout(*EquipManager::Get(), this, equippedShout);
 }
 
 void Actor::RemoveFromAllFactions() noexcept
@@ -863,40 +579,6 @@ TESObjectREFR* Actor::GetSeatFurniture() const noexcept
     s_getOccupiedFurniture(this, &handle);
     TESObjectREFR* pFurniture = TESObjectREFR::GetByHandle(handle);
     return pFurniture && pFurniture->formType != FormType::Character ? pFurniture : nullptr;
-}
-
-void Actor::LinkFurnitureGraphs(TESObjectREFR* apFurniture) noexcept
-{
-    ENGINE_FUNCTION(s_addDependent, 63364);
-    ENGINE_FUNCTION(s_removeDependent, 63366);
-    const auto cGraphsOf = [](const TESObjectREFR* apObject) {
-        BSAnimationGraphManager* pManager = nullptr;
-        if (apObject)
-            EngineVirtual(apObject->animationGraphHolder).GetBSAnimationGraph(&pManager);
-        return GraphReference<BSAnimationGraphManager>(pManager);
-    };
-    ActorExtension& link = *GetExtension();
-    const uint32_t cWanted = apFurniture ? apFurniture->formID : 0;
-    const auto cOwn = cGraphsOf(this);
-    const auto cFurniture = cGraphsOf(apFurniture);
-    if (link.LinkedFurniture == cWanted && link.LinkedOwnGraphs == cOwn.get() && link.LinkedFurnitureGraphs == cFurniture.get())
-        return;
-    // The old link, on the same manager of its own (a new one starts with none); the list holds the furniture's.
-    if (link.LinkedFurnitureGraphs && cOwn && link.LinkedOwnGraphs == cOwn.get())
-    {
-        auto* pOld = const_cast<BSAnimationGraphManager*>(static_cast<const BSAnimationGraphManager*>(link.LinkedFurnitureGraphs));
-        s_removeDependent(cOwn.get(), &pOld);
-    }
-    link.LinkedFurniture = 0;
-    link.LinkedOwnGraphs = link.LinkedFurnitureGraphs = nullptr;
-    // Either graph missing (a 3D still loading): linked when it loads (AiStateService::RelinkSeats).
-    if (!cOwn || !cFurniture)
-        return;
-    BSAnimationGraphManager* pNew = cFurniture.get();
-    s_addDependent(cOwn.get(), &pNew, true);
-    link.LinkedFurniture = cWanted;
-    link.LinkedOwnGraphs = cOwn.get();
-    link.LinkedFurnitureGraphs = cFurniture.get();
 }
 
 RefrInteraction* Actor::GetOwnInteraction() const noexcept
@@ -1046,66 +728,6 @@ void Actor::EndDeferredKill() noexcept
     s_endDeferredKill.Get()(this, true);
 }
 
-bool Actor::IsHeldOnGuest() noexcept
-{
-    const uint32_t cSession = GuestNpcs::Session();
-    if (!cSession)
-        return false;
-    const ActorExtension* pExtension = GetExtension();
-    return GuestNpcs::Held(cSession, this == PlayerCharacter::Get(), pExtension->IsCopy(), pExtension->ClaimedIn.load());
-}
-
-bool Actor::RefuseHeld3D() noexcept
-{
-    ActorExtension* pExtension = GetExtension();
-    if (IsHeldOnGuest())
-    {
-        // Marked before the second look: SetActorCopy queues it once it reads the mark, or this sees the copy.
-        pExtension->Refused3D.store(true);
-        if (IsHeldOnGuest())
-            return true;
-    }
-    pExtension->Refused3D.store(false);
-    return false;
-}
-
-void Actor::FinishLoad3D() noexcept
-{
-    const bool cRefused = GetExtension()->Refused3D.load();
-    if (!cRefused && !(GetNiNode() && IsHeldOnGuest()))
-        return;
-    const uint32_t cFormId = formID;
-    if (cRefused)
-        World::Post(NpcHeldEvent{cFormId});
-    World::Queue([cFormId] {
-        if (auto* pActor = Cast<Actor>(TESForm::GetById(cFormId)))
-            pActor->ApplyHeld3D();
-    });
-}
-
-void Actor::ApplyHeld3D() noexcept
-{
-    // Held with 3D (shown before holding started, or a load begun then): reloaded, so refused.
-    if (IsHeldOnGuest())
-    {
-        if (GetNiNode() && !IsDisabled())
-            Reload3D();
-        return;
-    }
-    if (!GetExtension()->Refused3D.load())
-        return;
-    // As Enable (19800): its cell loaded (TES::IsCellLoaded 13308), no 3D, then QueueReference (13057) at the cell's
-    // priority (TES::GetCellLoadPriority 13321). A job still out only takes the priority: its Finish calls this again.
-    ENGINE_FUNCTION(s_isCellLoaded, 13308);
-    ENGINE_FUNCTION(s_getCellLoadPriority, 13321);
-    ENGINE_FUNCTION(s_queueReference, 13057);
-    POINTER_SKYRIMSE(void*, s_queuedHandles, 400332);
-    TES* pTes = TES::Get();
-    if (!pTes || !parentCell || IsDeleted() || GetNiNode() || !s_isCellLoaded(pTes, parentCell, false))
-        return;
-    s_queueReference(*s_queuedHandles.Get(), this, s_getCellLoadPriority(pTes, parentCell, false), false);
-}
-
 bool Actor::IsInKillMove() const noexcept
 {
     // Actor::IsInKillMove (38615): either half of a kill move.
@@ -1166,39 +788,6 @@ bool Actor::IsHeldByKillMove() const noexcept
     return IsInKillMove() && IsInDeferredKill();
 }
 
-void Actor::Kill() noexcept
-{
-    // Never this game's player; a player's copy dies as its owner did.
-    const ActorExtension* pExtension = GetExtension();
-    if (pExtension->IsLocalPlayer())
-        return;
-
-    EndDeferredKill();
-
-    // TODO: these args are kind of bogus of course
-    KillImpl(nullptr, 100.f, true, true);
-
-    // Papyrus kill will not go through if it is queued by a kill move
-    /*
-    PAPYRUS_FUNCTION(void, Actor, Kill, void*);
-    s_pKill(this, NULL);
-    */
-}
-
-void Actor::HoldKill(bool aHold) noexcept
-{
-    GetExtension()->KillHeld.store(aHold, std::memory_order_relaxed);
-    if (aHold)
-    {
-        StartDeferredKill();
-        return;
-    }
-    // A death is its owner's word: a kill counted meanwhile is not queued for the player (40036).
-    if (auto* pMiddle = currentProcess ? currentProcess->middleProcess : nullptr; pMiddle && pMiddle->deferredKill > 1)
-        pMiddle->deferredKill = 1;
-    EndDeferredKill();
-}
-
 bool Actor::KillCounted() const noexcept
 {
     const auto* pMiddle = currentProcess ? currentProcess->middleProcess : nullptr;
@@ -1209,15 +798,6 @@ bool Actor::KillQueued() const noexcept
 {
     const auto* pMiddle = currentProcess ? currentProcess->middleProcess : nullptr;
     return pMiddle && pMiddle->killQueued;
-}
-
-void Actor::KillBy(Actor* apKiller) noexcept
-{
-    if (GetExtension()->IsLocalPlayer())
-        return;
-    GetExtension()->PoseHeldUntil.store(0, std::memory_order_relaxed);
-    HoldKill(false);
-    KillImpl(apKiller, 100.f, true, false);
 }
 
 bool Actor::PerformPlainly(BGSAction* apAction) noexcept
@@ -1231,37 +811,6 @@ bool Actor::PerformPlainly(BGSAction* apAction) noexcept
     const bool cTaken = s_performAction.Get()(ActorMediator::Get(), &actionData) != 0;
     spdlog::debug("{:X} performs {:X} with no target: '{}' {}", formID, apAction->formID, actionData.eventName.AsAscii(), cTaken ? "taken" : "refused");
     return cTaken;
-}
-
-bool Actor::KillWithDeathAction(const ActionEvent& acAction) noexcept
-{
-    ActorExtension* pExtension = GetExtension();
-    if (pExtension->IsLocalPlayer())
-        return false;
-
-    // KillImpl (37896) performs the death animation, or RagdollInstant when told to ragdoll at once; a
-    // copy's own actions are refused unless forced.
-    const bool cRagdoll = SameName(acAction.EventName, "RagdollInstant");
-    const auto cAttempt = pExtension->LatestAnimation.BeginAttempt();
-    pExtension->PoseHeldUntil.store(0, std::memory_order_relaxed);
-    EndDeferredKill();
-    {
-        const ScopedSet cScope(g_forceAnimation, true);
-        KillImpl(nullptr, 100.f, true, cRagdoll);
-    }
-    World::Post(DeathActionReplayedEvent{formID, acAction.Tick});
-    return pExtension->LatestAnimation.FinishAttempt(acAction.ActionId, cAttempt);
-}
-
-void Actor::KillBesideGraph(const ActionEvent& acAction) noexcept
-{
-    ActorExtension* pExtension = GetExtension();
-    if (pExtension->IsLocalPlayer())
-        return;
-    pExtension->PoseHeldUntil.store(0, std::memory_order_relaxed);
-    EndDeferredKill();
-    KillImpl(nullptr, 100.f, true, SameName(acAction.EventName, "RagdollInstant"));
-    World::Post(DeathActionReplayedEvent{formID, acAction.Tick});
 }
 
 void Actor::Reset() noexcept
@@ -1292,55 +841,6 @@ bool Actor::IsVampireLord() const noexcept
 }
 
 
-
-void Actor::FixVampireLordModel() noexcept
-{
-    TESBoundObject* pObject = Cast<TESBoundObject>(TESForm::GetById(0x2011a84));
-    if (!pObject)
-        return;
-
-    {
-        const ScopedInventoryOverride _;
-        AddObjectToContainer(pObject, nullptr, 1, nullptr);
-    }
-
-    ItemCalls::Equip(*EquipManager::Get(), this, pObject, nullptr, 1, nullptr, false, true, false, false);
-
-    const ScopedSet cScope(g_forceAnimation, true);
-
-    BSFixedString str("isLevitating");
-    uint32_t isLevitating = GetAnimationVariableInt(&str);
-    spdlog::critical("isLevitating {}", isLevitating);
-
-    // By default, a loaded vampire lord is not levitating.
-    if (isLevitating)
-    {
-        BSFixedString levitation("LevitationToggle");
-        SendAnimationEvent(&levitation);
-    }
-
-    // TODO: weapon draw code does not seem to take care of this
-    //BSFixedString weapEquip("WeapEquip");
-    //SendAnimationEvent(&weapEquip);
-
-}
-
-void Actor::DropOrPickUpObject(const Inventory::Entry& arEntry, NiPoint3* apLocation, NiPoint3* apRotation) noexcept
-{
-    ExtraDataList* pExtraData = GetExtraDataFromItem(arEntry);
-
-    const uint32_t objectId = ItemForm(arEntry.BaseId);
-    TESBoundObject* pObject = Cast<TESBoundObject>(TESForm::GetById(objectId));
-    if (!pObject)
-    {
-        spdlog::warn("Object to drop not found, {:X}:{:X}.", arEntry.BaseId.ModId, arEntry.BaseId.BaseId);
-        return;
-    }
-
-    if (arEntry.Count < 0)
-        ItemCalls::DropObject(*this, pObject, pExtraData, -arEntry.Count, apLocation, apRotation);
-    // TODO: pick up
-}
 
 uint8_t Actor::GetCombatState() const noexcept
 {

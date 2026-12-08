@@ -1,5 +1,6 @@
 // SkyrimBridge: an actor's items (IActorItems).
 #include "SkyrimBridgeInternal.h"
+#include <ItemCalls.h>
 
 bool SkyrimBridge::IsWeaponDrawn(uint32_t aFormId) const noexcept
 {
@@ -23,7 +24,7 @@ void SkyrimBridge::SetActorWeaponDrawnEx(const CopyActor& acCopy, bool aDraw) no
     Breadcrumbs::Record("SetActorWeaponDrawnEx", acCopy.FormId(), static_cast<uint32_t>(aDraw));
     Actor* pActor = GetActor(acCopy.FormId());
     if (pActor)
-        pActor->SetWeaponDrawnEx(aDraw);
+        ItemCalls::SetWeaponDrawnEx(*pActor, aDraw);
 }
 
 void SkyrimBridge::ShowActorWeaponDrawn(const CopyActor& acCopy, bool aDrawn) noexcept

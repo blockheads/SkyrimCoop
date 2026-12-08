@@ -128,7 +128,7 @@ Inventory SkyrimBridge::GetActorInventory(uint32_t aFormId) const noexcept
     const Actor* pActor = GetActor(aFormId);
     if (!pActor)
         return {};
-    return pActor->GetActorInventory();
+    return ItemCalls::GetActorInventory(*pActor);
 }
 
 std::vector<uint32_t> SkyrimBridge::GetEffectsDrawnOn(uint32_t aFormId) const noexcept

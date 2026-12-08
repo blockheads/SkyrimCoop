@@ -4,6 +4,7 @@
 #include <AiStateEvents.h>
 #include <CopyCombat.h>
 #include <Functions/Actor.h>
+#include <CombatCalls.h>
 
 bool SkyrimBridge::DamageActorHealth(const OwnedActor& acOwn, uint32_t aAttackerFormId, float aDamage) noexcept
 {
@@ -86,7 +87,7 @@ void SkyrimBridge::ReactToAttack(const OwnedActor& acVictim, uint32_t aAttackerF
                 return;
 
             hits.Count = 0;
-            MarkAngryWithRemotePlayer(pVictim, pAttacker);
+            CombatCalls::MarkAngryWithRemotePlayer(pVictim, pAttacker);
             spdlog::info("ReactToAttack: {:X} is now angry with remote player {:X}", cVictimFormId, aAttackerFormId);
             // Now hostile: react to this hit the way the engine reacts to an enemy's (below).
         }
@@ -116,7 +117,7 @@ void SkyrimBridge::ActorHoldKill(const OwnedActor& acOwn, bool aHold) noexcept
 {
     Breadcrumbs::Record("ActorHoldKill", acOwn.FormId(), static_cast<uint32_t>(aHold));
     if (Actor* pActor = GetActor(acOwn.FormId()))
-        pActor->HoldKill(aHold);
+        CombatCalls::HoldKill(*pActor, aHold);
 }
 
 bool SkyrimBridge::ActorKillCounted(uint32_t aFormId) const noexcept
@@ -135,7 +136,7 @@ void SkyrimBridge::KillActorBy(const OwnedActor& acOwn, uint32_t aKillerFormId) 
 {
     Breadcrumbs::Record("KillActorBy", acOwn.FormId(), aKillerFormId);
     if (Actor* pActor = GetActor(acOwn.FormId()))
-        pActor->KillBy(aKillerFormId ? GetActor(aKillerFormId) : nullptr);
+        CombatCalls::KillBy(*pActor, aKillerFormId ? GetActor(aKillerFormId) : nullptr);
 }
 
 void SkyrimBridge::ActorYieldPair(const OwnedActor& acOwn, uint32_t aCopyFormId) noexcept

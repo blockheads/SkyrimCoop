@@ -54,7 +54,7 @@ void SkyrimBridge::SetActorValues(const CopyActor& acCopy, const ActorValues& ac
     Breadcrumbs::Record("SetActorValues", acCopy.FormId());
     Actor* pActor = GetActor(acCopy.FormId());
     if (pActor)
-        pActor->SetActorValues(acValues);
+        ActorStateCalls::SetActorValues(*pActor, acValues);
 }
 
 Factions SkyrimBridge::GetActorFactions(uint32_t aFormId) const noexcept
@@ -62,7 +62,7 @@ Factions SkyrimBridge::GetActorFactions(uint32_t aFormId) const noexcept
     const Actor* pActor = GetActor(aFormId);
     if (!pActor)
         return {};
-    return pActor->GetFactions();
+    return ActorStateCalls::GetFactions(*pActor);
 }
 
 void SkyrimBridge::SetActorFactions(const CopyActor& acCopy, const Factions& acFactions) noexcept
@@ -70,7 +70,7 @@ void SkyrimBridge::SetActorFactions(const CopyActor& acCopy, const Factions& acF
     Breadcrumbs::Record("SetActorFactions", acCopy.FormId());
     Actor* pActor = GetActor(acCopy.FormId());
     if (pActor)
-        pActor->SetFactions(acFactions);
+        ActorStateCalls::SetFactions(*pActor, acFactions);
 }
 
 ActorStateFields SkyrimBridge::GetActorStateFields(uint32_t aFormId) const noexcept
@@ -205,7 +205,7 @@ void SkyrimBridge::SetCopyAiFields(const CopyActor& acCopy, const ActorAiFields&
     // Put in its slots before the engine reads them (AiStateEvents' ProcessTracking hook): a copy runs no AI to set them.
     for (size_t i = 0; i < acFields.HeadTrackIds.size(); ++i)
         pActor->GetExtension()->HeadTrack[i].store(acFields.HeadTrackIds[i], std::memory_order_relaxed);
-    pActor->LinkFurnitureGraphs(acFields.FurnitureId ? Cast<TESObjectREFR>(TESForm::GetById(acFields.FurnitureId)) : nullptr);
+    ActorStateCalls::LinkFurnitureGraphs(*pActor, acFields.FurnitureId ? Cast<TESObjectREFR>(TESForm::GetById(acFields.FurnitureId)) : nullptr);
     if (!pActor->currentProcess)
         return;
     const Actor* pCommander = acFields.CommanderId ? Cast<Actor>(TESForm::GetById(acFields.CommanderId)) : nullptr;
@@ -220,5 +220,5 @@ void SkyrimBridge::SetCopyAiFields(const CopyActor& acCopy, const ActorAiFields&
         pActor->PutOwnerPackage(pPackage);
     }
     else if (!pPackage)
-        pActor->InitiateDoNothingPackage();
+        ActorStateCalls::InitiateDoNothingPackage(*pActor);
 }

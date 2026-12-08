@@ -116,8 +116,8 @@ void ApplyItems(PlayerCharacter& aPlayer, const PlayerRecord& acRecord) noexcept
         const ScopedEquipOverride equip;
         // Everything the save's player has equipped comes off (worn stacks, the hands' spells, its shout); its own
         // stacks go.
-        aPlayer.UnEquipAll();
-        for (Inventory::Entry entry : aPlayer.GetActorInventory().Entries)
+        ItemCalls::UnEquipAll(aPlayer);
+        for (Inventory::Entry entry : ItemCalls::GetActorInventory(aPlayer).Entries)
             if (entry.Count > 0 && IsOwn(entry) && Cast<TESBoundObject>(TESForm::GetById(ItemForm(entry.BaseId))))
             {
                 entry.Count = -entry.Count;
@@ -128,9 +128,9 @@ void ApplyItems(PlayerCharacter& aPlayer, const PlayerRecord& acRecord) noexcept
             if (cEntry.Count > 0 && IsOwn(cEntry))
                 aPlayer.AddOrRemoveItem(cEntry, true);
     }
-    aPlayer.SetMagicEquipment(acRecord.Items.CurrentMagicEquipment);
+    ItemCalls::SetMagicEquipment(aPlayer, acRecord.Items.CurrentMagicEquipment);
     // The same world stack (its name, a [Q] tag) in the same hand; a plain stack of that base is not it. 38894.
-    const Inventory cCarried = aPlayer.GetActorInventory();
+    const Inventory cCarried = ItemCalls::GetActorInventory(aPlayer);
     for (const PlayerRecord::Worn& cWorn : acRecord.WornParty)
     {
         const Inventory::Entry cStack{.BaseId = cWorn.Base, .Count = 1, .ExtraName = cWorn.Name};
@@ -327,7 +327,7 @@ PlayerRecord JoinBridge::ReadPlayer() const noexcept
                         record.Words.push_back(*cId);
 
     // Its own stacks; the world's it wears, to wear again over another save's (PartyItems::OwnItem).
-    record.Items = pPlayer->GetActorInventory();
+    record.Items = ItemCalls::GetActorInventory(*pPlayer);
     for (const Inventory::Entry& cEntry : record.Items.Entries)
         if (cEntry.IsWorn() && !IsOwn(cEntry))
             record.WornParty.push_back({cEntry.BaseId, cEntry.ExtraName, cEntry.ExtraWornLeft});

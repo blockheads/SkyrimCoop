@@ -20,6 +20,7 @@
 #include <Functions/AI.h>
 #include <Functions/Actor.h>
 #include <ActorStateCalls.h>
+#include <CombatCalls.h>
 
 namespace
 {
@@ -36,7 +37,7 @@ uint64_t AngerKey(const Actor* apActor, const Actor* apOther) noexcept
 }
 } // namespace
 
-void MarkAngryWithRemotePlayer(const Actor* apActor, const Actor* apRemotePlayer) noexcept
+void CombatCalls::MarkAngryWithRemotePlayer(const Actor* apActor, const Actor* apRemotePlayer) noexcept
 {
     const uint64_t cKey = AngerKey(apActor, apRemotePlayer);
     size_t free = cAngerSlots;

@@ -76,7 +76,7 @@ __declspec(noinline) bool KeepCopyPackage(Actor* apActor)
             apActor->PutOwnerPackage(pOwnerPackage);
     }
     else if (pProcess && (!(pPackage && pPackage->packType == TESPackage::kDoNothing) || apActor->GetCurrentPackage()))
-        apActor->InitiateDoNothingPackage();
+        ActorStateCalls::InitiateDoNothingPackage(*apActor);
     return false;
 }
 

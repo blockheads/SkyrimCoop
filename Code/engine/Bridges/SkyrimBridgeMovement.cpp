@@ -124,7 +124,7 @@ void SkyrimBridge::SetCopyPhysics(const CopyActor& acCopy, uint8_t aBodiesLayer,
         SetGraphsStepPhysics(*pActor, false);
     // Linked to a mount, its bodies take the mount's collision group, as its owner's do (SeatRider 40358): in its own
     // group the horse climbed onto them and slid 70 units off (player-mount.md).
-    pActor->SetBodiesLayer(aBodiesLayer, GetActor(GetActorMount(acCopy.FormId())));
+    MovementCalls::SetBodiesLayer(*pActor, aBodiesLayer, GetActor(GetActorMount(acCopy.FormId())));
     if (aGraphsStep)
         SetGraphsStepPhysics(*pActor, true);
 }

@@ -864,7 +864,7 @@ bool CopyHoldsDoNothing(uint32_t aFormId) noexcept
     if (!pActor || !pActor->GetExtension()->IsCopy())
         return false;
     pActor->GetExtension()->OwnerPackageId = 0;
-    pActor->InitiateDoNothingPackage();
+    ActorStateCalls::InitiateDoNothingPackage(*pActor);
     return true;
 }
 
@@ -1260,7 +1260,7 @@ void UnequipAllUnsynced(uint32_t aFormId) noexcept
     if (Actor* pActor = GetActor(aFormId))
     {
         const ScopedUnequipOverride _;
-        pActor->UnEquipAll();
+        ItemCalls::UnEquipAll(*pActor);
     }
 }
 
@@ -1278,7 +1278,7 @@ bool UnequipAll(uint32_t aFormId) noexcept
 {
     Actor* pActor = OwnedWithProcess(aFormId);
     if (pActor)
-        pActor->UnEquipAll();
+        ItemCalls::UnEquipAll(*pActor);
     return pActor != nullptr;
 }
 
@@ -1503,7 +1503,7 @@ std::optional<std::vector<Inventory::Entry>> GetItemStacks(uint32_t aObjectFormI
     if (!pObject)
         return std::nullopt;
     if (const auto* pActor = Cast<Actor>(pObject))
-        return pActor->GetActorInventory().Entries;
+        return ItemCalls::GetActorInventory(*pActor).Entries;
     std::vector<Inventory::Entry> stacks;
     if (!pObject->GetContainer())
     {

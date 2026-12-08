@@ -50,6 +50,7 @@
 #include <TimeManager.h>
 #include <WorldCalls.h>
 #include <TimeCalls.h>
+#include <CharacterCalls.h>
 
 namespace
 {
@@ -194,7 +195,7 @@ void HideHeldNpcs() noexcept
     // Not while walking the lists: a reload takes the actor out of them.
     for (const uint32_t cFormId : shown)
         if (auto* pActor = Cast<Actor>(TESForm::GetById(cFormId)))
-            pActor->ApplyHeld3D();
+            CharacterCalls::ApplyHeld3D(*pActor);
 }
 
 std::atomic<bool> s_decidesWorld{true};
