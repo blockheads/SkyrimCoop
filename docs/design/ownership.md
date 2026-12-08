@@ -51,6 +51,13 @@ places ownership changes, and 75 route data and stay.
 9. **Bodies get the token, not the lease.** Their protocol (`BodyAuthority`, Fiedler's numbers) does not change; the
    proof sits where a holder publishes its state, not on the bridge (phase 6).
 
+10. **Ownership changes hands only when a guest's game must answer at once** (the user, 2026-12-08). The host owns
+    every NPC and the world, always. A guest's game simulates something of the host's only where a round trip to the
+    host cannot be waited for: a kill move (the pair starts on the press), a ride (its player's controls drive the horse
+    every frame), a body it pushes or carries (it moves this frame). Everything else is a request: the guest asks, the
+    host decides and does it, and the thing stays the host's. "Who is using this" on the host (a follower's trade, a
+    seat, a chair) is a host rule, not a hold: `Lease` is not a mutex. A new hold needs that reason shown in play.
+
 ## The two protocols behind the one rule
 
 ```

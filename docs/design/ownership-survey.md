@@ -6,6 +6,11 @@ once, the host grants or refuses, and it is given back after. This survey read e
 messages (`Code/encoding/Structs/*Messages.h`, `Opcodes.h`) and the engine hooks where an action is taken or locked,
 looking for the same thing done by hand. Read on `feature/ownership` at `a3c99085b`. No code changed.
 
+**Not a to-do list** (decided 2026-12-08, `ownership.md` decision 10): ownership changes hands only when a guest's game
+must answer at once, so follower trade, the passenger seat and furniture stay requests the host decides, the
+follower, horse and chair the host's throughout; the candidates below are not planned. A pair other than a kill move
+is the one case that fits the rule, and only once one is seen to go wrong in play.
+
 **The short answer: no.** Two things are holds done by hand (follower trade, the passenger seat), two have no
 arbitration and could be holds (furniture, pairs other than kill moves), and the rest are one-shot asks, shared party
 sessions, or permanent ownership.
