@@ -616,6 +616,13 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   (`HitRules::Source`, set around ProcessHit 38586), so `s_applyingEffect` and `HitRules::Lands` are gone. A yielded
   pair's blow is dropped whole in DealDamage (38627); `ClashUntil` stays a time window, the engine read meant to
   replace it failed on the duo (`docs/re/systems/combat-damage.md`, As built).
+  The form changed the same day (#252, #253, #254): copy logic lives in one place, `Code/engine/Copy/`, and a
+  feature's hook only sees this game's actors. One struct per hook (`Hooks/Sides.h`: `OnCopy`, `OnOwned`,
+  `CopyCause`, `Before`, `Detour`), its ID written once and Skyrim's own function its protected `Real`. Built on
+  the equip hooks, detection, the damage hooks and Stagger; `Actor::Ask` and the pairs are gone, and so are
+  `HitRules::Of` and its routes (three predicates). Hook files hold one anonymous namespace (`lint.py`, with
+  `--fix`). The rest of the hooks follow; then `Code/engine` splits into engine and hooks
+  (`docs/design/engine-split.md`, two PRs). Until the final gate the fast tests alone gate each PR.
 - **2026-12-06: code audit cleanup** (`agent/code-audit`). Gone: the F3 debug views with ImGui (they took no input),
   38 port methods nothing called, `StillBridges`' stubs the fake overrides again, `BSTScatterTable` (now a read-only
   layout in `BSTHashMap.h`), `DInputHook` and the IAT hooks, libuv (the transport dials addresses only), the
