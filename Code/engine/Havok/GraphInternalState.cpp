@@ -8,6 +8,7 @@
 #include <Havok/hkbCharacter.h>
 #include <Havok/hkbNode.h>
 #include <Havok/hkEventContext.h>
+#include <Hooks/Sides.h>
 #include <bit>
 #include <cstring>
 #include <memory>
@@ -196,18 +197,20 @@ const hkbNode* EffectTemplate(const hkbStateMachineTransitions& acMachine, const
 // Skyrim's updateActiveNodes (60079) walks with 59319, which drops its restore map; while a restore runs, that walk
 // goes to Havok's own 59318 instead, whose 59326 gives each node its state as it activates.
 thread_local bool s_restoring = false;
-Hooks::TrampolineOf<59319> RealCollectLeafFirst;
-void* HookCollectLeafFirst(hkbNode* apRoot, void* apGraph, uint32_t aFlags, void* apList, void* apMap, void* apChildren, void* apOldList,
-                           void* apOldMap, void* apContext, uint8_t aSync, void* apRestore)
+struct CollectLeafFirst : Hooks::Detour<59319>
 {
-    if (s_restoring && apRestore)
+    static void* Hook(hkbNode* apRoot, void* apGraph, uint32_t aFlags, void* apList, void* apMap, void* apChildren, void* apOldList,
+                      void* apOldMap, void* apContext, uint8_t aSync, void* apRestore)
     {
-        ENGINE_FUNCTION(s_activateNodes, 59318);
-        return s_activateNodes.Get()(apRoot, apGraph, aFlags, apList, apMap, apChildren, apOldList, apOldMap, apContext, aSync, apRestore);
+        if (s_restoring && apRestore)
+        {
+            ENGINE_FUNCTION(s_activateNodes, 59318);
+            return s_activateNodes.Get()(apRoot, apGraph, aFlags, apList, apMap, apChildren, apOldList, apOldMap, apContext, aSync, apRestore);
+        }
+        return Real(apRoot, apGraph, aFlags, apList, apMap, apChildren, apOldList, apOldMap, apContext, aSync, apRestore);
     }
-    return RealCollectLeafFirst(apRoot, apGraph, aFlags, apList, apMap, apChildren, apOldList, apOldMap, apContext, aSync, apRestore);
-}
-Hooks::Initializer s_restoreWalk([] { HOOK_ID(59319, RealCollectLeafFirst, HookCollectLeafFirst); });
+};
+Hooks::Initializer s_restoreWalk([] { Hooks::Install<CollectLeafFirst>(); });
 
 // Its active clips' local times (hkbClipGenerator +0xF0), for the logs.
 std::string ClipTimes(const hkbBehaviorGraphNode& acGraph)

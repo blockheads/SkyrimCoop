@@ -2,6 +2,7 @@
 
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
 #include <TESObjectREFR.h>
 #include <HookSwitch.h>
 #include <Functions/Papyrus.h>
@@ -31,17 +32,19 @@ static_assert(offsetof(SetMotionTypeFunctor, motionType) == 0x14);
 static_assert(offsetof(SetMotionTypeFunctor, allowActivate) == 0x20);
 
 // SetMotionTypeFunctor::Run (56332): the script's motion type, remembered for the host's world row.
-Hooks::TrampolineOf<56332> RealRun;
-void* HookRun(SetMotionTypeFunctor* apThis, void* apResult)
+struct Run : Hooks::Detour<56332>
 {
-    // Only a call that changes it: with no 3D, 56332 reports the error and changes nothing.
-    if (TESObjectREFR* pObject = TESObjectREFR::GetByHandle(apThis->reference); pObject && pObject->GetNiNode())
-        ScriptMotion::Get().Remember(pObject->formID, ScriptMotion::Pack(apThis->motionType, apThis->allowActivate));
-    return RealRun(apThis, apResult);
-}
+    static void* Hook(SetMotionTypeFunctor* apThis, void* apResult)
+    {
+        // Only a call that changes it: with no 3D, 56332 reports the error and changes nothing.
+        if (TESObjectREFR* pObject = TESObjectREFR::GetByHandle(apThis->reference); pObject && pObject->GetNiNode())
+            ScriptMotion::Get().Remember(pObject->formID, ScriptMotion::Pack(apThis->motionType, apThis->allowActivate));
+        return Real(apThis, apResult);
+    }
+};
 
 Hooks::Initializer s_setMotionTypeHooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(56332, RealRun, HookRun);
+    Hooks::Install<Run>();
 });
 } // namespace

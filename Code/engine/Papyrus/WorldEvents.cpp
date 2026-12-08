@@ -2,6 +2,7 @@
 
 #include <BSCore/LockOrder.h>
 #include <HookSwitch.h>
+#include <Hooks/Sides.h>
 #include <Misc/BSScript.h>
 #include <Papyrus/GuestScripts.h>
 #include <scripts/OwnEvents.h>
@@ -33,32 +34,34 @@ bool IsOwnEvent(uint64_t aHandle, const BSFixedString& acEvent, const void* apCa
 
 // Internal::VirtualMachine::SendEvent (104800, vtable slot 0x24, SKSE's QueueEvent): every event to a handle's
 // scripts; RelayEvent (54033) sends a reference's event to its aliases and magic effects through it too.
-Hooks::TrampolineOf<104800> RealSendEvent;
-void HookSendEvent(void* apThis, uint64_t aHandle, const BSFixedString& acEvent, void* apArguments)
+struct SendEvent : Hooks::Detour<104800>
 {
-    const bool cFromNative = GuestScripts::InNative() || GuestScripts::NativeGuest();
-    const void* cpCaller = _ReturnAddress();
-    switch (OwnEvents::Deliver(!s_delivered.load(std::memory_order_relaxed), PartyNatives::InSession(), cFromNative,
-                               [&] { return IsOwnEvent(aHandle, acEvent, cpCaller); }))
+    static void Hook(void* apThis, uint64_t aHandle, const BSFixedString& acEvent, void* apArguments)
     {
-    case OwnEvents::Delivery::kRun: return RealSendEvent(apThis, aHandle, acEvent, apArguments);
-    case OwnEvents::Delivery::kAsThisPlayer:
-    {
-        // What its scripts start or register runs for this game's player too.
-        const GuestScripts::ScopedCause _(cPlayerFormId);
-        return RealSendEvent(apThis, aHandle, acEvent, apArguments);
+        const bool cFromNative = GuestScripts::InNative() || GuestScripts::NativeGuest();
+        const void* cpCaller = _ReturnAddress();
+        switch (OwnEvents::Deliver(!s_delivered.load(std::memory_order_relaxed), PartyNatives::InSession(), cFromNative,
+                                   [&] { return IsOwnEvent(aHandle, acEvent, cpCaller); }))
+        {
+        case OwnEvents::Delivery::kRun: return Real(apThis, aHandle, acEvent, apArguments);
+        case OwnEvents::Delivery::kAsThisPlayer:
+        {
+            // What its scripts start or register runs for this game's player too.
+            const GuestScripts::ScopedCause _(cPlayerFormId);
+            return Real(apThis, aHandle, acEvent, apArguments);
+        }
+        case OwnEvents::Delivery::kDrop: return; // a guest: the host's game runs the world's scripts
+        }
     }
-    case OwnEvents::Delivery::kDrop: return; // a guest: the host's game runs the world's scripts
-    }
-}
+};
 
 Hooks::Initializer s_hooks(
     []
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(104800, RealSendEvent, HookSendEvent);
+        Hooks::Install<SendEvent>();
         // Passes every script event through (trigger events under the Havok world lock): their lock orders are the engine's.
-        LockOrder::IgnoreFrames(reinterpret_cast<const void*>(&HookSendEvent));
+        LockOrder::IgnoreFrames(Hooks::EntryOf<SendEvent>());
     });
 } // namespace
 

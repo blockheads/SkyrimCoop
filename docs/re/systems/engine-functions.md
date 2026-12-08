@@ -10,9 +10,9 @@ Code/engine/Functions/Actor.h
         ├── a call:   ENGINE_FUNCTION(s_setLifeState, 37612);
         │             s_setLifeState(pActor, kDead);       // typed by the table
         │
-        └── a hook:   Hooks::TrampolineOf<37612> RealSetLifeState;
-                      HOOK_ID(37612, RealSetLifeState, HookSetLifeState);
-                      // HookSetLifeState's type must be the table's (static_assert)
+        └── a hook:   struct SetLifeState : Hooks::Detour<37612> { static void Hook(Actor*, uint32_t); };
+                      Hooks::Install<SetLifeState>();
+                      // Hook's type must be the table's (static_assert); Real runs the engine's
 ```
 
 ## The pieces
@@ -22,14 +22,16 @@ Code/engine/Functions/Actor.h
   - `ENGINE_FUNCTION(name, id)` is a `static constexpr Engine::Function<id>`. It resolves the address on first use,
     like the old `POINTER_SKYRIMSE`.
 - `Code/engine/Hooks/FunctionHook.h`. Each install form asserts that the hook's type is the ID's signature.
-  - `Hooks::TrampolineOf<id>`: the engine's original, behind a hook.
-  - `HOOK_ID` / `Hooks::Hook<id>`: the hook installs with the others, at startup.
+  - A hook struct (`Code/engine/Hooks/Sides.h`: `Detour`, `OnCopy`, `OnOwned`, `CopyCause`, `Before`), installed with
+    the others at startup by `Hooks::Install<T>()`; its `Real` is the engine's original.
+  - `Hooks::TrampolineOf<id>`: the engine's original, behind a chained or harness hook.
   - `Hooks::Chain<id>`: chains under a hook already in place.
   - `Hooks::HookNow<id>`: installs at once, while the game runs (a harness command).
-  - `Hooks::Resolve<id>`: points a trampoline at the engine function without hooking it.
-- A trampoline shared by several IDs of one signature (one helper runs either) is
-  `Hooks::Trampoline<Engine::SignatureOf<id>>`. Examples: the item menus' `ProcessMessage`, the two ragdoll drives,
-  and the Sleep/Wait OK callback whose ID differs by runtime (52488 on 1.6.1170, 524025 on 1.7.104).
+  - `Hooks::Resolve<id>`: points a trampoline at the engine function without hooking it; `Hooks::ResolveOnly<T>()`
+    does it for a hook struct whose `Hook` is called directly while its patch is off.
+- IDs of one signature that share a helper get one struct each (the item menus' `ProcessMessage`, the two ragdoll
+  drives); an ID that differs by runtime is one struct whose base the `#if` picks (the Sleep/Wait OK callback: 52488
+  on 1.6.1170, 524025 on 1.7.104).
 - Data at an ID stays a `POINTER_SKYRIMSE` or `VersionDbPtr<T>`. Both refuse a function type.
 - Call-site trampolines (`SwapCall`, `PutCall`) hook one call instruction rather than an ID, so they keep their own
   type.

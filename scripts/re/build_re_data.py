@@ -8,7 +8,7 @@ Sources, in priority order for names:
                                       (powerof3's fork first, alandtse's NG fills the gaps)
   3. SKSE source (game dir src/)      SKSE's own engine bindings for this exact exe version
   4. meh321 AddressLibraryDatabase    community names for Address Library IDs
-plus how *our* code uses each address (POINTER_SKYRIMSE / HOOK_ID: hook / patch / call / data), and which
+plus how *our* code uses each address (POINTER_SKYRIMSE / hook structs: hook / patch / call / data), and which
 SKSE plugins in reference/plugins hook or call it (names from their offsets only after meh321's).
 
 Outputs:
@@ -212,7 +212,7 @@ def load_ida_notes():
 def scan_our_code():
     """Every engine address the client uses, classified: an ENGINE_SIGNATURE (the one typed declaration of an engine
     function, Code/engine/Functions/), its calls (ENGINE_FUNCTION, Engine::Function, a Resolve only called) and hooks
-    (HOOK_ID, Hooks::Hook/Chain/HookNow), and data (POINTER_SKYRIMSE, VersionDbPtr). A call's or hook's type is its
+    (hook structs, Hooks::Hook/Chain/HookNow), and data (POINTER_SKYRIMSE, VersionDbPtr). A call's or hook's type is its
     signature's."""
     pointer = re.compile(r"POINTER_SKYRIMSE\(\s*([^,]+?)\s*,\s*(\w+)\s*,\s*(\d+)\s*\)")
     signature = re.compile(r"^ENGINE_SIGNATURE\((\d+),\s*(.+)\);(?:\s*//\s*(.*))?$")

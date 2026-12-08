@@ -12,6 +12,7 @@
 
 #include <atomic>
 #include <HookSwitch.h>
+#include <Hooks/Sides.h>
 #include <Functions/Actor.h>
 
 static_assert((DeathActions::kDying >> 21) == ActorState::kLifeDying);
@@ -25,42 +26,48 @@ std::atomic<bool> s_active = false;
 uint32_t s_users = 0;
 
 // 38470: every nonzero base/modifier write calls the engine's update sinks after storing the value.
-Hooks::TrampolineOf<38470> RealUpdate;
-void HookUpdate(Actor* apActor, uint32_t aValue, float aOldValue, float aDelta, Actor* apSource)
+struct Update : Hooks::Detour<38470>
 {
-    RealUpdate(apActor, aValue, aOldValue, aDelta, apSource);
-    if (s_active && apActor)
-        World::Post(ActorValueChangeEvent{apActor->formID, aValue});
-}
+    static void Hook(Actor* apActor, uint32_t aValue, float aOldValue, float aDelta, Actor* apSource)
+    {
+        Real(apActor, aValue, aOldValue, aDelta, apSource);
+        if (s_active && apActor)
+            World::Post(ActorValueChangeEvent{apActor->formID, aValue});
+    }
+};
 
 // Actor::Resurrect (37321): the 1.6.1170 body consumes only resetInventory (DL).
-Hooks::TrampolineOf<37321> RealResurrect;
-void HookResurrect(Actor* apActor, bool aResetInventory)
+struct Resurrect : Hooks::Detour<37321>
 {
-    if (!s_active)
+    static void Hook(Actor* apActor, bool aResetInventory)
     {
-        RealResurrect(apActor, aResetInventory);
-        return;
+        if (!s_active)
+        {
+            Real(apActor, aResetInventory);
+            return;
+        }
+        const bool cWasDead = apActor->IsDead();
+        const auto cAction = apActor->GetExtension()->LatestAnimation.Read();
+        std::optional<uint64_t> tick;
+        if (cAction.ActionId && DeathActions::IsDying(cAction.State1))
+            tick = cAction.Tick;
+        DeathActions::WithLocalReset(g_forceAnimation, [&] { Real(apActor, aResetInventory); });
+        if (s_active && cWasDead != apActor->IsDead())
+            World::Post(ActorDeathChangeEvent{apActor->formID, true, true, tick});
     }
-    const bool cWasDead = apActor->IsDead();
-    const auto cAction = apActor->GetExtension()->LatestAnimation.Read();
-    std::optional<uint64_t> tick;
-    if (cAction.ActionId && DeathActions::IsDying(cAction.State1))
-        tick = cAction.Tick;
-    DeathActions::WithLocalReset(g_forceAnimation, [&] { RealResurrect(apActor, aResetInventory); });
-    if (s_active && cWasDead != apActor->IsDead())
-        World::Post(ActorDeathChangeEvent{apActor->formID, true, true, tick});
-}
+};
 
 // Character::FinishReanimate (38820): a Reanimate effect's actor up in life state 4, with no death event.
-Hooks::TrampolineOf<38820> RealFinishReanimate;
-void HookFinishReanimate(Actor* apActor)
+struct FinishReanimate : Hooks::Detour<38820>
 {
-    const bool cWasDead = apActor->IsDead();
-    RealFinishReanimate(apActor);
-    if (s_active && cWasDead && !apActor->IsDead())
-        World::Post(ActorDeathChangeEvent{.FormId = apActor->formID, .Reanimated = true});
-}
+    static void Hook(Actor* apActor)
+    {
+        const bool cWasDead = apActor->IsDead();
+        Real(apActor);
+        if (s_active && cWasDead && !apActor->IsDead())
+            World::Post(ActorDeathChangeEvent{.FormId = apActor->formID, .Reanimated = true});
+    }
+};
 
 struct DeathSink final : BSTEventSink<TESDeathEvent>
 {
@@ -75,9 +82,9 @@ DeathSink s_death;
 
 Hooks::Initializer s_hooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(38470, RealUpdate, HookUpdate);
-    HOOK_ID(37321, RealResurrect, HookResurrect);
-    HOOK_ID(38820, RealFinishReanimate, HookFinishReanimate);
+    Hooks::Install<Update>();
+    Hooks::Install<Resurrect>();
+    Hooks::Install<FinishReanimate>();
 });
 } // namespace
 

@@ -6,6 +6,7 @@
 #include <Events.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
 #include <VersionDb.h>
 
 #include <atomic>
@@ -88,48 +89,58 @@ EventDispatcher<ObjectiveEvent>* Objectives()
     return getSource.Get()();
 }
 
-Hooks::TrampolineOf<25014> RealReset;
-void HookReset(TESQuest* apQuest)
+struct Reset : Hooks::Detour<25014>
 {
-    RealReset(apQuest);
-    Raise(apQuest);
-}
+    static void Hook(TESQuest* apQuest)
+    {
+        Real(apQuest);
+        Raise(apQuest);
+    }
+};
 
-Hooks::TrampolineOf<25051> RealClearRef;
-void HookClearRef(TESQuest* apQuest, BGSBaseAlias* apAlias)
+struct ClearRef : Hooks::Detour<25051>
 {
-    RealClearRef(apQuest, apAlias);
-    Raise(apQuest);
-}
+    static void Hook(TESQuest* apQuest, BGSBaseAlias* apAlias)
+    {
+        Real(apQuest, apAlias);
+        Raise(apQuest);
+    }
+};
 
-Hooks::TrampolineOf<25053> RealClearLocation;
-void HookClearLocation(TESQuest* apQuest, BGSBaseAlias* apAlias)
+struct ClearLocation : Hooks::Detour<25053>
 {
-    RealClearLocation(apQuest, apAlias);
-    Raise(apQuest);
-}
+    static void Hook(TESQuest* apQuest, BGSBaseAlias* apAlias)
+    {
+        Real(apQuest, apAlias);
+        Raise(apQuest);
+    }
+};
 
-Hooks::TrampolineOf<25052> RealForceRef;
-void HookForceRef(TESQuest* apQuest, uint32_t aAlias, TESObjectREFR* apRef)
+struct ForceRef : Hooks::Detour<25052>
 {
-    RealForceRef(apQuest, aAlias, apRef);
-    Raise(apQuest);
-}
+    static void Hook(TESQuest* apQuest, uint32_t aAlias, TESObjectREFR* apRef)
+    {
+        Real(apQuest, aAlias, apRef);
+        Raise(apQuest);
+    }
+};
 
-Hooks::TrampolineOf<25054> RealForceLocation;
-void HookForceLocation(TESQuest* apQuest, uint32_t aAlias, BGSLocation* apLocation)
+struct ForceLocation : Hooks::Detour<25054>
 {
-    RealForceLocation(apQuest, aAlias, apLocation);
-    Raise(apQuest);
-}
+    static void Hook(TESQuest* apQuest, uint32_t aAlias, BGSLocation* apLocation)
+    {
+        Real(apQuest, aAlias, apLocation);
+        Raise(apQuest);
+    }
+};
 
 Hooks::Initializer s_hooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(25014, RealReset, HookReset);
-    HOOK_ID(25051, RealClearRef, HookClearRef);
-    HOOK_ID(25052, RealForceRef, HookForceRef);
-    HOOK_ID(25053, RealClearLocation, HookClearLocation);
-    HOOK_ID(25054, RealForceLocation, HookForceLocation);
+    Hooks::Install<Reset>();
+    Hooks::Install<ClearRef>();
+    Hooks::Install<ForceRef>();
+    Hooks::Install<ClearLocation>();
+    Hooks::Install<ForceLocation>();
 });
 } // namespace
 

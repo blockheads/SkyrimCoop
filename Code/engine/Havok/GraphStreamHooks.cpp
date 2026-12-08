@@ -17,6 +17,7 @@
 #include <Havok/hkbVariableValueSet.h>
 #include <Havok/hkEventContext.h>
 #include <Havok/bhkWorldM.h>
+#include <Hooks/Sides.h>
 #include <Misc/BSFixedString.h>
 #include <core/World.h>
 #include <core/WorldGate.h>
@@ -176,10 +177,54 @@ thread_local BShkbAnimationGraph* s_owner = nullptr;
 // A copy's replayed update on this thread: its owner's picks in it.
 thread_local std::span<const GraphPick> s_picks;
 
+// coop_BShkbAnimationGraph_Generate (63568), from 63589 when the graph updated this frame: an owner's, for its copies.
+struct GraphGenerate : Hooks::Detour<63568>
+{
+    static uint64_t Hook(BShkbAnimationGraph* apGraph, char aQueued)
+    {
+        if (const WorldGate::Reader cWorld; cWorld && !s_inStream && apGraph && apGraph->holder && CopiesHave(*apGraph))
+        {
+            auto& streams = World::Streams();
+            if (streams.Recording(apGraph->holder->formID))
+                streams.OnGenerate(apGraph->holder->formID, streams.Tick());
+        }
+        return Real(apGraph, aQueued);
+    }
+
+    // Skyrim's own generate, past this hook: a copy's replayed pass (SkyrimGraphTarget).
+    static uint64_t Plain(BShkbAnimationGraph* apGraph, char aQueued) { return Real(apGraph, aQueued); }
+};
+
+// BShkbAnimationGraph::SendEvent (63591): every input event of a graph, before it handles it.
+struct GraphSendEvent : Hooks::Detour<63591>
+{
+    static bool Hook(BShkbAnimationGraph* apGraph, const BSFixedString* apEvent)
+    {
+        const WorldGate::Reader cWorld;
+        if (!cWorld || s_inStream || !apGraph || !apGraph->holder || !apEvent || !CopiesHave(*apGraph))
+            return Real(apGraph, apEvent);
+        auto& streams = World::Streams();
+        const uint32_t cFormId = apGraph->holder->formID;
+        // A copy on the stream takes its owner's events alone, but in a pair on this game (a kill move's half, 32803):
+        // that one plays on its own body, off the stream.
+        if (streams.OnStream(cFormId) && !streams.HoldWhile(cFormId, apGraph->holder->InPair()))
+            return false;
+        // An owner's half of a pair comes through here too (both already in the instance: 32803).
+        if (streams.Recording(cFormId))
+        {
+            streams.HoldPointsWhile(cFormId, OwnBody(*apGraph->holder));
+            SendClipLoads(streams, cFormId, *apGraph);
+            if (const auto cId = EventId(*apGraph, *apEvent))
+                streams.OnEvent(cFormId, streams.Tick(), *cId, Words(*apGraph), Seed(*apGraph));
+        }
+        return Real(apGraph, apEvent);
+    }
+
+    // Skyrim's own send, past this hook: a copy's replayed event (SkyrimGraphTarget).
+    static bool Plain(BShkbAnimationGraph* apGraph, const BSFixedString* apEvent) { return Real(apGraph, apEvent); }
+};
+
 // The replayer's surface over a copy's graph, inside its update (63587).
-Hooks::TrampolineOf<63587> RealUpdate;
-Hooks::TrampolineOf<63568> RealGenerate;
-Hooks::TrampolineOf<63591> RealSendEvent;
 struct SkyrimGraphTarget final : IGraphTarget
 {
     BShkbAnimationGraph& Graph;
@@ -225,7 +270,7 @@ struct SkyrimGraphTarget final : IGraphTarget
     void SendEvent(uint16_t aEventId) override
     {
         if (const auto* pName = EventName(Graph, aEventId))
-            RealSendEvent(&Graph, pName);
+            GraphSendEvent::Plain(&Graph, pName);
     }
     std::shared_ptr<std::atomic<bool>> RequestClips(uint8_t aSet, uint16_t aEventId) override
     {
@@ -251,21 +296,9 @@ struct SkyrimGraphTarget final : IGraphTarget
     }
     std::vector<GraphPick> OwnersPicks;
     void Picks(std::span<const GraphPick> aPicks) override { OwnersPicks.assign(aPicks.begin(), aPicks.end()); }
-    void Update(float aStep) override
-    {
-        BSAnimationUpdateData data = Data;
-        data.deltaTime = aStep;
-        // Every op's step at once, at the engine's own LOD and foot IK: `force` also turns foot IK on for an actor
-        // the engine would not solve it for, which held a dropped creature in the air.
-        data.force = false;
-        data.interpAllowed = false;
-        s_picks = OwnersPicks;
-        Result = RealUpdate(&Graph, &data, Scratch);
-        s_picks = {};
-        OwnersPicks.clear();
-    }
+    void Update(float aStep) override;
     // Inline, not through the behaviour job queue (63568's second argument): the same pass.
-    void Generate() override { RealGenerate(&Graph, 0); }
+    void Generate() override { GraphGenerate::Plain(&Graph, 0); }
     // The newer output (+0x220), which 63568 generated into and 63581 poses the skeleton from.
     std::span<const PoseBone> GeneratedPose() override
     {
@@ -296,114 +329,138 @@ struct SkyrimGraphTarget final : IGraphTarget
 };
 
 // coop_BShkbAnimationGraph_UpdateInterpolated (63587): one graph's update, its channels already applied (63590).
-char HookUpdate(BShkbAnimationGraph* apGraph, BSAnimationUpdateData* apData, void* apScratch)
+struct GraphUpdate : Hooks::Detour<63587>
 {
-    const WorldGate::Reader cWorld;
-    if (!cWorld || s_inStream || !apGraph || !apGraph->holder || !apGraph->behaviorGraph || !apData || !CopiesHave(*apGraph))
-        return RealUpdate(apGraph, apData, apScratch);
-    auto& streams = World::Streams();
-    const uint32_t cFormId = apGraph->holder->formID;
-    // On its own body (in a pair): off its owner's stream, and back from a new sync point after. Its own half of a
-    // pair plays out after the instance: its kill move's end, getting on or off its mount.
-    if (streams.Held(cFormId))
-        streams.HoldWhile(cFormId, ReplayState::CopyOwnBody(apGraph->holder->InPair(), apGraph->holder->IsInKillMove(),
-                                                            (apGraph->holder->flags2 & Actor::GETTING_ON_OFF_MOUNT) != 0,
-                                                            apGraph->holder->actorState.GetSitSleepState()));
-    streams.SeeGraph(cFormId, apGraph);
-    if (streams.OnStream(cFormId))
+    static char Hook(BShkbAnimationGraph* apGraph, BSAnimationUpdateData* apData, void* apScratch)
     {
+        const WorldGate::Reader cWorld;
+        if (!cWorld || s_inStream || !apGraph || !apGraph->holder || !apGraph->behaviorGraph || !apData || !CopiesHave(*apGraph))
+            return Real(apGraph, apData, apScratch);
+        auto& streams = World::Streams();
+        const uint32_t cFormId = apGraph->holder->formID;
+        // On its own body (in a pair): off its owner's stream, and back from a new sync point after. Its own half of a
+        // pair plays out after the instance: its kill move's end, getting on or off its mount.
+        if (streams.Held(cFormId))
+            streams.HoldWhile(cFormId, ReplayState::CopyOwnBody(apGraph->holder->InPair(), apGraph->holder->IsInKillMove(),
+                                                                (apGraph->holder->flags2 & Actor::GETTING_ON_OFF_MOUNT) != 0,
+                                                                apGraph->holder->actorState.GetSitSleepState()));
+        streams.SeeGraph(cFormId, apGraph);
+        if (streams.OnStream(cFormId))
+        {
+            if (streams.NeedsTimeDelta(cFormId))
+                streams.SetTimeDelta(cFormId, TimeDeltaIndex(*apGraph));
+            // Its owner's ops due by now instead of its own update; its pose is blended between them (PoseTimeline).
+            const ScopedSet cInStream(s_inStream, true);
+            SkyrimGraphTarget target(*apGraph, *apData, apScratch);
+            streams.Replay(cFormId, target, apGraph, Project(*apGraph));
+            // Its generate passes are its owner's, run in the replay: 63589 only interpolates its pose (63581).
+            apGraph->behaviourUpdated = false;
+            return target.Result;
+        }
+        if (!streams.Recording(cFormId))
+            return Real(apGraph, apData, apScratch);
+        // In a pair it is recorded on (its clip's wait at the mark is a pick, 63050), but gives no sync point.
+        streams.HoldPointsWhile(cFormId, OwnBody(*apGraph->holder));
         if (streams.NeedsTimeDelta(cFormId))
             streams.SetTimeDelta(cFormId, TimeDeltaIndex(*apGraph));
-        // Its owner's ops due by now instead of its own update; its pose is blended between them (PoseTimeline).
-        const ScopedSet cInStream(s_inStream, true);
-        SkyrimGraphTarget target(*apGraph, *apData, apScratch);
-        streams.Replay(cFormId, target, apGraph, Project(*apGraph));
-        // Its generate passes are its owner's, run in the replay: 63589 only interpolates its pose (63581).
-        apGraph->behaviourUpdated = false;
-        return target.Result;
+        // No interpolation: it steps every frame, as its copies replay it, at the engine's own LOD (not `force`, whose
+        // full LOD off camera made creatures hover). Its behaviour graph's update records each real step.
+        apData->interpAllowed = false;
+        const ScopedSet<BShkbAnimationGraph*> cOwner(s_owner, apGraph);
+        return Real(apGraph, apData, apScratch);
     }
-    if (!streams.Recording(cFormId))
-        return RealUpdate(apGraph, apData, apScratch);
-    // In a pair it is recorded on (its clip's wait at the mark is a pick, 63050), but gives no sync point.
-    streams.HoldPointsWhile(cFormId, OwnBody(*apGraph->holder));
-    if (streams.NeedsTimeDelta(cFormId))
-        streams.SetTimeDelta(cFormId, TimeDeltaIndex(*apGraph));
-    // No interpolation: it steps every frame, as its copies replay it, at the engine's own LOD (not `force`, whose
-    // full LOD off camera made creatures hover). Its behaviour graph's update records each real step.
-    apData->interpAllowed = false;
-    const ScopedSet<BShkbAnimationGraph*> cOwner(s_owner, apGraph);
-    return RealUpdate(apGraph, apData, apScratch);
+
+    // Skyrim's own update, past this hook: a copy's replayed step (SkyrimGraphTarget::Update).
+    static char Plain(BShkbAnimationGraph* apGraph, BSAnimationUpdateData* apData, void* apScratch) { return Real(apGraph, apData, apScratch); }
+};
+
+void SkyrimGraphTarget::Update(float aStep)
+{
+    BSAnimationUpdateData data = Data;
+    data.deltaTime = aStep;
+    // Every op's step at once, at the engine's own LOD and foot IK: `force` also turns foot IK on for an actor
+    // the engine would not solve it for, which held a dropped creature in the air.
+    data.force = false;
+    data.interpAllowed = false;
+    s_picks = OwnersPicks;
+    Result = GraphUpdate::Plain(&Graph, &data, Scratch);
+    s_picks = {};
+    OwnersPicks.clear();
 }
 
 // hkbBehaviorGraph's update (vfunc 5, 58329) under an owner's 63587: its real step, when it steps.
-Hooks::TrampolineOf<58329> RealBehaviourUpdate;
-void HookBehaviourUpdate(hkbBehaviorGraph* apBehaviour, hkEventContext* apContext, float aStep)
+struct BehaviourUpdate : Hooks::Detour<58329>
 {
-    const BShkbAnimationGraph* pGraph = s_owner;
-    const WorldGate::Reader cWorld;
-    if (!cWorld || s_inStream || !pGraph || pGraph->behaviorGraph != apBehaviour)
-        return RealBehaviourUpdate(apBehaviour, apContext, aStep); // a sub-behaviour's, or no owner's
-    s_owner = nullptr;
-    auto& streams = World::Streams();
-    const uint32_t cFormId = pGraph->holder->formID;
-    SendClipLoads(streams, cFormId, *pGraph);
-    // A sync point as this update begins: its graph after its generate pass, as this update will take it.
-    if (streams.PointWanted(cFormId, pGraph))
+    static void Hook(hkbBehaviorGraph* apBehaviour, hkEventContext* apContext, float aStep)
     {
-        Payloads::GraphSyncPoint point;
-        point.Tick = streams.Tick();
-        point.State = GraphInternalState::Take(*pGraph);
-        const auto cWords = Words(*pGraph);
-        point.Words.assign(cWords.begin(), cWords.end());
-        point.Seed = Seed(*pGraph);
-        point.ActiveNodesChanged = pGraph->behaviorGraph->stateOrTransitionChanged != 0;
-        point.Project = Project(*pGraph);
-        point.ClipSets = HeldClipSets(*pGraph);
-        for (const auto& cHeld : AnimationObjects::Of(*pGraph->holder))
-            point.AnimObjects.emplace_back(cHeld.AnimObject, cHeld.Drawn);
-        point.Sit = ActorStateRules::SitOf(pGraph->holder->actorState.flags1);
-        streams.AddPoint(cFormId, std::move(point));
+        const BShkbAnimationGraph* pGraph = s_owner;
+        const WorldGate::Reader cWorld;
+        if (!cWorld || s_inStream || !pGraph || pGraph->behaviorGraph != apBehaviour)
+            return Real(apBehaviour, apContext, aStep); // a sub-behaviour's, or no owner's
+        s_owner = nullptr;
+        auto& streams = World::Streams();
+        const uint32_t cFormId = pGraph->holder->formID;
+        SendClipLoads(streams, cFormId, *pGraph);
+        // A sync point as this update begins: its graph after its generate pass, as this update will take it.
+        if (streams.PointWanted(cFormId, pGraph))
+        {
+            Payloads::GraphSyncPoint point;
+            point.Tick = streams.Tick();
+            point.State = GraphInternalState::Take(*pGraph);
+            const auto cWords = Words(*pGraph);
+            point.Words.assign(cWords.begin(), cWords.end());
+            point.Seed = Seed(*pGraph);
+            point.ActiveNodesChanged = pGraph->behaviorGraph->stateOrTransitionChanged != 0;
+            point.Project = Project(*pGraph);
+            point.ClipSets = HeldClipSets(*pGraph);
+            for (const auto& cHeld : AnimationObjects::Of(*pGraph->holder))
+                point.AnimObjects.emplace_back(cHeld.AnimObject, cHeld.Drawn);
+            point.Sit = ActorStateRules::SitOf(pGraph->holder->actorState.flags1);
+            streams.AddPoint(cFormId, std::move(point));
+        }
+        streams.OnUpdate(cFormId, streams.Tick(), aStep, Words(*pGraph), Seed(*pGraph), pGraph);
+        Real(apBehaviour, apContext, aStep);
+        streams.OnUpdated(cFormId, Words(*pGraph));
     }
-    streams.OnUpdate(cFormId, streams.Tick(), aStep, Words(*pGraph), Seed(*pGraph), pGraph);
-    RealBehaviourUpdate(apBehaviour, apContext, aStep);
-    streams.OnUpdated(cFormId, Words(*pGraph));
-}
+};
 
 // hkbPoseMatchingGenerator's match step (59583), in its update: the get-up candidate its ragdoll lies closest to, the
 // node's one read from outside its graph. An owner's pick goes with its update; a copy's node takes it and reads nothing.
-Hooks::TrampolineOf<59583> RealMatchRagdollPose;
-void HookMatchRagdollPose(hkbPoseMatchingGenerator* apNode, void* apContext, float aStep)
+struct MatchRagdollPose : Hooks::Detour<59583>
 {
-    if (s_inStream)
+    static void Hook(hkbPoseMatchingGenerator* apNode, void* apContext, float aStep)
     {
-        for (const auto& cPick : s_picks)
-            if (cPick.Node == apNode->id)
-            {
-                spdlog::debug("Graph stream: a copy's node {} '{}' takes its owner's match {} (had {})", apNode->id,
-                              apNode->name ? apNode->name : "", cPick.Value, apNode->currentMatch);
-                apNode->TakeMatch(cPick.Value);
-            }
-        const int8_t cMode = std::exchange(apNode->mode, hkbPoseMatchingGenerator::kPlaying); // no match of its own
-        RealMatchRagdollPose(apNode, apContext, aStep);
-        apNode->mode = cMode;
-        return;
+        if (s_inStream)
+        {
+            for (const auto& cPick : s_picks)
+                if (cPick.Node == apNode->id)
+                {
+                    spdlog::debug("Graph stream: a copy's node {} '{}' takes its owner's match {} (had {})", apNode->id,
+                                  apNode->name ? apNode->name : "", cPick.Value, apNode->currentMatch);
+                    apNode->TakeMatch(cPick.Value);
+                }
+            const int8_t cMode = std::exchange(apNode->mode, hkbPoseMatchingGenerator::kPlaying); // no match of its own
+            Real(apNode, apContext, aStep);
+            apNode->mode = cMode;
+            return;
+        }
+        const int32_t cBefore = apNode->currentMatch;
+        Real(apNode, apContext, aStep);
+        // Its match while it matches, each update: its recorder sends it when it changed or a copy may lack it.
+        const auto* pContext = static_cast<const hkEventContext*>(apContext);
+        if (apNode->mode != hkbPoseMatchingGenerator::kMatching || apNode->currentMatch < 0 || !pContext || !pContext->character)
+            return;
+        const auto* pGraph = reinterpret_cast<const BShkbAnimationGraph*>(reinterpret_cast<const uint8_t*>(pContext->character) -
+                                                                          offsetof(BShkbAnimationGraph, character));
+        const WorldGate::Reader cWorld;
+        if (!cWorld || !pGraph->holder || !CopiesHave(*pGraph))
+            return;
+        if (apNode->currentMatch != cBefore)
+            spdlog::debug("Graph stream: {:X}'s node {} '{}' matched {} (had {})", pGraph->holder->formID, apNode->id,
+                          apNode->name ? apNode->name : "", apNode->currentMatch, cBefore);
+        World::Streams().OnPick(pGraph->holder->formID, apNode->id, apNode->currentMatch);
     }
-    const int32_t cBefore = apNode->currentMatch;
-    RealMatchRagdollPose(apNode, apContext, aStep);
-    // Its match while it matches, each update: its recorder sends it when it changed or a copy may lack it.
-    const auto* pContext = static_cast<const hkEventContext*>(apContext);
-    if (apNode->mode != hkbPoseMatchingGenerator::kMatching || apNode->currentMatch < 0 || !pContext || !pContext->character)
-        return;
-    const auto* pGraph = reinterpret_cast<const BShkbAnimationGraph*>(reinterpret_cast<const uint8_t*>(pContext->character) -
-                                                                      offsetof(BShkbAnimationGraph, character));
-    const WorldGate::Reader cWorld;
-    if (!cWorld || !pGraph->holder || !CopiesHave(*pGraph))
-        return;
-    if (apNode->currentMatch != cBefore)
-        spdlog::debug("Graph stream: {:X}'s node {} '{}' matched {} (had {})", pGraph->holder->formID, apNode->id,
-                      apNode->name ? apNode->name : "", apNode->currentMatch, cBefore);
-    World::Streams().OnPick(pGraph->holder->formID, apNode->id, apNode->currentMatch);
-}
+};
 
 // Its owner's scene answers, standing in for a copy's default scene through one replayed update.
 struct OwnersScene final : BSSynchronizedClipGenerator::Scene
@@ -425,67 +482,47 @@ enum ScenePick : int32_t
 // BSSynchronizedClipGenerator::Update (63050, vtable 5): a pair's clip, which advances only while its scene answers
 // that every actor is at its mark, its one read outside its graph. An owner's answers go with its update; a copy
 // replaying its stream takes them where its own scene (the default one, no instance here) says yes at once.
-Hooks::TrampolineOf<63050> RealUpdateSynchronizedClip;
-void HookUpdateSynchronizedClip(BSSynchronizedClipGenerator* apThis, const hkbContext& acContext, float aTimestep)
+struct UpdateSynchronizedClip : Hooks::Detour<63050>
 {
-    const auto* pGraph = acContext.character
-                             ? reinterpret_cast<const BShkbAnimationGraph*>(reinterpret_cast<const uint8_t*>(acContext.character) -
-                                                                            offsetof(BShkbAnimationGraph, character))
-                             : nullptr;
-    if (s_inStream)
+    static void Hook(BSSynchronizedClipGenerator* apThis, const hkbContext& acContext, float aTimestep)
     {
-        // Its owner's answers from this update's pick, else those of its last update (sent when they change).
-        int32_t answers = (apThis->allAtMarks ? kAllAtMarks : 0) | (apThis->allInScene ? kAllInScene : 0) | (apThis->atMark ? kAtMark : 0);
-        for (const auto& cPick : s_picks)
-            if (cPick.Node == apThis->id)
-                answers = cPick.Value;
-        OwnersScene scene;
-        scene.AtMarks = (answers & kAllAtMarks) != 0;
-        scene.InScene = (answers & kAllInScene) != 0;
-        auto* pOwn = std::exchange(apThis->scene, &scene);
-        RealUpdateSynchronizedClip(apThis, acContext, aTimestep);
-        apThis->scene = pOwn;
-        apThis->atMark = (answers & kAtMark) != 0;
-        return;
+        const auto* pGraph = acContext.character
+                                 ? reinterpret_cast<const BShkbAnimationGraph*>(reinterpret_cast<const uint8_t*>(acContext.character) -
+                                                                                offsetof(BShkbAnimationGraph, character))
+                                 : nullptr;
+        if (s_inStream)
+        {
+            // Its owner's answers from this update's pick, else those of its last update (sent when they change).
+            int32_t answers = (apThis->allAtMarks ? kAllAtMarks : 0) | (apThis->allInScene ? kAllInScene : 0) | (apThis->atMark ? kAtMark : 0);
+            for (const auto& cPick : s_picks)
+                if (cPick.Node == apThis->id)
+                    answers = cPick.Value;
+            OwnersScene scene;
+            scene.AtMarks = (answers & kAllAtMarks) != 0;
+            scene.InScene = (answers & kAllInScene) != 0;
+            auto* pOwn = std::exchange(apThis->scene, &scene);
+            Real(apThis, acContext, aTimestep);
+            apThis->scene = pOwn;
+            apThis->atMark = (answers & kAtMark) != 0;
+            return;
+        }
+        Real(apThis, acContext, aTimestep);
+        if (!pGraph || !pGraph->holder)
+            return;
+        // A copy's half in an instance on this game is at its mark: its owner's game placed it, and the engine cannot
+        // walk a copy there (docs/re/systems/actor-ai-and-copies.md).
+        if (pGraph->holder->formType == Actor::Type && pGraph->holder->GetExtension()->IsCopy())
+        {
+            apThis->atMark = true;
+            return;
+        }
+        if (const WorldGate::Reader cWorld; cWorld && CopiesHave(*pGraph))
+            World::Streams().OnPick(pGraph->holder->formID, apThis->id,
+                                                  (apThis->allAtMarks ? kAllAtMarks : 0) | (apThis->allInScene ? kAllInScene : 0) |
+                                                      (apThis->atMark ? kAtMark : 0));
     }
-    RealUpdateSynchronizedClip(apThis, acContext, aTimestep);
-    if (!pGraph || !pGraph->holder)
-        return;
-    // A copy's half in an instance on this game is at its mark: its owner's game placed it, and the engine cannot
-    // walk a copy there (docs/re/systems/actor-ai-and-copies.md).
-    if (pGraph->holder->formType == Actor::Type && pGraph->holder->GetExtension()->IsCopy())
-    {
-        apThis->atMark = true;
-        return;
-    }
-    if (const WorldGate::Reader cWorld; cWorld && CopiesHave(*pGraph))
-        World::Streams().OnPick(pGraph->holder->formID, apThis->id,
-                                              (apThis->allAtMarks ? kAllAtMarks : 0) | (apThis->allInScene ? kAllInScene : 0) |
-                                                  (apThis->atMark ? kAtMark : 0));
-}
+};
 
-// BShkbAnimationGraph::SendEvent (63591): every input event of a graph, before it handles it.
-bool HookSendEvent(BShkbAnimationGraph* apGraph, const BSFixedString* apEvent)
-{
-    const WorldGate::Reader cWorld;
-    if (!cWorld || s_inStream || !apGraph || !apGraph->holder || !apEvent || !CopiesHave(*apGraph))
-        return RealSendEvent(apGraph, apEvent);
-    auto& streams = World::Streams();
-    const uint32_t cFormId = apGraph->holder->formID;
-    // A copy on the stream takes its owner's events alone, but in a pair on this game (a kill move's half, 32803):
-    // that one plays on its own body, off the stream.
-    if (streams.OnStream(cFormId) && !streams.HoldWhile(cFormId, apGraph->holder->InPair()))
-        return false;
-    // An owner's half of a pair comes through here too (both already in the instance: 32803).
-    if (streams.Recording(cFormId))
-    {
-        streams.HoldPointsWhile(cFormId, OwnBody(*apGraph->holder));
-        SendClipLoads(streams, cFormId, *apGraph);
-        if (const auto cId = EventId(*apGraph, *apEvent))
-            streams.OnEvent(cFormId, streams.Tick(), *cId, Words(*apGraph), Seed(*apGraph));
-    }
-    return RealSendEvent(apGraph, apEvent);
-}
 
 void LogOwnerLoad(Actor* apActor, const BSFixedString* apEvent, uint32_t aSet)
 {
@@ -495,68 +532,65 @@ void LogOwnerLoad(Actor* apActor, const BSFixedString* apEvent, uint32_t aSet)
 
 // coop_LoadEventClips (43621) and its queued twin (43622): an actor's game loads an event's clip files into one of its
 // sets (3 the action's, 4 an instant interaction's, 47 a movement idle's: 39625, 39291, 41694).
-Hooks::TrampolineOf<43621> RealLoadEventClips;
-void* HookLoadEventClips(BSFixedString* apEvent, Actor* apActor, uint32_t aSet, uint32_t aFlags, void* apCallback, void* apLock, bool aKeep)
+struct LoadEventClips : Hooks::Detour<43621>
 {
-    LogOwnerLoad(apActor, apEvent, aSet);
-    if (apActor && apEvent)
-        RecordClipLoad(apActor->GraphManagerKey(), aSet, apEvent->data);
-    return RealLoadEventClips(apEvent, apActor, aSet, aFlags, apCallback, apLock, aKeep);
-}
+    static void* Hook(BSFixedString* apEvent, Actor* apActor, uint32_t aSet, uint32_t aFlags, void* apCallback, void* apLock, bool aKeep)
+    {
+        LogOwnerLoad(apActor, apEvent, aSet);
+        if (apActor && apEvent)
+            RecordClipLoad(apActor->GraphManagerKey(), aSet, apEvent->data);
+        return Real(apEvent, apActor, aSet, aFlags, apCallback, apLock, aKeep);
+    }
+};
 
-Hooks::TrampolineOf<43622> RealLoadEventClipsQueued;
-void* HookLoadEventClipsQueued(BSFixedString* apEvent, Actor* apActor, uint32_t aSet, uint32_t aFlags, void* apCallback, void* apLock,
-                               void* apMore, bool aKeep)
+struct LoadEventClipsQueued : Hooks::Detour<43622>
 {
-    LogOwnerLoad(apActor, apEvent, aSet);
-    if (apActor && apEvent)
-        RecordClipLoad(apActor->GraphManagerKey(), aSet, apEvent->data);
-    return RealLoadEventClipsQueued(apEvent, apActor, aSet, aFlags, apCallback, apLock, apMore, aKeep);
-}
+    static void* Hook(BSFixedString* apEvent, Actor* apActor, uint32_t aSet, uint32_t aFlags, void* apCallback, void* apLock,
+                               void* apMore, bool aKeep)
+    {
+        LogOwnerLoad(apActor, apEvent, aSet);
+        if (apActor && apEvent)
+            RecordClipLoad(apActor->GraphManagerKey(), aSet, apEvent->data);
+        return Real(apEvent, apActor, aSet, aFlags, apCallback, apLock, apMore, aKeep);
+    }
+};
 
 // coop_LoadEventClipsForManager (43624): a process's sets reloaded as a save loads (AIProcess::FinishLoadGame).
-Hooks::TrampolineOf<43624> RealLoadManagerClips;
-void* HookLoadManagerClips(BSFixedString* apEvent, void* apManager, uint32_t aSet, uint32_t aFlags, void* apCallback, void* apLock, void* apMore,
-                           bool aKeep)
+struct LoadManagerClips : Hooks::Detour<43624>
 {
-    if (apEvent)
+    static void* Hook(BSFixedString* apEvent, void* apManager, uint32_t aSet, uint32_t aFlags, void* apCallback, void* apLock, void* apMore,
+                           bool aKeep)
     {
-        spdlog::debug("Graph stream: a save's reload loads {}'s clip files into set {}", apEvent->data ? apEvent->data : "", aSet);
-        RecordClipLoad(apManager, aSet, apEvent->data);
+        if (apEvent)
+        {
+            spdlog::debug("Graph stream: a save's reload loads {}'s clip files into set {}", apEvent->data ? apEvent->data : "", aSet);
+            RecordClipLoad(apManager, aSet, apEvent->data);
+        }
+        return Real(apEvent, apManager, aSet, aFlags, apCallback, apLock, apMore, aKeep);
     }
-    return RealLoadManagerClips(apEvent, apManager, aSet, aFlags, apCallback, apLock, apMore, aKeep);
-}
+};
 
 // BSAnimationGraphManager's destructor (63355): its address can hold the next manager.
-Hooks::TrampolineOf<63355> RealDestructManager;
-void* HookDestructManager(void* apManager)
+struct DestructManager : Hooks::Detour<63355>
 {
-    s_clipSets.Forget(apManager);
-    return RealDestructManager(apManager);
-}
-
-// coop_BShkbAnimationGraph_Generate (63568), from 63589 when the graph updated this frame: an owner's, for its copies.
-uint64_t HookGenerate(BShkbAnimationGraph* apGraph, char aQueued)
-{
-    if (const WorldGate::Reader cWorld; cWorld && !s_inStream && apGraph && apGraph->holder && CopiesHave(*apGraph))
+    static void* Hook(void* apManager)
     {
-        auto& streams = World::Streams();
-        if (streams.Recording(apGraph->holder->formID))
-            streams.OnGenerate(apGraph->holder->formID, streams.Tick());
+        s_clipSets.Forget(apManager);
+        return Real(apManager);
     }
-    return RealGenerate(apGraph, aQueued);
-}
+};
+
 
 Hooks::Initializer s_graphStreamHooks([] {
-    HOOK_ID(63587, RealUpdate, HookUpdate);
-    HOOK_ID(58329, RealBehaviourUpdate, HookBehaviourUpdate);
-    HOOK_ID(63568, RealGenerate, HookGenerate);
-    HOOK_ID(63591, RealSendEvent, HookSendEvent);
-    HOOK_ID(59583, RealMatchRagdollPose, HookMatchRagdollPose);
-    HOOK_ID(63050, RealUpdateSynchronizedClip, HookUpdateSynchronizedClip);
-    HOOK_ID(43621, RealLoadEventClips, HookLoadEventClips);
-    HOOK_ID(43622, RealLoadEventClipsQueued, HookLoadEventClipsQueued);
-    HOOK_ID(43624, RealLoadManagerClips, HookLoadManagerClips);
-    HOOK_ID(63355, RealDestructManager, HookDestructManager);
+    Hooks::Install<GraphUpdate>();
+    Hooks::Install<BehaviourUpdate>();
+    Hooks::Install<GraphGenerate>();
+    Hooks::Install<GraphSendEvent>();
+    Hooks::Install<MatchRagdollPose>();
+    Hooks::Install<UpdateSynchronizedClip>();
+    Hooks::Install<LoadEventClips>();
+    Hooks::Install<LoadEventClipsQueued>();
+    Hooks::Install<LoadManagerClips>();
+    Hooks::Install<DestructManager>();
 });
 } // namespace

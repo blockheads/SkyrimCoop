@@ -2,6 +2,7 @@
 
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
 #include <Interface/Menus/SleepWaitMenu.h>
 #include <Interface/UI.h>
 #include <PlayerCharacter.h>
@@ -36,46 +37,65 @@ SleepWaitMenu* Menu() noexcept
     return pUI && pUI->GetMenuOpen(kMenu) ? static_cast<SleepWaitMenu*>(pUI->FindMenuByName(kMenu)) : nullptr;
 }
 
-Hooks::Trampoline<Engine::SignatureOf<52488>> RealOkay; // 524025 on 1.6.1170
-
-void HookOkay(const FxDelegateArgs& acArgs)
+// SleepWaitMenu::OK, one ID per runtime.
+#if COOP_SKYRIM_1_6_1170
+struct Okay : Hooks::Detour<52488>
+#else
+struct Okay : Hooks::Detour<524025>
+#endif
 {
-    const auto* cpMenu = static_cast<const SleepWaitMenu*>(acArgs.menu);
-    if (cpMenu && acArgs.numArgs && acArgs.args && (acArgs.args[0].type & GFxValue::kTypeMask) == GFxValue::kNumber)
+    static void Hook(const FxDelegateArgs& acArgs)
     {
-        const double cHours = acArgs.args[0].value.number;
-        if (std::isfinite(cHours) && cHours >= 1 && cHours <= 24 && s_callbacks.Request &&
-            s_callbacks.Request(static_cast<uint32_t>(cHours), cpMenu->sleeping))
+        const auto* cpMenu = static_cast<const SleepWaitMenu*>(acArgs.menu);
+        if (cpMenu && acArgs.numArgs && acArgs.args && (acArgs.args[0].type & GFxValue::kTypeMask) == GFxValue::kNumber)
         {
-            s_requested = true;
-            return;
+            const double cHours = acArgs.args[0].value.number;
+            if (std::isfinite(cHours) && cHours >= 1 && cHours <= 24 && s_callbacks.Request &&
+                s_callbacks.Request(static_cast<uint32_t>(cHours), cpMenu->sleeping))
+            {
+                s_requested = true;
+                return;
+            }
         }
+        Real(acArgs);
     }
-    RealOkay(acArgs);
-}
 
-Hooks::TrampolineOf<52489> RealCancel;
-void HookCancel(const FxDelegateArgs& acArgs)
-{
-    if (s_callbacks.Cancel && s_callbacks.Cancel())
-        return;
-    RealCancel(acArgs);
-}
+    // Skyrim's own start, past this hook: no request (WaitBridge::Begin).
+    static void Plain(const FxDelegateArgs& acArgs) { Real(acArgs); }
+};
 
-Hooks::TrampolineOf<52486> RealProcess;
-UI_MESSAGE_RESULTS HookProcess(SleepWaitMenu* apMenu, UIMessage& aMessage)
+struct Cancel : Hooks::Detour<52489>
 {
-    if (!s_ending && (aMessage.eType == UIMessage::kHide || aMessage.eType == UIMessage::kForceHide) &&
-        s_callbacks.Cancel && s_callbacks.Cancel())
+    static void Hook(const FxDelegateArgs& acArgs)
     {
-        spdlog::info("Shared wait menu: native hide requested, active {}, driver {}", apMenu->active, s_driver);
-        return UI_MESSAGE_RESULTS::kHandled;
+        if (s_callbacks.Cancel && s_callbacks.Cancel())
+            return;
+        Real(acArgs);
     }
-    // A guest only consumes a host-authorized step; before the readiness barrier no game ticks.
-    if (s_shared && aMessage.eType == UIMessage::kUpdate && (!s_running || !s_driver))
-        return UI_MESSAGE_RESULTS::kHandled;
-    return RealProcess(apMenu, aMessage);
-}
+};
+
+struct Process : Hooks::Detour<52486>
+{
+    static UI_MESSAGE_RESULTS Hook(SleepWaitMenu* apMenu, UIMessage& aMessage)
+    {
+        if (!s_ending && (aMessage.eType == UIMessage::kHide || aMessage.eType == UIMessage::kForceHide) &&
+            s_callbacks.Cancel && s_callbacks.Cancel())
+        {
+            spdlog::info("Shared wait menu: native hide requested, active {}, driver {}", apMenu->active, s_driver);
+            return UI_MESSAGE_RESULTS::kHandled;
+        }
+        // A guest only consumes a host-authorized step; before the readiness barrier no game ticks.
+        if (s_shared && aMessage.eType == UIMessage::kUpdate && (!s_running || !s_driver))
+            return UI_MESSAGE_RESULTS::kHandled;
+        return Real(apMenu, aMessage);
+    }
+
+    // Skyrim's own update, past this hook: the guest's host-authorized step (WaitBridge::Step).
+    static UI_MESSAGE_RESULTS Plain(SleepWaitMenu* apMenu, UIMessage& aMessage)
+    {
+        return Real(apMenu, aMessage);
+    }
+};
 
 // WaitStep also simulates NPCs, physics and projectiles. Only the host fast-forwards the world.
 void StepGuestPlayer(PlayerCharacter& aPlayer, uint32_t aRemainingSeconds) noexcept
@@ -100,30 +120,28 @@ void StepGuestPlayer(PlayerCharacter& aPlayer, uint32_t aRemainingSeconds) noexc
         s_stop(&aPlayer, true);
 }
 
-Hooks::TrampolineOf<40485> RealStep;
-uint64_t HookStep(PlayerCharacter* apPlayer)
+struct Step : Hooks::Detour<40485>
 {
-    if (s_shared && s_running && !s_driver)
+    static uint64_t Hook(PlayerCharacter* apPlayer)
     {
-        StepGuestPlayer(*apPlayer, s_nextRemainingSeconds);
-        return 0;
+        if (s_shared && s_running && !s_driver)
+        {
+            StepGuestPlayer(*apPlayer, s_nextRemainingSeconds);
+            return 0;
+        }
+        const auto cResult = Real(apPlayer);
+        if (s_shared && s_driver && s_running && s_callbacks.Stepped)
+            s_callbacks.Stepped(apPlayer->sleepSeconds);
+        return cResult;
     }
-    const auto cResult = RealStep(apPlayer);
-    if (s_shared && s_driver && s_running && s_callbacks.Stepped)
-        s_callbacks.Stepped(apPlayer->sleepSeconds);
-    return cResult;
-}
+};
 
 Hooks::Initializer s_hooks([] {
     const HookGate cGate(__FILE__);
-#if COOP_SKYRIM_1_6_1170
-    HOOK_ID(52488, RealOkay, HookOkay);
-#else
-    HOOK_ID(524025, RealOkay, HookOkay);
-#endif
-    HOOK_ID(52489, RealCancel, HookCancel);
-    HOOK_ID(52486, RealProcess, HookProcess);
-    HOOK_ID(40485, RealStep, HookStep);
+    Hooks::Install<Okay>();
+    Hooks::Install<Cancel>();
+    Hooks::Install<Process>();
+    Hooks::Install<Step>();
 });
 } // namespace
 
@@ -195,7 +213,7 @@ void WaitBridge::Begin() noexcept
     spdlog::info("Shared wait menu: starting {} hours, sleeping {}, driver {}", s_hours, s_sleeping, s_driver);
     // HostWait gives the host the party's rest type, so this native start (and its matching stop)
     // raises the host player's quest events even when a guest used the bed. Other guests wait.
-    RealOkay(args);
+    ::Okay::Plain(args);
 }
 
 void WaitBridge::Step(uint32_t aRemainingSeconds) noexcept
@@ -208,7 +226,7 @@ void WaitBridge::Step(uint32_t aRemainingSeconds) noexcept
     UIMessage update{};
     update.menu.Set(kMenu);
     update.eType = UIMessage::kUpdate;
-    RealProcess(pMenu, update);
+    ::Process::Plain(pMenu, update);
 }
 
 void WaitBridge::End() noexcept

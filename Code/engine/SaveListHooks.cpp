@@ -3,6 +3,7 @@
 
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
 #include <Interface/GFxArray.h>
 #include <VersionDb.h>
 
@@ -39,46 +40,50 @@ namespace
 {
 // BuildSaveList (35743): saveGameList for a filter {id, flags}: flags bit 1 filters by id, bit 2 is the modded flag
 // (35924), bit 0 picks the folder.
-Hooks::TrampolineOf<35743> RealBuildSaveList;
-uint64_t HookBuildSaveList(BGSSaveLoadManager* apManager, const uint32_t* apFilter)
+struct BuildSaveList : Hooks::Detour<35743>
 {
-    const auto cLimit = s_limit.load();
-    if (cLimit == SaveList::Limit::kAll || !apFilter)
-        return RealBuildSaveList(apManager, apFilter);
-    const auto cCurrent = SaveList::CurrentFilter(apManager->currentCharacterId, apManager->currentCharacterModded,
-                                                    BGSSaveLoadManager::IsGameModded(), apFilter[1]);
-    const uint32_t cFilter[2]{cCurrent.Id, cCurrent.Flags};
-    const uint64_t cResult = RealBuildSaveList(apManager, cFilter);
-    if (cLimit == SaveList::Limit::kNothing)
-        apManager->ClearSaveList();
-    return cResult;
-}
+    static uint64_t Hook(BGSSaveLoadManager* apManager, const uint32_t* apFilter)
+    {
+        const auto cLimit = s_limit.load();
+        if (cLimit == SaveList::Limit::kAll || !apFilter)
+            return Real(apManager, apFilter);
+        const auto cCurrent = SaveList::CurrentFilter(apManager->currentCharacterId, apManager->currentCharacterModded,
+                                                        BGSSaveLoadManager::IsGameModded(), apFilter[1]);
+        const uint32_t cFilter[2]{cCurrent.Id, cCurrent.Flags};
+        const uint64_t cResult = Real(apManager, cFilter);
+        if (cLimit == SaveList::Limit::kNothing)
+            apManager->ClearSaveList();
+        return cResult;
+    }
+};
 
 // PushCharacterRows (52917): the Journal's character rows; the "Show all saves" row is already in.
-Hooks::TrampolineOf<52917> RealPushRows;
-bool HookPushRows(void* apMap, CharacterRows* apRows)
+struct PushRows : Hooks::Detour<52917>
 {
-    const bool cResult = RealPushRows(apMap, apRows);
-    const auto cLimit = s_limit.load();
-    const auto* pManager = BGSSaveLoadManager::Get();
-    if (cLimit == SaveList::Limit::kAll || !apRows || !apRows->manager || !pManager)
-        return cResult;
-    const GFxValue& cList = apRows->manager->entryList;
-    for (uint32_t i = GFxArray::Size(cList); i-- > 0;)
+    static bool Hook(void* apMap, CharacterRows* apRows)
     {
-        // Ids are numbers: a character's as a signed int, "Show all saves" as 4294967295.
-        const auto cId = GFxArray::NumberOf(cList, i, "id");
-        const uint32_t cCharacter = !cId ? 0 : *cId < 0 ? static_cast<uint32_t>(static_cast<int32_t>(*cId)) : static_cast<uint32_t>(*cId);
-        if (!cId || !SaveList::Shows(cLimit, pManager->currentCharacterId, cCharacter))
-            GFxArray::Remove(cList, i);
+        const bool cResult = Real(apMap, apRows);
+        const auto cLimit = s_limit.load();
+        const auto* pManager = BGSSaveLoadManager::Get();
+        if (cLimit == SaveList::Limit::kAll || !apRows || !apRows->manager || !pManager)
+            return cResult;
+        const GFxValue& cList = apRows->manager->entryList;
+        for (uint32_t i = GFxArray::Size(cList); i-- > 0;)
+        {
+            // Ids are numbers: a character's as a signed int, "Show all saves" as 4294967295.
+            const auto cId = GFxArray::NumberOf(cList, i, "id");
+            const uint32_t cCharacter = !cId ? 0 : *cId < 0 ? static_cast<uint32_t>(static_cast<int32_t>(*cId)) : static_cast<uint32_t>(*cId);
+            if (!cId || !SaveList::Shows(cLimit, pManager->currentCharacterId, cCharacter))
+                GFxArray::Remove(cList, i);
+        }
+        return cResult;
     }
-    return cResult;
-}
+};
 
 Hooks::Initializer s_hooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(35743, RealBuildSaveList, HookBuildSaveList);
-    HOOK_ID(52917, RealPushRows, HookPushRows);
+    Hooks::Install<BuildSaveList>();
+    Hooks::Install<PushRows>();
 });
 } // namespace
 

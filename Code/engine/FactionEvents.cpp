@@ -3,6 +3,7 @@
 #include <actorstate/FactionsChangeEvent.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
 #include <VersionDb.h>
 #include <core/World.h>
 
@@ -26,58 +27,68 @@ void Raise(const Actor* apActor) noexcept
 // Each writes the base's faction list (a unique actor) or the reference's ExtraFactionChanges, which GetFactions reads.
 
 // Actor::AddToFaction (37686): the console's AddToFaction.
-Hooks::TrampolineOf<37686> RealAddToFaction;
-uint64_t HookAddToFaction(Actor* apThis, TESFaction* apFaction, int8_t aRank)
+struct AddToFaction : Hooks::Detour<37686>
 {
-    const uint64_t cResult = RealAddToFaction(apThis, apFaction, aRank);
-    Raise(apThis);
-    return cResult;
-}
+    static uint64_t Hook(Actor* apThis, TESFaction* apFaction, int8_t aRank)
+    {
+        const uint64_t cResult = Real(apThis, apFaction, aRank);
+        Raise(apThis);
+        return cResult;
+    }
+};
 
 // Actor::RemoveFromFaction (37688): the console's and Papyrus's.
-Hooks::TrampolineOf<37688> RealRemoveFromFaction;
-uint64_t HookRemoveFromFaction(Actor* apThis, TESFaction* apFaction)
+struct RemoveFromFaction : Hooks::Detour<37688>
 {
-    const uint64_t cResult = RealRemoveFromFaction(apThis, apFaction);
-    Raise(apThis);
-    return cResult;
-}
+    static uint64_t Hook(Actor* apThis, TESFaction* apFaction)
+    {
+        const uint64_t cResult = Real(apThis, apFaction);
+        Raise(apThis);
+        return cResult;
+    }
+};
 
 // 37677 (ours: Actor::SetFactionRank): Papyrus SetFactionRank and AddToFaction, ModFactionRank, alias factions.
-Hooks::TrampolineOf<37677> RealSetFactionRank;
-void HookSetFactionRank(Actor* apThis, const TESFaction* apFaction, int8_t aRank)
+struct SetFactionRank : Hooks::Detour<37677>
 {
-    RealSetFactionRank(apThis, apFaction, aRank);
-    Raise(apThis);
-}
+    static void Hook(Actor* apThis, const TESFaction* apFaction, int8_t aRank)
+    {
+        Real(apThis, apFaction, aRank);
+        Raise(apThis);
+    }
+};
 
 // Character::SetCrimeFaction (37381).
-Hooks::TrampolineOf<37381> RealSetCrimeFaction;
-uint64_t HookSetCrimeFaction(Actor* apThis, TESFaction* apFaction)
+struct SetCrimeFaction : Hooks::Detour<37381>
 {
-    const uint64_t cResult = RealSetCrimeFaction(apThis, apFaction);
-    Raise(apThis);
-    return cResult;
-}
+    static uint64_t Hook(Actor* apThis, TESFaction* apFaction)
+    {
+        const uint64_t cResult = Real(apThis, apFaction);
+        Raise(apThis);
+        return cResult;
+    }
+};
 
 // Papyrus Actor.RemoveFromAllFactions (54735) clears the lists itself.
-Hooks::TrampolineOf<54735> RealRemoveFromAllFactions;
-uint64_t HookRemoveFromAllFactions(void* apVm, uint32_t aStackId, Actor* apActor)
+struct RemoveFromAllFactions : Hooks::Detour<54735>
 {
-    const uint64_t cResult = RealRemoveFromAllFactions(apVm, aStackId, apActor);
-    Raise(apActor);
-    return cResult;
-}
+    static uint64_t Hook(void* apVm, uint32_t aStackId, Actor* apActor)
+    {
+        const uint64_t cResult = Real(apVm, aStackId, apActor);
+        Raise(apActor);
+        return cResult;
+    }
+};
 
 Hooks::Initializer s_factionHooks(
     []
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(37686, RealAddToFaction, HookAddToFaction);
-        HOOK_ID(37688, RealRemoveFromFaction, HookRemoveFromFaction);
-        HOOK_ID(37677, RealSetFactionRank, HookSetFactionRank);
-        HOOK_ID(37381, RealSetCrimeFaction, HookSetCrimeFaction);
-        HOOK_ID(54735, RealRemoveFromAllFactions, HookRemoveFromAllFactions);
+        Hooks::Install<AddToFaction>();
+        Hooks::Install<RemoveFromFaction>();
+        Hooks::Install<SetFactionRank>();
+        Hooks::Install<SetCrimeFaction>();
+        Hooks::Install<RemoveFromAllFactions>();
     });
 } // namespace
 

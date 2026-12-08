@@ -5,7 +5,6 @@
 #include <core/World.h>
 
 #include <actorstate/HealthChangeEvent.h>
-#include <combat/HitEvent.h>
 
 #include <Effects/ValueModifierEffect.h>
 #include <HookSwitch.h>
@@ -19,8 +18,6 @@ struct DoDamage : Hooks::OnOwned<37335>
 {
     static bool Hook(OwnedRef aOwned, float aDamage, Actor* apHitter, bool aDontAdjustDifficulty)
     {
-        if (apHitter)
-            World::Post(HitEvent(apHitter->formID, aOwned->formID));
         World::Post(HealthChangeEvent(aOwned->formID, -GameplayFormulas::CalculateRealDamage(aOwned.Get(), aDamage, aDontAdjustDifficulty)));
         return Real(aOwned.Get(), aDamage, apHitter, aDontAdjustDifficulty);
     }

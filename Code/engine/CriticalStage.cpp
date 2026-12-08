@@ -4,6 +4,7 @@
 #include <CriticalStageRules.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
 #include <core/MainLoopTasks.h>
 #include <NetImmerse/NiAVObject.h>
 #include <PlayerCharacter.h>
@@ -30,52 +31,64 @@ void KeepBodyHidden(PlayerCharacter& aPlayer) noexcept
 }
 
 // PlayerCharacter::ShowFirstPersonRoot (40476): the camera's switch of the two roots' kHidden.
-Hooks::TrampolineOf<40476> RealShowFirstPersonRoot;
-void HookShowFirstPersonRoot(PlayerCharacter* apPlayer, bool aFirstPerson)
+struct ShowFirstPersonRoot : Hooks::Detour<40476>
 {
-    RealShowFirstPersonRoot(apPlayer, aFirstPerson);
-    ENGINE_FUNCTION(s_shouldUseTaskQueue, 39033);
-    // Off the main thread it was queued: the task calls in again.
-    if (apPlayer && !s_shouldUseTaskQueue.Get()())
-        KeepBodyHidden(*apPlayer);
-}
+    static void Hook(PlayerCharacter* apPlayer, bool aFirstPerson)
+    {
+        Real(apPlayer, aFirstPerson);
+        ENGINE_FUNCTION(s_shouldUseTaskQueue, 39033);
+        // Off the main thread it was queued: the task calls in again.
+        if (apPlayer && !s_shouldUseTaskQueue.Get()())
+            KeepBodyHidden(*apPlayer);
+    }
+
+    // Skyrim's own roots, past this hook: the player's body shown again (CriticalStage::ShowPlayerBody).
+    static void Plain(PlayerCharacter* apPlayer, bool aFirstPerson)
+    {
+        Real(apPlayer, aFirstPerson);
+    }
+};
 
 // Actor::SetCriticalStage (37615): the Papyrus native's and the console's; the ash pile scripts reach it on death.
-Hooks::TrampolineOf<37615> RealSetCriticalStage;
-void HookSetCriticalStage(Actor* apActor, uint32_t aStage)
+struct SetCriticalStage : Hooks::Detour<37615>
 {
-    const bool cPlayer = apActor == PlayerCharacter::Get();
-    if (!CriticalStage::Takes(cPlayer, aStage))
+    static void Hook(Actor* apActor, uint32_t aStage)
     {
-        spdlog::info("CriticalStage: this game's player keeps its body (stage {} refused)", aStage);
-        // Papyrus calls in on a VM thread: hidden from the frame's start.
-        if (CriticalStage::HidesBody(cPlayer, apActor->IsDead(), aStage) && !s_ashDead.exchange(true))
-            MainLoopTasks::Queue([] {
-                if (PlayerCharacter* pPlayer = PlayerCharacter::Get())
-                    KeepBodyHidden(*pPlayer);
-            });
-        return;
+        const bool cPlayer = apActor == PlayerCharacter::Get();
+        if (!CriticalStage::Takes(cPlayer, aStage))
+        {
+            spdlog::info("CriticalStage: this game's player keeps its body (stage {} refused)", aStage);
+            // Papyrus calls in on a VM thread: hidden from the frame's start.
+            if (CriticalStage::HidesBody(cPlayer, apActor->IsDead(), aStage) && !s_ashDead.exchange(true))
+                MainLoopTasks::Queue([] {
+                    if (PlayerCharacter* pPlayer = PlayerCharacter::Get())
+                        KeepBodyHidden(*pPlayer);
+                });
+            return;
+        }
+        Real(apActor, aStage);
     }
-    RealSetCriticalStage(apActor, aStage);
-}
+};
 
 // Papyrus Actor.AttachAshPile (54655): queues the functor that places the pile at the actor.
-Hooks::TrampolineOf<54655> RealAttachAshPile;
-void HookAttachAshPile(void* apVm, uint32_t aStackId, Actor* apActor, TESForm* apPile)
+struct AttachAshPile : Hooks::Detour<54655>
 {
-    if (!CriticalStage::TakesAshPile(apActor && apActor == PlayerCharacter::Get()))
+    static void Hook(void* apVm, uint32_t aStackId, Actor* apActor, TESForm* apPile)
     {
-        spdlog::info("CriticalStage: this game's player leaves no ash pile");
-        return;
+        if (!CriticalStage::TakesAshPile(apActor && apActor == PlayerCharacter::Get()))
+        {
+            spdlog::info("CriticalStage: this game's player leaves no ash pile");
+            return;
+        }
+        Real(apVm, aStackId, apActor, apPile);
     }
-    RealAttachAshPile(apVm, aStackId, apActor, apPile);
-}
+};
 
 Hooks::Initializer s_criticalStageHooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(37615, RealSetCriticalStage, HookSetCriticalStage);
-    HOOK_ID(54655, RealAttachAshPile, HookAttachAshPile);
-    HOOK_ID(40476, RealShowFirstPersonRoot, HookShowFirstPersonRoot);
+    Hooks::Install<SetCriticalStage>();
+    Hooks::Install<AttachAshPile>();
+    Hooks::Install<ShowFirstPersonRoot>();
 });
 } // namespace
 
@@ -85,5 +98,5 @@ void CriticalStage::ShowPlayerBody() noexcept
     PlayerCamera* pCamera = PlayerCamera::Get();
     // The roots as the camera has them (40476 queues itself off the main thread).
     if (s_ashDead.exchange(false) && pPlayer && pCamera)
-        RealShowFirstPersonRoot(pPlayer, pCamera->IsFirstPerson());
+        ::ShowFirstPersonRoot::Plain(pPlayer, pCamera->IsFirstPerson());
 }

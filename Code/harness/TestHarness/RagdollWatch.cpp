@@ -3,6 +3,7 @@
 #include <HookSwitch.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
 #include <Havok/BShkbAnimationGraph.h>
 #include <Havok/Ragdoll.h>
 #include <BSAnimationGraphManager.h>
@@ -23,7 +24,6 @@ std::vector<Add> s_adds;
 std::vector<Add> s_readds;
 
 // AnimationGraphVisitor_AddRagdollToWorld (32953): (result, graph pointer slot), the graph's vfunc 2 unless one failed.
-Hooks::TrampolineOf<32953> RealAddVisitor;
 
 // The player's graph's ragdoll, its first body in a world: what an add changes.
 bool PlayersRagdollInWorld(const BShkbAnimationGraph* apGraph, bool& aInWorld) noexcept
@@ -49,33 +49,38 @@ void CountIfAdded(std::vector<Add>& aInto, const BShkbAnimationGraph* apGraph, b
         aInto.push_back({GetTickCount64(), aCallerRva});
 }
 
-uint32_t HookAddVisitor(uint8_t* apResult, BShkbAnimationGraph** appGraph)
+struct AddVisitor : Hooks::Detour<32953>
 {
-    const auto cCaller = reinterpret_cast<uintptr_t>(_ReturnAddress()) - reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
-    const BShkbAnimationGraph* pGraph = appGraph ? *appGraph : nullptr;
-    bool before = false;
-    const bool cWatched = PlayersRagdollInWorld(pGraph, before);
-    const uint32_t cResult = RealAddVisitor(apResult, appGraph);
-    CountIfAdded(s_adds, pGraph, cWatched, before, cCaller);
-    return cResult;
-}
+    static uint32_t Hook(uint8_t* apResult, BShkbAnimationGraph** appGraph)
+    {
+        const auto cCaller = reinterpret_cast<uintptr_t>(_ReturnAddress()) - reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+        const BShkbAnimationGraph* pGraph = appGraph ? *appGraph : nullptr;
+        bool before = false;
+        const bool cWatched = PlayersRagdollInWorld(pGraph, before);
+        const uint32_t cResult = Real(apResult, appGraph);
+        CountIfAdded(s_adds, pGraph, cWatched, before, cCaller);
+        return cResult;
+    }
+};
 
 // BShkbAnimationGraph::UpdateRagdollPrePhysics (63562): (graph, two floats, scratch), as listener 63551 calls it.
-Hooks::TrampolineOf<63562> RealPrePhysics;
 
-char HookPrePhysics(BShkbAnimationGraph* apGraph, float aA, float aB, void* apScratch)
+struct PrePhysics : Hooks::Detour<63562>
 {
-    bool before = false;
-    const bool cWatched = PlayersRagdollInWorld(apGraph, before);
-    const char cResult = RealPrePhysics(apGraph, aA, aB, apScratch);
-    CountIfAdded(s_readds, apGraph, cWatched, before, 0);
-    return cResult;
-}
+    static char Hook(BShkbAnimationGraph* apGraph, float aA, float aB, void* apScratch)
+    {
+        bool before = false;
+        const bool cWatched = PlayersRagdollInWorld(apGraph, before);
+        const char cResult = Real(apGraph, aA, aB, apScratch);
+        CountIfAdded(s_readds, apGraph, cWatched, before, 0);
+        return cResult;
+    }
+};
 
 Hooks::Initializer s_ragdollWatchHooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(32953, RealAddVisitor, HookAddVisitor);
-    HOOK_ID(63562, RealPrePhysics, HookPrePhysics);
+    Hooks::Install<AddVisitor>();
+    Hooks::Install<PrePhysics>();
 });
 } // namespace
 

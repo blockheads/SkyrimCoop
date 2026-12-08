@@ -16,6 +16,7 @@
 #include <span>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
 #include <VersionDb.h>
 #include <ScopedSet.h>
 #include <Functions/Core.h>
@@ -209,13 +210,15 @@ uint64_t PairOf(const void* apOuter, const void* apInner, uint8_t aOuterMode, ui
                                  GenerationOf(apOuter), GenerationOf(apInner));
 }
 
-Hooks::TrampolineOf<11572> RealListDestroyed;
-void* HookListDestroyed(void* apList)
+struct ListDestroyed : Hooks::Detour<11572>
 {
-    void* pResult = RealListDestroyed(apList);
-    s_generations.Destroyed(reinterpret_cast<uint64_t>(&static_cast<ExtraDataList*>(apList)->lock));
-    return pResult;
-}
+    static void* Hook(void* apList)
+    {
+        void* pResult = Real(apList);
+        s_generations.Destroyed(reinterpret_cast<uint64_t>(&static_cast<ExtraDataList*>(apList)->lock));
+        return pResult;
+    }
+};
 
 uint64_t EdgeKey(const void* apOuter, const void* apInner)
 {
@@ -553,39 +556,47 @@ void Release(const void* apLock, uint8_t aMode)
     pSlot->Depth.store(cDepth - 1, std::memory_order_release);
 }
 
-Hooks::TrampolineOf<68233> RealLockForRead;
-void HookLockForRead(BSReadWriteLock* apLock)
+struct LockForRead : Hooks::Detour<68233>
 {
-    if (t_reporting)
-        return RealLockForRead(apLock);
-    const int cEntry = BeginAcquire(apLock, cRead, reinterpret_cast<uint64_t>(_ReturnAddress()));
-    RealLockForRead(apLock);
-    EndAcquire(cEntry);
-}
+    static void Hook(BSReadWriteLock* apLock)
+    {
+        if (t_reporting)
+            return Real(apLock);
+        const int cEntry = BeginAcquire(apLock, cRead, reinterpret_cast<uint64_t>(_ReturnAddress()));
+        Real(apLock);
+        EndAcquire(cEntry);
+    }
+};
 
-Hooks::TrampolineOf<68234> RealLockForWrite;
-void HookLockForWrite(BSReadWriteLock* apLock)
+struct LockForWrite : Hooks::Detour<68234>
 {
-    if (t_reporting)
-        return RealLockForWrite(apLock);
-    const int cEntry = BeginAcquire(apLock, cWrite, reinterpret_cast<uint64_t>(_ReturnAddress()));
-    RealLockForWrite(apLock);
-    EndAcquire(cEntry);
-}
+    static void Hook(BSReadWriteLock* apLock)
+    {
+        if (t_reporting)
+            return Real(apLock);
+        const int cEntry = BeginAcquire(apLock, cWrite, reinterpret_cast<uint64_t>(_ReturnAddress()));
+        Real(apLock);
+        EndAcquire(cEntry);
+    }
+};
 
-Hooks::TrampolineOf<68239> RealUnlockForRead;
-void HookUnlockForRead(BSReadWriteLock* apLock)
+struct UnlockForRead : Hooks::Detour<68239>
 {
-    Release(apLock, cRead);
-    RealUnlockForRead(apLock);
-}
+    static void Hook(BSReadWriteLock* apLock)
+    {
+        Release(apLock, cRead);
+        Real(apLock);
+    }
+};
 
-Hooks::TrampolineOf<68240> RealUnlockForWrite;
-void HookUnlockForWrite(BSReadWriteLock* apLock)
+struct UnlockForWrite : Hooks::Detour<68240>
 {
-    Release(apLock, cWrite);
-    RealUnlockForWrite(apLock);
-}
+    static void Hook(BSReadWriteLock* apLock)
+    {
+        Release(apLock, cWrite);
+        Real(apLock);
+    }
+};
 
 void ModuleRange(HMODULE aModule, uintptr_t& aBase, uintptr_t& aEnd)
 {
@@ -620,15 +631,15 @@ Hooks::Initializer s_lockOrderHooks([] {
     ModuleRange(GetModuleHandleW(nullptr), s_engineBase, s_engineEnd);
     ModuleRange(reinterpret_cast<HMODULE>(&__ImageBase), s_ourBase, s_ourEnd);
 
-    HOOK_ID(68233, RealLockForRead, HookLockForRead);
-    HOOK_ID(68234, RealLockForWrite, HookLockForWrite);
-    HOOK_ID(68239, RealUnlockForRead, HookUnlockForRead);
-    HOOK_ID(68240, RealUnlockForWrite, HookUnlockForWrite);
-    HOOK_ID(11572, RealListDestroyed, HookListDestroyed);
-    LockOrder::IgnoreFrames(reinterpret_cast<const void*>(&HookListDestroyed));
+    Hooks::Install<LockForRead>();
+    Hooks::Install<LockForWrite>();
+    Hooks::Install<UnlockForRead>();
+    Hooks::Install<UnlockForWrite>();
+    Hooks::Install<ListDestroyed>();
+    LockOrder::IgnoreFrames(Hooks::EntryOf<ListDestroyed>());
     s_enabled = true;
     spdlog::info("LockOrder: tracking BSReadWriteLock at SkyrimSE.exe+{:#x}",
-                 reinterpret_cast<uintptr_t>(RealLockForRead.m_fn) - s_engineBase);
+                 reinterpret_cast<uintptr_t>(Engine::Function<68233>{}.Get()) - s_engineBase);
 });
 } // namespace
 

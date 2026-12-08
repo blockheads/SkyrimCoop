@@ -19,6 +19,7 @@
 #include <HookSwitch.h>
 
 #include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
 #include <ScopedSet.h>
 #include <Functions/Actor.h>
 #include <Functions/Core.h>
@@ -36,18 +37,20 @@ std::optional<int64_t> HeldCount(const Actor& acActor, const TESForm& acItem) no
 }
 
 // Papyrus Actor.EquipItem (54661): an item the actor lacks is added past AddInventoryItem (16053), reported here.
-Hooks::TrampolineOf<54661> RealScriptEquipItem;
-void HookScriptEquipItem(void* apVm, uint32_t aStackId, Actor* apThis, TESForm* apItem, bool aPreventRemoval, bool aSilent)
+struct ScriptEquipItem : Hooks::Detour<54661>
 {
-    const auto cBefore = apThis && apItem ? HeldCount(*apThis, *apItem) : std::nullopt;
-    RealScriptEquipItem(apVm, aStackId, apThis, apItem, aPreventRemoval, aSilent);
-    if (!cBefore || *cBefore > 0 || ScopedInventoryOverride::IsOverriden())
-        return;
-    const int64_t cAfter = HeldCount(*apThis, *apItem).value_or(0);
-    if (auto event = ScriptEquips::Arrival(apThis->formID, ItemId(apItem->formID).value_or(GameId{}), static_cast<int32_t>(*cBefore),
-                                           static_cast<int32_t>(cAfter), GuestScripts::StoryCalling()))
-        World::Post(std::move(*event));
-}
+    static void Hook(void* apVm, uint32_t aStackId, Actor* apThis, TESForm* apItem, bool aPreventRemoval, bool aSilent)
+    {
+        const auto cBefore = apThis && apItem ? HeldCount(*apThis, *apItem) : std::nullopt;
+        Real(apVm, aStackId, apThis, apItem, aPreventRemoval, aSilent);
+        if (!cBefore || *cBefore > 0 || ScopedInventoryOverride::IsOverriden())
+            return;
+        const int64_t cAfter = HeldCount(*apThis, *apItem).value_or(0);
+        if (auto event = ScriptEquips::Arrival(apThis->formID, ItemId(apItem->formID).value_or(GameId{}), static_cast<int32_t>(*cBefore),
+                                               static_cast<int32_t>(cAfter), GuestScripts::StoryCalling()))
+            World::Post(std::move(*event));
+    }
+};
 
 // An actor got an item: its inventory change, for its copies.
 void ReportAdd(const Actor& acActor, const TESBoundObject& acItem, ExtraDataList* apExtraData, int32_t aCount, const TESObjectREFR* apFrom) noexcept
@@ -70,155 +73,167 @@ void ReportAdd(const Actor& acActor, const TESBoundObject& acItem, ExtraDataList
 thread_local bool t_addReported = false;
 
 // Actor::AddObjectToContainer (37525): an item into an actor's inventory, reported before it lands.
-Hooks::TrampolineOf<37525> RealAddInventoryItem;
-void HookAddInventoryItem(Actor* apThis, TESBoundObject* apItem, ExtraDataList* apExtraData, int32_t aCount, TESObjectREFR* apOldOwner)
+struct AddInventoryItem : Hooks::Detour<37525>
 {
-    ReportAdd(*apThis, *apItem, apExtraData, aCount, apOldOwner);
-    const ScopedSet cScope(t_addReported, true);
-    RealAddInventoryItem(apThis, apItem, apExtraData, aCount, apOldOwner);
-}
+    static void Hook(Actor* apThis, TESBoundObject* apItem, ExtraDataList* apExtraData, int32_t aCount, TESObjectREFR* apOldOwner)
+    {
+        ReportAdd(*apThis, *apItem, apExtraData, aCount, apOldOwner);
+        const ScopedSet cScope(t_addReported, true);
+        Real(apThis, apItem, apExtraData, aCount, apOldOwner);
+    }
+};
 
 // TESObjectREFR::sub_19688: an item straight into a reference's inventory changes (the alchemy menu's potion, 51354);
 // Actor::AddObjectToContainer (37525) calls it too, having reported its add already.
-Hooks::TrampolineOf<19688> RealAddToInventory;
-void HookAddToInventory(TESObjectREFR* apThis, TESBoundObject* apItem, ExtraDataList* apExtraData, int32_t aCount, TESObjectREFR* apFrom)
+struct AddToInventory : Hooks::Detour<19688>
 {
-    if (const auto* cpActor = Cast<Actor>(apThis); cpActor && apItem && !t_addReported)
-        ReportAdd(*cpActor, *apItem, apExtraData, aCount, apFrom);
-    RealAddToInventory(apThis, apItem, apExtraData, aCount, apFrom);
-}
+    static void Hook(TESObjectREFR* apThis, TESBoundObject* apItem, ExtraDataList* apExtraData, int32_t aCount, TESObjectREFR* apFrom)
+    {
+        if (const auto* cpActor = Cast<Actor>(apThis); cpActor && apItem && !t_addReported)
+            ReportAdd(*cpActor, *apItem, apExtraData, aCount, apFrom);
+        Real(apThis, apItem, apExtraData, aCount, apFrom);
+    }
+};
 
 // Actor::PickUpObject (37521): a loose item into an actor's inventory.
-Hooks::TrampolineOf<37521> RealPickUpObject;
-void* HookPickUpObject(Actor* apThis, TESObjectREFR* apObject, int32_t aCount, bool aUnk1, float aUnk2)
+struct PickUpObject : Hooks::Detour<37521>
 {
-    if (!ScopedInventoryOverride::IsOverriden())
+    static void* Hook(Actor* apThis, TESObjectREFR* apObject, int32_t aCount, bool aUnk1, float aUnk2)
     {
-        Inventory::Entry item{};
-        item.BaseId = ItemId(apObject->baseForm->formID).value_or(GameId{});
-        item.Count = aCount;
+        if (!ScopedInventoryOverride::IsOverriden())
+        {
+            Inventory::Entry item{};
+            item.BaseId = ItemId(apObject->baseForm->formID).value_or(GameId{});
+            item.Count = aCount;
 
-        if (apObject->GetExtraDataList())
-            apThis->GetItemFromExtraData(item, apObject->GetExtraDataList());
+            if (apObject->GetExtraDataList())
+                apThis->GetItemFromExtraData(item, apObject->GetExtraDataList());
 
-        // The change always goes to the host; only a temporary object's, outside an activation, goes on to the actor's
-        // owner (HostItems): a persistent object's pickup reaches the other games as its activation.
-        const bool cUpdateOwner = apObject->IsTemporary() && !ScopedActivateOverride::IsOverriden();
+            // The change always goes to the host; only a temporary object's, outside an activation, goes on to the actor's
+            // owner (HostItems): a persistent object's pickup reaches the other games as its activation.
+            const bool cUpdateOwner = apObject->IsTemporary() && !ScopedActivateOverride::IsOverriden();
 
-        World::Post(InventoryChangeEvent(apThis->formID, std::move(item), false, cUpdateOwner));
+            World::Post(InventoryChangeEvent(apThis->formID, std::move(item), false, cUpdateOwner));
+        }
+
+        return Real(apThis, apObject, aCount, aUnk1, aUnk2);
     }
-
-    return RealPickUpObject(apThis, apObject, aCount, aUnk1, aUnk2);
-}
+};
 
 // PlayerCharacter::DropObject (40454): an item out of an actor's inventory into the world; Actor::DropObject calls it.
-Hooks::TrampolineOf<40454> RealDropObject;
-uint32_t* HookDropObject(Actor* apThis, uint32_t* apResult, TESBoundObject* apObject, ExtraDataList* apExtraData, int32_t aCount, const NiPoint3* apLocation, const NiPoint3* apRotation)
+struct DropObject : Hooks::Detour<40454>
 {
-    Inventory::Entry item{};
-    item.BaseId = ItemId(apObject->formID).value_or(GameId{});
-    item.Count = -aCount;
+    static uint32_t* Hook(Actor* apThis, uint32_t* apResult, TESBoundObject* apObject, ExtraDataList* apExtraData, int32_t aCount, const NiPoint3* apLocation, const NiPoint3* apRotation)
+    {
+        Inventory::Entry item{};
+        item.BaseId = ItemId(apObject->formID).value_or(GameId{});
+        item.Count = -aCount;
 
-    if (apExtraData)
-        apThis->GetItemFromExtraData(item, apExtraData);
+        if (apExtraData)
+            apThis->GetItemFromExtraData(item, apExtraData);
 
-    World::Post(InventoryChangeEvent(apThis->formID, std::move(item), true));
+        World::Post(InventoryChangeEvent(apThis->formID, std::move(item), true));
 
-    const ScopedInventoryOverride _;
+        const ScopedInventoryOverride _;
 
-    uint32_t* pResult = RealDropObject(apThis, apResult, apObject, apExtraData, aCount, apLocation, apRotation);
-    // The loose item it made (none when it went into a container instead), by its handle.
-    if (const TESObjectREFR* pDropped = apResult ? TESObjectREFR::GetByHandle(*apResult) : nullptr)
-        World::Post(ItemDroppedEvent{pDropped->formID});
-    return pResult;
-}
+        uint32_t* pResult = Real(apThis, apResult, apObject, apExtraData, aCount, apLocation, apRotation);
+        // The loose item it made (none when it went into a container instead), by its handle.
+        if (const TESObjectREFR* pDropped = apResult ? TESObjectREFR::GetByHandle(*apResult) : nullptr)
+            World::Post(ItemDroppedEvent{pDropped->formID});
+        return pResult;
+    }
+
+    // Skyrim's own drop, past this hook: no report (Actor::DropObject).
+    static uint32_t* Plain(Actor* apThis, uint32_t* apResult, TESBoundObject* apObject, ExtraDataList* apExtraData, int32_t aCount, const NiPoint3* apLocation, const NiPoint3* apRotation)
+    {
+        return Real(apThis, apResult, apObject, apExtraData, aCount, apLocation, apRotation);
+    }
+};
 
 // Actor::ResetInventory (37322): back to its base's template, outfit taken off and put on again, as enabling
-// it does (TESObjectREFR::Enable 19800). A copy's inventory is its owner's: never reset (copy-contract.md).
-Hooks::TrampolineOf<37322> RealResetInventory;
-void HookResetInventory(Actor* apThis, bool aLeveledOnly)
+// it does (TESObjectREFR::Enable 19800). A copy's is never reset (Copy/Items.cpp).
+struct ResetInventory : Hooks::OnOwned<37322>
 {
-    if (apThis->GetExtension()->IsCopy())
-        return;
-    const ItemMenuWatch::Change cChange(apThis); // frees the lists an open item menu lists
-    RealResetInventory(apThis, aLeveledOnly);
-}
+    static void Hook(OwnedRef aOwned, bool aLeveledOnly)
+    {
+        const ItemMenuWatch::Change cChange(aOwned.Get()); // frees the lists an open item menu lists
+        Real(aOwned.Get(), aLeveledOnly);
+    }
+};
 
 // TESNPC::ResetWornToOutfit (418622): worn items off (16100), the hands emptied, the base's outfit on; past our equip hooks.
 // Callers: ResetInventory, InitLoadGame, SetLevel, TESNPC::InitWornOn3D 24725 (inventory-changes.md).
 // Four byte arguments (24725's call: r8b, r9b, two stack bytes); the fourth picks the best weapons carried.
-Hooks::TrampolineOf<418622> RealResetWornToOutfit;
-void HookResetWornToOutfit(TESNPC* apNpc, Actor* apActor, bool aUnused3, bool aEquipBestWeapons, bool aUnused5, bool aKeepTlsFlag)
+struct ResetWornToOutfit : Hooks::Detour<418622>
 {
+    static void Hook(TESNPC* apNpc, Actor* apActor, bool aUnused3, bool aEquipBestWeapons, bool aUnused5, bool aKeepTlsFlag)
     {
-        const ItemMenuWatch::Change cChange(apActor); // its unequips merge worn lists (16067)
-        RealResetWornToOutfit(apNpc, apActor, aUnused3, aEquipBestWeapons, aUnused5, aKeepTlsFlag);
+        {
+            const ItemMenuWatch::Change cChange(apActor); // its unequips merge worn lists (16067)
+            Real(apNpc, apActor, aUnused3, aEquipBestWeapons, aUnused5, aKeepTlsFlag);
+        }
+        if (apActor)
+            World::Post(WornResetEvent{apActor->formID});
     }
-    if (apActor)
-        World::Post(WornResetEvent{apActor->formID});
-}
-
-Hooks::TrampolineOf<37198> RealAddDeathItems;
-void HookAddDeathItems(Actor* apThis)
-{
-    if (apThis->GetExtension()->IsCopy())
-        return;
-
-    RealAddDeathItems(apThis);
-}
+};
 
 // KillImpl's (37896) only call: the shield, torch and drawn weapons fall. A player's stay in its hands.
-Hooks::TrampolineOf<37320> RealDropHeldItemsOnDeath;
-void HookDropHeldItemsOnDeath(Actor* apThis)
+struct DropHeldItemsOnDeath : Hooks::Detour<37320>
 {
-    if (DeathDrops::Kept(apThis->GetExtension()->IsPlayer(), World::Get().GetTransport().IsOnline()))
-        return;
+    static void Hook(Actor* apThis)
+    {
+        if (DeathDrops::Kept(apThis->GetExtension()->IsPlayer(), World::Get().GetTransport().IsOnline()))
+            return;
 
-    RealDropHeldItemsOnDeath(apThis);
-}
+        Real(apThis);
+    }
+};
 
 // NiAVObject::GetTotalMass (26020, our name): a 3D's bodies' mass, recursively. A dead player's corpse weighs its body
 // alone, not the weapon its hands kept (DeathDrops::HeldIsBody).
-Hooks::TrampolineOf<26020> RealGetTotalMass;
-float HookGetTotalMass(const NiAVObject* apNode)
+struct GetTotalMass : Hooks::Detour<26020>
 {
-    auto* pActor = apNode ? Cast<Actor>(apNode->userData) : nullptr;
-    if (!pActor || pActor->GetNiNode() != apNode ||
-        DeathDrops::HeldIsBody(DeathDrops::Kept(pActor->GetExtension()->IsPlayer(), World::Get().GetTransport().IsOnline()), pActor->IsDead()))
-        return RealGetTotalMass(apNode);
-    float mass = 0.f;
-    for (const bhkWorldObject* pBody : RagdollBodiesOf(*pActor))
-        mass += pBody ? BodyMass(*pBody) : 0.f;
-    return mass;
-}
+    static float Hook(const NiAVObject* apNode)
+    {
+        auto* pActor = apNode ? Cast<Actor>(apNode->userData) : nullptr;
+        if (!pActor || pActor->GetNiNode() != apNode ||
+            DeathDrops::HeldIsBody(DeathDrops::Kept(pActor->GetExtension()->IsPlayer(), World::Get().GetTransport().IsOnline()), pActor->IsDead()))
+            return Real(apNode);
+        float mass = 0.f;
+        for (const bhkWorldObject* pBody : RagdollBodiesOf(*pActor))
+            mass += pBody ? BodyMass(*pBody) : 0.f;
+        return mass;
+    }
+};
 
 // Actor::KillImpl (37896): after its 3D went to layer 32 (77998), a dead player's kept weapon leaves collision
 // (kNonCollidable); ClearDeathState (37613) puts the 3D back on layer 8 (DeathDrops::HeldIsBody).
-Hooks::TrampolineOf<37896> RealKillImpl;
-void HookKillImpl(Actor* apThis, Actor* apAttacker, float aDamage, bool aSendEvent, bool aRagdollInstant)
+struct KillImpl : Hooks::Detour<37896>
 {
-    RealKillImpl(apThis, apAttacker, aDamage, aSendEvent, aRagdollInstant);
-    if (DeathDrops::HeldIsBody(DeathDrops::Kept(apThis->GetExtension()->IsPlayer(), World::Get().GetTransport().IsOnline()), apThis->IsDead()))
-        return;
-    for (bhkWorldObject* pBody : HeldBodiesOf(*apThis))
-        SetBodyLayer(*pBody, kNonCollidableLayer);
-}
+    static void Hook(Actor* apThis, Actor* apAttacker, float aDamage, bool aSendEvent, bool aRagdollInstant)
+    {
+        Real(apThis, apAttacker, aDamage, aSendEvent, aRagdollInstant);
+        if (DeathDrops::HeldIsBody(DeathDrops::Kept(apThis->GetExtension()->IsPlayer(), World::Get().GetTransport().IsOnline()), apThis->IsDead()))
+            return;
+        for (bhkWorldObject* pBody : HeldBodiesOf(*apThis))
+            SetBodyLayer(*pBody, kNonCollidableLayer);
+    }
+};
 
 Hooks::Initializer s_actorItemHooks(
     []
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(37322, RealResetInventory, HookResetInventory);
-        HOOK_ID(54661, RealScriptEquipItem, HookScriptEquipItem);
-        HOOK_ID(37525, RealAddInventoryItem, HookAddInventoryItem);
-        HOOK_ID(19688, RealAddToInventory, HookAddToInventory);
-        HOOK_ID(37521, RealPickUpObject, HookPickUpObject);
-        HOOK_ID(40454, RealDropObject, HookDropObject);
-        HOOK_ID(37198, RealAddDeathItems, HookAddDeathItems);
-        HOOK_ID(418622, RealResetWornToOutfit, HookResetWornToOutfit);
-        HOOK_ID(37320, RealDropHeldItemsOnDeath, HookDropHeldItemsOnDeath);
-        HOOK_ID(26020, RealGetTotalMass, HookGetTotalMass);
-        HOOK_ID(37896, RealKillImpl, HookKillImpl);
+        Hooks::Install<ResetInventory>();
+        Hooks::Install<ScriptEquipItem>();
+        Hooks::Install<AddInventoryItem>();
+        Hooks::Install<AddToInventory>();
+        Hooks::Install<PickUpObject>();
+        Hooks::Install<DropObject>();
+        Hooks::Install<ResetWornToOutfit>();
+        Hooks::Install<DropHeldItemsOnDeath>();
+        Hooks::Install<GetTotalMass>();
+        Hooks::Install<KillImpl>();
     });
 } // namespace
 
@@ -226,5 +241,5 @@ void Actor::DropObject(TESBoundObject* apObject, ExtraDataList* apExtraData, int
 {
     spdlog::debug("Dropping object, form id: {:X}, count: {}, actor: {:X}", apObject->formID, aCount, formID);
     uint32_t handle = 0;
-    RealDropObject(this, &handle, apObject, apExtraData, aCount, apLocation, apRotation);
+    ::DropObject::Plain(this, &handle, apObject, apExtraData, aCount, apLocation, apRotation);
 }

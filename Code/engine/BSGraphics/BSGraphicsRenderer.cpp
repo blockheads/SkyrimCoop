@@ -9,6 +9,7 @@
 #include <Main.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
 #include <VersionDb.h>
 #include <Functions/Graphics.h>
 
@@ -39,25 +40,27 @@ LRESULT CALLBACK Hook_WndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam
     return RealWndProc(hwnd, uMsg, wParam, lParam);
 }
 
-Hooks::TrampolineOf<77226> Renderer_Init;
-void Hook_Renderer_Init(Renderer* self, BSGraphics::RendererInitOSData* aOSData, const BSGraphics::ApplicationWindowProperties* aFBData, BSGraphics::RendererInitReturn* aOut)
+struct Renderer_Init : Hooks::Detour<77226>
 {
-    // No icon: the former launcher's is gone.
-    aOSData->hIcon = nullptr;
-    // Append our window name.
-    aOSData->pClassName = kTogetherWindowName;
+    static void Hook(Renderer* self, BSGraphics::RendererInitOSData* aOSData, const BSGraphics::ApplicationWindowProperties* aFBData, BSGraphics::RendererInitReturn* aOut)
+    {
+        // No icon: the former launcher's is gone.
+        aOSData->hIcon = nullptr;
+        // Append our window name.
+        aOSData->pClassName = kTogetherWindowName;
 
-    RealWndProc = aOSData->pWndProc;
-    aOSData->pWndProc = Hook_WndProc;
+        RealWndProc = aOSData->pWndProc;
+        aOSData->pWndProc = Hook_WndProc;
 
-    Renderer_Init(self, aOSData, aFBData, aOut);
+        Real(self, aOSData, aFBData, aOut);
 
-    g_sRs = &World::Get().ctx().at<RenderSystemD3D11>();
-    // This how the game does it too
-    g_RenderWindow = &self->Data.RenderWindowA[0];
+        g_sRs = &World::Get().ctx().at<RenderSystemD3D11>();
+        // This how the game does it too
+        g_RenderWindow = &self->Data.RenderWindowA[0];
 
-    g_sRs->OnDeviceCreation(self->Data.RenderWindowA[0].pSwapChain);
-}
+        g_sRs->OnDeviceCreation(self->Data.RenderWindowA[0].pSwapChain);
+    }
+};
 
 void (*StopTimer)(int) = nullptr;
 
@@ -117,7 +120,7 @@ Hooks::Initializer s_viewportHooks(
 
         // Once we find a proper way to locate it for different versions, go back to swapcall
         // Hooks::SwapCall(mem::pointer(initLoc.GetPtr()) + 0xD1A, Renderer_Init, &Hook_Renderer_Init);
-        HOOK_ID_IMMEDIATE(77226, Renderer_Init, &Hook_Renderer_Init);
+        Hooks::InstallImmediate<Renderer_Init>();
     });
 } // namespace
 

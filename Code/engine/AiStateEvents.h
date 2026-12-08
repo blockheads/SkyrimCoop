@@ -11,6 +11,8 @@ namespace AiStateEvents
 {
 void Start() noexcept;
 void Stop() noexcept;
+// Whether anyone started them (a copy's headtrack slots are put in only then).
+[[nodiscard]] bool Started() noexcept;
 // The members of the groups targeting the player, as its last in-combat update (41238 -> 41261) saw them.
 [[nodiscard]] std::vector<uint32_t> PlayerFoes() noexcept;
 } // namespace AiStateEvents

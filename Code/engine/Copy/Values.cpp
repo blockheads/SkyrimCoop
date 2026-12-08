@@ -1,6 +1,8 @@
 // A copy's actor values come from its owner: its own engine neither heals nor regenerates them.
 #include <Actor.h>
+#include <Effects/InvisibilityEffect.h>
 #include <Effects/ValueModifierEffect.h>
+#include <Forms/ActorValueInfo.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Sides.h>
 #include <HookSwitch.h>
@@ -26,11 +28,25 @@ struct RegenerateActorValue : Hooks::OnCopy<38459>
     static void Hook(CopyRef, int32_t, float) {}
 };
 
+// InvisibilityEffect::Finish (34370): a copy's invisibility goes at once (its actor value does not update in time).
+// Its target is the effect's, not an argument: the hook makes its token.
+struct FinishInvisibility : Hooks::Detour<34370>
+{
+    static void Hook(InvisibilityEffect* apThis)
+    {
+        if (apThis && apThis->pTarget)
+            if (const auto cSide = SideOf(apThis->pTarget->GetTargetAsActor()); cSide && std::holds_alternative<CopyRef>(*cSide))
+                std::get<CopyRef>(*cSide)->SetActorValue(ActorValueInfo::kInvisibility, 0.f);
+        Real(apThis);
+    }
+};
+
 Hooks::Initializer s_copyValueHooks(
     []
     {
         const HookGate cGate(__FILE__);
         Hooks::Install<ApplyActorEffect>();
         Hooks::Install<RegenerateActorValue>();
+        Hooks::Install<FinishInvisibility>();
     });
 } // namespace

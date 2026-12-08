@@ -7,6 +7,7 @@
 #include <TES.h>
 #include <PlayerCharacter.h>
 #include <HookSwitch.h>
+#include <Hooks/Sides.h>
 #include <Functions/AI.h>
 #include <Functions/Actor.h>
 #include <Functions/Core.h>
@@ -26,30 +27,40 @@ std::optional<DetectionRules::EyeReading> HeldFor(const Actor* apTarget) noexcep
 
 // ProcessLists::RequestHighestDetectionLevelAgainstActor (41408; int32 in eax, 40593 tests all of it, CommonLib says
 // int16): the eye, lockpicking, alarms, a stolen item's owner. On a guest its player's answer is the host's NPCs'.
-Hooks::TrampolineOf<41408> RealHighest;
-int32_t HookHighest(ProcessLists* apThis, Actor* apTarget, uint32_t& aSeeing)
+struct Highest : Hooks::Detour<41408>
 {
-    if (const auto cHeld = HeldFor(apTarget))
+    static int32_t Hook(ProcessLists* apThis, Actor* apTarget, uint32_t& aSeeing)
     {
-        aSeeing = cHeld->Seeing;
-        return cHeld->Level;
+        if (const auto cHeld = HeldFor(apTarget))
+        {
+            aSeeing = cHeld->Seeing;
+            return cHeld->Level;
+        }
+        return Real(apThis, apTarget, aSeeing);
     }
-    return RealHighest(apThis, apTarget, aSeeing);
-}
+};
 
 // CombatManager's lowest stealth points of an actor over its combat groups (46877): the eye in combat (40593).
-Hooks::TrampolineOf<46877> RealLowestStealth;
-float HookLowestStealth(CombatManager* apManager, Actor* apActor)
+struct LowestStealth : Hooks::Detour<46877>
 {
-    if (const auto cHeld = HeldFor(apActor))
-        return cHeld->Stealth;
-    return RealLowestStealth(apManager, apActor);
-}
+    static float Hook(CombatManager* apManager, Actor* apActor)
+    {
+        if (const auto cHeld = HeldFor(apActor))
+            return cHeld->Stealth;
+        return Real(apManager, apActor);
+    }
+
+    // Skyrim's own lowest stealth, past this hook (StealthEye's reading).
+    static float Plain(CombatManager* apManager, Actor* apActor)
+    {
+        return Real(apManager, apActor);
+    }
+};
 
 Hooks::Initializer s_stealthEyeHooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(41408, RealHighest, HookHighest);
-    HOOK_ID(46877, RealLowestStealth, HookLowestStealth);
+    Hooks::Install<Highest>();
+    Hooks::Install<LowestStealth>();
 });
 } // namespace
 
@@ -76,7 +87,7 @@ DetectionRules::EyeReading Read(Actor& aTarget) noexcept
         }
     }
     if (CombatManager* pManager = CombatManager::Get())
-        reading.Stealth = RealLowestStealth ? RealLowestStealth(pManager, &aTarget) : pManager->GetLowestStealthPoints(&aTarget);
+        reading.Stealth = ::LowestStealth::Plain(pManager, &aTarget);
     return reading;
 }
 

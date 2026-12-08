@@ -150,6 +150,16 @@ class Layout(unittest.TestCase):
         self.assertIn("Code/sync/a.cpp:4: ", found[0])
         self.assertIn("[anonymous_reopened]", found[0])
 
+    def test_a_hook_by_trampoline_variable_is_found_outside_the_leftovers(self):
+        text = "namespace\n{\nHooks::TrampolineOf<37534> RealX;\n// HOOK_ID(1, a, b)\n}\n"
+        found = self.layout("Code/engine/A.cpp", text)
+        self.assertEqual(len(found), 1)
+        self.assertIn("Code/engine/A.cpp:3: ", found[0])
+        self.assertIn("[loose_trampoline]", found[0])
+        self.assertEqual(self.layout("Code/engine/Bridges/CrimeBridge.cpp", text), [])
+        self.assertEqual(len(self.layout("Code/engine/B.cpp", "void F() { HOOK_ID(1, a, b); }\n")), 1)
+        self.assertEqual(self.layout("Code/engine/C.cpp", "struct X : Hooks::Detour<1> {};\n"), [])
+
     def test_anonymous_namespaces_apart_or_nested_are_not(self):
         apart = "namespace\n{\nint a;\n}\nvoid A::F() {}\nnamespace\n{\nint b;\n}\n"
         named = "namespace\n{\nint a;\n}\nnamespace X\n{\nint b;\n}\n"

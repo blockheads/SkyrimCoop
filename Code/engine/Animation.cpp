@@ -27,6 +27,7 @@
 #include <animation/ReplayCapture.h>
 #include <animation/ReplayState.h>
 #include <HookSwitch.h>
+#include <Hooks/Sides.h>
 #include <ScopedSet.h>
 #include <Functions/Actor.h>
 #include <Functions/Core.h>
@@ -43,165 +44,181 @@ thread_local bool s_replayedAction = false;
 namespace
 {
 // ActorMediator::PerformAction (38949): reads the action, ActionRules decides before and after the engine's call.
-Hooks::TrampolineOf<38949> RealPerformAction;
-uint8_t HookPerformAction(ActorMediator* apThis, TESActionData* apAction)
+struct PerformAction : Hooks::Detour<38949>
 {
-    auto pActor = apAction->actor;
-    const auto pExtension = pActor->GetExtension();
-    const auto cTaking = ActionRules::Before({
-        .Copy = pExtension->IsCopy(),
-        .Forced = g_forceAnimation,
-        .PlayerActing = s_playerAction,
-        .TargetIsThisPlayer = apAction->target == PlayerCharacter::Get(),
-        .Replaying = s_replayedAction,
-    });
-    if (!cTaking.Take)
-        return 0;
-
-    ActionEvent action;
-    action.State1 = pActor->actorState.flags1;
-    action.State2 = pActor->actorState.flags2;
-    action.Type = apAction->unkInput | (apAction->someFlag ? 0x4 : 0);
-    action.Tick = World::FrameTick(); // the frame's, as its movement is stamped (S10)
-    action.ActorId = pActor->formID;
-    action.ActionId = apAction->action->formID;
-    action.TargetId = apAction->target ? apAction->target->formID : 0;
-
-    action.GraphRandom = pActor->GetGraphRandom();
-
-    const auto cOutcome = [&] {
-        const ScopedSet cPlayerAction(s_playerAction, s_playerAction || pActor == PlayerCharacter::Get());
-        return ReplayCapture::Run(apAction->someFlag, [&] { return RealPerformAction(apThis, apAction); });
-    }();
-    const auto res = cOutcome.Result;
-
-    // A resolved idle query selected an animation but never performed it (38949).
-    if (!cOutcome.Capture)
-        return res;
-
-    action.EventName = apAction->eventName.AsAscii();
-    action.TargetEventName = apAction->targetEventName.AsAscii();
-    action.StateAfter1 = pActor->actorState.flags1;
-    action.StateAfter2 = pActor->actorState.flags2;
-    action.IdleId = apAction->idleForm ? apAction->idleForm->formID : 0;
-
-    const bool cOwn = !g_forceAnimation && !cTaking.PairHalf;
-    // Its graph writes (39004: a refused TurnStop sets iSyncTurnState) reach a copy in its owner's stream.
-    if (!res && cOwn)
-        spdlog::debug("Owner {:X} action {:X} '{}' refused by the engine, not sent", pActor->formID, action.ActionId, action.EventName);
-
-    const auto cAfter = ActionRules::After({
-        .Captured = true,
-        .Accepted = res != 0,
-        .Forced = g_forceAnimation,
-        .PairHalf = cTaking.PairHalf,
-        .Paired = !action.TargetEventName.empty(),
-        .Streamed = res && cOwn && World::Streams().Streaming(pActor->formID),
-        .OwnBody = ReplayState::CopyOwnBody(pActor->InPair(), pActor->IsInKillMove(), (pActor->flags2 & Actor::GETTING_ON_OFF_MOUNT) != 0,
-                                            pActor->actorState.GetSitSleepState()),
-        .Event = action.EventName,
-    });
-    if (cAfter.GraphState)
+    static uint8_t Hook(ActorMediator* apThis, TESActionData* apAction)
     {
-        COUNT_TIME("graph state save us");
-        pActor->SaveAnimationGraphState(action.GraphState);
-        COUNT("graph state bytes", action.GraphState.size());
-    }
-    if (cAfter.ResetClash)
-        pExtension->ClashUntil = 0;
-    if (cAfter.Record)
-    {
-        // What this actor's graph last took, owner or copy (see AnimationSystem for replays).
-        pExtension->LatestAnimation.Write(action);
-        if (apAction->action->formID == 0x132AF)
-            pExtension->LatestWeapEquipAnimation.Write(action);
-        if (!action.TargetEventName.empty())
+        auto pActor = apAction->actor;
+        const auto pExtension = pActor->GetExtension();
+        const auto cTaking = ActionRules::Before({
+            .Copy = pExtension->IsCopy(),
+            .Forced = g_forceAnimation,
+            .PlayerActing = s_playerAction,
+            .TargetIsThisPlayer = apAction->target == PlayerCharacter::Get(),
+            .Replaying = s_replayedAction,
+        });
+        if (!cTaking.Take)
+            return 0;
+
+        ActionEvent action;
+        action.State1 = pActor->actorState.flags1;
+        action.State2 = pActor->actorState.flags2;
+        action.Type = apAction->unkInput | (apAction->someFlag ? 0x4 : 0);
+        action.Tick = World::FrameTick(); // the frame's, as its movement is stamped (S10)
+        action.ActorId = pActor->formID;
+        action.ActionId = apAction->action->formID;
+        action.TargetId = apAction->target ? apAction->target->formID : 0;
+
+        action.GraphRandom = pActor->GetGraphRandom();
+
+        const auto cOutcome = [&] {
+            const ScopedSet cPlayerAction(s_playerAction, s_playerAction || pActor == PlayerCharacter::Get());
+            return ReplayCapture::Run(apAction->someFlag, [&] { return Real(apThis, apAction); });
+        }();
+        const auto res = cOutcome.Result;
+
+        // A resolved idle query selected an animation but never performed it (38949).
+        if (!cOutcome.Capture)
+            return res;
+
+        action.EventName = apAction->eventName.AsAscii();
+        action.TargetEventName = apAction->targetEventName.AsAscii();
+        action.StateAfter1 = pActor->actorState.flags1;
+        action.StateAfter2 = pActor->actorState.flags2;
+        action.IdleId = apAction->idleForm ? apAction->idleForm->formID : 0;
+
+        const bool cOwn = !g_forceAnimation && !cTaking.PairHalf;
+        // Its graph writes (39004: a refused TurnStop sets iSyncTurnState) reach a copy in its owner's stream.
+        if (!res && cOwn)
+            spdlog::debug("Owner {:X} action {:X} '{}' refused by the engine, not sent", pActor->formID, action.ActionId, action.EventName);
+
+        const auto cAfter = ActionRules::After({
+            .Captured = true,
+            .Accepted = res != 0,
+            .Forced = g_forceAnimation,
+            .PairHalf = cTaking.PairHalf,
+            .Paired = !action.TargetEventName.empty(),
+            .Streamed = res && cOwn && World::Streams().Streaming(pActor->formID),
+            .OwnBody = ReplayState::CopyOwnBody(pActor->InPair(), pActor->IsInKillMove(), (pActor->flags2 & Actor::GETTING_ON_OFF_MOUNT) != 0,
+                                                pActor->actorState.GetSitSleepState()),
+            .Event = action.EventName,
+        });
+        if (cAfter.GraphState)
         {
-            auto* pPartner = apAction->target && apAction->target->formType == Actor::Type ? static_cast<Actor*>(*apAction->target) : nullptr;
-            pExtension->PairedWithCopy = pPartner && pPartner->GetExtension()->IsCopy();
+            COUNT_TIME("graph state save us");
+            pActor->SaveAnimationGraphState(action.GraphState);
+            COUNT("graph state bytes", action.GraphState.size());
         }
+        if (cAfter.ResetClash)
+            pExtension->ClashUntil = 0;
+        if (cAfter.Record)
+        {
+            // What this actor's graph last took, owner or copy (see AnimationSystem for replays).
+            pExtension->LatestAnimation.Write(action);
+            if (apAction->action->formID == 0x132AF)
+                pExtension->LatestWeapEquipAnimation.Write(action);
+            if (!action.TargetEventName.empty())
+            {
+                auto* pPartner = apAction->target && apAction->target->formType == Actor::Type ? static_cast<Actor*>(*apAction->target) : nullptr;
+                pExtension->PairedWithCopy = pPartner && pPartner->GetExtension()->IsCopy();
+            }
+        }
+        if (cAfter.Send)
+        {
+            if (ActorState::LifeStateOf(action.State1) == ActorState::kLifeDying)
+                spdlog::debug("Owner {:X} death action {:X} '{}'", pActor->formID, action.ActionId, action.EventName);
+            World::Post(action);
+        }
+        return res;
     }
-    if (cAfter.Send)
+
+    // Skyrim's own action, past this hook: not captured or sent (ActorMediator::PerformAction, a replay's).
+    static uint8_t Plain(ActorMediator* apThis, TESActionData* apAction)
     {
-        if (ActorState::LifeStateOf(action.State1) == ActorState::kLifeDying)
-            spdlog::debug("Owner {:X} death action {:X} '{}'", pActor->formID, action.ActionId, action.EventName);
-        World::Post(action);
+        return Real(apThis, apAction);
     }
-    return res;
-}
+};
 
 // TESObjectREFR::sub_20123 (UpdateAnimationGraphs, our name): an actor's graph update in its animation job
 // (RunOneActorAnimationUpdateJob 41453). A copy's replayed action is applied in step with it.
-Hooks::TrampolineOf<20123> RealUpdateAnimationGraphs;
-bool HookUpdateAnimationGraphs(TESObjectREFR* apThis, float aDelta)
+struct UpdateAnimationGraphs : Hooks::Detour<20123>
 {
-    // Runs for every animated reference each frame: a form type test, not an RTTI cast (copies are never the player).
-    if (apThis->formType == Actor::Type && apThis != PlayerCharacter::Get())
+    static bool Hook(TESObjectREFR* apThis, float aDelta)
     {
-        Actor* pActor = static_cast<Actor*>(apThis);
-        if (const auto* pExtension = pActor->GetExtension(); pExtension->IsCopy() || pExtension->KillHeld.load(std::memory_order_relaxed))
+        // Runs for every animated reference each frame: a form type test, not an RTTI cast (copies are never the player).
+        if (apThis->formType == Actor::Type && apThis != PlayerCharacter::Get())
         {
-            if (pExtension->IsCopy())
-                AnimationBody::RunReplayStep(pActor);
-            if (ReplayState::PoseHeld(World::FrameTick(), pExtension->PoseHeldUntil.load(std::memory_order_relaxed), pActor->IsDead()))
+            Actor* pActor = static_cast<Actor*>(apThis);
+            if (const auto* pExtension = pActor->GetExtension(); pExtension->IsCopy() || pExtension->KillHeld.load(std::memory_order_relaxed))
             {
-                HoldCopyRagdollStill(*pActor);
-                return false;
+                if (pExtension->IsCopy())
+                    AnimationBody::RunReplayStep(pActor);
+                if (ReplayState::PoseHeld(World::FrameTick(), pExtension->PoseHeldUntil.load(std::memory_order_relaxed), pActor->IsDead()))
+                {
+                    HoldCopyRagdollStill(*pActor);
+                    return false;
+                }
             }
         }
+        return Real(apThis, aDelta);
     }
-    return RealUpdateAnimationGraphs(apThis, aDelta);
-}
+};
 
 // bhkCharacterController::TryMoveTo 78260, the sweep a pair starts with (32792): each game judges it on its own positions,
 // so a replayed pair could be refused after its owner's game started it (docs/re/systems/kill-moves.md).
-Hooks::TrampolineOf<78260> RealTryMoveTo;
-bool HookTryMoveTo(bhkCharacterController* apThis, const void* apPosition, void* apArgument, bool aIgnoreDepth)
+struct TryMoveTo : Hooks::Detour<78260>
 {
-    return ReplayState::PairMarkClear(RealTryMoveTo(apThis, apPosition, apArgument, aIgnoreDepth), s_replayedAction);
-}
+    static bool Hook(bhkCharacterController* apThis, const void* apPosition, void* apArgument, bool aIgnoreDepth)
+    {
+        return ReplayState::PairMarkClear(Real(apThis, apPosition, apArgument, aIgnoreDepth), s_replayedAction);
+    }
+};
 
 // The victim state's contact listener (63092): any penetrating contact kills a kill move's victim on the spot. Across
 // games the attacker's game judged the pair, and the victim's body stands elsewhere: its clip's KillActor kills it.
-Hooks::TrampolineOf<63092> RealContactPoint;
-void HookContactPoint(BSRagdollContactListener* apThis, const hkpContactPointEvent* apEvent)
+struct ContactPoint : Hooks::Detour<63092>
 {
-    const bool cTriggered = apThis->triggered;
-    RealContactPoint(apThis, apEvent);
-    if (cTriggered || !apThis->triggered)
-        return;
-    for (const hkpRigidBody* pBody : apEvent->bodies)
+    static void Hook(BSRagdollContactListener* apThis, const hkpContactPointEvent* apEvent)
     {
-        TESObjectREFR* pRef = pBody ? ReferenceOf(*pBody) : nullptr;
-        const auto* pExtension = pRef && pRef->formType == Actor::Type ? static_cast<Actor*>(pRef)->GetExtension() : nullptr;
-        if (pExtension && !ReplayState::ContactKills(pExtension->PairedWithCopy || pExtension->IsCopy()))
-        {
-            spdlog::debug("{:X}: a kill move's contact kill held back, a copy is in the pair", pRef->formID);
-            apThis->triggered = false;
+        const bool cTriggered = apThis->triggered;
+        Real(apThis, apEvent);
+        if (cTriggered || !apThis->triggered)
             return;
+        for (const hkpRigidBody* pBody : apEvent->bodies)
+        {
+            TESObjectREFR* pRef = pBody ? ReferenceOf(*pBody) : nullptr;
+            const auto* pExtension = pRef && pRef->formType == Actor::Type ? static_cast<Actor*>(pRef)->GetExtension() : nullptr;
+            if (pExtension && !ReplayState::ContactKills(pExtension->PairedWithCopy || pExtension->IsCopy()))
+            {
+                spdlog::debug("{:X}: a kill move's contact kill held back, a copy is in the pair", pRef->formID);
+                apThis->triggered = false;
+                return;
+            }
         }
     }
-}
+};
 
-// KillActorHandler::Handle 42838, on a graph's KillActor event: a copy holds its pose until its owner's death action.
-Hooks::TrampolineOf<42838> RealKillActorEvent;
-bool HookKillActorEvent(void* apThis, Actor* apActor)
+// KillActorHandler::Handle 42838, on a graph's KillActor event. A claimed victim's kill is the host's too
+// (DeathOnGiveBack): it holds its pose as a copy does (Copy/Animation.cpp).
+struct KillActorEvent : Hooks::OnOwned<42838>
 {
-    // A claimed victim's kill is the host's too (DeathOnGiveBack): it holds its pose as a copy does.
-    if (auto* pExtension = apActor->GetExtension(); pExtension->IsCopy() || pExtension->KillHeld.load(std::memory_order_relaxed))
-        pExtension->PoseHeldUntil.store(World::FrameTick() + ReplayState::cPoseHoldMs, std::memory_order_relaxed);
-    return RealKillActorEvent(apThis, apActor);
-}
+    static bool Hook(void* apThis, OwnedRef aOwned)
+    {
+        if (auto* pExtension = aOwned->GetExtension(); pExtension->KillHeld.load(std::memory_order_relaxed))
+            pExtension->PoseHeldUntil.store(World::FrameTick() + ReplayState::cPoseHoldMs, std::memory_order_relaxed);
+        return Real(apThis, aOwned.Get());
+    }
+};
 
 Hooks::Initializer s_animationHook(
     []
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(38949, RealPerformAction, HookPerformAction);
-        HOOK_ID(20123, RealUpdateAnimationGraphs, HookUpdateAnimationGraphs);
-        HOOK_ID(63092, RealContactPoint, HookContactPoint);
-        HOOK_ID(42838, RealKillActorEvent, HookKillActorEvent);
-        HOOK_ID(78260, RealTryMoveTo, HookTryMoveTo);
+        Hooks::Install<PerformAction>();
+        Hooks::Install<UpdateAnimationGraphs>();
+        Hooks::Install<ContactPoint>();
+        Hooks::Install<KillActorEvent>();
+        Hooks::Install<TryMoveTo>();
     });
 } // namespace
 
@@ -214,7 +231,7 @@ ActorMediator* ActorMediator::Get() noexcept
 
 bool ActorMediator::PerformAction(TESActionData* apAction) noexcept
 {
-    return RealPerformAction(this, apAction) != 0;
+    return ::PerformAction::Plain(this, apAction) != 0;
 }
 
 bool ActorMediator::ForceAction(TESActionData* apAction) noexcept

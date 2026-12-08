@@ -1,6 +1,7 @@
 #include <TES.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
 #include <physics/HavokStep.h>
 #include <VersionDb.h>
 #include <HookSwitch.h>
@@ -20,26 +21,28 @@ float& SettingFloat(Setting& aSetting) noexcept
 }
 
 // UpdateTimeManager's call (77850): sets this frame's step from fMaxTime(Complex) and the time to simulate.
-Hooks::TrampolineOf<77850> RealUpdatePhysicsTimes;
-void HookUpdatePhysicsTimes(float aSeconds, bool aComplex, bool aVats)
+struct UpdatePhysicsTimes : Hooks::Detour<77850>
 {
-    POINTER_SKYRIMSE(Setting, s_maxTime, 389102);        // fMaxTime:HAVOK
-    POINTER_SKYRIMSE(Setting, s_maxTimeComplex, 389144); // fMaxTimeComplex:HAVOK
-    POINTER_SKYRIMSE(Setting, s_maxSteps, 389138);       // uMaxNumPhysicsStepsPerUpdate:HAVOK
-    static const float s_complexRatio = SettingFloat(*s_maxTimeComplex.Get()) / SettingFloat(*s_maxTime.Get());
-
-    if (aSeconds > 0.f)
+    static void Hook(float aSeconds, bool aComplex, bool aVats)
     {
-        const auto cMaxSteps = static_cast<uint32_t>(s_maxSteps.Get()->data);
-        const float cStep = Physics::HavokStep(aSeconds, cLongestStep, cMaxSteps);
-        SettingFloat(*s_maxTime.Get()) = cStep;
-        SettingFloat(*s_maxTimeComplex.Get()) = cStep * s_complexRatio;
+        POINTER_SKYRIMSE(Setting, s_maxTime, 389102);        // fMaxTime:HAVOK
+        POINTER_SKYRIMSE(Setting, s_maxTimeComplex, 389144); // fMaxTimeComplex:HAVOK
+        POINTER_SKYRIMSE(Setting, s_maxSteps, 389138);       // uMaxNumPhysicsStepsPerUpdate:HAVOK
+        static const float s_complexRatio = SettingFloat(*s_maxTimeComplex.Get()) / SettingFloat(*s_maxTime.Get());
+
+        if (aSeconds > 0.f)
+        {
+            const auto cMaxSteps = static_cast<uint32_t>(s_maxSteps.Get()->data);
+            const float cStep = Physics::HavokStep(aSeconds, cLongestStep, cMaxSteps);
+            SettingFloat(*s_maxTime.Get()) = cStep;
+            SettingFloat(*s_maxTimeComplex.Get()) = cStep * s_complexRatio;
+        }
+        Real(aSeconds, aComplex, aVats);
     }
-    RealUpdatePhysicsTimes(aSeconds, aComplex, aVats);
-}
+};
 
 Hooks::Initializer s_havokStepHooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(77850, RealUpdatePhysicsTimes, HookUpdatePhysicsTimes); // bhkWorld's per-frame physics times
+    Hooks::Install<UpdatePhysicsTimes>(); // bhkWorld's per-frame physics times
 });
 } // namespace

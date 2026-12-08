@@ -42,6 +42,7 @@
 #include <bit>
 #include <utility>
 #include <HookSwitch.h>
+#include <Hooks/Sides.h>
 #include <ScopedSet.h>
 #include <Functions/Actor.h>
 #include <Functions/Magic.h>
@@ -156,84 +157,106 @@ namespace
 std::function<bool(TESObjectREFR&)> s_pickUpGate;
 thread_local bool t_pickUpGranted = false;
 
-Hooks::TrampolineOf<40533> RealPickUpObject;
-char HookPickUpObject(PlayerCharacter* apThis, TESObjectREFR* apObject, int32_t aCount, bool aUnk1, bool aUnk2)
+struct PickUpObject : Hooks::Detour<40533>
 {
-    // Taken already (the host granted it to another player this frame): the engine would hand it out again.
-    if (apObject && apObject->IsDeleted())
-        return false;
-    // A guest's reach for the party's loose item: the host's game decides who gets it.
-    if (!t_pickUpGranted && s_pickUpGate && apObject && s_pickUpGate(*apObject))
+    static char Hook(PlayerCharacter* apThis, TESObjectREFR* apObject, int32_t aCount, bool aUnk1, bool aUnk2)
     {
-        World::Post(ItemPickUpEvent{apObject->formID});
-        return false;
+        // Taken already (the host granted it to another player this frame): the engine would hand it out again.
+        if (apObject && apObject->IsDeleted())
+            return false;
+        // A guest's reach for the party's loose item: the host's game decides who gets it.
+        if (!t_pickUpGranted && s_pickUpGate && apObject && s_pickUpGate(*apObject))
+        {
+            World::Post(ItemPickUpEvent{apObject->formID});
+            return false;
+        }
+
+        Inventory::Entry item{};
+        item.BaseId = ItemId(apObject->baseForm->formID).value_or(GameId{});
+        item.Count = aCount;
+
+        if (apObject->GetExtraDataList() && !ScopedExtraDataOverride::IsOverriden())
+        {
+            const ScopedExtraDataOverride _;
+            apThis->GetItemFromExtraData(item, apObject->GetExtraDataList());
+        }
+
+        // Always posted. A placed (not temporary) object is picked up in every game through the activation sync, so only a
+        // temporary one's change is passed on (UpdateClients).
+        const bool cUpdateClients = apObject->IsTemporary() && !ScopedActivateOverride::IsOverriden();
+
+        InventoryChangeEvent event(apThis->formID, std::move(item), false, cUpdateClients);
+        event.AliasHeld = apObject->GetExtraDataList() && apObject->GetExtraDataList()->HeldForParty();
+        World::Post(std::move(event));
+
+        const ScopedInventoryOverride _;
+
+        return Real(apThis, apObject, aCount, aUnk1, aUnk2);
     }
-
-    Inventory::Entry item{};
-    item.BaseId = ItemId(apObject->baseForm->formID).value_or(GameId{});
-    item.Count = aCount;
-
-    if (apObject->GetExtraDataList() && !ScopedExtraDataOverride::IsOverriden())
-    {
-        const ScopedExtraDataOverride _;
-        apThis->GetItemFromExtraData(item, apObject->GetExtraDataList());
-    }
-
-    // Always posted. A placed (not temporary) object is picked up in every game through the activation sync, so only a
-    // temporary one's change is passed on (UpdateClients).
-    const bool cUpdateClients = apObject->IsTemporary() && !ScopedActivateOverride::IsOverriden();
-
-    InventoryChangeEvent event(apThis->formID, std::move(item), false, cUpdateClients);
-    event.AliasHeld = apObject->GetExtraDataList() && apObject->GetExtraDataList()->HeldForParty();
-    World::Post(std::move(event));
-
-    const ScopedInventoryOverride _;
-
-    return RealPickUpObject(apThis, apObject, aCount, aUnk1, aUnk2);
-}
+};
 
 // PlayerCharacter::AddSkillExperience (40488, CommonLibSSE-NG): the advance object is r9, action the fifth argument.
-Hooks::TrampolineOf<40488> RealAddSkillExperience;
-void HookAddSkillExperience(PlayerCharacter* apThis, int32_t aSkill, float aExperience, TESForm* apAdvanceObject, uint32_t aAdvanceAction)
+struct AddSkillExperience : Hooks::Detour<40488>
 {
-    RealAddSkillExperience(apThis, aSkill, aExperience, apAdvanceObject, aAdvanceAction);
-    if (aExperience > 0.f && aSkill >= ActorValueInfo::kOneHanded && aSkill <= ActorValueInfo::kEnchanting)
-        World::Post(PlayerProgressEvent{});
-}
+    static void Hook(PlayerCharacter* apThis, int32_t aSkill, float aExperience, TESForm* apAdvanceObject, uint32_t aAdvanceAction)
+    {
+        Real(apThis, aSkill, aExperience, apAdvanceObject, aAdvanceAction);
+        if (aExperience > 0.f && aSkill >= ActorValueInfo::kOneHanded && aSkill <= ActorValueInfo::kEnchanting)
+            World::Post(PlayerProgressEvent{});
+    }
+};
 
 // The map menu places the player's marker (MapMenu::PlaceMarker 53113, then the terrain pick 53114).
-Hooks::TrampolineOf<40535> RealSetWaypoint;
-void HookSetWaypoint(PlayerCharacter* apThis, NiPoint3* apPosition, TESForm* apWorldOrCell)
+struct PlaceWaypoint : Hooks::Detour<40535>
 {
-    Vector3_NetQuantize position{};
-    position.x = apPosition->x;
-    position.y = apPosition->y;
-    position.z = apPosition->z;
+    static void Hook(PlayerCharacter* apThis, NiPoint3* apPosition, TESForm* apWorldOrCell)
+    {
+        Vector3_NetQuantize position{};
+        position.x = apPosition->x;
+        position.y = apPosition->y;
+        position.z = apPosition->z;
 
-    World::Post(SetWaypointEvent(position, apWorldOrCell ? apWorldOrCell->formID : 0));
+        World::Post(SetWaypointEvent(position, apWorldOrCell ? apWorldOrCell->formID : 0));
 
-    return RealSetWaypoint(apThis, apPosition, apWorldOrCell);
-}
+        return Real(apThis, apPosition, apWorldOrCell);
+    }
+
+    // Skyrim's own marker, past this hook: another player's placed here (PlayerCharacter::SetWaypoint).
+    static void Plain(PlayerCharacter* apThis, NiPoint3* apPosition, TESForm* apWorldOrCell)
+    {
+        Real(apThis, apPosition, apWorldOrCell);
+    }
+};
 
 // Only the map's "remove marker" is the player's choice; the engine also clears it outside the map.
-Hooks::TrampolineOf<40536> RealRemoveWaypoint;
-void HookRemoveWaypoint(PlayerCharacter* apThis)
+struct ClearWaypoint : Hooks::Detour<40536>
 {
-    static const BSFixedString s_mapMenu("MapMenu");
-    if (const UI* pUI = UI::Get(); pUI && pUI->GetMenuOpen(s_mapMenu))
-        World::Post(RemoveWaypointEvent());
+    static void Hook(PlayerCharacter* apThis)
+    {
+        static const BSFixedString s_mapMenu("MapMenu");
+        if (const UI* pUI = UI::Get(); pUI && pUI->GetMenuOpen(s_mapMenu))
+            World::Post(RemoveWaypointEvent());
 
-    return RealRemoveWaypoint(apThis);
-}
+        return Real(apThis);
+    }
+
+    // Skyrim's own removal, past this hook: another player's removed here (PlayerCharacter::RemoveWaypoint).
+    static void Plain(PlayerCharacter* apThis)
+    {
+        Real(apThis);
+    }
+};
 
 // Every difficulty the engine sets, after writing iDifficulty: the settings menu (53310), its defaults (36622), the
 // saved settings applied (36598) and a profile's.
-Hooks::TrampolineOf<40563> RealSetDifficulty;
-void HookSetDifficulty(PlayerCharacter* apThis, int32_t aDifficulty)
+struct SetGameDifficulty : Hooks::Detour<40563>
 {
-    RealSetDifficulty(apThis, aDifficulty);
-    World::Post(DifficultyChangeEvent{static_cast<uint32_t>(*Settings::GetDifficulty())});
-}
+    static void Hook(PlayerCharacter* apThis, int32_t aDifficulty)
+    {
+        Real(apThis, aDifficulty);
+        World::Post(DifficultyChangeEvent{static_cast<uint32_t>(*Settings::GetDifficulty())});
+    }
+};
 
 // The player's PositionPlayerEvent (CommonLibSSE; skymp's "positionPlayer"), sent by 40438 for every
 // travel: doors, fast travel, MoveTo, coc (docs/re/systems/player-travel.md).
@@ -280,57 +303,59 @@ uint64_t s_queuedTravel = 0;
 std::atomic<uint64_t> s_announcedTravel = 0;
 std::optional<PlayerTargetLocation> s_pendingTravel;
 
-Hooks::TrampolineOf<40438> RealProcessQueuedTravel;
-uintptr_t HookProcessQueuedTravel(PlayerCharacter* apPlayer)
+struct ProcessQueuedTravel : Hooks::Detour<40438>
 {
-    const auto& cTarget = apPlayer->queuedTarget;
-    if (!cTarget.Valid || !World::Get().GetTransport().IsOnline())
+    static uintptr_t Hook(PlayerCharacter* apPlayer)
     {
+        const auto& cTarget = apPlayer->queuedTarget;
+        if (!cTarget.Valid || !World::Get().GetTransport().IsOnline())
+        {
+            s_pendingTravel.reset();
+            return Real(apPlayer);
+        }
+        // Another game's party call moved this player (a story's MoveTo on each player): its own move, it leads no one.
+        if (GuestScripts::TakeMirroredMove())
+        {
+            s_pendingTravel.reset();
+            return Real(apPlayer);
+        }
+        // coc writes queuedTarget inline, bypassing 40442. Observe it where every move is consumed (40438).
+        if (!s_pendingTravel || s_pendingTravel->World != cTarget.World || s_pendingTravel->Interior != cTarget.Interior ||
+            s_pendingTravel->Position.x != cTarget.Position.x || s_pendingTravel->Position.y != cTarget.Position.y ||
+            s_pendingTravel->Position.z != cTarget.Position.z || s_pendingTravel->Angle.z != cTarget.Angle.z)
+        {
+            s_pendingTravel = cTarget;
+            const uint64_t cQueued = ++s_queuedTravel;
+            const auto& cAt = cTarget.Position;
+            const PlayerTravelQueuedEvent cEvent{
+                cTarget.World ? cTarget.World->formID : 0,
+                cTarget.Interior ? cTarget.Interior->formID : 0,
+                {cAt.x, cAt.y, cAt.z}, cTarget.Angle.z};
+            World::Queue([cEvent, cQueued] {
+                World::Get().GetDispatcher().trigger(cEvent);
+                s_announcedTravel = cQueued;
+            });
+        }
+        // Send the destination before the native load blocks this game's updates.
+        if (s_announcedTravel.load() != s_queuedTravel)
+            return 0;
         s_pendingTravel.reset();
-        return RealProcessQueuedTravel(apPlayer);
+        return Real(apPlayer);
     }
-    // Another game's party call moved this player (a story's MoveTo on each player): its own move, it leads no one.
-    if (GuestScripts::TakeMirroredMove())
-    {
-        s_pendingTravel.reset();
-        return RealProcessQueuedTravel(apPlayer);
-    }
-    // coc writes queuedTarget inline, bypassing 40442. Observe it where every move is consumed (40438).
-    if (!s_pendingTravel || s_pendingTravel->World != cTarget.World || s_pendingTravel->Interior != cTarget.Interior ||
-        s_pendingTravel->Position.x != cTarget.Position.x || s_pendingTravel->Position.y != cTarget.Position.y ||
-        s_pendingTravel->Position.z != cTarget.Position.z || s_pendingTravel->Angle.z != cTarget.Angle.z)
-    {
-        s_pendingTravel = cTarget;
-        const uint64_t cQueued = ++s_queuedTravel;
-        const auto& cAt = cTarget.Position;
-        const PlayerTravelQueuedEvent cEvent{
-            cTarget.World ? cTarget.World->formID : 0,
-            cTarget.Interior ? cTarget.Interior->formID : 0,
-            {cAt.x, cAt.y, cAt.z}, cTarget.Angle.z};
-        World::Queue([cEvent, cQueued] {
-            World::Get().GetDispatcher().trigger(cEvent);
-            s_announcedTravel = cQueued;
-        });
-    }
-    // Send the destination before the native load blocks this game's updates.
-    if (s_announcedTravel.load() != s_queuedTravel)
-        return 0;
-    s_pendingTravel.reset();
-    return RealProcessQueuedTravel(apPlayer);
-}
+};
 
 Hooks::Initializer s_playerCharacterHooks(
     []
     {
         const HookGate cGate(__FILE__);
         // 40438 runs native travel on its original thread; its locks are not introduced by this wrapper.
-        LockOrder::IgnoreFrames(reinterpret_cast<const void*>(&HookProcessQueuedTravel));
-        HOOK_ID(40438, RealProcessQueuedTravel, HookProcessQueuedTravel);
-        HOOK_ID(40533, RealPickUpObject, HookPickUpObject);
-        HOOK_ID(40488, RealAddSkillExperience, HookAddSkillExperience);
-        HOOK_ID(40535, RealSetWaypoint, HookSetWaypoint);
-        HOOK_ID(40536, RealRemoveWaypoint, HookRemoveWaypoint);
-        HOOK_ID(40563, RealSetDifficulty, HookSetDifficulty);
+        LockOrder::IgnoreFrames(Hooks::EntryOf<ProcessQueuedTravel>());
+        Hooks::Install<ProcessQueuedTravel>();
+        Hooks::Install<PickUpObject>();
+        Hooks::Install<AddSkillExperience>();
+        Hooks::Install<PlaceWaypoint>();
+        Hooks::Install<ClearWaypoint>();
+        Hooks::Install<SetGameDifficulty>();
     });
 } // namespace
 
@@ -342,17 +367,17 @@ void PlayerCharacter::SetPickUpGate(std::function<bool(TESObjectREFR&)> aGate) n
 void PlayerCharacter::PickUpGranted(TESObjectREFR& aObject, int32_t aCount) noexcept
 {
     const ScopedSet cScope(t_pickUpGranted, true);
-    HookPickUpObject(this, &aObject, aCount, false, true);
+    ::PickUpObject::Hook(this, &aObject, aCount, false, true);
 }
 
 void PlayerCharacter::SetWaypoint(NiPoint3* apPosition, TESForm* apWorldOrCell) noexcept
 {
-    return RealSetWaypoint(this, apPosition, apWorldOrCell);
+    return ::PlaceWaypoint::Plain(this, apPosition, apWorldOrCell);
 }
 
 void PlayerCharacter::RemoveWaypoint() noexcept
 {
-    return RealRemoveWaypoint(this);
+    return ::ClearWaypoint::Plain(this);
 }
 
 bool PlayerCharacter::ConsumeTeleported() noexcept

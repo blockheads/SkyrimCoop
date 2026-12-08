@@ -8,6 +8,7 @@
 #include <Havok/bhkCharacterController.h>
 #include <Misc/MiddleProcess.h>
 #include <HookSwitch.h>
+#include <Hooks/Sides.h>
 #include <Functions/Havok.h>
 
 namespace
@@ -30,28 +31,30 @@ uint16_t GroupOf(uint32_t aFormId) noexcept
 
 // bhkCollisionFilter::CompareFilterInfo (78553): whether two bodies' filter infos collide; every Havok
 // collision and query asks it (Precision hooks its seven callers).
-Hooks::TrampolineOf<78553> RealCompareFilterInfo;
-bool HookCompareFilterInfo(void* apThis, uint32_t aFilterA, uint32_t aFilterB)
+struct CompareFilterInfo : Hooks::Detour<78553>
 {
-    // A loose object another game moves, or this one (BodyGroups).
-    switch (BodyGroups::Decide(aFilterA, aFilterB))
+    static bool Hook(void* apThis, uint32_t aFilterA, uint32_t aFilterB)
     {
-    case BodyGroups::Meet::kCollide: return true;
-    case BodyGroups::Meet::kPass: return false;
-    case BodyGroups::Meet::kEngine: break;
-    }
-    // Two different stacked actors pass through each other; anything else collides as the engine says.
-    const uint32_t cGroupA = aFilterA >> 16;
-    const uint32_t cGroupB = aFilterB >> 16;
-    if (cGroupA && cGroupB && cGroupA != cGroupB && s_stacked.Has(cGroupA) && s_stacked.Has(cGroupB))
-        return false;
+        // A loose object another game moves, or this one (BodyGroups).
+        switch (BodyGroups::Decide(aFilterA, aFilterB))
+        {
+        case BodyGroups::Meet::kCollide: return true;
+        case BodyGroups::Meet::kPass: return false;
+        case BodyGroups::Meet::kEngine: break;
+        }
+        // Two different stacked actors pass through each other; anything else collides as the engine says.
+        const uint32_t cGroupA = aFilterA >> 16;
+        const uint32_t cGroupB = aFilterB >> 16;
+        if (cGroupA && cGroupB && cGroupA != cGroupB && s_stacked.Has(cGroupA) && s_stacked.Has(cGroupB))
+            return false;
 
-    return RealCompareFilterInfo(apThis, aFilterA, aFilterB);
-}
+        return Real(apThis, aFilterA, aFilterB);
+    }
+};
 
 Hooks::Initializer s_playerCollisionHooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(78553, RealCompareFilterInfo, HookCompareFilterInfo);
+    Hooks::Install<CompareFilterInfo>();
 });
 } // namespace
 

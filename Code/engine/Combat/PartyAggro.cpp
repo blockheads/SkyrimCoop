@@ -16,6 +16,7 @@
 #include <atomic>
 #include <cmath>
 #include <HookSwitch.h>
+#include <Hooks/Sides.h>
 #include <Functions/AI.h>
 #include <Functions/Actor.h>
 
@@ -105,98 +106,110 @@ std::atomic<std::shared_ptr<const PartyThreat::State>> s_state;
 std::atomic<bool> s_active{false};
 
 // Actor/Character/PlayerCharacter vfunc 0x104 all use 38606 on both supported runtimes.
-Hooks::TrampolineOf<38606> RealHandleDamage;
-void HandleDamage(Actor* apVictim, Actor* apAttacker, float aDelta)
+struct HandleDamage : Hooks::OnOwned<38606>
 {
-    RealHandleDamage(apVictim, apAttacker, aDelta);
-    if (s_active.load(std::memory_order_acquire) && apVictim && apAttacker && !apVictim->GetExtension()->IsCopy() &&
-        !apVictim->GetExtension()->IsPlayer() && std::isfinite(aDelta) && aDelta < 0)
-        World::Post(ActorDamagedEvent{apVictim->formID, apAttacker->formID, -aDelta});
+    static void Hook(OwnedRef aVictim, Actor* apAttacker, float aDelta)
+    {
+        Real(aVictim.Get(), apAttacker, aDelta);
+        if (s_active.load(std::memory_order_acquire) && apAttacker && !aVictim->GetExtension()->IsPlayer() &&
+            std::isfinite(aDelta) && aDelta < 0)
+            World::Post(ActorDamagedEvent{aVictim->formID, apAttacker->formID, -aDelta});
+    }
+};
+
+// This game's actor, as a token: the attacker is the controller's, not an argument.
+Actor* OwnedActor(Actor* apActor) noexcept
+{
+    const auto cSide = SideOf(apActor);
+    const auto* pOwned = cSide ? std::get_if<OwnedRef>(&*cSide) : nullptr;
+    return pOwned ? pOwned->Get() : nullptr;
 }
 
 // 47191 returns its 32-bit handle through the caller's second-argument buffer (vfunc 6).
-Hooks::TrampolineOf<47191> RealSelect;
-uint32_t* Select(CombatTargetSelectorStandard* apSelector, uint32_t* apResult)
+struct SelectTarget : Hooks::Detour<47191>
 {
-    auto* pResult = RealSelect(apSelector, apResult);
-    if (!pResult || !*pResult || !s_active.load(std::memory_order_acquire))
-        return pResult;
-    const auto cState = s_state.load(std::memory_order_acquire);
-    if (!cState || !cState->Active)
-        return pResult;
-    const auto* pController = apSelector->pCombatController;
-    auto* pActor = pController ? pController->GetAttacker() : nullptr;
-    if (!pActor || pActor->GetExtension()->IsCopy() || pActor->GetExtension()->IsPlayer() ||
-        pActor->VirtIsDead(false) || pActor->GetOwnCurrentScene() || (pActor->actorState.flags1 >> 28) != 0 ||
-        !cState->Combats.contains(pActor->formID))
-        return pResult;
-    const auto* pOriginal = TESObjectREFR::GetByHandle(*pResult);
-    if (!pOriginal || !cState->IsPlayer(pOriginal->formID))
-        return pResult;
-    const auto* pCurrent = TESObjectREFR::GetByHandle(pController->targetHandle);
-    if (!pCurrent || !cState->IsPlayer(pCurrent->formID))
-        return pResult;
-    auto* pGroup = pController->pCombatGroup;
-    if (!pGroup)
-        return pResult;
-    std::vector<CombatTarget> targets;
+    static uint32_t* Hook(CombatTargetSelectorStandard* apSelector, uint32_t* apResult)
     {
-        const BSReadLockGuard guard(pGroup->lock);
-        targets.assign(pGroup->targets.begin(), pGroup->targets.end());
-    }
-    ENGINE_FUNCTION(s_valid, 47196);
-    auto* pZone = pActor->GetLocationEncounterZone();
-    std::vector<PartyThreat::Candidate> candidates;
-    std::vector<std::pair<uint32_t, uint32_t>> handles;
-    for (const auto& cTarget : targets)
-    {
-        auto* pTarget = Cast<Actor>(TESObjectREFR::GetByHandle(cTarget.targetHandle));
-        if (!pTarget || !cState->IsPlayer(pTarget->formID) || pTarget->VirtIsDead(false) || !pTarget->GetNiNode() ||
-            !s_valid.Get()(apSelector, pActor, pTarget, pZone))
-            continue;
-        PartyThreat::Perception perception{
-            .Known = (cTarget.flags & CombatTarget::KNOWN) != 0,
-            .Lost = (cTarget.flags & CombatTarget::LOST) != 0,
-            .Detection = cTarget.detectLevel,
-            .Stealth = cTarget.stealthPoints,
-            .Invisible = pTarget->GetActorValue(ActorValueInfo::kInvisibility) > 0,
-            .Sneaking = pTarget->actorState.IsSneaking(),
-        };
-        if (!cState->CanTarget(pActor->formID, pTarget->formID, pCurrent->formID, perception) &&
-            !perception.Invisible && !perception.Sneaking &&
-            (pTarget->formID == pCurrent->formID || cState->RecentlyHit(pActor->formID, pTarget->formID)))
+        auto* pResult = Real(apSelector, apResult);
+        if (!pResult || !*pResult || !s_active.load(std::memory_order_acquire))
+            return pResult;
+        const auto cState = s_state.load(std::memory_order_acquire);
+        if (!cState || !cState->Active)
+            return pResult;
+        const auto* pController = apSelector->pCombatController;
+        auto* pActor = OwnedActor(pController ? pController->GetAttacker() : nullptr);
+        if (!pActor || pActor->GetExtension()->IsPlayer() ||
+            pActor->VirtIsDead(false) || pActor->GetOwnCurrentScene() || (pActor->actorState.flags1 >> 28) != 0 ||
+            !cState->Combats.contains(pActor->formID))
+            return pResult;
+        const auto* pOriginal = TESObjectREFR::GetByHandle(*pResult);
+        if (!pOriginal || !cState->IsPlayer(pOriginal->formID))
+            return pResult;
+        const auto* pCurrent = TESObjectREFR::GetByHandle(pController->targetHandle);
+        if (!pCurrent || !cState->IsPlayer(pCurrent->formID))
+            return pResult;
+        auto* pGroup = pController->pCombatGroup;
+        if (!pGroup)
+            return pResult;
+        std::vector<CombatTarget> targets;
         {
-            bool unused = false;
-            perception.LineOfSight = pActor->HasLineOfSight(pTarget, unused);
-            if (!perception.LineOfSight)
-                perception.ClearPath = GameRaycast::HasClearPath(pActor, pTarget);
+            const BSReadLockGuard guard(pGroup->lock);
+            targets.assign(pGroup->targets.begin(), pGroup->targets.end());
         }
-        if (!cState->CanTarget(pActor->formID, pTarget->formID, pCurrent->formID, perception))
-            continue;
-        const float cDistance =
-            std::hypot(pTarget->position.x - pActor->position.x, pTarget->position.y - pActor->position.y,
-                       pTarget->position.z - pActor->position.z);
-        candidates.push_back({pTarget->formID, cDistance, true});
-        handles.emplace_back(pTarget->formID, cTarget.targetHandle);
-    }
-    const uint32_t cChosen = cState->Resolve(pActor->formID, pCurrent->formID, pOriginal->formID, candidates);
-    if (cChosen != pOriginal->formID)
-        for (const auto& [cActor, cHandle] : handles)
-            if (cActor == cChosen)
+        ENGINE_FUNCTION(s_valid, 47196);
+        auto* pZone = pActor->GetLocationEncounterZone();
+        std::vector<PartyThreat::Candidate> candidates;
+        std::vector<std::pair<uint32_t, uint32_t>> handles;
+        for (const auto& cTarget : targets)
+        {
+            auto* pTarget = Cast<Actor>(TESObjectREFR::GetByHandle(cTarget.targetHandle));
+            if (!pTarget || !cState->IsPlayer(pTarget->formID) || pTarget->VirtIsDead(false) || !pTarget->GetNiNode() ||
+                !s_valid.Get()(apSelector, pActor, pTarget, pZone))
+                continue;
+            PartyThreat::Perception perception{
+                .Known = (cTarget.flags & CombatTarget::KNOWN) != 0,
+                .Lost = (cTarget.flags & CombatTarget::LOST) != 0,
+                .Detection = cTarget.detectLevel,
+                .Stealth = cTarget.stealthPoints,
+                .Invisible = pTarget->GetActorValue(ActorValueInfo::kInvisibility) > 0,
+                .Sneaking = pTarget->actorState.IsSneaking(),
+            };
+            if (!cState->CanTarget(pActor->formID, pTarget->formID, pCurrent->formID, perception) &&
+                !perception.Invisible && !perception.Sneaking &&
+                (pTarget->formID == pCurrent->formID || cState->RecentlyHit(pActor->formID, pTarget->formID)))
             {
-                *pResult = cHandle;
-                apSelector->hTarget.handle.iBits = cHandle;
-                if (cChosen != pCurrent->formID)
-                    spdlog::debug("Party aggro: NPC {:08X} switches from {:08X} to {:08X}", pActor->formID,
-                                  pCurrent->formID, cChosen);
-                break;
+                bool unused = false;
+                perception.LineOfSight = pActor->HasLineOfSight(pTarget, unused);
+                if (!perception.LineOfSight)
+                    perception.ClearPath = GameRaycast::HasClearPath(pActor, pTarget);
             }
-    return pResult;
-}
+            if (!cState->CanTarget(pActor->formID, pTarget->formID, pCurrent->formID, perception))
+                continue;
+            const float cDistance =
+                std::hypot(pTarget->position.x - pActor->position.x, pTarget->position.y - pActor->position.y,
+                           pTarget->position.z - pActor->position.z);
+            candidates.push_back({pTarget->formID, cDistance, true});
+            handles.emplace_back(pTarget->formID, cTarget.targetHandle);
+        }
+        const uint32_t cChosen = cState->Resolve(pActor->formID, pCurrent->formID, pOriginal->formID, candidates);
+        if (cChosen != pOriginal->formID)
+            for (const auto& [cActor, cHandle] : handles)
+                if (cActor == cChosen)
+                {
+                    *pResult = cHandle;
+                    apSelector->hTarget.handle.iBits = cHandle;
+                    if (cChosen != pCurrent->formID)
+                        spdlog::debug("Party aggro: NPC {:08X} switches from {:08X} to {:08X}", pActor->formID,
+                                      pCurrent->formID, cChosen);
+                    break;
+                }
+        return pResult;
+    }
+};
 Hooks::Initializer s_hooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(38606, RealHandleDamage, HandleDamage);
-    HOOK_ID(47191, RealSelect, Select);
+    Hooks::Install<HandleDamage>();
+    Hooks::Install<SelectTarget>();
 });
 } // namespace
 bool IsPartyEnemy(Actor* apActor, Actor* apTarget) noexcept
@@ -204,7 +217,7 @@ bool IsPartyEnemy(Actor* apActor, Actor* apTarget) noexcept
     if (IsAngryWithParty(apActor, apTarget))
         return true;
     if (!apActor || !apTarget || !s_active.load(std::memory_order_acquire) || !apTarget->GetExtension()->IsPlayer() ||
-        apActor->GetExtension()->IsCopy() || apActor->GetExtension()->IsPlayer())
+        !OwnedActor(apActor) || apActor->GetExtension()->IsPlayer())
         return false;
     const auto cState = s_state.load(std::memory_order_acquire);
     return cState && cState->IsPartyFoe(apActor->formID, apTarget->formID);
@@ -225,54 +238,62 @@ void Publish(const PartyThreat::State& acState) noexcept
 // The hooks that make a party enemy an enemy (IsPartyEnemy) to every check that asks.
 namespace
 {
-Hooks::TrampolineOf<37537> RealIsHostileToActor;
-bool HookIsHostileToActor(Actor* apThis, Actor* apOther)
+struct IsHostileToActor : Hooks::Detour<37537>
 {
-    if (PartyAggroNative::IsPartyEnemy(apThis, apOther))
-        return true;
-    return RealIsHostileToActor(apThis, apOther);
-}
+    static bool Hook(Actor* apThis, Actor* apOther)
+    {
+        if (PartyAggroNative::IsPartyEnemy(apThis, apOther))
+            return true;
+        return Real(apThis, apOther);
+    }
+};
 
 // The reaction (0 neutral, 1 enemy, 2 ally, 3 friend), cached (37666) or computed (37667): every player is the enemy
 // of an actor angry with one or fighting one (combat-targets.md, A fight with one player is the party's).
 constexpr int32_t cReactionEnemy = 1;
 
-Hooks::TrampolineOf<37666> RealGetFactionReaction;
-int32_t HookGetFactionReaction(Actor* apThis, Actor* apOther)
+struct GetFactionReaction : Hooks::Detour<37666>
 {
-    if (PartyAggroNative::IsPartyEnemy(apThis, apOther))
-        return cReactionEnemy;
-    return RealGetFactionReaction(apThis, apOther);
-}
+    static int32_t Hook(Actor* apThis, Actor* apOther)
+    {
+        if (PartyAggroNative::IsPartyEnemy(apThis, apOther))
+            return cReactionEnemy;
+        return Real(apThis, apOther);
+    }
+};
 
 // The core "may this actor attack that one" check (CanAttackActor, IsHostileToActor and combat
 // use it). It reads the relationship cached in the actor's knowledge of the other directly, which
 // still says ally right after the actor got angry, so answer it here too.
-Hooks::TrampolineOf<37534> RealShouldAttack;
-bool HookShouldAttack(Actor* apThis, Actor* apOther, int32_t aAggression, uint8_t aFlags)
+struct ShouldAttack : Hooks::Detour<37534>
 {
-    // Inside CopyCombatGroups::Hold the copy's owner's fight already answered it; a copy has no knowledge of its own.
-    if (PartyAggroNative::IsPartyEnemy(apThis, apOther) || CopyCombatGroups::Holding())
-        return true;
-    const bool cPlayerCopy = apOther && apOther->GetExtension()->IsOtherPlayer();
-    return RealShouldAttack(apThis, apOther, aAggression, CopyCombat::ShouldAttackMode(cPlayerCopy, aFlags));
-}
+    static bool Hook(Actor* apThis, Actor* apOther, int32_t aAggression, uint8_t aFlags)
+    {
+        // Inside CopyCombatGroups::Hold the copy's owner's fight already answered it; a copy has no knowledge of its own.
+        if (PartyAggroNative::IsPartyEnemy(apThis, apOther) || CopyCombatGroups::Holding())
+            return true;
+        const bool cPlayerCopy = apOther && apOther->GetExtension()->IsOtherPlayer();
+        return Real(apThis, apOther, aAggression, CopyCombat::ShouldAttackMode(cPlayerCopy, aFlags));
+    }
+};
 
-Hooks::TrampolineOf<37667> RealComputeReaction;
-int32_t HookComputeReaction(Actor* apThis, Actor* apOther, bool aUnk)
+struct ComputeReaction : Hooks::Detour<37667>
 {
-    if (PartyAggroNative::IsPartyEnemy(apThis, apOther))
-        return cReactionEnemy;
-    return RealComputeReaction(apThis, apOther, aUnk);
-}
+    static int32_t Hook(Actor* apThis, Actor* apOther, bool aUnk)
+    {
+        if (PartyAggroNative::IsPartyEnemy(apThis, apOther))
+            return cReactionEnemy;
+        return Real(apThis, apOther, aUnk);
+    }
+};
 
 Hooks::Initializer s_partyEnemyHooks(
     []
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(37537, RealIsHostileToActor, HookIsHostileToActor);
-        HOOK_ID(37666, RealGetFactionReaction, HookGetFactionReaction);
-        HOOK_ID(37534, RealShouldAttack, HookShouldAttack);
-        HOOK_ID(37667, RealComputeReaction, HookComputeReaction);
+        Hooks::Install<IsHostileToActor>();
+        Hooks::Install<GetFactionReaction>();
+        Hooks::Install<ShouldAttack>();
+        Hooks::Install<ComputeReaction>();
     });
 } // namespace

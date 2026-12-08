@@ -6,6 +6,7 @@
 #include <Components/TESCondition.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
 #include <Hooks/Memory.h>
 #include <Misc/JudgedFor.h>
 #include <Misc/StoryEvents.h>
@@ -18,24 +19,26 @@ namespace
 std::atomic<bool> s_picksQuests{true};
 // BGSStoryManager::ProcessEvent (32372): walks the story tree for one event and adds the quests it starts to
 // apStartQuests; BGSStoryTeller::Update (32483) then starts them and ends the event unless it timed out.
-Hooks::TrampolineOf<32372> RealProcessEvent;
-uint64_t HookProcessEvent(void* apThis, const BGSStoryEvent* apEvent, void* apTimer, bool* apTimedOut, bool* apUnk, bool* apUnk2, void* apStartQuests)
+struct ProcessEvent : Hooks::Detour<32372>
 {
-    const auto cVerdict = s_picksQuests.load(std::memory_order_relaxed) && apEvent ? StoryEvents::Judge(*apEvent) : StoryEvents::Verdict{false};
-    if (!cVerdict.Process)
+    static uint64_t Hook(void* apThis, const BGSStoryEvent* apEvent, void* apTimer, bool* apTimedOut, bool* apUnk, bool* apUnk2, void* apStartQuests)
     {
-        *apTimedOut = false;
-        if (apEvent)
+        const auto cVerdict = s_picksQuests.load(std::memory_order_relaxed) && apEvent ? StoryEvents::Judge(*apEvent) : StoryEvents::Verdict{false};
+        if (!cVerdict.Process)
+        {
+            *apTimedOut = false;
+            if (apEvent)
+                StoryEvents::Done(apEvent->id);
+            return 0;
+        }
+        // Judged for a guest's character (StoryEvents::Judge), its conditions too.
+        const JudgedFor::Scope cJudged(cVerdict.pJudged);
+        const uint64_t cResult = Real(apThis, apEvent, apTimer, apTimedOut, apUnk, apUnk2, apStartQuests);
+        if (!*apTimedOut)
             StoryEvents::Done(apEvent->id);
-        return 0;
+        return cResult;
     }
-    // Judged for a guest's character (StoryEvents::Judge), its conditions too.
-    const JudgedFor::Scope cJudged(cVerdict.pJudged);
-    const uint64_t cResult = RealProcessEvent(apThis, apEvent, apTimer, apTimedOut, apUnk, apUnk2, apStartQuests);
-    if (!*apTimedOut)
-        StoryEvents::Done(apEvent->id);
-    return cResult;
-}
+};
 
 // ConditionCheckParams' constructor (29871: params, subject, target, owner form), at the node visitor's (32429) and
 // the quest visitor's (32430) call, both (g_thePlayer, g_thePlayer): the judged character in its place.
@@ -70,7 +73,7 @@ Hooks::Initializer s_storyManagerHooks(
     []
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(32372, RealProcessEvent, HookProcessEvent);
+        Hooks::Install<ProcessEvent>();
         POINTER_SKYRIMSE(uint8_t, s_nodeVisitor, 32429);
         POINTER_SKYRIMSE(uint8_t, s_questVisitor, 32430);
         if (IsParamsCall(s_nodeVisitor.Get(), 0x19D))

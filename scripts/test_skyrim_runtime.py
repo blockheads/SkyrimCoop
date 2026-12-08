@@ -152,7 +152,7 @@ class RuntimeTests(unittest.TestCase):
             root = Path(folder)
             client = root / "Code/engine"
             client.mkdir(parents=True)
-            (client / "hooks.cpp").write_text('#if COOP_SKYRIM_1_6_1170\nHOOK_ID(52488, &RealOkay, HookOkay);\n#else\nHOOK_ID(524025, &RealOkay, HookOkay);\n#endif\n')
+            (client / "hooks.cpp").write_text('#if COOP_SKYRIM_1_6_1170\nstruct Okay : Hooks::Detour<52488>\n#else\nstruct Okay : Hooks::Detour<524025>\n#endif\n{\n};\n')
             with patch.object(build_re_data, "ROOT", root), patch.object(build_re_data, "SOURCES", [client]):
                 for version, expected in (("1.6.1170.0", 52488), ("1.7.104.0", 524025)):
                     with patch.object(build_re_data, "EXE_VERSION", version):

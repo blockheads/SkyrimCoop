@@ -1,5 +1,6 @@
 #include <AiStateEvents.h>
 #include <HookSwitch.h>
+#include <Hooks/Sides.h>
 
 #include <Actor.h>
 #include <BSCore/LockOrder.h>
@@ -94,37 +95,41 @@ std::atomic<uint32_t> s_users{0};
 
 // CombatController::SetTarget (33235), from Actor::UpdateCombat: writes Actor::currentCombatTarget (+0x104). A
 // switch inside a fight sends no TESCombatEvent (that is a combat state change).
-Hooks::TrampolineOf<33235> RealSetCombatTarget;
-void HookSetCombatTarget(CombatController* apController, Actor* apTarget)
+struct SetCombatTarget : Hooks::Detour<33235>
 {
-    RealSetCombatTarget(apController, apTarget);
-    if (s_users.load(std::memory_order_relaxed))
-        Raise(apController->GetAttacker());
-}
+    static void Hook(CombatController* apController, Actor* apTarget)
+    {
+        Real(apController, apTarget);
+        if (s_users.load(std::memory_order_relaxed))
+            Raise(apController->GetAttacker());
+    }
+};
 
 std::mutex s_foesLock;
 std::vector<uint32_t> s_foes;
 
 // PlayerCharacter::UpdateInCombat (41238) recounts the player's in-combat flag each update; no event says it changed,
 // nor that the groups targeting it did (its copy's fight without a group of its own: CopyCombat::PlayerGroup).
-Hooks::TrampolineOf<41238> RealUpdatePlayerInCombat;
-void HookUpdatePlayerInCombat(PlayerCharacter* apPlayer, float aDelta)
+struct UpdatePlayerInCombat : Hooks::Detour<41238>
 {
-    const bool cWas = apPlayer->IsFlaggedInCombat();
-    RealUpdatePlayerInCombat(apPlayer, aDelta);
-    if (!s_users.load(std::memory_order_relaxed))
-        return;
-    auto foes = CopyCombatGroups::PlayerFoes(*apPlayer);
-    bool foesChanged = false;
+    static void Hook(PlayerCharacter* apPlayer, float aDelta)
     {
-        std::lock_guard cLock(s_foesLock);
-        foesChanged = foes != s_foes;
-        if (foesChanged)
-            s_foes = std::move(foes);
+        const bool cWas = apPlayer->IsFlaggedInCombat();
+        Real(apPlayer, aDelta);
+        if (!s_users.load(std::memory_order_relaxed))
+            return;
+        auto foes = CopyCombatGroups::PlayerFoes(*apPlayer);
+        bool foesChanged = false;
+        {
+            std::lock_guard cLock(s_foesLock);
+            foesChanged = foes != s_foes;
+            if (foesChanged)
+                s_foes = std::move(foes);
+        }
+        if (foesChanged || cWas != apPlayer->IsFlaggedInCombat())
+            Raise(apPlayer);
     }
-    if (foesChanged || cWas != apPlayer->IsFlaggedInCombat())
-        Raise(apPlayer);
-}
+};
 
 // Out of line: a lock order it starts stays ours on the checker's stacks (LockOrder::IgnoreFrames below).
 __declspec(noinline) static void RaiseTargetChanges(CombatGroup* apGroup)
@@ -143,85 +148,70 @@ __declspec(noinline) static void RaiseTargetChanges(CombatGroup* apGroup)
 
 // CombatGroup's update (44703): a target change marks each member changed; a group of copies holds its owners' fight
 // and is not updated (combat-targets.md, "A copy's combat").
-Hooks::TrampolineOf<44703> RealUpdateCombatGroup;
-void HookUpdateCombatGroup(CombatGroup* apGroup)
+struct UpdateCombatGroup : Hooks::Detour<44703>
 {
-    const WorldGate::Reader cWorld;
-    if (cWorld && CopyCombatGroups::HeldByOwners(*apGroup))
-        return;
-    RealUpdateCombatGroup(apGroup);
-    if (cWorld && s_users.load(std::memory_order_relaxed))
-        RaiseTargetChanges(apGroup);
-}
-
-// A copy's ProcessTracking is running on this thread.
-thread_local bool s_copyTracking = false;
-
-// Actor__GetFreshDetectionStateOf (37758): the actor's fresh detection state of a target, null with none.
-// ProcessTracking asks it of this game's player and drops the look when it is not detected.
-Hooks::TrampolineOf<37758> RealDetectionStateOf;
-CrimeEngine::DetectionState* HookDetectionStateOf(Actor* apActor, Actor* apTarget, uint32_t aPriority)
-{
-    if (!DetectionRules::HeadTrackAsksDetection(s_copyTracking))
-        return nullptr;
-    return RealDetectionStateOf(apActor, apTarget, aPriority);
-}
+    static void Hook(CombatGroup* apGroup)
+    {
+        const WorldGate::Reader cWorld;
+        if (cWorld && CopyCombatGroups::HeldByOwners(*apGroup))
+            return;
+        Real(apGroup);
+        if (cWorld && s_users.load(std::memory_order_relaxed))
+            RaiseTargetChanges(apGroup);
+    }
+};
 
 // Actor::ProcessTracking (38009, vfunc 0x122, from Actor::UpdateAnimation, copies too): turns the head to the
 // highest set headtrack slot. The AI, packages and scripts set the slots (HighProcessData::SetHeadtrackTarget 39783)
-// without an event: an owner's change is noticed here. A copy runs no AI: its owner's slots are put in first.
-Hooks::TrampolineOf<38009> RealProcessTracking;
-void HookProcessTracking(Actor* apActor, float aDelta, NiAVObject* apObject)
+// without an event: an owner's change is noticed here. A copy's are its owner's (Copy/HeadTracking.cpp).
+struct ProcessTracking : Hooks::OnOwned<38009>
 {
-    HighProcessData* pHigh = apActor->currentProcess ? apActor->currentProcess->highProcess : nullptr;
-    if (!pHigh || !s_users.load(std::memory_order_relaxed))
-        return RealProcessTracking(apActor, aDelta, apObject);
-    auto& seen = apActor->GetExtension()->HeadTrack;
-    std::array<uint32_t, HighProcessData::kHeadTrackTypes> targets{};
-    const bool cCopy = apActor->GetExtension()->IsCopy();
-    if (cCopy)
+    static void Hook(OwnedRef aOwned, float aDelta, NiAVObject* apObject)
     {
-        std::ranges::transform(seen, targets.begin(), [](const auto& acSlot) { return acSlot.load(std::memory_order_relaxed); });
-        pHigh->SetHeadTrackTargets(targets);
+        HighProcessData* pHigh = aOwned->currentProcess ? aOwned->currentProcess->highProcess : nullptr;
+        if (!pHigh || !s_users.load(std::memory_order_relaxed))
+            return Real(aOwned.Get(), aDelta, apObject);
+        auto& seen = aOwned->GetExtension()->HeadTrack;
+        Real(aOwned.Get(), aDelta, apObject);
+        const auto cTargets = pHigh->GetHeadTrackTargets();
+        bool changed = false;
+        for (size_t i = 0; i < cTargets.size(); ++i)
+            changed |= seen[i].exchange(cTargets[i], std::memory_order_relaxed) != cTargets[i];
+        if (changed)
+            Raise(aOwned.Get());
     }
-    {
-        const ScopedSet cScope(s_copyTracking, cCopy);
-        RealProcessTracking(apActor, aDelta, apObject);
-    }
-    if (cCopy)
-        return;
-    targets = pHigh->GetHeadTrackTargets();
-    bool changed = false;
-    for (size_t i = 0; i < targets.size(); ++i)
-        changed |= seen[i].exchange(targets[i], std::memory_order_relaxed) != targets[i];
-    if (changed)
-        Raise(apActor);
-}
+};
 
 // AIProcess::SetCommandingActor (39950): fired when Reanimate/Summon assigns or clears an actor's commander live.
-Hooks::TrampolineOf<39950> RealSetCommandingActor;
-int HookSetCommandingActor(AIProcess* apThis, uint32_t* apCommanderHandle, Actor* apActor, void* apEffect)
+struct SetCommandingActor : Hooks::Detour<39950>
 {
-    const int cResult = RealSetCommandingActor(apThis, apCommanderHandle, apActor, apEffect);
-    if (apActor && s_users.load(std::memory_order_relaxed))
-        World::Post(AiStateChangeEvent{apActor->formID});
-    return cResult;
-}
+    static int Hook(AIProcess* apThis, uint32_t* apCommanderHandle, Actor* apActor, void* apEffect)
+    {
+        const int cResult = Real(apThis, apCommanderHandle, apActor, apEffect);
+        if (apActor && s_users.load(std::memory_order_relaxed))
+            World::Post(AiStateChangeEvent{apActor->formID});
+        return cResult;
+    }
+};
 
 Hooks::Initializer s_aiStateHooks(
     []
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(33235, RealSetCombatTarget, HookSetCombatTarget);
-        HOOK_ID(44703, RealUpdateCombatGroup, HookUpdateCombatGroup);
+        Hooks::Install<SetCombatTarget>();
+        Hooks::Install<UpdateCombatGroup>();
         // Every combat group's update: its group-then-path lock order is the engine's (lock-order.md).
-        LockOrder::IgnoreFrames(reinterpret_cast<const void*>(&HookUpdateCombatGroup));
-        HOOK_ID(37758, RealDetectionStateOf, HookDetectionStateOf);
-        HOOK_ID(38009, RealProcessTracking, HookProcessTracking);
-        HOOK_ID(41238, RealUpdatePlayerInCombat, HookUpdatePlayerInCombat);
-        HOOK_ID(39950, RealSetCommandingActor, HookSetCommandingActor);
+        LockOrder::IgnoreFrames(Hooks::EntryOf<UpdateCombatGroup>());
+        Hooks::Install<ProcessTracking>();
+        Hooks::Install<UpdatePlayerInCombat>();
+        Hooks::Install<SetCommandingActor>();
     });
 } // namespace
+
+bool Started() noexcept
+{
+    return s_users.load(std::memory_order_relaxed) != 0;
+}
 
 std::vector<uint32_t> PlayerFoes() noexcept
 {

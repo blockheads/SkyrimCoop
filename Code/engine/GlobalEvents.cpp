@@ -17,6 +17,7 @@
 #include <atomic>
 #include <utility>
 #include <HookSwitch.h>
+#include <Hooks/Sides.h>
 #include <Functions/Core.h>
 #include <Functions/Interface.h>
 
@@ -39,12 +40,14 @@ void Raise(const TESGlobal* apGlobal)
 }
 
 // po3-Tweaks Papyrus_SetGlobal (55923); Mod and the Value property call this native through SetValue.
-Hooks::TrampolineOf<55923> RealSetValue;
-void HookSetValue(void* apVm, uint32_t aStack, TESGlobal* apGlobal, float aValue)
+struct SetValue : Hooks::Detour<55923>
 {
-    RealSetValue(apVm, aStack, apGlobal, aValue);
-    Raise(apGlobal);
-}
+    static void Hook(void* apVm, uint32_t aStack, TESGlobal* apGlobal, float aValue)
+    {
+        Real(apVm, aStack, apGlobal, aValue);
+        Raise(apGlobal);
+    }
+};
 
 TESGlobal* Assignment(Script* apScript, uint32_t aOpcode, uint32_t aOffset, bool aSkip, bool aScan)
 {
@@ -72,71 +75,75 @@ bool NamesOwnQuest(Script* apScript) noexcept
 }
 
 // Interpreter operation 23329: the console and compiled scripts share its 'set' global store.
-Hooks::TrampolineOf<23329> RealOperation;
-bool HookOperation(void* apContext, Script* apScript, uint32_t aOpcode, TESObjectREFR* apTarget, uint32_t* apLength,
-                   uint32_t aOffset, uint32_t* apDepth, uint32_t aLine, bool aSkip, bool aScan)
+struct Operation : Hooks::Detour<23329>
 {
-    if (ConsoleHook::InGuestConsole() && !aSkip && !aScan && !GuestEngine::DecidesWorld())
+    static bool Hook(void* apContext, Script* apScript, uint32_t aOpcode, TESObjectREFR* apTarget, uint32_t* apLength,
+                   uint32_t aOffset, uint32_t* apDepth, uint32_t aLine, bool aSkip, bool aScan)
     {
-        const std::string_view cLine = ConsoleHook::CurrentLine();
-        if (!cLine.empty())
+        if (ConsoleHook::InGuestConsole() && !aSkip && !aScan && !GuestEngine::DecidesWorld())
         {
-            if (aOpcode == 0x15)
+            const std::string_view cLine = ConsoleHook::CurrentLine();
+            if (!cLine.empty())
             {
-                World::Post(GuestConsoleCommandEvent{0, {}, std::string(cLine)});
-                return true;
-            }
-            if (aOpcode >= 0x100)
-            {
-                if (const ScriptFunction* cpFn = Script::LookupFunction(aOpcode); cpFn && cpFn->functionName)
+                if (aOpcode == 0x15)
                 {
-                    TESObjectREFR* pTarget = cpFn->referenceFunction != 0 ? apTarget : nullptr;
-                    if (IsConsoleSpawnCommand(cpFn->functionName))
-                        pTarget = apTarget ? apTarget : PlayerCharacter::Get();
-                    const bool cIsLocalPlayer = pTarget != nullptr && pTarget == PlayerCharacter::Get();
-                    // Read the handler only where it can change the route: a non-reference world function.
-                    const bool cProgress = aOpcode >= kScriptFunctionOpcodeBase && cpFn->referenceFunction == 0 &&
-                                           !cpFn->conditionFunction &&
-                                           NativeReach::CallOf(reinterpret_cast<uintptr_t>(cpFn->executeFunction)).Kind ==
-                                               NativeReach::Call::kProgress;
-                    // A line on this game's own quest runs here (setstage on its PlayerWerewolfQuest).
-                    if (!NamesOwnQuest(apScript) &&
-                        ClassifyConsoleCommand(aOpcode, cpFn->functionName, cpFn->referenceFunction != 0,
-                                               cpFn->conditionFunction != nullptr, cIsLocalPlayer, cProgress) == ConsoleRoute::kHost)
+                    World::Post(GuestConsoleCommandEvent{0, {}, std::string(cLine)});
+                    return true;
+                }
+                if (aOpcode >= 0x100)
+                {
+                    if (const ScriptFunction* cpFn = Script::LookupFunction(aOpcode); cpFn && cpFn->functionName)
                     {
-                        GuestConsoleCommandEvent event;
-                        if (GuestEngine::ResolveConsoleTarget(pTarget, event.TargetActorId, event.TargetObject))
+                        TESObjectREFR* pTarget = cpFn->referenceFunction != 0 ? apTarget : nullptr;
+                        if (IsConsoleSpawnCommand(cpFn->functionName))
+                            pTarget = apTarget ? apTarget : PlayerCharacter::Get();
+                        const bool cIsLocalPlayer = pTarget != nullptr && pTarget == PlayerCharacter::Get();
+                        // Read the handler only where it can change the route: a non-reference world function.
+                        const bool cProgress = aOpcode >= kScriptFunctionOpcodeBase && cpFn->referenceFunction == 0 &&
+                                               !cpFn->conditionFunction &&
+                                               NativeReach::CallOf(reinterpret_cast<uintptr_t>(cpFn->executeFunction)).Kind ==
+                                                   NativeReach::Call::kProgress;
+                        // A line on this game's own quest runs here (setstage on its PlayerWerewolfQuest).
+                        if (!NamesOwnQuest(apScript) &&
+                            ClassifyConsoleCommand(aOpcode, cpFn->functionName, cpFn->referenceFunction != 0,
+                                                   cpFn->conditionFunction != nullptr, cIsLocalPlayer, cProgress) == ConsoleRoute::kHost)
                         {
-                            event.Line = StripConsoleTargetPrefix(cLine);
-                            World::Post(std::move(event));
-                            return true;
+                            GuestConsoleCommandEvent event;
+                            if (GuestEngine::ResolveConsoleTarget(pTarget, event.TargetActorId, event.TargetObject))
+                            {
+                                event.Line = StripConsoleTargetPrefix(cLine);
+                                World::Post(std::move(event));
+                                return true;
+                            }
                         }
                     }
                 }
             }
         }
+        const TESGlobal* pGlobal = Assignment(apScript, aOpcode, aOffset, aSkip, aScan);
+        const bool cResult =
+            Real(apContext, apScript, aOpcode, apTarget, apLength, aOffset, apDepth, aLine, aSkip, aScan);
+        Raise(pGlobal);
+        return cResult;
     }
-    const TESGlobal* pGlobal = Assignment(apScript, aOpcode, aOffset, aSkip, aScan);
-    const bool cResult =
-        RealOperation(apContext, apScript, aOpcode, apTarget, apLength, aOffset, apDepth, aLine, aSkip, aScan);
-    Raise(pGlobal);
-    return cResult;
-}
+};
 
 // StatsMenu::ModifyPerkPoints (52538) writes the beast perk global directly, without Papyrus or a script.
-Hooks::TrampolineOf<52538> RealPerkPoints;
-void HookPerkPoints(StatsMenu* apMenu, int32_t aDelta)
+struct PerkPoints : Hooks::Detour<52538>
 {
-    RealPerkPoints(apMenu, aDelta);
-    Raise(Cast<TESGlobal>(DefaultObjectManager::GetObject(DefaultObjectManager::kWerewolfAvailablePerks)));
-    Raise(Cast<TESGlobal>(DefaultObjectManager::GetObject(DefaultObjectManager::kVampireAvailablePerks)));
-}
+    static void Hook(StatsMenu* apMenu, int32_t aDelta)
+    {
+        Real(apMenu, aDelta);
+        Raise(Cast<TESGlobal>(DefaultObjectManager::GetObject(DefaultObjectManager::kWerewolfAvailablePerks)));
+        Raise(Cast<TESGlobal>(DefaultObjectManager::GetObject(DefaultObjectManager::kVampireAvailablePerks)));
+    }
+};
 
 Hooks::Initializer s_hooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(55923, RealSetValue, HookSetValue);
-    HOOK_ID(23329, RealOperation, HookOperation);
-    HOOK_ID(52538, RealPerkPoints, HookPerkPoints);
+    Hooks::Install<SetValue>();
+    Hooks::Install<Operation>();
+    Hooks::Install<PerkPoints>();
 });
 } // namespace
 

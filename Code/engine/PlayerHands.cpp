@@ -4,6 +4,7 @@
 #include <ActorExtension.h>
 #include <Havok/bhkCollision.h>
 #include <HookSwitch.h>
+#include <Hooks/Sides.h>
 #include <Misc/MiddleProcess.h>
 #include <PlayerCharacter.h>
 #include <TESObjectREFR.h>
@@ -88,34 +89,38 @@ void Record(std::vector<PlayerHands::Push>& aInto, const hkpRigidBody& acBody, c
 
 // bhkCharProxyController::objectInteractionCallback (79133, vfunc 5): the engine's scaling (by layer and mass) fills
 // the result.
-Hooks::TrampolineOf<79133> RealObjectInteraction;
-void HookObjectInteraction(void* apThis, void* apProxy, const InteractionEvent* apEvent, InteractionResult* apResult)
+struct ObjectInteraction : Hooks::Detour<79133>
 {
-    RealObjectInteraction(apThis, apProxy, apEvent, apResult);
-    if (IsCopys(apThis))
+    static void Hook(void* apThis, void* apProxy, const InteractionEvent* apEvent, InteractionResult* apResult)
     {
-        // As the engine zeroes it for a body too heavy to push (ScaleObjectImpulse).
-        apResult->objectImpulse[0] = apResult->objectImpulse[1] = apResult->objectImpulse[2] = apResult->objectImpulse[3] = 0.f;
-        return;
+        Real(apThis, apProxy, apEvent, apResult);
+        if (IsCopys(apThis))
+        {
+            // As the engine zeroes it for a body too heavy to push (ScaleObjectImpulse).
+            apResult->objectImpulse[0] = apResult->objectImpulse[1] = apResult->objectImpulse[2] = apResult->objectImpulse[3] = 0.f;
+            return;
+        }
+        if (!IsPlayers(apThis) || !apEvent->body)
+            return;
+        const glm::vec3 cImpulse(apResult->objectImpulse[0], apResult->objectImpulse[1], apResult->objectImpulse[2]);
+        if (cImpulse != glm::vec3(0.f))
+        {
+            std::scoped_lock _(s_pushesLock);
+            Record(s_pushes, *apEvent->body, cImpulse, glm::vec3(apResult->impulsePosition[0], apResult->impulsePosition[1], apResult->impulsePosition[2]));
+        }
     }
-    if (!IsPlayers(apThis) || !apEvent->body)
-        return;
-    const glm::vec3 cImpulse(apResult->objectImpulse[0], apResult->objectImpulse[1], apResult->objectImpulse[2]);
-    if (cImpulse != glm::vec3(0.f))
-    {
-        std::scoped_lock _(s_pushesLock);
-        Record(s_pushes, *apEvent->body, cImpulse, glm::vec3(apResult->impulsePosition[0], apResult->impulsePosition[1], apResult->impulsePosition[2]));
-    }
-}
+};
 
 // Actor::CalculateCurrentHitTargetForWeaponSwing (38628): the swing's shape cast; a dynamic body it meets gets a point
 // impulse (docs/re/systems/physics.md, "A swing's hit").
-Hooks::TrampolineOf<38628> RealWeaponSwing;
-void* HookWeaponSwing(void* apActor)
+struct WeaponSwing : Hooks::Detour<38628>
 {
-    const ScopedSet<const void*> cSwinger(s_swinger, apActor);
-    return RealWeaponSwing(apActor);
-}
+    static void* Hook(void* apActor)
+    {
+        const ScopedSet<const void*> cSwinger(s_swinger, apActor);
+        return Real(apActor);
+    }
+};
 
 // 38628's call of hkpMotion::applyPointImpulse (vfunc 0x14), under the world's write lock.
 using TApplyPointImpulse = void(hkpRigidBody::Motion*, const float*, const float*);
@@ -137,7 +142,7 @@ void SwingImpulse(hkpRigidBody::Motion* apMotion, const float* apImpulse, const 
 
 Hooks::Initializer s_playerHandsHooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(79133, RealObjectInteraction, HookObjectInteraction);
+    Hooks::Install<ObjectInteraction>();
     // call qword ptr [rax+0A0h], 6 bytes: a call to ours and a nop.
     const VersionDbPtr<uint8_t> swing(38628);
     uint8_t* pCall = swing.Get() + cSwingImpulseCall;
@@ -145,7 +150,7 @@ Hooks::Initializer s_playerHandsHooks([] {
     {
         Hooks::PutCall(pCall, &SwingImpulse);
         Hooks::Nop(pCall + 5, 1);
-        HOOK_ID(38628, RealWeaponSwing, HookWeaponSwing);
+        Hooks::Install<WeaponSwing>();
     }
     else
         spdlog::error("PlayerHands: the weapon swing's impulse call is missing");

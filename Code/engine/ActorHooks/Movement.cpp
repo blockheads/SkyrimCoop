@@ -1,6 +1,7 @@
-// Actor's movement hooks: placing, stepping a copy, a copy's AI upkeep.
+// Actor's movement hooks: placing, its AI update.
 #include <animation/ReplayState.h>
 #include <HookSwitch.h>
+#include <Hooks/Sides.h>
 #include <BSCore/LockOrder.h>
 #include <References.h>
 #include <AI/AIProcess.h>
@@ -16,202 +17,89 @@
 
 namespace
 {
-Hooks::TrampolineOf<19790> RealSetPosition;
-char HookSetPosition(Actor* apThis, NiPoint3& aPosition)
+// TESObjectREFR::SetPosition (19790), every reference's: its Actor* may be any reference, so it is not split by
+// side (the split runs Skyrim's own for a non-actor).
+struct SetPosition : Hooks::Detour<19790>
 {
-    const auto pExtension = apThis->GetExtension();
-    const auto bIsCopy = pExtension && pExtension->IsCopy();
+    static char Hook(Actor* apThis, NiPoint3& aPosition)
+    {
+        const auto pExtension = apThis->GetExtension();
+        const auto bIsCopy = pExtension && pExtension->IsCopy();
 
-    // A copy is placed by the sync, except while its engine steps it (its controller's place written back after
-    // the physics step: HookApplyMovement) or its seat carries it (its REFRSyncController, 20318).
-    if (bIsCopy && !ScopedReferencesOverride::IsOverriden() &&
-        !ReplayState::CopyTakesEnginePlace(pExtension->HasCopyGoal, apThis->extraData.Contains(ExtraDataType::Interaction),
-                                           apThis->actorState.GetSitSleepState()))
+        // A copy is placed by the sync, except while its engine steps it (its controller's place written back after
+        // the physics step: Copy/Movement.cpp) or its seat carries it (its REFRSyncController, 20318).
+        if (bIsCopy && !ScopedReferencesOverride::IsOverriden() &&
+            !ReplayState::CopyTakesEnginePlace(pExtension->HasCopyGoal, apThis->extraData.Contains(ExtraDataType::Interaction),
+                                               apThis->actorState.GetSitSleepState()))
+            return 1;
+
+        // A non-actor's move reaches the change funnel (RecordMove).
+        if (apThis->formType != Actor::Type)
+        {
+            const NiPoint3 cBefore = apThis->position;
+            const char cResult = Real(apThis, aPosition);
+            apThis->RecordMove(apThis->position != cBefore);
+            return cResult;
+        }
+
+        // Don't interfere with the player, or if we are calling our self
+        if (apThis == PlayerCharacter::Get() || ScopedReferencesOverride::IsOverriden())
+            return Real(apThis, aPosition);
+
+        const ScopedReferencesOverride recursionGuard;
+
+        // A stepped copy's controller's place, at its owner's height on its owner's place (CopyStep::RestHeight). Writes the
+        // reference only (no warp): its capsule rests where it does.
+        NiPoint3 place = aPosition;
+        if (bIsCopy && pExtension->HasCopyGoal)
+            place.z = CopyStep::RestHeight({place.x, place.y, place.z}, {pExtension->CopyGoal[0], pExtension->CopyGoal[1], pExtension->CopyGoal[2]});
+
+        // It just works TM
+        apThis->SetPosition(place, false);
+
         return 1;
-
-    // A non-actor's move reaches the change funnel (RecordMove).
-    if (apThis->formType != Actor::Type)
-    {
-        const NiPoint3 cBefore = apThis->position;
-        const char cResult = RealSetPosition(apThis, aPosition);
-        apThis->RecordMove(apThis->position != cBefore);
-        return cResult;
     }
+};
 
-    // Don't interfere with the player, or if we are calling our self
-    if (apThis == PlayerCharacter::Get() || ScopedReferencesOverride::IsOverriden())
-        return RealSetPosition(apThis, aPosition);
-
-    const ScopedReferencesOverride recursionGuard;
-
-    // A stepped copy's controller's place, at its owner's height on its owner's place (CopyStep::RestHeight). Writes the
-    // reference only (no warp): its capsule rests where it does.
-    NiPoint3 place = aPosition;
-    if (bIsCopy && pExtension->HasCopyGoal)
-        place.z = CopyStep::RestHeight({place.x, place.y, place.z}, {pExtension->CopyGoal[0], pExtension->CopyGoal[1], pExtension->CopyGoal[2]});
-
-    // It just works TM
-    apThis->SetPosition(place, false);
-
-    return 1;
-}
-
-// Actor's BSTEventSink<BSTransformDeltaEvent>::ProcessEvent (37996): its graph's root motion, and an actor in its
-// ragdoll kept on it (its controller, SetRotationZ, SetPosition). A copy lying in its ragdoll is let through, as its
-// owner is: moved anywhere else in the frame, its skeleton shows its old pose at the new place (physics-sync.md).
-Hooks::TrampolineOf<37996> RealTransformDelta;
-uint32_t HookTransformDelta(void* apSink, const void* apEvent, void* apSource)
+struct ForceState : Hooks::Detour<37313>
 {
-    auto* pActor = reinterpret_cast<Actor*>(static_cast<uint8_t*>(apSink) - offsetof(Actor, tdEvent));
-    if (const auto* pExtension = pActor->GetExtension(); pExtension && pExtension->IsCopy() && pActor->LiesInRagdoll())
+    static void Hook(Actor* apThis, const NiPoint3& acPosition, float aX, float aZ, TESObjectCELL* apCell, TESWorldSpace* apWorldSpace, bool aUnkBool)
     {
-        const ScopedReferencesOverride engineMoves;
-        return RealTransformDelta(apSink, apEvent, apSource);
+        /*const auto pNpc = Cast<TESNPC>(apThis->baseForm);
+        if (pNpc)
+        {
+            spdlog::info("For TESNPC: {}, spawn at {} {} {}", pNpc->fullName.value, apPosition->m_x, apPosition->m_y,
+                         apPosition->m_z);
+        }*/
+
+        // if (apThis != PlayerCharacter::Get())
+        //     return;
+
+        return Real(apThis, acPosition, aX, aZ, apCell, apWorldSpace, aUnkBool);
     }
-    return RealTransformDelta(apSink, apEvent, apSource);
-}
+};
 
-Hooks::TrampolineOf<37313> RealForceState;
-void HookForceState(Actor* apThis, const NiPoint3& acPosition, float aX, float aZ, TESObjectCELL* apCell, TESWorldSpace* apWorldSpace, bool aUnkBool)
+// Character::UpdateAI (37347). A copy's is its body's upkeep only (Copy/Movement.cpp).
+struct UpdateAI : Hooks::OnOwned<37347>
 {
-    /*const auto pNpc = Cast<TESNPC>(apThis->baseForm);
-    if (pNpc)
+    static void Hook(OwnedRef aOwned, float aDelta)
     {
-        spdlog::info("For TESNPC: {}, spawn at {} {} {}", pNpc->fullName.value, apPosition->m_x, apPosition->m_y,
-                     apPosition->m_z);
-    }*/
-
-    // if (apThis != PlayerCharacter::Get())
-    //     return;
-
-    return RealForceState(apThis, acPosition, aX, aZ, apCell, apWorldSpace, aUnkBool);
-}
-
-// A copy's step (Actor::Move). Out of line: a lock order its Move starts stays ours on the checker's stacks
-// (LockOrder::IgnoreFrames below).
-__declspec(noinline) static void StepCopy(Actor* apThis, const ActorExtension* apExtension, float aDelta)
-{
-    if (!apExtension->HasCopyGoal || aDelta <= 0.f)
-        return;
-    const NiPoint3 cGoal(glm::vec3(apExtension->CopyGoal[0], apExtension->CopyGoal[1], apExtension->CopyGoal[2]));
-    const auto* pProcess = apThis->currentProcess;
-    const bool cCanStep = pProcess && pProcess->middleProcess && pProcess->middleProcess->charController &&
-                          apThis->parentCell && apThis->parentCell->IsFullyLoaded();
-    if (!cCanStep)
-    {
-        apThis->ForcePosition(cGoal);
-        return;
+        // A guest's own NPC stands still until the host spawns its copy (GuestNpcs).
+        if (aOwned->IsHeldOnGuest())
+            return;
+        Real(aOwned.Get(), aDelta);
     }
-    const glm::vec3 cLocal = CopyStep::Translation({cGoal.x - apThis->position.x, cGoal.y - apThis->position.y,
-                                                    cGoal.z - apThis->position.z}, apThis->rotation.z);
-    apThis->Move(aDelta, NiPoint3(cLocal));
-}
-
-// Actor::ApplyMovement (37356): a copy runs none of its decisions, only its engine's step onto its owner's place
-// (Actor::Move, so its capsule collides and pushes: docs/re/systems/actor-movement.md).
-Hooks::TrampolineOf<37356> RealApplyMovement;
-void HookApplyMovement(Actor* apThis, float aDelta)
-{
-    auto* pExtension = apThis->GetExtension();
-    if (pExtension->IsCopy())
-        return StepCopy(apThis, pExtension, aDelta);
-    RealApplyMovement(apThis, aDelta);
-}
-
-// Character::UpdateCellAttachment (37352): loads/unloads 3D as the actor's cell attaches.
-using TUpdateCellAttachment = void(Actor*);
-
-TUpdateCellAttachment* UpdateCellAttachment = nullptr;
-
-// Character::UpdateVoiceTimer (37752): counts the voice line down and marks it ended.
-using TUpdateVoiceTimer = void(Actor*, bool aForceEnd);
-
-TUpdateVoiceTimer* UpdateVoiceTimer = nullptr;
-
-// Character::CalculateEssentialProtected (37227): kEssential/kProtected.
-using TCalculateEssentialProtected = void(Actor*);
-
-TCalculateEssentialProtected* CalculateEssentialProtected = nullptr;
-
-// AIProcess::GetLipData (39373), AIProcess::UpdateLipSyncGraph (39377): mouth movement of races
-// without a FaceGen head (dragons).
-using TGetLipData = void*(AIProcess*);
-
-TGetLipData* GetLipData = nullptr;
-
-using TUpdateLipSyncGraph = void(AIProcess*, void* apLipData, Actor* apActor);
-
-TUpdateLipSyncGraph* UpdateLipSyncGraph = nullptr;
-
-// A copy's part of UpdateAI: its body's upkeep only. Not inlined: HookUpdateAI's own frames are a pass-through.
-__declspec(noinline) void UpdateCopyAI(Actor* apThis)
-{
-    // UpdateAI's own early return.
-    if (!(apThis->flags1 & Actor::kProcessMe) || apThis->IsDisabled())
-        return;
-
-    UpdateVoiceTimer(apThis, false);
-    apThis->UpdateSoundCallback(false);
-
-    // Copies die with their owner, never from their own health (as skymp keeps its remote actors).
-    if (!apThis->IsDead())
-        apThis->StartDeferredKill();
-    else if (ActorState::LifeStateOf(apThis->actorState.flags1) == ActorState::kLifeDying &&
-             apThis->LiesInRagdoll() && !apThis->IsInKillMove())
-    {
-        // Copies skip native death upkeep; a ragdoll must leave kDying before NPC activation permits looting.
-        ENGINE_FUNCTION(s_setLifeState, 37612);
-        s_setLifeState(apThis, ActorState::kLifeDead);
-    }
-
-    AIProcess* pProcess = apThis->currentProcess;
-    if (pProcess && pProcess->processLevel == 0)
-    {
-        CalculateEssentialProtected(apThis);
-        if (void* pLipData = GetLipData(pProcess); pLipData && apThis->race && !(apThis->race->raceFlags & TESRace::kFaceGenHead))
-            UpdateLipSyncGraph(pProcess, pLipData, apThis);
-    }
-
-    // UpdateAI does this last, below high process.
-    if (apThis->baseForm && (!pProcess || pProcess->processLevel != 0))
-        UpdateCellAttachment(apThis);
-}
-
-// Character::UpdateAI (37347). Copies skip it but run its body upkeep (UpdateCopyAI)
-// (docs/re/systems/actor-ai-and-copies.md).
-Hooks::TrampolineOf<37347> RealUpdateAI;
-void HookUpdateAI(Actor* apThis, float aDelta)
-{
-    if (apThis->GetExtension()->IsCopy())
-        return UpdateCopyAI(apThis);
-    // A guest's own NPC stands still until the host spawns its copy (GuestNpcs).
-    if (apThis->IsHeldOnGuest())
-        return;
-    RealUpdateAI(apThis, aDelta);
-}
+};
 
 Hooks::Initializer s_actorMovementHooks(
     []
     {
         const HookGate cGate(__FILE__);
-        ENGINE_FUNCTION(s_updateCellAttachment, 37352);
-        UpdateCellAttachment = s_updateCellAttachment.Get();
-        ENGINE_FUNCTION(s_updateVoiceTimer, 37752);
-        UpdateVoiceTimer = s_updateVoiceTimer.Get();
-        ENGINE_FUNCTION(s_calculateEssentialProtected, 37227);
-        CalculateEssentialProtected = s_calculateEssentialProtected.Get();
-        ENGINE_FUNCTION(s_getLipData, 39373);
-        GetLipData = s_getLipData.Get();
-        ENGINE_FUNCTION(s_updateLipSyncGraph, 39377);
-        UpdateLipSyncGraph = s_updateLipSyncGraph.Get();
-        HOOK_ID(37356, RealApplyMovement, HookApplyMovement);
-        HOOK_ID(37347, RealUpdateAI, HookUpdateAI);
-        // Every actor's AI runs through it: a lock order there is the engine's unless a copy's runs (UpdateCopyAI).
-        LockOrder::IgnoreFrames(reinterpret_cast<const void*>(&HookUpdateAI));
-        // Every actor's movement step (pathing locks): the engine's; a copy's step is StepCopy.
-        LockOrder::IgnoreFrames(reinterpret_cast<const void*>(&HookApplyMovement));
-        HOOK_ID(19790, RealSetPosition, HookSetPosition);
-        HOOK_ID(37996, RealTransformDelta, HookTransformDelta);
-        HOOK_ID(37313, RealForceState, HookForceState);
+        Hooks::Install<UpdateAI>();
+        // Every actor's AI runs through it: a lock order there is the engine's unless a copy's runs (Copy/Movement.cpp).
+        LockOrder::IgnoreFrames(Hooks::EntryOf<UpdateAI>());
+        LockOrder::IgnoreFrames(reinterpret_cast<const void*>(&UpdateAI::Hook));
+        Hooks::Install<SetPosition>();
+        Hooks::Install<ForceState>();
     });
 } // namespace

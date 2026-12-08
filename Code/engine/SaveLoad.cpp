@@ -7,6 +7,7 @@
 
 #include <core/FormIds.h>
 #include <HookSwitch.h>
+#include <Hooks/Sides.h>
 #include <Functions/SaveLoad.h>
 
 using Wire::Serialization;
@@ -110,60 +111,66 @@ void BGSSaveLoadGame::EndLoading(bool aWasClear) noexcept
 
 namespace
 {
-Hooks::TrampolineOf<36048> RealBGSSaveFormBuffer_WriteFormId;
-void BGSSaveFormBuffer_WriteFormId(BGSSaveFormBuffer* apThis, TESForm* apForm)
+struct BGSSaveFormBuffer_WriteFormId : Hooks::Detour<36048>
 {
-    if (!ScopedSaveLoadOverride::IsOverriden())
+    static void Hook(BGSSaveFormBuffer* apThis, TESForm* apForm)
     {
-        RealBGSSaveFormBuffer_WriteFormId(apThis, apForm);
-        return;
+        if (!ScopedSaveLoadOverride::IsOverriden())
+        {
+            Real(apThis, apForm);
+            return;
+        }
+
+        apThis->WriteId(apForm ? apForm->formID : 0);
     }
+};
 
-    apThis->WriteId(apForm ? apForm->formID : 0);
-}
-
-Hooks::TrampolineOf<36047> RealBGSSaveFormBuffer_WriteId;
-void BGSSaveFormBuffer_WriteId(BGSSaveFormBuffer* apThis, uint64_t aId)
+struct BGSSaveFormBuffer_WriteId : Hooks::Detour<36047>
 {
-    if (!ScopedSaveLoadOverride::IsOverriden())
+    static void Hook(BGSSaveFormBuffer* apThis, uint64_t aId)
     {
-        RealBGSSaveFormBuffer_WriteId(apThis, aId);
-        return;
+        if (!ScopedSaveLoadOverride::IsOverriden())
+        {
+            Real(apThis, aId);
+            return;
+        }
+
+        apThis->WriteId(aId & 0xFFFFFFFF);
     }
+};
 
-    apThis->WriteId(aId & 0xFFFFFFFF);
-}
-
-Hooks::TrampolineOf<36000> RealBGSLoadFormBuffer_ReadFormId;
-bool BGSLoadFormBuffer_LoadFormId(BGSLoadFormBuffer* apThis, uint32_t& aFormId)
+struct BGSLoadFormBuffer_LoadFormId : Hooks::Detour<36000>
 {
-    if (!ScopedSaveLoadOverride::IsOverriden())
+    static bool Hook(BGSLoadFormBuffer* apThis, uint32_t& aFormId)
     {
-        return RealBGSLoadFormBuffer_ReadFormId(apThis, aFormId);
+        if (!ScopedSaveLoadOverride::IsOverriden())
+        {
+            return Real(apThis, aFormId);
+        }
+
+        Wire::Buffer::Reader reader(std::span(reinterpret_cast<const uint8_t*>(apThis->buffer + apThis->position), apThis->size - apThis->position));
+
+        const uint32_t modId = Serialization::ReadVarInt(reader) & 0xFFFFFFFF;
+        const uint32_t baseId = Serialization::ReadVarInt(reader) & 0xFFFFFFFF;
+
+        aFormId = 0;
+
+        if (modId != 0 || baseId != 0)
+            aFormId = ToGame(GameId(modId, baseId));
+
+        apThis->position += reader.Size() & 0xFFFFFFFF;
+
+        // As the engine's: true for a reference whose form is gone.
+        return (modId != 0 || baseId != 0) && aFormId == 0;
     }
-
-    Wire::Buffer::Reader reader(std::span(reinterpret_cast<const uint8_t*>(apThis->buffer + apThis->position), apThis->size - apThis->position));
-
-    const uint32_t modId = Serialization::ReadVarInt(reader) & 0xFFFFFFFF;
-    const uint32_t baseId = Serialization::ReadVarInt(reader) & 0xFFFFFFFF;
-
-    aFormId = 0;
-
-    if (modId != 0 || baseId != 0)
-        aFormId = ToGame(GameId(modId, baseId));
-
-    apThis->position += reader.Size() & 0xFFFFFFFF;
-
-    // As the engine's: true for a reference whose form is gone.
-    return (modId != 0 || baseId != 0) && aFormId == 0;
-}
+};
 
 Hooks::Initializer s_saveLoadHooks(
     []
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(36000, RealBGSLoadFormBuffer_ReadFormId, BGSLoadFormBuffer_LoadFormId);
-        HOOK_ID(36048, RealBGSSaveFormBuffer_WriteFormId, BGSSaveFormBuffer_WriteFormId);
-        HOOK_ID(36047, RealBGSSaveFormBuffer_WriteId, BGSSaveFormBuffer_WriteId);
+        Hooks::Install<BGSLoadFormBuffer_LoadFormId>();
+        Hooks::Install<BGSSaveFormBuffer_WriteFormId>();
+        Hooks::Install<BGSSaveFormBuffer_WriteId>();
     });
 } // namespace

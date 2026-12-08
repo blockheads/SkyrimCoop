@@ -6,6 +6,7 @@
 #include <Events.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
 #include <VersionDb.h>
 #include <core/World.h>
 #include <HookSwitch.h>
@@ -30,20 +31,22 @@ bool s_registered = false;
 
 // NewGame_Enter (52118, SKSE's NewGame hook): the main menu's New, as its handler (MainMenu::Setup) calls it. It
 // starts the intro quest; the arguments pass through untouched.
-Hooks::TrampolineOf<52118> RealNewGameEnter;
-uint64_t HookNewGameEnter(void* apA, void* apB, void* apC, void* apD)
+struct NewGameEnter : Hooks::Detour<52118>
 {
-    const uint64_t cResult = RealNewGameEnter(apA, apB, apC, apD);
-    World::Post(NewGameEvent{});
-    Hooks::FunctionHookManager::GetInstance().ReportPatchedOver(); // plugins that hooked by kDataLoaded
-    return cResult;
-}
+    static uint64_t Hook(void* apA, void* apB, void* apC, void* apD)
+    {
+        const uint64_t cResult = Real(apA, apB, apC, apD);
+        World::Post(NewGameEvent{});
+        Hooks::FunctionHookManager::GetInstance().ReportPatchedOver(); // plugins that hooked by kDataLoaded
+        return cResult;
+    }
+};
 
 Hooks::Initializer s_newGameHook(
     []
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(52118, RealNewGameEnter, HookNewGameEnter);
+        Hooks::Install<NewGameEnter>();
     });
 } // namespace
 

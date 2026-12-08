@@ -5,6 +5,7 @@
 #include <References.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
 #include <VersionDb.h>
 #include <Functions/Core.h>
 
@@ -21,108 +22,116 @@ struct GameHeap
 };
 namespace
 {
-Hooks::TrampolineOf<68115> RealFormAllocate;
-void* HookFormAllocate(GameHeap* apThis, size_t aSize, size_t aAlignment, bool aAligned)
+struct FormAllocate : Hooks::Detour<68115>
 {
-    switch (aSize)
+    static void* Hook(GameHeap* apThis, size_t aSize, size_t aAlignment, bool aAligned)
     {
-    case sizeof(Actor): aSize = sizeof(ExActor); break;
-    case sizeof(PlayerCharacter): aSize = sizeof(ExPlayerCharacter); break;
-    default: break;
+        switch (aSize)
+        {
+        case sizeof(Actor): aSize = sizeof(ExActor); break;
+        case sizeof(PlayerCharacter): aSize = sizeof(ExPlayerCharacter); break;
+        default: break;
+        }
+
+        void* pPointer = HeapHistory::Start() ? HeapHistory::GuardAllocate(aSize) : nullptr;
+        if (!pPointer)
+            pPointer = Real(apThis, aSize, aAlignment, aAligned);
+
+        if (!pPointer)
+            return nullptr;
+
+        ActorExtension* pExtension = nullptr;
+
+        switch (aSize)
+        {
+        case sizeof(ExActor): pExtension = static_cast<ActorExtension*>(static_cast<ExActor*>(pPointer)); break;
+        case sizeof(ExPlayerCharacter): pExtension = static_cast<ActorExtension*>(static_cast<ExPlayerCharacter*>(pPointer)); break;
+        default: break;
+        }
+
+        if (pExtension)
+        {
+            new (pExtension) ActorExtension;
+        }
+
+        if (HeapHistory::Start())
+            HeapHistory::OnAllocate(pPointer, aSize);
+
+        return pPointer;
     }
-
-    void* pPointer = HeapHistory::Start() ? HeapHistory::GuardAllocate(aSize) : nullptr;
-    if (!pPointer)
-        pPointer = RealFormAllocate(apThis, aSize, aAlignment, aAligned);
-
-    if (!pPointer)
-        return nullptr;
-
-    ActorExtension* pExtension = nullptr;
-
-    switch (aSize)
-    {
-    case sizeof(ExActor): pExtension = static_cast<ActorExtension*>(static_cast<ExActor*>(pPointer)); break;
-    case sizeof(ExPlayerCharacter): pExtension = static_cast<ActorExtension*>(static_cast<ExPlayerCharacter*>(pPointer)); break;
-    default: break;
-    }
-
-    if (pExtension)
-    {
-        new (pExtension) ActorExtension;
-    }
-
-    if (HeapHistory::Start())
-        HeapHistory::OnAllocate(pPointer, aSize);
-
-    return pPointer;
-}
+};
 
 // Only hooked with the heap history on (HeapHistory.h); our own frees always come through here.
-Hooks::TrampolineOf<68117> RealFormFree;
-void HookFormFree(GameHeap* apThis, void* apPtr, bool aAligned)
+struct FormFree : Hooks::Detour<68117>
 {
-    if (apPtr && HeapHistory::Start())
+    static void Hook(GameHeap* apThis, void* apPtr, bool aAligned)
     {
-        if (HeapHistory::DoubleFree(apPtr))
-            return;
-        HeapHistory::OnFree(apPtr);
-        if (HeapHistory::GuardFree(apPtr))
-            return;
-        if (HeapHistory::Quarantine(apPtr, aAligned))
+        if (apPtr && HeapHistory::Start())
         {
-            void* pEvicted = nullptr;
-            bool evictedAligned = false;
-            while (HeapHistory::TakeEvicted(pEvicted, evictedAligned))
-                RealFormFree(apThis, pEvicted, evictedAligned);
-            return;
+            if (HeapHistory::DoubleFree(apPtr))
+                return;
+            HeapHistory::OnFree(apPtr);
+            if (HeapHistory::GuardFree(apPtr))
+                return;
+            if (HeapHistory::Quarantine(apPtr, aAligned))
+            {
+                void* pEvicted = nullptr;
+                bool evictedAligned = false;
+                while (HeapHistory::TakeEvicted(pEvicted, evictedAligned))
+                    Real(apThis, pEvicted, evictedAligned);
+                return;
+            }
         }
+        Real(apThis, apPtr, aAligned);
     }
-    RealFormFree(apThis, apPtr, aAligned);
-}
+};
 
 // Only hooked with the heap guard on: the engine's own cannot size a guarded block.
-Hooks::TrampolineOf<68116> RealFormReallocate;
-void* HookFormReallocate(GameHeap* apThis, void* apOld, size_t aSize, uint32_t aAlignment, bool aAligned)
+struct FormReallocate : Hooks::Detour<68116>
 {
-    const size_t cOldSize = apOld ? HeapHistory::GuardedSize(apOld) : 0;
-    if (!cOldSize)
-        return RealFormReallocate(apThis, apOld, aSize, aAlignment, aAligned); // 68116 calls 68115 and 68117: our hooks
-    if (!aSize)
-        return nullptr; // as the engine's: a zero size allocates nothing and keeps the old block
-    void* pNew = HookFormAllocate(apThis, aSize, aAlignment, aAligned);
-    if (pNew)
-        std::memcpy(pNew, apOld, std::min(aSize, cOldSize));
-    HookFormFree(apThis, apOld, aAligned);
-    return pNew;
-}
+    static void* Hook(GameHeap* apThis, void* apOld, size_t aSize, uint32_t aAlignment, bool aAligned)
+    {
+        const size_t cOldSize = apOld ? HeapHistory::GuardedSize(apOld) : 0;
+        if (!cOldSize)
+            return Real(apThis, apOld, aSize, aAlignment, aAligned); // 68116 calls 68115 and 68117: our hooks
+        if (!aSize)
+            return nullptr; // as the engine's: a zero size allocates nothing and keeps the old block
+        void* pNew = ::FormAllocate::Hook(apThis, aSize, aAlignment, aAligned);
+        if (pNew)
+            std::memcpy(pNew, apOld, std::min(aSize, cOldSize));
+        ::FormFree::Hook(apThis, apOld, aAligned);
+        return pNew;
+    }
+};
 
 Hooks::Initializer s_memoryHooks(
     []
     {
         const HookGate cGate(__FILE__);
 
-        // Resolved either way: they are called with heap history off too.
-        Hooks::Resolve<68117>(RealFormFree);
-        Hooks::Resolve<68116>(RealFormReallocate);
-
-        HOOK_ID(68115, RealFormAllocate, HookFormAllocate);
+        Hooks::Install<FormAllocate>();
         if (HeapHistory::Start())
         {
-            HOOK_ID(68117, RealFormFree, HookFormFree);
-            HOOK_ID(68116, RealFormReallocate, HookFormReallocate);
+            Hooks::Install<FormFree>();
+            Hooks::Install<FormReallocate>();
+        }
+        else
+        {
+            // Called with heap history off too (Memory::Free).
+            Hooks::ResolveOnly<FormFree>();
+            Hooks::ResolveOnly<FormReallocate>();
         }
     });
 } // namespace
 
 void* Memory::Allocate(const size_t aSize) noexcept
 {
-    return HookFormAllocate(GameHeap::Get(), aSize, 0, false);
+    return ::FormAllocate::Hook(GameHeap::Get(), aSize, 0, false);
 }
 
 void Memory::Free(void* apData) noexcept
 {
-    HookFormFree(GameHeap::Get(), apData, false);
+    ::FormFree::Hook(GameHeap::Get(), apData, false);
 }
 
 #pragma optimize("", on)

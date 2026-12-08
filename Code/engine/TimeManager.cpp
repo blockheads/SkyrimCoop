@@ -2,6 +2,7 @@
 #include <TimeManager.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
 #include <VersionDb.h>
 #include <travel/FastTravelEvent.h>
 #include <PlayerCharacter.h>
@@ -23,36 +24,46 @@ TimeData* TimeData::Get() noexcept
 namespace
 {
 thread_local bool s_fastTravel = false;
-Hooks::TrampolineOf<40445> RealFastTravel;
-uintptr_t HookFastTravel(PlayerCharacter* apPlayer, TESObjectREFR* apMarker, bool aAutoSave)
+struct FastTravel : Hooks::Detour<40445>
 {
-    const ScopedSet cTravelling(s_fastTravel, true);
-    return RealFastTravel(apPlayer, apMarker, aAutoSave);
-}
+    static uintptr_t Hook(PlayerCharacter* apPlayer, TESObjectREFR* apMarker, bool aAutoSave)
+    {
+        const ScopedSet cTravelling(s_fastTravel, true);
+        return Real(apPlayer, apMarker, aAutoSave);
+    }
+};
 
 // A guest running the host's clock simulates no time of its own; it posts a fast travel's hours (FastTravelEvent).
-Hooks::TrampolineOf<36291> RealSimulateTime;
-void HookSimulateTime(TimeData* apData, float aMultiplier)
+struct SimulateTime : Hooks::Detour<36291>
 {
-    if (s_fastTravel && !GuestClock::GameClockRuns() && apData->TimeScale)
-        World::Post(FastTravelEvent{aMultiplier * apData->TimeScale->f / 3600.f});
-    if (GuestClock::GameClockRuns())
+    static void Hook(TimeData* apData, float aMultiplier)
     {
-        RealSimulateTime(apData, aMultiplier);
+        if (s_fastTravel && !GuestClock::GameClockRuns() && apData->TimeScale)
+            World::Post(FastTravelEvent{aMultiplier * apData->TimeScale->f / 3600.f});
+        if (GuestClock::GameClockRuns())
+        {
+            Real(apData, aMultiplier);
+        }
     }
-}
+
+    // Skyrim's own time passing, past this hook: the host's advance (TimeData::Advance).
+    static void Plain(TimeData* apData, float aMultiplier)
+    {
+        Real(apData, aMultiplier);
+    }
+};
 
 Hooks::Initializer s_loadingScreenHooks(
     []
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(40445, RealFastTravel, HookFastTravel);
-        HOOK_ID(36291, RealSimulateTime, HookSimulateTime);
+        Hooks::Install<FastTravel>();
+        Hooks::Install<SimulateTime>();
     });
 } // namespace
 
 void TimeData::Advance(float aGameHours) noexcept
 {
     if (TimeScale && TimeScale->f > 0.f)
-        RealSimulateTime(this, aGameHours * 3600.f / TimeScale->f);
+        ::SimulateTime::Plain(this, aGameHours * 3600.f / TimeScale->f);
 }

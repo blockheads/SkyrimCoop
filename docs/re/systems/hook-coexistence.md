@@ -5,7 +5,7 @@ relocate the one already there.
 
 ## Prologue copies break a jmp already in place
 
-MinHook (our `HOOK_ID`) writes a 5-byte `E9 rel32` at a function's start and relocates whatever it overwrites,
+MinHook (our `Hooks::Install`) writes a 5-byte `E9 rel32` at a function's start and relocates whatever it overwrites,
 including another plugin's jump. po3's `stl::hook_function_prologue<T, N>` (CommonLibSSE helpers in po3_FEC,
 po3_LightPlacer, po3_PapyrusExtender) copies the first N bytes **raw** into its trampoline and jumps back to
 `start + N`. When our jmp is already there, the copied `E9` is relative to the wrong address and jumps into

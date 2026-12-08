@@ -8,6 +8,7 @@
 #include <Forms/BGSBaseAlias.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
 #include <core/World.h>
 #include <VersionDb.h>
 #include <HookSwitch.h>
@@ -122,23 +123,25 @@ thread_local bool s_skipFragments = false;
 
 // The Papyrus VM's TESQuestStageEvent sink (53987): runs the item's fragment, then its callback; an item
 // without a fragment gets the callback at once.
-Hooks::TrampolineOf<53987> RealQuestStageEventSink;
-uint32_t HookQuestStageEventSink(void* apThis, const TESQuestStageEvent* apEvent, void* apSource)
+struct QuestStageEventSink : Hooks::Detour<53987>
 {
-    if (s_skipFragments && apEvent)
+    static uint32_t Hook(void* apThis, const TESQuestStageEvent* apEvent, void* apSource)
     {
-        if (apEvent->callback)
-            static_cast<StageItemCallback*>(apEvent->callback)->Run();
-        return 0; // BSEventNotifyControl::kContinue
+        if (s_skipFragments && apEvent)
+        {
+            if (apEvent->callback)
+                static_cast<StageItemCallback*>(apEvent->callback)->Run();
+            return 0; // BSEventNotifyControl::kContinue
+        }
+        return Real(apThis, apEvent, apSource);
     }
-    return RealQuestStageEventSink(apThis, apEvent, apSource);
-}
+};
 
 Hooks::Initializer s_questInitHooks(
     []
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(53987, RealQuestStageEventSink, HookQuestStageEventSink);
+        Hooks::Install<QuestStageEventSink>();
     });
 } // namespace
 

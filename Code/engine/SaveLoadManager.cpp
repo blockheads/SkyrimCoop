@@ -3,6 +3,7 @@
 #include <ReferenceStates.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
 #include <Interface/UI.h>
 #include <TES.h>
 #include <join/SaveService.h>
@@ -15,50 +16,62 @@
 namespace
 {
 // CommonLibSSE-NG Load_Impl (35728): menu and console loads. Quickload queues its own request.
-Hooks::TrampolineOf<35728> RealLoadImpl;
-bool HookLoadImpl(BGSSaveLoadManager* apManager, const char* apName, int32_t aDevice, uint32_t aOutputStats, bool aCheckForMods)
+struct LoadImpl : Hooks::Detour<35728>
 {
-    auto* pSaves = entt::locator<World>::has_value() ? World::Get().ctx().find<SaveService>() : nullptr;
-    if (pSaves && !pSaves->OnLoadRequested(apName ? apName : ""))
-    {
-        // The journal has already started its loading fade; refusing must release both menus.
-        if (auto* pQueue = UIMessageQueue::Get())
-        {
-            pQueue->AddMessage("Fader Menu", UIMessage::kForceHide, nullptr);
-            pQueue->AddMessage("Journal Menu", UIMessage::kForceHide, nullptr);
-        }
-        return false;
-    }
-    return RealLoadImpl(apManager, apName, aDevice, aOutputStats, aCheckForMods);
-}
-
-// QuickSaveLoadHandler queues 0xD0000400 through 35769; 35772 inlines the load instead of calling 35728.
-Hooks::TrampolineOf<35769> RealQueueSaveLoad;
-void HookQueueSaveLoad(BGSSaveLoadManager* apManager, uint32_t aEvent)
-{
-    if (aEvent == 0xD0000400)
+    static bool Hook(BGSSaveLoadManager* apManager, const char* apName, int32_t aDevice, uint32_t aOutputStats, bool aCheckForMods)
     {
         auto* pSaves = entt::locator<World>::has_value() ? World::Get().ctx().find<SaveService>() : nullptr;
-        if (pSaves && !pSaves->OnLoadRequested(apManager->QuickSaveName()))
-            return;
+        if (pSaves && !pSaves->OnLoadRequested(apName ? apName : ""))
+        {
+            // The journal has already started its loading fade; refusing must release both menus.
+            if (auto* pQueue = UIMessageQueue::Get())
+            {
+                pQueue->AddMessage("Fader Menu", UIMessage::kForceHide, nullptr);
+                pQueue->AddMessage("Journal Menu", UIMessage::kForceHide, nullptr);
+            }
+            return false;
+        }
+        return Real(apManager, apName, aDevice, aOutputStats, aCheckForMods);
     }
-    RealQueueSaveLoad(apManager, aEvent);
-}
+
+    // Skyrim's own load, past this hook: the party already agreed to it (BGSSaveLoadManager::Load, JoinBridge).
+    static bool Plain(BGSSaveLoadManager* apManager, const char* apName, int32_t aDevice, uint32_t aOutputStats, bool aCheckForMods)
+    {
+        return Real(apManager, apName, aDevice, aOutputStats, aCheckForMods);
+    }
+};
+
+// QuickSaveLoadHandler queues 0xD0000400 through 35769; 35772 inlines the load instead of calling 35728.
+struct QueueSaveLoad : Hooks::Detour<35769>
+{
+    static void Hook(BGSSaveLoadManager* apManager, uint32_t aEvent)
+    {
+        if (aEvent == 0xD0000400)
+        {
+            auto* pSaves = entt::locator<World>::has_value() ? World::Get().ctx().find<SaveService>() : nullptr;
+            if (pSaves && !pSaves->OnLoadRequested(apManager->QuickSaveName()))
+                return;
+        }
+        Real(apManager, aEvent);
+    }
+};
 
 // PrepareForLoad (35779), called only by Thread::LoadGame_HookTarget (35600): every load (menu, quickload, Continue,
 // the party's) forgets the states remembered from the save before it.
-Hooks::TrampolineOf<35779> RealPrepareForLoad;
-uint64_t HookPrepareForLoad(BGSSaveLoadManager* apManager, uint32_t aRequest)
+struct PrepareForLoad : Hooks::Detour<35779>
 {
-    ReferenceStates::ForgetDeferred();
-    return RealPrepareForLoad(apManager, aRequest);
-}
+    static uint64_t Hook(BGSSaveLoadManager* apManager, uint32_t aRequest)
+    {
+        ReferenceStates::ForgetDeferred();
+        return Real(apManager, aRequest);
+    }
+};
 
 Hooks::Initializer s_loadHook([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(35728, RealLoadImpl, HookLoadImpl);
-    HOOK_ID(35769, RealQueueSaveLoad, HookQueueSaveLoad);
-    HOOK_ID(35779, RealPrepareForLoad, HookPrepareForLoad);
+    Hooks::Install<LoadImpl>();
+    Hooks::Install<QueueSaveLoad>();
+    Hooks::Install<PrepareForLoad>();
 });
 } // namespace
 
@@ -77,10 +90,7 @@ bool BGSSaveLoadManager::Save(const char* apName) noexcept
 bool BGSSaveLoadManager::Load(const char* apName) noexcept
 {
     // Only JoinBridge calls this: the party already authorized the transfer, so bypass the player-load hook.
-    if (RealLoadImpl)
-        return RealLoadImpl(this, apName, -1, 0, true);
-    ENGINE_FUNCTION(s_load, 35728);
-    return s_load(this, apName, -1, 0, true);
+    return ::LoadImpl::Plain(this, apName, -1, 0, true);
 }
 
 std::filesystem::path BGSSaveLoadManager::SaveFilePath(const char* apName) noexcept

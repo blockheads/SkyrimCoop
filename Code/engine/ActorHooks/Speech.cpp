@@ -4,59 +4,48 @@
 #include <dialogue/SpeakerUpdate.h>
 #include <core/World.h>
 #include <HookSwitch.h>
+#include <Hooks/Sides.h>
 #include <Functions/Actor.h>
 #include <Functions/Core.h>
 
-struct DialogueItem;
-
-// TODO: This is an AIProcess function
-// The engine passes a fifth argument (a byte it hands on to the response's processing); dropping it left
-// the original reading an uninitialized stack slot.
-
 namespace
 {
-Hooks::TrampolineOf<39643> RealProcessResponse;
-uint64_t HookProcessResponse(void* apThis, DialogueItem* apVoice, Actor* apTalkingActor, Actor* apTalkedToActor, bool aUnk)
-{
-    if (apTalkingActor && apTalkingActor->GetExtension()->IsOtherPlayer())
-        return 0;
-
-    return RealProcessResponse(apThis, apVoice, apTalkingActor, apTalkedToActor, aUnk);
-}
-
 // Character::SpeakSound (37542): queues a line; returns when it ends (game seconds), -1 without a voice, which
-// Actor::UpdateInDialogue (37541) takes as said: the menu's voice is ready and it takes a pick.
-Hooks::TrampolineOf<37542> RealSpeakSoundFunction;
-float HookSpeakSoundFunction(Actor* apThis, const char* apName, uint32_t* a3, uint32_t a4, uint32_t a5, uint32_t a6, uint64_t a7, uint64_t a8, uint64_t a9, bool a10, uint64_t a11, bool a12, bool a13, bool a14)
+// Actor::UpdateInDialogue (37541) takes as said: the menu's voice is ready and it takes a pick. A copy says only its
+// owner's lines (Copy/Speech.cpp).
+struct SpeakSound : Hooks::OnOwned<37542>
 {
-    spdlog::debug("Voice: {:X} ({}) says {}", apThis->formID,
-                  apThis->GetExtension()->IsCopy() ? "copy, refused" : apThis->GetExtension()->IsLocal() ? "local" : "not ours", apName ? apName : "");
+    static float Hook(OwnedRef aOwned, const char* apName, uint32_t* a3, uint32_t a4, uint32_t a5, uint32_t a6, uint64_t a7, uint64_t a8, uint64_t a9, bool a10, uint64_t a11, bool a12, bool a13, bool a14)
+    {
+        spdlog::debug("Voice: {:X} (local) says {}", aOwned->formID, apName ? apName : "");
+        World::Post(DialogueEvent(aOwned->formID, apName));
+        return Real(aOwned.Get(), apName, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14);
+    }
 
-    if (apThis->GetExtension()->IsLocal())
-        World::Post(DialogueEvent(apThis->formID, apName));
-    // A copy says only its owner's lines (NotifyDialogue calls past this hook), none its game picks: no voice.
-    else if (apThis->GetExtension()->IsCopy())
-        return -1.f;
-
-    return RealSpeakSoundFunction(apThis, apName, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14);
-}
+    // Skyrim's own line, past this hook: not told, and said by a copy too (Actor::SpeakSound, NotifyDialogue).
+    static float Plain(Actor* apActor, const char* apName, uint32_t* a3, uint32_t a4, uint32_t a5, uint32_t a6, uint64_t a7, uint64_t a8, uint64_t a9, bool a10, uint64_t a11, bool a12, bool a13, bool a14)
+    {
+        return Real(apActor, apName, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14);
+    }
+};
 
 // Actor::UpdateInDialogue (37541, vfunc 0x4C): SpeakerUpdate.h says why. DialogueBridge::ClearOrphaned ends it.
-Hooks::TrampolineOf<37541> RealUpdateInDialogue;
-bool HookUpdateInDialogue(Actor* apThis, void* apResponse, bool aUnused)
+struct UpdateInDialogue : Hooks::Detour<37541>
 {
-    if (SpeakerUpdate::Skipped(apThis->currentProcess != nullptr, World::Get().GetTransport().IsOnline()))
-        return false;
-    return RealUpdateInDialogue(apThis, apResponse, aUnused);
-}
+    static bool Hook(Actor* apThis, void* apResponse, bool aUnused)
+    {
+        if (SpeakerUpdate::Skipped(apThis->currentProcess != nullptr, World::Get().GetTransport().IsOnline()))
+            return false;
+        return Real(apThis, apResponse, aUnused);
+    }
+};
 
 Hooks::Initializer s_actorSpeechHooks(
     []
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(39643, RealProcessResponse, HookProcessResponse);
-        HOOK_ID(37542, RealSpeakSoundFunction, HookSpeakSoundFunction);
-        HOOK_ID(37541, RealUpdateInDialogue, HookUpdateInDialogue);
+        Hooks::Install<SpeakSound>();
+        Hooks::Install<UpdateInDialogue>();
     });
 } // namespace
 
@@ -64,5 +53,5 @@ void Actor::SpeakSound(const char* pFile)
 {
     uint32_t handle[3]{};
     handle[0] = UINT32_MAX;
-    RealSpeakSoundFunction(this, pFile, handle, 0, 0x32, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    ::SpeakSound::Plain(this, pFile, handle, 0, 0x32, 0, 0, 0, 0, 0, 0, 0, 1, 1);
 }

@@ -11,7 +11,7 @@ import re
 import sys
 from pathlib import Path
 
-LIMIT = 94
+LIMIT = 62
 ROOT = Path(__file__).resolve().parent.parent
 ENGINE = ROOT / "Code" / "engine"
 REGISTRATION = ENGINE / "Hooks" / "Sides.cpp"

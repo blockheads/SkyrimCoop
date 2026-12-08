@@ -6,7 +6,7 @@
 #include <utility>
 
 // An engine function by its Address Library ID, typed once: ENGINE_SIGNATURE in Code/engine/Functions/ gives each ID its
-// signature, and every call (ENGINE_FUNCTION) and hook (Hooks::TrampolineOf) of that ID takes its type from there
+// signature, and every call (ENGINE_FUNCTION) and hook (a hook struct, Hooks/Sides.h) of that ID takes its type from there
 // (docs/re/systems/engine-functions.md). An ID with no signature does not compile.
 namespace Engine
 {

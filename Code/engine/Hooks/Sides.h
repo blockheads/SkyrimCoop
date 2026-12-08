@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <format>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <type_traits>
 #include <utility>
@@ -32,13 +33,13 @@ namespace SidesDetail
 {
 inline constexpr std::size_t kNone = static_cast<std::size_t>(-1);
 
-// The position of the aNth Actor* among a signature's arguments.
+// The position of the aNth Actor* (or const Actor*) among a signature's arguments.
 template <class Sig> struct Parts;
 template <class R, class... A> struct Parts<R(A...)>
 {
     static constexpr std::size_t Actor(std::size_t aNth) noexcept
     {
-        constexpr std::array<bool, sizeof...(A)> cIsActor{std::is_same_v<A, ::Actor*>...};
+        constexpr std::array<bool, sizeof...(A)> cIsActor{(std::is_same_v<A, ::Actor*> || std::is_same_v<A, const ::Actor*>)...};
         for (std::size_t i = 0; i < cIsActor.size(); ++i)
             if (cIsActor[i] && aNth-- == 0)
                 return i;
@@ -65,11 +66,12 @@ template <bool cIsI, bool cIsJ, class TI, class TJ, class U> decltype(auto) Pick
 }
 
 // Calls apFn with the arguments, those at I and J replaced by aI and aJ.
+// Inlined into Run: a split hook's own frames are Run and its side's Hook (LockOrder::IgnoreFrames).
 template <std::size_t I, std::size_t J, class Fn, class TI, class TJ, class... A>
-decltype(auto) CallWith(Fn* apFn, TI aI, TJ aJ, A&... aArgs) noexcept
+__forceinline decltype(auto) CallWith(Fn* apFn, TI aI, TJ aJ, A&... aArgs) noexcept
 {
     auto args = std::tie(aArgs...);
-    return [&]<std::size_t... N>(std::index_sequence<N...>) -> decltype(auto) {
+    return [&]<std::size_t... N>(std::index_sequence<N...>) __attribute__((always_inline)) -> decltype(auto) {
         return apFn(Pick<N == I, N == J>(aI, aJ, std::get<N>(args))...);
     }(std::index_sequence_for<A...>{});
 }
@@ -79,6 +81,7 @@ template <class T> struct Installer;
 } // namespace SidesDetail
 
 template <uint32_t Id, class Sig = Engine::SignatureOf<Id>> struct HookBase;
+template <class T> const void* EntryOf() noexcept;
 
 // What every hook's base gives its Hook: Real, Skyrim's own function, and Caller, where the engine called it from.
 template <uint32_t Id, class R, class... A> struct HookBase<Id, R(A...)>
@@ -145,7 +148,7 @@ template <uint32_t Id, class R, class... A> class Split<Id, R(A...)>
             if (pBefore && pBefore(aArgs...))
                 return R();
         auto args = std::tie(aArgs...);
-        const auto cSide = SideOf(std::get<kActor>(args));
+        const auto cSide = SideOf(const_cast<::Actor*>(std::get<kActor>(args)));
         if (!cSide)
             return s_real(aArgs...);
         if (const auto* pCopy = std::get_if<CopyRef>(&*cSide))
@@ -153,17 +156,20 @@ template <uint32_t Id, class R, class... A> class Split<Id, R(A...)>
         const OwnedRef cOwned = std::get<OwnedRef>(*cSide);
         if constexpr (kCause != kNone)
             if (s_cause)
-                if (const auto cCause = SideOf(std::get<kCause>(args)))
+                if (const auto cCause = SideOf(const_cast<::Actor*>(std::get<kCause>(args))))
                     if (const auto* pCause = std::get_if<CopyRef>(&*cCause); pCause && CallWith<kActor, kCause>(s_cause, cOwned, *pCause, aArgs...))
                         return R();
         return s_owned ? CallWith<kActor, kNone>(s_owned, cOwned, 0, aArgs...) : s_real(aArgs...);
     }
 
     // Puts apHook on the ID once; a split hook and a Detour on one ID refuse each other.
-    static bool Put(R (*apHook)(A...), const char* acpName) noexcept
+    static bool Put(R (*apHook)(A...), const char* acpName, bool aDelayed = true) noexcept
     {
         if (PatchesSuppressed())
+        {
+            Resolve<Id>(s_real); // Real still runs Skyrim's own
             return false;
+        }
         if (s_installed && s_installed != apHook)
         {
             spdlog::error("Hooks: {} already holds another hook", acpName);
@@ -172,7 +178,7 @@ template <uint32_t Id, class R, class... A> class Split<Id, R(A...)>
         if (!s_installed)
         {
             s_installed = apHook;
-            Hook<Id>(s_real, apHook, acpName);
+            Hook<Id>(s_real, apHook, acpName, aDelayed);
         }
         return true;
     }
@@ -185,13 +191,27 @@ template <uint32_t Id, class R, class... A> class Split<Id, R(A...)>
 
     template <uint32_t, class> friend struct Hooks::HookBase;
     template <class> friend struct Installer;
+    template <class T> friend const void* Hooks::EntryOf() noexcept;
 };
+
+// T's own name, unqualified (the breadcrumbs' name for a Detour).
+template <class T> const char* NameOf() noexcept
+{
+    static const std::string s_name = []
+    {
+        std::string_view name = __FUNCSIG__; // "const char *__cdecl Hooks::SidesDetail::NameOf<struct X>(void)"
+        name = name.substr(0, name.rfind(">("));
+        name = name.substr(name.find_last_of(":< ") + 1);
+        return std::string(name);
+    }();
+    return s_name.c_str();
+}
 
 template <class T> struct Installer
 {
     using S = Split<T::kId>;
 
-    static void Install() noexcept
+    static void Install(bool aDelayed = true) noexcept
     {
         constexpr auto cHook = &T::Hook; // one Hook per struct, not overloaded
         if constexpr (std::is_base_of_v<OnCopy<T::kId>, T>)
@@ -230,9 +250,14 @@ template <class T> struct Installer
         {
             static_assert(std::is_base_of_v<Detour<T::kId>, T>, "a hook struct derives from OnCopy, OnOwned, CopyCause, Before or Detour");
             static_assert(std::is_convertible_v<decltype(cHook), Engine::SignatureOf<T::kId>*>, "Hook: the ID's signature (Code/engine/Functions/)");
-            static const std::string s_name = std::format("Detour<{}>", T::kId);
-            S::Put(cHook, s_name.c_str());
+            S::Put(cHook, NameOf<T>(), aDelayed);
         }
+    }
+
+    static void ResolveOnly() noexcept
+    {
+        static_assert(std::is_base_of_v<Detour<T::kId>, T>, "only a Detour is called with its patch off");
+        Resolve<T::kId>(S::s_real);
     }
 };
 } // namespace SidesDetail
@@ -241,5 +266,27 @@ template <class T> struct Installer
 template <class T> void Install() noexcept
 {
     SidesDetail::Installer<T>::Install();
+}
+
+// The code the engine's call enters: T::Hook for a Detour, the side split for the others (LockOrder::IgnoreFrames).
+template <class T> const void* EntryOf() noexcept
+{
+    if constexpr (std::is_base_of_v<Detour<T::kId>, T>)
+        return reinterpret_cast<const void*>(&T::Hook);
+    else
+        return reinterpret_cast<const void*>(&SidesDetail::Split<T::kId>::Run);
+}
+
+// A Detour's Real without its patch: its Hook is called directly while the patch is off (Memory's heap hooks).
+template <class T> void ResolveOnly() noexcept
+{
+    SidesDetail::Installer<T>::ResolveOnly();
+}
+
+// A Detour installed at once, not with the delayed hooks (a hook the engine runs before they go in).
+template <class T> void InstallImmediate() noexcept
+{
+    static_assert(std::is_base_of_v<Detour<T::kId>, T>, "only a Detour is installed at once");
+    SidesDetail::Installer<T>::Install(false);
 }
 } // namespace Hooks

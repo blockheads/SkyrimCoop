@@ -9,6 +9,7 @@
 #include <ActorExtension.h>
 #include <Misc/MenuTopicManager.h>
 #include <HookSwitch.h>
+#include <Hooks/Sides.h>
 #include <Hooks/CallSite.h>
 #include <Interface/FxDelegateArgs.h>
 #include <Interface/GFxMovie.h>
@@ -154,251 +155,303 @@ void EndWhenDone(MenuTopicManager& aManager) noexcept
 
 // Actor::SetDialogueWithPlayer (37200, CommonLibSSE-NG vfunc 0x41): starts (aStart) or stops the player's
 // conversation with the actor; activating an NPC and force greets come here.
-Hooks::TrampolineOf<37200> RealSetDialogueWithPlayer;
-bool HookSetDialogueWithPlayer(Actor* apThis, bool aStart, bool aForceGreet, TESTopicInfo* apTopic)
+struct SetDialogueWithPlayer : Hooks::Detour<37200>
 {
-    if (aStart && s_filters.Start && !s_filters.Start(apThis->formID, aForceGreet))
-        return false;
-    return RealSetDialogueWithPlayer(apThis, aStart, aForceGreet, apTopic);
-}
+    static bool Hook(Actor* apThis, bool aStart, bool aForceGreet, TESTopicInfo* apTopic)
+    {
+        if (aStart && s_filters.Start && !s_filters.Start(apThis->formID, aForceGreet))
+            return false;
+        return Real(apThis, aStart, aForceGreet, apTopic);
+    }
+
+    // Skyrim's own start, past this hook: no Start filter (DialogueBridge::Start).
+    static bool Plain(Actor* apThis, bool aStart, bool aForceGreet, TESTopicInfo* apTopic)
+    {
+        return Real(apThis, aStart, aForceGreet, apTopic);
+    }
+};
 
 // TESTopicInfo::Begin (25616): a line starts (aStage 0) or ends (1), its speaker's: queues its fragment there (the
 // topic info event, 53997) and marks it said. A copy's lines are its owner's: its owner's game runs them.
-Hooks::TrampolineOf<25616> RealBeginTopicInfo;
-uint64_t HookBeginTopicInfo(TESTopicInfo* apThis, int32_t aStage, uint32_t* apSpeakerHandle, bool aAnySpeaker)
+struct BeginTopicInfo : Hooks::Detour<25616>
 {
-    Actor* pSpeaker = apSpeakerHandle ? Cast<Actor>(TESObjectREFR::GetByHandle(*apSpeakerHandle)) : nullptr;
-    if (pSpeaker && pSpeaker->GetExtension()->IsCopy())
-        return 0;
-    // Its fragment runs for the player the LineFor filter names (GuestScripts, rule 2).
-    std::optional<GuestScripts::ScopedCause> cause;
-    if (const uint32_t cFor = pSpeaker && s_filters.LineFor ? s_filters.LineFor(pSpeaker->formID) : 0)
-        cause.emplace(cFor);
-    return RealBeginTopicInfo(apThis, aStage, apSpeakerHandle, aAnySpeaker);
-}
+    static uint64_t Hook(TESTopicInfo* apThis, int32_t aStage, uint32_t* apSpeakerHandle, bool aAnySpeaker)
+    {
+        Actor* pSpeaker = apSpeakerHandle ? Cast<Actor>(TESObjectREFR::GetByHandle(*apSpeakerHandle)) : nullptr;
+        if (pSpeaker && pSpeaker->GetExtension()->IsCopy())
+            return 0;
+        // Its fragment runs for the player the LineFor filter names (GuestScripts, rule 2).
+        std::optional<GuestScripts::ScopedCause> cause;
+        if (const uint32_t cFor = pSpeaker && s_filters.LineFor ? s_filters.LineFor(pSpeaker->formID) : 0)
+            cause.emplace(cFor);
+        return Real(apThis, aStage, apSpeakerHandle, aAnySpeaker);
+    }
+};
 
 // ActorProcess::SetDialogueHeadtrackSlot (39465): the speaker looks at this game's player, at a conversation's start
 // (37200) and each line (37541). The LookAt filter names the player it talks to instead.
-Hooks::TrampolineOf<39465> RealSetDialogueHeadtrack;
-void HookSetDialogueHeadtrack(AIProcess* apThis, TESObjectREFR* apTarget)
+struct SetDialogueHeadtrack : Hooks::Detour<39465>
 {
-    const MenuTopicManager* cpManager = s_filters.LookAt && apTarget == PlayerCharacter::Get() ? Conversation() : nullptr;
-    const Actor* cpSpeaker = cpManager ? Cast<Actor>(TESObjectREFR::GetByHandle(cpManager->speaker)) : nullptr;
-    if (cpSpeaker && cpSpeaker->currentProcess == apThis)
-        if (auto* pTalker = FormAs<TESObjectREFR>(s_filters.LookAt(cpSpeaker->formID)))
-            apTarget = pTalker;
-    RealSetDialogueHeadtrack(apThis, apTarget);
-}
+    static void Hook(AIProcess* apThis, TESObjectREFR* apTarget)
+    {
+        const MenuTopicManager* cpManager = s_filters.LookAt && apTarget == PlayerCharacter::Get() ? Conversation() : nullptr;
+        const Actor* cpSpeaker = cpManager ? Cast<Actor>(TESObjectREFR::GetByHandle(cpManager->speaker)) : nullptr;
+        if (cpSpeaker && cpSpeaker->currentProcess == apThis)
+            if (auto* pTalker = FormAs<TESObjectREFR>(s_filters.LookAt(cpSpeaker->formID)))
+                apTarget = pTalker;
+        Real(apThis, apTarget);
+    }
+};
 
 // Character::ShouldRotateToTrack (38011, from UpdateAI): whether the body turns to the head's target. Talking to this game's
 // player it turns only to that player (IsTalkingToPC 37199): the player the LookAt filter names counts as that player.
-Hooks::TrampolineOf<38011> RealShouldRotateToTrack;
-bool HookShouldRotateToTrack(Actor* apThis)
+struct ShouldRotateToTrack : Hooks::Detour<38011>
 {
-    const bool cRotates = RealShouldRotateToTrack(apThis);
-    HighProcessData* pHigh = apThis->currentProcess ? apThis->currentProcess->highProcess : nullptr;
-    const MenuTopicManager* cpManager = !cRotates && pHigh && s_filters.LookAt ? Conversation() : nullptr;
-    if (!cpManager)
-        return cRotates;
-    const TESObjectREFR* cpTarget = apThis->currentProcess->GetHeadTrackTarget();
-    if (!DialogueMenuPolicy::AskTurnForTalker(cRotates, pHigh->talkingToPC, TESObjectREFR::GetByHandle(cpManager->speaker) == apThis,
-                                              cpTarget ? cpTarget->formID : 0, s_filters.LookAt(apThis->formID)))
-        return cRotates;
-    // Asked again as if not talking to this game's player, the one rule that names it.
-    pHigh->talkingToPC = false;
-    const bool cToTalker = RealShouldRotateToTrack(apThis);
-    pHigh->talkingToPC = true;
-    return cToTalker;
-}
+    static bool Hook(Actor* apThis)
+    {
+        const bool cRotates = Real(apThis);
+        HighProcessData* pHigh = apThis->currentProcess ? apThis->currentProcess->highProcess : nullptr;
+        const MenuTopicManager* cpManager = !cRotates && pHigh && s_filters.LookAt ? Conversation() : nullptr;
+        if (!cpManager)
+            return cRotates;
+        const TESObjectREFR* cpTarget = apThis->currentProcess->GetHeadTrackTarget();
+        if (!DialogueMenuPolicy::AskTurnForTalker(cRotates, pHigh->talkingToPC, TESObjectREFR::GetByHandle(cpManager->speaker) == apThis,
+                                                  cpTarget ? cpTarget->formID : 0, s_filters.LookAt(apThis->formID)))
+            return cRotates;
+        // Asked again as if not talking to this game's player, the one rule that names it.
+        pHigh->talkingToPC = false;
+        const bool cToTalker = Real(apThis);
+        pHigh->talkingToPC = true;
+        return cToTalker;
+    }
+};
 
 // TESNPC::Activate (24715, CommonLibSSE-NG TESBoundObject::Activate): the player talking to an NPC. Talking to its
 // last speaker again can do nothing (a copy never leaves its conversation), so joins are decided here.
-Hooks::TrampolineOf<24715> RealNpcActivate;
-bool HookNpcActivate(TESForm* apThis, TESObjectREFR* apTarget, TESObjectREFR* apActivator, uint8_t aUnk1, TESForm* apObject,
-                     int32_t aCount)
+struct NpcActivate : Hooks::Detour<24715>
 {
-    if (s_filters.Talk && apTarget && apActivator == PlayerCharacter::Get() && s_filters.Talk(apTarget->formID))
-        return true;
-    return RealNpcActivate(apThis, apTarget, apActivator, aUnk1, apObject, aCount);
-}
+    static bool Hook(TESForm* apThis, TESObjectREFR* apTarget, TESObjectREFR* apActivator, uint8_t aUnk1, TESForm* apObject,
+                     int32_t aCount)
+    {
+        if (s_filters.Talk && apTarget && apActivator == PlayerCharacter::Get() && s_filters.Talk(apTarget->formID))
+            return true;
+        return Real(apThis, apTarget, apActivator, aUnk1, apObject, aCount);
+    }
+};
 
 // Actor::CanTalkToPlayer (37469): asked only by TESNPC::Activate (24715) and TESNPC::GetActivateText (24716).
-Hooks::TrampolineOf<37469> RealCanTalkToPlayer;
-bool HookCanTalkToPlayer(Actor* apThis)
+struct CanTalkToPlayer : Hooks::Detour<37469>
 {
-    const bool cOtherPlayer = s_filters.OtherPlayer && apThis && s_filters.OtherPlayer(apThis->formID);
-    return DialogueMenuPolicy::TalksToPlayer(RealCanTalkToPlayer(apThis), cOtherPlayer);
-}
+    static bool Hook(Actor* apThis)
+    {
+        const bool cOtherPlayer = s_filters.OtherPlayer && apThis && s_filters.OtherPlayer(apThis->formID);
+        return DialogueMenuPolicy::TalksToPlayer(Real(apThis), cOtherPlayer);
+    }
+};
 
 // DialogueMenu's TopicClicked (51509): the SWF's click on an option, its index in the list; the original selects
 // and says it (35269, 35283).
-Hooks::TrampolineOf<51509> RealTopicClicked;
-void HookTopicClicked(const FxDelegateArgs* apArgs)
+struct TopicClicked : Hooks::Detour<51509>
 {
-    s_pickedSinceVoiceReady = true;
-    const bool cIndexGiven = apArgs && apArgs->menu && apArgs->numArgs == 1 &&
-                             (apArgs->args[0].type & GFxValue::kTypeMask) == GFxValue::kNumber;
-    spdlog::info("Dialogue: the menu's click on option {}", cIndexGiven ? static_cast<int64_t>(apArgs->args[0].value.number) : -1);
-    if (cIndexGiven && s_filters.Pick && s_filters.Pick(static_cast<uint32_t>(apArgs->args[0].value.number)))
-        return;
-    RealTopicClicked(apArgs);
-}
+    static void Hook(const FxDelegateArgs* apArgs)
+    {
+        s_pickedSinceVoiceReady = true;
+        const bool cIndexGiven = apArgs && apArgs->menu && apArgs->numArgs == 1 &&
+                                 (apArgs->args[0].type & GFxValue::kTypeMask) == GFxValue::kNumber;
+        spdlog::info("Dialogue: the menu's click on option {}", cIndexGiven ? static_cast<int64_t>(apArgs->args[0].value.number) : -1);
+        if (cIndexGiven && s_filters.Pick && s_filters.Pick(static_cast<uint32_t>(apArgs->args[0].value.number)))
+            return;
+        Real(apArgs);
+    }
+};
 
 // DialogueMenu's SkipText (51508): the SWF's press during a line; the original moves this game's conversation on (35290).
-Hooks::TrampolineOf<51508> RealSkipText;
-void HookSkipText(const FxDelegateArgs* apArgs)
+struct SkipText : Hooks::Detour<51508>
 {
-    s_pickedSinceVoiceReady = true;
-    if (s_filters.Skip)
-        s_filters.Skip();
-    RealSkipText(apArgs);
-}
+    static void Hook(const FxDelegateArgs* apArgs)
+    {
+        s_pickedSinceVoiceReady = true;
+        if (s_filters.Skip)
+            s_filters.Skip();
+        Real(apArgs);
+    }
+};
 
 // Shows the dialogue menu with the speaker's name (52853, from MenuTopicManager::StartDialogue 35282).
-Hooks::TrampolineOf<52853> RealShowMenu;
-uint64_t HookShowMenu(const char* acpSpeakerName)
+struct ShowMenu : Hooks::Detour<52853>
 {
-    s_shownElsewhere.clear();
-    s_shownRows.clear();
-    if (s_startingHidden)
-        return 0;
-    s_hidden = false;
-    return RealShowMenu(acpSpeakerName);
-}
+    static uint64_t Hook(const char* acpSpeakerName)
+    {
+        s_shownElsewhere.clear();
+        s_shownRows.clear();
+        if (s_startingHidden)
+            return 0;
+        s_hidden = false;
+        return Real(acpSpeakerName);
+    }
+
+    // Skyrim's own show, past this hook (DialogueBridge::ShowMenu: a hidden conversation shown).
+    static uint64_t Plain(const char* acpSpeakerName)
+    {
+        return Real(acpSpeakerName);
+    }
+};
 
 // Turns the player to the speaker (40496, PlayerCharacter; called only from 35282).
-Hooks::TrampolineOf<40496> RealTurnToSpeaker;
-void HookTurnToSpeaker(PlayerCharacter* apThis)
+struct TurnToSpeaker : Hooks::Detour<40496>
 {
-    if (!s_startingHidden)
-        RealTurnToSpeaker(apThis);
-}
+    static void Hook(PlayerCharacter* apThis)
+    {
+        if (!s_startingHidden)
+            Real(apThis);
+    }
+
+    // Skyrim's own turn, past this hook (DialogueBridge::ShowMenu).
+    static void Plain(PlayerCharacter* apThis)
+    {
+        Real(apThis);
+    }
+};
 
 // The list build (35287): clears the list, then AddTopics the said line's choices, the speaker's exclusive branch, or
 // its topics (35276). Each other player's character gets its own list from the same topics (AddTopic below): the menu's
 // topics it has a line for, in the menu's order (the engine sorts it), then those only it has.
-Hooks::TrampolineOf<35287> RealBuildList;
-uint64_t HookBuildList(MenuTopicManager* apThis)
+struct BuildList : Hooks::Detour<35287>
 {
-    // What the build takes choices from (picked, else last selected): docs/re/systems/dialogue.md.
-    const auto cOption = [](const MenuTopicManager::Dialogue* apOption) {
-        return apOption ? std::format("{:X}{}", apOption->parentTopicInfo ? apOption->parentTopicInfo->formID : 0,
-                                      apOption->hasChoices && !apOption->notChoices ? " with choices" : "")
-                        : std::string("none");
-    };
-    spdlog::debug("Dialogue: the list build: picked {}, last selected {}", cOption(apThis->selectedResponseNode ? apThis->selectedResponseNode->data : nullptr),
-                  cOption(apThis->lastSelectedDialogue));
-    const std::vector<uint32_t> cCharacters = s_filters.Judged ? s_filters.Judged() : std::vector<uint32_t>{};
-    t_judgements.clear();
-    const uint64_t cResult = [&] {
-        const ScopedSet<const std::vector<uint32_t>*> cJudged(t_pJudged, cCharacters.empty() ? nullptr : &cCharacters);
-        return RealBuildList(apThis);
-    }();
-
-    std::map<uint32_t, std::vector<IDialogueBridge::Option>> judged;
-    const std::vector<EngineOption*> cListed = apThis->Options();
-    for (const uint32_t cCharacter : cCharacters)
+    static uint64_t Hook(MenuTopicManager* apThis)
     {
-        auto& list = judged[cCharacter];
-        std::vector<bool> used(t_judgements.size());
-        const auto cTake = [&](size_t aCall) {
-            const auto it = t_judgements[aCall].Lines.find(cCharacter);
-            if (used[aCall] || it == t_judgements[aCall].Lines.end())
-                return false;
-            used[aCall] = true;
-            list.push_back(it->second);
-            return true;
+        // What the build takes choices from (picked, else last selected): docs/re/systems/dialogue.md.
+        const auto cOption = [](const MenuTopicManager::Dialogue* apOption) {
+            return apOption ? std::format("{:X}{}", apOption->parentTopicInfo ? apOption->parentTopicInfo->formID : 0,
+                                          apOption->hasChoices && !apOption->notChoices ? " with choices" : "")
+                            : std::string("none");
         };
-        for (const EngineOption* pListed : cListed)
+        spdlog::debug("Dialogue: the list build: picked {}, last selected {}", cOption(apThis->selectedResponseNode ? apThis->selectedResponseNode->data : nullptr),
+                      cOption(apThis->lastSelectedDialogue));
+        const std::vector<uint32_t> cCharacters = s_filters.Judged ? s_filters.Judged() : std::vector<uint32_t>{};
+        t_judgements.clear();
+        const uint64_t cResult = [&] {
+            const ScopedSet<const std::vector<uint32_t>*> cJudged(t_pJudged, cCharacters.empty() ? nullptr : &cCharacters);
+            return Real(apThis);
+        }();
+
+        std::map<uint32_t, std::vector<IDialogueBridge::Option>> judged;
+        const std::vector<EngineOption*> cListed = apThis->Options();
+        for (const uint32_t cCharacter : cCharacters)
+        {
+            auto& list = judged[cCharacter];
+            std::vector<bool> used(t_judgements.size());
+            const auto cTake = [&](size_t aCall) {
+                const auto it = t_judgements[aCall].Lines.find(cCharacter);
+                if (used[aCall] || it == t_judgements[aCall].Lines.end())
+                    return false;
+                used[aCall] = true;
+                list.push_back(it->second);
+                return true;
+            };
+            for (const EngineOption* pListed : cListed)
+                for (size_t i = 0; i < t_judgements.size(); ++i)
+                    if (t_judgements[i].Topic == TopicOf(*pListed) && cTake(i))
+                        break;
             for (size_t i = 0; i < t_judgements.size(); ++i)
-                if (t_judgements[i].Topic == TopicOf(*pListed) && cTake(i))
-                    break;
-        for (size_t i = 0; i < t_judgements.size(); ++i)
-            cTake(i);
+                cTake(i);
+        }
+        t_judgements.clear();
+        std::scoped_lock lock(s_judgedLock);
+        s_judged = std::move(judged);
+        return cResult;
     }
-    t_judgements.clear();
-    std::scoped_lock lock(s_judgedLock);
-    s_judged = std::move(judged);
-    return cResult;
-}
+};
 
 // MenuTopicManager::AddTopic (35303): the speaker's line for the topic to this game's player (TESTopic 25544, at
 // +0x88), as an option in the list. In a build, the topic is judged for each other player's character too.
-Hooks::TrampolineOf<35303> RealAddTopic;
-EngineOption* HookAddTopic(MenuTopicManager* apThis, TESTopic* apTopic, void* apPrevious, bool aFront)
+struct AddTopic : Hooks::Detour<35303>
 {
-    EngineOption* pResult = RealAddTopic(apThis, apTopic, apPrevious, aFront);
-    TESObjectREFR* pSpeaker = t_pJudged && apTopic ? TESObjectREFR::GetByHandle(apThis->speaker) : nullptr;
-    if (!pSpeaker)
-        return pResult;
-    Judgement& judgement = t_judgements.emplace_back();
-    judgement.Topic = apTopic->formID;
-    for (const uint32_t cCharacter : *t_pJudged)
+    static EngineOption* Hook(MenuTopicManager* apThis, TESTopic* apTopic, void* apPrevious, bool aFront)
     {
-        auto* pCharacter = FormAs<TESObjectREFR>(cCharacter);
-        TESTopicInfo* pLine = nullptr;
-        if (pCharacter)
+        EngineOption* pResult = Real(apThis, apTopic, apPrevious, aFront);
+        TESObjectREFR* pSpeaker = t_pJudged && apTopic ? TESObjectREFR::GetByHandle(apThis->speaker) : nullptr;
+        if (!pSpeaker)
+            return pResult;
+        Judgement& judgement = t_judgements.emplace_back();
+        judgement.Topic = apTopic->formID;
+        for (const uint32_t cCharacter : *t_pJudged)
         {
-            const JudgedFor::Scope cJudged(pCharacter);
-            pLine = apTopic->LineFor(pSpeaker, pCharacter);
+            auto* pCharacter = FormAs<TESObjectREFR>(cCharacter);
+            TESTopicInfo* pLine = nullptr;
+            if (pCharacter)
+            {
+                const JudgedFor::Scope cJudged(pCharacter);
+                pLine = apTopic->LineFor(pSpeaker, pCharacter);
+            }
+            // Built as AddTopic builds it, for the text the menu would show (its tokens rendered); none without responses.
+            if (EngineOption* pBuilt = pLine ? apThis->BuildOption(apTopic, pLine) : nullptr)
+            {
+                const char* cpText = pBuilt->topicText.AsAscii();
+                judgement.Lines[cCharacter] = {apTopic->formID, pLine->formID, IdOf(pBuilt->parentQuest), cpText ? cpText : ""};
+                MenuTopicManager::Destroy(pBuilt);
+            }
         }
-        // Built as AddTopic builds it, for the text the menu would show (its tokens rendered); none without responses.
-        if (EngineOption* pBuilt = pLine ? apThis->BuildOption(apTopic, pLine) : nullptr)
-        {
-            const char* cpText = pBuilt->topicText.AsAscii();
-            judgement.Lines[cCharacter] = {apTopic->formID, pLine->formID, IdOf(pBuilt->parentQuest), cpText ? cpText : ""};
-            MenuTopicManager::Destroy(pBuilt);
-        }
+        return pResult;
     }
-    return pResult;
-}
+};
 
 // Asks the menu to show the list (52857), which the engine has just built (35287): after each line, and at the
 // start. The menu's fill then ends the conversation when nothing is left to say or a goodbye was said (51515).
-Hooks::TrampolineOf<52857> RealShowList;
-void HookShowList(bool aNewList)
+struct ShowList : Hooks::Detour<52857>
 {
-    MenuTopicManager* pManager = MenuTopicManager::Get();
-    const auto cList = s_filters.List ? s_filters.List() : std::nullopt;
-    s_lastShow = DialogueMenuPolicy::EngineShow::Shown;
-    if (cList && IsBartering())
-        return;
-    // Held: the party's list for the step is not here yet; the menu keeps what it shows, its own list never.
-    if (cList && cList->empty())
+    static void Hook(bool aNewList)
     {
-        if (pManager && !s_shownElsewhere.empty())
-            ReplaceOptions(*pManager, s_shownElsewhere);
-        spdlog::info("Dialogue: the engine's list (new {}): held for the party's", aNewList);
-        s_heldShow = aNewList;
-        s_lastShow = DialogueMenuPolicy::EngineShow::Held;
-        return;
+        MenuTopicManager* pManager = MenuTopicManager::Get();
+        const auto cList = s_filters.List ? s_filters.List() : std::nullopt;
+        s_lastShow = DialogueMenuPolicy::EngineShow::Shown;
+        if (cList && IsBartering())
+            return;
+        // Held: the party's list for the step is not here yet; the menu keeps what it shows, its own list never.
+        if (cList && cList->empty())
+        {
+            if (pManager && !s_shownElsewhere.empty())
+                ReplaceOptions(*pManager, s_shownElsewhere);
+            spdlog::info("Dialogue: the engine's list (new {}): held for the party's", aNewList);
+            s_heldShow = aNewList;
+            s_lastShow = DialogueMenuPolicy::EngineShow::Held;
+            return;
+        }
+        if (!cList)
+        {
+            s_shownElsewhere.clear();
+            s_shownRows.clear();
+        }
+        // The open menu shows these already: filled again, it would take no pick for 750 ms.
+        else if (pManager && !ReplaceOptions(*pManager, *cList))
+        {
+            spdlog::info("Dialogue: the engine's list (new {}): the menu shows the party's already", aNewList);
+            s_lastShow = DialogueMenuPolicy::EngineShow::AlreadyShown;
+            return;
+        }
+        spdlog::info("Dialogue: the engine's list (new {}): the menu shows {}", aNewList, cList ? "the party's" : "its own");
+        Real(aNewList);
+        if (pManager && s_hidden)
+            EndWhenDone(*pManager);
     }
-    if (!cList)
+
+    // Skyrim's own show of the list, past this hook: ours as given (DialogueBridge::ShowMenu, ShowList, RefillMenu).
+    static void Plain(bool aNewList)
     {
-        s_shownElsewhere.clear();
-        s_shownRows.clear();
+        Real(aNewList);
     }
-    // The open menu shows these already: filled again, it would take no pick for 750 ms.
-    else if (pManager && !ReplaceOptions(*pManager, *cList))
-    {
-        spdlog::info("Dialogue: the engine's list (new {}): the menu shows the party's already", aNewList);
-        s_lastShow = DialogueMenuPolicy::EngineShow::AlreadyShown;
-        return;
-    }
-    spdlog::info("Dialogue: the engine's list (new {}): the menu shows {}", aNewList, cList ? "the party's" : "its own");
-    RealShowList(aNewList);
-    if (pManager && s_hidden)
-        EndWhenDone(*pManager);
-}
+};
 
 // Voice ready (52858): queues the SWF's NotifyVoiceReady, which takes no pick for 750 ms (StartProgressTimer).
 using TVoiceReady = void();
-Hooks::TrampolineOf<52858> RealVoiceReady;
-void VoiceReady()
+struct VoiceReady : Hooks::Detour<52858>
 {
-    s_pickedSinceVoiceReady = false;
-    RealVoiceReady();
-}
+    static void Hook()
+    {
+        s_pickedSinceVoiceReady = false;
+        Real();
+    }
+};
 
 // Advance (35285) and SkipLine (35290) call voice ready right after their show (52857): dropped when that show showed
 // nothing new and the SWF's lock needs none. Each site keeps the target it had (another plugin's hook, perhaps).
@@ -432,49 +485,51 @@ void RefillMenu(bool aChoices) noexcept
     if (!IsMenuShown())
         return;
     spdlog::info("Dialogue: the menu refills with the party's list (no pick for 750 ms)");
-    RealShowList(aChoices);
-    VoiceReady();
+    ::ShowList::Plain(aChoices);
+    ::VoiceReady::Hook();
 }
 
 // MenuTopicManager's menu close sink (35272): the dialogue menu closing ends the conversation (shutMenu).
-Hooks::TrampolineOf<35272> RealMenuOpenClose;
-uint32_t HookMenuOpenClose(MenuTopicManager* apThis, const MenuOpenCloseEvent* apEvent, void* apSource)
+struct MenuOpenClose : Hooks::Detour<35272>
 {
-    const char* cpMenu = apEvent ? apEvent->menuName.AsAscii() : nullptr;
-    const bool cDialogueClosing = cpMenu && !apEvent->opening && std::strcmp(cpMenu, kDialogueMenu) == 0;
-    if (s_keepConversation && cDialogueClosing)
+    static uint32_t Hook(MenuTopicManager* apThis, const MenuOpenCloseEvent* apEvent, void* apSource)
     {
-        spdlog::debug("Dialogue: the menu closes, the conversation stays on");
-        s_hidden = true;
-        apThis->closeInProgress = false;
-        return 0;
+        const char* cpMenu = apEvent ? apEvent->menuName.AsAscii() : nullptr;
+        const bool cDialogueClosing = cpMenu && !apEvent->opening && std::strcmp(cpMenu, kDialogueMenu) == 0;
+        if (s_keepConversation && cDialogueClosing)
+        {
+            spdlog::debug("Dialogue: the menu closes, the conversation stays on");
+            s_hidden = true;
+            apThis->closeInProgress = false;
+            return 0;
+        }
+        return Real(apThis, apEvent, apSource);
     }
-    return RealMenuOpenClose(apThis, apEvent, apSource);
-}
+};
 
 Hooks::Initializer s_dialogueHooks(
     []
     {
         const HookGate cGate(__FILE__);
-        HOOK_ID(37200, RealSetDialogueWithPlayer, HookSetDialogueWithPlayer);
-        HOOK_ID(25616, RealBeginTopicInfo, HookBeginTopicInfo);
-        HOOK_ID(39465, RealSetDialogueHeadtrack, HookSetDialogueHeadtrack);
-        HOOK_ID(38011, RealShouldRotateToTrack, HookShouldRotateToTrack);
-        HOOK_ID(24715, RealNpcActivate, HookNpcActivate);
-        HOOK_ID(37469, RealCanTalkToPlayer, HookCanTalkToPlayer);
-        HOOK_ID(51509, RealTopicClicked, HookTopicClicked);
-        HOOK_ID(51508, RealSkipText, HookSkipText);
-        HOOK_ID(52853, RealShowMenu, HookShowMenu);
-        HOOK_ID(40496, RealTurnToSpeaker, HookTurnToSpeaker);
-        HOOK_ID(52857, RealShowList, HookShowList);
+        Hooks::Install<SetDialogueWithPlayer>();
+        Hooks::Install<BeginTopicInfo>();
+        Hooks::Install<SetDialogueHeadtrack>();
+        Hooks::Install<ShouldRotateToTrack>();
+        Hooks::Install<NpcActivate>();
+        Hooks::Install<CanTalkToPlayer>();
+        Hooks::Install<TopicClicked>();
+        Hooks::Install<SkipText>();
+        Hooks::Install<ShowMenu>();
+        Hooks::Install<TurnToSpeaker>();
+        Hooks::Install<ShowList>();
         // The sites first: their call still goes to 52858's entry, which the hook then takes.
         const uintptr_t cVoiceReady = reinterpret_cast<uintptr_t>(VersionDbPtr<uint8_t>(52858).Get());
         SwapVoiceReadyAfterShow<0>(cVoiceReady);
         SwapVoiceReadyAfterShow<1>(cVoiceReady);
-        HOOK_ID(52858, RealVoiceReady, VoiceReady);
-        HOOK_ID(35287, RealBuildList, HookBuildList);
-        HOOK_ID(35303, RealAddTopic, HookAddTopic);
-        HOOK_ID(35272, RealMenuOpenClose, HookMenuOpenClose);
+        Hooks::Install<VoiceReady>();
+        Hooks::Install<BuildList>();
+        Hooks::Install<AddTopic>();
+        Hooks::Install<MenuOpenClose>();
     });
 
 // The dialogue menu's SWF while it is open (docs/re/systems/dialogue.md, "The highlight").
@@ -617,7 +672,7 @@ bool DialogueBridge::Start(uint32_t aActorFormId, bool aShowMenu, uint32_t aGree
     s_startingHidden = !aShowMenu;
     // Arrest greetings depend on alarm AI that copies do not run (37200).
     // An explicit host-selected INFO takes the native force-greet path without reselecting it.
-    const bool cStarted = RealSetDialogueWithPlayer(pActor, true, aGreeting != 0, FormAs<TESTopicInfo>(aGreeting));
+    const bool cStarted = ::SetDialogueWithPlayer::Plain(pActor, true, aGreeting != 0, FormAs<TESTopicInfo>(aGreeting));
     s_startingHidden = false;
     s_hidden = cStarted && !aShowMenu;
     return cStarted;
@@ -631,9 +686,9 @@ bool DialogueBridge::ShowMenu() noexcept
     s_hidden = false;
     // The name StartDialogue gives the menu.
     TESObjectREFR* pSpeaker = TESObjectREFR::GetByHandle(pManager->speaker);
-    RealShowMenu(pSpeaker ? pSpeaker->GetDisplayFullName() : "");
-    RealShowList(true);
-    RealTurnToSpeaker(PlayerCharacter::Get());
+    ::ShowMenu::Plain(pSpeaker ? pSpeaker->GetDisplayFullName() : "");
+    ::ShowList::Plain(true);
+    ::TurnToSpeaker::Plain(PlayerCharacter::Get());
     return true;
 }
 
@@ -665,7 +720,7 @@ void DialogueBridge::FaceTalker() noexcept
     const MenuTopicManager* cpManager = Conversation();
     const Actor* pSpeaker = cpManager ? Cast<Actor>(TESObjectREFR::GetByHandle(cpManager->speaker)) : nullptr;
     if (pSpeaker && pSpeaker->currentProcess)
-        HookSetDialogueHeadtrack(pSpeaker->currentProcess, PlayerCharacter::Get());
+        ::SetDialogueHeadtrack::Hook(pSpeaker->currentProcess, PlayerCharacter::Get());
 }
 
 bool DialogueBridge::ClearOrphaned() noexcept
@@ -715,8 +770,8 @@ bool DialogueBridge::ShowList(const std::vector<Option>& acOptions, bool aChoice
     if (const int8_t cHeld = s_heldShow.exchange(-1); cHeld >= 0 && !aResuming)
     {
         spdlog::info("Dialogue: the party's list, in the show the engine was held from (no pick for 750 ms)");
-        RealShowList(cHeld != 0);
-        VoiceReady();
+        ::ShowList::Plain(cHeld != 0);
+        ::VoiceReady::Hook();
     }
     else if (DialogueMenuPolicy::NeedsRefill(cReplaced, cListShown, aResuming))
         RefillMenu(aChoices);
