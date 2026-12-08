@@ -101,7 +101,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 34518 | `0x5d1760` | `MagicTarget::HasMagicEffectWithKeyword` | IDA CL PL meh | hook → `HookHasMagicEffectWithKeyword` | `RealHasMagicEffectWithKeyword` | [MagicTarget.cpp:235](../../Code/engine/Magic/MagicTarget.cpp#L235) |  |
 | 34526 | `0x5d1da0` | `?` | PL | hook → `HookAddTarget` | `RealAddTarget` | [MagicTarget.cpp:233](../../Code/engine/Magic/MagicTarget.cpp#L233) | **undocumented** |
 | 34993 | `0x5e3a50` | `SummonCreatureEffect::CreateSummon` | IDA meh | hook → `HookCreateSummon` | `RealCreateSummon` | [SummonCreatureEffect.cpp:23](../../Code/engine/Effects/SummonCreatureEffect.cpp#L23) |  |
-| 35086 | `0x5e7630` | `ValueModifierEffect::Func32_35086` | meh | hook → `HookApplyActorEffect` | `RealApplyActorEffect` | [Combat.cpp:121](../../Code/engine/ActorHooks/Combat.cpp#L121) |  |
+| 35086 | `0x5e7630` | `ValueModifierEffect::Func32_35086` | meh | hook → `HookApplyActorEffect` | `RealApplyActorEffect` | [Combat.cpp:132](../../Code/engine/ActorHooks/Combat.cpp#L132) |  |
 | 35272 | `0x5ee850` | `MenuTopicManager::Handle` | meh | hook → `HookMenuOpenClose` | `RealMenuOpenClose` | [DialogueBridge.cpp:492](../../Code/engine/Bridges/DialogueBridge.cpp#L492) |  |
 | 35287 | `0x5f04b0` | `MenuTopicManager::BuildList` | IDA meh | hook → `HookBuildList` | `RealBuildList` | [DialogueBridge.cpp:490](../../Code/engine/Bridges/DialogueBridge.cpp#L490) |  |
 | 35303 | `0x5f1560` | `?` | - | hook → `HookAddTopic` | `RealAddTopic` | [DialogueBridge.cpp:491](../../Code/engine/Bridges/DialogueBridge.cpp#L491) | **undocumented** |
@@ -124,7 +124,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 37320 | `0x677c90` | `Actor::DropHeldItemsOnDeath` | IDA | hook → `HookDropHeldItemsOnDeath` | `RealDropHeldItemsOnDeath` | [Item.cpp:252](../../Code/engine/ActorHooks/Item.cpp#L252) |  |
 | 37321 | `0x678560` | `Actor::Resurrect` | IDA meh | hook → `HookResurrect` | `RealResurrect` | [ActorValueEvents.cpp:82](../../Code/engine/ActorValueEvents.cpp#L82) |  |
 | 37322 | `0x678950` | `Actor::ResetInventory` | meh | hook → `HookResetInventory` | `RealResetInventory` | [Item.cpp:244](../../Code/engine/ActorHooks/Item.cpp#L244) |  |
-| 37335 | `0x6797c0` | `Actor::DoDamage` | IDA CL meh | hook → `HookDamageActor` | `RealDamageActor` | [Combat.cpp:119](../../Code/engine/ActorHooks/Combat.cpp#L119) |  |
+| 37335 | `0x6797c0` | `Actor::DoDamage` | IDA CL meh | hook → `HookDamageActor` | `RealDamageActor` | [Combat.cpp:130](../../Code/engine/ActorHooks/Combat.cpp#L130) |  |
 | 37347 | `0x679d50` | `Character::UpdateAI` | IDA PL meh | hook → `HookUpdateAI` | `RealUpdateAI` | [Movement.cpp:215](../../Code/engine/ActorHooks/Movement.cpp#L215) |  |
 | 37356 | `0x67c380` | `Actor::ApplyMovement` | IDA meh | hook → `HookApplyMovement` | `RealApplyMovement` | [Movement.cpp:214](../../Code/engine/ActorHooks/Movement.cpp#L214) |  |
 | 37379 | `0x67ea20` | `Actor::GetCrimeGoldValue` | meh | hook → `HookCrimeGold` | `RealCrimeGold` | [CrimeBridge.cpp:626](../../Code/engine/Bridges/CrimeBridge.cpp#L626) |  |
@@ -146,7 +146,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 37537 | `0x68c9d0` | `Actor::IsHostileToActor` | CL SKSE meh | hook → `HookIsHostileToActor` | `RealIsHostileToActor` | [PartyAggro.cpp:278](../../Code/engine/Combat/PartyAggro.cpp#L278) |  |
 | 37541 | `0x68cc00` | `Actor::UpdateInDialogue` | IDA meh | hook → `HookUpdateInDialogue` | `RealUpdateInDialogue` | [Speech.cpp:74](../../Code/engine/ActorHooks/Speech.cpp#L74) |  |
 | 37542 | `0x68d490` | `Actor::SpeakSound` | IDA PL meh | hook → `HookSpeakSoundFunction` | `RealSpeakSoundFunction` | [Speech.cpp:73](../../Code/engine/ActorHooks/Speech.cpp#L73) |  |
-| 37570 | `0x691590` | `Actor::PutCreatedPackage` | meh | hook → `HookPutCreatedPackage` | `RealPutCreatedPackage` | [References.cpp:190](../../Code/engine/References.cpp#L190) |  |
+| 37570 | `0x691590` | `Actor::PutCreatedPackage` | meh | hook → `HookPutCreatedPackage` | `RealPutCreatedPackage` | [References.cpp:181](../../Code/engine/References.cpp#L181) |  |
 | 37615 | `0x6939e0` | `Actor::SetCriticalStage` | meh | hook → `HookSetCriticalStage` | `RealSetCriticalStage` | [CriticalStage.cpp:97](../../Code/engine/CriticalStage.cpp#L97) |  |
 | 37666 | `0x69ca50` | `Actor::GetFactionReaction` | CL meh | hook → `HookGetFactionReaction` | `RealGetFactionReaction` | [PartyAggro.cpp:279](../../Code/engine/Combat/PartyAggro.cpp#L279) |  |
 | 37667 | `0x69cad0` | `Actor__ComputeReaction` | IDA meh | hook → `HookCrimeReaction` | `RealCrimeReaction` | [CrimeBridge.cpp:693](../../Code/engine/Bridges/CrimeBridge.cpp#L693) |  |
@@ -155,7 +155,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 37679 | `0x69d730` | `Character__ReportCrimeAddBounty` | IDA meh | hook → `HookReportCrime` | `RealReportCrime` | [CrimeBridge.cpp:638](../../Code/engine/Bridges/CrimeBridge.cpp#L638) |  |
 | 37686 | `0x69de30` | `Actor::AddToFaction` | CL meh | hook → `HookAddToFaction` | `RealAddToFaction` | [FactionEvents.cpp:76](../../Code/engine/FactionEvents.cpp#L76) |  |
 | 37688 | `0x69df90` | `Actor::RemoveFromFaction` | CL meh | hook → `HookRemoveFromFaction` | `RealRemoveFromFaction` | [FactionEvents.cpp:77](../../Code/engine/FactionEvents.cpp#L77) |  |
-| 37710 | `0x69fc00` | `Character::sub_37710` | meh | hook → `HookStagger` | `RealStagger` | [MeleeStagger.cpp:40](../../Code/engine/Combat/MeleeStagger.cpp#L40) |  |
+| 37710 | `0x69fc00` | `Character::sub_37710` | meh | hook → `HookStagger` | `RealStagger` | [MeleeStagger.cpp:41](../../Code/engine/Combat/MeleeStagger.cpp#L41) |  |
 | 37711 | `0x69fe50` | `Actor__SetActionValue` | IDA meh | hook → `HookSetActionValue` | `RealSetActionValue` | [Detection.cpp:63](../../Code/engine/ActorHooks/Detection.cpp#L63) |  |
 | 37717 | `0x6a01c0` | `?` | - | hook → `HookTeammate` | `RealTeammate` | [FollowerTargets.cpp:131](../../Code/engine/AI/FollowerTargets.cpp#L131) | **undocumented** |
 | 37757 | `0x6a22d0` | `Actor__FindKnowledgeState` | IDA meh | hook → `HookFindKnowledgeState` | `RealFindKnowledgeState` | [CrimeBridge.cpp:641](../../Code/engine/Bridges/CrimeBridge.cpp#L641) |  |
@@ -166,17 +166,17 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 37996 | `0x6b1ab0` | `BSTEventSink_BSTransformDeltaEvent_::Handle` | IDA meh | hook → `HookTransformDelta` | `RealTransformDelta` | [Movement.cpp:221](../../Code/engine/ActorHooks/Movement.cpp#L221) |  |
 | 38009 | `0x6b3f20` | `Actor::ProcessTracking` | IDA meh | hook → `HookProcessTracking` | `RealProcessTracking` | [AiStateEvents.cpp:226](../../Code/engine/AiStateEvents.cpp#L226) |  |
 | 38011 | `0x6b4a30` | `Character::ShouldRotateToTrack` | IDA meh | hook → `HookShouldRotateToTrack` | `RealShouldRotateToTrack` | [DialogueBridge.cpp:477](../../Code/engine/Bridges/DialogueBridge.cpp#L477) |  |
-| 38185 | `0x6bb800` | `Actor::TakeImpactFromBody` | IDA | hook → `HookImpactFromBody` | `RealImpactFromBody` | [WorldHits.cpp:50](../../Code/engine/Combat/WorldHits.cpp#L50) |  |
-| 38459 | `0x6c48b0` | `Actor::RegenerateActorValue` | IDA | hook → `HookRegenerateActorValue` | `RealRegenerateActorValue` | [Combat.cpp:122](../../Code/engine/ActorHooks/Combat.cpp#L122) |  |
+| 38185 | `0x6bb800` | `Actor::TakeImpactFromBody` | IDA | hook → `HookImpactFromBody` | `RealImpactFromBody` | [WorldHits.cpp:52](../../Code/engine/Combat/WorldHits.cpp#L52) |  |
+| 38459 | `0x6c48b0` | `Actor::RegenerateActorValue` | IDA | hook → `HookRegenerateActorValue` | `RealRegenerateActorValue` | [Combat.cpp:133](../../Code/engine/ActorHooks/Combat.cpp#L133) |  |
 | 38465 | `0x6c5030` | `ActorValueOwner::SetBaseActorValue` | meh | hook → `HookSetBase` | `RealSetBase` | [FollowerTargets.cpp:132](../../Code/engine/AI/FollowerTargets.cpp#L132) |  |
 | 38470 | `0x6c54c0` | `Actor::SendActorValueUpdate` | meh | hook → `HookUpdate` | `RealUpdate` | [ActorValueEvents.cpp:81](../../Code/engine/ActorValueEvents.cpp#L81) |  |
 | 38505 | `0x6c6f50` | `?` | - | hook → `HookSoulSink` | `RealSoulSink` | [DragonSouls.cpp:28](../../Code/engine/DragonSouls.cpp#L28) | **undocumented** |
 | 38561 | `0x6c93b0` | `Actor::StartCombat` | IDA CL meh | hook → `HookStartCombat` | `RealStartCombat` | [CopyAiState.cpp:82](../../Code/engine/CopyAiState.cpp#L82) |  |
 | 38565 | `0x6c98f0` | `Actor::UpdateCombat` | IDA meh | hook → `HookUpdateCombat` | `RealUpdateCombat` | [CopyCombatGroups.cpp:299](../../Code/engine/Combat/CopyCombatGroups.cpp#L299) |  |
 | 38566 | `0x6c9b20` | `Actor::StopCombat` | meh | hook → `HookStopCombat` | `RealStopCombat` | [CopyCombatGroups.cpp:296](../../Code/engine/Combat/CopyCombatGroups.cpp#L296) |  |
-| 38586 | `0x6ca640` | `TESObjectREFR__ProcessHit` | IDA PL meh | hook → `HookProcessHit` | `RealProcessHit` | [WorldHits.cpp:49](../../Code/engine/Combat/WorldHits.cpp#L49) |  |
+| 38586 | `0x6ca640` | `TESObjectREFR__ProcessHit` | IDA PL meh | hook → `HookProcessHit` | `RealProcessHit` | [WorldHits.cpp:51](../../Code/engine/Combat/WorldHits.cpp#L51) |  |
 | 38606 | `0x6cc3d0` | `Actor::HandleHealthDamage` | IDA meh | hook → `HandleDamage` | `RealHandleDamage` | [PartyAggro.cpp:198](../../Code/engine/Combat/PartyAggro.cpp#L198) |  |
-| 38627 | `0x6cd2f0` | `DealDamage` | IDA PL meh | hook → `HookDealDamage` | `RealDealDamage` | [Combat.cpp:120](../../Code/engine/ActorHooks/Combat.cpp#L120) |  |
+| 38627 | `0x6cd2f0` | `DealDamage` | IDA PL meh | hook → `HookDealDamage` | `RealDealDamage` | [Combat.cpp:131](../../Code/engine/ActorHooks/Combat.cpp#L131) |  |
 | 38628 | `0x6cd850` | `Actor::CalculateCurrentHitTargetForWeaponSwing` | IDA PL meh | hook → `HookWeaponSwing` | `RealWeaponSwing` | [PlayerHands.cpp:155](../../Code/engine/PlayerHands.cpp#L155) |  |
 | 38717 | `0x6d3f70` | `Actor::RemoveSpell` | CL meh | hook → `HookRemoveSpell` | `RealRemoveSpell` | [Actor.cpp:1375](../../Code/engine/Actor.cpp#L1375) |  |
 | 38820 | `0x6d98f0` | `Character::FinishReanimate` | IDA meh | hook → `HookFinishReanimate` | `RealFinishReanimate` | [ActorValueEvents.cpp:83](../../Code/engine/ActorValueEvents.cpp#L83) |  |
@@ -188,8 +188,8 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 38934 | `0x6df300` | `?` | - | hook → `UnEquipHook` | `RealUnEquip` | [EquipManager.cpp:402](../../Code/engine/EquipManager.cpp#L402) | **undocumented** |
 | 38935 | `0x6df550` | `?` | - | hook → `UnEquipShoutHook` | `RealUnEquipShout` | [EquipManager.cpp:406](../../Code/engine/EquipManager.cpp#L406) | **undocumented** |
 | 38949 | `0x6dfbc0` | `?` | - | hook → `HookPerformAction` | `RealPerformAction` | [Animation.cpp:282](../../Code/engine/Animation.cpp#L282) | **undocumented** |
-| 38959 | `0x6e0420` | `?` | - | hook → `HookInitFromPackage` | `RealInitFromPackage` | [References.cpp:186](../../Code/engine/References.cpp#L186) | **undocumented** |
-| 39114 | `0x6e8240` | `?` | - | hook → `HookCheckForNewPackage` | `RealCheckForNewPackage` | [References.cpp:187](../../Code/engine/References.cpp#L187) | **undocumented** |
+| 38959 | `0x6e0420` | `?` | - | hook → `HookInitFromPackage` | `RealInitFromPackage` | [References.cpp:177](../../Code/engine/References.cpp#L177) | **undocumented** |
+| 39114 | `0x6e8240` | `?` | - | hook → `HookCheckForNewPackage` | `RealCheckForNewPackage` | [References.cpp:178](../../Code/engine/References.cpp#L178) | **undocumented** |
 | 39465 | `0x6fe710` | `ActorProcess::SetDialogueHeadtrackSlot` | IDA meh | hook → `HookSetDialogueHeadtrack` | `RealSetDialogueHeadtrack` | [DialogueBridge.cpp:476](../../Code/engine/Bridges/DialogueBridge.cpp#L476) |  |
 | 39515 | `0x6ff550` | `?` | - | hook → `HookProcessKnowledge` | `RealProcessKnowledge` | [CrimeBridge.cpp:631](../../Code/engine/Bridges/CrimeBridge.cpp#L631) | **undocumented** |
 | 39557 | `0x701320` | `AIProcess__SetPendingCrime` | IDA | hook → `HookSetPendingCrime` | `RealSetPendingCrime` | [CrimeBridge.cpp:639](../../Code/engine/Bridges/CrimeBridge.cpp#L639) |  |
@@ -405,9 +405,9 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 25052 | `0x3d4fa0` | `TESQuest::ForceRefIntoAlias` | CL SKSE meh | hook → `HookForceRef` | `RealForceRef` | [QuestEvents.cpp:135](../../Code/engine/QuestEvents.cpp#L135) |  |
 | 25053 | `0x3d5280` | `TESQuest::ClearLocationAlias` | IDA meh | hook → `HookClearLocation` | `RealClearLocation` | [QuestEvents.cpp:136](../../Code/engine/QuestEvents.cpp#L136) |  |
 | 25054 | `0x3d5460` | `TESQuest::ForceLocationIntoAlias` | IDA meh | hook → `HookForceLocation` | `RealForceLocation` | [QuestEvents.cpp:137](../../Code/engine/QuestEvents.cpp#L137) |  |
-| 26503 | `0x421cc0` | `GetDifficultyMultiplier` | meh | call | `s_getDifficultyMultiplier` | [References.cpp:49](../../Code/engine/References.cpp#L49) |  |
-| 29496 | `0x496a80` | `TESPackage::CreatePackage` | CL | call | `s_createPackage` | [References.cpp:169](../../Code/engine/References.cpp#L169) |  |
-| 29582 | `0x49c530` | `TESPackage::FillProcedureType` | IDA meh | call | `s_fillProcedureType` | [References.cpp:170](../../Code/engine/References.cpp#L170) |  |
+| 26503 | `0x421cc0` | `GetDifficultyMultiplier` | meh | call | `s_getDifficultyMultiplier` | [References.cpp:51](../../Code/engine/References.cpp#L51) |  |
+| 29496 | `0x496a80` | `TESPackage::CreatePackage` | CL | call | `s_createPackage` | [References.cpp:160](../../Code/engine/References.cpp#L160) |  |
+| 29582 | `0x49c530` | `TESPackage::FillProcedureType` | IDA meh | call | `s_fillProcedureType` | [References.cpp:161](../../Code/engine/References.cpp#L161) |  |
 | 32808 | `0x5503f0` | `BGSSynchronizedAnimationManager::IsInInstance` | IDA | call | `s_isInInstance` | [Actor.cpp:1144](../../Code/engine/Actor.cpp#L1144) |  |
 | 32809 | `0x5504b0` | `BGSSynchronizedAnimationManager::EndPairsOf` | IDA | call | `s_endPairsOf` | [Actor.cpp:1135](../../Code/engine/Actor.cpp#L1135) |  |
 | 33235 | `0x5614a0` | `CombatController::SetTarget` | IDA | hook → `HookSetCombatTarget` | `RealSetCombatTarget` | [AiStateEvents.cpp:221](../../Code/engine/AiStateEvents.cpp#L221) |  |
@@ -454,15 +454,15 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 37380 | `0x67ea40` | `Actor::GetCrimeFaction` | IDA meh | call | `s_getCrimeFaction` | [Actor.cpp:1017](../../Code/engine/Actor.cpp#L1017) |  |
 | 37381 | `0x67eab0` | `Character::SetCrimeFaction` | meh | hook → `HookSetCrimeFaction` | `RealSetCrimeFaction` | [FactionEvents.cpp:79](../../Code/engine/FactionEvents.cpp#L79) |  |
 | 37399 | `0x67f680` | `Actor::GetCurrentPackage` | IDA meh | hook → `HookGetCurrentPackage` | `RealGetCurrentPackage` | [CopyAiState.cpp:81](../../Code/engine/CopyAiState.cpp#L81) |  |
-| 37399 | `0x67f680` | `Actor::GetCurrentPackage` | IDA meh | call | `s_getCurrentPackage` | [References.cpp:135](../../Code/engine/References.cpp#L135) |  |
+| 37399 | `0x67f680` | `Actor::GetCurrentPackage` | IDA meh | call | `s_getCurrentPackage` | [References.cpp:126](../../Code/engine/References.cpp#L126) |  |
 | 37401 | `0x67f7b0` | `Actor::EvaluatePackage` | CL SKSE meh | call | `s_evaluate` | [Actor.cpp:946](../../Code/engine/Actor.cpp#L946) |  |
-| 37402 | `0x67fc60` | `Actor::InitiateDoNothingPackage` | CL | call | `s_initiateDoNothingPackage` | [References.cpp:161](../../Code/engine/References.cpp#L161) |  |
-| 37474 | `0x687080` | `Actor::EndInterruptPackage` | IDA CL meh | call | `s_endInterruptPackage` | [References.cpp:154](../../Code/engine/References.cpp#L154) |  |
+| 37402 | `0x67fc60` | `Actor::InitiateDoNothingPackage` | CL | call | `s_initiateDoNothingPackage` | [References.cpp:152](../../Code/engine/References.cpp#L152) |  |
+| 37474 | `0x687080` | `Actor::EndInterruptPackage` | IDA CL meh | call | `s_endInterruptPackage` | [References.cpp:145](../../Code/engine/References.cpp#L145) |  |
 | 37490 | `0x687c00` | `Actor::SetReanimated` | IDA meh | call | `s_setReanimated` | [Actor.cpp:1300](../../Code/engine/Actor.cpp#L1300) |  |
 | 37491 | `0x687c20` | `Actor::IsInRagdollState` | CL meh | call | `s_isInRagdollState` | [Actor.cpp:1005](../../Code/engine/Actor.cpp#L1005) |  |
 | 37527 | `0x68be50` | `Actor::GetGoldAmount` | meh | call | `s_getGoldAmount` | [Actor.cpp:730](../../Code/engine/Actor.cpp#L730) |  |
 | 37537 | `0x68c9d0` | `Actor::IsHostileToActor` | CL SKSE meh | call | `s_isHostileToActor` | [Actor.cpp:1029](../../Code/engine/Actor.cpp#L1029) |  |
-| 37570 | `0x691590` | `Actor::PutCreatedPackage` | meh | hook → `HookPutCreatedPackage` | `RealPutCreatedPackage` | [References.cpp:190](../../Code/engine/References.cpp#L190) |  |
+| 37570 | `0x691590` | `Actor::PutCreatedPackage` | meh | hook → `HookPutCreatedPackage` | `RealPutCreatedPackage` | [References.cpp:181](../../Code/engine/References.cpp#L181) |  |
 | 37615 | `0x6939e0` | `Actor::SetCriticalStage` | meh | hook → `HookSetCriticalStage` | `RealSetCriticalStage` | [CriticalStage.cpp:97](../../Code/engine/CriticalStage.cpp#L97) |  |
 | 37666 | `0x69ca50` | `Actor::GetFactionReaction` | CL meh | call | `s_getFactionReaction` | [Actor.cpp:1023](../../Code/engine/Actor.cpp#L1023) |  |
 | 37677 | `0x69d450` | `Actor::SetFactionRank` | IDA meh | call | `s_setFactionRankInternal` | [Actor.cpp:817](../../Code/engine/Actor.cpp#L817) |  |
@@ -521,10 +521,10 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 38949 | `0x6dfbc0` | `?` | - | call | `s_performAction` | [Actor.cpp:1245](../../Code/engine/Actor.cpp#L1245) | **undocumented** |
 | 38949 | `0x6dfbc0` | `?` | - | hook → `HookPerformAction` | `RealPerformAction` | [Animation.cpp:282](../../Code/engine/Animation.cpp#L282) | **undocumented** |
 | 38953 | `0x6dff90` | `?` | - | call | `PerformComplexAction` | [Animation.cpp:215](../../Code/engine/Animation.cpp#L215) | **undocumented** |
-| 38959 | `0x6e0420` | `?` | - | call | `s_initFromPackage` | [References.cpp:142](../../Code/engine/References.cpp#L142) | **undocumented** |
-| 38959 | `0x6e0420` | `?` | - | hook → `HookInitFromPackage` | `RealInitFromPackage` | [References.cpp:186](../../Code/engine/References.cpp#L186) | **undocumented** |
+| 38959 | `0x6e0420` | `?` | - | call | `s_initFromPackage` | [References.cpp:133](../../Code/engine/References.cpp#L133) | **undocumented** |
+| 38959 | `0x6e0420` | `?` | - | hook → `HookInitFromPackage` | `RealInitFromPackage` | [References.cpp:177](../../Code/engine/References.cpp#L177) | **undocumented** |
 | 39033 | `0x6e49e0` | `TaskQueueInterface::ShouldUseTaskQueue` | CL meh | call | `s_shouldUseTaskQueue` | [CriticalStage.cpp:44](../../Code/engine/CriticalStage.cpp#L44) |  |
-| 39114 | `0x6e8240` | `?` | - | hook → `HookCheckForNewPackage` | `RealCheckForNewPackage` | [References.cpp:187](../../Code/engine/References.cpp#L187) | **undocumented** |
+| 39114 | `0x6e8240` | `?` | - | hook → `HookCheckForNewPackage` | `RealCheckForNewPackage` | [References.cpp:178](../../Code/engine/References.cpp#L178) | **undocumented** |
 | 39258 | `0x6f1190` | `?` | IDA | call | `CancelLoad` | [ActionClips.cpp:137](../../Code/engine/ActionClips.cpp#L137) |  |
 | 39731 | `0x71cb30` | `coop_AssignMiddleCallback` | IDA | call | `AssignCallback` | [ActionClips.cpp:45](../../Code/engine/ActionClips.cpp#L45) |  |
 | 39731 | `0x71cb30` | `coop_AssignMiddleCallback` | IDA | call | `AssignMiddleCallback` | [ActionClips.cpp:139](../../Code/engine/ActionClips.cpp#L139) |  |
@@ -719,13 +719,13 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 19790 | `0x2f0ef0` | `TESObjectREFR::SetPosition` | CL meh | hook → `HookSetPosition` | `RealSetPosition` | [Movement.cpp:220](../../Code/engine/ActorHooks/Movement.cpp#L220) |  |
 | 24716 | `0x3c1000` | `TESNPC::GetActivateText` | IDA meh | hook → `HookGetActivateText` | `RealGetActivateText` | [Mount.cpp:124](../../Code/engine/ActorHooks/Mount.cpp#L124) |  |
 | 26020 | `0x4058f0` | `NiAVObject::GetTotalMass` | IDA meh | hook → `HookGetTotalMass` | `RealGetTotalMass` | [Item.cpp:253](../../Code/engine/ActorHooks/Item.cpp#L253) |  |
-| 35086 | `0x5e7630` | `ValueModifierEffect::Func32_35086` | meh | hook → `HookApplyActorEffect` | `RealApplyActorEffect` | [Combat.cpp:121](../../Code/engine/ActorHooks/Combat.cpp#L121) |  |
+| 35086 | `0x5e7630` | `ValueModifierEffect::Func32_35086` | meh | hook → `HookApplyActorEffect` | `RealApplyActorEffect` | [Combat.cpp:132](../../Code/engine/ActorHooks/Combat.cpp#L132) |  |
 | 37198 | `0x672b90` | `Actor::AddDeathItems` | CL meh | hook → `HookAddDeathItems` | `RealAddDeathItems` | [Item.cpp:250](../../Code/engine/ActorHooks/Item.cpp#L250) |  |
 | 37227 | `0x673f30` | `Character::CalculateEssentialProtected` | IDA meh | call | `s_calculateEssentialProtected` | [Movement.cpp:208](../../Code/engine/ActorHooks/Movement.cpp#L208) |  |
 | 37313 | `0x677370` | `Actor::WarpTo_37313` | IDA meh | hook → `HookForceState` | `RealForceState` | [Movement.cpp:222](../../Code/engine/ActorHooks/Movement.cpp#L222) |  |
 | 37320 | `0x677c90` | `Actor::DropHeldItemsOnDeath` | IDA | hook → `HookDropHeldItemsOnDeath` | `RealDropHeldItemsOnDeath` | [Item.cpp:252](../../Code/engine/ActorHooks/Item.cpp#L252) |  |
 | 37322 | `0x678950` | `Actor::ResetInventory` | meh | hook → `HookResetInventory` | `RealResetInventory` | [Item.cpp:244](../../Code/engine/ActorHooks/Item.cpp#L244) |  |
-| 37335 | `0x6797c0` | `Actor::DoDamage` | IDA CL meh | hook → `HookDamageActor` | `RealDamageActor` | [Combat.cpp:119](../../Code/engine/ActorHooks/Combat.cpp#L119) |  |
+| 37335 | `0x6797c0` | `Actor::DoDamage` | IDA CL meh | hook → `HookDamageActor` | `RealDamageActor` | [Combat.cpp:130](../../Code/engine/ActorHooks/Combat.cpp#L130) |  |
 | 37347 | `0x679d50` | `Character::UpdateAI` | IDA PL meh | hook → `HookUpdateAI` | `RealUpdateAI` | [Movement.cpp:215](../../Code/engine/ActorHooks/Movement.cpp#L215) |  |
 | 37352 | `0x67bf60` | `Character::UpdateCellAttachment` | IDA meh | call | `s_updateCellAttachment` | [Movement.cpp:204](../../Code/engine/ActorHooks/Movement.cpp#L204) |  |
 | 37356 | `0x67c380` | `Actor::ApplyMovement` | IDA meh | hook → `HookApplyMovement` | `RealApplyMovement` | [Movement.cpp:214](../../Code/engine/ActorHooks/Movement.cpp#L214) |  |
@@ -740,8 +740,8 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 37896 | `0x6a9e50` | `Actor::KillImpl` | PL meh | hook → `HookKillImpl` | `RealKillImpl` | [Item.cpp:254](../../Code/engine/ActorHooks/Item.cpp#L254) |  |
 | 37905 | `0x6abe40` | `Actor::InitiateMountPackage` | IDA meh | hook → `HookInitiateMountPackage` | `RealInitiateMountPackage` | [Mount.cpp:121](../../Code/engine/ActorHooks/Mount.cpp#L121) |  |
 | 37996 | `0x6b1ab0` | `BSTEventSink_BSTransformDeltaEvent_::Handle` | IDA meh | hook → `HookTransformDelta` | `RealTransformDelta` | [Movement.cpp:221](../../Code/engine/ActorHooks/Movement.cpp#L221) |  |
-| 38459 | `0x6c48b0` | `Actor::RegenerateActorValue` | IDA | hook → `HookRegenerateActorValue` | `RealRegenerateActorValue` | [Combat.cpp:122](../../Code/engine/ActorHooks/Combat.cpp#L122) |  |
-| 38627 | `0x6cd2f0` | `DealDamage` | IDA PL meh | hook → `HookDealDamage` | `RealDealDamage` | [Combat.cpp:120](../../Code/engine/ActorHooks/Combat.cpp#L120) |  |
+| 38459 | `0x6c48b0` | `Actor::RegenerateActorValue` | IDA | hook → `HookRegenerateActorValue` | `RealRegenerateActorValue` | [Combat.cpp:133](../../Code/engine/ActorHooks/Combat.cpp#L133) |  |
+| 38627 | `0x6cd2f0` | `DealDamage` | IDA PL meh | hook → `HookDealDamage` | `RealDealDamage` | [Combat.cpp:131](../../Code/engine/ActorHooks/Combat.cpp#L131) |  |
 | 39373 | `0x6f6070` | `AIProcess::GetLipData` | IDA | call | `s_getLipData` | [Movement.cpp:210](../../Code/engine/ActorHooks/Movement.cpp#L210) |  |
 | 39377 | `0x6f6240` | `AIProcess::UpdateLipSyncGraph` | IDA | call | `s_updateLipSyncGraph` | [Movement.cpp:212](../../Code/engine/ActorHooks/Movement.cpp#L212) |  |
 | 39643 | `0x70abf0` | `DialogueResponse::Process` | IDA | hook → `HookProcessResponse` | `RealProcessResponse` | [Speech.cpp:72](../../Code/engine/ActorHooks/Speech.cpp#L72) |  |
@@ -921,13 +921,13 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 37537 | `0x68c9d0` | `Actor::IsHostileToActor` | CL SKSE meh | hook → `HookIsHostileToActor` | `RealIsHostileToActor` | [PartyAggro.cpp:278](../../Code/engine/Combat/PartyAggro.cpp#L278) |  |
 | 37666 | `0x69ca50` | `Actor::GetFactionReaction` | CL meh | hook → `HookGetFactionReaction` | `RealGetFactionReaction` | [PartyAggro.cpp:279](../../Code/engine/Combat/PartyAggro.cpp#L279) |  |
 | 37667 | `0x69cad0` | `Actor__ComputeReaction` | IDA meh | hook → `HookComputeReaction` | `RealComputeReaction` | [PartyAggro.cpp:281](../../Code/engine/Combat/PartyAggro.cpp#L281) |  |
-| 37710 | `0x69fc00` | `Character::sub_37710` | meh | hook → `HookStagger` | `RealStagger` | [MeleeStagger.cpp:40](../../Code/engine/Combat/MeleeStagger.cpp#L40) |  |
-| 38185 | `0x6bb800` | `Actor::TakeImpactFromBody` | IDA | hook → `HookImpactFromBody` | `RealImpactFromBody` | [WorldHits.cpp:50](../../Code/engine/Combat/WorldHits.cpp#L50) |  |
+| 37710 | `0x69fc00` | `Character::sub_37710` | meh | hook → `HookStagger` | `RealStagger` | [MeleeStagger.cpp:41](../../Code/engine/Combat/MeleeStagger.cpp#L41) |  |
+| 38185 | `0x6bb800` | `Actor::TakeImpactFromBody` | IDA | hook → `HookImpactFromBody` | `RealImpactFromBody` | [WorldHits.cpp:52](../../Code/engine/Combat/WorldHits.cpp#L52) |  |
 | 38565 | `0x6c98f0` | `Actor::UpdateCombat` | IDA meh | hook → `HookUpdateCombat` | `RealUpdateCombat` | [CopyCombatGroups.cpp:299](../../Code/engine/Combat/CopyCombatGroups.cpp#L299) |  |
 | 38566 | `0x6c9b20` | `Actor::StopCombat` | meh | call | `s_stopCombat` | [CopyCombatGroups.cpp:101](../../Code/engine/Combat/CopyCombatGroups.cpp#L101) |  |
 | 38566 | `0x6c9b20` | `Actor::StopCombat` | meh | hook → `HookStopCombat` | `RealStopCombat` | [CopyCombatGroups.cpp:296](../../Code/engine/Combat/CopyCombatGroups.cpp#L296) |  |
-| 38586 | `0x6ca640` | `TESObjectREFR__ProcessHit` | IDA PL meh | data | `s_processHit` | [MeleeStagger.cpp:21](../../Code/engine/Combat/MeleeStagger.cpp#L21) |  |
-| 38586 | `0x6ca640` | `TESObjectREFR__ProcessHit` | IDA PL meh | hook → `HookProcessHit` | `RealProcessHit` | [WorldHits.cpp:49](../../Code/engine/Combat/WorldHits.cpp#L49) |  |
+| 38586 | `0x6ca640` | `TESObjectREFR__ProcessHit` | IDA PL meh | data | `s_processHit` | [MeleeStagger.cpp:22](../../Code/engine/Combat/MeleeStagger.cpp#L22) |  |
+| 38586 | `0x6ca640` | `TESObjectREFR__ProcessHit` | IDA PL meh | hook → `HookProcessHit` | `RealProcessHit` | [WorldHits.cpp:51](../../Code/engine/Combat/WorldHits.cpp#L51) |  |
 | 38606 | `0x6cc3d0` | `Actor::HandleHealthDamage` | IDA meh | hook → `HandleDamage` | `RealHandleDamage` | [PartyAggro.cpp:198](../../Code/engine/Combat/PartyAggro.cpp#L198) |  |
 | 44705 | `0x818bd0` | `CombatGroup__RemoveTarget` | IDA | call | `s_removeTarget` | [CopyCombatGroups.cpp:127](../../Code/engine/Combat/CopyCombatGroups.cpp#L127) |  |
 | 44706 | `0x818c50` | `?` | IDA | call | `s_hasTarget` | [CopyCombatGroups.cpp:164](../../Code/engine/Combat/CopyCombatGroups.cpp#L164) |  |
@@ -1326,7 +1326,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 37321 | `0x678560` | `Actor::Resurrect` | IDA meh | signature | `void(Actor*, bool)` | [Actor.h:66](../../Code/engine/Functions/Actor.h#L66) |  |
 | 37322 | `0x678950` | `Actor::ResetInventory` | meh | signature | `void(Actor*, bool aLeveledOnly)` | [Actor.h:67](../../Code/engine/Functions/Actor.h#L67) |  |
 | 37334 | `0x6797a0` | `Actor::GetLevel` | CL SKSE meh | signature | `uint16_t(const Actor*)` | [Actor.h:68](../../Code/engine/Functions/Actor.h#L68) |  |
-| 37335 | `0x6797c0` | `Actor::DoDamage` | IDA CL meh | signature | `bool(Actor*, float aDamage, Actor* apHitter, bool aKillMove)` | [Actor.h:69](../../Code/engine/Functions/Actor.h#L69) |  |
+| 37335 | `0x6797c0` | `Actor::DoDamage` | IDA CL meh | signature | `bool(Actor*, float aDamage, Actor* apHitter, bool aDontAdjustDifficulty)` | [Actor.h:69](../../Code/engine/Functions/Actor.h#L69) |  |
 | 37347 | `0x679d50` | `Character::UpdateAI` | IDA PL meh | signature | `void(Actor*, float aDelta)` | [Actor.h:70](../../Code/engine/Functions/Actor.h#L70) |  |
 | 37352 | `0x67bf60` | `Character::UpdateCellAttachment` | IDA meh | signature | `void(Actor*)` | [Actor.h:71](../../Code/engine/Functions/Actor.h#L71) |  |
 | 37356 | `0x67c380` | `Actor::ApplyMovement` | IDA meh | signature | `void(Actor*, float aDelta)` | [Actor.h:72](../../Code/engine/Functions/Actor.h#L72) |  |

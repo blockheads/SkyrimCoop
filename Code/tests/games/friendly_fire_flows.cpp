@@ -638,6 +638,8 @@ SCENARIO("A yielded clip that drops pairedStop never lands its blow", "[combat][
     party.Until([&] { return !host.IsPlayerAlive() || !guest.IsPlayerAlive(); }, "a blow lands");
     CHECK(host.IsPlayerAlive());
     CHECK_FALSE(guest.IsPlayerAlive());
+    INFO("the yielded blow is dropped whole (DealDamage), not told as a hit");
+    CHECK(guest.HealthBarsShown.empty());
 }
 
 SCENARIO_METHOD(PartyOfTwo<>, "After yielding, a player's fresh swing lands", "[combat][friendly-fire][kill-move]")

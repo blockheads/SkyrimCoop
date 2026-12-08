@@ -4,7 +4,8 @@ Read in IDA on 1.7.104, 2026-12-07, for one question: what `HookDamageActor` (`A
 to become "tell whoever: I damaged you". Journal `docs/re/journal/1.7.104/agent-combat-re.tsv`. References searched
 first: CommonLibSSE-NG (`Actor::DoDamage`, `CombatController::IsFleeing`, `CombatState`, `MiddleHighProcessData`,
 `TESPackage`), PapyrusExtender (`CalcDoDamage` thunks on the two fall-damage calls), Precision (`DealDamage`). No mod
-handles flee state or a cut pair's blow. Nothing here was measured on the duo.
+handles flee state or a cut pair's blow. Q1 to Q3 were read, not measured; what the duo then showed and what was built
+from it is at the end (As built).
 
 IDA's byte search returned nothing (not even bytes read in the listing), so the field writers below were found with
 `objdump -d` of `SkyrimSE_1.7.104_unpacked.exe`, every store to the field's displacement.
@@ -169,3 +170,41 @@ confirmation the window stays, but in `HookDealDamage`.
   (blow at 0.34 s), `bIsSynced` still true on the loser at its HitFrame after the yield, false once `pairedStop` took,
   and the blow dropped by the read with the window gone. Missing for a decision by reading alone: the behavior graph's
   writes of `bIsSynced` and whether the clip's annotations still fire during the blend out.
+
+## As built (2026-12-08)
+
+Measured on the duo (counters `health asked` and a scratch ProcessHit probe), then built:
+
+- **Q1.** `HookIsFleeing` is gone. `fleeing-is-the-owners`: a cowardly host wolf the guest's player fights flees on the
+  host (`IsFleeing` true through 37577 itself, the harness's `combat_targets` read), and neither player nor its copy
+  reads fleeing on either game, before or after the guest's copy kills it. The signature stays for that read.
+- **Q2, not as planned.** Dropping a copy's replayed swing in `DealDamage` (or in `ProcessHit`) drops the whole hit on
+  the victim's game: its `TESHitEvent`, reaction and stagger with the damage. The host's Companions trial counts a
+  guest's hits by `OnHit` from that replayed hit (`vilkas-counts-client-hits` failed: the hits landed, the trial never
+  passed). So the hit still runs and only its damage is dropped, by where the damage comes from instead of what an
+  effect is: `HookProcessHit` (WorldHits.cpp) scopes every hit, the world's or an actor's
+  (`HitRules::Source`: `Hit`, `WorldHit`, `Other`), and DoDamage drops another player's copy's damage on this game's
+  actor only inside a hit. A queued `ProcessHit` runs through the hook again (`BSTaskPool_HandleTask` 0x14066A35D
+  calls 38586's entry), so the scope holds there too. `s_applyingEffect` (set around 35086) is gone.
+- **The three routes past 38627 and 35086**, today against after:
+  - explosion: a Fireball (`Fireball01ImpactExplosion` has 2 damage of its own) on the other player: its explosion's
+    HitData reaches `ProcessHit` with no damage on both games, nothing was asked or applied. Never, before and after;
+    the rule (a hit from another player's copy) would drop the victim's copy of it and keep the attacker's ask.
+  - body impact: `HitData__InitializeImpactData` (0x1407F0330) gives no aggressor, or this game's player for a body it
+    holds or threw (temporary mass 314159): never another player's copy, so no rule here. Unchanged.
+  - queued `ProcessHit`: the guest's arrow on the host's player reached the host's `ProcessHit` twice off the main
+    thread (15.6 each, its own reckoning) while the host's player took the one hit the guest asked for (4.5 asked, 3.7
+    taken). Once, before and after.
+- **Reflection** (DoDamage on the attacker inside `DealDamage`, after its ProcessHit: `Other`): now applied by the
+  attacker's own game from its copy's reflect value; the victim's game no longer asks for its copy of it. Before, the
+  attacker's game dropped it and the victim's game asked. Once either way.
+- **DoDamage's fourth argument** is `aDontAdjustDifficulty`, and `CalculateRealDamage` applies the engine's rule.
+- **Q3, not confirmed.** In `kill-move-drops-at-blow` / `kill-moves-cross` one yielded blow (the loser's, inside the
+  window) read `InPairClip`, `InPair` and `IsInKillMove` all true at its `ProcessHit`: the inferred read would have let
+  it land. `ClashUntil` stays; its guard moved to `HookDealDamage`, so the yielded blow is dropped whole (no hit, no
+  `HitEvent`, no health bar) instead of only its damage.
+
+Still not simple: the hit path needs three hooks (`DealDamage` for riders and a yielded blow, `ProcessHit` for where
+damage comes from, `DoDamage` for whose game applies it), and the middle one is a thread-local scope (`WorldHits`)
+because DoDamage cannot see the HitData it came from. The victim's game still runs a copy's replayed hit for its
+OnHit; a forwarded hit that raised its own `TESHitEvent` would let that go, but changes what the host's scripts see.

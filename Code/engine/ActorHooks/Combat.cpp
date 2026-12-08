@@ -38,12 +38,6 @@ bool HookDamageActor(Actor* apThis, float aDamage, Actor* apHitter, bool aDontAd
 {
     if (apHitter)
         World::Post(HitEvent(apHitter->formID, apThis->formID));
-    if (apHitter && ReplayState::CancelledBlow(World::FrameTick() < apHitter->GetExtension()->ClashUntil))
-    {
-        spdlog::debug("{:X}'s blow on {:X} dropped: its pair yielded", apHitter->formID, apThis->formID);
-        return false;
-    }
-
     const float cRealDamage = GameplayFormulas::CalculateRealDamage(apThis, aDamage, aDontAdjustDifficulty);
     const bool cWouldKill = (apThis->GetActorValue(ActorValueInfo::kHealth) - cRealDamage) <= 0.f;
     switch (apThis->Ask<DoDamage>(apHitter, WorldHits::Current()))
@@ -61,7 +55,14 @@ bool HookDamageActor(Actor* apThis, float aDamage, Actor* apHitter, bool aDontAd
 }
 
 // DealDamage 38627 (Precision's name; void: its early returns leave RAX unset): one weapon hit on its chosen target.
-// Dropped between players on one horse (HitRules::RideTogether, docs/re/systems/player-mount.md).
+// Dropped between players on one horse (HitRules::RideTogether, docs/re/systems/player-mount.md). Its attacker:
+struct DealDamage
+{
+    // Another game's actor: its replayed swing; ProcessHit and DoDamage decide what it does here.
+    static bool On(CopyRef) noexcept { return true; }
+    // This game's: a blow from its pair's clip after the pair yielded lands nowhere (ReplayState::CancelledBlow).
+    static bool On(OwnedRef aOwned) noexcept { return !ReplayState::CancelledBlow(World::FrameTick() < aOwned->GetExtension()->ClashUntil); }
+};
 
 Hooks::TrampolineOf<38627> RealDealDamage;
 
@@ -70,6 +71,11 @@ void HookDealDamage(Actor* apAttacker, Actor* apTarget, void* apArrow, bool aLef
     if (HitRules::RideTogether(apTarget, apAttacker))
     {
         spdlog::debug("{:X}'s blow on {:X} dropped: they ride together", apAttacker->formID, apTarget->formID);
+        return;
+    }
+    if (apTarget && !apAttacker->Ask<DealDamage>())
+    {
+        spdlog::debug("{:X}'s blow on {:X} dropped: its pair yielded", apAttacker->formID, apTarget->formID);
         return;
     }
     RealDealDamage(apAttacker, apTarget, apArrow, aLeftHand);

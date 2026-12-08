@@ -506,7 +506,9 @@ void FakeEngine::Strikes(uint32_t aHitter, uint32_t aHittee, float aDamage)
     // DealDamage 38627: the blow passes through a player riding the same horse.
     if (!Actors.contains(aHittee) || HitRules::RideTogether(PartyOf(aHittee), PartyOf(aHitter), GetActorMount(aHittee), GetActorMount(aHitter)))
         return;
-    TakesDamage(aHittee, aHitter, aDamage, HitRules::Source::Hit, ::ReplayState::CancelledBlow(World::FrameTick() < Actors.at(aHitter).ClashUntil));
+    if (::ReplayState::CancelledBlow(World::FrameTick() < Actors.at(aHitter).ClashUntil))
+        return;
+    TakesDamage(aHittee, aHitter, aDamage);
 }
 
 void FakeEngine::Explodes(uint32_t aCause, uint32_t aTarget, float aDamage)

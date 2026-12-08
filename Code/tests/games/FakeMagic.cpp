@@ -261,14 +261,11 @@ HitRules::Party FakeEngine::PartyOf(uint32_t aFormId) const noexcept
     return Local;
 }
 
-// HookDamageActor: the hit told, a yielded pair's blow dropped, then HitRules::Of decides.
-void FakeEngine::TakesDamage(uint32_t aHittee, uint32_t aHitter, float aDamage, HitRules::Source aSource, bool aCancelledBlow)
+// HookDamageActor: the hit told, then HitRules::Of decides.
+void FakeEngine::TakesDamage(uint32_t aHittee, uint32_t aHitter, float aDamage, HitRules::Source aSource)
 {
-    const bool cHitter = PartyOf(aHitter) != HitRules::Party::None;
-    if (cHitter)
+    if (PartyOf(aHitter) != HitRules::Party::None)
         World::Get().GetRunner().Trigger(HitEvent(aHitter, aHittee));
-    if (cHitter && aCancelledBlow)
-        return;
     switch (HitRules::Of(PartyOf(aHittee), PartyOf(aHitter), aSource, HoldSession != 0))
     {
     case HitRules::Route::Apply:
