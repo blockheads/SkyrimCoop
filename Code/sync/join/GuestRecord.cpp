@@ -2,7 +2,7 @@
 
 #include <join/IJoinBridge.h>
 #include <core/PlayerProgressEvent.h>
-#include <core/PlayerRenamedEvent.h>
+#include <core/RecordDeclaredEvent.h>
 #include <items/EquipmentChangeEvent.h>
 #include <actorstate/HealthChangeEvent.h>
 #include <magic/SpellCastEvent.h>
@@ -29,7 +29,7 @@ GuestRecord::GuestRecord(World& aWorld, entt::dispatcher& aDispatcher, IJoinBrid
     Listen<MenuEvent, &GuestRecord::OnMenu>(m_connections, aDispatcher, this);
     Listen<HealthChangeEvent, &GuestRecord::OnHealth>(m_connections, aDispatcher, this);
     Listen<SpellCastEvent, &GuestRecord::OnCast>(m_connections, aDispatcher, this);
-    Listen<PlayerRenamedEvent, &GuestRecord::OnRenamed>(m_connections, aDispatcher, this);
+    Listen<RecordDeclaredEvent, &GuestRecord::OnDeclared>(m_connections, aDispatcher, this);
     Listen<SessionLeavingEvent, &GuestRecord::OnLeaving>(m_connections, aDispatcher, this);
 }
 
@@ -60,8 +60,11 @@ void GuestRecord::OnMenu(const MenuEvent& acEvent) noexcept
         m_sinceSent = kSeconds;
 }
 
-void GuestRecord::OnRenamed(const PlayerRenamedEvent&) noexcept
+void GuestRecord::OnDeclared(const RecordDeclaredEvent& acEvent) noexcept
 {
+    // Its player took another name (the race menu, a load, a script).
+    if (acEvent.Kind != RecordKind::kName || !acEvent.Player)
+        return;
     m_changed = true;
     m_sinceSent = kSeconds;
 }

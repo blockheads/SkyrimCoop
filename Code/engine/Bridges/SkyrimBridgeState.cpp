@@ -56,22 +56,6 @@ void SkyrimBridge::SetActorValues(const CopyActor& acCopy, const ActorValues& ac
         pActor->SetActorValues(acValues);
 }
 
-Factions SkyrimBridge::GetActorFactions(uint32_t aFormId) const noexcept
-{
-    const Actor* pActor = GetActor(aFormId);
-    if (!pActor)
-        return {};
-    return pActor->GetFactions();
-}
-
-void SkyrimBridge::SetActorFactions(const CopyActor& acCopy, const Factions& acFactions) noexcept
-{
-    Breadcrumbs::Record("SetActorFactions", acCopy.FormId());
-    Actor* pActor = GetActor(acCopy.FormId());
-    if (pActor)
-        pActor->SetFactions(acFactions);
-}
-
 ActorStateFields SkyrimBridge::GetActorStateFields(uint32_t aFormId) const noexcept
 {
     Actor* pActor = GetActor(aFormId);
@@ -140,58 +124,6 @@ ActorAiFields SkyrimBridge::GetActorAiFields(uint32_t aFormId) const noexcept
     if (const Actor* pCommander = pActor->GetCommandingActor())
         fields.CommanderId = pCommander->formID;
     return fields;
-}
-
-Perks SkyrimBridge::GetPlayerPerks() const noexcept
-{
-    Perks perks;
-    if (const auto* pPlayer = PlayerCharacter::Get())
-        for (const PlayerCharacter::PerkRank* pRank : pPlayer->perkRanks)
-            if (pRank && pRank->perk && pRank->rank)
-                if (const auto cId = ToSession(pRank->perk->formID))
-                {
-                    const auto it = std::ranges::find(perks.Ranks, *cId, &PlayerRecord::Perk::Id);
-                    if (it == perks.Ranks.end())
-                        perks.Ranks.push_back({*cId, pRank->rank});
-                    else
-                        it->Rank = std::max(it->Rank, pRank->rank);
-                }
-    std::ranges::sort(perks.Ranks, {}, [](const auto& acRank) { return std::pair(acRank.Id.ModId, acRank.Id.BaseId); });
-    if (auto* pPlayer = PlayerCharacter::Get())
-        for (uint32_t i = 0; i < pPlayer->addedSpells.size; ++i)
-            if (const SpellItem* cpSpell = pPlayer->addedSpells.Get(i))
-                if (const auto cId = ToSession(cpSpell->formID))
-                    perks.Spells.push_back(*cId);
-    return perks;
-}
-
-void SkyrimBridge::SetCopyPerks(const CopyActor& acCopy, const Perks& acPerks) noexcept
-{
-    MainLoopTasks::Queue([aFormId = acCopy.FormId(), acPerks] {
-        Actor* pActor = GetActor(aFormId);
-        if (!pActor || !pActor->GetExtension()->IsOtherPlayer())
-            return;
-        // The owner's added spells, for HasSpell: written, not AddSpell'd (38716 casts an ability, the owner's to apply).
-        std::vector<SpellItem*> spells;
-        for (const GameId& cId : acPerks.Spells)
-            if (auto* pSpell = Cast<SpellItem>(TESForm::GetById(ToGame(cId))))
-                spells.push_back(pSpell);
-        pActor->addedSpells.Assign(spells);
-        auto* pBase = Cast<TESNPC>(pActor->baseForm);
-        if (!pBase || !pBase->IsTemporary())
-            return;
-        std::vector<PerkRankData> ranks;
-        for (const auto& cRank : acPerks.Ranks)
-            if (auto* pPerk = Cast<BGSPerk>(TESForm::GetById(ToGame(cRank.Id))); pPerk && cRank.Rank)
-                ranks.push_back({pPerk, cRank.Rank});
-        // TESNPC::CopyPerkRankArray (CommonLib): replace the copy's unique base, between engine frames.
-        auto* pRanks = ranks.empty() ? nullptr : static_cast<PerkRankData*>(Memory::Allocate(ranks.size() * sizeof(PerkRankData)));
-        if (pRanks)
-            std::ranges::copy(ranks, pRanks);
-        Memory::Free(pBase->perkRanks.perkRanks);
-        pBase->perkRanks.perkRanks = pRanks;
-        pBase->perkRanks.count = static_cast<uint32_t>(ranks.size());
-    });
 }
 
 void SkyrimBridge::SetCopyAiFields(const CopyActor& acCopy, const ActorAiFields& acFields) noexcept

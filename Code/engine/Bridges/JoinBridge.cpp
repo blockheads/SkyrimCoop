@@ -301,7 +301,17 @@ PlayerRecord JoinBridge::ReadPlayer() const noexcept
         }
     }
     record.PerkPoints = pPlayer->perkPoints;
-    record.Perks = World::Get().GetActorBridge().GetPlayerPerks().Ranks;
+    for (const PlayerCharacter::PerkRank* cpRank : pPlayer->perkRanks)
+        if (cpRank && cpRank->perk && cpRank->rank)
+            if (const auto cId = ToSession(cpRank->perk->formID))
+            {
+                const auto it = std::ranges::find(record.Perks, *cId, &PlayerRecord::Perk::Id);
+                if (it == record.Perks.end())
+                    record.Perks.push_back({*cId, cpRank->rank});
+                else
+                    it->Rank = std::max(it->Rank, cpRank->rank);
+            }
+    std::ranges::sort(record.Perks, {}, [](const auto& acRank) { return std::pair(acRank.Id.ModId, acRank.Id.BaseId); });
     for (uint32_t i = 0; i < pPlayer->addedSpells.size; ++i)
         if (const SpellItem* cpSpell = pPlayer->addedSpells.Get(i))
             if (const auto cId = ToSession(cpSpell->formID))

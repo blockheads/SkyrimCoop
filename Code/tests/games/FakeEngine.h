@@ -1685,8 +1685,6 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         const auto it = Actors.find(aFormId);
         return it != Actors.end() && !it->second.Dead && (!it->second.InFurniture || it->second.BodiesLayer != 0);
     }
-    Perks GetPlayerPerks() const noexcept override;
-    void SetCopyPerks(const CopyActor& acCopy, const Perks& acPerks) noexcept override;
     // A character's step touches a trap (TESTrapHitEvent, as our hook on its VM sink 53999 takes it): its script's event,
     // a request to the host, or nothing (TrapRules). The engine itself deals no damage.
     void TouchesTrap(uint32_t aActor, uint32_t aTrap);
@@ -2452,9 +2450,6 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     void Draws(uint32_t aActor, bool aDraw) { Actors.at(aActor).Weapon = aDraw ? WeaponState::Drawn : WeaponState::Sheathed; }
     WeaponState GetWeaponState(uint32_t aFormId) const noexcept override;
     ActorStateFields GetActorStateFields(uint32_t aFormId) const noexcept override;
-    // Actor::GetFactions / SetFactions over Factions (Skyrim.esm factions: mod 0).
-    ::Factions GetActorFactions(uint32_t aFormId) const noexcept override;
-    void SetActorFactions(const CopyActor& acCopy, const ::Factions& acFactions) noexcept override;
     void SetCopyActorStateFlags(const CopyActor& acCopy, uint32_t aFlags1, uint32_t aFlags2) noexcept override;
     void SetCopyNoise(const CopyActor& acCopy, int32_t aNoise) noexcept override;
     bool SetCopyAlpha(const CopyActor& acCopy, float aAlpha) noexcept override;

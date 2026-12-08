@@ -28,7 +28,6 @@
 #include <combat/KillMoveService.h>
 #include <core/CopyRecords.h>
 #include <core/CopyRecordsService.h>
-#include <actorstate/PerkService.h>
 #include <dialogue/DialogueService.h>
 #include <dialogue/SpeechService.h>
 #include <animation/GraphStreamService.h>
@@ -143,7 +142,6 @@ World::World(std::unique_ptr<IEngine> apEngine)
     ctx().emplace<MagicService>(*this, m_dispatcher, m_transport,
                                ctx().at<IActorBridge&>(), ctx().at<IFormBridge&>());
     ctx().emplace<EffectVisualsService>(*this, m_dispatcher, m_transport, ctx().at<IActorBridge&>());
-    ctx().emplace<PerkService>(m_dispatcher, m_transport, ctx().at<IActorBridge&>());
     ctx().emplace<CopyRecordsService>(*this, m_dispatcher, m_transport, ctx().at<CopyRecords>());
     ctx().emplace<AiStateService>(*this, m_dispatcher, m_transport, ctx().at<IActorBridge&>(), ctx().at<CopyRecords>());
     ctx().emplace<ActorStateService>(*this, m_dispatcher, m_transport, ctx().at<IActorBridge&>(), ctx().at<CopyRecords>());
@@ -198,7 +196,6 @@ World::~World()
     ctx().erase<BugReportService>();
     ctx().erase<SystemQuestService>();
     ctx().erase<CutsceneService>();
-    ctx().erase<PerkService>();
     ctx().erase<InventoryService>();
     ctx().erase<KillMoveService>();
     ctx().erase<ClaimService>();

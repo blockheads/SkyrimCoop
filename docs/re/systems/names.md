@@ -24,7 +24,7 @@ duo, "fast" is `GameTests [names]`.
 ## How a name travels
 
 One rule (since 2026-11-18, one-simulator.md piece 2): a copy's name is its record's `kName` part, declared by the
-actor's owner (`ActorStateService`) and applied one way: overlaid on the reference (`ExtraTextDisplayData`, never the
+actor's owner (a row, `Code/engine/Copy/Names.cpp`) and applied one way: overlaid on the reference (`ExtraTextDisplayData`, never the
 shared base) only if it reads differently, compared as the engine's pool does ([engine names](engine-names.md)).
 
 1. **Its owner reads it after each frame** (`GetDisplayFullName` 19781 of each actor it owns) and declares it when it
@@ -44,7 +44,7 @@ shared base) only if it reads differently, compared as the engine's pool does ([
    (a horse a guest rides): `NotifyActorName` to that owner alone, which names its actor; its part carries that on. A
    guest's own quest naming a copy stays on that guest until the owner's next declared name.
 5. **A guest's kept character** (`GuestRecord`) is saving, not sync: it reaches the host at most every few seconds, at once after
-   the race menu closes and at once when its player's name part changes (`PlayerRenamedEvent`), or a save right after a
+   the race menu closes and at once when its player's name part changes (`RecordDeclaredEvent`, kind `kName`), or a save right after a
    rename would keep the old name and the load bring it back (seen in `names-in-every-case`: the race menu's name box
    sets the base's name before the menu closes, and the lists follow it at once).
 

@@ -4,15 +4,10 @@
 #include <ports/IActorBridge.h>
 #include <core/FormIdComponent.h>
 #include <core/LocalComponent.h>
-#include <core/PlayerComponent.h>
 #include <core/Profile.h>
 #include <core/DisconnectedEvent.h>
-#include <actorstate/FactionsChangeEvent.h>
-#include <core/PlayerRenamedEvent.h>
-#include <Structs/Factions.h>
 #include <core/UpdateEvent.h>
 #include <animation/ActorStateRules.h>
-#include <core/EngineNames.h>
 #include <core/CopyRecords.h>
 #include <core/TransportService.h>
 #include <core/SessionIds.h>
@@ -37,22 +32,7 @@ ActorStateService::ActorStateService(World& aWorld, entt::dispatcher& aDispatche
             return std::move(applied.Missing);
         },
         [this](uint32_t aFormId) -> std::optional<std::string> { return Wire::ToBytes(ReadPart(aFormId)); });
-    m_records.Register(
-        RecordKind::kFactions,
-        [this](uint32_t aId, const std::string& acBytes) {
-            ApplyFactions(aId, acBytes);
-            return std::vector<uint32_t>{};
-        },
-        [this](uint32_t aFormId) -> std::optional<std::string> { return Wire::ToBytes(m_actorBridge.GetActorFactions(aFormId)); });
-    m_records.Register(
-        RecordKind::kName,
-        [this](uint32_t aId, const std::string& acName) {
-            ApplyName(aId, acName);
-            return std::vector<uint32_t>{};
-        },
-        [this](uint32_t aFormId) -> std::optional<std::string> { return m_actorBridge.GetActorDisplayName(aFormId); });
     Listen<UpdateEvent, &ActorStateService::OnUpdate>(m_connections, aDispatcher, this);
-    Listen<FactionsChangeEvent, &ActorStateService::OnFactionsChange>(m_connections, aDispatcher, this);
     Listen<DisconnectedEvent, &ActorStateService::OnDisconnected>(m_connections, aDispatcher, this);
     Listen<&ActorStateService::OnLocalRemoved>(m_connections, m_world.on_destroy<LocalComponent>(), this);
 }
@@ -60,8 +40,6 @@ ActorStateService::ActorStateService(World& aWorld, entt::dispatcher& aDispatche
 ActorStateService::~ActorStateService() noexcept
 {
     m_records.Register(RecordKind::kActorState, {});
-    m_records.Register(RecordKind::kFactions, {});
-    m_records.Register(RecordKind::kName, {});
 }
 
 ActorStatePart ActorStateService::ReadPart(uint32_t aFormId, const ActorStatePart* apLast) const noexcept
@@ -101,15 +79,6 @@ void ActorStateService::OnUpdate(const UpdateEvent& acEvent) noexcept
             continue;
         m_sent[cId] = cPart;
         m_records.Declare(cId, RecordKind::kActorState, Wire::ToBytes(cPart));
-    }
-    for (const auto cEntity : view)
-    {
-        const uint32_t cFormId = view.get<FormIdComponent>(cEntity).Id;
-        if (!m_actorBridge.ActorExists(cFormId))
-            continue;
-        if (DeclareIfChanged(view.get<LocalComponent>(cEntity).Id, RecordKind::kName, m_actorBridge.GetActorDisplayName(cFormId)) &&
-            m_world.all_of<PlayerComponent>(cEntity) && !m_actorBridge.IsActorCopy(cFormId))
-            m_world.GetDispatcher().trigger(PlayerRenamedEvent{});
     }
 
     for (auto& [cId, since] : m_handsTried)
@@ -190,44 +159,6 @@ ActorStateService::Applied ActorStateService::TryApply(uint32_t aId) noexcept
                                       cAwaitingPoint || m_world.GetGraphStreams().Held(cFormId)))
         applied.Done = false;
     return applied;
-}
-
-void ActorStateService::OnFactionsChange(const FactionsChangeEvent& acEvent) noexcept
-{
-    if (!m_transport.IsConnected())
-        return;
-    const auto cId = Utils::GetSessionIdByFormId(acEvent.ActorId);
-    if (!cId || m_actorBridge.IsActorCopy(acEvent.ActorId))
-        return;
-    DeclareIfChanged(*cId, RecordKind::kFactions, Wire::ToBytes(m_actorBridge.GetActorFactions(acEvent.ActorId)));
-}
-
-bool ActorStateService::DeclareIfChanged(uint32_t aId, RecordKind aKind, std::string aBytes) noexcept
-{
-    // Its last declared: the record holds it.
-    if (const RecordPart* cpHeld = m_records.Find(aId, aKind); cpHeld && cpHeld->Bytes == aBytes)
-        return false;
-    m_records.Declare(aId, aKind, std::move(aBytes));
-    return true;
-}
-
-void ActorStateService::ApplyName(uint32_t aId, const std::string& acName) noexcept
-{
-    const uint32_t cFormId = Utils::GetFormIdBySessionId(aId);
-    // An empty name (an unnamed base) leaves the copy's own (names.md).
-    if (!cFormId || !m_actorBridge.IsActorCopy(cFormId) || acName.empty() || SameName(m_actorBridge.GetActorDisplayName(cFormId), acName))
-        return;
-    m_actorBridge.SetActorDisplayName(cFormId, acName);
-}
-
-void ActorStateService::ApplyFactions(uint32_t aId, const std::string& acBytes) noexcept
-{
-    const uint32_t cFormId = Utils::GetFormIdBySessionId(aId);
-    Factions factions;
-    const auto cCopy = m_actorBridge.Copy(cFormId);
-    if (!cCopy || !Wire::FromBytes(acBytes, factions))
-        return;
-    m_actorBridge.SetActorFactions(*cCopy, factions);
 }
 
 void ActorStateService::OnLocalRemoved(entt::registry& aRegistry, entt::entity aEntity) noexcept

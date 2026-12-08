@@ -18,7 +18,7 @@ HostAuthority::HostAuthority(HostNetwork& aNetwork, HostGame aGame) noexcept
     , m_transfer(aNetwork, m_game)
     , m_session(m_router, aNetwork, m_players, m_characters, m_transfer, m_game)
     , m_characters(m_router, aNetwork, m_players, m_game)
-    , m_values(m_router, m_players, m_characters)
+    , m_values(m_router, m_characters)
     , m_movement(m_router, aNetwork, m_players, m_characters)
     , m_clock(m_router, aNetwork, m_players, m_game)
     , m_wait(m_router, aNetwork, m_players, m_game, m_game)

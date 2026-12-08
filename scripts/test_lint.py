@@ -190,5 +190,41 @@ class Fix(unittest.TestCase):
             self.assertEqual(len(lint.layout("Code/sync/a.cpp")), 1)
 
 
+class CopyDecidesNothing(unittest.TestCase):
+    """Rule 3: Code/engine/Copy/'s functions stay under the complexity cap, but for the listed ones."""
+
+    def finding(self, path, line, name):
+        return f"{lint.ROOT}/{path}:{line}:6: error: function '{name}' has cognitive complexity of 9 (threshold 5) " \
+               f"[readability-function-cognitive-complexity,-warnings-as-errors]\n"
+
+    def test_a_new_function_over_the_cap_is_found(self):
+        path = "Code/engine/Copy/CombatGroups.cpp"
+        listed = "".join(self.finding(path, 1, name) for name in lint.COPY_DECIDES[path])
+        with ran(listed + self.finding(path, 2, "Decides"), returncode=1):
+            found = lint.tidy(path)
+        self.assertEqual(len(found), 1)
+        self.assertIn("Decides", found[0])
+
+    def test_a_listed_function_under_the_cap_must_leave_the_list(self):
+        path = "Code/engine/Copy/CombatGroups.cpp"
+        with ran(""):
+            found = lint.tidy(path)
+        self.assertEqual(len(found), len(lint.COPY_DECIDES[path]))
+        self.assertTrue(all("take it off COPY_DECIDES" in hit for hit in found))
+
+    def test_a_header_outside_copy_is_not_capped(self):
+        with ran(self.finding("Code/engine/CopyCombat.h", 3, "Next"), returncode=1):
+            self.assertEqual(lint.tidy("Code/engine/Copy/Hits.cpp"), [])
+
+    def test_a_hook_is_named_by_its_struct(self):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(lint, "ROOT", Path(directory)):
+            source = Path(directory) / "Code/engine/Copy/X.cpp"
+            source.parent.mkdir(parents=True)
+            source.write_text("struct A : Hooks::OnCopy<1>\n{\n    static void Hook();\n};\nstruct B\n{\n    static void Hook();\n};\n")
+            self.assertEqual(lint.copy_function("Code/engine/Copy/X.cpp", 3, "function 'Hook' has cognitive complexity"), "A::Hook")
+            self.assertEqual(lint.copy_function("Code/engine/Copy/X.cpp", 7, "function 'Hook' has cognitive complexity"), "B::Hook")
+            self.assertEqual(lint.copy_function("Code/engine/Copy/X.cpp", 7, "function 'Put' has cognitive complexity"), "Put")
+
+
 if __name__ == "__main__":
     unittest.main()
