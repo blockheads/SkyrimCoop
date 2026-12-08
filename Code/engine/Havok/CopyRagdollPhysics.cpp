@@ -4,6 +4,7 @@
 #include <Havok/BShkbAnimationGraph.h>
 #include <Havok/Ragdoll.h>
 #include <HookSwitch.h>
+#include <Hooks/Sides.h>
 #include <physics/BodyGroups.h>
 #include <physics/BodyPrediction.h>
 #include <physics/BodyTolerances.h>
@@ -205,15 +206,9 @@ void ApplyBodies(Actor& aCopy, const hkbRagdollDriver& aDriver)
     }
 }
 
-// Both native paths use this ABI (Precision, 63562; checked in IDA).
-using TDriveToPose = Hooks::Trampoline<Engine::SignatureOf<58291>>; // 58292 has the same
-TDriveToPose RealDriveToPose;
-TDriveToPose RealDriveWithoutAnimation;
-
-void DriveToPose(const TDriveToPose& aOriginal, hkbRagdollDriver* apDriver, float aDelta, const hkbContext* apContext,
-                 hkbGeneratorOutput* apOutput)
+// After either native drive (58291, 58292; both use this ABI: Precision, 63562, checked in IDA).
+void Driven(hkbRagdollDriver* apDriver)
 {
-    aOriginal(apDriver, aDelta, apContext, apOutput);
     const auto* pGraph = apDriver->character
                        ? reinterpret_cast<BShkbAnimationGraph*>(reinterpret_cast<uint8_t*>(apDriver->character) -
                                                                 offsetof(BShkbAnimationGraph, character))
@@ -225,22 +220,28 @@ void DriveToPose(const TDriveToPose& aOriginal, hkbRagdollDriver* apDriver, floa
         ApplyBodies(*pActor, *apDriver);
 }
 
-void HookDriveToPose(hkbRagdollDriver* apDriver, float aDelta, const hkbContext* apContext,
-                     hkbGeneratorOutput* apOutput)
+struct DriveToPose : Hooks::Detour<58291>
 {
-    DriveToPose(RealDriveToPose, apDriver, aDelta, apContext, apOutput);
-}
+    static void Hook(hkbRagdollDriver* apDriver, float aDelta, const hkbContext* apContext, hkbGeneratorOutput* apOutput)
+    {
+        Real(apDriver, aDelta, apContext, apOutput);
+        Driven(apDriver);
+    }
+};
 
-void HookDriveWithoutAnimation(hkbRagdollDriver* apDriver, float aDelta, const hkbContext* apContext,
-                               hkbGeneratorOutput* apOutput)
+struct DriveWithoutAnimation : Hooks::Detour<58292>
 {
-    DriveToPose(RealDriveWithoutAnimation, apDriver, aDelta, apContext, apOutput);
-}
+    static void Hook(hkbRagdollDriver* apDriver, float aDelta, const hkbContext* apContext, hkbGeneratorOutput* apOutput)
+    {
+        Real(apDriver, aDelta, apContext, apOutput);
+        Driven(apDriver);
+    }
+};
 
 Hooks::Initializer s_ragdollPhysicsHooks([] {
     const HookGate cGate(__FILE__);
-    HOOK_ID(58291, RealDriveToPose, HookDriveToPose);
-    HOOK_ID(58292, RealDriveWithoutAnimation, HookDriveWithoutAnimation);
+    Hooks::Install<DriveToPose>();
+    Hooks::Install<DriveWithoutAnimation>();
 });
 
 } // namespace
