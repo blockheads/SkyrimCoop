@@ -104,7 +104,7 @@ add, a hook on 34062 for the re-reads. The caster mode leaves the params' subjec
 is the real target, possibly this game's own player) and makes the player-reading items (`PlayerRef`, player
 parameters, `GetPC*`) the caster's; `GetIsID(Player)` run on the character holds (`JudgedRules`). Items about the target
 are judged on the real target; items about the caster read its copy, which carries its owner's perks, equipment and
-values (`PerkService`, the equipment and value relays).
+values (the perks row, `Code/engine/Copy/Perks.cpp`; the equipment and value relays).
 
 Not carried by the relay (so not judged): the item a spell came from (`AddTargetData::pSource`; the target's resistance
 virtual, 38737, returns 1.0 for an armor source) and a caster that is not an actor (a trap: no caster on the owner).

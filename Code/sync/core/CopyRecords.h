@@ -2,6 +2,8 @@
 
 #include <Structs/RecordPart.h>
 
+#include <entt/signal/dispatcher.hpp>
+
 #include <functional>
 #include <map>
 #include <optional>
@@ -15,6 +17,38 @@
 // apHeld's merged with it. None: that change cannot be merged (no part held, or one other than the version just before):
 // its owner is asked for the whole part (R3).
 [[nodiscard]] std::optional<std::string> MergedPart(const RecordPart* apHeld, const RecordPart& acChange) noexcept;
+
+// A copy's apply: taken, or not yet (its 3D, the engine refused): tried again next frame.
+enum class Applied : uint8_t
+{
+    Done,
+    Later,
+};
+// Which of this game's actors have a row.
+enum class Who : uint8_t
+{
+    Actors,
+    Players,
+};
+
+// What a copy takes from its owner, one row a kind (core/Follows.h spells it; Code/engine/Copy/ holds them). The owner's
+// game reads it on its trigger, a copy's game applies it; CopyRecords owns the rest.
+struct Row
+{
+    using Changed_t = std::function<void(uint32_t aFormId)>;
+    // Connects the row's event to a read of the actor it names; none: read every frame.
+    using Listen_t = entt::scoped_connection (*)(entt::dispatcher&, Changed_t&);
+
+    RecordKind Kind{};
+    Who Of{};
+    Listen_t Listen{};
+    // One of this game's actors as it is now (none: not this game's).
+    std::function<std::optional<std::string>(uint32_t aFormId)> Read;
+    // A part on the copy aFormId.
+    std::function<Applied(uint32_t aFormId, const std::string& acBytes)> Apply;
+};
+// Every row this binary's engine declared as it started (core/Follows.h adds them).
+[[nodiscard]] std::vector<Row>& CopyRows() noexcept;
 
 // Every actor's last declared state, in versioned parts by session id; a part waits for its copy and for the actors it
 // names (docs/design/one-simulator.md, piece 1).
@@ -30,6 +64,11 @@ struct CopyRecords
 
     // A kind of part, once, by its service.
     void Register(RecordKind aKind, Apply_t aApply, Read_t aRead = {});
+    // A row's kind: read, sent when changed, applied, tried again, all here.
+    void Follow(const Row& acRow);
+    // Where a row finds the actor of a session id on this game (its form id; 0: not here).
+    void FindWith(std::function<uint32_t(uint32_t aId)> aFind) { m_find = std::move(aFind); }
+    [[nodiscard]] const std::vector<Row>& Rows() const noexcept { return m_rows; }
     // Where an owner's declared part goes (the host, for every other game).
     void SendWith(Send_t aSend) { m_send = std::move(aSend); }
     // Where a part that cannot be merged asks its owner for the whole one (R3).
@@ -37,8 +76,15 @@ struct CopyRecords
 
     // This game owns aId and its part changed: kept under the next version (a kItems change merged) and sent as given.
     void Declare(uint32_t aId, RecordKind aKind, std::string aBytes);
-    // This game announces its actor aFormId as aId: every kind read and kept, for the announcement to carry.
-    [[nodiscard]] RecordParts ReadAll(uint32_t aId, uint32_t aFormId);
+    // This game announces its actor aFormId as aId: every kind it has (aPlayer: a player's too) read and kept, for the
+    // announcement to carry.
+    [[nodiscard]] RecordParts ReadAll(uint32_t aId, uint32_t aFormId, bool aPlayer);
+    // One of this game's actors, a row's trigger: its part read, and declared when it differs from the one held (true).
+    bool Read(uint32_t aId, uint32_t aFormId, bool aPlayer, RecordKind aKind);
+    // A frame: every row read every frame, on one of this game's actors. Returns the kinds declared.
+    [[nodiscard]] std::vector<RecordKind> ReadEveryFrame(uint32_t aId, uint32_t aFormId, bool aPlayer);
+    // A frame: the rows a copy took Later, tried again.
+    void Retry();
     // The part this game holds goes out again under a new version (another game asked, R3). False: none held.
     bool DeclareAgain(uint32_t aId, RecordKind aKind);
 
@@ -70,6 +116,7 @@ private:
     {
         Apply_t Apply;
         Read_t Read;
+        Who Of{};
     };
     using Waiter = std::pair<uint32_t, RecordKind>;
 
@@ -80,6 +127,10 @@ private:
     std::unordered_map<uint32_t, std::map<RecordKind, RecordPart>> m_records;
     // By the session id named: the parts to apply again when it appears.
     std::unordered_map<uint32_t, std::set<Waiter>> m_waitsFor;
+    std::vector<Row> m_rows;
+    // The rows' parts a copy took Later.
+    std::set<Waiter> m_later;
+    std::function<uint32_t(uint32_t)> m_find;
     Send_t m_send;
     Ask_t m_ask;
 };

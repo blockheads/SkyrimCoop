@@ -1,43 +1,82 @@
 #!/usr/bin/env python3
-"""Counts the reads of an actor's copy flag in Code/engine (docs/design/ownership.md, phase 5), outside the registration.
+"""Two ratchets on copies (docs/design/ownership.md): each count may only go down; lower its limit when it does.
 
-A hook is split by its actor's side (Hooks/Sides.h): the registration reads the flag once (SideOf, Hooks/Sides.cpp,
-not counted), Code/engine/Copy/ answers for a copy and the feature's file for this game's actor. The count may only go
-down: lower LIMIT when it does.
-    scripts/check_copy_flag.py           # fails above LIMIT
-    scripts/check_copy_flag.py --list    # every read
+1. The reads of an actor's copy flag in Code/engine (phase 5), outside the registration: a hook is split by its actor's
+   side (Hooks/Sides.h); the registration reads the flag once (SideOf, Hooks/Sides.cpp, not counted).
+2. Rule 1 of the two copy folders: features never mention copies. Every mention that asks or names an actor's side
+   (the flag, CopyActor/CopyRef/OwnedActor/OwnedRef, RemoteComponent/LocalComponent, the Copy()/Own() proofs) outside
+   the places that are about copies: Code/sync/copy, Code/sync/core (the pipe and the proofs), Code/engine/Copy and
+   the hooks' split (Hooks/Sides, ActorTokens.h). Unit tests and the harness are not counted.
+    scripts/check_copy_flag.py           # fails above a limit
+    scripts/check_copy_flag.py --list    # every read and mention
 """
 import re
 import sys
 from pathlib import Path
 
-LIMIT = 62
+LIMIT = 61
+SIDE_LIMIT = 677  # 690 on feature/ownership be30cd257; the perks, factions and name rows took 13
 ROOT = Path(__file__).resolve().parent.parent
-ENGINE = ROOT / "Code" / "engine"
+CODE = ROOT / "Code"
+ENGINE = CODE / "engine"
 REGISTRATION = ENGINE / "Hooks" / "Sides.cpp"
 READ = re.compile(r"(?:->|\.)\s*(?:IsCopy|IsLocal|IsLocalPlayer|IsOtherPlayer)\(\)")
+SIDE = re.compile(r"\b(?:IsCopy|IsActorCopy|IsLocal|IsLocalPlayer|IsOtherPlayer|CopyActor|CopyRef|OwnedActor|OwnedRef|"
+                  r"RemoteComponent|LocalComponent)\b|(?:->|\.)(?:Copy|Own)\(")
+COPY_PLACES = ("sync/copy/", "sync/core/", "engine/Copy/", "engine/Hooks/Sides.", "engine/ActorTokens.h")
+COMMENT = re.compile(r"//.*")
 
 
-def reads():
-    for path in sorted(ENGINE.rglob("*")):
-        if path.suffix not in (".h", ".cpp") or path == REGISTRATION:
-            continue
+def lines(paths):
+    for path in paths:
         for number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
-            for _ in READ.finditer(line):
-                yield f"{path.relative_to(ROOT)}:{number}: {line.strip()}"
+            yield path, number, line
+
+
+def sources(folder):
+    return [path for path in sorted(folder.rglob("*")) if path.suffix in (".h", ".cpp")]
+
+
+def reads(root=ROOT):
+    engine = root / "Code" / "engine"
+    paths = [path for path in sources(engine) if path != engine / "Hooks" / "Sides.cpp"]
+    for path, number, line in lines(paths):
+        for _ in READ.finditer(line):
+            yield f"{path.relative_to(root)}:{number}: {line.strip()}"
+
+
+def is_feature(relative):
+    """A file rule 1 holds to: sync, engine or plugin code that is not about copies and is not a unit test."""
+    return (relative.split("/")[0] in ("sync", "engine", "plugin") and not relative.endswith("_tests.cpp")
+            and not relative.startswith(COPY_PLACES))
+
+
+def mentions(root=ROOT):
+    code = root / "Code"
+    paths = [path for path in sources(code) if is_feature(path.relative_to(code).as_posix())]
+    for path, number, line in lines(paths):
+        for _ in SIDE.finditer(COMMENT.sub("", line)):
+            yield f"{path.relative_to(root)}:{number}: {line.strip()}"
+
+
+def ratchet(name, found, limit, advice):
+    print(f"{name}: {len(found)} (limit {limit})")
+    if len(found) > limit:
+        print(advice, file=sys.stderr)
+        return 1
+    if len(found) < limit:
+        print(f"fewer: lower its limit in {Path(__file__).relative_to(ROOT)} to {len(found)}")
+    return 0
 
 
 def main():
-    found = list(reads())
+    flag, side = list(reads()), list(mentions())
     if "--list" in sys.argv:
-        print("\n".join(found))
-    print(f"copy flag reads in Code/engine: {len(found)} (limit {LIMIT})")
-    if len(found) > LIMIT:
-        print("a new read of the copy flag: split the hook by its side instead (Hooks/Sides.h)", file=sys.stderr)
-        return 1
-    if len(found) < LIMIT:
-        print(f"fewer reads: lower LIMIT in {Path(__file__).relative_to(ROOT)} to {len(found)}")
-    return 0
+        print("\n".join(flag + side))
+    return ratchet("copy flag reads in Code/engine", flag, LIMIT,
+                   "a new read of the copy flag: split the hook by its side instead (Hooks/Sides.h)") | \
+        ratchet("side mentions in features", side, SIDE_LIMIT,
+                "a feature names a copy: what a copy does goes to Code/engine/Copy, what decides it to Code/sync/copy")
 
 
 if __name__ == "__main__":

@@ -17,10 +17,9 @@ struct TransportService;
 struct CopyRecords;
 struct UpdateEvent;
 struct DisconnectedEvent;
-struct FactionsChangeEvent;
 
-// Actors' state beside their graph, their factions and their name as record parts: owners declare, copies apply
-// (one-simulator.md piece 2, docs/re/systems/actor-state.md).
+// Actors' state beside their graph as a record part: owners declare, copies apply (one-simulator.md piece 2,
+// docs/re/systems/actor-state.md). Their factions and name are rows (Code/engine/Copy/Factions.cpp, Names.cpp).
 struct ActorStateService
 {
     ActorStateService(World& aWorld, entt::dispatcher& aDispatcher, TransportService& aTransport, IActorBridge& aActorBridge, CopyRecords& aRecords) noexcept;
@@ -34,12 +33,6 @@ struct ActorStateService
 private:
     void OnUpdate(const UpdateEvent& acEvent) noexcept;
     void OnDisconnected(const DisconnectedEvent&) noexcept;
-    void OnFactionsChange(const FactionsChangeEvent& acEvent) noexcept;
-    // The factions part of aId on its copy.
-    void ApplyFactions(uint32_t aId, const std::string& acBytes) noexcept;
-    void ApplyName(uint32_t aId, const std::string& acName) noexcept;
-    // One of this game's actors: its part of aKind declared when it differs from the one the record holds (true).
-    bool DeclareIfChanged(uint32_t aId, RecordKind aKind, std::string aBytes) noexcept;
     void OnLocalRemoved(entt::registry& aRegistry, entt::entity aEntity) noexcept;
     struct Applied
     {

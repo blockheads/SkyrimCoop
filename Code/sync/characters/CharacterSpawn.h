@@ -27,7 +27,6 @@
     spawn.LatestAction = acAnnouncement.LatestAction;
     spawn.GraphState = acAnnouncement.GraphState;
     spawn.Record = acAnnouncement.Record;
-    spawn.PerksContent = acAnnouncement.PerksContent;
     spawn.EffectIds = acAnnouncement.EffectIds;
     spawn.HeldEffects = acAnnouncement.HeldEffects;
     spawn.FaceTints = acAnnouncement.FaceTints;

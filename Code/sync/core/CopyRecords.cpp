@@ -2,6 +2,7 @@
 #include <core/ItemsParts.h>
 
 #include <algorithm>
+#include <utility>
 
 const RecordPart* FindPart(const RecordParts& acParts, RecordKind aKind) noexcept
 {
@@ -24,9 +25,31 @@ std::optional<std::string> MergedPart(const RecordPart* apHeld, const RecordPart
     return Wire::ToBytes(ItemsParts::Merged(held, change));
 }
 
+std::vector<Row>& CopyRows() noexcept
+{
+    static std::vector<Row> s_rows;
+    return s_rows;
+}
+
 void CopyRecords::Register(RecordKind aKind, Apply_t aApply, Read_t aRead)
 {
     m_kinds[aKind] = {std::move(aApply), std::move(aRead)};
+}
+
+void CopyRecords::Follow(const Row& acRow)
+{
+    m_rows.push_back(acRow);
+    auto apply = [this, cKind = acRow.Kind, cApply = acRow.Apply](uint32_t aId, const std::string& acBytes) {
+        const Waiter cWaiter{aId, cKind};
+        // Not here: OnSessionId applies it when its copy is made.
+        const uint32_t cFormId = m_find ? m_find(aId) : 0;
+        if (cFormId && cApply(cFormId, acBytes) == Applied::Later)
+            m_later.insert(cWaiter);
+        else
+            m_later.erase(cWaiter);
+        return std::vector<uint32_t>{};
+    };
+    m_kinds[acRow.Kind] = {std::move(apply), acRow.Read, acRow.Of};
 }
 
 RecordPart& CopyRecords::Next(uint32_t aId, RecordKind aKind, std::string aBytes)
@@ -48,13 +71,42 @@ void CopyRecords::Declare(uint32_t aId, RecordKind aKind, std::string aBytes)
         m_send(aId, sent);
 }
 
-RecordParts CopyRecords::ReadAll(uint32_t aId, uint32_t aFormId)
+RecordParts CopyRecords::ReadAll(uint32_t aId, uint32_t aFormId, bool aPlayer)
 {
     for (const auto& [cKind, cHow] : m_kinds)
-        if (cHow.Read)
+        if (cHow.Read && (aPlayer || cHow.Of == Who::Actors))
             if (auto bytes = cHow.Read(aFormId))
                 Next(aId, cKind, std::move(*bytes));
     return PartsOf(aId);
+}
+
+bool CopyRecords::Read(uint32_t aId, uint32_t aFormId, bool aPlayer, RecordKind aKind)
+{
+    const auto cKind = m_kinds.find(aKind);
+    if (cKind == m_kinds.end() || !cKind->second.Read || (!aPlayer && cKind->second.Of == Who::Players))
+        return false;
+    auto bytes = cKind->second.Read(aFormId);
+    // Its last declared: the record holds it.
+    if (const RecordPart* cpHeld = Find(aId, aKind); !bytes || (cpHeld && cpHeld->Bytes == *bytes))
+        return false;
+    Declare(aId, aKind, std::move(*bytes));
+    return true;
+}
+
+std::vector<RecordKind> CopyRecords::ReadEveryFrame(uint32_t aId, uint32_t aFormId, bool aPlayer)
+{
+    std::vector<RecordKind> declared;
+    for (const Row& cRow : m_rows)
+        if (!cRow.Listen && Read(aId, aFormId, aPlayer, cRow.Kind))
+            declared.push_back(cRow.Kind);
+    return declared;
+}
+
+void CopyRecords::Retry()
+{
+    // Copied: an apply that is Later again goes back in.
+    for (const auto& [cId, cKind] : std::exchange(m_later, {}))
+        TryApply(cId, cKind);
 }
 
 bool CopyRecords::DeclareAgain(uint32_t aId, RecordKind aKind)
@@ -127,10 +179,13 @@ void CopyRecords::Forget(uint32_t aId)
     if (const auto it = m_records.find(aId); it != m_records.end())
     {
         for (const auto& [cKind, cPart] : it->second)
+        {
             std::erase_if(m_waitsFor, [&](auto& aEntry) {
                 aEntry.second.erase(Waiter{aId, cKind});
                 return aEntry.second.empty();
             });
+            m_later.erase(Waiter{aId, cKind});
+        }
         m_records.erase(it);
     }
 }
@@ -139,6 +194,7 @@ void CopyRecords::Clear()
 {
     m_records.clear();
     m_waitsFor.clear();
+    m_later.clear();
 }
 
 const RecordPart* CopyRecords::Find(uint32_t aId, RecordKind aKind) const noexcept
