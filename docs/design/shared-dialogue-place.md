@@ -115,8 +115,8 @@ length unless a range is given.
 4. **`encoding/Structs/FollowerMessages.h` 26**, two opcodes; `IPlayerBridge::OpenFollowerInventory`
    (`ports/IPlayerBridge.h:25-26`, `SkyrimBridgePlayer.cpp:358`, the fake's `FakePlayer.cpp:255-261`).
 5. **`sync/dialogue/DialogueService.cpp:228-247`** and `m_bartering` / `m_resuming` through
-   that file (nine mentions, about 25 lines), `DialogueMenuPolicy::CloseEndsConversation`, `DialogueBridge.cpp:108-112,
-   408, 763` (`IsBartering`). The leak in the other direction: the dialogue place knows barter by name
+   that file (nine mentions, about 25 lines), `DialogueMenuPolicy::CloseEndsConversation`,
+   `DialogueBridge.cpp:108-112, 408, 763` (`IsBartering`). The leak in the other direction: the dialogue place knows barter by name
    (`"BarterMenu"`), to close its menu while the barter menu is up, keep the conversation, and reopen after.
    Follower trade solved the same worry again in its own folder.
 6. **`engine/Bridges/CrimeBridge.cpp:630-632`.** A fine paid in a guard's line: the payer is the player the
