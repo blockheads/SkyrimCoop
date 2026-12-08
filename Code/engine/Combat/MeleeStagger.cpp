@@ -25,7 +25,9 @@ void HookStagger(Actor* apActor, float aMagnitude, Actor* apHitter)
         switch (HitRules::Of(HitRules::PartyOf(apActor), HitRules::PartyOf(apHitter), WorldHits::Current()))
         {
         case HitRules::Route::AskOwner:
-            World::Post(MeleeStaggerEvent{apActor->formID, apHitter->formID, aMagnitude});
+            // The host's world hit on a player's copy has no hitter: its stagger is not asked.
+            if (apHitter)
+                World::Post(MeleeStaggerEvent{apActor->formID, apHitter->formID, aMagnitude});
             return;
         case HitRules::Route::Drop:
         case HitRules::Route::Mirror:

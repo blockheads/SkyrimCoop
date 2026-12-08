@@ -606,6 +606,16 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   A ride's claim carries its tick. `MountService` keeps one lease a rider; `m_riddenMount` and its ride-refused handler
   are gone. No new message or field. The duo: 13 of 14 ride and kill move scenarios; `party-buys-horse-host` fails the
   same ways without it (`docs/bugs.md`).
+  2026-12-08, phase 5 begun (#249): an engine hook asks, the actor's side answers. `Actor::Ask<Call>` is the one
+  reader of the copy flag; a call is a struct with an `On(CopyRef)` and an `On(OwnedRef)` beside its hook
+  (`docs/design/ownership.md`, phase 5). On it: the six equip hooks, detection's two, the damage hooks and the heal.
+  `scripts/check_copy_flag.py` counts the flag reads left in `Code/engine` (96) and only lets the count fall.
+  Combat (#250, #251): `Combat.cpp` holds the damage hooks alone (hang diagnostics in `BSCore/HangLockWatch.cpp`
+  with a typed lock, the party-enemy hooks in `Combat/PartyAggro.cpp`). `HookIsFleeing` (37577) is gone. The game
+  that simulates the victim applies damage; another player's copy's hit is dropped by where it came from
+  (`HitRules::Source`, set around ProcessHit 38586), so `s_applyingEffect` and `HitRules::Lands` are gone. A yielded
+  pair's blow is dropped whole in DealDamage (38627); `ClashUntil` stays a time window, the engine read meant to
+  replace it failed on the duo (`docs/re/systems/combat-damage.md`, As built).
 - **2026-12-06: code audit cleanup** (`agent/code-audit`). Gone: the F3 debug views with ImGui (they took no input),
   38 port methods nothing called, `StillBridges`' stubs the fake overrides again, `BSTScatterTable` (now a read-only
   layout in `BSTHashMap.h`), `DInputHook` and the IAT hooks, libuv (the transport dials addresses only), the

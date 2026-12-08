@@ -1311,6 +1311,13 @@ Size: small. Needs: the duo.
   With the hook in, `setini fMaxTime` is overwritten each frame (`HookUpdatePhysicsTimes`), so its two windows run
   the same step. Dropped.
 
+### dropped-item-handed-back fails staging on the ownership branch
+
+Seen 2026-12-08 on `feature/ownership` with and without #249: `dropped-item-handed-back` times out at "[host] NPC on
+the stage", with a lock-order report of ours in the log (an actor's reference lock held for write at
+`SkyrimSE.exe+0x172a5b`, asking at `+0x187881`, against `+0x187a10` then `+0x165490`). Not read in IDA, and not run on
+`dev`.
+
 ### An arrow sticks in a player's copy's inventory
 
 A player's arrow that hits another player can end up in that player's copy's inventory on the shooter's game, though
