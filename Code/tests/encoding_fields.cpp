@@ -91,13 +91,13 @@ TEST_CASE("Every message round trips with the bytes recorded for it", "[encoding
     const NotifyMessageFactory cNotifications;
     size_t count = 0;
     RequestMessageFactory::Visit([&](auto aMeta) {
-        using T = decltype(aMeta)::Type;
+        using T = decltype(aMeta)::type;
         RoundTrip<T>(RequestName(T::Opcode), cRequests);
         ++count;
         return false;
     });
     NotifyMessageFactory::Visit([&](auto aMeta) {
-        using T = decltype(aMeta)::Type;
+        using T = decltype(aMeta)::type;
         RoundTrip<T>(NotifyName(T::Opcode), cNotifications);
         ++count;
         return false;

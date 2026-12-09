@@ -1,3 +1,4 @@
+#include <ChatMessageTypes.h>
 #include <tools/BugReportService.h>
 #include <death/DeathService.h>
 #include <core/PlayerDeathEvent.h>

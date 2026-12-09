@@ -46,7 +46,7 @@ TransportService::TransportService(World& aWorld, entt::dispatcher& aDispatcher)
 
     const auto handlerGenerator = [this](auto& x)
     {
-        using T = std::remove_reference_t<decltype(x)>::Type;
+        using T = std::remove_reference_t<decltype(x)>::type;
 
         m_messageHandlers[T::Opcode] = [this](std::unique_ptr<NotifyMessage>& apMessage)
         {

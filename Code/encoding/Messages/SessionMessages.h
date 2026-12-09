@@ -1,7 +1,6 @@
 #pragma once
 
 #include <Wire/Message.h>
-#include <ChatMessageTypes.h>
 #include <Values/ActorWhereabouts.h>
 #include <Values/BodyFrame.h>
 #include <Values/GameId.h>
@@ -16,6 +15,12 @@
 #include <algorithm>
 #include <array>
 #include <optional>
+
+enum ChatMessageType : unsigned char
+{
+    kSystemMessage = 0,
+    kPlayerChat
+};
 
 namespace Payloads
 {

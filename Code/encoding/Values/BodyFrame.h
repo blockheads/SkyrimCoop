@@ -84,12 +84,6 @@ enum class BodyAuthor : uint8_t
     kOther, // another player
 };
 
-// Sequence numbers wrap at 16 bits: a is newer than b when it is less than half the range ahead.
-[[nodiscard]] constexpr bool SeqAfter(uint16_t aA, uint16_t aB) noexcept
-{
-    return aA != aB && static_cast<uint16_t>(aA - aB) < 0x8000;
-}
-
 // A body's state on the stream (Fiedler's scheme): its authority and two sequence numbers, held or at rest, and its
 // frame. At rest its pose goes exact and still; moving, quantized as a BodyFrame (what its receiver gets: Wire::Quantized).
 struct BodyState
