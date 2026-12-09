@@ -79,7 +79,6 @@ every other section needs the duo.
 **Seen in the final review's duo runs (2026-11-12)**
 
 - [No kill move on a giant, sabre cat or bear](#no-kill-move-on-a-giant-sabre-cat-or-bear): small
-- [A victim the host removes while the guest holds it stays on the guest](#a-victim-the-host-removes-while-the-guest-holds-it-stays-on-the-guest): small
 - [A kill move held past its blow](#a-kill-move-held-past-its-blow): small
 - [Sync points asked for over and over](#sync-points-asked-for-over-and-over): medium
 
@@ -766,21 +765,6 @@ Agent task: the same swing in the stand-in (`vanilla_start`): if vanilla plays i
 for a giant in our game.
 
 Size: small. Needs: the duo, IDA.
-
-### A victim the host removes while the guest holds it stays on the guest
-
-`kill-moves-every` (2026-11-25, the guest attacking): the guest took a bear for a kill move (its own AI state records for
-session 0x5F from 12:19:52), and the host's stage removed the bear while the guest still held it. Inferred, from one log: on the host it was a
-copy then, so no removal reached the guest (a search of its log found none for 0x5F): the guest's bear went back to a copy with no
-owner (`desync`: "copy in client with no owner"), and the guest's next swings aimed at it (damage to 0x5F, a refused kill
-move on it) instead of the new victim. Not reproduced alone (the bear
-rows never paired, so nothing was taken). The claim and give-back path (`ClaimService`, `KillMoveService`) is
-suspected; never A/B'd against dev, so the copy combat groups' change is not ruled out.
-
-Agent task: take a host NPC for a guest kill move, remove it on the host before the give-back, and read whether the
-host's removal of a copy it lends out reaches the holder.
-
-Size: small. Needs: the duo.
 
 ### A kill move held past its blow
 

@@ -20,39 +20,14 @@ TEST_CASE("A replayed pair on this game's player goes by the host's answer to it
     CHECK(SettlePairedReplay(true, ClaimAnswer::kNotNeeded) == PairOutcome::kSkip);
 }
 
-TEST_CASE("A kill move replayed on an NPC of this game's is never paired here", "[copies][replay-state][kill-move]")
+TEST_CASE("A replayed pair is made here with a partner of this game's own, a player or an NPC alike", "[copies][replay-state][kill-move]")
 {
     using namespace ReplayState;
-    CHECK(ClaimedAway(true, false, false));
-    CHECK_FALSE(ClaimedAway(true, false, true));  // this game's player: its game plays its half
-    CHECK_FALSE(ClaimedAway(true, true, false));  // a copy already
-    CHECK_FALSE(ClaimedAway(false, false, false)); // a mount's pair
-    CHECK(PairsHere(false, false, true, true));
-    CHECK_FALSE(PairsHere(false, false, false, true));
-    CHECK(PairsHere(false, false, false, false));
-    CHECK_FALSE(PairsHere(false, true, false, false));
-    CHECK_FALSE(PairsHere(true, false, false, false));
-    // A lent NPC, a copy here with no stream to replay: its pair is made here, the attacker's copy off its stream.
-    CHECK(TakenVictim(true, ClaimAnswer::kClaimed, true, false));
-    CHECK_FALSE(TakenVictim(true, ClaimAnswer::kUnknown, true, false));
-    CHECK_FALSE(TakenVictim(true, ClaimAnswer::kClaimed, true, true)); // a player's copy: its own game plays its half
-    CHECK(PairsHere(true, false, false, true, true));
+    CHECK(PairsHere(false, false));
+    CHECK_FALSE(PairsHere(false, true)); // a mount: its owner played its half
+    CHECK_FALSE(PairsHere(true, false)); // a copy: each on its own stream
     CHECK(PairOnStream(true));
-    CHECK_FALSE(PairOnStream(true, true));
     CHECK_FALSE(PairOnStream(false));
-}
-
-TEST_CASE("A claimed kill move is done when its taken victim died or left it, its kill run; a player partner's with the claimer's own kill move", "[copies][replay-state][kill-move]")
-{
-    using namespace ReplayState;
-    CHECK_FALSE(PairDone(true, false, false, true, true));
-    CHECK(PairDone(true, true, false, true, true));   // killed here in its pair (a wolf's clip: KillActor first)
-    CHECK(PairDone(true, false, false, false, true)); // it left the pair alive
-    // PairEnd and KillActor in one update: its kill is a queued task (37316), run a frame on (37896).
-    CHECK_FALSE(PairDone(true, false, true, false, true));
-    CHECK_FALSE(PairDone(true, true, true, true, true));
-    CHECK_FALSE(PairDone(false, false, false, false, true));
-    CHECK(PairDone(false, false, false, true, false));
 }
 
 TEST_CASE("A blocked mark refuses an owner's pair, never a replayed one", "[copies][replay-state][kill-move]")
@@ -198,19 +173,6 @@ TEST_CASE("A copy's replay behind its owner still finds the answer to an earlier
     claims.End(4); // its last member back
     CHECK(claims.Of(7, 200) == ClaimAnswer::kRefused);
     CHECK_FALSE(claims.Holds(7, 9, Payloads::Claim::kKillMove));
-}
-
-TEST_CASE("A refused kill move is skipped on every game; one on an NPC still this game's waits for its answer", "[copies][replay-state][kill-move]")
-{
-    using namespace ReplayState;
-    // Two copies here (a spectator): refused, never entered.
-    CHECK(ClaimOutcome(ClaimAnswer::kRefused, false) == PairOutcome::kSkip);
-    CHECK(ClaimOutcome(ClaimAnswer::kUnknown, false) == PairOutcome::kPlay);
-    CHECK(ClaimOutcome(ClaimAnswer::kClaimed, false) == PairOutcome::kPlay);
-    CHECK(ClaimOutcome(ClaimAnswer::kNotNeeded, false) == PairOutcome::kPlay);
-    CHECK(ClaimOutcome(ClaimAnswer::kRefused, true) == PairOutcome::kSkip);
-    CHECK(ClaimOutcome(ClaimAnswer::kUnknown, true) == PairOutcome::kWait);
-    CHECK(ClaimOutcome(ClaimAnswer::kClaimed, true) == PairOutcome::kPlay);
 }
 
 TEST_CASE("A grant naming a claim's member replaces that claim; held blows go by kill moves alone", "[copies][replay-state][claims]")

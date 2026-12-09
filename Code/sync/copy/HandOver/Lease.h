@@ -16,7 +16,7 @@ public:
     struct Target
     {
         uint32_t SessionId{};
-        bool Take{}; // this game's while held (an NPC); else locked, its owner's still (a player)
+        bool Take{}; // this game's while held (a horse); else locked, its owner's still (a kill move's two)
     };
     enum class State : uint8_t
     {

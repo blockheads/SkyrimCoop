@@ -154,11 +154,6 @@ bool AnimationBody::IsCopy(uint32_t aFormId) const noexcept
     return ExtensionOf(*ActorOf(aFormId))->IsCopy();
 }
 
-bool AnimationBody::IsPlayer(uint32_t aFormId) const noexcept
-{
-    return ExtensionOf(*ActorOf(aFormId))->IsPlayer();
-}
-
 bool AnimationBody::IsMount(uint32_t aFormId) const noexcept
 {
     return ActorOf(aFormId)->IsMount();

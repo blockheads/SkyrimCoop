@@ -12,7 +12,6 @@ struct FakeAnimationBody final : IAnimationBody
     [[nodiscard]] bool Exists(uint32_t aFormId) const noexcept override { return Engine.ActorExists(aFormId); }
     [[nodiscard]] bool IsDead(uint32_t aFormId) const noexcept override { return Engine.Actors.at(aFormId).Dead; }
     [[nodiscard]] bool IsCopy(uint32_t aFormId) const noexcept override { return Engine.Actors.at(aFormId).Copy; }
-    [[nodiscard]] bool IsPlayer(uint32_t aFormId) const noexcept override { return Engine.Actors.at(aFormId).Player; }
     [[nodiscard]] bool IsMount(uint32_t aFormId) const noexcept override { return Engine.IsActorMount(aFormId); }
     [[nodiscard]] bool InKillMove(uint32_t aFormId) const noexcept override { return Engine.Actors.at(aFormId).InKillMove; }
     [[nodiscard]] bool InPairClip(uint32_t aFormId) const noexcept override { return Engine.Actors.at(aFormId).InPairClip; }

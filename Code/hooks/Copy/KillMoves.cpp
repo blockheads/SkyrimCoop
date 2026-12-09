@@ -1,12 +1,6 @@
 // A kill move on another game's actor in Skyrim (sync/copy/KillMoves decides): the pair yielded, the plain swing,
-// the victim's queued kill (docs/re/systems/kill-moves.md).
+// (docs/re/systems/kill-moves.md).
 #include <Bridges/SkyrimBridgeInternal.h>
-
-bool SkyrimBridge::ActorKillQueued(uint32_t aFormId) const noexcept
-{
-    const Actor* pActor = GetActor(aFormId);
-    return pActor && pActor->KillQueued();
-}
 
 void SkyrimBridge::ActorYieldPair(const OwnedActor& acOwn, uint32_t aCopyFormId) noexcept
 {

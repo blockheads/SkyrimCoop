@@ -31,7 +31,6 @@ struct IAnimationBody
     [[nodiscard]] virtual bool Exists(uint32_t aFormId) const noexcept = 0;
     [[nodiscard]] virtual bool IsDead(uint32_t aFormId) const noexcept = 0;
     [[nodiscard]] virtual bool IsCopy(uint32_t aFormId) const noexcept = 0;
-    [[nodiscard]] virtual bool IsPlayer(uint32_t aFormId) const noexcept = 0;
     [[nodiscard]] virtual bool IsMount(uint32_t aFormId) const noexcept = 0;
     [[nodiscard]] virtual bool InKillMove(uint32_t aFormId) const noexcept = 0;
     [[nodiscard]] virtual bool InPairClip(uint32_t aFormId) const noexcept = 0;

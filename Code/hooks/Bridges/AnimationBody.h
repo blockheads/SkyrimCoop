@@ -19,7 +19,6 @@ struct AnimationBody final : IAnimationBody
     [[nodiscard]] bool Exists(uint32_t aFormId) const noexcept override;
     [[nodiscard]] bool IsDead(uint32_t aFormId) const noexcept override;
     [[nodiscard]] bool IsCopy(uint32_t aFormId) const noexcept override;
-    [[nodiscard]] bool IsPlayer(uint32_t aFormId) const noexcept override;
     [[nodiscard]] bool IsMount(uint32_t aFormId) const noexcept override;
     [[nodiscard]] bool InKillMove(uint32_t aFormId) const noexcept override;
     [[nodiscard]] bool InPairClip(uint32_t aFormId) const noexcept override;

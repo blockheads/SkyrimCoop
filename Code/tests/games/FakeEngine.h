@@ -2477,11 +2477,6 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         const auto it = Actors.find(aFormId);
         return it != Actors.end() && !it->second.Dead && it->second.ProcessMe && it->second.Commander != kPlayer;
     }
-    [[nodiscard]] bool ActorKillQueued(uint32_t aFormId) const noexcept override
-    {
-        const auto it = Actors.find(aFormId);
-        return it != Actors.end() && it->second.KillQueued;
-    }
     void SetActorCommandingActor(uint32_t aFormId, uint32_t aCommanderFormId) noexcept // the engine's, any actor
     {
         if (const auto it = Actors.find(aFormId); it != Actors.end())
