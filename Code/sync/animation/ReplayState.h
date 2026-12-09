@@ -28,11 +28,11 @@ constexpr bool TakesOwnerBodies(bool aLiesInRagdoll, uint8_t aKnock, bool aInKil
     return !aLiesInRagdoll && !KnockReplay::BodiesSimulated(aKnock) && !aInKillMove && !aDying;
 }
 
-// A copy's owner's pair: on its stream with a copy partner here, but a taken one, which has no stream to replay
-// (kill-moves.md, "Claimed pairs"). A partner this game's own, or not here: its half is its own body's.
-constexpr bool PairOnStream(bool aPartnerIsCopy, bool aVictimTaken = false) noexcept
+// A copy's owner's pair: on its stream with a copy partner here. A partner this game's own, or not here: its half is
+// its own body's.
+constexpr bool PairOnStream(bool aPartnerIsCopy) noexcept
 {
-    return aPartnerIsCopy && !aVictimTaken;
+    return aPartnerIsCopy;
 }
 
 // Playing a "pa_Kill..." action puts its actor and its target in a kill move (39004: EnterKillMove 38613 on each);
@@ -164,7 +164,7 @@ enum class PairOutcome : uint8_t
     kWait,  // the host has not answered yet: the action stays first
 };
 
-// A replayed pair whose partner is this game's own player. The engine takes a pair on two actors already paired as the
+// A replayed pair whose partner is this game's own actor (its player, or the host's NPC). The engine takes a pair on two actors already paired as the
 // same pair and ends both clips at once (32803), so two crossed kill moves need one answer: the host's first claim.
 constexpr PairOutcome SettlePairedReplay(bool aPartnerInKillMove, ClaimAnswer aClaim) noexcept
 {
@@ -177,28 +177,6 @@ constexpr PairOutcome SettlePairedReplay(bool aPartnerInKillMove, ClaimAnswer aC
     return aClaim == ClaimAnswer::kClaimed ? PairOutcome::kYield : PairOutcome::kSkip;
 }
 
-// A kill move replayed on any game by its claim: refused, its claimer ended it (every game skips it); claimed away
-// (ClaimedAway) and not answered yet, it waits; else on.
-constexpr PairOutcome ClaimOutcome(ClaimAnswer aClaim, bool aClaimedAway) noexcept
-{
-    if (aClaim == ClaimAnswer::kRefused)
-        return PairOutcome::kSkip;
-    return aClaimedAway && aClaim == ClaimAnswer::kUnknown ? PairOutcome::kWait : PairOutcome::kPlay;
-}
-
-// A kill move replayed on an NPC this game owns is never paired here: its claim makes the NPC the claimer's game's
-// for the pair (a copy here, both on their streams), or is refused and ended there (kill-moves.md).
-constexpr bool ClaimedAway(bool aKillMove, bool aPartnerIsCopy, bool aPartnerIsPlayer) noexcept
-{
-    return aKillMove && !aPartnerIsCopy && !aPartnerIsPlayer;
-}
-
-// A claimed kill move's NPC partner, a copy here: taken by the claimer's game (HostClaims).
-constexpr bool TakenVictim(bool aKillMove, ClaimAnswer aClaim, bool aPartnerIsCopy, bool aPartnerIsPlayer) noexcept
-{
-    return aKillMove && aClaim == ClaimAnswer::kClaimed && aPartnerIsCopy && !aPartnerIsPlayer;
-}
-
 // A copy's own action is refused (its owner's game plays it) but for: one we force, its half of the local player's
 // pair, or its half of a pair this game replays between two copies (a taken NPC's: 32803 plays it through Func5 41557,
 // and refused, the pair fails). Those two are taken and never sent.
@@ -208,17 +186,10 @@ constexpr bool CopyTakesAction(bool aForced, bool aPlayersPartner, bool aReplaye
 }
 
 // A replayed pair makes an instance here (32803, its target's half played by it) with a partner of this game's own
-// that takes it, or a taken one: no mount (its owner played its half), no NPC claimed away.
-constexpr bool PairsHere(bool aPartnerIsCopy, bool aPartnerIsMount, bool aPartnerIsPlayer, bool aKillMove, bool aVictimTaken = false) noexcept
+// that takes it: no mount (its owner played its half).
+constexpr bool PairsHere(bool aPartnerIsCopy, bool aPartnerIsMount) noexcept
 {
-    return (!aPartnerIsCopy || aVictimTaken) && !aPartnerIsMount && !ClaimedAway(aKillMove, aPartnerIsCopy, aPartnerIsPlayer);
-}
-
-// A claimed kill move is done on its claimer's game: a taken victim dead or out of its pair, with no kill queued
-// (37316's task runs KillImpl a frame on: kill-moves.md); a player partner's once the claimer's own actor left its kill move.
-constexpr bool PairDone(bool aTaken, bool aDead, bool aKillQueued, bool aPartnerPaired, bool aActorPaired) noexcept
-{
-    return aTaken ? !aKillQueued && (aDead || !aPartnerPaired) : !aActorPaired;
+    return !aPartnerIsCopy && !aPartnerIsMount;
 }
 
 // An accepted action carries its owner's whole graph state for a copy that refuses it (ReplayGraph::Recover). A pair's

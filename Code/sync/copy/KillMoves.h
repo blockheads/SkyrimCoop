@@ -21,14 +21,6 @@ struct KillMoveAttacker
     uint32_t FormId{};
 };
 
-// Whom a kill move is on: an NPC is taken (this game's while the move runs, so it dies here at its blow); another
-// player's character is locked (in one pair at a time) and never changes owner.
-enum class KillMoveVictim : uint8_t
-{
-    kNpc,
-    kPlayer,
-};
-
 // A refused kill move's fallback, the engine's own (42350): a plain swing once the yielded clip has left.
 class PlainSwings
 {
@@ -86,7 +78,6 @@ private:
         KillMoveAttacker Attacker;
         uint32_t VictimFormId{};
         uint32_t ActionId{};
-        KillMoveVictim Victim{};
     };
     // The attacker, if that form is still the actor the move began with and this game's.
     [[nodiscard]] std::optional<OwnedActor> Find(const KillMoveAttacker& acAttacker) const noexcept;

@@ -31,13 +31,13 @@ void KillMoveService::OnAction(const ActionEvent& acAction) noexcept
     // Mine on a copy that is here: both mine needs no claim, and a victim gone since the action has none to make.
     if (!cAttacker || !cAttackerId || !cVictimId || !m_actorBridge.Copy(acAction.TargetId))
         return;
-    const auto cVictim = m_actorBridge.IsOtherPlayer(acAction.TargetId) ? KillMoveVictim::kPlayer : KillMoveVictim::kNpc;
+    // Both locked, neither taken: the victim's own game plays its half and kills it.
     const Lease::Target cLockAttacker{.SessionId = *cAttackerId, .Take = false};
-    const Lease::Target cClaimVictim{.SessionId = *cVictimId, .Take = cVictim == KillMoveVictim::kNpc};
-    auto lease = m_world.ctx().at<ClaimService>().Borrow(Payloads::Claim::kKillMove, *cAttacker, acAction.Tick, {cLockAttacker, cClaimVictim});
+    const Lease::Target cLockVictim{.SessionId = *cVictimId, .Take = false};
+    auto lease = m_world.ctx().at<ClaimService>().Borrow(Payloads::Claim::kKillMove, *cAttacker, acAction.Tick, {cLockAttacker, cLockVictim});
     // None (no session, or a pair already borrowed): nothing to follow.
     if (lease.GetState() != Lease::State::kEnded)
-        m_moves.push_back({std::move(lease), {*cAttackerId, acAction.ActorId}, acAction.TargetId, acAction.ActionId, cVictim});
+        m_moves.push_back({std::move(lease), {*cAttackerId, acAction.ActorId}, acAction.TargetId, acAction.ActionId});
 }
 
 std::optional<OwnedActor> KillMoveService::Find(const KillMoveAttacker& acAttacker) const noexcept
@@ -67,18 +67,9 @@ bool KillMoveService::Run(Move& aMove) noexcept
         return true;
     case Lease::State::kHeld:
     {
-        const bool cTaken = aMove.Victim == KillMoveVictim::kNpc;
-        // Not taken here (a player's summon, or gone): the pair ends.
-        if (cTaken && !aMove.Claim.Taken())
-        {
-            spdlog::warn("Kill move of {:X} on {:X} granted, but its victim is not this game's: ended here", aMove.Attacker.FormId, aMove.VictimFormId);
-            EndPair(aMove);
-            return true;
-        }
+        // Done once this game's own actor left its kill move.
         const auto cActor = m_actorBridge.GetActorStateFields(aMove.Attacker.FormId);
-        const auto cVictim = m_actorBridge.GetActorStateFields(aMove.VictimFormId);
-        const bool cQueued = cTaken && m_actorBridge.ActorKillQueued(aMove.VictimFormId);
-        return ReplayState::PairDone(cTaken, cVictim.Dead, cQueued, cVictim.InKillMove || cVictim.InPair, cActor.InKillMove || cActor.InPair);
+        return !cActor.InKillMove && !cActor.InPair;
     }
     case Lease::State::kEnded:
         return true;

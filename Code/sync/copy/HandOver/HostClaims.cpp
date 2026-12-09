@@ -16,10 +16,10 @@ HostClaims::HostClaims(HostRouter& aRouter, const HostPlayers& acPlayers, HostCh
 {
     aRouter.On(*this, &HostClaims::OnClaim);
     aRouter.On(*this, &HostClaims::OnGiveBack);
-    // A kill move's claim (kill-moves.md, "Claimed pairs"): its NPC victim alive, its graph running (kProcessMe).
+    // A kill move's claim (kill-moves.md, "Claimed pairs"): an NPC in it alive, its graph running (kProcessMe).
     SetRule(Payloads::Claim::kKillMove, {.Allows = [this](const Payloads::Claim& acClaim) {
         return std::ranges::all_of(acClaim.Members, [&](const Payloads::ClaimMember& acMember) {
-            return !acMember.Take || !m_game.CanPair || m_game.CanPair(acMember.ActorId);
+            return m_characters.IsPlayerCharacter(acMember.ActorId) || !m_game.CanPair || m_game.CanPair(acMember.ActorId);
         });
     }});
 }

@@ -116,20 +116,15 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
             {
                 const bool cPartner = body.Exists(action.TargetId);
                 const bool cKillMove = ReplayState::EntersKillMove(action.EventName);
-                const bool cPartnerPlayer = cPartner && body.IsPlayer(action.TargetId);
                 const bool cPartnerCopy = cPartner && body.IsCopy(action.TargetId);
-                const auto cClaim = cClaimOf(cKillMove, action.Tick);
-                // Refused, its claimer ended it; on an NPC still this game's, it waits for the host's answer.
-                const auto cOutcome = ReplayState::ClaimOutcome(cClaim, cPartner && ReplayState::ClaimedAway(cKillMove, cPartnerCopy, cPartnerPlayer));
-                if (cOutcome == ReplayState::PairOutcome::kWait)
-                    return;
-                if (cOutcome == ReplayState::PairOutcome::kSkip)
+                // Refused, its claimer ended it: every game skips it.
+                if (cClaimOf(cKillMove, action.Tick) == ReplayState::ClaimAnswer::kRefused)
                 {
                     actions.pop_front();
                     cTaken(action);
                     continue;
                 }
-                if (!ReplayState::PairOnStream(cPartnerCopy, ReplayState::TakenVictim(cKillMove, cClaim, cPartnerCopy, cPartnerPlayer)))
+                if (!ReplayState::PairOnStream(cPartnerCopy))
                 {
                     streams.HoldUntilPoint(aFormId, action.Tick);
                     return;
@@ -262,7 +257,6 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
     const bool cPartner = !first.TargetEventName.empty() && body.Exists(cPartnerId);
     const bool cKillMove = ReplayState::EntersKillMove(first.EventName);
     const bool cPartnerCopy = cPartner && body.IsCopy(cPartnerId);
-    const bool cPartnerPlayer = cPartner && body.IsPlayer(cPartnerId);
     if (ReplayState::HalfLeftToPair(first.TargetEventName, cPartner))
     {
         spdlog::debug("Copy {:X}: its half '{}' of {:X}'s kill move left to that pair", aFormId, first.EventName, cPartnerId);
@@ -270,24 +264,20 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
         actions.pop_front();
         return;
     }
-    // Refused, its claimer ended it; on an NPC still this game's, it waits for the host's answer.
+    // Refused, its claimer ended it: every game skips it.
     const auto cClaim = cClaimOf(cKillMove, first.Tick);
-    const auto cClaimOutcome = ReplayState::ClaimOutcome(cClaim, cPartner && ReplayState::ClaimedAway(cKillMove, cPartnerCopy, cPartnerPlayer));
-    if (cClaimOutcome == ReplayState::PairOutcome::kWait)
-        return;
-    if (cClaimOutcome == ReplayState::PairOutcome::kSkip)
+    if (cClaim == ReplayState::ClaimAnswer::kRefused)
     {
         spdlog::debug("Copy {:X}: kill move '{}' not played, its claim refused", aFormId, first.EventName);
         cTaken(first);
         actions.pop_front();
         return;
     }
-    const bool cVictimTaken = cPartner && ReplayState::TakenVictim(cKillMove, cClaim, cPartnerCopy, cPartnerPlayer);
-    const bool cLocalPartner = cPartner && ReplayState::PairsHere(cPartnerCopy, body.IsMount(cPartnerId), cPartnerPlayer, cKillMove, cVictimTaken);
+    const bool cLocalPartner = cPartner && ReplayState::PairsHere(cPartnerCopy, body.IsMount(cPartnerId));
     step.PairHere = cLocalPartner;
-    if (cLocalPartner && !cVictimTaken)
+    if (cLocalPartner)
     {
-        // A kill move on this game's player goes by the host's answer to its claim (ActionClaims).
+        // A kill move on this game's own actor goes by the host's answer to its claim (ActionClaims).
         const auto cOutcome = ReplayState::SettlePairedReplay(body.InKillMove(cPartnerId), cClaim);
         if (cOutcome == ReplayState::PairOutcome::kWait)
             return;
