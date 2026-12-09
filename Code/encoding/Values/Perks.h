@@ -3,7 +3,6 @@
 #include <Wire/Archive.h>
 
 #include <Values/PlayerRecord.h>
-#include <Wire/Serialization.h>
 
 // An owner's complete perk list, including ranks, and the spells added to it (HasSpell); an empty list removes the
 // copy's old ones.

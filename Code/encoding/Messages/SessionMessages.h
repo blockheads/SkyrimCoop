@@ -1,21 +1,14 @@
 #pragma once
 
 #include <Wire/Message.h>
-#include <ChatMessageTypes.h>
-#include <Values/ActorWhereabouts.h>
 #include <Values/BodyFrame.h>
 #include <Values/GameId.h>
-#include <Values/GraphOps.h>
-#include <Values/Inventory.h>
-#include <Values/Perks.h>
-#include <Values/Recipe.h>
-#include <Values/RecordPart.h>
-#include <Values/ScriptValue.h>
-#include <Wire/Archive.h>
-#include <Wire/Buffer.h>
-#include <algorithm>
-#include <array>
-#include <optional>
+
+enum ChatMessageType : unsigned char
+{
+    kSystemMessage = 0,
+    kPlayerChat
+};
 
 namespace Payloads
 {
@@ -29,12 +22,7 @@ struct PlayerName
     uint32_t PlayerId{};
     std::string Name;
 };
-} // namespace Payloads
 
-struct NotifyPlayerName final : MessageOf<Payloads::PlayerName, kNotifyPlayerName> {};
-
-namespace Payloads
-{
 struct ChatMessageBroadcast
 {
     template <class TArchive> void Fields(TArchive& aArchive) noexcept
@@ -47,11 +35,7 @@ struct ChatMessageBroadcast
     std::string PlayerName;
     std::string ChatMessage;
 };
-} // namespace Payloads
-struct NotifyChatMessageBroadcast final : MessageOf<Payloads::ChatMessageBroadcast, kNotifyChatMessageBroadcast> {};
 
-namespace Payloads
-{
 struct SendChatMessage
 {
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(ChatMessage); }
@@ -59,11 +43,7 @@ struct SendChatMessage
 
     std::string ChatMessage;
 };
-} // namespace Payloads
-struct SendChatMessageRequest final : MessageOf<Payloads::SendChatMessage, kSendChatMessageRequest> {};
 
-namespace Payloads
-{
 struct PlayerJoined
 {
     template <class TArchive> void Fields(TArchive& aArchive) noexcept
@@ -80,11 +60,7 @@ struct PlayerJoined
     // Joining now, not one already in the session (each is announced to a newcomer).
     bool Arrived{};
 };
-} // namespace Payloads
-struct NotifyPlayerJoined final : MessageOf<Payloads::PlayerJoined, kNotifyPlayerJoined> {};
 
-namespace Payloads
-{
 struct PlayerLeft
 {
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(PlayerId, Username); }
@@ -93,11 +69,7 @@ struct PlayerLeft
     uint32_t PlayerId{};
     std::string Username;
 };
-} // namespace Payloads
-struct NotifyPlayerLeft final : MessageOf<Payloads::PlayerLeft, kNotifyPlayerLeft> {};
 
-namespace Payloads
-{
 struct PlayerLevel
 {
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(PlayerId, NewLevel); }
@@ -106,11 +78,7 @@ struct PlayerLevel
     uint32_t PlayerId{};
     uint16_t NewLevel{};
 };
-} // namespace Payloads
-struct NotifyPlayerLevel final : MessageOf<Payloads::PlayerLevel, kNotifyPlayerLevel> {};
 
-namespace Payloads
-{
 struct PlayerLevelRequest
 {
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(NewLevel); }
@@ -118,11 +86,7 @@ struct PlayerLevelRequest
 
     uint16_t NewLevel{};
 };
-} // namespace Payloads
-struct PlayerLevelRequest final : MessageOf<Payloads::PlayerLevelRequest, kPlayerLevelRequest> {};
 
-namespace Payloads
-{
 struct SettingsChange
 {
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Difficulty); }
@@ -131,4 +95,12 @@ struct SettingsChange
     uint32_t Difficulty{};
 };
 } // namespace Payloads
+
+struct NotifyPlayerName final : MessageOf<Payloads::PlayerName, kNotifyPlayerName> {};
+struct NotifyChatMessageBroadcast final : MessageOf<Payloads::ChatMessageBroadcast, kNotifyChatMessageBroadcast> {};
+struct SendChatMessageRequest final : MessageOf<Payloads::SendChatMessage, kSendChatMessageRequest> {};
+struct NotifyPlayerJoined final : MessageOf<Payloads::PlayerJoined, kNotifyPlayerJoined> {};
+struct NotifyPlayerLeft final : MessageOf<Payloads::PlayerLeft, kNotifyPlayerLeft> {};
+struct NotifyPlayerLevel final : MessageOf<Payloads::PlayerLevel, kNotifyPlayerLevel> {};
+struct PlayerLevelRequest final : MessageOf<Payloads::PlayerLevelRequest, kPlayerLevelRequest> {};
 struct NotifySettingsChange final : MessageOf<Payloads::SettingsChange, kNotifySettingsChange> {};

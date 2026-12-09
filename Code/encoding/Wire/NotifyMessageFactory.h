@@ -29,17 +29,17 @@
 #include <Messages/ToolMessages.h>
 #include <Messages/TravelMessages.h>
 #include <Messages/WorldMessages.h>
-#include <Wire/MetaMessage.h>
+#include <type_traits>
 
 struct NotifyMessageFactory
 {
     std::unique_ptr<NotifyMessage> Extract(Wire::Buffer::Reader& aReader) const noexcept;
 
-    // acFunc with each notification's MetaMessage, in opcode order (Opcodes.h), until it returns true.
+    // acFunc with each notification's std::type_identity, in opcode order (Opcodes.h), until it returns true.
     template <class T> static void Visit(const T& acFunc)
     {
 #define COOP_VISIT(aName)                                                                                              \
-    if (const ::details::MetaMessage<aName> cMeta; acFunc(cMeta))                                                    \
+    if (const std::type_identity<aName> cMeta; acFunc(cMeta))                                                          \
         return;
         COOP_NOTIFICATIONS(COOP_VISIT)
 #undef COOP_VISIT

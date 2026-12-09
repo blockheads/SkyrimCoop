@@ -2,7 +2,6 @@
 
 #include <Wire/Archive.h>
 
-#include <Wire/Buffer.h>
 
 struct ActorValues
 {

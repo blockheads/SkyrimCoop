@@ -1,22 +1,11 @@
 #pragma once
 
 #include <Wire/Message.h>
-#include <Messages/WorldMessages.h>
-#include <Values/ActorWhereabouts.h>
+#include <Values/ObjectChange.h>
 #include <Values/BodyFrame.h>
 #include <Values/GameId.h>
-#include <Values/GraphOps.h>
 #include <Values/Inventory.h>
-#include <Values/Perks.h>
 #include <Values/Recipe.h>
-#include <Values/RecordPart.h>
-#include <Values/ScriptValue.h>
-#include <Wire/Archive.h>
-#include <Wire/Buffer.h>
-#include <Wire/Serialization.h>
-#include <algorithm>
-#include <array>
-#include <optional>
 
 namespace Payloads
 {
@@ -78,17 +67,7 @@ struct Recipes
 
     std::vector<Recipe> Known;
 };
-} // namespace Payloads
 
-struct NotifyPartyGold final : MessageOf<Payloads::PartyGold, kNotifyPartyGold> {};
-struct NotifyPartyItem final : MessageOf<Payloads::PartyItem, kNotifyPartyItem> {};
-struct NotifyPartyItems final : MessageOf<Payloads::PartyItems, kNotifyPartyItems> {};
-struct NotifyItemGift final : MessageOf<Payloads::ItemGift, kNotifyItemGift> {};
-struct RecipesRequest final : MessageOf<Payloads::Recipes, kRecipesRequest> {};
-struct NotifyRecipes final : MessageOf<Payloads::Recipes, kNotifyRecipes> {};
-
-namespace Payloads
-{
 // Positive Item.Count takes from the container; negative stores in it. Actors use their session id.
 struct ContainerTransfer
 {
@@ -102,14 +81,10 @@ struct ContainerTransfer
     }
     bool operator==(const ContainerTransfer&) const noexcept = default;
 };
-} // namespace Payloads
-struct ContainerTransferRequest final : MessageOf<Payloads::ContainerTransfer, kContainerTransferRequest> {};
 
 // Dropped items (docs/design/dropped-items.md): a guest's drop and pickups go through the host's game, which makes
 // and deletes the one reference the party sees.
 
-namespace Payloads
-{
 // A guest's player dropped an item: its game made Tag (its own reference's form id) with Item's count and extra data
 // at Placement; the host's game makes the party's.
 struct DropItem
@@ -121,11 +96,7 @@ struct DropItem
     Inventory::Entry Item{};
     ObjectChange::Placement Placement{};
 };
-} // namespace Payloads
-struct DropItemRequest final : MessageOf<Payloads::DropItem, kDropItemRequest> {};
 
-namespace Payloads
-{
 // To the dropper: the host's game made its drop Tag as Object (a created id), whose twin its own reference is; an empty
 // Object: the host's game cannot make it (not in its game), it stays the dropper's own.
 struct ItemDropped
@@ -136,11 +107,7 @@ struct ItemDropped
     uint32_t Tag{};
     GameId Object;
 };
-} // namespace Payloads
-struct NotifyItemDropped final : MessageOf<Payloads::ItemDropped, kNotifyItemDropped> {};
 
-namespace Payloads
-{
 // A guest's player picks up the party's item Object, or its own drop Tag the host has not answered yet.
 struct PickUpRequest
 {
@@ -150,11 +117,7 @@ struct PickUpRequest
     GameId Object;
     uint32_t Tag{};
 };
-} // namespace Payloads
-struct PickUpRequest final : MessageOf<Payloads::PickUpRequest, kPickUpRequest> {};
 
-namespace Payloads
-{
 // To the picker: it was first, the item is its own (Item: what the host's reference held); gone from the world.
 struct PickUp
 {
@@ -165,11 +128,7 @@ struct PickUp
     uint32_t Tag{};
     Inventory::Entry Item{};
 };
-} // namespace Payloads
-struct NotifyPickUp final : MessageOf<Payloads::PickUp, kNotifyPickUp> {};
 
-namespace Payloads
-{
 struct InventoryChanges
 {
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(SessionId, Item, Drop); }
@@ -179,11 +138,7 @@ struct InventoryChanges
     Inventory::Entry Item{};
     bool Drop = false;
 };
-} // namespace Payloads
-struct NotifyInventoryChanges final : MessageOf<Payloads::InventoryChanges, kNotifyInventoryChanges> {};
 
-namespace Payloads
-{
 struct InventoryChangesRequest
 {
     template <class TArchive> void Fields(TArchive& aArchive) noexcept
@@ -208,4 +163,17 @@ struct InventoryChangesRequest
     uint32_t MovedWithActor{};
 };
 } // namespace Payloads
+
+struct NotifyPartyGold final : MessageOf<Payloads::PartyGold, kNotifyPartyGold> {};
+struct NotifyPartyItem final : MessageOf<Payloads::PartyItem, kNotifyPartyItem> {};
+struct NotifyPartyItems final : MessageOf<Payloads::PartyItems, kNotifyPartyItems> {};
+struct NotifyItemGift final : MessageOf<Payloads::ItemGift, kNotifyItemGift> {};
+struct RecipesRequest final : MessageOf<Payloads::Recipes, kRecipesRequest> {};
+struct NotifyRecipes final : MessageOf<Payloads::Recipes, kNotifyRecipes> {};
+struct ContainerTransferRequest final : MessageOf<Payloads::ContainerTransfer, kContainerTransferRequest> {};
+struct DropItemRequest final : MessageOf<Payloads::DropItem, kDropItemRequest> {};
+struct NotifyItemDropped final : MessageOf<Payloads::ItemDropped, kNotifyItemDropped> {};
+struct PickUpRequest final : MessageOf<Payloads::PickUpRequest, kPickUpRequest> {};
+struct NotifyPickUp final : MessageOf<Payloads::PickUp, kNotifyPickUp> {};
+struct NotifyInventoryChanges final : MessageOf<Payloads::InventoryChanges, kNotifyInventoryChanges> {};
 struct RequestInventoryChanges final : MessageOf<Payloads::InventoryChangesRequest, kRequestInventoryChanges> {};

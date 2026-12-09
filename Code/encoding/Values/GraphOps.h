@@ -41,7 +41,7 @@ struct GraphOp
 // One actor's ops in a batch.
 struct GraphOpsRun
 {
-    uint32_t ActorId = 0;     // its server id
+    uint32_t ActorId = 0;     // its session id
     uint32_t FirstUpdate = 0; // the index of its first update op, counting from its stream's start
     std::vector<GraphOp> Ops;
     bool operator==(const GraphOpsRun&) const noexcept = default;

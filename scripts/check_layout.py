@@ -10,6 +10,9 @@ layers both answer (the include roots are flat).
 Also rule 2 of the two copy folders (docs/design/ownership.md): a topic in Code/sync/copy (what decides about a copy)
 has a file of the same name in Code/hooks/Copy (what does it); an engine-only topic (perks) is fine. A folder in
 Code/sync/copy is one topic, named by the folder.
+Encoding's three rules (docs/design/encoding-layout.md): it includes no layer above it; every Values/ header is named,
+directly or through another value, by a messages file; a messages file is includes, its own top-level types, one
+Payloads block, then its message lines.
     scripts/check_layout.py            # the summary
     scripts/check_layout.py --list     # every offending include
 """
@@ -20,7 +23,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CODE = ROOT / "Code"
-LAYERS = ("sync", "hooks", "engine", "plugin", "harness")  # also where an include is looked up, as the build does
+LAYERS = ("sync", "hooks", "engine", "plugin", "harness", "encoding")  # also where an include is looked up, as the build does
 INCLUDE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]', re.M)
 
 
@@ -60,6 +63,38 @@ def undone_decisions(code=CODE):
         return {path.stem for path in folder.glob("*")
                 if path.is_dir() or (path.suffix in (".h", ".cpp") and not path.stem.endswith("_tests"))}
     return sorted(topics(code / "sync" / "copy") - topics(code / "hooks" / "Copy"))
+
+
+DECLARED = re.compile(r"^(?:struct|enum(?: class)?|using)\s+(\w+)", re.M)
+
+
+def unreached_values(code=CODE):
+    """Values/ headers no messages file names a type of, directly or through another value (a name, not an include)."""
+    def words(path):
+        return set(re.findall(r"\w+", COMMENTS.sub("", path.read_text(errors="ignore"))))
+    values = {path: set(DECLARED.findall(path.read_text(errors="ignore"))) for path in (code / "encoding/Values").glob("*.h")}
+    reached, frontier = set(), list((code / "encoding/Messages").glob("*.h"))
+    while frontier:
+        named = words(frontier.pop())
+        for path, names in values.items():
+            if path not in reached and names & named:
+                reached.add(path)
+                frontier.append(path)
+    return sorted(path.relative_to(code).as_posix() for path in set(values) - reached)
+
+
+MESSAGE_LINE = re.compile(r"struct \w+ final : MessageOf<[\w:]+, k\w+> \{\};$")
+
+
+def misshapen_messages(code=CODE):
+    """Lines in a messages file after its Payloads block that are neither a message line nor its comment."""
+    found = []
+    for path in sorted((code / "encoding/Messages").glob("*.h")):
+        lines = path.read_text(errors="ignore").splitlines()
+        start = next((i for i, line in enumerate(lines) if line.startswith("} // namespace Payloads")), len(lines))
+        found += [(path.relative_to(code).as_posix(), i + 1) for i, line in enumerate(lines[start + 1:], start + 1)
+                  if line.strip() and not line.startswith("//") and not MESSAGE_LINE.match(line)]
+    return found
 
 
 # Our hooks' words, which no engine file may use (comments and includes aside): the hook framework, sync's World
@@ -115,6 +150,7 @@ def main(argv):
         ("the engine uses hooks, sync, the plugin or the harness (must be 0)",
          count(lambda a, b: a == "engine" and (b in ("hooks", "ports", "plugin", "harness") or b.startswith("sync/")))),
         ("hooks use the plugin or the harness (must be 0)", count(lambda a, b: a == "hooks" and b in ("plugin", "harness"))),
+        ("encoding uses a layer above it (must be 0)", count(lambda a, b: a == "encoding")),
         ("two features use each other", {pair: uses for pair, uses in edges.items()
                                          if is_feature(pair[0]) and is_feature(pair[1]) and (pair[1], pair[0]) in edges}),
     ]
@@ -146,9 +182,18 @@ def main(argv):
     print(f"{len(undone):5}  Code/sync/copy topics with no file of their name in Code/hooks/Copy (must be 0)")
     for name in undone:
         print(f"         {name}")
+    unreached = unreached_values(CODE)
+    print(f"{len(unreached):5}  Values/ headers no messages file names (must be 0)")
+    for name in unreached:
+        print(f"         {name}")
+    misshapen = misshapen_messages(CODE)
+    print(f"{len(misshapen):5}  messages-file lines after the Payloads block that are not message lines (must be 0)")
+    for name, line in misshapen:
+        print(f"         {name}:{line}")
     sizes = collections.Counter(target for target in files.values() if target)
     print("\nfiles per place: " + ", ".join(f"{target} {n}" for target, n in sorted(sizes.items())))
-    return 1 if "--strict" in argv and (total or unplaced or undone or words or ambiguous) else 0
+    return 1 if "--strict" in argv and (total or unplaced or undone or words or ambiguous
+                                          or unreached or misshapen) else 0
 
 
 if __name__ == "__main__":

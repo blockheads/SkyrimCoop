@@ -5,7 +5,6 @@
 #include <Values/ActorData.h>
 #include <Values/GameId.h>
 #include <Values/Vector3_NetQuantize.h>
-#include <Wire/Buffer.h>
 #include <string>
 
 namespace Payloads
@@ -25,11 +24,7 @@ struct PartyTravel
     Vector3_NetQuantize Position{};
     float Heading{}; // the leader's on arrival
 };
-} // namespace Payloads
-struct NotifyPartyTravel final : MessageOf<Payloads::PartyTravel, kNotifyPartyTravel> {};
 
-namespace Payloads
-{
 // /tpa: a player brought everyone to it; each game goes there even when already in that cell.
 struct PartySummon
 {
@@ -39,11 +34,7 @@ struct PartySummon
     PartyTravel Destination;
     std::string Username; // who summoned
 };
-} // namespace Payloads
-struct NotifyPartySummon final : MessageOf<Payloads::PartySummon, kNotifyPartySummon> {};
 
-namespace Payloads
-{
 // The soft leash (party-travel.md): a guest outdoors out of the host's loaded grid hears a countdown, then goes to the
 // host; back in time, or once the leash no longer applies (a trip, indoors, a player down), the countdown stops.
 struct Leash
@@ -66,11 +57,7 @@ struct Leash
     Kind State{Kind::kOff};
     uint8_t Seconds{}; // kOut: the countdown's length
 };
-} // namespace Payloads
-struct NotifyLeash final : MessageOf<Payloads::Leash, kNotifyLeash> {};
 
-namespace Payloads
-{
 // The native fast-travel time skipped by a guest's calendar, advanced on the host instead.
 struct TravelTime
 {
@@ -78,17 +65,7 @@ struct TravelTime
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Hours); }
     bool operator==(const TravelTime&) const noexcept = default;
 };
-} // namespace Payloads
-struct TravelTimeRequest final : MessageOf<Payloads::TravelTime, kTravelTimeRequest> {};
 
-// The leader's queued destination, before loading it. Arrival still reports the actual destination.
-struct PartyTravelRequest final : MessageOf<Payloads::PartyTravel, kPartyTravelRequest> {};
-
-// /tpa: everyone else comes onto the sender's spot.
-struct PartySummonRequest final : MessageOf<Payloads::PartyTravel, kPartySummonRequest> {};
-
-namespace Payloads
-{
 // A player's game arrived somewhere new (a door, coc, fast travel): its copies of everyone else
 // went with the old cell. The host sends it what is there and tells those there about it
 // (HostCharacters::OnEnterCell).
@@ -120,11 +97,7 @@ struct EnterCell
     }
     bool operator==(const EnterCell&) const noexcept = default;
 };
-} // namespace Payloads
-struct EnterCellRequest final : MessageOf<Payloads::EnterCell, kEnterCellRequest> {};
 
-namespace Payloads
-{
 struct SetWaypoint
 {
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Position, WorldSpaceFormID); }
@@ -133,13 +106,7 @@ struct SetWaypoint
     Vector3_NetQuantize Position{};
     GameId WorldSpaceFormID;
 };
-} // namespace Payloads
-struct NotifySetWaypoint final : MessageOf<Payloads::SetWaypoint, kNotifySetWaypoint> {};
 
-struct RequestSetWaypoint final : MessageOf<Payloads::SetWaypoint, kRequestSetWaypoint> {};
-
-namespace Payloads
-{
 struct RemoveWaypoint
 {
     template <class TArchive> void Fields(TArchive&) noexcept
@@ -148,6 +115,17 @@ struct RemoveWaypoint
     bool operator==(const RemoveWaypoint&) const noexcept = default;
 };
 } // namespace Payloads
-struct NotifyRemoveWaypoint final : MessageOf<Payloads::RemoveWaypoint, kNotifyRemoveWaypoint> {};
 
+struct NotifyPartyTravel final : MessageOf<Payloads::PartyTravel, kNotifyPartyTravel> {};
+struct NotifyPartySummon final : MessageOf<Payloads::PartySummon, kNotifyPartySummon> {};
+struct NotifyLeash final : MessageOf<Payloads::Leash, kNotifyLeash> {};
+struct TravelTimeRequest final : MessageOf<Payloads::TravelTime, kTravelTimeRequest> {};
+// The leader's queued destination, before loading it. Arrival still reports the actual destination.
+struct PartyTravelRequest final : MessageOf<Payloads::PartyTravel, kPartyTravelRequest> {};
+// /tpa: everyone else comes onto the sender's spot.
+struct PartySummonRequest final : MessageOf<Payloads::PartyTravel, kPartySummonRequest> {};
+struct EnterCellRequest final : MessageOf<Payloads::EnterCell, kEnterCellRequest> {};
+struct NotifySetWaypoint final : MessageOf<Payloads::SetWaypoint, kNotifySetWaypoint> {};
+struct RequestSetWaypoint final : MessageOf<Payloads::SetWaypoint, kRequestSetWaypoint> {};
+struct NotifyRemoveWaypoint final : MessageOf<Payloads::RemoveWaypoint, kNotifyRemoveWaypoint> {};
 struct RequestRemoveWaypoint final : MessageOf<Payloads::RemoveWaypoint, kRequestRemoveWaypoint> {};

@@ -1,5 +1,6 @@
 // The map and chat: a player's waypoint and chat lines.
 #include "session.h"
+#include <ChatMessageTypes.h>
 
 TEST_CASE("Waypoints: a player's reaches everyone else", "[HostAuthority][Chat]")
 {

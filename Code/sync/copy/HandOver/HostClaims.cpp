@@ -18,7 +18,7 @@ HostClaims::HostClaims(HostRouter& aRouter, const HostPlayers& acPlayers, HostCh
     aRouter.On(*this, &HostClaims::OnGiveBack);
     // A kill move's claim (kill-moves.md, "Claimed pairs"): its NPC victim alive, its graph running (kProcessMe).
     SetRule(Payloads::Claim::kKillMove, {.Allows = [this](const Payloads::Claim& acClaim) {
-        return std::ranges::all_of(acClaim.Members, [&](const Payloads::ClaimMember& acMember) {
+        return std::ranges::all_of(acClaim.Members, [&](const ClaimMember& acMember) {
             return !acMember.Take || !m_game.CanPair || m_game.CanPair(acMember.ActorId);
         });
     }});
@@ -181,7 +181,7 @@ void HostClaims::Forget(uint32_t aActorId) noexcept
     const uint32_t cClaimId = cIn->second;
     m_inClaim.erase(cIn);
     const Payloads::Claim cClaim = m_claims.at(cClaimId).Claim;
-    const bool cOthers = std::ranges::any_of(cClaim.Members, [&](const Payloads::ClaimMember& acMember) {
+    const bool cOthers = std::ranges::any_of(cClaim.Members, [&](const ClaimMember& acMember) {
         const auto cOther = m_inClaim.find(acMember.ActorId);
         return cOther != m_inClaim.end() && cOther->second == cClaimId;
     });
@@ -201,7 +201,7 @@ void HostClaims::GiveBack(uint32_t aClaimId, uint32_t aActorId, const Payloads::
 {
     const auto cHeld = m_claims.find(aClaimId);
     const auto& cMembers = cHeld->second.Claim.Members;
-    const auto cMember = std::ranges::find(cMembers, aActorId, &Payloads::ClaimMember::ActorId);
+    const auto cMember = std::ranges::find(cMembers, aActorId, &ClaimMember::ActorId);
     NotifyActorGiveBack notify;
     static_cast<Payloads::ActorGiveBack&>(notify) = acGiveBack;
     notify.ActorId = aActorId;
@@ -213,7 +213,7 @@ void HostClaims::GiveBack(uint32_t aClaimId, uint32_t aActorId, const Payloads::
         m_characters.SetOwner(aActorId, m_players.Host());
         m_returning.insert(aActorId);
     }
-    notify.Ended = std::ranges::none_of(cMembers, [&](const Payloads::ClaimMember& acOther) {
+    notify.Ended = std::ranges::none_of(cMembers, [&](const ClaimMember& acOther) {
         const auto cIn = m_inClaim.find(acOther.ActorId);
         return cIn != m_inClaim.end() && cIn->second == aClaimId;
     });

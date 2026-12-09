@@ -164,7 +164,9 @@ Includes name the folder under the layer: `<characters/CharacterService.h>`, `<c
 (engine), `<ItemCalls.h>` (hooks), `<TestHarness/Commands.h>`. A layer may only use the layers below it
 (`plugin → hooks → engine`, hooks also `→ sync → encoding`), and `scripts/check_layout.py` (part of the gate) fails on
 an engine file that includes or names anything of ours (hooks, sync, plugin, harness), a hooks file that includes the
-plugin or the harness, a `sync` file that includes the engine or hooks, and an include string two layers answer.
+plugin or the harness, a `sync` file that includes the engine or hooks, an include string two layers answer, and
+encoding's shape: an encoding file that includes a layer above it, a `Values/` header no messages file names, a
+messages file whose `Payloads` block is not followed only by its message lines.
 
 Copies live in two folders with three rules (`docs/design/ownership.md`, "Two copy folders"): `sync/copy/` decides,
 `hooks/Copy/` (what we do to Skyrim for a copy, hence hooks, not engine) does. (1) Features never mention copies: `scripts/check_copy_flag.py` counts every mention of a side
@@ -185,10 +187,10 @@ the host's own game: the same, over an in-process route instead of enet
 
 ### Adding a message
 
-1. In its feature's `Code/encoding/Messages/<Feature>Messages.h`: a plain struct in `namespace Payloads` (its data, its
-   fields listed once in wire order in `Fields` (`Wire/Archive.h`), `operator==` defaulted; no logic, no .cpp), then one
-   line a message under it: `struct NotifyX final : MessageOf<Payloads::X, kNotifyX> {};` (a request and its
-   notification can share the struct). A value the fields cannot say (a variant, a difference) gets
+1. In its feature's `Code/encoding/Messages/<Feature>Messages.h`: a plain struct in the file's one `namespace Payloads`
+   block (its data, its fields listed once in wire order in `Fields` (`Wire/Archive.h`), `operator==` defaulted; no
+   logic, no .cpp), then one line a message after the block: `struct NotifyX final : MessageOf<Payloads::X, kNotifyX> {};`
+   (a request and its notification can share the struct). A type its fields are made of goes in `Values/`. A value the fields cannot say (a variant, a difference) gets
    `WriteValue`/`ReadValue` in `Wire/<Name>Codec.cpp`; quantized floats use `Wire/Quantize.h`. A new feature's header goes in `Wire/RequestMessageFactory.h` /
    `Wire/NotifyMessageFactory.h`
 2. Its name at the end of its list in `Code/encoding/Opcodes.h`: that makes its opcode and its factory entry

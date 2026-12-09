@@ -7,6 +7,7 @@
 #include <core/ScriptValues.h>
 #include <physics/HostBodiesGame.h>
 #include <time/HostTimeGame.h>
+#include <world/HostWorldGame.h>
 #include <Values/GameId.h>
 #include <core/ActorProof.h>
 

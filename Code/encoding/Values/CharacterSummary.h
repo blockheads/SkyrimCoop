@@ -4,7 +4,6 @@
 
 #include <cstdint>
 #include <string>
-#include <vector>
 
 // A character the host's save keeps for a player, as its join's character picker lists it (JoinService).
 struct CharacterSummary

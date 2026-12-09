@@ -8,20 +8,18 @@
 #include <Values/ActorWhereabouts.h>
 #include <Values/BodyFrame.h>
 #include <Values/GameId.h>
-#include <Values/GraphOps.h>
-#include <Values/Inventory.h>
-#include <Values/Perks.h>
-#include <Values/Recipe.h>
 #include <Values/RecordPart.h>
 #include <Values/Rotator2_NetQuantize.h>
-#include <Values/ScriptValue.h>
 #include <Values/Tints.h>
 #include <Values/Vector3_NetQuantize.h>
-#include <Wire/Archive.h>
-#include <Wire/Buffer.h>
-#include <algorithm>
-#include <array>
-#include <optional>
+
+struct ClaimMember
+{
+    bool operator==(const ClaimMember&) const noexcept = default;
+    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(ActorId, Take); }
+    uint32_t ActorId{};
+    bool Take{};
+};
 
 namespace Payloads
 {
@@ -37,14 +35,6 @@ struct ActorName
 
 // An action's claim on the actors it involves (HostClaims; one-simulator.md, "Action claims"): the host grants all or
 // none. A taken member is the claimer's game's until given back; a locked one keeps its owner, busy meanwhile.
-struct ClaimMember
-{
-    bool operator==(const ClaimMember&) const noexcept = default;
-    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(ActorId, Take); }
-    uint32_t ActorId{};
-    bool Take{};
-};
-
 struct Claim
 {
     bool operator==(const Claim&) const noexcept = default;
@@ -106,26 +96,7 @@ struct RecordAsk
     uint32_t Id{};
     RecordKind Kind{};
 };
-} // namespace Payloads
 
-struct NotifyActorName final : MessageOf<Payloads::ActorName, kNotifyActorName> {};
-// An action's claim (HostClaims: a ride, a kill move); NotifyClaim: granted, to every game (the holder takes its taken
-// members); NotifyClaimRefused: to every game, its claimer ends the action.
-struct ClaimRequest final : MessageOf<Payloads::Claim, kClaimRequest> {};
-struct NotifyClaim final : MessageOf<Payloads::Claim, kNotifyClaim> {};
-struct NotifyClaimRefused final : MessageOf<Payloads::Claim, kNotifyClaimRefused> {};
-// Its holder gives it back; NotifyActorGiveBack: the host's game takes it once its copy ran the holder's ops.
-struct ActorGiveBackRequest final : MessageOf<Payloads::ActorGiveBack, kActorGiveBackRequest> {};
-struct NotifyActorGiveBack final : MessageOf<Payloads::ActorGiveBack, kNotifyActorGiveBack> {};
-// A part of an actor's record from its owner; NotifyRecord: every other game's CopyRecords takes it.
-struct RecordRequest final : MessageOf<Payloads::Record, kRecordRequest> {};
-struct NotifyRecord final : MessageOf<Payloads::Record, kNotifyRecord> {};
-// A game asks for a part again; NotifyRecordAsk: the actor's owner sends it under a new version.
-struct RecordAskRequest final : MessageOf<Payloads::RecordAsk, kRecordAskRequest> {};
-struct NotifyRecordAsk final : MessageOf<Payloads::RecordAsk, kNotifyRecordAsk> {};
-
-namespace Payloads
-{
 struct AnnounceCharacter
 {
     // The id the host gave it: the player's from the join answer, the host's actors' from HostCharacters.
@@ -162,11 +133,7 @@ struct AnnounceCharacter
     }
     bool operator==(const AnnounceCharacter&) const noexcept = default;
 };
-} // namespace Payloads
-struct AnnounceCharacterRequest final : MessageOf<Payloads::AnnounceCharacter, kAnnounceCharacterRequest> {};
 
-namespace Payloads
-{
 struct CharacterSpawn
 {
     uint64_t Tick{}; // the session's time its place was read: movement stamped before it is older
@@ -203,11 +170,7 @@ struct CharacterSpawn
     }
     bool operator==(const CharacterSpawn&) const noexcept = default;
 };
-} // namespace Payloads
-struct NotifyCharacterSpawn final : MessageOf<Payloads::CharacterSpawn, kNotifyCharacterSpawn> {};
 
-namespace Payloads
-{
 struct RemoveCharacter
 {
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(SessionId, Whereabouts); }
@@ -217,13 +180,7 @@ struct RemoveCharacter
     // Where the owner's actor is now; its copies follow.
     ActorWhereabouts Whereabouts{};
 };
-} // namespace Payloads
-struct NotifyRemoveCharacter final : MessageOf<Payloads::RemoveCharacter, kNotifyRemoveCharacter> {};
 
-struct RequestRemoveCharacter final : MessageOf<Payloads::RemoveCharacter, kRequestRemoveCharacter> {};
-
-namespace Payloads
-{
 struct Respawn
 {
     template <class TArchive> void Fields(TArchive& aArchive) noexcept
@@ -241,11 +198,7 @@ struct Respawn
     Tints FaceTints;
     float Weight{50.f};
 };
-} // namespace Payloads
-struct NotifyRespawn final : MessageOf<Payloads::Respawn, kNotifyRespawn> {};
 
-namespace Payloads
-{
 struct RespawnRequest
 {
     uint32_t ActorId{};
@@ -269,4 +222,25 @@ struct RespawnRequest
     bool operator==(const RespawnRequest&) const noexcept = default;
 };
 } // namespace Payloads
+
+struct NotifyActorName final : MessageOf<Payloads::ActorName, kNotifyActorName> {};
+// An action's claim (HostClaims: a ride, a kill move); NotifyClaim: granted, to every game (the holder takes its taken
+// members); NotifyClaimRefused: to every game, its claimer ends the action.
+struct ClaimRequest final : MessageOf<Payloads::Claim, kClaimRequest> {};
+struct NotifyClaim final : MessageOf<Payloads::Claim, kNotifyClaim> {};
+struct NotifyClaimRefused final : MessageOf<Payloads::Claim, kNotifyClaimRefused> {};
+// Its holder gives it back; NotifyActorGiveBack: the host's game takes it once its copy ran the holder's ops.
+struct ActorGiveBackRequest final : MessageOf<Payloads::ActorGiveBack, kActorGiveBackRequest> {};
+struct NotifyActorGiveBack final : MessageOf<Payloads::ActorGiveBack, kNotifyActorGiveBack> {};
+// A part of an actor's record from its owner; NotifyRecord: every other game's CopyRecords takes it.
+struct RecordRequest final : MessageOf<Payloads::Record, kRecordRequest> {};
+struct NotifyRecord final : MessageOf<Payloads::Record, kNotifyRecord> {};
+// A game asks for a part again; NotifyRecordAsk: the actor's owner sends it under a new version.
+struct RecordAskRequest final : MessageOf<Payloads::RecordAsk, kRecordAskRequest> {};
+struct NotifyRecordAsk final : MessageOf<Payloads::RecordAsk, kNotifyRecordAsk> {};
+struct AnnounceCharacterRequest final : MessageOf<Payloads::AnnounceCharacter, kAnnounceCharacterRequest> {};
+struct NotifyCharacterSpawn final : MessageOf<Payloads::CharacterSpawn, kNotifyCharacterSpawn> {};
+struct NotifyRemoveCharacter final : MessageOf<Payloads::RemoveCharacter, kNotifyRemoveCharacter> {};
+struct RequestRemoveCharacter final : MessageOf<Payloads::RemoveCharacter, kRequestRemoveCharacter> {};
+struct NotifyRespawn final : MessageOf<Payloads::Respawn, kNotifyRespawn> {};
 struct RequestRespawn final : MessageOf<Payloads::RespawnRequest, kRequestRespawn> {};

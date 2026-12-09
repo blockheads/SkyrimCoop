@@ -1,6 +1,5 @@
 #pragma once
 
-#include <Wire/Archive.h>
 
 #include <compare>
 #include <cstdint>

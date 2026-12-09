@@ -4,7 +4,6 @@
 
 #include <Values/GameId.h>
 #include <Values/Vector3_NetQuantize.h>
-#include <Wire/Buffer.h>
 
 // Where an owner's actor went when its owner stopped simulating it: its copies follow (copy-contract.md,
 // "When the owner's actor goes away").

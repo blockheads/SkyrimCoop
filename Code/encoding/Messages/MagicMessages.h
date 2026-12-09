@@ -1,20 +1,9 @@
 #pragma once
 
 #include <Wire/Message.h>
-#include <Values/ActorWhereabouts.h>
 #include <Values/BodyFrame.h>
 #include <Values/GameId.h>
-#include <Values/GraphOps.h>
-#include <Values/Inventory.h>
-#include <Values/Perks.h>
-#include <Values/Recipe.h>
-#include <Values/RecordPart.h>
-#include <Values/ScriptValue.h>
-#include <Wire/Archive.h>
-#include <Wire/Buffer.h>
-#include <algorithm>
 #include <array>
-#include <optional>
 
 namespace Payloads
 {
@@ -82,21 +71,7 @@ struct EffectFlash
     uint32_t SessionId{};
     GameId EffectId;
 };
-} // namespace Payloads
 
-struct InterruptCastRequest final : MessageOf<Payloads::InterruptCast, kInterruptCastRequest> {};
-struct NotifyInterruptCast final : MessageOf<Payloads::InterruptCast, kNotifyInterruptCast> {};
-struct AddTargetRequest final : MessageOf<Payloads::AddTarget, kAddTargetRequest> {};
-struct NotifyAddTarget final : MessageOf<Payloads::AddTarget, kNotifyAddTarget> {};
-struct RemoveSpellRequest final : MessageOf<Payloads::RemoveSpell, kRemoveSpellRequest> {};
-struct NotifyRemoveSpell final : MessageOf<Payloads::RemoveSpell, kNotifyRemoveSpell> {};
-struct RequestActiveEffects final : MessageOf<Payloads::ActiveEffects, kRequestActiveEffects> {};
-struct NotifyActiveEffects final : MessageOf<Payloads::ActiveEffects, kNotifyActiveEffects> {};
-struct EffectFlashRequest final : MessageOf<Payloads::EffectFlash, kEffectFlashRequest> {};
-struct NotifyEffectFlash final : MessageOf<Payloads::EffectFlash, kNotifyEffectFlash> {};
-
-namespace Payloads
-{
 // A guest's player cast a summon on itself: the host's game puts that effect on the guest's copy, so the host's engine
 // makes the summon (docs/re/systems/summons.md).
 struct Summon
@@ -114,4 +89,15 @@ struct Summon
     bool DualCast{};
 };
 } // namespace Payloads
+
+struct InterruptCastRequest final : MessageOf<Payloads::InterruptCast, kInterruptCastRequest> {};
+struct NotifyInterruptCast final : MessageOf<Payloads::InterruptCast, kNotifyInterruptCast> {};
+struct AddTargetRequest final : MessageOf<Payloads::AddTarget, kAddTargetRequest> {};
+struct NotifyAddTarget final : MessageOf<Payloads::AddTarget, kNotifyAddTarget> {};
+struct RemoveSpellRequest final : MessageOf<Payloads::RemoveSpell, kRemoveSpellRequest> {};
+struct NotifyRemoveSpell final : MessageOf<Payloads::RemoveSpell, kNotifyRemoveSpell> {};
+struct RequestActiveEffects final : MessageOf<Payloads::ActiveEffects, kRequestActiveEffects> {};
+struct NotifyActiveEffects final : MessageOf<Payloads::ActiveEffects, kNotifyActiveEffects> {};
+struct EffectFlashRequest final : MessageOf<Payloads::EffectFlash, kEffectFlashRequest> {};
+struct NotifyEffectFlash final : MessageOf<Payloads::EffectFlash, kNotifyEffectFlash> {};
 struct SummonRequest final : MessageOf<Payloads::Summon, kSummonRequest> {};

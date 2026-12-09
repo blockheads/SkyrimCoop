@@ -5,6 +5,7 @@
 #include <mounts/RidePart.h>
 
 #include <Messages/TravelMessages.h>
+#include <Values/Perks.h>
 
 TEST_CASE("Characters: a player's own goes under the id from its join, everyone else gets a spawn, and it everyone else's", "[HostAuthority][Characters]")
 {
