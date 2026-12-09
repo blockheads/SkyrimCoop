@@ -24,7 +24,7 @@
 #include "FakeHostEngine.h"
 #include <game/GuestService.h>
 
-#include <animation/ActionHolds.h>
+#include <copy/Holds/ActionHolds.h>
 #include <animation/GraphStream.h>
 #include <core/UpdateEvent.h>
 #include <core/RunningGame.h>
@@ -36,7 +36,7 @@
 #include <actorstate/ActorValueService.h>
 #include <actorstate/AiStateService.h>
 #include <actorstate/ActorStateService.h>
-#include <copy/HandOver/HoldService.h>
+#include <copy/Holds/HoldService.h>
 #include <copy/KillMoves.h>
 #include <animation/ActorStateRules.h>
 #include <core/CopyRecords.h>

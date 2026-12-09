@@ -1,6 +1,6 @@
 #include <actorstate/ActorValueService.h>
 #include <GameClock.h>
-#include <animation/ActionHolds.h>
+#include <copy/Holds/ActionHolds.h>
 #include <Messages/ActorStateMessages.h>
 #include <Messages/CharacterMessages.h>
 #include <core/World.h>

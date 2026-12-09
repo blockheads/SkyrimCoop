@@ -345,7 +345,7 @@ void HostCharacters::RemoveCharacter(uint32_t aSessionId, const ActorWhereabouts
     m_players.SendToOthers(notify, it->second.Owner, Net::kReliable);
 
     m_characters.erase(it);
-    m_holds.Forget(aSessionId);
+    m_holds.Release(aSessionId);
     m_listeners.ActorRemoved(aSessionId);
     m_rides.Removed(aSessionId);
 }

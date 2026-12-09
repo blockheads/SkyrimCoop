@@ -25,8 +25,8 @@ class SameName(unittest.TestCase):
             self.assertEqual(check_layout.undone_decisions(Path(code)), ["Hits"])
 
     def test_a_folder_is_one_topic_named_by_the_folder(self):
-        with tree({"sync/copy/HandOver/HostHolds.cpp": "", "sync/copy/HandOver/Hold.h": "",
-                   "sync/copy/KillMoves/KillMoves.h": "", "hooks/Copy/HandOver.cpp": ""}) as code:
+        with tree({"sync/copy/Holds/HostHolds.cpp": "", "sync/copy/Holds/Hold.h": "",
+                   "sync/copy/KillMoves/KillMoves.h": "", "hooks/Copy/Holds.cpp": ""}) as code:
             self.assertEqual(check_layout.undone_decisions(Path(code)), ["KillMoves"])
 
     def test_an_engine_only_topic_and_a_test_are_fine(self):

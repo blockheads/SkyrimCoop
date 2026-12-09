@@ -1,7 +1,7 @@
 #include <animation/AnimationSystem.h>
 
 #include <actorstate/DeathActions.h>
-#include <animation/ActionHolds.h>
+#include <copy/Holds/ActionHolds.h>
 #include <animation/ActorStateRules.h>
 #include <animation/GraphStream.h>
 #include <animation/IAnimationBody.h>

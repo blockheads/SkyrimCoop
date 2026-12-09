@@ -52,6 +52,7 @@ struct HostRides
 
 private:
     // Its rider got off: where it left the mount is kept for its hold's end, which ends the ride.
+    void OnMount(const MountRequest& acRequest, ConnectionId_t aSender) const noexcept;
     void OnDismount(const DismountRequest& acRequest, ConnectionId_t aSender) noexcept;
     // A player got on a horse another player drives: a passenger, its copy seated on every other game.
     void OnBoard(const BoardRequest& acRequest, ConnectionId_t aSender) noexcept;

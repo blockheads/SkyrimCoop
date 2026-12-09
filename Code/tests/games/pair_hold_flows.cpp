@@ -4,8 +4,8 @@
 #include "Fixtures.h"
 
 #include <core/FormIdComponent.h>
-#include <animation/ActionHolds.h>
-#include <copy/HandOver/HoldService.h>
+#include <copy/Holds/ActionHolds.h>
+#include <copy/Holds/HoldService.h>
 #include <characters/HeldCopyComponent.h>
 #include <core/SessionIds.h>
 
@@ -159,6 +159,7 @@ SCENARIO("A guest's kill move's victim falls as the guest's physics drops it, on
     // The guest's physics drops its copy 60 units along x over a second.
     const glm::vec3 cFall{60.f, 0.f, 0.f};
     std::vector<glm::vec3> starts;
+    starts.reserve(cBones);
     for (uint8_t i = 0; i < cBones; ++i)
         starts.push_back(cCopyBone(i).Flight.Body.Position);
     for (int frame = 1; frame <= 60; ++frame)
@@ -441,10 +442,10 @@ SCENARIO("A guest's kill move whose clip kills at its end, with no KillActor, st
     pair.party.Until([&] { return pair.guest.IsActorDead(pair.copy); }, "the guest's guard dies with its owner's");
 }
 
-SCENARIO("A hold gives back only what its own hold holds, and a repeat of a running one is no second hold", "[combat][kill-move][pair-hold][hold]")
+SCENARIO("A hold gives back only what its own hold holds, and a second ask for held actors is refused", "[combat][kill-move][pair-hold][hold]")
 {
-    // Review of PR 229: a second borrow of the same pair got no answer from the host and stayed pending, and letting a
-    // hold go released whatever hold its actors were in by then.
+    // Review of PR 229: a second ask for the same pair got no answer from the host and stayed pending, and letting a
+    // hold go released whatever hold its actors were in by then. A feature asks once for what it keeps.
     GuardPair pair;
     World& guest = pair.party.Guest();
     auto& holds = guest.ctx().at<HoldService>();
@@ -458,10 +459,26 @@ SCENARIO("A hold gives back only what its own hold holds, and a repeat of a runn
         second = holds.Ask(Payloads::Hold::kKillMove, *cPlayer, 2, {{guardId, true}});
     });
     CHECK(first.GetState() == Hold::State::kPending);
-    CHECK(second.GetState() == Hold::State::kEnded);
-    pair.party.Until([&] { return first.GetState() == Hold::State::kHeld; }, "the host grants the first");
-    CHECK((first.GetState() == Hold::State::kHeld));
+    pair.party.Until([&] { return first.GetState() == Hold::State::kHeld && second.GetState() == Hold::State::kRefused; },
+                     "the host grants the first and refuses the second");
+    CHECK(second.Refusal() == Payloads::Hold::kHeld);
+    pair.party.As(guest, [&] { second = {}; }); // a refused hold dropped lets nothing go
+    pair.party.Run(200);
+    CHECK(first.GetState() == Hold::State::kHeld);
     CHECK(!pair.guest.Actors.at(pair.guard).Copy); // the guard is the guest's own
+
+    // Told of its own hold again (the live holds, sent to a game that travelled): still its own.
+    pair.party.As(guest, [&] {
+        NotifyHold again;
+        again.HoldId = 1;
+        again.Kind = Payloads::Hold::kKillMove;
+        again.ForId = *Utils::GetSessionIdByFormId(FakeEngine::kPlayer);
+        again.Tick = 1;
+        again.Members = {{guardId, true}};
+        guest.GetDispatcher().trigger(again);
+    });
+    CHECK(first.GetState() == Hold::State::kHeld);
+    CHECK(!pair.guest.Actors.at(pair.guard).Copy);
 
     // Let go: the guard is the host's again, and the same pair can be asked for anew.
     pair.party.As(guest, [&] { first = {}; });

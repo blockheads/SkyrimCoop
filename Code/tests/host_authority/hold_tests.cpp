@@ -1,15 +1,6 @@
 // HostHolds: action holds, one hold per actor (one-simulator.md, "Action holds").
 #include "session.h"
-#include <animation/ActionHolds.h>
-
-namespace
-{
-// The members a NotifyHoldEnd says are back, a taken one first.
-bool Back(const NotifyHoldEnd& acEnd, uint32_t aActor, bool aTaken)
-{
-    return std::ranges::any_of(acEnd.Members, [&](const HoldMember& acMember) { return acMember.ActorId == aActor && acMember.Take == aTaken; });
-}
-} // namespace
+#include <copy/Holds/ActionHolds.h>
 
 TEST_CASE("Holds: all or none: one member held refuses the hold, and a removed member ends its hold", "[HostAuthority][holds]")
 {
@@ -29,9 +20,11 @@ TEST_CASE("Holds: all or none: one member held refuses the hold, and a removed m
     // A player in a hold leaves: the hold ends, its other members back (the wolf to the host).
     session.Outbox.clear();
     session.Leave(kOtherPeer);
-    const auto cEnds = session.SentTo<NotifyHoldEnd>(kPeer);
-    REQUIRE(cEnds.size() == 1);
-    CHECK(Back(*cEnds[0], cWolf, true));
+    REQUIRE(session.SentTo<NotifyHoldEnd>(kPeer).size() == 1);
+    // The wolf is free for another.
+    session.Outbox.clear();
+    session.Receive(kPeer, KillMoveHold(cPeerPlayer, cWolf));
+    CHECK(Grants(session, kPeer).size() == 1);
 }
 
 TEST_CASE("Holds: an older hold's end, or one naming none, is not this hold's", "[HostAuthority][holds]")
@@ -55,7 +48,6 @@ TEST_CASE("Holds: an older hold's end, or one naming none, is not this hold's", 
     const auto cEnds = session.SentTo<NotifyHoldEnd>(kHost);
     REQUIRE(cEnds.size() == 1);
     CHECK(cEnds[0]->HoldId == 2);
-    CHECK(Back(*cEnds[0], cHorse, true));
 }
 
 TEST_CASE("Holds: a horse given back with its rider still marked ends the ride", "[HostAuthority][holds]")
@@ -89,8 +81,6 @@ TEST_CASE("Holds: a member removed ends its hold, its other members back", "[Hos
     const auto cEnds = session.SentTo<NotifyHoldEnd>(kHost);
     REQUIRE(cEnds.size() == 1);
     CHECK(cEnds[0]->HoldId == 1);
-    CHECK(Back(*cEnds[0], cPeerPlayer, false));
-    CHECK_FALSE(Back(*cEnds[0], cWolf, true)); // gone: nothing to take back
     // The hold is over: its attacker is free for another.
     session.Outbox.clear();
     session.Receive(kPeer, KillMoveHold(cPeerPlayer, session.Character(kHost)));
@@ -140,4 +130,32 @@ TEST_CASE("Holds: a player joining while a guest rides a horse gets the rider's 
     REQUIRE(cSpawn != cSpawns.end());
     CHECK((*cSpawn)->HeldEffects == effects.Held);
     CHECK((*cSpawn)->EffectIds == effects.EffectIds);
+}
+
+TEST_CASE("Rides: a rider's get-on begun again is told to the other games, from its rider's game alone", "[HostAuthority][holds][mounts]")
+{
+    // mounts.md, "A horse taken back mid-pair": the engine retries a refused get-on, and a copy taken off between
+    // tries is seated again by NotifyMount. The ride's hold is asked for once.
+    Session session;
+    const uint32_t cHorse = session.Character(kHost);
+    const uint32_t cPeerPlayer = session.Character(kPeer);
+    (void)session.Character(kOtherPeer);
+    MountRequest again;
+    again.RiderId = cPeerPlayer;
+    again.MountId = cHorse;
+
+    // No ride yet: nothing to tell.
+    session.Outbox.clear();
+    session.Receive(kPeer, again);
+    CHECK(session.SentTo<NotifyMount>(kHost).empty());
+
+    session.Receive(kPeer, RideHold(cPeerPlayer, cHorse));
+    session.Outbox.clear();
+    session.Receive(kOtherPeer, again); // not its rider
+    CHECK(session.SentTo<NotifyMount>(kHost).empty());
+    session.Receive(kPeer, again);
+    CHECK(session.SentTo<NotifyMount>(kHost).size() == 1);
+    CHECK(session.SentTo<NotifyMount>(kOtherPeer).size() == 1);
+    CHECK(session.SentTo<NotifyMount>(kPeer).empty());
+    CHECK(Grants(session, kHost).empty()); // no second hold
 }

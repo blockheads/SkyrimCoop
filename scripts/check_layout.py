@@ -58,7 +58,7 @@ def resolve(include, source, files):
 
 def undone_decisions(code=CODE):
     """Rule 2: the Code/sync/copy topics with no file of the same name in Code/hooks/Copy (a decision nothing does).
-    A topic is a file or a folder (Code/sync/copy/HandOver/: its files keep their own names, Host* ones too)."""
+    A topic is a file or a folder (Code/sync/copy/Holds/: its files keep their own names, Host* ones too)."""
     def topics(folder):
         return {path.stem for path in folder.glob("*")
                 if path.is_dir() or (path.suffix in (".h", ".cpp") and not path.stem.endswith("_tests"))}

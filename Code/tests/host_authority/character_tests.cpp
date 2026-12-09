@@ -774,12 +774,14 @@ TEST_CASE("Mounts: a player getting on the host's horse makes it its game's to m
 
     const HoldRequest mount = RideHold(cPeerPlayer, cHorse);
     session.Receive(kPeer, mount);
-    // Every game hears it, the rider's to take the horse.
-    for (const auto cTo : {kHost, kPeer, kOtherPeer})
+    // Every other game hears who rides it; the rider's game takes the horse by its hold's grant.
+    for (const auto cTo : {kHost, kOtherPeer})
     {
         REQUIRE(session.SentTo<NotifyMount>(cTo).size() == 1);
         CHECK(session.SentTo<NotifyMount>(cTo)[0]->MountId == cHorse);
     }
+    CHECK(session.SentTo<NotifyMount>(kPeer).empty());
+    CHECK(Grants(session, kPeer).size() == 1);
 
     // Its rider's game moves it now; the host's no longer does.
     session.Outbox.clear();

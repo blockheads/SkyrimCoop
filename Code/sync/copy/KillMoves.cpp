@@ -3,11 +3,11 @@
 #include <ports/IActorBridge.h>
 #include <core/DisconnectedEvent.h>
 #include <core/UpdateEvent.h>
-#include <animation/ActionHolds.h>
+#include <copy/Holds/ActionHolds.h>
 #include <animation/ReplayState.h>
 #include <Messages/ActorStateMessages.h>
 #include <Messages/CharacterMessages.h>
-#include <copy/HandOver/HoldService.h>
+#include <copy/Holds/HoldService.h>
 #include <core/SessionIds.h>
 #include <core/TransportService.h>
 #include <physics/BodyService.h>
@@ -36,12 +36,15 @@ void KillMoveService::OnAction(const ActionEvent& acAction) noexcept
     // Mine on a copy that is here: both mine needs no hold, and a victim gone since the action has none to make.
     if (!cAttacker || !cAttackerId || !cVictimId || !m_actorBridge.Copy(acAction.TargetId))
         return;
+    // A second swing in a pair that runs: its hold is kept already.
+    if (std::ranges::any_of(m_moves, [&](const Move& acMove) { return acMove.Attacker.SessionId == *cAttackerId && acMove.VictimId == *cVictimId; }))
+        return;
     // Both locked, neither taken: the victim's own game plays its half. The hold does the rest (its death at this
     // game's blow, its fall this game's physics').
     const HoldMember cLockAttacker{.ActorId = *cAttackerId, .Take = false};
     const HoldMember cLockVictim{.ActorId = *cVictimId, .Take = false};
     auto hold = m_world.ctx().at<HoldService>().Ask(Payloads::Hold::kKillMove, *cAttacker, acAction.Tick, {cLockAttacker, cLockVictim});
-    // None (no session, or a pair already held): nothing to follow.
+    // None (no session): nothing to follow.
     if (hold.GetState() != Hold::State::kEnded)
         m_moves.push_back({std::move(hold), {*cAttackerId, acAction.ActorId}, *cVictimId, acAction.TargetId, acAction.ActionId});
 }

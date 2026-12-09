@@ -28,6 +28,8 @@ struct Dismount
 };
 } // namespace Payloads
 
+// A rider's game says its get-on began again (the engine retried it); NotifyMount: who rides what, also at a ride's start.
+struct MountRequest final : MessageOf<Payloads::Mount, kMountRequest> {};
 struct NotifyMount final : MessageOf<Payloads::Mount, kNotifyMount> {};
 // To a game whose player boarded a horse nobody else drives: its player gets off.
 struct NotifyMountRefused final : MessageOf<Payloads::Mount, kNotifyMountRefused> {};

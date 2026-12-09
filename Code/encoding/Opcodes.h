@@ -81,7 +81,8 @@
     X(TrapHitRequest)              \
     X(ObjectStateRequest)          \
     X(ConsoleCommandRequest) \
-    X(ActorKillRequest)
+    X(ActorKillRequest) \
+    X(MountRequest)
 
 #define COOP_NOTIFICATIONS(X)      \
     X(AuthenticationResponse)      \

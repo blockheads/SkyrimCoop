@@ -7,7 +7,7 @@
 #include <unordered_map>
 #include <vector>
 
-// The host's answers to action holds as this game heard them (HoldService), by the acting actor's session id and the
+// The host's answers to action holds as this game heard them (HoldService writes), by the acting actor's session id and the
 // action's tick: what a copy's replayed kill move and a held blow go by (AnimationSystem, ActorValueService).
 struct ActionHolds
 {

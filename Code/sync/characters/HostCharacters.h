@@ -4,7 +4,7 @@
 #include <Messages/CharacterMessages.h>
 #include <Values/ActorWhereabouts.h>
 #include <Messages/MagicMessages.h>
-#include <copy/HandOver/HostHolds.h>
+#include <copy/Holds/HostHolds.h>
 #include <mounts/HostRides.h>
 #include <travel/HostArrivals.h>
 

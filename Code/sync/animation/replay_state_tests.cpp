@@ -1,6 +1,6 @@
 #include <utility>
 #include <catch2/catch.hpp>
-#include <animation/ActionHolds.h>
+#include <copy/Holds/ActionHolds.h>
 #include <Messages/CharacterMessages.h>
 #include <animation/ReplayState.h>
 

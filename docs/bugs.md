@@ -31,6 +31,7 @@ every other section needs the duo.
 - [The Greybeards scene never casts the host's player](#the-greybeards-scene-never-casts-the-hosts-player): small
 - [A rabbit's copy with its weapon drawn](#a-rabbits-copy-with-its-weapon-drawn): small
 - [Seated copies shake as they get up](#seated-copies-shake-as-they-get-up): small
+- [A rider's copy is unseated between tries of a get-on](#a-riders-copy-is-unseated-between-tries-of-a-get-on): small
 - [A guest's horse in a trap has no copy on the host](#a-guests-horse-in-a-trap-has-no-copy-on-the-host): small
 - [An arrow sticks in a player's copy's inventory](#an-arrow-sticks-in-a-players-copys-inventory): small
 
@@ -135,6 +136,21 @@ Agent task: read when the background loader (QueuedCharacter 13108 -> 37177) let
 displaced temporary to the collector (36460) after that; GameTests `[copy-level]` checks it is retired.
 
 Size: small. Needs: IDA, then GameTests.
+
+
+### A rider's copy is unseated between tries of a get-on
+
+2026-12-09 ([mounts.md](re/systems/mounts.md), "A horse taken back mid-pair"): the engine retries a refused get-on
+(37905 again), and between tries the rider reads sit state 4; its copy replays that and is taken off its horse. Today
+each retry is told again (`MountRequest` -> `NotifyMount`) and the other games seat the copy again, which patches it:
+a copy unseated after the last retry's notice stays off. The known cause of refusals (the horse left in its last
+rider's exit pair) is fixed, so retries are rare.
+
+Agent task: read what unseats a copy at sit state 4 (`FinishDismount` 38696 from the copy's replayed exit), and keep a
+copy seated while its owner's ride is live (ended only by `NotifyDismount`); then `MountRequest` can go. GameTests
+`[mounts][holds]` "A get-on the engine retries" is the flow to change.
+
+Size: small. Needs: IDA, the duo (`party-buys-horse-host` failed without the re-tell).
 
 
 ### A seated owner's copy keeps an old action

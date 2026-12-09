@@ -15,7 +15,7 @@ public:
         kPending, // the host's word not heard: what began plays on
         kHeld,
         kRefused, // undo what began
-        kEnded,   // released, ended by the host, or never asked (no session, a repeat)
+        kEnded,   // released, ended by the host, or never asked (no session)
     };
 
     Hold() noexcept = default;

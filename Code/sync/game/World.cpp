@@ -12,7 +12,7 @@
 #include <join/IJoinBridge.h>
 #include <ports/IPlayerBridge.h>
 #include <ports/IWorldBridge.h>
-#include <animation/ActionHolds.h>
+#include <copy/Holds/ActionHolds.h>
 #include <animation/GraphStream.h>
 #include <core/TransportService.h>
 #include <core/RunnerService.h>
@@ -24,7 +24,7 @@
 #include <scripts/SystemQuestService.h>
 #include <actorstate/AiStateService.h>
 #include <actorstate/ActorStateService.h>
-#include <copy/HandOver/HoldService.h>
+#include <copy/Holds/HoldService.h>
 #include <copy/KillMoves.h>
 #include <core/CopyRecords.h>
 #include <core/CopyRecordsService.h>

@@ -169,7 +169,8 @@ std::move(lease).Forget()                                         the host ended
   `[mounts][lease]` (back on the horse before it went back; a ride let go before its grant; a retried get-on relinks
   the copy), the handover flows (`Adopt`).
 - **Since 2026-12-09** (`hold-parts.md`): a hold is only a lock. `Adopt`, `AskAgain`, `Return`, `Forget`, `Taken`
-  and `HostHolds::PassOn` are gone: a repeat `Ask` asks again by itself, a hold never changes holder (a passenger
+  and `HostHolds::PassOn` are gone, and so is the re-ask (a retried get-on is the ride's `MountRequest`, which
+  the host passes on as `NotifyMount`): a hold never changes holder (a passenger
   gets off with its driver), and dropping the last guard is the one way to let go. A taken member changes games in
   `HoldService::Move`, on every game alike. What a holder does to a held actor is the actor's event, not the hold's:
   the host passes it on from the holder alone (`HostRouter`'s `FromHolder`; a kill move's `ActorKillRequest`).

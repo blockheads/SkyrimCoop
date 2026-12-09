@@ -23,7 +23,8 @@ hold.Share()         another guard over the same hold, for what needs it longer
 dropping the last guard asks the host to end it
 ```
 
-A feature keeps its hold and never cleans up: no word to send, no body to wait for.
+A feature keeps its hold and never cleans up: no word to send, no body to wait for. It asks once for what it keeps:
+`Ask` always asks, and a second ask for held actors is refused (`kHeld`). The code is `Code/sync/copy/Holds/`.
 
 ## Four small parts
 
@@ -65,12 +66,18 @@ TakeRagdoll(a share of the hold) --> plays the holder's frames --> plays them to
 the kill move drops its guard
 the ragdoll rests: physics drops
 the last guard
-HoldEndRequest --------------------> the whole hold over --------> NotifyHoldEnd: every member back
+HoldEndRequest --------------------> the whole hold over --------> NotifyHoldEnd (its id): every member back
 ```
 
 - **One answer** (2026-12-09): `NotifyHold` with a reason is a refusal; `NotifyHoldRefused` is gone.
-- **A hold ends as one** (`HoldEndRequest` / `NotifyHoldEnd`): every member back at once. The host ends a hold the
-  same way when it must (its holder left, a member gone, a rider removed).
+- **A hold ends as one** (`HoldEndRequest` / `NotifyHoldEnd`, both its id alone): every member back at once; each
+  game knows them from the grant (`HoldService`'s taken members by hold id). The host ends a hold the same way when it
+  must (its holder left, a member gone, a rider removed: `HostHolds::Release`).
+- **No repeat** (2026-12-09): the hold knows nothing of an action tried again. A get-on the engine retries is the
+  ride's own message (`MountRequest`, `mounts.md`); a second swing of a running kill move is skipped by
+  `KillMoveService`. Gone: `HoldService`'s resend, `HostHolds`' "the same hold again", the rules' owner-change flag.
+- **The host's rules** (`HostHolds`): one map of live holds, searched by member; `WhyNot` says why an ask is refused;
+  a kind's own part is its feature's (`SetRule`: a ride's in `HostRides`, a kill move's in `HostCombat`).
 - **No hand-back** (2026-12-09): the host's game takes a taken member the moment the hold ends, where its copy
   stands. A ride tells where its rider left the horse in its own message (`DismountRequest`), and the host's game
   puts it there and ends its leftover exit pair (`mounts.md`). Gone with it: the holder's wait for a graph update,

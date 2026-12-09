@@ -84,8 +84,6 @@ private:
     std::set<uint32_t> m_reanimations; // form ids up by a Reanimate effect since the last update
     // Kept after convergence too: a delayed death action must not undo a newer resurrection.
     std::unordered_map<uint32_t, CopyDeath> m_copyDeathStates;
-
-private:
     std::unordered_map<uint32_t, uint64_t> m_replayedDeaths; // form id -> owner action tick
     std::unordered_map<uint32_t, ActorValues> m_copyValues; // session id -> the owner's values
     std::set<uint32_t> m_copyPoolsPending;

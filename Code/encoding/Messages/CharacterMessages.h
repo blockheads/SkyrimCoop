@@ -61,14 +61,13 @@ struct Hold
     static constexpr uint64_t kMaxMembers = 16;
 };
 
-// A hold over, every member back at once (a native travel's implicit dismount too). One that died meanwhile died on
-// its holder's game, as any actor a game owns: its death went out as an owner's.
+// A hold over, every member back at once (a native travel's implicit dismount too): every game knows them by its
+// grant. One that died meanwhile died on its holder's game, as any actor a game owns: its death went out as an owner's.
 struct HoldEnd
 {
     bool operator==(const HoldEnd&) const noexcept = default;
-    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(HoldId, Wire::List(Members, Hold::kMaxMembers)); }
+    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(HoldId); }
     uint32_t HoldId{};
-    std::vector<HoldMember> Members; // the host's: who is back (a taken one the host's game takes back at once)
 };
 
 // One part of an actor's record, from its owner (docs/design/one-simulator.md, piece 1).

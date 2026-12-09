@@ -1,7 +1,7 @@
 #include <mounts/HostRides.h>
 
 #include <characters/HostCharacters.h>
-#include <copy/HandOver/HostHolds.h>
+#include <copy/Holds/HostHolds.h>
 #include <core/HostNetwork.h>
 #include <core/HostPlayers.h>
 #include <core/HostRouter.h>
@@ -19,6 +19,7 @@ HostRides::HostRides(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlaye
     , m_characters(aCharacters)
     , m_holds(aHolds)
 {
+    aRouter.On(*this, &HostRides::OnMount);
     aRouter.On(*this, &HostRides::OnDismount);
     aRouter.On(*this, &HostRides::OnBoard);
     aRouter.On(*this, &HostRides::OnUnboard);
@@ -30,16 +31,14 @@ HostRides::HostRides(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlaye
             return acHold.Members.size() == 1 && m_characters.SeatsOf(cMountId) &&
                    !m_characters.PlayerRecordOf(cMountId, m_characters.OwnerOf(cMountId));
         },
-        .Granted = [this](const Payloads::Hold& acHold, ConnectionId_t aTo, bool aOwnersChanged) {
+        .Granted = [this](const Payloads::Hold& acHold, ConnectionId_t aTo) {
             const uint32_t cMountId = acHold.Members[0].ActorId;
             m_characters.SeatsOf(cMountId)->Rider = acHold.ForId;
             NotifyMount notify;
             notify.RiderId = acHold.ForId;
             notify.MountId = cMountId;
-            if (!aOwnersChanged)
-                return m_players.SendToOthers(notify, aTo);
             spdlog::info("HostRides: {:x} rides {:x}, which is its game's now", aTo, cMountId);
-            m_players.SendToAll(notify);
+            m_players.SendToOthers(notify, aTo); // its rider's game knows
         },
         .Ended = [this](const Payloads::Hold& acHold) {
             const uint32_t cMountId = acHold.Members.empty() ? 0 : acHold.Members[0].ActorId;
@@ -47,6 +46,14 @@ HostRides::HostRides(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlaye
                 EndRide(cMountId, acHold.ForId, false);
         },
     });
+}
+
+// A rider's get-on began again (the engine refused a try, mounts.md): the other games seat its copy again.
+void HostRides::OnMount(const MountRequest& acRequest, ConnectionId_t aSender) const noexcept
+{
+    const RideSeats* cpSeats = m_characters.SeatsOf(acRequest.MountId);
+    if (m_characters.OwnerOf(acRequest.RiderId) == aSender && cpSeats && cpSeats->Rider == acRequest.RiderId)
+        m_players.SendToOthers(MessageFrom<NotifyMount>(acRequest), aSender);
 }
 
 void HostRides::OnDismount(const DismountRequest& acRequest, ConnectionId_t aSender) noexcept

@@ -63,11 +63,7 @@ TEST_CASE("Kill moves: the first hold on a host NPC holds, the NPC its holder's 
     session.Receive(kPeer, HoldEnded(1));
     const auto cEnds = session.SentTo<NotifyHoldEnd>(kHost);
     REQUIRE(cEnds.size() == 1);
-    REQUIRE(cEnds[0]->Members.size() == 2);
-    CHECK(cEnds[0]->Members[0].ActorId == cPeerPlayer);
-    CHECK_FALSE(cEnds[0]->Members[0].Take);
-    CHECK(cEnds[0]->Members[1].ActorId == cWolf);
-    CHECK(cEnds[0]->Members[1].Take);
+    CHECK(cEnds[0]->HoldId == 1);
     CHECK(OwnerSeen(session, cWolf, kOtherPeer) == kHost);
 
     // Free again: the next hold holds.
@@ -131,7 +127,6 @@ TEST_CASE("Kill moves: a holder gone gives the NPC back and frees its holds", "[
     session.Leave(kPeer);
     const auto cEnds = session.SentTo<NotifyHoldEnd>(kHost);
     REQUIRE(cEnds.size() == 1);
-    CHECK(std::ranges::any_of(cEnds[0]->Members, [&](const HoldMember& acMember) { return acMember.ActorId == cWolf && acMember.Take; }));
     CHECK(OwnerSeen(session, cWolf, kOtherPeer) == kHost);
     session.Outbox.clear();
     session.Receive(kOtherPeer, Hold(cOtherPlayer, cWolf));

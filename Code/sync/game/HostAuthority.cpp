@@ -39,7 +39,7 @@ HostAuthority::HostAuthority(HostNetwork& aNetwork, HostGame aGame) noexcept
     , m_followers(m_players, m_characters, m_death, m_game)
     , m_devTools(m_router, aNetwork, m_players, m_characters, m_game, m_leash)
     , m_objects(m_router, m_players, m_characters, m_game)
-    , m_combat(m_router, m_players, m_characters, m_game)
+    , m_combat(m_router, m_players, m_characters, m_characters.Holds(), m_game)
     , m_magic(m_router, m_players, m_characters, m_game)
     , m_graph(m_router, m_players, m_characters)
     , m_map(m_router, aNetwork)

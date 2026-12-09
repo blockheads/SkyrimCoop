@@ -2,7 +2,7 @@
 #include <animation/GraphStreamService.h>
 #include <mounts/MountService.h>
 #include <characters/CharacterService.h>
-#include <copy/HandOver/HoldService.h>
+#include <copy/Holds/HoldService.h>
 #include <core/TransportService.h>
 
 #include <core/FormIdComponent.h>
@@ -180,8 +180,18 @@ void MountService::OnMountEvent(const MountEvent& acEvent) noexcept
     const auto cMountId = Utils::GetSessionIdByFormId(acEvent.MountID);
     if (!cRider || !cRiderId || !cMountId)
         return;
-    // A ride is a hold on its horse (HostRides' rule): granted, it is ours to simulate (HoldService). None: no
-    // session, or a get-on the engine retried (37905 again, mounts.md): asked again, the other games link its copy again.
+    // A get-on the engine retried (37905 again, mounts.md), its ride asked for already: the other games seat its copy again.
+    const auto cRide = m_rides.find(*cRiderId);
+    const auto cAsked = cRide == m_rides.end() ? Hold::State::kEnded : cRide->second.Held.GetState();
+    if (cRide != m_rides.end() && cRide->second.MountId == *cMountId && (cAsked == Hold::State::kPending || cAsked == Hold::State::kHeld))
+    {
+        MountRequest again;
+        again.RiderId = *cRiderId;
+        again.MountId = *cMountId;
+        m_transport.Send(again);
+        return;
+    }
+    // A ride is a hold on its horse (HostRides' rule): granted, it is ours to simulate (HoldService). None: no session.
     auto hold = m_world.ctx().at<HoldService>().Ask(Payloads::Hold::kRide, *cRider, m_world.GetTick(), {{*cMountId, true}});
     if (hold.GetState() == Hold::State::kEnded)
         return;

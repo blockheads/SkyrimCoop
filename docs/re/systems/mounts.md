@@ -152,6 +152,10 @@ the horse's copy on another game
   a ride is an action claim on its horse (`HoldRequest`, `HostCharacters`' ride rule), first rider wins.
 - Measured with it: taken 235 ms after the hand-back, the host's next get-on accepted at the first try (one
   `MountRequest`, against five before).
+- **A retried get-on since 2026-12-09:** each 37905 after the first is told by the rider's game as `MountRequest`
+  (it holds the ride already), which the host passes on to the other games as `NotifyMount` (`HostRides::OnMount`):
+  the copy taken off between tries is seated again. The ride's hold is asked for once. Open: why the copy is taken
+  off at all (`docs/bugs.md`, "A rider's copy is unseated between tries of a get-on").
 - **Since 2026-12-09 there is no hand-back** (`hold-parts.md`): a ride's hold ends like any hold. The rider's game
   sends `DismountRequest` with where it left the horse, then drops its hold (its unsent graph ops go first); the
   host's game takes the horse as the hold ends (`HoldService::Move`), and at `NotifyDismount` puts it where its rider
