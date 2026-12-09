@@ -283,7 +283,7 @@ TEST_CASE("The rest world refresh gets a created container's contents after its 
     Session session;
     const GameId cChest(ObjectChange::kCreatedModId, 0x801);
     ObjectChange contents{.Type = ObjectChange::Kind::kContents, .Object = cChest};
-    contents.Data = ObjectChange::PackContents({{GameId(0, 0xF), 50}});
+    contents.Data = Wire::ToBytes(ObjectChange::Contents{{{GameId(0, 0xF), 50}}});
     session.CreatedContents[cChest.BaseId] = contents;
     WaitWorldRequest refresh;
     refresh.State.Cell = GameId(0, 0x31D2E);

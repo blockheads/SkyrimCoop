@@ -184,8 +184,8 @@ void ActorValueService::BroadcastActorValues() noexcept
         const auto it = changes.find(form.Id);
         if (it == changes.end() || !m_actorBridge.ActorExists(form.Id))
             continue;
-        RequestActorValueChanges current;
-        RequestActorMaxValueChanges maximum;
+        ActorValueChangesRequest current;
+        ActorMaxValueChangesRequest maximum;
         current.Id = maximum.Id = local.Id;
         for (const uint32_t cIndex : it->second)
         {
@@ -254,7 +254,7 @@ void ActorValueService::OnHealthChange(const HealthChangeEvent& acEvent) noexcep
         return;
     }
 
-    RequestHealthChangeBroadcast requestHealthChange;
+    HealthChangeBroadcastRequest requestHealthChange;
     requestHealthChange.Id = sessionId;
     requestHealthChange.DeltaHealth = acEvent.DeltaHealth;
     if (acEvent.AttackerId)
@@ -281,7 +281,7 @@ void ActorValueService::RunSmallHealthUpdates() noexcept
     {
         for (auto& value : m_smallHealthChanges)
         {
-            RequestHealthChangeBroadcast requestHealthChange;
+            HealthChangeBroadcastRequest requestHealthChange;
             requestHealthChange.Id = value.first;
             requestHealthChange.DeltaHealth = value.second;
 
@@ -315,7 +315,7 @@ void ActorValueService::RunPoolUpdates() noexcept
 
         auto& snapshot = view.get<ActorValuesComponent>(entity).CurrentActorValues;
         auto& values = snapshot.ActorValuesList;
-        RequestActorValueChanges request;
+        ActorValueChangesRequest request;
         for (const uint32_t cIndex : ActorPools::kAll)
         {
             const float cValue = m_actorBridge.GetActorValue(cFormId, cIndex);
@@ -368,7 +368,7 @@ void ActorValueService::RunDeathStateUpdates() noexcept
             cached.DeathActionTick = resurrected->second;
         else if (cReanimated && cAction.ActionId)
             cached.DeathActionTick = cAction.Tick; // at or after its death action: a later replay keeps the correction
-        RequestDeathStateChange request;
+        DeathStateChangeRequest request;
         request.Id = local.Id;
         request.IsDead = cDead;
         request.DeathActionTick = cached.DeathActionTick;

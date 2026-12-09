@@ -12,7 +12,7 @@ ClaimRequest Claim(uint32_t aActor, uint32_t aVictim, bool aVictimIsPlayer = fal
 ConnectionId_t OwnerSeen(Session& aSession, uint32_t aActor, ConnectionId_t aHitter)
 {
     aSession.Outbox.clear();
-    RequestHealthChangeBroadcast hit;
+    HealthChangeBroadcastRequest hit;
     hit.Id = aActor;
     hit.DeltaHealth = -1.f;
     aSession.Receive(aHitter, hit);

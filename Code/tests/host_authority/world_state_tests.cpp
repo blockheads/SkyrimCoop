@@ -380,7 +380,7 @@ ObjectChange Created(const GameId& acObject)
 ObjectChange ChestContents()
 {
     ObjectChange contents{.Type = ObjectChange::Kind::kContents, .Object = kCreatedChest};
-    contents.Data = ObjectChange::PackContents({{GameId(0, 0x63B42), 1}, {GameId(0, 0xF), 50}});
+    contents.Data = Wire::ToBytes(ObjectChange::Contents{{{GameId(0, 0x63B42), 1}, {GameId(0, 0xF), 50}}});
     return contents;
 }
 } // namespace

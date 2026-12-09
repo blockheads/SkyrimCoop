@@ -31,7 +31,7 @@ void GuestScene::OnAiState(const CopyAiStateEvent& acMessage) noexcept
     const auto player = players.find(m_world.get<PlayerComponent>(cActor).Id);
     if (player == players.end() || !player->second.IsHost)
         return;
-    const ActorAiState& cState = acMessage.State;
+    const AiStatePart& cState = acMessage.State;
     if (cState.Scene == GameId{} || cState.Package == GameId{})
     {
         if (m_scene == GameId{})

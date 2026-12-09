@@ -118,7 +118,7 @@ FILE_TAGS = {
 
     # Code/encoding/Messages, Values and the parts in sync
     "Code/encoding/Values/ActionEvent": {"animation", "hands", "movement"},
-    "Code/sync/actorstate/ActorAiState": {"ai"},
+    "Code/sync/actorstate/AiStatePart": {"ai"},
     "Code/encoding/Values/ActorData": {"spawn"},
     "Code/encoding/Messages/ActorStateMessages": {"death", "values"},
     "Code/sync/actorstate/ActorStatePart": {"animation", "combat", "hands"},
@@ -133,7 +133,7 @@ FILE_TAGS = {
     "Code/encoding/Messages/DialogueMessages": {"dialogue"},
     "Code/encoding/Values/DialogueOption": {"dialogue"},
     "Code/sync/actorstate/Faction": {"ai"},
-    "Code/sync/actorstate/Factions": {"ai"},
+    "Code/sync/actorstate/FactionsPart": {"ai"},
     "Code/encoding/Values/Inventory": {"inventory"},
     "Code/encoding/Messages/ItemMessages": {"inventory", "objects"},
     "Code/encoding/Messages/JoinMessages": {"join", "restart", "session"},

@@ -43,16 +43,16 @@ std::optional<ObjectChange> ReadContainerContents(const TESObjectREFR& acObject)
     if (acObject.formType != FormType::Reference || !acObject.GetContainer() || !cObject)
         return std::nullopt;
     ObjectChange change{ObjectChange::Kind::kContents, *cObject};
-    std::vector<ObjectChange::ItemCount> items;
+    ObjectChange::Contents items;
     for (const auto& [pItem, cCount] : ItemCalls::GetContainerItems(acObject))
     {
         if (const auto cItem = ItemId(pItem->formID); cCount && cItem)
         {
-            items.push_back({*cItem, cCount});
+            items.Items.push_back({*cItem, cCount});
             std::ranges::move(ReadContainerStacks(acObject, *pItem), std::back_inserter(change.Stacks));
         }
     }
-    change.Data = ObjectChange::PackContents(items);
+    change.Data = Wire::ToBytes(items);
     return change;
 }
 
@@ -110,9 +110,12 @@ bool ApplyContainerContents(TESObjectREFR& aObject, const ObjectChange& acChange
 {
     if (aObject.formType != FormType::Reference || !aObject.GetContainer())
         return false;
+    ObjectChange::Contents contents;
+    if (!Wire::FromBytes(acChange.Data, contents))
+        return false;
     const ItemMenuWatch::Change cChange(&aObject);
     std::vector<std::pair<TESBoundObject*, int32_t>> wanted;
-    for (const auto& cItem : ObjectChange::UnpackContents(acChange.Data))
+    for (const auto& cItem : contents.Items)
         if (auto* pItem = Cast<TESBoundObject>(TESForm::GetById(ItemForm(cItem.Item))))
             wanted.emplace_back(pItem, cItem.Count);
     for (const auto& [pItem, cCount] : ItemCalls::GetContainerItems(aObject))

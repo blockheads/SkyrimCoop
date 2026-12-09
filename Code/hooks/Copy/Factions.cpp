@@ -6,16 +6,16 @@
 #include <ActorStateCalls.h>
 #include <actorstate/FactionsChangeEvent.h>
 #include <Bridges/BridgeTrail.h>
-#include <actorstate/Factions.h>
+#include <actorstate/FactionsPart.h>
 
 namespace
 {
-Factions ReadFactions(OwnedRef aOwner)
+FactionsPart ReadFactions(OwnedRef aOwner)
 {
     return ActorStateCalls::GetFactions(*aOwner.Get());
 }
 
-Applied ApplyFactions(CopyRef aCopy, const Factions& acFactions)
+Applied ApplyFactions(CopyRef aCopy, const FactionsPart& acFactions)
 {
     BridgeTrail::Record("SetActorFactions", aCopy->formID);
     ActorStateCalls::SetFactions(*aCopy.Get(), acFactions);

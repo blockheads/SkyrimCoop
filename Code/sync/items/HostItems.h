@@ -16,7 +16,7 @@ struct HostPlayers;
 struct HostCharacters;
 struct HostPartyItems;
 struct ContainerTransferRequest;
-struct RequestInventoryChanges;
+struct InventoryChangesRequest;
 
 /**
  * @brief Dropped items (docs/design/dropped-items.md): a loose item exists once, in the host's world. A guest's drop
@@ -43,7 +43,7 @@ private:
     void OnContainerTransfer(const ContainerTransferRequest&, ConnectionId_t) noexcept;
     // Anyone may change an actor's items (a guest handing its follower a sword); the owner's game applies it like
     // every other copy.
-    void OnInventoryChanges(const RequestInventoryChanges& acRequest, ConnectionId_t aSender) noexcept;
+    void OnInventoryChanges(const InventoryChangesRequest& acRequest, ConnectionId_t aSender) noexcept;
     // A guest's player-made potions (crafted-potions.md): the host's book, which HostNetwork passes on.
     void OnRecipes(const RecipesRequest& acRequest, ConnectionId_t aSender) const noexcept;
     void OnDrop(const DropItemRequest& acRequest, ConnectionId_t aSender) noexcept;

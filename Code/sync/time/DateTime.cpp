@@ -1,7 +1,8 @@
-#include "DateTime.h"
+#include <time/DateTime.h>
+#include <array>
 #include <cmath>
 
-const uint32_t cDayLengthArray[12] = {31u, 28u, 31u, 30u, 31u, 30u, 31u, 31u, 30u, 31u, 30u, 31u};
+constexpr std::array<uint32_t, 12> cDayLengthArray{31u, 28u, 31u, 30u, 31u, 30u, 31u, 31u, 30u, 31u, 30u, 31u};
 
 uint32_t DateTime::GetNumberOfDaysByMonthIndex(uint32_t aIndex)
 {

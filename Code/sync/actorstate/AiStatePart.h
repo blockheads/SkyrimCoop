@@ -18,7 +18,7 @@ struct AiTarget
 };
 
 // What an actor's AI is doing, as its owner's game has it; a copy holds its owner's (copy-contract.md, "AI state").
-struct ActorAiState
+struct AiStatePart
 {
     // Actor::GetCurrentPackage, from the game's data; empty: none, or one the engine made.
     GameId Package;
@@ -40,7 +40,7 @@ struct ActorAiState
     // Commanding actor session id (MiddleProcess 0x218, SetCommandingActor 39950), 0 for none.
     uint32_t CommanderId{};
 
-    bool operator==(const ActorAiState&) const noexcept = default;
+    bool operator==(const AiStatePart&) const noexcept = default;
     template <class TArchive> void Fields(TArchive& aArchive) noexcept
     {
         aArchive(Package, Scene, Wire::Bits<8>(Combat), CombatTarget, Wire::Present(HeadTrack), Wire::Present(Furniture), CombatGroup,

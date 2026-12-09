@@ -429,7 +429,7 @@ void CharacterService::ReleaseCharacter(const entt::entity aEntity, const uint32
     // We own it and stopped simulating it: the copies on other games must be removed too.
     if (const auto* pLocalComponent = m_world.try_get<LocalComponent>(aEntity))
     {
-        RequestRemoveCharacter message;
+        RemoveCharacterRequest message;
         message.SessionId = pLocalComponent->Id;
         message.Whereabouts = ReadWhereabouts(aFormId);
         m_transport.Send(message);

@@ -29,9 +29,9 @@ RoutedCallRequest ControlsCall(CallControls aControls)
     return call;
 }
 
-RequestSetWaypoint Waypoint()
+SetWaypointRequest Waypoint()
 {
-    RequestSetWaypoint set;
+    SetWaypointRequest set;
     set.Position.x = 1000.f;
     set.Position.y = 2000.f;
     set.Position.z = 30.f;
@@ -154,7 +154,7 @@ TEST_CASE("A joiner gets the party's map marker, none once removed", "[HostAutho
     CHECK(cMarker[0]->Position == Waypoint().Position);
     CHECK(cMarker[0]->WorldSpaceFormID == GameId(0, 0x3C));
 
-    session.Receive(kOtherPeer, RequestRemoveWaypoint{});
+    session.Receive(kOtherPeer, RemoveWaypointRequest{});
     session.Outbox.clear();
     Arrive(session, kPeer);
     CHECK(session.SentTo<NotifySetWaypoint>(kPeer).empty());

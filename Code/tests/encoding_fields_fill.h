@@ -231,7 +231,7 @@ inline void FillValue(FillArchive& aFill, EnterCellRequest& aValue)
     aFill(aValue.Tick, aValue.CellId, aValue.WorldSpaceId, aValue.Position, aValue.Heading, aValue.How, aValue.LatestAction, aValue.GraphState,
           aValue.Data);
 }
-inline void FillValue(FillArchive& aFill, RequestRespawn& aValue)
+inline void FillValue(FillArchive& aFill, RespawnRequest& aValue)
 {
     aFill(aValue.ActorId, aValue.AppearanceBuffer, aValue.ChangeFlags, aValue.FaceTints, aValue.Weight, aValue.LatestAction, aValue.GraphState,
           aValue.Data);

@@ -2,7 +2,7 @@
 
 #include <Messages/DeathMessages.h>
 #include <Messages/CharacterMessages.h>
-#include <actorstate/ActorAiState.h>
+#include <actorstate/AiStatePart.h>
 #include <network/ENetInterface.h>
 
 #include <map>
@@ -39,9 +39,9 @@ struct HostDeath
     void Update(double aDelta) noexcept;
     // A player's character is in the world (it counts from here), and the AI state a character arrived with.
     void Entered(ConnectionId_t aPlayer, uint32_t aCharacterId) noexcept;
-    void InitialAi(uint32_t aCharacterId, const ActorAiState& acState) noexcept;
+    void InitialAi(uint32_t aCharacterId, const AiStatePart& acState) noexcept;
     // A character's AI state as the host keeps it (HostRecords: its owner's, newest version only).
-    void OnAiState(uint32_t aCharacterId, const ActorAiState& acState) noexcept;
+    void OnAiState(uint32_t aCharacterId, const AiStatePart& acState) noexcept;
     void Left(ConnectionId_t aPlayer) noexcept;
     // A character's actor went (disabled, deleted, unloaded): its fight is forgotten and the timer reconsidered.
     void Forget(uint32_t aCharacterId) noexcept;
@@ -79,7 +79,7 @@ private:
         bool Respawning{};      // told to respawn for this fall
     };
     std::map<ConnectionId_t, Player> m_party;
-    std::map<uint32_t, ActorAiState> m_ai;                 // each character's last combat state, by session id
+    std::map<uint32_t, AiStatePart> m_ai;                 // each character's last combat state, by session id
     std::map<uint32_t, std::set<uint32_t>> m_targets;      // each fighting character's targets since it started
     double m_now{};
     std::optional<double> m_recoveryAt;

@@ -49,7 +49,7 @@ std::map<std::string, std::pair<std::string, std::string>> Encode()
     };
 
     {
-        RequestActiveEffects m;
+        ActiveEffectsRequest m;
         m.SessionId = 0x2345;
         m.EffectIds = {GameId(1, 0x12F03), GameId(2, 0x1B212)};
         add("ActiveEffects", m, (NotifyActiveEffects*)nullptr);
@@ -61,7 +61,7 @@ std::map<std::string, std::pair<std::string, std::string>> Encode()
         add("EffectFlash", m, (NotifyEffectFlash*)nullptr);
     }
     {
-        RequestActorValueChanges m;
+        ActorValueChangesRequest m;
         m.Id = 0x3456;
         m.Values[24] = 51.25f;
         m.Values[25] = -3.5f;
@@ -69,19 +69,19 @@ std::map<std::string, std::pair<std::string, std::string>> Encode()
         add("ActorValues", m, (NotifyActorValueChanges*)nullptr);
     }
     {
-        RequestActorMaxValueChanges m;
+        ActorMaxValueChangesRequest m;
         m.Id = 0x4567;
         m.Values[26] = 250.f;
         add("ActorMaxValues", m, (NotifyActorMaxValueChanges*)nullptr);
     }
     {
-        RequestDeathStateChange m;
+        DeathStateChangeRequest m;
         m.Id = 0x5678;
         m.IsDead = true;
         add("DeathState", m, (NotifyDeathStateChange*)nullptr);
     }
     {
-        RequestHealthChangeBroadcast m;
+        HealthChangeBroadcastRequest m;
         m.Id = 0x6789;
         m.DeltaHealth = -12.75f;
         m.HasAttacker = true;
@@ -204,7 +204,7 @@ TEST_CASE("Relayed messages keep their bytes", "[Wire]")
 
 TEST_CASE("A death can wait for the owner's exact replayed action", "[Wire][Values]")
 {
-    RequestDeathStateChange request;
+    DeathStateChangeRequest request;
     request.Id = 0x5678;
     request.IsDead = true;
     for (const uint64_t cTick : {0ull, 300ull, 0x100000001ull})

@@ -98,10 +98,10 @@ SCENARIO("Small hits are coalesced and flushed on the frame", "[values]")
             return copy != 0;
         },
         "the host has the guest's player");
-    const auto seen = std::make_shared<std::vector<RequestHealthChangeBroadcast>>();
+    const auto seen = std::make_shared<std::vector<HealthChangeBroadcastRequest>>();
     party.Host().GetHostService().GetNetwork()->SetFrontDoor([seen](const RequestMessage& acMessage, auto) {
-        if (acMessage.GetOpcode() == RequestHealthChangeBroadcast::Opcode)
-            seen->push_back(static_cast<const RequestHealthChangeBroadcast&>(acMessage));
+        if (acMessage.GetOpcode() == HealthChangeBroadcastRequest::Opcode)
+            seen->push_back(static_cast<const HealthChangeBroadcastRequest&>(acMessage));
         return true;
     });
     party.As(party.Host(), [&] {

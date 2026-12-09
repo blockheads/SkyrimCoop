@@ -249,7 +249,7 @@ std::optional<ObjectChange> ReadCreate(TESObjectREFR& aRef) noexcept
         return std::nullopt;
     ObjectChange change{ObjectChange::Kind::kCreate, *cObject};
     change.Item = *cItem;
-    change.Data = ObjectChange::PackPlacement(*cPlacement);
+    change.Data = Wire::ToBytes(*cPlacement);
     if (const auto cLoose = ReadLooseItem(aRef); cLoose && (cLoose->Count != 1 || cLoose->ContainsExtraData()))
         change.Stacks.push_back(*cLoose);
     return change;

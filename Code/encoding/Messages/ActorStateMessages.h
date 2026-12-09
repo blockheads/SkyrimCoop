@@ -53,11 +53,11 @@ struct HealthChange
 };
 } // namespace Payloads
 
-struct RequestActorValueChanges final : MessageOf<Payloads::ActorValueChanges, kRequestActorValueChanges> {};
+struct ActorValueChangesRequest final : MessageOf<Payloads::ActorValueChanges, kActorValueChangesRequest> {};
 struct NotifyActorValueChanges final : MessageOf<Payloads::ActorValueChanges, kNotifyActorValueChanges> {};
-struct RequestActorMaxValueChanges final : MessageOf<Payloads::ActorMaxValueChanges, kRequestActorMaxValueChanges> {};
+struct ActorMaxValueChangesRequest final : MessageOf<Payloads::ActorMaxValueChanges, kActorMaxValueChangesRequest> {};
 struct NotifyActorMaxValueChanges final : MessageOf<Payloads::ActorMaxValueChanges, kNotifyActorMaxValueChanges> {};
-struct RequestDeathStateChange final : MessageOf<Payloads::DeathStateChange, kRequestDeathStateChange> {};
+struct DeathStateChangeRequest final : MessageOf<Payloads::DeathStateChange, kDeathStateChangeRequest> {};
 struct NotifyDeathStateChange final : MessageOf<Payloads::DeathStateChange, kNotifyDeathStateChange> {};
-struct RequestHealthChangeBroadcast final : MessageOf<Payloads::HealthChange, kRequestHealthChangeBroadcast> {};
+struct HealthChangeBroadcastRequest final : MessageOf<Payloads::HealthChange, kHealthChangeBroadcastRequest> {};
 struct NotifyHealthChangeBroadcast final : MessageOf<Payloads::HealthChange, kNotifyHealthChangeBroadcast> {};

@@ -5,12 +5,8 @@
 #include <Wire/Archive.h>
 
 #include <array>
-#include <bit>
 #include <cstdint>
-#include <ranges>
 #include <string>
-#include <string_view>
-#include <utility>
 #include <vector>
 
 // A world object changing on the host's game in a way no other message carries (steps 5 and 6): a script's event (a
@@ -28,14 +24,14 @@ struct ObjectChange
         kLock,
         kSaveData, // Value: the change flags, Data: what the reference's save holds for them (FormState)
         kOpenState, // Value: 1 open
-        kMove,      // Data: position and angle, 6 floats
+        kMove,      // Data: position and angle (Wire::ToBytes of 6 floats)
         kScale,     // Value: percent
         kOwner,     // Item: the owner, none for no owner
-        kContents,  // Data: every item a container holds (ItemCount each, PackContents), the host's leveled roll;
+        kContents,  // Data: every item a container holds (Wire::ToBytes of Contents), the host's leveled roll;
                     // Stacks: those with extra data
         kBase,      // Item: its base, the host's pick for one placed with a leveled base
-        kCreate,    // the host's game made Object (kCreatedModId): Item its base, Data where (PackPlacement);
-                    // an item's count and extra data in Stacks (one)
+        kCreate,    // the host's game made Object (kCreatedModId): Item its base, Data where (Wire::ToBytes of a
+                    // Placement); an item's count and extra data in Stacks (one)
         kRecord,    // Value: the row flags the host's change record holds; a guest's record is made the same
         kGraph,     // Data: its behaviour graphs' state as a save keeps it (a lever's, a claw ring's), at a cell load
         kHarvested, // Value: 1 a plant or tree picked (its form flag 0x2000)
@@ -60,73 +56,24 @@ struct ObjectChange
         template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Cell, WorldSpace, Position, Rotation); }
     };
 
-    static std::string PackPlacement(const Placement& acPlacement) noexcept
-    {
-        std::string data;
-        for (const uint32_t cId : {acPlacement.Cell.ModId, acPlacement.Cell.BaseId, acPlacement.WorldSpace.ModId, acPlacement.WorldSpace.BaseId})
-            Append(data, cId);
-        for (const float cValue : acPlacement.Position)
-            Append(data, cValue);
-        for (const float cValue : acPlacement.Rotation)
-            Append(data, cValue);
-        return data;
-    }
-
-    static bool UnpackPlacement(const std::string& acData, Placement& aPlacement) noexcept
-    {
-        if (acData.size() != 4 * sizeof(uint32_t) + 6 * sizeof(float))
-            return false;
-        aPlacement.Cell = GameId(Load<uint32_t>(acData, 0), Load<uint32_t>(acData, 4));
-        aPlacement.WorldSpace = GameId(Load<uint32_t>(acData, 8), Load<uint32_t>(acData, 12));
-        size_t at = 16;
-        for (float& value : aPlacement.Position)
-            value = Load<float>(acData, std::exchange(at, at + sizeof(float)));
-        for (float& value : aPlacement.Rotation)
-            value = Load<float>(acData, std::exchange(at, at + sizeof(float)));
-        return true;
-    }
-
     // A container's item and how many it holds.
     struct ItemCount
     {
         GameId Item;
         int32_t Count{};
 
-        bool operator==(const ItemCount& acRhs) const noexcept { return Item == acRhs.Item && Count == acRhs.Count; }
+        bool operator==(const ItemCount&) const noexcept = default;
+        template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Item, Count); }
     };
 
-    // kContents' Data: mod id, base id and count, 32 bits each.
-    static std::string PackContents(const std::vector<ItemCount>& acItems) noexcept
+    // kContents' Data: every item a container holds.
+    struct Contents
     {
-        std::string data;
-        for (const auto& cItem : acItems)
-            for (const uint32_t cValue : {cItem.Item.ModId, cItem.Item.BaseId, static_cast<uint32_t>(cItem.Count)})
-                Append(data, cValue);
-        return data;
-    }
+        std::vector<ItemCount> Items;
 
-    static std::vector<ItemCount> UnpackContents(const std::string& acData) noexcept
-    {
-        constexpr size_t cEntry = 3 * sizeof(uint32_t);
-        std::vector<ItemCount> items;
-        for (size_t at = 0; at + cEntry <= acData.size(); at += cEntry)
-            items.push_back({GameId(Load<uint32_t>(acData, at), Load<uint32_t>(acData, at + 4)), static_cast<int32_t>(Load<uint32_t>(acData, at + 8))});
-        return items;
-    }
-
-    // A value's bytes onto aData, and back from aData at aAt (the caller checked the size): little-endian, as the
-    // engine and every player's machine are.
-    template <class T> static void Append(std::string& aData, const T& acValue) noexcept
-    {
-        const auto cBytes = std::bit_cast<std::array<char, sizeof(T)>>(acValue);
-        aData.insert(aData.end(), cBytes.begin(), cBytes.end());
-    }
-    template <class T> static T Load(std::string_view aData, size_t aAt) noexcept
-    {
-        std::array<char, sizeof(T)> bytes{};
-        std::ranges::copy(aData.substr(aAt, sizeof(T)), bytes.begin());
-        return std::bit_cast<T>(bytes);
-    }
+        bool operator==(const Contents&) const noexcept = default;
+        template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Wire::List(Items, kMaxStacks)); }
+    };
 
     // The kinds that carry Data, and those that carry Item.
     static bool HasData(Kind aKind) noexcept

@@ -43,7 +43,7 @@ ReanimateEffect::Finish 34751: still up -> Actor::QueueKill (a normal death); el
 ```
 owner (host): HookFinishReanimate (38820, ActorValueEvents.cpp)
   dead before, alive after -> ActorDeathChangeEvent{Reanimated}
-  ActorValueService -> RequestDeathStateChange{IsDead false, Reanimated true} -> relayed to every game
+  ActorValueService -> DeathStateChangeRequest{IsDead false, Reanimated true} -> relayed to every game
 copy: ApplyDeathState, Reanimated -> SkyrimBridge::ReanimateActor -> Actor::Reanimate:
   Actor::SetReanimated 37490 (life state 4), flags2 0x10 cleared (38820's two writes a copy can take)
   no Resurrect: its graph keeps the owner's get-up from the stream

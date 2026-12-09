@@ -15,7 +15,7 @@
 #include <NetImmerse/NiNode.h>
 #include <NetImmerse/NiUpdateData.h>
 
-#include <cstring>
+#include <array>
 #include <Forms/TESBoundObject.h>
 #include <ExtraData/ExtraLock.h>
 #include <ExtraData/ExtraObjectHealth.h>
@@ -129,9 +129,8 @@ bool ApplyHarvested(TESObjectREFR& aObject, const ObjectChange& acChange) noexce
 // Position, then angle.
 bool ReadMove(const TESObjectREFR& acObject, uint32_t, ObjectChange& aChange) noexcept
 {
-    const float cValues[6] = {acObject.position.x, acObject.position.y, acObject.position.z,
-                              acObject.rotation.x, acObject.rotation.y, acObject.rotation.z};
-    aChange.Data.assign(reinterpret_cast<const char*>(cValues), sizeof(cValues));
+    aChange.Data = Wire::ToBytes(std::array{acObject.position.x, acObject.position.y, acObject.position.z,
+                                            acObject.rotation.x, acObject.rotation.y, acObject.rotation.z});
     return true;
 }
 
@@ -139,17 +138,18 @@ bool ReadMove(const TESObjectREFR& acObject, uint32_t, ObjectChange& aChange) no
 // follow, nothing disabled (MoveTo's disable and enable crash a placeable water's cell animations).
 bool ApplyMove(TESObjectREFR& aObject, const ObjectChange& acChange) noexcept
 {
-    float values[6];
-    if (acChange.Data.size() != sizeof(values))
+    std::array<float, 6> values{};
+    if (!Wire::FromBytes(acChange.Data, values))
         return false;
-    std::memcpy(values, acChange.Data.data(), sizeof(values));
+    const glm::vec3 cPosition(values[0], values[1], values[2]);
+    const glm::vec3 cAngle(values[3], values[4], values[5]);
     constexpr char cAxes[] = {'X', 'Y', 'Z'};
     for (int axis = 0; axis < 3; ++axis)
     {
-        if (aObject.position[axis] != values[axis])
-            aObject.SetPositionOnAxis(cAxes[axis], values[axis]);
-        if (aObject.rotation[axis] != values[3 + axis])
-            aObject.SetAngleOnAxis(cAxes[axis], glm::degrees(values[3 + axis]));
+        if (aObject.position[axis] != cPosition[axis])
+            aObject.SetPositionOnAxis(cAxes[axis], cPosition[axis]);
+        if (aObject.rotation[axis] != cAngle[axis])
+            aObject.SetAngleOnAxis(cAxes[axis], glm::degrees(cAngle[axis]));
     }
     return true;
 }

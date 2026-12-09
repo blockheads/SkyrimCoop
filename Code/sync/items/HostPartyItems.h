@@ -12,7 +12,7 @@
 struct HostCharacters;
 struct HostItemsGame;
 struct HostPlayers;
-struct RequestInventoryChanges;
+struct InventoryChangesRequest;
 
 // The party's income (a gain reaches every player, a spend only its spender; "Gold") and alias-held items, kept on the
 // host's player; keys and story gifts copied to every player (inventory-changes.md, "Party items").
@@ -29,7 +29,7 @@ struct HostPartyItems
 
     // True for a change of gold or a party stack on a player's character: the party's, not relayed as an item.
     // aInFinderPack false: a grant the finder's game has not added yet (a container take), so no rename is asked of it.
-    [[nodiscard]] bool Change(const RequestInventoryChanges& acFound, ConnectionId_t aSender, bool aInFinderPack = true) noexcept;
+    [[nodiscard]] bool Change(const InventoryChangesRequest& acFound, ConnectionId_t aSender, bool aInFinderPack = true) noexcept;
     // A guest found the quest item the host's player now holds for the party: chat names it at the arrival (0 forgets).
     void FoundBy(const GameId& acItem, ConnectionId_t aFinder) noexcept
     {
@@ -54,11 +54,11 @@ struct HostPartyItems
 
   private:
     // A key or the story's gift to every player but its finder (NotifyItemGift), and told in chat.
-    void Gift(const RequestInventoryChanges& acFound) const noexcept;
+    void Gift(const InventoryChangesRequest& acFound) const noexcept;
     // A guest's mirror sold or given to a host's NPC, or bought back from one: the real stack moved so. False: not one.
-    [[nodiscard]] bool MovedRealStack(const RequestInventoryChanges& acRequest) const noexcept;
+    [[nodiscard]] bool MovedRealStack(const InventoryChangesRequest& acRequest) const noexcept;
     void TellSpent(ConnectionId_t aPlayer, int32_t aGold) const noexcept;
-    void TellFound(const RequestInventoryChanges& acRequest, ConnectionId_t aPlayer) const noexcept;
+    void TellFound(const InventoryChangesRequest& acRequest, ConnectionId_t aPlayer) const noexcept;
 
     const HostPlayers& m_players;
     const HostCharacters& m_characters;

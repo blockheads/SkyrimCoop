@@ -23,8 +23,8 @@ struct HostValues
 private:
     // The relayed requests, watched: into the record, which a read of the host's copy never overwrites
     // (docs/design/death.md, "Copies").
-    void OnValues(const RequestActorValueChanges& acRequest, ConnectionId_t aSender) noexcept;
-    void OnMaxValues(const RequestActorMaxValueChanges& acRequest, ConnectionId_t aSender) noexcept;
+    void OnValues(const ActorValueChangesRequest& acRequest, ConnectionId_t aSender) noexcept;
+    void OnMaxValues(const ActorMaxValueChangesRequest& acRequest, ConnectionId_t aSender) noexcept;
 
     HostCharacters& m_characters;
 };
