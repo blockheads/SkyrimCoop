@@ -73,14 +73,15 @@ what is next, what was dropped and why. Details live in the documents it points 
 - **Encoding layout PR 1** (#269): `Structs/` is `Messages/` (19) and `Values/` (26); ten headers no message
   names in `sync/<feature>/` with their six test cases. Pure moves by `scripts/encoding_layout_move.py`, which a
   branch on the old paths reruns after merging. The recorded bytes have no diff.
+- **Encoding layout PR 2** (#270): one `Payloads` block per messages file (90 to 19), 16 wedged types to four new
+  `Values/` headers, two port types to sync, `MetaMessage.h` deleted, about 160 unused include lines gone, three
+  encoding rules in `check_layout.py` at 0 (+729 / -984). The recorded bytes have no diff.
 
 ## Running
 
 - **`keep-corpse`**: a kill move's victim was given back mid-fall, so the host's later kill played over the
   holder's (seen on the duo 2026-12-08; a guest's wolf kill lost on the host). The holder keeps a dead victim until
   its body rests. Uses the duo.
-- **`encoding-layout`**: PR 2, the edits that change no wire byte (one `Payloads` block per file, misplaced types
-  to `Values/`, three layout checks). PR 3 (wire changes, renames) waits on the doc's open questions.
 
 ## Next, in order
 
@@ -97,6 +98,10 @@ what is next, what was dropped and why. Details live in the documents it points 
    splits: likely not worth forcing).
 
 ## Open questions
+
+- Encoding PR 3 (changes the wire or renames; `encoding-layout.md`, open questions 2 to 7 and 9, listed in #270):
+  `Inventory::Entry`'s rules, `ObjectChange`'s second serializer, `PlayerRespawn::AnchorId`, the part renames, the
+  ten `Request*` message names, `*_NetQuantize`, `common/DateTime.h`.
 
 - Suspected, from #266: kill-move code reads the attacker's state by form id without `Find`. To check after
   `keep-corpse` lands.
