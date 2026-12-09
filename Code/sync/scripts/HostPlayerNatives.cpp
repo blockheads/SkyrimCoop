@@ -4,6 +4,7 @@
 #include <characters/HostCharacters.h>
 #include <core/HostNetwork.h>
 #include <core/HostPlayers.h>
+#include <dialogue/HostPickerMenus.h>
 
 #include <Structs/ScriptMessages.h>
 
@@ -12,8 +13,8 @@
 #include <vector>
 
 HostPlayerNatives::HostPlayerNatives(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& acPlayers,
-                                     const HostCharacters& acCharacters) noexcept
-    : m_network(aNetwork), m_players(acPlayers), m_characters(acCharacters)
+                                     const HostCharacters& acCharacters, HostPickerMenus& aMenus) noexcept
+    : m_network(aNetwork), m_players(acPlayers), m_characters(acCharacters), m_menus(aMenus)
 {
     // A quest one per player, learned by one game (system-quests.md): every other learns it.
     aRouter.Relay<SystemQuestsRequest, NotifySystemQuests>(HostRouter::Delivery::FromAnyone);
@@ -29,6 +30,7 @@ void HostPlayerNatives::OnCall(const RoutedCallRequest& acRequest, ConnectionId_
     case CallTo::kOwner: ToOwner(acRequest, aSender); return;
     case CallTo::kHost: ToHost(acRequest, aSender); return;
     case CallTo::kOthers: ToOthers(acRequest, aSender); return;
+    case CallTo::kPicker: m_menus.Open(acRequest, aSender); return;
     }
 }
 

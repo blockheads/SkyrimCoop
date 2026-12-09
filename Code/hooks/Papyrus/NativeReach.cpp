@@ -97,6 +97,7 @@ const Sinks& EngineSinks() noexcept
     POINTER_SKYRIMSE(void, s_equipObject, 38894);      // ActorEquipManager::EquipObject
     POINTER_SKYRIMSE(void, s_unequipObject, 38901);    // ActorEquipManager::UnequipObject
     POINTER_SKYRIMSE(void, s_openBarter, 50955);       // BarterMenu::OpenMenu (CommonLibSSE-NG; papyrus Actor 54765)
+    POINTER_SKYRIMSE(void, s_openContainer, 51140);    // ContainerMenu::OpenMenu (Actor.OpenInventory 54728)
     // Where a reference is (rule 3's questions).
     POINTER_SKYRIMSE(void, s_getDistance, 19823);         // TESObjectREFR::GetDistance
     POINTER_SKYRIMSE(void, s_getCurrentLocation, 19812);  // TESObjectREFR::GetCurrentLocation
@@ -150,6 +151,7 @@ const Sinks& EngineSinks() noexcept
         cAdd(s_equipObject, {Call::kItem});
         cAdd(s_unequipObject, {Call::kItem});
         cAdd(s_openBarter, {Call::kPlayerMenu});
+        cAdd(s_openContainer, {.Kind = Call::kPlayerMenu, .Force = uint8_t{0}}); // abForceOpen: past 54728's teammate test
         constexpr Reach cReward{Call::kProgress, {.AnyScript = true}};
         constexpr Reach cStory{Call::kProgress, {}};
         constexpr Reach cStoryOnCopy{Call::kProgress, {.OnCopy = true}};

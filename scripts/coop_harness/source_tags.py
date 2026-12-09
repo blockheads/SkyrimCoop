@@ -133,7 +133,6 @@ FILE_TAGS = {
     "Code/encoding/Structs/DialogueOption": {"dialogue"},
     "Code/encoding/Structs/Faction": {"ai"},
     "Code/encoding/Structs/Factions": {"ai"},
-    "Code/encoding/Structs/FollowerMessages": {"followers"},
     "Code/encoding/Structs/Inventory": {"inventory"},
     "Code/encoding/Structs/ItemMessages": {"inventory", "objects"},
     "Code/encoding/Structs/JoinMessages": {"join", "restart", "session"},
@@ -439,6 +438,10 @@ FILE_TAGS = {
     "Code/sync/dialogue/IActorSpeech": {"core"},
     "Code/sync/dialogue/IDialogueBridge": {"core"},
     "Code/sync/dialogue/PartyOptionText": {"dialogue", "ui"},
+    # A line's barter and a follower's trade (PickerMenus).
+    "Code/sync/dialogue/PickerMenus": {"dialogue", "followers"},
+    "Code/sync/dialogue/PickerMenuService": {"dialogue", "followers"},
+    "Code/sync/dialogue/HostPickerMenus": {"dialogue", "followers"},
 
     # Code/sync/game
     "Code/sync/game/GuestService": {"quest", "scripts", "session", "world"},

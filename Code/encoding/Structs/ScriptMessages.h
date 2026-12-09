@@ -31,13 +31,13 @@ struct RoutedCall
         aArchive(Wire::Bits<2>(To), SessionId, Source, ReplyId, Call, Wire::Bits<2>(Controls));
         if constexpr (TArchive::kReading)
         {
-            To = std::min(To, CallTo::kOthers);
+            To = std::min(To, CallTo::kPicker);
             Controls = Controls > CallControls::kGivesBack ? CallControls::kNone : Controls;
         }
     }
 
     CallTo To{};
-    uint32_t SessionId{}; // kHost: the sender's character (the host fills it in); kOwner: the guest's character
+    uint32_t SessionId{}; // kHost: the sender's character (the host fills it in); kOwner, kPicker: the player's character
     uint32_t Source{};    // kOthers: the sending game's player id (the host fills it in), whose cutscene it is
     uint32_t ReplyId{};   // kOwner, a native returning a value: the host's script waits for PlayerNativeResult; kOthers,
                           // a latent call: its key, the sender's stack (CallEnded); 0: none

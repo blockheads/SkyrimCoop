@@ -378,6 +378,9 @@ Scope::Scope(BSScript::IFunction* apFunction, BSScript::Stack* apStack, BSScript
     case Destination::kHere: return;
     case Destination::kHost: m_result = PlayerNatives::SendToHost(apFunction, *apStack, apVm, std::move(*call), cRouting.Reply); return;
     case Destination::kCauseGame: m_result = PlayerNatives::SendToGuest(apFunction, *apStack, apVm, aCause, std::move(*call)); return;
+    case Destination::kPicker:
+        m_result = PlayerNatives::SendToPicker(*apStack, aCause, PartyRules::ForPicker(std::move(*call), cFacts.Reach));
+        return;
     case Destination::kEveryGame: break;
     }
     if (cFacts.Reach.Kind == NativeReach::Call::kProgress)

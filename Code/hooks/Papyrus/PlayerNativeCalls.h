@@ -16,4 +16,7 @@ namespace PlayerNatives
 // (RoutedCallEvent). A void one completes; one returning a value waits for that game's answer.
 [[nodiscard]] BSScript::CallResult SendToGuest(BSScript::IFunction* apFunction, BSScript::Stack& aStack, BSScript::IVirtualMachine* apVm,
                                                uint32_t aGuest, LocalCall aCall) noexcept;
+// A menu on another actor a player's action asked for (aPicker: a guest's character, or 0x14): the host's rule sends
+// it to that player's game (PickerMenus). It completes here, returning None.
+[[nodiscard]] BSScript::CallResult SendToPicker(BSScript::Stack& aStack, uint32_t aPicker, LocalCall aCall) noexcept;
 } // namespace PlayerNatives

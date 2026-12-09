@@ -1,0 +1,4 @@
+time	op	id	rva	item
+2026-12-09T01:22:00Z	read	54728	0xa017c0	{"name": "papyrus::Actor::OpenInventory"}
+2026-12-09T01:22:12Z	comment	51140	0x911fb0	{"addr": "0x140911fb0", "comment": "ContainerMenu::OpenMenu(ref, mode). Callers: TESNPC::Activate (loot/pickpocket), BGSOpenCloseForm::HandleOpen (containers), console OpenActorContainer, sub_140A67930 (distance-gated mode 3), and the only Papyrus native, Actor.OpenInventory (54728). SkyrimCoop: a NativeReach player-menu sink; Actor.OpenInventory is routed to its picker's game with abForceOpen true (PickerMenus)."}
+2026-12-09T01:22:12Z	comment		0xa017db	{"addr": "0x140a017db", "comment": "The only native tail-calling 51140: its bool arg (Papyrus argument 0) is the force; the picker's game runs it forced (its copy has no teammate bit)."}

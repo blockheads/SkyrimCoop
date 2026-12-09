@@ -27,6 +27,8 @@ inline constexpr uint32_t kMirrored = 0xFFFE0000;
 inline constexpr uint32_t kThisPlayerFormId = 0x14;
 // The cause a call the host routed to this game runs with (GuestEngine::RunPlayerNative): its own player's.
 inline constexpr uint32_t kRoutedCallCause = kThisPlayerFormId;
+// The cause a menu the host sent for this game's player runs with (PickerMenus): here only, never sent on again.
+inline constexpr uint32_t kPickerMenuCause = kMirrored;
 inline constexpr uint32_t kThisGame = 0xFFFFFFFF;
 [[nodiscard]] constexpr bool IsMirrored(uint32_t aTag) noexcept
 {
@@ -112,6 +114,7 @@ enum class Destination : uint8_t
     kHost,      // a guest's world change: the host's game makes it, for that guest
     kCauseGame, // the game of the guest whose action ran it, on its own player
     kEveryGame, // here, and on every other game
+    kPicker,    // a menu on another actor: the game of the player whose action asked for it, the host's own too
 };
 
 struct Routing
@@ -157,6 +160,9 @@ struct Asked
 // game's player).
 [[nodiscard]] std::vector<uint32_t> PlayersToAsk(bool aYesNo, std::optional<uint32_t> aPicked,
                                                  const std::vector<uint32_t>& acGuests) noexcept;
+
+// A menu call as its picker's game runs it: the argument its sink forces (Reach::Force) is true.
+[[nodiscard]] LocalCall ForPicker(LocalCall aCall, const Reach& acReach) noexcept;
 
 // The call as this game's player takes it: each player's form (MarkEachPlayer) is 0x14.
 [[nodiscard]] LocalCall OnThisPlayer(LocalCall aCall) noexcept;

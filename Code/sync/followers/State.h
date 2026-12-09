@@ -20,8 +20,7 @@ enum class Command : uint8_t
     Recruit,
     Follow,
     Wait,
-    Dismiss,
-    Trade
+    Dismiss
 };
 struct Order
 {

@@ -142,8 +142,10 @@ constexpr bool TalksToPlayer(bool aEngineSays, bool aOtherPlayer) noexcept
     return aEngineSays && !aOtherPlayer;
 }
 
-constexpr bool CloseEndsConversation(bool aRunsWithoutMenu, bool aBartering, bool aConversation) noexcept
+// Whether the dialogue menu closing ends the conversation: never while a picker's menu suspends it (PickerMenus), nor
+// on the host's game, which runs it without its menu.
+constexpr bool CloseEndsConversation(bool aRunsWithoutMenu, bool aSuspended, bool aConversation) noexcept
 {
-    return !aBartering && (!aRunsWithoutMenu || !aConversation);
+    return !aSuspended && (!aRunsWithoutMenu || !aConversation);
 }
 }

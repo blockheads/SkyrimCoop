@@ -29,6 +29,7 @@
 #include <core/CopyRecords.h>
 #include <core/CopyRecordsService.h>
 #include <dialogue/DialogueService.h>
+#include <dialogue/PickerMenuService.h>
 #include <dialogue/SpeechService.h>
 #include <animation/GraphStreamService.h>
 #include <mounts/MountService.h>
@@ -39,7 +40,6 @@
 #include <time/WaitService.h>
 #include <join/JoinService.h>
 #include <join/SaveService.h>
-#include <followers/FollowerService.h>
 #include <join/SteamService.h>
 #include <magic/MagicService.h>
 #include <time/CommandService.h>
@@ -153,6 +153,7 @@ World::World(std::unique_ptr<IEngine> apEngine)
     ctx().emplace<SystemQuestService>(*this, m_dispatcher, m_transport);
     ctx().emplace<BugReportService>(*this, m_dispatcher, m_transport, m_pEngine->BugReports());
     ctx().emplace<DialogueService>(*this, m_dispatcher, m_transport, m_pEngine->Dialogue());
+    ctx().emplace<PickerMenuService>(m_dispatcher, m_transport, ctx().at<DialogueService>());
     ctx().emplace<CommandService>(m_transport, m_dispatcher);
     ctx().emplace<DevToolsService>(*this, m_dispatcher, m_transport, m_pEngine->DevTools());
     ctx().emplace<PlayerService>(*this, m_dispatcher, m_transport, ctx().at<IPlayerBridge&>(), ctx().at<IFormBridge&>());
@@ -167,7 +168,6 @@ World::World(std::unique_ptr<IEngine> apEngine)
     ctx().emplace<JoinService>(*this, m_dispatcher, m_pEngine->Join());
     ctx().emplace<SaveService>(*this, m_dispatcher);
     WireSessionEnd(*this);
-    ctx().emplace<FollowerService>(*this, m_dispatcher, ctx().at<IPlayerBridge&>());
     m_pEngine->Started(*this);
 }
 
@@ -179,7 +179,6 @@ World::~World()
     if (Current() == this)
         WorldGate::Close(); // hooks on other threads find no World from here; the services still do
     m_pEngine->Stopping(*this);
-    ctx().erase<FollowerService>();
     ctx().erase<SaveService>();
     ctx().erase<JoinService>();
     ctx().erase<SteamService>();
@@ -192,6 +191,7 @@ World::~World()
     ctx().erase<PlayerService>();
     ctx().erase<DevToolsService>();
     ctx().erase<CommandService>();
+    ctx().erase<PickerMenuService>();
     ctx().erase<DialogueService>();
     ctx().erase<BugReportService>();
     ctx().erase<SystemQuestService>();

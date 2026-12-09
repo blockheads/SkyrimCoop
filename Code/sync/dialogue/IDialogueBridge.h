@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Structs/ScriptValue.h>
+
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -97,6 +99,9 @@ public:
     /// Whether the menu closing, however it closes, ends the conversation (the engine's way) or leaves it on
     /// without the menu.
     virtual void SetMenuCloseEnds(bool aEnds) noexcept = 0;
+    /// Runs a menu call the host's rule sent for this game's player (PickerMenus), here only. False: refused (not the
+    /// engine's native), or a form not here.
+    virtual bool RunMenuCall(const ScriptCall& acCall) noexcept = 0;
     /// Ends the conversation (the speaker's next update), as the menu does when nothing is left to say.
     virtual void End() noexcept = 0;
     /// The speaker turns to the player the LookAt filter names now, not at its next line.

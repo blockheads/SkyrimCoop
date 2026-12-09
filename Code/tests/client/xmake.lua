@@ -15,7 +15,7 @@ target("UnitTests")
               "../../plugin/Diagnostics/Zip.cpp", "../../plugin/Diagnostics/Export.cpp", "../../plugin/Diagnostics/CrashReports.cpp")
     add_files("../../sync/scripts/PartyRules.cpp", "../../sync/scripts/ScriptTags.cpp", "../../sync/scripts/HostSight.cpp",
               "../../sync/scripts/OwnEvents.cpp", "../../sync/scripts/StoryGifts.cpp", "../../sync/scripts/CodeReach.cpp",
-              "../../sync/scripts/PartyArrivals.cpp", "../../sync/dialogue/JudgedRules.cpp",
+              "../../sync/scripts/PartyArrivals.cpp", "../../sync/dialogue/JudgedRules.cpp", "../../sync/dialogue/PickerMenus.cpp",
               "../../sync/scripts/StoryEventRules.cpp",
               "../../sync/physics/BodyPrediction.cpp", "../../sync/physics/BodyMotions.cpp", "../../sync/physics/BodyPlayback.cpp",
               "../../sync/physics/BodyAuthority.cpp", "../../sync/physics/BodyStream.cpp", "../../hooks/HiddenCopies.cpp", "../../engine/GuestNpcs.cpp",

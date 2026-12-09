@@ -45,6 +45,8 @@
 #include <characters/CharacterService.h>
 #include <combat/CombatService.h>
 #include <scripts/CutsceneService.h>
+#include <scripts/PartyRules.h>
+#include <core/ScriptValues.h>
 #include <scripts/SystemQuestService.h>
 #include <tools/BugReportService.h>
 #include <tools/DevToolsService.h>
@@ -64,7 +66,6 @@
 #include <core/RunnerService.h>
 #include <join/JoinService.h>
 #include <join/SaveService.h>
-#include <followers/FollowerService.h>
 #include <game/SessionEnd.h>
 #include <core/SessionService.h>
 #include <join/SteamService.h>
@@ -119,6 +120,14 @@ public:
             if (it != engine.Actors.end() && !it->second.Copy && target != engine.Actors.end())
                 it->second.Rotation[2] = std::atan2(target->second.Position[0] - it->second.Position[0],
                                                     target->second.Position[1] - it->second.Position[1]);
+        };
+        // As DialogueBridge::RunMenuCall: queued as this game's own, here only.
+        m_dialogue.MenuCall = [](const ScriptCall& acCall) {
+            const auto cCall = Utils::ToLocalCall(acCall);
+            if (!cCall || !FakeEngine::IsAllowedRoutedCall(*cCall))
+                return false;
+            FakeEngine::Current().Queue(*cCall, PartyRules::kPickerMenuCause);
+            return true;
         };
         m_dialogue.SpeakerHasProcess = [](uint32_t aSpeaker) {
             const FakeEngine& engine = FakeEngine::Current();

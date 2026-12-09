@@ -12,6 +12,8 @@
 #include <core/SessionIds.h>
 #include <core/World.h>
 
+#include <array>
+
 CutsceneService::CutsceneService(entt::dispatcher& aDispatcher, TransportService& aTransport) noexcept
     : m_transport(aTransport)
 {
@@ -56,8 +58,8 @@ void CutsceneService::OnRoutedCall(const RoutedCallEvent& acEvent) noexcept
         return;
     }
     request.SessionId = *cGuest;
-    spdlog::info("CutsceneService: {}.{} goes to {}", request.Call.Class, request.Call.Function,
-                 acEvent.To == CallTo::kHost ? "the host" : acEvent.To == CallTo::kOwner ? "its guest" : "the party");
+    constexpr std::array<std::string_view, 4> cTo{"the host", "its guest", "the party", "its picker"}; // CallTo
+    spdlog::info("CutsceneService: {}.{} goes to {}", request.Call.Class, request.Call.Function, cTo.at(size_t(acEvent.To)));
     m_transport.Send(request);
 }
 

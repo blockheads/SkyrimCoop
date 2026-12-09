@@ -54,7 +54,6 @@
     X(PickUpRequest)                \
     X(TravelTimeRequest)            \
     X(PartyTravelRequest)            \
-    X(FollowerTradeClosedRequest)   \
     X(MeleeStaggerRequest)           \
     X(ContainerTransferRequest)     \
     X(StoryEventRequest)            \
@@ -81,7 +80,8 @@
     X(TrapContactRequest)          \
     X(TrapHitRequest)              \
     X(ObjectStateRequest)          \
-    X(ConsoleCommandRequest)
+    X(ConsoleCommandRequest)        \
+    X(PickerMenuClosedRequest)
 
 #define COOP_NOTIFICATIONS(X)      \
     X(AuthenticationResponse)      \
@@ -140,7 +140,6 @@
     X(NotifyItemDropped)           \
     X(NotifyPickUp)                \
     X(NotifyPartyGold)             \
-    X(NotifyFollowerTrade)          \
     X(NotifyMeleeStagger)           \
     X(NotifySystemQuests)           \
     X(NotifyRecipes)               \

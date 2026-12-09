@@ -13,6 +13,7 @@
 #include <tools/HostDevTools.h>
 #include <death/HostDeath.h>
 #include <dialogue/HostDialogue.h>
+#include <dialogue/HostPickerMenus.h>
 #include <game/HostGame.h>
 #include <animation/HostGraph.h>
 #include <followers/HostFollowers.h>
@@ -104,6 +105,7 @@ struct HostAuthority
         m_records.Forget(aId);
         m_death.Forget(aId);
         m_bodies.OnActorRemoved(aId);
+        m_pickerMenus.OnActorRemoved(aId);
     }
     // The host's game took back a claimed actor given back (HostClaims::Returning ends).
     void ActorTaken(uint32_t aId) noexcept { m_characters.Claims().Taken(aId); }
@@ -145,6 +147,7 @@ private:
     HostBodies m_bodies;
     HostTimeScale m_timeScale;
     HostDialogue m_dialogue;
+    HostPickerMenus m_pickerMenus;
     HostPlayerNatives m_playerNatives;
     HostRecords m_records;
     HostStory m_story;

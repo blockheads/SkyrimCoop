@@ -293,11 +293,9 @@ What each would take:
   singleton): picks are taken one at a time, in the host's order. Who: host
 - **Two players talking to two NPCs**: not possible while the host's engine says the lines through its one
   conversation. Who: open (3)
-- **Follower trade, gifts**: opened by the line's script, which still runs on the host: `FollowerService`,
-  `HostFollowers`' trade part and `FollowerMessages.h` stay. Who: unchanged
-
-`FollowerService` and `HostFollowers` exist because the line's **script** runs on the host's game, not because
-the host judges. They do not go.
+- **Follower trade, barter**: opened by the line's script, which still runs on the host: the menu goes to the
+  picker's game (PickerMenus, since 2026-12-08; re/systems/dialogue.md, "A line's menu for its picker"). Who: host
+  runs the line, the picker's game opens the menu
 
 ## The design, sketched
 
