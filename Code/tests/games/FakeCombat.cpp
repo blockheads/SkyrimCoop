@@ -135,7 +135,7 @@ void FakeEngine::ActorEndCopyKillHold(const OwnedActor& acOwn, bool aForClaim) n
 
 void FakeEngine::CreditCopyKiller(uint32_t aFormId) noexcept
 {
-    if (auto it = Actors.find(aFormId); it != Actors.end() && !it->second.Dead && !IsOtherPlayer(aFormId))
+    if (const auto it = Actors.find(aFormId); it != Actors.end() && !it->second.Dead && !IsOtherPlayer(aFormId))
         it->second.KilledBy = it->second.Killer != kPlayer ? it->second.Killer : 0;
 }
 
