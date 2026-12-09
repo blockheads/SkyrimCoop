@@ -536,13 +536,13 @@ SCENARIO("Two players' kill moves cross: the first swing wins, on both games", "
     CHECK_FALSE(loser.IsPlayerAlive());
 }
 
-SCENARIO("Crossed kill moves: the winner's short clip lands its blow before its pair plays on the loser's game, and the loser lives to play it",
+SCENARIO("Crossed kill moves: the winner's short clip lands its blow before its pair plays on the loser's game, and the loser dies by the winner's word",
          "[combat][friendly-fire][kill-move][pair-claim]")
 {
     // Skyrim (duo, kill-moves-cross, 2026-11-20): the host's claim held, the guest's yielded; the host's ShortD clip's
-    // HitFrame (0.34 s) reached the guest before its game played the host's pair (its own clip still leaving), and the
-    // guest's player died a plain death. A kill move's blow is never applied on its victim (DamageActorHealth refuses
-    // it once the kill move holds it): the victim's clip's KillActor kills it.
+    // HitFrame (0.34 s) reached the guest before its game played the host's pair (its own clip still leaving). The
+    // blow itself is never applied on its victim; the claim's holder kills it at its clip's KillActor, and the
+    // victim's game by that word (2026-12-09), here before it played its half.
     Party party(1, SmokeWorld);
     FakeEngine& host = Party::Engine(party.Host());
     FakeEngine& guest = Party::Engine(party.Guest());
@@ -554,11 +554,9 @@ SCENARIO("Crossed kill moves: the winner's short clip lands its blow before its 
     guest.PairStopsDropped = 25;             // the loser's own clip leaves slowly
     StartKillMove(party, party.Host(), party.Guest(), "KillMoveShortD");
     StartKillMove(party, party.Guest(), party.Host(), "KillMoveI");
-    int frames = 0;
-    party.Until([&] { return ++frames > 120; }, "the winner's blow comes and goes");
-    CHECK(guest.IsPlayerAlive());
-    party.Until([&] { return guest.Actors.at(FakeEngine::kPlayer).InKillMove; }, "the loser's game plays the winner's pair");
-    CHECK(guest.IsPlayerAlive());
+    party.Until([&] { return !guest.IsPlayerAlive(); }, "the loser dies by the winner's word");
+    CHECK(host.Actors.at(CopyOfPlayer(party, party.Host(), party.Guest())).Dead);
+    CHECK(host.IsPlayerAlive());
 }
 
 SCENARIO("A kill move starts on its victim's game at playback, not behind a plain action its copy's graph clock holds back",

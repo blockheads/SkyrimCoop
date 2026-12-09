@@ -25,9 +25,14 @@ void SkyrimBridge::CopyDiesByItsClip(const CopyActor& acCopy, bool aSet) noexcep
         ExtensionOf(*pActor)->DiesByClip.store(aSet, std::memory_order_release);
 }
 
-void SkyrimBridge::ActorDieInKillMove(const OwnedActor& acOwn) noexcept
+void SkyrimBridge::ActorDieBy(const OwnedActor& acOwn, uint32_t aKillerFormId) noexcept
 {
-    BridgeTrail::Record("ActorDieInKillMove", acOwn.FormId());
-    if (Actor* pActor = GetActor(acOwn.FormId()); pActor && pActor->IsInKillMove() && !pActor->IsDead())
+    BridgeTrail::Record("ActorDieBy", acOwn.FormId(), aKillerFormId);
+    Actor* pActor = GetActor(acOwn.FormId());
+    if (!pActor || pActor->IsDead())
+        return;
+    if (pActor->IsInKillMove())
         pActor->EndKillMove();
+    else
+        pActor->KillImpl(GetActor(aKillerFormId), 100.f, true, false);
 }

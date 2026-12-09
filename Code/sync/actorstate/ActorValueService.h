@@ -85,14 +85,6 @@ private:
     // Kept after convergence too: a delayed death action must not undo a newer resurrection.
     std::unordered_map<uint32_t, CopyDeath> m_copyDeathStates;
 
-public:
-    // Its owner's game said it died.
-    [[nodiscard]] bool OwnerDead(uint32_t aSessionId) const noexcept
-    {
-        const auto cState = m_copyDeathStates.find(aSessionId);
-        return cState != m_copyDeathStates.end() && cState->second.IsDead;
-    }
-
 private:
     std::unordered_map<uint32_t, uint64_t> m_replayedDeaths; // form id -> owner action tick
     std::unordered_map<uint32_t, ActorValues> m_copyValues; // session id -> the owner's values

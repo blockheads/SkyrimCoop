@@ -2464,18 +2464,14 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     void SetActionValue(uint32_t aFormId, int32_t aNoise) noexcept;
     void CopyEnterKillMove(const CopyActor& acCopy, uint32_t aKillerFormId) noexcept override;
     void CopyLeaveKillMove(const CopyActor& acCopy) noexcept override;
-    void ActorDieInKillMove(const OwnedActor& acOwn) noexcept override
+    void ActorDieBy(const OwnedActor& acOwn, uint32_t aKillerFormId) noexcept override
     {
-        // 38614: out of the kill move, killed by the killer it recorded (+0x108).
+        // In its kill move 38614: out of it, killed by the killer it recorded (+0x108); else KillImpl by aKillerFormId.
         const auto it = Actors.find(acOwn.FormId());
-        if (it == Actors.end() || !it->second.InKillMove || it->second.Dead)
+        if (it == Actors.end() || it->second.Dead)
             return;
-        it->second.InKillMove = false;
-        if (it->second.Killer)
-        {
-            it->second.KilledBy = it->second.Killer;
-            KillActor(acOwn.FormId());
-        }
+        it->second.KilledBy = std::exchange(it->second.InKillMove, false) && it->second.Killer ? it->second.Killer : aKillerFormId;
+        KillActor(acOwn.FormId());
     }
     void CopyDiesByItsClip(const CopyActor& acCopy, bool aSet) noexcept override
     {
