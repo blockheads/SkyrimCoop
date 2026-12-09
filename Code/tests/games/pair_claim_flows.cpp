@@ -4,7 +4,7 @@
 #include "Fixtures.h"
 
 #include <core/FormIdComponent.h>
-#include <characters/ClaimService.h>
+#include <copy/HandOver/ClaimService.h>
 #include <characters/HeldCopyComponent.h>
 #include <core/SessionIds.h>
 
