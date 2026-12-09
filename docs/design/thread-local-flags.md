@@ -609,5 +609,7 @@ harness has two (`ActivateWatch.cpp:61`, `ConsoleOutput.cpp:37`), both `ScopedSe
   441584 (invoke only), `Console::RunQueuedCommands` (442673) and the ForEach walk 442679; comments recorded on
   each. The ForEach filter compiles with compiler name 0, which our Compile hook passes through.
 - **Taken from our docs or comments, not re-read:** every "same call" marked C or D above.
-- **Not done:** lint was not run (the matchers above are sketches); no test was run; the five orders under "Not
-  read" are open.
+- **Run:** the existing lint (`scripts/lint.py`, 628 files changed since `dev`): 0 problems, so `hand_scoped` flags
+  nothing today.
+- **Not done:** the new matchers above were not run (they are sketches); no test was run; the five orders under
+  "Not read" are open.
