@@ -203,6 +203,8 @@ FILE_TAGS = {
     "Code/hooks/ContainerEvents": {"inventory", "objects"},
     "Code/hooks/Copy/.clang-tidy": set(),  # lint settings: no runtime change
     "Code/hooks/Copy/Factions": {"ai"},
+    "Code/hooks/Copy/HandOver": {"kill-move", "physics", "spawn"},
+    "Code/hooks/Copy/KillMoves": {"combat", "kill-move"},
     "Code/hooks/Copy/Names": {"quest", "spawn"},
     "Code/hooks/Copy/Perks": {"magic", "rewards", "scripts", "values"},
     "Code/hooks/Copy/Rows": {"ai", "spawn"},
