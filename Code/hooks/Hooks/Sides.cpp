@@ -12,3 +12,9 @@ std::optional<ActorSide> SideOf(Actor* apActor) noexcept
         return CopyRef(apActor);
     return OwnedRef(apActor);
 }
+
+std::optional<ActorSide> SideOfReference(TESObjectREFR* apReference) noexcept
+{
+    // A form type test, not an RTTI cast: some of these hooks run for every reference each frame (20123).
+    return apReference && apReference->formType == Actor::Type ? SideOf(static_cast<Actor*>(apReference)) : std::nullopt;
+}

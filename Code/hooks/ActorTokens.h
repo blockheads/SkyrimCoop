@@ -4,6 +4,7 @@
 #include <variant>
 
 struct Actor;
+struct TESObjectREFR;
 class OwnedRef;
 class CopyRef;
 
@@ -13,6 +14,8 @@ using ActorSide = std::variant<OwnedRef, CopyRef>;
 
 // The tokens' only maker: the actor's copy flag, read once. None for no actor (or one with no extension).
 [[nodiscard]] std::optional<ActorSide> SideOf(Actor* apActor) noexcept;
+// Any reference's: none for one that is not an actor.
+[[nodiscard]] std::optional<ActorSide> SideOfReference(TESObjectREFR* apReference) noexcept;
 
 // This game simulates it (with or without a session).
 class OwnedRef

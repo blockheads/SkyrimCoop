@@ -222,9 +222,11 @@ each file: Hooks::Install<Equip>();   a Hook runs Skyrim's own as Real(apThis, a
   gone, `Hooks::TrampolineOf` is left only for `Hooks::Chain` (CrimeBridge) and the harness's `Hooks::HookNow`
   (`scripts/lint.py`, `loose_trampoline`). `Copy/` holds the copy's side of animation, AI state, combat groups,
   head tracking, items, magic, movement and speech too. A hook calling its original from outside goes through one
-  named `Plain`. Left reading the flag in a hook: those whose first argument may be any reference or whose actor is
-  not an argument while both sides act (19787-19790, 20123, 25616, 34144, 44108, 52626, 58291/58292, 63050, 63092);
-  62 reads in all.
+  named `Plain`. A hook on any reference splits too: its actor is the first `TESObjectREFR*` when no `Actor*` is
+  an argument (a non-actor has no side), and `OnNotCopy<Id>` takes every call but a copy's on the plain arguments
+  (19787-19790, 20123, 52626). Left reading the flag in a hook: those whose actor is not an argument while both sides
+  act (25616, 34144, 44108, 63050), two actors or a rule's input (58291/58292, 63092, 38949), and a split that would
+  copy the shared tail (24716's boarding, 51140's follower trade); 50 reads outside `Copy/` in all.
 
 #### Decided 2026-12-08 (last): two copy folders, three rules; what a copy takes is a row
 

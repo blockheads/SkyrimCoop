@@ -1,8 +1,11 @@
 // A copy's animation: its death and its get-ups play from its owner's.
 #include <Actor.h>
+#include <Bridges/AnimationBody.h>
+#include <PhysicsCalls.h>
 #include <ActorExtension.h>
 #include <Functions/Actor.h>
 #include <Functions/Core.h>
+#include <Functions/References.h>
 #include <HookSwitch.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Sides.h>
@@ -35,9 +38,26 @@ struct UpdateKnockState : Hooks::OnCopy<39896>
     }
 };
 
+// TESObjectREFR::sub_20123 (UpdateAnimationGraphs, our name): an actor's graph update in its animation job
+// (RunOneActorAnimationUpdateJob 41453). A copy's replayed action is applied in step with it.
+struct UpdateAnimationGraphs : Hooks::OnCopy<20123>
+{
+    static bool Hook(CopyRef aCopy, float aDelta)
+    {
+        AnimationBody::RunReplayStep(aCopy.Get());
+        if (ReplayState::PoseHeld(World::FrameTick(), ExtensionOf(*aCopy.Get())->PoseHeldUntil.load(std::memory_order_relaxed), aCopy->IsDead()))
+        {
+            HoldCopyRagdollStill(*aCopy.Get());
+            return false;
+        }
+        return Real(aCopy.Get(), aDelta);
+    }
+};
+
 Hooks::Initializer s_copyAnimationHooks([] {
     const HookGate cGate(__FILE__);
     Hooks::Install<KillActorEvent>();
     Hooks::Install<UpdateKnockState>();
+    Hooks::Install<UpdateAnimationGraphs>();
 });
 } // namespace
