@@ -41,6 +41,7 @@ ActorValueService::ActorValueService(World& aWorld, entt::dispatcher& aDispatche
     m_dispatcher.sink<HealthChangeEvent>().connect<&ActorValueService::OnHealthChange>(this);
     m_dispatcher.sink<NotifyHealthChangeBroadcast>().connect<&ActorValueService::OnHealthChangeBroadcast>(this);
     m_dispatcher.sink<NotifyDeathStateChange>().connect<&ActorValueService::OnDeathStateChange>(this);
+    m_dispatcher.sink<NotifyActorKill>().connect<&ActorValueService::OnActorKill>(this);
     m_dispatcher.sink<ActorValueChangeEvent>().connect<&ActorValueService::OnValueChanged>(this);
     m_dispatcher.sink<ActorDeathChangeEvent>().connect<&ActorValueService::OnDeathChanged>(this);
     m_dispatcher.sink<DeathActionReplayedEvent>().connect<&ActorValueService::OnDeathActionReplayed>(this);
@@ -547,6 +548,14 @@ void ActorValueService::OnDeathStateChange(const NotifyDeathStateChange& acMessa
         if (const auto cCopy = m_actorBridge.Copy(cFormId); cCopy && !m_actorBridge.IsActorDead(cFormId))
             m_actorBridge.CopyFollowKiller(*cCopy, Utils::GetFormIdBySessionId(acMessage.KillerId));
     ApplyDeathState(acMessage.Id);
+}
+
+// The holder's game killed this game's actor: it dies here at once (in its kill move as its clip's end would, 38614).
+void ActorValueService::OnActorKill(const NotifyActorKill& acMessage) noexcept
+{
+    const uint32_t cFormId = Utils::GetFormIdBySessionId(acMessage.Id);
+    if (const auto cOwn = cFormId ? m_actorBridge.Own(cFormId) : std::nullopt)
+        m_actorBridge.ActorDieBy(*cOwn, Utils::GetFormIdBySessionId(acMessage.KillerId));
 }
 
 void ActorValueService::ApplyDeathState(uint32_t aSessionId) noexcept

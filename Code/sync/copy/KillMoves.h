@@ -13,7 +13,6 @@ struct ActionEvent;
 struct ActorDeathChangeEvent;
 struct DisconnectedEvent;
 struct HoldEvent;
-struct NotifyActorKill;
 struct UpdateEvent;
 struct World;
 
@@ -93,9 +92,6 @@ private:
     [[nodiscard]] std::optional<OwnedActor> Find(const KillMoveAttacker& acAttacker) const noexcept;
     // True once the swing is over: swung or given up.
     [[nodiscard]] bool RunSwing(const PlainSwings::Swing& acSwing) noexcept;
-
-    // The victim's game.
-    void OnActorKill(const NotifyActorKill& acMessage) noexcept;
 
     void OnDisconnected(const DisconnectedEvent&) noexcept;
 

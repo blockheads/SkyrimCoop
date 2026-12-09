@@ -53,6 +53,7 @@ private:
     void OnHealthChangeBroadcast(const NotifyHealthChangeBroadcast&) noexcept;
     void ApplyForwardedHit(const NotifyHealthChangeBroadcast& acMessage, const OwnedActor& acOwn) const noexcept;
     void OnDeathStateChange(const NotifyDeathStateChange&) noexcept;
+    void OnActorKill(const NotifyActorKill&) noexcept;
     void ApplyDeathState(uint32_t aSessionId) noexcept;
     void ApplyCopyPools() noexcept;
     void RunSmallHealthUpdates() noexcept;

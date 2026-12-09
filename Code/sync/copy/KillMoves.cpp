@@ -22,7 +22,6 @@ KillMoveService::KillMoveService(World& aWorld, entt::dispatcher& aDispatcher, I
     Listen<HoldEvent, &KillMoveService::OnHold>(m_connections, aDispatcher, this);
     Listen<ActorDeathChangeEvent, &KillMoveService::OnDeath>(m_connections, aDispatcher, this);
     Listen<UpdateEvent, &KillMoveService::OnUpdate>(m_connections, aDispatcher, this);
-    Listen<NotifyActorKill, &KillMoveService::OnActorKill>(m_connections, aDispatcher, this);
     Listen<DisconnectedEvent, &KillMoveService::OnDisconnected>(m_connections, aDispatcher, this);
 }
 
@@ -130,14 +129,6 @@ bool KillMoveService::RunSwing(const PlainSwings::Swing& acSwing) noexcept
         return true;
     }
     return true;
-}
-
-// The holder's game killed this game's actor: it dies here at once (in its kill move as its clip's end would, 38614).
-void KillMoveService::OnActorKill(const NotifyActorKill& acMessage) noexcept
-{
-    const uint32_t cFormId = Utils::GetFormIdBySessionId(acMessage.Id);
-    if (const auto cOwn = cFormId ? m_actorBridge.Own(cFormId) : std::nullopt)
-        m_actorBridge.ActorDieBy(*cOwn, Utils::GetFormIdBySessionId(acMessage.KillerId));
 }
 
 void KillMoveService::OnDisconnected(const DisconnectedEvent&) noexcept
