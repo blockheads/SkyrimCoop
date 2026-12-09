@@ -1,7 +1,7 @@
 target("CommonLib")
     set_kind("static")
     set_group("common")
-    add_includedirs(".", "../", "../encoding", "../../build", {public = true})
+    add_includedirs(".", "../", "../../build", {public = true})
     add_headerfiles("**.h")
     add_files("**.cpp")
 
