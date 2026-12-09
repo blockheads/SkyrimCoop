@@ -24,7 +24,7 @@ duo, "fast" is `GameTests [names]`.
 ## How a name travels
 
 One rule (since 2026-11-18, one-simulator.md piece 2): a copy's name is its record's `kName` part, declared by the
-actor's owner (a row, `Code/engine/Copy/Names.cpp`) and applied one way: overlaid on the reference (`ExtraTextDisplayData`, never the
+actor's owner (a row, `Code/hooks/Copy/Names.cpp`) and applied one way: overlaid on the reference (`ExtraTextDisplayData`, never the
 shared base) only if it reads differently, compared as the engine's pool does ([engine names](engine-names.md)).
 
 1. **Its owner reads it after each frame** (`GetDisplayFullName` 19781 of each actor it owns) and declares it when it

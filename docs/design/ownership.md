@@ -76,7 +76,7 @@ the host answers. A body cannot wait a round trip, so its claim rides its state.
 
 1. Read this phase's rows in the inventory and each method's callers again (`grep -rn "MethodName(" Code`), the
    engine's too: the sync inventory read only `Code/sync` callers.
-2. Change the port's signature, its two implementations (`Code/engine/Bridges/`, `Code/tests/games/Fake*.cpp`), then
+2. Change the port's signature, its two implementations (`Code/hooks/Bridges/`, `Code/tests/games/Fake*.cpp`), then
    each caller. A caller makes its token on the line before the call:
    ```cpp
    if (const auto cCopy = m_actorBridge.Copy(cFormId))
@@ -197,7 +197,7 @@ copy is. A copy as the cause (another player's copy's hit) is copy logic too, Do
 engine calls 38929 -> Split<38929>::Run (Hooks/Sides.h, one detour per ID)
   Before<Id> hooks, on the plain arguments (no actor; riders together; a guest's copy of the host's world hit)
   SideOf(actor): the one read of the copy flag
-    copy     -> Code/engine/Copy/<topic>.cpp   struct Equip : Hooks::OnCopy<38929>
+    copy     -> Code/hooks/Copy/<topic>.cpp   struct Equip : Hooks::OnCopy<38929>
                                                  static void* Hook(EquipManager*, CopyRef, TESForm*, EquipData*)
     owned    -> CopyCause<Id> in Copy/ (a copy as the call's second Actor*), may refuse
              -> the feature's file             struct Equip : Hooks::OnOwned<38929>
@@ -211,7 +211,7 @@ each file: Hooks::Install<Equip>();   a Hook runs Skyrim's own as Real(apThis, a
   hooks within a hook. You should only ever have one call." `Install<T>` checks `T::Hook` against
   `Engine::SignatureOf<Id>` with the actor's `Actor*` replaced by its token: a mismatch, or a copy's Hook on the owned
   side, does not build. A hook not split by side derives `Hooks::Detour<Id>` and takes the engine's own signature.
-- `Code/engine/Copy/` (equipment, stealth, values, hits): every Hook takes a `CopyRef` and never reads the flag. A
+- `Code/hooks/Copy/` (equipment, stealth, values, hits): every Hook takes a `CopyRef` and never reads the flag. A
   hook whose actor is not an argument (detection 42704: the witness is in `ActorKnowledge`) is a `Detour` there that
   makes the token once (`SideOf`).
 - Feature files take an `OwnedRef` and never mention copies. `HitRules` stays the tested rule with no engine: `Copy/Hits.cpp`
@@ -240,17 +240,17 @@ copies, engine level decides nothing"; "can we have the compiler / linter enforc
 
 ```
 Code/sync/copy/<Topic>.h     decides about a copy; no Skyrim header (SkyrimCoopSync's build refuses one), fast tests
-Code/engine/Copy/<Topic>.cpp does it in Skyrim, refuses Skyrim's own: hooks (OnCopy, CopyCause) and rows
+Code/hooks/Copy/<Topic>.cpp does it in Skyrim, refuses Skyrim's own: hooks (OnCopy, CopyCause) and rows
 Code/sync/core/              the pipe: CopyRecords (+ Follows.h's spelling), CopyRecordsService, HostRecords
 ```
 
 | Rule | Enforced by |
 |---|---|
 | 1. Features never mention copies | script: `check_copy_flag.py`, mentions of a side outside the copy places (677, from 690); a limit that only goes down. Proposed compiler half: `Copy()`/`Own()` take a passkey only `sync/copy` and `core` make (not built: 70-odd callers in features, and engine-untangle is in the ports now) |
-| 2. Same file name in both folders | script: `check_layout.py --strict`, a `sync/copy` topic with no `engine/Copy` file fails; engine-only topics (perks) are fine; tested (`test_copy_rules.py`) |
+| 2. Same file name in both folders | script: `check_layout.py --strict`, a `sync/copy` topic with no `hooks/Copy` file fails; engine-only topics (perks) are fine; tested (`test_copy_rules.py`) |
 | 3. The engine level decides nothing | proxy: `Copy/.clang-tidy` caps cognitive complexity at 5; the 8 functions over it are listed by name in `lint.py`'s `COPY_DECIDES` and may only leave. The weakest rule: a loop over engine data counts like a decision, and a decision split into small functions passes |
 
-**What a copy takes from its owner is a row**, one line in its topic's file in `Code/engine/Copy/`:
+**What a copy takes from its owner is a row**, one line in its topic's file in `Code/hooks/Copy/`:
 
 ```cpp
 const CopyRow s_perks = Follows<RecordKind::kPerks>(Players, EveryFrame, &ReadPerks, &ApplyPerks);

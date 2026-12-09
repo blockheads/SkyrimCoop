@@ -21,8 +21,8 @@ Code/engine/Functions/Actor.h
   - `ENGINE_SIGNATURE(id, type)` specializes `Engine::Signature<id>`. An ID with no signature doesn't compile.
   - `ENGINE_FUNCTION(name, id)` is a `static constexpr Engine::Function<id>`. It resolves the address on first use,
     like the old `POINTER_SKYRIMSE`.
-- `Code/engine/Hooks/FunctionHook.h`. Each install form asserts that the hook's type is the ID's signature.
-  - A hook struct (`Code/engine/Hooks/Sides.h`: `Detour`, `OnCopy`, `OnOwned`, `CopyCause`, `Before`), installed with
+- `Code/hooks/Hooks/FunctionHook.h`. Each install form asserts that the hook's type is the ID's signature.
+  - A hook struct (`Code/hooks/Hooks/Sides.h`: `Detour`, `OnCopy`, `OnOwned`, `CopyCause`, `Before`), installed with
     the others at startup by `Hooks::Install<T>()`; its `Real` is the engine's original.
   - `Hooks::TrampolineOf<id>`: the engine's original, behind a chained or harness hook.
   - `Hooks::Chain<id>`: chains under a hook already in place.
@@ -44,7 +44,7 @@ Code/engine/Functions/Actor.h
   - no function type in a `VersionDbPtr`.
 - **`scripts/check_re.py`** (in `scripts/check.sh`), for both runtimes' code:
   - every `ENGINE_SIGNATURE` is in `Code/engine/Functions/`, once per ID, and something calls or hooks it;
-  - nothing outside `Code/engine/Hooks/` builds a trampoline with its own type or hooks an engine address through
+  - nothing outside `Code/hooks/Hooks/` builds a trampoline with its own type or hooks an engine address through
     MinHook or `FunctionHook` directly.
 - **`scripts/check_re.py` against IDA:** a signature must agree with the prototype set by hand in IDA (the RE
   journals' latest `type` row for its ID) on the parameter count and on which values travel in XMM registers. IDA's

@@ -112,17 +112,17 @@ def tidy_command(path, fix=False):
     return command + (["--fix"] if fix else []) + [path]
 
 
-# Rule 3 (docs/design/ownership.md, "Two copy folders"): Code/engine/Copy/ decides nothing. Its .clang-tidy caps a
+# Rule 3 (docs/design/ownership.md, "Two copy folders"): Code/hooks/Copy/ decides nothing. Its .clang-tidy caps a
 # function's cognitive complexity; the functions over the cap today are listed here and may only leave (their decision
 # to Code/sync/copy/, as KeepCopyPackage's went to copy/AiState.h). A hook is named by its struct.
 COMPLEXITY = "readability-function-cognitive-complexity"
-COPY_DOES = "Code/engine/Copy/"
+COPY_DOES = "Code/hooks/Copy/"
 COPY_DECIDES = {
-    "Code/engine/Copy/AiState.cpp": {"InitFromPackage::Hook"},
-    "Code/engine/Copy/CombatGroups.cpp": {"MatchTargets", "HeldByOwners", "PlayerFoes", "Hold"},
-    "Code/engine/Copy/Equipment.cpp": {"UnEquip::Hook"},
-    "Code/engine/Copy/Magic.cpp": {"HasMagicEffectWithKeyword::Hook"},
-    "Code/engine/Copy/Movement.cpp": {"UpdateCopyAI"},
+    "Code/hooks/Copy/AiState.cpp": {"InitFromPackage::Hook"},
+    "Code/hooks/Copy/CombatGroups.cpp": {"MatchTargets", "HeldByOwners", "PlayerFoes", "Hold"},
+    "Code/hooks/Copy/Equipment.cpp": {"UnEquip::Hook"},
+    "Code/hooks/Copy/Magic.cpp": {"HasMagicEffectWithKeyword::Hook"},
+    "Code/hooks/Copy/Movement.cpp": {"UpdateCopyAI"},
 }
 COMPLEX_FUNCTION = re.compile(r"(?:function '(?P<name>[^']+)'|lambda) has cognitive complexity")
 STRUCT = re.compile(r"^\s*struct (\w+)")
@@ -152,7 +152,7 @@ def copy_decisions(main, hits):
         name = copy_function(path, line, text)
         named.add(name)
         if name not in COPY_DECIDES.get(path, ()):
-            found.append(f"{path}:{line}: {text} (Code/engine/Copy/ decides nothing: its decision to Code/sync/copy/)")
+            found.append(f"{path}:{line}: {text} (Code/hooks/Copy/ decides nothing: its decision to Code/sync/copy/)")
     for name in sorted(COPY_DECIDES.get(main, set()) - named):
         found.append(f"{main}: {name} is under the cap now: take it off COPY_DECIDES in scripts/lint.py")
     return found
@@ -257,8 +257,8 @@ def anonymous_reopened(text):
 # under another (Hooks::Chain) or one the harness puts in while the game runs (Hooks::HookNow).
 LOOSE_TRAMPOLINE = re.compile(r"\bHooks::TrampolineOf<|\bHOOK_ID(?:_IMMEDIATE)?\(")
 TRAMPOLINE_LEFTOVERS = {
-    "Code/engine/Hooks/FunctionHook.h", "Code/engine/Hooks/Sides.h",
-    "Code/engine/Bridges/CrimeBridge.cpp",  # Chain under PartyAggro's 37534 and 37667
+    "Code/hooks/Hooks/FunctionHook.h", "Code/hooks/Hooks/Sides.h",
+    "Code/hooks/Bridges/CrimeBridge.cpp",  # Chain under PartyAggro's 37534 and 37667
     "Code/harness/TestHarness/ActivateWatch.cpp", "Code/harness/TestHarness/AnimationTrace.cpp",
     "Code/harness/TestHarness/ClipLoads.cpp", "Code/harness/TestHarness/GraphStreamCheck.cpp",
     "Code/harness/TestHarness/SwingWatch.cpp",  # HookNow or Chain, on a harness command

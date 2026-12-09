@@ -15,7 +15,7 @@ what is next, what was dropped and why. Details live in the documents it points 
 1. **Ownership changes hands only when the response must be immediate**: kill moves, rides, physics. The host owns
    everything else; the rest are requests. `Lease` is the guard over a claim, not a mutex (`ownership.md`).
 2. **Copy logic lives in one place.** Features never check for copies. Two folders, three rules: `sync/copy/` decides,
-   `engine/Copy/` does and decides nothing, a topic has the same file name in both (`ownership.md`, CLAUDE.md).
+   `hooks/Copy/` does and decides nothing, a topic has the same file name in both (`ownership.md`, CLAUDE.md).
 3. **One struct per hook**, its original protected, so a hook can only call its own (`Hooks/Sides.h`).
 4. **Engine and hooks split**: Skyrim's structs in `Code/engine`, our hooks in `Code/hooks`. Two PRs
    (`engine-split.md`).
@@ -33,9 +33,9 @@ what is next, what was dropped and why. Details live in the documents it points 
   its side's proof, bodies publish with a proof (#230-#242, #246).
 - **Combat**: just notify; `HookIsFleeing` and `ClashUntil` gone; hang diagnostics and party aggro moved out
   (#248, #250, #251).
-- **Hooks**: every engine hook is one struct; copy sides in `engine/Copy/`; `HOOK_ID` deleted; namespace and
+- **Hooks**: every engine hook is one struct; copy sides in `hooks/Copy/`; `HOOK_ID` deleted; namespace and
   trampoline layout linted (#252, #253, #255).
-- **Copy rows, prototype**: perks, factions and the name are one line each in `engine/Copy/`; `PerkService` deleted;
+- **Copy rows, prototype**: perks, factions and the name are one line each in `hooks/Copy/`; `PerkService` deleted;
   the three rules' checks (#258). Not rolled out further: see Dropped.
 - **Audits**: engine split survey (#254), encoding (#256), sync (#257), dialogue on guests (#259).
 

@@ -76,7 +76,7 @@ keeps catching it, so the fast suite grows into the one that matters.
   fix, the flow passes. The fake engine learns what Skyrim taught (`docs/design/testing.md`).
 - **Scenarios drive the game as a player would** (input through the engine's dispatch) and wait for game state, never sleeps or retries. A failure names the step that went wrong.
 - **Keep code comments short.** One or two lines saying what the code is for and the engine ID or name it relies on. The reasoning and evidence go in `docs/re/systems/`, not in the source.
-- **Host, guest, every game.** In a feature's folder (`Code/sync/<feature>/`), code only the host runs is in `Host*` files (wired by `game/HostAuthority`) and code only a guest runs in `Guest*` files (made by `GuestService` on joining); their engine reads are `engine/Bridges/HostEngine` and `GuestEngine`. No `IsHosting()` checks inside them. Actors split by owner and copy instead.
+- **Host, guest, every game.** In a feature's folder (`Code/sync/<feature>/`), code only the host runs is in `Host*` files (wired by `game/HostAuthority`) and code only a guest runs in `Guest*` files (made by `GuestService` on joining); their engine reads are `hooks/Bridges/HostEngine` and `GuestEngine`. No `IsHosting()` checks inside them. Actors split by owner and copy instead.
 - **Use the glossary's words** (`docs/design/glossary.md`): host and guest for the games, owner, local and copy for actors, player for a person in the party. New code and docs never say client, peer or remote player for a guest or a copy.
 
 ## Build
@@ -137,7 +137,7 @@ Code/
 │   └── Hooks/           # MinHook wrapper (HOOK, Hooks::Initializer), patch helpers, D3D11/input hooks
 │       (ActorHooks/, ReferenceHooks/: Actor's and TESObjectREFR's hooks, one file per feature)
 ├── sync/                # Every decision the mod makes, no Skyrim header: one folder per feature (docs/architecture.md)
-│   ├── copy/            # What decides about a copy (no Skyrim header, fast tests); engine/Copy does it
+│   ├── copy/            # What decides about a copy (no Skyrim header, fast tests); hooks/Copy does it
 │   ├── core/            # What every feature uses: World, transport, session, ids, records (the rows' pipe), HostRouter
 │   ├── game/            # The wiring: HostAuthority, HostService, GuestService
 │   ├── <feature>/       # Its service, its Host* (host only) and Guest* (guest only) files, events, components, port
@@ -158,10 +158,10 @@ Includes name the folder under the layer: `<characters/CharacterService.h>`, `<c
 and `scripts/check_layout.py` (part of the gate) fails on a `sync` file that includes the engine.
 
 Copies live in two folders with three rules (`docs/design/ownership.md`, "Two copy folders"): `sync/copy/` decides,
-`engine/Copy/` does. (1) Features never mention copies: `scripts/check_copy_flag.py` counts every mention of a side
+`hooks/Copy/` does. (1) Features never mention copies: `scripts/check_copy_flag.py` counts every mention of a side
 outside the copy places, a limit that only goes down. (2) The same file name in both folders for a topic:
-`check_layout.py` fails on a `sync/copy/` topic with no `engine/Copy/` file (an engine-only topic, perks, is fine).
-(3) `engine/Copy/` decides nothing: a complexity cap there (`Copy/.clang-tidy`, `scripts/lint.py`'s `COPY_DECIDES`
+`check_layout.py` fails on a `sync/copy/` topic with no `hooks/Copy/` file (an engine-only topic, perks, is fine).
+(3) `hooks/Copy/` decides nothing: a complexity cap there (`Copy/.clang-tidy`, `scripts/lint.py`'s `COPY_DECIDES`
 lists today's offenders, which may only leave).
 
 ### How a message flows

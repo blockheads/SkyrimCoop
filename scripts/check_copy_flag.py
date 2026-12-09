@@ -5,7 +5,7 @@
    side (Hooks/Sides.h); the registration reads the flag once (SideOf, Hooks/Sides.cpp, not counted).
 2. Rule 1 of the two copy folders: features never mention copies. Every mention that asks or names an actor's side
    (the flag, CopyActor/CopyRef/OwnedActor/OwnedRef, RemoteComponent/LocalComponent, the Copy()/Own() proofs) outside
-   the places that are about copies: Code/sync/copy, Code/sync/core (the pipe and the proofs), Code/engine/Copy and
+   the places that are about copies: Code/sync/copy, Code/sync/core (the pipe and the proofs), Code/hooks/Copy and
    the hooks' split (Hooks/Sides, ActorTokens.h). Unit tests and the harness are not counted.
     scripts/check_copy_flag.py           # fails above a limit
     scripts/check_copy_flag.py --list    # every read and mention
@@ -21,7 +21,7 @@ CODE = ROOT / "Code"
 READ = re.compile(r"(?:->|\.)\s*(?:IsCopy|IsLocal|IsLocalPlayer|IsOtherPlayer)\(\)")
 SIDE = re.compile(r"\b(?:IsCopy|IsActorCopy|IsLocal|IsLocalPlayer|IsOtherPlayer|CopyActor|CopyRef|OwnedActor|OwnedRef|"
                   r"RemoteComponent|LocalComponent)\b|(?:->|\.)(?:Copy|Own)\(")
-COPY_PLACES = ("sync/copy/", "sync/core/", "engine/Copy/", "engine/Hooks/Sides.", "engine/ActorTokens.h")
+COPY_PLACES = ("sync/copy/", "sync/core/", "hooks/Copy/", "hooks/Hooks/Sides.", "engine/ActorTokens.h")
 COMMENT = re.compile(r"//.*")
 
 
@@ -74,7 +74,7 @@ def main():
     return ratchet("copy flag reads in Code/engine", flag, LIMIT,
                    "a new read of the copy flag: split the hook by its side instead (Hooks/Sides.h)") | \
         ratchet("side mentions in features", side, SIDE_LIMIT,
-                "a feature names a copy: what a copy does goes to Code/engine/Copy, what decides it to Code/sync/copy")
+                "a feature names a copy: what a copy does goes to Code/hooks/Copy, what decides it to Code/sync/copy")
 
 
 if __name__ == "__main__":

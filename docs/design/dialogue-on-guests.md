@@ -98,7 +98,7 @@ everything: quests, script objects, said flags, relationships. The lists are wha
   guest drops events to those scripts (`Papyrus/WorldEvents.cpp:54`)
 - **Said-line history**: **absent**. Evidence: `Bridges/DialogueBridge.cpp:181`: `Begin` (25616) returns for a
   copy speaker, so neither `saidOnce` nor the reset-hours map is written; nothing else writes them
-- **Scenes**: per actor only (a copy answers its owner's scene). Evidence: `engine/Copy/AiState.cpp:25`; a
+- **Scenes**: per actor only (a copy answers its owner's scene). Evidence: `hooks/Copy/AiState.cpp:25`; a
   scene's playing state is not sent
 - **Story manager**: off; its events go to the host. Evidence: `GuestEngine.cpp:424`,
   `Misc/BGSStoryManager.cpp`
@@ -138,7 +138,7 @@ A persistent reference being always in a guest's memory is inferred, not read.
   the player may differ
 - **Items and worn**: synced. Evidence: `items/InventoryService.cpp:339-366`
 - **Package, scene, combat, sitting, sleeping**: the owner's. Evidence: `actorstate/AiStateService.cpp:167`,
-  `engine/Copy/AiState.cpp:25-108`
+  `hooks/Copy/AiState.cpp:25-108`
 - **Alarmed, a scene playing, talking**: not the owner's. Evidence: `docs/re/systems/actor-ai-and-copies.md`
   ("Still open")
 - **Teammate, talked to the player, bribed, favour and friend state**: **absent**. Evidence: flags1 bit 26 is

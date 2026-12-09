@@ -41,7 +41,7 @@ sync/crime/CrimeService       "did anyone see that theft?"
         |  calls
 sync/crime/ICrimeBridge       the port: a few methods, no Skyrim types
         ^  implemented by
-engine/Bridges/CrimeBridge    the real one: asks Skyrim's witnesses
+hooks/Bridges/CrimeBridge    the real one: asks Skyrim's witnesses
 tests/games/FakeCrime         the fake one: witnesses the test sets up
 ```
 
@@ -132,7 +132,7 @@ Tiers 1 and 2 run on every change (`scripts/check.sh`). More in [design/testing.
   Skyrim (`Code/plugin/SkyrimEngine.cpp`); the tests pass the fake. The same `World`, `HostService` and `GuestService`
   run in both.
 - **`engine` keeps Skyrim's own groups** (`Forms/`, `AI/`, `Papyrus/`, ...), not our features. Our side of each port
-  is in `engine/Bridges/`.
+  is in `hooks/Bridges/`.
 
 Not done yet:
 

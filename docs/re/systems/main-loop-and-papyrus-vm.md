@@ -19,7 +19,7 @@ How the client gets a per-frame tick, and what it does inside the Papyrus VM.
 - Because the tick lives in `SkyrimVM64.cpp`, which nothing references directly, a static-archive
   link silently dropped it (see [plugin linking](plugin-linking.md)): the plugin loaded but never ran.
 
-## Native function registration (`Code/engine/Papyrus/VirtualMachine.cpp`)
+## Native function registration (`Code/hooks/Papyrus/VirtualMachine.cpp`)
 
 | ID | Engine function | Our hook | Notes |
 |---|---|---|---|

@@ -62,7 +62,7 @@ class EngineFunctions(unittest.TestCase):
 
     def test_a_signature_called_or_hooked_holds_up(self):
         uses = {37612: [self.use(self.TABLE, "signature"), self.use("Code/engine/AI/AIProcess.cpp")],
-                37537: [self.use(self.TABLE, "signature", 2), self.use("Code/engine/ActorHooks/Combat.cpp", "hook")]}
+                37537: [self.use(self.TABLE, "signature", 2), self.use("Code/hooks/ActorHooks/Combat.cpp", "hook")]}
         self.assertEqual(self.problems(uses), [])
 
     def test_a_signature_outside_the_table_fails(self):
@@ -87,7 +87,7 @@ class EngineFunctions(unittest.TestCase):
                                       "    MH_CreateHook(update.GetPtr(), &Hook, &Real);\n"
                                       "    AddChained(Hooks::FunctionHook(slot, hook));\n"
                                       "    // Hooks::Trampoline<void()> in a comment\n",
-                 "Code/engine/Hooks/FunctionHook.h": "struct Trampoline; Hooks::Trampoline<Ret(Args...)> x; FunctionHook(\n",
+                 "Code/hooks/Hooks/FunctionHook.h": "struct Trampoline; Hooks::Trampoline<Ret(Args...)> x; FunctionHook(\n",
                  "Code/hotreload/Loader.cpp": "MH_CreateHook(main.GetPtr(), &Hook, &Real);\n"}
         found = self.problems({}, texts)
         self.assertEqual([each.split(": ")[0] for each in found], ["Code/engine/A.cpp:1", "Code/engine/A.cpp:3",

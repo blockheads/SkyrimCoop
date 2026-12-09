@@ -5,7 +5,7 @@ A file's folder is its place: Code/plugin, Code/engine, Code/harness, Code/sync/
 includes and prints what breaks the rules: core using a feature, sync using the engine, two features using each other.
 --strict fails on the rules marked "must be 0" and on a sync file outside a feature folder (scripts/check.sh runs it).
 Also rule 2 of the two copy folders (docs/design/ownership.md): a topic in Code/sync/copy (what decides about a copy)
-has a file of the same name in Code/engine/Copy (what does it); an engine-only topic (perks) is fine.
+has a file of the same name in Code/hooks/Copy (what does it); an engine-only topic (perks) is fine.
     scripts/check_layout.py            # the summary
     scripts/check_layout.py --list     # every offending include
 """
@@ -49,7 +49,7 @@ def resolve(include, source, files):
 
 
 def undone_decisions(code=CODE):
-    """Rule 2: the Code/sync/copy topics with no file of the same name in Code/engine/Copy (a decision nothing does)."""
+    """Rule 2: the Code/sync/copy topics with no file of the same name in Code/hooks/Copy (a decision nothing does)."""
     def topics(folder):
         return {path.stem for path in folder.glob("*") if path.suffix in (".h", ".cpp") and not path.stem.endswith("_tests")}
     return sorted(topics(code / "sync" / "copy") - topics(code / "engine" / "Copy") - topics(code / "hooks" / "Copy"))
@@ -102,7 +102,7 @@ def main(argv):
     for name in unplaced:
         print(f"         {name}")
     undone = undone_decisions()
-    print(f"{len(undone):5}  Code/sync/copy topics with no file of their name in Code/engine/Copy (must be 0)")
+    print(f"{len(undone):5}  Code/sync/copy topics with no file of their name in Code/hooks/Copy (must be 0)")
     for name in undone:
         print(f"         {name}")
     sizes = collections.Counter(target for target in files.values() if target)
