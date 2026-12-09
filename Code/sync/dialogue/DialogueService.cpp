@@ -227,12 +227,14 @@ void DialogueService::RestoreList(uint32_t aIndex) noexcept
 
 void DialogueService::OnMenu(const MenuEvent& acEvent) noexcept
 {
-    if (acEvent.Menu != "BarterMenu" || !m_pRole || !m_joined || !m_conversation)
+    // The item menu a line opens (barter, a follower's inventory: Actor.ShowBarterMenu, OpenInventory): over the
+    // conversation, which comes back when it closes.
+    if ((acEvent.Menu != "BarterMenu" && acEvent.Menu != "ContainerMenu") || !m_pRole || !m_joined || !m_conversation)
         return;
-    m_bartering = acEvent.Opening;
+    m_inItemMenu = acEvent.Opening;
     m_bridge.SetMenuCloseEnds(DialogueMenuPolicy::CloseEndsConversation(
-        m_pRole->RunsWithoutMenu(), m_bartering, m_conversation != 0));
-    if (m_bartering)
+        m_pRole->RunsWithoutMenu(), m_inItemMenu, m_conversation != 0));
+    if (m_inItemMenu)
     {
         m_resuming = false;
         CloseMenu();
@@ -261,11 +263,11 @@ void DialogueService::OnUpdate(const UpdateEvent&) noexcept
     }
 
     const bool cOpen = m_bridge.IsMenuOpen();
-    const uint32_t cSpeaker = cOpen || m_bartering || m_pRole->RunsWithoutMenu() ? m_bridge.GetSpeaker() : 0;
+    const uint32_t cSpeaker = cOpen || m_inItemMenu || m_pRole->RunsWithoutMenu() ? m_bridge.GetSpeaker() : 0;
 
     // In it while this game's menu is open on its NPC; the one who asked, from the open until its menu shows (or its
     // start came to nothing).
-    const bool cIn = (cOpen || m_bartering) && m_conversation && Utils::GetSessionIdByFormId(cSpeaker) == m_npcSessionId;
+    const bool cIn = (cOpen || m_inItemMenu) && m_conversation && Utils::GetSessionIdByFormId(cSpeaker) == m_npcSessionId;
     if (m_opening && (cOpen || m_bridge.GetSpeaker() != Utils::GetFormIdBySessionId(m_npcSessionId)))
         m_opening = false;
     // A menu the UI never opened (its show dropped): the copy never ends its conversation, so this game leaves.
@@ -282,13 +284,13 @@ void DialogueService::OnUpdate(const UpdateEvent&) noexcept
         join.Conversation = m_conversation;
         m_transport.Send(join);
     }
-    else if (!cOpen && !m_bartering && !m_opening && m_joined && m_conversation)
+    else if (!cOpen && !m_inItemMenu && !m_opening && m_joined && m_conversation)
     {
         DialogueCloseRequest close;
         close.Conversation = m_conversation;
         m_transport.Send(close);
     }
-    m_joined = cIn || (m_joined && (cOpen || m_bartering || m_opening));
+    m_joined = cIn || (m_joined && (cOpen || m_inItemMenu || m_opening));
 
     // A menu that closes shows the pick again when it reopens in the same step (a new SWF on the engine's list).
     if (m_menuOpen && !cOpen)
@@ -318,7 +320,7 @@ void DialogueService::OnDisconnected(const DisconnectedEvent&) noexcept
     m_opening = false;
     m_menuOpen = false;
     m_closing = false;
-    m_bartering = false;
+    m_inItemMenu = false;
     m_resuming = false;
     m_listStep = 0;
     m_shownStep = 0;
@@ -426,7 +428,7 @@ void DialogueService::OnClosed(const NotifyDialogueClosed& acMessage) noexcept
         return;
     m_conversation = 0;
     m_joined = false;
-    m_bartering = false;
+    m_inItemMenu = false;
     m_resuming = false;
     m_opening = false;
     m_pickedText.clear();

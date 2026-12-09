@@ -4,7 +4,6 @@
 #include <Actor.h>
 #include <Forms/TESPackage.h>
 #include <ActorExtension.h>
-#include <Interface/UI.h>
 #include <core/MainLoopTasks.h>
 #include <Misc/ActorValueOwner.h>
 #include <Papyrus/GuestScripts.h>
@@ -85,19 +84,6 @@ struct OpenInventoryMenu : Hooks::Detour<51140>
             spdlog::info("ContainerOpens: {:X} is another player's character, not opened", apRef->formID);
             return;
         }
-        if (s_active && apRef && aMode == 3 && s_targets.load()->contains(apRef->formID))
-        {
-            const uint32_t cPlayer = GuestScripts::NativeGuest();
-            std::scoped_lock lock(s_lock);
-            s_orders.push_back({apRef->formID, cPlayer ? cPlayer : 0x14, Followers::Command::Trade});
-            return;
-        }
-        Real(apRef, aMode);
-    }
-
-    // Skyrim's own inventory menu, past this hook: a follower's opened for a guest (FollowerTargets::OpenInventory).
-    static void Plain(TESObjectREFR* apRef, int32_t aMode)
-    {
         Real(apRef, aMode);
     }
 };
@@ -149,16 +135,6 @@ Hooks::Initializer s_hooks([] {
     Hooks::Install<OpenInventoryMenu>();
 });
 } // namespace
-
-bool OpenInventory(uint32_t aReference) noexcept
-{
-    auto* pActor = Cast<Actor>(TESForm::GetById(aReference));
-    const auto* pUI = UI::Get();
-    if (!pActor || !pUI || pUI->GetMenuOpen("ContainerMenu"))
-        return false;
-    OpenInventoryMenu::Plain(pActor, 3);
-    return true;
-}
 
 void Start() noexcept
 {

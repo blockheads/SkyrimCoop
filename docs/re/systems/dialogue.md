@@ -904,3 +904,28 @@ own talk run (`SetDialogueWithPlayer` 37200 on a speaker already talking): Lucan
 opened. A conversation now counts as under way while the host's engine holds a speaker, so the press joins it.
 GameTests "The host talking as a guest's conversation starts joins it" (it holds the window: `Conversation()` still 0
 when the host talks).
+
+## A line's menu for its picker (1.7.104, 2026-12-08)
+
+A line's script runs on the host for its picker (`GuestScripts::ScopedCause`, 25616). An item menu it opens on
+another actor belongs on the picker's screen: barter (`Actor.ShowBarterMenu` -> `BarterMenu::OpenMenu` 50955) and a
+follower's trade (`Actor.OpenInventory` 54728 -> `ContainerMenu::OpenMenu` 51140). Both are NativeReach sinks
+(`kPlayerMenu`): a guest's line sends the native to that guest's game (`Destination::kCauseGame`); the host's own
+player's runs where it is. No lock: several players may use one merchant or follower at once, as one chest.
+
+```
+host's game: the native, cause = a guest's character -> RoutedCallRequest kOwner -> that guest's game
+guest's game: the native runs (OpenInventory with abForceOpen true: Reach::Force) -> its menu opens
+  DialogueService::OnMenu: BarterMenu or ContainerMenu opens -> the dialogue menu closes, the conversation kept
+                           it closes -> the dialogue menu shows again
+```
+
+- 54728 read: `if (actor->flags1 & 0x4000000 /* teammate, +0xE8 */ || abForceOpen) ContainerMenu::OpenMenu(actor, 3)`.
+  A guest's copy is no teammate, so the guest's game runs it with `abForceOpen` true. It is the only Papyrus native
+  reaching 51140 directly (callers: `TESNPC::Activate`, `BGSOpenCloseForm::HandleOpen`, the console's
+  `OpenActorContainer`, `OpenTradeIfPlayerNear` 56860).
+- Input: followers.md recorded an inventory opened while the dialogue menu stayed open taking no input. Here the
+  dialogue menu closes as the item menu opens, as barter's always has; that this gives the container its input is not
+  yet shown in Skyrim.
+- Not covered: `OpenTradeIfPlayerNear` (56860: a mode-3 open gated on distance to this game's player, reached only
+  through a data table), gifts (`ShowGiftMenu`, latent, returns a count: a routed call answers None).

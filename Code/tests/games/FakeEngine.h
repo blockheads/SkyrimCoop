@@ -2344,11 +2344,10 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     std::set<uint32_t> DestroyedNpcs; // NPC forms the collector destroyed: no longer found by id
     Inventory GetActorInventory(uint32_t aFormId) const noexcept override;
     void SetActorValues(const CopyActor& acCopy, const ActorValues& acValues) noexcept override;
-    bool OpenFollowerInventory(uint32_t aNpcFormId) noexcept override;
     std::vector<Followers::State> PartyFollowers;
     std::vector<Followers::Order> FollowerOrders;
     std::vector<Followers::Target> FollowerTargets;
-    uint32_t FollowerTradeNpc{};
+    uint32_t InventoryOpen{}; // the actor whose inventory ContainerMenu shows (Actor.OpenInventory)
     uint32_t GetPlayerFormId() const noexcept override { return kPlayer; }
     uint32_t GetPlayerParentCellId() const noexcept override { return Actors.at(kPlayer).Cell; }
     uint32_t GetPlayerParentCellFormId() const noexcept override { return Actors.at(kPlayer).Cell; }

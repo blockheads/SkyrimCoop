@@ -1,22 +1,16 @@
 #include <followers/HostFollowers.h>
 
 #include <core/FormIds.h>
-#include <Structs/FollowerMessages.h>
-#include <Structs/SessionMessages.h>
-#include <core/HostRouter.h>
 #include <characters/HostCharacters.h>
 #include <death/HostDeath.h>
 #include <followers/HostFollowersGame.h>
-#include <core/HostNetwork.h>
 #include <core/HostPlayers.h>
 #include <algorithm>
 
-HostFollowers::HostFollowers(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& acPlayers,
-                             const HostCharacters& acCharacters, const HostDeath& acDeath,
+HostFollowers::HostFollowers(const HostPlayers& acPlayers, const HostCharacters& acCharacters, const HostDeath& acDeath,
                              const HostFollowersGame& acGame) noexcept
-    : m_network(aNetwork), m_players(acPlayers), m_characters(acCharacters), m_death(acDeath), m_game(acGame)
+    : m_players(acPlayers), m_characters(acCharacters), m_death(acDeath), m_game(acGame)
 {
-    aRouter.On(*this, &HostFollowers::OnTradeClosed);
 }
 
 void HostFollowers::Update(uint64_t aTick) noexcept
@@ -37,11 +31,6 @@ void HostFollowers::Update(uint64_t aTick) noexcept
         if (!cFollower.Dead)
             active.push_back(cFollower.Reference);
     anchors.Retain(active);
-    std::erase_if(m_trading, [&](const auto& acTrade) {
-        return !m_players.IsPlayer(acTrade.second) || std::ranges::none_of(*cFollowers, [&](const auto& acFollower) {
-            return !acFollower.Dead && acFollower.Session == acTrade.first;
-        });
-    });
 
     // Teammate recruitment precedes ForceRefTo; keep the cause until the alias actually fills.
     std::erase_if(m_pending, [&](const Pending& acPending) {
@@ -51,13 +40,6 @@ void HostFollowers::Update(uint64_t aTick) noexcept
         const auto* pPlayer = m_players.Find(m_characters.OwnerOf(cOrder.Character));
         if (!pPlayer || pPlayer->Key.empty())
             return true;
-        if (cOrder.What == Followers::Command::Trade)
-        {
-            const auto it = std::ranges::find(*cFollowers, cOrder.Reference, &Followers::State::Reference);
-            if (!it->Session)
-                return aTick >= acPending.Until;
-            GrantTrade(*it, m_characters.OwnerOf(cOrder.Character));
-        }
         if (cOrder.What == Followers::Command::Follow || cOrder.What == Followers::Command::Recruit)
             anchors.Follow(cOrder.Reference, pPlayer->Key);
         return true;
@@ -86,29 +68,4 @@ void HostFollowers::Update(uint64_t aTick) noexcept
         targets.push_back({cFollower.Reference, cTarget});
     }
     m_game.SetFollowerTargets(targets);
-}
-
-void HostFollowers::GrantTrade(const Followers::State& acFollower, Net::ConnectionId_t aPicker) noexcept
-{
-    if (m_characters.OwnerOf(acFollower.Session) != m_players.Host() ||
-        m_characters.IsPlayerCharacter(acFollower.Session))
-        return;
-    if (m_trading.contains(acFollower.Session))
-    {
-        NotifyChatMessageBroadcast busy;
-        busy.ChatMessage = "Someone is already trading with this follower.";
-        m_network.Send(aPicker, busy);
-        return;
-    }
-    m_trading[acFollower.Session] = aPicker;
-    NotifyFollowerTrade open;
-    open.NpcId = acFollower.Session;
-    m_network.Send(aPicker, open);
-}
-
-void HostFollowers::OnTradeClosed(const FollowerTradeClosedRequest& acRequest, Net::ConnectionId_t aSender) noexcept
-{
-    const auto it = m_trading.find(acRequest.NpcId);
-    if (it != m_trading.end() && it->second == aSender)
-        m_trading.erase(it);
 }

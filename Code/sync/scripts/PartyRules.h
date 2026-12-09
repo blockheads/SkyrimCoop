@@ -158,6 +158,9 @@ struct Asked
 [[nodiscard]] std::vector<uint32_t> PlayersToAsk(bool aYesNo, std::optional<uint32_t> aPicked,
                                                  const std::vector<uint32_t>& acGuests) noexcept;
 
+// A call as the guest's game runs it: the argument its sink forces (Reach::Force) is true.
+[[nodiscard]] LocalCall Forced(LocalCall aCall, const Reach& acReach) noexcept;
+
 // The call as this game's player takes it: each player's form (MarkEachPlayer) is 0x14.
 [[nodiscard]] LocalCall OnThisPlayer(LocalCall aCall) noexcept;
 

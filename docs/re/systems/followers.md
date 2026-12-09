@@ -9,7 +9,7 @@ Implementation evidence is preserved in `followers-review/`; log names below use
 | Actor::SetPlayerTeammate | 37717 | `void(Actor*, bool teammate, bool canDoFavor)`. Observe the successful native call; preserve the animal favor restriction. |
 | ActorValueOwner::SetBaseActorValue | 38465 | `void(ActorValueOwner*, uint32_t value, float amount)`. The owner is the Actor subobject at +B8. WaitingForPlayer is actor value 95; clearing it is a Follow command even if already zero. |
 | PackageTarget::resolve | 29846 | `uint32_t*(PackageTarget*, uint32_t* outputHandle, Context*)`. Context is `{TESObjectREFR* actor, TESQuest* ownerQuest}`. PackageTarget is 0x18 bytes, type at 0, target union at +8. Type 0 resolves a specific reference. |
-| ContainerMenu::OpenMenu | 51140 | `void(TESObjectREFR*, int32_t mode)`. Mode 3 is follower trading. Capture that request on the host and open it through the real function on the authorized picker's game. |
+| ContainerMenu::OpenMenu | 51140 | `void(TESObjectREFR*, int32_t mode)`. Mode 3 is follower trading. Since 2026-12-08 a party-call sink: the trade line's `Actor.OpenInventory` (54728) goes to its picker's game, forced (dialogue.md, "A line's menu for its picker"). |
 | Actor::EvaluatePackage | 37401 | `void(Actor*, bool immediate, bool resetAI)`. A target change needs a procedure rebuild, subject to the current package and combat/favor restrictions. |
 
 The follow procedure's target, read on 1.7.104 (2026-11-04):
@@ -71,6 +71,9 @@ Evidence: `followers-cache-native.log`, `followers-restart-package-native.log`.
 Opening follower inventory before the dialogue menu closed left the container visible but input went to
 dialogue. The three-player GameTests flow reproduces that overlap and failed before the service closed
 dialogue and waited for its close before opening inventory. The native picker-transfer scenario then passed.
+Since 2026-12-08 the trade line's native runs on the picker's game and its menu hides the dialogue menu as it opens,
+as barter's does (dialogue.md, "A line's menu for its picker"); whether that alone gives the container its input is
+for Skyrim to show.
 Evidence: `followers-dialogue-red.log`, `followers-dialogue-green.log`,
 `followers-cache-native.log`.
 

@@ -120,38 +120,6 @@ TEST_CASE("Followers: teammate recruitment retains its cause until vanilla fills
     CHECK(session.FollowerBindings.Desired(kFollower) == "guest");
 }
 
-#include <Structs/FollowerMessages.h>
-
-TEST_CASE("Followers: trade goes only to its picker and the host serializes access to that NPC",
-          "[HostAuthority][followers]")
-{
-    Session session(true);
-    Ready(session);
-    const uint32_t cNpc = session.Character(kHost);
-    session.Followers->front().Session = cNpc;
-    session.FollowerBindings.Follow(kFollower, "other");
-    session.Outbox.clear();
-    session.FollowerOrders = {{kFollower, session.CharacterId(kPeer), Followers::Command::Trade},
-                              {kFollower, session.CharacterId(kHost), Followers::Command::Trade}};
-    session.Frame(1);
-    REQUIRE(session.SentTo<NotifyFollowerTrade>(kPeer).size() == 1);
-    CHECK(session.SentTo<NotifyFollowerTrade>(kPeer)[0]->NpcId == cNpc);
-    CHECK(session.SentTo<NotifyFollowerTrade>(kHost).empty());
-    CHECK(session.SentTo<NotifyFollowerTrade>(kOtherPeer).empty());
-    CHECK(session.FollowerBindings.Desired(kFollower) == "other");
-
-    FollowerTradeClosedRequest close;
-    close.NpcId = cNpc;
-    session.Receive(kOtherPeer, close); // cannot release someone else's trade
-    session.FollowerOrders.push_back({kFollower, session.CharacterId(kHost), Followers::Command::Trade});
-    session.Frame(2);
-    CHECK(session.SentTo<NotifyFollowerTrade>(kHost).empty());
-    session.Receive(kPeer, close);
-    session.FollowerOrders.push_back({kFollower, session.CharacterId(kHost), Followers::Command::Trade});
-    session.Frame(3);
-    CHECK(session.SentTo<NotifyFollowerTrade>(kHost).size() == 1);
-}
-
 TEST_CASE("Followers: the shared humanoid and animal slots keep independent anchors", "[HostAuthority][followers]")
 {
     Session session(true);

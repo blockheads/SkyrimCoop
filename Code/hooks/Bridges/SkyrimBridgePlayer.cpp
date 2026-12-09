@@ -358,5 +358,3 @@ void SkyrimBridge::ClearSpectatorTarget() noexcept
     if (PlayerCamera* pCamera = PlayerCamera::Get())
         pCamera->Spectate(nullptr);
 }
-
-bool SkyrimBridge::OpenFollowerInventory(uint32_t aNpcFormId) noexcept { return FollowerTargets::OpenInventory(aNpcFormId); }

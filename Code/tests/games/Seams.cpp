@@ -64,7 +64,6 @@
 #include <core/RunnerService.h>
 #include <join/JoinService.h>
 #include <join/SaveService.h>
-#include <followers/FollowerService.h>
 #include <game/SessionEnd.h>
 #include <core/SessionService.h>
 #include <join/SteamService.h>

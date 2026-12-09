@@ -119,7 +119,7 @@ private:
     bool m_opening{};
     uint32_t m_openingFrames{};
     bool m_menuOpen{};
-    bool m_bartering{};
+    bool m_inItemMenu{};
     bool m_resuming{};
     bool m_closing{}; // its close asked for, the menu still fading out
     // The party's list for a step (this game's form ids, its names in the text), and which step its menu shows.

@@ -22,9 +22,6 @@ public:
     IPlayerBridge() = default;
     NO_COPY_MOVE(IPlayerBridge);
 
-    // Opens the authorized follower trade menu on this player's game.
-    virtual bool OpenFollowerInventory(uint32_t aNpcFormId) noexcept = 0;
-
     // --- Identity ---
     [[nodiscard]] virtual uint32_t GetPlayerFormId() const noexcept = 0;
     [[nodiscard]] virtual uint32_t GetPlayerBaseNpcFormId() const noexcept = 0;
