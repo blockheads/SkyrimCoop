@@ -1,0 +1,8 @@
+time	op	id	rva	item
+2026-12-09T03:50:54Z	read	52626	0x983e80	{"name": "coop_RealShowSubtitle"}
+2026-12-09T03:50:54Z	read	20123	0x2fdeb0	{"name": "TESObjectREFR::sub_20123"}
+2026-12-09T03:50:54Z	read	19790	0x2f0ef0	{"name": "TESObjectREFR::SetPosition"}
+2026-12-09T03:57:15Z	name	52626	0x983e80	{"addr": "0x140983e80", "name": "SubtitleManager::ShowSubtitle"}
+2026-12-09T03:57:17Z	comment	52626	0x983e80	{"addr": "0x140983e80", "comment": "SubtitleManager::ShowSubtitle(this, TESObjectREFR* speaker, const char* text, bool force): queues a subtitle (skips null speaker, the player, and when subtitles are off). SkyrimCoop: split by speaker side (Copy/Speech.cpp refuses a copy's; Misc/SubtitleManagerHooks.cpp sends an NPC's)."}
+2026-12-09T03:57:17Z	comment	19790	0x2f0ef0	{"addr": "0x1402f0ef0", "comment": "TESObjectREFR::SetPosition(this, NiPoint3*): any reference. SkyrimCoop: split by side (Copy/Movement.cpp places a copy; ActorHooks/Movement.cpp the rest)."}
+2026-12-09T03:57:17Z	comment	20123	0x2fdeb0	{"addr": "0x1402fdeb0", "comment": "UpdateAnimationGraphs (our name): the reference's graph manager update, from RunOneActorAnimationUpdateJob 41453. SkyrimCoop: a copy's replay step runs here (Copy/Animation.cpp)."}

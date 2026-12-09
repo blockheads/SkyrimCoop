@@ -143,30 +143,6 @@ struct PerformAction : Hooks::Detour<38949>
     }
 };
 
-// TESObjectREFR::sub_20123 (UpdateAnimationGraphs, our name): an actor's graph update in its animation job
-// (RunOneActorAnimationUpdateJob 41453). A copy's replayed action is applied in step with it.
-struct UpdateAnimationGraphs : Hooks::Detour<20123>
-{
-    static bool Hook(TESObjectREFR* apThis, float aDelta)
-    {
-        // Runs for every animated reference each frame: a form type test, not an RTTI cast (copies are never the player).
-        if (apThis->formType == Actor::Type && apThis != PlayerCharacter::Get())
-        {
-            Actor* pActor = static_cast<Actor*>(apThis);
-            if (const auto* pExtension = ExtensionOf(*pActor); pExtension->IsCopy())
-            {
-                AnimationBody::RunReplayStep(pActor);
-                if (ReplayState::PoseHeld(World::FrameTick(), pExtension->PoseHeldUntil.load(std::memory_order_relaxed), pActor->IsDead()))
-                {
-                    HoldCopyRagdollStill(*pActor);
-                    return false;
-                }
-            }
-        }
-        return Real(apThis, aDelta);
-    }
-};
-
 // bhkCharacterController::TryMoveTo 78260, the sweep a pair starts with (32792): each game judges it on its own positions,
 // so a replayed pair could be refused after its owner's game started it (docs/re/systems/kill-moves.md).
 struct TryMoveTo : Hooks::Detour<78260>
@@ -206,7 +182,6 @@ Hooks::Initializer s_animationHook(
     {
         const HookGate cGate(__FILE__);
         Hooks::Install<PerformAction>();
-        Hooks::Install<UpdateAnimationGraphs>();
         Hooks::Install<ContactPoint>();
         Hooks::Install<TryMoveTo>();
     });

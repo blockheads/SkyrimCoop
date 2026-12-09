@@ -1,5 +1,4 @@
 // Actor's movement hooks: placing, its AI update.
-#include <animation/ReplayState.h>
 #include <HookSwitch.h>
 #include <MovementCalls.h>
 #include <Hooks/Sides.h>
@@ -7,7 +6,6 @@
 #include <References.h>
 #include <AI/AIProcess.h>
 #include <Misc/MiddleProcess.h>
-#include <movement/CopyStep.h>
 #include <Forms/TESRace.h>
 #include <Forms/TESObjectCELL.h>
 #include <ExtraData/ExtraDataList.h>
@@ -15,28 +13,17 @@
 #include <Functions/Actor.h>
 #include <Functions/Core.h>
 #include <CharacterCalls.h>
-#include <ActorExtension.h>
 #include <PlayerCharacter.h>
 
 
 namespace
 {
-// TESObjectREFR::SetPosition (19790), every reference's: its Actor* may be any reference, so it is not split by
-// side (the split runs Skyrim's own for a non-actor).
-struct SetPosition : Hooks::Detour<19790>
+// TESObjectREFR::SetPosition (19790), every reference's (its Actor* may be any reference); a copy's place is
+// Copy/Movement.cpp's.
+struct SetPosition : Hooks::OnNotCopy<19790>
 {
     static char Hook(Actor* apThis, NiPoint3& aPosition)
     {
-        const auto pExtension = ExtensionOf(*apThis);
-        const auto bIsCopy = pExtension && pExtension->IsCopy();
-
-        // A copy is placed by the sync, except while its engine steps it (its controller's place written back after
-        // the physics step: Copy/Movement.cpp) or its seat carries it (its REFRSyncController, 20318).
-        if (bIsCopy && !ScopedReferencesOverride::IsOverriden() &&
-            !ReplayState::CopyTakesEnginePlace(pExtension->HasCopyGoal, apThis->extraData.Contains(ExtraDataType::Interaction),
-                                               apThis->actorState.GetSitSleepState()))
-            return 1;
-
         // A non-actor's move reaches the change funnel (RecordMove).
         if (apThis->formType != Actor::Type)
         {
@@ -51,15 +38,7 @@ struct SetPosition : Hooks::Detour<19790>
             return Real(apThis, aPosition);
 
         const ScopedReferencesOverride recursionGuard;
-
-        // A stepped copy's controller's place, at its owner's height on its owner's place (CopyStep::RestHeight). Writes the
-        // reference only (no warp): its capsule rests where it does.
-        NiPoint3 place = aPosition;
-        if (bIsCopy && pExtension->HasCopyGoal)
-            place.z = CopyStep::RestHeight({place.x, place.y, place.z}, {pExtension->CopyGoal[0], pExtension->CopyGoal[1], pExtension->CopyGoal[2]});
-
-        // It just works TM
-        apThis->SetPosition(place, false);
+        apThis->SetPosition(aPosition, false);
 
         return 1;
     }

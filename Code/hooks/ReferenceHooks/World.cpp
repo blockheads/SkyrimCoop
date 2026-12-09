@@ -1,5 +1,4 @@
 // TESObjectREFR's world hooks: activation, moves and turns, locks, enabling, scripted animations.
-#include <animation/ReplayState.h>
 
 #include <References.h>
 #include <WorldCalls.h>
@@ -13,7 +12,6 @@
 #include <world/LockChangeEvent.h>
 #include <characters/ReferenceJumpEvent.h>
 
-#include <ExtraData/ExtraDataList.h>
 #include <Forms/TESObjectCELL.h>
 #include <Forms/TESWorldSpace.h>
 #include <HookSwitch.h>
@@ -23,7 +21,6 @@
 #include <Functions/Interface.h>
 #include <Functions/References.h>
 #include <PlayerCharacter.h>
-#include <ActorExtension.h>
 
 
 namespace
@@ -140,18 +137,11 @@ struct SetAngleOnAxis : Hooks::Detour<22054>
     }
 };
 
-struct RotateX : Hooks::Detour<19787>
+// TESObjectREFR::SetRotationX: a copy's turn is Copy/Movement.cpp's.
+struct RotateX : Hooks::OnNotCopy<19787>
 {
     static void Hook(TESObjectREFR* apThis, float aAngle)
     {
-        if (apThis->formType == Actor::Type)
-        {
-            const auto pActor = static_cast<Actor*>(apThis);
-            // We don't allow remotes to move
-            if (ExtensionOf(*pActor)->IsCopy())
-                return;
-        }
-
         const float cBefore = apThis->rotation.x;
         Real(apThis, aAngle);
         apThis->RecordMove(apThis->rotation.x != cBefore);
@@ -164,18 +154,11 @@ struct RotateX : Hooks::Detour<19787>
     }
 };
 
-struct RotateY : Hooks::Detour<19788>
+// TESObjectREFR::SetRotationY: a copy's turn is Copy/Movement.cpp's.
+struct RotateY : Hooks::OnNotCopy<19788>
 {
     static void Hook(TESObjectREFR* apThis, float aAngle)
     {
-        if (apThis->formType == Actor::Type)
-        {
-            const auto pActor = static_cast<Actor*>(apThis);
-            // We don't allow remotes to move
-            if (ExtensionOf(*pActor)->IsCopy())
-                return;
-        }
-
         const float cBefore = apThis->rotation.y;
         Real(apThis, aAngle);
         apThis->RecordMove(apThis->rotation.y != cBefore);
@@ -188,21 +171,11 @@ struct RotateY : Hooks::Detour<19788>
     }
 };
 
-struct RotateZ : Hooks::Detour<19789>
+// TESObjectREFR::SetRotationZ: a copy's turn is Copy/Movement.cpp's.
+struct RotateZ : Hooks::OnNotCopy<19789>
 {
     static void Hook(TESObjectREFR* apThis, float aAngle)
     {
-        if (apThis->formType == Actor::Type)
-        {
-            const auto pActor = static_cast<Actor*>(apThis);
-            // We don't allow remotes to move, but where we let the engine (a copy lying in its ragdoll: HookTransformDelta;
-            // seated on a mount: its REFRSyncController 20318)
-            if (ExtensionOf(*pActor)->IsCopy() && !ScopedReferencesOverride::IsOverriden() &&
-                !ReplayState::CopyTakesEnginePlace(false, pActor->extraData.Contains(ExtraDataType::Interaction),
-                                                   pActor->actorState.GetSitSleepState()))
-                return;
-        }
-
         const float cBefore = apThis->rotation.z;
         Real(apThis, aAngle);
         apThis->RecordMove(apThis->rotation.z != cBefore);
