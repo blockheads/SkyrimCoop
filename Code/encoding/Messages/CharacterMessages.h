@@ -50,6 +50,7 @@ struct Hold
         kNone,
         kHeld,       // a member is in another hold (crossed kill moves, two riders): a kill move drops its blow
         kCannotTake, // its kind's rule (a victim dead or frozen) or a summon: a kill move swings plainly (42350)
+        kNotOwner,   // sender does not own the acting actor, or named no members: sent to the sender only
     };
 
     uint32_t HoldId{}; // the host's, granted

@@ -159,3 +159,32 @@ TEST_CASE("Rides: a rider's get-on begun again is told to the other games, from 
     CHECK(session.SentTo<NotifyMount>(kPeer).empty());
     CHECK(Grants(session, kHost).empty()); // no second hold
 }
+
+TEST_CASE("Holds: an ask for an unowned actor or no members is refused to the sender only", "[HostAuthority][holds]")
+{
+    Session session;
+    const uint32_t cWolf = session.Character(kHost);
+    const uint32_t cPeerPlayer = session.Character(kPeer);
+    const uint32_t cOtherPlayer = session.Character(kOtherPeer);
+
+    // Asking for another game's actor: refused to the sender alone so the real owner's asks are untouched.
+    session.Outbox.clear();
+    session.Receive(kPeer, KillMoveHold(cOtherPlayer, cWolf));
+    REQUIRE(Refusals(session, kPeer).size() == 1);
+    CHECK(Refusals(session, kPeer)[0]->Reason == Payloads::Hold::kNotOwner);
+    CHECK(Refusals(session, kPeer)[0]->HoldId == 0);
+    CHECK(Refusals(session, kHost).empty());
+    CHECK(Refusals(session, kOtherPeer).empty());
+
+    // Asking with no members: refused to the sender alone as well.
+    session.Outbox.clear();
+    HoldRequest empty;
+    empty.Kind = Payloads::Hold::kKillMove;
+    empty.ForId = cPeerPlayer;
+    empty.Tick = 100;
+    session.Receive(kPeer, empty);
+    REQUIRE(Refusals(session, kPeer).size() == 1);
+    CHECK(Refusals(session, kPeer)[0]->Reason == Payloads::Hold::kNotOwner);
+    CHECK(Refusals(session, kHost).empty());
+    CHECK(Refusals(session, kOtherPeer).empty());
+}

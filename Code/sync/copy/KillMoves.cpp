@@ -1,36 +1,18 @@
 #include <copy/KillMoves.h>
 
-#include <actorstate/ActorValueService.h>
 #include <animation/ReplayState.h>
 #include <characters/ActorDeathChangeEvent.h>
-#include <copy/Holds/ActionHolds.h>
 #include <copy/Holds/HoldService.h>
 #include <core/DisconnectedEvent.h>
 #include <core/SessionIds.h>
 #include <core/TransportService.h>
 #include <core/UpdateEvent.h>
 #include <core/World.h>
+#include <Messages/ActorStateMessages.h>
 #include <Messages/CharacterMessages.h>
 #include <physics/BodyService.h>
 #include <ports/IActorBridge.h>
 #include <Values/ActionEvent.h>
-
-ClipDeath::ClipDeath(IActorBridge& aBridge, uint32_t aCopyFormId) noexcept
-    : m_formId(aCopyFormId)
-{
-    if (const auto cCopy = aBridge.Copy(aCopyFormId))
-    {
-        aBridge.CopyDiesByItsClip(*cCopy, true);
-        m_pBridge = &aBridge;
-    }
-}
-
-void ClipDeath::Drop() noexcept
-{
-    if (const auto cCopy = m_pBridge ? m_pBridge->Copy(m_formId) : std::nullopt)
-        m_pBridge->CopyDiesByItsClip(*cCopy, false);
-    m_pBridge = nullptr;
-}
 
 KillMoveService::KillMoveService(World& aWorld, entt::dispatcher& aDispatcher, IActorBridge& aActorBridge) noexcept
     : m_world(aWorld)
@@ -63,20 +45,19 @@ void KillMoveService::OnAction(const ActionEvent& acAction) noexcept
                                                     {{.ActorId = *cAttackerId, .Take = false}, {.ActorId = *cVictimId, .Take = false}});
     // None (no session): nothing to follow.
     if (hold.GetState() != Hold::State::kEnded)
-        m_moves.push_back({std::move(hold), {*cAttackerId, acAction.ActorId}, *cVictimId, acAction.TargetId, acAction.ActionId, {}});
+        m_moves.push_back({std::move(hold), {*cAttackerId, acAction.ActorId}, *cVictimId, acAction.TargetId, acAction.ActionId, false});
 }
 
 void KillMoveService::OnHold(const HoldEvent& acEvent) noexcept
 {
-    if (acEvent.State == Hold::State::kEnded)
-        LandKeptBlows(acEvent.Heard.HoldId);
     const auto cMove = std::ranges::find_if(m_moves, [&](const KillMove& acMove) { return acMove.Held.Is(acEvent.Heard); });
     if (cMove == m_moves.end())
         return;
     switch (cMove->Held.GetState())
     {
     case Hold::State::kHeld:
-        cMove->VictimDies = ClipDeath(m_actorBridge, cMove->VictimFormId);
+        if (const auto cCopy = m_actorBridge.Copy(cMove->VictimFormId))
+            m_actorBridge.CopyDiesByItsClip(*cCopy, true);
         return;
     case Hold::State::kRefused:
         Refused(*cMove);
@@ -102,10 +83,14 @@ void KillMoveService::Refused(const KillMove& acMove) noexcept
 // A held move's victim's copy died by its clip here: that is its death on every game, and its ragdoll this game's.
 void KillMoveService::OnDeath(const ActorDeathChangeEvent& acEvent) noexcept
 {
-    const auto cMove = std::ranges::find_if(m_moves, [&](const KillMove& acMove) { return acMove.VictimDies && acMove.VictimFormId == acEvent.FormId; });
-    if (cMove == m_moves.end() || acEvent.Resurrected || acEvent.Reanimated)
+    if (acEvent.Resurrected || acEvent.Reanimated)
         return;
-    cMove->VictimDies = {};
+    const auto cMove = std::ranges::find_if(m_moves, [&](const KillMove& acMove) {
+        return acMove.Held.GetState() == Hold::State::kHeld && !acMove.Reported && acMove.VictimFormId == acEvent.FormId;
+    });
+    if (cMove == m_moves.end())
+        return;
+    cMove->Reported = true;
     ActorKillRequest request;
     request.Id = cMove->VictimId;
     request.KillerId = cMove->Attacker.SessionId;
@@ -156,30 +141,8 @@ void KillMoveService::OnActorKill(const NotifyActorKill& acMessage) noexcept
         m_actorBridge.ActorDieBy(*cOwn, Utils::GetFormIdBySessionId(acMessage.KillerId));
 }
 
-bool KillMoveService::KeepsBlow(const NotifyHealthChangeBroadcast& acBlow) noexcept
-{
-    const uint32_t cHoldId = acBlow.HasAttacker ? m_world.GetActionHolds().Live(acBlow.AttackerId, acBlow.Id, Payloads::Hold::kKillMove) : 0;
-    if (cHoldId)
-        m_blows.push_back({cHoldId, acBlow});
-    return cHoldId != 0;
-}
-
-// A kill move over with its victim alive (its attacker's game never killed it): its kept blows land as plain hits.
-void KillMoveService::LandKeptBlows(uint32_t aHoldId) noexcept
-{
-    std::erase_if(m_blows, [&](const KeptBlow& acKept) {
-        if (acKept.HoldId != aHoldId)
-            return false;
-        const uint32_t cFormId = Utils::GetFormIdBySessionId(acKept.Blow.Id);
-        if (const auto cOwn = cFormId ? m_actorBridge.Own(cFormId) : std::nullopt; cOwn && !m_actorBridge.IsActorDead(cFormId))
-            m_world.ctx().at<ActorValueService>().ApplyForwardedHit(acKept.Blow, *cOwn);
-        return true;
-    });
-}
-
 void KillMoveService::OnDisconnected(const DisconnectedEvent&) noexcept
 {
     m_moves.clear();
     m_swings.Clear();
-    m_blows.clear();
 }

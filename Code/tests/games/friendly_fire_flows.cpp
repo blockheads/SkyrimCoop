@@ -2,6 +2,7 @@
 // player's game, which applies it to its real player; a teammate's kill is a real death, named in every chat.
 #include "Fixtures.h"
 #include <animation/ReplayState.h>
+#include <copy/Holds/ActionHolds.h>
 #include <movement/InterpolationSystem.h>
 
 #include <core/SessionNoticeEvent.h>
@@ -536,29 +537,47 @@ SCENARIO("Two players' kill moves cross: the first swing wins, on both games", "
     CHECK_FALSE(loser.IsPlayerAlive());
 }
 
-SCENARIO("Crossed kill moves: the winner's short clip lands its blow before its pair plays on the loser's game, and the loser lives to play it",
+SCENARIO("A kill move's forwarded hit from its attacker is dropped while the move is live",
          "[combat][friendly-fire][kill-move][pair-hold]")
 {
-    // Skyrim (duo, kill-moves-cross, 2026-11-20): the host's hold held, the guest's yielded; the host's ShortD clip's
-    // HitFrame (0.34 s) reached the guest before its game played the host's pair (its own clip still leaving), and the
-    // guest's player died a plain death. A kill move's blow is never applied on its victim (DamageActorHealth refuses
-    // it once the kill move holds it): the victim's clip's KillActor kills it.
+    // Skyrim (duo, kill-moves-cross, 2026-11-20): the host's ShortD clip's HitFrame reached the guest before its
+    // game played the host's pair. A forwarded hit from the attacker of a live kill move on its victim is dropped
+    // (never applied, even after the hold ends): the attacker's game's ActorKillRequest decides the death.
     Party party(1, SmokeWorld);
     FakeEngine& host = Party::Engine(party.Host());
     FakeEngine& guest = Party::Engine(party.Guest());
     party.Until([&] { return CopyOfPlayer(party, party.Host(), party.Guest()) && CopyOfPlayer(party, party.Guest(), party.Host()); },
                 "both games have the other's player");
-    host.PairBlows = true;
-    host.PairBlowFrames = 20;                // a short winner: its blow before its pair can play on the loser's game
-    host.PairEndFrames = 90;                 // its clip runs on long after (ShortD: blow 0.34 s, its clip over 1.5 s)
-    guest.PairStopsDropped = 25;             // the loser's own clip leaves slowly
+    const uint32_t cCopy = CopyOfPlayer(party, party.Host(), party.Guest());
+    const float cHealthBefore = guest.GetActorValue(FakeEngine::kPlayer, FakeEngine::kHealth);
+    guest.PairStopsDropped = 25; // the loser's own clip leaves slowly
     StartKillMove(party, party.Host(), party.Guest(), "KillMoveShortD");
     StartKillMove(party, party.Guest(), party.Host(), "KillMoveI");
-    int frames = 0;
-    party.Until([&] { return ++frames > 120; }, "the winner's blow comes and goes");
-    CHECK(guest.IsPlayerAlive());
+    party.Until([&] { return host.Actors.at(cCopy).DiesByClip; }, "the host's hold is approved");
+    uint32_t hostId = 0, guestId = 0;
+    party.As(party.Host(), [&] {
+        hostId = *Utils::GetSessionIdByFormId(FakeEngine::kPlayer);
+        guestId = *Utils::GetSessionIdByFormId(cCopy);
+    });
+    party.Until([&] { return party.Guest().GetActionHolds().Live(hostId, guestId, Payloads::Hold::kKillMove) != 0; },
+                "the guest knows the kill move hold is live");
+
+    // Attacker's forwarded hit arrives during the live kill move: dropped, never damaging the victim.
+    party.As(party.Host(), [&] { host.Strikes(FakeEngine::kPlayer, cCopy, 1000.f); });
     party.Until([&] { return guest.Actors.at(FakeEngine::kPlayer).InKillMove; }, "the loser's game plays the winner's pair");
     CHECK(guest.IsPlayerAlive());
+    CHECK(guest.GetActorValue(FakeEngine::kPlayer, FakeEngine::kHealth) == Approx(cHealthBefore));
+
+    // Even when the attacker leaves its animation and the hold ends without a kill, no dropped hit is applied later.
+    party.As(party.Host(), [&] {
+        host.Actors.at(FakeEngine::kPlayer).InKillMove = host.Actors.at(FakeEngine::kPlayer).InPair = false;
+    });
+    party.Until([&] { return party.Guest().GetActionHolds().Live(hostId, guestId, Payloads::Hold::kKillMove) == 0; },
+                "the hold ends when the attacker leaves its animation");
+    for (int i = 0; i < 10; ++i)
+        party.Frame();
+    CHECK(guest.IsPlayerAlive());
+    CHECK(guest.GetActorValue(FakeEngine::kPlayer, FakeEngine::kHealth) == Approx(cHealthBefore));
 }
 
 SCENARIO("A kill move starts on its victim's game at playback, not behind a plain action its copy's graph clock holds back",

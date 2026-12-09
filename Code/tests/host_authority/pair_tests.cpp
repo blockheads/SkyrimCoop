@@ -105,14 +105,18 @@ TEST_CASE("Kill moves: a hold on an NPC that cannot pair (dead, its graph stoppe
     CHECK(OwnerSeen(session, cWolf, kPeer) == kHost);
 }
 
-TEST_CASE("Kill moves: a hold for an actor that is not the sender's is dropped", "[HostAuthority][holds]")
+TEST_CASE("Kill moves: a hold for an actor that is not the sender's is refused to the sender only", "[HostAuthority][holds]")
 {
     Session session;
     const uint32_t cWolf = session.Character(kHost);
     const uint32_t cPeerPlayer = session.Character(kPeer);
     session.Outbox.clear();
     session.Receive(kOtherPeer, Hold(cPeerPlayer, cWolf));
-    CHECK(session.Outbox.empty());
+    REQUIRE(Refusals(session, kOtherPeer).size() == 1);
+    CHECK(Refusals(session, kOtherPeer)[0]->Reason == Payloads::Hold::kNotOwner);
+    CHECK(Grants(session, kOtherPeer).empty());
+    CHECK(Refusals(session, kHost).empty());
+    CHECK(Refusals(session, kPeer).empty());
 }
 
 TEST_CASE("Kill moves: a holder gone gives the NPC back and frees its holds", "[HostAuthority][holds]")

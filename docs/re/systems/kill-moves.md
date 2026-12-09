@@ -28,13 +28,13 @@ its clip's KillActor (42838): the
   its ragdoll is this game's physics'  (HostBodies::MayClaim)            its recorded killer (38614); else KillImpl
   (BodyService::TakeRagdoll)        <-- its death, as an owner's <------ its death sent (KillerId)
 its own actor out of its kill move:
-  its guard dropped; physics keeps a
-  share until the ragdoll rests
-refused (NotifyHold with a reason, to every game): the holder ends its pair (the yield below);
-  kHeld (either actor in another hold: crossed kill moves): its blow dropped
-  kCannotTake (an NPC dead or kProcessMe clear): the same action again with no target (42350's second try)
-  every other game never plays that pair's replay
-a held pair's forwarded blow on the victim's game: held; dropped once the pair plays there, a plain hit if it ends first
+  the move goes, its guard dropped (the hold ends; the taken ragdoll is its own claim)
+refused (NotifyHold with a reason): the holder ends its pair (the yield below);
+  kHeld (either actor in another hold: crossed kill moves, to every game): its blow dropped
+  kCannotTake (an NPC dead or kProcessMe clear, to every game): the same action again with no target (42350's second try)
+  kNotOwner (sender does not own the acting actor or named no members, to the sender only): no plain swing
+  every other game never plays a broadcast refusal's replay
+a live kill move's forwarded hit from its attacker on the victim's game: dropped (ActorValueService, ActionHolds::Live)
 ```
 
 - **Why nothing is taken (2026-12-08).** From 2026-11-20 an NPC victim was the holder's game's for the pair, so it
@@ -63,8 +63,8 @@ a held pair's forwarded blow on the victim's game: held; dropped once the pair p
     (`Func5` 41557); refused with a target, it clears the event names and the target (`BGSActionData_SetTarget` null)
     and performs it again in the same call: the tree then picks a plain swing. `coop_PickIdleForAction` (from 37147)
     makes one pick per perform, no retry. `Actor::PerformPlainly` is that second try.
-- **The kill is the victim's clip's, not the forwarded hit:** the attacker's blow is kept from the victim on its own game
-  (`KillMoveService::KeepsBlow`), and the holder's word kills.
+- **The kill is the attacker's game's, not the forwarded hit:** a forwarded hit from the attacker of a live kill move
+  on its victim is dropped (`ActorValueService::OnHealthChangeBroadcast`, `ActionHolds::Live`), and the holder's word kills.
 - **A replay with a partner that is this game's own actor** (its player, the host's NPC) waits for the host's answer (`ActionHolds`, by the action's
   tick): held, it plays, and a player in its own kill move yields to it; refused, it is never played.
 - **Learned on the duo (2026-11-20), each now a GameTests flow that failed first:**
@@ -74,10 +74,9 @@ a held pair's forwarded blow on the victim's game: held; dropped once the pair p
     the yield, `attackStart` taken, its blow forwarded about 430 ms later, the wolf dead.
   - *A short winner's blow came first* (bugs.md's entry, now closed): the guest's refusal at 04.451, the host's
     `ShortD` hit applied at 04.812 as a plain death, the host's pair reaching the guest at 04.895 behind the yield's wait.
-    The hold reaches the victim's game ahead of the blow on the same ordered channel, so the blow is held
-    (`KillMoveService::KeepsBlow`, `ActionHolds::Live`): a kill move's blow is never applied on its victim
-    (`SkyrimBridge::DamageActorHealth` refuses it once the kill move holds it); applied only if the hold ended
-    with the victim alive. A hold that ended makes a late replay of it skip (`ActionHolds::End`).
+    The hold reaches the victim's game ahead of the blow on the same ordered channel, so the blow is dropped
+    (`ActorValueService::OnHealthChangeBroadcast`, `ActionHolds::Live`): a kill move's forwarded hit is never applied
+    on its victim. A hold that ended makes a late replay of it skip (`ActionHolds::End`).
 - The kill move is a generic action hold (2026-11-20). Its own rule (`HostHolds`): an NPC in it can pair (`HostGame::CanPair`).
 - Seen, not read: a frozen wolf (AI off) at -24 health after two plain hits, not dead.
 
@@ -100,8 +99,8 @@ decides the death and the victim's game obeys (`KillMoveService`); the hold only
   recorded killer); out of it, `KillImpl` 37896 by the holder's actor, so a copy dead on the holder's game never has
   a living owner. Until 2026-12-09 a victim whose own half had not played yet (crossed kill moves) waited for its
   own clip to kill it (`ReplayState::WordKills`, gone): it now drops at the word, not yet judged on the duo.
-- **The blow.** The attacker's forwarded hit is the kill move's (`KillMoveService::KeepsBlow`, by the live hold
-  between the two): kept from the victim, and a plain hit only if the hold ends with the victim alive.
+- **The blow.** A forwarded hit from the attacker of a live kill move on its victim is simply dropped
+  (`ActorValueService::OnHealthChangeBroadcast`, `ActionHolds::Live`), never kept or applied later.
 - **The fall.** The holder takes the dead copy's ragdoll (`BodyService::TakeRagdoll`, the path a dragged corpse
   takes; `HostBodies::MayClaim` accepts a victim's holder), so every other game plays the holder's frames. Before,
   the copy's ragdoll was put on its owner's, which fell up to 0.9 s later: jumps of 25 to 88 units in 4 of 18 kill

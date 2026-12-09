@@ -8,7 +8,7 @@
 #include <vector>
 
 // The host's answers to action holds as this game heard them (HoldService writes), by the acting actor's session id and the
-// action's tick: what a copy's replayed kill move and a kept blow go by (AnimationSystem, KillMoveService).
+// action's tick: what a copy's replayed kill move and forwarded-hit drop go by (AnimationSystem, ActorValueService).
 struct ActionHolds
 {
     struct Answer

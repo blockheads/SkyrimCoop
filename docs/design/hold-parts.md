@@ -46,14 +46,14 @@ HostRouter         FromHolder: an actor's event its holder alone may say, passed
                    knows none of them; one more is one Relay line in its feature (a kill: ActorKillRequest).
 
 KillMoveService    a KillMove per kill move this game's actor began (both actors locked, each on its own
-                   game), gone with all it changed once the move is over:
-                     held (HoldEvent):    the victim's copy may die by its own clip here (ClipDeath)
-                     refused (HoldEvent): the pair ends, a plain swing if the victim cannot pair
-                     the copy died (ActorDeathChangeEvent): ActorKillRequest (its death on every game),
-                                          bodies.TakeRagdoll(victim, tick)
+                   game):
+                     held (HoldEvent):    the victim's copy may die by its own clip here (CopyDiesByItsClip)
+                     refused (HoldEvent): the pair ends, a plain swing if the victim cannot pair (kCannotTake)
+                     the copy died (ActorDeathChangeEvent, once per move): ActorKillRequest (its death on every
+                                          game), bodies.TakeRagdoll(victim, tick)
                      the attacker left its clip: the move goes, its hold with it
-                   and the victim's own game obeys: it dies at that word (NotifyActorKill), and the attacker's
-                   forwarded blow is kept from it (KeepsBlow), a plain hit if the hold ends with it alive
+                   and the victim's own game obeys: it dies at that word (NotifyActorKill), and any forwarded hit
+                   from the attacker during a live kill move is dropped (ActorValueService, ActionHolds::Live)
 
 GuestBodies        TakeRagdoll(actor, tick): the ragdoll is this game's physics' from here, a claim of its own
                    (the host accepts a victim's holder, then anyone for a corpse). The host's game takes none.
@@ -72,10 +72,10 @@ TakeRagdoll -----------------------> plays the holder's frames --> plays them to
 the attacker leaves its clip:
 the move goes, its guard dropped
 HoldEndRequest --------------------> the whole hold over --------> NotifyHoldEnd (its id): every member back
-                                                                   a kept blow lands if the victim lives
 ```
 
-- **One answer** (2026-12-09): `NotifyHold` with a reason is a refusal; `NotifyHoldRefused` is gone.
+- **One answer** (2026-12-09): `NotifyHold` with a reason is a refusal; `NotifyHoldRefused` is gone. An ask for an actor
+  the sender does not own (or with no members) is refused to the sender only (`kNotOwner`).
 - **A hold ends as one** (`HoldEndRequest` / `NotifyHoldEnd`, both its id alone): every member back at once; each
   game knows them from the grant (`HoldService`'s taken members by hold id). The host ends a hold the same way when it
   must (its holder left, a member gone, a rider removed: `HostHolds::Release`).
@@ -99,5 +99,3 @@ HoldEndRequest --------------------> the whole hold over --------> NotifyHoldEnd
   authority silent after 2 s and took the body back, already at its rest place). In `GuestBodies` / `HostBodies`.
 - The host as holder takes no ragdoll (it keeps no other game's bodies): its kill move on a guest's player gets the
   death half only.
-- A victim stays held until its ragdoll rests, about 2 s longer than before. It is dead, so nothing else wants it.
-- A held copy's death is read each frame (`IsActorDead`), not from the death event.

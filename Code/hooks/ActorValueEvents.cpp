@@ -52,6 +52,7 @@ struct Resurrect : Hooks::Detour<37321>
         if (cAction.ActionId && DeathActions::IsDying(cAction.State1))
             tick = cAction.Tick;
         DeathActions::WithLocalReset(g_forceAnimation, [&] { Real(apActor, aResetInventory); });
+        ExtensionOf(*apActor)->DiesByClip.store(false, std::memory_order_release);
         if (s_active && cWasDead != apActor->IsDead())
             World::Post(ActorDeathChangeEvent{apActor->formID, true, true, tick});
     }
@@ -64,6 +65,7 @@ struct FinishReanimate : Hooks::Detour<38820>
     {
         const bool cWasDead = apActor->IsDead();
         Real(apActor);
+        ExtensionOf(*apActor)->DiesByClip.store(false, std::memory_order_release);
         if (s_active && cWasDead && !apActor->IsDead())
             World::Post(ActorDeathChangeEvent{.FormId = apActor->formID, .Reanimated = true});
     }

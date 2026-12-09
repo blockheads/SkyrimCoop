@@ -864,8 +864,12 @@ TEST_CASE("Mounts: the host's NPC on its horse reaches the others; no one mounts
     const uint32_t cHorse = session.Character(kHost);
 
     const HoldRequest mount = RideHold(cRider, cHorse);
-    session.Receive(kPeer, mount); // not its rider
-    CHECK(session.Outbox.empty());
+    session.Receive(kPeer, mount); // not its rider: refused to the sender only
+    REQUIRE(Refusals(session, kPeer).size() == 1);
+    CHECK(Refusals(session, kPeer)[0]->Reason == Payloads::Hold::kNotOwner);
+    CHECK(session.SentTo<NotifyMount>(kHost).empty());
+    CHECK(session.SentTo<NotifyMount>(kOtherPeer).empty());
+    session.Outbox.clear();
 
     session.Receive(kHost, mount);
     CHECK(session.SentTo<NotifyMount>(kHost).empty());

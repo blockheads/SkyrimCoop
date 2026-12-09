@@ -36,6 +36,10 @@ void HostHolds::OnHold(const HoldRequest& acRequest, ConnectionId_t aSender) noe
     if (m_characters.OwnerOf(acRequest.ForId) != aSender || acRequest.Members.empty())
     {
         spdlog::warn("HostHolds: {:x} held for {:x}, which it cannot", aSender, acRequest.ForId);
+        Payloads::Hold refused = acRequest;
+        refused.HoldId = 0;
+        refused.Reason = Payloads::Hold::kNotOwner;
+        m_players.SendTo(aSender, MessageFrom<NotifyHold>(refused));
         return;
     }
     Payloads::Hold hold = acRequest;

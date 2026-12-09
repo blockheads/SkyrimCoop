@@ -67,6 +67,7 @@ bool DeathCalls::KillWithDeathAction(Actor& aActor, const ActionEvent& acAction)
 
 void DeathCalls::KillByClip(Actor& aActor) noexcept
 {
+    ExtensionOf(aActor)->DiesByClip.store(false, std::memory_order_release);
     Actor* pKiller = CopyKiller(aActor);
     // The counted kill is run here, not queued for the player as the hold ends (40036).
     if (auto* pMiddle = aActor.currentProcess ? aActor.currentProcess->middleProcess : nullptr)

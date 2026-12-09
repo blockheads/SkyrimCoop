@@ -36,9 +36,6 @@ struct ActorValueService
     // SwitchRace recalculates the copy's values: restore its owner's latest values afterward.
     void RestoreCopyValues(uint32_t aSessionId) noexcept;
 
-    // A hit the host forwarded on this game's own actor, applied: its damage, its attacker, its death.
-    void ApplyForwardedHit(const NotifyHealthChangeBroadcast& acMessage, const OwnedActor& acOwn) const noexcept;
-
 private:
     void OnLocalComponentAdded(entt::registry& aRegistry, entt::entity aEntity) noexcept;
     void OnDisconnected(const DisconnectedEvent&) noexcept;
@@ -54,6 +51,7 @@ private:
     void OnActorMaxValueChanges(const NotifyActorMaxValueChanges&) noexcept;
     void OnHealthChange(const HealthChangeEvent&) noexcept;
     void OnHealthChangeBroadcast(const NotifyHealthChangeBroadcast&) noexcept;
+    void ApplyForwardedHit(const NotifyHealthChangeBroadcast& acMessage, const OwnedActor& acOwn) const noexcept;
     void OnDeathStateChange(const NotifyDeathStateChange&) noexcept;
     void ApplyDeathState(uint32_t aSessionId) noexcept;
     void ApplyCopyPools() noexcept;
