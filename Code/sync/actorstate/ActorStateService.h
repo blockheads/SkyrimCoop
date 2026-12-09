@@ -33,7 +33,6 @@ struct ActorStateService
 private:
     void OnUpdate(const UpdateEvent& acEvent) noexcept;
     void OnDisconnected(const DisconnectedEvent&) noexcept;
-    void OnLocalRemoved(entt::registry& aRegistry, entt::entity aEntity) noexcept;
     struct Applied
     {
         bool Done;                     // false: looked at again next frame (its stream behind it, hands mid-animation,
@@ -48,8 +47,6 @@ private:
     IActorBridge& m_actorBridge;
     CopyRecords& m_records;
 
-    // Per owned actor (session id): the part last declared.
-    std::unordered_map<uint32_t, ActorStatePart> m_sent;
     // Copies whose newest part waits for their stream.
     std::set<uint32_t> m_due;
     // Copies whose hands were put right: seconds since (a refused draw is tried again, ActorStateRules::kHandsRetry).

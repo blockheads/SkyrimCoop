@@ -178,8 +178,6 @@ private:
     // This game's player in the session (ConnectedEvent): its player id and its character's session id.
     uint32_t m_playerId{};
     uint32_t m_characterId{};
-    std::unordered_map<uint32_t, uint32_t> m_pendingCommanders; // a summon -> its commander, before the commander's copy
-    void LinkPendingCommanders(uint32_t aSessionId) noexcept;
 
     std::vector<entt::scoped_connection> m_connections;
 };
