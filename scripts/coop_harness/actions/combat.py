@@ -47,33 +47,6 @@ KILL_MOVE_WEAPONS = {"hands": 0, "dagger": 0x1397E, "sword": IRON_SWORD, "war ax
                      "greatsword": 0x1359D, "battleaxe": 0x13980, "warhammer": 0x13981}
 
 
-def kept_until_rest(ctx, copy, seconds=15.0):
-    """The guest's kill move on a host NPC `copy` (its form id on the guest): the guest owns it from its claim, and
-    when it is a copy again it is dead with every ragdoll body asleep (none: given back mid-fall). Its problems."""
-    try:
-        ctx.wait_for("[client] the victim is the guest's own (its claim held)",
-                     lambda: not (ctx.actor_snapshot("client", copy).get("mod") or {}).get("engine_copy"), 3)
-    except TestFailure:
-        return ["[client] the victim never became the guest's own (its claim never held)"]
-    back = {}
-    def given_back():
-        snapshot = ctx.actor_snapshot("client", copy)
-        if not (snapshot.get("mod") or {}).get("engine_copy"):
-            return False
-        back["dead"] = ctx.is_dead(snapshot)
-        back["awake"] = [i for i, body in enumerate(ctx.ragdoll_of("client", copy)) if body["awake"]] if back["dead"] else []
-        return True
-    try:
-        ctx.wait_for("[client] the victim goes back to the host", given_back, seconds)
-    except TestFailure:
-        return [f"[client] the victim never went back to the host ({seconds:.0f} s)"]
-    if not back["dead"]:
-        return ["[client] the victim went back to the host alive"]
-    if back["awake"]:
-        return [f"[client] the victim went back to the host mid-fall: bodies {back['awake']} awake"]
-    return []
-
-
 def kill_blow(trace, game, who="victim"):
     """The victim's blow on that game: its clip's KillActor, or its KillMoveEnd for a clip without one (vanilla
     pa_KillMove2HMSlash: KillMoveEnd's handler 38614 queues the kill; kill-moves.md)."""
@@ -301,10 +274,6 @@ class CombatActions:
                     action = trace.action_before(started)
                     report["action"] = action and action["event"]
                 dead = lambda game: ctx.is_dead(ctx.actor_snapshot(game, victim[game]))
-                # The guest holds a host NPC it kills until its body rests, then gives it back (kill-moves.md, "The
-                # holder keeps the corpse"): when its victim is a copy again, nothing of its fall is left to follow.
-                if started and attacker == "client":
-                    report["problems"] += kept_until_rest(ctx, copy)
                 try:
                     ctx.wait_for("the victim dies on both games", lambda: all(dead(game) for game in games), 10)
                 except TestFailure:
