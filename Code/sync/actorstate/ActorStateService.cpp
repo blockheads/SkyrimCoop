@@ -34,7 +34,6 @@ ActorStateService::ActorStateService(World& aWorld, entt::dispatcher& aDispatche
         [this](uint32_t aFormId) -> std::optional<std::string> { return Wire::ToBytes(ReadPart(aFormId)); });
     Listen<UpdateEvent, &ActorStateService::OnUpdate>(m_connections, aDispatcher, this);
     Listen<DisconnectedEvent, &ActorStateService::OnDisconnected>(m_connections, aDispatcher, this);
-    Listen<&ActorStateService::OnLocalRemoved>(m_connections, m_world.on_destroy<LocalComponent>(), this);
 }
 
 ActorStateService::~ActorStateService() noexcept
@@ -73,11 +72,13 @@ void ActorStateService::OnUpdate(const UpdateEvent& acEvent) noexcept
         const uint32_t cId = view.get<LocalComponent>(cEntity).Id;
         if (!m_actorBridge.ActorExists(cFormId))
             continue;
-        const auto cLast = m_sent.find(cId);
-        const ActorStatePart cPart = ReadPart(cFormId, cLast != m_sent.end() ? &cLast->second : nullptr);
-        if (cLast != m_sent.end() && ActorStateRules::SameState(cLast->second, cPart))
+        // The record holds its last declared part.
+        ActorStatePart last;
+        const RecordPart* cpHeld = m_records.Find(cId, RecordKind::kActorState);
+        const bool cHeld = cpHeld && Wire::FromBytes(cpHeld->Bytes, last);
+        const ActorStatePart cPart = ReadPart(cFormId, cHeld ? &last : nullptr);
+        if (cHeld && ActorStateRules::SameState(last, cPart))
             continue;
-        m_sent[cId] = cPart;
         m_records.Declare(cId, RecordKind::kActorState, Wire::ToBytes(cPart));
     }
 
@@ -161,15 +162,8 @@ ActorStateService::Applied ActorStateService::TryApply(uint32_t aId) noexcept
     return applied;
 }
 
-void ActorStateService::OnLocalRemoved(entt::registry& aRegistry, entt::entity aEntity) noexcept
-{
-    // A later ownership term declares its state again.
-    m_sent.erase(aRegistry.get<LocalComponent>(aEntity).Id);
-}
-
 void ActorStateService::OnDisconnected(const DisconnectedEvent&) noexcept
 {
-    m_sent.clear();
     m_due.clear();
     m_handsTried.clear();
 }

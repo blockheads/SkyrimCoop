@@ -47,8 +47,8 @@ guest's player casts a summon on itself
 host: HostEngine::Summon -> MagicTarget::AddTarget on the guest's copy, cast by the copy (past our hook)
   the engine makes the familiar commanded by the copy; the copy's list keeps the guest's limit;
   the effect's end ends it
-every game: the familiar's spawn carries its commander (NotifyCharacterSpawn::CommanderId): commanded by that
-  player's character there (the caster's game: its own player)
+every game: the familiar's AI state part carries its commander (ActorAiState::CommanderId, in its spawn's record
+  and on each change): commanded by that player's character there (the caster's game: its own player)
 ```
 
 The first build kept the effect off the guest entirely; the duo showed what that cost (the user, 2026-11-21): no
@@ -59,8 +59,11 @@ refused. Two timers run, the guest's deciding nothing.
 spawn, `AIProcess::SetCommandingActor` (`39950`, read in IDA 1.7.104; also named in `agent-piece-7.tsv`) writes
 `MiddleProcess +0x218` (`commandingActor`), toggles actor `flags2 0x10000` (`IS_COMMANDED_ACTOR`), and updates the
 commanders' commanded-actor lists (`AddCommandedActor` / `RemoveCommandedActor`). Hooking `39950` in `AiStateEvents`
-raises `AiStateChangeEvent`, syncing `CommanderId` in `ActorAiState`; on copies, `SetCopyAiFields` writes only
-`MiddleProcess +0x218` and `flags2 0x10000` (inferred from copy AI rules: copies run no AI commander lists).
+raises `AiStateChangeEvent`, syncing `CommanderId` in `ActorAiState`; on copies, `SetCopyAiFields` calls our
+`Actor::SetCommandingActor`, which writes only `MiddleProcess +0x218` and `flags2 0x10000`, not 39950: copies keep no
+commanded-actor lists. This one path covers a summon's spawn, a late joiner (the part is in the spawn's record), a
+commander whose copy comes later (`CopyRecords` waits for it) and a change after spawn; the spawn's own `CommanderId`
+was removed (2026-12-08).
 
 ### A copy's effect visuals at its spawn (measured 2026-11-21)
 

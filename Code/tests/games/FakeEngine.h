@@ -2477,10 +2477,6 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         const auto it = Actors.find(aFormId);
         return it != Actors.end() && it->second.KillQueued;
     }
-    void SetActorCommandingActor(const CopyActor& acCopy, uint32_t aCommanderFormId) noexcept override
-    {
-        SetActorCommandingActor(acCopy.FormId(), aCommanderFormId);
-    }
     void SetActorCommandingActor(uint32_t aFormId, uint32_t aCommanderFormId) noexcept // the engine's, any actor
     {
         if (const auto it = Actors.find(aFormId); it != Actors.end())
@@ -2488,11 +2484,6 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     }
     // Live commander change (AIProcess::SetCommandingActor 39950): updates Commander and raises AiStateChangeEvent.
     void SetActorCommandingActorLive(uint32_t aFormId, uint32_t aCommanderFormId);
-    uint32_t GetActorCommandingActorFormId(uint32_t aFormId) const noexcept override
-    {
-        const auto it = Actors.find(aFormId);
-        return it != Actors.end() ? it->second.Commander : 0;
-    }
     [[nodiscard]] bool IsPlayerSummon(uint32_t aFormId) const noexcept override
     {
         const auto it = Actors.find(aFormId);

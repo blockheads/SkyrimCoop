@@ -83,8 +83,6 @@ struct IActorIdentity
     // Left out of this game's player's stealth eye (another player's copy), as MQ201 leaves its allies.
     virtual void SetActorNotOnStealthMeter(const CopyActor& acCopy, bool aNotShown) noexcept = 0;
     virtual void SetActorPlayerFaction(const CopyActor& acCopy) noexcept = 0;
-    virtual void SetActorCommandingActor(const CopyActor& acCopy, uint32_t aCommanderFormId) noexcept = 0;
-    [[nodiscard]] virtual uint32_t GetActorCommandingActorFormId(uint32_t aFormId) const noexcept = 0;
     virtual void ActorFixVampireLordModel(const CopyActor& acCopy) noexcept = 0;
     // A copy rider on its mount at once (Actor::PutOnMount): copies run no mount package.
     virtual void ActorPutOnMount(const CopyActor& acRider, uint32_t aMountFormId) noexcept = 0;
