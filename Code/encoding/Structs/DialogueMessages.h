@@ -291,16 +291,3 @@ struct DialogueRefused
 };
 } // namespace Payloads
 struct NotifyDialogueRefused final : MessageOf<Payloads::DialogueRefused, kNotifyDialogueRefused> {};
-
-namespace Payloads
-{
-// To the host: the menu the host's line opened for this game's player closed, or never opened (PickerMenus): the
-// reference it was on is free for another player.
-struct PickerMenuClosed
-{
-    ScriptValue Reference; // the call's self, as the host sent it
-    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Reference); }
-    bool operator==(const PickerMenuClosed&) const noexcept = default;
-};
-} // namespace Payloads
-struct PickerMenuClosedRequest final : MessageOf<Payloads::PickerMenuClosed, kPickerMenuClosedRequest> {};

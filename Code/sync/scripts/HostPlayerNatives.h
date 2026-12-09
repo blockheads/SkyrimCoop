@@ -14,7 +14,6 @@ struct HostRouter;
 struct HostCharacters;
 struct HostNetwork;
 struct HostPlayers;
-struct HostPickerMenus;
 
 /**
  * @brief The script calls one game sends to others (docs/design/party-calls.md): a native on "the player" the host's
@@ -28,13 +27,13 @@ struct HostPlayerNatives
     using ConnectionId_t = Net::ConnectionId_t;
 
     HostPlayerNatives(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& acPlayers,
-                      const HostCharacters& acCharacters, HostPickerMenus& aMenus) noexcept;
+                      const HostCharacters& acCharacters) noexcept;
 
     ~HostPlayerNatives() noexcept = default;
     NO_COPY_MOVE(HostPlayerNatives);
 
     // To a guest's character's owner: only from the host's game. To the host's game: only from a guest, for its
-    // character. To the others: from any game, with its player id. A menu for its picker: the menus' rule.
+    // character. To the others: from any game, with its player id.
     void OnCall(const RoutedCallRequest& acRequest, ConnectionId_t aSender) noexcept;
     // A latent party call's original returned on the sender's game: to the others, with its player id.
     void OnCallEnded(const CallEndedRequest& acRequest, ConnectionId_t aSender) const noexcept;
@@ -56,7 +55,6 @@ struct HostPlayerNatives
     HostNetwork& m_network;
     const HostPlayers& m_players;
     const HostCharacters& m_characters;
-    HostPickerMenus& m_menus;
     std::unordered_map<uint32_t, ConnectionId_t> m_waiting; // reply id -> the game asked
     std::set<std::pair<ConnectionId_t, uint32_t>> m_asked;  // the guests' calls the host's game owes an answer: guest, reply id
     std::map<ConnectionId_t, std::vector<NotifyRoutedCall>> m_controls; // each game's controls calls since it gave back (piece 9)

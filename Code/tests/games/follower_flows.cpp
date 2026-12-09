@@ -8,7 +8,6 @@
 #include <core/SessionIds.h>
 #include <death/DeathService.h>
 #include <dialogue/DialogueService.h>
-#include <Structs/SessionMessages.h>
 
 namespace
 {
@@ -22,13 +21,6 @@ uint32_t Character(Party& aParty, World& aGame)
     REQUIRE(id);
     return id;
 }
-// The chat lines the host's rules send this game (NotifyChatMessageBroadcast).
-struct ChatLines
-{
-    explicit ChatLines(World& aGame) { aGame.GetDispatcher().sink<NotifyChatMessageBroadcast>().connect<&ChatLines::On>(*this); }
-    void On(const NotifyChatMessageBroadcast& acLine) { Lines.push_back(acLine.ChatMessage); }
-    std::vector<std::string> Lines;
-};
 } // namespace
 
 SCENARIO("A follower already in the host's loaded world survives hosting", "[followers][actors]")
@@ -50,9 +42,9 @@ SCENARIO("A follower already in the host's loaded world survives hosting", "[fol
 }
 
 // The follower's trade line, as vanilla's: its fragment opens the speaker's inventory (Actor.OpenInventory 54728) for
-// the player who picked it; PickerMenus opens it on that player's game, one player at a time (HostPickerMenus).
+// the player who picked it, on that player's game (forced: a copy is no teammate), over its conversation.
 SCENARIO("Three players share a follower while its pathing anchor and trade inventory belong to their pickers",
-         "[followers][items][picker-menus]")
+         "[followers][items]")
 {
     const IDialogueBridge::Option cTrade{.Topic = 0x1101, .Info = 0x2101, .Text = "Let's trade."};
     const IDialogueBridge::Option cGoodbye{.Topic = 0x1102, .Info = 0x2102, .Text = "Goodbye."};
@@ -88,94 +80,47 @@ SCENARIO("Three players share a follower while its pathing anchor and trade inve
         if (acSaid.Topic == cTrade.Topic)
             host.RunScript({.Class = "Actor", .Function = "OpenInventory", .Self = LocalForm{npc}}, hostTalk.LastLineFor);
     };
-    // The first guest's trade line, as the host's game runs it for that guest's character.
-    const auto cFirstTrades = [&] {
-        party.As(party.Host(), [&] {
-            host.RunScript({.Class = "Actor", .Function = "OpenInventory", .Self = LocalForm{npc}}, Utils::GetFormIdBySessionId(cFirst));
-        });
-    };
-    ChatLines firstChat(party.Guest());
-    long told = 0;
-    const auto cInUseForFirst = [&] {
-        cFirstTrades();
-        ++told;
-        party.Until([&] { return std::ranges::count(firstChat.Lines, "Another player is using that.") == told; },
-                    "the first guest is told the follower is in use");
-        CHECK(first.InventoryOpen == 0);
-    };
-    const auto cFreeForFirst = [&] {
-        cFirstTrades();
-        party.Until([&] { return first.InventoryOpen == first.CopiesOf(kLydia)[0]; }, "the follower is free: the first guest's trade opens");
-    };
     auto& dialogue = party.Guest(1).ctx().at<FakeDialogue&>();
     auto& service = party.Guest(1).ctx().at<DialogueService>();
-    // The second guest says goodbye: the host hears it after that guest's menu closed (one connection, in order).
-    const auto cSecondSaysGoodbye = [&] {
-        party.Until([&] { return dialogue.MenuOpen && dialogue.ListShown && dialogue.AllowProgress && service.Joined(); },
-                    "the second guest is back in the conversation and can pick");
-        party.As(party.Guest(1), [&] { dialogue.PlayerPicks(0); });
-        party.Until([&] { return !hostTalk.Said.empty() && hostTalk.Said.back().Topic == cGoodbye.Topic; },
-                    "the host hears the second guest's goodbye");
-    };
     party.As(party.Guest(1), [&] { dialogue.PlayerTalksTo(cCopy); });
     party.Until([&] { return dialogue.MenuOpen && dialogue.Options.size() == 2 && service.Joined(); },
                 "the inventory picker starts in follower dialogue");
 
-    WHEN("the second guest picks the trade line, trades and closes the menu")
-    {
-        party.As(party.Guest(1), [&] { dialogue.PlayerPicks(0); });
-        party.Until([&] { return second.InventoryOpen == cCopy; }, "the trade line opens the follower's inventory on its picker's game");
-        CHECK_FALSE(dialogue.MenuOpen);
-        CHECK(service.InConversation()); // the conversation stays, its menu closed
-        CHECK(first.InventoryOpen == 0);
-        CHECK(host.InventoryOpen == 0);
-        CHECK(host.FollowerTargets[0].Character == cFirst);
-        // The trade menu's take: a guest's container transfer goes to the host (TESObjectREFR's hook, ContainerTransfers).
-        party.As(party.Guest(1), [&] {
-            Inventory::Entry pick;
-            pick.BaseId = GameId(0, kPick);
-            pick.Count = 1;
-            REQUIRE(ContainerTransfers::Propose(party.Guest(1), cCopy, FakeEngine::kPlayer, pick));
-        });
-        party.Until([&] { return host.CountOf(npc, kPick) == 2; }, "the host's follower loses the traded item once");
-        CHECK(second.CountOf(FakeEngine::kPlayer, kPick) == 1);
-        CHECK(first.CountOf(FakeEngine::kPlayer, kPick) == 0);
-        CHECK(host.CountOf(FakeEngine::kPlayer, kPick) == 0);
-        cInUseForFirst();
-        party.As(party.Guest(1), [&] {
-            second.InventoryOpen = 0;
-            party.Guest(1).GetRunner().Trigger(MenuEvent{"ContainerMenu", false});
-        });
-        cSecondSaysGoodbye();
-        cFreeForFirst();
-        party.As(party.Host(), [&] { host.FollowerOrders.push_back({npc, cSecond, Followers::Command::Follow}); });
-        party.Until([&] { return host.FollowerTargets[0].Character == cSecond; },
-                    "a new Follow command switches the physical anchor");
-        party.Agree("the party agrees on the follower and personal inventory after trading");
-    }
+    party.As(party.Guest(1), [&] { dialogue.PlayerPicks(0); });
+    party.Until([&] { return second.InventoryOpen == cCopy && !dialogue.MenuOpen; },
+                "the trade line opens the follower's inventory on its picker's game, over the conversation");
+    CHECK(service.Joined()); // the conversation stays, its menu hidden
+    CHECK(first.InventoryOpen == 0);
+    CHECK(host.InventoryOpen == 0);
+    CHECK(host.FollowerTargets[0].Character == cFirst);
 
-    WHEN("the second guest's inventory never opens")
-    {
-        second.InventoryOpen = 0xFF000999; // its UI already shows a container menu: ContainerMenu::OpenMenu opens none
-        party.As(party.Guest(1), [&] { dialogue.PlayerPicks(0); });
-        party.Until([&] { return !dialogue.MenuOpen && service.InConversation(); }, "the trade line closes the picker's dialogue menu");
-        cInUseForFirst();
-        party.Until([&] { return dialogue.MenuOpen; }, "the picker gives up on its inventory and returns to the conversation");
-        CHECK(second.InventoryOpen == 0xFF000999);
-        cSecondSaysGoodbye();
-        cFreeForFirst();
-    }
+    // The first guest's trade line meanwhile, as the host's game runs it for that guest: no lock, both trade.
+    party.As(party.Host(), [&] {
+        host.RunScript({.Class = "Actor", .Function = "OpenInventory", .Self = LocalForm{npc}}, Utils::GetFormIdBySessionId(cFirst));
+    });
+    party.Until([&] { return first.InventoryOpen == first.CopiesOf(kLydia)[0]; }, "a second player opens the same follower's inventory");
+    CHECK(second.InventoryOpen == cCopy);
 
-    WHEN("the second guest leaves while trading")
-    {
-        party.As(party.Guest(1), [&] { dialogue.PlayerPicks(0); });
-        party.Until([&] { return second.InventoryOpen == cCopy; }, "the trade line opens the follower's inventory on its picker's game");
-        cInUseForFirst();
-        party.Leave(party.Guest(1));
-        party.Until([&] { return std::ranges::count_if(host.CopiesOf(), [&](uint32_t aId) { return host.Actors.at(aId).Player; }) == 1; },
-                    "the host drops the second guest's character, after its trade");
-        cFreeForFirst();
-    }
+    // The trade menu's take: a guest's container transfer goes to the host (TESObjectREFR's hook, ContainerTransfers).
+    party.As(party.Guest(1), [&] {
+        Inventory::Entry pick;
+        pick.BaseId = GameId(0, kPick);
+        pick.Count = 1;
+        REQUIRE(ContainerTransfers::Propose(party.Guest(1), cCopy, FakeEngine::kPlayer, pick));
+    });
+    party.Until([&] { return host.CountOf(npc, kPick) == 2; }, "the host's follower loses the traded item once");
+    CHECK(second.CountOf(FakeEngine::kPlayer, kPick) == 1);
+    CHECK(first.CountOf(FakeEngine::kPlayer, kPick) == 0);
+    CHECK(host.CountOf(FakeEngine::kPlayer, kPick) == 0);
+
+    party.As(party.Guest(1), [&] {
+        second.InventoryOpen = 0;
+        party.Guest(1).GetRunner().Trigger(MenuEvent{"ContainerMenu", false});
+    });
+    party.Until([&] { return dialogue.MenuOpen && service.Joined(); }, "closing the inventory returns to the conversation");
+    party.As(party.Host(), [&] { host.FollowerOrders.push_back({npc, cSecond, Followers::Command::Follow}); });
+    party.Until([&] { return host.FollowerTargets[0].Character == cSecond; }, "a new Follow command switches the physical anchor");
+    party.Agree("the party agrees on the follower and personal inventory after trading");
 }
 
 SCENARIO("A guest activates a follower copy and its owner's actor receives that activation once", "[followers][actors]")

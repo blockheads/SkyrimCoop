@@ -214,9 +214,7 @@ void FakeEngine::RunScript(const LocalCall& acCall, uint32_t aCause, bool aStory
     if (InSession && (cReach.Kind == Call::kProgress || m_inSystemQuest))
         World::Get().GetRunner().Trigger(PlayerProgressEvent{});
     if (cRouting.To == Destination::kCauseGame)
-        World::Get().GetRunner().Trigger(RoutedCallEvent{.To = CallTo::kOwner, .GuestFormId = aCause, .Call = acCall});
-    if (cRouting.To == Destination::kPicker)
-        World::Get().GetRunner().Trigger(RoutedCallEvent{.To = CallTo::kPicker, .GuestFormId = aCause, .Call = ForPicker(acCall, cReach)});
+        World::Get().GetRunner().Trigger(RoutedCallEvent{.To = CallTo::kOwner, .GuestFormId = aCause, .Call = Forced(acCall, cReach)});
     if (cRouting.To == Destination::kHost)
     {
         // A created reference's call waits for the host's answer (PlayerNatives' Wait).
@@ -332,15 +330,13 @@ uint32_t FakeEngine::Perform(const LocalCall& acCall, Call aKind, uint32_t aSelf
         if (acCall.Function == "OpenInventory")
         {
             const auto cActor = Actors.find(aSelf);
-            // None while its UI shows a container menu already.
-            if (cActor == Actors.end() || InventoryOpen || (!Argument(acCall, 0) && !cActor->second.Teammate))
+            if (cActor == Actors.end() || (!Argument(acCall, 0) && !cActor->second.Teammate))
                 return 0;
             InventoryOpen = aSelf;
             World::Get().GetRunner().Trigger(MenuEvent{"ContainerMenu", true});
             return 0;
         }
         BarterMerchant = aSelf;
-        World::Get().GetRunner().Trigger(MenuEvent{"BarterMenu", true});
         return 0;
     case Call::kCreate:
         // PlaceAtMe(base): a reference of base at its self, recorded as the host's creations are (ReadCreate);

@@ -18,10 +18,7 @@
 #include <Interface/MenuOpenCloseEvent.h>
 #include <Interface/UI.h>
 #include <Misc/JudgedFor.h>
-#include <Papyrus/GlobalCall.h>
 #include <Papyrus/GuestScripts.h>
-#include <core/ScriptValues.h>
-#include <scripts/PartyRules.h>
 #include <PlayerCharacter.h>
 #include <dialogue/DialogueMenuPolicy.h>
 #include <TESObjectREFR.h>
@@ -711,16 +708,6 @@ void DialogueBridge::CloseMenu() noexcept
 void DialogueBridge::SetMenuCloseEnds(bool aEnds) noexcept
 {
     s_keepConversation = !aEnds;
-}
-
-bool DialogueBridge::RunMenuCall(const ScriptCall& acCall) noexcept
-{
-    const auto cCall = Utils::ToLocalCall(acCall);
-    if (!cCall || !GlobalCall::IsAllowedRoutedCall(*cCall))
-        return false;
-    // Here only: the host's rule already sent it to this game.
-    const GuestScripts::ScopedCause cHere(PartyRules::kPickerMenuCause);
-    return GlobalCall::QueueCall(*cCall);
 }
 
 void DialogueBridge::End() noexcept

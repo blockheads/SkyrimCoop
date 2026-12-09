@@ -195,7 +195,6 @@ engine names are port arguments (`IHostEngine::TransferContainer(const Container
 | `DialogueClosed` | NotifyDialogueClosed | dialogue |
 | `DialogueFace` | NotifyDialogueFace | dialogue |
 | `DialogueRefused` | NotifyDialogueRefused | dialogue |
-| `PickerMenuClosed` | PickerMenuClosedRequest | dialogue |
 
 **ItemMessages.h**
 

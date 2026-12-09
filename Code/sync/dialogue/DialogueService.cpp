@@ -7,6 +7,7 @@
 #include <core/RemoteComponent.h>
 #include <core/DisconnectedEvent.h>
 #include <core/UpdateEvent.h>
+#include <core/MenuEvent.h>
 #include <core/SessionNoticeEvent.h>
 #include <Structs/DialogueMessages.h>
 #include <dialogue/PartyOptionText.h>
@@ -25,6 +26,7 @@ DialogueService::DialogueService(World& aWorld, entt::dispatcher& aDispatcher, T
     , m_transport(aTransport)
     , m_bridge(aBridge)
 {
+    Listen<MenuEvent, &DialogueService::OnMenu>(m_connections, aDispatcher, this);
     Listen<UpdateEvent, &DialogueService::OnUpdate>(m_connections, aDispatcher, this);
     Listen<DisconnectedEvent, &DialogueService::OnDisconnected>(m_connections, aDispatcher, this);
     Listen<NotifyDialogueOpen, &DialogueService::OnOpen>(m_connections, aDispatcher, this);
@@ -223,30 +225,27 @@ void DialogueService::RestoreList(uint32_t aIndex) noexcept
     SendHighlight(aIndex);
 }
 
-void DialogueService::Suspend() noexcept
+void DialogueService::OnMenu(const MenuEvent& acEvent) noexcept
 {
-    if (InConversation())
+    // The item menu a line opens (barter, a follower's inventory: Actor.ShowBarterMenu, OpenInventory): over the
+    // conversation, which comes back when it closes.
+    if ((acEvent.Menu != "BarterMenu" && acEvent.Menu != "ContainerMenu") || !m_pRole || !m_joined || !m_conversation)
+        return;
+    m_inItemMenu = acEvent.Opening;
+    m_bridge.SetMenuCloseEnds(DialogueMenuPolicy::CloseEndsConversation(
+        m_pRole->RunsWithoutMenu(), m_inItemMenu, m_conversation != 0));
+    if (m_inItemMenu)
     {
-        m_suspended = true;
         m_resuming = false;
-        m_bridge.SetMenuCloseEnds(DialogueMenuPolicy::CloseEndsConversation(m_pRole->RunsWithoutMenu(), true, true));
-    }
-    if (m_bridge.IsMenuOpen())
         CloseMenu();
-}
-
-void DialogueService::Resume() noexcept
-{
-    const bool cWasSuspended = std::exchange(m_suspended, false);
-    if (!m_pRole)
-        return;
-    m_bridge.SetMenuCloseEnds(DialogueMenuPolicy::CloseEndsConversation(m_pRole->RunsWithoutMenu(), false, m_conversation != 0));
-    if (!cWasSuspended || !m_joined || !m_conversation || !m_bridge.GetSpeaker())
-        return;
-    m_resuming = true;
-    m_shownStep = 0;
-    m_bridge.ShowMenu();
-    Opening();
+    }
+    else if (m_bridge.GetSpeaker())
+    {
+        m_resuming = true;
+        m_shownStep = 0;
+        m_bridge.ShowMenu();
+        Opening();
+    }
 }
 
 void DialogueService::OnUpdate(const UpdateEvent&) noexcept
@@ -264,11 +263,11 @@ void DialogueService::OnUpdate(const UpdateEvent&) noexcept
     }
 
     const bool cOpen = m_bridge.IsMenuOpen();
-    const uint32_t cSpeaker = cOpen || m_suspended || m_pRole->RunsWithoutMenu() ? m_bridge.GetSpeaker() : 0;
+    const uint32_t cSpeaker = cOpen || m_inItemMenu || m_pRole->RunsWithoutMenu() ? m_bridge.GetSpeaker() : 0;
 
     // In it while this game's menu is open on its NPC; the one who asked, from the open until its menu shows (or its
     // start came to nothing).
-    const bool cIn = (cOpen || m_suspended) && m_conversation && Utils::GetSessionIdByFormId(cSpeaker) == m_npcSessionId;
+    const bool cIn = (cOpen || m_inItemMenu) && m_conversation && Utils::GetSessionIdByFormId(cSpeaker) == m_npcSessionId;
     if (m_opening && (cOpen || m_bridge.GetSpeaker() != Utils::GetFormIdBySessionId(m_npcSessionId)))
         m_opening = false;
     // A menu the UI never opened (its show dropped): the copy never ends its conversation, so this game leaves.
@@ -285,13 +284,13 @@ void DialogueService::OnUpdate(const UpdateEvent&) noexcept
         join.Conversation = m_conversation;
         m_transport.Send(join);
     }
-    else if (!cOpen && !m_suspended && !m_opening && m_joined && m_conversation)
+    else if (!cOpen && !m_inItemMenu && !m_opening && m_joined && m_conversation)
     {
         DialogueCloseRequest close;
         close.Conversation = m_conversation;
         m_transport.Send(close);
     }
-    m_joined = cIn || (m_joined && (cOpen || m_suspended || m_opening));
+    m_joined = cIn || (m_joined && (cOpen || m_inItemMenu || m_opening));
 
     // A menu that closes shows the pick again when it reopens in the same step (a new SWF on the engine's list).
     if (m_menuOpen && !cOpen)
@@ -321,7 +320,7 @@ void DialogueService::OnDisconnected(const DisconnectedEvent&) noexcept
     m_opening = false;
     m_menuOpen = false;
     m_closing = false;
-    m_suspended = false;
+    m_inItemMenu = false;
     m_resuming = false;
     m_listStep = 0;
     m_shownStep = 0;
@@ -429,7 +428,7 @@ void DialogueService::OnClosed(const NotifyDialogueClosed& acMessage) noexcept
         return;
     m_conversation = 0;
     m_joined = false;
-    m_suspended = false;
+    m_inItemMenu = false;
     m_resuming = false;
     m_opening = false;
     m_pickedText.clear();

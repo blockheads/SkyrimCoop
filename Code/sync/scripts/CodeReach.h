@@ -28,7 +28,7 @@ enum class Call : uint8_t
     kItem,     // an actor's items: each player's own, never the party's (docs/design/party-model.md, "Items")
     kQuestion, // where a reference is: asked of the party with no player's action behind it (party-model.md rule 3)
     kBody,     // moves, poses or drives an actor's body (cutscenes.md step 2)
-    kPlayerMenu, // a menu on another actor (barter, a follower's inventory): opened on the game of its picker (PickerMenus)
+    kPlayerMenu, // a menu on another actor (barter, a follower's inventory): opened on the game of the player whose action asked for it
     kCast,       // a spell cast or stopped by a reference (Spell.Cast, InterruptCast): an object's is every game's to show
     kCreate,     // a new reference (CreateReferenceAtLocation 13723: PlaceAtMe): the host's to make (one-simulator.md piece 7)
 };
@@ -51,8 +51,8 @@ struct Reach
     bool OnCreated = false; // the world's only on a created reference the host made (Enable, Disable: piece 7)
     bool Modal = false;     // blocks input with a modal menu (MessageBoxMenu: 52269, 442726)
     bool Move = false;      // ObjectReference.MoveTo (218380): guest NPC moves route to the host
-    // A menu's bool argument the picker's game runs it with set: the host's game passed the native's own test
-    // (Actor.OpenInventory 54728 opens only on a player teammate, which a copy is not).
+    // A menu's bool argument set on the guest's game: the host's game passed the native's own test (Actor.OpenInventory
+    // 54728 opens only on a player teammate, which a copy is not).
     std::optional<uint8_t> Force;
     bool operator==(const Reach&) const = default;
 };

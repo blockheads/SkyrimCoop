@@ -376,11 +376,6 @@ struct FakeDialogue final : IDialogueBridge
         if (MenuCloseEnds)
             End();
     }
-    std::function<bool(const ScriptCall&)> MenuCall; // the game's queue (Seams)
-    bool RunMenuCall(const ScriptCall& acCall) noexcept override
-    {
-        return MenuCall && MenuCall(acCall);
-    }
     void SetMenuCloseEnds(bool aEnds) noexcept override
     {
         MenuCloseEnds = aEnds;

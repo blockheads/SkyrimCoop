@@ -125,7 +125,6 @@
 {"PartySummonRequest", "399120a340b360c580011500600600d8018000000441"},
 {"PartyTravelRequest", "309120a340b360c580011500600600d8018000000441"},
 {"PickUpRequest", "2e9120a340b360"},
-{"PickerMenuClosedRequest", "4c00"},
 {"PlayerDeathRequest", "2b9120a3408b010300"},
 {"PlayerLevelRequest", "129120"},
 {"PlayerNativeResultRequest", "2591200406726573756c74a340"},

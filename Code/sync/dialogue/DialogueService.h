@@ -13,6 +13,7 @@
 
 struct World;
 struct UpdateEvent;
+struct MenuEvent;
 struct DisconnectedEvent;
 struct TransportService;
 struct NotifyDialogueOpen;
@@ -72,12 +73,6 @@ struct DialogueService
     [[nodiscard]] uint32_t NpcSessionId() const noexcept { return m_npcSessionId; }
     [[nodiscard]] uint32_t Step() const noexcept { return m_step; }
     [[nodiscard]] bool Joined() const noexcept { return m_joined; }
-    // In the party's conversation, its menu open or suspended.
-    [[nodiscard]] bool InConversation() const noexcept { return m_pRole && m_joined && m_conversation; }
-    // A menu for this game's player opens (PickerMenus): the dialogue menu closes, the conversation stays.
-    void Suspend() noexcept;
-    // That menu closed: the dialogue menu comes back, if the conversation is still on.
-    void Resume() noexcept;
     // This game's menu opens on the NPC (a guest's on its copy): in it from now, until it opens or comes to nothing.
     void Opening() noexcept;
     // A new conversation of the host's own, before the host's rules give it an id.
@@ -91,6 +86,7 @@ struct DialogueService
 
 private:
     void OnUpdate(const UpdateEvent&) noexcept;
+    void OnMenu(const MenuEvent& acEvent) noexcept;
     void OnDisconnected(const DisconnectedEvent&) noexcept;
     void OnOpen(const NotifyDialogueOpen& acMessage) noexcept;
     void OnPicked(const NotifyDialoguePicked& acMessage) noexcept;
@@ -123,7 +119,7 @@ private:
     bool m_opening{};
     uint32_t m_openingFrames{};
     bool m_menuOpen{};
-    bool m_suspended{}; // a picker's menu is up or on its way: the conversation stays without the menu
+    bool m_inItemMenu{};
     bool m_resuming{};
     bool m_closing{}; // its close asked for, the menu still fading out
     // The party's list for a step (this game's form ids, its names in the text), and which step its menu shows.

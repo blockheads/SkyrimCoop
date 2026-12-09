@@ -910,27 +910,22 @@ when the host talks).
 A line's script runs on the host for its picker (`GuestScripts::ScopedCause`, 25616). An item menu it opens on
 another actor belongs on the picker's screen: barter (`Actor.ShowBarterMenu` -> `BarterMenu::OpenMenu` 50955) and a
 follower's trade (`Actor.OpenInventory` 54728 -> `ContainerMenu::OpenMenu` 51140). Both are NativeReach sinks
-(`kPlayerMenu`), so the native is routed by the engine function its code reaches (`CallTo::kPicker`):
+(`kPlayerMenu`): a guest's line sends the native to that guest's game (`Destination::kCauseGame`); the host's own
+player's runs where it is. No lock: several players may use one merchant or follower at once, as one chest.
 
 ```
-host's game: the native, cause = its picker (a guest, or the host's own player)
-  -> RoutedCallRequest kPicker -> HostPickerMenus: in use by another player? a chat line, dropped
-                                  else the reference is this player's -> NotifyRoutedCall to its game
-picker's game (PickerMenuService, PickerMenus.h):
-  dialogue menu open? close it, the conversation kept (DialogueService::Suspend), wait for its close
-  run the native here (cause kPickerMenuCause: here only) -> its menu opens
-  it closes, or never opens in 5 s -> PickerMenuClosedRequest, the dialogue menu comes back (Resume)
+host's game: the native, cause = a guest's character -> RoutedCallRequest kOwner -> that guest's game
+guest's game: the native runs (OpenInventory with abForceOpen true: Reach::Force) -> its menu opens
+  DialogueService::OnMenu: BarterMenu or ContainerMenu opens -> the dialogue menu closes, the conversation kept
+                           it closes -> the dialogue menu shows again
 ```
 
 - 54728 read: `if (actor->flags1 & 0x4000000 /* teammate, +0xE8 */ || abForceOpen) ContainerMenu::OpenMenu(actor, 3)`.
-  A guest's copy is no teammate, so the picker's game runs it with `abForceOpen` true (the sink's `Reach::Force`).
-  It is the only Papyrus native reaching 51140 directly (callers: `TESNPC::Activate`, `BGSOpenCloseForm::HandleOpen`,
-  the console's `OpenActorContainer`, `OpenTradeIfPlayerNear` 56860).
-- The menu opens only after the dialogue menu is closed: an item menu over an open dialogue menu shows, but input
-  goes to dialogue (followers.md). Barter used to open first and close dialogue after; both now wait.
-- A menu this game's own script opens over the conversation (no host call) suspends the conversation the same way
-  until it closes; nobody is told.
+  A guest's copy is no teammate, so the guest's game runs it with `abForceOpen` true. It is the only Papyrus native
+  reaching 51140 directly (callers: `TESNPC::Activate`, `BGSOpenCloseForm::HandleOpen`, the console's
+  `OpenActorContainer`, `OpenTradeIfPlayerNear` 56860).
+- Input: followers.md recorded an inventory opened while the dialogue menu stayed open taking no input. Here the
+  dialogue menu closes as the item menu opens, as barter's always has; that this gives the container its input is not
+  yet shown in Skyrim.
 - Not covered: `OpenTradeIfPlayerNear` (56860: a mode-3 open gated on distance to this game's player, reached only
-  through a data table), gifts
-  (`ShowGiftMenu`, latent, returns a count: a routed call answers None).
-
+  through a data table), gifts (`ShowGiftMenu`, latent, returns a count: a routed call answers None).

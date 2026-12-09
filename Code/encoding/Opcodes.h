@@ -80,8 +80,7 @@
     X(TrapContactRequest)          \
     X(TrapHitRequest)              \
     X(ObjectStateRequest)          \
-    X(ConsoleCommandRequest)        \
-    X(PickerMenuClosedRequest)
+    X(ConsoleCommandRequest)
 
 #define COOP_NOTIFICATIONS(X)      \
     X(AuthenticationResponse)      \

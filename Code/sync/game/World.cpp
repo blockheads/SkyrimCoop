@@ -29,7 +29,6 @@
 #include <core/CopyRecords.h>
 #include <core/CopyRecordsService.h>
 #include <dialogue/DialogueService.h>
-#include <dialogue/PickerMenuService.h>
 #include <dialogue/SpeechService.h>
 #include <animation/GraphStreamService.h>
 #include <mounts/MountService.h>
@@ -153,7 +152,6 @@ World::World(std::unique_ptr<IEngine> apEngine)
     ctx().emplace<SystemQuestService>(*this, m_dispatcher, m_transport);
     ctx().emplace<BugReportService>(*this, m_dispatcher, m_transport, m_pEngine->BugReports());
     ctx().emplace<DialogueService>(*this, m_dispatcher, m_transport, m_pEngine->Dialogue());
-    ctx().emplace<PickerMenuService>(m_dispatcher, m_transport, ctx().at<DialogueService>());
     ctx().emplace<CommandService>(m_transport, m_dispatcher);
     ctx().emplace<DevToolsService>(*this, m_dispatcher, m_transport, m_pEngine->DevTools());
     ctx().emplace<PlayerService>(*this, m_dispatcher, m_transport, ctx().at<IPlayerBridge&>(), ctx().at<IFormBridge&>());
@@ -191,7 +189,6 @@ World::~World()
     ctx().erase<PlayerService>();
     ctx().erase<DevToolsService>();
     ctx().erase<CommandService>();
-    ctx().erase<PickerMenuService>();
     ctx().erase<DialogueService>();
     ctx().erase<BugReportService>();
     ctx().erase<SystemQuestService>();

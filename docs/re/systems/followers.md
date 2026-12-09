@@ -70,7 +70,10 @@ Evidence: `followers-cache-native.log`, `followers-restart-package-native.log`.
 
 Opening follower inventory before the dialogue menu closed left the container visible but input went to
 dialogue. The three-player GameTests flow reproduces that overlap and failed before the service closed
-dialogue and waited for its close before opening inventory (now PickerMenus, for every such menu). The native picker-transfer scenario then passed.
+dialogue and waited for its close before opening inventory. The native picker-transfer scenario then passed.
+Since 2026-12-08 the trade line's native runs on the picker's game and its menu hides the dialogue menu as it opens,
+as barter's does (dialogue.md, "A line's menu for its picker"); whether that alone gives the container its input is
+for Skyrim to show.
 Evidence: `followers-dialogue-red.log`, `followers-dialogue-green.log`,
 `followers-cache-native.log`.
 

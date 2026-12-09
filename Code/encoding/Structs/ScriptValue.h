@@ -40,15 +40,12 @@ using LocalValue = ScriptValueOf<LocalForm>;
 
 // Where a script's call goes (docs/design/party-calls.md): the host's game (a guest's own world change, made there for
 // that guest), the game of a guest's character's owner (a native on "the player" the host's script called for it,
-// party-model.md rule 2), every other game (the party's: the screen, shows, progression; each on its own player), or
-// the game of the player a menu is for (a line's barter or trade: the host's rule lets one player at a time use its
-// reference, sync/dialogue/PickerMenus.h).
+// party-model.md rule 2), or every other game (the party's: the screen, shows, progression; each on its own player).
 enum class CallTo : uint8_t
 {
     kHost,
     kOwner,
     kOthers,
-    kPicker,
 };
 
 // A party call on the controls: takes them, or gives back the last its game held (one-simulator.md piece 9).

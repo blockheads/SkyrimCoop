@@ -79,10 +79,6 @@ Routing RouteOf(const CallFacts& acFacts) noexcept
     // character is the host's verdict (MagicTarget's world cast; traps.md). Never the screen's.
     if (cKind == Call::kCast)
         return {};
-    // A menu on another actor a player's action asked for (a line's barter or trade): its picker's game opens it, the
-    // host's own player's too, through the host's rule (sync/dialogue/PickerMenus.h).
-    if (cKind == Call::kPlayerMenu && acFacts.Hosting && (acFacts.GuestCause || acFacts.Cause == kThisPlayerFormId))
-        return {.To = Destination::kPicker, .Original = false};
     // A player's progression: any script's but a body's, or only the story's (dragonborn.md). Only the host's scripts.
     const Progress& cProgress = acFacts.Reach.Progress;
     if (cKind == Call::kProgress && acFacts.Hosting && acFacts.Target != Target::kNone && !acFacts.Body &&
@@ -122,7 +118,8 @@ Routing RouteOf(const CallFacts& acFacts) noexcept
     }
     // On the player, or its screen (a message box, an image-space modifier), in a script a guest's action ran: that
     // guest's game runs it (rule 2; cutscenes.md, a player's moment).
-    if (acFacts.GuestCause && (acFacts.PlayerNative || cKind == Call::kControls || cKind == Call::kScreen))
+    if (acFacts.GuestCause && (acFacts.PlayerNative || cKind == Call::kControls || cKind == Call::kScreen ||
+                              cKind == Call::kPlayerMenu))
         return {.To = Destination::kCauseGame, .Original = false};
     return {};
 }
@@ -187,7 +184,7 @@ Routing RouteOfSystemCall(uint32_t aCause, bool aStory, bool aGuestCause, bool a
     return {};
 }
 
-LocalCall ForPicker(LocalCall aCall, const Reach& acReach) noexcept
+LocalCall Forced(LocalCall aCall, const Reach& acReach) noexcept
 {
     if (!acReach.Force)
         return aCall;

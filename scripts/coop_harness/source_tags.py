@@ -438,10 +438,6 @@ FILE_TAGS = {
     "Code/sync/dialogue/IActorSpeech": {"core"},
     "Code/sync/dialogue/IDialogueBridge": {"core"},
     "Code/sync/dialogue/PartyOptionText": {"dialogue", "ui"},
-    # A line's barter and a follower's trade (PickerMenus).
-    "Code/sync/dialogue/PickerMenus": {"dialogue", "followers"},
-    "Code/sync/dialogue/PickerMenuService": {"dialogue", "followers"},
-    "Code/sync/dialogue/HostPickerMenus": {"dialogue", "followers"},
 
     # Code/sync/game
     "Code/sync/game/GuestService": {"quest", "scripts", "session", "world"},

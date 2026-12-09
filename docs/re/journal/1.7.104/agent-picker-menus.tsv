@@ -4,3 +4,4 @@ time	op	id	rva	item
 2026-12-09T01:22:12Z	comment		0xa017db	{"addr": "0x140a017db", "comment": "The only native tail-calling 51140: its bool arg (Papyrus argument 0) is the force; the picker's game runs it forced (its copy has no teammate bit)."}
 2026-12-09T02:21:54Z	read	56860	0xa67930	{"name": "sub_140A67930"}
 2026-12-09T02:22:00Z	name	56860	0xa67930	{"addr": "0x140A67930", "name": "OpenTradeIfPlayerNear"}
+2026-12-09T03:37:42Z	comment	51140	0x911fb0	{"addr": "0x140911fb0", "comment": "ContainerMenu::OpenMenu(ref, mode). Callers: TESNPC::Activate (loot/pickpocket), BGSOpenCloseForm::HandleOpen (containers), console OpenActorContainer, OpenTradeIfPlayerNear (56860, distance-gated mode 3), and the only Papyrus native, Actor.OpenInventory (54728). SkyrimCoop: a NativeReach player-menu sink; a guest's Actor.OpenInventory runs on that guest's game with abForceOpen true."}

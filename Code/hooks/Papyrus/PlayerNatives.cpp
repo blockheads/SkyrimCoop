@@ -113,13 +113,6 @@ BSScript::CallResult SendToGuest(BSScript::IFunction* apFunction, BSScript::Stac
     return Wait(apFunction, aStack, apVm, std::move(event));
 }
 
-BSScript::CallResult SendToPicker(BSScript::Stack& aStack, uint32_t aPicker, LocalCall aCall) noexcept
-{
-    aStack.returnValue.Clear();
-    World::Post(RoutedCallEvent{.To = CallTo::kPicker, .GuestFormId = aPicker, .Call = std::move(aCall)});
-    return BSScript::CallResult::kCompleted;
-}
-
 void Answer(uint32_t aReplyId, const LocalValue& acResult) noexcept
 {
     if (GuestSight::Answer(aReplyId, acResult))

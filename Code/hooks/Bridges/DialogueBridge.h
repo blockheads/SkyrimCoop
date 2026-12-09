@@ -27,7 +27,6 @@ public:
     bool ShowMenu() noexcept override;
     void CloseMenu() noexcept override;
     void SetMenuCloseEnds(bool aEnds) noexcept override;
-    bool RunMenuCall(const ScriptCall& acCall) noexcept override;
     void End() noexcept override;
     void FaceTalker() noexcept override;
     bool ClearOrphaned() noexcept override;

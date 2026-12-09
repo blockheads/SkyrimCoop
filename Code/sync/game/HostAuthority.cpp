@@ -31,8 +31,7 @@ HostAuthority::HostAuthority(HostNetwork& aNetwork, HostGame aGame) noexcept
     , m_bodies(m_router, aNetwork, m_players, m_characters, m_game)
     , m_timeScale(m_router, aNetwork, m_players)
     , m_dialogue(m_router, aNetwork, m_players, m_characters)
-    , m_pickerMenus(m_router, aNetwork, m_players, m_characters)
-    , m_playerNatives(m_router, aNetwork, m_players, m_characters, m_pickerMenus)
+    , m_playerNatives(m_router, aNetwork, m_players, m_characters)
     , m_records(m_router, m_players, m_characters, m_game)
     , m_story(m_router, m_players, m_characters, m_game)
     , m_death(m_router, aNetwork, m_players, m_characters)
@@ -98,7 +97,6 @@ HostAuthority::HostAuthority(HostNetwork& aNetwork, HostGame aGame) noexcept
         m_crime.Left(aConnection);
         m_session.OnPlayerLeft(aConnection);
         m_playerNatives.OnPlayerLeft(aConnection);
-        m_pickerMenus.OnPlayerLeft(aConnection);
         m_records.OnPlayerLeft(aConnection);
         m_characters.OnPlayerLeft(aConnection);
         m_leash.OnPlayerLeft(aConnection);
