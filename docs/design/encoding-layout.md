@@ -133,8 +133,8 @@ engine names are port arguments (`IHostEngine::TransferContainer(const Container
 | Body | Messages | Named in |
 |---|---|---|
 | `ActorName` | NotifyActorName | characters |
-| `ClaimMember` | (none: a field of Claim) | characters |
-| `Claim` | ClaimRequest, NotifyClaim, NotifyClaimRefused | actorstate, characters, combat, mounts |
+| `HoldMember` | (none: a field of Claim) | characters |
+| `Claim` | HoldRequest, NotifyHold, NotifyHoldRefused | actorstate, characters, combat, mounts |
 | `ActorGiveBack` | ActorGiveBackRequest, NotifyActorGiveBack | characters, combat |
 | `Record` | RecordRequest, NotifyRecord | characters, core |
 | `RecordAsk` | RecordAskRequest, NotifyRecordAsk | characters, core |
@@ -333,7 +333,7 @@ engine names are port arguments (`IHostEngine::TransferContainer(const Container
 | `ObjectChanges` | NotifyObjectChanges | time, world |
 | `ObjectState` | ObjectStateRequest | world |
 
-`ClaimMember` is the one struct in `Payloads` that is not a body. Seven messages are named only in `Host*`
+`HoldMember` is the one struct in `Payloads` that is not a body. Seven messages are named only in `Host*`
 files (`TrapHitRequest`, `DialogueOpenedRequest`, `DialogueOptionsRequest`, `DialogueStartFailedRequest`,
 `NotifyDialogueStart`, `NotifyDialogueFace`, `PlayerNativeResultRequest`): the host's game sends them to
 itself over the in-process route, or `HostConversation` is the sender. All are sent and handled.
@@ -613,7 +613,7 @@ prefers those large.
    `Values/`; every include line; the paths in CLAUDE.md and docs. No line inside a struct changes, no
    golden line changes. Gate: `scripts/check.sh`.
 2. **Edits inside encoding, no wire change.** One `Payloads` block per file; the 16 wedged types to
-   `Values/`, `CrimeConfiscation` and `HostGlobal` to sync; `ClaimMember` out of `Payloads`; the unused
+   `Values/`, `CrimeConfiscation` and `HostGlobal` to sync; `HoldMember` out of `Payloads`; the unused
    includes deleted; `MetaMessage.h` and `ChatMessageType` folded in; `SeqAfter` to `sync/physics`; stale
    comments (the 19 missing docs, "server id" in `GraphOps.h:44`, `s_clientMessageExtractor`). The three
    checks below, in the same PR so it lands green. No golden line changes.

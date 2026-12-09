@@ -37,11 +37,11 @@ places ownership changes, and 75 route data and stay.
    `Actor::Create`. The components (`LocalComponent`, `RemoteComponent`) keep routing data. Why not the components: a
    held copy has neither and no session id but is acted on, and a spawning copy is acted on about 15 times before its
    `RemoteComponent` exists (`CharacterServiceSpawn.cpp:142` to `:207`).
-2. **A token holds a form id only.** `OwnedActor::SessionId()` goes; `ClaimService::Borrow` looks the session id up.
+2. **A token holds a form id only.** `OwnedActor::SessionId()` goes; `HoldService::Borrow` looks the session id up.
 3. **Owned means "not a copy"**, with or without a session: an offline actor is owned, as `IsLocal()` says today.
    Nothing may start to require a session where it did not.
 4. **The maker is the bridge**: two non-virtual methods on `IActorIdentity` (`Own`, `Copy`), built on its
-   `ActorExists` and `IsActorCopy`. `ClaimService::Own` goes.
+   `ActorExists` and `IsActorCopy`. `HoldService::Own` goes.
 5. **Sites that ask both the flag and a component** (a reused form id: `CharacterService.cpp:211`, `:407+410`,
    `:511+521`, `ActorStateService.cpp:91+108`) keep both tests. The component test is routing.
 6. **EITHER and READ methods stay on form ids.** So does `DeleteActor` on an actor in no session.
@@ -56,14 +56,14 @@ places ownership changes, and 75 route data and stay.
     host cannot be waited for: a kill move (the pair starts on the press), a ride (its player's controls drive the horse
     every frame), a body it pushes or carries (it moves this frame). Everything else is a request: the guest asks, the
     host decides and does it, and the thing stays the host's. "Who is using this" on the host (a follower's trade, a
-    seat, a chair) is a host rule, not a hold: `Lease` is not a mutex. A new hold needs that reason shown in play.
+    seat, a chair) is a host rule, not a hold: `Hold` is not a mutex. A new hold needs that reason shown in play.
 
 ## The two protocols behind the one rule
 
 ```
-actors: a lease (ClaimService::Borrow, HostClaims)      bodies: touch and number (BodyAuthority)
+actors: a lease (HoldService::Borrow, HostHolds)      bodies: touch and number (BodyAuthority)
   ask the host, begin at once                             take at the touch, no message of its own
-  pending -> held | refused                               AuthSeq / HoldSeq ride the body's own stream
+  pending -> held | refused                               AuthSeq / GrabSeq ride the body's own stream
   refused: undo what began                                the newer number wins, the loser is corrected
   one action, seconds, a handful at once                  hundreds of bodies, spreading by contact
   given back by letting the lease go                      given back by coming to rest
@@ -98,17 +98,17 @@ conversion needs a token kept across frames; a hook in phase 5 is not in its "ye
 ## Phases
 
 ### 1. Land what is built
-`OwnedActor`, `Lease`, `KillMoveService` on them (this branch). Nothing to do but ship.
+`OwnedActor`, `Hold`, `KillMoveService` on them (this branch). Nothing to do but ship.
 
 ### 2. The tokens, finished (done 2026-12-07)
-As written below, with one change: the test is a GameTests flow (`[ownership]` in `pair_claim_flows.cpp`), since
+As written below, with one change: the test is a GameTests flow (`[ownership]` in `pair_hold_flows.cpp`), since
 `IActorIdentity` has no fake outside GameTests.
 
 - `Code/sync/core/ActorProof.h` becomes `ActorProof.h`: `OwnedActor` and `CopyActor`, each a form id, private
   constructor, `friend class IActorIdentity`.
 - `IActorIdentity`: `[[nodiscard]] std::optional<OwnedActor> Own(uint32_t) const noexcept` and `Copy(...)`, non-virtual,
   from `ActorExists` and `IsActorCopy`.
-- `ClaimService::Own` goes; `Borrow` takes `const OwnedActor&` and finds the session id (`Utils::GetSessionIdByFormId`),
+- `HoldService::Own` goes; `Borrow` takes `const OwnedActor&` and finds the session id (`Utils::GetSessionIdByFormId`),
   returning an ended lease when there is none.
 - `KillMoveService` and `IActorCombat`'s two converted methods follow.
 - Tests: a `UnitTests` case beside the header (owned, copy, missing actor, a held copy is a copy); `[kill-move]` green.
@@ -139,15 +139,15 @@ In this order; each row is one PR. "Adds a test" lists decision 7's sites.
 - Not in phase 3: `IFormBridge` (16 acting methods, where items' acting calls live). Its own PR after 3i, by the same
   recipe, once its methods are classified (the inventory skipped it).
 
-### 4. Mounts on `Lease` (built 2026-12-07, second try)
-One ownership pattern for both kinds: `Lease` is the guard over a claim (asked, held, refused, given back, or ended by
+### 4. Mounts on `Hold` (built 2026-12-07, second try)
+One ownership pattern for both kinds: `Hold` is the guard over a claim (asked, held, refused, given back, or ended by
 the host), and a feature keeps one per action. The first try stopped on five ways a ride did not fit; each became a
-general change to `Lease` or the host's claim rules, with no new message or field:
+general change to `Hold` or the host's claim rules, with no new message or field:
 
 ```
-ClaimService::Borrow(kind, owned actor, tick, targets) -> Lease   claims exactly targets (a kill move names its
+HoldService::Borrow(kind, owned actor, tick, targets) -> Hold   claims exactly targets (a kill move names its
                                                                    attacker, locked; a ride its horse alone)
-ClaimService::Adopt(kind, owned actor) -> Lease                   a grant this game did not ask for (handed the reins)
+HoldService::Adopt(kind, owned actor) -> Hold                   a grant this game did not ask for (handed the reins)
 lease.GetState() / Refusal() / Taken()                           as before
 lease.AskAgain()                                                  the same ask, same tick (a get-on the engine retried)
 drop the lease                                                    give its members back (as before)
@@ -155,16 +155,16 @@ std::move(lease).Return(before)                                   the same, the 
 std::move(lease).Forget()                                         the host ended the hold: nothing sent
 ```
 
-- Ticks: a ride's claim carries its get-on's tick (was 0); `HostClaims::PassOn` keeps the claim's tick (was 0).
+- Ticks: a ride's claim carries its get-on's tick (was 0); `HostHolds::PassOn` keeps the claim's tick (was 0).
 - The host's "same claim again" matches by tick too: a retried get-on (37905 again, `mounts.md`) asks again with its
   own tick (`AskAgain`) and the host tells the other games again (`NotifyMount`), which relinks the rider's copy taken
   off between tries; a new ride (a new tick) while the last is still held or going back is refused (`kHeld`). The
   first build deleted the re-ask, and the duo's `party-buys-horse-host` failed on it.
 - A lease whose member the host passed to another game's claim ends (a driver handing over).
 - `MountService` keeps one lease per rider it simulates (`m_rides`: the player and the host's NPC riders), in place of
-  `m_riddenMount`, its hand-built `ClaimRequest`, its `GiveBack` call and `OnRideRefused`. A refused or ended ride
+  `m_riddenMount`, its hand-built `HoldRequest`, its `GiveBack` call and `OnRideRefused`. A refused or ended ride
   leaves at the frame's end (`RunRides`). `m_drivers`, `m_partyMounts`, `m_heldRides`, `m_pendingRides` are not
-  ownership and stay. `ClaimService::Holds` went; `GiveBack` is private.
+  ownership and stay. `HoldService::Holds` went; `GiveBack` is private.
 - Tests: `[lease]` (exact targets, a re-ask answered, a let-go lease no repeat, `Return(before)`, `Forget`),
   `[mounts][lease]` (back on the horse before it went back; a ride let go before its grant; a retried get-on relinks
   the copy), the handover flows (`Adopt`).
@@ -331,12 +331,12 @@ interaction and hands it back after. That is a **hold** (glossary), and a kill m
 one:
 
 ```
-                  an actor (ClaimService, Lease)        a body (BodyAuthority, Claim)
+                  an actor (HoldService, Hold)        a body (BodyAuthority, Claim)
 interact          a kill move, getting on a horse       Touch (push, hit, drop), Grab
 start at once     the pair plays while pending          the body moves this frame
-the host decides  grants or refuses (HostClaims)        Accept: the newer number stands
+the host decides  grants or refuses (HostHolds)        Accept: the newer number stands
 lost              refused: the pair is ended            Hear: the host's state replaces this game's
-exclusive         the lease                             Grab (a HoldSeq beats any AuthSeq)
+exclusive         the lease                             Grab (a GrabSeq beats any AuthSeq)
 handed back       the lease is let go                   the body rests
 proof to act      OwnedActor, on the engine call        OwnedBody, on the state it sends
 ```

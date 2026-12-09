@@ -1021,7 +1021,7 @@ TEST_CASE("A copy in a kill move keeps its own ragdoll in the world, whatever it
 {
     // Its owner's layer 0 took the ragdoll AddRagdollToWorld (42873) put in (36924): physics.md, "A kill move's
     // victim copy keeps its ragdoll" (kill-move-kills-guest, 2026-11-18). A player victim: an NPC is its attacker's
-    // game's own for the pair (pair_claim_flows.cpp).
+    // game's own for the pair (pair_hold_flows.cpp).
     Party party(1, SmokeWorld);
     FakeEngine& host = Party::Engine(party.Host());
     FakeEngine& guest = Party::Engine(party.Guest());

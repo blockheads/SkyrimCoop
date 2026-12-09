@@ -42,7 +42,7 @@ void SkyrimBridge::SetActorCopy(uint32_t aFormId, bool aCopy) noexcept
         const bool cReleased = pExt->IsCopy() && !aCopy;
         pExt->SetCopy(aCopy);
         if (!aCopy)
-            pExt->ClaimedIn.store(GuestNpcs::Session()); // this game's own from now: not held (GuestNpcs)
+            pExt->TakenIn.store(GuestNpcs::Session()); // this game's own from now: not held (GuestNpcs)
         GuestScripts::SetGuest(aFormId, pExt->IsOtherPlayer()); // GuestScripts' list follows the flags
         if (Actor* pActor = GetActor(aFormId))
         {
@@ -53,7 +53,7 @@ void SkyrimBridge::SetActorCopy(uint32_t aFormId, bool aCopy) noexcept
                 pActor->iActionValue = 0;
                 pActor->fTimerOnAction = 0.f;
             }
-            CharacterCalls::ApplyHeld3D(*pActor); // a copy or claimed: its refused 3D loads
+            CharacterCalls::ApplyHeld3D(*pActor); // a copy or held: its refused 3D loads
         }
     }
 }

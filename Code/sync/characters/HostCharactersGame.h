@@ -23,8 +23,8 @@ struct HostCharactersGame
     std::function<std::optional<NotifyCharacterSpawn>(uint32_t aSessionId)> CopySpawn;
     // One of the host's NPCs can take a pair's half: alive, its graph running (kProcessMe; kill-moves.md).
     std::function<bool(uint32_t aSessionId)> CanPair;
-    // One of the host's NPCs its game could take back once claimed: no player's summon (TakeOwnership refuses one).
-    std::function<bool(uint32_t aSessionId)> Claimable;
+    // One of the host's NPCs its game could take back once held: no player's summon (TakeOwnership refuses one).
+    std::function<bool(uint32_t aSessionId)> Holdable;
     // The guests' characters for the host's save (CharacterRecords): a guest's record, and its place at a save.
     std::function<void(const PlayerRecord& acRecord)> StoreRecord;
     std::function<void(const GameId& acSpell, bool aAdded)> StoreStorySpell;

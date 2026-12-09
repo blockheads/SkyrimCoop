@@ -65,7 +65,7 @@ bool HostBodies::MayClaim(const BodyKey& acKey, ConnectionId_t aSender) const no
     // Its owner's ragdoll; a corpse, anyone's to drag (40555 grabs any dead actor); the victim of a kill move the
     // sender holds the claim of (it killed it: its word may still be on its way to the host's game).
     return m_characters.OwnerOf(acKey.Actor) == aSender || (m_game.IsDead && m_game.IsDead(acKey.Actor)) ||
-           m_characters.Claims().HolderOf(acKey.Actor) == aSender;
+           m_characters.Holds().HolderOf(acKey.Actor) == aSender;
 }
 
 bool HostBodies::IsCopy(const BodyKey& acKey) const noexcept
@@ -99,19 +99,19 @@ void HostBodies::OnStates(const BodyStatesRequest& acMessage, ConnectionId_t aSe
         }
         const uint32_t cWas = m_authority.Of(cKey).Player;
         const uint32_t cSender = NumberOf(aSender);
-        const BodyAuthority::Claim cHeard{cSender, cState.AuthSeq, cState.HoldSeq, cState.Held, cState.AtRest};
+        const BodyAuthority::Claim cHeard{cSender, cState.AuthSeq, cState.GrabSeq, cState.Grabbed, cState.AtRest};
         if (const auto it = m_retired.find({cKey, aSender}); it != m_retired.end())
         {
-            // A non-owner drag superseded by a newer rest needs a brand-new grab (HoldSeq + 1); clear the local claim cleanly.
+            // A non-owner drag superseded by a newer rest needs a brand-new grab (GrabSeq + 1); clear the local claim cleanly.
             if (it->second.Superseded)
             {
-                if (!SeqAfter(cHeard.HoldSeq, it->second.Claim.HoldSeq))
+                if (!SeqAfter(cHeard.GrabSeq, it->second.Claim.GrabSeq))
                 {
                     const auto cLatest = BodyAuthority::Newer(cHeard, it->second.Claim) ? cHeard : it->second.Claim;
                     confirmations.push_back({.Frame = {.Key = cKey},
                                              .Author = BodyAuthor::kNone,
                                              .AuthSeq = static_cast<uint16_t>(cLatest.AuthSeq + 1),
-                                             .HoldSeq = cLatest.HoldSeq,
+                                             .GrabSeq = cLatest.GrabSeq,
                                              .AtRest = true,
                                              .ConfirmOnly = true,
                                              .Rejected = true});
@@ -126,7 +126,7 @@ void HostBodies::OnStates(const BodyStatesRequest& acMessage, ConnectionId_t aSe
                     confirmations.push_back({.Frame = {.Key = cKey},
                                              .Author = BodyAuthor::kNone,
                                              .AuthSeq = cState.AuthSeq,
-                                             .HoldSeq = cState.HoldSeq,
+                                             .GrabSeq = cState.GrabSeq,
                                              .AtRest = true,
                                              .ConfirmOnly = true});
                     continue;
@@ -139,7 +139,7 @@ void HostBodies::OnStates(const BodyStatesRequest& acMessage, ConnectionId_t aSe
         }
         const bool cAccepted = m_authority.Accept(cSender, cState);
         spdlog::debug("HostBodies: {:x}'s state of {}: auth {} hold {} held {} rest {} at ({:.1f}, {:.1f}) {}", aSender, BodyLog::Describe(cKey),
-                      cState.AuthSeq, cState.HoldSeq, cState.Held, cState.AtRest, cState.Frame.Position.x, cState.Frame.Position.y,
+                      cState.AuthSeq, cState.GrabSeq, cState.Grabbed, cState.AtRest, cState.Frame.Position.x, cState.Frame.Position.y,
                       cAccepted ? "taken" : "refused");
         if (!cAccepted)
         {
@@ -164,7 +164,7 @@ void HostBodies::OnStates(const BodyStatesRequest& acMessage, ConnectionId_t aSe
                     confirmations.push_back({.Frame = {.Key = cKey},
                                              .Author = BodyAuthor::kNone,
                                              .AuthSeq = static_cast<uint16_t>(cLatest.AuthSeq + 1),
-                                             .HoldSeq = cLatest.HoldSeq,
+                                             .GrabSeq = cLatest.GrabSeq,
                                              .AtRest = true,
                                              .ConfirmOnly = true,
                                              .Rejected = true});
@@ -194,7 +194,7 @@ void HostBodies::OnStates(const BodyStatesRequest& acMessage, ConnectionId_t aSe
             }
         }
         if (cWas != cSender && !cState.AtRest)
-            spdlog::info("HostBodies: {:x} {} {}", aSender, cState.Held ? "holds" : "moves", BodyLog::Describe(cKey));
+            spdlog::info("HostBodies: {:x} {} {}", aSender, cState.Grabbed ? "holds" : "moves", BodyLog::Describe(cKey));
         Row& row = m_rows[cKey];
         row.Frame = cState.Frame;
         row.Placed = false;
@@ -594,7 +594,7 @@ void HostBodies::OnHostPlaced(const GameId& acObject, const glm::vec3& acWhere) 
             m_authority.Rested(cKey);
             continue;
         }
-        if (const auto cClaim = m_authority.Of(cKey); cClaim.Held && IsGuest(cClaim.Player))
+        if (const auto cClaim = m_authority.Of(cKey); cClaim.Grabbed && IsGuest(cClaim.Player))
             continue; // a held body is its holder's alone
         Unclaim(cKey, "the host's game placed it");
         // Where the game put it (a guest's states may still steer the host's body this frame).

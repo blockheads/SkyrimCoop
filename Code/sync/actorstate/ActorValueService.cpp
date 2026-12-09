@@ -1,6 +1,6 @@
 #include <actorstate/ActorValueService.h>
 #include <GameClock.h>
-#include <animation/ActionClaims.h>
+#include <animation/ActionHolds.h>
 #include <Structs/ActorStateMessages.h>
 #include <Structs/CharacterMessages.h>
 #include <core/World.h>
@@ -399,8 +399,8 @@ void ActorValueService::OnHealthChangeBroadcast(const NotifyHealthChangeBroadcas
         return;
     }
 
-    // A claimed kill move's blow: held until its pair plays here or ends (RunHeldBlows).
-    if (acMessage.DeltaHealth < 0.f && acMessage.HasAttacker && m_world.GetActionClaims().Holds(acMessage.AttackerId, acMessage.Id, Payloads::Claim::kKillMove))
+    // A held kill move's blow: held until its pair plays here or ends (RunHeldBlows).
+    if (acMessage.DeltaHealth < 0.f && acMessage.HasAttacker && m_world.GetActionHolds().Holds(acMessage.AttackerId, acMessage.Id, Payloads::Hold::kKillMove))
     {
         m_heldBlows.push_back(acMessage);
         return;
@@ -418,10 +418,10 @@ void ActorValueService::RunHeldBlows() noexcept
         const auto cState = m_actorBridge.GetActorStateFields(cFormId);
         if (cState.InKillMove && cState.KillerFormId && cState.KillerFormId == Utils::GetFormIdBySessionId(acBlow.AttackerId))
         {
-            spdlog::debug("Forwarded hit on {:X}: its claimed kill move's blow, dropped (the pair's clip kills)", cFormId);
+            spdlog::debug("Forwarded hit on {:X}: its held kill move's blow, dropped (the pair's clip kills)", cFormId);
             return true;
         }
-        if (m_world.GetActionClaims().Holds(acBlow.AttackerId, acBlow.Id, Payloads::Claim::kKillMove))
+        if (m_world.GetActionHolds().Holds(acBlow.AttackerId, acBlow.Id, Payloads::Hold::kKillMove))
             return false;
         // The pair ended without playing here: a plain hit, if the actor is still this game's.
         if (const auto cOwn = m_actorBridge.Own(cFormId))

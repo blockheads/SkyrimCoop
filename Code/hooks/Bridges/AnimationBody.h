@@ -11,7 +11,7 @@ struct AnimationBody final : IAnimationBody
     // At the start of a copy's graph update (its animation job): applies the staged replay step.
     static void RunReplayStep(Actor* apActor) noexcept;
     static bool PlayReplayedAction(Actor* apActor, const AnimationReplayStep& acStep) noexcept;
-    // This game's actor ends its pair with a copy (the host gave another pair the claim, or refused this one): both
+    // This game's actor ends its pair with a copy (the host gave another pair the hold, or refused this one): both
     // out of the instance and the kill move, its clip stopped until it leaves, its blow dropped, its kill cam ended
     // (docs/re/systems/kill-moves.md, "Yielding").
     static void YieldPair(World& aWorld, Actor* apCopy, Actor* apOwn) noexcept;

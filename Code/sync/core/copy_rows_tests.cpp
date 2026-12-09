@@ -162,7 +162,7 @@ TEST_CASE("Two copies of one owner both follow it", "[records][rows]")
     CHECK(second.Shown[0xFF000900] == "a");
 }
 
-TEST_CASE("A new owner (a lease) goes on from the version its copy held", "[records][rows]")
+TEST_CASE("A new owner (a hold) goes on from the version its copy held", "[records][rows]")
 {
     Game host, guest;
     constexpr uint32_t cHostForm = 0x1A2B3, cGuestForm = 0xFF000801;

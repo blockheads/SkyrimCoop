@@ -12,8 +12,8 @@
 struct UpdateEvent;
 struct World;
 
-// The host's game takes back a claimed actor given back (HostClaims): after its copy's replay, placed where its holder
-// left it (one-simulator.md, "One claim for every actor"). One that died there died as its holder's, already heard.
+// The host's game takes back a held actor given back (HostHolds): after its copy's replay, placed where its holder
+// left it (one-simulator.md, "One hold for every actor"). One that died there died as its holder's, already heard.
 struct HostTakeBacks
 {
     // aTaken: the host's rules hear it (HostAuthority::ActorTaken).

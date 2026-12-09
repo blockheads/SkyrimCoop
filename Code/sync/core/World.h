@@ -23,7 +23,7 @@ class ISteamBridge;
 class IWaitBridge;
 class IBugReportBridge;
 class IDevToolsBridge;
-struct ActionClaims;
+struct ActionHolds;
 struct GraphStreams;
 class IFormBridge;
 class IPlayerBridge;
@@ -91,8 +91,8 @@ struct World : entt::registry
     [[nodiscard]] uint64_t GetFrameTick() const noexcept { return m_frameClock.Now(); }
     // The graph input stream's recorders and replayers (graph-input-stream.md), on the graphs' threads too.
     GraphStreams& GetGraphStreams() noexcept { return *m_pGraphStreams; }
-    // The host's answers to action claims (ClaimService writes; AnimationSystem and held blows read).
-    ActionClaims& GetActionClaims() noexcept { return *m_pActionClaims; }
+    // The host's answers to action holds (HoldService writes; AnimationSystem and held blows read).
+    ActionHolds& GetActionHolds() noexcept { return *m_pActionHolds; }
 
     [[nodiscard]] uint64_t GetTick() const noexcept;
     // This game hosts the session (HostService sets it as it starts and stops hosting).
@@ -130,7 +130,7 @@ private:
     FrameClock m_frameClock;
     CopyClock m_copyClock;
     std::unique_ptr<GraphStreams> m_pGraphStreams;
-    std::unique_ptr<ActionClaims> m_pActionClaims;
+    std::unique_ptr<ActionHolds> m_pActionHolds;
     RunnerService m_runner;
     TransportService m_transport;
 

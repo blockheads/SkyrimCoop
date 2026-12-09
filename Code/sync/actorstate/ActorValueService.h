@@ -52,7 +52,7 @@ private:
     void OnHealthChange(const HealthChangeEvent&) noexcept;
     void OnHealthChangeBroadcast(const NotifyHealthChangeBroadcast&) noexcept;
     void ApplyForwardedHit(const NotifyHealthChangeBroadcast& acMessage, const OwnedActor& acOwn) const noexcept;
-    // Blows of claimed kill moves on this game's actors: dropped once the pair plays here (its clip kills, 42838),
+    // Blows of held kill moves on this game's actors: dropped once the pair plays here (its clip kills, 42838),
     // applied as a plain hit if the pair ends first (never played here).
     void RunHeldBlows() noexcept;
     void OnDeathStateChange(const NotifyDeathStateChange&) noexcept;

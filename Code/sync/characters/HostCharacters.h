@@ -4,7 +4,7 @@
 #include <Structs/CharacterMessages.h>
 #include <Structs/ActorWhereabouts.h>
 #include <Structs/MagicMessages.h>
-#include <copy/HandOver/HostClaims.h>
+#include <copy/HandOver/HostHolds.h>
 #include <mounts/HostRides.h>
 #include <travel/HostArrivals.h>
 
@@ -74,9 +74,9 @@ struct HostCharacters
     void ForEachCharacter(const Visit& acVisit) noexcept;
     // Every character but aPlayer's own (aOwnSessionId), as it is now.
     void SendExistingCharacters(ConnectionId_t aPlayer, uint32_t aOwnSessionId) noexcept;
-    // Action claims (a ride, a kill move), which change their taken members' owner (SetOwner).
-    [[nodiscard]] HostClaims& Claims() noexcept { return m_claims; }
-    [[nodiscard]] const HostClaims& Claims() const noexcept { return m_claims; }
+    // Action holds (a ride, a kill move), which change their taken members' owner (SetOwner).
+    [[nodiscard]] HostHolds& Holds() noexcept { return m_holds; }
+    [[nodiscard]] const HostHolds& Holds() const noexcept { return m_holds; }
     [[nodiscard]] const HostRides& Rides() const noexcept { return m_rides; }
     // Where each player's game is (the party tether).
     [[nodiscard]] HostArrivals& Arrivals() noexcept { return m_arrivals; }
@@ -88,7 +88,7 @@ struct HostCharacters
     void SendHostActors(ConnectionId_t aPlayer) noexcept;
     // A spawn of the character as it is now: its record as its owner last declared it.
     [[nodiscard]] std::optional<NotifyCharacterSpawn> BuildSpawn(uint32_t aSessionId) const noexcept;
-    // HostClaims only: aTo's game owns the actor from now. False if it did already, or no such character.
+    // HostHolds only: aTo's game owns the actor from now. False if it did already, or no such character.
     bool SetOwner(uint32_t aSessionId, ConnectionId_t aTo) noexcept;
     // Its characters leave with it.
     void OnPlayerLeft(ConnectionId_t aPlayer) noexcept;
@@ -132,7 +132,7 @@ private:
     std::unordered_map<uint32_t, Character> m_characters;
     // Never reused in a session: a late message for a removed character finds nothing.
     uint32_t m_lastSessionId = 0;
-    HostClaims m_claims;
+    HostHolds m_holds;
     HostRides m_rides;
     HostArrivals m_arrivals;
     // Each player's character's id, from its join.

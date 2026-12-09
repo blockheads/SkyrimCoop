@@ -1,7 +1,7 @@
 #include <mounts/HostRides.h>
 
 #include <characters/HostCharacters.h>
-#include <copy/HandOver/HostClaims.h>
+#include <copy/HandOver/HostHolds.h>
 #include <core/HostNetwork.h>
 #include <core/HostPlayers.h>
 #include <core/HostRouter.h>
@@ -13,38 +13,38 @@
 
 #include <algorithm>
 
-HostRides::HostRides(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& acPlayers, HostCharacters& aCharacters, HostClaims& aClaims) noexcept
+HostRides::HostRides(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& acPlayers, HostCharacters& aCharacters, HostHolds& aHolds) noexcept
     : m_network(aNetwork)
     , m_players(acPlayers)
     , m_characters(aCharacters)
-    , m_claims(aClaims)
+    , m_holds(aHolds)
 {
     aRouter.On(*this, &HostRides::OnDismount);
     aRouter.On(*this, &HostRides::OnBoard);
     aRouter.On(*this, &HostRides::OnUnboard);
-    // A ride is a claim on its horse (its rider's game simulates it, its movement the rider's input); every game hears
-    // who rides it. A claim that ends with its rider still marked (its game could not take the horse) ends the ride.
-    m_claims.SetRule(Payloads::Claim::kRide, {
-        .Allows = [this](const Payloads::Claim& acClaim) {
-            const uint32_t cMountId = acClaim.Members[0].ActorId;
-            return acClaim.Members.size() == 1 && m_characters.SeatsOf(cMountId) &&
+    // A ride is a hold on its horse (its rider's game simulates it, its movement the rider's input); every game hears
+    // who rides it. A hold that ends with its rider still marked (its game could not take the horse) ends the ride.
+    m_holds.SetRule(Payloads::Hold::kRide, {
+        .Allows = [this](const Payloads::Hold& acHold) {
+            const uint32_t cMountId = acHold.Members[0].ActorId;
+            return acHold.Members.size() == 1 && m_characters.SeatsOf(cMountId) &&
                    !m_characters.PlayerRecordOf(cMountId, m_characters.OwnerOf(cMountId));
         },
-        .Granted = [this](const Payloads::Claim& acClaim, ConnectionId_t aTo, bool aOwnersChanged) {
-            const uint32_t cMountId = acClaim.Members[0].ActorId;
-            m_characters.SeatsOf(cMountId)->Rider = acClaim.ForId;
+        .Granted = [this](const Payloads::Hold& acHold, ConnectionId_t aTo, bool aOwnersChanged) {
+            const uint32_t cMountId = acHold.Members[0].ActorId;
+            m_characters.SeatsOf(cMountId)->Rider = acHold.ForId;
             NotifyMount notify;
-            notify.RiderId = acClaim.ForId;
+            notify.RiderId = acHold.ForId;
             notify.MountId = cMountId;
             if (!aOwnersChanged)
                 return m_players.SendToOthers(notify, aTo);
             spdlog::info("HostRides: {:x} rides {:x}, which is its game's now", aTo, cMountId);
             m_players.SendToAll(notify);
         },
-        .Ended = [this](const Payloads::Claim& acClaim) {
-            const uint32_t cMountId = acClaim.Members.empty() ? 0 : acClaim.Members[0].ActorId;
-            if (const RideSeats* cpSeats = m_characters.SeatsOf(cMountId); cpSeats && cpSeats->Rider == acClaim.ForId)
-                EndRide(cMountId, acClaim.ForId, false);
+        .Ended = [this](const Payloads::Hold& acHold) {
+            const uint32_t cMountId = acHold.Members.empty() ? 0 : acHold.Members[0].ActorId;
+            if (const RideSeats* cpSeats = m_characters.SeatsOf(cMountId); cpSeats && cpSeats->Rider == acHold.ForId)
+                EndRide(cMountId, acHold.ForId, false);
         },
     });
 }
@@ -57,7 +57,7 @@ void HostRides::OnDismount(const DismountRequest& acRequest, ConnectionId_t aSen
         spdlog::warn("HostRides: {:x} took {:x} off {:x}, which it cannot", aSender, acRequest.RiderId, acRequest.MountId);
         return;
     }
-    // A passenger drives on at once; else the rider's game's give-back (HostClaims) follows this.
+    // A passenger drives on at once; else the rider's game's give-back (HostHolds) follows this.
     if (HandOver(acRequest.MountId))
         SendUnboard(acRequest.RiderId, acRequest.MountId, aSender);
     else
@@ -118,8 +118,8 @@ bool HostRides::HandOver(uint32_t aMountId) noexcept
         const ConnectionId_t cOwner = m_characters.OwnerOf(cNext);
         if (!cOwner)
             continue;
-        // The ride's claim passes on: its rule sets the rider and tells every game.
-        if (!m_claims.PassOn(aMountId, cOwner, cNext))
+        // The ride's hold passes on: its rule sets the rider and tells every game.
+        if (!m_holds.PassOn(aMountId, cOwner, cNext))
             continue;
         spdlog::info("HostRides: {:x} drives {:x} now, its game's", cNext, aMountId);
         return true;
@@ -139,7 +139,7 @@ void HostRides::EndRide(uint32_t aMountId, uint32_t aRiderId, bool aRelease) noe
     notify.MountId = aMountId;
     m_players.SendToAll(notify);
     if (aRelease)
-        m_claims.Release(aMountId);
+        m_holds.Release(aMountId);
 }
 
 void HostRides::SendRides(ConnectionId_t aPlayer) const noexcept

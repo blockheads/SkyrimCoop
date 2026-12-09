@@ -640,7 +640,7 @@ TEST_CASE("The driver gets off: the passenger drives, the horse its game's", "[m
     ride.party.Until([&] { return ride.guest.PlayerSteers(ride.guestHorse); }, "the passenger steers it",
                      [&] { return std::format("slot {} reins {} synced {}", ride.guest.MountSlots.size(), ride.guest.Reins.size(),
                                               ride.guest.Synced(ride.guestHorse)); });
-    // Its game adopted the ride the host passed on (ClaimService::Adopt).
+    // Its game adopted the ride the host passed on (HoldService::Adopt).
     ride.party.As(ride.party.Guest(), [&] { CHECK(ride.party.Guest().ctx().at<MountService>().RiddenMount() == Utils::GetSessionIdByFormId(ride.guestHorse)); });
     // The new driver's copy rides its seat too: placed by its snapshots it shook on the saddle (the duo, 2026-11-17).
     const uint32_t cMovements = ride.host.Actors.at(ride.guestOnHost).Movements;
@@ -872,7 +872,7 @@ struct HorseParty
 };
 } // namespace
 
-SCENARIO("A horse whose copy's stream stops on the host's game is still taken back, and ridden again", "[mounts][claims]")
+SCENARIO("A horse whose copy's stream stops on the host's game is still taken back, and ridden again", "[mounts][holds]")
 {
     // HostTakeBacks waits for the copy to replay its holder's ops; a copy whose graph stops updating (still loaded)
     // never gets there. Before, the horse stayed on its way back for good and every later ride was refused.
@@ -889,7 +889,7 @@ SCENARIO("A horse whose copy's stream stops on the host's game is still taken ba
     ride.party.Until([&] { return Owns(ride.party.Guest(), ride.copy); }, "the guest rides it again", {}, nullptr, std::chrono::seconds(10));
 }
 
-SCENARIO("A ride on the host player's summoned horse is refused before the host gives it up", "[mounts][claims]")
+SCENARIO("A ride on the host player's summoned horse is refused before the host gives it up", "[mounts][holds]")
 {
     // No game takes a player's summon (CharacterService::TakeOwnership): the host's game could not take it back either.
     HorseParty ride;
@@ -905,7 +905,7 @@ SCENARIO("A ride on the host player's summoned horse is refused before the host 
 // cleared with its pair clip still on; forced off then (StopRidingQuick 38705), its exit was refused and it stayed
 // crouched. Forced off after it, 40352's exit action carried sit state 4 to the host's copy and its forced end (0)
 // none (mounts.md).
-SCENARIO("A guest whose ride the host refuses mid get-on gets on, then off, and stands on both games", "[mounts][claims]")
+SCENARIO("A guest whose ride the host refuses mid get-on gets on, then off, and stands on both games", "[mounts][holds]")
 {
     HorseParty ride;
     ride.guest.GetOnFrames = 30;
@@ -934,7 +934,7 @@ SCENARIO("A guest whose ride the host refuses mid get-on gets on, then off, and 
     CHECK(ride.guest.IsActorCopy(ride.copy));
 }
 
-SCENARIO("A refused get-on whose horse half is gone is ended by hand, then its player gets off", "[mounts][claims]")
+SCENARIO("A refused get-on whose horse half is gone is ended by hand, then its player gets off", "[mounts][holds]")
 {
     // The guest's horse copy on its stream drops its own graph's events: the get-on pair's end, and its PairEnd to our
     // player, never come (the duo: bIsSynced on, sit state 3, for good). Ended once 42881 clears the flag (mounts.md).
@@ -950,7 +950,7 @@ SCENARIO("A refused get-on whose horse half is gone is ended by hand, then its p
     CHECK_FALSE(ride.guest.LeftInGetOnPose.contains(FakeEngine::kPlayer));
 }
 
-SCENARIO("A guest whose ride the host refuses while it walks to the saddle gets on, then off", "[mounts][claims]")
+SCENARIO("A guest whose ride the host refuses while it walks to the saddle gets on, then off", "[mounts][holds]")
 {
     // The host's ride comes while the guest's player walks to its horse, not linked yet: the host's copy linked then is
     // linked over by our player's get-on, and the get-on never ends (mounts.md).
@@ -975,7 +975,7 @@ SCENARIO("A guest whose ride the host refuses while it walks to the saddle gets 
                      "the host's copy rides it on the guest's game");
 }
 
-SCENARIO("A guest's copy held off its stream through a refused ride stands with its owner", "[mounts][claims]")
+SCENARIO("A guest's copy held off its stream through a refused ride stands with its owner", "[mounts][holds]")
 {
     // The guest's get-on pairs with the host's own horse: the host's copy plays its own body (HoldUntilPoint). The stop's
     // IdleForceDefaultState leaves it at 4, which holds it (CopyOwnBody); the owner's 0 comes in no action (mounts.md).
@@ -1004,10 +1004,10 @@ SCENARIO("A guest's copy held off its stream through a refused ride stands with 
                      std::chrono::seconds(5));
 }
 
-SCENARIO("A ride its game could not take ends there too: its player gets off", "[mounts][claims]")
+SCENARIO("A ride its game could not take ends there too: its player gets off", "[mounts][holds]")
 {
-    // The guest's game alone refuses the horse (a summon to it): the claim comes straight back, the host ends the ride
-    // (HostClaims::OnEnded), and the guest's player, seated already, gets off.
+    // The guest's game alone refuses the horse (a summon to it): the hold comes straight back, the host ends the ride
+    // (HostHolds::OnEnded), and the guest's player, seated already, gets off.
     // Its get-on still running when the host's word comes: off once it is over, never in the get-on pose (mounts.md).
     HorseParty ride;
     ride.guest.GetOnFrames = 30;
@@ -1022,7 +1022,7 @@ SCENARIO("A ride its game could not take ends there too: its player gets off", "
     CHECK(ride.guest.IsActorCopy(ride.copy));
 }
 
-SCENARIO("The host's player rides its own summoned horse", "[mounts][claims]")
+SCENARIO("The host's player rides its own summoned horse", "[mounts][holds]")
 {
     // No game takes a player's summon, but this ride moves nothing: the horse is the host's game's already.
     HorseParty ride;
@@ -1032,15 +1032,15 @@ SCENARIO("The host's player rides its own summoned horse", "[mounts][claims]")
     });
     ride.party.Until([&] { return ride.guest.Mounts.size() == 1; }, "the guest's copy of the host's player rides");
     int frames = 0;
-    ride.party.Until([&] { return ++frames > 30; }, "the claim's round trip");
+    ride.party.Until([&] { return ++frames > 30; }, "the hold's round trip");
     CHECK(ride.host.IsPlayerMounted());
     CHECK(Owns(ride.party.Host(), ride.horse));
 }
 
 
-SCENARIO("A rider back on its horse before the horse went back is refused, then rides it again", "[mounts][claims][lease]")
+SCENARIO("A rider back on its horse before the horse went back is refused, then rides it again", "[mounts][holds][hold]")
 {
-    // Each ride's claim carries its get-on's tick, so the host answers the new one: refused while the horse is still
+    // Each ride's hold carries its get-on's tick, so the host answers the new one: refused while the horse is still
     // held or on its way back. Before, the host took it for the held ride and answered nothing.
     HorseParty ride;
     ride.GuestRides();
@@ -1058,9 +1058,9 @@ SCENARIO("A rider back on its horse before the horse went back is refused, then 
     ride.party.Until([&] { return Owns(ride.party.Guest(), ride.copy) && ride.host.IsActorCopy(ride.horse); }, "the guest rides it again");
 }
 
-SCENARIO("A ride let go before the host's answer gives its horse back once the grant comes", "[mounts][claims][lease]")
+SCENARIO("A ride let go before the host's answer gives its horse back once the grant comes", "[mounts][holds][hold]")
 {
-    // The dropped lease gives the horse back at its grant, its DismountRequest first. Before, the grant's NotifyMount
+    // The dropped hold gives the horse back at its grant, its DismountRequest first. Before, the grant's NotifyMount
     // looked like a handover here and queued a second give-back.
     HorseParty ride;
     ride.party.As(ride.party.Guest(), [&] {
@@ -1078,7 +1078,7 @@ SCENARIO("A ride let go before the host's answer gives its horse back once the g
     ride.party.Until([&] { return Owns(ride.party.Guest(), ride.copy) && ride.host.IsActorCopy(ride.horse); }, "the guest rides it again");
 }
 
-SCENARIO("A get-on the engine retries relinks the rider's copy on the other game each try", "[mounts][claims][lease]")
+SCENARIO("A get-on the engine retries relinks the rider's copy on the other game each try", "[mounts][holds][hold]")
 {
     // mounts.md, "A horse taken back mid-pair" (duo): a refused try leaves the rider at sit state 4 and its copy on the
     // other game, linked by the ride's NotifyMount, is taken off at 4 (FinishDismount); each retry is a 37905 again,

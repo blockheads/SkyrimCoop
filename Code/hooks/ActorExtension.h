@@ -30,8 +30,8 @@ struct ActorExtension
     AnimationActionState LatestWeapEquipAnimation;
     bool PairedWithCopy = false; // its last pair's partner is another game's (ReplayState::ContactKills)
     std::atomic<uint64_t> PoseHeldUntil{0}; // a copy at its clip's KillActor (ReplayState::PoseHeld); set in its graph job
-    std::atomic<bool> DiesByClip{false}; // a copy in a kill move this game holds the claim of (ReplayState::ClipKills)
-    std::atomic<bool> TakenForClaim{false}; // this game's for a claim (TakeOwnership): its fight stays its owners'
+    std::atomic<bool> DiesByClip{false}; // a copy in a kill move this game holds the hold of (ReplayState::ClipKills)
+    std::atomic<bool> TakenForHold{false}; // this game's for a hold (TakeOwnership): its fight stays its owners'
     uint32_t ClashPartner = 0; // a copy: the player whose pair yielded to its own
     uint64_t ClashUntil = 0;   // its clip's blow is dropped until then (ReplayState::CancelledBlow)
     uint8_t PairStops = 0;     // a copy: pairedStops left to send after a clash
@@ -53,9 +53,9 @@ struct ActorExtension
     const void* LinkedOwnGraphs = nullptr;
     const void* LinkedFurnitureGraphs = nullptr;
 
-    // The guest session this game claimed it in (GuestNpcs::Held), and its 3D refused while held (HookLoad3D), loaded
+    // The guest session this game held it in (GuestNpcs::Held), and its 3D refused while held (HookLoad3D), loaded
     // once it is not (Actor::ApplyHeld3D).
-    std::atomic<uint32_t> ClaimedIn{0};
+    std::atomic<uint32_t> TakenIn{0};
     std::atomic<bool> Refused3D{false};
 
     // A copy's owner's place, stepped to in its movement job (HookApplyMovement; set by SkyrimBridge).

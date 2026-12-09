@@ -35,7 +35,7 @@ One field: `std::atomic<uint32_t> onlineFlags{0}` (private, `ActorExtension.h:74
 Related ownership-like fields that hooks test beside the flag (not part of `IsCopy`):
 - `KillHeld` (atomic bool, `.h:33`): an owned actor taken for a claimed kill move, treated like a copy in 3 places
   (`Animation.cpp:140`, `:186`, `Combat/CopyCombatGroups.cpp:149`). Written `Actor.cpp:1275` (`Actor::HoldKill`).
-- `ClaimedIn` (atomic u32, `.h:59`): the guest session this game claimed the actor in; read only by
+- `TakenIn` (atomic u32, `.h:59`): the guest session this game claimed the actor in; read only by
   `Actor::IsHeldOnGuest` (`Actor.cpp:1132`). Written `Bridges/SkyrimBridge.cpp:38` (on `SetActorCopy(false)`).
 - `PairedWithCopy` (`.h:31`): a cached `IsCopy()` of the last pair partner, written `Animation.cpp:120`.
 
@@ -56,7 +56,7 @@ the extension is tail memory of every actor object. `Actor::GetExtension()` (`Ac
 | `Bridges/SkyrimBridge.cpp:56` `SkyrimBridge::SetActorPlayer` (port `IActorIdentity::SetActorPlayer`) | `SetPlayer(aPlayer)` | kPlayer only |
 | (implicit) `ActorExtension.cpp:60` `EnsureCurrent` | flags = 0 | hot reload re-makes the extension; default member init `{0}` for a new actor |
 
-`SetActorCopy` side effects (`SkyrimBridge.cpp:30-49`): on `false` stores `ClaimedIn = GuestNpcs::Session()`; updates
+`SetActorCopy` side effects (`SkyrimBridge.cpp:30-49`): on `false` stores `TakenIn = GuestNpcs::Session()`; updates
 `GuestScripts::SetGuest`; on a copy→owned change `EndReleasedCopyPackage()` and clears held owner's noise; always
 `ApplyHeld3D()`.
 
@@ -84,7 +84,7 @@ not yet announced, a guest's own NPC the host has not spawned yet, a non-synced 
 - `ActorHooks/Speech.cpp:34`: the log's third arm `"not ours"` is unreachable (`!IsCopy && !IsLocal`), and the
   `else if (IsCopy())` at `:39` is the same as `else`.
 - The only place that tells "local by default" from "really this game's" is the guest hold: `GuestNpcs::Held`
-  (`GuestNpcs.h:16-19`: session != 0, not this player, not a copy, `ClaimedIn != session`) through
+  (`GuestNpcs.h:16-19`: session != 0, not this player, not a copy, `TakenIn != session`) through
   `Actor::IsHeldOnGuest` (`Actor.cpp:1126-1133`). Used by `HookUpdateAI` (`ActorHooks/Movement.cpp:190`, 37347: held
   NPC runs no AI), `HookLoad3D` (`ReferenceHooks/Load.cpp:14`, 19727 via `RefuseHeld3D`), `Actor::FinishLoad3D`,
   `Actor::ApplyHeld3D`. So on a guest there is a third state in practice: **held** (IsLocal true, but not simulated).

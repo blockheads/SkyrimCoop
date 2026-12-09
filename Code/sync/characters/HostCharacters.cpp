@@ -21,8 +21,8 @@ HostCharacters::HostCharacters(HostRouter& aRouter, HostNetwork& aNetwork, const
     : m_network(aNetwork)
     , m_players(acPlayers)
     , m_game(acGame)
-    , m_claims(aRouter, acPlayers, *this, acGame)
-    , m_rides(aRouter, aNetwork, acPlayers, *this, m_claims)
+    , m_holds(aRouter, acPlayers, *this, acGame)
+    , m_rides(aRouter, aNetwork, acPlayers, *this, m_holds)
     , m_arrivals(aRouter, aNetwork, acPlayers, *this)
 {
     aRouter.On(*this, &HostCharacters::OnAnnounceCharacter);
@@ -175,7 +175,7 @@ void HostCharacters::OnPlayerLeft(ConnectionId_t aPlayer) noexcept
             owned.push_back(cSessionId);
     m_rides.PlayerLeft(aPlayer, cRider);
     // Anything else it still holds (a kill move's partner) is the host's again.
-    m_claims.OnPlayerLeft(aPlayer);
+    m_holds.OnPlayerLeft(aPlayer);
     for (const uint32_t cSessionId : owned)
         RemoveCharacter(cSessionId);
 }
@@ -217,7 +217,7 @@ void HostCharacters::SendPlayersMet(ConnectionId_t aPlayer) noexcept
             }
     spdlog::info("HostCharacters: {:x} reached the party it was brought to: {} players' characters each way", aPlayer,
                  count);
-    m_claims.SendClaims(aPlayer);
+    m_holds.SendHolds(aPlayer);
     m_rides.SendRides(aPlayer);
 }
 
@@ -294,7 +294,7 @@ std::optional<NotifyCharacterSpawn> HostCharacters::ReadSpawn(uint32_t aSessionI
         return spawn;
     }
     // A horse a guest rides, or one on its way back to the host's game: the host's copy of it.
-    if (!it->second.PlayerRecord && (it->second.Owner != m_players.Host() || m_claims.Returning(aSessionId)))
+    if (!it->second.PlayerRecord && (it->second.Owner != m_players.Host() || m_holds.Returning(aSessionId)))
     {
         auto spawn = m_game.CopySpawn ? m_game.CopySpawn(aSessionId) : std::nullopt;
         if (spawn && it->second.Effects)
@@ -317,10 +317,10 @@ void HostCharacters::SendExistingCharacters(ConnectionId_t aPlayer, uint32_t aOw
     size_t count = SendHostSpawns(aPlayer, aOwnSessionId);
     for (const auto& [cSessionId, cCharacter] : m_characters)
     {
-        // A claimed actor, or one given back the host's game has not taken yet: its own spawns lack them.
-        const bool cClaimed = m_claims.HolderOf(cSessionId) || m_claims.Returning(cSessionId);
-        if (cSessionId == aOwnSessionId || (cCharacter.Owner == cHost && !m_claims.Returning(cSessionId)) ||
-            !(cCharacter.PlayerRecord || cClaimed) || !m_arrivals.WithHost(cCharacter.Owner))
+        // A held actor, or one given back the host's game has not taken yet: its own spawns lack them.
+        const bool cHeld = m_holds.HolderOf(cSessionId) || m_holds.Returning(cSessionId);
+        if (cSessionId == aOwnSessionId || (cCharacter.Owner == cHost && !m_holds.Returning(cSessionId)) ||
+            !(cCharacter.PlayerRecord || cHeld) || !m_arrivals.WithHost(cCharacter.Owner))
             continue;
         if (const auto cSpawn = BuildSpawn(cSessionId))
         {
@@ -329,7 +329,7 @@ void HostCharacters::SendExistingCharacters(ConnectionId_t aPlayer, uint32_t aOw
         }
     }
     spdlog::info("HostCharacters: {} characters for the player who joined ({:x})", count, aPlayer);
-    m_claims.SendClaims(aPlayer);
+    m_holds.SendHolds(aPlayer);
     m_rides.SendRides(aPlayer);
 }
 
@@ -345,7 +345,7 @@ void HostCharacters::RemoveCharacter(uint32_t aSessionId, const ActorWhereabouts
     m_players.SendToOthers(notify, it->second.Owner, Net::kReliable);
 
     m_characters.erase(it);
-    m_claims.Forget(aSessionId);
+    m_holds.Forget(aSessionId);
     m_listeners.ActorRemoved(aSessionId);
     m_rides.Removed(aSessionId);
 }

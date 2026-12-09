@@ -32,27 +32,27 @@ sessions, or permanent ownership.
 1. **Follower trade.** The cleanest hold done by hand: an exclusive "who is using this NPC" map on the host
    (`HostFollowers::m_trading`, `HostFollowers.h:28`), a busy refusal (`HostFollowers.cpp:96-102`), a give-back message
    (`FollowerTradeClosedRequest`, `FollowerMessages.h:26`), and three ways to drop it (dead, gone, player left:
-   `HostFollowers.cpp:40-44`). The follower is a locked member (Take false): its owner stays the host, which `Lease`
+   `HostFollowers.cpp:40-44`). The follower is a locked member (Take false): its owner stays the host, which `Hold`
    already does. The one gap is who starts it. The ask comes from the host's own engine (the follower's "trade" topic
-   in the party conversation, `TakeFollowerOrders`, `HostFollowers.cpp:26-30`), not from a guest's `ClaimRequest`. So
-   `HostClaims` needs a public start for a rule (today `Grant` is private, `HostClaims.h:59`); the guest already has
-   `ClaimService::Adopt` for a grant it did not ask for (`ClaimService.h:135`). One flow, no take, low risk. One
+   in the party conversation, `TakeFollowerOrders`, `HostFollowers.cpp:26-30`), not from a guest's `HoldRequest`. So
+   `HostHolds` needs a public start for a rule (today `Grant` is private, `HostHolds.h:59`); the guest already has
+   `HoldService::Adopt` for a grant it did not ask for (`HoldService.h:135`). One flow, no take, low risk. One
    behaviour change: a follower in a trade is in a claim, so a kill move on it is refused (`kHeld`) meanwhile.
 2. **Passenger seat.** Four messages of its own (`BoardRequest`, `UnboardRequest`, `NotifyBoard`, `NotifyMountRefused`;
    `Opcodes.h:73-74,162-163`), a seat list on the host (`RideSeats::Passengers`, `HostRides.h:25`), an asked state on
    the guest (`m_boardingMount`, `MountService.h:99`), and its own refusal path (`MountService.cpp:275-287`). It is a
-   lock on the horse, but the horse is already in its driver's claim, and `HostClaims` allows one claim per actor
-   (`HostClaims.cpp:64`). `Lease` would need a shared lock (several claims locking one actor, one of them taking it) or
+   lock on the horse, but the horse is already in its driver's claim, and `HostHolds` allows one claim per actor
+   (`HostHolds.cpp:64`). `Hold` would need a shared lock (several claims locking one actor, one of them taking it) or
    a queue of waiting holders that `PassOn` serves (`HostRides::HandOver` is that queue by hand, `HostRides.cpp:108-128`).
-   Most deleted, but a change to `HostClaims`' core rule and the handover flows: medium risk.
-3. **Pairs other than kill moves.** Not a deletion: a gap closed with no change to `Lease`. `KillMoveService` borrows
+   Most deleted, but a change to `HostHolds`' core rule and the handover flows: medium risk.
+3. **Pairs other than kill moves.** Not a deletion: a gap closed with no change to `Hold`. `KillMoveService` borrows
    only for target events starting `pa_kill` (`ReplayState::EntersKillMove`, `ReplayState.h:51-54`;
    `KillMoveService.cpp:31`). Any other pair this game's player starts on a copy plays the copy's half here
    (`ActionRules.h:33`), which is never sent (`ActionRules.h:9`), while the copy's owner keeps simulating the actor. A
-   new claim kind with a rule, and `KillMoveService`'s `Move`/`Run` widened to it, would fit as `Lease` is. Not read:
+   new claim kind with a rule, and `KillMoveService`'s `Move`/`Run` widened to it, would fit as `Hold` is. Not read:
    which vanilla pairs reach a copy, and what a player sees when one does.
 
-After these, furniture (row 5) is the one real LEASE-REF case: it needs `Lease::Target` to name a reference.
+After these, furniture (row 5) is the one real LEASE-REF case: it needs `Hold::Target` to name a reference.
 
 ## Where the answer is "no", and why
 
@@ -67,10 +67,10 @@ After these, furniture (row 5) is the one real LEASE-REF case: it needs `Lease::
   acts on something the host's row then corrects; the host applies them in arrival order and nothing is handed back.
   Two at once: the first wins (pickups) or both apply (transfers, doors). See rows 7-11.
 - **Summons and reanimation.** The host's game makes the summon and keeps it (`HostMagic.cpp:28-34`); a claim refuses to
-  take a player's summon (`ClaimService.cpp:299-302`, `HostClaims.cpp:106-110`). Permanent.
-- **Held copies and a guest's own NPCs** (`HeldCopyComponent.h`, `ActorExtension::ClaimedIn`, `ActorExtension.h:55-58`).
+  take a player's summon (`HoldService.cpp:299-302`, `HostHolds.cpp:106-110`). Permanent.
+- **Held copies and a guest's own NPCs** (`HeldCopyComponent.h`, `ActorExtension::TakenIn`, `ActorExtension.h:55-58`).
   Named "held" and "claimed" but they are lifecycle: who owns a reference from its spawn, not an action.
-- **The claim's own state**: `ActionClaims` (`ActionClaims.h:10-21`), `HostTakeBacks` (`HostTakeBacks.h:16-18`),
+- **The claim's own state**: `ActionHolds` (`ActionHolds.h:10-21`), `HostTakeBacks` (`HostTakeBacks.h:16-18`),
   `ActorExtension::KillHeld` (`ActorExtension.h:33`), held blows (`ActorValueService.h:79`). Parts of the lease
   already, not more holds.
 - **Held crimes** (`CrimeService.h:34-41`). A guest's crime waits for witnesses to see its copy. Nothing is held.
@@ -78,8 +78,8 @@ After these, furniture (row 5) is the one real LEASE-REF case: it needs `Lease::
   is exclusive.
 - **Bodies.** A hold, but on purpose a different protocol (decision 9 in `ownership.md`): a body cannot wait a round
   trip. It already gates activation of a held object (`ReferenceHooks/World.cpp:103-106`).
-- **Movement, AI, graphs, actor values.** Who owns an actor from its spawn. Only `HostClaims` ever changes an owner
-  (`HostCharacters::SetOwner` callers: `HostClaims.cpp:95`, `:216`), so no feature hands actors over by hand.
+- **Movement, AI, graphs, actor values.** Who owns an actor from its spawn. Only `HostHolds` ever changes an owner
+  (`HostCharacters::SetOwner` callers: `HostHolds.cpp:95`, `:216`), so no feature hands actors over by hand.
 
 ## The rows
 
@@ -112,10 +112,10 @@ After these, furniture (row 5) is the one real LEASE-REF case: it needs `Lease::
 - Onto the lease: deletes `HostFollowers::m_trading`, `OnTradeClosed`, the busy check and the pruning;
   `FollowerTradeClosedRequest` (payload and opcode, `Opcodes.h:57`); `FollowerService::m_trading`, `m_until` and the
   message in `Release`. `NotifyFollowerTrade` could stay as the rule's `Granted` (open the menu).
-- `Lease` needs: a public start on `HostClaims` for a rule (a grant with no `ClaimRequest`; today `Grant` is private,
-  `HostClaims.h:59`); a refusal that tells only the picker, with its chat line (today `Refuse` sends to all and only for
-  a request, `HostClaims.cpp:76-84`); the follower's death to end its claim (`HostClaims::Forget` covers removal only,
-  `HostClaims.h:52-53`). `ClaimService::Adopt` takes the grant on the guest as it is.
+- `Hold` needs: a public start on `HostHolds` for a rule (a grant with no `HoldRequest`; today `Grant` is private,
+  `HostHolds.h:59`); a refusal that tells only the picker, with its chat line (today `Refuse` sends to all and only for
+  a request, `HostHolds.cpp:76-84`); the follower's death to end its claim (`HostHolds::Forget` covers removal only,
+  `HostHolds.h:52-53`). `HoldService::Adopt` takes the grant on the guest as it is.
 - Confidence: high on the code. Not read: `TakeFollowerOrders` on the engine side, and whether the host's own player's
   trade goes through `GrantTrade` too (`OwnerOf(cOrder.Character)` suggests it does, `HostFollowers.cpp:59`).
 
@@ -129,14 +129,14 @@ After these, furniture (row 5) is the one real LEASE-REF case: it needs `Lease::
     off if seated already (`MountService.cpp:275-287`).
   - The engine's quick get-on fails, or the player rides another horse meanwhile: it gives the seat back with
     `UnboardRequest` (`MountService.cpp:326-333`).
-  - The driver leaves or gets off: the first passenger drives, by `HostClaims::PassOn` (`HostRides.cpp:108-128`,
+  - The driver leaves or gets off: the first passenger drives, by `HostHolds::PassOn` (`HostRides.cpp:108-128`,
     `:167-191`).
   - The horse dies or unloads: not read.
 - Onto the lease: deletes `BoardRequest`, `UnboardRequest`, `NotifyBoard`, `NotifyMountRefused`,
   `RideSeats::Passengers`, `HostRides::OnBoard`/`OnUnboard`/`HandOver`'s list, `m_boardingMount`. `m_boardedMount` and
   the Ride record part stay (they seat the copies, `MountService.cpp:337`, `:350-383`).
-- `Lease` needs: more than one claim on one actor (a passenger's locks the horse its driver's claim takes; today one
-  claim per actor, `HostClaims.cpp:63-65`), or waiting holders that `PassOn` serves in order.
+- `Hold` needs: more than one claim on one actor (a passenger's locks the horse its driver's claim takes; today one
+  claim per actor, `HostHolds.cpp:63-65`), or waiting holders that `PassOn` serves in order.
 - Confidence: high on the code; medium on the cost (the handover flows are the risky part).
 
 ### 5. Furniture: chairs, beds, workbenches (LEASE-REF; NONE-TODAY)
@@ -148,8 +148,8 @@ After these, furniture (row 5) is the one real LEASE-REF case: it needs `Lease::
   unset on the other game (`docs/re/systems/furniture-graphs.md:24-27`, inferred there, not measured), so the other
   game sees the chair free (inferred). What a player sees: unknown; nothing in `docs/bugs.md`.
 - Onto a lease: nothing to delete. It would add the arbitration: sit at once, refused stand up.
-- `Lease` needs: a target that is a reference (`Lease::Target` holds an actor's session id, `Lease.h:16-21`), and
-  `HostClaims` keyed on references (`m_inClaim` is by actor id, `HostClaims.h:78`). Nothing to take: a lock only.
+- `Hold` needs: a target that is a reference (`Hold::Target` holds an actor's session id, `Hold.h:16-21`), and
+  `HostHolds` keyed on references (`m_inClaim` is by actor id, `HostHolds.h:78`). Nothing to take: a lock only.
 - Confidence: low. Not read: what the host's game does with a guest's furniture activation, and how the engine marks
   a seat in use.
 
@@ -199,7 +199,7 @@ After these, furniture (row 5) is the one real LEASE-REF case: it needs `Lease::
 ### 12. Summons (REQUEST)
 
 - A guest casts a summon. `GuestWorldState.cpp:239-256`, `HostMagic.cpp:28-34`. The host's game makes it and keeps it;
-  its commander is copied (`CharacterServiceSpawn.cpp:206-211`). Never taken (`ClaimService.cpp:299-302`).
+  its commander is copied (`CharacterServiceSpawn.cpp:206-211`). Never taken (`HoldService.cpp:299-302`).
 
 ### 13. The conversation (REQUEST, shared)
 
@@ -220,7 +220,7 @@ After these, furniture (row 5) is the one real LEASE-REF case: it needs `Lease::
 ### 17. The streams (PERMANENT)
 
 - Movement, AI state, graphs, actor values follow the owner (`HostMovement`, `AiStateService`, `GraphStream`,
-  `HostValues`). No other owner change exists: `SetOwner` is called only by `HostClaims` (`HostClaims.cpp:95`, `:216`).
+  `HostValues`). No other owner change exists: `SetOwner` is called only by `HostHolds` (`HostHolds.cpp:95`, `:216`).
 
 ### Features with nothing like a hold
 

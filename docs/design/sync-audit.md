@@ -38,7 +38,7 @@ About 97 notifications, sorted by name and handler (inferred, not each read): ab
 - **Showing a copy** is most of animation, movement and physics, and none of it is sending. `AnimationSystem::Update`
   (299 lines) sends nothing. The hard part of sync is the copy's side: the engine refuses, is not ready, or does
   something by itself, and the copy must still end where its owner is.
-- **Handing an actor over** (claims, `Lease`, `BodyAuthority`, take-backs) is a request whose answer changes who the
+- **Handing an actor over** (claims, `Hold`, `BodyAuthority`, take-backs) is a request whose answer changes who the
   owner is. It is the only place two games disagree for a while by design.
 - **Routing a script's call** (`scripts/`): where a native runs, and who gets its answer. An action with a reply.
 - **Host rules with no message of their own** (`combat/HostAggro`, `PartyThreat`, `travel/HostLeash`'s countdown).
@@ -299,7 +299,7 @@ void CopyAnimation::ReplayActions(Copy aCopy, Replay& r, Tick aTick) {
 ```
 
 and the pair decision, written twice today (lines 122-149 and 268-318), is one pure function returning what to do:
-`PairPlan Plan(Partner, KillMove, ClaimAnswer, PartnerState)` with `enum class Partner { Absent, OwnPlayer, OwnNpc,
+`PairPlan Plan(Partner, KillMove, HoldAnswer, PartnerState)` with `enum class Partner { Absent, OwnPlayer, OwnNpc,
 Copy }` in place of the bools `cPartner`, `cPartnerCopy`, `cPartnerPlayer`. `ReplayState.h` already holds these
 rules as pure functions over bools; the plan composes them once.
 
@@ -479,7 +479,7 @@ services). No longer chain.
 
 ```
 characters -> mounts(8) travel(5) animation(GraphStreams 4, GraphStreamService 1) movement actorstate magic
-mounts     -> characters(ClaimService 2, CopyRecords 4)            cycle: characters <-> mounts
+mounts     -> characters(HoldService 2, CopyRecords 4)            cycle: characters <-> mounts
 movement   -> mounts(2) animation(3) physics(1) characters         cycle: characters <-> movement
 animation  -> physics(BodyService 1)
 combat     -> characters(2) travel(1) core.session(2)
@@ -738,7 +738,7 @@ Parallel now, without conflicts with the engine work: 1, 2, and 3's core. Not pa
 3. **Are streams a fourth core, or three features?** Recommend leaving the three as they are for now and only
    sharing the buffer-and-playback-tick part (`CopyClock` plus one sample queue) if a fourth stream appears. They
    differ in what a sample is far more than state kinds do.
-4. **Should `characters/` keep ownership hand-over (`ClaimService`, `HostClaims`, `Lease`, `GuestCopies`)?**
+4. **Should `characters/` keep ownership hand-over (`HoldService`, `HostHolds`, `Hold`, `GuestCopies`)?**
    Recommend a folder of its own (`ownership/`): `characters` is 3,982 lines and the hand-over is the part with
    its own protocol.
 5. **`core/` split?** Recommend `core/` keeps the frame and ids; `net/` takes transport, router, players;
@@ -762,7 +762,7 @@ Parallel now, without conflicts with the engine work: 1, 2, and 3's core. Not pa
 - **Not read:** all of `dialogue/`, `death/`, `followers/`, `travel/`, `tools/`, `world/` beyond one header;
   `physics/` beyond the skims (its 3,700 lines are the largest unread risk: the claims about it are from structure
   and names); `scripts/` beyond `RouteOf`; `magic/` and `combat/` services; `ActorValueService.cpp` beyond its
-  function list and header; `ClaimService`, `HostCharacters`, `HostClaims`; `MountService.cpp`; every test file;
+  function list and header; `HoldService`, `HostCharacters`, `HostHolds`; `MountService.cpp`; every test file;
   the engine's bridges (how a port is implemented).
 - **Counted, not verified by reading:** the event poster map (a regex over constructions; a poster through a
   variable of another name would be missed), the message kinds in section 1, the dead port methods in section 8

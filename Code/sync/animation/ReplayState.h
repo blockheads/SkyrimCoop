@@ -146,19 +146,19 @@ constexpr bool PoseHeld(uint64_t aNow, uint64_t aHeldUntil, bool aDead) noexcept
     return !aDead && aNow < aHeldUntil;
 }
 
-// A copy never dies by itself (its scripted deferred kill) but in a kill move this game holds the host's claim of: the
+// A copy never dies by itself (its scripted deferred kill) but in a kill move this game holds the host's hold of: the
 // kill its clip queued (42838, 38614), counted under the hold (MiddleHigh +0x2F8 above 1), goes through.
-constexpr bool ClipKills(bool aClaimHeld, uint32_t aDeferredKills) noexcept
+constexpr bool ClipKills(bool aHoldHeld, uint32_t aDeferredKills) noexcept
 {
-    return aClaimHeld && aDeferredKills > 1;
+    return aHoldHeld && aDeferredKills > 1;
 }
-// A kill move on an actor of another game is claimed through the host (HostClaims; one-simulator.md piece 4b): what a
-// game knows of the claim of the pair a copy replays.
-enum class ClaimAnswer : uint8_t
+// A kill move on an actor of another game is held through the host (HostHolds; one-simulator.md piece 4b): what a
+// game knows of the hold of the pair a copy replays.
+enum class HoldAnswer : uint8_t
 {
     kNotNeeded, // no kill move: a mount's pair, a pair's other half
     kUnknown,   // the host's answer is still on its way
-    kClaimed,
+    kHeld,
     kRefused,
 };
 
@@ -166,21 +166,21 @@ enum class PairOutcome : uint8_t
 {
     kPlay,  // the partner here is free
     kSkip,  // refused by the host, or the partner is in a pair already (this pair's other half came back)
-    kYield, // the host gave the replayed pair the claim over this game's own: it ends its own pair, then plays that one
+    kYield, // the host gave the replayed pair the hold over this game's own: it ends its own pair, then plays that one
     kWait,  // the host has not answered yet: the action stays first
 };
 
 // A replayed pair whose partner is this game's own actor (its player, or the host's NPC). The engine takes a pair on two actors already paired as the
-// same pair and ends both clips at once (32803), so two crossed kill moves need one answer: the host's first claim.
-constexpr PairOutcome SettlePairedReplay(bool aPartnerInKillMove, ClaimAnswer aClaim) noexcept
+// same pair and ends both clips at once (32803), so two crossed kill moves need one answer: the host's first hold.
+constexpr PairOutcome SettlePairedReplay(bool aPartnerInKillMove, HoldAnswer aHold) noexcept
 {
-    if (aClaim == ClaimAnswer::kRefused)
+    if (aHold == HoldAnswer::kRefused)
         return PairOutcome::kSkip;
-    if (aClaim == ClaimAnswer::kUnknown)
+    if (aHold == HoldAnswer::kUnknown)
         return PairOutcome::kWait;
     if (!aPartnerInKillMove)
         return PairOutcome::kPlay;
-    return aClaim == ClaimAnswer::kClaimed ? PairOutcome::kYield : PairOutcome::kSkip;
+    return aHold == HoldAnswer::kHeld ? PairOutcome::kYield : PairOutcome::kSkip;
 }
 
 // A copy's own action is refused (its owner's game plays it) but for: one we force, its half of the local player's

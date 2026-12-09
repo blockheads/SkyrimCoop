@@ -1,10 +1,10 @@
-// Kill moves as action claims (docs/re/systems/kill-moves.md): the host's first claim holds and locks both actors;
+// Kill moves as action holds (docs/re/systems/kill-moves.md): the host's first hold holds and locks both actors;
 // nothing changes hands. The victim's own game plays its half and kills it at its clip's blow, an NPC as a player.
 #include <animation/GraphStream.h>
 #include "Fixtures.h"
 
 #include <core/FormIdComponent.h>
-#include <copy/HandOver/ClaimService.h>
+#include <copy/HandOver/HoldService.h>
 #include <characters/HeldCopyComponent.h>
 #include <core/SessionIds.h>
 
@@ -70,11 +70,11 @@ struct GuardPair
 } // namespace
 
 SCENARIO("A guest's kill move on a host NPC plays on the host's game with its own NPC, which dies there at its blow, for the guest's player",
-         "[combat][kill-move][pair-claim]")
+         "[combat][kill-move][pair-hold]")
 {
     // Skyrim (kill-moves.md, "The path"): KillActorHandler (42838) queues the kill with the pair's partner as killer
     // (37316 records it at +0x108); KillImpl (37896) runs it a frame on, on the victim's own game. A copy holds a
-    // deferred kill, so its clip's kill only counts (38617): the game holding the host's claim runs that kill itself
+    // deferred kill, so its clip's kill only counts (38617): the game holding the host's hold runs that kill itself
     // (duo, 2026-12-09: held for its owner's death, the guest's victim stood frozen 0.36 s at the blow).
     GuardPair pair(2);
     FakeEngine& other = Party::Engine(pair.party.Guest(1));
@@ -85,14 +85,14 @@ SCENARIO("A guest's kill move on a host NPC plays on the host's game with its ow
     pair.Paired();
     CHECK(pair.host.CollapsedPairs + pair.guest.CollapsedPairs == 0);
 
-    // The guest's clip's blow: it holds the claim, so its copy of the guard dies there, a frame on, for nobody here
+    // The guest's clip's blow: it holds the hold, so its copy of the guard dies there, a frame on, for nobody here
     // (the guest's kill is credited by the host's death).
     pair.party.As(pair.party.Guest(), [&] { pair.guest.ClipKillActor(pair.copy); });
     pair.party.Frame();
     CHECK(pair.guest.IsActorDead(pair.copy));
     CHECK_FALSE(pair.guest.PoseHeld(pair.copy));
     CHECK(pair.guest.Actors.at(pair.copy).KilledBy == 0);
-    // No claim of the second guest's: its copy holds its pose at its blow for its owner's death.
+    // No hold of the second guest's: its copy holds its pose at its blow for its owner's death.
     pair.party.As(pair.party.Guest(1), [&] { other.ClipKillActor(cOtherCopy); });
     pair.party.Frame();
     CHECK_FALSE(other.IsActorDead(cOtherCopy));
@@ -109,7 +109,7 @@ SCENARIO("A guest's kill move on a host NPC plays on the host's game with its ow
     CHECK(pair.guest.Actors.at(pair.copy).Copy);
 }
 
-SCENARIO("A guest's victim dead by its clip is revived when the host's NPC lived", "[combat][kill-move][pair-claim]")
+SCENARIO("A guest's victim dead by its clip is revived when the host's NPC lived", "[combat][kill-move][pair-hold]")
 {
     // The host's pair can fail where the guest's played (its mark blocked there): the host's NPC is the one that counts.
     GuardPair pair;
@@ -126,7 +126,7 @@ SCENARIO("A guest's victim dead by its clip is revived when the host's NPC lived
     CHECK_FALSE(pair.guest.Actors.at(pair.copy).DiesByClip);
 }
 
-SCENARIO("A guest's kill move's victim falls as the guest's physics drops it, on the host's game too", "[combat][kill-move][pair-claim][physics]")
+SCENARIO("A guest's kill move's victim falls as the guest's physics drops it, on the host's game too", "[combat][kill-move][pair-hold][physics]")
 {
     // Skyrim (duo, 2026-12-09, 4 of 18 kill moves): the guest's copy fell at its blow, the host's guard up to 0.9 s
     // later; the host's frames then put the guest's whole ragdoll back on the host's (jumps of 25 to 88 units).
@@ -185,7 +185,7 @@ SCENARIO("A guest's kill move's victim falls as the guest's physics drops it, on
     CHECK(glm::distance(cCopyBone(0).Flight.Body.Position, starts[0] + cFall) < 5.f);
 }
 
-SCENARIO("The host's NPC plays a guest's kill move though the guest's copy is still on an earlier step", "[combat][kill-move][pair-claim]")
+SCENARIO("The host's NPC plays a guest's kill move though the guest's copy is still on an earlier step", "[combat][kill-move][pair-hold]")
 {
     // Skyrim (duo, kill-moves-by-weapon, 2026-12-05): the attacker's copy was still loading an earlier swing's clip as
     // the pair's action arrived; the pair must still play once it gets there.
@@ -200,7 +200,7 @@ SCENARIO("The host's NPC plays a guest's kill move though the guest's copy is st
     pair.Paired();
 }
 
-SCENARIO("A kill move whose clip ends in the update of its blow drops its victim there, its copies after", "[combat][kill-move][pair-claim]")
+SCENARIO("A kill move whose clip ends in the update of its blow drops its victim there, its copies after", "[combat][kill-move][pair-hold]")
 {
     // Skyrim (duo, pa_KillMoveI on a bandit, 2026-11-22): the victim's clip sent PairEnd, KillMoveEnd and KillActor in one
     // update. Its kill is a task (QueueKill 37316), run a frame on (37896), on its own game.
@@ -220,7 +220,7 @@ SCENARIO("A kill move whose clip ends in the update of its blow drops its victim
     CHECK(pair.party.Host().GetTick() - cBlow < ReplayState::cPoseHoldMs / 3);
 }
 
-SCENARIO("Each kill move drops its victim at its clip's blow on every game, whoever swings", "[combat][kill-move][pair-claim][kill-move-table]")
+SCENARIO("Each kill move drops its victim at its clip's blow on every game, whoever swings", "[combat][kill-move][pair-hold][kill-move-table]")
 {
     // Skyrim (duo, kill_move_on on a bandit and a wolf, 2026-11-22; kill-moves.md, "By weapon"): the pairs each
     // weapon picked. A person's victim clip sends PairEnd, KillMoveEnd and KillActor in one update; a wolf's sends
@@ -265,7 +265,7 @@ SCENARIO("Each kill move drops its victim at its clip's blow on every game, whoe
     {
         pair.party.As(pair.party.Host(), [&] { REQUIRE(pair.host.PerformAnimation(FakeEngine::kPlayer, swing(pair.guard))); });
         pair.party.Until([&] { return pair.guest.Actors.at(pair.copy).InKillMove; }, "the guest's copy of the guard is in the kill move");
-        CHECK_FALSE(pair.host.Actors.at(pair.guard).Copy); // both the host's: no claim
+        CHECK_FALSE(pair.host.Actors.at(pair.guard).Copy); // both the host's: no hold
         at = pair.party.Host().GetTick();
         pair.party.As(pair.party.Host(), [&] { blow(pair.host, pair.guard); });
     }
@@ -296,7 +296,7 @@ SCENARIO("Each kill move drops its victim at its clip's blow on every game, whoe
         }
 }
 
-SCENARIO("A host NPC whose pair with a guest did not kill it can still die", "[combat][kill-move][pair-claim]")
+SCENARIO("A host NPC whose pair with a guest did not kill it can still die", "[combat][kill-move][pair-hold]")
 {
     GuardPair pair;
     pair.GuestSwings();
@@ -309,7 +309,7 @@ SCENARIO("A host NPC whose pair with a guest did not kill it can still die", "[c
     CHECK(pair.host.IsActorDead(pair.guard));
 }
 
-SCENARIO("A pair half whose graph stops never reaches its clip's end, until it steps again", "[combat][kill-move][pair-claim]")
+SCENARIO("A pair half whose graph stops never reaches its clip's end, until it steps again", "[combat][kill-move][pair-hold]")
 {
     // kill-moves.md, "A partner whose graph stops": 41466 gates its graph, and its end event (42871 -> 38614) never came.
     GuardPair pair;
@@ -322,7 +322,7 @@ SCENARIO("A pair half whose graph stops never reaches its clip's end, until it s
     pair.party.Until([&] { return !pair.host.Actors.at(pair.guard).InKillMove; }, "stepping again, its clip ends");
 }
 
-SCENARIO("Two guests' kill moves on one NPC: the host's first claim plays, the other ends with no blow", "[combat][kill-move][pair-claim]")
+SCENARIO("Two guests' kill moves on one NPC: the host's first hold plays, the other ends with no blow", "[combat][kill-move][pair-hold]")
 {
     GuardPair pair(2);
     FakeEngine& other = Party::Engine(pair.party.Guest(1));
@@ -345,7 +345,7 @@ SCENARIO("Two guests' kill moves on one NPC: the host's first claim plays, the o
     CHECK(pair.guest.Actors.at(FakeEngine::kPlayer).InKillMove); // the first pair plays on
 }
 
-SCENARIO("A refused kill move is not entered on the victim's game", "[combat][kill-move][pair-claim]")
+SCENARIO("A refused kill move is not entered on the victim's game", "[combat][kill-move][pair-hold]")
 {
     // Two copies on their streams enter a pair at its action (39004's EnterKillMove on each, AnimationSystem): a
     // refused one would leave the watching game's NPC in a kill move with the loser as its killer.
@@ -377,7 +377,7 @@ SCENARIO("A refused kill move is not entered on the victim's game", "[combat][ki
 }
 
 SCENARIO("A guest's kill move on a host NPC with its AI off is refused: the guest ends its pair and swings plainly",
-         "[combat][kill-move][pair-claim]")
+         "[combat][kill-move][pair-hold]")
 {
     // Skyrim (duo, frozen-wolf-kill-move, 2026-11-18): a wolf whose graph does not run (kProcessMe clear) never ends a
     // pair; held in the kill move, it refused every later hit. The engine's own fallback for a refused pair is the
@@ -399,7 +399,7 @@ SCENARIO("A guest's kill move on a host NPC with its AI off is refused: the gues
     CHECK(pair.host.Actors.at(pair.guard).KilledBy == PlayerCopy(pair.host));
 }
 
-SCENARIO("A guest leaving mid kill move leaves the host's NPC alive and out of the pair", "[combat][kill-move][pair-claim]")
+SCENARIO("A guest leaving mid kill move leaves the host's NPC alive and out of the pair", "[combat][kill-move][pair-hold]")
 {
     GuardPair pair;
     pair.GuestSwings();
@@ -411,7 +411,7 @@ SCENARIO("A guest leaving mid kill move leaves the host's NPC alive and out of t
     CHECK(pair.host.IsActorDead(pair.guard));
 }
 
-SCENARIO("A guest's kill move whose clip kills at its end, with no KillActor, still kills the host's NPC", "[combat][kill-move][pair-claim]")
+SCENARIO("A guest's kill move whose clip kills at its end, with no KillActor, still kills the host's NPC", "[combat][kill-move][pair-hold]")
 {
     // Skyrim (38614, read by the PR #85 review): KillMoveEnd QueueKills the victim by its recorded killer (+0x108), with
     // no KillActor event (42838). On its own game, the host's, that kill runs a frame on.
@@ -427,41 +427,41 @@ SCENARIO("A guest's kill move whose clip kills at its end, with no KillActor, st
     pair.party.Until([&] { return pair.guest.IsActorDead(pair.copy); }, "the guest's guard dies with its owner's");
 }
 
-SCENARIO("A lease gives back only what its own claim holds, and a repeat of a running one is no second lease", "[combat][kill-move][pair-claim][lease]")
+SCENARIO("A hold gives back only what its own hold holds, and a repeat of a running one is no second hold", "[combat][kill-move][pair-hold][hold]")
 {
     // Review of PR 229: a second borrow of the same pair got no answer from the host and stayed pending, and letting a
-    // lease go released whatever claim its actors were in by then.
+    // hold go released whatever hold its actors were in by then.
     GuardPair pair;
     World& guest = pair.party.Guest();
-    auto& claims = guest.ctx().at<ClaimService>();
+    auto& holds = guest.ctx().at<HoldService>();
     uint32_t guardId = 0;
-    Lease first, second;
+    Hold first, second;
     pair.party.As(guest, [&] {
         guardId = *Utils::GetSessionIdByFormId(pair.copy);
         const auto cPlayer = Side(pair.guest).Own(FakeEngine::kPlayer);
         REQUIRE(cPlayer);
-        first = claims.Borrow(Payloads::Claim::kKillMove, *cPlayer, 1, {{guardId, true}});
-        second = claims.Borrow(Payloads::Claim::kKillMove, *cPlayer, 2, {{guardId, true}});
+        first = holds.Borrow(Payloads::Hold::kKillMove, *cPlayer, 1, {{guardId, true}});
+        second = holds.Borrow(Payloads::Hold::kKillMove, *cPlayer, 2, {{guardId, true}});
     });
-    CHECK(first.GetState() == Lease::State::kPending);
-    CHECK(second.GetState() == Lease::State::kEnded);
-    pair.party.Until([&] { return first.GetState() == Lease::State::kHeld; }, "the host grants the first");
+    CHECK(first.GetState() == Hold::State::kPending);
+    CHECK(second.GetState() == Hold::State::kEnded);
+    pair.party.Until([&] { return first.GetState() == Hold::State::kHeld; }, "the host grants the first");
     CHECK(first.Taken());
     CHECK(!pair.guest.Actors.at(pair.guard).Copy); // the guard is the guest's own
 
     // Let go: the guard is the host's again, and the same pair can be borrowed anew.
     pair.party.As(guest, [&] { first = {}; });
     pair.party.Until([&] { return pair.guest.Actors.at(pair.copy).Copy && !pair.host.Actors.at(pair.guard).Copy; }, "the guard is back with the host");
-    pair.party.As(guest, [&] { second = claims.Borrow(Payloads::Claim::kKillMove, *Side(pair.guest).Own(FakeEngine::kPlayer), 3, {{guardId, true}}); });
-    pair.party.Until([&] { return second.GetState() == Lease::State::kHeld; }, "a new lease on the same pair is granted");
+    pair.party.As(guest, [&] { second = holds.Borrow(Payloads::Hold::kKillMove, *Side(pair.guest).Own(FakeEngine::kPlayer), 3, {{guardId, true}}); });
+    pair.party.Until([&] { return second.GetState() == Hold::State::kHeld; }, "a new hold on the same pair is granted");
 
     // The guest leaves: what outlives the session reads ended, with nothing taken.
     pair.party.Leave(guest);
-    CHECK(second.GetState() == Lease::State::kEnded);
+    CHECK(second.GetState() == Hold::State::kEnded);
     CHECK_FALSE(second.Taken());
 }
 
-SCENARIO("The bridge proves an actor's side from the engine's flag: owned, a copy, a held copy, none", "[combat][pair-claim][ownership]")
+SCENARIO("The bridge proves an actor's side from the engine's flag: owned, a copy, a held copy, none", "[combat][pair-hold][ownership]")
 {
     GuardPair pair;
     // Owned with or without a session, a copy only of an actor that is here.
@@ -473,118 +473,118 @@ SCENARIO("The bridge proves an actor's side from the engine's flag: owned, a cop
     CHECK_FALSE(Side(pair.guest).Own(0xDEAD));
     CHECK_FALSE(Side(pair.guest).Copy(0xDEAD));
 
-    // Owned before it has a session id, with nothing to claim for.
+    // Owned before it has a session id, with nothing to hold for.
     pair.party.As(pair.party.Guest(), [&] {
         const uint32_t cNew = pair.guest.LoadNpc(kGuard, kSmoke, {60.f, 40.f, 0.f});
         REQUIRE_FALSE(Utils::GetSessionIdByFormId(cNew));
         const auto cOwned = Side(pair.guest).Own(cNew);
         REQUIRE(cOwned);
         const uint32_t cGuardId = *Utils::GetSessionIdByFormId(pair.copy);
-        CHECK(pair.party.Guest().ctx().at<ClaimService>().Borrow(Payloads::Claim::kKillMove, *cOwned, 1, {{cGuardId, true}}).GetState() ==
-              Lease::State::kEnded);
+        CHECK(pair.party.Guest().ctx().at<HoldService>().Borrow(Payloads::Hold::kKillMove, *cOwned, 1, {{cGuardId, true}}).GetState() ==
+              Hold::State::kEnded);
     });
 
-    // Taken by a lease, the sides swap in both games.
-    Lease lease;
+    // Taken by a hold, the sides swap in both games.
+    Hold hold;
     pair.party.As(pair.party.Guest(), [&] {
-        lease = pair.party.Guest().ctx().at<ClaimService>().Borrow(Payloads::Claim::kKillMove, *Side(pair.guest).Own(FakeEngine::kPlayer), 1,
+        hold = pair.party.Guest().ctx().at<HoldService>().Borrow(Payloads::Hold::kKillMove, *Side(pair.guest).Own(FakeEngine::kPlayer), 1,
                                                                    {{*Utils::GetSessionIdByFormId(pair.copy), true}});
     });
-    pair.party.Until([&] { return lease.Taken() && pair.host.Actors.at(pair.guard).Copy; }, "the guard is the guest's game's while the lease holds");
+    pair.party.Until([&] { return hold.Taken() && pair.host.Actors.at(pair.guard).Copy; }, "the guard is the guest's game's while the hold holds");
     CHECK(Side(pair.guest).Own(pair.copy));
     CHECK(Side(pair.host).Copy(pair.guard));
     CHECK(Side(pair.host).Copy(pair.guard)->FormId() == pair.guard);
 }
 
-SCENARIO("A lease claims exactly the actors it names: its own actor stays free for another", "[pair-claim][lease]")
+SCENARIO("A hold holds exactly the actors it names: its own actor stays free for another", "[pair-hold][hold]")
 {
-    // A kill move locks its attacker by naming it (KillMoveService); a lease itself adds nothing.
+    // A kill move locks its attacker by naming it (KillMoveService); a hold itself adds nothing.
     GuardPair pair;
     World& guest = pair.party.Guest();
-    auto& claims = guest.ctx().at<ClaimService>();
+    auto& holds = guest.ctx().at<HoldService>();
     uint32_t other = 0;
     pair.party.As(pair.party.Host(), [&] { other = pair.host.LoadNpc(kGuard, kSmoke, {60.f, 40.f, 0.f}); });
     pair.party.Until([&] { return pair.guest.CopiesOf(kGuard).size() == 2; }, "the guest has both guards");
-    Lease first, second;
+    Hold first, second;
     pair.party.As(guest, [&] {
         const auto cPlayer = Side(pair.guest).Own(FakeEngine::kPlayer);
         REQUIRE(cPlayer);
         for (const uint32_t cCopy : pair.guest.CopiesOf(kGuard))
         {
             const uint32_t cId = *Utils::GetSessionIdByFormId(cCopy);
-            (first.GetState() == Lease::State::kEnded ? first : second) = claims.Borrow(Payloads::Claim::kKillMove, *cPlayer, cCopy, {{cId, true}});
+            (first.GetState() == Hold::State::kEnded ? first : second) = holds.Borrow(Payloads::Hold::kKillMove, *cPlayer, cCopy, {{cId, true}});
         }
     });
-    pair.party.Until([&] { return first.GetState() == Lease::State::kHeld && second.GetState() == Lease::State::kHeld; }, "both are granted");
+    pair.party.Until([&] { return first.GetState() == Hold::State::kHeld && second.GetState() == Hold::State::kHeld; }, "both are granted");
     CHECK(first.Taken());
     CHECK(second.Taken());
     pair.party.Until([&] { return pair.host.Actors.at(pair.guard).Copy && pair.host.Actors.at(other).Copy; }, "both guards are the guest's");
 }
 
-SCENARIO("A lease asked again while its last is still going back is answered", "[pair-claim][lease]")
+SCENARIO("A hold asked again while its last is still going back is answered", "[pair-hold][hold]")
 {
-    // A claim's tick tells two asks of one actor apart: the host answers the new one (its member still held or on its
+    // A hold's tick tells two asks of one actor apart: the host answers the new one (its member still held or on its
     // way back: refused), where it once took it for the old one and answered nothing.
     GuardPair pair;
     World& guest = pair.party.Guest();
-    auto& claims = guest.ctx().at<ClaimService>();
+    auto& holds = guest.ctx().at<HoldService>();
     uint32_t guardId = 0;
-    Lease first, second;
+    Hold first, second;
     pair.party.As(guest, [&] {
         guardId = *Utils::GetSessionIdByFormId(pair.copy);
-        first = claims.Borrow(Payloads::Claim::kKillMove, *Side(pair.guest).Own(FakeEngine::kPlayer), 1, {{guardId, true}});
+        first = holds.Borrow(Payloads::Hold::kKillMove, *Side(pair.guest).Own(FakeEngine::kPlayer), 1, {{guardId, true}});
     });
-    pair.party.Until([&] { return first.GetState() == Lease::State::kHeld; }, "the host grants the first");
+    pair.party.Until([&] { return first.GetState() == Hold::State::kHeld; }, "the host grants the first");
     pair.party.As(guest, [&] {
         first = {};
-        second = claims.Borrow(Payloads::Claim::kKillMove, *Side(pair.guest).Own(FakeEngine::kPlayer), 2, {{guardId, true}});
+        second = holds.Borrow(Payloads::Hold::kKillMove, *Side(pair.guest).Own(FakeEngine::kPlayer), 2, {{guardId, true}});
     });
-    pair.party.Until([&] { return second.GetState() != Lease::State::kPending; }, "the host answers the second");
-    CHECK(second.GetState() == Lease::State::kRefused);
-    CHECK(second.Refusal() == Payloads::Claim::kHeld);
+    pair.party.Until([&] { return second.GetState() != Hold::State::kPending; }, "the host answers the second");
+    CHECK(second.GetState() == Hold::State::kRefused);
+    CHECK(second.Refusal() == Payloads::Hold::kHeld);
     pair.party.Until([&] { return !pair.host.Actors.at(pair.guard).Copy; }, "the first's guard is back with the host");
 }
 
-SCENARIO("A lease given back with its feature's message sends it first, after the next update", "[pair-claim][lease]")
+SCENARIO("A hold given back with its feature's message sends it first, after the next update", "[pair-hold][hold]")
 {
     GuardPair pair;
     World& guest = pair.party.Guest();
-    Lease lease;
+    Hold hold;
     pair.party.As(guest, [&] {
         const uint32_t cGuardId = *Utils::GetSessionIdByFormId(pair.copy);
-        lease = guest.ctx().at<ClaimService>().Borrow(Payloads::Claim::kKillMove, *Side(pair.guest).Own(FakeEngine::kPlayer), 1, {{cGuardId, true}});
+        hold = guest.ctx().at<HoldService>().Borrow(Payloads::Hold::kKillMove, *Side(pair.guest).Own(FakeEngine::kPlayer), 1, {{cGuardId, true}});
     });
-    pair.party.Until([&] { return lease.GetState() == Lease::State::kHeld; }, "the host grants it");
-    pair.party.Until([&] { return lease.Taken() && pair.host.Actors.at(pair.guard).Copy; }, "the guard is the guest's game's, a copy on the host");
+    pair.party.Until([&] { return hold.GetState() == Hold::State::kHeld; }, "the host grants it");
+    pair.party.Until([&] { return hold.Taken() && pair.host.Actors.at(pair.guard).Copy; }, "the guard is the guest's game's, a copy on the host");
     int sent = 0;
     bool backBefore = true;
     pair.party.As(guest, [&] {
-        std::move(lease).Return([&] {
+        std::move(hold).Return([&] {
             ++sent;
             backBefore = !pair.host.Actors.at(pair.guard).Copy;
         });
     });
     CHECK(sent == 0); // its graph's next update first
-    CHECK(lease.GetState() == Lease::State::kEnded);
+    CHECK(hold.GetState() == Hold::State::kEnded);
     pair.party.Until([&] { return !pair.host.Actors.at(pair.guard).Copy; }, "the guard is back with the host");
     CHECK(sent == 1);
     CHECK_FALSE(backBefore);
 }
 
-SCENARIO("A lease the host ended itself is let go with nothing sent", "[pair-claim][lease]")
+SCENARIO("A hold the host ended itself is let go with nothing sent", "[pair-hold][hold]")
 {
     // A ride the host ends (its rider gone: NotifyDismount, then its own release) is not given back by its holder.
     GuardPair pair;
     World& guest = pair.party.Guest();
-    Lease lease;
+    Hold hold;
     pair.party.As(guest, [&] {
         const uint32_t cGuardId = *Utils::GetSessionIdByFormId(pair.copy);
-        lease = guest.ctx().at<ClaimService>().Borrow(Payloads::Claim::kKillMove, *Side(pair.guest).Own(FakeEngine::kPlayer), 1, {{cGuardId, true}});
+        hold = guest.ctx().at<HoldService>().Borrow(Payloads::Hold::kKillMove, *Side(pair.guest).Own(FakeEngine::kPlayer), 1, {{cGuardId, true}});
     });
-    pair.party.Until([&] { return lease.GetState() == Lease::State::kHeld; }, "the host grants it");
-    pair.party.Until([&] { return lease.Taken() && pair.host.Actors.at(pair.guard).Copy; }, "the guard is the guest's game's, a copy on the host");
-    pair.party.As(guest, [&] { std::move(lease).Forget(); });
-    CHECK(lease.GetState() == Lease::State::kEnded);
+    pair.party.Until([&] { return hold.GetState() == Hold::State::kHeld; }, "the host grants it");
+    pair.party.Until([&] { return hold.Taken() && pair.host.Actors.at(pair.guard).Copy; }, "the guard is the guest's game's, a copy on the host");
+    pair.party.As(guest, [&] { std::move(hold).Forget(); });
+    CHECK(hold.GetState() == Hold::State::kEnded);
     int frames = 0;
     pair.party.Until([&] { return ++frames > 60; }, "a moment passes");
     CHECK(pair.host.Actors.at(pair.guard).Copy); // still the guest's: nothing given back
@@ -592,19 +592,19 @@ SCENARIO("A lease the host ended itself is let go with nothing sent", "[pair-cla
     pair.party.Until([&] { return !pair.host.Actors.at(pair.guard).Copy; }, "the host takes it back itself");
 }
 
-SCENARIO("A lease let go before the host's answer does not swallow a new ask", "[pair-claim][lease]")
+SCENARIO("A hold let go before the host's answer does not swallow a new ask", "[pair-hold][hold]")
 {
     GuardPair pair;
     World& guest = pair.party.Guest();
-    auto& claims = guest.ctx().at<ClaimService>();
-    Lease second;
+    auto& holds = guest.ctx().at<HoldService>();
+    Hold second;
     pair.party.As(guest, [&] {
         const uint32_t cGuardId = *Utils::GetSessionIdByFormId(pair.copy);
         const auto cPlayer = Side(pair.guest).Own(FakeEngine::kPlayer);
-        (void)claims.Borrow(Payloads::Claim::kKillMove, *cPlayer, 1, {{cGuardId, true}}); // let go at once, pending
-        second = claims.Borrow(Payloads::Claim::kKillMove, *cPlayer, 2, {{cGuardId, true}});
+        (void)holds.Borrow(Payloads::Hold::kKillMove, *cPlayer, 1, {{cGuardId, true}}); // let go at once, pending
+        second = holds.Borrow(Payloads::Hold::kKillMove, *cPlayer, 2, {{cGuardId, true}});
     });
-    CHECK(second.GetState() == Lease::State::kPending);
-    pair.party.Until([&] { return second.GetState() != Lease::State::kPending; }, "the host answers it");
+    CHECK(second.GetState() == Hold::State::kPending);
+    pair.party.Until([&] { return second.GetState() != Hold::State::kPending; }, "the host answers it");
     pair.party.Until([&] { return !pair.host.Actors.at(pair.guard).Copy; }, "the guard is back with the host");
 }

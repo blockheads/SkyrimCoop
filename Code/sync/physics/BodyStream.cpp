@@ -12,7 +12,7 @@ constexpr float kChanged = 1e9f;
 // What the receiver must hear again: who, the numbers, held, at rest, or a rest somewhere else.
 bool Changed(const BodyState& acSent, const BodyState& acNow) noexcept
 {
-    if (acSent.Author != acNow.Author || acSent.AuthSeq != acNow.AuthSeq || acSent.HoldSeq != acNow.HoldSeq || acSent.Held != acNow.Held ||
+    if (acSent.Author != acNow.Author || acSent.AuthSeq != acNow.AuthSeq || acSent.GrabSeq != acNow.GrabSeq || acSent.Grabbed != acNow.Grabbed ||
         acSent.AtRest != acNow.AtRest || acSent.Placed != acNow.Placed)
         return true;
     if (!acNow.AtRest)

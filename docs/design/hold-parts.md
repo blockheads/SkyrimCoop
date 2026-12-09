@@ -11,7 +11,7 @@ A kill move's holder needs three things of its victim, and each has its own mach
 ```
 what the holder needs      who gives it today                      who cleans up today
 -------------------------  --------------------------------------  ---------------------------------
-nobody else pairs with it  Lease (ClaimService, HostClaims)        the lease, when let go
+nobody else pairs with it  Hold (HoldService, HostHolds)        the lease, when let go
 its death, at the blow     nothing: "the owner's game decides",    KillMoves.cpp: flag the copy, send
                            held by the copy's deferred kill        the kill word, revive if it lived
 its fall                   BodyAuthority (GuestBodies, HostBodies) KillMoves.cpp: take the ragdoll,
@@ -27,7 +27,7 @@ its fall                   BodyAuthority (GuestBodies, HostBodies) KillMoves.cpp
 ## The idea
 
 A hold names the **parts** of an actor it needs. The hold gives them, and gives them back. A feature keeps the
-`Lease` and does nothing else.
+`Hold` and does nothing else.
 
 ```
 part     while held, on the holder's game             given back
@@ -42,8 +42,8 @@ kBody    its ragdoll is this game's physics'          when it rests: the hold wa
 guest's game                       host                          every other game
 ------------                       ----                          ----------------
 Borrow(victim: lock+death+body)
-  pair starts at once        --->  HostClaims: grant or refuse
-  held  <---------------------------  NotifyClaim  ------------>  knows the holder
+  pair starts at once        --->  HostHolds: grant or refuse
+  held  <---------------------------  NotifyHold  ------------>  knows the holder
   [hold] copy's kill hold lifted
   clip's blow: copy dies here
   [hold] tells the host      --->  the victim's game kills it --> dies with its owner
@@ -53,15 +53,15 @@ feature lets the lease go
   [hold] gives the lock back --->  claim ended
 ```
 
-Lines marked `[hold]` are `ClaimService` and `GuestBodies`, not the feature.
+Lines marked `[hold]` are `HoldService` and `GuestBodies`, not the feature.
 
 ## What a feature writes
 
 ```cpp
 // KillMoveService::OnAction
-auto lease = claims.Borrow(Payloads::Claim::kKillMove, *cAttacker, acAction.Tick,
-                           {{*cAttackerId, Lease::kLock},
-                            {*cVictimId, Lease::kLock | Lease::kDeath | Lease::kBody}});
+auto lease = claims.Borrow(Payloads::Hold::kKillMove, *cAttacker, acAction.Tick,
+                           {{*cAttackerId, Hold::kLock},
+                            {*cVictimId, Hold::kLock | Hold::kDeath | Hold::kBody}});
 
 // KillMoveService::Run
 case kRefused: EndPair(aMove); /* or a plain swing */ return true;
@@ -70,37 +70,37 @@ case kHeld:    return AttackerLeftItsKillMove(aMove);   // letting the lease go 
 
 A ride stays `{mount, kActor}`. A corpse a player drags keeps its body claim as today (a touch needs no message).
 
-Out of `KillMoves.cpp`: `DiesByItsClip`, `Told`, the `ClaimedKillRequest` send, `OnClaimedKill`, the ragdoll take.
+Out of `KillMoves.cpp`: `DiesByItsClip`, `Told`, the `HoldKillRequest` send, `OnHoldKill`, the ragdoll take.
 Never back in: `DeathSettled`, the revival timer.
 
 ## The pieces
 
-### 1. `Lease::Target` names parts
+### 1. `Hold::Target` names parts
 
 ```cpp
 struct Target { uint32_t SessionId{}; uint8_t Parts{}; };   // Take becomes kActor
 ```
 
-`Payloads::ClaimMember` carries the same byte in place of `Take`. `HostClaims` keeps one rule per claim kind; a
+`Payloads::HoldMember` carries the same byte in place of `Take`. `HostHolds` keeps one rule per claim kind; a
 kind lists the parts it may ask for (a kill move never `kActor`).
 
 ### 2. `kDeath`: the hold lifts the copy's kill hold
 
 ```
-ClaimService::OnLeaseHeld   member has kDeath and is a copy here -> bridge.CopyDiesHere(copy, true)
-ClaimService (each update)  that copy is dead here               -> ClaimedKillRequest, once
-ClaimService::Ended         -> bridge.CopyDiesHere(copy, false)
-victim's game               NotifyClaimedKill -> see "The victim's own half" below
+HoldService::OnHeld   member has kDeath and is a copy here -> bridge.CopyDiesHere(copy, true)
+HoldService (each update)  that copy is dead here               -> HoldKillRequest, once
+HoldService::Ended         -> bridge.CopyDiesHere(copy, false)
+victim's game               NotifyHoldKill -> see "The victim's own half" below
 ```
 
 The engine side is what is built on this branch (`ReplayState::ClipKills`, `UpdateCopyAI`, `DeathCalls::KillByClip`,
-`HostClaims::OnClaimedKill`); it moves from `KillMoveService` to `ClaimService`, unchanged.
+`HostHolds::OnHoldKill`); it moves from `KillMoveService` to `HoldService`, unchanged.
 
 ### 3. `kBody`: the hold takes the ragdoll and waits for its rest
 
 ```
-ClaimService (that copy is dead here)  -> BodyService::TakeRagdoll(member) -> a fall
-Lease let go by its feature            -> record.Returning; the members go back once every fall settled
+HoldService (that copy is dead here)  -> BodyService::TakeRagdoll(member) -> a fall
+Hold let go by its feature            -> record.Returning; the members go back once every fall settled
 fall settled                           = at rest, another game's, or never simulated here (2 s)
 HostBodies::MayClaim                   accepts the claim's holder (built)
 ```
@@ -114,9 +114,9 @@ meaning on every game.
 The victim's game plays its half of the pair and its own clip kills it; the holder's word is for when it cannot.
 
 ```
-NotifyClaimedKill on the victim's game
+NotifyHoldKill on the victim's game
   in the kill move, or dead           -> end it now by its recorded killer (38614)
-  its half still due (ActionClaims)   -> wait: the pair plays, its clip kills it
+  its half still due (ActionHolds)   -> wait: the pair plays, its clip kills it
   its half skipped or refused         -> kill it now by the word's killer
 ```
 
@@ -126,7 +126,7 @@ which is simpler and gives a player a plain death when two kill moves cross.
 
 ## What it does not do
 
-- It does not merge the two protocols or add typestate to `Lease`. `GetState()` stays; the parts are the change.
+- It does not merge the two protocols or add typestate to `Hold`. `GetState()` stays; the parts are the change.
 - It does not fix the rest that never confirmed (2026-12-09: the guest's rest of a taken ragdoll never reached the
   host as a rest; the host called it silent after 2 s). That is in `GuestBodies`/`HostBodies` whatever holds the
   ragdoll, and comes first (step 0).
@@ -139,8 +139,8 @@ Each is one PR to `feature/ownership` with its fast tests; each but step 2 remov
 0. **The taken ragdoll's rest.** Find why a guest's rest of a ragdoll it took is not heard as a rest. A `GameTests`
    flow first (the fake confirms it today, so the fake is missing an engine fact). Duo: `kill-move-drops-at-blow`.
 1. **Parts on the target.** `Take` becomes `Parts`; no behaviour change. `HostAuthorityTests` for a kind's parts.
-2. **`kDeath` and `kBody` in `ClaimService`.** Moved from `KillMoveService`; the flows in `pair_claim_flows.cpp`
-   stay as they are and must pass untouched. A `HostAuthorityTests` case for `ClaimedKillRequest`.
+2. **`kDeath` and `kBody` in `HoldService`.** Moved from `KillMoveService`; the flows in `pair_hold_flows.cpp`
+   stay as they are and must pass untouched. A `HostAuthorityTests` case for `HoldKillRequest`.
 3. **The victim's own half** (piece 4), with its unit test and the crossed flow.
 4. **The host as holder** (`HostBodies::TakeRagdoll`), with a flow for a host kill move on a guest's player.
 5. **Duo:** `kill-move-drops-at-blow` (its expectation: the host's victim dies by the holder's word),

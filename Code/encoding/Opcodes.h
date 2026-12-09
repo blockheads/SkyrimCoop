@@ -74,7 +74,7 @@
     X(RecordRequest)                \
     X(RecordAskRequest) \
     X(ActorGiveBackRequest) \
-    X(ClaimRequest)                 \
+    X(HoldRequest)                 \
     X(SummonRequest)                \
     X(BodyStatesRequest)            \
     X(WeatherRegionRequest)        \
@@ -82,7 +82,7 @@
     X(TrapHitRequest)              \
     X(ObjectStateRequest)          \
     X(ConsoleCommandRequest) \
-    X(ClaimedKillRequest)
+    X(HoldKillRequest)
 
 #define COOP_NOTIFICATIONS(X)      \
     X(AuthenticationResponse)      \
@@ -164,8 +164,8 @@
     X(NotifyRecord)                \
     X(NotifyRecordAsk) \
     X(NotifyActorGiveBack) \
-    X(NotifyClaim) \
-    X(NotifyClaimRefused) \
+    X(NotifyHold) \
+    X(NotifyHoldRefused) \
     X(NotifyStealthEye) \
     X(NotifyLeash)                 \
     X(NotifyBodyStates) \
@@ -173,7 +173,7 @@
     X(NotifySaveWaiting) \
     X(NotifyCharacterChoices)      \
     X(NotifyItemGift) \
-    X(NotifyClaimedKill)
+    X(NotifyHoldKill)
 
 #define COOP_OPCODE(aName) k##aName,
 

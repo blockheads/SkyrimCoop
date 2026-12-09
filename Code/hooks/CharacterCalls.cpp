@@ -20,7 +20,7 @@ bool CharacterCalls::IsHeldOnGuest(Actor& aActor) noexcept
     if (!cSession)
         return false;
     const ActorExtension* pExtension = ExtensionOf(aActor);
-    return GuestNpcs::Held(cSession, &aActor == PlayerCharacter::Get(), pExtension->IsCopy(), pExtension->ClaimedIn.load());
+    return GuestNpcs::Held(cSession, &aActor == PlayerCharacter::Get(), pExtension->IsCopy(), pExtension->TakenIn.load());
 }
 
 bool CharacterCalls::RefuseHeld3D(Actor& aActor) noexcept

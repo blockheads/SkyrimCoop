@@ -1,6 +1,6 @@
 #pragma once
 
-#include <copy/HandOver/Lease.h>
+#include <copy/HandOver/Hold.h>
 #include <core/ActorProof.h>
 #include <core/Listen.h>
 
@@ -11,7 +11,7 @@
 class IActorBridge;
 struct ActionEvent;
 struct DisconnectedEvent;
-struct NotifyClaimedKill;
+struct NotifyHoldKill;
 struct UpdateEvent;
 struct World;
 
@@ -58,8 +58,8 @@ private:
     std::vector<Swing> m_swings;
 };
 
-// A kill move this game's actor starts on an actor it does not own, as a lease (ClaimService::Borrow;
-// docs/re/systems/kill-moves.md). Refused, the pair ends here; done, letting the lease go gives its members back.
+// A kill move this game's actor starts on an actor it does not own, as a hold (HoldService::Borrow;
+// docs/re/systems/kill-moves.md). Refused, the pair ends here; done, letting the hold go gives its members back.
 struct KillMoveService
 {
     KillMoveService(World& aWorld, entt::dispatcher& aDispatcher, IActorBridge& aActorBridge) noexcept;
@@ -71,13 +71,13 @@ private:
     void OnAction(const ActionEvent& acAction) noexcept;
     void OnUpdate(const UpdateEvent&) noexcept;
     void OnDisconnected(const DisconnectedEvent&) noexcept;
-    // This game's actor died in its kill move on the claim holder's game: it dies here by that word.
-    void OnClaimedKill(const NotifyClaimedKill& acMessage) noexcept;
+    // This game's actor died in its kill move on the hold holder's game: it dies here by that word.
+    void OnHoldKill(const NotifyHoldKill& acMessage) noexcept;
 
     // A kill move one of this game's actors began on another game's actor.
     struct Move
     {
-        Lease Claim;
+        Hold Held;
         KillMoveAttacker Attacker;
         uint32_t VictimId{};
         uint32_t VictimFormId{};
@@ -88,10 +88,10 @@ private:
     };
     // The attacker, if that form is still the actor the move began with and this game's.
     [[nodiscard]] std::optional<OwnedActor> Find(const KillMoveAttacker& acAttacker) const noexcept;
-    // True once the move is over here: its lease is let go.
+    // True once the move is over here: its hold is let go.
     [[nodiscard]] bool Run(Move& aMove) noexcept;
     void EndPair(const Move& acMove) noexcept;
-    // The claim held: the victim's copy dies by its own clip here (ReplayState::ClipKills), until the move is over.
+    // The hold held: the victim's copy dies by its own clip here (ReplayState::ClipKills), until the move is over.
     void DiesByItsClip(Move& aMove, bool aSet) noexcept;
     // True once a copy that died here has its owner's death, or was revived for an owner that lived.
     [[nodiscard]] bool DeathSettled(Move& aMove) noexcept;

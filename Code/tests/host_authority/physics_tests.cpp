@@ -8,13 +8,13 @@ const BodyKey kLadle{.Object = GameId(0, 0x0001A0F3)};
 const BodyKey kBucket{.Object = GameId(0, 0x0001A0F4)};
 
 // A guest's state of the ladle, from its BodyAuthority's numbers.
-BodyStatesRequest StateOf(uint64_t aTick, float aX, uint16_t aAuthSeq, uint16_t aHoldSeq = 0, bool aHeld = false, bool aAtRest = false,
+BodyStatesRequest StateOf(uint64_t aTick, float aX, uint16_t aAuthSeq, uint16_t aGrabSeq = 0, bool aHeld = false, bool aAtRest = false,
                           const BodyKey& acKey = kLadle)
 {
     BodyStatesRequest request;
     request.Tick = aTick;
     request.States = {{.Frame = {.Key = acKey, .Position = {aX, 0.f, 100.f}, .LinearVelocity = {aAtRest ? 0.f : 50.f, 0.f, 0.f}},
-                       .Author = BodyAuthor::kYou, .AuthSeq = aAuthSeq, .HoldSeq = aHoldSeq, .Held = aHeld, .AtRest = aAtRest}};
+                       .Author = BodyAuthor::kYou, .AuthSeq = aAuthSeq, .GrabSeq = aGrabSeq, .Grabbed = aHeld, .AtRest = aAtRest}};
     return request;
 }
 
@@ -41,7 +41,7 @@ TEST_CASE("Physics: a guest's player holds a body, its alone: every other game g
         {
             const auto cState = LastTo(session, cGame);
             REQUIRE(cState);
-            CHECK(cState->Held);
+            CHECK(cState->Grabbed);
             CHECK(cState->Author == BodyAuthor::kOther);
             CHECK(cState->Frame.Position.x == Approx(10.f).margin(0.05f));
         }
@@ -72,9 +72,9 @@ TEST_CASE("Physics: the host's player holds a body: each guest gets it held, the
         const auto cFree = LastTo(session, cGuest, kBucket);
         REQUIRE(cHeld);
         REQUIRE(cFree);
-        CHECK(cHeld->Held);
+        CHECK(cHeld->Grabbed);
         CHECK(cHeld->Author == BodyAuthor::kOther);
-        CHECK_FALSE(cFree->Held);
+        CHECK_FALSE(cFree->Grabbed);
         CHECK(cFree->Author == BodyAuthor::kNone);
     }
     THEN("the host's game gets no state of what it simulates itself") CHECK(session.SentTo<NotifyBodyStates>(kHost).empty());
@@ -87,7 +87,7 @@ TEST_CASE("Physics: a guest's let go stays its until it rests; a later touch by 
     session.Receive(kPeer, StateOf(1100, 15.f, 0, 1, false));
     session.Frame(1116);
     REQUIRE(LastTo(session, kHost));
-    CHECK_FALSE(LastTo(session, kHost)->Held);
+    CHECK_FALSE(LastTo(session, kHost)->Grabbed);
     CHECK(LastTo(session, kHost)->Author == BodyAuthor::kOther);
     THEN("another guest touching it takes it by a newer number")
     {
@@ -267,7 +267,7 @@ TEST_CASE("Physics: an authority gone silent, or gone, gives its bodies back whe
     CHECK(session.Ended == std::vector{kLadle});
     REQUIRE(LastTo(session, kOtherPeer));
     CHECK(LastTo(session, kOtherPeer)->Author == BodyAuthor::kNone);
-    CHECK_FALSE(LastTo(session, kOtherPeer)->Held);
+    CHECK_FALSE(LastTo(session, kOtherPeer)->Grabbed);
 
     Session leaving;
     leaving.Receive(kPeer, StateOf(1000, 10.f, 1));
@@ -345,7 +345,7 @@ TEST_CASE("Physics: a host NPC's corpse a guest's player grabs is that guest's; 
     session.Receive(kPeer, StateOf(1100, 6.f, 0, 1, true, false, cBody));
     session.Frame(1116);
     REQUIRE(LastTo(session, kHost, cBody));
-    CHECK(LastTo(session, kHost, cBody)->Held);
+    CHECK(LastTo(session, kHost, cBody)->Grabbed);
 }
 
 TEST_CASE("Physics: a dead player's body is anyone's to drag; the host takes a guest's only while its player moves it", "[HostAuthority][Physics][corpse-drag]")
@@ -378,7 +378,7 @@ TEST_CASE("Physics: a dead player's body is anyone's to drag; the host takes a g
     hosting.Frame(1100);
     CHECK(hosting.Ended == std::vector{cCopy});
     REQUIRE(LastTo(hosting, kPeer, cCopy));
-    CHECK(LastTo(hosting, kPeer, cCopy)->Held);
+    CHECK(LastTo(hosting, kPeer, cCopy)->Grabbed);
     CHECK(LastTo(hosting, kPeer, cCopy)->Author == BodyAuthor::kOther);
     hosting.Moving.Rested = {{.Key = cCopy, .Position = {160.f, 0.f, 0.f}}};
     hosting.Frame(1200);
@@ -595,7 +595,7 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         CHECK(LastTo(corpseSession, kHost, cCorpseBone)->Frame.Position.x == Approx(21.f));
     }
 
-    THEN("after a corpse's row retires, a late joiner's fresh grab at HoldSeq 1 stands while the prior dragger's stale frame stays refused")
+    THEN("after a corpse's row retires, a late joiner's fresh grab at GrabSeq 1 stands while the prior dragger's stale frame stays refused")
     {
         Session lateSession;
         const uint32_t cHostNpc = lateSession.Character(kHost);
@@ -631,7 +631,7 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         CHECK(cConfirm->ConfirmOnly);
         CHECK_FALSE(cConfirm->Rejected);
         CHECK(cConfirm->AuthSeq == 1);
-        CHECK(cConfirm->HoldSeq == 1);
+        CHECK(cConfirm->GrabSeq == 1);
         lateSession.Frame(1069);
         CHECK_FALSE(LastTo(lateSession, kHost, cNpcBone));
 
@@ -640,7 +640,7 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         lateSession.Frame(1086);
         REQUIRE(LastTo(lateSession, kHost, cNpcBone));
         CHECK(LastTo(lateSession, kHost, cNpcBone)->Author == BodyAuthor::kOther);
-        CHECK(LastTo(lateSession, kHost, cNpcBone)->Held);
+        CHECK(LastTo(lateSession, kHost, cNpcBone)->Grabbed);
         CHECK(LastTo(lateSession, kHost, cNpcBone)->Frame.Position.x == Approx(24.f));
     }
 
@@ -698,7 +698,7 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         settled.Part = {RecordKind::kRagdoll, 1, Wire::ToBytes(RagdollPart{.Tick = 4650, .Rests = {{.Key = cActorBone, .Position = {30.f, 0.f, 100.f}}}})};
         settledSession.Receive(kPeer, settled);
 
-        // Delayed rest from the timed-out drag (HoldSeq 1, AuthSeq 1) must not reach host playback,
+        // Delayed rest from the timed-out drag (GrabSeq 1, AuthSeq 1) must not reach host playback,
         // and sends a ConfirmOnly release so the dragger stops retrying.
         settledSession.Outbox.clear();
         settledSession.Receive(kOtherPeer, StateOf(4700, 16.f, 1, 1, false, true, cActorBone));
@@ -710,15 +710,15 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         CHECK(cRelease->AtRest);
         CHECK(cRelease->ConfirmOnly);
         CHECK(cRelease->Rejected);
-        CHECK(cRelease->HoldSeq == 1);
+        CHECK(cRelease->GrabSeq == 1);
         CHECK(cRelease->AuthSeq == 2);
 
-        // A brand-new grab at HoldSeq 2 from that dragger stands.
+        // A brand-new grab at GrabSeq 2 from that dragger stands.
         settledSession.Outbox.clear();
         settledSession.Receive(kOtherPeer, StateOf(4800, 22.f, 1, 2, true, false, cActorBone));
         settledSession.Frame(4816);
         REQUIRE(LastTo(settledSession, kHost, cActorBone));
-        CHECK(LastTo(settledSession, kHost, cActorBone)->Held);
+        CHECK(LastTo(settledSession, kHost, cActorBone)->Grabbed);
 
         // Removing a retired host NPC clears its retired floor so even the prior sender restarts cleanly if reused,
         // while keeping other actors' retired floors intact.
@@ -756,7 +756,7 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         CHECK(LastTo(removalSession, kHost, cRemovedBone)->Frame.Position.x == Approx(19.f));
     }
 
-    THEN("an owner whose corpse was dragged and settled by another player can still wake via Touch without bumping HoldSeq")
+    THEN("an owner whose corpse was dragged and settled by another player can still wake via Touch without bumping GrabSeq")
     {
         Session ownerWakeSession;
         const uint32_t cActor = ownerWakeSession.Character(kPeer);
@@ -817,7 +817,7 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         REQUIRE(LastTo(releasedSession, kPeer, cActorBone));
         CHECK(LastTo(releasedSession, kPeer, cActorBone)->Author == BodyAuthor::kNone);
 
-        // Delayed moving frame and delayed rest at HoldSeq 1 from the timed-out dragger are refused and answered with
+        // Delayed moving frame and delayed rest at GrabSeq 1 from the timed-out dragger are refused and answered with
         // ConfirmOnly + Rejected both during the release window and after it expires.
         releasedSession.Outbox.clear();
         releasedSession.Receive(kOtherPeer, StateOf(5300, 17.f, 1, 1, false, false, cActorBone));
@@ -827,7 +827,7 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         REQUIRE(cAck);
         CHECK(cAck->ConfirmOnly);
         CHECK(cAck->Rejected);
-        CHECK(cAck->HoldSeq == 1);
+        CHECK(cAck->GrabSeq == 1);
 
         // Advance past the 2-second release window (4116 + 2000 = 6116); delayed rest still stays refused and rejected.
         for (int i = 1; i <= 10; ++i)
@@ -840,14 +840,14 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         REQUIRE(cAck);
         CHECK(cAck->ConfirmOnly);
         CHECK(cAck->Rejected);
-        CHECK(cAck->HoldSeq == 1);
+        CHECK(cAck->GrabSeq == 1);
 
-        // An active drag (HoldSeq 2) is preserved when the owner declares a ragdoll rest.
+        // An active drag (GrabSeq 2) is preserved when the owner declares a ragdoll rest.
         releasedSession.Outbox.clear();
         releasedSession.Receive(kOtherPeer, StateOf(6500, 25.f, 0, 2, true, false, cActorBone));
         releasedSession.Frame(6516);
         REQUIRE(LastTo(releasedSession, kHost, cActorBone));
-        CHECK(LastTo(releasedSession, kHost, cActorBone)->Held);
+        CHECK(LastTo(releasedSession, kHost, cActorBone)->Grabbed);
 
         RecordRequest lateRest;
         lateRest.Id = cActor;
@@ -861,7 +861,7 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         CHECK(LastTo(releasedSession, kHost, cActorBone)->Frame.Position.x == Approx(28.f));
     }
 
-    THEN("a superseded sender's retried rest still receives ConfirmOnly while a replacement row at a lower HoldSeq is active")
+    THEN("a superseded sender's retried rest still receives ConfirmOnly while a replacement row at a lower GrabSeq is active")
     {
         Session supersededRowSession;
         const uint32_t cHostNpc = supersededRowSession.Character(kHost);
@@ -891,7 +891,7 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         CHECK(cConfirm->AtRest);
         CHECK(cConfirm->ConfirmOnly);
         CHECK(cConfirm->Rejected);
-        CHECK(cConfirm->HoldSeq == 2);
+        CHECK(cConfirm->GrabSeq == 2);
         CHECK(cConfirm->AuthSeq == 2);
 
         supersededRowSession.Receive(cLatePeer, StateOf(1095, 25.f, 1, 1, true, false, cNpcBone));
@@ -900,7 +900,7 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         CHECK(LastTo(supersededRowSession, kHost, cNpcBone)->Frame.Position.x == Approx(25.f));
     }
 
-    THEN("a drag claim refused against a higher HoldSeq cannot reopen the ragdoll after the owner settles, while a fresh grab stands")
+    THEN("a drag claim refused against a higher GrabSeq cannot reopen the ragdoll after the owner settles, while a fresh grab stands")
     {
         Session refusedDragSession;
         const uint32_t cActor = refusedDragSession.Character(kPeer);
@@ -916,7 +916,7 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         REQUIRE(cAck);
         CHECK(cAck->ConfirmOnly);
         CHECK(cAck->Rejected);
-        CHECK(cAck->HoldSeq == 1);
+        CHECK(cAck->GrabSeq == 1);
         refusedDragSession.Frame(1036);
         REQUIRE(LastTo(refusedDragSession, kHost, cActorBone));
         CHECK(LastTo(refusedDragSession, kHost, cActorBone)->Frame.Position.x == Approx(10.f));
@@ -934,7 +934,7 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         REQUIRE(cAck);
         CHECK(cAck->ConfirmOnly);
         CHECK(cAck->Rejected);
-        CHECK(cAck->HoldSeq == 1);
+        CHECK(cAck->GrabSeq == 1);
 
         refusedDragSession.Outbox.clear();
         refusedDragSession.Receive(kOtherPeer, StateOf(1080, 13.f, 1, 1, false, true, cActorBone));
@@ -944,13 +944,13 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         REQUIRE(cAck);
         CHECK(cAck->ConfirmOnly);
         CHECK(cAck->Rejected);
-        CHECK(cAck->HoldSeq == 1);
+        CHECK(cAck->GrabSeq == 1);
 
         refusedDragSession.Outbox.clear();
         refusedDragSession.Receive(kOtherPeer, StateOf(1100, 22.f, 1, 2, true, false, cActorBone));
         refusedDragSession.Frame(1116);
         REQUIRE(LastTo(refusedDragSession, kHost, cActorBone));
-        CHECK(LastTo(refusedDragSession, kHost, cActorBone)->Held);
+        CHECK(LastTo(refusedDragSession, kHost, cActorBone)->Grabbed);
         CHECK(LastTo(refusedDragSession, kHost, cActorBone)->Frame.Position.x == Approx(22.f));
     }
 }

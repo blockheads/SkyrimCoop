@@ -163,7 +163,7 @@ inline void FillValue(FillArchive& aFill, ReferenceUpdate& aValue)
 inline void FillValue(FillArchive& aFill, BodyState& aValue)
 {
     aFill(aValue.Frame.Key.Object, aValue.Frame.Key.Actor, aValue.Frame.Key.Index, aValue.Frame.Position.x, aValue.Frame.Position.y,
-          aValue.Frame.Position.z, aValue.Frame.LinearVelocity.x, aValue.Frame.Gravity, aValue.Author, aValue.AuthSeq, aValue.HoldSeq, aValue.Held);
+          aValue.Frame.Position.z, aValue.Frame.LinearVelocity.x, aValue.Frame.Gravity, aValue.Author, aValue.AuthSeq, aValue.GrabSeq, aValue.Grabbed);
     aValue = Wire::Quantized(aValue);
 }
 inline void FillValue(FillArchive& aFill, GraphOps& aValue)

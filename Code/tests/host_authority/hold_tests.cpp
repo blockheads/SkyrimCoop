@@ -1,6 +1,6 @@
-// HostClaims: action claims, one claim per actor (one-simulator.md, "Action claims").
+// HostHolds: action holds, one hold per actor (one-simulator.md, "Action holds").
 #include "session.h"
-#include <animation/ActionClaims.h>
+#include <animation/ActionHolds.h>
 
 namespace
 {
@@ -14,16 +14,16 @@ bool MovedBy(Session& aSession, uint32_t aActor, ConnectionId_t aMover, Connecti
     return !aSession.SentTo<NotifyReferencesMove>(aWatcher).empty();
 }
 
-ActorGiveBackRequest Back(uint32_t aActor, uint32_t aClaimId)
+ActorGiveBackRequest Back(uint32_t aActor, uint32_t aHoldId)
 {
     ActorGiveBackRequest back;
     back.ActorId = aActor;
-    back.ClaimId = aClaimId;
+    back.HoldId = aHoldId;
     return back;
 }
 } // namespace
 
-TEST_CASE("Claims: all or none: one member held refuses the claim, and a removed member ends its claim", "[HostAuthority][claims]")
+TEST_CASE("Holds: all or none: one member held refuses the hold, and a removed member ends its hold", "[HostAuthority][holds]")
 {
     Session session;
     const uint32_t cWolf = session.Character(kHost);
@@ -32,13 +32,13 @@ TEST_CASE("Claims: all or none: one member held refuses the claim, and a removed
 
     // The other player is busy in its own kill move on the wolf: a kill move naming it and anyone else is refused
     // whole, the free member untouched.
-    session.Receive(kOtherPeer, KillMoveClaim(cOtherPlayer, cWolf));
+    session.Receive(kOtherPeer, KillMoveHold(cOtherPlayer, cWolf));
     session.Outbox.clear();
-    session.Receive(kPeer, KillMoveClaim(cPeerPlayer, cOtherPlayer, true));
-    REQUIRE(session.SentTo<NotifyClaimRefused>(kPeer).size() == 1);
-    CHECK(session.SentTo<NotifyClaimRefused>(kPeer)[0]->Reason == Payloads::Claim::kHeld);
+    session.Receive(kPeer, KillMoveHold(cPeerPlayer, cOtherPlayer, true));
+    REQUIRE(session.SentTo<NotifyHoldRefused>(kPeer).size() == 1);
+    CHECK(session.SentTo<NotifyHoldRefused>(kPeer)[0]->Reason == Payloads::Hold::kHeld);
 
-    // A player in a claim leaves: the claim ends, its other members back (the wolf to the host).
+    // A player in a hold leaves: the hold ends, its other members back (the wolf to the host).
     session.Outbox.clear();
     session.Leave(kOtherPeer);
     const auto cBack = session.SentTo<NotifyActorGiveBack>(kPeer);
@@ -47,13 +47,13 @@ TEST_CASE("Claims: all or none: one member held refuses the claim, and a removed
     CHECK(std::ranges::any_of(cBack, [](const auto* apBack) { return apBack->Ended; }));
 }
 
-TEST_CASE("Claims: a give-back after the claim passed to a passenger is not the holder's word", "[HostAuthority][claims]")
+TEST_CASE("Holds: a give-back after the hold passed to a passenger is not the holder's word", "[HostAuthority][holds]")
 {
     Session session;
     const uint32_t cHorse = session.Character(kHost);
     const uint32_t cPeerPlayer = session.Character(kPeer);
     const uint32_t cOtherPlayer = session.Character(kOtherPeer);
-    session.Receive(kPeer, RideClaim(cPeerPlayer, cHorse));
+    session.Receive(kPeer, RideHold(cPeerPlayer, cHorse));
     BoardRequest board;
     board.RiderId = cOtherPlayer;
     board.MountId = cHorse;
@@ -65,30 +65,30 @@ TEST_CASE("Claims: a give-back after the claim passed to a passenger is not the 
     off.RiderId = cPeerPlayer;
     off.MountId = cHorse;
     session.Receive(kPeer, off);
-    const auto cClaims = session.SentTo<NotifyClaim>(kHost);
-    REQUIRE(cClaims.size() == 1);
-    CHECK(cClaims[0]->ForId == cOtherPlayer);
+    const auto cHolds = session.SentTo<NotifyHold>(kHost);
+    REQUIRE(cHolds.size() == 1);
+    CHECK(cHolds[0]->ForId == cOtherPlayer);
 
-    // Its game's give-back of the first claim, after its last update, comes too late to count.
+    // Its game's give-back of the first hold, after its last update, comes too late to count.
     session.Outbox.clear();
     session.Receive(kPeer, Back(cHorse, 1));
     CHECK(session.SentTo<NotifyActorGiveBack>(kHost).empty());
     CHECK(MovedBy(session, cHorse, kOtherPeer, kHost));
 }
 
-TEST_CASE("Claims: an older claim's give-back, or one naming none, is not this claim's", "[HostAuthority][claims]")
+TEST_CASE("Holds: an older hold's give-back, or one naming none, is not this hold's", "[HostAuthority][holds]")
 {
     Session session;
     const uint32_t cHorse = session.Character(kHost);
     const uint32_t cPeerPlayer = session.Character(kPeer);
-    session.Receive(kPeer, RideClaim(cPeerPlayer, cHorse));
+    session.Receive(kPeer, RideHold(cPeerPlayer, cHorse));
     session.Receive(kPeer, Back(cHorse, 1));
     session.Taken(cHorse);
     session.Outbox.clear();
-    session.Receive(kPeer, RideClaim(cPeerPlayer, cHorse));
-    const auto cRide = session.SentTo<NotifyClaim>(kHost);
+    session.Receive(kPeer, RideHold(cPeerPlayer, cHorse));
+    const auto cRide = session.SentTo<NotifyHold>(kHost);
     REQUIRE(cRide.size() == 1);
-    CHECK(cRide[0]->ClaimId == 2);
+    CHECK(cRide[0]->HoldId == 2);
 
     session.Outbox.clear();
     session.Receive(kPeer, Back(cHorse, 1));
@@ -98,30 +98,30 @@ TEST_CASE("Claims: an older claim's give-back, or one naming none, is not this c
     REQUIRE(session.SentTo<NotifyActorGiveBack>(kHost).size() == 1);
 }
 
-TEST_CASE("Claims: a horse given back with its rider still marked ends the ride", "[HostAuthority][claims]")
+TEST_CASE("Holds: a horse given back with its rider still marked ends the ride", "[HostAuthority][holds]")
 {
     // Its rider's game could not take it (a player's summon): it gives it back at once, with no dismount.
     Session session;
     const uint32_t cHorse = session.Character(kHost);
     const uint32_t cPeerPlayer = session.Character(kPeer);
     const uint32_t cOtherPlayer = session.Character(kOtherPeer);
-    session.Receive(kPeer, RideClaim(cPeerPlayer, cHorse));
+    session.Receive(kPeer, RideHold(cPeerPlayer, cHorse));
     session.Outbox.clear();
     session.Receive(kPeer, Back(cHorse, 1));
     REQUIRE(session.SentTo<NotifyDismount>(kOtherPeer).size() == 1);
     CHECK(session.SentTo<NotifyDismount>(kOtherPeer)[0]->RiderId == cPeerPlayer);
     session.Taken(cHorse);
     session.Outbox.clear();
-    session.Receive(kOtherPeer, RideClaim(cOtherPlayer, cHorse));
-    CHECK(session.SentTo<NotifyClaimRefused>(kOtherPeer).empty());
+    session.Receive(kOtherPeer, RideHold(cOtherPlayer, cHorse));
+    CHECK(session.SentTo<NotifyHoldRefused>(kOtherPeer).empty());
 }
 
-TEST_CASE("Claims: a player joining while an actor is on its way back gets the host's copy of it", "[HostAuthority][claims]")
+TEST_CASE("Holds: a player joining while an actor is on its way back gets the host's copy of it", "[HostAuthority][holds]")
 {
     Session session;
     const uint32_t cWolf = session.Character(kHost);
     const uint32_t cPeerPlayer = session.Character(kPeer);
-    session.Receive(kPeer, KillMoveClaim(cPeerPlayer, cWolf));
+    session.Receive(kPeer, KillMoveHold(cPeerPlayer, cWolf));
     session.Receive(kPeer, Back(cWolf, 1));
 
     constexpr ConnectionId_t cLate = 4;
@@ -133,13 +133,13 @@ TEST_CASE("Claims: a player joining while an actor is on its way back gets the h
     CHECK(std::ranges::any_of(session.SentTo<NotifyCharacterSpawn>(cLate), [&](const auto* apSpawn) { return apSpawn->SessionId == cWolf; }));
 }
 
-TEST_CASE("Claims: a removal taking a claim's last outstanding member still ends the claim", "[HostAuthority][claims]")
+TEST_CASE("Holds: a removal taking a hold's last outstanding member still ends the hold", "[HostAuthority][holds]")
 {
-    // The attacker's lock back first; the NPC victim, waiting for its next update, unloads on the claimer's game.
+    // The attacker's lock back first; the NPC victim, waiting for its next update, unloads on the holder's game.
     Session session;
     const uint32_t cWolf = session.Character(kHost);
     const uint32_t cPeerPlayer = session.Character(kPeer);
-    session.Receive(kPeer, KillMoveClaim(cPeerPlayer, cWolf));
+    session.Receive(kPeer, KillMoveHold(cPeerPlayer, cWolf));
     session.Receive(kPeer, Back(cPeerPlayer, 1));
     session.Outbox.clear();
     RequestRemoveCharacter removal;
@@ -147,17 +147,17 @@ TEST_CASE("Claims: a removal taking a claim's last outstanding member still ends
     session.Receive(kPeer, removal);
     const auto cBack = session.SentTo<NotifyActorGiveBack>(kHost);
     REQUIRE(cBack.size() == 1);
-    CHECK(cBack[0]->ClaimId == 1);
+    CHECK(cBack[0]->HoldId == 1);
     CHECK(cBack[0]->Ended);
 }
 
-TEST_CASE("Claims: a player joining while a kill move is claimed hears the claim", "[HostAuthority][claims]")
+TEST_CASE("Holds: a player joining while a kill move is held hears the hold", "[HostAuthority][holds]")
 {
-    // Its replay of the attacker's kill move goes by the answer (ActionClaims): a taken victim has no stream half.
+    // Its replay of the attacker's kill move goes by the answer (ActionHolds): a taken victim has no stream half.
     Session session;
     const uint32_t cWolf = session.Character(kHost);
     const uint32_t cPeerPlayer = session.Character(kPeer);
-    session.Receive(kPeer, KillMoveClaim(cPeerPlayer, cWolf));
+    session.Receive(kPeer, KillMoveHold(cPeerPlayer, cWolf));
 
     constexpr ConnectionId_t cLate = 4;
     session.Join(cLate, JoinRequest("Serana"));
@@ -165,18 +165,18 @@ TEST_CASE("Claims: a player joining while a kill move is claimed hears the claim
     late.SessionId = session.CharacterId(cLate);
     late.ReferenceId = GameId(0, 0x14);
     session.Receive(cLate, late);
-    const auto cClaims = session.SentTo<NotifyClaim>(cLate);
-    REQUIRE(cClaims.size() == 1);
-    CHECK(cClaims[0]->ForId == cPeerPlayer);
+    const auto cHolds = session.SentTo<NotifyHold>(cLate);
+    REQUIRE(cHolds.size() == 1);
+    CHECK(cHolds[0]->ForId == cPeerPlayer);
 }
 
-TEST_CASE("Claims: a player joining while a guest rides a horse gets the rider's word on its effects", "[HostAuthority][claims][effects]")
+TEST_CASE("Holds: a player joining while a guest rides a horse gets the rider's word on its effects", "[HostAuthority][holds][effects]")
 {
     // Review of #129: a guest's horse's spawn came from the host's copy, whose own list never holds the owner's effects.
     Session session;
     const uint32_t cHorse = session.Character(kHost);
     const uint32_t cPeerPlayer = session.Character(kPeer);
-    session.Receive(kPeer, RideClaim(cPeerPlayer, cHorse));
+    session.Receive(kPeer, RideHold(cPeerPlayer, cHorse));
     RequestActiveEffects effects;
     effects.SessionId = cHorse;
     effects.EffectIds = {GameId(0, 0x12F03)};

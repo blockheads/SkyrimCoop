@@ -97,8 +97,8 @@ struct BodyState
     BodyFrame Frame{};
     BodyAuthor Author{};
     uint16_t AuthSeq{}; // +1 at each take of authority and at each rest
-    uint16_t HoldSeq{}; // +1 at each grab; a newer one beats any AuthSeq
-    bool Held{};
+    uint16_t GrabSeq{}; // +1 at each grab; a newer one beats any AuthSeq
+    bool Grabbed{};
     bool AtRest{};
     bool Placed{};      // at rest where the host's game put it (a script, the console): held there asleep, never woken
     bool ConfirmOnly{}; // host clears or confirms a retired/superseded claim without applying a pose to playback
@@ -107,7 +107,7 @@ struct BodyState
     bool operator==(const BodyState& acRhs) const noexcept = default;
     template <class TArchive> void Fields(TArchive& aArchive) noexcept
     {
-        aArchive(Frame.Key, Wire::Bits<2>(Author), Wire::Bits<16>(AuthSeq), Wire::Bits<16>(HoldSeq), Held, AtRest);
+        aArchive(Frame.Key, Wire::Bits<2>(Author), Wire::Bits<16>(AuthSeq), Wire::Bits<16>(GrabSeq), Grabbed, AtRest);
         if constexpr (TArchive::kReading)
             Author = std::min(Author, BodyAuthor::kOther);
         if (AtRest)

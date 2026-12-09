@@ -1,6 +1,6 @@
 #include <Bridges/AnimationBody.h>
 #include <animation/GraphStream.h>
-#include <animation/ActionClaims.h>
+#include <animation/ActionHolds.h>
 
 #include <Animation/TESActionData.h>
 #include <ActorActions.h>
@@ -126,7 +126,7 @@ bool AnimationBody::PlayReplayedAction(Actor* apActor, const AnimationReplayStep
         apActor->actorState.flags1 = (apActor->actorState.flags1 & ~ActorState::kKnockMask) | (uint32_t(cKnockAfter) << 25);
     if (!cTaken)
     {
-        // Refused: the copy keeps its own state flags (the owner's would claim e.g. hands it never drew).
+        // Refused: the copy keeps its own state flags (the owner's would hold e.g. hands it never drew).
         apActor->actorState.flags1 = cPreviousFlags1;
         apActor->actorState.flags2 = cPreviousFlags2;
     }

@@ -105,8 +105,8 @@ struct HostAuthority
         m_death.Forget(aId);
         m_bodies.OnActorRemoved(aId);
     }
-    // The host's game took back a claimed actor given back (HostClaims::Returning ends).
-    void ActorTaken(uint32_t aId) noexcept { m_characters.Claims().Taken(aId); }
+    // The host's game took back a held actor given back (HostHolds::Returning ends).
+    void ActorTaken(uint32_t aId) noexcept { m_characters.Holds().Taken(aId); }
     // A character's record as its owner last declared it, for a spawn of it.
     [[nodiscard]] RecordParts RecordOf(uint32_t aId) const noexcept { return m_records.PartsOf(aId); }
     // The host's game set its difficulty (DifficultyChangeEvent).

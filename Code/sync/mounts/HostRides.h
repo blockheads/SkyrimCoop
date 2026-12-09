@@ -11,12 +11,12 @@
 #include <vector>
 
 struct HostCharacters;
-struct HostClaims;
+struct HostHolds;
 struct HostNetwork;
 struct HostPlayers;
 struct HostRouter;
 
-// Who rides a mount: one rider, from its ride's claim until the ride ends, and its passengers. Kept in the
+// Who rides a mount: one rider, from its ride's hold until the ride ends, and its passengers. Kept in the
 // character table (HostCharacters::SeatsOf, ForEachCharacter), so the table's order is the rides' order.
 struct RideSeats
 {
@@ -25,14 +25,14 @@ struct RideSeats
     std::vector<uint32_t> Passengers;
 };
 
-// Rides on the host: a ride is a claim on its horse (its rider's game simulates it); passengers board a horse another
+// Rides on the host: a ride is a hold on its horse (its rider's game simulates it); passengers board a horse another
 // player drives, and the first drives on when its rider gets off or leaves.
 struct HostRides
 {
     using ConnectionId_t = Net::ConnectionId_t;
 
-    // Registers its rules with aRouter, and the ride's claim rule with aClaims.
-    HostRides(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& acPlayers, HostCharacters& aCharacters, HostClaims& aClaims) noexcept;
+    // Registers its rules with aRouter, and the ride's hold rule with aHolds.
+    HostRides(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& acPlayers, HostCharacters& aCharacters, HostHolds& aHolds) noexcept;
 
     ~HostRides() noexcept = default;
     NO_COPY_MOVE(HostRides);
@@ -61,5 +61,5 @@ private:
     HostNetwork& m_network;
     const HostPlayers& m_players;
     HostCharacters& m_characters;
-    HostClaims& m_claims;
+    HostHolds& m_holds;
 };

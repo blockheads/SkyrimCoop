@@ -18,8 +18,8 @@ void BodyAuthority::Remember(Entry& aEntry) noexcept
 
 bool BodyAuthority::Newer(const Claim& acA, const Claim& acB) noexcept
 {
-    if (acA.HoldSeq != acB.HoldSeq)
-        return SeqAfter(acA.HoldSeq, acB.HoldSeq);
+    if (acA.GrabSeq != acB.GrabSeq)
+        return SeqAfter(acA.GrabSeq, acB.GrabSeq);
     return SeqAfter(acA.AuthSeq, acB.AuthSeq);
 }
 
@@ -47,7 +47,7 @@ std::optional<OwnedBody> BodyAuthority::Own(const BodyKey& acKey, uint32_t aPlay
 std::optional<OwnedBody> BodyAuthority::Touch(const BodyKey& acKey, uint32_t aPlayer, uint64_t aTick) noexcept
 {
     Entry& entry = m_bodies[acKey];
-    if (entry.Is.Held && entry.Is.Player != aPlayer)
+    if (entry.Is.Grabbed && entry.Is.Player != aPlayer)
         return std::nullopt;
     entry.Touched = aTick;
     // Already moving under it: the same claim.
@@ -56,7 +56,7 @@ std::optional<OwnedBody> BodyAuthority::Touch(const BodyKey& acKey, uint32_t aPl
     const Claim cFloor = Newer(entry.Highest, entry.Is) ? entry.Highest : entry.Is;
     entry.Is.Player = aPlayer;
     entry.Is.AtRest = false;
-    entry.Is.HoldSeq = cFloor.HoldSeq;
+    entry.Is.GrabSeq = cFloor.GrabSeq;
     entry.Is.AuthSeq = static_cast<uint16_t>(cFloor.AuthSeq + 1);
     Remember(entry);
     return OwnedBody(acKey, entry.Is);
@@ -65,16 +65,16 @@ std::optional<OwnedBody> BodyAuthority::Touch(const BodyKey& acKey, uint32_t aPl
 std::optional<OwnedBody> BodyAuthority::Grab(const BodyKey& acKey, uint32_t aPlayer, uint64_t aTick) noexcept
 {
     Entry& entry = m_bodies[acKey];
-    if (entry.Is.Held && entry.Is.Player != aPlayer)
+    if (entry.Is.Grabbed && entry.Is.Player != aPlayer)
         return std::nullopt;
     entry.Touched = aTick;
-    if (entry.Is.Held)
+    if (entry.Is.Grabbed)
         return OwnedBody(acKey, entry.Is);
     const Claim cFloor = Newer(entry.Highest, entry.Is) ? entry.Highest : entry.Is;
     entry.Is.Player = aPlayer;
-    entry.Is.Held = true;
+    entry.Is.Grabbed = true;
     entry.Is.AtRest = false;
-    entry.Is.HoldSeq = static_cast<uint16_t>(cFloor.HoldSeq + 1);
+    entry.Is.GrabSeq = static_cast<uint16_t>(cFloor.GrabSeq + 1);
     entry.Is.AuthSeq = cFloor.AuthSeq;
     Remember(entry);
     return OwnedBody(acKey, entry.Is);
@@ -83,7 +83,7 @@ std::optional<OwnedBody> BodyAuthority::Grab(const BodyKey& acKey, uint32_t aPla
 void BodyAuthority::Release(const OwnedBody& acOwned) noexcept
 {
     if (const auto it = m_bodies.find(acOwned.Key()); it != m_bodies.end() && it->second.Is.Player == acOwned.m_claim.Player)
-        it->second.Is.Held = false;
+        it->second.Is.Grabbed = false;
 }
 
 std::vector<BodyKey> BodyAuthority::Spread(uint32_t aPlayer, const std::vector<std::pair<BodyKey, BodyKey>>& acContacts, uint64_t,
@@ -107,7 +107,7 @@ std::vector<BodyKey> BodyAuthority::Spread(uint32_t aPlayer, const std::vector<s
                 const Claim cFloor = Newer(entry.Highest, entry.Is) ? entry.Highest : entry.Is;
                 entry.Is.Player = aPlayer;
                 entry.Is.AtRest = false;
-                entry.Is.HoldSeq = cFloor.HoldSeq;
+                entry.Is.GrabSeq = cFloor.GrabSeq;
                 entry.Is.AuthSeq = static_cast<uint16_t>(cFloor.AuthSeq + 1);
                 entry.StillSince.reset();
                 Remember(entry);
@@ -124,7 +124,7 @@ std::vector<BodyKey> BodyAuthority::Rest(uint32_t aPlayer, const std::set<BodyKe
     // aPlayer's moving bodies, not held, grouped by contact (a union of the pairs).
     std::map<BodyKey, BodyKey> parent;
     for (auto& [cKey, entry] : m_bodies)
-        if (entry.Is.Player == aPlayer && !entry.Is.AtRest && !entry.Is.Held)
+        if (entry.Is.Player == aPlayer && !entry.Is.AtRest && !entry.Is.Grabbed)
             parent[cKey] = cKey;
     const auto cRoot = [&](BodyKey aKey) {
         while (parent[aKey] != aKey)
@@ -176,9 +176,9 @@ std::vector<BodyKey> BodyAuthority::Rest(uint32_t aPlayer, const std::set<BodyKe
 bool BodyAuthority::Accept(uint32_t aPlayer, const BodyState& acState) noexcept
 {
     Entry& entry = m_bodies[acState.Frame.Key];
-    const Claim cHeard{aPlayer, acState.AuthSeq, acState.HoldSeq, acState.Held, acState.AtRest};
+    const Claim cHeard{aPlayer, acState.AuthSeq, acState.GrabSeq, acState.Grabbed, acState.AtRest};
     // Held is exclusive: only its holder speaks for it.
-    if (entry.Is.Held && entry.Is.Player != aPlayer)
+    if (entry.Is.Grabbed && entry.Is.Player != aPlayer)
         return false;
     if (!Newer(cHeard, entry.Is) && !(Same(cHeard, entry.Is) && entry.Is.Player == aPlayer))
         return false;
@@ -194,7 +194,7 @@ void BodyAuthority::Unclaim(const BodyKey& acKey) noexcept
 {
     Entry& entry = m_bodies[acKey];
     entry.Is.Player = kNobody;
-    entry.Is.Held = false;
+    entry.Is.Grabbed = false;
     ++entry.Is.AuthSeq;
     entry.StillSince.reset();
     Remember(entry);
@@ -211,7 +211,7 @@ void BodyAuthority::Rested(const BodyKey& acKey) noexcept
     if (entry.Is.Player != kNobody)
     {
         entry.Is.Player = kNobody;
-        entry.Is.Held = false;
+        entry.Is.Grabbed = false;
         ++entry.Is.AuthSeq;
     }
     entry.Is.AtRest = true;
@@ -224,7 +224,7 @@ void BodyAuthority::Retire(const BodyKey& acKey) noexcept
     if (const auto it = m_bodies.find(acKey); it != m_bodies.end())
     {
         it->second.Is.Player = kNobody;
-        it->second.Is.Held = false;
+        it->second.Is.Grabbed = false;
         it->second.Is.AtRest = true;
         it->second.StillSince.reset();
     }
@@ -233,7 +233,7 @@ void BodyAuthority::Retire(const BodyKey& acKey) noexcept
 BodyAuthority::Heard BodyAuthority::Hear(const BodyState& acState, uint32_t aMe) noexcept
 {
     const uint32_t cPlayer = acState.Author == BodyAuthor::kYou ? aMe : acState.Author == BodyAuthor::kOther ? kAnother : kNobody;
-    const Claim cHost{cPlayer, acState.AuthSeq, acState.HoldSeq, acState.Held, acState.AtRest};
+    const Claim cHost{cPlayer, acState.AuthSeq, acState.GrabSeq, acState.Grabbed, acState.AtRest};
     Entry& entry = m_bodies[acState.Frame.Key];
     const Claim cMine = entry.Is;
     // This game's rest, given back by the host with the same numbers.
@@ -268,7 +268,7 @@ BodyState BodyAuthority::Stamp(const BodyFrame& acFrame, uint32_t aReceiver) con
 
 BodyState BodyAuthority::StateOf(const BodyFrame& acFrame, const Claim& acClaim, uint32_t aReceiver) noexcept
 {
-    BodyState state{.Frame = acFrame, .AuthSeq = acClaim.AuthSeq, .HoldSeq = acClaim.HoldSeq, .Held = acClaim.Held, .AtRest = acClaim.AtRest};
+    BodyState state{.Frame = acFrame, .AuthSeq = acClaim.AuthSeq, .GrabSeq = acClaim.GrabSeq, .Grabbed = acClaim.Grabbed, .AtRest = acClaim.AtRest};
     state.Author = acClaim.Player == kNobody ? BodyAuthor::kNone : acClaim.Player == aReceiver ? BodyAuthor::kYou : BodyAuthor::kOther;
     if (state.AtRest)
         state.Frame.LinearVelocity = state.Frame.AngularVelocity = {};

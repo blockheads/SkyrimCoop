@@ -12,7 +12,7 @@
 #include <join/IJoinBridge.h>
 #include <ports/IPlayerBridge.h>
 #include <ports/IWorldBridge.h>
-#include <animation/ActionClaims.h>
+#include <animation/ActionHolds.h>
 #include <animation/GraphStream.h>
 #include <core/TransportService.h>
 #include <core/RunnerService.h>
@@ -24,7 +24,7 @@
 #include <scripts/SystemQuestService.h>
 #include <actorstate/AiStateService.h>
 #include <actorstate/ActorStateService.h>
-#include <copy/HandOver/ClaimService.h>
+#include <copy/HandOver/HoldService.h>
 #include <copy/KillMoves.h>
 #include <core/CopyRecords.h>
 #include <core/CopyRecordsService.h>
@@ -113,7 +113,7 @@ std::unique_ptr<IEngine> Registered(World& aWorld, std::unique_ptr<IEngine> apEn
 World::World(std::unique_ptr<IEngine> apEngine)
     : m_pEngine(Registered(*this, std::move(apEngine)))
     , m_pGraphStreams(std::make_unique<GraphStreams>())
-    , m_pActionClaims(std::make_unique<ActionClaims>())
+    , m_pActionHolds(std::make_unique<ActionHolds>())
     , m_runner(m_dispatcher)
     , m_transport(*this, m_dispatcher)
     , m_pCreatedIds(&ctx().emplace<CreatedIds>())
@@ -145,7 +145,7 @@ World::World(std::unique_ptr<IEngine> apEngine)
     ctx().emplace<CopyRecordsService>(*this, m_dispatcher, m_transport, ctx().at<CopyRecords>());
     ctx().emplace<AiStateService>(*this, m_dispatcher, m_transport, ctx().at<IActorBridge&>(), ctx().at<CopyRecords>());
     ctx().emplace<ActorStateService>(*this, m_dispatcher, m_transport, ctx().at<IActorBridge&>(), ctx().at<CopyRecords>());
-    ctx().emplace<ClaimService>(*this, m_dispatcher, m_transport, ctx().at<IActorBridge&>());
+    ctx().emplace<HoldService>(*this, m_dispatcher, m_transport, ctx().at<IActorBridge&>());
     ctx().emplace<KillMoveService>(*this, m_dispatcher, ctx().at<IActorBridge&>());
     ctx().emplace<InventoryService>(*this, m_dispatcher, m_transport, ctx().at<IActorBridge&>(), ctx().at<IFormBridge&>(),
                                    ctx().at<CopyRecords>());
@@ -198,7 +198,7 @@ World::~World()
     ctx().erase<CutsceneService>();
     ctx().erase<InventoryService>();
     ctx().erase<KillMoveService>();
-    ctx().erase<ClaimService>();
+    ctx().erase<HoldService>();
     ctx().erase<ActorStateService>();
     ctx().erase<AiStateService>();
     ctx().erase<CopyRecordsService>();

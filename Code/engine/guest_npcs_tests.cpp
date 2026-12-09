@@ -1,5 +1,5 @@
 // HookUpdateAI's and HookLoad3D's rule (copy-contract.md, "A guest's own NPCs"): a guest holds every actor its engine
-// runs but its player, the copies and what it claimed in this session.
+// runs but its player, the copies and what it held in this session.
 #include <catch2/catch.hpp>
 
 #include <GuestNpcs.h>

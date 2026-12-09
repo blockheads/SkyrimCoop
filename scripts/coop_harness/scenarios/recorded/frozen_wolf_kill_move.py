@@ -3,7 +3,7 @@
 Recorded with the repro MCP (docs/design/repro-mcp.md)."""
 # recorded: 20261118-121025-frozen-wolf-kill-move.jsonl, 13 calls (scripts/check_scenarios.py)
 # hand-written: the recording kept only its passing detours; one forced kill-move blow in range, the wolf level with the
-# guest, then what the host's refusal leaves (a plain swing, the pair ended), as GameTests pair_claim_flows.cpp does
+# guest, then what the host's refusal leaves (a plain swing, the pair ended), as GameTests pair_hold_flows.cpp does
 import math
 
 from ...common import KILL_MOVE_RANDOM, MELEE_GAP

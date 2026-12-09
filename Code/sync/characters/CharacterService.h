@@ -112,17 +112,17 @@ struct CharacterService
     // A spawn of our copy of an NPC another game owns, read from the engine as it is now.
     [[nodiscard]] std::optional<NotifyCharacterSpawn> BuildCopySpawn(uint32_t aSessionId) const noexcept;
 
-    // The host gave this game a copy's actor (aForClaim: a claim, ClaimService; else taken back): ours to simulate from
-    // here on. Its copy's deferred kill ends; a kill it counted runs for a claim (its blow struck before the grant).
-    [[nodiscard]] bool TakeOwnership(const uint32_t acFormId, const uint32_t acSessionId, const entt::entity acEntity, bool aForClaim = false) const noexcept;
-    // Another game simulates this game's actor from here on (claimed for it, or given back): a copy.
+    // The host gave this game a copy's actor (aForHold: a hold, HoldService; else taken back): ours to simulate from
+    // here on. Its copy's deferred kill ends; a kill it counted runs for a hold (its blow struck before the grant).
+    [[nodiscard]] bool TakeOwnership(const uint32_t acFormId, const uint32_t acSessionId, const entt::entity acEntity, bool aForHold = false) const noexcept;
+    // Another game simulates this game's actor from here on (held for it, or given back): a copy.
     void GiveUpOwnership(entt::entity aEntity, uint32_t aSessionId, uint32_t aFormId) const noexcept;
     // Where our actor is now, for its copies to follow when we stop simulating it.
     [[nodiscard]] ActorWhereabouts ReadWhereabouts(uint32_t aFormId) const noexcept;
     // One of this game's references whose owner's actor went: moved or disabled as it was, still a copy. With no owner
     // left (aOwnerGone), CopyHeldEvent first: a guest hides it (GuestCopies).
     void FollowOwner(entt::entity aEntity, uint32_t aFormId, const ActorWhereabouts& acWhereabouts, bool aOwnerGone) const noexcept;
-    // Our actor taken back from a claim: exactly where its last holder left it, its heading too.
+    // Our actor taken back from a hold: exactly where its last holder left it, its heading too.
     void PlaceAt(uint32_t aFormId, const ActorWhereabouts& acWhereabouts) const noexcept;
     // A copy's spawn: its owner's newest place, cell and tick, not where playback shows it.
     void PlaceFromOwner(entt::entity aEntity, NotifyCharacterSpawn& aSpawn) const noexcept;

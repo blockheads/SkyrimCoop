@@ -1,23 +1,23 @@
 #include <utility>
 #include <catch2/catch.hpp>
-#include <animation/ActionClaims.h>
+#include <animation/ActionHolds.h>
 #include <Structs/CharacterMessages.h>
 #include <animation/ReplayState.h>
 
-TEST_CASE("A replayed pair on this game's player goes by the host's answer to its claim", "[copies][replay-state][kill-move]")
+TEST_CASE("A replayed pair on this game's player goes by the host's answer to its hold", "[copies][replay-state][kill-move]")
 {
     using namespace ReplayState;
     // A kill move waits for the host's answer; refused, it is never played.
-    CHECK(SettlePairedReplay(false, ClaimAnswer::kUnknown) == PairOutcome::kWait);
-    CHECK(SettlePairedReplay(true, ClaimAnswer::kUnknown) == PairOutcome::kWait);
-    CHECK(SettlePairedReplay(false, ClaimAnswer::kRefused) == PairOutcome::kSkip);
-    CHECK(SettlePairedReplay(true, ClaimAnswer::kRefused) == PairOutcome::kSkip);
-    // Claimed: played on a free player; one in its own kill move lost the claim, and yields.
-    CHECK(SettlePairedReplay(false, ClaimAnswer::kClaimed) == PairOutcome::kPlay);
-    CHECK(SettlePairedReplay(true, ClaimAnswer::kClaimed) == PairOutcome::kYield);
+    CHECK(SettlePairedReplay(false, HoldAnswer::kUnknown) == PairOutcome::kWait);
+    CHECK(SettlePairedReplay(true, HoldAnswer::kUnknown) == PairOutcome::kWait);
+    CHECK(SettlePairedReplay(false, HoldAnswer::kRefused) == PairOutcome::kSkip);
+    CHECK(SettlePairedReplay(true, HoldAnswer::kRefused) == PairOutcome::kSkip);
+    // Held: played on a free player; one in its own kill move lost the hold, and yields.
+    CHECK(SettlePairedReplay(false, HoldAnswer::kHeld) == PairOutcome::kPlay);
+    CHECK(SettlePairedReplay(true, HoldAnswer::kHeld) == PairOutcome::kYield);
     // No kill move (a pair's other half coming back, a mount's pair): played unless the player is in a pair.
-    CHECK(SettlePairedReplay(false, ClaimAnswer::kNotNeeded) == PairOutcome::kPlay);
-    CHECK(SettlePairedReplay(true, ClaimAnswer::kNotNeeded) == PairOutcome::kSkip);
+    CHECK(SettlePairedReplay(false, HoldAnswer::kNotNeeded) == PairOutcome::kPlay);
+    CHECK(SettlePairedReplay(true, HoldAnswer::kNotNeeded) == PairOutcome::kSkip);
 }
 
 TEST_CASE("A replayed pair is made here with a partner of this game's own, a player or an NPC alike", "[copies][replay-state][kill-move]")
@@ -158,34 +158,34 @@ TEST_CASE("A copy takes its half of a pair this game plays, and no other action 
     CHECK(CopyTakesAction(false, false, true)); // a taken NPC's half, both copies here
 }
 
-TEST_CASE("A copy's replay behind its owner still finds the answer to an earlier claim", "[copies][replay-state][kill-move]")
+TEST_CASE("A copy's replay behind its owner still finds the answer to an earlier hold", "[copies][replay-state][kill-move]")
 {
-    using ReplayState::ClaimAnswer;
-    ActionClaims claims;
-    // Two kill moves answered before the copy here played the first: one refused, one granted as claim 4.
-    claims.Set(7, {100, 0, {7, 9}, false, Payloads::Claim::kKillMove});
-    claims.Set(7, {200, 4, {7, 9}, true, Payloads::Claim::kKillMove});
-    CHECK(claims.Of(7, 100) == ClaimAnswer::kRefused);
-    CHECK(claims.Of(7, 200) == ClaimAnswer::kClaimed);
-    CHECK(claims.Of(7, 300) == ClaimAnswer::kUnknown);
-    CHECK(claims.Holds(7, 9, Payloads::Claim::kKillMove));
-    CHECK_FALSE(claims.Holds(7, 8, Payloads::Claim::kKillMove));
-    claims.End(4); // its last member back
-    CHECK(claims.Of(7, 200) == ClaimAnswer::kRefused);
-    CHECK_FALSE(claims.Holds(7, 9, Payloads::Claim::kKillMove));
+    using ReplayState::HoldAnswer;
+    ActionHolds holds;
+    // Two kill moves answered before the copy here played the first: one refused, one granted as hold 4.
+    holds.Set(7, {100, 0, {7, 9}, false, Payloads::Hold::kKillMove});
+    holds.Set(7, {200, 4, {7, 9}, true, Payloads::Hold::kKillMove});
+    CHECK(holds.Of(7, 100) == HoldAnswer::kRefused);
+    CHECK(holds.Of(7, 200) == HoldAnswer::kHeld);
+    CHECK(holds.Of(7, 300) == HoldAnswer::kUnknown);
+    CHECK(holds.Holds(7, 9, Payloads::Hold::kKillMove));
+    CHECK_FALSE(holds.Holds(7, 8, Payloads::Hold::kKillMove));
+    holds.End(4); // its last member back
+    CHECK(holds.Of(7, 200) == HoldAnswer::kRefused);
+    CHECK_FALSE(holds.Holds(7, 9, Payloads::Hold::kKillMove));
 }
 
-TEST_CASE("A grant naming a claim's member replaces that claim; held blows go by kill moves alone", "[copies][replay-state][claims]")
+TEST_CASE("A grant naming a hold's member replaces that hold; held blows go by kill moves alone", "[copies][replay-state][holds]")
 {
-    using ReplayState::ClaimAnswer;
-    ActionClaims claims;
-    // A rides the horse 5; B, its passenger, drives on: B's claim replaces A's on every game.
-    claims.Set(1, {0, 3, {5}, true, Payloads::Claim::kRide});
-    claims.Set(2, {0, 4, {5}, true, Payloads::Claim::kRide});
-    CHECK_FALSE(claims.Holds(1, 5, Payloads::Claim::kRide));
-    CHECK(claims.Holds(2, 5, Payloads::Claim::kRide));
+    using ReplayState::HoldAnswer;
+    ActionHolds holds;
+    // A rides the horse 5; B, its passenger, drives on: B's hold replaces A's on every game.
+    holds.Set(1, {0, 3, {5}, true, Payloads::Hold::kRide});
+    holds.Set(2, {0, 4, {5}, true, Payloads::Hold::kRide});
+    CHECK_FALSE(holds.Holds(1, 5, Payloads::Hold::kRide));
+    CHECK(holds.Holds(2, 5, Payloads::Hold::kRide));
     // A ride is no kill move: a hit between rider and horse is no kill move's blow.
-    CHECK_FALSE(claims.Holds(2, 5, Payloads::Claim::kKillMove));
+    CHECK_FALSE(holds.Holds(2, 5, Payloads::Hold::kKillMove));
 }
 
 TEST_CASE("A copy's half of a kill move is left to its attacker's pair on this game", "[copies][replay-state][kill-move]")
@@ -205,11 +205,11 @@ TEST_CASE("A copy in a kill move before its pair takes its owner's plain actions
     CHECK_FALSE(ReplayState::HeldBeforePair(false, false, false)); // no kill move: played
 }
 
-TEST_CASE("A copy's counted kill runs only in a kill move this game holds the claim of", "[animation][kill-move]")
+TEST_CASE("A copy's counted kill runs only in a kill move this game holds the hold of", "[animation][kill-move]")
 {
     // Skyrim: KillImpl 37896 under a deferred kill only counts (38617: MiddleHigh +0x2F8 from 1 up).
     CHECK(ReplayState::ClipKills(true, 2));
     CHECK_FALSE(ReplayState::ClipKills(true, 1));  // held, nothing counted: the clip's kill has not come
     CHECK_FALSE(ReplayState::ClipKills(true, 0));
-    CHECK_FALSE(ReplayState::ClipKills(false, 2)); // no claim: it dies with its owner
+    CHECK_FALSE(ReplayState::ClipKills(false, 2)); // no hold: it dies with its owner
 }

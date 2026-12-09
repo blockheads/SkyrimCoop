@@ -56,8 +56,8 @@ std::vector<uint8_t> Written(const RequestMessage& acMessage)
     return {buffer.GetData(), buffer.GetData() + writer.Size()};
 }
 
-// Snappy's header alone: a varint of the size it claims.
-std::vector<uint8_t> SnappyClaiming(uint64_t aSize)
+// Snappy's header alone: a varint of the size it holds.
+std::vector<uint8_t> SnappyHolding(uint64_t aSize)
 {
     std::vector<uint8_t> bytes;
     do
@@ -69,7 +69,7 @@ std::vector<uint8_t> SnappyClaiming(uint64_t aSize)
 }
 } // namespace
 
-TEST_CASE("A compressed payload is unpacked only when its header claims at most the cap", "[network]")
+TEST_CASE("A compressed payload is unpacked only when its header holds at most the cap", "[network]")
 {
     const std::string cMessage(1000, 'a');
     std::string compressed;
@@ -78,12 +78,12 @@ TEST_CASE("A compressed payload is unpacked only when its header claims at most 
     CHECK(Net::Uncompress(compressed.data(), compressed.size(), out));
     CHECK(std::string(out.begin(), out.end()) == cMessage);
 
-    for (const uint64_t cClaim : {uint64_t{Net::kMaxUncompressed} + 1, uint64_t{0xFFFFFFFF}})
+    for (const uint64_t cHold : {uint64_t{Net::kMaxUncompressed} + 1, uint64_t{0xFFFFFFFF}})
     {
-        const auto cBytes = SnappyClaiming(cClaim);
+        const auto cBytes = SnappyHolding(cHold);
         CHECK_FALSE(Net::Uncompress(cBytes.data(), cBytes.size(), out));
     }
-    const auto cBroken = SnappyClaiming(100);
+    const auto cBroken = SnappyHolding(100);
     CHECK_FALSE(Net::Uncompress(cBroken.data(), cBroken.size(), out));
 }
 
@@ -99,10 +99,10 @@ SCENARIO("A connection that never joined sends crafted messages: the host drops 
         return stranger.IsConnected();
     }, "the stranger is connected");
 
-    // A count of 2^40 (it looped for ever), a message only a player may send, a header claiming 1 GiB; then a join.
+    // A count of 2^40 (it looped for ever), a message only a player may send, a header holding 1 GiB; then a join.
     stranger.SendRaw(Net::kPayload, Crafted(kReferencesMoveRequest, {7, uint64_t{1} << 40}));
     stranger.SendRaw(Net::kPayload, Crafted(kSendChatMessageRequest, {2, 'H', 'i'}));
-    stranger.SendRaw(Net::kCompressedPayload, SnappyClaiming(uint64_t{1} << 30));
+    stranger.SendRaw(Net::kCompressedPayload, SnappyHolding(uint64_t{1} << 30));
     stranger.SendRaw(Net::kPayload, Written(AuthenticationRequest{}));
     // One reliable channel, in order: the host answered the join after the crafted messages.
     party.Until([&] {

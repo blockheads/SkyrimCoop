@@ -5,14 +5,14 @@
 #include <memory>
 #include <vector>
 
-struct ClaimService;
+struct HoldService;
 
-// The guard over a claim (ClaimService::Borrow, Adopt): an action of this game's actor on actors it does not own,
+// The guard over a hold (HoldService::Borrow, Adopt): an action of this game's actor on actors it does not own,
 // begun at once. Whoever holds it reads its state; letting it go gives its members back.
-class Lease
+class Hold
 {
 public:
-    // An actor the claim names.
+    // An actor the hold names.
     struct Target
     {
         uint32_t SessionId{};
@@ -26,10 +26,10 @@ public:
         kEnded,   // given back, ended by the host, or never asked (no session, or a repeat)
     };
 
-    Lease() noexcept = default;
-    ~Lease() noexcept { Drop(); }
-    Lease(Lease&& aOther) noexcept = default;
-    Lease& operator=(Lease&& aOther) noexcept
+    Hold() noexcept = default;
+    ~Hold() noexcept { Drop(); }
+    Hold(Hold&& aOther) noexcept = default;
+    Hold& operator=(Hold&& aOther) noexcept
     {
         if (this != &aOther)
         {
@@ -38,11 +38,11 @@ public:
         }
         return *this;
     }
-    Lease(const Lease&) = delete;
-    Lease& operator=(const Lease&) = delete;
+    Hold(const Hold&) = delete;
+    Hold& operator=(const Hold&) = delete;
 
     [[nodiscard]] State GetState() const noexcept { return m_pRecord ? m_pRecord->Current : State::kEnded; }
-    // A refusal's reason (Payloads::Claim::Refusal).
+    // A refusal's reason (Payloads::Hold::Refusal).
     [[nodiscard]] uint8_t Refusal() const noexcept { return m_pRecord ? m_pRecord->Reason : 0; }
     // Held, and every member to take is this game's.
     [[nodiscard]] bool Taken() const noexcept { return m_pRecord && m_pRecord->Current == State::kHeld && m_pRecord->Taken; }
@@ -64,16 +64,16 @@ public:
     }
 
 private:
-    friend struct ClaimService;
+    friend struct HoldService;
     struct Record
     {
-        ClaimService* pClaims{}; // null once the service is gone
+        HoldService* pHolds{}; // null once the service is gone
         uint8_t Kind{};
         uint32_t ForId{};
         uint64_t Tick{};
         std::vector<Target> Targets;
-        uint32_t ClaimId{};
-        Lease::State Current{};
+        uint32_t HoldId{};
+        Hold::State Current{};
         uint8_t Reason{};
         bool Taken{};
         bool Dropped{};   // let go before the host's word: given back when held
@@ -82,7 +82,7 @@ private:
         bool Unasked{};   // granted with no ask from this game, waiting for its feature to adopt it
         std::function<void()> Before;
     };
-    explicit Lease(std::shared_ptr<Record> apRecord) noexcept
+    explicit Hold(std::shared_ptr<Record> apRecord) noexcept
         : m_pRecord(std::move(apRecord))
     {
     }

@@ -120,7 +120,7 @@ private:
     MakeEngine_t m_makeEngine;
     std::unique_ptr<IHostEngine> m_pEngine;
     std::unique_ptr<HostAggro> m_pAggro;
-    // Claimed actors given back, taken by this game (HostClaims).
+    // Held actors given back, taken by this game (HostHolds).
     std::unique_ptr<HostTakeBacks> m_pTakeBacks;
     std::unique_ptr<HostTraps> m_pTraps;
     std::unique_ptr<HostAuthority> m_pAuthority;

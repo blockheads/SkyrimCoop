@@ -77,7 +77,7 @@ HostAuthority::HostAuthority(HostNetwork& aNetwork, HostGame aGame) noexcept
         {"weather", [this](ConnectionId_t aPlayer, uint32_t) { m_weather.SendWeather(aPlayer); }},
         {"world state", [this](ConnectionId_t aPlayer, uint32_t) { m_worldState.SendWorldState(aPlayer); }},
         {"time scale", [this](ConnectionId_t aPlayer, uint32_t) { m_timeScale.SendTimeScale(aPlayer); }},
-        // Every character with its record, and the claims on them.
+        // Every character with its record, and the holds on them.
         {"characters", [this](ConnectionId_t aPlayer, uint32_t aId) { m_characters.SendExistingCharacters(aPlayer, aId); }},
         // Its player and every copy carry the party's items; its gold is its own (its record's).
         {"party items", [this](ConnectionId_t, uint32_t) { m_partyItems.Send(); }},

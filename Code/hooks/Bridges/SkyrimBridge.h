@@ -103,7 +103,7 @@ public:
     void CopyDiesByItsClip(const CopyActor& acCopy, bool aSet) noexcept override;
     void ActorDieInKillMove(const OwnedActor& acOwn) noexcept override;
     void CopyFollowKiller(const CopyActor& acCopy, uint32_t aKillerFormId) noexcept override;
-    void ActorEndCopyKillHold(const OwnedActor& acOwn, bool aForClaim) noexcept override;
+    void ActorEndCopyKillHold(const OwnedActor& acOwn, bool aForHold) noexcept override;
     void ActorYieldPair(const OwnedActor& acOwn, uint32_t aCopyFormId) noexcept override;
     bool ActorPerformPlainly(const OwnedActor& acActor, uint32_t aActionId) noexcept override;
     [[nodiscard]] bool ActorCanPair(uint32_t aFormId) const noexcept override;

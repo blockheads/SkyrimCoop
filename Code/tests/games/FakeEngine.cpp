@@ -681,7 +681,7 @@ void FakeEngine::ApplyHeld3D(uint32_t aFormId)
 bool FakeEngine::HeldOnGuest(uint32_t aFormId) const noexcept
 {
     const auto it = Actors.find(aFormId);
-    return it != Actors.end() && GuestNpcs::Held(HoldSession, aFormId == kPlayer, it->second.Copy, it->second.ClaimedIn);
+    return it != Actors.end() && GuestNpcs::Held(HoldSession, aFormId == kPlayer, it->second.Copy, it->second.TakenIn);
 }
 
 void FakeEngine::SetCriticalStage(uint32_t aFormId, uint32_t aStage)
@@ -937,7 +937,7 @@ void FakeEngine::SetActorCopy(uint32_t aFormId, bool aCopy) noexcept
             it->second.KillHeld = true; // UpdateCopyAI's StartDeferredKill, each frame
         it->second.Copy = aCopy;
         if (!aCopy)
-            it->second.ClaimedIn = HoldSession;
+            it->second.TakenIn = HoldSession;
         ApplyHeld3D(aFormId); // SkyrimBridge::SetActorCopy
         // Skyrim: only Actor::EndInterruptPackage (37474) ends it; the engine then picks the actor's own package.
         if (cReleased && CopyPackage::EndsOnRelease(it->second.RunningPackageType, it->second.DoNothing.packFlags))

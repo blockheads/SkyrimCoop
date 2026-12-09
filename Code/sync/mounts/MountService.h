@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-#include <copy/HandOver/Lease.h>
+#include <copy/HandOver/Hold.h>
 #include <core/Listen.h>
 #include <NoCopyMove.h>
 #include <Structs/MountMessages.h>
@@ -99,10 +99,10 @@ private:
     uint32_t m_boardingMount{}; // session id: asked the host for a seat on it
     bool m_refusedRide{};       // our player's ride the host refused or ended: off once its get-on is over
     bool m_pairEnded{};         // that ride's get-on pair ended by hand (PlayerEndsMountPair)
-    // Each ride of a rider this game simulates (our player, the host's NPCs): its claim on the horse.
+    // Each ride of a rider this game simulates (our player, the host's NPCs): its hold on the horse.
     struct Ride
     {
-        Lease Claim;
+        Hold Held;
         uint32_t MountId{};
     };
     std::unordered_map<uint32_t, Ride> m_rides; // by rider session id

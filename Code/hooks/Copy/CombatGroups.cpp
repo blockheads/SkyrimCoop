@@ -214,10 +214,10 @@ bool HeldByOwners(const CombatGroup& acGroup) noexcept
         return false;
     for (const CombatMember& cMember : acGroup.members)
     {
-        // A member taken for a claim stays its owner's fight's (TakenForClaim): the rest are not pruned meanwhile.
+        // A member taken for a hold stays its owner's fight's (TakenForHold): the rest are not pruned meanwhile.
         auto* pActor = Cast<Actor>(TESObjectREFR::GetByHandle(cMember.hMember.handle.iBits));
         const auto* pExtension = pActor ? ExtensionOf(*pActor) : nullptr;
-        if (!pExtension || !(pExtension->IsCopy() || pExtension->TakenForClaim.load(std::memory_order_acquire)))
+        if (!pExtension || !(pExtension->IsCopy() || pExtension->TakenForHold.load(std::memory_order_acquire)))
             return false;
     }
     return true;

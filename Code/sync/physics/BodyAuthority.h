@@ -13,7 +13,7 @@
 // Who simulates each body, after Fiedler's "Networked Physics in Virtual Reality" (docs/design/physics-authority-plan.md):
 //
 //   a player's touch (push, hit, drop) takes a body nobody else holds       AuthSeq + 1
-//   a grab takes it and holds it: nobody else may take it                   HoldSeq + 1
+//   a grab takes it and holds it: nobody else may take it                   GrabSeq + 1
 //   a body under a player touches one nobody has: that one too, recursively AuthSeq + 1
 //   a player's pile, every body still, rests together                       AuthSeq + 1, AtRest
 //
@@ -30,8 +30,8 @@ public:
     {
         uint32_t Player{};
         uint16_t AuthSeq{};
-        uint16_t HoldSeq{};
-        bool Held{};
+        uint16_t GrabSeq{};
+        bool Grabbed{};
         bool AtRest{};
 
         bool operator==(const Claim&) const noexcept = default;
@@ -83,11 +83,11 @@ public:
     [[nodiscard]] static BodyState Publish(const OwnedBody& acOwned, const BodyFrame& acFrame) noexcept;
     // The state of a body as aReceiver hears it (who it is, from its side).
     [[nodiscard]] BodyState Stamp(const BodyFrame& acFrame, uint32_t aReceiver) const noexcept;
-    // a's numbers newer than b's: a newer HoldSeq wins over any AuthSeq.
+    // a's numbers newer than b's: a newer GrabSeq wins over any AuthSeq.
     [[nodiscard]] static bool Newer(const Claim& acA, const Claim& acB) noexcept;
     [[nodiscard]] static bool Same(const Claim& acA, const Claim& acB) noexcept
     {
-        return acA.HoldSeq == acB.HoldSeq && acA.AuthSeq == acB.AuthSeq;
+        return acA.GrabSeq == acB.GrabSeq && acA.AuthSeq == acB.AuthSeq;
     }
 
     void Forget(const BodyKey& acKey) noexcept { m_bodies.erase(acKey); }

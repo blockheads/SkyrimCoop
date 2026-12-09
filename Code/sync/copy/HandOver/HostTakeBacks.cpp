@@ -50,7 +50,7 @@ bool HostTakeBacks::Take(const TakeBack& acTakeBack) noexcept
     const auto& characters = m_world.GetCharacterService();
     if (!characters.TakeOwnership(cFormId, acTakeBack.SessionId, entity))
     {
-        // Left returning (claimed by nobody): HostClaims refuses what this game cannot take (Claimable).
+        // Left returning (held by nobody): HostHolds refuses what this game cannot take (Holdable).
         spdlog::error("Actor {:X}: given back, but this game cannot take it", cFormId);
         return true;
     }

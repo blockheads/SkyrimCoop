@@ -6,7 +6,7 @@ Reviewed and reproduced 2026-11-04 on 1.7.104. Scenarios `kill-move-runs-full-le
 
 ## Claimed pairs (2026-11-20; nothing taken since 2026-12-08)
 
-A kill move a game's own actor starts on an actor it does not own is an action claim (`HostClaims`,
+A kill move a game's own actor starts on an actor it does not own is an action claim (`HostHolds`,
 `KillMoveService`): its attacker and its victim are locked (one kill move per actor), and nothing changes hands. The
 victim's own game plays its half and kills it at its clip's blow, an NPC (the host's) as a player's character.
 
@@ -14,9 +14,9 @@ victim's own game plays its half and kills it at its clip's blow, an NPC (the ho
 attacker's game                       host                          victim's game (an NPC's: the host's)
 its actor's pa_Kill... accepted
 (38949: StartPair 32803 began it)
-  ClaimRequest{kill move, attacker, --> one claim per actor: both free,
+  HoldRequest{kill move, attacker, --> one claim per actor: both free,
     tick, members}                     an NPC in it can pair (CanPair)
-  the pair plays on meanwhile          NotifyClaim ----------------> the attacker's copy replays pa_Kill...:
+  the pair plays on meanwhile          NotifyHold ----------------> the attacker's copy replays pa_Kill...:
   its action sent, with its target                                   32803 with this game's own actor, which
                                                                      plays its half (SettlePairedReplay)
 its clip's KillActor (42838): its                                    its clip's KillActor: it dies there (37896),
@@ -24,7 +24,7 @@ its clip's KillActor (42838): its                                    its clip's 
   until its owner's death arrives   <------------------------------- an owner's (KillerId)
 its own actor out of its kill move:
   the lease let go (both unlocked)
-refused (NotifyClaimRefused, to every game): the claimer ends its pair (the yield below);
+refused (NotifyHoldRefused, to every game): the claimer ends its pair (the yield below);
   kHeld (either actor in another claim: crossed kill moves): its blow dropped
   kCannotTake (an NPC dead or kProcessMe clear): the same action again with no target (42350's second try)
   every other game never plays that pair's replay
@@ -59,7 +59,7 @@ a claimed pair's forwarded blow on the victim's game: held; dropped once the pai
     makes one pick per perform, no retry. `Actor::PerformPlainly` is that second try.
 - **The kill is the victim's clip's, not the forwarded hit:** the attacker's blow is held on the victim's game while
   the pair plays there (`RunHeldBlows`), and the clip's `KillActor` kills.
-- **A replay with a partner that is this game's own actor** (its player, the host's NPC) waits for the host's answer (`ActionClaims`, by the action's
+- **A replay with a partner that is this game's own actor** (its player, the host's NPC) waits for the host's answer (`ActionHolds`, by the action's
   tick): claimed, it plays, and a player in its own kill move yields to it; refused, it is never played.
 - **Learned on the duo (2026-11-20), each now a GameTests flow that failed first:**
   - *The plain swing bypassed our hook.* `ActorMediator::PerformAction` calls the trampoline: the swing was not sent and
@@ -69,10 +69,10 @@ a claimed pair's forwarded blow on the victim's game: held; dropped once the pai
   - *A short winner's blow came first* (bugs.md's entry, now closed): the guest's refusal at 04.451, the host's
     `ShortD` hit applied at 04.812 as a plain death, the host's pair reaching the guest at 04.895 behind the yield's wait.
     The claim reaches the victim's game ahead of the blow on the same ordered channel, so the blow is held
-    (`ActorValueService::RunHeldBlows`, `ActionClaims::Holds`): a kill move's blow is never applied on its victim
+    (`ActorValueService::RunHeldBlows`, `ActionHolds::Holds`): a kill move's blow is never applied on its victim
     (`SkyrimBridge::DamageActorHealth` refuses it once the kill move holds it); applied only if the pair ended
-    without ever playing there. A claim that ended makes a late replay of it skip (`ActionClaims::End`).
-- The kill move is a generic action claim (2026-11-20). Its own rule (`HostClaims`): an NPC in it can pair (`HostGame::CanPair`).
+    without ever playing there. A claim that ended makes a late replay of it skip (`ActionHolds::End`).
+- The kill move is a generic action claim (2026-11-20). Its own rule (`HostHolds`): an NPC in it can pair (`HostGame::CanPair`).
 - Seen, not read: a frozen wolf (AI off) at -24 health after two plain hits, not dead.
 
 ## A copy in a kill move before its pair (2026-12-05, `kill-moves-by-weapon`)

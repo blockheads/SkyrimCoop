@@ -140,7 +140,7 @@ void BodyService::OnStates(const NotifyBodyStates& acMessage) noexcept
         }
         if (!cKey.Actor)
         {
-            Hold(cKey, cState.Held);
+            Hold(cKey, cState.Grabbed);
             if (const auto it = m_rests.find(cKey); it != m_rests.end() && acMessage.Tick > it->second.Tick)
                 m_rests.erase(it); // moving again: a new rest will come
         }

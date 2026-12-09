@@ -879,7 +879,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         bool GraphUpdating = true; // KillImpl clears kShouldAnimGraphUpdate; resurrection leaves it stopped.
         bool KillHeld = false;    // a scripted deferred kill (38616): every copy's (UpdateCopyAI), and it outlives the
                                   // copy (no engine path ends one, 38618's callers); held, a kill is only counted (37896)
-        bool DiesByClip = false;  // a copy in a kill move this game holds the claim of (CopyDiesByItsClip)
+        bool DiesByClip = false;  // a copy in a kill move this game holds the hold of (CopyDiesByItsClip)
         bool KillCounted = false; // a kill held back (MiddleHigh +0x2F8 above 1): run or dropped as the hold ends (40036)
         bool KillQueued = false;  // QueueKill 37316's task waiting (MiddleHigh +0x331): run at the next frame's start
         uint32_t Commander = 0; // a summon's caster (MiddleProcess 0x218); this game's player's: Actor::IsPlayerSummon
@@ -936,7 +936,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         bool Essential = false;  // goes down at 0 health instead of dying
         bool Copy = false;   // another game owns it (SetActorCopy)
         std::vector<uint32_t> GroupTargets; // its combat group's targets (44706)
-        uint32_t ClaimedIn = 0; // the guest session SetActorCopy(false) made it this game's in (GuestNpcs::Held)
+        uint32_t TakenIn = 0; // the guest session SetActorCopy(false) made it this game's in (GuestNpcs::Held)
         bool Refused3D = false; // held on a guest: its Load3D refused (HookLoad3D), loaded once it is not
         bool LoadQueued = false; // its load job out (TESQueuedHandles' handle), until QueuedReference::Finish
         bool ModelReady = false; // its job's model loaded, attached at Finish
@@ -1122,7 +1122,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     static constexpr uint32_t kActionGetUp = 0x13FF0;
     static constexpr uint32_t kActionRagdoll = 0x13FEF; // what a knock plays (39895)
     // KillActorHandler 42838, a victim's clip's KillActor: dies credited to its pair partner, unless its kill is held
-    // (a copy, an NPC taken for a claimed kill move): then counted, its pose held.
+    // (a copy, an NPC taken for a held kill move): then counted, its pose held.
     void ClipKillActor(uint32_t aFormId);
     // A clip whose last update sends PairEnd, KillMoveEnd and KillActor together (pa_KillMoveI's victim, duo 2026-11-22).
     void ClipEndsAtBlow(uint32_t aFormId);
@@ -2487,7 +2487,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         if (const auto it = Actors.find(acCopy.FormId()); it != Actors.end())
             it->second.Killer = aKillerFormId;
     }
-    void ActorEndCopyKillHold(const OwnedActor& acOwn, bool aForClaim) noexcept override;
+    void ActorEndCopyKillHold(const OwnedActor& acOwn, bool aForHold) noexcept override;
     void ActorYieldPair(const OwnedActor& acOwn, uint32_t aCopyFormId) noexcept override;
     void YieldPairOf(uint32_t aOwnFormId, uint32_t aCopyFormId) noexcept; // the engine's own end of a pair
     bool ActorPerformPlainly(const OwnedActor& acActor, uint32_t aActionId) noexcept override;

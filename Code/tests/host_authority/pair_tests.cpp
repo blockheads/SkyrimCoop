@@ -1,11 +1,11 @@
-// Kill moves as action claims (HostClaims; one-simulator.md, "Action claims").
+// Kill moves as action holds (HostHolds; one-simulator.md, "Action holds").
 #include "session.h"
 
 namespace
 {
-ClaimRequest Claim(uint32_t aActor, uint32_t aVictim, bool aVictimIsPlayer = false)
+HoldRequest Hold(uint32_t aActor, uint32_t aVictim, bool aVictimIsPlayer = false)
 {
-    return KillMoveClaim(aActor, aVictim, aVictimIsPlayer);
+    return KillMoveHold(aActor, aVictim, aVictimIsPlayer);
 }
 
 // Whose game a hit on aActor is sent to: its owner's.
@@ -23,7 +23,7 @@ ConnectionId_t OwnerSeen(Session& aSession, uint32_t aActor, ConnectionId_t aHit
 }
 } // namespace
 
-TEST_CASE("Kill moves: the first claim on a host NPC holds, the NPC its claimer's game's until the pair is done", "[HostAuthority][claims]")
+TEST_CASE("Kill moves: the first hold on a host NPC holds, the NPC its holder's game's until the pair is done", "[HostAuthority][holds]")
 {
     Session session;
     const uint32_t cWolf = session.Character(kHost);
@@ -31,41 +31,41 @@ TEST_CASE("Kill moves: the first claim on a host NPC holds, the NPC its claimer'
     const uint32_t cOtherPlayer = session.Character(kOtherPeer);
     session.Outbox.clear();
 
-    session.Receive(kPeer, Claim(cPeerPlayer, cWolf));
+    session.Receive(kPeer, Hold(cPeerPlayer, cWolf));
     for (const ConnectionId_t cPlayer : {kHost, kPeer, kOtherPeer})
     {
-        // One claim on both: the attacker locked, the wolf taken.
-        const auto cClaims = session.SentTo<NotifyClaim>(cPlayer);
-        REQUIRE(cClaims.size() == 1);
-        CHECK(cClaims[0]->ForId == cPeerPlayer);
-        CHECK(cClaims[0]->ClaimId == 1);
-        REQUIRE(cClaims[0]->Members.size() == 2);
-        CHECK(cClaims[0]->Members[1].ActorId == cWolf);
-        CHECK(cClaims[0]->Members[1].Take);
+        // One hold on both: the attacker locked, the wolf taken.
+        const auto cHolds = session.SentTo<NotifyHold>(cPlayer);
+        REQUIRE(cHolds.size() == 1);
+        CHECK(cHolds[0]->ForId == cPeerPlayer);
+        CHECK(cHolds[0]->HoldId == 1);
+        REQUIRE(cHolds[0]->Members.size() == 2);
+        CHECK(cHolds[0]->Members[1].ActorId == cWolf);
+        CHECK(cHolds[0]->Members[1].Take);
     }
     CHECK(OwnerSeen(session, cWolf, kOtherPeer) == kPeer);
     CHECK(OwnerSeen(session, cPeerPlayer, kOtherPeer) == kPeer); // locked, its owner's still
 
     // Another player's kill move on the same wolf within the round trip: refused as held, told to every game.
     session.Outbox.clear();
-    session.Receive(kOtherPeer, Claim(cOtherPlayer, cWolf));
-    CHECK(session.SentTo<NotifyClaim>(kHost).empty());
-    const auto cRefused = session.SentTo<NotifyClaimRefused>(kOtherPeer);
+    session.Receive(kOtherPeer, Hold(cOtherPlayer, cWolf));
+    CHECK(session.SentTo<NotifyHold>(kHost).empty());
+    const auto cRefused = session.SentTo<NotifyHoldRefused>(kOtherPeer);
     REQUIRE(cRefused.size() == 1);
-    CHECK(cRefused[0]->Reason == Payloads::Claim::kHeld);
-    CHECK(session.SentTo<NotifyClaimRefused>(kHost).size() == 1);
+    CHECK(cRefused[0]->Reason == Payloads::Hold::kHeld);
+    CHECK(session.SentTo<NotifyHoldRefused>(kHost).size() == 1);
 
-    // Its members given back: the wolf the host's again, the claim ended with its last member. A wolf killed meanwhile
-    // died on the claimer's game, as its owner's: the give-back says only where it is.
+    // Its members given back: the wolf the host's again, the hold ended with its last member. A wolf killed meanwhile
+    // died on the holder's game, as its owner's: the give-back says only where it is.
     session.Outbox.clear();
     ActorGiveBackRequest attacker;
     attacker.ActorId = cPeerPlayer;
-    attacker.ClaimId = 1;
+    attacker.HoldId = 1;
     ActorGiveBackRequest giveBack;
     giveBack.ActorId = cWolf;
-    giveBack.ClaimId = 1;
+    giveBack.HoldId = 1;
     giveBack.Tick = 4200;
-    session.Receive(kOtherPeer, giveBack); // not its claim
+    session.Receive(kOtherPeer, giveBack); // not its hold
     CHECK(session.SentTo<NotifyActorGiveBack>(kHost).empty());
     session.Receive(kPeer, attacker);
     session.Receive(kPeer, giveBack);
@@ -78,36 +78,36 @@ TEST_CASE("Kill moves: the first claim on a host NPC holds, the NPC its claimer'
     CHECK(cBack[1]->Ended);
     CHECK(OwnerSeen(session, cWolf, kOtherPeer) == kHost);
 
-    // On its way back, claimed by nobody: a kill reported dead settles first.
+    // On its way back, held by nobody: a kill reported dead settles first.
     session.Outbox.clear();
-    session.Receive(kOtherPeer, Claim(cOtherPlayer, cWolf));
-    CHECK(session.SentTo<NotifyClaimRefused>(kOtherPeer).size() == 1);
+    session.Receive(kOtherPeer, Hold(cOtherPlayer, cWolf));
+    CHECK(session.SentTo<NotifyHoldRefused>(kOtherPeer).size() == 1);
     session.Taken(cWolf);
 
-    // Free again: the next claim holds.
+    // Free again: the next hold holds.
     session.Outbox.clear();
-    session.Receive(kOtherPeer, Claim(cOtherPlayer, cWolf));
-    CHECK(session.SentTo<NotifyClaim>(kHost).size() == 1);
+    session.Receive(kOtherPeer, Hold(cOtherPlayer, cWolf));
+    CHECK(session.SentTo<NotifyHold>(kHost).size() == 1);
 }
 
-TEST_CASE("Kill moves: crossed kill moves between two players, the host's first claim holds and neither changes owner", "[HostAuthority][claims]")
+TEST_CASE("Kill moves: crossed kill moves between two players, the host's first hold holds and neither changes owner", "[HostAuthority][holds]")
 {
     Session session;
     const uint32_t cPeerPlayer = session.Character(kPeer);
     const uint32_t cOtherPlayer = session.Character(kOtherPeer);
     session.Outbox.clear();
 
-    session.Receive(kPeer, Claim(cPeerPlayer, cOtherPlayer, true));
-    session.Receive(kOtherPeer, Claim(cOtherPlayer, cPeerPlayer, true));
-    CHECK(session.SentTo<NotifyClaim>(kOtherPeer).size() == 1);
-    const auto cRefused = session.SentTo<NotifyClaimRefused>(kOtherPeer);
+    session.Receive(kPeer, Hold(cPeerPlayer, cOtherPlayer, true));
+    session.Receive(kOtherPeer, Hold(cOtherPlayer, cPeerPlayer, true));
+    CHECK(session.SentTo<NotifyHold>(kOtherPeer).size() == 1);
+    const auto cRefused = session.SentTo<NotifyHoldRefused>(kOtherPeer);
     REQUIRE(cRefused.size() == 1);
     CHECK(cRefused[0]->ForId == cOtherPlayer);
-    CHECK(cRefused[0]->Reason == Payloads::Claim::kHeld);
+    CHECK(cRefused[0]->Reason == Payloads::Hold::kHeld);
     CHECK(OwnerSeen(session, cOtherPlayer, kPeer) == kOtherPeer);
 }
 
-TEST_CASE("Kill moves: a claim on an NPC that cannot pair (dead, its graph stopped) is refused as such", "[HostAuthority][claims]")
+TEST_CASE("Kill moves: a hold on an NPC that cannot pair (dead, its graph stopped) is refused as such", "[HostAuthority][holds]")
 {
     Session session;
     const uint32_t cWolf = session.Character(kHost);
@@ -115,31 +115,31 @@ TEST_CASE("Kill moves: a claim on an NPC that cannot pair (dead, its graph stopp
     session.CannotPair.insert(cWolf);
     session.Outbox.clear();
 
-    session.Receive(kPeer, Claim(cPeerPlayer, cWolf));
-    CHECK(session.SentTo<NotifyClaim>(kPeer).empty());
-    const auto cRefused = session.SentTo<NotifyClaimRefused>(kPeer);
+    session.Receive(kPeer, Hold(cPeerPlayer, cWolf));
+    CHECK(session.SentTo<NotifyHold>(kPeer).empty());
+    const auto cRefused = session.SentTo<NotifyHoldRefused>(kPeer);
     REQUIRE(cRefused.size() == 1);
-    CHECK(cRefused[0]->Reason == Payloads::Claim::kCannotTake);
+    CHECK(cRefused[0]->Reason == Payloads::Hold::kCannotTake);
     CHECK(OwnerSeen(session, cWolf, kPeer) == kHost);
 }
 
-TEST_CASE("Kill moves: a claim for an actor that is not the sender's is dropped", "[HostAuthority][claims]")
+TEST_CASE("Kill moves: a hold for an actor that is not the sender's is dropped", "[HostAuthority][holds]")
 {
     Session session;
     const uint32_t cWolf = session.Character(kHost);
     const uint32_t cPeerPlayer = session.Character(kPeer);
     session.Outbox.clear();
-    session.Receive(kOtherPeer, Claim(cPeerPlayer, cWolf));
+    session.Receive(kOtherPeer, Hold(cPeerPlayer, cWolf));
     CHECK(session.Outbox.empty());
 }
 
-TEST_CASE("Kill moves: a claimer gone gives the NPC back and frees its claims", "[HostAuthority][claims]")
+TEST_CASE("Kill moves: a holder gone gives the NPC back and frees its holds", "[HostAuthority][holds]")
 {
     Session session;
     const uint32_t cWolf = session.Character(kHost);
     const uint32_t cPeerPlayer = session.Character(kPeer);
     const uint32_t cOtherPlayer = session.Character(kOtherPeer);
-    session.Receive(kPeer, Claim(cPeerPlayer, cWolf));
+    session.Receive(kPeer, Hold(cPeerPlayer, cWolf));
     session.Outbox.clear();
 
     session.Leave(kPeer);
@@ -150,16 +150,16 @@ TEST_CASE("Kill moves: a claimer gone gives the NPC back and frees its claims", 
     CHECK(OwnerSeen(session, cWolf, kOtherPeer) == kHost);
     session.Taken(cWolf);
     session.Outbox.clear();
-    session.Receive(kOtherPeer, Claim(cOtherPlayer, cWolf));
-    CHECK(session.SentTo<NotifyClaim>(kHost).size() == 1);
+    session.Receive(kOtherPeer, Hold(cOtherPlayer, cWolf));
+    CHECK(session.SentTo<NotifyHold>(kHost).size() == 1);
 }
 
-TEST_CASE("Kill moves: a player joining while an NPC is lent gets it, as the host's game has it", "[HostAuthority][claims]")
+TEST_CASE("Kill moves: a player joining while an NPC is lent gets it, as the host's game has it", "[HostAuthority][holds]")
 {
     Session session;
     const uint32_t cWolf = session.Character(kHost);
     const uint32_t cPeerPlayer = session.Character(kPeer);
-    session.Receive(kPeer, Claim(cPeerPlayer, cWolf));
+    session.Receive(kPeer, Hold(cPeerPlayer, cWolf));
     REQUIRE(OwnerSeen(session, cWolf, kHost) == kPeer);
 
     // The host's game lists only its own actors at a join; the lent wolf is a copy there.

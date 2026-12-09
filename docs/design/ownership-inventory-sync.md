@@ -110,7 +110,7 @@ Every acting call is in `AnimationSystem::Update`, reached only from `movement/M
 | SetActorDisplayName | EITHER (owner's name on copy; host's quest name on own) | copy actorstate/ActorStateService.cpp:215 (guard :213); own CharacterServiceSpawn.cpp:282 (guard :281) |
 | SetActorBaseLevel | COPY (done, 3h) | CharacterServiceLooks.cpp:106 (from :96 under :90, and Spawn :191), :113 (view :111) |
 | EnableActor | EITHER (3h: OnDisconnected enables a held copy after SetActorCopy(false)) | CharacterServiceSpawn.cpp:153,176; CharacterService.cpp:325 (held, guard :318) |
-| DisableActor | COPY (done, 3h) | comment-free; CharacterServicePlacement.cpp:97 (FollowOwner, from CharacterService.cpp:385 guard :384, ClaimService.cpp:309) |
+| DisableActor | COPY (done, 3h) | comment-free; CharacterServicePlacement.cpp:97 (FollowOwner, from CharacterService.cpp:385 guard :384, HoldService.cpp:309) |
 | SetActorHidden | EITHER (3h: OnDisconnected unhides a held copy after SetActorCopy(false)) | comment; GuestCopies.cpp:29; CharacterService.cpp:323; CharacterServiceSpawn.cpp:175 |
 | SetActorIgnoreFriendlyHit | COPY (done, 3h) | CharacterServiceSpawn.cpp:187 |
 | SetActorNotOnStealthMeter | COPY (done, 3h) | comment; CharacterServiceSpawn.cpp:188 |
@@ -351,12 +351,12 @@ Signature: `AnimationSystem::Serialize(..., LocalComponent&, ...)` (AnimationSys
 | CharacterServiceSpawn.cpp:501 view<FormId,Local> | spawns of own actors | none |
 | CharacterServiceSpawn.cpp:519 BySession<FormId,Remote> | spawn read from a copy | none (SerializeActorNpc, a read in effect) |
 | CharacterServiceSpawn.cpp:551 BySession<FormId,Remote> | copy's live state read | none |
-| ClaimService.cpp:67 IsActorCopy | `Own()` | THE making place |
-| ClaimService.cpp:167 all_of<Local> | the claim is this game's | making place: TakeMember |
-| ClaimService.cpp:179 all_of<Local> | ours taken by another game | making place: GiveUpOwnership:180 |
-| ClaimService.cpp:206 !all_of<Remote> | take only a copy | making place: TakeOwnership:209 (SetActorCopy, ActorHoldKill) |
-| ClaimService.cpp:231 all_of<Local> | give-back reads own actor | none |
-| ClaimService.cpp:299 all_of<Local> | given back: a copy again, or copy follows | making place: GiveUpOwnership:302; FollowOwner:309 |
+| HoldService.cpp:67 IsActorCopy | `Own()` | THE making place |
+| HoldService.cpp:167 all_of<Local> | the claim is this game's | making place: TakeMember |
+| HoldService.cpp:179 all_of<Local> | ours taken by another game | making place: GiveUpOwnership:180 |
+| HoldService.cpp:206 !all_of<Remote> | take only a copy | making place: TakeOwnership:209 (SetActorCopy, ActorHoldKill) |
+| HoldService.cpp:231 all_of<Local> | give-back reads own actor | none |
+| HoldService.cpp:299 all_of<Local> | given back: a copy again, or copy follows | making place: GiveUpOwnership:302; FollowOwner:309 |
 `GuestCopies.cpp` tests `HeldCopyComponent` only (finding 2).
 
 ### combat (10 sites; 3 -> token, +1 if the HUD call takes one)
@@ -438,7 +438,7 @@ No test on the sending side: SpeechService.cpp:35, :77 send for any actor with a
 | MountService.cpp:359 !IsActorCopy | ride part onto a copy | ActorPutOnMount:375, ActorSeatOnMount:384 |
 | MountService.cpp:394 IsActorCopy | copy gets off | ActorEndRide:395 |
 | MountService.cpp:441 ByForm<Local> (rider) | own ride's end sent | none |
-| MountService.cpp:443 ByForm<Local> (mount) | own mount given back | none (ClaimService::GiveBack) |
+| MountService.cpp:443 ByForm<Local> (mount) | own mount given back | none (HoldService::GiveBack) |
 | MountService.cpp:462 BySession<Remote,FormId> | copy rider off | ActorEndRide:463 |
 | MountService.cpp:484 BySession<Local,FormId> | own mount carried on travel | MoveActorTo:487 |
 
@@ -510,7 +510,7 @@ Acting (OWNED+COPY+EITHER+UNSURE): 103.
 | travel | 2 | 0 | 0 | 2 |
 | world | 1 | 0 | 0 | 1 |
 | **total** | **122** | **37** | **10** | **75** |
-Of the 39 `IsActorCopy(` calls: 21 -> token, 4 making place (ClaimService.cpp:67, CharacterService.cpp:318, :410, and
+Of the 39 `IsActorCopy(` calls: 21 -> token, 4 making place (HoldService.cpp:67, CharacterService.cpp:318, :410, and
 :254's no-token case), 14 pure routing. A site counted "-> token" does not vanish: its test becomes `Own()` / `Copy()`.
 
 ## Not verified

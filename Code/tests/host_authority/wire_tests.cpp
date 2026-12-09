@@ -141,7 +141,7 @@ std::map<std::string, std::pair<std::string, std::string>> Encode()
         add("RemoveSpell", m, (NotifyRemoveSpell*)nullptr);
     }
     {
-        BoardRequest m; // the Mount payload (MountRequest went: a ride is a ClaimRequest)
+        BoardRequest m; // the Mount payload (MountRequest went: a ride is a HoldRequest)
         m.RiderId = 0xF012;
         m.MountId = 0x0123;
         add("Mount", m, (NotifyMount*)nullptr);

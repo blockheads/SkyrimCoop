@@ -1017,7 +1017,7 @@ SCENARIO("A late-joining guest can drag a host NPC's corpse another guest alread
     const glm::vec3 cAfterLate = cHostBone(0).Flight.Body.Position;
     CHECK(glm::distance(cAfterLate, cAfterFirst) > 80.f);
 
-    // First guest already dragged up to HoldSeq 3 before retirement; after following HoldSeq 1, its repeat grab must still advance for the party.
+    // First guest already dragged up to GrabSeq 3 before retirement; after following GrabSeq 1, its repeat grab must still advance for the party.
     party.Until([&] {
         for (uint8_t i = 0; i < kRagdollBodies; ++i)
             if (cFirstBone(i).Awake ||
@@ -1041,7 +1041,7 @@ SCENARIO("A late-joining guest can drag a host NPC's corpse another guest alread
     NotifyBodyStates obsoleteAck{};
     obsoleteAck.Tick = party.Guest(1).GetTransport().GetTick();
     obsoleteAck.States.push_back(
-        {.Frame = {.Key = cBone0, .Position = {0.f, 0.f, 0.f}}, .Author = BodyAuthor::kNone, .AuthSeq = 1, .HoldSeq = 1, .AtRest = true, .ConfirmOnly = true});
+        {.Frame = {.Key = cBone0, .Position = {0.f, 0.f, 0.f}}, .Author = BodyAuthor::kNone, .AuthSeq = 1, .GrabSeq = 1, .AtRest = true, .ConfirmOnly = true});
     party.As(party.Guest(1), [&] { party.Guest(1).GetDispatcher().trigger(obsoleteAck); });
     for (int i = 0; i < 15; ++i)
         party.Frame();
@@ -1076,7 +1076,7 @@ SCENARIO("A late-joining guest can drag a host NPC's corpse another guest alread
     supersededClear.Tick = party.Guest(1).GetTransport().GetTick();
     for (uint8_t i = 0; i < kRagdollBodies; ++i)
         supersededClear.States.push_back({.Frame = {.Key = {.Actor = cSession, .Index = i}}, .Author = BodyAuthor::kNone, .AuthSeq = 5,
-                                          .HoldSeq = 10, .AtRest = true, .ConfirmOnly = true, .Rejected = true});
+                                          .GrabSeq = 10, .AtRest = true, .ConfirmOnly = true, .Rejected = true});
     party.As(party.Guest(1), [&] { party.Guest(1).GetDispatcher().trigger(supersededClear); });
     party.Frame();
     CHECK(late.Classes.at(cBone0) == BodyClass::kPlayed);
@@ -1085,7 +1085,7 @@ SCENARIO("A late-joining guest can drag a host NPC's corpse another guest alread
                glm::distance(cLateBone(0).Flight.Body.Position, cOwnerPose) < FakeEngine::kRagdollNear;
     }, "late's bone rests at the queued owner pose without auto-regrabbing");
 
-    // Once ConfirmOnly clears late's claim, even a replacement mover at a lower HoldSeq takes playback smoothly on late.
+    // Once ConfirmOnly clears late's claim, even a replacement mover at a lower GrabSeq takes playback smoothly on late.
     const glm::vec3 cMovedPose = cOwnerPose + glm::vec3{30.f, 0.f, 0.f};
     const auto cMoveStart = GameClock::Now();
     for (int i = 1; i <= 15; ++i)
@@ -1093,7 +1093,7 @@ SCENARIO("A late-joining guest can drag a host NPC's corpse another guest alread
         NotifyBodyStates replacementMove{};
         replacementMove.Tick = party.Guest(1).GetTransport().GetTick();
         replacementMove.States.push_back(
-            {.Frame = {.Key = cBone0, .Position = cMovedPose}, .Author = BodyAuthor::kOther, .AuthSeq = 0, .HoldSeq = 1, .Held = true});
+            {.Frame = {.Key = cBone0, .Position = cMovedPose}, .Author = BodyAuthor::kOther, .AuthSeq = 0, .GrabSeq = 1, .Grabbed = true});
         party.As(party.Guest(1), [&] { party.Guest(1).GetDispatcher().trigger(replacementMove); });
         party.FrameAt(cMoveStart, 15 * i);
     }
@@ -1102,7 +1102,7 @@ SCENARIO("A late-joining guest can drag a host NPC's corpse another guest alread
     NotifyBodyStates replacementRest{};
     replacementRest.Tick = party.Guest(1).GetTransport().GetTick();
     replacementRest.States.push_back(
-        {.Frame = {.Key = cBone0, .Position = cMovedPose}, .Author = BodyAuthor::kNone, .AuthSeq = 1, .HoldSeq = 1, .AtRest = true});
+        {.Frame = {.Key = cBone0, .Position = cMovedPose}, .Author = BodyAuthor::kNone, .AuthSeq = 1, .GrabSeq = 1, .AtRest = true});
     party.As(party.Guest(1), [&] { party.Guest(1).GetDispatcher().trigger(replacementRest); });
 
     late.Grabbed.reset();
@@ -1136,7 +1136,7 @@ SCENARIO("A late-joining guest can drag a host NPC's corpse another guest alread
     delayedReject.Tick = party.Guest(1).GetTransport().GetTick();
     for (uint8_t i = 0; i < kRagdollBodies; ++i)
         delayedReject.States.push_back({.Frame = {.Key = {.Actor = cSession, .Index = i}}, .Author = BodyAuthor::kNone, .AuthSeq = 6,
-                                        .HoldSeq = 11, .AtRest = true, .ConfirmOnly = true, .Rejected = true});
+                                        .GrabSeq = 11, .AtRest = true, .ConfirmOnly = true, .Rejected = true});
     party.As(party.Guest(1), [&] { party.Guest(1).GetDispatcher().trigger(delayedReject); });
     for (int i = 0; i < 60 && glm::distance(cLateBone(0).Flight.Body.Position, cDelayedRejectPose) >= FakeEngine::kRagdollNear; ++i)
         party.Step(party.Guest(1));
@@ -1150,7 +1150,7 @@ SCENARIO("A late-joining guest can drag a host NPC's corpse another guest alread
     NotifyBodyStates ordinaryUpdate{};
     ordinaryUpdate.Tick = party.Guest(1).GetTransport().GetTick();
     ordinaryUpdate.States.push_back(
-        {.Frame = {.Key = cBone0, .Position = cDelayedRejectPose}, .Author = BodyAuthor::kNone, .AuthSeq = 1, .HoldSeq = 20, .AtRest = true});
+        {.Frame = {.Key = cBone0, .Position = cDelayedRejectPose}, .Author = BodyAuthor::kNone, .AuthSeq = 1, .GrabSeq = 20, .AtRest = true});
     party.As(party.Guest(1), [&] { party.Guest(1).GetDispatcher().trigger(ordinaryUpdate); });
     party.Step(party.Guest(1));
     CHECK(late.Classes.at(cBone0) == BodyClass::kMoving);
@@ -1175,7 +1175,7 @@ SCENARIO("A late-joining guest can drag a host NPC's corpse another guest alread
     NotifyBodyStates ownConfirm{};
     ownConfirm.Tick = party.Guest(1).GetTransport().GetTick();
     ownConfirm.States.push_back(
-        {.Frame = {.Key = cBone0, .Position = {0.f, 0.f, 0.f}}, .Author = BodyAuthor::kNone, .AuthSeq = 2, .HoldSeq = 21, .AtRest = true, .ConfirmOnly = true, .Rejected = false});
+        {.Frame = {.Key = cBone0, .Position = {0.f, 0.f, 0.f}}, .Author = BodyAuthor::kNone, .AuthSeq = 2, .GrabSeq = 21, .AtRest = true, .ConfirmOnly = true, .Rejected = false});
     party.As(party.Guest(1), [&] { party.Guest(1).GetDispatcher().trigger(ownConfirm); });
 
     const auto cDrainStart = GameClock::Now();

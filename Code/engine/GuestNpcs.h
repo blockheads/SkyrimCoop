@@ -11,10 +11,10 @@ void SetHolding(bool aOn) noexcept;
 // This guest session (0: not a guest). From any thread: Load3D runs on the loader threads.
 [[nodiscard]] uint32_t Session() noexcept;
 
-// Held: while a guest, any actor but this game's player, a copy, or one this game claimed in this session (its
-// ridden mount: SetActorCopy(false) stamps aClaimedIn).
-[[nodiscard]] constexpr bool Held(uint32_t aSession, bool aThisPlayer, bool aCopy, uint32_t aClaimedIn) noexcept
+// Held: while a guest, any actor but this game's player, a copy, or one this game held in this session (its
+// ridden mount: SetActorCopy(false) stamps aTakenIn).
+[[nodiscard]] constexpr bool Held(uint32_t aSession, bool aThisPlayer, bool aCopy, uint32_t aTakenIn) noexcept
 {
-    return aSession != 0 && !aThisPlayer && !aCopy && aClaimedIn != aSession;
+    return aSession != 0 && !aThisPlayer && !aCopy && aTakenIn != aSession;
 }
 } // namespace GuestNpcs

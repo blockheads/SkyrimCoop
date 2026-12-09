@@ -401,14 +401,14 @@ SCENARIO("A kill move's victim brushing a wall lives on to the clip's own kill",
     CHECK(guest.IsPlayerAlive());
 }
 
-SCENARIO_METHOD(PartyOfTwo<>, "A player's copy dies at its clip's KillActor on the game holding the kill move's claim", "[combat][friendly-fire][kill-move]")
+SCENARIO_METHOD(PartyOfTwo<>, "A player's copy dies at its clip's KillActor on the game holding the kill move's hold", "[combat][friendly-fire][kill-move]")
 {
     party.Until([&] { return CopyOfPlayer(party, party.Host(), party.Guest()) && CopyOfPlayer(party, party.Guest(), party.Host()); },
                 "both games have the other's player");
     StartKillMove(party, party.Host(), party.Guest(), "KillMove1HMGrappleStab");
     CopyCatchesUp(party, party.Host(), party.Guest(), 0x1000);
     const uint32_t cCopy = CopyOfPlayer(party, party.Host(), party.Guest());
-    party.Until([&] { return host.Actors.at(cCopy).DiesByClip; }, "the host holds the claim");
+    party.Until([&] { return host.Actors.at(cCopy).DiesByClip; }, "the host holds the hold");
     party.As(party.Host(), [&] {
         host.ClipKillActor(cCopy);
         CHECK_FALSE(host.PoseHeld(cCopy));
@@ -537,9 +537,9 @@ SCENARIO("Two players' kill moves cross: the first swing wins, on both games", "
 }
 
 SCENARIO("Crossed kill moves: the winner's short clip lands its blow before its pair plays on the loser's game, and the loser lives to play it",
-         "[combat][friendly-fire][kill-move][pair-claim]")
+         "[combat][friendly-fire][kill-move][pair-hold]")
 {
-    // Skyrim (duo, kill-moves-cross, 2026-11-20): the host's claim held, the guest's yielded; the host's ShortD clip's
+    // Skyrim (duo, kill-moves-cross, 2026-11-20): the host's hold held, the guest's yielded; the host's ShortD clip's
     // HitFrame (0.34 s) reached the guest before its game played the host's pair (its own clip still leaving), and the
     // guest's player died a plain death. A kill move's blow is never applied on its victim (DamageActorHealth refuses
     // it once the kill move holds it): the victim's clip's KillActor kills it.
@@ -638,7 +638,7 @@ SCENARIO("A yielded clip that drops pairedStop never lands its blow", "[combat][
     CrossKillMoves(party, true, 5, cDropped);
     if (cDropped < ReplayState::cClashStopUpdates)
         CHECK(guest.Actors.at(FakeEngine::kPlayer).InKillMove); // its clip left, so the winner's pair could play
-    // A clip that outlasts the resends: the winner's held blow lands as its claim ends, at its clip's KillMoveEnd
+    // A clip that outlasts the resends: the winner's held blow lands as its hold ends, at its clip's KillMoveEnd
     // (4 x PairBlowFrames after its blow).
     party.Until([&] { return !host.IsPlayerAlive() || !guest.IsPlayerAlive(); }, "a blow lands");
     CHECK(host.IsPlayerAlive());

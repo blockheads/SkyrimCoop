@@ -51,14 +51,14 @@ struct IActorCombat
     virtual void CopyLeaveKillMove(const CopyActor& acCopy) noexcept = 0;
     // This game's actor dies in its kill move by its recorded killer, as its clip's end would do it (38614).
     virtual void ActorDieInKillMove(const OwnedActor& acOwn) noexcept = 0;
-    // A kill move's victim this game holds the host's claim of: its own clip's kill goes through (ReplayState::ClipKills).
+    // A kill move's victim this game holds the host's hold of: its own clip's kill goes through (ReplayState::ClipKills).
     virtual void CopyDiesByItsClip(const CopyActor& acCopy, bool aSet) noexcept = 0;
     // A copy's killer (+0x108) is its owner's death's: its death credits it (Actor::CopyKiller).
     virtual void CopyFollowKiller(const CopyActor& acCopy, uint32_t aKillerFormId) noexcept = 0;
     // A copy this game took (TakeOwnership): its scripted deferred kill ends (40036), a kill it counted dropped (a
-    // death is its owner's word). aForClaim: taken for a claim, its fight stays its owners'.
-    virtual void ActorEndCopyKillHold(const OwnedActor& acOwn, bool aForClaim) noexcept = 0;
-    // This game's actor ends its pair with a copy: the host refused its claim, or gave another the claim.
+    // death is its owner's word). aForHold: taken for a hold, its fight stays its owners'.
+    virtual void ActorEndCopyKillHold(const OwnedActor& acOwn, bool aForHold) noexcept = 0;
+    // This game's actor ends its pair with a copy: the host refused its hold, or gave another the hold.
     virtual void ActorYieldPair(const OwnedActor& acOwn, uint32_t aCopyFormId) noexcept = 0;
     // The action again with no target, as the engine's own second try after a refused pair (42350); true if taken.
     virtual bool ActorPerformPlainly(const OwnedActor& acActor, uint32_t aActionId) noexcept = 0;

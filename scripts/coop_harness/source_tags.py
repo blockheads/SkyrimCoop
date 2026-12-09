@@ -394,11 +394,11 @@ FILE_TAGS = {
     "Code/sync/combat/TrapRules": {"combat", "traps"},
 
     # Code/sync/copy
-    "Code/sync/copy/HandOver/ClaimService": {"kill-move", "physics", "spawn"},
-    "Code/sync/copy/HandOver/HostClaims": {"kill-move", "physics", "spawn"},
+    "Code/sync/copy/HandOver/HoldService": {"kill-move", "physics", "spawn"},
+    "Code/sync/copy/HandOver/HostHolds": {"kill-move", "physics", "spawn"},
     "Code/sync/copy/HandOver/HostTakeBacks": {"combat", "kill-move", "physics"},
     "Code/sync/copy/KillMoves": {"combat", "kill-move"},
-    "Code/sync/copy/HandOver/Lease": {"kill-move", "physics", "spawn"},
+    "Code/sync/copy/HandOver/Hold": {"kill-move", "physics", "spawn"},
 
     # Code/sync/core
     "Code/sync/core/CharacterRecords": {"join"},

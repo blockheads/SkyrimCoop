@@ -1,7 +1,7 @@
 #include <animation/AnimationSystem.h>
 
 #include <actorstate/DeathActions.h>
-#include <animation/ActionClaims.h>
+#include <animation/ActionHolds.h>
 #include <animation/ActorStateRules.h>
 #include <animation/GraphStream.h>
 #include <animation/IAnimationBody.h>
@@ -96,8 +96,8 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
     streams.SetPlayback(aFormId, aTick);
     using ReplayStep = AnimationReplayStep;
     auto& step = body.Step(*cCopy);
-    const auto cClaimOf = [&](bool aKillMove, uint64_t aActionTick) {
-        return aKillMove ? aWorld.GetActionClaims().Of(Utils::GetSessionIdByFormId(aFormId).value_or(0), aActionTick) : ReplayState::ClaimAnswer::kNotNeeded;
+    const auto cHoldOf = [&](bool aKillMove, uint64_t aActionTick) {
+        return aKillMove ? aWorld.GetActionHolds().Of(Utils::GetSessionIdByFormId(aFormId).value_or(0), aActionTick) : ReplayState::HoldAnswer::kNotNeeded;
     };
     if (streams.OnStream(aFormId))
     {
@@ -117,8 +117,8 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
                 const bool cPartner = body.Exists(action.TargetId);
                 const bool cKillMove = ReplayState::EntersKillMove(action.EventName);
                 const bool cPartnerCopy = cPartner && body.IsCopy(action.TargetId);
-                // Refused, its claimer ended it: every game skips it.
-                if (cClaimOf(cKillMove, action.Tick) == ReplayState::ClaimAnswer::kRefused)
+                // Refused, its holder ended it: every game skips it.
+                if (cHoldOf(cKillMove, action.Tick) == ReplayState::HoldAnswer::kRefused)
                 {
                     actions.pop_front();
                     cTaken(action);
@@ -264,11 +264,11 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
         actions.pop_front();
         return;
     }
-    // Refused, its claimer ended it: every game skips it.
-    const auto cClaim = cClaimOf(cKillMove, first.Tick);
-    if (cClaim == ReplayState::ClaimAnswer::kRefused)
+    // Refused, its holder ended it: every game skips it.
+    const auto cHold = cHoldOf(cKillMove, first.Tick);
+    if (cHold == ReplayState::HoldAnswer::kRefused)
     {
-        spdlog::debug("Copy {:X}: kill move '{}' not played, its claim refused", aFormId, first.EventName);
+        spdlog::debug("Copy {:X}: kill move '{}' not played, its hold refused", aFormId, first.EventName);
         cTaken(first);
         actions.pop_front();
         return;
@@ -277,13 +277,13 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
     step.PairHere = cLocalPartner;
     if (cLocalPartner)
     {
-        // A kill move on this game's own actor goes by the host's answer to its claim (ActionClaims).
-        const auto cOutcome = ReplayState::SettlePairedReplay(body.InKillMove(cPartnerId), cClaim);
+        // A kill move on this game's own actor goes by the host's answer to its hold (ActionHolds).
+        const auto cOutcome = ReplayState::SettlePairedReplay(body.InKillMove(cPartnerId), cHold);
         if (cOutcome == ReplayState::PairOutcome::kWait)
             return;
         if (cOutcome == ReplayState::PairOutcome::kYield)
         {
-            spdlog::debug("{:X}'s pair yields to {:X}'s '{}', the host's claim", cPartnerId, aFormId, first.EventName);
+            spdlog::debug("{:X}'s pair yields to {:X}'s '{}', the host's hold", cPartnerId, aFormId, first.EventName);
             if (const auto cOwn = cActors.Own(cPartnerId))
                 body.YieldPair(*cCopy, *cOwn);
             else

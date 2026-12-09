@@ -563,7 +563,7 @@ TEST_CASE("Body states cross both ways, each as its receiver gets it", "[encodin
     const BodyState cMoving{.Frame = {.Key = {.Object = GameId(0, 0x1A0F3), .Index = 2}, .Position = {-182345.53f, 90211.2f, -1024.03f},
                                       .Rotation = glm::normalize(glm::quat(0.3f, -0.6f, 0.2f, 0.7f)), .LinearVelocity = {120.4f, -310.9f, -686.f},
                                       .Gravity = true},
-                            .Author = BodyAuthor::kOther, .AuthSeq = 300, .HoldSeq = 2, .Held = true};
+                            .Author = BodyAuthor::kOther, .AuthSeq = 300, .GrabSeq = 2, .Grabbed = true};
     const BodyState cRest{.Frame = {.Key = {.Actor = 0x22, .Index = 14}, .Position = {1.000001f, 2.f, 3.f}, .Knocked = true},
                           .Author = BodyAuthor::kNone, .AuthSeq = 65535, .AtRest = true};
     NotifyBodyStates states;
