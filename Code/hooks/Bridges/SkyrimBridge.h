@@ -103,7 +103,7 @@ public:
     void CopyFollowKiller(const CopyActor& acCopy, uint32_t aKillerFormId) noexcept override;
     void ActorEndCopyKillHold(const OwnedActor& acOwn, bool aForClaim) noexcept override;
     [[nodiscard]] bool ActorKillQueued(uint32_t aFormId) const noexcept override;
-    [[nodiscard]] std::vector<std::pair<uint8_t, BodyRead>> ReadActorRagdoll(uint32_t aFormId) noexcept override;
+    [[nodiscard]] std::optional<std::vector<BodyPose>> ActorRagdollAtRest(uint32_t aFormId) noexcept override;
     void ActorYieldPair(const OwnedActor& acOwn, uint32_t aCopyFormId) noexcept override;
     bool ActorPerformPlainly(const OwnedActor& acActor, uint32_t aActionId) noexcept override;
     [[nodiscard]] bool ActorCanPair(uint32_t aFormId) const noexcept override;

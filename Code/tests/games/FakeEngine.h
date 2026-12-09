@@ -2484,7 +2484,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     }
     // Skyrim simulates every ragdoll whoever reads it: its bodies step to now first (duo, kill-move-victim-kept-till-rest:
     // a guest's own victim's ragdoll, 18 bodies, fell and slept about 3 s after its blow).
-    [[nodiscard]] std::vector<std::pair<uint8_t, BodyRead>> ReadActorRagdoll(uint32_t aFormId) noexcept override;
+    [[nodiscard]] std::optional<std::vector<BodyPose>> ActorRagdollAtRest(uint32_t aFormId) noexcept override;
     void SetActorCommandingActor(uint32_t aFormId, uint32_t aCommanderFormId) noexcept // the engine's, any actor
     {
         if (const auto it = Actors.find(aFormId); it != Actors.end())

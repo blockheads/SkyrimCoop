@@ -726,7 +726,7 @@ SCENARIO("A guest's kill move victim stays the guest's until its ragdoll rests, 
     };
     bool backMidFall = false;
     pair.party.Until([&] {
-        pair.party.As(pair.party.Guest(), [&] { (void)pair.guest.ReadActorRagdoll(pair.copy); }); // its physics steps
+        pair.party.As(pair.party.Guest(), [&] { (void)pair.guest.ActorRagdollAtRest(pair.copy); }); // its physics steps
         backMidFall |= pair.guest.Actors.at(pair.copy).Copy && cAwake();
         return pair.guest.Actors.at(pair.copy).Copy;
     }, "the guard goes back to the host");

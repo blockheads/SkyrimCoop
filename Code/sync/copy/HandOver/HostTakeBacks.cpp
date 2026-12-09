@@ -1,6 +1,5 @@
 #include <copy/HandOver/HostTakeBacks.h>
 
-#include <ports/IActorBridge.h>
 #include <core/FormIdComponent.h>
 #include <core/RemoteComponent.h>
 #include <core/UpdateEvent.h>
@@ -45,10 +44,8 @@ bool HostTakeBacks::Take(const TakeBack& acTakeBack) noexcept
         return true;
     }
     const uint32_t cFormId = m_world.get<FormIdComponent>(entity).Id;
-    // A corpse (a kill move's victim kept until it rested) has no clip left to wait for: its graph stopped at its death.
     const auto cDone = m_world.GetGraphStreams().StreamDoneThrough(cFormId);
-    const bool cCorpse = m_world.GetActorBridge().IsActorDead(cFormId);
-    if (!cCorpse && !ReplayState::TakesOverMount(acTakeBack.Tick, cDone.has_value(), cDone.value_or(0)) && m_world.GetTick() < acTakeBack.StalledAt)
+    if (!ReplayState::TakesOverMount(acTakeBack.Tick, cDone.has_value(), cDone.value_or(0)) && m_world.GetTick() < acTakeBack.StalledAt)
         return false;
     const auto& characters = m_world.GetCharacterService();
     if (!characters.TakeOwnership(cFormId, acTakeBack.SessionId, entity))

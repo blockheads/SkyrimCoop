@@ -4,14 +4,7 @@
 #include <core/ActorProof.h>
 #include <core/Listen.h>
 
-#include <physics/BodyPrediction.h>
-#include <physics/BodyRead.h>
-#include <Structs/BodyFrame.h>
-
 #include <NoCopyMove.h>
-
-#include <optional>
-#include <utility>
 
 #include <vector>
 
@@ -85,26 +78,6 @@ struct KeptCorpse
         kRested, // every simulated body asleep: given back with its rest
         kGiveUp, // past the bound: given back as it is
     };
-    // Its ragdoll's rest once every dynamic body sleeps (Havok's island deactivation, 25850) or keeps one pose
-    // (BodyPrediction::Still: powered joints keep a dead ragdoll's island awake), each where it lies, by index (none
-    // dynamic: empty, an animated death); none while one moves. aStill: each body's count, read every update.
-    [[nodiscard]] static std::optional<std::vector<BodyPose>> RestOf(const std::vector<std::pair<uint8_t, BodyRead>>& acBodies,
-                                                                     std::vector<BodyPrediction::Still>& aStill, uint64_t aNow) noexcept
-    {
-        std::vector<BodyPose> rests;
-        bool moving = false;
-        for (const auto& [cIndex, cRead] : acBodies)
-        {
-            if (!cRead.Dynamic)
-                continue;
-            if (aStill.size() <= cIndex)
-                aStill.resize(cIndex + 1);
-            const BodyFrame cFrame{.Key = {.Index = cIndex}, .Position = cRead.Position, .Rotation = cRead.Rotation};
-            moving |= aStill[cIndex].Read(cFrame, aNow) ? false : cRead.Active;
-            rests.push_back({.Key = cFrame.Key, .Position = cRead.Position, .Rotation = cRead.Rotation});
-        }
-        return moving ? std::nullopt : std::optional(std::move(rests));
-    }
     [[nodiscard]] static constexpr Step Next(bool aAtRest, uint64_t aDiedAt, uint64_t aNow) noexcept
     {
         if (aAtRest)
@@ -136,7 +109,6 @@ private:
         uint32_t ActionId{};
         KillMoveVictim Victim{};
         uint64_t DiedAt{}; // its taken victim seen dead, its pair over: kept until it rests
-        std::vector<BodyPrediction::Still> Still; // its victim's bodies' own stillness meanwhile
     };
     // The attacker, if that form is still the actor the move began with and this game's.
     [[nodiscard]] std::optional<OwnedActor> Find(const KillMoveAttacker& acAttacker) const noexcept;

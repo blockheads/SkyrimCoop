@@ -259,7 +259,7 @@ before (duo, the guest's pa_KillMove1HMStabUpFace on a bandit, both logs):
   next run: the host's pair never killed it, so the host's bandit stayed alive (the wolf of the same day too)
 now:
   holder: pair over, victim dead -> the attacker's lock goes back (Lease::Release); the victim is kept
-          each update: ReadActorRagdoll: every dynamic ragdoll body asleep? (or 10 s since its death)
+          each update: ActorRagdollAtRest: every dynamic ragdoll body asleep? (or 10 s since its death)
           at rest: its rest declared as its kRagdoll record part, then the lease let go (give-back at once: dead)
   host:   its copy put at that rest (BodyService), then taken back (HostTakeBacks: no clip left to wait for)
 ```
