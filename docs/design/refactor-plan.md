@@ -53,8 +53,11 @@ what is next, what was dropped and why. Details live in the documents it points 
 
 ## Running
 
-- **`picker-menus`**: the shared-dialogue prototype (`shared-dialogue-place.md`, PR 1): one rule for a menu the
-  host's line opens for the picker, on follower trade and barter; `FollowerService` deleted. Read before the rest.
+- **`picker-menus`** (#265, being reworked): the shared-dialogue prototype. Its first form lifted follower trade's
+  lock, closed message and 5 s give-up over barter too (+522 / -285, a merchant one player at a time). Decided
+  2026-12-08: the other way round. Trade comes down to barter's form: the routed call, the dialogue menu hidden while
+  the menu is open, no lock, no message, no timer; several players may use one merchant or follower at once.
+- **`hand-over`**: the lease, claims and kill moves to the copy folders, with the small `KillMoveService` tidy.
 
 ## Next, in order
 
@@ -95,6 +98,9 @@ what is next, what was dropped and why. Details live in the documents it points 
 - **Follower trade and the passenger seat on `Lease`**: requests, not ownership.
 
 ## Lessons
+
+- Generalise from the simple instance, not the odd one: three menus had one shape, two written simply and one with
+  a lock; the prototype spread the lock. A unification that adds code took the wrong instance as its model.
 
 - "No reader found" is not "no reader". Three of nine one-direction items had readers one IDA check found.
 - A mechanism designed before the need is traced gets redesigned. Trace first: what changes it, what reads it, how
