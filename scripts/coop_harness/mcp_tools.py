@@ -223,7 +223,7 @@ def _switch_pack(target):
 
 def gated_hook_files() -> str:
     """Every client file whose hooks HookGate can leave out, by name (the harness's own included)."""
-    names = {path.stem for layer in ("engine", "plugin", "harness") for path in (ROOT / "Code" / layer).rglob("*.cpp") if "HookGate cGate" in path.read_text(errors="ignore")}
+    names = {path.stem for layer in ("hooks", "engine", "plugin", "harness") for path in (ROOT / "Code" / layer).rglob("*.cpp") if "HookGate cGate" in path.read_text(errors="ignore")}
     return ",".join(sorted(names))
 
 

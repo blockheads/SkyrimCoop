@@ -11,7 +11,7 @@ target("GameTests")
     add_files("*.cpp", "../../engine/Interface/PartyMarkerLabel.cpp")
     add_deps("SkyrimCoopSync")
     -- ../../plugin: the diagnostics readouts the fake engine fills.
-    add_includedirs(".", "../../plugin", "../../engine")
+    add_includedirs(".", "../../plugin", "../../hooks", "../../engine")
     add_deps("SkyrimEncoding", "Network", "CommonLib")
     add_packages("catch2", "glm", "spdlog", "enet6", "entt", "snappy", "nlohmann_json", "zstd", "lz4", "zlib")
     if is_plat("linux") then add_syslinks("pthread") end

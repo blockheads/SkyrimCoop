@@ -19,16 +19,16 @@ target(name)
     set_kind("object")
     set_group("Client")
     add_rules("coop.strict")
-    add_includedirs(".", "../engine", "../harness")
+    add_includedirs(".", "../hooks", "../engine", "../harness")
     add_sysincludedirs("../external/")
     set_pcxxheader("../engine/ClientPch.h")
     -- offsetof checks on engine structs (non-standard layout by design) and clang-cl's PCH include rule: expected.
     add_cxflags("-Wno-invalid-offsetof", "-Wno-microsoft-include", {tools = {"clang_cl"}})
 
-    -- The engine and plugin layers. The sync layer is its own target (Code/sync).
-    add_headerfiles("**.h", "../engine/**.h")
+    -- The hooks, engine and plugin layers. The sync layer is its own target (Code/sync).
+    add_headerfiles("**.h", "../hooks/**.h", "../engine/**.h")
     -- Unit tests sit beside what they test (*_tests.cpp) and build in UnitTests only.
-    add_files("**.cpp|skse_entry.cpp|**_tests.cpp", "../engine/**.cpp|**_tests.cpp")
+    add_files("**.cpp|skse_entry.cpp|**_tests.cpp", "../hooks/**.cpp|**_tests.cpp", "../engine/**.cpp|**_tests.cpp")
     -- HotReload/Handoff.h is used by production code either way: without the harness it is no-ops.
     add_headerfiles("../harness/HotReload/Handoff.h")
     add_test_harness_define()
@@ -94,6 +94,6 @@ target("SkyrimCoopPlugin")
     add_deps("SkyrimCoopObjects")
     add_syslinks("gdi32", "dwmapi")
     add_rules("coop.strict")
-    add_includedirs(".", "../engine", "../harness", "../sync", "..")
+    add_includedirs(".", "../hooks", "../engine", "../harness", "../sync", "..")
     add_sysincludedirs("../external/", "../external/mem")
 target_end()

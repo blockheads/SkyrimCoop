@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 CODE = Path(__file__).resolve().parent.parent / "Code"
-LAYERS = ("engine", "plugin", "sync", "harness")
+LAYERS = ("hooks", "engine", "plugin", "sync", "harness")
 # The harness's stack_walk_check runs the system's walk on request, to measure it.
 ALLOWED = {"harness/TestHarness/CommandsMemory.cpp"}
 SYSTEM_WALKS = ("RtlCaptureStackBackTrace", "CaptureStackBackTrace", "RtlWalkFrameChain", "StackWalk64")

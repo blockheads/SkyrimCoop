@@ -18,8 +18,6 @@ LIMIT = 61
 SIDE_LIMIT = 677  # 690 on feature/ownership be30cd257; the perks, factions and name rows took 13
 ROOT = Path(__file__).resolve().parent.parent
 CODE = ROOT / "Code"
-ENGINE = CODE / "engine"
-REGISTRATION = ENGINE / "Hooks" / "Sides.cpp"
 READ = re.compile(r"(?:->|\.)\s*(?:IsCopy|IsLocal|IsLocalPlayer|IsOtherPlayer)\(\)")
 SIDE = re.compile(r"\b(?:IsCopy|IsActorCopy|IsLocal|IsLocalPlayer|IsOtherPlayer|CopyActor|CopyRef|OwnedActor|OwnedRef|"
                   r"RemoteComponent|LocalComponent)\b|(?:->|\.)(?:Copy|Own)\(")
@@ -38,8 +36,8 @@ def sources(folder):
 
 
 def reads(root=ROOT):
-    engine = root / "Code" / "engine"
-    paths = [path for path in sources(engine) if path != engine / "Hooks" / "Sides.cpp"]
+    paths = [path for layer in ("hooks", "engine") for path in sources(root / "Code" / layer)
+             if path.relative_to(root / "Code" / layer).as_posix() != "Hooks/Sides.cpp"]
     for path, number, line in lines(paths):
         for _ in READ.finditer(line):
             yield f"{path.relative_to(root)}:{number}: {line.strip()}"
@@ -47,7 +45,7 @@ def reads(root=ROOT):
 
 def is_feature(relative):
     """A file rule 1 holds to: sync, engine or plugin code that is not about copies and is not a unit test."""
-    return (relative.split("/")[0] in ("sync", "engine", "plugin") and not relative.endswith("_tests.cpp")
+    return (relative.split("/")[0] in ("sync", "hooks", "engine", "plugin") and not relative.endswith("_tests.cpp")
             and not relative.startswith(COPY_PLACES))
 
 

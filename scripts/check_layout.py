@@ -16,7 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CODE = ROOT / "Code"
-LAYERS = ("sync", "engine", "plugin", "harness")  # also where an include is looked up, as the build does
+LAYERS = ("sync", "hooks", "engine", "plugin", "harness")  # also where an include is looked up, as the build does
 INCLUDE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]', re.M)
 
 
@@ -52,7 +52,7 @@ def undone_decisions(code=CODE):
     """Rule 2: the Code/sync/copy topics with no file of the same name in Code/engine/Copy (a decision nothing does)."""
     def topics(folder):
         return {path.stem for path in folder.glob("*") if path.suffix in (".h", ".cpp") and not path.stem.endswith("_tests")}
-    return sorted(topics(code / "sync" / "copy") - topics(code / "engine" / "Copy"))
+    return sorted(topics(code / "sync" / "copy") - topics(code / "engine" / "Copy") - topics(code / "hooks" / "Copy"))
 
 
 def main(argv):

@@ -3306,7 +3306,7 @@ class LockOrderPassThroughTests(unittest.TestCase):
         root = Path(__file__).resolve().parent.parent
         header = (root / "Code/engine/BSCore/LockOrderAttribution.h").read_text()
         limit = int(re.search(r"kMaxPassThrough = (\d+)", header).group(1))
-        calls = sum(path.read_text(errors="ignore").count("LockOrder::IgnoreFrames(") for layer in ("engine", "plugin", "harness") for path in (root / "Code" / layer).rglob("*.cpp"))
+        calls = sum(path.read_text(errors="ignore").count("LockOrder::IgnoreFrames(") for layer in ("hooks", "engine", "plugin", "harness") for path in (root / "Code" / layer).rglob("*.cpp"))
         self.assertGreater(calls, 0)
         self.assertLessEqual(calls, limit)
 

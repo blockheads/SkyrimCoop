@@ -96,7 +96,7 @@ def engine_function_problems(uses, texts):
             found.append(f"{signatures[0]['file']}:{signatures[0]['line']}: ENGINE_SIGNATURE({ident}) is neither "
                          "called nor hooked: delete it")
     for path, text in sorted(texts.items()):
-        if path.startswith("Code/engine/Hooks/") or not path.startswith(("Code/engine/", "Code/plugin/", "Code/harness/")):
+        if path.startswith("Code/engine/Hooks/") or not path.startswith(("Code/hooks/", "Code/engine/", "Code/plugin/", "Code/harness/")):
             continue
         for number, line in enumerate(text.splitlines(), 1):
             found += [f"{path}:{number}: {why}" for pattern, why in UNTYPED
