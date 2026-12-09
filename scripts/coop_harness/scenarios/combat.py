@@ -531,11 +531,11 @@ def scenario_client_kill_move(ctx):
                 lag = halves["player"]["time"] - killer["time"]
                 trace.mark("the kill move starts", halves["player"]["time"], started["time"])
                 copy_kill = trace.wait("client", "wolf", "KillActor", 5)
-                owner_kill = trace.wait("", "wolf", "KillActor", 5)
+                # The wolf dies on the host at the guest's blow (ActorKillRequest), not at its own half's KillActor.
+                owner_kill = died = trace.wait_state("", "wolf", "life", 1, 5)
                 host_layout = trace.layout("", "player", "wolf", owner_kill["time"] - 0.3)
                 client_layout = trace.layout("client", "player", "wolf", copy_kill["time"] - 0.3)
                 trace.mark("the blow lands", owner_kill["time"], copy_kill["time"])
-                died = trace.wait_state("", "wolf", "life", 1, 3)
                 copy_died = trace.wait_state("client", "wolf", "life", 1, 3)
                 trace.mark("the wolf dies", died["time"], copy_died["time"])
                 rest = ctx.wait_for("[host] the wolf's body comes to rest",

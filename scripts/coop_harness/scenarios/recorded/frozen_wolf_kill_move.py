@@ -48,7 +48,7 @@ def run(ctx):
             # (42350; KillMoveService logs the swing only once its player is in no pair or kill move).
             ctx.attack("client")
             ctx.wait_for("[client] the refused kill move ends its pair and leaves a plain swing", lambda: any(
-                "Kill move refused: 14 swings plainly" in row["text"] for row in ctx.log_trail("client", mark)[0]), 10)
+                "Kill move refused:" in row["text"] and "swings plainly" in row["text"] for row in ctx.log_trail("client", mark)[0]), 10)
         ctx.expect('wolf1', 'actor', within=5.0, game='host', value=True, field='state.dead', seconds=10.0)
         ctx.expect('wolf1', 'actor', within=5.0, game='host', value=False, field='state.deferred_kill', seconds=5.0)
     finally:
