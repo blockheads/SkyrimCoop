@@ -16,9 +16,9 @@
 #include <CopyPackage.h>
 #include <ActorExtension.h>
 
-Factions ActorStateCalls::GetFactions(const Actor& acActor) noexcept
+FactionsPart ActorStateCalls::GetFactions(const Actor& acActor) noexcept
 {
-    Factions result;
+    FactionsPart result;
 
     auto* pNpc = Cast<TESNPC>(acActor.baseForm);
     if (pNpc)
@@ -53,7 +53,7 @@ Factions ActorStateCalls::GetFactions(const Actor& acActor) noexcept
     return result;
 }
 
-void ActorStateCalls::SetFactions(Actor& aActor, const Factions& acFactions) noexcept
+void ActorStateCalls::SetFactions(Actor& aActor, const FactionsPart& acFactions) noexcept
 {
     aActor.RemoveFromAllFactions();
 

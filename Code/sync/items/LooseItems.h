@@ -1,7 +1,7 @@
 #pragma once
 
-#include <Structs/WorldMessages.h>
-#include <Structs/Inventory.h>
+#include <Messages/WorldMessages.h>
+#include <Values/Inventory.h>
 
 #include <optional>
 

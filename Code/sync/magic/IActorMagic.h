@@ -2,7 +2,7 @@
 
 #include <NoCopyMove.h>
 
-#include <Structs/Inventory.h>
+#include <Values/Inventory.h>
 #include <core/ActorProof.h>
 #include <magic/OwnerEffects.h>
 #include <vector>

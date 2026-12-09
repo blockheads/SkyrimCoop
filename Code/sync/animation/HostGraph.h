@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Structs/AnimationMessages.h>
+#include <Messages/AnimationMessages.h>
 #include <NoCopyMove.h>
 #include <network/ENetInterface.h>
 

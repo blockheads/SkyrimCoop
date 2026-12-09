@@ -1,7 +1,7 @@
 #pragma once
 
 #include <Wire/Message.h>
-#include <Structs/MovementMessages.h>
+#include <Messages/MovementMessages.h>
 
 
 #include <algorithm>

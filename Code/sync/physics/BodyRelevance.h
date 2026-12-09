@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Structs/BodyFrame.h>
+#include <Values/BodyFrame.h>
 
 #include <glm/geometric.hpp>
 #include <glm/vec3.hpp>

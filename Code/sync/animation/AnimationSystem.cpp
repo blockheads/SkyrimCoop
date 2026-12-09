@@ -15,7 +15,7 @@
 #include <physics/BodyService.h>
 #include <ports/IActorBridge.h>
 
-#include <Structs/MovementMessages.h>
+#include <Messages/MovementMessages.h>
 #include <Wire/Buffer.h>
 
 namespace

@@ -2,7 +2,7 @@
 
 #include <NoCopyMove.h>
 
-#include <Structs/Tints.h>
+#include <Values/Tints.h>
 #include <core/ActorProof.h>
 #include <optional>
 #include <string>

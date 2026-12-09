@@ -2,7 +2,7 @@
 
 #include <network/ENetInterface.h>
 #include <time/HostTimeGame.h>
-#include <Structs/GameId.h>
+#include <Values/GameId.h>
 #include <NoCopyMove.h>
 
 #include <optional>

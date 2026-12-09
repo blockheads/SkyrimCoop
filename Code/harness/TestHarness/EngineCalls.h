@@ -9,8 +9,8 @@
 #include <TestHarness/FrozenActors.h>
 
 #include <Diagnostics/EngineReads.h>
-#include <Structs/Inventory.h>
-#include <Structs/ScriptValue.h>
+#include <Values/Inventory.h>
+#include <Values/ScriptValue.h>
 
 #include <cstdint>
 #include <optional>

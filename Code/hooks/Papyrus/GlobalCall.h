@@ -1,7 +1,7 @@
 #pragma once
 
 #include <Misc/BSScript.h>
-#include <Structs/ScriptValue.h>
+#include <Values/ScriptValue.h>
 
 #include <functional>
 #include <optional>

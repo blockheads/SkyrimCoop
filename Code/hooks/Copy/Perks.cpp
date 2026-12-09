@@ -11,7 +11,7 @@
 #include <Forms/TESNPC.h>
 #include <Memory.h>
 #include <PlayerCharacter.h>
-#include <Structs/Perks.h>
+#include <Values/Perks.h>
 
 #include <algorithm>
 #include <optional>

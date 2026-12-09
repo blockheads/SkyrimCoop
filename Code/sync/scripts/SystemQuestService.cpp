@@ -3,8 +3,8 @@
 
 #include <scripts/SystemQuestLearnedEvent.h>
 #include <core/FormIds.h>
-#include <Structs/ScriptMessages.h>
-#include <Structs/WorldMessages.h>
+#include <Messages/ScriptMessages.h>
+#include <Messages/WorldMessages.h>
 #include <scripts/SystemQuests.h>
 #include <core/World.h>
 

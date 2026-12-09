@@ -184,6 +184,16 @@ Routing RouteOfSystemCall(uint32_t aCause, bool aStory, bool aGuestCause, bool a
     return {};
 }
 
+LocalCall Forced(LocalCall aCall, const Reach& acReach) noexcept
+{
+    if (!acReach.Force)
+        return aCall;
+    if (aCall.Arguments.size() <= *acReach.Force)
+        aCall.Arguments.resize(*acReach.Force + 1u);
+    aCall.Arguments[*acReach.Force] = true;
+    return aCall;
+}
+
 LocalCall OnThisPlayer(LocalCall aCall) noexcept
 {
     const auto cOwn = [](LocalValue& aValue) {

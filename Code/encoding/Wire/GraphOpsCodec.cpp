@@ -1,4 +1,4 @@
-#include <Structs/GraphOps.h>
+#include <Values/GraphOps.h>
 #include <Wire/Serialization.h>
 #include <bit>
 

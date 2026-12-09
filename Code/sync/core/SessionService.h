@@ -1,7 +1,7 @@
 #pragma once
 
-#include <Structs/DeathMessages.h>
-#include <Structs/SessionMessages.h>
+#include <Messages/DeathMessages.h>
+#include <Messages/SessionMessages.h>
 
 #include <core/Listen.h>
 #include <NoCopyMove.h>

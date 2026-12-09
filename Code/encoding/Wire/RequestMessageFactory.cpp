@@ -7,13 +7,13 @@ namespace
 using Extractor = std::function<std::unique_ptr<RequestMessage>(Wire::Buffer::Reader& aReader)>;
 
 // Each opcode's decoder, filled once from the message list.
-const std::array<Extractor, kRequestOpcodeMax> s_clientMessageExtractor = []
+const std::array<Extractor, kRequestOpcodeMax> s_extractors = []
 {
     std::array<Extractor, kRequestOpcodeMax> extractors;
     RequestMessageFactory::Visit(
         [&extractors](auto& aMeta)
         {
-            using T = std::remove_reference_t<decltype(aMeta)>::Type;
+            using T = std::remove_reference_t<decltype(aMeta)>::type;
             extractors[T::Opcode] = [](Wire::Buffer::Reader& aReader)
             {
                 auto pMessage = std::make_unique<T>();
@@ -33,7 +33,7 @@ std::unique_ptr<RequestMessage> RequestMessageFactory::Extract(Wire::Buffer::Rea
         return {nullptr};
 
     const auto opcode = static_cast<RequestOpcode>(data);
-    auto pMessage = s_clientMessageExtractor[opcode](aReader);
+    auto pMessage = s_extractors[opcode](aReader);
     // A short read or a bad count: drop the message rather than act on zeros.
     if (aReader.Failed()) [[unlikely]]
         return {nullptr};

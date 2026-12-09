@@ -149,7 +149,7 @@ owner: SetRace (ShiftBack) -> Actor::SwitchRace 37925 (returns at once if race =
           weapon state 0, sheathed), StopInteractingQuick, vfunc +0x728
   either way: actor+0x1F8 = npc+0x158, RecomputeActorValueDamagedFlags 38480, vfunc +0x8C0 (keepOriginal false; not
           named), CastPermanentMagic 38753, UpdateMagicAndRegen 38785
-  -> a new graph (measured: its stream restarts, copies wait for a sync point); TESSwitchRaceCompleteEvent -> RequestRespawn
+  -> a new graph (measured: its stream restarts, copies wait for a sync point); TESSwitchRaceCompleteEvent -> RespawnRequest
 copy (guest): NotifyRespawn with looks -> ApplyActorLooks: FormState::Load puts the race in its NPC first, then SwitchRace
   -> 24669 false: no 38989, weapon state kept; the tail above runs (a new graph: measured, the trace's GraphDeleting;
      which call rebuilds it is not read, inferred +0x8C0)

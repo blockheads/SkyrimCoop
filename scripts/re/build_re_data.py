@@ -220,7 +220,7 @@ def scan_our_code():
     hook_call = re.compile(r'\bHooks::(?:Hook|Chain|HookNow)<\s*(\d+)\s*>\(\s*&?\s*([\w.]+)\s*,\s*&?(\w+)')
     hook_macro = re.compile(r"\bHOOK_ID(?:_IMMEDIATE)?\(\s*(\d+)\s*,\s*&?\s*([\w.]+)\s*,\s*&?(\w+)\s*\)")
     # A hook struct (Hooks/Sides.h): its base names the ID, its trampoline is the base's Real.
-    hook_side = re.compile(r"\bstruct\s+(\w+)\s*:\s*Hooks::(OnCopy|OnOwned|CopyCause|Before|Detour)<\s*(\d+)\s*>")
+    hook_side = re.compile(r"\bstruct\s+(\w+)\s*:\s*Hooks::(OnCopy|OnOwned|OnNotCopy|CopyCause|Before|Detour)<\s*(\d+)\s*>")
     resolve = re.compile(r"\bHooks::Resolve<\s*(\d+)\s*>\(\s*([\w.]+)\s*\)")
     uses = defaultdict(list)
     for path in sorted(path for folder in SOURCES for path in folder.rglob("*")):

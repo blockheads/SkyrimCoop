@@ -5,9 +5,11 @@
 #include <Functions/Core.h>
 #include <HookSwitch.h>
 #include <Hooks/Initializer.h>
+#include <Functions/Misc.h>
 #include <Hooks/Sides.h>
 
 struct DialogueItem;
+struct SubtitleManager;
 
 namespace
 {
@@ -35,8 +37,16 @@ struct SpeakSound : Hooks::OnCopy<37542>
     }
 };
 
+// SubtitleManager::ShowSubtitle (52626): a copy shows only its owner's subtitles (DialogueCalls::ShowSubtitle, past
+// this hook).
+struct ShowSubtitleLine : Hooks::OnCopy<52626>
+{
+    static void Hook(SubtitleManager*, CopyRef, const char*, bool) {}
+};
+
 Hooks::Initializer s_copySpeechHooks([] {
     const HookGate cGate(__FILE__);
+    Hooks::Install<ShowSubtitleLine>();
     Hooks::Install<ProcessResponse>();
     Hooks::Install<SpeakSound>();
 });

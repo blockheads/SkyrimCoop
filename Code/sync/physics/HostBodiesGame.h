@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Structs/BodyFrame.h>
+#include <Values/BodyFrame.h>
 
 #include <cstdint>
 #include <functional>

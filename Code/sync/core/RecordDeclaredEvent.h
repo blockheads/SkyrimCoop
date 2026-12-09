@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Structs/RecordPart.h>
+#include <Values/RecordPart.h>
 
 #include <cstdint>
 

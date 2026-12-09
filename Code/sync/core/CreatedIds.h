@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Structs/GameId.h>
+#include <Values/GameId.h>
 
 #include <cstdint>
 #include <mutex>

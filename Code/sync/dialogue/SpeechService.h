@@ -2,7 +2,7 @@
 
 #include <core/Listen.h>
 #include <NoCopyMove.h>
-#include <Structs/DialogueMessages.h>
+#include <Messages/DialogueMessages.h>
 
 struct IActorIdentity;
 struct IActorSpeech;

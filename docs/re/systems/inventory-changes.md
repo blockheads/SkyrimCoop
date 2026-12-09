@@ -436,7 +436,7 @@ count: no merchant on the host held the sword to buy back (`party-item-sold-gues
 
 ```text
 guest: BarterMenu__ItemSelect -> 19689(player, "[Q] Iron Sword", reason 2, list, target)
-  -> RequestInventoryChanges { -1, MovedWithActor = the merchant's session id (or a vendor chest's id) }
+  -> InventoryChangesRequest { -1, MovedWithActor = the merchant's session id (or a vendor chest's id) }
 host: HostPartyItems::Change -> PutWhereMoved (a host's NPC or a world object, not a player)
   -> HostEngine::TransferContainer's party put: the host's player's real stack moved there, alias and all
   -> NotifyPartyItem: every player's mirror gone; the merchant's copy follows by its reconcile
@@ -462,7 +462,7 @@ that to the event (`InventoryChangeEvent::MovedWith`), and a guest names an acto
 
 ```text
 guest: 13771 -> merchant copy's 19689(item, reason 2, list, target player) -> player's 37525(..., from = the copy)
-  -> RequestInventoryChanges { +1 "[Q] Iron Sword", MovedWithActor = the merchant's session id }
+  -> InventoryChangesRequest { +1 "[Q] Iron Sword", MovedWithActor = the merchant's session id }
 host: HostPartyItems::Change -> TookWhereMoved (a host's NPC, not a player)
   -> HostEngine::TransferContainer's take: an alias's stack moves to the host's player (MoveAliasStack), else it
      only leaves the merchant and the host's player gets one (AddPartyItem)
@@ -574,7 +574,7 @@ so the arrival is reported unworn and the worn state reaches copies through the 
 So an item a script equips into being raised no `InventoryChangeEvent`: the story's clothes stayed the host's own,
 never a party item. Our hook on 54661 compares the actor's count before and after the native and reports an added
 item (`ScriptEquips::Arrival`): the story's when the native's caller is a quest's script (`GuestScripts::StoryCalling`,
-the caller frame's handle as for `AddItem`), and then worn by the story (`RequestInventoryChanges::Wear`,
+the caller frame's handle as for `AddItem`), and then worn by the story (`InventoryChangesRequest::Wear`,
 `NotifyPartyItem::Wear`): every game's player puts its party copy on (`InventoryService::WearPartyItem`): that
 stack's own list through 38894 with `abForceEquip` off (`IFormBridge::ActorWearStack`), as the script's default
 `abPreventRemoval`, so no `ExtraCannotWear` keeps the player in it ("Worn on add").
@@ -642,7 +642,7 @@ only. The other paths are our existing hooks' coverage, not read again for gold 
 through `TESObjectREFR::RemoveItem` (19689, which reports and keeps its nested 16059 quiet), adds through 19708 and
 37525, a pickup through 37521, a direct add through 19688. A guest's container take or put of gold is asked of the
 host (`HostItems::OnContainerTransfer`), which builds the change from the transfer's result. Each becomes an
-`InventoryChangeEvent` → `RequestInventoryChanges` to the host. Measured in Skyrim 2026-12-02: training, Brenuin's
+`InventoryChangeEvent` → `InventoryChangesRequest` to the host. Measured in Skyrim 2026-12-02: training, Brenuin's
 coin, Hulda's rent and a guest's fine take only the payer's gold; a chest take and a host script's reward on the
 guest's copy reach both players (the scenarios below). The host's rule
 (`HostPartyItems::Change`, the gold branch) only tells the games that do not have it yet, with `NotifyPartyGold`

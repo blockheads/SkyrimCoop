@@ -8,11 +8,11 @@
 #include <core/RemoteComponent.h>
 #include <core/DisconnectedEvent.h>
 #include <core/UpdateEvent.h>
-#include <Structs/PhysicsMessages.h>
-#include <Structs/TimeMessages.h>
+#include <Messages/PhysicsMessages.h>
+#include <Messages/TimeMessages.h>
 #include <core/CopyRecords.h>
 #include <core/TransportService.h>
-#include <Structs/RagdollPart.h>
+#include <physics/RagdollPart.h>
 #include <physics/BodyLog.h>
 #include <movement/InterpolationSystem.h>
 #include <core/World.h>

@@ -1,9 +1,9 @@
 #pragma once
 
 #include <NoCopyMove.h>
-#include <Structs/ActorStateMessages.h>
-#include <Structs/CharacterMessages.h>
-#include <Structs/ActorValues.h>
+#include <Messages/ActorStateMessages.h>
+#include <Messages/CharacterMessages.h>
+#include <Values/ActorValues.h>
 #include <core/ActorProof.h>
 #include <map>
 #include <optional>

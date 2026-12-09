@@ -29,10 +29,10 @@
 #include <world/GuestWorldState.h>
 #include <time/GuestWait.h>
 #include <game/HostService.h>
-#include <Structs/ItemMessages.h>
-#include <Structs/ScriptMessages.h>
-#include <Structs/TimeMessages.h>
-#include <Structs/WorldMessages.h>
+#include <Messages/ItemMessages.h>
+#include <Messages/ScriptMessages.h>
+#include <Messages/TimeMessages.h>
+#include <Messages/WorldMessages.h>
 #include <core/ScriptValues.h>
 #include <core/World.h>
 #include <core/ScriptValues.h>
@@ -252,7 +252,7 @@ bool FakeGuestEngine::ApplyObjectChange(const ObjectChange& acChange, bool aLoad
         if (cHere)
             return true;
         ObjectChange::Placement placement;
-        if (!ObjectChange::UnpackPlacement(acChange.Data, placement))
+        if (!Wire::FromBytes(acChange.Data, placement))
             return false;
         // Loaded with the host's save as this game joined: a save keeps a created reference's id (as GuestEngine).
         if (const auto cSaved = engine.References.find(0xFF000000 | acChange.Object.BaseId);

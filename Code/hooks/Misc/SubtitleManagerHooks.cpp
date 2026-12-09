@@ -20,19 +20,14 @@
 
 namespace
 {
-struct ShowSubtitleLine : Hooks::Detour<52626>
+// SubtitleManager::ShowSubtitle (52626): an NPC's line is sent; a copy's is Copy/Speech.cpp's.
+struct ShowSubtitleLine : Hooks::OnNotCopy<52626>
 {
     static void Hook(SubtitleManager* apThis, TESObjectREFR* apSpeaker, const char* apSubtitleText, bool aForceDisplay)
     {
-        // spdlog::debug("Subtitle for actor {:X} (bool {}):\n\t{}", apSpeaker ? apSpeaker->formID : 0, aForceDisplay, apSubtitleText);
-
         Actor* pActor = Cast<Actor>(apSpeaker);
-        if (apSubtitleText && pActor && ExtensionOf(*pActor)->IsLocal() && !ExtensionOf(*pActor)->IsPlayer())
+        if (apSubtitleText && pActor && !ExtensionOf(*pActor)->IsPlayer())
             World::Post(SubtitleEvent(apSpeaker->formID, apSubtitleText, aForceDisplay));
-        // A copy shows only its owner's subtitles (NotifySubtitle calls past this hook).
-        if (pActor && ExtensionOf(*pActor)->IsCopy())
-            return;
-
         Real(apThis, apSpeaker, apSubtitleText, aForceDisplay);
     }
 

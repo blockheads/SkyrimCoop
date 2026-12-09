@@ -2,7 +2,7 @@
 
 #include <core/Listen.h>
 #include <NoCopyMove.h>
-#include <Structs/CombatMessages.h>
+#include <Messages/CombatMessages.h>
 
 class IActorBridge;
 class IFormBridge;

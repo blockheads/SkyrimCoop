@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Structs/Mods.h>
+#include <Values/Mods.h>
 
 #include <cstdint>
 #include <string>

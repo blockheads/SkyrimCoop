@@ -4,8 +4,8 @@
 #include <magic/HostMagicGame.h>
 #include <core/HostPlayers.h>
 #include <core/HostRouter.h>
-#include <Structs/CombatMessages.h>
-#include <Structs/MagicMessages.h>
+#include <Messages/CombatMessages.h>
+#include <Messages/MagicMessages.h>
 
 
 HostMagic::HostMagic(HostRouter& aRouter, const HostPlayers& acPlayers, const HostCharacters& acCharacters, const HostMagicGame& acGame) noexcept

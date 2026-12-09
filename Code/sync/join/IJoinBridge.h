@@ -5,7 +5,7 @@
 #include <join/SaveList.h>
 #include <join/SaveNames.h>
 #include <join/SaveTransfer.h>
-#include <Structs/PlayerRecord.h>
+#include <Values/PlayerRecord.h>
 
 #include <cstdint>
 #include <functional>

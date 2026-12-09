@@ -1,8 +1,8 @@
 #pragma once
 
 #include <core/Listen.h>
-#include <Structs/CharacterMessages.h>
-#include <Structs/ActorWhereabouts.h>
+#include <Messages/CharacterMessages.h>
+#include <Values/ActorWhereabouts.h>
 
 #include <NoCopyMove.h>
 

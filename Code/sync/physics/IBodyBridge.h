@@ -3,7 +3,7 @@
 #include <NoCopyMove.h>
 
 #include <physics/BodyRead.h>
-#include <Structs/BodyFrame.h>
+#include <Values/BodyFrame.h>
 
 #include <cstdint>
 #include <functional>

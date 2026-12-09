@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Structs/ToolMessages.h>
+#include <Messages/ToolMessages.h>
 #include <NoCopyMove.h>
 #include <network/ENetInterface.h>
 

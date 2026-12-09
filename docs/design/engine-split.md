@@ -291,16 +291,16 @@ Some members are borderline:
 | `Actor.h` | `Structs/{Inventory,Factions,ActorValues,ActionEvent,MagicEquipment}` | the O methods' types | goes with those methods |
 | `Actor.h` | `ActorTokens.h` | `Ask` | gone with #253; the tokens move to hooks |
 | `References.h` | `ActorExtension.h` (→ `animation/`, `magic/`) | `ExActor` | `ExActor` moves to hooks |
-| `TESObjectREFR.h` | `Structs/Inventory.h` | inventory methods | goes with them (hooks/items) |
+| `TESObjectREFR.h` | `Values/Inventory.h` | inventory methods | goes with them (hooks/items) |
 | `Havok/BShkbAnimationGraph.h` | `animation/PoseBlend.h` | `Pose()` returns `PoseBone` | an engine `hkQsTransform` span; hooks reinterpret it |
 | `Havok/hkbNode.h` | `animation/PoseMatch.h` | `TakeMatch` | free function in hooks/animation |
 | `Havok/bhkCollision.h` | `physics/BodyRead.h` | `ReadBody` | move `ReadBody` to `Bridges/BodyReads` |
-| `Havok/Ragdoll.h` | `Structs/BodyFrame.h` | `QueueCopyBodyFrame` | its own header in hooks/physics |
+| `Havok/Ragdoll.h` | `Values/BodyFrame.h` | `QueueCopyBodyFrame` | its own header in hooks/physics |
 | `Misc/BSFixedString.h` | `core/EngineNames.h` | `Is()` uses `SameName` | `SameName` to `Code/common` |
 | `SaveLoadManager.h` | `join/SaveList.h` | `LimitSaveList` | method to hooks/join |
 | `Utils.h` | `core/ScriptValues.h`, `core/SessionIds.h` | nothing declared needs them | delete; session-id lookups to `Bridges/` |
-| `Combat/Traps.h` | `Structs/CombatMessages.h` | `Traps::TakeHit` | split: `TrapData` stays, `Traps` to hooks/combat |
-| `Misc/StoryEvents.h` | `Structs/ScriptMessages.h` | `StoryEvent` | split: the engine events stay, `StoryEvents` to hooks/scripts |
+| `Combat/Traps.h` | `Messages/CombatMessages.h` | `Traps::TakeHit` | split: `TrapData` stays, `Traps` to hooks/combat |
+| `Misc/StoryEvents.h` | `Messages/ScriptMessages.h` | `StoryEvent` | split: the engine events stay, `StoryEvents` to hooks/scripts |
 | `Forms/{MagicItem,EnchantmentItem,AlchemyItem}.h` | `Structs/{Inventory,Recipe}.h` | the O methods | they move to hooks/items |
 | `ClientPch.h` | `Hooks/*`, `core/TaskQueue.h`, `Wire/*` | precompiled convenience | an engine PCH without them; hooks get their own |
 

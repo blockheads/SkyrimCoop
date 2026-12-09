@@ -4,11 +4,11 @@
 #include <ports/IActorBridge.h>
 #include <ports/IFormBridge.h>
 #include <ports/IPlayerBridge.h>
-#include <Structs/JoinMessages.h>
-#include <Structs/CharacterMessages.h>
+#include <Messages/JoinMessages.h>
+#include <Messages/CharacterMessages.h>
 #include <core/RunningGame.h>
 #include <animation/AnimationSystem.h>
-#include <Structs/GameVersions.h>
+#include <Values/GameVersions.h>
 #include <fstream>
 #include <algorithm>
 #include <BuildVersion.h>

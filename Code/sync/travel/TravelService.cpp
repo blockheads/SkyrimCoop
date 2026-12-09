@@ -9,7 +9,7 @@
 #include <core/PlayerTravelQueuedEvent.h>
 #include <travel/PartySummonCommandEvent.h>
 #include <core/SessionNoticeEvent.h>
-#include <Structs/TravelMessages.h>
+#include <Messages/TravelMessages.h>
 
 #include <core/GridCells.h>
 

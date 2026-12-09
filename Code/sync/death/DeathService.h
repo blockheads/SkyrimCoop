@@ -2,7 +2,7 @@
 
 #include <core/Listen.h>
 #include <core/PlayerDeathEvent.h>
-#include <Structs/DeathMessages.h>
+#include <Messages/DeathMessages.h>
 
 #include <NoCopyMove.h>
 

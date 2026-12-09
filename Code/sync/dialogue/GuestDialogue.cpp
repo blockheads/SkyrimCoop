@@ -4,7 +4,7 @@
 
 #include <ports/IActorBridge.h>
 
-#include <Structs/DialogueMessages.h>
+#include <Messages/DialogueMessages.h>
 #include <core/TransportService.h>
 #include <core/SessionIds.h>
 #include <core/World.h>

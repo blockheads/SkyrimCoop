@@ -6,7 +6,7 @@
 #include <core/PlayerProgressEvent.h>
 #include <ports/IPlayerBridge.h>
 
-#include <Structs/ItemMessages.h>
+#include <Messages/ItemMessages.h>
 
 #include <core/UpdateEvent.h>
 #include <items/InventoryChangeEvent.h>
@@ -16,7 +16,7 @@
 #include <characters/ReferenceLoadedEvent.h>
 #include <items/WornResetEvent.h>
 #include <core/CopyRecords.h>
-#include <Structs/ItemsPart.h>
+#include <core/ItemsPart.h>
 
 #include <core/World.h>
 #include <ports/IActorBridge.h>
@@ -121,7 +121,7 @@ void InventoryService::OnInventoryChangeEvent(const InventoryChangeEvent& acEven
     if (cEntity == entt::null)
         return;
 
-    RequestInventoryChanges request;
+    InventoryChangesRequest request;
     request.Item = acEvent.Item;
     request.Drop = acEvent.Drop;
     request.UpdateClients = acEvent.UpdateClients;

@@ -6,7 +6,7 @@
 #include <core/HostRouter.h>
 #include <movement/SnapshotAge.h>
 
-#include <Structs/TravelMessages.h>
+#include <Messages/TravelMessages.h>
 #include <core/GridCells.h>
 
 HostArrivals::HostArrivals(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& acPlayers, HostCharacters& aCharacters) noexcept

@@ -1,7 +1,7 @@
 #pragma once
 
 #include <core/JoinStatus.h>
-#include <Structs/CharacterSummary.h>
+#include <Values/CharacterSummary.h>
 
 #include <string_view>
 #include <vector>

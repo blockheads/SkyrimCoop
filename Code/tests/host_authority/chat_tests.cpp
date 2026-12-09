@@ -1,11 +1,12 @@
 // The map and chat: a player's waypoint and chat lines.
 #include "session.h"
+#include <ChatMessageTypes.h>
 
 TEST_CASE("Waypoints: a player's reaches everyone else", "[HostAuthority][Chat]")
 {
     Session session;
 
-    RequestSetWaypoint set;
+    SetWaypointRequest set;
     set.Position = glm::vec3(100.f, 200.f, 300.f);
     set.WorldSpaceFormID = GameId(0, 0x3C);
     session.Receive(kPeer, set);
@@ -18,7 +19,7 @@ TEST_CASE("Waypoints: a player's reaches everyone else", "[HostAuthority][Chat]"
     }
     CHECK(session.SentTo<NotifySetWaypoint>(kPeer).empty());
 
-    session.Receive(kPeer, RequestRemoveWaypoint{});
+    session.Receive(kPeer, RemoveWaypointRequest{});
     CHECK(session.SentTo<NotifyRemoveWaypoint>(kHost).size() == 1);
     CHECK(session.SentTo<NotifyRemoveWaypoint>(kPeer).empty());
 }

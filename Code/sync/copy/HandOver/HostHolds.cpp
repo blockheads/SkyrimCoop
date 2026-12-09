@@ -5,7 +5,7 @@
 #include <characters/HostCharactersGame.h>
 #include <core/HostPlayers.h>
 
-#include <Structs/CharacterMessages.h>
+#include <Messages/CharacterMessages.h>
 
 #include <algorithm>
 
@@ -19,7 +19,7 @@ HostHolds::HostHolds(HostRouter& aRouter, const HostPlayers& acPlayers, HostChar
     aRouter.On(*this, &HostHolds::OnHoldKill);
     // A kill move's hold (kill-moves.md, "Held pairs"): an NPC in it alive, its graph running (kProcessMe).
     SetRule(Payloads::Hold::kKillMove, {.Allows = [this](const Payloads::Hold& acHold) {
-        return std::ranges::all_of(acHold.Members, [&](const Payloads::HoldMember& acMember) {
+        return std::ranges::all_of(acHold.Members, [&](const HoldMember& acMember) {
             return m_characters.IsPlayerCharacter(acMember.ActorId) || !m_game.CanPair || m_game.CanPair(acMember.ActorId);
         });
     }});
@@ -198,7 +198,7 @@ void HostHolds::Forget(uint32_t aActorId) noexcept
     const uint32_t cHoldId = cIn->second;
     m_inHold.erase(cIn);
     const Payloads::Hold cHold = m_holds.at(cHoldId).Hold;
-    const bool cOthers = std::ranges::any_of(cHold.Members, [&](const Payloads::HoldMember& acMember) {
+    const bool cOthers = std::ranges::any_of(cHold.Members, [&](const HoldMember& acMember) {
         const auto cOther = m_inHold.find(acMember.ActorId);
         return cOther != m_inHold.end() && cOther->second == cHoldId;
     });
@@ -218,7 +218,7 @@ void HostHolds::GiveBack(uint32_t aHoldId, uint32_t aActorId, const Payloads::Ac
 {
     const auto cHeld = m_holds.find(aHoldId);
     const auto& cMembers = cHeld->second.Hold.Members;
-    const auto cMember = std::ranges::find(cMembers, aActorId, &Payloads::HoldMember::ActorId);
+    const auto cMember = std::ranges::find(cMembers, aActorId, &HoldMember::ActorId);
     NotifyActorGiveBack notify;
     static_cast<Payloads::ActorGiveBack&>(notify) = acGiveBack;
     notify.ActorId = aActorId;
@@ -230,7 +230,7 @@ void HostHolds::GiveBack(uint32_t aHoldId, uint32_t aActorId, const Payloads::Ac
         m_characters.SetOwner(aActorId, m_players.Host());
         m_returning.insert(aActorId);
     }
-    notify.Ended = std::ranges::none_of(cMembers, [&](const Payloads::HoldMember& acOther) {
+    notify.Ended = std::ranges::none_of(cMembers, [&](const HoldMember& acOther) {
         const auto cIn = m_inHold.find(acOther.ActorId);
         return cIn != m_inHold.end() && cIn->second == aHoldId;
     });

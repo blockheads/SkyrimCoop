@@ -2,10 +2,10 @@
 
 #include <network/ENetInterface.h>
 #include <NoCopyMove.h>
-#include <Structs/CharacterMessages.h>
-#include <Structs/JoinMessages.h>
-#include <Structs/ScriptMessages.h>
-#include <Structs/RecordPart.h>
+#include <Messages/CharacterMessages.h>
+#include <Messages/JoinMessages.h>
+#include <Messages/ScriptMessages.h>
+#include <Values/RecordPart.h>
 
 #include <functional>
 #include <map>

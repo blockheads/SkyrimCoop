@@ -4,12 +4,12 @@
 #include <ports/IGuestEngine.h>
 #include <crime/DetectionRules.h>
 #include <physics/PhysicsBodies.h>
-#include <Structs/WorldMessages.h>
-#include <Structs/ItemMessages.h>
-#include <Structs/ScriptMessages.h>
-#include <Structs/BodyFrame.h>
-#include <Structs/GameId.h>
-#include <Structs/TimeModel.h>
+#include <Messages/WorldMessages.h>
+#include <Messages/ItemMessages.h>
+#include <Messages/ScriptMessages.h>
+#include <Values/BodyFrame.h>
+#include <Values/GameId.h>
+#include <Values/TimeModel.h>
 
 #include <algorithm>
 #include <functional>

@@ -3,7 +3,7 @@
 #include <copy/HandOver/Hold.h>
 #include <core/ActorProof.h>
 #include <core/Listen.h>
-#include <Structs/CharacterMessages.h>
+#include <Messages/CharacterMessages.h>
 
 #include <NoCopyMove.h>
 
@@ -43,7 +43,7 @@ private:
     [[nodiscard]] std::optional<uint32_t> ForId(const OwnedActor& acFor) const noexcept;
     void OnHold(const NotifyHold& acMessage) noexcept;
     void OnRefused(const NotifyHoldRefused& acMessage) noexcept;
-    void TakeMember(const Payloads::HoldMember& acMember, const NotifyHold& acHold) noexcept;
+    void TakeMember(const HoldMember& acMember, const NotifyHold& acHold) noexcept;
     void OnGiveBack(const NotifyActorGiveBack& acMessage) noexcept;
     void OnUpdate(const UpdateEvent&) noexcept;
     // The holder's game killed this game's actor: it dies here by that word (ReplayState::WordKills).

@@ -56,30 +56,58 @@ what is next, what was dropped and why. Details live in the documents it points 
   plain-swing fallback its own piece). Side mentions in features 669 to 644. Lease's five flags left: two axes, an
   enum saves nothing.
 
+- **Picker menus** (#265): follower trade in barter's form: the routed call (51140 a sink, the forced argument), the
+  dialogue menu hidden while the item menu is open. No lock, no message, no timer. `FollowerService` deleted;
+  production +40 / -256. `check_dialogue_place.py` holds shared-conversation mentions outside the dialogue place at
+  0. Unshown without Skyrim: input with the reactive hide; two players in one follower's inventory.
+
+- **Copy-flag reads in the hooks** (#267): 57 to 50 outside `hooks/Copy` (seven mixed hooks split, `OnNotCopy<Id>`
+  added; +154 / -98). The flag is not private: the 50 left are rule inputs, bridges answering ports, "is it another
+  player's character" and hooks whose actor is not an argument. Listed in the PR; the limit holds them at 50.
+
+- **The `thread_local` audit** (#268, `thread-local-flags.md`): 56 variables, 44 of them hidden arguments. The typed
+  scope and its lint already exist (`ScopedSet`, `hand_scoped`; 41 use it); none leaks, none found on a wrong thread,
+  nesting works. Three are dead. No new scope type: it would add code and remove no risk. Left: about 20 lines of
+  dead flags and hand-set leftovers, two cheap lint rules. Not urgent.
+
+- **Encoding layout PR 1** (#269): `Structs/` is `Messages/` (19) and `Values/` (26); ten headers no message
+  names in `sync/<feature>/` with their six test cases. Pure moves by `scripts/encoding_layout_move.py`, which a
+  branch on the old paths reruns after merging. The recorded bytes have no diff.
+- **Encoding layout PR 2** (#270): one `Payloads` block per messages file (90 to 19), 16 wedged types to four new
+  `Values/` headers, two port types to sync, `MetaMessage.h` deleted, about 160 unused include lines gone, three
+  encoding rules in `check_layout.py` at 0 (+729 / -984). The recorded bytes have no diff.
+- **Encoding layout PR 3** (#271), the user's answers of 2026-12-09: the ten `Request*` messages end in `Request`
+  (bytes identical); `ObjectChange`'s hand packing gone, `Placement`, `Contents` and kMove's floats through
+  `Wire::ToBytes` (nothing persists `Data`: the co-save, join files and records were read); `PlayerRespawn::AnchorId`
+  deleted; `AiStatePart`, `FactionsPart`; `DateTime` in `sync/time`, common off encoding (+297 / -349). Left by
+  decision: `Inventory::Entry`'s rules, the `*_NetQuantize` names. For the final gate: a created reference, a
+  container's leveled contents (an emptied one too) and a moved reference reaching a guest; a respawn beside the
+  standing player.
+
 ## Running
 
-- **`picker-menus`** (#265, being reworked): the shared-dialogue prototype. Its first form lifted follower trade's
-  lock, closed message and 5 s give-up over barter too (+522 / -285, a merchant one player at a time). Decided
-  2026-12-08: the other way round. Trade comes down to barter's form: the routed call, the dialogue menu hidden while
-  the menu is open, no lock, no message, no timer; several players may use one merchant or follower at once.
+- **`keep-corpse`**: a kill move's victim was given back mid-fall, so the host's later kill played over the
+  holder's (seen on the duo 2026-12-08; a guest's wolf kill lost on the host). The holder keeps a dead victim until
+  its body rests. Uses the duo.
 
 ## Next, in order
 
 1. **Shared dialogue, the rest**: the gate at 0, speech out of `dialogue/`, gifts on the rule. After the prototype
    is read. The audit found the pattern fits only partly: shared dialogue was already in one place (3 mentions
    outside it, against 690 for copies), so the gain is about 100 lines and one generic rule, not the copy effect.
-2. **Encoding layout**: `Messages/`, `Values/`, `Wire/`; ten headers to sync; one `Payloads` block per file. Three
-   PRs (`encoding-layout.md`). It rewrites 746 include lines, so it runs with no other worker in those files.
 4. **Request features as written state machines**: dialogue, waiting, crime. One feature a PR; an enum where states
    share data, a variant where they do not. (Followers' goes with the prototype.)
 5. **Streams and the hand-over, one at a time**: animation replay, movement, physics wiring, `ClaimService`. Each
    has real logic and gets its own design.
 6. **Hooks regrouped by feature**: `Code/hooks` is still in the engine's folders (`hooks/Combat/`, `hooks/Misc/`);
    `hooks/<feature>/` rewrites about 90 include strings and meets two same-name files. Optional.
-7. **Enforcement left to build**: the passkey on `Copy()`/`Own()` (about 70 calls first); `IsCopy` private (14 mixed
-   hooks left); a typed scope and lint for about 33 `thread_local` flags.
+7. **Enforcement left to build**: the passkey on `Copy()`/`Own()` (about 70 calls first); `IsCopy` private (50 readers left after #267, most not side
+   splits: likely not worth forcing).
 
 ## Open questions
+
+- Suspected, from #266: kill-move code reads the attacker's state by form id without `Find`. To check after
+  `keep-corpse` lands.
 
 - Unit tests beside the code or in a `tests/` folder per feature.
 - A `Code/diagnostics` layer, or the callbacks #260 used.

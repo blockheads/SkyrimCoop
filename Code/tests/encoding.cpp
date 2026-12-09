@@ -18,27 +18,21 @@
 
 #include <catch2/catch.hpp>
 
-#include <Structs/TravelMessages.h>
-#include <Structs/ItemMessages.h>
+#include <Messages/TravelMessages.h>
+#include <Messages/ItemMessages.h>
 #include <Wire/RequestMessageFactory.h>
-#include <Structs/CharacterMessages.h>
-#include <Structs/CrimeMessages.h>
-#include <Structs/JoinMessages.h>
-#include <Structs/MagicMessages.h>
-#include <Structs/MovementMessages.h>
-#include <Structs/PhysicsMessages.h>
-#include <Structs/ScriptMessages.h>
-#include <Structs/TimeMessages.h>
-#include <Structs/WorldMessages.h>
+#include <Messages/CharacterMessages.h>
+#include <Messages/CrimeMessages.h>
+#include <Messages/JoinMessages.h>
+#include <Messages/MagicMessages.h>
+#include <Messages/MovementMessages.h>
+#include <Messages/PhysicsMessages.h>
+#include <Messages/ScriptMessages.h>
+#include <Messages/TimeMessages.h>
+#include <Messages/WorldMessages.h>
 #include <Wire/NotifyMessageFactory.h>
-#include <Structs/ActorAiState.h>
-#include <Structs/ActorStatePart.h>
-#include <Structs/RecordPart.h>
-#include <Structs/RidePart.h>
-#include <Structs/CastPart.h>
-#include <Structs/RagdollPart.h>
-#include <Structs/SystemQuestState.h>
-#include <Structs/GraphOps.h>
+#include <Values/RecordPart.h>
+#include <Values/GraphOps.h>
 
 #include <bit>
 #include <numbers>
@@ -279,9 +273,11 @@ TEST_CASE("Packets", "[encoding.packets]")
         NotifyObjectChanges sendMessage, recvMessage;
         sendMessage.Cell = GameId(0, 0x133C6);
         ObjectChange contents{ObjectChange::Kind::kContents, GameId(0, 0xA05B5)};
-        const std::vector<ObjectChange::ItemCount> cItems = {{GameId(0, 0xF), 120}, {GameId(2, 0x64B3D), 2}};
-        contents.Data = ObjectChange::PackContents(cItems);
-        REQUIRE(ObjectChange::UnpackContents(contents.Data) == cItems);
+        const ObjectChange::Contents cItems{{{GameId(0, 0xF), 120}, {GameId(2, 0x64B3D), 2}}};
+        contents.Data = Wire::ToBytes(cItems);
+        ObjectChange::Contents read;
+        REQUIRE(Wire::FromBytes(contents.Data, read));
+        REQUIRE(read == cItems);
         sendMessage.Changes.push_back(contents);
         ObjectChange base{ObjectChange::Kind::kBase, GameId(0, 0xE95D1)};
         base.Item = GameId(0, 0xED5F7);
@@ -289,7 +285,7 @@ TEST_CASE("Packets", "[encoding.packets]")
         ObjectChange create{ObjectChange::Kind::kCreate, GameId(ObjectChange::kCreatedModId, 0x1470)};
         create.Item = GameId(0, 0x319E5);
         const ObjectChange::Placement placement{GameId(0, 0x32AE7), {}, {-383.f, 2093.f, 6980.f}, {0.f, 0.f, 1.5f}};
-        create.Data = ObjectChange::PackPlacement(placement);
+        create.Data = Wire::ToBytes(placement);
         Inventory::Entry sword;
         sword.BaseId = create.Item;
         sword.Count = 1;
@@ -304,7 +300,7 @@ TEST_CASE("Packets", "[encoding.packets]")
         sword.ExtraName = "Dawnfang's Cousin";
         create.Stacks.push_back(sword);
         ObjectChange::Placement unpacked;
-        REQUIRE(ObjectChange::UnpackPlacement(create.Data, unpacked));
+        REQUIRE(Wire::FromBytes(create.Data, unpacked));
         CHECK(unpacked.Cell == placement.Cell);
         CHECK(unpacked.Position[1] == 2093.f);
         sendMessage.Changes.push_back(create);
@@ -344,8 +340,7 @@ TEST_CASE("Packets", "[encoding.packets]")
         open.Value = 1;
         sendMessage.Changes.push_back(open);
         ObjectChange move{ObjectChange::Kind::kMove, GameId(0, 0x40248BF)};
-        const float cMove[6] = {-736.f, 1664.f, 7031.f, 0.f, 0.f, 4.71f};
-        move.Data.assign(reinterpret_cast<const char*>(cMove), sizeof(cMove));
+        move.Data = Wire::ToBytes(std::array{-736.f, 1664.f, 7031.f, 0.f, 0.f, 4.71f});
         sendMessage.Changes.push_back(move);
         ObjectChange scale{ObjectChange::Kind::kScale, GameId(0, 0x32AEC)};
         scale.Value = 200;
@@ -607,7 +602,7 @@ TEST_CASE("A player-made enchantment is the same item in every game", "[encoding
 TEST_CASE("An owner's effect lists are cut at their maximum", "[encoding.traps]")
 {
     // Each list holds at most kMaxEffects: a longer one goes out cut, the next field still read in its place.
-    RequestActiveEffects many;
+    ActiveEffectsRequest many;
     many.SessionId = 9;
     many.EffectIds.assign(257, GameId(0, 0x13CA9));
     many.Held.assign(257, {GameId(0, 0x12FCD), GameId(0, 0x13CA9)});
@@ -617,53 +612,9 @@ TEST_CASE("An owner's effect lists are cut at their maximum", "[encoding.traps]"
     Buffer::Reader reader(&buffer);
     const auto decoded = RequestMessageFactory{}.Extract(reader);
     REQUIRE(decoded);
-    const auto& cDecoded = static_cast<const RequestActiveEffects&>(*decoded);
+    const auto& cDecoded = static_cast<const ActiveEffectsRequest&>(*decoded);
     CHECK(cDecoded.EffectIds.size() == Payloads::ActiveEffects::kMaxEffects);
     CHECK(cDecoded.Held.size() == Payloads::ActiveEffects::kMaxEffects);
-}
-
-TEST_CASE("An actor's AI state carries what it looks at for each reason, as a part of its record", "[encoding.ai_state][encoding.record]")
-{
-    ActorAiState state;
-    state.Combat = 1;
-    state.CombatTarget.SessionId = 2;
-    state.HeadTrack[4].SessionId = 1;                  // dialogue: a player's character
-    state.HeadTrack[5].RefId = GameId(0, 0x31D2E);     // procedure: a marker from the game's data
-    RecordRequest sent;
-    sent.Id = 7;
-    sent.Part = {RecordKind::kAiState, 3, Wire::ToBytes(state)};
-    Buffer buffer;
-    Buffer::Writer writer(&buffer);
-    sent.Serialize(writer);
-    Buffer::Reader reader(&buffer);
-    auto decoded = RequestMessageFactory{}.Extract(reader);
-    REQUIRE(decoded);
-    REQUIRE(decoded->GetOpcode() == kRecordRequest);
-    const auto& cRecord = static_cast<const RecordRequest&>(*decoded);
-    CHECK(cRecord == sent);
-    ActorAiState read;
-    REQUIRE(Wire::FromBytes(cRecord.Part.Bytes, read));
-    CHECK(read == state);
-    CHECK(read.HeadTrack[4].SessionId == 1);
-    CHECK(read.HeadTrack[5].RefId == GameId(0, 0x31D2E));
-    CHECK(read.HeadTrack[0] == AiTarget{});
-    CHECK_FALSE(Wire::FromBytes(std::string{}, read));
-}
-
-TEST_CASE("An actor's AI state carries its furniture, combat group and targets, and their absence", "[encoding.ai_state]")
-{
-    ActorAiState state;
-    state.Furniture.RefId = GameId(0, 0x71DFC); // Riverwood's sawmill
-    state.Combat = 1;
-    state.CombatGroup = (uint64_t{2} << 32) | 7;
-    state.GroupTargets = {1, 300};
-    state.CommanderId = 42;
-    ActorAiState read;
-    REQUIRE(Wire::FromBytes(Wire::ToBytes(state), read));
-    CHECK(read == state);
-    CHECK(read.CommanderId == 42);
-    REQUIRE(Wire::FromBytes(Wire::ToBytes(ActorAiState{}), read));
-    CHECK(read == ActorAiState{});
 }
 
 namespace
@@ -768,59 +719,6 @@ TEST_CASE("The host's eye of a guest round-trips, unseen and seen", "[encoding][
         REQUIRE(message);
         CHECK(*CastUnique<NotifyStealthEye>(std::move(message)) == eye);
     }
-}
-
-TEST_CASE("A passenger's ride part names its horse", "[encoding][record-parts]")
-{
-    RidePart read{7, 7};
-    REQUIRE(Wire::FromBytes(Wire::ToBytes(RidePart{900000000123, 0x1234}), read));
-    CHECK(read == RidePart{900000000123, 0x1234});
-    REQUIRE(Wire::FromBytes(Wire::ToBytes(RidePart{}), read));
-    CHECK(read == RidePart{});
-}
-
-TEST_CASE("A cast part carries each source's held cast, and a cleared one", "[encoding][record-parts]")
-{
-    CastPart sent;
-    sent.Sources[1] = HeldCast{GameId(0, 0x12FCD), true, 0x2A}; // Flames in the right hand, dual, at an actor
-    sent.Sources[2] = HeldCast{GameId(1, 0x803)};
-    CastPart read;
-    read.Sources[0] = HeldCast{GameId(0, 1)}; // a slot not held any more reads cleared
-    REQUIRE(Wire::FromBytes(Wire::ToBytes(sent), read));
-    CHECK(read == sent);
-    REQUIRE(Wire::FromBytes(Wire::ToBytes(CastPart{}), read));
-    CHECK(read == CastPart{});
-}
-
-TEST_CASE("A ragdoll part carries every body's rest and its time", "[encoding][record-parts]")
-{
-    RagdollPart sent;
-    sent.Tick = 900000000456;
-    sent.Rests = {{.Key = {.Actor = 0x2A, .Index = 0}, .Position = {1.5f, -2.f, 300.f}, .Rotation = {0.f, 0.f, 0.f, 1.f}},
-                  {.Key = {.Actor = 0x2A, .Index = 17}, .Position = {4.f, 5.f, 6.f}, .Knocked = true}};
-    RagdollPart read;
-    REQUIRE(Wire::FromBytes(Wire::ToBytes(sent), read));
-    CHECK(read.Tick == sent.Tick);
-    REQUIRE(read.Rests.size() == 2);
-    CHECK(read.Rests[1].Key.Index == 17);
-    CHECK(read.Rests[1].Knocked);
-    CHECK(glm::distance(read.Rests[0].Position, sent.Rests[0].Position) < 0.1f);
-}
-
-TEST_CASE("An actor state part round-trips with its noise and alpha", "[encoding][record-parts]")
-{
-    ActorStatePart part;
-    part.Tick = 900000000123;
-    part.Flags1 = 1u << 9;
-    part.Flags2 = 0x100;
-    part.InKillMove = true;
-    part.Killer = 3;
-    part.HandsUp = true;
-    part.Noise = 100;
-    part.Alpha = 2.25f;
-    ActorStatePart read;
-    REQUIRE(Wire::FromBytes(Wire::ToBytes(part), read));
-    CHECK(read == part);
 }
 
 TEST_CASE("A record part longer than 64 KB round-trips whole", "[encoding][record-parts]")

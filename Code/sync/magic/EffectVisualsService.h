@@ -4,9 +4,9 @@
 
 #include <core/Listen.h>
 #include <NoCopyMove.h>
-#include <Structs/GameId.h>
-#include <Structs/CharacterMessages.h>
-#include <Structs/MagicMessages.h>
+#include <Values/GameId.h>
+#include <Messages/CharacterMessages.h>
+#include <Messages/MagicMessages.h>
 
 class IActorBridge;
 
@@ -24,7 +24,7 @@ struct DisconnectedEvent;
  *
  * An actor's owner applies its effects; copies never do (docs/design/copy-contract.md). The owner
  * shares which effects with lasting visuals (FX Persist) are active on its actors when the engine starts or ends
- * one (RequestActiveEffects); a spawn carries them for a copy made later. Each copy plays only their hit
+ * one (ActiveEffectsRequest); a spawn carries them for a copy made later. Each copy plays only their hit
  * visuals, from when an effect appears in its owner's list until it leaves it, like Unreal's gameplay
  * cues, and again when its 3D loads (the engine drops them with it). Visuals that play once go out when they
  * start (EffectFlashRequest), and each copy plays them once.

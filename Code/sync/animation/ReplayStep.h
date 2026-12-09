@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Structs/ActionEvent.h>
+#include <Values/ActionEvent.h>
 #include <atomic>
 #include <cstdint>
 #include <memory>

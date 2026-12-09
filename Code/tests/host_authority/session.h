@@ -8,21 +8,21 @@
 #include <catch2/catch.hpp>
 
 #include <game/HostAuthority.h>
-#include <Structs/ItemMessages.h>
+#include <Messages/ItemMessages.h>
 #include <core/HostNetwork.h>
 #include <core/RecipeBook.h>
 
-#include <Structs/CharacterMessages.h>
-#include <Structs/CombatMessages.h>
-#include <Structs/CrimeMessages.h>
-#include <Structs/JoinMessages.h>
-#include <Structs/MagicMessages.h>
-#include <Structs/MovementMessages.h>
-#include <Structs/ScriptMessages.h>
-#include <Structs/SessionMessages.h>
-#include <Structs/TimeMessages.h>
-#include <Structs/TravelMessages.h>
-#include <Structs/WorldMessages.h>
+#include <Messages/CharacterMessages.h>
+#include <Messages/CombatMessages.h>
+#include <Messages/CrimeMessages.h>
+#include <Messages/JoinMessages.h>
+#include <Messages/MagicMessages.h>
+#include <Messages/MovementMessages.h>
+#include <Messages/ScriptMessages.h>
+#include <Messages/SessionMessages.h>
+#include <Messages/TimeMessages.h>
+#include <Messages/TravelMessages.h>
+#include <Messages/WorldMessages.h>
 #include <world/DestructionRow.h>
 #include <Wire/NotifyMessageFactory.h>
 #include <BuildVersion.h>

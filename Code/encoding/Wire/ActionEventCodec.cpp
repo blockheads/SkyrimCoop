@@ -1,4 +1,4 @@
-#include <Structs/ActionEvent.h>
+#include <Values/ActionEvent.h>
 #include <Wire/Serialization.h>
 
 using Wire::Serialization;

@@ -25,8 +25,8 @@
 #include <core/PlayerLooksChangeEvent.h>
 #include <characters/ActorHeadUpdateEvent.h>
 
-#include <Structs/CharacterMessages.h>
-#include <Structs/SessionMessages.h>
+#include <Messages/CharacterMessages.h>
+#include <Messages/SessionMessages.h>
 #include <core/CopyRecords.h>
 #include <magic/EffectVisualsService.h>
 
@@ -310,7 +310,7 @@ void CharacterService::RespawnCopy(entt::entity aEntity, uint32_t aSessionId) co
         m_world.destroy(aEntity);
 
     // Asked by a game that does not own it, the host answers with a fresh spawn (HostCharacters::OnRespawn).
-    RequestRespawn request;
+    RespawnRequest request;
     request.ActorId = aSessionId;
     m_transport.Send(request);
 }

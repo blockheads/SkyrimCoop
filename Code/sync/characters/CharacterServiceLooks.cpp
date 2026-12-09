@@ -23,8 +23,8 @@
 #include <core/PlayerLooksChangeEvent.h>
 #include <characters/ActorHeadUpdateEvent.h>
 
-#include <Structs/CharacterMessages.h>
-#include <Structs/SessionMessages.h>
+#include <Messages/CharacterMessages.h>
+#include <Messages/SessionMessages.h>
 #include <core/CopyRecords.h>
 #include <magic/EffectVisualsService.h>
 
@@ -143,7 +143,7 @@ void CharacterService::OnPlayerLooksChange(const PlayerLooksChangeEvent&) const 
     if (cPlayer == entt::null || !m_transport.IsOnline())
         return;
 
-    RequestRespawn request;
+    RespawnRequest request;
     request.ActorId = m_world.get<LocalComponent>(cPlayer).Id;
     if (const auto cOwned = m_actorBridge.Own(0x14))
         m_actorBridge.MarkActorNpcChanged(*cOwned, kPlayerLooksFlags);
@@ -171,7 +171,7 @@ void CharacterService::OnPlayerRevived(const PlayerRevivedEvent&) const noexcept
         return;
 
     const auto state = ReadLiveState(0x14);
-    RequestRespawn request;
+    RespawnRequest request;
     request.ActorId = m_world.get<LocalComponent>(cPlayer).Id;
     request.HasState = true;
     request.LatestAction = state.LatestAction;

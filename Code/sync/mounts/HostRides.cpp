@@ -6,10 +6,10 @@
 #include <core/HostPlayers.h>
 #include <core/HostRouter.h>
 
-#include <Structs/CharacterMessages.h>
-#include <Structs/MountMessages.h>
-#include <Structs/SessionMessages.h>
-#include <Structs/RidePart.h>
+#include <Messages/CharacterMessages.h>
+#include <Messages/MountMessages.h>
+#include <Messages/SessionMessages.h>
+#include <mounts/RidePart.h>
 
 #include <algorithm>
 

@@ -2,7 +2,7 @@
 
 #include <ports/IGuestEngine.h>
 #include <core/UpdateEvent.h>
-#include <Structs/TimeMessages.h>
+#include <Messages/TimeMessages.h>
 #include <core/TransportService.h>
 #include <core/World.h>
 #include <core/Profile.h>

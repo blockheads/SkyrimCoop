@@ -5,8 +5,8 @@
 #include <mounts/MountEvent.h>
 #include <join/JoinService.h>
 #include <join/SaveService.h>
-#include <Structs/CharacterMessages.h>
-#include <Structs/WorldMessages.h>
+#include <Messages/CharacterMessages.h>
+#include <Messages/WorldMessages.h>
 #include <core/SessionIds.h>
 #include <algorithm>
 #include <core/SessionService.h>

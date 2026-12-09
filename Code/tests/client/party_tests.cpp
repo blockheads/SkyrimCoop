@@ -21,6 +21,19 @@ TEST_CASE("Barter on another actor opens on the picker's game", "[party][route][
     CHECK(RouteOf(barter) == Routing{});
 }
 
+TEST_CASE("A forced menu runs on the guest's game with its force argument set", "[party][route][barter]")
+{
+    const LocalCall cCall{.Class = "Actor", .Function = "OpenInventory", .Self = LocalForm{0x1234}};
+    // Actor.OpenInventory (54728): a copy is no teammate, so the guest's game forces it.
+    const LocalCall cForced = Forced(cCall, {.Kind = Call::kPlayerMenu, .Force = 0});
+    REQUIRE(cForced.Arguments.size() == 1);
+    CHECK(cForced.Arguments[0] == LocalValue{true});
+    LocalCall unforced = cCall;
+    unforced.Arguments = {false};
+    CHECK(Forced(unforced, {.Kind = Call::kPlayerMenu, .Force = 0}).Arguments[0] == LocalValue{true});
+    CHECK(Forced(cCall, {Call::kPlayerMenu}) == cCall);
+}
+
 namespace
 {
 constexpr uint32_t kThisPlayer = 0x14;  // GuestScripts' cause for this game's own player

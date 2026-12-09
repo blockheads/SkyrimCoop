@@ -2,12 +2,11 @@
 
 #include <NoCopyMove.h>
 
-#include <Structs/ActorValues.h>
+#include <Values/ActorValues.h>
 #include <core/ActorProof.h>
 #include <array>
 #include <cstdint>
 
-// Structs/ types (which have no SKSE dependency).
 // An actor's AI state (copy-contract.md, "AI state"): this game's form ids, 0 for none.
 struct ActorAiFields
 {

@@ -7,7 +7,7 @@
 #include <core/HostPlayers.h>
 #include <core/Slice.h>
 
-#include <Structs/PhysicsMessages.h>
+#include <Messages/PhysicsMessages.h>
 #include <physics/BodyPlayback.h>
 #include <physics/BodyPrediction.h>
 #include <physics/BodyRelevance.h>

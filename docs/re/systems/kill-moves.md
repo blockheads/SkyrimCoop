@@ -186,7 +186,7 @@ loser's game: its player's own pair on the winner's copy
 ## A victim's death and its killer (step 0 read 2026-12-08)
 
 - **An owned actor's death.** The owner's game sees it die (`ActorValueService::RunDeathStateUpdates`) and sends
-  `RequestDeathStateChange` (dead, the death action's tick, reanimated, `KillerId`: the owner's +0x108 by session
+  `DeathStateChangeRequest` (dead, the death action's tick, reanimated, `KillerId`: the owner's +0x108 by session
   id); the host relays it from the owner (`HostValues`). A copy's game keeps it (`OnDeathStateChange`), sets the killer
   on the copy (`CopyFollowKiller`) and, once the copy replayed the owner's death action (`DeathActionReplayedEvent`),
   kills the copy (`ApplyDeathState` -> `KillActor`): `Actor::Kill` ends the copy's scripted deferred kill

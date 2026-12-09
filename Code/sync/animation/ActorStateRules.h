@@ -1,7 +1,7 @@
 #pragma once
 
-#include <Structs/ActorStatePart.h>
-#include <Structs/WeaponState.h>
+#include <actorstate/ActorStatePart.h>
+#include <animation/WeaponState.h>
 
 #include <cmath>
 

@@ -1,4 +1,4 @@
-"""The layer rule (scripts/check_layout.py, docs/architecture.md): the engine uses nothing of ours."""
+"""The layer rule (scripts/check_layout.py, docs/architecture.md): the engine uses nothing of ours; encoding's three rules."""
 import contextlib
 import io
 import sys
@@ -55,6 +55,50 @@ class EngineUsesNothingOfOurs(unittest.TestCase):
         code, printed = strict({"sync/items/Rules.h": "", "hooks/items/Rules.h": ""})
         self.assertEqual(code, 1)
         self.assertIn("items/Rules.h: sync, hooks", printed)
+
+
+MESSAGES = """#pragma once
+#include <Wire/Message.h>
+#include <Values/Inventory.h>
+
+namespace Payloads
+{
+struct Drop
+{
+    Inventory Items;
+};
+} // namespace Payloads
+
+// A guest's drop.
+struct DropRequest final : MessageOf<Payloads::Drop, kDropRequest> {};
+"""
+
+
+class EncodingRules(unittest.TestCase):
+    VALUES = {"encoding/Messages/ItemMessages.h": MESSAGES,
+              "encoding/Values/Inventory.h": "#pragma once\nstruct Inventory { GameId Id; };\n",
+              "encoding/Values/GameId.h": "#pragma once\nstruct GameId { int x; };\n"}
+
+    def test_values_named_by_a_message_or_through_another_value_pass(self):
+        code, _ = strict(self.VALUES)
+        self.assertEqual(code, 0)
+
+    def test_a_value_no_message_names_fails(self):
+        code, printed = strict(self.VALUES | {"encoding/Values/RidePart.h": "#pragma once\nstruct RidePart {};\n"})
+        self.assertEqual(code, 1)
+        self.assertIn("encoding/Values/RidePart.h", printed)
+
+    def test_encoding_including_sync_fails(self):
+        code, printed = strict(self.VALUES | {"encoding/Values/GameId.h": "#include <core/World.h>\nstruct GameId {};\n",
+                                              "sync/core/World.h": ""})
+        self.assertEqual(code, 1)
+        self.assertRegex(printed, r"1  encoding uses a layer above it")
+
+    def test_a_struct_after_the_payloads_block_fails(self):
+        late = MESSAGES + "struct Wedged { int x; };\nnamespace Payloads\n{\n} // namespace Payloads\n"
+        code, printed = strict(self.VALUES | {"encoding/Messages/ItemMessages.h": late})
+        self.assertEqual(code, 1)
+        self.assertIn("encoding/Messages/ItemMessages.h:16", printed)
 
 
 if __name__ == "__main__":

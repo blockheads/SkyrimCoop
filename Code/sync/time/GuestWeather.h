@@ -1,7 +1,7 @@
 #pragma once
 
 #include <core/Listen.h>
-#include <Structs/GameId.h>
+#include <Values/GameId.h>
 
 #include <optional>
 #include <NoCopyMove.h>

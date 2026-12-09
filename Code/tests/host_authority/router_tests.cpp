@@ -3,7 +3,7 @@
 #include <core/HostPlayers.h>
 #include <core/HostRouter.h>
 
-#include <Structs/MagicMessages.h>
+#include <Messages/MagicMessages.h>
 
 #include <catch2/catch.hpp>
 

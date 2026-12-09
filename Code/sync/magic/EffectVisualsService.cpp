@@ -8,8 +8,8 @@
 #include <magic/EffectVisualsChangeEvent.h>
 #include <characters/ReferenceLoadedEvent.h>
 #include <characters/Copy3DEvent.h>
-#include <Structs/CharacterMessages.h>
-#include <Structs/MagicMessages.h>
+#include <Messages/CharacterMessages.h>
+#include <Messages/MagicMessages.h>
 #include <core/SessionIds.h>
 #include <core/World.h>
 #include <core/FormIds.h>
@@ -136,7 +136,7 @@ void EffectVisualsService::SendOwned(uint32_t aFormId, uint32_t aSessionId) noex
     if (cSent != m_sent.end() && cSent->second == sent)
         return;
 
-    RequestActiveEffects request;
+    ActiveEffectsRequest request;
     request.SessionId = aSessionId;
     for (const uint32_t cId : sent.first)
         if (const auto cEffect = ToSession(cId))

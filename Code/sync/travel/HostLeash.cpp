@@ -1,6 +1,6 @@
 #include <travel/HostLeash.h>
 
-#include <Structs/TravelMessages.h>
+#include <Messages/TravelMessages.h>
 #include <travel/HostArrivals.h>
 #include <death/HostDeath.h>
 #include <core/HostNetwork.h>

@@ -1,11 +1,11 @@
 // HostLeash: a guest outdoors out of the host's grid hears a countdown, then goes to the host (party-travel.md).
 #include "session.h"
 
-#include <Structs/TravelMessages.h>
-#include <Structs/CharacterMessages.h>
-#include <Structs/DeathMessages.h>
-#include <Structs/MovementMessages.h>
-#include <Structs/ToolMessages.h>
+#include <Messages/TravelMessages.h>
+#include <Messages/CharacterMessages.h>
+#include <Messages/DeathMessages.h>
+#include <Messages/MovementMessages.h>
+#include <Messages/ToolMessages.h>
 
 namespace
 {

@@ -8,7 +8,7 @@
 #include <core/RemoteComponent.h>
 #include <movement/InterpolationSystem.h>
 #include <characters/CharacterService.h>
-#include <Structs/CharacterMessages.h>
+#include <Messages/CharacterMessages.h>
 
 #include <format>
 #include <map>

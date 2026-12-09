@@ -2,7 +2,7 @@
 // host drops them and its session goes on. Hand-written: a wire bug with no engine path.
 #include "Fixtures.h"
 
-#include <Structs/JoinMessages.h>
+#include <Messages/JoinMessages.h>
 #include <Wire/NotifyMessageFactory.h>
 #include <network/Client.h>
 #include <network/ENetInterface.h>

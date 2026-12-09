@@ -1,7 +1,7 @@
 #pragma once
 
 #include <network/ENetInterface.h>
-#include <Structs/JoinMessages.h>
+#include <Messages/JoinMessages.h>
 #include <NoCopyMove.h>
 #include <join/SaveTransfer.h>
 

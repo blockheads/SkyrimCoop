@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-#include <Structs/TimeModel.h>
+#include <Values/TimeModel.h>
 
 /// Sky::Get() and ModManager::Get() operations — weather and mod-list access. Every game's: what only the
 /// host reads is HostEngine's, what only a guest applies is GuestEngine's.

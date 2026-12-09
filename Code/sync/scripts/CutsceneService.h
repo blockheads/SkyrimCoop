@@ -2,8 +2,8 @@
 
 #include <core/Listen.h>
 #include <NoCopyMove.h>
-#include <Structs/ScriptMessages.h>
-#include <Structs/SessionMessages.h>
+#include <Messages/ScriptMessages.h>
+#include <Messages/SessionMessages.h>
 
 struct World;
 struct TransportService;

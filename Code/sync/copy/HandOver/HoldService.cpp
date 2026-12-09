@@ -9,7 +9,7 @@
 #include <core/DisconnectedEvent.h>
 #include <core/UpdateEvent.h>
 #include <animation/GraphStream.h>
-#include <Structs/CharacterMessages.h>
+#include <Messages/CharacterMessages.h>
 #include <characters/CharacterService.h>
 #include <core/TransportService.h>
 #include <core/SessionIds.h>
@@ -295,7 +295,7 @@ void HoldService::OnHold(const NotifyHold& acMessage) noexcept
     // A member passed on to another game's hold (a passenger driving on): a hold of ours that held it ends.
     std::erase_if(m_holds, [&](const HoldRecord& acpRecord) {
         const bool cPassed = acpRecord->HoldId && acpRecord->HoldId != acMessage.HoldId && std::ranges::any_of(acpRecord->Targets, [&](const Hold::Target& acTarget) {
-            return std::ranges::find(acMessage.Members, acTarget.SessionId, &Payloads::HoldMember::ActorId) != acMessage.Members.end();
+            return std::ranges::find(acMessage.Members, acTarget.SessionId, &HoldMember::ActorId) != acMessage.Members.end();
         });
         if (cPassed)
         {
@@ -306,7 +306,7 @@ void HoldService::OnHold(const NotifyHold& acMessage) noexcept
     });
 }
 
-void HoldService::TakeMember(const Payloads::HoldMember& acMember, const NotifyHold& acHold) noexcept
+void HoldService::TakeMember(const HoldMember& acMember, const NotifyHold& acHold) noexcept
 {
     Held& held = m_held[acMember.ActorId];
     held.HoldId = acHold.HoldId;

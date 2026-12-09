@@ -1,12 +1,12 @@
 #pragma once
 
 #include <core/Listen.h>
-#include <Structs/ScriptValue.h>
+#include <Values/ScriptValue.h>
 
 #include <functional>
 #include <memory>
 #include <NoCopyMove.h>
-#include <Structs/ScriptMessages.h>
+#include <Messages/ScriptMessages.h>
 
 struct World;
 struct ConnectedEvent;

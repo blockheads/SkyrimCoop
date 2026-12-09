@@ -1,7 +1,7 @@
 // A guest's story events (party-model.md rule 4): raised in the host's game for the guest's character.
 #include "session.h"
 
-#include <Structs/ScriptMessages.h>
+#include <Messages/ScriptMessages.h>
 
 namespace
 {

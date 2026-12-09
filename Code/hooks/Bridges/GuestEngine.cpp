@@ -541,7 +541,7 @@ bool GuestEngine::Create(const ObjectChange& acChange) noexcept
         return true;
     }
     ObjectChange::Placement placement;
-    if (!ObjectChange::UnpackPlacement(acChange.Data, placement))
+    if (!Wire::FromBytes(acChange.Data, placement))
         return false;
     // An item with its count and extra data (a drop), else its base alone.
     const TESObjectREFR* pMade = MakeLooseItem(acChange.Item, acChange.Stacks.empty() ? nullptr : &acChange.Stacks[0], placement);

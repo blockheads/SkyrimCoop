@@ -3,7 +3,7 @@
 
 #include <ports/IGuestEngine.h>
 #include <physics/BodyService.h>
-#include <Structs/WorldMessages.h>
+#include <Messages/WorldMessages.h>
 #include <core/UpdateEvent.h>
 #include <items/ContainerChangeEvent.h>
 #include <world/LockChangeEvent.h>
@@ -12,9 +12,9 @@
 #include <items/LooseItemEvents.h>
 #include <scripts/StoryEvents.h>
 #include <magic/SummonEvent.h>
-#include <Structs/MagicMessages.h>
-#include <Structs/ItemMessages.h>
-#include <Structs/ScriptMessages.h>
+#include <Messages/MagicMessages.h>
+#include <Messages/ItemMessages.h>
+#include <Messages/ScriptMessages.h>
 #include <scripts/PlayerNatives.h>
 #include <core/ScriptValues.h>
 #include <scripts/StoryEventRules.h>

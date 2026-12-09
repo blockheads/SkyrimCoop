@@ -4,10 +4,10 @@
 #include <NoCopyMove.h>
 #include <core/MainLoopTasks.h>
 #include <animation/ObjectAnimations.h>
-#include <Structs/ItemMessages.h>
-#include <Structs/ScriptMessages.h>
-#include <Structs/WorldMessages.h>
-#include <Structs/ScriptValue.h>
+#include <Messages/ItemMessages.h>
+#include <Messages/ScriptMessages.h>
+#include <Messages/WorldMessages.h>
+#include <Values/ScriptValue.h>
 
 #include <chrono>
 

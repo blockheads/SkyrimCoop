@@ -3,7 +3,7 @@
 
 #include <tools/IDevToolsBridge.h>
 #include <core/SessionNoticeEvent.h>
-#include <Structs/ToolMessages.h>
+#include <Messages/ToolMessages.h>
 #include <core/World.h>
 
 DevToolsService::DevToolsService(World& aWorld, entt::dispatcher& aDispatcher, TransportService& aTransport,

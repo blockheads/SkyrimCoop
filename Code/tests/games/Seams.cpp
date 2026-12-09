@@ -64,12 +64,11 @@
 #include <core/RunnerService.h>
 #include <join/JoinService.h>
 #include <join/SaveService.h>
-#include <followers/FollowerService.h>
 #include <game/SessionEnd.h>
 #include <core/SessionService.h>
 #include <join/SteamService.h>
-#include <Structs/GameVersions.h>
-#include <Structs/Mods.h>
+#include <Values/GameVersions.h>
+#include <Values/Mods.h>
 #include <core/World.h>
 
 // The engine a game here runs on: the fake behind every port, and the frame the fake drives.

@@ -10,37 +10,36 @@
 #include <unordered_set>
 #include <vector>
 #include <Wire/Message.h>
-#include <Structs/ActorStateMessages.h>
-#include <Structs/AnimationMessages.h>
-#include <Structs/CharacterMessages.h>
-#include <Structs/CombatMessages.h>
-#include <Structs/CrimeMessages.h>
-#include <Structs/DeathMessages.h>
-#include <Structs/DialogueMessages.h>
-#include <Structs/FollowerMessages.h>
-#include <Structs/ItemMessages.h>
-#include <Structs/JoinMessages.h>
-#include <Structs/MagicMessages.h>
-#include <Structs/MountMessages.h>
-#include <Structs/MovementMessages.h>
-#include <Structs/PhysicsMessages.h>
-#include <Structs/ScriptMessages.h>
-#include <Structs/SessionMessages.h>
-#include <Structs/TimeMessages.h>
-#include <Structs/ToolMessages.h>
-#include <Structs/TravelMessages.h>
-#include <Structs/WorldMessages.h>
-#include <Wire/MetaMessage.h>
+#include <Messages/ActorStateMessages.h>
+#include <Messages/AnimationMessages.h>
+#include <Messages/CharacterMessages.h>
+#include <Messages/CombatMessages.h>
+#include <Messages/CrimeMessages.h>
+#include <Messages/DeathMessages.h>
+#include <Messages/DialogueMessages.h>
+#include <Messages/ItemMessages.h>
+#include <Messages/JoinMessages.h>
+#include <Messages/MagicMessages.h>
+#include <Messages/MountMessages.h>
+#include <Messages/MovementMessages.h>
+#include <Messages/PhysicsMessages.h>
+#include <Messages/ScriptMessages.h>
+#include <Messages/SessionMessages.h>
+#include <Messages/TimeMessages.h>
+#include <Messages/ToolMessages.h>
+#include <Messages/TravelMessages.h>
+#include <Messages/WorldMessages.h>
+#include <type_traits>
 
 struct NotifyMessageFactory
 {
     std::unique_ptr<NotifyMessage> Extract(Wire::Buffer::Reader& aReader) const noexcept;
 
-    // acFunc with each notification's MetaMessage, in opcode order (Opcodes.h), until it returns true.
+    // acFunc with each notification's std::type_identity, in opcode order (Opcodes.h), until it returns true.
     template <class T> static void Visit(const T& acFunc)
     {
 #define COOP_VISIT(aName)                                                                                              \
-    if (const ::details::MetaMessage<aName> cMeta; acFunc(cMeta))                                                    \
+    if (const std::type_identity<aName> cMeta; acFunc(cMeta))                                                          \
         return;
         COOP_NOTIFICATIONS(COOP_VISIT)
 #undef COOP_VISIT

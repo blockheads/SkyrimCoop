@@ -42,17 +42,17 @@
 #include <characters/ReferenceLoadedEvent.h>
 #include <characters/NpcHeldEvent.h>
 
-#include <Structs/ActionEvent.h>
+#include <Values/ActionEvent.h>
 #include <core/GridCells.h>
-#include <Structs/CharacterMessages.h>
-#include <Structs/MovementMessages.h>
-#include <Structs/SessionMessages.h>
-#include <Structs/TravelMessages.h>
+#include <Messages/CharacterMessages.h>
+#include <Messages/MovementMessages.h>
+#include <Messages/SessionMessages.h>
+#include <Messages/TravelMessages.h>
 #include <EngineNames.h>
 #include <core/PlayerArrivedEvent.h>
 #include <travel/TravelService.h>
 #include <core/CopyRecords.h>
-#include <Structs/RidePart.h>
+#include <mounts/RidePart.h>
 #include <animation/ActorStateRules.h>
 #include <items/WornResetEvent.h>
 #include <physics/BodyService.h>
@@ -429,7 +429,7 @@ void CharacterService::ReleaseCharacter(const entt::entity aEntity, const uint32
     // We own it and stopped simulating it: the copies on other games must be removed too.
     if (const auto* pLocalComponent = m_world.try_get<LocalComponent>(aEntity))
     {
-        RequestRemoveCharacter message;
+        RemoveCharacterRequest message;
         message.SessionId = pLocalComponent->Id;
         message.Whereabouts = ReadWhereabouts(aFormId);
         m_transport.Send(message);

@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Structs/CombatMessages.h>
+#include <Messages/CombatMessages.h>
 
 struct Actor;
 struct TESObjectREFR;

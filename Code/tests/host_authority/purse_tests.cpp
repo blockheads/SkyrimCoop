@@ -4,8 +4,8 @@
 
 #include <items/HostPartyItems.h>
 
-#include <Structs/SessionMessages.h>
-#include <Structs/ItemMessages.h>
+#include <Messages/SessionMessages.h>
+#include <Messages/ItemMessages.h>
 
 namespace
 {
@@ -25,9 +25,9 @@ std::map<ConnectionId_t, uint32_t> Players(Session& aSession)
     return characters;
 }
 
-RequestInventoryChanges Gold(uint32_t aCharacter, int32_t aCount)
+InventoryChangesRequest Gold(uint32_t aCharacter, int32_t aCount)
 {
-    RequestInventoryChanges change;
+    InventoryChangesRequest change;
     change.SessionId = aCharacter;
     change.Item.BaseId = Payloads::PartyGold::kGold;
     change.Item.Count = aCount;

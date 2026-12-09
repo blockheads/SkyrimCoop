@@ -162,7 +162,7 @@ client again.
 Fix: presence reconciliation (`docs/design/host-authority-migration.md`, "Copies converge on their owner").
 A spawn for a copy we have refreshes it (`CharacterService::RefreshCopy`), and each copy whose owner is
 around us but which is elsewhere, without 3D or gone is moved there or spawned again
-(`CharacterService::RunPresence`, the host answering a non-owner's `RequestRespawn` with a fresh spawn).
+(`CharacterService::RunPresence`, the host answering a non-owner's `RespawnRequest` with a fresh spawn).
 
 Since 2026-10-14 players' copies are persistent and travel with the party, so this only applies to the host's
 actors (NPC copies); a copy is the actor at its form id only while flagged a copy

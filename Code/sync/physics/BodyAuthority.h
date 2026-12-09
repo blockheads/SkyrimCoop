@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Structs/BodyFrame.h>
+#include <Values/BodyFrame.h>
 
 #include <cstdint>
 #include <functional>
@@ -9,6 +9,12 @@
 #include <set>
 #include <utility>
 #include <vector>
+
+// Sequence numbers wrap at 16 bits: a is newer than b when it is less than half the range ahead.
+[[nodiscard]] constexpr bool SeqAfter(uint16_t aA, uint16_t aB) noexcept
+{
+    return aA != aB && static_cast<uint16_t>(aA - aB) < 0x8000;
+}
 
 // Who simulates each body, after Fiedler's "Networked Physics in Virtual Reality" (docs/design/physics-authority-plan.md):
 //

@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Structs/TravelMessages.h>
+#include <Messages/TravelMessages.h>
 
 // The player arrived somewhere new (a door, fast travel, a MoveTo, coc; TravelService): its copies of the
 // others went with the old cell.

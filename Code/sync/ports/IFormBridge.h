@@ -7,7 +7,7 @@
 #include <vector>
 
 #include <core/ActorProof.h>
-#include <Structs/Inventory.h>
+#include <Values/Inventory.h>
 
 /// TESForm lookups and typed Cast<> operations.
 /// No SKSE types in any signature — all IDs use uint32_t.

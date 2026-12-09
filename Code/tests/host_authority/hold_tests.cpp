@@ -142,7 +142,7 @@ TEST_CASE("Holds: a removal taking a hold's last outstanding member still ends t
     session.Receive(kPeer, KillMoveHold(cPeerPlayer, cWolf));
     session.Receive(kPeer, Back(cPeerPlayer, 1));
     session.Outbox.clear();
-    RequestRemoveCharacter removal;
+    RemoveCharacterRequest removal;
     removal.SessionId = cWolf;
     session.Receive(kPeer, removal);
     const auto cBack = session.SentTo<NotifyActorGiveBack>(kHost);
@@ -177,7 +177,7 @@ TEST_CASE("Holds: a player joining while a guest rides a horse gets the rider's 
     const uint32_t cHorse = session.Character(kHost);
     const uint32_t cPeerPlayer = session.Character(kPeer);
     session.Receive(kPeer, RideHold(cPeerPlayer, cHorse));
-    RequestActiveEffects effects;
+    ActiveEffectsRequest effects;
     effects.SessionId = cHorse;
     effects.EffectIds = {GameId(0, 0x12F03)};
     effects.Held = {{GameId(0, 0xA0370), GameId(0, 0x9F28F)}};

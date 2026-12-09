@@ -6,8 +6,8 @@
 #include <characters/HostCharacters.h>
 #include <core/HostPlayers.h>
 
-#include <Structs/SessionMessages.h>
-#include <Structs/DialogueMessages.h>
+#include <Messages/SessionMessages.h>
+#include <Messages/DialogueMessages.h>
 #include <dialogue/PartyOptionText.h>
 
 #include <algorithm>

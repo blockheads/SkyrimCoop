@@ -3,7 +3,7 @@
 #include <core/CreatedIds.h>
 #include <combat/TrapEvents.h>
 #include <core/FormIds.h>
-#include <Structs/CombatMessages.h>
+#include <Messages/CombatMessages.h>
 #include <core/TransportService.h>
 #include <core/SessionIds.h>
 #include <core/World.h>

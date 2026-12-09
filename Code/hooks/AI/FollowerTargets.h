@@ -6,7 +6,6 @@
 namespace FollowerTargets
 {
 // Active only for the host's engine. Native hooks collect commands and resolve the vanilla follow target.
-[[nodiscard]] bool OpenInventory(uint32_t aReference) noexcept;
 void Start() noexcept;
 void Stop() noexcept;
 [[nodiscard]] std::vector<Followers::Order> TakeOrders() noexcept;

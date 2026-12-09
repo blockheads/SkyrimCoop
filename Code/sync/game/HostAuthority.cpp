@@ -5,7 +5,7 @@
 #include <core/HostNetwork.h>
 
 #include <core/Profile.h>
-#include <Structs/RagdollPart.h>
+#include <physics/RagdollPart.h>
 
 #include <algorithm>
 
@@ -36,7 +36,7 @@ HostAuthority::HostAuthority(HostNetwork& aNetwork, HostGame aGame) noexcept
     , m_story(m_router, m_players, m_characters, m_game)
     , m_death(m_router, aNetwork, m_players, m_characters)
     , m_leash(aNetwork, m_players, m_characters.Arrivals(), m_death)
-    , m_followers(m_router, aNetwork, m_players, m_characters, m_death, m_game)
+    , m_followers(m_players, m_characters, m_death, m_game)
     , m_devTools(m_router, aNetwork, m_players, m_characters, m_game, m_leash)
     , m_objects(m_router, m_players, m_characters, m_game)
     , m_combat(m_router, m_players, m_characters, m_game)
@@ -54,7 +54,7 @@ HostAuthority::HostAuthority(HostNetwork& aNetwork, HostGame aGame) noexcept
         .RecordOf = [this](uint32_t aId) { return RecordOf(aId); },
     });
     m_records.OnKept = [this](uint32_t aId, const RecordPart& acPart) {
-        ActorAiState state;
+        AiStatePart state;
         if (acPart.Kind == RecordKind::kAiState && Wire::FromBytes(acPart.Bytes, state))
             m_death.OnAiState(aId, state);
         // A player's character's name is that player's in the party's lists.
@@ -146,7 +146,7 @@ void HostAuthority::DifficultyChanged(uint32_t aDifficulty) const noexcept
 void HostAuthority::ActorAnnounced(uint32_t aId, const RecordParts& acRecord) noexcept
 {
     m_records.Announced(aId, acRecord);
-    ActorAiState state;
+    AiStatePart state;
     if (const RecordPart* cpAi = FindPart(acRecord, RecordKind::kAiState); cpAi && Wire::FromBytes(cpAi->Bytes, state))
         m_death.InitialAi(aId, state);
 }

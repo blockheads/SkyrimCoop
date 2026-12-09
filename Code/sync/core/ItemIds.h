@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Structs/Recipe.h>
+#include <Values/Recipe.h>
 
 #include <cstdint>
 #include <optional>

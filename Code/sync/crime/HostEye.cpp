@@ -4,7 +4,7 @@
 #include <crime/HostCrimeGame.h>
 #include <core/HostPlayers.h>
 
-#include <Structs/CrimeMessages.h>
+#include <Messages/CrimeMessages.h>
 
 HostEye::HostEye(const HostPlayers& acPlayers, const HostCharacters& acCharacters, const HostCrimeGame& acGame) noexcept
     : m_players(acPlayers)

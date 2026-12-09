@@ -8,8 +8,8 @@
 #include <core/World.h>
 #include <core/SessionNoticeEvent.h>
 
-#include <Structs/SessionMessages.h>
-#include <Structs/DeathMessages.h>
+#include <Messages/SessionMessages.h>
+#include <Messages/DeathMessages.h>
 #include <core/Profile.h>
 
 SessionService::SessionService(World& aWorld, entt::dispatcher& aDispatcher) noexcept

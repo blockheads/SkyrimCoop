@@ -2,7 +2,7 @@
 
 #include <core/Listen.h>
 #include <NoCopyMove.h>
-#include <Structs/ToolMessages.h>
+#include <Messages/ToolMessages.h>
 
 #include <string>
 

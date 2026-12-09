@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Structs/ItemsPart.h>
+#include <core/ItemsPart.h>
 
 #include <optional>
 

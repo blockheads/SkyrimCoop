@@ -1,6 +1,6 @@
 #include <core/ItemsParts.h>
 #include <core/CopyRecords.h>
-#include <Structs/ItemsPart.h>
+#include <core/ItemsPart.h>
 #include <catch2/catch.hpp>
 
 // Items as a record part (docs/design/one-simulator.md, piece 3): a change carries only the stacks that changed, at

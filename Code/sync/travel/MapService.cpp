@@ -4,7 +4,7 @@
 
 #include <travel/SetWaypointEvent.h>
 #include <travel/RemoveWaypointEvent.h>
-#include <Structs/TravelMessages.h>
+#include <Messages/TravelMessages.h>
 
 #include <ports/IPlayerBridge.h>
 #include <core/FormIds.h>
@@ -25,7 +25,7 @@ void MapService::OnSetWaypoint(const SetWaypointEvent& acMessage) noexcept
     if (!m_transport.IsConnected())
         return;
 
-    RequestSetWaypoint request{};
+    SetWaypointRequest request{};
     request.Position = acMessage.Position;
 
     request.WorldSpaceFormID = ToSession(acMessage.WorldSpaceFormID).value_or(GameId{});
@@ -38,7 +38,7 @@ void MapService::OnRemoveWaypoint(const RemoveWaypointEvent& /*acMessage*/) noex
     if (!m_transport.IsConnected())
         return;
 
-    const RequestRemoveWaypoint request{};
+    const RemoveWaypointRequest request{};
     m_transport.Send(request);
 }
 

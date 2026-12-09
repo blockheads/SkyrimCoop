@@ -1,8 +1,8 @@
 #pragma once
 
-#include <Structs/CharacterMessages.h>
-#include <Structs/GameId.h>
-#include <Structs/PlayerRecord.h>
+#include <Messages/CharacterMessages.h>
+#include <Values/GameId.h>
+#include <Values/PlayerRecord.h>
 
 #include <cstdint>
 #include <array>

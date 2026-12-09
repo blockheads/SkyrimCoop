@@ -252,14 +252,6 @@ void FakeEngine::AliasNames(uint32_t aFormId, const std::string& acName)
     World::Get().GetRunner().Trigger(ActorRenamedEvent{aFormId, GetActorDisplayName(aFormId)});
 }
 
-bool FakeEngine::OpenFollowerInventory(uint32_t aNpcFormId) noexcept
-{
-    if (FollowerTradeNpc || !Actors.contains(aNpcFormId))
-        return false;
-    FollowerTradeNpc = aNpcFormId;
-    World::Get().GetRunner().Trigger(MenuEvent{"ContainerMenu", true});
-    return true;
-}
 
 void FakeEngine::EndScene(uint32_t aActor)
 {

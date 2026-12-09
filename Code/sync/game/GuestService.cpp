@@ -5,9 +5,9 @@
 #include <core/ConnectedEvent.h>
 #include <core/DisconnectedEvent.h>
 #include <core/UpdateEvent.h>
-#include <Structs/ScriptMessages.h>
-#include <Structs/TimeMessages.h>
-#include <Structs/TravelMessages.h>
+#include <Messages/ScriptMessages.h>
+#include <Messages/TimeMessages.h>
+#include <Messages/TravelMessages.h>
 #include <scripts/PlayerNatives.h>
 #include <ports/IActorBridge.h>
 #include <time/GuestClock.h>

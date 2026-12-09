@@ -2,7 +2,7 @@
 // to grant (docs/design/dropped-items.md).
 #include "session.h"
 
-#include <Structs/ItemMessages.h>
+#include <Messages/ItemMessages.h>
 
 namespace
 {

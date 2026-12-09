@@ -5,9 +5,9 @@
 #include <cstdint>
 #include <string>
 #include <vector>
-#include <Structs/Tints.h>
-#include <Structs/Inventory.h>
-#include <Structs/ActionEvent.h>
+#include <Values/Tints.h>
+#include <Values/Inventory.h>
+#include <Values/ActionEvent.h>
 #include <glm/vec3.hpp>
 #include <core/ActorProof.h>
 
@@ -21,9 +21,6 @@ public:
     virtual ~IPlayerBridge() = default;
     IPlayerBridge() = default;
     NO_COPY_MOVE(IPlayerBridge);
-
-    // Opens the authorized follower trade menu on this player's game.
-    virtual bool OpenFollowerInventory(uint32_t aNpcFormId) noexcept = 0;
 
     // --- Identity ---
     [[nodiscard]] virtual uint32_t GetPlayerFormId() const noexcept = 0;

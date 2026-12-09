@@ -7,6 +7,7 @@
 #include <join/SaveService.h>
 #include <core/SessionIds.h>
 #include <death/DeathService.h>
+#include <dialogue/DialogueService.h>
 
 namespace
 {
@@ -40,14 +41,24 @@ SCENARIO("A follower already in the host's loaded world survives hosting", "[fol
     CHECK(engine.Actors.contains(cFollower));
 }
 
+// The follower's trade line, as vanilla's: its fragment opens the speaker's inventory (Actor.OpenInventory 54728) for
+// the player who picked it, on that player's game (forced: a copy is no teammate), over its conversation.
 SCENARIO("Three players share a follower while its pathing anchor and trade inventory belong to their pickers",
          "[followers][items]")
 {
+    const IDialogueBridge::Option cTrade{.Topic = 0x1101, .Info = 0x2101, .Text = "Let's trade."};
+    const IDialogueBridge::Option cGoodbye{.Topic = 0x1102, .Info = 0x2102, .Text = "Goodbye."};
     Party party(2, SmokeWorld);
     party.Agree("all three players are present");
     auto& host = Party::Engine(party.Host());
     auto& first = Party::Engine(party.Guest());
     auto& second = Party::Engine(party.Guest(1));
+    for (World* pGame : {&party.Host(), &party.Guest(), &party.Guest(1)})
+    {
+        auto& talk = pGame->ctx().at<FakeDialogue&>();
+        talk.Greeting = {cTrade, cGoodbye};
+        talk.After = {{cTrade.Topic, {cGoodbye}}, {cGoodbye.Topic, {}}};
+    }
     const uint32_t cFirst = Character(party, party.Guest());
     const uint32_t cSecond = Character(party, party.Guest(1));
     uint32_t npc{};
@@ -64,15 +75,32 @@ SCENARIO("Three players share a follower while its pathing anchor and trade inve
         },
         "the first guest recruits and both guests see the host's follower");
     const uint32_t cCopy = second.CopiesOf(kLydia)[0];
+    auto& hostTalk = party.Host().ctx().at<FakeDialogue&>();
+    hostTalk.OnSaid = [&](const IDialogueBridge::Option& acSaid) {
+        if (acSaid.Topic == cTrade.Topic)
+            host.RunScript({.Class = "Actor", .Function = "OpenInventory", .Self = LocalForm{npc}}, hostTalk.LastLineFor);
+    };
     auto& dialogue = party.Guest(1).ctx().at<FakeDialogue&>();
+    auto& service = party.Guest(1).ctx().at<DialogueService>();
     party.As(party.Guest(1), [&] { dialogue.PlayerTalksTo(cCopy); });
-    party.Until([&] { return dialogue.MenuOpen; }, "the inventory picker starts in follower dialogue");
-    party.As(party.Host(), [&] { host.FollowerOrders.push_back({npc, cSecond, Followers::Command::Trade}); });
-    party.Until([&] { return second.FollowerTradeNpc == cCopy; }, "only the trade picker opens the follower inventory");
-    CHECK_FALSE(dialogue.MenuOpen);
-    CHECK(first.FollowerTradeNpc == 0);
-    CHECK(host.FollowerTradeNpc == 0);
+    party.Until([&] { return dialogue.MenuOpen && dialogue.Options.size() == 2 && service.Joined(); },
+                "the inventory picker starts in follower dialogue");
+
+    party.As(party.Guest(1), [&] { dialogue.PlayerPicks(0); });
+    party.Until([&] { return second.InventoryOpen == cCopy && !dialogue.MenuOpen; },
+                "the trade line opens the follower's inventory on its picker's game, over the conversation");
+    CHECK(service.Joined()); // the conversation stays, its menu hidden
+    CHECK(first.InventoryOpen == 0);
+    CHECK(host.InventoryOpen == 0);
     CHECK(host.FollowerTargets[0].Character == cFirst);
+
+    // The first guest's trade line meanwhile, as the host's game runs it for that guest: no lock, both trade.
+    party.As(party.Host(), [&] {
+        host.RunScript({.Class = "Actor", .Function = "OpenInventory", .Self = LocalForm{npc}}, Utils::GetFormIdBySessionId(cFirst));
+    });
+    party.Until([&] { return first.InventoryOpen == first.CopiesOf(kLydia)[0]; }, "a second player opens the same follower's inventory");
+    CHECK(second.InventoryOpen == cCopy);
+
     // The trade menu's take: a guest's container transfer goes to the host (TESObjectREFR's hook, ContainerTransfers).
     party.As(party.Guest(1), [&] {
         Inventory::Entry pick;
@@ -84,13 +112,14 @@ SCENARIO("Three players share a follower while its pathing anchor and trade inve
     CHECK(second.CountOf(FakeEngine::kPlayer, kPick) == 1);
     CHECK(first.CountOf(FakeEngine::kPlayer, kPick) == 0);
     CHECK(host.CountOf(FakeEngine::kPlayer, kPick) == 0);
+
     party.As(party.Guest(1), [&] {
-        second.FollowerTradeNpc = 0;
+        second.InventoryOpen = 0;
         party.Guest(1).GetRunner().Trigger(MenuEvent{"ContainerMenu", false});
     });
+    party.Until([&] { return dialogue.MenuOpen && service.Joined(); }, "closing the inventory returns to the conversation");
     party.As(party.Host(), [&] { host.FollowerOrders.push_back({npc, cSecond, Followers::Command::Follow}); });
-    party.Until([&] { return host.FollowerTargets[0].Character == cSecond; },
-                "a new Follow command switches the physical anchor");
+    party.Until([&] { return host.FollowerTargets[0].Character == cSecond; }, "a new Follow command switches the physical anchor");
     party.Agree("the party agrees on the follower and personal inventory after trading");
 }
 

@@ -1,10 +1,10 @@
 // A player joining gets what is held now, from one list of stores (docs/design/one-simulator.md, piece 9).
 #include "session.h"
 
-#include <Structs/CrimeMessages.h>
-#include <Structs/TimeMessages.h>
-#include <Structs/DialogueMessages.h>
-#include <Structs/WorldMessages.h>
+#include <Messages/CrimeMessages.h>
+#include <Messages/TimeMessages.h>
+#include <Messages/DialogueMessages.h>
+#include <Messages/WorldMessages.h>
 
 namespace
 {
@@ -29,9 +29,9 @@ RoutedCallRequest ControlsCall(CallControls aControls)
     return call;
 }
 
-RequestSetWaypoint Waypoint()
+SetWaypointRequest Waypoint()
 {
-    RequestSetWaypoint set;
+    SetWaypointRequest set;
     set.Position.x = 1000.f;
     set.Position.y = 2000.f;
     set.Position.z = 30.f;
@@ -154,7 +154,7 @@ TEST_CASE("A joiner gets the party's map marker, none once removed", "[HostAutho
     CHECK(cMarker[0]->Position == Waypoint().Position);
     CHECK(cMarker[0]->WorldSpaceFormID == GameId(0, 0x3C));
 
-    session.Receive(kOtherPeer, RequestRemoveWaypoint{});
+    session.Receive(kOtherPeer, RemoveWaypointRequest{});
     session.Outbox.clear();
     Arrive(session, kPeer);
     CHECK(session.SentTo<NotifySetWaypoint>(kPeer).empty());

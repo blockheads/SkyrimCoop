@@ -2,7 +2,7 @@
 
 #include <core/Listen.h>
 #include <NoCopyMove.h>
-#include <Structs/AnimationMessages.h>
+#include <Messages/AnimationMessages.h>
 
 class IActorBridge;
 

@@ -1,7 +1,7 @@
 #pragma once
 
 #include <core/Listen.h>
-#include <Structs/CharacterMessages.h>
+#include <Messages/CharacterMessages.h>
 #include <core/CopyRecords.h>
 
 #include <NoCopyMove.h>

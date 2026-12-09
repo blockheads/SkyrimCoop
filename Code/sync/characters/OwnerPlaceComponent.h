@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Structs/GameId.h>
+#include <Values/GameId.h>
 
 // Where a copy's owner last said it is (its movement and spawns), for the presence check
 // (CharacterService::RunPresence); LastMove spaces out the moves it makes.

@@ -2,7 +2,7 @@
 
 #include <Wire/RequestMessageFactory.h>
 #include <Wire/Message.h>
-#include <Structs/ItemMessages.h>
+#include <Messages/ItemMessages.h>
 #include <core/RecipeBook.h>
 #include <core/MessageTrail.h>
 #include <network/Packet.h>

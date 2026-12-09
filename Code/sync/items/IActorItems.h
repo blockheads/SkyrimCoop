@@ -2,7 +2,7 @@
 
 #include <NoCopyMove.h>
 
-#include <Structs/WeaponState.h>
+#include <animation/WeaponState.h>
 #include <core/ActorProof.h>
 #include <cstdint>
 

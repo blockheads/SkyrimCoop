@@ -19,7 +19,7 @@
 #include <items/ContainerTransfers.h>
 #include <items/ItemChanges.h>
 #include <items/ScriptEquips.h>
-#include <Structs/ItemsPart.h>
+#include <core/ItemsPart.h>
 #include <core/DifficultyChangeEvent.h>
 #include <world/ActivateEvent.h>
 #include <combat/AddTargetEvent.h>
@@ -765,7 +765,7 @@ void FakeEngine::RecordCreated(uint32_t aObject)
         return;
     }
     ObjectChange create{.Type = ObjectChange::Kind::kCreate, .Object = CreatedId(aObject), .Item = it->second.Item.BaseId};
-    create.Data = ObjectChange::PackPlacement({.Cell = SessionIdOf(it->second.Cell)});
+    create.Data = Wire::ToBytes(ObjectChange::Placement{.Cell = SessionIdOf(it->second.Cell)});
     create.Stacks = {it->second.Item};
     Recorded.push_back(std::move(create));
 }

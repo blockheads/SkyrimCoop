@@ -5,7 +5,7 @@
 #include <core/UpdateEvent.h>
 #include <animation/GraphStream.h>
 #include <animation/ReplayState.h>
-#include <Structs/CharacterMessages.h>
+#include <Messages/CharacterMessages.h>
 #include <characters/CharacterService.h>
 #include <core/World.h>
 

@@ -1,9 +1,9 @@
 #pragma once
 
 #include <join/SaveTransfer.h>
-#include <Structs/CharacterSummary.h>
-#include <Structs/GameVersions.h>
-#include <Structs/Mods.h>
+#include <Values/CharacterSummary.h>
+#include <Values/GameVersions.h>
+#include <Values/Mods.h>
 
 #include <cstdint>
 #include <functional>

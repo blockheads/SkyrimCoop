@@ -4,7 +4,7 @@
 #include <core/LocalComponent.h>
 #include <core/RemoteComponent.h>
 #include <characters/CharacterService.h>
-#include <Structs/CharacterMessages.h>
+#include <Messages/CharacterMessages.h>
 
 namespace
 {

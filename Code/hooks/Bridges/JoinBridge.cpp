@@ -28,7 +28,7 @@
 #include <Utils.h>
 #include <core/MainLoopTasks.h>
 #include <scripts/SystemQuests.h>
-#include <Structs/SystemQuestState.h>
+#include <core/SystemQuestState.h>
 #include <DragonSouls.h>
 #include <DefaultObjectManager.h>
 #include <EquipManager.h>

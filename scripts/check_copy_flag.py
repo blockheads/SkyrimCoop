@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Two ratchets on copies (docs/design/ownership.md): each count may only go down; lower its limit when it does.
 
-1. The reads of an actor's copy flag in Code/hooks (phase 5), outside the registration: a hook is split by its actor's
-   side (Hooks/Sides.h); the registration reads the flag once (SideOf, Hooks/Sides.cpp, not counted).
+1. The reads of an actor's copy flag in Code/hooks outside the copy place: a hook is split by its actor's side
+   (Hooks/Sides.h); the registration reads the flag once (SideOf, Hooks/Sides.cpp) and Code/hooks/Copy acts for a
+   copy, neither counted.
 2. Rule 1 of the two copy folders: features never mention copies. Every mention that asks or names an actor's side
    (the flag, CopyActor/CopyRef/OwnedActor/OwnedRef, RemoteComponent/LocalComponent, the Copy()/Own() proofs) outside
    the places that are about copies: Code/sync/copy, Code/sync/core (the pipe and the proofs), Code/hooks/Copy and
@@ -14,8 +15,8 @@ import re
 import sys
 from pathlib import Path
 
-LIMIT = 60
-SIDE_LIMIT = 644  # 690 on feature/ownership be30cd257; the perks, factions and name rows took 13; the hand-over and kill moves to sync/copy 25
+LIMIT = 50  # 57 on feature/ownership 982a61cad; the reference hooks split (OnNotCopy) took 7
+SIDE_LIMIT = 637  # 690 on feature/ownership be30cd257; the perks, factions and name rows took 13; the hand-over and kill moves to sync/copy 25; the reference hooks split 7
 ROOT = Path(__file__).resolve().parent.parent
 CODE = ROOT / "Code"
 READ = re.compile(r"(?:->|\.)\s*(?:IsCopy|IsLocal|IsLocalPlayer|IsOtherPlayer)\(\)")
@@ -37,7 +38,7 @@ def sources(folder):
 
 def reads(root=ROOT):
     hooks = root / "Code" / "hooks"
-    paths = [path for path in sources(hooks) if path != hooks / "Hooks" / "Sides.cpp"]
+    paths = [path for path in sources(hooks) if path != hooks / "Hooks" / "Sides.cpp" and hooks / "Copy" not in path.parents]
     for path, number, line in lines(paths):
         for _ in READ.finditer(line):
             yield f"{path.relative_to(root)}:{number}: {line.strip()}"
@@ -71,7 +72,7 @@ def main():
     flag, side = list(reads()), list(mentions())
     if "--list" in sys.argv:
         print("\n".join(flag + side))
-    return ratchet("copy flag reads in Code/hooks", flag, LIMIT,
+    return ratchet("copy flag reads in Code/hooks outside Copy/", flag, LIMIT,
                    "a new read of the copy flag: split the hook by its side instead (Hooks/Sides.h)") | \
         ratchet("side mentions in features", side, SIDE_LIMIT,
                 "a feature names a copy: what a copy does goes to Code/hooks/Copy, what decides it to Code/sync/copy")

@@ -4,8 +4,8 @@
 #include <scripts/SystemQuests.h>
 #include <join/SaveService.h>
 #include <Wire/Buffer.h>
-#include <Structs/ScriptMessages.h>
-#include <Structs/WorldMessages.h>
+#include <Messages/ScriptMessages.h>
+#include <Messages/WorldMessages.h>
 #include <core/World.h>
 #include <followers/Records.h>
 

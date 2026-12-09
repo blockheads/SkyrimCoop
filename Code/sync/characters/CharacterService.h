@@ -1,18 +1,18 @@
 #pragma once
 #include <core/Listen.h>
 #include <glm/vec3.hpp>
-#include "Structs/Inventory.h"
-#include "Structs/ActorData.h"
-#include <Structs/CharacterMessages.h>
-#include <Structs/ActorWhereabouts.h>
+#include "Values/Inventory.h"
+#include "Values/ActorData.h"
+#include <Messages/CharacterMessages.h>
+#include <Values/ActorWhereabouts.h>
 #include <NoCopyMove.h>
 #include <core/MainLoopTasks.h>
 #include <core/ActorProof.h>
 #include <atomic>
 #include <memory>
-#include <Structs/ItemMessages.h>
-#include <Structs/MovementMessages.h>
-#include <Structs/SessionMessages.h>
+#include <Messages/ItemMessages.h>
+#include <Messages/MovementMessages.h>
+#include <Messages/SessionMessages.h>
 
 struct ActorAddedEvent;
 struct ActorRemovedEvent;

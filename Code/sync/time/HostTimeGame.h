@@ -1,7 +1,7 @@
 #pragma once
 
-#include <Structs/GameId.h>
-#include <Structs/TimeModel.h>
+#include <Values/GameId.h>
+#include <Values/TimeModel.h>
 
 #include <cstdint>
 #include <functional>

@@ -25,15 +25,18 @@
 //     struct Equip : Hooks::OnCopy<38929>   { static void* Hook(EquipManager*, CopyRef, TESForm*, EquipData*); };
 //     struct Equip : Hooks::OnOwned<38929>  { static void* Hook(EquipManager*, OwnedRef, TESForm*, EquipData*); };
 //     Hooks::Install<Equip>();   // in each file's Hooks::Initializer
-// Also: CopyCause<Id> (a copy as the call's second actor, on this game's actor; true refuses), Before<Id> (the plain
-// arguments, before either side; true refuses) and Detour<Id> (a hook not split by side, the engine's own signature).
+// The actor is the first Actor* argument, else the first TESObjectREFR* (any reference: a non-actor has no side).
+// Also: CopyCause<Id> (a copy as the call's second actor, on this game's actor; true refuses), OnNotCopy<Id> (every call
+// but a copy's, the plain arguments), Before<Id> (the plain arguments, before either side; true refuses) and Detour<Id>
+// (a hook not split by side, the engine's own signature).
 namespace Hooks
 {
 namespace SidesDetail
 {
 inline constexpr std::size_t kNone = static_cast<std::size_t>(-1);
 
-// The position of the aNth Actor* (or const Actor*) among a signature's arguments.
+// The position of the aNth Actor* (or const Actor*) among a signature's arguments; the subject: the first Actor*, else
+// the first TESObjectREFR*.
 template <class Sig> struct Parts;
 template <class R, class... A> struct Parts<R(A...)>
 {
@@ -45,7 +48,26 @@ template <class R, class... A> struct Parts<R(A...)>
                 return i;
         return kNone;
     }
+
+    static constexpr std::size_t Subject() noexcept
+    {
+        constexpr std::array<bool, sizeof...(A)> cIsReference{(std::is_same_v<A, ::TESObjectREFR*> || std::is_same_v<A, const ::TESObjectREFR*>)...};
+        for (std::size_t i = 0; Actor(0) == kNone && i < cIsReference.size(); ++i)
+            if (cIsReference[i])
+                return i;
+        return Actor(0);
+    }
 };
+
+inline std::optional<ActorSide> SideOfArgument(const ::Actor* apActor) noexcept
+{
+    return SideOf(const_cast<::Actor*>(apActor));
+}
+
+inline std::optional<ActorSide> SideOfArgument(const ::TESObjectREFR* apReference) noexcept
+{
+    return SideOfReference(const_cast<::TESObjectREFR*>(apReference));
+}
 
 // R(A...) with the argument at I made TI and the one at J made TJ.
 template <class R, class Args, class Seq, std::size_t I, class TI, std::size_t J, class TJ> struct Replaced;
@@ -103,6 +125,12 @@ template <uint32_t Id> struct OnOwned : HookBase<Id>
 {
 };
 
+// Every call that is not a copy's (an actor this game simulates, a reference that is not an actor, none): the plain
+// arguments (a feature's file).
+template <uint32_t Id> struct OnNotCopy : HookBase<Id>
+{
+};
+
 // A copy as the cause of a call on this game's actor (Code/engine/Copy/ only): true refuses it.
 template <uint32_t Id> struct CopyCause : HookBase<Id>
 {
@@ -123,7 +151,7 @@ namespace SidesDetail
 // One detour per ID: Before, then the actor's side read once (SideOf), then its Hook, or Skyrim's own.
 template <uint32_t Id, class R, class... A> class Split<Id, R(A...)>
 {
-    static constexpr std::size_t kActor = Parts<R(A...)>::Actor(0);
+    static constexpr std::size_t kActor = Parts<R(A...)>::Subject();
     static constexpr std::size_t kCause = Parts<R(A...)>::Actor(1);
     template <class Ret, std::size_t I, class TI, std::size_t J = kNone, class TJ = void>
     using With = Replaced<Ret, std::tuple<A...>, std::index_sequence_for<A...>, I, TI, J, TJ>::Type;
@@ -137,6 +165,7 @@ template <uint32_t Id, class R, class... A> class Split<Id, R(A...)>
     static inline Copy* s_copy = nullptr;
     static inline Owned* s_owned = nullptr;
     static inline Cause* s_cause = nullptr;
+    static inline R (*s_notCopy)(A...) = nullptr;
     static inline std::array<Guard*, 2> s_before{};
     static inline R (*s_installed)(A...) = nullptr;
     static inline thread_local void* s_caller = nullptr;
@@ -148,11 +177,13 @@ template <uint32_t Id, class R, class... A> class Split<Id, R(A...)>
             if (pBefore && pBefore(aArgs...))
                 return R();
         auto args = std::tie(aArgs...);
-        const auto cSide = SideOf(const_cast<::Actor*>(std::get<kActor>(args)));
+        const auto cSide = SideOfArgument(std::get<kActor>(args));
+        if (const auto* pCopy = cSide ? std::get_if<CopyRef>(&*cSide) : nullptr)
+            return s_copy ? CallWith<kActor, kNone>(s_copy, *pCopy, 0, aArgs...) : s_real(aArgs...);
+        if (s_notCopy)
+            return s_notCopy(aArgs...);
         if (!cSide)
             return s_real(aArgs...);
-        if (const auto* pCopy = std::get_if<CopyRef>(&*cSide))
-            return s_copy ? CallWith<kActor, kNone>(s_copy, *pCopy, 0, aArgs...) : s_real(aArgs...);
         const OwnedRef cOwned = std::get<OwnedRef>(*cSide);
         if constexpr (kCause != kNone)
             if (s_cause)
@@ -225,6 +256,14 @@ template <class T> struct Installer
             static_assert(std::is_convertible_v<decltype(cHook), typename S::Owned*>, "Hook: the ID's signature with an OwnedRef for its actor");
             if (S::Put(&S::Run, S::Name()))
                 S::s_owned = cHook;
+        }
+        else if constexpr (std::is_base_of_v<OnNotCopy<T::kId>, T>)
+        {
+            static_assert(std::is_convertible_v<decltype(cHook), Engine::SignatureOf<T::kId>*>, "Hook: the ID's signature (Code/engine/Functions/)");
+            if (S::s_owned || S::s_cause)
+                spdlog::error("{}: OnNotCopy beside OnOwned or CopyCause", S::Name());
+            else if (S::Put(&S::Run, S::Name()))
+                S::s_notCopy = cHook;
         }
         else if constexpr (std::is_base_of_v<CopyCause<T::kId>, T>)
         {

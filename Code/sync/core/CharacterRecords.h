@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Structs/PlayerRecord.h>
+#include <Values/PlayerRecord.h>
 #include <GameClock.h>
 
 #include <chrono>

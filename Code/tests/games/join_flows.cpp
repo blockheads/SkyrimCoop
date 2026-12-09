@@ -10,7 +10,7 @@
 #include <core/UpdateEvent.h>
 #include <join/NewGameEvent.h>
 #include <join/GameLoadedEvent.h>
-#include <Structs/JoinMessages.h>
+#include <Messages/JoinMessages.h>
 #include <core/SessionNoticeEvent.h>
 #include <join/JoinService.h>
 #include <join/SaveService.h>

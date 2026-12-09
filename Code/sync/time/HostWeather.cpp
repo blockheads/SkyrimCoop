@@ -4,7 +4,7 @@
 #include <core/HostNetwork.h>
 #include <core/HostPlayers.h>
 
-#include <Structs/TimeMessages.h>
+#include <Messages/TimeMessages.h>
 
 HostWeather::HostWeather(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& acPlayers, const HostTimeGame& acGame) noexcept
     : m_network(aNetwork)

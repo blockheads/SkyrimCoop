@@ -1,0 +1,18 @@
+#pragma once
+
+#include <Wire/Archive.h>
+
+#include <Values/GameId.h>
+#include <Wire/Buffer.h>
+
+struct Faction
+{
+    Faction() = default;
+
+    bool operator==(const Faction&) const noexcept = default;
+    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Id, Wire::Bits<8>(Rank)); }
+
+
+    GameId Id;
+    int8_t Rank{};
+};

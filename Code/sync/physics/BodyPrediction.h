@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Structs/BodyFrame.h>
+#include <Values/BodyFrame.h>
 
 // What every game guesses a body does after a frame (docs/design/physics-sync.md, "Sent when the guess goes
 // wrong"): the host sends a body again only where the guests' guess would be wrong. No engine: UnitTests.

@@ -1,7 +1,7 @@
 #pragma once
 
 #include <core/Listen.h>
-#include <Structs/ToolMessages.h>
+#include <Messages/ToolMessages.h>
 #include <NoCopyMove.h>
 #include <tools/DevCommands.h>
 

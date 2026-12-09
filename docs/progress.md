@@ -623,6 +623,12 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   `HitRules::Of` and its routes (three predicates). Hook files hold one anonymous namespace (`lint.py`, with
   `--fix`). The rest of the hooks follow; then `Code/engine` splits into engine and hooks
   (`docs/design/engine-split.md`, two PRs). Until the final gate the fast tests alone gate each PR.
+  2026-12-08 and 09 (#255 to #269, the list with numbers in `docs/design/refactor-plan.md`, Done): the rest of the
+  hooks took the form; `Code/engine` split into the engine (`SkyrimCoopEngine`, nothing of ours) and `Code/hooks`,
+  the copy folder now `Code/hooks/Copy/`; the hand-over and kill moves moved to `sync/copy/`; the game holding a
+  kill move's victim kills it at its blow, the pause gone; follower trade took barter's form (`FollowerService`
+  deleted); `Code/encoding/Structs/` became `Messages/` and `Values/`, ten headers no message uses went to sync.
+  Copy-flag reads outside `hooks/Copy`: 50. Open: the victim's give-back mid-fall (`keep-corpse`).
 - **2026-12-06: code audit cleanup** (`agent/code-audit`). Gone: the F3 debug views with ImGui (they took no input),
   38 port methods nothing called, `StillBridges`' stubs the fake overrides again, `BSTScatterTable` (now a read-only
   layout in `BSTHashMap.h`), `DInputHook` and the IAT hooks, libuv (the transport dials addresses only), the

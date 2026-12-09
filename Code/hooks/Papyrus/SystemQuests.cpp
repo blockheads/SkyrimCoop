@@ -12,7 +12,7 @@
 #include <Misc/BSScript.h>
 #include <Misc/GameVM.h>
 #include <RTTI.h>
-#include <Structs/SystemQuestState.h>
+#include <core/SystemQuestState.h>
 #include <TimeManager.h>
 #include <core/World.h>
 
