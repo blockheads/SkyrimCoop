@@ -76,16 +76,19 @@ what is next, what was dropped and why. Details live in the documents it points 
 - **Encoding layout PR 2** (#270): one `Payloads` block per messages file (90 to 19), 16 wedged types to four new
   `Values/` headers, two port types to sync, `MetaMessage.h` deleted, about 160 unused include lines gone, three
   encoding rules in `check_layout.py` at 0 (+729 / -984). The recorded bytes have no diff.
+- **Encoding layout PR 3** (#271), the user's answers of 2026-12-09: the ten `Request*` messages end in `Request`
+  (bytes identical); `ObjectChange`'s hand packing gone, `Placement`, `Contents` and kMove's floats through
+  `Wire::ToBytes` (nothing persists `Data`: the co-save, join files and records were read); `PlayerRespawn::AnchorId`
+  deleted; `AiStatePart`, `FactionsPart`; `DateTime` in `sync/time`, common off encoding (+297 / -349). Left by
+  decision: `Inventory::Entry`'s rules, the `*_NetQuantize` names. For the final gate: a created reference, a
+  container's leveled contents (an emptied one too) and a moved reference reaching a guest; a respawn beside the
+  standing player.
 
 ## Running
 
 - **`keep-corpse`**: a kill move's victim was given back mid-fall, so the host's later kill played over the
   holder's (seen on the duo 2026-12-08; a guest's wolf kill lost on the host). The holder keeps a dead victim until
   its body rests. Uses the duo.
-- **`encoding-wire`**: encoding PR 3, as the user decided 2026-12-09: the ten `Request*` messages to the suffix
-  form, `ObjectChange`'s hand packing replaced by `Fields` (if nothing persists `Data`), `PlayerRespawn::AnchorId`
-  deleted, `AiStatePart` / `FactionsPart`, `common/DateTime.h` off encoding. Left alone: `Inventory::Entry`'s rules,
-  the `*_NetQuantize` names.
 
 ## Next, in order
 
