@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Two ratchets on copies (docs/design/ownership.md): each count may only go down; lower its limit when it does.
 
-1. The reads of an actor's copy flag in Code/engine (phase 5), outside the registration: a hook is split by its actor's
+1. The reads of an actor's copy flag in Code/hooks (phase 5), outside the registration: a hook is split by its actor's
    side (Hooks/Sides.h); the registration reads the flag once (SideOf, Hooks/Sides.cpp, not counted).
 2. Rule 1 of the two copy folders: features never mention copies. Every mention that asks or names an actor's side
    (the flag, CopyActor/CopyRef/OwnedActor/OwnedRef, RemoteComponent/LocalComponent, the Copy()/Own() proofs) outside
@@ -36,15 +36,15 @@ def sources(folder):
 
 
 def reads(root=ROOT):
-    paths = [path for layer in ("hooks", "engine") for path in sources(root / "Code" / layer)
-             if path.relative_to(root / "Code" / layer).as_posix() != "Hooks/Sides.cpp"]
+    hooks = root / "Code" / "hooks"
+    paths = [path for path in sources(hooks) if path != hooks / "Hooks" / "Sides.cpp"]
     for path, number, line in lines(paths):
         for _ in READ.finditer(line):
             yield f"{path.relative_to(root)}:{number}: {line.strip()}"
 
 
 def is_feature(relative):
-    """A file rule 1 holds to: sync, engine or plugin code that is not about copies and is not a unit test."""
+    """A file rule 1 holds to: sync, hooks, engine or plugin code that is not about copies and is not a unit test."""
     return (relative.split("/")[0] in ("sync", "hooks", "engine", "plugin") and not relative.endswith("_tests.cpp")
             and not relative.startswith(COPY_PLACES))
 
@@ -71,7 +71,7 @@ def main():
     flag, side = list(reads()), list(mentions())
     if "--list" in sys.argv:
         print("\n".join(flag + side))
-    return ratchet("copy flag reads in Code/engine", flag, LIMIT,
+    return ratchet("copy flag reads in Code/hooks", flag, LIMIT,
                    "a new read of the copy flag: split the hook by its side instead (Hooks/Sides.h)") | \
         ratchet("side mentions in features", side, SIDE_LIMIT,
                 "a feature names a copy: what a copy does goes to Code/hooks/Copy, what decides it to Code/sync/copy")

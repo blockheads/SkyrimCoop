@@ -145,6 +145,7 @@ step "check affected tags" "$PY" scripts/coop_test.py affected --check
 step "check layout" "$PY" scripts/check_layout.py --strict
 step "check copy ratchets" "$PY" scripts/check_copy_flag.py
 step "check copy rules" "$PY" -m unittest discover -s scripts -p test_copy_rules.py
+step "check layout rule" "$PY" -m unittest discover -s scripts -p test_check_layout.py
 # ruff is one of the scripts' packages (pyproject.toml); missing, the step fails rather than skipping.
 if command -v ruff > /dev/null; then step "check Python" ruff check scripts
 else step "check Python" bash -c 'echo "ruff not installed: python3 -m pip install ruff (or uv tool install ruff)"; exit 1'; fi

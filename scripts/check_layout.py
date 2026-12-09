@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""Checks the layers in docs/architecture.md: plugin -> engine -> sync, and sync's feature folders.
+"""Checks the layers in docs/architecture.md: plugin -> hooks -> engine, hooks -> sync, and sync's feature folders.
 
-A file's folder is its place: Code/plugin, Code/engine, Code/harness, Code/sync/<feature>. This reads every file's
-includes and prints what breaks the rules: core using a feature, sync using the engine, two features using each other.
+A file's folder is its place: Code/plugin, Code/hooks, Code/engine, Code/harness, Code/sync/<feature>. This reads
+every file's includes and prints what breaks the rules: the engine using anything of ours, core using a feature, sync
+using the engine or hooks, two features using each other. An engine file naming our hooks' words (Hooks::, World,
+Copy::, ...) fails too: a forced header (the PCH) reaches it with no include. So does an include string that two
+layers both answer (the include roots are flat).
 --strict fails on the rules marked "must be 0" and on a sync file outside a feature folder (scripts/check.sh runs it).
 Also rule 2 of the two copy folders (docs/design/ownership.md): a topic in Code/sync/copy (what decides about a copy)
 has a file of the same name in Code/hooks/Copy (what does it); an engine-only topic (perks) is fine.
@@ -42,7 +45,8 @@ def collect():
 
 def resolve(include, source, files):
     beside = (Path(source).parent / include).as_posix()
-    for candidate in [beside] + [f"{layer}/{include}" for layer in LAYERS]:
+    # Code/ itself is an include root too (CommonLib's): <sync/core/World.h>.
+    for candidate in [beside] + [f"{layer}/{include}" for layer in LAYERS] + [include]:
         if candidate in files:
             return candidate
     return None
@@ -52,7 +56,33 @@ def undone_decisions(code=CODE):
     """Rule 2: the Code/sync/copy topics with no file of the same name in Code/hooks/Copy (a decision nothing does)."""
     def topics(folder):
         return {path.stem for path in folder.glob("*") if path.suffix in (".h", ".cpp") and not path.stem.endswith("_tests")}
-    return sorted(topics(code / "sync" / "copy") - topics(code / "engine" / "Copy") - topics(code / "hooks" / "Copy"))
+    return sorted(topics(code / "sync" / "copy") - topics(code / "hooks" / "Copy"))
+
+
+# Our hooks' words, which no engine file may use (comments and includes aside): the hook framework, sync's World
+# (not an engine member or function file named World), the copy rows.
+HOOK_WORDS = re.compile(r"\b(?:HOOK_ID|TrampolineOf|Hooks::|Initializer|World::|World(?=\s*[&*]\s*\w)|Copy::)")
+COMMENTS = re.compile(r"//[^\n]*|/\*.*?\*/|^\s*#\s*include[^\n]*", re.S | re.M)
+
+
+def engine_hook_words(files, code=CODE):
+    """Engine files that name our hooks' words: with no include of ours, a forced header brought them in."""
+    found = []
+    for source in files:
+        if source.startswith("engine/"):
+            text = COMMENTS.sub("", (code / source).read_text(errors="ignore"))
+            found += [(source, word) for word in sorted(set(HOOK_WORDS.findall(text)))]
+    return found
+
+
+def ambiguous_includes(files):
+    """Headers two layers both answer to the same include string: <X/Y.h> in Code/sync and Code/hooks."""
+    by_name = collections.defaultdict(list)
+    for relative in files:
+        layer, _, name = relative.partition("/")
+        if relative.endswith(".h"):
+            by_name[name].append(layer)
+    return sorted((name, layers) for name, layers in by_name.items() if len(layers) > 1)
 
 
 def main(argv):
@@ -77,11 +107,11 @@ def main(argv):
     findings = [
         ("core uses a feature (must be 0)", count(lambda a, b: a == "sync/core" and (is_feature(b) or b == "sync/game"))),
         ("a feature uses game, the wiring (must be 0)", count(lambda a, b: is_feature(a) and b == "sync/game")),
-        ("sync uses the engine (must be 0)", count(lambda a, b: a.startswith("sync/") and b == "engine")),
+        ("sync uses the engine or hooks (must be 0)", count(lambda a, b: a.startswith("sync/") and b in ("engine", "hooks"))),
         ("sync uses the plugin or the harness (must be 0)", count(lambda a, b: a.startswith("sync/") and b in ("plugin", "harness"))),
-        ("the engine uses the plugin", count(lambda a, b: a == "engine" and b == "plugin")),
-        ("the engine uses the harness (must be 0)", count(lambda a, b: a == "engine" and b == "harness")),
-        ("the engine uses sync (ports and events are fine; decisions are not)", count(lambda a, b: a == "engine" and b.startswith("sync/"))),
+        ("the engine uses hooks, sync, the plugin or the harness (must be 0)",
+         count(lambda a, b: a == "engine" and (b in ("hooks", "ports", "plugin", "harness") or b.startswith("sync/")))),
+        ("hooks use the plugin or the harness (must be 0)", count(lambda a, b: a == "hooks" and b in ("plugin", "harness"))),
         ("two features use each other", {pair: uses for pair, uses in edges.items()
                                          if is_feature(pair[0]) and is_feature(pair[1]) and (pair[1], pair[0]) in edges}),
     ]
@@ -101,13 +131,21 @@ def main(argv):
     print(f"{len(unplaced):5}  files in Code/sync outside a feature folder (must be 0)")
     for name in unplaced:
         print(f"         {name}")
-    undone = undone_decisions()
+    words = engine_hook_words(files, CODE)
+    print(f"{len(words):5}  engine files that name our hooks' words (must be 0)")
+    for source, word in words:
+        print(f"         {source}: {word}")
+    ambiguous = ambiguous_includes(files)
+    print(f"{len(ambiguous):5}  include strings two layers answer (must be 0)")
+    for name, layers in ambiguous:
+        print(f"         {name}: {', '.join(layers)}")
+    undone = undone_decisions(CODE)
     print(f"{len(undone):5}  Code/sync/copy topics with no file of their name in Code/hooks/Copy (must be 0)")
     for name in undone:
         print(f"         {name}")
     sizes = collections.Counter(target for target in files.values() if target)
     print("\nfiles per place: " + ", ".join(f"{target} {n}" for target, n in sorted(sizes.items())))
-    return 1 if "--strict" in argv and (total or unplaced or undone) else 0
+    return 1 if "--strict" in argv and (total or unplaced or undone or words or ambiguous) else 0
 
 
 if __name__ == "__main__":
