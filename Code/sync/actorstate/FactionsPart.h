@@ -5,12 +5,12 @@
 #include "Faction.h"
 #include <Wire/Buffer.h>
 
-struct Factions
+struct FactionsPart
 {
-    Factions() = default;
+    FactionsPart() = default;
 
     static constexpr uint64_t kMaxFactions = 0x1FF;
-    bool operator==(const Factions&) const noexcept = default;
+    bool operator==(const FactionsPart&) const noexcept = default;
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Wire::List(NpcFactions, kMaxFactions), Wire::List(ExtraFactions, kMaxFactions)); }
 
 

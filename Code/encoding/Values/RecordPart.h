@@ -10,9 +10,9 @@
 enum class RecordKind : uint8_t
 {
     kNone = 0,    // no part: a default RecordPart's
-    kAiState = 1, // ActorAiState (AiStateService)
+    kAiState = 1, // AiStatePart (AiStateService)
     kActorState = 2, // ActorStatePart (ActorStateService)
-    kFactions = 3,   // Factions (a row: Code/engine/Copy/Factions.cpp)
+    kFactions = 3,   // FactionsPart (a row: Code/engine/Copy/Factions.cpp)
     kName = 4,       // its display name (a row: Code/engine/Copy/Names.cpp)
     kItems = 5,      // ItemsPart (InventoryService): a change carries only the stacks that changed
     kRide = 6,       // RidePart (CharacterService): a passenger's horse

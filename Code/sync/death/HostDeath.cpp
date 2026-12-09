@@ -27,7 +27,7 @@ void HostDeath::Entered(ConnectionId_t aPlayer, uint32_t aCharacterId) noexcept
     Broadcast();
 }
 
-void HostDeath::InitialAi(uint32_t aCharacterId, const ActorAiState& acState) noexcept
+void HostDeath::InitialAi(uint32_t aCharacterId, const AiStatePart& acState) noexcept
 {
     m_ai[aCharacterId] = acState;
     Reconsider();
@@ -51,7 +51,7 @@ void HostDeath::Forget(uint32_t aCharacterId) noexcept
     Reconsider();
 }
 
-void HostDeath::OnAiState(uint32_t aCharacterId, const ActorAiState& acState) noexcept
+void HostDeath::OnAiState(uint32_t aCharacterId, const AiStatePart& acState) noexcept
 {
     m_ai[aCharacterId] = acState;
     if (!acState.Combat)

@@ -645,7 +645,7 @@ TEST_CASE("A record's part: its owner's reaches everyone else; nobody else's cou
     Session session;
     const uint32_t cHostNpc = session.Character(kHost);
 
-    ActorAiState ai;
+    AiStatePart ai;
     ai.Package = GameId(0, 0x1A6A5);
     ai.CombatTarget.SessionId = 7;
     RecordRequest part;
@@ -677,7 +677,7 @@ TEST_CASE("A joiner gets every part: each spawn carries its actor's record as la
     AnnounceCharacterRequest announce;
     announce.SessionId = session.NewCharacterId();
     announce.ReferenceId = GameId(1, 0x2000);
-    ActorAiState ai;
+    AiStatePart ai;
     ai.Package = GameId(0, 0x1A6A5);
     announce.Record.Parts.push_back({RecordKind::kAiState, 1, Wire::ToBytes(ai)});
     session.Receive(kHost, announce);

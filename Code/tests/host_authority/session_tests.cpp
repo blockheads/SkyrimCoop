@@ -325,7 +325,7 @@ TEST_CASE("An older AI state part does not end the fight that holds a downed pla
     session.Receive(kPeer, down);
 
     const auto cPart = [&](uint32_t aVersion, bool aFighting) {
-        ActorAiState ai;
+        AiStatePart ai;
         ai.Combat = aFighting;
         ai.CombatTarget.SessionId = aFighting ? cStanding : 0;
         RecordRequest part;
@@ -359,7 +359,7 @@ TEST_CASE("A host NPC removed mid-fight (disabled, a summon expired) no longer h
     down.Down = true;
     session.Receive(kPeer, down);
 
-    ActorAiState ai;
+    AiStatePart ai;
     ai.Combat = true;
     ai.CombatTarget.SessionId = cStanding;
     RecordRequest part;

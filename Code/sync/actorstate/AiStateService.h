@@ -1,7 +1,7 @@
 #pragma once
 
 #include <core/Listen.h>
-#include <actorstate/ActorAiState.h>
+#include <actorstate/AiStatePart.h>
 
 #include <NoCopyMove.h>
 
@@ -32,7 +32,7 @@ struct AiStateService
     NO_COPY_MOVE(AiStateService);
 
     // One of this game's actors' AI state as the session has it.
-    [[nodiscard]] ActorAiState ReadState(uint32_t aFormId) const noexcept;
+    [[nodiscard]] AiStatePart ReadState(uint32_t aFormId) const noexcept;
 
 protected:
     void OnAiStateChange(const AiStateChangeEvent& acEvent) noexcept;
@@ -50,15 +50,15 @@ private:
     // actors the state names that are not here yet.
     [[nodiscard]] std::vector<uint32_t> ApplyToCopy(uint32_t aSessionId, const std::string& acBytes) noexcept;
     // A copy's owner's fight, in this game's ids.
-    [[nodiscard]] static CopyCombatFields ToCombat(const ActorAiState& acState) noexcept;
+    [[nodiscard]] static CopyCombatFields ToCombat(const AiStatePart& acState) noexcept;
     // A furniture's 3D, or a copy's own, loaded: each copy sitting in it takes its seat again, its graphs linked now
     // that both exist (Actor::LinkFurnitureGraphs; furniture-graphs.md).
     void RelinkSeats(uint32_t aFormId) noexcept;
     // This game's fields as the session's state, and back.
-    [[nodiscard]] ActorAiState ToState(const ActorAiFields& acFields) const noexcept;
-    [[nodiscard]] ActorAiFields ToFields(const ActorAiState& acState) const noexcept;
+    [[nodiscard]] AiStatePart ToState(const ActorAiFields& acFields) const noexcept;
+    [[nodiscard]] ActorAiFields ToFields(const AiStatePart& acState) const noexcept;
     // The session ids acState names whose actors this game does not have.
-    [[nodiscard]] static std::vector<uint32_t> NotHere(const ActorAiState& acState) noexcept;
+    [[nodiscard]] static std::vector<uint32_t> NotHere(const AiStatePart& acState) noexcept;
     // A reference: an actor in the session by its session id (each game has its own form id for it), else its form.
     [[nodiscard]] static AiTarget ToTarget(uint32_t aFormId) noexcept;
     [[nodiscard]] static uint32_t ToFormId(const AiTarget& acTarget) noexcept;

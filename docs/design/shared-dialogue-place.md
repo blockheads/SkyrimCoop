@@ -143,7 +143,7 @@ Items 1 to 5 are this refactor's `if (IsCopy())`. That is the whole of it: about
   or not.
 - `engine/AI/AIProcess.h/.cpp` (`talkingToPC`, 39347), `Actor.h:457,501`, `TESObjectREFR.h:104`,
   `Combat/CombatGroup.h:75`, `Forms/TESTopic.h`, `Forms/TESQuest.h:47`, `References.cpp:94`,
-  `sync/actorstate/ActorAiState.h:30`, `sync/actorstate/IActorState.h:21`: engine fields and comments.
+  `sync/actorstate/AiStatePart.h:30`, `sync/actorstate/IActorState.h:21`: engine fields and comments.
 - `engine/Misc/SubtitleManager.cpp` 62, `Bridges/SkyrimBridgeSpeech.cpp` 26: the voice and subtitle relay.
 - `sync/world/ActivatePrompts.h`, `items/ContainerOpens.h`, `CanTalkToPlayer` (37469): players do not talk
   to, loot or pickpocket each other. About other players, not about a shared conversation.
